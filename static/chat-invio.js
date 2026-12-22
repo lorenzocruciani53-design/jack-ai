@@ -318,7 +318,7 @@ function mostraSquadra(rigaCaricamento, dati) {
     el.querySelector(".squadra-passo").textContent = passo;
     el.title = `${m.titolo}: ${passo}`;
   });
-  Fondo.accompagna();
+  if (!sottoLaVoce()) Fondo.accompagna();
 }
 
 function impostaInvioOccupato(occupato, fermabile) {
@@ -596,10 +596,28 @@ function segnaPausa(vista, ferma) {
   else spegniAtomo(posto.firstElementChild);
 }
 
+// Sotto lo schermo della voce la chat non si vede: niente scorrimento (a ogni pezzo si leggeva e scriveva la pagina,
+// insieme alla sfera). Si va in fondo una volta sola, quando la voce si chiude (B10). true: la voce e' aperta.
+let fondoDopoLaVoce = false;
+function sottoLaVoce() {
+  if (!window.JACK_VOCE_ATTIVA) return false;
+  fondoDopoLaVoce = true;
+  return true;
+}
+function fondoDopoVoce() {
+  if (!fondoDopoLaVoce || window.JACK_VOCE_ATTIVA) return;
+  fondoDopoLaVoce = false;
+  Fondo.salta();
+}
+window.addEventListener("jack-voce-chiusa", fondoDopoVoce);
+// Anche se l'evento non arriva: la voce chiusa toglie body.voce-attiva (cambia di rado, non costa niente guardarlo).
+new MutationObserver(fondoDopoVoce).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+
 // Fin dove mostrare adesso: [quante lettere, true se resta solo una parola non ancora finita].
 function finoADove(vista, adesso) {
   const t = vista.testo, arrivato = t.length, mostrato = vista.mostrato;
-  if (mostrato >= arrivato || vista.forza || senzaMoto() || document.hidden) return [arrivato, false];
+  // Sotto lo schermo della voce la chat non si vede: il testo esce tutto subito, come con «riduci movimento» (B10).
+  if (mostrato >= arrivato || vista.forza || senzaMoto() || document.hidden || window.JACK_VOCE_ATTIVA) return [arrivato, false];
   const dt = Math.min(120, Math.max(8, adesso - vista.ultimo));
   let k = Math.min(arrivato, mostrato + Math.max(1, Math.ceil((arrivato - mostrato) * (1 - Math.exp(-dt / (vista.finita ? 70 : RECUPERO_TESTO))))));
   while (k < arrivato && !RE_FINE_PAROLA.test(t[k - 1])) k++;
@@ -614,6 +632,13 @@ function disegnaTestoInArrivo(vista) {
   vista.pronto = false;
   if (!vista.corpo) return;
   const adesso = performance.now();
+  // Sotto la voce (B10): al massimo 4 volte al secondo, e lo scorrimento non si legge ne' si scrive (ci si va in fondo
+  // una volta sola, quando la voce si chiude). Prima la chat nascosta lavorava a ogni fotogramma insieme alla sfera.
+  const sottoVoce = sottoLaVoce();
+  if (sottoVoce && !vista.finita && adesso - vista.ultimo < 250) {
+    if (!vista.dopo) vista.dopo = setTimeout(() => { vista.dopo = 0; continuaADisegnare(vista); }, 250 - (adesso - vista.ultimo));
+    return;
+  }
   const [fino, sospesa] = finoADove(vista, adesso);
   if (fino > vista.mostrato && (vista.finita || adesso - vista.ultimo >= 38)) { // 25 volte al secondo: al resto pensa la dissolvenza
     vista.mostrato = fino;
@@ -624,7 +649,7 @@ function disegnaTestoInArrivo(vista) {
     clearTimeout(vista.pausa);
     vista.pausa = setTimeout(() => { if (!vista.finita) segnaPausa(vista, true); }, 700);
   }
-  const scorre = Fondo.passo(adesso);
+  const scorre = !sottoVoce && Fondo.passo(adesso);
   clearTimeout(vista.attesa);
   if (sospesa) vista.attesa = setTimeout(() => { vista.forza = true; continuaADisegnare(vista); }, 180); // la rete si e' fermata a meta' parola
   if (scorre || (vista.mostrato < vista.testo.length && !sospesa)) continuaADisegnare(vista);
@@ -716,7 +741,7 @@ function trovaPunta(coda) {
 
 // Riformattando si rifanno anche le parole che stavano ancora affiorando: riprendono da dov'erano, senza ripartire.
 function sfumaParole(vista, adesso) {
-  if (senzaMoto()) return;
+  if (senzaMoto() || window.JACK_VOCE_ATTIVA) return; // sotto la voce nessuno le vede affiorare (B10)
   const giovani = vista.nascite = vista.nascite.filter((x) => adesso - x.t < AFFIORA);
   let i = giovani.length - 1;
   if (i < 0) return;
@@ -1155,7 +1180,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   else {
     rigaUtente?.classList.toggle("ferma", stessa);
     rigaUtente?.classList.toggle("appena-inviata", !stessa);
-    Fondo.salta();
+    if (!sottoLaVoce()) Fondo.salta();
     righeTolte?.scivola?.();
   }
   // L'elenco delle chat si ridisegna quando la pagina e' libera: con tante chat rallentava il volo del messaggio.
@@ -1183,6 +1208,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   if (window.JACK_PAGINA) corpo.append("pagina", window.JACK_PAGINA); // gli altri dispositivi la vedono in diretta
   let riaggancia = false;
   let riuscito = false; // Jack ha risposto davvero (serve alla fine, per sapere se la chat va ricaricata)
+  let rispostaDetta = false; // a voce «jack-risposta» e' gia' partito appena arrivata la fine (conv-l6)
   const riferimenti = lista.filter((f) => !(f instanceof Blob)).map((f) => ({ url: f.url, nome: f.nome }));
   const daCaricare = lista.filter((f) => f instanceof Blob);
   const usaArchivio = daCaricare.length > 0 && !!(await caricaLimitiAllegati())?.archivio;
@@ -1247,6 +1273,10 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
         const f = JSON.parse(e.d);
         if (f.url && !fontiRaccolte.some((x) => x.url === f.url)) fontiRaccolte.push(f);
       } catch {}
+    } else if (e.t === "trascrizione") {
+      // Quello che il server ha capito di un vocale (o di un audio allegato): la bolla lo mostra col tasto «Trascrizione».
+      const d = e.d && typeof e.d === "object" ? e.d : {};
+      if (d.nome) window.dispatchEvent(new CustomEvent("jack-trascrizione", { detail: { nome: String(d.nome), testo: String(d.testo || "") } }));
     } else if (e.t === "testo") {
       if (!vista.riga) iniziaRisposta(vista, rigaCaricamento);
       vista.testo += e.d;
@@ -1298,6 +1328,12 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     }
     if (lasciata) return;
     if (esito < 400) {
+      // A voce l'ultima frase parte adesso: non aspetta che le ultime parole finiscano di comparire ne' la bolla
+      // definitiva (conv-l6). Piu' sotto l'evento non si ripete.
+      if (window.JACK_VOCE_ATTIVA && typeof dati?.reply === "string") {
+        rispostaDetta = true;
+        window.dispatchEvent(new CustomEvent("jack-risposta", { detail: String(dati.reply) }));
+      }
       await finisciDiScrivere(vista);
       if (lasciata) return;
     }
@@ -1366,7 +1402,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     for (const a of dati.avvisi || []) mostraAvvisoCrediti(a);
     conCalma(() => renderizzaConversazioni());
     if (window.notificaRisposta) window.notificaRisposta(dati.reply);
-    window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));
+    if (!rispostaDetta) window.dispatchEvent(new CustomEvent("jack-risposta", { detail: dati.reply }));
     riuscito = true;
   } catch (e) {
     if (lasciata) return;
@@ -1389,9 +1425,10 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
         await finisciDiScrivere(vista);
         risolviRisposta(vista, rigaCaricamento, scritto + MARCATORE_INTERROTTA, posizioneUtente + 1, passiRagionamento, fontiRaccolte);
         numMessaggi = posizioneUtente + 2;
-        await new Promise((ok) => setTimeout(ok, 900));
-        await caricaElencoConversazioni();
-        await allineaInterrotta(conversazioneAttivaId, posizioneUtente + 1, scritto);
+        // La domanda dopo (a voce, o quella in fila) parte subito: elenco e allineamento si fanno intanto. Prima si
+        // aspettavano 900 ms e due ricariche (conv-l4). Il server ha gia' salvato: lo fa prima di rispondere allo Stop.
+        conCalma(() => ricaricaElenco());
+        allineaInterrotta(conversazioneAttivaId, posizioneUtente + 1, scritto).catch(() => {});
       } else if (riscrittura) {
         await apriConversazione(conversazioneAttivaId, true);
       } else if (lista.length && conversazioneAttivaId) {
@@ -1435,7 +1472,8 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     // Rimette il cursore sulla casella di testo solo se chi scrive stava già seguendo
     // il fondo della chat: altrimenti, se ha scorso su per rileggere un messaggio
     // precedente, non lo deve strappare giù né (su telefono) riaprirgli la tastiera.
-    const vicinoAlFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
+    // (Sotto la voce no: lo scorrimento non si legge, e la casella e' coperta.)
+    const vicinoAlFondo = !sottoLaVoce() && messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
     if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
     // Avevi scritto mentre la chat si stava ancora aprendo (server lento): l'apertura non l'ha disegnata per non
     // coprire il tuo messaggio, e «Caricamento…» restava in cima per sempre, senza i messaggi di prima. Ora che
@@ -1469,11 +1507,14 @@ function risolviRisposta(vista, riga, testo, indice, passi, fonti, quando, ai, r
   const conto = contoPensiero(riga);
   riga._definitiva = true;
   clearTimeout(vista.pausa);
-  conScivolo(() => {
+  const metti = () => {
     aggiungiMessaggio("assistant", testo, indice, passi?.length ? passi : conto.passi, fonti, quando, ai, ricevute, { viva: vista, tempi: conto.tempi, secondi: conto.secondi });
     aggiornaPulsantiRigenera();
     if (!codaMessaggi.length) window.mostraProposteJack?.(); // con un messaggio in fila sparirebbero subito
-  });
+  };
+  // Sotto la voce niente misure delle righe ne' scorrimento: la chat non si vede (B10).
+  if (sottoLaVoce()) return metti();
+  conScivolo(metti);
   Fondo.accompagna();
 }
 
@@ -1485,7 +1526,8 @@ async function allineaInterrotta(convId, indice, scritto) {
   if (!r.ok || convId !== conversazioneAttivaId) return;
   const msgs = (await r.json()).messages || [];
   const ultimo = msgs[indice];
-  if (conversazioneAttivaId !== convId) return;
+  // Intanto e' partita un'altra domanda: niente ridisegni sopra (cancellerebbero lei e la risposta in arrivo).
+  if (conversazioneAttivaId !== convId || inviandoOra) return;
   if (msgs.length !== indice + 1 || ultimo?.role !== "assistant") return apriConversazione(convId, true);
   salvaMessaggiInCache(convId, msgs);
   const riga = messaggiEl.querySelector(`.riga.jack[data-indice="${indice}"]`);
@@ -1538,7 +1580,7 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto, ri
       }
       if (!riga?.isConnected) {
         riga = mostraCaricamento(stato.secondi || 0);
-        Fondo.salta();
+        if (!sottoLaVoce()) Fondo.salta();
       }
       impostaInvioOccupato(true, true);
       fermaRisposta = () => fetch("/api/chat/ferma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conv_id: convId }) }).catch(() => {});
@@ -1762,15 +1804,23 @@ inputEl.addEventListener("keydown", (e) => {
   }
 });
 
-// Microfono: detta nella casella. Suono d'avvio, onde che si muovono e parole mentre parli.
+// Microfono: detta nella casella. La barra ha tre stati (data-stato): «prepara» finche' il microfono non registra
+// davvero (punto grigio fermo, «Un istante…»), «ascolto» da li' (bip, punto rosso che batte, «Ti ascolto…», il Filo
+// che segue la voce), «trascrive» mentre il server scrive quello che hai detto («Scrivo…»).
 let dettatura = null;
 const barraDettatura = document.createElement("div");
 barraDettatura.className = "barra-dettatura";
 barraDettatura.hidden = true;
-const ondeDettatura = window.JackAscolto.onde(120);
+// Il Filo (ascolto.js): un canvas disegnato dal motore unico delle animazioni. Prima 120 barre riscritte 14 volte al
+// secondo, ognuna con la sua transizione (B9).
+const ondeDettatura = window.JackAscolto.onde();
 const testoDettatura = document.createElement("div");
 testoDettatura.className = "dettatura-testo";
-testoDettatura.setAttribute("aria-live", "polite");
+// Il lettore di schermo dice lo stato («Ti ascolto…», «Scrivo…»), non ogni parola provvisoria: prima il testo dal vivo
+// era aria-live e ripeteva tutto a ogni parola (dettatura-e11). Il testo finale si legge nella casella.
+const annuncioDettatura = document.createElement("span");
+annuncioDettatura.className = "dettatura-annuncio";
+annuncioDettatura.setAttribute("role", "status");
 const rigaDettatura = document.createElement("div");
 rigaDettatura.className = "dettatura-riga";
 const bottoneDettatura = (testo, classe, etichetta) => {
@@ -1785,14 +1835,22 @@ const bottoneDettatura = (testo, classe, etichetta) => {
 const annullaDettatura = bottoneDettatura("✕", "dettatura-no", "Annulla (Esc)");
 const fineDettatura = bottoneDettatura("✓", "dettatura-ok", "Ho finito: lascia il testo nella casella");
 const inviaDettatura = bottoneDettatura("", "dettatura-invia", "Ho finito: invia");
-inviaDettatura.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
+const FRECCIA_SU = '<svg viewBox="0 0 24 24" class="icona"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
+inviaDettatura.innerHTML = FRECCIA_SU;
 const tempoDettatura = document.createElement("span");
 tempoDettatura.className = "dettatura-tempo";
 const puntoDettatura = document.createElement("i");
 puntoDettatura.className = "dettatura-punto";
 rigaDettatura.append(annullaDettatura, puntoDettatura, tempoDettatura, ondeDettatura.el, fineDettatura, inviaDettatura);
-barraDettatura.append(testoDettatura, rigaDettatura);
+barraDettatura.append(testoDettatura, rigaDettatura, annuncioDettatura);
 formEl.before(barraDettatura);
+// Lo stato della barra e il segnaposto, scritto qui nella lingua di Jack: nel CSS restava sempre in italiano (B22).
+function statoDettatura(stato, segnaposto) {
+  barraDettatura.dataset.stato = stato;
+  testoDettatura.dataset.vuoto = traduciFrase(segnaposto);
+  annuncioDettatura.textContent = stato === "prepara" ? "" : testoDettatura.dataset.vuoto;
+}
+const tempoScritto = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 // Impostazioni del microfono: restano su questo dispositivo. La lingua non si sceglie: Jack
 // capisce da solo in che lingua parli.
@@ -1804,6 +1862,10 @@ const salvaSceltaVoce = () => { try { localStorage.setItem("jack_mic", JSON.stri
 
 let inviaAllaFine = false;
 function avviaDettatura() {
+  if (vocale) return;
+  // Se Jack sta leggendo ad alta voce smette: la sua voce finiva nel testo dettato (dettatura-b9).
+  if (typeof fermaLettura === "function") fermaLettura();
+  const daTastiera = !TASTIERA_TOUCH && document.activeElement === btnMic; // prima che il microfono sparisca
   const prima = inputEl.value.trim();
   const unisci = (testo) => {
     inputEl.value = [prima, testo].filter(Boolean).join(" ");
@@ -1813,40 +1875,64 @@ function avviaDettatura() {
   };
   testoDettatura.textContent = prima;
   inviaAllaFine = false;
-  const partenza = Date.now();
-  const scriviTempo = () => {
-    const s = Math.floor((Date.now() - partenza) / 1000);
-    tempoDettatura.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  let partenza = 0;
+  let orologio = 0;
+  let suonato = false;
+  let chiusa = false;
+  const scriviTempo = () => { tempoDettatura.textContent = tempoScritto(partenza ? Math.floor((Date.now() - partenza) / 1000) : 0); };
+  // Il bip di fine, una volta sola, e solo se c'e' stato quello d'inizio.
+  const suonaFine = () => {
+    if (suonato || !partenza) return;
+    suonato = true;
+    window.JackAscolto.suono(false);
   };
   scriviTempo();
-  const orologio = setInterval(scriviTempo, 500);
   const chiudi = () => {
+    chiusa = true;
     clearInterval(orologio);
     dettatura = null;
     barraDettatura.hidden = true;
-    barraDettatura.classList.remove("trascrive");
     formEl.classList.remove("in-dettatura");
     btnMic.classList.remove("attivo");
     ridimensionaInputMessaggio(); // con la casella di nuovo visibile
+    if (!TASTIERA_TOUCH) inputEl.focus(); // sul computer si continua a scrivere, o Invio lo manda (dettatura-e4)
   };
+  statoDettatura("prepara", "Un istante…");
   formEl.classList.add("in-dettatura");
   barraDettatura.hidden = false;
   btnMic.classList.add("attivo");
-  window.JackAscolto.suono(true);
+  // Il microfono sparisce con la casella: chi usa la tastiera ritrova il fuoco su ✓ (dettatura-e11).
+  if (daTastiera) fineDettatura.focus({ preventScroll: true });
   const premuto = sceltaVoce.premuto;
-  dettatura = window.JackAscolto.avvia({
-    // Tenendo premuto decide il dito; altrimenti si ferma dopo una pausa lunga.
-    silenzio: premuto ? 300000 : 4000,
+  const corrente = window.JackAscolto.avvia({
+    // Tenendo premuto decide il dito; se no si ferma dopo una pausa di 2,5 s (prima 4: si aspettava troppo,
+    // dettatura-l1). Con «Invia appena finisco» restano 4 s: il messaggio parte da solo, meglio non tagliarlo.
+    silenzio: premuto ? 300000 : sceltaVoce.invia ? 4000 : 2500,
     attesa: premuto ? 300000 : 9000,
     dispositivo: sceltaVoce.dispositivo,
     lingua: sceltaVoce.lingua,
+    // Il bip e «Ti ascolto…» quando il microfono registra davvero: prima suonavano subito, e col microfono lento le
+    // prime parole dette dopo il bip si perdevano (B1).
+    pronto() {
+      if (chiusa) return;
+      window.JackAscolto.suono(true);
+      statoDettatura("ascolto", "Ti ascolto…");
+      partenza = Date.now();
+      scriviTempo();
+      orologio = setInterval(scriviTempo, 500);
+    },
     livello: (v) => ondeDettatura.livello(v),
     parole: unisci,
-    chiuso: () => { clearInterval(orologio); barraDettatura.classList.add("trascrive"); },
+    // Microfono chiuso, il server scrive: il bip di fine adesso, non dopo la trascrizione (dettatura-b8).
+    chiuso: () => {
+      clearInterval(orologio);
+      statoDettatura("trascrive", "Scrivo…");
+      suonaFine();
+    },
     fine(testo) {
       if (testo) unisci(testo);
       else avviso(premuto ? "Tieni premuto il microfono mentre parli." : "Non ti ho sentito: controlla il microfono e riprova.");
-      window.JackAscolto.suono(false);
+      suonaFine();
       const invia = Boolean(testo) && (inviaAllaFine || sceltaVoce.invia);
       chiudi();
       if (invia) formEl.requestSubmit();
@@ -1856,7 +1942,8 @@ function avviaDettatura() {
       chiudi();
     },
   });
-  const corrente = dettatura;
+  if (chiusa) return; // il microfono non si e' nemmeno aperto: l'errore e' gia' detto (prima la dettatura restava bloccata)
+  dettatura = corrente;
   corrente.annullaTutto = () => {
     corrente.annulla();
     unisci("");
@@ -1866,11 +1953,12 @@ function avviaDettatura() {
 }
 
 btnMic.addEventListener("click", (e) => {
+  if (vocale || performance.now() < clicDopoVocale) return; // il clic che arriva lasciando il dito dopo un vocale
   if (sceltaVoce.premuto && e.detail) return; // col dito o col mouse: pensa la pressione
   if (dettatura) dettatura.stop(); else avviaDettatura();
 });
 btnMic.addEventListener("pointerdown", (e) => {
-  if (!sceltaVoce.premuto || e.button !== 0 || dettatura) return;
+  if (!sceltaVoce.premuto || e.button !== 0 || dettatura || vocale) return;
   e.preventDefault();
   avviaDettatura();
   const lascia = () => {
@@ -1888,6 +1976,296 @@ annullaDettatura.addEventListener("click", () => dettatura?.annullaTutto());
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && dettatura) { e.preventDefault(); dettatura.annullaTutto(); } });
 // Inviare mentre detti chiude l'ascolto: quello che vedi e' quello che parte.
 formEl.addEventListener("submit", () => dettatura?.chiudiSubito(), true);
+
+// --- Il vocale --------------------------------------------------------------------------------------------------------
+// Tenendo premuto il microfono almeno 300 ms (se «Tieni premuto per registrare» e' spento: il tocco resta la
+// dettatura), o da «Registra un vocale» nel menu +. Lasci e parte; scorri a sinistra e si annulla; scorri in su e si
+// blocca: registra anche senza dito, ✕ lo butta e ↑ lo manda. Va come un audio allegato: il server lo trascrive una
+// volta sola, come ogni audio, dentro i minuti del piano. Niente bip: una vibrazione leggera (ascolto.js).
+const VOCALE_TIENI = 300;   // ms di pressione prima che parta
+const VOCALE_ANNULLA = 96;  // px a sinistra: annulla
+const VOCALE_BLOCCA = 72;   // px in su: blocca
+const VOCALE_MINIMO = 0.8;  // s: piu' corto e' un tocco sfuggito, non si manda
+const VOCALE_MASSIMO = 300; // s: il tetto di ascolto.js per i vocali
+let vocale = null;
+let clicDopoVocale = 0;
+let sfumaVocale = 0;
+const barraVocale = document.createElement("div");
+barraVocale.className = "barra-vocale";
+barraVocale.hidden = true;
+barraVocale.setAttribute("role", "group");
+barraVocale.setAttribute("aria-label", "Registra un vocale");
+const annullaVocale = bottoneDettatura("✕", "dettatura-no", "Annulla (Esc)");
+const puntoVocale = document.createElement("i");
+puntoVocale.className = "dettatura-punto";
+const tempoVocale = document.createElement("span");
+tempoVocale.className = "dettatura-tempo";
+const filoVocale = window.JackAscolto.onde();
+const scorriVocale = document.createElement("span");
+scorriVocale.className = "vocale-scorri";
+scorriVocale.textContent = "‹ Scorri per annullare";
+const cortoVocale = document.createElement("span");
+cortoVocale.className = "vocale-corto";
+cortoVocale.textContent = "Tieni premuto per registrare";
+const inviaVocale = bottoneDettatura("", "dettatura-invia", "Ho finito: invia");
+inviaVocale.innerHTML = FRECCIA_SU;
+barraVocale.append(annullaVocale, puntoVocale, tempoVocale, filoVocale.el, scorriVocale, cortoVocale, inviaVocale);
+formEl.before(barraVocale);
+// Sopra il dito, la pillola col lucchetto: scorrendo in su il vocale si blocca.
+const lucchettoVocale = document.createElement("div");
+lucchettoVocale.className = "vocale-lucchetto";
+lucchettoVocale.hidden = true;
+lucchettoVocale.setAttribute("aria-hidden", "true");
+lucchettoVocale.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>' +
+  '<svg viewBox="0 0 24 24" class="icona"><polyline points="7 14 12 9 17 14"/></svg>';
+document.body.append(lucchettoVocale);
+
+// I 28 livelli della bolla (il piu' alto di ogni gruppo), da 0 a 1: il silenzio della stanza resta in basso, la voce
+// piu' forte del vocale arriva in cima.
+function livelliBolla(livelli) {
+  const tutti = Array.isArray(livelli) ? livelli : [];
+  const n = tutti.length;
+  const fuori = new Array(28).fill(0);
+  if (!n) return fuori;
+  for (let k = 0; k < 28; k++) {
+    const da = Math.floor((k * n) / 28);
+    const a = Math.max(da + 1, Math.floor(((k + 1) * n) / 28));
+    let alto = 0;
+    for (let i = da; i < a && i < n; i++) alto = Math.max(alto, Number(tutti[i]) || 0);
+    fuori[k] = Math.max(0, Math.min(1, (alto - 0.2) / 0.6));
+  }
+  const cima = Math.max(...fuori);
+  return fuori.map((x) => Math.round((cima > 0.05 ? x / cima : x) * 100) / 100);
+}
+
+function avviaVocale({ dito = null, x = 0, y = 0, bloccato = false } = {}) {
+  if (vocale || dettatura) return;
+  if (typeof fermaLettura === "function") fermaLettura(); // la voce di Jack non finisce nel vocale
+  const v = { dito, x, y, dx: 0, dy: 0, bloccato, pronto: 0, lasciato: 0, secondi: -1, orologio: 0, corto: 0, passo: null, togli: null, reg: null };
+  vocale = v;
+  clearTimeout(sfumaVocale);
+  barraVocale.classList.remove("via");
+  barraVocale.classList.toggle("bloccato", bloccato);
+  barraVocale.dataset.stato = "prepara";
+  scorriVocale.style.transform = scorriVocale.style.opacity = "";
+  tempoVocale.textContent = tempoScritto(0);
+  tempoVocale.classList.remove("vocale-ultimi");
+  if (!bloccato) {
+    // La pillola va sopra il microfono: una misura sola, prima che la casella lasci il posto alla barra.
+    const r = btnMic.getBoundingClientRect();
+    lucchettoVocale.style.left = `${Math.round(r.left + r.width / 2 - 18)}px`;
+    lucchettoVocale.style.top = `${Math.round(r.top - 78)}px`;
+    lucchettoVocale.style.transform = "";
+    lucchettoVocale.hidden = false;
+  }
+  formEl.classList.add("in-vocale");
+  barraVocale.hidden = false;
+  btnMic.classList.add("attivo");
+  if (dito !== null) {
+    try { btnMic.setPointerCapture(dito); } catch { /* il dito e' gia' andato via */ }
+    seguiDitoVocale(v);
+  }
+  const corrente = window.JackAscolto.avvia({
+    registra: true,
+    dispositivo: sceltaVoce.dispositivo,
+    pronto() {
+      if (vocale !== v) return;
+      v.pronto = performance.now();
+      barraVocale.dataset.stato = "registra";
+      const scrivi = () => {
+        const s = Math.min(VOCALE_MASSIMO, Math.floor((performance.now() - v.pronto) / 1000));
+        if (s === v.secondi) return;
+        v.secondi = s;
+        tempoVocale.textContent = tempoScritto(s);
+        if (s >= VOCALE_MASSIMO - 30) tempoVocale.classList.add("vocale-ultimi"); // gli ultimi 30 secondi
+      };
+      scrivi();
+      v.orologio = setInterval(scrivi, 250);
+    },
+    livello: (l) => filoVocale.livello(l),
+    fine: (esito) => finisciVocale(v, esito),
+    errore(messaggio) {
+      if (vocale !== v) return;
+      chiudiVocale(v);
+      avviso(messaggio, 6000);
+    },
+  });
+  if (vocale !== v) return; // il microfono non si e' nemmeno aperto: l'errore e' gia' detto
+  v.reg = corrente;
+}
+
+// Il dito sul microfono: a sinistra annulla, in su blocca, lasciando manda. Si scrive solo transform e opacita', una
+// volta per fotogramma; la pagina non si misura.
+function seguiDitoVocale(v) {
+  const muovi = (e) => {
+    if (e.pointerId !== v.dito || vocale !== v || v.bloccato) return;
+    if (e.pointerType === "mouse" && !(e.buttons & 1)) return lascia(e); // lasciato fuori dalla finestra
+    v.dx = Math.min(0, e.clientX - v.x);
+    v.dy = Math.min(0, e.clientY - v.y);
+    if (v.dx < -VOCALE_ANNULLA) return annullaIlVocale(v);
+    if (v.dy < -VOCALE_BLOCCA) return bloccaVocale(v);
+    if (v.passo) return;
+    v.passo = alProssimo(() => {
+      v.passo = null;
+      if (vocale !== v || v.bloccato) return;
+      scorriVocale.style.transform = v.dx ? `translateX(${Math.round(v.dx)}px)` : "";
+      scorriVocale.style.opacity = v.dx > -60 ? "" : Math.max(0, 1 - (-v.dx - 60) / 36).toFixed(2);
+      lucchettoVocale.style.transform = v.dy ? `translateY(${Math.round(v.dy * 0.4)}px)` : "";
+    });
+  };
+  // Il dito si alza (anche dopo che il vocale e' finito, bloccato o annullato): il clic che segue non e' una dettatura.
+  const lascia = (e) => {
+    if (e.pointerId !== v.dito) return;
+    window.removeEventListener("pointermove", muovi);
+    window.removeEventListener("pointerup", lascia);
+    window.removeEventListener("pointercancel", lascia);
+    clicDopoVocale = performance.now() + 500;
+    if (vocale !== v || v.bloccato || v.lasciato) return;
+    // Il sistema si e' preso il dito (una notifica, un gesto): il vocale non si perde, resta bloccato.
+    if (e.type === "pointercancel") bloccaVocale(v);
+    else fermaVocale(v);
+  };
+  window.addEventListener("pointermove", muovi);
+  window.addEventListener("pointerup", lascia);
+  window.addEventListener("pointercancel", lascia);
+  clicDopoVocale = Infinity; // finche' il dito e' giu'
+  v.togli = () => window.removeEventListener("pointermove", muovi);
+}
+// Se il dito si era alzato dove la pagina non lo sente, il prossimo tocco rimette tutto a posto.
+window.addEventListener("pointerdown", (e) => { if (e.isPrimary && clicDopoVocale === Infinity) clicDopoVocale = 0; }, true);
+
+function bloccaVocale(v) {
+  if (vocale !== v || v.bloccato) return;
+  v.bloccato = true;
+  v.passo?.();
+  v.passo = null;
+  try { btnMic.releasePointerCapture(v.dito); } catch { /* gia' libero */ }
+  lucchettoVocale.hidden = true;
+  scorriVocale.style.transform = scorriVocale.style.opacity = "";
+  barraVocale.classList.add("bloccato");
+}
+
+// Lasciato il dito, o ↑: si registra ancora un attimo (l'ultima sillaba), poi finisciVocale.
+function fermaVocale(v) {
+  if (vocale !== v || v.lasciato) return;
+  v.lasciato = performance.now();
+  barraVocale.dataset.stato = "manda";
+  lucchettoVocale.hidden = true;
+  v.reg?.stop();
+}
+
+function annullaIlVocale(v) {
+  if (vocale !== v) return;
+  v.reg?.annulla();
+  chiudiVocale(v, true);
+}
+
+function chiudiVocale(v, sfuma = false) {
+  if (vocale !== v) return;
+  vocale = null;
+  clearInterval(v.orologio);
+  clearTimeout(v.corto);
+  v.togli?.();
+  v.passo?.();
+  if (v.dito !== null) { try { btnMic.releasePointerCapture(v.dito); } catch { /* gia' libero */ } }
+  lucchettoVocale.hidden = true;
+  btnMic.classList.remove("attivo");
+  const via = () => {
+    if (vocale) return; // intanto ne e' partito un altro
+    barraVocale.hidden = true;
+    barraVocale.classList.remove("via", "bloccato");
+    formEl.classList.remove("in-vocale");
+    ridimensionaInputMessaggio();
+  };
+  clearTimeout(sfumaVocale);
+  if (sfuma && !senzaMoto()) {
+    barraVocale.classList.add("via"); // annullato: la barra svanisce
+    sfumaVocale = setTimeout(via, 160);
+  } else via();
+}
+
+// Registrazione finita (dito lasciato, ↑, o i 5 minuti): parte, oppure si scarta se troppo corta.
+function finisciVocale(v, esito) {
+  if (vocale !== v) return;
+  const tenuto = v.pronto ? ((v.lasciato || performance.now()) - v.pronto) / 1000 : 0;
+  // Uno stop prima che il registratore partisse da' "" (una stringa): come un vocale troppo corto.
+  if (!esito || typeof esito !== "object" || !esito.blob?.size || tenuto < VOCALE_MINIMO) {
+    if (v.dito === null || v.bloccato) return chiudiVocale(v, true); // dal menu, ↑ toccato subito: niente da dire
+    clearInterval(v.orologio);
+    v.togli?.();
+    lucchettoVocale.hidden = true;
+    barraVocale.classList.remove("bloccato");
+    barraVocale.dataset.stato = "corto"; // «Tieni premuto per registrare», per un secondo e mezzo
+    v.corto = setTimeout(() => chiudiVocale(v), 1500);
+    return;
+  }
+  const tipo = String(esito.tipo || esito.blob.type || "audio/webm").split(";")[0].trim() || "audio/webm";
+  const est = /mp4|m4a|aac/.test(tipo) ? "m4a" : /ogg/.test(tipo) ? "ogg" : "weba";
+  const s = Math.max(1, Math.round(Math.min(VOCALE_MASSIMO, esito.durata > 0 ? esito.durata : tenuto)));
+  // «Vocale 7s.weba», «Vocale 1m05s.m4a»: niente «:» nel nome, Windows non lo accetta nei file scaricati.
+  const nome = `Vocale ${s < 60 ? s + "s" : Math.floor(s / 60) + "m" + String(s % 60).padStart(2, "0") + "s"}.${est}`;
+  const file = new File([esito.blob], nome, { type: tipo });
+  if (!(window.JackLivelliVocali instanceof Map)) window.JackLivelliVocali = new Map();
+  window.JackLivelliVocali.set(nome, livelliBolla(esito.livelli)); // la bolla li legge (e li toglie) quando si disegna
+  chiudiVocale(v);
+  mandaVocale(file);
+}
+
+// Parte come un messaggio col solo allegato; se Jack sta rispondendo va in fila, come un messaggio scritto.
+function mandaVocale(file) {
+  const problema = problemaAllegato(file); // il piano non lo permette (il peso): lo si dice subito, non dopo l'invio
+  if (problema) return avviso(problema, 7000);
+  if (inviandoOra) {
+    codaMessaggi.push({ testo: "", files: [file], chat: conversazioneAttivaId });
+    aggiornaCodaMessaggio();
+    return;
+  }
+  if (APP_CODE && !conversazioneAttivaId && !chatNascente) {
+    // In Jack Code senza sessione resta nella casella come allegato: prima si sceglie dove lavorare.
+    aggiungiFiles([file]);
+    window.JackCode?.inviaDaCapo?.();
+    return;
+  }
+  inviatoAlle = Date.now();
+  togliAvviso();
+  inviaMessaggio("", [file]);
+}
+
+// Tenendo premuto il microfono: dopo 300 ms parte il vocale. Lasciato prima e' un tocco: la dettatura (il clic).
+btnMic.addEventListener("pointerdown", (e) => {
+  if (sceltaVoce.premuto || e.button !== 0 || !e.isPrimary || dettatura || vocale) return;
+  const dito = e.pointerId, x = e.clientX, y = e.clientY;
+  // Il rilascio arriva qui anche fuori dalla finestra (col mouse): mai un vocale partito da solo.
+  try { btnMic.setPointerCapture(dito); } catch { /* niente */ }
+  let attesa = 0;
+  const smetti = () => {
+    clearTimeout(attesa);
+    window.removeEventListener("pointerup", lascia);
+    window.removeEventListener("pointercancel", lascia);
+  };
+  const lascia = (ev) => { if (ev.pointerId === dito) smetti(); };
+  attesa = setTimeout(() => { smetti(); avviaVocale({ dito, x, y }); }, VOCALE_TIENI);
+  window.addEventListener("pointerup", lascia);
+  window.addEventListener("pointercancel", lascia);
+});
+annullaVocale.addEventListener("click", () => vocale && annullaIlVocale(vocale));
+inviaVocale.addEventListener("click", () => vocale && fermaVocale(vocale));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && vocale) { e.preventDefault(); annullaIlVocale(vocale); } });
+// «Registra un vocale» nel menu +, accanto a «Registra un video»: parte gia' bloccato.
+const voceVocale = document.createElement("button");
+voceVocale.type = "button";
+voceVocale.className = "voce-menu";
+voceVocale.dataset.vocale = "";
+voceVocale.innerHTML = '<svg viewBox="0 0 24 24" class="icona"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg>';
+const scrittaVocale = document.createElement("span");
+scrittaVocale.textContent = "Registra un vocale";
+voceVocale.append(scrittaVocale);
+const voceVideo = menuPiu.querySelector('[data-cam="video"]');
+if (voceVideo) voceVideo.after(voceVocale); else menuPiu.append(voceVocale);
+voceVocale.addEventListener("click", () => {
+  menuPiu.hidden = true;
+  avviaVocale({ bloccato: true });
+});
 
 // La freccetta accanto al microfono: quale microfono, tieni premuto, invia da solo.
 const btnMicOpzioni = document.createElement("button");
@@ -1937,7 +2315,8 @@ async function apriMenuMic() {
   titolo("Microfono");
   const elenco = document.createElement("div");
   menu.appendChild(elenco);
-  scelta("Quello del computer", !sceltaVoce.dispositivo, () => { sceltaVoce.dispositivo = ""; }, elenco);
+  // Sul telefono non c'e' un computer: li' e' «Quello predefinito» (dettatura-e6).
+  scelta(TASTIERA_TOUCH ? "Quello predefinito" : "Quello del computer", !sceltaVoce.dispositivo, () => { sceltaVoce.dispositivo = ""; }, elenco);
   ingressi.forEach((d, i) => scelta(d.label || `Microfono ${i + 1}`, sceltaVoce.dispositivo === d.deviceId, () => { sceltaVoce.dispositivo = d.deviceId; }, elenco));
   const interruttore = (chiave, testo, spiega) => {
     const riga = document.createElement("label");

@@ -202,8 +202,11 @@ def _nota_non_letto(nome: str) -> str:
     return f"(L'utente ha allegato un file di tipo non riconosciuto: {nome})"
 
 
-async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda testo: None, domanda: str = "") -> Letti:
-    """Tutti gli allegati di un messaggio, pronti per Jack. ErroreAllegati (messaggio per l'utente) se no."""
+async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda testo: None, domanda: str = "",
+                trascritto=None) -> Letti:
+    """Tutti gli allegati di un messaggio, pronti per Jack. ErroreAllegati (messaggio per l'utente) se no.
+    trascritto(nome, testo): il testo di ogni audio capito (anche quello gia' salvato), per la pagina: il tasto
+    «Trascrizione» sotto il vocale. Il nome e' quello del marcatore ![nome](…), lo stesso della bolla."""
     if not files and not riferimenti:  # quasi tutti i messaggi: niente da controllare ne' da leggere
         return Letti()
     archivio_on = media.archivio_attivo()
@@ -263,6 +266,9 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                             salvato = None
                     if salvato and salvato.strip():
                         letti.pezzi.append(blocco("Trascrizione dell'audio allegato", nome, url, salvato, quanti, ""))
+                        if trascritto:
+                            with contextlib.suppress(Exception):  # e' solo per la pagina: non ferma la risposta
+                                trascritto(nome_marcatore(nome), salvato)
                         if suoni.serve_ascoltare(domanda):  # solo se la domanda nuova parla di suoni
                             stato(f"Ascolto i suoni di «{nome}»…")
                             descrizione = await suoni.descrivi(await _sorgente_media(v, cartella), domanda)
@@ -299,6 +305,9 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                             letti.pezzi.append(f"(Audio allegato «{nome}» ({url}): {motivo}{nota})".strip())
                         continue
                     await _salva_testo(user, url, testo)
+                    if trascritto:
+                        with contextlib.suppress(Exception):  # e' solo per la pagina: non ferma la risposta
+                            trascritto(nome_marcatore(nome), testo)
                     letti.pezzi.append(blocco("Trascrizione dell'audio allegato", nome, url, testo, quanti, nota))
                 elif attachments.e_documento(v["tipo"]):
                     stato(f"Leggo «{nome}»…")

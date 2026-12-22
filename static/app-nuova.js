@@ -29,8 +29,9 @@
     if (document.getElementById("input-messaggio")?.value.trim()) return false;
     const imp = document.getElementById("imp");
     if (imp && !imp.hidden) return false;
-    // Finestre e fogli aperti (alcuni stanno sempre nella pagina, nascosti: contano solo quelli che si vedono).
-    const aperti = document.querySelectorAll(".overlay-conferma, .imp-foglio, .novita, dialog[open], .code-editor-aperto");
+    // Finestre e fogli aperti (alcuni stanno sempre nella pagina, nascosti: contano solo quelli che si vedono). Anche
+    // una chiamata che squilla: ricaricando sparirebbe.
+    const aperti = document.querySelectorAll(".overlay-conferma, .imp-foglio, .novita, .chiamata, dialog[open], .code-editor-aperto");
     if ([...aperti].some((el) => !el.hidden && el.getClientRects().length)) return false;
     const attivo = document.activeElement;
     if (attivo && /^(INPUT|TEXTAREA)$/.test(attivo.tagName) && attivo.value) return false;
@@ -228,11 +229,17 @@
     document.body.appendChild(scheda);
   }
 
-  // Mai insieme al giro delle Novità: due riquadri alla volta sono troppi. Si aspetta che sia chiuso.
-  const giroAperto = () => !!document.querySelector(".novita");
+  // Mai insieme al giro delle Novità (due riquadri alla volta sono troppi), a una chiamata, alla conversazione a voce o
+  // alla scelta della voce: l'avviso coprirebbe la chiamata appena risposta, e un tocco su «Aggiorna» porterebbe fuori
+  // da Jack nel mezzo (piattaforme-b8). Si guarda ogni secondo; quando e' tutto chiuso, ancora un momento.
+  const occupato = () => !!document.querySelector(".novita, .chiamata, .voce-galleria:not([hidden])") || document.body.classList.contains("voce-attiva");
   const quandoLibero = (fai) => {
-    if (!giroAperto()) return fai();
-    const guarda = setInterval(() => { if (!giroAperto()) { clearInterval(guarda); setTimeout(fai, 1500); } }, 1000);
+    if (!occupato()) return fai();
+    const guarda = setInterval(() => {
+      if (occupato()) return;
+      clearInterval(guarda);
+      setTimeout(() => quandoLibero(fai), 1500);
+    }, 1000);
   };
 
   async function controlla() {

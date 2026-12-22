@@ -380,7 +380,9 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
 
     # Allegati: controlli del piano, salvataggio e lettura (documenti, audio e video anche lunghi).
     try:
-        letti = await allegati.leggi(user, files, riferimenti, lambda testo: ai_router._evento("stato", testo), message or "")
+        letti = await allegati.leggi(user, files, riferimenti, lambda testo: ai_router._evento("stato", testo), message or "",
+                                     trascritto=lambda nome, testo: ai_router._evento(
+                                         "trascrizione", {"nome": nome, "testo": testo[:2000]}))
     except allegati.ErroreAllegati as exc:
         if not conversation_id and not tutti:  # chat appena nata per questo messaggio: non resta vuota
             with contextlib.suppress(Exception):

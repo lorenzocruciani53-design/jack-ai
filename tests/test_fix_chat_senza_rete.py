@@ -335,16 +335,27 @@ ver("togli.setAttribute(\"aria-label\", `Togli ${a.nome}`);" in SRC["chat-messag
 parla = blocco("chat-messaggi.js", "async function parlaTesto(") or ""
 ferma_lettura = blocco("chat-messaggi.js", "function fermaLettura(") or ""
 ver("async function parlaTesto(testo, tasto) {" in SRC["chat-messaggi.js"] and "(e) => parlaTesto(testoMostrato, e.currentTarget)" in SRC["chat-messaggi.js"]
-    and ordine(parla, "if (fermaLettura()) return;", 'if (pulito.length > 6000) avviso("Il testo è molto lungo: leggo solo la prima parte.");', "letturaInCorso = l;",
-               'tasto?.classList.add("in-lettura", "in-carico");', "await l.audio.play();", 'if (letturaInCorso === l) tasto?.classList.remove("in-carico");')
+    and ordine(parla, "window.JackAudio?.sblocca?.();", "const stesso = !!prima && prima.tasto === tasto;", "fermaLettura();", "if (stesso) return;",
+               'if (pulito.length > 6000) avviso("Il testo è molto lungo: leggo solo la prima parte.");', "letturaInCorso = l;",
+               'tasto?.classList.add("in-lettura", "in-carico");', "const finita = leggiPezzi(l);", 'if (letturaInCorso === l) tasto?.classList.remove("in-carico");')
     and 'l.tasto?.classList.remove("in-lettura", "in-carico");' in ferma_lettura,
     "leggi ad alta voce: il tasto toccato si accende mentre l'audio si prepara e si spegne quando la lettura finisce o si ferma")
+# Sul telefono la voce suona solo se il lettore unico (audio.js) si sblocca dentro il tocco, prima di qualunque attesa.
+ver(0 <= parla.find("window.JackAudio?.sblocca?.();") < parla.find("await "), "leggi ad alta voce: il lettore si sblocca nel tocco, prima di qualunque attesa")
+# A pezzi: il primo corto (la voce parte subito), gli altri fino a 800 caratteri; il pezzo dopo si chiede quando parte
+# quello prima. Prima si mandava tutto il testo in una volta e oltre i 4000 caratteri il server smetteva di leggere.
+pezzi_lettura = blocco("chat-messaggi.js", "function pezziDaLeggere(") or ""
+parte_pezzo = blocco("chat-messaggi.js", "function partePezzo(") or ""
+ver("const PRIMO_PEZZO = 200, ALTRI_PEZZI = 800" in SRC["chat-messaggi.js"] and "pezzi.length ? ALTRI_PEZZI : PRIMO_PEZZO" in pezzi_lettura
+    and "chiediPezzo(l, l.indice + 1);" in parte_pezzo and "testo: l.pezzi[i]" in SRC["chat-messaggi.js"],
+    "leggi ad alta voce: il testo va a pezzi (il primo al massimo 200 caratteri, gli altri 800) e il pezzo dopo si chiede mentre suona quello prima")
 css = (STATIC / "stile-chat.css").read_text(encoding="utf-8")
 ver(".btn-azione-msg.in-lettura {" in css and ".btn-azione-msg.in-carico {" in css and "@keyframes lettura-in-arrivo" in css, "leggi ad alta voce: il tasto acceso ha il suo stile")
 
 # --- Niente nomi di marche di AI nei file della chat (nemmeno nei commenti: i file si leggono dal browser) ---
 marche = re.compile(r"claude|chatgpt|\bgpt\b|gpt-|gemini|grok|openai|anthropic|llama|mistral|copilot|deepseek", re.I)
-for n in [*NOMI, "chat.html", "stile-chat.css"]:
+# Anche i file della voce che la chat carica: l'altoparlante, il microfono, la Sfera, la voce, la chiamata.
+for n in [*NOMI, "chat.html", "stile-chat.css", "audio.js", "ascolto.js", "puntini-voce.js", "voce.js", "quotidiano.js"]:
     testo = SRC[n] if n in SRC else (STATIC / n).read_text(encoding="utf-8")
     trovate = [f"{i + 1}: {r.strip()[:70]}" for i, r in enumerate(testo.split("\n")) if marche.search(r)]
     ver(not trovate, f"{n}: nessun nome di marche di AI", trovate[:3])

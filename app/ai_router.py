@@ -1348,6 +1348,17 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+VOCE E VOCALI (22/12): tenendo premuto il microfono della casella parte un vocale (anche da «+» > «Registra un vocale»):
+lasciando il dito si manda, scorrendo a sinistra si annulla, scorrendo in su si blocca e registra senza tenere premuto
+(al massimo 5 minuti). Jack lo ascolta e risponde; sotto il vocale «Trascrizione» mostra cosa ha capito. Conta come un
+audio allegato, dentro i minuti di audio del piano. Un tocco sul microfono resta la dettatura (se nelle scelte del
+microfono «Tieni premuto per registrare» e' acceso, tenere premuto detta come prima). «Leggi ad alta voce» parte subito
+anche sui testi lunghi, li legge fino in fondo, e se il messaggio esce dallo schermo una pillola sopra la casella lo
+mette in pausa o lo ferma. Nella conversazione a voce la sfera e' grigia mentre ascolta e prende i colori della voce
+quando Jack parla, con le parole che si accendono mentre le dice; un tocco sulla sfera manda subito quello che hai detto
+o interrompe Jack. In chiamata «Muto» spegne il microfono senza chiudere la linea; lo squillo mostra la sfera di Jack e,
+rispondendo, Jack parla subito. Se il telefono mette in pausa la voce, un tocco la fa riprendere da dove era.
+
 PIU' CHAT SUGLI STESSI FILE (22/12): quando piu' chat di Jack lavorano nella stessa cartella di un PC, o nello stesso
 progetto online, ognuna sa quali altre ci stanno lavorando e quali file hanno cambiato. Un file cambiato intanto da un'altra
 chat, o dall'utente nell'editor, non si riscrive e non si elimina alla cieca: prima va riletto. Nell'editor le modifiche fatte

@@ -127,6 +127,8 @@ FINTO_SERVER = r'''
     }
     if (percorso === "/api/chat/ferma") { if (S.suFerma) S.suFerma(); return json({}); }
     if (percorso === "/api/chat" && metodo === "POST") return S.chatHandler(init.body, init.signal);
+    // «Leggi ad alta voce»: risponde solo se lo scenario prepara la voce (S.voce); se no 404, come prima
+    if (percorso === "/api/voce/parla" && metodo === "POST" && S.voce) return S.voce(JSON.parse(init.body || "{}"));
     return json({ error: "non c'e'" }, 404);
   };
 })();
@@ -538,6 +540,56 @@ SCENARI = r'''
       await pausa(60);
       ver(testoAvviso() === "Il testo è molto lungo: leggo solo la prima parte.", "leggi ad alta voce: di un testo molto lungo dice che legge solo la prima parte", testoAvviso());
       lungo.click();
+      // A pezzi, con un altoparlante finto (senza finestra l'audio vero non va avanti): il primo pezzo e' corto, il
+      // secondo si chiede mentre suona il primo, e un testo di 6000 caratteri si legge tutto.
+      S.attese = {};
+      const veroAudio = window.JackAudio;
+      const letti = [], suonati = [];
+      let fermaFinto = null, statoTasto = "", tastoPezzi = null;
+      S.voce = (corpo) => {
+        const testo = String(corpo.testo || "");
+        letti.push({ testo, mentreSuona: !!fermaFinto, suonati: suonati.length });
+        return new Response(new Blob([testo], { type: "audio/wav" }), { status: 200, headers: { "Content-Type": "audio/wav" } });
+      };
+      window.JackAudio = {
+        sblocca() {}, pausa: () => false, riprendi: () => Promise.resolve("fine"),
+        inCorso: () => !!fermaFinto, livello: () => 0.5, avanzamento: () => ({ tempo: 0, durata: 0 }),
+        ferma() { fermaFinto?.("fermato"); },
+        suona(blob) {
+          fermaFinto?.("fermato");
+          suonati.push(blob.size);
+          if (suonati.length === 2 && tastoPezzi) statoTasto = tastoPezzi.className;
+          return new Promise((fatto) => {
+            const parte = setTimeout(() => window.dispatchEvent(new CustomEvent("jack-audio", { detail: { stato: "suona" } })), 10);
+            const fine = setTimeout(() => chiudi("fine"), 150);
+            const chiudi = (esito) => {
+              clearTimeout(parte); clearTimeout(fine); fermaFinto = null;
+              window.dispatchEvent(new CustomEvent("jack-audio", { detail: { stato: "fine", motivo: esito } }));
+              fatto(esito);
+            };
+            fermaFinto = chiudi;
+          });
+        },
+      };
+      try {
+        let testoLungo = "";
+        for (let i = 1; testoLungo.length < 6000; i++) testoLungo += `Questa è la frase numero ${i}, scritta per provare la lettura a pezzi. `;
+        testoLungo = testoLungo.slice(0, 6000).trim();
+        S.chat.A[1].content = testoLungo;
+        await apriConversazione("A");
+        tastoPezzi = Array.from(messaggiEl.querySelectorAll(".riga.jack .btn-azione-msg")).find((b) => b.getAttribute("aria-label") === "Leggi ad alta voce");
+        tastoPezzi.click();
+        const finita = await finche(() => suonati.length > 0 && !tastoPezzi.classList.contains("in-lettura"), 20000);
+        ver(letti.length >= 2 && letti[0].testo.length > 0 && letti[0].testo.length <= 200, "leggi ad alta voce: il primo pezzo che va al server ha al massimo 200 caratteri", letti.map((x) => x.testo.length).join(","));
+        ver(letti.length >= 2 && letti[1].mentreSuona && letti[1].suonati === 1, "leggi ad alta voce: il secondo pezzo si chiede mentre suona il primo", JSON.stringify(letti.slice(0, 3).map((x) => [x.mentreSuona, x.suonati])));
+        ver(/con-luce/.test(statoTasto) && !/in-carico/.test(statoTasto), "leggi ad alta voce: quando la voce parte il tasto smette di pulsare e mostra la Luce", statoTasto);
+        const letto = letti.map((x) => x.testo).join(" ").replace(/\s+/g, " ");
+        ver(finita && letto === testoLungo.replace(/\s+/g, " ") && suonati.length === letti.length && letti.every((x) => x.testo.length <= 800),
+          "leggi ad alta voce: un testo di 6000 caratteri si legge tutto, a pezzi di al massimo 800", `${letto.length} su ${testoLungo.length}, ${letti.length} pezzi, ${suonati.length} suonati`);
+      } finally {
+        window.JackAudio = veroAudio;
+        S.voce = null;
+      }
       S.chat.A[1].content = "risposta A";
       await apriConversazione("A");
     });

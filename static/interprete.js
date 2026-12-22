@@ -43,14 +43,18 @@
     dlg.setAttribute("aria-label", "Interprete");
     const lati = {};
     let ascolto = null;
-    let lettore = null;
+    let voce = null; // la traduzione che si sta dicendo (la Promise di JackAudio.suona), finche' suona
     let chiuso = false;
     // Un giro per lato: toccando il microfono dell'altro, la frase di chi parlava finisce e si
     // traduce lo stesso (prima un giro unico la buttava via).
     const giri = { mio: 0, loro: 0 };
 
+    // La traduzione si dice dall'altoparlante unico di Jack (audio.js), sbloccato nel tocco del microfono: su iPhone
+    // un audio creato dopo l'attesa della traduzione restava muto. Si ferma solo se sta dicendo la nostra.
     function fermaVoce() {
-      if (lettore) { lettore.onended = lettore.onerror = null; lettore.pause(); URL.revokeObjectURL(lettore.src); lettore = null; }
+      if (!voce) return;
+      voce = null;
+      window.JackAudio?.ferma();
     }
 
     function lato(chi) {
@@ -87,6 +91,7 @@
 
     // Una persona parla dal suo lato: si ascolta nella sua lingua, si traduce, si scrive e si dice all'altra.
     function parla(chi) {
+      window.JackAudio?.sblocca(); // nel tocco, prima di ogni attesa
       const io = lati[chi], altro = lati[chi === "mio" ? "loro" : "mio"];
       if (ascolto) {
         // Chi stava parlando ha finito: la sua frase si chiude e va tradotta (stop, non annulla).
@@ -150,10 +155,12 @@
         }
         if (!r.ok || chiuso) return;
         const blob = await r.blob();
-        if (chiuso) return;
-        fermaVoce();
-        lettore = new Audio(URL.createObjectURL(blob));
-        lettore.play().catch(() => {});
+        // Intanto qualcuno ha ripreso a parlare: la voce finirebbe nel suo microfono, la traduzione resta scritta.
+        if (chiuso || ascolto || !window.JackAudio) return;
+        const p = window.JackAudio.suona(blob); // prende il posto di quella di prima, se suona ancora
+        const finita = () => { if (voce === p) voce = null; };
+        voce = p;
+        p.then(finita, finita);
       } catch { /* senza voce resta scritto */ }
     }
 

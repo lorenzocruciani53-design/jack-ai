@@ -311,6 +311,7 @@ let aperturaSeq = 0;
 async function apriConversazione(convId, dallInvio = false) {
   mosseChat++;
   const stessaChat = convId === conversazioneAttivaId;
+  if (!stessaChat) fermaLettura(); // la lettura ad alta voce resta con la sua chat
   // Si cambia chat mentre Jack risponde in un'altra: quella risposta continua sul server
   // e si rivede tornando li', ma non deve finire in questa.
   if (inviandoOra && convId !== conversazioneAttivaId) lasciaInvioInCorso?.();
@@ -440,6 +441,7 @@ async function apriConversazione(convId, dallInvio = false) {
 // projectId: se presente la chat nasce dentro quel progetto.
 async function nuovaConversazione(projectId) {
   mosseChat++;
+  fermaLettura();
   if (inviandoOra) lasciaInvioInCorso?.(); // la risposta in corso resta nella sua chat
   const progetto = typeof projectId === "string" ? projectId : null;
   if (APP_CODE && !progetto) {
@@ -549,15 +551,20 @@ btnNuovaChatHeader.addEventListener("click", () => nuovaConversazione());
 // (audio, documenti) e come alt per le immagini; per i media generati da Jack e' vuoto.
 const RE_MEDIA = /!\[([^\]]*)\]\((\/media\/[A-Za-z0-9._-]+|blob:[^\s)]+)\)/g;
 const ESTENSIONI_VIDEO = ["mp4", "webm", "mov"];
-const ESTENSIONI_AUDIO = ["mp3", "wav", "ogg", "m4a", "weba"];
+// Tutti gli audio che il server accetta: opus, oga, aac, flac e amr prima si vedevano come documenti.
+const ESTENSIONI_AUDIO = ["mp3", "wav", "ogg", "oga", "opus", "m4a", "aac", "flac", "weba", "amr"];
 const ESTENSIONI_IMMAGINE = ["jpg", "jpeg", "png", "webp", "gif"];
 
+// Un file gia' salvato (/media/) si riconosce dall'estensione dell'indirizzo: la sceglie il server dal tipo vero del
+// file, mentre il nome puo' non averla o dirne un'altra (un audio chiamato «.webm» si vedeva come un video).
 // Un blob: locale non ha un'estensione leggibile nell'URL: si usa quella del nome del file
 // originale (messo tra [] nel marker), se c'e'.
 function estensioneDi(nome, url) {
+  const daUrl = (url || "").startsWith("/media/") ? (/\.([a-z0-9]{1,5})(?:\?|$)/i.exec(url)?.[1] || "").toLowerCase() : "";
+  if (daUrl && daUrl !== "bin") return daUrl;
   const daNome = (nome || "").split(".").pop().toLowerCase();
   if (daNome && daNome.length <= 4 && daNome !== (nome || "").toLowerCase()) return daNome;
-  return url.split(".").pop().toLowerCase().split("?")[0];
+  return (url || "").split(".").pop().toLowerCase().split("?")[0];
 }
 
 // Quant'e' grande ogni foto gia' vista su questo dispositivo: riaprendo la chat ha subito il suo posto. Prima, mentre le
@@ -577,6 +584,229 @@ function ricordaMisura(img) {
   misureFoto.set(url, [img.naturalWidth, img.naturalHeight]);
   conCalma(() => { try { localStorage.setItem("jack-misure-foto", JSON.stringify([...misureFoto].slice(-300))); } catch { /* memoria piena */ } });
 }
+
+// --- Audio nei messaggi ---
+// Un vocale (registrato tenendo premuto il microfono: «Vocale 7s.weba», «Vocale 1m05s.m4a») ha la sua bolla: tasto,
+// 28 barrette con la forma della voce e la durata. Gli altri audio tengono il lettore del browser. Nessuno dei due
+// scarica niente finche' non lo fai partire (preload="none"): una chat piena di audio si apre leggera.
+const RE_VOCALE = /^Vocale \d/;
+const BARRE_VOCALE = 28;
+const IC_VOCALE_SUONA = '<svg viewBox="0 0 24 24" class="icona suona" aria-hidden="true"><path d="M8 5.7v12.6a.9.9 0 0 0 1.4.8l9.8-6.3a.9.9 0 0 0 0-1.6L9.4 4.9a.9.9 0 0 0-1.4.8z" fill="currentColor" stroke="none"/></svg>';
+const IC_VOCALE_PAUSA = '<svg viewBox="0 0 24 24" class="icona pausa" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/></svg>';
+function secondiVocale(nome) {
+  const m = /^Vocale (?:(\d+)m)?(\d+)s/.exec(nome || "");
+  return m ? (Number(m[1]) || 0) * 60 + (Number(m[2]) || 0) : 0;
+}
+function minutiESecondi(s) {
+  s = Math.max(0, Math.floor(s || 0));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+// La forma dei vocali gia' ascoltati su questo dispositivo (28 cifre da 0 a 9 per indirizzo): riaprendo la chat le
+// barrette sono subito quelle vere. Quella dei vocali appena registrati la passa chat-invio.js (JackLivelliVocali).
+const formeVocali = (() => {
+  try { return new Map(JSON.parse(localStorage.getItem("jack-forme-vocali") || "[]")); } catch { return new Map(); }
+})();
+const formeAppena = new Map(); // indirizzo blob: di un vocale appena mandato → la sua forma (solo in questa sessione)
+function ricordaForma(url, livelli) {
+  if (!url.startsWith("/media/") || formeVocali.has(url)) return;
+  formeVocali.set(url, livelli.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 9)).join(""));
+  conCalma(() => { try { localStorage.setItem("jack-forme-vocali", JSON.stringify([...formeVocali].slice(-200))); } catch { /* memoria piena */ } });
+}
+// Le barrette, alte da 4 a 20 px; senza la forma tutte piatte (6 px). Due strati uguali: sopra quello «sentito», che si
+// scopre da sinistra mentre il vocale suona.
+function disegnaBarre(box, livelli) {
+  for (const strato of box.querySelectorAll(".vocale-barre")) {
+    const barre = [];
+    for (let i = 0; i < BARRE_VOCALE; i++) {
+      const b = document.createElement("i");
+      const v = livelli ? Math.max(0, Math.min(1, Number(livelli[i]) || 0)) : -1;
+      b.style.height = (v < 0 ? 6 : Math.round(4 + v * 16)) + "px";
+      barre.push(b);
+    }
+    strato.replaceChildren(...barre);
+  }
+}
+// Dopo il primo ascolto, quando la pagina e' libera: la forma vera dal file, ricordata per la prossima volta. Se non si
+// riesce (file troppo grande, formato che il browser non decodifica) le barrette restano piatte.
+function misuraForma(box, url) {
+  if (box._misurata || !url.startsWith("/media/") || formeVocali.has(url) || !window.OfflineAudioContext) return;
+  box._misurata = true;
+  conCalma(async () => {
+    try {
+      const r = await fetch(url);
+      if (!r.ok || Number(r.headers.get("Content-Length")) > 4 * 1024 * 1024) return;
+      const dati = await r.arrayBuffer();
+      if (dati.byteLength > 4 * 1024 * 1024) return;
+      const suono = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(dati);
+      const c = suono.getChannelData(0), passo = Math.max(1, Math.floor(c.length / BARRE_VOCALE));
+      const picchi = [];
+      for (let i = 0; i < BARRE_VOCALE; i++) {
+        let max = 0;
+        for (let j = i * passo, fine = Math.min(c.length, j + passo); j < fine; j += 8) { const v = Math.abs(c[j]); if (v > max) max = v; }
+        picchi.push(max);
+      }
+      const alto = Math.max(...picchi) || 1;
+      const livelli = picchi.map((v) => Math.sqrt(v / alto));
+      ricordaForma(url, livelli);
+      if (box.isConnected) disegnaBarre(box, livelli);
+    } catch { /* restano piatte */ }
+  });
+}
+// Il file non si riesce ad ascoltare (indirizzo scaduto, formato che questo browser non conosce): per un /media/ si
+// richiede una volta da capo (l'indirizzo firmato si rinnova), poi resta da scaricarlo.
+function riprovaAudio(audio, url) {
+  if (!url.startsWith("/media/") || audio._riprovato) return false;
+  audio._riprovato = true;
+  const voleva = !!audio._vuole;
+  audio.src = url + (url.includes("?") ? "&" : "?") + "r=" + Date.now();
+  if (voleva) audio.play()?.catch?.(() => {});
+  return true;
+}
+function creaVocale(nome, url) {
+  const box = document.createElement("div");
+  box.className = "vocale";
+  box.dataset.nome = nome;
+  const tasto = document.createElement("button");
+  tasto.type = "button";
+  tasto.className = "vocale-tasto";
+  tasto.setAttribute("aria-label", traduciFrase("Ascolta"));
+  tasto.innerHTML = IC_VOCALE_SUONA + IC_VOCALE_PAUSA;
+  const onda = document.createElement("span");
+  onda.className = "vocale-onda";
+  onda.setAttribute("aria-hidden", "true");
+  const sentite = document.createElement("span");
+  sentite.className = "vocale-barre sentite";
+  const base = document.createElement("span");
+  base.className = "vocale-barre";
+  onda.append(base, sentite);
+  const secondi = secondiVocale(nome);
+  const durata = document.createElement("span");
+  durata.className = "vocale-durata";
+  durata.textContent = minutiESecondi(secondi);
+  const audio = document.createElement("audio");
+  audio.preload = "none";
+  audio.src = url;
+  box.append(tasto, onda, durata, audio);
+  // La forma: quella appena registrata (la si prende una volta sola: se la bolla si ridisegna resta legata al suo
+  // indirizzo blob:), o quella gia' misurata su questo dispositivo.
+  let livelli = window.JackLivelliVocali?.get?.(nome);
+  if (livelli) { window.JackLivelliVocali.delete(nome); if (url.startsWith("blob:")) formeAppena.set(url, livelli); }
+  else livelli = formeAppena.get(url) || (formeVocali.has(url) ? [...formeVocali.get(url)].map((c) => Number(c) / 9) : null);
+  disegnaBarre(box, livelli);
+
+  // Quanto e' stato ascoltato: lo strato sopra si scopre da sinistra. Lo muove il motore delle animazioni solo mentre
+  // suona (al livello leggero 4 volte al secondo); senza motore basta timeupdate.
+  let togli = null, ultimo = 0, scritto = "";
+  const lunghezza = () => (Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : secondi);
+  const segna = () => {
+    const d = lunghezza(), p = d ? Math.min(1, audio.currentTime / d) : 0;
+    const v = `inset(0 ${Math.round((1 - p) * 200) / 2}% 0 0)`; // a passi di mezzo punto: si scrive solo quando cambia
+    if (v !== scritto) { scritto = v; sentite.style.clipPath = v; }
+  };
+  const giro = (dt, ora, q) => {
+    if (q === 0 && ora - ultimo < 250) return true;
+    ultimo = ora;
+    segna();
+    return true;
+  };
+  const spegni = () => { togli?.(); togli = null; audio.ontimeupdate = null; };
+  tasto.addEventListener("click", () => {
+    if (!audio.paused) { audio.pause(); return; }
+    audio._vuole = true;
+    audio.play()?.catch?.((e) => { if (e?.name === "NotAllowedError") avviso("Tocca di nuovo per ascoltare."); });
+  });
+  audio.addEventListener("playing", () => {
+    box.classList.add("suona");
+    tasto.setAttribute("aria-label", traduciFrase("Pausa"));
+    spegni();
+    if (window.JackAnima?.aggiungi) togli = window.JackAnima.aggiungi(giro);
+    else audio.ontimeupdate = segna;
+    if (!livelli) misuraForma(box, url);
+  });
+  audio.addEventListener("pause", () => {
+    box.classList.remove("suona");
+    tasto.setAttribute("aria-label", traduciFrase("Ascolta"));
+    spegni();
+    segna();
+  });
+  audio.addEventListener("ended", () => { audio._vuole = false; audio.currentTime = 0; segna(); });
+  audio.addEventListener("error", () => {
+    spegni();
+    box.classList.remove("suona");
+    if (riprovaAudio(audio, url)) return;
+    // Al posto del tasto: «Scarica», per sentirlo con un'altra app.
+    const scarica = document.createElement("a");
+    scarica.className = "vocale-scarica";
+    scarica.href = url;
+    scarica.download = nome || "";
+    const cerchio = document.createElement("span");
+    cerchio.className = "vocale-tasto";
+    cerchio.innerHTML = IC.scarica;
+    const etichetta = document.createElement("span");
+    etichetta.textContent = traduciFrase("Scarica");
+    scarica.append(cerchio, etichetta);
+    tasto.replaceWith(scarica);
+    onda.remove();
+    box.classList.add("rotto");
+  });
+  return box;
+}
+// Gli altri audio: il lettore del browser, che non scarica niente finche' non parte. Se non si riesce ad ascoltarlo
+// lo si dice, con «Scarica».
+function creaAudioAllegato(nome, url) {
+  const a = document.createElement("audio");
+  a.preload = "none";
+  a.src = url;
+  a.controls = true;
+  a.className = "media-generato media-audio";
+  if (nome) a.dataset.nome = nome;
+  a.addEventListener("play", () => { a._vuole = true; });
+  a.addEventListener("error", () => {
+    if (riprovaAudio(a, url)) return;
+    const nota = document.createElement("div");
+    nota.className = "media-sparito audio-sparito";
+    if (nome) nota.dataset.nome = nome;
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = nome || "";
+    link.textContent = traduciFrase("Scarica");
+    nota.append(traduciFrase("Questo audio non si riesce ad ascoltare qui.") + " ", link);
+    a.replaceWith(nota);
+  });
+  return a;
+}
+
+// La trascrizione di un vocale o di un audio appena mandato (il server la manda mentre Jack ascolta, chat-invio.js la
+// passa con l'evento "jack-trascrizione"): sotto l'audio compare «Trascrizione», che apre e chiude il testo. Vale per
+// questa sessione: riaprendo la chat non c'e'.
+window.addEventListener("jack-trascrizione", (e) => {
+  const nome = String(e.detail?.nome || ""), testo = String(e.detail?.testo || "").trim();
+  if (!nome || !testo) return;
+  const righe = messaggiEl.querySelectorAll(".riga.utente");
+  for (let i = righe.length - 1; i >= 0; i--) {
+    const audio = [...righe[i].querySelectorAll(".msg .vocale, .msg audio, .msg .audio-sparito")].find((x) => x.dataset.nome === nome && !x._trascritto);
+    if (!audio) continue;
+    audio._trascritto = true;
+    const box = document.createElement("div");
+    box.className = "trascrizione";
+    const tasto = document.createElement("button");
+    tasto.type = "button";
+    tasto.className = "trascrizione-tasto";
+    tasto.textContent = traduciFrase("Trascrizione");
+    tasto.setAttribute("aria-expanded", "false");
+    const corpo = document.createElement("div");
+    corpo.className = "trascrizione-testo";
+    corpo.hidden = true;
+    corpo.textContent = testo;
+    tasto.addEventListener("click", () => {
+      corpo.hidden = !corpo.hidden;
+      tasto.setAttribute("aria-expanded", String(!corpo.hidden));
+    });
+    box.append(tasto, corpo);
+    audio.after(box);
+    return;
+  }
+});
 
 function aggiungiContenutoTesto(div, testo, markdown) {
   // Inserisce il testo mostrando come <img>/<video>/<audio>/link i marker /media/...,
@@ -614,11 +844,7 @@ function aggiungiContenutoTesto(div, testo, markdown) {
       );
       div.appendChild(contenitore);
     } else if (ESTENSIONI_AUDIO.includes(estensione)) {
-      const a = document.createElement("audio");
-      a.src = url;
-      a.controls = true;
-      a.className = "media-generato media-audio";
-      div.appendChild(a);
+      div.appendChild(RE_VOCALE.test(nome || "") ? creaVocale(nome, url) : creaAudioAllegato(nome, url));
     } else if (ESTENSIONI_IMMAGINE.includes(estensione)) {
       const img = document.createElement("img");
       img.src = url;
@@ -904,6 +1130,11 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricev
     if (foto || [...div.children].some((x) => x.matches(".video-wrap"))) div.classList.add("con-foto");
     if (foto >= 2) div.classList.add("due-foto");
     if (foto >= 4) div.classList.add("quattro-foto");
+    // Solo audio: il vocale tiene la bolla, piu' bassa; il lettore del browser sta senza bolla attorno (prima era una
+    // pillola grigia dentro la bolla colorata).
+    const figli = [...div.children];
+    if (figli.length && figli.every((x) => x.matches(".vocale"))) div.classList.add("solo-vocale");
+    else if (figli.length && figli.every((x) => x.matches("audio"))) div.classList.add("solo-audio");
   }
   // Le cose da chiedere dopo proposte da Jack (interattivi.js le mostra sotto finche' e' l'ultima risposta), e il
   // testo da copiare senza i blocchi dei pulsanti.
@@ -1150,6 +1381,7 @@ function tipoAllegato(a) {
   const est = estensioneDi(a.nome, a.url || "");
   if (mime.startsWith("image/") || ESTENSIONI_IMMAGINE.includes(est)) return "immagine";
   if (mime.startsWith("video/") || ESTENSIONI_VIDEO.includes(est)) return "video";
+  if (mime.startsWith("audio/") || ESTENSIONI_AUDIO.includes(est)) return "audio";
   return "documento";
 }
 
@@ -1226,7 +1458,7 @@ function avviaModificaMessaggio(riga) {
     allegati.forEach((a, i) => {
       const chip = document.createElement("div");
       const tipo = tipoAllegato(a);
-      chip.className = "chip-allegato" + (tipo === "documento" ? " documento" : "");
+      chip.className = "chip-allegato" + (tipo === "documento" || tipo === "audio" ? " documento" : "");
       chip.title = a.nome;
       let src = a.url;
       if (a.file) {
@@ -1244,7 +1476,7 @@ function avviaModificaMessaggio(riga) {
       } else {
         const icona = document.createElement("span");
         icona.className = "icona-doc";
-        icona.innerHTML = IC_FILE;
+        icona.innerHTML = tipo === "audio" ? IC.voce : IC_FILE;
         const nome = document.createElement("span");
         nome.className = "nome-doc";
         nome.textContent = a.nome;
@@ -1329,69 +1561,420 @@ window.inviaMessaggioJack = (testo, opzioni = {}) => {
     setTimeout(riprova, 4000); // se lo Stop tarda, non si resta fermi
     return;
   }
-  opzioni.partito?.();
   if (inviandoOra) {
-    codaMessaggi.push({ testo, files: [], chat: conversazioneAttivaId, vocale: opzioni.vocale ? (opzioni.guida ? "guida" : "1") : false });
+    // In fila: partito() quando esce dalla fila e parte davvero, non adesso. Prima la conversazione a voce prendeva per
+    // sua la risposta ancora in corso (quella vecchia) e la leggeva come se fosse la risposta nuova.
+    const inFila = { testo, files: [], chat: conversazioneAttivaId, vocale: opzioni.vocale ? (opzioni.guida ? "guida" : "1") : false };
+    codaMessaggi.push(inFila);
     aggiornaCodaMessaggio();
+    if (opzioni.partito) aspettaPartenza(inFila, opzioni.partito);
     return;
   }
+  opzioni.partito?.();
   prossimoVocale = opzioni.vocale ? (opzioni.guida ? "guida" : "1") : false;
   inviaMessaggio(testo, []);
 };
+// Alla fine di ogni invio parte il primo della fila (svuotaCodaMessaggi, subito dopo "jack-invio-finito"): partito()
+// solo se e' uscito proprio lui e l'invio e' cominciato. Tolto dalla fila, o rimesso nella casella perche' hai cambiato
+// chat: niente.
+function aspettaPartenza(inFila, partito) {
+  let giro = 0;
+  const chiudi = () => { window.removeEventListener("jack-invio-finito", guarda); clearInterval(giro); };
+  function guarda() {
+    const primo = codaMessaggi[0] === inFila;
+    setTimeout(() => {
+      if (!codaMessaggi.includes(inFila)) { chiudi(); if (primo && inviandoOra) partito(); return; }
+      // Ancora primo e nessun invio partito: la risposta di prima si sta riagganciando (rete caduta) e la fila
+      // riparte alla fine di quella, senza "jack-invio-finito". Si guarda ogni tanto finche' non esce.
+      if (primo && !inviandoOra && !giro) {
+        giro = setInterval(() => { if (!codaMessaggi.includes(inFila)) { chiudi(); if (inviandoOra) partito(); } }, 300);
+      }
+    }, 0);
+  }
+  window.addEventListener("jack-invio-finito", guarda);
+}
 
-// «Leggi ad alta voce» su un messaggio: con la stessa voce della conversazione a voce
-// (Impostazioni › Voce, la sceglie il server), e nella lingua del testo. Un secondo tocco ferma.
+// «Leggi ad alta voce» su un messaggio: con la voce scelta (Impostazioni › Voce) e nella lingua del testo. Un secondo
+// tocco ferma (se un altro audio l'aveva messa in pausa, la riprende); il tasto di un altro messaggio ferma questa
+// lettura e comincia quella.
+// Il testo va al server a pezzi: il primo corto (al massimo 200 caratteri, chiuso a fine frase), cosi' la voce parte
+// subito; gli altri fino a 800. Il pezzo dopo si chiede quando parte quello prima: e' pronto quando serve e, se fermi
+// presto, il resto non si e' speso. Prima si aspettava la voce di tutto il testo, e oltre i 4000 caratteri il server
+// smetteva di leggere senza dirlo. Suona tutto dall'altoparlante unico di Jack (audio.js): una voce alla volta e, sul
+// telefono, anche quando il pezzo arriva dopo il tocco.
 // Il tasto toccato resta acceso finche' Jack legge e pulsa mentre l'audio si prepara: prima non cambiava aspetto,
-// sembrava non aver sentito il tocco e si toccava di nuovo (cosa che ferma la lettura).
-let letturaInCorso = null; // { controllo, audio, url, tasto }
+// sembrava non aver sentito il tocco e si toccava di nuovo (cosa che ferma la lettura). Quando la voce parte, al posto
+// dell'icona c'e' la Luce. Se il tasto esce dallo schermo, sopra la casella compare la pillola: Luce, tempo, pausa, stop.
+const PRIMO_PEZZO = 200, ALTRI_PEZZI = 800, MEMORIA_VOCE = 8 * 1024 * 1024;
+let letturaInCorso = null;
+// I pezzi gia' arrivati delle ultime 3 letture (al massimo 8 MB in tutto): rileggere un messaggio appena letto non
+// chiede di nuovo la stessa voce al server e non consuma di nuovo i caratteri del giorno. La voce di riserva non si
+// tiene: alla prossima lettura si riprova quella scelta.
+const memoriaVoce = new Map(); // testo → [blob del pezzo 0, del pezzo 1, …]
+function ricordaVoce(chiave, i, blob) {
+  const pezzi = memoriaVoce.get(chiave) || [];
+  memoriaVoce.delete(chiave);
+  memoriaVoce.set(chiave, pezzi); // la piu' recente in fondo
+  pezzi[i] = blob;
+  let totale = 0;
+  for (const p of memoriaVoce.values()) for (const b of p) totale += b ? b.size : 0;
+  for (const [k, p] of memoriaVoce) {
+    if (memoriaVoce.size <= 3 && totale <= MEMORIA_VOCE) break;
+    if (k === chiave) continue;
+    for (const b of p) totale -= b ? b.size : 0;
+    memoriaVoce.delete(k);
+  }
+  if (totale > MEMORIA_VOCE) pezzi[i] = undefined; // un testo da solo e' troppo: se ne tiene l'inizio
+}
+// La voce scelta, mandata con ogni pezzo: cosi' il server non rilegge le preferenze a ogni richiesta. Si aggiorna
+// quando la cambi; finche' non la si sa, il pezzo parte senza (la sceglie il server) e intanto la si chiede, una volta.
+let voceLettura = "", voceChiesta = false;
+window.addEventListener("jack-voce-scelta", (e) => {
+  if (!e.detail?.id) return;
+  voceLettura = String(e.detail.id);
+  memoriaVoce.clear(); // quella gia' scaricata parla con la voce di prima
+});
+function chiediVoceLettura() {
+  if (voceLettura || voceChiesta) return;
+  voceChiesta = true;
+  fetch("/api/preferenze").then((r) => (r.ok ? r.json() : null)).then((d) => {
+    const v = d?.preferenze?.voce;
+    if (v && !voceLettura) voceLettura = String(v);
+  }).catch(() => {});
+}
+
+// Dove chiudere un pezzo lungo al massimo max: dopo l'ultima fine di frase (anche un a capo), se no dopo l'ultima
+// virgola, se no all'ultimo spazio. Il punto di un elenco («1. ») non chiude una frase. I blocchi di codice qui non ci
+// sono piu': markdownInTesto li ha gia' cambiati in «(blocco di codice)».
+function taglioPezzo(testo, max) {
+  const finestra = testo.slice(0, max + 1); // un carattere in piu': la frase puo' finire proprio a max
+  let frase = 0, pausa = 0, m;
+  const fini = /[.!?…;]+["'»”’)\]]*(?=\s)|\n/g;
+  while ((m = fini.exec(finestra)) && m.index + m[0].length <= max) {
+    if (m[0][0] === "." && /(^|\s)\d{1,2}$/.test(finestra.slice(Math.max(0, m.index - 3), m.index))) continue;
+    frase = m.index + m[0].length;
+  }
+  if (frase) return frase;
+  const virgole = /[,:]["'»”’)\]]*(?=\s)/g;
+  while ((m = virgole.exec(finestra)) && m.index + m[0].length <= max) pausa = m.index + m[0].length;
+  if (pausa) return pausa;
+  const spazio = finestra.lastIndexOf(" ", max);
+  return spazio > 0 ? spazio : max;
+}
+// Il testo a pezzi, nell'ordine. Un pezzo senza lettere ne' cifre (una riga di trattini) non si manda.
+function pezziDaLeggere(testo) {
+  const pezzi = [];
+  let resto = testo;
+  while (resto) {
+    const max = pezzi.length ? ALTRI_PEZZI : PRIMO_PEZZO;
+    const taglio = resto.length <= max ? resto.length : taglioPezzo(resto, max);
+    const pezzo = resto.slice(0, taglio).trim();
+    if (/[\p{L}\p{N}]/u.test(pezzo)) pezzi.push(pezzo);
+    resto = resto.slice(taglio).trim();
+  }
+  return pezzi;
+}
+
+// La voce di un pezzo. Un errore del server (tetto del giorno, troppe richieste) arriva con il suo messaggio, da
+// mostrare cosi' com'e'.
+async function voceDelPezzo(l, i) {
+  const voce = l.voce || voceLettura;
+  const r = await fetch("/api/voce/parla", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(voce ? { testo: l.pezzi[i], voce } : { testo: l.pezzi[i] }),
+    signal: l.controllo.signal,
+  });
+  if (!r.ok) {
+    const e = new Error((await r.json().catch(() => ({}))).error || "");
+    e.dalServer = true;
+    throw e;
+  }
+  if (r.headers.get("X-Jack-Voce") === "riserva" && !riservaAvvisata) {
+    riservaAvvisata = true;
+    avviso("In questo momento Jack parla con una voce di riserva: la tua voce torna appena possibile.", 7000);
+  }
+  const blob = await r.blob();
+  if (r.headers.get("X-Jack-Voce") !== "riserva") ricordaVoce(l.chiave, i, blob); // la riserva non si tiene
+  return blob;
+}
+// Il pezzo i: dalla memoria, o chiesto adesso (una volta sola).
+function chiediPezzo(l, i) {
+  if (i >= l.pezzi.length || l.arrivi[i]) return;
+  const gia = memoriaVoce.get(l.chiave)?.[i];
+  l.arrivi[i] = gia ? Promise.resolve(gia) : voceDelPezzo(l, i);
+  l.arrivi[i].catch(() => {}); // l'errore lo vede chi aspetta quel pezzo, se la lettura arriva fin li'
+}
+// Un pezzo nell'altoparlante di Jack: la promessa dice come e' finito («fine», «fermato», «errore», «pausa»).
+function suonaPezzo(l, blob) {
+  if (window.JackAudio?.suona) return window.JackAudio.suona(blob);
+  // Senza audio.js (non dovrebbe succedere): un lettore per pezzo, come prima.
+  return new Promise((fatto, guasto) => {
+    const url = URL.createObjectURL(blob), a = new Audio(url);
+    a._chiudi = (esito) => { URL.revokeObjectURL(url); if (l.lettore === a) l.lettore = null; fatto(esito); };
+    l.lettore = a;
+    a.onended = () => a._chiudi("fine");
+    a.onerror = () => a._chiudi("errore");
+    a.play().then(() => partePezzo(l), (e) => { URL.revokeObjectURL(url); l.lettore = null; guasto(e); });
+  });
+}
+const aspettaRipresa = (l, fuori) => new Promise((ok) => { l.ripresa = ok; l.fuori = fuori; });
+// I pezzi uno dopo l'altro. Prima di ognuno: se nel frattempo sono partiti la conversazione a voce, la dettatura o un
+// vocale, la lettura lascia il posto (il microfono sentirebbe la voce di Jack).
+async function leggiPezzi(l) {
+  for (; l.indice < l.pezzi.length; l.indice++) {
+    chiediPezzo(l, l.indice);
+    const blob = await l.arrivi[l.indice];
+    if (letturaInCorso !== l) return;
+    if (l.inPausa) { await aspettaRipresa(l, false); if (letturaInCorso !== l) return; } // pausa mentre arrivava
+    if (window.JACK_VOCE_ATTIVA || formEl?.matches(".in-dettatura, .in-vocale")) return fermaLettura();
+    let suono = suonaPezzo(l, blob);
+    for (;;) {
+      l.mio = true;
+      let esito;
+      try { esito = await suono; } finally { l.mio = false; }
+      if (letturaInCorso !== l) return;
+      if (esito === "fine") break;
+      if (esito === "errore") throw new Error("");
+      if (esito !== "pausa") return fermaLettura(); // fermata (da qui o da un'altra voce di Jack)
+      // Messa in pausa da fuori (un vocale, un video, le cuffie, una telefonata): resta in pausa finche' non la
+      // riprendi, dalla pillola o dal tasto.
+      l.inPausa = true;
+      aggiornaLettura(l);
+      suono = (await aspettaRipresa(l, true)).suono;
+      if (letturaInCorso !== l) return;
+    }
+    l.tempoFatto += l.durataPezzo || l.tempoPezzo;
+    l.tempoPezzo = l.durataPezzo = 0;
+  }
+  fermaLettura(); // letta tutta
+}
+// La voce di un pezzo e' partita davvero: si chiede il pezzo dopo (cosi' e' pronto quando questo finisce) e si accende
+// la Luce.
+function partePezzo(l) {
+  l.inPausa = false;
+  l.partenzaOk();
+  chiediPezzo(l, l.indice + 1);
+  accendiLuce(l);
+  aggiornaLettura(l);
+}
+function pausaLettura(l) {
+  if (l.inPausa) return riprendiLettura(l);
+  l.inPausa = true;
+  if (l.mio) { if (window.JackAudio?.pausa) window.JackAudio.pausa(); else l.lettore?.pause(); }
+  aggiornaLettura(l);
+}
+function riprendiLettura(l) {
+  l.inPausa = false;
+  const A = window.JackAudio, attesa = l.ripresa;
+  l.ripresa = null;
+  // Nel tocco: sul telefono la voce riparte solo da qui.
+  if (attesa) attesa({ suono: l.fuori && A?.riprendi ? A.riprendi() : null });
+  else if (l.mio) { if (A?.riprendi) A.riprendi(); else l.lettore?.play()?.catch?.(() => {}); }
+  aggiornaLettura(l);
+}
+// Un'altra voce di Jack (la conversazione a voce, una chiamata) prende l'altoparlante: la lettura lascia il posto.
+window.addEventListener("jack-audio", (e) => {
+  const l = letturaInCorso, stato = e.detail?.stato;
+  if (!l) return;
+  if (stato === "suona") { if (l.mio) partePezzo(l); else fermaLettura(); }
+  else if (stato === "pausa" && l.mio && !e.detail?.sistema && !l.inPausa) { l.inPausa = true; aggiornaLettura(l); }
+});
+
+// La Luce: tre barrette che seguono la voce di Jack (JackAudio.livello, 60 ms di ritardo dall'una all'altra), al posto
+// dell'icona del tasto e nella pillola. 30 fotogrammi al secondo, 15 sui telefoni leggeri; con «riduci movimento»
+// stanno ferme. Si muovono solo con transform, e solo quando il valore cambia.
+const LUCE_FERMA = [0.5, 0.8, 0.6];
+const SCALE_LUCE = Array.from({ length: 101 }, (_, i) => `scaleY(${i / 100})`);
+function creaLuce() {
+  const luce = document.createElement("span");
+  luce.className = "luce";
+  luce.setAttribute("aria-hidden", "true");
+  for (let k = 0; k < 3; k++) luce.appendChild(document.createElement("i"));
+  return luce;
+}
+function muoviLuce(luce, valori) {
+  for (let k = 0; k < 3; k++) {
+    const b = luce.children[k], s = SCALE_LUCE[Math.round(Math.max(0.25, Math.min(1, valori[k])) * 100)];
+    if (b._scala !== s) { b._scala = s; b.style.transform = s; }
+  }
+}
+function accendiLuce(l) {
+  if (l.luce) return;
+  l.luce = creaLuce();
+  l.luceFerma = !window.JackAnima || window.JackAnima.ridotto;
+  muoviLuce(l.luce, l.luceFerma ? LUCE_FERMA : [0.25, 0.25, 0.25]);
+  if (l.tasto) { l.tasto.classList.add("con-luce"); l.tasto.appendChild(l.luce); }
+  if (pillolaLettura?.lettura === l) muoviLuce(pillolaLettura.luce, l.luceFerma ? LUCE_FERMA : [0.25, 0.25, 0.25]);
+  // Con la Luce ferma non serve un giro a ogni fotogramma: basta il tempo della pillola, quattro volte al secondo.
+  if (window.JackAnima?.aggiungi && !l.luceFerma) { l.giro = giroLettura(l); l.togliGiro = window.JackAnima.aggiungi(l.giro); }
+  else l.orologio = setInterval(() => contaTempo(l), 250);
+}
+// Un fotogramma della lettura: le barrette e, quattro volte al secondo, il tempo della pillola. Mentre
+// la voce e' ferma (pausa, pezzo che arriva) il giro si addormenta: lo risveglia la voce che riparte.
+function giroLettura(l) {
+  const valori = [0.25, 0.25, 0.25];
+  let quadro = 0, conto = 0;
+  return (dt, ora, q) => {
+    if (letturaInCorso !== l) return false;
+    const A = window.JackAudio, suona = !l.inPausa && !!A?.inCorso?.();
+    if (!suona || ora - conto >= 250) { conto = ora; contaTempo(l); }
+    if (!suona || ora - quadro >= (q === 0 ? 62 : 30)) {
+      quadro = ora;
+      for (let k = 0; k < 3; k++) valori[k] = 0.25 + 0.75 * (suona ? A.livello?.(k * 0.06) || 0 : 0);
+      muoviLuce(l.luce, valori);
+      if (pillolaLettura?.visibile && pillolaLettura.lettura === l) muoviLuce(pillolaLettura.luce, valori);
+    }
+    return suona;
+  };
+}
+// Il tempo della lettura: i pezzi gia' finiti piu' quanto e' andato quello che suona.
+function contaTempo(l) {
+  const a = l.mio ? window.JackAudio?.avanzamento?.() : null;
+  if (a) { l.tempoPezzo = a.tempo || 0; if (a.durata) l.durataPezzo = a.durata; }
+  if (!pillolaLettura?.visibile || pillolaLettura.lettura !== l) return;
+  const t = minutiESecondi(l.tempoFatto + l.tempoPezzo);
+  if (pillolaLettura.tempo.textContent !== t) pillolaLettura.tempo.textContent = t;
+}
+function aggiornaLettura(l) {
+  l.tasto?.classList.toggle("in-pausa", !!l.inPausa);
+  if (pillolaLettura?.lettura === l) {
+    pillolaLettura.el.classList.toggle("in-pausa", !!l.inPausa);
+    pillolaLettura.pausa.setAttribute("aria-label", traduciFrase(l.inPausa ? "Riprendi" : "Pausa"));
+  }
+  if (!l.inPausa && l.giro) window.JackAnima?.sveglia?.(l.giro);
+}
+
+// La pillola: sopra la casella quando il tasto della lettura e' fuori schermo. Toccandola il messaggio torna in vista.
+let pillolaLettura = null;
+function laPillola() {
+  if (pillolaLettura) return pillolaLettura;
+  const el = document.createElement("div");
+  el.className = "pillola-lettura";
+  el.setAttribute("role", "group");
+  el.setAttribute("aria-label", traduciFrase("Leggi ad alta voce"));
+  const vai = document.createElement("button");
+  vai.type = "button";
+  vai.className = "pillola-vai";
+  vai.setAttribute("aria-label", traduciFrase("Leggi ad alta voce"));
+  const luce = creaLuce();
+  const tempo = document.createElement("span");
+  tempo.className = "pillola-tempo";
+  tempo.textContent = "0:00";
+  vai.append(luce, tempo);
+  const pausa = document.createElement("button");
+  pausa.type = "button";
+  pausa.className = "pillola-tasto pillola-pausa";
+  pausa.innerHTML = IC_VOCALE_PAUSA + IC_VOCALE_SUONA;
+  const chiudi = document.createElement("button");
+  chiudi.type = "button";
+  chiudi.className = "pillola-tasto";
+  chiudi.setAttribute("aria-label", traduciFrase("Ferma"));
+  chiudi.innerHTML = '<svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+  el.append(vai, pausa, chiudi);
+  vai.addEventListener("click", () => {
+    const t = pillolaLettura.lettura?.tasto;
+    if (t?.isConnected) t.scrollIntoView({ block: "nearest", behavior: senzaMoto() ? "auto" : "smooth" });
+  });
+  pausa.addEventListener("click", () => { if (pillolaLettura.lettura && pillolaLettura.lettura === letturaInCorso) pausaLettura(pillolaLettura.lettura); });
+  chiudi.addEventListener("click", () => { if (pillolaLettura.lettura && pillolaLettura.lettura === letturaInCorso) fermaLettura(); });
+  document.querySelector(".barra-inferiore")?.appendChild(el);
+  pillolaLettura = { el, luce, tempo, pausa, visibile: false, lettura: null };
+  return pillolaLettura;
+}
+function mostraPillola(l, si) {
+  if (!si && !pillolaLettura) return;
+  const p = laPillola();
+  if (si && p.lettura !== l) {
+    p.lettura = l;
+    p.tempo.textContent = "0:00";
+    muoviLuce(p.luce, l.luceFerma ? LUCE_FERMA : [0.25, 0.25, 0.25]);
+  }
+  p.visibile = !!si;
+  p.el.classList.toggle("visibile", p.visibile);
+  if (si) { contaTempo(l); aggiornaLettura(l); }
+}
+// La pillola compare quando il tasto esce dalla parte della chat che si vede (anche se la chat si ridisegna).
+function osservaTasto(l) {
+  if (!l.tasto || !window.IntersectionObserver) return;
+  l.osserva = new IntersectionObserver((voci) => {
+    if (letturaInCorso === l) mostraPillola(l, !voci[voci.length - 1].isIntersecting);
+  }, { root: messaggiEl });
+  l.osserva.observe(l.tasto);
+  // La freccia «torna in fondo» (moto.js) sta nello stesso posto della pillola: finche' si legge, la pillola sa se c'e'
+  // e le sale sopra (stile-chat.css). La si segue gia' prima che la pillola compaia, cosi' compare al posto giusto.
+  const barra = document.querySelector(".barra-inferiore");
+  if (!barra || !window.MutationObserver) return;
+  // Si guardano solo i figli della barra (la freccia nasce la prima volta che serve) e la classe della freccia.
+  let vista = null;
+  const segui = () => {
+    const freccia = barra.querySelector(":scope > .torna-in-fondo");
+    if (freccia && freccia !== vista) { vista = freccia; l.freccia.observe(freccia, { attributes: true, attributeFilter: ["class"] }); }
+    laPillola().el.classList.toggle("sopra-freccia", !!freccia?.classList.contains("visibile"));
+  };
+  l.freccia = new MutationObserver(segui);
+  l.freccia.observe(barra, { childList: true });
+  segui();
+}
+
 function fermaLettura() {
   const l = letturaInCorso;
   letturaInCorso = null;
   if (!l) return false;
   l.tasto?.classList.remove("in-lettura", "in-carico");
+  l.tasto?.classList.remove("con-luce", "in-pausa");
+  l.luce?.remove();
   l.controllo.abort();
-  if (l.audio) { l.audio.onended = l.audio.onerror = null; l.audio.pause(); }
-  if (l.url) URL.revokeObjectURL(l.url);
+  // La sua voce si ferma con lei, anche se e' in pausa (sua o messa da fuori). Quella di un altro resta.
+  if (l.mio || (l.ripresa && l.fuori)) window.JackAudio?.ferma?.();
+  if (l.lettore) { l.lettore.onended = l.lettore.onerror = null; l.lettore.pause(); l.lettore._chiudi("fermato"); }
+  l.ripresa?.({ suono: Promise.resolve("fermato") });
+  l.ripresa = null;
+  l.partenzaOk();
+  l.togliGiro?.();
+  clearInterval(l.orologio);
+  l.osserva?.disconnect();
+  l.freccia?.disconnect();
+  if (pillolaLettura?.lettura === l) mostraPillola(l, false);
   return true;
 }
+window.fermaLetturaJack = () => fermaLettura();
 // «Leggi ad alta voce» con la voce di riserva (il server lo dice con X-Jack-Voce): lo si dice una volta sola.
 let riservaAvvisata = false;
 async function parlaTesto(testo, tasto) {
-  if (fermaLettura()) return;
+  window.JackAudio?.sblocca?.(); // nel tocco, prima di qualunque attesa: sul telefono la voce che arriva dopo suona
+  const prima = letturaInCorso;
+  if (prima && tasto && prima.tasto === tasto && prima.inPausa) return riprendiLettura(prima);
+  // Lo stesso tasto ferma; quello di un altro messaggio ferma questa lettura e comincia la sua (prima fermava e basta).
+  const stesso = !!prima && prima.tasto === tasto;
+  fermaLettura();
+  if (stesso) return;
   // Non leggere ad alta voce i marker dei media generati.
   const pulito = window.markdownInTesto((testo || "").replace(RE_MEDIA, "")).trim();
   if (!pulito) return;
   // Oltre i 6000 caratteri si legge solo la prima parte: lo si dice, invece di fermarsi a meta' senza spiegare.
   if (pulito.length > 6000) avviso("Il testo è molto lungo: leggo solo la prima parte.");
-  const l = { controllo: new AbortController(), audio: null, url: "", tasto };
+  const daLeggere = pulito.length > 6000 ? pulito.slice(0, taglioPezzo(pulito, 6000)).trim() : pulito;
+  const pezzi = pezziDaLeggere(daLeggere);
+  if (!pezzi.length) return;
+  const l = {
+    controllo: new AbortController(), tasto, pezzi, arrivi: [], indice: 0, chiave: daLeggere, voce: voceLettura,
+    mio: false, inPausa: false, ripresa: null, fuori: false, tempoFatto: 0, tempoPezzo: 0, durataPezzo: 0,
+  };
+  l.partenza = new Promise((ok) => { l.partenzaOk = ok; });
   letturaInCorso = l;
   tasto?.classList.add("in-lettura", "in-carico");
+  chiediVoceLettura();
+  osservaTasto(l);
   try {
-    const r = await fetch("/api/voce/parla", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ testo: pulito.slice(0, 6000) }),
-      signal: l.controllo.signal,
-    });
-    if (!r.ok) {
-      const e = new Error((await r.json().catch(() => ({}))).error || "");
-      e.dalServer = true;
-      throw e;
-    }
-    if (r.headers.get("X-Jack-Voce") === "riserva" && !riservaAvvisata) {
-      riservaAvvisata = true;
-      avviso("In questo momento Jack parla con una voce di riserva: la tua voce torna appena possibile.", 7000);
-    }
-    const blob = await r.blob();
-    if (letturaInCorso !== l) return;
-    l.url = URL.createObjectURL(blob);
-    l.audio = new Audio(l.url);
-    l.audio.onended = l.audio.onerror = () => { if (letturaInCorso === l) fermaLettura(); };
-    await l.audio.play();
+    const finita = leggiPezzi(l);
+    await Promise.race([l.partenza, finita]); // la voce e' partita davvero (o la lettura e' gia' finita)
     if (letturaInCorso === l) tasto?.classList.remove("in-carico");
+    await finita;
   } catch (e) {
     if (letturaInCorso !== l) return; // fermata a mano
     fermaLettura();
-    avviso((e?.dalServer && e.message) || "Non riesco a leggerlo ad alta voce adesso: riprova tra poco.");
+    if (e?.name === "NotAllowedError") avviso("Tocca di nuovo per ascoltare.");
+    else avviso((e?.dalServer && e.message) || "Non riesco a leggerlo ad alta voce adesso: riprova tra poco.");
   }
 }

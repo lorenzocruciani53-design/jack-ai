@@ -73,6 +73,11 @@ html[data-tema="scuro"] {
   --c-k: #c4a5ff; --c-s: #86efac; --c-n: #fdba74; --c-c: #8a8a87;
 }
 
+/* Il colore della voce di Jack fuori dalla schermata della voce (la Luce di «Leggi ad alta voce»): quello davanti della
+   voce scelta, gia' adattato al fondo da voce.js (--voce-chiaro, --voce-scuro). Finche' non c'e', il colore dell'app. */
+:root { --voce-davanti: var(--voce-chiaro, var(--accento)); }
+html[data-tema="scuro"] { --voce-davanti: var(--voce-scuro, var(--accento)); }
+
 /* --------------------------------------------------------------------------
    Base
    -------------------------------------------------------------------------- */

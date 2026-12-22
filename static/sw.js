@@ -95,7 +95,7 @@ self.addEventListener("fetch", (event) => {
     if (pronta) daUsare = null;
     event.respondWith(pronta ? giaPronta(req, url.pathname) : primaLaRete(req));
   }
-  // Tutto il resto (API, media, download, accesso con Google...) va in rete normalmente, senza passare di qui:
+  // Tutto il resto (API, media, download, accesso con un altro account...) va in rete normalmente, senza passare di qui:
   // un video o un'app scaricata non deve finire nella cache del telefono.
 });
 
@@ -111,7 +111,8 @@ self.addEventListener("push", (event) => {
     // «Jack ti chiama» (app/quotidiano.py): resta finché non la tocchi, vibra a lungo; con Jack aperto
     // davanti, la chiamata compare subito a tutto schermo (static/quotidiano.js).
     // Col codice (l'id del promemoria) il testo non viaggia nell'indirizzo: la pagina lo chiede al server.
-    const url = "/chat?chiamata=" + encodeURIComponent(dati.codice || dati.corpo || "");
+    // Toccare la notifica e' gia' rispondere (risposto=1): la pagina non squilla una seconda volta (piattaforme-b10).
+    const url = "/chat?chiamata=" + encodeURIComponent(dati.codice || dati.corpo || "") + "&risposto=1";
     event.waitUntil(Promise.all([
       self.registration.showNotification(dati.titolo, {
         body: dati.corpo, icon: "/static/icons/jack-192.png", tag: "jack-chiamata", renotify: true,
@@ -130,12 +131,35 @@ self.addEventListener("push", (event) => {
   );
 });
 
+// Una finestra di Jack ha gia' la chiamata davanti (squilla, o sei gia' in linea)? Lo chiede alla pagina
+// (static/quotidiano.js), che risponde subito; una pagina addormentata o senza chiamate non risponde: dopo mezzo
+// secondo vale «no».
+function chiamataGiaQui(client) {
+  return new Promise((fatto) => {
+    const canale = new MessageChannel();
+    const basta = setTimeout(() => fatto(false), 500);
+    canale.port1.onmessage = (e) => { clearTimeout(basta); fatto(e.data === true); };
+    try {
+      client.postMessage({ tipo: "chiamata?" }, [canale.port2]);
+    } catch {
+      clearTimeout(basta);
+      fatto(false);
+    }
+  });
+}
+
 // Al tap sulla notifica, apre (o porta davanti) una finestra di Jack già aperta.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = event.notification.data?.url || "/chat";
   event.waitUntil(
-    self.clients.matchAll({ type: "window" }).then((lista) => {
+    self.clients.matchAll({ type: "window" }).then(async (lista) => {
+      // La chiamata che sta gia' squillando in una finestra: si porta davanti quella, senza ricaricarla (piattaforme-b10).
+      if (url.includes("chiamata=")) {
+        const gia = await Promise.all(lista.map(chiamataGiaQui));
+        const qui = lista.find((c, i) => gia[i] && "focus" in c);
+        if (qui) return qui.focus();
+      }
       for (const client of lista) {
         if (client.url.includes(url) && "focus" in client) return client.focus();
       }

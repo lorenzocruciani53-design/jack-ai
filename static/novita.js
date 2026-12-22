@@ -21,6 +21,10 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "vocali-tieni-premuto", dove: "#btn-mic",
+      // Solo se «Tieni premuto per registrare» e' spento: con quello acceso la pressione lunga e' la dettatura.
+      solo: () => { try { return !JSON.parse(localStorage.getItem("jack_mic") || "{}").premuto; } catch { return true; } },
+      titolo: "Manda un vocale a Jack", testo: "Tieni premuto il microfono e parla: Jack ascolta il vocale e ti risponde. Scorri a sinistra per annullare, in su per non dover tenere premuto." },
     { id: "passaggi-col-tempo", dove: "#messaggi", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Vedi cosa sta facendo Jack", testo: "Mentre lavora leggi ogni passaggio, col suo tempo. A risposta finita restano raccolti in una riga: toccala per rivederli.",
       prova: "cerca sul web le notizie di oggi e riassumile in 5 punti" },
@@ -332,7 +336,7 @@
   };
   // Sopra la voce, l'interprete, la fotocamera o «Grazie a te» (grazie.js) il giro non parte: aspetta che si chiudano.
   const occupato = () => !!($(".overlay-conferma:not([hidden])") || $("#imp:not([hidden])") || document.body.classList.contains("voce-attiva")
-    || $("dialog.interprete, dialog.vista, dialog.grazie, .cam")
+    || $("dialog.interprete, dialog.vista, dialog.grazie, .cam, .chiamata") // .chiamata: Jack che squilla
     // Mentre scrivi o Jack ti risponde il giro non si mette davanti (21/12: copriva Invia e i tocchi andavano persi).
     || (typeof inviandoOra !== "undefined" && inviandoOra) || !!document.getElementById("input-messaggio")?.value.trim()
     || Date.now() - ultimoTocco < 4000);

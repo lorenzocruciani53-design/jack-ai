@@ -115,6 +115,46 @@ main {
   .btn-azione-msg.in-carico { animation: lettura-in-arrivo 1s ease-in-out infinite; }
 }
 @keyframes lettura-in-arrivo { 50% { opacity: 0.35; } }
+/* Quando la voce parte, al posto dell'icona c'e' la Luce: tre barrette nel colore della voce, che la seguono (le muove
+   chat-messaggi.js, solo con transform). */
+.btn-azione-msg.con-luce > .icona { display: none; }
+.luce { display: inline-flex; align-items: center; gap: 2px; height: 12px; flex: none; }
+.luce > i { width: 2px; height: 12px; border-radius: 1px; background: var(--voce-davanti, var(--accento)); transform: scaleY(0.25); }
+/* La pillola della lettura: sopra la casella quando il messaggio letto e' fuori schermo. */
+.pillola-lettura {
+  position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 3; display: flex; align-items: center; gap: 2px;
+  height: 36px; padding: 0 3px 0 4px; border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); color: var(--testo); white-space: nowrap;
+  opacity: 0; visibility: hidden; transform: translate(-50%, 8px);
+  transition: opacity 160ms cubic-bezier(0.4, 0, 1, 1), transform 160ms cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 160ms;
+}
+.pillola-lettura.visibile {
+  opacity: 1; visibility: visible; transform: translate(-50%, 0);
+  transition: opacity 200ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+}
+html[data-tema="scuro"] .pillola-lettura { box-shadow: 0 6px 20px rgb(0 0 0 / 0.40); }
+/* La freccia «torna in fondo» sta nello stesso posto: la pillola le sale sopra (la classe la mette chat-messaggi.js). */
+.pillola-lettura.sopra-freccia { transform: translate(-50%, -36px); }
+.pillola-lettura.sopra-freccia.visibile { transform: translate(-50%, -44px); }
+/* Senza movimento (o su un telefono che fa fatica) la pillola compare e sparisce solo sfumando. */
+@media (prefers-reduced-motion: reduce) {
+  .pillola-lettura { transition: opacity 160ms, visibility 0s linear 160ms; }
+  .pillola-lettura.visibile { transition: opacity 200ms, visibility 0s; }
+}
+html[data-animazioni="off"] .pillola-lettura { transition: opacity 160ms, visibility 0s linear 160ms; }
+html[data-animazioni="off"] .pillola-lettura.visibile { transition: opacity 200ms, visibility 0s; }
+.pillola-vai {
+  display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: none; border-radius: 14px;
+  background: none; color: inherit; font: inherit; font-size: 0.82em; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.pillola-tasto {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: none; border-radius: 50%;
+  background: none; color: var(--muto); cursor: pointer; transition: background-color 120ms, color 120ms;
+}
+.pillola-tasto:hover { background: var(--bg-tenue); color: var(--testo); }
+.pillola-tasto .icona { width: 15px; height: 15px; }
+.pillola-pausa .suona, .pillola-lettura.in-pausa .pillola-pausa .pausa { display: none; }
+.pillola-lettura.in-pausa .pillola-pausa .suona { display: block; }
 .ora-risposta {
   order: 99; margin-left: 6px; font-size: 11.5px; color: var(--muto); font-variant-numeric: tabular-nums;
   opacity: 0; transition: opacity 0.15s; position: relative; cursor: default;
@@ -199,6 +239,44 @@ main {
 }
 .media-generato[data-ingrandibile] { cursor: zoom-in; }
 .media-audio { width: 100%; max-width: 320px; height: 40px; }
+/* Un messaggio con solo un audio: il lettore del browser senza la bolla attorno (prima era grigio dentro il colore). */
+.riga.utente .msg.solo-audio { padding: 0; background: none; color: var(--testo); }
+.riga.utente .msg.solo-audio > .media-audio { width: 320px; max-width: 100%; margin-top: 0; }
+.audio-sparito a { color: inherit; font-weight: 500; }
+/* Un vocale: tasto tondo, 28 barrette con la forma della voce e la durata, sulla bolla dei miei messaggi. I colori
+   vengono dal testo della bolla (currentColor): restano leggibili anche con la bolla colorata. */
+.riga.utente .msg.solo-vocale { padding: 6px 14px 6px 6px; }
+.vocale { display: flex; align-items: center; gap: 10px; height: 32px; white-space: nowrap; }
+.vocale + .vocale { margin-top: 6px; }
+.vocale > audio { display: none; }
+.vocale-tasto {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: none; border-radius: 50%;
+  color: inherit; background: currentColor; cursor: pointer; transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vocale-tasto:active { transform: scale(0.92); }
+.vocale-tasto .icona { width: 14px; height: 14px; color: var(--bolla-utente); }
+.vocale-tasto .pausa, .vocale.suona .vocale-tasto .suona { display: none; }
+.vocale.suona .vocale-tasto .pausa { display: block; }
+.vocale-onda { position: relative; flex: none; width: 110px; height: 20px; }
+.vocale-barre { display: flex; align-items: center; gap: 2px; height: 20px; opacity: 0.45; }
+.vocale-barre > i { flex: none; width: 2px; border-radius: 1px; background: currentColor; }
+.vocale-barre.sentite { position: absolute; inset: 0; opacity: 1; clip-path: inset(0 100% 0 0); }
+.vocale-durata { flex: none; min-width: 2.4em; font-size: 0.82em; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.vocale-scarica { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-size: 0.9em; }
+/* La trascrizione sotto il vocale (o l'audio): un tasto piccolo che apre e chiude il testo, largo quanto la bolla (non
+   la allarga: width 0 e min-width 100%). */
+.trascrizione { width: 0; min-width: 100%; margin-top: 4px; white-space: normal; }
+.msg.solo-vocale .trascrizione { padding: 0 6px 2px; }
+.trascrizione-tasto {
+  padding: 2px 0; border: none; background: none; color: inherit; opacity: 0.7; font: inherit; font-size: 0.8em; cursor: pointer;
+  transition: opacity 120ms;
+}
+.trascrizione-tasto:hover { opacity: 1; }
+.trascrizione-testo { margin-top: 2px; font-size: 0.9em; line-height: 1.45; white-space: pre-wrap; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-animazioni="on"] .trascrizione { animation: trascrizione-entra 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+}
+@keyframes trascrizione-entra { from { opacity: 0; } }
 img.media-generato:not(.caricata) {
   min-width: 120px; min-height: 92px; background: linear-gradient(100deg, var(--bg-tenue) 30%, var(--bg-sopra) 50%, var(--bg-tenue) 70%);
   background-size: 200% 100%; animation: luccica 1.2s linear infinite;
@@ -534,7 +612,7 @@ body.chat-vuota .barra-inferiore::before { display: none; }
 .coda-ora { color: var(--accento) !important; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 .coda-via { color: var(--muto) !important; padding: 4px 8px; }
 
-/* Dettatura: il testo si scrive mentre parli, con l'onda sotto */
+/* Dettatura: il testo si scrive mentre parli, con il Filo sotto */
 form.in-dettatura { display: none !important; }
 .barra-dettatura {
   display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale));
@@ -543,25 +621,78 @@ form.in-dettatura { display: none !important; }
 }
 @keyframes sale { from { opacity: 0; transform: translateY(8px); } }
 .dettatura-testo { min-height: 1.5em; max-height: 8.5em; overflow-y: auto; padding: 0 8px; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.dettatura-testo:empty::before { content: "Ti ascolto…"; color: var(--muto); }
+/* Il segnaposto lo scrive chat-invio.js in data-vuoto, nella lingua di Jack: «Un istante…» (si vede solo se il microfono
+   tarda piu' di 150 ms), «Ti ascolto…» da quando registra, «Scrivo…» mentre il server trascrive. Entra in 160 ms. */
+.dettatura-testo:empty::before { content: attr(data-vuoto); color: var(--muto); }
+.barra-dettatura[data-stato="prepara"] .dettatura-testo:empty::before { animation: vuoto-entra 160ms 150ms backwards; }
+.barra-dettatura[data-stato="ascolto"] .dettatura-testo:empty::before { animation: vuoto-entra-ascolto 160ms backwards; }
+.barra-dettatura[data-stato="trascrive"] .dettatura-testo:empty::before { animation: vuoto-entra 160ms backwards; }
+@keyframes vuoto-entra { from { opacity: 0; } }
+@keyframes vuoto-entra-ascolto { from { opacity: 0; } }
+/* Lo stato per il lettore di schermo: non si vede. */
+.dettatura-annuncio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dettatura-riga { display: flex; align-items: center; gap: 8px; }
-.barra-dettatura button {
+:is(.barra-dettatura, .barra-vocale) button {
   display: grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: none; border-radius: 50%;
   font-size: 15px; cursor: pointer; transition: transform 0.12s;
 }
-.barra-dettatura button:active { transform: scale(0.9); }
+:is(.barra-dettatura, .barra-vocale) button:active { transform: scale(0.9); }
 .dettatura-no, .dettatura-ok { background: var(--bg-tenue); color: var(--testo); }
 .dettatura-invia { background: var(--accento); color: var(--accento-testo); }
 .dettatura-invia .icona { width: 19px; height: 19px; }
+/* Il punto: grigio e fermo finche' il microfono non registra, poi rosso che batte; grigio che batte mentre si trascrive. */
 .dettatura-punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; animation: batte 1.2s ease-in-out infinite; }
 @keyframes batte { 50% { opacity: 0.25; } }
+:is(.barra-dettatura, .barra-vocale)[data-stato="prepara"] .dettatura-punto { background: var(--muto); animation: none; }
+.barra-dettatura[data-stato="trascrive"] .dettatura-punto { background: var(--muto); }
 .dettatura-tempo { flex: none; min-width: 32px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muto); }
-.barra-dettatura.trascrive .onde { animation: batte 1s ease-in-out infinite; }
-.barra-dettatura.trascrive .dettatura-punto { background: var(--accento); }
-.onde { display: flex; align-items: center; justify-content: center; gap: 3px; flex: 1; min-width: 0; height: 36px; overflow: hidden; }
-.onde i { width: 3px; height: 100%; border-radius: 3px; background: var(--accento); transform: scaleY(0.12); transition: transform 90ms linear; }
-.barra-dettatura .onde { justify-content: flex-end; gap: 2px; height: 34px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%); mask-image: linear-gradient(90deg, transparent, #000 18%); }
-.barra-dettatura .onde i { flex: 0 0 3px; }
+/* Il Filo (ascolto.js) si disegna da solo: qui solo il suo posto. Neutro: l'accento resta solo sulla freccia. */
+:is(.barra-dettatura, .barra-vocale) .filo { display: block; flex: 1; min-width: 0; height: 34px; }
+.barra-dettatura[data-stato="trascrive"] .filo { animation: batte 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { :is(.barra-dettatura, .barra-vocale) :is(.dettatura-punto, .filo) { animation: none !important; } }
+html[data-animazioni="off"] :is(.barra-dettatura, .barra-vocale) :is(.dettatura-punto, .filo) { animation: none; }
+
+/* Vocale: tenendo premuto il microfono (o dal menu +) la barra prende il posto della casella. Da sinistra: punto,
+   tempo, Filo, «‹ Scorri per annullare» che segue il dito; bloccato, ✕ e ↑ ai lati. Sopra il dito la pillola col
+   lucchetto. Si muovono solo transform e opacita'. */
+form.in-vocale { display: none !important; }
+#btn-mic { -webkit-touch-callout: none; } /* su iPhone il tocco lungo aprirebbe il menu del sistema */
+.barra-vocale {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 56px; max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale));
+  margin: 0 auto; padding: 0 18px; border: 1px solid var(--bordo-forte); border-radius: 26px; background: var(--bg-input);
+  box-shadow: var(--ombra); overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.barra-vocale.bloccato { padding: 0 8px; }
+.barra-vocale button { display: none; }
+.barra-vocale.bloccato button { display: grid; }
+.barra-vocale .dettatura-tempo.vocale-ultimi { color: #e5484d; } /* gli ultimi 30 secondi dei 5 minuti */
+.barra-vocale[data-stato="manda"] .dettatura-punto { animation: none; }
+.vocale-scorri { flex: none; color: var(--muto); font-size: 0.85em; white-space: nowrap; }
+.barra-vocale.bloccato .vocale-scorri { display: none; }
+.vocale-corto { display: none; flex: 1; color: var(--muto); font-size: 0.9em; text-align: center; }
+.barra-vocale[data-stato="corto"] > * { display: none; }
+.barra-vocale[data-stato="corto"] > .vocale-corto { display: block; }
+.barra-vocale.via { opacity: 0; transition: opacity 160ms cubic-bezier(0.4, 0, 1, 1); }
+.vocale-lucchetto {
+  position: fixed; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  width: 36px; height: 64px; border: 1px solid var(--bordo); border-radius: 18px; pointer-events: none; color: var(--muto);
+  background: linear-gradient(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.04)) var(--bg-input); box-shadow: var(--ombra);
+}
+html[data-tema="scuro"] .vocale-lucchetto { background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.06)) var(--bg-input); }
+.vocale-lucchetto .icona { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-animazioni="on"] .barra-vocale { animation: sale 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  html[data-animazioni="on"] .vocale-lucchetto { animation: sale 0.16s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+}
+/* «Registra un vocale» nel menu +: sul telefono una casella grande come le altre di «Aggiungi». */
+@media (max-width: 760px) {
+  #menu-piu > .voce-menu[data-vocale] {
+    flex-direction: column; justify-content: flex-start; gap: 8px; padding: 8px 2px 10px; font-size: 0.8em; line-height: 1.3; text-align: center;
+  }
+  #menu-piu > .voce-menu[data-vocale] .icona { width: 56px; height: 56px; padding: 17px; border-radius: 18px; background: var(--bg-tenue); color: var(--testo); }
+  #menu-piu > .voce-menu[data-vocale]:active { background: none; }
+  #menu-piu > .voce-menu[data-vocale]:active .icona { background: var(--bg-sopra); }
+}
 
 /* Menu del microfono */
 .menu-mic {
@@ -742,42 +873,75 @@ body:has(> .voce-schermo:not([hidden])) .avviso { bottom: calc(196px + env(safe-
    Conversazione a voce
    -------------------------------------------------------------------------- */
 .voce-schermo {
-  --livello: 0;
+  --voce-vetro: rgba(0, 0, 0, 0.04); /* vetro senza sfocatura: pillola e tasti */
   position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
   padding: calc(18px + env(safe-area-inset-top)) 20px calc(26px + env(safe-area-inset-bottom));
   background: var(--bg); color: var(--testo);
 }
+html[data-tema="scuro"] .voce-schermo:not(.in-chiamata):not(.voce-guida) { --voce-vetro: rgba(255, 255, 255, 0.06); }
+/* In chiamata la scena e' quella scura dello squillo, in tutti e due i temi: niente lampo bianco (B23). In guida
+   lo schermo e' scuro (stile-impostazioni.css): i colori del testo e dei tasti lo seguono. */
+.voce-schermo.in-chiamata, .voce-schermo.voce-guida {
+  --testo: #fff; --muto: #a5a5aa; --bordo: rgba(255, 255, 255, 0.12); --voce-vetro: rgba(255, 255, 255, 0.08);
+}
+.voce-schermo.in-chiamata { background: radial-gradient(120% 70% at 50% 0%, #26262b 0%, #101012 60%); color: var(--testo); }
+.voce-schermo.esce { pointer-events: none; }
+/* Lo schermo della voce copre tutto: dopo l'apertura la chat sotto non si disegna (voce.js, body.voce-coperta). */
+body.voce-coperta .area-principale { visibility: hidden; }
 .voce-alto { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 640px; }
 .voce-titolo { font-weight: 650; font-size: 1.02em; letter-spacing: -0.01em; }
 .voce-centro { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 640px; }
 .voce-pill {
   display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--bordo); border-radius: 999px;
-  background: var(--bg-card); color: var(--testo); font: inherit; cursor: pointer;
+  background: var(--voce-vetro); color: var(--testo); font: inherit; cursor: pointer;
 }
 /* I puntini della voce (static/puntini-voce.js): una nuvola che respira, disegnata su un canvas */
 .voce-sfera { display: block; flex-shrink: 0; width: min(300px, 74vw); aspect-ratio: 1; padding: 0; border: none; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+@media (min-width: 700px) { .voce-sfera { width: 320px; } }
+/* Il fuoco va alla sfera quando lo schermo si apre: con la tastiera si vede un cerchio sottile attorno alla nuvola,
+   non il quadrato del pulsante (col dito non compare niente). */
+.voce-sfera { border-radius: 50%; }
+.voce-sfera:focus-visible { outline-offset: -10px; }
+/* Con una foto sotto (chiesta a voce) la sfera si fa piu' piccola: tutto resta nello schermo. */
+.voce-schermo:has(.voce-foto:not([hidden])) .voce-sfera { width: min(220px, 56vw); }
 .voce-puntini { display: block; width: 100%; height: 100%; }
 .voce-stato { margin: 26px 0 4px; font-size: 1.15em; font-weight: 600; text-align: center; }
+/* Tre righe da 1,45em, mai tagliate: il blocco dentro (.voce-righe) sale di una riga alla volta (voce.js). Ogni
+   frase nuova entra in dissolvenza (160 ms). */
 .voce-sottotitolo {
-  max-width: 560px; min-height: 3em; margin: 6px 0 0; color: var(--muto); text-align: center; line-height: 1.45;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; animation: voce-sotto 0.25s ease-out;
+  width: 100%; max-width: 560px; height: 4.35em; margin: 6px 0 0; overflow: hidden; color: var(--muto); text-align: center;
+  line-height: 1.45; overflow-wrap: anywhere;
 }
-.voce-sottotitolo[data-chi="tu"] { color: var(--testo); opacity: 0.8; }
-.voce-sottotitolo[data-chi="tu"]::before { content: "Tu: "; color: var(--muto); }
-.voce-sottotitolo:empty { visibility: hidden; }
-@keyframes voce-sotto { from { opacity: 0; transform: translateY(4px); } }
+.voce-righe { display: block; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); animation: voce-sotto 0.16s linear; }
+.voce-sottotitolo[data-chi="tu"] .voce-righe { color: var(--testo); opacity: 0.8; }
+.voce-chi { color: var(--muto); }
+/* Karaoke: le parole gia' dette nel colore del testo, quelle da dire attenuate. */
+.voce-parola { transition: color 0.12s linear; }
+.voce-parola.detta { color: var(--testo); }
+/* La voce di oggi e' finita: la risposta si legge tutta qui, e scorre. */
+.voce-sottotitolo.intera { height: auto; max-height: 34vh; overflow-y: auto; overscroll-behavior: contain; color: var(--testo); }
+@keyframes voce-sotto { from { opacity: 0; } }
+/* Una foto chiesta a voce: piccola sotto i sottotitoli, un tocco la apre grande (e un altro la richiude). */
+.voce-foto { margin-top: 12px; cursor: zoom-in; }
+.voce-foto img { display: block; max-width: min(240px, 60vw); max-height: 16vh; border-radius: 14px; object-fit: cover; animation: voce-sotto 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.voce-foto.grande { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; margin: 0; padding: 24px; background: rgba(0, 0, 0, 0.86); cursor: zoom-out; }
+.voce-foto.grande img { max-width: 100%; max-height: 100%; border-radius: 12px; object-fit: contain; }
 .voce-basso { display: flex; gap: 34px; flex-shrink: 0; }
 .voce-comando { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .voce-etichetta { font-size: 0.8em; color: var(--muto); }
-.voce-tasto { transition: transform 0.15s, background-color 0.15s; }
+.voce-tasto { transition: transform 0.15s, background-color 0.12s, border-color 0.12s, color 0.12s; }
 .voce-tasto:active { transform: scale(0.94); }
 .voce-tasto {
   display: inline-flex; align-items: center; justify-content: center; width: 62px; height: 62px; border: 1px solid var(--bordo);
-  border-radius: 50%; background: var(--bg-card); color: var(--testo); cursor: pointer;
+  border-radius: 50%; background: var(--voce-vetro); color: var(--testo); cursor: pointer;
 }
 .voce-tasto .icona { width: 26px; height: 26px; }
 .voce-chiudi { background: #e5484d; border-color: #e5484d; color: #fff; }
-.voce-schermo[data-stato="pausa"] [data-azione="muto"] { background: var(--accento); border-color: var(--accento); color: var(--accento-testo); }
+.voce-schermo:not(.in-chiamata)[data-stato="pausa"] [data-azione="muto"] { background: var(--accento); border-color: var(--accento); color: var(--accento-testo); }
+/* In chiamata «Muto»: acceso e' bianco pieno, e il microfono ha la sua barra. */
+.voce-barra { display: none; }
+.voce-schermo.muto .voce-barra { display: inline; }
+.voce-schermo.muto [data-azione="muto"] { background: #fff; border-color: #fff; color: #101012; }
 .voce-pill-sfera { width: 14px; height: 14px; border-radius: 50%; background: var(--muto); flex-shrink: 0; }
 
 /* Scegli la voce: carte da scorrere, una sfera per voce (voce.js, apriGalleria) */
@@ -785,7 +949,7 @@ body:has(> .voce-schermo:not([hidden])) .avviso { bottom: calc(196px + env(safe-
   --carta: min(56vw, 240px);
   position: fixed; inset: 0; z-index: 950; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
   padding: calc(14px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom));
-  background: var(--bg); color: var(--testo); animation: vg-entra 0.22s ease-out;
+  background: var(--bg); color: var(--testo); animation: vg-entra 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes vg-entra { from { opacity: 0; transform: scale(0.985); } }
 .vg-alto { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; width: 100%; max-width: 640px; padding: 0 14px; box-sizing: border-box; }
@@ -812,12 +976,15 @@ body:has(> .voce-schermo:not([hidden])) .avviso { bottom: calc(196px + env(safe-
 .vg-carta.attiva { opacity: 1; transform: scale(1); }
 .vg-sfera { position: relative; width: calc(var(--carta) * 0.8); aspect-ratio: 1; margin-bottom: 10px; }
 .vg-sfera canvas { display: block; width: 100%; height: 100%; }
-@keyframes vg-respira { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
 .vg-carta strong { font-size: 1.7em; font-weight: 650; letter-spacing: -0.02em; }
 .vg-descr { color: var(--muto); font-size: 0.95em; }
+/* I puntini sotto le carte: quello della voce al centro e' pieno e un po' piu' grande (si muove solo transform). */
 .vg-punti { display: flex; gap: 7px; }
-.vg-punti i { width: 6px; height: 6px; border-radius: 50%; background: var(--bordo); transition: background 0.2s, width 0.2s; }
-.vg-punti i.attivo { width: 18px; border-radius: 3px; background: var(--testo); }
+.vg-punti i {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--bordo);
+  transition: background-color 0.12s linear, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vg-punti i.attivo { background: var(--testo); transform: scale(1.35); }
 .vg-scegli {
   min-width: min(80vw, 300px); margin-top: 18px; padding: 15px 26px; border: none; border-radius: 999px;
   background: var(--testo); color: var(--bg); font: inherit; font-weight: 650; cursor: pointer; transition: transform 0.15s;

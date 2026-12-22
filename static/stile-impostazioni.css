@@ -240,7 +240,6 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .voce-schermo.voce-guida { background: #0b0b0c; color: #f2f2f2; }
 .voce-guida .voce-pill { display: none; }
 .voce-guida .voce-sfera { width: min(86vw, 420px); height: 260px; }
-.voce-guida .voce-sfera i { width: 46px; height: 46px; background: #f2f2f2; }
 .voce-guida .voce-stato { font-size: 1.7em; }
 .voce-guida .voce-sottotitolo { font-size: 1.25em; color: #b8b8b8; }
 .voce-guida .voce-tasto { width: 84px; height: 84px; }
@@ -252,21 +251,35 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
   background: radial-gradient(120% 70% at 50% 0%, #26262b 0%, #101012 60%);
   animation: chi-entra 0.28s ease-out;
 }
-.chiamata.via { opacity: 0; transition: opacity 0.2s ease; }
+.chiamata.via { opacity: 0; transition: opacity 0.2s ease; pointer-events: none; }
 @keyframes chi-entra { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: none; } }
 .chi-alto { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.chi-alto strong { font-size: 2.1em; font-weight: 600; letter-spacing: -0.02em; margin-top: 22px; }
-.chi-sotto { color: #a5a5aa; font-size: 1.02em; }
-.chi-avatar {
-  width: 112px; height: 112px; border-radius: 50%; overflow: hidden; background: #000;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); animation: chi-pulsa 1.8s ease-out infinite;
+/* il nome e la riga sotto restano sopra l'alone della sfera */
+.chi-alto strong { position: relative; font-size: 2.1em; font-weight: 600; letter-spacing: -0.02em; margin-top: 22px; }
+.chi-sotto { position: relative; color: #a5a5aa; font-size: 1.02em; }
+/* Al posto della foto la Sfera: un canvas piu' grande del cerchio, per il suo alone. Intorno due anelli che si allargano
+   e svaniscono, coi numeri dello squillo dell'app Android (ChiamataActivity: da 0,94 a 1,32 in 1,4 s, il secondo dopo
+   0,7 s). Solo transform e opacity: prima un'ombra ridisegnata a ogni fotogramma per tutto lo squillo (B17). */
+.chi-avatar { position: relative; width: 112px; height: 112px; }
+.chi-avatar img { width: 100%; height: 100%; display: block; border-radius: 50%; background: #000; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.chi-avatar canvas { position: absolute; top: -12%; left: -12%; width: 124%; height: 124%; pointer-events: none; }
+/* (124%: la nuvola, il 36% del canvas, resta dentro il cerchio e gli anelli partono dal suo bordo, senza tagliarla.) */
+.chi-avatar::before, .chi-avatar::after {
+  content: ""; position: absolute; inset: 0; border: 1.5px solid rgba(255, 255, 255, 0.22); border-radius: 50%;
+  opacity: 0; pointer-events: none; animation: chi-onda 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
 }
-.chi-avatar img { width: 100%; height: 100%; display: block; }
-.chiamata.in-linea .chi-avatar { animation: none; }
-@keyframes chi-pulsa {
-  0% { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 0 0 rgba(255, 255, 255, 0.22); }
-  100% { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 0 30px rgba(255, 255, 255, 0); }
+.chi-avatar::after { animation-delay: 0.7s; }
+@keyframes chi-onda { from { transform: scale(0.94); opacity: 0.6; } to { transform: scale(1.32); opacity: 0; } }
+/* «riduci movimento» e telefoni leggeri: gli anelli restano, fermi */
+html[data-animazioni="off"] .chi-avatar::before, html[data-animazioni="off"] .chi-avatar::after { animation: none; }
+html[data-animazioni="off"] .chi-avatar::before { transform: scale(1.06); opacity: 0.6; }
+html[data-animazioni="off"] .chi-avatar::after { transform: scale(1.2); opacity: 0.3; }
+@media (prefers-reduced-motion: reduce) {
+  .chi-avatar::before, .chi-avatar::after { animation: none; }
+  .chi-avatar::before { transform: scale(1.06); opacity: 0.6; }
+  .chi-avatar::after { transform: scale(1.2); opacity: 0.3; }
 }
+.chiamata.in-linea .chi-avatar::before, .chiamata.in-linea .chi-avatar::after { animation: none; opacity: 0; }
 .chiamata.in-linea .chi-comandi { visibility: hidden; }
 .chi-comandi { display: flex; gap: 88px; }
 .chi-comandi > div { display: flex; flex-direction: column; align-items: center; gap: 10px; color: #d0d0d4; font-size: 0.9em; }
