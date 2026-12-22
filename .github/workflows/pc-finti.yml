@@ -60,7 +60,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Cocoa websockets==15.0.1 cryptography
+      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Vision pyobjc-framework-Cocoa websockets==15.0.1 cryptography
       - run: clang -framework Cocoa -framework CoreGraphics -Wl,-undefined,dynamic_lookup scripts/pc_finti/schermo_mac.m -o scripts/pc_finti/schermo_mac
       - name: Jack al lavoro
         timeout-minutes: 20

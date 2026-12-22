@@ -677,6 +677,39 @@ def _incolla(pg, testo: str) -> None:
         pg.hotkey("ctrl", "v")
 
 
+def _tutto_scelto() -> None:
+    """Dopo ctrl+a: nei campi di testo dei programmi vecchi quei tasti non selezionano niente, e il testo nuovo si aggiungeva a
+    quello di prima. Li' si chiede la selezione direttamente al campo. Negli altri campi e programmi non fa niente."""
+    if not WINDOWS or mac.SU_MAC:
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Dove(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("flags", wintypes.DWORD), *((n, wintypes.HWND) for n in
+                        ("attiva", "campo", "cattura", "menu", "sposta", "cursore")), ("zona", wintypes.RECT)]
+        u, d = ctypes.windll.user32, Dove(cb=ctypes.sizeof(Dove))
+        finestra = wintypes.HWND(posto._davanti())
+        if not u.GetGUIThreadInfo(u.GetWindowThreadProcessId(finestra, None), ctypes.byref(d)) or not d.campo:
+            return
+        classe = ctypes.create_unicode_buffer(128)
+        u.GetClassNameW(wintypes.HWND(d.campo), classe, 128)
+        if not re.search(r"(?i)(^|\.|^t)(rich)?edit", classe.value):
+            return
+
+        def chiedi(cosa: int, w: int = 0, l: int = 0) -> int:
+            esito = ctypes.c_size_t()
+            u.SendMessageTimeoutW(wintypes.HWND(d.campo), cosa, ctypes.c_size_t(w), ctypes.c_ssize_t(l), 2, 500, ctypes.byref(esito))
+            return esito.value
+        time.sleep(0.05)
+        scelto = chiedi(0x00B0)  # EM_GETSEL: inizio nei 16 bit bassi, fine negli alti (i testi lunghi danno -1: non si tocca)
+        if scelto & 0xFFFF == scelto >> 16 & 0xFFFF and scelto & 0xFFFFFFFF != 0xFFFFFFFF and chiedi(0x000E):  # WM_GETTEXTLENGTH
+            chiedi(0x00B1, 0, -1)  # EM_SETSEL: tutto
+    except Exception:  # noqa: BLE001 - resta quello che ha fatto ctrl+a
+        pass
+
+
 def scrivi_testo(a: dict) -> str:
     pg = _pg()
     testo = str(a.get("testo") or "")
@@ -691,6 +724,7 @@ def scrivi_testo(a: dict) -> str:
     _si_lascia_usare(davanti)
     if sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
         pg.hotkey("ctrl", "a")  # sul Mac diventa cmd+a (vedi mac.combinazione)
+        _tutto_scelto()
         if not testo:
             pg.press("backspace")
         mano.mio()
@@ -755,6 +789,8 @@ def premi_tasti(a: dict) -> str:
     posto.pronto(tastiera=True, ovunque=_di_tutto_il_pc(reali))
     _si_lascia_usare(posto._davanti())
     premuti = pg.hotkey(*reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
+    if set(reali) == {"ctrl", "a"}:
+        _tutto_scelto()
     mano.mio()
     time.sleep(0.45)
     fatti = mac.descrivi(premuti) if mac.SU_MAC and premuti else "+".join(reali)

@@ -69,6 +69,8 @@ class Capo(NSObject):
         self.lista.setDocumentView_(t)
         for v in (sc, b, Tela.alloc().initWithFrame_(scatola(20, 100, 380, 160)), self.lista):
             dentro.addSubview_(v)
+        nota = objc.lookUpClass("NSTextField").labelWithString_("Finestra di prova")
+        nota.setFrame_(scatola(20, 300, 200, 20)); dentro.addSubview_(nota)
         self.w = w
         w.makeKeyAndOrderFront_(None)
         NSApp.activateIgnoringOtherApps_(True)

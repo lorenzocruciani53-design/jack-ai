@@ -1,9 +1,9 @@
 # La finestra di prova su Windows: scrive in un file tutto quello che le succede DAVVERO (non quello che dice Jack).
-param([string]$Titolo, [int]$X, [int]$Y, [string]$Colore, [string]$Registro)
+param([string]$Titolo, [string]$Colore, [string]$Registro)
 Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);'
 [void][W.U]::SetProcessDpiAwarenessContext([IntPtr](-4))
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$script:clic = 0
+$script:clic = 0; $X = [int]$env:FINESTRA_X; $Y = [int]$env:FINESTRA_Y  # come argomenti i numeri negativi non passano
 function Segna($cosa, $dati) {
     $r = @{ cosa = $cosa } + $dati | ConvertTo-Json -Compress
     [IO.File]::AppendAllText($Registro, $r + "`n", (New-Object Text.UTF8Encoding $false))

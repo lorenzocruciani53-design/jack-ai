@@ -415,6 +415,7 @@ class Mano:
 
     def __init__(self, failsafe: bool = True):
         self.FAILSAFE = failsafe
+        self._giu: tuple | None = None  # (tasto, x, y) mentre il mouse e' tenuto premuto
 
     def _controlla(self) -> None:
         controlla_accessibilita()
@@ -429,7 +430,12 @@ class Mano:
 
     def moveTo(self, x, y, *_a, **_k):  # noqa: N802 - stesso nome di pyautogui
         self._controlla()
-        sposta(int(x), int(y))
+        if self._giu and _quartz() is not None:  # col tasto premuto il Mac vuole «trascina», non «muovi»: se no non succede niente
+            self._giu = (self._giu[0], int(x), int(y))
+            _evento_mouse("trascina", x, y, self._giu[0])
+            time.sleep(0.01)
+        else:
+            sposta(int(x), int(y))
         self._pausa()
 
     def click(self, x=None, y=None, clicks: int = 1, interval: float = 0.12, button: str = "left", **_k):
@@ -447,12 +453,14 @@ class Mano:
         if x is None or y is None:
             x, y = posizione()
         premi_mouse(int(x), int(y), button)
+        self._giu = (button, int(x), int(y))
 
     def mouseUp(self, x=None, y=None, button: str = "left", **_k):  # noqa: N802
+        if x is None or y is None:  # l'ultimo punto dove l'ha portato Jack: quello letto dal Mac puo' restare indietro
+            x, y = self._giu[1:] if self._giu else posizione()
+        self._giu = None
+        rilascia_mouse(int(x), int(y), button)  # sempre, anche con lo stop d'emergenza: mai lasciare il tasto premuto
         self._controlla()
-        if x is None or y is None:
-            x, y = posizione()
-        rilascia_mouse(int(x), int(y), button)
         self._pausa()
 
     def dragTo(self, x, y, duration: float = 0.4, **_k):  # noqa: N802
@@ -545,11 +553,44 @@ def finestra_davanti() -> str:
         return ""
 
 
+def _alza(f: dict) -> bool:
+    """Porta davanti proprio quella finestra con l'accessibilita', senza passare dal nome del programma: System Events, con due
+    programmi aperti che si chiamano uguale, ne porta davanti uno a caso (visto sul Mac di prova, 22/12/2026)."""
+    AS = _ax()
+    if AS is None:
+        return False
+    try:
+        app = AS.AXUIElementCreateApplication(f["pid"])
+
+        def lontana(w) -> tuple:
+            p = _coppia(AS, _attributo(AS, w, "AXPosition"), "punto") or (1e6, 1e6)
+            return _testo(_attributo(AS, w, "AXTitle")) != _testo(f["titolo"]), abs(p[0] - f["x"]) + abs(p[1] - f["y"])
+        sue = sorted(_attributo(AS, app, "AXWindows") or [], key=lontana)
+        if sue:
+            AS.AXUIElementSetAttributeValue(sue[0], "AXMain", True)
+            AS.AXUIElementPerformAction(sue[0], "AXRaise")
+        if AS.AXUIElementSetAttributeValue(app, "AXFrontmost", True) != 0:
+            return False
+    except ErroreMac:
+        raise
+    except Exception:  # noqa: BLE001 - si prova con osascript
+        return False
+    fine = time.time() + 1.5
+    while time.time() < fine:
+        davanti = finestre()
+        if davanti and davanti[0]["numero"] == f["numero"]:
+            return True
+        time.sleep(0.05)
+    return False
+
+
 def metti_davanti(numero: int) -> bool:
     """Porta davanti l'app della finestra e, se si puo', proprio quella finestra (AXRaise)."""
     f = next((w for w in finestre() if w["numero"] == int(numero)), None)
     if not f:
         return False
+    if _alza(f):
+        return True
     alza = (f"\n    try\n        perform action \"AXRaise\" of (first window of p whose name is {_stringa_as(f['titolo'])})"
             "\n    end try") if f["titolo"] else ""
     script = (f'tell application "System Events"\n    set p to first application process whose unix id is {f["pid"]}\n'
@@ -640,6 +681,50 @@ def app_browser(browser: str) -> str:
 def cartella_browser(browser: str) -> str:
     """La cartella dei dati (profili) di Chrome o Edge sul Mac."""
     return os.path.expanduser(os.path.join("~/Library/Application Support", BROWSER[browser][1]))
+
+
+# ------------------------------------------------------------------ le scritte dentro un'immagine
+
+def parole(grigi: bytes, largo: int, alto: int) -> list[list[tuple]]:
+    """Le scritte di un'immagine in grigio, riga per riga: [(parola, x, y, larghezza, altezza), ...] in punti dell'immagine.
+    Le legge il Mac da solo (Vision, dentro macOS): la foto non esce dal computer. Serve a app/pc_testo.py."""
+    try:
+        import objc  # noqa: PLC0415 - solo sul Mac
+        import Quartz as Q
+        import Vision
+    except Exception as exc:  # noqa: BLE001
+        raise ErroreMac("su questo Mac manca il componente per leggere le scritte: aggiorna Jack") from exc
+    with objc.autorelease_pool():
+        dati = Q.CGDataProviderCreateWithCFData(grigi)
+        img = Q.CGImageCreate(largo, alto, 8, 8, largo, Q.CGColorSpaceCreateDeviceGray(), 0, dati, None, False, 0)
+        chiede = Vision.VNRecognizeTextRequest.alloc().init()
+        chiede.setRecognitionLevel_(0)  # preciso
+        chiede.setUsesLanguageCorrection_(False)  # nomi, codici e numeri cosi' come sono
+        if chiede.respondsToSelector_("setAutomaticallyDetectsLanguage:"):
+            chiede.setAutomaticallyDetectsLanguage_(True)
+        chiede.setRecognitionLanguages_(["it-IT", "en-US"])
+        fatto, errore = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(img, None).performRequests_error_([chiede], None)
+        if not fatto:
+            raise ErroreMac(f"il lettore di scritte del Mac non ha risposto ({errore})")
+        righe = []
+        for osservata in chiede.results() or []:
+            migliori = osservata.topCandidates_(1)
+            if not migliori:
+                continue
+            testo, riga = str(migliori[0].string()), []
+            for m in re.finditer(r"\S+", testo):
+                zona = None
+                try:
+                    zona = migliori[0].boundingBoxForRange_error_((len(testo[:m.start()].encode("utf-16-le")) // 2,
+                                                                   len(m.group().encode("utf-16-le")) // 2), None)
+                    zona = zona[0] if isinstance(zona, tuple) else zona
+                except Exception:  # noqa: BLE001 - senza il posto della parola vale quello della riga
+                    pass
+                b = (zona or osservata).boundingBox()  # da 0 a 1, dal basso a sinistra
+                riga.append((m.group(), b.origin.x * largo, (1 - b.origin.y - b.size.height) * alto, b.size.width * largo, b.size.height * alto))
+            if riga:
+                righe.append(riga)
+        return righe
 
 
 # ------------------------------------------------------------------ pulsanti e campi (accessibilita')

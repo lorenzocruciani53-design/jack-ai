@@ -1,4 +1,4 @@
-"""Le scritte che si vedono sullo schermo, lette dall'immagine dal lettore di testo che Windows ha gia' dentro.
+"""Le scritte che si vedono sullo schermo, lette dall'immagine dal lettore di testo che Windows (e il Mac: mac.parole) ha gia' dentro.
 
 Serve dove i pulsanti veri non si leggono (app/elementi.py): giochi, PDF, immagini, video, i messaggi dentro una chat.
 Prima l'unico modo era far descrivere la foto da un altro modello: circa 20 secondi e posizioni a occhio. Cosi' ci
@@ -15,6 +15,8 @@ import os
 import queue
 import threading
 import time
+
+from . import mac
 
 ATTESA = 20.0          # secondi: oltre, si rinuncia (di solito bastano 0,2)
 LATO_MASSIMO = 10_000  # il limite del lettore di Windows (lo si chiede comunque a lui)
@@ -215,8 +217,16 @@ _chiave = threading.Lock()
 def _parole(img) -> list[list[tuple]]:
     """Separata per le prove: qui si parla davvero con Windows."""
     global _filo
+    if mac.SU_MAC:
+        grigia = img if img.mode == "L" else img.convert("L")
+        try:
+            return mac.parole(grigia.tobytes(), grigia.width, grigia.height)
+        except mac.ErroreMac as exc:
+            raise NonLetto(str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001 - torna a chi l'ha chiesto
+            raise NonLetto(f"il lettore di scritte del Mac non ha risposto ({exc.__class__.__name__})") from exc
     if os.name != "nt":
-        raise NonLetto("il lettore di testo dello schermo per ora c'e' solo su Windows")
+        raise NonLetto("il lettore di testo dello schermo per ora c'e' solo su Windows e sul Mac")
     with _chiave:
         if _filo is None or _filo.bloccato:
             _filo = _Filo()

@@ -47,8 +47,13 @@ def parte(nome):
     print(f"\n--- {nome}", flush=True)
 
 
-def J(cosa, chat="uno", **a):
-    r = pc_strumenti.esegui("schermo_" + cosa, {"chat": chat, "titolo": f"Chat {chat}", **a})
+TEMPI = {}
+
+
+def J(azione, chat="uno", **a):
+    inizio = time.time()
+    r = pc_strumenti.esegui("schermo_" + azione, {"chat": chat, "titolo": f"Chat {chat}", **a})
+    TEMPI.setdefault(azione, []).append(time.time() - inizio)
     if r.get("immagine"):
         foto_n[0] += 1
         dati = base64.b64decode(r["immagine"].split(",")[1])
@@ -68,8 +73,8 @@ class Finestra:
         self.registro = TMP / f"{titolo.replace(' ', '_')}_{time.time_ns()}.txt"
         comando = ([sys.executable, str(QUI / "finestra_mac.py"), titolo, str(x), str(y), colore, str(self.registro)] if SU_MAC else
                    ["powershell", "-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(QUI / "finestra.ps1"), titolo,
-                    str(x), str(y), colore, str(self.registro)])
-        self.p = subprocess.Popen(comando, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    colore, str(self.registro)])
+        self.p = subprocess.Popen(comando, env={**os.environ, "FINESTRA_X": str(x), "FINESTRA_Y": str(y)}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         fine = time.time() + 40
         while not self.eventi("pronta") and time.time() < fine:
             time.sleep(0.2)
@@ -112,7 +117,7 @@ class Finestra:
 
 def schermi():
     import mss
-    with mss.mss() as s:
+    with getattr(mss, "MSS", mss.mss)() as s:
         return [(m["left"], m["top"], m["width"], m["height"]) for m in s.monitors[1:]]
 
 
@@ -171,11 +176,13 @@ def giro(f, dove, numero=None, chat="uno"):
         c = J("scorri", chat, x=round(p[0] + 310 * s), y=round(p[1]), direzione="giu", quantita=5)
         e = f.aspetta("scorso", n + 1)[n:]
         ver(c["ok"] and e and e[-1]["v"] > 0, f"{dove}: scorre l'elenco", (breve(c), e))
-    r = J("testo", chat)
-    if SU_MAC:
-        print("     lettura delle scritte sul Mac:", breve(r))
-    else:
-        ver(r["ok"] and "Conta" in str(r), f"{dove}: legge le scritte", breve(r))
+    r = J("testo", chat, cerca="Conta")
+    m = re.search(r"\[(\d+),(\d+)\] Conta", r.get("testo", ""))
+    if ver(m, f"{dove}: legge le scritte", breve(r)):
+        n = len(f.eventi("conta"))
+        c = J("clicca", chat, x=int(m.group(1)), y=int(m.group(2)))
+        ver(c["ok"] and len(f.aspetta("conta", n + 1)) == n + 1, f"{dove}: clicca su una scritta letta", (r["testo"], breve(c)))
+    J("fine", chat)
 
 
 def due_chat(a, b, dove):
@@ -183,20 +190,23 @@ def due_chat(a, b, dove):
     guai = []
 
     def lavora(f, chat):
-        J("nuova", chat)
-        r = J("finestre", chat, porta_davanti=f.titolo)
-        if not r["ok"]:
-            guai.append((chat, breve(r)))
-        for i in range(6):
+        for i in range(6):  # ogni scritta e' una richiesta sua, come in due chat vere: alla fine lascia il posto all'altra
+            J("nuova", chat)
+            if not i:
+                r = J("finestre", chat, porta_davanti=f.titolo)
+                if not r["ok"]:
+                    guai.append((chat, breve(r)))
             for prova in range(3):
                 r = J("clicca_elemento", chat, nome="Nome")
                 r = J("scrivi_testo", chat, testo=f"{chat} {i}", sostituisci=True) if r["ok"] else r
                 if r["ok"]:
                     break
+                print("     riprovo:", chat, i, breve(r), flush=True)
                 J("finestre", chat, porta_davanti=f.titolo)
+            J("fine", chat)
             if not r["ok"]:
                 guai.append((chat, i, breve(r)))
-            time.sleep(0.1)
+            time.sleep(0.3)
     n = len(a.eventi("testo")), len(b.eventi("testo"))
     fili = [threading.Thread(target=lavora, args=(a, "alfa")), threading.Thread(target=lavora, args=(b, "beta"))]
     inizio = time.time()
@@ -341,5 +351,6 @@ try:
     main()
 finally:
     male = [n for ok, n in esiti if not ok]
+    print("\nTempi (media, massimo, quante):", {k: (round(sum(v) / len(v), 1), round(max(v), 1), len(v)) for k, v in TEMPI.items()})
     print(f"\n{len(esiti) - len(male)} riuscite su {len(esiti)}" + ("" if not male else "\nDA SISTEMARE:\n- " + "\n- ".join(male)))
 sys.exit(1 if male else 0)
