@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import functools
 import html
 import json
 import os
@@ -15,7 +16,7 @@ from pathlib import Path
 from urllib.parse import quote
 from starlette.concurrency import run_in_threadpool
 
-from . import agente_pc, auth, codice, collegamento_pc, config, piani, preferenze, push, storage
+from . import agente_pc, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, storage
 from .rotte_conversazioni import _ERRORE_PIN, _e_codice, _nome_leggibile, _segna_codice
 from .web_comune import _corpo_json, _require_user
 
@@ -467,11 +468,10 @@ async def api_code_modifiche(request: Request):
         da = max(0.0, float(body.get("da") or 0))
     except (TypeError, ValueError):
         da = 0.0
-    esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, {"cartella": luogo["cartella"], "da": da,
-                                                                     "percorso": str(body.get("percorso") or "")}, attesa=40)
-    if not esito.get("ok"):
-        return JSONResponse({"error": esito.get("errore") or "Il PC non risponde."}, status_code=400)
-    return esito
+    esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, {
+        "cartella": luogo["cartella"], "da": da, "percorso": str(body.get("percorso") or ""),
+        "chat": _chat_della_pagina(body), "forza": body.get("forza") is True}, attesa=40)
+    return _esito_pc(esito)
 
 
 @router.post("/api/code/consenso")
@@ -579,9 +579,25 @@ def _pc_dell_utente(user: str, pc: str) -> bool:
     return collegamento_pc.e_questo(pc) or any(x["id"] == pc for x in collegamento_pc.elenco(user))
 
 
+def _chat_della_pagina(body: dict) -> str:
+    """L'id della chat aperta nella pagina: serve solo a riconoscere chi ha cambiato un file."""
+    return re.sub(r"[^\w-]", "", str(body.get("chat") or ""))[:64]
+
+
+def _da_editor(body: dict) -> dict:
+    """Cosa ha aperto l'utente nell'editor (impronta e testo di allora) e cosa ha scelto se le righe erano le stesse."""
+    dati = {k: body[k] for k in ("vista", "base", "tieni") if isinstance(body.get(k), str) and len(body[k]) <= 2_000_000}
+    return {**dati, "forza": body.get("forza") is True}
+
+
+_CONFLITTO = ("conflitto", "da", "quando", "chat", "testo", "impronta", "scontri")
+
+
 def _esito_pc(esito: dict, vecchio: str = "") -> dict | JSONResponse:
     if esito.get("ok"):
         return esito
+    if esito.get("conflitto"):
+        return JSONResponse({"error": esito.get("errore"), **{k: esito[k] for k in _CONFLITTO if k in esito}}, status_code=409)
     errore = str(esito.get("errore") or "Non riuscito.")
     if "sconosciut" in errore.lower() and vecchio:
         errore = vecchio
@@ -636,12 +652,13 @@ async def api_code_editor(request: Request):
     if azione == "voci":
         a = {**base, "percorso": percorso}
     elif azione == "apri":
-        azione, a = "grezzo", {**base, "percorso": percorso}
+        azione, a = "grezzo", {**base, "percorso": percorso, "vista": str(body.get("vista") or "")[:80]}
     elif azione == "salva":
         contenuto = str(body.get("contenuto") or "")
         if len(contenuto) > 2_000_000:
             return JSONResponse({"error": "File troppo grande da salvare da qui."}, status_code=400)
-        azione, a = "scrivi", {**base, "percorso": percorso, "contenuto": contenuto}
+        azione, a = "scrivi", {**base, "percorso": percorso, "contenuto": contenuto, **_da_editor(body),
+                               "chat": insieme.editor_di(_chat_della_pagina(body))}
     elif azione in ("comando", "avvia"):
         comando = str(body.get("comando") or "").strip()
         if not comando:
@@ -795,6 +812,9 @@ def _progetto_codice(request: Request, pid: str) -> tuple[str | None, JSONRespon
 
 
 def _errore_codice(exc: Exception) -> JSONResponse:
+    dati = getattr(exc, "dati", None) or {}
+    if dati.get("conflitto"):
+        return JSONResponse({"error": str(exc), **{k: dati[k] for k in _CONFLITTO if k in dati}}, status_code=409)
     return JSONResponse({"error": str(exc)}, status_code=400)
 
 
@@ -806,7 +826,8 @@ def api_codice_elenco(request: Request, pid: str, percorso: str = ""):
         return errore
     try:
         if percorso:
-            return {"percorso": codice.normalizza(percorso), "contenuto": codice.leggi(user, pid, percorso)}
+            testo = codice.leggi(user, pid, percorso)
+            return {"percorso": codice.normalizza(percorso), "contenuto": testo, "impronta": insieme.impronta(testo)}
         return {"file": codice.elenca(user, pid)}
     except codice.ErroreCodice as exc:
         return _errore_codice(exc)
@@ -819,7 +840,8 @@ def api_codice_tutti(request: Request, pid: str):
     if errore:
         return errore
     try:
-        return {"file": codice.tutti(user, pid)}
+        file = codice.tutti(user, pid)
+        return {"file": file, "impronte": {p: insieme.impronta(t) for p, t in file.items()}}
     except codice.ErroreCodice as exc:
         return _errore_codice(exc)
 
@@ -834,8 +856,9 @@ async def api_codice_scrivi(request: Request, pid: str):
         if body.get("rinomina_da"):
             nuovo = await run_in_threadpool(codice.rinomina, user, pid, str(body["rinomina_da"]), str(body.get("percorso") or ""))
             return {"percorso": nuovo}
-        esito = await run_in_threadpool(codice.scrivi, user, pid, str(body.get("percorso") or ""), body.get("contenuto", ""))
-        return esito
+        return await run_in_threadpool(functools.partial(
+            codice.scrivi, user, pid, str(body.get("percorso") or ""), body.get("contenuto", ""),
+            insieme.Chi(insieme.editor_di(_chat_della_pagina(body))), **_da_editor(body)))
     except codice.ErroreCodice as exc:
         return _errore_codice(exc)
 

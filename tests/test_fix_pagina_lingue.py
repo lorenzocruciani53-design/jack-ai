@@ -60,6 +60,25 @@ else:
     ESTRATTE = None
     print("OK   (scripts/estrai_frasi.py non c'e': salto il controllo sulla rigenerazione del dizionario)")
 
+# ---------------------------------------------------------------- ogni lingua nel suo alfabeto, e i prezzi in euro (22/12)
+# Il traduttore automatico a volte cambiava alfabeto (marathi in greco, bengalese in tamil, una parola russa in una frase
+# araba) o moneta («da 49 €» era diventato «fra 49 kr» in norvegese e «R$ 5» in portoghese).
+if (RADICE / "scripts" / "traduci_lingue.py").exists():
+    sys.path.insert(0, str(RADICE / "scripts"))
+    import traduci_lingue
+    ver(traduci_lingue.lettere_estranee("mr", "Περισσότερος", "Più tempo") and traduci_lingue.lettere_estranee("ar", "كلمة слово", "x")
+        and not traduci_lingue.lettere_estranee("ja", "Jackの再保存ー", "x") and not traduci_lingue.lettere_estranee("de", "größer", "x"),
+        "le lettere di un altro alfabeto si riconoscono")
+    ver(traduci_lingue.sbagliata("no", "Fra 49 kr per måned.", "Da 49 € al mese.") and not traduci_lingue.sbagliata("ja", "月額49ユーロ", "Da 49 € al mese."),
+        "un prezzo in euro finito in un'altra moneta si riconosce")
+    strane = {}
+    for codice in traduci_lingue.LINGUE:
+        for frase, testo in (traduci_lingue._leggi(codice) if codice != "it" else {}).items():
+            if traduci_lingue.sbagliata(codice, testo, frase):
+                strane.setdefault(codice, []).append(frase[:40])
+    ver(not strane, "nessuna traduzione in un altro alfabeto o con un'altra moneta", {c: (len(f), f[:3]) for c, f in strane.items()})
+ver(not any("&#" in f for f in DIZIONARIO), "nell'elenco le frasi sono come si vedono sulla pagina («l'uso», non «l&#x27;uso»)")
+
 
 def tradotta(frase: str, dove: str) -> None:
     ver(frase in DIZIONARIO and (ESTRATTE is None or frase in ESTRATTE), f"{dove}: «{frase[:70]}» e' tra le frasi da tradurre")

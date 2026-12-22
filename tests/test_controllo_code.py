@@ -61,9 +61,15 @@ def lungo():
     t0 = time.time(); fatto["esito"] = pc_strumenti.comando(d, f'"{sys.executable}" -c "import time; time.sleep(30)"', 60)
     fatto["secondi"] = time.time() - t0
 th = threading.Thread(target=lungo); th.start(); time.sleep(1.5)
+chk("Stop di un'altra chat: questo comando va avanti", pc_strumenti.esegui("ferma_comandi", {"segno": "altro"}).get("fermati") == 0
+    and th.is_alive())
 chk("Stop: c'e' un comando da fermare", pc_strumenti.esegui("ferma_comandi", {}).get("fermati") == 1)
 th.join(15)
 chk("Stop ferma davvero il comando sul PC", not th.is_alive() and fatto.get("secondi", 99) < 10, fatto)
+t = time.time()
+pc_strumenti.esegui("ferma_comandi", {"segno": "presto"})
+pc_strumenti.comando(d, f'"{sys.executable}" -c "import time; time.sleep(30)"', 60, segno="presto")
+chk("Stop arrivato mentre il comando stava partendo: si ferma lo stesso", time.time() - t < 10, round(time.time() - t, 1))
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

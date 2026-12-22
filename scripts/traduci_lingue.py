@@ -16,6 +16,7 @@ import pathlib
 import re
 import sys
 import time
+import unicodedata
 
 import httpx
 
@@ -26,6 +27,7 @@ RADICE = pathlib.Path(__file__).resolve().parent.parent
 CARTELLA = RADICE / "static" / "lingue"
 MODELLI = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
 BLOCCO = 18000  # caratteri per richiesta
+BLOCCO_ALTRI = 5000  # per gli alfabeti non latini: nei blocchi lunghi il modello a volte ne mescola due
 
 # Le 50 lingue (codice: nome in inglese per le istruzioni). L'italiano e' l'originale.
 LINGUE = {
@@ -36,7 +38,7 @@ LINGUE = {
     "cs": "Czech", "sk": "Slovak", "hu": "Hungarian", "bg": "Bulgarian", "hr": "Croatian", "sr": "Serbian (Latin)",
     "sl": "Slovenian", "he": "Hebrew", "fa": "Persian", "ur": "Urdu", "id": "Indonesian", "ms": "Malay",
     "th": "Thai", "vi": "Vietnamese", "fil": "Filipino", "sw": "Swahili", "ta": "Tamil", "te": "Telugu",
-    "mr": "Marathi", "gu": "Gujarati", "kn": "Kannada", "ml": "Malayalam", "pa": "Punjabi", "ca": "Catalan",
+    "mr": "Marathi", "gu": "Gujarati", "kn": "Kannada", "ml": "Malayalam", "pa": "Punjabi (Gurmukhi script)", "ca": "Catalan",
     "lt": "Lithuanian", "lv": "Latvian", "et": "Estonian",
 }
 
@@ -49,6 +51,36 @@ Rules:
   file names, keyboard keys (Ctrl, Maiusc -> Shift), code. Translate «Gratis» as the word for "Free" plan.
 - Keep symbols, emoji, punctuation like «» › · … and leading/trailing spaces as in the original.
 - If a text is not Italian or is code, return it unchanged."""
+
+
+# L'alfabeto di ogni lingua che non usa quello latino.
+ALFABETI = {
+    "uk": "CYRILLIC", "ru": "CYRILLIC", "bg": "CYRILLIC", "ar": "ARABIC", "fa": "ARABIC", "ur": "ARABIC", "he": "HEBREW",
+    "el": "GREEK", "zh": "CJK", "ja": "HIRAGANA KATAKANA KATAKANA-HIRAGANA CJK", "ko": "HANGUL CJK", "hi": "DEVANAGARI",
+    "mr": "DEVANAGARI", "bn": "BENGALI", "gu": "GUJARATI", "pa": "GURMUKHI", "ta": "TAMIL", "te": "TELUGU",
+    "kn": "KANNADA", "ml": "MALAYALAM", "th": "THAI",
+}
+_LATINO = {"LATIN", "FEMININE", "MASCULINE", "MODIFIER", "SUPERSCRIPT", "FULLWIDTH", "HALFWIDTH", "IDEOGRAPHIC"}
+
+
+def lettere_estranee(codice: str, testo: str, originale: str) -> str:
+    """Le lettere di un alfabeto che non c'entra con quella lingua: il modello a volte scrive il marathi in greco o infila
+    una parola russa in una frase araba (22/12/2026: quasi 2.000 frasi). Una traduzione cosi' si rifa'."""
+    giuste = _LATINO | set(ALFABETI.get(codice, "").split())
+    return "".join(sorted({c for c in testo if c.isalpha() and c not in originale
+                           and unicodedata.name(c, "?").split()[0] not in giuste}))
+
+
+# «Euro» nelle varie lingue, quando il segno € non c'e'.
+_EURO = re.compile(r"(?i)€|eur|evro|eiro|евр|євр|ευρ|يورو|یورو|אירו|欧元|ユーロ|유로|यूरो|युरो|ইউরো|યુરો|ਯੂਰੋ|யூரோ|యూరో|ಯುರೋ|ಯೂರೋ|യൂറോ|ยูโร")
+
+
+def sbagliata(codice: str, testo: str, originale: str) -> str:
+    """Perche' una traduzione non va bene ("" = va bene): lettere di un altro alfabeto, o un prezzo in euro diventato
+    un'altra moneta (22/12/2026: «da 49 €» era «fra 49 kr» in norvegese)."""
+    if strane := lettere_estranee(codice, testo, originale):
+        return f"lettere di un altro alfabeto: {strane}"
+    return "un prezzo in euro senza euro" if "€" in originale and not _EURO.search(testo) else ""
 
 
 def _numera(s: str) -> str:
@@ -105,13 +137,13 @@ def _scrivi(codice: str, voci: dict[str, str]) -> None:
 
 def traduci(codice: str, frasi: list[str]) -> None:
     lingua = LINGUE[codice]
-    fatte = {k: v for k, v in _leggi(codice).items() if k in frasi}
+    fatte = {k: v.strip() for k, v in _leggi(codice).items() if k in frasi and not sbagliata(codice, v, k)}
     mancano = [f for f in frasi if f not in fatte]
     print(f"{codice} ({lingua}): {len(fatte)} gia' fatte, {len(mancano)} da tradurre")
     while mancano:
         pezzo, dim = {}, 0
         for i, f in enumerate(mancano):
-            if dim and dim + len(f) > BLOCCO:
+            if dim and dim + len(f) > (BLOCCO_ALTRI if codice in ALFABETI else BLOCCO):
                 break
             pezzo[str(i)] = _numera(f)
             dim += len(f)
@@ -119,8 +151,9 @@ def traduci(codice: str, frasi: list[str]) -> None:
         buone = 0
         for i, orig in pezzo.items():
             tr = risposta.get(i)
-            if isinstance(tr, str) and tr.strip() and _segnaposti(tr) == _segnaposti(orig):
-                fatte[mancano[int(i)]] = tr
+            if (isinstance(tr, str) and tr.strip() and _segnaposti(tr) == _segnaposti(orig)
+                    and not sbagliata(codice, tr, orig)):
+                fatte[mancano[int(i)]] = tr.strip()
                 buone += 1
         # Quelle venute male (segnaposti persi) si riprovano al giro dopo; se falliscono di nuovo restano in italiano.
         rifare = [mancano[int(i)] for i in pezzo if mancano[int(i)] not in fatte]

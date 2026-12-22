@@ -22,7 +22,7 @@ import httpx
 
 from . import codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
-from . import collegamento_pc, crediti, generatore, permessi_code, piani, quote_ai
+from . import collegamento_pc, crediti, generatore, insieme, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import paesi, quotidiano, registro_ai, squadra, team_jack
 from . import azioni_pc, citazioni, formato, pc_veloce, whatsapp_vista
@@ -704,7 +704,8 @@ TOOLS_CODICE = [
                {"percorso": _PERCORSO}, ["percorso"]),
     _strumento("scrivi_file_progetto",
                "Crea un file del progetto o lo riscrive TUTTO con il contenuto dato (file nuovi o riscritture "
-               "complete). Per cambiare solo un pezzo di un file esistente usa modifica_file_progetto.",
+               "complete). Per cambiare solo un pezzo di un file esistente usa modifica_file_progetto. Un file che "
+               "c'e' gia' si riscrive solo dopo averlo letto, se intanto nessun altro l'ha cambiato.",
                {"percorso": _PERCORSO, "contenuto": {"type": "string", "description": "il contenuto completo del file"}},
                ["percorso", "contenuto"]),
     _strumento("modifica_file_progetto",
@@ -734,7 +735,8 @@ TOOLS_PC = [
                {"testo": {"type": "string", "description": "testo da cercare (maiuscole indifferenti)"},
                 "estensione": {"type": "string", "description": "facoltativa, es. py o js"}}, ["testo"]),
     _strumento("scrivi_file", "Crea un file sul PC o lo riscrive TUTTO con il contenuto dato. Per cambiare un pezzo di "
-               "un file esistente usa modifica_file. Prima di riscrivere, Jack salva una copia del file.",
+               "un file esistente usa modifica_file. Un file che c'e' gia' si riscrive solo dopo averlo letto tutto, se "
+               "intanto nessun altro (un'altra chat, l'utente) l'ha cambiato. Prima, Jack ne salva una copia.",
                {"percorso": _PERCORSO_PC, "contenuto": {"type": "string", "description": "il contenuto completo del file"}},
                ["percorso", "contenuto"]),
     _strumento("modifica_file", "Sostituisce in un file del PC un pezzo di testo con un altro. «vecchio» va copiato "
@@ -746,8 +748,12 @@ TOOLS_PC = [
                ["percorso", "vecchio", "nuovo"]),
     _strumento("elimina_file", "Elimina un file o una cartella del progetto (finisce tra le copie di Jack, si puo' "
                "recuperare). Solo se l'utente lo vuole o serve davvero.", {"percorso": _PERCORSO_PC}, ["percorso"]),
-    _strumento("ripristina_file", "Annulla l'ultima modifica di Jack a un file: lo riporta com'era (o lo toglie se "
-               "l'aveva creato Jack, o lo rimette se l'aveva eliminato).", {"percorso": _PERCORSO_PC}, ["percorso"]),
+    _strumento("ripristina_file", "Annulla l'ultima modifica fatta in questa chat a un file: lo riporta com'era (o lo "
+               "toglie se l'aveva creato Jack, o lo rimette se l'aveva eliminato, anche una cartella). Richiamato, torna "
+               "indietro ancora di una.",
+               {"percorso": _PERCORSO_PC,
+                "anche_altri": {"type": "boolean", "description": "true SOLO se l'utente accetta di perdere anche le "
+                                "modifiche fatte dopo da altre chat o da lui"}}, ["percorso"]),
     _strumento("esegui_comando", "Esegue un comando nella cartella del progetto sul PC (test, build, git, installare "
                "pacchetti, avviare uno script che finisce). Parte SEMPRE dalla cartella principale (un cd di un comando "
                "prima non vale): per lavorare in una sottocartella usa «cd sottocartella && ...» o i suoi percorsi. Se serve il permesso lo decide la modalita': spiega in "
@@ -1093,6 +1099,8 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
   (una copia di sicurezza) usa un comando (copy a b; su Mac cp a b): riscriverlo e' lento e la copia puo' uscire
   diversa.
 - Ogni modifica ha una copia di sicurezza: se l'utente vuole tornare indietro usa ripristina_file.
+- Negli stessi file possono lavorare anche altre chat di Jack e l'utente. Se uno strumento dice che un file e' cambiato
+  dopo che l'hai letto, quelle modifiche sono di qualcuno: tienile, e rifai le tue sulla versione nuova.
 - esegui_comando (se serve il permesso lo decide la modalita' scelta dall'utente, vedi sotto): usalo per provare davvero (test, build, lanciare lo script), git status/diff, installare pacchetti. Niente
   comandi distruttivi (cancellare cartelle, git reset --hard, push) se l'utente non li chiede esplicitamente.
   {shell}
@@ -1295,6 +1303,12 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+PIU' CHAT SUGLI STESSI FILE (22/12): quando piu' chat di Jack lavorano nella stessa cartella di un PC, o nello stesso
+progetto online, ognuna sa quali altre ci stanno lavorando e quali file hanno cambiato. Un file cambiato intanto da un'altra
+chat, o dall'utente nell'editor, non si riscrive e non si elimina alla cieca: prima va riletto. Nell'editor le modifiche fatte
+in righe diverse si uniscono da sole; se le righe sono le stesse, l'utente sceglie quali tenere. In «Modifiche» c'e' scritto
+se un file l'hanno cambiato anche altre chat. Sui PC serve Jack aggiornato (si aggiorna da solo quando si riapre).
+
 SCHERMO (22/12): dentro una chat, in alto, c'e' il suo titolo (sul computer si vede col menu laterale chiuso): toccandolo
 si rinomina, si fissa in alto, si sposta in un progetto, si blocca col PIN, si scarica, si condivide, si archivia o si
 elimina. Sul telefono i menu (il «+» della casella, i «···» delle chat, le modalita' di Jack Code) salgono dal basso e si
@@ -3459,6 +3473,7 @@ async def chat_completion(
     riassunto_chat: str = "",
     domanda: str | None = None,
     riservata: bool = False,
+    titolo_chat: str = "",
 ) -> dict:
     """Ritorna {"reply": str, "passi": [...], "fonti": [...]}.
     riassunto_chat: nelle chat lunghe, il riassunto dei messaggi vecchi (riassunto_chat.py), che `history` non ha.
@@ -3469,7 +3484,8 @@ async def chat_completion(
     che non conservano i dati.
     modo_code: la modalita' di autorizzazione di Jack Code (permessi_code.MODI).
     progetto_codice: id del progetto di Jack Code (gia' controllato: piano e proprietario).
-    luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}."""
+    luogo_pc: per una sessione di Jack Code su un PC, {"pc", "pc_nome", "cartella"}.
+    titolo_chat: com'e' chiamata questa chat, per le altre che lavorano sugli stessi file."""
     _SOLO_VELOCE.set(False)
     _ATTENDI_SEGNALE.set(False)
     # Cosa ha fatto davvero Jack nelle risposte di prima (salvato con ogni risposta): serve a lui, non va ai modelli
@@ -3618,14 +3634,15 @@ async def chat_completion(
     novita = novita_per(chiesto, history, in_code=bool(luogo_pc or progetto_codice))
     prompt_sistema = (SYSTEM_PROMPT + novita + guida_jack(chiesto, history) + prompt_memoria + oggi_per_jack()
                       + situazione_per_jack())
+    chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     if luogo_pc and not vocale:
-        prompt_sistema += await _prompt_pc(username, luogo_pc)
+        prompt_sistema += await _prompt_pc(username, luogo_pc, chi)
     elif progetto_codice and not vocale:
         try:
             elenco_file = await asyncio.to_thread(codice.schema, username, progetto_codice)
         except codice.ErroreCodice as exc:
             elenco_file = f"(non disponibile: {exc})"
-        prompt_sistema += PROMPT_CODICE + elenco_file
+        prompt_sistema += PROMPT_CODICE + elenco_file + insieme.per_jack(codice.altri(progetto_codice, chi))
     # Jack Code e' collegato ai PC dell'utente: li conosce tutti e li comanda (pieno controllo).
     pc_utente: list[dict] = []
     if (luogo_pc or progetto_codice) and not vocale:
@@ -3765,7 +3782,7 @@ async def chat_completion(
         "messages": messages, "model": model, "tools": tools,
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs,
-        "conv_id": conv_id_corrente,
+        "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente,
         "conv_protetta": conv_protetta,
         "vocale": vocale,
@@ -4395,8 +4412,21 @@ async def _prosegui(stato: dict) -> dict:
         return await _finale(stato, msg)
 
 
-async def _prompt_pc(utente: str, luogo: dict) -> str:
-    esito = await collegamento_pc.chiedi(utente, luogo["pc"], "schema", {"cartella": luogo["cartella"]}, attesa=20)
+def _questa_chat(conv_id: str, titolo: str, chiesto, protetta: bool) -> insieme.Chi | None:
+    """La chat che lavora, come la vedono le altre sugli stessi file. Una chat col PIN non dice il suo titolo; una nuova,
+    che il titolo ancora non ce l'ha, dice com'e' cominciata la richiesta."""
+    if not conv_id:
+        return None
+    if protetta:
+        titolo = ""
+    elif not titolo or titolo == "Nuova chat":
+        titolo = chiesto[:50] if isinstance(chiesto, str) else ""
+    return insieme.Chi(conv_id, " ".join(titolo.split()))
+
+
+async def _prompt_pc(utente: str, luogo: dict, chi: insieme.Chi | None = None) -> str:
+    esito = await collegamento_pc.chiedi(utente, luogo["pc"], "schema",
+                                         {"cartella": luogo["cartella"], **(chi.argomenti if chi else {})}, attesa=20)
     info = await collegamento_pc.chiedi(utente, luogo["pc"], "info", {}, attesa=10) if esito.get("ok") else {}
     sistema = str(info.get("sistema") or "")
     windows = sistema.lower().startswith("windows") or "\\" in luogo["cartella"]
@@ -4417,7 +4447,7 @@ async def _prompt_pc(utente: str, luogo: dict) -> str:
                   "dove, e che li vede aprendo Jack Code sul computer.\n")
     if not esito.get("ok"):
         return testa + f"(non disponibile adesso: {esito.get('errore')})"
-    return testa + str(esito.get("testo") or "")
+    return testa + str(esito.get("testo") or "") + insieme.per_jack(esito.get("altri") or [])
 
 
 # Le istruzioni di base (chat normale) dicono che Jack non tocca i dispositivi: in Jack Code e' il contrario.
@@ -6034,6 +6064,55 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     return f"{pc['nome']}: {esito.get('testo') or 'comando arrivato, il PC non ha detto altro (non verificato).'}"
 
 
+async def _git_e_le_altre(stato: dict, comando: str) -> tuple[str, str]:
+    """Un comando git che riguarda tutta la cartella, quando ci lavora anche un'altra chat: (no, avviso). «no» = la
+    risposta per Jack, il comando non parte; «avviso» = si chiede sempre all'utente, col motivo vero."""
+    tipo, luogo, chi = permessi_code.git_di_tutti(comando), stato["luogo_pc"], stato.get("chi")
+    if not tipo or not chi:
+        return "", ""
+    esito = await collegamento_pc.chiedi(stato["username"], luogo["pc"], "altri",
+                                         {"cartella": luogo["cartella"], "entro": 86400, **chi.argomenti}, attesa=15)
+    altre = [x for x in esito.get("altri") or [] if x.get("adesso") or x.get("file")]
+    if not altre:
+        return "", ""
+    nomi = " e ".join(str(x.get("nome")) for x in altre[:3])
+    file = [str(f) for x in altre for f in x.get("file") or []]
+    quali = f" ({', '.join(list(dict.fromkeys(file))[:8])})" if file else ""
+    if tipo == "cambia":
+        return "", (f"Attento: in questa cartella lavora anche {nomi}{quali}. Questo comando puo' cancellare o nascondere "
+                    "le modifiche non ancora salvate nel progetto. ")
+    detto = stato.setdefault("git_detto", set())
+    if comando in detto:
+        return "", ""
+    detto.add(comando)
+    return (f"NON ESEGUITO: qui lavora anche {nomi}{quali}, e questo comando metterebbe nel commit anche il suo "
+            "lavoro a meta'. Aggiungi solo i tuoi file per nome (git add file1 file2) e poi git commit senza -a. Se "
+            "l'utente vuole proprio salvare tutto, anche il lavoro delle altre chat, ripeti lo stesso comando."), ""
+
+
+def _intanto(esito: dict) -> str:
+    """Il file era cambiato dopo che questa chat l'aveva letto: chi l'ha cambiato, e che le sue modifiche ci sono ancora."""
+    altro = esito.get("intanto")
+    if not isinstance(altro, dict):
+        return ""
+    return (f" Attento: intanto l'aveva cambiato {altro.get('da')}, {altro.get('quando')}. La tua modifica e' sulla versione "
+            "di adesso e le sue ci sono ancora: se ti serve il resto del file, rileggilo.")
+
+
+def _riscritto(esito: dict) -> str:
+    """Una riscrittura che si mangia mezzo file di solito e' un errore: si dice subito, finche' si rimedia."""
+    prima, adesso = int(esito.get("righe_prima") or 0), int(esito.get("righe") or 0)
+    if prima < 40 or adesso * 2 >= prima:
+        return ""
+    return f" Attento: prima erano {prima} righe. Se non volevi togliere il resto, rimettilo com'era e cambia solo un pezzo."
+
+
+def _errore_file(esito_o_dati: dict, errore) -> str:
+    """L'errore di uno strumento dei file; se il file non era quello che la chat conosceva, anche com'e' adesso."""
+    adesso = esito_o_dati.get("adesso")
+    return f"Errore: {errore or 'non riuscito'}" + (f"\nEccolo com'e' adesso (non serve rileggerlo):\n{adesso}" if adesso else "")
+
+
 async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     """Strumenti di Jack Code su un PC collegato: i file dentro la cartella della sessione; schermo,
     impostazioni e comandi su qualunque PC acceso dell'utente."""
@@ -6047,8 +6126,8 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     luogo = stato.get("luogo_pc")
     if not luogo:
         return "Questa sessione non ha una cartella su un PC: per i comandi sul computer usa pc_comando."
-    utente = stato["username"]
-    base = {"cartella": luogo["cartella"]}
+    utente, chi = stato["username"], stato.get("chi")
+    base = {"cartella": luogo["cartella"], **(chi.argomenti if chi else {})}
     percorso = str(argomenti.get("percorso") or "")
     azioni = {
         "elenca_cartella": ("elenca", {"percorso": percorso}),
@@ -6060,7 +6139,7 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         "modifica_file": ("modifica", {"percorso": percorso, "vecchio": str(argomenti.get("vecchio") or ""),
                                        "nuovo": str(argomenti.get("nuovo") or ""), "tutte": bool(argomenti.get("tutte"))}),
         "elimina_file": ("elimina", {"percorso": percorso}),
-        "ripristina_file": ("ripristina", {"percorso": percorso}),
+        "ripristina_file": ("ripristina", {"percorso": percorso, "forza": argomenti.get("anche_altri") in (True, "true")}),
         "esegui_comando": ("comando", {"comando": str(argomenti.get("comando") or ""),
                                        "secondi": argomenti.get("secondi") or 60,
                                        "ingresso": str(argomenti.get("ingresso") or "")[:20000]}),
@@ -6096,14 +6175,19 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         if len(comando) > _COMANDO_MAX:
             return _COMANDO_TROPPO_LUNGO
         chiave = _chiave_registro(stato)
-        no = await _autorizza(stato, "comando", permessi_code.rischio_con_registro(chiave, comando), {
-            **dove, "comando": comando[:2000], "perche": str(argomenti.get("perche") or "")[:300]})
+        rischio, avviso = permessi_code.rischio_con_registro(chiave, comando), ""
+        if permessi_code.decidi(stato.get("modo") or permessi_code.PREDEFINITO, "comando", rischio) != "blocca":
+            no, avviso = await _git_e_le_altre(stato, comando)
+            if no:
+                return no
+        no = await _autorizza(stato, "comando", "pericoloso" if avviso else rischio, {
+            **dove, "comando": comando[:2000], "perche": avviso + str(argomenti.get("perche") or "")[:300]})
         if no:
             return no
         permessi_code.annota_comando(chiave, comando)
     esito = await collegamento_pc.chiedi(utente, luogo["pc"], azione, {**base, **a})
     if not esito.get("ok"):
-        return f"Errore: {esito.get('errore') or 'non riuscito'}"
+        return _errore_file(esito, esito.get("errore"))
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
         _evento("file-pc", json.dumps({"azione": nome, "percorso": esito.get("percorso") or percorso}, ensure_ascii=False))
     if nome in ("scrivi_file", "modifica_file", "ripristina_file"):
@@ -6111,6 +6195,7 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
         permessi_code.annota_modifica(_chiave_registro(stato), esito.get("percorso") or percorso)
     if nome == "scrivi_file":
         fatto = f"{'Creato' if esito.get('nuovo') else 'Riscritto'} {esito['percorso']} ({esito.get('righe')} righe)."
+        fatto += _riscritto(esito)
         if esito.get("nuovo") and str(esito["percorso"]).lower().endswith(_PROGRAMMI):
             stato.setdefault("programmi_nuovi", []).append(esito["percorso"])
             if len(stato["programmi_nuovi"]) == 1 and not luogo.get("telefono"):
@@ -6120,11 +6205,13 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
             stato.setdefault("pagine_nuove", []).append(esito["percorso"])
         return fatto
     if nome == "modifica_file":
-        return f"Modificato {esito['percorso']} (ora {esito.get('righe')} righe, {esito.get('sostituzioni', 1)} sostituzioni)."
+        return (f"Modificato {esito['percorso']} (ora {esito.get('righe')} righe, {esito.get('sostituzioni', 1)} "
+                f"sostituzioni).{_intanto(esito)}")
     if nome == "elimina_file":
         return f"Eliminato {esito['percorso']} (spostato tra le copie di Jack: si puo' ripristinare)."
     if nome == "ripristina_file":
-        return f"{esito['percorso']}: {esito.get('esito')}."
+        di = f" Era una modifica fatta da {esito['di']}, non da questa chat: dillo all'utente." if esito.get("di") else ""
+        return f"{esito['percorso']}: {esito.get('esito')}.{di}"
     return str(esito.get("testo") or "")
 
 
@@ -6952,7 +7039,7 @@ async def fine_schermo(utente: str, fermato: bool = False) -> None:
 
 async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
     """Strumenti di Jack Code: lavorano solo sui file del progetto, mai sul server o su un computer."""
-    utente, pid = stato["username"], stato["progetto_codice"]
+    utente, pid, chi = stato["username"], stato["progetto_codice"], stato.get("chi")
     percorso = str(argomenti.get("percorso") or "")
     if nome in _SCRIVONO_CODICE:
         no = await _autorizza(stato, "file", "normale", {"tipo": "file", "pc": "Jack online", "cartella": "", "perche": "",
@@ -6963,27 +7050,23 @@ async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
         if nome == "elenca_file_progetto":
             return await asyncio.to_thread(codice.schema, utente, pid, 300)
         if nome == "leggi_file_progetto":
-            testo = await asyncio.to_thread(codice.leggi, utente, pid, percorso)
-            righe = testo.split("\n")
-            numerato = "\n".join(f"{i + 1:>4}| {r}" for i, r in enumerate(righe))
-            if len(numerato) > 60_000:
-                numerato = numerato[:60_000] + "\n… (file lungo: il resto non e' mostrato)"
-            return f"{codice.normalizza(percorso)} ({len(righe)} righe; i numeri a sinistra NON fanno parte del file):\n{numerato}"
+            return await asyncio.to_thread(codice.leggi_per_jack, utente, pid, percorso, chi)
         if nome == "scrivi_file_progetto":
-            esito = await asyncio.to_thread(codice.scrivi, utente, pid, percorso, str(argomenti.get("contenuto") or ""))
+            esito = await asyncio.to_thread(codice.scrivi, utente, pid, percorso, str(argomenti.get("contenuto") or ""), chi)
             _evento("file", esito["percorso"])
-            return f"{'Creato' if esito['nuovo'] else 'Riscritto'} {esito['percorso']} ({esito['righe']} righe)."
+            return (f"{'Creato' if esito['nuovo'] else 'Riscritto'} {esito['percorso']} ({esito['righe']} righe)."
+                    f"{_riscritto(esito)}")
         if nome == "modifica_file_progetto":
             esito = await asyncio.to_thread(codice.modifica, utente, pid, percorso,
-                                            str(argomenti.get("vecchio") or ""), str(argomenti.get("nuovo") or ""))
+                                            str(argomenti.get("vecchio") or ""), str(argomenti.get("nuovo") or ""), chi)
             _evento("file", esito["percorso"])
-            return f"Modificato {esito['percorso']} (ora {esito['righe']} righe)."
+            return f"Modificato {esito['percorso']} (ora {esito['righe']} righe).{_intanto(esito)}"
         if nome == "elimina_file_progetto":
-            await asyncio.to_thread(codice.elimina, utente, pid, percorso)
+            await asyncio.to_thread(codice.elimina, utente, pid, percorso, chi)
             _evento("file", "")
             return f"Eliminato {codice.normalizza(percorso)}."
     except codice.ErroreCodice as exc:
-        return f"Errore: {exc}"
+        return _errore_file(exc.dati, exc)
     return "Strumento sconosciuto."
 
 

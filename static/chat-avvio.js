@@ -451,11 +451,12 @@ if ("serviceWorker" in navigator) {
   if (document.documentElement.classList.contains("finestra")) return; // Indietro e' della pagina principale
   const perId = (id) => document.getElementById(id);
   const visibile = (id) => !!perId(id) && !perId(id).hidden;
-  // Le finestre di conferma e di testo (chiediConferma/chiediTesto) si chiudono come con «Annulla».
+  // Le finestre di conferma e di testo (chiediConferma/chiediTesto) si chiudono come con «Annulla»; quelle dove non c'e'
+  // (scegli tra due cose) hanno il loro chiudi().
   const finestra = () => [...document.querySelectorAll(".finestra-app:not(.esce)")].pop();
   const riquadri = [ // prima quello che sta sopra
     { aperto: () => !!document.querySelector("dialog.qz[open]"), chiudi: () => document.querySelector("dialog.qz[open]").chiudi() }, // quiz.js
-    { aperto: () => !!finestra(), chiudi: () => finestra()?.querySelector(".btn-annulla")?.click() },
+    { aperto: () => !!finestra(), chiudi: () => { const f = finestra(); if (f?.chiudi) f.chiudi(); else f?.querySelector(".btn-annulla")?.click(); } },
     { aperto: () => visibile("overlay-decidi"), chiudi: () => btnDecidiAnnulla.click() },
     { aperto: () => visibile("overlay-pin"), chiudi: () => btnPinAnnulla.click() },
     { aperto: () => visibile("overlay-progetto"), chiudi: () => btnProgettoAnnulla.click() },

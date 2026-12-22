@@ -1645,6 +1645,9 @@
     const t = Date.parse(c?.created_at || "");
     return t ? t / 1000 - 5 : 0;
   }
+  // Le modifiche di questa sessione: quelle di questa chat e le tue nell'editor, non quelle di altre chat nella stessa cartella.
+  const chiediModifiche = (extra = {}) => api("/api/code/modifiche",
+    { json: { progetto: sessione.id, da: inizioSessione(), chat: conversazioneAttivaId, ...extra } });
   function sessioneCambiata() {
     if (conversazioneAttivaId === ultimaConv) return;
     ultimaConv = conversazioneAttivaId;
@@ -1707,7 +1710,7 @@
     diffEl.hidden = true;
     elencoMod.hidden = false;
     pannello.classList.add("in-caricamento");
-    const r = await api("/api/code/modifiche", { json: { progetto: id, da: inizioSessione() } });
+    const r = await chiediModifiche();
     pannello.classList.remove("in-caricamento");
     if (sessione?.id !== id) return;
     if (!r.ok) { elencoMod.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${esc(await erroreDa(r))}</div></div>`; return; }
@@ -1725,8 +1728,9 @@
     for (const f of modificheViste) {
       const cartellaFile = f.percorso.includes("/") ? f.percorso.slice(0, f.percorso.lastIndexOf("/")) : "";
       const nome = f.percorso.split("/").pop();
-      const b = el("button", `pp-file ${f.stato}`, `${IC.file}<span class="pp-file-nome">${esc(nome)}</span>
+      const b = el("button", `pp-file ${f.stato}`, `${f.cartella ? IC.cartella : IC.file}<span class="pp-file-nome">${esc(nome)}</span>
         <span class="pp-file-dove">${esc(cartellaFile)}</span>
+        ${f.anche ? '<span class="pp-stato pp-anche">anche altre chat</span>' : ""}
         ${f.stato !== "modificato" ? `<span class="pp-stato">${f.stato}</span>` : ""}
         <span class="pp-numeri">${f.piu != null ? `<span class="pp-piu">+${f.piu}</span><span class="pp-meno">−${f.meno}</span>` : ""}</span>${IC.destra}`);
       b.type = "button";
@@ -1743,7 +1747,7 @@
   async function apriDiff(f) {
     if (!sessione) return;
     const id = sessione.id;
-    const r = await api("/api/code/modifiche", { json: { progetto: id, azione: "differenze", percorso: f.percorso, da: inizioSessione() } });
+    const r = await chiediModifiche({ azione: "differenze", percorso: f.percorso });
     if (sessione?.id !== id) return;
     if (!r.ok) { avviso(await erroreDa(r)); return; }
     const d = await r.json();
@@ -1756,9 +1760,18 @@
         <button type="button" class="pd-annulla">${IC.annulla}<span>Annulla</span></button>
       </div><div class="pd-corpo"></div>`;
     diffEl.querySelector(".pd-indietro").addEventListener("click", () => { diffEl.hidden = true; elencoMod.hidden = false; });
-    diffEl.querySelector(".pd-annulla").addEventListener("click", () => riporta(f));
+    diffEl.querySelector(".pd-annulla").addEventListener("click", () => riporta({ ...f, anche: d.anche }));
     const corpo = diffEl.querySelector(".pd-corpo");
-    if (d.binario) { corpo.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">File troppo grande o non di testo: niente confronto riga per riga.</div></div>`; return; }
+    if (d.anche) {
+      const titoli = d.anche.map((n) => /^la chat («.*»)$/.exec(n)?.[1]).filter(Boolean).join(", ");  // i titoli non si traducono
+      corpo.before(el("div", "pd-anche", esc(titoli ? `Ci hanno lavorato anche altre chat (${titoli}): qui vedi tutte le modifiche insieme.`
+        : "Ci hanno lavorato anche altre chat: qui vedi tutte le modifiche insieme.")));
+    }
+    if (d.binario) {
+      const nota = d.cartella ? "Cartella eliminata: con «Annulla» torna al suo posto, con dentro tutto." : "File troppo grande o non di testo: niente confronto riga per riga.";
+      corpo.innerHTML = `<div class="pp-vuoto"><div class="pp-vuoto-testo">${nota}</div></div>`;
+      return;
+    }
     // Numeri di riga dalle intestazioni @@ -a,b +c,d @@
     let vecchia = 0, nuova = 0;
     const righe = [];
@@ -1775,10 +1788,19 @@
 
   async function riporta(f) {
     const testo = f.stato === "nuovo" ? `Togliere ${f.percorso}? L'ha creato Jack in questa sessione.` : `Riportare ${f.percorso} com'era all'inizio della sessione?`;
-    if (!(await window.chiediConferma({ titolo: testo, testo: "La versione di adesso resta tra le copie di Jack.", ok: f.stato === "nuovo" ? "Togli" : "Riporta" }))) return;
-    const r = await api("/api/code/modifiche", { json: { progetto: sessione.id, azione: "riporta", percorso: f.percorso, da: inizioSessione() } });
+    const chiedi = (anche) => window.chiediConferma({ titolo: testo, pericolo: anche, ok: f.stato === "nuovo" ? "Togli" : "Riporta",
+      testo: anche ? "Ci hanno lavorato anche altre chat: si perdono anche le loro modifiche. La versione di adesso resta tra le copie di Jack."
+        : "La versione di adesso resta tra le copie di Jack." });
+    const manda = (forza) => chiediModifiche({ azione: "riporta", percorso: f.percorso, forza });
+    if (!(await chiedi(!!f.anche))) return;
+    let r = await manda(!!f.anche);
+    if (r.status === 409) { // un'altra chat ci ha messo mano proprio adesso
+      if (!(await chiedi(true))) return;
+      r = await manda(true);
+    }
     if (!r.ok) { avviso(await erroreDa(r)); return; }
     avviso(`${f.percorso}: ${(await r.json()).esito || "fatto"}.`);
+    fileCambiatoEd(f.percorso, f.stato === "nuovo", true);
     await caricaModifiche();
     if (WEB.test(f.percorso)) ricaricaPresto();
   }
@@ -1802,7 +1824,7 @@
     try { d = JSON.parse(e.detail); } catch { return; }
     const p = String(d.percorso || "");
     const html = /\.html?$/i.test(p) && d.azione !== "elimina_file";
-    fileCambiatoEd(p, d.azione === "elimina_file");
+    fileCambiatoEd(p, d.azione === "elimina_file", true);
     if (aperto() && vista === "modifiche") caricaModifiche();
     else { modificheViste = modificheViste.some((f) => f.percorso === p) ? modificheViste : [...modificheViste, { percorso: p }]; aggiornaConta(); }
     if (!WEB.test(p) || !COMPUTER) return;
@@ -1867,7 +1889,7 @@
   const btnFinestra = vistaCodice.querySelector(".ec-finestra");
   let cartelleEd = new Map();     // cartella -> voci
   let aperteEd = new Set([""]);    // cartelle aperte nell'albero
-  let fileEd = new Map();          // percorso -> {testo, salvato}
+  let fileEd = new Map();          // percorso -> {testo, salvato, impronta} (impronta: la versione che hai aperto)
   let ordineEd = [];               // schede aperte
   let attivoEd = "";
   let sessioneEd = null;
@@ -1904,7 +1926,7 @@
   const inCartellaTua = () => (sessione?.luogo?.tipo || "cartella") === "cartella";
   async function caricaFileSessione() {
     const id = sessione.id;
-    const r = await api("/api/code/modifiche", { json: { progetto: id, da: inizioSessione() } });
+    const r = await chiediModifiche();
     if (sessione?.id !== id) return false;
     const cambiati = r.ok ? ((await r.json()).file || []).filter((f) => f.stato !== "eliminato").map((f) => f.percorso) : [];
     const tutti = [...new Set([...cambiati, ...ordineEd])].sort((a, b) => a.localeCompare(b));
@@ -1925,7 +1947,7 @@
       if (!cartelleEd.has("")) return;
     }
     disegnaAlbero();
-    if (ricarica) for (const p of ordineEd) if (!sporco(p)) ricaricaFileEd(p);
+    for (const p of ricarica ? ordineEd : [attivoEd]) ricaricaFileEd(p);
   }
 
   function disegnaAlbero() {
@@ -2003,10 +2025,11 @@
     const p = String(nome || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
     if (!p) return;
     if (!sessione && !(await sessioneDaEditor(p))) return;
-    fileEd.set(p, { testo: "", salvato: null });
+    if (fileEd.has(p)) { mostraFileEd(p); return; }
+    fileEd.set(p, { testo: "", salvato: null, impronta: "" });
     if (!ordineEd.includes(p)) ordineEd.push(p);
     mostraFileEd(p);
-    salvaEd(p).then((ok) => { if (ok) ridisegnaAlberoPresto(); });
+    salvaEd(p).then(ridisegnaAlberoPresto);
   }
 
   function decodifica(b64) {
@@ -2016,45 +2039,66 @@
     return testo.includes("\u0000") ? null : testo.replace(/\r\n/g, "\n");
   }
 
-  async function leggiFileEd(p) {
+  // vista: la versione che hai gia' aperto. Se e' ancora quella (o il file non c'e' piu') non c'e' niente da rileggere.
+  async function leggiFileEd(p, vista) {
     const id = sessione.id;
-    const r = await chiamaEditor("apri", { percorso: p });
+    const r = await chiamaEditor("apri", { percorso: p, vista });
     if (sessione?.id !== id) return undefined;
-    if (!r.ok) { avviso(await erroreDa(r)); return undefined; }
-    const testo = decodifica((await r.json()).b64);
-    if (testo === null) avviso("Questo file non è di testo: non si apre nell'editor.");
-    return testo;
+    if (!r.ok) { if (!vista) avviso(await erroreDa(r)); return undefined; }
+    const d = await r.json();
+    if (d.uguale) return undefined;
+    const testo = decodifica(d.b64);
+    if (testo === null) { avviso("Questo file non è di testo: non si apre nell'editor."); return undefined; }
+    return { testo, salvato: testo, impronta: d.impronta };
   }
 
   async function apriFileEd(p) {
     if (!sessione) return;
     if (!fileEd.has(p)) {
-      const testo = await leggiFileEd(p);
-      if (testo == null) return;
-      fileEd.set(p, { testo, salvato: testo });
-    }
+      const letto = await leggiFileEd(p);
+      if (!letto) return;
+      fileEd.set(p, letto);
+    } else ricaricaFileEd(p);
     if (!ordineEd.includes(p)) ordineEd.push(p);
     mostraFileEd(p);
     edTesto.focus({ preventScroll: true });
   }
 
+  // Un file aperto si rilegge quando lo guardi: intanto puo' averlo cambiato Jack, un'altra chat o un altro programma.
   async function ricaricaFileEd(p) {
-    const testo = await leggiFileEd(p);
     const f = fileEd.get(p);
-    if (testo == null || !f || sporco(p)) return;
-    f.testo = f.salvato = testo;
-    if (p === attivoEd) {
-      const a = edTesto.selectionStart, b = edTesto.selectionEnd, su = edTesto.scrollTop;
-      edTesto.value = testo;
-      edTesto.setSelectionRange(Math.min(a, testo.length), Math.min(b, testo.length));
-      edTesto.scrollTop = su;
-      coloraEd();
-      statoEd();
-    }
+    if (!f || sporco(p)) return;
+    const vista = f.impronta;
+    const letto = await leggiFileEd(p, vista);
+    // Mentre lo leggeva ci hai scritto, o l'hai salvato: resta la tua, che e' piu' nuova.
+    if (!letto || fileEd.get(p) !== f || sporco(p) || f.impronta !== vista) return;
+    Object.assign(f, letto);
+    testoNuovoEd(p, letto.testo);
+  }
+  // Il file aperto e' cambiato: il testo nuovo al posto del vecchio, con il cursore dov'era.
+  function testoNuovoEd(p, testo) {
+    if (p !== attivoEd || edTesto.value === testo) return;
+    const prima = edTesto.value, su = edTesto.scrollTop;
+    const a = ED.segui(prima, testo, edTesto.selectionStart), b = ED.segui(prima, testo, edTesto.selectionEnd);
+    edTesto.value = testo;
+    edTesto.setSelectionRange(a, Math.max(a, b));
+    edTesto.scrollTop = su;
+    coloraEd();
+    statoEd();
   }
 
+  window.addEventListener("focus", () => { if (sessione && aperto() && vista === "codice") ricaricaFileEd(attivoEd); });
+
+  // Le altre finestre su questa cartella (chat affiancate, altre schede): chi cambia un file lo dice alle altre.
+  const radio = window.BroadcastChannel ? new BroadcastChannel("jack-file-pc") : null;
+  const dilloAlleAltre = (p, eliminato) => radio?.postMessage({ pc: sessione.luogo.pc, cartella: sessione.luogo.cartella, p, eliminato });
+  radio?.addEventListener("message", ({ data: d }) => {
+    if (sessione && d.pc === sessione.luogo.pc && d.cartella === sessione.luogo.cartella) fileCambiatoEd(d.p, d.eliminato);
+  });
+
   // Jack (o «Annulla» in Modifiche) ha cambiato un file: l'editor lo rilegge, se non lo stai modificando tu.
-  function fileCambiatoEd(p, eliminato) {
+  function fileCambiatoEd(p, eliminato, qui) {
+    if (qui) dilloAlleAltre(p, eliminato);
     if (!sessione || sessioneEd !== sessione.id) return;
     if (fileEd.has(p) && !sporco(p)) {
       if (eliminato) chiudiFileEd(p, true);
@@ -2092,7 +2136,7 @@
       x.setAttribute("aria-label", "Chiudi " + p);
       x.addEventListener("click", (e) => { e.stopPropagation(); chiudiFileEd(p); });
       s.appendChild(x);
-      s.addEventListener("click", () => mostraFileEd(p));
+      s.addEventListener("click", () => { mostraFileEd(p); ricaricaFileEd(p); });
       s.addEventListener("auxclick", (e) => { if (e.button === 1) chiudiFileEd(p); });
       schedeEd.appendChild(s);
     }
@@ -2150,10 +2194,25 @@
   async function salvaOra(p) {
     const f = fileEd.get(p);
     if (!f || !sessione || f.testo === f.salvato) return true;
-    const contenuto = f.testo;
-    const r = await chiamaEditor("salva", { percorso: p, contenuto });
-    if (!r.ok) { avviso(`${p.split("/").pop()} non salvato: ${await erroreDa(r)}`); return false; }
-    f.salvato = contenuto;
+    // La sessione di adesso: se intanto ne apri un'altra, il file resta di questa.
+    const dove = { progetto: sessione.id, azione: "salva", percorso: p, chat: conversazioneAttivaId };
+    const e = await ED.salva(f, p, (dati) => api("/api/code/editor", { json: { ...dove, ...dati } }));
+    if (fileEd.get(p) !== f) { // hai aperto un'altra sessione, o chiuso il file
+      if (e.errore) avviso(`${p.split("/").pop()} non salvato: ${e.errore}`);
+      return !!e.ok;
+    }
+    if (e.conflitto === "esiste") { // «Nuovo file» col nome di uno che c'e' gia': si apre quello
+      fileEd.delete(p);
+      await apriFileEd(p);
+      avviso("Questo file c'era già: l'ho aperto.");
+      return false;
+    }
+    if (!e.ok) {
+      if (e.errore) avviso(`${p.split("/").pop()} non salvato: ${e.errore}`);
+      return false;
+    }
+    dilloAlleAltre(p);
+    if (e.testo !== undefined) testoNuovoEd(p, e.testo);
     if (p === attivoEd) statoEd();
     disegnaSchedeEd();
     disegnaAlbero();

@@ -547,6 +547,8 @@ html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation
 .pp-stato { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 0.76em; font-weight: 600; }
 .pp-file.nuovo .pp-stato { background: rgba(34, 165, 90, 0.14); color: #22a55a; }
 .pp-file.eliminato .pp-stato { background: rgba(229, 72, 77, 0.14); color: #e5484d; }
+.pp-stato.pp-anche { background: var(--bg-tenue); color: var(--muto); }
+.pd-anche { padding: 8px 12px; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 0.84em; line-height: 1.45; }
 .pp-file.eliminato .pp-file-nome { color: var(--muto); text-decoration: line-through; }
 .pp-numeri { flex: none; display: flex; gap: 6px; }
 .pp-diff { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: code-entra 0.2s ease-out; }

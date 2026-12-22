@@ -268,5 +268,77 @@
     return [riga, pos - (prima.lastIndexOf("\n") + 1) + 1];
   }
 
-  window.JackEditor = { lingua, ETICHETTE, evidenzia, invio, carattere, backspace, tab, commento, duplica, eliminaRiga, sposta, trova, riga_colonna, rientro, inizioRiga, fineRiga };
+  // --- Salvare mentre ci lavora anche Jack --------------------------------------------------
+  // Dove va il cursore quando il testo e' cambiato sopra o sotto di lui.
+  function segui(prima, dopo, pos) {
+    if (dopo.startsWith(prima.slice(0, pos))) return pos;
+    const resto = prima.slice(pos);
+    return dopo.endsWith(resto) ? dopo.length - resto.length : Math.min(pos, dopo.length);
+  }
+
+  // Le stesse righe cambiate da due parti: si vedono le due versioni e se ne tocca una. Ritorna "mie", "altre" o null (non
+  // hai scelto). Senza «scontri» (file enorme) la scelta vale per il file intero.
+  function scegliRighe(nome, d) {
+    return new Promise((risolvi) => {
+      const chat = String(d.chat || "");
+      const chi = chat.startsWith("editor:") ? "Le stesse righe sono state cambiate anche da un'altra finestra."
+        : chat && chat === (typeof conversazioneAttivaId === "undefined" ? "" : conversazioneAttivaId) ? "Intanto Jack ha cambiato le stesse righe."
+          : chat ? "Intanto un'altra chat ha cambiato le stesse righe." : "Intanto le stesse righe sono cambiate.";
+      const scontri = d.scontri || [];
+      const righe = (quali) => (scontri.length ? `<pre>${scontri.map((s) => esc(s[quali]) || "<i>(tolte)</i>").join("\n<i>⋯</i>\n")}</pre>` : "");
+      const ov = finestraApp(`<h3>${scontri.length ? "Quali righe tieni?" : "Quale versione tieni?"}</h3><p><span class="sr-file">${esc(nome.split("/").pop())}</span> · <span>${esc(chi)}</span></p>
+        <button type="button" class="sr-scelta" data-quali="mie"><b>${scontri.length ? "Le tue" : "La tua"}</b>${righe("mie")}</button>
+        <button type="button" class="sr-scelta" data-quali="altre"><b>${scontri.length ? "Le altre" : "L'altra"}</b>${righe("altre")}</button>`);
+      ov.firstElementChild.classList.add("pannello-largo");
+      const fine = (v) => { document.removeEventListener("keydown", suEsc); chiudiFinestraApp(ov); risolvi(v); };
+      const suEsc = (e) => { if (e.key === "Escape") fine(null); };
+      document.addEventListener("keydown", suEsc);
+      ov.chiudi = () => fine(null); // il tasto Indietro (chat-avvio.js)
+      ov.addEventListener("mousedown", (e) => { if (e.target === ov) fine(null); });
+      ov.querySelectorAll(".sr-scelta").forEach((b) => b.addEventListener("click", () => fine(b.dataset.quali)));
+      setTimeout(() => ov.querySelector(".sr-scelta").focus(), 30);
+    });
+  }
+
+  // f = {testo, salvato, impronta} di un file aperto; manda(dati) = la richiesta che lo salva. Se intanto Jack (o un'altra
+  // chat) l'ha cambiato, le due modifiche si uniscono da sole; si chiede solo per le righe cambiate da tutti e due.
+  // Ritorna {ok}, {ok, testo} (il testo nuovo da mostrare), {errore, conflitto} o {sospeso} (resta da salvare).
+  async function salva(f, nome, manda) {
+    const contenuto = f.testo;
+    let r, d;
+    const prova = async (extra) => {
+      r = await manda({ contenuto, vista: f.impronta, ...extra });
+      d = await r.clone().json().catch(() => ({}));
+    };
+    await prova();
+    if (d.conflitto === "cambiato" && f.salvato !== null) {
+      const prima = [r, d];
+      await prova({ base: f.salvato });
+      if (r.status === 413) [r, d] = prima; // troppo grande per mandare tutte e due le versioni
+    }
+    if (d.conflitto === "cambiato") {
+      const quali = await scegliRighe(nome, d);
+      if (!quali) return { sospeso: true };
+      if (d.scontri?.length) await prova({ base: f.salvato, tieni: quali });
+      else if (quali === "mie") await prova({ forza: true });
+      else {
+        Object.assign(f, { testo: d.testo, salvato: d.testo, impronta: d.impronta });
+        return { ok: true, testo: d.testo };
+      }
+    } else if (d.conflitto === "eliminato") {
+      if (!(await window.chiediConferma({ titolo: `${nome.split("/").pop()} non c'è più`, testo: "Intanto è stato eliminato o spostato.", ok: "Salvalo di nuovo" }))) return { sospeso: true };
+      await prova({ forza: true });
+    }
+    if (!r.ok) return { errore: await erroreDa(r), conflitto: d.conflitto };
+    if (d.unito && f.testo !== contenuto) { // intanto hai scritto ancora: il resto si unisce al prossimo salvataggio
+      Object.assign(f, { salvato: contenuto, impronta: "da-unire" });
+      return { ok: true };
+    }
+    Object.assign(f, { salvato: d.unito ? d.testo : contenuto, impronta: d.impronta });
+    if (!d.unito) return { ok: true };
+    f.testo = d.testo;
+    return { ok: true, testo: d.testo };
+  }
+
+  window.JackEditor = { segui, salva, lingua, ETICHETTE, evidenzia, invio, carattere, backspace, tab, commento, duplica, eliminaRiga, sposta, trova, riga_colonna, rientro, inizioRiga, fineRiga };
 })();

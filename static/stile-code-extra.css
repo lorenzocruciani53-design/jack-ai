@@ -10,6 +10,16 @@
 @keyframes finestra-entra { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
 @keyframes finestra-esce { to { opacity: 0; transform: translateY(6px) scale(0.97); } }
 .finestra-app-form input { margin-bottom: 10px; }
+/* Le stesse righe cambiate da due parti: si tocca la versione da tenere */
+.sr-file { font-family: var(--font-codice); color: var(--testo); }
+.sr-scelta {
+  display: block; width: 100%; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 12px;
+  background: var(--bg); color: var(--testo); font: inherit; font-size: 0.9em; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s;
+}
+.sr-scelta:hover, .sr-scelta:focus-visible { border-color: var(--accento); background: var(--bg-tenue); outline: none; }
+.sr-scelta b { font-weight: 600; }
+.sr-scelta pre { max-height: 130px; margin: 7px 0 0; overflow: auto; color: var(--muto); font-family: var(--font-codice); font-size: 0.86em; line-height: 1.5; white-space: pre; tab-size: 2; }
+.sr-scelta i { font-style: normal; opacity: 0.6; }
 .finestra-app-icona { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; margin-bottom: 12px; border-radius: 13px; }
 .finestra-app-icona .icona { width: 21px; height: 21px; }
 .finestra-app-icona.pericolo { background: color-mix(in srgb, var(--pericolo) 13%, transparent); color: var(--pericolo); }

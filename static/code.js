@@ -17,7 +17,7 @@
 
   let account = null;
   let progetto = null;          // {id, nome}
-  let file = new Map();         // percorso -> {testo, salvato}
+  let file = new Map();         // percorso -> {testo, salvato, impronta} (impronta: la versione che hai aperto)
   let aperto = "";              // percorso nell'editor
   let vista = "codice";         // codice | esegui
   let timerSalva = 0, timerColori = 0;
@@ -149,16 +149,20 @@
   async function caricaTutti() {
     if (!progetto) return;
     const id = progetto.id;
+    const aperte = new Map([...file].map(([p, f]) => [p, f.impronta]));
     const r = await api(`/api/codice/${id}/tutti`, {}, false);
     if (!progetto || progetto.id !== id) return;
     if (!r.ok) { $("pc-vuoto").querySelector(".pc-vuoto-testo").textContent = await erroreDa(r); return; }
-    const dati = (await r.json()).file || {};
+    const { file: dati = {}, impronte = {} } = await r.json();
     const nuova = new Map();
     for (const [p, t] of Object.entries(dati)) {
       const vecchio = file.get(p);
-      // Una modifica tua non ancora salvata vince su quella arrivata dal server.
-      nuova.set(p, vecchio && vecchio.testo !== vecchio.salvato ? vecchio : { testo: t, salvato: t });
+      // Una modifica tua non ancora salvata resta: al salvataggio si unisce a quella arrivata dal server. Anche una
+      // salvata mentre arrivava l'elenco, che e' piu' nuova.
+      const tua = vecchio && (vecchio.testo !== vecchio.salvato || vecchio.impronta !== aperte.get(p));
+      nuova.set(p, tua ? vecchio : { testo: t, salvato: t, impronta: impronte[p] });
     }
+    for (const [p, f] of file) if (!nuova.has(p) && f.testo !== f.salvato) nuova.set(p, f); // eliminato mentre ci scrivevi
     file = nuova;
     disegnaFile();
   }
@@ -204,10 +208,11 @@
       fatto = true;
       const nome = input.value.trim();
       if (!nome) { disegnaFile(); return; }
-      const r = await api(`/api/codice/${progetto.id}/file`, { method: "PUT", json: { percorso: nome, contenuto: "" } });
+      const r = await api(`/api/codice/${progetto.id}/file`, { method: "PUT", json: { percorso: nome, contenuto: "", vista: "", chat: conversazioneAttivaId } });
+      if (r.status === 409 && file.has(nome)) { mostraFile(nome); avviso("Questo file c'era già: l'ho aperto."); return; }
       if (!r.ok) { avviso(await erroreDa(r)); disegnaFile(); return; }
-      const { percorso } = await r.json();
-      file.set(percorso, { testo: "", salvato: "" });
+      const { percorso, impronta } = await r.json();
+      file.set(percorso, { testo: "", salvato: "", impronta });
       mostraFile(percorso);
       testo.focus();
     };
@@ -227,7 +232,7 @@
   async function rinomina(p) {
     const nome = await window.chiediTesto({ titolo: "Rinomina il file", valore: p, ok: "Rinomina" });
     if (!nome || nome.trim() === p) return;
-    salvaSubito();
+    await salva(p, true);
     const r = await api(`/api/codice/${progetto.id}/file`, { method: "PUT", json: { rinomina_da: p, percorso: nome.trim() } });
     if (!r.ok) { avviso(await erroreDa(r)); return; }
     const { percorso } = await r.json();
@@ -239,8 +244,9 @@
   }
   async function eliminaFile(p) {
     if (!(await confermaDecidi(`Eliminare ${p}? Non si può annullare.`, { titolo: "Eliminare il file?" }))) return;
+    await salvataggi.get(file.get(p)); // un salvataggio ancora in viaggio lo rimetterebbe
     const r = await api(`/api/codice/${progetto.id}/file?percorso=${encodeURIComponent(p)}`, { method: "DELETE" });
-    if (!r.ok) { avviso(await erroreDa(r)); return; }
+    if (!r.ok && r.status !== 409) { avviso(await erroreDa(r)); return; } // 409: non c'era gia' piu'
     file.delete(p);
     if (aperto === p) aperto = "";
     disegnaFile();
@@ -289,22 +295,46 @@
       const [r, c] = E.riga_colonna(testo.value, testo.selectionStart);
       $("pc-posizione").textContent = `Riga ${r}, col ${c}`;
     }
-    $("pc-salvato").textContent = f.testo !== f.salvato ? "Salvataggio…" : "Salvato";
+    $("pc-salvato").textContent = f.testo === f.salvato ? "Salvato" : f.sospeso ? "Non salvato · Ctrl+S" : "Salvataggio…";
   }
 
-  async function salva(p = aperto) {
-    const f = file.get(p);
-    if (!progetto || !f || f.testo === f.salvato) return;
-    const contenuto = f.testo;
-    const r = await api(`/api/codice/${progetto.id}/file`, { method: "PUT", json: { percorso: p, contenuto } }, false);
-    if (!r.ok) { if (p === aperto) $("pc-salvato").textContent = "Non salvato: " + (await erroreDa(r)); return; }
-    f.salvato = contenuto;
-    if (p === aperto) aggiornaStato();
+  // Un salvataggio alla volta per file: se ne arriva un altro intanto, riparte alla fine con il testo nuovo.
+  const salvataggi = new Map();
+  function salva(p = aperto, chiesto = false) {
+    const f = file.get(p), id = progetto?.id;
+    if (!id || !f || f.testo === f.salvato || (f.sospeso && !chiesto)) return Promise.resolve();
+    const ora = (salvataggi.get(f) || Promise.resolve()).catch(() => {}).then(() => salvaOra(id, p, f));
+    salvataggi.set(f, ora);
+    ora.finally(() => { if (salvataggi.get(f) === ora) salvataggi.delete(f); });
+    return ora;
+  }
+  async function salvaOra(id, p, f) {
+    if (f.testo === f.salvato) return;
+    f.mandato = f.testo;
+    const e = await E.salva(f, p, (dati) => api(`/api/codice/${id}/file`, { method: "PUT", json: { percorso: p, chat: conversazioneAttivaId, ...dati } }, false));
+    f.sospeso = !!e.sospeso; // non hai scelto quale versione tenere: non si richiede a ogni lettera, solo con Ctrl+S
+    if (file.get(p) !== f) return; // intanto hai cambiato progetto
+    if (e.ok) radio?.postMessage(id);
+    if (e.testo !== undefined) testoNuovo(p, e.testo);
+    if (p === aperto) {
+      aggiornaStato();
+      if (e.errore) $("pc-salvato").textContent = "Non salvato: " + e.errore;
+    }
     disegnaFile();
   }
-  function salvaSubito() {
+  function salvaSubito(chiesto = false) {
     clearTimeout(timerSalva);
-    for (const p of file.keys()) salva(p);
+    for (const p of file.keys()) salva(p, chiesto === true);
+  }
+  // Il file aperto e' cambiato: il testo nuovo al posto del vecchio, con il cursore dov'era.
+  function testoNuovo(p, nuovo) {
+    if (p !== aperto || testo.value === nuovo) return;
+    const prima = testo.value, su = testo.scrollTop;
+    const a = E.segui(prima, nuovo, testo.selectionStart), b = E.segui(prima, nuovo, testo.selectionEnd);
+    testo.value = nuovo;
+    testo.setSelectionRange(a, Math.max(a, b));
+    testo.scrollTop = su;
+    colora();
   }
 
   function applica(r) {
@@ -333,7 +363,7 @@
   testo.addEventListener("keydown", (e) => {
     if (!aperto || e.isComposing) return;
     const mod = e.ctrlKey || e.metaKey, k = e.key;
-    if (mod && k.toLowerCase() === "s") { e.preventDefault(); salvaSubito(); return; }
+    if (mod && k.toLowerCase() === "s") { e.preventDefault(); salvaSubito(true); return; }
     if (mod && k === "Enter") { e.preventDefault(); avvia(); return; }
     if (!E) return;
     const a = testo.selectionStart, b = testo.selectionEnd, t = testo.value, nome = aperto.split("/").at(-1);
@@ -347,12 +377,27 @@
     else if (k.length === 1 && !mod && !e.altKey) r = E.carattere(t, a, b, k);
     if (r) { e.preventDefault(); applica(r); }
   });
-  window.addEventListener("beforeunload", salvaSubito);
+  window.addEventListener("beforeunload", (e) => {
+    // Una versione ancora da scegliere, o lettere scritte mentre un salvataggio era in viaggio: chiudendo si perdono.
+    const resta = [...file.values()].some((f) => f.testo !== f.salvato && (f.sospeso || (salvataggi.has(f) && f.mandato !== f.testo)));
+    salvaSubito();
+    if (resta) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  // Le altre finestre sullo stesso progetto (chat affiancate, altre schede): chi cambia un file lo dice alle altre.
+  const radio = window.BroadcastChannel ? new BroadcastChannel("jack-file") : null;
+  radio?.addEventListener("message", async ({ data: id }) => {
+    if (!progetto || progetto.id !== id) return;
+    await caricaTutti();
+    if (aperto && !file.has(aperto)) mostraFile(ordinati()[0] || "");
+    else if (aperto) testoNuovo(aperto, file.get(aperto).testo);
+  });
 
   // Jack ha scritto o cambiato un file: si ricarica e si apre quello nuovo.
   let timerJack = 0;
   window.addEventListener("jack-file", (e) => {
     if (!progetto) return;
+    radio?.postMessage(progetto.id);
     const p = e.detail;
     if (pannello.hidden) btnHeader.classList.add("novita-file"); // sul telefono: un pallino sul pulsante del codice
     clearTimeout(timerJack);

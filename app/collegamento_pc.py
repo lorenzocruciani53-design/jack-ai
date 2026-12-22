@@ -699,7 +699,9 @@ _COMANDI = {"comando", "comando_pc"}
 
 async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = None, attesa: float = ATTESA) -> dict:
     """Fa fare qualcosa a un PC dell'utente e ne ritorna l'esito ({"ok": ..., ...})."""
-    argomenti = argomenti or {}
+    rid = f"{next(_contatore)}-{secrets.token_hex(4)}"
+    # Ogni comando ha il suo segno: «Stop» ferma quello, non anche quelli che altre chat hanno in corso sullo stesso PC.
+    argomenti = {**(argomenti or {}), "segno": rid} if azione in _COMANDI else argomenti or {}
     if pc_id == QUESTO_PC or e_questo(pc_id):
         if not locale():
             return {"ok": False, "errore": "«Questo PC» esiste solo nell'app di Jack sul computer."}
@@ -707,7 +709,7 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
             return await asyncio.to_thread(pc_strumenti.esegui, azione, argomenti)
         except asyncio.CancelledError:
             if azione in _COMANDI:  # «Stop» in chat: il comando sul PC si ferma davvero
-                pc_strumenti.ferma_comandi()
+                pc_strumenti.ferma_comandi(rid)
             raise
     agente = _AGENTI.get(utente, {}).get(pc_id)
     voce = None
@@ -725,7 +727,6 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
         await asyncio.to_thread(_ricorda_sospesa, utente, pc_id)
         return {"ok": False, "spento": True, "errore": f"{nome_di(utente, pc_id)} è spento (o Jack non è aperto). "
                 "Appena si accende ti mando un avviso, così riprovi."}
-    rid = f"{next(_contatore)}-{secrets.token_hex(4)}"
     futuro = asyncio.get_running_loop().create_future()
     agente.attese[rid] = futuro
     try:
@@ -738,7 +739,7 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
             # «Stop» in chat: prima si smetteva solo di aspettare e il comando continuava sul PC.
             with contextlib.suppress(Exception):
                 await asyncio.shield(agente.manda({"tipo": "richiesta", "id": f"{rid}-ferma", "azione": "ferma_comandi",
-                                                   "argomenti": {}}))
+                                                   "argomenti": {"segno": rid}}))
         raise
     except ErroreCollegamento as exc:
         return {"ok": False, "errore": str(exc)}

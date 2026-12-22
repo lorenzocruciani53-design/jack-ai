@@ -9,6 +9,7 @@ Uso:  python scripts/estrai_frasi.py
 """
 from __future__ import annotations
 
+import html
 import json
 import pathlib
 import re
@@ -29,6 +30,8 @@ _NUMERO_JS = re.compile(r"\d[\w.]*")
 # Un selettore CSS: «.riga.utente:last-of-type .msg», «#lista > li», «input[type=file]».
 _SELETTORE = re.compile(r"^(?:[>+~,]|[.#]?[a-zA-Z][\w-]*(?:[.#:][\w()-]+|\[[^\]]*\])*|[.#:][\w()-]+(?:[.#:][\w()-]+|\[[^\]]*\])*)$")
 _ATTR = re.compile(r'(?:placeholder|aria-label|title|alt|data-tip)\s*=\s*"([^"]*)"')
+# Le risposte del PC che legge solo il modello («Non l'ho riscritto: ... rifai con modifica_file»): non si traducono.
+_AL_MODELLO = re.compile(r"^Non (l'ho (riscritto|scritto|eliminato)|ho annullato niente):")
 
 
 def stringhe_js(src: str) -> list[tuple[str, str]]:
@@ -126,11 +129,11 @@ def stringhe_js(src: str) -> list[tuple[str, str]]:
 
 def _pulita(s: str) -> str:
     s = s.replace("\\n", " ").replace('\\"', '"').replace("\\'", "'").replace("\\\\", "\\")
-    return " ".join(s.split())
+    return " ".join(html.unescape(s).split())  # «l&#x27;uso»: sulla pagina e' «l'uso»
 
 
 def _buona(s: str) -> bool:
-    if len(s) < 2 or len(s) > 1500 or not _LETTERE.search(s):
+    if len(s) < 2 or len(s) > 1500 or not _LETTERE.search(s) or _AL_MODELLO.match(s):
         return False
     senza = s.replace("{}", "").strip(" .,:;!?·…–-()«»\"'")
     if not _LETTERE.search(senza):

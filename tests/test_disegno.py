@@ -222,7 +222,7 @@ try:
     ai_router._pc_dell_utente = lambda u: pc
     vero_prompt_pc = ai_router._prompt_pc
 
-    async def prompt_pc_finto(u, l):
+    async def prompt_pc_finto(u, l, chi=None):
         return ""
     ai_router._prompt_pc = prompt_pc_finto
     try:

@@ -605,6 +605,29 @@ def rischio_comando(comando: str, in_casa: bool = False) -> str:
     return "normale"
 
 
+# Git con piu' chat nella stessa cartella: questi comandi cambiano (o nascondono) i file di tutti, anche quelli a cui
+# un'altra chat sta lavorando; «git add .» e «commit -a» prendono anche il suo lavoro a meta'.
+_GIT_OPZIONI = r"^\s*git\b(?:\s+(?:-[cC]\s+\S+|(?!-[cC]\s)--?[\w-]+(?:=\S+)?))*\s+"
+_TRA_VIRGOLETTE = re.compile(r"\"[^\"]*\"|'[^']*'")
+_GIT_CAMBIA_TUTTO = re.compile(
+    _GIT_OPZIONI + r"(?:stash\b(?!\s+(?:list|show|branch|drop|clear)\b)|reset\b.*--(?:hard|merge|keep)\b|"
+    r"(?:clean|pull|merge|rebase|cherry-pick|revert|am)\b(?!.*--(?:abort|quit)\b)|"
+    r"restore\b(?!(?=.*(?:--staged|\s-S\b))(?!.*(?:--worktree|\s-W\b)))|"
+    r"(?:checkout\b(?!\s+-b\s+\S+\s*$)|switch\b(?!\s+-c\s+\S+\s*$)))", re.IGNORECASE)
+_GIT_PRENDE_TUTTO = re.compile(
+    _GIT_OPZIONI + r"(?:add\b.*\s(?:\.|\*|:/|-A|--all|-u|--update)(?:[\\/]?)(?=\s|$)|commit\b.*\s(?:-[b-z]*a[a-z]*|--all)(?=\s|$))",
+    re.IGNORECASE)
+
+
+def git_di_tutti(comando: str) -> str:
+    """Un comando git che riguarda i file di tutta la cartella: "cambia" (o nasconde), "prende" (nel commit). "" = no."""
+    # Il testo tra virgolette (il messaggio di un commit) non e' un comando.
+    pezzi = [p for riga in str(comando or "").splitlines() for p in _SEPARA.split(_TRA_VIRGOLETTE.sub("_", riga))]
+    if any(_GIT_CAMBIA_TUTTO.match(p) for p in pezzi):
+        return "cambia"
+    return "prende" if any(_GIT_PRENDE_TUTTO.match(p) for p in pezzi) else ""
+
+
 # ------------------------------------------------------------------ cio' che Jack ha cambiato in questa chat
 
 # In Auto i file si scrivono senza chiedere e i comandi «sicuri» (python x.py, npm run, git commit...) partono

@@ -1,0 +1,225 @@
+"""Le scritte che si vedono sullo schermo, lette dall'immagine dal lettore di testo che Windows ha gia' dentro.
+
+Serve dove i pulsanti veri non si leggono (app/elementi.py): giochi, PDF, immagini, video, i messaggi dentro una chat.
+Prima l'unico modo era far descrivere la foto da un altro modello: circa 20 secondi e posizioni a occhio. Cosi' ci
+vogliono pochi decimi di secondo, le posizioni sono esatte e la foto non esce dal PC.
+
+Si parla con Windows (Windows.Media.Ocr, su Windows 10 e 11) con ctypes, senza componenti da installare: codici e
+ordine delle funzioni vengono dalle definizioni ufficiali in C:\\Windows\\System32\\WinMetadata. Tutto gira in un filo
+solo, suo: gli altri fili di Jack usano Windows in un altro modo (comtypes) e i due non devono mescolarsi.
+"""
+from __future__ import annotations
+
+import ctypes
+import os
+import queue
+import threading
+import time
+
+ATTESA = 20.0          # secondi: oltre, si rinuncia (di solito bastano 0,2)
+LATO_MASSIMO = 10_000  # il limite del lettore di Windows (lo si chiede comunque a lui)
+PUNTI_MASSIMI = 24_000_000  # ingrandire oltre costa memoria senza leggere meglio
+
+
+class NonLetto(Exception):
+    """Il testo non si puo' leggere su questo PC, o non adesso."""
+
+
+# ------------------------------------------------------------------ Windows, chiamato direttamente
+
+class _Guid(ctypes.Structure):
+    _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
+
+
+def _guid(testo: str) -> _Guid:
+    p = testo.split("-")
+    return _Guid(int(p[0], 16), int(p[1], 16), int(p[2], 16), (ctypes.c_ubyte * 8)(*bytes.fromhex(p[3] + p[4])))
+
+
+class _Rettangolo(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_float), ("y", ctypes.c_float), ("l", ctypes.c_float), ("a", ctypes.c_float)]
+
+
+_OCR = "5bffa85a-3384-3540-9940-699120d428a8"        # IOcrEngineStatics
+_BITMAP = "df0385db-672f-4a9d-806e-c2442f343e86"     # ISoftwareBitmapStatics
+_BYTE = "320b7e22-3cb0-4cdf-8663-1d28910065eb"       # ICryptographicBufferStatics
+_ATTESA = "00000036-0000-0000-c000-000000000046"     # IAsyncInfo
+_GRIGIO = 62                                         # BitmapPixelFormat.Gray8
+_P = ctypes.c_void_p
+
+
+def _controlla(esito: int, cosa: str) -> None:
+    if esito < 0:
+        raise NonLetto(f"il lettore di testo di Windows non risponde ({cosa}, {esito & 0xFFFFFFFF:08x})")
+
+
+def _chiama(oggetto, posto: int, cosa: str, tipi: tuple = (), *valori) -> None:
+    """La funzione numero «posto» di un oggetto di Windows (le prime sei ci sono sempre: 0-2 COM, 3-5 WinRT)."""
+    tabella = ctypes.cast(oggetto, ctypes.POINTER(ctypes.POINTER(_P))).contents
+    funzione = ctypes.WINFUNCTYPE(ctypes.c_long, _P, *tipi)(tabella[posto])
+    _controlla(funzione(oggetto, *valori), cosa)
+
+
+def _prendi(oggetto, posto: int, cosa: str, tipo=_P, tipi: tuple = (), *valori):
+    """Come _chiama, per le funzioni che ritornano qualcosa nell'ultimo argomento."""
+    esito = tipo()
+    _chiama(oggetto, posto, cosa, (*tipi, ctypes.POINTER(tipo)), *valori, ctypes.byref(esito))
+    return esito
+
+
+class _Lettore:
+    """Il lettore vero: si crea e si usa sempre nello stesso filo."""
+
+    def __init__(self) -> None:
+        self.c = ctypes.WinDLL("combase")
+        self.c.WindowsCreateString.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.POINTER(_P)]
+        self.c.WindowsDeleteString.argtypes = [_P]
+        self.c.WindowsGetStringRawBuffer.argtypes = [_P, ctypes.POINTER(ctypes.c_uint32)]
+        self.c.WindowsGetStringRawBuffer.restype = _P
+        self.c.RoGetActivationFactory.argtypes = [_P, ctypes.POINTER(_Guid), ctypes.POINTER(_P)]
+        self.c.RoGetActivationFactory.restype = ctypes.c_long
+        self.c.RoInitialize.restype = ctypes.c_long
+        esito = self.c.RoInitialize(1)
+        if esito < 0 and esito & 0xFFFFFFFF != 0x80010106:  # gia' avviato in un altro modo: va bene lo stesso
+            _controlla(esito, "avvio")
+        self.bitmap = self._fabbrica("Windows.Graphics.Imaging.SoftwareBitmap", _BITMAP)
+        self.byte = self._fabbrica("Windows.Security.Cryptography.CryptographicBuffer", _BYTE)
+        ocr = self._fabbrica("Windows.Media.Ocr.OcrEngine", _OCR)
+        try:
+            self.lato = int(_prendi(ocr, 6, "misura massima", ctypes.c_uint32).value) or LATO_MASSIMO
+            self.motore = _prendi(ocr, 10, "lingue dell'utente")
+            if not self.motore:  # nessuna delle lingue dell'utente: la prima che Windows sa leggere
+                lingue = _prendi(ocr, 7, "lingue")
+                try:
+                    if _prendi(lingue, 7, "quante lingue", ctypes.c_uint32).value:
+                        lingua = _prendi(lingue, 6, "lingua", _P, (ctypes.c_uint32,), 0)
+                        try:
+                            self.motore = _prendi(ocr, 9, "lettore", _P, (_P,), lingua)
+                        finally:
+                            self._lascia(lingua)
+                finally:
+                    self._lascia(lingue)
+        finally:
+            self._lascia(ocr)
+        if not self.motore:
+            raise NonLetto("su questo PC Windows non ha nessuna lingua per leggere il testo dalle immagini")
+
+    def _fabbrica(self, nome: str, codice: str):
+        testo = _P()
+        _controlla(self.c.WindowsCreateString(nome, len(nome), ctypes.byref(testo)), nome)
+        try:
+            esito, guid = _P(), _guid(codice)
+            _controlla(self.c.RoGetActivationFactory(testo, ctypes.byref(guid), ctypes.byref(esito)), nome)
+            return esito
+        finally:
+            self.c.WindowsDeleteString(testo)
+
+    def _lascia(self, oggetto) -> None:
+        if oggetto:
+            tabella = ctypes.cast(oggetto, ctypes.POINTER(ctypes.POINTER(_P))).contents
+            ctypes.WINFUNCTYPE(ctypes.c_ulong, _P)(tabella[2])(oggetto)
+
+    def _testo(self, stringa) -> str:
+        try:
+            lunga = ctypes.c_uint32()
+            dove = self.c.WindowsGetStringRawBuffer(stringa, ctypes.byref(lunga))
+            return ctypes.wstring_at(dove, lunga.value) if dove and lunga.value else ""
+        finally:
+            self.c.WindowsDeleteString(stringa)
+
+    def _elenco(self, vettore):
+        """Gli oggetti di un elenco di Windows, uno alla volta (e lasciati appena usati)."""
+        for i in range(_prendi(vettore, 7, "quanti", ctypes.c_uint32).value):
+            voce = _prendi(vettore, 6, "voce", _P, (ctypes.c_uint32,), i)
+            try:
+                yield voce
+            finally:
+                self._lascia(voce)
+
+    def leggi(self, dati: bytes, largo: int, alto: int) -> list[list[tuple]]:
+        """Le righe trovate, ognuna con le sue parole: (testo, x, y, larghezza, altezza)."""
+        contenuto = immagine = lavoro = info = esito = righe = None
+        try:
+            contenuto = _prendi(self.byte, 9, "immagine", _P, (ctypes.c_uint32, ctypes.c_char_p), len(dati), dati)
+            immagine = _prendi(self.bitmap, 9, "immagine", _P, (_P, ctypes.c_int, ctypes.c_int, ctypes.c_int),
+                               contenuto, _GRIGIO, largo, alto)
+            lavoro = _prendi(self.motore, 6, "lettura", _P, (_P,), immagine)
+            info, guid = _P(), _guid(_ATTESA)
+            _chiama(lavoro, 0, "attesa", (ctypes.POINTER(_Guid), ctypes.POINTER(_P)), ctypes.byref(guid), ctypes.byref(info))
+            fine = time.monotonic() + ATTESA
+            while True:
+                stato = _prendi(info, 7, "stato", ctypes.c_int).value
+                if stato == 1:
+                    break
+                if stato:  # 2 annullato, 3 errore
+                    raise NonLetto("il lettore di testo di Windows non ha letto questa immagine")
+                if time.monotonic() > fine:
+                    raise NonLetto("il lettore di testo di Windows ci mette troppo")
+                time.sleep(0.004)
+            esito = _prendi(lavoro, 8, "risultato")
+            righe = _prendi(esito, 6, "righe")
+            fuori = []
+            for riga in self._elenco(righe):
+                parole = _prendi(riga, 6, "parole")
+                try:
+                    voci = []
+                    for parola in self._elenco(parole):
+                        r = _prendi(parola, 6, "posizione", _Rettangolo)
+                        voci.append((self._testo(_prendi(parola, 7, "testo")), r.x, r.y, r.l, r.a))
+                finally:
+                    self._lascia(parole)
+                if voci:
+                    fuori.append(voci)
+            return fuori
+        finally:
+            for oggetto in (righe, esito, info, lavoro, immagine, contenuto):
+                self._lascia(oggetto)
+
+
+# ------------------------------------------------------------------ il filo del lettore
+
+class _Filo:
+    def __init__(self) -> None:
+        self.coda: queue.Queue = queue.Queue()
+        self.errore: Exception | None = None
+        self.bloccato = False
+        threading.Thread(target=self._gira, name="jack-lettore", daemon=True).start()
+
+    def _gira(self) -> None:
+        lettore = None
+        while True:
+            dati, largo, alto, risposta = self.coda.get()
+            try:
+                lettore = lettore or _Lettore()
+                risposta.put((lettore.leggi(dati, largo, alto), None))
+            except Exception as exc:  # noqa: BLE001 - torna a chi l'ha chiesto
+                risposta.put((None, exc if isinstance(exc, NonLetto) else NonLetto(f"il lettore di testo di Windows non c'e' ({exc})")))
+
+    def leggi(self, dati: bytes, largo: int, alto: int) -> list[list[tuple]]:
+        risposta: queue.Queue = queue.Queue(1)
+        self.coda.put((dati, largo, alto, risposta))
+        try:
+            esito, errore = risposta.get(timeout=ATTESA + 5)
+        except queue.Empty:
+            self.bloccato = True  # la prossima volta se ne apre un altro
+            raise NonLetto("il lettore di testo di Windows non risponde") from None
+        if errore:
+            raise errore
+        return esito
+
+
+_filo: _Filo | None = None
+_chiave = threading.Lock()
+
+
+def _parole(img) -> list[list[tuple]]:
+    """Separata per le prove: qui si parla davvero con Windows."""
+    global _filo
+    if os.name != "nt":
+        raise NonLetto("il lettore di testo dello schermo per ora c'e' solo su Windows")
+    with _chiave:
+        if _filo is None or _filo.bloccato:
+            _filo = _Filo()
+        filo = _filo
+    grigia = img if img.mode == "L" else img.convert("L")
+    return filo.leggi(grigia.tobytes(), grigia.width, grigia.height)

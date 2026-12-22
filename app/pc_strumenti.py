@@ -10,7 +10,9 @@ Regole, controllate qui (sul PC) e non solo dal server:
   utente intera o una cartella di sistema;
 - i file con chiavi e password (.env, chiavi private...) non si leggono e non si scrivono;
 - prima di riscrivere o eliminare un file se ne fa una copia (si puo' sempre tornare indietro);
-  eliminare vuol dire spostare tra le copie, mai cancellare per sempre.
+  eliminare vuol dire spostare tra le copie, mai cancellare per sempre;
+- piu' chat (e l'utente nell'editor) possono lavorare sugli stessi file: nessuna cancella le modifiche di un'altra
+  senza averle viste (app/insieme.py).
 
 Solo libreria standard: questo file finisce anche dentro Jack.exe. Lo schermo, il mouse e la
 tastiera (azioni «schermo_*») stanno in app/pc_schermo.py, che usa mss, Pillow e pyautogui.
@@ -18,7 +20,9 @@ tastiera (azioni «schermo_*») stanno in app/pc_schermo.py, che usa mss, Pillow
 from __future__ import annotations
 
 import base64
+import codecs
 import contextlib
+import ctypes
 import difflib
 import fnmatch
 import hashlib
@@ -26,14 +30,19 @@ import json
 import os
 import platform
 import re
+import secrets
 import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
+from collections import deque
 from pathlib import Path
 
-VERSIONE = "10"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+from . import insieme
+
+VERSIONE = "11"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -41,6 +50,7 @@ VERSIONE = "10"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                 9: accendere un altro PC di casa (sveglia, app/pc_rete.py)
 #                 10: chiudere davvero un'app, un sito o una finestra (schermo_chiudi, app/pc_chiudi.py); volume letto
 #                     e riletto (app/pc_audio.py)
+#                 11: piu' chat sugli stessi file senza cancellarsi le modifiche (app/insieme.py)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -58,7 +68,11 @@ ESEMPI_PERMESSI = (".env.example", ".env.sample", ".env.template", ".env.dist")
 
 
 class ErrorePC(Exception):
-    """Un problema da spiegare all'utente (o a Jack) cosi' com'e'."""
+    """Un problema da spiegare all'utente (o a Jack) cosi' com'e'. «dati»: cosa sapere in piu' per rimediare."""
+
+    def __init__(self, messaggio: str, /, **dati) -> None:
+        super().__init__(messaggio)
+        self.dati = dati
 
 
 # ------------------------------------------------------------------ dove
@@ -310,36 +324,43 @@ def voci(radice: Path, percorso: str = "") -> list[dict]:
     return out
 
 
-def _testo_di(p: Path) -> tuple[str, bool]:
-    dati = p.read_bytes()
+def _testo_e_forma(dati: bytes, nome: str) -> tuple[str, str]:
+    """(testo con gli a capo che ha, codifica) di un file: riscrivendolo si tengono gli uni e l'altra."""
     if b"\x00" in dati[:8000]:
-        raise ErrorePC(f"{p.name} non e' un file di testo.")
-    for codifica in ("utf-8-sig", "cp1252", "latin-1"):
+        raise ErrorePC(f"{nome} non e' un file di testo.")
+    for codifica in ("utf-8-sig" if dati.startswith(codecs.BOM_UTF8) else "utf-8", "cp1252"):
         try:
-            testo = dati.decode(codifica)
-            break
+            return dati.decode(codifica), codifica
         except UnicodeDecodeError:
             continue
-    crlf = "\r\n" in testo
-    return testo.replace("\r\n", "\n"), crlf
+    return dati.decode("latin-1"), "latin-1"
 
 
-def leggi(radice: Path, percorso: str, da: int = 0, a: int = 0) -> str:
+def _testo_di(p: Path) -> str:
+    return _testo_e_forma(p.read_bytes(), p.name)[0].replace("\r\n", "\n")
+
+
+def leggi(radice: Path, percorso: str, da: int = 0, a: int = 0, chi: insieme.Chi | None = None) -> str:
     p = risolvi(radice, percorso)
     if p.is_dir():
-        return elenca(radice, percorso)
+        testo = elenca(radice, percorso)
+        if chi:
+            _VISTI.letto(chi.chat, _nome(p), "cartella")
+        return testo
     if p.stat().st_size > MAX_LETTURA * 10:
         raise ErrorePC(f"{p.name} e' troppo grande ({_dim(p.stat().st_size)}).")
-    testo, _ = _testo_di(p)
-    righe = testo.split("\n")
-    if len(righe) > 1 and righe[-1] == "":  # l'a capo finale non e' una riga in piu' («37 righe», non 38)
-        righe.pop()
+    dati = p.read_bytes()
+    righe = _righe(_testo_e_forma(dati, p.name)[0].replace("\r\n", "\n")) or [""]
     inizio = max(1, int(da or 1))
     fine = min(len(righe), int(a or len(righe)))
-    pezzo = righe[inizio - 1:fine]
-    numerato = "\n".join(f"{inizio + i:>5}| {r}" for i, r in enumerate(pezzo))
+    numerate = [f"{inizio + i:>5}| {r}" for i, r in enumerate(righe[inizio - 1:fine])]
+    numerato = "\n".join(numerate)
+    lette = fine
     if len(numerato) > MAX_LETTURA:
         numerato = numerato[:MAX_LETTURA] + "\n… (troppo lungo: leggi il resto indicando le righe da/a)"
+        lette = inizio - 2 + numerato.count("\n")  # le righe arrivate intere
+    if chi:
+        _VISTI.letto(chi.chat, _nome(p), insieme.impronta(dati), inizio, lette, len(righe))
     return (f"{_relativo(radice, p)} ({len(righe)} righe; i numeri a sinistra NON fanno parte del file)"
             + (f", righe {inizio}-{fine}" if (inizio > 1 or fine < len(righe)) else "") + f":\n{numerato}")
 
@@ -406,21 +427,38 @@ def _registro(radice: Path) -> Path:
     return _cartella_copie(radice) / "registro.jsonl"
 
 
-def _annota(radice: Path, percorso: str, copia: str | None, azione: str) -> None:
+_SCRIVE_REGISTRO = threading.Lock()
+
+
+def _annota(radice: Path, percorso: str, copia: str | None, azione: str, chi: insieme.Chi | None = None,
+            segno: str | None = None, toglie: list | None = None) -> None:
+    """Una riga del registro. segno: l'impronta del file dopo l'azione ("" = non c'e' piu'); toglie: per «annulla», le
+    azioni annullate."""
+    voce = {"id": secrets.token_hex(4), "t": time.time(), "percorso": percorso, "copia": copia, "azione": azione}
+    if chi:
+        voce.update(chat=chi.chat, titolo=chi.titolo)
+    if segno is not None:
+        voce["segno"] = segno
+    if toglie is not None:
+        voce["toglie"] = toglie
     reg = _registro(radice)
-    reg.parent.mkdir(parents=True, exist_ok=True)
-    with reg.open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"t": time.time(), "percorso": percorso, "copia": copia, "azione": azione}, ensure_ascii=False) + "\n")
+    with _SCRIVE_REGISTRO:
+        reg.parent.mkdir(parents=True, exist_ok=True)
+        with reg.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(voce, ensure_ascii=False) + "\n")
+        _CAMBIATI.pop(_nome(radice / percorso), None)
+        _CAMBIATI[_nome(radice / percorso)] = voce
+        while len(_CAMBIATI) > 2000:
+            _CAMBIATI.pop(next(iter(_CAMBIATI)))
 
 
 def _copia(radice: Path, p: Path, sposta: bool = False) -> str | None:
     if not p.exists():
         return None
-    dest = _cartella_copie(radice) / time.strftime("%Y%m%d-%H%M%S") / _relativo(radice, p)
-    n = 1
+    base, n = _cartella_copie(radice) / time.strftime("%Y%m%d-%H%M%S"), 2
+    dest = base / _relativo(radice, p)
     while dest.exists():
-        dest = dest.with_name(f"{dest.stem}.{n}{dest.suffix}")
-        n += 1
+        dest, n = base.with_name(f"{base.name}-{n}") / _relativo(radice, p), n + 1
     dest.parent.mkdir(parents=True, exist_ok=True)
     if sposta:
         shutil.move(str(p), str(dest))
@@ -429,103 +467,371 @@ def _copia(radice: Path, p: Path, sposta: bool = False) -> str | None:
     return str(dest)
 
 
+# ------------------------------------------------------------------ piu' chat sugli stessi file
+
+_VISTI = insieme.Visti()             # cosa ha visto ogni chat (in memoria: dopo un riavvio si rilegge)
+_CAMBIATI: dict[str, dict] = {}      # file -> l'ultima cosa che ci ha fatto Jack, da qualunque cartella di sessione
+_AL_LAVORO: dict[str, dict] = {}     # cartella -> {chat: (quando, titolo)}
+_LUCCHETTI = [threading.RLock() for _ in range(64)]
+RECENTE = 2 * 3600                   # secondi in cui il lavoro di un'altra chat su un file conta ancora come «in corso»
+ADESSO = 180                         # secondi senza far niente dopo i quali una chat non e' piu' «al lavoro adesso»
+SUBITO = 12_000                      # un file fino a questi byte si manda gia' con l'avviso: un passaggio in meno
+
+
+def _nome(p: Path) -> str:
+    return os.path.normcase(str(p))
+
+
+def _lucchetto(p: Path):
+    """Un file alla volta: due chat che scrivono lo stesso file nello stesso momento fanno la fila."""
+    return _LUCCHETTI[hash(_nome(p)) % len(_LUCCHETTI)]
+
+
+def _segno_di(p: Path) -> str:
+    return insieme.impronta(p.read_bytes()) if p.is_file() else ""
+
+
+def _chi_e_stato(radice: Path, p: Path, segno: str, chi: insieme.Chi | None = None) -> dict:
+    """Chi ha portato il file alla versione che ha adesso, e quando: {"da", "quando", "chat"}."""
+    voce = _CAMBIATI.get(_nome(p))
+    if not voce or voce.get("segno") != segno:
+        rel = _relativo(radice, p)
+        voce = next((v for v in reversed(_voci_registro(radice)) if v["percorso"] == rel and v.get("segno") == segno), None)
+    if voce and voce.get("chat"):
+        mia = chi and voce["chat"] == chi.chat
+        return {"da": "questa chat" if mia else insieme.nome_chat(voce["chat"], voce.get("titolo")), "chat": voce["chat"],
+                "quando": insieme.quanto_fa(voce["t"])}
+    try:
+        quando = insieme.quanto_fa(p.stat().st_mtime)
+    except OSError:
+        quando = "da poco"
+    return {"da": "un comando, un programma o l'utente", "chat": "", "quando": quando}
+
+
+def _prima_di_riscrivere(radice: Path, p: Path, segno: str, chi: insieme.Chi, corto: bool) -> None:
+    """Una chat puo' riscrivere tutto un file solo se lo conosce tutto e se e' ancora come lo conosce lei. corto: insieme
+    al «no» riceve gia' il testo di adesso, quindi non le si dice di rileggerlo."""
+    problema = _VISTI.problema(chi.chat, _nome(p), segno)
+    if not problema:
+        return
+    rel, stato = _relativo(radice, p), _chi_e_stato(radice, p, segno, chi)
+    if problema == "mai" and stato["chat"] == chi.chat:
+        return  # la versione di adesso l'ha scritta questa chat (Jack sul PC si era riavviato e non se lo ricordava)
+    if problema == "cambiato":
+        raise ErrorePC(f"Non l'ho riscritto: {rel} e' cambiato dopo che l'hai letto ({stato['da']}, {stato['quando']}) e "
+                       f"quelle modifiche andrebbero perse. {'Rifai' if corto else 'Rileggilo con leggi_file e rifai'} solo "
+                       "le tue modifiche sulla versione nuova, con modifica_file.", conflitto="cambiato", **stato)
+    if problema == "a_pezzi":
+        raise ErrorePC(f"Non l'ho riscritto: di {rel} hai letto solo una parte e il resto andrebbe perso. "
+                       f"{'Riscrivilo tenendo quello che serve' if corto else 'Leggilo tutto'}, oppure cambia solo le righe "
+                       "che servono con modifica_file.", conflitto="a_pezzi")
+    altri = f" L'ha cambiato {stato['da']}, {stato['quando']}." if stato["chat"] else ""
+    raise ErrorePC(f"Non l'ho riscritto: {rel} esiste gia' e in questa chat non l'hai letto.{altri} "
+                   f"{'Riscrivilo' if corto else 'Leggilo con leggi_file, poi riscrivilo'} tenendo quello che serve, oppure "
+                   "cambia solo le righe che servono con modifica_file.", conflitto="mai", **stato)
+
+
+def _prima_di_eliminare(radice: Path, p: Path, chi: insieme.Chi) -> None:
+    """Un file (o una cartella) che qualcun altro ha appena cambiato si elimina solo dopo averlo guardato."""
+    rel, visto = _relativo(radice, p), _VISTI.quando(chi.chat, _nome(p))
+    if p.is_file() and visto:
+        segno = _segno_di(p)
+        if _VISTI.problema(chi.chat, _nome(p), segno) != "cambiato":
+            return  # e' ancora quello che ha letto
+        stato = _chi_e_stato(radice, p, segno, chi)
+        raise ErrorePC(f"Non l'ho eliminato: {rel} e' cambiato dopo che l'hai letto ({stato['da']}, {stato['quando']}). "
+                       "Rileggilo: se va eliminato lo stesso, ripeti.", conflitto="cambiato", **stato)
+    for v in reversed(_voci_registro(radice, max(visto, time.time() - RECENTE))):
+        if (v.get("chat") and v["chat"] != chi.chat and v.get("azione") != "elimina"
+                and (v["percorso"] == rel or v["percorso"].startswith(rel + "/"))):
+            nome, quando = insieme.nome_chat(v["chat"], v.get("titolo")), insieme.quanto_fa(v["t"])
+            raise ErrorePC(f"Non l'ho eliminato: {nome} ha cambiato {v['percorso']} {quando}. Guardalo con "
+                           f"{'leggi_file' if p.is_file() else 'elenca_cartella'}: se va eliminato lo stesso, ripeti.",
+                           conflitto="cambiato", da=nome, quando=quando)
+
+
+def _presente(radice: Path, chi: insieme.Chi | None) -> None:
+    """Questa chat sta lavorando in questa cartella."""
+    if insieme.una_chat(chi):
+        qui = _AL_LAVORO.setdefault(_nome(radice), {})
+        qui[chi.chat] = (time.time(), chi.titolo)
+        if len(qui) > 100:
+            qui.pop(min(list(qui), key=lambda c: qui[c][0]), None)
+
+
+def altri(radice: Path, chi: insieme.Chi | None = None, entro: float = 3600) -> list[dict]:
+    """Le altre chat che lavorano in questa cartella, dalla piu' recente: titolo, da quanto, se stanno lavorando adesso e
+    quali file hanno cambiato nell'ultima ora."""
+    ora, chat = time.time(), {}
+    for c, (quando, titolo) in list(_AL_LAVORO.get(_nome(radice), {}).items()):
+        if ora - quando < ADESSO:
+            chat[c] = {"t": quando, "titolo": titolo, "adesso": True, "file": []}
+    for v in _voci_registro(radice, ora - entro):
+        c = v.get("chat") or ""
+        if c and not insieme.e_editor(c):
+            voce = chat.setdefault(c, {"t": 0.0, "titolo": "", "adesso": False, "file": []})
+            voce["t"], voce["titolo"] = max(voce["t"], float(v["t"])), v.get("titolo") or voce["titolo"]
+            voce["file"] = [f for f in voce["file"] if f != v["percorso"]] + [v["percorso"]]
+    chat.pop(chi.chat if chi else "", None)
+    return [{"nome": insieme.nome_chat(c, v["titolo"]), "adesso": v["adesso"], "quando": insieme.quanto_fa(v["t"], ora),
+             "file": v["file"][-12:][::-1]} for c, v in sorted(chat.items(), key=lambda x: -x[1]["t"])][:8]
+
+
 # ------------------------------------------------------------------ modifica
 
-def _scrivi_atomico(p: Path, testo: str, crlf: bool) -> None:
-    if crlf:
-        testo = testo.replace("\r\n", "\n").replace("\n", "\r\n")
+def _scrivi_atomico(p: Path, dati: bytes, prima: bytes | None) -> bool:
+    """Scrive tutto il file in un colpo, mai a meta'. prima: com'era quando si e' deciso cosa scrivere (None = non
+    c'era): se in questi millisecondi ci ha scritto un altro programma non si tocca niente e ritorna False."""
+    if prima is not None and not os.access(p, os.W_OK):
+        raise PermissionError(p.name)
     p.parent.mkdir(parents=True, exist_ok=True)
-    temp = p.with_name(f".{p.name}.jack-tmp")
-    temp.write_text(testo, encoding="utf-8", newline="")
-    os.replace(temp, p)
+    temp = p.with_name(f".{p.name}.{secrets.token_hex(4)}.jack-tmp")
+    try:
+        temp.write_bytes(dati)
+        if prima is not None and os.name != "nt":
+            shutil.copymode(p, temp)  # uno script resta avviabile
+        for tentativo in range(6):
+            if (p.read_bytes() if p.exists() else None) != prima:
+                return False
+            try:
+                os.replace(temp, p)
+                return True
+            except PermissionError:  # OneDrive, l'antivirus o un editor lo stanno leggendo proprio adesso
+                if tentativo == 5:
+                    raise
+                time.sleep(0.05 * (tentativo + 1))
+        return False
+    finally:
+        with contextlib.suppress(OSError):
+            temp.unlink(missing_ok=True)
 
 
-def scrivi(radice: Path, percorso: str, contenuto: str) -> dict:
+def _in_byte(testo: str, codifica: str) -> bytes:
+    """Il testo nella codifica che il file aveva gia'; se un carattere nuovo non ci sta, tutto in UTF-8."""
+    try:
+        return testo.encode(codifica)
+    except UnicodeEncodeError:
+        return testo.encode("utf-8")
+
+
+def _a_capo(testo: str) -> str:
+    """L'a capo piu' usato nel testo: quello di Windows o quello semplice."""
+    return "\r\n" if testo.count("\r\n") * 2 > testo.count("\n") else "\n"
+
+
+def scrivi(radice: Path, percorso: str, contenuto: str, chi: insieme.Chi | None = None, vista: str | None = None,
+           base: str | None = None, forza: bool = False, tieni: str = "") -> dict:
+    """Crea un file o lo riscrive tutto. chi: la chat che scrive (deve conoscere la versione di adesso). Per l'editor,
+    vista: l'impronta della versione che ha aperto l'utente ("" = un file nuovo); base: il testo di quella versione, per
+    unire da soli le sue modifiche e quelle arrivate intanto; tieni: quali restano dove le righe sono le stesse («mie» o
+    «altre»). forza: l'utente sa che e' cambiato e vuole la sua, tutta."""
     p = risolvi(radice, percorso, deve_esistere=False)
     if p == radice or (p.exists() and p.is_dir()):
         raise ErrorePC("Serve il percorso di un file, non di una cartella.")
     if len(contenuto.encode("utf-8")) > MAX_SCRITTURA:
         raise ErrorePC("Contenuto troppo grande per un file solo.")
-    nuovo = not p.exists()
-    crlf = False
-    if not nuovo:
-        _, crlf = _testo_di(p)
-    copia = _copia(radice, p)
-    _scrivi_atomico(p, contenuto, crlf)
-    rel = _relativo(radice, p)
-    _annota(radice, rel, copia, "crea" if nuovo else "riscrivi")
-    return {"percorso": rel, "nuovo": nuovo, "righe": contenuto.count("\n") + 1}
+    rel, unito = _relativo(radice, p), False
+    with _lucchetto(p):
+        if not p.exists():
+            prima, segno, testo, codifica = None, "", "", "utf-8"
+        else:
+            prima = p.read_bytes()
+            segno = insieme.impronta(prima)
+            testo, codifica = _testo_e_forma(prima, p.name)
+        attuale = testo.replace("\r\n", "\n")
+        if prima is not None and contenuto.replace("\r\n", "\n") == attuale:  # e' gia' cosi': niente copie inutili
+            if chi:
+                _VISTI.scritto(chi.chat, _nome(p), segno)
+            return {"percorso": rel, "nuovo": False, "righe": len(_righe(attuale)), "impronta": segno}
+        if vista is not None:
+            if vista != segno and not forza:
+                stato = _chi_e_stato(radice, p, segno, chi)
+                if prima is None:
+                    raise ErrorePC(f"{rel} non c'e' piu': l'ha eliminato o spostato {stato['da']}.", conflitto="eliminato", **stato)
+                if not vista:
+                    raise ErrorePC(f"{rel} esiste gia'.", conflitto="esiste", **stato)
+                mio = contenuto.replace("\r\n", "\n")
+                uniti = insieme.unisci(base, mio, attuale, tieni) if base is not None else None
+                if uniti is None:
+                    raise ErrorePC(f"{rel} e' cambiato mentre lo modificavi ({stato['da']}, {stato['quando']}).",
+                                   conflitto="cambiato", testo=attuale, impronta=segno, **stato,
+                                   scontri=insieme.scontri(base, mio, attuale) if base is not None else [])
+                contenuto, unito = uniti, True
+        elif insieme.una_chat(chi) and not forza:
+            if prima:
+                corto = len(prima) <= SUBITO
+                try:
+                    _prima_di_riscrivere(radice, p, segno, chi, corto)
+                except ErrorePC as exc:
+                    if corto:
+                        exc.dati["adesso"] = leggi(radice, percorso, chi=chi)
+                    raise
+            elif prima is None and _VISTI.quando(chi.chat, _nome(p)):
+                _VISTI.dimentica(chi.chat, _nome(p))  # detto una volta: se serve davvero, al secondo tentativo si crea
+                stato = _chi_e_stato(radice, p, "", chi)
+                raise ErrorePC(f"Non l'ho scritto: {rel} non c'e' piu', dopo che l'hai letto l'ha eliminato o spostato "
+                               f"{stato['da']}. Controlla (cerca_file): se va creato di nuovo, ripeti.", conflitto="eliminato", **stato)
+        dati = (contenuto.encode("utf-8") if prima is None else
+                _in_byte(contenuto.replace("\r\n", "\n").replace("\n", _a_capo(testo)), codifica))
+        copia = _copia(radice, p)
+        if not _scrivi_atomico(p, dati, prima):
+            raise ErrorePC(f"{rel} e' cambiato proprio adesso: rileggilo e riprova.", conflitto="cambiato",
+                           **_chi_e_stato(radice, p, _segno_di(p), chi))
+        nuovo_segno = insieme.impronta(dati)
+        if chi:
+            _VISTI.scritto(chi.chat, _nome(p), nuovo_segno)
+        _annota(radice, rel, copia, "crea" if prima is None else "riscrivi", chi, nuovo_segno)
+    return {"percorso": rel, "nuovo": prima is None, "righe": len(_righe(contenuto)), "righe_prima": len(_righe(attuale)),
+            "impronta": nuovo_segno, **({"unito": True, "testo": contenuto} if unito else {})}
 
 
-def modifica(radice: Path, percorso: str, vecchio: str, nuovo: str, tutte: bool = False) -> dict:
+def _sostituisci(testo: str, vecchio: str, nuovo: str, tutte: bool) -> tuple[str, int]:
+    """(il testo cambiato, quante volte c'era il pezzo). Si toccano solo le righe del pezzo: gli a capo di tutte le altre
+    restano com'erano, anche nei file che ne mescolano due tipi."""
+    semplici, windows = testo.count("\n"), testo.count("\r\n")
+    if windows in (0, semplici):
+        fine = "\r\n" if windows else "\n"
+        vecchio, nuovo = vecchio.replace("\n", fine), nuovo.replace("\n", fine)
+        return testo.replace(vecchio, nuovo, -1 if tutte else 1), testo.count(vecchio)
+    cerca = re.compile("\r?\n".join(re.escape(r) for r in vecchio.split("\n")))
+
+    def al_posto(m: re.Match) -> str:
+        return nuovo.replace("\n", _a_capo(m.group(0) if "\n" in m.group(0) else testo))
+
+    return cerca.sub(al_posto, testo, count=0 if tutte else 1), len(cerca.findall(testo))
+
+
+def modifica(radice: Path, percorso: str, vecchio: str, nuovo: str, tutte: bool = False,
+             chi: insieme.Chi | None = None) -> dict:
     p = risolvi(radice, percorso)
+    rel = _relativo(radice, p)
     if p.is_dir():
-        raise ErrorePC(f"{_relativo(radice, p)} e' una cartella.")
-    testo, crlf = _testo_di(p)
+        raise ErrorePC(f"{rel} e' una cartella.")
     vecchio = (vecchio or "").replace("\r\n", "\n")
     nuovo = (nuovo or "").replace("\r\n", "\n")
     if not vecchio:
         raise ErrorePC("Indica il testo da sostituire.")
-    volte = testo.count(vecchio)
-    if volte == 0:
-        raise ErrorePC("Il testo da sostituire non c'e' nel file: rileggi il file e copialo esatto.")
-    if volte > 1 and not tutte:
-        raise ErrorePC(f"Il testo compare {volte} volte: allargalo con le righe vicine perche' sia unico.")
-    copia = _copia(radice, p)
-    risultato = testo.replace(vecchio, nuovo) if tutte else testo.replace(vecchio, nuovo, 1)
-    _scrivi_atomico(p, risultato, crlf)
-    rel = _relativo(radice, p)
-    _annota(radice, rel, copia, "modifica")
-    return {"percorso": rel, "righe": risultato.count("\n") + 1, "sostituzioni": volte if tutte else 1}
+    with _lucchetto(p):
+        for _ in range(3):
+            prima = p.read_bytes()
+            segno = insieme.impronta(prima)
+            testo, codifica = _testo_e_forma(prima, p.name)
+            risultato, volte = _sostituisci(testo, vecchio, nuovo, tutte)
+            if volte == 0:
+                intanto = ""
+                if chi and _VISTI.problema(chi.chat, _nome(p), segno) == "cambiato":
+                    stato = _chi_e_stato(radice, p, segno, chi)
+                    intanto = f" E' cambiato dopo che l'hai letto ({stato['da']}, {stato['quando']})."
+                raise ErrorePC(f"Il testo da sostituire non c'e' nel file: rileggi il file e copialo esatto.{intanto}")
+            if volte > 1 and not tutte:
+                raise ErrorePC(f"Il testo compare {volte} volte: allargalo con le righe vicine perche' sia unico.")
+            copia, dati = _copia(radice, p), _in_byte(risultato, codifica)
+            if _scrivi_atomico(p, dati, prima):
+                break
+        else:
+            raise ErrorePC(f"{rel} sta cambiando di continuo (ci scrive un altro programma): riprova tra poco.")
+        nuovo_segno, intanto = insieme.impronta(dati), {}
+        if chi and _VISTI.modificato(chi.chat, _nome(p), segno, nuovo_segno):
+            intanto = {"intanto": _chi_e_stato(radice, p, segno, chi)}
+        _annota(radice, rel, copia, "modifica", chi, nuovo_segno)
+    return {"percorso": rel, "righe": len(_righe(risultato)), "sostituzioni": volte if tutte else 1,
+            "impronta": nuovo_segno, **intanto}
 
 
-def elimina(radice: Path, percorso: str) -> dict:
+def elimina(radice: Path, percorso: str, chi: insieme.Chi | None = None) -> dict:
     p = risolvi(radice, percorso)
     if p == radice:
         raise ErrorePC("Non posso eliminare la cartella della sessione.")
-    copia = _copia(radice, p, sposta=True)
     rel = _relativo(radice, p)
-    _annota(radice, rel, copia, "elimina")
+    with _lucchetto(p):
+        if chi:
+            _prima_di_eliminare(radice, p, chi)
+        copia = _copia(radice, p, sposta=True)
+        if chi:
+            _VISTI.dimentica(chi.chat, _nome(p))
+        _annota(radice, rel, copia, "elimina", chi, "")
     return {"percorso": rel}
 
 
-def ripristina(radice: Path, percorso: str) -> dict:
-    """Torna alla versione di prima dell'ultima modifica di Jack (anche per un file eliminato).
-    Se l'ultima cosa fatta era crearlo, lo toglie (spostandolo tra le copie)."""
+def _id(voce: dict):
+    return voce.get("id") or voce.get("t")
+
+
+def _ancora_valide(voci: list[dict]) -> list[dict]:
+    """Le azioni che nessuno ha ancora annullato, dalla piu' vecchia."""
+    valide: list[dict] = []
+    for v in voci:
+        if v.get("azione") in ("crea", "riscrivi", "modifica", "elimina"):
+            valide.append(v)
+        elif isinstance(v.get("toglie"), list):
+            valide = [x for x in valide if _id(x) not in v["toglie"]]
+        elif valide:
+            valide.pop()  # un «annulla» di prima del 22/12/2026: toglieva l'ultima
+    return valide
+
+
+def _toccato_dopo(radice: Path, p: Path, voci: list[dict], valide: list[dict], mia: dict, chi: insieme.Chi) -> str:
+    """Chi altro ha cambiato il file dopo quell'azione: tornare indietro cancellerebbe anche quello. "" = nessuno."""
+    dopo = [v for v in valide[valide.index(mia) + 1:] if v.get("chat") != chi.chat]
+    if dopo:
+        return f"{insieme.nome_chat(dopo[-1].get('chat') or '', dopo[-1].get('titolo'))}, {insieme.quanto_fa(dopo[-1]['t'])}"
+    if voci[-1].get("segno") is not None and p.is_file() and (adesso := _segno_di(p)) != voci[-1]["segno"]:
+        stato = _chi_e_stato(radice, p, adesso, chi)
+        return f"{stato['da']}, {stato['quando']}"
+    if mia.get("chat") not in (None, "", chi.chat) and time.time() - float(mia["t"]) < ADESSO:
+        return f"{insieme.nome_chat(mia['chat'], mia.get('titolo'))}, che ci sta lavorando adesso"
+    return ""
+
+
+def ripristina(radice: Path, percorso: str, chi: insieme.Chi | None = None, forza: bool = False) -> dict:
+    """Toglie l'ultima modifica di Jack a un file (anche un file eliminato: lo rimette; se era averlo creato, lo toglie
+    spostandolo tra le copie). Richiamato, torna indietro ancora di una. Con «chi», l'ultima fatta da quella chat: se dopo
+    ci ha lavorato qualcun altro non si tocca niente, a meno di forza."""
     p = risolvi(radice, percorso, deve_esistere=False)
     rel = _relativo(radice, p)
-    reg = _registro(radice)
-    voci = []
-    if reg.exists():
-        for riga in reg.read_text(encoding="utf-8").splitlines():
-            try:
-                v = json.loads(riga)
-            except ValueError:
-                continue
-            if v.get("percorso") == rel and v.get("azione") in ("crea", "riscrivi", "modifica", "elimina"):
-                voci.append(v)
-    if not voci:
-        raise ErrorePC(f"Non ho copie di {rel}: Jack non l'ha mai modificato.")
-    ultima = voci[-1]
-    if ultima["azione"] == "crea":
+    with _lucchetto(p):
+        voci = [v for v in _voci_registro(radice) if v["percorso"] == rel]
+        valide = _ancora_valide(voci)
+        if not valide:
+            raise ErrorePC(f"Non c'e' altro da annullare in {rel}." if voci else
+                           f"Non ho copie di {rel}: Jack non l'ha mai modificato.")
+        mie = [v for v in valide if chi and v.get("chat") == chi.chat]
+        ultima = mie[-1] if mie else valide[-1]
+        if chi and not forza and (altro := _toccato_dopo(radice, p, voci, valide, ultima, chi)):
+            raise ErrorePC(f"Non ho annullato niente: {rel} l'ha cambiato anche {altro}, e tornare indietro cancellerebbe "
+                           "anche quelle modifiche. Leggi il file e togli solo le righe giuste con modifica_file; oppure, "
+                           "se l'utente e' d'accordo a perdere anche quelle, ripeti con anche_altri=true.",
+                           conflitto="cambiato", da=altro)
+        _torna(radice, p, rel, ultima, [_id(v) for v in valide[valide.index(ultima):]], chi)
+    di_altri = {"di": insieme.nome_chat(ultima["chat"], ultima.get("titolo"))} \
+        if chi and ultima.get("chat") not in (None, "", chi.chat) else {}
+    return {"percorso": rel, "esito": "tolto (era stato creato da Jack)" if ultima["azione"] == "crea"
+            else "tornato com'era prima", **di_altri}
+
+
+def _torna(radice: Path, p: Path, rel: str, voce: dict, tolte: list, chi: insieme.Chi | None) -> None:
+    """Riporta il file a com'era prima di quell'azione (la versione di adesso finisce tra le copie)."""
+    if voce["azione"] == "crea":
         copia_corrente = _copia(radice, p, sposta=True) if p.exists() else None
-        _annota(radice, rel, copia_corrente, "annulla")
-        return {"percorso": rel, "esito": "tolto (era stato creato da Jack)"}
-    copia = Path(ultima.get("copia") or "")
-    if not copia.is_file():
-        raise ErrorePC(f"La copia di {rel} non c'e' piu'.")
-    copia_corrente = _copia(radice, p) if p.exists() else None
-    p.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(copia, p)
-    _annota(radice, rel, copia_corrente, "annulla")
-    return {"percorso": rel, "esito": "tornato com'era prima"}
+    else:
+        copia = Path(voce.get("copia") or "")
+        if not voce.get("copia") or not copia.exists():
+            raise ErrorePC(f"La copia di {rel} non c'e' piu'.")
+        copia_corrente = _copia(radice, p) if p.is_file() else None
+        if copia.is_dir():  # una cartella eliminata
+            shutil.copytree(copia, p, dirs_exist_ok=True)
+        elif not _scrivi_atomico(p, copia.read_bytes(), p.read_bytes() if p.exists() else None):
+            raise ErrorePC(f"{rel} e' cambiato proprio adesso: riprova.")
+    if chi:
+        _VISTI.dimentica(chi.chat, _nome(p))  # com'e' adesso non l'ha letto: prima di riscriverlo deve guardarlo
+    _annota(radice, rel, copia_corrente, "annulla", chi, _segno_di(p), tolte)
 
 
 # ------------------------------------------------------------------ anteprima e modifiche
 
-def grezzo(radice: Path, percorso: str) -> dict:
-    """Un file cosi' com'e' (per l'anteprima dei siti accanto alla chat). Una cartella vuol dire
-    la sua index.html."""
+def grezzo(radice: Path, percorso: str, vista: str = "") -> dict:
+    """Un file cosi' com'e' (per l'anteprima dei siti accanto alla chat e per l'editor). Una cartella vuol dire
+    la sua index.html. vista: l'impronta di quello che l'editor ha gia'; se e' ancora quella non si rimanda il testo."""
     p = risolvi(radice, percorso)
     if p.is_dir():
         p = risolvi(radice, _relativo(radice, p / "index.html") if p != radice else "index.html")
@@ -533,7 +839,11 @@ def grezzo(radice: Path, percorso: str) -> dict:
         raise ErrorePC(f"{_relativo(radice, p)} non e' un file.")
     if p.stat().st_size > MAX_ANTEPRIMA:
         raise ErrorePC(f"{p.name} e' troppo grande per l'anteprima ({_dim(p.stat().st_size)}).")
-    return {"percorso": _relativo(radice, p), "b64": base64.b64encode(p.read_bytes()).decode("ascii")}
+    dati = p.read_bytes()
+    segno = insieme.impronta(dati)
+    if vista == segno:
+        return {"percorso": _relativo(radice, p), "uguale": True, "impronta": segno}
+    return {"percorso": _relativo(radice, p), "b64": base64.b64encode(dati).decode("ascii"), "impronta": segno}
 
 
 def _voci_registro(radice: Path, da: float = 0.0) -> list[dict]:
@@ -557,7 +867,7 @@ def _testo_o_nulla(p: Path | None) -> str | None:
     if p.stat().st_size > MAX_DIFF:
         return None
     try:
-        return _testo_di(p)[0]
+        return _testo_di(p)
     except ErrorePC:
         return None
 
@@ -585,62 +895,90 @@ def _conta(base: str, adesso: str) -> tuple[int, int, list[str]]:
     return piu, meno, righe
 
 
-def modifiche(radice: Path, da: float = 0.0) -> list[dict]:
-    """I file che Jack ha cambiato da `da` (inizio della sessione) in poi, con righe aggiunte e tolte."""
-    gruppi: dict[str, list[dict]] = {}
+def _della_sessione(radice: Path, da: float, chi: insieme.Chi | None, rel: str = "") -> dict[str, tuple[list, list]]:
+    """Per ogni file cambiato in questa sessione: (le sue voci del registro, quelle di altre chat fatte intanto). Sono
+    della sessione le modifiche di questa chat, dell'utente nel suo editor, e quelle di quando non si segnava chi era."""
+    mie_chat = (None, "", chi.chat, insieme.editor_di(chi.chat)) if chi else ()
+    gruppi: dict[str, tuple[list, list]] = {}
     for v in _voci_registro(radice, da):
-        gruppi.setdefault(v["percorso"], []).append(v)
+        if rel and v["percorso"] != rel:
+            continue
+        mie, altre = gruppi.setdefault(v["percorso"], ([], []))
+        if not chi or v.get("chat") in mie_chat:
+            mie.append(v)
+        elif mie:  # quelle di prima che ci mettesse mano questa sessione fanno gia' parte del punto di partenza
+            altre.append(v)
+    return {f: (mie, altre) for f, (mie, altre) in gruppi.items() if mie}
+
+
+def _nomi(voci: list[dict]) -> list[str]:
+    return list(dict.fromkeys(insieme.nome_chat(v["chat"], v.get("titolo")) for v in voci))
+
+
+def _era_cartella(voci: list[dict]) -> bool:
+    return bool(voci[0].get("copia")) and Path(voci[0]["copia"]).is_dir()
+
+
+def modifiche(radice: Path, da: float = 0.0, chi: insieme.Chi | None = None) -> list[dict]:
+    """I file cambiati in questa sessione da `da` (il suo inizio) in poi, con righe aggiunte e tolte. «anche»: le altre
+    chat che intanto hanno cambiato lo stesso file (le loro righe sono nel conto)."""
     esito = []
-    for rel, voci in gruppi.items():
+    for rel, (voci, altre) in _della_sessione(radice, da, chi).items():
         try:
             base, adesso, p = _prima_e_adesso(radice, rel, voci)
         except ErrorePC:
             continue
-        esiste = p.is_file()
-        if base == adesso and base is not None:
+        voce = {"percorso": rel, "quando": voci[-1].get("t"), "volte": len(voci),
+                "stato": "eliminato" if not p.is_file() else "nuovo" if voci[0].get("azione") == "crea" else "modificato"}
+        if _era_cartella(voci):
+            if p.exists():
+                continue  # la cartella e' tornata al suo posto
+            voce["cartella"] = True
+        elif base == adesso and base is not None:
             continue  # tornato com'era: nessuna modifica
-        stato = "eliminato" if not esiste else ("nuovo" if voci[0].get("azione") == "crea" else "modificato")
-        voce = {"percorso": rel, "stato": stato, "quando": voci[-1].get("t"), "volte": len(voci)}
-        if base is not None and adesso is not None:
+        elif base is not None and adesso is not None:
             voce["piu"], voce["meno"], _ = _conta(base, adesso)
+        if altre:
+            voce["anche"] = _nomi(altre)
         esito.append(voce)
     esito.sort(key=lambda v: -float(v.get("quando") or 0))
     return esito[:100]
 
 
-def differenze(radice: Path, percorso: str, da: float = 0.0) -> dict:
+def differenze(radice: Path, percorso: str, da: float = 0.0, chi: insieme.Chi | None = None) -> dict:
     rel = _relativo(radice, risolvi(radice, percorso, deve_esistere=False))
-    voci = [v for v in _voci_registro(radice, da) if v["percorso"] == rel]
+    voci, altre = _della_sessione(radice, da, chi, rel).get(rel) or ([], [])
     if not voci:
         raise ErrorePC(f"Jack non ha cambiato {rel} in questa sessione.")
+    anche = {"anche": _nomi(altre)} if altre else {}
+    if _era_cartella(voci):
+        return {"percorso": rel, "binario": True, "cartella": True, "righe": [], **anche}
     base, adesso, _ = _prima_e_adesso(radice, rel, voci)
     if base is None or adesso is None:
-        return {"percorso": rel, "binario": True, "righe": []}
+        return {"percorso": rel, "binario": True, "righe": [], **anche}
     piu, meno, righe = _conta(base, adesso)
-    return {"percorso": rel, "piu": piu, "meno": meno, "righe": righe[2:3002]}
+    return {"percorso": rel, "piu": piu, "meno": meno, "righe": righe[2:3002], **anche}
 
 
-def riporta(radice: Path, percorso: str, da: float = 0.0) -> dict:
-    """Annulla TUTTE le modifiche di Jack a un file da `da` in poi: torna com'era prima (se l'aveva
-    creato Jack, lo toglie). Il file di adesso finisce tra le copie, come sempre."""
+def riporta(radice: Path, percorso: str, da: float = 0.0, chi: insieme.Chi | None = None, forza: bool = False) -> dict:
+    """Annulla TUTTE le modifiche di questa sessione a un file da `da` in poi: torna com'era prima (se l'aveva creato
+    Jack, lo toglie). Il file di adesso finisce tra le copie, come sempre. Se intanto ci ha lavorato anche un'altra chat
+    non si tocca niente, a meno di forza (l'utente l'ha visto e va bene cosi')."""
     p = risolvi(radice, percorso, deve_esistere=False)
     rel = _relativo(radice, p)
-    voci = [v for v in _voci_registro(radice, da) if v["percorso"] == rel]
-    if not voci:
-        raise ErrorePC(f"Jack non ha cambiato {rel} in questa sessione.")
-    prima = voci[0]
-    if prima.get("azione") == "crea":
-        copia_corrente = _copia(radice, p, sposta=True) if p.exists() else None
-        _annota(radice, rel, copia_corrente, "annulla")
-        return {"percorso": rel, "esito": "tolto (l'aveva creato Jack)"}
-    copia = Path(prima.get("copia") or "")
-    if not copia.is_file():
-        raise ErrorePC(f"La copia di {rel} non c'e' piu'.")
-    copia_corrente = _copia(radice, p) if p.exists() else None
-    p.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(copia, p)
-    _annota(radice, rel, copia_corrente, "annulla")
-    return {"percorso": rel, "esito": "tornato com'era all'inizio della sessione"}
+    with _lucchetto(p):
+        voci, altre = _della_sessione(radice, da, chi, rel).get(rel) or ([], [])
+        if not voci:
+            raise ErrorePC(f"Jack non ha cambiato {rel} in questa sessione.")
+        if altre and not forza:
+            nomi = " e ".join(_nomi(altre))
+            raise ErrorePC(f"{rel} l'ha cambiato anche {nomi}: tornando indietro si perdono anche quelle modifiche.",
+                           conflitto="cambiato", da=nomi)
+        prima = voci[0]
+        utente = insieme.Chi(insieme.editor_di(chi.chat)) if chi else None  # lo fa lui, dal pannello «Modifiche»
+        _torna(radice, p, rel, prima, [_id(v) for v in _voci_registro(radice, float(prima["t"])) if v["percorso"] == rel], utente)
+    return {"percorso": rel, "esito": "tolto (l'aveva creato Jack)" if prima.get("azione") == "crea"
+            else "tornato com'era all'inizio della sessione"}
 
 
 # ------------------------------------------------------------------ comandi
@@ -664,7 +1002,8 @@ def _mai_sul_pc(testo: str, radice: Path | None = None) -> None:
                        "contiene). Cancella solo la sottocartella che serve.")
 
 
-def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "") -> str:
+def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", segno: str = "") -> str:
+    """segno: chi lo chiede lo riconosce cosi', per fermare solo questo (ferma_comandi)."""
     testo = (testo or "").strip()
     if not testo:
         raise ErrorePC("Comando vuoto.")
@@ -679,12 +1018,14 @@ def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "") -> 
         # «ingresso»: le risposte che l'utente scriverebbe (per provare davvero un programma che chiede input).
         dati = (ingresso if ingresso.endswith("\n") else ingresso + "\n").encode("utf-8") if ingresso else None
         if os.name == "nt":
-            opzioni["creationflags"] |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+            opzioni["creationflags"] |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200) | _PARTE_FERMO
         else:
             opzioni["start_new_session"] = True
         p = subprocess.Popen(testo, shell=True, cwd=str(radice), env=ambiente, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, stdin=subprocess.PIPE if dati else subprocess.DEVNULL, **opzioni)
-        _PROCESSI.add(p)
+        _PROCESSI[p] = (_in_gruppo(p) if os.name == "nt" else 0, segno)
+        if segno and segno in _FERMATI:  # «Stop» arrivato mentre il comando stava partendo
+            _uccidi_albero(p)
         try:
             out, err = p.communicate(dati, timeout=secondi)
         except subprocess.TimeoutExpired:
@@ -698,7 +1039,8 @@ def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "") -> 
             uscita = ((out or b"") + (err or b"")).decode("utf-8", "replace")
             return f"Fermato dopo {secondi} secondi (non finiva). Ultima uscita:\n{uscita[-MAX_USCITA:]}"
         finally:
-            _PROCESSI.discard(p)
+            if gruppo := _PROCESSI.pop(p, (0, ""))[0]:
+                ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(gruppo))
     except OSError as exc:
         raise ErrorePC(f"Il comando non parte: {exc}") from None
     r = subprocess.CompletedProcess(testo, p.returncode, out, err)
@@ -710,12 +1052,43 @@ def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "") -> 
     return f"Codice di uscita {r.returncode} ({time.time() - inizio:.1f} s).\n{tutto.strip() or '(nessuna uscita)'}"
 
 
-_PROCESSI: set = set()  # i comandi in corso: «Stop» in chat li chiude (azione «ferma_comandi»)
+# I comandi in corso: processo -> (il suo gruppo su Windows, il segno di chi l'ha chiesto). «Stop» in chat chiude i suoi.
+_PROCESSI: dict = {}
+_FERMATI: deque = deque(maxlen=100)  # i segni dei comandi fermati
+_PARTE_FERMO = 0x4    # CREATE_SUSPENDED: prima di partire entra nel suo gruppo
 
 
-def ferma_comandi() -> int:
-    """Chiude tutti i comandi in corso (e i programmi che hanno avviato). Ritorna quanti."""
-    in_corso = list(_PROCESSI)
+def _in_gruppo(p: subprocess.Popen) -> int:
+    """Windows: mette il comando, ancora fermo, in un gruppo (job) e lo fa partire. Tutto quello che avviera' ci nasce
+    dentro, e si chiude in un colpo solo: taskkill, col PC carico, a volte non finiva in tempo e il programma restava
+    acceso. Chi finisce normalmente non cambia niente: un server lasciato in sottofondo resta acceso. 0 = niente gruppo."""
+    k = ctypes.WinDLL("kernel32")
+    if not getattr(p, "_handle", None):  # non e' un processo vero (nelle prove)
+        return 0
+    h = ctypes.c_void_p(int(p._handle))
+    try:
+        k.CreateJobObjectW.restype = ctypes.c_void_p
+        gruppo = k.CreateJobObjectW(None, None)
+        # JOBOBJECT_BASIC_LIMIT_INFORMATION con solo BREAKAWAY_OK: un programma che vuole uscire dal gruppo puo'
+        limiti = (ctypes.c_uint64 * 8)()
+        limiti[2] = 0x800
+        k.SetInformationJobObject(ctypes.c_void_p(gruppo), 2, ctypes.byref(limiti), ctypes.sizeof(limiti))
+        if gruppo and not k.AssignProcessToJobObject(ctypes.c_void_p(gruppo), h):
+            k.CloseHandle(ctypes.c_void_p(gruppo))
+            gruppo = 0
+        return gruppo or 0
+    except Exception:  # noqa: BLE001 - senza gruppo resta taskkill
+        return 0
+    finally:
+        ctypes.WinDLL("ntdll").NtResumeProcess(h)
+
+
+def ferma_comandi(segno: str = "") -> int:
+    """Chiude il comando con quel segno (e i programmi che ha avviato), senza toccare quelli delle altre chat. Senza segno
+    tutti, come chiede un Jack online di prima. Ritorna quanti."""
+    if segno:
+        _FERMATI.append(segno)
+    in_corso = [p for p, (_, suo) in list(_PROCESSI.items()) if not segno or suo == segno]
     for p in in_corso:
         _uccidi_albero(p)
     return len(in_corso)
@@ -724,7 +1097,9 @@ def ferma_comandi() -> int:
 def _uccidi_albero(p: subprocess.Popen) -> None:
     """Chiude il processo e tutti quelli che ha avviato."""
     try:
-        if os.name == "nt":
+        if gruppo := _PROCESSI.get(p, (0, ""))[0]:
+            ctypes.WinDLL("kernel32").TerminateJobObject(ctypes.c_void_p(gruppo), 1)
+        elif os.name == "nt":
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=10,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         else:
@@ -958,13 +1333,14 @@ def esegui(azione: str, a: dict) -> dict:
         if azione == "sistema":
             return {"ok": True, **sistema(str(a.get("cosa") or ""), a.get("valore"))}
         if azione == "ferma_comandi":
-            return {"ok": True, "fermati": ferma_comandi()}
+            return {"ok": True, "fermati": ferma_comandi(str(a.get("segno") or ""))}
         if azione in ("sveglia", "rete"):
             from . import pc_rete  # accendere un altro PC di casa (Wake-on-LAN)
             return pc_rete.sveglia(a) if azione == "sveglia" else {"ok": True, "rete": pc_rete.per_server()}
         if azione == "comando_pc":
             # Un comando sul PC fuori da una cartella di progetto: parte dalla cartella dell'utente.
-            return {"ok": True, "testo": comando(_casa(), str(a.get("comando") or ""), int(a.get("secondi") or 60))}
+            return {"ok": True, "testo": comando(_casa(), str(a.get("comando") or ""), int(a.get("secondi") or 60),
+                                                 segno=str(a.get("segno") or ""))}
         if azione.startswith("browser_"):
             from . import pc_browser  # il browser di Jack, comandato da dentro (niente mouse vero)
             return pc_browser.esegui(azione, a)
@@ -972,43 +1348,54 @@ def esegui(azione: str, a: dict) -> dict:
             from . import pc_schermo  # mss, Pillow e pyautogui servono solo qui
             return pc_schermo.esegui(azione, a)
         radice = radice_valida(str(a.get("cartella") or ""))
+        percorso = str(a.get("percorso") or "")
+        chi = insieme.chi_da(a)  # la chat che lo chiede (None: un Jack online di prima)
+        _presente(radice, chi)
         if azione == "schema":
-            return {"ok": True, "testo": schema(radice)}
+            return {"ok": True, "testo": schema(radice), "altri": altri(radice, chi)}
+        if azione == "altri":
+            return {"ok": True, "altri": altri(radice, chi, float(a.get("entro") or 3600))}
         if azione == "elenca":
-            return {"ok": True, "testo": elenca(radice, str(a.get("percorso") or ""))}
+            testo = elenca(radice, percorso)
+            if chi:
+                _VISTI.letto(chi.chat, _nome(risolvi(radice, percorso)), "cartella")
+            return {"ok": True, "testo": testo}
         if azione == "leggi":
-            return {"ok": True, "testo": leggi(radice, str(a.get("percorso") or ""), int(a.get("da") or 0), int(a.get("a") or 0))}
+            return {"ok": True, "testo": leggi(radice, percorso, int(a.get("da") or 0), int(a.get("a") or 0), chi)}
         if azione == "cerca_file":
             return {"ok": True, "testo": cerca_file(radice, str(a.get("nome") or ""))}
         if azione == "cerca_testo":
             return {"ok": True, "testo": cerca_testo(radice, str(a.get("testo") or ""), str(a.get("estensione") or ""))}
         if azione == "scrivi":
-            return {"ok": True, **scrivi(radice, str(a.get("percorso") or ""), str(a.get("contenuto") or ""))}
+            vista, base = a.get("vista"), a.get("base")
+            return {"ok": True, **scrivi(radice, percorso, str(a.get("contenuto") or ""), chi,
+                                         None if vista is None else str(vista), None if base is None else str(base),
+                                         bool(a.get("forza")), str(a.get("tieni") or ""))}
         if azione == "modifica":
-            return {"ok": True, **modifica(radice, str(a.get("percorso") or ""), str(a.get("vecchio") or ""),
-                                           str(a.get("nuovo") or ""), bool(a.get("tutte")))}
+            return {"ok": True, **modifica(radice, percorso, str(a.get("vecchio") or ""), str(a.get("nuovo") or ""),
+                                           bool(a.get("tutte")), chi)}
         if azione == "elimina":
-            return {"ok": True, **elimina(radice, str(a.get("percorso") or ""))}
+            return {"ok": True, **elimina(radice, percorso, chi)}
         if azione == "ripristina":
-            return {"ok": True, **ripristina(radice, str(a.get("percorso") or ""))}
+            return {"ok": True, **ripristina(radice, percorso, chi, bool(a.get("forza")))}
         if azione == "grezzo":
-            return {"ok": True, **grezzo(radice, str(a.get("percorso") or ""))}
+            return {"ok": True, **grezzo(radice, percorso, str(a.get("vista") or ""))}
         if azione == "modifiche":
-            return {"ok": True, "file": modifiche(radice, float(a.get("da") or 0))}
+            return {"ok": True, "file": modifiche(radice, float(a.get("da") or 0), chi)}
         if azione == "differenze":
-            return {"ok": True, **differenze(radice, str(a.get("percorso") or ""), float(a.get("da") or 0))}
+            return {"ok": True, **differenze(radice, percorso, float(a.get("da") or 0), chi)}
         if azione == "riporta":
-            return {"ok": True, **riporta(radice, str(a.get("percorso") or ""), float(a.get("da") or 0))}
+            return {"ok": True, **riporta(radice, percorso, float(a.get("da") or 0), chi, bool(a.get("forza")))}
         if azione == "comando":
             return {"ok": True, "testo": comando(radice, str(a.get("comando") or ""), int(a.get("secondi") or 60),
-                                                 str(a.get("ingresso") or ""))}
+                                                 str(a.get("ingresso") or ""), str(a.get("segno") or ""))}
         if azione == "avvia":
             return {"ok": True, "testo": avvia(radice, str(a.get("comando") or ""))}
         if azione == "voci":
-            return {"ok": True, "voci": voci(radice, str(a.get("percorso") or ""))}
+            return {"ok": True, "voci": voci(radice, percorso)}
         return {"ok": False, "errore": "Azione sconosciuta."}
     except ErrorePC as exc:
-        return {"ok": False, "errore": str(exc)}
+        return {"ok": False, "errore": str(exc), **exc.dati}
     except subprocess.TimeoutExpired:
         return {"ok": False, "errore": "Windows non ha risposto in tempo: riprova."}
     except PermissionError:

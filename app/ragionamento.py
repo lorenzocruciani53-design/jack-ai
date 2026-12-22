@@ -408,6 +408,7 @@ class Quaderno:
     obiettivo: str
     passi: list[tuple[str, bool, str]] = field(default_factory=list)  # (descrizione, riuscito, dettaglio)
     falliti: set[str] = field(default_factory=set)
+    rimandati: set[str] = field(default_factory=set)
     errori_di_fila: int = 0
     rinforzato: bool = False
 
@@ -421,6 +422,8 @@ class Quaderno:
     # I comandi: un codice di uscita diverso da 0, un tempo scaduto o il PC che non risponde sono un risultato
     # (o un intoppo di rete), non un tentativo sbagliato da non rifare.
     _COMANDI = {"esegui_comando", "pc_comando"}
+    # «Non l'ho riscritto: il file e' cambiato, guardalo»: guardato il file, la stessa identica chiamata e' giusta.
+    _DA_RIVEDERE = re.compile(r"Errore: Non l'ho (riscritto|scritto|eliminato)\b")
 
     def registra(self, nome: str, argomenti: dict, risultato: str, errore_extra: str = "") -> str:
         """Ritorna il motivo del fallimento ('' se il passo e' andato bene)."""
@@ -433,7 +436,9 @@ class Quaderno:
                 coppie.append((chiave, argomenti[chiave]))
         dettaglio = ", ".join(f"{k}={_breve(v, 40)}" for k, v in coppie)
         descr = f"{nome}({dettaglio})"
-        if motivo and nome not in self._COMANDI:
+        if motivo and self._DA_RIVEDERE.match(risultato or "") and _firma(nome, argomenti) not in self.rimandati:
+            self.rimandati.add(_firma(nome, argomenti))
+        elif motivo and nome not in self._COMANDI:
             self.falliti.add(_firma(nome, argomenti))
         elif not motivo and nome in self._CAMBIANO:
             self.falliti.clear()
@@ -459,7 +464,7 @@ class Quaderno:
             righe.append(f"{'✓' if ok else '✗'} {descr} → {det}")
         falliti = sum(1 for _d, ok, _x in self.passi if not ok)
         if falliti:
-            righe.append(f"Tentativi falliti finora: {falliti}. Non ripetere quelli identici.")
+            righe.append(f"Tentativi falliti finora: {falliti}. Non ripetere quelli identici, se non e' l'errore stesso a dirlo.")
         righe.append("Prima del prossimo passo chiediti: cosa manca ancora per completare l'obiettivo? "
                      "Se hai tutto, rispondi; altrimenti fai il passo piu' utile.")
         return "\n".join(righe)

@@ -150,7 +150,7 @@ def risposta(chiesto: str, risposte: list, luogo_pc=None) -> tuple[dict, list, l
                  "function": {"name": prossima["name"], "arguments": json.dumps(prossima["argomenti"])}}]}}]}
         return {"choices": [{"message": {"content": prossima}}]}
 
-    async def prompt_pc_finto(u, luogo):
+    async def prompt_pc_finto(u, luogo, chi=None):
         return ""
 
     async def consenso_finto(utente, chiave, avvisa, dettagli):

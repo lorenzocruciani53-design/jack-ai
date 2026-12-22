@@ -74,7 +74,7 @@ def risposta(chiesto: str, risposte: list[str]) -> tuple[dict, list[str], list[s
         giri.append(str(messages[-1]["content"]))
         return {"choices": [{"message": {"content": coda.pop(0) if coda else "Ecco."}}]}
 
-    async def prompt_pc_finto(u, luogo):
+    async def prompt_pc_finto(u, luogo, chi=None):
         return ""
 
     veri = (ai_router._chiama_con_riserve, ai_router._pc_dell_utente, ai_router._prompt_pc)
