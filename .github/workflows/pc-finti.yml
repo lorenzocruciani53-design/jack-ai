@@ -1,0 +1,66 @@
+name: PC finti (due monitor, Windows e Mac)
+
+# Jack usato davvero su computer usa e getta di GitHub: un Windows con due monitor (il secondo e' un monitor finto) e un Mac.
+# Mouse, tastiera e finestre veri; a giudicare e' la finestra di prova, che segna cosa le arriva (scripts/pc_finti/prova.py).
+# Parte da sola a ogni push sul ramo «pc-finti»; se no a mano (Actions > PC finti > Run workflow).
+# Nessuna chiave qui dentro: puo' solo leggere il codice.
+on:
+  push:
+    branches: [pc-finti]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-finti-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Le stesse versioni di Jack.exe (build-windows.yml)
+      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 comtypes==1.5.0 websockets==15.0.1 cryptography==51.0.1
+      # Il monitor finto (github.com/VirtualDrivers/Virtual-Display-Driver): versione fissata, impronta controllata
+      - name: Attacca il secondo monitor
+        shell: pwsh
+        run: |
+          $z = "$env:RUNNER_TEMP\monitor.zip"
+          Invoke-WebRequest https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip -OutFile $z
+          if ((Get-FileHash $z).Hash -ne '9238068c6288e05445381e7bfb111d71e1a554d44f5f9293d5156d181c83c066') { throw 'monitor finto: impronta diversa' }
+          Expand-Archive $z "$env:RUNNER_TEMP\monitor"
+          Get-ChildItem -Recurse "$env:RUNNER_TEMP\monitor" | Select-Object -ExpandProperty FullName
+          python scripts/pc_finti/schermi_win.py installa "$env:RUNNER_TEMP\monitor"
+      - name: Jack al lavoro
+        run: python -X utf8 scripts/pc_finti/prova.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: foto-windows
+          path: uscita
+          retention-days: 7
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Cocoa websockets==15.0.1 cryptography
+      - run: clang -framework Cocoa -framework CoreGraphics -Wl,-undefined,dynamic_lookup scripts/pc_finti/schermo_mac.m -o scripts/pc_finti/schermo_mac
+      - name: Jack al lavoro
+        run: python -X utf8 scripts/pc_finti/prova.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: foto-mac
+          path: uscita
+          retention-days: 7
