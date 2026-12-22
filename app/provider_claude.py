@@ -73,7 +73,7 @@ def _mese() -> str:
 
 _spesa = {"mese": _mese(), "dollari": 0.0, "richieste": 0}   # quanto risulta nel database (ultima lettura)
 _da_salvare = {"dollari": 0.0, "richieste": 0}              # contato qui, non ancora sommato al database
-_letta = [0.0]                                               # quando si e' letto il database l'ultima volta
+_letta = [float("-inf")]                                     # quando si e' letto il database l'ultima volta
 _salvataggio_in_corso = [False]
 
 

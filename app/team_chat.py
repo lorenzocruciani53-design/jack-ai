@@ -402,7 +402,7 @@ def _segna_letto(t: dict, indice: dict, username: str, cid: str, n: int) -> None
         return
     letti[cid] = n
     # Salvato al massimo ogni 30 secondi per Team: chi legge non deve far scrivere l'archivio ogni 4 secondi.
-    if time.monotonic() - _letti_da_salvare.get(t["id"], 0) > 30:
+    if time.monotonic() - _letti_da_salvare.get(t["id"], float("-inf")) > 30:
         _letti_da_salvare[t["id"]] = time.monotonic()
         try:
             with team.serratura(t["id"]):

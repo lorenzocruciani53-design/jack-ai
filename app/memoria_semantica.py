@@ -144,7 +144,7 @@ def prepara(username: str, includi_bloccate: bool = False) -> None:
     if not username or not disponibile():
         return
     k = _chiave(username, includi_bloccate)
-    if time.monotonic() - _ULTIMO.get(k, 0) < RINFRESCO or (k in _IN_CORSO and not _IN_CORSO[k].done()):
+    if time.monotonic() - _ULTIMO.get(k, float("-inf")) < RINFRESCO or (k in _IN_CORSO and not _IN_CORSO[k].done()):
         return
     _ULTIMO[k] = time.monotonic()
     _libera_memoria()

@@ -7,7 +7,7 @@
 - argomenti non leggibili: lo strumento non parte;
 - la spesa del mese non si legge sul ciclo principale.
 Nessuna chiamata vera: tutto finto."""
-import asyncio, json, os, pathlib, sys, tempfile, threading
+import asyncio, json, os, pathlib, sys, tempfile, threading, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["DATI_LOCALI_DIR"] = tempfile.mkdtemp()
 # Vuote, non tolte: tolte, il file .env le rimetterebbe e il test scriverebbe nel database vero.
@@ -274,16 +274,28 @@ ver(r["choices"][0]["message"]["content"] == "Testo a meta'", "riserve, chiamata
 letture = []
 provider_claude._leggi_spesa_vera = provider_claude._leggi_spesa
 provider_claude._leggi_spesa = lambda: letture.append(threading.current_thread() is threading.main_thread())
-provider_claude._letta[0] = 0.0
+provider_claude._letta[0] = float("-inf")
 
 
 async def sul_ciclo():
     provider_claude.spesa()
-    await asyncio.sleep(0.2)
+    for _ in range(100):  # il thread puo' partire tardi su un PC carico
+        if letture:
+            break
+        await asyncio.sleep(0.05)
 
+# Una macchina accesa da pochi secondi (i PC di GitHub): «mai letta» non deve sembrare «letta adesso».
+orologio, time.monotonic = time.monotonic, lambda: 5.0
+try:
+    provider_claude.spesa()
+    ver(letture == [True], "macchina appena accesa: la spesa si legge lo stesso", letture)
+finally:
+    time.monotonic = orologio
+letture.clear()
+provider_claude._letta[0] = float("-inf")
 asyncio.run(sul_ciclo())
 ver(letture == [False], "sul ciclo principale la spesa si rilegge in un thread a parte", letture)
-provider_claude._letta[0] = 0.0
+provider_claude._letta[0] = float("-inf")
 provider_claude.spesa()
 ver(letture[-1] is True, "fuori dal ciclo si legge subito", letture)
 

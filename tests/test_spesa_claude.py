@@ -25,7 +25,7 @@ for _ in range(50):
 chk("la spesa si somma al database in sottofondo", provider_claude._da_salvare["dollari"] == 0, provider_claude._da_salvare)
 # Server appena ripartito: niente in memoria, si rilegge dal database.
 provider_claude._spesa.update(dollari=0.0, richieste=0)
-provider_claude._letta[0] = 0.0
+provider_claude._letta[0] = float("-inf")
 chk("dopo un riavvio la spesa del mese c'e' ancora", abs(provider_claude.spesa()["dollari"] - 4.0) < 1e-6, provider_claude.spesa())
 
 config.ANTHROPIC_API_KEY = "finta"

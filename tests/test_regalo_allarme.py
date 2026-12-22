@@ -35,7 +35,7 @@ ver(piani.piano_di("teo") == "gratis", "regalo tolto a mano")
 
 avvisi = []
 provider_claude._allarme_spesa = lambda soglia, dollari: avvisi.append(soglia)
-provider_claude._letta[0] = 0
+provider_claude._letta[0] = float("-inf")
 for _ in range(6):  # 6 $ su 10: passa il 50%
     provider_claude._conta(SimpleNamespace(input_tokens=250_000, output_tokens=0))
     provider_claude._salva()
