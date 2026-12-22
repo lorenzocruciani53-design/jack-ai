@@ -143,6 +143,21 @@ NOTE = {
     "Adesso": "Time label on a clock and on a phone notification: «Now».",
     "Pronto": "Status label on a finished job: «Ready».",
     "Chiuso bene.": "Headline about the security of your account: «Well locked.» (nobody else gets in).",
+    # L'audio di Jack (22/12): scritte brevi della voce, dei vocali e di «Leggi ad alta voce».
+    "Ascolta": "Button on a voice message in the chat: «Listen» (play it). An imperative verb, not a noun.",
+    "Trascrizione": "Button under a voice message: shows «Transcript», the text of what was said. A noun.",
+    "Tu:": "Label before the person's own words in the live subtitles of a voice conversation: «You:».",
+    "Scrivo…": "Short status while the app turns the person's speech into text: «Writing…» (Jack is writing it down).",
+    "Un istante…": "Short status while the microphone is starting: «One moment…».",
+    "Quello predefinito": "In the list of microphones to choose from: «The default one» (the device's default microphone).",
+    "Microfono spento": "Status during a call with Jack when the person muted the microphone: «Microphone off» (muted).",
+    "Registra un vocale": "Menu item: «Record a voice message» (a short audio message, like on WhatsApp).",
+    "‹ Scorri per annullare": "Hint while recording a voice message: «‹ Slide to cancel». Keep the arrow «‹» at the start.",
+    "Manda un vocale a Jack": "Title of a «What's new» card: «Send Jack a voice message».",
+    "La linea è lenta…": "Status in a voice conversation: «The connection is slow…» (internet, not a phone line).",
+    "Tocca per mandare subito": "Under the sphere while Jack listens: «Tap to send now» (send what you said without waiting).",
+    "Tocca per sentire Jack": "The phone blocked the sound: «Tap to hear Jack».",
+    "In pausa: tocca per riprendere": "Jack's voice was paused by the phone: «Paused: tap to resume».",
 }
 
 
