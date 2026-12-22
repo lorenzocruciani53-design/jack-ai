@@ -235,6 +235,7 @@
     const r = await api(`/api/conversations/${h.conv}/messages`);
     if (!r.ok || h.conv !== conversazioneAttivaId || inviandoOra) return false;
     const dati = await r.json();
+    await finisciDiScrivere(h.vista); // il testo che esce a flusso arriva in fondo prima di diventare definitivo
     if (h.conv !== conversazioneAttivaId || inviandoOra) return false;
     const msgs = dati.messages || [];
     const n = msgs.length;

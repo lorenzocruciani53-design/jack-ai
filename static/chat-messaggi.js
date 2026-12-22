@@ -535,7 +535,8 @@ document.addEventListener("keydown", (e) => {
 function creaBloccoTesto(testo, markdown) {
   const p = document.createElement("div");
   p.className = "testo-msg" + (markdown ? " markdown" : "");
-  if (markdown && window.renderizzaMarkdown) p.appendChild(window.renderizzaMarkdown(testo));
+  // Stesso formato con ogni modello AI (normalizzaFormato in markdown.js), anche per le risposte gia' salvate.
+  if (markdown && window.renderizzaMarkdown) p.appendChild(window.renderizzaMarkdown(window.normalizzaFormato ? window.normalizzaFormato(testo) : testo));
   else p.textContent = testo;
   return p;
 }

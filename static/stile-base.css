@@ -1,33 +1,33 @@
 /* Stile (1/5): variabili, base, barra laterale, intestazione. Le parti si caricano in ordine. */
 /* ==========================================================================
    Jack — interfaccia
-   Pulita e neutra: sfondi bianchi o grafite, niente sfumature né luci.
+   Pulita e calma: grigi appena caldi (non il grigio freddo di prima), poche ombre morbide, niente decorazioni.
    Le scelte dell'utente (tema, colore dell'app, colore dei miei messaggi,
    dimensione del testo) arrivano da aspetto.js come variabili su <html>.
    ========================================================================== */
 
 :root {
-  --bg: #ffffff;
-  --bg-lato: #f8f8f7;
+  --bg: #fdfdfc;
+  --bg-lato: #f6f5f2;
   --bg-card: #ffffff;
   --bg-input: #ffffff;
-  --bg-tenue: #f3f3f2;
-  --bg-sopra: #ececeb;
-  --testo: #1b1b1b;
-  --muto: #6b6b69;
-  --bordo: #e5e5e3;
-  --bordo-forte: #d4d4d1;
+  --bg-tenue: #f3f2ef;
+  --bg-sopra: #ebe9e5;
+  --testo: #1c1b19;
+  --muto: #6d6a64;
+  --bordo: #e7e5e0;
+  --bordo-forte: #d6d3cc;
   --accento: #2563eb;
   --accento-testo: #ffffff;
   --accento-tenue: color-mix(in srgb, var(--accento) 12%, transparent);
-  --bolla-utente: #f1f1f0;
+  --bolla-utente: #efede8;
   --bolla-utente-testo: var(--testo);
   --pericolo: #d92d20;
   --pericolo-tenue: color-mix(in srgb, var(--pericolo) 10%, transparent);
   --ok: #15803d;
-  --ombra-piccola: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --ombra: 0 4px 16px rgba(0, 0, 0, 0.08);
-  --ombra-grande: 0 18px 50px rgba(0, 0, 0, 0.16);
+  --ombra-piccola: 0 1px 2px rgba(28, 25, 20, 0.05);
+  --ombra: 0 1px 2px rgba(28, 25, 20, 0.04), 0 8px 28px rgba(28, 25, 20, 0.07);
+  --ombra-grande: 0 18px 50px rgba(28, 25, 20, 0.16);
   --velo: rgba(0, 0, 0, 0.32);
 
   --font-corpo: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
@@ -38,27 +38,29 @@
   --spazio-laterale: 24px;
   --raggio: 12px;
   --raggio-grande: 18px;
+  --testo-risposta: var(--testo); /* il testo delle risposte di Jack: nello scuro un filo piu' morbido del bianco */
 
   /* colori del codice */
   --c-k: #7c3aed; --c-s: #15803d; --c-n: #c2410c; --c-c: #8a8a87;
 }
 
 html[data-tema="scuro"] {
-  --bg: #1b1b1b;
-  --bg-lato: #141414;
-  --bg-card: #242424;
-  --bg-input: #242424;
-  --bg-tenue: #262626;
-  --bg-sopra: #303030;
-  --testo: #ececec;
-  --muto: #a3a3a0;
-  --bordo: #2f2f2f;
-  --bordo-forte: #3d3d3d;
-  --bolla-utente: #2c2c2c;
+  --bg: #1a1a19;
+  --bg-lato: #141413;
+  --bg-card: #232321;
+  --bg-input: #242422;
+  --bg-tenue: #252523;
+  --bg-sopra: #2f2e2b;
+  --testo: #edece8;
+  --testo-risposta: #e4e2dd;
+  --muto: #a09d97;
+  --bordo: #2e2d2a;
+  --bordo-forte: #3e3d39;
+  --bolla-utente: #2d2c29;
   --pericolo: #f97066;
   --ok: #4ade80;
   --ombra-piccola: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --ombra: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --ombra: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.32);
   --ombra-grande: 0 20px 60px rgba(0, 0, 0, 0.55);
   --velo: rgba(0, 0, 0, 0.55);
   --c-k: #c4a5ff; --c-s: #86efac; --c-n: #fdba74; --c-c: #8a8a87;
@@ -171,7 +173,7 @@ a.voce-sidebar { text-decoration: none; }
 
 .elenco-conversazioni { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; }
 .sezione-lista { margin-bottom: 10px; }
-.sezione-titolo { font-size: 0.78em; font-weight: 600; color: var(--muto); padding: 10px 10px 4px; }
+.sezione-titolo { font-size: 0.74em; font-weight: 600; letter-spacing: 0.02em; color: var(--muto); padding: 12px 10px 4px; }
 .sezione-con-piu { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .btn-piu {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
@@ -188,7 +190,7 @@ a.voce-sidebar { text-decoration: none; }
   font-size: 0.9em; color: var(--testo);
 }
 .voce-conversazione:hover { background: var(--bg-sopra); }
-.voce-conversazione.attiva { background: var(--bg-sopra); font-weight: 500; }
+.voce-conversazione.attiva { background: var(--bg-sopra); font-weight: 550; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bordo-forte) 55%, transparent); }
 .titolo-conv { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voce-conversazione.bloccata .titolo-conv { color: var(--muto); font-style: italic; }
 .input-rinomina, .titolo-conv input {

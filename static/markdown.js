@@ -388,6 +388,100 @@
     return frammento;
   };
 
+  // Lo stesso aspetto con ogni modello AI. Ognuno ha le sue abitudini: titoli con # o con ###, titoli finti in
+  // grassetto su una riga da soli, elenchi con • o *, righe --- tra una parte e l'altra, emoji davanti ai titoli,
+  // tre righe vuote di fila. Qui diventano tutte uguali prima di disegnare: due soli livelli di titolo (il primo
+  // usato nella risposta e' quello grande), elenchi con «-», niente separatori. Il codice resta com'e'.
+  // Ogni riga dipende solo da quelle prima: mentre la risposta arriva, quello che e' gia' a schermo non cambia.
+  let RE_EMOJI_INIZIO = null;
+  try {
+    RE_EMOJI_INIZIO = new RegExp("^(?:\\p{Extended_Pictographic}|\\p{Regional_Indicator})(?:\\uFE0F|\\u200D|\\p{Extended_Pictographic}|\\p{Emoji_Modifier}|\\p{Regional_Indicator})*\\s*", "u");
+  } catch { /* browser molto vecchio: le emoji restano */ }
+  const senzaEmoji = (t) => (RE_EMOJI_INIZIO ? t.replace(RE_EMOJI_INIZIO, "") : t);
+  const RE_SEPARATORE = /^\s*([-*_])(\s*\1){2,}\s*$/;
+  const RE_TITOLO_FINTO = /^(?:\*\*([^*\n]{2,70}?)\*\*|__([^_\n]{2,70}?)__):?\s*$/;
+  // memo (facoltativo): un oggetto vuoto da ripassare ogni volta, per chi la chiama di continuo con un testo che cresce
+  // (la risposta mentre arriva): si riparte dall'ultima riga vuota gia' vista invece di rifare tutto a ogni fotogramma.
+  window.normalizzaFormato = function (testo, memo) {
+    const tutto = String(testo || "").replace(/\r\n?/g, "\n");
+    let inizio = 0;
+    let prima = ""; // il testo gia' messo in ordine fino all'ultima riga vuota (dal memo)
+    let inCodice = false;
+    let primoLivello = 0; // il livello del primo titolo vero: lui e quelli piu' grandi diventano «##», gli altri «###»
+    let titoliVeri = false;
+    if (memo?.grezzo && tutto.startsWith(memo.grezzo)) {
+      ({ inCodice, primoLivello, titoliVeri } = memo);
+      inizio = memo.grezzo.length;
+      prima = memo.fatto;
+    }
+    const righe = tutto.slice(inizio).split("\n");
+    const fuori = [];
+    let testoPrima = false; // la riga di prima e' testo normale (puo' diventare un titolo sottolineato da --- o ===)
+    let pos = inizio;
+    const ultima = () => (fuori.length ? fuori[fuori.length - 1] : "");
+    for (let k = 0; k < righe.length; k++) {
+      const grezza = righe[k];
+      const finita = k < righe.length - 1;
+      pos += grezza.length + 1;
+      const eraTesto = testoPrima;
+      testoPrima = false;
+      if (/^\s*```/.test(grezza)) {
+        inCodice = !inCodice;
+        fuori.push(grezza.replace(/[ \t]+$/, ""));
+        continue;
+      }
+      if (inCodice) {
+        fuori.push(grezza);
+        continue;
+      }
+      let riga = grezza.replace(/[ \t]+$/, "");
+      // Una riga --- o === subito sotto una riga di testo e' il suo titolo sottolineato; altrimenti e' un separatore,
+      // che si toglie (le parti sono gia' divise dai titoli e dagli spazi).
+      const sottolineato = /^\s*(={2,}|-{2,})\s*$/.exec(riga);
+      const sopra = ultima();
+      if (sottolineato && eraTesto && sopra.trim().length <= 80 && !/[.!?:;,]$/.test(sopra.trim())) {
+        fuori.pop();
+        riga = (sottolineato[1][0] === "=" ? "# " : "## ") + sopra.trim();
+      } else if (RE_SEPARATORE.test(riga) || /^\s*={2,}\s*$/.test(riga)) {
+        riga = "";
+      }
+      if (!riga.trim()) {
+        if ((fuori.length || prima) && ultima() !== "") fuori.push(""); // al massimo una riga vuota, mai in cima
+        // Punto fermo: quello che c'e' prima di una riga vuota finita non cambia piu', qualunque cosa arrivi dopo.
+        if (memo && finita && fuori.length) {
+          prima += fuori.join("\n") + "\n";
+          fuori.length = 0;
+          Object.assign(memo, { grezzo: tutto.slice(0, pos), fatto: prima, inCodice, primoLivello, titoliVeri });
+        }
+        continue;
+      }
+      const titolo = /^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(riga);
+      if (titolo) {
+        const livello = titolo[1].length;
+        if (!primoLivello) primoLivello = livello;
+        titoliVeri = true;
+        const t = senzaEmoji(titolo[2].trim()).replace(/^\*\*(.+)\*\*$/, "$1").replace(/:$/, "");
+        fuori.push((livello <= primoLivello ? "## " : "### ") + (t || titolo[2]));
+        continue;
+      }
+      const finto = RE_TITOLO_FINTO.exec(riga.trim());
+      // (solo a riga finita: mentre arriva, «**Nota** che...» non diventa un titolo per un attimo)
+      if (finto && ultima() === "" && finita && !/[.!?;,]$/.test((finto[1] || finto[2]).trim())) {
+        const t = senzaEmoji((finto[1] || finto[2]).trim()).replace(/:$/, "");
+        fuori.push((titoliVeri ? "### " : "## ") + t);
+        continue;
+      }
+      riga = riga
+        .replace(/^(\s*)[•●▪◦‣∙·]\s*/, "$1- ") // elenchi con i pallini scritti come caratteri
+        .replace(/^(\s*)[*+](\s+)/, "$1-$2")
+        .replace(/^(\s*)(\d+)\)(\s+)/, "$1$2.$3");
+      testoPrima = !/^(\s*([-*+]|\d+\.)\s|>|\s*\|)/.test(riga);
+      fuori.push(riga);
+    }
+    // («prima» finisce col ritorno a capo verso la riga dopo: se dopo non c'e' niente, non serve)
+    return fuori.length ? prima + fuori.join("\n") : prima.slice(0, -1);
+  };
+
   // Versione "da leggere ad alta voce": toglie i simboli della formattazione.
   window.markdownInTesto = function (testo) {
     return testo

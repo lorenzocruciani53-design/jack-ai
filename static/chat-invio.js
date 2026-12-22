@@ -599,20 +599,32 @@ function disegnaTestoInArrivo(vista) {
     corpo.append(vista.stabileEl, vista.codaEl);
     vista.div.appendChild(corpo);
     vista.fine = 0;
+    vista.mostrato = 0;
   }
-  const confine = confineStabile(vista.testo, vista.fine);
+  // Il testo esce a flusso continuo invece che a scatti (un pezzo per volta, come arriva dalla rete): ogni fotogramma
+  // ne mostra un po' di piu' e recupera quello che manca in circa un decimo di secondo. Con «riduci movimento»: subito.
+  const arrivato = vista.testo.length;
+  let mostrato = vista.mostrato || 0;
+  if (MOVIMENTO_RIDOTTO?.matches || arrivato - mostrato <= 3) mostrato = arrivato;
+  else mostrato = Math.min(arrivato, mostrato + Math.max(3, Math.ceil((arrivato - mostrato) / 7)));
+  if (mostrato < arrivato && /[\uD800-\uDBFF]/.test(vista.testo[mostrato - 1] || "")) mostrato++; // emoji intere
+  vista.mostrato = mostrato;
+  // Lo stesso formato con ogni modello AI (markdown.js): titoli, elenchi e spazi messi in ordine prima di disegnare.
+  const grezzo = vista.testo.slice(0, mostrato);
+  const testo = window.normalizzaFormato ? window.normalizzaFormato(grezzo, vista.memoFormato || (vista.memoFormato = {})) : grezzo;
+  const confine = confineStabile(testo, vista.fine);
   if (confine > vista.fine) {
-    vista.stabileEl.appendChild(window.renderizzaMarkdown(vista.testo.slice(vista.fine, confine)));
+    vista.stabileEl.appendChild(window.renderizzaMarkdown(testo.slice(vista.fine, confine)));
     vista.fine = confine;
   }
-  let coda = vista.testo.slice(vista.fine);
+  let coda = testo.slice(vista.fine);
   let aperto = codiceAperto(coda);
   if (codiceAperto.chiusoFino) {
     // Un blocco di codice appena chiuso diventa subito "finito" (colori una volta sola), senza
     // aspettare la riga vuota dopo: altrimenti veniva riformattato tutto a ogni pezzo.
     vista.stabileEl.appendChild(window.renderizzaMarkdown(coda.slice(0, codiceAperto.chiusoFino)));
     vista.fine += codiceAperto.chiusoFino;
-    coda = vista.testo.slice(vista.fine);
+    coda = testo.slice(vista.fine);
     aperto = codiceAperto(coda);
   }
   if (aperto) {
@@ -647,6 +659,28 @@ function disegnaTestoInArrivo(vista) {
     vista.codaEl.replaceChildren(window.renderizzaMarkdown(codaPulita(coda)));
   }
   if (seguiFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight;
+  if (mostrato < vista.testo.length && !vista.pronto) {
+    vista.pronto = true;
+    // Di solito al fotogramma dopo; se i fotogrammi si fermano (browser occupato, prove senza finestra) un timer di
+    // riserva fa andare avanti il testo lo stesso.
+    let fatto = false;
+    const avanti = () => { if (!fatto) { fatto = true; disegnaTestoInArrivo(vista); } };
+    requestAnimationFrame(avanti);
+    setTimeout(avanti, 60);
+  }
+}
+
+// La risposta e' finita ma il testo sta ancora uscendo a flusso (disegnaTestoInArrivo): si aspetta che arrivi in fondo,
+// cosi' la versione definitiva prende il suo posto senza un salto. Al massimo mezzo secondo (anche a scheda nascosta).
+function finisciDiScrivere(vista) {
+  if (!vista?.div || (vista.mostrato || 0) >= vista.testo.length) return Promise.resolve();
+  return new Promise((ok) => {
+    const basta = setTimeout(ok, 500);
+    const guarda = () => {
+      if ((vista.mostrato || 0) >= vista.testo.length) { clearTimeout(basta); ok(); } else requestAnimationFrame(guarda);
+    };
+    requestAnimationFrame(guarda);
+  });
 }
 
 // --- Il messaggio che parte ---------------------------------------------------------------------------------------
@@ -739,7 +773,13 @@ function animaPartenza(riga) {
   const movimento = bollaVolo.animate(
     [{ transform: `translate(${dx}px, ${dy}px) scale(${scala})` }, { transform: "none" }],
     { duration: durata, easing: MOLLA });
-  bollaVolo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "ease-out" });
+  // Parte come il testo che c'era nella casella (senza bolla) e la bolla le cresce intorno mentre vola.
+  const fondo = getComputedStyle(bolla).backgroundColor;
+  bollaVolo.animate([{ opacity: 0.55, backgroundColor: "transparent" }, { opacity: 1, offset: 0.25 },
+    { backgroundColor: fondo, offset: 0.6 }, { opacity: 1, backgroundColor: fondo }], { duration: durata, easing: "ease-out" });
+  // La casella fa un piccolo «tocco», come un tasto premuto.
+  formEl.animate([{ transform: "none" }, { transform: "scale(0.985)", offset: 0.3 }, { transform: "none" }],
+    { duration: 380, easing: "ease-out" });
   const fine = () => {
     messaggiEl.removeEventListener("scroll", segui);
     bolla.style.visibility = "";
@@ -911,7 +951,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     } else if (e.t === "reset") {
       if (window.JACK_VOCE_ATTIVA) window.dispatchEvent(new Event("jack-pezzo-reset"));
       if (vista.riga) vista.riga.remove();
-      vista.riga = vista.div = null; vista.testo = "";
+      vista.riga = vista.div = null; vista.testo = ""; vista.mostrato = 0;
       // I passaggi gia' fatti (ricerche, pagine lette) restano validi: si riparte solo col testo.
       riprendiPensiero(rigaCaricamento);
       rigaCaricamento.hidden = false;
@@ -947,6 +987,10 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       if (esito < 400 && dati.reply === undefined) esito = 502;
     }
     if (lasciata) return;
+    if (esito < 400) {
+      await finisciDiScrivere(vista);
+      if (lasciata) return;
+    }
     restaDoveSei = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight > 120;
     const sopra = messaggiEl.scrollTop;
     if (vista.riga) vista.riga.remove();
