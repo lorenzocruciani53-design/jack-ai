@@ -61,6 +61,9 @@ ver(quote_ai.da_errore("x", "m", 400, "invalid tool schema") == "richiesta" and 
 
 # --- troppo grande
 ver(quote_ai.da_errore("groq", "qwen", 413, "Request too large", None, 40_000) == "troppo_grande", "413 = troppo grande")
+ver(quote_ai.da_errore("mistral", "mistral-medium", 402, "payment required") == "chiave" and not quote_ai.disponibile("mistral", "mistral-large"),
+    "402 (serve un piano a pagamento): tutto il servizio riposa, non si riprova a ogni messaggio")
+ver(quote_ai.a_riposo("mistral") == quote_ai.SERVE_PAGARE, "e in Gestione si legge il motivo", quote_ai.a_riposo("mistral"))
 ver(not quote_ai.disponibile("groq", "qwen", 40_000) and not quote_ai.disponibile("groq", "qwen", 50_000)
     and quote_ai.disponibile("groq", "qwen", 5_000), "le richieste grandi no, quelle piccole si'")
 ORA[0] += quote_ai.RICORDA_TROPPO_GRANDE + 1

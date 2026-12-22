@@ -21,6 +21,8 @@ RIPOSO_MINUTO = 60          # quota del minuto finita, senza indicazioni dal ser
 RIPOSO_SERVER = 60          # errore del server (5xx)
 RIPOSO_GUASTO = 30 * 60     # modello guasto o sparito: si riprova tra mezz'ora
 RIPOSO_MASSIMO = 26 * 3600  # nessuna attesa piu' lunga di cosi', qualunque cosa dica il servizio
+RIPOSO_PAGAMENTO = 6 * 3600   # il servizio vuole un piano a pagamento: si riprova ogni tanto, se intanto e' stato attivato
+SERVE_PAGARE = "serve un piano a pagamento"
 RICORDA_TROPPO_GRANDE = 3600  # per un'ora le richieste grandi non vanno a quel modello
 
 _riposa: dict[tuple[str, str], tuple[float, str]] = {}   # (servizio, modello o "*") -> (fino a, perche')
@@ -191,6 +193,11 @@ def da_errore(servizio: str, modello: str | None, stato: int, testo: str = "", i
             return "giorno"
         riposa(servizio, modello, attesa or RIPOSO_MINUTO, "troppe richieste")
         return "minuto"
+    if stato == 402:
+        # Da dicembre 2026 le chiavi gratuite di Mistral rispondono cosi'. Senza riposo si riprovava a ogni messaggio, e la
+        # Gestione contava ancora le sue risposte (uso_gratis). OpenRouter lo dice col credito in rosso: basta ricaricare.
+        riposa(servizio, None, RIPOSO_GUASTO if servizio == "openrouter" else RIPOSO_PAGAMENTO, SERVE_PAGARE)
+        return "chiave"
     if stato in (401, 403):
         riposa(servizio, None, RIPOSO_GUASTO, "chiave rifiutata")
         return "chiave"

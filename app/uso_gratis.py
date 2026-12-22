@@ -55,7 +55,8 @@ def capacita() -> dict:
         voci["groq"] = RISERVE_AL_GIORNO["groq"]
     if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
         voci["cloudflare"] = RISERVE_AL_GIORNO["cloudflare"]
-    return voci
+    # Chi ha risposto «serve un piano a pagamento» non regge nessuno: il conto deve dire la verita'.
+    return {s: n for s, n in voci.items() if quote_ai.a_riposo(s) != quote_ai.SERVE_PAGARE}
 
 
 def _oggi() -> str:

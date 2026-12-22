@@ -70,5 +70,13 @@ piani_prima = os.environ.get("PIANI_ASSEGNATI")
 preferenze.aggiorna_interni("p1", lambda d: d.__setitem__("_crediti", {"giorno": uso_gratis._oggi(), "piano": "plus"}))
 ver(uso_gratis.stato()["attivi_oggi"] == 3, "chi ha un piano non conta tra i Gratis")
 
+config.MISTRAL_API_KEY = "x"
+con_mistral = uso_gratis.stato()["richieste_al_giorno"]
+quote_ai.da_errore("mistral", "mistral-medium", 402, "payment required")
+ver(con_mistral - uso_gratis.stato()["richieste_al_giorno"] == uso_gratis.RISERVE_AL_GIORNO["mistral"],
+    "un servizio che vuole un piano a pagamento non conta piu' tra le risposte gratuite", uso_gratis.stato())
+quote_ai.azzera()
+config.MISTRAL_API_KEY = ""
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
