@@ -9,6 +9,7 @@ Niente AI ne' servizi veri: tutte le chiavi vuote prima di importare app."""
 import asyncio
 import os
 import pathlib
+import re
 import sys
 
 RADICE = pathlib.Path(__file__).resolve().parent.parent
@@ -131,7 +132,9 @@ try:
     ]
     for q, r in GIUSTE:
         detto, n = chat(q, r)
-        chk(f"arriva intera, al primo colpo: «{q[:46]}»", detto.strip() == r.strip() and n == 1, (n, detto[:160]))
+        # Una riga «Ecco la mail:» in cima non arriva piu', con nessuna AI (formato.uniforma): il testo pronto si', tutto.
+        intera = re.sub(r"\AEcco [^\n]{0,90}:\n\n", "", r)
+        chk(f"arriva intera, al primo colpo: «{q[:46]}»", detto.strip() == intera.strip() and n == 1, (n, detto[:160]))
     detto, n = chat("aggiungi il latte", "Fatto! Ecco la lista aggiornata:\n- pane\n- uova\n- latte", LISTA)
     chk("la lista di prima, aggiornata", "latte" in detto and n == 1, (n, detto))
 
