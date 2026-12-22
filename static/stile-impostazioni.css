@@ -53,10 +53,10 @@ body.imp-aperte { overflow: hidden; }
 .imp-riga { display: flex; align-items: center; gap: 16px; min-height: 54px; padding: 12px 16px; color: inherit; text-decoration: none; }
 .imp-riga + .imp-riga, .imp-scheda > * + * { border-top: 1px solid var(--bordo); }
 .imp-colonna { flex-direction: column; align-items: stretch; gap: 10px; }
-.imp-riga.imp-due { display: grid; gap: 12px; }
+.imp-riga.imp-due { display: grid; gap: 12px; align-items: end; }
 .imp-testo { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .imp-titolo { font-weight: 500; }
-.imp-descr { font-size: 0.84em; line-height: 1.45; color: var(--muto); }
+.imp-descr { font-size: 0.84em; line-height: 1.45; color: var(--muto); overflow-wrap: anywhere; }
 .imp-tocca { width: 100%; border: none; background: none; font: inherit; text-align: left; cursor: pointer; }
 .imp-tocca:hover { background: var(--bg-tenue); }
 .imp-pericolo .imp-titolo { color: var(--pericolo); }
@@ -388,10 +388,12 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 
 .imp-segmenti { display: flex; gap: 3px; padding: 3px; border-radius: 11px; background: var(--bg-tenue); }
 .imp-segmenti button {
-  flex: 1; padding: 7px 8px; border: none; border-radius: 8px; background: none; color: var(--muto);
+  flex: 1 1 auto; min-width: 0; padding: 7px 8px; border: none; border-radius: 8px; background: none; color: var(--muto);
   font: inherit; font-size: 0.9em; cursor: pointer; white-space: nowrap;
 }
 .imp-segmenti button.scelto { background: var(--bg-scelto); color: var(--testo); font-weight: 600; box-shadow: var(--ombra-piccola); }
+
+@media (max-width: 380px) { .imp-segmenti button { padding: 8px 4px; font-size: 0.84em; } }
 
 .imp-tondi { display: flex; flex-wrap: wrap; gap: 10px; }
 .imp-tondo {
@@ -436,6 +438,8 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 }
 .imp-avatar-piu .icona { width: 12px; height: 12px; stroke-width: 2.4; }
 .imp-profilo-nome { font-size: 1.2em; font-weight: 650; }
+.imp-profilo > div { min-width: 0; }
+.imp-profilo :is(.imp-profilo-nome, .imp-profilo-sotto) { overflow: hidden; text-overflow: ellipsis; }
 .imp-profilo-sotto { color: var(--muto); font-size: 0.9em; }
 .imp-link { padding: 0; border: none; background: none; color: var(--muto); font: inherit; font-size: 0.85em; text-decoration: underline; cursor: pointer; }
 
@@ -483,6 +487,12 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .imp-domanda p { margin: 0; padding: 0 16px 14px; color: var(--muto); font-size: 0.9em; line-height: 1.55; }
 .imp-versione { margin: 6px 0 0; text-align: center; font-size: 0.78em; color: var(--muto); }
 .imp-caricamento { padding: 24px; color: var(--muto); font-size: 0.9em; text-align: center; }
+/* Prima dei dati: la forma delle righe, che respira piano (solo opacita': non pesa) */
+.imp-scheletro { display: flex; flex-direction: column; gap: 12px; padding: 18px 16px; animation: scheletro 0.9s ease-in-out 0.12s infinite alternate; }
+.imp-scheletro i { display: block; width: 86%; height: 12px; border-radius: 6px; background: var(--traccia); }
+.imp-scheletro i:nth-child(2) { width: 62%; }
+.imp-scheletro i:nth-child(3) { width: 38%; }
+@keyframes scheletro { from { opacity: 0.45; } to { opacity: 1; } }
 
 /* Voci in griglia e numeri dell'utilizzo */
 .imp-voci { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -595,7 +605,9 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .conf-carta { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 14px 16px; border-radius: 14px; }
 .conf-carta:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .conf-carta span:last-child { font-size: 0.84em; color: var(--muto); }
-.conf-emoji { margin-bottom: 4px; font-size: 1.35em; }
+.conf-carta .conf-icona { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 8px; border-radius: 12px; background: var(--bg-tenue); color: var(--testo); font-size: 1em; }
+.conf-icona .icona { width: 19px; height: 19px; }
+.conf-carta.scelta .conf-icona { background: var(--testo); color: var(--bg); }
 .conf-carta:hover, .conf-opzione:hover, .conf-tema:hover, .conf-esempio:hover { border-color: var(--bordo-forte); background: var(--bg-tenue); }
 .conf-carta.scelta, .conf-opzione.scelta, .conf-tema.scelta { border-color: var(--testo); box-shadow: inset 0 0 0 1px var(--testo); background: var(--bg-card); }
 .conf-etichetta { margin: 4px 2px 8px; font-size: 0.82em; font-weight: 600; color: var(--muto); }
@@ -617,7 +629,9 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
 .conf-esempio { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; }
 .conf-freccia { color: var(--muto); }
 .conf-scheda.conf-ultimo .conf-corpo { text-align: center; }
-.conf-festa { margin-bottom: 8px; font-size: 2.4em; }
+.conf-benvenuto { display: block; margin: 0 auto 18px; border-radius: 24%; }
+html[data-tema="scuro"] .conf-benvenuto { box-shadow: 0 0 0 1px var(--bordo-forte); }
+.conf-scheda.conf-ultimo .conf-testa { visibility: hidden; } /* il logo e' gia' qui sotto, grande */
 @media (max-width: 560px) {
   .conf { padding: calc(16px + env(safe-area-inset-top)) 18px calc(16px + env(safe-area-inset-bottom)); place-items: stretch; }
   .conf-scheda { max-height: none; height: 100%; }

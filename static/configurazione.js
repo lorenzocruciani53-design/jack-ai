@@ -7,12 +7,13 @@
 (function () {
   "use strict";
 
+  const disegno = (corpo) => `<svg viewBox="0 0 24 24" class="icona" aria-hidden="true">${corpo}</svg>`;
   const USI = [
-    ["studio", "📚", "Studio", "Capire, ripassare, esercitarsi"],
-    ["lavoro", "💼", "Lavoro", "Email, documenti, organizzazione"],
-    ["scrittura", "✍️", "Scrittura", "Testi, post, storie"],
-    ["programmazione", "💻", "Programmazione", "Codice ed errori"],
-    ["quotidiano", "☀️", "Tutti i giorni", "Ricette, viaggi, consigli"],
+    ["studio", disegno('<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.6V16c1.5 1.5 3.5 2.2 5.5 2.2s4-.7 5.5-2.2v-4.4M21.5 9.5v5"/>'), "Studio", "Capire, ripassare, esercitarsi"],
+    ["lavoro", disegno('<rect x="3" y="7.5" width="18" height="12.5" rx="2.5"/><path d="M8.5 7.5V6A2 2 0 0 1 10.5 4h3a2 2 0 0 1 2 2v1.5M3 12.5h18"/>'), "Lavoro", "Email, documenti, organizzazione"],
+    ["scrittura", disegno('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'), "Scrittura", "Testi, post, storie"],
+    ["programmazione", disegno('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/>'), "Programmazione", "Codice ed errori"],
+    ["quotidiano", disegno('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'), "Tutti i giorni", "Ricette, viaggi, consigli"],
   ];
   const LUNGHEZZE = [
     ["breve", "Brevi", "Vado dritto al punto."],
@@ -128,14 +129,14 @@
     // --- 2. a cosa serve
     function passoUsi() {
       return [titolo("Per cosa userai Jack?", "Scegli quanto vuoi: Jack ne terrà conto nei consigli e negli esempi."),
-        h("div", { class: "conf-griglia" }, USI.map(([id, emoji, nome, descr]) => h("button", {
+        h("div", { class: "conf-griglia" }, USI.map(([id, icona, nome, descr]) => h("button", {
           type: "button", class: "conf-carta" + (scelte.usi.has(id) ? " scelta" : ""), "aria-pressed": String(scelte.usi.has(id)),
           onclick: (e) => {
             if (scelte.usi.has(id)) scelte.usi.delete(id); else scelte.usi.add(id);
             e.currentTarget.classList.toggle("scelta", scelte.usi.has(id));
             e.currentTarget.setAttribute("aria-pressed", String(scelte.usi.has(id)));
           },
-        }, h("span", { class: "conf-emoji" }, emoji), h("strong", {}, nome), h("span", {}, descr))))];
+        }, h("span", { class: "conf-icona", html: icona }), h("strong", {}, nome), h("span", {}, descr))))];
     }
 
     // --- 3. risposte
@@ -194,7 +195,7 @@
       const nome = scelte.nome.trim();
       const esempi = [];
       for (const u of [...scelte.usi, "quotidiano", "studio", "lavoro"]) for (const e of ESEMPI[u] || []) if (!esempi.includes(e)) esempi.push(e);
-      return [h("div", { class: "conf-festa", "aria-hidden": "true" }, "✨"),
+      return [h("img", { class: "conf-benvenuto", src: "/static/icons/jack-logo.webp", alt: "", width: 72, height: 72 }),
         // Due frasi, due pezzi di testo: unite in una sola il traduttore della pagina non le riconosceva
         // (e chi ha Jack in un'altra lingua leggeva il benvenuto in italiano).
         titolo(nome ? `Ciao ${nome}, Jack è pronto!` : "Jack è pronto!",
@@ -207,13 +208,14 @@
 
     const PASSI = [passoNome, passoUsi, passoRisposte, passoAspetto, passoBenvenuto];
 
-    async function avanza() {
-      avanti.disabled = true;
-      try {
-        if (passo === 0) await salva({ nome_preferito: scelte.nome.trim().slice(0, 40), ...(scelte.foto ? { foto_profilo: scelte.foto } : {}) });
-        if (passo === 1) await salva({ usi: [...scelte.usi] });
-        if (passo === 2) await salva({ stile_risposte: scelte.stile, tono: scelte.tono });
-      } finally { avanti.disabled = false; }
+    // Si va avanti subito e si salva intanto (prima ogni «Avanti» aspettava il server); alla fine si aspetta che sia
+    // arrivato tutto, perche' il primo messaggio di Jack usa queste scelte.
+    let salvataggi = Promise.resolve();
+    const inFila = (campi) => { salvataggi = salvataggi.then(() => salva(campi)); };
+    function avanza() {
+      if (passo === 0) inFila({ nome_preferito: scelte.nome.trim().slice(0, 40), ...(scelte.foto ? { foto_profilo: scelte.foto } : {}) });
+      if (passo === 1) inFila({ usi: [...scelte.usi] });
+      if (passo === 2) inFila({ stile_risposte: scelte.stile, tono: scelte.tono });
       if (passo === PASSI.length - 1) return fine();
       vai(passo + 1);
     }
@@ -240,6 +242,7 @@
       avanti.disabled = true;
       let idChat = null;
       try {
+        await salvataggi;
         const r = await fetch("/api/configurazione/fatta", { method: "POST" });
         if (r.ok) idChat = (await r.json()).conversazione;
       } catch { /* si entra comunque */ }

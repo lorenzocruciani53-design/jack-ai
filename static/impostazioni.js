@@ -334,7 +334,8 @@
       return btn;
     },
 
-    caricamento() { return h("div", { class: "imp-caricamento" }, "Un attimo…"); },
+    // Mentre i dati arrivano: tre righe chiare al posto del testo, cosi' la pagina ha gia' la sua forma.
+    caricamento() { return h("div", { class: "imp-caricamento imp-scheletro", role: "status", "aria-label": "Un attimo…" }, h("i"), h("i"), h("i")); },
     errore(testo, riprova) {
       return h("div", { class: "imp-caricamento" }, h("p", {}, testo), riprova && ui.bottone("Riprova", riprova));
     },
@@ -342,7 +343,7 @@
 
   // Mostra "Un attimo…" solo se i dati tardano, poi disegna (se la sezione e' ancora aperta).
   async function conDati(el, viva, carica, disegna) {
-    const attesa = ui.caricamento();
+    const attesa = h("div", {}, [0, 1, 2].map(() => h("section", { class: "imp-gruppo" }, h("div", { class: "imp-scheda" }, ui.caricamento()))));
     const timer = setTimeout(() => el.append(attesa), 150);
     const dati = await carica();
     clearTimeout(timer);
@@ -354,6 +355,26 @@
     }
     disegna(dati);
   }
+
+  // Le sezioni con dati gia' letti si aprono subito, senza aspettare il server; poi si chiedono quelli nuovi e si
+  // ridisegna solo se e' cambiato qualcosa (mai mentre stai scrivendo in un campo).
+  async function subitoEPoi(el, viva, pronti, carica, disegna) {
+    if (pronti == null) return conDati(el, viva, carica, disegna);
+    const prima = JSON.stringify(pronti);
+    disegna(pronti);
+    const nuovi = await carica();
+    if (nuovi == null || !viva() || JSON.stringify(nuovi) === prima) return;
+    const fuoco = document.activeElement;
+    if (el.contains(fuoco) && /^(INPUT|TEXTAREA)$/.test(fuoco.tagName)) return;
+    const scorso = el.scrollTop;
+    el.classList.add("senza-entrata"); // e' la stessa pagina: niente animazione d'ingresso una seconda volta
+    el.replaceChildren();
+    disegna(nuovi);
+    el.scrollTop = scorso;
+    setTimeout(() => el.classList.remove("senza-entrata"), 500);
+  }
+  // L'account com'e' adesso, senza chiederlo: quello letto qui o, la prima volta, quello dell'avvio della pagina.
+  const accountPronto = () => (account.username ? account : statoAccount.username ? statoAccount : null);
 
   // Finestrella sopra le impostazioni. Ritorna la funzione che la chiude.
   function foglio(titolo, ...contenuto) {
@@ -469,7 +490,7 @@
 
   // ================================================================ Account
   function sezioneAccount(el, viva) {
-    conDati(el, viva, async () => {
+    subitoEPoi(el, viva, preferenze.dati && accountPronto(), async () => {
       const [p, a] = await Promise.all([preferenze.carica(), caricaAccount()]);
       return p && a ? a : null;
     }, (a) => {
@@ -1283,7 +1304,12 @@
         avviso(e.esito === "fatto" ? `${e.nome || "App"} collegato${e.account ? ": " + e.account : ""}.` : (e.messaggio || "Collegamento non riuscito."), 6000);
         if (e.esito === "fatto") evidenzia = { servizio: e.servizio, account: e.account || "" };
       }
-      const ricarica = async () => { const x = await chiama("/api/connettori"); if (x.ok && viva()) { el.replaceChildren(); disegna(x.dati); } };
+      const ricarica = async () => {
+        const x = await chiama("/api/connettori");
+        if (!x.ok) return;
+        ultime.set("/api/connettori", { ...x, dati: { ...x.dati, esito: null } });
+        if (viva()) { el.replaceChildren(); disegna(x.dati); }
+      };
       const catalogo = dati.catalogo || [];
       const collegati = dati.collegati || [];
       const alexa = dati.alexa || {};
@@ -1497,7 +1523,13 @@
         }
       }
     };
-    conDati(el, viva, async () => { const r = await chiama("/api/connettori"); return r.ok ? r.dati : null; }, disegna);
+    // L'esito di un collegamento si dice una volta sola: nella copia pronta per la prossima apertura non c'e'.
+    subitoEPoi(el, viva, ultime.get("/api/connettori")?.dati, async () => {
+      const r = await leggi("/api/connettori");
+      if (!r.ok) return null;
+      ultime.set("/api/connettori", { ...r, dati: { ...r.dati, esito: null } });
+      return r.dati;
+    }, disegna);
   }
 
   function sezioneNotifiche(el, viva) {
@@ -1750,14 +1782,13 @@
       await impostaOCambiaPin();
       btnPin.textContent = statoPin.impostato ? "Cambia" : "Imposta";
     });
-    caricaAccount().then((a) => {
-      if (!viva()) return;
-      el.prepend(ui.gruppo("Sicurezza", [
-        duePassaggi(a || {}),
-        ui.riga("PIN per chat e progetti", "Protegge quelli che blocchi, su tutti i dispositivi.", btnPin),
-      ]));
-    });
-    el.append(gruppoDispositivi(viva), gruppoDati());
+    // Il primo gruppo c'e' subito: prima arrivava dopo il server e spingeva giu' tutto il resto.
+    const a = accountPronto() || {};
+    el.append(ui.gruppo("Sicurezza", [
+      duePassaggi(a),
+      ui.riga("PIN per chat e progetti", "Protegge quelli che blocchi, su tutti i dispositivi.", btnPin),
+    ]), gruppoDispositivi(viva), gruppoDati());
+    caricaAccount().then((x) => { if (x && x !== a) a.ha_password = x.ha_password; });
   }
 
   // Verifica in due passaggi: oltre alla password, il codice di un'app come Google Authenticator.
@@ -2555,7 +2586,7 @@
   }
 
   function sezioneAbbonamento(el, viva) {
-    conDati(el, viva, caricaAccount, (a) => {
+    subitoEPoi(el, viva, accountPronto(), caricaAccount, (a) => {
       const piano = a.piano || "gratis";
       const prova = provaAttiva(a);
       const puoProvare = !a.prova && piano === "gratis" && !a.amministratore;
@@ -3172,9 +3203,9 @@
   // ================================================================ Gestione (solo chi gestisce Jack)
   // Numeri, utenti (cerca, scheda, azioni d'aiuto con conferma e registro), segnalazioni e stato del server.
   // Team (app/team.py): il lavoro con soci o dipendenti si fa nella pagina /team; qui si entra.
-  function sezioneTeam(el) {
-    Promise.all([chiama("/api/team"), account.username ? account : caricaAccount()]).then(([r, a]) => {
-      a = a || {};
+  function sezioneTeam(el, viva) {
+    subitoEPoi(el, viva, ultime.get("/api/team"), () => leggi("/api/team"), (r) => {
+      const a = accountPronto() || {};
       const t = r.ok ? r.dati.team : null;
       const invito = !t && r.ok ? (r.dati.inviti || [])[0] : null;
       el.replaceChildren(ui.gruppo("", [ui.colonna(t ? t.nome : invito ? `Invito nel Team «${invito.nome_team}»` : "Jack Team",
@@ -3428,6 +3459,10 @@
     h("span", { class: "imp-voce-valore" }),
     h("span", { class: "imp-voce-chevron", html: IC.freccia })));
   const voceNav = (id) => vociNav.find((v) => v.dataset.sezione === id);
+  // Passando (o appoggiando il dito) su queste voci i loro dati partono prima del clic: la pagina si apre gia' piena.
+  for (const [id, url] of [["connettori", "/api/connettori"], ["team", "/api/team"]]) {
+    for (const ev of ["pointerenter", "pointerdown"]) voceNav(id).addEventListener(ev, () => { if (!ultime.has(url)) leggi(url); });
+  }
   const senzaGruppo = SEZIONI.map((s) => s.id).filter((id) => !GRUPPI_NAV.flat().includes(id));
   nav.append(...[...GRUPPI_NAV, senzaGruppo].filter((g) => g.length).map((g) => h("div", { class: "imp-nav-gruppo" }, g.map(voceNav))));
   function aggiornaNav() {
