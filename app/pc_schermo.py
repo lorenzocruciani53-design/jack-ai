@@ -441,7 +441,9 @@ def _geometria() -> tuple[int, int, int, int]:
 
 def _su_uno_schermo(x: int, y: int) -> bool:
     """Quel punto esiste ancora (non e' su un monitor staccato dopo la foto)?"""
-    if not WINDOWS or mac.SU_MAC:
+    if mac.SU_MAC:
+        return mac.su_uno_schermo(x, y)
+    if not WINDOWS:
         return True
     import ctypes
     from ctypes import wintypes

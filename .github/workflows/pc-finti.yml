@@ -40,6 +40,7 @@ jobs:
           python -X utf8 -u scripts/pc_finti/schermi_win.py installa "$env:RUNNER_TEMP\monitor" 2>&1 | Tee-Object uscita/monitor.txt
           if ($LASTEXITCODE) { throw 'il secondo monitor non si attacca' }
       - name: Jack al lavoro
+        timeout-minutes: 20
         shell: bash
         run: |
           mkdir -p uscita; set -o pipefail
@@ -62,6 +63,7 @@ jobs:
       - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Cocoa websockets==15.0.1 cryptography
       - run: clang -framework Cocoa -framework CoreGraphics -Wl,-undefined,dynamic_lookup scripts/pc_finti/schermo_mac.m -o scripts/pc_finti/schermo_mac
       - name: Jack al lavoro
+        timeout-minutes: 20
         shell: bash
         run: |
           mkdir -p uscita; set -o pipefail

@@ -143,6 +143,16 @@ def posizione() -> tuple[int, int]:
     return 0, 0
 
 
+def su_uno_schermo(x: float, y: float) -> bool:
+    """Quel punto sta su un monitor ancora attaccato? True anche quando non si puo' sapere."""
+    Q = _quartz()
+    try:
+        errore, _quali, quanti = Q.CGGetDisplaysWithPoint((float(x), float(y)), 8, None, None)
+        return bool(errore or quanti)
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def _evento_mouse(tipo: str, x: float, y: float, bottone: str = "left", clic: int = 1) -> None:
     Q = _quartz()
     b = _BOTTONI.get(bottone, 0)

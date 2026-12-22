@@ -99,13 +99,13 @@ def installa(cartella):
 <global><g_refresh_rate>60</g_refresh_rate></global><resolutions>""" + "".join(
         f"<resolution><width>{w}</width><height>{h}</height><refresh_rate>60</refresh_rate></resolution>"
         for w, h in ((1280, 800), (1920, 1080), (2560, 1440), (3840, 2160))) + "</resolutions></vdd_settings>", "utf-8")
-    print(subprocess.run(["powershell", "-NoProfile", "-Command",
+    print(subprocess.run(["pwsh", "-NoProfile", "-Command",
                           f"$c=(Get-AuthenticodeSignature '{cat}'); $c.Status; $c.SignerCertificate.Subject; "
                           "$s=New-Object Security.Cryptography.X509Certificates.X509Store('TrustedPublisher','LocalMachine'); "
                           "$s.Open('ReadWrite'); $s.Add($c.SignerCertificate); $s.Close()"], capture_output=True, text=True))
     testo = inf.read_bytes()
     testo = testo.decode("utf-16" if testo[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "replace")
-    hw = next(p.strip() for r in testo.splitlines() if "root\\" in r.lower() and "=" in r for p in r.split(",") if "root\\" in p.lower())
+    hw = next(p.split(";")[0].strip() for r in testo.splitlines() if "root\\" in r.lower() and "=" in r for p in r.split(",") if "root\\" in p.lower())
     print("dispositivo", hw)
     s, n = C.WinDLL("setupapi", use_last_error=True), C.WinDLL("newdev", use_last_error=True)
 
