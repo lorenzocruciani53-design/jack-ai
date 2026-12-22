@@ -122,6 +122,34 @@
     r.ondataavailable = r.onstop = r.onerror = r.onstart = null;
     try { if (r.state !== "inactive") r.stop(); } catch { /* gia' fermo */ }
   }
+  // Il formato che questo browser sa registrare (su iPhone mp4).
+  const tipoRegistrazione = () => ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || "";
+
+  // --- Parlare sopra a Jack: l'inizio della frase non si perde --------------------------------------------------------
+  // Chi controlla se interrompi Jack (voce.js) accende questo registratore al primo suono forte, sul microfono che gia'
+  // ascolta. Quando e' sicuro che sei tu (circa 0,3 s dopo), avvia({ anticipo }) continua con lo stesso microfono e la
+  // stessa registrazione. Prima il microfono si chiudeva e se ne apriva un altro, e si perdeva da mezzo secondo a quasi
+  // un secondo di quello che dicevi («ciao Jack, aspetta» diventava «aspetta»). Se era solo un rumore, butta() lo ferma
+  // e al server non va niente.
+  function anticipa(flusso) {
+    if (!flusso || !vivo(flusso) || !window.MediaRecorder) return null;
+    const tipo = tipoRegistrazione();
+    let r;
+    try { r = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined); } catch { return null; }
+    const preso = { flusso, registratore: r, pezzi: [], tipo, partito: 0, butta() { scarta(preso.registratore); preso.registratore = null; } };
+    r.ondataavailable = (e) => { if (e.data?.size) preso.pezzi.push(e.data); };
+    r.onstart = () => { preso.partito = performance.now(); };
+    r.onerror = () => preso.butta(); // l'ascolto, se arriva, ne fa partire uno suo sullo stesso microfono
+    try { r.start(250); } catch { return null; }
+    return preso;
+  }
+  // Il microfono passato all'ascolto che poi non e' partito (muto, app in sfondo): via la registrazione, e si chiude il
+  // microfono, se non e' quello tenuto aperto per la chiamata.
+  function molla(preso) {
+    if (!preso) return;
+    preso.butta?.();
+    if (preso.flusso && preso.flusso !== tenuto?.flusso) chiudiFlusso(preso.flusso);
+  }
 
   // --- Il Filo: la tua voce -----------------------------------------------------------------------------------------
   // Una linea sottile nel colore del testo che scorre da destra a sinistra: dritta nel silenzio, vibra quando parli.
@@ -294,6 +322,8 @@
   //   dispositivo, lingua, tieni (il microfono resta aperto: in chiamata);
   //   registra: true -> niente trascrizione, si chiama fine({ blob, tipo, durata (secondi), livelli (da 0 a 1, uno ogni
   //   70 ms), parlato }): e' il vocale;
+  //   anticipo: da anticipa(), oppure { flusso }: un microfono gia' aperto (e magari gia' in registrazione) da usare
+  //   invece di aprirne uno nuovo; avvia() lo prende in carico: lo chiude, o lo lascia alla chiamata se e' quello tenuto;
   //   pronto(): la registrazione e' partita davvero (MediaRecorder onstart). Il bip e «Ti ascolto…» vanno messi li';
   //   silenzio(frazione) oppure anello(frazione), se silenzio e' una funzione (e allora la pausa in ms va in «pausa»):
   //   0 mentre parli, poi sale fino a 1 quando l'ascolto sta per chiudersi;
@@ -304,6 +334,7 @@
     // Il motore audio riparte adesso, dentro il tocco che ha avviato l'ascolto (su iPhone dopo non si potrebbe).
     try { audio(); } catch { /* senza audio si registra lo stesso */ }
     const registra = !!opzioni.registra;
+    const preso = opzioni.anticipo || null; // il microfono di chi ti sentiva parlare sopra a Jack (anticipa)
     const { dispositivo = "", lingua = "auto", tieni = false, parole, pronto = () => {}, livello = () => {}, chiuso = () => {}, fine = () => {}, errore = () => {} } = opzioni;
     const silenzio = typeof opzioni.silenzio === "number" ? opzioni.silenzio : typeof opzioni.pausa === "number" ? opzioni.pausa : registra ? Infinity : 1300;
     const quasiFine = [opzioni.silenzio, opzioni.anello].find((f) => typeof f === "function") || null;
@@ -621,12 +652,22 @@
     window.dispatchEvent(new CustomEvent("jack-microfono", { detail: true })); // chi aspetta «Ehi Jack» si fa da parte
 
     (async () => {
+      // Il microfono gia' aperto di chi ti sentiva parlare sopra a Jack: niente attesa. In chiamata, se non ce n'e' ancora
+      // uno tenuto, diventa quello della chiamata. Un microfono scelto a mano (dispositivo) se ne apre sempre uno suo.
+      const usaPreso = !!preso?.flusso && vivo(preso.flusso) && !dispositivo && (!tieni || !tenuto || preso.flusso === tenuto.flusso);
       try {
-        if (tieni && tenuto && tenuto.dispositivo === dispositivo && vivo(tenuto.flusso)) flusso = tenuto.flusso;
-        else {
-          if (tenuto) { chiudiFlusso(tenuto.flusso); tenuto = null; }
-          flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(dispositivo ? { deviceId: { ideal: dispositivo } } : {}) } });
-          if (tieni) tenuto = { flusso, dispositivo };
+        if (usaPreso) {
+          await null; // come col microfono nuovo: avvia() torna prima di qualsiasi avviso
+          flusso = preso.flusso;
+          if (tieni && !tenuto) tenuto = { flusso, dispositivo };
+        } else {
+          molla(preso);
+          if (tieni && tenuto && tenuto.dispositivo === dispositivo && vivo(tenuto.flusso)) flusso = tenuto.flusso;
+          else {
+            if (tenuto) { chiudiFlusso(tenuto.flusso); tenuto = null; }
+            flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(dispositivo ? { deviceId: { ideal: dispositivo } } : {}) } });
+            if (tieni) tenuto = { flusso, dispositivo };
+          }
         }
       } catch (e) {
         // Anche qui il microfono si dichiara libero: «Ehi Jack» non resta spento.
@@ -636,17 +677,29 @@
         return;
       }
       if (annullato || finito) {
+        if (usaPreso) preso.butta?.();
         if (flusso !== tenuto?.flusso) chiudiFlusso(flusso);
         termina();
         return;
       }
-      tipo = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || "";
-      try {
-        registratore = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined);
-      } catch {
-        chiudiMicrofono(true);
-        daiErrore("Questo dispositivo non riesce a registrare l'audio.");
-        return;
+      // Registrava gia' (l'inizio di quello che hai detto sopra a Jack): si continua con quello, coi suoi pezzi.
+      const giaInCorso = usaPreso && preso.registratore?.state === "recording";
+      const partito = giaInCorso ? preso.partito : 0;
+      if (giaInCorso) {
+        registratore = preso.registratore;
+        preso.registratore = null; // adesso e' di questo ascolto: un butta() rimasto in giro non lo ferma
+        pezzi = preso.pezzi;
+        tipo = preso.tipo || ""; // quello di sempre (in chiamata i registratori dei giri dopo si fanno con questo)
+      } else {
+        if (usaPreso) preso.butta?.();
+        tipo = tipoRegistrazione();
+        try {
+          registratore = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined);
+        } catch {
+          chiudiMicrofono(true);
+          daiErrore("Questo dispositivo non riesce a registrare l'audio.");
+          return;
+        }
       }
       try {
         const c = audio();
@@ -673,6 +726,11 @@
 
       tAvvio = performance.now();
       controllo = setInterval(controlla, OGNI);
+      if (giaInCorso) {
+        // Registra da quando hai cominciato a parlare: pronto subito (se non era ancora partito, lo dira' onstart).
+        if (partito) segnaPronto(partito);
+        return;
+      }
       try {
         registratore.start(250);
       } catch {
@@ -686,5 +744,6 @@
 
   // contesto(): il motore audio condiviso se c'e' gia', senza crearlo ne' svegliarlo (audio.js ne legge il ritardo
   // dell'uscita, per far andare la Sfera e il karaoke insieme a quello che si sente davvero).
-  window.JackAscolto = { avvia, suono, onde, sblocca: audio, contesto: () => contesto, rilascia, flussoTenuto };
+  // anticipa(flusso) e molla(anticipo): l'inizio della frase quando parli sopra a Jack (voce.js).
+  window.JackAscolto = { avvia, suono, onde, sblocca: audio, contesto: () => contesto, rilascia, flussoTenuto, anticipa, molla };
 })();

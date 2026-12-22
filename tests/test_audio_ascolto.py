@@ -4,6 +4,8 @@
 - B3: un picco su un solo controllo non e' voce, 3 controlli su 8 si'; il bip dei primi 250 ms non conta;
 - B2: in chiamata (tieni), scaduta l'attesa, si ricomincia in silenzio: niente bip, niente trascrizioni, e al server va
   solo l'audio del giro in cui hai parlato;
+- conv-b20: parlando sopra a Jack anticipa() registra gia' dal primo suono forte, e avvia({ anticipo }) continua con
+  quella registrazione e quel microfono: nessun microfono nuovo, e al server va anche l'inizio della frase;
 - un rumore costante (TV) non tiene aperto l'ascolto per sempre, e ogni frase ha un tetto;
 - la coda di 320 ms dopo uno stop a mano, annulla subito; gli errori del microfono detti giusti; se il server non
   risponde valgono solo le parole sicure del browser; il vocale (registra); l'anello del silenzio; il Filo.
@@ -34,8 +36,9 @@ ver("async function trascrivi(pezzi, tipo, lingua = \"auto\")" in ASCOLTO, "tras
 ver('it: "it-IT"' in ASCOLTO and 'bn: "bn-BD"' in ASCOLTO, "le lingue del riconoscimento (test_interprete)")
 ver("window.LOCALE_APP" in ASCOLTO, "dettatura-b12: in automatico il riconoscimento segue la lingua di Jack")
 ver("window.JackAudio?.ferma?.()" in ASCOLTO, "B14: l'ascolto ferma la voce di Jack")
-ver("window.JackAscolto = { avvia, suono, onde, sblocca: audio, contesto: () => contesto, rilascia, flussoTenuto };" in ASCOLTO,
-    "l'interfaccia di sempre, piu' flussoTenuto() e contesto() (il motore gia' acceso, senza svegliarlo: audio.js)")
+ver("window.JackAscolto = { avvia, suono, onde, sblocca: audio, contesto: () => contesto, rilascia, flussoTenuto, anticipa, molla };" in ASCOLTO,
+    "l'interfaccia di sempre, piu' flussoTenuto(), contesto() (il motore gia' acceso, senza svegliarlo: audio.js) e "
+    "anticipa()/molla() (conv-b20: parlando sopra a Jack l'inizio della frase non si perde)")
 ver("audioBitsPerSecond" not in ASCOLTO, "la qualita' della registrazione non cambia (il server stima la durata dal peso)")
 ver(not re.search(r"getByteFrequencyData|\.style\.transform", ASCOLTO), "il Filo non riscrive piu' 120 barre 14 volte al secondo")
 MARCHE = re.compile(r"\b(claude|anthropic|gemini|google|gpt|chatgpt|openai|groq|mistral|whisper|cloudflare|llama|deepseek|grok|copilot)\b", re.I)
@@ -479,6 +482,63 @@ SCENARI = r'''
     delete window.JackAnima;
     filo.el.remove();
 
+    // ---- conv-b20 (22/12): parlando sopra a Jack l'inizio della frase non si perde. Chi controlla (voce.js) registra
+    // gia' dal primo suono forte (anticipa); quando e' sicuro che sei tu, avvia({ anticipo }) continua con quello.
+    azzera();
+    const fA = await navigator.mediaDevices.getUserMedia({ audio: true }); // il microfono di chi controlla
+    const aA = JackAscolto.anticipa(fA);
+    ver(aA && aA.registratore && aA.registratore.state === "recording" && quanti("rec.new") === 1, "conv-b20: anticipa() registra subito, sul microfono che gia' ascolta", LOG.map((x) => x.tipo).join(" "));
+    await aspetta(400); // l'inizio della frase, prima che si sappia che sei tu
+    const gumA = quanti("gum"), idA = aA.registratore.id;
+    S.suono = (n) => (n <= 14 ? VOCE : QUIETO); // parli ancora un secondo, poi zitto
+    e = ascolta({ anticipo: aA });
+    await aspetta(3500);
+    ver(quanti("gum") === gumA && quanti("rec.new") === 1, "conv-b20: avvia({ anticipo }) non apre un altro microfono ne' un altro registratore", { gum: quanti("gum") - gumA, registratori: quanti("rec.new") });
+    ver(e.pronti === 1 && indice("pronto") >= 0 && indice("pronto") < indice("rec.stop"), "conv-b20: pronto() subito, una volta", { pronti: e.pronti });
+    ver(S.fetch.length === 1 && S.fetch[0].audio.startsWith(`[r${idA}.1]`), "conv-b20: al server va anche l'inizio, registrato prima che Jack si fermasse", S.fetch[0]);
+    ver(e.fini.length === 1 && e.fini[0][0] === "ciao Jack", "conv-b20: la frase arriva", e.fini);
+    ver(fA.tracce[0].readyState === "ended", "conv-b20: alla fine il microfono preso si chiude (fuori dalla chiamata)");
+
+    // molla(): un anticipo che non serve piu' ferma la registrazione e chiude il microfono
+    azzera();
+    const fM = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const aM = JackAscolto.anticipa(fM);
+    await aspetta(100);
+    JackAscolto.molla(aM);
+    await aspetta(50);
+    ver(aM.registratore === null && trova("rec.stop") && fM.tracce[0].readyState === "ended" && S.fetch.length === 0, "conv-b20: molla() ferma la registrazione e chiude il microfono, niente al server", LOG.map((x) => x.tipo).join(" "));
+
+    // La registrazione anticipata non c'e' piu' (un errore): un registratore nuovo, ma sullo stesso microfono
+    azzera();
+    const fR = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const aR = JackAscolto.anticipa(fR);
+    aR.butta();
+    const gumR = quanti("gum");
+    S.suono = (n) => (n <= 10 ? VOCE : QUIETO);
+    e = ascolta({ anticipo: aR });
+    await aspetta(3500);
+    ver(quanti("gum") === gumR && quanti("rec.new") === 2 && S.fetch.length === 1 && e.fini.length === 1, "conv-b20: senza la registrazione anticipata, una nuova sullo stesso microfono (niente microfono nuovo)", { gum: quanti("gum") - gumR, registratori: quanti("rec.new"), fetch: S.fetch.length });
+
+    // In chiamata: l'anticipo sul microfono tenuto continua l'ascolto, e il microfono resta aperto per la chiamata
+    azzera();
+    S.suono = () => QUIETO;
+    e = ascolta({ tieni: true, attesa: 5000 });
+    await aspetta(300);
+    const tenutoC = JackAscolto.flussoTenuto();
+    e.c.annulla(); // Jack comincia a rispondere
+    const aC = JackAscolto.anticipa(tenutoC);
+    await aspetta(300);
+    const gumC = quanti("gum"), idC = aC && aC.registratore && aC.registratore.id;
+    S.suono = (n) => (n <= 10 ? VOCE : QUIETO);
+    e = ascolta({ tieni: true, anticipo: aC });
+    await aspetta(3500);
+    ver(tenutoC && quanti("gum") === gumC && S.fetch.length === 1 && S.fetch[0].audio.startsWith(`[r${idC}.1]`), "conv-b20: in chiamata l'anticipo sul microfono tenuto: nessun microfono nuovo, e l'inizio arriva al server", { gum: quanti("gum") - gumC, fetch: S.fetch[0] });
+    ver(JackAscolto.flussoTenuto() === tenutoC && tenutoC.tracce[0].readyState === "live", "conv-b20: in chiamata il microfono resta aperto dopo la frase");
+    JackAscolto.molla({ flusso: tenutoC });
+    ver(tenutoC.tracce[0].readyState === "live", "conv-b20: molla() non chiude il microfono tenuto della chiamata");
+    JackAscolto.rilascia();
+    ver(tenutoC.tracce[0].readyState === "ended", "conv-b20: rilascia() lo chiude a fine chiamata");
+
     // ---- dettatura-e10: il motore audio si sospende quando non serve piu'
     azzera();
     document.body.classList.add("voce-attiva");
@@ -624,6 +684,37 @@ SCENARIO_VERO = r'''
     ver(!!JackAscolto.flussoTenuto(), "chiamata vera: il microfono resta aperto tra una frase e l'altra");
     JackAscolto.rilascia();
     ver(JackAscolto.flussoTenuto() === null, "chiamata vera: rilascia() lo chiude");
+
+    // conv-b20: parli sopra a Jack. anticipa() registra gia' col registratore vero; avvia({ anticipo }) 0,7 s dopo continua
+    // con quello: al server arriva tutta la voce, anche quella di prima che l'ascolto partisse.
+    LOG.length = 0; fini = []; errori = []; pronti = 0; S.fetch.length = 0;
+    const fV = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const gumV = quanti("gum");
+    const aV = JackAscolto.anticipa(fV);
+    parla(0.5);
+    await aspetta(700);
+    JackAscolto.avvia(opzioni({ anticipo: aV, silenzio: 950, attesa: 8000 }));
+    await aspetta(500);
+    parla(0);
+    await attendi(() => fini.length || errori.length, 10000);
+    ver(quanti("gum") === gumV && quanti("rec.new") === 1 && S.fetch.length === 1 && fini[0] === "ciao Jack",
+        "anticipo vero: un solo microfono, un solo registratore, una trascrizione", { gum: quanti("gum") - gumV, registratori: quanti("rec.new"), fetch: S.fetch.length, fini, errori });
+    if (S.fetch[0] && S.fetch[0].blob) {
+      try {
+        const c = new AudioContext();
+        const buf = await c.decodeAudioData(await S.fetch[0].blob.arrayBuffer());
+        c.close();
+        const d = buf.getChannelData(0), passo = Math.round(buf.sampleRate * 0.02);
+        let forti = 0;
+        for (let i = 0; i + passo <= d.length; i += passo) { let s = 0; for (let j = i; j < i + passo; j++) s += d[j] * d[j]; if (Math.sqrt(s / passo) > 0.05) forti++; }
+        ver(forti * 0.02 >= 1.0, "anticipo vero: al server c'e' anche la voce di prima che l'ascolto partisse (1,2 s di voce in tutto)", { voce: (forti * 0.02).toFixed(2), durata: buf.duration.toFixed(2) });
+        righe.push(`NOTA  anticipo vero: ${(forti * 0.02).toFixed(2)} s di voce su ${buf.duration.toFixed(2)} s mandati (detti 1,2 s)`);
+      } catch (err) {
+        righe.push("NOTA  l'audio dell'anticipo non si decodifica qui: " + String(err && err.message || err).slice(0, 120));
+      }
+    }
+    // Si chiude 300 ms dopo la fine (il bip di fine suona ancora a microfono aperto): si aspetta quello, non di piu'.
+    ver(await attendi(() => fV.getAudioTracks()[0].readyState === "ended", 1500), "anticipo vero: alla fine il microfono si chiude");
   } catch (err) {
     ver(false, "le prove vere arrivano in fondo senza eccezioni", String((err && (err.stack || err.message)) || err));
   }

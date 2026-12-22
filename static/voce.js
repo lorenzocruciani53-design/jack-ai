@@ -392,14 +392,31 @@
     let timer = null;
     let giri = 0; // da quanto suona la frase di Jack (giri da 60 ms)
     let sopra = 0;
+    // Al primo suono forte si comincia gia' a registrare (ascolto.js, anticipa): se poi sei davvero tu, la tua frase
+    // parte da li' e il microfono passa all'ascolto cosi' com'e'. Prima si chiudeva e se ne apriva un altro: tra il
+    // terzo di secondo per capire che parlavi e la riapertura, si perdeva da mezzo secondo a quasi un secondo.
+    let anticipo = null;
+    let anticipoDal = 0;
+    let calmaFino = 0; // dopo un falso allarme un attimo di pausa: il registratore non si accende e spegne di continuo
+    const butta = () => { anticipo?.butta(); anticipo = null; };
     const mio = (controlloVoce = {
       annulla() {
         annullato = true;
         clearInterval(timer);
+        butta();
         try { sorgente?.disconnect(); } catch { /* gia' staccata */ }
         if (nostro) flusso?.getTracks().forEach((t) => t.stop());
       },
-      nuovaVoce() { giri = 0; sopra = 0; }, // una frase nuova: l'eco si reimpara dai suoi primi istanti
+      // Parli tu: il microfono (e quello che ha gia' registrato) passa all'ascolto, invece di chiudersi.
+      cedi() {
+        annullato = true;
+        clearInterval(timer);
+        try { sorgente?.disconnect(); } catch { /* gia' staccata */ }
+        const preso = anticipo || (flusso ? { flusso } : null);
+        anticipo = null;
+        return preso;
+      },
+      nuovaVoce() { giri = 0; sopra = 0; butta(); }, // una frase nuova: l'eco si reimpara dai suoi primi istanti
     });
     // In chiamata il microfono e' gia' aperto (lo tiene ascolto.js): si usa quello, senza chiederne un altro (B19).
     flusso = window.JackAscolto?.flussoTenuto?.() || null;
@@ -435,6 +452,7 @@
         if (!voceJack().inCorso?.()) ambiente = ambiente * 0.9 + v * 0.1;
         giri = 0;
         sopra = 0;
+        butta();
         return;
       }
       giri += 1;
@@ -442,7 +460,22 @@
       eco *= 0.999; // la voce di Jack non e' sempre uguale: l'eco imparato cala piano piano
       const soglia = Math.max(0.025, ambiente * 4, eco * 1.8);
       sopra = v > soglia ? sopra + 1 : Math.max(0, sopra - 1);
-      if (sopra >= 5) { smettiDiControllare(); interrompi(true); } // circa 0,3 s di voce
+      if (sopra >= 5) { // circa 0,3 s di voce: sei tu
+        const preso = mio.cedi();
+        if (controlloVoce === mio) controlloVoce = null;
+        interrompi(true, preso);
+        return;
+      }
+      const ora = performance.now();
+      if (!sopra) {
+        if (anticipo) { butta(); calmaFino = ora + 400; } // era solo un rumore
+      } else if (anticipo ? ora - anticipoDal > 1500 : ora >= calmaFino) {
+        // Il primo suono forte. Oppure un rumore che va e viene da un secondo e mezzo senza diventare voce: si
+        // ricomincia, cosi' nella tua frase non finisce quello che c'era prima.
+        butta();
+        anticipo = window.JackAscolto?.anticipa?.(flusso) || null;
+        anticipoDal = ora;
+      }
     }, 60);
   }
 
@@ -915,7 +948,8 @@
   // La voce di oggi e' finita (429 con limite «giorno»): per questa conversazione non si chiede altro audio.
   let voceFinita = "";
 
-  async function mp3(testo, tentativo = 0) {
+  // info, se c'e': info.riserva dice se ha parlato la voce di riserva (quell'audio non si tiene: saluti della chiamata).
+  async function mp3(testo, tentativo = 0, info = null) {
     let r;
     try {
       // Una voce che non arriva piu' (20 s, qualcosa in piu' per le frasi lunghe): meglio dirlo che restare fermi su «…».
@@ -926,12 +960,14 @@
         body: JSON.stringify({ testo, voce: vocePref }),
         signal: scadenza,
       });
-      if (r.ok && r.headers?.get("X-Jack-Voce") === "riserva") avvisaRiserva();
+      const riserva = r.ok && r.headers?.get("X-Jack-Voce") === "riserva";
+      if (info) info.riserva = riserva;
+      if (riserva) avvisaRiserva();
       if (r.ok) return await r.blob();
     } catch (e) {
       // Una richiesta caduta per strada (connessione chiusa proprio in quel momento) si riprova subito, una volta:
       // prima la frase si saltava, e Jack diceva solo meta' della risposta.
-      if (!tentativo && e?.name !== "TimeoutError") return mp3(testo, 1);
+      if (!tentativo && e?.name !== "TimeoutError") return mp3(testo, 1, info);
       // Senza rete il browser da' un errore in inglese («Failed to fetch»), che finiva nei sottotitoli.
       throw new Error("Connessione assente: riprova tra poco.");
     }
@@ -1230,6 +1266,7 @@
   }
 
   async function ascolta(opzioni = {}) {
+    const preso = opzioni.anticipo || null; // il microfono, e l'inizio della frase, di quando hai parlato sopra a Jack
     fermaAudio();
     smettiDiAscoltare();
     turno += 1;
@@ -1238,8 +1275,8 @@
     inSfondo = false;
     sottotitola("");
     clearTimeout(attesaPronto);
-    if (inChiamata && microfonoSpento) { imposta("muto"); return; }
-    if (SU_TELEFONO && document.hidden) { messoDaParte(); return; }
+    if (inChiamata && microfonoSpento) { window.JackAscolto?.molla?.(preso); imposta("muto"); return; }
+    if (SU_TELEFONO && document.hidden) { window.JackAscolto?.molla?.(preso); messoDaParte(); return; }
     if (!window.JackAscolto) { imposta("pausa", "Questo dispositivo non riesce a registrare l'audio."); return; }
     // Finche' il microfono non e' pronto non si dice «Ti ascolto» e non c'e' il bip: le prime parole andavano perse. Se
     // tarda piu' di 150 ms, «Un istante…» (in chiamata, col microfono gia' aperto, di solito non si vede).
@@ -1254,6 +1291,7 @@
       silenzio: 950, // con meno ti tagliava la frase a meta'
       tieni: inChiamata, // in chiamata il microfono resta aperto: l'inizio della frase non si perde piu'
       ...(primoDaRichiamo ? { attesa: 5000 } : {}),
+      ...(preso ? { anticipo: preso } : {}),
       pronto() {
         if (mio !== turno || stato !== "prepara") return;
         clearTimeout(attesaPronto);
@@ -1437,15 +1475,16 @@
 
   // Interrompere Jack (tocco sulla sfera o parlandogli sopra): si zittisce, si ferma anche la
   // risposta che stava ancora scrivendo, e si ascolta la domanda nuova. Mentre pensa vale lo stesso: «lascia stare,
-  // ascoltami» (conv-e3). Parlandogli sopra il bip non serve: stai gia' parlando.
-  function interrompi(daVoce = false) {
+  // ascoltami» (conv-e3). Parlandogli sopra il bip non serve: stai gia' parlando, e preso e' il microfono che ti ha
+  // sentito, con l'inizio di quello che hai detto gia' registrato.
+  function interrompi(daVoce = false, preso = null) {
     const r = risposta;
     fermaAudio();
     if (r?.partita && !r.finita) {
       if (chiamata) fermaInChiamata(chiamata);
       else window.fermaRispostaJack?.();
     }
-    ascolta({ senzaBip: daVoce });
+    ascolta({ senzaBip: daVoce, anticipo: preso });
   }
 
   // --- Schermo acceso ------------------------------------------------------------------------
@@ -1645,7 +1684,51 @@
   let saluto = null; // { frase, audio: Promise<Blob | Error> }: il saluto chiesto mentre squillava
   function preparaSaluto(frase) {
     if (!frase || saluto?.frase === frase) return;
-    saluto = { frase, audio: mp3(frase).catch((e) => e) };
+    saluto = { frase, audio: audioSaluto(frase).catch((e) => e) };
+  }
+
+  // Il saluto resta nel telefono, per voce e frase (gli ultimi 8). La sveglia o il promemoria che tornano, e il «Ciao,
+  // sono Jack. Dimmi pure.», dalla seconda volta non chiedono piu' la voce al server: rifiutando non si spende niente,
+  // e rispondendo Jack parla subito anche con la rete lenta. La prima volta resta una richiesta, mentre squilla: farla
+  // solo rispondendo vorrebbe dire 1-2 secondi di silenzio. Un saluto tenuto con una voce che nel frattempo hai cambiato
+  // (da un altro dispositivo) non si usa: mentre squilla arrivano le tue preferenze, e prima di dirlo si controlla.
+  // Uscendo dall'account si cancellano (svuotaCacheJack, chat-messaggi.js): dentro c'e' il testo dei promemoria.
+  const SALUTI = "jack-saluti";
+  const CH_VOCE_SALUTI = "jack_voce_saluti"; // la voce dei saluti tenuti: per cercarli prima che arrivino le preferenze
+  const chiaveSaluto = (voce, frase) => `/saluto/${encodeURIComponent(voce)}/${encodeURIComponent(frase)}`;
+  async function cassettoSaluti() {
+    try { return "caches" in window ? await caches.open(SALUTI) : null; } catch { return null; }
+  }
+  async function audioSaluto(frase) {
+    // Senza la voce scelta (pagina appena aperta) le preferenze si chiedono adesso: rispondendo servono comunque.
+    const voci = vocePref ? Promise.resolve() : Promise.race([caricaVoci(), new Promise((fatto) => setTimeout(fatto, 1500))]);
+    let forse = vocePref;
+    if (!forse) try { forse = localStorage.getItem(CH_VOCE_SALUTI); } catch { forse = null; }
+    const cassetto = forse ? await cassettoSaluti() : null;
+    const tenuto = cassetto ? await cassetto.match(chiaveSaluto(forse, frase)).catch(() => null) : null;
+    if (tenuto) {
+      if (forse !== vocePref) await voci; // era la voce dell'ultima volta: e' ancora la tua?
+      // Se le preferenze non arrivano, meglio la voce di prima che il silenzio.
+      if (!vocePref || vocePref === forse) {
+        const audio = await tenuto.blob().catch(() => null);
+        if (audio?.size) return audio;
+      }
+    }
+    const info = {};
+    const audio = await mp3(frase, 0, info);
+    // Senza voce scelta il server ha parlato con quella delle tue preferenze: si tiene sotto quella. La voce di riserva no.
+    if (!info.riserva) voci.then(() => { if (vocePref) conservaSaluto(vocePref, frase, audio); });
+    return audio;
+  }
+  async function conservaSaluto(voce, frase, audio) {
+    const cassetto = await cassettoSaluti();
+    if (!cassetto || !audio?.size) return;
+    try {
+      await cassetto.put(chiaveSaluto(voce, frase), new Response(audio, { headers: { "Content-Type": audio.type || "audio/wav" } }));
+      const tutti = await cassetto.keys(); // nell'ordine in cui sono entrati: via i piu' vecchi
+      for (const vecchio of tutti.slice(0, Math.max(0, tutti.length - 8))) await cassetto.delete(vecchio);
+      localStorage.setItem(CH_VOCE_SALUTI, voce);
+    } catch { /* telefono pieno: la prossima volta si richiede */ }
   }
   async function parlaPrima(frase) {
     fermaAudio();
@@ -1655,11 +1738,11 @@
     risposta = null;
     sottotitola("");
     imposta("pensa", "Collegamento…");
-    // Il saluto pronto parte subito; se no si chiede adesso, senza aspettare l'elenco delle voci (L2): con la voce
-    // ancora vuota il server usa da se' quella scelta.
+    // Il saluto pronto parte subito; se no si prende dal telefono o si chiede adesso, senza aspettare l'elenco delle voci
+    // (L2): con la voce ancora vuota il server usa da se' quella scelta.
     const pronto = saluto?.frase === frase ? saluto.audio : null;
     saluto = null;
-    const audio = await (pronto || mp3(frase).catch((e) => e));
+    const audio = await (pronto || audioSaluto(frase).catch((e) => e));
     if (mio !== turno || el.hidden) return;
     let detto = false;
     if (!(audio instanceof Error)) {

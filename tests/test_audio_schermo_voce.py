@@ -9,6 +9,9 @@
 - Karaoke nei sottotitoli (conv-e7), «Tocca per mandare subito» (conv-e8), schermo tenuto acceso (piattaforme-b1).
 - In chiamata: «Collegamento…», saluto preparato mentre squilla (B18), niente bip nel silenzio (B2, conv-b6), «Muto»
   che spegne la traccia del microfono tenuto (piattaforme-b14), Riaggancia che chiude tutto.
+- Il saluto della chiamata resta nel telefono: la volta dopo nessuna richiesta di voce (B18b). Parlando sopra a Jack fuori
+  dalla chiamata il microfono che ti ha sentito passa all'ascolto con l'inizio della frase: niente microfono nuovo,
+  niente bip, e al server la frase intera (conv-b20).
 
 Prima i controlli sul codice; poi una pagina vera in Chrome senza finestra (servita da questo file su 127.0.0.1:8804) con
 gli script veri, un microfono finto (un tono che si alza quando «parli») e un server finto qui sotto. Niente rete, niente
@@ -81,6 +84,16 @@ chk("§6: le carte si fanno una volta sola, le altre si disegnano ferme una per 
 chk("B19: in chiamata il controllo delle interruzioni usa il microfono tenuto e il motore audio condiviso",
     "window.JackAscolto?.flussoTenuto?.()" in pezzo(voce, "async function ascoltaSeMiInterrompe()", "\n  }\n")
     and "AudioContext" not in pezzo(voce, "async function ascoltaSeMiInterrompe()", "\n  }\n"))
+chk("conv-b20: parlandogli sopra, il microfono che ti ha sentito (con l'inizio della frase) passa all'ascolto invece di chiudersi",
+    "window.JackAscolto?.anticipa?.(flusso)" in pezzo(voce, "async function ascoltaSeMiInterrompe()", "\n  }\n")
+    and "interrompi(true, preso);" in voce and "ascolta({ senzaBip: daVoce, anticipo: preso });" in voce
+    and voce.count("window.JackAscolto?.molla?.(preso);") == 2)
+chk("B18b: il saluto della chiamata resta nel telefono (8 al massimo), mai quello della voce di riserva, e si usa anche rispondendo",
+    "saluto = { frase, audio: audioSaluto(frase).catch((e) => e) };" in voce
+    and "audioSaluto(frase).catch((e) => e)" in pezzo(voce, "async function parlaPrima(frase)", "\n  }\n")
+    and "if (!info.riserva)" in voce and "tutti.length - 8" in voce)
+chk("B18b: uscendo dall'account i saluti tenuti si cancellano (dentro c'e' il testo dei promemoria)",
+    'caches?.delete("jack-saluti")' in pezzo(leggi("chat-messaggi.js"), "window.svuotaCacheJack = () => {", "\n};\n"))
 chk("§5: in chiudi() il microfono tenuto si rilascia sempre", "window.JackAscolto?.rilascia?.();" in pezzo(voce, "function chiudi() {", "\n  }\n"))
 chk("§5: chiudendo si manda «jack-voce-chiusa» e si toglie body.voce-coperta",
     'new CustomEvent("jack-voce-chiusa")' in voce and 'document.body.classList.remove("voce-coperta")' in voce)
@@ -136,7 +149,7 @@ PAGINA = r"""<!DOCTYPE html>
 <div class="area-principale"><div id="messaggi"></div><button id="btn-voce" type="button">voce</button></div>
 <script>
 // Prima degli script veri: errori, microfono finto, schermo acceso finto, chat finta, richieste di voce contate.
-window.PROVA = { errori: [], beep: [], gum: 0, parla: [], stati: [], chiusa: 0, avvisi: [], invii: [], wake: { chieste: 0, lasciate: 0 } };
+window.PROVA = { errori: [], beep: [], gum: 0, parla: [], stati: [], chiusa: 0, avvisi: [], invii: [], audio: [], wake: { chieste: 0, lasciate: 0 } };
 window.addEventListener("error", (e) => PROVA.errori.push(String(e.message)));
 window.addEventListener("unhandledrejection", (e) => PROVA.errori.push("promessa: " + String(e.reason && (e.reason.stack || e.reason.message) || e.reason)));
 try { window.webkitSpeechRecognition = undefined; window.SpeechRecognition = undefined; } catch (e) { /* niente */ }
@@ -177,6 +190,7 @@ window.fetch = function (url, opzioni) {
     try { testo = JSON.parse(opzioni.body).testo; } catch (e) { /* niente */ }
     PROVA.parla.push({ testo, t: performance.now(), suona: !!(window.JackAudio && window.JackAudio.inCorso()) });
   }
+  if (String(url).startsWith("/api/voce/trascrivi")) PROVA.audio.push(opzioni && opzioni.body && opzioni.body.get ? opzioni.body.get("audio") : null);
   return fetchVero.apply(this, arguments);
 };
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -198,13 +212,19 @@ window.inviaMessaggioJack = async (testo, opzioni) => {
   } else if (n === 2) {
     await pausa(200);
     fineJack("![tramonto](/media/abc.png)");
-  } else {
+  } else if (n === 3) {
     await pausa(200);
     const riga = document.createElement("div");
     riga.className = "riga errore";
     riga.innerHTML = '<div class="msg">Crediti finiti per oggi.</div>';
     document.getElementById("messaggi").append(riga);
     fineJack();
+  } else {
+    // Dalla quarta: una frase lunga sola (3 s di voce), per parlargli sopra (conv-b20).
+    const a = "Ti spiego con calma come funziona il treno che va da Roma fino a Milano passando per Firenze e Bologna.\n";
+    pezzoJack(a);
+    await pausa(100);
+    fineJack(a);
   }
 };
 </script>
@@ -385,7 +405,57 @@ window.inviaMessaggioJack = async (testo, opzioni) => {
     c = await conti();
     ok("la chat della chiamata si elimina", c.elimina === 1 && c.chat === 1, c);
     ok("«jack-voce-chiusa» anche riagganciando, e niente scena scura rimasta", PROVA.chiusa === 2 && !el.classList.contains("in-chiamata"));
+
+    // --- B18b: il saluto della chiamata resta nel telefono. La stessa chiamata un'altra volta (una sveglia, un promemoria
+    // che torna) non chiede piu' la voce al server, ne' mentre squilla ne' rispondendo, e Jack lo dice lo stesso.
+    const salutiPrima = PROVA.parla.filter((p) => p.testo === saluto).length;
+    const tenuti = (await (await caches.open("jack-saluti")).keys()).length;
+    JackVoce.prepara(saluto);
+    await pausa(500);
+    JackVoce.apri({ dice: saluto, verifica: { testo: "cena" } });
+    const detto = await aspetta(() => el.dataset.stato === "parla" && JackAudio.inCorso(), 4000);
+    ok("B18b: la seconda volta il saluto c'e' gia' nel telefono: nessuna richiesta di voce, e Jack lo dice",
+       tenuti === 1 && detto && PROVA.parla.filter((p) => p.testo === saluto).length === salutiPrima, { tenuti, detto, richieste: PROVA.parla.filter((p) => p.testo === saluto).length - salutiPrima });
+    ok("B18b: poi ascolta", await aspetta(() => el.dataset.stato === "ascolto", 8000), el.dataset.stato);
+    el.querySelector('[data-azione="chiudi"]').click();
+    ok("B18b: Riaggancia", await aspetta(() => el.hidden && !JackAscolto.flussoTenuto(), 1500));
+    await pausa(300);
+
+    // --- conv-b20: fuori dalla chiamata, parlando sopra a Jack il microfono che ti ha sentito passa all'ascolto con
+    // l'inizio della frase gia' registrato: nessun microfono nuovo, nessun bip, e al server va la frase intera.
+    const voceIn = async (b) => {
+      const ctx = new AudioContext();
+      try {
+        const buf = await ctx.decodeAudioData(await b.arrayBuffer());
+        const d = buf.getChannelData(0), passo = Math.round(buf.sampleRate * 0.02);
+        let forti = 0;
+        for (let i = 0; i + passo <= d.length; i += passo) { let s = 0; for (let j = i; j < i + passo; j++) s += d[j] * d[j]; if (Math.sqrt(s / passo) > 0.05) forti++; }
+        return { voce: +(forti * 0.02).toFixed(2), durata: +buf.duration.toFixed(2) };
+      } catch (e) { return { errore: String(e && e.message || e).slice(0, 120) }; } finally { ctx.close(); }
+    };
+    document.getElementById("btn-voce").click();
+    ok("conv-b20: lo schermo si riapre e ascolta", await aspetta(() => !el.hidden && el.dataset.stato === "ascolto", 5000), el.dataset.stato);
+    await pausa(350);
+    await parla();
+    ok("conv-b20: la domanda parte", await aspetta(() => PROVA.invii.length === 4, 8000), PROVA.invii.length);
+    ok("conv-b20: Jack risponde a voce", await aspetta(() => el.dataset.stato === "parla" && JackAudio.inCorso(), 8000), el.dataset.stato);
+    await pausa(1000); // i primi 0,7 s di ogni frase servono a imparare l'eco
+    const gumI = PROVA.gum, beepI = PROVA.beep.length, audioI = PROVA.audio.length, trascriviI = (await conti()).trascrivi;
+    const sopra = parla(900); // gli parli sopra: si guarda cosa succede mentre parli
+    const ascoltaSubito = await aspetta(() => el.dataset.stato === "ascolto", 2500);
+    const dopo = { gum: PROVA.gum - gumI, bip: PROVA.beep.slice(beepI), suona: JackAudio.inCorso() };
+    await sopra;
+    ok("conv-b20: parlandogli sopra Jack si zittisce e ti ascolta, senza bip e senza aprire un altro microfono",
+       ascoltaSubito && dopo.gum === 0 && !dopo.bip.length && !dopo.suona, { ascoltaSubito, ...dopo, stato: el.dataset.stato });
+    ok("conv-b20: la frase detta sopra a Jack parte", await aspetta(() => PROVA.invii.length === 5, 8000), PROVA.invii.length);
+    const cB = await conti();
+    ok("conv-b20: una trascrizione, e il bip solo alla fine", cB.trascrivi === trascriviI + 1 && PROVA.beep.slice(beepI)[0] === "giu", [cB.trascrivi - trascriviI, PROVA.beep.slice(beepI)]);
+    const mandato = PROVA.audio[audioI] ? await voceIn(PROVA.audio[audioI]) : null;
+    ok("conv-b20: al server va anche l'inizio, detto prima che Jack si fermasse (0,9 s di voce in tutto)", mandato && mandato.voce >= 0.7, mandato);
+    el.querySelector('[data-azione="chiudi"]').click();
+    ok("conv-b20: Termina", await aspetta(() => el.hidden, 1500));
     ok("nessun errore nella pagina", PROVA.errori.length === 0, PROVA.errori);
+    if (mandato && mandato.voce !== undefined) risultati.push({ nome: `NOTA conv-b20: mandati ${mandato.durata} s, di voce ${mandato.voce} s (detti 0,9 s)`, ok: true, extra: "" });
     await invia({ risultati });
   } catch (e) {
     risultati.push({ nome: "eccezione nella prova", ok: false, extra: String(e && (e.stack || e.message) || e).slice(0, 400) });

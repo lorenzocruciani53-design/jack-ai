@@ -108,6 +108,8 @@ window.svuotaCacheJack = () => {
     for (const k of ["jack-saluto", "jack-foto", "jack-facciata-code", "jack-misure-foto"]) localStorage.removeItem(k);
     localStorage.removeItem("jack-tessera"); // il sito non ti saluta piu' come uno di casa
     localStorage.removeItem("jack_primo_lavoro"); // la richiesta scritta sul sito (configurazione.js)
+    localStorage.removeItem("jack_voce_saluti"); // e i saluti delle chiamate tenuti nel telefono (voce.js): c'e' il testo dei promemoria
+    window.caches?.delete("jack-saluti")?.catch?.(() => {});
   } catch { /* niente */ }
   navigator.serviceWorker?.controller?.postMessage({ tipo: "dimentica" }); // e le pagine tenute pronte (sw.js)
   // Anche i testi della lavagna salvati su questo dispositivo (static/lavagna.js), se la pagina li ha.
