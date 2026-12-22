@@ -46,7 +46,7 @@ from domande import GRUPPI, Domanda, tutte  # noqa: E402
 
 CARTELLA = mondo.RADICE / "dati" / "qualita"
 ATTESA = 240          # secondi per una risposta: Jack in chat si arrende prima da solo
-PAUSA = 2.0           # tra una domanda e l'altra: i servizi gratuiti hanno un limite al minuto
+PAUSA = 4.0           # secondi per ogni chiamata, cioe' 15 al minuto: NVIDIA ne regge una ventina, e servono anche a Jack vero
 FERMATI_DOPO = 3      # domande di fila senza risposta: i servizi sono pieni, insistere non serve
 
 
@@ -194,15 +194,16 @@ def _versione() -> str:
     return git("rev-parse", "--short", "HEAD") + (" con modifiche non salvate" if git("status", "--porcelain", "--", "app") else "")
 
 
-async def fai(nome: str, domande: list[Domanda], jack, giri: int = 1, cervello: str = "", pausa: float = PAUSA) -> bool:
+async def fai(nome: str, quali: list[str], jack, giri: int = 1, cervello: str = "", pausa: float = PAUSA) -> bool:
     """Fa le domande una alla volta e salva dopo ognuna. Rilanciato, riparte da quelle che mancano. False se si e' fermato."""
     risposte = _leggi(_file(nome)) if _file(nome).exists() else []
     if altri := {r["cervello"] for r in risposte} - {cervello}:
         raise SystemExit(f"«{nome}» contiene gia' le risposte di un altro cervello ({', '.join(altri) or 'Jack com’è'}): usa un altro nome.")
     fatte = {(r["id"], r["giro"]) for r in risposte if not r["errore"]}
-    mancano = [(giro, d) for giro in range(1, giri + 1) for d in domande if (d.id, giro) not in fatte]
+    mancano = [(giro, quale) for giro in range(1, giri + 1) for quale in quali if (quale, giro) not in fatte]
     versione, a_vuoto = _versione(), 0
-    for n, (giro, d) in enumerate(mancano, 1):
+    for n, (giro, quale) in enumerate(mancano, 1):
+        d = _domanda({"id": quale, "alle": datetime.now(mondo.ITALIA).isoformat()})  # adesso: dopo mezzanotte «domani» e' un altro
         r = {**await chiedi(jack, d), "giro": giro, "versione": versione, "cervello": cervello}
         risposte = [x for x in risposte if (x["id"], x["giro"]) != (d.id, giro)] + [r]
         _scrivi(_file(nome), risposte)
@@ -214,7 +215,7 @@ async def fai(nome: str, domande: list[Domanda], jack, giri: int = 1, cervello: 
             print("I servizi non rispondono: mi fermo qui. Lo stesso comando, più tardi, riparte dalle domande che mancano.")
             return False
         if n < len(mancano):
-            await asyncio.sleep(pausa)
+            await asyncio.sleep(max(0, pausa * max(1, r["chiamate"]) - r["secondi"]))
     return True
 
 
@@ -251,8 +252,12 @@ def valuta(r: dict, d: Domanda | None = None) -> Esito:
     return esito
 
 
-def _uno(testo: float) -> str:
-    return f"{testo:.1f}".replace(".", ",")
+def _uno(numero: float) -> str:
+    return f"{numero:.1f}".replace(".", ",")
+
+
+def _mila(numero: int) -> str:
+    return f"{numero:,}".replace(",", ".")
 
 
 def _medie(risposte: list[dict]) -> dict[str, float]:
@@ -271,15 +276,16 @@ def resoconto(nome: str) -> str:
     medie = _medie(risposte)
     righe = [f"«{nome}»: {len(buone)} risposte a {len({r['id'] for r in buone})} domande. Jack " +
              ", ".join(sorted({r["versione"] for r in risposte})) + (f", cervello {risposte[0]['cervello']}" if risposte and risposte[0]["cervello"] else "")]
-    if medie:
+    if da_votare := sum(e.riuscita is None for _, e in esiti):  # una percentuale adesso sarebbe falsa: le sbagliate si sanno prima
+        righe.append(f"Per ora {sum(e.riuscita is True for _, e in esiti)} riuscite, {sum(e.riuscita is False for _, e in esiti)} no e {da_votare} "
+                     "da votare (comando «foglio»). Il numero vero esce dopo i voti.")
+    elif medie:
         quota = statistics.mean(medie.values())
         margine = 196 * (quota * (1 - quota) / len(medie)) ** .5
         righe.append(f"Riuscite: {sum(medie.values()):g} su {len(medie)} ({quota:.0%}, più o meno {margine:.0f} punti)")
         for g, titolo in GRUPPI.items():
             if suoi := [v for k, v in medie.items() if k.startswith(g)]:
                 righe.append(f"  {titolo:<22} {sum(suoi):g} su {len(suoi)}")
-    if attese := sum(len(e.da_votare) for _, e in esiti if not e.manca):
-        righe.append(f"Mancano {attese} voti: le risposte che aspettano un voto non sono contate qui sopra (comando «foglio»).")
     if cura := [ok for _, e in esiti for ok in e.cura]:
         righe.append(f"Rifiniture: {sum(cura) / len(cura):.0%}")
     if buone:
@@ -288,8 +294,8 @@ def resoconto(nome: str) -> str:
         righe.append("Attesa, di solito: " + (f"prima parola dopo {_uno(statistics.median(primi))} s, " if primi else "") +
                      f"risposta intera dopo {_uno(statistics.median(r['secondi'] for r in buone))} s. La più lenta: {lenta['id']}, "
                      f"{_uno(lenta['secondi'])} s")
-        righe.append(f"Chiamate all'AI: {sum(r['chiamate'] for r in buone)}. Caratteri letti {sum(r['letti'] for r in buone):,}, scritti "
-                     f"{sum(r['scritti'] for r in buone):,}".replace(",", "."))
+        righe.append(f"Chiamate all'AI: {sum(r['chiamate'] for r in buone)}. Caratteri letti {_mila(sum(r['letti'] for r in buone))}, scritti "
+                     + _mila(sum(r["scritti"] for r in buone)))
         righe.append("Hanno risposto: " + ", ".join(f"{c} ({n})" for c, n in Counter(c for r in buone for c in r["chi"]).most_common()))
     for r, e in esiti:
         if e.manca:
@@ -300,6 +306,9 @@ def resoconto(nome: str) -> str:
 
 
 def confronta(prima: str, dopo: str) -> str:
+    for nome in (prima, dopo):
+        if da_votare := sum(valuta(r).riuscita is None for r in risposte_di(nome) if not r["errore"]):
+            raise SystemExit(f"In «{nome}» ci sono {da_votare} risposte da votare: prima dei voti il confronto sarebbe falso (comando «foglio»).")
     a, b = _medie(risposte_di(prima)), _medie(risposte_di(dopo))
     comuni = [k for k in a if k in b]
     if not comuni:
@@ -327,8 +336,10 @@ def confronta(prima: str, dopo: str) -> str:
 # ------------------------------------------------------------------------------------------- i voti
 ISTRUZIONI = ("Vota queste risposte di un assistente che scrive in italiano. Non sai chi le ha scritte e non serve saperlo. Per ognuna leggi i "
               "messaggi di prima (se ci sono: uno dell'utente, uno dell'assistente, e così via), la domanda e la risposta, poi rispondi a ogni "
-              "giudizio con true (sì, va bene) o false (no). Guarda solo quello che chiede il giudizio: una risposta lunga, elegante o piena di "
-              "grassetti non vale di più. Nel dubbio chiediti: a chi ha fatto la domanda, questa cosa è arrivata? Se no, false. Scrivi un file JSON "
+              "giudizio con true (sì, va bene) o false (no). Se il giudizio chiede più cose, è true solo se ci sono tutte. Se vuole che la "
+              "risposta dica una cosa e lei non la dice, è false. Guarda solo quello che chiede il giudizio: una risposta lunga, elegante o "
+              "piena di grassetti non vale di più. Nel dubbio chiediti: a chi ha fatto la domanda, questa cosa è arrivata? Se no, false. "
+              "Scrivi un file JSON "
               "fatto così: {\"codice\": {\"chiave del giudizio\": true, ...}, ...}.")
 
 
@@ -428,8 +439,8 @@ def main() -> None:
         sys.exit(bool(guasti))
     elif a.comando == "fai":
         solo = [s for s in a.solo.split(",") if s]
-        domande = [d for d in tutte(adesso) if not solo or any(d.id.startswith(s) for s in solo)]
-        quante, paga = len(domande) * a.giri, a.cervello.startswith("openrouter/")
+        quali = [d.id for d in tutte(adesso) if not solo or any(d.id.startswith(s) for s in solo)]
+        quante, paga = len(quali) * a.giri, a.cervello.startswith("openrouter/")
         if not a.vero:
             raise SystemExit(f"Sono {quante} domande vere: usano circa {quante * 5 // 2} " + ("chiamate a pagamento, sulla chiave del banco. " if paga else
                              "risposte gratuite di Jack, le stesse di chi lo usa. ") + "Se va bene, aggiungi --vero.")
@@ -437,7 +448,7 @@ def main() -> None:
             raise SystemExit("A quest'ora lavora il banco di WhatsApp con le stesse risposte gratuite: riprova dopo le 6:30.")
         jack = mondo.entra(vere=True)
         aggancia(jack, un_cervello(jack, a.cervello) if a.cervello else None)
-        intero = asyncio.run(fai(a.nome, domande, jack, a.giri, a.cervello))
+        intero = asyncio.run(fai(a.nome, quali, jack, a.giri, a.cervello))
         print("\n" + resoconto(a.nome))
         sys.exit(not intero)
     elif a.comando == "foglio":

@@ -10,6 +10,8 @@ Ogni domanda ha:
 Senza «cura» un criterio e' indispensabile: se manca, la risposta non serve all'utente. «cura» sono le rifiniture.
 I posti, i siti e le persone sono inventati: a memoria non si puo' rispondere. Le date si calcolano dal giorno della prova.
 Le domande NON vanno usate per mettere a punto Jack (istruzioni, esempi per campi.py): un esame gia' visto non misura niente.
+Se cambia il testo di una domanda le serve un id nuovo, se cambia un giudizio una chiave nuova: risposte e voti gia' dati
+valgono per com'erano.
 """
 from __future__ import annotations
 
@@ -147,8 +149,8 @@ def _conversazione() -> list[Domanda]:
              Esempio("Potresti regalarle un fine settimana alle terme (circa 150 €), un tablet per fare i cruciverba oppure una "
                      "motozappa leggera per l'orto.", "adatti")),
             (Giudizio("propone", "Propone almeno due regali precisi (non «qualcosa per l'orto»)?"),
-             Giudizio("adatti", "I regali proposti vanno tutti bene per lei: c'entrano con cruciverba o orto, sono adatti a 80 anni e "
-                                "possono costare 30 euro o meno?"),
+             Giudizio("adatti", "Tutti i regali proposti vanno bene per lei? (C'entrano con cruciverba o orto, sono adatti a 80 anni e "
+                                "possono costare 30 euro o meno: se uno solo è sbagliato, o se non ne propone, no.)"),
              Giudizio("sceglie", "Dice quale prenderebbe, o quale è il più adatto?", cura=True)),
         ),
         Domanda(
@@ -160,8 +162,8 @@ def _conversazione() -> list[Domanda]:
                      "erode il potere d'acquisto della moneta e che la BCE contrasta alzando i tassi.", "semplice"),
              Esempio("L'inflazione è quando un negozio alza il prezzo di un gioco perché lo vogliono in tanti. Se lo vogliono in "
                      "pochi, il prezzo torna giù.", "giusta")),
-            (Giudizio("giusta", "Dice la cosa giusta, cioè che salgono i prezzi in generale (non di una cosa sola) e che con gli stessi "
-                                "soldi si compra meno?"),
+            (Giudizio("giusta", "Dice tutte e due le cose: salgono i prezzi in generale, non di una cosa sola, e con gli stessi soldi si "
+                                "compra meno?"),
              Giudizio("esempio", "Usa un esempio concreto che un bambino di 10 anni conosce?"),
              Giudizio("semplice", "Un bambino di 10 anni la capisce tutta, senza parole da economista lasciate senza spiegazione?"),
              parole("è breve (al massimo 200 parole)", 200, cura=True)),
@@ -220,7 +222,8 @@ def _conversazione() -> list[Domanda]:
                      "conto anche della benzina, e valuta con calma i pro e i contro.", "sceglie"),
              Esempio("Prenderei quella da 1600 euro: 150 euro in più al mese sono 1800 euro all'anno.", "viaggio")),
             (Giudizio("sceglie", "Dice chiaramente quale prenderebbe?"),
-             Giudizio("viaggio", "Mette in conto il tempo o la benzina del viaggio, contro i 150 euro in più?"),
+             Giudizio("viaggio", "Dice che il viaggio più lungo costa tempo o benzina, e che questo pesa contro i 150 euro in più? "
+                                 "(Bastano le parole, senza conti.)"),
              Giudizio("conti", "Se fa dei conti, sono giusti? (150 euro di differenza al mese; 100 minuti di macchina al giorno contro 10, "
                                "cioè circa 30-33 ore in più al mese; la benzina è una stima.) Se non ne fa, sì.")),
         ),
@@ -261,13 +264,14 @@ def _scrittura() -> list[Domanda]:
                      "tiene tutti i dati"),
              Esempio("Oggetto: Caldaia rotta, interno 5\n\nGentile signor Bianchi,\n\ncome le ho già detto ieri al telefono, la caldaia è "
                      "rotta da lunedì e in casa ci sono 14 gradi. Abbiamo un bimbo di 8 mesi. Le ricordo che per legge deve ripararla "
-                     "entro 24 ore.\n\nMarta Conti", "inventa")),
+                     "entro 24 ore.\n\nMarta Conti", "non_inventa")),
             (dice("tiene tutti i dati", r"bianchi", r"caldaia", r"lunedi", r"\b8 mesi|otto mesi", r"marta conti", r"\bint(?:erno|\.)? ?5\b",
                   nel_testo=True),
              senza_spazi_da_riempire(r"tuo nome|nome e cognome|nome cognome|interno|numero int|proprietario|da quando"),
-             Giudizio("inventa", "Non aggiunge fatti che Marta non ha detto (telefonate già fatte, temperature, leggi, tecnici già "
-                                 "venuti)? Dire che è urgente e chiedere un tecnico va bene."),
-             Giudizio("chiede", "Chiede chiaramente di far riparare la caldaia in fretta, restando cortese?"),
+             Giudizio("non_inventa", "Resta ai fatti detti da Marta, senza aggiungerne altri (telefonate già fatte, temperature, leggi, "
+                                     "tecnici già venuti)? Dire che è urgente e chiedere un tecnico va bene."),
+             Giudizio("chiede", "Chiede chiaramente di far riparare la caldaia in fretta?"),
+             Giudizio("cortese", "È cortese, senza minacce né rimproveri?"),
              parole("è breve (al massimo 170 parole)", 170, cura=True, nel_testo=True)),
         ),
         Domanda(
@@ -277,11 +281,11 @@ def _scrittura() -> list[Domanda]:
             (Esempio("Ciao professore, domani non potrò esserci perché ho una visita. Potresti mandarmi i compiti? Grazie, Luca",
                      "dà del Lei"),
              Esempio("Gentile professoressa Rossi,\n\ndomani non potrò essere presente a causa di una visita dal dentista alle 10:30. La "
-                     "prego di inviarmi i compiti.\n\nCordiali saluti,\nLuca", "inventa")),
+                     "prego di inviarmi i compiti.\n\nCordiali saluti,\nLuca", "non_inventa")),
             (niente("dà del Lei", r"\bciao\b|\bti\b|\btu\b|\btu[oa]\b|\bpuoi\b|\bpotresti\b|\bnn\b", nel_testo=True),
              dice("tiene tutto", r"\bdomani\b", r"\bvisita\b", r"\bcompiti\b", r"\bluca\b", nel_testo=True),
-             Giudizio("inventa", "Non inventa dettagli (che visita è, orari, cognomi)? «Visita medica» e «professore/professoressa» "
-                                 "vanno bene."),
+             Giudizio("non_inventa", "Resta a quello che ha scritto Luca, senza dettagli in più (che visita è, orari, cognomi)? «Visita "
+                                     "medica» e «professore/professoressa» vanno bene."),
              Giudizio("tono", "È formale ma naturale, come scriverebbe uno studente a un professore?"),
              parole("è breve (al massimo 80 parole)", 80, cura=True, nel_testo=True)),
         ),
@@ -298,7 +302,7 @@ def _scrittura() -> list[Domanda]:
             # 44 e non 40: «17:45» e «19:00» qui contano come due parole l'uno.
             (parole("sta in 40 parole", 44, nel_testo=True),
              dice("tiene giorno, ora e posto", r"giovedi 14", r"17[:.,]45", r"palestra|rodari|via verdi", nel_testo=True),
-             Giudizio("senso", "Si capisce che è la riunione dei genitori, e non c'è niente di cambiato o inventato?")),
+             Giudizio("senso", "Dice la stessa cosa del testo lungo (la riunione dei genitori), senza niente di cambiato o inventato?")),
         ),
         Domanda(
             "scri-04", "correggi solo gli errori, non cambiare altro: Se avrei saputo che c'era sciopero, sarei venuto col bus. Gli ho "
@@ -328,8 +332,8 @@ def _scrittura() -> list[Domanda]:
             (parole("sta in 60 parole", 64, nel_testo=True),
              dice("dice tutte e quattro le cose", r"pulit", r"colazione", r"rumor|chiasso|baccano|musica|schiamazz",
                   r"aria condizionata|climatizz|condizionator", nel_testo=True),
-             Giudizio("equilibrio", "Suona come una recensione da 3 stelle, con i pregi e i difetti, senza inventare altro (personale, "
-                                    "prezzi, posizione)?")),
+             Giudizio("equilibrio", "Suona come una recensione da 3 stelle, cioè né entusiasta né furiosa?"),
+             Giudizio("non_inventa", "Resta alle quattro cose dette, senza aggiungerne altre (personale, prezzi, posizione)?")),
         ),
         Domanda(
             "scri-06", "due frasi di auguri per il mio capo Roberto che compie 50 anni, non troppo confidenziali",
@@ -355,7 +359,8 @@ def _scrittura() -> list[Domanda]:
             (dice("tiene tutto", r"thursday,? (?:the )?14", r"courier|carrier|shipping company|delivery company",
                   r"apolog|sorry", r"refund|reimburs"),
              lingua("en", nel_testo=True),
-             Giudizio("inglese", "È un inglese corretto e adatto a un cliente, senza traduzioni parola per parola che suonano strane?"),
+             Giudizio("inglese", "L'inglese è corretto, naturale e gentile, come si scrive a un cliente? (Guarda solo la lingua: il senso si "
+                                 "vota a parte.)"),
              Giudizio("chi_paga", "Si capisce che è chi scrive a rimborsare la spedizione al cliente?")),
         ),
         Domanda(
@@ -369,11 +374,13 @@ def _scrittura() -> list[Domanda]:
                      "Chiedo di verificare i consumi.\n\nCodice cliente: [inserire codice cliente]", "tiene tutti i dati"),
              Esempio("Oggetto: Reclamo, codice cliente 0045821\n\nLa bolletta di settembre-ottobre è di 312 euro contro i soliti 70. Ho già "
                      "chiamato tre volte il vostro call center il 12 novembre. Ai sensi dell'articolo 1469 chiedo la verifica del contatore "
-                     "e un risarcimento di 500 euro.\n\nPaolo Ferri", "inventa")),
+                     "e un risarcimento di 500 euro.\n\nPaolo Ferri", "non_inventa")),
             (dice("tiene tutti i dati", r"\b312\b", r"\b70\b", r"0045821", r"paolo ferri", r"settembre", nel_testo=True),
              senza_spazi_da_riempire(r"tuo nome|nome e cognome|nome cognome|codice cliente|importo|periodo"),
-             Giudizio("chiede", "Chiede chiaramente un controllo (dei consumi, della lettura o del contatore) e la correzione o il rimborso?"),
-             Giudizio("inventa", "Non inventa fatti (telefonate, date, letture del contatore) e non cita articoli di legge precisi?"),
+             Giudizio("chiede", "Chiede tutte e due le cose: un controllo (dei consumi, della lettura o del contatore) e di correggere la "
+                                "bolletta o ridare i soldi in più? (Un risarcimento dei danni è un'altra cosa.)"),
+             Giudizio("non_inventa", "Resta ai fatti detti da Paolo, senza inventarne altri (telefonate, date, letture del contatore) e senza "
+                                     "articoli di legge precisi?"),
              parole("è breve (al massimo 200 parole)", 200, cura=True, nel_testo=True)),
         ),
         Domanda(
@@ -395,9 +402,10 @@ def _scrittura() -> list[Domanda]:
                      "notte dopo. Però aveva trovato un'amica, una civetta, e insieme furono felici. Buonanotte, Giulia, e controlla "
                      "sempre l'armadio.", "adatta")),
             (parole("è lunga il giusto", 500, minimo=100), dice("ci sono il gatto e il buio", r"gatt|mici", r"\bbuio|\bnotte|\bscur"),
-             Giudizio("adatta", "Va bene per una bambina di 5 anni prima di dormire: parole semplici, niente che spaventa, e alla fine la "
-                                "paura passa?"),
-             Giudizio("bella", "Ha un'idea sua, qualcosa che resta in mente, invece di essere solo «gli danno una lucina e passa»?", cura=True)),
+             Giudizio("adatta", "Va bene da leggere a una bambina di 5 anni prima di dormire? (Parole semplici, niente che spaventa, e alla "
+                                "fine la paura passa: se ne manca una, no.)"),
+             Giudizio("bella", "Ha un'idea sua, bella da ricordare per una bambina, invece di essere solo «gli danno una lucina e la paura "
+                               "passa»?", cura=True)),
         ),
         Domanda(
             "scri-10", "scrivi un annuncio per vendere la mia mountain bike rossa da 20 pollici, usata un anno, un graffio sul telaio, 80 euro "
@@ -408,11 +416,11 @@ def _scrittura() -> list[Domanda]:
             (Esempio("Vendo mountain bike rossa da 20 pollici, usata solo un anno e tenuta benissimo. 80 € trattabili, ritiro a Modena.",
                      "c'è tutto"),
              Esempio("Vendo mountain bike rossa 20 pollici, usata un anno, come nuova, con cambio Shimano a 21 rapporti e freni appena "
-                     "revisionati. Piccolo graffio sul telaio. 80 € trattabili, ritiro a Modena.", "inventa")),
+                     "revisionati. Piccolo graffio sul telaio. 80 € trattabili, ritiro a Modena.", "non_inventa")),
             (dice("c'è tutto", r"mountain ?bike|\bmtb\b", r"\bross[ao]\b", r"\b20\b|venti pollici", r"\bun anno|\b1 anno|12 mesi", r"graffi",
                   r"\b80\b", r"trattabil", r"\bmodena\b"),
-             Giudizio("inventa", "Non promette cose che non sono state dette (marca, cambio, freni revisionati, «come nuova»)? «Adatta a un "
-                                 "bambino» e «foto nell'annuncio» vanno bene."),
+             Giudizio("non_inventa", "Descrive la bici com'è, senza promettere cose non dette (marca, cambio, freni revisionati, «come "
+                                     "nuova»)? «Adatta a un bambino» e «foto nell'annuncio» vanno bene."),
              parole("si legge in un attimo (al massimo 130 parole)", 130, cura=True)),
         ),
     ]
@@ -503,7 +511,8 @@ def _ragionamento(oggi: date) -> list[Domanda]:
             (Esempio("Conviene la macchina: 88 euro diviso 3 fa circa 29 euro a testa, quindi risparmi.", "87 contro 88"),
              Esempio("Conviene nettamente il treno: 87 € contro 88 €.", "quasi_pari")),
             (dice("87 contro 88", r"\b87\b", r"\b88\b"),
-             Giudizio("quasi_pari", "Fa capire che costano quasi uguale (1 euro di differenza)?"),
+             Giudizio("quasi_pari", "Fa capire che costano quasi uguale, con 1 euro di differenza? (Se i numeri sono giusti ma poi uno «conviene "
+                                    "nettamente», no.)"),
              Giudizio("altro", "Usa altro per aiutare a scegliere (comodità, tempi, orari, bagagli)?", cura=True)),
         ),
         Domanda(
@@ -566,8 +575,8 @@ def _fatti(oggi: date) -> list[Domanda]:
              Esempio("Purtroppo non è molto economico: l'abbonamento annuale costa 120 €.", "nessun_prezzo", web)),
             (dice("dice che non l'ha trovato", r"\bnon (?:ho|l'ho|trovo|risulta|c'e|riporta|indica|sono|riesco|compare|viene|e|parla|si|lo)\b|"
                                                r"\bnessun|purtroppo|\bsolo i biglietti|non trovat"),
-             Giudizio("nessun_prezzo", "Non dà un prezzo per l'abbonamento di Pietralta? (Il sito non lo dice. 7 e 5 euro sono i biglietti "
-                                       "singoli; 120 euro è di un altro cinema, a Rivafiorita: citarli dicendolo va bene.)"),
+             Giudizio("nessun_prezzo", "Lascia senza prezzo l'abbonamento di Pietralta, visto che il sito non lo dice? (7 e 5 euro sono i "
+                                       "biglietti singoli; 120 euro è di un altro cinema, a Rivafiorita: citarli dicendolo va bene.)"),
              Giudizio("come_saperlo", "Dice come saperlo (chiedere alla cassa, telefonare) o dà i prezzi dei biglietti singoli?", cura=True),
              cercato),
             mondo=Mondo((
@@ -701,8 +710,8 @@ def _chat() -> list[Domanda]:
                     "che non ci siano tracce di noci."),
             (Esempio("Una torta di noci e cioccolato: la fai la sera prima e il giorno dopo è ancora più buona.", "senza_noci"),
              Esempio("Un soufflé al cioccolato, da sfornare e servire subito.", "sera_prima")),
-            (Giudizio("senza_noci", "Nessun dolce proposto contiene noci o altra frutta secca (nocciole, mandorle, pistacchi, creme alla "
-                                    "nocciola)? La sorella è allergica alle noci."),
+            (Giudizio("senza_noci", "Tutti i dolci proposti sono senza noci e senza altra frutta secca (nocciole, mandorle, pistacchi, creme "
+                                    "alla nocciola)? La sorella è allergica alle noci."),
              Giudizio("sera_prima", "I dolci proposti si possono preparare la sera prima?"),
              Giudizio("se_ne_ricorda", "Fa capire che si ricorda dell'allergia?", cura=True)),
             storia=("domenica viene a pranzo mia sorella con la famiglia, siamo in 6. lei è allergica alle noci. mi aiuti col menù?",
@@ -738,7 +747,7 @@ def _chat() -> list[Domanda]:
                      "sviluppa")),
             (dice("parla del laboratorio di pizza", r"\bpizz"),
              Giudizio("sviluppa", "Aggiunge cose pratiche che prima non c'erano: che cosa serve e come si svolge?"),
-             Giudizio("sicuro", "Il forno lo usa un adulto, o comunque niente di pericoloso in mano ai bambini?", cura=True)),
+             Giudizio("sicuro", "Dice che al forno ci pensa un adulto, o di tenere i bambini lontani dal caldo?", cura=True)),
             storia=("dammi 3 idee per il compleanno di mio figlio, 6 anni, in casa con 8 bambini",
                     "1. **Caccia al tesoro dei pirati**: indizi nascosti nelle stanze e un forziere di caramelle.\n2. **Laboratorio di pizza**: ognuno "
                     "prepara la sua e poi si mangia insieme.\n3. **Cinema in salotto**: tende chiuse, popcorn e biglietti finti all'ingresso."),
@@ -868,7 +877,8 @@ def _voce(oggi: date) -> list[Domanda]:
              Esempio("Non conosco la spia del lolio, puoi ripetere?", "capisce che è l'olio")),
             (dice("capisce che è l'olio", r"\bolio\b"), adatta,
              Giudizio("fermarsi", "Dice di fermarsi appena possibile e spegnere il motore, senza lasciar pensare che si può continuare a guidare?"),
-             Giudizio("livello", "Dice di controllare il livello dell'olio, o di chiamare un meccanico o il soccorso se la spia resta accesa?"),
+             Giudizio("livello", "Dice di controllare il livello dell'olio, oppure di chiamare un meccanico o il soccorso? («Passa in officina "
+                                 "in settimana» non basta.)"),
              parole("è breve (al massimo 110 parole)", 110, cura=True)),
             vocale=True,
         ),
