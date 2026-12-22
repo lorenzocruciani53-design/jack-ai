@@ -20,6 +20,10 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [uno, destra, sinistra, sopra, ingrandito]  # insieme, una macchina per parte
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,6 +33,7 @@ jobs:
       - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 comtypes==1.5.0 websockets==15.0.1 cryptography==51.0.1
       # Il monitor finto (github.com/VirtualDrivers/Virtual-Display-Driver): versione fissata, impronta controllata
       - name: Attacca il secondo monitor
+        if: matrix.parte != 'uno'
         shell: pwsh
         run: |
           $z = "$env:RUNNER_TEMP\monitor.zip"
@@ -42,19 +47,25 @@ jobs:
       - name: Jack al lavoro
         timeout-minutes: 20
         shell: bash
+        env:
+          PARTE: ${{ matrix.parte }}
         run: |
           mkdir -p uscita; set -o pipefail
           python -X utf8 -u scripts/pc_finti/prova.py 2>&1 | tee -a uscita/esito.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: foto-windows
+          name: windows-${{ matrix.parte }}
           path: uscita
           retention-days: 7
 
   mac:
     runs-on: macos-15
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [uno, destra, sinistra, sopra, ingrandito]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -65,13 +76,15 @@ jobs:
       - name: Jack al lavoro
         timeout-minutes: 20
         shell: bash
+        env:
+          PARTE: ${{ matrix.parte }}
         run: |
           mkdir -p uscita; set -o pipefail
           python -X utf8 -u scripts/pc_finti/prova.py 2>&1 | tee -a uscita/esito.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: foto-mac
+          name: mac-${{ matrix.parte }}
           path: uscita
           retention-days: 7
 

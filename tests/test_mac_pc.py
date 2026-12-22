@@ -165,6 +165,22 @@ try:
         [e["tipo"] for e in EVENTI if "Mouse" in str(e.get("tipo"))][1] == "kCGEventLeftMouseDown"
         and any(e.get("tipo") == "kCGEventLeftMouseDragged" for e in EVENTI) and EVENTI[-1]["tipo"] == "kCGEventLeftMouseUp")
 
+    # Sul Mac finto di GitHub (22/12) il trascinamento non trascinava: movimenti senza il tasto premuto, e rilascio al punto di partenza.
+    EVENTI.clear()
+    r = pc_schermo.esegui("schermo_trascina", {"punti": [[100, 100], [200, 150], [300, 100]]})
+    tipi = [e["tipo"] for e in EVENTI if "Mouse" in str(e.get("tipo"))]
+    dal_giu = tipi[tipi.index("kCGEventLeftMouseDown"):] if "kCGEventLeftMouseDown" in tipi else []
+    su = [e["punto"] for e in EVENTI if e.get("tipo") == "kCGEventLeftMouseUp"]
+    chk("pc_trascina: tasto giu', solo movimenti «trascina», su nell'ultimo punto", r.get("ok") and len(dal_giu) >= 4
+        and set(dal_giu[1:-1]) == {"kCGEventLeftMouseDragged"} and su == [(338.0, 112.0)], (r, dal_giu, su))
+
+    Q.CGGetDisplaysWithPoint = lambda p, _n, _a, _b: (0, (1,), 1) if 0 <= p[0] < 1440 and 0 <= p[1] < 900 else (0, (), 0)
+    pc_schermo._FOTO_DI[""] = (1440, 0, 1440, 900)  # la foto era di un secondo monitor, che adesso non c'e' piu'
+    EVENTI.clear()
+    r = pc_schermo.esegui("schermo_clicca", {"x": 100, "y": 100})
+    chk("monitor staccato dopo la foto: non clicca", not r.get("ok") and "non c'è più" in r.get("errore", "") and not EVENTI, r)
+    pc_schermo._FOTO_DI.clear()
+
     STATO["cursore"] = (0.0, 0.0)
     r = pc_schermo.esegui("schermo_clicca", {"x": 100, "y": 100})
     chk("mouse nell'angolo in alto a sinistra = stop d'emergenza anche sul Mac", r.get("fermato"), r)
@@ -216,10 +232,28 @@ try:
 
     COMANDI.clear()
     STATO["finestre"].insert(0, STATO["finestre"].pop(2))  # osascript la porta davanti
+    metti, AS.AXUIElementSetAttributeValue = AS.AXUIElementSetAttributeValue, lambda *_: -25205  # l'accessibilita' non ci riesce
     r = pc_schermo.esegui("schermo_finestre", {"porta_davanti": "chrome"})
     script = next((a[2] for a, _ in COMANDI if a[0] == "osascript"), "")
     chk("mettere davanti una finestra: osascript sul processo giusto", "unix id is 456" in script and "AXRaise" in script, script)
+    AS.AXUIElementSetAttributeValue = metti
     chk("... e dice che e' davanti", r.get("ok") and "Ora e' davanti «Meteo - Roma — Google Chrome»" in r["testo"], r)
+    STATO["finestre"].sort(key=lambda w: w["kCGWindowOwnerPID"] != 123)
+
+    # Due programmi con lo stesso nome (due Chrome, due copie della stessa app): davanti ci va proprio quella finestra.
+    DUE = [El(AXRole="AXWindow", AXTitle=t, AXPosition=("punto", 50, 50), AXSize=("misura", 1200, 700)) for t in ("Altra", "Meteo - Roma")]
+    fatti, prima_app = [], AS.AXUIElementCreateApplication
+
+    def alza(el, azione):
+        fatti.append((el.a.get("AXTitle"), azione)); STATO["finestre"].sort(key=lambda w: w["kCGWindowOwnerPID"] != 456); return 0
+    AS.AXUIElementCreateApplication = lambda pid: El(AXTitle="Google Chrome", AXWindows=DUE) if pid == 456 else APP
+    AS.AXUIElementPerformAction = alza
+    COMANDI.clear()
+    r = pc_schermo.esegui("schermo_finestre", {"porta_davanti": "chrome"})
+    chk("con l'accessibilita': alza la finestra col titolo giusto, senza passare dal nome del programma",
+        "Ora e' davanti «Meteo" in r.get("testo", "") and fatti == [("Meteo - Roma", "AXRaise")] and not COMANDI, (r, fatti, COMANDI))
+    AS.AXUIElementCreateApplication = prima_app
+    del AS.AXUIElementPerformAction
     STATO["finestre"].sort(key=lambda w: w["kCGWindowOwnerPID"] != 123)
 
     # ------------------------------------------------------------ pulsanti veri (accessibilita')

@@ -35,6 +35,7 @@ from app import pc_strumenti  # noqa: E402
 USCITA = pathlib.Path(os.environ.get("USCITA", "uscita")); USCITA.mkdir(exist_ok=True)
 VIOLA, VERDE = "#C000C0", "#00A040"
 esiti, foto_n = [], [0]
+QUALE = os.environ.get("PARTE", "")  # una parte sola: uno, destra, sinistra, sopra, ingrandito (vuoto = tutto)
 
 
 def ver(c, nome, extra=""):
@@ -258,7 +259,7 @@ def main():
     a = Finestra("Prova Alfa", 60, 60, VIOLA)
     solo_uno = len(schermi()) == 1
 
-    if SU_MAC or solo_uno:
+    if QUALE in ("", "uno") and (SU_MAC or solo_uno):
         parte("Un solo schermo")
         giro(a, "schermo unico")
 
@@ -268,6 +269,8 @@ def main():
              ("sopra", 0, -1080, 1920, 1080, 100),
              ("grande, a sinistra, ingrandito", -1920 if SU_MAC else -2560, 100, *((1920, 1080, 200) if SU_MAC else (2560, 1440, 150)))]
     for nome, x, y, w, h, grande in posti:
+        if QUALE and QUALE != nome.split()[-1].split(",")[0]:
+            continue
         parte(f"Secondo monitor {nome} ({x}, {y}, {w}x{h}, {grande}%)")
         z = s2.metti(x, y, w, h, grande)
         if not ver(z and len(schermi()) == 2, f"{nome}: il PC finto ha due schermi", schermi()):
@@ -318,7 +321,7 @@ def main():
         b.chiudi()
     a.chiudi()
 
-    if SU_MAC:
+    if SU_MAC and QUALE in ("", "uno"):
         parte("Programmi veri del Mac")
         s2.stacca()
         J("nuova")
