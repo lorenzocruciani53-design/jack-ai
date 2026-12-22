@@ -175,11 +175,10 @@ function impostaAvatarGlobale(fotoDataUrl) {
   img.src = fotoDataUrl || "";
   img.hidden = !fotoDataUrl;
   document.getElementById("avatar-iniziale").hidden = !!fotoDataUrl;
+  // Qui dentro, non in un window.impostaAvatarGlobale a parte: e' lo stesso nome, e si richiamava da solo all'infinito
+  // (22/12: Account vuoto e avvio a meta').
+  try { if (fotoDataUrl && fotoDataUrl.length < 120000) localStorage.setItem("jack-foto", fotoDataUrl); else localStorage.removeItem("jack-foto"); } catch { /* memoria piena */ }
 }
-window.impostaAvatarGlobale = (foto) => {
-  impostaAvatarGlobale(foto);
-  try { if (foto && foto.length < 120000) localStorage.setItem("jack-foto", foto); else localStorage.removeItem("jack-foto"); } catch { /* memoria piena */ }
-};
 try { const foto = localStorage.getItem("jack-foto"); if (foto) impostaAvatarGlobale(foto); } catch { /* si aspetta il server */ }
 
 // --- Avvio ---
