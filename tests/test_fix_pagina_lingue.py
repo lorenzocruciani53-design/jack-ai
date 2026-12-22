@@ -40,7 +40,8 @@ ver(frasi_md <= DIZIONARIO, "e sono tutte nell'elenco delle frasi da tradurre", 
 ver(re.findall(r'\.(?:textContent|title|placeholder|ariaLabel) = "([^"]*[A-Za-zÀ-ÿ]{2}[^"]*)"', md) == [],
     "nessuna scritta fissa in italiano messa a mano dentro i messaggi", re.findall(r'\.(?:textContent|title) = "([^"]*)"', md))
 for riga in ['copia.textContent = tr("Copia link");', 'copia.textContent = tr("Copiato ✓");', 'condividi.textContent = tr("Condividi");',
-             'btn.textContent = tr("Copia");', 'lav.textContent = tr("Lavagna");', 'lingua.textContent = linguaggio || tr("Codice").toLowerCase();',
+             'btn.textContent = tr("Copia");', 'lav.textContent = tr("Lavagna");', 'lingua.textContent = window.nomeBlocco(linguaggio);',
+             'window.nomeBlocco = (linguaggio) => (daCopiare(linguaggio) ? tr("Testo") : linguaggio || tr("Codice").toLowerCase());',
              'btn.textContent = (window.LINGUA_APP || "it") === "it" ? "Copiato!" : tr("Copiato ✓");',
              'lav.title = (window.LINGUA_APP || "it") === "it" ? "Apri nella lavagna: modificalo, chiedi a Jack di cambiarne un pezzo, scaricalo" : tr("Apri nella lavagna");']:
     ver(riga in md, "pulsante tradotto: " + riga[:60])

@@ -13,7 +13,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="
                   NVIDIA_NIM_API_KEY="", CLOUDFLARE_API_TOKEN="", CLOUDFLARE_ACCOUNT_ID="", ANTHROPIC_API_KEY="",
                   POLLINATIONS_API_KEY="", BRAVE_API_KEY="", RESEND_API_KEY="", R2_ACCESS_KEY_ID="", R2_SECRET_ACCESS_KEY="",
                   VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="")
-from app import ai_router, config, lavori, memoria, promemoria, provider_ai, push, storage, users
+from app import ai_router, config, lavori, memoria, promemoria, provider_ai, push, scelta_ai, storage, users
 assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
 
 ok = True
@@ -116,6 +116,7 @@ async def modelli_finti(provider):
 
 
 veri = (ai_router._servizi_di_riserva, ai_router._modelli_per, provider_ai.chiama, provider_ai.modelli_disponibili)
+scaletta_vera, scelta_ai.scaletta = scelta_ai.scaletta, lambda *a, **k: []  # le AI del campo tutte piene: tocca alla catena
 ai_router._servizi_di_riserva = lambda: [riserva]
 ai_router._modelli_per = lambda pid, modelli, categoria, quanti=2: ["x/uno", "x/due"]
 provider_ai.chiama, provider_ai.modelli_disponibili = riserva_finta, modelli_finti
@@ -127,7 +128,21 @@ try:
     esito, fatti, _ = asyncio.run(chiedi("ciao", [("lento", 10), ("lento", 10)]))
     ver(isinstance(esito, dict) and esito["reply"] == "risposta dalla riserva" and len(chiamate_riserva) == 1,
         "20 secondi persi: la riserva risponde, come prima", repr(esito), chiamate_riserva)
+
+    # Il tetto vale anche per le AI del campo, che si provano per prime (22/12/2026).
+    async def riserva_lenta(provider, messages, scelto, con_strumenti, timeout=0, **altro):
+        chiamate_riserva.append(scelto)
+        orologio.avanza(100)
+        raise ai_router.AIRouterError(LENTO)
+
+    provider_ai.chiama = riserva_lenta
+    scelta_ai.scaletta = lambda *a, **k: [scelta_ai.Passo("qwen", "groq", f"x/{n}", "spento") for n in ("a", "b", "c")]
+    chiamate_riserva.clear()
+    esito, fatti, _ = asyncio.run(chiedi("ciao", []))
+    ver(isinstance(esito, ai_router.TempoScaduto) and chiamate_riserva == ["x/a", "x/b"] and not fatti,
+        "anche le AI del campo si fermano al tetto: 200 secondi persi, la terza non parte", repr(esito), fatti, chiamate_riserva)
 finally:
+    scelta_ai.scaletta = scaletta_vera
     ai_router._servizi_di_riserva, ai_router._modelli_per, provider_ai.chiama, provider_ai.modelli_disponibili = veri
     ai_router.MODELLI_ALTERNATIVI = list(SEI_MODELLI)
 

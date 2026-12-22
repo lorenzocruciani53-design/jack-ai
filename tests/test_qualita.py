@@ -135,9 +135,9 @@ chk("si segna chi ha risposto, cosa ha usato e quanto ha letto",
 # ------------------------------------------------------------------ fare l'esame, votare, confrontare
 with tempfile.TemporaryDirectory() as cartella:
     banco.CARTELLA = pathlib.Path(cartella)
-    poche = [d for d in tutte(datetime.now(mondo.ITALIA)) if d.id in ("conv-01", "conv-02", "ragi-01", "ragi-10", "voce-06", "chat-09")]
+    poche = ["conv-01", "conv-02", "ragi-01", "ragi-10", "chat-09", "voce-06"]
 
-    async def esame(nome, quale=lambda d: d.buona, domande=poche):
+    async def esame(nome, quale=lambda d: d.buona):
         vero = banco.chiedi
 
         async def con_attore(jack, d):
@@ -145,7 +145,7 @@ with tempfile.TemporaryDirectory() as cartella:
             return await vero(jack, d)
         banco.chiedi = con_attore
         try:
-            return await banco.fai(nome, domande, jack, pausa=0)
+            return await banco.fai(nome, poche, jack, pausa=0)
         finally:
             banco.chiedi = vero
 
@@ -158,19 +158,21 @@ with tempfile.TemporaryDirectory() as cartella:
         and not any(r["errore"] for r in banco.risposte_di("buono")))
 
     testo = banco.resoconto("buono")
-    chk("prima dei voti si contano solo le domande che non ne hanno bisogno", "Riuscite: 4 su 4" in testo and "Mancano 3 voti" in testo, testo)
+    chk("prima dei voti niente percentuale, che sarebbe falsa", "Per ora 4 riuscite, 0 no e 2 da votare" in testo and "%" not in testo.split("Rifiniture")[0],
+        testo)
     asyncio.run(esame("scarso", lambda d: d.cattive[0]))
+    chk("e niente confronto", "da votare" in fermato(banco.confronta, "scarso", "buono"))
     file = banco.foglio(["buono", "scarso"])
     dati = json.loads(file.read_text("utf-8"))
     chk("nel foglio non c'e' scritto di chi sono le risposte", len(dati["risposte"]) == 4 and not any(p in file.read_text("utf-8") for p in ("buono", "scarso")))
 
-    buone = {d.buona.testo for d in poche}
+    buone = {d.buona.testo for d in tutte(datetime.now(mondo.ITALIA)) if d.id in poche}
     voti = {v["codice"]: {k: v["risposta"] in buone for k in v["giudizi"]} for v in dati["risposte"]}
     scelto = file.with_name("voti.json")
     scelto.write_text(json.dumps(voti), "utf-8")
     chk("i voti vanno a chi li ha presi", "Messi 6 voti" in banco.voti(file, scelto))
     testo = banco.resoconto("buono")
-    chk("con i voti: 6 su 6", "Riuscite: 6 su 6 (100%" in testo and "Mancano" not in testo, testo)
+    chk("con i voti: 6 su 6", "Riuscite: 6 su 6 (100%" in testo and "da votare" not in testo, testo)
     testo = banco.resoconto("scarso")
     chk("le cattive: 0 su 6, e dice che cosa manca", "Riuscite: 0 su 6" in testo and "✗ ragi-01: paga 567 euro" in testo, testo)
     chk("non resta niente da votare", banco.foglio(["buono", "scarso"]) is None)
@@ -187,6 +189,9 @@ with tempfile.TemporaryDirectory() as cartella:
     chk("il confronto vede chi e' meglio", testo.startswith("«buono» è meglio.") and "+100 punti" in testo, testo)
     chk("e lo dice uguale al contrario", banco.confronta("buono", "scarso").startswith("«buono» è meglio."))
     asyncio.run(esame("quasi", lambda d: d.cattive[0] if d.id == "ragi-01" else d.buona))
+    file = banco.foglio(["quasi"])
+    scelto.write_text(json.dumps({v["codice"]: dict.fromkeys(v["giudizi"], True) for v in json.loads(file.read_text("utf-8"))["risposte"]}), "utf-8")
+    banco.voti(file, scelto)
     testo = banco.confronta("quasi", "buono")
     chk("una domanda sola di differenza non basta", testo.startswith("La differenza può essere un caso") and "Migliorate: ragi-01" in testo, testo)
     chk("due cervelli diversi non si mescolano nello stesso file",
