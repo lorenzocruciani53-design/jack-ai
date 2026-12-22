@@ -235,6 +235,9 @@ chk("«continua»: vede dov'era arrivata la favola", m[-2]["content"].endswith("
 m = a_voce([u(f"{i} mi piace " + "molto " * 40) for i in range(60)], "ciao")
 prima = m[0]["content"].split("PRIMA, IN QUESTA CONVERSAZIONE", 1)[1]
 chk("anche dopo un'ora di chiacchiere resta corto, e tiene le frasi piu' vicine", len(prima) < 900 and "«51 mi piace" in prima and "«0 mi piace" not in prima, prima)
+m = a_voce([u("guarda ![cane.jpg](https://esempio.it/foto/" + "x" * 300 + "?token=segreto) si chiama Birba"), u("![](https://esempio.it/a.png)"),
+            u("https://esempio.it/" + "y" * 200)] + storia[-8:], "ciao")
+chk("di un allegato resta il nome, non l'indirizzo", "L'utente ha detto: «guarda cane.jpg si chiama Birba»\n" in m[0]["content"] and "esempio.it" not in m[0]["content"], m[0]["content"][-300:])
 chk("conversazione appena cominciata: niente in piu'", "PRIMA, IN QUESTA" not in a_voce(storia[:4], "ciao")[0]["content"])
 r = riassunto_chat.testo([u("ciao")] * 20, {"copre": 20, "ai_fino": 20, "testo": "Anna cerca un ristorante senza glutine a Frascati."}, breve=True)
 m = a_voce(storia[-4:], "ciao", riassunto=r)

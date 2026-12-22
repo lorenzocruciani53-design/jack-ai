@@ -218,6 +218,9 @@ _VUOTA = re.compile(r"(?i)^\W*(?:s[iì]|no|ok(?:ay)?|va bene|bene|grazie(?: mill
                     r"ciao(?: jack)?|perfetto|esatto|giusto|capito|dai|dimmi|ancora|non (?:lo )?so)?\W*$")
 
 
+_LINK = re.compile(r"!?\[([^\]]*)\]\([^)\s]*\)|https?://\S+")  # allegati e indirizzi: di quelli lunghissimi resta il nome
+
+
 def _corto(testo: str, tetto: int) -> str:
     """Intero se ci sta; se no l'inizio e la fine. Prima restava solo l'inizio: a «continua» Jack non vedeva dov'era
     arrivato con la storia."""
@@ -240,7 +243,8 @@ def _detto_prima(storia: list[dict], riassunto: str = "") -> str:
     piu' il nome, la citta' o i gusti appena detti."""
     frasi, spazio = [], PRIMA_LETTERE
     for m in reversed(storia[:-RECENTI]):
-        t = " ".join(str(m.get("content") or "").split()) if m.get("role") == "user" else ""
+        t = str(m.get("content") or "") if m.get("role") == "user" else ""
+        t = " ".join(_LINK.sub(lambda x: x.group(1) or "", t).split())
         if _VUOTA.match(t):
             continue
         t = _corto(t, PRIMA_FRASE)
