@@ -17,6 +17,9 @@ import re
 import unicodedata
 from datetime import datetime, timedelta
 from typing import NamedTuple
+from urllib.parse import unquote_plus
+
+from . import conoscenti
 
 
 class Ricerca(NamedTuple):
@@ -223,9 +226,6 @@ uffici palestra piscina partita partite film concerto concerti treno treni volo 
 cellulare macchina auto casa albergo hotel stanza camera tavolo menu servizio parcheggio mostra spettacolo teatro cinema stadio locale bar posto zona prodotto modello
 versione scadenza pagamento rata tassa pizzeria pizzerie medico dentista dottore meccanico parrucchiere idraulico biblioteca comune stazione aeroporto scuola gara
 squadra mercato evento eventi festa citta paese quartiere centro cosa cose roba ragazzo ragazza amico amica capo""".split())
-_NOMI = frozenset("""marco luca giulia anna andrea matteo francesco francesca alessandro alessandra davide simone sara laura chiara martina paolo giovanni giuseppe antonio
-mario maria roberto roberta stefano stefania elena valentina federico federica lorenzo riccardo giorgio giorgia silvia michele nicola claudia claudio daniele daniela
-fabio enrico alberto alice sofia aurora emma tommaso gabriele filippo pietro carlo carla luisa franco franca gianluca gianni sergio mamma papa nonna nonno zia zio""".split())
 _RIMANDA = re.compile(r"\bquell[oaie]\b|\bquel\b|\bquest[oaie]\b(?! (?:weekend|fine|settimana|mese|sera|mattina|notte|pomeriggio|estate|inverno|primavera|autunno|anno|periodo|"
                       r"stagione|natale|capodanno|pasqua|ponte|sabato|domenica|luned|marted|mercoled|gioved|venerd|ann))|\blo stesso\b|\bla stessa\b|\bgli altri\b|\bl'altr[oa]\b|\bentrambi\b|\ball it\b|\bit\b")
 _SEGUITO = re.compile(r"^(?:e|ed|ma|invece|and)\b(?! (?:tu|io|basta|poi basta|grazie|niente|allora cosa ne)\b)")
@@ -240,14 +240,14 @@ def _si_capisce(piatto: str) -> bool:
     if _RIMANDA.search(piatto):
         return False
     precise = [p for p in _parole(piatto) if p not in _GENERICHE]
-    if len(precise) == 1 and precise[0] in _NOMI:
+    if len(precise) == 1 and precise[0] in conoscenti.NOMI:
         return False   # «quando torna Marco?» lo sa l'utente, non il web
     return bool(precise)
 
 
 def _pulita(testo: str) -> str:
     """La domanda senza «ciao Jack, mi sai dire per favore»: ai motori quelle parole tolgono spazio alle altre."""
-    t = " ".join(testo.replace("’", "'").split())
+    t = conoscenti.senza_chi_lo_dice(" ".join(testo.replace("’", "'").split()))
     t = re.sub(r"(?i)^(?:(?:jack|ciao|ehi|hey|senti|ascolta|scusa\w*|per favore|allora|ok|grazie|buon ?giorno|buona ?sera)\b[\s,.!:]*)+", "", t) or t
     t = re.sub(r"(?i)^(?:(?:mi |ci )?(?:sai|sapresti|puoi|potresti|riesci a|vorrei|volevo) ?(?:dir(?:e|mi)|saper(?:e)?|controllare|vedere|verificare|trovar(?:e|mi)|cercar(?:e|mi))\b|dimmi|"
                r"fammi sapere|(?:cerca|cercami|controlla|verifica|guarda|trova|trovami|fai una ricerca) (?:un attimo |un po' )?(?:su internet|in internet|sul web|online|in rete|su google))[\s,:]*", "", t) or t
@@ -294,7 +294,7 @@ def _fuori(testo: str, piatto: str) -> bool:
         return True
     if _DATI_PERSONALI.search(testo) or any(_ALTRO_LAVORO.search(f) for f in re.split(r"[?!.;\n]+\s*", piatto)) or _SUE.search(piatto) or _ALTRI_STRUMENTI.search(piatto) or _SENZA_POSTO.search(piatto):
         return True
-    if _TRA_PERSONE.search(_SULL_APP.sub(" ", piatto)):
+    if _TRA_PERSONE.search(_SULL_APP.sub(" ", piatto)) or conoscenti.parla_di_loro(piatto):
         return True
     if _SU_JACK.search(re.sub(r"\s*,\s*jack\b[\s?!.]*$", "", re.sub(_SALUTO, "", piatto))):
         return True
@@ -302,6 +302,50 @@ def _fuori(testo: str, piatto: str) -> bool:
         return True   # la richiesta e poi un testo incollato: le risposte sono li' dentro
     numeri = len(_NUMERO.findall(_DATA.sub(" ", piatto)))
     return len(_MISURA.findall(piatto)) >= 2 or numeri >= 3 or bool(numeri and _PROBLEMA.search(piatto))
+
+
+def cose_sue(domanda) -> bool:
+    """Parla dei fatti dell'utente o di chi conosce, o e' un testo lungo: senza che lo chieda lui non si manda a un motore di ricerca."""
+    if not isinstance(domanda, str) or len(domanda) > 2 * LUNGA:
+        return isinstance(domanda, str)
+    piatto = _piatto(domanda)
+    return bool(not _CERCA_TU.search(piatto) and (_SUE.search(piatto) or _TRA_PERSONE.search(_SULL_APP.sub(" ", piatto)) or _DATI_PERSONALI.search(domanda)
+                                                  or conoscenti.parla_di_loro(piatto)))
+
+
+def _si_parlava(history) -> list[str]:
+    """Le ultime domande intere dell'utente, dalla piu' recente: «e ieri?» e «e Marco?» valgono quella di prima."""
+    dette = [_piatto(m["content"]) for m in list(history or ())[-16:] if m.get("role") == "user" and isinstance(m.get("content"), str) and len(m["content"]) <= LUNGA]
+    return [p for p in reversed(dette) if not _SEGUITO.search(p) or len(p.split()) > 6]
+
+
+def _segue_una_sua(piatto: str, history) -> bool:
+    """«A che ora arriva Brambilla?» dopo «cosa mi ha scritto Brambilla?»: e' uno che conosce lui, non un personaggio."""
+    parole = {p for p in _parole(piatto) if len(p) > 3 and p not in _GENERICHE}
+    for i, prima in enumerate(_si_parlava(history)):
+        if (parole & set(_parole(prima)) or not i and (_SEGUITO.search(piatto) or not _si_capisce(piatto))) and conoscenti.parla_di_loro(prima):
+            return True
+    return False
+
+
+def privata(domanda, history=()) -> bool:
+    """Chiede chi l'ha cercato, o cosa gli hanno scritto o detto, e nient'altro: sul web non ci va, nemmeno se lo chiede l'AI."""
+    if not isinstance(domanda, str) or not 3 <= len(domanda) <= LUNGA or _DATI_PERSONALI.search(domanda) or "http" in domanda:
+        return False
+    piatto = re.sub(_SALUTO, "", _piatto(domanda))
+    frasi = [(f, conoscenti.chiede_di_loro(f)) for f in re.split(r"(?<=[?!.;])\s+", piatto)]
+    if any(sua for _, sua in frasi):   # «cosa mi ha scritto Marco? e a che ora chiude il museo?»: la seconda si puo' cercare
+        return all(sua or not _DOMANDA_VERA.search(f) for f, sua in frasi) and not _CERCA_TU.search(piatto) and not _tipo(domanda, piatto)
+    return bool(_SEGUITO.search(piatto) and len(piatto.split()) <= 6 and (prima := _si_parlava(history)) and privata(prima[0]))
+
+
+def non_esce(ricerca, chiesto, e_privata) -> bool:
+    """Una ricerca (o una pagina) che vuole aprire l'AI: no se la domanda e' privata, o se ripete una frase dell'utente su chi conosce.
+    Con parole sue puo': a «mi ha scritto l'INPS, cosa vuol dire?» si cerca «lettera dell'INPS». Se non dice cosa cercare, parte
+    il messaggio dell'utente: vale quello."""
+    ricerca = unquote_plus(ricerca) if ricerca and isinstance(ricerca, str) else chiesto   # un link puo' essere un motore di ricerca
+    di_loro = (isinstance(t, str) and conoscenti.parla_di_loro(_piatto(t[:2 * LUNGA])) for t in (chiesto, ricerca))
+    return bool(e_privata or privata(ricerca) or all(di_loro))
 
 
 def _da_sola(testo: str, adesso: datetime) -> Ricerca | None:
@@ -368,7 +412,7 @@ def _ricerca_di_prima(history, adesso: datetime, passi: int) -> Ricerca | None:
 
 def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int = 4) -> Ricerca | None:
     """Cosa cercare prima di rispondere, o None se decide l'AI. adesso: l'ora di chi scrive («domani» diventa una data)."""
-    if not isinstance(domanda, str) or not domanda.strip():
+    if not isinstance(domanda, str) or not domanda.strip() or len(domanda) <= LUNGA and _segue_una_sua(_piatto(domanda), history):
         return None
     adesso = adesso or datetime.now()
     trovata = _da_sola(domanda, adesso)
@@ -382,7 +426,7 @@ def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int
     if not prima:
         return None
     seguito = re.sub(r"(?i)^(?:e|ed|ma|invece|and)[ ,]+", "", _pulita(domanda))
-    if _piatto(seguito) in _NOMI:
+    if _piatto(seguito) in conoscenti.NOMI:
         return None   # «e Marco?» lo conosce l'utente, non il web
     return Ricerca((_al_suo_posto(prima.testo, seguito) or f"{prima.testo[:_QUERY - 60]} {seguito}")[:_QUERY + 5], prima.recente, True)
 
@@ -419,13 +463,13 @@ def rinuncia(risposta) -> bool:
     return bool(_NON_LO_SO.search(inizio)) and not _NON_DA_QUI.search(inizio)
 
 
-def domanda_da_cercare(domanda) -> bool:
+def domanda_da_cercare(domanda, history=()) -> bool:
     """Una domanda su qualcosa del mondo (non un'azione, non su Jack, non sulle cose dell'utente): se Jack non sa rispondere,
     prima di dirlo deve cercare."""
     if not isinstance(domanda, str):
         return False
     piatto = _piatto(domanda)
-    if _fuori(domanda, piatto) or not _DOMANDA_VERA.search(piatto):
+    if _fuori(domanda, piatto) or not _DOMANDA_VERA.search(piatto) or _segue_una_sua(piatto, history):
         return False
     return bool(_tipo(domanda, piatto)) or not _A_JACK.search(piatto)
 
@@ -433,6 +477,6 @@ def domanda_da_cercare(domanda) -> bool:
 def ricerca_di_riserva(domanda, history=(), adesso: datetime | None = None) -> Ricerca | None:
     """Dopo un «non lo so»: cosa cercare, se la domanda si capisce da sola anche fuori dai tipi conosciuti."""
     trovata = cosa_cercare(domanda, history, adesso)
-    if trovata or not domanda_da_cercare(domanda) or _SEGUITO.search(_piatto(domanda)):
+    if trovata or not domanda_da_cercare(domanda, history) or _SEGUITO.search(_piatto(domanda)):
         return trovata
     return Ricerca(_pulita(domanda)[:_QUERY]) if _si_capisce(_piatto(domanda)) else None

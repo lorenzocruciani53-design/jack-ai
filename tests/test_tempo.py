@@ -183,6 +183,23 @@ def a_voce(testo):  # la voce controlla una frase alla volta, man mano che arriv
     return "".join(detto)
 chk("a voce «Non c'era ancora. L'ho mandato a Marco.» non si sente", "L'ho mandato" not in (v := a_voce("Non c'era ancora. L'ho mandato a Marco.")) and "Non c'era ancora." in v, v)
 chk("a voce quello che ha letto nella chat si sente uguale", (v := a_voce("Ho guardato la chat. Sì, il messaggio è stato mandato alle 18:30.")) == "Ho guardato la chat. Sì, il messaggio è stato mandato alle 18:30.", v)
+# Senza aver guardato da nessuna parte, in una chat dove non e' partito niente: «si', e' partito» non lo puo' sapere, e «ho controllato» e' falso.
+CODICE = dict(passi=(), schermo_usato=False)
+CHAT = dict(CODICE, pc_utente=[], luogo_pc=None, nomi_attivi="", chieste_pc=())
+SENZA_BASI = ("Sì, è partito.", "Sì, è stato inviato.", "Sì, il messaggio a Marco è partito.", "Certo, gli ho scritto.", "Sì, fatto!", "Il messaggio è già arrivato a Marco.", "Sì, l'ho mandato.", "Sì, l'ho mandato adesso.")
+ONESTE = ("No, il messaggio non è stato inviato.", "La mail non è stata mandata.", "Non lo so: da qui non vedo WhatsApp.", "Se il messaggio ha due spunte, è stato consegnato.", "Su WhatsApp, quando un messaggio è partito compare una spunta.",
+          "Forse è partito, ma da qui non lo vedo.", "No. Vuoi che lo mandi?", R._NON_RISULTA)
+for dove, k in (("Jack Code", CODICE), ("la chat", CHAT)):
+    chk(f"{dove}: non ha guardato e dice che è partito: arriva la verita', senza «ho controllato»", not (si := [(f, t) for f in SENZA_BASI if (t := R._togli_azioni_finte(guardato(**k), f)) != R._NON_RISULTA + (
+        " Se vuoi che lo mandi, dimmelo." if k is CODICE else "")]), si)
+    chk(f"{dove}: le risposte oneste restano", not (si := [(f, t) for f in ONESTE if (t := R._togli_azioni_finte(guardato(**k), f)) != f or R._azione_inventata(guardato(**k), f)]), si)
+    chk(f"{dove}: all'AI si dice che ha chiesto se era partito, non di mandarlo", "non di mandarlo adesso" in R._azione_inventata(guardato(**k), "Sì, è partito."))
+    chk(f"{dove}: «se no mandalo» invece lo deve mandare", (n := R._azione_inventata(guardato("hai mandato il messaggio a Marco? se no mandalo", **k), "Sì, è partito.")) and "non di mandarlo" not in n, n)
+chk("anche se si capisce solo da due frasi insieme", "non di mandarlo adesso" in R._azione_inventata(guardato(), "Non c'era. L'ho mandato a Marco.") and "non di mandarlo adesso" in R._mandato_a_parole(guardato(), "Non c'era. L'ho mandato a Marco."))
+chk("se in questa chat era partito qualcosa puo' dirlo", not any(R._sull_invio(guardato(**CHAT, fatte_in_chat={x}), "Sì, è partita.")[0] for x in ("posta_scrivi", "_mandato", "_media", "team_scrivi", "connettore_usa")))
+chk("la mail che aspetta lui non c'entra", not R._sull_invio(guardato("è arrivata la mail di Giulia?", **CHAT), "Sì, è arrivata.")[0])
+chk("una cosa non fatta si puo' dire: il promemoria, il file", all(R._togli_azioni_finte(guardato(d, **CHAT), f) == f for d, f in (("hai creato il promemoria?", "No, il promemoria non è stato creato."),
+    ("hai cancellato il file?", "Il file non è stato eliminato."))))
 chk("in Jack Code, dopo aver aperto WhatsApp per controllare, all'AI arriva solo quello che si vede", stato["messages"][-1]["content"] == "Fatto: aperto WhatsApp.\nAdesso, finestra «WhatsApp - Google Chrome»", stato["messages"][-1])
 r = metti("ricordami domani alle 10 il basilico", "10:00", chi="doppio", volte=2)
 chk("lo stesso promemoria chiesto due volte suona una volta sola", r.startswith("C'era gia'") and len(promemoria.elenca("doppio")) == 1, (r, promemoria.elenca("doppio")))
