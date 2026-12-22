@@ -300,6 +300,15 @@ try:
         come, quali = pc_chiudi.trova(detto)
         chk(f"chiudi «{detto}»: la trova dal nome del programma", come == "ok" and [q["hwnd"] for q in quali] == [numero], (come, quali))
     chk("un programma che non c'e' resta «non aperto»", pc_chiudi.trova("spotify")[0] == "niente", pc_chiudi.trova("spotify"))
+    andata = {"tipo": "finestra", "hwnd": 77, "id": "", "nome": "Senza titolo 2", "dove": ""}
+    chk("una finestra sparita con la domanda di prima e' chiusa", pc_chiudi._chiudi_uno(andata, True, 1.0) is None)
+    tastiera, pc_chiudi._con_la_tastiera = pc_chiudi._con_la_tastiera, lambda _b: False
+    resta = pc_chiudi._chiudi_uno({**andata, "hwnd": 31, "nome": "Senza titolo"}, True, 1.0)
+    chk("una che c'e' ancora e non viene davanti resta «aperta»", bool(resta) and "davanti" in resta["perche"], resta)
+    pc_chiudi._con_la_tastiera = tastiera
+    vere, mac.finestre = mac.finestre, lambda: (_ for _ in ()).throw(mac.ErroreMac("non leggo"))
+    chk("se le finestre non si leggono non si dice «chiusa»", pc_chiudi._c_e_ancora(andata) is True)
+    mac.finestre = vere
     STATO["finestre"] = finte
     chiede = {"finestra": "Senza titolo", "elementi": [{"n": n, "t": t, "x": x, "y": 9, "p": False, "v": "", "c": False} for n, t, x in (
         ("Vuoi conservare questo nuovo documento «Senza titolo»?", "Text", 1), ("Elimina", "Button", 10), ("Annulla", "Button", 20), ("Salva…", "Button", 30))]}

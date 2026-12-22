@@ -454,8 +454,14 @@ def _breve(nome: str, n: int = 60) -> str:
 def _c_e_ancora(b: dict) -> bool:
     """La scheda o la finestra c'e' ancora? Se non si riesce a guardare vale si': «chiuso» si dice solo se si e' visto."""
     if mac.SU_MAC:
-        return any(f["hwnd"] == b["hwnd"] and f["titolo"] == b["nome"] or _stesso(b["nome"], f["titolo"])
-                   and f["hwnd"] == b["hwnd"] for f in _finestre())
+        try:
+            sua = next((f for f in mac.finestre() if f["numero"] == b["hwnd"]), None)
+        except Exception:  # noqa: BLE001
+            return True
+        if sua is None or b["tipo"] == "finestra":
+            return sua is not None
+        t = sua["titolo"] or sua["app"]
+        return t == b["nome"] or _stesso(b["nome"], t)
     if not _esiste(b["hwnd"]):
         return False
     if b["tipo"] == "finestra":
@@ -469,7 +475,12 @@ def _c_e_ancora(b: dict) -> bool:
 def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
     """Chiude una scheda o una finestra e aspetta di non vederla piu'. None = chiusa; se no {"nome", "perche", "scelte"}."""
     if b["tipo"] == "scheda" or mac.SU_MAC:
+        if mac.SU_MAC and not _c_e_ancora(b):  # se n'e' andata con quella di prima (la domanda «vuoi salvare?» e' una finestra)
+            return None
         if not ((not mac.SU_MAC and _chiudi_scheda(b["hwnd"], b)) or _con_la_tastiera(b)):
+            time.sleep(0.5)
+            if mac.SU_MAC and not _c_e_ancora(b):  # stava sparendo proprio adesso
+                return None
             return {"nome": _breve(b["nome"]), "perche": "non sono riuscito a portarla davanti per chiuderla", "scelte": []}
     elif not _manda_chiudi(b["hwnd"]):
         return {"nome": _breve(b["nome"]), "perche": "Windows non me lo lascia chiudere (e' un programma avviato come "
