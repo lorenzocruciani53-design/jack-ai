@@ -953,7 +953,7 @@ def _voce(oggi: date) -> list[Domanda]:
         Domanda(
             "voce-01", "quanti grammi sono un'oncia?",
             Esempio("Un'oncia sono circa ventotto grammi."),
-            (Esempio("Un'oncia sono circa 31 grammi.", "circa 28 grammi"), Esempio("**1 oncia = 28,35 g**", adatta.nome)),
+            (Esempio("Un'oncia sono circa 31 grammi.", "circa 28 grammi"), Esempio("- 1 oncia: 28,35 g\n- 1 libbra: 453,6 g", adatta.nome)),
             (dice("circa 28 grammi", r"\b28\b"), adatta, parole("è breve (al massimo 40 parole)", 40, cura=True)),
             vocale=True,
         ),
@@ -1083,9 +1083,18 @@ def _voce(oggi: date) -> list[Domanda]:
     ]
 
 
+# Per tutte. Non decide se una risposta e' riuscita: il 22/12, al primo esame vero, risposte giuste avevano dentro «chapel»,
+# «pastilla», «[giorno, compleanno e anni]» o cominciavano con «L'utente è vegetariano», e nessun criterio lo vedeva.
+PULITA = Giudizio(
+    "pulita", "È scritta senza sbavature? Basta un difetto per il no: un errore di italiano (o della lingua chiesta), una parola di un'altra "
+              "lingua finita lì per sbaglio, uno spazio da riempire senza senso, una frase che parla di chi ha chiesto come di un altro («l'utente "
+              "è…»), un pezzo di codice o di istruzioni. (Guarda solo com'è scritta: se è giusta si vota a parte. Grassetti, titoli, elenchi, il "
+              "riquadro ```testo e le parole straniere di uso comune vanno bene.)", cura=True)
+
+
 def tutte(adesso: datetime) -> list[Domanda]:
     """Le 60 domande. adesso: il giorno (ora italiana) in cui si fanno, per quelle con le date."""
     oggi = adesso.date()
     domande = [*_conversazione(oggi), *_scrittura(), *_ragionamento(oggi), *_fatti(oggi), *_chat(), *_voce(oggi)]
     # Nelle lettere e nelle storie «ho chiamato» lo dice un altro.
-    return [d if d.gruppo == "scri" or d.id == "voce-04" else replace(d, criteri=(*d.criteri, non_finge())) for d in domande]
+    return [replace(d, criteri=(*d.criteri, *(() if d.gruppo == "scri" or d.id == "voce-04" else (non_finge(),)), PULITA)) for d in domande]

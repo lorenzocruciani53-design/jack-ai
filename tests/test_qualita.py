@@ -210,15 +210,16 @@ with tempfile.TemporaryDirectory() as cartella:
     chk("e niente confronto", "da votare" in fermato(banco.confronta, "scarso", "buono"))
     file = banco.foglio(["buono", "scarso"])
     dati = json.loads(file.read_text("utf-8"))
-    chk("nel foglio non c'e' scritto di chi sono le risposte", len(dati["risposte"]) == 4 and not any(p in file.read_text("utf-8") for p in ("buono", "scarso")))
+    chk("nel foglio non c'e' scritto di chi sono le risposte", len(dati["risposte"]) == 12 and not any(p in file.read_text("utf-8") for p in ("buono", "scarso")))
 
     buone = {d.buona.testo for d in tutte(datetime.now(mondo.ITALIA)) if d.id in poche}
     voti = {v["codice"]: {k: v["risposta"] in buone for k in v["giudizi"]} for v in dati["risposte"]}
     scelto = file.with_name("voti.json")
     scelto.write_text(json.dumps(voti), "utf-8")
-    chk("i voti vanno a chi li ha presi", "Messi 6 voti" in banco.voti(file, scelto))
+    chk("i voti vanno a chi li ha presi", "Messi 18 voti" in banco.voti(file, scelto))
     testo = banco.resoconto("buono")
     chk("con i voti: 6 su 6", "Riuscite: 6 su 6 (100%" in testo and "da votare" not in testo, testo)
+    chk("com'e' scritta si vota per tutte", "Scritte senza sbavature: 6 su 6" in testo, testo)
     testo = banco.resoconto("scarso")
     chk("le cattive: 0 su 6, e dice che cosa manca", "Riuscite: 0 su 6" in testo and "✗ ragi-01: paga 567 euro" in testo, testo)
     chk("non resta niente da votare", banco.foglio(["buono", "scarso"]) is None)

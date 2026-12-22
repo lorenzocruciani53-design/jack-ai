@@ -35,8 +35,19 @@ _NUMERI = {p: n for n in range(2, 10000) if n != 6 for p in {_a_parole(n), _a_pa
 _CON_APOSTROFO = {p[:-1]: n for p, n in _NUMERI.items() if 20 <= n < 1000 and n % 10 == 0}  # «cinquant'anni»
 
 
+_SPEZZATI = re.compile(r"\b([a-z]+)(?:-| (?=cento|mila))(?=([a-z]+))")
+
+
+def _uniti(t: str) -> str:
+    """«trenta-sei» -> «trentasei», «quattro mila e otto cento» -> «quattromila e ottocento»: a voce Jack li scrive cosi'."""
+    while (nuovo := _SPEZZATI.sub(lambda m: m[1] if m[1] + m[2] in _NUMERI else m[0], t)) != t:
+        t = nuovo
+    return t
+
+
 def _in_cifre(t: str) -> str:
     """«trentasei euro e venticinque» -> «36 euro e 25», «quattromila e ottocento» -> «4800»."""
+    t = _uniti(t)
     t = re.sub(r"\b([a-z]+)'(?=[a-z])", lambda m: f"{_CON_APOSTROFO[m[1]]} " if m[1] in _CON_APOSTROFO else m[0], t)
     pezzi = re.split(r"([a-z]+)", t)  # le parole stanno ai posti dispari, in mezzo c'e' tutto il resto
     i = 1
@@ -63,7 +74,7 @@ def piatto(testo: str) -> str:
     """Minuscole, numeri in cifre, niente accenti, grassetti e spazi doppi: per cercare senza inciampare su com'e' scritto."""
     t = re.sub(r"(?<=\d)[\u00a0\u2009\u202f](?=\d{3}\b)", "", testo or "").replace("{,}", ",")  # «1 750» e «9{,}70»
     t = t.replace("’", "'").replace("‘", "'").replace("\u00a0", " ").replace("\u202f", " ")
-    t = re.sub(r"[*_`]+", "", t).replace("–", "-").replace("—", "-")
+    t = re.sub("[\u2010-\u2015\u2212]", "-", re.sub(r"[*_`]+", "", t))  # il trattino che non va a capo di «trenta‑sei»
     t = "".join(c for c in unicodedata.normalize("NFD", t.lower()) if not unicodedata.combining(c))
     return _in_cifre(re.sub(r"\s+", " ", t).strip())
 
@@ -267,7 +278,8 @@ def frasi_al_massimo(nome: str, massimo: int, cura: bool = False, nel_testo: boo
 
 # ------------------------------------------------------------------------------------------- com'e' scritta
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]")
-_NON_SI_DICE = re.compile(r"[*#|`<>\[\]]|^\s*[-•]\s|^\s*\d{1,2}[.)]\s|https?://|www\.", re.M)
+# Non ci sono gli asterischi di «*Stella Nera*» e il «>» di «Impostazioni > Notifiche»: la voce di Jack li toglie, chi ascolta non li sente.
+_NON_SI_DICE = re.compile(r"[#|`<\[\]]|^\s*[-•*]\s|^\s*\d{1,2}[.)]\s|https?://|www\.", re.M)
 
 
 def ad_alta_voce() -> Controllo:

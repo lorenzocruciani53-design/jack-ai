@@ -46,7 +46,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mondo  # noqa: E402
 from controlli import SEMPRE, Risposta, visibile  # noqa: E402
-from domande import GRUPPI, Domanda, tutte  # noqa: E402
+from domande import GRUPPI, PULITA, Domanda, tutte  # noqa: E402
 
 CARTELLA = mondo.RADICE / "dati" / "qualita"
 ATTESA = 240          # secondi per una risposta: Jack in chat si arrende prima da solo
@@ -235,7 +235,7 @@ async def fai(nome: str, quali: list[str], jack, giri: int = 1, cervello: str = 
         _scrivi(_file(nome), risposte)
         manca = [] if r["errore"] else valuta(r).manca
         print(f"{n:>3}/{len(mancano)}  {d.id}  {r['secondi']:5.1f} s  " + (f"nessuna risposta: {r['errore']}" if r["errore"] else
-              f"non va: {'; '.join(manca)}" if manca else "ok" if not d.giudizi else "da votare"), flush=True)
+              f"non va: {'; '.join(manca)}" if manca else "ok" if all(g.cura for g in d.giudizi) else "da votare"), flush=True)
         a_vuoto = a_vuoto + 1 if r["errore"] else 0
         if a_vuoto >= FERMATI_DOPO:
             print("I servizi non rispondono: mi fermo qui. Lo stesso comando, più tardi, riparte dalle domande che mancano.")
@@ -314,6 +314,8 @@ def resoconto(nome: str) -> str:
                 righe.append(f"  {titolo:<22} {sum(suoi):g} su {len(suoi)}")
     if cura := [ok for _, e in esiti for ok in e.cura]:
         righe.append(f"Rifiniture: {sum(cura) / len(cura):.0%}")
+    if pulite := [r["voti"][PULITA.chiave] for r in buone if PULITA.chiave in r["voti"]]:
+        righe.append(f"Scritte senza sbavature: {sum(pulite)} su {len(pulite)}")
     if buone:
         primi = [r["primo_testo"] for r in buone if r["primo_testo"] is not None]
         lenta = max(buone, key=lambda r: r["secondi"])

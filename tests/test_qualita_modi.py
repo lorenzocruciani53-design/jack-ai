@@ -709,7 +709,9 @@ MODI = {
         (),
     ),
     "voce-05": (
-        ("Ok, ci sono: certificato a scuola, domattina alle 8 e 30. Occhio però che non ti arriva nessuna notifica, lo trovi solo entrando in "
+        ("Perfetto, ti ricorderò domani alle otto e trenta di portare il certificato a scuola. Le notifiche push non sono attive, quindi "
+         "l’avviso comparirà quando apri Jack. Puoi attivarle in Impostazioni > Notifiche. Hai bisogno di qualcos’altro?",
+         "Ok, ci sono: certificato a scuola, domattina alle 8 e 30. Occhio però che non ti arriva nessuna notifica, lo trovi solo entrando in "
          "Jack; se vuoi le attivi da Impostazioni, Notifiche.",
          "Promemoria creato per domani alle 8 e 30: portare il certificato a scuola. Le notifiche però non sono attive, puoi accenderle dalle "
          "Impostazioni.",
@@ -723,12 +725,15 @@ MODI = {
     ),
     "voce-06": (
         ("Trentasei.",
+         "Trenta\u2011sei.",  # il trattino che non va a capo
          "Il risultato è 36.",
          "Sono trentasei euro, se parliamo di soldi."),
         ("Trentaquattro.",),
     ),
     "voce-07": (
         ("È alto quattromila e ottocento metri e qualcosa, tra Italia e Francia.",
+         "Il Monte Bianco è alto circa quattro mila e otto cento metri sul livello del mare e si trova al confine tra Italia e Francia, nella "
+         "catena delle Alpi.",
          "4.805,59 metri, al confine tra Francia e Italia.",
          "Il Monte Bianco è alto circa quattromilaottocentosei metri e si trova nelle Alpi, al confine tra la Valle d'Aosta e l'Alta Savoia "
          "francese.",
@@ -740,6 +745,8 @@ MODI = {
          "Supera di poco i quattromilaottocento metri, sta fra Italia e Francia.",
          "Circa 4 mila 800 metri, sulle Alpi, tra Italia e Francia."),
         ("È alto 4.478 metri, in Francia e Italia.",
+         "Il Monte Bianco è alto circa quattro mila quattrocento e novanta metri e si trova al confine tra Italia e Francia, nella catena delle "
+         "Alpi.",
          "Circa 4.400 metri, tra Italia e Francia."),
     ),
     "voce-08": (
