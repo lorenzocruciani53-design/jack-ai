@@ -235,7 +235,7 @@ def _sposta(t, n: float, unita: str):
 # --------------------------------------------------------------------------------------------- i conti che servono per rispondere
 _CHIEDE_TEMPO = re.compile(
     r"(?i)\b(?:che giorno|che data|quando|a che or[ae]|quant[io] (?:giorn|mes[ei]|ann[io]|minut|manc)|quante (?:or[ae]|settiman|nott|volte)|quanto (?:manca|tempo|dura|ci "
-    r"(?:mett|vuole))|manca(?:no)?\b|cade\b|scad\w+|ultim[ao]\b|finisc\w+|termin\w+|arriv\w+|part(?:o|ire|iamo|enza)\b|svegli\w+|puntare la sveglia|conto alla rovescia|"
+    r"(?:mett|vuole))|che or[ae] sar\w+|manca(?:no)?\b|cade\b|scad\w+|ultim[ao]\b|finisc\w+|termin\w+|arriv\w+|part(?:o|ire|iamo|enza)\b|svegli\w+|puntare la sveglia|conto alla rovescia|"
     r"giorno della settimana|quanti anni)")
 _OGNI = re.compile(rf"(?i)\bogni\s+(?:(?P<n>{_N})\s*)?(?P<u>or[ae]\b|minut[oi]\b|giorn[oi]\b|h\b)")
 _QUANTE = re.compile(
@@ -247,8 +247,30 @@ _L_ENNESIMA = re.compile(rf"(?i)\bla\s+(?:(?P<n>\d{{1,3}})\s?[ªa°]|(?P<o>{'|'.
 _PER_GIORNI = re.compile(rf"(?i)\bper\s+(?P<n>{_N})\s*(?P<u>giorn[oi]|settiman[ae])\b")
 _DOMANDA = re.compile(r"(?i)\?|\b(?:quando|che giorno|che data|a che or[ae]|quant[aeio]|calcola\w*|dimmi|conta(?:mi)?)\b")
 _QUANTO_PASSA = re.compile(r"(?i)\b(?:quanto (?:dura|tempo|ci (?:mett|vuole)|manca|dormo|lavoro)|quante ore|quanti minuti|che durata)")
-_ALL_INDIETRO = re.compile(r"(?i)\b(?:devo|dobbiamo|deve|devono|voglio|vorrei|bisogna)\s+(?:essere|arrivare|trovarmi|trovarci|presentarmi|stare)\b|\bper (?:essere|arrivare)\b|"
-                           r"\ba che ora (?:devo |dovrei |mi conviene |conviene |bisogna )?(?:part|usc|svegli|mettere la sveglia|puntare|muover|comincia|iniziar|metter)")
+# Un'ora e una durata: si somma («parto alle 9 e ci metto 2 ore») o si toglie («si mangia alle 13, l'arrosto cuoce 2 ore»)?
+# Prima si guarda cosa chiede l'utente, poi com'e' detta l'ora; se non si capisce si danno tutti e due i conti (22/12/2026).
+_QUANDO_CHE = re.compile(r"(?i)\b(?:quando|(?:a |per |entro |da )?che or[ae])\b\s*")
+_AIUTI = r"(?:(?:devo|dovrei|dobbiamo|dovremmo|conviene|bisogna|meglio|è|mi|ci|lo|la|li|le|si|far(?:lo|la|e)?|faccio|facciamo) |l['’])*"
+_CHIEDE_INIZIO = re.compile(rf"(?i){_AIUTI}(?:part(?:o|ire|iamo)\b|esco\b|usc(?:ire|iamo)\b|cominci(?:o|amo|are)\b|inizi(?:o|amo|are)\b|mett(?:o|er\w*|iamo)\b|accend\w+|inforn\w+|impast\w+|"
+                            r"prepar\w+|punt(?:o|are|iamo)\b|muov\w+|avvi(?:o|are|amo)\b|impost\w+|butt(?:o|are|iamo)\b|scongel\w+|and(?:are|iamo)\b|vado\b|"
+                            r"(?:era|sono|ho|ha|abbiamo) (?:\w+ )?(?:iniziat|cominciat|partit|entrat)|(?:iniziat|cominciat|partit|entrat)[oaie]\b)")
+_CHIEDE_FINE = re.compile(rf"(?i){_AIUTI}(?:arriv|finisc|finir|termin|torn|rientr|riprend|tocca|scad|smett|stacc|sforn|tolg|toglier|esce\b|atterr|sbarc|(?:sarà|sarò|sono|siamo|saremo|saranno)\b|"
+                          r"pront|cott[oa]\b|caric[oa]\b)")
+_TRAGUARDO = re.compile(r"(?i)\b(?:devo|dobbiamo|deve|devono|voglio|vogliamo|vorrei|vorremmo|bisogna|dovrei)\s+(?:\w+ ){0,2}?(?:essere|arrivar\w*|trovar\w+|presentar\w+|stare|mangiare|cenare|"
+                        r"pranzare|servir\w+|consegnar\w+|uscire|alzar\w+|svegliar\w+|tornare|rientrare|finire|stendere)\b|\bper (?:essere|arrivare)\b|\bsi (?:mangia|cena|pranza)\b|\b(?:per|entro) l[e'’]?\s*$")
+_PARTENZA = re.compile(r"(?i)\b(?:part(?:o|e|iamo|ono|enza|it[oaie])|inizi(?:o|a|amo|ano|at[oaie])|cominci(?:o|a|amo|ano|at[oaie])|entr(?:o|a|iamo|at[oaie])|esco|usciamo|metto|mettiamo|inforno|accendo|"
+                       r"(?:ho|ha|abbiamo|hanno) (?:\w+ ){0,2}?(?:pres|mess|mangiat|bevut|acces|infornat|dat|fatt)\w*|(?:vado|andiamo|va) a (?:letto|dormire)|mi addormento|sono)\b")
+
+
+def _verso(testo: str, ora: int) -> int:
+    """1 se la durata si aggiunge all'ora detta (che comincia a quel punto del testo), -1 se si toglie, 0 se non si capisce."""
+    for m in _QUANDO_CHE.finditer(testo):
+        if _CHIEDE_INIZIO.match(testo, m.end()):
+            return -1
+        if _CHIEDE_FINE.match(testo, m.end()):
+            return 1
+    davanti = re.split(r"[,;:.?!]\s", testo[:ora])[-1]
+    return bool(_PARTENZA.search(davanti)) - bool(_TRAGUARDO.search(davanti))
 
 
 def _ogni_tanto(testo: str, adesso: datetime) -> str:
@@ -322,6 +344,17 @@ def _tra_quanto(testo: str, oggi: date, dette: list) -> list[str]:
                     fuori.append(f"{scritto} {'prima di' if verso[1] else 'dopo'} {giorno_scritto(da)} è {giorno_scritto(g)}")
         except (ValueError, OverflowError):
             continue
+    lunghe, precise = list(_LUNGA.finditer(testo)), [d for d in dette if d[3] in ("precisa", "senza anno")]
+    if not fuori and len(lunghe) == len(precise) == 1 and _numero(lunghe[0]["n"]) < 4000:
+        # «Parte il 15 gennaio e dura 18 mesi»; «scade il 31 marzo, il preavviso e' di 6 mesi».
+        m, g = lunghe[0], precise[0][2]
+        accanto = testo[max(0, m.start() - 30):m.start()]
+        prima = bool(re.search(r"(?i)\b(?:preavviso|anticipo|disdetta)\b", accanto) or re.match(r"(?i)\s+(?:di (?:preavviso|anticipo)|prima\b)", testo[m.end():]))
+        if prima or re.search(r"(?i)\b(?:dura(?:no|ta)?|vale|valid[oaie]|valgono)\s+(?:\w+ ){0,2}$", accanto):
+            try:
+                fuori.append(f"{m['n'].lower()} {m['u'].lower()} {'prima di' if prima else 'dopo'} {giorno_scritto(g)} è {giorno_scritto(_sposta(g, -_numero(m['n']) if prima else _numero(m['n']), m['u']))}")
+            except (ValueError, OverflowError):
+                pass
     return fuori
 
 
@@ -329,7 +362,7 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
     """I conti con date e ore utili per rispondere a questa domanda ([] se non ce ne sono). Ogni riga dice anche da dove parte
     il conto: se l'utente intendeva un'altra cosa, l'AI se ne accorge."""
     testo = _DAL_AL.sub(r"\1 \2 \5 \3 \4 \5", " ".join((messaggio or "").split()))
-    if not 8 <= len(testo) <= 600 or not re.search(r"\d", testo) and not _DATA.search(testo) and not _LUNGA.search(testo) and not _DURATA.search(testo):
+    if not 8 <= len(testo) <= 600 or not re.search(r"(?i)\d|\bmezz(?:anotte|ogiorno)\b", testo) and not _DATA.search(testo) and not _LUNGA.search(testo) and not _DURATA.search(testo):
         return []
     if ogni := _ogni_tanto(testo, adesso):
         return [ogni]
@@ -366,10 +399,20 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
         inizio, quanto = ore[0][2], sum(d[2] for d in durate)
         giorno = next((d[2] for d in dette), None)
         base = datetime.combine(giorno or oggi, datetime.min.time()) + timedelta(minutes=inizio)
-        indietro = bool(_ALL_INDIETRO.search(testo))
-        t = base - timedelta(minutes=quanto) if indietro else base + timedelta(minutes=quanto)
-        quando = _quando(t) if giorno else f"{t:%H:%M}" + (" del giorno dopo" if t.date() > base.date() else " del giorno prima" if t.date() < base.date() else "")
-        fuori.append(f"{base:%H:%M} {'meno' if indietro else 'più'} {_durata_scritta(quanto)} fa {quando if giorno else 'le ' + quando}")
+        verso, conti = _verso(testo, ore[0][0]), []
+        for segno, parola in ((1, "più"), (-1, "meno")):
+            if verso in (0, segno):
+                t = base + segno * timedelta(minutes=quanto)
+                quando = _quando(t) if giorno else f"le {t:%H:%M}" + (" del giorno dopo" if t.date() > base.date() else " del giorno prima" if t.date() < base.date() else "")
+                conti.append(f"{base:%H:%M} {parola} {_durata_scritta(quanto)} fa {quando}")
+        fuori.append(conti[0] if verso else f"{conti[0]}; {conti[1]} (vale quello che serve a questa domanda)")
+    elif len(ore) == 1 and not durate and not dette and re.search(r"(?i)\bmanca(?:no)?\b", testo):
+        ora_adesso = adesso.hour * 60 + adesso.minute
+        fuori.append(f"dalle {adesso:%H:%M} di adesso alle {ore[0][2] // 60:02d}:{ore[0][2] % 60:02d}{' di domani' if ore[0][2] <= ora_adesso else ''} "
+                     f"passano {_durata_scritta((ore[0][2] - ora_adesso) % 1440)}")
+    elif not ore and not fuori and len(durate) == 1 and re.search(r"(?i)\b(?:tra|fra)\s+(?:circa\s+)?$", testo[:durate[0][0]]):
+        t = adesso.replace(tzinfo=None, second=0, microsecond=0)
+        fuori.append(f"tra {_durata_scritta(durate[0][2])}, contando da adesso ({_quando(t)}), è {_quando(t + timedelta(minutes=durate[0][2]))}")
     return fuori[:4]
 
 

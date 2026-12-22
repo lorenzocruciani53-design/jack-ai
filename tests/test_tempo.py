@@ -44,13 +44,27 @@ for frase, *attesi in (
         ("Lavoro dalle 22 alle 6, quante ore sono?", "06:00 del giorno dopo passano 8 ore"),
         ("Sono le 23, se mi sveglio alle 6:30 quante ore dormo?", "7 ore e 30 minuti"),
         ("Il parcheggio costa 2 euro l'ora, sto dalle 9 alle 13: quanto pago?", "passano 4 ore"),
-        ("Se dormo 7 ore e mezza e devo alzarmi alle 6:45, a che ora devo mettermi a letto?", "le 23:15 del giorno prima")):
+        ("Se dormo 7 ore e mezza e devo alzarmi alle 6:45, a che ora devo mettermi a letto?", "le 23:15 del giorno prima"),
+        # si aggiunge o si toglie? Il 22/12/2026 la cottura si sommava all'ora di pranzo.
+        ("Il polpettone cuoce 1 ora e 20 e vogliamo pranzare alle 13: quando lo inforno?", "13:00 meno 1 ora e 20 minuti fa le 11:40"),
+        ("La lavastoviglie dura 2 ore e 10, deve finire alle 7: a che ora la faccio partire?", "le 04:50"),
+        ("La focaccia lievita 3 ore e deve essere pronta per le 20, quando impasto?", "le 17:00"),
+        ("La partita è finita alle 22:50 ed è durata 1 ora e 55: a che ora è cominciata?", "le 20:55"),
+        ("Esco dall'ufficio alle 18:30 e ci metto 40 minuti: a che ora sono a casa?", "le 19:10"),
+        ("Vado a letto alle 23:15 e dormo 8 ore: quando mi sveglio?", "le 07:15 del giorno dopo"),
+        ("Devo essere in classe alle 8:10 e mi servono 55 minuti: a che ora mi sveglio?", "le 07:15"),
+        ("Ho una visita alle 15 e mi servono 40 minuti, a che ora mi sveglio?", "le 15:40; 15:00 meno 40 minuti fa le 14:20", "vale quello che serve"),
+        ("La tessera parte il 15 gennaio e dura 18 mesi, quando scade?", "18 mesi dopo venerdì 15 gennaio 2027 è sabato 15 luglio 2028"),
+        ("Il contratto scade il 31 marzo, il preavviso è di 6 mesi: entro quando lo mando?", "6 mesi prima di mercoledì 31 marzo 2027 è mercoledì 30 settembre 2026"),
+        ("Quanto manca alle 23?", "dalle 18:40 di adesso alle 23:00 passano 4 ore e 20 minuti"),
+        ("Quante ore mancano a mezzanotte?", "di domani passano 5 ore e 20 minuti"),
+        ("Fra 36 ore che ora sarà?", "giovedì 24 dicembre 2026 alle 06:40")):
     f = " | ".join(T.fatti(frase, ORA))
     chk(f"conto: {frase[:60]}", all(a in f for a in attesi), f)
 for frase in ("Ogni quanto devo cambiare l'olio?", "Mi fai una lista di 10 libri?", "Ci vediamo domani alle 9?", "Quando è nato Garibaldi?", "Metti la sveglia alle 7",
               "Scrivi un messaggio a Marco: arrivo alle 9 e resto 2 ore", "3 ore a 25 euro l'ora più 2 ore a 30: quanto spendo?", "quanto costa un biglietto per il 6 gennaio?",
               "quanto tempo ci metto a fare 120 km a 80 all'ora?", "ciao", "", "il 31 febbraio esiste?", "Mi serve una ricetta per 4 persone pronta in 30 minuti",
-              "How many days until Christmas?"):
+              "How many days until Christmas?", "tra 20 minuti ricordami la pasta", "Ci vediamo tra 2 ore", "il treno delle 9 è in ritardo di 20 minuti"):
     chk(f"niente conti: {frase[:50]}", T.fatti(frase, ORA) == [], T.fatti(frase, ORA))
 chk("un testo lungo incollato non si tocca", T.fatti("quanti giorni mancano a Natale? " + "parola " * 100, ORA) == [])
 n = ragionamento.fatti_certi("Che giorno è tra 45 giorni?", ORA)
