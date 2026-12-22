@@ -167,6 +167,8 @@ _DA_CONTROLLARE = re.compile(
     # Le altre lingue: «Soy Llama», «Je suis Gemini», «Ich bin...», «Fui creado por...», «Sou...».
     r"soy|fui|me llamo|je suis|je m'appelle|j'ai été|ich bin|ich wurde|sou|eu sou|me chamo|"
     r"cread\w*|desarrollad\w*|entrenad\w*|cré\w*|développ\w*|entwickelt|erstellt|criad\w*|desenvolvid\w*)(?![\w'’])")
+# A «hai chiuso WhatsApp?» o «hai pagato?» anche «Sì.» puo' essere falso: li' si aspetta la fine di ogni frase (il filtro dice quando: tutto()).
+_OGNI_FRASE = re.compile(r"\S")
 _FINE_FRASE = re.compile(r"[.!?…](?=\s)|\n")
 _TROPPO_TRATTENUTO = 400
 
@@ -186,13 +188,19 @@ class _Uscita:
             self.detto += testo
 
     def avanza(self, testo: str, fine: bool = False) -> None:
+        self._passa(testo, fine)
+        manca = getattr(self.filtro, "in_fondo", None) if fine else None
+        if manca and (verita := manca(self.detto)):   # «Il campo è tuo giovedì.»: nessuna frase e' falsa per le regole, ma nessuno l'ha prenotato
+            self._manda((" " if self.detto.strip() else "") + verita)
+
+    def _passa(self, testo: str, fine: bool) -> None:
         if not self.filtro:
             self._manda(testo[self.letto:])
             self.letto = len(testo)
             return
         while self.letto < len(testo):
             resto = testo[self.letto:]
-            rischio = _DA_CONTROLLARE.search(resto)
+            rischio = (_OGNI_FRASE if getattr(self.filtro, "tutto", bool)() else _DA_CONTROLLARE).search(resto)
             if not rischio:
                 # L'ultima parola puo' essere a meta' («h» di «ho»): si tiene finche' non e' intera.
                 taglio = len(resto) if fine else max(resto.rfind(" "), resto.rfind("\n")) + 1

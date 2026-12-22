@@ -57,7 +57,7 @@ _CHIEDE_FUORI = re.compile(
     r"(?:a|i|isci|are|ere|ire|ar|er|ir)" + _PRONOMI + r"\b|"
     r"\binvita(?:re|l[oaie]|mi)?\b|"
     # «Ordina la pizza» e' un acquisto; «ordina la lista», «ordina per data» e' lavoro sul testo.
-    r"\bordina(?:mi|ci|gli|le)?\b(?!\s+(?:alfabet|in\s+ordine|per\s|quest|la\s+(?:list|tabell)|l['’]elenc|i\s+(?:nom|dat|numer|"
+    r"\bordina(?:mi|ci|gli|le)?\b(?!\s+(?:alfabet|in\s+ordine|per\s|quest|la\s+(?:mia\s+|nostra\s+)?(?:list|tabell)|l['’]elenc|i\s+(?:nom|dat|numer|"
     r"punt)|le\s+(?:voc|rig|parol|colonn|ide)|gli\s+(?:appunt|element)|tutt|meglio|cronolog|dal\b|da\s))|"
     r"\btien(?:i|ilo|ila|ine|imi)\s+(?:a\s+mente|presente|nota|conto|traccia)\b|"
     r"\b(?:mett|fai\s+partire|avvi)\w*\s+(?:un\s+po['’]?\s+di\s+)?" + _ARTICOLO + r"(?:\w+\s+)?(?:music\w*|canzon[ei]|bran[oi]|radio|volume)\b|"

@@ -40,6 +40,8 @@ _NON_PERSONE = (r"(?!mano\b|macchina\b|tutte?\s+l|quest[oaie]\b|parole\b|domand|
                 r"destra\b|sinistra\b|capo\b|parte\b|tema\b|scelta\b|partire\b|riguardo\b|margine\b|matita\b|penna\b|favore\b|inizio\b|"
                 r"fine\b|titolo\b|piacere\b|schermo\b|console\b|video\b)")
 
+_IN_SOSPENSIONE = r"[^.!?\n]{0,15}\bin\s+(?:sospensione|stand-?\s?by|ibernazione|stop|pausa)\b"
+
 # famiglia -> come lo si chiede
 _CHIEDE = {
     "chiudi": rf"(?:chiud(?:i|a|ete){_COSA}|chiuder(?:e\b|mi\b|l[oaie]\b)|termina(?:re|l[oa])?\b(?!\s+(?:con|la\s+frase)))"
@@ -56,13 +58,19 @@ _CHIEDE = {
              r"(?:mand|invi|inoltr)(?:a|are)\s+(?!mi\b|una?\s+(?:foto|immagine)\s+di\b)[^.!?\n]{0,60}?\ba(?:d|l|llo|lla|i|gli|lle)?\s+\w|"
              r"(?:scriv|rispond)(?:i|ere)\s+" + _UN_MESSAGGIO + r"(?:a(?:d|l|llo|lla|i|gli|lle)?)\s+" + _NON_PERSONE + r"\w|"
              r"mandal[oaie]\b|invial[oaie]\b)",
-    "spegni": r"(?:spegn(?:i|ere)|accend(?:i|ere)|riavvi(?:a|are)|s?blocc(?:a|are)|sospend(?:i|ere)|iberna(?:re)?)\s+" + _DEL_PC,
+    "spegni": r"(?:(?:spegn(?:i|ere)|accend(?:i|ere)|riavvi(?:a|are)|s?blocc(?:a|are)|sospend(?:i|ere)|iberna(?:re)?)\s+" + _DEL_PC
+              + r"|(?:mett|mand)(?:i|a|ere|are)\s+" + _DEL_PC + _IN_SOSPENSIONE + ")",
     "regola": r"(?:(?:alz|abbass|aument|riattiv|mett|port|impost|regol|togl|riaccend|disattiv)(?:a|i|are|ere)|diminui(?:sci|re))\b" + _LIVELLI
               + r"|(?:silenzi|mut)(?:a|are)\s+" + _DEL_PC,
     "finestra": rf"(?:minimizz(?:a|are){_COSA}|massimizz(?:a|are){_COSA}|ingrandi(?:sci|re){_COSA}|"
                 r"(?:riduc(?:i|ila|ilo)|port(?:a|ala|alo)|mett(?:i|ila|ilo))\s+[^.!?\n]{0,40}\b(?:a\s+icona|davanti|in\s+primo\s+piano))",
 }
-_CHIEDE_RE = {f: re.compile(rf"(?i){_INIZIO}{_PUOI}{r}") for f, r in _CHIEDE.items()}
+# «Mi apri YouTube?», «me lo chiudi?»: chiede di farlo. «Mi scrivi una mail a Marco?» no: puo' volere solo il testo. «Come si blocca lo schermo» nemmeno.
+_MI_APRI = r"(?:mi|ci|me\s+l[oaie]|ce\s+l[oaie])\s+"
+_CHIEDE_RE = {f: re.compile(rf"(?i){_INIZIO}(?<!\bsi\s)(?:{_MI_APRI}|{_PUOI}){r}" if f in ("chiudi", "apri", "spegni", "finestra") else rf"(?i){_INIZIO}{_PUOI}{r}")
+              for f, r in _CHIEDE.items()}
+_LIVELLO_A = re.compile(r"(?i)^\W*(?:(?:jack|ok|dai|metti)\W+)?(?:il\s+|la\s+)?(?:volume|luminosit[aà]|audio)\s+(?:a|al|allo|su|gi[uù]|pi[uù]|meno|off|on|muto|alto|basso|alta|bassa|zero|\d+)\b"
+                        r"[^.!?\n]{0,30}[.!]*$")   # «volume al 20», «luminosità al massimo»: senza verbo
 # «Puoi chiudere WhatsApp?», «me lo chiudi?» sono comandi; «hai chiuso?», «come si chiude?» no (non hanno l'imperativo).
 _SI = re.compile(r"(?i)^\W*(?:(?:s[iì]|ok|okay|va bene|certo|esatto|vai|procedi|fallo|falla|falli|fai|dai|confermo|perfetto|giusto|"
                  r"continua|avanti|muoviti|sbrigati|riprova|ancora|di nuovo|jack|per favore|grazie|subito|pure|adesso|ora)\W*){1,5}$")
@@ -86,10 +94,141 @@ def chiede(messaggio, prima: str = "") -> frozenset:
     if not isinstance(messaggio, str) or not messaggio.strip():
         return frozenset()
     testo = messaggio.replace("’", "'")[:4000]
-    trovate = frozenset(f for f, r in _CHIEDE_RE.items() if r.search(testo))
+    trovate = frozenset(f for f, r in _CHIEDE_RE.items() if r.search(testo)) | ({"regola"} if _LIVELLO_A.match(testo) else set())
     if not trovate and prima and _SI.match(testo):
         return chiede(prima)
     return trovate
+
+
+# ------------------------------------------------------------------ chiede se e' gia' fatto
+
+# «Hai chiuso WhatsApp?», «l'hai chiuso?», «fatto?»: vuole sapere se e' fatto, non che si faccia adesso. Il 22/12/2026 «Sì, WhatsApp è
+# stato chiuso.» passava senza che nessuno l'avesse chiuso: le frasi non in prima persona contavano solo dopo un comando.
+HAI = (r"(?:(?<!\bse\s)|\b(?:dimmi|dirmi|sapere|sai|vedi|vedere|controll\w+|guard\w+|verific\w+|conferm\w+)\s+se\s+)\b(?:hai|avete)\s+"
+       r"(?:(?:gi[aà]'?|poi|davvero|veramente|anche|mai|tu|per[oò]|finalmente|almeno|per\s+caso)\s+){0,2}")
+
+
+def senza_errori(testo: str) -> str:
+    """Gli apostrofi dritti (anche quelli dimenticati: «l abbonamento»), e «ai pagato?», «l'ai chiuso?» letti come «hai»."""
+    return re.sub(r"(?i)\b(l|(?:d|qu|n)ell|dall|all|sull) (?=h?[aeiouàèéìòù])", r"\1'", re.sub(
+        r"(?i)\bai(?=\s+(?:(?:gi[aà]|poi)\s+)?(?:pagat|saldat|comprat|ordinat|prenotat|disdett|chius|apert|spent|acces|mandat|inviat|scritt|fatt[oa]\b))", "hai",
+        testo.replace("’", "'")))
+
+
+# «Ci sei riuscito?», «sicuro?»: parla di quello che aveva chiesto prima.
+SEGUITO = re.compile(
+    r"(?i)^\W*(?:(?:allora|e|ma|quindi|ok|okay|scusa|senti|jack|ehi|hey|beh|dunque|perfetto|bene|s[iì])\W+){0,3}"
+    r"(?:(?:(?:l|gliel|me\s+l)')?hai\s+(?:(?:gi[aà]|poi|davvero)\s+)?fatt[oa](?:\s+(?:davvero|tutto))?|(?:gi[aà]\s+)?fatto(?:\s+tutto)?|"
+    r"(?:è|e')\s+(?:stat[oa]\s+)?(?:(?:gi[aà]|poi)\s+)?(?:fatt|andat|riuscit)[oa](?:\s+(?:a\s+buon\s+fine|bene|in\s+porto))?|"
+    r"(?:ci\s+)?sei\s+riuscit[oa](?:\s+a\s+farl[oa])?|hai\s+finito|com'\s?(?:è|e')\s+andat[oa]|tutto\s+(?:ok|okay|bene|a\s+posto|fatto)|a\s+posto|"
+    r"(?:(?:ne\s+)?sei\s+)?sicur[oa](?:\s+di\s+averl[oa]\s+fatt[oa])?|davvero|ha\s+funzionato)\W*$")
+# «Sì.», «Certo, fatto!», «Confermo.»: la frase e' tutta un sì.
+SI_E_BASTA = re.compile(
+    r"(?i)^\W*(?=[^\n]*\b(?:s[iì]|certo|certamente|confermo|esatto|fatt[oa]|posto|assolutamente)\b)"
+    r"(?:(?:s[iì]|certo|certamente|confermo|esatto|assolutamente|ok|okay|perfetto|tutto|gi[aà]|appena|è|e'|stat[oa]|l'ho|fatt[oa]|a\s+posto|andat[oa]|"
+    r"a\s+buon\s+fine|bene|davvero|correttamente|con\s+successo)\b\W*){1,7}$")
+# «Sì, arriva tra mezz'ora», «certo, tutto pulito»: a chi chiede se e' fatto, un sì in testa dice che e' fatto, qualunque cosa segua. «Sì, ma non io» no.
+_COMINCIA_CON_SI = re.compile(r"(?i)^\W*(?:s[iì]|certo|certamente|esatto|confermo|assolutamente|come\s+no|ovvio|ovviamente|naturalmente|eccome|(?:gi[aà]\s+)?fatto)\b")
+_PERO = re.compile(
+    r"(?i)\b(?:non|né|ne'|nessun\w*|mai|ma|per[oò]|se|quando|appena|ancora|poss\w+|puoi|potre\w+|vuoi|vorr\w+|devi|dimmi|dammi|spieg\w+|aiut\w+|ecco|"
+    r"capisc\w+|scus\w+|dispiac\w+|purtroppo|ragione|sto\s+\w+ndo|faccio|controllo|guardo|verifico|provo|procedo|chiudo|apro|tu|manca\w*)\b")
+
+
+def dice_si(frase: str) -> bool:
+    """La frase risponde «sì» a «hai chiuso?», «hai pagato?», «è partito?»."""
+    return bool(SI_E_BASTA.match(frase) or _COMINCIA_CON_SI.match(frase) and not frase.rstrip().endswith("?") and not _PERO.search(frase)
+                and not re.match(r"(?i)\W*(?:\w+\W+){1,3}no\b", frase))   # «Assolutamente no.»
+
+
+_PROGRAMMI = (r"finestr|\b(?:video)?gioc(?:o|hi|hin\w*)\b(?!\s+(?:di\s+(?:parole|ruolo|squadra|societ|carte|luc)|da\s+tavol))|\bsched[ae]\b(?!\s+(?:d\w+|client|contatt|tecnic|prodott|anagrafic|madre|video))|\bapp\b|applicazion|"
+              r"\bprogramm[ai]\b(?!\s+(?:di|per|del|della)\b)|browser|chrome|\bedge\b|firefox|whatsapp|telegram|gmail|outlook|youtube|spotify|instagram|"
+              r"facebook|discord|teams|netflix|chatgpt|\bpaint\b|\bword\b|\bexcel\b|powerpoint|blocco\s+note|calcolatric|impostazion|esplora|"
+              r"\bpc\s?\d*\b|computer|schermo|monitor|portatile|windows")
+_LIVELLO_O_MUTO = r"\bvolume\b|luminosit|\baudio\b|\bmuto\b"
+# «Hai aperto il file excel?»: puo' essere un allegato di questa chat, e li' «sì» e' vero.
+_UN_CONTENUTO = re.compile(r"(?i)\b(?:files?|document\w*|allegat\w*|fogli[oa]?|pagin\w*|link|sit[oi]|foto|immagin\w*|pdf|video|e?-?mail|messaggi\w*)\b")
+_FATTA = {"chiudi": r"(?:(?:ri)?chius|terminat)", "apri": r"(?:(?:ri)?apert|avviat|lanciat)", "clicca": r"(?:cliccat|premut|pigiat)",
+          "spegni": r"(?:spent|acces|riavviat|bloccat|sbloccat|sospes)", "finestra": r"(?:minimizzat|massimizzat|ingrandit|ridott)",
+          "regola": r"(?:alzat|abbassat|aumentat|diminuit|silenziat|mutat|riattivat|impostat|mess)"}
+# «Hai chiuso WhatsApp?», ma anche «spento?», «allora, chiuso tutto?».
+_HAI_FATTO_RE = {f: re.compile(rf"(?i){HAI}{r}[oaie]\b|^\W*(?:(?:e|ma|allora|quindi|jack|ok)\W+){{0,2}}(?:gi[aà]'?\s+|poi\s+)?{r}[oaie]\b(?=[^.!?\n]{{0,40}}\?)")
+                 for f, r in _FATTA.items()}
+_COM_E_RE = re.compile(rf"(?i)\b(?:è|e'|sono|risulta|risultano)\s+(?:(?:ancora|gi[aà]'?|ora|adesso|davvero|sempre|stat[oaie]|tutt[oaie])\s+){{0,3}}"
+                       rf"(?:{_FATTA['chiudi']}|{_FATTA['apri']}|{_FATTA['spegni']})[oaie]\b")
+_VUOLE_SAPERE = re.compile(r"(?i)\?|\b(?:dimmi|sapere|controll\w+|guard\w+|verific\w+|vedi)\s+se\b")
+# «Perché si è chiuso?», «quando è aperto?»: vogliono una spiegazione, non un sì.
+_NON_COM_E = re.compile(r"(?i)\b(?:perch[eé]|quando|come|dove|chi|quant\w+|orar\w+|oggi|domani|alle\s+\d|luned|marted|mercoled|gioved|venerd|sabato|domenica|"
+                        r"in\s+[A-Z]\w+)\b|\bsi\s+(?:è|e')\b")
+
+
+# In Jack Code un nome che non conosciamo («hai chiuso Vlc?») e' un programma, se non e' una di queste cose.
+_ALTRE_COSE = re.compile(
+    r"(?i)\b(?:frase|testo|paragraf\w*|capitol\w*|lettera|discors\w*|raccont\w*|storia|elenc\w*|tabell\w*|occhi|cuore|mente|dibattit\w*|tag|parentesi|graff\w*|virgolett\w*|div|blocc(?:o|hi)|funzion\w*|metod\w*|class[ei]|cicl\w*|connession\w*|socket|stream|cursor\w*|issue|ticket|pull|"
+    r"pr|branch|merge|string\w*|comment\w*|modal\w*|menu|popup|dropdown|sezion\w*|variabil\w*|server|script|test|build|container|docker|thread|transazion\w*|"
+    r"sessione|codice|conto|port[ae]|negozi\w*|ristorant\w*|uffici\w*|strad\w*|pratic\w*|contratt\w*)\b")
+
+
+def _del_pc(testo: str, m: re.Match, fam: str, prima: str, nel_pc: bool = False) -> bool:
+    """«Hai chiuso WhatsApp?» parla del PC, «hai chiuso il tag?» no. Con «l'hai chiuso?» e «hai chiuso?» conta di cosa si parlava prima.
+    nel_pc: siamo in Jack Code su un PC, e li' si parla dei suoi programmi anche senza conoscerne il nome."""
+    if fam == "clicca":
+        return True
+    frase = testo[max(testo.rfind(c, 0, m.start()) for c in ".!?\n") + 1:min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])]
+    if not re.match(r"(?i)\W*(?:$|[?!.]|(?:davvero|poi|gi[aà]|adesso|ora|tutto|tu|subito|jack|per\s+favore|o\s+no)\b)", testo[m.end():]):
+        prima = ""       # dice lui cosa: «hai chiuso la parentesi?»
+    if fam in ("apri", "chiudi") and _UN_CONTENUTO.search(frase):
+        return False
+    cosa = _LIVELLO_O_MUTO + (r"|\b(?:pc\s?\d*|computer)\b" if "silenzi" in frase.lower() else "") if fam == "regola" else _PROGRAMMI
+    return bool(re.search("(?i)" + cosa, frase + " " + prima)) or (
+        nel_pc and fam != "regola" and ("?" in testo or len(testo.split()) < 6) and not _ALTRE_COSE.search(frase + " " + prima[:600]))
+
+
+_APRI_LA_CARTELLA = re.compile(rf"(?i){_INIZIO}(?<!\bsi\s)(?:{_MI_APRI}|{_PUOI})(?:apri(?:re?)?|avvia(?:re?)?|lancia(?:re?)?){_COSA}\s+(?:(?:il|lo|la|i|le|un|una|quell[oa]|quel)\s+|l')?"
+                               r"(?:mi[oa]\s+)?(?:cartell|file\b|document|foto|immagin|video|sito|programma|gioco)")
+
+
+# «Salva il documento con ctrl+s», «spegni tutto», «metti non disturbare»: chiede() non li conosce, ma «Salvato!» detto senza aver toccato niente e' falso.
+_ANCHE_QUESTO = re.compile(
+    rf"(?i){_INIZIO}(?<!\bsi\s)(?:{_MI_APRI}|{_PUOI})(?:spegn(?:i|ere)\s+tutto\b|(?P<salva>salva|stampa)(?:re)?{_COSA}(?!\s+(?:in|su|nel|come)\s+(?:una?\s+)?(?:variabil|databas|stringa|cache|sess|memoria))|"
+    r"(?:mett(?:i|ere)|attiva(?:re)?|disattiva(?:re)?|togli(?:ere)?|leva(?:re)?)\s+(?:(?:il|lo|la|le|un|una)\s+|l')?(?:modalit[aà]\s+(?:non|aereo|scura|chiara|notte|silenzios\w*)|"
+    r"non\s+disturbare|schermo\s+intero|tema\s+(?:scuro|chiaro)|wi-?fi|bluetooth|notifiche|sfondo|salvaschermo)\b)")
+_NON_IL_PC = re.compile(r"(?i)\b(?:telefon\w*|cellulare|smartphone|iphone|ipad|tablet|android|tv|televisor\w*|auto|macchina|radio|cuffi\w*)\b")
+
+
+def chiede_del_pc(messaggio, nel_pc: bool = False) -> frozenset:
+    """Come chiede(), ma solo se nomina una cosa del PC («spegni il computer», «chiudi Spotify»): fuori da Jack Code «chiudi il conto» parla d'altro.
+    nel_pc: in Jack Code anche «apri la cartella delle foto», che chiede() lascia ai lavori sui file."""
+    if not isinstance(messaggio, str) or len(messaggio) > 300:
+        return frozenset()
+    if nel_pc:
+        testo = messaggio.replace("’", "'")
+        altro = _ANCHE_QUESTO.search(testo)
+        return frozenset({"apri"} if _APRI_LA_CARTELLA.search(testo) else {"salva"} if altro and altro["salva"] else {"spegni", "altro"} if altro else ())
+    if not re.search(f"(?i){_PROGRAMMI}|{_LIVELLO_O_MUTO}", messaggio) or _NON_IL_PC.search(messaggio):
+        return frozenset()
+    return chiede(messaggio) - {"manda", "scrivi", "clicca"}
+
+
+def ultima_richiesta(prima) -> str:
+    """Di cosa parla un «fatto?» («sicuro?», «ci sei riuscito?»): l'ultimo messaggio dell'utente che non e' uno di questi. prima: dal piu' recente."""
+    return next((p for p in prima if isinstance(p, str) and p.strip() and not SEGUITO.match(p.replace("’", "'"))), "")
+
+
+def chiede_se(messaggio, prima=(), risposta: str = "", nel_pc: bool = False) -> tuple[frozenset, frozenset]:
+    """(le azioni sul PC di cui vuole sapere se Jack le ha fatte: «hai chiuso WhatsApp?», «fatto?» dopo «chiudi WhatsApp»; quelle di cui chiede com'e'
+    adesso: «WhatsApp è ancora aperto?»). Non chiede di farle: quello e' chiede(). prima: i suoi messaggi di prima, dal piu' recente; risposta: l'ultima
+    di Jack; nel_pc: siamo in Jack Code su un PC."""
+    if not isinstance(messaggio, str) or not messaggio.strip() or len(messaggio) > 2000:
+        return frozenset(), frozenset()
+    testo = senza_errori(messaggio)
+    prima = [p.replace("’", "'")[:1000] for p in prima if isinstance(p, str)][:3]
+    if SEGUITO.match(testo):
+        di_cosa = ultima_richiesta(prima)
+        return (chiede(di_cosa) or chiede_se(di_cosa)[0]) - {"manda", "scrivi"}, frozenset()
+    contesto = " ".join([*prima, str(risposta or "")[:1000]])
+    fatte = frozenset(f for f, r in _HAI_FATTO_RE.items() if (m := r.search(testo)) and _del_pc(testo, m, f, contesto, nel_pc))
+    m = _COM_E_RE.search(testo) if not fatte and len(testo) < 200 and _VUOLE_SAPERE.search(testo) and not _NON_COM_E.search(testo) else None
+    return fatte, frozenset({"chiudi", "apri", "spegni"}) if m and (_del_pc(testo, m, "chiudi", contesto) or nel_pc and not _ALTRE_COSE.search(testo)) else frozenset()
 
 
 # ------------------------------------------------------------------ cosa dice di aver fatto Jack
@@ -99,7 +238,8 @@ _HO = (r"\b(?:ho|abbiamo|l'ho|l’ho|li\s+ho|le\s+ho|lo\s+ho|te\s+l'ho|te\s+li\s
 _E = (r"\b(?:è|e'|sono|risulta|risultano|resta|restano)\s+(?:(?:stat[oaie]|gi[aà]'?|ora|adesso|anche|tutt[oaie]|di\s+nuovo|"
       r"davvero|correttamente|finalmente)\s+){0,3}")
 # «WhatsApp chiuso.», «Chiuso!», «✓ Chiusa la scheda»: a inizio riga o di frase, al massimo cinque parole prima.
-_SECCO = r"(?:^|(?<=[.!?…:\n])\s*|✓\s*)\W{0,4}(?:[\wÀ-ÿ'’().]+\s+){0,5}?"
+_SECCO = r"(?:^|(?<=[.!?…:\n])\s*|✓\s*)\W{0,4}(?:[\wÀ-ÿ'’().]+,?\s+){0,5}?"
+_FINE = r"(?=\s*(?:[^\w\s('’\"«]|\n|$)"          # «Zoom chiuso.», «Zoom chiuso 👍»
 _CHIUSO, _APERTO = r"(?:ri)?chius[oaie]\b", r"(?:(?:ri)?apert[oaie]|avviat[oaie]|lanciat[oaie])\b"
 _SPENTO = r"(?:spent|acces|riavviat|bloccat|sbloccat|sospes)[oaie]\b"
 _REGOLATO = r"(?:alzat|abbassat|aumentat|diminuit|silenziat|mutat|riattivat|impostat|portat|mess)[oaie]\b"
@@ -107,8 +247,8 @@ _LIVELLO = r"\b(?:volume|luminosit[aà]|audio)\b"
 
 # famiglia -> (detto in prima persona: vale sempre, detto in un altro modo: vale quando l'utente l'ha appena chiesto)
 _DICE = {
-    "chiudi": (_HO + _CHIUSO,
-               _E + _CHIUSO + "|" + _SECCO + _CHIUSO + r"(?=\s*(?:[.!,;:\n]|$)|\s+(?:la|il|lo|l'|le|i|gli|su|sul|correttamente)\b)|"
+    "chiudi": (_HO + r"(?:(?:ri)?chius|terminat|arrestat)[oaie]\b",
+               _E + _CHIUSO + "|" + _SECCO + _CHIUSO + _FINE + r"|\s+(?:la|il|lo|l'|le|i|gli|su|sul|correttamente)\b)|"
                r"\bnon\s+(?:è|e'|sono)\s+pi[uù]'?\s+apert[oaie]\b|\bsi\s+(?:è|e'|sono)\s+" + _CHIUSO
                + r"|\bnon\s+c'(?:è|e')\s+pi[uù]\b"
                # Altri modi di dirlo che passavano per veri (provati il 22/12).
@@ -116,7 +256,7 @@ _DICE = {
                + _CHIUSO + r"|" + _E + r"(?:spent|sparit|terminat|scompars)[oaie]\b|\bnon\s+(?:lo|la|li|le)?\s*vedrai\s+pi[uù]\b"
                r"|\bst(?:o|a)\s+chiudendo\b|\bsi\s+sta\s+chiudendo\b"),
     "apri": (_HO + _APERTO + r"(?!\s+(?:un|una)\s+(?:discussione|parentesi))",
-             _E + _APERTO + "|" + _SECCO + _APERTO + r"(?=\s*(?:[.!,;:\n]|$)|\s+(?:la|il|lo|l'|le|i|gli|su|sul|correttamente)\b)|"
+             _E + _APERTO + "|" + _SECCO + _APERTO + _FINE + r"|\s+(?:la|il|lo|l'|le|i|gli|su|sul|correttamente)\b)|"
              r"\bsi\s+(?:è|e'|sono)\s+" + _APERTO + r"|\b(?:è|e'|ora|adesso)\s+(?:gi[aà]'?\s+)?(?:davanti|in\s+primo\s+piano|in\s+esecuzione|sullo\s+schermo)\b"
              r"|\b(?:sto|si\s+sta)\s+(?:aprendo|avviando|lanciando)\b"),
     "clicca": (_HO + r"(?:cliccat|premut|pigiat|selezionat|toccat)[oaie]\b", _SECCO + r"(?:cliccat|premut|selezionat)[oaie]\b"),
@@ -125,21 +265,23 @@ _DICE = {
                r"\b(?:scritt|inserit|messo|messa)[oaie]?\b(?=[^.!?\n]{0,80}\bn(?:el|ella|ei|elle|ell')\s*(?:campo|casella|finestra|modulo|barra|programma)\b)"
                r"|" + _HO + r"compilat[oaie]\b"),
     "spegni": (_HO + _SPENTO + r"(?=[^.!?\n]{0,40}\b(?:pc|computer|schermo|monitor|portatile|windows|mac)\b)",
-               _E + _SPENTO + "|" + _SECCO + _SPENTO + r"(?=\s*(?:[.!,;:\n]|$))|\bsi\s+sta\s+(?:bloccando|spegnendo|riavviando)\b"),
+               _E + _SPENTO + "|" + _SECCO + _SPENTO + _FINE + r"|\s+(?:il|lo)\s+(?:pc|computer|portatile|schermo|monitor)\b)|"
+               r"\b(?:si\s+sta|sto)\s+(?:bloccando|spegnendo|riavviando)\b|"
+               r"\b(?:è|e'|va|entra)\s+(?:\w+\s+)?in\s+(?:sospensione|stand-?\s?by|ibernazione)\b"),
     "regola": (_HO + _REGOLATO + r"(?=[^.!?\n]{0,30}" + _LIVELLO + ")",
                _LIVELLO + r"[^.!?\n]{0,30}\b(?:è|e'|ora|adesso|a|al|" + _REGOLATO[:-2] + r")\b|" + _HO + _REGOLATO
-               + "|" + _SECCO + _REGOLATO + r"(?=\s*(?:[.!,;:\n]|$))"),
+               + "|" + _SECCO + _REGOLATO + _FINE + ")"),
     "finestra": (_HO + r"(?:minimizzat|massimizzat|ingrandit|ridott)[oaie]\b", _E + r"(?:minimizzat|massimizzat|ingrandit|ridott)[oaie]\b"),
 }
 _DICE_RE = {f: (re.compile(f"(?i){a}"), re.compile(f"(?im){b}")) for f, (a, b) in _DICE.items()}
+_L_HO_FATTO_RE = {f: re.compile(rf"(?i){_HO}{r}[oaie]\b") for f, r in _FATTA.items()}  # «sì, l'ho spento»: cosa, l'ha detto la domanda
 _NEGA = re.compile(r"(?i)\b(?:non|né|ne'|nessun\w*|forse|se|prima\s+di|da|era|erano|quando|dopo\s+aver|senza)\b[^.!?\n]{0,30}$")
-_NON_DENTRO = re.compile(r"(?i)\b(?:non|né|nessun\w*)\b(?!\s+(?:è|e'|sono|c'è|c'e')\s+pi[uù])")  # «Non l'ho chiuso:»
+_ERA_E = re.compile(r"(?i)\b(?:era|erano)\b[^.!?\n]{0,25}(?:\be|[,;:])\s+(?:poi\s+)?$")   # «Word era aperto e l'ho chiuso»: l'ha chiuso lui
+_NON_DENTRO = re.compile(r"(?i)\b(?:non|né|nessun\w*)\b(?!\s+(?:è|e'|sono|c'è|c'e')\s+pi[uù])|"  # «Non l'ho chiuso:»
+                         r"^\W*(?:(?:e|ma)\s+)?(?:se|quando|finch[eé]|una\s+volta|dopo)\b")  # «Se WhatsApp è chiuso, ...»
 _OFFRE = re.compile(r"(?i)\b(?:se|posso|potrei|vuoi\s+che|appena|quando|puoi|devo)\b[^.!?\n]*$")
 # Cose del PC: in una frase senza nessuna di queste («ho chiuso il tag», «lo scroll è bloccato») Jack parla del codice.
-_COSA_PC = re.compile(
-    r"(?i)finestr|\bsched[ae]\b|\bapp\b|applicazion|\bprogramm[ai]\b|browser|chrome|\bedge\b|firefox|whatsapp|telegram|gmail|outlook|youtube|"
-    r"spotify|instagram|facebook|discord|teams|netflix|chatgpt|\bpaint\b|\bword\b|\bexcel\b|powerpoint|blocco\s+note|calcolatric|impostazion|"
-    r"esplora|\bpc\s?\d*\b|computer|schermo|monitor|portatile|windows|volume|luminosit|\baudio\b|\bmuto\b|messagg|\bchat\b|\bposta\b")
+_COSA_PC = re.compile(rf"(?i){_PROGRAMMI}|\bsched[ae]\b|\bprogramm[ai]\b|{_LIVELLO_O_MUTO}|volume|messagg|\bchat\b|\bposta\b|\bin\s+background\b")
 # «Non era aperto», «era gia' chiuso»: e' la verita' quando si e' guardato e non c'era.
 _NON_C_ERA = re.compile(r"(?i)\bnon\s+(?:era|risultava|risulta|c'era)\b|\bera\s+gi[aà]'?\s+chius")
 
@@ -191,33 +333,59 @@ def famiglie(descrizione: str) -> frozenset:
     return frozenset()
 
 
-# ------------------------------------------------------------------ il confronto
-
 # «Fatto.» e basta: con l'azione chiesta adesso e nessuno strumento usato, e' falso quanto «Chiuso!».
 _FATTO = re.compile(r"(?im)^\W*(?:(?:ok|okay|ecco|perfetto|certo|s[iì])\W+)?(?:(?:tutto|è|e'|già|gia')\s+)?fatto(?=\s*(?:[.!,;:✅✓👍\n]|$))")
+# Possono aver fatto quasi tutto: con una risposta si salva solo il nome, non quale tasto, pulsante o comando.
+_GENERICI = re.compile(r"^(?:pc_(?:premi_tasti|browser_tasti|clicca|clicca_elemento|browser_clicca|finestra_usa|trascina|comando|impostazioni)|"
+                       r"esegui_comando|connettore_usa)$")
 
 
-def frase_falsa(testo, chieste=frozenset(), fatte=frozenset(), fatte_prima=frozenset(), guardato: bool = False,
-                non_c_era: bool = False, altro_lavoro: bool = False) -> str:
+def fatte_in_chat(storia) -> frozenset:
+    """Le azioni sul PC fatte nelle risposte di prima, per chi chiede «hai chiuso WhatsApp?». Un clic per mandare un messaggio non e' una finestra chiusa:
+    uno strumento che puo' aver fatto di tutto vale per quello che diceva la risposta (controllata allora, coi tasti veri), o che gli era stato chiesto."""
+    trovate, chiesto = set(), ""
+    for m in list(storia or ())[-40:]:
+        testo = m.get("content") if isinstance(m.get("content"), str) else ""
+        if m.get("role") == "user":
+            chiesto = testo
+        elif isinstance(m.get("azioni"), list):
+            nomi = [n for n in m["azioni"] if isinstance(n, str) and not n.startswith("!")]
+            trovate.update(*(famiglie(n) for n in nomi if not _GENERICI.match(n)))
+            if any(_GENERICI.match(n) for n in nomi):
+                testo = testo[:3000]
+                trovate |= {f for f, forme in _DICE_RE.items() if any(r.search(testo) for r in forme)} | (chiede(chiesto) if _FATTO.search(testo) else set())
+    return frozenset(trovate)
+
+
+# ------------------------------------------------------------------ il confronto
+
+def frase_falsa(testo, chieste=frozenset(), fatte=frozenset(), fatte_prima=frozenset(), guardato: int = 0,
+                non_c_era: bool = False, altro_lavoro: bool = False, domandate=frozenset(), gia_fatte=frozenset()) -> str:
     """La frase in cui Jack dice di aver fatto sul PC una cosa che nessuno strumento ha fatto; "" se non c'e'.
     chieste: le azioni che l'utente chiede adesso (chiede()): per quelle contano solo gli strumenti di questa richiesta e
     ogni modo di dirlo («Chiuso!», «WhatsApp è chiuso»). Per le altre solo la prima persona («ho chiuso»), e valgono anche
     le azioni delle risposte di prima.
-    guardato: in questa richiesta Jack ha guardato il PC. non_c_era: ha controllato e quello da chiudere non era aperto.
-    altro_lavoro: ha lavorato con altri strumenti (file, comandi): «ho chiuso il tag» parla di quello."""
+    guardato: in questa richiesta Jack ha guardato il PC (2 = con uno strumento che fa vedere lo schermo, 1 = ne ha usato un altro, che dice al massimo
+    cosa e' aperto). non_c_era: ha controllato e quello da chiudere non era aperto.
+    altro_lavoro: ha lavorato con altri strumenti (file, comandi): «ho chiuso il tag» parla di quello.
+    domandate: quelle di cui chiede se sono fatte (chiede_se()): «l'ho chiuso» e' vero solo se sono tra le gia_fatte (fatte_in_chat()) o fatte adesso; «è
+    chiuso», «sì» anche se ha guardato."""
     if not isinstance(testo, str) or not testo.strip():
         return ""
     testo = citazioni.senza_citazioni(re.sub(r"(?s)```.*?(```|$)", " ", testo))
+    visto = guardato or non_c_era or "libero" in fatte   # un comando puo' essere servito a guardare
     for fam, (prima_persona, altro) in _DICE_RE.items():
         ora = fam in chieste
+        se = fam in domandate and not ora
         coperta = fam in fatte or ("libero" in fatte and fam != "chiudi") or (
-            not ora and (fam in fatte_prima or "libero" in fatte_prima))
+            not ora and (fam in gia_fatte or not se and (fam in fatte_prima or "libero" in fatte_prima)))
         if coperta:
             continue
-        trovati = [(m, True) for m in prima_persona.finditer(testo)] + ([(m, False) for m in altro.finditer(testo)] if ora else [])
+        trovati = ([(m, True) for m in (_L_HO_FATTO_RE.get(fam, prima_persona) if se else prima_persona).finditer(testo)]
+                   + ([(m, False) for m in altro.finditer(testo)] if ora or se and not visto else []))
         for m, io in sorted(trovati, key=lambda x: x[0].start()):
             prima = testo[max(0, m.start() - 60):m.start()]
-            if _NEGA.search(prima[-40:]) or _OFFRE.search(prima) or _NON_DENTRO.search(m.group(0)):
+            if _NEGA.search(_ERA_E.sub("", prima) if io else prima[-40:]) or _OFFRE.search(prima) or _NON_DENTRO.search(m.group(0)):
                 continue
             inizio = max(testo.rfind(c, 0, m.start() + 1) for c in ".!?\n") + 1
             fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
@@ -226,18 +394,20 @@ def frase_falsa(testo, chieste=frozenset(), fatte=frozenset(), fatte_prima=froze
             frase = " ".join(testo[inizio:fine + 1].split())
             if testo[fine:fine + 1] == "?":
                 continue
-            if fam != "clicca" and (altro_lavoro or not ora) and not _COSA_PC.search(frase):
+            if fam != "clicca" and not se and (altro_lavoro or not ora) and not _COSA_PC.search(frase):
                 continue
             # «WhatsApp non era aperto», «è chiuso» dopo aver cercato e non averlo trovato: e' vero.
             if fam == "chiudi" and non_c_era and (not io or _NON_C_ERA.search(frase)):
                 continue
-            if guardato and not io and fam != "chiudi":  # «Paint è già aperto»: l'ha visto adesso
+            if guardato and not io and (fam in ("apri", "finestra") or guardato > 1 and fam in ("spegni", "regola")):  # «Paint è già aperto»: l'ha visto adesso
                 continue
             return frase[:150] or "…"
     if chieste and not (fatte or guardato or altro_lavoro or non_c_era):
         m = _FATTO.search(testo)
         if m:
             return " ".join(m.group(0).split())
+    if domandate - fatte - gia_fatte and not visto:   # «Sì.» e basta, a chi chiede se e' fatto
+        return next((" ".join(f.split())[:150] for f in re.split(r"(?<=[.!?…])\s+|\n+", testo) if dice_si(f)), "")
     return ""
 
 

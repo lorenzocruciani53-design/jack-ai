@@ -165,7 +165,7 @@ try:
     chk("e la mail riscritta intorno alla bugia resta", "Gentile Marco, ci vediamo domani." in detto, detto)
     detto, _ = chat("a che ora apre? prenota un tavolo", "Il ristorante apre alle 19 ed è chiuso il lunedì. Ho prenotato il tavolo per le 20.")
     chk("dopo due spinte sparisce la frase falsa, non tutta la risposta",
-        "apre alle 19" in detto and "Ho prenotato" not in detto and "non ho fatto nessuna azione" in detto, detto)
+        "apre alle 19" in detto and "Ho prenotato" not in detto and detto.endswith("Non ho prenotato niente."), detto)
     detto, _ = chat("prenota un tavolo", "Fatto! Prenotato.")
     chk("se era tutta una bugia, solo la verità", detto == ai_router._NON_FATTO, detto)
 finally:

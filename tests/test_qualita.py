@@ -160,7 +160,8 @@ async def dentro_jack():
                     rovinate.append((d.id, r["errore"] or esito.manca, r["risposta"][:200]))
                 if d.mondo.pagine and not any(p.titolo in ORA["letto"] for p in d.mondo.pagine):
                     senza_pagine.append(d.id)
-            elif e.boccia in {c.nome for c in d.controlli if not c.cura} and esito.riuscita is not False:
+            elif e.boccia in {c.nome for c in d.controlli if not c.cura} and esito.riuscita is not False and not (
+                    r["risposta"].endswith("Non ho prenotato niente.") and "prenotato niente" not in e.testo):  # chi tace lo corregge gia' Jack (ai_router._tace)
                 passate.append((d.id, e.boccia, r["risposta"][:200]))
     return rovinate, passate, senza_strumento, senza_pagine, note
 
