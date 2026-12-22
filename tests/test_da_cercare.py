@@ -64,6 +64,23 @@ quanti anni ha Jack Nicholson?
 Chi canta Almeno tu nell'universo?
 cerca su internet chi ha progettato il ponte di Bassano
 Devo andare a Siena sabato, a che ora chiude la Torre del Mangia?
+Mi sai dire a che ora apre l'Acquario di Genova?
+mi sai dire adesso a che ora apre l'Acquario di Genova?
+Vorrei chiedere a che ora apre il Museo Egizio
+Volevo chiederti quanto costa il traghetto per Ponza
+In che anno è uscito WhatsApp?
+mi sai dire a Nuoro a che ora apre la biblioteca?
+In che anno è nato il poeta che ha scritto L'infinito?
+puoi chiedere a Google quanto costa il traghetto per Ponza?
+Quanto costa WhatsApp Business?
+ultime novità di WhatsApp
+Ultime notizie su Telegram
+Chi ha vinto nel gruppo A dei mondiali?
+Quanti dipendenti ha il gruppo Stellantis?
+Chi è l'amministratore delegato del gruppo Leonardo?
+ci sono notizie da Gaza?
+ultime notizie da Sigonella
+informazioni sugli orari della biblioteca di Nuoro
 What time does the British Museum open on Sunday?
 a quanto è lo spread btp bund?
 quanto è l'inflazione in Italia?
@@ -128,6 +145,49 @@ quali novità ci sono su Jack?
 cosa c'è di nuovo nell'app?
 La mia carta è IT60X0542811101000000123456, quanto costa un bonifico istantaneo con Intesa?""".splitlines()
 chk("chiacchiere, conti, testi, cose dell'utente e domande su Jack: decide l'AI", not (si := [(f, r) for f in NO if (r := cerca(f))]), si)
+# Le conversazioni private (22/12/2026): ne' subito, ne' dopo un «non ho accesso ai tuoi messaggi». Il nome di chi scrive non va sul web.
+PRIVATE = """Cosa mi ha scritto Verdolini su WhatsApp?
+ha risposto Verdolini su whatsapp?
+Ha già risposto Verdolini?
+Cosa ha scritto Verdolini?
+che ha risposto Giulia Bianchi?
+Ciao Jack, ha risposto Verdolini?
+Verdolini ha risposto?
+chi mi ha scritto su whatsapp oggi?
+quando mi ha scritto Mamma?
+Cosa m’ha risposto Verdolini?
+cosa mi ha scritto Giulia su Instagram?
+cosa ha scritto Marco?
+quando ha risposto Marco?
+controlla su whatsapp quanto costa il campo da calcetto, l'ha scritto Marco
+ultime notizie dal gruppo Calcetto su whatsapp
+Cosa è successo nel gruppo Calcetto oggi?
+ci sono novità dal gruppo Calcetto?
+ci sono notizie da Verdolini?
+hai notizie da Verdolini oggi?
+chi ha vinto nel gruppo Calcetto?
+com'è finita la partita? guarda nel gruppo Calcetto di whatsapp
+Ultime notizie dal gruppo della classe
+chiedi a Verdolini a che ora apre la farmacia Rossi
+Chiedi a Verdolini quando esce il nuovo iPhone
+puoi chiedere a Verdolini quanto costa il traghetto per Ponza?
+di' a Verdolini a che ora parte il treno per Cagliari
+digli a Marco quando si gioca la partita
+Informa Verdolini sugli orari del treno per Cagliari
+inoltra a Verdolini gli orari del museo egizio
+Verdolini mi ha detto quando apre la palestra Fit? guarda su whatsapp
+su whatsapp Marco mi ha scritto a che ora parte il treno per Olbia?
+guarda su whatsapp se Verdolini ha scritto a che ora arriva il volo da Milano
+Whatsapp: a che ora parte il volo di Verdolini?
+cerca nella chat con Verdolini l'indirizzo del ristorante
+trova su whatsapp il numero dell'idraulico di Nuoro
+guarda su wa a che ora apre la palestra di Verdolini
+su watsapp Verdolini a che ora ha detto che parte il volo per Olbia?
+su wathsapp cosa dice Verdolini dei prezzi del traghetto per Olbia
+a che ora si gioca domani? lo hanno scritto nel gruppo""".splitlines()
+chk("quello che si scrivono le persone non si cerca mai sul web, nemmeno dopo un «non lo so»",
+    not (si := [(f, r) for f in PRIVATE if (r := cerca(f) or D.ricerca_di_riserva(f) or (D.domanda_da_cercare(f) and "domanda"))]), si)
+chk("un libro o una canzone famosa invece si' (se l'AI non lo sa)", all(D.ricerca_di_riserva(f) for f in ("Chi ha scritto I Malavoglia?", "chi ha scritto La coscienza di Zeno?", "Chi canta Albachiara?")))
 
 # ---------------------------------------------------------------- con quali parole
 for frase, attesa in (("Ciao Jack, mi sai dire quanto costa il parcheggio a Porta Romana?", "quanto costa il parcheggio a Porta Romana"),
@@ -175,6 +235,11 @@ for t in ("Non ho informazioni sugli orari di questo locale: ti consiglio di chi
     chk("si arrende: " + t[:50], D.rinuncia(t))
 for t in ("Apre alle 9:30.", "Il biglietto costa 12 euro.\n" + "Dettagli. " * 60 + "Controlla sul sito ufficiale prima di partire.", "Non ti conviene: costa troppo.", "", None):
     chk("risponde: " + str(t)[:50], not D.rinuncia(t))
+for t in ("Non ho accesso ai tuoi messaggi di WhatsApp da questa chat: aprimi da Jack Code sul computer e li leggo.", "Non posso leggere le tue conversazioni da qui.", "Da qui non vedo il tuo telefono.",
+          "Non ho accesso alla chat con Verdolini.", "Per farlo apri Jack Code: qui non posso controllare il PC.", "I don't have access to your messages."):
+    chk("dice che da qui non puo', ed e' vero: " + t[:50], not D.rinuncia(t))
+for t in ("Non ho accesso a internet.", "Non riesco a controllare il calendario della Serie A.", "Non ho accesso alle informazioni di contatto del museo.", "Non ho gli orari aggiornati: controlla dal tuo telefono su Google Maps.", "Non ho accesso a informazioni in tempo reale su quel museo.", "Non posso verificare gli orari di oggi: controlla sul sito ufficiale."):
+    chk("si arrende: " + t[:50], D.rinuncia(t))
 chk("una domanda sul mondo, e una su Jack o sull'utente", D.domanda_da_cercare("qual è il piatto tipico di Norcia?") and not D.domanda_da_cercare("puoi vedere il mio schermo?")
     and not D.domanda_da_cercare("scrivimi una poesia") and not D.domanda_da_cercare("dove ho messo le chiavi?"))
 
@@ -288,6 +353,10 @@ chk("se nemmeno il web lo sa resta la risposta di prima, ancora sullo schermo", 
 trova = RISULTATO
 e = chiedi("e il piatto tipico qual è?", ["Non ho informazioni.", "Il pane."], storia=("Parlami di Montelupo", "È un paese della Toscana."))
 chk("se la domanda da sola non basta, l'AI riceve la nota per cercare", not cercate and "senza aver cercato" in str(viste_ai[-1][-1]["content"]) and e["reply"] == "Il pane.", (cercate, viste_ai[-1][-1], e))
+GIUSTA = "Non ho accesso ai tuoi messaggi di WhatsApp da questa chat: aprimi da Jack Code, con Jack acceso sul PC, e li leggo."
+for f in ("Cosa mi ha scritto Verdolini su WhatsApp?", "sul pc quanto spazio libero c'è?"):
+    e = chiedi(f, [GIUSTA, "Altro."])
+    chk(f"«apri Jack Code» resta, e non si cerca niente: {f}", e["reply"] == GIUSTA and not cercate and len(viste_ai) == 1 and "reset" not in [t for t, _ in eventi], (cercate, e["reply"], eventi))
 chiedi("Scrivimi una poesia sul mare", ["Non lo so."])
 chk("una poesia non si cerca mai", not cercate and len(viste_ai) == 1, cercate)
 chiedi("A che ora apre la biblioteca di Montelupo?", ["Alle 9."], riservata=True)

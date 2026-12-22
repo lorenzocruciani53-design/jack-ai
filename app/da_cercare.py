@@ -160,7 +160,11 @@ _GENTILE = (r"(?:(?:mi|ci|me lo|sai|sapresti|potresti|puoi|riesci a|vorrei|volev
 _ALTRO_LAVORO = re.compile(
     _SALUTO + _GENTILE + r"(?:(?:ri)?scriv|tradu|traduz|riassu|corregg|genera|disegn|crea|invent|raccont|compon|calcol|ricord|segna|manda|invia|apri(?:mi)?\b|chiudi|chiama|"
     r"prepar|spieg|metti|togli|cancell|elimin|aggiung|salva|annot|leggi(?:mi)?\b|analizz|convert|trasform|organizz|prenot|immagin|continu|ripet|insegn|interrog|parlami|"
+    # «Chiedi a Verdolini a che ora apre la farmacia» e' un messaggio da mandare; «mi sai dire a che ora apre?» no.
+    r"(?:chied(?:i|ere)|di') (?:(?:a|ad|al|allo|alla|ai|agli|alle) |all')(?!(?:che|chi|cosa|quant\w+|qual\w*|dove|google|internet|web|chat ?gpt)\b)|"
+    r"(?:chiedigli|chiedile|digli|dille|fagli|falle)\b|informa(?:re|l[oaie])?\b|comunica(?:re|gli|le)?\b|inoltra(?:re|gli|le|l[oai])?\b|telefona(?:gli|le)?\b|contatta(?:l[oai])?\b|"
     r"fammi (?!sapere)|fai (?!una ricerca)|facciamo|proponi|elabor|rispondi|rendi|migliora|sistema|completa|avvert|avvis|sveglia|notific|tienimi|write|translate|summari|draft|create|make|explain|remind)|"
+    + _SALUTO + r"(?:(?:puoi|potresti|dovresti|per favore|adesso|poi) )*(?:di|dire) (?:(?:a|ad|al|allo|alla|ai|agli|alle) |all')(?!(?:che|chi|cosa|quant\w+|qual\w*|dove)\b)|"
     r"\b(?:in|dall'?|al) ?(?:inglese|francese|tedesco|spagnolo|portoghese|cinese|giapponese|russo|arabo|latino|greco|rumeno|dialetto|english|french|spanish|german|italian)\b|"
     r"\bho qui\b|\bqui (?:sotto|sopra)\b|\bnel testo\b|\ballegat|\bquest[oa] (?:testo|articolo|mail|documento|foto|file|contratto|sentenza)\b")
 _SUE = re.compile(  # le cose dell'utente e di chi conosce: stanno nella memoria, nel calendario, nella posta
@@ -169,6 +173,21 @@ _SUE = re.compile(  # le cose dell'utente e di chi conosce: stanno nella memoria
     r"\bappuntament|\briunion|\bcompleann|\bonomastic|\banniversari|\bpromemori|\bcalendari|\bagenda\b|\bmail\b|\bemail\b|\bmessaggi|\bclient[ei]\b|\bfattur|\bpreventiv|\bmagazzin|"
     r"\bcolleg[ah]|\bpacc[oh]\b|\bfidanzat|\bcolloqui|\binterrogazion|\bcompito\b|\bcompiti\b|\besam[ei] (?!di stato|di maturita|di abilitazione|di ammissione|d'avvocato|per la patente)|"
     r"\bho \d+ anni\b|\bprendero\b|\bguadagn|\bmettere da parte\b|\bstipendio\b|\bti (?:ricordi|ho|avevo)\b|\bhai (?:detto|fatto|scritto|mandato|creato|messo)\b|\bcosa ne pensi\b|\bche ne pensi\b|\bsecondo te\b")
+# Quello che le persone si scrivono sta nelle chat dell'utente, non sul web, e il nome di chi ha scritto non deve finire in un motore di
+# ricerca: «cosa mi ha scritto Verdolini su WhatsApp?» (22/12/2026). WhatsApp come app si cerca: «ultime novita' di WhatsApp».
+_MESSAGGERIE = r"(?:w(?:h?a|u)[th]{1,3}s{0,2}h? ?[au]p{1,2}|whats|wapp|wa|telegram|messenger|signal|imessage|sms)\b"
+_TRA_PERSONE = re.compile(
+    r"\b(?:su|sul|in|on|da|dal|dentro|via|tramite) " + _MESSAGGERIE + r"(?! business)|" + _SALUTO + _MESSAGGERIE + r" ?[:,]|"
+    r"\b(?:(?:mi|ti|ci|vi|gli|le) |(?:m|t|c|v|gliel|me l|te l|ce l)')(?:ha|hanno|aveva|avevano) (?:\w+ ){0,2}?(?:scritto|risposto)\b|"
+    + _SALUTO + r"(?:ma |e |poi |allora )*(?:(?:ha|hanno) (?:\w+ )?risposto|che (?:ha|hanno) (?:gia |poi )?(?:scritto|risposto))\b|(?<!l')\b(?:ha|hanno) (?:\w+ )?(?:scritto|risposto) ?(?:$|[?!.])|"
+    r"\bcosa (?:ha|hanno) (?:gia |poi )?scritto\b|\b(?:cosa|quando|a che ora|dove|come|perche) (?:ha|hanno) (?:gia |poi )?risposto\b|"
+    r"\bchat (?:con|di|del|dei|della|col|coi|tra)\b|\b(?:nell|dall|sull)a (?:\w+ )?chat\b(?! ?gpt)|\bnel (?:mio |nostro |suo )?gruppo(?: (?![a-l]\b|\d)\w+| ?(?:$|[?!.,;:]))|"
+    # «Ci sono notizie da Verdolini?»: un cognome o un paese? Se non e' un posto da telegiornale decide l'AI.
+    r"(?<!ultime )(?<!recenti )\bnotizi[ae] da (?!(?:gaza|kiev|mosca|washington|bruxelles|teheran|gerusalemme|tel aviv|beirut|damasco|pechino|taiwan|israele|cuba|marte|londra|parigi|"
+    r"berlino|new york|roma|milano|napoli|torino|palermo|genova|bologna|firenze|bari|catania|venezia|verona|cagliari)\b)\w+(?: (?:oggi|ieri|stamattina|stasera|ancora))? ?(?:$|[?!.,])|"
+    r"\bgruppo (?:di |del |della |dei |delle )?(?:calcetto|calcio|famiglia|class[ei]|amic\w+|genitori|mamme|papa|condominio|colleg\w+|palestra|squadra|lavoro|scuola|asilo|"
+    r"fantacalcio|parenti|cugin\w+|vacanz\w+|regalo)\b")
+_SULL_APP = re.compile(r"\b(?:notizi[ae]|novita|aggiornament[oi]|recension[ei]|informazioni|opinioni) (?:su|sul|da) " + _MESSAGGERIE)
 _ALTRI_STRUMENTI = re.compile(  # meteo, borsa e cambi, ora: hanno uno strumento piu' preciso di una pagina web
     r"\bmeteo\b|\bche tempo (?:fa|fara)|\bpiov|\bpiogg|\bnevic|\bneve\b|\btemperatur|\bquanti gradi|\bprevisioni\b|\bweather\b|\brain\b|"
     r"\bbitcoin|\bbtc\b|\bethereum|\bcripto|\bcrypto|\bazion[ei] (?:di|del|dell[aeo'])|\bun'azione\b|\bin borsa\b|\bborsa\b|\betf\b|\bcambio (?:euro|dollar|valut)|"
@@ -198,7 +217,7 @@ dell nella nelle nello negli sulla sulle sullo sugli con tra fra alla alle agli 
 persona persone sai dire dimmi dirmi sapere dammi favore grazie jack ciao vorrei volevo sapresti puoi potresti ultimo ultima ultimi ultime nuovo nuova nuovi nuove
 miglior migliore migliori buon buona buono buoni non una uno gli the what time when how much many who where does are for and nel nei del dei dal dai sul sui
 vinto vince vincono perso segnato fatto danno fanno trasmettono gioca giocano successo uscito uscita uscite usciti esce escono scade scadono prima dopo mentre verso centro intero ridotto indirizzo numero telefono cerca
-cercami cercare trovami internet web online qualcosa informazioni info notizie notizia novita servono serve bisogna devo posso possiamo andare vado""".split())
+scritto risposto mandato detto chiesto cercami cercare trovami internet web online qualcosa informazioni info notizie notizia novita servono serve bisogna devo posso possiamo andare vado""".split())
 _GENERICHE = frozenset("""biglietto biglietti ingresso negozio negozi supermercato supermercati farmacia farmacie museo musei ristorante ristoranti banca banche ufficio
 uffici palestra piscina partita partite film concerto concerti treno treni volo voli autobus bus metro traghetto spedizione corso abbonamento visita libro libri
 cellulare macchina auto casa albergo hotel stanza camera tavolo menu servizio parcheggio mostra spettacolo teatro cinema stadio locale bar posto zona prodotto modello
@@ -274,6 +293,8 @@ def _fuori(testo: str, piatto: str) -> bool:
     if not 6 <= len(piatto) <= LUNGA or testo.strip().count("\n") > 1 or "```" in testo or "http" in piatto or "www." in piatto:
         return True
     if _DATI_PERSONALI.search(testo) or any(_ALTRO_LAVORO.search(f) for f in re.split(r"[?!.;\n]+\s*", piatto)) or _SUE.search(piatto) or _ALTRI_STRUMENTI.search(piatto) or _SENZA_POSTO.search(piatto):
+        return True
+    if _TRA_PERSONE.search(_SULL_APP.sub(" ", piatto)):
         return True
     if _SU_JACK.search(re.sub(r"\s*,\s*jack\b[\s?!.]*$", "", re.sub(_SALUTO, "", piatto))):
         return True
@@ -375,6 +396,14 @@ _NON_LO_SO = re.compile(
     r"\bnon sono (?:sicur[oa]|cert[oa]|aggiornat[oa])\b|\b(?:i miei dati|le mie (?:informazioni|conoscenze)) (?:arrivano|si fermano|sono aggiornat|potrebbero|risalgono)|"
     r"\b(?:controlla|controllare|verifica|verificare|consulta|consultare|visita|visitare|guarda|guardare|cerca|cercare|dai un'occhiata)\b.{0,70}\b(?:sito ufficiale|sul sito|il sito|su google|google maps|"
     r"online|su internet|canali ufficiali|fonti ufficiali|pagina ufficiale)|\bi (?:don't|do not) (?:have|know)\b|\bcheck (?:the|their) (?:official )?(?:web ?site|site)\b")
+# «Da qui non vedo i tuoi messaggi: chiedimelo da Jack Code» e' la risposta giusta, non un «non lo so»: restava, e poi spariva.
+_COSE_SUE = (r"(?:messagg|chat\b|conversazion|whatsapp|telegram|sms\b|mail|e-?mail|posta\b|calendari|agenda|rubrica|contatt|account|telefon|cellular|dispositiv|"
+             r"computer|pc\b|schermo|file\b|cartell|document|foto|conto\b)")
+_NON_DA_QUI = re.compile(
+    r"\bjack code\b|\bnon (?:ho (?:\w+ )?accesso|vedo|leggo|(?:posso|riesco a|sono in grado di) (?:vedere|leggere|aprire|accedere|controllare|guardare|consultare|entrare|usare|comandare))"
+    r"(?: (?:direttamente|da qui|a|al|alla|ai|agli|alle|in|nel|nella|nei|nelle|su|sul|sulla|il|lo|la|i|gli|le|dentro))* ?(?:(?:tu[oaei]|tuoi|vostr[oaie]) (?:\w+ )?" + _COSE_SUE +
+    r"|(?:messagg|chat\b|conversazion|whatsapp|telegram|sms\b|posta\b|mail\b|rubrica|schermo|pc\b))|"
+    r"\b(?:don't|do not|can't|cannot|can not) (?:have access to|see|read|access|open) your\b")
 _DOMANDA_VERA = re.compile(r"\?|" + _SALUTO + r"(?:(?:mi |ci )?(?:sai|sapresti|puoi|potresti) (?:dir\w+ )?|dimmi )?(?:chi|cosa|che|quando|quant[oaie]|qual[ei]?|dove|dov'e|in che|a che|da quando|ogni quanto|c'e|ci sono|e vero|"
                            r"come si|com'e|what|when|who|where|how)\b")
 _A_JACK = re.compile(r"\b(?:sei|hai|puoi|sai|riesci|vuoi|potresti|pensi|preferisci|credi|ti)\b|\bsono (?:trist|stanc|felic|preoccupat|solo|sola|in ansia)")
@@ -386,7 +415,8 @@ def rinuncia(risposta) -> bool:
     if not isinstance(risposta, str) or not risposta.strip():
         return False
     testo = _piatto(risposta)
-    return bool(_NON_LO_SO.search(testo[:350] if len(testo) > 500 else testo))
+    inizio = testo[:350] if len(testo) > 500 else testo
+    return bool(_NON_LO_SO.search(inizio)) and not _NON_DA_QUI.search(inizio)
 
 
 def domanda_da_cercare(domanda) -> bool:

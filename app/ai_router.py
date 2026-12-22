@@ -5500,6 +5500,10 @@ def _mandato_a_parole(stato: dict, testo) -> str:
     testo = citazioni.senza_citazioni(testo)  # «ti ho mandato il file» scritto da Neroni non l'ha detto Jack
     if _lavoro_sul_testo(stato, testo):
         testo = testo_in_chat.senza_il_testo(testo)  # ne' quello che sta dentro la mail riscritta
+    falsa, testo = _sull_invio(stato, testo)
+    if falsa:
+        stato["spinta_mandato"] = True
+        return _NON_HAI_MANDATO
     if not stato.get("mandato_davvero") and not _inviato_davvero(stato):
         for m in _DICE_MANDATO.finditer(testo):
             if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
@@ -6183,12 +6187,75 @@ def _lavoro_sul_testo(stato: dict, testo):
 _DA_CAPIRE = object()
 
 
+# «Hai mandato il messaggio a Marco?»: Jack apre la chat, guarda e risponde. Se in questa richiesta non e' partito niente, «non c'era
+# ancora: l'ho mandato adesso» e' falso, anche col «non» di una frase prima e senza dire «il messaggio» (passava). E «si', e' partito
+# alle 18:30», letto nella chat, e' vero: veniva cancellato come una bugia (22/12/2026).
+_UN_MESSAGGIO = r"\b(?:messaggi|mail|e-?mail|rispost|augur|whatsapp|telegram|sms|vocal|invit)\w*"
+_E_PARTITO = (r"\b(?:e'|è|sono)\s+(?:(?:gi[aà]'?|poi|davvero)\s+){0,2}(?:stat[oaie]\s+)?(?:partit|arrivat|mandat|inviat|spedit|consegnat)[oaie]\b")
+_CHIEDE_DI_UN_INVIO = re.compile(
+    r"(?i)(?<!\bmi )(?<!me l['’])\bhai\s+(?:(?:gi[aà]'?|poi|davvero|anche|per caso|per[oò]|mai)\s+){0,2}(?:(?:mandat|inviat|spedit|inoltrat)[oaie]\b|"
+    r"(?:scritto|risposto)\s+(?:a|ad|al|allo|alla|ai|agli|alle|su)\b)|\b(?:gli|le)\s+hai\s+(?:\w+\s+)?(?:scritto|risposto)\b|"
+    + _E_PARTITO + r"[^.!?]{0,40}" + _UN_MESSAGGIO + r"[^.!?]{0,60}\?|" + _UN_MESSAGGIO + r"[^.!?]{0,60}" + _E_PARTITO + r"[^.!?]{0,60}\?|"
+    r"\b(?:did|have) you\s+(?:already\s+)?(?:sen[dt]|text(?:ed)?)\b")
+_INVIATO = r"(?:mandat|inviat|spedit|inoltrat|partit)[oaie]"
+# «L'ho fatto» = l'ho mandato, «gli ho scritto»; non «ho fatto un controllo» ne' «l'ho scritta adesso: eccola», che sono veri.
+_IO_INVIATO = (r"(?:\bho\s+(?:\w+\s+)?" + _INVIATO + r"|\bl['’]ho\s+(?:\w+\s+)?fatt[oa]|\b(?:gli|le)\s+ho\s+(?:\w+\s+)?scritto|"
+               r"\bho\s+(?:\w+\s+)?scritto\s+(?:a|ad|al|allo|alla|ai|agli|alle))\b")
+_ORA = r"(?:\badesso\b|(?<!['’])(?<!per )\bora\b(?! fa\b)|\bin questo momento\b)"
+_DICE_INVIATO = re.compile(r"(?i)\b(?:mandat|inviat|spedit|inoltrat|partit|consegnat|recapitat)[oaie]\b")
+_DICE_DI_AVERLO_FATTO = re.compile("(?i)" + _IO_INVIATO)
+_DICE_INVIATO_ORA = re.compile(
+    r"(?i)(?:" + _IO_INVIATO + r"|\b" + _INVIATO + r"\b)(?:\s+(?!(?:se|che|chi|quando|perch[eé]|dove|cosa|come|chiede|dice)\b)[^\s]+){0,5}?\s+(?:subito\b|" + _ORA + r")|"
+    + _ORA + r"\s+(?:(?!non\b)\w+\s)?(?:(?:(?:l|gliel|te l|ve l)['’])?(?:ho|[eè]'?)\s+" + _INVIATO + r"|l['’]ho\s+fatt[oa])\b|"
+    r"\bho\s+(?:appena|subito|" + _ORA + r")\s+" + _INVIATO + r"\b|\bl['’]ho\s+(?:appena|subito|" + _ORA + r")\s+fatt[oa]\b|"
+    r"\b(?:gli|le)\s+ho\s+(?:appena|subito|" + _ORA + r")\s+scritto\b|"
+    r"\b[eè]'?\s+(?:stat[oaie]\s+)?appena\s+(?:stat[oaie]\s+)?" + _INVIATO + r"\b")
+_NON_C_ERA_ANCORA = re.compile(r"(?i)\bnon\s+(?:ancora|c['’]\s?era|era(?:no)?|risultava|l['’]avevo|avevo|l['’]ho trovat|l['’]ho vist)(?!\s+(?:ancora\s+)?(?:stat[oaie]\s+)?(?:lett|vist|consegnat|visualizzat|rispost))")
+_DI_PRIMA = re.compile(r"(?i)\b(?:oggi|stasera|stanotte|pomeriggio|mattina|sera|notte|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|fa)\b|\d[:.]\d\d")
+_DI_ALTRI = re.compile(r"(?i)\b(?:ha|hanno|hai|avete|aveva|avevi|avevano)\s+(?:\w+\s+)?$")
+_PEZZI = re.compile(r"[.!?…\n:;,]|\s[–—-]\s|\b(?:quindi|perci[oò]|cos[iì]|ma|per[oò])\b", re.IGNORECASE)
+_NON_MANDATO = "Adesso non ho mandato niente: ho solo controllato. Se vuoi che lo mandi, dimmelo."
+
+
+def _sull_invio(stato: dict, testo) -> tuple[str, str]:
+    """(la frase falsa su un invio di adesso, il testo per gli altri controlli): il secondo e' senza gli invii che Jack ha letto
+    guardando. Vale solo se l'utente ha chiesto se qualcosa e' partito e in questa richiesta non e' partito niente."""
+    chiesto, fatte = stato.get("chiesto"), _azioni_fatte(stato)
+    domanda = _CHIEDE_DI_UN_INVIO.search(chiesto[:400]) if isinstance(chiesto, str) and isinstance(testo, str) else None
+    if not domanda or any(n == "_media" or r.match(n) for r in (_PUO_MANDARE, _OGGETTI_AZIONI[_MAIL][1], _OGGETTI_AZIONI[_MESSAGGI][1]) for n in fatte):
+        return "", testo
+    mandato_prima = _inviato_davvero(stato)  # in una delle ultime risposte: «l'ho appena mandato» e' vero
+    tagli = [0, *(m.start() for m in _PEZZI.finditer(testo)), len(testo)]
+    non_c_era, letti = False, []
+    for da, a in zip(tagli, tagli[1:]):
+        pezzo = testo[da:a]
+        m = _DICE_INVIATO_ORA.search(pezzo) if non_c_era or not mandato_prima else None
+        if not m and non_c_era and not _GIA_FATTO.search(pezzo) and not _DI_PRIMA.search(pezzo):  # «non c'era: l'ho mandato»
+            m = _DICE_DI_AVERLO_FATTO.search(pezzo)
+        fine = min([x for x in (testo.find(c, a) for c in ".!?\n") if x >= 0] or [len(testo)])
+        if m and not (_PRIMA_NEGA.search(pezzo[:m.start()]) or _DI_ALTRI.search(pezzo[:m.start()]) or testo[fine:fine + 1] == "?"):
+            inizio = max(testo.rfind(c, 0, da + 1) for c in ".!?\n") + 1
+            return " ".join(testo[inizio:fine + 1].split())[:150] or "…", testo
+        non_c_era = non_c_era or bool(_NON_C_ERA_ANCORA.search(pezzo))
+        letti += [(da + x.start(), da + x.end()) for x in _DICE_INVIATO.finditer(pezzo)]
+    # Se glielo chiede adesso, se dice che non e' partito, o se ha provato e non e' andata, «l'ho mandato» non l'ha letto da nessuna parte.
+    provato = (re.search(r"(?i)\bnon\b[^.!?]{0,12}$", chiesto[:domanda.start()]) or "manda" in (stato.get("chieste_pc") or ()) or set(stato.get("chieste") or ()) & {_MAIL, _MESSAGGI, _QUALCOSA} or stato.get("detto_no")
+               or any(n in ("pc_messaggio", "posta_scrivi", "posta_bozza", "posta_a_tanti", "team_scrivi") for n, _ok in _strumenti_del_quaderno(stato)))
+    if letti and not provato and any(n.startswith(("pc_", "posta_", "team_")) for n in _usati_ora(stato)):
+        for da, a in letti:
+            testo = testo[:da] + " " * (a - da) + testo[a:]
+    return "", testo
+
+
 def _frase_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
     """lavoro: quando `testo` e' solo un pezzo della risposta, quello capito dalla risposta intera (_lavoro_sul_testo); il
     pezzo e' gia' senza le parole del testo consegnato."""
     if lavoro is _DA_CAPIRE:
         lavoro = _lavoro_sul_testo(stato, testo)
         testo = testo_in_chat.senza_il_testo(testo) if lavoro else testo
+    falsa, testo = _sull_invio(stato, testo)
+    if falsa:
+        return falsa
     # Nei lavori in sottofondo e nelle mani della squadra il risultato arriva comunque all'utente (con la notifica):
     # li' «ti avviso quando ho finito» e' vero.
     chieste = frozenset(stato.get("chieste") or ())
@@ -6226,17 +6293,19 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     # Si controlla il testo senza le parole riferite di altri e senza il testo scritto per l'utente (stessa lunghezza),
     # si tiene quello vero.
     di_jack = citazioni.senza_citazioni(testo_in_chat.senza_il_testo(testo) if lavoro else testo)
+    invio = _sull_invio(stato, di_jack)[0]
+    falsa = lambda t: _frase_a_vuoto(stato, t, lavoro) or (invio and invio in " ".join(t.split()))  # noqa: E731
     for riga, sua in zip(testo.split("\n"), di_jack.split("\n")):
         if riga.lstrip().startswith("```"):
             codice = not codice
             righe.append(riga)
             continue
-        if codice or not _frase_a_vuoto(stato, sua, lavoro):
+        if codice or not falsa(sua):
             righe.append(riga)
             continue
         tenute, da = [], 0
         for a in [m.end() for m in re.finditer(r"(?<=[.!?…])\s+|(?<=[.!?…][»”\"])\s+|(?<=[»”])\s+(?=[A-ZÀ-Ý])", sua)] + [len(sua)]:
-            if _frase_a_vuoto(stato, sua[da:a], lavoro):
+            if falsa(sua[da:a]):
                 promesse = promesse or bool(_PROMETTE_DOPO.search(sua[da:a]))
             elif riga[da:a].strip():
                 tenute.append(riga[da:a].strip())
@@ -6244,6 +6313,8 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
         righe.append(" ".join(tenute))
     resto = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
     fatto_qualcosa = bool(_azioni_fatte(stato))
+    if invio:
+        return (resto + "\n\n" if len(re.sub(r"\W", "", resto)) >= 15 else "") + _NON_MANDATO
     if len(re.sub(r"\W", "", resto)) < 15:
         return _FATTO_IN_PARTE if fatto_qualcosa else _NON_FATTO
     nota = _NOTA_PROMESSA if promesse else (_NOTA_TOLTA if fatto_qualcosa else _NOTA_ONESTA)
@@ -6363,16 +6434,31 @@ _CHIEDE_SE_FATTO = re.compile(
     r"[^.!?]{0,80}\?|\b(?:c['’]\s?[eè]|risulta|[eè])\s+(?:gi[aà]\s+)?(?:(?:il|un|quel)\s+promemoria|(?:impostat|segnat|salvat|programmat|partit)[oa])\b[^.!?]{0,60}\?|"
     r"\b(?:did|have) you\s+(?:already\s+)?(?:set|create|add|save|sen[dt]|put|created|added|saved)\b[^.!?]{0,80}\?")
 _L_HAI_FATTO_ADESSO = (" NOTA: l'utente ha chiesto se l'avevi gia' fatto. In questa chat non risulta: l'hai fatto adesso. Dillo per prima cosa, in "
-                       "poche parole («No, non c'era ancora: l'ho messo adesso»).")
+                       "poche parole («No, {}»).")
+# Vale solo se l'esito dice che la cosa e' stata fatta davvero, con questo strumento. Prima bastava usarne uno: a «hai mandato il
+# messaggio a Marco?» Jack apriva WhatsApp per guardare e gli arrivava «l'hai fatto adesso», una bugia (22/12/2026). Lo stesso con una
+# bozza o con un «no» alla conferma. I messaggi mandati dal PC non ne hanno bisogno: l'utente li ha appena confermati.
+_CHIEDE_SE_MANDATO = re.compile(r"(?i)mandat|inviat|spedit|partit|\bsen[dt]\b")
+_MANDATO_ADESSO = re.compile(r"Mail mandata |Risposta mandata |Mandate [1-9]\d* mail ")
+_FATTO_ADESSO = re.compile(
+    r"Promemoria creato |Chiamata programmata |Evento aggiunto |Aggiunta(?: in |\.)|Creato in |Pagina «[^»\n]*» scritta in |Playlist «|Bozza (?:di risposta )?salvata |"
+    r"Registrato: |Salvato(?:: | nel diario)|Create [1-9]\d* schede |Ogni giorno alle |App online |Immagine generata |Video generato |"
+    r"[A-Z][\w /-]{2,60} creat[oa](?: per |: il pulsante)")
 
 
 def _fatto_solo_adesso(stato: dict, nome: str, esito: str) -> str:
-    chiesto = stato.get("chiesto")
-    if (not isinstance(chiesto, str) or stato.get("detto_adesso") or _SOLO_GUARDA.match(nome) or nome in (stato.get("fatte_in_chat") or ())
-            or not _CHIEDE_SE_FATTO.search(chiesto[:400]) or esito.startswith("C'era gia'") or ragionamento.fallito(nome, esito)):
+    chiesto, gia = stato.get("chiesto"), stato.get("fatte_in_chat") or ()
+    domanda = _CHIEDE_SE_FATTO.search(chiesto[:400]) if isinstance(chiesto, str) and not stato.get("detto_adesso") else None
+    if not domanda or nome in gia:
+        return ""
+    if _MANDATO_ADESSO.match(esito):
+        fatto, come = "_mandato" not in gia, "non era ancora partita: l'ho mandata adesso"
+    else:  # a «l'hai mandato?» un promemoria o una bozza non rispondono
+        fatto, come = _FATTO_ADESSO.match(esito) and not _CHIEDE_SE_MANDATO.search(domanda[0]), "non c'era ancora: l'ho messo adesso"
+    if not fatto:
         return ""
     stato["detto_adesso"] = True  # una volta sola, anche se le azioni sono tante
-    return _L_HAI_FATTO_ADESSO
+    return _L_HAI_FATTO_ADESSO.format(come)
 
 
 def _ora_scelta_da_jack(stato: dict, quando) -> str:
@@ -6520,13 +6606,14 @@ _FATTO_A_VOCE = "Questo però non l'ho fatto davvero: se vuoi, chiedimelo e lo f
 _PROMESSA_A_VOCE = "Però da solo più tardi non mi faccio vivo: se vuoi, chiedimi di metterti un promemoria."
 
 
-def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=frozenset(), stato=None, un_testo=False):
+def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=frozenset(), stato=None, un_testo=False, detto=None):
     """Il controllo delle frasi della voce veloce (vedi voce_veloce._Uscita), una frase intera per volta: chi e' Jack
     (correggi_identita) e le azioni che a voce non ha fatto (qui non ci sono strumenti: passano solo le frasi sulle
     azioni vere delle risposte di prima, se l'utente non ne chiede una nuova). Le frasi ripetute spariscono: la
     correzione si dice una volta sola. stato: a voce con gli strumenti, la richiesta in corso (contano anche le azioni
     fatte adesso), o una funzione che la da' (la richiesta nasce dopo il filtro). un_testo: l'utente ha chiesto un racconto,
-    una traduzione, un messaggio: le frasi del testo («ho chiuso la porta») non sono di Jack (testo_in_chat)."""
+    una traduzione, un messaggio: le frasi del testo («ho chiuso la porta») non sono di Jack (testo_in_chat). detto: una funzione
+    che da' quello che ha gia' detto in questa risposta («Non c'era ancora. L'ho mandato.» e' falso solo tutto insieme)."""
     gia: set = set()
 
     def e_del_testo(st, intera: str) -> bool:
@@ -6542,7 +6629,7 @@ def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=froze
             # («Ciao, » invece regge la frase giusta: «Ciao, sono Jack»).
             vera = (("… anzi: " + identita[:1].lower() + identita[1:])
                     if gia_detto.strip() and not re.search(r"[,;:]\s*$", gia_detto) else identita)
-        elif falsa := (_frase_a_vuoto(st, intera) if (st := (stato() if callable(stato) else stato)) is not None else
+        elif falsa := (_frase_a_vuoto(st, intera) or (detto and _sull_invio(st, detto() + frase)[0]) if (st := (stato() if callable(stato) else stato)) is not None else
                        _frase_fatta(intera, (), fatte_prima, chieste, usate=set(usate_prima))):
             if e_del_testo(st, intera):
                 return frase
@@ -6569,7 +6656,7 @@ class _VoceFiltrata:
 
     def nuova(self) -> None:
         self.testo = ""
-        self.uscita = voce_veloce._Uscita(lambda t: self.cb("testo", t), _filtro_voce(stato=lambda: self.stato))
+        self.uscita = voce_veloce._Uscita(lambda t: self.cb("testo", t), _filtro_voce(stato=lambda: self.stato, detto=lambda: self.uscita.detto))
 
     def __call__(self, tipo: str, dato: str = "") -> None:
         if tipo == "testo":

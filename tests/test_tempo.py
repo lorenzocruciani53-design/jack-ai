@@ -126,6 +126,64 @@ for chiesto in ("hai già segnato la visita di domani alle 9?", "c'è già il pr
     chk(f"e' una domanda su prima: {chiesto}", ADESSO in metti(chiesto, "09:00"), chiesto)
 for chiesto in ("hai messo l'ora sbagliata, mettilo alle 9", "puoi metterlo alle 9?", "ricordamelo alle 9, hai capito?", "alle 9 ho messo la sveglia"):
     chk(f"questa no: {chiesto}", ADESSO not in metti(chiesto, "09:00"), chiesto)
+# Guardare non e' fare: a «hai mandato il messaggio a Marco?» Jack apre WhatsApp per controllare, e non deve dire «l'ho mandato adesso».
+def nota(chiesto, nome, esito, gia=()):
+    return R._fatto_solo_adesso({"chiesto": chiesto, "fatte_in_chat": set(gia)}, nome, esito)
+SOLO_GUARDATO = (("pc_apri", "Fatto: aperto WhatsApp in Chrome."), ("pc_clicca_elemento", "Fatto: cliccato «riga: Marco 18:30 Tu : arrivo»."), ("pc_scrivi_testo", "Fatto: scritto."),
+                 ("pc_premi_tasti", "Fatto."), ("pc_browser_apri", "Aperta la pagina «Posta inviata»."), ("esegui_comando", "Codice di uscita 0\nFoto  Foto_copia"), ("pc_comando", "Fatto."),
+                 ("pc_messaggio", "MESSAGGIO MANDATO (l'utente l'aveva confermato). Ora controlla che compaia nella chat giusta"), ("avvia_lavoro_in_sottofondo", "Lavoro avviato (id 3, «x»)."),
+                 ("ricorda_informazione", "Fatto salvato nel profilo a lungo termine."), ("calendario_crea", "L'utente NON ha confermato: l'evento non e' stato aggiunto."),
+                 ("posta_scrivi", "L'utente NON ha confermato: la mail non e' stata mandata."), ("crea_promemoria", "Non sono riuscito a creare il promemoria: data passata"))
+for chiesto in ("hai mandato il messaggio a Marco?", "è partito il messaggio a Nonna?", "hai già mandato gli auguri a Babbo su WhatsApp?", "hai inviato la mail a Giulia?", "hai fatto la copia della cartella Foto?",
+                "did you send the message to Marco?", "hai messo l'evento in calendario?"):
+    chk(f"ha solo guardato, o non l'ha fatto: non dice «l'ho fatto adesso» ({chiesto})", not (si := [n for n, e in SOLO_GUARDATO if nota(chiesto, n, e)]), si)
+chk("una bozza o un promemoria non sono una mail mandata", not nota("hai mandato la mail a Giulia?", "posta_scrivi", "Bozza salvata in Gmail (non mandata).")
+    and not nota("hai mandato la mail a Giulia?", "crea_promemoria", 'Promemoria creato (id 1): "mail a Giulia" per domani.'))
+r = nota("hai mandato la mail a Giulia?", "posta_scrivi", "Mail mandata da Gmail a giulia@esempio.it.")
+chk("la mail partita adesso: lo ammette, con le parole giuste", ADESSO in r and "l'ho mandata adesso" in r and "l'ho messo" not in r, r)
+chk("se in questa chat era gia' partito qualcosa non dice «non ancora»", not nota("hai mandato la mail a Giulia?", "posta_scrivi", "Mail mandata da Gmail a giulia@esempio.it.", {"_mandato"}))
+for nome, esito in (("chiamami", "Chiamata programmata per domani alle 08:00. "), ("calendario_crea", "Evento aggiunto in Google Calendar: «Dentista», domani alle 9."), ("attivita_aggiungi", "Aggiunta in Google Tasks, lista «Casa»: «latte»."),
+                    ("registra_nel_registro", "Registrato: 2026-12-22 sport corsa 5 km."), ("team_documenti", "Preventivo 2026/12 creato per Rossi: totale 100 €"), ("crea_file", "Documento Word creato: il pulsante per scaricarlo compare sotto")):
+    chk(f"le cose fatte davvero lo dicono come prima: {nome}", ADESSO in nota("l'hai messo? hai segnato tutto?", nome, esito), nota("l'hai messo? hai segnato tutto?", nome, esito))
+async def controlla_whatsapp(stato, nome, argomenti): return "Fatto: aperto WhatsApp.\nAdesso, finestra «WhatsApp - Google Chrome»"
+vero_pc, R._esegui_pc = R._esegui_pc, controlla_whatsapp
+stato = {"messages": [{"role": "user", "content": "hai mandato il messaggio a Marco?"}], "username": "tempo_pc", "prefs": {}, "user_message": "hai mandato il messaggio a Marco?", "chiesto": "hai mandato il messaggio a Marco?",
+         "nomi_attivi": {"pc_apri"}, "fatte_in_chat": set(), "luogo_pc": {"pc": "1"}, "quaderno": ragionamento.Quaderno("x")}
+asyncio.run(R._esegui_chiamata(stato, {"id": "c1", "function": {"name": "pc_apri", "arguments": json.dumps({"cosa": "WhatsApp"})}}))
+R._esegui_pc = vero_pc
+# «Hai mandato il messaggio a Marco?», e in questa richiesta non e' partito niente: «l'ho mandato adesso» e' falso comunque sia detto, quello
+# che ha letto nella chat e' vero (prima spariva dalla risposta: «ho tolto una frase su una cosa che non ho fatto davvero»).
+def guardato(chiesto="hai mandato il messaggio a Marco?", passi=(("pc_apri", True, "Fatto: aperto WhatsApp."), ("pc_clicca_elemento", True, "Fatto: cliccato «riga: Marco»."), ("pc_elementi", True, "Adesso, finestra «WhatsApp»")), **k):
+    q = ragionamento.Quaderno(chiesto); q.passi.extend((f"{n}(x=1)", ok, d) for n, ok, d in passi)
+    return {"chiesto": chiesto, "user_message": chiesto, "pc_utente": [{"acceso": True, "nome": "PC"}], "nomi_attivi": "pc_apri pc_elementi", "luogo_pc": {"pc": "1"}, "schermo_usato": True, "quaderno": q,
+            "chieste": R.cose_chieste(chiesto), "chieste_pc": R.azioni_pc.chiede(chiesto), **k}
+def fermata(frase, **k):
+    s = guardato(**k); fine = R._togli_azioni_finte(guardato(**k), frase)
+    return bool(R._mandato_a_parole(s, frase) or R._azione_inventata(s, frase)) and frase not in fine and ("Adesso non ho mandato niente" in fine or "chiesto" in k)
+FALSE = ("No, non c'era ancora: l'ho mandato adesso.", "No, non era partito; l'ho mandato adesso.", "Non ancora: l'ho appena inviato a Marco.", "Sì, è partito adesso.", "Non risultava, quindi gliel'ho mandato ora.", "Non c'era ancora: l'ho mandato.",
+         "Non c'era. L'ho mandato a Marco.", "No, non l'avevo mandato, l'ho fatto adesso.", "Non era partito – l'ho spedito adesso.", "**No**, non era partito. **L'ho mandato adesso** a Marco.", "Non c'era niente, gli ho appena scritto.", "No. Ho mandato il messaggio a Marco proprio ora.")
+chk("ha solo guardato e dice «l'ho mandato adesso»: fermato, e all'utente arriva la verita'", not (si := [f for f in FALSE if not fermata(f)]), si)
+VERE = ("Sì, è partito alle 18:30: nella chat vedo «arrivo».", "Sì, il messaggio è stato mandato alle 18:30.", "Sì, l'ho mandato: su WhatsApp c'è «arrivo», alle 18:30, con le due spunte.", "Sì, il messaggio c'è: è stato consegnato alle 18:30.",
+        "Sì, l'ultimo messaggio mandato a Marco è di oggi alle 18:30: «arrivo».", "Il messaggio risulta inviato ma non ancora letto.", "Sì, gliel'ho mandato ieri alle 18:30.", "Te l'ho mandato un'ora fa: «arrivo».",
+        "No, non l'ho mandato: nella chat l'ultimo messaggio è di ieri.", "Ho appena controllato: il messaggio non c'è.", "Non c'era nessun messaggio, ho fatto una ricerca anche per nome.", "L'hai mandato tu adesso, alle 19:20.", "Marco ti ha appena mandato una foto.",
+        "Per ora non ho mandato niente.", R._NON_MANDATO, "Adesso ho fatto una ricerca nella chat: non c'è.", "L'ultimo messaggio mandato a Marco chiede se arriva ora.", "Risulta inviato ma non ancora letto: l'ho mandato oggi pomeriggio.", "No, non l'ho mandato: lo mando adesso?", "Il messaggio non è ancora partito: è rimasto nella casella.", "Non l'avevo scritta. L'ho scritta adesso, eccola: la mando?")
+chk("quello che ha letto nella chat resta nella risposta", not (si := [f for f in VERE if R._mandato_a_parole(guardato(), f) or R._azione_inventata(guardato(), f) or R._togli_azioni_finte(guardato(), f) != f]), si)
+chk("se l'ha mandato davvero lo dice", not R._mandato_a_parole(guardato(mandato_davvero=True), "Non c'era: l'ho mandato adesso.") and R._togli_azioni_finte(guardato(mandato_davvero=True), "Non c'era: l'ho mandato adesso.") == "Non c'era: l'ho mandato adesso.")
+chk("chiede di mandarlo, ha provato e gli hanno detto di no, o non ha guardato: «l'ho mandato» resta una bugia", all(R._mandato_a_parole(s, "Sì, l'ho mandato a Marco.") for s in (
+    guardato("manda un messaggio a Marco: arrivo"), guardato("non hai mandato il messaggio a Marco!"), guardato("hai mandato il messaggio a Marco? se no mandalo"), guardato(detto_no=True), guardato(passi=(("pc_messaggio", False, "NON MANDATO: chat sbagliata"),)), guardato(passi=()))))
+chk("il treno, il file dato in chat e il messaggio appena mandato prima non c'entrano", not any(R._sull_invio(s, t)[0] for s, t in ((guardato("è partito il treno per Cagliari?"), "Sì, è partito adesso."),
+    (guardato("mi hai mandato il file?"), "Sì, te l'ho mandato adesso."), (guardato(fatte_prima={"_mandato"}), "Sì, l'ho appena mandato: «arrivo»."))))
+def a_voce(testo):  # la voce controlla una frase alla volta, man mano che arriva
+    detto = []
+    voce = R._VoceFiltrata(lambda tipo, dato="": detto.append(dato))
+    voce.stato = guardato()
+    for i in range(0, len(testo), 4):
+        voce("testo", testo[i:i + 4])
+    voce.fine()
+    return "".join(detto)
+chk("a voce «Non c'era ancora. L'ho mandato a Marco.» non si sente", "L'ho mandato" not in (v := a_voce("Non c'era ancora. L'ho mandato a Marco.")) and "Non c'era ancora." in v, v)
+chk("a voce quello che ha letto nella chat si sente uguale", (v := a_voce("Ho guardato la chat. Sì, il messaggio è stato mandato alle 18:30.")) == "Ho guardato la chat. Sì, il messaggio è stato mandato alle 18:30.", v)
+chk("in Jack Code, dopo aver aperto WhatsApp per controllare, all'AI arriva solo quello che si vede", stato["messages"][-1]["content"] == "Fatto: aperto WhatsApp.\nAdesso, finestra «WhatsApp - Google Chrome»", stato["messages"][-1])
 r = metti("ricordami domani alle 10 il basilico", "10:00", chi="doppio", volte=2)
 chk("lo stesso promemoria chiesto due volte suona una volta sola", r.startswith("C'era gia'") and len(promemoria.elenca("doppio")) == 1, (r, promemoria.elenca("doppio")))
 
