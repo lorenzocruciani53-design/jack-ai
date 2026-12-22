@@ -117,10 +117,33 @@ def _leggi_riquadro(m: re.Match) -> str:
     return " (ti ho scritto del codice in chat) "
 
 
+# Una voce di elenco: «- latte», «• uova», «* pane», «1. Mescola», «2) Inforna».
+_VOCE_ELENCO = re.compile(r"^[ \t]*(?:[-•*+]|\d{1,3}[.)])[ \t]+(?=\S)")
+
+
+def _pause_negli_elenchi(t: str) -> str:
+    """Lette una dopo l'altra, le voci di un elenco finivano attaccate («latte uova pane»): ognuna chiude con una virgola
+    (un punto se e' una frase lunga o l'ultima dell'elenco), cosi' la voce fa una pausa tra l'una e l'altra."""
+    righe = t.split("\n")
+    piene = [i for i, riga in enumerate(righe) if riga.strip()]
+    for n, i in enumerate(piene):
+        voce = _VOCE_ELENCO.match(righe[i])
+        if not voce:
+            continue
+        corpo = righe[i].rstrip("*_`~ \t")  # «- **Latte**» -> la virgola va prima degli asterischi
+        if len(corpo) <= voce.end() or corpo[-1] in ".,;:!?…":  # «* * *» (una riga di separazione) o gia' chiusa
+            continue
+        ancora = n + 1 < len(piene) and _VOCE_ELENCO.match(righe[piene[n + 1]])
+        segno = "," if ancora and len(corpo) - voce.end() <= 40 else "."
+        righe[i] = corpo + segno + righe[i][len(corpo):]
+    return "\n".join(righe)
+
+
 def testo_parlabile(testo: str) -> str:
     """Toglie dal testo quello che non ha senso leggere: codice, link, markdown, media."""
     t = _RIQUADRO.sub(_leggi_riquadro, testo or "")
     t = re.sub(r"```[^\n]*?```", " (ti ho scritto del codice in chat) ", t)
+    t = _pause_negli_elenchi(t)
     t = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", t)
     t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
     t = re.sub(r"https?://\S+", " ", t)

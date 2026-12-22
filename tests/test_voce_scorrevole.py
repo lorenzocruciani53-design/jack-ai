@@ -208,5 +208,17 @@ chk("«Ehi Jack» che ascolta in sottofondo non scalda niente", len(scaldate) ==
 ada.post("/api/voce/trascrivi", files={"audio": ("voce.webm", AUDIO + b"zitto", "audio/webm")}, data={"lingua": "auto"})
 chk("se non hai detto niente, niente", len(scaldate) == 1, scaldate)
 
+# --- un elenco letto ad alta voce: una pausa tra una voce e l'altra (prima «latte uova pane», tutto attaccato)
+for scritto, detto, nome in (
+        ("Ti servono:\n- latte\n- uova\n- pane\n\nPoi vai alla cassa.", "Ti servono: latte, uova, pane. Poi vai alla cassa.",
+         "voci corte: una virgola, e un punto all'ultima"),
+        ("1. Mescola la farina con le uova finché diventa liscio\n2. Inforna a 180 gradi",
+         "1. Mescola la farina con le uova finché diventa liscio. 2. Inforna a 180 gradi.", "un passaggio lungo: un punto"),
+        ("- **Latte**\n- *Uova*", "Latte, Uova.", "la virgola prima degli asterischi"),
+        ("- latte;\n- uova.", "latte; uova.", "una voce gia' chiusa resta com'e'"),
+        ("Prima\n\n* * *\n\nDopo", "Prima Dopo", "una riga di separazione non diventa una voce"),
+        ("Frutta:\n- mele\n  - rosse\n  - verdi\n- pere", "Frutta: mele, rosse, verdi, pere.", "un elenco dentro l'altro")):
+    chk(f"elenco a voce: {nome}", voce.testo_parlabile(scritto) == detto, voce.testo_parlabile(scritto))
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
