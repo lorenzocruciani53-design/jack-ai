@@ -1371,7 +1371,8 @@ se un file l'hanno cambiato anche altre chat. Sui PC serve Jack aggiornato (si a
 
 FORMA E RIGENERA (22/12): ogni tipo di domanda ha la sua forma, sempre uguale: nei conti prima i passaggi e poi il risultato, i
 consigli cominciano dalla scelta (dai conti, se ci sono numeri da confrontare), mail messaggi e traduzioni lunghe arrivano in un
-riquadro con «Copia». Se una risposta non convince, «Rigenera» (sotto la risposta) la fa riscrivere da capo a un altro cervello.
+riquadro con «Copia». «Correggi» e il testo: torna com'era, senza errori, con sotto l'elenco di cosa e' cambiato e perche'. Se una
+risposta non convince, «Rigenera» (sotto la risposta) la fa riscrivere da capo a un altro cervello.
 Chi vuole un'altra forma lo dice («in una tabella», «in due righe»).
 
 RICERCA, DATE E PROMEMORIA (22/12): su orari, prezzi, scadenze, notizie e altri fatti che cambiano Jack cerca sul web da solo prima di

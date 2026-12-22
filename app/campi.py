@@ -242,6 +242,10 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (AZIONE, 8, r"\b(?:avvisa|avverti|chiama|telefona a|rispondi a|scrivi a|scrivi su whatsapp|di' a|dillo a|di a)\b.{0,60}\b(?:whatsapp|telegram|sms|che (?:arrivo|stasera|domani|non|sono|ci|faccio|ritardo|torno|vengo))\b"),
     (AZIONE, 8, rf"\b(?:crea\w*|genera\w*|fammi|fai|mi fai|disegna\w*|voglio|prepara\w*|make|create|draw|generate|crea|dibuja|dessine|zeichne|fais)\b.{{0,30}}\b{_FOTO_E_FILE}\b"),
     (AZIONE, 9, r"\b(?:disegnami|disegna|draw me|dibujame|dessine[- ]moi)\b"),
+    # «Migliora questa foto» e' un lavoro con gli strumenti; «migliora la didascalia della foto» no, quello e' un testo.
+    (AZIONE, 14, r"(?:(?<!si )\b(?:correggi|migliora|sistema|aggiusta|ritocca|modifica|schiarisci|scurisci|raddrizza|ritaglia|restaura)(?:mi)?|\b(?:mi (?:correggi|migliori|sistemi|aggiusti|ritocchi|"
+                 r"modifichi|schiarisci|raddrizzi|ritagli)|(?:puoi|potresti|riesci a) (?:corregg|miglior|sistem|aggiust|ritocc|modific|schiar|raddrizz|ritagli|restaur)\w+)|^(?:enhance|retouch|edit|crop|fix))\b"
+                 r"(?!.{0,30}\b(?:didascali\w+|test[oi]|descrizion\w+|fras[ei]|caption|bio|titol[oi]|nom[ei]|scritt[ae]|commento|messaggio)\b).{0,25}\b(?:foto(?:grafi[ae])?|immagin[ei]|selfie|photos?|pictures?)\b"),
     (AZIONE, 8, r"\b(?:cancell\w+|elimin\w+|svuot\w+|archivi\w+|delete|borra|supprime)\b.{0,40}\b(?:chat|conversazion\w+|messagg\w+|promemoria|event[oi]|file|appuntament\w+|note|nota|cronologia|sveglia|timer|foto|mail|email|cartella|tutto)\b"),
     (AZIONE, 8, r"\b(?:metti|aggiungi|segna|salva|inserisci|sposta|annota|prenota|add|schedule|put)\w*\b.{0,45}\b(?:calendario|agenda|lista|promemoria|appuntament\w+|note|memoria|registro|diario|calendar|list|spes[ae]|riunione|evento)\b|^segna(?:mi|ti)? (?:che|un[ao']?|\d)"),
     (AZIONE, 6, r"^(?:jack[, ]+)?(?:metti|fai partire|riproduci|play|suona|pon)\b.{0,40}\b(?:musica|canzone|playlist|radio|video|music|song|spotify)\b"),
