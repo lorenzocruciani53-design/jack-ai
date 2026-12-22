@@ -13,6 +13,9 @@ ok(suoni.serve_ascoltare("cosa si è rotto nella lavatrice?"), "domanda su un gu
 ok(suoni.serve_ascoltare("", ""), "audio senza parole: ascolta")
 ok(not suoni.serve_ascoltare("riassumi", "oggi alla riunione abbiamo deciso di spostare la consegna a venerdì"), "messaggio vocale con parole: niente ascolto")
 ok(not suoni.serve_ascoltare("cosa vedi in questo video?"), "video senza domande sui suoni: niente ascolto")
+ok(not suoni.serve_ascoltare("", "Ok grazie, a dopo", 2), "vocale breve con parole: niente ascolto in piu'")
+ok(suoni.serve_ascoltare("", "Grazie.", 20), "venti secondi di rumore con una parola inventata: ascolta")
+ok(not suoni.serve_ascoltare("", None), "audio che non si e' potuto trascrivere: niente ascolto alla cieca")
 
 # Un secondo di «motore»: 110 Hz con un colpo ogni tanto.
 buf = io.BytesIO()

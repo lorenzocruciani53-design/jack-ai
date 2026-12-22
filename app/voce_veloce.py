@@ -10,7 +10,7 @@ from datetime import datetime
 
 import httpx
 
-from . import config, promemoria
+from . import config, promemoria, quote_ai
 
 MODELLI = ("openai/gpt-oss-120b", "qwen/qwen3.8-27b")  # il primo scrive un italiano migliore
 SEGNALE = "[STRUMENTI]"
@@ -43,18 +43,33 @@ ISTRUZIONI_STRUMENTI = (
 )
 
 # Azioni e notizie fresche: mai dalla scorciatoia, o Jack direbbe "fatto" senza aver fatto niente.
+# Parole intere o forme d'azione («segnami», «creami», «apri»), non pezzi di parola: «fotosintesi», «insegnami», «in
+# generale», «ultimamente», «creativo», «filetto», «reazione», «domanda», «risposta», «giornalista» o «aprile»
+# mandavano sulla strada lenta (1,5-3 secondi in piu' prima della prima parola) una frase su due (22/12).
+# Le frasi da provare sono in tests/test_voce_veloce_strada.py: ogni azione che prima andava lenta ci va ancora.
 _SERVE_STRUMENTO = re.compile(
-    r"ricord|promemoria|avvis|svegli|appuntament|segna|annota|memorizz|dimentic|salva|cerc|notizi|ultim|"
-    r"meteo|che tempo|piov|nevic|temperatur|prezzo|quanto cost|quanto val|quotazion|bitcoin|borsa|azion[ie]|"
-    r"risultat|partita|classifica|orari|apert[oi]|immagine|foto|disegn|video|crea|genera|apri|chiudi|spegni|"
-    r"accendi|riavvia|volume|luminosit|schermo|computer|\bpc\b|file|cartella|manda|invia|scrivi|elimina|cancella|"
-    r"blocca|account|internet|online|chat|abbiamo (detto|parlato)|"
+    r"ricord|promemoria|avvis|svegli|appuntament|\bsegn(?:a|i|ami|ati|alo|ala|ali|amelo|atelo|are|arlo|arla|armi|arti|ato|ata)\b|"
+    r"annota|memorizz|dimentic|\bsalv(?:a|ami|ati|alo|ala|ali|ale|amelo|atelo|are|arlo|arla|ato|ata|ataggio)\b|"
+    r"\bcerc(?:a|ami|alo|ala|ali|ale|amelo|are|arlo|arla|armi|ato|ata|ando)\b|ricerc|notizi|\bultim[aeio]\b|"
+    r"meteo|che tempo|piov|nevic|temperatur|prezz[oi]|quanto cost|quanto val|quotazion|bitcoin|borsa|\bazion[ie]\b|"
+    r"\brisultat[oi]\b(?!\s+(?:di|del|della|dello|dell')\s*[\d(])|partita|classifica|orari|apert[oi]|apertur|chiusur|"
+    r"\bapre\b|\bchiude\b|\bimmagin[ei]\b|\bfoto(?:grafi\w*)?\b|disegn|video|"
+    r"\bcre(?:a|ami|amene|ale|alo|ala|ali|are|arlo|arla|armi)\b|\bgener(?:a|ami|alo|ala|are|arlo|arla|armi)\b|"
+    r"\bapri(?:mi|lo|la|li|re|rlo|rla)?\b|chiudi|spegni|accendi|riavvia|volume|luminosit|schermo|computer|\bpc\b|"
+    r"\bfiles?\b|cartell[ae]|"
+    r"\bmand(?:a|ami|agli|ale|alo|ala|ali|amelo|atelo|aglielo|are|arlo|arla|arle|argli|armi|ato|ata|ati)\b|\binvi[aoi]\w*|"
+    # «Mi scrivi una poesia?» la scrive la voce veloce; «Scrivi a Marco» e «scrivigli» no.
+    r"\bscriv(?:i|imi|igli|ile|ere|ergli|erle)\b(?!\s+(?:una?|un'|qualche)\s*(?:poesia|poesie|storia|storie|canzone|"
+    r"racconto|filastrocca|barzelletta|frase|frasi|rima|rime|tema|riassunto|haiku|indovinell[oi]))|"
+    r"elimina|cancella|blocca|account|internet|online|\bchat\b|abbiamo (detto|parlato)|"
     # app collegate (Impostazioni > Connettori): musica, mail, calendario, documenti
-    r"spotify|musica|canzon|brano|suona|\bmetti\b|pausa|playlist|mail|posta|calendari|agenda|impegn|evento|"
-    r"documento|drive|notion|todoist|dropbox|"
+    r"spotify|musica|canzon|brano|suona|\bmetti\b|\bin pausa\b|^\W*pausa\W*$|playlist|riproduc|mail|\bposta\b|"
+    r"calendari|agenda|impegn|evento|documento|\bdrive\b|notion|todoist|dropbox|"
     # cose da fare, contatti, viaggi, video e appunti (anche dagli Echo con la skill di Alexa)
-    r"attivit|da fare|devo fare|lista|contatt|numero di|telefon|\bvol[oi]\b|aere[oi]|hotel|albergh|youtube|appunt|\bnot[ae]\b|"
-    r"onenote|evernote|slack|riunion",
+    r"attivit|da fare|devo fare|\blist[ae]\b|contatt|numero di|\btelefon(?:a|ami|agli|are|ata)\b|\btelefono di\b|"
+    r"\bvol[oi]\b|hotel|albergh|youtube|appunt|\bnot[ae]\b|prenot|whatsapp|telegram|\bsms\b|"
+    # «Chiamami tra due minuti»: e' Jack che ti chiama, serve lo strumento.
+    r"\b(?:ri)?chiama(?:mi|rmi)\b|onenote|evernote|slack|riunion",
     re.IGNORECASE,
 )
 
@@ -178,17 +193,38 @@ class _Uscita:
             self.letto += taglio
 
 
+def _contesto_per_voce(contesto: str, tetto: int = 3000) -> str:
+    """Quello che Jack sa dell'utente, per la voce veloce, al massimo `tetto` caratteri. Prima si tagliava la fine: con
+    tanti ricordi sparivano proprio le ultime righe, cioe' nome, tono, lingua, istruzioni personali e piano (a voce chi
+    aveva chiesto il Lei o l'inglese riceveva il tu e l'italiano). Ora restano l'inizio e la fine, e salta il mezzo:
+    i ricordi in piu'."""
+    contesto = contesto or ""
+    if len(contesto) <= tetto:
+        return contesto
+    testa = contesto[: tetto // 3]
+    coda = contesto[-(tetto - len(testa) - 3):]
+    if "\n" in testa.strip("\n"):
+        testa = testa.rsplit("\n", 1)[0]  # mai una riga a meta'
+    if "\n" in coda:
+        coda = coda.split("\n", 1)[1]
+    return testa + "\n…\n" + coda
+
+
 async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None, filtro=None) -> str | None:
     """La risposta (e `pezzo(testo)` man mano che arriva), oppure None se va usato il
     percorso normale. fuso = quello in cui vive l'utente (vedi adesso): senza, l'ora italiana.
     filtro(frase) -> frase: controlla le frasi a rischio prima che escano (vedi _DA_CONTROLLARE)."""
     if not config.GROQ_API_KEY or serve_strumento(messaggio):
         return None
-    messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{contesto[:3000]}"}]
+    messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"}]
     messaggi += [{"role": m["role"], "content": str(m.get("content") or "")[:600]}
                  for m in storia[-8:] if m.get("role") in ("user", "assistant")]
     messaggi.append({"role": "user", "content": messaggio})
     for modello in MODELLI:
+        # Un modello con la quota finita (anche per le altre risposte di Jack) non si richiama a ogni frase: si passa
+        # subito al successivo invece di aspettare ogni volta il suo rifiuto.
+        if not quote_ai.disponibile("groq", modello):
+            continue
         testo, uscita = "", _Uscita(pezzo, filtro)
         corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 1200}
         if "gpt-oss" in modello:
@@ -198,6 +234,11 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
                                       headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"}) as r:
                 if r.status_code >= 400:
                     _segnala(modello, r.status_code)
+                    try:
+                        grezzo = (await r.aread()).decode("utf-8", "replace")[:500]
+                    except httpx.HTTPError:
+                        grezzo = ""
+                    quote_ai.da_errore("groq", modello, r.status_code, grezzo, r.headers)
                     continue
                 async for riga in r.aiter_lines():
                     if not riga.startswith("data: {"):

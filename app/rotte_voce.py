@@ -6,7 +6,7 @@ import os
 import re
 import time
 from datetime import datetime, timezone
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from . import attachments, piani, preferenze, storage, voce
@@ -277,7 +277,8 @@ RICHIAMO_SECONDI_LIBERI = 8  # stimati dal peso: una frase vera di tre secondi c
 
 
 @router.post("/api/voce/trascrivi")
-async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...), lingua: str = Form("auto"), richiamo: str = Form("")):
+async def api_voce_trascrivi(request: Request, sfondo: BackgroundTasks, audio: UploadFile = File(...),
+                             lingua: str = Form("auto"), richiamo: str = Form("")):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -314,6 +315,13 @@ async def api_voce_trascrivi(request: Request, audio: UploadFile = File(...), li
     except (voce.VoceError, attachments.AttachmentError) as exc:
         _rendi_voce(user, secondi=secondi)
         return JSONResponse({"error": str(exc)}, status_code=503)
+    except Exception as exc:  # noqa: BLE001 - un imprevisto: mai un errore muto, e i secondi tornano a chi parlava
+        print(f"[voce] trascrizione interrotta da un imprevisto: {type(exc).__name__}: {str(exc)[:200]}")
+        _rendi_voce(user, secondi=secondi)
+        return JSONResponse({"error": "Non sono riuscito a capire: riprova tra un attimo."}, status_code=503)
+    if testo and not richiamo:
+        # Tra poco Jack rispondera' a voce: la connessione con le voci si apre adesso, non alla prima frase.
+        sfondo.add_task(voce.scalda)
     return {"testo": testo}
 
 

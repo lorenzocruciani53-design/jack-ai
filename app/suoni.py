@@ -40,14 +40,23 @@ def attivo() -> bool:
     return bool(config.GOOGLE_API_KEY)
 
 
-def serve_ascoltare(domanda: str, trascrizione: str | None = None) -> bool:
+def serve_ascoltare(domanda: str, trascrizione: str | None = None, secondi: float = 0) -> bool:
     """Vale la pena ascoltare i suoni? Se la domanda parla di suoni o, per un audio (trascrizione data), se
-    dentro quasi non si parla. Per i video conta solo la domanda."""
+    dentro quasi non si parla: nessuna parola, o poche per tanto audio (il rumore di una lavatrice con un «grazie»
+    inventato sopra). Un vocale breve con parole («Ok grazie, a dopo») no: prima partiva un ascolto in piu' per ogni
+    vocale corto. Per i video conta solo la domanda."""
     if not attivo():
         return False
     if _SUONO.search(domanda or ""):
         return True
-    return trascrizione is not None and len(trascrizione.split()) < 6
+    if trascrizione is None:
+        return False
+    parole = len(trascrizione.split())
+    if not parole:
+        return True
+    if secondi >= 5:
+        return parole / secondi < 0.5
+    return parole < 3
 
 
 def _in_mp3(sorgente: bytes | str, cartella: str) -> bytes:

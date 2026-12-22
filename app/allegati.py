@@ -253,6 +253,22 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                         if descrizione:
                             letti.pezzi.append(suoni.per_jack(nome, descrizione))
                 elif genere == "audio":
+                    # Un audio gia' mandato e trascritto («Rigenera», «Modifica», una chat riaperta): il testo e' salvato
+                    # accanto al file. Prima si rifaceva tutto (ffmpeg e trascrizione): 2-5 secondi e quota spesi di nuovo.
+                    salvato = None
+                    if v["dati"] is None:
+                        try:
+                            salvato = await asyncio.to_thread(media.leggi_testo, url)
+                        except Exception:  # noqa: BLE001 - senza, si trascrive come sempre
+                            salvato = None
+                    if salvato and salvato.strip():
+                        letti.pezzi.append(blocco("Trascrizione dell'audio allegato", nome, url, salvato, quanti, ""))
+                        if suoni.serve_ascoltare(domanda):  # solo se la domanda nuova parla di suoni
+                            stato(f"Ascolto i suoni di «{nome}»…")
+                            descrizione = await suoni.descrivi(await _sorgente_media(v, cartella), domanda)
+                            if descrizione:
+                                letti.pezzi.append(suoni.per_jack(nome, descrizione))
+                        continue
                     stato(f"Ascolto «{nome}»…")
                     sorgente = await (_su_disco(v, cartella) if v["dati"] is not None else _sorgente_media(v, cartella))
                     massimo = regola["audio_minuti"] * 60
@@ -267,14 +283,20 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                         nota = (f"L'audio dura {attachments.tempo_leggibile(totale)}: con il piano dell'utente ascolti i "
                                 f"primi {regola['audio_minuti']} minuti. Dillo. " + nota).strip()
                     descrizione = ""
-                    if suoni.serve_ascoltare(domanda, testo):
+                    # Nessuna parola = solo suoni (prima un audio senza parole non si ascoltava). Se invece non si e'
+                    # riusciti a trascriverlo non si sa cosa contiene: niente ascolto dei suoni.
+                    parole = testo if testo is not None else (None if attachments.NOTA_NON_ASCOLTATO in nota else "")
+                    if suoni.serve_ascoltare(domanda, parole, totale):
                         stato(f"Ascolto i suoni di «{nome}»…")
                         descrizione = await suoni.descrivi(sorgente, domanda)
                         if descrizione:
                             letti.pezzi.append(suoni.per_jack(nome, descrizione))
                     if not testo:
                         if not descrizione:
-                            letti.pezzi.append(f"(Audio allegato «{nome}» ({url}): non ci sono parole da trascrivere. {nota})".strip())
+                            # Se non si e' riusciti ad ascoltarlo non e' detto che sia muto: Jack non deve dirlo.
+                            motivo = ("" if attachments.NOTA_NON_ASCOLTATO in nota
+                                      else "non ci sono parole da trascrivere. ")
+                            letti.pezzi.append(f"(Audio allegato «{nome}» ({url}): {motivo}{nota})".strip())
                         continue
                     await _salva_testo(user, url, testo)
                     letti.pezzi.append(blocco("Trascrizione dell'audio allegato", nome, url, testo, quanti, nota))

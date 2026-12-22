@@ -525,7 +525,7 @@
   // La voce di oggi e' finita (429 con limite «giorno»): per questa conversazione non si chiede altro audio.
   let voceFinita = "";
 
-  async function mp3(testo) {
+  async function mp3(testo, tentativo = 0) {
     let r;
     try {
       r = await fetch("/api/voce/parla", {
@@ -536,6 +536,9 @@
       if (r.ok && r.headers?.get("X-Jack-Voce") === "riserva") avvisaRiserva();
       if (r.ok) return await r.blob();
     } catch {
+      // Una richiesta caduta per strada (connessione chiusa proprio in quel momento) si riprova subito, una volta:
+      // prima la frase si saltava, e Jack diceva solo meta' della risposta.
+      if (!tentativo) return mp3(testo, 1);
       // Senza rete il browser da' un errore in inglese («Failed to fetch»), che finiva nei sottotitoli.
       throw new Error("Connessione assente: riprova tra poco.");
     }
@@ -616,13 +619,25 @@
 
   function nuovaRisposta() {
     // partita: la domanda e' davvero partita (prima si aspetta che si fermi la risposta interrotta,
-    // e i pezzi di quella non devono finire qui).
-    risposta = { turno, tutto: "", letto: 0, codice: false, frasi: [], finita: false, inCorso: false, avvisa: null, detto: false, partita: false };
+    // e i pezzi di quella non devono finire qui). pezzi: quante frasi sono state tagliate finora.
+    risposta = { turno, tutto: "", letto: 0, codice: false, frasi: [], pezzi: 0, finita: false, inCorso: false, avvisa: null, detto: false, partita: false };
+  }
+
+  // Le prossime frasi si preparano appena arrivano, fino a due in anticipo. Prima la prossima si chiedeva solo quando
+  // quella in corso era gia' pronta: se arrivava un attimo dopo, aspettava che Jack finisse di dire la frase prima, e
+  // tra le due restava un silenzio lungo quanto la voce ci metteva a prepararla (misurato: piu' di un secondo).
+  const IN_ANTICIPO = 2;
+  // Con la voce finita per oggi non si chiede altro audio: resta la frase del server.
+  function prepara(f) {
+    if (f && !f.audio) f.audio = voceFinita ? Promise.resolve(new Error(voceFinita)) : mp3(f.testo).catch((e) => e);
+  }
+  function preparaProssime(r) {
+    if (r.turno === turno && stato !== "spento") r.frasi.slice(0, IN_ANTICIPO).forEach(prepara);
   }
 
   // Divide il testo in frasi da leggere, saltando i blocchi di codice.
-  function estraiFrasi(finale) {
-    const r = risposta;
+  function estraiFrasi(finale, r = risposta) {
+    if (!r) return;
     let resto = r.tutto.slice(r.letto);
     const nuove = [];
     while (resto) {
@@ -636,12 +651,16 @@
       }
       const apertura = resto.indexOf("```");
       const zona = apertura >= 0 ? resto.slice(0, apertura) : resto;
-      // Fine frase: punto, ! ? … seguiti da spazio, oppure un a capo. Il primo pezzo si taglia
-      // anche alla virgola (per parlare subito), i successivi si raggruppano (meno richieste).
-      const primo = !r.frasi.length && !r.detto && !nuove.length;
-      const minimo = primo ? 6 : 60;
+      // Fine frase: punto, ! ? … seguiti da spazio, oppure un a capo. I primi due pezzi si tagliano anche alla
+      // virgola: corti, sono pronti presto (il primo per parlare subito; il secondo deve essere pronto quando il primo,
+      // magari solo «Certo.», e' gia' finito). Poi le frasi si raggruppano (meno richieste), ma se dopo quella che Jack
+      // sta dicendo non c'e' niente in coda si taglia alla prima frase finita: la prossima e' pronta quando questa
+      // finisce. E se Jack ha gia' detto tutto quello che era pronto e aspetta, basta una frase qualsiasi («Va bene.»).
+      const indice = r.pezzi + nuove.length;
+      const vuota = !r.frasi.length && !nuove.length;
+      const minimo = indice === 0 ? 6 : r.avvisa ? 1 : vuota || indice === 1 ? 20 : 60;
       let taglio = -1;
-      const re = primo ? /[.!?…:;,](?=\s)|\n+/g : /[.!?…:;](?=\s)|\n+/g;
+      const re = indice <= 1 ? /[.!?…:;,](?=\s)|\n+/g : /[.!?…:;](?=\s)|\n+/g;
       let m;
       while ((m = re.exec(zona))) {
         const fine = m.index + m[0].length;
@@ -661,25 +680,27 @@
         nuove.push(tr("Il codice te l'ho scritto in chat."));
       }
     }
-    for (const f of nuove) if (/[\p{L}\p{N}]/u.test(f)) r.frasi.push({ testo: f, audio: null });
+    for (const f of nuove) if (/[\p{L}\p{N}]/u.test(f)) { r.frasi.push({ testo: f, audio: null }); r.pezzi += 1; }
     if (finale) r.finita = true;
-    if (r.avvisa) { const a = r.avvisa; r.avvisa = null; a(); }
+    if (r.inCorso) preparaProssime(r);
+    // Chi aspetta si sveglia solo se c'e' qualcosa di nuovo da dire (o la risposta e' finita).
+    if (r.avvisa && (r.frasi.length || r.finita)) { const a = r.avvisa; r.avvisa = null; a(); }
     if (!r.inCorso && r.frasi.length) leggiRisposta(r);
   }
 
   async function leggiRisposta(r) {
     r.inCorso = true;
-    // Con la voce finita per oggi non si chiede altro audio: resta la frase del server.
-    const prepara = (f) => { if (f && !f.audio) f.audio = voceFinita ? Promise.resolve(new Error(voceFinita)) : mp3(f.testo).catch((e) => e); };
     while (r.turno === turno && stato !== "spento") {
       if (!r.frasi.length) {
         if (r.finita) break;
-        await new Promise((ok) => { r.avvisa = ok; });
+        const arrivo = new Promise((ok) => { r.avvisa = ok; });
+        estraiFrasi(false, r); // una frase corta rimasta in attesa si dice adesso, invece di aspettarne altre
+        await arrivo;
         continue;
       }
       const frase = r.frasi.shift();
       prepara(frase);
-      prepara(r.frasi[0]); // la prossima si prepara mentre suona questa
+      preparaProssime(r); // le prossime si preparano mentre suona questa
       const audio = await frase.audio;
       if (r.turno !== turno || stato === "spento") return;
       if (audio instanceof Error) { sottotitola(audio.message); continue; }

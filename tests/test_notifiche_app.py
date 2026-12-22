@@ -259,7 +259,7 @@ async def cloudflare_giu(*a, **k):
 
 async def mistral_su(*a, **k):
     passi.append("mistral")
-    return "Ciao Jack"
+    return "Ciao Jack", "it"
 
 
 attachments.transcribe_audio, voce_py._trascrivi_cloudflare, voce_py._trascrivi_mistral = groq_giu, cloudflare_giu, mistral_su

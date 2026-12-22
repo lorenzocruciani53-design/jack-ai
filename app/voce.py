@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import re
@@ -135,6 +136,46 @@ def _wav(pcm: bytes, frequenza: int = 24000) -> bytes:
     return buf.getvalue()
 
 
+# Una sola connessione con le voci di Google, riusata frase dopo frase (come per le trascrizioni, attachments.py):
+# aprirne una nuova per ogni frase costava ogni volta la stretta di mano col server, cioe' attesa in piu' prima di
+# sentire Jack. Resta aperta un minuto e mezzo, piu' di quanto passa tra due risposte di una conversazione a voce.
+_SERVER_GOOGLE = "https://generativelanguage.googleapis.com"
+_CLIENT_VOCE: tuple[asyncio.AbstractEventLoop, httpx.AsyncClient] | None = None
+
+
+def _client_voce() -> httpx.AsyncClient:
+    global _CLIENT_VOCE
+    ciclo = asyncio.get_running_loop()
+    attuale = _CLIENT_VOCE
+    if attuale is None or attuale[0] is not ciclo or attuale[1].is_closed:
+        attuale = (ciclo, httpx.AsyncClient(timeout=httpx.Timeout(12, connect=4),
+                                            limits=httpx.Limits(max_keepalive_connections=8, keepalive_expiry=90)))
+        _CLIENT_VOCE = attuale
+    return attuale[1]
+
+
+async def _chiedi_a_google(url: str, corpo: dict, attesa: float = 12.0) -> httpx.Response:
+    """Se Google aveva appena chiuso la connessione tenuta aperta (dopo una pausa lunga) si riprova una volta con una
+    nuova, invece di far parlare la voce di riserva per mezzo minuto."""
+    intestazioni = {"x-goog-api-key": config.GOOGLE_API_KEY}
+    tempo = httpx.Timeout(attesa, connect=4)
+    try:
+        return await _client_voce().post(url, json=corpo, headers=intestazioni, timeout=tempo)
+    except (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError):
+        return await _client_voce().post(url, json=corpo, headers=intestazioni, timeout=tempo)
+
+
+async def scalda() -> None:
+    """Apre in anticipo la connessione con le voci di Google mentre si trascrive quello che hai detto: cosi' la prima
+    frase della risposta non aspetta la stretta di mano. Non chiede niente al servizio (non tocca la quota)."""
+    if not config.GOOGLE_API_KEY or time.time() < _gemini_fermo_fino:
+        return
+    try:
+        await _client_voce().get(_SERVER_GOOGLE + "/", timeout=httpx.Timeout(4))
+    except httpx.HTTPError:
+        pass  # la frase vera aprira' la sua
+
+
 async def _parla_gemini(testo: str, voce: str) -> bytes | None:
     """Wav con la voce di Google, o None (niente chiave, quota finita, errore: si usa la riserva).
     Si manda solo il testo da dire: un'istruzione davanti verrebbe letta ad alta voce."""
@@ -142,14 +183,20 @@ async def _parla_gemini(testo: str, voce: str) -> bytes | None:
     if not config.GOOGLE_API_KEY or time.time() < _gemini_fermo_fino:
         return None
     nome = voce.removeprefix("gemini-")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODELLO_GEMINI}:generateContent"
+    url = f"{_SERVER_GOOGLE}/v1beta/models/{MODELLO_GEMINI}:generateContent"
     corpo = {"contents": [{"parts": [{"text": testo}]}],
              "generationConfig": {"responseModalities": ["AUDIO"],
                                   "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": nome}}}}}
+    # Un testo lungo (tutto un messaggio da leggere ad alta voce) si prepara in piu' tempo: l'attesa massima cresce con
+    # la lunghezza. Prima erano 12 secondi per tutti: un messaggio lungo non arrivava mai in tempo e, peggio, faceva
+    # parlare la voce di riserva per mezzo minuto a TUTTI. Se un testo lungo non ce la fa, la riserva vale solo per lui.
+    attesa = min(90.0, 12.0 + len(testo) * 0.02)
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(12, connect=4)) as client:
-            r = await client.post(url, json=corpo, headers={"x-goog-api-key": config.GOOGLE_API_KEY})
+        r = await _chiedi_a_google(url, corpo, attesa)
     except httpx.HTTPError as exc:
+        if isinstance(exc, (httpx.ReadTimeout, httpx.WriteTimeout)) and len(testo) > 400:
+            print(f"[voce] un testo di {len(testo)} caratteri non e' arrivato in {int(attesa)} secondi: lo dice la riserva")
+            return None
         _gemini_fermo_fino = time.time() + 30
         print(f"[voce] voci naturali non raggiungibili ({type(exc).__name__}): per 30 secondi parla la voce di riserva")
         return None
@@ -217,7 +264,8 @@ def tipo_audio(audio: bytes) -> str:
     return "audio/wav" if audio[:4] == b"RIFF" else "audio/mpeg"
 
 
-async def _trascrivi_cloudflare(dati: bytes, lingua: str) -> str:
+async def _trascrivi_cloudflare(dati: bytes, lingua: str) -> tuple[str, str]:
+    """(testo, lingua riconosciuta), come la trascrizione principale."""
     url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}"
            "/ai/run/@cf/openai/whisper-large-v3-turbo")
     corpo = {"audio": base64.b64encode(dati).decode()}
@@ -225,45 +273,71 @@ async def _trascrivi_cloudflare(dati: bytes, lingua: str) -> str:
         corpo["language"] = lingua
     if lingua in ("auto", "it"):
         corpo["initial_prompt"] = attachments._SUGGERIMENTO_VOCE  # «Ciao Jack» e non «cia»
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(timeout=attachments.attesa_trascrizione(len(dati) * 4 // 3)) as client:
         r = await client.post(url, json=corpo, headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"})
     if r.status_code >= 400:
         raise VoceError(f"Cloudflare {r.status_code}: {r.text[:150]}")
-    return ((r.json().get("result") or {}).get("text") or "").strip()
+    d = r.json()
+    risultato = d.get("result") if isinstance(d, dict) else None
+    if not isinstance(risultato, dict):
+        return "", lingua
+    info = risultato.get("transcription_info") if isinstance(risultato.get("transcription_info"), dict) else {}
+    return attachments._testo_parlato(risultato), str(info.get("language") or lingua).lower()
 
 
-async def _trascrivi_mistral(dati: bytes, nome_file: str, lingua: str) -> str:
+async def _trascrivi_mistral(dati: bytes, nome_file: str, lingua: str) -> tuple[str, str]:
     """Ultima riserva (Voxtral di Mistral): sul piano gratuito Mistral puo' usare le richieste per addestrarsi, per
     questo arriva solo dopo le altre due, quando la voce altrimenti non funzionerebbe affatto."""
     dati_form = {"model": "voxtral-mini-latest"}
     if lingua != "auto":
         dati_form["language"] = lingua
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(timeout=attachments.attesa_trascrizione(len(dati))) as client:
         r = await client.post("https://api.mistral.ai/v1/audio/transcriptions", data=dati_form,
                               files={"file": (nome_file or "voce.webm", dati)},
                               headers={"Authorization": f"Bearer {config.MISTRAL_API_KEY}"})
     if r.status_code >= 400:
         raise VoceError(f"Mistral {r.status_code}: {r.text[:150]}")
-    return str(r.json().get("text") or "").strip()
+    d = r.json()
+    if not isinstance(d, dict):
+        return "", lingua
+    return str(d.get("text") or "").strip(), str(d.get("language") or lingua).lower()
+
+
+def trascrizione_attiva() -> bool:
+    return bool(config.GROQ_API_KEY or (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN)
+                or config.MISTRAL_API_KEY)
+
+
+async def _con_correzioni(servizio, lingua: str) -> str:
+    """Le stesse correzioni per le riserve: la frase corta capita in spagnolo si rifa' in italiano, e le frasi
+    inventate sul silenzio si buttano. Prima valevano solo per il primo servizio."""
+    testo, riconosciuta = await servizio(lingua)
+    if attachments.da_rifare_in_italiano(lingua, riconosciuta, testo):
+        try:
+            testo, _ = await servizio("it")
+        except (VoceError, httpx.HTTPError, ValueError):
+            pass  # resta la prima: meglio quella che niente
+    return attachments.pulisci_trascrizione(testo)
 
 
 async def trascrivi(dati: bytes, nome_file: str = "voce.webm", lingua: str = "auto") -> str:
     """lingua "auto": la capisce da sola (con l'italiano favorito sulle frasi corte). Tre servizi uno dopo l'altro:
-    il 22/12 Groq e Cloudflare erano finiti insieme e la voce non capiva piu' niente (errore 503)."""
+    il 22/12 Groq e Cloudflare erano finiti insieme e la voce non capiva piu' niente (errore 503). Qualunque
+    problema di uno (anche la rete o un servizio bloccato) fa passare subito al successivo."""
     errori: list[str] = []
     if config.GROQ_API_KEY:
         try:
             return await attachments.transcribe_audio(dati, nome_file, lingua)
-        except attachments.AttachmentError as exc:
+        except (attachments.AttachmentError, httpx.HTTPError, ValueError) as exc:
             errori.append(f"Groq: {exc}")
     if config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN:
         try:
-            return await _trascrivi_cloudflare(dati, lingua)
+            return await _con_correzioni(lambda l: _trascrivi_cloudflare(dati, l), lingua)
         except (VoceError, httpx.HTTPError, ValueError) as exc:
             errori.append(str(exc) or repr(exc))
     if config.MISTRAL_API_KEY:
         try:
-            return await _trascrivi_mistral(dati, nome_file, lingua)
+            return await _con_correzioni(lambda l: _trascrivi_mistral(dati, nome_file, l), lingua)
         except (VoceError, httpx.HTTPError, ValueError) as exc:
             errori.append(str(exc) or repr(exc))
     if errori:

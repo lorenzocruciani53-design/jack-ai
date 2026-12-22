@@ -385,39 +385,95 @@ _SUGGERIMENTO_VOCE = (
     "Ciao Jack! Conversazione in italiano con l'assistente Jack: WhatsApp, Chrome, Canva, PowerPoint, computer, "
     "promemoria."
 )
-# Frasi che il modello si inventa quando nell'audio non parla nessuno.
-_FRASI_INVENTATE = ("grazie a tutti", "grazie per la visione", "grazie per aver guardato", "sottotitoli")
+# Frasi che il modello si inventa quando nell'audio non parla nessuno (il silenzio, una tosse, la TV). Si scartano solo
+# se sono TUTTO il testo: «Grazie a tutti, ci vediamo domani alle 8» e' una frase vera e resta. «Grazie» e «Ciao Jack»
+# da soli invece si dicono davvero: li toglie solo il controllo sui pezzi senza voce (_testo_parlato).
+_FRASI_INVENTATE = {
+    "grazie a tutti", "grazie per la visione", "grazie per aver guardato", "grazie per l'ascolto",
+    "grazie per la visione e alla prossima", "thanks for watching", "thank you for watching",
+    "thank you for watching and see you next time", "iscriviti al canale", "buona visione",
+}
+_SOTTOTITOLI_INVENTATI = re.compile(r"^(sottotitoli|sottotitolato|subtitles?)\b.*\b(cura|amara|qtss|creati|by)\b")
+# Il suggerimento che si manda al modello, quando lo ripete invece di trascrivere.
+_ECO_SUGGERIMENTO = "conversazione in italiano con l'assistente jack"
 
 
 def _solo_inventata(testo: str) -> bool:
-    pulito = testo.lower().strip(" .!?…")
-    return len(pulito) < 80 and pulito.startswith(_FRASI_INVENTATE)
+    pulito = re.sub(r"\s+", " ", testo.lower()).strip(" .,!?…¡¿\"'«»-")
+    if not re.search(r"\w", pulito):
+        return True  # solo puntini o punteggiatura: nessuna parola
+    if _ECO_SUGGERIMENTO in pulito:
+        return True
+    return len(pulito) < 80 and (pulito in _FRASI_INVENTATE or bool(_SOTTOTITOLI_INVENTATI.match(pulito)))
+
+
+def _testo_parlato(risposta: dict) -> str:
+    """Il testo di una trascrizione senza i pezzi in cui il modello stesso dice che non parlava nessuno: per lui e'
+    silenzio se e' quasi sicuro che non ci sia voce E il testo che ha scritto e' poco probabile (le stesse soglie che il
+    modello usa da se': 0,6 e -1). Cosi' un «Grazie.» inventato sul rumore sparisce, uno detto davvero resta."""
+    testo = str(risposta.get("text") or "").strip()
+    pezzi = risposta.get("segments")
+    if not isinstance(pezzi, list) or not pezzi:
+        return testo
+    def muto(p) -> bool:
+        try:
+            return float(p.get("no_speech_prob") or 0) > 0.6 and float(p.get("avg_logprob") or 0) < -1
+        except (TypeError, ValueError, AttributeError):
+            return False
+    if not any(muto(p) for p in pezzi):
+        return testo
+    return "".join(str(p.get("text") or "") for p in pezzi if not muto(p)).strip()
+
+
+def pulisci_trascrizione(testo: str) -> str:
+    """Il controllo finale su ogni trascrizione, da qualunque servizio arrivi."""
+    testo = (testo or "").strip()
+    return "" if not testo or _solo_inventata(testo) else testo
 
 
 # Lingue che Whisper confonde con l'italiano quando la frase e' corta.
 _CUGINE_ITALIANO = {"spanish", "portuguese", "catalan", "galician", "latin", "es", "pt", "ca", "gl", "la"}
 
 
+def attesa_trascrizione(peso: int) -> httpx.Timeout:
+    """Quanto aspettare una trascrizione: poco per una frase detta (se il servizio si blocca si passa subito alla
+    riserva, invece di lasciare la sfera su «…» per due minuti), di piu' per un audio lungo."""
+    return httpx.Timeout(min(120.0, 12.0 + peso / 50_000), connect=4)
+
+
+def da_rifare_in_italiano(lingua: str, riconosciuta: str, testo: str) -> bool:
+    """Sulle frasi corte il modello capiva spagnolo o portoghese al posto dell'italiano."""
+    return lingua == "auto" and (riconosciuta or "").lower() in _CUGINE_ITALIANO and len(testo.split()) <= 6
+
+
 async def _trascrivi_groq(client: httpx.AsyncClient, data: bytes, filename: str, lingua: str) -> tuple[str, str]:
-    """(testo, lingua riconosciuta). lingua "auto" = la sceglie il modello."""
+    """(testo, lingua riconosciuta). lingua "auto" = la sceglie il modello. Ogni problema, di rete compresi, esce come
+    AttachmentError: chi chiama passa alle riserve invece di fermarsi con un errore."""
     files = {"file": (filename or "audio.ogg", data)}
     headers = {"Authorization": f"Bearer {config.GROQ_API_KEY}"}
-    for modello in _MODELLI_VOCE:
-        payload = {"model": modello, "response_format": "verbose_json", "temperature": "0", "prompt": _SUGGERIMENTO_VOCE}
-        if lingua != "auto":
-            payload["language"] = lingua
-            if lingua != "it":
-                payload.pop("prompt")
-        r = await client.post(GROQ_TRANSCRIPTION_URL, data=payload, files=files, headers=headers)
-        if r.status_code != 429:
-            break
+    attesa = attesa_trascrizione(len(data))
+    try:
+        for modello in _MODELLI_VOCE:
+            payload = {"model": modello, "response_format": "verbose_json", "temperature": "0",
+                       "prompt": _SUGGERIMENTO_VOCE}
+            if lingua != "auto":
+                payload["language"] = lingua
+                if lingua != "it":
+                    payload.pop("prompt")
+            r = await client.post(GROQ_TRANSCRIPTION_URL, data=payload, files=files, headers=headers, timeout=attesa)
+            if r.status_code != 429:
+                break
+    except httpx.HTTPError as exc:
+        raise AttachmentError(f"trascrizione audio non raggiungibile ({type(exc).__name__})") from exc
     if r.status_code >= 400:
         raise AttachmentError(f"trascrizione audio non riuscita ({r.status_code}): {r.text[:300]}")
     try:
         d = r.json()
     except ValueError:
         return r.text.strip(), lingua
-    return str(d.get("text") or "").strip(), str(d.get("language") or lingua).lower()
+    if not isinstance(d, dict):
+        return "", lingua
+    return _testo_parlato(d), str(d.get("language") or lingua).lower()
 
 
 async def transcribe_audio(data: bytes, filename: str, lingua: str = "auto") -> str:
@@ -430,13 +486,18 @@ async def transcribe_audio(data: bytes, filename: str, lingua: str = "auto") -> 
         )
     client = _client_trascrizione()
     testo, riconosciuta = await _trascrivi_groq(client, data, filename, lingua)
-    if lingua == "auto" and riconosciuta in _CUGINE_ITALIANO and len(testo.split()) <= 6:
-        testo, _ = await _trascrivi_groq(client, data, filename, "it")
-    return "" if _solo_inventata(testo) else testo
+    if da_rifare_in_italiano(lingua, riconosciuta, testo):
+        try:
+            testo, _ = await _trascrivi_groq(client, data, filename, "it")
+        except AttachmentError:
+            pass  # resta la prima trascrizione: meglio quella che niente
+    return pulisci_trascrizione(testo)
 
 
 # Una sola connessione per le trascrizioni, riusata frase dopo frase: aprirne una nuova ogni
 # volta costava la stretta di mano col server a ogni frase detta. Legata al ciclo che la usa.
+# Resta aperta un minuto e mezzo: con i 5 secondi di prima si chiudeva mentre Jack rispondeva, e la
+# frase dopo la riapriva da capo.
 _CLIENT_TRASCRIZIONE: tuple[asyncio.AbstractEventLoop, httpx.AsyncClient] | None = None
 
 
@@ -445,7 +506,8 @@ def _client_trascrizione() -> httpx.AsyncClient:
     ciclo = asyncio.get_running_loop()
     attuale = _CLIENT_TRASCRIZIONE
     if attuale is None or attuale[0] is not ciclo or attuale[1].is_closed:
-        attuale = (ciclo, httpx.AsyncClient(timeout=120))
+        attuale = (ciclo, httpx.AsyncClient(timeout=120, limits=httpx.Limits(max_keepalive_connections=8,
+                                                                             keepalive_expiry=90)))
         _CLIENT_TRASCRIZIONE = attuale
     return attuale[1]
 
@@ -537,11 +599,19 @@ def _fogli_fotogrammi(fotogrammi: list[tuple[bytes, float]]) -> list[str]:
     return fogli
 
 
+# La nota per Jack quando non si e' riusciti a trascrivere nemmeno il primo pezzo (non vuol dire che l'audio sia muto).
+NOTA_NON_ASCOLTATO = ("Non sei riuscito ad ascoltarlo: il servizio di trascrizione adesso è al limite. Dillo "
+                      "all'utente con parole semplici: tra un po' può rimandarlo.")
+
+
 async def trascrivi_lungo(sorgente: str, secondi_massimi: int, cartella: str) -> tuple[str | None, str]:
     """Trascrive un audio, o l'audio di un video, anche di un'ora: ffmpeg lo riduce a pezzi da 10 minuti
-    (voce, mono, leggeri) e Groq li trascrive uno dopo l'altro. Ritorna (testo o None, nota per Jack).
-    Se il servizio e' al limite o ci vuole troppo, tiene quello che ha gia' trascritto e lo dice."""
-    if not config.GROQ_API_KEY:
+    (voce, mono, leggeri) e li trascrive uno dopo l'altro, con le stesse riserve e correzioni della voce.
+    Ritorna (testo o None, nota per Jack). Se i servizi sono al limite o ci vuole troppo, tiene quello che ha
+    gia' trascritto e lo dice."""
+    from . import voce  # qui e non in cima: voce usa gia' questo modulo
+
+    if not voce.trascrizione_attiva():
         return None, ""
     uscite = str(Path(cartella) / "pezzo%03d.mp3")
     tagliato = False
@@ -562,16 +632,16 @@ async def trascrivi_lungo(sorgente: str, secondi_massimi: int, cartella: str) ->
         return None, ""
     testi: list[str] = []
     nota = ""
-    async with httpx.AsyncClient(timeout=180) as client:
-        for i, pezzo in enumerate(pezzi):
-            try:
-                testo, _ = await _trascrivi_groq(client, pezzo.read_bytes(), pezzo.name, "auto")
-            except (AttachmentError, httpx.HTTPError):
-                nota = (f"Dell'audio ho trascritto solo i primi {i * SEGMENTO_AUDIO // 60} minuti: il servizio di "
-                        "trascrizione adesso è al limite. Dillo all'utente: tra un po' può rimandarlo.")
-                break
-            if testo and not _solo_inventata(testo):
-                testi.append(f"[{tempo_leggibile(i * SEGMENTO_AUDIO)}] {testo}" if len(pezzi) > 1 else testo)
+    for i, pezzo in enumerate(pezzi):
+        try:
+            testo = await voce.trascrivi(pezzo.read_bytes(), pezzo.name, "auto")
+        except (voce.VoceError, AttachmentError):
+            nota = NOTA_NON_ASCOLTATO if i == 0 else (
+                f"Dell'audio ho trascritto solo i primi {i * SEGMENTO_AUDIO // 60} minuti: il servizio di "
+                "trascrizione adesso è al limite. Dillo all'utente: tra un po' può rimandarlo.")
+            break
+        if testo:
+            testi.append(f"[{tempo_leggibile(i * SEGMENTO_AUDIO)}] {testo}" if len(pezzi) > 1 else testo)
     if tagliato and not nota:
         nota = (f"Dell'audio ho trascritto i primi {len(pezzi) * SEGMENTO_AUDIO // 60} minuti: il resto richiedeva "
                 "troppo tempo al server.")
