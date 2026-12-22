@@ -83,6 +83,15 @@ I nomi veri dei modelli stanno in cima a `app/ai_router.py` e in `app/provider_c
 6. Gemini 3.8 Flash, solo con `GOOGLE_A_PAGAMENTO=1`;
 7. per ultimo Claude Opus 5.5, solo per chi ha un piano con crediti e mai per le chiamate di servizio.
 
+**La dieta: a ogni messaggio solo quello che serve (22/12/2026, `app/dieta.py`).** Nelle chat normali coi modelli gratuiti
+anche il modello principale non riceve più tutto. Prima «ciao» pesava circa 13.200 token, adesso circa 1.100; una domanda
+normale passa da circa 13.400 a circa 6.000. Riceve gli strumenti di sempre (cercare, link, conti, memoria), promemoria,
+immagini e registro in versione corta, e quelli che servono alla domanda. Gli altri li può chiedere con `altri_strumenti` e al
+passo dopo li ha. Finanza, immagini e guida alle funzioni arrivano solo se si parla di quello; le regole (non mentire,
+sicurezza, chi è Jack), la memoria e il Team ci sono sempre. Su 50 domande nuove e difficili lo strumento giusto c'era già
+44 volte. Non vale sul PC, in Jack Code, a voce, nei lavori in sottofondo e per il modello a pagamento. Se qualcosa va storto
+si spegne con `JACK_DIETA=0` su Render, senza toccare il codice.
+
 **Richieste leggere per le riserve (21/12/2026).** Una richiesta intera pesa circa 13.000 token (37 strumenti e 18.000 caratteri di istruzioni): Groq gratuito la rifiuta come troppo grande e Cloudflare se la mangia in poche decine di risposte. A Groq, Cloudflare e Gemini va quindi una richiesta su misura, circa 4.000-6.000 token: al massimo 8 strumenti, quelli che servono a quella domanda (`_INTENTI_STRUMENTI` e le parole dell'utente) più quelli già usati; le istruzioni senza le parti accessorie (le regole su chi è Jack e sul non mentire restano intere); gli ultimi 16 messaggi. NVIDIA, che regge un milione di token, riceve la richiesta intera. Vedi `richiesta_per_riserve` in `app/ai_router.py`.
 
 **Riserve per tipo di richiesta.** Le domande difficili e i lavori lunghi vanno prima a gpt-oss-120b (Groq e Cloudflare), che ragiona prima di rispondere; codice, testi e chiacchiere a Qwen 3.8 (`RISERVE_PER_TIPO`).

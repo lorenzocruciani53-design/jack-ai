@@ -7,6 +7,8 @@ sys.path.insert(0, str(RADICE))
 os.environ.update(SECRET_KEY="k", OPENROUTER_API_KEY="proxy-injected", DATI_LOCALI="")
 import httpx
 from app import ai_router, main, users, storage, memoria
+from app import dieta
+dieta.ACCESA = False  # qui si guarda l'elenco intero degli strumenti: la dieta ha la sua prova (test_dieta.py)
 
 cattura = {"tools": None, "sistema": "", "tool_result": None, "chiama_tool": None}
 async def stub(messages, model, tools):

@@ -1,0 +1,312 @@
+"""La dieta (22/12/2026): a ogni messaggio il modello riceve solo quello che serve a quel messaggio.
+
+Prima ogni richiesta pesava circa 13.000 token, anche «ciao»: 38 strumenti con le loro spiegazioni e 21.000 caratteri di
+istruzioni (finanza, immagini, impostazioni...). Un modello piccolo con tutto quello davanti sceglie peggio lo strumento e
+segue meno le regole; uno a pagamento costa di piu'. Adesso riceve:
+- gli strumenti di SEMPRE (cercare, leggere un link, i conti, la memoria), e IN_BREVE quelli che si chiedono senza parole
+  riconoscibili («un gatto astronauta sulla luna», «tra poco devo togliere la torta dal forno»);
+- quelli che servono a questa domanda (_INTENTI), piu' quelli che le somigliano, fino a QUANTI;
+- «altri_strumenti», con i nomi di tutti gli altri: se gliene serve uno lo chiede e al passo dopo ce l'ha. Cosi' nessuna
+  funzione sparisce: al massimo costa un passo in piu'. Quando un controllo rimanda Jack a fare quello che ha solo detto,
+  gli strumenti ci sono tutti;
+- le istruzioni senza le parti che qui non c'entrano. Le regole su chi e' Jack, sul non mentire e sulla sicurezza, la memoria
+  dell'utente, il Team e le app collegate non si toccano mai.
+Un saluto non riceve strumenti.
+
+Vale per le chat normali coi modelli gratuiti (ai_router decide quando). Non cambia i messaggi veri: alleggerisce solo la copia
+che parte. Si spegne con JACK_DIETA=0 sul server, senza toccare il codice."""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+
+ACCESA = os.environ.get("JACK_DIETA", "1").strip() != "0"
+ALTRI = "altri_strumenti"
+QUANTI = 14                  # quanti strumenti al massimo aggiunge la somiglianza (gli intenti chiari passano comunque)
+_MINIMO_PER_TAGLIARE = 16    # con meno strumenti di cosi' non vale la pena
+_ISTRUZIONI_MAX = 24_000     # caratteri: solo le domande su Jack ci arrivano (tutte le novita' erano 64.000)
+
+SEMPRE = frozenset({"ricerca_web", "leggi_pagina_web", "calcola", "ricorda_informazione", "elenca_informazioni_salvate",
+                    "cerca_nelle_conversazioni_passate", "leggi_allegato"})
+# Sempre presenti anche questi, con la spiegazione corta: quella intera arriva se la domanda li richiama o dopo il primo uso.
+IN_BREVE = {
+    "crea_promemoria": "Crea un promemoria o una sveglia: Jack avvisa l'utente all'ora detta. Anche «devo fare X alle 8», «tra un'ora», «ogni lunedì».",
+    "genera_immagine": "Crea un'immagine (disegno, foto, logo) e la mostra all'utente. Il prompt va scritto in inglese, molto dettagliato.",
+    "registra_nel_registro": "Segna nel registro dell'utente un dato che ti racconta: spese, peso, passi, allenamenti, ore di lavoro.",
+    "posta_cerca": "Cerca nelle mail dell'utente (chi gli ha scritto, mail nuove).",
+    "calendario_eventi": "Gli impegni nel calendario dell'utente.",
+    "team_scrivi": "Scrive un messaggio nel Team dell'utente (a tutti, a un gruppo o a una persona).",
+}
+
+# Le parole delle richieste comuni e gli strumenti che servono («posta_*» = tutti quelli che cominciano cosi'). Meglio uno di
+# troppo che uno in meno: chi manca si puo' chiedere, ma costa un passo.
+_INTENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
+    (r"\bfoto|immagin|disegn|dipint|dipingi|ritratt|illustra|\blogo\b|sfondo|wallpaper|copertina|\bmeme\b|locandina|volantin|"
+     r"\bavatar\b|\bvideo\b", ("genera_immagine", "modifica_immagine", "genera_video")),
+    (r"\bin quell[ao]\b|\bquell[ao] di prima\b|\brendil[ao]\b|\bcolor[ei]\b", ("modifica_immagine",)),
+    (r"\bmeteo\b|che tempo|\bpiov|\bpiogg|\bnevic|\bneve\b|temperatur|previsioni|ombrello|\bvento\b|\bgradi\b|\bgiacca\b|"
+     r"\bcappotto\b|\bcome mi vesto|\b(?:fa|far[aà]) (?:cald|fredd)",
+     ("meteo",)),
+    (r"\bricorda(?:mi|rmi|telo|melo|glielo)|promemori|\bsvegli|\bavvis|\bavvert|\b(?:fra|tra) (?:\d+|un|una|mezz['’]?|due|tre|poco) ?"
+     r"(?:minut|or[ae]|giorn|settiman|mes)|\bdevo\b|\bdomattina\b|\bstasera\b|dimenticar|scadenz|\bscade\b|\bogni (?:giorno|mattin|ser[ae]|settiman|mese|luned|marted|mercoled|"
+     r"gioved|venerd|sabato|domenica|or[ae])|tienimi aggiornat|\bcompleann|\bsegna(?:mi|ti|telo|lo)\b",
+     ("crea_promemoria", "elenca_promemoria", "elimina_promemoria", "chiamami")),
+    (r"approfondi|\breport\b|\brelazione\b|\bricerca\b|\bconfront", ("ricerca_approfondita", "squadra_avvia")),
+    (r"\bsquadra\b|\baiutanti\b|\bciascun|\bognun[oa]\b", ("squadra_avvia",)),
+    (r"\bche or[ae]|\bche giorno|\bche data|quanti giorni|\bmanca(?:no)?\b|\bfuso\b|\bora (?:a|in|di)\b", ("data_ora",)),
+    (r"\bprezz|\bazion[ei]\b|\bborsa\b|bitcoin|\bbtc\b|ethereum|cripto|\bcambio\b|\bvalut[ae]\b|\bdollar|\bsterlin|\byen\b|\betf\b|quotazion|\bquota\b|"
+     r"\bvale\b|\bvalgono\b|\boro\b|nasdaq|\bftse|\bs&p\b|\binvest|\bcomprare\b|\bvendere\b|\beuro (?:in|sono)\b",
+     ("prezzo_finanziario",)),
+    (r"\bdimentic|\bcancella\b.{0,30}\b(?:memoria|ricordo|informazion)|cosa (?:sai|ricordi|ti ricordi) di me",
+     ("dimentica_informazione",)),
+    (r"\bdov(?:e|'|’)|\bho (?:messo|lasciato|prestato|riposto|nascosto|parcheggiat)|\bprestat|\bnon trovo\b|\bcassett|\barmadi|"
+     r"\bcantina\b|\bgarage\b|\bsoffitta\b", ("ricorda_cosa", "cerca_cosa", "dimentica_cosa")),
+    (r"\bregistr|\bspes[aeo]\b|\bspendo|\bspend(?:i|iamo|ere)|\bentrat[ae]\b|\bincass|\bpagat[oa]|\bpeso\b|\bpesavo|\bkm\b|chilometr|"
+     r"\bbenzina|\bcalorie|\blista\b|\bsegna|\bannota|\bscontrin|\bbollett|€|\beuro\b|\baggiung|\bpassi\b|\bcorso\b|\bcamminat|"
+     r"\bbevut|\bfumat|\bcostat|\bkg\b|\bchili\b|dimagr|ingrass",
+     ("registra_nel_registro", "leggi_registro", "elimina_dal_registro")),
+    (r"\bchat\b|\bconversazion", ("elimina_chat",)),
+    (r"presentazion|\bslide|diapositiv|powerpoint|\bpptx?\b", ("crea_presentazione", "crea_file")),
+    (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocument|\bfoglio\b|\bcsv\b|\bscaric|\bstamp|\bcurricul|\bcv\b|\bcontratto\b|\bmodulo\b",
+     ("crea_file",)),
+    (r"\bapp\b|\bsito\b|pagina web|\bgioc|\bquiz\b|\bonline\b|\blanding\b|\bhtml\b|\bsondaggi|\binvito\b",
+     ("pubblica_app", "app_online")),
+    (r"interrog|ripass|\bsched[ae]\b|flashcard|\bstudi|\bverifica\b|\besam[ei]\b|\bimpar", ("ripasso", "crea_schede", "esito_scheda",
+                                                                                        "programma_ripasso")),
+    (r"\bdiario\b|\bgiornat|\bumore\b|\bdormit|\bsonno\b|come sto andando", ("scrivi_diario", "leggi_diario")),
+    (r"\bchiama|\btelefon|\bsquill", ("chiamami",)),
+    (r"\bportami|\bnaviga|\bindicazion|\bstrada\b|\barriv|\bcome (?:ci )?vado|\bmappa\b|\btraffico\b|\bdistan|\blontan[oa]\b",
+     ("naviga",)),
+    (r"sottofondo|\bbackground|\blavoraci\b|\bcon calma\b|\bmentre (?:dormo|faccio|lavoro)|\bstanotte\b|\blavor[oi] (?:lungo|in corso)",
+     ("avvia_lavoro_in_sottofondo", "lavori_in_sottofondo", "ferma_lavoro_in_sottofondo")),
+    # Le app collegate e il Team: nell'elenco ci sono solo se l'utente le ha.
+    (r"\bmail\b|e-?mail|\bposta\b|gmail|outlook|\brispo|\bscriv\w* (?:a|al|alla)\b|\bscritto\b|\bmand\w*\b|\binvi[ao]|newsletter|\ballegat",
+     ("posta_*", "contatti_cerca")),
+    (r"calendari|\bagenda\b|appuntament|\bimpegn|\briunion|\bevent[oi]\b|\bliber[oa]\b|\bdomani\b|\bdopodomani\b|\bsettiman|\bprenot|"
+     r"\bvisita\b|\balle \d|\b(?:luned|marted|mercoled|gioved|venerd|sabato|domenica)", ("calendario_*",)),
+    (r"\bdrive\b|onedrive|\bfile\b|\bdocument|\bcartell|\bfogli", ("file_*", "documento_crea")),
+    (r"\bmusica\b|\bcanzon|spotify|playlist|\bascolt|\bbran[oi]\b|\btraccia\b|\bsuona|\bmetti\b|\bpausa\b|\bvolume\b", ("musica", "youtube")),
+    (r"youtube|\bcanale\b|\bvideo\b", ("youtube",)),
+    (r"\bda fare\b|\bto-?do\b|\battivit|\bcompit|\btask\b|\blista\b|\bspunta", ("attivita_*",)),
+    (r"\bcontatt|\bnumero di\b|\brubrica\b", ("contatti_cerca",)),
+    (r"\bnot[ae]\b|\bappunt[oi]\b|onenote", ("note_*",)),
+    (r"notion|dropbox|canva\b|\bslack\b|trello|asana\b|hubspot|github|airtable|figma|todoist|evernote|\bconnettor", ("connettore_*",)),
+    (r"\bteam\b|\bclient[ei]\b|\bpreventiv|\bfattur|\bmagazzin|\bmanutenzion|\bimpiant|\bintervent|\bcolleg(?:a|hi)\b|\bscadenz|"
+     r"\bincass|\bsollecit|\bgruppo\b|\bsched[ae]\b|\bmodul[oi]\b|\bscriv|\bdi'? a\b|\bavvis|\bragazz[ie]\b|\bpagat[oa]\b",
+     ("team_*",)),
+    (r"\bpc\b|\bcomputer\b|\bsblocca|\baccedi", ("pc_accedi",)),
+)]
+
+# Istruzioni che servono solo con certi argomenti: titolo del paragrafo, parole che lo richiamano, strumenti che lo richiamano.
+_FINANZA = re.compile(
+    r"(?i)\bazion[ei]\b|\bborsa\b|\betf\b|\bfond[oi]\b|\binvest|trading|\btrader|cripto|bitcoin|\bmutuo|\binteress[ie]\b|rendiment|"
+    r"obbligazion|\bbtp\b|risparmi|\btass[ae]\b|plusvalenz|\bleva\b|futures?\b|\bforex\b|dividend|portafogli|\bpension|inflazion|"
+    r"\bprestit|\bfinanz|\beconom|\bmercat[oi]\b|\bstop loss|\bopzion[ei]\b|\bquotazion|\bcambio\b|\bdollar|\bsoldi\b|\beuro\b|€|\$")
+_IMMAGINI = re.compile(r"(?i)\bfoto|immagin|disegn|dipin|ritratt|illustra|\blogo\b|sfondo|\bvideo\b|copertina|locandina|volantin|\bmeme\b")
+_PC = re.compile(r"(?i)\bpc\b|computer|whatsapp|\bchiudi|\bapri\b|\bvolume\b|\bblocca|\bspegni|\bschermo\b|\bpaint\b|\bcode\b")
+_A_TEMA = (("FINANZA", _FINANZA, {"prezzo_finanziario"}), ("IMMAGINI E VIDEO", _IMMAGINI, {"genera_immagine", "genera_video"}),
+           ("MODIFICARE LE FOTO", _IMMAGINI, {"modifica_immagine"}), ("COMANDI SEMPLICI SUL PC", _PC, {"pc_apri"}))
+# Servono solo quando si parla di Jack stesso, delle sue funzioni e delle impostazioni.
+_SU_JACK = ("COSA SAI FARE", "Impostazioni (ingranaggio", "L'app: se la chiudono")
+# In un saluto non servono: strumenti, metodo, pulsanti.
+_NON_AL_SALUTO = ("RICERCA SUL WEB", "CONTI, ORA", "LINK, MEMORIA", "COME RAGIONI", "MEMORIA AUTOMATICA", "PULSANTI SOTTO",
+                  "RAGIONAMENTO", "Limiti veri", "Non inventare funzioni", "Se ti viene chiesto di accedere")
+_NOVITA_CON_DATA = re.compile(r"^[A-ZÀ-Ý][^\n:.]{3,60}\(\d{1,2}/\d{1,2}[^)]*\)")   # «IDEA → APP ONLINE (18/12): ...»
+_NOME_STRUMENTO = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
+
+_CONTROLLO = "(Controllo automatico di Jack"
+_SALUTO = re.compile(
+    r"(?i)^[\W_]*(?:(?:ciao|ehi|hey|ehil[aà]|salve|buon ?giorno|buona ?sera|buona ?notte|buon pomeriggio|come (?:stai|va|butta)|tutto bene|"
+    r"che fai|grazie(?: mille| tante| infinite)?|ti ringrazio|ok|okay|va bene|perfetto|ottimo|bene|bravo|grande|capito|a (?:dopo|domani|presto)|"
+    r"notte|jack|bella|hello|hi|good morning|thanks|thank you)[\W_]*){1,4}$")
+
+# L'ultima risposta di Jack aspettava qualcosa: «Procedo?», «Se vuoi ti creo un promemoria.» Li' «ok» vuol dire «fallo».
+_ASPETTA_RISPOSTA = re.compile(r"(?i)\?|\bse (?:vuoi|preferisci|ti va|ti serve)\b|\bposso\b|\bpotrei\b|\bdimmi\b|\bfammi sapere\b|"
+                               r"\bconferm|\bprocedo\b|\bpront[oa] a\b|\bbasta (?:un|che|dire)\b")
+
+_PAROLA = re.compile(r"[a-zà-ÿ0-9]{3,}")
+_VUOTE = frozenset((
+    "che per una uno del dei della delle con non come anche alla alle sul sulla nel nella gli lei lui suo sua mio mia tuo tua poi fai "
+    "fare puo piu ora the and you dal dalla tra fra ogni solo quando questo questa quello quella usa usalo utente jack mai sempre cosa "
+    "chi dove sono hai mi ti ci vi si no se un il lo la le di da in su al ai dopo prima tutti tutte tutto molto poco ancora gia ecco "
+    "vuole chiede serve modo parte esempio").split())
+
+
+def _testo(m: dict) -> str:
+    c = m.get("content")
+    if isinstance(c, list):  # messaggi con foto: le parti di testo
+        c = " ".join(str(x.get("text") or "") for x in c if isinstance(x, dict))
+    return c if isinstance(c, str) else ""
+
+
+def _di_utente(messages: list[dict]) -> list[str]:
+    return [t for m in messages if m.get("role") == "user" and (t := _testo(m)) and not t.startswith(_CONTROLLO)]
+
+
+def domanda(messages: list[dict]) -> str:
+    """Di cosa si parla: gli ultimi due messaggi dell'utente e la fine dell'ultima risposta di Jack («Vuoi che ti crei un
+    promemoria?» «si'»)."""
+    utente = [t[:1500] for t in _di_utente(messages)[-2:]]
+    di_jack = [t for m in messages if m.get("role") == "assistant" and (t := _testo(m).strip())]
+    return " ".join([*utente, di_jack[-1][-300:] if di_jack else ""])
+
+
+def _rimandato(messages: list[dict]) -> bool:
+    """Un controllo ha rimandato Jack a fare quello che aveva solo detto (le note «Controllo automatico» di ai_router)."""
+    return any(m.get("role") == "user" and _testo(m).startswith(_CONTROLLO) for m in messages)
+
+
+def e_un_saluto(messages: list[dict]) -> bool:
+    """L'ultimo messaggio e' solo un saluto o un grazie, e Jack non aspettava una risposta («Procedo?» «ok» non lo e')."""
+    utente = _di_utente(messages)
+    if not utente or len(utente[-1]) > 60 or not _SALUTO.match(utente[-1]) or _rimandato(messages):
+        return False
+    if any(m.get("role") == "tool" for m in messages[-6:]):
+        return False
+    di_jack = [t for m in messages if m.get("role") == "assistant" and (t := _testo(m).strip())]
+    return not (di_jack and _ASPETTA_RISPOSTA.search(di_jack[-1][-300:]))
+
+
+def _nome(t: dict) -> str:
+    return t["function"]["name"]
+
+
+def _breve(t: dict) -> dict:
+    """Lo stesso strumento con la spiegazione corta: nomi e tipi dei dati restano, le loro spiegazioni lunghe si accorciano."""
+    corto = copy.deepcopy(t)
+    f = corto["function"]
+    f["description"] = IN_BREVE[f["name"]]
+    for dato in ((f.get("parameters") or {}).get("properties") or {}).values():
+        if isinstance(dato, dict) and len(str(dato.get("description") or "")) > 90:
+            dato["description"] = str(dato["description"])[:90].rsplit(" ", 1)[0] + "…"
+    return corto
+
+
+def _trova(nomi, ci_sono: set[str]) -> set[str]:
+    return {n for voce in nomi for n in ci_sono if n == voce or (voce.endswith("*") and n.startswith(voce[:-1]))}
+
+
+def per_la_domanda(testo: str, ci_sono) -> set[str]:
+    """Gli strumenti (tra quelli che ci sono) che servono a una richiesta che dice queste parole."""
+    ci_sono = set(ci_sono)
+    return set().union(set(), *(_trova(nomi, ci_sono) for r, nomi in _INTENTI if r.search(testo or "")))
+
+
+def _radici(testo: str) -> set[str]:
+    return {p[:5] for p in _PAROLA.findall((testo or "").lower()) if p not in _VUOTE}
+
+
+def _simili(testo: str, tools: list[dict]) -> list[str]:
+    """Gli strumenti la cui spiegazione somiglia di piu' alle parole dell'utente (le parole rare contano di piu')."""
+    cercate = _radici(testo)
+    radici = [_radici(_nome(t).replace("_", " ") + " " + str(t["function"].get("description") or "")) for t in tools]
+    quante: dict[str, int] = {}
+    for rs in radici:
+        for r in rs:
+            quante[r] = quante.get(r, 0) + 1
+    punti = sorted(((sum(1 / quante[r] for r in rs & cercate), i) for i, rs in enumerate(radici)), key=lambda x: (-x[0], x[1]))
+    return [_nome(tools[i]) for p, i in punti if p >= 0.5]
+
+
+def _gia_in_uso(messages: list[dict]) -> set[str]:
+    """Gli strumenti chiamati in questa richiesta, e quelli chiesti con «altri_strumenti»."""
+    nomi: set[str] = set()
+    for m in messages:
+        for c in m.get("tool_calls") or []:
+            f = c.get("function") if isinstance(c, dict) else None
+            if not isinstance(f, dict):
+                continue
+            nomi.add(str(f.get("name") or ""))
+            if f.get("name") == ALTRI:
+                nomi |= set(_NOME_STRUMENTO.findall(str(f.get("arguments") or ""))) | set(re.findall(r"[a-z]{4,}", str(f.get("arguments") or "")))
+    return nomi
+
+
+def _altri(fuori: list[str]) -> dict:
+    return {"type": "function", "function": {
+        "name": ALTRI,
+        "description": ("Hai anche questi strumenti, che qui non vedi: " + ", ".join(fuori) + ". Se per la richiesta ne serve uno, chiama "
+                        "questa funzione coi nomi: li hai subito e poi li usi. Non dire mai che non puoi fare una cosa di questo elenco."),
+        "parameters": {"type": "object", "properties": {"nomi": {
+            "type": "array", "items": {"type": "string"}, "description": "I nomi degli strumenti che ti servono, presi dall'elenco."}},
+            "required": ["nomi"]}}}
+
+
+def scegli(messages: list[dict], tools: list[dict]) -> list[dict]:
+    """Gli strumenti per questa richiesta, nell'ordine di prima; in fondo «altri_strumenti» se qualcuno resta fuori."""
+    if len(tools) <= _MINIMO_PER_TAGLIARE or _rimandato(messages):
+        return tools
+    testo = domanda(messages)
+    ci_sono = {_nome(t) for t in tools}
+    scelti = (ci_sono & SEMPRE) | (ci_sono & _gia_in_uso(messages)) | per_la_domanda(testo, ci_sono)
+    for nome in _simili(testo, tools):
+        if len(scelti) >= QUANTI:
+            break
+        scelti.add(nome)
+    brevi = (ci_sono & set(IN_BREVE)) - scelti
+    fuori = [_nome(t) for t in tools if _nome(t) not in scelti | brevi]
+    if len(fuori) < 5:
+        return tools
+    return [_breve(t) if _nome(t) in brevi else t for t in tools if _nome(t) in scelti | brevi] + [_altri(fuori)]
+
+
+def istruzioni(testo: str, parole: str, tenuti: set[str], tutti: set[str], su_jack: bool = False, saluto: bool = False,
+               richiamati: set[str] = frozenset()) -> str:
+    """Le istruzioni senza i paragrafi che per questa domanda non servono. Si toglie solo quello che si riconosce dal titolo:
+    ogni altro paragrafo (regole, memoria, Team, app collegate, istruzioni dell'utente) resta. tenuti: gli strumenti che ci
+    sono; richiamati: quelli chiamati in causa dalla domanda o gia' usati (non quelli presenti sempre)."""
+    via = tutti - tenuti
+    restano = []
+    for par in testo.split("\n\n"):
+        p = par.strip()
+        if not su_jack and p.startswith(_SU_JACK):
+            continue
+        if saluto and p.startswith(_NON_AL_SALUTO):
+            continue
+        tema = next(((r, nomi) for titolo, r, nomi in _A_TEMA if p.startswith(titolo)), None)
+        if tema and not su_jack and not tema[0].search(parole) and not tema[1] & richiamati:
+            continue
+        if not su_jack and _NOVITA_CON_DATA.match(p):
+            nomi = set(_NOME_STRUMENTO.findall(p))
+            if nomi & via and not nomi & tenuti:   # spiega solo strumenti che questa volta non ci sono
+                continue
+        restano.append(par)
+    # «Cosa sai fare?» si portava dietro tutte le novita' (64.000 caratteri): le prime che stanno nel tetto, dalla fine.
+    lunghezza = sum(len(x) + 2 for x in restano)
+    for i in range(len(restano) - 1, -1, -1):
+        if lunghezza <= _ISTRUZIONI_MAX:
+            break
+        if _NOVITA_CON_DATA.match(restano[i].strip()):
+            lunghezza -= len(restano[i]) + 2
+            del restano[i]
+    return "\n\n".join(restano)
+
+
+def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = False) -> tuple[list[dict], list[dict] | None]:
+    """La stessa richiesta, a dieta. I messaggi e gli strumenti dati non si toccano: torna una copia leggera."""
+    if not tools or not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str):
+        return messages, tools
+    saluto = e_un_saluto(messages)
+    scelti = [] if saluto else scegli(messages, tools)
+    tutti, tenuti, parole = {_nome(t) for t in tools}, {_nome(t) for t in scelti}, domanda(messages)
+    testo = istruzioni(messages[0]["content"], parole, tenuti, tutti, su_jack, saluto,
+                       _gia_in_uso(messages) | per_la_domanda(parole, tutti))
+    return [{**messages[0], "content": testo}, *messages[1:]], scelti or None
+
+
+def dai_altri(argomenti: dict, tools: list[dict]) -> str:
+    """La risposta di «altri_strumenti»: cosa fanno quelli chiesti. Al passo dopo ci sono davvero (_gia_in_uso)."""
+    valori = argomenti.values() if isinstance(argomenti, dict) else [argomenti]
+    grezzo = " ".join(str(x) for v in valori for x in (v if isinstance(v, (list, tuple)) else [v]))
+    per_nome = {_nome(t): t for t in tools}
+    chiesti = [n for n in per_nome if re.search(rf"(?<![a-z_]){re.escape(n)}(?![a-z_])", grezzo)]
+    if not chiesti:
+        # Ha scritto cosa vuole fare, non un nome.
+        chiesti = [n for n in per_nome if n in per_la_domanda(grezzo, per_nome)][:4] or _simili(grezzo, tools)[:3]
+    if not chiesti:
+        return "Nessuno strumento si chiama cosi'. Scegli i nomi dall'elenco, oppure di' con chiarezza che questa cosa non la puoi fare."
+    return ("Adesso li hai, chiamali: " + "; ".join(
+        f"{n} ({' '.join(str(per_nome[n]['function'].get('description') or '').split())[:160]})" for n in chiesti)
+        + ". Non hai ancora fatto niente: lo farai chiamandoli.")

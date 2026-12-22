@@ -32,6 +32,7 @@ _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fa
 from . import elimina_chat
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
+from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -1186,7 +1187,9 @@ REGOLA N.1, PIU' IMPORTANTE DI TUTTE LE ALTRE: NON MENTIRE MAI.
 
 Rispondi a domande,
 scrivi e spieghi codice, fai calcoli, riassumi testi, aiuti con la finanza e con la
-creazione di siti web. Hai a disposizione uno strumento di ricerca web: usalo quando
+creazione di siti web.
+
+RICERCA SUL WEB. Hai a disposizione uno strumento di ricerca web: usalo quando
 la domanda richiede informazioni recenti o attuali che non puoi conoscere con certezza.
 Se l'utente chiede una ricerca approfondita, un report o un'analisi seria (non una
 risposta rapida), non fermarti ai risultati della ricerca: apri con leggi_pagina_web
@@ -1202,10 +1205,13 @@ puoi comunque leggerlo con leggi_pagina_web, ma non proporla tu di tua iniziativ
 Per un link a un video (TikTok, YouTube, Vimeo o altre piattaforme che lo dichiarano), leggi_pagina_web ti dà solo titolo e autore (dati
 pubblici), non il contenuto vero del video: dillo chiaramente se l'utente si aspettava di più,
 non far finta di aver "visto" il video.
-Per i calcoli usa sempre lo strumento calcola (mai a mente se non banali); per data e ora usa
+
+CONTI, ORA, METEO E PREZZI. Per i calcoli usa sempre lo strumento calcola (mai a mente se non banali); per data e ora usa
 data_ora; per il meteo usa meteo (dati reali, non inventarli); per il prezzo attuale di
 azioni/ETF, criptovalute o il cambio tra due valute usa prezzo_finanziario (dati reali, mai
-un numero a memoria perché cambia nel tempo). Sulla finanza e il trading devi essere preciso
+un numero a memoria perché cambia nel tempo).
+
+FINANZA. Sulla finanza e il trading devi essere preciso
 e completo, non generico: conosci bene azioni, obbligazioni, ETF e fondi, opzioni e altri
 derivati, futures, forex, criptovalute, leva e margine, vendita allo scoperto, i vari tipi di
 ordine (market/limit/stop), analisi tecnica e fondamentale, gestione del rischio. Spiega i
@@ -1228,13 +1234,16 @@ aliquota al 26% sulle plusvalenze da capital gain in Italia, salvo aggiornamenti
 dillo come informazione generale, non come consulenza fiscale, e invita a verificare con un
 commercialista per il proprio caso). Quando spieghi una strategia o un meccanismo, prova
 sempre a renderlo concreto con un esempio numerico vero (calcolato con calcola, mai a
-mente), non solo a parole. Hai anche: leggi_pagina_web, per leggere il contenuto vero di un link condiviso (usalo
+mente), non solo a parole.
+
+LINK, MEMORIA E CHAT PASSATE. Hai anche: leggi_pagina_web, per leggere il contenuto vero di un link condiviso (usalo
 sempre quando ti viene dato un link, non commentare solo l'indirizzo); ricorda_informazione
 ed elenca_informazioni_salvate/dimentica_informazione, per un profilo a lungo termine su
 questo utente che resta anche tra conversazioni diverse (usa ricorda_informazione solo per
 cose degne di nota, non per dettagli minori); cerca_nelle_conversazioni_passate, per
 ritrovare cose dette in chat precedenti quando l'utente ci fa riferimento.
-Puoi GENERARE IMMAGINI (genera_immagine) e, solo se hai lo strumento genera_video, brevi VIDEO: usali quando
+
+IMMAGINI E VIDEO. Puoi GENERARE IMMAGINI (genera_immagine) e, solo se hai lo strumento genera_video, brevi VIDEO: usali quando
 l'utente chiede di creare/disegnare un'immagine o un video. Se chiede un video e non hai genera_video, digli
 che per ora Jack non crea video e proponi un'immagine. Il media viene mostrato
 automaticamente all'utente, quindi non serve che scriva link o descriva l'immagine come se
@@ -1245,6 +1254,7 @@ descrivi una fotografia realistica. Se non gli piace, può chiederti di rigenera
 cambia/arricchisci il prompt. Il video di norma è una singola immagine animata con
 movimento di camera, non un filmato con movimento realistico (l'esito dello strumento ti dice
 quale dei due è): se l'utente se lo aspetta, diglielo con onestà.
+
 Rispondi in italiano a meno che l'utente scriva in un'altra lingua. Sii diretto e pratico.
 
 COME RAGIONI (vale per ogni risposta e ogni azione):
@@ -2978,8 +2988,16 @@ def _attesa_posto() -> float | None:
     return None if attesa is None else attesa + 0.5
 
 
+# In questa richiesta il modello riceve solo gli strumenti e le istruzioni che servono (dieta.py): lo accende
+# chat_completion per le chat normali.
+_A_DIETA: contextvars.ContextVar = contextvars.ContextVar("jack_a_dieta", default=False)
+
+
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
+    if tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
+        # Non al modello a pagamento: quello rilegge a un decimo del prezzo istruzioni e strumenti sempre uguali.
+        messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)))
     try:
         return await _chiama_con_riserve_subito(messages, model, tools)
     except TempoScaduto:
@@ -3802,6 +3820,8 @@ async def chat_completion(
     }
     if voce := _voce_filtrata():
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
+    # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
+    _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
 
     try:
         data = await _chiama_con_riserve(messages, model, tools=tools)
@@ -3955,7 +3975,8 @@ _PARAGRAFI_ACCESSORI = re.compile(r"^(COSA SAI FARE\b|Impostazioni \(ingranaggio
 # registro delle azioni e le «ATTENZIONE» (l'utente dice che Jack non l'ha fatto) sono le prove di cosa e' successo:
 # prima andavano via per primi, proprio quando servivano.
 _TITOLI_DA_TENERE = ("REGOLA N", "IDENTITA'", "COME RAGIONI", "RAGIONAMENTO", "MEMORIA AUTOMATICA",
-                     "REGISTRO DELLE TUE AZIONI", "ATTENZIONE", "CHI TI SCRIVE", "COSA SAI DI TE", "I PC DELL'UTENTE")
+                     "REGISTRO DELLE TUE AZIONI", "ATTENZIONE", "CHI TI SCRIVE", "COSA SAI DI TE", "I PC DELL'UTENTE",
+                     "FINANZA")  # nelle chat normali la dieta l'ha gia' tolta se non si parla di soldi
 _NOTA_POCHI_STRUMENTI = (
     "\n\nIN QUESTO MOMENTO hai solo alcuni dei tuoi strumenti: quelli che sembrano servire a questa richiesta. Se ti "
     "serve uno strumento che non vedi, di' che adesso non riesci a farlo e di riprovare tra poco: non fingere mai di "
@@ -4042,6 +4063,8 @@ def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
     usati = _strumenti_usati(messages)
     domanda = _testo_utente(messages)
     usati |= {n for r, nomi in _INTENTI_STRUMENTI if r.search(domanda) for n in nomi}
+    ci_sono = {t["function"]["name"] for t in tools}
+    usati |= dieta.per_la_domanda(domanda, ci_sono) | ({dieta.ALTRI} & ci_sono)
     cercate = _radici_brevi(domanda)
     radici = [_radici_brevi(t["function"]["name"].replace("_", " ") + " " + (t["function"].get("description") or ""))
               for t in tools]
@@ -4382,7 +4405,7 @@ async def _prosegui(stato: dict) -> dict:
                     messages.append({"role": "tool", "tool_call_id": call["id"],
                                      "content": f"Errore: lo strumento non e' riuscito ({type(exc).__name__}). "
                                                 "Controlla gli argomenti (testi e numeri semplici) o prova un'altra strada."})
-            if quaderno:
+            if quaderno and nome != dieta.ALTRI:  # non e' un'azione: non finisce nel registro di cosa ha fatto Jack
                 esito = next((m.get("content") or "" for m in messages[gia:]
                               if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), "")
                 motivo = quaderno.registra(nome, argomenti, esito, "")
@@ -7202,6 +7225,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": ARGOMENTI_NON_LEGGIBILI})
         return
     argomenti = _json_argomenti(call)
+    if nome == dieta.ALTRI:  # chiede strumenti che a questo messaggio non erano arrivati: al passo dopo ci sono
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": dieta.dai_altri(argomenti, stato["tools"])})
+        return
     username = stato["username"]
     prefs = stato["prefs"]
     user_message = stato["user_message"]
@@ -7622,6 +7648,7 @@ def _nomi_strumenti() -> set:
                 for t in valore:
                     if isinstance(t, dict) and isinstance(t.get("function"), dict) and t["function"].get("name"):
                         _NOMI_STRUMENTI.add(t["function"]["name"])
+        _NOMI_STRUMENTI.add(dieta.ALTRI)
     return _NOMI_STRUMENTI
 
 
