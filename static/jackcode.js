@@ -546,7 +546,7 @@
   // ------------------------------------------------------------------ modalita' di autorizzazione (come Claude Code)
   // Il pulsante nella casella: decide cosa Jack fa da solo e cosa ti chiede. Maiusc+Tab la cambia al volo.
   const MODI = [
-    { id: "auto", nome: "Auto", testo: "Fa subito quello che gli chiedi sul PC e le cose sicure. Ti chiede prima di mandare un messaggio, per i comandi non comuni e per le cose rischiose; blocca quelle distruttive.", icona: IC.lampo },
+    { id: "auto", nome: "Auto", testo: "Fa subito quello che gli chiedi sul PC. Ti chiede il permesso prima di mandare un messaggio, di usare un comando insolito o di fare una cosa rischiosa. Blocca le cose distruttive.", icona: IC.lampo },
     { id: "manuale", nome: "Manuale", testo: "Ti chiede conferma prima di modificare i file e prima di quasi ogni comando.", icona: IC.mano },
     { id: "accetta", nome: "Accetta modifiche", testo: "Crea, modifica ed elimina i file della sessione senza chiedere; per i comandi chiede.", icona: IC.matita },
     { id: "piano", nome: "Pianificazione", testo: "Esplora e ti presenta un piano: non cambia niente finché non lo approvi.", icona: IC.piano },

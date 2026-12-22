@@ -23,7 +23,7 @@
   const PASSI = [
     { id: "titolo-chat-in-alto", dove: "#titolo-chat", solo: () => !!document.getElementById("titolo-chat")?.offsetParent,
       titolo: "Tutto sulla chat, dal suo titolo", testo: "Tocca il titolo in alto: rinomini, fissi, condividi o elimini la chat senza cercarla nell'elenco." },
-    { id: "comandi-istantanei-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
+    { id: "comandi-istantanei-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it", // i comandi istantanei capiscono l'italiano
       titolo: "Un comando e il PC lo fa subito", testo: "Scrivi «chiudi WhatsApp», «apri Paint» o «volume al 30» e Jack lo fa all'istante, senza altri permessi. Per un messaggio scrivi «scrivi a Mamma: arrivo tardi» e confermi una volta sola.",
       prova: "volume al 30" },
     { id: "chat-affiancate-pc", dove: "#btn-nuova-finestra", apri: apriMenu, chiudi: chiudiMenu, solo: () => !!window.JackFinestre,
