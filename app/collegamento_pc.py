@@ -1116,7 +1116,7 @@ _SEMPRE_LETTI: set[str] = set()                         # utenti di cui quelli s
 # lo stesso vale come un «si'» per quella volta sola.
 _SENZA_SEMPRE = ("#pericoloso", "#messaggio#")
 # Si salvano solo i «Sempre» veri di una chat: tutta la chat, i file, lo schermo, il sistema, un'app collegata.
-_SEMPRE_DA_SALVARE = re.compile(r"[^#]+(?:#(?:file|schermo|sistema)|#connettore:[^#]+)?")
+_SEMPRE_DA_SALVARE = re.compile(r"[^#]+(?:#(?:file|schermo|sistema)|#connettore:[^#]+|#a:[^#]+)?")
 
 
 def sempre(utente: str, chat: str) -> bool:
@@ -1153,13 +1153,28 @@ def _salva_sempre(utente: str, chat: str) -> None:
         preferenze.aggiorna_interni(utente, aggiorna)
 
 
-async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict) -> bool:
-    """Mostra in chat «Esegui / No» e aspetta la scelta. avvisa(json) manda l'evento all'interfaccia."""
-    if sempre(utente, chat):
+async def consenti(utente: str, chat: str) -> None:
+    """Un permesso gia' dato con la richiesta stessa (in Auto: «chiudi WhatsApp» e' anche il si' a usare lo schermo): vale per
+    tutta la chat, come «Sempre in questa chat», cosi' un «ok, continua» dopo non lo richiede."""
+    if not chat or sempre(utente, chat):
+        return
+    if utente not in _SEMPRE_LETTI:
+        await asyncio.to_thread(_carica_sempre, utente)
+        if sempre(utente, chat):
+            return
+    _SEMPRE.add((utente, chat))
+    asyncio.get_running_loop().run_in_executor(None, _salva_sempre, utente, chat)  # senza far aspettare Jack
+
+
+async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict, sempre_in: str = "") -> bool:
+    """Mostra in chat «Esegui / No» e aspetta la scelta. avvisa(json) manda l'evento all'interfaccia.
+    sempre_in: dove vale il «Sempre» quando la richiesta di per se' non ce l'ha (un messaggio: «Sempre a Elios»)."""
+    dato = lambda: sempre(utente, chat) or bool(sempre_in and sempre(utente, sempre_in))  # noqa: E731
+    if dato():
         return True
     if utente not in _SEMPRE_LETTI:  # dopo un riavvio: i «Sempre» dati prima valgono ancora
         await asyncio.to_thread(_carica_sempre, utente)
-        if sempre(utente, chat):
+        if dato():
             return True
     cid = secrets.token_urlsafe(9)
     futuro = asyncio.get_running_loop().create_future()
@@ -1171,6 +1186,8 @@ async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict) -> boo
         return False
     finally:
         _CONSENSI.pop(cid, None)
+    if scelta == "sempre" and sempre_in:
+        chat = sempre_in
     if scelta == "sempre" and not any(x in chat for x in _SENZA_SEMPRE):
         _SEMPRE.add((utente, chat))
         if _SEMPRE_DA_SALVARE.fullmatch(chat):

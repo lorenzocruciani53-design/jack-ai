@@ -344,7 +344,7 @@ _RE_FALLITO = re.compile(
     r"Espressione non valida|Luogo non trovato|Simbolo non trovato|NON ESEGUITO|"
     # Risposte che vogliono dire «non fatto» anche se il servizio ha risposto (21/12/2026): prima contavano come riuscite
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
-    r"FERMATO|BLOCCATO|NON CLICCATO|NON MANDATO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
+    r"FERMATO|BLOCCATO|NON CLICCATO|NON MANDATO|NON CHIUSO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
     # Le frasi di ai_router._strumento_mancante (strumento spento o che qui non c'e'): dal 21/12 non dicevano piu'

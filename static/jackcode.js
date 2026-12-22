@@ -361,7 +361,8 @@
   };
   // Le chat da eliminare: i primi titoli e quante altre.
   const elencoChat = (d) => `<div class="cs-messaggio">${(Array.isArray(d.titoli) ? d.titoli : []).map((t) => esc(t)).join("\n")}${Number(d.altre) > 0 ? `\n… e altre ${Number(d.altre)}` : ""}</div>`;
-  // Un messaggio a qualcuno: si vede a chi e cosa, e si decide ogni volta (niente «Sempre»).
+  // Un messaggio a qualcuno: si vede a chi e cosa. «Sempre a Elios» c'e' solo se il server ha letto quel nome in cima alla
+  // chat (d.sempre_a): vale per quella persona, in questa chat di Jack.
   const bollaMessaggio = (d) => `<div class="cs-messaggio">${esc(d.comando)}</div>
       <div class="cs-dove">${d.via === "app" ? IC.chat : IC.pc}<span>${esc([d.pc, d.app].filter(Boolean).join(" · "))}</span></div>`;
   window.addEventListener("jack-consenso", (e) => {
@@ -389,6 +390,7 @@
         <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : messaggio ? "Manda" : accendi ? "Accendi" : elimina ? "Elimina" : "Consenti"}</button>
         ${pericoloso || messaggio ? "" : `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>`}
         <button type="button" class="btn-annulla" data-scelta="no">No</button>
+        ${messaggio && d.sempre_a ? `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre a ${esc(String(d.sempre_a).slice(0, 24))}</button>` : ""}
       </div>`);
     riga.appendChild(card);
     listaMessaggi()?.appendChild(riga);
@@ -412,7 +414,7 @@
       card.querySelector(".cs-azioni").innerHTML = !valido
         ? `<span class="cs-esito">Richiesta scaduta: non è stato fatto niente.</span>`
         : scelta === "no" ? `<span class="cs-esito">${IC.x}${messaggio ? "No: Jack non lo manda" : elimina ? "No: Jack non le elimina" : "No: Jack non lo fa"}</span>`
-        : `<span class="cs-esito">${IC.spunta}${messaggio ? "Ok: Jack lo manda e controlla che arrivi" : elimina ? "Ok: Jack le elimina" : scelta === "sempre" ? "Consentito per tutta la chat" : "Consentito"}</span>`;
+        : `<span class="cs-esito">${IC.spunta}${messaggio && scelta === "sempre" ? `Ok: in questa chat scrive a ${esc(String(d.sempre_a).slice(0, 24))} senza chiedertelo` : messaggio ? "Ok: Jack lo manda e controlla che arrivi" : elimina ? "Ok: Jack le elimina" : scelta === "sempre" ? "Consentito per tutta la chat" : "Consentito"}</span>`;
     });
   });
   // «Ignora autorizzazioni»: un comando pericoloso fatto senza chiedere si vede bene; uno distruttivo e' bloccato.
@@ -544,7 +546,7 @@
   // ------------------------------------------------------------------ modalita' di autorizzazione (come Claude Code)
   // Il pulsante nella casella: decide cosa Jack fa da solo e cosa ti chiede. Maiusc+Tab la cambia al volo.
   const MODI = [
-    { id: "auto", nome: "Auto", testo: "Fa da solo le cose sicure (leggere, i file della sessione, i comandi di programmazione comuni), ti chiede tutto il resto e blocca quelle distruttive.", icona: IC.lampo },
+    { id: "auto", nome: "Auto", testo: "Fa subito quello che gli chiedi sul PC e le cose sicure. Ti chiede prima di mandare un messaggio, per i comandi non comuni e per le cose rischiose; blocca quelle distruttive.", icona: IC.lampo },
     { id: "manuale", nome: "Manuale", testo: "Ti chiede conferma prima di modificare i file e prima di quasi ogni comando.", icona: IC.mano },
     { id: "accetta", nome: "Accetta modifiche", testo: "Crea, modifica ed elimina i file della sessione senza chiedere; per i comandi chiede.", icona: IC.matita },
     { id: "piano", nome: "Pianificazione", testo: "Esplora e ti presenta un piano: non cambia niente finché non lo approvi.", icona: IC.piano },
@@ -2372,7 +2374,19 @@
       t.style.width = largo + "px";
       t.style.left = zona.left + (zona.width - largo) / 2 + "px";
       t.style.top = Math.max(8, testaH + 8) + "px";
+      faiPosto();
     }
+    // I messaggi cominciano sotto la tendina: in una chat corta copriva la risposta («Ho chiuso WhatsApp») e sembrava che
+    // Jack non avesse fatto niente (22/12/2026). Chi e' in fondo alla chat ci resta.
+    function faiPosto() {
+      const posto = vivo ? Math.max(0, Math.round(t.offsetTop + t.offsetHeight + 12 - messaggi.getBoundingClientRect().top)) : 0;
+      if (messaggi.style.getPropertyValue("--posto-tendina") === posto + "px") return;
+      const inFondo = messaggi.scrollHeight - messaggi.scrollTop - messaggi.clientHeight < 40;
+      messaggi.style.setProperty("--posto-tendina", posto + "px");
+      messaggi.classList.toggle("con-tendina", posto > 0);
+      if (inFondo) messaggi.scrollTop = messaggi.scrollHeight;
+    }
+    t.querySelector(".ct-corpo").addEventListener("transitionend", (e) => { if (e.propertyName === "max-height") faiPosto(); });
     const osserva = new ResizeObserver(posiziona);
     osserva.observe(messaggi);
     window.addEventListener("resize", posiziona, { passive: true });
@@ -2412,6 +2426,7 @@
       t.classList.toggle("piegata", si);
       t.querySelector(".ct-piega").innerHTML = si ? IC.giu : IC.su;
       t.querySelector(".ct-piega").setAttribute("aria-label", si ? "Apri" : "Piega");
+      setTimeout(faiPosto, 400); // dove le animazioni sono spente «transitionend» non arriva
       if (!si) presto();
     }
     async function ciclo() {
@@ -2450,6 +2465,7 @@
       presto();
       osserva.disconnect();
       window.removeEventListener("resize", posiziona);
+      faiPosto();
       t.classList.add("esce");
       setTimeout(() => t.remove(), 200);
       btnSchermo.classList.remove("attiva");

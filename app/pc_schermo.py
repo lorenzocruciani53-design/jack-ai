@@ -668,10 +668,18 @@ def trascina(a: dict) -> str:
         raise ErroreSchermo(str(exc)) from exc
 
 
+def chiudi(a: dict) -> dict:
+    """Chiude davvero un'app, un sito o una finestra e controlla che non ci sia piu' (app/pc_chiudi.py)."""
+    if not WINDOWS and not mac.SU_MAC:
+        raise ErroreSchermo("Chiudere i programmi da qui funziona solo su Windows e sul Mac.")
+    from . import pc_chiudi
+    return pc_chiudi.chiudi(a)
+
+
 _AZIONI_JACK = {
     "clicca": clicca, "clicca_elemento": clicca_elemento, "elementi": leggi_elementi, "scrivi_testo": scrivi_testo,
     "premi_tasti": premi_tasti, "scorri": scorri, "apri": apri, "finestre": finestre,
-    "disegna": disegna, "trascina": trascina,
+    "disegna": disegna, "trascina": trascina, "chiudi": chiudi,
 }
 
 
@@ -738,6 +746,10 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
         raise
     finally:
         cornice.muove(False)
+    if isinstance(testo, dict):  # «chiudi»: l'esito vero (chiuso, ancora aperto, non era aperto), non solo la frase
+        cornice.esito(segno, 1 if testo.get("esito") in ("chiuso", "non_aperto") else 2)
+        cornice.azione(nome)
+        return testo
     cornice.esito(segno, 1)
     cornice.azione(nome)
     if nome == "disegna":  # la foto del disegno finito, da mostrare in chat

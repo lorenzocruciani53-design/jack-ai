@@ -21,6 +21,9 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "comandi-istantanei-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
+      titolo: "Un comando e il PC lo fa subito", testo: "Scrivi «chiudi WhatsApp», «apri Paint» o «volume al 30» e Jack lo fa all'istante, senza altri permessi. Per un messaggio scrivi «scrivi a Mamma: arrivo tardi» e confermi una volta sola.",
+      prova: "volume al 30" },
     { id: "chat-affiancate-pc", dove: "#btn-nuova-finestra", apri: apriMenu, chiudi: chiudiMenu, solo: () => !!window.JackFinestre,
       titolo: "Due chat una accanto all'altra", testo: "Trascina una chat dall'elenco al bordo destro della pagina: si affianca a quella aperta. Lasciata in mezzo diventa una finestra, e puoi tenerne più di una." },
     { id: "quiz-scelte-suggerimenti", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),

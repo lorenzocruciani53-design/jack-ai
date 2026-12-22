@@ -25,7 +25,7 @@ from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_
 from . import collegamento_pc, crediti, generatore, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import paesi, quotidiano, registro_ai, squadra, team_jack
-from . import citazioni, formato, whatsapp_vista
+from . import azioni_pc, citazioni, formato, pc_veloce, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
@@ -867,6 +867,23 @@ TOOLS_SCHERMO = [
                             "description": "orizzontale per paesaggi e scene, verticale per ritratti e figure in piedi"},
                 "dettaglio": _DETTAGLIO_DISEGNO,
                 "spiegazione": _SPIEGA}, ["descrizione"]),
+    _strumento("pc_chiudi", "CHIUDE davvero un'app, un sito o una finestra del PC e controlla che non ci sia piu' (nel browser "
+               "chiude solo quella scheda, le altre restano). Usalo SEMPRE per «chiudi ...»: mai alt+f4, ctrl+w, clic sulla X o "
+               "comandi. Ti risponde CHIUSO, NON CHIUSO (col motivo, es. chiede se salvare) o NON ERA APERTO: di' all'utente "
+               "proprio quello, in una riga.",
+               {"cosa": {"type": "string", "description": "nome dell'app, del sito o parte del titolo della finestra; «questa» = "
+                         "quella davanti"},
+                "senza_salvare": {"type": "boolean", "description": "true SOLO se l'utente ha detto di chiudere senza salvare"},
+                "spiegazione": _SPIEGA}, ["cosa"]),
+    _strumento("pc_messaggio", "MANDA un messaggio su WhatsApp dall'inizio alla fine, in un passaggio solo: apre WhatsApp, trova "
+               "la chat, controlla che sia proprio quella, mostra all'utente a chi e cosa per la conferma, manda e controlla che "
+               "sia comparso. Usalo SEMPRE per scrivere o rispondere a qualcuno su WhatsApp (non aprire la chat e non scrivere a "
+               "mano). Se l'utente non ti ha detto le parole precise («rispondigli», «digli che arrivo») scrivile tu: le vede nella "
+               "conferma. Ti risponde MESSAGGIO MANDATO o NON MANDATO col motivo.",
+               {"a": {"type": "string", "description": "il nome della persona o del gruppo come su WhatsApp (es. «Mamma», «Elios "
+                      "Lupus», «Calcetto»): uno solo"},
+                "testo": {"type": "string", "description": "il messaggio, pronto da mandare"},
+                "spiegazione": _SPIEGA}, ["a", "testo"]),
     _strumento("pc_finestre", "Elenca le finestre aperte sul PC (istantaneo) e, con «porta_davanti», mette davanti quella "
                "che ha quel testo nel titolo (es. «Chrome», «Excel»). Per le app e i servizi basta pc_apri col nome, "
                "che usa da solo quelli gia' aperti.",
@@ -926,7 +943,7 @@ _AZIONI_SCHERMO = {**{n: n.replace("pc_browser_", "browser_") for n in _NOMI_BRO
                    "pc_clicca_elemento": "schermo_clicca_elemento", "pc_clicca": "schermo_clicca",
                    "pc_scrivi_testo": "schermo_scrivi_testo", "pc_premi_tasti": "schermo_premi_tasti",
                    "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre",
-                   "pc_trascina": "schermo_trascina", "pc_disegna_foto": "schermo_disegna",
+                   "pc_trascina": "schermo_trascina", "pc_disegna_foto": "schermo_disegna", "pc_chiudi": "schermo_chiudi",
                    "pc_disegna_testo": "schermo_disegna", "pc_foto_schermo": "schermo_guarda"}
 # Ogni strumento dello schermo puo' scegliere il PC (se l'utente ne ha piu' d'uno).
 _PC_SCELTA = {"type": "string", "description": "facoltativo: il nome del PC (es. PC1, PC2); senza, quello della "
@@ -949,7 +966,8 @@ TOOLS_SISTEMA = [
                "«alzala un po'» = +10; oppure un numero da 0 a 100.",
                {"pc": _PC_SCELTA,
                 "cosa": {"type": "string", "enum": ["luminosita", "volume", "muto", "blocca", "spegni_schermo", "batteria"]},
-                "valore": {"type": "string", "description": "luminosita'/volume: 0-100 oppure +10 / -10; vuoto = leggi"},
+                "valore": {"type": "string", "description": "luminosita'/volume: 0-100 oppure +10 / -10; vuoto = leggi. muto: "
+                           "«si» (predefinito) silenzia, «no» riaccende l'audio"},
                 "spiegazione": _SPIEGA}, ["cosa"]),
     _strumento("pc_comando", "Esegue un comando su un PC dell'utente partendo dalla sua cartella utente (non da una "
                "cartella di progetto): per gestire il computer (programmi, processi, rete, file fuori dal progetto). "
@@ -1461,17 +1479,25 @@ mio account di lavoro»). Si ricorda dove l'accesso manca: se WhatsApp non e' co
 profilo di Chrome, prova da solo l'altro profilo (o Edge) dove l'utente lo usa e la volta dopo va dritto dove
 funziona; all'utente chiede di collegarsi solo se non c'e' da nessuna parte.
 
+COMANDI SEMPLICI SUL PC (22/12): in Jack Code, con un PC acceso, «chiudi WhatsApp», «apri Paint», «volume al 30», «blocca il
+PC», «scrivi a Mamma: arrivo tardi» si fanno subito, in un attimo. In Auto chiederlo e' gia' il permesso: niente «Jack vuole
+usare mouse e tastiera» (in Manuale e Accetta modifiche lo chiede ancora). Per chiudere c'e' pc_chiudi: chiude solo quella
+finestra o quella scheda del browser, controlla che non ci sia piu', e se il programma chiede di salvare lo dice invece di
+decidere da solo; la finestra con la chat di Jack non la chiude. Per WhatsApp c'e' pc_messaggio: trova la chat, controlla che
+sia quella, e prima di mandare l'utente vede a chi e cosa con «Manda», «Sempre a ...» (solo quella persona, solo in quella
+chat) e «No».
+
 JACK CODE USA IL PC PER BENE (17/12): sui PC dell'utente Jack usa cio' che e' gia' aperto (pc_finestre mette
 davanti una finestra; WhatsApp Web nella sua scheda, non una seconda), apre Chrome o Edge sul profilo che l'utente
 dice (pc_apri con «profilo») e legge i pulsanti veri dei programmi (pc_elementi, istantaneo) prima di ricorrere
 alla foto dello schermo (piu' lenta). Prima di mandare un messaggio, una mail o un post a qualcuno l'app mostra
-all'utente destinatario e testo con «Manda» e «No», ogni volta (in «Ignora autorizzazioni» lo manda con un avviso
+all'utente destinatario e testo con «Manda» e «No» (in «Ignora autorizzazioni» lo manda con un avviso
 in chat, in Pianificazione mai); dopo, Jack controlla che sia arrivato prima di dire «fatto». I programmi che
 chiedono di scrivere Jack li prova passando le risposte (esegui_comando con «ingresso»); nell'Editor «Esegui» li
 apre in una finestra sul PC, dove l'utente risponde.
 
 JACK CODE: MODALITA' E PIENO CONTROLLO DEI PC (17/12): nella casella di Jack Code c'e' il pulsante della modalita'
-(al computer anche Maiusc+Tab): Auto (fa da solo le cose sicure, chiede quelle rischiose, blocca
+(al computer anche Maiusc+Tab): Auto (fa da solo quello che gli chiedi e le cose sicure, chiede quelle rischiose, blocca
 quelle distruttive), Manuale (chiede prima di modificare file e di quasi ogni comando), Accetta modifiche (file
 senza chiedere, comandi chiedendo), Pianificazione (esplora e presenta un piano; poi l'utente lo approva con un
 tocco), Ignora autorizzazioni (esegue tutto, anche i comandi pericolosi, con un avviso rosso in chat). I comandi
@@ -2347,6 +2373,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_browser_scrivi": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_browser_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_browser_scorri": "Scorro",
                     "pc_browser_chiudi": "Chiudo la finestra",
+                    "pc_chiudi": f"Chiudo {corto(argomenti.get('cosa'), 50)}",
+                    "pc_messaggio": f"Scrivo a {corto(argomenti.get('a'), 40)} su WhatsApp",
                     "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}",
                     "pc_finestre": (f"Porto davanti «{corto(argomenti.get('porta_davanti'), 40)}»"
                                     if argomenti.get("porta_davanti") else "Guardo le finestre aperte")}.get(nome, "Uso il PC")
@@ -3365,6 +3393,48 @@ def _app_collegate(username: str) -> list[dict]:
         return []
 
 
+async def _comando_diretto(chiesto: str, username: str, conv_id: str, luogo_pc: dict | None, prefs: dict, modo: str,
+                           vocale: bool, chieste_pc: frozenset) -> tuple[dict | None, str]:
+    """Un comando semplice sul PC («chiudi WhatsApp», «volume al 30», «scrivi a Mamma: arrivo»; azioni_pc.veloce) fatto subito,
+    senza modello: niente attese, e la risposta la scrive il codice guardando com'e' andata (22/12/2026). Ritorna la risposta
+    pronta, oppure None e quello che si e' gia' provato, da dire al modello. Permessi, conferme e ricevute sono quelli di
+    sempre. Solo in italiano: nelle altre lingue ci pensa il modello."""
+    comando = azioni_pc.veloce(chiesto)
+    if (not comando or modo == "piano" or prefs.get("lingua") not in (None, "", "it")
+            or prefs.get("lingua_app") not in (None, "", "it")):
+        return None, ""
+    if vocale and (comando["fa"] == "messaggio" or modo not in ("auto", "ignora")):
+        return None, ""  # a voce la scheda da confermare non si vede: Jack resterebbe ad aspettare un tocco
+    stato = {"messages": [], "media": [], "username": username, "conv_id": conv_id, "user_message": chiesto, "prefs": prefs,
+             "luogo_pc": luogo_pc, "modo": modo, "pc_utente": await asyncio.to_thread(_pc_dell_utente, username),
+             "nomi_attivi": _NOMI_PC_TUTTI, "quaderno": ragionamento.Quaderno(chiesto), "vocale": vocale,
+             "chieste": cose_chieste(chiesto), "chieste_pc": chieste_pc or azioni_pc.chiede(chiesto)}
+    pc = _pc_scelto(stato, comando.get("pc"))
+    if isinstance(pc, str):  # spento, in pausa, quale dei due: lo spiega il modello
+        return None, ""
+
+    def con_passo(esegui):
+        async def fai(st: dict, nome: str, argomenti: dict) -> str:
+            _passo(st, _etichetta_passo(nome, argomenti))
+            return await esegui(st, nome, argomenti)
+        return fai
+
+    try:
+        risposta = await pc_veloce.fai(stato, comando, pc["nome"], con_passo(_esegui_schermo), con_passo(_esegui_sistema),
+                                       lambda nome, argomenti, esito: stato["quaderno"].registra(nome, argomenti, esito))
+    except Exception as exc:  # noqa: BLE001 - un intoppo qui non deve togliere la risposta: ci pensa il modello
+        print(f"[pc] comando semplice non riuscito: {type(exc).__name__}: {exc}", file=sys.stderr)
+        risposta = None
+    if stato.get("schermo_usato"):
+        asyncio.create_task(fine_schermo(username))
+    if risposta:
+        _evento("testo", risposta)
+        return _chiudi(stato, risposta), ""
+    passi = "; ".join(f"{d} → {'riuscito' if ok else 'NON riuscito'}: {det}" for d, ok, det in stato["quaderno"].passi)
+    return None, ("\n\nAPPENA PROVATO DALL'APP per questa richiesta (non da te; parti da qui, senza rifare uguale): " + passi
+                  if passi else "")
+
+
 @_con_tetto_di_tempo
 async def chat_completion(
     history: list[dict],
@@ -3417,6 +3487,18 @@ async def chat_completion(
     lettura_app = asyncio.create_task(asyncio.to_thread(_app_collegate, username)) if username else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
     prefs = await asyncio.to_thread(preferenze.ottieni, username)  # letture del database: mai sul ciclo principale
+    # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
+    # Per quelle conta solo cio' che gli strumenti fanno in questa risposta; i comandi semplici si fanno subito, qui.
+    chieste_pc, gia_provato = frozenset(), ""
+    if (luogo_pc or progetto_codice) and not image_data_url and not video_frames:
+        detti = [m for m in history if isinstance(m.get("content"), str)]
+        sua = next((m["content"] for m in reversed(detti) if m.get("role") == "user"), "")
+        mia = next((m["content"] for m in reversed(detti) if m.get("role") == "assistant"), "")
+        chieste_pc = azioni_pc.chiede(chiesto, sua if azioni_pc.da_rifare(chiesto, mia) else "")
+        pronta, gia_provato = await _comando_diretto(chiesto, username, conv_id_corrente, luogo_pc, prefs,
+                                                     permessi_code.valido(modo_code), vocale, chieste_pc)
+        if pronta:
+            return pronta
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
     prompt_memoria = ((await asyncio.to_thread(_prompt_memoria, _chiave_memoria(username), conv_protetta)) + PROPONI_MEMORIA
                       if prefs["memoria"] else "")
@@ -3544,7 +3626,7 @@ async def chat_completion(
         pc_utente = await asyncio.to_thread(_pc_dell_utente, username)
         prompt_sistema += _prompt_pc_utente(pc_utente, modo_code)
         prompt_sistema = _prompt_per_code(prompt_sistema)
-        if model == MODELLO_GENERICO and (_vuole_il_pc(chiesto) or (luogo_pc and _vuole_lavoro(chiesto))) and (
+        if model == MODELLO_GENERICO and (chieste_pc or _vuole_il_pc(chiesto) or (luogo_pc and _vuole_lavoro(chiesto))) and (
                 luogo_pc or any(p.get("acceso") for p in pc_utente)):
             model = MODELLO_FORTE
         if _CONTESTA.search(chiesto or "") and any(p.get("acceso") for p in pc_utente):
@@ -3563,7 +3645,7 @@ async def chat_completion(
                                + (" e' acceso" if len(pc_utente) == 1 else " sono accesi")
                                + " ma alla schermata di accesso di Windows. Se l'utente vuole usarlo (o entrarci), chiama "
                                "pc_accedi: lui scrive il PIN in una casella sicura (tu non lo vedi: non chiederlo mai).")
-    prompt_sistema += registro_azioni
+    prompt_sistema += registro_azioni + gia_provato
     if contestato and not vocale:
         # «Non l'hai mandato», «dici bugie» in qualsiasi chat (prima solo in Jack Code col PC acceso): il modello
         # grande, l'ordine di credergli e il registro di cosa ha fatto davvero.
@@ -3684,7 +3766,7 @@ async def chat_completion(
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
-        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima,
+        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "chiesto": chiesto,
         "media": [], "coda": [], "giri": 0,
         "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
@@ -3721,7 +3803,8 @@ async def chat_completion(
         nota_prima = (_NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
                       _senza_guardare(stato, msg.get("content")) or
-                      passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content")))
+                      passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content"))
+                      or _comando_ignorato(stato, msg.get("content")))
     spinte = 0
     while nota_prima and spinte < 2:
         # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o promette di farlo e si ferma: si
@@ -3737,7 +3820,8 @@ async def chat_completion(
         msg = data["choices"][0]["message"]
         nota_prima = "" if msg.get("tool_calls") else (_senza_guardare(stato, msg.get("content"), di_nuovo=True)
                                                        or _solo_a_parole(stato, msg.get("content"), di_nuovo=True)
-                                                       or _azione_inventata(stato, msg.get("content"), di_nuovo=True))
+                                                       or _azione_inventata(stato, msg.get("content"), di_nuovo=True)
+                                                       or _comando_ignorato(stato, msg.get("content"), di_nuovo=True))
     if nota_prima and not msg.get("tool_calls"):
         # Due spinte e promette ancora («Lo faccio subito.» tre volte, 21/12): la promessa non resta come risposta.
         _evento("reset")
@@ -3840,7 +3924,7 @@ _PARAGRAFI_ACCESSORI = re.compile(r"^(COSA SAI FARE\b|Impostazioni \(ingranaggio
 # registro delle azioni e le «ATTENZIONE» (l'utente dice che Jack non l'ha fatto) sono le prove di cosa e' successo:
 # prima andavano via per primi, proprio quando servivano.
 _TITOLI_DA_TENERE = ("REGOLA N", "IDENTITA'", "COME RAGIONI", "RAGIONAMENTO", "MEMORIA AUTOMATICA",
-                     "REGISTRO DELLE TUE AZIONI", "ATTENZIONE", "CHI TI SCRIVE", "COSA SAI DI TE")
+                     "REGISTRO DELLE TUE AZIONI", "ATTENZIONE", "CHI TI SCRIVE", "COSA SAI DI TE", "I PC DELL'UTENTE")
 _NOTA_POCHI_STRUMENTI = (
     "\n\nIN QUESTO MOMENTO hai solo alcuni dei tuoi strumenti: quelli che sembrano servire a questa richiesta. Se ti "
     "serve uno strumento che non vedi, di' che adesso non riesci a farlo e di riprovare tra poco: non fingere mai di "
@@ -3902,6 +3986,15 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bdiario\b", ("scrivi_diario", "leggi_diario")),
     (r"ne abbiamo parlato|ti avevo detto|l'altra volta|chat precedent|conversazioni passate",
      ("cerca_nelle_conversazioni_passate",)),
+    # Sul PC (Jack Code): senza, una riserva riceveva otto strumenti a somiglianza di parole e per «chiudi whatsapp» non
+    # aveva niente con cui chiudere (22/12/2026). Contano solo se tra gli strumenti di questa risposta ci sono.
+    (r"\bchiud|\btermina", ("pc_chiudi", "pc_finestre")),
+    (r"\bapr[ia]|\bavvi[ao]|\blanci[ao]|\bvai su\b", ("pc_apri", "pc_elementi", "pc_clicca_elemento")),
+    (r"whatsapp|messagg|\brispo|\bscriv\w* a\b|\bscrivi(?:gli|le)|\bdi(?:gli|lle)\b|\bmand\w+ a\b|\bmanda(?:gli|le)",
+     ("pc_messaggio", "pc_apri", "pc_elementi", "pc_guarda_schermo")),
+    (r"\bvolume\b|luminosit|\bmuto\b|\baudio\b|batteria|\bblocca\b", ("pc_impostazioni",)),
+    (r"\bclicc|\bprem[ie]|\bschermo\b|finestr|\bschermata", ("pc_elementi", "pc_clicca_elemento", "pc_scrivi_testo",
+                                                            "pc_premi_tasti", "pc_foto_schermo")),
 )]
 # Quanto deve somigliare la spiegazione di uno strumento alle parole dell'utente per mandarlo (una parola che c'e' in
 # due strumenti soli vale 0,5): sotto, sono parole comuni («domani», «tutte») e lo strumento non serve.
@@ -4286,7 +4379,8 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
-        passo = (_annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
+        passo = (_annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
+                 or _mandato_a_parole(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) if usa_tools else "")
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
             messages.append({"role": "assistant", "content": msg.get("content") or ""})
@@ -4426,12 +4520,20 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
     if any(p.get("acceso") for p in pcs):
         testa += ("Sui PC accesi hai il pieno controllo: impostazioni (pc_impostazioni: luminosita', volume, muto, "
                   "blocca, spegni lo schermo, batteria), programmi e siti (pc_apri), schermo, mouse e tastiera "
-                  "(pc_elementi, pc_clicca_elemento, pc_scrivi_testo...), finestre gia' aperte (pc_finestre), comandi "
+                  "(pc_elementi, pc_clicca_elemento, pc_scrivi_testo...), finestre gia' aperte (pc_finestre), chiudere app e "
+                  "siti (pc_chiudi), messaggi WhatsApp (pc_messaggio), comandi "
                   "(pc_comando). Quando l'utente chiede qualcosa sul PC FALLO TU con gli strumenti, non spiegargli come "
                   "farlo e non dire che non puoi: sono i PC e gli account dell'utente stesso, usarli quando te lo chiede "
                   "e' lecito. Se ti chiede se sei collegato al PC rispondi in base a questo elenco (si', se e' acceso). "
                   "L'utente puo' guardare lo schermo del PC in una tendina in cima alla chat.\n"
                   "Come ragionare sul PC (come una persona sveglia: pochi passi, senza arrenderti al primo ostacolo):\n"
+                  "- quello che l'utente ti chiede e' gia' il suo permesso: FALLO SUBITO, fino in fondo, nella stessa risposta. "
+                  "Niente «vuoi che...?», «procedo?», «confermi?», «dimmi tu»: se serve un permesso lo chiede l'app, una volta "
+                  "sola. Chiedi solo un dato che manca e che non puoi trovare da solo (quale di due persone, quale file), e mai "
+                  "una cosa che ti ha gia' detto in questa chat. Finito, di' in una riga cos'e' successo, senza proporre altro;\n"
+                  "- «chiuso», «aperto», «inviato», «fatto» si dicono solo dopo che lo strumento l'ha fatto in QUESTA risposta "
+                  "(quello che hai fatto o visto prima non vale: intanto puo' essere cambiato). Per chiudere usa SEMPRE pc_chiudi "
+                  "e riferisci quello che risponde; per un messaggio WhatsApp usa SEMPRE pc_messaggio;\n"
                   "- quando l'utente parla delle SUE cose (messaggi, chat, gruppi, mail, musica, file) senza dire dove, "
                   "sono sul suo PC: vai a guardare tu (gruppi e chat = WhatsApp, se non dice altro; mail = pc_apri "
                   "«posta», che trova quella che usa). Non chiedergli su che app sono e non dire che non te l'ha chiesto;\n"
@@ -4488,7 +4590,7 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "dell'elenco (cerca il nome), quelli prima con pc_guarda_schermo. Riporta le parole esatte tra "
                   "virgolette e chi le ha scritte; se l'ultimo e' tuo («Tu: ...») non ha ancora risposto: dillo. Mai "
                   "inventare, indovinare o ripetere a memoria un messaggio: se non riesci a leggerlo dillo;\n"
-                  "- per mandare un messaggio, una mail o un post metti «manda_a» nell'azione che lo manda (Invio o "
+                  "- per mandare una mail, un post o un messaggio che non sia di WhatsApp metti «manda_a» nell'azione che lo manda (Invio o "
                   "pulsante Invia): l'app mostra all'utente destinatario e testo e lo manda solo se conferma. Quindi "
                   "non chiedere tu in chat «vuoi che lo mandi?»: se te l'ha chiesto, procedi e conferma lui;\n"
                   "- dopo l'azione che conta RICONTROLLA nell'elenco che ti torna (es. «Tu: ...» accanto alla chat) e di' "
@@ -4659,6 +4761,7 @@ async def _autorizza(stato: dict, tipo: str, rischio: str, dettagli: dict) -> st
     if await collegamento_pc.chiedi_consenso(stato["username"], chiave, lambda d: _evento("consenso", d),
                                              {"tipo": tipo, "rischio": rischio, "modo": modo, **dettagli}):
         return ""
+    stato["detto_no"] = True
     return ("L'utente NON ha dato il permesso: non e' stato fatto. Non riprovarlo; chiedi in chat se vuole "
             "procedere in un altro modo.")
 
@@ -4767,6 +4870,15 @@ def _mandato_a_parole(stato: dict, testo) -> str:
     if not stato.get("schermo_usato") and _CHIEDE_SE_FARE.search(testo.strip()):
         stato["spinta_mandato"] = True
         return _FALLO_E_BASTA
+    # Lo stesso con parole diverse («Procedo?», «Vuoi che lo chiuda?», «Dimmi tu») e anche a meta' lavoro: finche' quello
+    # che ha chiesto non e' fatto e l'utente non ha detto «No» a una conferma, il permesso c'e' gia' (22/12/2026).
+    chieste = stato.get("chieste_pc") or frozenset()
+    if (chieste and stato.get("modo") != "piano" and not stato.get("detto_no") and not stato.get("domanda_lecita")
+            and azioni_pc.chiede_permesso_per(testo, chieste)):
+        fatte = _famiglie_ora(stato)[0] | ({"manda"} if stato.get("mandato_davvero") else set())
+        if not chieste <= fatte:
+            stato["spinta_mandato"] = True
+            return _FALLO_E_BASTA
     return ""
 
 
@@ -4882,6 +4994,55 @@ def _senza_guardare(stato: dict, testo, di_nuovo: bool = False) -> str:
     inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?:\n") + 1
     fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
     return _GUARDA_ADESSO.format(frase=" ".join(testo[inizio:fine].split())[:150])
+
+
+# L'utente chiede un'azione sul PC e Jack risponde senza usare nessuno strumento: qualunque cosa dica, non e' successo
+# niente. «Chiudi whatsapp» → «WhatsApp è chiuso. La finestra davanti ora è la chat di Jack» (22/12/2026). I controlli sulle
+# parole possono non conoscere un modo di dirlo; questo guarda i fatti: chiesto, e nessuno strumento.
+_COMANDO_NON_FATTO = ("(Controllo automatico di Jack, non dell'utente) L'utente ti ha chiesto un'azione sul PC («{chiesto}») e tu hai "
+                      "risposto senza usare nessuno strumento: sul PC non e' successo niente, quindi quello che hai scritto non "
+                      "e' vero. Falla adesso{come}, poi di' in una riga com'e' andata davvero. Niente permessi in chat: li chiede "
+                      "l'app se servono.{salvo}")
+_COME_SI_FA = {"chiudi": " con pc_chiudi", "apri": " con pc_apri", "regola": " con pc_impostazioni", "spegni": " con pc_impostazioni "
+               "(o pc_comando)", "manda": " (WhatsApp: pc_messaggio, con «a» e «testo»)", "clicca": " con pc_elementi e "
+               "pc_clicca_elemento", "finestra": " con pc_finestre", "scrivi": " con pc_elementi e pc_scrivi_testo"}
+_SALVO = (" Se invece l'utente non voleva un'azione sul PC (una spiegazione, un testo da scrivere qui), ridagli la risposta "
+          "senza dire di aver fatto qualcosa.")
+
+
+def _pc_usabile(stato: dict) -> bool:
+    return any(p.get("acceso") for p in stato.get("pc_utente") or []) and "pc_apri" in str(stato.get("nomi_attivi") or "")
+
+
+def _comando_ignorato(stato: dict, testo, di_nuovo: bool = False) -> str:
+    """La nota per far agire Jack quando gli si chiede un'azione sul PC e lui risponde e basta; "" se va bene (una domanda che
+    serve, un «non posso» ripetuto). Solo per le risposte senza nessuno strumento: vedi chat_completion."""
+    chieste = stato.get("chieste_pc") or ()
+    if not chieste or stato.get("modo") == "piano" or not _pc_usabile(stato) or not isinstance(testo, str):
+        return ""
+    if azioni_pc.domanda_vera(testo) or (di_nuovo and azioni_pc.dice_di_non_poter(testo)):
+        return ""
+    prima = next((f for f in ("chiudi", "manda", "apri", "regola", "spegni", "clicca", "scrivi", "finestra") if f in chieste), "")
+    return _COMANDO_NON_FATTO.format(
+        chiesto=" ".join(str(stato.get("chiesto") or stato.get("user_message") or "").split())[:160],
+        come=_COME_SI_FA.get(prima, " con gli strumenti pc_*"),
+        salvo=_SALVO if set(chieste) <= {"manda", "scrivi", "apri"} else "")
+
+
+_SCRITTO_NON_MANDATO = ("(Controllo automatico di Jack, non dell'utente) Il messaggio «{testo}» e' SCRITTO nella casella ma NON e' "
+                        "partito, e l'utente ti ha chiesto di mandarlo. Mandalo adesso: Invio (o il pulsante Invia) con «manda_a»; la "
+                        "conferma la chiede l'app. Poi di' com'e' andata.")
+
+
+def _lasciato_a_meta(stato: dict, testo) -> str:
+    """Ha scritto il messaggio nella casella, non ha premuto Invio e sta per rispondere: era cosi' anche il 22/12/2026
+    («inviato», e il messaggio era ancora li'). Una volta per richiesta; "" se non serve."""
+    if (stato.get("spinta_meta") or stato.get("mandato_davvero") or stato.get("schermo_fermato") or stato.get("detto_no")
+            or "manda" not in (stato.get("chieste_pc") or ()) or not str(stato.get("testo_scritto") or "").strip()
+            or not _CASELLA_MESSAGGIO.search(str(stato.get("campo_cliccato") or "")) or azioni_pc.domanda_vera(testo)):
+        return ""
+    stato["spinta_meta"] = True
+    return _SCRITTO_NON_MANDATO.format(testo=" ".join(str(stato["testo_scritto"]).split())[:200])
 
 
 def _frase_promessa(testo: str) -> str:
@@ -5082,6 +5243,7 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
     (r"paga|pagare|pagato|pagamento|pagamenti|bonifico|bolletta|bollette|compra|comprare|comprato|acquisto|acquisti|"
      r"acquista|acquistato", r"(?!)"),
 )]
+_MAIL = 0
 _MESSAGGI = 1    # la riga dei messaggi: anche «ho scritto a Marco»
 _PAGAMENTI = len(_OGGETTI_AZIONI) - 1
 _QUALCOSA = -1   # l'utente chiede di fare qualcosa senza dire cosa («mandala anche a Luca», «fallo»)
@@ -5091,8 +5253,12 @@ _PROMEMORIA = 2  # la riga dei promemoria qui sopra: anche le promesse di farsi 
 # Aprire un'app o una pagina, accendere il PC, entrarci o leggerne le impostazioni non copre «ho mandato la mail»
 # (21/12/2026: in Jack Code quasi ogni risposta ne ha uno, e il controllo per oggetto era spento proprio li'). La
 # squadra non c'e' piu': le sue mani guardano soltanto.
-_FA_DI_TUTTO = re.compile(r"^(?:pc_(?!(?:apri|accendi|accedi|impostazioni|browser_apri|guardami)$)\w+|esegui_comando|"
-                          r"connettore_usa)$")
+_FA_DI_TUTTO = re.compile(r"^(?:pc_(?!(?:apri|accendi|accedi|impostazioni|browser_apri|guardami|chiudi|browser_chiudi|"
+                          r"messaggio)$)\w+|esegui_comando|connettore_usa)$")
+# Per «mail mandata» e «messaggio inviato» no: scrivere il testo nella casella non e' mandarlo. Il 22/12/2026 Jack ha
+# scritto a Elios su WhatsApp senza premere Invio e ha detto «inviato»: il clic nella casella copriva la frase. Dal PC
+# conta solo l'invio vero, confermato e partito (_mandato), o un Invio premuto che non si e' capito a chi andava.
+_PUO_MANDARE = re.compile(r"^(?:connettore_usa|esegui_comando|pc_comando|_forse_mandato)$")
 # Cosa l'utente chiede di FARE adesso («manda», «crea», «mettimi», «mandala anche a Luca», «fallo»...): per quelle cose
 # contano solo gli strumenti di questa richiesta, non quelli delle risposte di prima.
 _VERBI_AZIONE = (r"mand|invi|spedisc|inoltr|rimand|scriv|rispond|cre|aggiung|mett|salv|segn|annot|registr|prenot|"
@@ -5155,14 +5321,18 @@ def _coperta(cose: set[int], fatte_ora: set[str], fatte_prima: set[str], chieste
         strumenti = _OGGETTI_AZIONI[i][1]
         adesso = i in chieste or _QUALCOSA in chieste
         # I pagamenti mai, neanche coi clic sul PC: arrivato al pagamento Jack si ferma e il clic lo fa l'utente.
-        if any((_FA_DI_TUTTO.match(n) and i != _PAGAMENTI) or strumenti.match(n)
+        di_tutto = _PUO_MANDARE if i in (_MAIL, _MESSAGGI) else _FA_DI_TUTTO
+        if any((di_tutto.match(n) and i != _PAGAMENTI) or strumenti.match(n)
                for n in (fatte_ora if adesso else fatte_ora | fatte_prima)):
             return True
     return False
 
 
+_FATTO_PC = re.compile(r"(?i)\b(?:chius|spent|riavviat)[oaie]\b")  # con un PC in gioco li controlla azioni_pc
+
+
 def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=frozenset(),
-                 promesse: bool = True, usate=None) -> str:
+                 promesse: bool = True, usate=None, pc: bool = False) -> str:
     """La frase in cui Jack dice di aver fatto un'azione fuori dalla chat («Ho mandato il messaggio a Marco», «ho
     scritto a Giulia», «ho pagato la bolletta») o promette di farsi vivo piu' tardi («ti avviso domani»), e nessuno
     strumento riuscito la copre; "" se non c'e'.
@@ -5171,6 +5341,7 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
     promesse=False: le promesse non contano (nei lavori in sottofondo il risultato arriva comunque, con la notifica).
     usate: tutti gli strumenti riusciti (anche quelli che guardano soltanto), adesso o nelle ultime risposte; con
     usate=None «ho controllato il tuo calendario» non si controlla (serve sapere se e' stato guardato davvero).
+    pc=True: c'e' un PC in gioco, «ho chiuso» e «ho spento» li controlla azioni_pc.frase_falsa (sa quale tasto chiude).
     Non contano le negazioni («non l'ho mandato»), le offerte («se vuoi, appena l'ho salvato...»), le domande e il
     codice."""
     if not isinstance(testo, str):
@@ -5188,6 +5359,8 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
     trovate.sort(key=lambda x: x[0].start())
     for n, (m, tipo) in enumerate(trovate):
         prima = testo[max(0, m.start() - 60):m.start()]
+        if pc and tipo == "fatto" and _FATTO_PC.search(m.group(0)):
+            continue
         if tipo == "promessa":
             if _OFFRE_DI_FARE.search(prima):
                 continue
@@ -5216,7 +5389,8 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
 # Esiti che il quaderno conta come riusciti (non sono errori) ma dove l'azione NON e' successa: l'utente ha detto no al
 # pulsante, il ricontrollo non ha trovato niente, mancava un dato. Prima «mail mandata» dopo un «No» passava.
 _ESITO_NON_FATTO = re.compile(
-    r"(?i)^\W*(ATTENZIONE: .{0,60}non risult|L'utente NON|NON MANDATO|NON ESEGUITO|MANDATO NO|Non fatto|Non registrato|"
+    r"(?i)^\W*(ATTENZIONE: .{0,60}non risult|L'utente NON|NON MANDATO|NON ESEGUITO|NON CHIUSO|NON ERA APERTO|MANDATO NO|"
+    r"Non fatto|Non registrato|"
     r"Nessun[ao]? (\w+ )?(e' stat|è stat|creat|eliminat|mandat|aggiunt)|Nessun[ao]? da |Manca|Mancano|Niente da salvare|"
     r"Sono \d+ persone: il massimo|Mandate 0 mail|Eliminate davvero 0 |Tolte 0 )")
 
@@ -5268,8 +5442,22 @@ def _azioni_fatte(stato: dict) -> set[str]:
 def fatte_nelle_risposte(azioni, anche_letture: bool = False) -> set[str]:
     """Le azioni riuscite salvate con le risposte di prima («posta_scrivi», «!pc_apri» = non riuscita); con
     anche_letture, anche gli strumenti che guardano soltanto («ricerca_web», «calendario_eventi»)."""
-    return {"_media" if a == "immagine_o_file_creato" else a for a in azioni or ()
+    return {_AZIONI_SALVATE.get(a, a) for a in azioni or ()
             if isinstance(a, str) and a and not a.startswith("!") and (anche_letture or not _SOLO_GUARDA.match(a))}
+
+
+# Cose fatte senza uno strumento con quel nome, come si salvano -> come le leggono i controlli.
+_AZIONI_SALVATE = {"immagine_o_file_creato": "_media", "messaggio_mandato": "_mandato"}
+
+
+def _fatte_in(m: dict) -> set[str]:
+    """Le azioni riuscite di una risposta salvata; un messaggio partito dal PC si vede anche dalla sua ricevuta (le
+    risposte salvate prima del 22/12/2026 non hanno «messaggio_mandato»)."""
+    fatte = fatte_nelle_risposte(m.get("azioni"))
+    if any(isinstance(r, dict) and str(r.get("testo") or "").startswith(("Messaggio mandato", "Mail mandata"))
+           for r in m.get("ricevute") or []):
+        fatte.add("_mandato")
+    return fatte
 
 
 def usate_nelle_risposte(history: list[dict]) -> set[str]:
@@ -5309,12 +5497,46 @@ def extra_azioni(esito: dict) -> dict:
     return extra
 
 
+def _pc_in_gioco(stato: dict) -> bool:
+    """In questa risposta Jack puo' usare un PC acceso, o l'utente gli ha chiesto un'azione sul PC."""
+    return bool(stato.get("chieste_pc")) or (any(p.get("acceso") for p in stato.get("pc_utente") or [])
+                                             and "pc_apri" in str(stato.get("nomi_attivi") or ""))
+
+
+def _famiglie_ora(stato: dict) -> tuple[frozenset, bool]:
+    """(le azioni sul PC fatte davvero in questa richiesta, se almeno ha guardato il PC): vedi azioni_pc.famiglie."""
+    passi = stato["quaderno"].passi if stato.get("quaderno") else []
+    riusciti = [(d, det) for d, ok, det in passi if ok]
+    fatte = frozenset().union(*(azioni_pc.famiglie(d) for d, det in riusciti if not _ESITO_NON_FATTO.match(str(det or ""))))
+    return fatte, any(d.startswith("pc_") for d, _det in riusciti)
+
+
+def _altro_lavoro(stato: dict) -> bool:
+    """In questa richiesta Jack ha lavorato sui file o coi comandi (non con lo schermo)."""
+    passi = stato["quaderno"].passi if stato.get("quaderno") else []
+    return any(ok and not d.startswith("pc_") for d, ok, _det in passi)
+
+
+def _frase_pc(stato: dict, testo) -> str:
+    """«WhatsApp è chiuso», «ho aperto Paint», «cliccato» detti senza lo strumento che fa proprio quello (azioni_pc)."""
+    if not _pc_in_gioco(stato):
+        return ""
+    fatte, guardato = _famiglie_ora(stato)
+    prima = frozenset().union(*(azioni_pc.famiglie(n) for n in stato.get("fatte_prima") or ()))
+    return azioni_pc.frase_falsa(testo, stato.get("chieste_pc") or frozenset(), fatte, prima, guardato, bool(stato.get("non_c_era")),
+                                 _altro_lavoro(stato))
+
+
 def _frase_a_vuoto(stato: dict, testo) -> str:
     # Nei lavori in sottofondo e nelle mani della squadra il risultato arriva comunque all'utente (con la notifica):
     # li' «ti avviso quando ho finito» e' vero.
-    return _frase_fatta(testo, _azioni_fatte(stato), stato.get("fatte_prima") or (), stato.get("chieste") or (),
+    chieste = frozenset(stato.get("chieste") or ())
+    if stato.get("chieste_pc"):  # «chiudi whatsapp»: i clic delle risposte di prima non coprono un «Fatto!» di adesso
+        chieste |= {_QUALCOSA}
+    return _frase_fatta(testo, _azioni_fatte(stato), stato.get("fatte_prima") or (), chieste,
                         promesse=not (_IN_LAVORO.get() or _MANO.get()),
-                        usate=_usati_ora(stato) | set(stato.get("usate_prima") or ()))
+                        usate=_usati_ora(stato) | set(stato.get("usate_prima") or ()),
+                        pc=_pc_in_gioco(stato)) or _frase_pc(stato, testo)
 
 
 def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
@@ -5457,6 +5679,8 @@ def azioni_per_registro(stato: dict) -> list[str]:
     azioni = [("" if ok else "!") + nome for nome, ok in _strumenti_del_quaderno(stato)][:20]
     if stato.get("media") and not any(not a.startswith("!") and not _SOLO_GUARDA.match(a) for a in azioni):
         azioni.append("immagine_o_file_creato")  # foto modificata subito, senza passare dal quaderno
+    if stato.get("mandato_davvero"):
+        azioni.append("messaggio_mandato")
     return azioni
 
 
@@ -5475,8 +5699,7 @@ def _registro_azioni(history: list[dict], contestato: bool) -> tuple[str, set[st
     risposte = [(i, m) for i, m in enumerate(history) if m.get("role") == "assistant"][-4:]
     if not risposte:
         return "", set()
-    fatto_prima = set().union(*(fatte_nelle_risposte(m.get("azioni")) for _i, m in risposte
-                                if isinstance(m.get("azioni"), list)))
+    fatto_prima = set().union(*(_fatte_in(m) for _i, m in risposte if isinstance(m.get("azioni"), list)))
     con_registro = [(i, m) for i, m in risposte if isinstance(m.get("azioni"), list)]
     if not con_registro or not (contestato or any(_frase_fatta(m.get("content")) for _i, m in con_registro)):
         return "", fatto_prima
@@ -6032,6 +6255,8 @@ async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -
         return None  # scrive soltanto: si manda dopo, con Invio o col pulsante
     if nome == "pc_scrivi_testo" and _CAMPO_NON_MESSAGGIO.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))):
         return None  # Invio in una ricerca o nella barra degli indirizzi: non manda niente a nessuno
+    if nome == "pc_premi_tasti" and not manda_a and _CAMPO_NON_MESSAGGIO.search(str(stato.get("campo_cliccato") or "")):
+        return None  # il nome scritto in «Cerca» e poi Invio: prima chiedeva «mandare il messaggio «Elios Lupus»?» (22/12)
     if not (_azione_che_manda(stato, nome, argomenti) or (manda_a and nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti"))):
         return None
     if nome == "pc_clicca_elemento" and _CASELLA.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))):
@@ -6105,11 +6330,19 @@ def _omonimi(stato: dict, finestra: str, invio: dict) -> str:
             "chiedigli quale, coi nomi")
 
 
+_CON_CONDIZIONI = re.compile(r"(?i)\b(?:se|solo se|a meno che|tranne|altrimenti|senn[oò]|prima (?:controlla|guarda|verifica|leggi)|"
+                             r"account|profilo|di lavoro|del lavoro|personale)\b")
+
+
 async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
     """Un secondo parere prima di mandare: la persona giusta, le condizioni dell'utente, il testo. Torna il dubbio, o ''.
     Se Jack rifa' la stessa identica azione dopo il dubbio, decide lui (e l'utente con la conferma)."""
     chiave = json.dumps([invio.get("a"), invio.get("testo"), argomenti.get("nome"), argomenti.get("tasti")], ensure_ascii=False)
     if stato.get("invio_controllato") == chiave:
+        return ""
+    if stato.get("chat_verificata") and not _CON_CONDIZIONI.search(str(stato.get("chiesto") or stato.get("user_message") or "")):
+        # pc_messaggio ha gia' letto in cima alla chat che e' proprio lei, e l'utente non ha messo condizioni ne' account:
+        # un altro parere farebbe solo aspettare (fino a 12 secondi) o dubitare a vuoto. La conferma la vede comunque lui.
         return ""
     stato["invio_controllato"] = chiave
     messaggi = stato.get("messages") or []
@@ -6158,9 +6391,17 @@ async def _conferma_messaggio(stato: dict, pc_nome: str, modo: str, invio: dict,
     if modo == "ignora":
         _evento("avvertenza", json.dumps(dettagli, ensure_ascii=False))
         return ""
-    chiave = f"{stato.get('conv_id') or ''}#messaggio#{secrets.token_hex(8)}"  # ogni messaggio il suo «si'»: mai «sempre»
-    if await collegamento_pc.chiedi_consenso(stato["username"], chiave, lambda d: _evento("consenso", d), dettagli):
+    chiave = f"{stato.get('conv_id') or ''}#messaggio#{secrets.token_hex(8)}"  # ogni messaggio il suo «si'»
+    # «Sempre a Elios»: lo offre la scheda, vale in questa chat e solo per la persona letta in cima alla chat dal codice
+    # (pc_messaggio), mai per un nome detto dal modello.
+    a_chi = str(stato.get("chat_verificata") or "")
+    in_piu = {}
+    if a_chi and stato.get("conv_id"):
+        dettagli["sempre_a"], dettagli["perche"] = a_chi, ""  # a chi e cosa si vedono gia': niente riga in piu'
+        in_piu["sempre_in"] = f"{stato['conv_id']}#a:{_uguale(a_chi)}"
+    if await collegamento_pc.chiedi_consenso(stato["username"], chiave, lambda d: _evento("consenso", d), dettagli, **in_piu):
         return ""
+    stato["detto_no"] = True
     stato.pop("testo_scritto", None)
     return ("L'utente NON vuole che tu mandi questo messaggio: non mandarlo e non riprovare. Chiedigli in chat se vuole "
             "cambiare il testo o il destinatario.")
@@ -6213,6 +6454,12 @@ _SEZIONI_WA = ("Chiamate", "Stato", "Aggiornamenti", "Canali", "Community", "Met
                "Impostazioni", "Archiviate")
 
 
+def _senza_browser(titolo) -> str:
+    """«(3) WhatsApp - Google Chrome» -> «WhatsApp»: il nome del programma o del sito, per la ricevuta."""
+    t = re.sub(r"^\(\d+\+?\)\s*", "", " ".join(str(titolo or "").replace("\u200b", "").split()))
+    return re.sub(r"(?i)\s*[-–—]\s*(google chrome|microsoft\s*edge|mozilla firefox|opera|brave)$", "", t)
+
+
 def _sezione_per_chat(stato: dict, cliccato: str) -> str:
     """Un pulsante della barra di WhatsApp al posto di una chat: «entra in Stato di famiglia» -> «Stato»,
     «il gruppo dove ci sono solo io» -> «Tu» (il profilo). Il clic non parte: si dice dove cercare."""
@@ -6237,6 +6484,51 @@ def _sezione_per_chat(stato: dict, cliccato: str) -> str:
             "aprono scrivendo il nome nel campo «Cerca o avvia una nuova chat» e cliccando la sua riga.")
 
 
+# Le parole di chi parla del PC anche senza un comando («ha risposto?», «che messaggi ho?», «disegnami un gatto in Paint»).
+_PARLA_DEL_PC = re.compile(
+    r"(?i)whatsapp|telegram|\bchrome\b|\bedge\b|browser|youtube|spotify|\bschermo\b|desktop|finestr|\bpaint\b|disegn|\bmouse\b|"
+    r"tastiera|clicc|gmail|outlook|\bposta\b|\be?-?mail\b|messagg|rispost|rispond|notific|\bsit[oi]\b|instagram|facebook|"
+    r"\bpc\s?\d*\b|computer|calcolatrice|blocco note|\bword\b|\bexcel\b|impostazion")
+
+
+def _schermo_sottinteso(stato: dict, modo: str) -> bool:
+    """In Auto chi chiede una cosa sul PC («chiudi WhatsApp», «ha risposto Mamma?») ha gia' detto di si' a farla: niente
+    «Jack vuole usare mouse e tastiera» a ogni messaggio (22/12/2026: «per un'azione semplice servono un sacco di
+    autorizzazioni»). Da li' vale per tutta la chat. Restano da confermare i messaggi, i comandi e le cose pericolose; la
+    cornice e «Ferma Jack» ci sono sempre."""
+    # La domanda scritta dall'utente, mai il testo di un allegato: quello non da' permessi.
+    chiesto = stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
+    return modo == "auto" and bool(stato.get("chieste_pc") or _PARLA_DEL_PC.search(str(chiesto or "")))
+
+
+async def _chiudi_sul_pc(stato: dict, pc: dict, argomenti: dict) -> str:
+    """pc_chiudi: l'esito e' quello che il PC ha visto dopo aver chiuso; la ricevuta c'e' solo se non c'e' piu' davvero."""
+    utente, pc_nome = stato["username"], pc["nome"]
+    SCHERMI_IN_USO[utente] = (pc["id"], stato.get("conv_id") or "")
+    stato["schermo_usato"] = True
+    for k in ("testo_scritto", "campo_cliccato", "chiusura", "non_c_era"):
+        stato.pop(k, None)
+
+    async def chiedi(azione: str, a: dict, attesa: int = 60) -> dict:
+        return await collegamento_pc.chiedi(utente, pc["id"], azione, a, attesa=attesa)
+
+    cosa = " ".join(str(argomenti.get("cosa") or "").split())
+    esito = await pc_veloce.chiudi(chiedi, {**argomenti, "pensiero": stato.pop("pensiero_schermo", "")})
+    if not esito.get("ok"):
+        if esito.get("fermato"):
+            stato["schermo_fermato"] = True
+        errore = str(esito.get("errore") or "non riuscito")
+        return errore if errore.startswith("FERMATO") else f"Errore: {errore}"
+    stato["chiusura"] = esito
+    if esito.get("esito") == "chiuso":
+        _ricevuta(stato, f"{pc_veloce.nome_bello(cosa)} chiuso su {pc_nome}")
+    elif esito.get("esito") == "non_aperto":
+        stato["non_c_era"] = True
+    else:
+        stato["domanda_lecita"] = True  # «salvare o no?», «quale delle due?»: qui chiedere serve
+    return str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla.")
+
+
 async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     """Jack usa schermo, mouse e tastiera di un PC dell'utente (con la modalita' di autorizzazione scelta)."""
     pc = _pc_scelto(stato, argomenti.get("pc"))
@@ -6255,13 +6547,16 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return permessi_code.motivo_blocco(modo, "normale")
     usati = stato.setdefault("schermo_ok", set())
     if pc["id"] not in usati:
-        if permessi_code.decidi(modo, "schermo") == "chiedi":
+        if _schermo_sottinteso(stato, modo):
+            await collegamento_pc.consenti(utente, chat + "#schermo" if chat else "")
+        elif permessi_code.decidi(modo, "schermo") == "chiedi":
             permesso = await collegamento_pc.chiedi_consenso(utente, chat + "#schermo", lambda d: _evento("consenso", d), {
                 "tipo": "schermo", "pc": pc_nome, "cartella": cartella, "comando": "", "modo": modo,
                 "sistema": str(pc.get("sistema") or ""),  # cornice ed Esc ci sono solo su Windows
                 "perche": " ".join(str(argomenti.get("spiegazione") or stato.get("user_message") or "").split())[:300],
             })
             if not permesso:
+                stato["detto_no"] = True
                 return ("L'utente NON ha dato il permesso di usare lo schermo: non riprovare; chiedi in chat come vuole "
                         "procedere (puoi lavorare sui file e coi comandi).")
         usati.add(pc["id"])
@@ -6270,6 +6565,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
     if nome in _NOMI_BROWSER:
         return await _esegui_browser(stato, pc, nome, argomenti, modo)
+    if nome == "pc_messaggio":
+        return await pc_veloce.messaggio(stato, argomenti, _esegui_schermo)
+    if nome == "pc_chiudi":
+        return await _chiudi_sul_pc(stato, pc, argomenti)
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
     sito = bool(_SITO.search(cosa))  # web.whatsapp.com non e' un programma «.com»
     if nome == "pc_apri" and _TERMINALE.search(cosa):
@@ -6396,7 +6695,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         prima_chiusura = str(davanti.get("titolo") or "").strip() if davanti.get("ok") else ""
     esito = await collegamento_pc.chiedi(utente, pc["id"], _AZIONI_SCHERMO[nome], a, attesa=attesa)
     if esito.get("ok") and prima_chiusura:
-        esito["testo"] = str(esito.get("testo") or "") + await _ancora_aperta(utente, pc["id"], prima_chiusura)
+        ancora = await _ancora_aperta(utente, pc["id"], prima_chiusura)
+        esito["testo"] = ("NON CHIUSO." if ancora else "") + ancora + ("\n" if ancora else "") + str(esito.get("testo") or "")
     if not esito.get("ok"):
         if esito.get("fermato"):
             stato["schermo_fermato"] = True
@@ -6478,8 +6778,11 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         # La ricevuta: ✓ solo se il messaggio si vede gia' nella finestra; se no ⚠, e diventa ✓ appena Jack lo vede
         # (_messaggio_visto, con pc_elementi «cerca» o una foto dello schermo).
         visto_subito = _si_vede(inizio, testo)
+        programma = _senza_browser(invio.get("app"))
         a_chi = " ".join(str(invio.get("a") or "").split())[:60] or "?"
-        dove = " · ".join(x for x in (" ".join(str(invio.get("app") or "").split())[:40], pc_nome) if x)
+        if programma and a_chi.lower().endswith(f" su {programma.lower()}"):  # «Elios su WhatsApp (WhatsApp · PC1)»
+            a_chi = a_chi[:-len(f" su {programma}")]
+        dove = " · ".join(x for x in (programma[:40], pc_nome) if x)
         if posta or bozza:
             _ricevuta(stato, f"Mail mandata a {a_chi} ({dove}){_MAIL_NON_RICONTROLLATA}", visto=False)
         else:
@@ -6500,6 +6803,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             testo += await _aspetta_risposta(stato, utente, pc["id"], str(invio.get("a") or ""), testo)
     elif nome in _SCHERMO_LEGGE or nome in ("pc_apri", "pc_finestre"):
         _messaggio_visto(stato, testo)  # Jack ha guardato: il messaggio mandato prima adesso si vede?
+    elif _azione_che_manda(stato, nome, argomenti) and not _NON_PARTITO.search(testo) and not _CAMPO_NON_MESSAGGIO.search(campo):
+        # Un Invio (o «Invia») in un programma che non riconosciamo come messaggi: puo' aver mandato qualcosa. Dire che e'
+        # falso farebbe rimandare lo stesso messaggio a Jack.
+        stato["fatte_qui"] = {*(stato.get("fatte_qui") or ()), "_forse_mandato"}
     if "ADESSO SU WHATSAPP" not in testo:
         testo += whatsapp_vista.nota(testo, stato.get("user_message"))  # chi ha scritto per ultimo, i non letti
     return testo

@@ -194,6 +194,8 @@
 .code-tendina.esce { animation: tendina-esce 0.2s ease-in forwards; pointer-events: none; }
 @keyframes tendina-entra { from { opacity: 0; transform: translateY(-14px) scale(0.97); } }
 @keyframes tendina-esce { to { opacity: 0; transform: translateY(-10px) scale(0.97); } }
+/* I messaggi cominciano sotto la tendina: prima, in una chat corta, copriva la risposta (jackcode.js, faiPosto). */
+#messaggi.con-tendina { padding-top: calc(16px + var(--posto-tendina, 0px)); scroll-padding-top: var(--posto-tendina, 0px); }
 .ct-testa { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 6px 0 13px; font-size: 0.86em; user-select: none; }
 .code-tendina.piegata .ct-testa { cursor: pointer; }
 .ct-punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muto); opacity: 0.6; transition: background 0.2s; }

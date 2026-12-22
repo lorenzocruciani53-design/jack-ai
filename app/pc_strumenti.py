@@ -33,12 +33,14 @@ import sys
 import time
 from pathlib import Path
 
-VERSIONE = "9"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "10"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
 #                 8: il browser di Jack (pc_browser: browser_*), le mani con le loro finestre e frecce
 #                 9: accendere un altro PC di casa (sveglia, app/pc_rete.py)
+#                 10: chiudere davvero un'app, un sito o una finestra (schermo_chiudi, app/pc_chiudi.py); volume letto
+#                     e riletto (app/pc_audio.py)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -856,13 +858,38 @@ def _tasto_media(codice: int, volte: int = 1) -> None:
         ctypes.windll.user32.keybd_event(codice, 0, 2, 0)
 
 
+_NO = ("no", "off", "0", "false", "spento", "riattiva", "attiva", "acceso", "togli")
+
+
 def volume(valore=None, muto=None) -> dict:
-    """Volume del PC coi tasti multimediali di Windows (ogni tasto = 2%)."""
+    """Legge o cambia il volume del PC, e dice quello che si legge dopo (app/pc_audio.py). «muto»: True = silenzia, False =
+    riattiva l'audio. Se l'audio di Windows non si lascia leggere, coi tasti multimediali come prima (e allora non si dice
+    un numero come se si fosse visto)."""
     if not _windows():
         raise ErrorePC("Per ora il volume si cambia solo sui PC Windows.")
+    from . import pc_audio
+    try:
+        prima, era_muto = pc_audio.leggi()
+        if muto is not None:
+            if muto == era_muto:
+                return {"testo": "L'audio era gia' muto." if muto else f"L'audio era gia' acceso, volume al {prima}%.", "valore": prima}
+            ora, e_muto = pc_audio.imposta(muto=bool(muto))
+            if e_muto != bool(muto):
+                raise ErrorePC("Windows non ha cambiato l'audio: riprova.")
+            return {"testo": "Audio silenziato." if e_muto else f"Audio riacceso, volume al {ora}%.", "valore": ora}
+        testo = str(valore if valore is not None else "").strip()
+        if not testo:
+            return {"testo": f"Volume al {prima}%" + (", ma l'audio e' muto." if era_muto else "."), "valore": prima}
+        nuovo = _numero(testo, prima)
+        ora, e_muto = pc_audio.imposta(nuovo, muto=False if era_muto and nuovo > 0 else None)
+        if abs(ora - nuovo) > 2:
+            raise ErrorePC(f"Windows non ha cambiato il volume: e' al {ora}%.")
+        return {"testo": f"Volume al {ora}%" + (f" (era al {prima}%)" if prima != ora else ", com'era gia'") + ".", "valore": ora}
+    except pc_audio.ErroreAudio:
+        pass
     if muto is not None:
-        _tasto_media(0xAD)  # silenzia / riattiva
-        return {"testo": "Audio silenziato (o riattivato, se era gia' muto)."}
+        _tasto_media(0xAD)  # silenzia / riattiva: un interruttore, com'era prima non si sa
+        return {"testo": "Ho premuto il tasto muto: se l'audio era acceso ora e' muto, se era muto ora e' acceso."}
     testo = str(valore if valore is not None else "").strip().lower()
     if not testo:
         raise ErrorePC("Dimmi il volume: un numero da 0 a 100, oppure +10 / -10.")
@@ -874,7 +901,7 @@ def volume(valore=None, muto=None) -> dict:
     nuovo = _numero(testo)
     _tasto_media(0xAE, 50)              # a zero...
     _tasto_media(0xAF, round(nuovo / 2))  # ...poi su fino al valore
-    return {"testo": f"Volume al {nuovo}%.", "valore": nuovo}
+    return {"testo": f"Volume portato a circa {nuovo}% coi tasti (non l'ho potuto rileggere).", "valore": nuovo}
 
 
 def batteria() -> dict:
@@ -902,7 +929,7 @@ def sistema(cosa: str, valore=None) -> dict:
     if cosa == "volume":
         return volume(valore)
     if cosa in ("muto", "silenzia", "audio"):
-        return volume(muto=True)
+        return volume(muto=str(valore or "").strip().lower() not in _NO)
     if cosa == "batteria":
         return batteria()
     if not _windows():
