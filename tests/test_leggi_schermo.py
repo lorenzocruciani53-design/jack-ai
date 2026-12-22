@@ -72,6 +72,17 @@ x, y = punti.get("Nuova partita", (0, 0))
 ver(abs(x * s - 865) < 45 and abs(y * s - 613) < 14, "il punto e' in mezzo alla scritta", (x * s, y * s))
 ver("Altro programma" not in r and "«Partita»" in r, "solo la finestra davanti", r)
 ver("Nuova partita" in (q := S.leggi_testo({"cerca": "partita"})) and "domani" not in q, "con «cerca» solo quello", q)
+vere, misure = pc_testo.righe, []
+
+
+def distratto(img, ingrandisci=2.0):  # il lettore che a una misura salta una parola piccola (visto sul Windows di prova, 22/12)
+    misure.append(ingrandisci)
+    return [("Conta", 10, 10, 40, 12)] if ingrandisci == 3.0 else [("Altro", 10, 40, 40, 12)]
+pc_testo.righe = distratto
+ver("Conta" in S.leggi_testo({"cerca": "conta"}) and misure == [2.0, 3.0], "scritta saltata: la ricerca a un'altra misura", misure)
+misure.clear()
+ver("Altro" in S.leggi_testo({}) and misure == [2.0], "senza «cerca»: una lettura sola", misure)
+pc_testo.righe = vere
 finta["zona"] = None
 ver("Altro programma" in S.leggi_testo({"schermo": 1}), "schermo chiesto: tutto")
 finta["zona"] = (600, 200, 1500, 800)

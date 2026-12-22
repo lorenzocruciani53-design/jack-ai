@@ -1502,7 +1502,8 @@ aggiunge al testo gia' scritto invece di cancellarlo. C'e' un limite per persona
 MAC COMPLETO (19/12): sul Mac Jack ora usa il computer come su Windows: clicca (anche doppio clic e clic destro),
 scorre, trascina, scrive anche le lettere accentate («perché»), preme le scorciatoie del Mac (ctrl+c pensato per
 Windows diventa cmd+c; cmd+c resta cmd+c), apre app, siti e file (pc_apri, anche «Calcolatrice» o «Note»), elenca e
-porta davanti le finestre (pc_finestre) e legge i pulsanti veri della finestra (pc_elementi). Servono due permessi in
+porta davanti le finestre (pc_finestre), legge i pulsanti veri della finestra (pc_elementi) e, dal 22/12, le scritte
+sullo schermo (pc_leggi_schermo: messaggi, PDF, immagini), anche con due monitor. Servono due permessi in
 Impostazioni di Sistema > Privacy e sicurezza: «Accessibilita'» (mouse, tastiera e pulsanti) e «Registrazione
 schermo» (vedere lo schermo e i titoli delle finestre); dopo averli dati si riapre Jack. Se ne manca uno, Jack dice
 quale. Sul Mac non c'e' la cornice animata: Jack si ferma con lo Stop in chat o portando il mouse nell'angolo in alto

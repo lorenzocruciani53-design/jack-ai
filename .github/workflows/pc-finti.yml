@@ -60,12 +60,15 @@ jobs:
           retention-days: 7
 
   mac:
-    runs-on: macos-15
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        parte: [uno, destra, sinistra, sopra, ingrandito]
+      matrix:  # pochi Mac alla volta (GitHub ne ha pochi liberi), di tre tipi: chip Apple, macOS piu' nuovo, Intel
+        include:
+          - {mac: macos-15, parte: ""}  # tutto
+          - {mac: macos-26, parte: uno}
+          - {mac: macos-15-intel, parte: destra}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -84,7 +87,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac-${{ matrix.parte }}
+          name: ${{ matrix.mac }}
           path: uscita
           retention-days: 7
 
