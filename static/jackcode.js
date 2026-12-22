@@ -603,7 +603,7 @@
   const escMenuModi = (e) => { if (e.key === "Escape") { chiudiMenuModi(); btnModo.focus(); } };
   function chiudiMenuModi() {
     const m = $("code-menu-modi");
-    if (m) { m.classList.add("esce"); setTimeout(() => m.remove(), 140); m.id = ""; }
+    if (m) { m.classList.add("esce"); m._velo?.classList.add("esce"); setTimeout(() => { m.remove(); m._velo?.remove(); }, m._velo ? 210 : 140); m.id = ""; }
     btnModo.classList.remove("aperto");
     document.removeEventListener("pointerdown", fuoriMenuModi);
     document.removeEventListener("keydown", escMenuModi);
@@ -618,6 +618,10 @@
         <span class="cmm-icona">${x.icona}</span><span class="cmm-testi"><b>${esc(x.nome)}</b><small>${esc(x.testo)}</small></span>
         <span class="cmm-spunta">${IC.spunta}</span></button>`).join("")
       + (COMPUTER ? `<div class="cmm-nota"><kbd>Maiusc</kbd> + <kbd>Tab</kbd> nella casella per cambiare al volo</div>` : "");
+    if (mobile()) { // telefono: sale dal basso come gli altri menu (stile-code-extra.css)
+      m._velo = el("div", "menu-velo code-velo-modi");
+      document.body.appendChild(m._velo);
+    }
     document.body.appendChild(m);
     const r = btnModo.getBoundingClientRect();
     const largoPagina = document.documentElement.clientWidth;

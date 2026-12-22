@@ -98,6 +98,18 @@
 .code-menu-modi { overflow-y: auto; overscroll-behavior: contain; }
 .code-menu-modi.sotto { transform-origin: 20% 0; }
 .code-menu-modi.esce { animation: menu-modi-esce 0.14s ease-in forwards; pointer-events: none; }
+@media (max-width: 760px) {
+  .code-velo-modi { z-index: 1199; }
+  .code-menu-modi {
+    inset: auto 0 0 0 !important; width: auto !important; max-height: 86dvh !important; padding: 24px 10px calc(16px + env(safe-area-inset-bottom));
+    border: none; border-radius: 22px 22px 0 0; box-shadow: 0 -1px 0 var(--bordo), var(--ombra-grande); animation: foglio-sale 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  .code-menu-modi::before { content: ""; position: absolute; top: 9px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 99px; background: var(--bordo-forte); }
+  .code-menu-modi.esce { animation: foglio-scende 0.2s ease-in forwards; }
+  .code-menu-modi .cmm-voce { padding: 10px; }
+  .code-menu-modi .cmm-testi b { font-size: 0.96em; }
+  .code-menu-modi .cmm-testi small { font-size: 0.82em; line-height: 1.4; }
+}
 @keyframes menu-modi-entra { from { opacity: 0; transform: translateY(8px) scale(0.95); } }
 @keyframes menu-modi-esce { to { opacity: 0; transform: translateY(4px) scale(0.97); } }
 .cmm-titolo { display: flex; align-items: center; gap: 7px; padding: 6px 10px 4px; color: var(--muto); font-size: 0.78em; font-weight: 650; }
@@ -130,6 +142,13 @@
 .cmm-voce.scelta .cmm-spunta { opacity: 1; transform: none; }
 .cmm-nota { padding: 5px 10px 3px; color: var(--muto); font-size: 0.74em; }
 .cmm-nota kbd { padding: 1px 5px; border: 1px solid var(--bordo-forte); border-bottom-width: 2px; border-radius: 5px; font: inherit; font-size: 0.95em; }
+
+@media (max-width: 560px) {
+  /* In Code si scrive di piu': la casella ha una riga sua e i pulsanti stanno sotto (prima il testo aveva mezza riga). */
+  body.app-code #form-invio { flex-wrap: wrap; row-gap: 2px; padding: 6px 8px; }
+  body.app-code #input-messaggio { order: -1; flex: 1 1 100%; padding: 8px 8px 4px; }
+  body.app-code #form-invio #btn-mic { margin-left: auto; }
+}
 
 /* Il piano: si approva con un tocco */
 .code-piano { animation: code-entra 0.3s ease-out; }
@@ -341,6 +360,8 @@ html[data-animazioni="off"] .ec-out, html[data-animazioni="off"] .pp-vuoto-icona
 .pp-scheda:hover, .pp-scheda:focus-visible { border-color: var(--muto); outline: none; }
 .pp-scheda[hidden], .pp-nessuno[hidden] { display: none; }
 .pp-scheda-riga { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pp-scheda-icona { display: inline-flex; flex: none; margin-right: 3px; color: var(--muto); }
+.pp-scheda-icona .icona { width: 17px; height: 17px; }
 .pp-scheda-nome { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-scheda-riga .icone-stato .icona { width: 13px; height: 13px; color: var(--muto); }
 .pp-scheda .btn-altro, .pp-altro { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: none; color: var(--muto); cursor: pointer; }
@@ -368,8 +389,13 @@ html[data-animazioni="off"] .ec-out, html[data-animazioni="off"] .pp-vuoto-icona
 .pp-sezione { margin: 26px 2px 6px; font-size: 0.8em; font-weight: 600; color: var(--muto); }
 .pp-chat { display: flex; flex-direction: column; gap: 2px; }
 .pp-chat .voce-conversazione { padding-top: 11px; padding-bottom: 11px; border-radius: 10px; }
+.pp-chat-quando { flex: none; color: var(--muto); font-size: 0.84em; }
 .briciola-progetto { min-width: 0; max-width: 40vw; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--muto); font: inherit; font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .briciola-progetto::before { content: "/"; margin-right: 8px; opacity: .6; }
+/* Con il titolo della chat in alto: «Progetto / Titolo» */
+body.con-titolo.in-progetto:not(.chat-vuota) .briciola-progetto { flex-shrink: 2; }
+body.con-titolo.in-progetto:not(.chat-vuota) .briciola-progetto::before { display: none; }
+body.con-titolo.in-progetto:not(.chat-vuota) .titolo-chat::before { content: "/"; margin-right: 8px; color: var(--muto); font-weight: 400; opacity: .6; }
 .briciola-progetto:hover { color: var(--testo); background: var(--bg-sopra); }
 @media (max-width: 760px) {
   .pp-contenuto { padding: 18px 16px 40px; }
@@ -408,6 +434,7 @@ html[data-animazioni="off"] .ec-out, html[data-animazioni="off"] .pp-vuoto-icona
 }
 @media (hover: none) {
   .sezione-con-piu .btn-piu { opacity: 1; }
+  body:not(.app-code) .sezione-con-piu .btn-piu { display: none; } /* «Nuova chat» e «Progetti» sono gia' in cima */
   .sezione-apribile > span::after { opacity: .7; }
   .voce-progetto .azioni-conversazione { display: flex; }
 }
@@ -420,11 +447,24 @@ html[data-animazioni="off"] .ec-out, html[data-animazioni="off"] .pp-vuoto-icona
 @media (hover: none) {
   /* Sul telefono: solo i tre puntini (dentro c'e' anche «Nuova chat nel progetto»), piu' tenui */
   .voce-progetto .azioni-conversazione .btn-piu { display: none; }
-  .elenco-conversazioni .azioni-conversazione .btn-altro { opacity: .55; }
+  .elenco-conversazioni .azioni-conversazione .btn-altro { opacity: .42; }
 }
+/* Una sezione vuota ha gia' la sua riga «Nuovo progetto» o «Nuova sessione»: il «+» accanto al titolo sarebbe doppio. */
+.sezione-lista:has(.voce-fondo-progetti) .sezione-con-piu .btn-piu { display: none; }
 .elenco-conversazioni { overflow-x: hidden; }
 /* Menu «+» diviso in due gruppi: Aggiungi e Con Jack dal vivo (in Jack Code solo Aggiungi) */
 .menu-titolo { padding: 6px 10px 4px; font-size: 0.74em; font-weight: 600; letter-spacing: .02em; color: var(--muto); }
 #menu-piu { min-width: 230px; max-height: calc(100dvh - 120px); overflow-y: auto; }
 #menu-piu .menu-separatore { margin: 6px 4px; }
+@media (max-width: 760px) {
+  #menu-piu:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 2px; }
+  #menu-piu > .menu-titolo { display: none; }
+  #menu-piu > .menu-separatore, #menu-piu > #piu-microfono { grid-column: 1 / -1; }
+  #menu-piu > :is([data-tipo], [data-cam]) {
+    flex-direction: column; justify-content: flex-start; gap: 8px; padding: 8px 2px 10px; font-size: 0.8em; line-height: 1.3; text-align: center;
+  }
+  #menu-piu > :is([data-tipo], [data-cam]) .icona { width: 56px; height: 56px; padding: 17px; border-radius: 18px; background: var(--bg-tenue); color: var(--testo); }
+  #menu-piu > :is([data-tipo], [data-cam]):active { background: none; }
+  #menu-piu > :is([data-tipo], [data-cam]):active .icona { background: var(--bg-sopra); }
+}
 body.app-code #menu-piu :is(.menu-dal-vivo, [data-vista], [data-interprete], [data-riunione], [data-guida]) { display: none; }

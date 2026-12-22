@@ -57,6 +57,7 @@
       <button type="button" id="btn-utente" class="btn-utente" title="Account e impostazioni" aria-haspopup="true">
         <span id="avatar" class="avatar"><img id="avatar-img" alt="" hidden /><span id="avatar-iniziale">J</span></span>
         <span id="nome-utente" class="nome-utente"></span>
+        <span id="piano-utente" class="piano-utente" hidden></span>
         <svg viewBox="0 0 24 24" class="icona"><polyline points="7 15 12 20 17 15"/><polyline points="7 9 12 4 17 9"/></svg>
       </button>
     </div>
@@ -75,7 +76,7 @@
 
   <div id="overlay-cerca" class="overlay-cerca" hidden>
     <div class="pannello-cerca" role="dialog" aria-label="Cerca nelle chat">
-      <div class="cerca-campo"><svg viewBox="0 0 24 24" class="icona"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="cerca-input" type="text" placeholder="Cerca nelle tue chat…" autocomplete="off" spellcheck="false" /></div>
+      <div class="cerca-campo"><button type="button" id="cerca-indietro" class="icona-azione cerca-indietro" aria-label="Chiudi"><svg viewBox="0 0 24 24" class="icona"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button><svg viewBox="0 0 24 24" class="icona cerca-lente"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="cerca-input" type="text" placeholder="Cerca nelle tue chat…" autocomplete="off" spellcheck="false" /></div>
       <div id="cerca-risultati" class="cerca-risultati"></div>
     </div>
   </div>
@@ -110,6 +111,7 @@
       </button>
       <span class="marchio">Jack</span>
       <button type="button" id="briciola-progetto" class="briciola-progetto" hidden></button>
+      <button type="button" id="titolo-chat" class="titolo-chat" title="Azioni della chat" aria-haspopup="menu" hidden><span></span><svg viewBox="0 0 24 24" class="icona" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
       <button type="button" id="pill-protetta" class="pill-protetta" title="Torna all'area protetta"><svg viewBox="0 0 24 24" class="icona"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Area protetta</span></button>
       <div class="header-azioni">
         <button type="button" id="btn-pannello-code" class="icona-azione" title="Mostra il codice" hidden>
@@ -150,6 +152,7 @@
               <svg viewBox="0 0 24 24" class="icona"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg><span>Impostazioni del microfono</span>
             </button>
           </div>
+          <div class="menu-velo"></div>
         </div>
         <input type="file" id="input-file" accept="image/*,video/*,audio/*,.pdf,.docx,.xlsx,.pptx,.csv,.tsv,.txt,.md,.json,.xml,.yml,.yaml,.ini,.toml,.log,.py,.js,.ts,.jsx,.tsx,.html,.css,.java,.c,.h,.cpp,.cs,.go,.rs,.php,.rb,.sh,.bat,.ps1,.sql" multiple hidden />
         <textarea id="input-messaggio" placeholder="Scrivi a Jack..." rows="1"></textarea>

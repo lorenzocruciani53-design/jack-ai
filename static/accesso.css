@@ -2,14 +2,15 @@
    Stesso stile dell'app: pulito e neutro, chiaro o scuro come scelto in Aspetto
    (aspetto.js mette data-tema su <html>). */
 :root {
-  --a-sfondo: #ffffff;
-  --a-testo: #1b1b1b;
-  --a-muto: #6b6b69;
-  --a-bordo: #e5e5e3;
+  --a-sfondo: #fdfdfc; /* gli stessi grigi caldi dell'app (stile-base.css): entrando non cambia il colore */
+  --a-testo: #1c1b19;
+  --a-muto: #6d6a64;
+  --a-bordo: #e7e5e0;
   --a-campo: #ffffff;
-  --a-campo-bordo: #d4d4d1;
-  --a-tenue: #f3f3f2;
-  --a-primario: #1b1b1b;
+  --a-campo-bordo: #d6d3cc;
+  --a-tenue: #f3f2ef;
+  --a-scelto: #ffffff;
+  --a-primario: #1c1b19;
   --a-primario-testo: #ffffff;
   --a-errore-sfondo: #fef3f2;
   --a-errore-bordo: #fecdca;
@@ -20,15 +21,16 @@
   color-scheme: light;
 }
 html[data-tema="scuro"] {
-  --a-sfondo: #1b1b1b;
-  --a-testo: #ececec;
-  --a-muto: #a3a3a0;
-  --a-bordo: #2f2f2f;
-  --a-campo: #242424;
-  --a-campo-bordo: #3d3d3d;
-  --a-tenue: #262626;
-  --a-primario: #ececec;
-  --a-primario-testo: #1b1b1b;
+  --a-sfondo: #1a1a19;
+  --a-testo: #edece8;
+  --a-muto: #a09d97;
+  --a-bordo: #2e2d2a;
+  --a-campo: #242422;
+  --a-campo-bordo: #3e3d39;
+  --a-tenue: #2b2a27;
+  --a-scelto: #41403b;
+  --a-primario: #edece8;
+  --a-primario-testo: #1a1a19;
   --a-errore-sfondo: #2b1715;
   --a-errore-bordo: #5c2b26;
   --a-errore-testo: #fda29b;
@@ -98,7 +100,7 @@ body.pagina-accesso {
   cursor: pointer;
   transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
-.a-schede button[aria-selected="true"] { background: var(--a-campo); color: var(--a-testo); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); }
+.a-schede button[aria-selected="true"] { background: var(--a-scelto); color: var(--a-testo); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); }
 
 .a-esterni { display: grid; gap: 10px; }
 .a-esterno {
@@ -211,8 +213,12 @@ body.pagina-accesso {
 .a-link-centrato { text-align: center; font-size: 0.9em; }
 
 @media (max-width: 560px) {
-  .a-colonna { justify-content: flex-start; padding: 48px 20px 32px; }
-  .a-modulo input { font-size: 16px; }
+  /* Il modulo sta un po' sotto il bordo in alto, i documenti in fondo alla pagina: niente vuoto a meta'. */
+  .a-colonna { justify-content: flex-start; padding: clamp(40px, 9dvh, 84px) 22px calc(20px + env(safe-area-inset-bottom)); }
+  .a-scheda { max-width: 400px; }
+  .a-modulo input { height: 50px; font-size: 16px; }
+  .a-primario, .a-secondario, .a-esterno { height: 50px; }
+  .a-etichetta-riga a { margin: -8px 0; padding: 8px 0; }
 }
 @media (prefers-reduced-motion: reduce) { .a-scheda { animation: none; } }
 
@@ -222,5 +228,6 @@ body.pagina-accesso {
 .a-accetto a, .a-legale a, .a-piede-legale a { color: var(--a-testo); }
 .a-legale { margin: -4px 0 0; font-size: 0.78em; line-height: 1.45; color: var(--a-muto); text-align: center; }
 .a-piede-legale { display: flex; justify-content: center; gap: 8px; margin-top: 28px; font-size: 0.8em; color: var(--a-muto); }
+@media (max-width: 560px) { .a-piede-legale { margin-top: auto; padding-top: 28px; } }
 .a-piede-legale a { color: var(--a-muto); text-decoration: none; }
 .a-piede-legale a:hover { color: var(--a-testo); text-decoration: underline; }

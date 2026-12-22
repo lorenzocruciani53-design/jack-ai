@@ -9,11 +9,11 @@ body.pagina-team { display: flex; height: 100dvh; overflow: hidden; background: 
 .tm-cambia a { text-align: center; padding: 6px 4px; border-radius: 9px; font-size: 0.86em; color: var(--muto); text-decoration: none; }
 .tm-cambia a[hidden] { display: none; }
 .tm-cambia a:hover { color: var(--testo); }
-.tm-cambia a.attiva { background: var(--bg-card); color: var(--testo); font-weight: 600; box-shadow: var(--ombra-piccola); }
+.tm-cambia a.attiva { background: var(--bg-scelto); color: var(--testo); font-weight: 600; box-shadow: var(--ombra-piccola); }
 .tm-nome-team { padding: 2px 18px 8px; font-weight: 650; font-size: 0.95em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-nome-team:empty { display: none; }
 .tm-menu { display: flex; flex-direction: column; gap: 1px; padding: 0 8px 16px; }
-.tm-menu-titolo { padding: 14px 10px 4px; font-size: 0.74em; font-weight: 600; color: var(--muto); text-transform: uppercase; letter-spacing: 0.04em; }
+.tm-menu-titolo { padding: 14px 10px 4px; font-size: 0.74em; font-weight: 600; color: var(--muto); letter-spacing: 0.02em; }
 .tm-voce { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; color: var(--testo); text-decoration: none; font-size: 0.92em; }
 .tm-voce span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-voce:hover { background: var(--bg-sopra); }
@@ -111,8 +111,12 @@ textarea.tm-campo { resize: vertical; line-height: 1.45; }
 .tm-registro ul { margin: 10px 0 0; padding: 0; list-style: none; font-size: 0.88em; display: flex; flex-direction: column; gap: 6px; }
 
 /* ---------------------------------------------------------------- avvio guidato */
-.tm-avvio { max-width: 620px; margin: 0 auto; padding-top: 8px; }
-.tm-puntini { display: flex; gap: 6px; margin: 0 0 18px; }
+.tm-avvio { max-width: 620px; margin: 0 auto; padding-top: 4px; }
+/* Il titolo sta sopra la colonna dei passi, non all'angolo della pagina */
+.tm-principale:has(.tm-avvio) .tm-testata { box-sizing: border-box; width: 100%; max-width: calc(620px + 2 * var(--spazio-laterale)); margin: 0 auto; }
+@media (min-width: 761px) { .tm-principale:has(.tm-avvio) .tm-testata { padding-top: clamp(24px, 7vh, 72px); } }
+.tm-avvio .tm-tipi + p { margin: 14px 2px 0; }
+.tm-puntini { display: flex; gap: 6px; margin: 0 0 22px; }
 .tm-puntini span { width: 26px; height: 4px; border-radius: 2px; background: var(--bordo); }
 .tm-puntini span.fatto, .tm-puntini span.attivo { background: var(--testo); }
 .tm-avvio-titolo { margin: 18px 0 10px; font-size: 1.05em; font-weight: 650; }
@@ -121,7 +125,7 @@ textarea.tm-campo { resize: vertical; line-height: 1.45; }
 .tm-tipo span { color: var(--muto); font-size: 0.88em; line-height: 1.4; }
 .tm-tipo.scelto, .tm-settore.scelto { border-color: var(--testo); box-shadow: 0 0 0 1px var(--testo); }
 .tm-settori { display: flex; flex-wrap: wrap; gap: 6px; max-height: 46vh; overflow-y: auto; margin: 10px 0; padding: 2px; }
-.tm-gruppo { width: 100%; margin: 8px 0 2px; font-size: 0.78em; font-weight: 600; color: var(--muto); text-transform: uppercase; letter-spacing: 0.04em; }
+.tm-gruppo { width: 100%; margin: 8px 0 2px; font-size: 0.8em; font-weight: 600; color: var(--muto); }
 .tm-settore { padding: 7px 12px; border: 1px solid var(--bordo-forte); border-radius: 999px; background: var(--bg-card); color: var(--testo); font: inherit; font-size: 0.9em; cursor: pointer; }
 .tm-settore:hover { background: var(--bg-tenue); }
 
@@ -183,6 +187,11 @@ button.tm-indietro { border: 0; background: none; font: inherit; cursor: pointer
   html[dir="rtl"] .tm-lato { inset: 0 0 0 auto; transform: translateX(100%); }
   .tm-lato.aperto { transform: none; visibility: visible; box-shadow: var(--ombra-grande); }
   .tm-icona { display: inline-flex; }
+  /* La riga in alto come nella chat: stessa altezza, stesso posto del pulsante del menu */
+  .tm-testata { min-height: 52px; padding: 8px 12px; }
+  .tm-icona { width: 40px; height: 40px; padding: 10px; border-radius: 50%; color: var(--muto); }
+  .tm-titolo { font-size: 1.1em; letter-spacing: -0.01em; }
+  .tm-voce { min-height: 44px; }
   .tm-tipi { grid-template-columns: 1fr; }
   .tm-campo-stretto { min-width: 0; max-width: 55vw; }
   /* sul telefono la tabella diventa un elenco di carte */
@@ -326,7 +335,7 @@ button.tm-indietro { border: 0; background: none; font: inherit; cursor: pointer
 .tm-fascia-scelta.consigliata, .tm-fascia-scelta.attuale { border-color: var(--bordo-forte); background: var(--bg-tenue); }
 .tm-fascia-scelta .tm-bottone, .tm-fascia-scelta .tm-bottone-leggero { margin-top: auto; }
 .tm-fascia-prezzo { font-size: 1.25em; font-weight: 650; }
-.tm-monte { height: 8px; margin: 4px 0 6px; border-radius: 999px; background: var(--bg-tenue); overflow: hidden; }
+.tm-monte { height: 6px; margin: 6px 0 8px; border-radius: 999px; background: var(--traccia); overflow: hidden; }
 .tm-monte-pieno { height: 100%; border-radius: inherit; background: var(--testo); transition: width .3s; }
 .tm-monte-pieno.quasi { background: var(--pericolo); }
 .tm-campo.tm-campo-corto { flex: none; width: 110px; }

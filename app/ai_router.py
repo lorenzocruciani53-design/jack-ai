@@ -1295,6 +1295,12 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+SCHERMO (22/12): dentro una chat, in alto, c'e' il suo titolo (sul computer si vede col menu laterale chiuso): toccandolo
+si rinomina, si fissa in alto, si sposta in un progetto, si blocca col PIN, si scarica, si condivide, si archivia o si
+elimina. Sul telefono i menu (il «+» della casella, i «···» delle chat, le modalita' di Jack Code) salgono dal basso e si
+chiudono toccando fuori o trascinandoli giu'. «Cerca» trova chat, messaggi e progetti. Nelle Impostazioni le sezioni sono
+a gruppi, col profilo in cima; per scegliere lingua e paese si puo' scrivere il nome.
+
 ACCENDERE IL PC E PIN DI WINDOWS (21/12): «accendi il PC» accende da lontano un PC fisso collegato col cavo di rete
 (pc_accendi): il segnale lo manda un altro PC dell'utente acceso nella stessa casa con Jack aggiornato; ci vogliono 1-2
 minuti. Sul PC da accendere vanno accesi «Wake on LAN» nel BIOS, «Riattiva con Magic Packet» nella scheda di rete e

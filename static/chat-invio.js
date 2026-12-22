@@ -644,7 +644,7 @@ function disegnaTestoInArrivo(vista) {
     const chiave = `${vista.fine}:${aperto.inizio}`;
     if (!vista.codice || vista.codice.chiave !== chiave) {
       const box = document.createElement("div");
-      box.className = "blocco-codice in-arrivo";
+      box.className = "blocco-codice in-arrivo" + (window.codiceSiScorre?.(aperto.lingua) ? " scorre" : "");
       const testa = document.createElement("div");
       testa.className = "blocco-codice-testa";
       const lingua = document.createElement("span");

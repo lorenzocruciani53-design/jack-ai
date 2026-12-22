@@ -191,9 +191,14 @@
     c.append(codice.slice(ultimo));
   }
 
+  // Il codice vero tiene le righe intere e si scorre di lato: spezzate a meta' non si leggono (rientri persi, nomi
+  // tagliati). Un testo da copiare (messaggi, email, blocchi senza linguaggio) invece va a capo come sempre.
+  // Lo usa anche chat-invio.js mentre il blocco arriva, cosi' alla fine non cambia forma.
+  window.codiceSiScorre = (linguaggio) => !!linguaggio && !/^(text|txt|testo|plain|plaintext|markdown|md|email|mail)$/i.test(linguaggio);
+
   function bloccoCodice(linguaggio, codice) {
     const box = document.createElement("div");
-    box.className = "blocco-codice";
+    box.className = "blocco-codice" + (window.codiceSiScorre(linguaggio) ? " scorre" : "");
     const testa = document.createElement("div");
     testa.className = "blocco-codice-testa";
     const lingua = document.createElement("span");
@@ -235,6 +240,19 @@
 
   function celle(riga) {
     return riga.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  }
+
+  // Le colonne di soli numeri (prezzi, percentuali, misure) si allineano a destra e non vanno mai a capo: sul telefono
+  // «2.600 €» finiva spezzato su due righe. Con quattro colonne o piu' la tabella si scorre di lato e la prima resta ferma.
+  const RE_CIFRA = /^(?:circa\s+)?[~≈<>≤≥+\-−–]?\s*(?:€|\$|£|¥|eur|usd|chf)?\s*\d[\d.,'\u2019\s]*(?:\s*[-–/x×]\s*(?:€|\$|£)?\s*\d[\d.,]*)?\s*(?:€|\$|£|¥|%|‰|°[cf]?|eur|usd|chf|[a-zµ]{1,4}[²³]?(?:\/[a-z]{1,6}[²³]?)?)?$/i;
+  function curaTabella(tab, scroll) {
+    const righe = [...tab.rows];
+    const colonne = Math.max(0, ...righe.map((r) => r.cells.length));
+    if (colonne >= 4) scroll.classList.add("larga");
+    for (let c = 1; c < colonne; c++) { // la prima colonna dice di cosa si parla: resta a sinistra
+      const testi = righe.slice(1).map((r) => r.cells[c]?.textContent.trim() || "").filter((t) => t && !/^[-–—]$/.test(t));
+      if (testi.length && testi.every((t) => t.length <= 18 && RE_CIFRA.test(t))) for (const r of righe) r.cells[c]?.classList.add("num");
+    }
   }
 
   function inizioBlocco(riga, prossima) {
@@ -358,6 +376,7 @@
         const scroll = document.createElement("div");
         scroll.className = "md-tabella";
         scroll.appendChild(tab);
+        curaTabella(tab, scroll);
         frammento.appendChild(scroll);
         continue;
       }

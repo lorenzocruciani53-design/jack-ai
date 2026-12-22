@@ -12,8 +12,8 @@
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
 <link rel="icon" type="image/png" href="/static/icons/jack-favicon.png" />
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png" />
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-<meta name="theme-color" content="#1b1b1b" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#fdfdfc" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1a1a19" media="(prefers-color-scheme: dark)" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 </head>
 <body class="pagina-accesso" data-modo="accedi">
@@ -100,8 +100,6 @@
         <p class="a-nota">Ti mandiamo un link per confermare l'email.</p>
       </form>
 
-      <p class="a-cambia" data-per="accedi">Non hai un account? <button type="button" data-scheda="registrati">Registrati</button></p>
-      <p class="a-cambia" data-per="registrati" hidden>Hai già un account? <button type="button" data-scheda="accedi">Accedi</button></p>
       <form class="a-modulo" method="post" action="/conferma/rimanda" data-per="inviata confermare" hidden>
         <input type="hidden" name="email" value="{{EMAIL}}" />
         <button type="submit" class="a-secondario">Rimanda l'email</button>

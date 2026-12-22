@@ -390,10 +390,10 @@ function renderizzaConversazioni(forza = false) {
       libere.push(c);
     }
   }
-  const sezione = (nome, contenuto) => {
+  const sezione = (nome, contenuto, classe = "") => {
     if (!contenuto.length) return;
     const s = document.createElement("div");
-    s.className = "sezione-lista";
+    s.className = "sezione-lista" + classe;
     const h = document.createElement("div");
     h.className = "sezione-titolo";
     h.textContent = nome;
@@ -423,7 +423,7 @@ function renderizzaConversazioni(forza = false) {
     ...progettiVisibili.filter((p) => p.pinned).map((p) => nodoProgetto(p, perProgetto.get(p.id) || [])),
     ...libere.filter((c) => c.pinned).map((c) => nodoConv(c)),
   ];
-  sezione("Fissati", fissati);
+  sezione("Fissati", fissati, " fissati"); // la puntina sulle righe non serve: lo dice gia' il titolo
 
   // Chat: divise per giorno (Oggi, Ieri, Ultimi 7 giorni, ...).
   const daMostrare = libere.filter((c) => !c.pinned);
@@ -434,10 +434,12 @@ function renderizzaConversazioni(forza = false) {
     const g = gruppoData(c.updated_at);
     if (g !== gruppoAttuale) {
       gruppoAttuale = g;
-      const t = document.createElement("div");
-      t.className = "sotto-titolo-giorno";
-      t.textContent = g;
-      nodiChat.push(t);
+      if (nodiChat.length || g !== "Oggi") { // le chat di oggi stanno subito sotto «Chat», senza un altro titolo
+        const t = document.createElement("div");
+        t.className = "sotto-titolo-giorno";
+        t.textContent = g;
+        nodiChat.push(t);
+      }
     }
     nodiChat.push(nodoConv(c));
   }
@@ -684,8 +686,9 @@ function vistaTuttiIProgetti() {
     scheda.tabIndex = 0;
     scheda.setAttribute("role", "button");
     const riga = elemento("div", "pp-scheda-riga");
-    const nome = elemento("span", "pp-scheda-nome", p.name);
-    riga.appendChild(nome);
+    const cartella = elemento("span", "pp-scheda-icona");
+    cartella.innerHTML = IC.progetto;
+    riga.append(cartella, elemento("span", "pp-scheda-nome", p.name));
     if (p.pinned) { const ic = elemento("span", "icone-stato"); ic.innerHTML = IC.pin; riga.appendChild(ic); }
     const altro = bottoneVoce(IC.altro, "Altro", (e) => {
       e.stopPropagation();
@@ -760,14 +763,37 @@ function vistaProgetto(p) {
   f.appendChild(elemento("div", "pp-sezione", "Chat"));
   const elenco = elemento("div", "pp-chat");
   if (!chat.length) elenco.appendChild(elemento("p", "pp-nessuno", "Ancora nessuna chat in questo progetto."));
-  for (const c of chat) elenco.appendChild(nodoConv(c));
+  for (const c of chat) {
+    const voce = nodoConv(c);
+    voce.insertBefore(elemento("span", "pp-chat-quando", quandoAggiornato(c.updated_at)), voce.lastElementChild);
+    elenco.appendChild(voce);
+  }
   f.appendChild(elenco);
   return f;
 }
 
+// In cima: il titolo della chat aperta al posto di «Jack». Toccandolo si apre il suo menu (rinomina, fissa, condividi...)
+// senza passare dall'elenco. Finche' la chat e' vuota resta «Jack» (stile-base.css).
+const titoloChatEl = document.getElementById("titolo-chat");
+function aggiornaTitoloChat(conv) {
+  if (!titoloChatEl) return;
+  const titolo = !APP_CODE && !modoProtetto && conv && !conv.nascosta ? conv.title || "" : "";
+  titoloChatEl.hidden = !titolo;
+  document.body.classList.toggle("con-titolo", !!titolo);
+  const scritta = titoloChatEl.firstElementChild;
+  if (titolo && scritta.textContent !== titolo) scritta.textContent = titolo;
+}
+titoloChatEl?.addEventListener("click", () => {
+  const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  if (!conv) return;
+  const r = titoloChatEl.getBoundingClientRect();
+  menuConv(conv, null, r.left, r.bottom + 6);
+});
+
 // In cima alla chat di un progetto: il nome del progetto, che riporta alla sua pagina.
 function aggiornaBriciola() {
   const conv = conversazioni.find((c) => c.id === conversazioneAttivaId);
+  aggiornaTitoloChat(conv);
   const p = !APP_CODE && conv?.project_id ? progettiNormali().find((x) => x.id === conv.project_id) : null;
   briciolaProgettoEl.hidden = !p;
   document.body.classList.toggle("in-progetto", !!p);
@@ -928,6 +954,15 @@ function salvaProgettiAperti() {
   localStorage.setItem("jack_progetti_aperti", JSON.stringify([...progettiAperti]));
 }
 
+// Accanto al nome, in basso: il piano di chi ne ha uno.
+window.addEventListener("jack-account", (e) => {
+  const nome = { plus: "Plus", pro: "Pro", max: "Max" }[e.detail?.piano];
+  const el = document.getElementById("piano-utente");
+  if (!el) return;
+  el.textContent = nome || "";
+  el.hidden = !nome;
+});
+
 // --- Menu di chat e progetti ---
 
 function menuConv(conv, spanTitolo, x, y) {
@@ -941,7 +976,7 @@ function menuConv(conv, spanTitolo, x, y) {
       icona: IC.pin,
       azione: () => aggiornaConv(conv, { pinned: !conv.pinned }),
     },
-    { testo: "Rinomina", icona: IC.matita, azione: () => avviaRinomina(conv, spanTitolo) },
+    { testo: "Rinomina", icona: IC.matita, azione: () => (spanTitolo && !isMobile() ? avviaRinomina(conv, spanTitolo) : rinominaConFinestra(conv)) },
     {
       testo: "Sposta in un progetto",
       icona: IC.sposta,
@@ -964,7 +999,7 @@ function menuConv(conv, spanTitolo, x, y) {
   }
   // In Jack Code niente blocco col PIN e niente «Sposta»: una sessione resta dove sono i suoi file.
   if (APP_CODE) voci.splice(2, 2);
-  mostraMenu(x, y, voci);
+  mostraMenu(x, y, voci, { titolo: titoloConv(conv) });
 }
 
 // Crea (o riusa) un link pubblico di sola lettura per questa conversazione e lo mostra.
@@ -1047,7 +1082,7 @@ function menuSposta(conv, x, y) {
     voci.push({ testo: "Fuori dai progetti", icona: IC.sposta, azione: () => aggiornaConv(conv, { project_id: null }) });
   }
   if (!voci.length) voci.push({ testo: "Nessun progetto: creane uno", icona: IC.piu, azione: creaProgetto });
-  mostraMenu(x, y, voci);
+  mostraMenu(x, y, voci, { titolo: "Sposta in un progetto" });
 }
 
 function menuProgetto(p, x, y) {
@@ -1081,7 +1116,7 @@ function menuProgetto(p, x, y) {
       pericolo: true,
       azione: () => eliminaProgetto(p, true),
     },
-  ]);
+  ], { titolo: nomeProgetto(p) });
 }
 
 async function aggiornaConv(conv, campi) {
@@ -1145,6 +1180,37 @@ async function eliminaProgetto(p, conChat) {
   }
 }
 
+// Il nome nuovo si vede subito; se il server non lo salva torna quello di prima, con il motivo.
+async function salvaNuovoTitolo(id, conv, nuovoTitolo) {
+  const attuale = conversazioni.find((c) => c.id === id) || conv;
+  if (!nuovoTitolo || nuovoTitolo === attuale.title) return true;
+  const titoloPrima = attuale.title;
+  titoliInSospeso.set(id, nuovoTitolo);
+  titoliScelti.add(id);
+  attuale.title = nuovoTitolo;
+  renderizzaConversazioni(true);
+  const r = await api(`/api/conversations/${id}`, { method: "PATCH", json: { title: nuovoTitolo } });
+  if (!r.ok) {
+    titoliInSospeso.delete(id);
+    titoliScelti.delete(id);
+    // Senza rete l'elenco non si ricarica: il nome a schermo torna quello di prima (se no sembrava cambiato).
+    const rimasta = conversazioni.find((c) => c.id === id) || attuale;
+    if (rimasta.title === nuovoTitolo) rimasta.title = titoloPrima;
+    avviso(await erroreDa(r));
+    await ricaricaElenco();
+    return false;
+  }
+  const ora = conversazioni.find((c) => c.id === id);
+  if (ora) ora.title = nuovoTitolo;
+  return true;
+}
+
+// Sul telefono (dove la tastiera coprirebbe l'elenco) e dal titolo in alto il nome si cambia in una finestrella.
+async function rinominaConFinestra(conv) {
+  const nome = await window.chiediTesto({ titolo: "Rinomina", valore: conv.title || "", ok: "Salva" });
+  if (nome && (await salvaNuovoTitolo(conv.id, conv, nome))) renderizzaConversazioni(true);
+}
+
 function avviaRinomina(conv, spanTitolo) {
   const id = conv.id;
   const input = document.createElement("input");
@@ -1168,29 +1234,7 @@ function avviaRinomina(conv, spanTitolo) {
     if (finito || (input.isConnected && document.activeElement === input)) return;
     finito = true;
     if (rinominaInCorso === rin) rinominaInCorso = null;
-    const nuovoTitolo = input.value.trim();
-    const attuale = conversazioni.find((c) => c.id === id) || conv;
-    if (nuovoTitolo && nuovoTitolo !== attuale.title) {
-      const titoloPrima = attuale.title;
-      titoliInSospeso.set(id, nuovoTitolo);
-      titoliScelti.add(id);
-      attuale.title = nuovoTitolo;
-      renderizzaConversazioni(true);
-      const r = await api(`/api/conversations/${id}`, { method: "PATCH", json: { title: nuovoTitolo } });
-      if (!r.ok) {
-        titoliInSospeso.delete(id);
-        titoliScelti.delete(id);
-        // Senza rete l'elenco non si ricarica: il nome a schermo torna quello di prima (se no sembrava cambiato).
-        const rimasta = conversazioni.find((c) => c.id === id) || attuale;
-        if (rimasta.title === nuovoTitolo) rimasta.title = titoloPrima;
-        avviso(await erroreDa(r));
-        await ricaricaElenco();
-        return;
-      }
-      const ora = conversazioni.find((c) => c.id === id);
-      if (ora) ora.title = nuovoTitolo;
-    }
-    renderizzaConversazioni(true);
+    if (await salvaNuovoTitolo(id, conv, input.value.trim())) renderizzaConversazioni(true);
   };
   input.addEventListener("blur", salva);
   input.addEventListener("keydown", (e) => {

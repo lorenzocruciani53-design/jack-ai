@@ -13,6 +13,9 @@
   --bg-input: #ffffff;
   --bg-tenue: #f3f2ef;
   --bg-sopra: #ebe9e5;
+  --bg-scelto: #ffffff; /* la voce scelta di un selettore a segmenti: sempre piu' chiara del suo fondo */
+  --bg-codice: #f8f7f4;
+  --traccia: color-mix(in srgb, var(--testo) 9%, transparent); /* il fondo di barre e misuratori, su qualsiasi sfondo */
   --testo: #1c1b19;
   --muto: #6d6a64;
   --bordo: #e7e5e0;
@@ -49,8 +52,12 @@ html[data-tema="scuro"] {
   --bg-lato: #141413;
   --bg-card: #232321;
   --bg-input: #242422;
-  --bg-tenue: #252523;
-  --bg-sopra: #2f2e2b;
+  /* Passaggio del mouse, pillole e riquadri dentro una scheda: devono staccare dalla scheda (prima erano dello
+     stesso colore e non si vedevano). */
+  --bg-tenue: #2b2a27;
+  --bg-sopra: #353430;
+  --bg-scelto: #41403b;
+  --bg-codice: #151514;
   --testo: #edece8;
   --testo-risposta: #e4e2dd;
   --muto: #a09d97;
@@ -70,6 +77,18 @@ html[data-tema="scuro"] {
    Base
    -------------------------------------------------------------------------- */
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--bordo-forte) transparent; }
+/* Col mouse: barre di scorrimento tonde e senza freccette. Nei menu si vedono solo passandoci sopra.
+   Sui telefoni restano quelle del sistema, che spariscono da sole. */
+@media (hover: hover) and (pointer: fine) {
+  @supports selector(::-webkit-scrollbar) {
+    * { scrollbar-width: auto; scrollbar-color: auto; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 99px; background: var(--bordo-forte) padding-box; }
+    ::-webkit-scrollbar-thumb:hover { background-color: var(--muto); }
+    :is(.elenco-conversazioni, .imp-menu, .sidebar-protetta):not(:hover)::-webkit-scrollbar-thumb { background-color: transparent; }
+  }
+}
 html { -webkit-tap-highlight-color: transparent; }
 /* Il pulsante nativo del sistema (soprattutto Android) non deve coprire i nostri colori. */
 button { -webkit-appearance: none; appearance: none; }
@@ -190,7 +209,8 @@ a.voce-sidebar { text-decoration: none; }
   font-size: 0.9em; color: var(--testo);
 }
 .voce-conversazione:hover { background: var(--bg-sopra); }
-.voce-conversazione.attiva { background: var(--bg-sopra); font-weight: 550; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bordo-forte) 55%, transparent); }
+.voce-conversazione.attiva { background: var(--bg-sopra); font-weight: 550; }
+.fissati > .voce-conversazione .icone-stato { display: none; }
 .titolo-conv { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voce-conversazione.bloccata .titolo-conv { color: var(--muto); font-style: italic; }
 .input-rinomina, .titolo-conv input {
@@ -233,7 +253,9 @@ a.voce-sidebar { text-decoration: none; }
 }
 .btn-utente:hover { background: var(--bg-sopra); }
 .btn-utente .icona { width: 15px; height: 15px; color: var(--muto); }
-.nome-utente { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nome-utente { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.piano-utente { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--traccia); color: var(--muto); font-size: 0.8em; font-weight: 550; }
+.btn-utente > .icona { margin-left: auto; }
 .avatar {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   width: 28px; height: 28px; border-radius: 50%; overflow: hidden;
@@ -252,7 +274,7 @@ body.modo-protetto .sidebar-nav, body.modo-protetto #elenco-conversazioni { disp
   flex: 1; padding: 6px 4px; border: none; border-radius: 8px; background: none;
   color: var(--muto); font: inherit; font-size: 0.84em; cursor: pointer;
 }
-.segmenti button.selezionato { background: var(--bg-card); color: var(--testo); font-weight: 600; box-shadow: var(--ombra-piccola); }
+.segmenti button.selezionato { background: var(--bg-scelto); color: var(--testo); font-weight: 600; box-shadow: var(--ombra-piccola); }
 
 @media (max-width: 760px) {
   /* Sul telefono il menu scorre con transform (fluido: niente ricalcolo della pagina a ogni fotogramma)
@@ -260,6 +282,7 @@ body.modo-protetto .sidebar-nav, body.modo-protetto #elenco-conversazioni { disp
   .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 10; box-shadow: var(--ombra-grande); transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1); }
   .sidebar.chiusa { margin-left: 0; transform: translateX(-100%); box-shadow: none; visibility: hidden; transition: transform 0.2s ease, visibility 0s linear 0.2s; }
   .sidebar.chiusa.anteprima { transform: none; visibility: visible; }
+  :root { --larghezza-sidebar: min(84vw, 320px); } /* piu' largo: i titoli si leggono interi */
 }
 @media (hover: none) {
   .azioni-conversazione { display: flex; }
@@ -267,6 +290,10 @@ body.modo-protetto .sidebar-nav, body.modo-protetto #elenco-conversazioni { disp
 }
 @media (pointer: coarse) {
   .btn-piu { width: 36px; height: 36px; }
+  /* Righe alte quanto un dito; i tre puntini restano discreti ma con un bersaglio comodo. */
+  .voce-sidebar, .btn-utente { min-height: 44px; }
+  .elenco-conversazioni :is(.voce-conversazione, .voce-progetto) { min-height: 42px; }
+  .elenco-conversazioni .azioni-conversazione .btn-altro { margin: -6px -8px -6px -4px; padding: 12px 10px; }
 }
 
 /* --------------------------------------------------------------------------
@@ -275,6 +302,16 @@ body.modo-protetto .sidebar-nav, body.modo-protetto #elenco-conversazioni { disp
 .area-principale { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 header { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 12px; flex-shrink: 0; }
 header .marchio { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Il titolo della chat aperta (chat-menu.js): prende il posto di «Jack», e toccandolo si apre il suo menu. */
+.titolo-chat {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 36px; padding: 0 8px; margin-left: -8px; border: none; border-radius: 10px;
+  background: none; color: var(--testo); font: inherit; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; transition: background 0.15s;
+}
+.titolo-chat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titolo-chat .icona { width: 14px; height: 14px; color: var(--muto); }
+.titolo-chat:hover { background: var(--bg-tenue); }
+body.chat-vuota .titolo-chat { display: none; }
+body.con-titolo:not(.chat-vuota) header .marchio { display: none; }
 .header-azioni { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 body.chat-vuota .header-azioni { display: none; }
 body.code-sessione.chat-vuota .header-azioni { display: flex; }

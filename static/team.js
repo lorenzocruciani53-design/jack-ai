@@ -72,6 +72,51 @@
     spunta: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   };
   const icona = (nome) => { const s = h("span", { class: "tm-ic", "aria-hidden": "true" }); s.innerHTML = ICONE[nome] || ICONE.modulo; return s; };
+  // Un disegno per ogni modulo, cosi' nel menu si trovano a colpo d'occhio (prima avevano tutti lo stesso).
+  const DISEGNI_MODULI = {
+    clienti: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-3.8 4-5.5 7.5-5.5s6.5 1.7 7.5 5.5"/>',
+    conti: '<path d="M4 4v16h16"/><path d="M7.5 14.5l3.5-4 3 2.5 5-6"/>',
+    code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5"/>',
+    impianti: '<path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/>',
+    manutenzioni: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/>',
+    rapportini: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5M9 13l2 2 4-4"/>',
+    sopralluoghi: '<path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    certificati: '<circle cx="12" cy="9" r="5.5"/><path d="M8.7 13.6L7.2 21l4.8-2.6 4.8 2.6-1.5-7.4"/>',
+    cantieri: '<path d="M7 21V3.5M3.5 21h7M3 7.5h17.5M7 3.5l12 4M7 3.5l-4 4"/><path d="M17 7.5v4M14.8 11.5h4.4v4h-4.4z"/>',
+    sal: '<path d="M4 20v-6h4v6M10 20V9h4v11M16 20V4h4v16"/>',
+    computo: '<path d="M3 15.5L15.5 3 21 8.5 8.5 21z"/><path d="M7 11.5l2 2M10.5 8l2 2M14 4.5l2 2"/>',
+    magazzino: '<path d="M12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/>',
+    listino: '<path d="M3.5 12.3V4.5a1 1 0 0 1 1-1h7.8l8 8a1.5 1.5 0 0 1 0 2.1l-6.7 6.7a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.3"/>',
+    ordini_fornitori: '<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h3l2.6 12h10.4l2-8H6.4"/>',
+    garanzie: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    vendite: '<path d="M5.5 8h13l1 12.5h-15z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/>',
+    ordini_clienti: '<path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21z"/><path d="M9 8h6M9 12h6"/>',
+    consegne: '<path d="M2.5 6H14v11H2.5zM14 10h4.5l3 3.5V17H14"/><circle cx="7" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/>',
+    veicoli: '<path d="M3 16.5v-4l2-5.3a2 2 0 0 1 1.9-1.3h10.2A2 2 0 0 1 19 7.2l2 5.3v4z"/><path d="M4 12h16"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
+    agenda: '<rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    prenotazioni: '<rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15.5l2 2 4-4"/>',
+    menu: '<path d="M5 3v5.5a2.5 2.5 0 0 0 5 0V3M7.5 11v10"/><path d="M17.5 13H14v-2.5c0-3.5 1.2-6 3.5-7.5zM17.5 13v8"/>',
+    food_cost: '<path d="M11 4a8.5 8.5 0 1 0 9 9h-9z"/><path d="M15 3.5A8.5 8.5 0 0 1 20.5 9H15z"/>',
+    haccp: '<path d="M14 14.4V5a2.5 2.5 0 0 0-5 0v9.4a4.5 4.5 0 1 0 5 0z"/><path d="M11.5 9v8"/>',
+    turni: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    abbonamenti: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
+    pratiche: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>',
+    parcelle: '<circle cx="12" cy="12" r="9"/><path d="M15.6 8.9a4.3 4.3 0 1 0 0 6.2M7.5 11h5.2M7.5 13.2h5.2"/>',
+    immobili: '<path d="M3.5 11.5L12 4l8.5 7.5"/><path d="M6 9.7V20h12V9.7M10 20v-5.5h4V20"/>',
+    polizze: '<path d="M12 3v1.5M3.5 13a8.5 8.5 0 0 1 17 0z"/><path d="M12 13v5.5a2 2 0 0 0 4 0"/>',
+    corsi: '<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.6V16c1.5 1.5 3.5 2.2 5.5 2.2s4-.7 5.5-2.2v-4.4M21.5 9.5v5"/>',
+    campi: '<path d="M12 21v-9"/><path d="M12 12c0-4-3-6.5-7.5-6.5C4.5 10 7.5 12 12 12zM12 15c0-3 2.5-5 7.5-5 0 4-3 5-7.5 5z"/>',
+    produzione: '<path d="M3 20V10l6 4v-4l6 4V5h5.5v15z"/><path d="M7 17h2M12.5 17h2"/>',
+    progetti: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M8 8v8M12 8v5M16 8v6.5"/>',
+    assistenza: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.8" y="13" width="4" height="6" rx="1.8"/><rect x="17.2" y="13" width="4" height="6" rx="1.8"/>',
+    recensioni: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+    documenti_modelli: '<path d="M8 3h8l4 4v10H8z"/><path d="M16 3v4h4M5 7v14h11"/>',
+    pazienti_agenda: '<path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  };
+  DISEGNI_MODULI.lavori_officina = DISEGNI_MODULI.manutenzioni;
+  for (const [id, disegno] of Object.entries(DISEGNI_MODULI)) ICONE["modulo-" + id] = `<svg viewBox="0 0 24 24">${disegno}</svg>`;
+  ICONE["modulo-fatture"] = ICONE.fatture;
+  ICONE["modulo-soci_quote"] = ICONE.persone;
 
   // ------------------------------------------------------------------ menu a sinistra (telefono: si apre col bottone)
   const apriMenu = (si) => { lato.classList.toggle("aperto", si); velo.hidden = !si; };
@@ -89,7 +134,7 @@
     if (lavora) menu.append(voce("chat", "Chat", "chat"));
     if (team.moduli.length) {
       menu.append(h("div", { class: "tm-menu-titolo", testo: "Moduli" }));
-      for (const m of team.moduli) menu.append(voce("modulo/" + m.id, m.nome, m.id === "fatture" ? "fatture" : "modulo"));
+      for (const m of team.moduli) menu.append(voce("modulo/" + m.id, m.nome, "modulo-" + m.id));
     }
     menu.append(h("div", { class: "tm-menu-titolo", testo: "Team" }));
     if (lavora) menu.append(voce("tavoli", "Tavoli", "tavoli"));
@@ -184,7 +229,7 @@
     const griglia = h("div", { class: "tm-griglia" });
     for (const m of team.moduli) {
       griglia.append(h("a", { class: "tm-carta", href: "#modulo/" + m.id },
-        h("div", { class: "tm-carta-titolo" }, icona(m.id === "fatture" ? "fatture" : "modulo"), h("span", { testo: m.nome })),
+        h("div", { class: "tm-carta-titolo" }, icona("modulo-" + m.id), h("span", { testo: m.nome })),
         h("p", { testo: m.descrizione }),
         m.livello === "usa" ? h("span", { class: "tm-etichetta", testo: "Lo usi" }) : null));
     }

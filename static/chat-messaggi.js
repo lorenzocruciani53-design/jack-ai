@@ -496,7 +496,7 @@ const overlayMediaApri = document.getElementById("overlay-media-apri");
 // Apre un allegato (foto, video o PDF) ingrandito sopra tutta la chat, con i pulsanti
 // per scaricarlo o aprirlo in una scheda a parte, come nelle altre app di chat.
 function apriOverlayMedia(nome, url, tipo) {
-  overlayMediaNome.textContent = nome || "";
+  overlayMediaNome.textContent = /^(media|immagine|foto|image|video)$/i.test(nome || "") ? "" : nome || ""; // un nome generico non dice niente
   overlayMediaScarica.href = url;
   overlayMediaScarica.download = nome || "";
   overlayMediaApri.onclick = () => window.open(url, "_blank", "noopener,noreferrer");
@@ -653,16 +653,28 @@ function creaBloccoFonti(fonti) {
   cont.className = "blocco-fonti";
   const etichetta = document.createElement("span");
   etichetta.className = "blocco-fonti-etichetta";
-  etichetta.textContent = fonti.length === 1 ? "Fonte:" : "Fonti:";
-  cont.appendChild(etichetta);
+  etichetta.textContent = traduciFrase(fonti.length === 1 ? "Fonte:" : "Fonti:");
+  const riga = document.createElement("div");
+  riga.className = "blocco-fonti-riga";
+  cont.append(etichetta, riga);
   fonti.forEach((f) => {
     const a = document.createElement("a");
     a.href = f.url;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
     a.className = "blocco-fonti-link";
-    a.textContent = f.titolo || f.url;
-    cont.appendChild(a);
+    let sito = "";
+    try { sito = new URL(f.url).hostname.replace(/^www\./, ""); } catch { /* indirizzo strano: resta il titolo */ }
+    const nome = document.createElement("b");
+    nome.textContent = sito || f.titolo || f.url;
+    a.appendChild(nome);
+    if (sito && f.titolo && f.titolo !== f.url) {
+      const titolo = document.createElement("span");
+      titolo.textContent = f.titolo;
+      a.title = f.titolo;
+      a.appendChild(titolo);
+    }
+    riga.appendChild(a);
   });
   return cont;
 }

@@ -9,11 +9,8 @@
 .imp-contenuto > :nth-child(n+5) { animation-delay: 0.12s; }
 @keyframes imp-sez-entra { from { opacity: 0; transform: translateY(8px); } }
 .imp-voce { position: relative; transition: background-color 0.15s, color 0.15s; }
-.imp-voce.attiva::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--accento); animation: imp-tacca 0.22s ease-out; }
-@keyframes imp-tacca { from { transform: scaleY(0.2); opacity: 0; } }
 .imp-riga.imp-tocca { transition: background-color 0.15s; }
 .imp-riga.imp-tocca:active { background: var(--bg-tenue); }
-@media (max-width: 760px) { .imp-voce.attiva::before { display: none; } }
 
 .imp-stato { flex-shrink: 0; font-size: 0.82em; color: var(--muto); }
 .imp-stato.acceso { color: var(--ok, #16a34a); font-weight: 600; }
@@ -70,9 +67,35 @@
 @keyframes imp-tendina-chiude { to { opacity: 0; transform: scale(0.97); } }
 .imp-tendina-voce { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: none; border-radius: 9px; background: none; color: var(--testo); font: inherit; font-size: 0.92em; text-align: left; cursor: pointer; }
 .imp-tendina-voce:hover, .imp-tendina-voce:focus-visible { background: var(--bg-tenue); outline: none; }
+.imp-tendina-voce[hidden] { display: none; }
+.imp-tendina-testo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-tendina-cerca {
+  position: sticky; top: 0; z-index: 1; width: 100%; margin-bottom: 4px; padding: 9px 12px; border: 1px solid var(--bordo); border-radius: 10px;
+  background: var(--bg-card); color: var(--testo); font: inherit; font-size: 0.92em; outline: none;
+}
+.imp-tendina-cerca:focus { border-color: var(--bordo-forte); }
+.imp-tendina-titolo { display: none; }
+.imp-tendina-velo { z-index: 1299; }
+@media (max-width: 760px) {
+  /* Accanto alla scritta resta solo il valore, senza un'altra cornice dentro la scheda. */
+  .imp-riga > .imp-tendina { flex: 0 1 auto; min-width: 0; max-width: 52%; gap: 4px; margin-right: -4px; padding: 8px 0 8px 8px; border: none; background: none; box-shadow: none; color: var(--muto); font-size: 0.95em; }
+  .imp-riga > .imp-tendina[aria-expanded="true"] { box-shadow: none; }
+  /* L'elenco sale dal basso, come gli altri menu */
+  .imp-tendina-lista.foglio {
+    inset: auto 0 0 0; width: auto; min-width: 0; max-width: none; max-height: 76dvh; padding: 0 10px calc(18px + env(safe-area-inset-bottom));
+    border: none; border-radius: 22px 22px 0 0; box-shadow: 0 -1px 0 var(--bordo), var(--ombra-grande); overscroll-behavior: contain; animation: foglio-sale 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  .imp-tendina-lista.foglio.via { animation: foglio-scende 0.2s ease-in forwards; }
+  .foglio .imp-tendina-titolo { display: block; position: sticky; top: 0; z-index: 2; margin: 0 -10px; padding: 22px 24px 10px; background: var(--bg-card); font-weight: 600; }
+  .foglio .imp-tendina-titolo::before { content: ""; position: absolute; top: 9px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 99px; background: var(--bordo-forte); }
+  .foglio .imp-tendina-cerca { top: 54px; padding: 11px 14px; background: var(--bg-tenue); border-color: transparent; }
+  .foglio .imp-tendina-voce { min-height: 48px; padding: 6px 14px; border-radius: 12px; font-size: 1em; }
+}
+@keyframes foglio-sale { from { transform: translateY(100%); } }
+@keyframes foglio-scende { to { transform: translateY(100%); } }
 .imp-tendina-nome { flex: 1; display: flex; flex-direction: column; gap: 1px; }
 .imp-tendina-nome small { color: var(--muto); font-size: 0.85em; }
-.imp-tendina-voce .imp-spunta { display: inline-flex; color: var(--accento); opacity: 0; }
+.imp-tendina-voce .imp-spunta { display: inline-flex; color: var(--accento); visibility: visible; opacity: 0; }
 .imp-tendina-voce .imp-spunta .icona { width: 16px; height: 16px; }
 .imp-tendina-voce.scelta .imp-spunta { opacity: 1; }
 .imp-tendina-voce.scelta { font-weight: 600; }
@@ -136,7 +159,7 @@
   background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accento) 18%, transparent), transparent 60%), var(--bg-card);
 }
 .piani-etichetta { padding: 3px 10px; border-radius: 999px; background: var(--accento-tenue); color: var(--accento); font-size: 0.76em; font-weight: 650; letter-spacing: 0.02em; }
-.piani-avanzamento { width: 100%; height: 6px; margin: 4px 0 2px; border-radius: 6px; background: var(--bg-tenue); overflow: hidden; }
+.piani-avanzamento { width: 100%; height: 6px; margin: 5px 0 3px; border-radius: 6px; background: var(--traccia); overflow: hidden; }
 .piani-avanzamento i { display: block; height: 100%; width: calc(var(--p) * 100%); border-radius: inherit; background: var(--accento); transition: width 0.6s; }
 .piani-uso { display: grid; gap: 16px; padding: 16px 16px 14px; }
 .piani-uso-voce { display: flex; flex-direction: column; gap: 4px; }
@@ -349,7 +372,7 @@ body.app-code .code-testa { display: flex; flex-direction: column; align-items: 
 .code-punto.attesa { background: var(--accento); animation: punto-attesa 1.6s ease-in-out infinite; }
 @keyframes punto-attesa { 50% { opacity: 0.35; } }
 .voce-menu.code-scelta { background: var(--bg-tenue); font-weight: 600; }
-.voce-menu .code-punto { margin: 0 3px; }
+.voce-menu .code-punto { margin: 0 5px; } /* largo quanto un'icona: i nomi restano in colonna */
 
 @media (max-width: 760px) { .code-luogo { margin-top: 8px; } }
 @media (max-width: 560px) { body.code-sessione header .marchio { display: none; } }
@@ -405,6 +428,9 @@ body.colonna-strettissima .code-pill .code-pill-sep, body.colonna-strettissima .
 @media (max-width: 560px) {
   .code-rp-testi { flex-direction: column; align-items: stretch; gap: 0; }
   .code-rp-stato { flex: none; white-space: normal; line-height: 1.3; }
+  .code-riga-pc { gap: 0; }
+  .code-riga-pc > .code-punto { margin-right: 12px; }
+  .code-riga-pc .icona-azione { min-width: 0; width: 38px; }
 }
 .code-rp-btn { flex: none; padding: 7px 13px; border: none; border-radius: 10px; background: var(--accento); color: var(--accento-testo); font: inherit; font-size: 0.85em; font-weight: 600; cursor: pointer; transition: opacity 0.15s, transform 0.12s; }
 .code-rp-btn:hover { opacity: 0.9; }

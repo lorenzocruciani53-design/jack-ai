@@ -246,7 +246,38 @@ function chiudiMenu() {
   if (!m) return;
   m.removeAttribute("id"); // per il resto del codice e' gia' chiuso: resta solo la dissolvenza
   m.classList.add("esce");
-  setTimeout(() => m.remove(), 160);
+  m._velo?.classList.add("esce");
+  setTimeout(() => { m.remove(); m._velo?.remove(); }, m._velo ? 220 : 160);
+}
+
+// Un foglio che sale dal basso (telefono) si chiude anche trascinandolo giu' col dito.
+function trascinaPerChiudere(foglio, chiudi) {
+  let da = null;
+  foglio.addEventListener("pointerdown", (e) => {
+    da = e.pointerType !== "mouse" && foglio.scrollTop <= 0 ? { y: e.clientY, quando: e.timeStamp, giu: 0, preso: false } : null;
+  });
+  foglio.addEventListener("pointermove", (e) => {
+    if (!da) return;
+    da.giu = Math.max(0, e.clientY - da.y);
+    if (!da.preso) {
+      if (da.giu < 8) return;
+      da.preso = true; // da qui e' un trascinamento: la voce sotto il dito non si preme piu'
+      try { foglio.setPointerCapture(e.pointerId); } catch { /* il dito e' gia' via */ }
+      foglio.style.transition = "none";
+    }
+    foglio.style.transform = `translateY(${da.giu}px)`;
+  });
+  const lascia = (e) => {
+    if (!da?.preso) { da = null; return; }
+    const veloce = da.giu / Math.max(1, e.timeStamp - da.quando) > 0.5;
+    const via = e.type === "pointerup" && (da.giu > foglio.offsetHeight * 0.3 || (veloce && da.giu > 24));
+    da = null;
+    foglio.style.transition = "";
+    foglio.style.transform = "";
+    if (via) chiudi();
+  };
+  foglio.addEventListener("pointerup", lascia);
+  foglio.addEventListener("pointercancel", lascia);
 }
 
 // Passando a un'altra chat i messaggi compaiono in dissolvenza invece che di scatto.
@@ -255,13 +286,22 @@ function sfumaMessaggi() {
   document.getElementById("messaggi").animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
 }
 
-function mostraMenu(x, y, voci) {
+// Menu a comparsa. Col mouse si apre dove hai premuto; sul telefono sale dal basso come un foglio, con le voci comode
+// da toccare e in cima (opz.titolo) il nome della cosa di cui si parla.
+function mostraMenu(x, y, voci, { titolo = "" } = {}) {
   chiudiMenu();
   const m = document.createElement("div");
   m.id = "menu-contestuale";
   menuPiu.hidden = true; // un menu alla volta
-  m.className = "menu-popup";
+  const foglio = isMobile();
+  m.className = "menu-popup" + (foglio ? " foglio" : "");
   m.setAttribute("role", "menu");
+  if (foglio && titolo) {
+    const t = document.createElement("div");
+    t.className = "foglio-titolo";
+    t.textContent = titolo;
+    m.appendChild(t);
+  }
   for (const v of voci) {
     if (v.separatore) {
       const hr = document.createElement("div");
@@ -283,6 +323,14 @@ function mostraMenu(x, y, voci) {
     });
     m.appendChild(b);
   }
+  if (foglio) {
+    m._velo = document.createElement("div");
+    m._velo.className = "menu-velo";
+    document.body.append(m._velo, m);
+    m.classList.toggle("scorre", m.scrollHeight > m.clientHeight + 1); // elenco lungo: il dito lo fa scorrere
+    trascinaPerChiudere(m, chiudiMenu);
+    return;
+  }
   document.body.appendChild(m);
   const r = m.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8)) + "px";
@@ -293,9 +341,18 @@ document.addEventListener("mousedown", (e) => {
   if (!e.target.closest("#menu-contestuale")) chiudiMenu();
   if (!e.target.closest("#menu-piu") && !e.target.closest("#btn-allega")) menuPiu.hidden = true;
 });
+if (isMobile()) trascinaPerChiudere(menuPiu, () => { menuPiu.hidden = true; });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     chiudiMenu();
     menuPiu.hidden = true;
+  }
+  // Le frecce della tastiera scorrono le voci del menu aperto.
+  const menu = document.getElementById("menu-contestuale");
+  if (menu && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    e.preventDefault();
+    const voci = [...menu.querySelectorAll(".voce-menu")];
+    const i = voci.indexOf(document.activeElement);
+    voci[e.key === "ArrowDown" ? (i + 1) % voci.length : (i <= 0 ? voci.length : i) - 1]?.focus();
   }
 });

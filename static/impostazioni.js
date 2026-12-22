@@ -269,7 +269,8 @@
         lista = null;
         btn.setAttribute("aria-expanded", "false");
         l.classList.add("via");
-        setTimeout(() => l.remove(), 150);
+        l._velo?.classList.add("esce");
+        setTimeout(() => { l.remove(); l._velo?.remove(); }, l._velo ? 220 : 150);
         document.removeEventListener("pointerdown", fuori, true);
         $("imp-contenuto")?.removeEventListener("scroll", chiudiLista);
       };
@@ -288,23 +289,43 @@
             type: "button", role: "option", class: "imp-tendina-voce" + (v === attuale ? " scelta" : ""), "aria-selected": String(v === attuale),
             onclick: () => scegli(v),
           }, h("span", { class: "imp-tendina-nome" }, nome, descr && h("small", {}, descr)), h("span", { class: "imp-spunta", html: IC.spunta }))));
+        // Elenchi lunghi (lingue, paesi): in cima si scrive e restano solo quelli giusti.
+        const cerca = opzioni.length > 12 && h("input", { type: "search", class: "imp-tendina-cerca", placeholder: "Cerca", "aria-label": "Cerca", autocomplete: "off", spellcheck: "false" });
+        if (cerca) {
+          const semplice = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+          cerca.addEventListener("input", () => {
+            const q = semplice(cerca.value.trim());
+            for (const v of lista.querySelectorAll(".imp-tendina-voce")) v.hidden = !!q && !semplice(v.textContent).includes(q);
+          });
+          cerca.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") { e.preventDefault(); lista.querySelector(".imp-tendina-voce:not([hidden])")?.click(); }
+          });
+          lista.prepend(cerca);
+        }
         lista.addEventListener("keydown", (e) => {
-          const voci = [...lista.querySelectorAll(".imp-tendina-voce")];
+          const voci = [...lista.querySelectorAll(".imp-tendina-voce:not([hidden])")];
           const i = voci.indexOf(document.activeElement);
           if (e.key === "Escape") { e.stopPropagation(); chiudiLista(); btn.focus(); }
-          if (e.key === "ArrowDown") { e.preventDefault(); voci[Math.min(voci.length - 1, i + 1)].focus(); }
-          if (e.key === "ArrowUp") { e.preventDefault(); voci[Math.max(0, i - 1)].focus(); }
+          if (e.key === "ArrowDown") { e.preventDefault(); voci[Math.min(voci.length - 1, i + 1)]?.focus(); }
+          if (e.key === "ArrowUp") { e.preventDefault(); (i <= 0 && cerca ? cerca : voci[Math.max(0, i - 1)])?.focus(); }
           if (e.key === "Tab") chiudiLista();
         });
-        document.body.append(lista);
-        const r = btn.getBoundingClientRect();
-        const alta = Math.min(lista.scrollHeight, 320);
-        const sotto = window.innerHeight - r.bottom > alta + 12;
-        lista.style.left = `${Math.max(8, Math.min(r.right - lista.offsetWidth, window.innerWidth - lista.offsetWidth - 8))}px`;
-        lista.style.top = `${sotto ? r.bottom + 6 : Math.max(8, r.top - alta - 6)}px`;
-        lista.classList.toggle("sopra", !sotto);
+        if (mobile.matches) { // telefono: un foglio dal basso, come gli altri menu
+          lista.classList.add("foglio");
+          lista.prepend(h("div", { class: "imp-tendina-titolo" }, etichetta));
+          lista._velo = h("div", { class: "menu-velo imp-tendina-velo" });
+          document.body.append(lista._velo, lista);
+        } else {
+          document.body.append(lista);
+          const r = btn.getBoundingClientRect();
+          const alta = Math.min(lista.scrollHeight, 320);
+          const sotto = window.innerHeight - r.bottom > alta + 12;
+          lista.style.left = `${Math.max(8, Math.min(r.right - lista.offsetWidth, window.innerWidth - lista.offsetWidth - 8))}px`;
+          lista.style.top = `${sotto ? r.bottom + 6 : Math.max(8, r.top - alta - 6)}px`;
+          lista.classList.toggle("sopra", !sotto);
+        }
         btn.setAttribute("aria-expanded", "true");
-        (lista.querySelector(".scelta") || lista.firstChild).focus({ preventScroll: true });
+        ((!mobile.matches && cerca) || lista.querySelector(".scelta") || lista.querySelector(".imp-tendina-voce")).focus({ preventScroll: true });
         lista.querySelector(".scelta")?.scrollIntoView({ block: "nearest" });
         document.addEventListener("pointerdown", fuori, true);
         $("imp-contenuto")?.addEventListener("scroll", chiudiLista, { once: true });
@@ -820,7 +841,7 @@
       messaggi.aggiorna();
     };
     el.append(
-      ui.gruppo(null, [ui.colonna(null, null, anteprima)]),
+      h("section", { class: "imp-gruppo" }, anteprima),
       ui.gruppo("Tema", [ui.colonna(null, null, tema)], "Automatico segue il chiaro o lo scuro del telefono o del computer."),
       ui.gruppo("Colori", [
         ui.colonna("Colore dell'app", "Pulsanti, link e interruttori.", app),
@@ -1014,7 +1035,7 @@
         ui.gruppo("Conversazione a voce", [interrompi, ehi],
           "Jack capisce da solo la lingua in cui parli e risponde con un ritmo naturale. Questi interruttori valgono solo su questo dispositivo."),
         h("section", { class: "imp-gruppo" }, h("h4", { class: "imp-gruppo-titolo" }, "Voce di Jack"),
-          voci.length ? h("div", { class: "imp-voci" }, rigaVoce) : h("p", { class: "imp-vuoto" }, "Voci non disponibili al momento."),
+          h("div", { class: "imp-scheda" }, voci.length ? rigaVoce : h("p", { class: "imp-vuoto" }, "Voci non disponibili al momento.")),
           h("p", { class: "imp-nota" }, "8 voci, ognuna con il suo carattere: scorrile e ognuna si presenta. Parlano qualsiasi lingua.")));
     });
   }
@@ -1406,9 +1427,11 @@
           h("span", { class: "conn-riquadro-nome" }, s.nome),
           h("span", { class: "conn-riquadro-descr" }, s.descr));
       };
+      // In ogni categoria prima quelle che si possono usare adesso, poi quelle in arrivo.
+      const pronta = (s) => Number(!!s.attivo || collegata(s));
       const sezioni = catalogo.map((g) => h("section", { class: "conn-categoria", dataset: { breve: g.breve } },
         h("h4", { class: "imp-gruppo-titolo" }, g.titolo),
-        h("div", { class: "conn-griglia" }, g.servizi.map((s) => riquadro(s, g)))));
+        h("div", { class: "conn-griglia" }, [...g.servizi].sort((a, b) => pronta(b) - pronta(a)).map((s) => riquadro(s, g)))));
       const nessuno = h("p", { class: "imp-nota conn-nessuno", hidden: true }, "Nessuna app con questo nome: prova con un connettore personalizzato qui sotto.");
       const cerca = h("input", { type: "search", class: "imp-input conn-cerca", placeholder: `Cerca fra ${quanteApp} app`, "aria-label": "Cerca un'app", value: filtro });
       const linguette = h("div", { class: "conn-linguette", role: "group", "aria-label": "Categorie" },
@@ -2629,6 +2652,11 @@
         p.funzioni && h("p", { class: "piani-in-piu" }, `Tutto quello di ${PIANI[i - 1].nome}, e in più:`),
         h("ul", {}, puntiDi(p, a.media, a.crediti, a.allegati).map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
         h("footer", {}, bottonePer(p)))));
+      // Sul telefono le carte si scorrono di lato: si parte dal tuo piano (con Gratis, da quello consigliato).
+      requestAnimationFrame(() => {
+        const prima = carte.querySelector(piano === "gratis" ? ".consigliato" : ".attuale");
+        if (prima && carte.scrollWidth > carte.clientWidth + 1) carte.scrollLeft = prima.offsetLeft - carte.offsetLeft - (carte.clientWidth - prima.offsetWidth) / 2;
+      });
 
       const cella = (v) => (v === 1 ? h("span", { class: "piani-si", html: IC.spunta, "aria-label": "Sì" })
         : v === 0 ? h("span", { class: "piani-no", "aria-label": "No" }, "–") : h("span", {}, v));
@@ -3387,14 +3415,42 @@
   let livelliStoria = 0;
   let chiusuraInCorso = false;
 
-  const vociNav = SEZIONI.map((s) => h("button", { type: "button", class: "imp-voce", dataset: { sezione: s.id }, onclick: () => mostra(s.id, true) },
+  // Il menu e' a gruppi, cosi' si trova a colpo d'occhio. Sul telefono in cima c'e' il profilo (che apre Account) e
+  // accanto a qualche voce si legge com'e' adesso: tema, voce, piano.
+  const GRUPPI_NAV = [["account"], ["aspetto", "personalizza", "voce", "chat", "memoria"], ["connettori", "team", "notifiche"], ["privacy", "abbonamento", "assistenza"]];
+  const fotoNav = h("span", { class: "imp-voce-foto", "aria-hidden": "true" });
+  const nomeNav = h("strong");
+  const emailNav = h("small");
+  const vociNav = SEZIONI.map((s) => h("button", { type: "button", class: "imp-voce" + (s.id === "account" ? " imp-voce-profilo" : ""), dataset: { sezione: s.id }, onclick: () => mostra(s.id, true) },
+    s.id === "account" && [fotoNav, h("span", { class: "imp-voce-persona" }, nomeNav, emailNav)],
     h("span", { class: "imp-voce-icona", html: IC[s.id] }),
     h("span", { class: "imp-voce-testo" }, s.titolo),
+    h("span", { class: "imp-voce-valore" }),
     h("span", { class: "imp-voce-chevron", html: IC.freccia })));
-  nav.append(...vociNav);
+  const voceNav = (id) => vociNav.find((v) => v.dataset.sezione === id);
+  const senzaGruppo = SEZIONI.map((s) => s.id).filter((id) => !GRUPPI_NAV.flat().includes(id));
+  nav.append(...[...GRUPPI_NAV, senzaGruppo].filter((g) => g.length).map((g) => h("div", { class: "imp-nav-gruppo" }, g.map(voceNav))));
+  function aggiornaNav() {
+    const d = preferenze.dati || {};
+    const a = { ...statoAccount, ...account };
+    const nome = (d.nome_preferito || d.nome_completo || a.username || "Jack").trim();
+    fotoNav.replaceChildren(d.foto_profilo ? h("img", { src: d.foto_profilo, alt: "" }) : nome[0].toUpperCase());
+    nomeNav.textContent = nome;
+    emailNav.textContent = a.email || (a.username ? "@" + a.username : "");
+    const voci = ultime.get("/api/voce/voci")?.dati?.voci || [];
+    const valori = {
+      aspetto: { auto: "Automatico", chiaro: "Chiaro", scuro: "Scuro" }[aspetto.tema],
+      voce: (voci.find((v) => v.id === d.voce) || voci[0])?.nome,
+      abbonamento: PIANI.find((p) => p.id === a.piano)?.nome,
+    };
+    for (const [id, valore] of Object.entries(valori)) voceNav(id).querySelector(".imp-voce-valore").textContent = valore || "";
+  }
   // «Gestione» si vede solo a chi gestisce Jack (il server comunque risponde solo a loro).
   const vociSoloGestori = vociNav.filter((v) => SEZIONI.find((x) => x.id === v.dataset.sezione)?.soloGestori);
-  const aggiornaVociGestori = () => { for (const v of vociSoloGestori) v.hidden = !(account.amministratore || statoAccount.amministratore); };
+  const aggiornaVociGestori = () => {
+    for (const v of vociSoloGestori) v.hidden = !(account.amministratore || statoAccount.amministratore);
+    for (const g of nav.children) g.hidden = [...g.children].every((v) => v.hidden);
+  };
   aggiornaVociGestori();
 
   function mostra(id, daUtente, forza) {
@@ -3431,7 +3487,8 @@
     aspetto = caricaAspetto();
     radice.hidden = false;
     aggiornaVociGestori();
-    caricaAccount().then(aggiornaVociGestori);
+    aggiornaNav();
+    caricaAccount().then(() => { aggiornaVociGestori(); aggiornaNav(); });
     document.body.classList.add("imp-aperte");
     radice.classList.remove("in-pagina");
     spingiStoria();
@@ -3447,9 +3504,9 @@
     const finestra = radice.querySelector(".imp-finestra");
     finestra.tabIndex = -1;
     finestra.focus({ preventScroll: true });
-    preferenze.aggiorna();
+    preferenze.aggiorna().then(aggiornaNav);
     leggi("/api/memoria");
-    leggi("/api/voce/voci");
+    leggi("/api/voce/voci").then(aggiornaNav);
   }
 
   function chiudiDavvero() {
@@ -3470,7 +3527,7 @@
     if (radice.hidden) return;
     if (chiusuraInCorso) return chiudiDavvero();
     livelliStoria = Math.max(0, livelliStoria - 1);
-    if (mobile.matches && radice.classList.contains("in-pagina") && livelliStoria > 0) { radice.classList.remove("in-pagina"); return; }
+    if (mobile.matches && radice.classList.contains("in-pagina") && livelliStoria > 0) { radice.classList.remove("in-pagina"); aggiornaNav(); return; }
     chiudiDavvero();
   });
 

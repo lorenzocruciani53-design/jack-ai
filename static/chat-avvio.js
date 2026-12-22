@@ -20,6 +20,7 @@ function chiudiCerca() {
   cercaSeq++;
 }
 btnCerca.addEventListener("click", apriCerca);
+document.getElementById("cerca-indietro")?.addEventListener("click", chiudiCerca); // sul telefono la ricerca e' a tutto schermo
 overlayCerca.addEventListener("mousedown", (e) => {
   if (e.target === overlayCerca) chiudiCerca();
 });
@@ -32,18 +33,36 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-function vocePerRisultato(titolo, estratto, azione) {
+// Il testo con le parole cercate in evidenza (nodi di testo, mai HTML).
+function conParolaTrovata(el, testo, q) {
+  const dove = q ? testo.toLowerCase().indexOf(q) : -1;
+  if (dove < 0) { el.textContent = testo; return; }
+  const m = document.createElement("mark");
+  m.textContent = testo.slice(dove, dove + q.length);
+  el.append(testo.slice(0, dove), m, testo.slice(dove + q.length));
+}
+
+function vocePerRisultato(titolo, estratto, azione, { q = "", quando = "" } = {}) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "cerca-voce";
+  const riga = document.createElement("span");
+  riga.className = "cerca-riga";
   const t = document.createElement("span");
   t.className = "cerca-titolo";
-  t.textContent = titolo;
-  b.appendChild(t);
+  conParolaTrovata(t, titolo, q);
+  riga.appendChild(t);
+  if (quando) {
+    const d = document.createElement("span");
+    d.className = "cerca-quando";
+    d.textContent = quando;
+    riga.appendChild(d);
+  }
+  b.appendChild(riga);
   if (estratto) {
     const x = document.createElement("span");
     x.className = "cerca-estratto";
-    x.textContent = estratto;
+    conParolaTrovata(x, estratto, q);
     b.appendChild(x);
   }
   b.addEventListener("click", () => {
@@ -70,14 +89,18 @@ function mostraRisultatiCerca(q, dalServer) {
   };
   gruppo(
     qMin ? "Chat" : "Recenti",
-    nelTitolo.slice(0, qMin ? 12 : 8).map((c) => vocePerRisultato(c.title || "Nuova chat", "", () => apriDaElenco(c)))
+    nelTitolo.slice(0, qMin ? 12 : 8).map((c) => vocePerRisultato(c.title || "Nuova chat", "", () => apriDaElenco(c), { q: qMin, quando: quandoAggiornato(c.updated_at) }))
   );
+  if (qMin && !APP_CODE) {
+    gruppo("Progetti", progettiNormali().filter((p) => (p.name || "").toLowerCase().includes(qMin)).slice(0, 5)
+      .map((p) => vocePerRisultato(p.name, "", () => apriPaginaProgetti(p.id), { q: qMin })));
+  }
   const giaMostrate = new Set(nelTitolo.slice(0, 12).map((c) => c.id));
   gruppo(
     "Nei messaggi",
     dalServer
       .filter((r) => !giaMostrate.has(r.id))
-      .map((r) => vocePerRisultato(r.titolo, r.estratto, () => apriConversazione(r.id)))
+      .map((r) => vocePerRisultato(r.titolo, r.estratto, () => apriConversazione(r.id), { q: qMin, quando: quandoAggiornato(conversazioni.find((c) => c.id === r.id)?.updated_at) }))
   );
   if (!cercaRisultati.children.length) {
     const v = document.createElement("div");
@@ -446,6 +469,9 @@ if ("serviceWorker" in navigator) {
     { aperto: () => visibile("pagina-progetti") && !(isMobile() && !perId("sidebar").classList.contains("chiusa")), chiudi: () => indietroProgetti() },
     { aperto: () => isMobile() && !perId("sidebar").classList.contains("chiusa"), chiudi: () => chiudiSidebar() },
   ];
+  // Pagina ricaricata con le Impostazioni o un riquadro aperti: nella cronologia resta il loro segno ma loro non ci sono
+  // piu', e Indietro smetteva di chiudere i menu.
+  if (history.state?.jackImpostazioni || history.state?.jackRiquadro) history.replaceState(null, "");
   let guardia = false; // abbiamo aggiunto un passo alla cronologia da "consumare" con Indietro
   let tornando = false;
   let timer = null;

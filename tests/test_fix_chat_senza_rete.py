@@ -286,7 +286,7 @@ ver(ordine(progetto, "const prima = { progetti, conversazioni: conversazioni.map
 archivia = blocco("chat-menu.js", "async function archiviaConversazione(") or ""
 ver(ordine(archivia, "const eraFissata = conv.pinned;", "if (!r.ok) {", "conv.archived = !archivia;", "conv.pinned = eraFissata;", "avviso(await erroreDa(r));", "return false;"),
     "archivia non riuscito: la chat torna dov'era (anche fissata in cima)")
-rinomina = blocco("chat-menu.js", "function avviaRinomina(") or ""
+rinomina = blocco("chat-menu.js", "async function salvaNuovoTitolo(") or ""
 ver(ordine(rinomina, "const titoloPrima = attuale.title;", "attuale.title = nuovoTitolo;", "if (!r.ok) {", "if (rimasta.title === nuovoTitolo) rimasta.title = titoloPrima;", "avviso(await erroreDa(r));"),
     "rinomina non riuscita: a schermo torna il nome di prima")
 elimina = blocco("chat-menu.js", "async function eliminaConversazione(") or ""
