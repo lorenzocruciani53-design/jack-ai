@@ -80,7 +80,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
     </application>
 </manifest>
 """
-def prova_android(con_firma: bool) -> tuple[str, str, dict, str]:
+def prova_android(con_firma: bool, a_casa: bool = False) -> tuple[str, str, dict, str]:
     with tempfile.TemporaryDirectory() as tmp:
         tmp = _pl.Path(tmp)
         shutil.copytree(RADICE / "mobile" / "android-extra", tmp / "mobile" / "android-extra")
@@ -96,6 +96,9 @@ def prova_android(con_firma: bool) -> tuple[str, str, dict, str]:
                                                                  encoding="utf-8")
         ambiente = {**os.environ, "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"}
         ambiente.pop("JACK_FIRMA", None)
+        ambiente.pop("JACK_FIRMA_A_CASA", None)
+        if a_casa:
+            ambiente["JACK_FIRMA_A_CASA"] = "1"
         if con_firma:
             (tmp / "k.p12").write_bytes(b"x")
             ambiente.update(JACK_FIRMA=str(tmp / "k.p12"), JACK_FIRMA_PASSWORD="segreta")
@@ -120,6 +123,10 @@ try:
     manifest2, gradle2, versione2, plugin2 = prova_android(False)
     chk("senza chiave: firma di prova", "signingConfigs" not in gradle2 and versione2["firma"] == "prova"
         and 'FIRMA_APP = "prova"' in plugin2, versione2)
+    # Senza segreti su GitHub la firma si mette sul PC di Lorenzo (scripts/firma_android.py, 22/12/2026).
+    _m3, gradle3, versione3, plugin3 = prova_android(False, a_casa=True)
+    chk("da firmare a casa: niente chiave nel gradle, ma l'app sa di avere la firma di Jack", "signingConfigs" not in gradle3
+        and versione3["firma"] == "jack" and 'FIRMA_APP = "jack"' in plugin3, versione3)
 except Exception as e:  # noqa: BLE001
     chk("prepara_android", False, repr(e))
 sorgente = (RADICE / "mobile" / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8")
@@ -129,6 +136,14 @@ chk("controlla pacchetto e firma", "getPackageArchiveInfo" in sorgente and "Arra
 flusso = (RADICE / ".github" / "workflows" / "build-android.yml").read_text(encoding="utf-8")
 chk("CI: firma dai segreti e versione pubblicata", "secrets.ANDROID_FIRMA" in flusso and "mobile/versione-android.json" in flusso
     and "mobile/Jack.apk" in flusso and "assembleRelease" in flusso)
+chk("CI senza segreti: non sostituisce mai Jack.apk con uno non firmato", "app-release-unsigned.apk ../Jack-da-firmare.apk" in flusso
+    and "assembleDebug" not in flusso and "if: env.JACK_FIRMA_A_CASA != '1'" in flusso)
+casa = (RADICE / "scripts" / "firma_android.py").read_text(encoding="utf-8")
+controllo = (RADICE / ".github" / "workflows" / "pubblica-android-firmata.yml").read_text(encoding="utf-8")
+impronta = re.search(r'IMPRONTA = "([0-9a-f]{64})"', casa).group(1)
+chk("si pubblica solo un'app con la firma di Jack", f"SHA-256 digest: {impronta}" in controllo and "! grep -q" in controllo)
+chk("la chiave non va mai su GitHub", "Jack-chiavi" in casa and not any(x in casa.split("def pubblica")[1] for x in (".p12", "password", "CHIAVI"))
+    and '"android-firmata"' in casa and "refs/heads/main" not in casa.split("def pubblica")[1].split("def main")[0])
 
 # ---- Jack per Mac (desktop/jack_windows.py con le parti del Mac)
 sys.path.insert(0, str(RADICE / "desktop"))

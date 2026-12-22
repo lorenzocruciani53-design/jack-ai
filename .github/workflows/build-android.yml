@@ -56,7 +56,10 @@ jobs:
             echo "JACK_FIRMA_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
             echo "Firma di Jack pronta"
           else
-            echo "Nessuna chiave nei segreti: firma di prova"
+            # Senza segreti l'app esce non firmata e la firma si mette sul PC di Lorenzo (scripts/firma_android.py):
+            # prima usciva con una firma di prova diversa ogni volta, e ogni versione voleva «disinstalla e reinstalla».
+            echo "JACK_FIRMA_A_CASA=1" >> "$GITHUB_ENV"
+            echo "Nessuna chiave nei segreti: l'app si firma a casa"
           fi
 
       - name: Icone di Jack, aggiornamento con un tocco e firma
@@ -70,18 +73,20 @@ jobs:
           if [ -n "$JACK_FIRMA" ]; then
             ./gradlew assembleRelease
             cp app/build/outputs/apk/release/app-release.apk ../Jack.apk
+            cp ../Jack.apk ../app-debug.apk  # il nome di prima, per i link gia' in giro
           else
-            ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk ../Jack.apk
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release-unsigned.apk ../Jack-da-firmare.apk
+            cp ../versione-android.json ../versione-da-firmare.json
           fi
-          cp ../Jack.apk ../app-debug.apk  # il nome di prima, per i link gia' in giro
 
       # Prova minima prima di pubblicare: l'APK c'e', si apre come pacchetto, non e' rovinato e ha dentro l'app.
       - name: Prova minima (l'APK e' un pacchetto vero)
         run: |
           python3 - <<'PY'
-          import zipfile
-          with zipfile.ZipFile("mobile/Jack.apk") as z:
+          import os, zipfile
+          nome = "mobile/Jack.apk" if os.path.exists("mobile/Jack.apk") else "mobile/Jack-da-firmare.apk"
+          with zipfile.ZipFile(nome) as z:
               nomi = z.namelist()
               assert "AndroidManifest.xml" in nomi, "APK senza manifesto"
               assert any(n.startswith("classes") and n.endswith(".dex") for n in nomi), "APK senza programma"
@@ -90,7 +95,17 @@ jobs:
           PY
 
       # L'azione che pubblica e' fissata alla versione esatta (v2.6.2): per cambiarla si cambia questa riga.
+      - name: Mette da parte l'app da firmare a casa (Jack.apk resta quella di prima)
+        if: env.JACK_FIRMA_A_CASA == '1'
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          tag_name: jack-android
+          files: |
+            mobile/Jack-da-firmare.apk
+            mobile/versione-da-firmare.json
+
       - name: Pubblica APK come release scaricabile
+        if: env.JACK_FIRMA_A_CASA != '1'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           tag_name: jack-android

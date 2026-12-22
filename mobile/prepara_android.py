@@ -3,8 +3,8 @@
 - icona di Jack (atomo) al posto di quella predefinita di Capacitor;
 - un'icona Home per ognuna di quelle in static/icons/app (activity-alias, una sola accesa);
 - il plugin IconaApp, che le cambia su richiesta dalle Impostazioni e aggiorna l'app con un tocco;
-- la firma fissa di Jack (se la CI ha la chiave: JACK_FIRMA e JACK_FIRMA_PASSWORD), cosi' ogni APK nuovo
-  si installa sopra quello vecchio invece di chiedere di disinstallarlo;
+- la firma fissa di Jack (se la CI ha la chiave: JACK_FIRMA e JACK_FIRMA_PASSWORD; se no la si mette a casa, vedi
+  scripts/firma_android.py), cosi' ogni APK nuovo si installa sopra quello vecchio invece di chiedere di disinstallarlo;
 - versione-android.json, che la CI pubblica accanto all'APK: il sito lo legge per proporre «Aggiorna»;
 - le notifiche ad app chiusa (Firebase) e «Jack ti chiama» come una chiamata vera (JackMessaggi.java):
   servono mobile/android-extra/google-services.json (dal progetto Firebase di Jack); senza, l'app si compila
@@ -291,12 +291,18 @@ def firma() -> bool:
     return True
 
 
+def firma_a_casa() -> bool:
+    """Senza la chiave nei segreti l'app esce non firmata e riceve la firma fissa sul PC di Lorenzo
+    (scripts/firma_android.py): per chi la installa e' gia' un'app con la firma di Jack."""
+    return os.environ.get("JACK_FIRMA_A_CASA") == "1"
+
+
 def main() -> None:
     ids = icone()
     versione = versione_icone()
     scrivi_mipmap(ids)
     patch_manifest(ids, versione)
-    firmata = firma()
+    firmata = firma() or firma_a_casa()
     notifiche = firebase()
     aggiungi_plugin(versione, firmata)
     (MOBILE / "versione-android.json").write_text(
