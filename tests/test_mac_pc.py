@@ -127,7 +127,7 @@ mac._comando = _comando
 mac.SU_MAC = True
 mano.WINDOWS = False          # niente orologio e cursore di Windows
 pc_schermo.WINDOWS = False
-pc_schermo._GEO.update(t=time.time() + 10**9, v=(0, 0, 1440, 900))  # uno schermo da 1440 punti (Jack vede 1280)
+pc_schermo._GEO.update(t=time.time() + 10**9, v=[(0, 0, 1440, 900)])  # uno schermo da 1440 punti (Jack vede 1280)
 _dormi = time.sleep
 time.sleep = lambda s: None   # le attese tra un passo e l'altro non servono qui
 
@@ -259,7 +259,7 @@ try:
     # ------------------------------------------------------------ schermo (Retina) e permessi
     from PIL import Image
     vero_cattura = pc_schermo._cattura
-    pc_schermo._cattura = lambda: (Image.new("RGB", (2880, 1800)), (0, 0, 1440, 900))
+    pc_schermo._cattura = lambda *_: (Image.new("RGB", (2880, 1800)), (0, 0, 1440, 900))
     r = pc_schermo.esegui("schermo_guarda", {})
     chk("Retina: Jack vede 1280 di larghezza (come le sue coordinate)", r.get("ok") and r.get("larghezza") == 1280
         and r.get("altezza") == 800, {k: v for k, v in r.items() if k != "immagine"})

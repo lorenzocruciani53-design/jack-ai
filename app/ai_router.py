@@ -791,11 +791,23 @@ _DETTAGLIO_DISEGNO = {"type": "string", "enum": ["alto", "medio", "basso", "mass
                                      "l'utente lo chiede (massimo dettaglio, ogni particolare...); medio e basso = piu' "
                                      "veloce, piu' a macchie, SOLO se vuole fare in fretta. NON chiedere mai "
                                      "all'utente quale dettaglio vuole: se non lo dice, alto, e parti subito."}
+_QUALE_SCHERMO = {"type": "integer", "description": "facoltativo, solo se il PC ha piu' schermi: 1 = il principale, 2, 3... "
+                  "Senza: quello dove c'e' la finestra in primo piano"}
 TOOLS_SCHERMO = [
     _strumento("pc_guarda_schermo", "Guarda lo schermo del PC: una foto descritta da un altro modello, con le finestre "
                "aperte e i pulsanti con le coordinate [x,y] da usare con pc_clicca (NON con pc_clicca_elemento). E' "
-               "LENTA (circa 20 secondi): serve solo quando gli elenchi di pc_elementi non bastano (giochi, immagini, "
-               "finestre che non si lasciano leggere).", {"spiegazione": _SPIEGA}, []),
+               "LENTA (circa 20 secondi): serve solo per cio' che non e' scritto (icone, immagini, figure, giochi), quando "
+               "pc_elementi e pc_leggi_schermo non bastano.",
+               {"domanda": {"type": "string", "description": "cosa vuoi sapere di preciso (es. «di che colore e' il semaforo?», "
+                            "«dov'e' la regina bianca?»): la risposta arriva prima ed e' piu' precisa"},
+                "zona": {"type": "string", "description": "facoltativo: guarda da vicino solo un pezzo, «x,y,larghezza,altezza» "
+                         "con le coordinate dell'ultima foto"},
+                "schermo": _QUALE_SCHERMO, "spiegazione": _SPIEGA}, []),
+    _strumento("pc_leggi_schermo", "VELOCE (circa un secondo): legge le SCRITTE che si vedono nella finestra davanti, con il punto "
+               "esatto [x,y] da usare con pc_clicca. Per cio' che pc_elementi non vede: i messaggi dentro una chat, PDF, "
+               "immagini, giochi, video, programmi che non si lasciano leggere. Non vede icone e figure.",
+               {"cerca": {"type": "string", "description": "facoltativo: solo le scritte che contengono questo testo"},
+                "schermo": _QUALE_SCHERMO, "spiegazione": _SPIEGA}, []),
     _strumento("pc_elementi", "VELOCE (meno di un secondo) ed esatto: legge pulsanti, campi (con quello che contengono), "
                "schede, link e testi VERI della finestra in primo piano, numerati, e dove sta il cursore. Le azioni ti "
                "rimandano gia' questo elenco aggiornato: chiamalo con «cerca» quando quello che ti serve non c'e', o "
@@ -900,11 +912,24 @@ TOOLS_SCHERMO = [
                "che usa da solo quelli gia' aperti.",
                {"porta_davanti": {"type": "string", "description": "facoltativo: parte del titolo della finestra"},
                 "spiegazione": _SPIEGA}, []),
+    _strumento("pc_finestra_leggi", "Legge pulsanti e campi di UNA finestra anche se sta dietro, senza portarla davanti e senza "
+               "toccare il mouse: l'utente continua a usare il PC. Solo Windows.",
+               {"finestra": {"type": "string", "description": "parte del titolo, come lo da' pc_finestre"},
+                "cerca": {"type": "string", "description": "facoltativo: solo quelli che contengono questo testo"}}, ["finestra"]),
+    _strumento("pc_finestra_usa", "Preme un pulsante di quella finestra, o riempie un campo (con «testo»), SENZA mouse e tastiera e "
+               "senza portarla davanti. Usalo quando l'utente sta lavorando al PC o chiede di fare «senza disturbare», «in "
+               "sottofondo». Prima pc_finestra_leggi. Se il programma non lo permette lo dice: allora pc_finestre e gli altri "
+               "strumenti. Non manda messaggi e non paga.",
+               {"finestra": {"type": "string", "description": "la stessa di pc_finestra_leggi"},
+                "numero": {"type": "integer"}, "nome": {"type": "string", "description": "come nell'elenco"},
+                "testo": {"type": "string", "description": "per i campi: cosa scrivere"},
+                "sostituisci": {"type": "boolean", "description": "cancella prima quello che c'e' nel campo"},
+                "spiegazione": _SPIEGA}, ["finestra", "numero", "nome"]),
     _strumento("pc_foto_schermo", "MANDA all'utente, in chat, la foto dello schermo del PC com'e' adesso (istantaneo): "
                "quando vuole VEDERE qualcosa che sta sul PC («mandamelo», «fammelo vedere», «mostrami il disegno», "
                "«com'e' venuto?», «fammi vedere lo schermo»), anche se e' fuori casa. Non dirgli mai di trascinare, "
                "salvare o fotografare lui, e non rifare il lavoro per mostrarlo: usa questo.",
-               {"spiegazione": _SPIEGA}, []),
+               {"schermo": _QUALE_SCHERMO, "spiegazione": _SPIEGA}, []),
 ]
 # Il browser di Jack (app/pc_browser.py): una finestra sua sul PC, comandata da dentro, SENZA il mouse vero.
 _MANO_BROWSER = {"type": "integer", "description": "quale mano (1, 2, 3...): ogni mano ha la sua finestra e la sua "
@@ -950,7 +975,8 @@ TOOLS_BROWSER = [
 _NOMI_BROWSER = {t["function"]["name"] for t in TOOLS_BROWSER}
 TOOLS_SCHERMO += TOOLS_BROWSER
 _NOMI_SCHERMO = {t["function"]["name"] for t in TOOLS_SCHERMO}
-_AZIONI_SCHERMO = {**{n: n.replace("pc_browser_", "browser_") for n in _NOMI_BROWSER},"pc_guarda_schermo": "schermo_guarda", "pc_elementi": "schermo_elementi",
+_AZIONI_SCHERMO = {**{n: n.replace("pc_browser_", "browser_") for n in _NOMI_BROWSER},"pc_guarda_schermo": "schermo_guarda", "pc_leggi_schermo": "schermo_testo", "pc_finestra_leggi": "schermo_finestra_leggi",
+                   "pc_finestra_usa": "schermo_finestra_usa", "pc_elementi": "schermo_elementi",
                    "pc_clicca_elemento": "schermo_clicca_elemento", "pc_clicca": "schermo_clicca",
                    "pc_scrivi_testo": "schermo_scrivi_testo", "pc_premi_tasti": "schermo_premi_tasti",
                    "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre",
@@ -1018,12 +1044,17 @@ _SCRIVONO_PC = {"scrivi_file": "Crea o riscrive", "modifica_file": "Modifica", "
                 "ripristina_file": "Ripristina"}
 _SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_progetto": "Modifica",
                     "elimina_file_progetto": "Elimina"}
-_SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_elementi", "pc_finestre", "pc_foto_schermo", "pc_browser_elementi",
+_SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_leggi_schermo", "pc_finestra_leggi", "pc_elementi", "pc_finestre", "pc_foto_schermo", "pc_browser_elementi",
                   "pc_browser_leggi"}
 _COSE_SISTEMA = {"luminosita": "Luminosita'", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
-# Sessioni in cui Jack sta usando uno schermo adesso: lo Stop in chat ferma anche la cornice sul PC.
-SCHERMI_IN_USO: dict[str, tuple[str, str]] = {}   # utente -> (pc, conversazione)
+# Gli schermi che Jack sta usando adesso: utente -> chat -> {pc: come dire al PC di che chat si tratta}. A fine risposta o
+# con Stop il PC lo sa, e lo Stop di una chat non ferma le altre.
+SCHERMI_IN_USO: dict[str, dict[str, dict[str, dict]]] = {}
+# Mouse e tastiera di un PC sono uno solo: se li sta usando un'altra chat si aspetta il turno (turno_schermo.py, sul PC).
+ATTESA_SCHERMO = 150       # secondi in tutto per un gesto: aspettare il turno, che l'utente lasci il mouse, farlo
+_PER_IL_GESTO = 30         # di quelli, quanti restano per farlo: il PC non comincia quando qui si e' gia' smesso di aspettare
+_DIRE_CHI_CE = 2           # dopo tanti secondi l'utente legge chi sta usando il mouse
 # Le ultime foto mandate in una chat di Jack Code (solo in memoria, per un'ora): «disegnala» puo' arrivare
 # nel messaggio dopo quello con la foto.
 _FOTO_CHAT: dict[tuple[str, str], tuple[float, list[str]]] = {}
@@ -1121,8 +1152,8 @@ comandi li'. Lavori come un bravo sviluppatore: capisci prima, poi cambi il mini
 - Usare il computer (strumenti pc_*): puoi guardare lo schermo e usare mouse e tastiera come una persona, per
   cose che i file e i comandi non fanno (aprire un programma e usarlo, compilare un modulo, provare l'app che
   hai fatto, impostazioni). Il permesso dipende dalla modalita'; su Windows compare una cornice con i tuoi
-  passaggi e un pulsante per fermarti (sul Mac no: l'utente ti ferma con lo Stop in chat). Prima guarda (pc_elementi, istantaneo; pc_guarda_schermo solo se
-  serve: e' lento), poi agisci, poi ricontrolla. Metti sempre «spiegazione». Se uno strumento risponde FERMATO, fermati subito e dillo. Mai
+  passaggi e un pulsante per fermarti (sul Mac no: l'utente ti ferma con lo Stop in chat). Prima guarda (pc_elementi, istantaneo; pc_leggi_schermo per
+  le scritte che non elenca; pc_guarda_schermo solo per icone e figure: e' lento), poi agisci, poi ricontrolla. Metti sempre «spiegazione». Se uno strumento risponde FERMATO, fermati subito e dillo. Mai
   password, pagamenti o acquisti: se servono, chiedi all'utente di farli lui. Per i file usa gli strumenti
   dei file, non la tastiera.
 - Per cercare e leggere sui siti (documentazione, prezzi, confronti, moduli) usa il tuo browser (pc_browser_*):
@@ -1326,6 +1357,13 @@ se un file l'hanno cambiato anche altre chat. Sui PC serve Jack aggiornato (si a
 FORMA E RIGENERA (22/12): ogni tipo di domanda ha la sua forma, sempre uguale: i conti cominciano dal risultato, i consigli dalla
 scelta, mail messaggi e traduzioni lunghe arrivano in un riquadro con «Copia». Se una risposta non convince, «Rigenera» (sotto
 la risposta) la fa riscrivere da capo a un altro cervello. Chi vuole un'altra forma lo dice («in una tabella», «in due righe»).
+
+USARE IL PC, MEGLIO (22/12): piu' chat possono usare lo stesso PC senza rubarsi il mouse: ognuna aspetta il suo turno, lo dice
+(«Aspetto che la chat … finisca col mouse») e ritrova la sua finestra com'era; Stop ferma solo la chat dove lo si preme. Le
+scritte sullo schermo si leggono in un secondo (messaggi, PDF, giochi). Con due monitor Jack guarda quello dove c'e' la
+finestra, o quello chiesto. Su Windows puo' usare molti programmi senza mouse, anche dietro, mentre l'utente lavora: non
+tutti lo permettono, e allora lo dice. Le finestre aperte come amministratore Windows non gliele lascia toccare: le usa solo
+l'utente. Serve Jack aggiornato sul PC (si aggiorna da solo quando si riapre).
 
 SCHERMO (22/12): dentro una chat, in alto, c'e' il suo titolo (sul computer si vede col menu laterale chiuso): toccandolo
 si rinomina, si fissa in alto, si sposta in un progetto, si blocca col PIN, si scarica, si condivide, si archivia o si
@@ -2188,6 +2226,8 @@ _IN_LAVORO: contextvars.ContextVar = contextvars.ContextVar("jack_in_lavoro", de
 # Il numero della mano, dentro una mano della squadra (squadra.py): risposte rapide, niente ragionamento profondo,
 # niente lavori o altre squadre a catena. 0 fuori dalla squadra.
 _MANO: contextvars.ContextVar = contextvars.ContextVar("jack_mano", default=0)
+# Le (utente, chat) che in questa risposta hanno usato lo schermo di un PC (vedi _lascia_lo_schermo).
+_SCHERMI_USATI: contextvars.ContextVar = contextvars.ContextVar("jack_schermi_usati", default=None)
 # Quanto pensare prima di rispondere: "spento" (veloce), "medio" (domande difficili e codice in chat:
 # qualcuno aspetta) o "alto" (lavori in sottofondo: nessuno aspetta, conta solo la qualita').
 _PENSIERO: contextvars.ContextVar = contextvars.ContextVar("jack_pensiero", default="spento")
@@ -2426,7 +2466,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             if argomenti.get("spiegazione"):
                 detta = corto(argomenti["spiegazione"], 70)
                 return detta[:1].upper() + detta[1:]
-            return {"pc_guarda_schermo": "Guardo lo schermo", "pc_elementi": "Leggo i pulsanti della finestra",
+            return {"pc_guarda_schermo": "Guardo lo schermo", "pc_leggi_schermo": "Leggo lo schermo",
+                    "pc_finestra_leggi": "Leggo la finestra", "pc_finestra_usa": "Uso il programma senza mouse", "pc_elementi": "Leggo i pulsanti della finestra",
                     "pc_clicca_elemento": f"Clicco «{corto(argomenti.get('nome'), 40)}»", "pc_clicca": "Clicco sullo schermo",
                     "pc_scrivi_testo": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_premi_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_scorri": "Scorro",
@@ -2624,6 +2665,25 @@ def _con_tetto_di_tempo(risposta):
         finally:
             _TEMPO.reset(segno)
     return con_tetto
+
+
+def _lascia_lo_schermo(risposta):
+    """Comunque finisca una risposta (scritta, fermata, andata in errore), il PC che stava usando lo sa: la cornice se ne va
+    e il mouse passa alla chat che aspetta. Prima, dopo un errore, restava occupato un altro minuto."""
+    @functools.wraps(risposta)
+    async def con_schermo(*args, **kwargs):
+        usati: set[tuple[str, str]] = set()
+        segno, fermata = _SCHERMI_USATI.set(usati), False
+        try:
+            return await risposta(*args, **kwargs)
+        except asyncio.CancelledError:
+            fermata = True
+            raise
+        finally:
+            _SCHERMI_USATI.reset(segno)
+            for utente, chat in usati:
+                asyncio.create_task(fine_schermo(utente, chat, fermato=fermata))
+    return con_schermo
 
 
 async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPENROUTER_URL) -> dict:
@@ -3725,7 +3785,7 @@ def _app_collegate(username: str) -> list[dict]:
 
 
 async def _comando_diretto(chiesto: str, username: str, conv_id: str, luogo_pc: dict | None, prefs: dict, modo: str,
-                           vocale: bool, chieste_pc: frozenset) -> tuple[dict | None, str]:
+                           vocale: bool, chieste_pc: frozenset, chi: insieme.Chi | None = None) -> tuple[dict | None, str]:
     """Un comando semplice sul PC («chiudi WhatsApp», «volume al 30», «scrivi a Mamma: arrivo»; azioni_pc.veloce) fatto subito,
     senza modello: niente attese, e la risposta la scrive il codice guardando com'e' andata (22/12/2026). Ritorna la risposta
     pronta, oppure None e quello che si e' gia' provato, da dire al modello. Permessi, conferme e ricevute sono quelli di
@@ -3736,7 +3796,7 @@ async def _comando_diretto(chiesto: str, username: str, conv_id: str, luogo_pc: 
         return None, ""
     if vocale and (comando["fa"] == "messaggio" or modo not in ("auto", "ignora")):
         return None, ""  # a voce la scheda da confermare non si vede: Jack resterebbe ad aspettare un tocco
-    stato = {"messages": [], "media": [], "username": username, "conv_id": conv_id, "user_message": chiesto, "prefs": prefs,
+    stato = {"messages": [], "media": [], "username": username, "conv_id": conv_id, "chi": chi, "user_message": chiesto, "prefs": prefs,
              "luogo_pc": luogo_pc, "modo": modo, "pc_utente": await asyncio.to_thread(_pc_dell_utente, username),
              "nomi_attivi": _NOMI_PC_TUTTI, "quaderno": ragionamento.Quaderno(chiesto), "vocale": vocale,
              "chieste": cose_chieste(chiesto), "chieste_pc": chieste_pc or azioni_pc.chiede(chiesto)}
@@ -3756,8 +3816,6 @@ async def _comando_diretto(chiesto: str, username: str, conv_id: str, luogo_pc: 
     except Exception as exc:  # noqa: BLE001 - un intoppo qui non deve togliere la risposta: ci pensa il modello
         print(f"[pc] comando semplice non riuscito: {type(exc).__name__}: {exc}", file=sys.stderr)
         risposta = None
-    if stato.get("schermo_usato"):
-        asyncio.create_task(fine_schermo(username))
     if risposta:
         _evento("testo", risposta)
         return _chiudi(stato, risposta), ""
@@ -3803,6 +3861,7 @@ def _ricorda_chi_ha_risposto(conv_id: str) -> None:
         _HA_RISPOSTO_IN[conv_id] = scelta_ai.cervello_di(fisso["_ultimo"][1])
 
 
+@_lascia_lo_schermo
 @_con_tetto_di_tempo
 async def chat_completion(
     history: list[dict],
@@ -3863,6 +3922,7 @@ async def chat_completion(
     significato = asyncio.create_task(_significato(chiesto)) if normale and memoria_semantica.disponibile() else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
     prefs = await asyncio.to_thread(preferenze.ottieni, username)  # letture del database: mai sul ciclo principale
+    chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
     # Per quelle conta solo cio' che gli strumenti fanno in questa risposta; i comandi semplici si fanno subito, qui.
     chieste_pc, gia_provato = frozenset(), ""
@@ -3872,7 +3932,7 @@ async def chat_completion(
         mia = next((m["content"] for m in reversed(detti) if m.get("role") == "assistant"), "")
         chieste_pc = azioni_pc.chiede(chiesto, sua if azioni_pc.da_rifare(chiesto, mia) else "")
         pronta, gia_provato = await _comando_diretto(chiesto, username, conv_id_corrente, luogo_pc, prefs,
-                                                     permessi_code.valido(modo_code), vocale, chieste_pc)
+                                                     permessi_code.valido(modo_code), vocale, chieste_pc, chi)
         if pronta:
             return pronta
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
@@ -3989,7 +4049,6 @@ async def chat_completion(
     novita = novita_per(chiesto, history, in_code=bool(luogo_pc or progetto_codice))
     prompt_sistema = (SYSTEM_PROMPT + novita + guida_jack(chiesto, history) + prompt_memoria + oggi_per_jack()
                       + situazione_per_jack())
-    chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     if luogo_pc and not vocale:
         prompt_sistema += await _prompt_pc(username, luogo_pc, chi)
     elif progetto_codice and not vocale:
@@ -4397,10 +4456,11 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bchiud|\btermina", ("pc_chiudi", "pc_finestre")),
     (r"\bapr[ia]|\bavvi[ao]|\blanci[ao]|\bvai su\b", ("pc_apri", "pc_elementi", "pc_clicca_elemento")),
     (r"whatsapp|messagg|\brispo|\bscriv\w* a\b|\bscrivi(?:gli|le)|\bdi(?:gli|lle)\b|\bmand\w+ a\b|\bmanda(?:gli|le)",
-     ("pc_messaggio", "pc_apri", "pc_elementi", "pc_guarda_schermo")),
+     ("pc_messaggio", "pc_apri", "pc_elementi", "pc_leggi_schermo")),
+    (r"sottofondo|senza (?:il |usare il |toccare il )?mouse|senza disturb|mentre (?:lavoro|uso|sto)", ("pc_finestra_leggi", "pc_finestra_usa")),
     (r"\bvolume\b|luminosit|\bmuto\b|\baudio\b|batteria|\bblocca\b", ("pc_impostazioni",)),
     (r"\bclicc|\bprem[ie]|\bschermo\b|finestr|\bschermata", ("pc_elementi", "pc_clicca_elemento", "pc_scrivi_testo",
-                                                            "pc_premi_tasti", "pc_foto_schermo")),
+                                                            "pc_premi_tasti", "pc_foto_schermo", "pc_leggi_schermo")),
 )]
 # Quanto deve somigliare la spiegazione di uno strumento alle parole dell'utente per mandarlo (una parola che c'e' in
 # due strumenti soli vale 0,5): sotto, sono parole comuni («domani», «tutte») e lo strumento non serve.
@@ -4973,8 +5033,9 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "gia' con quello che c'e' ADESSO nella finestra (pulsanti, campi con quello che contengono, testi, dove "
                   "sta il cursore), dopo aver aspettato che la pagina carichi: usa quei numeri, non serve pc_elementi. "
                   "Per scrivere in un campo usa pc_scrivi_testo con «numero» e «nome» del campo: lo clicca da solo. "
-                  "pc_elementi con «cerca» se quello che ti serve non e' nell'elenco; pc_guarda_schermo (20 secondi) solo "
-                  "se gli elenchi non bastano (giochi, immagini), e i suoi punti si cliccano con pc_clicca;\n"
+                  "pc_elementi con «cerca» se quello che ti serve non e' nell'elenco; pc_leggi_schermo (1 secondo) per "
+                  "le scritte che non elenca (messaggi, PDF, giochi); pc_guarda_schermo (20 secondi) solo per icone e figure. "
+                  "I punti di questi due si cliccano con pc_clicca;\n"
                   "- se trovi un ostacolo (accesso non fatto, codice QR, pagina che non si apre, contatto che non vedi) "
                   "prova da solo la strada successiva (l'app invece del sito, un altro profilo che pc_apri ti indica, la "
                   "casella «Cerca» per un contatto che non e' nell'elenco, chiudere un avviso o una pubblicita' che copre "
@@ -5008,7 +5069,7 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "sono chat (su WhatsApp «Tu» e' il tuo profilo). La chat dove l'utente si scrive da solo e' la riga "
                   "col suo nome e «(Tu)», o il gruppo dove c'e' solo lui se lo nomina;\n"
                   "- per dire cosa ha scritto qualcuno LEGGILO adesso: l'ultimo messaggio di ogni chat e' nella sua riga "
-                  "dell'elenco (cerca il nome), quelli prima con pc_guarda_schermo. Riporta le parole esatte tra "
+                  "dell'elenco (cerca il nome), quelli prima aprendo la chat e con pc_leggi_schermo. Riporta le parole esatte tra "
                   "virgolette e chi le ha scritte; se l'ultimo e' tuo («Tu: ...») non ha ancora risposto: dillo. Mai "
                   "inventare, indovinare o ripetere a memoria un messaggio: se non riesci a leggerlo dillo;\n"
                   "- per mandare una mail, un post o un messaggio che non sia di WhatsApp metti «manda_a» nell'azione che lo manda (Invio o "
@@ -5524,7 +5585,7 @@ def _solo_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
 # Strumenti che guardano soltanto: dopo questi, «ho mandato», «ho creato», «ho salvato» sono falsi.
 _SOLO_GUARDA = re.compile(
     r"^(ricerca_\w+|leggi_\w+|cerca_\w+|elenca_\w+|calcola|data_ora|meteo|prezzo_finanziario|lavori_in_sottofondo|"
-    r"pc_elementi|pc_finestre|pc_foto_schermo|pc_guarda_schermo|pc_scorri|pc_browser_(elementi|leggi|scorri)|"
+    r"pc_elementi|pc_finestre|pc_foto_schermo|pc_guarda_schermo|pc_leggi_schermo|pc_finestra_leggi|pc_scorri|pc_browser_(elementi|leggi|scorri)|"
     r"\w+_(cerca|leggi|elenca|lista)|contatti_cerca|team_scadenze|mostra_\w+|piano|"
     # Guardano soltanto anche questi (21/12): prima contavano come azioni, e un «ho aggiunto l'evento» dopo aver solo
     # guardato il calendario passava per vero.
@@ -6672,14 +6733,21 @@ async def _descrivi_foto(urls: list[str], richiesta_utente: str) -> str:
         return "(non sono riuscito a guardare la foto adesso, ma la foto c'e': pc_disegna_foto la puo' usare)"
 
 
-async def _descrivi_schermo(dati: dict) -> str:
+async def _descrivi_schermo(dati: dict, domanda: str = "") -> str:
     """Lo screenshot del PC lo guarda un modello che vede le immagini e lo descrive a parole, con le
     coordinate dei pulsanti: cosi' anche il modello che lavora (che spesso non vede immagini) sa dove
     cliccare. Le coordinate tornano in pixel dell'immagine, quelli che pc_clicca si aspetta."""
     w, h = dati.get("larghezza"), dati.get("altezza")
     finestre = "\n".join(f"- {f}" for f in dati.get("finestre") or []) or "(non disponibile)"
+    scritte = str(dati.get("scritte") or "")
+    domanda = " ".join(domanda.split())[:400]
     richiesta = [{"role": "user", "content": [
         {"type": "text", "text": (
+            f"Questo e' lo screenshot di un PC{' (un pezzo, ingrandito)' if dati.get('zona') else ''}. Chi lo usa non lo vede e "
+            f"chiede: «{domanda}»\nRispondi in italiano, in poche righe, solo con quello che si vede davvero: se non si vede o "
+            "non sei sicuro, dillo. Se la risposta riguarda qualcosa da cliccare aggiungi una riga  - [x,y] descrizione  per "
+            "ogni cosa, dove x,y e' il CENTRO in coordinate NORMALIZZATE da 0 a 1000 (0,0 = in alto a sinistra)."
+        ) if domanda else (
             "Questo e' lo screenshot dello schermo di un PC. Descrivilo in italiano per qualcuno che deve usare "
             "il PC senza vederlo:\n"
             "1. Quale programma/finestra e' in primo piano e cosa mostra (testi importanti, messaggi, errori).\n"
@@ -6698,11 +6766,14 @@ async def _descrivi_schermo(dati: dict) -> str:
     if isinstance(w, int) and isinstance(h, int):
         def in_pixel(m: re.Match) -> str:
             x, y = float(m.group(1)), float(m.group(2))
-            return f"[{round(min(x, 1000) * w / 1000)},{round(min(y, 1000) * h / 1000)}]"
+            x0, y0, largo, alto = dati.get("zona") or (0, 0, w, h)
+            return f"[{round(x0 + min(x, 1000) * largo / 1000)},{round(y0 + min(y, 1000) * alto / 1000)}]"
 
         descrizione = re.sub(r"\[\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\]", in_pixel, descrizione)
-    return (f"SCHERMO ({w}x{h}; usa queste coordinate con pc_clicca/pc_scorri).\n"
-            f"Finestre aperte (» = in primo piano):\n{finestre}\n\n{descrizione}")
+    nota = f"{dati['nota']}\n" if dati.get("nota") else ""  # di che schermo e', o che c'e' davanti il lavoro di un'altra chat
+    return (f"SCHERMO ({w}x{h}; usa queste coordinate con pc_clicca/pc_scorri).\n{nota}"
+            f"Finestre aperte (» = in primo piano):\n{finestre}\n\n{descrizione}"
+            + (f"\n\nSCRITTE (lette dal PC: per queste i punti sono esatti, meglio di quelli sopra):\n{scritte}" if scritte else ""))
 
 
 # Programmi e siti dove Invio o «Invia» mandano qualcosa a qualcuno (dal titolo della finestra davanti).
@@ -6761,6 +6832,52 @@ _CASELLA_MESSAGGIO = re.compile(r"(?i)^\s*(scrivi un messaggio|digita un messagg
 _CASELLA = re.compile(r"(?i)^\s*(scrivi un messaggio|digita un messaggio|type a message|messaggio|cerca\b|search\b)")
 
 
+def _chat_sul_pc(stato: dict) -> dict:
+    """Come dire al PC di che chat e' una richiesta."""
+    chi = stato.get("chi") or (insieme.Chi(stato["conv_id"]) if stato.get("conv_id") else None)
+    return chi.argomenti if chi else {}
+
+
+def _usa_schermo(stato: dict, pc_id: str) -> None:
+    """Da adesso questa risposta usa lo schermo di quel PC: quando finisce glielo si dice (fine_schermo)."""
+    utente, chat = stato["username"], stato.get("conv_id") or ""
+    SCHERMI_IN_USO.setdefault(utente, {}).setdefault(chat, {})[pc_id] = _chat_sul_pc(stato)
+    stato["schermo_usato"] = True
+    usati = _SCHERMI_USATI.get()
+    if usati is not None:
+        usati.add((utente, chat))
+
+
+async def _chiedi_schermo(stato: dict, pc_id: str, azione: str, a: dict | None = None, attesa: float = ATTESA_SCHERMO) -> dict:
+    """Un gesto sullo schermo (o nel browser di Jack) di un PC a nome di questa chat. Se il mouse serve a un'altra chat si
+    aspetta il turno, e l'utente legge chi c'e'."""
+    a = {**(a or {}), **_chat_sul_pc(stato), "entro": max(5, attesa - _PER_IL_GESTO)}
+    esito = await collegamento_pc.chiedi(stato["username"], pc_id, azione, {**a, "attesa_turno": _DIRE_CHI_CE}, attesa=attesa)
+    occupato = esito.get("occupato")
+    if not isinstance(occupato, dict):
+        return esito
+    titolo = re.search(r"«(.+)»", str(occupato.get("nome") or ""))
+    _evento("stato", f"Aspetto che la chat «{titolo.group(1)}» finisca col mouse…" if titolo else
+            "Aspetto che un altro lavoro di Jack finisca col mouse…")
+    return await collegamento_pc.chiedi(stato["username"], pc_id, azione, a, attesa=attesa)
+
+
+def _gia_detto_si(stato: dict, invio: dict) -> bool:
+    """L'utente ha gia' detto «Manda» a questo stesso messaggio, e il PC si era fermato prima di toccare qualcosa."""
+    from . import pc_chiudi
+    si = stato.pop("si_manda", None)
+    return bool(si and si["a"] == invio["a"] and si["testo"] == invio["testo"] and invio["testo"].strip()
+                and pc_chiudi._stesso(si["app"], invio["app"]))
+
+
+def _non_toccato(stato: dict, esito: dict, invio: dict | None) -> None:
+    """Il PC non ha fatto niente (davanti c'e' un'altra cosa, o il mouse serve a un'altra chat): il «Manda» appena dato vale
+    ancora per lo stesso messaggio nella stessa finestra. Il controllo di chi c'e' davanti invece si rifa'."""
+    if invio and (esito.get("cambiato") or esito.get("occupato")):
+        stato["si_manda"] = invio
+        stato.pop("invio_controllato", None)
+
+
 async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -> dict | None:
     """Se questa azione manda un messaggio (Invio in una chat, «Invia» in una mail...): a chi, dove e cosa.
     Lo dice Jack con «manda_a»; se se ne dimentica, lo capisce l'app dal titolo della finestra davanti."""
@@ -6777,7 +6894,7 @@ async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -
         return None
     if nome == "pc_clicca_elemento" and _CASELLA.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))):
         return None  # clicca la casella dove si scrive: non manda niente
-    esito = await collegamento_pc.chiedi(stato["username"], pc["id"], "schermo_finestra", {}, attesa=10)
+    esito = await _chiedi_schermo(stato, pc["id"], "schermo_finestra", attesa=10)
     titolo = str(esito.get("titolo") or "") if esito.get("ok") else ""
     titolo = titolo or stato.get("finestra_vista") or ""
     if not manda_a and not _APP_MESSAGGI.search(titolo):
@@ -6934,16 +7051,22 @@ _CERCA_FOTO = re.compile(r"(non trovo niente con «[^»]*» nel nome): usa pc_gu
 _TASTI_CHIUDI = re.compile(r"(alt\s*\+\s*f4|ctrl\s*\+\s*[wq]|cmd\s*\+\s*[wq]|command\s*\+\s*[wq])")
 
 
-async def _ancora_aperta(utente: str, pc_id: str, titolo: str) -> str:
-    """Dopo alt+f4 (o ctrl+w...): la finestra c'e' ancora? Il modello diceva «ho chiuso Paint» mentre Paint era li',
-    fermo sulla domanda «Vuoi salvare?» (21/12). Ritorna l'avviso da aggiungere all'esito, '' se si e' chiusa."""
-    import asyncio
-    await asyncio.sleep(1.0)
-    prima = await collegamento_pc.chiedi(utente, pc_id, "schermo_finestra", {}, attesa=15)
-    ora = str(prima.get("titolo") or "").strip() if prima.get("ok") else ""
-    if not ora or ora != titolo:
-        return ""
-    return (f"\nATTENZIONE: la finestra «{titolo[:90]}» e' ANCORA APERTA davanti: non si e' chiusa. Di solito chiede se "
+async def _ancora_aperta(stato: dict, pc_id: str, prima: dict) -> str:
+    """Dopo alt+f4 (o ctrl+w...): la finestra di prima (schermo_finestra) c'e' ancora? Il modello diceva «ho chiuso Paint»
+    mentre Paint era li', fermo sulla domanda «Vuoi salvare?» (21/12). Ritorna l'avviso da aggiungere all'esito, '' se si e'
+    chiusa."""
+    titolo = str(prima.get("titolo") or "").strip()
+    for _ in range(3):  # un programma pesante ci mette un paio di secondi a sparire
+        await asyncio.sleep(1.0)
+        ora = await _chiedi_schermo(stato, pc_id, "schermo_finestra", {"id": prima.get("id"), "era": titolo}, attesa=15)
+        if not ora.get("ok"):
+            return ""
+        aperta = ora.get("aperta")
+        if aperta is None:  # un Jack per Windows di prima dice solo cosa c'e' davanti
+            aperta = str(ora.get("titolo") or "").strip() == titolo
+        if not aperta:
+            return ""
+    return (f"\nATTENZIONE: la finestra «{titolo[:90]}» e' ANCORA APERTA: non si e' chiusa. Di solito chiede se "
             "salvare (Salva / Non salvare / Annulla): leggi gli elementi e, se l'utente ha chiesto di chiudere senza "
             "dire di salvare, chiedigli se vuole salvare prima di scegliere. NON dire che l'hai chiusa finche' non e' "
             "sparita.")
@@ -7019,14 +7142,13 @@ def _schermo_sottinteso(stato: dict, modo: str) -> bool:
 
 async def _chiudi_sul_pc(stato: dict, pc: dict, argomenti: dict) -> str:
     """pc_chiudi: l'esito e' quello che il PC ha visto dopo aver chiuso; la ricevuta c'e' solo se non c'e' piu' davvero."""
-    utente, pc_nome = stato["username"], pc["nome"]
-    SCHERMI_IN_USO[utente] = (pc["id"], stato.get("conv_id") or "")
-    stato["schermo_usato"] = True
+    pc_nome = pc["nome"]
+    _usa_schermo(stato, pc["id"])
     for k in ("testo_scritto", "campo_cliccato", "chiusura", "non_c_era"):
         stato.pop(k, None)
 
     async def chiedi(azione: str, a: dict, attesa: int = 60) -> dict:
-        return await collegamento_pc.chiedi(utente, pc["id"], azione, a, attesa=attesa)
+        return await _chiedi_schermo(stato, pc["id"], azione, a, attesa)
 
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
     esito = await pc_veloce.chiudi(chiedi, {**argomenti, "pensiero": stato.pop("pensiero_schermo", "")})
@@ -7076,11 +7198,13 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                 return ("L'utente NON ha dato il permesso di usare lo schermo: non riprovare; chiedi in chat come vuole "
                         "procedere (puoi lavorare sui file e coi comandi).")
         usati.add(pc["id"])
-        await collegamento_pc.chiedi(utente, pc["id"], "schermo_nuova", {}, attesa=15)
+        await _chiedi_schermo(stato, pc["id"], "schermo_nuova", attesa=15)
         # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
     if nome in _NOMI_BROWSER:
         return await _esegui_browser(stato, pc, nome, argomenti, modo)
+    if nome in ("pc_finestra_leggi", "pc_finestra_usa"):
+        return await _senza_mouse(stato, pc, nome, argomenti)
     if nome == "pc_messaggio":
         return await pc_veloce.messaggio(stato, argomenti, _esegui_schermo)
     if nome == "pc_chiudi":
@@ -7128,8 +7252,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     a = {k: v for k, v in argomenti.items() if k in ("x", "y", "tasto", "doppio", "testo", "invio", "tasti", "direzione",
                                                      "quantita", "cerca", "numero", "nome", "cosa", "spiegazione",
                                                      "porta_davanti", "profilo", "browser", "sostituisci", "punti",
-                                                     "dettaglio")}
-    attesa = 120
+                                                     "dettaglio", "schermo", "zona")}
+    attesa = ATTESA_SCHERMO
     if nome == "pc_disegna_foto":
         foto = _foto_da_disegnare(stato, argomenti.get("foto"))
         if not foto:
@@ -7166,11 +7290,12 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         _evento("stato", "Controllo destinatario e testo…")
         dubbio = await _controlla_invio(stato, invio, argomenti)
         if dubbio:
+            stato.pop("si_manda", None)  # col dubbio l'utente lo rivede
             return ("NON MANDATO (niente e' stato scritto ne' mandato): il controllo prima dell'invio ha un dubbio: "
                     f"{dubbio}\nRicontrolla. Se ha ragione rimedia (cerca la chat giusta con la casella «Cerca», chiedi "
                     "all'utente quale, oppure non mandare se non serve e diglielo). Se sbaglia, rifai la stessa identica "
                     "azione.")
-        no = await _conferma_messaggio(stato, pc_nome, modo, invio, argomenti)
+        no = "" if _gia_detto_si(stato, invio) else await _conferma_messaggio(stato, pc_nome, modo, invio, argomenti)
         if no:
             return no
     # Una foto dopo l'altra senza fare niente in mezzo: lo schermo e' lo stesso, e ognuna costa 20-25 secondi.
@@ -7181,8 +7306,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                 "se non sai come andare avanti, dillo all'utente.")
     stato["foto_di_fila"] = foto
     a["pensiero"] = stato.pop("pensiero_schermo", "")
-    SCHERMI_IN_USO[utente] = (pc["id"], chat)
-    stato["schermo_usato"] = True
+    _usa_schermo(stato, pc["id"])
     if nome == "pc_guarda_schermo":
         _evento("stato", "Guardo lo schermo…")
     campo = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or "" if argomenti.get("numero") else
@@ -7195,25 +7319,27 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == "pc_scrivi_testo" and a.get("numero") and a.get("nome"):
         # Prima il clic nel campo, poi si scrive: due azioni sul PC, un solo passaggio del modello.
         nome_campo = _TIPO_ELEMENTO.sub("", str(a.pop("nome")))
-        clic = await collegamento_pc.chiedi(utente, pc["id"], "schermo_clicca_elemento",
-                                            {"numero": a.pop("numero"), "nome": nome_campo, "pensiero": a.get("pensiero", "")},
-                                            attesa=60)
+        clic = await _chiedi_schermo(stato, pc["id"], "schermo_clicca_elemento",
+                                     {"numero": a.pop("numero"), "nome": nome_campo, "pensiero": a.get("pensiero", "")})
         if not clic.get("ok"):
+            _non_toccato(stato, clic, invio)
+            if clic.get("fermato"):
+                stato["schermo_fermato"] = True
+                return str(clic.get("errore") or "FERMATO")
             return f"Errore: non ho potuto cliccare il campo «{nome_campo}», niente e' stato scritto: " + _senza_foto(
                 str(clic.get("errore") or "non riuscito"))
     if nome == "pc_scrivi_testo":
         a.pop("numero", None)
         a.pop("nome", None)
     chiusura = nome == "pc_premi_tasti" and _TASTI_CHIUDI.fullmatch(tasti)
-    prima_chiusura = ""
-    if chiusura:  # per controllare dopo se la finestra si e' chiusa davvero
-        davanti = await collegamento_pc.chiedi(utente, pc["id"], "schermo_finestra", {}, attesa=15)
-        prima_chiusura = str(davanti.get("titolo") or "").strip() if davanti.get("ok") else ""
-    esito = await collegamento_pc.chiedi(utente, pc["id"], _AZIONI_SCHERMO[nome], a, attesa=attesa)
-    if esito.get("ok") and prima_chiusura:
-        ancora = await _ancora_aperta(utente, pc["id"], prima_chiusura)
+    # Per controllare dopo se la finestra si e' chiusa davvero.
+    da_chiudere = await _chiedi_schermo(stato, pc["id"], "schermo_finestra", attesa=15) if chiusura else {}
+    esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a, attesa)
+    if esito.get("ok") and da_chiudere.get("ok") and str(da_chiudere.get("titolo") or "").strip():
+        ancora = await _ancora_aperta(stato, pc["id"], da_chiudere)
         esito["testo"] = ("NON CHIUSO." if ancora else "") + ancora + ("\n" if ancora else "") + str(esito.get("testo") or "")
     if not esito.get("ok"):
+        _non_toccato(stato, esito, invio)
         if esito.get("fermato"):
             stato["schermo_fermato"] = True
         errore = str(esito.get("errore") or "non riuscito")
@@ -7232,7 +7358,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         davanti = next((f[2:] for f in esito.get("finestre") or [] if str(f).startswith("» ")), "")
         if davanti:
             stato["finestra_vista"] = davanti
-        descrizione = await _descrivi_schermo(esito)
+        descrizione = await _descrivi_schermo(esito, str(argomenti.get("domanda") or ""))
         stato["ultimo_schermo"] = descrizione
         return descrizione
     testo = _senza_foto(str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla."))
@@ -7241,6 +7367,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             media.salva_media, utente or "anonimo", "image/jpeg", base64.b64decode(str(esito["foto"]))))
         testo += (" La foto del disegno finito e' gia' in chat sotto la tua risposta: l'utente la vede anche da "
                   "lontano. Non dirgli di salvarla, trascinarla o fotografarla, e non rifare il disegno per mandarlo.")
+    if "SCRITTE SULLO SCHERMO" in testo:  # i punti da cliccare di adesso: servono a capire cosa si sta per premere («Invia»)
+        stato["ultimo_schermo"] = testo
     finestra = re.search(r"[Ff]inestra «(.+?)»", testo)  # l'elenco di pc_elementi, o quello che torna dopo un'azione
     if finestra:
         stato["finestra_vista"] = finestra.group(1)
@@ -7316,7 +7444,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                  "senza averlo visto.\n" + testo)
         _GIA_MANDATI[chiave_mandati] = [*mandati_qui, (_uguale(invio.get("a")), _uguale(invio.get("testo")), time.time())][-8:]
         if not posta and not bozza and whatsapp_vista.vuole_la_risposta(stato.get("user_message")):
-            testo += await _aspetta_risposta(stato, utente, pc["id"], str(invio.get("a") or ""), testo)
+            testo += await _aspetta_risposta(stato, pc["id"], str(invio.get("a") or ""), testo)
     elif nome in _SCHERMO_LEGGE or nome in ("pc_apri", "pc_finestre"):
         _messaggio_visto(stato, testo)  # Jack ha guardato: il messaggio mandato prima adesso si vede?
     elif _azione_che_manda(stato, nome, argomenti) and not _NON_PARTITO.search(testo) and not _CAMPO_NON_MESSAGGIO.search(campo):
@@ -7339,7 +7467,7 @@ def _uguale(t) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", str(t or "").lower()).split())
 
 
-async def _aspetta_risposta(stato: dict, utente: str, pc_id: str, a_chi: str, testo: str) -> str:
+async def _aspetta_risposta(stato: dict, pc_id: str, a_chi: str, testo: str) -> str:
     """«Scrivi a Mamma e dimmi cosa risponde»: mandato il messaggio si resta a guardare la chat, senza AI, finche' arriva
     la risposta o finisce il tempo. Prima Jack rispondeva subito «aspetto la sua risposta», e la chiudeva li' (0 giusti su
     6 nei test notturni). Ritorna quello che e' successo, da aggiungere al risultato."""
@@ -7352,7 +7480,7 @@ async def _aspetta_risposta(stato: dict, utente: str, pc_id: str, a_chi: str, te
     fine, perso = time.monotonic() + ATTESA_RISPOSTA, 0
     while time.monotonic() < fine:
         await asyncio.sleep(OGNI_RISPOSTA)
-        esito = await collegamento_pc.chiedi(utente, pc_id, "schermo_elementi", {}, attesa=20)
+        esito = await _chiedi_schermo(stato, pc_id, "schermo_elementi", attesa=20)
         if esito.get("fermato"):
             stato["schermo_fermato"] = True
             return "\n\nL'utente ti ha fermato mentre aspettavi la risposta: diglielo in una riga."
@@ -7382,9 +7510,32 @@ _PULSANTE_PAGA = re.compile(r"(?i)\b(paga|pagare|pagamento|acquista|compra|ordin
                             r"prenota e paga|conferma e paga)\b")
 
 
+async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict) -> str:
+    """Una finestra letta o usata da dentro, anche dietro (senza_mouse.py, sul PC). Messaggi e pagamenti mai da qui: quelli hanno
+    i loro controlli, e la conferma dell'utente."""
+    elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
+    if nome == "pc_finestra_usa":
+        if _PULSANTE_PAGA.search(elemento):
+            return f"NON PREMUTO: «{elemento}» paga o compra, e Jack non lo fa mai: quel clic lo fa l'utente. Diglielo."
+        if _PULSANTE_INVIO.search(elemento) or argomenti.get("manda_a"):
+            return (f"NON PREMUTO: «{elemento}» manda qualcosa, e da qui non si puo'. Per un messaggio usa pc_messaggio; se no porta "
+                    "davanti la finestra (pc_finestre) e usa pc_clicca_elemento con «manda_a»: l'utente conferma.")
+    a = {k: v for k, v in argomenti.items() if k in ("finestra", "cerca", "numero", "testo", "sostituisci", "spiegazione")}
+    esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], {**a, "nome": elemento} if elemento else a, attesa=60)
+    if esito.get("ok"):
+        return str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: ricontrolla.")
+    if esito.get("fermato"):
+        stato["schermo_fermato"] = True
+        return str(esito.get("errore") or "FERMATO")
+    errore = str(esito.get("errore") or "non riuscito")
+    if "sconosciut" in errore.lower():
+        errore = (f"Jack su {pc['nome']} e' una versione vecchia, che non sa farlo: usa pc_finestre e gli altri strumenti, e di' "
+                  "all'utente che riaprendo Jack per Windows si aggiorna.")
+    return f"Errore: {errore}"
+
+
 async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str) -> str:
     """Il browser di Jack su un PC (pc_browser.py): una finestra per mano, comandata da dentro."""
-    utente, chat = stato["username"], stato.get("conv_id") or ""
     versione = str(pc.get("versione") or "")
     if versione.isdigit() and int(versione) < 8:
         return (f"Jack su {pc['nome']} e' una versione vecchia, senza il browser di Jack: usa pc_apri e gli altri "
@@ -7411,9 +7562,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
                                                      "sostituisci", "tasti", "direzione", "quantita")}
     if nome in ("pc_browser_clicca", "pc_browser_scrivi") and "numero" in a:
         a["nome"] = elemento
-    SCHERMI_IN_USO[utente] = (pc["id"], chat)
-    stato["schermo_usato"] = True
-    esito = await collegamento_pc.chiedi(utente, pc["id"], _AZIONI_SCHERMO[nome], a, attesa=90)
+    _usa_schermo(stato, pc["id"])
+    esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a)
     if not esito.get("ok"):
         if esito.get("fermato"):
             stato["schermo_fermato"] = True
@@ -7440,24 +7590,29 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     return testo
 
 
-async def accelera_schermo(utente: str) -> bool:
+async def _di_a_tutti(utente: str, azione: str, schermi: list[tuple[str, dict]]) -> bool:
+    """La stessa cosa a piu' PC. True se almeno uno ha risposto di si' (un PC uscito non ferma gli altri)."""
+    esiti = await asyncio.gather(*(collegamento_pc.chiedi(utente, pc, azione, dict(chi), attesa=10) for pc, chi in schermi),
+                                 return_exceptions=True)
+    return any(isinstance(e, dict) and e.get("ok") for e in esiti)
+
+
+async def accelera_schermo(utente: str, chat: str = "") -> bool:
     """«Fai veloce» mentre Jack usa il PC: il PC finisce il lavoro piu' in fretta (nel disegno: pennello grosso per
-    il resto). False se Jack non sta usando un PC o il PC non risponde."""
-    voce = SCHERMI_IN_USO.get(utente)
-    if not voce:
-        return False
-    try:
-        esito = await collegamento_pc.chiedi(utente, voce[0], "schermo_veloce", {}, attesa=10)
-    except Exception:  # noqa: BLE001 - PC uscito: il messaggio va in coda come gli altri
-        return False
-    return bool(esito.get("ok"))
+    il resto). «chat»: dove l'ha scritto (una pagina di prima non lo dice: vale per tutte). False se quella chat non sta
+    usando un PC o il PC non risponde: il messaggio va in coda come gli altri."""
+    usati = SCHERMI_IN_USO.get(utente) or {}
+    return await _di_a_tutti(utente, "schermo_veloce", [x for c, pcs in usati.items() if not chat or c == chat for x in pcs.items()])
 
 
-async def fine_schermo(utente: str, fermato: bool = False) -> None:
-    """Fine della risposta (o Stop in chat): la cornice sul PC dice com'e' andata e se ne va."""
-    voce = SCHERMI_IN_USO.pop(utente, None)
-    if voce:
-        await collegamento_pc.chiedi(utente, voce[0], "schermo_ferma" if fermato else "schermo_fine", {}, attesa=10)
+async def fine_schermo(utente: str, chat: str | None = None, fermato: bool = False) -> None:
+    """Fine della risposta di una chat (o Stop): la cornice sul PC dice com'e' andata e se ne va, e il mouse passa a chi
+    aspetta. Senza «chat»: tutte quelle dell'utente."""
+    usati = SCHERMI_IN_USO.get(utente) or {}
+    schermi = [x for c in ([chat] if chat is not None else list(usati)) for x in (usati.pop(c, None) or {}).items()]
+    if not usati:
+        SCHERMI_IN_USO.pop(utente, None)
+    await _di_a_tutti(utente, "schermo_ferma" if fermato else "schermo_fine", schermi)
 
 
 async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
@@ -8078,7 +8233,7 @@ def _tocca_a_un_altra(stato: dict) -> None:
 async def _finale(stato: dict, msg: dict) -> dict:
     _ricorda_chi_ha_risposto(stato.get("conv_id") or "")
     if stato.get("schermo_usato"):
-        asyncio.create_task(fine_schermo(stato["username"]))
+        asyncio.create_task(fine_schermo(stato["username"], stato.get("conv_id") or ""))
     _mostra_da_solo(stato)
     messages = stato["messages"]
     content = msg.get("content")

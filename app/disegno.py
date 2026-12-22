@@ -207,16 +207,18 @@ def _user32():
     return u
 
 
-_SCHERMO_VERO: list = []   # larghezza e altezza dello schermo principale (per i movimenti «assoluti»)
+_SCHERMO_VERO: list = []   # sinistra, alto, larghezza e altezza di tutti gli schermi insieme (per i movimenti «assoluti»)
 
 
 def _muovi(u, x: int, y: int, tasto: int = 0) -> None:
     """Un movimento vero del mouse (come una persona), eventualmente col tasto giu' o su: Paint segue i
     movimenti, non i salti del cursore (con SetCursorPos il primo tratto restava un puntino)."""
     if not _SCHERMO_VERO:
-        _SCHERMO_VERO[:] = [u.GetSystemMetrics(0), u.GetSystemMetrics(1)]
-    w, h = _SCHERMO_VERO
-    u.mouse_event(0x8000 | 0x0001 | tasto, int(x * 65535 / max(1, w - 1)), int(y * 65535 / max(1, h - 1)), 0, 0)
+        _SCHERMO_VERO[:] = [u.GetSystemMetrics(n) for n in (76, 77, 78, 79)]  # SM_XVIRTUALSCREEN...
+    x0, y0, w, h = _SCHERMO_VERO
+    # 0x4000 = VIRTUALDESK: le coordinate contano tutti gli schermi (Paint puo' essere sul secondo).
+    u.mouse_event(0x8000 | 0x4000 | 0x0001 | tasto, int((x - x0) * 65535 / max(1, w - 1)),
+                  int((y - y0) * 65535 / max(1, h - 1)), 0, 0)
 
 
 _PAINT: dict = {"hwnd": 0, "processo": 0}  # la finestra di Paint su cui si disegna: mai mouse o tasti altrove
@@ -930,9 +932,8 @@ def trascina(a: dict) -> str:
         raise ErroreDisegno("Servono almeno due punti [[x, y], [x, y], ...].")
     reali = [pc_schermo._punto_jack(p[0], p[1]) for p in punti[:400]]
     pg = pc_schermo._pg()
-    mano.prima_di_agire()
+    pc_schermo._porta(lambda _dati: reali[0], 0.3, punto=reali[0])
     pg.PAUSE = 0
-    mano.muovi(*reali[0], 0.3)
     pg.mouseDown(*reali[0], button=pc_schermo._bottone(a.get("tasto")))
     try:
         for x, y in reali[1:]:

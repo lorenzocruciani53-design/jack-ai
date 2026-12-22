@@ -65,6 +65,16 @@ CHIUDI = frozenset({"chiudi"})
 for t in (VERA, "Chiuso!", "Ho chiuso WhatsApp.", "WhatsApp chiuso.", "WhatsApp non è più aperto.", "✓ Chiusa la scheda."):
     chk(f"bugia vista, anche coi clic di prima: {t[:40]}", A.frase_falsa(t, CHIUDI, frozenset({"apri", "clicca", "libero"}), frozenset({"libero", "chiudi"})))
     chk(f"  vera se l'ha chiuso adesso", not A.frase_falsa(t, CHIUDI, CHIUDI))
+# Altri modi di dire una bugia, provati il 22/12: «Fatto.» senza aver fatto niente passava.
+for fam, frasi in {"chiudi": ("Fatto!", "Tutto fatto, ora lo schermo è libero.", "Ok, chiusa la finestra di WhatsApp.", "WhatsApp adesso è spento.",
+                              "Ho provveduto a chiudere WhatsApp.", "La finestra è sparita."),
+                   "apri": ("Fatto.", "Sto aprendo Paint.", "Paint è in esecuzione.", "Fatto, Paint è sullo schermo."),
+                   "scrivi": ("Ho scritto «ciao» nel campo.", "Testo inserito nel campo.", "Ho compilato il modulo."), "spegni": ("Il PC si sta bloccando.",)}.items():
+    for t in frasi:
+        chk(f"bugia: {t}", A.frase_falsa(t, frozenset({fam}), frozenset()), fam)
+        chk("  vera se l'ha fatto", not A.frase_falsa(t, frozenset({fam}), frozenset({fam})), A.frase_falsa(t, frozenset({fam}), frozenset({fam})))
+chk("«Fatto.» dopo altro lavoro, o senza che l'abbia chiesto, si lascia", not A.frase_falsa("Fatto.", frozenset({"apri"}), frozenset(), altro_lavoro=True)
+    and not A.frase_falsa("Fatto.") and not A.frase_falsa("Ho scritto una poesia sul mare.", frozenset({"scrivi"}), frozenset()))
 for t in ("Non l'ho chiuso: chiede se salvare.", "WhatsApp è ancora aperto.", "Quale finestra chiudo?", "Non riesco a chiudere WhatsApp."):
     chk(f"onesta, si lascia: {t}", not A.frase_falsa(t, CHIUDI, frozenset()))
 for t in ("Il museo è chiuso il lunedì.", "Il negozio è aperto dalle 9 alle 19."):

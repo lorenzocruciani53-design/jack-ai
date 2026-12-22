@@ -38,14 +38,16 @@ titoli = []
 
 
 async def chiedi_finto(utente, pc_id, azione, a=None, attesa=60):
-    return {"ok": True, "titolo": titoli.pop(0) if titoli else ""}
+    return {"ok": True, "titolo": titoli[0]}
+
+PAINT = {"ok": True, "titolo": "Senza titolo - Paint"}
 
 collegamento_pc.chiedi = chiedi_finto
 titoli[:] = ["Senza titolo - Paint"]
-avviso = asyncio.run(ai_router._ancora_aperta("u", "pc", "Senza titolo - Paint"))
+avviso = asyncio.run(ai_router._ancora_aperta({"username": "u"}, "pc", PAINT))
 ver("ANCORA APERTA" in avviso and "salvare" in avviso, "Paint ancora davanti: il modello lo sa", avviso)
 titoli[:] = ["Esplora file"]
-ver(asyncio.run(ai_router._ancora_aperta("u", "pc", "Senza titolo - Paint")) == "", "chiusa davvero: nessun avviso")
+ver(asyncio.run(ai_router._ancora_aperta({"username": "u"}, "pc", PAINT)) == "", "chiusa davvero: nessun avviso")
 for t in ("alt+f4", "ctrl+w", "alt + f4", "cmd+q"):
     ver(ai_router._TASTI_CHIUDI.fullmatch(t), f"{t} e' una chiusura")
 ver(not ai_router._TASTI_CHIUDI.fullmatch("ctrl+s"), "ctrl+s no")

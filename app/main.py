@@ -547,6 +547,7 @@ async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(_ciclo_team())
     # Jack sul PC collegato a Jack online (Jack Code dal telefono): si ricollega da solo.
     if collegamento_pc.locale():
+        agente_pc.ritrova_browser()
         cfg = agente_pc.leggi_config()
         if cfg:
             _avvia_online(cfg["server"], cfg["codice"])

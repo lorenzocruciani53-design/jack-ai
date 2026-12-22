@@ -343,7 +343,11 @@ async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, regist
         return testo
 
     def in_uso(testo: str) -> str:
-        """L'utente ha mouse e tastiera in mano: glielo si dice, senza un altro giro del modello."""
+        """Mouse e tastiera li ha in mano l'utente, o un'altra chat: glielo si dice, senza un altro giro del modello."""
+        altra = re.search(r"occupati da un altro lavoro di Jack \((.+?)\): aspetta", testo)
+        if altra:
+            return (f"Su {pc_nome} il mouse adesso serve a un altro mio lavoro ({altra.group(1)}): non ho fatto niente. Riscrivimi "
+                    "appena finisce.")
         return (f"In questo momento {pc_nome} lo stai usando tu e non ti tolgo il mouse di mano: non ho fatto niente. Lascialo fermo "
                 "qualche secondo e riscrivimi.") if "sta usando il PC" in testo else ""
 

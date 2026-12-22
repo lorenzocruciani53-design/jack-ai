@@ -10,7 +10,7 @@ import os
 import re
 import time
 
-from . import mac
+from . import insieme, mac
 
 MASSIMO = 120
 MASSIMO_DOPO = 70   # dopo un'azione l'elenco aggiornato arriva da solo: piu' corto
@@ -26,6 +26,7 @@ _SEGNI = ("ProgressBar",)  # non si cliccano: dicono solo che la pagina sta anco
 _CARICA = re.compile(r"(?i)\b(caricamento|loading|attendere|attendi|un momento|sto caricando|connessione in corso|"
                      r"connecting|please wait)\b")
 _ultimi: list[dict] = []  # l'ultimo elenco mostrato: i numeri si riferiscono a questo
+_ultimi_di: dict[str, list[dict]] = {}  # lo stesso, per ogni chat: i numeri di una non valgono per un'altra
 NON_TROVATO = ("se c'e' un avviso davanti (pulsante «Continua», «Chiudi», «Non ora») chiudilo prima; se e' un contatto, "
                "una chat, una mail o un file, scrivilo nella casella «Cerca» del programma (non nella barra degli "
                "indirizzi del browser); senza «cerca» vedi tutto l'elenco. pc_guarda_schermo solo se la finestra non "
@@ -34,6 +35,20 @@ NON_TROVATO = ("se c'e' un avviso davanti (pulsante «Continua», «Chiudi», «
 
 class Errore(Exception):
     pass
+
+
+def _elenco() -> list[dict]:
+    """L'ultimo elenco mostrato alla chat di adesso."""
+    chat = insieme.chat_adesso()
+    if not chat:
+        return _ultimi
+    while len(_ultimi_di) > 50:
+        _ultimi_di.pop(next(iter(_ultimi_di)))
+    return _ultimi_di.setdefault(chat, [])
+
+
+class NonSiLegge(Errore):
+    """Una finestra senza pulsanti leggibili (un gioco, un disegno): il resto lo si legge dall'immagine."""
 
 
 def _uia():
@@ -58,12 +73,15 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
     """Separata per le prove: qui si parla davvero con Windows. «finestra» = una finestra precisa (hwnd),
     se no quella in primo piano; «nascosti» = anche cio' che non si vede (le schede di un browser ridotto a icona)."""
     if mac.SU_MAC:  # sul Mac: sempre la finestra davanti
+        from . import posto
         try:
-            return mac.interroga(limite, nascosti)
+            return {"hwnd": posto._davanti(), **mac.interroga(limite, nascosti)}
         except mac.ErroreMac as e:
             raise Errore(str(e)) from e
+    from . import mano
     U, auto, u = _uia()
-    radice = auto.ElementFromHandle(finestra or u.GetForegroundWindow())
+    tick, finestra = mano.adesso(), int(finestra or u.GetForegroundWindow() or 0)  # quello che l'utente fa da adesso non si vede qui
+    radice = auto.ElementFromHandle(finestra)
     cache = auto.CreateCacheRequest()
     for proprieta in (U.UIA_NamePropertyId, U.UIA_ControlTypePropertyId, U.UIA_BoundingRectanglePropertyId,
                       U.UIA_IsPasswordPropertyId, U.UIA_ValueValuePropertyId, U.UIA_HasKeyboardFocusPropertyId):
@@ -94,7 +112,27 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
             pass
         elementi.append({"n": e.CachedName or "", "t": tipo, "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2,
                          "p": password, "v": valore, "c": cursore})
-    return {"finestra": radice.CurrentName or "", "elementi": elementi}
+    return {"finestra": radice.CurrentName or "", "elementi": elementi, "hwnd": finestra, "tick": tick}
+
+
+def cursore_in(tipo: str, nome: str) -> bool:
+    """Rimette il cursore in un campo della finestra davanti, senza mouse (posto.py). False = non si puo'."""
+    if mac.SU_MAC or os.name != "nt":
+        return False
+    try:
+        U, auto, u = _uia()
+        trovati = auto.ElementFromHandle(u.GetForegroundWindow()).FindAll(
+            U.TreeScope_Descendants, auto.CreateAndCondition(
+                auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{tipo}ControlTypeId")),
+                auto.CreatePropertyCondition(U.UIA_IsOffscreenPropertyId, False)))
+        giusti = [e for e in (trovati.GetElement(i) for i in range(trovati.Length))
+                  if " ".join(str(e.CurrentName or "").split()) == nome]
+        if len(giusti) != 1:
+            return False
+        giusti[0].SetFocus()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def sta_caricando(dati: dict) -> bool:
@@ -131,7 +169,7 @@ def _leggi_dati(pronto: float = 0.0) -> dict:
     except Errore:
         raise
     except Exception as e:  # finestre protette, chiuse nel frattempo, componenti mancanti
-        raise Errore("Questa finestra non si lascia leggere: usa pc_guarda_schermo.") from e
+        raise NonSiLegge("Questa finestra non si lascia leggere: usa pc_guarda_schermo.") from e
 
 
 def _scegli(dati: dict, filtro: str) -> list[dict]:
@@ -213,7 +251,8 @@ def note_whatsapp(dati: dict, scelti: list[dict]) -> list[str]:
         note.append(f"(Chat aperta{f': «{chi}»' if chi else ''}. Il testo dei messaggi qui dentro NON si legge da "
                     "questo elenco: l'ULTIMO messaggio di ogni chat e' nella sua riga (senza «Tu:» davanti = l'ha scritto "
                     "l'altro; con «Tu:» o «Tu :» = l'hai scritto tu, quindi non ha ancora risposto). Per i messaggi prima "
-                    "dell'ultimo usa pc_guarda_schermo. Riferisci solo parole lette adesso, mai a memoria.)")
+                    f"dell'ultimo usa {'pc_guarda_schermo' if mac.SU_MAC else 'pc_leggi_schermo'} (a destra i tuoi, a sinistra i "
+                    "suoi). Riferisci solo parole lette adesso, mai a memoria.)")
     if not nelle_chat and barra:
         note.append("(Sei in una SEZIONE di WhatsApp (profilo, stato, community...), non nell'elenco delle chat: chat e "
                     "gruppi, anche se il nome comincia come una sezione (es. «Stato di famiglia»), si trovano cliccando "
@@ -228,16 +267,18 @@ def note_whatsapp(dati: dict, scelti: list[dict]) -> list[str]:
 def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     """L'elenco numerato da dare a Jack (e i numeri da usare con pc_clicca_elemento).
     «dopo» = l'elenco che arriva da solo dopo un'azione: piu' corto."""
-    scelti = _scegli(dati, filtro)
+    from . import posto
+    posto.letto(dati)  # da adesso la finestra di questa chat e' questa, com'e' adesso
+    scelti, ultimi = _scegli(dati, filtro), _elenco()
     massimo = MASSIMO_DOPO if dopo else MASSIMO
     if not scelti and filtro.strip():  # una ricerca a vuoto non cancella l'elenco di prima: i suoi numeri valgono ancora
         raise Errore(f"In «{dati['finestra']}» non c'e' niente con «{filtro}» (i numeri dell'ultimo elenco valgono "
                      f"ancora): {NON_TROVATO}")
-    _ultimi[:] = scelti[:massimo]
-    if not _ultimi:
-        raise Errore(f"In «{dati['finestra']}» non trovo niente da toccare: usa pc_guarda_schermo.")
-    note = note_whatsapp(dati, _ultimi)
-    righe = [_riga(i, e) for i, e in enumerate(_ultimi, 1)]
+    ultimi[:] = scelti[:massimo]
+    if not ultimi:
+        raise NonSiLegge(f"In «{dati['finestra']}» non trovo niente da toccare: usa pc_guarda_schermo.")
+    note = note_whatsapp(dati, ultimi)
+    righe = [_riga(i, e) for i, e in enumerate(ultimi, 1)]
     righe += note
     if len(scelti) > massimo:
         righe.append(f"… altri {len(scelti) - massimo}: pc_elementi con «cerca» per trovarli.")
@@ -261,11 +302,18 @@ def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
     """Dopo un'azione: cosa c'e' adesso nella finestra davanti (aspettando che carichi), cosi' Jack non
     deve chiederlo con un passaggio in piu'. Se non si legge, niente: lo dira' pc_elementi.
     «scritto»: il testo appena battuto, per accorgersi se e' finito nel vuoto (nessun campo col cursore)."""
+    dati = None
     try:
         dati = _leggi_dati(pronto)
         testo = "\n\n" + formatta(dati, dopo=True)
     except Exception:  # noqa: BLE001
-        return "\n\nPer controllare usa pc_elementi (o pc_guarda_schermo se la finestra non si lascia leggere)."
+        if dati is None:
+            from . import posto
+            posto.illeggibile()
+        from . import pc_schermo
+        scritte = pc_schermo.al_posto_dell_elenco()
+        return "\n\n" + (f"Adesso. {scritte}" if scritte else
+                         "Per controllare usa pc_elementi (o pc_guarda_schermo se la finestra non si lascia leggere).")
     pezzo = " ".join(scritto.split())[:20].lower()
     if pezzo and not any(e.get("c") or pezzo in " ".join(str(e.get("v") or "").split()).lower()
                          for e in dati["elementi"]):
@@ -284,26 +332,27 @@ def _nome_pulito(nome) -> str:
     return re.sub(rf"(?i)^\s*(?:\d+\.\s*)?(?:{tipi})\s*:\s*", "", n).strip()
 
 
-def elemento(numero, nome: str) -> dict:
-    """L'elemento scelto, riletto adesso: se la finestra e' cambiata non si clicca alla cieca."""
+def elemento(numero, nome: str, dati: dict | None = None) -> dict:
+    """L'elemento scelto, riletto adesso (o in «dati», se la finestra e' appena stata riletta): se e' cambiata non si clicca
+    alla cieca."""
     # spazi «strani» (WhatsApp mette «Tu :\xa0 ciao») e a capo: Jack li ricopia come spazi normali
     piano = lambda t: " ".join(str(t).split())
-    nome = piano(_nome_pulito(nome))[:80]
+    nome, ultimi = piano(_nome_pulito(nome))[:80], _elenco()
     try:
-        scelto = _ultimi[int(numero) - 1] if int(numero) >= 1 else None
+        scelto = ultimi[int(numero) - 1] if int(numero) >= 1 else None
     except (IndexError, TypeError, ValueError):
         scelto = None
     if not scelto or piano(scelto["n"])[:80] != nome:
         # Numero sbagliato (o le coordinate al posto del numero) ma nome chiaro: si usa l'unico con quel nome.
-        uguali = [e for e in _ultimi if nome and piano(e["n"])[:80] == nome]
+        uguali = [e for e in ultimi if nome and piano(e["n"])[:80] == nome]
         if not uguali and len(nome) >= 3:
-            uguali = [e for e in _ultimi if piano(e["n"]).lower().startswith(nome.lower())]
+            uguali = [e for e in ultimi if piano(e["n"]).lower().startswith(nome.lower())]
         scelto = uguali[0] if len(uguali) == 1 else None
     if not scelto:
         raise Errore("Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi e usa il numero "
                      "a sinistra e il nome dopo i due punti.")
     try:
-        adesso = [e for e in _interroga()["elementi"] if e["n"] == scelto["n"] and e["t"] == scelto["t"]]
+        adesso = [e for e in (dati or _interroga())["elementi"] if e["n"] == scelto["n"] and e["t"] == scelto["t"]]
     except Errore:
         raise
     except Exception as e:

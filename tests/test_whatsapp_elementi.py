@@ -40,7 +40,7 @@ aperta = [dict(x) for x in VERO] + [el("Button", "Informazioni di contatto Neron
                                     el("Edit", "Digita un messaggio per Neroni", 700, c=True)]
 testo2 = E.formatta({"finestra": "WhatsApp - Google Chrome", "elementi": aperta})
 prova("Chat aperta: «Neroni»" in testo2 and "mai a memoria" in testo2, "chat aperta: dice che i messaggi non si leggono da qui")
-prova("pc_guarda_schermo" in testo2, "chat aperta: indica come leggere i messaggi di prima")
+prova("pc_leggi_schermo" in testo2, "chat aperta: indica come leggere i messaggi di prima")
 
 altro = E.formatta({"finestra": "Esplora file", "elementi": [el("Button", "Tu", 41), el("Edit", "Cerca", 300)]})
 prova("[=" not in altro and "WhatsApp" not in altro, "fuori da WhatsApp nessuna nota")

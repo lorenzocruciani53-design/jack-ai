@@ -42,7 +42,7 @@ from pathlib import Path
 
 from . import insieme
 
-VERSIONE = "11"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "12"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -51,6 +51,8 @@ VERSIONE = "11"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                 10: chiudere davvero un'app, un sito o una finestra (schermo_chiudi, app/pc_chiudi.py); volume letto
 #                     e riletto (app/pc_audio.py)
 #                 11: piu' chat sugli stessi file senza cancellarsi le modifiche (app/insieme.py)
+#                 12: piu' chat sullo stesso schermo, a turno, ognuna nella sua finestra (turno_schermo.py, posto.py);
+#                     nel browser di Jack ogni chat ha le sue mani
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -1323,6 +1325,15 @@ def sistema(cosa: str, valore=None) -> dict:
 
 def esegui(azione: str, a: dict) -> dict:
     """Unico ingresso (dal server o dall'agente): ritorna {"ok": True, ...} o {"ok": False, "errore": ...}."""
+    chi = insieme.chi_da(a)  # la chat che lo chiede (None: un Jack online di prima)
+    segno = insieme.ADESSO.set(chi)
+    try:
+        return _esegui(azione, a, chi)
+    finally:
+        insieme.ADESSO.reset(segno)
+
+
+def _esegui(azione: str, a: dict, chi: insieme.Chi | None) -> dict:
     try:
         if azione == "info":
             return {"ok": True, **info()}
@@ -1349,7 +1360,6 @@ def esegui(azione: str, a: dict) -> dict:
             return pc_schermo.esegui(azione, a)
         radice = radice_valida(str(a.get("cartella") or ""))
         percorso = str(a.get("percorso") or "")
-        chi = insieme.chi_da(a)  # la chat che lo chiede (None: un Jack online di prima)
         _presente(radice, chi)
         if azione == "schema":
             return {"ok": True, "testo": schema(radice), "altri": altri(radice, chi)}

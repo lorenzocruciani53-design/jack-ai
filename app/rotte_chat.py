@@ -170,9 +170,12 @@ async def api_chat_ferma(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
+    chat = str(body.get("conv_id") or "")
     for chiave, (utente, task, ctx) in list(_INVII.items()):
-        mio = chiave == body.get("id") or (body.get("conv_id") and ctx.get("conv_id") == body.get("conv_id"))
-        if utente == user and mio and not task.done() and not ctx.get("salvato"):
+        mio = utente == user and (chiave == body.get("id") or (body.get("conv_id") and ctx.get("conv_id") == body.get("conv_id")))
+        if mio:
+            chat = chat or str(ctx.get("conv_id") or "")
+        if mio and not task.done() and not ctx.get("salvato"):
             task.cancel()
             await asyncio.to_thread(_salva_interrotta, ctx)
             if ctx.get("conv_id"):  # la parte gia' scritta e' salvata: gli altri dispositivi la rileggono
@@ -184,8 +187,9 @@ async def api_chat_ferma(request: Request):
                 ctx["coda"].put_nowait(("fine", {"status": 409, "corpo": {
                     "error": "Risposta fermata.", "fermato": True, "salvato": bool(ctx.get("salvato")),
                     "conversation_id": ctx.get("conv_id")}}))
-    # Se stava usando lo schermo di un PC, sul PC la cornice dice «Fermato» e Jack non tocca piu' niente.
-    asyncio.create_task(ai_router.fine_schermo(user, fermato=True))
+    # Se stava usando lo schermo di un PC, sul PC la cornice dice «Fermato» e quella chat non tocca piu' niente (le altre
+    # vanno avanti). Se non si capisce quale chat, si fermano tutte: meglio di una che continua dopo Stop.
+    asyncio.create_task(ai_router.fine_schermo(user, chat or None, fermato=True))
     return {"ok": True}
 
 
@@ -196,7 +200,8 @@ async def api_chat_veloce(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"accelera": await ai_router.accelera_schermo(user)}
+    body = await _corpo_json(request)
+    return {"accelera": await ai_router.accelera_schermo(user, str(body.get("conv_id") or ""))}
 
 
 @router.get("/api/diretta")

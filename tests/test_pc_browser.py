@@ -3,13 +3,15 @@
 - clicca: controlla numero e nome e clicca DENTRO la pagina (Input.dispatchMouseEvent), mai col cursore vero;
 - scrivi: clicca il campo, sostituisce, preme Invio; mai nelle password;
 - piu' mani: finestre affiancate e una freccia col suo colore e il suo nome per ognuna;
-- «Ferma» ferma; una verifica «non sono un robot» la fa l'utente; azioni sconosciute e mani chiuse: errori chiari."""
-import asyncio, json, os, pathlib, sys, tempfile, threading, time
+- «Ferma» ferma; una verifica «non sono un robot» la fa l'utente; azioni sconosciute e mani chiuse: errori chiari;
+- due chat insieme (22/12): ognuna le sue mani, chi finisce chiude solo le sue finestre, il browser si spegne quando e'
+  rimasto senza finestre, chiunque le abbia chiuse; una finestra nuova non copre il lavoro in corso di un'altra chat."""
+import asyncio, itertools, json, os, pathlib, sys, tempfile, threading, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(JACK_PC_DATI=tempfile.mkdtemp())
 os.environ.pop("JACK_SENZA_CORNICE", None)
 import websockets
-from app import cornice, mano, pc_browser
+from app import cornice, mano, pc_browser, pc_strumenti, turno_schermo
 
 ok = True
 
@@ -22,6 +24,9 @@ def ver(c, n, extra=""):
 
 # --- il browser finto
 comandi = []
+aperte = {}   # le pagine aperte nel browser finto: bersaglio -> chi l'ha aperta
+collegati = set()
+numeri = itertools.count(1)
 pagina = {"verifica": False, "password": False}
 ELEMENTI = [{"t": "campo di testo", "n": "Cerca voli", "v": "", "p": False, "c": False, "x": 300, "y": 120, "vista": True},
             {"t": "pulsante", "n": "Cerca", "v": "", "p": False, "c": False, "x": 520, "y": 120, "vista": True},
@@ -31,7 +36,12 @@ ELEMENTI = [{"t": "campo di testo", "n": "Cerca voli", "v": "", "p": False, "c":
 def risposta(m):
     metodo, p = m["method"], m.get("params") or {}
     if metodo == "Target.createTarget":
-        return {"targetId": f"T{sum(1 for c in comandi if c[0] == metodo)}"}
+        nuovo = f"T{next(numeri)}"
+        aperte[nuovo] = ""
+        return {"targetId": nuovo}
+    if metodo == "Target.getTargets":
+        return {"targetInfos": [{"targetId": "SW1", "type": "service_worker"}] + [
+            {"targetId": t, "type": "page", **({"openerId": di} if di else {})} for t, di in aperte.items()]}
     if metodo == "Target.attachToTarget":
         return {"sessionId": "S" + p["targetId"][1:]}
     if metodo == "Browser.getWindowForTarget":
@@ -63,7 +73,20 @@ async def servizio(ws):
     async for testo in ws:
         m = json.loads(testo)
         comandi.append((m["method"], m.get("params") or {}, m.get("sessionId", "")))
+        collegati.add(ws)
         await ws.send(json.dumps({"id": m["id"], "result": risposta(m)}))
+        if m["method"] == "Target.closeTarget":
+            await chiusa(m["params"]["targetId"])
+
+
+async def chiusa(bersaglio):
+    """Una pagina si chiude, da Jack o dall'utente: il browser lo dice."""
+    if aperte.pop(bersaglio, None) is not None:
+        for ws in list(collegati):
+            try:
+                await ws.send(json.dumps({"method": "Target.targetDestroyed", "params": {"targetId": bersaglio}}))
+            except Exception:
+                collegati.discard(ws)
 
 
 porta = {}
@@ -71,6 +94,7 @@ porta = {}
 
 def server():
     async def main():
+        porta["loop"] = asyncio.get_running_loop()
         async with websockets.serve(servizio, "127.0.0.1", 0) as s:
             porta["n"] = s.sockets[0].getsockname()[1]
             await asyncio.Future()
@@ -172,8 +196,79 @@ pc_browser.esegui("browser_fine", {})
 ver(any(c[0] == "Browser.close" for c in comandi) and not pc_browser._MANI and not cornice._leggi_frecce(),
     "a fine lavoro il browser si chiude e le frecce spariscono")
 
+# --- due chat insieme: ognuna le sue mani
+def chat(quale, azione, **a):
+    return pc_strumenti.esegui("browser_" + azione, {"chat": quale, "titolo": {"a": "Voli per Londra", "b": "Hotel"}[quale], **a})
+
+
+def quanti(metodo):
+    return sum(1 for c in comandi if c[0] == metodo)
+
+
+def aspetta(che, secondi=4):
+    fine = time.time() + secondi
+    while not che() and time.time() < fine:
+        time.sleep(0.05)
+    return che()
+
+
+comandi.clear()
+aperte.clear()
+numeri = itertools.count(1)
+ra, rb = chat("a", "apri", mano=1, url="voli.example"), chat("b", "apri", mano=1, url="hotel.example")
+ver(ra["ok"] and rb["ok"] and quanti("Target.createTarget") == 2 and [c[2] for c in comandi if c[0] == "Page.navigate"] == ["S1", "S2"],
+    "la «mano 1» di due chat sono due finestre", (ra, rb))
+nuove = [c[1] for c in comandi if c[0] == "Target.createTarget"]
+ver(all(p.get("background") and p.get("newWindow") for p in nuove), "si aprono senza prendere la tastiera a chi scrive", nuove)
+ver(len({f[2] for f in cornice._leggi_frecce()}) == 2, "due frecce di due colori", cornice._leggi_frecce())
+ver(chat("a", "stato")["mani"] == ["m1"] and "mano 1" in rb["testo"], "ognuna vede solo le sue")
+comandi.clear()
+chat("b", "clicca", mano=1, numero=2, nome="Cerca")
+ver({c[2] for c in comandi if c[0] == "Input.dispatchMouseEvent"} == {"S2"}, "il clic di una non finisce nella pagina dell'altra")
+ver("non è aperta" in chat("b", "leggi", mano=2).get("errore", ""), "una mano che ha aperto l'altra non e' sua")
+aperte["T9"] = "T2"  # la pagina dell'hotel ha aperto da sola un'altra finestra
+comandi.clear()
+chat("b", "fine")
+ver({c[1]["targetId"] for c in comandi if c[0] == "Target.closeTarget"} == {"T2", "T9"} and not quanti("Browser.close"),
+    "chi finisce chiude le sue finestre (e quelle aperte dalle sue pagine), non quelle dell'altra", [c for c in comandi if "arget" in c[0]])
+ver(chat("a", "leggi", mano=1)["ok"], "l'altra continua a lavorare")
+asyncio.run_coroutine_threadsafe(chiusa("T1"), porta["loop"])  # l'utente chiude a mano l'ultima finestra
+ver(aspetta(lambda: quanti("Browser.close") == 1), "senza piu' finestre il browser si spegne da solo")
+ver("non è aperta" in chat("a", "leggi", mano=1).get("errore", ""), "e la chat lo sa", chat("a", "leggi", mano=1))
+comandi.clear()
+ver(chat("a", "apri", mano=1, url="voli.example")["ok"] and quanti("Target.createTarget") == 1, "poi si riapre")
+
+# --- le due mani aperte nello stesso istante dalla stessa chat sono una finestra sola
+comandi.clear()
+fili = [threading.Thread(target=lambda: chat("a", "apri", mano=2, url="uno.example")) for _ in range(3)]
+[f.start() for f in fili]
+[f.join() for f in fili]
+ver(quanti("Target.createTarget") == 1, "tre richieste insieme per la stessa mano: una finestra", quanti("Target.createTarget"))
+
+# --- mentre un'altra chat muove il mouse non si apre una finestra che la copre
+lucchetto = turno_schermo.Lucchetto()
+lucchetto.prendi()
+turno_schermo._scrivi({**turno_schermo._vuoto(), "chat": "z", "nome": "la chat «Gatto»", "cosa": "Disegno", "adesso": True, "fino": time.time() + 60})
+prima = turno_schermo.leggi()["n"]
+comandi.clear()
+t = time.time()
+r = chat("b", "apri", mano=1, url="hotel.example", entro=0.4)
+ver(not r["ok"] and "«Gatto»" in r["errore"] and not quanti("Target.createTarget") and time.time() - t < 2, "aspetta, e poi dice chi c'e'", r)
+ver(chat("a", "leggi", mano=1, entro=0.4)["ok"], "le mani gia' aperte intanto lavorano")
+lucchetto.lascia()
+ver(chat("b", "apri", mano=1, url="hotel.example")["ok"] and turno_schermo.leggi()["n"] == prima + 1
+    and turno_schermo.leggi()["chat"] == "z", "finito il gesto si apre, e chi stava lavorando sa che e' comparsa una finestra")
+
+# --- non piu' di venti finestre in tutto
+pc_browser.MASSIMO_MANI, prima = 3, len(aperte)
+r = chat("b", "apri", mano=5, url="x.example")
+ver(prima == 3 and not r["ok"] and "pc_browser_chiudi" in r["errore"], "troppe finestre: lo dice, non chiude quelle degli altri", (prima, r))
+pc_browser.MASSIMO_MANI = 20
+chat("a", "fine")
+chat("b", "fine")
+ver(quanti("Browser.close") == 1 and not aperte and not cornice._leggi_frecce(), "finite tutte e due, il browser si spegne")
+
 # --- il PC e il server sanno del browser
-from app import pc_strumenti
 ver(int(pc_strumenti.VERSIONE) >= 8, "versione del PC 8 o piu' (col browser)")
 yml = (pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows" / "build-windows.yml").read_text(encoding="utf-8")
 ver("app.pc_browser" in yml, "il browser di Jack e' dentro Jack.exe")

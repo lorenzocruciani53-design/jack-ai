@@ -449,7 +449,7 @@ async def pc_con_foto(utente, pc, azione, dati, attesa=0):
     return {"ok": True, "testo": "SCHERMO", "finestre": []}
 vero_descrivi = ai_router._descrivi_schermo
 collegamento_pc.chiedi = pc_con_foto
-ai_router._descrivi_schermo = lambda esito: asyncio.sleep(0, "descritto")
+ai_router._descrivi_schermo = lambda *_: asyncio.sleep(0, "descritto")
 try:
     st = {"username": "u", "luogo_pc": {"pc": "pc", "pc_nome": "PC1"}, "schermo_usato": True, "schermo_ok": {"pc"},
           "modo": "auto"}

@@ -88,8 +88,9 @@ async def chiedi_finto(utente, pc_id, azione, a=None, attesa=60):
 
 collegamento_pc.chiedi = chiedi_finto
 ver(asyncio.run(ai_router.accelera_schermo("lorenzo")) is False and not chieste, "senza PC in uso: niente")
-ai_router.SCHERMI_IN_USO["lorenzo"] = ("pc1", "chat1")
-ver(asyncio.run(ai_router.accelera_schermo("lorenzo")) is True and chieste == [("lorenzo", "pc1", "schermo_veloce")],
+ai_router._usa_schermo({"username": "lorenzo", "conv_id": "chat1"}, "pc1")
+ver(asyncio.run(ai_router.accelera_schermo("lorenzo", "chat2")) is False and not chieste, "scritto in un'altra chat: niente")
+ver(asyncio.run(ai_router.accelera_schermo("lorenzo", "chat1")) is True and chieste == [("lorenzo", "pc1", "schermo_veloce")],
     "PC in uso: il PC riceve «veloce»", chieste)
 ver("schermo_veloce" in collegamento_pc._SENZA_AVVISO, "nessun avviso per «veloce»")
 

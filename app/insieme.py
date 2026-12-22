@@ -5,7 +5,9 @@ restava solo una copia, e nessuno lo diceva. Qui stanno i pezzi comuni ai file d
 online (codice.py):
 - impronta(): riconosce una versione di un file;
 - Visti: cosa ha visto ogni chat di ogni file. Per riscriverlo tutto deve averlo letto, e dev'essere rimasto com'era;
-- unisci(): mette insieme due modifiche fatte sullo stesso file in punti diversi (l'utente nell'editor e Jack).
+- unisci(): mette insieme due modifiche fatte sullo stesso file in punti diversi (l'utente nell'editor e Jack);
+- ADESSO: la chat per cui sta lavorando questo filo, cosi' anche lo schermo del PC sa di chi e' ogni gesto
+  (turno_schermo.py, posto.py, cornice.py, pc_browser.py).
 
 Solo libreria standard: gira anche dentro Jack.exe. I ricordi di Visti stanno in memoria: dopo un riavvio basta rileggere.
 """
@@ -16,6 +18,7 @@ import hashlib
 import threading
 import time
 from collections import OrderedDict
+from contextvars import ContextVar
 from typing import NamedTuple
 
 EDITOR = "editor:"     # davanti all'id della chat: e' l'utente che salva dall'editor di quella chat
@@ -44,6 +47,16 @@ def chi_da(a: dict) -> Chi | None:
     """Dagli argomenti di una richiesta. None = non si sa chi e' (un Jack online di prima): nessun controllo in piu'."""
     chat = str(a.get("chat") or "").strip()[:80]
     return Chi(chat, " ".join(str(a.get("titolo") or "").split())[:60]) if chat else None
+
+
+# Sul PC: la chat che ha chiesto il lavoro di questo filo (ogni richiesta ha il suo). La mette pc_strumenti.esegui.
+ADESSO: ContextVar[Chi | None] = ContextVar("jack_chat_adesso", default=None)
+
+
+def chat_adesso() -> str:
+    """L'id della chat per cui si sta lavorando; "" se non l'ha detto (un Jack online di prima)."""
+    chi = ADESSO.get()
+    return chi.chat if chi else ""
 
 
 def per_jack(altre: list[dict]) -> str:

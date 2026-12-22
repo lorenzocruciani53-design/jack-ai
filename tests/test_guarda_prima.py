@@ -101,14 +101,14 @@ def finto(testi):
 MANDATO = elenco("Mamma 01:30 Tu : dove sei?", aperta="Mamma")
 R.OGNI_RISPOSTA, vero = 0, collegamento_pc.chiedi
 collegamento_pc.chiedi = finto([MANDATO, MANDATO, elenco("Mamma 01:31 a casa, arrivo", aperta="Mamma")])
-r = asyncio.run(R._aspetta_risposta({}, "u", "p", "Mamma su WhatsApp", MANDATO))
+r = asyncio.run(R._aspetta_risposta({"username": "u"}, "p", "Mamma su WhatsApp", MANDATO))
 chk("la risposta arrivata si riferisce", "HA RISPOSTO" in r and "«a casa, arrivo»" in r and len(letture) == 3, r)
 R.ATTESA_RISPOSTA, letture[:] = 0.05, []
 collegamento_pc.chiedi = finto([MANDATO])
-chk("se non arriva lo dice, senza promettere", "non ha ancora risposto" in asyncio.run(R._aspetta_risposta({}, "u", "p", "Mamma", MANDATO)))
+chk("se non arriva lo dice, senza promettere", "non ha ancora risposto" in asyncio.run(R._aspetta_risposta({"username": "u"}, "p", "Mamma", MANDATO)))
 letture[:] = []; R.ATTESA_RISPOSTA = 45
 collegamento_pc.chiedi = finto(["Finestra «Documento - Word».\n1. pulsante: Salva"])
-chk("finestra cambiata: smette e non inventa", "Non vedo piu' la chat" in asyncio.run(R._aspetta_risposta({}, "u", "p", "Mamma", MANDATO)) and len(letture) == 3)
+chk("finestra cambiata: smette e non inventa", "Non vedo piu' la chat" in asyncio.run(R._aspetta_risposta({"username": "u"}, "p", "Mamma", MANDATO)) and len(letture) == 3)
 collegamento_pc.chiedi = vero
 
 print("tutto ok" if ok else "QUALCOSA NON VA")

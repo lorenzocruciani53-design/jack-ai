@@ -1,0 +1,222 @@
+"""Usare un programma SENZA prendere mouse e tastiera, anche se la sua finestra sta dietro: l'utente continua a lavorare.
+
+Windows permette di premere un pulsante o riempire un campo «da dentro» (UI Automation, quello che usano i lettori per chi
+non vede). Non tutti i programmi lo permettono: quando non si puo' lo si dice, e si passa al modo di sempre (mouse, con la
+finestra davanti). Mai due tentativi della stessa pressione: se non si sa com'e' andata si rilegge la finestra.
+
+Gira sul PC dell'utente (azioni «schermo_finestra_leggi» e «schermo_finestra_usa», vedi pc_schermo)."""
+from __future__ import annotations
+
+import re
+import threading
+import time
+
+from . import dove_app, elementi, insieme, mac, mano, pc_chiudi, posto, turno_schermo
+
+ASPETTA_PRESSIONE = 4.0   # secondi: certi programmi rispondono solo quando si chiude la finestrella che hanno aperto
+PREPARA = 3.0             # secondi al massimo perche' la finestra prepari il suo elenco, la prima volta
+RIPOSO = 3.0              # secondi da quando l'utente ha toccato il PC, se la finestra e' proprio quella che ha davanti
+MASSIMO = 60
+# Qui dentro il testo diventa un comando: si passa dai comandi veri, coi loro permessi.
+_TERMINALI = re.compile(r"^(windowsterminal|cmd|powershell(_ise)?|pwsh|wt|conhost|regedit|mmc|bash|wsl|ubuntu)\.exe$")
+# Cosa ha letto ogni chat, finestra per finestra: i numeri valgono per l'ultimo elenco di quella.
+_LETTI: dict[tuple[str, int], tuple[tuple, list[dict]]] = {}
+_CHIAVE = threading.Lock()
+
+
+class Errore(Exception):
+    """Non si puo' fare cosi': il messaggio e' per Jack."""
+
+
+# ------------------------------------------------------------------ Windows (separato per le prove)
+
+def _finestre() -> list[dict]:
+    return pc_chiudi._finestre()
+
+
+def _ridotta(hwnd: int) -> bool:
+    import ctypes
+    from ctypes import wintypes
+    return bool(ctypes.windll.user32.IsIconic(wintypes.HWND(hwnd)))
+
+
+def _fermo_da() -> float:
+    """Da quanti secondi l'utente non tocca mouse e tastiera."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Ultimo(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+    u = Ultimo(ctypes.sizeof(Ultimo), 0)
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(u))
+    return ((ctypes.windll.kernel32.GetTickCount() - u.dwTime) & 0xFFFFFFFF) / 1000
+
+
+def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
+    """Trova di nuovo l'elemento (stesso tipo, stesso nome, stesso posto nella finestra) e lo preme, o ci scrive. Ritorna cosa
+    ha fatto. Tutto nello stesso filo: gli oggetti di Windows non si passano da un filo all'altro."""
+    U, auto, _u = elementi._uia()
+    tipo = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e['t']}ControlTypeId"))
+    nome = auto.CreatePropertyCondition(U.UIA_NamePropertyId, e["n"])
+    trovati = auto.ElementFromHandle(hwnd).FindAll(U.TreeScope_Descendants, auto.CreateAndCondition(tipo, nome))
+    ora = posto._zona(hwnd) or zona
+    candidati = []
+    for i in range(min(trovati.Length, 200)):
+        x = trovati.GetElement(i)
+        r = x.CurrentBoundingRectangle
+        lontano = (abs((r.left + r.right) // 2 - ora[0] - (e["x"] - zona[0])) + abs((r.top + r.bottom) // 2 - ora[1] - (e["y"] - zona[1])))
+        candidati.append((lontano, i, x))
+    if not candidati:
+        raise Errore("Quel comando non c'e' piu': rileggi la finestra con pc_finestra_leggi.")
+    candidati.sort(key=lambda c: c[:2])
+    if len(candidati) > 1 and candidati[0][0] > 60:  # piu' uguali e nessuno al posto di prima: non si sceglie a caso
+        raise Errore("La finestra e' cambiata: rileggila con pc_finestra_leggi.")
+    x = candidati[0][2]
+    if not x.CurrentIsEnabled:
+        raise Errore(f"«{e['n'][:50]}» adesso e' spento (grigio): non si puo' usare.")
+
+    def modo(numero: int, interfaccia):
+        p = x.GetCurrentPattern(numero)
+        return p.QueryInterface(interfaccia) if p else None
+    if testo is not None:
+        v = modo(U.UIA_ValuePatternId, U.IUIAutomationValuePattern)
+        if v is None or v.CurrentIsReadOnly:
+            raise Errore("In questo campo si scrive solo con la tastiera: porta davanti la finestra (pc_finestre) e usa pc_scrivi_testo.")
+        v.SetValue(testo)
+        time.sleep(0.2)
+        if " ".join(str(v.CurrentValue or "").split()) != " ".join(testo.split()):
+            raise Errore(f"Il campo non ha preso il testo (adesso contiene «{str(v.CurrentValue or '')[:80]}»): porta davanti la "
+                         "finestra (pc_finestre) e usa pc_scrivi_testo con «sostituisci».")
+        return "Scritto"
+    p = modo(U.UIA_InvokePatternId, U.IUIAutomationInvokePattern)
+    if p:
+        p.Invoke()
+        return "Premuto"
+    p = modo(U.UIA_TogglePatternId, U.IUIAutomationTogglePattern)
+    if p:
+        p.Toggle()
+        return {0: "Spento", 1: "Acceso"}.get(p.CurrentToggleState, "Cambiato")
+    p = modo(U.UIA_SelectionItemPatternId, U.IUIAutomationSelectionItemPattern)
+    if p:
+        p.Select()
+        return "Scelto"
+    p = modo(U.UIA_ExpandCollapsePatternId, U.IUIAutomationExpandCollapsePattern)
+    if p:
+        if p.CurrentExpandCollapseState == 0:
+            p.Expand()
+            return "Aperto"
+        p.Collapse()
+        return "Richiuso"
+    p = modo(U.UIA_LegacyIAccessiblePatternId, U.IUIAutomationLegacyIAccessiblePattern)
+    if p and (p.CurrentDefaultAction or "").strip():
+        p.DoDefaultAction()
+        return "Premuto"
+    raise Errore(f"«{e['n'][:50]}» si preme solo col mouse: porta davanti la finestra (pc_finestre) e usa pc_clicca_elemento.")
+
+
+# ------------------------------------------------------------------ da usare
+
+def _trova(quale: str) -> dict:
+    """La finestra chiesta, per titolo o nome del programma. Mai quella di Jack, mai un terminale, mai una da amministratore."""
+    if mac.SU_MAC or not posto.WINDOWS:
+        raise Errore("Senza mouse per ora si lavora solo su Windows: usa pc_finestre e gli altri strumenti.")
+    nome = pc_chiudi.pulisci(quale)
+    if not nome:
+        raise Errore("Dimmi quale finestra: una parte del suo titolo, come la da' pc_finestre.")
+    voti = [(max(pc_chiudi._somiglia(nome, f["titolo"]), 2 * (f.get("exe") in pc_chiudi.PROGRAMMI.get(nome, ()))), f)
+            for f in _finestre() if f.get("titolo") and not pc_chiudi.e_jack(f["titolo"], f.get("exe") or "")]
+    piatto = " ".join(quale.lower().split())
+    voti = [(3 if " ".join(f["titolo"].lower().split()) == piatto else v or (piatto in f["titolo"].lower()), f) for v, f in voti]
+    migliore = max((v for v, _ in voti), default=0)
+    buone = [f for v, f in voti if v and v == migliore]
+    if not buone:
+        raise Errore(f"Non c'e' nessuna finestra «{quale[:60]}» aperta: guarda pc_finestre, o aprila con pc_apri.")
+    if len(buone) > 1:
+        raise Errore("Ce n'e' piu' d'una: " + "; ".join(f"«{f['titolo'][:60]}»" for f in buone[:6]) + ". Scrivi il titolo intero.")
+    f = buone[0]
+    if _TERMINALI.match(f.get("exe") or ""):
+        raise Errore("Quello e' un terminale: usa esegui_comando.")
+    if dove_app.da_amministratore(f["hwnd"]):
+        raise Errore(dove_app.SOLO_UTENTE.format(titolo=f["titolo"][:60]))
+    if _ridotta(f["hwnd"]):
+        raise Errore(f"«{f['titolo'][:60]}» e' ridotta a icona e cosi' non si legge: portala davanti con pc_finestre.")
+    return f
+
+
+def _elenco(f: dict, cerca: str = "") -> str:
+    dati = elementi._interroga(finestra=f["hwnd"])
+    if (insieme.chat_adesso(), f["hwnd"]) not in _LETTI:
+        # La prima volta un browser prepara l'elenco della pagina solo quando glielo si chiede: prima si vede la sola barra.
+        fine, uguali = time.time() + PREPARA, 0
+        while time.time() < fine and uguali < 2:
+            time.sleep(0.35)
+            nuovi = elementi._interroga(finestra=f["hwnd"])
+            uguali = uguali + 1 if len(nuovi["elementi"]) == len(dati["elementi"]) else 0
+            dati = nuovi
+    scelti = elementi._scegli(dati, cerca)
+    if not scelti:
+        raise Errore(f"In «{f['titolo'][:60]}» non trovo " + (f"niente con «{cerca[:40]}»." if cerca.strip() else
+                     "niente da toccare: portala davanti (pc_finestre) e usa pc_leggi_schermo."))
+    altri, scelti = len(scelti) - MASSIMO, scelti[:MASSIMO]
+    with _CHIAVE:
+        if len(_LETTI) > 60:
+            _LETTI.clear()
+        _LETTI[(insieme.chat_adesso(), f["hwnd"])] = (posto._zona(f["hwnd"]) or (0, 0, 0, 0), scelti)
+    return ("\n".join(elementi._riga(i, e) for i, e in enumerate(scelti, 1))
+            + (f"\n… altri {altri}: «cerca» per trovarli." if altri > 0 else ""))
+
+
+def leggi(a: dict) -> str:
+    f = _trova(str(a.get("finestra") or ""))
+    return (f"Finestra «{f['titolo'][:90]}», letta senza portarla davanti. Per usarla cosi': pc_finestra_usa con numero e nome.\n"
+            + _elenco(f, str(a.get("cerca") or "")))
+
+
+def usa(a: dict) -> str:
+    """Preme un pulsante, o scrive in un campo se c'e' «testo»."""
+    f = _trova(str(a.get("finestra") or ""))
+    zona, voci = _LETTI.get((insieme.chat_adesso(), f["hwnd"]), ((), []))
+    nome = " ".join(elementi._nome_pulito(a.get("nome")).split())[:80]
+    uguali = [e for e in voci if " ".join(e["n"].split())[:80] == nome]
+    try:
+        n = int(a.get("numero") or 0)
+        scelto = voci[n - 1] if n >= 1 and voci[n - 1] in uguali else None
+    except (IndexError, TypeError, ValueError):
+        scelto = None
+    scelto = scelto or (uguali[0] if len(uguali) == 1 and nome else None)
+    if not scelto:
+        raise Errore("Numero e nome non corrispondono all'ultimo elenco di quella finestra: rileggila con pc_finestra_leggi.")
+    testo = None if a.get("testo") is None else str(a["testo"])
+    if testo is not None and scelto["p"]:
+        raise Errore("Le password le scrive l'utente.")
+    if testo is not None and scelto.get("v") and not a.get("sostituisci"):
+        testo = scelto["v"] + testo
+    if posto._davanti() == f["hwnd"]:
+        if turno_schermo.un_altro():
+            raise Errore("Quella finestra la sta usando un altro lavoro di Jack: riprova appena finisce.")
+        if _fermo_da() < RIPOSO:
+            raise Errore("L'utente sta usando il PC proprio in quella finestra: aspetta qualche secondo e riprova.")
+    esito: dict = {}
+
+    def fai() -> None:
+        try:
+            esito["fatto"] = _agisci(f["hwnd"], scelto, zona, testo)
+        except Errore as exc:
+            esito["errore"] = str(exc)
+        except Exception as exc:  # noqa: BLE001 - il programma ha rifiutato, o la finestra se n'e' andata
+            esito["errore"] = (f"Il programma non ha accettato il comando ({exc.__class__.__name__}): rileggi la finestra per vedere "
+                               "se e' cambiata, prima di riprovare in un altro modo.")
+    filo = threading.Thread(target=fai, daemon=True, name="jack-senza-mouse")
+    filo.start()
+    filo.join(ASPETTA_PRESSIONE)
+    if esito.get("errore"):
+        raise Errore(esito["errore"])
+    nome = scelto["n"][:50] or "campo senza nome"
+    detto = (f"{esito['fatto']}: «{nome}», senza mouse." if esito.get("fatto") else
+             f"Comando dato a «{nome}», ma il programma non ha ancora risposto (forse ha aperto una finestrella): NON rifarlo, "
+             "guarda cosa c'e' adesso.")
+    time.sleep(0.5)
+    try:
+        return f"{detto}\nAdesso in «{f['titolo'][:90]}»:\n" + _elenco(f)
+    except Exception:  # noqa: BLE001 - la finestra si e' chiusa o e' cambiata: normale dopo un «OK»
+        return detto + " La finestra adesso non si legge (forse si e' chiusa): controlla con pc_finestre."

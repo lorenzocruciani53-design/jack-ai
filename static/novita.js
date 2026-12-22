@@ -24,6 +24,8 @@
     { id: "passaggi-col-tempo", dove: "#messaggi", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Vedi cosa sta facendo Jack", testo: "Mentre lavora leggi ogni passaggio, col suo tempo. A risposta finita restano raccolti in una riga: toccala per rivederli.",
       prova: "cerca sul web le notizie di oggi e riassumile in 5 punti" },
+    { id: "pc-piu-chat-insieme", dove: "#form-invio",
+      titolo: "Più chat sul PC, senza intralciarsi", testo: "Puoi dare un lavoro sul PC a più chat insieme: per il mouse fanno a turno. Se ne fermi una con Stop, le altre vanno avanti." },
     { id: "titolo-chat-in-alto", dove: "#titolo-chat", solo: () => !!document.getElementById("titolo-chat")?.offsetParent,
       titolo: "Tutto sulla chat, dal suo titolo", testo: "Tocca il titolo in alto: rinomini, fissi, condividi o elimini la chat senza cercarla nell'elenco." },
     { id: "comandi-istantanei-pc", dove: "#form-invio", solo: () => document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it", // i comandi istantanei capiscono l'italiano

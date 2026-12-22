@@ -134,6 +134,56 @@ def _exe(hwnd: int) -> str:
         k.CloseHandle(h)
 
 
+SOLO_UTENTE = ("«{titolo}» gira come amministratore: Windows non lascia che un altro programma la tocchi, i clic e i tasti di Jack "
+               "non arriverebbero. Non ho toccato niente: quella finestra puo' usarla solo l'utente. Dillo, senza riprovare.")
+
+
+def _livello(processo: int, k, adv) -> int | None:
+    """Quanto e' «alto» un programma per Windows (8192 normale, 12288 amministratore). -1 = Windows non lo dice a noi."""
+    import ctypes
+    from ctypes import wintypes
+    gettone, serve = wintypes.HANDLE(), wintypes.DWORD()
+    if not adv.OpenProcessToken(processo, 0x0008, ctypes.byref(gettone)):  # TOKEN_QUERY
+        return -1 if ctypes.get_last_error() == 5 else None
+    try:
+        dati = ctypes.create_string_buffer(256)
+        if not adv.GetTokenInformation(gettone, 25, dati, 256, ctypes.byref(serve)):  # TokenIntegrityLevel
+            return None
+        sid = ctypes.cast(dati, ctypes.POINTER(ctypes.c_void_p)).contents.value
+        quanti = ctypes.cast(sid + 1, ctypes.POINTER(ctypes.c_ubyte)).contents.value
+        return int(ctypes.cast(sid + 8 + 4 * (quanti - 1), ctypes.POINTER(wintypes.DWORD)).contents.value)
+    finally:
+        k.CloseHandle(gettone)
+
+
+def da_amministratore(hwnd: int) -> bool:
+    """La finestra e' di un programma con piu' permessi di Jack? Windows butta via in silenzio i clic e i tasti che le arrivano da
+    qui (UIPI): senza saperlo, Jack diceva «cliccato» e non era successo niente. Nel dubbio False: si prova come prima."""
+    if os.name != "nt" or not hwnd:
+        return False
+    import ctypes
+    from ctypes import wintypes
+    try:
+        k, adv = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("advapi32", use_last_error=True)
+        k.OpenProcess.restype = k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+        adv.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+        pid = wintypes.DWORD()
+        ctypes.windll.user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+        suo = k.OpenProcess(0x1000, False, pid.value) if pid.value else None
+        if not suo:
+            return False
+        try:
+            livello, mio = _livello(suo, k, adv), _livello(k.GetCurrentProcess(), k, adv)
+        finally:
+            k.CloseHandle(suo)
+        return livello == -1 or bool(livello and mio and mio > 0 and livello > mio)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def finestre() -> list[dict]:
     """Le finestre aperte: maniglia, titolo e programma (sul Mac: numero, titolo o app, nome dell'app)."""
     if mac.SU_MAC:

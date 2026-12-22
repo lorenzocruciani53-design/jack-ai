@@ -25,10 +25,9 @@ import os
 import re
 import subprocess
 import sys
-import threading
 import time
 
-from . import cornice, mac, mano
+from . import cornice, insieme, mac, mano, posto, turno_schermo
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
 LARGO_DIRETTA = 1280     # massimo per la diretta sul telefono
@@ -76,8 +75,71 @@ def _pg(failsafe: bool = True):
     return pyautogui
 
 
-def _cattura():
-    """Lo schermo principale come immagine Pillow, e dove sta (left, top, width, height)."""
+def pixel_veri() -> None:
+    """Con due schermi ingranditi in modo diverso Windows a un programma qualunque racconta coordinate aggiustate: foto,
+    finestre e clic non tornerebbero. Da qui in poi questo filo riceve quelle vere (Windows 10 e dopo)."""
+    if not WINDOWS or mac.SU_MAC:
+        return
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        u.SetThreadDpiAwarenessContext.argtypes, u.SetThreadDpiAwarenessContext.restype = [ctypes.c_void_p], ctypes.c_void_p
+        u.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # PER_MONITOR_AWARE_V2
+    except Exception:  # noqa: BLE001 - Windows vecchio: resta com'era
+        pass
+
+
+def _ordina(monitor: list[dict]) -> list[tuple[int, int, int, int]]:
+    """(left, top, width, height) di ogni schermo: il principale (quello che parte da 0,0) per primo, gli altri da sinistra."""
+    tutti = [(int(m["left"]), int(m["top"]), int(m["width"]), int(m["height"])) for m in monitor]
+    return sorted(dict.fromkeys(tutti), key=lambda s: (s[:2] != (0, 0), s[0], s[1]))
+
+
+def _quali_schermi(sct) -> list[tuple[int, int, int, int]]:
+    finti = os.environ.get("JACK_CORNICE_SCHERMI")  # per le prove con un solo monitor: "x,y,w,h;x,y,w,h"
+    if finti:
+        return [tuple(int(v) for v in s.split(",")) for s in finti.split(";")]
+    return _ordina(sct.monitors[1:]) or [(0, 0, 1920, 1080)]
+
+
+def _zona_davanti() -> tuple | None:
+    """(sinistra, alto, destra, basso) della finestra in primo piano, se si sa."""
+    if mac.SU_MAC:
+        try:
+            w = mac.finestre()[0]
+            return w["x"], w["y"], w["x"] + w["w"], w["y"] + w["h"]
+        except Exception:  # noqa: BLE001
+            return None
+    try:
+        return posto._zona(posto._davanti())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _con_la_finestra(schermi: list[tuple], zona: tuple | None) -> int:
+    """Quale schermo (0 = il principale) ha la parte piu' grande di quella finestra. Se non e' su nessuno: il principale."""
+    if not zona or len(schermi) < 2:
+        return 0
+
+    def quanta(s: tuple) -> int:
+        return (max(0, min(zona[2], s[0] + s[2]) - max(zona[0], s[0])) * max(0, min(zona[3], s[1] + s[3]) - max(zona[1], s[1])))
+    return max(range(len(schermi)), key=lambda i: (quanta(schermi[i]), -i))
+
+
+def _scegli(schermi: list[tuple], numero=None) -> int:
+    try:
+        n = int(numero or 0)
+    except (TypeError, ValueError):
+        n = 0
+    if n > len(schermi) or n < 0:
+        raise ErroreSchermo("Questo PC ha un solo schermo." if len(schermi) == 1 else
+                            f"Questo PC ha {len(schermi)} schermi: dimmi un numero da 1 a {len(schermi)}.")
+    return n - 1 if n else _con_la_finestra(schermi, _zona_davanti() if len(schermi) > 1 else None)
+
+
+def _cattura(numero=None):
+    """Lo schermo dove c'e' la finestra davanti (o quello numero 1, 2...: 1 = il principale) come immagine Pillow, e dove sta
+    (left, top, width, height)."""
     try:
         import mss
         from PIL import Image
@@ -87,12 +149,17 @@ def _cattura():
         mac.controlla_schermo()  # senza il permesso si vedrebbe solo lo sfondo
     try:
         with mss.mss() as sct:
-            mon = sct.monitors[1]
-            grezzo = sct.grab(mon)
+            schermi = _quali_schermi(sct)
+            quale = _scegli(schermi, numero)
+            sx, sy, sw, sh = schermi[quale]
+            grezzo = sct.grab({"left": sx, "top": sy, "width": sw, "height": sh})
+            _GEO.update(quanti=len(schermi), quale=quale)
+    except ErroreSchermo:
+        raise
     except Exception as exc:  # noqa: BLE001 - PC bloccato, schermo spento
         raise ErroreSchermo("Non riesco a vedere lo schermo: forse il PC è bloccato o lo schermo è spento.") from exc
     img = Image.frombytes("RGB", grezzo.size, grezzo.bgra, "raw", "BGRX")
-    return img, (mon["left"], mon["top"], mon["width"], mon["height"])
+    return img, (sx, sy, sw, sh)
 
 
 def _cursore() -> tuple[int, int] | None:
@@ -149,7 +216,9 @@ def _metti_davanti(hwnd: int) -> bool:
     """Windows non lascia rubare il primo piano a un programma in sottofondo: ci si aggancia per un
     attimo alla finestra che e' davanti adesso, come fa Alt+Tab. Sul Mac «hwnd» e' il numero della finestra."""
     if mac.SU_MAC:
-        return mac.metti_davanti(hwnd)
+        riuscito = mac.metti_davanti(hwnd)
+        mano.mio()
+        return riuscito
     import ctypes
     u, k = ctypes.windll.user32, ctypes.windll.kernel32
     if u.IsIconic(hwnd):
@@ -169,6 +238,7 @@ def _metti_davanti(hwnd: int) -> bool:
         u.keybd_event(0x12, 0, 2, 0)
         u.SetForegroundWindow(hwnd)
     time.sleep(0.3)
+    mano.mio()  # l'Alt «finto» e la finestra nuova davanti sono di Jack, non dell'utente
     return u.GetForegroundWindow() == hwnd
 
 
@@ -192,9 +262,8 @@ def finestre(a: dict) -> str:
             return (f"Nessuna finestra aperta con «{cerca}» nel titolo (se e' una scheda di un browser, metti davanti "
                     f"il browser e cerca la scheda con pc_elementi). Finestre aperte:\n{elenco}")
         w = trovate[0]
-        mano.prima_di_agire()
+        mano.aspetta()  # se l'utente sta usando il PC; che intanto davanti ci sia altro non conta: si cambia apposta
         riuscito = _metti_davanti(int(w._hWnd))
-        mano.mio()
         if not riuscito:
             return (f"Ho provato a mettere davanti «{w.title.strip()[:90]}» ma Windows non me l'ha lasciato fare: "
                     "cliccala nella barra delle applicazioni (pc_elementi o pc_guarda_schermo per trovarla).")
@@ -217,7 +286,7 @@ def _finestre_mac(cerca: str) -> str:
             return (f"Nessuna finestra aperta con «{cerca}» nel nome (se e' una scheda di un browser, metti davanti il "
                     f"browser e cerca la scheda con pc_elementi). Finestre aperte:\n{elenco}")
         w, n = trovate[0]
-        mano.prima_di_agire()
+        mano.aspetta()
         riuscito = mac.metti_davanti(w["numero"])
         mano.mio()
         if not riuscito:
@@ -342,7 +411,7 @@ def diretta(precedente: str = "", largo: int = 1100, qualita: int = 55) -> dict:
         from PIL import Image
         img = img.resize((round(img.width * scala), round(img.height * scala)), Image.BILINEAR)
     punto = _cursore()
-    if punto:  # la cattura non contiene il puntatore: lo si disegna (sul Mac Retina l'immagine ha il doppio dei punti)
+    if punto and sx <= punto[0] < sx + sw and sy <= punto[1] < sy + sh:  # la cattura non contiene il puntatore: lo si disegna (sul Mac Retina l'immagine ha il doppio dei punti)
         f = img.width / max(1, sw)
         x, y = (punto[0] - sx) * f, (punto[1] - sy) * f
         ImageDraw.Draw(img).polygon([(x, y), (x, y + 17), (x + 4.5, y + 13), (x + 12.5, y + 12.5)], fill="#4f7cff", outline="white")
@@ -352,19 +421,33 @@ def diretta(precedente: str = "", largo: int = 1100, qualita: int = 55) -> dict:
             "larghezza": sw, "altezza": sh}
 
 
-_GEO: dict = {"t": 0.0, "v": (0, 0, 1920, 1080)}
+_GEO: dict = {"t": 0.0, "v": [(0, 0, 1920, 1080)], "quanti": 1, "quale": 0}
+# Di che schermo era l'ultima foto di ogni chat: le coordinate che Jack usa per cliccare sono di quella.
+_FOTO_DI: dict[str, tuple[int, int, int, int]] = {}
 
 
 def _geometria() -> tuple[int, int, int, int]:
+    """Lo schermo dove c'e' adesso la finestra davanti."""
     if time.time() - _GEO["t"] > 5:
         try:
             import mss
             with mss.mss() as sct:
-                m = sct.monitors[1]
-            _GEO.update(t=time.time(), v=(m["left"], m["top"], m["width"], m["height"]))
+                _GEO.update(t=time.time(), v=_quali_schermi(sct))
         except Exception:  # noqa: BLE001
             pass
-    return _GEO["v"]
+    schermi = _GEO["v"]
+    return schermi[_con_la_finestra(schermi, _zona_davanti() if len(schermi) > 1 else None)]
+
+
+def _su_uno_schermo(x: int, y: int) -> bool:
+    """Quel punto esiste ancora (non e' su un monitor staccato dopo la foto)?"""
+    if not WINDOWS or mac.SU_MAC:
+        return True
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    u.MonitorFromPoint.argtypes, u.MonitorFromPoint.restype = [wintypes.POINT, wintypes.DWORD], wintypes.HMONITOR
+    return bool(u.MonitorFromPoint(wintypes.POINT(int(x), int(y)), 0))
 
 
 # Mouse e tastiera «dal telefono» non ci sono piu': lo schermo da lontano si puo' solo guardare (vedi diretta).
@@ -377,24 +460,117 @@ def _scala(larghezza_reale: int) -> float:
     return max(1.0, larghezza_reale / LARGO_JACK)
 
 
-def guarda() -> dict:
+MASSIMO_SCRITTE = 140
+
+
+def _scritte(img, geo: tuple, cerca: str = "", tutto: bool = False) -> list[tuple[str, int, int]]:
+    """Le scritte dello schermo, ognuna col suo centro nelle coordinate di Jack (quelle di guarda). Solo quelle della finestra
+    davanti, se si sa dov'e'; «tutto»: anche il resto dello schermo."""
+    from . import pc_testo
+    sx, sy, sw, sh = geo
+    f = img.width / max(1, sw)  # sul Mac Retina la foto ha il doppio dei punti
+    zona = None if tutto else _zona_davanti()
+    dx = dy = 0
+    if zona:
+        ritaglio = [max(0, zona[0] - sx), max(0, zona[1] - sy), min(sw, zona[2] - sx), min(sh, zona[3] - sy)]
+        if ritaglio[2] - ritaglio[0] > 40 and ritaglio[3] - ritaglio[1] > 40:
+            img = img.crop(tuple(round(v * f) for v in ritaglio))
+            dx, dy = ritaglio[0], ritaglio[1]
+    s, piano = _scala(sw), " ".join(cerca.lower().split())
+    return [(testo, round((dx + (x + w / 2) / f) / s), round((dy + (y + h / 2) / f) / s))
+            for testo, x, y, w, h in pc_testo.righe(img) if not piano or piano in testo.lower()]
+
+
+def _elenco_scritte(voci: list[tuple[str, int, int]]) -> str:
+    righe = [f"- [{x},{y}] {testo[:200]}" for testo, x, y in voci[:MASSIMO_SCRITTE]]
+    if len(voci) > MASSIMO_SCRITTE:
+        righe.append(f"… altre {len(voci) - MASSIMO_SCRITTE}: pc_leggi_schermo con «cerca» per trovarle.")
+    return "\n".join(righe)
+
+
+def leggi_testo(a: dict) -> str:
+    """Le scritte che si vedono, lette dall'immagine: giochi, PDF, immagini, i messaggi di una chat. Meno di un secondo."""
+    from . import pc_testo
+    nota, cerca = posto.per_leggere(), str(a.get("cerca") or "")
+    tick = mano.adesso()
+    img, geo = _cattura(a.get("schermo"))
+    nota = "\n".join(x for x in (nota.strip(), posto.fotografato(img, geo, tick)) if x)
+    _FOTO_DI[insieme.chat_adesso()] = geo
+    try:
+        voci = _scritte(img, geo, cerca, tutto=bool(a.get("schermo")))
+    except pc_testo.NonLetto as exc:
+        raise ErroreSchermo(f"Non riesco a leggere le scritte ({exc}): usa pc_guarda_schermo.") from exc
+    if not voci:
+        raise ErroreSchermo((f"Sullo schermo non leggo «{cerca[:60]}»." if cerca.strip() else "Non si vede nessuna scritta.")
+                            + " Se cerchi un'icona o un'immagine usa pc_guarda_schermo.")
+    davanti = finestra_davanti()
+    return (f"SCRITTE SULLO SCHERMO, finestra «{davanti[:90]}» ([x,y] = il punto da usare con pc_clicca; lette dall'immagine: "
+            f"qualche lettera puo' essere sbagliata).\n{_elenco_scritte(voci)}" + (f"\n({nota})" if nota else ""))
+
+
+def al_posto_dell_elenco() -> str:
+    """La finestra davanti non si lascia leggere (un gioco, un disegno, un programma fatto a modo suo): le sue scritte subito,
+    senza un altro passaggio. "" se non ce ne sono."""
+    try:
+        return leggi_testo({})
+    except (mano.Cambiato, mano.Fermato, mano.Occupato):
+        raise
+    except Exception:  # noqa: BLE001 - senza lettore, PC bloccato, niente scritte: resta l'avviso di prima
+        return ""
+
+
+def _solo_un_pezzo(img, zona) -> tuple:
+    """Il pezzo di schermo da guardare da vicino («x,y,larghezza,altezza» nelle coordinate di Jack): l'immagine e il suo posto."""
+    try:
+        x, y, w, h = (round(float(v)) for v in (zona if isinstance(zona, (list, tuple)) else str(zona).split(",")))
+    except (TypeError, ValueError) as exc:
+        raise ErroreSchermo("«zona» e' x,y,larghezza,altezza, con le coordinate dell'ultima foto.") from exc
+    return x, y, w, h
+
+
+def guarda(numero=None, zona=None) -> dict:
     """Screenshot dello schermo per Jack, rimpicciolito a 1280 di larghezza: le coordinate che usa
     poi (clicca, scorri) sono quelle di questa immagine."""
-    img, (_, _, sw, sh) = _cattura()
+    tick = mano.adesso()
+    img, geo = _cattura(numero)
+    nota = posto.fotografato(img, geo, tick)
+    _FOTO_DI[insieme.chat_adesso()] = geo
+    if _GEO["quanti"] > 1:
+        nota = (f"Questo PC ha {_GEO['quanti']} schermi: questa e' la foto dello schermo {_GEO['quale'] + 1}"
+                + ("" if numero else ", dove c'e' la finestra in primo piano")
+                + ". Per vederne un altro: «schermo» col suo numero. Le coordinate valgono per l'ultima foto. " + nota).strip()
+    _, _, sw, sh = geo
     s = _scala(sw)
+    scritte = ""
+    try:
+        scritte = _elenco_scritte(_scritte(img, geo, tutto=True)[:80])
+    except Exception:  # noqa: BLE001 - senza lettore di testo resta la foto
+        pass
+    pezzo = {}
+    if zona:
+        x, y, w, h = _solo_un_pezzo(img, zona)
+        f = img.width / max(1, sw) * s
+        x, y = max(0, min(x, round(sw / s) - 20)), max(0, min(y, round(sh / s) - 20))
+        w, h = max(20, min(w, round(sw / s) - x)), max(20, min(h, round(sh / s) - y))
+        img = img.crop((round(x * f), round(y * f), round((x + w) * f), round((y + h) * f)))
+        ingrandito = min(LARGO_JACK / img.width, LARGO_JACK / img.height, 4)
+        if ingrandito > 1:
+            from PIL import Image
+            img = img.resize((round(img.width * ingrandito), round(img.height * ingrandito)), Image.LANCZOS)
+        pezzo = {"zona": [x, y, w, h]}
     # Le coordinate di Jack sono punti dello schermo / s. Sul Mac Retina la foto ha il doppio dei pixel: si porta
     # comunque a quella misura, se no i clic finirebbero nel posto sbagliato.
     largo, alto = round(sw / s), round(sh / s)
-    if (img.width, img.height) != (largo, alto):
+    if not zona and (img.width, img.height) != (largo, alto):
         from PIL import Image
         img = img.resize((largo, alto), Image.LANCZOS)
-    mano.guardato()
-    return {"larghezza": img.width, "altezza": img.height, "finestre": finestre_aperte(),
+    return {"larghezza": largo, "altezza": alto, "finestre": finestre_aperte(), **({"nota": nota} if nota else {}),
+            **({"scritte": scritte} if scritte else {}), **pezzo,
             "immagine": "data:image/jpeg;base64," + base64.b64encode(_jpeg(img, 62)).decode()}
 
 
 def _punto_jack(x, y) -> tuple[int, int]:
-    sx, sy, sw, sh = _geometria()
+    sx, sy, sw, sh = _FOTO_DI.get(insieme.chat_adesso()) or _geometria()
     s = _scala(sw)
     try:
         xr, yr = round(float(x) * s), round(float(y) * s)
@@ -402,6 +578,8 @@ def _punto_jack(x, y) -> tuple[int, int]:
         raise ErroreSchermo("Coordinate non valide: servono numeri (x, y) presi dall'ultimo pc_guarda_schermo.") from exc
     if not (0 <= xr < sw and 0 <= yr < sh):
         raise ErroreSchermo("Quel punto è fuori dallo schermo: rifai pc_guarda_schermo e usa le sue coordinate.")
+    if not _su_uno_schermo(sx + xr, sy + yr):
+        raise ErroreSchermo("Lo schermo di quella foto non c'è più (staccato o cambiato): rifai pc_guarda_schermo.")
     return sx + xr, sy + yr
 
 
@@ -409,13 +587,31 @@ def _bottone(tasto) -> str:
     return "right" if str(tasto or "").lower().startswith(("d", "r")) else "left"
 
 
+def _si_lascia_usare(finestra: int) -> None:
+    """Un programma da amministratore non riceve i clic e i tasti di Jack: si dice prima, invece di far finta."""
+    from . import dove_app
+    if WINDOWS and not mac.SU_MAC and finestra and dove_app.da_amministratore(finestra):
+        raise ErroreSchermo(dove_app.SOLO_UTENTE.format(titolo=(posto._titolo(finestra) or finestra_davanti())[:60]))
+
+
+def _porta(dove, durata: float, punto: tuple | None = None) -> tuple[int, int]:
+    """Controlla che davanti ci sia la finestra giusta e porta il cursore sul punto (si vede andare). Se a meta' strada lo
+    prende l'utente si aspetta e si ricomincia dal controllo: «dove» ricalcola il punto, la finestra puo' essersi spostata."""
+    for giro in range(20):
+        x, y = dove(posto.pronto(punto=punto, preso=giro > 0))
+        if mano.vai(x, y, durata):
+            posto.scoperto(x, y, foto=punto is not None)
+            _si_lascia_usare(posto._sotto(x, y))
+            return x, y
+    raise mano.Occupato()
+
+
 def clicca(a: dict) -> str:
     pg = _pg()
-    mano.prima_di_agire()
-    x, y = _punto_jack(a.get("x"), a.get("y"))
+    punto = _punto_jack(a.get("x"), a.get("y"))
     doppio = bool(a.get("doppio"))
     bottone = _bottone(a.get("tasto"))
-    mano.muovi(x, y, 0.5)  # si vede il cursore andare; se lo prendi tu, aspetta
+    x, y = _porta(lambda _dati: punto, 0.5, punto=punto)
     pg.click(x, y, clicks=2 if doppio else 1, interval=0.12, button=bottone)
     mano.mio()
     time.sleep(0.45)
@@ -426,13 +622,17 @@ def clicca(a: dict) -> str:
 def clicca_elemento(a: dict) -> str:
     from . import elementi
     pg = _pg()
-    mano.prima_di_agire()
-    try:
-        e = elementi.elemento(a.get("numero"), str(a.get("nome") or ""))
-    except elementi.Errore as exc:
-        raise ErroreSchermo(str(exc)) from exc
-    mano.muovi(e["x"], e["y"], 0.35)
-    pg.click(e["x"], e["y"], clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
+    e: dict = {}
+
+    def dove(dati: dict | None) -> tuple[int, int]:
+        try:
+            e.update(elementi.elemento(a.get("numero"), str(a.get("nome") or ""), dati))
+        except elementi.Errore as exc:
+            raise ErroreSchermo(str(exc)) from exc
+        return e["x"], e["y"]
+
+    x, y = _porta(dove, 0.35)
+    pg.click(x, y, clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
     mano.mio()
     time.sleep(0.4)
     return f"Cliccato «{(e['n'] or 'campo senza nome')[:50]}»." + _dopo(4.0)
@@ -440,10 +640,16 @@ def clicca_elemento(a: dict) -> str:
 
 def leggi_elementi(a: dict) -> str:
     from . import elementi
+    nota = posto.per_leggere()
     try:
-        return elementi.leggi(str(a.get("cerca") or ""), pronto=2.5)[0]  # se sta caricando, aspetta un attimo
+        return elementi.leggi(str(a.get("cerca") or ""), pronto=2.5)[0] + (nota or posto.nota_jack())  # se carica, aspetta un attimo
+    except elementi.NonSiLegge as exc:
+        scritte = al_posto_dell_elenco()
+        if scritte:
+            return "I pulsanti di questa finestra non si lasciano leggere, le scritte si'.\n" + scritte + nota
+        raise ErroreSchermo(str(exc) + nota) from exc
     except elementi.Errore as exc:
-        raise ErroreSchermo(str(exc)) from exc
+        raise ErroreSchermo(str(exc) + nota) from exc
 
 
 def _negli_appunti(testo: str) -> None:
@@ -465,12 +671,12 @@ def _incolla(pg, testo: str) -> None:
         mac.incolla(testo)
     else:
         _negli_appunti(testo)
+        posto.pronto(tastiera=True)  # preparare gli appunti richiede un attimo: davanti c'e' ancora la finestra giusta?
         pg.hotkey("ctrl", "v")
 
 
 def scrivi_testo(a: dict) -> str:
     pg = _pg()
-    mano.prima_di_agire(tastiera=True)
     testo = str(a.get("testo") or "")
     invio = bool(a.get("invio"))
     sostituisci = bool(a.get("sostituisci"))
@@ -478,6 +684,9 @@ def scrivi_testo(a: dict) -> str:
         raise ErroreSchermo("Manca il testo da scrivere.")
     if len(testo) > MAX_TESTO:
         raise ErroreSchermo("Testo troppo lungo da scrivere a mano (massimo 5000 caratteri): per i file usa scrivi_file.")
+    posto.pronto(tastiera=True)
+    davanti = posto._davanti()
+    _si_lascia_usare(davanti)
     if sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
         pg.hotkey("ctrl", "a")  # sul Mac diventa cmd+a (vedi mac.combinazione)
         if not testo:
@@ -495,6 +704,9 @@ def scrivi_testo(a: dict) -> str:
                     mano.aspetta()
                     mano.mio()
                     return (f"PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «{testo[:i + 8]}». "
+                            "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
+                if posto.altra_finestra(davanti):  # comparsa da sola: il resto finirebbe li' dentro
+                    return (f"PAUSA: mentre scrivevi e' comparsa davanti un'altra finestra. Hai scritto solo «{testo[:i + 8]}». "
                             "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
         else:  # lettere accentate, piu' righe e testi lunghi: si incolla, che e' anche piu' veloce
             _incolla(pg, testo)
@@ -517,6 +729,15 @@ _NOMI_TASTI = {
 }
 
 
+def _di_tutto_il_pc(tasti: list[str]) -> bool:
+    """Tasti che non riguardano la finestra davanti: win+d, alt+tab, il volume, la musica."""
+    t = set(tasti)
+    return (bool(t & {"win", "winleft", "winright", "printscreen", "prtsc", "prtscr"})
+            or t >= {"alt", "tab"} or t >= {"alt", "esc"} or t >= {"ctrl", "esc"}
+            or (mac.SU_MAC and bool(t & {"cmd", "command"}) and bool(t & {"tab", "space"}))
+            or all(x.startswith(("volume", "playpause", "nexttrack", "prevtrack", "stop")) for x in t))
+
+
 def premi_tasti(a: dict) -> str:
     pg = _pg()
     combinazione = [t.strip().lower() for t in re.split(r"[+\s]+", str(a.get("tasti") or "")) if t.strip()]
@@ -529,7 +750,8 @@ def premi_tasti(a: dict) -> str:
         raise ErroreSchermo(f"Tasto sconosciuto: {', '.join(sconosciuti)}.")
     if set(reali) >= {"ctrl", "alt", "delete"}:
         raise ErroreSchermo("Ctrl+Alt+Canc non lo premo.")
-    mano.prima_di_agire(tastiera=True)
+    posto.pronto(tastiera=True, ovunque=_di_tutto_il_pc(reali))
+    _si_lascia_usare(posto._davanti())
     premuti = pg.hotkey(*reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
     mano.mio()
     time.sleep(0.45)
@@ -539,10 +761,16 @@ def premi_tasti(a: dict) -> str:
 
 def scorri(a: dict) -> str:
     pg = _pg()
-    mano.prima_di_agire()
     passi = max(1, min(int(a.get("quantita") or 5), 30)) * 120
     if a.get("x") is not None and a.get("y") is not None:
-        mano.muovi(*_punto_jack(a.get("x"), a.get("y")), 0.3)
+        punto = _punto_jack(a.get("x"), a.get("y"))
+        _porta(lambda _dati: punto, 0.3, punto=punto)
+    else:
+        posto.pronto()
+        # La rotella muove cio' che sta sotto il cursore: se li' c'e' un'altra finestra, scorrerebbe quella.
+        qui, zona = _cursore(), posto._zona(posto._davanti())
+        if qui and zona and not posto.nostro(*qui):
+            _porta(lambda _dati: ((zona[0] + zona[2]) // 2, (zona[1] + zona[3]) // 2), 0.3)
     pg.scroll(passi if str(a.get("direzione") or "").lower().startswith("s") else -passi)
     mano.mio()
     time.sleep(0.35)
@@ -577,6 +805,8 @@ def apri(a: dict) -> str:
     browser = " ".join(str(a.get("browser") or "").split()).lower()
     if profilo == "?":  # l'elenco dei profili, qualunque cosa si volesse aprire
         return _apri_col_profilo("edge" if "edge" in browser else cosa, "?")
+    if posto.mio() is not None:  # a meta' di un lavoro: se intanto l'utente sta usando il PC, si aspetta che si fermi
+        mano.aspetta()
     via = dove_app.vai(cosa, browser, profilo)
     if via is not None:
         return via
@@ -679,32 +909,60 @@ def chiudi(a: dict) -> dict:
 _AZIONI_JACK = {
     "clicca": clicca, "clicca_elemento": clicca_elemento, "elementi": leggi_elementi, "scrivi_testo": scrivi_testo,
     "premi_tasti": premi_tasti, "scorri": scorri, "apri": apri, "finestre": finestre,
-    "disegna": disegna, "trascina": trascina, "chiudi": chiudi,
+    "disegna": disegna, "trascina": trascina, "chiudi": chiudi, "testo": leggi_testo,
 }
 
 
 # Il turno del mouse: il PC ha un mouse e una tastiera soli. Le richieste arrivano in parallelo (agente_pc le esegue
 # ognuna nel suo filo): senza turno due lavori insieme (due chat, o un disegno e un clic) muovevano il mouse nello
-# stesso momento e si rovinavano a vicenda. Chi arriva dopo aspetta il suo turno.
-_TURNO = threading.Lock()
-_TURNO_DI = {"cosa": ""}
+# stesso momento e si rovinavano a vicenda. Chi arriva dopo aspetta il suo turno (turno_schermo.py).
+_TURNO = turno_schermo.FILO
 ATTESA_TURNO = 90
 
 
 class Occupato(Exception):
-    pass
+    def __init__(self, chi: dict):
+        di = ": ".join(x for x in (chi.get("nome"), chi.get("cosa")) if x) or "in corso"
+        super().__init__(f"Mouse e tastiera sono ancora occupati da un altro lavoro di Jack ({di}): aspetta che finisca e riprova, "
+                         "oppure dillo all'utente. Intanto puoi lavorare coi file, coi comandi e nel browser di Jack "
+                         "(pc_browser_apri).")
+        self.chi = chi
 
 
-def _prendi_turno(frase: str) -> None:
-    if not _TURNO.acquire(timeout=ATTESA_TURNO):
-        raise Occupato(f"Mouse e tastiera sono ancora occupati da un altro lavoro di Jack ({_TURNO_DI['cosa'] or 'in corso'}): "
-                       "aspetta che finisca e riprova, oppure dillo all'utente.")
-    _TURNO_DI["cosa"] = frase
+def _prendi_turno(frase: str, attesa=None) -> dict:
+    try:
+        attesa = ATTESA_TURNO if attesa is None else min(ATTESA_TURNO, max(0.0, float(attesa)))
+        return turno_schermo.prendi(frase, attesa, cornice.fermato)
+    except turno_schermo.Occupato as exc:
+        raise Occupato(exc.chi) from exc
+    except turno_schermo.Fermato as exc:
+        raise _Fermato() from exc
 
 
-def _lascia_turno() -> None:
-    _TURNO_DI["cosa"] = ""
-    _TURNO.release()
+def _col_turno(nome: str, frase: str, a: dict, fai):
+    """Un gesto col turno in mano, per la chat di adesso: nessun altro tocca lo schermo finche' non e' finito."""
+    stato = _prendi_turno(frase, a.get("attesa_turno"))
+    try:
+        mano.riprendi(stato)
+        posto.comincia(stato)
+        return fai()
+    finally:
+        # Chi ha solo letto non conta come un gesto: le altre chat non devono ricontrollare la loro finestra per questo.
+        solo_letto = nome in ("elementi", "guarda", "testo") or nome == "finestre" and not a.get("porta_davanti")
+        posto.finisci(turno_schermo.lascia(*mano.ultimo_tocco(), agito=not solo_letto or posto.ha_mosso()))
+
+
+def _foto(a: dict) -> dict:
+    if not posto.da_rimettere():
+        return guarda(a.get("schermo"), a.get("zona"))
+
+    def fai() -> dict:  # davanti c'e' rimasta la finestra di un'altra chat che ha finito: prima si rimette quella di questa
+        posto.rimetti()
+        return guarda(a.get("schermo"), a.get("zona"))
+    try:
+        return _col_turno("guarda", "Guardo lo schermo", {"attesa_turno": 3}, fai)
+    except Occupato:
+        return guarda(a.get("schermo"), a.get("zona"))
 
 
 def _jack(nome: str, a: dict) -> dict:
@@ -717,18 +975,14 @@ def _jack(nome: str, a: dict) -> dict:
     if nome == "guarda":
         segno = cornice.passo("Guardo lo schermo")
         try:
-            dati = guarda()
+            dati = _foto(a)
         except Exception:
             cornice.esito(segno, 2)
             raise
         cornice.esito(segno, 1)
         return {**dati}
     frase = cornice.frase(nome, a)
-    _prendi_turno(frase)
-    try:
-        return _jack_col_turno(nome, a, frase)
-    finally:
-        _lascia_turno()
+    return _col_turno(nome, frase, a, lambda: _jack_col_turno(nome, a, frase))
 
 
 def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
@@ -764,6 +1018,8 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
 def esegui(azione: str, a: dict) -> dict:
     """Azioni «schermo_*» (vedi pc_strumenti.esegui): ritorna {"ok": ...}."""
     nome = azione.removeprefix("schermo_")
+    turno_schermo.comincia_entro(a.get("entro"))
+    pixel_veri()
     try:
         if nome == "stato":
             return {"ok": True, "disponibile": disponibile() and (WINDOWS or mac.SU_MAC), "fermato": cornice.fermato()}
@@ -773,17 +1029,21 @@ def esegui(azione: str, a: dict) -> dict:
         if nome == "remoto":  # mouse e tastiera dal telefono: funzione tolta, il PC non li muove piu' per quell'azione
             return {"ok": False, "errore": "Questa funzione non c'è più: da lontano lo schermo si può solo guardare."}
         if nome == "fine":
+            turno_schermo.finito()
             cornice.fine()
             return {"ok": True}
         if nome == "ferma":
-            cornice.ferma()
+            cornice.ferma()  # prima di tutto: da qui in poi non tocca piu' niente
+            turno_schermo.finito()
             return {"ok": True}
         if nome == "veloce":  # «fai veloce» dalla chat: il lavoro in corso finisce prima (nel disegno, pennello grosso)
-            cornice.veloce()
+            if not (insieme.chat_adesso() and turno_schermo.un_altro()):  # non quello di un'altra chat
+                cornice.veloce()
             return {"ok": True}
         if nome == "finestra":  # solo il titolo: niente cornice, niente mouse
-            return {"ok": True, "titolo": finestra_davanti()}
+            return {"ok": True, **posto.dove(a)}
         if nome == "nuova":
+            turno_schermo.ricomincia()
             cornice.nuova_richiesta()
             mano.nuova_richiesta()
             from . import dove_app
@@ -792,6 +1052,14 @@ def esegui(azione: str, a: dict) -> dict:
         if nome.startswith("guardami_"):  # «Guardami e rifallo»: foto a ogni clic e Invio (pc_guardami.py)
             from . import pc_guardami
             return pc_guardami.esegui(nome)
+        if nome in ("finestra_leggi", "finestra_usa"):  # senza mouse ne' tastiera: niente turno, niente cornice
+            if cornice.fermato():
+                raise _Fermato()
+            from . import senza_mouse
+            try:
+                return {"ok": True, "testo": senza_mouse.leggi(a) if nome == "finestra_leggi" else senza_mouse.usa(a)}
+            except senza_mouse.Errore as exc:
+                raise ErroreSchermo(str(exc)) from exc
         if nome == "guarda" or nome in _AZIONI_JACK:
             return {"ok": True, **_jack(nome, a)}
         return {"ok": False, "errore": "Azione dello schermo sconosciuta: aggiorna Jack su questo PC."}
@@ -801,12 +1069,12 @@ def esegui(azione: str, a: dict) -> dict:
     except mano.Fermato:
         return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha premuto «Ferma» mentre aspettavi."}
     except Occupato as exc:
-        return {"ok": False, "errore": str(exc)}
+        return {"ok": False, "occupato": exc.chi, "errore": str(exc)}
     except mano.Occupato:
         return {"ok": False, "errore": "L'utente sta usando il PC e non l'ha lasciato: chiedigli se puoi continuare."}
-    except mano.Cambiato:
-        return {"ok": False, "errore": "L'utente ha usato il PC e lo schermo è cambiato: guarda di nuovo lo schermo "
-                "prima di continuare."}
+    except mano.Cambiato as exc:
+        return {"ok": False, "cambiato": True, "errore": str(exc) or "L'utente ha usato il PC e lo schermo è cambiato: "
+                "guarda di nuovo lo schermo prima di continuare."}
     except (ErroreSchermo, mac.ErroreMac) as exc:
         return {"ok": False, "errore": str(exc)}
     except Exception as exc:  # noqa: BLE001 - pyautogui: mouse nell'angolo = stop d'emergenza

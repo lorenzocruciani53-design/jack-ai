@@ -223,3 +223,35 @@ def _parole(img) -> list[list[tuple]]:
         filo = _filo
     grigia = img if img.mode == "L" else img.convert("L")
     return filo.leggi(grigia.tobytes(), grigia.width, grigia.height)
+
+
+# ------------------------------------------------------------------ da usare
+
+def righe(img, ingrandisci: float = 2.0) -> list[tuple[str, float, float, float, float]]:
+    """Le scritte dell'immagine: (testo, x, y, larghezza, altezza) in punti dell'immagine data. Le lettere piccole si leggono
+    molto meglio ingrandite (misurato il 22/12: da 84-95% a 88-99%). Due scritte lontane sulla stessa riga (due colonne, il
+    messaggio e l'ora) restano separate: ognuna ha il suo punto dove cliccare."""
+    from PIL import Image
+    f = min(max(1.0, ingrandisci), LATO_MASSIMO / max(img.size), (PUNTI_MASSIMI / max(1, img.width * img.height)) ** 0.5)
+    grande = img.convert("L")
+    if abs(f - 1) > 0.02:
+        grande = grande.resize((max(1, int(img.width * f)), max(1, int(img.height * f))), Image.LANCZOS)
+    else:
+        f = 1.0
+    fuori = []
+    for parole in _parole(grande):
+        gruppo: list = []
+        for voce in sorted((v for v in parole if v[0].strip()), key=lambda v: v[1]):
+            if gruppo and voce[1] - (gruppo[-1][1] + gruppo[-1][3]) > 1.6 * max(voce[4], gruppo[-1][4]):
+                fuori.append(_unisci(gruppo, f))
+                gruppo = []
+            gruppo.append(voce)
+        if gruppo:
+            fuori.append(_unisci(gruppo, f))
+    return sorted(fuori, key=lambda r: (round(r[2] / 8), r[1]))
+
+
+def _unisci(parole: list[tuple], f: float) -> tuple[str, float, float, float, float]:
+    x, y = min(v[1] for v in parole), min(v[2] for v in parole)
+    x1, y1 = max(v[1] + v[3] for v in parole), max(v[2] + v[4] for v in parole)
+    return " ".join(v[0] for v in parole), x / f, y / f, (x1 - x) / f, (y1 - y) / f

@@ -399,6 +399,14 @@ def _attesa_dopo_fermata() -> int:
     return ATTESE_RIFIUTO[min(volte, len(ATTESE_RIFIUTO)) - 1] if volte > 0 else 30
 
 
+def ritrova_browser() -> None:
+    """Il browser di Jack rimasto acceso da prima (Jack aggiornato o chiuso di colpo) si tiene d'occhio: senza finestre non si
+    vedrebbe, ma terrebbe occupata la memoria. Se e' spento non si carica nemmeno il modulo."""
+    if (pc_strumenti.cartella_dati() / "browser" / "DevToolsActivePort").exists():
+        from . import pc_browser
+        threading.Thread(target=pc_browser.ritrova, daemon=True, name="jack-ritrova-browser").start()
+
+
 async def collegati(server: str, codice: str, fermo: threading.Event | None = None) -> None:
     import websockets
 
@@ -412,6 +420,8 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
             if fermo and fermo.is_set():
                 return
             await asyncio.sleep(1)
+
+    ritrova_browser()
 
     async def rispondi(ws, dati: dict) -> None:
         if in_pausa():

@@ -110,14 +110,22 @@ _DICE = {
     "chiudi": (_HO + _CHIUSO,
                _E + _CHIUSO + "|" + _SECCO + _CHIUSO + r"(?=\s*(?:[.!,;:\n]|$)|\s+(?:la|il|lo|l'|le|i|gli|su|sul|correttamente)\b)|"
                r"\bnon\s+(?:è|e'|sono)\s+pi[uù]'?\s+apert[oaie]\b|\bsi\s+(?:è|e'|sono)\s+" + _CHIUSO
-               + r"|\bnon\s+c'(?:è|e')\s+pi[uù]\b"),
+               + r"|\bnon\s+c'(?:è|e')\s+pi[uù]\b"
+               # Altri modi di dirlo che passavano per veri (provati il 22/12).
+               r"|" + _HO + r"(?:terminat|arrestat|fermat|provveduto\s+a\s+(?:chiuder|terminar))\w*|\b(?:ok|okay|ecco|perfetto|bene|sì|si)\s*[,:!.]\s*"
+               + _CHIUSO + r"|" + _E + r"(?:spent|sparit|terminat|scompars)[oaie]\b|\bnon\s+(?:lo|la|li|le)?\s*vedrai\s+pi[uù]\b"
+               r"|\bst(?:o|a)\s+chiudendo\b|\bsi\s+sta\s+chiudendo\b"),
     "apri": (_HO + _APERTO + r"(?!\s+(?:un|una)\s+(?:discussione|parentesi))",
              _E + _APERTO + "|" + _SECCO + _APERTO + r"(?=\s*(?:[.!,;:\n]|$)|\s+(?:la|il|lo|l'|le|i|gli|su|sul|correttamente)\b)|"
-             r"\bsi\s+(?:è|e'|sono)\s+" + _APERTO + r"|\b(?:è|e'|ora|adesso)\s+(?:gi[aà]'?\s+)?(?:davanti|in\s+primo\s+piano)\b"),
+             r"\bsi\s+(?:è|e'|sono)\s+" + _APERTO + r"|\b(?:è|e'|ora|adesso)\s+(?:gi[aà]'?\s+)?(?:davanti|in\s+primo\s+piano|in\s+esecuzione|sullo\s+schermo)\b"
+             r"|\b(?:sto|si\s+sta)\s+(?:aprendo|avviando|lanciando)\b"),
     "clicca": (_HO + r"(?:cliccat|premut|pigiat|selezionat|toccat)[oaie]\b", _SECCO + r"(?:cliccat|premut|selezionat)[oaie]\b"),
-    "scrivi": (_HO + r"(?:digitat|incollat)[oaie]\b", _E + r"(?:digitat|incollat|scritt)[oaie]\b"),
+    "scrivi": (_HO + r"(?:digitat|incollat)[oaie]\b", _E + r"(?:digitat|incollat|scritt)[oaie]\b|"
+               # «ho scritto» da solo e' anche un testo in chat: conta solo se dice dove, sul PC.
+               r"\b(?:scritt|inserit|messo|messa)[oaie]?\b(?=[^.!?\n]{0,80}\bn(?:el|ella|ei|elle|ell')\s*(?:campo|casella|finestra|modulo|barra|programma)\b)"
+               r"|" + _HO + r"compilat[oaie]\b"),
     "spegni": (_HO + _SPENTO + r"(?=[^.!?\n]{0,40}\b(?:pc|computer|schermo|monitor|portatile|windows|mac)\b)",
-               _E + _SPENTO + "|" + _SECCO + _SPENTO + r"(?=\s*(?:[.!,;:\n]|$))"),
+               _E + _SPENTO + "|" + _SECCO + _SPENTO + r"(?=\s*(?:[.!,;:\n]|$))|\bsi\s+sta\s+(?:bloccando|spegnendo|riavviando)\b"),
     "regola": (_HO + _REGOLATO + r"(?=[^.!?\n]{0,30}" + _LIVELLO + ")",
                _LIVELLO + r"[^.!?\n]{0,30}\b(?:è|e'|ora|adesso|a|al|" + _REGOLATO[:-2] + r")\b|" + _HO + _REGOLATO
                + "|" + _SECCO + _REGOLATO + r"(?=\s*(?:[.!,;:\n]|$))"),
@@ -162,6 +170,9 @@ def famiglie(descrizione: str) -> frozenset:
     if nome in ("pc_clicca_elemento", "pc_browser_clicca"):
         chiude = _PULSANTE_CHIUDE.search(arg("nome"))
         return frozenset({"clicca", "apri", "finestra", "regola", "spegni", *(("chiudi",) if chiude else ())})
+    if nome == "pc_finestra_usa":  # un pulsante, o un campo se c'e' il testo
+        chiude = not arg("testo") and _PULSANTE_CHIUDE.search(arg("nome"))
+        return frozenset({"scrivi"} if arg("testo") else {"clicca", "apri", "regola", "spegni", *(("chiudi",) if chiude else ())})
     if nome in ("pc_scrivi_testo", "pc_browser_scrivi"):
         return frozenset({"scrivi", "clicca"})
     if nome == "pc_messaggio":
@@ -181,6 +192,10 @@ def famiglie(descrizione: str) -> frozenset:
 
 
 # ------------------------------------------------------------------ il confronto
+
+# «Fatto.» e basta: con l'azione chiesta adesso e nessuno strumento usato, e' falso quanto «Chiuso!».
+_FATTO = re.compile(r"(?im)^\W*(?:(?:ok|okay|ecco|perfetto|certo|s[iì])\W+)?(?:(?:tutto|è|e'|già|gia')\s+)?fatto(?=\s*(?:[.!,;:✅✓👍\n]|$))")
+
 
 def frase_falsa(testo, chieste=frozenset(), fatte=frozenset(), fatte_prima=frozenset(), guardato: bool = False,
                 non_c_era: bool = False, altro_lavoro: bool = False) -> str:
@@ -219,6 +234,10 @@ def frase_falsa(testo, chieste=frozenset(), fatte=frozenset(), fatte_prima=froze
             if guardato and not io and fam != "chiudi":  # «Paint è già aperto»: l'ha visto adesso
                 continue
             return frase[:150] or "…"
+    if chieste and not (fatte or guardato or altro_lavoro or non_c_era):
+        m = _FATTO.search(testo)
+        if m:
+            return " ".join(m.group(0).split())
     return ""
 
 

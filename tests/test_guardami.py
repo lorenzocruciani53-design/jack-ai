@@ -9,7 +9,7 @@ ok = lambda cond, m: print(("OK  " if cond else "FAIL"), m) or (cond or sys.exit
 
 # --- Sul PC: schermo, cursore e tasti finti
 colore = {"v": (240, 240, 240)}
-pc_schermo._cattura = lambda: (Image.new("RGB", (1920, 1080), colore["v"]), (0, 0, 1920, 1080))
+pc_schermo._cattura = lambda *_: (Image.new("RGB", (1920, 1080), colore["v"]), (0, 0, 1920, 1080))
 pc_schermo._cursore = lambda: (960, 540)
 pc_schermo.finestra_davanti = lambda: "Fatture - Excel"
 premuti = set()

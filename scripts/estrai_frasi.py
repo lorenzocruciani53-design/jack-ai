@@ -193,7 +193,61 @@ def frasi() -> list[str]:
     for f in sorted((RADICE / "app").glob("*.py")):
         for s in srv.findall(f.read_text(encoding="utf-8")):
             aggiungi(re.sub(r"\{[^{}]*\}", "{}", s))
-    return sorted(trovate)
+        for s in _stati(f.read_text(encoding="utf-8")):
+            aggiungi(s)
+    # Le risposte del PC che nominano uno strumento («usa pc_finestre») le legge solo il modello, mai l'utente.
+    return sorted(s for s in trovate if not re.search(r"\bpc_[a-z]+|\besegui_comando\b", s))
+
+
+def _stati(codice: str) -> set[str]:
+    """Quello che Jack scrive mentre lavora («Cerco sul web…», «Apro Paint»): prima non si traduceva mai. Sono gli
+    _evento("stato", …), i testi di etichetta_passo e le tabelle che usa."""
+    import ast
+    fuori: set[str] = set()
+
+    def testo(n) -> str | None:
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            return n.value
+        if isinstance(n, ast.JoinedStr):
+            return "".join(v.value if isinstance(v, ast.Constant) else "{}" for v in n.values)
+        return None
+
+    def prendi(n) -> None:
+        """I testi interi che possono uscire da qui, non i pezzi (chiavi, nomi degli argomenti)."""
+        t = testo(n)
+        if t is not None:
+            if re.match(r"[A-ZÀ-Ý]", t) and not re.fullmatch(r"\W*\{\}\W*", t):
+                fuori.add(t)
+        elif isinstance(n, ast.IfExp):
+            prendi(n.body), prendi(n.orelse)
+        elif isinstance(n, ast.Dict):
+            for v in n.values:
+                prendi(v)
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get":
+            prendi(n.func.value)
+            for v in n.args[1:]:
+                prendi(v)
+        elif isinstance(n, ast.BoolOp):
+            for v in n.values:
+                prendi(v)
+        elif isinstance(n, ast.BinOp):
+            prendi(n.left)
+
+    for n in ast.walk(ast.parse(codice)):
+        if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", "")) == "_evento" and len(n.args) > 1 \
+                and testo(n.args[0]) == "stato":
+            prendi(n.args[1])
+        elif isinstance(n, ast.FunctionDef) and n.name.endswith("etichetta_passo"):
+            for r in ast.walk(n):
+                if isinstance(r, ast.Return) and r.value is not None:
+                    prendi(r.value)
+        elif isinstance(n, (ast.Assign, ast.AnnAssign)) and isinstance(n.value, ast.Dict):
+            nome = getattr(n.targets[0] if isinstance(n, ast.Assign) else n.target, "id", "")
+            if nome in ("_STATO_STRUMENTI", "_COSE_SISTEMA"):
+                prendi(n.value)
+            elif nome == "_ETICHETTE_CODICE":  # «Modifico» + il nome del file
+                fuori.update(f"{testo(v)} {{}}" for v in n.value.values if testo(v))
+    return fuori
 
 
 if __name__ == "__main__":

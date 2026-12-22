@@ -208,6 +208,23 @@ def _chiudi_scheda(hwnd: int, scheda: dict) -> bool:
         return False
 
 
+def mostra_scheda(hwnd: int, titolo: str, quale: int = 0) -> bool:
+    """Mette davanti, dentro la sua finestra, la scheda con quel titolo (la «quale»-esima, se ce n'e' piu' d'una), senza mouse.
+    False = non c'e'."""
+    if mac.SU_MAC:
+        return False
+    try:
+        U, auto, _u = elementi._uia()
+        uguali = [t for t in _voci_schede(U, auto, hwnd) if _stesso(t.CurrentName or "", titolo)]
+        p = uguali[quale].GetCurrentPattern(U.UIA_SelectionItemPatternId) if quale < len(uguali) else None
+        if not p:
+            return False
+        p.QueryInterface(U.IUIAutomationSelectionItemPattern).Select()
+        return True
+    except Exception:  # noqa: BLE001 - finestra chiusa intanto, schede che non si leggono
+        return False
+
+
 def _con_la_tastiera(b: dict) -> bool:
     """Se la X non si preme da sola: la finestra davanti, la scheda scelta col mouse e ctrl+w, come una persona. Solo se
     davanti c'e' davvero quella: ctrl+w chiuderebbe un'altra scheda."""

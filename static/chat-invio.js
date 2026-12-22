@@ -1204,7 +1204,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   };
   fermaRisposta = () => {
     // Stop vero: lo si dice al server (chiudere l'app invece lascia che Jack finisca)
-    fetch("/api/chat/ferma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: idInvio }) })
+    fetch("/api/chat/ferma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: idInvio, conv_id: conversazioneAttivaId }) })
       .catch(() => {})
       .finally(() => controllo.abort());
   };
@@ -1714,7 +1714,7 @@ formEl.addEventListener("submit", (e) => {
       // «Fai veloce» mentre Jack lavora sul PC: accelera subito, senza aspettare la fine della risposta.
       inputEl.value = "";
       ridimensionaInputMessaggio();
-      fetch("/api/chat/veloce", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      fetch("/api/chat/veloce", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conv_id: conversazioneAttivaId }) })
         .then((r) => (r.ok ? r.json() : {}))
         .catch(() => ({}))
         .then((d) => {

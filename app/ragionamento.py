@@ -423,7 +423,11 @@ class Quaderno:
     # (o un intoppo di rete), non un tentativo sbagliato da non rifare.
     _COMANDI = {"esegui_comando", "pc_comando"}
     # «Non l'ho riscritto: il file e' cambiato, guardalo»: guardato il file, la stessa identica chiamata e' giusta.
-    _DA_RIVEDERE = re.compile(r"Errore: Non l'ho (riscritto|scritto|eliminato)\b")
+    # Lo stesso sullo schermo: «Non ho toccato niente: davanti c'e' un'altra finestra», con l'elenco nuovo.
+    _DA_RIVEDERE = re.compile(r"Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
+                              r"Non ho toccato niente\b)")
+    # Il mouse serve a un'altra chat, o ce l'ha in mano l'utente: passa da solo, la stessa chiamata dopo e' giusta.
+    _PASSA_DA_SOLO = re.compile(r"Errore: [^\n]*(altro lavoro di Jack|L'utente sta usando il PC)")
 
     def registra(self, nome: str, argomenti: dict, risultato: str, errore_extra: str = "") -> str:
         """Ritorna il motivo del fallimento ('' se il passo e' andato bene)."""
@@ -438,7 +442,7 @@ class Quaderno:
         descr = f"{nome}({dettaglio})"
         if motivo and self._DA_RIVEDERE.match(risultato or "") and _firma(nome, argomenti) not in self.rimandati:
             self.rimandati.add(_firma(nome, argomenti))
-        elif motivo and nome not in self._COMANDI:
+        elif motivo and nome not in self._COMANDI and not self._PASSA_DA_SOLO.match(risultato or ""):
             self.falliti.add(_firma(nome, argomenti))
         elif not motivo and nome in self._CAMBIANO:
             self.falliti.clear()

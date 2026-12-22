@@ -3,22 +3,26 @@
 Jack si segna quando ha toccato lui mouse e tastiera l'ultima volta: un input arrivato dopo e'
 dell'utente. Allora si ferma, aspetta che lo lasci per RIPOSO secondi e riparte. Se nel frattempo
 lo schermo e' cambiato (finestra chiusa o ridotta) non agisce alla cieca: torna a guardare.
+Quando si sa per quale chat si lavora, la finestra di ogni chat la segue posto.py; qui restano i
+passi interni (le schede da cliccare aprendo un sito, il disegno, la chiusura di un programma).
 """
 from __future__ import annotations
 
 import os
 import time
 
-from . import cornice, mac
+from . import cornice, insieme, mac, turno_schermo
 
 RIPOSO = 2.0    # secondi di mouse e tastiera fermi prima di ripartire
 ATTESA = 90     # oltre, restituisce la parola al modello (che puo' richiamare lo strumento)
 MARGINE = 20    # millisecondi: l'orologio di Windows ha scatti di circa 16
 WINDOWS = os.name == "nt"
 
-_mio = 0                 # istante (ms di Windows) dell'ultimo input fatto da Jack
-_foto = None             # (miniatura, finestra) dell'ultima volta che ha guardato
+_mio = 0                 # istante (ms di Windows) dell'ultimo input fatto da Jack, per una chat qualunque
+_foto = None             # (miniatura, finestra) dell'ultima volta che ha guardato (chi non dice la chat)
 _posto = None            # dove Jack ha lasciato il cursore
+_dove = None             # la finestra davanti subito dopo l'ultimo input di Jack
+_visto: dict[str, int] = {}  # per ogni chat, l'istante in cui ha guardato lo schermo l'ultima volta
 
 
 class Occupato(Exception):
@@ -90,19 +94,59 @@ def _finestra() -> tuple:
 def _miniatura() -> bytes:
     import mss
     from PIL import Image
+
+    from . import pc_schermo
+    x, y, w, h = pc_schermo._geometria()  # lo schermo dove c'e' la finestra davanti
     with mss.mss() as sct:
-        grezzo = sct.grab(sct.monitors[1])
+        grezzo = sct.grab({"left": x, "top": y, "width": w, "height": h})
     im = Image.frombytes("RGB", grezzo.size, grezzo.bgra, "raw", "BGRX")
     return im.convert("L").resize((192, 108), Image.BILINEAR).tobytes()
 
 
 # ------------------------------------------------------------------ chi ha il cursore
 
+def _viene_dopo(a: int, b: int) -> bool:
+    """a e' venuto dopo b? L'orologio di Windows riparte da zero ogni 49 giorni: la differenza si fa «in tondo»."""
+    return 0 < ((a - b) & 0xFFFFFFFF) < 0x80000000
+
+
 def mio() -> None:
-    """Da chiamare subito dopo che Jack ha mosso il mouse o premuto tasti."""
-    global _mio, _posto
+    """Da chiamare subito dopo che Jack ha mosso il mouse, premuto tasti o portato davanti una finestra."""
+    global _mio, _posto, _dove
     if WINDOWS:
-        _mio, _posto = _adesso(), _cursore()
+        _mio, _posto, _dove = _adesso(), _cursore(), _finestra()
+
+
+def ultimo_tocco() -> tuple[int, tuple | None]:
+    """L'ultimo input fatto da questo Jack, da lasciare scritto per un altro Jack acceso sullo stesso PC."""
+    return _mio, _posto
+
+
+def riprendi(stato: dict) -> None:
+    """Un altro Jack di questo PC ha mosso il mouse dopo di noi: quel tocco non e' dell'utente (vedi turno_schermo)."""
+    global _mio, _posto, _dove
+    if not WINDOWS or not stato.get("mio"):
+        return
+    suo = int(stato["mio"])
+    if _viene_dopo(suo, _adesso()):
+        return  # piu' in la' di adesso: e' di prima che il PC si riavviasse
+    if not _mio or _viene_dopo(suo, _mio):
+        _mio, _posto, _dove = suo, tuple(stato["posto"]) if stato.get("posto") else None, None
+
+
+def adesso() -> int | None:
+    """L'istante di adesso, sull'orologio di mouse e tastiera (None: non siamo su Windows)."""
+    return _adesso() if WINDOWS else None
+
+
+def visto(tick: int | None = None) -> None:
+    """La chat di adesso ha appena guardato (o ha cominciato a farlo in «tick»): quello che l'utente ha fatto prima non
+    conta piu', per lei."""
+    chat = insieme.chat_adesso()
+    if WINDOWS and chat:
+        if len(_visto) > 200:
+            _visto.clear()
+        _visto[chat] = _adesso() if tick is None else tick
 
 
 def guardato() -> None:
@@ -119,16 +163,24 @@ def guardato() -> None:
 
 def nuova_richiesta() -> None:
     global _foto
+    if insieme.chat_adesso():
+        from . import posto
+        posto.dimentica()
+        visto()
+        return
     _foto = None
     mio()
 
 
 def toccato() -> bool:
-    """L'utente ha usato mouse o tastiera dopo l'ultima cosa fatta da Jack?"""
+    """L'utente ha usato mouse o tastiera dopo l'ultima cosa fatta da Jack (o dopo l'ultima volta che questa chat ha
+    guardato)?"""
     if not WINDOWS:
         return False
-    # L'orologio di Windows riparte da zero ogni 49 giorni: la differenza si fa "in tondo".
-    return MARGINE < ((_ultimo_input() - _mio) & 0xFFFFFFFF) < 0x80000000
+    prima = _visto.get(insieme.chat_adesso())
+    if prima is None or _viene_dopo(_mio, prima):
+        prima = _mio
+    return MARGINE < ((_ultimo_input() - prima) & 0xFFFFFFFF) < 0x80000000
 
 
 def _fermo_da() -> float:
@@ -137,43 +189,50 @@ def _fermo_da() -> float:
     return ((_adesso() - _ultimo_input()) & 0xFFFFFFFF) / 1000
 
 
-def aspetta(preso: bool = False) -> None:
-    """Se l'utente sta usando il PC, resta in pausa finche' non lo lascia.
-    preso=True quando lo si e' gia' visto afferrare il cursore."""
-    if not WINDOWS or not (preso or toccato()):
-        return
-    inizio = time.time()
+def _finche_non_lascia(riposo: float, ancora) -> None:
+    """In pausa finche' mouse e tastiera non stanno fermi «riposo» secondi (o «ancora» dice che non e' l'utente)."""
+    inizio, limite = time.time(), min(ATTESA, turno_schermo.rimane())
     try:
-        while (quanto := _fermo_da()) < RIPOSO:
-            cornice.pausa(RIPOSO - quanto)
+        while (quanto := _fermo_da()) < riposo and ancora():
+            cornice.pausa(riposo - quanto)
             if cornice.fermato():
                 raise Fermato()
-            if time.time() - inizio > ATTESA:
+            if time.time() - inizio > limite:
                 raise Occupato()
             time.sleep(0.1)
     finally:
         cornice.pausa(0)
+
+
+def aspetta(preso: bool = False, riposo: float = 0.0) -> None:
+    """Se l'utente sta usando il PC, resta in pausa finche' non lo lascia per «riposo» secondi (senza: RIPOSO).
+    preso=True quando lo si e' gia' visto afferrare il cursore."""
+    if WINDOWS and (preso or toccato()):
+        _finche_non_lascia(riposo or RIPOSO, lambda: True)
+
+
+def _utente_al_lavoro() -> bool:
+    """L'utente sta usando mouse o tastiera adesso? I movimenti di Jack, anche per un'altra chat, non contano."""
+    if _fermo_da() >= RIPOSO:
+        return False
+    if cornice.in_pausa():
+        return True  # un'altra chat l'ha visto prendere il mouse e sta aspettando
+    if turno_schermo.in_corso():
+        return False  # il mouse lo sta muovendo Jack
+    riprendi(turno_schermo.leggi())
+    return toccato()
 
 
 def aspetta_squadra() -> None:
-    """Le mani del browser di Jack (pc_browser) non toccano mouse e tastiera veri, quindi «toccato» non vale per
-    loro: si fermano mentre l'utente li sta usando (fermi da meno di RIPOSO secondi) e ripartono quando li lascia."""
-    if not WINDOWS or _fermo_da() >= RIPOSO:
-        return
-    inizio = time.time()
-    try:
-        while (quanto := _fermo_da()) < RIPOSO:
-            cornice.pausa(RIPOSO - quanto)
-            if cornice.fermato():
-                raise Fermato()
-            if time.time() - inizio > ATTESA:
-                raise Occupato()
-            time.sleep(0.1)
-    finally:
-        cornice.pausa(0)
+    """Le mani del browser di Jack (pc_browser) non toccano mouse e tastiera veri: si fermano mentre l'utente li sta usando
+    e ripartono quando li lascia. Prima si fermavano anche quando a muoverli era Jack, per un'altra chat (22/12/2026)."""
+    if WINDOWS and _utente_al_lavoro():
+        _finche_non_lascia(RIPOSO, _utente_al_lavoro)
 
 
 def schermo_cambiato() -> bool:
+    if insieme.chat_adesso():  # davanti c'e' un'altra finestra, o la stessa ma spostata, da quando Jack ha toccato
+        return _dove is not None and _finestra() != _dove
     if not _foto:
         return False
     try:
@@ -200,22 +259,27 @@ def prima_di_agire(tastiera: bool = False, preso: bool = False) -> None:
     mio()
 
 
+def vai(x: int, y: int, durata: float) -> bool:
+    """Porta il cursore in (x, y) scorrendo. False = a meta' strada l'ha preso l'utente."""
+    x0, y0 = _cursore()
+    passi = max(1, int(durata / 0.012))
+    for i in range(1, passi + 1):
+        q = i / passi
+        q = 2 * q * q if q < 0.5 else 1 - (-2 * q + 2) ** 2 / 2
+        punto = (round(x0 + (x - x0) * q), round(y0 + (y - y0) * q))
+        _sposta(*punto)
+        mio()
+        time.sleep(0.012)
+        # l'ha preso l'utente (solo su Windows: sul Mac la posizione letta subito dopo puo' restare indietro)
+        if WINDOWS and max(abs(a - b) for a, b in zip(_cursore(), punto)) > 4:
+            return False
+    return True
+
+
 def muovi(x: int, y: int, durata: float) -> None:
-    """Porta il cursore in (x, y) scorrendo; se l'utente lo afferra, lo lascia fare e poi riprende."""
+    """Porta il cursore in (x, y); se l'utente lo afferra, lo lascia fare e poi riprende."""
     for _ in range(20):
-        x0, y0 = _cursore()
-        passi = max(1, int(durata / 0.012))
-        for i in range(1, passi + 1):
-            q = i / passi
-            q = 2 * q * q if q < 0.5 else 1 - (-2 * q + 2) ** 2 / 2
-            punto = (round(x0 + (x - x0) * q), round(y0 + (y - y0) * q))
-            _sposta(*punto)
-            mio()
-            time.sleep(0.012)
-            # l'ha preso l'utente (solo su Windows: sul Mac la posizione letta subito dopo puo' restare indietro)
-            if WINDOWS and max(abs(a - b) for a, b in zip(_cursore(), punto)) > 4:
-                break
-        else:
+        if vai(x, y, durata):
             return
         prima_di_agire(preso=True)
     raise Occupato()

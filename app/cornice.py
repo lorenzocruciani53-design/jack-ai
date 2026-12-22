@@ -7,6 +7,9 @@ con la scritta «Schermo collegato al telefono»: chi e' davanti al PC lo sa sem
 Gira come programmino a parte (python -m app.cornice, o Jack.exe --cornice), solo su Windows.
 Jack e la cornice si parlano con dei file nella cartella dei dati di Jack su questo PC: ultima
 azione, lavoro finito, fermato. La cornice non compare negli screenshot che Jack guarda.
+
+Con piu' chat al lavoro (22/12/2026) la cornice e' una sola: resta finche' ne lavora una. Esc e «Ferma Jack»
+sul PC fermano tutte quelle al lavoro in quel momento; lo Stop di una chat ferma solo lei.
 """
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ import sys
 import time
 from pathlib import Path
 
+from . import insieme, turno_schermo
 from .pc_strumenti import cartella_dati
 
 PORTA_UNICA = 8798  # ne gira una sola
@@ -108,7 +112,7 @@ def muove(si: bool) -> None:
         _MUOVE.unlink(missing_ok=True)
 
 
-def _in_pausa() -> float:
+def in_pausa() -> float:
     """Secondi che mancano alla ripartenza, 0 se non e' in pausa."""
     try:
         quando, _, restano = _PAUSA.read_text(encoding="ascii").partition("|")
@@ -127,11 +131,13 @@ def veloce_chiesto(dal: float) -> bool:
     return _quando(_VELOCE) > dal
 
 
-def frecce(punti: list | None) -> None:
+def frecce(punti: list | None, di: str = "") -> None:
     """Dove lavorano le frecce aiutanti, una per mano o per zona del lavoro: (x, y) oppure
-    {"x", "y", "colore", "etichetta"}. Senza colore, quello della mano col suo numero. None o [] = nessuna."""
+    {"x", "y", "colore", "etichetta"}. Senza colore, quello della mano col suo numero. None o [] = nessuna.
+    «di»: chi le muove, se non e' il lavoro in corso col mouse («mani» = quelle del browser, che lavorano insieme a lui)."""
     if os.environ.get("JACK_SENZA_CORNICE"):
         return
+    file = _FRECCE.with_name(f"{_FRECCE.stem}_{di}_{os.getpid()}.json") if di else _FRECCE
     try:
         if punti:
             righe = []
@@ -141,23 +147,29 @@ def frecce(punti: list | None) -> None:
                 colore = colore if isinstance(colore, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", colore) else \
                     COLORI_MANI[i % len(COLORI_MANI)]
                 righe.append([int(x), int(y), colore, " ".join(str(etichetta or "").split())[:24]])
-            _FRECCE.write_text(json.dumps(righe, ensure_ascii=False), encoding="utf-8")
+            file.write_text(json.dumps(righe, ensure_ascii=False), encoding="utf-8")
         else:
-            _FRECCE.unlink(missing_ok=True)
+            file.unlink(missing_ok=True)
     except OSError:
         pass
 
 
 def _leggi_frecce() -> list:
-    try:
-        if time.time() - _FRECCE.stat().st_mtime > 3:  # un lavoro finito o fermato non lascia frecce sullo schermo
-            return []
-        # Anche [x, y] da solo: il Jack del PC acceso prima di un aggiornamento scrive ancora cosi'.
-        return [(int(p[0]), int(p[1]), str(p[2]) if len(p) > 2 else COLORI_MANI[i % len(COLORI_MANI)],
-                 str(p[3]) if len(p) > 3 else "")
-                for i, p in enumerate(json.loads(_FRECCE.read_text(encoding="utf-8"))[:MAX_FRECCE])]
-    except (OSError, ValueError, TypeError, IndexError):
-        return []
+    tutte: list = []
+    for file in (_FRECCE, *sorted(_FRECCE.parent.glob(f"{_FRECCE.stem}_*.json"))):
+        try:
+            vecchia = time.time() - file.stat().st_mtime
+            if vecchia > 3:  # un lavoro finito o fermato non lascia frecce sullo schermo
+                if vecchia > 3600 and file != _FRECCE:
+                    file.unlink(missing_ok=True)  # di un Jack spento mentre le mani lavoravano
+                continue
+            # Anche [x, y] da solo: il Jack del PC acceso prima di un aggiornamento scrive ancora cosi'.
+            tutte += [(int(p[0]), int(p[1]), str(p[2]) if len(p) > 2 else COLORI_MANI[i % len(COLORI_MANI)],
+                       str(p[3]) if len(p) > 3 else "")
+                      for i, p in enumerate(json.loads(file.read_text(encoding="utf-8"))[:MAX_FRECCE])]
+        except (OSError, ValueError, TypeError, IndexError):
+            continue
+    return tutte[:MAX_FRECCE]
 
 
 def pensiero(frase: str) -> None:
@@ -190,7 +202,7 @@ def frase(nome: str, a: dict) -> str:
         return f"Porto davanti {corto('porta_davanti')}" if a.get("porta_davanti") else "Guardo le finestre aperte"
     if nome == "clicca_elemento" and a.get("nome"):
         return f"Clicco {str(a['nome'])[:40]}"
-    fisse = {"guarda": "Guardo lo schermo", "clicca": "Clicco", "elementi": "Leggo i pulsanti",
+    fisse = {"guarda": "Guardo lo schermo", "clicca": "Clicco", "elementi": "Leggo i pulsanti", "testo": "Leggo lo schermo",
              "disegna": "Disegno in Paint", "trascina": "Trascino il mouse"}
     return fisse.get(nome, "Lavoro sul PC")
 
@@ -210,31 +222,61 @@ def _quando(file: Path) -> float:
         return 0.0
 
 
-def _cosa() -> str:
-    """Lo strumento dell'ultima azione, per la scritta in alto."""
+def _cosa(file: Path | None = None) -> str:
+    """Lo strumento dell'ultima azione, per la scritta in alto (o quello che dice un altro dei file)."""
     try:
-        return _AZIONE.read_text(encoding="ascii").partition("|")[2]
+        return (file or _AZIONE).read_text(encoding="ascii").partition("|")[2]
     except (OSError, ValueError):
         return ""
 
 
+_INIZI: dict[str, float] = {}      # chat -> quando e' cominciata la richiesta a cui sta lavorando
+_AL_LAVORO: dict[str, float] = {}  # chat -> l'ultima cosa fatta sullo schermo (o nel browser di Jack)
+_FERMATE: set[str] = set()         # le chat dove l'utente ha premuto Stop: ferme fino alla loro richiesta dopo
+
+
 def fermato() -> bool:
-    return time.time() - _quando(_FERMA) < FERMO_PER
+    """L'utente ha fermato Jack? Esc e «Ferma Jack» sul PC valgono per tutte le chat che stavano lavorando, lo Stop di una
+    chat solo per lei; per tutte, fino alla loro richiesta dopo. Chi non dice la chat (un Jack online di prima) resta fermo
+    un minuto."""
+    chat = insieme.chat_adesso()
+    if chat and chat in _FERMATE:
+        return True
+    sul_pc, inizio = _quando(_FERMA), _INIZI.get(chat) if chat else None
+    return time.time() - sul_pc < FERMO_PER if inizio is None else sul_pc >= inizio
 
 
 def nuova_richiesta() -> None:
-    """Una richiesta nuova dell'utente: il «Ferma» di prima non vale piu'."""
-    try:
-        _FERMA.unlink()
-    except OSError:
-        pass
-    for f in (_PAUSA, _MUOVE):
+    """Una richiesta nuova dell'utente: per lei il «Ferma» di prima non vale piu'."""
+    chat = insieme.chat_adesso()
+    if chat:
+        for ricordi in (_INIZI, _AL_LAVORO):
+            while len(ricordi) > 200:
+                ricordi.pop(next(iter(ricordi)))
+        _INIZI[chat] = time.time()
+        _FERMATE.discard(chat)
+        if turno_schermo.in_corso():
+            return  # pausa e movimento sono di un'altra chat che sta lavorando
+    else:
+        try:
+            _FERMA.unlink()
+        except OSError:
+            pass
+    for f in (_PAUSA, _MUOVE):  # rimasti da un lavoro interrotto
         f.unlink(missing_ok=True)
 
 
 def ferma() -> None:
-    """«Ferma» dato da lontano (pulsante Stop in chat): Jack non tocca piu' niente per un po'."""
-    _segna(_FERMA)
+    """«Ferma» dato da lontano (pulsante Stop in chat): quella chat non tocca piu' niente. Senza chat (un Jack online di
+    prima, il PC scollegato) si fermano tutte."""
+    chat = insieme.chat_adesso()
+    if not chat:
+        _segna(_FERMA)
+        return
+    if len(_FERMATE) > 500:
+        _FERMATE.clear()
+    _FERMATE.add(chat)
+    fine(fermata=True)
 
 
 def remoto() -> None:
@@ -247,14 +289,21 @@ def _remoto_ora() -> bool:
     return time.time() - _quando(_REMOTO) < 6
 
 
-def fine() -> None:
+def fine(fermata: bool = False) -> None:
+    """La chat di adesso ha finito (o l'utente l'ha fermata): la cornice se ne va, se non sta lavorando un'altra."""
+    chat, ora = insieme.chat_adesso(), time.time()
+    _AL_LAVORO.pop(chat, None)
+    if chat and (any(ora - t < turno_schermo.TIENE for t in _AL_LAVORO.values()) or turno_schermo.un_altro()):
+        return
     if _quando(_AZIONE):
-        _segna(_FINE)
+        _segna(_FINE, "fermato" if fermata else "")
 
 
 def azione(cosa: str = "") -> None:
     """Jack sta per fare (o ha appena fatto) qualcosa: accende la cornice se serve."""
     _segna(_AZIONE, cosa)
+    if cosa != "remoto":  # chi guarda dal telefono non e' una chat al lavoro
+        _AL_LAVORO[insieme.chat_adesso()] = time.time()
     if os.name != "nt" or os.environ.get("JACK_SENZA_CORNICE"):
         return
     prova = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -728,6 +777,8 @@ def main() -> int:
 
     u, g = ctypes.windll.user32, ctypes.windll.gdi32
     u.SetProcessDPIAware()
+    from . import pc_schermo
+    pc_schermo.pixel_veri()  # le frecce arrivano in pixel veri, anche con due schermi ingranditi in modo diverso
     u.CreateWindowExW.restype = W.HWND
     u.CreateWindowExW.argtypes = [W.DWORD, W.LPCWSTR, W.LPCWSTR, W.DWORD, ctypes.c_int, ctypes.c_int,
                                   ctypes.c_int, ctypes.c_int, W.HWND, W.HMENU, W.HINSTANCE, W.LPVOID]
@@ -848,7 +899,7 @@ def main() -> int:
             azione_t = max(_quando(_AZIONE), avvio_ora)
             cosa, finito = _cosa(), _quando(_FINE)
             passi = _leggi_passi()
-            pausa = _in_pausa()
+            pausa = in_pausa()
             punti_aiutanti = _leggi_frecce()
             if pausa:
                 azione_t = ora  # aspettare l'utente non e' stare senza far niente
@@ -889,7 +940,8 @@ def main() -> int:
                 uscita = (adesso, True)
             elif ((finito > azione_t and ora - finito > 1.2) or ora - azione_t > SENZA_AZIONI
                   or (cosa == "remoto" and ora - azione_t > 6)):  # il telefono ha smesso di guardare
-                uscita = (adesso, False)
+                # Fermato dalla chat (Stop): la cornice lo dice subito, invece di restare accesa fino a 90 secondi.
+                uscita = (adesso, finito > azione_t and _cosa(_FINE) == "fermato")
         if cliccato and not (sul_bottone and uscita):
             clic_t, clic_dove = adesso, (punto.x, punto.y)
 
