@@ -114,7 +114,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
   <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · <span>Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</span></p>
 </footer>
 
-{'' if casa else '<script src="/static/puntini-voce.js?v=2"></script>'}
+{'' if casa else '<script src="/static/puntini-voce.js?v=3"></script>'}
 {'<script src="/static/sito-paint.js?v=6"></script><script src="/static/sito-dispositivi.js?v=4"></script>' if attiva == 'funzioni' else ''}
 {'<script src="/static/sito-giornata.js?v=3" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
 <script src="/static/sito.js?v=19" onerror="document.documentElement.classList.remove('js')"></script>
