@@ -105,7 +105,9 @@ _TIPI = [
         r"\bquanto (?:mi |ci |ti )?(?:costa|costano|costera|costeranno|costerebbe|verrebbe a costare|viene a costare|si paga|si pagano|si spende)\b|"
         r"\bquanto (?:e|sono) (?:aumentat|salit|sces|diminuit|calat|rincarat)|\bquanto e (?:il biglietto|l'ingresso|il pedaggio|la tariffa|l'abbonamento)|"
         r"\b(?:che|qual e il|quali sono i) prezz[oi]\b|\bprezz[oi] (?:di|del|dell[aeo']|dei|degli|per|medi[oa]|attual\w)|\bcosto (?:di|del|dell[aeo']|medio|per)\b|"
-        r"\btariff[ae] (?:di|del|dell[aeo']|dei|degli|per)\b|\bhow much (?:is|are|does|do)\b|\bprice of\b")),
+        r"\btariff[ae] (?:di|del|dell[aeo']|dei|degli|per)\b|\bhow much (?:is|are|does|do)\b|\bprice of\b|"
+        r"\bquanto (?:e|sta|sono|stanno|quota) (?:oggi |ora |adesso |attualmente )?(?:lo spread|l'inflazione|l'euribor|i tassi|il tasso|la benzina|il gasolio|il diesel|il metano|il gpl)\b|"
+        r"\btass[oi] (?:di interesse |d'interesse )?(?:dei mutui|sui mutui|(?:della )?bce|d(?:i |')(?:inflazione|disoccupazione))\b")),
     _Tipo("date", re.compile(_QUANDO + r" (?:non )?(?:\w+ ){0,2}?" + _FA_QUALCOSA + r"|\bwhen (?:is|are|does|do|will)\b"), anno=True),
     _Tipo("cariche", re.compile(
         r"\bchi (?:e|sono|sara) (?:adesso |ora |oggi |attualmente )?(?:il |lo |la |l'|i |gli |le )?(?:nuov\w+ |attual\w+ |prim\w+ )?" + _CARICHE +
@@ -297,11 +299,51 @@ def _da_sola(testo: str, adesso: datetime) -> Ricerca | None:
     return Ricerca(cerca[:_QUERY + 5].strip(), bool(tipo and tipo.recente), not tipo or tipo.cambia)
 
 
-def _detto_prima(history) -> str:
-    return next((m["content"] for m in reversed(list(history or ())) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
+# «E quella di Arezzo?», «e a Savona?», «e Potenza?»: il nome nuovo prende il posto di quello di prima. Con tutti e due nella
+# ricerca uscivano anche le pagine dell'altro (22/12/2026).
+_PREP = r"(?:d(?:i|el|ella|ello|ei|egli|elle)|d?a|ad|d?a(?:l|lla|llo|i|gli|lle)|in|ne(?:l|lla|llo|i|gli|lle)|su(?:l|lla|llo|i|gli|lle)?|per) |(?:dell|all|nell|dall|sull)'"
+_PAROLA = r"[A-ZÀ-Ý][\w'-]*"
+_NOME = rf"{_PAROLA}(?: (?:(?:di|del|dei|della|sul|in) )?{_PAROLA})*"   # «Forte dei Marmi»
+_POSTO = ("di ", "a ", "ad ", "in ")
+_ALTRO_NOME = re.compile(rf"^(?:quell[oaie] )?(?P<prep>{_PREP})?(?P<nome>{_NOME})$")
+_GIORNO = re.compile(r"(?i)^(?:natale|vigilia|santo stefano|capodanno|befana|epifania|carnevale|pasqu\w+|ferragosto|halloween|ognissanti|immacolata|luned|marted|mercoled|gioved|venerd|sabato|"
+                     r"domenica|estate|inverno|primavera|autunno|" + "|".join(_MESI) + ")")
 
 
-def cosa_cercare(domanda, history=(), adesso: datetime | None = None) -> Ricerca | None:
+def _famiglia(prep: str) -> str:
+    """«della», «dell'» e «di» sono la stessa preposizione; cosi' «al» e «a», «nel» e «in»."""
+    return "di" if prep[:2] in ("di", "de") else "in" if prep[0] in "in" else prep[:2] if prep[0] in "dsp" else "a"
+
+
+def _al_suo_posto(prima: str, adesso: str) -> str:
+    """La ricerca di prima col nome nuovo al posto del vecchio, o '' se non e' chiaro quale cambiare: allora si mettono in fila."""
+    nuovo = _ALTRO_NOME.match(adesso)
+    if not nuovo or _GIORNO.match(nuovo["nome"]):
+        return ""
+    prep = nuovo["prep"]
+    trovati = [[v for v in re.finditer(rf"(?<!\w)(?P<prep>{_PREP})?(?P<nome>{nome})", prima) if v.start() and not _GIORNO.match(v["nome"])]
+               for nome in (_NOME, rf"{_PAROLA}(?: {_PAROLA})*")]   # i nomi interi, poi «Pinacoteca di Brera» in due pezzi
+    if prep:   # «e a Savona?» prende il posto di «a Genova»; se no «del Milan» quello di «della Juve»; se no «a Savona» quello di «di Genova»
+        regole = (lambda p: p == prep, lambda p: _famiglia(p) == _famiglia(prep), lambda p: p in _POSTO and prep in _POSTO)
+        scelti = next((s for regola in regole for vecchi in trovati if (s := [v for v in vecchi if v["prep"] and regola(v["prep"])])), [])
+    else:
+        scelti = trovati[0] if len(trovati[0]) == 1 else []
+    if not scelti:
+        return ""
+    v = scelti[-1]
+    return prima[:v.start("prep") if prep else v.start("nome")] + (prep or "") + nuovo["nome"] + prima[v.end():]
+
+
+def _ricerca_di_prima(history, adesso: datetime, passi: int) -> Ricerca | None:
+    """Cosa si cercava col messaggio di prima dell'utente, anche se pure quello continuava un altro."""
+    storia = list(history or ())
+    for i in range(len(storia) - 1, -1, -1):
+        if storia[i].get("role") == "user" and isinstance(storia[i].get("content"), str):
+            return cosa_cercare(storia[i]["content"], storia[:i] if passi else (), adesso, passi - 1)
+    return None
+
+
+def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int = 4) -> Ricerca | None:
     """Cosa cercare prima di rispondere, o None se decide l'AI. adesso: l'ora di chi scrive («domani» diventa una data)."""
     if not isinstance(domanda, str) or not domanda.strip():
         return None
@@ -313,10 +355,11 @@ def cosa_cercare(domanda, history=(), adesso: datetime | None = None) -> Ricerca
     piatto = _piatto(domanda)
     if len(piatto.split()) > 12 or _fuori(domanda, piatto) or not (_SEGUITO.search(piatto) or _tipo(domanda, piatto)):
         return None
-    prima = _da_sola(_detto_prima(history), adesso)
+    prima = _ricerca_di_prima(history, adesso, passi)
     if not prima:
         return None
-    return Ricerca(f"{prima.testo[:_QUERY - 60]} {re.sub(r'(?i)^(?:e|ed|ma|invece|and)[ ,]+', '', _pulita(domanda))}"[:_QUERY + 5], prima.recente, True)
+    seguito = re.sub(r"(?i)^(?:e|ed|ma|invece|and)[ ,]+", "", _pulita(domanda))
+    return Ricerca((_al_suo_posto(prima.testo, seguito) or f"{prima.testo[:_QUERY - 60]} {seguito}")[:_QUERY + 5], prima.recente, True)
 
 
 # ------------------------------------------------------------------------------------------------ «non lo so»

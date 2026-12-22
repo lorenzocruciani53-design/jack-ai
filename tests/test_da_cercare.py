@@ -64,7 +64,10 @@ quanti anni ha Jack Nicholson?
 Chi canta Almeno tu nell'universo?
 cerca su internet chi ha progettato il ponte di Bassano
 Devo andare a Siena sabato, a che ora chiude la Torre del Mangia?
-What time does the British Museum open on Sunday?""".splitlines()
+What time does the British Museum open on Sunday?
+a quanto è lo spread btp bund?
+quanto è l'inflazione in Italia?
+qual è il tasso della BCE?""".splitlines()
 chk("orari, prezzi, scadenze, date, notizie: si cerca subito", not (no := [f for f in SI if not cerca(f)]), no)
 
 # ---------------------------------------------------------------- non si cercano
@@ -140,6 +143,24 @@ chk("un'altezza non cambia, un prezzo si'", not cerca("Quanto è alto il campani
 prima = ("A che ora apre la biblioteca di Montelupo?", "Il lunedì apre alle 14:30.")
 r = cerca("e il sabato?", prima)
 chk("«e il sabato?» vale per il posto di prima", r and "Montelupo" in r.testo and "sabato" in r.testo, r)
+for dette, attesa in ((("A che ora apre la biblioteca di Montelupo il sabato?", "e quella di Arezzo?"), "A che ora apre la biblioteca di Arezzo il sabato"),
+                      (("C'è sciopero dei mezzi domani a Genova?", "e a Savona?"), "C'è sciopero dei mezzi 23 dicembre 2026 a Savona"),
+                      (("chi è il sindaco di Viterbo?", "E a Rieti?"), "chi è il sindaco a Rieti"),
+                      (("Quanti abitanti ha Matera?", "e Potenza?"), "Quanti abitanti ha Potenza"),
+                      (("quanto dura il volo da Pisa a Cagliari?", "e da Firenze?"), "quanto dura il volo da Firenze a Cagliari"),
+                      (("quanto dura il volo da Pisa a Cagliari?", "e a Olbia?"), "quanto dura il volo da Pisa a Olbia"),
+                      (("A che ora apre la biblioteca di Montelupo?", "e quella di Arezzo?", "e la domenica?"), "A che ora apre la biblioteca di Arezzo la domenica"),
+                      (("A che ora apre la biblioteca di Montelupo?", "e a Natale?"), "A che ora apre la biblioteca di Montelupo a Natale"),
+                      (("quanto costa la benzina?", "e a Trieste?"), "quanto costa la benzina a Trieste"),
+                      (("chi è l'allenatore della Juve?", "e del Milan?"), "chi è l'allenatore del Milan"),
+                      (("quanto costa il biglietto della Pinacoteca di Brera?", "e quella di Bologna?"), "quanto costa il biglietto della Pinacoteca di Bologna"),
+                      (("quanto costa il biglietto della Pinacoteca di Brera?", "e del Museo Egizio?"), "quanto costa il biglietto del Museo Egizio"),
+                      (("a che ora chiude la Pinacoteca di Brera?", "e gli Uffizi?"), "a che ora chiude la Pinacoteca di Brera gli Uffizi"),
+                      (("che mercatini ci sono a Forte dei Marmi?", "e a Viareggio?"), "che mercatini ci sono a Viareggio"),
+                      (("quanto costa salire sulla Torre di Pisa?", "e il sabato?"), "quanto costa salire sulla Torre di Pisa il sabato"),
+                      (("orari dell'Ikea di Padova a Natale", "e a Bologna?"), "orari dell'Ikea a Bologna a Natale")):
+    r = cerca(dette[-1], [x for d in dette[:-1] for x in (d, "Ecco: alle 9.")])
+    chk(f"«{dette[-1]}» dopo «{dette[-2]}» cerca «{attesa}»", r and r.testo == attesa, r)
 chk("«e quanto costa?» dopo un'altra domanda lunga non si indovina", not cerca("e quanto costa?", ("Mi racconti la storia di Roma?", "Roma nacque...")))
 chk("«grazie!» e «e poi?» non sono domande da cercare", not cerca("grazie!", prima) and not cerca("e poi basta", prima))
 
