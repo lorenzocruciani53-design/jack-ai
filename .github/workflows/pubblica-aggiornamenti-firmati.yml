@@ -1,0 +1,49 @@
+name: Pubblica gli aggiornamenti firmati
+
+# Le firme di Jack.exe e Jack.app, fatte sul PC di Lorenzo (scripts/firma_aggiornamenti.py), arrivano sul ramo
+# «aggiornamenti-firmati». Qui si controlla che siano di Jack e proprio dei pacchetti pubblicati adesso, e si mettono
+# accanto: da quel momento chi ha Jack installato si aggiorna da solo. La chiave non passa mai da GitHub.
+on:
+  push:
+    branches: [aggiornamenti-firmati]
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # La chiave pubblica e' quella che i Jack installati hanno dentro (desktop/jack_windows.py, CHIAVE_AGGIORNAMENTI).
+      - name: Ogni firma e' di Jack, e del pacchetto pubblicato adesso
+        run: |
+          printf '%s\n' '-----BEGIN PUBLIC KEY-----' 'MCowBQYDK2VwAyEACjwVpI0neuKPVYscwdFv6RTodTo4yizDZ/aG1zIubvc=' '-----END PUBLIC KEY-----' > jack.pem
+          controlla() {
+            if [ ! -f "$2.firma" ]; then return 0; fi
+            grep -Eqx '[0-9a-f]{40}' "$3"
+            gh release download "$1" --pattern "$2" --clobber
+            printf 'jack-aggiornamento|%s|%s' "$(cat "$3")" "$(sha256sum "$2" | cut -d' ' -f1)" > frase
+            base64 -d "$2.firma" > firma.bin
+            openssl pkeyutl -verify -pubin -inkey jack.pem -rawin -in frase -sigfile firma.bin
+            echo "$2: firma di Jack, versione $(cat "$3")"
+          }
+          controlla jack-windows Jack.exe versione.txt
+          controlla jack-mac Jack-Mac-Apple.zip versione-Apple.txt
+          controlla jack-mac Jack-Mac-Intel.zip versione-Intel.txt
+
+      # La versione per Windows va per ultima: e' quella che dice ai PC «c'e' un Jack nuovo». I Mac ce l'hanno gia'.
+      - name: Le firme accanto ai pacchetti
+        run: |
+          for firma in Jack-Mac-*.zip.firma; do
+            if [ -f "$firma" ]; then gh release upload jack-mac "$firma" --clobber; fi
+          done
+          if [ -f Jack.exe.firma ]; then
+            gh release upload jack-windows Jack.exe.firma --clobber
+            gh release upload jack-windows versione.txt --clobber
+          fi

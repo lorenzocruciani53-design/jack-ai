@@ -123,6 +123,17 @@ jobs:
           JACK_FIRMA_AGGIORNAMENTI: ${{ secrets.JACK_FIRMA_AGGIORNAMENTI }}
         run: python desktop/firma_aggiornamento.py "${{ github.sha }}" Jack-Mac-*.zip
 
+      # Senza il segreto la firma si fa dopo, sul PC di Lorenzo (scripts/firma_aggiornamenti.py). Intanto si toglie quella
+      # del pacchetto di prima: con una firma che non e' la sua, ogni Mac scaricherebbe il nuovo a ogni avvio per poi buttarlo.
+      - name: Senza firma, via quella del pacchetto di prima
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRMA: Jack-Mac-${{ matrix.nome }}.zip.firma
+        run: |
+          if [ ! -f "$FIRMA" ]; then
+            gh release delete-asset jack-mac "$FIRMA" --repo "$GITHUB_REPOSITORY" --yes || true
+          fi
+
       # L'azione che pubblica e' fissata alla versione esatta (v2.6.2): per cambiarla si cambia questa riga.
       - name: Pubblica Jack per Mac come release scaricabile
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65

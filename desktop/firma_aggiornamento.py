@@ -6,7 +6,8 @@ Per ogni file scrive accanto <file>.firma: la firma Ed25519 di «jack-aggiorname
 Jack.exe e Jack.app installano un aggiornamento solo se la firma e' buona con la chiave pubblica che hanno dentro
 (desktop/jack_windows.py, CHIAVE_AGGIORNAMENTI): chi prendesse il controllo dei rilasci su GitHub non puo' mandare
 un suo programma sui PC. La chiave privata sta nel segreto JACK_FIRMA_AGGIORNAMENTI del repo (il file PEM che e'
-in C:\\Users\\Utente\\Jack-chiavi): senza, non si firma niente e i PC restano alla versione che hanno.
+in C:\\Users\\Utente\\Jack-chiavi). Senza il segreto qui non si firma niente: lo fa dopo, sul PC di Lorenzo,
+scripts/firma_aggiornamenti.py. Finche' non lo si lancia i PC restano alla versione che hanno.
 """
 from __future__ import annotations
 
