@@ -71,6 +71,14 @@ for frase, prima, giusto in (
         ("il programma di stasera in tv", (), campi.ATTUALITA), ("mi dà ancora errore", ["scrivimi una funzione python che ordina una lista"], campi.CODICE),
         ("ricordami domani alle 9 il dentista", ["idee regalo per mamma"], campi.AZIONE), ("quanto fa il 17,5% di 2389,40 euro?", (), campi.CONTI)):
     ver(campi.campo(frase, list(prima))[0] == giusto, f"«{frase}» -> {giusto}", campi.campo(frase, list(prima)))
+for frase, giusto in (("migliora questa foto", campi.AZIONE), ("correggi la foto, è troppo scura", campi.AZIONE), ("mi ritagli la foto?", campi.AZIONE), ("puoi modificare l'immagine?", campi.AZIONE),
+                      ("correggi la didascalia della foto", campi.TESTO), ("migliora questa frase per la foto profilo", campi.TESTO)):
+    ver(campi.campo(frase)[0] == giusto, f"foto da sistemare o testo: «{frase}» -> {giusto}", campi.campo(frase))
+for frase, giusto in (("due stanze: una costa 350 euro, l'altra 420 ma ha il balcone. che faresti?", campi.DECISIONE), ("e tu quale terresti?", campi.DECISIONE), ("Quale compreresti?", campi.DECISIONE),
+                      ("rendi formale questa mail: ciao capo", campi.TESTO), ("puoi renderlo professionale? ciao a tutti", campi.TESTO)):
+    ver(campi.campo(frase) == (giusto, 2), f"sicuro anche senza il significato: «{frase}» -> {giusto}", campi.campo(frase))
+for frase in ("come faccio a migliorare le foto col telefono?", "quale app mi consigli per modificare le foto?", "come si ritaglia una foto con paint", "consigli per migliorare le foto al tramonto"):
+    ver(campi.campo(frase)[0] != campi.AZIONE, f"chiede come si fa, non di farlo: «{frase}»", campi.campo(frase))
 ver(campi.campo("spiegami meglio la seconda", ["idee per una cena veloce"]) == (campi.IDEE, 1) and campi.campo("rendila più corta", ["scrivi una mail al capo"])[1] == 2,
     "una spiegazione resta nel campo ma senza il suo modulo")
 ver(campi.campo("") == (campi.CHIACCHIERA, 0) and campi.campo(None, allegato=True)[0] == campi.RIASSUNTO, "messaggio vuoto e solo allegato: nessun errore")

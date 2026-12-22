@@ -4075,7 +4075,7 @@ def _annuncia_e_si_ferma(stato: dict, testo) -> str:
     return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(m.group(0).split()).strip(".: ")[:150])
 
 
-# «Fatto! Inviato con successo» senza aver mandato niente (21/12: Neroni su WhatsApp, e poi Jack insisteva).
+# «Fatto! Inviato con successo» senza aver mandato niente (21/12: Verdolini su WhatsApp, e poi Jack insisteva).
 _DICE_MANDATO = re.compile(r"(?i)\b(inviat|mandat|spedit|consegnat|recapitat)[oa]\b|\b(e'|è) partito\b|"
                            r"\b(l'ho|li ho|ho) (inviat|mandat|spedit)")
 _PRIMA_NEGA = re.compile(r"(?i)\b(non|né|ne'|nessun\w*|forse|se|prima di|da)\b[^.!?\n]{0,30}$|"

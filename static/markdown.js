@@ -450,6 +450,13 @@
   const RE_BLOCCO = /^\s*```\s*([\w+#.-]*)\s*$/;
   const RE_PROSA = /^(?:[A-ZÀ-Þ«"“'].*?(?:\s+\S+){3}|[^\s#/]\S*(?:\s+\S+){7})/; // una frase: comincia maiuscola, o e' lunga
   const LINGUE_TESTO = /^(?:testo|text|txt|plain|plaintext|markdown|md|email|e-mail|mail|messaggio|lettera)$/i;
+  // I blocchi che l'app disegna da se' (interattivi.js). Qualche AI ne scrive il nome nella riga sotto, o lo storpia: al loro
+  // posto in fondo alla risposta restava un riquadro di codice con scritto «suggerimenti».
+  const NOMI_BLOCCHI = new Map([["suggerimenti", "suggerimenti"], ["suggerimento", "suggerimenti"], ["suggestioni", "suggerimenti"], ["suggestione", "suggerimenti"],
+    ["suggestions", "suggerimenti"], ["seguito", "suggerimenti"], ["scelta", "scelta"], ["scelte", "scelta"], ["opzioni", "scelta"], ["quiz", "quiz"], ["questionario", "quiz"],
+    ["testo", "testo"]]);
+  const RE_NOME_SOTTO = /^\s*[*_#]*\s*([A-Za-z]+)\s*:?\s*[*_]*\s*:?\s*$/;
+  const RE_DENTRO = /^\s*(?:[-*•+?]|\d+[.)]|[A-ZÀ-Þ«"“])/;
   const RE_APERTURA = /^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))/i;
   const RE_ECCO = /^(?:ecco|here(?:'s| is| are))\b[^.!?\n]{0,90}:$/i;
   const RE_CHIUSURA = /^(?:fammi sapere|se hai (?:altre |altri |qualche )?(?:domand|dubb|bisogn)|spero (?:che )?(?:ti |questo |sia )|resto a (?:tua )?disposizione|non esitare|let me know|hope this helps|feel free)/i;
@@ -525,8 +532,24 @@
         }
         if (sospesa) { fuori.push(sospesa, ""); sospesa = ""; }
         const m = RE_BLOCCO.exec(grezza);
-        const lingua = m ? m[1] : "";
+        let lingua = m ? m[1] : "";
         const dopo = righe[k + 1] || "";
+        if (memo && m && !lingua && k + 2 >= righe.length && [...NOMI_BLOCCHI.keys()].some((n) => n.startsWith(dopo.trim().toLowerCase()))) {
+          blocco = "codice"; // la riga sotto sta arrivando e puo' essere un nome: per ora non compare niente
+          fuori.push("```suggerimenti");
+          continue;
+        }
+        const sotto = m && !lingua ? RE_NOME_SOTTO.exec(dopo) : null;
+        const nome = NOMI_BLOCCHI.get((sotto ? sotto[1] : lingua).toLowerCase());
+        const terza = righe[k + 2];
+        if (nome && (!sotto || terza === undefined || (memo && terza === "" && k + 3 >= righe.length) || RE_DENTRO.test(terza))) {
+          lingua = nome;
+          if (sotto) pos += righe[++k].length + 1;
+          ecco = "";
+          blocco = nome === "testo" ? "testo" : "codice";
+          fuori.push("```" + nome);
+          continue;
+        }
         // Un blocco senza linguaggio con dentro una frase e' un testo da copiare, non codice.
         const prosa = m && !lingua && RE_PROSA.test(dopo) && !/[{}<>;=$\\]|\(\)|\s--?\w/.test(dopo);
         blocco = m && (LINGUE_TESTO.test(lingua) || prosa) ? "testo" : "codice";

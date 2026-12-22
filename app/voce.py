@@ -76,9 +76,63 @@ _PAROLE = {
 }
 
 
+# Parole che in italiano non esistono (niente «come», «me», «a», «una»: stanno in piu' lingue), per essere sicuri.
+_SOLO_LORO = {
+    "en": "the and you is are to of it that with this what have for your how when where who why which can could would should say tell my was were be on at we they "
+          "he she not does did about please thanks thank hello good an or from by will much many there here today tomorrow need want like get make know play set tell i'm "
+          "do call people one two best more most some any if but because just then than into out up it's what's don't",
+    "es": "el los las es por pero muy también está gracias hola y en para cómo como cuándo cuando dónde donde cuánto cuanto qué puedes quiero tengo buenos buenas "
+          "días hace esto este yo usted hay más hoy mañana cuál soy estoy eres dime pon",
+    "fr": "les est et vous pour pas avec dans une des merci bonjour je que quel quelle comment où quand combien peux veux suis sur du au aux ce cette mon nous ils "
+          "elle c'est j'ai fait faire demain dis mets",
+    "de": "der die das und ist nicht sie ich mit ein eine auch danke hallo wie was wann wo kann kannst du mir bitte für auf den dem zu von wir es hast haben heute "
+          "morgen wird im am wer warum viel gut sind mein meine geht gibt sag",
+    "pt": "os não você está obrigado obrigada olá muito também uma para com isso como onde eu meu minha fazer tem são bom boa dia hoje amanhã que um por diz",
+}
+_SOLO_LORO = {lingua: frozenset(parole.split()) for lingua, parole in _SOLO_LORO.items()}
+_SOLO_ITALIANE = frozenset(
+    "gli che di non sono della anche questo questa quello quella però ciao grazie è ho hai nel dei degli delle alla dal dalla sulla quale quali dove chi perché puoi "
+    "fai dimmi voglio vorrei più adesso oggi domani ieri fammi mettimi ricordami sai c'è molto bene fare essere metti apri suona chiama scrivi leggi accendi spegni "
+    "alza abbassa ferma avvia canzone traduci significa vuol".split())
+# Parole che stanno anche in altre lingue, ma messe cosi' sono italiane («Come si dice how are you in tedesco?»).
+_GIRO_ITALIANO = re.compile(r"\b(?:come (?:si|sta[i]?|va|mai|mi|posso|faccio|fai|fa)|si dice|in (?:inglese|tedesco|francese|spagnolo|portoghese))\b")
+_SALUTI = {"hello": "en", "thanks": "en", "hola": "es", "gracias": "es", "bonjour": "fr", "merci": "fr", "hallo": "de", "danke": "de", "olá": "pt", "obrigado": "pt",
+           "obrigada": "pt"}
+
+
+def lingua_certa(testo: str) -> str:
+    """La lingua di chi parla, solo se non c'e' dubbio che non sia italiano: en, es, fr, de, pt, «altra» (cirillico, arabo, cinese…).
+    "" se e' italiano, se e' mescolato («metti the final countdown») o se non si capisce."""
+    testo = (testo or "").lower().replace("’", "'")
+    lettere = [c for c in testo if c.isalpha()]
+    if lettere and sum(ord(c) > 0x24F for c in lettere) > len(lettere) / 2:
+        return "altra"
+    parole = [p for p in re.findall(r"[a-zà-öø-ÿ]+(?:'[a-z]+)?", testo) if p != "jack"]
+    if len(parole) <= 1:
+        return _SALUTI.get(parole[0], "") if parole else ""
+    punti = {lingua: len({p for p in parole if p in loro}) for lingua, loro in _SOLO_LORO.items()}
+    if any(p in _SOLO_ITALIANE for p in parole) or _GIRO_ITALIANO.search(testo) or "il" in parole and punti["fr"] < 2:
+        return ""
+    migliore = max(punti, key=punti.get)
+    if list(punti.values()).count(punti[migliore]) != 1:
+        return ""
+    # «Riproduci with or without you»: un verbo italiano davanti a un titolo straniero. Finiscono in vocale quasi solo le nostre.
+    nostre = [p for p in parole if len(p) >= 4 and p[-1] in ("i" if migliore in ("es", "pt") else "aio") and p not in _SOLO_LORO[migliore]]
+    if parole[0] in nostre or len(parole[0]) <= 3 and parole[0] not in _SOLO_LORO[migliore] and parole[1] in nostre:
+        return ""
+    if migliore in ("en", "de"):
+        bastano = (1 if len(parole) <= 5 else 2) + len(nostre)
+    else:  # somigliano all'italiano: una parola sola non basta, a meno che sia scritta come da noi non si scrive
+        bastano = 1 if len(parole) <= 2 or re.search(r"[¿¡ñãõçêâôûœáíóú]", testo) and len(parole) <= 5 else 2
+    return migliore if punti[migliore] >= bastano else ""
+
+
 def lingua_del_testo(testo: str) -> str:
     """Indovina la lingua di una frase contando le parole piu' comuni (basta per scegliere la voce)."""
     parole = re.findall(r"[a-zà-öø-ÿ]+", testo.lower())
+    certa = lingua_certa(testo)
+    if certa == "altra" or certa and len(parole) >= 4:  # piu' corta puo' essere un titolo: la voce non cambia a meta' risposta
+        return certa
     if len(parole) < 3:
         return "it"
     punti = {l: sum(p in insieme for p in parole) for l, insieme in _PAROLE.items()}

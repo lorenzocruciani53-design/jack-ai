@@ -15,7 +15,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import asyncio  # noqa: E402
 import json  # noqa: E402
 
-from app import ai_router, collegamento_pc, config, elimina_chat, storage, web_comune  # noqa: E402
+from app import ai_router, campi, collegamento_pc, config, elimina_chat, storage, web_comune  # noqa: E402
 
 assert not config.SUPABASE_URL, "le prove non devono mai toccare il database vero"
 ok = True
@@ -136,7 +136,7 @@ for frase in ("Ciao! Come posso aiutarti?", "Se vuoi lo faccio subito.", "Posso 
 
 
 # ---------------------------------------------------------------- la risposta intera, col modello finto
-def risposta(chiesto: str, risposte: list, luogo_pc=None) -> tuple[dict, list, list]:
+def risposta(chiesto: str, risposte: list, luogo_pc=None, storia=()) -> tuple[dict, list, list]:
     giri, eventi, coda = [], [], list(risposte)
 
     async def modello_finto(messages, model, tools=None, **k):
@@ -166,7 +166,7 @@ def risposta(chiesto: str, risposte: list, luogo_pc=None) -> tuple[dict, list, l
     segno = ai_router._EVENTI.set(lambda tipo, dato: eventi.append((tipo, dato)))
     try:
         esito = asyncio.run(ai_router.chat_completion(
-            [], chiesto, username=U, conv_id_corrente=ids["questa"], luogo_pc=luogo_pc,
+            list(storia), chiesto, username=U, conv_id_corrente=ids["questa"], luogo_pc=luogo_pc,
             modo_code="auto" if luogo_pc else None))
     finally:
         ai_router._EVENTI.reset(segno)
@@ -207,6 +207,50 @@ chk("chat normale: «Lo faccio subito.» viene rimandato e poi lo fa davvero",
 esito, giri, eventi = risposta("ciao jack", ["Ciao! Come posso aiutarti?"])
 chk("un saluto senza PC: una sola chiamata, nessuna spinta", len(giri) == 1 and ("reset", "") not in eventi,
     (giri, eventi))
+
+# ---------------------------------------------------------------- «chiudi» archivia, e «sì» risponde a Jack (22/12)
+for frase, atteso in (("chiudi tutte le chat di code", "archivia"), ("archivia le chat vecchie", "archivia"),
+                      ("puoi chiudere le sessioni di jack code?", "archivia"), ("cancella tutte le chat di Jack Code", "elimina"),
+                      ("chiudi whatsapp", ""), ("chiudi le chat di whatsapp", ""), ("chiudi questa chat", ""),
+                      ("come si chiudono le chat?", ""), ("come faccio a chiudere le chat?", ""),
+                      ("non chiudere le chat", ""), ("chiudi la finestra", ""), ("ciao", "")):
+    chk(f"«{frase}» -> {atteso or 'niente'}", elimina_chat.cosa_vuole(frase) == atteso, elimina_chat.cosa_vuole(frase))
+
+VUOI = ("Ok, elimino le sessioni di Jack Code.\n\nQuesta azione eliminerà tutte le tue sessioni di Jack Code. Le chat "
+        "normali non vengono toccate.\n\nVuoi procedere?")
+for detto, di_jack, atteso in (
+        ("si", VUOI, "si"), ("Sì!", VUOI, "si"), ("ok", VUOI, "si"), ("sì grazie", VUOI, "si"), ("yes", VUOI, "si"),
+        ("vai pure", VUOI, "si"), ("no", VUOI, "no"), ("no grazie", VUOI, "no"),
+        ("si", VUOI + "\n\n```suggerimenti\nSì\nNo\n```", "si"), ("sì", "Se vuoi ti creo un promemoria.", "si"),
+        ("ok", "Se vuoi ti creo un promemoria.", ""), ("ok grazie", "Ti serve altro?", ""), ("ciao", VUOI, ""),
+        ("si", "Roma è la capitale d'Italia.", ""), ("si", "", ""), ("si ma solo quelle vecchie di un mese", VUOI, "")):
+    esito = campi.risponde_a_jack(detto, di_jack)
+    chk(f"«{detto}» dopo «{di_jack[-25:]!r}» -> {atteso or 'niente'}", esito == atteso, esito)
+
+STORIA = [{"role": "user", "content": "chiudi tutte le chat di code"}, {"role": "assistant", "content": VUOI}]
+campo, sicuro = asyncio.run(ai_router._capisci_campo("si", STORIA, False, None))
+chk("«si» dopo «Vuoi procedere?» non e' una chiacchiera", campo == campi.AZIONE and sicuro < 2, (campo, sicuro))
+campo, _ = asyncio.run(ai_router._capisci_campo("si", [], False, None))
+chk("«si» senza una domanda prima resta una chiacchiera", campo == campi.CHIACCHIERA, campo)
+
+ids = prepara()
+prima = rimaste()
+esito, giri, eventi = risposta("chiudi tutte le chat di code", [{"name": "archivia_chat", "argomenti": {"quali": "jack_code"}},
+                                                               "Ho archiviato 2 sessioni di Jack Code."])
+archiviate = {c["title"] for c in storage.elenca_conversazioni(U) if c.get("archived")}
+chk("«chiudi»: archiviate le 2 sessioni, niente eliminato e nessuna scheda", archiviate == {"Chat vespa", "Chat paint"}
+    and rimaste() == prima and not [e for e in eventi if e[0] == "scheda"], (archiviate, eventi))
+chk("Jack sa che «chiudere» e' archiviare", "archivia_chat" in giri[0], giri[0][-300:])
+esito, giri, eventi = risposta("chiudi tutte le chat di code", [{"name": "archivia_chat", "argomenti": {"quali": "jack_code"}},
+                                                               "Erano gia' chiuse."])
+chk("gia' archiviate: lo dice", "Nessuna da archiviare" in giri[1], giri)
+
+ids = prepara()
+esito, giri, eventi = risposta("si", [{"name": "elimina_chat", "argomenti": {"quali": "jack_code"}}, "Eliminate 2 sessioni."],
+                               storia=STORIA)
+chk("al «si» arriva la domanda a cui risponde, senza la forma da chiacchiera",
+    "Vuoi procedere?" in giri[0] and "non e' un saluto" in giri[0] and "messaggio tra amici" not in giri[0], giri[0])
+chk("e il pulsante rosso resta: niente si elimina a parole", ("scheda", 2) in eventi, eventi)
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

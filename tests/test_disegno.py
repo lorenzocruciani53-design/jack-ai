@@ -248,19 +248,19 @@ chk("foto del disegno: e' il quadro (rosso)", r > 200 and g < 60 and b < 60, (r,
 chk("pc_foto_schermo c'e' e usa la foto dello schermo", ai_router._AZIONI_SCHERMO.get("pc_foto_schermo") == "schermo_guarda")
 chk("«su Paint ricopia questa foto» = lavoro sul PC (modello forte)", ai_router._vuole_il_pc("su Paint ricopia questa foto"))
 
-# «Fatto! Inviato con successo» senza aver mandato niente (21/12, WhatsApp a Neroni): Jack viene rimandato a farlo.
+# «Fatto! Inviato con successo» senza aver mandato niente (21/12, WhatsApp a Verdolini): Jack viene rimandato a farlo.
 _pc = lambda **k: {"pc_utente": [{"acceso": True}], **k}
 chk("dice «inviato» senza invio: fermato", bool(ai_router._mandato_a_parole(_pc(), "Fatto! Inviato con successo.")))
 chk("insiste «è stato inviato davvero»: fermato",
     bool(ai_router._mandato_a_parole(_pc(), "Non ti sto mentendo: il messaggio è stato inviato davvero.")))
-chk("invio vero confermato: lascia dire", not ai_router._mandato_a_parole(_pc(mandato_davvero=True), "Inviato a Neroni."))
+chk("invio vero confermato: lascia dire", not ai_router._mandato_a_parole(_pc(mandato_davvero=True), "Inviato a Verdolini."))
 chk("«Marco ti ha mandato una foto»: non e' Jack", not ai_router._mandato_a_parole(_pc(), "Marco ti ha mandato una foto."))
 chk("«non e' stato inviato»: va bene", not ai_router._mandato_a_parole(_pc(), "Il messaggio non è stato inviato."))
 chk("«Vuoi che continui e invii...?» a chi l'ha gia' chiesto: fallo",
-    bool(ai_router._mandato_a_parole(_pc(), "Vuoi che continui e invii un messaggio a Neroni dal PC?")))
+    bool(ai_router._mandato_a_parole(_pc(), "Vuoi che continui e invii un messaggio a Verdolini dal PC?")))
 
 chk("«non hai inviato nulla, perche' dici bugie»: Jack deve credere all'utente",
-    bool(ai_router._CONTESTA.search("jack, non hai inviato nulla a neroni, perche dici bugie")))
+    bool(ai_router._CONTESTA.search("jack, non hai inviato nulla a verdolini, perche dici bugie")))
 chk("«mandagli ciao» non e' una protesta", not ai_router._CONTESTA.search("mandagli ciao"))
 chk("finta azione scritta «[clicca elemento whatsapp]»: rimandato a farla",
     bool(ai_router._annuncia_e_si_ferma(_pc(), "Se la finestra\n* [clicca elemento whatsapp] aprira' la chat.")))

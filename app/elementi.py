@@ -231,7 +231,7 @@ _WA_BARRA = {"Chat", "Chiamate", "Stato", "Aggiornamenti", "Canali", "Community"
 def note_whatsapp(dati: dict, scelti: list[dict]) -> list[str]:
     """WhatsApp (sito o app) ha due trappole vere: il pulsante «Tu» in basso a sinistra e' il PROFILO (apre le
     impostazioni, non la chat con se stessi), e dentro una chat aperta il testo dei messaggi non si legge con
-    l'accessibilita' (si vede solo «Neroni:», «Apri immagine», «Consegnato»). Qui si segnano sull'elenco."""
+    l'accessibilita' (si vede solo «Verdolini:», «Apri immagine», «Consegnato»). Qui si segnano sull'elenco."""
     tutti = dati.get("elementi") or []
     if "whatsapp" not in str(dati.get("finestra", "")).lower():
         return []

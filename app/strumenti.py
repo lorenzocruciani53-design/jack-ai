@@ -12,6 +12,8 @@ from datetime import datetime
 
 import httpx
 
+from . import tempo
+
 # ------------------------------------------------------------------ calcolatrice
 
 _OPERATORI_BIN = {
@@ -74,7 +76,10 @@ def _sconto_o_aumento(testo: str) -> str:
     return f"({_sconto_o_aumento(m.group(1))})*(1{m.group(2)}{m.group(3)}/100)"
 
 
-def calcola(espressione: str) -> str:
+def calcola(espressione: str, adesso: datetime | None = None) -> str:
+    """Un conto esatto, anche con date e ore (tempo.py). adesso: nel fuso dell'utente, per «oggi» e «domani»."""
+    if (con_date := tempo.calcola(espressione, adesso)) is not None:
+        return con_date
     testo = (espressione or "").strip().replace("^", "**").replace("×", "*").replace("÷", "/")
     # La virgola e' decimale (2,5), tranne dentro min/max/round dove serve come separatore
     # di argomenti (es. min(2,5) = minimo tra 2 e 5, non 2.5).

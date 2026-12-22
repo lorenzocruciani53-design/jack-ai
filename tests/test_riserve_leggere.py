@@ -121,6 +121,47 @@ for inizio in range(1, len(storia)):
         chk(f"nessun taglio comincia da un risultato (da {inizio})", False)
         break
 
+# 3 bis. Gli strumenti chiesti con «altri_strumenti» arrivano davvero, e cercare sul web c'e' sempre (22/12/2026) --------
+from app import dieta  # noqa: E402
+
+for frase in ("Mi spieghi a cosa serve il condensatore in un vecchio ventilatore?", "In che anno hanno chiuso la miniera di Balangero?",
+              "Il regolamento condominiale puo' vietare i cani di grossa taglia?"):
+    messages, tools = richiesta_vera(frase)
+    m1, t1 = dieta.richiesta(messages, tools)
+    m2, t2 = ai_router.richiesta_per_riserve(m1, t1)
+    chk(f"«{frase[:40]}…»: puo' cercare sul web", "ricerca_web" in nomi(t2), nomi(t2))
+    elenco = next(t["function"]["description"] for t in t2 if t["function"]["name"] == dieta.ALTRI)
+    non_visti = [n for n in nomi(tools) if n not in nomi(t2)]
+    chk("…sa di avere tutti quelli che non vede", all(n in elenco for n in non_visti), [n for n in non_visti if n not in elenco])
+    chk("…e le istruzioni dicono di chiederli, non che non puo' farlo",
+        "chiedilo con «altri_strumenti»" in m2[0]["content"] and "adesso non riesci a farlo" not in m2[0]["content"])
+    chk("…senza dire mai di aver fatto quello che non ha fatto", "non fingere mai di averlo fatto" in m2[0]["content"])
+    persi = []
+    for voluto in non_visti:
+        dopo = messages + [
+            {"role": "assistant", "content": None, "tool_calls": [{"id": "x", "type": "function", "function": {
+                "name": dieta.ALTRI, "arguments": json.dumps({"nomi": [voluto]})}}]},
+            {"role": "tool", "tool_call_id": "x", "content": dieta.dai_altri({"nomi": [voluto]}, tools)}]
+        if voluto not in nomi(ai_router.richiesta_per_riserve(*dieta.richiesta(dopo, tools))[1]):
+            persi.append(voluto)
+    chk(f"…e ognuno dei {len(non_visti)} che chiede gli arriva", non_visti and not persi, persi)
+messages, tools = richiesta_vera("In che anno hanno chiuso la miniera di Balangero?")
+cercato = messages + [chiamata("ricerca_web", 1), {"role": "tool", "tool_call_id": "c1", "content": "1. Una pagina"}]
+chk("dopo una ricerca puo' aprire le pagine trovate", "leggi_pagina_web" in nomi(ai_router.richiesta_per_riserve(cercato, tools)[1]))
+
+# Gli strumenti si scelgono dalle parole dell'utente, non da quelle della forma della risposta
+frase = "Scrivi una mail al padrone di casa: la caldaia perde da lunedi'"
+messages, tools = richiesta_vera(frase)
+STAMPO = "\n\n(Forma della risposta: prima i passaggi del conto, poi quanto costa. Segna le date, ricorda le scadenze, niente foto.)"
+gettone = ai_router._FORMA.set((frase, STAMPO))
+try:
+    con_forma = ai_router._con_la_forma(messages)
+    m2, t2 = ai_router.richiesta_per_riserve(con_forma, tools)
+    chk("le parole della forma non fanno scegliere altri strumenti", nomi(t2) == nomi(ai_router.richiesta_per_riserve(messages, tools)[1]), nomi(t2))
+    chk("…ma la forma arriva lo stesso", con_forma != messages and m2[-1]["content"].endswith(STAMPO), m2[-1]["content"][-80:])
+finally:
+    ai_router._FORMA.reset(gettone)
+
 # 4. Dentro il giro: Groq riceve la richiesta leggera, NVIDIA quella intera, e il messaggio quando tutti sono pieni --
 config.OPENROUTER_API_KEY = "finta"
 config.GROQ_API_KEY = ""

@@ -6,6 +6,7 @@ import contextlib
 import json
 import sys
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
@@ -310,15 +311,32 @@ async def api_crea_password(request: Request):
     return {"ok": True, "messaggio": f"Ti abbiamo mandato un link a {email} per scegliere la password."}
 
 
+def _senza_accenti(testo: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", testo.upper()) if not unicodedata.combining(c))
+
+
+# La parola da scrivere per eliminare l'account, come la chiede la pagina in ciascuna delle 50 lingue (static/lingue:
+# «Scrivi ELIMINA per confermare»). Fino al 22/12/2026 valeva solo quella italiana: chi usava Jack in un'altra lingua
+# scriveva proprio la parola richiesta e l'account non si eliminava mai.
+_PAROLE_ELIMINA = frozenset(_senza_accenti(
+    "ELIMINA DELETE ELIMINAR EXCLUIR SUPPRIMER LÖSCHEN ȘTERGE VERWIJDEREN RADERA SLET SLETT POISTA KUSTUTA USUŃ ODSTRANIT"
+    " VYMAZAŤ IZBRIŠI OBRIŠI TÖRLÉS IŠTRINTI DZĒST SİL HAPUS PADAM FUTA XÓA УДАЛИТЬ ВИДАЛИТИ ИЗТРИЙ ΔΙΑΓΡΑΦΗ حذف מחק 削除 삭제 删除 ลบ").split())
+
+
+def _parola_elimina(scritta) -> bool:
+    """True se e' la parola con cui si conferma, in qualunque lingua: anche minuscola, senza accenti o tra virgolette."""
+    return _senza_accenti(str(scritta or "")).strip(" \t\r\n.«»\"'“”„‘’「」") in _PAROLE_ELIMINA
+
+
 @router.post("/api/elimina-account")
 async def api_elimina_account(request: Request):
     """Elimina l'account e tutti i suoi dati. Chiede la password (se l'account ne ha una)
-    e la parola ELIMINA, per non farlo per sbaglio."""
+    e la parola ELIMINA (o la sua traduzione), per non farlo per sbaglio."""
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    if str(body.get("conferma") or "").strip().upper() != "ELIMINA":
+    if not _parola_elimina(body.get("conferma")):
         return JSONResponse({"error": "Scrivi ELIMINA per confermare."}, status_code=400)
     errore = await asyncio.to_thread(_controlla_password, user, body.get("password") or "", request)  # lenta apposta
     if errore:

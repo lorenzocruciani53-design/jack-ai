@@ -25,7 +25,8 @@ ISTRUZIONI = """
 
 FORMATO DELLE RISPOSTE SCRITTE (sempre lo stesso, salvo che l'utente chieda un formato diverso):
 - Comincia subito con la risposta, in 1-2 frasi: niente titolo in cima, niente «Certo!» o «Ottima domanda», non \
-ripetere la domanda.
+ripetere la domanda. Se pero' la risposta esce da un conto o da un ragionamento, prima i passaggi e poi il risultato in \
+grassetto: mai scriverlo prima di averlo calcolato.
 - Saluti e domande semplici: poche frasi, senza titoli ne' elenchi.
 - Risposte lunghe: parti con titoli «## » (sottoparti «### »), brevi e senza emoji; paragrafi di 2-4 frasi.
 - Elenchi con «- », o «1. » per i passi in ordine; grassetto solo per le 2-3 parole chiave che contano di piu'.
@@ -93,14 +94,14 @@ def istruzioni(vocale: bool, pulsanti: bool = False, quiz: bool = True) -> str:
 # regole generali la forma era uguale al 59%, con questi moduli al 92%. Corti: ne arriva uno solo, accanto alla domanda.
 STAMPI = {
     campi.CHIACCHIERA: "Da 1 a 3 frasi, come in un messaggio tra amici. Niente titoli, elenchi, grassetti o consigli non chiesti.",
-    campi.DOMANDA: """Prima riga: la risposta secca, in una frase.
+    campi.DOMANDA: """Prima riga: la risposta secca, in una frase (se esce da un conto: prima il conto, in 1-3 righe, poi la risposta in grassetto).
 Poi 1 o 2 paragrafi brevi che la spiegano, con un esempio concreto se aiuta.
 Solo se l'argomento e' grande: da 2 a 4 parti con «## ». Solo se confronti due o piu' cose: in fondo una tabella.""",
     campi.ATTUALITA: """Prima riga: il dato o la notizia, con il giorno a cui si riferisce.
 Poi, solo se servono, da 2 a 4 punti «- » con i dettagli, una frase l'uno.
 Le fonti le mostra gia' l'app: non elencarle.""",
-    campi.CONTI: """**Risultato:** il numero con l'unita' di misura.
-Poi i passaggi numerati, uno per riga, con i numeri veri: «1. Sconto: 120 × 0,30 = 36 €».
+    campi.CONTI: """Prima i passaggi numerati, uno per riga, con i numeri veri: «1. Sconto: 120 × 0,30 = 36 €». Al massimo 6; se ne basta uno, una riga sola.
+**Risultato:** il numero con l'unita' di misura, preso dall'ultimo passaggio.
 Niente formule LaTeX. Se c'e' qualcosa da sapere, chiudi con una frase.""",
     campi.DECISIONE: """Prima riga: la scelta che faresti e il motivo principale, in una frase; in grassetto solo la scelta.
 ## Perché
@@ -110,7 +111,9 @@ Niente formule LaTeX. Se c'e' qualcosa da sapere, chiudi con una frase.""",
 Chiudi con una frase: la cosa da controllare prima di decidere.""",
     campi.TESTO: """Subito il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```.
 Una versione sola, niente frasi prima del blocco. Se e' una mail la prima riga e' «Oggetto: ...».
-Usa solo quello che ha detto l'utente: quello che manca va tra [parentesi quadre], senza inventare nomi, motivi o giorni della settimana.
+Usa solo quello che ha detto l'utente, senza inventare nomi, motivi o giorni della settimana, e scrivilo in modo che si possa mandare cosi' \
+com'e': quello che non sai si gira con parole che vanno bene lo stesso («al più presto», «nei prossimi giorni»). Tra [parentesi quadre] solo un \
+dato senza cui il testo non sta in piedi: un nome, un importo, una data.
 Dopo il blocco niente altro, a meno che manchi un dato importante: allora una frase.""",
     campi.TRADUZIONE: """Prima riga: solo la traduzione, la piu' naturale, tutta in grassetto.
 Poi, solo se cambia il senso, una riga con la sfumatura o l'alternativa.""",
@@ -134,12 +137,43 @@ Cinque voci se non dice quante. Se e' un programma (viaggio, allenamento, menu')
 Chiudi con una frase: quale sceglieresti tu e perche'.""",
     campi.DELICATO: """Prima riga: la risposta diretta alla domanda, in una frase (si', no, quanto, entro quando, o cosa fare adesso). Se puo' essere un'emergenza: «Chiama subito il 112 se ...».
 ## Cosa fare
-1. da 2 a 5 passi in ordine
+1. da 2 a 5 passi in ordine; una medicina si nomina senza dose, a meno che l'utente chieda proprio quella (allora: da controllare sul foglietto)
 ## Quando non aspettare
 - da 1 a 3 segnali o scadenze che cambiano tutto
 Chiudi con una frase: a chi rivolgersi. Niente diagnosi; se di una legge o di una cifra non sei sicuro, dillo.""",
     campi.AZIONE: "Dopo aver usato lo strumento, una o due frasi: cosa e' successo davvero, coi dati che contano. Niente titoli ne' elenchi.",
 }
+# Chi risponde senza pensare prima scriveva la scelta e poi i conti, che dicevano il contrario («conviene la tanica», e sotto il 3x2
+# costava meno: esame del 22/12/2026). Con i numeri nella domanda i conti vengono prima.
+_DECISIONE_COI_NUMERI = """## I conti
+- un punto per ogni strada di cui parla l'utente (nessun'altra), coi numeri interi e confrontabili: andata e ritorno, tutto il mese o l'anno, tutte le spese
+Poi, in una riga: la scelta che esce dai conti e il motivo principale; in grassetto solo la scelta.
+## Quando conviene l'altra
+- 1 o 2 casi
+Chiudi con una frase: la cosa da controllare prima di decidere."""
+_NUMERO_CON_UNITA = re.compile(
+    r"(?i)(?:[€$£]\s?\d[\d.,]*|\b\d[\d.,]*\s?(?:[€$£%]|euro\b|dollari\b|k\b|mila\b|km\b|chilometr\w+|metr\w+|mq\b|m2\b|minut\w+|min\b|or[ae]\b|giorn\w+|settiman\w+|mes[ei]\b|"
+    r"ann[oi]\b|litr\w+|kg\b|kilo\b|chil[oi]\b|gramm\w+|kwh?\b|watt\b|gb\b|persone\b))")
+
+
+_NUMERO_NUDO = re.compile(r"(?<![\w.,/:])\d+(?:\.\d{3})*(?:,\d+)?(?![\w/:%]|[.,]\d)")
+
+
+def coi_numeri(domanda: str) -> bool:
+    """Nella domanda ci sono almeno due quantita' da confrontare («1.450 euro a 5 minuti o 1.600 a 50 minuti»). L'unita' spesso si dice
+    una volta sola («1.500 euro o 900 part time»): vale anche un numero nudo dello stesso ordine di grandezza."""
+    testo = (domanda or "")[:1500]
+    con_unita = list(_NUMERO_CON_UNITA.finditer(testo))
+    if len(con_unita) != 1:
+        return len(con_unita) >= 2
+
+    def vale(n: str) -> float:  # «1.500» sono millecinquecento, «12.50» dodici e mezzo
+        return float(re.match(r"\d+(?:\.\d+)?", re.sub(r"\.(?=\d{3}(?!\d))", "", n).replace(",", "."))[0])
+    m = con_unita[0]
+    quanto, resto = vale(re.search(r"\d[\d.,]*", m[0])[0]), testo[:m.start()] + " " + testo[m.end():]
+    return any(quanto / 10 < vale(n[0]) < quanto * 10 for n in _NUMERO_NUDO.finditer(resto) if not re.fullmatch(r"(?:19|20)\d\d", n[0]))
+
+
 _STILE = {"breve": "\nL'utente vuole risposte brevi: tieni questa forma ma dimezza le parti e i punti.",
           "dettagliato": "\nL'utente vuole risposte dettagliate: tieni questa forma e in ogni punto spiega di piu'."}
 
@@ -169,6 +203,50 @@ _TRADUZIONE_LUNGA = """Subito la traduzione, la piu' naturale, in un blocco che 
 Dopo il blocco, solo se cambia il senso, una riga con la sfumatura o l'alternativa."""
 
 
+# Correggere non e' scrivere: con il modulo di chi scrive una mail le AI piccole riscrivevano il messaggio da capo, o rispondevano a chi
+# l'aveva mandato (22/12/2026). L'elenco dopo il testo fa guardare ogni errore: su 12 in quattro testi di prova li hanno tolti tutti.
+_CORREZIONE = """Subito il testo corretto, per intero, in un blocco che comincia con ```testo e finisce con ```. Cambia solo gli errori: il resto \
+resta parola per parola com'era. Se dentro c'e' una domanda non risponderle: correggila.
+Dopo il blocco una riga per ogni errore: «- prima → dopo (motivo in poche parole)». Se non ce ne sono, dillo in una frase."""
+_CHIEDE_DI_CORREGGERE = re.compile(
+    r"(?i)\b(?:corregg(?:i(?!mi se)\w*|ere|ete|erlo|erla|ermi)|correzione|proofread|korrigier\w*|corriger?|corrige(?:me|lo|la)?|(?:controll|guard|ved|legg|rilegg|trov|togli)\w* .{0,25}\berrori\b|"
+    r"error[ei] (?:di )?(?:grammatic\w+|ortografic\w+|ortografia|battitura|italiano)|(?:fix|correct) (?:the |my |this )?(?:\w+ )?(?:errors?|mistakes?|grammar|spelling|text|sentence))\b")
+_ANCHE_RISCRIVERE = re.compile(r"(?i)\b(?:riscriv\w+|riformul\w+|miglior\w+|rend(?:i|erl[oa]|imel[oa]|il[oa])\b|accorci\w+|allung\w+|pi[uù] (?:formal|gentil|cort|brev|elegant|professional|semplic|chiar)\w*)")
+
+
+def da_correggere(domanda: str) -> bool:
+    """Vuole il suo testo com'e', senza gli errori: non una versione nuova («correggi e rendila piu' formale»)."""
+    inizio, fine = (domanda or "")[:200], (domanda or "")[-120:]
+    return any(_CHIEDE_DI_CORREGGERE.search(x) for x in (inizio, fine)) and not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine))
+
+
+_RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(?P<prima>[^→\n]{1,160}?)\s*(?:→|[-=]>)\s*(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")
+_RE_BLOCCO_INTERO = re.compile(r"(?ms)^```(?:testo|text|txt|markdown)?[ \t]*\n(.*?)^```[ \t]*$")
+
+
+def applica_correzioni(risposta: str, domanda: str) -> str:
+    """Facendo l'elenco l'AI trova anche errori che nel testo sopra aveva lasciato («centra → c'entra»): li toglie il programma. Solo i
+    casi sicuri: parole di almeno tre lettere che nel testo dell'utente c'erano una volta e ci sono ancora, senza quelle giuste."""
+    blocco = _RE_BLOCCO_INTERO.search(risposta or "")
+    if not blocco:
+        return risposta
+
+    def cerca(cosa: str) -> re.Pattern:
+        return re.compile(r"(?<!\w)" + re.sub(r"['’]", "['’]", re.escape(cosa)) + r"(?!\w)")
+    testo = blocco[1]
+    for riga in risposta[blocco.end():].split("\n"):
+        if not (m := _RE_CAMBIO.match(riga)):
+            continue
+        prima, dopo = (re.sub(r"[*_`«»\"“”]", "", m[x]).strip(" .,") for x in ("prima", "dopo"))
+        if len(prima) < 3 or not dopo or prima == dopo or dopo[0] == "(" or re.search(r"/|…|\.\.\.|\boppure\b", dopo) or " o " in dopo and " o " not in prima:
+            continue
+        com_era, giusto = cerca(prima), cerca(dopo)
+        if (len(com_era.findall(domanda)) == 1 == len(com_era.findall(testo)) and not giusto.search(com_era.sub("", testo))
+                and not (com_era.search(dopo) and giusto.search(testo))):
+            testo = com_era.sub(lambda _: dopo, testo)
+    return risposta[:blocco.start(1)] + testo + risposta[blocco.end(1):]
+
+
 def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
     """Quello su cui si lavora e' piu' di una frase: nel messaggio, o nella risposta di prima («e in inglese?»)."""
     if len(domanda or "") > 140:
@@ -177,13 +255,16 @@ def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
     return len(domanda or "") < 45 and len(prima) > 160
 
 
-def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, lungo: bool = False) -> str:
+def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, lungo: bool = False, numeri: bool = False,
+           correggere: bool = False) -> str:
     """La forma da dare alla risposta, da mettere in fondo al messaggio dell'utente (li' anche un modello piccolo la segue; in
-    fondo a istruzioni lunghe no). Solo se il campo e' sicuro: una forma sbagliata e' peggio di nessuna forma."""
+    fondo a istruzioni lunghe no). Solo se il campo e' sicuro: una forma sbagliata e' peggio di nessuna forma.
+    lungo: da tradurre c'e' piu' di una frase. numeri: nella decisione ci sono quantita' da confrontare. correggere: il testo c'e' gia'."""
     if sicurezza < 2 or campo not in STAMPI:
         return ""
     proposte = _PROPOSTE if pulsanti and campo in _CON_PROPOSTE and stile != "breve" else ""
-    modulo = _TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else STAMPI[campo]
+    modulo = (_TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
+              else _CORREZIONE if campo == campi.TESTO and correggere else STAMPI[campo])
     return ("\n\n[COME SCRIVERE LA RISPOSTA alla domanda qui sopra (nota dell'app: seguila senza citarla). Usa esattamente questa "
             "forma, a meno che l'utente ne voglia un'altra, adesso o nelle sue istruzioni. I titoli «## » e le parole in grassetto "
             "si copiano, nella lingua della risposta; il resto sono istruzioni per te.\n" + modulo + proposte
@@ -203,6 +284,12 @@ _RE_VOCE = re.compile(r"^(\s*(?:-|\d+\.)\s+)(.*)$")
 _RE_BLOCCO = re.compile(r"^\s*```\s*([\w+#.-]*)\s*$")
 _RE_PROSA = re.compile(r"^(?:[A-ZÀ-Þ«\"“'].*?(?:\s+\S+){3}|[^\s#/]\S*(?:\s+\S+){7})")   # una frase: comincia maiuscola, o e' lunga
 _LINGUE_TESTO = re.compile(r"(?i)^(?:testo|text|txt|plain|plaintext|markdown|md|email|e-mail|mail|messaggio|lettera)$")
+# I blocchi che l'app disegna da se' (static/interattivi.js). Qualche AI ne scrive il nome nella riga sotto, o lo storpia: al loro posto
+# in fondo alla risposta restava un riquadro di codice con scritto «suggerimenti» (22/12/2026).
+_NOMI_BLOCCHI = {**dict.fromkeys(("suggerimenti", "suggerimento", "suggestioni", "suggestione", "suggestions", "seguito"), "suggerimenti"),
+                 **dict.fromkeys(("scelta", "scelte", "opzioni"), "scelta"), **dict.fromkeys(("quiz", "questionario"), "quiz"), "testo": "testo"}
+_RE_NOME_SOTTO = re.compile(r"^\s*[*_#]*\s*([A-Za-z]+)\s*:?\s*[*_]*\s*:?\s*$")
+_RE_DENTRO = re.compile(r"^\s*(?:[-*•+?]|\d+[.)]|[A-ZÀ-Þ«\"“])")
 _RE_APERTURA = re.compile(r"(?i)^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|"
                           r"of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))")
 _RE_ECCO = re.compile(r"(?i)^(?:ecco|here(?:'s| is| are))\b[^.!?\n]{0,90}:$")
@@ -256,9 +343,11 @@ def uniforma(testo: str) -> str:
         return testo
     fuori: list[str] = []
     blocco = ""            # "codice" o "testo", dentro un blocco ```
-    primo_livello, titoli_veri, testo_prima, ecco = 0, False, False, ""
+    primo_livello, titoli_veri, testo_prima, ecco, salta = 0, False, False, "", -1
     righe = testo.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     for k, grezza in enumerate(righe):
+        if k == salta:
+            continue
         era_testo, testo_prima = testo_prima, False
         ultima = fuori[-1] if fuori else ""
         if re.match(r"^\s*```", grezza):
@@ -269,6 +358,10 @@ def uniforma(testo: str) -> str:
             m = _RE_BLOCCO.match(grezza)
             lingua = m[1] if m else ""
             dopo = righe[k + 1] if k + 1 < len(righe) else ""
+            sotto = _RE_NOME_SOTTO.match(dopo) if m and not lingua else None
+            nome = _NOMI_BLOCCHI.get((sotto[1] if sotto else lingua).lower(), "")
+            if nome and (not sotto or k + 2 >= len(righe) or _RE_DENTRO.match(righe[k + 2])):
+                lingua, grezza, salta = nome, "```" + nome, k + 1 if sotto else -1
             prosa = m and not lingua and _RE_PROSA.match(dopo) and not re.search(r"[{}<>;=$\\]|\(\)|\s--?\w", dopo)
             blocco = "testo" if m and (_LINGUE_TESTO.match(lingua) or prosa) else "codice"
             if ecco:

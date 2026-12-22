@@ -56,6 +56,33 @@ ver(formato.vuole_un_quiz("fammi un quiz sui verbi") and formato.vuole_un_quiz("
 ver(formato.vuole_un_quiz("fammene un altro", [{"role": "assistant", "content": "Ecco:\n```quiz\n? Uno\n```"}]), "anche a chi ne vuole un altro uguale")
 ver("```quiz" not in formato.istruzioni(False, True, quiz=False) and "```quiz" in formato.istruzioni(False, True), "senza quiz le istruzioni sono piu' corte")
 
+# Correggere un testo non e' scriverne uno: le AI piccole riscrivevano il messaggio, o rispondevano alla domanda che c'era dentro.
+for frase in ("correggi gli errori: Qual'è il problema?", "Correggi questo messaggio: Ieri o incontrato Paolo", "mi correggi questa mail? Gentile dottoressa", "correggi",
+              "ci sono errori di grammatica in questo testo? Spero che venghi", "correct my grammar: he don't like it"):
+    ver(formato.da_correggere(frase), f"vuole il suo testo senza errori: {frase}")
+for frase in ("correggi e rendila più formale: ciao prof", "riscrivi questo messaggio in modo più gentile: portami i soldi", "scrivi una mail al capo", "correggimi se sbaglio, Roma è del 753?",
+              "ho fatto degli errori con lei, come recupero?", ""):
+    ver(not formato.da_correggere(frase), f"vuole altro: {frase}")
+correzione = formato.stampo(campi.TESTO, 2, correggere=True)
+ver("testo corretto" in correzione and "Oggetto" not in correzione and "```testo" in correzione and "testo corretto" not in formato.stampo(campi.TESTO, 2)
+    and formato.stampo(campi.IDEE, 2, correggere=True) == formato.stampo(campi.IDEE, 2), "le correzioni hanno la loro forma")
+# Quello che l'AI scrive nell'elenco e ha lasciato nel testo lo corregge il programma; il resto non si tocca.
+LUCA = "Correggi: Se vorresti venire ordiniamo la pizza, ce ne per tutti e non centra niente chi paga."
+def corretto(domanda, testo, *elenco, blocco="testo"):
+    fuori = formato.applica_correzioni(f"```{blocco}\n{testo}\n```\n\n" + "\n".join(elenco), domanda)
+    ver(fuori.endswith("\n".join(elenco)) and fuori.count("```") == 2, "l'elenco e il riquadro restano com'erano", fuori)
+    return fuori.split("\n")[1]
+r = corretto(LUCA, "Se vorresti venire ordiniamo la pizza, ce n'è per tutti e non centra niente chi paga.", '- vorresti → volessi (dopo "se" ci vuole il congiuntivo)',
+             "- ce ne per → ce n'è per: manca il verbo", "2. **centra** -> **c'entra** (con l'apostrofo)")
+ver(r == "Se volessi venire ordiniamo la pizza, ce n'è per tutti e non c'entra niente chi paga.", "gli errori dell'elenco spariscono anche dal testo", r)
+ANCHIO = "correggi: Domani vengo anchio, con te o con Ugo. A lui non gli serve la bici."
+r = corretto(ANCHIO, "Domani vengo anch'io, con te o con Ugo. A lui non gli serve la bici.", "- io → anch'io", "- o → ho (verbo avere)", "- gli → (tolto)", "- bici → bicicletta / bicicletta da corsa",
+             "- Ugo → Hugo o Ugo", "- moto → motorino", "- A lui non gli serve → A lui non serve (uno di troppo)", blocco="")
+ver(r == "Domani vengo anch'io, con te o con Ugo. A lui non serve la bici.", "si cambia solo quello che e' sicuro", r)
+r = corretto("correggi: vado a casa e poi a scuola a piedi", "vado a casa e poi a scuola a piedi", "- a → ha")
+ver(r == "vado a casa e poi a scuola a piedi", "una parola che c'e' piu' volte non si tocca", r)
+ver(formato.applica_correzioni("Non ci sono errori.", LUCA) == "Non ci sono errori.", "senza riquadro non cambia niente")
+
 # ------------------------------------------------------------------ 2. mettere in ordine
 CASI = {
     "titoli diversi": "# Come funziona\nTesto.\n\n### Dettagli:\nAltro.\n\n#### 🌟 Extra\nFine.",
@@ -82,6 +109,12 @@ CASI = {
     "comando senza linguaggio": "Lancia:\n\n```\nnpm install --save x\n```\nFatto.",
     "blocco testo": "```email\nOggetto: Ferie\n\nGentile [nome],\n**due giorni**, grazie.\n```",
     "suggerimenti": "Affitta.\n\n```suggerimenti\n- Quanto costa il notaio?\n- E se resto 8 anni?\n```",
+    "il nome del blocco nella riga sotto": "Affitta.\n\n```\nsuggerimenti\n- Quanto costa il notaio?\n- E se resto 8 anni?\n```",
+    "il nome del blocco storpiato": "Affitta.\n\n``` Suggestioni\n- Quanto costa il notaio?\n```\n",
+    "una mail col nome nella riga sotto": "```\n**Testo:**\nOggetto: Ferie\n\nGentile Mario,\n**due giorni**, grazie.\n```\n\nVa bene così?",
+    "una scelta col nome nella riga sotto": "Dimmi tu.\n\n```\nscelta\nMare o monti?\n- Mare\n- Monti\n```\n\nPoi prenoto.",
+    "un elenco di cartelle non e' un quiz": "Le cartelle:\n\n```\nquiz\n├── a.js\n└── b.js\n```\n\nTutto qui.",
+    "un comando che comincia come un nome": "Lancia:\n\n```\nsudo apt install x\n```\n\nE poi:\n\n```\nsc\n```\nFatto.",
     "citazione e spazi": "Testo.   \n\n\n\n> Una citazione\n\n\nFine.",
     "vuoto": "   \n\n",
 }
@@ -102,6 +135,12 @@ atteso = {
     "emoji": "- Rose rosse\n- ✅ Fatto\n- ⚠️ Attenzione\n- Famiglia",
     "non e' una formula": CASI["non e' una formula"],
     "blocco testo": "```testo\nOggetto: Ferie\n\nGentile [nome],\ndue giorni, grazie.\n```",
+    "il nome del blocco nella riga sotto": "Affitta.\n\n```suggerimenti\n- Quanto costa il notaio?\n- E se resto 8 anni?\n```",
+    "il nome del blocco storpiato": "Affitta.\n\n```suggerimenti\n- Quanto costa il notaio?\n```",
+    "una mail col nome nella riga sotto": "```testo\nOggetto: Ferie\n\nGentile Mario,\ndue giorni, grazie.\n```\n\nVa bene così?",
+    "una scelta col nome nella riga sotto": "Dimmi tu.\n\n```scelta\nMare o monti?\n- Mare\n- Monti\n```\n\nPoi prenoto.",
+    "un elenco di cartelle non e' un quiz": CASI["un elenco di cartelle non e' un quiz"],
+    "un comando che comincia come un nome": CASI["un comando che comincia come un nome"],
 }
 python = {n: formato.uniforma(t) for n, t in CASI.items()}
 for n, giusto in atteso.items():

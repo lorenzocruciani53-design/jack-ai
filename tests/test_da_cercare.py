@@ -64,7 +64,27 @@ quanti anni ha Jack Nicholson?
 Chi canta Almeno tu nell'universo?
 cerca su internet chi ha progettato il ponte di Bassano
 Devo andare a Siena sabato, a che ora chiude la Torre del Mangia?
-What time does the British Museum open on Sunday?""".splitlines()
+Mi sai dire a che ora apre l'Acquario di Genova?
+mi sai dire adesso a che ora apre l'Acquario di Genova?
+Vorrei chiedere a che ora apre il Museo Egizio
+Volevo chiederti quanto costa il traghetto per Ponza
+In che anno è uscito WhatsApp?
+mi sai dire a Nuoro a che ora apre la biblioteca?
+In che anno è nato il poeta che ha scritto L'infinito?
+puoi chiedere a Google quanto costa il traghetto per Ponza?
+Quanto costa WhatsApp Business?
+ultime novità di WhatsApp
+Ultime notizie su Telegram
+Chi ha vinto nel gruppo A dei mondiali?
+Quanti dipendenti ha il gruppo Stellantis?
+Chi è l'amministratore delegato del gruppo Leonardo?
+ci sono notizie da Gaza?
+ultime notizie da Sigonella
+informazioni sugli orari della biblioteca di Nuoro
+What time does the British Museum open on Sunday?
+a quanto è lo spread btp bund?
+quanto è l'inflazione in Italia?
+qual è il tasso della BCE?""".splitlines()
 chk("orari, prezzi, scadenze, date, notizie: si cerca subito", not (no := [f for f in SI if not cerca(f)]), no)
 
 # ---------------------------------------------------------------- non si cercano
@@ -125,6 +145,49 @@ quali novità ci sono su Jack?
 cosa c'è di nuovo nell'app?
 La mia carta è IT60X0542811101000000123456, quanto costa un bonifico istantaneo con Intesa?""".splitlines()
 chk("chiacchiere, conti, testi, cose dell'utente e domande su Jack: decide l'AI", not (si := [(f, r) for f in NO if (r := cerca(f))]), si)
+# Le conversazioni private (22/12/2026): ne' subito, ne' dopo un «non ho accesso ai tuoi messaggi». Il nome di chi scrive non va sul web.
+PRIVATE = """Cosa mi ha scritto Verdolini su WhatsApp?
+ha risposto Verdolini su whatsapp?
+Ha già risposto Verdolini?
+Cosa ha scritto Verdolini?
+che ha risposto Giulia Bianchi?
+Ciao Jack, ha risposto Verdolini?
+Verdolini ha risposto?
+chi mi ha scritto su whatsapp oggi?
+quando mi ha scritto Mamma?
+Cosa m’ha risposto Verdolini?
+cosa mi ha scritto Giulia su Instagram?
+cosa ha scritto Marco?
+quando ha risposto Marco?
+controlla su whatsapp quanto costa il campo da calcetto, l'ha scritto Marco
+ultime notizie dal gruppo Calcetto su whatsapp
+Cosa è successo nel gruppo Calcetto oggi?
+ci sono novità dal gruppo Calcetto?
+ci sono notizie da Verdolini?
+hai notizie da Verdolini oggi?
+chi ha vinto nel gruppo Calcetto?
+com'è finita la partita? guarda nel gruppo Calcetto di whatsapp
+Ultime notizie dal gruppo della classe
+chiedi a Verdolini a che ora apre la farmacia Rossi
+Chiedi a Verdolini quando esce il nuovo iPhone
+puoi chiedere a Verdolini quanto costa il traghetto per Ponza?
+di' a Verdolini a che ora parte il treno per Cagliari
+digli a Marco quando si gioca la partita
+Informa Verdolini sugli orari del treno per Cagliari
+inoltra a Verdolini gli orari del museo egizio
+Verdolini mi ha detto quando apre la palestra Fit? guarda su whatsapp
+su whatsapp Marco mi ha scritto a che ora parte il treno per Olbia?
+guarda su whatsapp se Verdolini ha scritto a che ora arriva il volo da Milano
+Whatsapp: a che ora parte il volo di Verdolini?
+cerca nella chat con Verdolini l'indirizzo del ristorante
+trova su whatsapp il numero dell'idraulico di Nuoro
+guarda su wa a che ora apre la palestra di Verdolini
+su watsapp Verdolini a che ora ha detto che parte il volo per Olbia?
+su wathsapp cosa dice Verdolini dei prezzi del traghetto per Olbia
+a che ora si gioca domani? lo hanno scritto nel gruppo""".splitlines()
+chk("quello che si scrivono le persone non si cerca mai sul web, nemmeno dopo un «non lo so»",
+    not (si := [(f, r) for f in PRIVATE if (r := cerca(f) or D.ricerca_di_riserva(f) or (D.domanda_da_cercare(f) and "domanda"))]), si)
+chk("un libro o una canzone famosa invece si' (se l'AI non lo sa)", all(D.ricerca_di_riserva(f) for f in ("Chi ha scritto I Malavoglia?", "chi ha scritto La coscienza di Zeno?", "Chi canta Albachiara?")))
 
 # ---------------------------------------------------------------- con quali parole
 for frase, attesa in (("Ciao Jack, mi sai dire quanto costa il parcheggio a Porta Romana?", "quanto costa il parcheggio a Porta Romana"),
@@ -140,16 +203,43 @@ chk("un'altezza non cambia, un prezzo si'", not cerca("Quanto è alto il campani
 prima = ("A che ora apre la biblioteca di Montelupo?", "Il lunedì apre alle 14:30.")
 r = cerca("e il sabato?", prima)
 chk("«e il sabato?» vale per il posto di prima", r and "Montelupo" in r.testo and "sabato" in r.testo, r)
+for dette, attesa in ((("A che ora apre la biblioteca di Montelupo il sabato?", "e quella di Arezzo?"), "A che ora apre la biblioteca di Arezzo il sabato"),
+                      (("C'è sciopero dei mezzi domani a Genova?", "e a Savona?"), "C'è sciopero dei mezzi 23 dicembre 2026 a Savona"),
+                      (("chi è il sindaco di Viterbo?", "E a Rieti?"), "chi è il sindaco a Rieti"),
+                      (("Quanti abitanti ha Matera?", "e Potenza?"), "Quanti abitanti ha Potenza"),
+                      (("quanto dura il volo da Pisa a Cagliari?", "e da Firenze?"), "quanto dura il volo da Firenze a Cagliari"),
+                      (("quanto dura il volo da Pisa a Cagliari?", "e a Olbia?"), "quanto dura il volo da Pisa a Olbia"),
+                      (("A che ora apre la biblioteca di Montelupo?", "e quella di Arezzo?", "e la domenica?"), "A che ora apre la biblioteca di Arezzo la domenica"),
+                      (("A che ora apre la biblioteca di Montelupo?", "e a Natale?"), "A che ora apre la biblioteca di Montelupo a Natale"),
+                      (("quanto costa la benzina?", "e a Trieste?"), "quanto costa la benzina a Trieste"),
+                      (("chi è l'allenatore della Juve?", "e del Milan?"), "chi è l'allenatore del Milan"),
+                      (("quanto costa il biglietto della Pinacoteca di Brera?", "e quella di Bologna?"), "quanto costa il biglietto della Pinacoteca di Bologna"),
+                      (("quanto costa il biglietto della Pinacoteca di Brera?", "e del Museo Egizio?"), "quanto costa il biglietto del Museo Egizio"),
+                      (("a che ora chiude la Pinacoteca di Brera?", "e gli Uffizi?"), "a che ora chiude la Pinacoteca di Brera gli Uffizi"),
+                      (("Chi ha vinto lo Zecchino d'Oro nel 2010?", "e nel 2011?"), "Chi ha vinto lo Zecchino d'Oro nel 2011"),
+                      (("Chi ha vinto lo Zecchino d'Oro nel 2010?", "e Topo Gigio?"), "Chi ha vinto lo Zecchino d'Oro nel 2010 Topo Gigio"),
+                      (("che mercatini ci sono a Forte dei Marmi?", "e a Viareggio?"), "che mercatini ci sono a Viareggio"),
+                      (("quanto costa salire sulla Torre di Pisa?", "e il sabato?"), "quanto costa salire sulla Torre di Pisa il sabato"),
+                      (("orari dell'Ikea di Padova a Natale", "e a Bologna?"), "orari dell'Ikea a Bologna a Natale")):
+    r = cerca(dette[-1], [x for d in dette[:-1] for x in (d, "Ecco: alle 9.")])
+    chk(f"«{dette[-1]}» dopo «{dette[-2]}» cerca «{attesa}»", r and r.testo == attesa, r)
+chk("«e Marco?» non si cerca", not cerca("e Marco?", ("A che ora apre la biblioteca di Montelupo?", "Alle 9.")))
 chk("«e quanto costa?» dopo un'altra domanda lunga non si indovina", not cerca("e quanto costa?", ("Mi racconti la storia di Roma?", "Roma nacque...")))
 chk("«grazie!» e «e poi?» non sono domande da cercare", not cerca("grazie!", prima) and not cerca("e poi basta", prima))
 
 # ---------------------------------------------------------------- «non lo so»
 for t in ("Non ho informazioni sugli orari di questo locale: ti consiglio di chiamare.", "Mi dispiace, non conosco quel museo.",
           "Le mie informazioni si fermano al 2024.", "Per l'orario esatto controlla sul sito ufficiale del comune.", "Non ho trovato nessun dato su questo evento.",
+          "Non saprei dirti l'orario di oggi.", "Mi spiace, non riesco a trovare il numero del comune.", "Non ho trovato conferme ufficiali della data.",
           "I don't have that information. Check their official website."):
     chk("si arrende: " + t[:50], D.rinuncia(t))
 for t in ("Apre alle 9:30.", "Il biglietto costa 12 euro.\n" + "Dettagli. " * 60 + "Controlla sul sito ufficiale prima di partire.", "Non ti conviene: costa troppo.", "", None):
     chk("risponde: " + str(t)[:50], not D.rinuncia(t))
+for t in ("Non ho accesso ai tuoi messaggi di WhatsApp da questa chat: aprimi da Jack Code sul computer e li leggo.", "Non posso leggere le tue conversazioni da qui.", "Da qui non vedo il tuo telefono.",
+          "Non ho accesso alla chat con Verdolini.", "Per farlo apri Jack Code: qui non posso controllare il PC.", "I don't have access to your messages."):
+    chk("dice che da qui non puo', ed e' vero: " + t[:50], not D.rinuncia(t))
+for t in ("Non ho accesso a internet.", "Non riesco a controllare il calendario della Serie A.", "Non ho accesso alle informazioni di contatto del museo.", "Non ho gli orari aggiornati: controlla dal tuo telefono su Google Maps.", "Non ho accesso a informazioni in tempo reale su quel museo.", "Non posso verificare gli orari di oggi: controlla sul sito ufficiale."):
+    chk("si arrende: " + t[:50], D.rinuncia(t))
 chk("una domanda sul mondo, e una su Jack o sull'utente", D.domanda_da_cercare("qual è il piatto tipico di Norcia?") and not D.domanda_da_cercare("puoi vedere il mio schermo?")
     and not D.domanda_da_cercare("scrivimi una poesia") and not D.domanda_da_cercare("dove ho messo le chiavi?"))
 
@@ -263,20 +353,52 @@ chk("se nemmeno il web lo sa resta la risposta di prima, ancora sullo schermo", 
 trova = RISULTATO
 e = chiedi("e il piatto tipico qual è?", ["Non ho informazioni.", "Il pane."], storia=("Parlami di Montelupo", "È un paese della Toscana."))
 chk("se la domanda da sola non basta, l'AI riceve la nota per cercare", not cercate and "senza aver cercato" in str(viste_ai[-1][-1]["content"]) and e["reply"] == "Il pane.", (cercate, viste_ai[-1][-1], e))
+GIUSTA = "Non ho accesso ai tuoi messaggi di WhatsApp da questa chat: aprimi da Jack Code, con Jack acceso sul PC, e li leggo."
+for f in ("Cosa mi ha scritto Verdolini su WhatsApp?", "sul pc quanto spazio libero c'è?"):
+    e = chiedi(f, [GIUSTA, "Altro."])
+    chk(f"«apri Jack Code» resta, e non si cerca niente: {f}", e["reply"] == GIUSTA and not cercate and len(viste_ai) == 1 and "reset" not in [t for t, _ in eventi], (cercate, e["reply"], eventi))
 chiedi("Scrivimi una poesia sul mare", ["Non lo so."])
 chk("una poesia non si cerca mai", not cercate and len(viste_ai) == 1, cercate)
 chiedi("A che ora apre la biblioteca di Montelupo?", ["Alle 9."], riservata=True)
 chk("nelle chat con posta o Drive non parte da sola", not cercate, cercate)
 chiedi("A che ora apre la biblioteca di Montelupo?\n\n[allegato]", ["Alle 9."], domanda="A che ora apre la biblioteca di Montelupo?")
 chk("con un allegato la risposta puo' essere li': decide l'AI", not cercate, cercate)
-veloci = []
-async def a_voce(*a, **k):
-    veloci.append(1); return "A memoria."
+veloci, detta = [], "Il lunedì apre alle 14:30."
+async def a_voce(*a, dal_web=None, **k):
+    veloci.append(dal_web); return detta
 voce_veloce.rispondi = a_voce
+e = chiedi("A che ora apre la biblioteca di Montelupo?", ["x"], vocale=True)
+chk("a voce: si cerca, e risponde la strada veloce con i risultati davanti", len(cercate) == 1 and veloci == [RISULTATO] and not viste_ai and e["reply"] == detta
+    and e["fonti"][0]["url"] == "https://comune.esempio.it/b" and "Cerco sul web" in e["passi"][0], (cercate, veloci, e))
+veloci.clear(); trova = ""
+e = chiedi("A che ora apre la biblioteca di Montelupo?", ["x"], vocale=True)
+chk("a voce: se non si trova niente, la strada veloce lo sa", veloci == [""] and not e["fonti"], (veloci, e))
+veloci.clear(); trova, detta = RISULTATO, None
 e = chiedi("A che ora apre la biblioteca di Montelupo?", ["Il lunedì apre alle due e mezza."], vocale=True)
-chk("a voce: si cerca invece di rispondere a memoria", len(cercate) == 1 and not veloci and "due e mezza" in e["reply"], (cercate, veloci, e))
+chk("a voce: se i risultati non bastano ci pensa la strada con gli strumenti, senza cercare di nuovo", len(cercate) == 1 and viste_ai[0][-1]["role"] == "tool" and "due e mezza" in e["reply"], (cercate, e))
+veloci.clear(); detta = "Ecco."
+e = chiedi("Quanto costa il biglietto per il Museo Egizio? E ricordami domani alle 9 di comprarlo", ["Fatto."], vocale=True)
+chk("a voce, se c'e' anche un'azione servono gli strumenti", not (cercate and veloci), (cercate, veloci))
+veloci.clear()
 e = chiedi("Raccontami una barzelletta", ["x"], vocale=True)
-chk("a voce il resto resta istantaneo", not cercate and e["reply"] == "A memoria.", e)
+chk("a voce il resto resta istantaneo", not cercate and veloci == [None] and e["reply"] == detta, e)
+voce_veloce.rispondi = vere[4]
+mandati = []
+class Riga:
+    status_code, headers = 200, {}
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    async def aiter_lines(self): yield 'data: {"choices":[{"delta":{"content":"Alle 14:30."}}]}'
+class Rete:
+    def stream(self, metodo, url, json=None, headers=None):
+        mandati.append(json["messages"][-1]["content"]); return Riga()
+rete, chiave, voce_veloce._rete, R.config.GROQ_API_KEY = voce_veloce._rete, R.config.GROQ_API_KEY, lambda: Rete(), "finta"
+for web, atteso in ((RISULTATO, "i risultati sono qui sotto"), ("", "non e' uscito niente")):
+    trova = web
+    e = chiedi("A che ora apre la biblioteca di Montelupo?" if web else "Quanti abitanti ha Matera?", ["x"], vocale=True)
+    chk(f"alla strada veloce arriva quello che serve ({'trovato' if web else 'niente'})", len(mandati) == 1 and atteso in mandati[0] and web in mandati[0] and e["reply"] == "Alle 14:30.", (mandati, e))
+    mandati.clear()
+voce_veloce._rete, R.config.GROQ_API_KEY, trova = rete, chiave, RISULTATO
 vere_prefs = R.preferenze.ottieni
 R.preferenze.ottieni = lambda u: {**vere_prefs(u), "ricerca_web": False}
 chiedi("A che ora apre la biblioteca di Montelupo?", ["Non lo so."])

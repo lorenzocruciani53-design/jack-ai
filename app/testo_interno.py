@@ -94,7 +94,9 @@ class Filtro:
         if self.dentro:
             return leggi("".join(self.scritta), self.tools)
         # Tutta la risposta e' un JSON {"name": "ricerca_web", "arguments": {…}}, con il nome di un nostro strumento.
-        testo = re.sub(r"^```(?:json)?\s*|\s*```$", "", "".join(self.mostrato).strip())
+        testo = re.sub(r"^```(?:json|python)?\s*|\s*```$", "", "".join(self.mostrato).strip())
+        if (m := _TUTTA_UNA_CHIAMATA.fullmatch(testo)) and m[1] in _schemi(self.tools) and not self._se_ne_parla():
+            return leggi(testo, self.tools)   # …o ricerca_web(query="…"), call:ricerca_web{query: "…"}
         if not (testo.startswith("{") and testo.endswith("}")) or self._se_ne_parla():
             return []
         dati = _json(testo)
@@ -247,6 +249,7 @@ def _come_python(testo: str, schemi: dict[str, dict]) -> dict | None:
     return None
 
 
+_TUTTA_UNA_CHIAMATA = re.compile(r"(?s)(?:call:\s*|functions\.)?([A-Za-z_]\w*)\s*(?:\(.*\)|\{.*\})")
 _CHIAMA = re.compile(r"<\|?tool_calls?\|?>|<\|tool_call_start\|>|<function_call>|<\|function_call\|?>|<start_function_call>|\[TOOL_CALLS\]|<\|python_tag\|>|"
                      r"<\|channel\|>commentary|```tool_\w+|(?=<function=)|(?=<invoke name=)|(?=\bto=functions\.)|<｜tool▁calls?▁begin｜>")
 _NOME = re.compile(r"<function=\s*\"?([\w.-]+)|<invoke name=\"([\w.-]+)\"|\bfunctions\.([\w-]+)|<｜tool▁sep｜>([\w.-]+)|\bcall:\s*([\w.-]+)\s*\{|^\s*([A-Za-z_][\w.-]*)\s*(?:\[ARGS\]|\n?\s*<arg_key>|\n?\s*<parameter|\s*\{)")

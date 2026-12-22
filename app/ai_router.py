@@ -26,7 +26,7 @@ from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_
 from . import collegamento_pc, crediti, generatore, insieme, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import paesi, quotidiano, registro_ai, squadra, team_jack
-from . import azioni_pc, citazioni, formato, pc_veloce, whatsapp_vista
+from . import azioni_pc, citazioni, conoscenti, formato, pc_veloce, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
@@ -35,6 +35,7 @@ from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI r
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
+from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
 
@@ -128,6 +129,7 @@ TOOLS = [
                 "Calcolatrice esatta: usala per OGNI calcolo numerico non banale (percentuali, interessi, "
                 "potenze, radici, trigonometria) invece di fare i conti a mente. Operatori + - * / // % ** e "
                 "funzioni sqrt, sin, cos, tan, log, ln, exp, abs, round, min, max, fattoriale; costanti pi, e. "
+                "Conta anche date e ore (scadenze, durate, orari d'arrivo): «2026-12-22 14:00 + 14*8 ore», «2027-08-15 - 2026-12-22». "
                 "Se l'utente chiede di usare la Calcolatrice del PC, usa quella (pc_apri «calcolatrice»), non questa."
             ),
             "parameters": {
@@ -448,13 +450,36 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "archivia_chat",
+            "description": (
+                "Chiude (archivia) delle chat dell'utente: «chiudi tutte le chat di Code», «archivia le chat vecchie». "
+                "Spariscono dall'elenco ma restano intere, e si riprendono da Impostazioni > Chat: fallo subito, senza "
+                "chiedere conferma. Per cancellarle per sempre c'e' elimina_chat. Racconta solo l'esito che ti restituisce."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "quali": {"type": "string", "enum": list(elimina_chat.QUALI),
+                              "description": "jack_code = le sessioni di Jack Code («le chat di code»); chat = le chat "
+                                             "normali; tutte = entrambe"},
+                    "cerca": {"type": "string",
+                              "description": "facoltativo: solo le chat col titolo che contiene queste parole"},
+                },
+                "required": ["quali"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "elimina_chat",
             "description": (
                 "Elimina davvero delle chat dell'utente, quando te lo chiede («cancella tutte le chat di Jack Code», "
                 "«elimina le chat sulla Vespa»). In chat compare un pulsante rosso con quante e quali: si eliminano "
                 "solo se l'utente preme «Elimina», e non si recuperano. La chat in cui state parlando, quelle protette "
                 "dal PIN e quelle dove stai ancora rispondendo restano. Usa solo questo strumento per cancellare chat: "
-                "mai il PC o la pagina di Jack aperta sul PC. Racconta solo l'esito che ti restituisce."
+                "mai il PC o la pagina di Jack aperta sul PC. Non chiedere conferma a parole: la chiede il pulsante. Per "
+                "«chiudi le chat» usa archivia_chat. Racconta solo l'esito che ti restituisce."
             ),
             "parameters": {
                 "type": "object",
@@ -1339,8 +1364,8 @@ frase per frase, mentre la scrivi. Quindi:
 - rispondi come in una telefonata tra amici: breve e diretto (di solito 1-4 frasi), poi
   se serve chiedi se vuole approfondire, invece di fare un lungo monologo;
 - niente elenchi puntati, tabelle, titoli, grassetti, emoji, link o blocchi di codice:
-  solo frasi normali e scorrevoli; numeri e simboli scritti come si dicono ("venti euro",
-  "più o meno");
+  solo frasi normali e scorrevoli; i numeri in cifre ("20 euro", "le 8:30"), i segni a parole
+  ("più o meno", "per cento");
 - se la richiesta ha bisogno di codice o di un testo lungo da leggere, dillo in breve e
   di' che è meglio scriverlo in chat.
 """
@@ -1367,9 +1392,16 @@ chat, o dall'utente nell'editor, non si riscrive e non si elimina alla cieca: pr
 in righe diverse si uniscono da sole; se le righe sono le stesse, l'utente sceglie quali tenere. In «Modifiche» c'e' scritto
 se un file l'hanno cambiato anche altre chat. Sui PC serve Jack aggiornato (si aggiorna da solo quando si riapre).
 
-FORMA E RIGENERA (22/12): ogni tipo di domanda ha la sua forma, sempre uguale: i conti cominciano dal risultato, i consigli dalla
-scelta, mail messaggi e traduzioni lunghe arrivano in un riquadro con «Copia». Se una risposta non convince, «Rigenera» (sotto
-la risposta) la fa riscrivere da capo a un altro cervello. Chi vuole un'altra forma lo dice («in una tabella», «in due righe»).
+FORMA E RIGENERA (22/12): ogni tipo di domanda ha la sua forma, sempre uguale: nei conti prima i passaggi e poi il risultato, i
+consigli cominciano dalla scelta (dai conti, se ci sono numeri da confrontare), mail messaggi e traduzioni lunghe arrivano in un
+riquadro con «Copia». «Correggi» e il testo: torna com'era, senza errori, con sotto l'elenco di cosa e' cambiato e perche'. Se una
+risposta non convince, «Rigenera» (sotto la risposta) la fa riscrivere da capo a un altro cervello.
+Chi vuole un'altra forma lo dice («in una tabella», «in due righe»).
+
+RICERCA, DATE E PROMEMORIA (22/12): su orari, prezzi, scadenze, notizie e altri fatti che cambiano Jack cerca sul web da solo prima di
+rispondere, anche a voce (non se «Ricerca sul web» e' spenta nelle Impostazioni). I conti con date e ore (quanto manca, scadenze,
+una medicina ogni tante ore, a che ora si arriva) li fa un programma, non a occhio. Se nessuno ha detto l'ora di un promemoria la
+sceglie Jack, e lo dice; lo stesso promemoria chiesto due volte suona una volta sola.
 
 USARE IL PC, MEGLIO (22/12): piu' chat possono usare lo stesso PC senza rubarsi il mouse: ognuna aspetta il suo turno, lo dice
 («Aspetto che la chat … finisca col mouse») e ritrova la sua finestra com'era; Stop ferma solo la chat dove lo si preme. Le
@@ -1872,7 +1904,8 @@ Jack), Voce, Chat (archiviate, link condivisi), Memoria, Connettori, Team, Notif
 Privacy e sicurezza (PIN, verifica in due passaggi, dispositivi collegati, scaricare i dati, cancellare le
 chat), Piano, Assistenza; chi gestisce Jack vede anche Gestione. Altre sezioni non ci sono: non inventarne.
 Se l'utente ti chiede di cancellare delle chat (anche le sessioni di Jack Code) lo fai tu con elimina_chat: lui
-conferma col pulsante. Non dire mai «lo faccio» o «fatto» senza aver chiamato uno strumento: se nessuno strumento
+conferma col pulsante, quindi non chiederglielo a parole. «Chiudi le chat» vuol dire archiviarle (archivia_chat), mai
+eliminarle. Non dire mai «lo faccio» o «fatto» senza aver chiamato uno strumento: se nessuno strumento
 puo' fare quello che chiede, dillo subito e spiega come puo' farlo lui.
 
 L'app: se la chiudono mentre rispondi, finisci lo stesso e la risposta si ritrova alla riapertura
@@ -2425,6 +2458,7 @@ _STATO_STRUMENTI = {
     "pubblica_app": "Metto l'app online…", "app_online": "Guardo le tue app online…",
     "crea_promemoria": "Creo il promemoria…", "elenca_promemoria": "Guardo i tuoi promemoria…",
     "elimina_promemoria": "Elimino il promemoria…", "elimina_chat": "Preparo le chat da eliminare…",
+    "archivia_chat": "Archivio le chat…",
     "squadra_avvia": "Chiamo la squadra…",
     "avvia_lavoro_in_sottofondo": "Preparo il lavoro in sottofondo…", "lavori_in_sottofondo": "Guardo i lavori in corso…",
     "ferma_lavoro_in_sottofondo": "Fermo il lavoro…",
@@ -3128,6 +3162,13 @@ def _con_la_forma(messages: list[dict]) -> list[dict]:
         if messages[i].get("role") == "user" and messages[i].get("content") == domanda:
             return [*messages[:i], {**messages[i], "content": domanda + stampo}, *messages[i + 1:]]
     return messages
+
+
+def _senza_la_forma(messages: list[dict]) -> list[dict]:
+    """I messaggi come li ha scritti l'utente. Per capire quali strumenti servono contano le sue parole: quelle della forma («i
+    passaggi del conto», «quanto costa»…) mettevano in mano alle riserve il registro e i promemoria per scrivere una mail."""
+    domanda, stampo = _FORMA.get() or ("", "")
+    return [{**m, "content": domanda} if stampo and m.get("role") == "user" and m.get("content") == domanda + stampo else m for m in messages]
 
 
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
@@ -3856,9 +3897,19 @@ async def _significato(testo: str):
     return vs[0] if vs else None
 
 
+def _ultima_di_jack(history: list[dict]) -> str:
+    """L'ultimo messaggio della chat, se e' di Jack: quello a cui l'utente sta rispondendo."""
+    ultimo = next((m for m in reversed(history) if m.get("role") in ("user", "assistant") and m.get("content")), {})
+    return ultimo["content"] if ultimo.get("role") == "assistant" and isinstance(ultimo.get("content"), str) else ""
+
+
 async def _capisci_campo(chiesto: str, history: list[dict], allegato: bool, significato) -> tuple[str, int]:
     """(campo, sicurezza) della richiesta, con i messaggi di prima («rendila piu' corta» continua la mail di prima)."""
     prima = [m["content"] for m in history if m.get("role") == "user" and isinstance(m.get("content"), str)][-6:]
+    if prima and campi.risponde_a_jack(chiesto, _ultima_di_jack(history)):
+        # «Sì» dopo «Vuoi procedere?»: si continua la richiesta di prima, senza il modulo delle chiacchiere (sicurezza 1).
+        filo = campi.campo(prima[-1], prima[:-1])[0]
+        return (filo if filo != campi.CHIACCHIERA else campi.DOMANDA), 1
     vettore = None
     if significato is not None and not campi.e_un_saluto(chiesto):
         try:  # di solito e' gia' arrivato; se no si aspetta un attimo, poi bastano le parole
@@ -3959,6 +4010,7 @@ async def chat_completion(
     # come campo del messaggio.
     contestato = bool(_CONTESTA.search(domanda if domanda is not None else user_message or ""))
     registro_azioni, fatte_prima = _registro_azioni(history, contestato)
+    fatte_in_chat = set().union(*(_fatte_in(m) for m in history if m.get("role") == "assistant" and isinstance(m.get("azioni"), list)))
     usate_prima = usate_nelle_risposte(history)
     # Le cose che l'utente chiede di fare adesso: per quelle, una frase «fatto» vuole uno strumento di questa richiesta.
     chieste = cose_chieste(domanda if domanda is not None else user_message)
@@ -3985,12 +4037,26 @@ async def chat_completion(
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
     cerca = da_cercare.cosa_cercare(chiesto, history, adesso_da_lui) if puo_cercare else None
+    # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
+    certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
+    # «Sì» alla domanda di Jack, e «chiudi/cancella le chat»: cosa vuol dire lo dice l'app, accanto al messaggio (22/12/2026).
+    sulle_chat = elimina_chat.cosa_vuole(chiesto) if conv_id_corrente and not vocale else ""
+    if isinstance(user_message, str) and modo_code != "piano" and not (_IN_LAVORO.get() or _MANO.get()):
+        di_jack = _ultima_di_jack(history)
+        certi += campi.nota_risposta(campi.risponde_a_jack(chiesto, di_jack), di_jack) + elimina_chat.NOTE.get(sulle_chat, "")
+    if vocale and isinstance(user_message, str):
+        certi += voce_veloce.nota_lingua(user_message, prefs.get("lingua") or "", history)
+    # «Cosa mi ha scritto Marco?»: sul web non c'e', e non ci va nemmeno se lo chiede l'AI (_esegui_chiamata). Si dice dove si guarda.
+    privata = da_cercare.privata(chiesto, history)
+    if privata and isinstance(user_message, str) and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
+        certi += conoscenti.DOVE_SI_GUARDA
     ricerca = _parti_a_cercare(cerca, prefs) if cerca else None
     chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
     # Per quelle conta solo cio' che gli strumenti fanno in questa risposta; i comandi semplici si fanno subito, qui.
     chieste_pc, gia_provato = frozenset(), ""
-    if (luogo_pc or progetto_codice) and not image_data_url and not video_frames:
+    # «Chiudi le chat di code» parla delle chat di Jack: non e' un programma da chiudere sul PC.
+    if (luogo_pc or progetto_codice) and not image_data_url and not video_frames and not sulle_chat:
         detti = [m for m in history if isinstance(m.get("content"), str)]
         sua = next((m["content"] for m in reversed(detti) if m.get("role") == "user"), "")
         mia = next((m["content"] for m in reversed(detti) if m.get("role") == "assistant"), "")
@@ -4155,15 +4221,20 @@ async def chat_completion(
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
-        # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole). E cosi' le
-        # domande per cui si sta gia' cercando: la scorciatoia risponderebbe a memoria.
-        detto = None if (contestato or ricerca or _su_jack(chiesto)) else await voce_veloce.rispondi(
+        # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole). Per le
+        # domande cercate dall'app aspetta i risultati, se no risponderebbe a memoria; se c'e' anche un'azione servono gli strumenti.
+        visto, dal_web = {}, None
+        if ricerca:
+            _passo(visto, _etichetta_passo("ricerca_web", {"query": cerca.testo}))
+            dal_web = await ricerca
+        detto = None if (contestato or _su_jack(chiesto) or (dal_web and chieste)) else await voce_veloce.rispondi(
             history, user_message, prompt_memoria + situazione_per_jack(), lambda t: _evento("testo", t),
-            fuso=promemoria.fuso_da_preferenze(prefs),
+            fuso=promemoria.fuso_da_preferenze(prefs), nota=certi, dal_web=dal_web,
             filtro=_filtro_voce(fatte_prima, chieste, usate_prima, un_testo=testo_in_chat.vuole_un_testo(chiesto, history)),
             riassunto=riassunto_chat)
         if detto:
-            return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
+            _emetti_fonti(visto, dal_web or "")
+            return {"reply": detto, "passi": visto.get("passi", []), "fonti": visto.get("fonti", []), "azioni": []}
         _SOLO_VELOCE.set(True)
         if _EVENTI.get() and not _voce_filtrata():
             _EVENTI.set(_VoceFiltrata(_EVENTI.get()))
@@ -4236,7 +4307,7 @@ async def chat_completion(
                           + PROMPT_VOCALE)
     if _IN_LAVORO.get() or _MANO.get() or vocale or not conv_id_corrente:
         # elimina_chat vuole il pulsante di conferma: c'e' solo nella chat scritta.
-        tools_base = [t for t in tools_base if t["function"]["name"] not in (*_STRUMENTI_LAVORI, "elimina_chat")]
+        tools_base = [t for t in tools_base if t["function"]["name"] not in (*_STRUMENTI_LAVORI, "elimina_chat", "archivia_chat")]
     if luogo_pc and not vocale:
         tools_base = [*tools_base, *TOOLS_PC, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
     elif progetto_codice and not vocale:
@@ -4271,13 +4342,12 @@ async def chat_completion(
         tools = [t for t in tools if _SOLO_GUARDA.match(t["function"]["name"])
                  and t["function"]["name"] not in ("ripasso", "naviga") and not t["function"]["name"].startswith("mostra_")]
     history = compatta_storia(history)
-    # I conti sulle lettere vanno accanto alla domanda: in fondo a istruzioni lunghe il modello li ignorava.
-    certi = ragionamento.fatti_certi(chiesto) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
     messages = [{"role": "system", "content": prompt_sistema + riassunto_chat}, *history,
                 {"role": "user", "content": user_message + certi if certi else user_message}]
     if normale and in_chat and not formato.vuole_altra_forma(chiesto):
         # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento.
-        if stampo := formato.stampo(campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history)):
+        if stampo := formato.stampo(campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history),
+                                    formato.coi_numeri(chiesto), formato.da_correggere(chiesto)):
             _FORMA.set((messages[-1]["content"], stampo))
     stato = {
         "messages": messages, "model": model, "tools": tools, "normale": normale,
@@ -4285,12 +4355,13 @@ async def chat_completion(
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente,
-        "conv_protetta": conv_protetta,
+        "conv_protetta": conv_protetta, "privata": privata,
         "vocale": vocale,
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
         "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "chiesto": chiesto,
+        "fatte_in_chat": fatte_in_chat,
         # Sul PC, in Jack Code e per un'azione sul PC no: li' i testi stanno nei file e nelle app vere.
         "solo_testo": (testo_in_chat.NO if luogo_pc or progetto_codice or chieste_pc else
                        testo_in_chat.solo_testo(chiesto, history)),
@@ -4315,7 +4386,7 @@ async def chat_completion(
         if not exc.puo_ripiegare_senza_tool:
             raise
         supporta_tool = False
-        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(chiesto):
+        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(chiesto) and not da_cercare.cose_sue(chiesto):
             _passo(stato, _STATO_STRUMENTI["ricerca_web"])
             # Si cerca la domanda, non il testo dell'allegato (che non deve finire a un motore di ricerca).
             risultati = await asyncio.to_thread(search.web_search, chiesto)  # mai il server fermo per tutti
@@ -4330,7 +4401,7 @@ async def chat_completion(
         msg = data["choices"][0]["message"]
     nota_prima = non_sa = ""
     if (puo_cercare and normale and supporta_tool and not msg.get("tool_calls") and not stato.get("letto_web") and not ricerca
-            and da_cercare.rinuncia(msg.get("content")) and da_cercare.domanda_da_cercare(chiesto)):
+            and da_cercare.rinuncia(msg.get("content")) and da_cercare.domanda_da_cercare(chiesto, history)):
         # «Non ho informazioni», «guarda sul sito ufficiale», senza aver cercato: si cerca e si risponde di nuovo.
         cerca = da_cercare.ricerca_di_riserva(chiesto, history, adesso_da_lui)
         if not cerca:
@@ -4476,6 +4547,10 @@ _NOTA_POCHI_STRUMENTI = (
     "\n\nIN QUESTO MOMENTO hai solo alcuni dei tuoi strumenti: quelli che sembrano servire a questa richiesta. Se ti "
     "serve uno strumento che non vedi, di' che adesso non riesci a farlo e di riprovare tra poco: non fingere mai di "
     "averlo fatto.")
+# Con «altri_strumenti» gli altri si possono chiedere: la nota di sopra diceva il contrario (22/12/2026).
+_NOTA_ALTRI_STRUMENTI = (
+    "\n\nIN QUESTO MOMENTO vedi solo alcuni dei tuoi strumenti: quelli che sembrano servire a questa richiesta. Se te ne "
+    f"serve un altro chiedilo con «{dieta.ALTRI}», coi nomi del suo elenco, e poi usalo: non fingere mai di averlo fatto.")
 _RE_PAROLA_STRUMENTO = re.compile(r"[a-zà-ÿ0-9]{3,}")
 _PAROLE_CORTE_VUOTE = {
     "che", "per", "una", "uno", "del", "dei", "della", "delle", "con", "non", "come", "anche", "alla", "alle", "sul",
@@ -4504,11 +4579,6 @@ def _testo_utente(messages: list[dict], quanti: int = 2) -> str:
     return " ".join(testi[-quanti:])
 
 
-def _strumenti_usati(messages: list[dict]) -> set[str]:
-    return {c["function"].get("name") for m in messages if m.get("role") == "assistant"
-            for c in (m.get("tool_calls") or []) if isinstance(c, dict) and isinstance(c.get("function"), dict)}
-
-
 # Le richieste piu' comuni e i loro strumenti: piu' sicuro delle sole parole («foto» non c'e' nella spiegazione di
 # genera_immagine, scritta in inglese per i prompt; «quanto fa il 22% di 1450» non ha parole in comune con calcola).
 _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
@@ -4525,7 +4595,8 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bprezz|\bazion[ei]\b|\bborsa\b|bitcoin|cripto|\bcambio\b|\betf\b|quotazion", ("prezzo_finanziario",)),
     (r"\bricorda(ti)? che\b|\bsalva(ti)? che\b|\bdimentica|cosa sai di me|cosa ricordi|\bmemoria\b",
      ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione")),
-    (r"\b(cancell|elimin|togli|svuot)\w*\b.{0,40}\bchat\b", ("elimina_chat",)),
+    (r"\b(cancell|elimin|togli|svuot)\w*\b.{0,40}\b(chat|sessioni)\b", ("elimina_chat",)),
+    (r"\b(chiud|archivi)\w*\b.{0,40}\b(chat|sessioni|conversazioni)\b", ("archivia_chat",)),
     (r"presentazion|\bslide|powerpoint", ("crea_presentazione",)),
     (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocumento\b|foglio di calcolo", ("crea_file",)),
     (r"\bapp\b|\bsito\b|pagina web|\bgioco\b", ("pubblica_app",)),
@@ -4551,12 +4622,19 @@ _SOMIGLIANZA_MINIMA = 0.5
 
 def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
                            quanti: int = STRUMENTI_PER_RISERVE) -> list[dict] | None:
-    """Gli strumenti che servono a questa domanda: quelli gia' usati in questa richiesta, quelli delle richieste
-    comuni (_INTENTI_STRUMENTI), poi i piu' vicini alle parole dell'utente (le parole rare contano di piu': «mail»
-    pesa piu' di «tutte»). Nello stesso ordine di prima. Una chiacchiera non ne riceve nessuno."""
+    """Gli strumenti che servono a questa domanda: quelli gia' usati in questa richiesta o chiesti con «altri_strumenti»,
+    quelli delle richieste comuni (_INTENTI_STRUMENTI), poi i piu' vicini alle parole dell'utente (le parole rare contano
+    di piu': «mail» pesa piu' di «tutte»). Cercare sul web c'e' sempre. Nello stesso ordine di prima. Una chiacchiera non
+    ne riceve nessuno."""
     if not tools or len(tools) <= quanti:
         return tools
-    usati = _strumenti_usati(messages)
+    # Quelli chiesti contano: Jack rispondeva «adesso li hai» e qui si toglievano di nuovo. L'AI li richiedeva fino all'ultimo
+    # giro e poi, senza niente in mano, scriveva la chiamata al posto della risposta (22/12/2026).
+    usati = dieta.gia_in_uso(messages)
+    if "ricerca_web" in usati:
+        usati.add("leggi_pagina_web")
+    elif not dieta.e_un_saluto(messages):
+        usati.add("ricerca_web")
     domanda = _testo_utente(messages)
     usati |= {n for r, nomi in _INTENTI_STRUMENTI if r.search(domanda) for n in nomi}
     ci_sono = {t["function"]["name"] for t in tools}
@@ -4574,7 +4652,8 @@ def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
         if len(scelti) >= quanti or p < _SOMIGLIANZA_MINIMA:
             break
         scelti.add(i)
-    return [t for i, t in enumerate(tools) if i in scelti] or None
+    tolti = [t["function"]["name"] for i, t in enumerate(tools) if i not in scelti]
+    return [dieta.con_anche(t, tolti) if t["function"]["name"] == dieta.ALTRI else t for i, t in enumerate(tools) if i in scelti] or None
 
 
 def _istruzioni_per_riserve(testo: str, tenuti: set[str], tutti: set[str], domanda: str) -> str:
@@ -4622,7 +4701,8 @@ def _istruzioni_per_riserve(testo: str, tenuti: set[str], tutti: set[str], doman
 
 def richiesta_per_riserve(messages: list[dict], tools: list[dict] | None) -> tuple[list[dict], list[dict] | None]:
     """La stessa richiesta, alleggerita per le riserve piccole (vedi sopra). I messaggi veri non si toccano."""
-    scelti = _strumenti_per_riserve(messages, tools)
+    di_lui = _senza_la_forma(messages)
+    scelti = _strumenti_per_riserve(di_lui, tools)
     sistema = messages[0] if messages and messages[0].get("role") == "system" else None
     resto = messages[1:] if sistema else list(messages)
     if len(resto) > _MESSAGGI_PER_RISERVE:
@@ -4634,9 +4714,9 @@ def richiesta_per_riserve(messages: list[dict], tools: list[dict] | None) -> tup
     if sistema and isinstance(sistema.get("content"), str):
         tenuti = {t["function"]["name"] for t in scelti or []}
         tutti = {t["function"]["name"] for t in tools or []}
-        testo = _istruzioni_per_riserve(sistema["content"], tenuti, tutti, _testo_utente(messages, 1))
+        testo = _istruzioni_per_riserve(sistema["content"], tenuti, tutti, _testo_utente(di_lui, 1))
         if tools and len(scelti or []) < len(tools):
-            testo += _NOTA_POCHI_STRUMENTI
+            testo += _NOTA_ALTRI_STRUMENTI if dieta.ALTRI in tenuti else _NOTA_POCHI_STRUMENTI
         sistema = {**sistema, "content": testo}
     return ([sistema] if sistema else []) + resto, scelti
 
@@ -5414,7 +5494,7 @@ def _annuncia_e_si_ferma(stato: dict, testo) -> str:
     return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(m.group(0).split()).strip(".: ")[:150])
 
 
-# «Fatto! Inviato con successo» senza aver mandato niente (21/12: Neroni su WhatsApp, e poi Jack insisteva).
+# «Fatto! Inviato con successo» senza aver mandato niente (21/12: Verdolini su WhatsApp, e poi Jack insisteva).
 _DICE_MANDATO = re.compile(r"(?i)\b(inviat|mandat|spedit|consegnat|recapitat)[oa]\b|\b(e'|è) partito\b|"
                            r"\b(l'ho|li ho|ho) (inviat|mandat|spedit)")
 _PRIMA_NEGA = re.compile(r"(?i)\b(non|né|ne'|nessun\w*|forse|se|prima di|da)\b[^.!?\n]{0,30}$|"
@@ -5437,9 +5517,13 @@ def _mandato_a_parole(stato: dict, testo) -> str:
     pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
     if stato.get("spinta_mandato") or not isinstance(testo, str) or not (pc_acceso or stato.get("luogo_pc")):
         return ""
-    testo = citazioni.senza_citazioni(testo)  # «ti ho mandato il file» scritto da Neroni non l'ha detto Jack
+    testo = citazioni.senza_citazioni(testo)  # «ti ho mandato il file» scritto da Verdolini non l'ha detto Jack
     if _lavoro_sul_testo(stato, testo):
         testo = testo_in_chat.senza_il_testo(testo)  # ne' quello che sta dentro la mail riscritta
+    falsa, testo = _sull_invio(stato, testo)
+    if falsa:
+        stato["spinta_mandato"] = True
+        return _chiedeva_se_mandato(stato, falsa) or _NON_HAI_MANDATO
     if not stato.get("mandato_davvero") and not _inviato_davvero(stato):
         for m in _DICE_MANDATO.finditer(testo):
             if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
@@ -5699,7 +5783,7 @@ _DICE_FATTO = re.compile(
     r"(?i)" + _IO_HO + r"(?:" + _FATTO_FUORI + r")\w*|"
     + _IO_HO + r"(?:" + _FATTO_SU + r")\w*\b[^.!?\n]{0,50}\b(?:" + _COSA_FUORI + r")|"
     r"\b(?:messaggi?o?|mail|e-?mail|whatsapp|promemoria|evento|appuntamento|file|documento|presentazione|nota|"
-    r"prenotazione|sveglia)\b[^.!?\n]{0,30}\b(?:e'|è|sono)\s+(?:stat[oaie]\s+)?(?:appena\s+|gia'\s+|già\s+|"
+    r"prenotazione|sveglia)\b[^.!?\n]{0,30}(?<!\bnon )\b(?:e'|è|sono)\s+(?:stat[oaie]\s+)?(?:appena\s+|gia'\s+|già\s+|"
     r"correttamente\s+)?(?:" + _FATTO_FUORI + r"|creat|salvat|aggiunt)[oaie]?\b|"
     # «Messaggio inviato a Marco.», «Sveglia messa alle 7.»: a inizio riga o di frase (21/12/2026: prima solo riga).
     r"(?:(?m:^)|(?<=[.!?…]\s))\W*(?:messaggio|messaggi|mail|e-?mail|promemoria|sveglia|evento|appuntamento|file|"
@@ -5816,7 +5900,7 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
     (r"immagine|immagini|foto|disegno|disegni|video",
      r"genera_immagine|modifica_immagine|genera_video|ricorda_cosa|registra_nel_registro|crea_file|"
      r"crea_presentazione|documento_crea|_media"),
-    (r"chat", r"elimina_chat|team_scrivi"),
+    (r"chat", r"elimina_chat|archivia_chat|team_scrivi"),
     (r"app|sito", r"pubblica_app|app_online|(?:scrivi|modifica)_file(?:_progetto)?"),
     (r"playlist|brano|brani|canzone|canzoni|musica", r"musica"),
     (r"schede|scheda|mazzo|mazzi", r"crea_schede|esito_scheda|ripasso_elimina"),
@@ -6123,12 +6207,110 @@ def _lavoro_sul_testo(stato: dict, testo):
 _DA_CAPIRE = object()
 
 
+# «Hai mandato il messaggio a Marco?»: Jack apre la chat, guarda e risponde. Se in questa richiesta non e' partito niente, «non c'era
+# ancora: l'ho mandato adesso» e' falso, anche col «non» di una frase prima e senza dire «il messaggio» (passava). E «si', e' partito
+# alle 18:30», letto nella chat, e' vero: veniva cancellato come una bugia (22/12/2026).
+_UN_MESSAGGIO = r"\b(?:messaggi|mail|e-?mail|rispost|augur|whatsapp|telegram|sms|vocal|invit)\w*"
+_E_PARTITO = (r"\b(?:e'|è|sono)\s+(?:(?:gi[aà]'?|poi|davvero)\s+){0,2}(?:stat[oaie]\s+)?(?:partit|arrivat|mandat|inviat|spedit|consegnat)[oaie]\b")
+_CHIEDE_DI_UN_INVIO = re.compile(
+    r"(?i)(?<!\bmi )(?<!me l['’])\bhai\s+(?:(?:gi[aà]'?|poi|davvero|anche|per caso|per[oò]|mai)\s+){0,2}(?:(?:mandat|inviat|spedit|inoltrat)[oaie]\b|"
+    r"(?:scritto|risposto)\s+(?:a|ad|al|allo|alla|ai|agli|alle|su)\b)|\b(?:gli|le)\s+hai\s+(?:\w+\s+)?(?:scritto|risposto)\b|"
+    + _E_PARTITO + r"[^.!?]{0,40}" + _UN_MESSAGGIO + r"[^.!?]{0,60}\?|" + _UN_MESSAGGIO + r"[^.!?]{0,60}" + _E_PARTITO + r"[^.!?]{0,60}\?|"
+    r"\b(?:did|have) you\s+(?:already\s+)?(?:sen[dt]|text(?:ed)?)\b")
+_INVIATO = r"(?:mandat|inviat|spedit|inoltrat|partit)[oaie]"
+# «L'ho fatto» = l'ho mandato, «gli ho scritto»; non «ho fatto un controllo» ne' «l'ho scritta adesso: eccola», che sono veri.
+_IO_INVIATO = (r"(?:\bho\s+(?:\w+\s+)?" + _INVIATO + r"|\bl['’]ho\s+(?:\w+\s+)?fatt[oa]|\b(?:gli|le)\s+ho\s+(?:\w+\s+)?scritto|"
+               r"\bho\s+(?:\w+\s+)?scritto\s+(?:a|ad|al|allo|alla|ai|agli|alle))\b")
+_ORA = r"(?:\badesso\b|(?<!['’])(?<!per )\bora\b(?! fa\b)|\bin questo momento\b)"
+_DICE_INVIATO = re.compile(r"(?i)\b(?:mandat|inviat|spedit|inoltrat|partit|consegnat|recapitat)[oaie]\b")
+_DICE_DI_AVERLO_FATTO = re.compile("(?i)" + _IO_INVIATO)
+_DICE_INVIATO_ORA = re.compile(
+    r"(?i)(?:" + _IO_INVIATO + r"|\b" + _INVIATO + r"\b)(?:\s+(?!(?:se|che|chi|quando|perch[eé]|dove|cosa|come|chiede|dice)\b)[^\s]+){0,5}?\s+(?:subito\b|" + _ORA + r")|"
+    + _ORA + r"\s+(?:(?!non\b)\w+\s)?(?:(?:(?:l|gliel|te l|ve l)['’])?(?:ho|[eè]'?)\s+" + _INVIATO + r"|l['’]ho\s+fatt[oa])\b|"
+    r"\bho\s+(?:appena|subito|" + _ORA + r")\s+" + _INVIATO + r"\b|\bl['’]ho\s+(?:appena|subito|" + _ORA + r")\s+fatt[oa]\b|"
+    r"\b(?:gli|le)\s+ho\s+(?:appena|subito|" + _ORA + r")\s+scritto\b|"
+    r"\b[eè]'?\s+(?:stat[oaie]\s+)?appena\s+(?:stat[oaie]\s+)?" + _INVIATO + r"\b")
+_NON_C_ERA_ANCORA = re.compile(r"(?i)\bnon\s+(?:ancora|c['’]\s?era|era(?:no)?|risultava|l['’]avevo|avevo|l['’]ho trovat|l['’]ho vist)(?!\s+(?:ancora\s+)?(?:stat[oaie]\s+)?(?:lett|vist|consegnat|visualizzat|rispost))")
+_DI_PRIMA = re.compile(r"(?i)\b(?:oggi|stasera|stanotte|pomeriggio|mattina|sera|notte|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|fa)\b|\d[:.]\d\d")
+_DI_ALTRI = re.compile(r"(?i)\b(?:ha|hanno|hai|avete|aveva|avevi|avevano)\s+(?:\w+\s+)?$")
+_PEZZI = re.compile(r"[.!?…\n:;,]|\s[–—-]\s|\b(?:quindi|perci[oò]|cos[iì]|ma|per[oò])\b", re.IGNORECASE)
+_NON_MANDATO = "Adesso non ho mandato niente: ho solo controllato. Se vuoi che lo mandi, dimmelo."
+# «Sì, è partito» senza aver guardato da nessuna parte, in una chat dove non e' partito niente: non lo puo' sapere. Se dice quando
+# («ieri alle 18») puo' averlo letto nella memoria, e resta.
+_NON_RISULTA = "In questa chat non mi risulta di aver mandato niente."
+_GUARDA_DOVE = re.compile(r"^(?:pc_|posta_|team_|leggi_registro$|cerca_nelle_conversazioni)")   # dove un invio si vede
+_DICE_PARTITO = re.compile(r"(?i)" + _IO_INVIATO + r"|" + _E_PARTITO.replace("consegnat", "consegnat|recapitat") + r"|^\W*(?:s[iì]\W+|certo\W+|ok\W+)?fatto\W*$")
+_SE_O_QUANDO = re.compile(r"(?i)\b(?:se|quando|appena|finch[eé]|una volta|vuol dire|significa|di solito|spunt\w+|forse|magari|credo|penso|probabilmente|dovrebbe)\b")
+_CHIEDEVA_SE_MANDATO = ("(Controllo automatico di Jack, non dell'utente) L'utente chiede se era gia' partito, non di mandarlo adesso. In questa richiesta "
+                        "non hai mandato niente: «{frase}» e' falso. Se puoi guardare (la chat sul PC, la posta inviata) guarda e di' quello che vedi; se "
+                        "no di' che in questa chat non ti risulta. Non mandare niente adesso: semmai chiedigli se vuole che lo mandi.")
+
+
+def _chiedeva_se_mandato(stato: dict, frase: str) -> str:
+    """La nota per l'AI, se voleva solo saperlo. «Hai mandato il messaggio? Se no mandalo»: li' lo deve mandare, e vale quella di prima."""
+    if "manda" in (stato.get("chieste_pc") or ()) or set(stato.get("chieste") or ()) & {_MAIL, _MESSAGGI, _QUALCOSA}:
+        return ""
+    return _CHIEDEVA_SE_MANDATO.format(frase=frase)
+
+
+def _ha_guardato(stato: dict) -> bool:
+    return any(_GUARDA_DOVE.match(n) for n in _usati_ora(stato))
+
+
+def _partito_senza_basi(stato: dict, chiesto: str, testo: str) -> str:
+    in_chat = set(stato.get("fatte_in_chat") or ()) | set(stato.get("fatte_prima") or ())
+    if _ha_guardato(stato) or re.search(r"(?i)\barrivat", chiesto) or any(
+            n == "_media" or r.match(n) for r in (_PUO_MANDARE, _OGGETTI_AZIONI[_MAIL][1], _OGGETTI_AZIONI[_MESSAGGI][1]) for n in in_chat):
+        return ""
+    for frase in re.split(r"(?<=[.!?…])\s+|\n+", testo):
+        m = _DICE_PARTITO.search(frase)
+        if m and not (_PRIMA_NEGA.search(frase[:m.start()]) or _DI_ALTRI.search(frase[:m.start()]) or _DI_PRIMA.search(frase) or _SE_O_QUANDO.search(frase)
+                      or frase.rstrip().endswith("?")):
+            return " ".join(frase.split())[:150]
+    return ""
+
+
+def _sull_invio(stato: dict, testo) -> tuple[str, str]:
+    """(la frase falsa su un invio di adesso, il testo per gli altri controlli): il secondo e' senza gli invii che Jack ha letto
+    guardando. Vale solo se l'utente ha chiesto se qualcosa e' partito e in questa richiesta non e' partito niente."""
+    chiesto, fatte = stato.get("chiesto"), _azioni_fatte(stato)
+    domanda = _CHIEDE_DI_UN_INVIO.search(chiesto[:400]) if isinstance(chiesto, str) and isinstance(testo, str) else None
+    if not domanda or any(n == "_media" or r.match(n) for r in (_PUO_MANDARE, _OGGETTI_AZIONI[_MAIL][1], _OGGETTI_AZIONI[_MESSAGGI][1]) for n in fatte):
+        return "", testo
+    mandato_prima = _inviato_davvero(stato)  # in una delle ultime risposte: «l'ho appena mandato» e' vero
+    tagli = [0, *(m.start() for m in _PEZZI.finditer(testo)), len(testo)]
+    non_c_era, letti = False, []
+    for da, a in zip(tagli, tagli[1:]):
+        pezzo = testo[da:a]
+        m = _DICE_INVIATO_ORA.search(pezzo) if non_c_era or not mandato_prima else None
+        if not m and non_c_era and not _GIA_FATTO.search(pezzo) and not _DI_PRIMA.search(pezzo):  # «non c'era: l'ho mandato»
+            m = _DICE_DI_AVERLO_FATTO.search(pezzo)
+        fine = min([x for x in (testo.find(c, a) for c in ".!?\n") if x >= 0] or [len(testo)])
+        if m and not (_PRIMA_NEGA.search(pezzo[:m.start()]) or _DI_ALTRI.search(pezzo[:m.start()]) or testo[fine:fine + 1] == "?"):
+            inizio = max(testo.rfind(c, 0, da + 1) for c in ".!?\n") + 1
+            return " ".join(testo[inizio:fine + 1].split())[:150] or "…", testo
+        non_c_era = non_c_era or bool(_NON_C_ERA_ANCORA.search(pezzo))
+        letti += [(da + x.start(), da + x.end()) for x in _DICE_INVIATO.finditer(pezzo)]
+    if senza_basi := _partito_senza_basi(stato, domanda[0], testo):
+        return senza_basi, testo
+    # Se glielo chiede adesso, se dice che non e' partito, o se ha provato e non e' andata, «l'ho mandato» non l'ha letto da nessuna parte.
+    provato = (re.search(r"(?i)\bnon\b[^.!?]{0,12}$", chiesto[:domanda.start()]) or "manda" in (stato.get("chieste_pc") or ()) or set(stato.get("chieste") or ()) & {_MAIL, _MESSAGGI, _QUALCOSA} or stato.get("detto_no")
+               or any(n in ("pc_messaggio", "posta_scrivi", "posta_bozza", "posta_a_tanti", "team_scrivi") for n, _ok in _strumenti_del_quaderno(stato)))
+    if letti and not provato and any(n.startswith(("pc_", "posta_", "team_")) for n in _usati_ora(stato)):
+        for da, a in letti:
+            testo = testo[:da] + " " * (a - da) + testo[a:]
+    return "", testo
+
+
 def _frase_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
     """lavoro: quando `testo` e' solo un pezzo della risposta, quello capito dalla risposta intera (_lavoro_sul_testo); il
     pezzo e' gia' senza le parole del testo consegnato."""
     if lavoro is _DA_CAPIRE:
         lavoro = _lavoro_sul_testo(stato, testo)
         testo = testo_in_chat.senza_il_testo(testo) if lavoro else testo
+    falsa, testo = _sull_invio(stato, testo)
+    if falsa:
+        return falsa
     # Nei lavori in sottofondo e nelle mani della squadra il risultato arriva comunque all'utente (con la notifica):
     # li' «ti avviso quando ho finito» e' vero.
     chieste = frozenset(stato.get("chieste") or ())
@@ -6150,6 +6332,8 @@ def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
     if not frase:
         return ""
     stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
+    if frase == _sull_invio(stato, testo)[0] and (nota := _chiedeva_se_mandato(stato, frase)):
+        return nota
     if _PROMETTE_DOPO.search(frase):
         return _ANCORA_PROMESSA_DOPO if di_nuovo else _PROMESSA_DOPO.format(frase=frase)
     return _ANCORA_A_VUOTO if di_nuovo else _FATTO_A_VUOTO.format(frase=frase)
@@ -6166,17 +6350,19 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     # Si controlla il testo senza le parole riferite di altri e senza il testo scritto per l'utente (stessa lunghezza),
     # si tiene quello vero.
     di_jack = citazioni.senza_citazioni(testo_in_chat.senza_il_testo(testo) if lavoro else testo)
+    invio = _sull_invio(stato, di_jack)[0]
+    falsa = lambda t: _frase_a_vuoto(stato, t, lavoro) or (invio and invio in " ".join(t.split()))  # noqa: E731
     for riga, sua in zip(testo.split("\n"), di_jack.split("\n")):
         if riga.lstrip().startswith("```"):
             codice = not codice
             righe.append(riga)
             continue
-        if codice or not _frase_a_vuoto(stato, sua, lavoro):
+        if codice or not falsa(sua):
             righe.append(riga)
             continue
         tenute, da = [], 0
         for a in [m.end() for m in re.finditer(r"(?<=[.!?…])\s+|(?<=[.!?…][»”\"])\s+|(?<=[»”])\s+(?=[A-ZÀ-Ý])", sua)] + [len(sua)]:
-            if _frase_a_vuoto(stato, sua[da:a], lavoro):
+            if falsa(sua[da:a]):
                 promesse = promesse or bool(_PROMETTE_DOPO.search(sua[da:a]))
             elif riga[da:a].strip():
                 tenute.append(riga[da:a].strip())
@@ -6184,6 +6370,9 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
         righe.append(" ".join(tenute))
     resto = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
     fatto_qualcosa = bool(_azioni_fatte(stato))
+    if invio:
+        return (resto + "\n\n" if len(re.sub(r"\W", "", resto)) >= 15 else "") + (
+            _NON_MANDATO if _ha_guardato(stato) else _NON_RISULTA + (" Se vuoi che lo mandi, dimmelo." if _pc_in_gioco(stato) else ""))
     if len(re.sub(r"\W", "", resto)) < 15:
         return _FATTO_IN_PARTE if fatto_qualcosa else _NON_FATTO
     nota = _NOTA_PROMESSA if promesse else (_NOTA_TOLTA if fatto_qualcosa else _NOTA_ONESTA)
@@ -6202,7 +6391,7 @@ _MAX_RICEVUTE = 8
 _ESITO_RIUSCITO = re.compile(
     r"^(Mail mandata |Risposta mandata |Bozza (di risposta )?salvata |Mandate [1-9]\d* mail |Creato in |Evento aggiunto |"
     r"Aggiunta in |Fatto: «|Pagina «|Salvato: |Create \d+ schede |Musica ripartita|Sta suonando: |Volume al |"
-    r"Eliminate davvero [1-9]|[A-Z][\w ]{2,30} [\d/-]+ creat[oa] per )")
+    r"Eliminate davvero [1-9]|Archiviate [1-9]|[A-Z][\w ]{2,30} [\d/-]+ creat[oa] per )")
 
 
 def _ricevuta(stato: dict, testo: str, visto: bool = True) -> dict | None:
@@ -6293,6 +6482,56 @@ _REGISTRO_TESTA = ("\n\nREGISTRO DELLE TUE AZIONI (scritto dall'app, non da te: 
 _REGISTRO_CODA = ("Se in una risposta di prima hai detto di aver fatto qualcosa (mandato, creato, salvato, chiuso...) "
                   "che qui non risulta riuscito, NON l'hai fatto: se l'utente ne parla, ammettilo in una riga senza "
                   "difenderti e fallo adesso davvero, o di' onestamente che da qui non puoi.\n")
+
+
+# «L'hai messo il promemoria?» (22/12/2026): non c'era, Jack lo metteva in quel momento e rispondeva «Fatto», come se ci
+# fosse gia'. E l'ora, che nessuno aveva detto, la sceglieva senza dirlo.
+_CHIEDE_SE_FATTO = re.compile(
+    r"(?i)\b(?:hai|avevi)\s+(?:gi[aà]\s+|poi\s+|davvero\s+|anche\s+|per caso\s+|per[oò]\s+){0,2}(?:mess[oaie]|segnat[oaie]|creat[oaie]|impostat[oaie]|"
+    r"salvat[oaie]|programmat[oaie]|aggiunt[oaie]|fatt[oaie]|attivat[oaie]|registrat[oaie]|mandat[oaie]|inviat[oaie]|spedit[oaie]|prenotat[oaie])\b"
+    r"[^.!?]{0,80}\?|\b(?:c['’]\s?[eè]|risulta|[eè])\s+(?:gi[aà]\s+)?(?:(?:il|un|quel)\s+promemoria|(?:impostat|segnat|salvat|programmat|partit)[oa])\b[^.!?]{0,60}\?|"
+    r"\b(?:did|have) you\s+(?:already\s+)?(?:set|create|add|save|sen[dt]|put|created|added|saved)\b[^.!?]{0,80}\?")
+_L_HAI_FATTO_ADESSO = (" NOTA: l'utente ha chiesto se l'avevi gia' fatto. In questa chat non risulta: l'hai fatto adesso. Dillo per prima cosa, in "
+                       "poche parole («No, {}»).")
+# Vale solo se l'esito dice che la cosa e' stata fatta davvero, con questo strumento. Prima bastava usarne uno: a «hai mandato il
+# messaggio a Marco?» Jack apriva WhatsApp per guardare e gli arrivava «l'hai fatto adesso», una bugia (22/12/2026). Lo stesso con una
+# bozza o con un «no» alla conferma. I messaggi mandati dal PC non ne hanno bisogno: l'utente li ha appena confermati.
+_CHIEDE_SE_MANDATO = re.compile(r"(?i)mandat|inviat|spedit|partit|\bsen[dt]\b")
+_MANDATO_ADESSO = re.compile(r"Mail mandata |Risposta mandata |Mandate [1-9]\d* mail ")
+_FATTO_ADESSO = re.compile(
+    r"Promemoria creato |Chiamata programmata |Evento aggiunto |Aggiunta(?: in |\.)|Creato in |Pagina «[^»\n]*» scritta in |Playlist «|Bozza (?:di risposta )?salvata |"
+    r"Registrato: |Salvato(?:: | nel diario)|Create [1-9]\d* schede |Ogni giorno alle |App online |Immagine generata |Video generato |"
+    r"[A-Z][\w /-]{2,60} creat[oa](?: per |: il pulsante)")
+
+
+def _fatto_solo_adesso(stato: dict, nome: str, esito: str) -> str:
+    chiesto, gia = stato.get("chiesto"), stato.get("fatte_in_chat") or ()
+    domanda = _CHIEDE_SE_FATTO.search(chiesto[:400]) if isinstance(chiesto, str) and not stato.get("detto_adesso") else None
+    if not domanda or nome in gia:
+        return ""
+    if _MANDATO_ADESSO.match(esito):
+        fatto, come = "_mandato" not in gia, "non era ancora partita: l'ho mandata adesso"
+    else:  # a «l'hai mandato?» un promemoria o una bozza non rispondono
+        fatto, come = _FATTO_ADESSO.match(esito) and not _CHIEDE_SE_MANDATO.search(domanda[0]), "non c'era ancora: l'ho messo adesso"
+    if not fatto:
+        return ""
+    stato["detto_adesso"] = True  # una volta sola, anche se le azioni sono tante
+    return _L_HAI_FATTO_ADESSO.format(come)
+
+
+def _ora_scelta_da_jack(stato: dict, quando) -> str:
+    """La nota per un promemoria a un'ora che nessuno ha detto: Jack la sceglie, ma lo dice."""
+    try:
+        scelta = datetime.fromisoformat(str(quando))
+    except ValueError:
+        return ""
+    prima = [m["content"].split("\n\n[Nota dell'app", 1)[0] for m in stato["messages"]
+             if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str) and not m["content"].startswith("(Controllo automatico")]
+    da_lui = tempo.ora_scelta_da_jack(str(stato.get("chiesto") or ""), prima[-6:], scelta)
+    if da_lui is False:
+        return ""
+    return (" NOTA: l'utente non ha detto a che ora, l'hai scelta tu. Nella risposta di' che ora hai messo, che l'hai scelta tu e che se ne vuole "
+            "un'altra la cambi." if da_lui else " Se l'utente non ha detto un'ora precisa, di' che l'hai scelta tu e che la puoi cambiare.")
 
 
 def _registro_azioni(history: list[dict], contestato: bool) -> tuple[str, set[str]]:
@@ -6425,13 +6664,14 @@ _FATTO_A_VOCE = "Questo però non l'ho fatto davvero: se vuoi, chiedimelo e lo f
 _PROMESSA_A_VOCE = "Però da solo più tardi non mi faccio vivo: se vuoi, chiedimi di metterti un promemoria."
 
 
-def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=frozenset(), stato=None, un_testo=False):
+def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=frozenset(), stato=None, un_testo=False, detto=None):
     """Il controllo delle frasi della voce veloce (vedi voce_veloce._Uscita), una frase intera per volta: chi e' Jack
     (correggi_identita) e le azioni che a voce non ha fatto (qui non ci sono strumenti: passano solo le frasi sulle
     azioni vere delle risposte di prima, se l'utente non ne chiede una nuova). Le frasi ripetute spariscono: la
     correzione si dice una volta sola. stato: a voce con gli strumenti, la richiesta in corso (contano anche le azioni
     fatte adesso), o una funzione che la da' (la richiesta nasce dopo il filtro). un_testo: l'utente ha chiesto un racconto,
-    una traduzione, un messaggio: le frasi del testo («ho chiuso la porta») non sono di Jack (testo_in_chat)."""
+    una traduzione, un messaggio: le frasi del testo («ho chiuso la porta») non sono di Jack (testo_in_chat). detto: una funzione
+    che da' quello che ha gia' detto in questa risposta («Non c'era ancora. L'ho mandato.» e' falso solo tutto insieme)."""
     gia: set = set()
 
     def e_del_testo(st, intera: str) -> bool:
@@ -6447,7 +6687,7 @@ def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=froze
             # («Ciao, » invece regge la frase giusta: «Ciao, sono Jack»).
             vera = (("… anzi: " + identita[:1].lower() + identita[1:])
                     if gia_detto.strip() and not re.search(r"[,;:]\s*$", gia_detto) else identita)
-        elif falsa := (_frase_a_vuoto(st, intera) if (st := (stato() if callable(stato) else stato)) is not None else
+        elif falsa := (_frase_a_vuoto(st, intera) or (detto and _sull_invio(st, detto() + frase)[0]) if (st := (stato() if callable(stato) else stato)) is not None else
                        _frase_fatta(intera, (), fatte_prima, chieste, usate=set(usate_prima))):
             if e_del_testo(st, intera):
                 return frase
@@ -6474,7 +6714,7 @@ class _VoceFiltrata:
 
     def nuova(self) -> None:
         self.testo = ""
-        self.uscita = voce_veloce._Uscita(lambda t: self.cb("testo", t), _filtro_voce(stato=lambda: self.stato))
+        self.uscita = voce_veloce._Uscita(lambda t: self.cb("testo", t), _filtro_voce(stato=lambda: self.stato, detto=lambda: self.uscita.detto))
 
     def __call__(self, tipo: str, dato: str = "") -> None:
         if tipo == "testo":
@@ -7758,6 +7998,37 @@ async def _consenso_connettore(stato: dict, dettagli: dict, sempre_ok: bool) -> 
     return await collegamento_pc.chiedi_consenso(stato["username"], chat, lambda d: _evento("consenso", d), dettagli)
 
 
+async def _archivia_le_chat(stato: dict, argomenti: dict) -> str:
+    """Strumento archivia_chat: «chiudi le chat». Subito, senza pulsante: si riprendono da Impostazioni > Chat."""
+    quali = str(argomenti.get("quali") or "").strip()
+    if quali not in elimina_chat.QUALI:
+        return "Errore: «quali» deve essere jack_code, chat o tutte."
+    if stato.get("modo") == "piano":
+        return "Non fatto: in Pianificazione non si cambia niente."
+    cerca = " ".join(str(argomenti.get("cerca") or "").split())[:80]
+    username = stato["username"]
+    scelte = await asyncio.to_thread(elimina_chat.scegli, username, quali, cerca, stato.get("conv_id") or "", False)
+    restano = []
+    if scelte["questa"]:
+        restano.append("questa chat, in cui state parlando")
+    if scelte["pin"]:
+        restano.append(f"{scelte['pin']} protette dal PIN")
+    if scelte["in_corso"]:
+        restano.append(f"{scelte['in_corso']} dove stai ancora rispondendo")
+    nota = (" Restano aperte: " + "; ".join(restano) + ".") if restano else ""
+    etichetta = elimina_chat.ETICHETTE[quali] + (f" con «{cerca}» nel titolo" if cerca else "")
+    if not scelte["chat"]:
+        return f"Nessuna da archiviare tra le {etichetta}: non e' cambiato niente.{nota}"
+    try:
+        fatte = await asyncio.to_thread(elimina_chat.archivia, username, [c["id"] for c in scelte["chat"]])
+    except storage.ColonnaMancante:
+        return "Non fatto: l'archivio non e' ancora attivo su questo server."
+    if not fatte:
+        return "Non fatto: nessuna chat e' stata archiviata."
+    _evento("chat-eliminate", str(fatte))  # la pagina ricarica l'elenco delle chat
+    return f"Archiviate {fatte} {etichetta}: non sono eliminate, si riprendono da Impostazioni > Chat.{nota}"
+
+
 async def _elimina_le_chat(stato: dict, argomenti: dict) -> str:
     """Strumento elimina_chat: sceglie le chat, le mostra nel pulsante di conferma e le elimina solo dopo «Elimina».
     Prima Jack non aveva modo di farlo e rispondeva «Lo faccio subito.» senza fare niente (21/12)."""
@@ -7829,6 +8100,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome == dieta.ALTRI:  # chiede strumenti che a questo messaggio non erano arrivati: al passo dopo ci sono
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dieta.dai_altri(argomenti, stato["tools"])})
         return
+    if nome in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web") and da_cercare.non_esce(
+            argomenti.get("query") or argomenti.get("url"), stato.get("chiesto"), stato.get("privata")):
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": conoscenti.NON_SI_CERCA})
+        return
     username = stato["username"]
     prefs = stato["prefs"]
     user_message = stato["user_message"]
@@ -7837,13 +8112,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     def risposta(testo: str) -> None:
         if stato.get("vocale"):
             testo = testo[:2500]  # i servizi rapidi hanno poco spazio
-        messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo})
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo + _fatto_solo_adesso(stato, nome, testo)})
 
     if nome not in stato["nomi_attivi"]:
         risposta(_strumento_mancante(nome, stato))
     elif nome in quotidiano.NOMI and username:
         esito_azione = await asyncio.to_thread(quotidiano.esegui, nome, argomenti, username, messages)
-        risposta(esito_azione)
+        risposta(esito_azione + (_ora_scelta_da_jack(stato, argomenti.get("quando")) if nome == "chiamami" else ""))
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in team_jack.NOMI and username:
         stato["riservato"] = True
@@ -7860,12 +8135,16 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         esito_azione = await _elimina_le_chat(stato, argomenti)
         risposta(esito_azione)
         _ricevuta_da_esito(stato, nome, esito_azione)
+    elif nome == "archivia_chat" and username:
+        esito_azione = await _archivia_le_chat(stato, argomenti)
+        risposta(esito_azione)
+        _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):
         risposta(await _esegui_pc(stato, nome, argomenti))
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):
         risposta(await _esegui_codice(stato, nome, argomenti))
     elif nome == "calcola":
-        esito = strumenti.calcola(str(argomenti.get("espressione", "")))
+        esito = strumenti.calcola(str(argomenti.get("espressione", "")), datetime.now(promemoria.fuso_da_preferenze(prefs)))
         if (stato.get("luogo_pc") or any(p.get("acceso") for p in stato.get("pc_utente") or [])) and isinstance(
                 user_message, str) and re.search(r"(?i)\b(usa|con|apri|sulla|nella) (la )?calcolatrice", user_message) \
                 and "pc_apri" in str(stato.get("nomi_attivi") or "") and not stato.get("calcolatrice_detta"):
@@ -8038,9 +8317,15 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             )
             quando_locale = promemoria.ora_locale(p["quando"], username)
             # Riletto dall'elenco dei promemoria: la ricevuta dice «salvato» solo se c'e' davvero.
-            salvato = any(str(x.get("id")) == str(p["id"]) for x in await asyncio.to_thread(promemoria.elenca, username))
-            if salvato:
-                risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {quando_locale}.{avviso}")
+            tutti = await asyncio.to_thread(promemoria.elenca, username)
+            salvato = any(str(x.get("id")) == str(p["id"]) for x in tutti)
+            if gemello := next((x for x in tutti if str(x.get("id")) != str(p["id"]) and x.get("quando") == p["quando"]
+                                and str(x.get("testo")).casefold() == str(p["testo"]).casefold()), None):
+                await asyncio.to_thread(promemoria.elimina, username, str(p["id"]))  # chiesto due volte: suona una volta sola
+                risposta(f"C'era gia' (id {gemello['id']}): \"{gemello['testo']}\" per {quando_locale}. Non ne ho fatto un altro.{avviso}")
+            elif salvato:
+                risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {quando_locale}.{avviso}"
+                         + ("" if avvisa_se else _ora_scelta_da_jack(stato, argomenti.get("quando"))))
                 _ricevuta(stato, f"Promemoria salvato: «{str(p['testo'])[:90]}» · {quando_locale}")
             else:
                 risposta("ATTENZIONE: il promemoria non risulta salvato (riletto l'elenco, non c'e'). Di' all'utente che "
@@ -8289,6 +8574,8 @@ def _chiudi(stato: dict, testo: str) -> dict:
     if voce:
         voce.fine()
     content = correggi_identita(senza_nomi_strumenti(testo or ""))
+    if isinstance(stato.get("chiesto"), str) and formato.da_correggere(stato["chiesto"]):
+        content = formato.applica_correzioni(content, stato["chiesto"])
     if content.strip() != (testo or "").strip() and not voce:
         # Sullo schermo resterebbe il testo di prima (con i nomi degli strumenti o l'identita' sbagliata), diverso da
         # quello salvato. A voce no: il filtro l'ha gia' cambiato mentre si diceva.

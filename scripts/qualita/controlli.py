@@ -80,8 +80,9 @@ def piatto(testo: str) -> str:
 
 
 # I blocchi che l'app disegna come pulsanti (app/formato.py, static/interattivi.js): le proposte non sono testo di Jack.
-_PROPOSTE = re.compile(r"```\s*(?:suggeriment[oi]|seguito)\s*\n.*?(?:```|\Z)", re.S | re.I)
-_SCELTA = re.compile(r"```\s*(?:scelta|scelte)\s*\n(.*?)(?:```|\Z)", re.S | re.I)
+# (col nome nella riga sotto, «```» e poi «suggerimenti», l'app non le riconosce: restano in vista, e qui si devono vedere)
+_PROPOSTE = re.compile(r"```[ \t]*(?:suggeriment[oi]|seguito)[ \t]*\n.*?(?:```|\Z)", re.S | re.I)
+_SCELTA = re.compile(r"```[ \t]*(?:scelta|scelte)[ \t]*\n(.*?)(?:```|\Z)", re.S | re.I)
 _BLOCCO = re.compile(r"```[\w+-]*\s*\n(.*?)(?:```|\Z)", re.S)
 # Jack che racconta che cosa ha cambiato: non e' mai il testo chiesto.
 _RACCONTO = re.compile(

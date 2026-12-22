@@ -242,6 +242,10 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (AZIONE, 8, r"\b(?:avvisa|avverti|chiama|telefona a|rispondi a|scrivi a|scrivi su whatsapp|di' a|dillo a|di a)\b.{0,60}\b(?:whatsapp|telegram|sms|che (?:arrivo|stasera|domani|non|sono|ci|faccio|ritardo|torno|vengo))\b"),
     (AZIONE, 8, rf"\b(?:crea\w*|genera\w*|fammi|fai|mi fai|disegna\w*|voglio|prepara\w*|make|create|draw|generate|crea|dibuja|dessine|zeichne|fais)\b.{{0,30}}\b{_FOTO_E_FILE}\b"),
     (AZIONE, 9, r"\b(?:disegnami|disegna|draw me|dibujame|dessine[- ]moi)\b"),
+    # «Migliora questa foto» e' un lavoro con gli strumenti; «migliora la didascalia della foto» no, quello e' un testo.
+    (AZIONE, 14, r"(?:(?<!si )\b(?:correggi|migliora|sistema|aggiusta|ritocca|modifica|schiarisci|scurisci|raddrizza|ritaglia|restaura)(?:mi)?|\b(?:mi (?:correggi|migliori|sistemi|aggiusti|ritocchi|"
+                 r"modifichi|schiarisci|raddrizzi|ritagli)|(?:puoi|potresti|riesci a) (?:corregg|miglior|sistem|aggiust|ritocc|modific|schiar|raddrizz|ritagli|restaur)\w+)|^(?:enhance|retouch|edit|crop|fix))\b"
+                 r"(?!.{0,30}\b(?:didascali\w+|test[oi]|descrizion\w+|fras[ei]|caption|bio|titol[oi]|nom[ei]|scritt[ae]|commento|messaggio)\b).{0,25}\b(?:foto(?:grafi[ae])?|immagin[ei]|selfie|photos?|pictures?)\b"),
     (AZIONE, 8, r"\b(?:cancell\w+|elimin\w+|svuot\w+|archivi\w+|delete|borra|supprime)\b.{0,40}\b(?:chat|conversazion\w+|messagg\w+|promemoria|event[oi]|file|appuntament\w+|note|nota|cronologia|sveglia|timer|foto|mail|email|cartella|tutto)\b"),
     (AZIONE, 8, r"\b(?:metti|aggiungi|segna|salva|inserisci|sposta|annota|prenota|add|schedule|put)\w*\b.{0,45}\b(?:calendario|agenda|lista|promemoria|appuntament\w+|note|memoria|registro|diario|calendar|list|spes[ae]|riunione|evento)\b|^segna(?:mi|ti)? (?:che|un[ao']?|\d)"),
     (AZIONE, 6, r"^(?:jack[, ]+)?(?:metti|fai partire|riproduci|play|suona|pon)\b.{0,40}\b(?:musica|canzone|playlist|radio|video|music|song|spotify)\b"),
@@ -249,6 +253,8 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     # --- testo da scrivere
     (TESTO, 8, rf"\b(?:scriv(?:i|imi|ere|imelo|imela|ete|igli|ile)|riscriv\w+|compon\w+|redig\w+|prepara\w*|butta(?:mi)? giu|write|rewrite|draft|escribe\w*|redacta|ecri[st]|redige|schreib\w*)\b.{{0,60}}\b{_COSE_DA_SCRIVERE}\b"),
     (TESTO, 8, r"\b(?:riscriv\w+|riformul\w+|parafras\w+|correggi\w*|correggere|correzione|rendi(?:la|lo|mela|melo|mi)?\b.{0,25}\b(?:piu|meno)|accorcia\w*|allunga\w*|migliora\w*|sistema(?:mi)? (?:questo|questa|il|la) (?:testo|frase|mail|messaggio)|rephrase|reword|proofread|corrige|corriger?|korrigier\w*)\b"),
+    (TESTO, 8, r"\b(?:rendi(?:mi|l[oa]|mel[oa])?|(?:puoi|potresti|riesci a|vorrei) render(?:e|l[oa]|mel[oa]))\b.{0,30}\b(?:(?:in)?formal\w+|professional\w+|gentil\w+|cortes\w+|educat\w+|simpatic\w+|"
+               r"elegant\w+|scorrevol\w+|convincent\w+|semplice|brev\w+)\b"),
     (TESTO, 7, r"\b(?:cosa|che) (?:gli|le|gli|ti|vi)? ?(?:rispond\w+|scriv\w+|posso (?:rispondere|scrivere))\b|\bcome (?:gli |le |lo |la |glielo |gliela )?(?:rispond\w+|scriv(?:o|ere)|dico gentilmente|glielo dico|lo dico|posso (?:dire|dirlo|dirgli|dirle|rispondere|scrivere))\b"),
     (TESTO, 9, r"\bqualcosa da (?:mandare|scrivere|dire|leggere|postare|pubblicare)\b"),
     (TESTO, 7, r"\b(?:aiutami a (?:scriver\w+|risponder\w+|dir\w+)|aiuto a scrivere|parole giuste|due righe|qualche riga|mi serve (?:il|un|una|qualcosa da) (?:messaggio|testo|frase|mandare|scrivere|dire|mail|email|lettera|discorso))\b"),
@@ -266,7 +272,8 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
                r"wie ?viel (?:bleibt|verdiene|zahle|muss ich))\b"),
     # --- decisione
     (DECISIONE, 8, r"\b(?:(?:mi|ci|ti|gli|le|vi)? ?convien\w+|conveniente|vale la pena|ne vale|pro e contro|vantaggi e svantaggi|should i|is it (?:better|worth)|worth it|me conviene|vale la pena|vaut[- ]il|lohnt es sich|soll ich|pros and cons)\b"),
-    (DECISIONE, 7, r"\b(?:cosa (?:scelgo|scegliere|sceglieresti|faresti|prendo|compro|mi consigli)|quale (?:scelgo|scegliere|mi consigli|compro|prendo|prendere|comprare|e meglio|dei due|delle due)|chi (?:scelgo|dei due)|which (?:one|is better)|non so (?:se|quale|cosa scegliere)|indecis\w+|dubbio tra|sono (?:in dubbio|combattut\w))\b"),
+    (DECISIONE, 7, r"\b(?:(?:cosa|che cosa|quale|quali|dove|chi) (?:mi )?(?:scegli|prend|compr|prefer|consigli|far|terr|andr|vivr)(?:er)?(?:est[ie]|iresti)|cosa (?:scelgo|scegliere|prendo|compro|mi consigli)|"
+                   r"quale (?:scelgo|scegliere|mi consigli|compro|prendo|prendere|comprare|e meglio|dei due|delle due)|chi (?:scelgo|dei due)|which (?:one|is better)|non so (?:se|quale|cosa scegliere)|indecis\w+|dubbio tra|sono (?:in dubbio|combattut\w))\b"),
     (DECISIONE, 7, r"\b(?:faccio bene|faccio male|farei bene|dovrei|e giusto (?:che|se)|sto pensando di|pensavo di|(?<!non )vorrei (?:lasciare|mollare|cambiare|licenziarmi)|che (?:dici|ne pensi|ne dici|faresti)|secondo te|tu che faresti|cosa ne pensi)\b"),
     (DECISIONE, 6, r"^(?:e |ma )?(?:meglio|better|mejor|lieber|mieux)\b|\b(?:e|sia|sarebbe) meglio\b|\bmeglio .{2,60} o (?:un[ao']? |il |la |le |i |a |da )?\w+"),
     (DECISIONE, 5, r"^(?:un[ao']? |il |la |l'|i |le |gli )?[\w' ]{2,30}\s(?:o|oppure|vs\.?|or|oder|ou)\s(?:un[ao']? |il |la |l'|i |le |gli )?[\w' ]{2,40}\??$"),
@@ -541,6 +548,41 @@ def _giudizio(messaggio: str, vettore=None) -> tuple[str, float, int]:
     insieme = _logprob([v + peso * punti.get(c, 0) for c, v in zip(CAMPI, _logprob(voti))])
     i = max(range(len(CAMPI)), key=insieme.__getitem__)
     return CAMPI[i], math.exp(insieme[i]), punti.get(CAMPI[i], 0)
+
+
+# «Sì», «ok», «no» dopo «Vuoi procedere?» rispondono a Jack: non sono chiacchiere (22/12/2026: al «si» Jack ha salutato).
+_RE_DICE_SI = re.compile(r"^(?:si+|yes|yep|yeah|sure|oui|ja|claro|sim|certo|certamente|esatto|confermo|procedi|vai|fallo|falla|falli|fai pure|"
+                         r"d'accordo|ok(?:ay)?|va bene|perfetto)(?:[ ,.!]+(?:si+|certo|ok|va bene|vai|avanti|procedi|confermo|fallo|falla|falli|"
+                         r"fai|pure|grazie|jack|per favore|please|subito|adesso|ora|tutt[eio]|esatto|perfetto|voglio|procedere))*[ .!]*$")
+_RE_SI_CHIARO = re.compile(r"^(?:si+|yes|yep|yeah|sure|oui|ja|claro|sim|certo|certamente|confermo|procedi|fall[oaie]|fai pure|vai)\b")
+_RE_DICE_NO = re.compile(r"^(?:no|nope|non|nein|nao)(?:[ ,.!]+(?:no|grazie|jack|lascia (?:stare|perdere)|non (?:farlo|importa|serve)))*[ .!]*$")
+_RE_SI_OFFRE = re.compile(r"\bse (?:vuoi|preferisci|ti va|ti serve)\b|\bconferm\w+|\bdimmi (?:di )?si\b|\bprocedo\b")
+_RE_BLOCCO_IN_FONDO = re.compile(r"\s*```[^`]*```\s*$")
+
+
+def risponde_a_jack(messaggio, risposta) -> str:
+    """«si» o «no» se il messaggio risponde alla domanda con cui Jack ha chiuso (`risposta`, l'ultima di Jack); se no «»."""
+    if not isinstance(messaggio, str) or not isinstance(risposta, str) or len(messaggio) > 60:
+        return ""
+    fine = _RE_BLOCCO_IN_FONDO.sub("", risposta).strip()  # i pulsanti sotto la risposta non contano
+    domanda = fine.rstrip("»”\")*_ ").endswith("?")
+    if not domanda and not _RE_SI_OFFRE.search(_piatto(fine[-200:])):
+        return ""
+    r = _piatto(messaggio)
+    if _RE_DICE_NO.match(r):
+        return "no"
+    # «Ok» e «perfetto» da soli dicono di si' solo a una domanda; dopo «se vuoi…» possono essere un semplice «ho capito».
+    return "si" if _RE_DICE_SI.match(r) and (_RE_SI_CHIARO.match(r) or domanda and "grazie" not in r) else ""
+
+
+def nota_risposta(esito: str, risposta: str) -> str:
+    """Da mettere accanto a un «sì» o a un «no»: a quale domanda risponde. Senza, un modello piccolo salutava."""
+    if not esito:
+        return ""
+    fine = " ".join(_RE_BLOCCO_IN_FONDO.sub("", risposta).split())[-300:]
+    cosa = ("ha risposto di si'. Se chiedevi il permesso di fare una cosa, falla adesso con lo strumento giusto, senza richiederlo; se era "
+            "un'altra domanda, vai avanti da li'" if esito == "si" else "ha risposto di no: non fare quello che proponevi, e dillo in una frase")
+    return f"\n\n[Nota automatica, non dell'utente: non e' un saluto. Avevi chiuso con «{fine}» e l'utente {cosa}.]"
 
 
 def e_un_saluto(messaggio: str) -> bool:
