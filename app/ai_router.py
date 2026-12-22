@@ -450,13 +450,36 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "archivia_chat",
+            "description": (
+                "Chiude (archivia) delle chat dell'utente: «chiudi tutte le chat di Code», «archivia le chat vecchie». "
+                "Spariscono dall'elenco ma restano intere, e si riprendono da Impostazioni > Chat: fallo subito, senza "
+                "chiedere conferma. Per cancellarle per sempre c'e' elimina_chat. Racconta solo l'esito che ti restituisce."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "quali": {"type": "string", "enum": list(elimina_chat.QUALI),
+                              "description": "jack_code = le sessioni di Jack Code («le chat di code»); chat = le chat "
+                                             "normali; tutte = entrambe"},
+                    "cerca": {"type": "string",
+                              "description": "facoltativo: solo le chat col titolo che contiene queste parole"},
+                },
+                "required": ["quali"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "elimina_chat",
             "description": (
                 "Elimina davvero delle chat dell'utente, quando te lo chiede («cancella tutte le chat di Jack Code», "
                 "«elimina le chat sulla Vespa»). In chat compare un pulsante rosso con quante e quali: si eliminano "
                 "solo se l'utente preme «Elimina», e non si recuperano. La chat in cui state parlando, quelle protette "
                 "dal PIN e quelle dove stai ancora rispondendo restano. Usa solo questo strumento per cancellare chat: "
-                "mai il PC o la pagina di Jack aperta sul PC. Racconta solo l'esito che ti restituisce."
+                "mai il PC o la pagina di Jack aperta sul PC. Non chiedere conferma a parole: la chiede il pulsante. Per "
+                "«chiudi le chat» usa archivia_chat. Racconta solo l'esito che ti restituisce."
             ),
             "parameters": {
                 "type": "object",
@@ -1880,7 +1903,8 @@ Jack), Voce, Chat (archiviate, link condivisi), Memoria, Connettori, Team, Notif
 Privacy e sicurezza (PIN, verifica in due passaggi, dispositivi collegati, scaricare i dati, cancellare le
 chat), Piano, Assistenza; chi gestisce Jack vede anche Gestione. Altre sezioni non ci sono: non inventarne.
 Se l'utente ti chiede di cancellare delle chat (anche le sessioni di Jack Code) lo fai tu con elimina_chat: lui
-conferma col pulsante. Non dire mai «lo faccio» o «fatto» senza aver chiamato uno strumento: se nessuno strumento
+conferma col pulsante, quindi non chiederglielo a parole. «Chiudi le chat» vuol dire archiviarle (archivia_chat), mai
+eliminarle. Non dire mai «lo faccio» o «fatto» senza aver chiamato uno strumento: se nessuno strumento
 puo' fare quello che chiede, dillo subito e spiega come puo' farlo lui.
 
 L'app: se la chiudono mentre rispondi, finisci lo stesso e la risposta si ritrova alla riapertura
@@ -2433,6 +2457,7 @@ _STATO_STRUMENTI = {
     "pubblica_app": "Metto l'app online…", "app_online": "Guardo le tue app online…",
     "crea_promemoria": "Creo il promemoria…", "elenca_promemoria": "Guardo i tuoi promemoria…",
     "elimina_promemoria": "Elimino il promemoria…", "elimina_chat": "Preparo le chat da eliminare…",
+    "archivia_chat": "Archivio le chat…",
     "squadra_avvia": "Chiamo la squadra…",
     "avvia_lavoro_in_sottofondo": "Preparo il lavoro in sottofondo…", "lavori_in_sottofondo": "Guardo i lavori in corso…",
     "ferma_lavoro_in_sottofondo": "Fermo il lavoro…",
@@ -3864,9 +3889,19 @@ async def _significato(testo: str):
     return vs[0] if vs else None
 
 
+def _ultima_di_jack(history: list[dict]) -> str:
+    """L'ultimo messaggio della chat, se e' di Jack: quello a cui l'utente sta rispondendo."""
+    ultimo = next((m for m in reversed(history) if m.get("role") in ("user", "assistant") and m.get("content")), {})
+    return ultimo["content"] if ultimo.get("role") == "assistant" and isinstance(ultimo.get("content"), str) else ""
+
+
 async def _capisci_campo(chiesto: str, history: list[dict], allegato: bool, significato) -> tuple[str, int]:
     """(campo, sicurezza) della richiesta, con i messaggi di prima («rendila piu' corta» continua la mail di prima)."""
     prima = [m["content"] for m in history if m.get("role") == "user" and isinstance(m.get("content"), str)][-6:]
+    if prima and campi.risponde_a_jack(chiesto, _ultima_di_jack(history)):
+        # «Sì» dopo «Vuoi procedere?»: si continua la richiesta di prima, senza il modulo delle chiacchiere (sicurezza 1).
+        filo = campi.campo(prima[-1], prima[:-1])[0]
+        return (filo if filo != campi.CHIACCHIERA else campi.DOMANDA), 1
     vettore = None
     if significato is not None and not campi.e_un_saluto(chiesto):
         try:  # di solito e' gia' arrivato; se no si aspetta un attimo, poi bastano le parole
@@ -3996,6 +4031,11 @@ async def chat_completion(
     cerca = da_cercare.cosa_cercare(chiesto, history, adesso_da_lui) if puo_cercare else None
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
     certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
+    # «Sì» alla domanda di Jack, e «chiudi/cancella le chat»: cosa vuol dire lo dice l'app, accanto al messaggio (22/12/2026).
+    sulle_chat = elimina_chat.cosa_vuole(chiesto) if conv_id_corrente and not vocale else ""
+    if isinstance(user_message, str) and modo_code != "piano" and not (_IN_LAVORO.get() or _MANO.get()):
+        di_jack = _ultima_di_jack(history)
+        certi += campi.nota_risposta(campi.risponde_a_jack(chiesto, di_jack), di_jack) + elimina_chat.NOTE.get(sulle_chat, "")
     if vocale and isinstance(user_message, str):
         certi += voce_veloce.nota_lingua(user_message, prefs.get("lingua") or "", history)
     ricerca = _parti_a_cercare(cerca, prefs) if cerca else None
@@ -4003,7 +4043,8 @@ async def chat_completion(
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
     # Per quelle conta solo cio' che gli strumenti fanno in questa risposta; i comandi semplici si fanno subito, qui.
     chieste_pc, gia_provato = frozenset(), ""
-    if (luogo_pc or progetto_codice) and not image_data_url and not video_frames:
+    # «Chiudi le chat di code» parla delle chat di Jack: non e' un programma da chiudere sul PC.
+    if (luogo_pc or progetto_codice) and not image_data_url and not video_frames and not sulle_chat:
         detti = [m for m in history if isinstance(m.get("content"), str)]
         sua = next((m["content"] for m in reversed(detti) if m.get("role") == "user"), "")
         mia = next((m["content"] for m in reversed(detti) if m.get("role") == "assistant"), "")
@@ -4254,7 +4295,7 @@ async def chat_completion(
                           + PROMPT_VOCALE)
     if _IN_LAVORO.get() or _MANO.get() or vocale or not conv_id_corrente:
         # elimina_chat vuole il pulsante di conferma: c'e' solo nella chat scritta.
-        tools_base = [t for t in tools_base if t["function"]["name"] not in (*_STRUMENTI_LAVORI, "elimina_chat")]
+        tools_base = [t for t in tools_base if t["function"]["name"] not in (*_STRUMENTI_LAVORI, "elimina_chat", "archivia_chat")]
     if luogo_pc and not vocale:
         tools_base = [*tools_base, *TOOLS_PC, *TOOLS_SCHERMO, *TOOLS_SISTEMA]
     elif progetto_codice and not vocale:
@@ -4543,7 +4584,8 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bprezz|\bazion[ei]\b|\bborsa\b|bitcoin|cripto|\bcambio\b|\betf\b|quotazion", ("prezzo_finanziario",)),
     (r"\bricorda(ti)? che\b|\bsalva(ti)? che\b|\bdimentica|cosa sai di me|cosa ricordi|\bmemoria\b",
      ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione")),
-    (r"\b(cancell|elimin|togli|svuot)\w*\b.{0,40}\bchat\b", ("elimina_chat",)),
+    (r"\b(cancell|elimin|togli|svuot)\w*\b.{0,40}\b(chat|sessioni)\b", ("elimina_chat",)),
+    (r"\b(chiud|archivi)\w*\b.{0,40}\b(chat|sessioni|conversazioni)\b", ("archivia_chat",)),
     (r"presentazion|\bslide|powerpoint", ("crea_presentazione",)),
     (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocumento\b|foglio di calcolo", ("crea_file",)),
     (r"\bapp\b|\bsito\b|pagina web|\bgioco\b", ("pubblica_app",)),
@@ -5834,7 +5876,7 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
     (r"immagine|immagini|foto|disegno|disegni|video",
      r"genera_immagine|modifica_immagine|genera_video|ricorda_cosa|registra_nel_registro|crea_file|"
      r"crea_presentazione|documento_crea|_media"),
-    (r"chat", r"elimina_chat|team_scrivi"),
+    (r"chat", r"elimina_chat|archivia_chat|team_scrivi"),
     (r"app|sito", r"pubblica_app|app_online|(?:scrivi|modifica)_file(?:_progetto)?"),
     (r"playlist|brano|brani|canzone|canzoni|musica", r"musica"),
     (r"schede|scheda|mazzo|mazzi", r"crea_schede|esito_scheda|ripasso_elimina"),
@@ -6220,7 +6262,7 @@ _MAX_RICEVUTE = 8
 _ESITO_RIUSCITO = re.compile(
     r"^(Mail mandata |Risposta mandata |Bozza (di risposta )?salvata |Mandate [1-9]\d* mail |Creato in |Evento aggiunto |"
     r"Aggiunta in |Fatto: «|Pagina «|Salvato: |Create \d+ schede |Musica ripartita|Sta suonando: |Volume al |"
-    r"Eliminate davvero [1-9]|[A-Z][\w ]{2,30} [\d/-]+ creat[oa] per )")
+    r"Eliminate davvero [1-9]|Archiviate [1-9]|[A-Z][\w ]{2,30} [\d/-]+ creat[oa] per )")
 
 
 def _ricevuta(stato: dict, testo: str, visto: bool = True) -> dict | None:
@@ -7811,6 +7853,37 @@ async def _consenso_connettore(stato: dict, dettagli: dict, sempre_ok: bool) -> 
     return await collegamento_pc.chiedi_consenso(stato["username"], chat, lambda d: _evento("consenso", d), dettagli)
 
 
+async def _archivia_le_chat(stato: dict, argomenti: dict) -> str:
+    """Strumento archivia_chat: «chiudi le chat». Subito, senza pulsante: si riprendono da Impostazioni > Chat."""
+    quali = str(argomenti.get("quali") or "").strip()
+    if quali not in elimina_chat.QUALI:
+        return "Errore: «quali» deve essere jack_code, chat o tutte."
+    if stato.get("modo") == "piano":
+        return "Non fatto: in Pianificazione non si cambia niente."
+    cerca = " ".join(str(argomenti.get("cerca") or "").split())[:80]
+    username = stato["username"]
+    scelte = await asyncio.to_thread(elimina_chat.scegli, username, quali, cerca, stato.get("conv_id") or "", False)
+    restano = []
+    if scelte["questa"]:
+        restano.append("questa chat, in cui state parlando")
+    if scelte["pin"]:
+        restano.append(f"{scelte['pin']} protette dal PIN")
+    if scelte["in_corso"]:
+        restano.append(f"{scelte['in_corso']} dove stai ancora rispondendo")
+    nota = (" Restano aperte: " + "; ".join(restano) + ".") if restano else ""
+    etichetta = elimina_chat.ETICHETTE[quali] + (f" con «{cerca}» nel titolo" if cerca else "")
+    if not scelte["chat"]:
+        return f"Nessuna da archiviare tra le {etichetta}: non e' cambiato niente.{nota}"
+    try:
+        fatte = await asyncio.to_thread(elimina_chat.archivia, username, [c["id"] for c in scelte["chat"]])
+    except storage.ColonnaMancante:
+        return "Non fatto: l'archivio non e' ancora attivo su questo server."
+    if not fatte:
+        return "Non fatto: nessuna chat e' stata archiviata."
+    _evento("chat-eliminate", str(fatte))  # la pagina ricarica l'elenco delle chat
+    return f"Archiviate {fatte} {etichetta}: non sono eliminate, si riprendono da Impostazioni > Chat.{nota}"
+
+
 async def _elimina_le_chat(stato: dict, argomenti: dict) -> str:
     """Strumento elimina_chat: sceglie le chat, le mostra nel pulsante di conferma e le elimina solo dopo «Elimina».
     Prima Jack non aveva modo di farlo e rispondeva «Lo faccio subito.» senza fare niente (21/12)."""
@@ -7911,6 +7984,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         _ricevuta_da_esito(stato, nome, esito_azione)  # solo dopo il si' del servizio (Gmail, Calendar...)
     elif nome == "elimina_chat" and username:
         esito_azione = await _elimina_le_chat(stato, argomenti)
+        risposta(esito_azione)
+        _ricevuta_da_esito(stato, nome, esito_azione)
+    elif nome == "archivia_chat" and username:
+        esito_azione = await _archivia_le_chat(stato, argomenti)
         risposta(esito_azione)
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in _NOMI_PC_TUTTI and (stato.get("luogo_pc") or stato.get("pc_utente")):

@@ -67,7 +67,7 @@ _INTENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
      r"\bbenzina|\bcalorie|\blista\b|\bsegna|\bannota|\bscontrin|\bbollett|€|\beuro\b|\baggiung|\bpassi\b|\bcorso\b|\bcamminat|"
      r"\bbevut|\bfumat|\bcostat|\bkg\b|\bchili\b|dimagr|ingrass",
      ("registra_nel_registro", "leggi_registro", "elimina_dal_registro")),
-    (r"\bchat\b|\bconversazion", ("elimina_chat",)),
+    (r"\bchat\b|\bconversazion|\bsessioni\b", ("elimina_chat", "archivia_chat")),
     (r"presentazion|\bslide|diapositiv|powerpoint|\bpptx?\b", ("crea_presentazione", "crea_file")),
     (r"\bword\b|\bexcel\b|\bpdf\b|\bfile\b|\bdocument|\bfoglio\b|\bcsv\b|\bscaric|\bstamp|\bcurricul|\bcv\b|\bcontratto\b|\bmodulo\b",
      ("crea_file",)),
