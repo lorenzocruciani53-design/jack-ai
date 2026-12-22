@@ -3163,6 +3163,13 @@ def _con_la_forma(messages: list[dict]) -> list[dict]:
     return messages
 
 
+def _senza_la_forma(messages: list[dict]) -> list[dict]:
+    """I messaggi come li ha scritti l'utente. Per capire quali strumenti servono contano le sue parole: quelle della forma («i
+    passaggi del conto», «quanto costa»…) mettevano in mano alle riserve il registro e i promemoria per scrivere una mail."""
+    domanda, stampo = _FORMA.get() or ("", "")
+    return [{**m, "content": domanda} if stampo and m.get("role") == "user" and m.get("content") == domanda + stampo else m for m in messages]
+
+
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
     if tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
@@ -4539,6 +4546,10 @@ _NOTA_POCHI_STRUMENTI = (
     "\n\nIN QUESTO MOMENTO hai solo alcuni dei tuoi strumenti: quelli che sembrano servire a questa richiesta. Se ti "
     "serve uno strumento che non vedi, di' che adesso non riesci a farlo e di riprovare tra poco: non fingere mai di "
     "averlo fatto.")
+# Con «altri_strumenti» gli altri si possono chiedere: la nota di sopra diceva il contrario (22/12/2026).
+_NOTA_ALTRI_STRUMENTI = (
+    "\n\nIN QUESTO MOMENTO vedi solo alcuni dei tuoi strumenti: quelli che sembrano servire a questa richiesta. Se te ne "
+    f"serve un altro chiedilo con «{dieta.ALTRI}», coi nomi del suo elenco, e poi usalo: non fingere mai di averlo fatto.")
 _RE_PAROLA_STRUMENTO = re.compile(r"[a-zà-ÿ0-9]{3,}")
 _PAROLE_CORTE_VUOTE = {
     "che", "per", "una", "uno", "del", "dei", "della", "delle", "con", "non", "come", "anche", "alla", "alle", "sul",
@@ -4565,11 +4576,6 @@ def _testo_utente(messages: list[dict], quanti: int = 2) -> str:
         if isinstance(c, str):
             testi.append(c[:1500])
     return " ".join(testi[-quanti:])
-
-
-def _strumenti_usati(messages: list[dict]) -> set[str]:
-    return {c["function"].get("name") for m in messages if m.get("role") == "assistant"
-            for c in (m.get("tool_calls") or []) if isinstance(c, dict) and isinstance(c.get("function"), dict)}
 
 
 # Le richieste piu' comuni e i loro strumenti: piu' sicuro delle sole parole («foto» non c'e' nella spiegazione di
@@ -4615,12 +4621,19 @@ _SOMIGLIANZA_MINIMA = 0.5
 
 def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
                            quanti: int = STRUMENTI_PER_RISERVE) -> list[dict] | None:
-    """Gli strumenti che servono a questa domanda: quelli gia' usati in questa richiesta, quelli delle richieste
-    comuni (_INTENTI_STRUMENTI), poi i piu' vicini alle parole dell'utente (le parole rare contano di piu': «mail»
-    pesa piu' di «tutte»). Nello stesso ordine di prima. Una chiacchiera non ne riceve nessuno."""
+    """Gli strumenti che servono a questa domanda: quelli gia' usati in questa richiesta o chiesti con «altri_strumenti»,
+    quelli delle richieste comuni (_INTENTI_STRUMENTI), poi i piu' vicini alle parole dell'utente (le parole rare contano
+    di piu': «mail» pesa piu' di «tutte»). Cercare sul web c'e' sempre. Nello stesso ordine di prima. Una chiacchiera non
+    ne riceve nessuno."""
     if not tools or len(tools) <= quanti:
         return tools
-    usati = _strumenti_usati(messages)
+    # Quelli chiesti contano: Jack rispondeva «adesso li hai» e qui si toglievano di nuovo. L'AI li richiedeva fino all'ultimo
+    # giro e poi, senza niente in mano, scriveva la chiamata al posto della risposta (22/12/2026).
+    usati = dieta.gia_in_uso(messages)
+    if "ricerca_web" in usati:
+        usati.add("leggi_pagina_web")
+    elif not dieta.e_un_saluto(messages):
+        usati.add("ricerca_web")
     domanda = _testo_utente(messages)
     usati |= {n for r, nomi in _INTENTI_STRUMENTI if r.search(domanda) for n in nomi}
     ci_sono = {t["function"]["name"] for t in tools}
@@ -4638,7 +4651,8 @@ def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
         if len(scelti) >= quanti or p < _SOMIGLIANZA_MINIMA:
             break
         scelti.add(i)
-    return [t for i, t in enumerate(tools) if i in scelti] or None
+    tolti = [t["function"]["name"] for i, t in enumerate(tools) if i not in scelti]
+    return [dieta.con_anche(t, tolti) if t["function"]["name"] == dieta.ALTRI else t for i, t in enumerate(tools) if i in scelti] or None
 
 
 def _istruzioni_per_riserve(testo: str, tenuti: set[str], tutti: set[str], domanda: str) -> str:
@@ -4686,7 +4700,8 @@ def _istruzioni_per_riserve(testo: str, tenuti: set[str], tutti: set[str], doman
 
 def richiesta_per_riserve(messages: list[dict], tools: list[dict] | None) -> tuple[list[dict], list[dict] | None]:
     """La stessa richiesta, alleggerita per le riserve piccole (vedi sopra). I messaggi veri non si toccano."""
-    scelti = _strumenti_per_riserve(messages, tools)
+    di_lui = _senza_la_forma(messages)
+    scelti = _strumenti_per_riserve(di_lui, tools)
     sistema = messages[0] if messages and messages[0].get("role") == "system" else None
     resto = messages[1:] if sistema else list(messages)
     if len(resto) > _MESSAGGI_PER_RISERVE:
@@ -4698,9 +4713,9 @@ def richiesta_per_riserve(messages: list[dict], tools: list[dict] | None) -> tup
     if sistema and isinstance(sistema.get("content"), str):
         tenuti = {t["function"]["name"] for t in scelti or []}
         tutti = {t["function"]["name"] for t in tools or []}
-        testo = _istruzioni_per_riserve(sistema["content"], tenuti, tutti, _testo_utente(messages, 1))
+        testo = _istruzioni_per_riserve(sistema["content"], tenuti, tutti, _testo_utente(di_lui, 1))
         if tools and len(scelti or []) < len(tools):
-            testo += _NOTA_POCHI_STRUMENTI
+            testo += _NOTA_ALTRI_STRUMENTI if dieta.ALTRI in tenuti else _NOTA_POCHI_STRUMENTI
         sistema = {**sistema, "content": testo}
     return ([sistema] if sistema else []) + resto, scelti
 

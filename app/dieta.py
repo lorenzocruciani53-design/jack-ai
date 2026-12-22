@@ -210,7 +210,7 @@ def _simili(testo: str, tools: list[dict]) -> list[str]:
     return [_nome(tools[i]) for p, i in punti if p >= 0.5]
 
 
-def _gia_in_uso(messages: list[dict]) -> set[str]:
+def gia_in_uso(messages: list[dict]) -> set[str]:
     """Gli strumenti chiamati in questa richiesta, e quelli chiesti con «altri_strumenti»."""
     nomi: set[str] = set()
     for m in messages:
@@ -224,14 +224,23 @@ def _gia_in_uso(messages: list[dict]) -> set[str]:
     return nomi
 
 
+_ELENCO = "che qui non vedi: "
+
+
 def _altri(fuori: list[str]) -> dict:
     return {"type": "function", "function": {
         "name": ALTRI,
-        "description": ("Hai anche questi strumenti, che qui non vedi: " + ", ".join(fuori) + ". Se per la richiesta ne serve uno, chiama "
+        "description": ("Hai anche questi strumenti, " + _ELENCO + ", ".join(fuori) + ". Se per la richiesta ne serve uno, chiama "
                         "questa funzione coi nomi: li hai subito e poi li usi. Non dire mai che non puoi fare una cosa di questo elenco."),
         "parameters": {"type": "object", "properties": {"nomi": {
             "type": "array", "items": {"type": "string"}, "description": "I nomi degli strumenti che ti servono, presi dall'elenco."}},
             "required": ["nomi"]}}}
+
+
+def con_anche(altri: dict, nomi: list[str]) -> dict:
+    """«altri_strumenti» che elenca anche questi: quelli tolti dopo la dieta, per una riserva piccola. Senza, non saprebbe di averli."""
+    f = altri["function"]
+    return {**altri, "function": {**f, "description": f["description"].replace(_ELENCO, _ELENCO + ", ".join(nomi) + ", ", 1)}} if nomi else altri
 
 
 def scegli(messages: list[dict], tools: list[dict]) -> list[dict]:
@@ -240,7 +249,7 @@ def scegli(messages: list[dict], tools: list[dict]) -> list[dict]:
         return tools
     testo = domanda(messages)
     ci_sono = {_nome(t) for t in tools}
-    scelti = (ci_sono & SEMPRE) | (ci_sono & _gia_in_uso(messages)) | per_la_domanda(testo, ci_sono)
+    scelti = (ci_sono & SEMPRE) | (ci_sono & gia_in_uso(messages)) | per_la_domanda(testo, ci_sono)
     for nome in _simili(testo, tools):
         if len(scelti) >= QUANTI:
             break
@@ -292,12 +301,12 @@ def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = Fa
     scelti = [] if saluto else scegli(messages, tools)
     tutti, tenuti, parole = {_nome(t) for t in tools}, {_nome(t) for t in scelti}, domanda(messages)
     testo = istruzioni(messages[0]["content"], parole, tenuti, tutti, su_jack, saluto,
-                       _gia_in_uso(messages) | per_la_domanda(parole, tutti))
+                       gia_in_uso(messages) | per_la_domanda(parole, tutti))
     return [{**messages[0], "content": testo}, *messages[1:]], scelti or None
 
 
 def dai_altri(argomenti: dict, tools: list[dict]) -> str:
-    """La risposta di «altri_strumenti»: cosa fanno quelli chiesti. Al passo dopo ci sono davvero (_gia_in_uso)."""
+    """La risposta di «altri_strumenti»: cosa fanno quelli chiesti. Al passo dopo ci sono davvero (gia_in_uso)."""
     valori = argomenti.values() if isinstance(argomenti, dict) else [argomenti]
     grezzo = " ".join(str(x) for v in valori for x in (v if isinstance(v, (list, tuple)) else [v]))
     per_nome = {_nome(t): t for t in tools}
