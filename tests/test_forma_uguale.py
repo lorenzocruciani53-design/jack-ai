@@ -115,6 +115,15 @@ ver(all(formato.uniforma(t) == t for t in python.values()), "una seconda passata
 from app import voce
 letto = voce.testo_parlabile("Ecco:\n\n```testo\nOggetto: Ferie\nGentile Mario.\n```\n\n```python\nx = 1\n```\n\n```suggerimenti\n- Altro?\n```")
 ver("Gentile Mario" in letto and "x = 1" not in letto and "Altro?" not in letto and letto.count("codice") == 1, "la voce legge la mail pronta, non il codice ne' le proposte", letto)
+for nome, scritto, detto in (
+        ("una mail rimasta aperta", "Ecco.\n\n```testo\nOggetto: Ferie\nGentile Mario,", "Ecco. Oggetto: Ferie Gentile Mario,"),
+        ("la fine di una mail cominciata prima", "Saluti, Anna\n```\n\nLa mando?", "Saluti, Anna La mando?"),
+        ("un codice rimasto aperto", "Prova:\n\n```python\nprint(1)", "Prova: (ti ho scritto del codice in chat)"),
+        ("un comando senza linguaggio", "Scrivi:\n\n```\nnpm install\n```\n\nPoi riavvia.", "Scrivi: (ti ho scritto del codice in chat) Poi riavvia."),
+        ("il codice in mezzo a una riga", "Scrivi ```npm install``` e riavvia.", "Scrivi (ti ho scritto del codice in chat) e riavvia."),
+        ("una scelta", "Dimmi tu.\n\n```scelta\nMare o monti?\n- Mare\n- Monti\n```", "Dimmi tu. Mare o monti? Mare, Monti."),
+        ("un quiz, che non e' codice", "Prova tu.\n\n```quiz\nCapitale?\n- [x] Parigi\n- [ ] Lione\n```\n\nForza!", "Prova tu. (il quiz è in chat) Forza!")):
+    ver(voce.testo_parlabile(scritto) == detto, f"la voce legge bene: {nome}", voce.testo_parlabile(scritto))
 enorme = "Una frase con **parole** e \\(x\\) e basta.\n\n- voce\n" * 4000
 import time
 inizio = time.perf_counter()

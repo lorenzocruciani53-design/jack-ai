@@ -96,12 +96,31 @@ class VoceError(Exception):
     pass
 
 
+# Un riquadro della risposta (```tipo … ```), anche rimasto aperto: la voce puo' ricevere il testo a pezzi.
+_RIQUADRO = re.compile(r"^[ \t]*```[ \t]*([\w+#.-]*)[^\n`]*\n(.*?)(^[ \t]*```[ \t]*$|\Z)", re.S | re.M)
+
+
+def _leggi_riquadro(m: re.Match) -> str:
+    """Una mail o una traduzione pronta si legge, una scelta con le sue opzioni, le proposte sotto la risposta no; un quiz e il
+    codice si nominano soltanto. I tipi sono quelli di static/interattivi.js."""
+    tipo, dentro, chiuso = m[1].lower(), m[2], m[3]
+    if tipo == "testo" or (not tipo and not chiuso):  # senza tipo e aperto: la fine di un riquadro cominciato nel pezzo prima
+        return dentro
+    if tipo in ("suggerimento", "suggerimenti", "seguito"):
+        return " "
+    if tipo in ("quiz", "questionario"):
+        return " (il quiz è in chat) "
+    if tipo in ("scelta", "scelte", "opzioni"):
+        righe = [r.strip() for r in dentro.splitlines() if r.strip()]
+        opzioni = ", ".join(r.lstrip("-• ") for r in righe if r[0] in "-•")
+        return " " + " ".join([*(r for r in righe if r[0] not in "-•"), opzioni + "."]) + " "
+    return " (ti ho scritto del codice in chat) "
+
+
 def testo_parlabile(testo: str) -> str:
     """Toglie dal testo quello che non ha senso leggere: codice, link, markdown, media."""
-    # Una mail o una traduzione pronta (blocco ```testo) si legge; le proposte sotto la risposta no; il codice si nomina.
-    t = re.sub(r"^[ \t]*```testo[ \t]*\n(.*?)^[ \t]*```[ \t]*$", r"\1", testo or "", flags=re.S | re.M)
-    t = re.sub(r"^[ \t]*```suggeriment\w*[ \t]*\n.*?(?:^[ \t]*```[ \t]*$|\Z)", " ", t, flags=re.S | re.M)
-    t = re.sub(r"```.*?```", " (ti ho scritto del codice in chat) ", t, flags=re.S)
+    t = _RIQUADRO.sub(_leggi_riquadro, testo or "")
+    t = re.sub(r"```[^\n]*?```", " (ti ho scritto del codice in chat) ", t)
     t = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", t)
     t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
     t = re.sub(r"https?://\S+", " ", t)
