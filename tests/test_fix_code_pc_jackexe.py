@@ -681,7 +681,7 @@ try:
         "build Mac: versioni fissate dove si puo' (non quelle che dipendono dal tipo di Mac)")
     ver("tag_name: jack-mac" in m and "cp Jack-Mac-Intel.zip Jack-Mac-Apple.zip" in m and "macos-14" not in m.replace("La 14 GitHub", "")
         and "versione-${{ matrix.nome }}.txt" in m, "build Mac: il resto e' com'era")
-    ver(a.index("name: Compila APK") < a.index("zipfile.ZipFile(\"mobile/Jack.apk\")") < a.index("softprops/action-gh-release@")
+    ver(a.index("name: Compila APK") < a.index("with zipfile.ZipFile(nome) as z:") < a.index("softprops/action-gh-release@")
         and "AndroidManifest.xml" in a and "testzip" in a, "build Android: l'APK si controlla prima di pubblicarlo")
     try:
         import yaml

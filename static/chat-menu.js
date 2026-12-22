@@ -960,7 +960,7 @@ function menuConv(conv, spanTitolo, x, y) {
   ];
   // Una finestra sopra la pagina (finestre.js). Le chat col PIN restano solo nell'area protetta.
   if (window.JackFinestre && !conv.protetta && !conv.locked && !chatDiCodice(conv)) {
-    voci.unshift({ testo: "Apri in una finestra", icona: IC.finestra, azione: () => { if (isMobile()) chiudiSidebar(); window.JackFinestre.apri(conv); } });
+    voci.unshift({ testo: "Apri in una finestra", icona: IC.finestra, azione: () => window.JackFinestre.apri(conv) });
   }
   // In Jack Code niente blocco col PIN e niente «Sposta»: una sessione resta dove sono i suoi file.
   if (APP_CODE) voci.splice(2, 2);

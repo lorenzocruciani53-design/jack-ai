@@ -74,7 +74,8 @@ const progettiAperti = new Set(JSON.parse(localStorage.getItem("jack_progetti_ap
 const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
 // Questa chat sta gia' in una finestra sopra la pagina (finestre.js)? Aprendo Jack, sotto se ne mostra un'altra.
 const chatInFinestra = (id) => {
-  if (document.documentElement.classList.contains("finestra")) return false;
+  const dove = document.documentElement.classList;
+  if (dove.contains("finestra") || !dove.contains("computer")) return false; // su telefoni e tablet le finestre non ci sono
   try { return JSON.parse(sessionStorage.getItem("jack-finestre") || "[]").some((f) => f.id === id); } catch { return false; }
 };
 

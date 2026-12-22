@@ -445,7 +445,6 @@ if ("serviceWorker" in navigator) {
     { aperto: () => visibile("overlay-cerca"), chiudi: () => chiudiCerca() },
     { aperto: () => visibile("pagina-progetti") && !(isMobile() && !perId("sidebar").classList.contains("chiusa")), chiudi: () => indietroProgetti() },
     { aperto: () => isMobile() && !perId("sidebar").classList.contains("chiusa"), chiudi: () => chiudiSidebar() },
-    { aperto: () => !!window.JackFinestre?.foglioAperto(), chiudi: () => window.JackFinestre.riduciFoglio() }, // finestre.js
   ];
   let guardia = false; // abbiamo aggiunto un passo alla cronologia da "consumare" con Indietro
   let tornando = false;
@@ -487,9 +486,6 @@ if ("serviceWorker" in navigator) {
   for (const id of ["overlay-media", "menu-piu", "menu-permessi", "overlay-cerca", "sidebar", "overlay-decidi", "overlay-pin", "overlay-progetto", "pagina-progetti"]) {
     if (perId(id)) osserva.observe(perId(id), { attributes: true, attributeFilter: ["hidden", "class"] });
   }
-  addEventListener("load", () => { // le finestre delle chat (finestre.js) nascono dopo
-    if (perId("finestre")) osserva.observe(perId("finestre"), { attributes: true, attributeFilter: ["class"] });
-  }, { once: true });
   // La scheda dei lavori (lavori.js) nasce dopo: la si osserva appena c'e'.
   const scheda = document.querySelector(".lavori-scheda");
   if (scheda) osserva.observe(scheda, { attributes: true, attributeFilter: ["hidden"] });

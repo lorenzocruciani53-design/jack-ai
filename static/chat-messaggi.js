@@ -182,10 +182,7 @@ async function apriDaElenco(conv) {
     await chiediPin();
     return;
   }
-  if (window.JackFinestre?.vaiA(conv.id)) { // sta in una finestra: viene avanti quella
-    if (isMobile()) chiudiSidebar();
-    return;
-  }
+  if (window.JackFinestre?.vaiA(conv.id)) return; // sta in una finestra: viene avanti quella
   await apriConversazione(conv.id);
 }
 

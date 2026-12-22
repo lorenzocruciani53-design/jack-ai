@@ -38,7 +38,11 @@ for nome in re.findall(r"madre\.(\w+)\(", fin):
     chk(f"la pagina principale sa rispondere a «{nome}»", re.search(rf"^\s+{nome}(?::|\()", fin, re.M))
 chk("un indirizzo per chat non riempie la cache del telefono", '!url.searchParams.has("finestra")' in sw)
 chk("i promemoria li mostra solo la pagina principale", re.search(r'async function controllaPromemoria\(\) \{\s+if \(document\.documentElement\.classList\.contains\("finestra"\)\) return;', avvio))
-chk("Indietro sul telefono riduce la finestra", "window.JackFinestre.riduciFoglio()" in avvio)
+# «La multi scheda si apre solo sul PC» (22/12/2026): su telefoni e tablet niente pulsante, voce di menu o linguette.
+chk("solo sul computer", 'document.documentElement.classList.contains("computer") && !document.body.classList.contains("app-code")) fuori()' in fin
+    and "JackFinestre" not in avvio and "TELEFONO" not in fin and '!dove.contains("computer")' in leggi("static/chat-base.js"))
+chk("la voce di menu e il Ctrl+clic ci sono solo se ci sono le finestre", menu.count("window.JackFinestre") == 4 and "if (window.JackFinestre &&" in menu)
+chk("affiancate: la pagina sotto si stringe e si legge anche lei", "area.style.marginRight" in fin and 'x >= z.x + z.l - 28 ? "dx"' in fin)
 chk("le chat col PIN restano nell'area protetta", re.search(r"window\.JackFinestre && !conv\.protetta && !conv\.locked", menu)
     and "c.locked || c.protetta || c.nascosta" in fin)
 

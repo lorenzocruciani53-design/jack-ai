@@ -1,4 +1,4 @@
-/* Piu' chat in finestre sovrapposte (finestre.js) */
+/* Piu' chat in finestre sovrapposte o affiancate, solo sul computer (finestre.js) */
 
 /* --- La pagina principale --- */
 #finestre { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
@@ -6,6 +6,10 @@
   position: absolute; display: flex; flex-direction: column; overflow: visible; pointer-events: auto; border: 1px solid var(--bordo-forte); border-radius: 16px;
   background: var(--bg); color: var(--testo); box-shadow: 0 10px 30px rgb(0 0 0 / 0.16); transition: box-shadow 0.2s, border-color 0.2s;
 }
+/* Il menu che compare passando sul bordo sinistro (o aperto in una finestra stretta del browser) sta sopra le finestre. */
+.sidebar.chiusa.anteprima { z-index: 80; }
+#zona-hover { z-index: 75; }
+@media (max-width: 760px) { #sidebar:not(.chiusa) { z-index: 80; } #overlay-sidebar { z-index: 79; } }
 .jf[hidden] { display: flex !important; visibility: hidden; pointer-events: none; } /* mai display:none: la chat dentro perderebbe il punto */
 .jf.jf-davanti { box-shadow: 0 18px 56px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.12); }
 .jf-barra {
@@ -53,7 +57,6 @@
 .jf-linguetta.jf-lavora i, .jf-linguetta.jf-risposta i { display: block; }
 .jf-linguetta.jf-risposta { font-weight: 600; }
 @media (hover: hover) { .jf-linguetta:hover { background: var(--bg-tenue); } }
-@media (pointer: coarse) { .jf-linguetta { min-height: 40px; } }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-animazioni="off"]) .jf-linguetta.jf-lavora i { animation: jf-respira 1.2s ease-in-out infinite; }
 }
@@ -64,20 +67,24 @@
 #btn-nuova-finestra { width: 34px; height: 34px; }
 #btn-nuova-finestra .icona { width: 16px; height: 16px; }
 
-/* Telefono: un foglio sopra la chat, che resta visibile in alto. */
-@media (max-width: 760px) {
-  .jf {
-    left: 0 !important; right: 0; top: calc(var(--jf-sopra, 0px) + 58px + env(safe-area-inset-top)) !important; bottom: var(--jf-sotto, 0px);
-    width: auto !important; height: auto !important; border-width: 1px 0 0; border-radius: 20px 20px 0 0;
-  }
-  .jf-barra { position: relative; height: 54px; padding: 8px 6px 0 18px; border-radius: 20px 20px 0 0; }
-  .jf-barra::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 4px; background: var(--bordo-forte); }
-  .jf-tasto { width: 40px; height: 40px; }
-  .jf-telaio { border-radius: 0; }
-  .jf-bordo { display: none; }
-  #finestre::before { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 0.35); opacity: 0; transition: opacity 0.25s; }
-  #finestre.jf-foglio::before { opacity: 1; }
+/* Affiancata o a pagina piena: a filo coi bordi, senza ombra; resta solo la linea in mezzo, che si trascina. */
+.jf.jf-attaccata { border-width: 0; border-radius: 0; box-shadow: none; }
+.jf.jf-attaccata .jf-barra, .jf.jf-attaccata .jf-telaio { border-radius: 0; }
+.jf[data-lato="dx"] { border-left-width: 1px; }
+.jf[data-lato="sx"] { border-right-width: 1px; }
+.jf-attaccata .jf-bordo { display: none; }
+.jf[data-lato="dx"] .jf-w, .jf[data-lato="sx"] .jf-e { display: block; top: 0; bottom: 0; width: 11px; cursor: col-resize; }
+.jf[data-lato="dx"] .jf-w::after, .jf[data-lato="sx"] .jf-e::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 3px; border-radius: 3px; background: var(--accento); opacity: 0; transition: opacity 0.15s; }
+.jf-attaccata .jf-bordo:hover::after, .jf-in-mano .jf-attaccata .jf-bordo:active::after { opacity: 0.8; }
+.jf-tasto[aria-pressed="true"] { color: var(--accento); }
+
+/* Dove andra' a mettersi la finestra che stai trascinando. */
+.jf-anteprima {
+  position: absolute; z-index: 0; box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--accento) 60%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--accento) 13%, transparent);
+  opacity: 0; transition: opacity 0.15s;
 }
+.jf-anteprima.jf-si-vede { opacity: 1; transition: opacity 0.15s, left 0.18s, top 0.18s, width 0.18s, height 0.18s; }
+@media (prefers-reduced-motion: reduce) { .jf-anteprima.jf-si-vede { transition: none; } }
 
 /* --- Dentro la finestra: solo la chat e la barra --- */
 html.finestra :is(#sidebar, #overlay-sidebar, #zona-hover, #apertura, .area-principale > header, #btn-voce, .avviso-ia) { display: none !important; }
