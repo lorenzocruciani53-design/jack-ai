@@ -163,15 +163,15 @@ def coi_numeri(domanda: str) -> bool:
     """Nella domanda ci sono almeno due quantita' da confrontare («1.450 euro a 5 minuti o 1.600 a 50 minuti»). L'unita' spesso si dice
     una volta sola («1.500 euro o 900 part time»): vale anche un numero nudo dello stesso ordine di grandezza."""
     testo = (domanda or "")[:1500]
-    con_unita = _NUMERO_CON_UNITA.findall(testo)
+    con_unita = list(_NUMERO_CON_UNITA.finditer(testo))
     if len(con_unita) != 1:
         return len(con_unita) >= 2
 
-    def vale(n: str) -> float:
-        return float("0" + re.sub(r"[^\d,]", "", n).replace(",", ".", 1).split(",")[0])
-    quanto = vale(re.search(r"\d[\d.,]*", con_unita[0])[0].rstrip(".,"))
-    nudi = [vale(m[0]) for m in _NUMERO_NUDO.finditer(testo) if m[0].replace(".", "") not in con_unita[0].replace(".", "") and not re.fullmatch(r"(?:19|20)\d\d", m[0])]
-    return any(quanto / 10 < n < quanto * 10 for n in nudi)
+    def vale(n: str) -> float:  # «1.500» sono millecinquecento, «12.50» dodici e mezzo
+        return float(re.match(r"\d+(?:\.\d+)?", re.sub(r"\.(?=\d{3}(?!\d))", "", n).replace(",", "."))[0])
+    m = con_unita[0]
+    quanto, resto = vale(re.search(r"\d[\d.,]*", m[0])[0]), testo[:m.start()] + " " + testo[m.end():]
+    return any(quanto / 10 < vale(n[0]) < quanto * 10 for n in _NUMERO_NUDO.finditer(resto) if not re.fullmatch(r"(?:19|20)\d\d", n[0]))
 
 
 _STILE = {"breve": "\nL'utente vuole risposte brevi: tieni questa forma ma dimezza le parti e i punti.",

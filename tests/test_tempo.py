@@ -121,7 +121,8 @@ chk("nei conti il risultato si scrive dopo i passaggi", conti.index("passaggi nu
 chk("con i numeri nella domanda la scelta viene dopo i conti", numeri.index("## I conti") < numeri.index("la scelta che esce dai conti") and "## I conti" not in formato.stampo(campi.DECISIONE, 2), numeri)
 chk("quando ci sono numeri da confrontare", formato.coi_numeri("Mi conviene un abbonamento da 39 euro al mese o pagare 7 euro a ingresso?")
     and formato.coi_numeri("affitto a 700 € in centro o 520 € a 40 minuti di treno?") and not formato.coi_numeri("meglio l'iPhone 17 o il Galaxy S26?") and not formato.coi_numeri("cambio lavoro?"))
-chk("l'unita' detta una volta sola basta", all(map(formato.coi_numeri, ("due stanze: una costa 350 euro, l'altra 420 ma ha il balcone", "1500 euro full time o 900 part time?", "meglio 2,50 € l'una o 6 per tre?")))
+chk("l'unita' detta una volta sola basta", all(map(formato.coi_numeri, ("due stanze: una costa 350 euro, l'altra 420 ma ha il balcone", "1500 euro full time o 900 part time?", "1.500 euro full time o 500 part time?", "meglio 2,50 € l'una o 6 per tre?",
+                                                                                 "12.50 euro al chilo o 9 al mercato?")))
     and not any(map(formato.coi_numeri, ("mi conviene l'iPhone 17 a 900 euro?", "compro casa nel 2027 con 30000 euro da parte?", "affitto a 600 euro, faccio bene?", ""))))
 chk("la dose di una medicina solo se la chiede", "si nomina senza dose" in formato.STAMPI[campi.DELICATO])
 chk("la regola vale anche senza modulo", "mai scriverlo prima di averlo calcolato" in formato.istruzioni(False) and formato.istruzioni(True) == "")
