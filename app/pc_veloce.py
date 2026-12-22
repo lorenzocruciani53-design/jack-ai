@@ -196,8 +196,8 @@ def scegli_chat(testo: str, a: str) -> tuple[dict | None, list[str]]:
     voluto = piano(a)
     viste: dict[str, dict] = {}
     for numero, riga in _RIGHE.findall(testo or ""):
-        m = whatsapp_vista._CHAT.match(" ".join(riga.split()))
-        nome = m.group(3).strip() if m else " ".join(riga.split())  # senza ora: un contatto con cui non c'e' ancora una chat
+        pezzi = whatsapp_vista.spezza(riga)
+        nome = pezzi[2] if pezzi else " ".join(riga.split())  # senza ora: un contatto con cui non c'e' ancora una chat
         if piano(nome) and piano(nome) not in viste:
             viste[piano(nome)] = {"numero": int(numero), "riga": riga, "nome": nome}
     if voluto in viste:

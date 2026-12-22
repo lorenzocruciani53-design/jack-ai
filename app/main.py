@@ -565,6 +565,13 @@ async def _ciclo_resta_acceso() -> None:
         return
     if ambiente_prova.attivo():  # il Jack di prova si addormenta: le 750 ore gratuite del mese sono per tutto l'account
         return
+    # Un server senza nessuna AI non risponde a nessuno: e' uno dimenticato. Il 22/12/2026 ce n'era uno (jack-ai-hxsi, il
+    # primo di tutti) che si toccava da solo giorno e notte: con le sue ore quelle del mese finivano il 29, e Render
+    # allora spegne anche il Jack vero.
+    from . import provider_ai
+
+    if not (provider_ai.provider_configurati() or config.ANTHROPIC_API_KEY):
+        return
 
     while True:
         await asyncio.sleep(_INTERVALLO_SVEGLIA)

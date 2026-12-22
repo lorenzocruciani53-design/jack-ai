@@ -45,7 +45,7 @@ chk("l'ultimo e' mio: nessuna risposta", "l'ha scritto l'utente (01:30): «vieni
 n = V.nota(elenco("3 messaggi non letti Neroni 01:01 domani sciopero", "1 messaggio non letto gruppo Calcetto 21:40 Nico :  il cane", "Mamma Ieri Hai mangiato?", letti="Da leggere 2"), "quanti non letti ho?")
 chk("non letti: da chi e quanti in tutto", "Neroni 3, Calcetto 1 (gruppo). In tutto 4 in 2 chat" in n, n)
 n = V.nota(elenco("Neroni 01:01 ciao", "Mamma Ieri Hai mangiato?", letti="Da leggere 2"), "ho messaggi non letti da Mamma?")
-chk("«Da leggere 2» senza vederli: si clicca, non si indovina", "conta le CHAT" in n and "clicca «Da leggere 2»" in n and "«Hai mangiato?» [gia' letto]" in n, n)
+chk("«Da leggere 2» senza vederli: si clicca, non si indovina", "conta le CHAT" in n and "clicca «Da leggere 2»" in n and "«Hai mangiato?» [gia' letto: qui nessun messaggio non letto]" in n, n)
 chk("nessun non letto", "nessuna chat ha messaggi non letti" in V.nota(elenco("Mamma Ieri ciao"), "non letti?"))
 c = V.vista(elenco("Calcetto 21:00 Marco Rossi :  la nonna ha fatto le lasagne Chat silenziata")).chat[0]
 chk("nei gruppi: chi l'ha scritto, senza le scritte di WhatsApp", (c.autore, c.testo, c.gruppo) == ("Marco Rossi", "la nonna ha fatto le lasagne", True), c)
@@ -53,6 +53,24 @@ chk("una chat normale con i due punti nel testo non e' un gruppo", V.vista(elenc
 chk("riga tagliata: lo dice", "TAGLIATO" in V.nota(elenco(("Calcetto 21:00 Marco Rossi :  " + "x" * 80)[:80], aperta="Calcetto"), ""))
 chk("«messaggi» non e' la chat «Messaggi»", "«Messaggi»" not in V.nota(elenco("Messaggi Ieri Tu : prova"), "ho messaggi nuovi?")
     and "«Messaggi»" in V.nota(elenco("Messaggi Ieri Tu : prova"), "leggi nel gruppo Messaggi"))
+n = V.nota(elenco("3 messaggi non letti gruppo Calcetto 21:00 Marco Rossi :  il volo atterra alle 18:40"), "nel gruppo Calcetto cosa ha scritto Nico?")
+chk("nei gruppi si vede solo l'ultimo: dice dove guardare per gli altri", "anche di altre persone, apri la chat e guarda lo schermo con pc_guarda_schermo" in n, n)
+chk("tre non letti, uno si vede: dice dove sono gli altri", "pc_guarda_schermo" in V.nota(elenco("3 messaggi non letti Mamma 10:00 Hai mangiato?"), "leggimi cosa mi ha scritto Mamma"))
+for chiesto, riga in (("cosa mi ha scritto Mamma?", "1 messaggio non letto Mamma 10:00 Hai mangiato?"), ("scrivi nel gruppo Calcetto «ci sono»", "Calcetto 21:10 Tu : ci sono"),
+                      ("ho messaggi non letti da Mamma?", "2 messaggi non letti Mamma 10:00 Hai mangiato?")):
+    chk("quando l'ultimo basta non manda a guardare lo schermo: " + chiesto, "pc_guarda_schermo" not in V.nota(elenco(riga), chiesto), V.nota(elenco(riga), chiesto))
+chk("«non letti da Mamma?» e sono letti: lo dice chiaro", "«Hai mangiato?» [gia' letto: qui nessun messaggio non letto]" in V.nota(elenco("Mamma Ieri Hai mangiato?"), "ho messaggi non letti da Mamma?"))
+c = V.vista(elenco("Calcetto giovedì 21:10 Luca :  ci siete?", "Palestra lunedì Ieri Tu : arrivo")).chat
+chk("il giorno nel nome del gruppo non e' l'ora", [(x.nome, x.ora, x.autore, x.testo, x.mio) for x in c]
+    == [("Calcetto giovedì", "21:10", "Luca", "ci siete?", False), ("Palestra lunedì", "Ieri", "", "arrivo", True)], c)
+c = V.vista(elenco("Mamma Ieri alle 18:30 dal dentista : ricordati")).chat[0]
+chk("un'ora dentro il messaggio non cambia il nome", (c.nome, c.ora) == ("Mamma", "Ieri"), c)
+n = V.nota(elenco("Marco Rossi 21:00 arrivo tra poco", "Marco Bianchi Ieri ok"), "cosa mi ha scritto marco?")
+chk("«Marco» e in rubrica ce ne sono due: li dice tutti, col nome intero", all(x in n for x in ("nessuna chat si chiama solo «Marco»", "«Marco Rossi»", "«Marco Bianchi»", "di' il nome intero")), n)
+n = V.nota(elenco("Mamma di Giulia 10:00 la festa e' alle 5"), "cosa mi ha risposto mamma?")
+chk("«Mamma di Giulia» non passa per Mamma", "Se non sei sicuro che sia la persona giusta cerca il nome" in n and "questa E' la risposta" not in n, n)
+chk("se Mamma c'e', l'altra non si nomina", "Giulia" not in V.nota(elenco("Mamma di Giulia 10:00 festa", "Mamma 09:00 ciao"), "cosa dice mamma?"))
+chk("«gli ho scritto» non e' la chat «Gli amici del mare»", "amici" not in V.nota(elenco("Gli amici del mare 10:00 Luca :  andiamo?"), "cosa gli ho scritto?"))
 chk("fuori da WhatsApp niente nota", V.nota("Finestra «Documento - Word».\n1. riga: Nonna 01:32 Foto", "Nonna") == "" and V.nota("", "") == "")
 chk("il PC manda le righe intere (200 lettere)", "y" * 150 in elementi._riga(1, {"t": "DataItem", "n": "y" * 150, "p": False}))
 

@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, dispositivi, due_passaggi, email_sender, email_temporanee, inviti, piani, preferenze, tentativi, users
+from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, dispositivi, due_passaggi, email_sender, email_temporanee, inviti, piani, preferenze, team, tentativi, users
 from .rotte_legale import VERSIONE_LEGALE
 from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, versiona_asset
 
@@ -42,6 +42,8 @@ _AVVISI_OK = {
 _ATTESA_CODICE = "jack_attesa"  # cookie firmato: password (o Google/Apple) giusta, manca il codice
 # impronta dell'indirizzo (mai l'indirizzo: web_comune.impronta_indirizzo) -> orari delle registrazioni dell'ultima ora
 _REGISTRAZIONI = tentativi.Registro("registrazioni", tenuta=3600)
+ISCRIZIONI_PER_RETE = 5  # in un'ora dalla stessa rete
+INVITATI_PER_RETE = 40   # ...e oltre quelle, chi e' stato invitato in un Team (vedi _invitato_in_un_team)
 _ULTIMO_INVIO: dict[str, float] = {}  # email -> ultimo link mandato (uno al minuto)
 _MODI_ACCESSO = ("accedi", "registrati", "codice", "inviata", "confermare", "dimenticata", "nuova-password")
 
@@ -232,6 +234,22 @@ def _avvisa_accesso(request: Request, username: str) -> None:
                                                 accesso_esterno.indirizzo_base(request)))
 
 
+async def _invitato_in_un_team(rete: str, email: str) -> bool:
+    """Un ufficio esce su internet con un indirizzo solo: finite le cinque iscrizioni dell'ora, la sesta persona del Team
+    restava fuori. Chi ha un invito che lo aspetta (lo manda chi gestisce il Team, venti al giorno al massimo) si iscrive
+    lo stesso. Le domande hanno un conto loro, che cresce anche coi no: se no da qui si proverebbe un'email dopo l'altra
+    per scoprire chi e' stato invitato."""
+    chiave = f"{rete}|team"
+    if len(tentativi.recenti(_REGISTRAZIONI, chiave, 3600)) >= INVITATI_PER_RETE:
+        return False
+    tentativi.aggiungi(_REGISTRAZIONI, chiave)
+    try:
+        return await asyncio.to_thread(team.ha_invito, email)
+    except Exception as exc:  # noqa: BLE001 - archivio irraggiungibile: vale il limite di tutti
+        print(f"[accesso] invito del Team non controllato: {exc!r}", flush=True)
+        return False
+
+
 @router.post("/registrati")
 async def registrati(request: Request, email: str = Form(...), password: str = Form(...), accetto: str = Form("")):
     email = email.strip().lower()
@@ -241,7 +259,7 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
     ip = _indirizzo_client(request)
     adesso = time.time()
     recenti = tentativi.recenti(_REGISTRAZIONI, ip, 3600)
-    if len(recenti) >= 5:
+    if len(recenti) >= ISCRIZIONI_PER_RETE and not await _invitato_in_un_team(ip, email):
         return _pagina_accesso("registrati", "Troppe registrazioni da questa rete: riprova tra un'ora.", email, stato=429)
     if not users.email_valida(email):
         return _pagina_accesso("registrati", "Scrivi un'email valida, per esempio nome@esempio.it.", email, stato=400)

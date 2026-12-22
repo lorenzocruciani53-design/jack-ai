@@ -68,19 +68,24 @@ def firma(apk: bytes, cartella: Path) -> bytes:
     return (cartella / "Jack.apk").read_bytes()
 
 
-def pubblica(firmata: bytes, versione: str, cartella: Path) -> None:
-    """Un commit da solo (senza storia) con l'app firmata, sul suo ramo: la storia di main non cresce."""
+def spingi(ramo: str, files: dict[str, Path], testo: str, cartella: Path) -> str:
+    """Un commit da solo (senza storia) con questi file, sul suo ramo: la storia di main non cresce."""
     indice = {"GIT_INDEX_FILE": str(cartella / "indice")}
-    (cartella / "Jack.apk").write_bytes(firmata)
-    (cartella / "versione-android.json").write_text(versione, encoding="utf-8")
-    for nome, file in ((FLUSSO, RADICE / FLUSSO), ("Jack.apk", cartella / "Jack.apk"),
-                       ("versione-android.json", cartella / "versione-android.json")):
+    for nome, file in files.items():
         oggetto = git("hash-object", "-w", "--no-filters", str(file))
         git("update-index", "--add", "--cacheinfo", f"100644,{oggetto},{nome}", **indice)
-    albero = git("write-tree", **indice)
-    commit = git("commit-tree", albero, "-m", f"App Android firmata ({json.loads(versione)['versione']})")
-    git("push", "origin", f"+{commit}:refs/heads/{RAMO}")
-    print(f"Spinta sul ramo {RAMO}: {commit[:12]}. GitHub controlla la firma e la pubblica.")
+    commit = git("commit-tree", git("write-tree", **indice), "-m", testo)
+    git("push", "origin", f"+{commit}:refs/heads/{ramo}")
+    return commit[:12]
+
+
+def pubblica(firmata: bytes, versione: str, cartella: Path) -> None:
+    (cartella / "Jack.apk").write_bytes(firmata)
+    (cartella / "versione-android.json").write_text(versione, encoding="utf-8")
+    commit = spingi(RAMO, {FLUSSO: RADICE / FLUSSO, "Jack.apk": cartella / "Jack.apk",
+                           "versione-android.json": cartella / "versione-android.json"},
+                    f"App Android firmata ({json.loads(versione)['versione']})", cartella)
+    print(f"Spinta sul ramo {RAMO}: {commit}. GitHub controlla la firma e la pubblica.")
 
 
 def main() -> None:

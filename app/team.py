@@ -442,6 +442,13 @@ def inviti_per(username: str) -> list[dict]:
     return uscita
 
 
+def ha_invito(email: str) -> bool:
+    """C'e' un Team che aspetta questa email? Lo chiede l'iscrizione (rotte_accesso), quando l'account non c'e' ancora."""
+    email = email.strip().lower()
+    return any(i["email"] == email for tid in _indice_inviti().get(_impronta(email), [])[:10]
+               for i in _inviti_validi(leggi(tid) or {}))
+
+
 def rispondi_invito(username: str, tid: str, iid: str, accetta: bool) -> dict | None:
     email = _email_confermata_di(username)
     t = leggi(tid)

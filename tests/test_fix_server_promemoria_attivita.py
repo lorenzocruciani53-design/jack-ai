@@ -5,12 +5,13 @@
 2) Un'attivita' programmata toglie 1 credito, come un messaggio, a chi ha un piano (prima il credito «gia' pagato»
    era regalato a ogni esecuzione); se fallisce torna indietro; su Gratis e a crediti finiti niente.
 3) Allo spegnimento il server salva i minuti di utilizzo ancora in memoria.
-4) Un solo ciclo tiene sveglio il server (prima erano due uguali).
+4) Un solo ciclo tiene sveglio il server (prima erano due uguali), e solo se il server ha almeno un'AI: uno dimenticato,
+   senza, consumava le ore gratuite di tutto l'account.
 Niente servizi veri: AI e notifiche finte, dati in memoria."""
 import os, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="",
-                  OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", ANTHROPIC_API_KEY="",
+                  OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", ANTHROPIC_API_KEY="", MISTRAL_API_KEY="",
                   CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", BREVO_API_KEY="", RESEND_API_KEY="", SMTP_HOST="",
                   STRIPE_SECRET_KEY="", STRIPE_WEBHOOK_SECRET="", R2_ACCESS_KEY_ID="", R2_SECRET_ACCESS_KEY="",
                   VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", AMMINISTRATORI="", PIANI_ASSEGNATI="paola:plus,enzo:plus")
@@ -312,12 +313,16 @@ async def attesa_finta(secondi):
 os.environ["RENDER_EXTERNAL_URL"] = "https://jack.esempio.it/"
 asyncio.sleep, main.httpx.AsyncClient = attesa_finta, ClienteFinto
 try:
+    asyncio.run(main._ciclo_resta_acceso())  # nessuna AI: un server dimenticato, si deve addormentare
+    ver(toccati == [] and attese == [], "un server senza nessuna AI non si tiene sveglio", toccati, attese)
+    main.config.GROQ_API_KEY = "chiave-finta"  # ne basta una, anche di riserva: il Jack vero non si addormenta mai
     asyncio.run(main._ciclo_resta_acceso())
 except asyncio.CancelledError:
     pass
 finally:
     asyncio.sleep, main.httpx.AsyncClient = vera_attesa, vero_cliente
     os.environ["RENDER_EXTERNAL_URL"] = ""
+    main.config.GROQ_API_KEY = ""
 ver(toccati == ["https://jack.esempio.it/salute"] * 3 and attese[:3] == [540] * 3,
     "sul server pubblico: si tocca da solo su /salute ogni 9 minuti, anche dopo un tocco fallito", toccati, attese)
 

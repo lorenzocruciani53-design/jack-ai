@@ -115,6 +115,7 @@ jobs:
           JACK_FIRMA_AGGIORNAMENTI: ${{ secrets.JACK_FIRMA_AGGIORNAMENTI }}
         run: python desktop/firma_aggiornamento.py "${{ github.sha }}" dist/Jack.exe
 
+      # Senza il segreto la firma si fa dopo, sul PC di Lorenzo: scripts/firma_aggiornamenti.py.
       # Senza la firma i PC non installerebbero il pacchetto: allora non gli si dice nemmeno che c'e' una versione
       # nuova. I Jack.exe gia' in giro, vedendola, scaricano tutto il programma a ogni avvio per poi buttarlo.
       - name: Senza firma, niente versione pubblicata
