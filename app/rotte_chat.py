@@ -88,12 +88,19 @@ async def api_chat(
     bt = BackgroundTasks()
     ctx["coda"] = coda  # per «Stop» premuto da un altro dispositivo: chi aspetta qui deve ricevere la fine
     ctx["pagina"] = pagina[:40]  # la pagina che scrive: gli altri dispositivi vedono la risposta in diretta (diretta.py)
+    ctx["arrivo"] = time.perf_counter()
 
     def evento(tipo: str, dato: str = "") -> None:
         if tipo == "testo":
             ctx["parziale"].append(dato)
+            ctx.setdefault("prima_parola", time.perf_counter())
         elif tipo == "reset":
             ctx["parziale"].clear()
+            ctx.pop("prima_parola", None)
+        elif tipo == "stato":
+            segnati = ctx.setdefault("passi_visti", [])
+            if (not segnati or segnati[-1][0] != dato) and len(segnati) < 200:
+                segnati.append((dato, time.perf_counter()))
         coda.put_nowait((tipo, dato))
         if ctx.get("diretta") and tipo in ("testo", "reset", "stato"):
             diretta.pezzo(utente, ctx["diretta"], tipo, dato)
@@ -215,6 +222,7 @@ def api_chat_in_corso(request: Request, conv: str = ""):
     # Quello che Jack ha gia' scritto e i passaggi: chi apre la chat a meta' risposta la vede continuare in diretta.
     if in_corso:
         risposta.update(diretta.istantanea(user, conv) or {})
+        risposta["secondi"] = round(time.time() - _IN_CORSO.get(user, {}).get(conv, time.time()), 1)  # da quanto ci lavora
     return risposta
 
 
@@ -233,6 +241,18 @@ def _posizione_da_riscrivere(tutti: list[dict], indice: int, testo: str) -> int 
     return None
 
 
+def _conto_ragionamento(ctx: dict, passi: list | None = None) -> dict:
+    """Cosa ha fatto Jack prima di rispondere, come l'ha visto chi guardava: i passaggi, quanto e' durato ognuno e tutto
+    insieme («Ha ragionato per 7 s · 3 passaggi»). Si salva col messaggio, cosi' riaprendo la chat si rivede uguale."""
+    visti = ctx.get("passi_visti") or []
+    if not visti:
+        return {"passi": passi} if passi else {}
+    fine = max(ctx.get("prima_parola") or time.perf_counter(), visti[-1][1])
+    quando = [t for _, t in visti] + [fine]
+    return {"passi": [p for p, _ in visti], "tempi": [round(b - a, 1) for a, b in zip(quando, quando[1:])],
+            "pensato": round(fine - ctx.get("arrivo", quando[0]), 1)}
+
+
 def _salva_interrotta(ctx: dict) -> None:
     """L'utente ha premuto Stop: conserva il suo messaggio e la parte di risposta gia' scritta. Anche se Jack non
     aveva ancora scritto niente: prima la domanda spariva riaprendo la chat (resta, con «Riprendi»)."""
@@ -246,7 +266,7 @@ def _salva_interrotta(ctx: dict) -> None:
             storage.tronca_messaggi(ctx["conv_id"], ctx["trunc"])
         if not ctx.get("utente_salvato"):
             storage.salva_messaggio(ctx["conv_id"], "user", ctx["testo_utente"])
-        storage.salva_messaggio(ctx["conv_id"], "assistant", testo + "\n\n_(risposta interrotta)_")
+        storage.salva_messaggio(ctx["conv_id"], "assistant", testo + "\n\n_(risposta interrotta)_", None, _conto_ragionamento(ctx) or None)
     except Exception:  # noqa: BLE001
         pass
 
@@ -464,7 +484,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     if not gia_salvato:
         await asyncio.to_thread(storage.salva_messaggio, conv_id, "user", messaggio_utente_salvato)
     reply = esito["reply"]
-    extra = {"passi": esito.get("passi", []), "fonti": esito.get("fonti", [])} if esito.get("passi") or esito.get("fonti") else None
+    ragionamento = _conto_ragionamento(ctx, esito.get("passi"))
+    extra = {"passi": [], "fonti": esito.get("fonti", []), **ragionamento} if ragionamento or esito.get("fonti") else None
     # Quale modello ha risposto NON si salva piu' nel messaggio (finiva nei dati dell'utente, e per il modello veloce
     # era pure sbagliato): resta solo nei registri interni (registro_ai), nell'app c'e' solo Jack.
     if esito.get("riservato"):  # posta, Drive, Team...: anche i messaggi dopo vanno solo a chi non addestra

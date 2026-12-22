@@ -164,29 +164,19 @@
   // --- La risposta seguita in diretta (la usa seguiRispostaInCorso in chat-invio.js) ---------------------------
 
   function nuovaVista() {
-    return { riga: null, div: null, testo: "", pronto: false };
+    return { riga: null, div: null, testo: "", mostrato: 0, pronto: false };
   }
 
   function scrivi(h, pezzo) {
     const v = h.vista;
-    if (!v.riga) {
-      h.riga.hidden = true; // al posto di «Sto pensando» il testo che arriva
-      v.riga = document.createElement("div");
-      v.riga.className = "riga jack";
-      v.div = document.createElement("div");
-      v.div.className = "msg in-streaming";
-      v.riga.appendChild(v.div);
-      if (h.riga.isConnected) h.riga.after(v.riga);
-      else messaggiEl.appendChild(v.riga);
-    }
+    if (!v.riga) iniziaRisposta(v, h.riga); // al posto di «Sto pensando» il testo che arriva, nella stessa riga
     v.testo += pezzo;
-    if (!v.pronto) { v.pronto = true; requestAnimationFrame(() => disegnaTestoInArrivo(v)); }
+    continuaADisegnare(v);
   }
 
   function ricomincia(h) {
-    h.vista.riga?.remove();
-    h.vista = nuovaVista();
-    h.riga.hidden = false;
+    if (h.vista.riga) annullaRisposta(h.vista);
+    else riprendiPensiero(h.riga);
   }
 
   function applica(h, e) {
@@ -197,7 +187,6 @@
       h.g = e.g;
       h.n = 0;
       ricomincia(h);
-      riprendiPensiero(h.riga);
     } else if (e.t === "testo") {
       if (e.g < h.g || (e.g === h.g && e.n < h.n)) return; // gia' scritto
       if (e.g > h.g || e.n > h.n) return riallinea(h); // ne manca un pezzo: si riprende tutto il testo
@@ -215,13 +204,25 @@
       if (s?.in_corso && !s.privata && seguita === h) {
         h.g = s.g || 0;
         h.n = s.n || 0;
-        ricomincia(h);
-        if (s.parziale) scrivi(h, s.parziale);
+        riparti(h, s.parziale || "");
       }
     } catch { /* si riprova al prossimo pezzo */ }
     h.riallinea = false;
     const coda = h.inCoda.splice(0);
     if (seguita === h) for (const e of coda) applica(h, e);
+  }
+
+  // Il testo com'e' adesso sul server. Se quello a schermo ne e' l'inizio (quasi sempre) si aggiunge solo il resto.
+  function riparti(h, parziale) {
+    if (h.vista.riga && h.vista.testo && parziale.startsWith(h.vista.testo)) {
+      const resto = parziale.slice(h.vista.testo.length);
+      if (resto) scrivi(h, resto);
+      return;
+    }
+    if (h.vista.riga) ricomincia(h);
+    if (!parziale) return;
+    scrivi(h, parziale);
+    h.vista.forza = true; // quello che era gia' scritto si vede subito tutto: a flusso esce solo il nuovo
   }
 
   function finisci(h) {
@@ -248,30 +249,24 @@
       && Number(rigaUtente.dataset.indice) === n - 2 && (rigaUtente._testoCompleto || "").trim() === String(domanda.content || "").trim()
       && (n === 2 ? !primaDi : Number(primaDi?.dataset.indice) === n - 3);
     if (!combacia) return false;
-    restaDoveSei = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight > 120;
-    const sopra = messaggiEl.scrollTop;
-    const giaScritta = !!h.vista.testo;
-    h.vista.riga?.remove();
-    h.riga.remove();
     const x = ultimo.extra || {};
-    const div = aggiungiMessaggio("assistant", ultimo.content, n - 1, x.passi, x.fonti, ultimo.created_at, x.ai, x.ricevute);
-    if (giaScritta) div.parentElement.style.animation = "none"; // e' lo stesso testo: niente dissolvenza
-    if (restaDoveSei) messaggiEl.scrollTop = sopra;
+    risolviRisposta(h.vista, h.riga, ultimo.content, n - 1, x.passi, x.fonti, ultimo.created_at, x.ai, x.ricevute);
     numMessaggi = n;
     salvaMessaggiInCache(h.conv, msgs);
-    aggiornaPulsantiRigenera();
     return true;
   }
 
   // stato: la risposta in corso come la da' /api/chat/in-corso (o l'evento «inizio»); rigaCaricamento: «Sto pensando».
-  function segui(conv, stato, rigaCaricamento) {
+  // vista: il testo che questa pagina stava gia' mostrando (connessione caduta a meta' risposta): si continua da li'.
+  function segui(conv, stato, rigaCaricamento, vista) {
     const h = {
-      conv, riga: rigaCaricamento, g: stato.g || 0, n: stato.n || 0, vista: nuovaVista(),
+      conv, riga: rigaCaricamento, g: stato.g || 0, n: stato.n || 0, vista: vista || nuovaVista(),
       finita: false, attese: [], riallinea: false, inCoda: [],
     };
     if (!stato.privata) {
-      for (const p of stato.passi || []) aggiungiPassoPensiero(rigaCaricamento, p);
-      if (stato.parziale) scrivi(h, stato.parziale);
+      const fatti = contoPensiero(rigaCaricamento).passi;
+      for (const p of stato.passi || []) if (!fatti.includes(p)) aggiungiPassoPensiero(rigaCaricamento, p);
+      riparti(h, stato.parziale || "");
     }
     seguita = h;
     // Pezzi arrivati mentre si chiedeva a che punto era la risposta: si tengono quelli che mancano.
@@ -290,7 +285,7 @@
       concludi: () => concludi(h),
       chiudi: () => {
         if (seguita === h) seguita = null;
-        h.vista.riga?.remove();
+        if (h.vista.riga && !h.vista.riga._definitiva) h.vista.riga.remove();
       },
     };
   }

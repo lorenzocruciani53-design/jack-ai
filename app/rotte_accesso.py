@@ -522,6 +522,9 @@ _RE_SOLO_PAGINA = re.compile(
     r'editor|code|jackcode)\.js[^"]*"[^>]*></script>\r?\n?')
 
 
+_RE_SCRIPT_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code|jackcode)\.js[^"]*"[^>]*></script>\r?\n?')
+
+
 def _pagina_finestra() -> HTMLResponse:
     html_chat = _RE_SOLO_PAGINA.sub("", _pagina("chat.html").body.decode("utf-8"))
     html_chat = html_chat.replace("<html ", '<html class="finestra" ', 1).replace('class="sidebar"', 'class="sidebar chiusa"', 1)
@@ -548,6 +551,11 @@ def code_page(request: Request):
     pagina = _pagina("chat.html")
     html_code = pagina.body.decode("utf-8").replace("<body>", '<body class="app-code">', 1).replace(
         "<title>Jack</title>", "<title>Jack Code</title>", 1)
+    # Qui la prima cosa da vedere e' la schermata di Code: i suoi script passano davanti agli altri, prima del punto in
+    # cui la pagina si disegna (#prima-vista in chat.html). Nella chat invece restano in fondo.
+    suoi = _RE_SCRIPT_CODE.findall(html_code)
+    html_code = _RE_SCRIPT_CODE.sub("", html_code).replace(
+        '<i id="prima-vista"', "".join(s.strip().replace(" defer", "") + "\n  " for s in suoi) + '<i id="prima-vista"', 1)
     return _rinnova_accesso(request, HTMLResponse(html_code, headers={"Cache-Control": "no-cache"}))
 
 

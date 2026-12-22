@@ -269,13 +269,13 @@
     const elenco = ultima?.classList.contains("jack") && !conScelta ? ultima._proposte || [] : [];
     const gia = ultima?.querySelector(".jk-proposte");
     if (gia && elenco.length) return;
-    // Se eri in fondo alla chat ci resti, con le proposte a vista; se stavi rileggendo piu' su non ti sposta.
-    const inFondo = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
     togliProposte();
     if (!elenco.length) return;
     ultima.querySelector(".msg")?.append(creaProposte(elenco));
-    if (inFondo) chat.scrollTop = chat.scrollHeight;
+    // Se eri in fondo alla chat ci resti, con le proposte a vista; se stavi rileggendo piu' su non ti sposta.
+    if (typeof Fondo !== "undefined") Fondo.accompagna();
   }
+  window.mostraProposteJack = aggiorna; // la risposta appena finita, che non aggiunge righe alla chat (chat-invio.js)
 
   let inAttesa = false;
   new MutationObserver(() => {

@@ -1,6 +1,6 @@
 // Cambiare il nome quando cambia la logica di questo file: in "activate" vengono
 // eliminate tutte le cache con un nome diverso.
-const CACHE = "jack-v7";
+const CACHE = "jack-v8";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -34,19 +34,53 @@ async function primaLaCache(request) {
 // Pagine: sempre la versione nuova dalla rete; se sei offline, l'ultima vista.
 async function primaLaRete(request) {
   const cache = await caches.open(CACHE);
+  const pagina = new URL(request.url).pathname; // una copia sola per pagina, non una per ogni chat aperta (?c=...)
   try {
     const risposta = await fetch(request);
     // Una risposta arrivata dopo un redirect (es. al login) non si puo' riusare per
     // una navigazione: il browser la rifiuterebbe.
-    if (risposta.ok && !risposta.redirected) cache.put(request, risposta.clone());
+    if (risposta.ok && !risposta.redirected) cache.put(pagina, risposta.clone());
     return risposta;
   } catch {
-    return (await cache.match(request)) || Response.error();
+    return (await cache.match(pagina)) || Response.error();
   }
 }
 
 // Le pagine dell'app: si aprono anche senza rete (l'ultima versione vista).
 const PAGINE_APP = new Set(["/", "/chat", "/code"]);
+
+// Da Chat a Code e ritorno senza aspettare la rete (static/passaggio.js). La pagina aperta chiede di tenere pronta
+// l'altra: la si prende adesso, quindi e' della sua stessa versione. Al passaggio la pagina dice «usa»: solo allora, e
+// solo per quella navigazione, si da' la copia pronta. Aprendo o ricaricando l'app resta sempre prima la rete.
+const PRONTA = "/__pronta";
+let daUsare = null; // {pagina, finoA}
+self.addEventListener("message", (event) => {
+  const { tipo, pagina } = event.data || {};
+  if (tipo === "usa") {
+    daUsare = { pagina, finoA: Date.now() + 5000 };
+  } else if (tipo === "prepara" && PAGINE_APP.has(pagina)) {
+    event.waitUntil((async () => {
+      let pronta = false;
+      try {
+        const risposta = await fetch(pagina, { credentials: "same-origin", cache: "no-cache" });
+        if (risposta.ok && !risposta.redirected) {
+          await (await caches.open(CACHE)).put(PRONTA + pagina, risposta);
+          pronta = true;
+        }
+      } catch { /* senza rete: si passa come sempre */ }
+      event.ports[0]?.postMessage({ pronta });
+    })());
+  } else if (tipo === "dimentica") { // uscita dall'account
+    event.waitUntil(caches.open(CACHE).then((c) => Promise.all([...PAGINE_APP].flatMap((p) => [c.delete(p), c.delete(PRONTA + p)]))));
+  }
+});
+async function giaPronta(request, pagina) {
+  const cache = await caches.open(CACHE);
+  const copia = await cache.match(PRONTA + pagina);
+  if (!copia) return primaLaRete(request);
+  cache.delete(PRONTA + pagina); // vale una volta: la pagina che si apre preparera' la sua
+  return copia;
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -57,7 +91,9 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(primaLaCache(req));
   } else if (req.mode === "navigate" && PAGINE_APP.has(url.pathname) && !url.searchParams.has("finestra")) {
     // (le chat nelle finestre no: un indirizzo per chat riempirebbe la cache del dispositivo)
-    event.respondWith(primaLaRete(req));
+    const pronta = daUsare && daUsare.pagina === url.pathname && Date.now() < daUsare.finoA;
+    if (pronta) daUsare = null;
+    event.respondWith(pronta ? giaPronta(req, url.pathname) : primaLaRete(req));
   }
   // Tutto il resto (API, media, download, accesso con Google...) va in rete normalmente, senza passare di qui:
   // un video o un'app scaricata non deve finire nella cache del telefono.

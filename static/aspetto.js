@@ -153,6 +153,39 @@ function applicaAspetto(a) {
 // Applica subito, appena il file è letto (prima ancora del resto della pagina).
 applicaAspetto(caricaAspetto());
 
+// Arrivando da un'altra pagina di Jack (Chat <-> Code) il primo disegno e' gia' quello finito: il browser tiene a schermo la
+// pagina di prima finche' questa non e' pronta fino a #prima-vista (chat.html). Prima si vedevano comparire uno alla
+// volta il menu vuoto, l'elenco, i messaggi. Aprendo l'app invece no: c'e' la sigla, che deve vedersi subito.
+try {
+  if (!document.body && /^\/(chat|code)$/.test(location.pathname) && sessionStorage.getItem("jack_apertura") === "1") {
+    const aspetta = document.createElement("link");
+    aspetta.rel = "expect";
+    aspetta.href = "#prima-vista";
+    aspetta.setAttribute("blocking", "render");
+    document.head.append(aspetta);
+  }
+  // Il passaggio da Chat a Code al computer (passaggio.js): menu fermo, casella che scivola, contenuto che entra di lato.
+  const verso = sessionStorage.getItem("jack-passa");
+  if (verso) {
+    sessionStorage.removeItem("jack-passa");
+    document.documentElement.classList.add("passa");
+    document.documentElement.dataset.verso = verso;
+  }
+  // Venendo dall'altra pagina di Jack quello che c'e' da vedere c'era gia': niente entrate da capo (moto.css).
+  const da = document.referrer && new URL(document.referrer);
+  if (da && da.origin === location.origin && /^\/(chat|code)$/.test(da.pathname) && /^\/(chat|code)$/.test(location.pathname)) {
+    document.documentElement.classList.add("arrivo"); // (resta: toglierla farebbe ripartire le entrate)
+  }
+  const finito = () => { document.documentElement.classList.remove("passa"); delete document.documentElement.dataset.verso; };
+  addEventListener("pagereveal", (e) => {
+    if (!e.viewTransition) return finito();
+    e.viewTransition.ready.catch(() => { /* saltata: la pagina c'e' lo stesso */ });
+    if (DISPOSITIVO_LEGGERO) e.viewTransition.skipTransition();
+    e.viewTransition.finished.then(finito, finito);
+  });
+  setTimeout(() => { if (!("onpagereveal" in window)) finito(); }, 0);
+} catch { /* modalita' privata o browser vecchio: la pagina si apre come sempre */ }
+
 // Tema automatico: segue il sistema anche mentre Jack è aperto.
 sistemaScuro?.addEventListener?.("change", () => {
   const a = caricaAspetto();

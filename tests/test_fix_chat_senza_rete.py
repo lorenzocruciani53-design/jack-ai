@@ -244,7 +244,7 @@ ver(ordine(avvio[i_avvio:], "const r = await api(`/api/conversations/${ancora.id
 invio = blocco("chat-invio.js", "async function inviaMessaggio(") or ""
 ver("async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte) {" in SRC["chat-invio.js"], "inviaMessaggio riceve le righe tolte dalla riscrittura")
 ricariche = re.findall(r"apriConversazione\(conversazioneAttivaId([^)]*)\)", invio)
-ver(len(ricariche) >= 5 and all(x == ", true" for x in ricariche), "ogni ricarica chiesta dall'invio dice che e' sua (prima non veniva fatta)", ricariche)
+ver(len(ricariche) >= 4 and all(x == ", true" for x in ricariche), "ogni ricarica chiesta dall'invio dice che e' sua (prima non veniva fatta)", ricariche)
 torna = blocco("chat-invio.js", "const tornaComEra = async (") or ""
 ver(ordine(torna, "await apriConversazione(conversazioneAttivaId, true);", "if (!rigaUtente?.isConnected || !righeTolte?.length) return;", "rigaUtente.remove();",
            "messaggiEl.append(...righeTolte);", "aggiornaPulsantiRigenera();"), "riscrittura non partita: si ricarica dal server, e se manca la rete tornano le righe di prima")

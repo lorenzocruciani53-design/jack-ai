@@ -110,10 +110,19 @@
   window.markdownInLinea = inline; // grassetti e corsivi dentro quiz e scelte (interattivi.js)
 
   function copiaTesto(testo) {
+    // Un colpetto sotto il dito, come nelle app del telefono: «preso». (Chi non vibra non fa niente.)
+    if (window.matchMedia?.("(pointer: coarse)").matches) try { navigator.vibrate?.(9); } catch { /* vietato qui */ }
     if (navigator.clipboard && window.isSecureContext) {
       return navigator.clipboard.writeText(testo).catch(() => copiaDiRiserva(testo));
     }
     return Promise.resolve(copiaDiRiserva(testo));
+  }
+  // Un tasto con la scritta: si accende per un attimo mentre dice «Copiato».
+  function segnaTasto(btn, scritta, ms = 1800) {
+    btn.textContent = scritta;
+    btn.classList.add("copiato");
+    clearTimeout(btn._copiato);
+    btn._copiato = setTimeout(() => btn.classList.remove("copiato"), ms);
   }
   function copiaDiRiserva(testo) {
     const t = document.createElement("textarea");
@@ -145,6 +154,7 @@
     copia.addEventListener("click", async () => {
       await copiaTesto(url);
       copia.textContent = tr("Copiato ✓");
+      segnaTasto(copia, copia.textContent);
       setTimeout(() => (copia.textContent = tr("Copia link")), 1800);
     });
     azioni.appendChild(copia);
@@ -190,6 +200,7 @@
     }
     c.append(codice.slice(ultimo));
   }
+  window.coloraCodice = colora; // le righe di codice gia' finite mentre il blocco arriva (chat-invio.js)
 
   // Il codice vero tiene le righe intere e si scorre di lato: spezzate a meta' non si leggono (rientri persi, nomi
   // tagliati). Un testo da copiare (messaggi, email, blocchi senza linguaggio) invece va a capo come sempre.
@@ -211,6 +222,7 @@
       await copiaTesto(codice);
       // «Copiato!» non e' nel dizionario delle lingue: fuori dall'italiano si usa «Copiato ✓», che c'e'.
       btn.textContent = (window.LINGUA_APP || "it") === "it" ? "Copiato!" : tr("Copiato ✓");
+      segnaTasto(btn, btn.textContent);
       setTimeout(() => (btn.textContent = tr("Copia")), 1800);
     });
     testa.append(lingua);

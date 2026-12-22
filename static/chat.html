@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/static/font/inter.css" />
 <link rel="stylesheet" href="/static/stile-base.css" />
 <link rel="stylesheet" href="/static/stile-chat.css" />
+<link rel="stylesheet" href="/static/moto.css" />
 <link rel="stylesheet" href="/static/quiz.css" />
 <link rel="stylesheet" href="/static/stile-impostazioni.css" />
 <link rel="stylesheet" href="/static/stile-piani-code.css" />
@@ -294,18 +295,23 @@
   <script src="/static/fotocamera.js"></script>
   <script src="/static/configurazione.js"></script>
   <script src="/static/chat-base.js"></script>
+  <script src="/static/moto.js"></script>
   <script src="/static/chat-menu.js"></script>
   <script src="/static/chat-messaggi.js"></script>
   <script src="/static/chat-invio.js"></script>
+  <script src="/static/passaggio.js"></script>
   <script src="/static/chat-avvio.js"></script>
   <script src="/static/diretta.js"></script>
-  <script src="/static/impostazioni.js"></script>
-  <script src="/static/puntini-voce.js"></script>
-  <script src="/static/voce.js"></script>
-  <script src="/static/quotidiano.js"></script>
-  <script src="/static/novita.js"></script>
-  <script src="/static/lavori.js"></script>
-  <script src="/static/finestre.js"></script>
+  <!-- Fin qui basta per vedere la chat (o la schermata di Jack Code, vedi code_page): il primo disegno della pagina
+       aspetta questo punto e non oltre (aspetto.js). Il resto si carica subito dopo, mentre gia' si guarda. -->
+  <i id="prima-vista" hidden></i>
+  <script src="/static/impostazioni.js" defer></script>
+  <script src="/static/puntini-voce.js" defer></script>
+  <script src="/static/voce.js" defer></script>
+  <script src="/static/quotidiano.js" defer></script>
+  <script src="/static/novita.js" defer></script>
+  <script src="/static/lavori.js" defer></script>
+  <script src="/static/finestre.js" defer></script>
   <script src="/static/editor.js" defer></script>
   <script src="/static/code.js" defer></script>
   <script src="/static/jackcode.js" defer></script>

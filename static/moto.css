@@ -1,0 +1,197 @@
+/* Chat: il movimento (moto.js, chat-invio.js). Il pensiero con i passaggi, le parole che affiorano, il passaggio da una
+   chat all'altra e da Chat a Code. Colori neutri: qui dentro non c'e' mai il colore dell'app. */
+
+/* --------------------------------------------------------------------------
+   L'atomo di Jack: gira mentre lavora
+   -------------------------------------------------------------------------- */
+.atomo { position: relative; flex: none; display: block; width: 20px; height: 20px; color: var(--testo); }
+.atomo svg { display: block; width: 100%; height: 100%; }
+.atomo svg g { opacity: 0.42; }
+.atomo b, .atomo i { position: absolute; left: 50%; top: 50%; width: 3.4px; height: 3.4px; margin: -1.7px 0 0 -1.7px; border-radius: 50%; background: currentColor; }
+.atomo b { width: 4.6px; height: 4.6px; margin: -2.3px 0 0 -2.3px; }
+.atomo b { animation: nucleo 1.5s ease-in-out infinite; }
+@keyframes nucleo { 0%, 100% { transform: scale(0.82); } 50% { transform: scale(1.12); } }
+/* Dispositivi deboli e «riduci movimento»: l'atomo non gira, respira appena. */
+html[data-animazioni="off"] .atomo i { display: none; }
+html[data-animazioni="off"] .atomo { animation: respiro 1.6s ease-in-out infinite; }
+html[data-animazioni="off"] .atomo b { animation: none; }
+html[data-animazioni="off"] .atomo svg g { opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) { .atomo, .atomo b { animation: none !important; } .atomo i { display: none; } .atomo svg g { opacity: 0.7; } }
+
+/* --------------------------------------------------------------------------
+   Il pensiero: dal vivo i passaggi in ordine e in fondo quello in corso; poi una riga sola, che si riapre
+   -------------------------------------------------------------------------- */
+.riga.jack > .msg { position: relative; }
+.ragiona { font-size: 0.92em; line-height: 1.5; color: var(--muto); }
+.ragiona-testa { display: flex; align-items: center; gap: 10px; min-height: 28px; max-width: 100%; }
+.ragiona-frase { min-width: 0; overflow-wrap: anywhere; }
+.ragiona-tempo, .ragiona-quanto { flex: none; font-variant-numeric: tabular-nums; font-size: 0.92em; opacity: 0.72; }
+.ragiona-elenco { list-style: none; margin: 0; padding: 0; }
+.ragiona-elenco li { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 3px 0 5px; font-size: 0.96em; overflow-wrap: anywhere; }
+.ragiona-elenco li + li { margin-top: 2px; }
+.ragiona-icona { flex: none; display: grid; place-items: center; width: 20px; height: 1.5em; }
+.ragiona-icona .icona { width: 15px; height: 15px; stroke-width: 1.7; }
+.ragiona-cosa { min-width: 0; }
+.ragiona-quanto { line-height: 1.63; }
+/* Il filo che unisce un passaggio al successivo. */
+.ragiona-elenco li:not(:last-child)::after, .ragiona.vivo .ragiona-elenco li::after {
+  content: ""; position: absolute; inset-inline-start: 9.5px; top: calc(1.5em + 5px); bottom: -5px; width: 1px; background: var(--bordo-forte); opacity: 0.8;
+}
+.ragiona-altri { padding-inline-start: 30px !important; opacity: 0.8; }
+.ragiona-altri::after { content: none !important; }
+
+/* Il riflesso che passa sulla frase e' un velo del colore dello sfondo che scorre sopra: lo muove la scheda video da
+   sola. (Muovere la sfumatura dentro le lettere faceva ridisegnare la pagina 60 volte al secondo per tutto il tempo.) */
+.ragiona.vivo .ragiona-frase { position: relative; overflow: hidden; font-weight: 500; color: color-mix(in srgb, var(--testo) 82%, var(--bg)); }
+.ragiona.vivo .ragiona-frase::after {
+  content: ""; position: absolute; inset: 0 -70%; pointer-events: none;
+  background: linear-gradient(100deg, transparent 32%, color-mix(in srgb, var(--bg) 68%, transparent) 50%, transparent 68%);
+  transform: translateX(-45%); animation: riflesso 2.1s cubic-bezier(0.4, 0.1, 0.6, 0.9) infinite;
+}
+@keyframes riflesso { to { transform: translateX(45%); } }
+html[data-animazioni="off"] .ragiona.vivo .ragiona-frase::after { content: none; }
+@media (prefers-reduced-motion: reduce) { .ragiona.vivo .ragiona-frase::after { content: none; } }
+.ragiona.sfuma { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+.ragiona:not(.vivo) { margin-bottom: 8px; }
+button.ragiona-testa {
+  gap: 7px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; transition: color 0.15s;
+}
+@media (hover: hover) { button.ragiona-testa:hover { color: var(--testo); } }
+.ragiona-conta { flex: none; opacity: 0.8; }
+.ragiona-conta::before { content: "·"; margin-inline-end: 7px; }
+.ragiona-freccia { flex: none; display: inline-flex; transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ragiona-freccia .icona { width: 13px; height: 13px; }
+[dir="rtl"] .ragiona:not(.aperto) .ragiona-freccia { transform: scaleX(-1); }
+.ragiona.aperto .ragiona-freccia { transform: rotate(90deg); }
+.ragiona-piega { display: grid; grid-template-rows: 0fr; }
+.ragiona-piega > .ragiona-elenco { min-height: 0; overflow: hidden; opacity: 0; }
+.ragiona.aperto .ragiona-piega { grid-template-rows: 1fr; }
+.ragiona.aperto .ragiona-elenco { opacity: 1; padding: 4px 0 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-animazioni="on"] .ragiona-piega { transition: grid-template-rows 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  html[data-animazioni="on"] .ragiona-piega > .ragiona-elenco { transition: opacity 0.2s, padding 0.24s; }
+}
+@keyframes respiro { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+/* La squadra di Jack: piu' mani insieme, una riga colorata per mano (oltre 8: pallini) */
+.squadra { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 12px; max-width: 520px; }
+.squadra-testa { font-size: 0.92em; font-weight: 600; margin-bottom: 8px; }
+.squadra-mani { display: flex; flex-direction: column; gap: 5px; }
+.squadra-mano { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.92em; line-height: 1.4; }
+.squadra-punto { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--colore); opacity: 0.45; }
+.squadra-mano[data-stato="lavoro"] .squadra-punto { opacity: 1; animation: respiro 1.4s ease-in-out infinite; }
+.squadra-mano[data-stato="fatto"] .squadra-punto { opacity: 1; }
+.squadra-mano[data-stato="fallito"] .squadra-punto { opacity: 1; background: none; box-shadow: inset 0 0 0 2px var(--colore); }
+.squadra-titolo { font-weight: 600; color: var(--testo); flex-shrink: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.squadra-passo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.squadra-mani.pallini { flex-direction: row; flex-wrap: wrap; gap: 7px; }
+.squadra-mani.pallini .squadra-titolo, .squadra-mani.pallini .squadra-passo { display: none; }
+.squadra-mani.pallini .squadra-punto { width: 13px; height: 13px; }
+@media (prefers-reduced-motion: reduce) { .squadra-mano[data-stato="lavoro"] .squadra-punto { animation: none; } }
+
+/* --------------------------------------------------------------------------
+   Il testo mentre arriva: ogni parola affiora; sotto c'e' gia' il posto dei pulsanti, con l'atomo
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-animazioni="on"] :is(.par, .par-blocco) { animation: parola-affiora 420ms cubic-bezier(0.3, 0.1, 0.4, 1) both; } /* 420: anche in chat-invio.js (AFFIORA) */
+}
+@keyframes parola-affiora { from { opacity: 0; } }
+.md-pezzo:first-child > :first-child { margin-top: 0; }
+.md-pezzo:last-child > :last-child { margin-bottom: 0; }
+.azioni-risposta.in-attesa { height: 30px; padding-inline-start: 7px; }
+.azioni-risposta.in-attesa .atomo { opacity: 0; transition: opacity 0.25s; }
+.azioni-risposta.in-attesa.ferma .atomo { opacity: 1; }
+.azioni-risposta.in-attesa:not(.ferma) .atomo b { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-animazioni="on"] .azioni-risposta.appena-finita > * { animation: tasto-affiora 300ms ease-out backwards; }
+  html[data-animazioni="on"] .azioni-risposta.appena-finita > :nth-child(2) { animation-delay: 40ms; }
+  html[data-animazioni="on"] .azioni-risposta.appena-finita > :nth-child(3) { animation-delay: 80ms; }
+  html[data-animazioni="on"] .azioni-risposta.appena-finita > :nth-child(n+4) { animation-delay: 120ms; }
+  html[data-animazioni="on"] .azioni-risposta.appena-finita ~ * { animation: tasto-affiora 320ms ease-out 80ms backwards; }
+}
+@keyframes tasto-affiora { from { opacity: 0; transform: translateY(4px); } }
+
+/* Un tasto «Copia» con la scritta (codice, link): si accende mentre dice «Copiato» */
+.btn-copia-codice, .md-link-box-btn { transition: color 0.15s, background 0.15s; }
+.btn-copia-codice.copiato { color: var(--ok); animation: copiato-scatta 0.28s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.md-link-box-btn.copiato { animation: copiato-scatta 0.28s cubic-bezier(0.3, 1.5, 0.5, 1); }
+@keyframes copiato-scatta { from { transform: scale(0.92); } }
+@media (prefers-reduced-motion: reduce) { .copiato { animation: none !important; } }
+
+/* --------------------------------------------------------------------------
+   La freccia che riporta in fondo, sopra la casella
+   -------------------------------------------------------------------------- */
+.torna-in-fondo {
+  position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 3; display: grid; place-items: center; width: 36px; height: 36px; margin-left: -18px; padding: 0;
+  border: 1px solid var(--bordo); border-radius: 50%; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra); cursor: pointer;
+  opacity: 0; transform: translateY(8px) scale(0.9); visibility: hidden; transition: opacity 0.18s, transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.18s;
+}
+.torna-in-fondo.visibile { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
+.torna-in-fondo:active { transform: scale(0.94); }
+.torna-in-fondo .icona { width: 17px; height: 17px; stroke-width: 2; }
+body.chat-vuota .torna-in-fondo { display: none; }
+
+/* Il pannello dei file di Jack Code entra di lato, mentre la chat gli fa posto (moto.js) */
+@media (prefers-reduced-motion: no-preference) { html[data-animazioni="on"] .pannello-code { animation: pannello-entra 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); } }
+@keyframes pannello-entra { from { opacity: 0; transform: translateX(32px); } }
+
+/* --------------------------------------------------------------------------
+   Da una chat all'altra
+   -------------------------------------------------------------------------- */
+#messaggi { transition: opacity 0.14s ease-out; }
+/* Al computer la barra di scorrimento ha sempre il suo posto, uguale dai due lati: quando la chat si allunga e la barra
+   compare il testo non si sposta, e resta in linea con la casella. (Sul telefono la barra sta sopra, non occupa posto.) */
+@media (hover: hover) and (pointer: fine) {
+  #messaggi { scrollbar-gutter: stable both-edges; }
+  html.finestra #messaggi { scrollbar-gutter: stable; }
+}
+#messaggi.in-arrivo { opacity: 0.42; }
+/* La sagoma dei messaggi, se la chat ci mette un attimo ad arrivare */
+.caricamento-conversazione.sagoma {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 12px;
+  width: 100%; max-width: var(--larghezza-chat); margin: 0 auto; padding: 4px var(--spazio-laterale);
+}
+.sagoma i { display: block; width: 84%; height: 13px; border-radius: 7px; background: var(--bg-tenue); animation: sagoma-respira 1s ease-in-out infinite alternate; }
+.sagoma i.mia { align-self: flex-end; width: 46%; height: 42px; margin: 8px 0 12px; border-radius: 21px; }
+.sagoma i.corta { width: 32%; margin-top: 22px; }
+.sagoma i:nth-child(n+4) { animation-delay: 0.15s; }
+@keyframes sagoma-respira { from { opacity: 0.55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sagoma i { animation: none; } }
+@media (prefers-reduced-motion: no-preference) { html[data-animazioni="on"] .sagoma { animation: appare 0.18s ease-out; } }
+
+/* --------------------------------------------------------------------------
+   Da Chat a Code: due pagine, un movimento solo (passaggio.js, aspetto.js)
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+/* Di base (telefono, dove la schermata di arrivo e' gia' disegnata; pagina che si aggiorna) una dissolvenza breve. */
+::view-transition-group(root) { animation-duration: 0.16s; }
+html.arrivo :is(.code-testa, .code-luogo), body.code-facciata :is(.code-testa, .code-luogo) { animation: none !important; } /* c'erano gia' */
+html.passa { --lato: 1; }
+html.passa[data-verso="indietro"] { --lato: -1; }
+html.passa #sidebar { view-transition-name: menu; }
+html.passa .area-principale { view-transition-name: pagina; }
+html.passa .barra-inferiore { view-transition-name: casella; }
+html.passa::view-transition-group(*) { animation-duration: 0.28s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+html.passa::view-transition-old(pagina) { animation: passa-via 0.14s ease-in both; }
+html.passa::view-transition-new(pagina) { animation: passa-entra 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes passa-via { to { opacity: 0; transform: translateX(calc(var(--lato) * -14px)); } }
+@keyframes passa-entra { from { opacity: 0; transform: translateX(calc(var(--lato) * 20px)); } }
+
+/* Il velo dietro al menu del telefono sfuma mentre il menu esce (prima restava scuro e poi spariva di colpo). */
+.overlay-sidebar[hidden] { opacity: 0; }
+
+/* Al computer: dissolvenza incrociata dei soli messaggi, e la casella che scivola al suo posto. Il resto resta vivo. */
+html.cambia-chat { view-transition-name: none; }
+html.cambia-chat #messaggi { view-transition-name: messaggi; }
+html.cambia-chat .barra-inferiore { view-transition-name: casella; }
+::view-transition { pointer-events: none; }
+html.cambia-chat::view-transition-group(messaggi), html.cambia-chat::view-transition-group(casella) {
+  animation-duration: 0.24s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html.cambia-chat::view-transition-old(messaggi) { animation: vt-via 0.13s ease-out both; }
+html.cambia-chat::view-transition-new(messaggi) { animation: vt-entra 0.22s ease-out both; }
+html.cambia-chat::view-transition-old(casella) { display: none; }
+html.cambia-chat::view-transition-new(casella) { animation: none; }
+@keyframes vt-via { to { opacity: 0; } }
+@keyframes vt-entra { from { opacity: 0; } }

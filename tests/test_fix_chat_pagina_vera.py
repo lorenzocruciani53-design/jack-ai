@@ -108,6 +108,7 @@ FINTO_SERVER = r'''
     if (!S.online) throw new TypeError("Failed to fetch");
     S.servite.push(metodo + " " + percorso);
     const m = percorso.match(/^\/api\/conversations\/([^/?]+)\/messages/);
+    if (m && S.chiuse?.[m[1]]) return json({ error: "Serve il PIN" }, 423);
     if (m && metodo === "GET") return S.chat[m[1]] ? json({ messages: S.chat[m[1]] }) : json({ error: "Chat non trovata" }, 404);
     if (percorso === "/api/conversations" && metodo === "GET") return json(elencoIntero());
     if (percorso === "/api/conversations" && metodo === "POST") {
@@ -369,9 +370,21 @@ SCENARI = r'''
       window.svuotaCacheJack();
       let apriC;
       S.attese["/api/conversations/C/messages"] = new Promise((ok) => (apriC = ok));
-      const apertura = apriConversazione("C");
+      // Nel primo battito d'occhio resta a schermo la chat di prima, spenta; se scrivi gia' li', sparisce.
+      let apriE;
+      S.attese["/api/conversations/E/messages"] = new Promise((ok) => (apriE = ok));
+      const aperturaE = apriConversazione("E");
       await pausa(30);
-      ver(!!caricamento() && conversazioneAttivaId === "C", "chat lenta ad aprirsi: «Caricamento…»");
+      ver(!caricamento() && conversazioneAttivaId === "E" && messaggiEl.classList.contains("in-arrivo"), "chat mai aperta: niente schermo vuoto mentre arriva");
+      apriE();
+      delete S.attese["/api/conversations/E/messages"];
+      await aperturaE;
+      await pausa(120);
+      ver(!messaggiEl.classList.contains("in-arrivo") && righe().join(" | ") === "U:domanda E | J:risposta E", "arrivata: i suoi messaggi al posto di quelli di prima", righe().join(" | "));
+      window.svuotaCacheJack();
+      const apertura = apriConversazione("C");
+      await pausa(800);
+      ver(!!caricamento() && conversazioneAttivaId === "C" && righe().length === 0, "chat lenta ad aprirsi: la sagoma dei messaggi, non quelli della chat di prima", righe().join(" | "));
       let finisci;
       const attesa = new Promise((ok) => (finisci = ok));
       S.chatHandler = S.rispondi("risposta mentre caricava", { avvisi: [{ tipo: "crediti", testo: "Stai finendo i crediti." }] }, attesa);
@@ -586,8 +599,184 @@ SCENARI = r'''
     ver(!location.search.includes("testo="), "?testo=: sparisce dall'indirizzo", location.search);
   }
 
+  // Il movimento della chat (22/12/2026, static/moto.js): dal pensiero alla risposta e' sempre la stessa riga, i passaggi
+  // hanno il loro tempo, a schermo non passa mai un simbolo di formattazione a meta', la chat nuova non aspetta il server.
+  // Una risposta a pezzi coi suoi tempi: [[millesimi da aspettare, evento], ...], poi la fine.
+  const flusso = (pezzi, risposta) => (corpo, signal) => {
+    const conv = corpo.get("conversation_id") || ("N" + (++S.nuove));
+    const tronca = corpo.get("tronca_da");
+    const riga = (e) => new TextEncoder().encode("data:" + JSON.stringify(e) + "\n\n");
+    let fermata = false;
+    const body = new ReadableStream({
+      async start(c) {
+        signal?.addEventListener("abort", () => { if (!fermata) { fermata = true; try { c.error(new DOMException("aborted", "AbortError")); } catch { /* gia' chiuso */ } } });
+        c.enqueue(riga({ t: "conv", d: conv }));
+        for (const [ms, e] of pezzi) { await pausa(ms); if (fermata) return; c.enqueue(riga(e)); }
+        if (fermata) return;
+        S.chat[conv] = S.chat[conv] || [];
+        if (tronca !== null) S.chat[conv] = S.chat[conv].slice(0, Number(tronca));
+        S.chat[conv].push(S.msg("user", corpo.get("message")), S.msg("assistant", risposta));
+        c.enqueue(riga({ t: "fine", d: { status: 200, corpo: { reply: risposta, conversation_id: conv } } }));
+        fermata = true;
+        c.close();
+      },
+    });
+    return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  };
+  const aPezzi = (testo, quanto = 7, ogni = 30) => testo.match(new RegExp(`[\\s\\S]{1,${quanto}}`, "g")).map((d) => [ogni, { t: "testo", d }]);
+
+  async function movimento() {
+    await finche(() => typeof conversazioni !== "undefined" && conversazioneAttivaId === "A" && righe().length === 2);
+    window.saltaNovita?.();
+    const testo = "## Quanto serve\n\nEcco **le dosi** per *quattro* persone:\n\n- uova fresche\n- pecorino\n\n| Cosa | Quanto |\n|---|---|\n| Uova | 4 |\n| Pecorino | 100 g |\n\n"
+      + "```python\nfor x in range(3):\n    print(x)\n```\n\nTutto qui.";
+    const ultima = (chi) => [...messaggiEl.querySelectorAll(`.riga.${chi}`)].pop();
+
+    await scenario("pensiero e risposta", async () => {
+      S.chatHandler = flusso([[60, { t: "stato", d: "Penso a come procedere…" }], [900, { t: "stato", d: "Cerco sul web: «dosi»…" }], [1300, { t: "testo", d: "" }], ...aPezzi(testo)], testo);
+      const sporchi = new Set();
+      let riga = null;
+      const occhio = new MutationObserver(() => {
+        const t = riga?.querySelector(".testo-msg")?.textContent || "";
+        for (const segno of ["**", "|", "```", "## ", "---"]) if (t.includes(segno)) sporchi.add(segno);
+      });
+      occhio.observe(messaggiEl, { childList: true, subtree: true, characterData: true });
+      const invio = inviaMessaggio("le dosi?", []);
+      await finche(() => ultima("jack")?.querySelector(".ragiona.vivo"));
+      riga = ultima("jack");
+      await finche(() => riga.querySelector(".ragiona-frase")?.textContent === "Penso a come procedere", 3000);
+      ver(riga.querySelector(".ragiona-frase").textContent === "Penso a come procedere" && !riga.querySelector(".ragiona-elenco li"),
+        "mentre pensa si legge cosa sta facendo", riga.textContent);
+      await finche(() => riga.querySelector(".ragiona-elenco li"), 3000);
+      const primo = riga.querySelector(".ragiona-elenco li");
+      ver(primo?.querySelector(".ragiona-cosa").textContent === "Penso a come procedere" && /^\d,\d s$/.test(primo.querySelector(".ragiona-quanto")?.textContent || "")
+        && riga.querySelector(".ragiona-frase").textContent === "Cerco sul web: «dosi»", "il passaggio finito sale nell'elenco col suo tempo", riga.textContent);
+      await finche(() => /^\d+ s$/.test(riga.querySelector(".ragiona-tempo")?.textContent || ""), 3000);
+      ver(/^[1-9] s$/.test(riga.querySelector(".ragiona-tempo")?.textContent || ""), "e i secondi scorrono", riga.textContent);
+      await invio;
+      occhio.disconnect();
+      ver(ultima("jack") === riga && riga.isConnected, "dal pensiero alla risposta e' sempre la stessa riga: niente si toglie e si rimette");
+      ver(!sporchi.size, "mentre arriva non si vede mai un simbolo di formattazione a meta'", [...sporchi].join(" "));
+      ver(riga.querySelector(".ragiona-conta")?.textContent === "2 passaggi" && /^Ha ragionato per \d s$/.test(riga.querySelector(".ragiona-frase")?.textContent || ""),
+        "sopra la risposta resta quanto ha ragionato e in quanti passaggi", riga.querySelector(".ragiona")?.textContent);
+      const attesa = document.createElement("div");
+      attesa.append(window.renderizzaMarkdown(testo));
+      const piatto = (x) => x.textContent.replace(/\s+/g, " ").trim();
+      ver(piatto(riga.querySelector(".testo-msg")) === piatto(attesa) && riga.querySelectorAll("tr").length === 3 && riga.querySelectorAll("li:not(.ragiona-elenco li)").length === 2,
+        "il testo scritto a pezzi e' uguale a quello intero", piatto(riga.querySelector(".testo-msg")).slice(0, 200));
+      ver(riga.querySelector('.azioni-risposta:not(.in-attesa) [aria-label="Copia"]') && !riga.querySelector(".in-attesa, .in-streaming"), "i pulsanti hanno preso il posto dell'atomo");
+      await finche(() => !riga.querySelector(".par"), 6000);
+      ver(!riga.querySelector(".par"), "finito di affiorare, le parole tornano testo normale");
+      riga.querySelector(".ragiona-testa").click();
+      ver(riga.querySelector(".ragiona").classList.contains("aperto") && riga.querySelectorAll(".ragiona:not(.sfuma) .ragiona-elenco li").length === 2 && !riga.querySelector(".ragiona-piega").inert,
+        "un tocco riapre i passaggi", `${riga.querySelectorAll(".ragiona-elenco li").length} passi, chiusa ${riga.querySelector(".ragiona-piega").inert}: ${riga.querySelector(".ragiona-piega").innerText}`);
+      riga.querySelector(".ragiona-testa").click();
+    });
+
+    // Finisce con un blocco, senza niente dopo: il quiz restava per sempre «Preparo il quiz», il codice senza «Copia».
+    await scenario("risposta che finisce con un blocco", async () => {
+      const prova = async (testo) => {
+        S.chatHandler = flusso(aPezzi(testo, 9, 20), testo);
+        await inviaMessaggio("ancora", []);
+        return ultima("jack");
+      };
+      let r = await prova("Ecco il codice:\n\n```python\nprint(1)\nprint(2)\n```");
+      ver(!!r.querySelector(".btn-copia-codice") && r.querySelector("pre")?.textContent.trim() === "print(1)\nprint(2)" && !r.querySelector(".in-arrivo"),
+        "risposta che finisce col codice: c'e' «Copia»", r.querySelector(".testo-msg")?.innerHTML.slice(0, 200));
+      r = await prova("Tre domande.\n\n```quiz\n# Capitali\n? La capitale dell'Australia?\n- Sydney\n- Canberra *\n> Un compromesso.\n```");
+      ver(!!r.querySelector(".qz-carta") && !r.textContent.includes("Preparo"), "che finisce con un quiz: il quiz si apre", r.querySelector(".testo-msg")?.innerHTML.slice(0, 200));
+      r = await prova("Prima dimmi.\n\n```scelta\nChe tono?\n- Formale\n- Cordiale\n```");
+      ver(r.querySelectorAll(".jk-opzione").length === 2 && !r.textContent.includes("Preparo"), "che finisce con una scelta: si puo' scegliere", r.querySelector(".testo-msg")?.innerHTML.slice(0, 200));
+      r = await prova("Ecco:\n\n| A | B |\n|---|---|\n| 1 | 2 |");
+      ver(r.querySelectorAll("tr").length === 2 && !r.querySelector(".testo-msg").textContent.includes("|"), "che finisce con una tabella: intera", r.querySelector(".testo-msg")?.innerHTML.slice(0, 200));
+    });
+
+    await scenario("rigenera", async () => {
+      S.chatHandler = flusso([[80, { t: "stato", d: "Penso a come procedere…" }], [300, { t: "testo", d: "" }], ...aPezzi("un'altra versione")], "un'altra versione");
+      const domanda = ultima("utente");
+      const quante = righe().length;
+      let sparita = false;
+      const occhio = new MutationObserver(() => { if (!domanda.isConnected) sparita = true; });
+      occhio.observe(messaggiEl, { childList: true });
+      ultima("jack").querySelector(".btn-rigenera").click();
+      await finche(() => libero() && righe().at(-1) === "J:un'altra versione", 9000);
+      occhio.disconnect();
+      ver(ultima("utente") === domanda && !sparita && righe().length === quante && righe().at(-1) === "J:un'altra versione",
+        "Rigenera: la domanda resta dov'e', cambia solo la risposta", righe().join(" | "));
+    });
+
+    await scenario("stop", async () => {
+      S.suFerma = () => { S.chat.A.push(S.msg("user", "racconta"), S.msg("assistant", "C'era una volta un re che" + "\n\n_(risposta interrotta)_")); };
+      S.chatHandler = flusso([[50, { t: "testo", d: "C'era una volta un re che " }], [9000, { t: "testo", d: "mai arrivato" }]], "mai");
+      const invio = inviaMessaggio("racconta", []);
+      await finche(() => ultima("jack")?.querySelector(".testo-msg")?.textContent.includes("un re che"), 4000);
+      const riga = ultima("jack");
+      let vuota = false;
+      const occhio = new MutationObserver(() => { if (!riga.isConnected || !riga.textContent.includes("un re che")) vuota = true; });
+      occhio.observe(messaggiEl, { childList: true, subtree: true, characterData: true });
+      fermaRisposta();
+      await invio;
+      occhio.disconnect();
+      ver(!vuota && ultima("jack") === riga && !!riga.querySelector(".btn-riprendi") && !riga.textContent.includes("risposta interrotta"),
+        "Stop: quello che era scritto resta a schermo, con «Riprendi»", `${vuota} ${riga.isConnected} ${ultima("jack") === riga} ${!!riga.querySelector(".btn-riprendi")} ${righe().slice(-2).join(" | ")}`);
+    });
+
+    await scenario("chat nuova", async () => {
+      let crea;
+      S.attese["/api/conversations"] = new Promise((ok) => (crea = ok));
+      nuovaConversazione();
+      await pausa(400);
+      ver(document.body.classList.contains("chat-vuota") && righe().length === 0 && conversazioneAttivaId === null, "chat nuova: si vede subito, il server la crea intanto", righe().join(" | "));
+      S.chatHandler = flusso([[50, { t: "testo", d: "eccomi" }]], "eccomi");
+      const prima = S.richieste.filter((x) => x === "POST /api/chat").length;
+      const invio = inviaMessaggio("primo messaggio", []);
+      await pausa(300);
+      ver(righe()[0] === "U:primo messaggio" && S.richieste.filter((x) => x === "POST /api/chat").length === prima, "scrivi prima che sia pronta: il messaggio e' gia' a schermo e la aspetta", righe().join(" | "));
+      crea();
+      delete S.attese["/api/conversations"];
+      await invio;
+      const nate = S.richieste.filter((x) => x === "POST /api/conversations").length;
+      ver(righe().join(" | ") === "U:primo messaggio | J:eccomi" && /^N\d+$/.test(conversazioneAttivaId) && S.chat[conversazioneAttivaId]?.length === 2 && nate === 1,
+        "e finisce in quella chat, una sola", `${righe().join(" | ")} ${conversazioneAttivaId} ${nate}`);
+    });
+
+    await scenario("da una chat all'altra in fretta", async () => {
+      window.svuotaCacheJack();
+      const giri = ["B", "D", "C", "A", "B"].map((id) => apriConversazione(id));
+      await Promise.all(giri);
+      await finche(() => !document.documentElement.classList.contains("cambia-chat"), 8000);
+      ver(conversazioneAttivaId === "B" && righe().join(" | ") === "U:domanda B | J:risposta B | U:seconda B | J:seconda risposta B"
+        && !messaggiEl.classList.contains("in-arrivo") && !document.documentElement.classList.contains("cambia-chat") && !caricamento(),
+        "cinque chat toccate di fila: resta l'ultima, intera", `${conversazioneAttivaId} ${righe().join(" | ")} ${messaggiEl.className} ${document.documentElement.className}`);
+      ver([...messaggiEl.querySelectorAll(".riga")].every((r) => r.classList.contains("ferma")), "i messaggi di una chat che si apre non rientrano uno per uno");
+      ver(["A", "B", "C", "D"].every((id) => conversazioni.some((c) => c.id === id)) && !S.richieste.some((x) => x.startsWith("DELETE /api/conversations/")),
+        "e nessuna sparisce dal menu (quella che stava arrivando sembrava vuota)", conversazioni.map((c) => c.id) + " " + S.richieste.filter((x) => x.startsWith("DELETE")));
+    });
+
+    await scenario("chat col PIN", async () => {
+      window.svuotaCacheJack();
+      S.chiuse = { C: true };
+      await apriConversazione("D");
+      await apriConversazione("C"); // il PIN non viene messo
+      await finche(() => righe().length === 2 && !messaggiEl.classList.contains("in-arrivo"), 4000);
+      ver(conversazioneAttivaId === "D" && righe().join(" | ") === "U:domanda D | J:risposta D" && !caricamento(),
+        "PIN non messo: si torna alla chat di prima (restava «Caricamento…» per sempre)", `${conversazioneAttivaId} ${righe().join(" | ")} ${!!caricamento()}`);
+      S.chiuse = {};
+    });
+
+    await scenario("chat | code", async () => {
+      const scelta = document.getElementById("cambia-app");
+      Passaggio.voci(true, false);
+      ver(!scelta.hidden && scelta.querySelector("a.attiva")?.getAttribute("href") === "/chat" && scelta.style.getPropertyValue("--quante") === "2" && scelta.style.getPropertyValue("--quale") === "0",
+        "il selettore Chat | Code segna la pagina giusta", scelta.style.cssText);
+      Passaggio.voci(false, false);
+      ver(scelta.hidden, "e non si vede se non c'e' da scegliere");
+    });
+  }
+
   try {
     if (window.PROVA === "avvio-con-copia") await avvioConCopia();
+    else if (window.PROVA === "movimento") await movimento();
     else if (window.PROVA === "avvio-senza-copia") await avvioSenzaCopia();
     else if (window.PROVA === "parametro") await parametro();
     else await tutto();
@@ -601,9 +790,9 @@ SCENARI = r'''
 })();
 '''
 
-MIEI = ("chat-base.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "chat-avvio.js")
+MIEI = ("chat-base.js", "moto.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "passaggio.js", "chat-avvio.js")
 # (nome della prova, coda dell'indirizzo, quanti controlli almeno ci si aspetta)
-PROVE = [("tutto", "", 50), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("parametro", "&testo=" + "a" * 550, 3)]
+PROVE = [("tutto", "", 50), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
 
 
 def trova_browser():
@@ -674,7 +863,7 @@ browser = None if os.environ.get("JACK_SENZA_BROWSER") else trova_browser()
 if not browser:
     print("SALTATA  nessun browser (Chrome o Edge) trovato: la prova sulla pagina vera non e' stata fatta")
     sys.exit(0)
-ver(all((RADICE / "static" / n).exists() for n in MIEI), "ci sono i cinque file della chat")
+ver(all((RADICE / "static" / n).exists() for n in MIEI), "ci sono i file della chat")
 cartella = pathlib.Path(tempfile.mkdtemp(prefix="jack-prova-chat-"))
 try:
     ver(prepara(cartella), "pagina di prova preparata da static/chat.html")

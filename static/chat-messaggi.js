@@ -105,7 +105,9 @@ window.svuotaCacheJack = () => {
   try {
     localStorage.removeItem("jack-cache-chat");
     localStorage.removeItem("jack-cache-code");
+    for (const k of ["jack-saluto", "jack-foto", "jack-facciata-code", "jack-misure-foto"]) localStorage.removeItem(k);
   } catch { /* niente */ }
+  navigator.serviceWorker?.controller?.postMessage({ tipo: "dimentica" }); // e le pagine tenute pronte (sw.js)
   // Anche i testi della lavagna salvati su questo dispositivo (static/lavagna.js), se la pagina li ha.
   window.svuotaLavagne?.();
 };
@@ -164,7 +166,7 @@ async function ricaricaElenco() {
 
 async function apriLaPrimaDisponibile() {
   if (APP_CODE) {
-    apriHomeCode();
+    if (!document.body.classList.contains("code-home")) apriHomeCode(); // di solito c'e' gia', dal primo sguardo
     return;
   }
   const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c) && !chatInFinestra(c.id);
@@ -188,9 +190,11 @@ async function apriDaElenco(conv) {
 
 // Quando si lascia una chat rimasta vuota (nessun messaggio) la si scarta, così l'elenco
 // non si riempie di "Nuova chat" inutili.
+let chatDaContare = null; // la chat aperta di cui non si sa ancora quanti messaggi ha: stanno arrivando
 async function scartaVuotaAttiva(dopoId) {
   const id = conversazioneAttivaId;
-  if (!id || id === dopoId || numMessaggi !== 0 || inviandoOra) return;
+  // (toccando in fretta una chat dopo l'altra, quella che stava ancora arrivando sembrava vuota e spariva dal menu)
+  if (!id || id === dopoId || numMessaggi !== 0 || inviandoOra || id === chatDaContare) return;
   const conv = conversazioni.find((c) => c.id === id);
   if (!conv) return;
   conversazioni = conversazioni.filter((c) => c.id !== id);
@@ -206,6 +210,7 @@ async function scartaVuotaAttiva(dopoId) {
 // La chat non si e' potuta caricare (rete assente): un messaggio chiaro e il tasto «Riprova».
 function mostraRiprovaCaricamento(el, riprova) {
   el.textContent = "";
+  el.classList.remove("sagoma");
   el.classList.add("non-riuscito");
   const testo = document.createElement("span");
   testo.textContent = "Non riesco a caricare questa chat: controlla la connessione.";
@@ -218,6 +223,65 @@ function mostraRiprovaCaricamento(el, riprova) {
     riprova();
   });
   el.append(testo, btn);
+}
+
+// Svuota la chat e ci mette quello che disegna «metti», in dissolvenza (cambiaVista in moto.js). Se nel mezzo hai gia'
+// scritto un messaggio, quello resta.
+function cambiaMessaggi(metti) {
+  const vecchi = [...messaggiEl.childNodes];
+  const seq = aperturaSeq;
+  return cambiaVista(() => {
+    if (seq !== aperturaSeq) return; // nel mezzo ne hai aperta un'altra
+    for (const n of vecchi) n.remove();
+    messaggiEl.classList.remove("in-arrivo");
+    if (!inviandoOra) messaggiEl.replaceChildren();
+    const scritti = [...messaggiEl.childNodes];
+    metti();
+    if (scritti.length) messaggiEl.append(...scritti); // sotto a quelli della chat
+    aggiornaPulsantiRigenera();
+    aggiornaBriciola(); // il titolo in alto cambia insieme ai messaggi
+  });
+}
+
+// Hai scritto in una chat che stava ancora arrivando: i messaggi di quella di prima, tenuti a schermo per un attimo,
+// se ne vanno e resta la sagoma (a risposta finita la chat si carica per intero, vedi inviaMessaggio).
+function lasciaChatDiPrima() {
+  if (!messaggiEl.classList.contains("in-arrivo")) return;
+  messaggiEl.classList.remove("in-arrivo");
+  messaggiEl.replaceChildren(creaSagoma());
+}
+
+// Il menu segna subito la chat toccata, senza aspettare che sia aperta.
+function segnaChatAperta(convId) {
+  for (const v of elencoConversazioniEl.querySelectorAll(".voce-conversazione.attiva")) v.classList.toggle("attiva", v.dataset.id === convId);
+  elencoConversazioniEl.querySelector(`.voce-conversazione[data-id="${CSS.escape(convId)}"]`)?.classList.add("attiva");
+}
+
+// I messaggi di una chat dal server. Se il dito o il mouse ci si e' gia' appoggiato sopra, sono in viaggio da prima.
+const inViaggio = new Map();
+function prendiMessaggi(convId) {
+  const prima = inViaggio.get(convId);
+  inViaggio.delete(convId);
+  if (prima && Date.now() - prima.quando < 4000) return prima.arrivo.then((r) => (r?.ok ? r : api(`/api/conversations/${convId}/messages`)));
+  return api(`/api/conversations/${convId}/messages`);
+}
+function preparaMessaggi(convId) {
+  const c = conversazioni.find((x) => x.id === convId);
+  if (!c || c.nascosta || c.protetta || convId === conversazioneAttivaId || chatDiCodice(c) !== APP_CODE) return;
+  if (inViaggio.has(convId) && Date.now() - inViaggio.get(convId).quando < 4000) return;
+  inViaggio.set(convId, { quando: Date.now(), arrivo: fetch(`/api/conversations/${convId}/messages`).catch(() => null) });
+}
+{
+  // Col dito: appena lo appoggi. Col mouse: se ti fermi un attimo su una chat.
+  let fermo = 0;
+  const quale = (e) => e.target.closest?.(".voce-conversazione")?.dataset.id;
+  elencoConversazioniEl.addEventListener("pointerdown", (e) => { const id = quale(e); if (id) preparaMessaggi(id); }, { passive: true });
+  elencoConversazioniEl.addEventListener("pointerover", (e) => {
+    clearTimeout(fermo);
+    const id = e.pointerType === "mouse" && quale(e);
+    if (id) fermo = setTimeout(() => preparaMessaggi(id), 90);
+  }, { passive: true });
+  elencoConversazioniEl.addEventListener("pointerleave", () => clearTimeout(fermo), { passive: true });
 }
 
 let aperturaSeq = 0;
@@ -238,46 +302,66 @@ async function apriConversazione(convId, dallInvio = false) {
   if (modoProtetto && scelta && !scelta.protetta) await esciAreaProtetta({ naviga: false });
   if (scelta?.protetta) areaProtettaEl.hidden = true;
   chiudiPaginaProgetti();
-  // Svuota subito la vista (con un piccolo caricamento) invece di aspettare la risposta
-  // del server: altrimenti, con una rete lenta, restano visibili per un momento i
-  // messaggi della chat precedente, come se Jack "si ricordasse" ancora di quella.
-  // Se la chat e' gia' salvata sul dispositivo si mostra subito, e si aggiorna solo se
-  // il server ha qualcosa di diverso (es. messaggi scritti da un altro dispositivo).
+  // Se la chat e' gia' salvata sul dispositivo si mostra subito, e si aggiorna solo se il server ha qualcosa di
+  // diverso (es. messaggi scritti da un altro dispositivo). Se no quella di prima resta a schermo, spenta, per il
+  // battito d'occhio in cui i messaggi arrivano; se ci mettono di piu' compare la loro sagoma. Mai uno schermo vuoto,
+  // e mai a lungo i messaggi della chat precedente (sembrava che Jack «si ricordasse» ancora di quella).
   const salvati = scelta?.protetta ? null : messaggiDallaCache(convId);
+  const daDove = conversazioneAttivaId;
   let mostrati = null;
+  let sagoma = 0;
   const seq = ++aperturaSeq;
+  const arrivo = prendiMessaggi(convId); // parte subito, mentre a schermo si cambia chat
   if (convId !== conversazioneAttivaId) {
-    sfumaMessaggi();
-    messaggiEl.innerHTML = "";
     if (isMobile()) chiudiSidebar(); // il menu si chiude subito, non quando risponde il server
     scartaVuotaAttiva(convId);
     // Da adesso si scrive in questa chat: prima un messaggio mandato mentre si caricava finiva nella vecchia.
     conversazioneAttivaId = convId;
     numMessaggi = salvati ? salvati.totale : 0;
+    chatDaContare = salvati ? null : convId;
+    segnaChatAperta(convId);
     if (salvati) {
-      disegnaMessaggiInBlocco(salvati.messaggi, false, salvati.primo);
       mostrati = JSON.stringify(salvati.messaggi);
+      await cambiaMessaggi(() => disegnaMessaggiInBlocco(salvati.messaggi, false, salvati.primo));
     } else {
-      const caricamento = document.createElement("div");
-      caricamento.className = "caricamento-conversazione";
-      caricamento.textContent = "Caricamento…";
-      messaggiEl.appendChild(caricamento);
+      messaggiEl.classList.add("in-arrivo");
+      const mettiSagoma = () => {
+        if (seq !== aperturaSeq || conversazioneAttivaId !== convId || !messaggiEl.classList.contains("in-arrivo")) return;
+        messaggiEl.classList.remove("in-arrivo");
+        cambiaMessaggi(() => messaggiEl.append(creaSagoma()));
+      };
+      // Senza niente a schermo (chat vuota, primo avvio) non c'e' niente da tenere: la sagoma subito.
+      if (messaggiEl.querySelector(".riga")) sagoma = setTimeout(mettiSagoma, 160);
+      else mettiSagoma();
     }
   }
-  const r = await api(`/api/conversations/${convId}/messages`);
+  const r = await arrivo;
+  clearTimeout(sagoma);
   if (seq !== aperturaSeq) return; // intanto hai aperto un'altra chat: vale quella
+  messaggiEl.classList.remove("in-arrivo");
   if (!r.ok) {
     if (r.status === 0) {
       // Senza rete. Se la chat era salvata sul dispositivo resta a schermo com'e'; se no, al posto di
       // «Caricamento…» (che prima restava per sempre) si dice cosa succede, con «Riprova».
-      const caricamento = messaggiEl.querySelector(".caricamento-conversazione");
+      let caricamento = messaggiEl.querySelector(".caricamento-conversazione");
+      if (!caricamento && !salvati && conversazioneAttivaId === convId && !inviandoOra) {
+        messaggiEl.replaceChildren(caricamento = creaSagoma()); // c'erano ancora i messaggi della chat di prima
+      }
       if (caricamento) {
         if (conversazioneAttivaId === convId && !inviandoOra) { conversazioneAttivaId = null; numMessaggi = 0; }
         mostraRiprovaCaricamento(caricamento, () => apriConversazione(convId));
       }
       // Il menu segna la chat che c'e' davvero a schermo (quella salvata, o nessuna): prima restava segnata la vecchia.
       renderizzaConversazioni();
-    } else if (r.status !== 423) {
+    } else if (r.status === 423) {
+      // Il PIN non e' stato messo: si torna alla chat di prima (prima restava «Caricamento…» per sempre).
+      if (conversazioneAttivaId !== convId || inviandoOra) return;
+      conversazioneAttivaId = null;
+      numMessaggi = 0;
+      if (daDove && daDove !== convId && conversazioni.some((c) => c.id === daDove)) return apriConversazione(daDove);
+      messaggiEl.replaceChildren();
+      renderizzaConversazioni();
+    } else {
       messaggiEl.innerHTML = "";
       if (conversazioneAttivaId === convId && !inviandoOra) { conversazioneAttivaId = null; numMessaggi = 0; }
       avviso(await erroreDa(r));
@@ -293,17 +377,25 @@ async function apriConversazione(convId, dallInvio = false) {
   const attesaDiUnAltra = chatInAttesa !== null && chatInAttesa !== convId;
   if (inviandoOra && conversazioneAttivaId === convId && !dallInvio && !attesaDiUnAltra) return;
   conversazioneAttivaId = convId;
-  numMessaggi = 0;
+  numMessaggi = dati.messages.length;
+  chatDaContare = null;
+  salvaMessaggiInCache(convId, dati.messages); // prima di disegnare: anche se tocchi subito un'altra chat, questa e' presa
   const recenti = dati.messages.slice(-80);
   if (mostrati !== JSON.stringify(recenti)) {
     // La stessa chat ridisegnata (es. un lavoro in sottofondo appena finito): se stavi leggendo piu' su, resti li'
     // invece di essere portato in fondo.
-    const stessa = stessaChat && messaggiEl.childElementCount;
+    const stessa = (stessaChat || mostrati) && messaggiEl.childElementCount;
     const leggevi = stessa && messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight > 200
       ? messaggiEl.scrollTop : null;
-    messaggiEl.innerHTML = "";
-    disegnaMessaggiInBlocco(dati.messages);
-    if (leggevi !== null) messaggiEl.scrollTop = leggevi;
+    if (stessa) {
+      // Gli stessi messaggi con qualcosa in piu': si ridisegnano di netto, senza dissolvenze (non e' un'altra chat).
+      messaggiEl.innerHTML = "";
+      disegnaMessaggiInBlocco(dati.messages);
+      if (leggevi !== null) { messaggiEl.scrollTop = leggevi; Fondo.qui(); }
+    } else {
+      await cambiaMessaggi(() => disegnaMessaggiInBlocco(dati.messages));
+      if (seq !== aperturaSeq) return;
+    }
   } else if (dati.messages.length > recenti.length) {
     // Chat lunga gia' mostrata dal dispositivo: niente secondo disegno (era il lag all'apertura),
     // si aggiorna solo «Mostra i messaggi precedenti» perche' porti a tutta la chat.
@@ -311,8 +403,6 @@ async function apriConversazione(convId, dallInvio = false) {
     const vecchio = messaggiEl.querySelector(".btn-messaggi-precedenti");
     if (vecchio) vecchio.replaceWith(nuovo); else messaggiEl.prepend(nuovo);
   }
-  salvaMessaggiInCache(convId, dati.messages);
-  numMessaggi = dati.messages.length;
   aggiornaPulsantiRigenera();
   const conv = conversazioni.find((c) => c.id === convId);
   if (conv?.project_id) {
@@ -341,34 +431,90 @@ async function nuovaConversazione(projectId) {
   const protetta = modoProtetto && (!progetto || !!progetti.find((p) => p.id === progetto)?.locked);
   areaProtettaEl.hidden = true;
   chiudiPaginaProgetti();
+  // Una chat nuova che si sta gia' creando nello stesso posto: basta quella.
+  if (chatNascente && chatNascente.dove === `${progetto}|${protetta}`) {
+    if (isMobile()) chiudiSidebar();
+    inputEl.focus();
+    return chatNascente.arrivo;
+  }
   // Se la chat aperta è ancora vuota (e nel posto giusto) si riusa, senza riempire l'elenco di chat vuote.
-  if (attiva && numMessaggi === 0 && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
+  if (attiva && numMessaggi === 0 && chatDaContare !== attiva.id && (attiva.project_id || null) === progetto && !!attiva.protetta === protetta) {
     if (isMobile()) chiudiSidebar();
     inputEl.focus();
     return;
   }
   const corpo = progetto ? { project_id: progetto } : {};
   if (protetta) corpo.protetta = true;
-  const r = await api("/api/conversations", { json: corpo });
-  if (!r.ok) {
-    avviso(await erroreDa(r));
-    return;
-  }
-  const conv = await r.json();
-  await scartaVuotaAttiva(conv.id);
+  // La schermata nuova si vede subito: la chat sul server si crea intanto (prima si aspettava la sua risposta senza che
+  // succedesse niente). Se mandi un messaggio prima che sia pronta, l'invio la aspetta (chatNascente).
+  const seq = ++aperturaSeq;
+  const prima = conversazioneAttivaId;
+  scartaVuotaAttiva();
+  conversazioneAttivaId = null;
+  numMessaggi = 0;
+  segnaChatAperta("");
+  if (isMobile()) chiudiSidebar();
+  const mia = { dove: `${progetto}|${protetta}`, obbligata: !!progetto || protetta };
+  chatNascente = mia;
+  mia.arrivo = (async () => {
+    const r = await api("/api/conversations", { json: corpo });
+    if (chatNascente === mia) chatNascente = null;
+    const conv = r.ok ? await r.json() : null;
+    const ancoraQui = seq === aperturaSeq && conversazioneAttivaId === null;
+    if (!conv) {
+      // Una chat normale si crea comunque col primo messaggio; una di un progetto o protetta no: si torna dov'eri.
+      mia.perche = await erroreDa(r);
+      if (ancoraQui) avviso(mia.perche);
+      if (ancoraQui && mia.obbligata && prima && !inviandoOra) await apriConversazione(prima);
+      return null;
+    }
+    if (!ancoraQui && !mia.attesa) { // intanto hai aperto altro: questa e' rimasta vuota
+      fetch(`/api/conversations/${conv.id}?solo_vuota=1`, { method: "DELETE" }).catch(() => {});
+      return null;
+    }
+    return accogliChat(conv, progetto, protetta, ancoraQui);
+  })();
+  await cambiaMessaggi(() => {});
+  if (seq === aperturaSeq) inputEl.focus();
+  await mia.arrivo;
+}
+// {dove, obbligata, arrivo: la promessa del suo id, attesa: c'e' un messaggio che la aspetta, perche: se non e' nata, il motivo}
+let chatNascente = null;
+// Una chat appena creata sul server entra nell'elenco. qui: e' quella che hai davanti.
+function accogliChat(conv, progetto, protetta, qui) {
   conversazioni.unshift({ ...conv, project_id: progetto, pinned: false, locked: !!conv.locked, protetta, nascosta: false });
   if (progetto) {
     progettiAperti.add(progetto);
     salvaProgettiAperti();
     impostaGruppoProgetti(true, true);
   }
-  conversazioneAttivaId = conv.id;
-  numMessaggi = 0;
-  messaggiEl.innerHTML = "";
-  sfumaMessaggi();
+  if (qui) conversazioneAttivaId = conv.id;
   renderizzaConversazioni();
-  if (isMobile()) chiudiSidebar();
-  inputEl.focus();
+  return conv.id;
+}
+// Una chat che nasce insieme al suo primo messaggio (la sessione di Jack Code, jackcode.js): il messaggio parte subito e
+// l'invio la aspetta. prepara: crea quello che le serve e da' l'id del suo progetto (o lancia un errore col motivo);
+// seNo: cosa rimettere a posto se non nasce.
+function nasceChat(prepara, seNo) {
+  const seq = ++aperturaSeq;
+  conversazioneAttivaId = null;
+  numMessaggi = 0;
+  const mia = { dove: "", obbligata: true, attesa: true };
+  chatNascente = mia;
+  mia.arrivo = (async () => {
+    let nata = null;
+    try {
+      const progetto = await prepara();
+      const r = await api("/api/conversations", { json: { project_id: progetto } });
+      if (!r.ok) throw new Error(await erroreDa(r));
+      nata = accogliChat(await r.json(), progetto, false, seq === aperturaSeq && conversazioneAttivaId === null);
+    } catch (e) {
+      mia.perche = e.message;
+    }
+    if (chatNascente === mia) chatNascente = null;
+    if (!nata && seq === aperturaSeq) seNo?.();
+    return nata;
+  })();
 }
 btnNuovaChat.addEventListener("click", () => nuovaConversazione());
 btnNuovaChatHeader.addEventListener("click", () => nuovaConversazione());
@@ -391,6 +537,24 @@ function estensioneDi(nome, url) {
   const daNome = (nome || "").split(".").pop().toLowerCase();
   if (daNome && daNome.length <= 4 && daNome !== (nome || "").toLowerCase()) return daNome;
   return url.split(".").pop().toLowerCase().split("?")[0];
+}
+
+// Quant'e' grande ogni foto gia' vista su questo dispositivo: riaprendo la chat ha subito il suo posto. Prima, mentre le
+// foto arrivavano, i messaggi saltavano.
+const misureFoto = (() => {
+  try { return new Map(JSON.parse(localStorage.getItem("jack-misure-foto") || "[]")); } catch { return new Map(); }
+})();
+function daiPosto(img, misura) {
+  if (!misura?.[0] || !misura[1]) return;
+  img.style.setProperty("--l", misura[0]);
+  img.style.setProperty("--a", misura[1]);
+  img.classList.add("misurata");
+}
+function ricordaMisura(img) {
+  const url = img.getAttribute("src") || "";
+  if (!url.startsWith("/media/") || !img.naturalWidth || misureFoto.has(url)) return;
+  misureFoto.set(url, [img.naturalWidth, img.naturalHeight]);
+  conCalma(() => { try { localStorage.setItem("jack-misure-foto", JSON.stringify([...misureFoto].slice(-300))); } catch { /* memoria piena */ } });
 }
 
 function aggiungiContenutoTesto(div, testo, markdown) {
@@ -439,6 +603,7 @@ function aggiungiContenutoTesto(div, testo, markdown) {
       img.src = url;
       img.alt = nome || "";
       img.className = "media-generato";
+      daiPosto(img, misureFoto.get(url));
       if (!url.startsWith("blob:")) img.loading = "lazy"; // quelle appena scelte ci sono gia'
       img.dataset.ingrandibile = "1";
       img.addEventListener("click", () => apriOverlayMedia(nome, url, "immagine"));
@@ -594,6 +759,15 @@ function segnaCopiato(b, iconaPrima = IC.copia, etichettaPrima = "Copia") {
   }, 1600);
 }
 
+// Le date si scrivono con un formato preparato una volta sola: farlo da capo per ogni messaggio (toLocaleString) era un
+// quarto di tutto il tempo che serviva per aprire una chat.
+const formatiData = new Map();
+function scriviData(d, nome, opzioni) {
+  let f = formatiData.get(nome);
+  if (!f) formatiData.set(nome, f = new Intl.DateTimeFormat(window.LOCALE_APP || "it-IT", opzioni));
+  return f.format(d);
+}
+
 // L'ora di un messaggio, con la data completa nell'etichetta che compare passandoci sopra.
 function creaOra(d, classe) {
   const t = document.createElement("time");
@@ -601,7 +775,7 @@ function creaOra(d, classe) {
   if (!d || Number.isNaN(d.getTime())) return t;
   t.textContent = oraMessaggio(d);
   t.dateTime = d.toISOString();
-  t.dataset.tip = d.toLocaleString(window.LOCALE_APP || "it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  t.dataset.tip = scriviData(d, "tutta", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
   return t;
 }
 
@@ -609,44 +783,6 @@ function creaOra(d, classe) {
 // risposta (app/main.py, _salva_interrotta): va riconosciuta e tolta dal testo mostrato,
 // per offrire al suo posto un vero pulsante "Riprendi" invece della nota scritta.
 const MARCATORE_INTERROTTA = "\n\n_(risposta interrotta)_";
-
-// Riepilogo apribile dei passaggi di una risposta (es. 3 ricerche sul web): salvato
-// col messaggio (vedi storage.py, campo extra), quindi resta anche riapendo una chat
-// vecchia, non solo nella conversazione dal vivo.
-function creaTracciaRagionamento(passi) {
-  const cont = document.createElement("div");
-  cont.className = "traccia-ragionamento";
-  const intestazione = document.createElement("button");
-  intestazione.type = "button";
-  intestazione.className = "traccia-intestazione";
-  intestazione.setAttribute("aria-expanded", "false");
-  const etichetta = document.createElement("span");
-  etichetta.className = "traccia-etichetta";
-  etichetta.textContent = "Ragionamento";
-  const conta = document.createElement("span");
-  conta.className = "traccia-conta";
-  conta.textContent = passi.length === 1 ? senzaPuntini(passi[0]) : `${passi.length} passaggi`;
-  const freccia = document.createElement("span");
-  freccia.className = "traccia-freccia";
-  freccia.innerHTML = IC.freccia;
-  intestazione.append(etichetta, conta, freccia);
-  const elenco = document.createElement("ol");
-  elenco.className = "traccia-elenco";
-  elenco.hidden = true;
-  passi.forEach((p) => {
-    const li = document.createElement("li");
-    li.textContent = senzaPuntini(p);
-    elenco.appendChild(li);
-  });
-  intestazione.addEventListener("click", () => {
-    elenco.hidden = !elenco.hidden;
-    cont.classList.toggle("aperta", !elenco.hidden);
-    intestazione.setAttribute("aria-expanded", String(!elenco.hidden));
-  });
-  cont.appendChild(intestazione);
-  cont.appendChild(elenco);
-  return cont;
-}
 
 function creaBloccoFonti(fonti) {
   const cont = document.createElement("div");
@@ -719,28 +855,45 @@ function mostraAvvisoCrediti(a) {
   div.append(" ", b);
 }
 
-function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricevute) {
+// tempi e secondi: quanto e' durato ogni passaggio e tutto il ragionamento (solo nelle risposte dal 22/12/2026).
+// viva: la risposta che Jack ha appena finito di scrivere a schermo: diventa lei il messaggio, senza rifare niente.
+// posto: una riga gia' a schermo da sostituire (la risposta fermata, quando il server ne ha salvata qualche parola in piu').
+function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricevute, { tempi, secondi, viva, posto } = {}) {
   const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
-  const riga = document.createElement("div");
-  riga.className = "riga " + tipo;
+  const riga = viva?.riga || document.createElement("div");
+  // I messaggi di una chat che si apre sono «fermi»: solo quelli nuovi entrano con la loro animazione.
+  if (!viva) riga.className = "riga " + tipo + (bloccoMessaggi || posto ? " ferma" : "");
   if (indice !== undefined) riga.dataset.indice = String(indice);
-  const div = document.createElement("div");
+  const div = viva?.div || document.createElement("div");
   div.className = "msg";
-  if (ruolo === "assistant" && passi && passi.length) div.appendChild(creaTracciaRagionamento(passi));
+  if (viva) div.style.minHeight = "";
+  if (ruolo === "assistant" && passi?.length && !div.querySelector(":scope > .ragiona")) div.prepend(creaTracciaRagionamento(passi, tempi, secondi));
   let testoMostrato = testo || "";
   // Avvisi ed errori di Jack (non i messaggi veri): qui dentro la traduzione automatica dello schermo non arriva.
   if (tipo === "errore") testoMostrato = traduciFrase(testoMostrato);
   const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
   if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
-  aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
+  if (!viva || !testoDefinitivo(viva, testoMostrato)) {
+    viva?.corpo?.remove();
+    aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
+  }
+  if (ruolo === "user") {
+    // Le mie foto stanno senza bolla attorno, affiancate se sono piu' d'una (stile-chat.css).
+    const foto = [...div.children].filter((x) => x.matches("img.media-generato")).length;
+    if (foto || [...div.children].some((x) => x.matches(".video-wrap"))) div.classList.add("con-foto");
+    if (foto >= 2) div.classList.add("due-foto");
+    if (foto >= 4) div.classList.add("quattro-foto");
+  }
   // Le cose da chiedere dopo proposte da Jack (interattivi.js le mostra sotto finche' e' l'ultima risposta), e il
   // testo da copiare senza i blocchi dei pulsanti.
   if (ruolo === "assistant" && !interrotta && window.proposteDi) riga._proposte = window.proposteDi(testoMostrato);
   const daCopiare = ruolo === "assistant" && window.testoSenzaBlocchiJack ? window.testoSenzaBlocchiJack(testoMostrato) : testoMostrato;
   if (ruolo === "assistant" && Array.isArray(ricevute) && ricevute.length) div.appendChild(creaBloccoRicevute(ricevute));
+  // I pulsanti prendono il posto dell'atomo che girava sotto il testo: c'era gia' lo spazio, non si sposta niente.
+  viva?.posto?.remove();
   if (ruolo === "assistant" && testoMostrato.trim()) {
     const azioni = document.createElement("div");
-    azioni.className = "azioni-risposta";
+    azioni.className = "azioni-risposta" + (viva ? " appena-finita" : "");
     const copia = creaPulsanteAzione(IC.copia, "Copia", async () => {
       await window.copiaNegliAppunti(daCopiare);
       segnaCopiato(copia);
@@ -786,19 +939,16 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricev
       riga.classList.toggle("mostra-azioni", !aperta);
     });
   }
-  riga.appendChild(div);
+  if (!viva) riga.appendChild(div);
   if (ruolo === "user") riga.appendChild(creaBarraMessaggio(riga));
-  if (bloccoMessaggi) {
-    bloccoMessaggi.appendChild(riga);
-  } else {
+  if (posto) posto.replaceWith(riga);
+  else if (bloccoMessaggi) bloccoMessaggi.appendChild(riga);
+  else if (!viva) {
     messaggiEl.appendChild(riga);
-    // A fine risposta non si salta in fondo se stavi rileggendo piu' su.
-    if (ruolo === "user" || !restaDoveSei) messaggiEl.scrollTop = messaggiEl.scrollHeight;
-    restaDoveSei = false;
+    Fondo.accompagna(); // resta in fondo solo chi c'era: se stavi rileggendo piu' su non ti sposta
   }
   return div;
 }
-let restaDoveSei = false;
 
 // Mentre si apre una chat intera i messaggi finiscono qui e vengono inseriti tutti
 // insieme: prima ogni messaggio forzava il ricalcolo dell'intera chat per scorrere in
@@ -819,6 +969,7 @@ function pulsantePrecedenti(messaggi, da, primo = 0) {
     disegnaMessaggiInBlocco(messaggi, true, primo);
     aggiornaPulsantiRigenera();
     messaggiEl.scrollTop = messaggiEl.scrollHeight - scroll;
+    Fondo.qui();
   });
   return altri;
 }
@@ -828,14 +979,12 @@ function disegnaMessaggiInBlocco(messaggi, tutti = false, primo = 0) {
   const da = tutti ? 0 : Math.max(0, messaggi.length - MESSAGGI_VISIBILI);
   if (da > 0) bloccoMessaggi.appendChild(pulsantePrecedenti(messaggi, da, primo));
   try {
-    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, primo + i, m.extra?.passi, m.extra?.fonti, m.created_at, m.extra?.ai, m.extra?.ricevute); });
+    messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, primo + i, m.extra?.passi, m.extra?.fonti, m.created_at, m.extra?.ai, m.extra?.ricevute, { tempi: m.extra?.tempi, secondi: m.extra?.pensato }); });
   } finally {
     const blocco = bloccoMessaggi;
     bloccoMessaggi = null;
-    messaggiEl.classList.add("senza-animazione");
     messaggiEl.appendChild(blocco);
-    messaggiEl.scrollTop = messaggiEl.scrollHeight;
-    requestAnimationFrame(() => messaggiEl.classList.remove("senza-animazione"));
+    Fondo.salta();
   }
 }
 
@@ -916,7 +1065,12 @@ async function rimandaMessaggio(riga, testo, allegati) {
   if (inviandoOra || !riga.isConnected) return;
   const indice = Number(riga.dataset.indice);
   const comEra = riga.dataset.testo || "";
+  // La risposta vecchia sfuma, i messaggi scivolano al posto nuovo (l'invio lo fa partire quando ha messo i suoi).
+  const scivola = segnaPosti();
+  const vecchia = riga.nextElementSibling;
+  const dove = vecchia?.getBoundingClientRect();
   const tolte = rimuoviRigheDa(riga);
+  tolte.scivola = () => { scivola(vecchia ? 90 : 0); if (vecchia) sfumaVia(vecchia, dove); };
   // Si aspetta la fine dell'invio: chi ha chiamato (la casella di modifica) sa cosi' se la riga e' tornata.
   return inviaMessaggio(testo.trim(), files, indice, comEra.trim(), tolte);
 }
@@ -933,9 +1087,10 @@ function mostraAvvisoBreve(testo) {
 const col_dito = window.matchMedia("(hover: none)");
 function oraMessaggio(d) {
   const oggi = new Date();
-  const ora = d.toLocaleTimeString(window.LOCALE_APP || "it-IT", { hour: "2-digit", minute: "2-digit" });
+  const ora = scriviData(d, "ora", { hour: "2-digit", minute: "2-digit" });
   if (d.toDateString() === oggi.toDateString()) return ora;
-  const giorno = d.toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "short", ...(d.getFullYear() !== oggi.getFullYear() ? { year: "numeric" } : {}) });
+  const anno = d.getFullYear() !== oggi.getFullYear();
+  const giorno = scriviData(d, anno ? "giorno-anno" : "giorno", { day: "numeric", month: "short", ...(anno ? { year: "numeric" } : {}) });
   return `${giorno}, ${ora}`;
 }
 const IC_LAVAGNA = '<svg viewBox="0 0 24 24" class="icona"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12h9"/></svg>';

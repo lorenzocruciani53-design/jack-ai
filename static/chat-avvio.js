@@ -147,8 +147,9 @@ cercaInput.addEventListener("keydown", (e) => {
 
 // --- Chat vuota: saluto al centro, niente pulsanti inutili in alto ---
 
+// (una chat che sta arrivando non e' vuota: prima, mentre si caricava, sotto «Caricamento…» compariva «Ciao, Lorenzo»)
 function aggiornaStatoVuota() {
-  document.body.classList.toggle("chat-vuota", !messaggiEl.querySelector(".riga"));
+  document.body.classList.toggle("chat-vuota", !messaggiEl.querySelector(".riga, .caricamento-conversazione"));
 }
 new MutationObserver(aggiornaStatoVuota).observe(messaggiEl, { childList: true });
 aggiornaStatoVuota();
@@ -159,7 +160,14 @@ function impostaSaluto(username, nomePreferito) {
   document.getElementById("benvenuto-titolo").textContent = bello ? `Ciao, ${bello}` : "Ciao";
   document.getElementById("avatar-iniziale").textContent = (bello[0] || "J").toUpperCase();
   document.getElementById("nome-utente").textContent = bello || username || "";
+  try { localStorage.setItem("jack-saluto", JSON.stringify([username || "", nomePreferito || ""])); } catch { /* memoria piena */ }
 }
+// Il nome dell'ultima volta, subito: prima il saluto cambiava due volte sotto gli occhi («Ciao», «Ciao, Lorenzoc53»,
+// «Ciao, Lorenzo») mentre il server rispondeva.
+try {
+  const [chi, nome] = JSON.parse(localStorage.getItem("jack-saluto") || "[]");
+  if (chi || nome) impostaSaluto(chi, nome);
+} catch { /* si aspetta il server */ }
 
 // Usata sia qui all'avvio sia dalle Impostazioni quando cambi/togli la foto del profilo.
 function impostaAvatarGlobale(fotoDataUrl) {
@@ -168,7 +176,11 @@ function impostaAvatarGlobale(fotoDataUrl) {
   img.hidden = !fotoDataUrl;
   document.getElementById("avatar-iniziale").hidden = !!fotoDataUrl;
 }
-window.impostaAvatarGlobale = impostaAvatarGlobale;
+window.impostaAvatarGlobale = (foto) => {
+  impostaAvatarGlobale(foto);
+  try { if (foto && foto.length < 120000) localStorage.setItem("jack-foto", foto); else localStorage.removeItem("jack-foto"); } catch { /* memoria piena */ }
+};
+try { const foto = localStorage.getItem("jack-foto"); if (foto) impostaAvatarGlobale(foto); } catch { /* si aspetta il server */ }
 
 // --- Avvio ---
 let statoAccount = {};
@@ -207,6 +219,12 @@ function esitoAccount() {
   setTimeout(() => window.apriImpostazioni?.("account"), 300);
 }
 
+// Tutti gli script della pagina, anche quelli che si caricano dopo il primo disegno (chat.html): impostazioni, novita', voce...
+const scriptPronti = new Promise((ok) => {
+  if (document.readyState === "complete") ok();
+  else document.addEventListener("DOMContentLoaded", ok, { once: true });
+});
+
 (async function avvio() {
   // Le 4 richieste di avvio sono indipendenti fra loro: partono tutte insieme invece
   // che una dopo l'altra, altrimenti con il server lento a svegliarsi (Render) la lista
@@ -229,18 +247,26 @@ function esitoAccount() {
   }
   if (salvato) {
     applicaElenco(salvato);
-    renderizzaConversazioni();
     const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c) && (daAprire || !chatInFinestra(c.id));
     const prima = APP_CODE ? null : daAprire ? conversazioni.find((c) => c.id === daAprire && buona(c))
       : conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
     const msg = prima && messaggiDallaCache(prima.id);
     if (msg) {
-      disegnaMessaggiInBlocco(msg.messaggi, false, msg.primo);
       conversazioneAttivaId = prima.id; // se scrivi subito, il messaggio va in questa chat
       numMessaggi = msg.totale;
+    }
+    renderizzaConversazioni(); // dopo aver deciso quale chat e' aperta: titolo in alto e riga del menu giusti da subito
+    if (msg) {
+      disegnaMessaggiInBlocco(msg.messaggi, false, msg.primo);
+      aggiornaPulsantiRigenera();
       apertaDallaCache = { id: prima.id, json: JSON.stringify(msg.messaggi) };
+      window.jackPronto?.(); // la sigla d'apertura puo' andarsene (apertura.js)
     }
   }
+  // Jack Code si apre sulla sua schermata iniziale, che non ha bisogno del server: subito (la disegna jackcode.js).
+  if (APP_CODE && !daAprire) window.JACK_HOME_SUBITO = true;
+  // Niente sul dispositivo da mostrare intanto: la sagoma dei messaggi, non il saluto di una chat nuova.
+  if (!apertaDallaCache && !APP_CODE && (daAprire || salvato?.conversations?.length)) messaggiEl.append(creaSagoma());
   const pConv = caricaElencoConversazioni();
   const mossePrima = mosseChat;
   const haiGiaFatto = () => mosseChat !== mossePrima || inviandoOra;
@@ -249,18 +275,19 @@ function esitoAccount() {
     const r = await pWhoami;
     if (r && r.ok) {
       statoAccount = await r.json();
-      impostaSaluto(statoAccount.username);
+      if (document.getElementById("nome-utente").textContent === "") impostaSaluto(statoAccount.username);
       try {
         const rp = await pPrefs;
         if (rp && rp.ok) {
           const prefs = (await rp.json()).preferenze;
           impostaSaluto(statoAccount.username, prefs.nome_preferito);
-          impostaAvatarGlobale(prefs.foto_profilo);
+          window.impostaAvatarGlobale(prefs.foto_profilo);
           window.applicaIconaApp?.(prefs.icona_app);
         }
       } catch {
         /* preferenze non disponibili: va bene usare solo il nome utente */
       }
+      await scriptPronti;
       if (statoAccount.da_configurare) {
         window.saltaNovita?.(); // un account nuovo non ha "novita'" da vedere: e' tutto nuovo
         window.avviaConfigurazione?.(statoAccount);
@@ -327,7 +354,8 @@ function esitoAccount() {
   renderizzaConversazioni();
   if (daAprire && conversazioni.some((c) => c.id === daAprire && !c.nascosta)) await apriConversazione(daAprire);
   else await apriLaPrimaDisponibile();
-})();
+  if (!conversazioneAttivaId) messaggiEl.querySelector(".sagoma")?.remove(); // la schermata iniziale di Jack Code
+})().finally(() => window.jackPronto?.());
 
 // Con calma, dopo l'avvio: le chat piu' recenti non ancora sul dispositivo si scaricano in sottofondo, una alla
 // volta, cosi' aprirle e' istantaneo invece di «Caricamento…» (soprattutto col server lontano).
@@ -347,14 +375,8 @@ function esitoAccount() {
   }
 });
 
-// Immagini e video arrivano dopo il testo e allungano la chat: se eri in fondo, ci resti.
-let inFondo = true;
-messaggiEl.addEventListener("scroll", () => {
-  inFondo = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 80;
-}, { passive: true });
-for (const evento of ["load", "loadedmetadata"]) {
-  messaggiEl.addEventListener(evento, () => { if (inFondo) messaggiEl.scrollTop = messaggiEl.scrollHeight; }, true);
-}
+// Immagini e video arrivano dopo il testo e allungano la chat: se eri in fondo, ci resti (Fondo, in moto.js).
+for (const evento of ["load", "loadedmetadata"]) messaggiEl.addEventListener(evento, () => Fondo.accompagna(), true);
 
 // Promemoria scaduti senza notifica: compaiono qui, finche' non si tocca OK.
 async function controllaPromemoria() {
@@ -477,7 +499,7 @@ if ("serviceWorker" in navigator) {
   let tornando = false;
   let timer = null;
   const allinea = () => {
-    if (tornando) return;
+    if (tornando || window.JACK_IN_PARTENZA) return; // si sta gia' andando in un'altra pagina (passaggio.js)
     const aperto = riquadri.some((r) => r.aperto());
     if (aperto && !guardia) {
       history.pushState({ jackRiquadro: true }, "");

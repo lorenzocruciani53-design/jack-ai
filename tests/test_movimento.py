@@ -1,0 +1,66 @@
+"""Il movimento dell'interfaccia (22/12/2026): invio, pensiero, scrittura, cambio chat, passaggio Chat <-> Code.
+Qui si controlla quello che si legge dai file e dal server: gli script nell'ordine giusto (il primo disegno della pagina
+aspetta solo quello che serve), quanto ha ragionato Jack salvato col messaggio, la pagina di la' tenuta pronta, e le regole
+che facevano scattare la chat e non devono tornare. Quello che succede a schermo e' provato sulla pagina vera, in
+tests/test_fix_chat_pagina_vera.py («movimento»). Nessuna AI."""
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="",
+                             SECRET_KEY="k", OPENROUTER_API_KEY="", BREVO_API_KEY="", SMTP_HOST="", RESEND_API_KEY="", JACK_PERSONALE="")
+import pathlib, re, sys, time, warnings
+RADICE = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RADICE))
+warnings.filterwarnings("ignore")
+from fastapi.testclient import TestClient
+from app import main, rotte_chat
+
+ok = True
+def chk(n, c, extra=""):
+    global ok; print("OK  " if c else "FAIL", n, "" if c else extra); ok &= bool(c)
+
+leggi = lambda p: (RADICE / p).read_text(encoding="utf-8")
+
+# --- L'ordine degli script: prima quello che serve per vedere la chat, poi il resto -------------------------------------
+c = TestClient(main.app, follow_redirects=False, base_url="https://testserver")
+c.post("/registrati", data={"accetto": "1", "email": "movimento@prova.it", "password": "segreta123"})
+chat, code = c.get("/chat").text, c.get("/code").text
+def ordine(pagina):
+    """Gli script prima e dopo il punto in cui la pagina si disegna (#prima-vista)."""
+    prima, _, dopo = pagina.partition('<i id="prima-vista"')
+    nomi = lambda x: re.findall(r'<script src="/static/([\w-]+)\.js[^"]*"([^>]*)></script>', x)
+    return [n for n, _ in nomi(prima)], nomi(dopo)
+prima, dopo = ordine(chat)
+serve = ["chat-base", "moto", "chat-menu", "chat-messaggi", "chat-invio", "passaggio", "chat-avvio", "diretta"]
+chk("chat: i file della chat in ordine, prima del primo disegno", [n for n in prima if n in serve] == serve, prima)
+chk("chat: tutto il resto dopo, senza fermare la pagina", {"impostazioni", "voce", "novita", "jackcode"} <= {n for n, _ in dopo} and all("defer" in a for _, a in dopo), dopo)
+prima_c, dopo_c = ordine(code)
+chk("Code: la sua schermata e' pronta al primo disegno", prima_c[-3:] == ["editor", "code", "jackcode"] and [n for n in prima_c if n in serve] == serve, prima_c)
+chk("Code: nessuno script perso o doppio", sorted(prima_c + [n for n, _ in dopo_c]) == sorted(prima + [n for n, _ in dopo]))
+chk("Code: quelli spostati non aspettano la fine della pagina", not re.search(r'jackcode\.js[^"]*" defer', code))
+chk("lo stile del movimento viene dopo quello della chat", chat.index("stile-chat.css") < chat.index("moto.css"))
+
+# --- Quanto ha ragionato Jack ----------------------------------------------------------------------------------------------
+t = time.perf_counter()
+conto = rotte_chat._conto_ragionamento({"arrivo": t, "prima_parola": t + 7.24, "passi_visti": [("Penso a come procedere…", t + 0.3), ("Cerco sul web…", t + 1.5), ("Rileggo…", t + 6)]})
+chk("i passaggi, il tempo di ognuno e quello di tutto", conto == {"passi": ["Penso a come procedere…", "Cerco sul web…", "Rileggo…"], "tempi": [1.2, 4.5, 1.2], "pensato": 7.2}, conto)
+chk("senza passaggi non si salva niente", rotte_chat._conto_ragionamento({"arrivo": t}) == {} and rotte_chat._conto_ragionamento({}, ["Cerco…"]) == {"passi": ["Cerco…"]})
+fermata = rotte_chat._conto_ragionamento({"arrivo": t - 3, "passi_visti": [("Penso…", t - 2)]})
+chk("fermata prima di scrivere: il tempo arriva fino a li'", 2.5 < fermata["pensato"] < 6 and len(fermata["tempi"]) == 1, fermata)
+
+# --- La pagina di la' gia' pronta (sw.js) ------------------------------------------------------------------------------------
+sw, passaggio = leggi("static/sw.js"), leggi("static/passaggio.js")
+for tipo in ("prepara", "usa", "dimentica"):
+    chk(f"«{tipo}»: la pagina lo chiede e sw.js lo sa fare", f'"{tipo}"' in sw and f'tipo: "{tipo}"' in passaggio + leggi("static/chat-messaggi.js"))
+chk("la copia pronta vale solo per il passaggio, una volta e per poco", "Date.now() < daUsare.finoA" in sw and "daUsare = null" in sw and "cache.delete(PRONTA + pagina)" in sw)
+chk("aprendo o ricaricando Jack resta sempre prima la rete", "pronta ? giaPronta(req, url.pathname) : primaLaRete(req)" in sw)
+chk("uscendo dall'account spariscono nome, foto e pagine pronte", all(k in leggi("static/chat-messaggi.js") for k in ('"jack-saluto"', '"jack-foto"', '"jack-facciata-code"', '"dimentica"')))
+
+# --- Quello che faceva scattare la chat ---------------------------------------------------------------------------------------
+stili = {f: re.sub(r"/\*.*?\*/", "", leggi(f"static/{f}"), flags=re.S) for f in ("stile-chat.css", "moto.css", "stile-piani-code.css")}
+colpevoli = [r.strip()[:90] for css in stili.values() for r in re.findall(r"[^{}]*:has\([^{}]*\{", css) if re.search(r"#messaggi|\.riga|barra-inferiore|input-messaggio|\.msg", r)]
+chk("nessun :has() sui messaggi o sulla casella: ogni lettera e ogni invio ricalcolavano tutta la chat", not colpevoli, colpevoli)
+moto = leggi("static/moto.js")
+chk("chi ha «riduci movimento» o un telefono debole non aspetta nessuna animazione", "prefers-reduced-motion: reduce" in moto and 'dataset.animazioni === "off"' in moto)
+chk("le parole affiorano per lo stesso tempo in moto.css e in chat-invio.js", re.search(r"const AFFIORA = (\d+)", leggi("static/chat-invio.js")).group(1) + "ms" in re.search(r"parola-affiora (\d+ms)", stili["moto.css"]).group(0))
+chk("mai il colore dell'app mentre Jack pensa e scrive: solo grigi", not re.search(r"--(oro|accento|arancio|viola)", stili["moto.css"]))
+
+print("tutto ok" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

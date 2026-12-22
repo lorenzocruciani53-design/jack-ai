@@ -67,38 +67,13 @@
   let pcCercato = false;
   const btnSidebar = $("btn-jack-code");
 
-  // ------------------------------------------------------------------ Chat | Code, in alto nel menu
-  const cambia = el("div", "cambia-app");
-  cambia.id = "cambia-app";
-  cambia.setAttribute("role", "tablist");
-  cambia.innerHTML = `<a href="/chat" role="tab" class="${APP_CODE ? "" : "attiva"}" aria-selected="${!APP_CODE}">${IC.chat}<span>Chat</span></a>
-    <a href="/code" role="tab" class="${APP_CODE ? "attiva" : ""}" aria-selected="${APP_CODE}">${IC.codice}<span>Code</span></a>
-    <a href="/team" role="tab" aria-selected="false" data-team><svg viewBox="0 0 24 24" class="icona"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg><span>Team</span></a>`;
-  // Si mostra subito se l'ultima volta l'account aveva Jack Code (niente salti quando arriva il piano).
-  // Code solo a chi ha Jack Code, Team solo a chi e' in un Team; il selettore se c'e' almeno una delle due.
-  const voceCode = cambia.querySelector('a[href="/code"]');
-  const voceTeam = cambia.querySelector("a[data-team]");
-  function mostraVoci(code, inTeam) {
-    voceCode.hidden = !code && !APP_CODE;
-    voceTeam.hidden = !inTeam;
-    cambia.hidden = voceCode.hidden && voceTeam.hidden;
-  }
-  mostraVoci(localStorage.getItem("jack_code_ok") === "1", localStorage.getItem("jack_team_ok") === "1");
-  document.querySelector(".sidebar-riga-alta")?.after(cambia);
-  cambia.addEventListener("click", (e) => {
-    const a = e.target.closest("a");
-    if (!a) return;
-    e.preventDefault();
-    if (a.classList.contains("attiva")) { if (APP_CODE) apriHome(); return; }
-    document.body.classList.add("cambio-app");
-    location.href = a.getAttribute("href");
-  });
+  // Il selettore Chat | Code in alto nel menu, e il passaggio da una pagina all'altra, stanno in passaggio.js.
   function aggiornaAccount(a) {
     account = a;
     const ok = !!a?.jack_code;
     localStorage.setItem("jack_code_ok", ok ? "1" : "0");
     localStorage.setItem("jack_team_ok", a?.team ? "1" : "0");
-    mostraVoci(ok, !!a?.team);
+    Passaggio.voci(ok, !!a?.team);
     collegaDaSolo();
     if (ok && !COMPUTER && !pcCercato) { pcCercato = true; setTimeout(() => window.controllaPromemoria?.(), 1500); }
   }
@@ -1368,8 +1343,8 @@
   // Il primo messaggio crea la sessione (sul PC scelto o nel browser) e la apre come una chat.
   // Vale anche fuori dalla schermata iniziale se non c'e' una sessione aperta: da Code non deve
   // mai partire una chat normale.
-  form.addEventListener("submit", async (e) => {
-    if (!home && conversazioneAttivaId) return;
+  form.addEventListener("submit", (e) => {
+    if (!home && (conversazioneAttivaId || chatNascente)) return;
     if (!home) entraHome();
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -1378,23 +1353,24 @@
     const l = luogoAttuale();
     const cartella = cartellaDi(l);
     creando = true;
-    luogoEl.classList.add("in-caricamento");
-    try {
-      const r = await api("/api/code/sessioni", { json: { pc: l.id, cartella, testo: (testo || "Nuova sessione").slice(0, 80) } });
-      if (!r.ok) { avviso(await erroreDa(r)); return; }
-      const p = await r.json();
-      if (p.avviso) avviso(p.avviso);
-      if (cartella) ricordaRecente(l.id, cartella);
-      cartellaScelta = null;
-      chiusi.delete(p.id);
-      await ricaricaElenco();
-      await nuovaConversazione(p.id);
-      esciHome();
-      form.requestSubmit();
-    } finally {
-      creando = false;
-      luogoEl.classList.remove("in-caricamento");
-    }
+    // Il messaggio parte subito e la sessione si crea intanto (chat-messaggi.js, nasceChat): prima si restava fermi su questa
+    // schermata per tutto il tempo che server e PC ci mettevano a rispondere. Se non riesce si torna qui, col testo nella casella.
+    nasceChat(async () => {
+      try {
+        const r = await api("/api/code/sessioni", { json: { pc: l.id, cartella, testo: (testo || "Nuova sessione").slice(0, 80) } });
+        if (!r.ok) throw new Error(await erroreDa(r));
+        const p = await r.json();
+        if (p.avviso) avviso(p.avviso);
+        if (cartella) ricordaRecente(l.id, cartella);
+        cartellaScelta = null;
+        chiusi.delete(p.id);
+        await ricaricaElenco();
+        return p.id;
+      } finally {
+        creando = false;
+      }
+    }, entraHome);
+    mandaDallaCasella(testo, fileInAttesa.map((f) => f.file), esciHome);
   }, true);
 
   // ------------------------------------------------------------------ dentro una sessione su un PC
@@ -2557,4 +2533,6 @@
   };
   // Il menu puo' essere stato disegnato prima che questo file fosse pronto: si ridisegna.
   if (typeof renderizzaConversazioni === "function") renderizzaConversazioni();
+  // La schermata iniziale non ha bisogno del server: c'e' gia' al primo sguardo (chat-avvio.js dice se va aperta).
+  if (window.JACK_HOME_SUBITO) apriHome();
 })();

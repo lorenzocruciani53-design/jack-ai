@@ -12,6 +12,7 @@ const ALTEZZA_MAX_INPUT = 160; // deve restare uguale a max-height di #input-mes
 // portarti in un'altra chat se nel frattempo ne hai aperta una o hai scritto (21/12: «passa da sola a un'altra chat»).
 let mosseChat = 0;
 function ridimensionaInputMessaggio() {
+  if (!inputEl.value) { inputEl.style.height = ""; return; } // vuota: una riga, senza misurare (succede a ogni invio)
   inputEl.style.height = "auto";
   inputEl.style.height = Math.min(inputEl.scrollHeight, ALTEZZA_MAX_INPUT) + "px";
 }
@@ -117,16 +118,23 @@ const IC = {
 let timerAvviso = null;
 function avviso(testo, ms = 4500) {
   const el = document.getElementById("avviso");
+  // Sempre appena sopra la casella, mai addosso: e' piu' alta con gli allegati, in fila e in Jack Code sul telefono.
+  const casella = document.querySelector(".barra-inferiore")?.getBoundingClientRect();
+  el.style.setProperty("--sopra", casella?.height && innerHeight - casella.bottom < 120 ? `${Math.round(innerHeight - casella.top + 8)}px` : "");
   el.textContent = testo;
   el.classList.remove("esce");
   el.hidden = false;
   // ricomincia l'entrata anche se un avviso era gia' a schermo
   el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
   clearTimeout(timerAvviso);
-  timerAvviso = setTimeout(() => {
-    el.classList.add("esce");
-    timerAvviso = setTimeout(() => { el.hidden = true; el.classList.remove("esce"); }, 180);
-  }, ms);
+  timerAvviso = setTimeout(togliAvviso, ms);
+}
+function togliAvviso() {
+  const el = document.getElementById("avviso");
+  if (el.hidden) return;
+  clearTimeout(timerAvviso);
+  el.classList.add("esce");
+  timerAvviso = setTimeout(() => { el.hidden = true; el.classList.remove("esce"); }, 180);
 }
 
 // Finestre dell'app al posto di prompt() e confirm() di sistema: animate e coerenti con Jack.
@@ -278,12 +286,6 @@ function trascinaPerChiudere(foglio, chiudi) {
   };
   foglio.addEventListener("pointerup", lascia);
   foglio.addEventListener("pointercancel", lascia);
-}
-
-// Passando a un'altra chat i messaggi compaiono in dissolvenza invece che di scatto.
-function sfumaMessaggi() {
-  if (document.documentElement.dataset.animazioni === "off") return;
-  document.getElementById("messaggi").animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
 }
 
 // Menu a comparsa. Col mouse si apre dove hai premuto; sul telefono sale dal basso come un foglio, con le voci comode

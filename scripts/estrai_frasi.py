@@ -29,6 +29,8 @@ _NOME_JS = re.compile(r"[A-Za-z_$][\w$]*")
 _NUMERO_JS = re.compile(r"\d[\w.]*")
 # Un selettore CSS: «.riga.utente:last-of-type .msg», «#lista > li», «input[type=file]».
 _SELETTORE = re.compile(r"^(?:[>+~,]|[.#]?[a-zA-Z][\w-]*(?:[.#:][\w()-]+|\[[^\]]*\])*|[.#:][\w()-]+(?:[.#:][\w()-]+|\[[^\]]*\])*)$")
+# «li, tr, blockquote»: elementi della pagina elencati per nome.
+_ELEMENTI = re.compile(r"^(?:a|b|i|p|td|th|tr|li|ul|ol|pre|div|img|svg|span|code|video|audio|input|button|textarea|iframe|blockquote|h[1-6])$")
 _ATTR = re.compile(r'(?:placeholder|aria-label|title|alt|data-tip)\s*=\s*"([^"]*)"')
 # Le risposte del PC che legge solo il modello («Non l'ho riscritto: ... rifai con modifica_file»): non si traducono.
 _AL_MODELLO = re.compile(r"^Non (l'ho (riscritto|scritto|eliminato)|ho annullato niente):")
@@ -140,8 +142,11 @@ def _buona(s: str) -> bool:
         return False
     if _IDENTIFICATORE.match(s) or _CODICE.search(s):
         return False
-    if re.search(r"(?:^|\s)[.#][a-zA-Z]|\w:[a-z]|\[", s) and all(_SELETTORE.match(w) for w in s.split()):
+    piena = s.replace("{}", "x")
+    if re.search(r"(?:^|\s)[.#][a-zA-Z]|\w:[a-z]|\[", piena) and all(_SELETTORE.match(w.rstrip(",")) for w in piena.split()):
         return False  # selettore CSS: «.riga.utente:last-of-type .msg» (una frase vera ha parole senza punti davanti)
+    if all(_ELEMENTI.match(w) for w in s.split(", ")) or re.match(r"^[a-z]+(?:-[a-z]+)+\(", s):
+        return False  # «li, tr, blockquote»; «cubic-bezier(0.2, 0.8, 0.2, 1)»
     if " " not in s and not (s[:1].isupper() or re.search(r"[À-ÿ«»…]", s)):
         return False  # una parola minuscola senza spazi: quasi sempre un nome nel codice
     parole = s.split()

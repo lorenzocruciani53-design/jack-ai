@@ -9,7 +9,7 @@ main {
 .riga {
   display: flex; width: 100%; max-width: var(--larghezza-chat); margin: 0 auto; padding: 0 var(--spazio-laterale);
 }
-.riga.utente { position: relative; justify-content: flex-end; align-items: flex-start; gap: 6px; padding-bottom: 22px; }
+.riga.utente { position: relative; justify-content: flex-end; align-items: flex-start; gap: 6px; padding-bottom: 8px; }
 .riga.jack { justify-content: flex-start; }
 .riga.errore { justify-content: center; }
 .riga > .msg { min-width: 0; }
@@ -45,15 +45,17 @@ main {
 @media (prefers-reduced-motion: no-preference) {
   html[data-animazioni="on"] .riga { animation: msg-entra 200ms ease-out; }
 }
-#messaggi.senza-animazione .riga { animation: none !important; }
+/* I messaggi di una chat che si apre ci sono e basta (prima ripartivano tutti da invisibili: un lampo di schermo vuoto
+   a ogni cambio di chat). */
+.riga.ferma { animation: none !important; }
 @keyframes msg-entra { from { opacity: 0; transform: translateY(4px); } }
-.riga.utente.appena-inviata { animation: parte 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+@media (prefers-reduced-motion: no-preference) { .riga.utente.appena-inviata { animation: parte 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1); } }
 @keyframes parte { from { opacity: 0; transform: translateY(12px); } }
 /* Il messaggio vola dalla casella al suo posto (animaPartenza in chat-invio.js): «Sto pensando» compare quando e' quasi
    arrivato. La copia in volo non reagisce al mouse e non mostra la sua barra. */
-.riga.dopo-volo { animation: pensa-entra 380ms cubic-bezier(0.2, 0.8, 0.2, 1) 330ms both !important; }
-.riga.dopo-volo .pensiero-punto { animation: perla-entra 460ms cubic-bezier(0.3, 1.5, 0.5, 1) 360ms backwards, respiro 1.6s ease-in-out 820ms infinite; }
-@keyframes pensa-entra { from { opacity: 0; transform: translateY(10px); } }
+.riga.dopo-volo { animation: pensa-entra 300ms cubic-bezier(0.2, 0.8, 0.2, 1) 220ms both !important; }
+.riga.dopo-volo .ragiona .atomo { animation: perla-entra 380ms cubic-bezier(0.3, 1.5, 0.5, 1) 260ms backwards; }
+@keyframes pensa-entra { from { opacity: 0; transform: translateY(8px); } }
 @keyframes perla-entra { from { transform: scale(0); } }
 .riga.in-volo .msg-barra { display: none; }
 .riga.in-volo .msg { will-change: transform; }
@@ -61,92 +63,8 @@ main {
 .volo-ombra { box-shadow: 0 14px 34px rgb(0 0 0 / 0.2), 0 3px 10px rgb(0 0 0 / 0.1); }
 .riga.verra-rifatta { opacity: 0.35; transition: opacity 0.25s; }
 
-/* Cursore mentre la risposta arriva */
-.msg.in-streaming::after, .msg.in-streaming .md-pezzo:last-child > :last-child::after,
-.msg.in-streaming .md-pezzo:last-child:empty::after {
-  content: ""; display: inline-block; width: 0.5em; height: 0.5em; margin-left: 0.35em; vertical-align: 0.05em;
-  border-radius: 50%; background: var(--accento); animation: cursore-respira 1.1s ease-in-out infinite;
-}
-@keyframes cursore-respira { 0%, 100% { opacity: 0.35; transform: scale(0.75); } 50% { opacity: 1; transform: scale(1); } }
-.msg.in-streaming:has(.markdown)::after { content: none; }
-.msg.in-streaming .md-pezzo:last-child > :is(ul, ol, .md-tabella, .blocco-codice, hr):last-child::after { content: none; }
-@keyframes lampeggia { 50% { opacity: 0; } }
-.md-pezzo:first-child > :first-child { margin-top: 0; }
-.md-pezzo:last-child > :last-child { margin-bottom: 0; }
-
 /* Testo dei messaggi sempre selezionabile (iPhone compreso) */
 .msg, .msg .markdown, .foglio-selezione-testo { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-
-/* "Sto pensando": punto che respira e testo, sotto i passaggi dal vivo */
-.msg.pensiero { padding: 2px 0; }
-.pensiero-testa { display: flex; align-items: center; gap: 11px; min-height: 26px; }
-.pensiero-punto {
-  position: relative; width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accento) 45%, #fff), var(--accento) 70%);
-  animation: respiro 1.6s ease-in-out infinite;
-}
-.pensiero-punto::after {
-  content: ""; position: absolute; inset: -5px; border-radius: 50%; background: var(--accento); opacity: 0;
-  animation: alone 1.6s ease-out infinite;
-}
-@keyframes alone { 0% { opacity: 0.28; transform: scale(0.4); } 100% { opacity: 0; transform: scale(1.25); } }
-.pensiero-testo {
-  font-size: 0.95em; font-weight: 500; color: var(--muto);
-  background: linear-gradient(100deg, var(--muto) 0%, var(--muto) 40%, var(--testo) 50%, var(--muto) 60%, var(--muto) 100%);
-  background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-  animation: riflesso 2.2s linear infinite;
-}
-@keyframes riflesso { from { background-position: 100% 0; } to { background-position: 0% 0; } }
-/* Telefoni deboli (aspetto.js) e «riduci movimento»: niente riflesso ne' alone, resta il puntino che respira. */
-html[data-animazioni="off"] .pensiero-testo, html[data-animazioni="off"] .pensiero-punto::after { animation: none; }
-@media (prefers-reduced-motion: reduce) { .pensiero-testo, .pensiero-punto, .pensiero-punto::after { animation: none; } }
-@keyframes respiro { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1); } }
-.pensiero-passi, .traccia-elenco { list-style: none; margin: 8px 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.pensiero-passi:empty { display: none; }
-.pensiero-passi li, .traccia-elenco li {
-  position: relative; padding-left: 20px; font-size: 0.86em; line-height: 1.45; color: var(--muto); overflow-wrap: anywhere;
-}
-.pensiero-passi li::before, .traccia-elenco li::before {
-  content: ""; position: absolute; left: 3px; top: 0.5em; width: 7px; height: 7px; border-radius: 50%; background: var(--bordo-forte);
-}
-.pensiero-passi li.in-corso::before { background: var(--accento); animation: respiro 1.4s ease-in-out infinite; }
-.pensiero-passi li.fatto::before, .traccia-elenco li::before { background: var(--muto); opacity: 0.6; }
-.pensiero-passi li { animation: passo-entra 260ms ease-out both; }
-.pensiero-passi li.fatto::before {
-  top: 0.38em; left: 4px; width: 8px; height: 4.5px; border-radius: 0; background: none; opacity: 0.8;
-  border-left: 1.8px solid var(--muto); border-bottom: 1.8px solid var(--muto); transform: rotate(-45deg);
-}
-@keyframes passo-entra { from { opacity: 0; transform: translateY(-3px); } }
-
-/* La squadra di Jack: piu' mani insieme, una riga colorata per mano (oltre 8: pallini) */
-.squadra { margin: 10px 0 0 4px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 12px; max-width: 520px; }
-.squadra-testa { font-size: 0.84em; font-weight: 600; color: var(--muto); margin-bottom: 8px; }
-.squadra-mani { display: flex; flex-direction: column; gap: 5px; }
-.squadra-mano { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.84em; line-height: 1.4; }
-.squadra-punto { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--colore); opacity: 0.45; }
-.squadra-mano[data-stato="lavoro"] .squadra-punto { opacity: 1; animation: respiro 1.4s ease-in-out infinite; }
-.squadra-mano[data-stato="fatto"] .squadra-punto { opacity: 1; }
-.squadra-mano[data-stato="fallito"] .squadra-punto { opacity: 1; background: none; box-shadow: inset 0 0 0 2px var(--colore); }
-.squadra-titolo { font-weight: 600; flex-shrink: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.squadra-passo { color: var(--muto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.squadra-mani.pallini { flex-direction: row; flex-wrap: wrap; gap: 7px; }
-.squadra-mani.pallini .squadra-titolo, .squadra-mani.pallini .squadra-passo { display: none; }
-.squadra-mani.pallini .squadra-punto { width: 13px; height: 13px; }
-@media (prefers-reduced-motion: reduce) { .squadra-mano[data-stato="lavoro"] .squadra-punto { animation: none; } }
-
-/* Ragionamento (si apre sopra la risposta) */
-.traccia-ragionamento { margin-bottom: 10px; }
-.traccia-intestazione {
-  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 5px 10px 5px 12px;
-  border: 1px solid var(--bordo); border-radius: 999px; background: none;
-  color: var(--muto); font: inherit; font-size: 0.84em; cursor: pointer;
-}
-.traccia-intestazione:hover { color: var(--testo); background: var(--bg-tenue); }
-.traccia-etichetta { font-weight: 600; color: var(--testo); flex-shrink: 0; }
-.traccia-conta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.traccia-freccia { display: inline-flex; flex-shrink: 0; transition: transform 0.15s; }
-.traccia-freccia .icona { width: 13px; height: 13px; }
-.traccia-ragionamento.aperta .traccia-freccia { transform: rotate(90deg); }
 
 /* Fonti: una riga sola che si scorre di lato, col sito in evidenza e il titolo accanto */
 .blocco-fonti { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.82em; }
@@ -175,7 +93,13 @@ html[data-animazioni="off"] .pensiero-testo, html[data-animazioni="off"] .pensie
 .ricevuta-testo { overflow-wrap: anywhere; }
 
 /* Azioni sotto le risposte (copia, seleziona, leggi, rigenera) e ora */
-.azioni-risposta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 6px 0 -8px -7px; }
+.azioni-risposta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 30px; margin: 6px 0 -8px -7px; }
+/* Col mouse i tasti delle risposte vecchie compaiono passandoci sopra: stanno nello spazio tra un messaggio e l'altro,
+   senza occuparne altro (prima restava un vuoto alto il doppio sotto ogni risposta). */
+@media (hover: hover) {
+  .riga.jack:not(:last-child) { padding-bottom: 10px; }
+  .riga.jack:not(:last-child) .azioni-risposta { position: absolute; left: 0; top: 100%; margin-top: 0; z-index: 1; }
+}
 .btn-azione-msg {
   position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: none; border-radius: 8px;
   background: none; color: var(--muto); font: inherit; font-size: 0.85em; cursor: pointer;
@@ -218,17 +142,24 @@ html[data-animazioni="off"] .pensiero-testo, html[data-animazioni="off"] .pensie
   [data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 0.35s; }
 }
 /* Sul telefono le etichette non servono (niente mouse) e quelle lunghe facevano scorrere la pagina di lato */
-@media (hover: none) { [data-tip]::after { content: none; } }
-/* «Copiato» si vede subito, anche col dito */
-[data-tip].fatto::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 0s; }
-.fatto .icona { color: var(--successo, #16a34a); animation: spunta 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
-@keyframes spunta { from { transform: scale(0.4); opacity: 0; } }
-/* Vicino al bordo destro l'etichetta si allinea a destra, per non uscire */
+@media (hover: none) { [data-tip]:not(.fatto)::after { content: none; } }
+/* «Copiato»: la spunta si disegna e l'etichetta esce subito, anche col dito. Sopra il tasto: sotto, nell'ultimo
+   messaggio, la casella la copriva. */
+[data-tip].fatto::after {
+  top: auto; bottom: calc(100% + 3px); opacity: 1; transform: translate(-50%, 0); transition-delay: 0s; animation: copiato-sale 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes copiato-sale { from { opacity: 0; transform: translate(-50%, 6px) scale(0.92); } }
+.fatto .icona { color: var(--ok); }
+.fatto .icona polyline { stroke-dasharray: 26; animation: spunta 0.32s cubic-bezier(0.4, 0, 0.3, 1) backwards; }
+@keyframes spunta { from { stroke-dashoffset: 26; } }
+/* Vicino ai bordi l'etichetta si allinea dalla loro parte, per non uscire */
 .msg-barra > button:last-child::after { left: auto; right: 0; transform: translate(0, -3px); }
 @media (hover: hover) { .msg-barra > button:last-child:hover::after { transform: none; } }
-.msg-barra > button.fatto:last-child::after { transform: none; }
+.msg-barra > button.fatto:last-child::after { transform: none; animation-name: copiato-sale-lato; }
+.azioni-risposta > .fatto:first-child::after { left: 2px; transform: none; animation-name: copiato-sale-lato; }
+@keyframes copiato-sale-lato { from { opacity: 0; transform: translateY(6px) scale(0.92); } }
 .btn-riprendi {
-  padding: 4px 12px; margin-left: 4px; border: 1px solid var(--bordo-forte); border-radius: 999px;
+  order: 101; padding: 4px 12px; margin-left: 4px; border: 1px solid var(--bordo-forte); border-radius: 999px;
   background: none; color: var(--testo); font: inherit; font-size: 0.85em; cursor: pointer;
 }
 .btn-riprendi:hover { background: var(--bg-tenue); }
@@ -236,13 +167,13 @@ html[data-animazioni="off"] .pensiero-testo, html[data-animazioni="off"] .pensie
 
 /* Sotto i miei messaggi: ora, Modifica, Copia, Reinvia (icone come sotto le risposte) */
 .msg-barra {
-  position: absolute; right: calc(var(--spazio-laterale) - 6px); bottom: -2px; display: flex; align-items: center; gap: 2px;
+  position: absolute; right: calc(var(--spazio-laterale) - 6px); bottom: -20px; z-index: 1; display: flex; align-items: center; gap: 2px;
   white-space: nowrap; font-size: 11.5px; color: var(--muto);
   opacity: 0; transform: translateY(-3px); pointer-events: none; transition: opacity 0.15s, transform 0.15s;
 }
 .msg-barra time { position: relative; margin-right: 6px; font-variant-numeric: tabular-nums; cursor: default; }
 .msg-barra button {
-  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
   border: none; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer;
   transition: background 0.15s, color 0.15s, transform 0.08s;
 }
@@ -251,9 +182,10 @@ html[data-animazioni="off"] .pensiero-testo, html[data-animazioni="off"] .pensie
 .msg-barra .icona { width: 16px; height: 16px; }
 @media (hover: hover) { .riga.utente:hover .msg-barra { opacity: 1; transform: none; pointer-events: auto; } }
 .riga.utente:focus-within .msg-barra, .riga.utente.mostra-azioni .msg-barra { opacity: 1; transform: none; pointer-events: auto; }
-.riga.utente:has(.azioni-modifica) .msg-barra, .riga.utente.in-invio .msg-barra { display: none; }
+.riga.utente.in-modifica .msg-barra, .riga.utente.in-invio .msg-barra { display: none; }
 /* Sul telefono le azioni compaiono toccando il messaggio: lo spazio si apre solo allora. */
 @media (hover: none) {
+  .msg-barra { bottom: -2px; }
   .msg-barra button { width: 40px; height: 40px; }
   .riga.utente { padding-bottom: 2px; transition: padding-bottom 0.15s; }
   .riga.utente.mostra-azioni, .riga.utente:focus-within { padding-bottom: 42px; }
@@ -272,6 +204,10 @@ img.media-generato:not(.caricata) {
   background-size: 200% 100%; animation: luccica 1.2s linear infinite;
 }
 img.media-generato.caricata { animation: appare 0.3s ease-out; }
+/* La misura si sa gia' (--l e --a, daiPosto in chat-messaggi.js): il posto e' quello giusto da prima che la foto arrivi. */
+img.media-generato.misurata {
+  width: min(calc(var(--l) * 1px), 420px, calc(min(380px, 55vh) * var(--l) / var(--a))); aspect-ratio: var(--l) / var(--a); min-width: 0; min-height: 0;
+}
 @keyframes luccica { to { background-position: -200% 0; } }
 @keyframes appare { from { opacity: 0; } }
 .allegato-file {
@@ -286,21 +222,27 @@ img.media-generato.caricata { animation: appare 0.3s ease-out; }
   background: rgba(0, 0, 0, 0.55); color: #fff; cursor: pointer;
 }
 /* Le mie foto senza la bolla attorno; il testo tiene la sua. */
-.riga.utente .msg:has(> img.media-generato, > .video-wrap) {
+.riga.utente .msg.con-foto {
   display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 0; background: none;
 }
-.riga.utente .msg:has(> img.media-generato, > .video-wrap) > :not(img, .video-wrap, audio, a) {
+.riga.utente .msg.con-foto > :not(img, .video-wrap, audio, a) {
   order: 2; flex: 0 1 auto; margin: 2px 0 0 auto; padding: 10px 16px; border-radius: 20px 20px 6px 20px;
   background: var(--bolla-utente); color: var(--bolla-utente-testo);
 }
 /* Il testo va sempre sotto le foto, mai di fianco. */
-.riga.utente .msg:has(> img.media-generato, > .video-wrap)::before { content: ""; order: 1; flex-basis: 100%; height: 0; }
+.riga.utente .msg.con-foto::before { content: ""; order: 1; flex-basis: 100%; height: 0; }
 .riga.utente .msg > img.media-generato { margin: 0; max-width: min(100%, 320px); border-radius: 18px; }
-.riga.utente .msg:has(> img.media-generato:nth-of-type(2)) > img.media-generato { width: 150px; height: 150px; max-width: 46%; object-fit: cover; border-radius: 14px; }
-.riga.utente .msg:has(> img.media-generato:nth-of-type(4)) > img.media-generato { width: 92px; height: 92px; max-width: 92px; object-fit: cover; border-radius: 10px; }
-.riga.utente .msg:has(> img.media-generato:nth-of-type(4)) > :not(img) { flex-basis: 100%; text-align: right; }
-.riga.utente.in-invio .msg img.media-generato, .riga.utente.in-invio .msg .video-wrap { filter: brightness(0.72); }
-.riga.utente.in-invio::after { content: "Carico…"; align-self: flex-end; margin-left: 8px; font-size: 0.78em; color: var(--muto); animation: respira-testo 1s ease-in-out infinite alternate; }
+.riga.utente .msg.due-foto > img.media-generato { width: 150px; height: 150px; max-width: 46%; object-fit: cover; border-radius: 14px; }
+.riga.utente .msg.quattro-foto > img.media-generato { width: 92px; height: 92px; max-width: 92px; object-fit: cover; border-radius: 10px; }
+.riga.utente .msg.quattro-foto > :not(img) { flex-basis: 100%; text-align: right; }
+/* Un caricamento che ci mette un po': le foto si velano e sotto c'e' scritto «Carico…», nel posto dei pulsanti (prima
+   stava di fianco: a fine caricamento il messaggio scattava di lato). */
+.riga.utente .msg img.media-generato, .riga.utente .msg .video-wrap { transition: filter 0.25s ease-out; }
+.riga.utente.in-invio.lenta .msg img.media-generato, .riga.utente.in-invio.lenta .msg .video-wrap { filter: brightness(0.72); }
+.riga.utente.in-invio.lenta::after {
+  content: "Carico…"; position: absolute; right: calc(var(--spazio-laterale) + 2px); bottom: -17px; font-size: 11.5px; line-height: 1.2; color: var(--muto);
+  animation: respira-testo 1s ease-in-out infinite alternate;
+}
 @keyframes respira-testo { from { opacity: 0.35; } }
 .msg img, .msg video, .msg iframe, .markdown img, .markdown svg { max-width: 100%; height: auto; }
 
@@ -456,15 +398,11 @@ a.link-interno {
   display: none; padding: 0 20px; text-align: center; pointer-events: none;
 }
 body.chat-vuota .benvenuto { display: block; }
-.benvenuto-titolo {
-  font-size: 1.85em; font-weight: 560; letter-spacing: -0.025em; color: var(--testo);
-  background: linear-gradient(180deg, var(--testo) 30%, color-mix(in srgb, var(--testo) 62%, var(--bg)));
-  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-}
+.benvenuto-titolo { font-size: 1.5em; font-weight: 500; letter-spacing: -0.02em; line-height: 1.3; color: var(--testo); }
 @media (prefers-reduced-motion: no-preference) {
-  html[data-animazioni="on"] body.chat-vuota .benvenuto-titolo { animation: saluto-entra 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  html[data-animazioni="on"] body.chat-vuota .benvenuto-titolo { animation: saluto-entra 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 }
-@keyframes saluto-entra { from { opacity: 0; transform: translateY(6px); } }
+@keyframes saluto-entra { from { opacity: 0; transform: translateY(5px); } }
 /* Sul computer la casella sta al centro, sotto il saluto. Sul telefono resta in basso, vicino al pollice. */
 @media (min-width: 761px) {
   body.chat-vuota .benvenuto { top: 44%; transform: translateY(calc(-100% - 26px)); }
@@ -513,8 +451,8 @@ body.chat-vuota .barra-inferiore::before { display: none; }
 #btn-invia.stop .icona-stop { display: block; }
 #btn-invia.stop .icona-invia { display: none; }
 /* Jack lavora ma hai scritto qualcosa: la freccia (il messaggio si accoda), non il quadratino che ferma. */
-.barra-inferiore:has(#input-messaggio:not(:placeholder-shown), .chip-allegato) #btn-invia.stop .icona-stop { display: none; }
-.barra-inferiore:has(#input-messaggio:not(:placeholder-shown), .chip-allegato) #btn-invia.stop .icona-invia { display: block; }
+#input-messaggio:not(:placeholder-shown) ~ #btn-invia.stop .icona-stop, #allegato-anteprima:not([hidden]) ~ #form-invio #btn-invia.stop .icona-stop { display: none; }
+#input-messaggio:not(:placeholder-shown) ~ #btn-invia.stop .icona-invia, #allegato-anteprima:not([hidden]) ~ #form-invio #btn-invia.stop .icona-invia { display: block; }
 #form-invio button:disabled, #form-invio textarea:disabled { opacity: 0.5; cursor: default; }
 .piu-wrap { position: relative; display: flex; }
 .menu-popup.menu-piu { position: absolute; bottom: 46px; left: 0; }
@@ -546,8 +484,11 @@ body.chat-vuota .barra-inferiore::before { display: none; }
 }
 #form-invio #btn-voce:hover { background: var(--testo); opacity: 0.88; }
 #form-invio #btn-voce .icona { width: 18px; height: 18px; stroke-width: 2.2; }
-.barra-inferiore:not(:has(#input-messaggio:not(:placeholder-shown), .chip-allegato, #btn-invia.stop, #btn-invia.occupato)) #btn-invia { display: none; }
-.barra-inferiore:has(#input-messaggio:not(:placeholder-shown), .chip-allegato, #btn-invia.stop, #btn-invia.occupato) #btn-voce { display: none; }
+/* (Con fratelli e classi, non con :has(): con :has() ogni tasto e ogni invio facevano ricalcolare lo stile di tutti i
+   messaggi della chat, e in una chat lunga si sentiva.) */
+#form-invio:not(.occupata) > #input-messaggio:placeholder-shown ~ #btn-invia { display: none; }
+#allegato-anteprima:not([hidden]) ~ #form-invio > #input-messaggio ~ #btn-invia { display: flex; }
+#input-messaggio:not(:placeholder-shown) ~ #btn-voce, #form-invio.occupata #btn-voce, #allegato-anteprima:not([hidden]) ~ #form-invio #btn-voce { display: none; }
 @media (pointer: coarse) { #btn-invia, #form-invio #btn-voce { width: 40px; height: 40px; } }
 /* Le impostazioni del microfono: tasto destro sul microfono, o dal + (non piu' la freccetta in mezzo alla casella). */
 #btn-mic-opzioni { display: none; }
@@ -697,7 +638,7 @@ form.in-dettatura { display: none !important; }
 
 /* Avvisi brevi */
 .avviso, .avviso-breve {
-  position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1300;
+  position: fixed; left: 50%; bottom: var(--sopra, calc(96px + env(safe-area-inset-bottom))); transform: translateX(-50%); z-index: 1300;
   width: max-content; max-width: min(460px, calc(100vw - 32px)); padding: 11px 18px; border-radius: 14px; background: var(--testo); color: var(--bg);
   font-size: 0.9em; line-height: 1.45; box-shadow: var(--ombra); animation: sale 0.15s ease-out;
 }
@@ -1065,17 +1006,18 @@ dialog.interprete { position: fixed; inset: 0; z-index: 1200; display: flex; fle
    -------------------------------------------------------------------------- */
 #apertura {
   position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
-  background: var(--bg); cursor: pointer; animation: apertura-via 0.3s ease 0.9s forwards;
+  background: var(--bg); cursor: pointer; animation: apertura-via 0.3s ease 3s forwards; /* 3 s: solo se lo script non c'e' */
 }
-#apertura.salta { animation: apertura-via 0.15s ease forwards; }
-.apertura-logo { width: 88px; height: 88px; border-radius: 24%; animation: apertura-entra 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.apertura-nome { font-size: 26px; font-weight: 650; letter-spacing: -0.01em; color: var(--testo); animation: apertura-sale 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) 0.12s both; }
+#apertura.via { pointer-events: none; animation: apertura-via 0.24s ease-out forwards; }
+.apertura-logo { width: 72px; height: 72px; border-radius: 24%; animation: apertura-entra 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.apertura-nome { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; color: var(--testo); animation: apertura-sale 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both; }
+#apertura.via .apertura-logo { scale: 1.06; transition: scale 0.24s ease-out; }
 @keyframes apertura-entra { from { opacity: 0; transform: scale(0.94); } }
-@keyframes apertura-sale { from { opacity: 0; transform: translateY(6px); } }
+@keyframes apertura-sale { from { opacity: 0; transform: translateY(5px); } }
 @keyframes apertura-via { to { opacity: 0; visibility: hidden; } }
 
 /* Pagina di una chat condivisa (si scorre come una pagina normale) */
-body:has(> .pagina-condivisa) { display: block; height: auto; min-height: 100dvh; overflow: auto; }
+body.condivisa { display: block; height: auto; min-height: 100dvh; overflow: auto; }
 .pagina-condivisa .riga { padding: 0; }
 .pagina-condivisa main { overflow: visible; padding: 0; }
 .pagina-condivisa { max-width: 760px; min-height: 100vh; margin: 0 auto; padding: 24px 16px 60px; background: var(--bg); color: var(--testo); }
@@ -1085,5 +1027,5 @@ body:has(> .pagina-condivisa) { display: block; height: auto; min-height: 100dvh
 
 /* Sotto la casella: Jack è un'IA e può sbagliare (non nella chat nuova, che resta solo saluto e casella) */
 .avviso-ia { margin: 7px 0 -10px; text-align: center; font-size: 11.5px; line-height: 1.3; color: var(--muto); opacity: .85; user-select: none; }
-body.chat-vuota .avviso-ia { display: none; }
+body.chat-vuota .avviso-ia { visibility: hidden; }
 @media (max-width: 420px) { .avviso-ia { font-size: 10.5px; letter-spacing: -.01em; } }
