@@ -65,6 +65,8 @@ _NON_SALVARE = re.compile(r"(?i)^(non salvare( le modifiche)?|non salvo|don['’
 _SCELTE = re.compile(r"(?i)^(salva( con nome)?|non salvare( le modifiche)?|annulla|esci|resta|rimani|s[iì]|no|save|don['’]?t save|"
                      r"cancel|leave|stay|ok|continua|esci comunque|chiudi comunque|termina adesso|chiudi tutte le schede|"
                      r"chiudi scheda corrente)$")
+# Sul Mac a un documento mai salvato si risponde «Elimina» (o «Delete»), e i pulsanti possono finire coi puntini («Salva…»).
+_NON_SALVARE_MAC = re.compile(r"(?i)^(non salvare|don['’]?t save|elimina|delete|annulla le modifiche|revert changes)$")
 
 
 # ------------------------------------------------------------------ Windows (le prove li sostituiscono)
@@ -238,9 +240,18 @@ def _con_la_tastiera(b: dict) -> bool:
             return False
     pg = ps._pg()
     mano.prima_di_agire(tastiera=True)
-    pg.hotkey("ctrl", "w")  # sul Mac diventa cmd+w
+    if mac.SU_MAC and b["tipo"] == "finestra" and b["dove"] in BROWSER.values():
+        pg.hotkey("cmd", "shift", "w")  # tutta la finestra del browser: cmd+w chiuderebbe solo la scheda davanti
+    else:
+        pg.hotkey("ctrl", "w")  # sul Mac diventa cmd+w
     mano.mio()
     return True
+
+
+def _scelta(nome: str) -> bool:
+    """E' il pulsante di una domanda («Salva», «Annulla»)?"""
+    n = nome.strip().rstrip("….").strip() if mac.SU_MAC else nome.strip()
+    return bool(_SCELTE.match(n) or mac.SU_MAC and _NON_SALVARE_MAC.match(n))
 
 
 def _domanda(hwnd: int) -> tuple[str, list[str]]:
@@ -249,7 +260,7 @@ def _domanda(hwnd: int) -> tuple[str, list[str]]:
         el = elementi._interroga(finestra=hwnd)["elementi"]
     except Exception:  # noqa: BLE001
         return "", []
-    scelte = list(dict.fromkeys(e["n"].strip() for e in el if e["t"] == "Button" and _SCELTE.match(e["n"].strip())))
+    scelte = list(dict.fromkeys(e["n"].strip() for e in el if e["t"] == "Button" and _scelta(e["n"])))
     testi = [" ".join(e["n"].split()) for e in el if e["t"] == "Text" and 6 < len(e["n"]) < 240]
     frase = next((t for t in testi if "?" in t), "") or next(
         (t for t in testi if re.search(r"(?i)salva|save|modific|uscire|chiud", t)), "")
@@ -257,7 +268,17 @@ def _domanda(hwnd: int) -> tuple[str, list[str]]:
 
 
 def _premi_risposta(hwnd: int, quale: re.Pattern) -> bool:
-    """Preme il pulsante della domanda («Non salvare») senza mouse."""
+    """Preme il pulsante della domanda («Non salvare») senza mouse (sul Mac col mouse)."""
+    if mac.SU_MAC:
+        try:
+            suoi = [e for e in elementi._interroga()["elementi"] if e["t"] == "Button" and _scelta(e["n"])]
+            scelto = next((e for e in suoi if _NON_SALVARE_MAC.match(e["n"].strip())), None)
+            if scelto is None or len(suoi) < 2:  # un «Elimina» da solo non e' la risposta a «vuoi salvare?»
+                return False
+            dove_app.clicca(scelto["x"], scelto["y"])
+            return True
+        except Exception:  # noqa: BLE001
+            return False
     try:
         U, auto, _u = elementi._uia()
         trovati = auto.ElementFromHandle(hwnd).FindAll(
@@ -300,6 +321,14 @@ def _stesso(nome: str, titolo: str) -> bool:
     MB», il titolo «Google Chrome»)."""
     a, b = _pezzi(nome), _pezzi(titolo)
     return bool(a and b and a[0] == b[0])
+
+
+def _e_programma(nome: str, exe: str) -> bool:
+    """La finestra e' di quel programma? Sul Mac il titolo non dice di chi e' («Senza titolo»): lo dice il nome dell'app, che
+    l'utente puo' chiamare in italiano."""
+    if exe in PROGRAMMI.get(nome, (nome.replace(" ", "") + ".exe",)):
+        return True
+    return mac.SU_MAC and dove_app._piatto(exe) in {dove_app._piatto(nome), dove_app._piatto(mac.APP_ITALIANE.get(nome, nome))}
 
 
 def _somiglia(nome: str, titolo: str) -> int:
@@ -396,7 +425,7 @@ def trova(cosa: str) -> tuple[str, list[dict]]:
     for f in tutte:
         if _browser(f) or e_jack(f["titolo"], f["exe"]):
             continue
-        voto = 2 if f["exe"] in PROGRAMMI.get(nome, (nome.replace(" ", "") + ".exe",)) else _somiglia(nome, f["titolo"])
+        voto = 2 if _e_programma(nome, f["exe"]) else _somiglia(nome, f["titolo"])
         if voto == 2 and _DELICATI.match(f["exe"]) and _pezzi(f["titolo"])[0] == nome and len(_pezzi(f["titolo"])) > 1:
             voto = 1  # «chiudi server.py»: e' il file aperto nell'editor, non il programma
         if voto:

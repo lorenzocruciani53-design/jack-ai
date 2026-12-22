@@ -637,6 +637,9 @@ def app_installate() -> list[dict]:
 
 def _apri(argomenti: list[str]) -> tuple[bool, str]:
     codice, _, errori = _comando(["open", *argomenti], secondi=20)
+    if "timed out" in errori:  # «open» aspetta che l'utente risponda a macOS («e' stato scaricato da internet: vuoi aprirlo?»)
+        raise ErroreMac("Il Mac non l'ha ancora aperto: di solito e' perche' chiede una conferma sullo schermo. Guarda cosa chiede "
+                        "(pc_elementi) e dillo all'utente: a quella domanda risponde lui.")
     return codice == 0, errori.strip()
 
 

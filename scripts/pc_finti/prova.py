@@ -355,14 +355,18 @@ def main():
         ver("Ciao dal Mac finto" in str(r), "scrive in TextEdit", breve(r))
         J("guarda")
         r = J("chiudi", cosa="TextEdit")
-        print("     chiudi TextEdit con un testo non salvato:", breve(r))
-        r = J("apri", cosa="https://example.com", browser="chrome")
-        time.sleep(4)
+        ver(r["ok"] and r.get("esito") == "aperto" and r["restano"][0]["scelte"], "chiudere TextEdit con un testo non salvato: dice cosa chiede",
+            breve(r))
+        r = J("chiudi", cosa="TextEdit", senza_salvare=True)
+        ver(r["ok"] and r.get("esito") == "chiuso", "«senza salvare»: lo chiude", (breve(r), breve(J("elementi"))))
+        for sito in ("https://example.com", "https://example.org"):
+            r = J("apri", cosa=sito, browser="chrome")
+            time.sleep(4)
         r2 = J("elementi")
         J("guarda")
         ver(r["ok"] and "Example Domain" in str(r2), "apre un sito in Chrome e lo legge", (breve(r), breve(r2)))
         r = J("chiudi", cosa="Google Chrome")
-        ver(r["ok"] and r.get("esito") == "chiuso", "chiude Chrome", breve(r))
+        ver(r["ok"] and r.get("esito") == "chiuso", "chiude Chrome con due schede", breve(r))
 
 
 try:

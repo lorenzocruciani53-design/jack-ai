@@ -290,6 +290,31 @@ try:
     chk("i servizi riconoscono Chrome del Mac", dove_app._browser_di({"exe": "google chrome", "titolo": "x"}) == "chrome")
     chk("un .command chiede il permesso", pc_schermo.delicato({"cosa": "installa.command"}))
 
+    # ------------------------------------------------------------ chiudere (sul Mac di prova «chiudi TextEdit» diceva «non era aperto»)
+    from app import pc_chiudi
+    finte = STATO["finestre"]
+    STATO["finestre"] = [{"kCGWindowLayer": 0, "kCGWindowOwnerName": app, "kCGWindowName": titolo, "kCGWindowNumber": n, "kCGWindowOwnerPID": n,
+                          "kCGWindowBounds": {"X": 0, "Y": 0, "Width": 800, "Height": 600}}
+                         for n, (app, titolo) in enumerate((("TextEdit", "Senza titolo"), ("Preview", "foto.png"), ("Mail", "Paint di casa")), 31)]
+    for detto, numero in (("TextEdit", 31), ("blocco note", 31), ("anteprima", 32)):
+        come, quali = pc_chiudi.trova(detto)
+        chk(f"chiudi «{detto}»: la trova dal nome del programma", come == "ok" and [q["hwnd"] for q in quali] == [numero], (come, quali))
+    chk("un programma che non c'e' resta «non aperto»", pc_chiudi.trova("spotify")[0] == "niente", pc_chiudi.trova("spotify"))
+    STATO["finestre"] = finte
+    chiede = {"finestra": "Senza titolo", "elementi": [{"n": n, "t": t, "x": x, "y": 9, "p": False, "v": "", "c": False} for n, t, x in (
+        ("Vuoi conservare questo nuovo documento «Senza titolo»?", "Text", 1), ("Elimina", "Button", 10), ("Annulla", "Button", 20), ("Salva…", "Button", 30))]}
+    vera, clic = (elementi._interroga, dove_app.clicca), []
+    elementi._interroga, dove_app.clicca = lambda *_a, **_k: chiede, lambda x, y: clic.append(x)
+    chk("la domanda del Mac si legge", pc_chiudi._domanda(31) == (chiede["elementi"][0]["n"], ["Elimina", "Annulla", "Salva…"]), pc_chiudi._domanda(31))
+    chk("«senza salvare»: preme «Elimina»", pc_chiudi._premi_risposta(31, pc_chiudi._NON_SALVARE) and clic == [10], clic)
+    chiede["elementi"] = chiede["elementi"][1:2]
+    chk("un «Elimina» da solo non si preme", not pc_chiudi._premi_risposta(31, pc_chiudi._NON_SALVARE) and clic == [10], clic)
+    elementi._interroga, dove_app.clicca = vera
+    fermo, mac._comando = mac._comando, lambda *_a, **_k: (1, "", "Command 'open' timed out after 20 seconds")
+    r = pc_schermo.esegui("schermo_apri", {"cosa": "repubblica.it"})
+    chk("il Mac chiede una conferma: Jack lo dice, senza scritte in inglese", not r.get("ok") and "conferma" in r.get("errore", "") and "timed" not in r["errore"], r)
+    mac._comando = fermo
+
     # ------------------------------------------------------------ schermo (Retina) e permessi
     from PIL import Image
     vero_cattura = pc_schermo._cattura
