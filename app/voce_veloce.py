@@ -210,16 +210,66 @@ def _contesto_per_voce(contesto: str, tetto: int = 3000) -> str:
     return testa + "\n…\n" + coda
 
 
-async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None, filtro=None) -> str | None:
+RECENTI = 8          # gli ultimi messaggi restano con le loro parole
+PEZZO = 600          # lettere di ciascuno (dell'ultima risposta di Jack il doppio)
+PRIMA_FRASE = 120    # delle frasi dette prima dall'utente resta questo...
+PRIMA_LETTERE = 700  # ...e in tutto questo, circa 200 token: a voce le risposte gratuite sono contate
+_VUOTA = re.compile(r"(?i)^\W*(?:s[iì]|no|ok(?:ay)?|va bene|bene|grazie(?: mille)?|certo|continua|vai(?: avanti)?|avanti|e poi|"
+                    r"ciao(?: jack)?|perfetto|esatto|giusto|capito|dai|dimmi|ancora|non (?:lo )?so)?\W*$")
+
+
+def _corto(testo: str, tetto: int) -> str:
+    """Intero se ci sta; se no l'inizio e la fine. Prima restava solo l'inizio: a «continua» Jack non vedeva dov'era
+    arrivato con la storia."""
+    if len(testo) <= tetto:
+        return testo
+    inizio = tetto // 3
+    return testo[:inizio].rstrip() + " […] " + testo[inizio - tetto:].lstrip()
+
+
+def _recenti(storia: list[dict]) -> list[dict]:
+    ultimi = [m for m in storia[-RECENTI:] if m.get("role") in ("user", "assistant")]
+    di_jack = next((m for m in reversed(ultimi) if m["role"] == "assistant"), None)
+    return [{"role": m["role"], "content": _corto(str(m.get("content") or ""), PEZZO * 2 if m is di_jack else PEZZO)}
+            for m in ultimi]
+
+
+def _detto_prima(storia: list[dict], riassunto: str = "") -> str:
+    """Quello che viene prima degli ultimi messaggi, in poche righe: le frasi dell'utente e, nelle chat lunghe, il
+    riassunto (riassunto_chat.py), che a questa strada non arrivava. Senza, dopo quattro scambi a voce Jack non sapeva
+    piu' il nome, la citta' o i gusti appena detti."""
+    frasi, spazio = [], PRIMA_LETTERE
+    for m in reversed(storia[:-RECENTI]):
+        t = " ".join(str(m.get("content") or "").split()) if m.get("role") == "user" else ""
+        if _VUOTA.match(t):
+            continue
+        t = _corto(t, PRIMA_FRASE)
+        spazio -= len(t) + 3
+        if spazio < 0:
+            break
+        frasi.append(f"«{t}»")
+    righe = []
+    inizio = " ".join((riassunto or "").split(":\n", 1)[-1].split())  # senza le spiegazioni: solo cosa vi siete detti
+    if inizio:
+        righe.append("Com'e' cominciata: " + _corto(inizio, PRIMA_LETTERE))
+    if frasi:
+        righe.append("L'utente ha detto: " + " ".join(reversed(frasi)))
+    if not righe:
+        return ""
+    return "\nPRIMA, IN QUESTA CONVERSAZIONE (per ricordare: rispondi solo all'ultima frase)\n" + "\n".join(righe) + "\n"
+
+
+async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None, filtro=None,
+                   riassunto: str = "") -> str | None:
     """La risposta (e `pezzo(testo)` man mano che arriva), oppure None se va usato il
     percorso normale. fuso = quello in cui vive l'utente (vedi adesso): senza, l'ora italiana.
-    filtro(frase) -> frase: controlla le frasi a rischio prima che escano (vedi _DA_CONTROLLARE)."""
+    filtro(frase) -> frase: controlla le frasi a rischio prima che escano (vedi _DA_CONTROLLARE).
+    riassunto: nelle chat lunghe, quello dei messaggi vecchi, che `storia` non ha."""
     if not config.GROQ_API_KEY or serve_strumento(messaggio):
         return None
-    messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"}]
-    messaggi += [{"role": m["role"], "content": str(m.get("content") or "")[:600]}
-                 for m in storia[-8:] if m.get("role") in ("user", "assistant")]
-    messaggi.append({"role": "user", "content": messaggio})
+    messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"
+                                              f"{_detto_prima(storia, riassunto)}"},
+                *_recenti(storia), {"role": "user", "content": messaggio}]
     for modello in MODELLI:
         # Un modello con la quota finita (anche per le altre risposte di Jack) non si richiama a ogni frase: si passa
         # subito al successivo invece di aspettare ogni volta il suo rifiuto.

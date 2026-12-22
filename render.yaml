@@ -3,6 +3,11 @@ services:
     name: jack-ai
     runtime: python
     plan: free
+    # I due server nati da questo file (jack-ai e jack-ai-koka) sono quelli vecchi: non si aggiornano piu' da soli. Il Jack
+    # vero (jack-ai-eu) e' stato creato a mano e non legge questo file. Ogni aggiornamento dei vecchi mangiava minuti di
+    # compilazione che su Render sono in comune (500 al mese, gratis): il 22/12/2026 ne restavano 47 fino a Capodanno.
+    # Le virgolette servono: senza, per YAML «off» vuol dire «falso».
+    autoDeployTrigger: 'off'
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:

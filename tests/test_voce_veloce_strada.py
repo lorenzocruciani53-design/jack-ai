@@ -205,6 +205,44 @@ async def due_turni():
 a, b = asyncio.run(due_turni())
 chk("il primo modello e' al limite: risponde il secondo", a == "Ciao! Tutto bene." and b == "Ciao! Tutto bene.", (a, b))
 chk("e al turno dopo il primo non si richiama", chiesti == ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "qwen/qwen3.8-27b"], chiesti)
+
+# A voce Jack si ricorda anche di quello che gli si e' detto prima degli ultimi otto messaggi (22/12/2026).
+from app import riassunto_chat  # noqa: E402
+
+mandati = []
+def groq_ascolta(r):
+    mandati.append(__import__("json").loads(r.content)["messages"])
+    return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"Certo."}}]}\n\ndata: [DONE]\n\n')
+def a_voce(storia, detto, contesto="", **k):
+    mandati.clear()
+    async def giro():
+        voce_veloce._client = httpx.AsyncClient(transport=httpx.MockTransport(groq_ascolta))
+        return await voce_veloce.rispondi(storia, detto, contesto, lambda x: None, **k)
+    asyncio.run(giro())
+    return mandati[0]
+def u(x): return {"role": "user", "content": x}
+def j(x): return {"role": "assistant", "content": x}
+quote_ai.azzera()
+favola = "C'era una volta un drago. " * 90 + "E il drago apri' la porta della grotta."
+storia = [u("mi chiamo Anna e sono celiaca"), j("Piacere, Anna!"), u("ok"), j("Dimmi."), u("vivo a Frascati"), j("Bella!"), u("sì"), j("Bene."),
+          u("che facciamo?"), j("Una passeggiata."), u("e poi?"), j("Un caffe'."), u("raccontami una favola"), j("Quale?"), u("quella del drago"), j(favola)]
+m = a_voce(storia, "continua")
+chk("a voce ricorda nome e citta' detti all'inizio", "«mi chiamo Anna e sono celiaca» «vivo a Frascati»" in m[0]["content"], m[0]["content"][-400:])
+chk("«ok» e «sì» da soli non occupano posto", "«ok»" not in m[0]["content"] and "«sì»" not in m[0]["content"])
+chk("gli ultimi otto messaggi e la domanda, nell'ordine", [x["role"] for x in m[1:]] == ["user", "assistant"] * 4 + ["user"] and m[1]["content"] == "che facciamo?"
+    and m[-1]["content"] == "continua", [x["content"][:20] for x in m])
+chk("«continua»: vede dov'era arrivata la favola", m[-2]["content"].endswith("apri' la porta della grotta.") and "[…]" in m[-2]["content"] and len(m[-2]["content"]) <= 1210, len(m[-2]["content"]))
+m = a_voce([u(f"{i} mi piace " + "molto " * 40) for i in range(60)], "ciao")
+prima = m[0]["content"].split("PRIMA, IN QUESTA CONVERSAZIONE", 1)[1]
+chk("anche dopo un'ora di chiacchiere resta corto, e tiene le frasi piu' vicine", len(prima) < 900 and "«51 mi piace" in prima and "«0 mi piace" not in prima, prima)
+chk("conversazione appena cominciata: niente in piu'", "PRIMA, IN QUESTA" not in a_voce(storia[:4], "ciao")[0]["content"])
+r = riassunto_chat.testo([u("ciao")] * 20, {"copre": 20, "ai_fino": 20, "testo": "Anna cerca un ristorante senza glutine a Frascati."}, breve=True)
+m = a_voce(storia[-4:], "ciao", riassunto=r)
+chk("nelle chat lunghe arriva il riassunto, senza le spiegazioni", "Com'e' cominciata: Anna cerca un ristorante senza glutine a Frascati." in m[0]["content"]
+    and "non li vedi piu'" not in m[0]["content"], m[0]["content"][-300:])
+m = a_voce(storia, "ciao", contesto=coda)
+chk("l'ora, il piano e il tono ci sono come prima", m[0]["content"].startswith(voce_veloce.ISTRUZIONI + "\nAdesso: ") and "piano Plus" in m[0]["content"] and "Lei" in m[0]["content"])
+
 quote_ai.azzera()
 voce_veloce._client = None
 config.GROQ_API_KEY = ""

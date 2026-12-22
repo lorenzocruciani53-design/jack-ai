@@ -4036,7 +4036,8 @@ async def chat_completion(
         detto = None if (contestato or _su_jack(chiesto)) else await voce_veloce.rispondi(
             history, user_message, prompt_memoria + situazione_per_jack(), lambda t: _evento("testo", t),
             fuso=promemoria.fuso_da_preferenze(prefs),
-            filtro=_filtro_voce(fatte_prima, chieste, usate_prima, un_testo=testo_in_chat.vuole_un_testo(chiesto, history)))
+            filtro=_filtro_voce(fatte_prima, chieste, usate_prima, un_testo=testo_in_chat.vuole_un_testo(chiesto, history)),
+            riassunto=riassunto_chat)
         if detto:
             return {"reply": detto, "passi": [], "fonti": [], "azioni": []}
         _SOLO_VELOCE.set(True)
