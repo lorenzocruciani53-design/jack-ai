@@ -160,6 +160,8 @@ async def chiedi(jack, d: Domanda) -> dict:
     for m in storia:
         jack.storage.salva_messaggio(chat, m["role"], m["content"])
     nota: dict = {"chi": [], "strumenti": [], "chiamate": 0, "letti": 0, "scritti": 0}
+    # Jack ricorda per dieci minuti le ricerche gia' fatte: rifacendo la stessa domanda non si vedrebbe piu' che ha cercato.
+    getattr(getattr(jack.ai_router, "ricerca_profonda", None), "_GIA_CERCATE", {}).clear()
     primo: list[float] = []
     inizio = time.perf_counter()
 

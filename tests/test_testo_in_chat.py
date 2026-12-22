@@ -100,6 +100,11 @@ async def nessun_parere(stato, content):
     return content
 
 
+async def niente_rete(domanda, consentiti=None, recente=False):
+    return ""
+ai_router.ricerca_profonda.subito = niente_rete  # «ci sono treni per Milano?»: Jack cerca prima di rispondere, qui no
+
+
 def chat(domanda, risposta, storia=(), **altro):
     visti.update(n=0, risposta=risposta)
     esito = asyncio.run(ai_router.chat_completion(list(storia), domanda, username="testo", conv_id_corrente=cid, **altro))

@@ -16,8 +16,10 @@ un link, le risposte degli altri non si fermano.
 from __future__ import annotations
 
 import asyncio
+import functools
 import ipaddress
 import socket
+import ssl
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -85,12 +87,19 @@ class _SoloPubblici(httpx.AsyncHTTPTransport):
             request.url = scritto  # chi legge la risposta vede l'indirizzo col nome, non quello col numero
 
 
+@functools.lru_cache(maxsize=1)
+def _certificati() -> ssl.SSLContext:
+    """L'elenco dei certificati si carica una volta sola: rifarlo per ogni pagina fermava il server un quinto di secondo, e
+    prima di una risposta se ne leggono fino a cinque insieme (22/12/2026)."""
+    return httpx.create_ssl_context()
+
+
 def _cliente(attesa: float) -> httpx.AsyncClient:
     """Sul server le richieste vanno solo all'indirizzo controllato; sul PC di casa resta il client di sempre,
     che passa anche dall'eventuale proxy del sistema (li' il controllo prima di ogni richiesta c'e' comunque)."""
     # Senza connessioni tenute aperte: ogni richiesta apre la sua, con il certificato controllato per quel nome.
-    trasporto = _SoloPubblici(limits=httpx.Limits(max_keepalive_connections=0)) if config.SERVER_PUBBLICO else None
-    return httpx.AsyncClient(follow_redirects=False, timeout=attesa, transport=trasporto)
+    trasporto = _SoloPubblici(verify=_certificati(), limits=httpx.Limits(max_keepalive_connections=0)) if config.SERVER_PUBBLICO else None
+    return httpx.AsyncClient(follow_redirects=False, timeout=attesa, transport=trasporto, verify=_certificati())
 
 
 # Piattaforme con un endpoint oEmbed pubblico GIA' NOTO in anticipo (standard aperto, pensato
@@ -191,6 +200,7 @@ async def _leggi_pagina(url: str) -> str:
     a leggere la pagina come testo - restituendo solo titolo/autore pubblici, MAI il contenuto
     video vero (Jack non scarica video da link esterni, solo dagli allegati caricati)."""
     await asyncio.to_thread(_host_consentito, url)
+    await asyncio.to_thread(_certificati)  # la prima volta fuori dal giro principale
     host_iniziale = urlparse(url).hostname or ""
     endpoint_oembed = _host_oembed(host_iniziale)
     if endpoint_oembed:

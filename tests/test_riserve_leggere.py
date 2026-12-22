@@ -23,6 +23,11 @@ async def nessun_parere(stato, contenuto):
 ai_router._secondo_parere = nessun_parere
 
 
+async def niente_rete(domanda, consentiti=None, recente=False):
+    return ""
+ai_router.ricerca_profonda.subito = niente_rete  # «le ultime notizie sulla Ferrari»: Jack cerca prima di rispondere, qui no
+
+
 def richiesta_vera(frase: str) -> tuple[list, list]:
     """I messaggi e gli strumenti che chat_completion manda davvero per questa frase."""
     visti = []

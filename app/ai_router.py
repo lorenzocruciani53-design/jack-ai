@@ -35,6 +35,8 @@ from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI r
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
+from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
+from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -2708,6 +2710,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     trattieni = _ATTENDI_SEGNALE.get()  # l'inizio potrebbe essere «[CI PENSO]»: non si mostra ancora
     segnale = False
     filtro = provider_ai.FiltroPensieri()  # <think>…</think> di certi modelli gratuiti: non e' per l'utente
+    interno = testo_interno.Filtro(payload.get("messages"), payload.get("tools"), risposta=not _DI_SERVIZIO.get())
     inizio = time.monotonic()
     vivo = False  # e' arrivato qualcosa di vero (testo, pensiero o strumenti)
     tagliata = False  # finita per lunghezza (o per tempo): non e' la risposta intera
@@ -2726,7 +2729,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                     passati = time.monotonic() - inizio
                     if not vivo and passati > ATTESA_PRIMA_PAROLA:
                         raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True)
-                    if passati > DURATA_MASSIMA and (contenuto or chiamate):
+                    if passati > DURATA_MASSIMA and (contenuto or chiamate or interno.dentro):
                         print(f"[ai] {payload.get('model')}: oltre {DURATA_MASSIMA}s, tengo quello che ha scritto", file=sys.stderr)
                         tagliata = True
                         break
@@ -2756,7 +2759,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                         if (delta.get("reasoning") or delta.get("reasoning_content")) and not mostrato and not pensa_mostrato:
                             pensa_mostrato = True
                             _evento("stato", "Ci penso su…")
-                        pezzo = filtro.metti(delta["content"]) if delta.get("content") else ""
+                        pezzo = interno.metti(filtro.metti(delta["content"])) if delta.get("content") else ""
                         if filtro.pensa and not mostrato and not pensa_mostrato:
                             pensa_mostrato = True
                             _evento("stato", "Ci penso su…")
@@ -2782,7 +2785,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                                 c["function"]["name"] += f["name"]
                             if f.get("arguments"):
                                 c["function"]["arguments"] += f["arguments"]
-                    if segnale:
+                    if segnale or interno.finita:
                         break  # chiudere subito fa risparmiare il resto della risposta inutile
     except (httpx.TimeoutException, TimeoutError) as exc:  # un modello appeso: un altro puo' rispondere subito
         raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True) from exc
@@ -2790,7 +2793,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
         raise AIRouterError(
             "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
         ) from exc
-    resto = "" if segnale else filtro.fine()
+    resto = "" if segnale else interno.metti(filtro.fine()) + interno.fine()
     if filtro.aperto and not contenuto and not chiamate:
         # Ha pensato e basta, senza chiudere: niente da mostrare, si prova un altro modello.
         raise AIRouterError("Il servizio AI si è fermato prima di rispondere: riprova tra poco.", puo_cambiare_modello=True)
@@ -2807,10 +2810,11 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
         msg["tool_calls"] = [chiamate[i] for i in sorted(chiamate)]
         for n, c in enumerate(msg["tool_calls"]):
             c["id"] = c["id"] or f"call_{n}"
+    testo_interno.aggiungi(msg, interno, tagliata)  # uno strumento chiamato scrivendolo nel testo parte lo stesso
     if tagliata:
         # Gli strumenti chiamati a meta' non si eseguono; per l'utente, in fondo, la riga che dice che non e' finita
         # (la risposta finale ridisegna il messaggio nell'app). Le chiamate di servizio vogliono il testo nudo.
-        passo = provider_ai.togli_chiamate_incomplete(msg)
+        passo = provider_ai.togli_chiamate_incomplete(msg) or bool(msg.pop("chiamata_rotta", False))
         if not _DI_SERVIZIO.get():
             msg["content"] = provider_ai.con_avviso_tagliata(msg.get("content"), passo)
     if msg.get("tool_calls") and mostrato:
@@ -3005,7 +3009,7 @@ async def _chiama_gemello_nvidia(provider, messages: list[dict], model: str, too
         quote_ai.da_risposta("nvidia_nim", gemello, getattr(r, "headers", None))
         dati = r.json()
         registro_ai.segna("nvidia_nim", gemello, inizio, uso=dati.get("usage") if isinstance(dati, dict) else None)
-        return dati
+        return _ripulita(dati, messages, tools)
     except AIRouterError as exc:
         registro_ai.segna("nvidia_nim", gemello, inizio, exc)
         if exc.puo_cambiare_modello or exc.puo_cambiare_servizio:
@@ -3634,7 +3638,17 @@ async def _chiama_modello(messages: list[dict], model: str, tools: list[dict] | 
             ) from exc
     if r.status_code >= 400:
         raise _errore_http(r.status_code, r.text)
-    return r.json()
+    return _ripulita(r.json(), messages, tools)
+
+
+def _ripulita(dati, messages: list[dict], tools: list[dict] | None):
+    """Una risposta arrivata intera (lavori in sottofondo, compiti a orario) con lo stesso filtro di quelle a pezzi."""
+    try:
+        scelta = dati["choices"][0]
+        testo_interno.sistema(scelta["message"], messages, tools, tagliata=scelta.get("finish_reason") == "length")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        pass
+    return dati
 
 
 def _chiave_protetta(chiave: str) -> str:
@@ -3872,6 +3886,38 @@ def _ricorda_chi_ha_risposto(conv_id: str) -> None:
         _HA_RISPOSTO_IN[conv_id] = scelta_ai.cervello_di(fisso["_ultimo"][1])
 
 
+# --- L'app cerca prima che l'AI risponda (22/12/2026) ---------------------------------------------------------------
+# Orari, prezzi, scadenze, notizie: con la ricerca a disposizione alcune AI rispondevano lo stesso a memoria, sbagliando, o
+# dicevano «non ho trovato niente» senza aver cercato. Adesso decide l'app (da_cercare.py) e l'AI trova i risultati gia'
+# davanti, come se avesse chiamato lei lo strumento: stesse fonti sotto la risposta, stessi controlli, un giro in meno.
+_SENZA_CERCARE = ("(Controllo automatico di Jack, non dell'utente) Hai risposto che non lo sai, o di guardare altrove, senza aver "
+                  "cercato. Chiama adesso ricerca_web con una ricerca precisa (nome, posto, anno) e rispondi con quello che trovi. Se "
+                  "nemmeno cosi' si trova, dillo e di' dove si controlla.")
+
+
+def _parti_a_cercare(cerca: da_cercare.Ricerca, prefs: dict) -> asyncio.Task:
+    return asyncio.create_task(ricerca_profonda.subito(cerca.testo, prefs["siti_consentiti"], cerca.recente))
+
+
+async def _metti_la_ricerca(stato: dict, cerca: da_cercare.Ricerca, compito: asyncio.Task) -> bool:
+    """I risultati davanti all'AI, come quelli di ricerca_web. Falso se in tempo non si e' trovato niente: si va avanti
+    come se non si fosse cercato, e l'AI puo' farlo da se'."""
+    argomenti = {"query": cerca.testo}
+    _passo(stato, _etichetta_passo("ricerca_web", argomenti))
+    testo = await compito
+    if not testo:
+        return False
+    chiamata = f"cerca_{len(stato['messages'])}"
+    stato["messages"] += [
+        {"role": "assistant", "content": None, "tool_calls": [{"id": chiamata, "type": "function", "function": {
+            "name": "ricerca_web", "arguments": json.dumps(argomenti, ensure_ascii=False)}}]},
+        {"role": "tool", "tool_call_id": chiamata, "content": testo}]
+    stato["letto_web"] = True
+    stato["quaderno"].registra("ricerca_web", argomenti, testo, "")
+    _emetti_fonti(stato, testo)
+    return True
+
+
 @_lascia_lo_schermo
 @_con_tetto_di_tempo
 async def chat_completion(
@@ -3933,6 +3979,12 @@ async def chat_completion(
     significato = asyncio.create_task(_significato(chiesto)) if normale and memoria_semantica.disponibile() else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
     prefs = await asyncio.to_thread(preferenze.ottieni, username)  # letture del database: mai sul ciclo principale
+    # Orari, prezzi, scadenze…: si comincia a cercare da qui, intanto che si prepara il resto (vedi _metti_la_ricerca).
+    puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato)
+                   and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
+    adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
+    cerca = da_cercare.cosa_cercare(chiesto, history, adesso_da_lui) if puo_cercare else None
+    ricerca = _parti_a_cercare(cerca, prefs) if cerca else None
     chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
     # Per quelle conta solo cio' che gli strumenti fanno in questa risposta; i comandi semplici si fanno subito, qui.
@@ -4102,8 +4154,9 @@ async def chat_completion(
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
-        # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole).
-        detto = None if (contestato or _su_jack(chiesto)) else await voce_veloce.rispondi(
+        # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole). E cosi' le
+        # domande per cui si sta gia' cercando: la scorciatoia risponderebbe a memoria.
+        detto = None if (contestato or ricerca or _su_jack(chiesto)) else await voce_veloce.rispondi(
             history, user_message, prompt_memoria + situazione_per_jack(), lambda t: _evento("testo", t),
             fuso=promemoria.fuso_da_preferenze(prefs),
             filtro=_filtro_voce(fatte_prima, chieste, usate_prima, un_testo=testo_in_chat.vuole_un_testo(chiesto, history)),
@@ -4148,6 +4201,8 @@ async def chat_completion(
     campo, sicuro = campi.DOMANDA, 0
     if normale:
         campo, sicuro = await _capisci_campo(chiesto, history, domanda is not None, significato)
+        if cerca and cerca.cambia and campo in (campi.DOMANDA, campi.CHIACCHIERA):
+            campo, sicuro = campi.ATTUALITA, max(sicuro, 1)
     if normale or _IN_LAVORO.get():
         # Un conto o un consiglio con qualche numero (voto 2) resta nel suo campo e pensa un attimo; a fondo, con le AI che
         # ragionano anche mezzo minuto, solo le domande da 3, i lavori lunghi e «non l'hai fatto!».
@@ -4246,6 +4301,8 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
+    if ricerca:
+        await _metti_la_ricerca(stato, cerca, ricerca)
 
     try:
         data = await _chiama_con_riserve(messages, model, tools=tools)
@@ -4270,14 +4327,27 @@ async def chat_completion(
         _prepara_ripensamento(stato)
         data = await _chiama_con_riserve(messages, stato["model"], tools=tools if supporta_tool else None)
         msg = data["choices"][0]["message"]
-    nota_prima = ""
+    nota_prima = non_sa = ""
+    if (puo_cercare and normale and supporta_tool and not msg.get("tool_calls") and not stato.get("letto_web") and not ricerca
+            and da_cercare.rinuncia(msg.get("content")) and da_cercare.domanda_da_cercare(chiesto)):
+        # «Non ho informazioni», «guarda sul sito ufficiale», senza aver cercato: si cerca e si risponde di nuovo.
+        cerca = da_cercare.ricerca_di_riserva(chiesto, history, adesso_da_lui)
+        if not cerca:
+            non_sa = _SENZA_CERCARE  # da sola la domanda non basta per cercare («e quanto costa?»): ci pensa l'AI
+        else:
+            _evento("reset")
+            if await _metti_la_ricerca(stato, cerca, _parti_a_cercare(cerca, prefs)):
+                data = await _chiama_con_riserve(messages, stato["model"], tools=tools)
+                msg = data["choices"][0]["message"]
+            elif msg.get("content"):
+                _evento("testo", msg["content"])  # nemmeno il web risponde: vale la risposta di prima
     if supporta_tool and not msg.get("tool_calls"):
-        passo = _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
+        passo = _chiamata_rotta(stato, msg) or _annuncia_e_si_ferma(stato, msg.get("content")) or _mandato_a_parole(stato, msg.get("content"))
         nota_prima = (_NON_L_HAI_FATTO if _fatto_a_parole(stato, msg.get("content")) else
                       _NON_L_HAI_LETTO if _file_a_memoria(stato, msg.get("content")) else
                       _senza_guardare(stato, msg.get("content")) or
                       passo or _solo_a_parole(stato, msg.get("content")) or _azione_inventata(stato, msg.get("content"))
-                      or _comando_ignorato(stato, msg.get("content")))
+                      or _comando_ignorato(stato, msg.get("content")) or non_sa)
     spinte = 0
     while nota_prima and spinte < 2:
         # Dice di aver letto o fatto qualcosa senza aver usato uno strumento, o promette di farlo e si ferma: si
@@ -4858,7 +4928,8 @@ async def _prosegui(stato: dict) -> dict:
             messages.append(msg)
             stato["coda"] = list(msg["tool_calls"])
             continue
-        passo = (_annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
+        passo = (_chiamata_rotta(stato, msg)
+                 or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content"))
                  or _azione_inventata(stato, msg.get("content")) if usa_tools else "")
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
@@ -5312,6 +5383,15 @@ _CHIAMATA_SCRITTA = re.compile(r'(?s)\{\s*"(error|comando|percorso|cosa|name|arg
 _CHIAMATA_NON_PARTITA = ("(Controllo automatico di Jack, non dell'utente) La chiamata allo strumento l'hai scritta come testo "
                          "(o con un errore inventato): non e' partita e non e' successo niente. Falla adesso come chiamata "
                          "vera, con argomenti JSON corretti (in JSON una barra \\ si scrive doppia).")
+
+
+def _chiamata_rotta(stato: dict, msg: dict) -> str:
+    """La nota per rifare una chiamata scritta nel testo in un modo che nemmeno testo_interno.py sa leggere: li' non e' partito
+    niente, e nella risposta non si vede. Con _annuncia_e_si_ferma, al massimo due volte per richiesta."""
+    if not msg.get("chiamata_rotta") or stato.get("spinta_annuncio", 0) >= 2:
+        return ""
+    stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1
+    return _CHIAMATA_NON_PARTITA
 
 
 def _annuncia_e_si_ferma(stato: dict, testo) -> str:

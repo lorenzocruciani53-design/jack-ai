@@ -61,7 +61,9 @@ def _autorevole(url: str) -> bool:
 # alla ricerca di preferire risultati freschi (ultima settimana) invece che di qualsiasi
 # epoca, così "cosa è successo oggi su.." non pesca per sbaglio un articolo di anni fa.
 _PAROLE_RECENTI = re.compile(
-    r"\b(oggi|adesso|ora|ultime notizie|ultima notizia|ultimo aggiornamento|"
+    # «ora» vuol dire adesso, ma non in «a che ora apre», «mezz'ora», «ogni ora», «1 ora»: li' chiedere solo pagine
+    # dell'ultima settimana nascondeva quella giusta (22/12/2026).
+    r"\b(oggi|adesso|(?<!\bche )(?<!\bogni )(?<!['’])(?<!\d )(?<!\buna )ora(?! legale| solare| di punta)|ultime notizie|ultima notizia|ultimo aggiornamento|"
     r"appena successo|in queste ore|stamattina|stasera|breaking news)\b",
     re.I,
 )
@@ -126,6 +128,38 @@ def _formatta(grezzi: list[dict], max_results: int) -> str:
     for r in risultati:
         lines.append(f"- {r.get('title')}: {r.get('body')} ({r.get('href')})")
     return "\n".join(lines)
+
+
+# Per chi sta aspettando la risposta (ricerca_profonda.subito): un giro solo e attese corte. Senza le due enciclopedie, che
+# la libreria interroga per prime e che poi si scartano comunque (DOMINI_ESCLUSI).
+_MOTORI_SUBITO = "yahoo,brave,duckduckgo,startpage,mojeek"
+_ATTESA_SUBITO = 5
+
+
+def _motori_subito(query: str, max_results: int, limite: str | None) -> list[dict]:
+    """Una volta su quattro il motore risponde «niente» anche se le pagine ci sono, e un secondo dopo le da': glielo si richiede
+    (22/12/2026, provato con le stesse domande)."""
+    for motori in (_MOTORI_SUBITO, "yahoo") if limite else (_MOTORI_SUBITO, "yahoo", "yahoo"):
+        try:
+            trovati = list(DDGS(timeout=_ATTESA_SUBITO).text(query, max_results=max_results, backend=motori, region="it-it", timelimit=limite))
+        except Exception:  # noqa: BLE001 - nessun motore risponde: chi chiama va avanti senza
+            continue
+        if trovati:
+            return trovati
+    return []
+
+
+def risultati_subito(query: str, max_results: int = 10, recenti: bool = False) -> list[dict]:
+    """Gli stessi campi di risultati_per_browser, in un paio di secondi. recenti: prima le pagine dell'ultima settimana."""
+    buoni: dict[str, dict] = {}
+    for limite in ("w", None) if recenti else (None,):
+        for r in _brave(query, max_results, recenti=bool(limite)) or _motori_subito(query, max_results, limite):
+            url = r.get("href") or ""
+            if url.startswith(("http://", "https://")) and not _PUBBLICITA.search(url):
+                buoni.setdefault(url, {"titolo": r.get("title") or url, "url": url, "testo": r.get("body") or ""})
+        if len(buoni) >= 3:
+            break
+    return list(buoni.values())[:max_results]
 
 
 # Gli annunci che i motori mettono in cima, riconoscibili dal loro indirizzo di rimbalzo.

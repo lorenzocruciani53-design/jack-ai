@@ -1,0 +1,193 @@
+"""Quello che un'AI scrive per se' non finisce mai nella risposta (22/12/2026, dal primo esame di Jack: al posto della risposta
+c'era <|tool_call>call:{query: "…"}<tool_call|>).
+- testo_interno.py: riconosce una chiamata scritta nel testo, in tutti i formati, anche a pezzetti di una lettera;
+- _chiama_openrouter_stream e provider_ai.chiama: la chiamata parte davvero e sullo schermo non se ne vede un pezzo;
+- chat_completion: se non si riesce a leggere, l'AI la rifa'.
+Niente rete e niente AI vere. Per un formato nuovo: prima il testo qui sotto, poi la regola."""
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="", SECRET_KEY="k", OPENROUTER_API_KEY="",
+                             GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", MISTRAL_API_KEY="",
+                             ANTHROPIC_API_KEY="", BRAVE_API_KEY="", JACK_PERSONALE="", AMMINISTRATORI="")
+import asyncio, json, pathlib, sys, time, warnings
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+warnings.filterwarnings("ignore")
+from app import ai_router as R, provider_ai, storage, testo_interno as I
+
+ok = True
+def chk(n, c, extra=""):
+    global ok; print("OK  " if c else "FAIL", n, "" if c else repr(extra)); ok &= bool(c)
+
+def strumento(nome, obbligatori, **campi):
+    return {"type": "function", "function": {"name": nome, "description": nome, "parameters": {"type": "object", "required": obbligatori,
+                                                                                            "properties": {k: {"type": v} for k, v in campi.items()}}}}
+STRUMENTI = [strumento("ricerca_web", ["query"], query="string"), strumento("leggi_pagina_web", ["url"], url="string"),
+             strumento("crea_promemoria", ["testo", "quando"], testo="string", quando="string", urgente="boolean"),
+             strumento("meteo", ["luogo"], luogo="string", giorni="integer"), strumento("data_ora", [], fuso="string")]
+
+def passa(testo, a_pezzi, messages=(), tools=STRUMENTI):
+    f = I.Filtro(messages, tools)
+    m = {"content": "".join(f.metti(testo[i:i + a_pezzi]) for i in range(0, len(testo), a_pezzi)) + f.fine()}
+    I.aggiungi(m, f)
+    return (m["content"] or "").strip(), [(c["function"]["name"], json.loads(c["function"]["arguments"])) for c in m.get("tool_calls") or []], bool(m.get("chiamata_rotta"))
+
+def uguale(testo, messages=(), tools=STRUMENTI):
+    """Lo stesso esito qualunque sia il modo in cui il testo arriva a pezzi."""
+    esiti = [passa(testo, n, messages, tools) for n in (1, 3, 11, 10 ** 6)]
+    chk("  …uguale anche a pezzetti", all(e == esiti[0] for e in esiti), esiti)
+    return esiti[0]
+
+# ---------------------------------------------------------------- tutti i formati: non si vede niente e la chiamata si legge
+CERCA = ("ricerca_web", {"query": "orari Teatro Comunale di Valverde"})
+FORMATI = {
+    "senza il nome dello strumento (com'era nell'esame)": ('<|tool_call>call:{query: "orari Teatro Comunale di Valverde"}<tool_call|>', [CERCA]),
+    "senza il nome, a etichette": ("<tool_call>\n<parameter=query>\norari Teatro Comunale di Valverde\n</parameter>\n</function>\n</tool_call>", [CERCA]),
+    "coi doppi apici di Gemma": ('<|tool_call>call:meteo{luogo:<|"|>Lecce, detta "la bella"<|"|>,giorni:3}<tool_call|>', [("meteo", {"luogo": 'Lecce, detta "la bella"', "giorni": 3})]),
+    "a etichette": ("<tool_call>\n<function=meteo>\n<parameter=luogo>\nLecce\n</parameter>\n<parameter=giorni>\n3\n</parameter>\n</function>\n</tool_call>", [("meteo", {"luogo": "Lecce", "giorni": 3})]),
+    "in JSON": ('<tool_call>\n{"name": "ricerca_web", "arguments": {"query": "orari Teatro Comunale di Valverde"}}\n</tool_call>', [CERCA]),
+    "due di fila": ('<tool_call>\n{"name": "meteo", "arguments": {"luogo": "Lecce"}}\n</tool_call>\n<tool_call>\n{"name": "data_ora", "arguments": {}}\n</tool_call>', [("meteo", {"luogo": "Lecce"}), ("data_ora", {})]),
+    "<function=…>": ('<function=ricerca_web>{"query": "orari Teatro Comunale di Valverde"}</function>', [CERCA]),
+    "[TOOL_CALLS] con l'elenco": ('[TOOL_CALLS][{"name": "ricerca_web", "arguments": {"query": "orari Teatro Comunale di Valverde"}}]', [CERCA]),
+    "[TOOL_CALLS] col nome fuori": ('[TOOL_CALLS]ricerca_web[ARGS]{"query": "orari Teatro Comunale di Valverde"}', [CERCA]),
+    "come un programma": ('<|python_tag|>ricerca_web.call(query="orari Teatro Comunale di Valverde")', [CERCA]),
+    "in un blocco tool_code": ('```tool_code\nprint(ricerca_web(query="orari Teatro Comunale di Valverde"))\n```', [CERCA]),
+    "to=functions": ('<|channel|>commentary to=functions.ricerca_web <|constrain|>json<|message|>{"query":"orari Teatro Comunale di Valverde"}<|call|>', [CERCA]),
+    "chiave e valore": ("<tool_call>ricerca_web\n<arg_key>query</arg_key>\n<arg_value>orari Teatro Comunale di Valverde</arg_value>\n</tool_call>", [CERCA]),
+    "<invoke>": ('<invoke name="ricerca_web">\n<parameter name="query">orari Teatro Comunale di Valverde</parameter>\n</invoke>', [CERCA]),
+    "col nome di un altro assistente": ('<tool_call>\n{"name": "web_search", "arguments": {"q": "orari Teatro Comunale di Valverde"}}\n</tool_call>', [CERCA]),
+    "un JSON e basta": ('{"name": "ricerca_web", "arguments": {"query": "orari Teatro Comunale di Valverde"}}', [CERCA]),
+    "un'azione, col suo nome": ("<tool_call>\n<function=crea_promemoria>\n<parameter=testo>\nlatte\n</parameter>\n<parameter=quando>\n2026-12-23T09:00\n</parameter>\n<parameter=urgente>\nTrue\n</parameter>\n</function>\n</tool_call>",
+                                [("crea_promemoria", {"testo": "latte", "quando": "2026-12-23T09:00", "urgente": True})]),
+}
+for nome, (testo, attese) in FORMATI.items():
+    visto, chiamate, rotta = uguale(testo)
+    chk(f"formato: {nome}", (visto, chiamate, rotta) == ("", attese, False), (visto, chiamate, rotta))
+visto, chiamate, _ = uguale("Guardo subito.\n\n" + FORMATI["in JSON"][0])
+chk("quello che l'AI dice prima della chiamata resta", (visto, chiamate) == ("Guardo subito.", [CERCA]), (visto, chiamate))
+f = I.Filtro((), STRUMENTI)
+fuori = "".join(f.metti(p) for p in (FORMATI["in JSON"][0], "\n<tool_", 'response>{"orari": "9-18"}</tool_response>', "\nIl teatro apre alle 9.")) + f.fine()
+chk("se si inventa anche il risultato, si butta e si puo' smettere di leggere", fuori == "" and f.finita and [c["function"]["name"] for c in f.chiamate()] == ["ricerca_web"], (fuori, f.finita))
+
+# ---------------------------------------------------------------- quando non si capisce: niente azioni indovinate
+for nome, testo in {"un'azione senza il suo nome non si indovina": "<tool_call>\n<parameter=testo>\nlatte\n</parameter>\n<parameter=quando>\n2026-12-23T09:00\n</parameter>\n</tool_call>",
+                    "uno strumento che non c'e'": '<tool_call>\n{"name": "ordina_pizza", "arguments": {"tipo": "margherita"}}\n</tool_call>',
+                    "a meta'": 'Un attimo.\n<tool_call>\n{"name": "ricerca_web", "argum'}.items():
+    visto, chiamate, rotta = uguale(testo)
+    chk(f"{nome}: non parte, non si vede, e chi chiama lo sa", not chiamate and rotta and "<" not in visto, (visto, chiamate, rotta))
+f = I.Filtro((), STRUMENTI); m = {"content": f.metti(FORMATI["a etichette"][0][:-60]) + f.fine()}; I.aggiungi(m, f, tagliata=True)
+chk("tagliata a meta' per lunghezza: non parte", "tool_calls" not in m and m["chiamata_rotta"], m)
+chk("senza strumenti a disposizione: nascosta e basta", passa(FORMATI["in JSON"][0], 5, tools=None) == ("", [], True))
+
+# ---------------------------------------------------------------- quello che non si tocca
+for nome, testo in {"un blocco di codice": 'Ecco:\n```python\nprint("<tool_call>")\nx = "[TOOL_CALLS]"\n```\nFine.',
+                    "un pezzo di codice nella riga": "I modelli scrivono `<tool_call>` prima di chiamare.",
+                    "un JSON chiesto dall'utente": '{"name": "Mario", "eta": 5}',
+                    "link, etichette e parentesi": "- uno [link](https://a.it/x?y=[z])\n- due <b>x</b>, 3 < 4, <to> e to=5 [forse]\n\n| a | b |\n|---|---|",
+                    "una risposta sugli utenti": "L'utente standard non installa programmi, l'amministratore sì.\n\nEcco come si cambia.",
+                    "un riassunto": "L'utente chiede il rimborso di un paio di scarpe arrivate rotte e allega le foto.",
+                    "parole che cominciano uguali": "L'uva è matura. L'uten"}.items():
+    visto, chiamate, rotta = uguale(testo)
+    chk(f"non si tocca: {nome}", (visto, chiamate, rotta) == (testo, [], False), (visto, chiamate, rotta))
+for chi, m in {"l'utente": {"role": "user", "content": "cosa vuol dire <tool_call> in un modello?"}, "una pagina letta": {"role": "tool", "content": "…<tool_call>{}</tool_call>…"}}.items():
+    visto, chiamate, rotta = uguale("Così: " + FORMATI["in JSON"][0], [m])
+    chk(f"se ne parla {chi}: resta nella risposta e non parte niente", "<tool_call>" in visto and not chiamate and not rotta, (visto, chiamate, rotta))
+
+# ---------------------------------------------------------------- il ragionamento a voce alta in cima
+RAGIONA = "L'utente non mangia glutine, quindi niente pasta normale. Proporrei un risotto e spiegherei i tempi.\n\n## Risotto\n- 320 g di riso"
+chk("il ragionamento in cima si toglie", uguale(RAGIONA)[0] == "## Risotto\n- 320 g di riso", passa(RAGIONA, 4))
+chk("anche in inglese", uguale("The user wants a short poem. I should write it in Italian.\n\nSul mare la luna")[0] == "Sul mare la luna")
+chk("se c'e' solo quello, e' come non aver risposto", uguale("L'utente saluta. Dovrei rispondere con un saluto.") == ("", [], False))
+chk("ma non se si parla proprio di utenti", uguale(RAGIONA, [{"role": "user", "content": "come tratto un utente celiaco nel gestionale?"}])[0] == RAGIONA)
+f = I.Filtro((), None, risposta=False)
+chk("e non nelle chiamate di servizio (il controllo di una risposta)", f.metti(RAGIONA) + f.fine() == RAGIONA)
+
+lungo = "Una frase normale, con [un link](https://a.it) e **grassetto**: 3 < 4. " * 400
+inizio = time.perf_counter(); passa(lungo, 4)
+chk("non rallenta la risposta che arriva", time.perf_counter() - inizio < 1.5, time.perf_counter() - inizio)
+
+# ---------------------------------------------------------------- le due strade da cui passano le risposte
+class Flusso:
+    status_code, headers, pezzi, fine = 200, {}, [], "stop"
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    async def aiter_lines(self):
+        for p in Flusso.pezzi:
+            yield "data: " + json.dumps({"choices": [{"delta": {"content": p}}]})
+        yield "data: " + json.dumps({"choices": [{"delta": {}, "finish_reason": Flusso.fine}]})
+class Client:
+    def __init__(self, *a, **k): pass
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    def stream(self, *a, **k): return Flusso()
+    async def post(self, *a, **k): return Intera()
+class Intera:
+    status_code, headers, text = 200, {}, ""
+    def raise_for_status(self): pass
+    def json(self): return {"choices": [{"message": {"role": "assistant", "content": "".join(Flusso.pezzi)}, "finish_reason": Flusso.fine}]}
+
+def a_pezzi(testo, tools=STRUMENTI, fine="stop"):
+    eventi = []
+    Flusso.pezzi, Flusso.fine = [testo[i:i + 5] for i in range(0, len(testo), 5)], fine
+    async def vai():
+        R._EVENTI.set(lambda tipo, dato="": eventi.append((tipo, dato)))
+        return await R._chiama_openrouter_stream({"model": "x", "messages": [{"role": "user", "content": "a che ora apre il teatro?"}], "tools": tools}, {})
+    vero, R.httpx.AsyncClient = R.httpx.AsyncClient, Client
+    try:
+        r = asyncio.run(vai())
+    finally:
+        R.httpx.AsyncClient = vero
+    return r["choices"][0]["message"], eventi
+
+m, eventi = a_pezzi(FORMATI["senza il nome dello strumento (com'era nell'esame)"][0])
+chk("a pezzi: sullo schermo non arriva niente e la chiamata e' vera", not [e for e in eventi if e[0] == "testo"] and m["tool_calls"][0]["function"]["name"] == "ricerca_web"
+    and m["tool_calls"][0]["id"] and not m["content"], (m, eventi))
+m, eventi = a_pezzi("Guardo subito.\n\n" + FORMATI["a etichette"][0])
+chk("a pezzi: il testo di prima diventa un passaggio, come con le chiamate normali", "".join(d for t, d in eventi if t == "testo").strip() == "Guardo subito." and eventi[-1][0] == "reset" and m["tool_calls"], (m, eventi))
+m, eventi = a_pezzi("Ecco la risposta, **intera**: 3 < 4.")
+chk("a pezzi: una risposta normale arriva uguale", m["content"] == "Ecco la risposta, **intera**: 3 < 4." == "".join(d for t, d in eventi if t == "testo") and "tool_calls" not in m, (m, eventi))
+m, eventi = a_pezzi("Comincio.\n" + FORMATI["a etichette"][0][:60], fine="length")
+chk("a pezzi: tagliata dentro la chiamata, non parte e la riga lo dice", "tool_calls" not in m and "chiamata_rotta" not in m and m["content"] == "Comincio.\n\n" + provider_ai.AVVISO_PASSO_TAGLIATO, m)
+Flusso.fine = "stop"
+
+servizio = provider_ai.Provider.__new__(provider_ai.Provider)
+for campo, valore in {"id": "groq", "base_url": "https://x.example/v1", "chiave": lambda: "k", "intestazioni_extra": lambda: {}}.items():
+    object.__setattr__(servizio, campo, valore)
+Flusso.pezzi = [FORMATI["in JSON"][0]]
+vero, provider_ai.httpx.AsyncClient = provider_ai.httpx.AsyncClient, Client
+try:
+    m = asyncio.run(provider_ai.chiama(servizio, [{"role": "user", "content": "a che ora apre il teatro?"}], "x", STRUMENTI))["choices"][0]["message"]
+finally:
+    provider_ai.httpx.AsyncClient = vero
+chk("risposta intera (a voce, nei lavori): uguale", m["tool_calls"][0]["function"]["name"] == "ricerca_web" and not m["content"], m)
+m = R._ripulita({"choices": [{"message": {"content": FORMATI["in JSON"][0]}}]}, [], STRUMENTI)["choices"][0]["message"]
+chk("e anche dal servizio principale", m["tool_calls"][0]["function"]["name"] == "ricerca_web" and not m["content"], m)
+chk("una risposta fatta male non fa cadere niente", R._ripulita({"error": "x"}, [], None) == {"error": "x"} and R._ripulita(None, [], None) is None)
+
+# ---------------------------------------------------------------- dentro la risposta di Jack
+async def nessun_parere(stato, testo): return testo
+fatte, viste_ai = [], []
+async def finta_ricerca(domanda, consentiti=None, recente=False): return ""
+vere = R._chiama_con_riserve, R._secondo_parere, R._app_collegate, R.search.web_search, R.ricerca_profonda.subito
+R._secondo_parere, R._app_collegate, R.ricerca_profonda.subito = nessun_parere, lambda u: [], finta_ricerca
+R.search.web_search = lambda q, *a, **k: fatte.append(q) or "- Teatro: orari (https://t.esempio.it)\n  Apre alle 9."
+cid = storage.crea_conversazione("interno", None)["id"]
+
+def chiedi(testo, risposte):
+    fatte.clear(); viste_ai.clear()
+    restano = list(risposte)
+    async def finta(messages, model, tools=None, **_):
+        viste_ai.append([dict(m) for m in messages])
+        m = {"role": "assistant", "content": restano.pop(0)}
+        I.sistema(m, messages, tools)
+        return {"choices": [{"message": m}]}
+    R._chiama_con_riserve = finta
+    return asyncio.run(R.chat_completion([], testo, username="interno", conv_id_corrente=cid))["reply"], restano
+
+risposta, restano = chiedi("Mi consigli uno spettacolo leggero?", ['<|tool_call>call:{query: "spettacoli comici Valverde"}<tool_call|>', "Vai a vedere la commedia di sabato."])
+chk("la chiamata scritta nel testo parte davvero e poi arriva la risposta", risposta == "Vai a vedere la commedia di sabato." and fatte == ["spettacoli comici Valverde"] and viste_ai[-1][-1]["role"] == "tool", (risposta, fatte))
+risposta, restano = chiedi("Mi consigli uno spettacolo leggero?", ["<tool_call>\n<function=ordina_biglietti>\n</function>\n</tool_call>", "Vai a vedere la commedia di sabato."])
+chk("se non si legge, l'AI riceve la nota e riprova (anche senza un PC collegato)", risposta == "Vai a vedere la commedia di sabato." and "non e' partita" in str(viste_ai[-1][-1]["content"]), (risposta, viste_ai[-1][-1]))
+risposta, restano = chiedi("Mi consigli uno spettacolo leggero?", ["<tool_call>\n<function=x>\n</function>\n</tool_call>"] * 4 + ["Ecco."] * 6)
+chk("una che sbaglia sempre non gira all'infinito, e il codice non si vede mai", len(viste_ai) <= 5 and "<" not in risposta, (len(viste_ai), risposta))
+R._chiama_con_riserve, R._secondo_parere, R._app_collegate, R.search.web_search, R.ricerca_profonda.subito = vere
+
+print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
+sys.exit(0 if ok else 1)

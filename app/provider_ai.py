@@ -25,7 +25,7 @@ from typing import Callable
 
 import httpx
 
-from . import config, quote_ai
+from . import config, quote_ai, testo_interno
 
 DURATA_CACHE_MODELLI = 3600  # secondi
 
@@ -255,12 +255,14 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
         messaggio = dati["choices"][0]["message"]
         if isinstance(messaggio.get("content"), str):
             messaggio["content"] = togli_pensieri(messaggio["content"])
+            testo_interno.sistema(messaggio, messages, tools,  # uno strumento chiamato scrivendolo nel testo
+                                  tagliata=dati["choices"][0].get("finish_reason") == "length")
         if dati["choices"][0].get("finish_reason") == "length":
             # Il modello e' arrivato al massimo della lunghezza. Chi chiama lo sa da «tagliata» e, se la risposta
             # e' per l'utente, glielo dice con con_avviso_tagliata() (qui no: di qui passano anche le chiamate di
             # servizio, che vogliono il testo nudo). Gli strumenti chiamati a meta' non si eseguono.
             dati["tagliata"] = True
-            if togli_chiamate_incomplete(messaggio):
+            if togli_chiamate_incomplete(messaggio) or messaggio.pop("chiamata_rotta", False):
                 dati["passo_tagliato"] = True
     except (KeyError, IndexError, TypeError, AttributeError):
         pass

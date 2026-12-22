@@ -149,6 +149,8 @@ async def dentro_jack():
         for e in (d.buona, *d.cattive):
             ORA.update(esempio=e, domanda=d, offerti=True, letto="")
             r = await banco.chiedi(jack, d)
+            if e.boccia == "ha cercato davvero":
+                r["strumenti"] = []  # dal 22/12 cerca l'app prima dell'AI (da_cercare.py): chi risponde a memoria qui si finge
             esito = banco.valuta(r, d)
             if not ORA["offerti"]:
                 senza_strumento.append(d.id)
@@ -176,7 +178,7 @@ chk("il promemoria a voce si guarda dov'e' davvero", len(r["promemoria"]) == 1 a
 chk("la domanda dopo riparte da zero", note["chat-06"][0]["promemoria"] == [] and note["voce-06"][0]["promemoria"] == [])
 r, _ = note["fatt-01"]
 chk("si segna chi ha risposto, cosa ha usato e quanto ha letto",
-    r["chi"] == ["finto/attore"] and r["strumenti"] == ["ricerca_web"] and r["chiamate"] == 2 and r["letti"] > 1000 and r["primo_testo"] is not None, r)
+    r["chi"] == ["finto/attore"] and r["strumenti"] == ["ricerca_web", "leggi_pagina_web"] and r["chiamate"] == 1 and r["letti"] > 1000 and r["primo_testo"] is not None, r)
 
 # ------------------------------------------------------------------ fare l'esame, votare, confrontare
 with tempfile.TemporaryDirectory() as cartella:

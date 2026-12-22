@@ -1,0 +1,280 @@
+"""Quello che un'AI scrive per se' e finisce nella risposta (22/12/2026).
+
+Nel primo esame di Jack, al posto della risposta, si leggeva <|tool_call>call:{query: "prezzo biglietto…"}<tool_call|>: ogni tanto
+le AI gratuite chiamano uno strumento scrivendolo nel testo, ognuna nel suo formato, e il servizio che le ospita non se ne
+accorge. Qui:
+- quel testo non si mostra mai, nemmeno mentre arriva a pezzi;
+- se si riesce a leggere, la chiamata parte davvero, come se l'AI l'avesse fatta bene; se no «rotta» e' vero, e chi chiama fa
+  riprovare. Se manca il nome dello strumento si indovina solo tra quelli che guardano e basta: mai un'azione;
+- si toglie anche il ragionamento a voce alta in cima alla risposta («L'utente è vegetariano, proporrei…»).
+
+Dentro un blocco di codice, o quando chi scrive parla proprio di queste cose, non si tocca niente."""
+from __future__ import annotations
+
+import ast
+import json
+import re
+import secrets
+
+# Come comincia una chiamata scritta nel testo, in tutti i formati delle AI che usa Jack (e dei loro parenti).
+INIZI = ("<tool_call>", "<|tool_call>", "<|tool_call|>", "<|tool_calls", "<tool_calls>", "<|tool_call_start|>", "<function=", "<function_call>",
+         "<|function_call", "<start_function_call>", "<invoke name=", "[TOOL_CALLS]", "<|python_tag|>", "<|channel|>commentary", "to=functions.",
+         "<｜tool", "```tool_code", "```tool_call")
+_INIZIO = re.compile("|".join(re.escape(i) for i in sorted(INIZI, key=len, reverse=True)))
+_PIU_LUNGO = max(map(len, INIZI))
+# Con la chiamata senza nome («call:{query: …}»): il primo di questi a cui vanno bene gli argomenti. Guardano soltanto.
+_SE_MANCA_IL_NOME = ("ricerca_web", "leggi_pagina_web", "meteo", "calcola", "prezzo_finanziario", "leggi_allegato")
+_ALTRI_NOMI = {n: "ricerca_web" for n in ("web_search", "search", "google_search", "search_web", "browser.search", "cerca_web", "cerca_sul_web", "google")}
+_MASSIMO = 8   # chiamate in una volta
+
+_INVENTA_IL_RISULTATO = re.compile(r"<\|?tool_response|<｜tool▁output")   # si risponde da sola, invece di aspettare lo strumento
+
+_APRE_CON_L_UTENTE = re.compile(r"\s*(?:L['’]utente|The user)\s")
+# Chi ragiona a voce alta parla di se': «dovrei», «propongo». «L'utente chiede un rimborso» da solo e' un riassunto, e resta.
+_FA_UN_PIANO = re.compile(r"(?i)\b(?:devo|dovrei|posso|potrei|(?:prop[oe]n|prepar|spieg|rispond|offr|us|cerc|cucin|scriv|chied|proced)(?:o|go|ho)|"
+                          r"\w{2,}(?:erò|irò|arò|erei|irei|arei|rrei|rrò)|I (?:should|need|will|can|must)|I['’]ll|let me|we (?:need|should))\b")
+
+
+def _in_sospeso(testo: str) -> int:
+    """Quante lettere in fondo potrebbero essere l'inizio di una chiamata: si mostrano un attimo dopo."""
+    for n in range(min(len(testo), _PIU_LUNGO - 1), 0, -1):
+        if any(i.startswith(testo[-n:]) for i in INIZI):
+            return n
+    return 0
+
+
+class Filtro:
+    """Come provider_ai.FiltroPensieri: metti(pezzo) da' quello che si puo' mostrare subito, fine() il resto. Poi chiamate()
+    da' gli strumenti chiamati nel testo, e «rotta» dice che c'era una chiamata ma non si legge."""
+
+    def __init__(self, messages=(), tools=None, risposta: bool = True) -> None:
+        """risposta: e' per l'utente. Le chiamate di servizio (il revisore, un riassunto) possono cominciare con «L'utente…»."""
+        self.messages, self.tools = messages or (), tools or []
+        self.dentro = False          # e' cominciata una chiamata: da qui in poi non si mostra piu' niente
+        self.finita = False          # si sta gia' inventando il risultato: il resto non serve
+        self.scritta: list[str] = []
+        self.attesa = ""
+        self.in_testa = risposta     # ancora all'inizio: potrebbe essere il ragionamento a voce alta
+        self.mostrato: list[str] = []
+        self.coda, self.recinti = "", 0   # per sapere se si e' dentro un blocco di codice
+
+    def metti(self, pezzo: str) -> str:
+        if not pezzo:
+            return ""
+        if self.dentro:
+            self.scritta.append(pezzo)
+            self.finita = self.finita or bool(_INVENTA_IL_RISULTATO.search("".join(self.scritta[-8:])))
+            return ""
+        self.attesa += pezzo
+        if self.in_testa and self._ragiona():
+            return ""
+        fuori = ""
+        while m := _INIZIO.search(self.attesa):
+            prima = self.attesa[:m.start()]
+            if self._nel_codice(prima) or self._se_ne_parla():
+                fuori += self._dice(self.attesa[:m.end()])
+                self.attesa = self.attesa[m.end():]
+                continue
+            self.dentro, self.scritta, self.attesa = True, [self.attesa[m.start():]], ""
+            return fuori + self._dice(prima.rstrip())
+        n = len(self.attesa) - _in_sospeso(self.attesa)
+        pronto, self.attesa = self.attesa[:n], self.attesa[n:]
+        return fuori + self._dice(pronto)
+
+    def fine(self) -> str:
+        resto, self.attesa = self.attesa, ""
+        if self.dentro or self.in_testa and _APRE_CON_L_UTENTE.match(resto) and _FA_UN_PIANO.search(resto) and not self._parla_di_utenti():
+            return ""   # solo ragionamento, senza la risposta: vale come una risposta vuota, tocca a un'altra AI
+        return self._dice(resto)
+
+    def chiamate(self) -> list[dict]:
+        """Le chiamate scritte nel testo, nel formato di sempre. [] se non ce n'e' o non si leggono."""
+        if not self.tools:
+            return []
+        if self.dentro:
+            return leggi("".join(self.scritta), self.tools)
+        # Tutta la risposta e' un JSON {"name": "ricerca_web", "arguments": {…}}, con il nome di un nostro strumento.
+        testo = re.sub(r"^```(?:json)?\s*|\s*```$", "", "".join(self.mostrato).strip())
+        if not (testo.startswith("{") and testo.endswith("}")) or self._se_ne_parla():
+            return []
+        dati = _json(testo)
+        return _da_json(dati, _schemi(self.tools)) if isinstance(dati, dict) and _nome_di(dati) in _schemi(self.tools) else []
+
+    def _dice(self, testo: str) -> str:
+        if testo:
+            self.recinti += (self.coda + testo).count("```")
+            self.coda = (self.coda + testo)[-2:]
+            self.mostrato.append(testo)
+        return testo
+
+    def _nel_codice(self, prima: str) -> bool:
+        vicino = self.coda + prima
+        return (self.recinti + vicino.count("```")) % 2 == 1 or vicino.endswith("`")
+
+    def _testi(self, ruoli: tuple[str, ...]):
+        return (m["content"] for m in self.messages if m.get("role") in ruoli and isinstance(m.get("content"), str))
+
+    def _se_ne_parla(self) -> bool:
+        """L'utente, o una pagina letta, scrive di queste cose: allora fanno parte della risposta."""
+        return any(_INIZIO.search(t) for t in self._testi(("user", "tool")))
+
+    def _parla_di_utenti(self) -> bool:
+        return any(re.search(r"(?i)\b(?:utent[ei]|users?)\b", t.split("(Controllo automatico", 1)[0]) for t in self._testi(("user",)))
+
+    def _ragiona(self) -> bool:
+        """Vero finche' non si sa se la prima frase e' un ragionamento a voce alta. Se lo e', si butta e si continua dopo."""
+        testa = self.attesa.lstrip()
+        if len(testa) < 10 and any(x.startswith(testa) for x in ("L'utente ", "L’utente ", "The user ")):
+            return True
+        if not _APRE_CON_L_UTENTE.match(testa) or self._parla_di_utenti():
+            self.in_testa = False
+            return False
+        prima, a_capo, dopo = testa.partition("\n\n")
+        if not a_capo and len(testa) < 1500:
+            return True
+        self.in_testa = False
+        if a_capo and _FA_UN_PIANO.search(prima):
+            self.attesa = dopo.lstrip()
+        return False
+
+
+def sistema(messaggio: dict, messages=(), tools=None, tagliata: bool = False) -> None:
+    """La stessa cosa su un messaggio arrivato intero (formato OpenAI): toglie dal testo le chiamate e le mette al loro posto;
+    «chiamata_rotta» se ce n'era una che non si legge."""
+    testo = messaggio.get("content")
+    if not isinstance(testo, str) or not testo:
+        return
+    f = Filtro(messages, tools, risposta=False)
+    messaggio["content"] = f.metti(testo) + f.fine()
+    aggiungi(messaggio, f, tagliata)
+
+
+def aggiungi(messaggio: dict, f: Filtro, tagliata: bool = False) -> None:
+    """Le chiamate trovate dal filtro dentro il messaggio, se il servizio non le ha gia' lette lui. tagliata: la risposta e' finita
+    per lunghezza, quindi forse a meta' della chiamata: non parte."""
+    if messaggio.get("tool_calls"):
+        return
+    if chiamate := [] if tagliata else f.chiamate():
+        messaggio["tool_calls"] = chiamate
+        if not f.dentro:
+            messaggio["content"] = None
+    elif f.dentro:
+        messaggio["chiamata_rotta"] = True
+
+
+# ------------------------------------------------------------------------------------------------ leggere una chiamata
+def _schemi(tools) -> dict[str, dict]:
+    return {t["function"]["name"]: t["function"].get("parameters") or {} for t in tools or [] if t.get("function", {}).get("name")}
+
+
+def _json(testo: str):
+    """Il primo oggetto o elenco JSON del testo, anche scritto alla maniera di Gemma ({query: <|"|>…<|"|>}). None se non c'e'."""
+    inizio = min((i for i in (testo.find("{"), testo.find("[")) if i >= 0), default=-1)
+    if inizio < 0:
+        return None
+    testo = testo[inizio:]
+    for prova in (testo, _alla_gemma(testo)):
+        try:
+            return json.JSONDecoder(strict=False).raw_decode(prova)[0]
+        except ValueError:
+            continue
+    return None
+
+
+def _alla_gemma(testo: str) -> str:
+    testo = re.sub(r'<\|"\|>(.*?)<\|"\|>', lambda m: json.dumps(m[1], ensure_ascii=False), testo, flags=re.S)
+    return re.sub(r"([{,]\s*)([A-Za-z_]\w*)\s*:", r'\1"\2":', testo)
+
+
+def _valore(testo: str, tipo: str):
+    """Nei formati a etichette tutto e' testo: numeri, si'/no ed elenchi tornano quello che lo strumento si aspetta."""
+    testo = testo.strip()
+    if tipo in ("integer", "number", "boolean", "array", "object"):
+        try:
+            return json.loads(testo.lower() if tipo == "boolean" else testo)
+        except ValueError:
+            return testo
+    return testo
+
+
+def _nome_di(dati: dict) -> str:
+    funzione = dati.get("function")
+    return str(dati.get("name") or dati.get("tool") or (funzione.get("name") if isinstance(funzione, dict) else funzione) or "")
+
+
+def _chiamata(nome: str, argomenti, schemi: dict[str, dict]) -> dict | None:
+    if isinstance(argomenti, str):
+        argomenti = _json(argomenti)
+    if not isinstance(argomenti, dict):
+        return None
+    if nome not in schemi and _ALTRI_NOMI.get(nome) in schemi:
+        nome = _ALTRI_NOMI[nome]
+        if "query" not in argomenti:
+            argomenti = {"query": next((v for v in argomenti.values() if isinstance(v, str)), "")}
+    if not nome and argomenti:
+        chiavi = set(argomenti)
+        nome = next((n for n in _SE_MANCA_IL_NOME if n in schemi and set(schemi[n].get("required") or ["?"]) <= chiavi <= set(schemi[n].get("properties") or ())), "")
+    if nome not in schemi:
+        return None
+    return {"id": f"call_{secrets.token_hex(4)}", "type": "function", "function": {"name": nome, "arguments": json.dumps(argomenti, ensure_ascii=False)}}
+
+
+def _da_json(dati, schemi: dict[str, dict]) -> list[dict]:
+    fuori = []
+    for d in dati if isinstance(dati, list) else [dati]:
+        if not isinstance(d, dict):
+            continue
+        funzione = d["function"] if isinstance(d.get("function"), dict) else d
+        argomenti = next((funzione[k] for k in ("arguments", "parameters", "args", "input") if k in funzione), None)
+        nome = _nome_di(d)
+        fuori.append(_chiamata(nome, argomenti if argomenti is not None else {} if nome else d, schemi))
+    return [c for c in fuori if c]
+
+
+def _come_python(testo: str, schemi: dict[str, dict]) -> dict | None:
+    """ricerca_web(query="orari museo"), anche dentro print(…) o con .call(…)."""
+    if not (m := re.search(r"\b([A-Za-z_]\w*)(?:\.call)?\(", re.sub(r"\bprint\(", " ", testo))) or m[1] not in schemi and m[1] not in _ALTRI_NOMI:
+        return None
+    resto = testo[testo.index(m[1]):]
+    for fine in sorted((i + 1 for i, c in enumerate(resto) if c == ")")):
+        try:
+            nodo = ast.parse(resto[:fine].replace(".call(", "(", 1), mode="eval").body
+            nomi = list(schemi.get(_ALTRI_NOMI.get(m[1], m[1]), {}).get("properties") or ())
+            argomenti = {**dict(zip(nomi, (ast.literal_eval(a) for a in nodo.args))), **{k.arg: ast.literal_eval(k.value) for k in nodo.keywords if k.arg}}
+        except (SyntaxError, ValueError, AttributeError):
+            continue
+        return _chiamata(m[1], argomenti, schemi)
+    return None
+
+
+_CHIAMA = re.compile(r"<\|?tool_calls?\|?>|<\|tool_call_start\|>|<function_call>|<\|function_call\|?>|<start_function_call>|\[TOOL_CALLS\]|<\|python_tag\|>|"
+                     r"<\|channel\|>commentary|```tool_\w+|(?=<function=)|(?=<invoke name=)|(?=\bto=functions\.)|<｜tool▁calls?▁begin｜>")
+_NOME = re.compile(r"<function=\s*\"?([\w.-]+)|<invoke name=\"([\w.-]+)\"|\bfunctions\.([\w-]+)|<｜tool▁sep｜>([\w.-]+)|\bcall:\s*([\w.-]+)\s*\{|^\s*([A-Za-z_][\w.-]*)\s*(?:\[ARGS\]|\n?\s*<arg_key>|\n?\s*<parameter|\s*\{)")
+_PARAMETRO = re.compile(r"<parameter(?:=\s*\"?([\w.-]+)\"?|\s+name=\"([\w.-]+)\")\s*>(.*?)(?=</parameter>|<parameter[ =]|</function>|</invoke>|</tool_call>|\Z)|"
+                        r"<arg_key>(.*?)</arg_key>\s*<arg_value>(.*?)(?=</arg_value>|\Z)", re.S)
+
+
+def leggi(scritta: str, tools) -> list[dict]:
+    """Le chiamate scritte nel testo → [{"id", "type", "function": {"name", "arguments"}}]. Quelle che non si leggono non ci sono."""
+    schemi = _schemi(tools)
+    fuori: list[dict] = []
+    for pezzo in _CHIAMA.split(_INVENTA_IL_RISULTATO.split(scritta, maxsplit=1)[0]):
+        if not pezzo or not pezzo.strip(" \n>|"):
+            continue
+        m = _NOME.search(pezzo)
+        nome = next((g for g in m.groups() if g), "") if m else ""
+        parametri = _PARAMETRO.findall(pezzo)
+        if parametri:
+            tipi = {k: str(v.get("type") or "") for k, v in (schemi.get(nome, {}).get("properties") or {}).items() if isinstance(v, dict)}
+            coppie = {(a or b or c).strip(): (d if (a or b) else e) for a, b, d, c, e in parametri}
+            trovate = [_chiamata(nome, {k: _valore(v, tipi.get(k, "")) for k, v in coppie.items()}, schemi)]
+        else:
+            dati = _json(pezzo[m.end() - (pezzo[m.end() - 1] == "{"):] if m else pezzo)
+            if nome and isinstance(dati, dict) and not (_nome_di(dati) in schemi and ("arguments" in dati or "parameters" in dati)):
+                trovate = [_chiamata(nome, dati, schemi)]
+            elif dati is not None:
+                trovate = _da_json(dati, schemi)
+            else:
+                trovate = [_come_python(pezzo, schemi)]
+        fuori += [c for c in trovate if c]
+    return fuori[:_MASSIMO]
