@@ -137,7 +137,7 @@ Cinque voci se non dice quante. Se e' un programma (viaggio, allenamento, menu')
 Chiudi con una frase: quale sceglieresti tu e perche'.""",
     campi.DELICATO: """Prima riga: la risposta diretta alla domanda, in una frase (si', no, quanto, entro quando, o cosa fare adesso). Se puo' essere un'emergenza: «Chiama subito il 112 se ...».
 ## Cosa fare
-1. da 2 a 5 passi in ordine
+1. da 2 a 5 passi in ordine; una medicina si nomina senza dose, a meno che l'utente chieda proprio quella (allora: da controllare sul foglietto)
 ## Quando non aspettare
 - da 1 a 3 segnali o scadenze che cambiano tutto
 Chiudi con una frase: a chi rivolgersi. Niente diagnosi; se di una legge o di una cifra non sei sicuro, dillo.""",
@@ -156,9 +156,22 @@ _NUMERO_CON_UNITA = re.compile(
     r"ann[oi]\b|litr\w+|kg\b|kilo\b|chil[oi]\b|gramm\w+|kwh?\b|watt\b|gb\b|persone\b))")
 
 
+_NUMERO_NUDO = re.compile(r"(?<![\w.,/:])\d+(?:\.\d{3})*(?:,\d+)?(?![\w/:%]|[.,]\d)")
+
+
 def coi_numeri(domanda: str) -> bool:
-    """Nella domanda ci sono almeno due quantita' da confrontare («1.450 euro a 5 minuti o 1.600 a 50 minuti»)."""
-    return len(_NUMERO_CON_UNITA.findall((domanda or "")[:1500])) >= 2
+    """Nella domanda ci sono almeno due quantita' da confrontare («1.450 euro a 5 minuti o 1.600 a 50 minuti»). L'unita' spesso si dice
+    una volta sola («1.500 euro o 900 part time»): vale anche un numero nudo dello stesso ordine di grandezza."""
+    testo = (domanda or "")[:1500]
+    con_unita = _NUMERO_CON_UNITA.findall(testo)
+    if len(con_unita) != 1:
+        return len(con_unita) >= 2
+
+    def vale(n: str) -> float:
+        return float("0" + re.sub(r"[^\d,]", "", n).replace(",", ".", 1).split(",")[0])
+    quanto = vale(re.search(r"\d[\d.,]*", con_unita[0])[0].rstrip(".,"))
+    nudi = [vale(m[0]) for m in _NUMERO_NUDO.finditer(testo) if m[0].replace(".", "") not in con_unita[0].replace(".", "") and not re.fullmatch(r"(?:19|20)\d\d", m[0])]
+    return any(quanto / 10 < n < quanto * 10 for n in nudi)
 
 
 _STILE = {"breve": "\nL'utente vuole risposte brevi: tieni questa forma ma dimezza le parti e i punti.",
