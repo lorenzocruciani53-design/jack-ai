@@ -85,18 +85,34 @@ if (RADICE / "scripts" / "traduci_lingue.py").exists():
         and traduci_lingue.sbagliata("pl", "Jack Team za 49 € miesięcznie.", "Jack Team, da 49 € al mese.") and traduci_lingue.sbagliata("ja", "月額49ユーロ", "Da 49 € al mese.")
         and not traduci_lingue.sbagliata("pl", "Od 49 € miesięcznie.", "Da 49 € al mese.") and not traduci_lingue.sbagliata("fr", "une maison de 200 000 €", "una casa da 200.000 € e dimmi"),
         "un prezzo in euro finito in un'altra moneta, o rimasto senza il «da», si riconosce")
+    ver(traduci_lingue.sbagliata("fa", "جک کار می‌کند", "Jack lavora") and traduci_lingue.sbagliata("he", "שג'ייק עובד", "Jack lavora") and traduci_lingue.sbagliata("ru", "Джека", "di Jack")
+        and not traduci_lingue.sbagliata("hi", "प्रोजेक्ट Jack", "Progetto di Jack") and not traduci_lingue.sbagliata("bn", "জ্যাকেট", "Giacca di Jack")
+        and traduci_lingue.sbagliata("fr", "Jack Équipe", "Jack Team"), "«Jack» e «Jack Team» si scrivono sempre cosi', con qualunque alfabeto (in persiano «جک» e' una barzelletta)")
+    ver(traduci_lingue.sbagliata("vi", "Câu đố:", "x" * 90) and not traduci_lingue.sbagliata("zh", "x" * 20, "x" * 90), "una traduzione tagliata a meta' si riconosce")
     nomi = {"Elimina": "Delete", "Impostazioni": "Settings", "Privacy e sicurezza": "Privacy & Security", "Tu vivi.": "You live."}
     note = traduci_lingue._note({"0": "Tocca «Elimina» in Impostazioni › Privacy e sicurezza.", "1": "Ciao", "2": "Tu guidi."}, nomi)
     ver(all(x in note["0"] for x in ("«Elimina» is «Delete»", "«Impostazioni» is «Settings»", "«Privacy e sicurezza» is «Privacy & Security»"))
         and "1" not in note and "You live." in note["2"], "chi traduce sa come si chiamano sullo schermo i pulsanti nominati nella frase", note)
-    strane, latine = {}, {}
+    ver("The free plan «Gratis» is called «Free»." in traduci_lingue._note({"0": "Torna a Gratis"}, {"Gratis": "Free"})["0"], "e come si chiama li' il piano gratuito")
+    strane, latine, citati, piano = {}, {}, {}, {}
+    # I pulsanti di Windows, di macOS e dei telefoni nominati nelle istruzioni: nella pagina di un'altra lingua non restano in italiano
+    di_sistema = {"PC protetto", "Ulteriori informazioni", "Esegui comunque", "Installa", "Installa app", "Installa comunque", "Altri dettagli", "Mantieni", "Mostra altro",
+                  "Mantieni comunque", "App non installata", "installare app sconosciute", "Impostazioni di Sistema", "Apri comunque", "Aggiungi al Dock", "Abilita", "Sì"}
     for codice in traduci_lingue.LINGUE:
         for frase, testo in (traduci_lingue._leggi(codice) if codice != "it" else {}).items():
             if traduci_lingue.sbagliata(codice, testo, frase):
                 strane.setdefault(codice, []).append(frase[:40])
             if re.search(r"[a-zà-ÿ]{3}", frase) and traduci_lingue.senza_alfabeto(codice, testo):
                 latine.setdefault(frase, []).append(codice)
-    ver(not strane, "nessuna traduzione in un altro alfabeto o con un'altra moneta", {c: (len(f), f[:3]) for c, f in strane.items()})
+            if re.search(r"\bGratis\b", frase) and not re.match(r"Gratis (?:fino al|per)|Gratis, con 7", frase):
+                suo = traduci_lingue._leggi(codice)["Gratis"] if codice not in piano else piano[codice][0]
+                piano.setdefault(codice, [suo]).extend(frase[:40] for altro in {"Gratis", "Free"} - {suo} if re.search(rf"(?<![A-Za-z]){altro}(?![a-z])", testo))
+            for nome in di_sistema.intersection(re.findall(r"«([^«»]+)»", frase)):
+                if re.search(rf"[«„“”「\"]\s*{re.escape(nome)}\s*[»“”」\"]", testo):
+                    citati.setdefault(codice, []).append(f"{nome}: {frase[:40]}")
+    ver(len(piano) == 49 and all(len(v) == 1 for v in piano.values()), "il piano gratuito si chiama in un modo solo in ogni lingua", {c: v for c, v in piano.items() if len(v) > 1})
+    ver(not citati, "nessun pulsante di Windows o del telefono e' rimasto in italiano dentro un'istruzione tradotta", citati)
+    ver(not strane, "nessuna traduzione in un altro alfabeto, con un'altra moneta, tagliata o con «Jack» scritto diverso", {c: (len(f), f[:3]) for c, f in strane.items()})
     # Le frasi corte senza una lettera di casa: i nomi («WhatsApp», «Jack Code») restano cosi' in tante lingue, le altre no.
     corte = [c for lingue in latine.values() if len(lingue) <= 10 for c in lingue]
     troppe = {c: corte.count(c) for c in set(corte) if corte.count(c) > 25}
@@ -153,6 +169,27 @@ tradotta("Connessione assente: riprova tra poco.", "senza rete")
 tradotta("Connessione assente: riprova.", "senza rete")
 ver(".catch(() => { /* senza rete: la voce scelta vale comunque per questa conversazione */ });" in voce,
     "voce: scegliere una voce senza rete non lascia un errore non gestito")
+
+# ---------------------------------------------------------------- le scritte degli script dentro le pagine (22/12)
+# Fino al 22/12/2026 la raccolta saltava gli script scritti dentro le pagine e ogni frase che comincia con «WhatsApp»: le
+# istruzioni della pagina Scarica e la forza della password erano in italiano in tutte le lingue.
+scarica, dispositivi = leggi("scarica.html"), leggi("sito-dispositivi.js")
+for frase in ("Apri il file «Jack.exe» che hai scaricato.", "Apri «{}» in Safari (con gli altri browser non funziona).", "Sul computer apri «{}/scarica» e tocca «{}»."):
+    tradotta(frase, "Scarica")
+for frase in ("Debole", "Ottima", "Ancora {} caratteri"):
+    tradotta(frase, "ingresso")
+tradotta("WhatsApp, i tuoi file, i tuoi programmi e Paint. Da Plus in su, con Jack installato sul computer.", "Aiuto")
+tradotta("{}% usato questa settimana", "pagina Piano del Team")
+sistemi = (re.search(r"const SISTEMI = \{.*?\n  \};", scarica, re.S) or [""])[0]
+ver(sistemi.count("«") > 30 and "<b>" not in sistemi and "<kbd>" not in sistemi, "Scarica: ogni istruzione e' una frase intera, non pezzetti divisi dal grassetto")
+ver('<ol class="passi" data-no-traduci>${passi.map((p) => `<li><span>${frase(p)}</span></li>`)' in scarica and "window.traduciTesto || String" in scarica,
+    "Scarica: l'istruzione si traduce intera, e solo dopo i nomi vanno in grassetto")
+ver("frase = T(testo)" in dispositivi and 'T(s.detto).split(" ")' in dispositivi and dispositivi.count('"Scrivi a Jack…"') == 1,
+    "Funzioni: gli esempi che compaiono una lettera alla volta si traducono prima, interi")
+IN_FONDO = "Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa."
+tradotta(IN_FONDO, "in fondo alle pagine")
+unite = [f.name for f in [*(RADICE / "static").glob("sito*.html"), RADICE / "static" / "scarica.html"] if f"<!--/DATI_TITOLARE--> · <span>{IN_FONDO}</span>" not in f.read_text(encoding="utf-8")]
+ver(not unite, "in fondo alle pagine l'avviso sta per conto suo: attaccato all'anno o al nome del titolare non si riconosceva piu'", unite)
 
 print("\nTUTTO OK" if ok else "\nQUALCOSA NON VA")
 sys.exit(0 if ok else 1)

@@ -930,7 +930,7 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .tel .cs-comando { margin: 7px 0 5px; padding: 6px 8px; }
 /* anteprima del PDF nel pannello */
 .jc-doc { position: absolute; inset: 0; padding: 18px 16px; display: flex; flex-direction: column; gap: 6px; font-size: 10.5px; opacity: 0; transform: translateY(6px); transition: opacity .45s var(--facile), transform .45s var(--facile); }
-.jc-doc b { color: #2563eb; letter-spacing: .1em; font-size: 12px; } .jc-doc-sotto { color: #666; }
+.jc-doc b { color: #2563eb; letter-spacing: .1em; font-size: 12px; text-transform: uppercase; } .jc-doc-sotto { color: #666; }
 .jc-doc table { width: 100%; margin-top: 8px; border-collapse: collapse; } .jc-doc td { padding: 5px 0; border-bottom: 1px solid #eee; } .jc-doc td + td { text-align: right; font-variant-numeric: tabular-nums; }
 .jc-doc em { margin-top: 8px; font-style: normal; font-weight: 700; text-align: right; font-size: 12px; }
 .jc-demo.finito .jc-doc { opacity: 1; transform: none; } .jc-demo.finito .jc-vuota { opacity: 0; }
@@ -1395,3 +1395,7 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .banco .chip-j .pdf.doc { background: #2b66c9; }
 .banco .cs-comando { font-family: inherit; }
 @media (max-width: 900px) { .vita { height: 386px; } }
+/* Una scheda non diventa mai piu' larga della sua colonna: in tamil e in malayalam le parole lunghe allargavano la pagina Piani */
+:is(.piani, .griglia, .tre, .quattro, .passi4, .fiducia-g, .profili, .voci, .memoria, .uso, .piede-mappa) > * { min-width: 0; }
+/* Da destra a sinistra «avanti» e' dall'altra parte */
+html[dir="rtl"] :is(.seguito, .riquadro .vai, .fs-vai)::after { content: " ←"; }

@@ -47,8 +47,8 @@ You get a JSON object {{id: Italian text}}. Return ONLY a JSON object with the S
 Rules:
 - Natural, short, friendly app language, as a native speaker would write it in a modern app. Informal "you".
 - Keep placeholders like {{0}}, {{1}} exactly (you may move them where the grammar needs them).
-- Never translate: Jack, Jack Code, Plus, Pro, Max, Stripe, Google, WhatsApp, Alexa, PIN, email addresses, URLs,
-  file names, keyboard keys (Ctrl, Maiusc -> Shift), code. Translate «Gratis» as the word for "Free" plan.
+- Never translate: Jack, Jack Code, Jack Team, Plus, Pro, Max, Stripe, Google, WhatsApp, Alexa, PIN, email addresses, URLs,
+  file names, keyboard keys (Ctrl, Maiusc -> Shift), code. «Gratis» with a capital letter is the name of the free plan: «Free».
 - «Jack» is the name of the assistant (a he, not an it): always written «Jack», in Latin letters, whatever the alphabet.
 - «da 49 €» is a starting price: always keep the word for "from".
 - Keep symbols, emoji, punctuation like «» › · … and leading/trailing spaces as in the original.
@@ -64,7 +64,47 @@ _TITOLO_JACK = ("Headline on the site, the second of a pair: «You drive. / Jack
                 "not a status, very short." + _SERIE + " ")
 _MEZZA = ("The second half of a sentence that starts with the word «Jack», already written before it: «Jack» + «plans Saturday's menu». Third "
           "person, no subject, no capital letter, no full stop. ")
+_SCHERMO = "The names in «» are buttons and windows of {}: write exactly the words that system shows in this language (in English: {})."
+_WINDOWS = _SCHERMO.format("Windows", "«Windows protected your PC», «More info», «Run anyway»")
+_PLAY = _SCHERMO.format("Android", "«Install», «More details», «Install anyway», «App not installed», «install unknown apps», «Downloads»")
 NOTE = {
+    "Se Windows mostra «PC protetto», tocca «Ulteriori informazioni» e poi «Esegui comunque»: succede con le app nuove che non sono ancora nello Store.": _WINDOWS,
+    "Apri «Jack.exe» dai Download. Se Windows mostra «PC protetto», tocca «Ulteriori informazioni» › «Esegui comunque».": _WINDOWS,
+    "Se il browser dice che il file non viene scaricato di solito, scegli «Mantieni» (in Edge: ⋯ › «Mantieni» › «Mostra altro» › «Mantieni comunque»).":
+        _SCHERMO.format("the browsers Chrome and Edge", "«Keep», «Show more», «Keep anyway»; the browser's warning is «isn't commonly downloaded»"),
+    "Apri Jack. La prima volta macOS lo ferma perché non viene dall'App Store: vai in «Impostazioni di Sistema» › «Privacy e sicurezza» e scegli «Apri comunque».":
+        _SCHERMO.format("macOS", "«System Settings», «Privacy & Security», «Open Anyway»"),
+    "Apri il file scaricato e trascina «Jack» nella cartella «Applicazioni».": _SCHERMO.format("macOS", "the «Applications» folder"),
+    "Senza scaricare niente: apri «{}» in Safari e scegli «File» › «Aggiungi al Dock». Così però il Mac non si collega a Jack Code: il browser non può lavorare sui file.":
+        _SCHERMO.format("Safari on the Mac", "«File», «Add to Dock»") + " {0} is a web address.",
+    "Senza scaricare niente: in Edge o Chrome apri Jack e scegli dal menu ⋯ › «App» › «Installa Jack».": _SCHERMO.format("Edge", "«Apps», «Install Jack»"),
+    "Tocca l'icona di installazione nella barra dell'indirizzo, oppure menu › «Installa Jack».": _SCHERMO.format("Chrome", "«Install Jack»"),
+    "Oppure, senza scaricare file: apri Jack in Chrome e scegli dal menu ⋮ › «Installa app». Nel Play Store arriverà più avanti.": _SCHERMO.format("Chrome on Android", "«Install app»"),
+    "Tocca «Condividi», il quadrato con la freccia in su.": _SCHERMO.format("Safari on the iPhone", "«Share»"),
+    "Scorri e scegli «Aggiungi alla schermata Home», poi «Aggiungi».": _SCHERMO.format("Safari on the iPhone", "«Add to Home Screen», «Add»"),
+    **dict.fromkeys(("Apri «Jack.apk» dalle notifiche o da Download e tocca «Installa». Se Play Protect avvisa, tocca «Altri dettagli» › «Installa comunque».",
+                     "Apri il file scaricato (lo trovi anche nelle notifiche o in «Download»).", "Se il telefono lo chiede, consenti al browser di «installare app sconosciute».",
+                     "Se compare l'avviso di Play Protect, tocca «Altri dettagli» e poi «Installa comunque»: succede con le app che non vengono dal Play Store.",
+                     "Se il telefono dice «App non installata», disinstalla prima il Jack che avevi e riprova: chat e impostazioni restano nel tuo account.",
+                     "Tocca «Installa», poi apri Jack e crea l'account gratis, o accedi."), _PLAY),
+    "Mandalo al tuo PC": "Button on a phone: «Send it to your PC» (send yourself the link to download Jack on the computer).",
+    "Sul computer apri «{}/scarica» e tocca «{}».": "{0}/scarica is a web address, never translate «/scarica»; {1} is the name of a button.",
+    "Sul computer apri {}/scarica": "{0}/scarica is a web address, never translate «/scarica».",
+    "Un'app vera, nel Dock: collega il Mac a Jack Code e si aggiorna da sola.": "The app of Jack for the Mac: a real app, in the Dock, that connects the Mac to Jack Code and updates itself.",
+    **{p: f"How strong the password is: «{e}»." for p, e in (("Debole", "Weak"), ("Così così", "Fair"), ("Buona", "Good"), ("Ottima", "Excellent"))},
+    "Ancora {} caratteri": "Under the password box: «{0} more characters» are still needed.",
+    "Ancora 1 carattere": "Under the password box: «1 more character» is still needed.",
+    "{}% usato": "Under a bar: «{0}% used» of the plan.",
+    "{}% usato questa settimana": "Under a bar: «{0}% used this week».",
+    "{}% di uso in più": "«{0}% more usage» than the base plan.",
+    "{}% sul {}%": "Italian withholding tax: a rate of {0}% on {1}% of the amount.",
+    "{} · spento": "{0} is the name of a computer: «{0} · off».",
+    "{} · dal {}": "{0} is an email, {1} a date: «{0} · since {1}».",
+    "{} · in attesa fino al {}": "An invitation: {0} is a role, {1} a date: «{0} · pending until {1}».",
+    "{}: una cosa nuova": "{0} is a date: «{0}: one new thing».",
+    "{} di {} MB": "Download in progress: «{0} of {1} MB».",
+    "PowerPoint e lavori a orario": "«lavori a orario» = tasks that Jack does by himself at a set time (scheduled tasks).",
+    "WhatsApp sul PC, senza giri a vuoto": "Title: Jack uses WhatsApp on the PC without wasting time (no wasted steps).",
     "Tu vivi.": "First half of the slogan «You live. Jack works.» Plain present tense, with the pronoun.",
     "Jack lavora.": "Second half of the slogan «You live. Jack works.» A full sentence in the plain present tense, never a status like «working…».",
     "Grazie a te.": "Third line of the slogan, for paying users: «You live. Jack works. Thanks to you.» It means «because of you», never «you're welcome»." + _SERIE,
@@ -180,6 +220,13 @@ _DA = dict(v.split(":") for v in (
     "kn:ಿಂದ;ml:മുതൽ;pa:ਤੋਂ;ca:des de|partir;lt:nuo;lv:no;et:alates").split(";"))
 
 
+# «Jack» scritto con le lettere di quella lingua. Il 22/12/2026 era cosi' in quasi 1.500 frasi, meta' delle volte in persiano,
+# dove «جک» si legge «barzelletta»: il nome e' sempre lo stesso, dappertutto.
+_JACK = {"fa": "جک", "ar": "جاك(?!ي)", "ur": "جیک", "he": "ג['׳’]י?י?ק", "hi": "जैक", "mr": "जॅ\u200d?क|जैक", "bn": "জ্যাক(?!েট)", "gu": "જેક|જૅક",
+         "pa": "ਜੈਕ", "ta": "ஜாக்", "te": "జాక్", "kn": "ಜ್ಯಾಕ್|ಜಾಕ್", "ml": "ജാക്ക", "ko": "잭", "ja": "ジャック", "zh": "杰克", "th": "แจ็ค(?!เ)",
+         "bg": "Джак", "ru": "Джек", "uk": "Джек", "el": "Τζακ", "sr": "Džek", "lv": "Džek"}
+
+
 def sbagliata(codice: str, testo: str, originale: str) -> str:
     """Perche' una traduzione non va bene ("" = va bene): rimasta in italiano, lettere di un altro alfabeto o della lingua
     sorella, una parola a meta' tra due alfabeti, un prezzo in euro diventato un'altra moneta (22/12/2026: «da 49 €»
@@ -196,6 +243,12 @@ def sbagliata(codice: str, testo: str, originale: str) -> str:
         return "un prezzo in euro senza euro"
     if _PREZZO_MINIMO.search(originale) and codice in _DA and not re.search(rf"(?i)(?<![a-zà-ž])(?:{_DA[codice]})", testo):
         return "«da 49 €» e' diventato un prezzo fisso"
+    if "Jack" in originale and codice in _JACK and re.search(rf"(?<![\w\u0900-\u0dff])[ושמלבהכوبلف]?(?:{_JACK[codice]})", testo):
+        return "il nome «Jack» scritto con altre lettere"
+    if "Jack Team" in originale and "Jack Team" not in testo:
+        return "«Jack Team» e' il nome del prodotto: non si traduce"
+    if len(originale) >= 80 and len(testo) < .4 * len(originale) and codice not in ("zh", "ja", "ko"):
+        return "tagliata a meta'"
     return ""
 
 
@@ -269,8 +322,10 @@ def _note(frasi: dict[str, str], fatte: dict[str, str]) -> dict[str, str]:
     """Le note per le frasi di una richiesta ({id: frase}): cosa vuol dire (con dentro lo slogan come lo dice gia' quella
     lingua) e i nomi dei pulsanti che la frase cita."""
     slogan = {"Tu vivi.": "You live.", "Jack lavora.": "Jack works."}
+    # Il piano gratuito ha un nome solo: il 22/12/2026 era «Gratis», «Free» o tradotto, a seconda della frase.
+    piano = lambda f: f"The free plan «Gratis» is called «{fatte['Gratis']}»." if fatte.get("Gratis") and re.search(r"\bGratis\b", f) and f != "Gratis" else ""  # noqa: E731
     note = {i: " ".join(filter(None, (re.sub(r"<<(.+?)>>", lambda m: fatte.get(m[1], slogan[m[1]]), NOTE.get(f, "")),
-                                      _nomi_sullo_schermo(f, fatte)))) for i, f in frasi.items()}
+                                      _nomi_sullo_schermo(f, fatte), piano(f)))) for i, f in frasi.items()}
     return {i: n for i, n in note.items() if n}
 
 

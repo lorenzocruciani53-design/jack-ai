@@ -3,7 +3,8 @@ scrive in static/lingue/_frasi.json: e' l'elenco da tradurre con scripts/traduci
 
 Le parti che cambiano (${...} nei template, {x} nelle f-string) diventano «{}»: in app la frase si riconosce lo
 stesso («300 crediti a settimana» -> «{} crediti a settimana»). Le frasi con HTML dentro si spezzano nei pezzi di
-testo, perche' sullo schermo diventano nodi di testo separati.
+testo, perche' sullo schermo diventano nodi di testo separati. Contano anche gli script scritti dentro le pagine: fino al
+22/12/2026 si saltavano, e le istruzioni della pagina Scarica restavano in italiano in tutte le lingue.
 
 Uso:  python scripts/estrai_frasi.py
 """
@@ -21,21 +22,21 @@ SALTA_JS = {"sw.js", "markdown.js", "lingua.js"}
 
 _LETTERE = re.compile(r"[A-Za-zÀ-ÿ]{2}")
 _IDENTIFICATORE = re.compile(r"^[a-z0-9_\-.:/@#\[\]=*>+~,()|^$?!%&]+$")  # classi, chiavi, selettori, percorsi
-_CODICE = re.compile(r"(=>|\bfunction\b|querySelector|getElementById|\breturn\b|;\s*$|^\s*(?!\{\} ?[A-Za-zÀ-ÿ])[{}\[\]]|\.(js|css|png|svg|mp3|json)\b|^\w+\(|^--|^@|^\$)")
+_CODICE = re.compile(r"(=>|\bfunction\b|querySelector|getElementById|\breturn\b|;\s*$|^\s*(?!\{\}(?: ·|[%:,])? ?[A-Za-zÀ-ÿ])[{}\[\]]|(?<!\()\.(js|css|png|svg|mp3|json)\b|^\w+\(|^--|^@|^\$)")
 # Parole dopo cui «/» apre un'espressione regolare e non e' una divisione.
 _PRIMA_DI_REGEX = {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do",
                    "else", "yield", "await"}
 _NOME_JS = re.compile(r"[A-Za-z_$][\w$]*")
 _NUMERO_JS = re.compile(r"\d[\w.]*")
 # Un selettore CSS: «.riga.utente:last-of-type .msg», «#lista > li», «input[type=file]».
-_SELETTORE = re.compile(r"^(?:[>+~,*]|[.#]?[a-zA-Z][\w-]*(?:[.#:][\w()-]+|\[[^\]]*\])*|[.#:][\w()-]+(?:[.#:][\w()-]+|\[[^\]]*\])*)$")
+_SELETTORE = re.compile(r"^(?:[>+~,*]|[.#]?[a-zA-Z][\w-]*(?:[.#:][\w()-]+|\[[^\]]*\]|\))*|[.#:][\w()-]+(?:[.#:][\w()-]+|\[[^\]]*\])*|\[[^\]]*\])$")
 # «li, tr, blockquote»: elementi della pagina elencati per nome.
 _ELEMENTI = re.compile(r"^(?:a|b|i|p|td|th|tr|li|ul|ol|pre|div|img|svg|span|code|video|audio|input|button|textarea|iframe|blockquote|h[1-6])$")
 _ATTR = re.compile(r'(?:placeholder|aria-label|title|alt|data-tip)\s*=\s*"([^"]*)"')
 # Altri pezzi di codice con gli spazi, come una frase: «(min-height: 480px)», «margin:0 2px;color:red», «b span+span», «Europe/Rome».
 _ALTRO_CODICE = re.compile(r"^\((?:min|max|prefers|hover|pointer|any)[\w-]*: |^[a-z-]+:[^\s/][^;]*;[a-z-]+:|^[a-z0-9 ]+[+>~][a-z0-9 +>~]+$|^Europe/")
 # Le risposte del PC che legge solo il modello («Non l'ho riscritto: ... rifai con modifica_file»): non si traducono.
-_AL_MODELLO = re.compile(r"^Non (l'ho (riscritto|scritto|eliminato)|ho annullato niente):")
+_AL_MODELLO = re.compile(r"^Non (l'ho (riscritto|scritto|eliminato)|ho annullato niente):|^\{\}: se uno di questi")
 
 
 def stringhe_js(src: str) -> list[tuple[str, str]]:
@@ -142,8 +143,10 @@ def _buona(s: str) -> bool:
     senza = s.replace("{}", "").strip(" .,:;!?·…–-()«»\"'")
     if not _LETTERE.search(senza):
         return False
-    if _IDENTIFICATORE.match(s) or _CODICE.search(s) or _ALTRO_CODICE.search(s):
+    if _IDENTIFICATORE.match(s) or _CODICE.search(s) or _ALTRO_CODICE.search(s) or s == "accedi registrati":
         return False
+    if s != "Jack" and re.fullmatch(r"[^A-Za-zÀ-ÿ]*Jack[^A-Za-zÀ-ÿ]*", s):
+        return False  # «© 2026 Jack ·»: solo il nome
     piena = s.replace("{}", "x")
     if re.search(r"(?:^|\s)[.#][a-zA-Z]|\w:[a-z]|\[", piena) and all(_SELETTORE.match(w.rstrip(",")) for w in piena.split()):
         return False  # selettore CSS: «.riga.utente:last-of-type .msg» (una frase vera ha parole senza punti davanti)
@@ -154,8 +157,10 @@ def _buona(s: str) -> bool:
     parole = s.split()
     if all(re.match(r"^[a-z0-9_{}-]+$", w) for w in parole) and any("-" in w for w in parole):
         return False  # «imp-riga imp-tocca»: classi CSS
-    if re.match(r"^[A-Z][a-z]+[A-Z]", s) or re.match(r"^[A-Z_]{3,}$", s):
-        return False  # camelCase, COSTANTI
+    if (" " not in s and re.match(r"^[A-Z][a-z]+[A-Z]", s)) or re.match(r"^[A-Z_]{3,}(?:-\d+)?$", s):
+        return False  # camelCase, COSTANTI, «SHA-256» («WhatsApp, i tuoi file…» invece e' una frase)
+    if re.match(r"^[\w.-]+\.(?:exe|apk|zip|pdf|docx|xlsx|pptx)$", s):
+        return False  # il nome di un file
     if re.search(r"\b(px|rem|em|rgba?|var\(--)\b", s) and ":" in s:
         return False  # stile
     return True
@@ -184,7 +189,11 @@ def frasi() -> list[str]:
         for _apice, s in stringhe_js(f.read_text(encoding="utf-8")):
             aggiungi(s)  # nei template le parti ${...} sono gia' «{}»
     for f in sorted(STATIC.glob("*.html")):
-        t = re.sub(r"<script.*?</script>|<style.*?</style>|<!--.*?-->", "", f.read_text(encoding="utf-8"), flags=re.S)
+        pagina = f.read_text(encoding="utf-8")
+        for attributi, codice in re.findall(r"<script\b([^>]*)>(.*?)</script>", pagina, flags=re.S):
+            for _apice, s in stringhe_js(codice) if "json" not in attributi else ():
+                aggiungi(s)
+        t = re.sub(r"<script.*?</script>|<style.*?</style>|<!--.*?-->", "", pagina, flags=re.S)
         for s in re.findall(r">([^<>]+)<", t) + _ATTR.findall(t):
             aggiungi(s)
         aggiungi((re.search(r"<title>([^<]*)</title>", t) or [None, ""])[1])

@@ -43,6 +43,8 @@
     return { a, t, fine: t + (notte ? 355 : 0), notte, foglio: b, righe: notte ? qq(".g-prezzi p", a) : [...q(".g-conv ul", a).children], pezzi: notte ? [] : [...q(".g-carta > *", a).children], dida: q(".g-dida", a), fatto: false };
   });
   const parola = (m) => { const g = Math.floor(m / 1440), h = (m / 60) % 24; return g <= 0 && N >= 5 ? (h >= 18 ? "Stasera" : "Oggi") : h < 5 ? "Stanotte" : h < 12 ? "Domattina" : "Domani"; };
+  let detta = ""; // la parola accanto all'orologio lo segue: fissa sulla scena, all'alba diceva «08:53 Stanotte»
+  const dici = (t) => { if (t !== detta) parolaEl.textContent = detta = t; };
 
   function apri(b) {
     dialogo.querySelector("div").replaceChildren(...[...b.children].map((x) => x.cloneNode(true)));
@@ -155,7 +157,7 @@
     if (caldo > .015) brace.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`;
     if (Math.abs(chiaro - chiaroP) > .01) { chiaroP = chiaro; cieloDi.style.opacity = chiaro.toFixed(2); luce.style.opacity = (1 - chiaro).toFixed(2); }
     const mm = ((Math.round(m) % 1440) + 1440) % 1440;
-    if (mm !== oraMostrata) { oraMostrata = mm; oraEl.textContent = String(Math.floor(mm / 60)).padStart(2, "0") + ":" + String(mm % 60).padStart(2, "0"); }
+    if (mm !== oraMostrata) { oraMostrata = mm; oraEl.textContent = String(Math.floor(mm / 60)).padStart(2, "0") + ":" + String(mm % 60).padStart(2, "0"); if (G[fase - 1]) dici(parola(Math.round(m))); }
     return x;
   }
 
@@ -172,7 +174,7 @@
     metti(g && g.fatto ? "pronto" : "chiede"); scena.dataset.fase = s;
     G.forEach((x, k) => { x.a.classList.toggle("g-ora-si", k === i); completa(x, x.fatto); });
     sera.classList.toggle("g-ora-si", s === 4); storia.classList.toggle("g-ora-si", s === 5); sera.inert = s !== 4; storia.inert = s !== 5;
-    parolaEl.textContent = s === 0 ? (N >= 30 && N < 300 ? "Neanche Jack dorme." : "Adesso") : g ? parola(g.t) : s === 4 ? "Domani, a quest'ora" : "Oggi";
+    dici(s === 0 ? (N >= 30 && N < 300 ? "Neanche Jack dorme." : "Adesso") : g ? parola(tempo) : s === 4 ? "Domani, a quest'ora" : "Oggi");
     fogliPosto();
   }
   function fogliPosto() {
@@ -289,7 +291,7 @@
   function ferma() {
     cancelAnimationFrame(gira); gira = 0; fase = 0; metti("pronto"); tempo = N; aperto = 1; arrivoSole = 0;
     for (const e of [sotto, cenno]) e.style.opacity = e.style.visibility = ""; orologio.style.transform = ""; casa.forEach((c) => { c.b.style.transform = ""; });
-    sera.inert = storia.inert = false; parolaEl.textContent = "Adesso"; cielo(N); posa(); dipingi(0); fase = -1;
+    sera.inert = storia.inert = false; dici("Adesso"); cielo(N); posa(); dipingi(0); fase = -1;
   }
   function rimisura() { misura(); if (viva) { daDipingere = true; pUltimo = 0; if (!n || px[0] === 0) posa(); sveglia(); } else ferma(); }
   const cambiaModo = () => { radice.classList.toggle("viva", poco.matches && !calmo.matches); rimisura(); };

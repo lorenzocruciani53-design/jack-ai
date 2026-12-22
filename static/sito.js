@@ -128,7 +128,7 @@
     const mostra = (i, si) => { detto.textContent = si ? `«${FRASI[VOCI[i][0]]}»` : ""; detto.classList.toggle("si", si); };
     const nomi = VOCI.map(([id, n, d, a, b], i) => {
       const t = document.createElement("button"); t.type = "button"; t.textContent = n; t.style.setProperty("--c", a); if (!i) t.classList.add("scelta");
-      t.setAttribute("aria-label", `Ascolta ${n}, ${d.toLowerCase()}`);
+      const T = window.traduciTesto || String; t.setAttribute("aria-label", `${T(`Ascolta ${n}`)}: ${T(d)}`);
       t.onclick = () => {
         scelta = i;
         ferma(); // prima si chiude la voce di prima, poi parte questa

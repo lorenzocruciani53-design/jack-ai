@@ -71,7 +71,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=30">
+<link rel="stylesheet" href="/static/sito.css?v=31">
 {TESTA_SCRIPT}{'<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=1">' + VIVA_SCRIPT if casa else ''}
 </head>
 <body>
@@ -111,13 +111,13 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
     <nav aria-label="Aiuto e sicurezza"><b>Fiducia</b><a href="/scopri/sicurezza">Sicurezza e privacy</a><a href="/scopri/aiuto">Aiuto</a><!--SCRIVICI--><!--/SCRIVICI--></nav>
     <nav aria-label="Informazioni legali"><b>Legale</b><a href="/note-legali">Note legali</a><a href="/privacy">Privacy</a><a href="/note-legali#cookie">Cookie</a><a href="/termini">Termini</a><a href="/vendita">Condizioni di vendita</a></nav>
   </div>
-  <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</p>
+  <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · <span>Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</span></p>
 </footer>
 
 {'' if casa else '<script src="/static/puntini-voce.js?v=2"></script>'}
-{'<script src="/static/sito-paint.js?v=6"></script><script src="/static/sito-dispositivi.js?v=3"></script>' if attiva == 'funzioni' else ''}
-{'<script src="/static/sito-giornata.js?v=1" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
-<script src="/static/sito.js?v=18" onerror="document.documentElement.classList.remove('js')"></script>
+{'<script src="/static/sito-paint.js?v=6"></script><script src="/static/sito-dispositivi.js?v=4"></script>' if attiva == 'funzioni' else ''}
+{'<script src="/static/sito-giornata.js?v=2" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
+<script src="/static/sito.js?v=19" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>
 '''
@@ -298,7 +298,7 @@ f += riga("code", "Jack Code", "Gli chiedi un lavoro. Lo fa sul tuo computer.",
   <div class="pannello">
     <div class="schede"><span>Anteprima</span><span>Modifiche</span></div>
     <div class="vista"><div class="vuota jc-vuota">L'anteprima dei file che crea Jack compare qui.</div>
-      <div class="jc-doc"><b>PREVENTIVO</b><span class="jc-doc-sotto">Bagno · Mario Rossi · Via Garibaldi 12</span>
+      <div class="jc-doc"><b>Preventivo</b><span class="jc-doc-sotto">Bagno · Mario Rossi · Via Garibaldi 12</span>
         <table><tr><td>Piastrelle gres 60×60 (18 m²)</td><td>690,00</td></tr><tr><td>Sanitari sospesi</td><td>520,00</td></tr><tr><td>Posa e manodopera</td><td>434,00</td></tr><tr><td>IVA 10% (ristrutturazione)</td><td>164,40</td></tr></table>
         <em>Totale 1.808,40 €</em></div></div>
   </div>

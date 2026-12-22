@@ -22,7 +22,7 @@
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=30">
+<link rel="stylesheet" href="/static/sito.css?v=31">
 <script>(()=>{const h=document.documentElement;h.classList.add("js");try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");if(t&&t.g){h.classList.add("mio");if(t.p&&t.dal)h.classList.add("paga")}}catch{}})()</script>
 <style>
   /* La scheda dell'app, come in uno store */
@@ -193,7 +193,7 @@
     <nav aria-label="Aiuto e sicurezza"><b>Fiducia</b><a href="/scopri/sicurezza">Sicurezza e privacy</a><a href="/scopri/aiuto">Aiuto</a><!--SCRIVICI--><!--/SCRIVICI--></nav>
     <nav aria-label="Informazioni legali"><b>Legale</b><a href="/note-legali">Note legali</a><a href="/privacy">Privacy</a><a href="/note-legali#cookie">Cookie</a><a href="/termini">Termini</a><a href="/vendita">Condizioni di vendita</a></nav>
   </div>
-  <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</p>
+  <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · <span>Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</span></p>
 </footer>
 
 <script>
@@ -207,52 +207,59 @@
     ios: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="18" r=".6" fill="currentColor"/></svg>',
     linux: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M4.2 16.5l5.2-3M19.8 16.5l-5.2-3"/></svg>',
   };
+  const SITO = location.host; // l'indirizzo vero di Jack, dentro le istruzioni
+  // Ogni istruzione è una frase intera, coi nomi tra «»: si traduce tutta insieme (a pezzetti, in giapponese o in turco, non
+  // sta in piedi) e solo dopo i nomi vanno in grassetto. Dove finisce c'è data-no-traduci: è già tradotta.
+  const frase = (t) => (window.traduciTesto || String)(t).replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)
+    .replace(/[«»„“”「]([^«»„“”「」]+)[«»“”」]/g, "<b>$1</b>").replace(/[⋯⋮]/g, "<kbd>$&</kbd>");
+  const nota = (t) => `<p class="nota" data-no-traduci>${frase(t).replace(/^[^:：<]{4,70}[:：]/, "<b>$&</b>")}</p>`; // «Da sapere sul Mac:» in grassetto
+
   // Il pulsante «Installa ora» del browser (Chrome, Edge): c'e' solo quando il browser lo offre.
   let promptInstalla = null;
   const SISTEMI = {
     windows: {
       nome: "Windows", titolo: "Jack per Windows", sotto: "Un programma vero: si apre dalla sua icona, in una finestra tutta sua.",
       azioni: [["Scarica per Windows", "/scarica/windows", IC.scarica]],
-      passi: ["Se il browser dice che il file non viene scaricato di solito, scegli <b>Mantieni</b> (in Edge: <b>⋯</b> › <b>Mantieni</b> › <b>Mostra altro</b> › <b>Mantieni comunque</b>).",
-        "Apri il file <b>Jack.exe</b> che hai scaricato.",
-        "Se Windows mostra «<b>PC protetto</b>», tocca <b>Ulteriori informazioni</b> e poi <b>Esegui comunque</b>: succede con le app nuove che non sono ancora nello Store.",
-        "Apri Jack e crea l'account gratis, o accedi. Se ti chiede di collegare il computer rispondi <b>Sì</b>: da lì in poi resta collegato."],
-      nota: "<b>Senza scaricare niente:</b> in Edge o Chrome apri Jack e scegli dal menu <kbd>⋯</kbd> › <b>App</b> › <b>Installa Jack</b>.",
+      passi: ["Se il browser dice che il file non viene scaricato di solito, scegli «Mantieni» (in Edge: ⋯ › «Mantieni» › «Mostra altro» › «Mantieni comunque»).",
+        "Apri il file «Jack.exe» che hai scaricato.",
+        "Se Windows mostra «PC protetto», tocca «Ulteriori informazioni» e poi «Esegui comunque»: succede con le app nuove che non sono ancora nello Store.",
+        "Apri Jack e crea l'account gratis, o accedi. Se ti chiede di collegare il computer rispondi «Sì»: da lì in poi resta collegato."],
+      nota: "Senza scaricare niente: in Edge o Chrome apri Jack e scegli dal menu ⋯ › «App» › «Installa Jack».",
     },
     mac: {
       nome: "Mac", titolo: "Jack per Mac", sotto: "Un'app vera, nel Dock: collega il Mac a Jack Code e si aggiorna da sola.",
       azioni: [],
-      passi: ["Apri il file scaricato e trascina <b>Jack</b> nella cartella <b>Applicazioni</b>.",
-        "Apri Jack. La prima volta macOS lo ferma perché non viene dall'App Store: vai in <b>Impostazioni di Sistema</b> › <b>Privacy e sicurezza</b> e scegli <b>Apri comunque</b>.",
+      passi: ["Apri il file scaricato e trascina «Jack» nella cartella «Applicazioni».",
+        "Apri Jack. La prima volta macOS lo ferma perché non viene dall'App Store: vai in «Impostazioni di Sistema» › «Privacy e sicurezza» e scegli «Apri comunque».",
         "Crea l'account gratis, o accedi, e tocca «Avvia»: il Mac resta collegato a Jack Code, anche a finestra chiusa. Gli aggiornamenti arrivano da soli."],
-      nota: "<b>Senza scaricare niente:</b> apri <b>jack</b> in Safari e scegli <b>File</b> › <b>Aggiungi al Dock</b>. Così però il Mac non si collega a Jack Code: il browser non può lavorare sui file.",
+      nota: `Senza scaricare niente: apri «${SITO}» in Safari e scegli «File» › «Aggiungi al Dock». Così però il Mac non si collega a Jack Code: il browser non può lavorare sui file.`,
       // Sul Mac mancano ancora la cornice, «Ferma» e l'icona che ci sono su Windows: finche' non ci sono, lo si dice chiaro.
-      avviso: "<b>Da sapere sul Mac:</b> quando Jack usa mouse e tastiera, o quando guardi lo schermo dal telefono, sul Mac non compaiono ancora la cornice colorata, il pulsante «Ferma» e l'icona vicino all'orologio che ci sono su Windows. Per fermare Jack porta il puntatore nell'angolo in alto a sinistra dello schermo, oppure tocca Stop in chat.",
+      avviso: "Da sapere sul Mac: quando Jack usa mouse e tastiera, o quando guardi lo schermo dal telefono, sul Mac non compaiono ancora la cornice colorata, il pulsante «Ferma» e l'icona vicino all'orologio che ci sono su Windows. Per fermare Jack porta il puntatore nell'angolo in alto a sinistra dello schermo, oppure tocca Stop in chat.",
     },
     android: {
       nome: "Android", titolo: "Jack per Android", sotto: "L'app sul telefono, con le notifiche dei promemoria.",
       azioni: [["Scarica l'app (APK)", "/scarica/android", IC.scarica]],
-      passi: ["Apri il file scaricato (lo trovi anche nelle notifiche o in <b>Download</b>).",
-        "Se il telefono lo chiede, consenti al browser di <b>installare app sconosciute</b>.",
-        "Se compare l'avviso di Play Protect, tocca <b>Altri dettagli</b> e poi <b>Installa comunque</b>: succede con le app che non vengono dal Play Store.",
-        "Se il telefono dice «<b>App non installata</b>», disinstalla prima il Jack che avevi e riprova: chat e impostazioni restano nel tuo account.",
-        "Tocca <b>Installa</b>, poi apri Jack e crea l'account gratis, o accedi."],
-      nota: "<b>Oppure, senza scaricare file:</b> apri Jack in Chrome e scegli dal menu <kbd>⋮</kbd> › <b>Installa app</b>. Nel Play Store arriverà più avanti.",
+      passi: ["Apri il file scaricato (lo trovi anche nelle notifiche o in «Download»).",
+        "Se il telefono lo chiede, consenti al browser di «installare app sconosciute».",
+        "Se compare l'avviso di Play Protect, tocca «Altri dettagli» e poi «Installa comunque»: succede con le app che non vengono dal Play Store.",
+        "Se il telefono dice «App non installata», disinstalla prima il Jack che avevi e riprova: chat e impostazioni restano nel tuo account.",
+        "Tocca «Installa», poi apri Jack e crea l'account gratis, o accedi."],
+      nota: "Oppure, senza scaricare file: apri Jack in Chrome e scegli dal menu ⋮ › «Installa app». Nel Play Store arriverà più avanti.",
     },
     ios: {
       nome: "iPhone e iPad", titolo: "Jack su iPhone e iPad", sotto: "Sulla schermata Home in pochi secondi, senza App Store.",
       azioni: [],
-      passi: ["Apri <b>jack</b> in <b>Safari</b> (con gli altri browser non funziona).",
-        "Tocca <b>Condividi</b>, il quadrato con la freccia in su.",
-        "Scorri e scegli <b>Aggiungi alla schermata Home</b>, poi <b>Aggiungi</b>.",
+      passi: [`Apri «${SITO}» in Safari (con gli altri browser non funziona).`,
+        "Tocca «Condividi», il quadrato con la freccia in su.",
+        "Scorri e scegli «Aggiungi alla schermata Home», poi «Aggiungi».",
         "Apri Jack dalla schermata Home e crea l'account gratis, o accedi."],
       nota: "Le notifiche dei promemoria funzionano dall'icona sulla schermata Home (iOS 16.4 o successivo). Nell'App Store arriverà più avanti.",
     },
     linux: {
       nome: "Linux e Chromebook", titolo: "Jack su Linux e Chromebook", sotto: "Si installa dal browser, con l'icona tra le tue app.",
       azioni: [],
-      passi: ["Apri <b>jack</b> in <b>Chrome</b>, <b>Chromium</b> o <b>Edge</b> e crea l'account gratis, o accedi.",
-        "Tocca l'icona di installazione nella barra dell'indirizzo, oppure menu › <b>Installa Jack</b>.",
+      passi: [`Apri «${SITO}» in Chrome, Chromium o Edge e crea l'account gratis, o accedi.`,
+        "Tocca l'icona di installazione nella barra dell'indirizzo, oppure menu › «Installa Jack».",
         "Lo trovi tra le app, con la sua finestra."],
       nota: "",
     },
@@ -321,20 +328,17 @@
     if (outcome === "accepted") carta.insertAdjacentHTML("afterbegin", '<p class="nota" style="margin:0 0 18px"><b>Fatto!</b> Trovi Jack tra le tue app.</p>');
   }
 
-  const colSito = (t) => t.replace(/<b>jack<\/b>/g, `<b>${location.host}</b>`); // «apri <b>jack</b> in Safari»: l'indirizzo vero
-
   function disegnaCarta(anima) {
     const s = SISTEMI[scelto], daMandare = suTelefono && !DA_TELEFONO.includes(scelto);
     const azioni = daMandare
       ? [`<button type="button" class="bottone primo" data-manda>${IC.manda}<span aria-live="polite">Mandalo al tuo PC</span></button>`]
       : s.azioni.map(([testo, url, icona], i) => `<a class="bottone ${i ? "secondo" : "primo"}" href="${url}" rel="noopener">${icona}<span>${testo}</span></a>`);
-    const passi = daMandare && s.azioni.length ? [`Sul computer apri <b>${location.host}/scarica</b> e tocca <b>${s.azioni[0][0]}</b>.`, ...s.passi] : s.passi;
+    const passi = daMandare && s.azioni.length ? [`Sul computer apri «${SITO}/scarica» e tocca «${s.azioni[0][0]}».`, ...s.passi] : s.passi;
     if (promptInstalla && scelto === rileva()) azioni.push(`<button type="button" class="bottone ${s.azioni.length ? "secondo" : "primo"}" id="installa">${IC.installa}<span>Installa ora</span></button>`);
     carta.innerHTML = `<h3>${s.titolo}</h3><p class="sotto">${s.sotto}</p>`
       + (azioni.length ? `<div class="azioni">${azioni.join("")}</div>` : "")
-      + `<ol class="passi">${passi.map((p) => `<li><span>${colSito(p)}</span></li>`).join("")}</ol>`
-      + (s.nota ? `<p class="nota">${colSito(s.nota)}</p>` : "")
-      + (s.avviso ? `<p class="nota">${s.avviso}</p>` : "");
+      + `<ol class="passi" data-no-traduci>${passi.map((p) => `<li><span>${frase(p)}</span></li>`).join("")}</ol>`
+      + [s.nota, s.avviso].filter(Boolean).map(nota).join("");
     document.getElementById("installa")?.addEventListener("click", installa);
     if (anima) { carta.classList.remove("cambia"); void carta.offsetWidth; carta.classList.add("cambia"); }
   }
@@ -348,7 +352,7 @@
     }
     let detto = "Link copiato: aprilo sul computer.";
     try { await navigator.clipboard.writeText(url); }
-    catch { detto = `Sul computer apri ${location.host}/scarica`; }
+    catch { detto = `Sul computer apri ${SITO}/scarica`; }
     if (tasto.dataset.manda) return; // la scritta è già cambiata
     const prima = scritta.textContent;
     tasto.dataset.manda = "fatto"; scritta.textContent = detto;
@@ -363,11 +367,11 @@
   // (GitHub non lo lascia leggere a questa pagina); se qualcosa va storto si scarica nel modo normale.
   const NOMI = { windows: "Jack.exe", android: "Jack.apk", mac: "Jack-Mac-Apple.zip", "mac-intel": "Jack-Mac-Intel.zip" };
   const DOPO = {
-    windows: "Apri <b>Jack.exe</b> dai Download. Se Windows mostra «PC protetto», tocca <b>Ulteriori informazioni</b> › <b>Esegui comunque</b>.",
-    android: "Apri <b>Jack.apk</b> dalle notifiche o da Download e tocca <b>Installa</b>. Se Play Protect avvisa, tocca <b>Altri dettagli</b> › <b>Installa comunque</b>.",
-    mac: "Apri il file scaricato e trascina <b>Jack</b> in <b>Applicazioni</b>.",
+    windows: "Apri «Jack.exe» dai Download. Se Windows mostra «PC protetto», tocca «Ulteriori informazioni» › «Esegui comunque».",
+    android: "Apri «Jack.apk» dalle notifiche o da Download e tocca «Installa». Se Play Protect avvisa, tocca «Altri dettagli» › «Installa comunque».",
+    mac: "Apri il file scaricato e trascina «Jack» nella cartella «Applicazioni».",
   };
-  const mb = (n) => (n / 1048576).toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const mb = (n) => (n / 1048576).toLocaleString(window.LOCALE_APP || "it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   let scaricando = null;
 
   function salva(blob, nome) {
@@ -427,7 +431,7 @@
       vela.classList.add("finito");
       salva(new Blob(pezzi, { type: "application/octet-stream" }), NOMI[sistema]);
       testo.innerHTML = "<b>Fatto!</b>";
-      mbRiga.innerHTML = DOPO[sistema === "mac-intel" ? "mac" : sistema] || "";
+      mbRiga.setAttribute("data-no-traduci", ""); mbRiga.innerHTML = frase(DOPO[sistema === "mac-intel" ? "mac" : sistema] || "");
       tasto.textContent = "Chiudi";
       scaricando = null;
     } catch (e) {
@@ -452,6 +456,6 @@
   disegnaCarta(false);
 </script>
 <script src="/static/puntini-voce.js?v=2"></script>
-<script src="/static/sito.js?v=18" onerror="document.documentElement.classList.remove('js')"></script>
+<script src="/static/sito.js?v=19" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>

@@ -33,12 +33,16 @@
     return { parti, pulisci, attiva: () => vista };
   }
   const el = (tag, cls, testo) => { const e = document.createElement(tag); if (cls) e.className = cls; if (testo != null) e.textContent = testo; return e; };
+  // Una frase che compare un pezzo alla volta si traduce prima, intera: a metà la pagina non la riconosce, e in russo si
+  // leggeva «Fammi il preventivo del bagno из Ma». L'elemento ha data-no-traduci: il testo che riceve è già tradotto.
+  const T = window.traduciTesto || String;
+  const vuota = (casella) => { casella.textContent = T("Scrivi a Jack…"); casella.classList.remove("scrive"); };
   // Scrive nella casella del telefono lettera per lettera, poi «invia» la bolla.
   function scrivi(casella, testo, ms, poi) {
-    const t0 = performance.now(), passo = () => {
+    const t0 = performance.now(), frase = T(testo), passo = () => {
       const k = Math.min(1, (performance.now() - t0) / ms);
-      casella.textContent = testo.slice(0, Math.ceil(testo.length * k)); casella.classList.add("scrive");
-      if (k < 1) casella._t = setTimeout(passo, 30); else setTimeout(() => { casella.textContent = "Scrivi a Jack…"; casella.classList.remove("scrive"); poi?.(); }, 250);
+      casella.textContent = frase.slice(0, Math.ceil(frase.length * k)); casella.classList.add("scrive");
+      if (k < 1) casella._t = setTimeout(passo, 30); else setTimeout(() => { vuota(casella); poi?.(); }, 250);
     };
     clearTimeout(casella._t); passo();
   }
@@ -53,6 +57,7 @@
   if (mem) {
     const $ = (s) => mem.querySelector(s);
     const chat = $(".mem-chat"), casella = $(".mem-scrive"), blocco = $(".tel-blocco"), chiamata = $(".tel-chiamata");
+    for (const e of [casella, $(".ch-detto")]) e.setAttribute("data-no-traduci", "");
     const schede = [...mem.querySelectorAll(".pd-schede button")];
     const nuvola = () => window.__nuvole?.get($(".ch-puntini"));
     const SCENE = [
@@ -71,7 +76,7 @@
       $(".ch-detto").textContent = ""; $(".ch-stato").textContent = "ti sta chiamando…"; nuvola()?.stato("riposo");
       chiamata.classList.remove("chiusa"); $(".ch-scorri").classList.remove("va"); clearInterval(orologio);
       $(".tb-data").textContent = ""; $(".tb-giorni").textContent = ""; $(".tb-ora").textContent = "";
-      casella.textContent = "Scrivi a Jack…";
+      vuota(casella);
     }, [
       [400, (f) => { const s = SCENE[scena]; f ? chat.append(el("div", "b-tu", s.chiedi)) : scrivi(casella, s.chiedi, 1500, () => chat.append(el("div", "b-tu", s.chiedi))); }],
       [2700, () => { const s = SCENE[scena], j = el("div", "b-jack", s.risposta); j.append(el("br"), el("span", "quando", s.quando)); chat.append(j); }],
@@ -111,7 +116,7 @@
         chiamata.classList.add("risposta"); nuvola()?.stato("parla");
         let sec = 0; $(".ch-stato").textContent = "0:00";
         orologio = setInterval(() => { sec++; $(".ch-stato").textContent = `0:${String(sec).padStart(2, "0")}`; }, 1000);
-        let i = 0; const parole = s.detto.split(" ");
+        let i = 0; const parole = T(s.detto).split(" ");
         const avanti = () => {
           if (!r.attiva() || !chiamata.classList.contains("risposta")) return;
           $(".ch-detto").textContent = parole.slice(0, ++i).join(" ");
@@ -130,6 +135,7 @@
   if (jc) {
     const $ = (s) => jc.querySelector(s);
     const chat = $(".jc-chat"), casella = $(".jc-scrive"), tel = $(".tel"), conv = $(".jc-conv");
+    casella.setAttribute("data-no-traduci", "");
     const vano = $(".jc-vano"), scala = $(".jc-scala");
     // misura fissa, rimpicciolita: così l'interfaccia è identica a quella vera a ogni larghezza
     const adatta = () => {
@@ -162,7 +168,7 @@
     regia(jc, () => {
       jc.classList.remove("finito");
       chat.replaceChildren(); conv.replaceChildren(); lista = cardPc = cardTel = null;
-      casella.textContent = "Scrivi a Jack…"; casella.classList.remove("scrive");
+      vuota(casella);
     }, [
       [300, (f) => { f ? chat.append(el("div", "b-tu", RICHIESTA)) : scrivi(casella, RICHIESTA, 1700, () => chat.append(el("div", "b-tu", RICHIESTA))); }],
       // la stessa sessione si apre sul PC: il messaggio arriva «dal telefono»
