@@ -108,6 +108,13 @@ def senza_di_prova() -> bool:
     return os.environ.get("SENZA_AI_DI_PROVA", "").strip() == "1"
 
 
+def permessa(servizio: str, modello: str = "") -> bool:
+    """Si puo' usare questa AI? Con SENZA_AI_DI_PROVA=1 quelle di NVIDIA no, da nessuna strada: ne' dal loro servizio ne'
+    prese da OpenRouter. Lo chiedono anche le riserve (ai_router, provider_ai): fino al 22/12/2026 l'interruttore valeva solo
+    per la scaletta, e quando le altre erano piene rispondevano lo stesso loro."""
+    return not (senza_di_prova() and (servizio == "nvidia_nim" or modello.lower().startswith("nvidia/")))
+
+
 def scaletta(campo: str, a_fondo: bool = False, pensiero_minimo: str = SPENTO, riservati: bool = False,
              evita: str = "") -> list[Passo]:
     """Le AI da provare, in ordine. a_fondo: domanda difficile o lavoro lungo. pensiero_minimo: pensa almeno cosi'.

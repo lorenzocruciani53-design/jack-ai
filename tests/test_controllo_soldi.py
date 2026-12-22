@@ -78,6 +78,34 @@ os.environ.update(STRIPE_SECRET_KEY="sk_live_finta", TITOLARE_NOME="N", TITOLARE
 chk("chiave vera senza segreto degli avvisi: pagamenti spenti", not pagamenti.attivi())
 os.environ["STRIPE_WEBHOOK_SECRET"] = "whsec_x"
 chk("con il segreto si accendono", pagamenti.attivi())
+# ---- soldi veri senza il cervello a pagamento: non si compra, ma si disdice e si spegne la ricarica
+from app import config
+def _errore(chiamata):
+    try:
+        asyncio.run(chiamata)
+    except pagamenti.PagamentoError as exc:
+        return str(exc)
+    return ""
+_chiave_ai, config.ANTHROPIC_API_KEY = config.ANTHROPIC_API_KEY, ""
+CHIUSI = "non sono ancora aperti"
+chk("senza chiave AI: niente crediti", CHIUSI in _errore(pagamenti.crea_pagamento("bruno.soldi", {"euro": 10, "consenso": True})))
+chk("senza chiave AI: niente piano", CHIUSI in _errore(pagamenti.scegli_piano("bruno.soldi", "plus", consenso=True)))
+chk("senza chiave AI: la ricarica si spegne lo stesso",
+    CHIUSI not in _errore(pagamenti.imposta_ricarica("bruno.soldi", {"attiva": False, "euro": 10, "soglia": crediti.SOGLIA_MIN, "tetto": 50})))
+chk("senza chiave AI: disdire resta possibile", CHIUSI not in _errore(pagamenti.disdici("bruno.soldi")))
+def _chiuso():
+    try:
+        pagamenti._controlla_vendita()
+    except pagamenti.PagamentoError:
+        return True
+    return False
+config.ANTHROPIC_API_KEY = "finta"
+chk("con la chiave AI si vende", not _chiuso())
+config.ANTHROPIC_API_KEY = ""
+os.environ["STRIPE_SECRET_KEY"] = "sk_test_finta"
+chk("coi soldi finti si prova anche senza chiave AI", not _chiuso())
+os.environ["STRIPE_SECRET_KEY"] = "sk_live_finta"
+config.ANTHROPIC_API_KEY = _chiave_ai
 os.environ.update(TITOLARE_PIVA="")
 from app import main
 chk("senza partita IVA non si inventa «persona fisica»", "persona fisica" not in main._dati_titolare())

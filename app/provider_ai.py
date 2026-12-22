@@ -25,7 +25,7 @@ from typing import Callable
 
 import httpx
 
-from . import config, quote_ai, testo_interno
+from . import config, quote_ai, scelta_ai, testo_interno
 
 DURATA_CACHE_MODELLI = 3600  # secondi
 
@@ -138,7 +138,7 @@ PROVIDERS: list[Provider] = [
 
 
 def provider_configurati() -> list[Provider]:
-    return [p for p in PROVIDERS if p.chiave()]
+    return [p for p in PROVIDERS if p.chiave() and scelta_ai.permessa(p.id)]
 
 
 _cache_modelli: dict[str, tuple[float, list[str]]] = {}

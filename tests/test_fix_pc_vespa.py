@@ -6,7 +6,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", GOOGLE_API_KEY="",
                   NVIDIA_NIM_API_KEY="", CLOUDFLARE_API_TOKEN="", CLOUDFLARE_ACCOUNT_ID="", ANTHROPIC_API_KEY="", SECRET_KEY="t",
                   JACK_PERSONALE="")
-from app import ai_router, collegamento_pc, disegno
+from app import ai_router, collegamento_pc, disegno, istruzioni
 
 ok = True
 
@@ -20,7 +20,7 @@ def ver(c, n, extra=""):
 # --- niente domande sul dettaglio, si parte subito
 ver("NON chiedere mai" in ai_router._DETTAGLIO_DISEGNO["description"], "il dettaglio del disegno non si chiede")
 ver("mettiti SUBITO al lavoro" in ai_router.SYSTEM_PROMPT_BASE if hasattr(ai_router, "SYSTEM_PROMPT_BASE")
-    else "mettiti SUBITO al lavoro" in open(ai_router.__file__, encoding="utf-8").read(), "regola: foto e disegni subito")
+    else "mettiti SUBITO al lavoro" in open(istruzioni.__file__, encoding="utf-8").read(), "regola: foto e disegni subito")
 
 # --- i nomi degli strumenti non arrivano all'utente
 s = ai_router.senza_nomi_strumenti

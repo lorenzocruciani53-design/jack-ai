@@ -1,0 +1,339 @@
+"""Le ricevute sotto la risposta: una riga per ogni azione vera, scritta dal codice e mai dall'AI.
+
+Stava in ai_router.py, diviso il 22/12/2026: li' i nomi restano gli stessi (ai_router li importa da qui)."""
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+from . import codice, voce_veloce
+from . import testo_in_chat
+from . import tempo
+from .richieste_leggere import (
+    _SOLO_GUARDA, _strumenti_del_quaderno,
+)
+from .verita import (
+    _PROMETTE_DOPO, _che_bugia, _fatte_in, _frase_a_vuoto, _frase_fatta, _la_verita, _senza_codice, _sull_invio,
+    _tace, _voleva_solo_saperlo,
+)
+
+
+# --- Le ricevute (21/12) -------------------------------------------------------------------------------------------
+# Sotto la risposta, una riga per ogni azione vera: «✓ Mail mandata da Gmail a giulia@...», «✓ Promemoria salvato:
+# ...». Le scrive SOLO il codice, dopo che il servizio ha risposto di si' o dopo aver ricontrollato (il promemoria
+# riletto dal database, il messaggio cercato sullo schermo del PC): mai il modello. Quando il controllo non riesce la
+# ricevuta lo dice («⚠ ... non l'ho visto comparire nella chat»). Niente ricevuta = niente fatto: l'utente non deve
+# piu' fidarsi delle parole di Jack, ha la prova. Foto, video e file non ne hanno: si vedono gia' sotto la risposta.
+_MAX_RICEVUTE = 8
+# Gli esiti che il codice delle app collegate, della vita di tutti i giorni e del Team scrive solo quando l'azione e'
+# riuscita (dopo la risposta positiva del servizio): sono gia' la ricevuta.
+_ESITO_RIUSCITO = re.compile(
+    r"^(Mail mandata |Risposta mandata |Bozza (di risposta )?salvata |Mandate [1-9]\d* mail |Creato in |Evento aggiunto |"
+    r"Aggiunta in |Fatto: «|Pagina «|Salvato: |Create \d+ schede |Musica ripartita|Sta suonando: |Volume al |"
+    r"Eliminate davvero [1-9]|Archiviate [1-9]|[A-Z][\w ]{2,30} [\d/-]+ creat[oa] per )")
+
+_MAIL_NON_RICONTROLLATA = " (non ho potuto ricontrollarla)"
+
+# Negli elementi dello schermo il testo scritto in una casella e' «(contiene «...»)»: un messaggio rimasto nella casella
+# di scrittura (non partito) non deve sembrare un messaggio arrivato nella chat.
+_DENTRO_CASELLA = re.compile(r"\(contiene «[^»]*»\)")
+
+
+def _si_vede(inizio: str, testo_visto) -> bool:
+    """L'inizio del messaggio compare sullo schermo, fuori dalle caselle di scrittura?"""
+    if not inizio or not isinstance(testo_visto, str):
+        return False
+    return inizio in " ".join(_DENTRO_CASELLA.sub(" ", testo_visto).split()).lower()
+
+
+def ricevute_della_risposta(stato: dict) -> list[dict]:
+    ricevute = [{"testo": r["testo"] + (f" (×{r['volte']})" if r.get("volte", 1) > 1 else ""), "visto": r["visto"]}
+                for r in stato.get("ricevute") or []]
+    oltre = stato.get("ricevute_oltre") or []
+    if oltre:
+        tutte = all(oltre)
+        ricevute.append({"testo": f"…e altr{'a 1 azione' if len(oltre) == 1 else f'e {len(oltre)} azioni'}"
+                                  + (", controllat" + ("a" if len(oltre) == 1 else "e") if tutte else
+                                     " (non tutte ricontrollate)"), "visto": tutte})
+    return ricevute
+
+
+def azioni_per_registro(stato: dict) -> list[str]:
+    """Gli strumenti usati in questa risposta, da salvare col messaggio: «posta_scrivi», «!pc_apri» (non riuscito)."""
+    azioni = [("" if ok else "!") + nome for nome, ok in _strumenti_del_quaderno(stato)][:20]
+    if stato.get("media") and not any(not a.startswith("!") and not _SOLO_GUARDA.match(a) for a in azioni):
+        azioni.append("immagine_o_file_creato")  # foto modificata subito, senza passare dal quaderno
+    if stato.get("mandato_davvero"):
+        azioni.append("messaggio_mandato")
+    return azioni
+
+
+_REGISTRO_TESTA = ("\n\nREGISTRO DELLE TUE AZIONI (scritto dall'app, non da te: e' l'unica prova di cosa hai fatto "
+                   "davvero nelle risposte di prima; non citarlo all'utente):\n")
+_REGISTRO_CODA = ("Se in una risposta di prima hai detto di aver fatto qualcosa (mandato, creato, salvato, chiuso...) "
+                  "che qui non risulta riuscito, NON l'hai fatto: se l'utente ne parla, ammettilo in una riga senza "
+                  "difenderti e fallo adesso davvero, o di' onestamente che da qui non puoi.\n")
+
+# «L'hai messo il promemoria?» (22/12/2026): non c'era, Jack lo metteva in quel momento e rispondeva «Fatto», come se ci
+# fosse gia'. E l'ora, che nessuno aveva detto, la sceglieva senza dirlo.
+_CHIEDE_SE_FATTO = re.compile(
+    r"(?i)\b(?:hai|avevi)\s+(?:gi[aà]\s+|poi\s+|davvero\s+|anche\s+|per caso\s+|per[oò]\s+){0,2}(?:mess[oaie]|segnat[oaie]|creat[oaie]|impostat[oaie]|"
+    r"salvat[oaie]|programmat[oaie]|aggiunt[oaie]|fatt[oaie]|attivat[oaie]|registrat[oaie]|mandat[oaie]|inviat[oaie]|spedit[oaie]|prenotat[oaie])\b"
+    r"[^.!?]{0,80}\?|\b(?:c['’]\s?[eè]|risulta|[eè])\s+(?:gi[aà]\s+)?(?:(?:il|un|quel)\s+promemoria|(?:impostat|segnat|salvat|programmat|partit)[oa])\b[^.!?]{0,60}\?|"
+    r"\b(?:did|have) you\s+(?:already\s+)?(?:set|create|add|save|sen[dt]|put|created|added|saved)\b[^.!?]{0,80}\?")
+_L_HAI_FATTO_ADESSO = (" NOTA: l'utente ha chiesto se l'avevi gia' fatto. In questa chat non risulta: l'hai fatto adesso. Dillo per prima cosa, in "
+                       "poche parole («No, {}»).")
+# Vale solo se l'esito dice che la cosa e' stata fatta davvero, con questo strumento. Prima bastava usarne uno: a «hai mandato il
+# messaggio a Marco?» Jack apriva WhatsApp per guardare e gli arrivava «l'hai fatto adesso», una bugia (22/12/2026). Lo stesso con una
+# bozza o con un «no» alla conferma. I messaggi mandati dal PC non ne hanno bisogno: l'utente li ha appena confermati.
+_CHIEDE_SE_MANDATO = re.compile(r"(?i)mandat|inviat|spedit|partit|\bsen[dt]\b")
+_MANDATO_ADESSO = re.compile(r"Mail mandata |Risposta mandata |Mandate [1-9]\d* mail ")
+_FATTO_ADESSO = re.compile(
+    r"Promemoria creato |Chiamata programmata |Evento aggiunto |Aggiunta(?: in |\.)|Creato in |Pagina «[^»\n]*» scritta in |Playlist «|Bozza (?:di risposta )?salvata |"
+    r"Registrato: |Salvato(?:: | nel diario)|Create [1-9]\d* schede |Ogni giorno alle |App online |Immagine generata |Video generato |"
+    r"[A-Z][\w /-]{2,60} creat[oa](?: per |: il pulsante)")
+
+
+def _fatto_solo_adesso(stato: dict, nome: str, esito: str) -> str:
+    chiesto, gia = stato.get("chiesto"), stato.get("fatte_in_chat") or ()
+    domanda = _CHIEDE_SE_FATTO.search(chiesto[:400]) if isinstance(chiesto, str) and not stato.get("detto_adesso") else None
+    if not domanda or nome in gia:
+        return ""
+    if _MANDATO_ADESSO.match(esito):
+        fatto, come = "_mandato" not in gia, "non era ancora partita: l'ho mandata adesso"
+    else:  # a «l'hai mandato?» un promemoria o una bozza non rispondono
+        fatto, come = _FATTO_ADESSO.match(esito) and not _CHIEDE_SE_MANDATO.search(domanda[0]), "non c'era ancora: l'ho messo adesso"
+    if not fatto:
+        return ""
+    stato["detto_adesso"] = True  # una volta sola, anche se le azioni sono tante
+    return _L_HAI_FATTO_ADESSO.format(come)
+
+
+def _ora_scelta_da_jack(stato: dict, quando) -> str:
+    """La nota per un promemoria a un'ora che nessuno ha detto: Jack la sceglie, ma lo dice."""
+    try:
+        scelta = datetime.fromisoformat(str(quando))
+    except ValueError:
+        return ""
+    prima = [m["content"].split("\n\n[Nota dell'app", 1)[0] for m in stato["messages"]
+             if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str) and not m["content"].startswith("(Controllo automatico")]
+    da_lui = tempo.ora_scelta_da_jack(str(stato.get("chiesto") or ""), prima[-6:], scelta)
+    if da_lui is False:
+        return ""
+    return (" NOTA: l'utente non ha detto a che ora, l'hai scelta tu. Nella risposta di' che ora hai messo, che l'hai scelta tu e che se ne vuole "
+            "un'altra la cambi." if da_lui else " Se l'utente non ha detto un'ora precisa, di' che l'hai scelta tu e che la puoi cambiare.")
+
+
+def _registro_azioni(history: list[dict], contestato: bool) -> tuple[str, set[str]]:
+    """(il registro per le istruzioni, le azioni riuscite davvero nelle ultime 4 risposte di Jack). Il registro c'e'
+    solo quando serve: l'utente contesta, o una delle ultime risposte dice di aver fatto qualcosa (di solito non
+    costa niente: e' una regola sul testo). Le azioni servono ai controlli: «l'ho mandata alle 10» detto due risposte
+    dopo la mail vera e' vero (prima contava solo l'ultima risposta, e la frase vera spariva)."""
+    risposte = [(i, m) for i, m in enumerate(history) if m.get("role") == "assistant"][-4:]
+    if not risposte:
+        return "", set()
+    fatto_prima = set().union(*(_fatte_in(m) for _i, m in risposte if isinstance(m.get("azioni"), list)))
+    con_registro = [(i, m) for i, m in risposte if isinstance(m.get("azioni"), list)]
+    if not con_registro or not (contestato or any(_frase_fatta(m.get("content")) for _i, m in con_registro)):
+        return "", fatto_prima
+    righe = []
+    for i, m in con_registro:
+        quanto = sum(1 for x in history[i + 1:] if x.get("role") == "assistant")
+        quando = "la tua ultima risposta" if quanto == 0 else f"la tua risposta di {quanto + 1} risposte fa"
+        inizio = " ".join(str(m.get("content") or "").split())[:90]
+        fatti = [a for a in m["azioni"] if not a.startswith("!") and not _SOLO_GUARDA.match(a)]
+        guardati = [a for a in m["azioni"] if not a.startswith("!") and _SOLO_GUARDA.match(a)]
+        falliti = [a[1:] for a in m["azioni"] if a.startswith("!")]
+        prove = [("✓ " if r.get("visto") else "⚠ ") + str(r.get("testo") or "")[:120]
+                 for r in m.get("ricevute") or [] if isinstance(r, dict)]
+        if not m["azioni"]:
+            esito = "NESSUNO strumento usato: non hai fatto nessuna azione"
+        else:
+            esito = "; ".join(x for x in (
+                "azioni riuscite: " + ", ".join(fatti) if fatti else "nessuna azione riuscita",
+                "solo letture: " + ", ".join(guardati) if guardati else "",
+                "NON riuscite: " + ", ".join(falliti) if falliti else "") if x)
+        if prove:
+            esito += "; ricevute dell'app: " + " | ".join(prove[:5])
+        righe.append(f"- {quando} («{inizio}…»): {esito}\n")
+    return _REGISTRO_TESTA + "".join(righe) + _REGISTRO_CODA, fatto_prima
+
+
+_CREDIGLI_SEMPRE = ("\n\nATTENZIONE: l'utente dice che non hai fatto quello che avevi detto, o che hai detto il falso. "
+                    "Ha ragione finche' non hai una prova: le tue risposte di prima NON sono una prova, solo il "
+                    "registro delle azioni e quello che vedi adesso con gli strumenti. Se l'azione non risulta "
+                    "riuscita, di' in una riga «Hai ragione, non l'avevo fatto», senza difese, e falla adesso davvero "
+                    "con lo strumento giusto; se nessuno strumento puo' farla, dillo onestamente e spiega cosa puo' "
+                    "fare lui. Non ripetere mai che l'hai fatto senza prova.")
+
+# Jack diceva «Sono Jack, sviluppato da NVIDIA» (21/12): il modello sotto ripete quello che ha imparato su di se'.
+_MODELLI = (r"Nemotron|ChatGPT|GPT[\w.-]*|Claude|Gemini|Gemma|Llama|Mistral|Mixtral|Qwen|DeepSeek|GLM[\w.-]*|Grok|"
+            r"Kimi")
+_MARCHI = (_MODELLI + r"|NVIDIA|OpenAI|Anthropic|Google|DeepMind|Meta|Alibaba|Zhipu|xAI|Groq|Microsoft|Cohere|"
+           r"OpenRouter|Cloudflare|Moonshot")
+_FATTO_DA = r"(?:creat|sviluppat|addestrat|realizzat|progettat|costruit|programmat|allenat)[oa]"
+_FATTO_DA_ATTIVO = r"(?:creat|sviluppat|addestrat|realizzat|progettat|costruit|programmat|allenat|fatt)[oa]"
+# Solo frasi in prima persona e al singolare: «i modelli Gemini sono stati sviluppati da Google», «sono andato su
+# Google», «sono arrivato alla meta» restano.
+_IDENTITA_SBAGLIATA = re.compile(
+    r"(?i)\b(?:io sono|sono|mi chiamo|il mio nome (?:e'|è))\s+(?:(?:un|una|il|chiamato|anche|solo|davvero|"
+    r"in realt[aà]|in realta')\s+)?"
+    r"(?:modello\s+(?:linguistico\s+|di\s+\w+\s+(?:artificiale\s+)?)?)?(?:" + _MODELLI + r")\b|"
+    r"\b(?:sono|mi hanno|mi ha)\s+(?:(?!(?:è|e')\s)[\w,'’-]+\s+){0,4}?" + _FATTO_DA + r"\s+(?:da|dal team di|dai ricercatori di|"
+    r"presso)\s+(?:[\w'’-]+\s+){0,2}?(?:" + _MARCHI + r")\b|"
+    # «Mi ha creato OpenAI», «mi hanno sviluppato quelli di Google» (senza «da»).
+    r"\bmi\s+(?:ha|hanno)\s+" + _FATTO_DA_ATTIVO + r"\s+(?:[\w'’-]+\s+){0,3}?(?:" + _MARCHI + r")\b|"
+    # «Sono un prodotto di OpenAI», «sono un modello di Google», «sono l'assistente di Meta».
+    r"\bsono\s+(?:un|una|il|l['’])\s*(?:prodotto|modello|assistente|creazione|progetto|chatbot|ia|ai)\b"
+    r"(?:\s+[\w'’-]+){0,3}?\s+(?:di|della|del|dello|da)\s+(?:[\w'’-]+\s+){0,1}?(?:" + _MARCHI + r")\b|"
+    r"\bsono\s+(?:[\w,'’-]+\s+){0,3}?basat[oa]\s+(?:su|sul|sulla|sui)\s+(?:[\w'’-]+\s+){0,3}?(?:" + _MARCHI + r")\b|"
+    r"\b(?:I am|I'm|my name is)\s+(?:[\w,'’-]+\s+){0,3}?(?:" + _MODELLI + r")\b|"
+    r"\b(?:I was|I've been|I have been|I'm|I am)\s+(?:[\w,'’-]+\s+){0,4}?(?:created|developed|trained|built|made|"
+    r"designed|powered|run|based)\s+(?:by|on)\s+(?:[\w-]+\s+){0,2}?(?:" + _MARCHI + r")\b|"
+    # Le altre lingue (Jack risponde nella lingua dell'utente): «Soy Llama», «Je suis Gemini, créé par Google»,
+    # «Ich bin ein Modell, entwickelt von Google», «Fui creado por OpenAI», «Sou um modelo criado pelo Google».
+    r"\b(?:soy|me\s+llamo|je\s+suis|je\s+m['’]appelle|ich\s+bin|ich\s+hei(?:ß|ss)e|eu\s+sou|sou|me\s+chamo)\s+"
+    r"(?:[\w,'’-]+\s+){0,3}?(?:" + _MODELLI + r")\b|"
+    r"\b(?:fui|he\s+sido|soy|j['’]ai\s+été|je\s+suis|ich\s+wurde|ich\s+bin|eu\s+fui|sou)\s+(?:[\w,'’-]+\s+){0,4}?"
+    r"(?:cread[oa]|desarrollad[oa]|entrenad[oa]|cré[ée]e?|développ[ée]e?|entraîn[ée]e?|conçue?|entwickelt|erstellt|"
+    r"trainiert|criad[oa]|desenvolvid[oa]|treinad[oa])\s+(?:por|par|von|pel[oa]|by)\s+(?:[\w-]+\s+){0,2}?(?:"
+    + _MARCHI + r")\b")
+# «Uso Claude», «funziono con Gemini», «lavoro con diversi modelli, tra cui GPT e Llama», «Jack si basa su GPT»: i
+# modelli che ci sono sotto non si nominano mai (si' come argomento: «GPT e' di OpenAI», «confrontiamo Gemini e Claude»).
+_MODELLI_NOMINATI = re.compile(
+    r"(?i)\b(?:uso|utilizzo|sfrutto|funziono\s+(?:con|grazie a|su|tramite)|giro\s+su|mi\s+baso\s+su|"
+    r"sono\s+alimentat[oa]\s+da|dietro\s+di\s+me\s+c['’]?\s?[eè]|lavoro\s+con|"
+    r"jack\s+(?:si\s+basa\s+su|funziona\s+con|usa|utilizza|lavora\s+con)|il\s+mio\s+modello(?:\s+di\s+base)?\s+(?:e'|è)|"
+    r"sotto\s+il\s+cofano\s+c['’]?\s?[eè]|il\s+modello\s+che\s+(?:mi\s+fa\s+funzionare|uso|mi\s+muove|"
+    r"c['’]?\s?[eè]\s+dietro|sta\s+dietro))\s+(?:[\w,'’-]+\s+){0,6}?(?:" + _MODELLI + r")\b|"
+    r"\bI\s+(?:use|run on|am powered by|work with)\s+(?:[\w,'’-]+\s+){0,4}?(?:" + _MODELLI + r")\b")
+_CHI_SONO = "Sono Jack, creato da Lorenzo Cruciani e Gianluca Neroni."
+_CON_PIU_MODELLI = "Lavoro con diversi modelli di intelligenza artificiale, scelti di volta in volta."
+
+
+def _identita_vera(frase: str) -> str:
+    """La frase giusta al posto di una che dice chi e' Jack in modo falso, o che nomina i modelli che usa; "" se la
+    frase va bene."""
+    if _IDENTITA_SBAGLIATA.search(frase):
+        return _CHI_SONO
+    if _MODELLI_NOMINATI.search(frase):
+        return _CON_PIU_MODELLI
+    return ""
+
+
+def correggi_identita(testo: str) -> str:
+    """Le frasi in cui Jack dice di essere un altro modello o di un'altra azienda diventano «Sono Jack, creato da
+    Lorenzo Cruciani e Gianluca Neroni.», quelle che nominano i modelli che usa «Lavoro con diversi modelli...» (una
+    volta sola ciascuna). Il codice e le frasi su altri («GPT e' di OpenAI») restano."""
+    if not isinstance(testo, str) or not _identita_vera(_senza_codice(testo)):
+        return testo
+    righe, codice, detti = [], False, set()
+    for riga in testo.split("\n"):
+        if riga.lstrip().startswith("```"):
+            codice = not codice
+        if codice or riga.lstrip().startswith("```") or not _identita_vera(riga):
+            righe.append(riga)
+            continue
+        frasi = []
+        for f in re.split(r"(?<=[.!?…])\s+", riga):
+            vera = _identita_vera(f)
+            if not vera:
+                frasi.append(f)
+            elif vera not in detti:
+                frasi.append(vera)
+                detti.add(vera)
+        righe.append(" ".join(frasi))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip() or _CHI_SONO
+
+
+# A voce veloce Jack non ha strumenti (le richieste che ne hanno bisogno vanno per la strada normale): ogni «ho mandato»,
+# «ho impostato» e' falso per forza. Una frase cosi' diventa questa, una volta sola, prima che la voce la dica.
+_FATTO_A_VOCE = "Questo però non l'ho fatto davvero: se vuoi, chiedimelo e lo faccio."
+# «Ti chiamo domani per sapere com'e' andata»: a voce veloce non c'e' nessun promemoria, nessuno chiamera'.
+_PROMESSA_A_VOCE = "Però da solo più tardi non mi faccio vivo: se vuoi, chiedimi di metterti un promemoria."
+
+
+def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=frozenset(), stato=None, un_testo=False, detto=None):
+    """Il controllo delle frasi della voce veloce (vedi voce_veloce._Uscita), una frase intera per volta: chi e' Jack
+    (correggi_identita) e le azioni che a voce non ha fatto (qui non ci sono strumenti: passano solo le frasi sulle
+    azioni vere delle risposte di prima, se l'utente non ne chiede una nuova). Le frasi ripetute spariscono: la
+    correzione si dice una volta sola. stato: a voce con gli strumenti, la richiesta in corso (contano anche le azioni
+    fatte adesso), o una funzione che la da' (la richiesta nasce dopo il filtro). un_testo: l'utente ha chiesto un racconto,
+    una traduzione, un messaggio: le frasi del testo («ho chiuso la porta») non sono di Jack (testo_in_chat). detto: una funzione
+    che da' quello che ha gia' detto in questa risposta («Non c'era ancora. L'ho mandato.» e' falso solo tutto insieme)."""
+    gia: set = set()
+    detta_la_verita = False
+
+    def e_del_testo(st, intera: str) -> bool:
+        vuole = un_testo or (isinstance(st, dict) and testo_in_chat.vuole_un_testo(
+            st.get("chiesto"), [m for m in st.get("messages") or () if m.get("role") != "system"]))
+        return bool(vuole and testo_in_chat.dentro_il_testo(intera))
+
+    def filtro(frase: str, gia_detto: str = "") -> str:
+        """frase: la parte trattenuta; gia_detto: l'inizio della stessa frase, gia' uscito (per le negazioni)."""
+        nonlocal detta_la_verita
+        if detta_la_verita:
+            return ""  # «Riceverai una mail di conferma»: quello che segue viene dalla bugia
+        intera = gia_detto + frase
+        if identita := _identita_vera(intera):
+            # L'inizio della frase e' gia' uscito a meta' («Il mio …»): la correzione si attacca come un ripensamento
+            # («Ciao, » invece regge la frase giusta: «Ciao, sono Jack»).
+            vera = (("… anzi: " + identita[:1].lower() + identita[1:])
+                    if gia_detto.strip() and not re.search(r"[,;:]\s*$", gia_detto) else identita)
+        elif falsa := (_frase_a_vuoto(st, intera) or (detto and _sull_invio(st, detto() + frase)[0]) if (st := (stato() if callable(stato) else stato)) is not None else
+                       _frase_fatta(intera, (), fatte_prima, chieste, usate=set(usate_prima))):
+            if e_del_testo(st, intera):
+                return frase
+            bugia = _che_bugia(st, falsa) if isinstance(st, dict) and isinstance(falsa, str) else ""
+            detta_la_verita = bool(bugia) and tutto()
+            vera = _PROMESSA_A_VOCE if _PROMETTE_DOPO.search(falsa) else _la_verita(st, bugia) if bugia else _FATTO_A_VOCE
+        else:
+            return frase
+        if vera in gia:
+            return ""
+        gia.add(vera)
+        return vera
+
+    def tutto() -> bool:
+        """Chiede se una cosa e' fatta: un «sì» puo' essere una bugia, quindi ogni frase si controlla prima di dirla."""
+        st = stato() if callable(stato) else stato
+        return isinstance(st, dict) and bool(st.get("pagamento") or st.get("chieste_se") or st.get("chieste_com_e") or _voleva_solo_saperlo(st))
+
+    def in_fondo(detto_finora: str) -> str:
+        """La risposta e' finita: se chiedeva di pagare o prenotare e nessuna frase ha detto che non e' fatto, lo si dice adesso."""
+        nonlocal detta_la_verita
+        st = stato() if callable(stato) else stato
+        if detta_la_verita or not isinstance(st, dict) or not _tace(st, detto_finora):
+            return ""
+        detta_la_verita = True
+        return _la_verita(st, "pagamento")
+    filtro.tutto, filtro.in_fondo = tutto, in_fondo
+    return filtro
+
+
+class _VoceFiltrata:
+    """A voce, sul percorso normale (con gli strumenti), il testo esce a pezzi e la voce lo legge subito: prima le
+    frasi false («ho mandato la mail», «sono Llama») si sentivano, e il controllo finale le toglieva solo dal testo
+    salvato. Ora passano dallo stesso filtro della voce veloce (voce_veloce._Uscita): le frasi a rischio escono solo
+    intere e controllate, le altre subito come prima. Si mette al posto della funzione degli eventi (_EVENTI)."""
+
+    def __init__(self, cb):
+        self.cb, self.stato = cb, None
+        self.nuova()
+
+    def nuova(self) -> None:
+        self.testo = ""
+        self.uscita = voce_veloce._Uscita(lambda t: self.cb("testo", t), _filtro_voce(stato=lambda: self.stato, detto=lambda: self.uscita.detto))
+
+    def __call__(self, tipo: str, dato: str = "") -> None:
+        if tipo == "testo":
+            self.testo += dato or ""
+            self.uscita.avanza(self.testo)
+            return
+        if tipo == "reset":  # la risposta ricomincia: si riparte da capo anche qui
+            self.nuova()
+        self.cb(tipo, dato)
+
+    def fine(self) -> None:
+        """La risposta e' finita: esce anche l'ultimo pezzo trattenuto."""
+        self.uscita.avanza(self.testo, fine=True)

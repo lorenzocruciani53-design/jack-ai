@@ -116,7 +116,25 @@ ver(nomi(scelta_ai.scaletta(campi.TESTO, evita="ultra"))[-1] == "ultra", "«Rige
 os.environ["SENZA_AI_DI_PROVA"] = "1"
 ver(all(not scelta_ai.CERVELLI[p.cervello].di_prova for c in campi.CAMPI for p in scelta_ai.scaletta(c)) and scelta_ai.scaletta(campi.TESTO),
     "SENZA_AI_DI_PROVA=1: fuori le AI che si possono usare solo per provare")
+# ...e da nessun'altra strada: riserve, gemello su NVIDIA, modelli di OpenRouter (22/12/2026: valeva solo per la scaletta).
+_nim, config.NVIDIA_NIM_API_KEY = config.NVIDIA_NIM_API_KEY, "finta"
+ver("nvidia_nim" not in [p.id for p in provider_ai.provider_configurati()], "SENZA_AI_DI_PROVA=1: NVIDIA non fa nemmeno da riserva")
+_chiesti, _vero_modello, _or = [], r._chiama_modello, config.OPENROUTER_API_KEY
+async def _segna_modello(messages, model, tools):
+    _chiesti.append(model)
+    raise r.AIRouterError("piena", puo_cambiare_modello=True)
+r._chiama_modello, config.OPENROUTER_API_KEY = _segna_modello, "finta"
+for _m in (r.MODELLO_GENERICO, r.MODELLO_FORTE, r.MODELLO_VISIONE):
+    for _solo in (False, True):
+        try:
+            asyncio.run(r._chiama_openrouter([{"role": "user", "content": "ciao"}], _m, None, solo=_solo))
+        except r.AIRouterError:
+            pass
+r._chiama_modello, config.OPENROUTER_API_KEY = _vero_modello, _or
+ver(_chiesti and not any(m.startswith("nvidia/") for m in _chiesti), "SENZA_AI_DI_PROVA=1: su OpenRouter solo le altre", _chiesti)
 os.environ["SENZA_AI_DI_PROVA"] = ""
+ver("nvidia_nim" in [p.id for p in provider_ai.provider_configurati()], "senza l'interruttore NVIDIA c'e' come prima")
+config.NVIDIA_NIM_API_KEY = _nim
 ver(scelta_ai.scaletta(campi.CHIACCHIERA)[0].pensiero == "spento" and scelta_ai.scaletta(campi.CONTI)[0].pensiero == "medio", "un saluto non si pensa, un conto si'")
 ver(scelta_ai.scaletta(campi.IDEE, a_fondo=True, pensiero_minimo="alto")[0].pensiero == "alto", "una domanda difficile alza il pensiero")
 ver(all(p.pensiero != "medio" for p in scelta_ai.scaletta(campi.CONTI) if p.cervello in ("super", "gemma")), "chi pensando ci mette 14 secondi risponde diretto")

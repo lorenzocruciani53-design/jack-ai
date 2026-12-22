@@ -4,9 +4,11 @@ Assistente AI accessibile da un browser, pensato per diventare un servizio pubbl
 (vedi `PIANO_LANCIO.md`). Jack instrada le domande verso modelli AI gratuiti, può fare ricerche sul web, ricorda
 le conversazioni tra una sessione e l'altra, e si può usare anche a voce.
 
-Oltre al nucleo (chat, più modelli, ricerca web, voce, login, memoria) Jack ora sa anche
-**generare immagini e brevi video animati**, presentazioni, promemoria e lavori lunghi in
-sottofondo. Jack lavora solo dentro la chat: non controlla computer, telefoni o altri dispositivi.
+Oltre al nucleo (chat, più modelli, ricerca web, voce, login, memoria) Jack sa anche generare e modificare
+immagini, creare presentazioni e documenti, gestire promemoria e lavori lunghi in sottofondo, usare le app
+collegate (`docs/connettori.md`) e, **sul PC che l'utente ha collegato e col suo permesso**, vedere lo schermo e usare
+programmi, mouse e tastiera (`app/pc_strumenti.py`, `app/permessi_code.py`). Ci sono anche Jack Code (`/code`), Jack Team
+(`/team`) e le app per Android, Windows e Mac.
 
 ## Account
 
@@ -103,13 +105,17 @@ Endpoint nuovi: `GET/PATCH /api/preferenze`, `GET /api/memoria`,
   argomento (non ad ogni messaggio, per non essere ridondante).
 
 - **Backend**: Python (FastAPI)
-- **Modelli AI**: [OpenRouter](https://openrouter.ai) — una sola API key gratuita dà accesso
-  a diversi modelli gratuiti (Llama, DeepSeek...). **Il modello si sceglie da solo**, non
-  l'utente: un'euristica in `app/ai_router.py` (`scegli_modello`) guarda il contenuto del
-  messaggio (es. parole o blocchi di codice → modello orientato al codice, altrimenti
-  modello generico).
+- **Modelli AI**: Jack non ha un modello suo: ogni richiesta va a un'AI di un altro servizio (OpenRouter, NVIDIA, Groq,
+  Cloudflare, Mistral; Claude per chi paga, se c'è la chiave). **Il modello si sceglie da solo**: `app/campi.py`
+  capisce che cosa vuole chi scrive e `app/scelta_ai.py` dice chi risponde e chi viene dopo se la prima è piena. La
+  tabella completa è in `MOTORI_AI.md`. I modelli di NVIDIA si possono usare solo per prove: `SENZA_AI_DI_PROVA=1` li
+  toglie da ogni strada, riserve comprese.
+- **Dove sta il cervello**: `app/ai_router.py` segue la richiesta dall'inizio alla fine; i pezzi grandi stanno a parte in
+  `strumenti_ai.py` (gli strumenti), `istruzioni.py` (le istruzioni per l'AI), `richieste_leggere.py` (le riserve),
+  `verita.py` (i controlli contro le bugie) e `ricevute.py` (le righe con le azioni fatte).
 - **Ricerca web**: [DuckDuckGo](https://pypi.org/project/ddgs/), gratis, nessuna chiave.
-  **Decide l'AI stessa quando serve**, tramite function calling: il modello riceve uno
+  Sui fatti che cambiano (orari, prezzi, notizie) cerca l'app prima che l'AI risponda (`app/da_cercare.py`); negli altri
+  casi **decide l'AI stessa quando serve**, tramite function calling: il modello riceve uno
   strumento `ricerca_web` e lo richiama di sua iniziativa se la domanda richiede dati
   recenti. Se il modello scelto in quel momento non supporta il function calling, c'è un
   controllo di riserva a parole chiave (`_serve_probabilmente_ricerca`) che fa comunque
@@ -132,19 +138,19 @@ Endpoint nuovi: `GET/PATCH /api/preferenze`, `GET /api/memoria`,
   davvero e ne legge il contenuto (strumento `leggi_pagina_web`, `app/webpage.py`) prima
   di risponderti, invece di limitarsi a commentare l'indirizzo. Per sicurezza rifiuta
   indirizzi che puntano alla rete interna del server (es. `localhost`, IP privati).
-- **Voce**: Web Speech API del browser (microfono per parlare, sintesi vocale per farti
-  rispondere a voce) — gratis, funziona meglio su Chrome/Edge.
+- **Voce**: risposte lette con voci italiane, dettatura, messaggi vocali e conversazione a voce (`app/voce.py`,
+  `app/voce_veloce.py`); servizi e riserve sono in `MOTORI_AI.md`.
 - **Allegati**: foto (capite da un modello con visione), documenti PDF/testo (il testo
   viene letto e dato in pasto al modello), messaggi vocali allegati (trascritti con
   [Groq Whisper](https://console.groq.com), gratis, chiave separata), video (Jack lo
   "vede" davvero: estrae alcuni fotogrammi rappresentativi con ffmpeg e trascrive la
   traccia audio con Groq Whisper, poi analizza entrambi insieme).
-- **Generazione immagini**: chiedi "generami un'immagine di..." e Jack la crea con
-  [Pollinations](https://pollinations.ai) e te la mostra direttamente in chat. Jack
+- **Generazione immagini**: chiedi "generami un'immagine di..." e Jack la crea con Cloudflare (fino a un tetto al giorno
+  per tutto Jack), poi con [Pollinations](https://pollinations.ai), e te la mostra direttamente in chat. Jack
   scrive da solo una descrizione dettagliata (soggetto, luce, inquadratura) e, se non
   chiedi un disegno o un cartone, punta a una fotografia realistica. Se il risultato non
   ti piace, usa "↻ Rigenera" oppure chiedigli di cambiarlo.
-  - **Senza chiave** (predefinito): gratis, ma immagini a 768 px, qualità media e un
+  - **Pollinations senza chiave** (predefinito): gratis, ma immagini a 768 px, qualità media e un
     piccolo logo "pollinations.ai" in un angolo (fa parte delle condizioni del servizio
     anonimo: Jack non lo ritaglia).
   - **Con una chiave gratuita** (`POLLINATIONS_API_KEY`): immagini più grandi (fino a
@@ -153,17 +159,8 @@ Endpoint nuovi: `GET/PATCH /api/preferenze`, `GET /api/memoria`,
     key", copia subito il valore che inizia con `sk_`: viene mostrato una volta sola).
     Con `POLLINATIONS_MODEL` puoi scegliere il modello. Se la chiave non è valida o ha
     finito il credito, Jack ripiega da solo sul servizio anonimo.
-- **Generazione video**: chiedi "fammi un video di..." e Jack crea un'immagine e la anima
-  in un MP4 16:9 di ~9 secondi con un movimento di camera (avvicinamento/panoramica).
-  **Non è un filmato con movimento reale**: è un'immagine che si muove. (Montare più
-  immagini diverse faceva "trasformare" il soggetto da una all'altra, per questo il
-  predefinito è una sola; `VIDEO_NUM_FRAME` > 1 le monta con stacchi dal nero.)
-  - **Video vero** (movimento reale, persone e auto che si muovono): lo fanno solo i
-    modelli generativi di Pollinations, **tutti a pagamento** (qualche centesimo al
-    secondo). Per attivarlo servono `POLLINATIONS_API_KEY`, credito sul tuo account
-    Pollinations e `POLLINATIONS_VIDEO_MODEL` (es. `alibaba/wan-2.2-fast`, il più
-    economico); durata con `VIDEO_DURATA_SECONDI` (default 5). Se qualcosa non va
-    (credito finito, errore) Jack ripiega sul video animato e lo dice.
+- **Generazione video**: spenta finché non c'è un modello video vero, a pagamento (`piani.video_attivi`): servono
+  `POLLINATIONS_API_KEY`, credito su Pollinations e `POLLINATIONS_VIDEO_MODEL` o `VIDEO_MODELLO_*`.
 - **Modifica e rigenera**: passa il mouse su un tuo messaggio e clicca la matita per
   modificarlo e rimandarlo (la conversazione riparte da lì), oppure usa "↻ Rigenera"
   sull'ultima risposta di Jack. Non disponibile per i messaggi con un file allegato.
@@ -216,12 +213,7 @@ Internet o qualcosa va storto, Jack parte comunque con la versione che ha; l'esi
 `dati_locali\aggiornamenti.log`. Se cambiano i componenti Python li reinstalla da solo.
 L'aggiornamento si vede all'apertura successiva (chiudi e riapri Jack).
 
-Il repository è privato, quindi serve **una volta sola** un token GitHub di sola lettura:
-GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens →
-Generate new token; Repository access: *Only select repositories* → `jack-ai`;
-Permissions → Repository permissions → **Contents: Read-only**. Poi doppio clic su
-`imposta_aggiornamenti.bat` e incolla il token (non lo vedrai mentre scrivi): viene
-salvato solo in `.env` sul tuo PC. Se il repository diventa pubblico il token non serve.
+Il repository è pubblico, quindi non serve nessun token (`imposta_aggiornamenti.bat` serve solo se torna privato).
 
 ## Setup in locale (per sviluppatori, Linux/Mac)
 
@@ -294,29 +286,18 @@ di Render resta invece scritto qui, da cambiare insieme:
 ## Roadmap
 
 - **Fase 1**: chat multi-modello, ricerca web, voce, login, memoria ✅
-- **Fase 2**: generazione immagini ✅, generazione video (animazione di immagini) ✅,
-  creazione siti web
+- **Fase 2**: generazione immagini ✅, creazione siti web (Jack Code) ✅, video (spenti)
 - **Fase 4**: dati finanziari in tempo reale, modulo didattico di cybersecurity
 
 ## Limiti da tenere a mente
 
-- **Limite giornaliero gratuito di OpenRouter**: il piano gratuito senza credito
-  consente **circa 50 richieste di modello al giorno in tutto** (non per utente, ma per
-  l'intero account). Con 2 utenti che chiacchierano un po' si può raggiungere: quando
-  succede, Jack lo dice con un messaggio chiaro invece di dare un errore tecnico. Per
-  alzare il limite a ~1000/giorno basta aggiungere un piccolo credito (es. 10 $) su
-  OpenRouter — resta comunque economico perché i modelli usati sono gratuiti.
-  Attenzione anche al fatto che una singola risposta può costare più di una richiesta
-  (es. quando Jack usa uno strumento come la ricerca web o la lettura di un link).
+- **Le quote gratuite sono in comune tra tutti**: OpenRouter dà circa 50 risposte al giorno a tutto Jack, Groq e Cloudflare
+  poco di più. Quando un servizio è pieno risponde un altro; quando sono pieni tutti, Jack lo dice.
 - Nessun modello gratuito "conosce perfettamente" ogni campo: per temi delicati
   (finanza, salute, legale) le risposte vanno sempre verificate. In particolare i calcoli
   aritmetici (interessi, rate) possono avere piccoli errori di arrotondamento: usali come
   stima, non come valore esatto.
-- **Immagini e video generati**: dipendono dal servizio gratuito Pollinations, che a
-  volte è lento o momentaneamente non disponibile (Jack riprova da solo e, se non ci
-  riesce, te lo dice). Un'immagine richiede di solito 5-30 secondi. Senza chiave il
-  servizio accetta una richiesta alla volta, ravvicinate al massimo ogni ~45 secondi,
-  quindi un video può richiedere alcuni minuti; con la chiave è molto più veloce.
+- **Immagini**: con i servizi gratuiti a volte sono lente o non disponibili; Jack riprova e, se non ci riesce, lo dice.
 - Jack non accede a dispositivi, account o reti senza il permesso esplicito del
   proprietario, e non aiuta ad attaccare sistemi altrui — per design.
 - L'analisi video guarda solo alcuni fotogrammi campionati (non ogni istante) più

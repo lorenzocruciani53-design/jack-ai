@@ -20,7 +20,7 @@ import os
 import sys
 from datetime import datetime
 
-from . import config, email_sender, piani, preferenze, quote_ai
+from . import config, email_sender, piani, preferenze, quote_ai, scelta_ai
 
 # Quante richieste al giorno reggono le riserve, oltre a OpenRouter (stime del 21/12/2026: Groq circa 100 al giorno
 # per modello, due modelli; Cloudflare 10.000 «neuroni», circa 100 risposte). Per sapere a che punto si e', non limiti.
@@ -49,7 +49,7 @@ def capacita() -> dict:
         voci["openrouter"] = _numero("OPENROUTER_GRATIS_AL_GIORNO", 50)
     if config.MISTRAL_API_KEY:
         voci["mistral"] = RISERVE_AL_GIORNO["mistral"]
-    if config.NVIDIA_NIM_API_KEY:
+    if config.NVIDIA_NIM_API_KEY and scelta_ai.permessa("nvidia_nim"):
         voci["nvidia_nim"] = RISERVE_AL_GIORNO["nvidia_nim"]
     if config.GROQ_API_KEY:
         voci["groq"] = RISERVE_AL_GIORNO["groq"]

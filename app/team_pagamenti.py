@@ -299,6 +299,7 @@ async def scegli(username: str, persone: int, periodo: str, base: str = "", acce
         ab = await _abbonamento_gia_vivo(t) or ab
     if ab.get("id") and ab.get("stato") in STATI_VIVI:
         return await _cambia(t, ab, persone, periodo)
+    pg._controlla_vendita()
     if not accetto:
         raise pg.PagamentoError("Per continuare accetta le condizioni del Team.")
     sito = pg._indirizzo(base)
@@ -345,6 +346,7 @@ async def _cambia(t: dict, ab: dict, persone: int, periodo: str) -> dict:
     if ab.get("voce_potenziati") and periodo != ab.get("periodo"):
         dati.update({"items[1][id]": ab["voce_potenziati"], "items[1][price]": await _prezzo_potenziato_stripe(periodo)})
     if sale:
+        pg._controlla_vendita()
         dati.update({"proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"})
     else:
         dati["proration_behavior"] = "none"
@@ -379,6 +381,8 @@ async def potenzia(username: str, persona: str, si: bool) -> dict:
     if ab.get("stato") != "active":
         raise pg.PagamentoError("Il posto potenziato si può dare quando il Team è attivo e pagato (non durante la prova).")
     from . import piani
+    if si:
+        pg._controlla_vendita()
     if si and piani._piano_proprio(persona) != "gratis":
         raise pg.PagamentoError("Questa persona ha già un suo piano Jack: usa quello, non serve il posto potenziato.")
     scelti = [u for u in (t.get("potenziati") or []) if u in t["membri"]]
@@ -516,6 +520,7 @@ async def compra_crediti(username: str, euro: int, base: str = "", ok: bool = Fa
     """Crediti in piu' per il monte del Team: solo con l'OK esplicito di chi paga."""
     pg = _pg()
     t = await asyncio.to_thread(_controlla, username)
+    pg._controlla_vendita()
     if euro not in PACCHETTI_TEAM:
         raise pg.PagamentoError("Pacchetto non valido.")
     if not ok:

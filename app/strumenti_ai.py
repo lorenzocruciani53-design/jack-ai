@@ -1,0 +1,846 @@
+"""Gli strumenti che Jack puo' usare, come vengono descritti all'AI: nome, a cosa serve, cosa chiede.
+
+Stava in ai_router.py, diviso il 22/12/2026: li' i nomi restano gli stessi (ai_router li importa da qui)."""
+from __future__ import annotations
+
+
+from . import provider_ai
+from . import ragionamento
+from . import elimina_chat
+
+
+def _categoria_richiesta(messaggio: str) -> str:
+    """La categoria usata per scegliere il modello più adatto (si usa sia per OpenRouter
+    sia per gli altri servizi): non solo "codice o no", ma l'etichetta di capacità vera e
+    propria (vedi provider_ai.capacita_modello), cosi' la stessa logica guida la scelta
+    ovunque nel router invece di avere criteri diversi in punti diversi."""
+    if ragionamento.valuta(messaggio).categoria == ragionamento.CODICE:
+        return provider_ai.CAPACITA_CODICE
+    return provider_ai.CAPACITA_GENERICO
+
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "calcola",
+            "description": (
+                "Calcolatrice esatta: usala per OGNI calcolo numerico non banale (percentuali, interessi, "
+                "potenze, radici, trigonometria) invece di fare i conti a mente. Operatori + - * / // % ** e "
+                "funzioni sqrt, sin, cos, tan, log, ln, exp, abs, round, min, max, fattoriale; costanti pi, e. "
+                "Conta anche date e ore (scadenze, durate, orari d'arrivo): «2026-12-22 14:00 + 14*8 ore», «2027-08-15 - 2026-12-22». "
+                "Se l'utente chiede di usare la Calcolatrice del PC, usa quella (pc_apri «calcolatrice»), non questa."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"espressione": {"type": "string", "description": "es. 1200*(1+0.03)**5 oppure sqrt(2)*pi"}},
+                "required": ["espressione"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "data_ora",
+            "description": "Data e ora attuali (e giorno della settimana): usala quando serve sapere che giorno e' oggi o che ore sono, anche in un'altra citta'.",
+            "parameters": {
+                "type": "object",
+                "properties": {"fuso": {"type": "string", "description": "fuso IANA, es. Europe/Rome, America/New_York, Asia/Tokyo (predefinito: quello in cui vive l'utente)"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "prezzo_finanziario",
+            "description": (
+                "Prezzo attuale in tempo reale di un'azione/ETF, una criptovaluta, o il tasso di cambio tra due "
+                "valute. Dati reali da fonti pubbliche: usalo sempre che serva un prezzo o un cambio di oggi, "
+                "non inventarlo e non usare un numero che ricordi a memoria (cambia nel tempo)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tipo": {"type": "string", "enum": ["azione", "cripto", "cambio"], "description": "tipo di dato richiesto"},
+                    "simbolo": {
+                        "type": "string",
+                        "description": (
+                            "ticker dell'azione (es. AAPL; i titoli italiani finiscono con .MI: ENI.MI), "
+                            "nome/simbolo della criptovaluta (es. bitcoin, ETH), "
+                            "o le due valute per il cambio (es. USD/EUR)"
+                        ),
+                    },
+                },
+                "required": ["tipo", "simbolo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "meteo",
+            "description": "Meteo attuale e previsioni (fino a 7 giorni) di una citta', con dati reali. Usala per qualsiasi domanda sul meteo o sul tempo che fara'.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "luogo": {"type": "string", "description": "citta', es. Milano oppure Parigi, Francia"},
+                    "giorni": {"type": "integer", "description": "quanti giorni di previsione (1-7, predefinito 3)"},
+                },
+                "required": ["luogo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ricerca_web",
+            "description": (
+                "Cerca informazioni aggiornate sul web. Usala quando la domanda "
+                "richiede dati recenti, attuali o che potresti non conoscere con "
+                "certezza: notizie, prezzi, orari, eventi, versioni software, ecc."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "la query di ricerca"}},
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ricerca_approfondita",
+            "description": (
+                "Cerca e legge insieme fino a 5 pagine, tornando i passi che rispondono con la fonte. Usala per prezzi, "
+                "orari, confronti, notizie e tutto cio' che va verificato: meglio di ricerca_web piu' letture una a una."
+            ),
+            "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "cosa vuoi sapere"}},
+                           "required": ["query"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "leggi_pagina_web",
+            "description": (
+                "Apre e legge il contenuto vero di una pagina web o di un PDF a partire dal suo "
+                "link. Usala sempre quando l'utente condivide un link o ti chiede di leggere, "
+                "riassumere o commentare una pagina: non limitarti a commentare l'indirizzo."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"url": {"type": "string", "description": "il link da leggere (con http:// o https://)"}},
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ricorda_informazione",
+            "description": (
+                "Salva un fatto su questo utente nel suo profilo a lungo termine, così te lo "
+                "ricordi anche in conversazioni future, non solo in questa chat. Usala da solo, senza "
+                "chiedere, quando l'utente condivide qualcosa di stabile e utile su di sé (chi è, lavoro "
+                "o studi, gusti, persone care, progetti), non per dettagli minori o validi solo per questa chat."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "testo": {"type": "string", "description": "il fatto da ricordare, breve, in terza persona e in italiano (es. «Lavora come grafico a Torino»)"},
+                    "categoria": {
+                        "type": "string",
+                        "enum": ["su_di_te", "lavoro", "gusti", "persone", "progetti", "altro"],
+                        "description": "su_di_te = chi è (età, città, carattere); lavoro = lavoro e studio; gusti = gusti e interessi; persone = persone care e animali; progetti = progetti e obiettivi; altro",
+                    },
+                },
+                "required": ["testo", "categoria"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elenca_informazioni_salvate",
+            "description": (
+                "Elenca i fatti attualmente salvati nel profilo a lungo termine di questo utente. "
+                "Usala se te lo chiede (es. 'cosa ricordi di me?')."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "dimentica_informazione",
+            "description": (
+                "Rimuove dal profilo a lungo termine i fatti che corrispondono a un indizio "
+                "(una parola o frase). Usala quando l'utente ti chiede di dimenticare qualcosa. Toglie OGNI ricordo "
+                "che contiene l'indizio: dallo preciso (almeno 4 caratteri), mai una sillaba o una parola generica."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"indizio": {"type": "string", "description": "parola o frase (almeno 4 caratteri) che identifica cosa dimenticare"}},
+                "required": ["indizio"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "cerca_nelle_conversazioni_passate",
+            "description": (
+                "Cerca per parola chiave nelle conversazioni passate di questo utente, anche "
+                "quelle non più tra le ultime visibili. Una ricerca automatica gira già da sola "
+                "prima di ogni tua risposta (vedi sopra, se presente, 'trovato automaticamente "
+                "nelle conversazioni passate'): usa invece questo strumento quando quella non "
+                "basta, per provare con parole diverse o più precise."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "parola o frase da cercare"}},
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "avvia_lavoro_in_sottofondo",
+            "description": (
+                "Fa partire un LAVORO LUNGO IN SOTTOFONDO: lo porti avanti da solo (anche per molti minuti), con "
+                "aiutanti in parallelo, ricerche vere su piu' fonti e un controllo finale; il risultato arriva in "
+                "questa chat con una notifica, e intanto l'utente puo' continuare a scriverti. Usalo quando l'utente "
+                "chiede qualcosa di grosso che richiede molte ricerche o passaggi (ricerca completa/approfondita, "
+                "confronto di tanti prodotti o opzioni, report, analisi di mercato, piano dettagliato, raccolta di "
+                "tante informazioni), oppure quando dice «in sottofondo», «con calma», «avvisami quando hai finito», "
+                "«intanto parliamo d'altro». NON usarlo per domande normali che puoi risolvere subito. Non serve per "
+                "lavori sul computer o sul codice. Dopo averlo avviato rispondi in UNA o due frasi che ci stai "
+                "lavorando e che lo avviserai: non anticipare il risultato."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "richiesta": {"type": "string", "description": "la richiesta completa e autosufficiente, con tutto il contesto "
+                                  "della conversazione che serve (chi legge non vede la chat)"},
+                    "titolo": {"type": "string", "description": "titolo breve del lavoro, 2-6 parole"},
+                },
+                "required": ["richiesta", "titolo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "lavori_in_sottofondo",
+            "description": "Dice a che punto sono i lavori in sottofondo dell'utente (in corso e finiti nelle ultime 24 ore). "
+                           "Usalo quando chiede «a che punto sei?», «hai finito?», «cosa stai facendo?».",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ferma_lavoro_in_sottofondo",
+            "description": "Ferma un lavoro in sottofondo in corso, dato il suo id (vedi lavori_in_sottofondo).",
+            "parameters": {
+                "type": "object",
+                "properties": {"id": {"type": "string", "description": "id del lavoro da fermare"}},
+                "required": ["id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "crea_promemoria",
+            "description": (
+                "Crea un promemoria: a quella data/ora Jack manda una notifica push all'utente "
+                "(se l'ha attivata nelle impostazioni), anche se non ha la chat aperta. Usala "
+                "quando l'utente chiede di essere avvisato/ricordato di qualcosa in futuro. "
+                "Calcola tu la data/ora esatta a partire da quello che dice (es. 'domani alle 9') "
+                "usando come riferimento data_ora, e scrivila in ISO 8601 con l'ora dell'utente (quella del posto "
+                "in cui vive: per chi vive in Italia l'ora italiana) e SENZA fuso (niente Z ne' +00:00)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "testo": {"type": "string", "description": "cosa ricordare, breve e chiaro"},
+                    "quando": {"type": "string", "description": "data e ora nel futuro, ISO 8601, es. 2026-12-10T09:00:00"},
+                    "ripeti": {"type": "string", "enum": ["", "ore", "giorno", "settimana", "lavorativi"],
+                               "description": "solo se deve ripetersi: ogni 3 ore (solo con avvisa_se), ogni giorno, ogni "
+                                              "settimana o dal lunedi' al venerdi'"},
+                    "avvisa_se": {"type": "string",
+                                  "description": "compiti di notte: per «avvisami se/quando…» (il volo scende sotto 300 €, "
+                                                 "esce il biglietto, cambia il risultato). Metti qui la condizione, in testo "
+                                                 "cosa controllare, esegui=true e ripeti (ore o giorno). Jack controlla da "
+                                                 "solo e avvisa SOLO quando e' vera, poi smette; dura al massimo 30 giorni."},
+                    "buongiorno": {"type": "boolean",
+                                   "description": "true per il buongiorno di ogni mattina (tempo, impegni, notizie): ripeti "
+                                                  "giorno, esegui true, testo vuoto o con le richieste in piu'. Resta pronto "
+                                                  "anche per «Alexa, chiedi a Jack il buongiorno»."},
+                    "esegui": {"type": "boolean",
+                               "description": "true se a quell'ora devi FARE tu il lavoro (cercare notizie, preparare un "
+                                              "riassunto...) e far trovare il risultato, non solo ricordarlo. Allora in "
+                                              "testo scrivi la richiesta completa. Non puoi agire sul computer."},
+                },
+                "required": ["testo", "quando"],
+            },
+        },
+    },
+    {  # Idea → app online (app/pubblicate.py)
+        "type": "function",
+        "function": {
+            "name": "pubblica_app",
+            "description": (
+                "Mette ONLINE una piccola app o pagina web che scrivi tu (gioco, calcolatore, invito, lista, quiz, sito "
+                "di una pagina...) e da' un link che chiunque puo' aprire dal telefono, anche senza Jack. Usala quando "
+                "l'utente vuole un'app/sito/pagina «da mandare», «online», «con un link», o dice «fammi un'app che...». "
+                "Scrivi UN SOLO file HTML completo e curato, con CSS e JavaScript dentro (niente file esterni tranne "
+                "librerie da CDN), adatto al telefono, in italiano. I dati restano nel browser di chi la usa "
+                "(localStorage): niente server, niente password (un campo password viene rifiutato: per un accesso di "
+                "prova usa un campo di testo). Per correggerla ripubblica con lo stesso id."),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "titolo": {"type": "string", "description": "nome breve dell'app"},
+                    "html": {"type": "string", "description": "il file HTML completo"},
+                    "id": {"type": "string", "description": "solo per aggiornare un'app gia' online: il suo id (stesso link)"},
+                },
+                "required": ["titolo", "html"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "app_online",
+            "description": "Elenca le app che l'utente ha messo online con i loro link, o ne ritira una (il link smette di funzionare).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "azione": {"type": "string", "enum": ["elenca", "ritira"]},
+                    "id": {"type": "string", "description": "per ritira: l'id dell'app"},
+                },
+                "required": ["azione"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elenca_promemoria",
+            "description": "Elenca i promemoria ancora in attesa (non scaduti) di questo utente.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elimina_promemoria",
+            "description": "Elimina un promemoria dato il suo id (vedi elenca_promemoria).",
+            "parameters": {
+                "type": "object",
+                "properties": {"id": {"type": "string", "description": "id del promemoria da eliminare"}},
+                "required": ["id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "archivia_chat",
+            "description": (
+                "Chiude (archivia) delle chat dell'utente: «chiudi tutte le chat di Code», «archivia le chat vecchie». "
+                "Spariscono dall'elenco ma restano intere, e si riprendono da Impostazioni > Chat: fallo subito, senza "
+                "chiedere conferma. Per cancellarle per sempre c'e' elimina_chat. Racconta solo l'esito che ti restituisce."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "quali": {"type": "string", "enum": list(elimina_chat.QUALI),
+                              "description": "jack_code = le sessioni di Jack Code («le chat di code»); chat = le chat "
+                                             "normali; tutte = entrambe"},
+                    "cerca": {"type": "string",
+                              "description": "facoltativo: solo le chat col titolo che contiene queste parole"},
+                },
+                "required": ["quali"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elimina_chat",
+            "description": (
+                "Elimina davvero delle chat dell'utente, quando te lo chiede («cancella tutte le chat di Jack Code», "
+                "«elimina le chat sulla Vespa»). In chat compare un pulsante rosso con quante e quali: si eliminano "
+                "solo se l'utente preme «Elimina», e non si recuperano. La chat in cui state parlando, quelle protette "
+                "dal PIN e quelle dove stai ancora rispondendo restano. Usa solo questo strumento per cancellare chat: "
+                "mai il PC o la pagina di Jack aperta sul PC. Non chiedere conferma a parole: la chiede il pulsante. Per "
+                "«chiudi le chat» usa archivia_chat. Racconta solo l'esito che ti restituisce."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "quali": {"type": "string", "enum": list(elimina_chat.QUALI),
+                              "description": "jack_code = le sessioni di Jack Code; chat = le chat normali (anche "
+                                             "quelle nei progetti); tutte = entrambe"},
+                    "cerca": {"type": "string",
+                              "description": "facoltativo: solo le chat col titolo che contiene queste parole"},
+                },
+                "required": ["quali"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "crea_presentazione",
+            "description": (
+                "Crea un file PowerPoint vero, da scaricare. Usala quando l'utente chiede una presentazione, delle "
+                "slide o un PowerPoint (e non ti sta chiedendo di lavorare dentro un sito o un programma sul suo "
+                "computer). Scrivi tu tutti i contenuti, completi: non lasciare segnaposto."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "titolo": {"type": "string"},
+                    "sottotitolo": {"type": "string"},
+                    "diapositive": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {"titolo": {"type": "string"},
+                                           "punti": {"type": "array", "items": {"type": "string"}}},
+                            "required": ["titolo", "punti"],
+                        },
+                    },
+                },
+                "required": ["titolo", "diapositive"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "crea_file",
+            "description": (
+                "Crea un file vero da scaricare: documento Word, foglio Excel, PDF o file di testo. Usala quando "
+                "l'utente chiede un file, un documento, un PDF, un Word, un foglio di calcolo, una tabella da "
+                "scaricare, un curriculum, una lettera, un modulo, un elenco spese ecc. (per le slide usa "
+                "crea_presentazione). Scrivi tu tutto il contenuto, completo e curato: niente segnaposto. Word, PDF "
+                "e testo: «sezioni» (titolo e testo; righe che iniziano con «- » diventano elenchi) e, se serve, "
+                "una «tabella». Excel: «fogli», ognuno con le «righe» (la prima riga sono i nomi delle colonne; "
+                "i numeri scrivili come numeri, cosi' si possono sommare). Il PDF scrive solo le lettere dell'Europa "
+                "occidentale: per testi in russo, greco, arabo, cinese e simili scegli word."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "formato": {"type": "string", "enum": ["word", "excel", "pdf", "testo"]},
+                    "titolo": {"type": "string"},
+                    "sezioni": {
+                        "type": "array",
+                        "items": {"type": "object", "properties": {"titolo": {"type": "string"},
+                                                                    "testo": {"type": "string"}}},
+                    },
+                    "tabella": {"type": "array", "items": {"type": "array", "items": {}},
+                                "description": "Righe della tabella, la prima con i nomi delle colonne"},
+                    "fogli": {
+                        "type": "array",
+                        "items": {"type": "object", "properties": {
+                            "nome": {"type": "string"},
+                            "righe": {"type": "array", "items": {"type": "array", "items": {}}}}},
+                    },
+                },
+                "required": ["formato", "titolo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "registra_nel_registro",
+            "description": (
+                "Scrive nel registro personale dell'utente (spese, allenamenti, abitudini, peso, sonno, letture, "
+                "ore di lavoro...). Usala quando l'utente ti dice di segnare/registrare/annotare qualcosa da tenere "
+                "nel tempo («ho speso 30 euro di benzina», «oggi 5 km di corsa», «segna che peso 72 kg»), o quando "
+                "ti manda la foto di uno scontrino o di una fattura e vuole registrarla: leggila tu e metti una "
+                "voce per il totale (o una per riga, se lo chiede). Categorie brevi e sempre uguali (spese, "
+                "allenamenti, peso...): per le spese metti il tipo nella descrizione (benzina, supermercato). Dopo, "
+                "conferma in una frase cosa hai registrato."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "voci": {
+                        "type": "array",
+                        "items": {"type": "object", "properties": {
+                            "categoria": {"type": "string"},
+                            "descrizione": {"type": "string"},
+                            "valore": {"type": "number"},
+                            "unita": {"type": "string", "description": "es. €, km, kg, min, ore, pagine"},
+                            "data": {"type": "string", "description": "vuota (o «oggi») per oggi, «ieri», oppure AAAA-MM-GG"}},
+                            "required": ["categoria"]},
+                    },
+                },
+                "required": ["voci"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "leggi_registro",
+            "description": (
+                "Rilegge il registro personale con totali, medie e confronto tra i mesi. Usala per domande come "
+                "«quanto ho speso questo mese?», «come vanno gli allenamenti?», «sto spendendo di piu'?», e prima di "
+                "eliminare una voce (ti serve il suo id). Se vedi un andamento interessante (spese in aumento, "
+                "allenamenti saltati) dillo tu, in breve."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "categoria": {"type": "string"},
+                    "da": {"type": "string", "description": "data iniziale AAAA-MM-GG"},
+                    "a": {"type": "string", "description": "data finale AAAA-MM-GG"},
+                    "cerca": {"type": "string", "description": "parola nella descrizione"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "elimina_dal_registro",
+            "description": (
+                "Elimina voci dal registro: per id (li trovi con leggi_registro) oppure un'intera categoria, ma "
+                "SOLO se l'utente ha chiesto esplicitamente di cancellare tutta quella categoria."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ids": {"type": "array", "items": {"type": "string"}},
+                    "categoria_intera": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "modifica_immagine",
+            "description": (
+                "Modifica una foto che l'utente ha mandato in questa chat o un'immagine creata prima (togliere o "
+                "aggiungere cose, cambiare colori, sfondo, stagione, stile). Parte da quella foto e cambia solo "
+                "quello che si chiede: usala invece di genera_immagine quando l'utente vuole cambiare un'immagine "
+                "che c'e' gia'. Le istruzioni scrivile chiare e complete (anche in italiano), dicendo cosa tenere uguale."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "istruzioni": {"type": "string", "description": "cosa cambiare, es. «togli il sole, metti un arcobaleno»"},
+                    "immagine": {"type": "string", "description": "nome o indirizzo /media/ della foto; vuoto = l'ultima della chat"},
+                },
+                "required": ["istruzioni"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "genera_immagine",
+            "description": (
+                "Genera un'immagine a partire da una descrizione e la mostra all'utente. Usala "
+                "quando l'utente chiede di creare, generare, disegnare o immaginare un'immagine. "
+                "Scrivi la descrizione (prompt) in inglese e MOLTO dettagliata: soggetto con "
+                "colori e materiali, luogo, persone/elementi sullo sfondo, ora del giorno e luce, "
+                "inquadratura e obiettivo (es. '35mm lens, low angle'), atmosfera. Se l'utente "
+                "non chiede un disegno/cartone/illustrazione, descrivi una FOTOGRAFIA realistica. Se chiede "
+                "di disegnarla o dipingerla IN PAINT sul suo PC, usa SEMPRE pc_disegna_testo (crea lui l'opera e la "
+                "dipinge fedele in Paint), anche se chiede un risultato da artista."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "descrizione dettagliata dell'immagine, in inglese"},
+                    "formato": {
+                        "type": "string",
+                        "enum": ["orizzontale", "verticale", "quadrato"],
+                        "description": "orizzontale per scene/paesaggi/auto, verticale per ritratti, quadrato altrimenti",
+                    },
+                },
+                "required": ["prompt"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "genera_video",
+            "description": (
+                "Genera un breve video dimensione scelta dall'utente a partire da una descrizione e lo mostra all'utente. "
+                "Di norma è UNA immagine animata con movimento di camera (zoom/panoramica), non un "
+                "filmato con movimento reale; solo se il server ha un modello video configurato "
+                "è un video vero. Va bene per scene e atmosfere. Usala quando l'utente chiede un video o un'animazione. Scrivi il prompt "
+                "in inglese e dettagliato, descrivendo UNA scena (soggetto, luogo, luce, atmosfera)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "prompt": {"type": "string", "description": "descrizione dettagliata del video, in inglese"}
+                },
+                "required": ["prompt"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "leggi_allegato",
+            "description": (
+                "Rilegge un file che l'utente ha allegato in questa chat, anche in un messaggio vecchio: il testo di "
+                "un documento (PDF, Word, Excel, PowerPoint, testo, codice) o la trascrizione di un audio o di un "
+                "video. Usala quando ti serve una parte che non hai davanti: il seguito di un file lungo (te lo dice "
+                "la nota «Il file continua»), o un allegato di un messaggio precedente. Non serve per le foto."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file": {"type": "string", "description": "l'indirizzo /media/... dell'allegato (o il suo nome)"},
+                    "parte": {"type": "integer", "description": "da quale parte leggere: 1, 2, 3... (25.000 caratteri "
+                              "l'una; quando puoi reggerle te ne arrivano diverse di fila: il risultato dice da quale "
+                              "continuare)"},
+                    "cerca": {"type": "string", "description": "parola o frase da trovare nel file, al posto di parte"},
+                },
+                "required": ["file"],
+            },
+        },
+    },
+]
+
+
+def _strumento(nome: str, descrizione: str, proprieta: dict, richiesti: list[str]) -> dict:
+    return {"type": "function", "function": {"name": nome, "description": descrizione, "parameters": {
+        "type": "object", "properties": proprieta, "required": richiesti}}}
+
+
+_PERCORSO = {"type": "string", "description": "percorso del file nel progetto, es. index.html o src/gioco.js"}
+
+# Jack Code: i file del progetto stanno sul server (app/codice.py). Questi strumenti ci sono
+# solo nelle chat di un progetto di codice, e solo dal piano Plus in su.
+TOOLS_CODICE = [
+    _strumento("elenca_file_progetto", "Elenca i file del progetto di codice aperto, con la dimensione.", {}, []),
+    _strumento("leggi_file_progetto", "Legge un file del progetto di codice. Leggilo SEMPRE prima di modificarlo.",
+               {"percorso": _PERCORSO}, ["percorso"]),
+    _strumento("scrivi_file_progetto",
+               "Crea un file del progetto o lo riscrive TUTTO con il contenuto dato (file nuovi o riscritture "
+               "complete). Per cambiare solo un pezzo di un file esistente usa modifica_file_progetto. Un file che "
+               "c'e' gia' si riscrive solo dopo averlo letto, se intanto nessun altro l'ha cambiato.",
+               {"percorso": _PERCORSO, "contenuto": {"type": "string", "description": "il contenuto completo del file"}},
+               ["percorso", "contenuto"]),
+    _strumento("modifica_file_progetto",
+               "Sostituisce in un file un pezzo di testo con un altro. «vecchio» deve essere copiato esattamente "
+               "dal file e comparire una volta sola (allargalo con le righe vicine se serve).",
+               {"percorso": _PERCORSO, "vecchio": {"type": "string", "description": "testo esatto da sostituire"},
+                "nuovo": {"type": "string", "description": "testo nuovo"}}, ["percorso", "vecchio", "nuovo"]),
+    _strumento("elimina_file_progetto", "Elimina un file del progetto. Solo se l'utente lo vuole o serve davvero.",
+               {"percorso": _PERCORSO}, ["percorso"]),
+]
+_NOMI_CODICE = {t["function"]["name"] for t in TOOLS_CODICE}
+MAX_GIRI_CODICE = 18
+
+# Jack Code su un PC collegato: lavora sui file VERI di una cartella di quel computer
+# (app/collegamento_pc.py porta le richieste, app/pc_strumenti.py le esegue sul PC).
+_PERCORSO_PC = {"type": "string", "description": "percorso relativo alla cartella della sessione, es. src/app.js ('' = la cartella stessa)"}
+TOOLS_PC = [
+    _strumento("elenca_cartella", "Elenca file e sottocartelle di una cartella del progetto sul PC, con le dimensioni.",
+               {"percorso": _PERCORSO_PC}, []),
+    _strumento("leggi_file", "Legge un file del progetto sul PC (con i numeri di riga). Leggilo SEMPRE prima di "
+               "modificarlo. Per file lunghi indica le righe da/a.",
+               {"percorso": _PERCORSO_PC, "da": {"type": "integer", "description": "prima riga (facoltativa)"},
+                "a": {"type": "integer", "description": "ultima riga (facoltativa)"}}, ["percorso"]),
+    _strumento("cerca_file", "Cerca file e cartelle per nome (anche con * e ?) dentro la cartella del progetto.",
+               {"nome": {"type": "string", "description": "nome o parte del nome, es. login o *.css"}}, ["nome"]),
+    _strumento("cerca_nel_codice", "Cerca un testo dentro i file del progetto (come grep): ritorna file, riga e testo.",
+               {"testo": {"type": "string", "description": "testo da cercare (maiuscole indifferenti)"},
+                "estensione": {"type": "string", "description": "facoltativa, es. py o js"}}, ["testo"]),
+    _strumento("scrivi_file", "Crea un file sul PC o lo riscrive TUTTO con il contenuto dato. Per cambiare un pezzo di "
+               "un file esistente usa modifica_file. Un file che c'e' gia' si riscrive solo dopo averlo letto tutto, se "
+               "intanto nessun altro (un'altra chat, l'utente) l'ha cambiato. Prima, Jack ne salva una copia.",
+               {"percorso": _PERCORSO_PC, "contenuto": {"type": "string", "description": "il contenuto completo del file"}},
+               ["percorso", "contenuto"]),
+    _strumento("modifica_file", "Sostituisce in un file del PC un pezzo di testo con un altro. «vecchio» va copiato "
+               "esattamente dal file (senza i numeri di riga) e deve comparire una volta sola: allargalo con le "
+               "righe vicine se serve. Con tutte=true sostituisce ogni occorrenza.",
+               {"percorso": _PERCORSO_PC, "vecchio": {"type": "string", "description": "testo esatto da sostituire"},
+                "nuovo": {"type": "string", "description": "testo nuovo"},
+                "tutte": {"type": "boolean", "description": "sostituisci tutte le occorrenze"}},
+               ["percorso", "vecchio", "nuovo"]),
+    _strumento("elimina_file", "Elimina un file o una cartella del progetto (finisce tra le copie di Jack, si puo' "
+               "recuperare). Solo se l'utente lo vuole o serve davvero.", {"percorso": _PERCORSO_PC}, ["percorso"]),
+    _strumento("ripristina_file", "Annulla l'ultima modifica fatta in questa chat a un file: lo riporta com'era (o lo "
+               "toglie se l'aveva creato Jack, o lo rimette se l'aveva eliminato, anche una cartella). Richiamato, torna "
+               "indietro ancora di una.",
+               {"percorso": _PERCORSO_PC,
+                "anche_altri": {"type": "boolean", "description": "true SOLO se l'utente accetta di perdere anche le "
+                                "modifiche fatte dopo da altre chat o da lui"}}, ["percorso"]),
+    _strumento("esegui_comando", "Esegue un comando nella cartella del progetto sul PC (test, build, git, installare "
+               "pacchetti, avviare uno script che finisce). Parte SEMPRE dalla cartella principale (un cd di un comando "
+               "prima non vale): per lavorare in una sottocartella usa «cd sottocartella && ...» o i suoi percorsi. Se serve il permesso lo decide la modalita': spiega in "
+               "«perche'» a cosa serve. Niente comandi che non finiscono (server, watcher): si fermano dopo 2 minuti. "
+               "Un programma che chiede di scrivere (input) provalo passandogli le risposte in «ingresso».",
+               {"comando": {"type": "string", "description": "il comando, es. npm test o python main.py"},
+                "ingresso": {"type": "string", "description": "facoltativo: cio' che l'utente scriverebbe al programma, "
+                             "una risposta per riga (es. per un gioco le mosse: «5\\n1\\n9\\nn»)"},
+                "perche": {"type": "string", "description": "in poche parole, a cosa serve (lo legge l'utente)"},
+                "secondi": {"type": "integer", "description": "tempo massimo, da 5 a 120 (predefinito 60)"}},
+               ["comando", "perche"]),
+    _strumento("mostra_anteprima", "Apre una pagina HTML della cartella nel pannello «Anteprima» accanto alla chat "
+               "(l'utente la vede subito, si aggiorna da sola quando cambi i file).",
+               {"percorso": {"type": "string", "description": "pagina da mostrare, relativa alla cartella (es. index.html)"}},
+               ["percorso"]),
+    _strumento("mostra_nell_editor", "Apre un file della cartella nell'editor accanto alla chat (codice, file e "
+               "terminale per avviarlo). Usalo quando l'utente vuole vedere il programma che hai scritto.",
+               {"percorso": _PERCORSO_PC}, ["percorso"]),
+]
+_NOMI_PC = {t["function"]["name"] for t in TOOLS_PC}
+MAX_GIRI_PC = 50
+
+# Jack usa il computer come una persona: guarda lo schermo, clicca, scrive. Si vede (cornice animata
+# con i passaggi sul PC) e si ferma con «Ferma Jack», Esc o lo Stop in chat (app/pc_schermo.py).
+_SPIEGA = {"type": "string", "description": "in poche parole cosa fai e perche' (la legge l'utente sul PC)"}
+_DETTAGLIO_DISEGNO = {"type": "string", "enum": ["alto", "medio", "basso", "massimo"],
+                      "description": "alto (predefinito, 5-12 minuti) = quasi identica vista intera, ma nelle foto piene "
+                                     "di particolari (citta', folla, ringhiere) i dettagli piccoli diventano macchie; "
+                                     "massimo = quasi identica anche nei particolari, ma DA MEZZ'ORA A DUE ORE: SOLO se "
+                                     "l'utente lo chiede (massimo dettaglio, ogni particolare...); medio e basso = piu' "
+                                     "veloce, piu' a macchie, SOLO se vuole fare in fretta. NON chiedere mai "
+                                     "all'utente quale dettaglio vuole: se non lo dice, alto, e parti subito."}
+_QUALE_SCHERMO = {"type": "integer", "description": "facoltativo, solo se il PC ha piu' schermi: 1 = il principale, 2, 3... "
+                  "Senza: quello dove c'e' la finestra in primo piano"}
+
+# Il browser di Jack (app/pc_browser.py): una finestra sua sul PC, comandata da dentro, SENZA il mouse vero.
+_MANO_BROWSER = {"type": "integer", "description": "quale mano (1, 2, 3...): ogni mano ha la sua finestra e la sua "
+                 "freccia colorata. Per piu' siti INSIEME usa mani diverse e chiama gli strumenti delle mani nello "
+                 "stesso passaggio: lavorano in parallelo. Senza: 1."}
+TOOLS_BROWSER = [
+    _strumento("pc_browser_apri", "Apre un sito (o una ricerca, se scrivi parole) nel BROWSER DI JACK sul PC: una finestra "
+               "sua, con un profilo suo, che Jack comanda da dentro SENZA muovere il mouse dell'utente, che intanto puo' "
+               "continuare a lavorare. E' il modo migliore per cercare, leggere, confrontare e compilare moduli sui siti, "
+               "anche piu' siti insieme (una mano per sito, finestre affiancate). Ti risponde con l'elenco numerato di "
+               "link, pulsanti e campi della pagina. Gli accessi (Gmail, Amazon...) li fa l'utente la prima volta in "
+               "quella finestra, poi restano; per le app e i siti dove l'utente e' gia' dentro nel suo browser (WhatsApp "
+               "Web...) usa pc_apri.",
+               {"url": {"type": "string", "description": "indirizzo del sito, oppure parole da cercare"},
+                "mano": _MANO_BROWSER,
+                "etichetta": {"type": "string", "description": "facoltativo: il nome breve sulla freccia (es. «Ryanair»)"},
+                "spiegazione": _SPIEGA}, ["url"]),
+    _strumento("pc_browser_elementi", "Rilegge link, pulsanti e campi della pagina di una mano (numerati); con «cerca» "
+               "solo quelli che contengono quel testo.",
+               {"mano": _MANO_BROWSER, "cerca": {"type": "string"}}, []),
+    _strumento("pc_browser_leggi", "Il TESTO della pagina di una mano (prezzi, articoli, risultati, tabelle): per leggere "
+               "e confrontare.", {"mano": _MANO_BROWSER}, []),
+    _strumento("pc_browser_clicca", "Clicca un link, pulsante o campo dell'ULTIMO elenco di quella mano: «numero» e' il "
+               "numero a sinistra, «nome» il testo dopo i due punti. Non clicca mai pulsanti che pagano o comprano: "
+               "arrivato li', lascia il clic all'utente.",
+               {"mano": _MANO_BROWSER, "numero": {"type": "integer"}, "nome": {"type": "string"},
+                "spiegazione": _SPIEGA}, ["numero", "nome"]),
+    _strumento("pc_browser_scrivi", "Scrive un testo nella pagina di una mano: con «numero» e «nome» clicca prima il campo "
+               "giusto. Con «sostituisci» cancella prima quello che c'e'; con «invio» preme Invio alla fine. Non scrive "
+               "password.",
+               {"mano": _MANO_BROWSER, "testo": {"type": "string"}, "numero": {"type": "integer"},
+                "nome": {"type": "string"}, "sostituisci": {"type": "boolean"}, "invio": {"type": "boolean"},
+                "spiegazione": _SPIEGA}, ["testo"]),
+    _strumento("pc_browser_tasti", "Preme un tasto nella pagina di una mano: invio, esc, tab, giu, su, sinistra, destra, "
+               "backspace, spazio, pagina giu, pagina su.",
+               {"mano": _MANO_BROWSER, "tasti": {"type": "string"}, "spiegazione": _SPIEGA}, ["tasti"]),
+    _strumento("pc_browser_scorri", "Scorre la pagina di una mano (su o giu).",
+               {"mano": _MANO_BROWSER, "direzione": {"type": "string", "description": "su o giu"},
+                "quantita": {"type": "integer"}}, ["direzione"]),
+    _strumento("pc_browser_chiudi", "Chiude la finestra di una mano quando ha finito (chiuse tutte, il browser di Jack "
+               "si chiude).", {"mano": _MANO_BROWSER}, []),
+]
+_NOMI_BROWSER = {t["function"]["name"] for t in TOOLS_BROWSER}
+
+_AZIONI_SCHERMO = {**{n: n.replace("pc_browser_", "browser_") for n in _NOMI_BROWSER},"pc_guarda_schermo": "schermo_guarda", "pc_leggi_schermo": "schermo_testo", "pc_finestra_leggi": "schermo_finestra_leggi",
+                   "pc_finestra_usa": "schermo_finestra_usa", "pc_elementi": "schermo_elementi",
+                   "pc_clicca_elemento": "schermo_clicca_elemento", "pc_clicca": "schermo_clicca",
+                   "pc_scrivi_testo": "schermo_scrivi_testo", "pc_premi_tasti": "schermo_premi_tasti",
+                   "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre",
+                   "pc_trascina": "schermo_trascina", "pc_disegna_foto": "schermo_disegna", "pc_chiudi": "schermo_chiudi",
+                   "pc_disegna_testo": "schermo_disegna", "pc_foto_schermo": "schermo_guarda"}
+# Ogni strumento dello schermo puo' scegliere il PC (se l'utente ne ha piu' d'uno).
+_PC_SCELTA = {"type": "string", "description": "facoltativo: il nome del PC (es. PC1, PC2); senza, quello della "
+              "sessione o l'unico acceso"}
+
+# Mandare un messaggio a qualcuno non si fa mai senza che l'utente veda a chi e cosa (vedi _invio_a_qualcuno).
+_MANDA_A = {"type": "string", "description": "SOLO se questa azione MANDA un messaggio, una mail o un post a qualcuno "
+            "(Invio nella chat, pulsante Invia/Pubblica): a chi e dove, es. «Babbo su WhatsApp». L'app mostra "
+            "all'utente destinatario e testo e lo manda solo se conferma."}
+
+# Pieno controllo dei PC dell'utente da Jack Code: impostazioni e comandi, su qualunque PC acceso.
+TOOLS_SISTEMA = [
+    _strumento("pc_impostazioni", "Cambia o legge un'impostazione di un PC dell'utente: luminosita' dello schermo, "
+               "volume, audio muto, blocca il PC, spegni lo schermo, batteria (per ora solo sui PC Windows: sul Mac "
+               "usa pc_comando, es. osascript -e 'set volume output volume 30'). «Abbassa la luminosita'» = valore -20; "
+               "«alzala un po'» = +10; oppure un numero da 0 a 100.",
+               {"pc": _PC_SCELTA,
+                "cosa": {"type": "string", "enum": ["luminosita", "volume", "muto", "blocca", "spegni_schermo", "batteria"]},
+                "valore": {"type": "string", "description": "luminosita'/volume: 0-100 oppure +10 / -10; vuoto = leggi. muto: "
+                           "«si» (predefinito) silenzia, «no» riaccende l'audio"},
+                "spiegazione": _SPIEGA}, ["cosa"]),
+    _strumento("pc_comando", "Esegue un comando su un PC dell'utente partendo dalla sua cartella utente (non da una "
+               "cartella di progetto): per gestire il computer (programmi, processi, rete, file fuori dal progetto). "
+               "Su Windows gira in cmd.exe (per PowerShell: powershell -Command \"...\"). Per i comandi nella cartella "
+               "della sessione usa esegui_comando, se c'e'.",
+               {"pc": _PC_SCELTA, "comando": {"type": "string"},
+                "perche": {"type": "string", "description": "in poche parole a cosa serve (lo legge l'utente)"},
+                "secondi": {"type": "integer", "description": "tempo massimo (predefinito 60)"}}, ["comando"]),
+    _strumento("pc_accendi", "Accende da lontano un PC dell'utente che e' spento: i PC fissi collegati col cavo di rete "
+               "(nell'elenco dei PC: «si puo' accendere da lontano»). Il segnale lo manda un altro PC acceso nella stessa "
+               "casa; poi aspetta fino a 3 minuti che il PC si accenda e si colleghi, e tu continui il lavoro che l'utente "
+               "aveva chiesto su quel PC. Usalo quando l'utente chiede di accendere un PC, o chiede una cosa su un PC "
+               "spento che si puo' accendere. Un portatile solo Wi-Fi da spento non si accende da lontano: diglielo.",
+               {"pc": {"type": "string", "description": "il nome del PC da accendere (es. PC2)"},
+                "spiegazione": _SPIEGA}, []),
+    _strumento("pc_accedi", "Entra in Windows su un PC dell'utente fermo alla schermata di accesso, o sblocca lo schermo "
+               "bloccato: l'app mostra all'utente una casella sicura dove scrive lui il PIN o la password di Windows (tu "
+               "non lo vedi: non chiederlo MAI in chat e non scriverlo mai). Serve l'«Accesso da lontano» acceso su quel PC "
+               "(nell'elenco dei PC: «alla schermata di accesso»). Dopo, continua il lavoro che l'utente aveva chiesto.",
+               {"pc": {"type": "string", "description": "il nome del PC (es. PC2)"}}, []),
+    # «Guardami e rifallo» (app/guardami.py, app/pc_guardami.py)
+    _strumento("pc_guardami", "Impara un'operazione guardando l'utente farla a mano sul PC, e poi la rifa' da solo. "
+               "«Guardami/impara come faccio X»: azione inizia (Jack fa una foto a ogni clic e Invio, non registra i tasti, "
+               "massimo 3 minuti), l'utente fa l'operazione e scrive «fatto»: azione fine con un nome, e la procedura a "
+               "passi viene salvata. «Rifai X»: azione rifai col nome (e i dati che cambiano): ricevi i passi e li esegui "
+               "con gli strumenti dello schermo. Anche elenca, elimina, e correggi (passi riscritti).",
+               {"pc": _PC_SCELTA,
+                "azione": {"type": "string", "enum": ["inizia", "fine", "rifai", "elenca", "elimina", "correggi"]},
+                "nome": {"type": "string", "description": "nome della procedura, es. «fattura del mese»"},
+                "nota": {"type": "string", "description": "per fine: cosa ha detto l'utente dell'operazione"},
+                "dati": {"type": "string", "description": "per rifai: i dati che cambiano questa volta (nome, data...)"},
+                "passi": {"type": "string", "description": "per correggi: i passi riscritti"}}, ["azione"]),
+]
+_NOMI_SISTEMA = {t["function"]["name"] for t in TOOLS_SISTEMA}
+
+_SCRIVONO_PC = {"scrivi_file": "Crea o riscrive", "modifica_file": "Modifica", "elimina_file": "Elimina",
+                "ripristina_file": "Ripristina"}
+_SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_progetto": "Modifica",
+                    "elimina_file_progetto": "Elimina"}
+_SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_leggi_schermo", "pc_finestra_leggi", "pc_elementi", "pc_finestre", "pc_foto_schermo", "pc_browser_elementi",
+                  "pc_browser_leggi"}
+_COSE_SISTEMA = {"luminosita": "Luminosità", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
+                 "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
+# Gli schermi che Jack sta usando adesso: utente -> chat -> {pc: come dire al PC di che chat si tratta}. A fine risposta o
+# con Stop il PC lo sa, e lo Stop di una chat non ferma le altre.
+SCHERMI_IN_USO: dict[str, dict[str, dict[str, dict]]] = {}
+# Mouse e tastiera di un PC sono uno solo: se li sta usando un'altra chat si aspetta il turno (turno_schermo.py, sul PC).
+ATTESA_SCHERMO = 150       # secondi in tutto per un gesto: aspettare il turno, che l'utente lasci il mouse, farlo
+_PER_IL_GESTO = 30         # di quelli, quanti restano per farlo: il PC non comincia quando qui si e' gia' smesso di aspettare
+_DIRE_CHI_CE = 2           # dopo tanti secondi l'utente legge chi sta usando il mouse
+# Le ultime foto mandate in una chat di Jack Code (solo in memoria, per un'ora): «disegnala» puo' arrivare
+# nel messaggio dopo quello con la foto.
+_FOTO_CHAT: dict[tuple[str, str], tuple[float, list[str]]] = {}
+DURATA_FOTO_CHAT = 3600

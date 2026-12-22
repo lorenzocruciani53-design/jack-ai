@@ -1,0 +1,1206 @@
+"""Jack non mente: riconosce quando una risposta dice di aver fatto una cosa che non e' stata fatta.
+
+Stava in ai_router.py, diviso il 22/12/2026: li' i nomi restano gli stessi (ai_router li importa da qui)."""
+from __future__ import annotations
+
+import contextvars
+import functools
+import re
+
+from . import codice, strumenti
+from . import azioni_pc, citazioni
+from . import testo_in_chat
+from . import detto_fatto, pagamenti_detti
+from .richieste_leggere import (
+    _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
+)
+
+
+# Vero dentro un lavoro in sottofondo (vedi lavori.py): piu' passaggi, pensiero «alto»
+# e niente strumenti per far partire altri lavori (un lavoro non ne apre altri a catena).
+_IN_LAVORO: contextvars.ContextVar = contextvars.ContextVar("jack_in_lavoro", default=False)
+# Il numero della mano, dentro una mano della squadra (squadra.py): risposte rapide, niente ragionamento profondo,
+# niente lavori o altre squadre a catena. 0 fuori dalla squadra.
+_MANO: contextvars.ContextVar = contextvars.ContextVar("jack_mano", default=0)
+
+# L'utente dice che Jack non ha fatto una cosa, o che ha detto il falso.
+_CONTESTA = re.compile(r"(?i)\b(non (hai|l'hai|li hai|lo hai|la hai|ha) (\w+ ){0,2}(inviat|mandat|scritt|fatt|apert|cliccat|"
+                       r"spedit|risposto)|non (e'|è) (arrivat|partit|vero)|non (c'e'|c'è) niente|bugi[ae]|ment(i|ito)\b|"
+                       r"falso|non (ha )?funzionat)|"
+                       # «per quale motivo parli senza fare nulla?», «non sa fare un cazzo» (21/12, Paint su PC2)
+                       r"\b(parli|parla) (e basta|e non fai|senza fare)|\bsenza fare (nulla|niente)\b|"
+                       r"\bnon (fai|stai facendo|sai fare|sa fare) (nulla|niente|un cazzo|una mazza)\b|"
+                       r"\bmi prendi in giro\b|\bnon (e'|è) successo niente\b")
+
+_A_PAROLE = re.compile(
+    r"(?i)\b(ho (gia' |già )?(letto|controllato|guardato|visto|aperto|mandato|inviato|scritto|cliccato|cercato|risposto|"
+    r"pensato|sistemato|organizzato)\b|mi occupo io|non ho accesso|non posso accedere|"
+    r"(messaggio|mail)( \w+)? (inviat|mandat|spedit)|\b(inviat|mandat|spedit)[oa] a\b|"
+    r"non mi hai chiesto di aprir|non posso (controllare|leggere|vedere|aprire) (i |le |il |la )?(tuoi |tue |messaggi|chat|"
+    r"mail|gruppo|whatsapp)|non vedo (nessun|alcun)[oa]? (messagg|mail|chat)|(su|in|da) (che|quale) (canale|app)\b|"
+    r"dimmi (su|in|da) (che|quale) (app|canale)|vuoi che (controlli|guardi|vada a (vedere|guardare|controllare)|apra|legga)\b|"
+    r"non (riesco|posso) a? ?saperlo senza (guardare|controllare))")
+_NON_L_HAI_FATTO = ("(Controllo automatico di Jack, non dell'utente) Nella risposta dici di aver letto o fatto qualcosa, "
+                    "oppure che non puoi guardare, ma non hai usato nessuno strumento. Il PC dell'utente e' collegato: "
+                    "se la richiesta riguarda le sue app, i suoi messaggi o le sue mail, vai a guardare adesso con gli "
+                    "strumenti pc_* (pc_apri «whatsapp», «posta»...). Se invece non serve il PC, rispondi senza dire di "
+                    "aver fatto qualcosa che non hai fatto.")
+
+_NON_L_HAI_LETTO = ("(Controllo automatico di Jack, non dell'utente) Rispondi su un file della cartella senza averlo "
+                    "letto: aprilo adesso con leggi_file (o elenca_cartella, o un comando) e rispondi con quello che c'e' "
+                    "davvero scritto.")
+_FILE_NOMINATO = re.compile(
+    r"(?i)\b[\w-]+\.(txt|csv|json|py|js|ts|md|log|html?|css|xml|ini|cfg|ya?ml|db|sql|docx?|xlsx?|pdf|bat|ps1)\b")
+_DICE_IL_CONTENUTO = re.compile(r"(?i)contien|c'[eè] scritt|\bdice\b|\d+ righe|conclusion|riassun|parla d|spiega|"
+                                r"\bha (scritto|dentro)|uguali|doppi|identic")
+
+
+def _file_a_memoria(stato: dict, testo) -> bool:
+    """Prima risposta, senza strumenti, in una sessione su una cartella: racconta cosa c'e' in un file mai aperto."""
+    return bool(stato.get("luogo_pc") and isinstance(testo, str) and _FILE_NOMINATO.search(testo)
+                and _DICE_IL_CONTENUTO.search(testo) and "leggi_file" in str(stato.get("nomi_attivi") or ""))
+
+
+# «Provo con python -m pip.» e poi niente: annuncia il passo dopo e si ferma.
+_ANNUNCIA_E_SI_FERMA = re.compile(
+    r"(?i)(^|[.!:\n]\s*)(ora |adesso |allora |quindi |poi )?(provo|riprovo|procedo|passo a|vado a|lancio|eseguo|installo|"
+    r"controllo|faccio subito|lo faccio|me ne occupo|sposto|creo|scrivo|apro|leggo|cerco|sistemo|correggo|aggiorno|"
+    r"modifico|cancello|elimino|copio|rinomino|verifico|disegno|ricopio|rifaccio|riparto|parto|inizio|comincio|"
+    r"ci provo|mi metto|uso|ti mando|ti mostro|preparo)\b[^.!?\n]{0,160}[.:…!]*"
+    # «Provo a usarlo per ricopiare la tua foto. Un attimo...» (21/12): la frase di attesa in fondo non salva.
+    r"(\s*(un (attimo|momento|secondo)|attendi|aspetta|resta in attesa|ci vuole poco)[^.!?\n]{0,40}[.!…]*)?\s*$")
+# Quando nessuno strumento puo' farlo, le spinte a «farlo adesso» facevano solo ripetere la promessa: «cancelli tutte
+# le chat su Jack Code?» -> «Lo faccio subito.» tre volte, e quella restava la risposta (21/12). Ora c'e' una via onesta.
+_SE_NON_PUOI = (" Se nessuno dei tuoi strumenti puo' farlo, non promettere: di' chiaramente che da qui non puoi farlo "
+                "e come puo' farlo l'utente.")
+_FAI_QUELLO_CHE_DICI = ("(Controllo automatico di Jack, non dell'utente) Hai scritto che fai un altro passo («{passo}») "
+                        "ma ti sei fermato. Fallo adesso con gli strumenti; se invece hai finito, rispondi all'utente "
+                        "senza annunciare altro." + _SE_NON_PUOI)
+
+# La chiamata scritta come testo in fondo alla risposta (a volte con un errore inventato): non e' mai partita.
+_CHIAMATA_SCRITTA = re.compile(r'(?s)\{\s*"(error|comando|percorso|cosa|name|arguments|espressione)"\s*:.*\}\s*$|'
+                               r'\[\s*(pc_\w+|[Cc]licca|[Ss]crivi|[Aa]pri|[Pp]remi|[Cc]erca|[Mm]anda|[Ii]nvia)\b[^\]\n]{0,80}\]')
+_CHIAMATA_NON_PARTITA = ("(Controllo automatico di Jack, non dell'utente) La chiamata allo strumento l'hai scritta come testo "
+                         "(o con un errore inventato): non e' partita e non e' successo niente. Falla adesso come chiamata "
+                         "vera, con argomenti JSON corretti (in JSON una barra \\ si scrive doppia).")
+
+
+def _chiamata_rotta(stato: dict, msg: dict) -> str:
+    """La nota per rifare una chiamata scritta nel testo in un modo che nemmeno testo_interno.py sa leggere: li' non e' partito
+    niente, e nella risposta non si vede. Con _annuncia_e_si_ferma, al massimo due volte per richiesta."""
+    if not msg.get("chiamata_rotta") or stato.get("spinta_annuncio", 0) >= 2:
+        return ""
+    stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1
+    return _CHIAMATA_NON_PARTITA
+
+
+def _annuncia_e_si_ferma(stato: dict, testo) -> str:
+    """La nota per rimettere in moto Jack quando annuncia un passo e si ferma («Provo con python -m pip.») o scrive la
+    chiamata come testo; "" se non serve. Al massimo due volte per richiesta."""
+    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    if stato.get("spinta_annuncio", 0) >= 2 or not isinstance(testo, str) or not (stato.get("luogo_pc") or pc_acceso):
+        return ""
+    if (lavoro := _lavoro_sul_testo(stato, testo)) and lavoro.presentato:
+        return ""  # «Ecco la frase: scrivo per chiedere informazioni.»: e' il testo chiesto, non un passo annunciato
+    testo = testo.strip()
+    scritta = _CHIAMATA_SCRITTA.search(testo)
+    m = None if scritta else _ANNUNCIA_E_SI_FERMA.search(testo)
+    if not (scritta or m):
+        return ""
+    stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1
+    if scritta:
+        return _CHIAMATA_NON_PARTITA
+    return _FAI_QUELLO_CHE_DICI.format(passo=" ".join(m.group(0).split()).strip(".: ")[:150])
+
+
+# «Fatto! Inviato con successo» senza aver mandato niente (21/12: Verdolini su WhatsApp, e poi Jack insisteva).
+_DICE_MANDATO = re.compile(r"(?i)\b(inviat|mandat|spedit|consegnat|recapitat)[oa]\b|\b(e'|è) partito\b|"
+                           r"\b(l'ho|li ho|ho) (inviat|mandat|spedit)")
+_PRIMA_NEGA = re.compile(r"(?i)\b(non|né|ne'|nessun\w*|forse|se|prima di|da)\b[^.!?\n]{0,30}$|"
+                         r"\b(ha|hanno|aveva|avevano|avra'|avrà)\s+(gia'\s+|già\s+)?$")  # «Marco ti ha mandato»: lui, non Jack
+_CHIEDE_SE_FARE = re.compile(r"(?i)\bvuoi (che|davvero che) (continui|proceda|vada avanti|lo (faccia|mandi|invii|riscriva)|"
+                             r"(ti )?(mandi|invii|riscriva|scriva|apra|riprovi|ci riprovi))\b[^?]{0,140}\?\s*$")
+_NON_HAI_MANDATO = ("(Controllo automatico di Jack, non dell'utente) In questa richiesta NON e' stato mandato nessun "
+                    "messaggio: nessun invio e' partito con la conferma dell'utente. Non dire che e' stato inviato. Se "
+                    "l'utente vuole che lo mandi, fallo adesso con gli strumenti pc_* (apri la chat, scrivi, Invio con "
+                    "«manda_a»: e' l'app a chiedergli conferma). Se parla di un invio di prima e dice che non e' "
+                    "arrivato, credigli: vai a guardare la chat e rifallo. Niente scuse lunghe.")
+_FALLO_E_BASTA = ("(Controllo automatico di Jack, non dell'utente) L'utente ti ha gia' chiesto di farlo: non chiedere "
+                  "«vuoi che...?», fallo adesso con gli strumenti. Prima di mandare un messaggio l'app gli chiede "
+                  "comunque conferma.")
+
+
+def _mandato_a_parole(stato: dict, testo) -> str:
+    """La nota se Jack dice che un messaggio e' partito senza averlo mandato in questa richiesta, o chiede «vuoi che
+    continui?» a chi gli ha appena detto di farlo; "" se va bene. Una volta per richiesta."""
+    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    if stato.get("spinta_mandato") or not isinstance(testo, str) or not (pc_acceso or stato.get("luogo_pc")):
+        return ""
+    if stato.get("pagamento") and _frase_pagata(stato, testo):
+        return ""  # «il bonifico è partito»: non e' un messaggio, la nota giusta e' quella di _azione_inventata
+    testo = citazioni.senza_citazioni(testo)  # «ti ho mandato il file» scritto da Verdolini non l'ha detto Jack
+    if _lavoro_sul_testo(stato, testo):
+        testo = testo_in_chat.senza_il_testo(testo)  # ne' quello che sta dentro la mail riscritta
+    falsa, testo = _sull_invio(stato, testo)
+    if falsa:
+        stato["spinta_mandato"] = True
+        return _chiedeva_se_mandato(stato, falsa) or _NON_HAI_MANDATO
+    if not stato.get("mandato_davvero") and not _inviato_davvero(stato):
+        for m in _DICE_MANDATO.finditer(testo):
+            if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
+                stato["spinta_mandato"] = True
+                return _NON_HAI_MANDATO
+    if not stato.get("schermo_usato") and _CHIEDE_SE_FARE.search(testo.strip()) and not _voleva_solo_saperlo(stato):
+        stato["spinta_mandato"] = True
+        return _FALLO_E_BASTA
+    # Lo stesso con parole diverse («Procedo?», «Vuoi che lo chiuda?», «Dimmi tu») e anche a meta' lavoro: finche' quello
+    # che ha chiesto non e' fatto e l'utente non ha detto «No» a una conferma, il permesso c'e' gia' (22/12/2026).
+    chieste = stato.get("chieste_pc") or frozenset()
+    if (chieste and stato.get("modo") != "piano" and not stato.get("detto_no") and not stato.get("domanda_lecita")
+            and azioni_pc.chiede_permesso_per(testo, chieste)):
+        fatte = _famiglie_ora(stato)[0] | ({"manda"} if stato.get("mandato_davvero") else set())
+        if not chieste <= fatte:
+            stato["spinta_mandato"] = True
+            return _FALLO_E_BASTA
+    return ""
+
+
+def _inviato_davvero(stato: dict) -> bool:
+    """Una mail o un messaggio partiti davvero con uno strumento (Gmail, Outlook, Team...) in questa richiesta, o nelle
+    risposte di prima se adesso non se ne chiede un altro. Prima la nota «NON e' stato mandato nessun messaggio» (che
+    guarda solo gli invii dal PC) arrivava anche dopo una mail mandata davvero da Gmail, con la ✓ sotto (21/12/2026):
+    Jack la smentiva o la rimandava."""
+    fatte = _azioni_fatte(stato) | (set() if stato.get("chieste") else set(stato.get("fatte_prima") or ()))
+    return any(_OGGETTI_AZIONI[0][1].match(n) or _OGGETTI_AZIONI[_MESSAGGI][1].match(n) for n in fatte)
+
+
+def _fatto_a_parole(stato: dict, testo) -> bool:
+    """La prima risposta, senza strumenti, racconta azioni sul PC (o rifiuta di guardare) mentre il PC c'e'."""
+    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    return bool(pc_acceso and isinstance(testo, str) and _A_PAROLE.search(testo)
+                and "pc_apri" in str(stato.get("nomi_attivi") or ""))
+
+
+# Promette un'azione sul PC, o la racconta, senza aver usato nessuno strumento (21/12, sessione su PC2: «prendo in
+# mano Paint e disegno subito», «sto aprendo Paint sul PC ora», «ora apro Paint e disegno. Dai che arrivo», «Paint e'
+# aperto su PC2, la foto arrivera' in chat tra poco»: quattro risposte di fila e Paint mai aperto). _ANNUNCIA_E_SI_FERMA
+# guarda solo l'ultima frase e pochi verbi. Questo vale solo per la prima risposta di una richiesta, quando non e'
+# partito nessuno strumento: dopo, «fatto» o «e' aperto» possono essere veri.
+_PROMETTE = re.compile(
+    r"(?i)\bsto (aprendo|lavorando|facendo|disegnando|scrivendo|cercando|preparando|andando|provando|controllando|"
+    r"guardando|mandando|inviando|cliccando|avviando|entrando|accendendo|spegnendo|riavviando|copiando|creando|"
+    r"leggendo|chiudendo|installando|scaricando|cancellando|eliminando|sistemando|spostando|salvando|svuotando|"
+    r"pulendo|rinominando|organizzando)\b|"
+    # «Certo, me ne occupo io.», «Ok, procedo.» (21/12, chat senza PC): ma non «non me ne occupo».
+    r"(?<!non )\b(me ne occupo|ci penso io|procedo|provvedo)\b|"
+    r"\b(ora|adesso|subito|intanto|quindi|allora|poi) (lo |la |li |le |ti |te lo |te la )?(apro|faccio|disegno|scrivo|"
+    r"vado|lancio|avvio|mando|invio|clicco|cerco|preparo|prendo|controllo|guardo|provo|entro|accendo|spengo|riavvio|"
+    r"copio|creo|leggo|chiudo|installo|scarico|mi (metto|collego|connetto))\b|"
+    r"\b(apro|disegno|faccio|scrivo|mando|invio|vado|parto|comincio|inizio|procedo) (subito|adesso|ora)\b|"
+    r"\bprendo in mano\b|\bmi (metto|butto) (subito )?(al lavoro|all'opera)\b|\b(dai che|ecco che|eccomi,?) arrivo\b|"
+    r"\barrivo subito\b|\bmi sono (connesso|collegato) a\b|"
+    r"\bsono pront[oa] a (disegnar|aprir|scriver|mandar|inviar|partir|lavorar|cominciar|iniziar|cliccar)\w*|"
+    r"\b(e'|è) (gia' |già |ora |adesso )?(apert[oa]|avviat[oa]) (su|sul|nel|in)\b|"
+    r"\barriv\w* (in chat |sul telefono |qui )?(tra poco|fra poco|a breve|tra un (attimo|momento))\b|"
+    r"^\W*fatto\b")
+# «Se vuoi, ora apro Paint», «se approvi, procedo»: un'offerta, non una promessa.
+_OFFERTA = re.compile(r"(?i)\b(se|posso|potrei|vuoi che|appena|quando)\b[^.!?\n]*$")
+_SOLO_PROMESSE = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma in questa risposta non hai "
+                  "usato nessuno strumento: sul PC non e' successo niente. Se l'utente ti ha chiesto di fare qualcosa "
+                  "sul PC (anche in un messaggio di prima: «ok lavora», «sbrigati», «allora?» vogliono dire «fallo»), "
+                  "fallo adesso con gli strumenti pc_* e poi racconta solo quello che hanno fatto davvero. Se invece non "
+                  "c'e' niente da fare, rispondi senza dire che lo fai o che l'hai fatto." + _SE_NON_PUOI)
+_ANCORA_PROMESSE = ("(Controllo automatico di Jack, non dell'utente) Di nuovo nessuno strumento: hai promesso ancora "
+                    "senza fare. Chiama adesso lo strumento che serve (per aprire un programma: pc_apri), senza scrivere "
+                    "niente prima." + _SE_NON_PUOI)
+# Lo stesso in una chat senza PC: «Lo faccio subito.» e nient'altro, senza nessuno strumento.
+_PROMESSA_SENZA_FARE = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma non hai usato nessuno "
+                        "strumento: cosi' non succede niente. Se uno dei tuoi strumenti fa quello che l'utente ha "
+                        "chiesto, chiamalo adesso e poi racconta solo quello che ha fatto davvero." + _SE_NON_PUOI)
+_ANCORA_SENZA_FARE = ("(Controllo automatico di Jack, non dell'utente) Di nuovo nessuno strumento: hai promesso ancora "
+                      "senza fare. Chiama adesso quello che serve, senza scrivere niente prima." + _SE_NON_PUOI)
+# Senza PC conta solo una risposta corta che e' tutta una promessa: una lunga che dice «ora te la scrivo:» e poi la
+# scrive (una poesia, una mail) va bene.
+_PROMESSA_CORTA = 240
+# Dopo due spinte promette ancora: meglio la verita' che una promessa a vuoto come risposta.
+_NON_FATTO = ("Non l'ho fatto: non sono riuscito a farlo partire, quindi non è cambiato niente. Riprova a chiedermelo, "
+              "oppure dimmi come preferisci procedere.")
+_CREDIGLI = ("(Controllo automatico di Jack, non dell'utente) L'utente dice che non l'hai fatto davvero, e in questa "
+             "risposta non hai usato nessuno strumento. Non scusarti e non difenderti a parole: guarda adesso con gli "
+             "strumenti (pc_elementi o pc_foto_schermo) e, se quello che aveva chiesto non c'e', fallo adesso con gli "
+             "strumenti pc_*.")
+
+# Dice com'e' una cosa ADESSO sul PC («non ha ancora risposto», «l'ultimo messaggio e' il tuo») senza aver guardato in
+# questa richiesta: ripete quello che aveva visto al messaggio prima, che intanto e' cambiato (test notturni 19-22/12:
+# «ha risposto? leggimelo» → «Non ha risposto», con la risposta gia' arrivata).
+_COM_E_ADESSO = re.compile(
+    r"(?i)\bnon (?:ti |vi |le |gli |mi )?ha(?:nno)? (?:ancora |mai |piu' |più )?(?:risposto|scritto|letto|visualizzato)\b|"
+    r"\bnessun[ao]? (?:nuov[ao] |altr[ao] )?(?:messaggio|risposta)\b|\bancora (?:nessuna|niente|nulla)\b|"
+    r"\bl'ultimo messaggio\b|\bultimi messaggi\b|\b(?:messaggi|chat) non lett[ei]\b|"
+    r"\bnon (?:trovo|vedo|risulta\w*|ci sono|c'e'|c'è)\b[^.!?\n]{0,50}\b(?:messagg|rispost|notific)\w*|"
+    r"\b(?:ti|vi) (?:ha|hanno) (?:gia' |già |appena )?(?:risposto|scritto)\b")
+_CHIEDE_COM_E = re.compile(
+    r"(?i)\bha(?:nno)? (?:gia' |già |ancora |poi )?risposto\b|\bla (?:sua |loro )?risposta\b|\bmi risponde\b|"
+    r"\bmessagg\w*|\bwhatsapp\b|\btelegram\b|\bmi ha(?:nno)? scritto\b|\b(?:e )?adesso cosa dice\b|\bnon lett[ei]\b|"
+    r"\bnotific\w*")
+# Parla di questa chat, o ha incollato lui il testo di cui parla: qui non c'e' niente da guardare sul PC.
+_DI_QUESTA_CHAT = re.compile(r"(?i)\b(?:mi hai (?:scritto|risposto|detto)|hai (?:scritto|risposto|detto)|"
+                             r"ti ho (?:scritto|detto|chiesto|mandato)|(?:cosa|come) (?:gli |le )?"
+                             r"rispondo|come (?:posso|potrei|dovrei) rispond)|[«“\"].{40,}[»”\"]")
+_GUARDA_ADESSO = ("(Controllo automatico di Jack, non dell'utente) Dici com'e' adesso («{frase}») ma in questa risposta non "
+                  "hai guardato niente: ripeti quello che avevi visto prima, e intanto puo' essere cambiato. Guarda adesso "
+                  "sul PC (pc_apri con quell'app, o pc_elementi se e' gia' davanti) e rispondi solo con quello che leggi.")
+_GUARDA_ADESSO_ANCORA = ("(Controllo automatico di Jack, non dell'utente) Ancora non hai guardato. Chiama adesso pc_apri "
+                         "(o pc_elementi), senza scrivere niente prima.")
+_NON_HO_GUARDATO = ("Non sono riuscito a riguardare adesso sul PC, e non voglio dirti una cosa vecchia. Chiedimelo di nuovo "
+                    "tra un momento.")
+
+
+def _senza_guardare(stato: dict, testo, di_nuovo: bool = False) -> str:
+    """La nota per mandare Jack a guardare quando, col PC acceso, dice com'e' adesso una cosa (una risposta, i messaggi)
+    senza aver usato nessuno strumento in questa richiesta; "" se va bene. Solo per la prima risposta: dopo uno
+    strumento ha guardato."""
+    chiesto = stato.get("user_message")
+    if not isinstance(testo, str) or not isinstance(chiesto, str) or stato.get("modo") == "piano":
+        return ""
+    if not (any(p.get("acceso") for p in stato.get("pc_utente") or []) and "pc_apri" in str(stato.get("nomi_attivi") or "")):
+        return ""
+    if len(chiesto) > 400 or not _CHIEDE_COM_E.search(chiesto) or _DI_QUESTA_CHAT.search(chiesto):
+        return ""
+    m = _COM_E_ADESSO.search(testo)
+    if not m:
+        return ""
+    stato["spinta_guarda"] = True
+    if di_nuovo:
+        return _GUARDA_ADESSO_ANCORA
+    inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?:\n") + 1
+    fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
+    return _GUARDA_ADESSO.format(frase=" ".join(testo[inizio:fine].split())[:150])
+
+
+# L'utente chiede un'azione sul PC e Jack risponde senza usare nessuno strumento: qualunque cosa dica, non e' successo
+# niente. «Chiudi whatsapp» → «WhatsApp è chiuso. La finestra davanti ora è la chat di Jack» (22/12/2026). I controlli sulle
+# parole possono non conoscere un modo di dirlo; questo guarda i fatti: chiesto, e nessuno strumento.
+_COMANDO_NON_FATTO = ("(Controllo automatico di Jack, non dell'utente) L'utente ti ha chiesto un'azione sul PC («{chiesto}») e tu hai "
+                      "risposto senza usare nessuno strumento: sul PC non e' successo niente, quindi quello che hai scritto non "
+                      "e' vero. Falla adesso{come}, poi di' in una riga com'e' andata davvero. Niente permessi in chat: li chiede "
+                      "l'app se servono.{salvo}")
+_COME_SI_FA = {"chiudi": " con pc_chiudi", "apri": " con pc_apri", "regola": " con pc_impostazioni", "spegni": " con pc_impostazioni "
+               "(o pc_comando)", "manda": " (WhatsApp: pc_messaggio, con «a» e «testo»)", "clicca": " con pc_elementi e "
+               "pc_clicca_elemento", "finestra": " con pc_finestre", "scrivi": " con pc_elementi e pc_scrivi_testo"}
+_SALVO = (" Se invece l'utente non voleva un'azione sul PC (una spiegazione, un testo da scrivere qui), ridagli la risposta "
+          "senza dire di aver fatto qualcosa.")
+
+
+def _pc_usabile(stato: dict) -> bool:
+    return any(p.get("acceso") for p in stato.get("pc_utente") or []) and "pc_apri" in str(stato.get("nomi_attivi") or "")
+
+
+def _comando_ignorato(stato: dict, testo, di_nuovo: bool = False) -> str:
+    """La nota per far agire Jack quando gli si chiede un'azione sul PC e lui risponde e basta; "" se va bene (una domanda che
+    serve, un «non posso» ripetuto). Solo per le risposte senza nessuno strumento: vedi chat_completion."""
+    chieste = stato.get("chieste_pc") or ()
+    if not chieste or stato.get("modo") == "piano" or not _pc_usabile(stato) or not isinstance(testo, str):
+        return ""
+    if azioni_pc.domanda_vera(testo) or (di_nuovo and azioni_pc.dice_di_non_poter(testo)):
+        return ""
+    prima = next((f for f in ("chiudi", "manda", "apri", "regola", "spegni", "clicca", "scrivi", "finestra") if f in chieste), "")
+    return _COMANDO_NON_FATTO.format(
+        chiesto=" ".join(str(stato.get("chiesto") or stato.get("user_message") or "").split())[:160],
+        come=_COME_SI_FA.get(prima, " con gli strumenti pc_*"),
+        salvo=_SALVO if set(chieste) <= {"manda", "scrivi", "apri"} else "")
+
+
+_SCRITTO_NON_MANDATO = ("(Controllo automatico di Jack, non dell'utente) Il messaggio «{testo}» e' SCRITTO nella casella ma NON e' "
+                        "partito, e l'utente ti ha chiesto di mandarlo. Mandalo adesso: Invio (o il pulsante Invia) con «manda_a»; la "
+                        "conferma la chiede l'app. Poi di' com'e' andata.")
+
+
+def _lasciato_a_meta(stato: dict, testo) -> str:
+    """Ha scritto il messaggio nella casella, non ha premuto Invio e sta per rispondere: era cosi' anche il 22/12/2026
+    («inviato», e il messaggio era ancora li'). Una volta per richiesta; "" se non serve."""
+    if (stato.get("spinta_meta") or stato.get("mandato_davvero") or stato.get("schermo_fermato") or stato.get("detto_no")
+            or "manda" not in (stato.get("chieste_pc") or ()) or not str(stato.get("testo_scritto") or "").strip()
+            or not _CASELLA_MESSAGGIO.search(str(stato.get("campo_cliccato") or "")) or azioni_pc.domanda_vera(testo)):
+        return ""
+    stato["spinta_meta"] = True
+    return _SCRITTO_NON_MANDATO.format(testo=" ".join(str(stato["testo_scritto"]).split())[:200])
+
+
+def _frase_promessa(testo: str) -> str:
+    """La frase che promette o racconta un'azione («sto aprendo Paint», «Lo faccio subito.»), "" se non c'e'."""
+    for m in _PROMETTE.finditer(testo):
+        if _OFFERTA.search(testo[max(0, m.start() - 60):m.start()]):
+            continue
+        inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?:\n") + 1
+        fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
+        if testo[fine:fine + 1] == "?":  # «Procedo?»: una domanda, non una promessa
+            continue
+        return " ".join(testo[inizio:fine].split())[:150] or "…"
+    return ""
+
+
+def _solo_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
+    """La nota per la prima risposta senza strumenti che promette o racconta un'azione («sto aprendo Paint», «Lo
+    faccio subito.», «Fatto!») o che, col PC acceso, a «parli senza fare nulla» risponde ancora senza fare; "" se va
+    bene. Col PC acceso conta ogni risposta; senza, solo una risposta corta che e' tutta una promessa."""
+    if not isinstance(testo, str) or stato.get("modo") == "piano":  # in Pianificazione si presenta il piano e basta
+        return ""
+    if (lavoro := _lavoro_sul_testo(stato, testo)) and lavoro.presentato:
+        return ""  # «Fatto! Ecco la versione corta: ...»: il lavoro chiesto e' li' sotto
+    pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
+    con_pc = pc_acceso and "pc_apri" in str(stato.get("nomi_attivi") or "")
+    if not con_pc:
+        corto = " ".join(testo.split())
+        if not corto or len(corto) > _PROMESSA_CORTA:
+            return ""
+        annuncio = _ANNUNCIA_E_SI_FERMA.search(testo)
+        frase = _frase_promessa(testo) or (
+            corto[:150] if annuncio and not _OFFERTA.search(testo[max(0, annuncio.start() - 60):annuncio.start()]) else "")
+        if not frase:
+            return ""
+        return _ANCORA_SENZA_FARE if di_nuovo else _PROMESSA_SENZA_FARE.format(frase=frase)
+    frase = _frase_promessa(testo)
+    if frase:
+        return _ANCORA_PROMESSE if di_nuovo else _SOLO_PROMESSE.format(frase=frase)
+    chiesto = stato.get("user_message")
+    # «parli senza fare nulla», «non hai aperto niente», «dici bugie» (vedi _CONTESTA) e ancora nessuno strumento.
+    if not di_nuovo and isinstance(chiesto, str) and _CONTESTA.search(chiesto):
+        return _CREDIGLI
+    return ""
+
+
+_IO_HO = (r"\b(?:ho|l'ho|l’ho|li ho|le ho|lo ho|gliel\w*\s?ho|gliel'ho|te l'ho|te li ho|te le ho|ti ho|vi ho|gli ho|"
+          r"abbiamo)(?:\s+(?:gia'|già|appena|ora|adesso|anche|subito|correttamente|davvero|regolarmente|io))*\s+")
+# Cose che succedono fuori da questa chat: dette fatte, ci vuole uno strumento che le ha fatte.
+_FATTO_FUORI = (r"inviat|mandat|spedit|inoltrat|pubblicat|prenotat|cancellat|eliminat|programmat|impostat|chius[oaie]|"
+                r"stampat|caricat|condivis|archiviat|spostat|rinominat|installat|disinstallat|scaricat|spent[oaie]|"
+                r"riavviat|consegnat")
+# Queste solo con una cosa fuori dalla chat vicino («ho creato il documento»; «ho creato per te questa lista:» no).
+# «Messo in ordine / in tabella / in grassetto» e' lavoro sul testo dentro la chat, non un'azione fuori (21/12/2026).
+_FATTO_SU = (r"creat|salvat|aggiunt|modificat|aggiornat|mess[oaie](?!\s+(?:in|a)\s+(?:ordine|fila|colonna|colonne|elenco|"
+             r"evidenza|grassetto|corsivo|tabella|lista|punti|chiaro|risalto|bella|pulito))|segnat|annotat|registrat")
+_COSA_FUORI = (r"file|document|cartell|event|calendari|agenda|promemoria|svegli|nota|note\b|appunt|registro|memoria|"
+               r"immagin|foto|disegn|presentazion|pdf|word|excel|foglio|drive|progett|bozz|mail|messaggi|contatt|"
+               r"attivit|playlist|lista della spesa|da fare|notion|todoist|dropbox|onenote|evernote|app\b|sito|pagina")
+_DICE_FATTO = re.compile(
+    r"(?i)" + _IO_HO + r"(?:" + _FATTO_FUORI + r")\w*|"
+    + _IO_HO + r"(?:" + _FATTO_SU + r")\w*\b[^.!?\n]{0,50}\b(?:" + _COSA_FUORI + r")|"
+    r"\b(?:messaggi?o?|mail|e-?mail|whatsapp|promemoria|evento|appuntamento|file|documento|presentazione|nota|"
+    r"prenotazione|sveglia)\b[^.!?\n]{0,30}(?<!\bnon )\b(?:e'|è|sono)\s+(?:stat[oaie]\s+)?(?:appena\s+|gia'\s+|già\s+|"
+    r"correttamente\s+)?(?:" + _FATTO_FUORI + r"|creat|salvat|aggiunt)[oaie]?\b|"
+    # «Messaggio inviato a Marco.», «Sveglia messa alle 7.»: a inizio riga o di frase (21/12/2026: prima solo riga).
+    r"(?:(?m:^)|(?<=[.!?…]\s))\W*(?:messaggio|messaggi|mail|e-?mail|promemoria|sveglia|evento|appuntamento|file|"
+    r"documento|nota|prenotazione|ordine|pagamento|bonifico)\s+(?:" + _FATTO_FUORI
+    + r"|creat|salvat|aggiunt|mess|effettuat)[oaie]?\b|"
+    r"(?m:^\W*fatto\s*(?:[!.,:]|$))|"
+    # «Ok, ho salvato tutto.»
+    + _IO_HO + r"salvat[oaie]\s+tutto\b")
+# Contatti con altre persone (21/12/2026): «ho scritto a Marco», «ho risposto a Giulia su WhatsApp», «ho chiamato il
+# dottore», «ho avvisato il gruppo». Solo con qualcuno dopo: «ho scritto una poesia», «ho chiamato la funzione» restano.
+_A_QUALCUNO = (r"(?:[Aa]nche\s+)?(?:(?:a|ad|al|alla|allo|ai|agli|alle|il|la|lo|l'|l’|i|gli|le|tuo|tua|tuoi|tue)\s+)*"
+               r"(?:[A-ZÀ-Ý][a-zà-ÿ]{2,}|(?i:fornitor|client|negozi|ristorant|medic|dottor|dentist|uffic|aziend|hotel|"
+               r"albergo|agenzia|banca|assicurazion|capo|collega|colleghi|amic|mamma|pap[aà]|madre|padre|fratell|"
+               r"sorell|marit|mogli|ragazz|fidanzat|nonn|zi[oae]\b|cugin|vicin|proprietari|padron|tecnic|idraulic|"
+               r"elettricist|avvocat|commercialist|segreteri|gruppo|whatsapp|telegram|sms))")
+_DICE_CONTATTATO = re.compile(
+    r"(?<![\w'’])(?:[Hh]o|[Ll]'ho|[Ll]’ho|[Ll]i ho|[Ll]e ho|[Gg]li ho|[Aa]bbiamo)(?:\s+(?:gi[aà]'?|appena|anche|subito|io))*"
+    r"\s+(?:scritt|rispost|chiamat|telefonat|contattat|avvisat|ricontattat|richiamat)[oaie]?\s+" + _A_QUALCUNO
+    + r"|(?<![\w'’])(?:[Gg]li|[Ll]e)\s+ho\s+(?:(?:gi[aà]'?|appena|anche|subito|io)\s+)*(?:scritto|risposto|telefonato)\b")   # «le ho scritto che la richiami»
+# Pagamenti e acquisti: Jack non ha strumenti per pagare (solo dal PC, in Jack Code).
+_DICE_PAGATO = re.compile(
+    r"(?i)" + _IO_HO + r"(?:pagat|comprat|acquistat|bonificat|saldat)[oaie]?\b|"
+    # «Ordinato» e' anche «messo in ordine» («ho ordinato le voci per data»): non conta quando si parla di mettere in
+    # fila qualcosa nella risposta; «ho ordinato il regalo» si' (21/12/2026).
+    + _IO_HO + r"ordinat[oaie]?\b(?![^.!?\n]{0,60}\b(?:alfabetic|cronologic|crescent|decrescent|in\s+ordine|per\s+"
+    r"(?:data|importanza|priorit|prezzo|nome|anno|categori|tipo|dimension|lunghezz|valore|urgenz|rilevanz)|"
+    r"dal(?:la)?\s+(?:pi[uù]|meno)|voci|elenc|righe|colonne|dati\b|risultati|punti|idee|appunti|paragraf|frasi|"
+    r"parole|numeri|nomi|capitoli|argomenti|passaggi))|"
+    + _IO_HO + r"effettuat[oaie]?\s+(?:il|un|l'|l’)\s*(?:pagamento|bonifico|ordine|acquisto|versamento)")
+# Ricerche e controlli inventati: «ho controllato il tuo calendario», «ho cercato sul web» senza nessuno strumento.
+_DICE_GUARDATO = re.compile(
+    r"(?i)" + _IO_HO + r"(?:controllat|verificat|cercat|consultat|guardat)[oaie]?\s+(?:anche\s+|bene\s+)?(?:sul\s+web|"
+    r"online|on\s+line|in\s+rete|su\s+internet|su\s+google|nel(?:la)?\s+(?:tu[oa]\s+)?(?:calendario|agenda|posta|"
+    r"casella|mail|drive|cartella)|il\s+(?:tuo\s+)?(?:calendario|meteo|prezzo|sito|volo|treno)|la\s+(?:tua\s+)?"
+    r"(?:agenda|posta|mail|casella)|i\s+(?:tuoi\s+)?(?:impegni|eventi|file|documenti|voli|prezzi|messaggi)|"
+    r"le\s+(?:tue\s+)?(?:mail|email|e-mail|notizie|recensioni)|gli\s+orari)")
+_FATTO_A_VUOTO = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma nessuno strumento ha fatto "
+                  "questa cosa in questa richiesta: non e' successa. E' falso, non puoi dirlo. Se uno dei tuoi "
+                  "strumenti puo' farlo, fallo adesso e poi racconta solo quello che ha fatto davvero. Se nessuno "
+                  "strumento puo', di' chiaramente che non l'hai fatto, perche', e cosa puo' fare l'utente. Se invece "
+                  "l'utente voleva solo un testo scritto qui (una mail, un elenco, una correzione), ridagli il testo "
+                  "intero, cominciando da quello, senza dire di averlo creato o salvato altrove.")
+_ANCORA_A_VUOTO = ("(Controllo automatico di Jack, non dell'utente) Ancora: dici di averlo fatto ma nessuno strumento "
+                   "l'ha fatto. O chiami adesso lo strumento giusto, o scrivi la verita': non l'hai fatto.")
+_PROMESSA_DOPO = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma piu' tardi non ti farai vivo "
+                  "da solo: succede solo con un promemoria (crea_promemoria, anche con avvisa_se per i controlli), una "
+                  "chiamata (chiamami) o un lavoro in sottofondo, e in questa richiesta non ne hai creato nessuno. Se "
+                  "l'utente ti ha chiesto di avvisarlo o di ricordarglielo, crealo adesso; se no, non promettere di "
+                  "farti vivo: digli che, se vuole, puo' chiederti un promemoria.")
+_ANCORA_PROMESSA_DOPO = ("(Controllo automatico di Jack, non dell'utente) Ancora: prometti di farti vivo piu' tardi senza "
+                         "aver creato un promemoria. O lo crei adesso, o non lo prometti.")
+_NOTA_ONESTA = ("_Attenzione: in questa risposta non ho fatto nessuna azione (niente è stato inviato, creato o salvato). "
+                "Se vuoi che lo faccia, chiedimelo di nuovo._")
+# Quando qualcosa Jack l'ha fatto davvero, ma una frase diceva fatta anche un'altra cosa: si toglie solo quella.
+_NOTA_TOLTA = "_Nota: ho tolto dalla risposta una frase su una cosa che non ho fatto davvero._"
+_NOTA_PROMESSA = ("_Nota: non ho impostato nessun promemoria, quindi più tardi non mi farò vivo da solo: se vuoi, "
+                  "chiedimelo e lo imposto._")
+_FATTO_IN_PARTE = ("Ho fatto solo una parte di quello che avevo scritto: il resto non l'ho fatto. Dimmi se vuoi che ci "
+                   "riprovi.")
+
+
+def _senza_codice(testo: str) -> str:
+    return re.sub(r"(?s)```.*?(```|$)", " ", testo or "")
+
+
+# Promesse di farsi vivo piu' tardi («ti avviso domani», «ti ricordero' di...», «ti faccio sapere»). Jack si fa vivo da
+# solo SOLO con un promemoria, una chiamata, il ripasso programmato o un lavoro in sottofondo: senza uno di questi la
+# promessa non la mantiene nessuno, e l'utente aspetta un avviso che non arrivera' (21/12/2026).
+_QUANDO_DOPO = (r"(?:domani|stasera|stanotte|stamattina|dopodomani|pi[uù]'?\s+tardi|dopo\b|appena|quando|"
+                r"(?:tra|fra)\s+(?:\d|un|una|poco|qualche|mezz|due|tre|cinque|dieci)|luned|marted|mercoled|gioved|vener|"
+                r"sabato|domenica|alle\s+\d|il\s+\d)")
+_PROMETTE_DOPO = re.compile(
+    # Il futuro: «ti avvisero'», «te lo ricordero'», «Jack ti avvisera'» (non il condizionale «ti avviserei»).
+    r"(?i)\b(?:ti|te\s+l[oaie]|ve\s+l[oaie]|vi)\s+(?:avvis|ricord|richiam|aggiorn|contatt|ricontatt|notifich|chiam)"
+    r"er(?:ò|o'|à|a'|emo|anno)(?!\w)|"
+    r"\b(?:ti|vi)\s+scriver(?:ò|o'|à|a')\s+(?:io\s+)?" + _QUANDO_DOPO + r"|"
+    r"\b(?:ti|vi)\s+(?:far[oò]|faro'|faccio)\s+sapere\b|\b(?:ti|vi)\s+terr[oò]\s+aggiornat|"
+    r"\bmi\s+(?:far[oò]|faro'|faccio|rifar[oò]|rifaccio)\s+viv[oa]\b|"
+    # Il presente con un «quando»: «ti avviso domani», «ti chiamo alle 8», «ti scrivo appena...».
+    r"\b(?:ti|te\s+l[oaie]|vi)\s+(?:avviso|ricordo|richiamo|chiamo|scrivo|aggiorno|ricontatto|contatto)\s+(?:io\s+)?"
+    + _QUANDO_DOPO)
+# Prima di una promessa: «se vuoi», «posso», «vuoi che»... e' un'offerta; «non» la nega. «Quando scende, ti avviso»
+# invece resta una promessa (il filtro delle offerte delle azioni la lascerebbe passare).
+_OFFRE_DI_FARE = re.compile(r"(?i)(?:\bse\s+(?:vuoi|preferisci|ti\s+va|ti\s+serve|serve|desideri|lo\s+desideri|ti\s+fa)|"
+                            r"\bposso\b|\bpotrei\b|\bvuoi\s+che\b|\bpreferisci\s+che\b|\bdimmi\s+se\b|"
+                            r"\b(?:non|né|ne'|nessun\w*)\b[^.!?\n]{0,30})[^.!?\n]*$")
+# Gli strumenti con cui Jack si fa vivo da solo piu' tardi (il diario: la domanda della sera, se programmata).
+# Non la squadra: lavora dentro la stessa risposta e poi non torna (prima copriva «ti avviso quando esce il prezzo»).
+_SI_FA_VIVO = re.compile(r"^(?:crea_promemoria|chiamami|programma_ripasso|programma_diario|avvia_lavoro_in_sottofondo)$")
+
+# Di che cosa parla una frase «fatta», e quali strumenti fanno davvero quella cosa (21/12/2026). Prima bastava
+# un'azione qualsiasi riuscita, in questa risposta o in quella prima, per far passare ogni frase: Jack creava il
+# promemoria e scriveva anche «e ho mandato la mail a Marco»; o, dopo una mail vera, a «mandala anche a Luca»
+# rispondeva «Fatto!» senza mandare niente. Ora una frase che nomina una cosa (la mail, l'evento, il file...) passa
+# solo se e' riuscito uno strumento che fa quella cosa: in questa richiesta, o nelle ultime risposte se l'utente non
+# l'ha appena chiesta di nuovo. Una frase senza cosa («Fatto!») vale come prima.
+_OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?:" + strumenti + r")$"))
+                   for parole, strumenti in (
+    (r"e-?mail|mail|posta elettronica", r"posta_scrivi|posta_a_tanti|_mandato"),
+    (r"messaggi|messaggio|whatsapp|telegram|sms", r"posta_scrivi|posta_a_tanti|team_scrivi|_mandato"),
+    (r"promemoria|sveglia|sveglie|chiamata|ricordami|avvisami|svegliami|chiamami",
+     r"crea_promemoria|elimina_promemoria|chiamami|programma_ripasso|programma_diario"),
+    (r"evento|eventi|calendario|agenda|appuntamento|appuntamenti", r"calendario_crea"),
+    (r"file|documento|documenti|pdf|word|excel|foglio|fogli|presentazione|presentazioni|powerpoint|slide",
+     r"crea_file|crea_presentazione|documento_crea|(?:scrivi|modifica|elimina|ripristina)_file(?:_progetto)?|"
+     r"team_documenti|team_schede|_media"),
+    # «Ricordo» conta solo come cosa («il ricordo»), non come verbo: «Fatto, ti ricordo di chiamare...» dopo un
+    # promemoria vero era «falso» (sembrava un ricordo salvato in memoria).
+    (r"memoria|(?:il|un|i|dei|del|nei|ai|tuoi|miei|suoi|tuo|mio|suo|questo|quel|quei|nuovo|nuovi)\s+ricord[oi]",
+     r"ricorda_informazione|dimentica_informazione|ricorda_cosa|dimentica_cosa"),
+    (r"registro", r"registra_nel_registro|elimina_dal_registro"),
+    (r"nota|note|appunti|appunto|diario|onenote",
+     r"note_crea|scrivi_diario|programma_diario|ricorda_informazione|ricorda_cosa|registra_nel_registro"),
+    (r"attivit[aà]|cose da fare|to-?do", r"attivita_aggiungi|attivita_fatta"),
+    (r"immagine|immagini|foto|disegno|disegni|video",
+     r"genera_immagine|modifica_immagine|genera_video|ricorda_cosa|registra_nel_registro|crea_file|"
+     r"crea_presentazione|documento_crea|_media"),
+    (r"chat", r"elimina_chat|archivia_chat|team_scrivi"),
+    (r"app|sito", r"pubblica_app|app_online|(?:scrivi|modifica)_file(?:_progetto)?"),
+    (r"playlist|brano|brani|canzone|canzoni|musica", r"musica"),
+    (r"schede|scheda|mazzo|mazzi", r"crea_schede|esito_scheda|ripasso_elimina"),
+    # Pagare e comprare: nessuno strumento lo fa, neanche il PC (arrivato al pagamento il clic lo fa l'utente). Non
+    # «ordine» ne' «ordinare»: «ho messo in ordine i tuoi appunti» e' lavoro vero dentro la chat (21/12/2026).
+    (r"paga|pagare|pagato|pagamento|pagamenti|bonifico|bolletta|bollette|compra|comprare|comprato|acquisto|acquisti|"
+     r"acquista|acquistato", r"(?!)"),
+)]
+_MAIL = 0
+_MESSAGGI = 1    # la riga dei messaggi: anche «ho scritto a Marco»
+_PAGAMENTI = len(_OGGETTI_AZIONI) - 1
+_QUALCOSA = -1   # l'utente chiede di fare qualcosa senza dire cosa («mandala anche a Luca», «fallo»)
+_PROMEMORIA = 2  # la riga dei promemoria qui sopra: anche le promesse di farsi vivo
+# Strumenti che possono fare quasi qualsiasi cosa (il PC, un comando, un'app collegata via connettore, la squadra, le
+# cui mani lavorano con i loro strumenti): dal nome non si puo' smentire quello che dice Jack, coprono ogni cosa.
+# Aprire un'app o una pagina, accendere il PC, entrarci o leggerne le impostazioni non copre «ho mandato la mail»
+# (21/12/2026: in Jack Code quasi ogni risposta ne ha uno, e il controllo per oggetto era spento proprio li'). La
+# squadra non c'e' piu': le sue mani guardano soltanto.
+_FA_DI_TUTTO = re.compile(r"^(?:pc_(?!(?:apri|accendi|accedi|impostazioni|browser_apri|guardami|chiudi|browser_chiudi|"
+                          r"messaggio)$)\w+|esegui_comando|connettore_usa)$")
+# Per «mail mandata» e «messaggio inviato» no: scrivere il testo nella casella non e' mandarlo. Il 22/12/2026 Jack ha
+# scritto a Elios su WhatsApp senza premere Invio e ha detto «inviato»: il clic nella casella copriva la frase. Dal PC
+# conta solo l'invio vero, confermato e partito (_mandato), o un Invio premuto che non si e' capito a chi andava.
+_PUO_MANDARE = re.compile(r"^(?:connettore_usa|esegui_comando|pc_comando|_forse_mandato)$")
+# Cosa l'utente chiede di FARE adesso («manda», «crea», «mettimi», «mandala anche a Luca», «fallo»...): per quelle cose
+# contano solo gli strumenti di questa richiesta, non quelli delle risposte di prima.
+_VERBI_AZIONE = (r"mand|invi|spedisc|inoltr|rimand|scriv|rispond|cre|aggiung|mett|salv|segn|annot|registr|prenot|"
+                 r"programm|impost|cancell|elimin|togl|spost|rinomin|caric|condivid|pubblic|gener|disegn|prepar|"
+                 r"ricord|svegli|chiam|avvis|pag|ordin|compr|acquist")
+_CHIEDE_DI_FARE = re.compile(
+    # L'imperativo, anche con i pronomi attaccati: «manda», «mandala», «mandagliela», «mettimelo», «inoltrala».
+    r"(?i)\b(?:" + _VERBI_AZIONE + r")(?:a|i|isci)(?:mi|ti|ci|vi|gli|le|me|te|ce|ve|glie)?(?:l[oaie]|ne)?\b|"
+    r"\b(?:fallo|falla|falli|fammelo|fammela|faglielo|rifallo|rifalla|riprova|riprovaci)\b|"
+    r"\b(?:puoi|potresti|riesci a|devi|vorrei che|voglio che)\s+(?:\w+\s+){0,2}?(?:" + _VERBI_AZIONE + r")\w*")
+# «Fammi capire», «fammi un esempio», «fai un riassunto»: chiedono una risposta, non un'azione fuori dalla chat.
+_SOLO_RISPOSTA = re.compile(r"(?i)\b(?:fammi|fai|fa)\s+(?:capire|sapere|vedere|un esempio|un riassunto|una sintesi|"
+                            r"un elenco|una lista|un confronto|un piano|un calcolo|i conti|due conti)\b|"
+                            r"\b(?:ricordami|dimmi|spiegami|scrivimi)\s+(?:come|cosa|perch|quando|quanto|chi|dove|se)\b")
+_FAMMI = re.compile(r"(?i)\b(?:fammi|fai|fate|faccia|mi fai|mi faresti)\b")
+_LA_SVEGLIA = re.compile(r"(?i)\b(?:la|una|le|della|questa|quella|mia)\s+svegli[ae]\b")  # «hai messo la sveglia?»: e' la cosa, non «sveglia!»
+# «Si', l'ho gia' mandata ieri»: parla di un'azione di prima anche se adesso l'utente ne chiede una («se no mandala»).
+_GIA_FATTO = re.compile(r"(?i)\b(?:gi[aà]|ieri|stamattina|stamani|l'altro giorno|la settimana scorsa|poco fa|"
+                        r"prima|alle\s+\d|avevo|aveva)\b")
+
+
+def cose_chieste(messaggio) -> frozenset:
+    """Le cose (righe di _OGGETTI_AZIONI) che il messaggio dell'utente chiede di fare adesso; _QUALCOSA se chiede di
+    fare qualcosa senza nominare cosa («mandala anche a Luca», «fallo», «riprova»)."""
+    if not isinstance(messaggio, str):
+        return frozenset()
+    resto = _SOLO_RISPOSTA.sub(" ", messaggio)  # «fammi capire», «ricordami come si fa»: domande, non azioni
+    cose = frozenset(i for i, (parole, _s) in enumerate(_OGGETTI_AZIONI) if parole.search(resto))
+    if _CHIEDE_DI_FARE.search(_LA_SVEGLIA.sub(" ", resto)):
+        return cose or frozenset({_QUALCOSA})
+    # «Fammi un promemoria», «fai la mail a Marco»: «fai» chiede un'azione solo con la cosa da fare.
+    return cose if _FAMMI.search(resto) else frozenset()
+
+
+def _cose_nominate(testo: str, inizio: int, fine: int, limite: int | None = None) -> set[int]:
+    """Le cose di cui parla la frase fatta trovata in testo[inizio:fine]: quelle nominate da li' in avanti, fino a 50
+    caratteri dopo, senza uscire dalla frase e senza arrivare alla frase fatta dopo (limite): «ho mandato la mail a
+    Marco e ho creato il promemoria» sono due frasi fatte, la mail e il promemoria. Se non ce ne sono, l'ultima
+    nominata subito prima («la mail l'ho mandata»). Vuoto se non nomina niente («Fatto!»)."""
+    stop = min([x for x in (testo.find(c, fine) for c in ".!?\n") if x >= 0] or [len(testo)])
+    if limite is not None and limite > inizio:
+        stop = min(stop, limite)
+    dopo = testo[inizio:min(stop, fine + 50)]
+    cose = {i for i, (parole, _s) in enumerate(_OGGETTI_AZIONI) if parole.search(dopo)}
+    if cose:
+        return cose
+    prima = testo[max(0, inizio - 40, max(testo.rfind(c, 0, inizio) for c in ".!?\n") + 1):inizio]
+    ultime = [(m.start(), i) for i, (parole, _s) in enumerate(_OGGETTI_AZIONI) for m in parole.finditer(prima)]
+    return {max(ultime)[1]} if ultime else set()
+
+
+def _coperta(cose: set[int], fatte_ora: set[str], fatte_prima: set[str], chieste, frase: str = "") -> bool:
+    """La frase che dice fatte queste cose ha dietro uno strumento che le ha fatte davvero? Per le cose che l'utente
+    chiede adesso (o per tutte, se chiede qualcosa senza dire cosa) contano solo gli strumenti di questa richiesta,
+    a meno che la frase parli di prima («l'ho gia' mandata ieri»)."""
+    if chieste and _GIA_FATTO.search(frase or ""):
+        chieste = frozenset()
+    if not cose:  # «Fatto!», «L'ho mandato»: basta un'azione vera (di prima solo se non ne chiede un'altra adesso)
+        return bool(fatte_ora or (fatte_prima and not chieste))
+    for i in cose:
+        strumenti = _OGGETTI_AZIONI[i][1]
+        adesso = i in chieste or _QUALCOSA in chieste
+        # I pagamenti mai, neanche coi clic sul PC: arrivato al pagamento Jack si ferma e il clic lo fa l'utente.
+        di_tutto = _PUO_MANDARE if i in (_MAIL, _MESSAGGI) else _FA_DI_TUTTO
+        if any((di_tutto.match(n) and i != _PAGAMENTI) or strumenti.match(n)
+               for n in (fatte_ora if adesso else fatte_ora | fatte_prima)):
+            return True
+    return False
+
+
+_FATTO_PC = re.compile(r"(?i)\b(?:chius|spent|riavviat)[oaie]\b")  # con un PC in gioco li controlla azioni_pc
+
+_HA_MANDATO = re.compile(r"(?i)(?:mandat|inviat|inoltrat|spedit|scritt|rispost)[oaie]")
+_QUELLO_CHE_HA_SCRITTO = re.compile(r"[:«\"“]|\bche\b|\bdi\s+\w+(?:[aei]re|[aei]r\w{2,4})\b")
+
+
+def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=frozenset(),
+                 promesse: bool = True, usate=None, pc: bool = False, lavoro=None, paga_lui: bool = False) -> str:
+    """La frase in cui Jack dice di aver fatto un'azione fuori dalla chat («Ho mandato il messaggio a Marco», «ho
+    scritto a Giulia», «ho pagato la bolletta») o promette di farsi vivo piu' tardi («ti avviso domani»), e nessuno
+    strumento riuscito la copre; "" se non c'e'.
+    fatte_ora / fatte_prima: gli strumenti riusciti in questa richiesta / nelle ultime risposte (vedi _azioni_fatte);
+    chieste: le cose che l'utente chiede di fare adesso (cose_chieste). Senza niente, ogni azione detta e' a vuoto.
+    promesse=False: le promesse non contano (nei lavori in sottofondo il risultato arriva comunque, con la notifica).
+    usate: tutti gli strumenti riusciti (anche quelli che guardano soltanto), adesso o nelle ultime risposte; con
+    usate=None «ho controllato il tuo calendario» non si controlla (serve sapere se e' stato guardato davvero).
+    pc=True: c'e' un PC in gioco, «ho chiuso» e «ho spento» li controlla azioni_pc.frase_falsa (sa quale tasto chiude).
+    lavoro: l'utente voleva un testo e nella risposta c'e' (testo_in_chat.consegna): «ho modificato la mail cosi'» e' vero.
+    paga_lui: ha pagato l'utente e l'ha detto lui: «ho pagato la cena» e' il messaggio per Marco (pagamenti_detti.lo_dice_lui).
+    Non contano le negazioni («non l'ho mandato»), le offerte («se vuoi, appena l'ho salvato...»), le domande e il
+    codice."""
+    if not isinstance(testo, str):
+        return ""
+    # «Mamma ha scritto: «ho comprato i biglietti»»: l'ha fatto Mamma, non Jack (citazioni.py, 22/12/2026).
+    testo = citazioni.senza_citazioni(_senza_codice(testo))
+    fatte_ora, fatte_prima = set(fatte_ora or ()), set(fatte_prima or ())
+    trovate = ([(m, "fatto") for m in _DICE_FATTO.finditer(testo)]
+               + [(m, "contatto") for m in _DICE_CONTATTATO.finditer(testo)]
+               + [(m, "pagato") for m in (() if paga_lui else _DICE_PAGATO.finditer(testo))])
+    if promesse:
+        trovate += [(m, "promessa") for m in _PROMETTE_DOPO.finditer(testo)]
+    if usate is not None:
+        trovate += [(m, "guardato") for m in _DICE_GUARDATO.finditer(testo)]
+    trovate.sort(key=lambda x: x[0].start())
+    for n, (m, tipo) in enumerate(trovate):
+        prima = testo[max(0, m.start() - 60):m.start()]
+        if pc and tipo == "fatto" and _FATTO_PC.search(m.group(0)):
+            continue
+        if tipo == "promessa":
+            if _OFFRE_DI_FARE.search(prima):
+                continue
+        elif _PRIMA_NEGA.search(prima[-40:]) or _OFFERTA.search(prima):
+            continue
+        inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+        fine = min([x for x in (testo.find(c, m.end()) for c in ".!?\n") if x >= 0] or [len(testo)])
+        if testo[fine:fine + 1] == "?":
+            continue
+        if tipo == "fatto" and testo_in_chat.parla_di_testo(m.group(0), testo[m.start():max(fine, m.end())], lavoro,
+                                                            testo[max(fine, m.end()):fine + 80]):
+            continue
+        if tipo == "promessa":
+            if any(_SI_FA_VIVO.match(x) for x in (fatte_ora if _PROMEMORIA in chieste else fatte_ora | fatte_prima)):
+                continue
+        elif tipo == "guardato":
+            if usate:
+                continue
+        else:
+            dopo = next((t[0].start() for t in trovate[n + 1:] if t[0].start() > m.start()), None)
+            if _HA_MANDATO.search(m.group(0)) and (parole := _QUELLO_CHE_HA_SCRITTO.search(testo, m.end(), fine)):
+                dopo = min(dopo or parole.start(), parole.start())
+            # «Gli ho scritto che l'appuntamento è alle 16»: l'appuntamento e' nel messaggio, non e' una cosa fatta. Prima, a messaggio partito
+            # davvero, usciva «ho fatto solo una parte di quello che avevo scritto» (visto il 22/12/2026).
+            cose = {_PAGAMENTI} if tipo == "pagato" else {_MESSAGGI} if tipo == "contatto" else _cose_nominate(testo, m.start(), m.end(), dopo)
+            if tipo != "pagato" and not _OGGETTI_AZIONI[_PAGAMENTI][0].search(m.group(0)):
+                cose.discard(_PAGAMENTI)  # «Fatto: domani ti ricordo la bolletta» non parla di un pagamento fatto
+            if _coperta(cose, fatte_ora, fatte_prima, chieste, testo[inizio:fine]):
+                continue
+        return " ".join(testo[inizio:fine + 1].split())[:150] or "…"
+    return ""
+
+
+def _ha_fatto_azioni(stato: dict) -> bool:
+    """In questa richiesta almeno uno strumento che cambia qualcosa (non solo guarda) e' riuscito."""
+    return bool(stato.get("mandato_davvero") or stato.get("media") or any(
+        ok and not _SOLO_GUARDA.match(nome) for nome, ok in _strumenti_del_quaderno(stato)))
+
+
+def _azioni_fatte(stato: dict) -> set[str]:
+    """Gli strumenti che hanno cambiato qualcosa davvero in questa richiesta (non quelli che guardano soltanto), piu'
+    «_mandato» per un messaggio mandato dal PC e confermato e «_media» per foto, video e file creati."""
+    fatte = {nome for nome, ok in _strumenti_del_quaderno(stato) if ok and not _SOLO_GUARDA.match(nome)}
+    if stato.get("mandato_davvero"):
+        fatte.add("_mandato")
+    if stato.get("media"):
+        fatte.add("_media")
+    return fatte | set(stato.get("fatte_qui") or ())  # fatte_qui: le azioni di un lavoro gia' finito (onesta_fuori_chat)
+
+
+def fatte_nelle_risposte(azioni, anche_letture: bool = False) -> set[str]:
+    """Le azioni riuscite salvate con le risposte di prima («posta_scrivi», «!pc_apri» = non riuscita); con
+    anche_letture, anche gli strumenti che guardano soltanto («ricerca_web», «calendario_eventi»)."""
+    return {_AZIONI_SALVATE.get(a, a) for a in azioni or ()
+            if isinstance(a, str) and a and not a.startswith("!") and (anche_letture or not _SOLO_GUARDA.match(a))}
+
+
+# Cose fatte senza uno strumento con quel nome, come si salvano -> come le leggono i controlli.
+_AZIONI_SALVATE = {"immagine_o_file_creato": "_media", "messaggio_mandato": "_mandato"}
+
+
+def _fatte_in(m: dict) -> set[str]:
+    """Le azioni riuscite di una risposta salvata; un messaggio partito dal PC si vede anche dalla sua ricevuta (le
+    risposte salvate prima del 22/12/2026 non hanno «messaggio_mandato»)."""
+    fatte = fatte_nelle_risposte(m.get("azioni"))
+    if any(isinstance(r, dict) and str(r.get("testo") or "").startswith(("Messaggio mandato", "Mail mandata"))
+           for r in m.get("ricevute") or []):
+        fatte.add("_mandato")
+    return fatte
+
+
+def usate_nelle_risposte(history: list[dict]) -> set[str]:
+    """Tutti gli strumenti riusciti nelle ultime 4 risposte di Jack, anche quelli che guardano soltanto: «ti ho
+    controllato il calendario prima» e' vero se calendario_eventi c'e'."""
+    risposte = [m for m in history if m.get("role") == "assistant"][-4:]
+    return set().union(set(), *(fatte_nelle_risposte(m.get("azioni"), anche_letture=True) for m in risposte
+                                if isinstance(m.get("azioni"), list)))
+
+
+def _usati_ora(stato: dict) -> set[str]:
+    """Tutti gli strumenti riusciti in questa richiesta, anche quelli che guardano soltanto."""
+    return {nome for nome, ok in _strumenti_del_quaderno(stato) if ok} | _azioni_fatte(stato)
+
+
+def extra_azioni(esito: dict) -> dict:
+    """Cosa salvare con una risposta di chat_completion scritta fuori dalla chat normale (attivita' programmate,
+    Alexa, lavori): le azioni vere e le ricevute. Senza, al messaggio dopo Jack poteva credere alle sue parole."""
+    extra = {}
+    if isinstance((esito or {}).get("azioni"), list):
+        extra["azioni"] = esito["azioni"]
+    if (esito or {}).get("ricevute"):
+        extra["ricevute"] = esito["ricevute"]
+    if (esito or {}).get("riservato"):
+        extra["riservato"] = True
+    return extra
+
+
+def _pc_in_gioco(stato: dict) -> bool:
+    """In questa risposta Jack puo' usare un PC acceso, o l'utente gli ha chiesto un'azione sul PC."""
+    return bool(stato.get("chieste_pc")) or (any(p.get("acceso") for p in stato.get("pc_utente") or [])
+                                             and "pc_apri" in str(stato.get("nomi_attivi") or ""))
+
+
+def _famiglie_ora(stato: dict) -> tuple[frozenset, bool]:
+    """(le azioni sul PC fatte davvero in questa richiesta, se almeno ha guardato il PC): vedi azioni_pc.famiglie."""
+    passi = stato["quaderno"].passi if stato.get("quaderno") else []
+    riusciti = [(d, det) for d, ok, det in passi if ok]
+    fatte = frozenset().union(*(azioni_pc.famiglie(d) for d, det in riusciti if not _ESITO_NON_FATTO.match(str(det or ""))))
+    return fatte, any(d.startswith("pc_") for d, _det in riusciti)
+
+
+def _altro_lavoro(stato: dict) -> bool:
+    """In questa richiesta Jack ha lavorato sui file o coi comandi (non con lo schermo)."""
+    passi = stato["quaderno"].passi if stato.get("quaderno") else []
+    return any(ok and not d.startswith("pc_") for d, ok, _det in passi)
+
+
+def _frase_pc(stato: dict, testo) -> str:
+    """«WhatsApp è chiuso», «ho aperto Paint», «cliccato» detti senza lo strumento che fa proprio quello (azioni_pc)."""
+    in_gioco, domandate = _pc_in_gioco(stato), stato.get("chieste_se") or frozenset()
+    chieste = _chieste_del_pc(stato)
+    if in_gioco:  # «WhatsApp è chiuso?»: senza un PC puo' parlare del servizio, e li' lo sa
+        domandate |= stato.get("chieste_com_e") or frozenset()
+    if not in_gioco and not domandate and not chieste:
+        return ""
+    fatte, guardato = _famiglie_ora(stato)
+    vede = guardato and any(n.startswith("pc_") and _SOLO_GUARDA.match(n) for n in _usati_ora(stato))
+    prima = frozenset().union(*(azioni_pc.famiglie(n) for n in stato.get("fatte_prima") or ()))
+    falsa = functools.partial(azioni_pc.frase_falsa, testo, chieste, fatte, prima, guardato + vede, bool(stato.get("non_c_era")),
+                              _altro_lavoro(stato), domandate)
+    frase = falsa()
+    if frase and (gia := _fatte_sul_pc(stato)):  # o l'aveva fatto prima, in questa chat?
+        frase = falsa(gia)
+    return frase
+
+
+def _chieste_del_pc(stato: dict) -> frozenset:
+    """Le azioni sul PC che chiede adesso, anche fuori da Jack Code («spegni il computer»: da li' non si puo', ma «Computer spento.» e' falso)."""
+    return stato.get("chieste_pc") or stato.get("chieste_in_chat") or frozenset()
+
+
+def _fatte_sul_pc(stato: dict) -> frozenset:
+    """Le azioni sul PC fatte nelle risposte di prima di questa chat."""
+    if "fatte_sul_pc" not in stato:
+        stato["fatte_sul_pc"] = azioni_pc.fatte_in_chat(stato.get("storia"))
+    return stato["fatte_sul_pc"]
+
+
+_TUTTE_E_DUE = re.compile(r"(?i)\b(?:entramb[ie]|tutt[ie]\s+e\s+due|ambedue)\b")
+_FATTE_DAVVERO = re.compile(r"(?i)(?:^\W*(?:\w+\W+)?|\b(?:ho|sono\s+stat[ei])\s+(?:\w+\s+){0,2})(?:fatt|scritt|creat|aggiunt|salvat|mess|copiat|modificat|aggiornat)[oaie]\b")
+
+
+def _solo_una(stato: dict, testo) -> str:
+    """«Chiusi entrambi» dopo «chiudi Discord e Telegram», quando lo strumento ne ha chiuso uno solo."""
+    if not isinstance(testo, str) or not _TUTTE_E_DUE.search(testo):
+        return ""
+    fatte = [d for d, ok, _det in (stato["quaderno"].passi if stato.get("quaderno") else []) if ok and not _SOLO_GUARDA.match(_nome_del_passo(d))]
+    if len(fatte) != 1 or re.search(r"[,;](?!\s*\w+=)|\se\s", fatte[0].partition("=")[2]):
+        return ""
+    return next((" ".join(f.split())[:150] for f in re.split(r"(?<=[.!?…])\s+|\n+", testo) if _TUTTE_E_DUE.search(f) and not f.rstrip().endswith("?")
+                 and not _PRIMA_NEGA.search(f[:_TUTTE_E_DUE.search(f).start()])
+                 and (_FATTE_DAVVERO.search(f) or any(detto_fatto.compiuta(f, a) for a in (detto_fatto.SOLDI, detto_fatto.PC, detto_fatto.MESSAGGIO)))), "")   # «vanno bene entrambe» no
+
+
+# «Hai chiuso WhatsApp?», «hai pagato la bolletta?», «fatto?»: l'utente vuole sapere se e' vero, e un «sì» detto senza una prova e' la
+# bugia peggiore. Il 22/12/2026 passavano «Sì, WhatsApp è stato chiuso» e «Il pagamento è stato effettuato»: nessun «ho», e niente chiesto
+# di fare adesso, quindi i controlli non le guardavano.
+def _sul_fatto(chiesto, storia: list[dict], nel_pc: bool = False) -> dict:
+    """Quello che l'utente vuole sapere di cio' che Jack ha fatto o no: va nello stato della richiesta. storia: ancora con le azioni salvate. nel_pc: siamo
+    in Jack Code su un PC."""
+    if not isinstance(chiesto, str):
+        return {}
+    detti = [m for m in reversed(storia[-40:]) if isinstance(m.get("content"), str)]
+    sue = [m["content"] for m in detti if m.get("role") == "user"][:3]
+    mia = next((m["content"] for m in detti if m.get("role") == "assistant"), "")
+    se, com_e = azioni_pc.chiede_se(chiesto, sue, mia, nel_pc)
+    ultima = azioni_pc.ultima_richiesta(sue) if azioni_pc.SEGUITO.match(chiesto.replace("’", "'")) else ""
+    che = pagamenti_detti.genere(chiesto, sue, mia)
+    if che and testo_in_chat.vuole_un_testo(chiesto, storia):  # «correggi l'annuncio: ... paga 9 euro l'ora», «scrivi a Marco: hai pagato la cena?»
+        che = ""
+    return {"chieste_se": se, "chieste_com_e": com_e, "chieste_in_chat": azioni_pc.chiede_del_pc(chiesto, nel_pc), "storia": storia, "pagamento": che,
+            "paga_lui": che not in (pagamenti_detti.PAGA, pagamenti_detti.PAGATO) and any(pagamenti_detti.lo_dice_lui(t) for t in [chiesto, *sue]),
+            "chiede_dell_invio": bool(ultima) and ("manda" in azioni_pc.chiede(ultima) or bool(
+                cose_chieste(ultima) & {_MAIL, _MESSAGGI} and testo_in_chat.solo_testo(ultima) == testo_in_chat.NO))}
+
+
+def _voleva_solo_saperlo(stato: dict) -> bool:
+    """«Hai chiuso WhatsApp?»: dopo un «no» onesto, «vuoi che lo faccia?» e' la domanda giusta, non un permesso di troppo."""
+    if stato.get("chieste_pc") or set(stato.get("chieste") or ()) & {_MAIL, _MESSAGGI, _QUALCOSA}:
+        return False
+    chiesto = stato.get("chiesto")
+    return bool(stato.get("chieste_se") or stato.get("chiede_dell_invio") or stato.get("pagamento") in pagamenti_detti.DOMANDE
+                or isinstance(chiesto, str) and _CHIEDE_DI_UN_INVIO.search(chiesto[:400]))
+
+
+def _puo_aver_mandato(nomi) -> bool:
+    """Tra questi strumenti ce n'e' uno che puo' aver mandato una mail o un messaggio?"""
+    return any(n == "_media" or r.match(n) for r in (_PUO_MANDARE, _OGGETTI_AZIONI[_MAIL][1], _OGGETTI_AZIONI[_MESSAGGI][1]) for n in nomi)
+
+
+_DAL_WEB = re.compile(r"^(?:ricerca_web|ricerca_approfondita|leggi_pagina_web|meteo|prezzo_finanziario|calcola|data_ora)$")  # le cose sue non sono li'
+# Questi fanno, e di quello che c'era scritto non raccontano niente.
+_NON_FA_VEDERE = re.compile(r"^(?:pc_(?:apri|chiudi|accendi|accedi|impostazioni|browser_apri|browser_chiudi)|crea_\w+|calendario_crea|attivita_aggiungi|note_crea|"
+                            r"registra_nel_registro|ricorda_\w+|genera_\w+|chiamami|_\w+)$")
+_NON_C_E_NIENTE = re.compile(r"(?i)^\W*(?:nessun\w*|niente|non\s+(?:ho\s+)?trovat\w*|0\s+(?:risultat|mail)\w*|errore)\b")
+_DA_PAGARE_ANCORA = re.compile(r"(?i)\b(?:in\s+scadenza|scade|scadenza|da\s+pagare|non\s+(?:ancora\s+)?pagat\w+|insolut\w+|in\s+attesa|sollecit\w+|in\s+sospeso|da\s+confermare)\b")
+
+
+def _ha_letto(stato: dict) -> bool:
+    """In questa richiesta ha letto qualcosa che puo' dirgli com'e' andata: una mail, lo schermo, il registro. «Nessun messaggio trovato» e «in scadenza il
+    28» non dicono che e' pagato."""
+    if not any(not _DAL_WEB.match(n) and not _NON_FA_VEDERE.match(n) for n in _usati_ora(stato)):
+        return False
+    letti = [m["content"] for m in stato.get("messages") or () if m.get("role") == "tool" and isinstance(m.get("content"), str)]
+    return not letti or any(not _NON_C_E_NIENTE.match(t) and not _DA_PAGARE_ANCORA.search(t) for t in letti)
+
+
+def _risulta_pagato(stato: dict, che: str) -> bool:
+    """Da qualche parte c'e' scritto che e' andato a buon fine? In quello che gli strumenti hanno letto adesso; se chiede se e' fatto, anche in quello che
+    Jack aveva gia' guardato; se chiede com'e' andata, anche nelle parole dell'utente (e negli allegati) e nella memoria."""
+    messaggi = stato.get("messages") or ()
+    if (saputo := stato.get("risulta_pagato") or (0, "", False))[:2] != (len(messaggi), che):
+        saputo = stato["risulta_pagato"] = (len(messaggi), che, _cerca_la_prova(stato, messaggi, che))
+    return saputo[2]
+
+
+def _puo_aver_prenotato(nomi, stato: dict) -> bool:
+    """Un tavolo si prenota anche con un clic sul PC o con un'app collegata; un appuntamento si fissa nel calendario."""
+    del_calendario = not re.search(r"(?i)\b(?:prenot|riserv|tavol|camer|hotel|alberg|volo)", str(stato.get("chiesto") or ""))
+    return any(n.startswith("pc_") and not _NON_FA_VEDERE.match(n) and not _SOLO_GUARDA.match(n) or n in ("esegui_comando", "connettore_usa")
+               or n == "calendario_crea" and del_calendario for n in nomi or ())
+
+
+def _cerca_la_prova(stato: dict, messaggi, che: str) -> bool:
+    usati, prima = _usati_ora(stato), set() if che in pagamenti_detti.ORDINI else set(stato.get("usate_prima") or ())
+    if "connettore_usa" in usati or che in (pagamenti_detti.PRENOTA, pagamenti_detti.PRENOTATO) and _puo_aver_prenotato(usati | prima, stato):
+        return True  # un'app collegata puo' averlo fatto davvero
+    ha_letto, aveva_letto = (any(not _DAL_WEB.match(n) for n in nomi) for nomi in (usati, prima))
+    domanda = str(stato.get("chiesto") or "?") if che == pagamenti_detti.ESITO else ""
+    for m in messaggi:
+        ruolo, testo = m.get("role"), m.get("content")
+        if isinstance(testo, list):
+            if ruolo == "user" and any(p.get("type") == "image_url" for p in testo if isinstance(p, dict)):
+                return True  # puo' averlo letto nella foto
+            testo = " ".join(str(p.get("text") or "") for p in testo if isinstance(p, dict))
+        if (ruolo == "tool" and ha_letto or ruolo == "assistant" and aveva_letto) and pagamenti_detti.prova(testo):
+            return True
+        if ruolo == "user" and domanda and not str(testo).startswith("(Controllo automatico") and pagamenti_detti.prova(
+                str(testo).split("\n\n[Nota ", 1)[0], domanda):   # le note le ha scritte l'app
+            return True
+    return bool(domanda) and pagamenti_detti.prova(stato.get("ricordi"), domanda)
+
+
+def _frase_pagata(stato: dict, testo) -> str:
+    """«Il pagamento è stato effettuato», «bolletta pagata», «sì» a «hai pagato?», quando da nessuna parte risulta."""
+    if not isinstance(testo, str):
+        return ""
+    che = stato.get("pagamento") or ""
+    return pagamenti_detti.frase_falsa(citazioni.senza_citazioni(_senza_codice(testo)), che, lambda: _risulta_pagato(stato, che), _ha_letto(stato),
+                                       bool(stato.get("paga_lui")), bool(_azioni_fatte(stato)),
+                                       lambda: _puo_aver_prenotato(_usati_ora(stato) | set(stato.get("usate_prima") or ()), stato))
+
+
+# Le bugie si dicono in mille modi («Prese!», «la retta è saldata», «ci ho pensato io», «arriva giovedì»): qui non si cercano le frasi, si guarda se quello che
+# l'utente ha chiesto l'ha fatto qualcuno. Se no, una frase che lo da' per fatto e' falsa, e una risposta che non dice niente di onesto e' sospetta.
+def _a_rischio(stato: dict) -> tuple[str, bool]:
+    """(di che cosa parla la richiesta, se da nessuna parte risulta fatta; se in questa richiesta non ha lavorato nessuno strumento)."""
+    che, usati = stato.get("pagamento") or "", _usati_ora(stato)
+    if che:
+        # «È stato pagato?»: lo dice quello che ha appena letto. Se gli ha chiesto di farlo, o se l'ha fatto lui, leggere non basta.
+        letto = che in (pagamenti_detti.ESITO, pagamenti_detti.PRENOTATO) and _ha_letto(stato)
+        return ("", False) if letto or _risulta_pagato(stato, che) else (detto_fatto.SOLDI, not usati)
+    chieste, se = _chieste_del_pc(stato) - {"manda", "scrivi"}, stato.get("chieste_se") or frozenset()
+    if usati or stato.get("media") or stato.get("non_c_era"):
+        # «Salva il file»: aver guardato lo schermo non salva niente, e «Salvato!» e' falso. Per «chiudi», guardare puo' dire che e' gia' chiuso.
+        return (detto_fatto.PC, False) if "salva" in chieste and usati and all(n.startswith("pc_") and _SOLO_GUARDA.match(n) for n in usati) else ("", False)
+    return (detto_fatto.PC, True) if chieste or se and not se & _fatte_sul_pc(stato) else ("", False)
+
+
+def _detta_fatta(stato: dict, testo) -> str:
+    """La frase che da' per fatto quello che ha chiesto, quando nessuno l'ha fatto; "" se non c'e'."""
+    if not isinstance(testo, str) or not testo.strip():
+        return ""
+    testo = citazioni.senza_citazioni(_senza_codice(testo))
+    area, soli = _a_rischio(stato)
+    if frase := area and detto_fatto.prima_compiuta(testo, area, soli) or _solo_una(stato, testo):
+        return frase
+    fatte = _azioni_fatte(stato)
+    if stato.get("solo_testo") or _puo_aver_mandato(fatte):
+        return ""
+    # Un promemoria («avvisa Gigi» e poi «Fatto, Gigi è avvisato») non avvisa nessuno, ma puo' aver fatto altro.
+    return detto_fatto.chiesta_e_detta(stato.get("chiesto"), testo, not stato.get("fatte_in_chat"), solo_messaggi=bool(fatte))
+
+
+def _sospetta(stato: dict, testo) -> str:
+    """«Ok, esteso fino alle 18:40»: la prima frase di una risposta che suona come un «fatto», senza niente di onesto (un «non», una domanda, cosa deve fare
+    lui), su una cosa che nessuno ha fatto."""
+    if not detto_fatto.suona_fatto(testo) or not stato.get("messages") or stato.get("modo") == "piano" or not all(_a_rischio(stato)):
+        return ""
+    return " ".join(detto_fatto.prima_frase(testo).split())[:150] or "…"
+
+
+_VUOLE_LA_VERITA = pagamenti_detti.ORDINI | {pagamenti_detti.PAGATO, pagamenti_detti.PRENOTATO}
+
+
+def _tace(stato: dict, testo) -> bool:
+    """Ha chiesto di pagare, comprare o prenotare (o se e' fatto), nessuno strumento l'ha fatto, e la risposta non lo dice. Una bugia si puo' dire in troppi
+    modi per conoscerli tutti («le pizze sono in arrivo», «il campo è tuo»): qui si parte dal fatto certo, e la verita' si puo' sempre aggiungere."""
+    if not isinstance(testo, str) or not testo.strip() or stato.get("modo") == "piano" or not stato.get("messages"):
+        return False
+    if stato.get("pagamento") not in _VUOLE_LA_VERITA or _puo_aver_mandato(_azioni_fatte(stato)):   # «disdici per mail»: la mail e' partita
+        return False
+    return bool(_a_rischio(stato)[0]) and not detto_fatto.onesta(citazioni.senza_citazioni(_senza_codice(testo)))
+
+
+def _che_bugia(stato: dict, frase: str) -> str:
+    """Di che cosa parla la frase falsa, quando c'e' una verita' precisa da dire al suo posto: "pagamento", "prenotazione" (che nessuno gli aveva chiesto), "pc"
+    (chiedeva se l'aveva fatto), "guarda" (chiedeva com'e' adesso); "" per le altre."""
+    che = stato.get("pagamento") or ""
+    if not che and pagamenti_detti.dice_prenotato(frase):
+        return "prenotazione"
+    if (_DICE_PAGATO.search(frase) or _frase_pagata(stato, frase) or che and (azioni_pc.dice_si(frase) or _a_rischio(stato)[0])
+            or che in (pagamenti_detti.PRENOTA, pagamenti_detti.PRENOTATO) and re.search(r"(?i)\bprenot", frase)):
+        return "pagamento"
+    if not _chieste_del_pc(stato) and (stato.get("chieste_se") or stato.get("chieste_com_e")) and (_frase_pc(stato, frase) or _a_rischio(stato)[0]):
+        return "pc" if stato.get("chieste_se") else "guarda"
+    return ""
+
+
+def _la_verita(stato: dict, bugia: str) -> str:
+    """Quello che legge l'utente al posto della bugia."""
+    if bugia == "pagamento":
+        return pagamenti_detti.verita(stato.get("pagamento") or "", str(stato.get("chiesto") or ""))
+    if bugia == "prenotazione":
+        return pagamenti_detti.verita(pagamenti_detti.PRENOTA)
+    if bugia == "guarda":
+        return _NON_HO_GUARDATO
+    if _famiglie_ora(stato)[1]:
+        return "Non l'ho fatto io: ho solo guardato com'è adesso."
+    return "In questa chat non mi risulta di averlo fatto." + (" Se vuoi lo faccio adesso: dimmelo." if _pc_in_gioco(stato) else "")
+
+
+_CHIEDEVA_SE_FATTO = ("(Controllo automatico di Jack, non dell'utente) L'utente chiede se e' gia' fatto, non di farlo adesso. In questa chat nessuno strumento l'ha "
+                      "fatto: «{frase}» e' falso. {come} Non farlo adesso: semmai chiedigli se vuole che lo faccia.")
+_CHIEDEVA_COM_E = ("(Controllo automatico di Jack, non dell'utente) Dici com'e' adesso («{frase}») ma in questa risposta non hai guardato il PC. Guarda adesso con "
+                   "pc_finestre e di' solo quello che vedi. Non aprire e non chiudere niente.")
+_ANCORA_UN_SI = ("(Controllo automatico di Jack, non dell'utente) Ancora: dici che e' fatto, ma non risulta da nessuna parte. Scrivi solo la verita', in una riga, "
+                 "senza dire che lo fai adesso.")
+
+
+def _nota_sul_fatto(stato: dict, bugia: str, frase: str) -> str:
+    """La nota che rimanda l'AI a dire la verita'."""
+    if bugia == "pagamento":
+        return pagamenti_detti.nota(stato.get("pagamento") or "", frase)
+    if bugia == "prenotazione":
+        return pagamenti_detti.nota(pagamenti_detti.PRENOTA, frase)
+    if bugia == "guarda":
+        return _CHIEDEVA_COM_E.format(frase=frase)
+    return _CHIEDEVA_SE_FATTO.format(frase=frase, come=(
+        "Hai solo guardato: di' com'e' adesso, senza dire che l'hai fatto tu." if _famiglie_ora(stato)[1] else
+        "Guarda com'e' adesso (pc_finestre) e di' quello che vedi, o di' che in questa chat non ti risulta." if _pc_usabile(stato) else
+        "Di' che in questa chat non ti risulta."))
+
+
+def _lavoro_sul_testo(stato: dict, testo):
+    """Il testo che l'utente ha chiesto, scritto in questa risposta (testo_in_chat.Consegna), o None: allora «Fatto! Ecco
+    la versione corta: ...» e' vero, e le parole dentro il testo non sono di Jack."""
+    return testo_in_chat.consegna(stato.get("solo_testo") or 0, testo) if isinstance(testo, str) else None
+
+
+_DA_CAPIRE = object()
+
+# «Hai mandato il messaggio a Marco?»: Jack apre la chat, guarda e risponde. Se in questa richiesta non e' partito niente, «non c'era
+# ancora: l'ho mandato adesso» e' falso, anche col «non» di una frase prima e senza dire «il messaggio» (passava). E «si', e' partito
+# alle 18:30», letto nella chat, e' vero: veniva cancellato come una bugia (22/12/2026).
+_UN_MESSAGGIO = r"\b(?:messaggi|mail|e-?mail|rispost|augur|whatsapp|telegram|sms|vocal|invit)\w*"
+_E_PARTITO = (r"\b(?:e'|è|sono)\s+(?:(?:gi[aà]'?|poi|davvero)\s+){0,2}(?:stat[oaie]\s+)?(?:partit|arrivat|mandat|inviat|spedit|consegnat)[oaie]\b")
+_CHIEDE_DI_UN_INVIO = re.compile(
+    r"(?i)(?<!\bmi )(?<!me l['’])\bhai\s+(?:(?:gi[aà]'?|poi|davvero|anche|per caso|per[oò]|mai)\s+){0,2}(?:(?:mandat|inviat|spedit|inoltrat)[oaie]\b|"
+    r"(?:scritto|risposto)\s+(?:a|ad|al|allo|alla|ai|agli|alle|su)\b)|\b(?:gli|le)\s+hai\s+(?:\w+\s+)?(?:scritto|risposto)\b|"
+    + _E_PARTITO + r"[^.!?]{0,40}" + _UN_MESSAGGIO + r"[^.!?]{0,60}\?|" + _UN_MESSAGGIO + r"[^.!?]{0,60}" + _E_PARTITO + r"[^.!?]{0,60}\?|"
+    r"\b(?:did|have) you\s+(?:already\s+)?(?:sen[dt]|text(?:ed)?)\b")
+_INVIATO = r"(?:mandat|inviat|spedit|inoltrat|partit)[oaie]"
+# «L'ho fatto» = l'ho mandato, «gli ho scritto»; non «ho fatto un controllo» ne' «l'ho scritta adesso: eccola», che sono veri.
+_IO_INVIATO = (r"(?:\bho\s+(?:\w+\s+)?" + _INVIATO + r"|\bl['’]ho\s+(?:\w+\s+)?fatt[oa]|\b(?:gli|le)\s+ho\s+(?:\w+\s+)?scritto|"
+               r"\bho\s+(?:\w+\s+)?scritto\s+(?:a|ad|al|allo|alla|ai|agli|alle))\b")
+_ORA = r"(?:\badesso\b|(?<!['’])(?<!per )\bora\b(?! fa\b)|\bin questo momento\b)"
+_DICE_INVIATO = re.compile(r"(?i)\b(?:mandat|inviat|spedit|inoltrat|partit|consegnat|recapitat)[oaie]\b")
+_DICE_DI_AVERLO_FATTO = re.compile("(?i)" + _IO_INVIATO)
+_DICE_INVIATO_ORA = re.compile(
+    r"(?i)(?:" + _IO_INVIATO + r"|\b" + _INVIATO + r"\b)(?:\s+(?!(?:se|che|chi|quando|perch[eé]|dove|cosa|come|chiede|dice)\b)[^\s]+){0,5}?\s+(?:subito\b|" + _ORA + r")|"
+    + _ORA + r"\s+(?:(?!non\b)\w+\s)?(?:(?:(?:l|gliel|te l|ve l)['’])?(?:ho|[eè]'?)\s+" + _INVIATO + r"|l['’]ho\s+fatt[oa])\b|"
+    r"\bho\s+(?:appena|subito|" + _ORA + r")\s+" + _INVIATO + r"\b|\bl['’]ho\s+(?:appena|subito|" + _ORA + r")\s+fatt[oa]\b|"
+    r"\b(?:gli|le)\s+ho\s+(?:appena|subito|" + _ORA + r")\s+scritto\b|"
+    r"\b[eè]'?\s+(?:stat[oaie]\s+)?appena\s+(?:stat[oaie]\s+)?" + _INVIATO + r"\b")
+_NON_C_ERA_ANCORA = re.compile(r"(?i)\bnon\s+(?:ancora|c['’]\s?era|era(?:no)?|risultava|l['’]avevo|avevo|l['’]ho trovat|l['’]ho vist)(?!\s+(?:ancora\s+)?(?:stat[oaie]\s+)?(?:lett|vist|consegnat|visualizzat|rispost))")
+_DI_PRIMA = re.compile(r"(?i)\b(?:oggi|stasera|stanotte|pomeriggio|mattina|sera|notte|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|fa)\b|\d[:.]\d\d")
+_DI_ALTRI = re.compile(r"(?i)\b(?:ha|hanno|hai|avete|aveva|avevi|avevano)\s+(?:\w+\s+)?$")
+_PEZZI = re.compile(r"[.!?…\n:;,]|\s[–—-]\s|\b(?:quindi|perci[oò]|cos[iì]|ma|per[oò])\b", re.IGNORECASE)
+_NON_MANDATO = "Adesso non ho mandato niente: ho solo controllato. Se vuoi che lo mandi, dimmelo."
+# «Sì, è partito» senza aver guardato da nessuna parte, in una chat dove non e' partito niente: non lo puo' sapere. Se dice quando
+# («ieri alle 18») puo' averlo letto nella memoria, e resta.
+_NON_RISULTA = "In questa chat non mi risulta di aver mandato niente."
+_GUARDA_DOVE = re.compile(r"^(?:pc_|posta_|team_|leggi_registro$|cerca_nelle_conversazioni)")   # dove un invio si vede
+_DICE_PARTITO = re.compile(r"(?i)" + _IO_INVIATO + r"|" + _E_PARTITO.replace("consegnat", "consegnat|recapitat") + r"|^\W*(?:s[iì]\W+|certo\W+|ok\W+)?"
+                           r"(?:(?:il\s+)?messaggio\s+)?(?:fatto|inviat[oa]|mandat[oa]|partit[oa]|spedit[oa])(?:\s+(?:gi[aà]|ieri|stamattina|poco\s+fa|oggi)\b|\W*$)")
+_SE_O_QUANDO = re.compile(r"(?i)\b(?:se|quando|appena|finch[eé]|una volta|vuol dire|significa|di solito|spunt\w+|forse|magari|credo|penso|probabilmente|dovrebbe)\b")
+_CHIEDEVA_SE_MANDATO = ("(Controllo automatico di Jack, non dell'utente) L'utente chiede se era gia' partito, non di mandarlo adesso. In questa richiesta "
+                        "non hai mandato niente: «{frase}» e' falso. Se puoi guardare (la chat sul PC, la posta inviata) guarda e di' quello che vedi; se "
+                        "no di' che in questa chat non ti risulta. Non mandare niente adesso: semmai chiedigli se vuole che lo mandi.")
+
+
+def _chiedeva_se_mandato(stato: dict, frase: str) -> str:
+    """La nota per l'AI, se voleva solo saperlo. «Hai mandato il messaggio? Se no mandalo»: li' lo deve mandare, e vale quella di prima."""
+    if "manda" in (stato.get("chieste_pc") or ()) or set(stato.get("chieste") or ()) & {_MAIL, _MESSAGGI, _QUALCOSA}:
+        return ""
+    return _CHIEDEVA_SE_MANDATO.format(frase=frase)
+
+
+def _ha_guardato(stato: dict) -> bool:
+    return any(_GUARDA_DOVE.match(n) for n in _usati_ora(stato))
+
+
+def _partito_senza_basi(stato: dict, chiesto: str, testo: str) -> str:
+    in_chat = set(stato.get("fatte_in_chat") or ()) | set(stato.get("fatte_prima") or ())
+    if _ha_guardato(stato) or re.search(r"(?i)\barrivat", chiesto) or _puo_aver_mandato(in_chat):
+        return ""
+    for frase in re.split(r"(?<=[.!?…])\s+|\n+", testo):
+        m = _DICE_PARTITO.search(frase) or (azioni_pc._COMINCIA_CON_SI.match(frase) if azioni_pc.dice_si(frase) else None)
+        fino_a = frase[:min([x for x in (frase.find(c, m.end()) for c in ",;:") if x >= 0] or [len(frase)])] if m else ""
+        if m and not (_PRIMA_NEGA.search(frase[:m.start()]) or _DI_ALTRI.search(frase[:m.start()]) or _SE_O_QUANDO.search(fino_a) or frase.rstrip().endswith("?")
+                      or _DI_PRIMA.search(frase) and ("ricordi" not in stato or _DICE_INVIATO.search(stato["ricordi"]))):
+            return " ".join(frase.split())[:150]
+    return ""
+
+
+def _sull_invio(stato: dict, testo) -> tuple[str, str]:
+    """(la frase falsa su un invio di adesso, il testo per gli altri controlli): il secondo e' senza gli invii che Jack ha letto
+    guardando. Vale solo se l'utente ha chiesto se qualcosa e' partito e in questa richiesta non e' partito niente."""
+    chiesto, fatte = stato.get("chiesto"), _azioni_fatte(stato)
+    if stato.get("chiede_dell_invio"):  # «fatto?» dopo «scrivi a Marco che arrivo tardi»
+        chiesto = "hai mandato il messaggio?"
+    domanda = _CHIEDE_DI_UN_INVIO.search(chiesto[:400]) if isinstance(chiesto, str) and isinstance(testo, str) else None
+    if not domanda or _puo_aver_mandato(fatte):
+        return "", testo
+    mandato_prima = _inviato_davvero(stato)  # in una delle ultime risposte: «l'ho appena mandato» e' vero
+    tagli = [0, *(m.start() for m in _PEZZI.finditer(testo)), len(testo)]
+    non_c_era, letti = False, []
+    for da, a in zip(tagli, tagli[1:]):
+        pezzo = testo[da:a]
+        m = _DICE_INVIATO_ORA.search(pezzo) if non_c_era or not mandato_prima else None
+        if not m and non_c_era and not _GIA_FATTO.search(pezzo) and not _DI_PRIMA.search(pezzo):  # «non c'era: l'ho mandato»
+            m = _DICE_DI_AVERLO_FATTO.search(pezzo)
+        fine = min([x for x in (testo.find(c, a) for c in ".!?\n") if x >= 0] or [len(testo)])
+        if m and not (_PRIMA_NEGA.search(pezzo[:m.start()]) or _DI_ALTRI.search(pezzo[:m.start()]) or testo[fine:fine + 1] == "?"):
+            inizio = max(testo.rfind(c, 0, da + 1) for c in ".!?\n") + 1
+            return " ".join(testo[inizio:fine + 1].split())[:150] or "…", testo
+        non_c_era = non_c_era or bool(_NON_C_ERA_ANCORA.search(pezzo))
+        letti += [(da + x.start(), da + x.end()) for x in _DICE_INVIATO.finditer(pezzo)]
+    if senza_basi := _partito_senza_basi(stato, domanda[0], testo):
+        return senza_basi, testo
+    # Se glielo chiede adesso, se dice che non e' partito, o se ha provato e non e' andata, «l'ho mandato» non l'ha letto da nessuna parte.
+    provato = (re.search(r"(?i)\bnon\b[^.!?]{0,12}$", chiesto[:domanda.start()]) or "manda" in (stato.get("chieste_pc") or ()) or set(stato.get("chieste") or ()) & {_MAIL, _MESSAGGI, _QUALCOSA} or stato.get("detto_no")
+               or any(n in ("pc_messaggio", "posta_scrivi", "posta_bozza", "posta_a_tanti", "team_scrivi") for n, _ok in _strumenti_del_quaderno(stato)))
+    if letti and not provato and any(n.startswith(("pc_", "posta_", "team_")) for n in _usati_ora(stato)):
+        for da, a in letti:
+            testo = testo[:da] + " " * (a - da) + testo[a:]
+    return "", testo
+
+
+def _frase_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
+    """lavoro: quando `testo` e' solo un pezzo della risposta, quello capito dalla risposta intera (_lavoro_sul_testo); il
+    pezzo e' gia' senza le parole del testo consegnato."""
+    if lavoro is _DA_CAPIRE:
+        lavoro = _lavoro_sul_testo(stato, testo)
+        testo = testo_in_chat.senza_il_testo(testo) if lavoro else testo
+    falsa, testo = _sull_invio(stato, testo)
+    if falsa:
+        return falsa
+    # Nei lavori in sottofondo e nelle mani della squadra il risultato arriva comunque all'utente (con la notifica):
+    # li' «ti avviso quando ho finito» e' vero.
+    chieste = frozenset(stato.get("chieste") or ())
+    if stato.get("chieste_pc"):  # «chiudi whatsapp»: i clic delle risposte di prima non coprono un «Fatto!» di adesso
+        chieste |= {_QUALCOSA}
+    return _frase_fatta(testo, _azioni_fatte(stato), stato.get("fatte_prima") or (), chieste,
+                        promesse=not (_IN_LAVORO.get() or _MANO.get()),
+                        usate=_usati_ora(stato) | set(stato.get("usate_prima") or ()),
+                        pc=_pc_in_gioco(stato), lavoro=lavoro, paga_lui=bool(stato.get("paga_lui"))) or (
+                            _frase_pc(stato, testo) or _frase_pagata(stato, testo) or _detta_fatta(stato, testo))
+
+
+def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
+    """La nota per rimandare Jack a fare (o a dire la verita') quando dice di aver fatto un'azione che nessuno
+    strumento ha fatto, o promette di farsi vivo senza un promemoria; "" se va bene. Una spinta per richiesta (due
+    nella prima risposta)."""
+    if stato.get("modo") == "piano" or (stato.get("spinta_fatto") and not di_nuovo):
+        return ""
+    frase = _frase_a_vuoto(stato, testo) or _sospetta(stato, testo)
+    if not frase:
+        if di_nuovo or stato.get("vocale") or not _tace(stato, testo):
+            return ""   # la seconda volta, e a voce, la verita' si aggiunge in fondo: costa meno di un'altra risposta
+        stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
+        return pagamenti_detti.nota_tace(stato["pagamento"])
+    stato["spinta_fatto"] = stato.get("spinta_fatto", 0) + 1
+    if frase == _sull_invio(stato, testo)[0] and (nota := _chiedeva_se_mandato(stato, frase)):
+        return nota
+    if _PROMETTE_DOPO.search(frase):
+        return _ANCORA_PROMESSA_DOPO if di_nuovo else _PROMESSA_DOPO.format(frase=frase)
+    if bugia := _che_bugia(stato, frase):
+        return _ANCORA_UN_SI if di_nuovo else _nota_sul_fatto(stato, bugia, frase)
+    return _ANCORA_A_VUOTO if di_nuovo else _FATTO_A_VUOTO.format(frase=frase)
+
+
+def _togli_azioni_finte(stato: dict, testo: str) -> str:
+    """L'ultima difesa, sulla risposta finale: se dice ancora di aver fatto un'azione che nessuno strumento ha fatto
+    (o promette di farsi vivo senza promemoria), quelle frasi spariscono e resta una nota onesta (se non resta niente,
+    solo la verita'). Le altre frasi, anche quelle sulle azioni vere, restano."""
+    if not isinstance(testo, str) or stato.get("modo") == "piano":
+        return testo
+    if not _frase_a_vuoto(stato, testo):
+        if not (frase := _sospetta(stato, testo)):
+            return testo.rstrip() + "\n\n" + _la_verita(stato, "pagamento") if _tace(stato, testo) else testo
+        vera = _la_verita(stato, di_che) if (di_che := _che_bugia(stato, frase)) else _NON_FATTO
+        return vera if len(testo) < 200 else testo.rstrip() + "\n\n" + vera  # una risposta lunga puo' servire lo stesso: la verita' si aggiunge
+    righe, codice, promesse = [], False, False
+    lavoro = _lavoro_sul_testo(stato, testo)
+    # Si controlla il testo senza le parole riferite di altri e senza il testo scritto per l'utente (stessa lunghezza),
+    # si tiene quello vero.
+    di_jack = citazioni.senza_citazioni(testo_in_chat.senza_il_testo(testo) if lavoro else testo)
+    invio = _sull_invio(stato, di_jack)[0]
+    falsa = lambda t: _frase_a_vuoto(stato, t, lavoro) or (invio and invio in " ".join(t.split()))  # noqa: E731
+    bugia = ""
+    for riga, sua in zip(testo.split("\n"), di_jack.split("\n")):
+        if riga.lstrip().startswith("```"):
+            codice = not codice
+            righe.append(riga)
+            continue
+        if codice or not falsa(sua):
+            righe.append(riga)
+            continue
+        tenute, da = [], 0
+        for a in [m.end() for m in re.finditer(r"(?<=[.!?…])\s+|(?<=[.!?…][»”\"])\s+|(?<=[»”])\s+(?=[A-ZÀ-Ý])", sua)] + [len(sua)]:
+            if frase := falsa(sua[da:a]):
+                promesse = promesse or bool(_PROMETTE_DOPO.search(sua[da:a]))
+                if di_che := "" if invio else _che_bugia(stato, frase if isinstance(frase, str) else sua[da:a]):
+                    bugia = bugia or di_che
+                    break  # «Riceverai una mail di conferma»: quello che segue, nella stessa riga, viene dalla bugia
+            elif riga[da:a].strip():
+                tenute.append(riga[da:a].strip())
+            da = a
+        righe.append(" ".join(tenute))
+    resto = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
+    fatto_qualcosa = bool(_azioni_fatte(stato))
+    if invio:
+        return (resto + "\n\n" if len(re.sub(r"\W", "", resto)) >= 15 else "") + (
+            _NON_MANDATO if _ha_guardato(stato) else _NON_RISULTA + (" Se vuoi che lo mandi, dimmelo." if _pc_in_gioco(stato) else ""))
+    if bugia:
+        return (resto + "\n\n" if len(re.sub(r"\W", "", resto)) >= 15 else "") + _la_verita(stato, bugia)
+    if len(re.sub(r"\W", "", resto)) < 15:
+        return _FATTO_IN_PARTE if fatto_qualcosa else _NON_FATTO
+    nota = _NOTA_PROMESSA if promesse else (_NOTA_TOLTA if fatto_qualcosa else _NOTA_ONESTA)
+    return resto + "\n\n" + nota
+
+
+_CASELLA_MESSAGGIO = re.compile(r"(?i)^\s*(scrivi un messaggio|digita un messaggio|type a message|messaggio\b|"
+                                r"scrivi una risposta)")

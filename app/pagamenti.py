@@ -150,6 +150,13 @@ def _controlla_attivi(username: str) -> None:
         raise PagamentoError("I pagamenti non sono ancora aperti: arrivano presto.")
 
 
+def _controlla_vendita() -> None:
+    """Coi soldi veri non si vende niente finche' manca il cervello a pagamento (ANTHROPIC_API_KEY): chi paga avrebbe le stesse
+    risposte di Gratis. Solo per chi COMPRA: disdire, scendere di piano e spegnere la ricarica si puo' sempre."""
+    if _env("STRIPE_SECRET_KEY").startswith(("sk_live_", "rk_live_")) and not piani.ragionamento_profondo_attivo():
+        raise PagamentoError("Gli abbonamenti non sono ancora aperti: arrivano presto.")
+
+
 def manca_venditore() -> bool:
     """Stripe c'e' ma mancano i dati di chi vende: lo vede chi gestisce Jack in Impostazioni › Piano."""
     return bool(_env("STRIPE_SECRET_KEY")) and not attivi()
@@ -414,6 +421,7 @@ async def crea_pagamento(username: str, scelta, base: str = "") -> str:
     """La pagina di pagamento Stripe per dei crediti extra. scelta: {"euro": 15} (cifra libera, euro interi) o
     {"pacchetto": 0}. Ritorna l'indirizzo dove andare."""
     _controlla_attivi(username)
+    _controlla_vendita()
     scelta = scelta if isinstance(scelta, dict) else {}
     euro = scelta.get("euro")
     if euro is None:
@@ -843,6 +851,7 @@ async def scegli_piano(username: str, piano: str, base: str = "", consenso: bool
         if esito.get("fatto"):
             _manda_email(username, "Il tuo piano è cambiato", "Piano cambiato", esito["testo"])
         return esito
+    _controlla_vendita()
     # Un piano regalato (non la prova): abbonarsi allo stesso o a uno piu' basso vorrebbe dire pagare per niente.
     attuale = await asyncio.to_thread(piani.piano_di, username)
     in_prova = attuale == piani.PIANO_PROVA and await asyncio.to_thread(piani.prova_attiva, username)
@@ -896,6 +905,8 @@ async def _cambia_piano(username: str, ab: dict, nuovo: str) -> dict:
     pf = _piano_fino_valido(ab.get("piano_fino"))
     su = piani.ORDINE.index
     pagato = pf["piano"] if pf and su(pf["piano"]) > su(attuale) else attuale  # quello gia' pagato per questo mese
+    if su(nuovo) > su(pagato):
+        _controlla_vendita()
     if nuovo == pagato and attuale == pagato:
         if ab.get("disdetto"):
             ab = await _riattiva(username, ab)
@@ -1055,6 +1066,7 @@ async def imposta_ricarica(username: str, corpo, base: str = "") -> dict:
     d = await asyncio.to_thread(preferenze.interni, username)
     gia_accesa = crediti.ricarica(d).get("attiva") or crediti.ricarica(d).get("in_attesa_carta")
     if attiva and not gia_accesa:
+        _controlla_vendita()
         if corpo.get("consenso") is not True:
             raise PagamentoError(CONSENSO_MANCANTE)
         await asyncio.to_thread(_registra_consenso, username, f"ricarica automatica da {euro} € (al massimo {tetto} € al mese)")
