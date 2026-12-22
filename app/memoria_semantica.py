@@ -28,7 +28,7 @@ import time
 
 import httpx
 
-from . import config, storage
+from . import config, quote_ai, storage
 
 MODELLO_CLOUDFLARE = "@cf/baai/bge-m3"
 SOGLIA = 0.55            # sotto, la somiglianza e' casuale (provato: argomenti diversi ~0,3, stesso tema >0,6)
@@ -70,12 +70,17 @@ async def vettori(testi: list[str], attesa: float = 20) -> list[list[float]] | N
     con un servizio non si confronta con l'altro: per questo si usa sempre il primo disponibile."""
     mancanti = [t for t in testi if _impronta(t) not in _CACHE]
     if mancanti:
+        if not quote_ai.disponibile("cloudflare", MODELLO_CLOUDFLARE):
+            return None  # quota finita: a ogni messaggio si aspettava il suo rifiuto (22/12/2026)
         grezzi = None
         try:
             if config.CLOUDFLARE_API_TOKEN and config.CLOUDFLARE_ACCOUNT_ID:
                 grezzi = await _vettori_cloudflare(mancanti, attesa)
         except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
-            print(f"[memoria] vettori non disponibili: {exc!r}", file=sys.stderr)
+            stato = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
+            if stato == 429:  # riposa come le AI: un minuto, o fino a mezzanotte (UTC) se e' finita la quota del giorno
+                quote_ai.da_errore("cloudflare", MODELLO_CLOUDFLARE, stato, exc.response.text, exc.response.headers)
+            print(f"[memoria] vettori non disponibili: {stato or repr(exc)}", file=sys.stderr)
             return None
         if not grezzi or len(grezzi) != len(mancanti):
             return None
