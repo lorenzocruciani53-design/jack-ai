@@ -93,8 +93,8 @@ from .ricevute import (  # noqa: F401
     _ESITO_RIUSCITO, _FATTO_ADESSO, _FATTO_A_VOCE, _FATTO_DA, _FATTO_DA_ATTIVO, _IDENTITA_SBAGLIATA,
     _L_HAI_FATTO_ADESSO, _MAIL_NON_RICONTROLLATA, _MANDATO_ADESSO, _MARCHI, _MAX_RICEVUTE, _MODELLI,
     _MODELLI_NOMINATI, _PROMESSA_A_VOCE, _REGISTRO_CODA, _REGISTRO_TESTA, _VoceFiltrata, _fatto_solo_adesso,
-    _filtro_voce, _identita_vera, _ora_scelta_da_jack, _registro_azioni, _si_vede, azioni_per_registro,
-    correggi_identita, ricevute_della_risposta,
+    _filtro_voce, _identita_vera, _ora_scelta_da_jack, _registro_azioni, _si_vede, _fatto_ma_interrotto,
+    azioni_per_registro, correggi_identita, ricevute_della_risposta,
 )
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -2824,7 +2824,18 @@ async def chat_completion(
         _commento(stato, msg)
         messages.append(msg)
         stato["coda"] = list(msg["tool_calls"])
-        return await _prosegui(stato)
+        try:
+            return await _prosegui(stato)
+        except Exception as exc:  # noqa: BLE001 - anche un errore nostro: quello che e' gia' fatto va detto
+            if not (testo := _fatto_ma_interrotto(stato)):
+                raise
+            print(f"[ai] risposta interrotta dopo un'azione riuscita: {type(exc).__name__}: {exc}", file=sys.stderr)
+            if stato.get("schermo_usato"):
+                asyncio.create_task(fine_schermo(stato["username"], stato.get("conv_id") or ""))
+            _mostra_da_solo(stato)
+            _evento("reset")
+            _evento("testo", testo)
+            return _chiudi(stato, testo)
     return await _finale(stato, msg)
 
 

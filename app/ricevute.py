@@ -13,8 +13,8 @@ from .richieste_leggere import (
     _SOLO_GUARDA, _strumenti_del_quaderno,
 )
 from .verita import (
-    _PROMETTE_DOPO, _che_bugia, _fatte_in, _frase_a_vuoto, _frase_fatta, _la_verita, _senza_codice, _sull_invio,
-    _tace, _voleva_solo_saperlo,
+    _PROMETTE_DOPO, _che_bugia, _fatte_in, _frase_a_vuoto, _frase_fatta, _ha_fatto_azioni, _la_verita, _senza_codice,
+    _sull_invio, _tace, _voleva_solo_saperlo,
 )
 
 
@@ -56,6 +56,35 @@ def ricevute_della_risposta(stato: dict) -> list[dict]:
                                   + (", controllat" + ("a" if len(oltre) == 1 else "e") if tutte else
                                      " (non tutte ricontrollate)"), "visto": tutte})
     return ricevute
+
+
+def _fatto_ma_interrotto(stato: dict) -> str:
+    """Le AI non rispondono piu' (o qualcosa cade) DOPO un'azione riuscita: cosa dire al posto dell'errore; '' se non era
+    ancora stato fatto niente. Prima arrivava «Non sono riuscito a rispondere» anche con la mail gia' partita: uno riprovava
+    e la mandava due volte (22/12/2026). Le azioni vengono dalle ricevute, scritte dal codice: qui nessuna AI."""
+    ricevute = ricevute_della_risposta(stato)
+    if not ricevute and not _ha_fatto_azioni(stato):
+        return ""
+    fatte = [r["testo"] for r in ricevute if r["visto"]]
+    dubbie = [r["testo"] for r in ricevute if not r["visto"]]
+    if not ricevute:
+        if stato.get("media"):
+            return "Ecco qui. Non sono però riuscito a finire la risposta: se ti serviva altro, chiedimelo tra poco."
+        return ("Ho già fatto una parte di quello che mi hai chiesto, ma non sono riuscito a finire. Controlla a che punto "
+                "è, prima di chiedermelo di nuovo.")
+
+    def elenco(testi: list[str]) -> str:
+        if len(testi) == 1:
+            return testi[0].rstrip(".") + "."
+        return " ".join(t.rstrip(".") + "." for t in testi) if stato.get("vocale") else "\n".join(f"- {t}" for t in testi)
+
+    pezzi = [elenco(fatte)] if fatte else []
+    if dubbie:
+        pezzi.append("Da controllare:" + (" " if len(dubbie) == 1 or stato.get("vocale") else "\n") + elenco(dubbie))
+    pezzi.append("Poi non sono riuscito a finire la risposta. " + (
+        "Prima di chiedermelo di nuovo controlla, così non parte due volte." if dubbie else
+        "Se mancava altro, chiedimelo tra poco: quello che è già fatto non va rifatto."))
+    return (" " if stato.get("vocale") else "\n\n").join(pezzi)
 
 
 def azioni_per_registro(stato: dict) -> list[str]:

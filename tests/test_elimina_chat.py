@@ -252,5 +252,59 @@ chk("al «si» arriva la domanda a cui risponde, senza la forma da chiacchiera",
     "Vuoi procedere?" in giri[0] and "non e' un saluto" in giri[0] and "messaggio tra amici" not in giri[0], giri[0])
 chk("e il pulsante rosso resta: niente si elimina a parole", ("scheda", 2) in eventi, eventi)
 
+# ---------------------------------------------------------------- le AI cadono dopo l'azione: si dice cosa e' fatto (22/12)
+def cade(chiesto: str, passi: list, errore: Exception, **k):
+    """Il modello finto fa i passi, poi tutte le AI smettono di rispondere. Ritorna (esito o None, eventi, errore o None)."""
+    eventi, coda = [], list(passi)
+
+    async def modello_finto(messages, model, tools=None, **_):
+        if not coda:
+            raise errore
+        p = coda.pop(0)
+        return {"choices": [{"message": {"content": None, "tool_calls": [
+            {"id": f"c{len(coda)}", "type": "function", "function": {"name": p[0], "arguments": json.dumps(p[1])}}]}}]}
+
+    async def consenso_finto(utente, chiave, avvisa, dettagli):
+        return False
+
+    veri = ai_router._chiama_con_riserve, collegamento_pc.chiedi_consenso
+    ai_router._chiama_con_riserve, collegamento_pc.chiedi_consenso = modello_finto, consenso_finto
+    segno = ai_router._EVENTI.set(lambda tipo, dato="": eventi.append((tipo, dato)))
+    try:
+        return asyncio.run(ai_router.chat_completion([], chiesto, username=U, conv_id_corrente=ids["questa"], **k)), eventi, None
+    except Exception as exc:  # noqa: BLE001
+        return None, eventi, exc
+    finally:
+        ai_router._EVENTI.reset(segno)
+        ai_router._chiama_con_riserve, collegamento_pc.chiedi_consenso = veri
+
+
+ARCHIVIA = ("archivia_chat", {"quali": "jack_code"})
+OCCUPATE = ai_router.AIRouterError("Nessun servizio AI risponde in questo momento: riprova tra poco.")
+for nome, errore in (("AI occupate", OCCUPATE), ("tempo scaduto", ai_router.TempoScaduto()), ("errore nostro", KeyError("x"))):
+    ids = prepara()
+    esito, eventi, exc = cade("chiudi tutte le chat di code", [ARCHIVIA], errore)
+    detto = (esito or {}).get("reply", "")
+    chk(f"{nome} dopo aver archiviato: dice cosa ha fatto, niente errore",
+        "Archiviate 2" in detto and "non va rifatto" in detto and esito["ricevute"] and esito["azioni"] == ["archivia_chat"], (esito, exc))
+    chk(f"{nome}: sullo schermo arriva lo stesso testo", ("testo", detto) in eventi, eventi)
+ids = prepara()
+esito, _, exc = cade("chiudi tutte le chat di code", [], OCCUPATE)
+chk("le AI non rispondono e non e' stato fatto niente: resta l'errore", esito is None and exc is OCCUPATE, (esito, exc))
+esito, _, exc = cade("elimina tutte le chat di code", [("elimina_chat", {"quali": "jack_code"})], OCCUPATE)
+chk("pulsante «No» e poi le AI cadono: niente «fatto», resta l'errore", esito is None and exc is OCCUPATE, (esito, exc))
+
+R1, R2 = {"testo": "Mail mandata a Giulia", "visto": True}, {"testo": "Promemoria salvato: «latte»", "visto": True}
+DUBBIA = {"testo": "Messaggio mandato a Marco" + ai_router._NON_VISTO, "visto": False}
+testo = ai_router._fatto_ma_interrotto({"ricevute": [R1, R2, DUBBIA]})
+chk("piu' azioni: un elenco, e quella non vista sta a parte", testo.startswith("- Mail mandata a Giulia\n- Promemoria")
+    and "Da controllare: Messaggio mandato a Marco" in testo and "controlla, così non parte due volte" in testo
+    and "non va rifatto" not in testo, testo)
+testo = ai_router._fatto_ma_interrotto({"mandato_davvero": True})
+chk("fatto qualcosa ma senza ricevuta: lo dice, senza inventare cosa", testo.startswith("Ho già fatto una parte"), testo)
+testo = ai_router._fatto_ma_interrotto({"ricevute": [R1, R2], "vocale": True})
+chk("a voce: frasi, niente elenco", "\n" not in testo and "- " not in testo and "Giulia. Promemoria" in testo, testo)
+chk("solo letture: niente", ai_router._fatto_ma_interrotto({"ricevute": []}) == "")
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
