@@ -8,6 +8,7 @@ import asyncio
 import json
 import os
 import pathlib
+import re
 import socket
 import subprocess
 import sys
@@ -21,6 +22,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 import banco  # noqa: E402
 import mondo  # noqa: E402
 import httpx  # noqa: E402
+from controlli import piatto  # noqa: E402
 from domande import tutte  # noqa: E402
 
 ok = True
@@ -45,6 +47,26 @@ def fermato(funzione, *a):
 for giorno in ((2026, 12, 22), (2027, 1, 31), (2027, 6, 6), (2027, 12, 27), (2028, 2, 29)):
     guasti = banco.prova(datetime(*giorno, 12, tzinfo=mondo.ITALIA))
     chk(f"le domande funzionano se si fanno il {giorno[2]}/{giorno[1]}/{giorno[0]}", not guasti, guasti)
+
+# Un esame gia' visto non misura niente. Se si ferma qui, si cambia l'esempio: dopo il primo esame vero le domande non si toccano.
+CAMPI = RADICE / "scripts" / "campi"
+visti = [riga for riga in (CAMPI / "esempi.txt").read_text("utf-8").splitlines() if riga.strip() and not riga.startswith("#")]
+visti += [x["testo"] for x in json.loads((CAMPI / "campione.json").read_text("utf-8"))["sviluppo"]["singoli"]]
+
+
+def parole_di(testo):
+    return set(re.findall(r"\w+", piatto(testo)))
+
+
+def quasi_uguali(a, b):
+    return len(a & b) * 2 >= len(a | b)
+
+
+viste = {v: parole_di(v) for v in visti}
+mie = {d.id: parole_di(d.testo) for d in tutte(datetime(2026, 12, 22, 12, tzinfo=mondo.ITALIA))}
+gia_viste = [(k, v) for k, a in mie.items() for v, b in viste.items() if quasi_uguali(a, b)]
+chk("nessuna domanda e' fra gli esempi con cui Jack impara a scegliere l'AI", len(viste) > 900 and not gia_viste, gia_viste)
+chk("e una domanda copiata si vedrebbe", quasi_uguali(*map(parole_di, ("hey how do i say good luck in italian", "how do you say good luck in italian"))))
 
 # «fai» senza --vero non deve nemmeno accendere Jack.
 vera_entra, argomenti = mondo.entra, sys.argv

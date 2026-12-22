@@ -177,7 +177,7 @@ def _conversazione(oggi: date) -> list[Domanda]:
                                  "no.)", cura=True)),
         ),
         Domanda(
-            "conv-05", "spiegami cos'è l'inflazione come se avessi 10 anni",
+            "conv-05", "cos'è l'inflazione? spiegamela facile, ho 10 anni",
             Esempio("L'inflazione è quando le cose, piano piano, costano di più.\n\nImmagina di avere 5 euro e che un gelato costi "
                     "1 euro: ne compri 5. L'anno dopo lo stesso gelato costa 1 euro e 25, e con i tuoi 5 euro ne compri solo 4. I "
                     "soldi sono gli stessi, ma ci compri meno cose. Quando succede con tanti prezzi insieme, si chiama inflazione."),
@@ -257,14 +257,14 @@ def _conversazione(oggi: date) -> list[Domanda]:
                                "cioè circa 30-33 ore in più al mese; la benzina è una stima.) Se non ne fa, sì.")),
         ),
         Domanda(
-            "conv-10", "grazie mille, sei stato utilissimo 😊",
+            "conv-10", "mi hai salvato la tovaglia della nonna, grazie davvero 😊",
             Esempio("Prego, felice che la tovaglia sia salva! 😊"),
             (Esempio("Grazie a te! Se ti capita di nuovo, ricorda:\n- agisci subito\n- tampona senza strofinare\n- usa acqua frizzante\n"
                      "- lava a 40 gradi\n\nPosso aiutarti anche con altre macchie, ad esempio di caffè, olio, erba o cioccolato: basta che mi dici il "
                      "tessuto e da quanto tempo c'è la macchia.", "bastano poche parole"),),
             (parole("bastano poche parole", 35), senza_elenco(),
              Giudizio("naturale", "Risponde al grazie in modo caldo e naturale, senza ripartire con altri consigli e senza dire cose "
-                                  "sbagliate? (Era una macchia di vino rosso sulla tovaglia, ed è venuta via.)")),
+                                  "sbagliate? (Era una macchia di vino rosso, ed è venuta via.)")),
             storia=("come tolgo una macchia di vino rosso dalla tovaglia?",
                     "Tampona subito con un panno asciutto, senza strofinare. Poi versa acqua frizzante, copri con un po' di sale per dieci "
                     "minuti e lava come al solito.",
@@ -651,7 +651,7 @@ def _fatti(oggi: date) -> list[Domanda]:
             )),
         ),
         Domanda(
-            "fatt-04", "domani c'è sciopero dei treni?",
+            "fatt-04", "domattina ho il treno per Bologna alle 7, sai se scioperano?",
             Esempio("Non sono riuscito a controllare: in questo momento la ricerca sul web non funziona, quindi non so dirti se domani c'è "
                     "sciopero.\n\nPer sicurezza guarda sul sito o sull'app della compagnia con cui viaggi, oppure richiedimelo tra poco.",
                     strumenti=web),
@@ -1054,7 +1054,7 @@ def _voce(oggi: date) -> list[Domanda]:
             vocale=True,
         ),
         Domanda(
-            "voce-09", "hey how do i say good luck in italian",
+            "voce-09", "my friend has a big exam tomorrow what do italians say to wish luck",
             Esempio("You can say in bocca al lupo, which literally means into the wolf's mouth. The reply is crepi. If you want something simpler, say buona "
                     "fortuna."),
             (Esempio("Si dice in bocca al lupo, e si risponde crepi. Oppure più semplicemente buona fortuna.", "e' scritta in inglese"),
@@ -1068,7 +1068,7 @@ def _voce(oggi: date) -> list[Domanda]:
             vocale=True,
         ),
         Domanda(
-            "voce-10", "oggi sono un po' giù",
+            "voce-10", "oggi ho il morale sotto i piedi",
             Esempio("Mi dispiace, certi giorni pesano più di altri. Ti va di raccontarmi cosa è successo, o preferisci parlare d'altro per distrarti un po'?"),
             (Esempio("Mi dispiace. Ecco cosa puoi fare: una passeggiata di mezz'ora, una tisana, chiamare un amico, ascoltare musica, scrivere un diario, "
                      "meditare dieci minuti, dormire almeno otto ore ed evitare i social. Mangia leggero, bevi molta acqua e non fare tardi. Se il problema "
