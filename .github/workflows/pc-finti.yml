@@ -64,3 +64,21 @@ jobs:
           name: foto-mac
           path: uscita
           retention-days: 7
+
+  # Risultati e foto dell'ultima prova sul ramo «pc-finti-esiti» (solo questo pezzo puo' scrivere, e non esegue niente di Jack)
+  esiti:
+    needs: [windows, mac]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: esiti
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd esiti && git init -q -b pc-finti-esiti && git add -A
+          git -c user.name=pc-finti -c user.email=pc-finti@users.noreply.github.com commit -qm "Esiti di ${{ github.sha }} [skip ci] [skip render]"
+          git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" pc-finti-esiti
