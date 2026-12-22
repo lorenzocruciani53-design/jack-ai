@@ -63,11 +63,12 @@ testi = [e["d"] for e in ev if e["t"] == "testo"]
 chk("testo a pezzi (>1)", len(testi) > 1, str(ev))
 fine = ev[-1]
 chk("ultimo evento = fine ok", fine["t"] == "fine" and fine["d"]["status"] == 200)
-chk("testo ricomposto == reply", "".join(testi) == fine["d"]["corpo"]["reply"] == "Ciao, **mondo**! ", fine["d"]["corpo"]["reply"])
+# (lo spazio in fondo, che l'AI finta manda, la risposta finita non ce l'ha: formato.uniforma)
+chk("testo ricomposto == reply", "".join(testi).rstrip() == fine["d"]["corpo"]["reply"] == "Ciao, **mondo**!", fine["d"]["corpo"]["reply"])
 conv = fine["d"]["corpo"]["conversation_id"]
 chk("titolo generato e NON mescolato al testo", fine["d"]["corpo"].get("title") == "Saluto di prova" and "Saluto" not in "".join(testi))
 m = c.get(f"/api/conversations/{conv}/messages").json()["messages"]
-chk("salvata in archivio (2 messaggi)", [x["role"] for x in m] == ["user", "assistant"] and m[1]["content"] == "Ciao, **mondo**! ", str(m))
+chk("salvata in archivio (2 messaggi)", [x["role"] for x in m] == ["user", "assistant"] and m[1]["content"] == "Ciao, **mondo**!", str(m))
 
 # strumento: testo prima, reset, stato, poi risposta finale
 ct, ev = stream("ricorda che amo il tè", conv)
