@@ -242,6 +242,8 @@ def righe(img, ingrandisci: float = 2.0) -> list[tuple[str, float, float, float,
     molto meglio ingrandite (misurato il 22/12: da 84-95% a 88-99%). Due scritte lontane sulla stessa riga (due colonne, il
     messaggio e l'ora) restano separate: ognuna ha il suo punto dove cliccare."""
     from PIL import Image
+    if mac.SU_MAC:  # il lettore del Mac vede bene anche le lettere piccole: ingrandire costava fino a 10 secondi (22/12)
+        ingrandisci /= 2
     f = min(max(1.0, ingrandisci), LATO_MASSIMO / max(img.size), (PUNTI_MASSIMI / max(1, img.width * img.height)) ** 0.5)
     grande = img.convert("L")
     if abs(f - 1) > 0.02:

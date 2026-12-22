@@ -66,9 +66,10 @@ jobs:
       fail-fast: false
       matrix:  # pochi Mac alla volta (GitHub ne ha pochi liberi), di tre tipi: chip Apple, macOS piu' nuovo, Intel
         include:
-          - {mac: macos-15, parte: ""}  # tutto
-          - {mac: macos-26, parte: uno}
-          - {mac: macos-15-intel, parte: destra}
+          - {mac: macos-15, parte: uno, nome: mac-uno}
+          - {mac: macos-26, parte: uno, nome: mac-nuovo-uno}
+          - {mac: macos-15-intel, parte: uno, nome: mac-intel-uno}
+          - {mac: macos-15-intel, parte: "", nome: mac-intel-tutto}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -87,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.mac }}
+          name: ${{ matrix.nome }}
           path: uscita
           retention-days: 7
 
