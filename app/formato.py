@@ -25,7 +25,8 @@ ISTRUZIONI = """
 
 FORMATO DELLE RISPOSTE SCRITTE (sempre lo stesso, salvo che l'utente chieda un formato diverso):
 - Comincia subito con la risposta, in 1-2 frasi: niente titolo in cima, niente «Certo!» o «Ottima domanda», non \
-ripetere la domanda.
+ripetere la domanda. Se pero' la risposta esce da un conto o da un ragionamento, prima i passaggi e poi il risultato in \
+grassetto: mai scriverlo prima di averlo calcolato.
 - Saluti e domande semplici: poche frasi, senza titoli ne' elenchi.
 - Risposte lunghe: parti con titoli «## » (sottoparti «### »), brevi e senza emoji; paragrafi di 2-4 frasi.
 - Elenchi con «- », o «1. » per i passi in ordine; grassetto solo per le 2-3 parole chiave che contano di piu'.
@@ -93,14 +94,14 @@ def istruzioni(vocale: bool, pulsanti: bool = False, quiz: bool = True) -> str:
 # regole generali la forma era uguale al 59%, con questi moduli al 92%. Corti: ne arriva uno solo, accanto alla domanda.
 STAMPI = {
     campi.CHIACCHIERA: "Da 1 a 3 frasi, come in un messaggio tra amici. Niente titoli, elenchi, grassetti o consigli non chiesti.",
-    campi.DOMANDA: """Prima riga: la risposta secca, in una frase.
+    campi.DOMANDA: """Prima riga: la risposta secca, in una frase (se esce da un conto: prima il conto, in 1-3 righe, poi la risposta in grassetto).
 Poi 1 o 2 paragrafi brevi che la spiegano, con un esempio concreto se aiuta.
 Solo se l'argomento e' grande: da 2 a 4 parti con «## ». Solo se confronti due o piu' cose: in fondo una tabella.""",
     campi.ATTUALITA: """Prima riga: il dato o la notizia, con il giorno a cui si riferisce.
 Poi, solo se servono, da 2 a 4 punti «- » con i dettagli, una frase l'uno.
 Le fonti le mostra gia' l'app: non elencarle.""",
-    campi.CONTI: """**Risultato:** il numero con l'unita' di misura.
-Poi i passaggi numerati, uno per riga, con i numeri veri: «1. Sconto: 120 × 0,30 = 36 €».
+    campi.CONTI: """Prima i passaggi numerati, uno per riga, con i numeri veri: «1. Sconto: 120 × 0,30 = 36 €». Al massimo 6; se ne basta uno, una riga sola.
+**Risultato:** il numero con l'unita' di misura, preso dall'ultimo passaggio.
 Niente formule LaTeX. Se c'e' qualcosa da sapere, chiudi con una frase.""",
     campi.DECISIONE: """Prima riga: la scelta che faresti e il motivo principale, in una frase; in grassetto solo la scelta.
 ## Perché
@@ -110,7 +111,9 @@ Niente formule LaTeX. Se c'e' qualcosa da sapere, chiudi con una frase.""",
 Chiudi con una frase: la cosa da controllare prima di decidere.""",
     campi.TESTO: """Subito il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```.
 Una versione sola, niente frasi prima del blocco. Se e' una mail la prima riga e' «Oggetto: ...».
-Usa solo quello che ha detto l'utente: quello che manca va tra [parentesi quadre], senza inventare nomi, motivi o giorni della settimana.
+Usa solo quello che ha detto l'utente, senza inventare nomi, motivi o giorni della settimana, e scrivilo in modo che si possa mandare cosi' \
+com'e': quello che non sai si gira con parole che vanno bene lo stesso («al più presto», «nei prossimi giorni»). Tra [parentesi quadre] solo un \
+dato senza cui il testo non sta in piedi: un nome, un importo, una data.
 Dopo il blocco niente altro, a meno che manchi un dato importante: allora una frase.""",
     campi.TRADUZIONE: """Prima riga: solo la traduzione, la piu' naturale, tutta in grassetto.
 Poi, solo se cambia il senso, una riga con la sfumatura o l'alternativa.""",
@@ -140,6 +143,24 @@ Chiudi con una frase: quale sceglieresti tu e perche'.""",
 Chiudi con una frase: a chi rivolgersi. Niente diagnosi; se di una legge o di una cifra non sei sicuro, dillo.""",
     campi.AZIONE: "Dopo aver usato lo strumento, una o due frasi: cosa e' successo davvero, coi dati che contano. Niente titoli ne' elenchi.",
 }
+# Chi risponde senza pensare prima scriveva la scelta e poi i conti, che dicevano il contrario («conviene la tanica», e sotto il 3x2
+# costava meno: esame del 22/12/2026). Con i numeri nella domanda i conti vengono prima.
+_DECISIONE_COI_NUMERI = """## I conti
+- da 2 a 4 punti, uno per strada, coi numeri interi e confrontabili: andata e ritorno, tutto il mese o l'anno, tutte le spese
+Poi, in una riga: la scelta che esce dai conti e il motivo principale; in grassetto solo la scelta.
+## Quando conviene l'altra
+- 1 o 2 casi
+Chiudi con una frase: la cosa da controllare prima di decidere."""
+_NUMERO_CON_UNITA = re.compile(
+    r"(?i)(?:[€$£]\s?\d[\d.,]*|\b\d[\d.,]*\s?(?:[€$£%]|euro\b|dollari\b|k\b|mila\b|km\b|chilometr\w+|metr\w+|mq\b|m2\b|minut\w+|min\b|or[ae]\b|giorn\w+|settiman\w+|mes[ei]\b|"
+    r"ann[oi]\b|litr\w+|kg\b|kilo\b|chil[oi]\b|gramm\w+|kwh?\b|watt\b|gb\b|persone\b))")
+
+
+def coi_numeri(domanda: str) -> bool:
+    """Nella domanda ci sono almeno due quantita' da confrontare («1.450 euro a 5 minuti o 1.600 a 50 minuti»)."""
+    return len(_NUMERO_CON_UNITA.findall((domanda or "")[:1500])) >= 2
+
+
 _STILE = {"breve": "\nL'utente vuole risposte brevi: tieni questa forma ma dimezza le parti e i punti.",
           "dettagliato": "\nL'utente vuole risposte dettagliate: tieni questa forma e in ogni punto spiega di piu'."}
 
@@ -177,13 +198,15 @@ def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
     return len(domanda or "") < 45 and len(prima) > 160
 
 
-def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, lungo: bool = False) -> str:
+def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, lungo: bool = False, numeri: bool = False) -> str:
     """La forma da dare alla risposta, da mettere in fondo al messaggio dell'utente (li' anche un modello piccolo la segue; in
-    fondo a istruzioni lunghe no). Solo se il campo e' sicuro: una forma sbagliata e' peggio di nessuna forma."""
+    fondo a istruzioni lunghe no). Solo se il campo e' sicuro: una forma sbagliata e' peggio di nessuna forma.
+    lungo: da tradurre c'e' piu' di una frase. numeri: nella decisione ci sono quantita' da confrontare."""
     if sicurezza < 2 or campo not in STAMPI:
         return ""
     proposte = _PROPOSTE if pulsanti and campo in _CON_PROPOSTE and stile != "breve" else ""
-    modulo = _TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else STAMPI[campo]
+    modulo = (_TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
+              else STAMPI[campo])
     return ("\n\n[COME SCRIVERE LA RISPOSTA alla domanda qui sopra (nota dell'app: seguila senza citarla). Usa esattamente questa "
             "forma, a meno che l'utente ne voglia un'altra, adesso o nelle sue istruzioni. I titoli «## » e le parole in grassetto "
             "si copiano, nella lingua della risposta; il resto sono istruzioni per te.\n" + modulo + proposte

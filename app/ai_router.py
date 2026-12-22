@@ -35,6 +35,7 @@ from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI r
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
+from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
 
@@ -128,6 +129,7 @@ TOOLS = [
                 "Calcolatrice esatta: usala per OGNI calcolo numerico non banale (percentuali, interessi, "
                 "potenze, radici, trigonometria) invece di fare i conti a mente. Operatori + - * / // % ** e "
                 "funzioni sqrt, sin, cos, tan, log, ln, exp, abs, round, min, max, fattoriale; costanti pi, e. "
+                "Conta anche date e ore (scadenze, durate, orari d'arrivo): «2026-12-22 14:00 + 14*8 ore», «2027-08-15 - 2026-12-22». "
                 "Se l'utente chiede di usare la Calcolatrice del PC, usa quella (pc_apri «calcolatrice»), non questa."
             ),
             "parameters": {
@@ -1339,8 +1341,8 @@ frase per frase, mentre la scrivi. Quindi:
 - rispondi come in una telefonata tra amici: breve e diretto (di solito 1-4 frasi), poi
   se serve chiedi se vuole approfondire, invece di fare un lungo monologo;
 - niente elenchi puntati, tabelle, titoli, grassetti, emoji, link o blocchi di codice:
-  solo frasi normali e scorrevoli; numeri e simboli scritti come si dicono ("venti euro",
-  "più o meno");
+  solo frasi normali e scorrevoli; i numeri in cifre ("20 euro", "le 8:30"), i segni a parole
+  ("più o meno", "per cento");
 - se la richiesta ha bisogno di codice o di un testo lungo da leggere, dillo in breve e
   di' che è meglio scriverlo in chat.
 """
@@ -3958,6 +3960,7 @@ async def chat_completion(
     # come campo del messaggio.
     contestato = bool(_CONTESTA.search(domanda if domanda is not None else user_message or ""))
     registro_azioni, fatte_prima = _registro_azioni(history, contestato)
+    fatte_in_chat = set().union(*(_fatte_in(m) for m in history if m.get("role") == "assistant" and isinstance(m.get("azioni"), list)))
     usate_prima = usate_nelle_risposte(history)
     # Le cose che l'utente chiede di fare adesso: per quelle, una frase «fatto» vuole uno strumento di questa richiesta.
     chieste = cose_chieste(domanda if domanda is not None else user_message)
@@ -3984,6 +3987,10 @@ async def chat_completion(
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
     cerca = da_cercare.cosa_cercare(chiesto, history, adesso_da_lui) if puo_cercare else None
+    # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
+    certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
+    if vocale and isinstance(user_message, str):
+        certi += voce_veloce.nota_lingua(user_message, prefs.get("lingua") or "", history)
     ricerca = _parti_a_cercare(cerca, prefs) if cerca else None
     chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
@@ -4158,7 +4165,7 @@ async def chat_completion(
         # domande per cui si sta gia' cercando: la scorciatoia risponderebbe a memoria.
         detto = None if (contestato or ricerca or _su_jack(chiesto)) else await voce_veloce.rispondi(
             history, user_message, prompt_memoria + situazione_per_jack(), lambda t: _evento("testo", t),
-            fuso=promemoria.fuso_da_preferenze(prefs),
+            fuso=promemoria.fuso_da_preferenze(prefs), nota=certi,
             filtro=_filtro_voce(fatte_prima, chieste, usate_prima, un_testo=testo_in_chat.vuole_un_testo(chiesto, history)),
             riassunto=riassunto_chat)
         if detto:
@@ -4270,13 +4277,12 @@ async def chat_completion(
         tools = [t for t in tools if _SOLO_GUARDA.match(t["function"]["name"])
                  and t["function"]["name"] not in ("ripasso", "naviga") and not t["function"]["name"].startswith("mostra_")]
     history = compatta_storia(history)
-    # I conti sulle lettere vanno accanto alla domanda: in fondo a istruzioni lunghe il modello li ignorava.
-    certi = ragionamento.fatti_certi(chiesto) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
     messages = [{"role": "system", "content": prompt_sistema + riassunto_chat}, *history,
                 {"role": "user", "content": user_message + certi if certi else user_message}]
     if normale and in_chat and not formato.vuole_altra_forma(chiesto):
         # La stessa forma con qualunque AI risponda (formato.STAMPI), anche quella a pagamento.
-        if stampo := formato.stampo(campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history)):
+        if stampo := formato.stampo(campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history),
+                                    formato.coi_numeri(chiesto)):
             _FORMA.set((messages[-1]["content"], stampo))
     stato = {
         "messages": messages, "model": model, "tools": tools, "normale": normale,
@@ -4290,6 +4296,7 @@ async def chat_completion(
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
         "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "chiesto": chiesto,
+        "fatte_in_chat": fatte_in_chat,
         # Sul PC, in Jack Code e per un'azione sul PC no: li' i testi stanno nei file e nelle app vere.
         "solo_testo": (testo_in_chat.NO if luogo_pc or progetto_codice or chieste_pc else
                        testo_in_chat.solo_testo(chiesto, history)),
@@ -6294,6 +6301,41 @@ _REGISTRO_CODA = ("Se in una risposta di prima hai detto di aver fatto qualcosa 
                   "difenderti e fallo adesso davvero, o di' onestamente che da qui non puoi.\n")
 
 
+# «L'hai messo il promemoria?» (22/12/2026): non c'era, Jack lo metteva in quel momento e rispondeva «Fatto», come se ci
+# fosse gia'. E l'ora, che nessuno aveva detto, la sceglieva senza dirlo.
+_CHIEDE_SE_FATTO = re.compile(
+    r"(?i)\b(?:hai|avevi)\s+(?:gi[aà]\s+|poi\s+|davvero\s+|anche\s+|per caso\s+|per[oò]\s+){0,2}(?:mess[oaie]|segnat[oaie]|creat[oaie]|impostat[oaie]|"
+    r"salvat[oaie]|programmat[oaie]|aggiunt[oaie]|fatt[oaie]|attivat[oaie]|registrat[oaie]|mandat[oaie]|inviat[oaie]|spedit[oaie]|prenotat[oaie])\b"
+    r"[^.!?]{0,80}\?|\b(?:c['’]\s?[eè]|risulta|[eè])\s+(?:gi[aà]\s+)?(?:(?:il|un|quel)\s+promemoria|(?:impostat|segnat|salvat|programmat|partit)[oa])\b[^.!?]{0,60}\?|"
+    r"\b(?:did|have) you\s+(?:already\s+)?(?:set|create|add|save|sen[dt]|put|created|added|saved)\b[^.!?]{0,80}\?")
+_L_HAI_FATTO_ADESSO = (" NOTA: l'utente ha chiesto se l'avevi gia' fatto. In questa chat non risulta: l'hai fatto adesso. Dillo per prima cosa, in "
+                       "poche parole («No, non c'era ancora: l'ho messo adesso»).")
+
+
+def _fatto_solo_adesso(stato: dict, nome: str, esito: str) -> str:
+    chiesto = stato.get("chiesto")
+    if (not isinstance(chiesto, str) or stato.get("detto_adesso") or _SOLO_GUARDA.match(nome) or nome in (stato.get("fatte_in_chat") or ())
+            or not _CHIEDE_SE_FATTO.search(chiesto[:400]) or esito.startswith("C'era gia'") or ragionamento.fallito(nome, esito)):
+        return ""
+    stato["detto_adesso"] = True  # una volta sola, anche se le azioni sono tante
+    return _L_HAI_FATTO_ADESSO
+
+
+def _ora_scelta_da_jack(stato: dict, quando) -> str:
+    """La nota per un promemoria a un'ora che nessuno ha detto: Jack la sceglie, ma lo dice."""
+    try:
+        scelta = datetime.fromisoformat(str(quando))
+    except ValueError:
+        return ""
+    prima = [m["content"].split("\n\n[Nota dell'app", 1)[0] for m in stato["messages"]
+             if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str) and not m["content"].startswith("(Controllo automatico")]
+    da_lui = tempo.ora_scelta_da_jack(str(stato.get("chiesto") or ""), prima[-6:], scelta)
+    if da_lui is False:
+        return ""
+    return (" NOTA: l'utente non ha detto a che ora, l'hai scelta tu. Nella risposta di' che ora hai messo, che l'hai scelta tu e che se ne vuole "
+            "un'altra la cambi." if da_lui else " Se l'utente non ha detto un'ora precisa, di' che l'hai scelta tu e che la puoi cambiare.")
+
+
 def _registro_azioni(history: list[dict], contestato: bool) -> tuple[str, set[str]]:
     """(il registro per le istruzioni, le azioni riuscite davvero nelle ultime 4 risposte di Jack). Il registro c'e'
     solo quando serve: l'utente contesta, o una delle ultime risposte dice di aver fatto qualcosa (di solito non
@@ -7836,13 +7878,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     def risposta(testo: str) -> None:
         if stato.get("vocale"):
             testo = testo[:2500]  # i servizi rapidi hanno poco spazio
-        messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo})
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo + _fatto_solo_adesso(stato, nome, testo)})
 
     if nome not in stato["nomi_attivi"]:
         risposta(_strumento_mancante(nome, stato))
     elif nome in quotidiano.NOMI and username:
         esito_azione = await asyncio.to_thread(quotidiano.esegui, nome, argomenti, username, messages)
-        risposta(esito_azione)
+        risposta(esito_azione + (_ora_scelta_da_jack(stato, argomenti.get("quando")) if nome == "chiamami" else ""))
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in team_jack.NOMI and username:
         stato["riservato"] = True
@@ -7864,7 +7906,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     elif nome in _NOMI_CODICE and stato.get("progetto_codice"):
         risposta(await _esegui_codice(stato, nome, argomenti))
     elif nome == "calcola":
-        esito = strumenti.calcola(str(argomenti.get("espressione", "")))
+        esito = strumenti.calcola(str(argomenti.get("espressione", "")), datetime.now(promemoria.fuso_da_preferenze(prefs)))
         if (stato.get("luogo_pc") or any(p.get("acceso") for p in stato.get("pc_utente") or [])) and isinstance(
                 user_message, str) and re.search(r"(?i)\b(usa|con|apri|sulla|nella) (la )?calcolatrice", user_message) \
                 and "pc_apri" in str(stato.get("nomi_attivi") or "") and not stato.get("calcolatrice_detta"):
@@ -8037,9 +8079,15 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             )
             quando_locale = promemoria.ora_locale(p["quando"], username)
             # Riletto dall'elenco dei promemoria: la ricevuta dice «salvato» solo se c'e' davvero.
-            salvato = any(str(x.get("id")) == str(p["id"]) for x in await asyncio.to_thread(promemoria.elenca, username))
-            if salvato:
-                risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {quando_locale}.{avviso}")
+            tutti = await asyncio.to_thread(promemoria.elenca, username)
+            salvato = any(str(x.get("id")) == str(p["id"]) for x in tutti)
+            if gemello := next((x for x in tutti if str(x.get("id")) != str(p["id"]) and x.get("quando") == p["quando"]
+                                and str(x.get("testo")).casefold() == str(p["testo"]).casefold()), None):
+                await asyncio.to_thread(promemoria.elimina, username, str(p["id"]))  # chiesto due volte: suona una volta sola
+                risposta(f"C'era gia' (id {gemello['id']}): \"{gemello['testo']}\" per {quando_locale}. Non ne ho fatto un altro.{avviso}")
+            elif salvato:
+                risposta(f"Promemoria creato (id {p['id']}): \"{p['testo']}\" per {quando_locale}.{avviso}"
+                         + ("" if avvisa_se else _ora_scelta_da_jack(stato, argomenti.get("quando"))))
                 _ricevuta(stato, f"Promemoria salvato: «{str(p['testo'])[:90]}» · {quando_locale}")
             else:
                 risposta("ATTENZIONE: il promemoria non risulta salvato (riletto l'elenco, non c'e'). Di' all'utente che "

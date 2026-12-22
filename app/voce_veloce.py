@@ -10,11 +10,16 @@ from datetime import datetime
 
 import httpx
 
-from . import config, promemoria, quote_ai
+from . import config, promemoria, quote_ai, voce
 
 MODELLI = ("openai/gpt-oss-120b", "qwen/qwen3.8-27b")  # il primo scrive un italiano migliore
 SEGNALE = "[STRUMENTI]"
 _URL = "https://api.groq.com/openai/v1/chat/completions"
+
+# A voce le parole arrivano dalla trascrizione, che ne storpia qualcuna: Jack rispondeva alla parola sbagliata (22/12/2026).
+DETTATURA = ("Quello che dice l'utente arriva dalla trascrizione della voce, che a volte scambia una parola con una che suona "
+             "simile: se una parola li' non c'entra, capisci dal resto della frase quale voleva dire e rispondi a quella, senza farglielo "
+             "notare; se cambia tutto e non si capisce, chiediglielo in poche parole. ")
 
 ISTRUZIONI = (
     "Sei Jack, un assistente AI, creato da Lorenzo Cruciani e Gianluca Neroni. "
@@ -22,7 +27,9 @@ ISTRUZIONI = (
     "come in una telefonata tra amici, "
     "cominciando subito dalla risposta, senza premesse ne' «ci penso» o «un attimo». Di solito bastano 1-3 frasi brevi; "
     "ma se l'utente ti chiede una cosa lunga (contare, una storia, una ricetta, spiegare passo passo) falla per intero, "
-    "senza rifiutare. Niente elenchi puntati, simboli, emoji, link o codice: i numeri e i passaggi dilli a parole. "
+    "senza rifiutare. Niente elenchi puntati, simboli, emoji, link o codice. I numeri scrivili in cifre («4.805 metri», «le 8:30», "
+    "«28,35»): la voce li legge bene, e scritti a parole si sbagliano; i segni a parole (euro, per cento, piu', per). "
+    f"{DETTATURA}"
     "Non inventare: se non sei sicuro dillo. Non dire mai di aver fatto qualcosa: qui non fai azioni. Per l'utente "
     "sei solo Jack: non nominare mai i modelli o le aziende di intelligenza artificiale su cui ti basi (mai NVIDIA, "
     "Meta, OpenAI, Google, Anthropic); se ti chiede che modello sei, sei Jack e lavori con diversi modelli.\n"
@@ -35,12 +42,29 @@ ISTRUZIONI = (
 ISTRUZIONI_STRUMENTI = (
     "Sei Jack, un assistente AI creato da Lorenzo Cruciani e Gianluca Neroni (non nominare mai i modelli o le aziende "
     "di intelligenza artificiale su cui ti basi). REGOLA N.1: non mentire mai. "
-    "Rispondi nella lingua in cui ti parla l'utente. Usa gli strumenti quando servono (una sola ricerca se "
+    f"Rispondi nella lingua in cui ti parla l'utente. {DETTATURA}Usa gli strumenti quando servono (una sola ricerca se "
     "basta) e rispondi con quello che hanno trovato, senza inventare. Non dire MAI di aver fatto "
     "un'azione (promemoria, ricordare, creare, agire sul computer) se non hai chiamato in questa risposta lo "
     "strumento che la fa: per un promemoria chiama subito crea_promemoria, con data e ora in formato "
     "AAAA-MM-GGTHH:MM. Sai gia' che ore sono.\n"
 )
+
+_PARLA = {"en": "[App note: the user is speaking English, so talk to them in English.", "es": "[Nota de la app: el usuario habla español, háblale en español.",
+          "fr": "[Note de l'app : l'utilisateur parle français, réponds-lui en français.", "de": "[Hinweis der App: Der Nutzer spricht Deutsch, antworte ihm auf Deutsch.",
+          "pt": "[Nota da app: o utilizador fala português, responda em português.", "altra": "[App note: talk to the user in the language of their last sentence, not in Italian."}
+
+
+def nota_lingua(messaggio: str, scelta: str = "", storia: list[dict] = ()) -> str:
+    """Accanto alla frase, nella sua lingua: con le istruzioni e la chat in italiano, a una domanda in inglese Jack rispondeva in
+    italiano. scelta: la lingua delle risposte decisa dall'utente nelle impostazioni, che vince sempre."""
+    lingua = "" if scelta else voce.lingua_certa(messaggio)
+    if not lingua:
+        return ""
+    prima = next((m["content"] for m in reversed(storia) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
+    if lingua != "altra" and prima.rstrip().endswith("?") and len(messaggio.split()) <= 6 and voce.lingua_certa(prima) != lingua:
+        return ""  # «Che canzone vuoi?» «The sound of silence»: e' la risposta, non un cambio di lingua
+    return f"\n\n{_PARLA[lingua]} Words they ask you to translate or quote stay in the language they ask for.]"
+
 
 # Azioni e notizie fresche: mai dalla scorciatoia, o Jack direbbe "fatto" senza aver fatto niente.
 # Parole intere o forme d'azione («segnami», «creami», «apri»), non pezzi di parola: «fotosintesi», «insegnami», «in
@@ -264,16 +288,17 @@ def _detto_prima(storia: list[dict], riassunto: str = "") -> str:
 
 
 async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None, filtro=None,
-                   riassunto: str = "") -> str | None:
+                   riassunto: str = "", nota: str = "") -> str | None:
     """La risposta (e `pezzo(testo)` man mano che arriva), oppure None se va usato il
     percorso normale. fuso = quello in cui vive l'utente (vedi adesso): senza, l'ora italiana.
     filtro(frase) -> frase: controlla le frasi a rischio prima che escano (vedi _DA_CONTROLLARE).
-    riassunto: nelle chat lunghe, quello dei messaggi vecchi, che `storia` non ha."""
+    riassunto: nelle chat lunghe, quello dei messaggi vecchi, che `storia` non ha.
+    nota: accanto alla frase dell'utente, quello che l'app sa gia' (i conti con le date, in che lingua parla)."""
     if not config.GROQ_API_KEY or serve_strumento(messaggio):
         return None
     messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"
                                               f"{_detto_prima(storia, riassunto)}"},
-                *_recenti(storia), {"role": "user", "content": messaggio}]
+                *_recenti(storia), {"role": "user", "content": messaggio + nota}]
     for modello in MODELLI:
         # Un modello con la quota finita (anche per le altre risposte di Jack) non si richiama a ogni frase: si passa
         # subito al successivo invece di aspettare ogni volta il suo rifiuto.

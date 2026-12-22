@@ -1,0 +1,180 @@
+"""Date e ore senza sbagliare, promemoria detti come sono, conti prima del risultato e lingua a voce (22/12/2026, dal primo
+esame di Jack: «4 giorni e 16 ore» contate bene e il giorno sbagliato; un promemoria a un'ora che nessuno aveva detto; «conviene
+la tanica», e sotto i conti dicevano il contrario; in italiano a chi parlava inglese).
+Niente rete e niente AI. Per un caso nuovo: prima la frase qui sotto, poi la regola."""
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="", SECRET_KEY="k", OPENROUTER_API_KEY="",
+                             GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", MISTRAL_API_KEY="",
+                             ANTHROPIC_API_KEY="", BRAVE_API_KEY="", JACK_PERSONALE="", AMMINISTRATORI="", TELEGRAM_BOT_TOKEN="")
+import asyncio, json, pathlib, sys, warnings
+from datetime import datetime, timedelta
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+warnings.filterwarnings("ignore")
+from app import ai_router as R, campi, config, formato, promemoria, ragionamento, storage, strumenti, tempo as T, voce, voce_veloce as V
+
+ok = True
+def chk(n, c, extra=""):
+    global ok; print("OK  " if c else "FAIL", n, "" if c else repr(extra)[:900]); ok &= bool(c)
+
+ORA = datetime(2026, 12, 22, 18, 40)  # martedi'
+
+# ---------------------------------------------------------------- i conti che servono, gia' fatti accanto alla domanda
+for frase, *attesi in (
+        ("Devo dare al gatto uno sciroppo ogni 6 ore per 10 dosi, la prima è stata stamattina alle 9. A che ora do l'ultima?",
+         "9 intervalli", "2 giorni e 6 ore (54 ore in tutto)", "l'ultima (la numero 10) è giovedì 24 dicembre 2026 alle 15:00", "mercoledì 23 alle 03:00, 09:00"),
+        ("antibiotico ogni 12 ore per 7 giorni, inizio domani alle 8: quando finisco?", "per 14 volte", "martedì 29 dicembre 2026 alle 20:00"),
+        ("Ho preso adesso la prima di 5 bustine, una ogni 4 ore. Quando prendo l'ultima?", "mercoledì 23 dicembre 2026 alle 10:40"),
+        ("Annaffio le piante ogni 3 giorni, parto sabato: quando faccio la decima volta?", "27 giorni", "venerdì 22 gennaio 2027"),
+        ("Una pastiglia ogni otto ore per quindici volte, la prima lunedì alle 22", "112 ore", "sabato 2 gennaio 2027 alle 14:00"),
+        ("Che giorno è tra 45 giorni?", "tra 45 giorni è venerdì 5 febbraio 2027"),
+        ("Tra tre settimane che giorno sarà?", "martedì 12 gennaio 2027"),
+        ("2 settimane fa che giorno era?", "martedì 8 dicembre 2026"),
+        ("Quanti giorni mancano a Pasqua?", "Pasqua, domenica 28 marzo 2027, è tra 96 giorni (13 settimane e 5 giorni)"),
+        ("che giorno della settimana cade il 15 agosto 2027?", "domenica 15 agosto 2027 è tra 236 giorni"),
+        ("Quanti giorni ci sono dal 3 al 17 gennaio?", "da domenica 3 gennaio 2027 a domenica 17 gennaio 2027", "14 notti, 15 giorni"),
+        ("La multa va pagata entro 60 giorni dal 14 novembre: quando scade?", "dopo sabato 14 novembre 2026 è mercoledì 13 gennaio 2027"),
+        ("Il contratto scade 3 mesi dopo il 30 novembre 2026, che giorno è?", "domenica 28 febbraio 2027"),
+        ("La garanzia dura 2 anni dal 5 marzo 2025, quando finisce?", "venerdì 5 marzo 2027"),
+        ("quanti giorni sono passati dal 2 giugno?", "2 giugno 2026 era 203 giorni", "6 mesi e 20 giorni"),
+        ("Sono nato il 12/3/1985, quanti anni ho?", "41 anni, 9 mesi e 10 giorni"),
+        ("Parto alle 22:40 e ci metto 7 ore e 35 minuti: a che ora arrivo?", "22:40 più 7 ore e 35 minuti fa le 06:15 del giorno dopo"),
+        ("Devo essere in aeroporto alle 6 e mezza e ci metto 1 ora e 50: a che ora parto?", "06:30 meno 1 ora e 50 minuti fa le 04:40"),
+        ("Voglio arrivare a Roma alle 11, il treno ci mette 3 ore e 10: quando parto?", "le 07:50"),
+        ("Il film inizia alle 21:15 e dura 2h40, quando finisce?", "le 23:55"),
+        ("Il turno va dalle 8:45 alle 17:20 con un'ora di pausa: quante ore lavoro?", "8 ore e 35 minuti", "di pausa fa 7 ore e 35 minuti"),
+        ("Lavoro dalle 22 alle 6, quante ore sono?", "06:00 del giorno dopo passano 8 ore"),
+        ("Sono le 23, se mi sveglio alle 6:30 quante ore dormo?", "7 ore e 30 minuti"),
+        ("Il parcheggio costa 2 euro l'ora, sto dalle 9 alle 13: quanto pago?", "passano 4 ore"),
+        ("Se dormo 7 ore e mezza e devo alzarmi alle 6:45, a che ora devo mettermi a letto?", "le 23:15 del giorno prima")):
+    f = " | ".join(T.fatti(frase, ORA))
+    chk(f"conto: {frase[:60]}", all(a in f for a in attesi), f)
+for frase in ("Ogni quanto devo cambiare l'olio?", "Mi fai una lista di 10 libri?", "Ci vediamo domani alle 9?", "Quando è nato Garibaldi?", "Metti la sveglia alle 7",
+              "Scrivi un messaggio a Marco: arrivo alle 9 e resto 2 ore", "3 ore a 25 euro l'ora più 2 ore a 30: quanto spendo?", "quanto costa un biglietto per il 6 gennaio?",
+              "quanto tempo ci metto a fare 120 km a 80 all'ora?", "ciao", "", "il 31 febbraio esiste?", "Mi serve una ricetta per 4 persone pronta in 30 minuti",
+              "How many days until Christmas?"):
+    chk(f"niente conti: {frase[:50]}", T.fatti(frase, ORA) == [], T.fatti(frase, ORA))
+chk("un testo lungo incollato non si tocca", T.fatti("quanti giorni mancano a Natale? " + "parola " * 100, ORA) == [])
+n = ragionamento.fatti_certi("Che giorno è tra 45 giorni?", ORA)
+chk("accanto alla domanda, detto da un programma", n.startswith("\n\n[Nota dell'app, conti esatti con date e ore") and "venerdì 5 febbraio 2027" in n and n.endswith("]"), n)
+chk("le lettere si contano come prima", "compare 2 volte" in ragionamento.fatti_certi("quante t ci sono in gatto?") and not ragionamento.fatti_certi("che bella giornata"))
+
+# ---------------------------------------------------------------- lo strumento «calcola» sa contare date e ore
+for espressione, atteso in (
+        ("2026-12-22 14:00 + 14*8 ore", "domenica 27 dicembre 2026 alle 06:00"), ("2026-12-22T14:00 + (15-1)*8 ore", "domenica 27 dicembre 2026 alle 06:00"),
+        ("2026-12-22 14:00 + 8 ore * 14", "domenica 27 dicembre 2026 alle 06:00"), ("2027-08-15 - 2026-12-22", "236 giorni (33 settimane e 5 giorni)"),
+        ("22:40 + 7 ore + 35 minuti", "06:15 del giorno dopo"), ("22:40 + 7h35", "06:15 del giorno dopo"), ("06:15 - 22:40", "7 ore e 35 minuti"),
+        ("oggi + 45 giorni", "venerdì 5 febbraio 2027"), ("31/01/2027 + 1 mese", "domenica 28 febbraio 2027"), ("29/02/2028 + 1 anno", "mercoledì 28 febbraio 2029"),
+        ("2026-12-27 06:00 - 2026-12-22 14:00", "4 giorni e 16 ore (112 ore)"), ("domani 08:00 - 90 minuti", "mercoledì 23 dicembre 2026 alle 06:30"),
+        ("2026-12-24", "giovedì 24 dicembre 2026"), ("2026-12-22 14:00 + ore", "Per date e ore scrivi"), ("2026-13-45 + 2 giorni", "Per date e ore scrivi")):
+    e = strumenti.calcola(espressione, ORA)
+    chk(f"calcola {espressione}", atteso in e, e)
+for espressione, atteso in (("2+2", "= 4"), ("120*0,30", "= 36"), ("100+20%", "= 120"), ("17 % 5", "= 2"), ("min(2,5)", "= 2"), ("14:30", "non valida"), ("", "vuota"),
+                            ("__import__('os')", "")):
+    e = strumenti.calcola(espressione, ORA)
+    chk(f"i numeri come prima: {espressione!r}", atteso in e and "Per date" not in e, e)
+descrizione = next(t for t in R.TOOLS if t["function"]["name"] == "calcola")["function"]["description"]
+chk("l'AI sa che puo' chiederlo", "date e ore" in descrizione and "2026-12-22 14:00 + 14*8 ore" in descrizione)
+
+# ---------------------------------------------------------------- il promemoria: l'ora l'ha detta l'utente, o l'ha scelta Jack?
+domani = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+persona = 0
+def metti(chiesto, ora, prima=(), storia=(), nome="crea_promemoria", chi="", volte=1, **piu):
+    """Quello che lo strumento risponde all'AI."""
+    global persona
+    persona += 1
+    messaggi = [{"role": "system", "content": "s"}, *({"role": "assistant" if i % 2 else "user", "content": t} for i, t in enumerate(prima)),
+                {"role": "user", "content": chiesto + "\n\n[Nota dell'app, conti esatti: alle 10:00]"}]
+    stato = {"messages": messaggi, "username": chi or f"tempo{persona}", "prefs": {}, "user_message": chiesto, "chiesto": chiesto, "nomi_attivi": {nome},
+             "fatte_in_chat": set(storia), "quaderno": ragionamento.Quaderno(chiesto)}
+    async def fai():
+        for i in range(volte):
+            await R._esegui_chiamata(stato, {"id": f"c{i}", "function": {"name": nome, "arguments": json.dumps({"testo": "innaffiare il basilico", "quando": f"{domani}T{ora}", **piu})}})
+    asyncio.run(fai())
+    return messaggi[-1]["content"]
+SCELTA, FORSE, ADESSO = "l'hai scelta tu. Nella risposta", "Se l'utente non ha detto un'ora precisa", "l'hai fatto adesso"
+for chiesto, ora, prima in (("ricordami domani di innaffiare il basilico", "10:00", ()), ("stasera ricordami la spazzatura", "20:00", ()), ("svegliami domani mattina", "07:00", ()),
+                            ("remind me tomorrow to water the basil", "09:00", ()), ("ricordamelo domani", "09:00", ("Quando apre il vivaio?", "Il vivaio apre alle 8."))):
+    r = metti(chiesto, ora, prima)
+    chk(f"nessuno ha detto l'ora: Jack lo dice ({chiesto})", SCELTA in r, r)
+for chiesto, ora, prima in (("ricordami domani alle 10 di innaffiare il basilico", "10:00", ()), ("ricordamelo domani alle dieci e mezza", "10:30", ()), ("ricordamelo tra un'ora", "11:00", ()),
+                            ("il corso è alle 15, avvisami mezz'ora prima", "14:30", ()), ("a mezzogiorno ricordami la pasta", "12:00", ()), ("domani, 9", "09:00", ()),
+                            ("sì grazie", "09:00", ("Ricordami il basilico", "Va bene domani alle 9?")), ("remind me tomorrow at nine", "09:00", ()), ("recuérdame mañana a las 8", "08:00", ()),
+                            ("przypomnij mi jutro o 9", "09:00", ())):
+    r = metti(chiesto, ora, prima)
+    chk(f"l'ora l'ha detta l'utente ({chiesto})", SCELTA not in r and FORSE not in r, r)
+r = metti("przypomnij mi jutro o bazylii", "09:00")
+chk("in una lingua che qui non si legge decide l'AI", FORSE in r and SCELTA not in r, r)
+chk("anche quando Jack telefona", SCELTA in metti("chiamami domani per il basilico", "08:00", nome="chiamami") and SCELTA not in metti("svegliami domani alle 7", "07:00", nome="chiamami"))
+chk("un «avvisami se» non ha un'ora da dire", SCELTA not in metti("avvisami se il volo per Oslo scende sotto i 90 euro", "11:00", avvisa_se="il volo costa meno di 90 euro", ripeti="ore"))
+r = metti("Il promemoria per il basilico l'hai messo?", "09:00")
+chk("«l'hai messo?» e non c'era: per prima cosa lo ammette", ADESSO in r and SCELTA in r and not ragionamento.fallito("crea_promemoria", r), r)
+chk("se in questa chat l'aveva gia' fatto non dice il falso", ADESSO not in metti("Il promemoria per il basilico l'hai messo?", "09:00", storia={"crea_promemoria"}))
+for chiesto in ("hai già segnato la visita di domani alle 9?", "c'è già il promemoria per domani alle 9?", "did you set the reminder for 9?", "ma l'avevi impostato alle 9?"):
+    chk(f"e' una domanda su prima: {chiesto}", ADESSO in metti(chiesto, "09:00"), chiesto)
+for chiesto in ("hai messo l'ora sbagliata, mettilo alle 9", "puoi metterlo alle 9?", "ricordamelo alle 9, hai capito?", "alle 9 ho messo la sveglia"):
+    chk(f"questa no: {chiesto}", ADESSO not in metti(chiesto, "09:00"), chiesto)
+r = metti("ricordami domani alle 10 il basilico", "10:00", chi="doppio", volte=2)
+chk("lo stesso promemoria chiesto due volte suona una volta sola", r.startswith("C'era gia'") and len(promemoria.elenca("doppio")) == 1, (r, promemoria.elenca("doppio")))
+
+# ---------------------------------------------------------------- i conti prima, il risultato dopo
+conti, numeri = formato.STAMPI[campi.CONTI], formato.stampo(campi.DECISIONE, 2, numeri=True)
+chk("nei conti il risultato si scrive dopo i passaggi", conti.index("passaggi numerati") < conti.index("**Risultato:**"), conti)
+chk("con i numeri nella domanda la scelta viene dopo i conti", numeri.index("## I conti") < numeri.index("la scelta che esce dai conti") and "## I conti" not in formato.stampo(campi.DECISIONE, 2), numeri)
+chk("quando ci sono numeri da confrontare", formato.coi_numeri("Mi conviene un abbonamento da 39 euro al mese o pagare 7 euro a ingresso?")
+    and formato.coi_numeri("affitto a 700 € in centro o 520 € a 40 minuti di treno?") and not formato.coi_numeri("meglio l'iPhone 17 o il Galaxy S26?") and not formato.coi_numeri("cambio lavoro?"))
+chk("la regola vale anche senza modulo", "mai scriverlo prima di averlo calcolato" in formato.istruzioni(False) and formato.istruzioni(True) == "")
+chk("un testo da mandare non e' pieno di buchi", "mandare cosi' com'e'" in formato.STAMPI[campi.TESTO])
+
+# ---------------------------------------------------------------- a voce: la lingua di chi parla
+for frase, lingua in (("What's the tallest building in Europe?", "en"), ("How do Italians call a paper clip?", "en"), ("Tell me a joke", "en"), ("hello Jack", "en"), ("¿Cuántos días tiene febrero?", "es"),
+                      ("¿Cómo se dice perro?", "es"), ("Quel temps fait-il demain ?", "fr"), ("Kannst du mir helfen", "de"), ("Você pode me ajudar com isso?", "pt"), ("Который час?", "altra"),
+                      ("今何時ですか", "altra"), ("كم الساعة الآن", "altra"), ("What is pizza made of?", "en"), ("Who is Maria Callas?", "en"), ("Jack, set a timer", "en"),
+                      ("Hola Jack", "es"), ("Que horas são?", "pt"), ("Où est la gare ?", "fr"), ("Wie spät ist es?", "de")):
+    chk(f"non e' italiano: {frase}", voce.lingua_certa(frase) == lingua, voce.lingua_certa(frase))
+for frase in ("che ore sono", "metti the final countdown", "Come si dice how are you in tedesco?", "Il volume al massimo", "ok", "Play", "Mi consigli un film?", "E poi?", "Sei sicuro?", "Cosa fai",
+              "Il the verde fa bene", "bonjour come si risponde", "La la land", "Quanto costa un iPhone", "Un caffè", "", "12 per 8", "Jack",
+              "Riproduci with or without you", "Jack, riproduci the wall", "Mi riproduci the sound of silence", "Metto Thinking out loud", "Cerca the wall",
+              "Canta la vie en rose", "Riproduci la vie en rose", "Cerca despacito en youtube"):
+    chk(f"italiano o non si sa: {frase}", voce.lingua_certa(frase) == "", voce.lingua_certa(frase))
+chk("la nota e' nella lingua di chi parla", "talk to them in English" in V.nota_lingua("What's the tallest building in Europe?") and "español" in V.nota_lingua("¿Cuántos días tiene febrero?"))
+chk("chi ha scelto la lingua delle risposte ha ragione lui", V.nota_lingua("What's the tallest building in Europe?", "it") == "" and V.nota_lingua("che ore sono") == "")
+canzone = [{"role": "user", "content": "metti una canzone"}, {"role": "assistant", "content": "Volentieri, che canzone vuoi?"}]
+chk("un titolo in risposta a Jack non e' un cambio di lingua", V.nota_lingua("The sound of silence", "", canzone) == "" and V.nota_lingua("The sound of silence") != ""
+    and V.nota_lingua("Actually, what is the best song for a rainy day like this one?", "", canzone) != "")
+chk("chi parlava gia' inglese ci resta", V.nota_lingua("The second one", "", [{"role": "assistant", "content": "Sure! Which one do you want to hear?"}]) != "")
+chk("la voce non cambia a meta' risposta per un titolo", voce.lingua_del_testo("The Final Countdown.") == "it" and voce.lingua_del_testo("Mount Everest, at 8,849 metres.") == "en"
+    and voce.lingua_del_testo("Сейчас три часа.") == "altra" and voce.voce_per("Сейчас три часа.", "") == voce._MULTILINGUE["f"])
+for nome, testo in (("veloce", V.ISTRUZIONI), ("con gli strumenti", V.ISTRUZIONI_STRUMENTI)):
+    chk(f"strada {nome}: sa che la trascrizione storpia le parole", "suona simile" in testo and "senza farglielo notare" in testo)
+chk("a voce i numeri in cifre", "in cifre" in V.ISTRUZIONI and "in cifre" in R.PROMPT_VOCALE and "a parole si sbagliano" in V.ISTRUZIONI)
+
+# ---------------------------------------------------------------- dentro la risposta di Jack
+viste, mandati = [], []
+async def nessun_parere(stato, testo): return testo
+async def finta(messages, model, tools=None, **_):
+    viste.append([dict(m) for m in messages])
+    return {"choices": [{"message": {"content": "Va bene."}}]}
+class Riga:
+    status_code, headers = 200, {}
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    async def aiter_lines(self): yield 'data: {"choices":[{"delta":{"content":"Fine."}}]}'
+class Rete:
+    def stream(self, metodo, url, json=None, headers=None):
+        mandati.append(json); return Riga()
+vere = R._chiama_con_riserve, R._secondo_parere, R._app_collegate, V._rete, config.GROQ_API_KEY
+R._chiama_con_riserve, R._secondo_parere, R._app_collegate, V._rete = finta, nessun_parere, lambda u: [], lambda: Rete()
+cid = storage.crea_conversazione("tempo", None)["id"]
+def chiedi(testo, **k):
+    viste.clear(); mandati.clear()
+    return asyncio.run(R.chat_completion([], testo, username="tempo", conv_id_corrente=cid, **k))
+chiedi("Se parto alle 22:40 e guido 7 ore e 35 minuti, a che ora arrivo?")
+chk("in chat il conto arriva accanto alla domanda", "fa le 06:15 del giorno dopo" in str(viste[0][-1]["content"]) and viste[0][-1]["role"] == "user", viste[0][-1])
+config.GROQ_API_KEY = "finta"
+chiedi("Se parto alle 22:40 e guido 7 ore e 35 minuti, a che ora arrivo?", vocale=True)
+chk("e anche a voce, sulla strada veloce", mandati and "fa le 06:15 del giorno dopo" in mandati[0]["messages"][-1]["content"], (mandati[:1], viste[:1]))
+chiedi("What's the tallest building in Europe?", vocale=True)
+chk("a chi parla inglese la nota arriva con la frase", mandati and "talk to them in English" in mandati[0]["messages"][-1]["content"], mandati[:1])
+R._chiama_con_riserve, R._secondo_parere, R._app_collegate, V._rete, config.GROQ_API_KEY = vere
+
+print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
+sys.exit(0 if ok else 1)

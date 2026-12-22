@@ -21,6 +21,9 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
+
+from . import tempo
 
 # ---------------------------------------------------------------- 1. smistamento
 
@@ -261,8 +264,9 @@ _RE_LUNGHEZZA = re.compile(rf"\bda\s+quante\s+lettere\s+(?:e'|è|e)\s+(?:fatta|c
                            re.IGNORECASE)
 
 
-def fatti_certi(messaggio: str) -> str:
-    """Note per il modello con i conti sulle lettere gia' fatti ("" se la domanda non ne chiede)."""
+def fatti_certi(messaggio: str, adesso: datetime | None = None) -> str:
+    """Note per il modello con i conti gia' fatti: sulle lettere di una parola e con date e ore (tempo.py), dove un'AI a mente
+    sbaglia. "" se la domanda non ne chiede. adesso: nel fuso dell'utente."""
     testo = messaggio or ""
     note: list[str] = []
     for m in _RE_CONTA_LETTERA.finditer(testo):
@@ -276,10 +280,14 @@ def fatti_certi(messaggio: str) -> str:
     for m in _RE_LUNGHEZZA.finditer(testo):
         parola = m.group(1) or m.group(2)
         note.append(f"la parola «{parola}» ha {len(parola)} lettere ({'-'.join(parola.lower())})")
-    if not note:
-        return ""
-    return ("\n\n[Nota dell'app, conto esatto fatto da un programma: " + "; ".join(dict.fromkeys(note))
-            + ". Usa questo numero, non ricontare a mente.]")
+    fuori = ""
+    if note:
+        fuori = ("\n\n[Nota dell'app, conto esatto fatto da un programma: " + "; ".join(dict.fromkeys(note))
+                 + ". Usa questo numero, non ricontare a mente.]")
+    if con_date := tempo.fatti(testo, adesso or datetime.now()):
+        fuori += ("\n\n[Nota dell'app, conti esatti con date e ore fatti da un programma: " + "; ".join(con_date)
+                  + ". Usa questi, non rifarli a mente. Se l'utente intendeva un altro giorno o un'altra ora, rifalli con calcola.]")
+    return fuori
 
 
 METODO_PROFONDO = """
