@@ -29,7 +29,6 @@ import argparse
 import asyncio
 import contextvars
 import dataclasses
-import io
 import json
 import os
 import random
@@ -51,7 +50,7 @@ from domande import GRUPPI, Domanda, tutte  # noqa: E402
 
 CARTELLA = mondo.RADICE / "dati" / "qualita"
 ATTESA = 240          # secondi per una risposta: Jack in chat si arrende prima da solo
-PAUSA = 4.0           # secondi per ogni chiamata, cioe' 15 al minuto: NVIDIA ne regge una ventina, e servono anche a Jack vero
+PAUSA = 8.0           # secondi per ogni chiamata, cioe' 7 al minuto: NVIDIA ne regge una ventina, e servono anche a Jack vero
 FERMATI_DOPO = 3      # domande di fila senza risposta: i servizi sono pieni, insistere non serve
 NOTTE = ("Tra mezzanotte e le 6:30 niente esame: «domani» sarebbe ambiguo, e dalle 3 il banco di WhatsApp usa le stesse risposte gratuite. "
          "Lo stesso comando, dopo, riparte dalle domande che mancano.")
@@ -204,11 +203,13 @@ def _versione(commit: str = "") -> str:
 
 def versione_di(commit: str, cartella: str) -> None:
     """Mette nella cartella Jack com'era in quel commit. Il resto dell'esame resta quello di adesso."""
-    pacco = subprocess.run(["git", "archive", commit, "app", "static"], cwd=mondo.RADICE, capture_output=True)
-    if pacco.returncode:
+    pacco = Path(cartella) / "jack.tar"  # su disco: tenuto in memoria, a memoria del PC finita l'esame restava fermo qui per sempre
+    fatto = subprocess.run(["git", "archive", "-o", str(pacco), commit, "app", "static"], cwd=mondo.RADICE, capture_output=True, timeout=120)
+    if fatto.returncode:
         raise SystemExit(f"Non trovo la versione «{commit}» di Jack: serve un commit, per esempio HEAD.")
-    with tarfile.open(fileobj=io.BytesIO(pacco.stdout)) as t:
+    with tarfile.open(pacco) as t:
         t.extractall(cartella, filter="data")
+    pacco.unlink()
 
 
 def di_notte(adesso: datetime) -> bool:
