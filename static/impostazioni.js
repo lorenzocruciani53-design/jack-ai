@@ -1212,7 +1212,7 @@
             if (!(await archiviaConversazione(c, false))) return;
             disegnaArchiviate();
             chiudi();
-            setTimeout(() => apriConversazione(c.id), 200);
+            setTimeout(() => apriDaElenco(c), 200);
           }),
           h("button", {
             type: "button", class: "imp-x", title: "Elimina", "aria-label": "Elimina: " + (c.title || "chat"), html: IC.cestino,
@@ -3631,10 +3631,13 @@
   window.apriImpostazioni = apri;
   ritornoPagamento();
 
-  // Ritorno da Gmail, Spotify, Notion...: si riapre Connettori, che dice com'è andata.
-  if (new URLSearchParams(location.search).has("connettori")) {
+  // Ritorno da Gmail, Spotify, Notion...: si riapre Connettori, che dice com'è andata. I piani: chiesti da una chat accanto al
+  // Team, dove le Impostazioni non ci sono (finestre.js).
+  const daAprire = new URLSearchParams(location.search);
+  const pagina = daAprire.has("connettori") ? "connettori" : daAprire.get("impostazioni") === "abbonamento" ? "abbonamento" : "";
+  if (pagina) {
     history.replaceState(history.state, "", location.pathname);
-    setTimeout(() => apri("connettori"), 200);
+    setTimeout(() => apri(pagina), 200);
   }
   // App Android: «Torna su Jack» dalla pagina finale in Chrome riapre l'app col codice.
   window.Capacitor?.Plugins?.App?.addListener?.("appUrlOpen", async ({ url }) => {

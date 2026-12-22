@@ -1,7 +1,7 @@
-"""Piu' chat in finestre sovrapposte (static/finestre.js, 22/12/2026): la pagina leggera che sta dentro una finestra ha
-la chat vera ma non gli script che riguardano tutta l'app, quella normale resta com'e', e le due parti si capiscono.
-Niente AI: si apre la pagina dal server di prova e si leggono i file."""
-import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="",
+"""Piu' chat aperte insieme sul computer, una accanto all'altra (static/finestre.js, rifatto il 22/12/2026): nella chat, in
+Jack Code e nel Team. La pagina che sta dentro un riquadro ha la chat vera ma non gli script che riguardano tutta l'app,
+quella normale resta com'e', e le due parti si capiscono. Niente AI: si aprono le pagine dal server di prova e si leggono i file."""
+import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SITE_URL="", RENDER_EXTERNAL_URL="", PIANI_ASSEGNATI="",
                              SECRET_KEY="k", OPENROUTER_API_KEY="", BREVO_API_KEY="", SMTP_HOST="", RESEND_API_KEY="", JACK_PERSONALE="")
 import pathlib, re, sys, warnings
 RADICE = pathlib.Path(__file__).resolve().parent.parent
@@ -17,34 +17,81 @@ def chk(n, c, extra=""):
 leggi = lambda p: (RADICE / p).read_text(encoding="utf-8")
 script = lambda h: set(re.findall(r'<script src="/static/([\w-]+)\.js', h))
 
+# ---------------------------------------------------------------- le pagine
 c = TestClient(main.app, follow_redirects=False, base_url="https://testserver")
-chk("senza accesso la finestra non si apre", c.get("/chat?finestra=1").status_code in (302, 303, 307))
+chk("senza accesso il riquadro non si apre", c.get("/chat?finestra=1").status_code in (302, 303, 307))
 c.post("/registrati", data={"accetto": "1", "email": "finestre@prova.it", "password": "segreta123"})
-intera, finestra = c.get("/chat"), c.get("/chat?finestra=1&c=abc")
-chk("tutte e due le pagine si aprono", intera.status_code == finestra.status_code == 200)
-s1, s2 = script(intera.text), script(finestra.text)
-# Cosi' un promemoria, una chiamata o una novita' non compaiono una volta per ogni finestra aperta.
-FUORI = {"apertura", "app-nuova", "configurazione", "impostazioni", "puntini-voce", "voce", "quotidiano", "novita",
-         "lavori", "editor", "code", "jackcode"}
-chk("la pagina normale ha tutto", FUORI <= s1 and "finestre" in s1, FUORI - s1)
-chk("nella finestra solo la chat", s1 - s2 == FUORI, (s1 - s2) ^ FUORI)
-chk("nella finestra c'e' la chat vera", {"chat-base", "chat-messaggi", "chat-invio", "chat-avvio", "diretta", "interattivi", "finestre"} <= s2)
-chk("la finestra si riconosce", '<html class="finestra"' in finestra.text and 'class="finestra"' not in intera.text)
-chk("si puo' mostrare dentro la nostra pagina, e solo li'", finestra.headers.get("X-Frame-Options") == "SAMEORIGIN"
-    and "frame-ancestors 'self'" in finestra.headers.get("Content-Security-Policy", ""))
+from app import piani
+ammette, piani.ammette = piani.ammette, lambda utente, cosa: cosa != "jack_code" and ammette(utente, cosa)
+r = c.get("/code?finestra=1")
+piani.ammette = ammette
+chk("senza Jack Code nel piano: al suo posto una chat, sempre nel riquadro", r.is_redirect and r.headers["location"] == "/chat?finestra=1", r.headers)
+os.environ["PIANI_ASSEGNATI"] = "finestre:max,finestre@prova.it:max"
+chat, code = c.get("/chat"), c.get("/code")
+chat_r, code_r = c.get("/chat?finestra=1&c=abc"), c.get("/code?finestra=1")
+chk("le quattro pagine si aprono", [p.status_code for p in (chat, code, chat_r, code_r)] == [200] * 4)
+# Un promemoria, una chiamata o una novita' non devono comparire una volta per ogni riquadro aperto.
+SOLO_PAGINA = {"apertura", "app-nuova", "configurazione", "impostazioni", "puntini-voce", "voce", "quotidiano", "novita", "lavori"}
+s_chat, s_code, s_chat_r, s_code_r = map(script, (chat.text, code.text, chat_r.text, code_r.text))
+chk("la pagina normale ha tutto", SOLO_PAGINA | {"editor", "code", "jackcode", "finestre"} <= s_chat and s_chat == s_code, SOLO_PAGINA - s_chat)
+chk("nel riquadro di una chat solo la chat", s_chat - s_chat_r == SOLO_PAGINA | {"editor", "code"}, (s_chat - s_chat_r) ^ SOLO_PAGINA)
+chk("...e chi chiede «Consenti?» prima di mandare un messaggio", "jackcode" in s_chat_r)
+chk("nel riquadro di una sessione anche l'editor", s_code - s_code_r == SOLO_PAGINA, (s_code - s_code_r) ^ SOLO_PAGINA)
+chk("c'e' la chat vera", {"chat-base", "chat-messaggi", "chat-invio", "chat-avvio", "diretta", "interattivi", "finestre"} <= s_chat_r & s_code_r)
+chk("il riquadro si riconosce, la pagina normale resta com'era", all('<html class="finestra rq"' in p.text for p in (chat_r, code_r))
+    and not any('class="finestra' in p.text for p in (chat, code)))
+chk("Code nel riquadro e' Code", '<body class="app-code">' in code_r.text and '<body class="app-code">' not in chat_r.text)
+for nome, p in (("chat", chat_r), ("Code", code_r)):
+    chk(f"si puo' mostrare dentro la nostra pagina, e solo li' ({nome})", p.headers.get("X-Frame-Options") == "SAMEORIGIN"
+        and "frame-ancestors 'self'" in p.headers.get("Content-Security-Policy", ""))
+chk("un link seguito dentro un riquadro non ci mette la pagina intera", 'class="finestra rq"' in c.get("/chat?c=abc", headers={"Sec-Fetch-Dest": "iframe"}).text)
+chk("nessun riquadro nella cache del browser", all(p.headers.get("Cache-Control") == "no-cache" for p in (chat_r, code_r)))
+squadra = c.get("/team").text
+chk("anche il Team puo' avere le chat accanto", "finestre" in script(squadra) and "/static/finestre.css" in squadra
+    and squadra.index("/static/team-resoconto.js") < squadra.index("/static/finestre.js"))
 
-fin, avvio, menu, sw = leggi("static/finestre.js"), leggi("static/chat-avvio.js"), leggi("static/chat-menu.js"), leggi("static/sw.js")
-for nome in re.findall(r"madre\.(\w+)\(", fin):
-    chk(f"la pagina principale sa rispondere a «{nome}»", re.search(rf"^\s+{nome}(?::|\()", fin, re.M))
-chk("un indirizzo per chat non riempie la cache del telefono", '!url.searchParams.has("finestra")' in sw)
-chk("i promemoria li mostra solo la pagina principale", re.search(r'async function controllaPromemoria\(\) \{\s+if \(document\.documentElement\.classList\.contains\("finestra"\)\) return;', avvio))
+# ---------------------------------------------------------------- le due parti si capiscono
+fin = leggi("static/finestre.js")
+tutti = {p.name: p.read_text(encoding="utf-8") for p in (RADICE / "static").glob("*.js")}
+offre = fin[fin.index("window.JackFinestre = {"):fin.index("const prese = new Map()")]
+sa = lambda nome: re.search(rf"^\s{{6}}{nome}\s*(?::|\(|,)", offre, re.M)
+chiesti = set(re.findall(r"\b(?:madre|M)\.(\w+)\(", fin)) | {n for t in tutti.values() for n in re.findall(r"(?:JackFinestre|riquadri\(\))\??\.(\w+)", t)}
+chk("quello che i riquadri e gli altri file chiedono c'e'", len(chiesti) > 15 and all(map(sa, chiesti)), {n for n in chiesti if not sa(n)})
+chk("e quello che c'e' lo usa qualcuno", all(n in chiesti or re.search(rf"\b{n}\b", fin.replace(offre, "")) for n in re.findall(r"^ {6}(\w+)\s*(?::|\(|,)", offre, re.M)))
+chk("parte per ultimo: prima di aprire i riquadri di ieri tutto il file c'e'", re.search(
+    r'if \(radice\.classList\.contains\("finestra"\)\) dentro\(\);\s+else if \(radice\.classList\.contains\("computer"\)\) fuori\(\);\s+\}\)\(\);\s*$', fin))
+testa = leggi("static/chat.html")
+chk("i riquadri ci sono gia' quando la chat si apre", testa.index("/static/finestre.js") < testa.index("/static/chat-avvio.js"))
+
 # «La multi scheda si apre solo sul PC» (22/12/2026): su telefoni e tablet niente pulsante, voce di menu o linguette.
-chk("solo sul computer", 'document.documentElement.classList.contains("computer") && !document.body.classList.contains("app-code")) fuori()' in fin
-    and "JackFinestre" not in avvio and "TELEFONO" not in fin and '!dove.contains("computer")' in leggi("static/chat-base.js"))
-chk("la voce di menu e il Ctrl+clic ci sono solo se ci sono le finestre", menu.count("window.JackFinestre") == 4 and "if (window.JackFinestre &&" in menu)
-chk("affiancate: la pagina sotto si stringe e si legge anche lei", "area.style.marginRight" in fin and 'x >= z.x + z.l - 28 ? "dx"' in fin)
-chk("le chat col PIN restano nell'area protetta", re.search(r"window\.JackFinestre && !conv\.protetta && !conv\.locked", menu)
-    and "c.locked || c.protetta || c.nascosta" in fin)
+menu, messaggi, avvio = (leggi(f"static/chat-{n}.js") for n in ("menu", "messaggi", "avvio"))
+chk("solo sul computer", fin.count("fuori()") == 2 and fin.index("function fuori()") < fin.index("window.JackFinestre = {")
+    and not any("JackFinestre = " in t for n, t in tutti.items() if n != "finestre.js"))
+chk("la voce di menu e il Ctrl+clic ci sono solo se ci sono i riquadri", "if (window.JackFinestre && !conv.protetta && !conv.locked" in menu
+    and "(e.ctrlKey || e.metaKey) && window.JackFinestre && !c.nascosta && !c.protetta" in menu)
+chk("le chat col PIN restano nell'area protetta", "c.locked || c.protetta || c.nascosta" in fin and "stato.privata) { madre.chiudi(window, true)" in fin)
+
+# Quello che riguarda tutta l'app lo fa la pagina principale, una volta sola.
+chk("i promemoria li mostra solo la pagina principale", re.search(
+    r'async function controllaPromemoria\(\) \{\s+if \(document\.documentElement\.classList\.contains\("finestra"\)\) return;', avvio))
+chk("un riquadro non chiude l'area protetta della pagina", 'if (!RIQUADRO) fetch("/api/pin/blocca"' in messaggi)
+chk("un riquadro vuoto non lascia chat vuote nell'elenco", "const senzaCrearla = RIQUADRO &&" in messaggi)
+chk("«Ehi Jack» ascolta solo nella pagina principale", '!document.documentElement.classList.contains("finestra") && localStorage.getItem(CH_CHIAMA)' in leggi("static/voce.js"))
+chk("un Jack nuovo non ricarica la pagina mentre si scrive in un riquadro", "window.JackFinestre?.liberi() === false" in leggi("static/app-nuova.js"))
+chk("una connessione sola per tutti", "madre.figli.add(io)" in leggi("static/diretta.js"))
+chk("una pagina lasciata non tiene occupata la connessione", 'addEventListener("pagehide", chiudi)' in leggi("static/diretta.js"))
+chk("ricaricando, la pagina riapre la chat che aveva e non la piu' recente", "if (tornando && !s.id) return;" in fin
+    and "tornando = !TEAM && !!qui.id;" in fin and fin.count("Object.assign(qui, statoOra())") == 0)
+chk("un riquadro che non arriva lo dice, invece di restare in attesa", all(x in leggi("static/finestre.js") for x in ("p.pazienza = setTimeout(", "nonArriva(p); }, 12000)")))
+ripete = {n for n in s_chat_r | s_code_r if "setInterval(" in tutti.get(n + ".js", "")}
+SA_DI_ESSERCI = {"ascolto", "chat-avvio", "chat-invio", "chat-messaggi", "diretta", "fotocamera", "jackcode", "moto", "vista", "voce"}
+chk("uno script nuovo che lavora da solo non gira in ogni riquadro (se no va in _RE_SOLO_PAGINA, o qui se serve anche li')",
+    ripete <= SA_DI_ESSERCI, ripete - SA_DI_ESSERCI)
+
+sw = leggi("static/sw.js")
+chk("un indirizzo per chat non riempie la cache del dispositivo", '!url.searchParams.has("finestra") && req.destination !== "iframe"' in sw)
+chk("una notifica apre la pagina di Jack, non un riquadro", sw.count("clients.matchAll(") == 1 and 'c.frameType !== "nested"' in sw)
+chk("la novita' indica un pulsante che c'e'", re.search(r'id: "chat-accanto-ovunque", dove: "#btn-accanto"', leggi("static/novita.js")) and 'b.id = "btn-accanto"' in fin)
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

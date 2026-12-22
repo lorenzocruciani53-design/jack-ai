@@ -89,8 +89,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/static/") && url.searchParams.has("v")) {
     event.respondWith(primaLaCache(req));
-  } else if (req.mode === "navigate" && PAGINE_APP.has(url.pathname) && !url.searchParams.has("finestra")) {
-    // (le chat nelle finestre no: un indirizzo per chat riempirebbe la cache del dispositivo)
+  } else if (req.mode === "navigate" && PAGINE_APP.has(url.pathname) && !url.searchParams.has("finestra") && req.destination !== "iframe") {
+    // (le chat nei riquadri no: un indirizzo per chat riempirebbe la cache del dispositivo)
     const pronta = daUsare && daUsare.pagina === url.pathname && Date.now() < daUsare.finoA;
     if (pronta) daUsare = null;
     event.respondWith(pronta ? giaPronta(req, url.pathname) : primaLaRete(req));
@@ -118,7 +118,7 @@ self.addEventListener("push", (event) => {
         body: dati.corpo, icon: "/static/icons/jack-192.png", tag: "jack-chiamata", renotify: true,
         requireInteraction: true, vibrate: [600, 300, 600, 300, 600, 300, 600], data: { url },
       }),
-      self.clients.matchAll({ type: "window" }).then((lista) => lista.forEach((c) => c.postMessage({ tipo: "chiamata", testo: dati.corpo }))),
+      pagineAperte().then((lista) => lista.forEach((c) => c.postMessage({ tipo: "chiamata", testo: dati.corpo }))),
     ]));
     return;
   }
@@ -130,6 +130,9 @@ self.addEventListener("push", (event) => {
     })
   );
 });
+
+// Le pagine di Jack aperte, senza le chat nei riquadri accanto (finestre.js): stanno in una cornice dentro la loro pagina.
+const pagineAperte = () => self.clients.matchAll({ type: "window" }).then((lista) => lista.filter((c) => c.frameType !== "nested"));
 
 // Una finestra di Jack ha gia' la chiamata davanti (squilla, o sei gia' in linea)? Lo chiede alla pagina
 // (static/quotidiano.js), che risponde subito; una pagina addormentata o senza chiamate non risponde: dopo mezzo
@@ -153,7 +156,7 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = event.notification.data?.url || "/chat";
   event.waitUntil(
-    self.clients.matchAll({ type: "window" }).then(async (lista) => {
+    pagineAperte().then(async (lista) => {
       // La chiamata che sta gia' squillando in una finestra: si porta davanti quella, senza ricaricarla (piattaforme-b10).
       if (url.includes("chiamata=")) {
         const gia = await Promise.all(lista.map(chiamataGiaQui));

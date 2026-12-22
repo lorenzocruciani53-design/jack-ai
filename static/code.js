@@ -103,7 +103,9 @@
   });
 
   // ------------------------------------------------------------------ apertura e chiusura
+  let tornera = false; // l'ha chiuso un riquadro diventato stretto, non tu
   function mostraPannello(si) {
+    tornera = false;
     if (si && (!progetto || !COMPUTER)) si = false; // niente pannello senza progetto, ne' su telefono e tablet
     pannello.hidden = !si;
     if (si) btnHeader.classList.remove("novita-file");
@@ -112,6 +114,11 @@
   }
   btnHeader.addEventListener("click", () => mostraPannello(pannello.hidden));
   $("pc-chiudi").addEventListener("click", () => mostraPannello(false));
+  // Aperta un'altra chat accanto (finestre.js) il codice coprirebbe questa: si fa da parte, e torna quando c'e' di nuovo posto.
+  window.addEventListener("jack-riquadro", () => {
+    if (riquadroStretto() && !pannello.hidden) { mostraPannello(false); tornera = true; }
+    else if (!riquadroStretto() && tornera) mostraPannello(true);
+  });
 
   async function entra(p) {
     salvaSubito();
@@ -124,7 +131,7 @@
     disegnaFile();
     mostraFile("");
     mostraVista("codice");
-    mostraPannello(!mobile());
+    mostraPannello(!mobile() && !riquadroStretto());
     await caricaTutti();
     const scelto = [...file.keys()].find((k) => /(^|\/)index\.html$/i.test(k)) || [...file.keys()][0];
     if (scelto) mostraFile(scelto);

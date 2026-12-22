@@ -98,7 +98,7 @@
       vai.type = "button";
       vai.onclick = () => {
         visti.add(l.id); salvaVisti(); apri(false);
-        if (typeof apriConversazione === "function") apriConversazione(l.conv_id);
+        if (typeof apriDaElenco === "function") apriDaElenco(conversazioni.find((c) => c.id === l.conv_id) || { id: l.conv_id });
       };
       azioni.append(vai);
       if (l.stato === "in_corso") {

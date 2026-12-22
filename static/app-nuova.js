@@ -27,6 +27,7 @@
     // La lavagna aperta (dentro puo' esserci testo cambiato), un messaggio che stai correggendo, una chat che rinomini.
     if (b.contains("lavagna-aperta") || document.querySelector("#messaggi .in-modifica, .input-rinomina")) return false;
     if (document.getElementById("input-messaggio")?.value.trim()) return false;
+    if (window.JackFinestre?.liberi() === false) return false; // lo stesso nelle chat accanto a questa (finestre.js)
     const imp = document.getElementById("imp");
     if (imp && !imp.hidden) return false;
     // Finestre e fogli aperti (alcuni stanno sempre nella pagina, nascosti: contano solo quelli che si vedono). Anche
@@ -40,7 +41,8 @@
 
   function ricarica() {
     const u = new URL(location.href);
-    if (typeof conversazioneAttivaId !== "undefined" && conversazioneAttivaId) u.searchParams.set("c", conversazioneAttivaId);
+    // (con piu' chat aperte ognuna torna al suo posto da sola)
+    if (typeof conversazioneAttivaId !== "undefined" && conversazioneAttivaId && !window.JackFinestre?.aperti()) u.searchParams.set("c", conversazioneAttivaId);
     location.replace(u.toString());
   }
 
