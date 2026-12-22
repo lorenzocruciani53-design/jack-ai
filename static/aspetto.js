@@ -20,6 +20,47 @@ const JACK_COMPUTER = (() => {
 })();
 document.documentElement.classList.toggle("computer", JACK_COMPUTER);
 
+// Una chat in un riquadro accanto alle altre (finestre.js) e' una pagina stretta, ma resta sul computer: i fogli che
+// salgono dal basso, i tasti grandi e tutto quello che e' «da telefono» li' non c'entra. Le regole sulla larghezza si
+// misurano quindi sulla pagina che contiene i riquadri, non sul riquadro: qui (l'ultimo script dopo gli stili) prima che
+// si disegni qualcosa, e di nuovo se quella pagina cambia misura.
+if (document.documentElement.classList.contains("finestra") && window.parent !== window) {
+  try {
+    const madre = window.parent;
+    const regole = [];
+    const cerca = (elenco) => {
+      for (const r of elenco) {
+        if (r instanceof CSSMediaRule && /width/.test(r.media.mediaText)) regole.push([r.media, r.media.mediaText]);
+        else if (r instanceof CSSSupportsRule) cerca(r.cssRules);
+      }
+    };
+    for (const foglio of document.styleSheets) cerca(foglio.cssRules);
+    // Lo stesso per chi lo chiede da qui (matchMedia). Chi aspetta un cambiamento sta nel riquadro, non nella pagina intorno:
+    // chiuso il riquadro non resta appeso niente.
+    const proprio = window.matchMedia.bind(window), domande = new Set();
+    window.matchMedia = (domanda) => {
+      if (!/width/.test(domanda)) return proprio(domanda);
+      const chi = new Set();
+      const d = {
+        media: domanda, get matches() { return madre.matchMedia(domanda).matches; },
+        addEventListener: (_, f) => { chi.add(f); domande.add(d); }, removeEventListener: (_, f) => { chi.delete(f); },
+        addListener: (f) => d.addEventListener("", f), removeListener: (f) => chi.delete(f),
+        controlla() { if (d.prima !== d.matches) { d.prima = d.matches; for (const f of chi) f(d); } },
+      };
+      d.prima = d.matches;
+      return d;
+    };
+    window.misuraSullaMadre = () => {
+      for (const [regola, com] of regole) {
+        const vale = madre.matchMedia(com).matches ? "all" : "(max-width: 0px)"; // la seconda non vale mai
+        if (regola.mediaText !== vale) regola.mediaText = vale;
+      }
+      for (const d of domande) d.controlla();
+    };
+    window.misuraSullaMadre();
+  } catch { /* la pagina intorno non e' Jack: resta com'e' */ }
+}
+
 // Colori dell'app: [id, nome, colore sul chiaro, colore sullo scuro]
 const COLORI_APP = [
   ["blu", "Blu", "#2563eb", "#5b8def"],

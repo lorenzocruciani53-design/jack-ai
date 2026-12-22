@@ -135,18 +135,22 @@ window.addEventListener("jack-account", (e) => {
   } catch { /* memoria del browser piena o spenta: il sito ti saluta come uno nuovo */ }
 });
 
-async function caricaElencoConversazioni() {
-  let r;
+// insieme: un cambiamento arrivato in diretta. Con piu' chat aperte arriva a tutti i riquadri, e la domanda al server e' una sola.
+async function caricaElencoConversazioni(insieme = false) {
+  let dati;
   try {
-    r = await fetch("/api/conversations");
+    if (insieme && riquadri()) dati = await riquadri().unaVolta("/api/conversations");
+    else {
+      const r = await fetch("/api/conversations");
+      dati = r.ok ? await r.json() : null;
+    }
   } catch {
     // Senza rete resta l'elenco che c'e' gia' (quello salvato sul dispositivo).
     return;
   }
-  if (!r.ok) return;
-  const dati = await r.json();
+  if (!dati) return;
   applicaElenco(dati);
-  salvaElencoInCache(dati);
+  if (!RIQUADRO) salvaElencoInCache(dati);
 }
 
 function applicaElenco(dati) {
@@ -166,14 +170,14 @@ function applicaElenco(dati) {
     statoPin.sbloccato = false;
     conversazioni = conversazioni.map((c) => (c.protetta ? { ...c, nascosta: true, title: "" } : c));
     progetti = progetti.map((p) => (p.locked ? { ...p, nascosto: true, name: "", instructions: "" } : p));
-    fetch("/api/pin/blocca", { method: "POST" }).catch(() => {});
+    if (!RIQUADRO) fetch("/api/pin/blocca", { method: "POST" }).catch(() => {}); // da un riquadro no: l'area protetta puo' essere aperta nella pagina
   }
   aggiornaPiede();
 }
 
 // Ricarica l'elenco; se la chat aperta nel frattempo è tornata protetta, la chiude.
-async function ricaricaElenco() {
-  await caricaElencoConversazioni();
+async function ricaricaElenco(insieme = false) {
+  await caricaElencoConversazioni(insieme);
   const attiva = conversazioni.find((c) => c.id === conversazioneAttivaId);
   if (attiva && attiva.nascosta) {
     conversazioneAttivaId = null;
@@ -192,7 +196,7 @@ async function apriLaPrimaDisponibile() {
     if (!document.body.classList.contains("code-home")) apriHomeCode(); // di solito c'e' gia', dal primo sguardo
     return;
   }
-  const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c) && !chatInFinestra(c.id);
+  const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c) && !chatAltrove(c.id);
   const prima = conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
   if (prima) await apriConversazione(prima.id);
   else await nuovaConversazione();
@@ -207,8 +211,13 @@ async function apriDaElenco(conv) {
     await chiediPin();
     return;
   }
-  if (window.JackFinestre?.vaiA(conv.id)) return; // sta in una finestra: viene avanti quella
+  // Piu' chat aperte: si apre in quella che stai usando (o ti ci porta, se e' gia' aperta).
+  if (riquadri()?.guida({ ...conv, app: chatDiCodice(conv) ? "code" : "chat" })) return;
   await apriConversazione(conv.id);
+}
+// «Nuova chat» e i «+» del menu: anche loro nel riquadro che stai usando.
+function nuovaDaMenu(projectId) {
+  if (!window.JackFinestre?.nuovaQui(projectId)) return nuovaConversazione(projectId);
 }
 
 // Quando si lascia una chat rimasta vuota (nessun messaggio) la si scarta, così l'elenco
@@ -278,6 +287,7 @@ function lasciaChatDiPrima() {
 function segnaChatAperta(convId) {
   for (const v of elencoConversazioniEl.querySelectorAll(".voce-conversazione.attiva")) v.classList.toggle("attiva", v.dataset.id === convId);
   elencoConversazioniEl.querySelector(`.voce-conversazione[data-id="${CSS.escape(convId)}"]`)?.classList.add("attiva");
+  window.JackFinestre?.segna();
 }
 
 // I messaggi di una chat dal server. Se il dito o il mouse ci si e' gia' appoggiato sopra, sono in viaggio da prima.
@@ -320,7 +330,9 @@ async function apriConversazione(convId, dallInvio = false) {
   const scelta = conversazioni.find((c) => c.id === convId);
   // Una sessione di Jack Code si apre nella sua app, una chat normale nella chat.
   if (scelta && chatDiCodice(scelta) !== APP_CODE) {
-    location.href = `${APP_CODE ? "/chat" : "/code"}?c=${encodeURIComponent(convId)}`;
+    const altra = APP_CODE ? "/chat" : "/code", quale = `c=${encodeURIComponent(convId)}`;
+    if (document.documentElement.classList.contains("finestra")) location.replace(`${altra}?finestra=1&${quale}`); // in un riquadro cambia solo lui
+    else location.href = `${altra}?${quale}`;
     return;
   }
   if (modoProtetto && scelta && !scelta.protetta) await esciAreaProtetta({ naviga: false });
@@ -468,6 +480,12 @@ async function nuovaConversazione(projectId) {
     inputEl.focus();
     return;
   }
+  // In un riquadro la chat nasce col primo messaggio: aprirne una e chiuderla senza scrivere non lascia niente nell'elenco.
+  const senzaCrearla = RIQUADRO && !progetto && !protetta;
+  if (senzaCrearla && !conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) {
+    inputEl.focus();
+    return;
+  }
   const corpo = progetto ? { project_id: progetto } : {};
   if (protetta) corpo.protetta = true;
   // La schermata nuova si vede subito: la chat sul server si crea intanto (prima si aspettava la sua risposta senza che
@@ -479,6 +497,12 @@ async function nuovaConversazione(projectId) {
   numMessaggi = 0;
   segnaChatAperta("");
   if (isMobile()) chiudiSidebar();
+  if (senzaCrearla) {
+    renderizzaConversazioni();
+    await cambiaMessaggi(() => {});
+    if (seq === aperturaSeq) inputEl.focus();
+    return;
+  }
   const mia = { dove: `${progetto}|${protetta}`, obbligata: !!progetto || protetta };
   chatNascente = mia;
   mia.arrivo = (async () => {
@@ -541,7 +565,7 @@ function nasceChat(prepara, seNo) {
     return nata;
   })();
 }
-btnNuovaChat.addEventListener("click", () => nuovaConversazione());
+btnNuovaChat.addEventListener("click", () => nuovaDaMenu());
 btnNuovaChatHeader.addEventListener("click", () => nuovaConversazione());
 
 // --- Messaggi ---
@@ -1544,7 +1568,7 @@ function avviaModificaMessaggio(riga) {
 // Con { interrompi: true } una risposta ancora in corso si ferma prima (gli hai parlato sopra);
 // partito() viene chiamata quando la domanda parte davvero.
 let prossimoVocale = false;
-window.apriConversazioneJack = (id) => apriConversazione(id); // «Jack guarda dal vivo» riapre la sua chat
+window.apriConversazioneJack = (id) => apriDaElenco(conversazioni.find((c) => c.id === id) || { id }); // «Jack guarda dal vivo» riapre la sua chat
 window.fermaRispostaJack = () => { if (fermaRisposta) fermaRisposta(); };
 window.inviaMessaggioJack = (testo, opzioni = {}) => {
   testo = String(testo || "").trim();

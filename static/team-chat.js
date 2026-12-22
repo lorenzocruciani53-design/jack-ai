@@ -24,7 +24,7 @@
     T.metti("Chat", h("div", { class: "tm-caricamento" }));
     try { st.elenco = await api("/api/team/chat"); } catch (e) { return T.metti("Chat", h("p", { class: "tm-muto", testo: e.message })); }
     const conv = st.elenco.conversazioni.find((c) => c.id === cid);
-    const stretto = matchMedia("(max-width: 760px)").matches;
+    const stretto = matchMedia("(max-width: 760px)").matches || document.documentElement.classList.contains("rq-media"); // o in un riquadro stretto
     const pannello = h("div", { class: "tm-chat" + (conv && stretto ? " solo-chat" : "") });
     pannello.append(disegnaElenco(cid));
     const destra = h("div", { class: "tm-chat-destra" });

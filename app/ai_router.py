@@ -1584,6 +1584,12 @@ GIRO DELLE NOVITA' (17/12): dopo un aggiornamento l'app mostra al massimo 5 novi
 altre le segna viste). Chi torna dopo una settimana e mezza o entra per la prima volta le vede solo se sono
 meno di 6. Si rivedono quando si vuole da Impostazioni > Assistenza.
 
+PIU' CHAT AFFIANCATE (22/12): sul computer (non su telefoni e tablet) si possono tenere aperte fino a quattro chat una
+accanto all'altra, da vedere e usare nello stesso momento: in Chat, in Jack Code e in Jack Team, anche mescolate. Se ne
+apre un'altra col pulsante accanto a «Nuova chat», tenendo premuto Ctrl e cliccando una chat dell'elenco, trascinandola
+sulla pagina, o dal suo menu ⋯ › «Apri accanto». Il bordo fra due chat si trascina per allargarle, il titolo per cambiare
+posto; in alto a destra di ognuna ci sono «Ingrandisci» e «Chiudi». Con lo schermo piccolo ce ne stanno meno.
+
 JACK TROVA LE APP COME UNA PERSONA (17/12): con «vai su WhatsApp» (o Gmail, Telegram, Spotify...) Jack usa
 quello gia' aperto (finestra o scheda del browser), se no apre l'app installata (anche quelle dello Store e i nomi
 del menu Start, come «Blocco note») e, se li' l'accesso non c'e', il sito nel profilo di Chrome dove l'utente lo

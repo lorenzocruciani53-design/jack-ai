@@ -73,12 +73,14 @@ let statoPin = { impostato: false, sbloccato: false };
 let memoriaPersistente = false;
 const progettiAperti = new Set(JSON.parse(localStorage.getItem("jack_progetti_aperti") || "[]"));
 const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
-// Questa chat sta gia' in una finestra sopra la pagina (finestre.js)? Aprendo Jack, sotto se ne mostra un'altra.
-const chatInFinestra = (id) => {
-  const dove = document.documentElement.classList;
-  if (dove.contains("finestra") || !dove.contains("computer")) return false; // su telefoni e tablet le finestre non ci sono
-  try { return JSON.parse(sessionStorage.getItem("jack-finestre") || "[]").some((f) => f.id === id); } catch { return false; }
-};
+// Questa chat e' gia' aperta in un riquadro accanto (finestre.js, solo sul computer)? Qui se ne mostra un'altra.
+const chatAltrove = (id) => !!window.JackFinestre?.altrove(id);
+const RIQUADRO = document.documentElement.classList.contains("finestra"); // questa pagina e' un riquadro accanto agli altri (finestre.js)
+// Chi tiene insieme i riquadri, visto da qualunque di loro.
+const riquadri = () => { try { return window.JackFinestre || (RIQUADRO && window.parent.JackFinestre) || null; } catch { return null; } };
+// Questa chat e' in un riquadro stretto: codice, anteprima e lavagna non ci stanno di fianco, la coprono finche' non li chiudi.
+// Quindi si aprono solo se li chiedi tu.
+const riquadroStretto = () => (RIQUADRO ? window.innerWidth < 758 : document.documentElement.classList.contains("rq-media"));
 
 function svg(contenuto) {
   return `<svg viewBox="0 0 24 24" class="icona">${contenuto}</svg>`;
@@ -90,7 +92,7 @@ const IC = {
   blocco: svg('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
   progetto: svg('<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>'),
   freccia: svg('<polyline points="9 18 15 12 9 6"/>'),
-  finestra: svg('<rect x="3" y="8" width="13" height="13" rx="2.5"/><path d="M8 8V5.5A2.5 2.5 0 0 1 10.5 3h8A2.5 2.5 0 0 1 21 5.5v8a2.5 2.5 0 0 1-2.5 2.5H16"/>'),
+  accanto: svg('<rect x="3" y="4" width="18" height="16" rx="3"/><line x1="12" y1="4" x2="12" y2="20"/>'),
   codice: svg('<polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/>'),
   piu: svg('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
   altro: svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>'),
@@ -121,6 +123,10 @@ function avviso(testo, ms = 4500) {
   // Sempre appena sopra la casella, mai addosso: e' piu' alta con gli allegati, in fila e in Jack Code sul telefono.
   const casella = document.querySelector(".barra-inferiore")?.getBoundingClientRect();
   el.style.setProperty("--sopra", casella?.height && innerHeight - casella.bottom < 120 ? `${Math.round(innerHeight - casella.top + 8)}px` : "");
+  // Con piu' chat aperte sta nel suo riquadro, non a cavallo di due.
+  const nelRiquadro = casella?.width && document.documentElement.matches(".rq:not(.finestra, .rq-qui-nascosta)");
+  el.style.left = nelRiquadro ? `${casella.left + casella.width / 2}px` : "";
+  el.style.maxWidth = nelRiquadro ? `${Math.min(460, casella.width - 24)}px` : "";
   el.textContent = testo;
   el.classList.remove("esce");
   el.hidden = false;

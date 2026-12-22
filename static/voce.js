@@ -501,7 +501,8 @@
   let ultimaFrase = 0;
 
   function richiamoServe() {
-    return !SU_TELEFONO && localStorage.getItem(CH_CHIAMA) === "1" && stato === "spento" && !document.hidden && !microfonoOccupato;
+    // (con piu' chat aperte lo ascolta solo la pagina che contiene i riquadri: finestre.js)
+    return !SU_TELEFONO && !document.documentElement.classList.contains("finestra") && localStorage.getItem(CH_CHIAMA) === "1" && stato === "spento" && !document.hidden && !microfonoOccupato;
   }
 
   function aggiornaRichiamo() {
@@ -1595,6 +1596,7 @@
   }
 
   function apri(opzioni = {}) {
+    window.JackRiquadro?.voce?.(); // con piu' chat aperte si parla con una alla volta (finestre.js)
     const nascosto = el.hidden || stato === "spento";
     // Il FLIP si misura prima di mostrare lo schermo: una misura sola del pulsante e una della sfera.
     const partenza = nascosto && opzioni.daTasto && !opzioni.dice && !fermo() && !livelloZero() ? btn.getBoundingClientRect() : null;

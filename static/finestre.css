@@ -1,95 +1,162 @@
-/* Piu' chat in finestre sovrapposte o affiancate, solo sul computer (finestre.js) */
+/* Piu' chat aperte insieme, una accanto all'altra, solo sul computer (finestre.js).
+   html.rq: c'e' piu' di un riquadro (vale nella pagina che li contiene e dentro ognuno di loro, cosi' sono identici);
+   html.finestra: la pagina sta in una cornice; html.rq-attiva: e' quello che stai usando. */
 
-/* --- La pagina principale --- */
-#finestre { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
-.jf {
-  position: absolute; display: flex; flex-direction: column; overflow: visible; pointer-events: auto; border: 1px solid var(--bordo-forte); border-radius: 16px;
-  background: var(--bg); color: var(--testo); box-shadow: 0 10px 30px rgb(0 0 0 / 0.16); transition: box-shadow 0.2s, border-color 0.2s;
+/* --- La pagina che li contiene --- */
+#riquadri { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+.rq-spinta { flex: none; width: 0; }
+html.rq:not(.finestra) body { background: var(--bg-lato); }
+html.rq:not(.finestra) :is(.sidebar, .tm-lato) { border-color: transparent; transition: none; }
+.rq-foglio, html.rq:not(.finestra) :is(.area-principale, .tm-principale) {
+  box-sizing: border-box; overflow: hidden; border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg);
 }
-/* Il menu che compare passando sul bordo sinistro (o aperto in una finestra stretta del browser) sta sopra le finestre. */
-.sidebar.chiusa.anteprima { z-index: 80; }
-#zona-hover { z-index: 75; }
-/* Solo sul computer: sul telefono le finestre non ci sono. Quello che si apre DAL menu (fogli, Cerca) sta ancora piu' su: 84-86. */
-@media (max-width: 760px) { html.computer #sidebar:not(.chiusa) { z-index: 80; } html.computer #overlay-sidebar { z-index: 79; } }
-.jf[hidden] { display: flex !important; visibility: hidden; pointer-events: none; } /* mai display:none: la chat dentro perderebbe il punto */
-.jf.jf-davanti { box-shadow: 0 18px 56px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.12); }
-.jf-barra {
-  display: flex; align-items: center; gap: 2px; flex-shrink: 0; height: 42px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--bordo); border-radius: 15px 15px 0 0;
-  background: var(--bg-lato); cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none;
-}
-.jf-in-mano .jf-barra { cursor: grabbing; }
-.jf-titolo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9em; font-weight: 600; color: var(--muto); }
-.jf.jf-davanti .jf-titolo { color: var(--testo); }
-.jf-tasto {
-  display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; padding: 0; border: none; border-radius: 9px; background: none; color: var(--muto);
-  cursor: pointer; transition: background 0.15s, color 0.15s;
-}
-.jf-tasto .icona { width: 16px; height: 16px; stroke-width: 2; }
-@media (hover: hover) { .jf-tasto:hover { background: var(--bg-sopra); color: var(--testo); } }
-.jf-telaio { flex: 1; min-height: 0; width: 100%; border: none; border-radius: 0 0 15px 15px; background: var(--bg); opacity: 0; transition: opacity 0.2s; }
-.jf.jf-pronta .jf-telaio { opacity: 1; }
-.jf-in-mano { user-select: none; -webkit-user-select: none; }
-.jf-in-mano iframe { pointer-events: none; }
-.jf-in-mano .jf { will-change: transform; }
+.rq-foglio.rq-attivo, html.rq.rq-attiva:not(.finestra) :is(.area-principale, .tm-principale) { border-color: var(--bordo-forte); box-shadow: 0 1px 4px rgb(0 0 0 / 0.05); }
+html.rq-senza-qui :is(.area-principale, .tm-principale, body > .pannello-code, body > .lavagna) { display: none !important; }
+html.rq-qui-nascosta :is(.area-principale, .tm-principale, body > .pannello-code, body > .lavagna) { visibility: hidden; pointer-events: none; }
 
-.jf-rotta { position: absolute; inset: 43px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; border-radius: 0 0 15px 15px; background: var(--bg); text-align: center; color: var(--muto); }
-.jf-rotta p { margin: 0; }
-.jf-rotta button { min-height: 40px; padding: 8px 18px; border: 1px solid var(--bordo-forte); border-radius: 999px; background: none; color: var(--testo); font: inherit; font-weight: 600; cursor: pointer; }
+.rq-foglio { position: absolute; pointer-events: auto; }
+.rq-foglio.rq-nascosto { visibility: hidden; pointer-events: none; } /* mai display:none: la chat dentro perderebbe il punto */
+.rq-foglio.rq-esce { z-index: 1; pointer-events: none; }
+.rq-foglio.rq-lascia { z-index: 1; border-color: transparent; border-radius: 0; box-shadow: none; }
+.rq-telaio { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); opacity: 0; transition: opacity 0.14s; }
+.rq-pronta .rq-telaio { opacity: 1; }
 
-/* I bordi da tirare: un po' fuori dalla finestra, per prenderli facilmente. */
-.jf-bordo { position: absolute; }
-.jf-n, .jf-s { left: 12px; right: 12px; height: 8px; cursor: ns-resize; }
-.jf-e, .jf-w { top: 12px; bottom: 12px; width: 8px; cursor: ew-resize; }
-.jf-n { top: -5px; } .jf-s { bottom: -5px; } .jf-e { right: -5px; } .jf-w { left: -5px; }
-.jf-ne, .jf-nw, .jf-se, .jf-sw { width: 16px; height: 16px; }
-.jf-ne { top: -5px; right: -5px; cursor: nesw-resize; } .jf-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
-.jf-nw { top: -5px; left: -5px; cursor: nwse-resize; } .jf-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+/* Mentre arriva: il titolo e' gia' al suo posto, sotto la forma della chat. */
+.rq-attesa { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 0 16px 34px; transition: opacity 0.14s; }
+.rq-pronta .rq-attesa { opacity: 0; visibility: hidden; }
+.rq-attesa b { flex: none; height: 44px; margin-bottom: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92em; font-weight: 600; line-height: 44px; color: var(--muto); }
+.rq-attesa p { flex: none; width: 82%; height: 11px; margin: 0 0 12px; border-radius: 6px; background: var(--bg-tenue); }
+.rq-attesa p:nth-of-type(2) { width: 91%; }
+.rq-attesa p:nth-of-type(3) { width: 58%; }
+.rq-attesa i { flex: none; height: 54px; margin-top: auto; border: 1px solid var(--bordo); border-radius: 27px; }
+.rq-foglio.rq-vuoto .rq-attesa :is(p, i) { display: none; }
+.rq-foglio:not(.rq-pronta) .rq-telaio { pointer-events: none; }
+.rq-attesa .icona-azione { animation: rq-tardi 0.2s 2s both; }
+@keyframes rq-tardi { from { opacity: 0; visibility: hidden; } }
 
-/* Le finestre ridotte: linguette sopra la chat. */
-#finestre-ridotte { display: flex; flex-shrink: 0; gap: 8px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; }
-#finestre-ridotte[hidden] { display: none; }
-#finestre-ridotte::-webkit-scrollbar { display: none; }
-.jf-linguetta {
-  display: flex; align-items: center; gap: 8px; flex-shrink: 0; max-width: 200px; min-height: 34px; padding: 6px 14px; border: 1px solid var(--bordo-forte); border-radius: 999px;
-  background: var(--bg-card); color: var(--testo); font: inherit; font-size: 0.88em; cursor: pointer; transition: background 0.15s;
+.rq-rotta { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: var(--bg); text-align: center; color: var(--muto); }
+.rq-rotta p { margin: 0; }
+:is(.rq-attesa, .rq-rotta) .icona-azione { position: absolute; top: 6px; inset-inline-end: 6px; width: 32px; height: 32px; }
+.rq-rotta button:not(.icona-azione) { min-height: 40px; padding: 8px 18px; border: 1px solid var(--bordo-forte); border-radius: 999px; background: none; color: var(--testo); font: inherit; font-weight: 600; cursor: pointer; }
+
+/* La linea fra due riquadri: si vede quando ci passi sopra, si trascina. */
+.rq-linea { position: absolute; z-index: 2; pointer-events: auto; outline: none; cursor: col-resize; touch-action: none; }
+.rq-linea::before { content: ""; position: absolute; inset: 0 -3px; }
+.rq-linea::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 44px; margin: -22px 0 0 -2px; border-radius: 4px; background: var(--bordo-forte);
+  opacity: 0; transition: opacity 0.15s, background 0.15s;
 }
-.jf-linguetta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jf-linguetta i { display: none; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--accento); }
-.jf-linguetta.jf-lavora i, .jf-linguetta.jf-risposta i { display: block; }
-.jf-linguetta.jf-risposta { font-weight: 600; }
-@media (hover: hover) { .jf-linguetta:hover { background: var(--bg-tenue); } }
-@media (prefers-reduced-motion: no-preference) {
-  html:not([data-animazioni="off"]) .jf-linguetta.jf-lavora i { animation: jf-respira 1.2s ease-in-out infinite; }
-}
-@keyframes jf-respira { 50% { opacity: 0.25; transform: scale(0.7); } }
+.rq-linea-orizzontale { cursor: row-resize; }
+.rq-linea-orizzontale::before { inset: -3px 0; }
+.rq-linea-orizzontale::after { width: 44px; height: 4px; margin: -2px 0 0 -22px; }
+.rq-linea:is(:hover, :focus-visible, .rq-presa)::after { opacity: 1; }
+.rq-linea:is(:focus-visible, .rq-presa)::after { background: var(--accento); }
 
+/* Trascinando: dove andra' a mettersi, e il nome che segue la mano. */
+.rq-dove {
+  position: absolute; z-index: 3; box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--accento) 55%, transparent); border-radius: 14px;
+  background: color-mix(in srgb, var(--accento) 12%, transparent); opacity: 0; transition: opacity 0.12s;
+}
+.rq-dove.rq-si-vede { opacity: 1; transition: opacity 0.12s, left 0.16s, top 0.16s, width 0.16s, height 0.16s; }
+.rq-fantasma {
+  position: fixed; left: 0; top: 0; z-index: 2000; max-width: 260px; padding: 8px 14px; overflow: hidden; border: 1px solid var(--bordo-forte); border-radius: 10px; background: var(--bg-card);
+  box-shadow: var(--ombra-grande); font-size: 0.9em; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; will-change: transform;
+}
+.rq-in-mano iframe { pointer-events: none; }
+.rq-portato { opacity: 0.55; }
+.rq-in-mano .rq-portato iframe { pointer-events: auto; } /* e' lui che sta seguendo il mouse */
+
+/* Nel menu: il tasto per aprirne una accanto, e le chat aperte negli altri riquadri. */
 .riga-nuova-chat { display: flex; align-items: center; gap: 2px; }
 .riga-nuova-chat > .voce-sidebar { flex: 1; min-width: 0; }
-#btn-nuova-finestra { width: 34px; height: 34px; }
-#btn-nuova-finestra .icona { width: 16px; height: 16px; }
+#btn-accanto { width: 34px; height: 34px; border-radius: 10px; }
+#btn-accanto .icona { width: 17px; height: 17px; }
+.voce-conversazione.rq-aperta { background: color-mix(in srgb, var(--bg-sopra) 45%, transparent); }
 
-/* Affiancata o a pagina piena: a filo coi bordi, senza ombra; resta solo la linea in mezzo, che si trascina. */
-.jf.jf-attaccata { border-width: 0; border-radius: 0; box-shadow: none; }
-.jf.jf-attaccata .jf-barra, .jf.jf-attaccata .jf-telaio { border-radius: 0; }
-.jf[data-lato="dx"] { border-left-width: 1px; }
-.jf[data-lato="sx"] { border-right-width: 1px; }
-.jf-attaccata .jf-bordo { display: none; }
-.jf[data-lato="dx"] .jf-w, .jf[data-lato="sx"] .jf-e { display: block; top: 0; bottom: 0; width: 11px; cursor: col-resize; }
-.jf[data-lato="dx"] .jf-w::after, .jf[data-lato="sx"] .jf-e::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 3px; border-radius: 3px; background: var(--accento); opacity: 0; transition: opacity 0.15s; }
-.jf-attaccata .jf-bordo:hover::after, .jf-in-mano .jf-attaccata .jf-bordo:active::after { opacity: 0.8; }
-.jf-tasto[aria-pressed="true"] { color: var(--accento); }
-
-/* Dove andra' a mettersi la finestra che stai trascinando. */
-.jf-anteprima {
-  position: absolute; z-index: 0; box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--accento) 60%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--accento) 13%, transparent);
-  opacity: 0; transition: opacity 0.15s;
+/* --- La barra in cima a ogni riquadro: il titolo, ingrandisci, chiudi. Si trascina per cambiargli posto. --- */
+.rq-tasti, .rq-scelta, .rq-nuova { display: none; }
+.sidebar:not(.chiusa) ~ .area-principale .rq-accanto-in-alto { display: none; } /* col menu aperto c'e' gia' quello accanto a «Nuova chat» */
+html.rq :is(.area-principale > header, .tm-testata) {
+  display: flex !important; gap: 4px; min-height: 44px; padding: 4px 6px 4px 14px; cursor: grab; user-select: none; -webkit-user-select: none;
 }
-.jf-anteprima.jf-si-vede { opacity: 1; transition: opacity 0.15s, left 0.18s, top 0.18s, width 0.18s, height 0.18s; }
-@media (prefers-reduced-motion: reduce) { .jf-anteprima.jf-si-vede { transition: none; } }
+html.rq :is(.area-principale > header, .tm-testata):active { cursor: grabbing; }
+html.rq .area-principale > header :is(.marchio, #btn-nuova-chat-header, .rq-accanto-in-alto) { display: none !important; }
+html.rq:not(.rq-menu) #btn-menu { display: none !important; }
+html.rq.rq-menu #btn-menu { display: inline-flex !important; margin-inline-start: -8px; }
+html.rq #messaggi { padding-top: 4px; }
+html.rq .titolo-chat { flex: 0 1 auto; min-width: 0; height: 32px; font-size: 0.94em; cursor: grab; }
+html.rq:not(.rq-attiva) .titolo-chat { color: var(--muto); }
+html.rq .rq-tasti { display: flex; flex: none; align-items: center; gap: 2px; }
+html.rq body.chat-vuota:not(.code-sessione, .code-home) .rq-tasti { margin-inline-start: auto; }
+.rq-tasti .icona-azione { width: 32px; height: 32px; border-radius: 9px; }
+.rq-tasti .icona { width: 16px; height: 16px; }
+html.rq body:not(.chat-vuota) .rq-tasto-cerca { display: none; }
+html.rq-sola .rq-tasto-grande { display: none; }
+/* Ingrandito, e un'altra chat ha finito di rispondere: un punto sul tasto che le rimostra. */
+.rq-tasto-grande { position: relative; }
+html.rq-avviso .rq-tasto-grande::after { content: ""; position: absolute; top: 5px; inset-inline-end: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accento); }
 
-/* --- Dentro la finestra: solo la chat e la barra --- */
-html.finestra :is(#sidebar, #overlay-sidebar, #zona-hover, #apertura, .area-principale > header, #btn-voce, .avviso-ia) { display: none !important; }
-html.finestra { --spazio-laterale: 14px; }
-html.finestra #btn-invia { display: flex !important; }
-html.finestra .barra-inferiore { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
-html.finestra .benvenuto-titolo { font-size: 1.5em; }
+/* Il Team: la sua barra diventa uguale alle altre; il tasto per aprirne una accanto resta li' (nel suo menu non c'e'). */
+.tm-testata .rq-accanto-in-alto { width: 34px; height: 34px; margin-inline-start: auto; }
+html.rq .tm-testata .rq-accanto-in-alto { width: 32px; height: 32px; }
+html.rq .tm-titolo { font-size: 0.94em; font-weight: 600; letter-spacing: 0; }
+html.rq:not(.rq-attiva) .tm-titolo { color: var(--muto); }
+html.rq-media .tm-principale { --spazio-laterale: 18px; }
+
+/* Un riquadro ancora vuoto: Chat o Code. */
+html.rq body.chat-vuota:not(.code-sessione, .modo-protetto) .rq-nuova { display: inline; font-size: 0.94em; font-weight: 600; }
+html.rq.rq-code body.chat-vuota .rq-nuova { display: none !important; }
+html.rq.rq-code body.chat-vuota:not(.code-sessione, .modo-protetto) .rq-scelta { display: flex; gap: 2px; margin-inline-start: -6px; padding: 2px; border-radius: 10px; background: var(--bg-tenue); }
+.rq-scelta button { min-width: 52px; padding: 4px 12px; border: 0; border-radius: 8px; background: none; color: var(--muto); font: inherit; font-size: 0.84em; font-weight: 550; cursor: pointer; transition: color 0.15s; }
+.rq-scelta button[aria-pressed="true"] { background: var(--bg-scelto); color: var(--testo); box-shadow: var(--ombra-piccola); }
+@media (hover: hover) { .rq-scelta button:hover { color: var(--testo); } }
+
+/* Code: il tasto del codice sta nella barra con gli altri (non sopra di loro), e dove si lavora diventa un pallino se manca il posto. */
+html.rq .pc-riapri, .sidebar.chiusa ~ .area-principale .pc-riapri { display: none; }
+html.computer:is(.rq, :has(.sidebar.chiusa)) #btn-pannello-code:not([hidden]) { display: inline-flex; }
+html.rq .header-azioni { flex: none; }
+html.rq .btn-editor-code:not(.attiva) { border-color: transparent; background: none; }
+html.rq .btn-editor-code:not(.attiva):hover { background: var(--bg-tenue); }
+html.rq :is(.header-azioni, header) > .icona-azione { width: 32px; height: 32px; }
+html.rq body.colonna-strettissima .code-pill { flex: none; width: 28px; height: 28px; margin-inline-start: 0; padding: 0; justify-content: center; }
+html.rq body.colonna-strettissima .code-pill > :not(.code-punto) { display: none; }
+
+/* Codice, anteprima e lavagna di un riquadro: di fianco alla chat se e' largo, sopra la chat (sotto la barra col titolo) se e' stretto. */
+html.rq:not(.finestra) body > :is(.pannello-code, .lavagna) { box-sizing: border-box; overflow: hidden; border: 1px solid var(--bordo); border-radius: 0 14px 14px 0; }
+html.rq:not(.finestra, .rq-media) body:is(.con-codice, .con-anteprima, .lavagna-aperta) .area-principale { border-right: 0; border-radius: 14px 0 0 14px; }
+html.rq-media:not(.finestra) body > :is(.pannello-code, .lavagna) { border-width: 1px 0 0; border-radius: 0 0 13px 13px; }
+html.finestra body > :is(.pannello-code, .lavagna) { max-width: calc(100% - 340px); }
+html.finestra.rq-media body > :is(.pannello-code, .lavagna) { position: absolute; inset: 44px 0 0; width: auto; max-width: none; border-top: 1px solid var(--bordo); border-left: 0; }
+html.rq-media .pp-maniglia { display: none; }
+/* Il codice in un riquadro stretto, come in una finestra stretta: il nome c'e' gia' nella barra sopra, i file stanno in una riga. */
+html.rq-stretta :is(.pannello-code, .pannello-pc) .pc-testa { gap: 4px; padding: 6px 8px; }
+html.rq-stretta :is(.pc-titolo, .pp-spazio, .pc-cartella) { display: none; }
+html.rq-stretta :is(.pc-schede, .pp-schede) { flex: 1; width: auto; min-width: 0; }
+html.rq-stretta .pannello-code .pc-corpo { flex-direction: column; }
+html.rq-stretta .pc-file { display: flex; gap: 4px; width: auto; padding: 6px 8px; overflow: auto hidden; scrollbar-width: none; border-right: 0; border-bottom: 1px solid var(--bordo); }
+html.rq-stretta .pc-file .pc-voce { flex: none; width: auto; max-width: 70%; }
+html.rq-stretta .pc-voce-altro { display: inline-flex; }
+html.rq-stretta .ec-albero { width: 130px; }
+
+/* La conversazione a voce sta nel suo riquadro, non sopra a tutti (la telefonata si': quella e' di Jack intero). */
+html.rq .voce-schermo { container-type: size; }
+html.rq .voce-sfera { width: min(320px, 78cqw, 44cqh); }
+html.rq:not(.finestra, .rq-senza-qui, .rq-qui-nascosta) .voce-schermo:not(.in-chiamata, .voce-guida) {
+  inset: auto; left: var(--rq-x); top: var(--rq-y); width: var(--rq-l); height: var(--rq-a); border: 1px solid var(--bordo-forte); border-radius: 14px;
+}
+
+/* Stretti: i margini e il saluto si adeguano, il resto e' la chat di sempre. */
+html.rq-media .area-principale { --spazio-laterale: 18px; }
+html.rq-stretta .area-principale { --spazio-laterale: 14px; }
+html.rq-media .benvenuto-titolo { font-size: 1.6em; }
+html.rq-stretta .barra-inferiore { padding-bottom: 14px; }
+html.rq-stretta .avviso-ia { font-size: 10.5px; }
+/* In Code, come sul telefono (stile-code-extra.css): la casella ha una riga sua e i pulsanti stanno sotto. */
+html.rq-stretta body.app-code #form-invio { flex-wrap: wrap; row-gap: 2px; padding: 6px 8px; }
+html.rq-stretta body.app-code #input-messaggio { order: -1; flex: 1 1 100%; padding: 8px 8px 4px; }
+html.rq-stretta body.app-code #form-invio #btn-mic { margin-inline-start: auto; }
+
+/* --- Dentro una cornice: solo la chat --- */
+html.finestra :is(#sidebar, #overlay-sidebar, #zona-hover, #apertura) { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) { .rq-telaio, .rq-attesa, .rq-dove.rq-si-vede { transition: none; } }

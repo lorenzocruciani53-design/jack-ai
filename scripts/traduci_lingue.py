@@ -96,6 +96,18 @@ NOTE = {
                      "Se compare l'avviso di Play Protect, tocca «Altri dettagli» e poi «Installa comunque»: succede con le app che non vengono dal Play Store.",
                      "Se il telefono dice «App non installata», disinstalla prima il Jack che avevi e riprova: chat e impostazioni restano nel tuo account.",
                      "Tocca «Installa», poi apri Jack e crea l'account gratis, o accedi."), _PLAY),
+    # Piu' chat aperte insieme, una accanto all'altra (static/finestre.js): una vista divisa, non un'altra finestra.
+    "Apri accanto": "In the menu of a chat: open it side by side with the current chat (split view), on the computer.",
+    "Apri una chat accanto": "Button on the computer: open another chat side by side with the current one (split view).",
+    "Apri una sessione accanto": "Button in Jack Code: open another coding session side by side with the current one (split view).",
+    "Cerca una chat": "Button with a magnifying glass: search for one of your chats.",
+    "Mostra anche le altre chat": "Button shown while one of several side-by-side chats fills the whole page: show the other open chats again.",
+    "Più chat una accanto all'altra": "Title of a tip: several chats open side by side (split view).",
+    "Puoi tenere aperte {} chat insieme: chiudine una per aprirne un'altra.": "{0} is a number, 3 or 4: at most that many chats can be open side by side.",
+    "Qui non c'è posto per un'altra chat: allarga la finestra di Jack.": "«la finestra di Jack» is the window of the app on the computer: make that window wider.",
+    "Tocca qui per aprire un'altra chat accanto a questa, anche in Code. Trascina il bordo per allargarla, il titolo per spostarla.":
+        "Tip pointing at a button. Chats are side by side: «il bordo» is the divider between two chats, «il titolo» is the title at the top of a chat, «la» is the chat. «Code» is Jack Code, never translated.",
+    "Trascina per allargare o stringere": "The divider between two side-by-side chats: drag it to make them wider or narrower.",
     "Mandalo al tuo PC": "Button on a phone: «Send it to your PC» (send yourself the link to download Jack on the computer).",
     "Sul computer apri «{}/scarica» e tocca «{}».": "{0}/scarica is a web address, never translate «/scarica»; {1} is the name of a button.",
     "Sul computer apri {}/scarica": "{0}/scarica is a web address, never translate «/scarica».",

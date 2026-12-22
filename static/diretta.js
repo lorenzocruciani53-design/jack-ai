@@ -23,17 +23,26 @@
   let timerNascosta = null;
   let seguita = null; // la risposta che questa pagina sta mostrando in diretta
   let recenti = []; // pezzi arrivati prima di cominciare a seguire (mentre si chiedeva l'istantanea)
+  // Piu' chat aperte insieme (finestre.js): la connessione e' una sola, della pagina che contiene i riquadri, e gli eventi li
+  // passa lei. Dove il collegamento e' quello vecchio (HTTP/1.1: Jack in locale, certe reti di uffici) il browser ne tiene al
+  // massimo sei per volta: una a testa le occupava quasi tutte.
+  const figli = new Set();
+  const madre = (() => { try { return (RIQUADRO && window.parent.Diretta) || null; } catch { return null; } })();
 
   function apri() {
     clearTimeout(riprova);
     riprova = null;
-    if (fonte || document.hidden || Date.now() - ultimaMossa > RIPOSO) return;
+    if (madre || fonte || document.hidden || Date.now() - ultimaMossa > RIPOSO) return;
     const f = new EventSource(`/api/diretta?pagina=${encodeURIComponent(PAGINA)}`);
     fonte = f;
     f.onmessage = (m) => {
       let e;
       try { e = JSON.parse(m.data); } catch { return; }
-      try { gestisci(e); } catch (err) { console.warn("diretta:", err); }
+      tuttiQui(e);
+      for (const f of figli) {
+        if (f.finestra.closed) figli.delete(f);
+        else f.arriva(e);
+      }
     };
     f.onerror = () => {
       collegata = false;
@@ -45,6 +54,10 @@
     };
   }
 
+  function tuttiQui(e) {
+    try { gestisci(e); } catch (err) { console.warn("diretta:", err); }
+  }
+
   function chiudi() {
     fonte?.close();
     fonte = null;
@@ -52,6 +65,7 @@
   }
 
   function mossa() {
+    if (madre) { madre.mossa(); return; }
     ultimaMossa = Date.now();
     if (!fonte && !riprova) apri();
   }
@@ -73,6 +87,9 @@
     nascostaDal = 0;
     mossa();
   });
+  // Passando a un'altra pagina il browser puo' tenere da parte questa, per «Indietro», e con lei la connessione: dove ce ne
+  // sono solo sei, passando in fretta fra Chat, Code e Team si riempivano e la pagina dopo restava ad aspettare.
+  window.addEventListener("pagehide", chiudi);
   window.addEventListener("pageshow", (e) => { if (e.persisted) { chiudi(); mossa(); } });
 
   // --- Eventi -------------------------------------------------------------------------------------------------
@@ -82,7 +99,7 @@
     clearTimeout(elencoTimer);
     elencoTimer = setTimeout(async () => {
       if (typeof ricaricaElenco !== "function") return;
-      await ricaricaElenco();
+      await ricaricaElenco(true);
       // La chat aperta qui e' stata eliminata da un altro dispositivo: si passa a un'altra.
       const id = conversazioneAttivaId;
       if (id && !inviandoOra && !conversazioni.some((c) => c.id === id)) apriLaPrimaDisponibile();
@@ -90,6 +107,7 @@
   }
 
   function gestisci(e) {
+    if (madre && inviandoOra && e.c === conversazioneAttivaId && e.t !== "fine") return; // la risposta che questa pagina sta gia' ricevendo
     switch (e.t) {
       case "pronto": return suPronto(e);
       case "inizio": return suInizio(e);
@@ -274,7 +292,7 @@
     recenti = recenti.filter((x) => x.c !== conv);
     for (const e of prima) applica(h, e);
     return {
-      inDiretta: () => collegata,
+      inDiretta: () => (madre ? madre.collegata() : collegata),
       // true appena la risposta e' finita, false se passano ms senza notizie (allora si controlla col server)
       aspetta: (ms) => new Promise((ok) => {
         if (h.finita) return ok(true);
@@ -290,6 +308,12 @@
     };
   }
 
-  window.Diretta = { segui, collegata: () => collegata };
+  window.Diretta = { segui, mossa, figli, collegata: () => collegata };
+  if (madre) {
+    const io = { finestra: window, arriva: tuttiQui };
+    giaCollegata = true;
+    madre.figli.add(io);
+    window.addEventListener("pagehide", () => madre.figli.delete(io));
+  }
   apri();
 })();

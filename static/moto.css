@@ -144,7 +144,7 @@ body.chat-vuota .torna-in-fondo { display: none; }
    compare il testo non si sposta, e resta in linea con la casella. (Sul telefono la barra sta sopra, non occupa posto.) */
 @media (hover: hover) and (pointer: fine) {
   #messaggi { scrollbar-gutter: stable both-edges; }
-  html.finestra #messaggi { scrollbar-gutter: stable; }
+  html.rq-stretta #messaggi { scrollbar-gutter: stable; }
 }
 #messaggi.in-arrivo { opacity: 0.42; }
 /* La sagoma dei messaggi, se la chat ci mette un attimo ad arrivare */

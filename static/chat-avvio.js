@@ -100,7 +100,7 @@ function mostraRisultatiCerca(q, dalServer) {
     "Nei messaggi",
     dalServer
       .filter((r) => !giaMostrate.has(r.id))
-      .map((r) => vocePerRisultato(r.titolo, r.estratto, () => apriConversazione(r.id), { q: qMin, quando: quandoAggiornato(conversazioni.find((c) => c.id === r.id)?.updated_at) }))
+      .map((r) => vocePerRisultato(r.titolo, r.estratto, () => apriDaElenco(conversazioni.find((c) => c.id === r.id) || { id: r.id }), { q: qMin, quando: quandoAggiornato(conversazioni.find((c) => c.id === r.id)?.updated_at) }))
   );
   if (!cercaRisultati.children.length) {
     const v = document.createElement("div");
@@ -250,8 +250,12 @@ const scriptPronti = new Promise((ok) => {
   const salvato = leggiCache().elenco;
   let apertaDallaCache = null;
   // ?c=<id>: una chat da aprire subito (es. passando da Jack Code alla chat o viceversa).
-  const daAprire = new URLSearchParams(location.search).get("c");
-  if (daAprire) history.replaceState(history.state, "", location.pathname);
+  // Con piu' chat aperte, ricaricando la pagina ognuna torna al suo posto (finestre.js).
+  const chiesta = new URLSearchParams(location.search).get("c");
+  const daAprire = chiesta || window.JackFinestre?.daRiaprire() || null;
+  if (chiesta) history.replaceState(history.state, "", location.pathname);
+  // Un riquadro appena aperto e' una chat nuova, non l'ultima.
+  const daNuova = !APP_CODE && !daAprire && new URLSearchParams(location.search).has("nuova");
   // ?testo=...: una frase gia' scritta nella casella (dagli esempi «Cosa puoi chiedere a Jack» del Team).
   const daScrivere = new URLSearchParams(location.search).get("testo");
   if (daScrivere) {
@@ -264,8 +268,8 @@ const scriptPronti = new Promise((ok) => {
   let primoScritto = false;
   if (salvato) {
     applicaElenco(salvato);
-    const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c) && (daAprire || !chatInFinestra(c.id));
-    const prima = APP_CODE || dalSito ? null : daAprire ? conversazioni.find((c) => c.id === daAprire && buona(c))
+    const buona = (c) => !c.nascosta && !c.archived && !chatDiCodice(c) && (daAprire || !chatAltrove(c.id));
+    const prima = APP_CODE || dalSito || daNuova ? null : daAprire ? conversazioni.find((c) => c.id === daAprire && buona(c))
       : conversazioni.find((c) => buona(c) && !c.project_id) || conversazioni.find(buona);
     const msg = prima && messaggiDallaCache(prima.id);
     if (msg) {
@@ -283,9 +287,19 @@ const scriptPronti = new Promise((ok) => {
   // Jack Code si apre sulla sua schermata iniziale, che non ha bisogno del server: subito (la disegna jackcode.js).
   if (APP_CODE && !daAprire) window.JACK_HOME_SUBITO = true;
   // Niente sul dispositivo da mostrare intanto: la sagoma dei messaggi, non il saluto di una chat nuova.
-  if (!apertaDallaCache && !APP_CODE && !dalSito && (daAprire || salvato?.conversations?.length)) messaggiEl.append(creaSagoma());
+  if (!apertaDallaCache && !APP_CODE && !dalSito && !daNuova && (daAprire || salvato?.conversations?.length)) messaggiEl.append(creaSagoma());
   const pConv = caricaElencoConversazioni();
-  const mossePrima = mosseChat;
+  if (daNuova) nuovaConversazione(null);
+  // Quello che stavi scrivendo in un riquadro diventato questa pagina.
+  try {
+    const bozza = sessionStorage.getItem("jack-bozza");
+    if (bozza && !document.documentElement.classList.contains("finestra")) {
+      sessionStorage.removeItem("jack-bozza");
+      inputEl.value = bozza;
+      inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  } catch { /* senza memoria non c'e' niente da riprendere */ }
+  const mossePrima = daNuova ? -1 : mosseChat; // la chat nuova c'e' gia': l'elenco non ne apre un'altra
   const haiGiaFatto = () => mosseChat !== mossePrima || inviandoOra;
 
   try {
@@ -399,7 +413,7 @@ for (const evento of ["load", "loadedmetadata"]) messaggiEl.addEventListener(eve
 
 // Promemoria scaduti senza notifica: compaiono qui, finche' non si tocca OK.
 async function controllaPromemoria() {
-  if (document.documentElement.classList.contains("finestra")) return; // dentro una finestra: li mostra la pagina principale
+  if (document.documentElement.classList.contains("finestra")) return; // dentro un riquadro: li mostra la pagina principale
   if (document.visibilityState !== "visible" || document.getElementById("avviso-promemoria")) return;
   try {
     // Sul telefono, nello stesso giro: c'e' un computer che aspetta «Avviare la connessione?» (jackcode.js)

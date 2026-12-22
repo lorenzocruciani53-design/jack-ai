@@ -528,26 +528,33 @@ def chat_page(request: Request):
         resp = RedirectResponse(f"/alexa/collega?{query}" if query else "/chat", status_code=303)
         resp.delete_cookie(alexa.COOKIE_DOPO)
         return resp
-    if request.query_params.get("finestra"):
-        return _rinnova_accesso(request, _pagina_finestra())
+    if _in_un_riquadro(request):
+        # L'editor e i file del browser servono solo a Code. jackcode.js invece resta: e' lui che chiede «Consenti?» quando
+        # Jack sta per mandare un messaggio o cambiare qualcosa, anche in una chat normale.
+        return _rinnova_accesso(request, _per_riquadro(_RE_SOLO_CODE.sub("", _pagina("chat.html").body.decode("utf-8"))))
     return _rinnova_accesso(request, _pagina("chat.html"))
 
 
-# Una chat dentro una finestra di Jack (static/finestre.js): la stessa pagina senza gli script che riguardano tutta
-# l'app (menu, Impostazioni, novita', chiamate, lavori, Jack Code, voce), che girano gia' nella pagina principale. Cosi'
-# una finestra si apre in fretta, pesa poco e un promemoria o una novita' non compaiono una volta per finestra.
+# Una chat o una sessione di Code in un riquadro accanto alle altre (static/finestre.js): la stessa pagina senza gli
+# script che riguardano tutta l'app (apertura, Impostazioni, novita', chiamate, lavori, voce), che girano gia' nella
+# pagina che contiene i riquadri. Cosi' un riquadro si apre in fretta, pesa poco e un promemoria o una novita' non
+# compaiono una volta per riquadro.
 _RE_SOLO_PAGINA = re.compile(
-    r'[ \t]*<script src="/static/(?:apertura|app-nuova|configurazione|impostazioni|puntini-voce|voce|quotidiano|novita|lavori|'
-    r'editor|code|jackcode)\.js[^"]*"[^>]*></script>\r?\n?')
-
-
+    r'[ \t]*<script src="/static/(?:apertura|app-nuova|configurazione|impostazioni|puntini-voce|voce|quotidiano|novita|'
+    r'lavori)\.js[^"]*"[^>]*></script>\r?\n?')
+_RE_SOLO_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code)\.js[^"]*"[^>]*></script>\r?\n?')
 _RE_SCRIPT_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code|jackcode)\.js[^"]*"[^>]*></script>\r?\n?')
 
 
-def _pagina_finestra() -> HTMLResponse:
-    html_chat = _RE_SOLO_PAGINA.sub("", _pagina("chat.html").body.decode("utf-8"))
-    html_chat = html_chat.replace("<html ", '<html class="finestra" ', 1).replace('class="sidebar"', 'class="sidebar chiusa"', 1)
-    return HTMLResponse(html_chat, headers={"Cache-Control": "no-cache"})
+def _in_un_riquadro(request: Request) -> bool:
+    # Anche se un riquadro ci arriva da un link (senza «finestra=1»): dentro una cornice la pagina intera, col suo menu e
+    # i suoi riquadri, non deve aprirsi mai.
+    return bool(request.query_params.get("finestra")) or request.headers.get("sec-fetch-dest") == "iframe"
+
+
+def _per_riquadro(html_pagina: str) -> HTMLResponse:
+    html_pagina = _RE_SOLO_PAGINA.sub("", html_pagina).replace("<html ", '<html class="finestra rq" ', 1)
+    return HTMLResponse(html_pagina.replace('class="sidebar"', 'class="sidebar chiusa"', 1), headers={"Cache-Control": "no-cache"})
 
 
 def _rinnova_accesso(request: Request, risposta: HTMLResponse) -> HTMLResponse:
@@ -566,7 +573,7 @@ def code_page(request: Request):
     if not user:
         return RedirectResponse("/")
     if not piani.ammette(user, "jack_code"):
-        return RedirectResponse("/chat")
+        return RedirectResponse("/chat?finestra=1" if _in_un_riquadro(request) else "/chat")
     pagina = _pagina("chat.html")
     html_code = pagina.body.decode("utf-8").replace("<body>", '<body class="app-code">', 1).replace(
         "<title>Jack</title>", "<title>Jack Code</title>", 1)
@@ -575,6 +582,8 @@ def code_page(request: Request):
     suoi = _RE_SCRIPT_CODE.findall(html_code)
     html_code = _RE_SCRIPT_CODE.sub("", html_code).replace(
         '<i id="prima-vista"', "".join(s.strip().replace(" defer", "") + "\n  " for s in suoi) + '<i id="prima-vista"', 1)
+    if _in_un_riquadro(request):
+        return _rinnova_accesso(request, _per_riquadro(html_code))
     return _rinnova_accesso(request, HTMLResponse(html_code, headers={"Cache-Control": "no-cache"}))
 
 

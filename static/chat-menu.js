@@ -369,6 +369,8 @@ function renderizzaConversazioni(forza = false) {
     // Il menu di Jack Code (sessioni divise per cartella) lo disegna jackcode.js.
     window.disegnaMenuCode?.(el);
     segnalaProgettoAttivo();
+    aggiornaBriciola();
+    window.JackFinestre?.segna();
     return;
   }
   const idProgetti = new Set(progetti.filter((p) => p.tipo !== "codice").map((p) => p.id));
@@ -377,7 +379,7 @@ function renderizzaConversazioni(forza = false) {
   const chatBloccateSciolte = [];
   for (const c of conversazioni) {
     // La chat appena aperta e ancora vuota non va in elenco (comparira' col primo messaggio).
-    if (c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) continue;
+    if ((c.id === conversazioneAttivaId && numMessaggi === 0 && !inviandoOra) || window.JackFinestre?.vuota(c.id)) continue;
     if (c.archived) continue; // le archiviate stanno in Impostazioni > Chat
     if (chatDiCodice(c)) continue; // le sessioni di Jack Code stanno nella sua app (/code)
     if (c.project_id && idProgetti.has(c.project_id)) {
@@ -443,13 +445,14 @@ function renderizzaConversazioni(forza = false) {
     }
     nodiChat.push(nodoConv(c));
   }
-  el.appendChild(sezioneApribile(testaChat, "jack_gruppo_chat", "Nuova chat", () => nuovaConversazione(null), nodiChat));
+  el.appendChild(sezioneApribile(testaChat, "jack_gruppo_chat", "Nuova chat", () => nuovaDaMenu(null), nodiChat));
 
   if (modoProtetto) renderizzaProtetta();
   rimettiRinomina();
   segnalaProgettoAttivo();
   aggiornaBriciola();
   if (!paginaProgettiEl.hidden) disegnaPaginaProgetti();
+  window.JackFinestre?.segna(); // con piu' chat aperte: quella che stai usando e quelle accanto
 }
 
 // Dopo un ridisegno la casella della rinomina torna al suo posto, col testo e il cursore di prima.
@@ -535,6 +538,7 @@ function attivaModoProtetto() {
 function mostraAreaProtetta(si) {
   areaProtettaEl.hidden = !si;
   if (si) {
+    window.JackFinestre?.mostraQui();
     chiudiPaginaProgetti();
     renderizzaProtetta();
     if (isMobile()) chiudiSidebar();
@@ -600,6 +604,7 @@ function quandoAggiornato(iso) {
 }
 
 function apriPaginaProgetti(id = null) {
+  window.JackFinestre?.mostraQui();
   progettoInPagina = id;
   filtroProgetti = "";
   areaProtettaEl.hidden = true;
@@ -777,7 +782,9 @@ function vistaProgetto(p) {
 const titoloChatEl = document.getElementById("titolo-chat");
 function aggiornaTitoloChat(conv) {
   if (!titoloChatEl) return;
-  const titolo = !APP_CODE && !modoProtetto && conv && !conv.nascosta ? conv.title || "" : "";
+  // (in Code il titolo della sessione serve solo quando ce ne sono piu' d'una aperte: finestre.js)
+  const conTitolo = !APP_CODE || document.documentElement.classList.contains("rq");
+  const titolo = conTitolo && !modoProtetto && conv && !conv.nascosta ? conv.title || "" : "";
   titoloChatEl.hidden = !titolo;
   document.body.classList.toggle("con-titolo", !!titolo);
   const scritta = titoloChatEl.firstElementChild;
@@ -869,12 +876,12 @@ function nodoConv(conv) {
 
   voce.addEventListener("click", (e) => {
     const c = attuale();
-    // Ctrl (o Comando) + clic: in una finestra, come i link in una scheda nuova.
-    if ((e.ctrlKey || e.metaKey) && window.JackFinestre && !c.nascosta && !c.protetta && !chatDiCodice(c)) window.JackFinestre.apri(c);
+    // Ctrl (o Comando) + clic: accanto a quella che stai guardando, come i link in una scheda nuova.
+    if ((e.ctrlKey || e.metaKey) && window.JackFinestre && !c.nascosta && !c.protetta) window.JackFinestre.accanto(c);
     else apriDaElenco(c);
   });
-  // Trascinata sulla pagina si apre in una finestra (finestre.js); solo col mouse, col dito l'elenco scorre.
-  voce.draggable = !APP_CODE && !conv.nascosta && !conv.protetta && !chatDiCodice(conv) && window.matchMedia("(pointer: fine)").matches;
+  // Trascinata sulla pagina si apre li' dove la lasci (finestre.js); solo col mouse, col dito l'elenco scorre.
+  voce.draggable = !!window.JackFinestre && !conv.nascosta && !conv.protetta && window.matchMedia("(pointer: fine)").matches;
   voce.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     menuConv(attuale(), titolo, e.clientX, e.clientY);
@@ -915,7 +922,7 @@ function nodoProgetto(p, chat) {
     }, "btn-altro")
   );
   if (!p.nascosto) {
-    azioni.appendChild(bottoneVoce(IC.piu, "Nuova chat qui dentro", () => nuovaConversazione(p.id), "btn-piu"));
+    azioni.appendChild(bottoneVoce(IC.piu, "Nuova chat qui dentro", () => nuovaDaMenu(p.id), "btn-piu"));
   }
   riga.appendChild(azioni);
   riga.addEventListener("click", async () => {
@@ -998,12 +1005,12 @@ function menuConv(conv, spanTitolo, x, y) {
     { separatore: true },
     { testo: "Elimina", icona: IC.cestino, pericolo: true, azione: () => eliminaConversazione(conv.id) },
   ];
-  // Una finestra sopra la pagina (finestre.js). Le chat col PIN restano solo nell'area protetta.
-  if (window.JackFinestre && !conv.protetta && !conv.locked && !chatDiCodice(conv)) {
-    voci.unshift({ testo: "Apri in una finestra", icona: IC.finestra, azione: () => window.JackFinestre.apri(conv) });
-  }
   // In Jack Code niente blocco col PIN e niente «Sposta»: una sessione resta dove sono i suoi file.
   if (APP_CODE) voci.splice(2, 2);
+  // Accanto a quella che stai guardando (finestre.js). Le chat col PIN restano solo nell'area protetta.
+  if (window.JackFinestre && !conv.protetta && !conv.locked && conv.id !== conversazioneAttivaId && !chatAltrove(conv.id)) {
+    voci.unshift({ testo: "Apri accanto", icona: IC.accanto, azione: () => window.JackFinestre.accanto(conv) });
+  }
   mostraMenu(x, y, voci, { titolo: titoloConv(conv) });
 }
 
@@ -1096,7 +1103,7 @@ function menuProgetto(p, x, y) {
     return;
   }
   mostraMenu(x, y, [
-    { testo: "Nuova chat nel progetto", icona: IC.piu, azione: () => nuovaConversazione(p.id) },
+    { testo: "Nuova chat nel progetto", icona: IC.piu, azione: () => nuovaDaMenu(p.id) },
     {
       testo: p.pinned ? "Rimuovi dai fissati" : "Fissa in alto",
       icona: IC.pin,
@@ -1269,7 +1276,8 @@ async function archiviaConversazione(conv, archivia = true) {
     return false;
   }
   salvaElencoInCache({ conversations: conversazioni, projects: progetti, pin_impostato: statoPin.impostato, sbloccato: statoPin.sbloccato, memoria_persistente: memoriaPersistente });
-  if (eraAttiva) {
+  const tolta = archivia && window.JackFinestre?.tolta(conv.id); // stava in un riquadro: si chiude
+  if (eraAttiva && !tolta) {
     conversazioneAttivaId = null;
     await apriLaPrimaDisponibile();
   }
@@ -1293,5 +1301,5 @@ async function eliminaConversazione(convId) {
     avviso(await erroreDa(r));
     return;
   }
-  if (eraAttiva) await apriLaPrimaDisponibile();
+  if (!window.JackFinestre?.tolta(convId) && eraAttiva) await apriLaPrimaDisponibile();
 }
