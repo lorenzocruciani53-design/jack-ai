@@ -50,8 +50,10 @@ for blocco in re.findall(r"```([a-z]+)", formato.INTERATTIVI):
 chk("markdown.js disegna i pulsanti", "window.bloccoJack(" in md)
 chk("a voce e nelle notifiche niente simboli dei blocchi", "testoSenzaBlocchiJack(testo, true)" in md)
 chk("mentre arriva, un quiz non si vede come codice", "window.tipoBloccoJack?.(aperto.lingua)" in invio)
-chk("la risposta porta con se' il suggerimento", "dataset.suggerimento" in leggi("static/chat-messaggi.js"))
-chk("niente HTML preso dalla risposta", "innerHTML = FRECCIA" in inter and inter.count("innerHTML") == 1)
+chk("la risposta porta con se' le proposte", "riga._proposte = window.proposteDi(" in leggi("static/chat-messaggi.js"))
+chk("niente HTML preso dalla risposta (solo le freccette, scritte nel codice)", "innerHTML" not in inter
+    and set(re.findall(r'insertAdjacentHTML\("beforeend", (\w+)\)', inter)) == {"FRECCIA", "FRECCIA_BARRA"}
+    and inter.count("insertAdjacentHTML") == len(re.findall(r'insertAdjacentHTML\("beforeend", FRECCIA(?:_BARRA)?\)', inter)))
 for pagina in ("static/chat.html", "static/condiviso.html"):
     chk(f"{pagina} carica interattivi.js", "/static/interattivi.js" in leggi(pagina))
 

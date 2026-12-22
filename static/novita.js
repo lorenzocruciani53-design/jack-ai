@@ -22,7 +22,7 @@
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
     { id: "quiz-scelte-suggerimenti", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Fatti interrogare da Jack", testo: "Chiedi un quiz su quello che vuoi e rispondi toccando: vedi subito se è giusto e il punteggio finale. Dopo una risposta, la freccetta nella casella scrive per te la prossima domanda.",
+      titolo: "Fatti interrogare da Jack", testo: "Chiedi un quiz su quello che vuoi e rispondi toccando: alla fine ripassi solo gli errori. Sotto le risposte trovi cosa chiedere dopo: tocca e parte.",
       prova: "fammi un quiz di 5 domande sulla storia di Roma" },
     { id: "chat-in-diretta-dispositivi", dove: "#messaggi",
       titolo: "La stessa chat su telefono e PC", testo: "Scrivi dal telefono e sul PC, con Jack aperto, vedi subito il messaggio e la risposta mentre arriva. Senza aggiornare la pagina." },

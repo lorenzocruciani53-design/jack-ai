@@ -6,7 +6,7 @@ Nessuna chiamata AI in piu':
   mai a voce, dove valgono le regole della telefonata);
 - normalizzaFormato in static/markdown.js: quello che un modello scrive comunque a modo suo (titoli con # o ###,
   titoli finti in grassetto, elenchi con •, righe ---) si mette in ordine sul telefono e sul PC prima di disegnarlo;
-- INTERATTIVI: suggerimento, scelta e quiz (stesso giorno: «un suggerimento che clicco la freccetta e si scrive in
+- INTERATTIVI: suggerimenti, scelta e quiz (stesso giorno: «un suggerimento che clicco la freccetta e si scrive in
   automatico, oppure sotto la risposta un messaggio per scegliere... anche i quiz»). Il modello scrive tre blocchi
   speciali, static/interattivi.js li fa diventare pulsanti. Solo nelle chat vere: non a voce, nei lavori in sottofondo
   e tra le mani della squadra, dove i pulsanti non ci sono e resterebbero i simboli.
@@ -28,14 +28,16 @@ o col passo successivo."""
 INTERATTIVI = """
 
 PULSANTI SOTTO LA RISPOSTA (l'app li disegna da toccare: scrivi i blocchi proprio cosi', in fondo; solo se servono):
-- Suggerimento: se c'e' un passo successivo naturale e utile, chiudi con un blocco ```suggerimento con UNA richiesta \
-breve (al massimo 45 caratteri) che l'utente potrebbe farti dopo, scritta con le sue parole. Mai dopo saluti, \
-ringraziamenti o risposte che chiudono il discorso.
+- Suggerimenti: se ci sono passi successivi naturali e utili, chiudi con un blocco ```suggerimenti con 1-3 richieste \
+brevi e diverse tra loro (al massimo 45 caratteri), una per riga con «- », scritte come le scriverebbe l'utente a te. \
+Mai dopo saluti, ringraziamenti o risposte che chiudono il discorso.
 - Scelta: se per andare avanti l'utente deve scegliere tra poche strade, invece dell'elenco scrivi un blocco \
 ```scelta: la domanda sulla prima riga, poi 2-5 opzioni brevi, una per riga con «- ». E fermati li'.
-- Quiz: se chiede un quiz, un test o di essere interrogato, una frase e poi un blocco ```quiz con 3-8 domande e le \
-soluzioni solo li' dentro («*» dopo l'opzione giusta, che cambia posto ogni volta), cosi':
+- Quiz: se chiede un quiz, un test o di essere interrogato, una frase e poi un blocco ```quiz con 5 domande (o \
+quante ne chiede, massimo 15), dalla piu' facile alla piu' difficile, con opzioni sbagliate credibili. «*» dopo ogni \
+opzione giusta, spiegazione breve con «> » che dice il perche' senza citare le lettere; le soluzioni solo li' dentro. Cosi':
 ```quiz
+# Capitali del mondo
 ? Qual e' la capitale dell'Australia?
 - Sydney
 - Canberra *

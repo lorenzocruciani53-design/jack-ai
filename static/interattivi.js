@@ -1,10 +1,12 @@
 // Pulsanti nelle risposte di Jack (22/12/2026, Lorenzo: «dopo una risposta, se serve, un suggerimento che clicco la
 // freccetta e si scrive in automatico, oppure sotto la risposta un messaggio per scegliere... anche i quiz»).
 // Il modello scrive tre blocchi speciali (regole in app/formato.py, INTERATTIVI) e qui diventano:
-// - ```suggerimento  la domanda che probabilmente farai dopo, in grigio nella casella vuota: la freccetta accanto
-//                    (al computer anche → o Tab) la scrive nella casella; poi la mandi tu, o la cambi;
+// - ```suggerimenti  fino a tre cose che potresti chiedere dopo, sotto l'ultima risposta: ne tocchi una e parte, la
+//                    freccetta accanto la scrive nella barra per cambiarla prima. (All'inizio era una sola, in grigio
+//                    dentro la barra: Lorenzo ha dovuto chiedere come si usava, quindi non si capiva);
 // - ```scelta        una domanda con le opzioni come pulsanti sotto la risposta: un tocco manda l'opzione a Jack;
-// - ```quiz          domande a scelta multipla, una alla volta: giusto o sbagliato subito, il punteggio alla fine.
+// - ```quiz          domande a scelta multipla, una alla volta: giusto o sbagliato subito; alla fine il punteggio, gli
+//                    errori da ripassare e altre domande adatte a come e' andata. Si riprende da dove eri rimasto.
 // Solo elementi DOM con textContent (niente HTML preso dal testo). Niente parte mai da solo: serve sempre un tocco.
 // Si carica subito dopo markdown.js (anche nella pagina delle chat condivise, dove le scelte restano da guardare).
 (() => {
@@ -15,6 +17,7 @@
   const tipoBlocco = (lingua) => TIPI[String(lingua || "").toLowerCase()] || "";
   const tr = (f) => (window.traduciTesto ? window.traduciTesto(f) : f);
   const FRECCIA = '<svg viewBox="0 0 24 24" class="jk-freccia" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  const FRECCIA_BARRA = '<svg viewBox="0 0 24 24" class="jk-freccia" aria-hidden="true"><path d="M17 7L7 17M7 8v9h9"/></svg>';
   const fermo = () => document.documentElement.dataset.animazioni === "off" || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const nelleChat = () => !!document.getElementById("form-invio");
 
@@ -67,33 +70,45 @@
     return { domanda: senzaGrassetto(domanda.replace(/^\?\s*/, "")).slice(0, 300), opzioni };
   }
 
+  // «B», «Canberra», «A e C», 1, [0, 2]: gli indici delle opzioni giuste.
+  function indiciGiusti(risposta, opzioni) {
+    if (Array.isArray(risposta)) return risposta.flatMap((r) => indiciGiusti(r, opzioni));
+    if (Number.isInteger(risposta)) return [risposta];
+    const r = String(risposta ?? "").replace(/[*_`]/g, "").replace(/\.$/, "").trim();
+    if (!r) return [];
+    const i = opzioni.findIndex((o) => piano(o).toLowerCase() === r.toLowerCase());
+    if (i >= 0) return [i];
+    if (/^[A-H](?:\s*(?:,|e|ed|and|\+)\s*[A-H])+$/.test(r)) return r.match(/[A-H]/g).map((l) => l.charCodeAt(0) - 65);
+    const lettera = /^([A-Ha-h])(?:[).:]|\s|$)/.exec(r);
+    return lettera ? [lettera[1].toLowerCase().charCodeAt(0) - 97] : [];
+  }
+
   function daJson(dati) {
     const elenco = Array.isArray(dati) ? dati : dati?.domande || dati?.questions || [];
     return elenco.map((d) => {
       const opzioni = (d.opzioni || d.options || d.risposte || d.choices || []).map(String);
-      let giusta = d.giusta ?? d.corretta ?? d.risposta ?? d.answer ?? d.correct;
-      if (typeof giusta === "string") {
-        const i = opzioni.findIndex((o) => o.toLowerCase() === giusta.toLowerCase());
-        giusta = i >= 0 ? i : /^[a-h]$/i.test(giusta) ? giusta.toLowerCase().charCodeAt(0) - 97 : -1;
-      }
-      return { domanda: String(d.domanda || d.question || d.q || d.testo || ""), opzioni, giusta: Number.isInteger(giusta) ? giusta : -1,
+      return { domanda: String(d.domanda || d.question || d.q || d.testo || ""), opzioni,
+        giuste: indiciGiusti(d.giuste ?? d.giusta ?? d.corretta ?? d.risposta ?? d.answer ?? d.correct, opzioni),
         spiegazione: String(d.spiegazione || d.explanation || d.perche || "") };
     });
   }
 
+  // Torna l'elenco delle domande complete; elenco.titolo e' l'argomento, se il modello l'ha scritto («# Storia di Roma»).
   function leggiQuiz(testo) {
     const t = String(testo).trim();
     let domande = [];
+    let titolo = "";
     if (/^[[{]/.test(t)) {
       try { domande = daJson(JSON.parse(t)); } catch { domande = []; }
     }
     if (!domande.length) {
       let d = null;
-      const nuova = (q) => { d = { domanda: senzaGrassetto(q), opzioni: [], grassetti: [], giusta: -1, spiegazione: "", risposta: "" }; domande.push(d); };
+      const nuova = (q) => { d = { domanda: senzaGrassetto(q), opzioni: [], grassetti: [], giuste: [], spiegazione: "", risposta: "" }; domande.push(d); };
       for (const grezza of t.split("\n")) {
         const r = grezza.trim();
         if (!r) continue;
         let m;
+        if (!d && (m = /^(?:#{1,4}\s+|(?:titolo|argomento|title)\s*:\s*)(.+)$/i.exec(r)) && !/\?\s*$/.test(r)) { titolo = senzaGrassetto(m[1]); continue; }
         if ((m = RE_SPIEGA.exec(r)) && d) { d.spiegazione = d.spiegazione ? `${d.spiegazione} ${m[1]}` : m[1]; continue; }
         if ((m = RE_RISPOSTA.exec(r)) && d) { d.risposta = m[1].trim(); continue; }
         if ((m = RE_DOMANDA.exec(r))) { nuova(m[1]); continue; }
@@ -103,7 +118,7 @@
           if (/^\[[xX]\]\s*/.test(o)) { giusta = true; o = o.replace(/^\[[xX]\]\s*/, ""); }
           o = o.replace(/^\[\s?\]\s*/, "");
           const grassetto = /^\*\*[^*]+\*\*$/.test(o);
-          if (giusta && d.giusta < 0) d.giusta = d.opzioni.length;
+          if (giusta) d.giuste.push(d.opzioni.length);
           d.grassetti.push(grassetto);
           d.opzioni.push(grassetto ? o.slice(2, -2) : o);
           continue;
@@ -113,21 +128,21 @@
       }
       for (const x of domande) {
         // «Risposta: B» o «Risposta: Canberra»; oppure l'unica opzione in grassetto.
-        if (x.giusta < 0 && x.risposta) {
-          const r = x.risposta.replace(/[*_`.]/g, "").trim();
-          const lettera = /^([A-Ha-h])(?:\)|\b)/.exec(r);
-          const i = x.opzioni.findIndex((o) => piano(o).toLowerCase() === r.toLowerCase());
-          x.giusta = i >= 0 ? i : lettera ? lettera[1].toLowerCase().charCodeAt(0) - 97 : -1;
-        }
-        if (x.giusta < 0 && x.grassetti.filter(Boolean).length === 1) x.giusta = x.grassetti.indexOf(true);
+        if (!x.giuste.length && x.risposta) x.giuste = indiciGiusti(x.risposta, x.opzioni);
+        if (!x.giuste.length && x.grassetti.filter(Boolean).length === 1) x.giuste = [x.grassetti.indexOf(true)];
       }
     }
-    // Solo le domande complete: almeno due opzioni e quella giusta segnata.
-    return domande
-      .map((d) => ({ domanda: String(d.domanda).slice(0, 400), opzioni: d.opzioni.slice(0, 6).map((o) => String(o).slice(0, 200)),
-        giusta: d.giusta, spiegazione: String(d.spiegazione || "").slice(0, 600) }))
-      .filter((d) => d.domanda && d.opzioni.length >= 2 && d.giusta >= 0 && d.giusta < d.opzioni.length)
+    // Solo le domande complete: almeno due opzioni e almeno una giusta segnata.
+    const buone = domande
+      .map((d) => {
+        const opzioni = d.opzioni.slice(0, 6).map((o) => String(o).slice(0, 200));
+        return { domanda: String(d.domanda).slice(0, 400), opzioni, giuste: [...new Set(d.giuste)].filter((k) => k >= 0 && k < opzioni.length).sort(),
+          spiegazione: String(d.spiegazione || "").slice(0, 600) };
+      })
+      .filter((d) => d.domanda && d.opzioni.length >= 2 && d.giuste.length)
       .slice(0, 20);
+    buone.titolo = titolo.slice(0, 80);
+    return buone;
   }
 
   // --- Scelta -----------------------------------------------------------------------------------------------------
@@ -169,125 +184,264 @@
     return "Da ripassare.";
   }
 
+  // A che punto sei di ogni quiz, su questo dispositivo: chiudi la chat a meta' e lo ritrovi li'. Si salvano solo i
+  // numeri delle risposte sotto un'impronta del quiz, mai il testo. Gli ultimi 40.
+  const CHIAVE_QUIZ = "jack-quiz";
+  function impronta(s) {
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h.toString(36) + s.length.toString(36);
+  }
+  function leggiPunto(id) {
+    try { return JSON.parse(localStorage.getItem(CHIAVE_QUIZ) || "{}")[id] || null; } catch { return null; }
+  }
+  function salvaPunto(id, punto) {
+    try {
+      const tutti = JSON.parse(localStorage.getItem(CHIAVE_QUIZ) || "{}");
+      delete tutti[id]; // torna in fondo: i primi sono i piu' vecchi
+      tutti[id] = punto;
+      for (const vecchio of Object.keys(tutti).slice(0, -40)) delete tutti[vecchio];
+      localStorage.setItem(CHIAVE_QUIZ, JSON.stringify(tutti));
+    } catch { /* memoria piena o spenta: il quiz funziona lo stesso */ }
+  }
+
+  // Le opzioni in un ordine diverso da quello del modello, che mette spesso la giusta nello stesso posto; sempre lo
+  // stesso per lo stesso giro. Non quando l'ordine conta: vero/falso, «tutte le precedenti», spiegazioni con le lettere.
+  const RE_ORDINE_CONTA = /precedent|qui sopra|\btutt[ei]\b|\bnessun|entramb|\ball of|\bnone of|\bboth\b|^(?:vero|falso|s[iì]|no|true|false|yes)\W*$/i;
+  function mischia(d, seme) {
+    const ordine = d.opzioni.map((_, k) => k);
+    if (d.opzioni.some((o) => RE_ORDINE_CONTA.test(o)) || /(?:opzione|risposta|lettera|option|answer)\s+["«]?[A-H]\b/.test(d.spiegazione)) return ordine;
+    let s = parseInt(impronta(seme), 36) >>> 0;
+    for (let k = ordine.length - 1; k > 0; k--) {
+      s = (Math.imul(s ^ (s >>> 15), 2246822519) + 3266489917) >>> 0;
+      const a = s % (k + 1);
+      [ordine[k], ordine[a]] = [ordine[a], ordine[k]];
+    }
+    return ordine;
+  }
+
+  const stesse = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+
   function creaQuiz(domande) {
     const box = el("div", "jk-quiz");
+    box.tabIndex = -1; // al computer: A, B, C… (o 1, 2, 3…) per rispondere, Invio per andare avanti
     const testa = el("div", "jk-quiz-testa");
     const titolo = el("span", "jk-quiz-titolo");
-    titolo.textContent = "Quiz";
+    titolo.textContent = domande.titolo || "Quiz";
     const conta = el("span", "jk-quiz-conta");
     testa.append(titolo, conta);
-    const barra = el("div", "jk-quiz-barra");
-    const pieno = el("i");
-    barra.append(pieno);
+    const barra = el("div", "jk-quiz-barra"); // un pezzetto per domanda: verde giusta, rosso sbagliata
+    barra.setAttribute("aria-hidden", "true");
     const corpo = el("div", "jk-quiz-corpo");
     corpo.setAttribute("aria-live", "polite");
     box.append(testa, barra, corpo);
-    const tot = domande.length;
-    let punti = 0;
+    const COL_MOUSE = !window.matchMedia?.("(pointer: coarse)").matches;
+
+    // giro: le domande di adesso (tutte, o solo quelle sbagliate da ripassare). date: domanda → opzioni scelte.
+    const id = impronta(JSON.stringify(domande));
+    const tutte = domande.map((_, k) => k);
+    let { giro, date, volta } = { giro: tutte, date: {}, volta: 0 };
+    const punto = leggiPunto(id);
+    if (Array.isArray(punto?.giro) && punto.giro.length && punto.giro.every((k) => domande[k]) && punto.date) {
+      ({ giro, date } = punto);
+      volta = punto.volta || 0;
+    }
+    const salva = () => salvaPunto(id, { giro, date, volta });
+    const fatta = (i) => Array.isArray(date[i]);
+    const indovinata = (i) => fatta(i) && stesse(date[i], domande[i].giuste);
+
+    function segna(ora) {
+      barra.replaceChildren(...giro.map((i) => el("i", indovinata(i) ? "giusta" : fatta(i) ? "sbagliata" : i === ora ? "ora" : "")));
+    }
 
     // La pagina nuova prende il posto della vecchia con una dissolvenza e la scheda cambia altezza piano.
-    function cambia(pagina, prima) {
+    function cambia(pagina) {
       const vecchia = corpo.firstElementChild;
       const h0 = corpo.offsetHeight;
       corpo.replaceChildren(pagina);
-      if (prima || !vecchia || fermo() || !corpo.animate || !box.isConnected) return;
+      if (!vecchia || !box.isConnected) return;
+      if (COL_MOUSE) box.focus({ preventScroll: true });
+      if (fermo() || !corpo.animate) return;
       const h1 = corpo.offsetHeight;
       if (Math.abs(h1 - h0) > 2) corpo.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 240, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
       pagina.animate([{ opacity: 0, transform: "translateX(14px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
     }
 
-    function mostra(i, prima) {
+    const prosegui = () => {
+      const i = giro.find((k) => !fatta(k));
+      if (i === undefined) fine(); else mostra(i);
+    };
+    function ricomincia(quali) {
+      giro = quali;
+      date = {};
+      volta++;
+      salva();
+      prosegui();
+    }
+
+    function mostra(i) {
       const d = domande[i];
-      conta.textContent = `${i + 1}/${tot}`;
-      pieno.style.width = `${(i / tot) * 100}%`;
+      const piu = d.giuste.length > 1;
+      conta.textContent = `${giro.indexOf(i) + 1}/${giro.length}`;
+      segna(i);
       const pagina = el("div", "jk-quiz-pagina");
       const q = el("div", "jk-quiz-domanda");
       inLinea(d.domanda, q);
+      pagina.append(q);
+      if (piu) {
+        const nota = el("div", "jk-quiz-nota");
+        nota.textContent = tr("Più risposte giuste: sceglile tutte.");
+        pagina.append(nota);
+      }
       const opzioni = el("div", "jk-quiz-opzioni");
+      if (d.opzioni.length === 2 && d.opzioni.every((o) => o.length <= 12)) opzioni.classList.add("affiancate"); // vero/falso
       const spiega = el("div", "jk-quiz-spiega");
       spiega.hidden = true;
       const avanti = el("button", "jk-quiz-avanti");
-      avanti.append(tr("Avanti"));
-      avanti.insertAdjacentHTML("beforeend", FRECCIA);
-      avanti.hidden = true;
-      avanti.addEventListener("click", () => (i + 1 < tot ? mostra(i + 1) : fine()));
-      const bottoni = d.opzioni.map((o, k) => {
-        const b = el("button", "jk-quiz-opzione");
-        const lettera = el("span", "jk-quiz-lettera");
-        lettera.textContent = String.fromCharCode(65 + k);
-        const s = el("span", "jk-quiz-testo");
-        inLinea(o, s);
-        b.append(lettera, s);
-        b.addEventListener("click", () => {
-          if (pagina.dataset.fatto) return;
-          pagina.dataset.fatto = "1";
-          if (k === d.giusta) punti++;
-          bottoni.forEach((x, j) => {
-            x.disabled = true;
-            const segno = x.querySelector(".jk-quiz-lettera");
-            if (j === d.giusta) { x.classList.add("giusta"); segno.textContent = "✓"; }
-            else if (j === k) { x.classList.add("sbagliata"); segno.textContent = "✕"; }
-            else x.classList.add("spenta");
-          });
-          if (d.spiegazione) {
-            inLinea(d.spiegazione, spiega);
-            spiega.hidden = false;
-          }
-          avanti.hidden = false;
-          pieno.style.width = `${((i + 1) / tot) * 100}%`;
-          if (!fermo()) {
-            b.animate(k === d.giusta
-              ? [{ transform: "scale(1)" }, { transform: "scale(1.025)", offset: 0.4 }, { transform: "scale(1)" }]
+      const ultima = giro.filter((k) => !fatta(k)).length === 1;
+      avanti.append(tr(piu ? "Conferma" : "Avanti"));
+      if (piu) avanti.disabled = true; else avanti.hidden = true;
+      const prese = new Set();
+      let risposto = false;
+
+      function rispondi() {
+        risposto = true;
+        date[i] = [...prese].sort();
+        salva();
+        segna(i);
+        const bene = indovinata(i);
+        for (const b of bottoni) {
+          const k = Number(b.dataset.k);
+          const giusta = d.giuste.includes(k);
+          b.disabled = true;
+          b.classList.remove("presa");
+          b.classList.add(giusta ? "giusta" : prese.has(k) ? "sbagliata" : "spenta");
+          if (giusta && piu && !prese.has(k)) b.classList.add("mancata");
+          if (giusta || prese.has(k)) b.querySelector(".jk-quiz-lettera").textContent = giusta ? "✓" : "✕";
+        }
+        if (d.spiegazione) {
+          inLinea(d.spiegazione, spiega);
+          spiega.hidden = false;
+        }
+        avanti.hidden = avanti.disabled = false;
+        avanti.replaceChildren(tr(ultima ? "Vedi il risultato" : "Avanti"));
+        avanti.insertAdjacentHTML("beforeend", FRECCIA);
+        if (COL_MOUSE) avanti.focus({ preventScroll: true });
+        if (!fermo()) {
+          for (const b of bottoni) {
+            if (!prese.has(Number(b.dataset.k))) continue;
+            b.animate(bene
+              ? [{ transform: "scale(1)" }, { transform: "scale(1.02)", offset: 0.4 }, { transform: "scale(1)" }]
               : [{ transform: "none" }, { transform: "translateX(-4px)", offset: 0.25 }, { transform: "translateX(4px)", offset: 0.6 }, { transform: "none" }],
             { duration: 320, easing: "ease-out" });
-            for (const x of [spiega, avanti]) if (!x.hidden) x.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
           }
-          // Il tasto «Avanti» resta a vista anche se la scheda e' cresciuta sotto il bordo della chat.
-          requestAnimationFrame(() => avanti.scrollIntoView?.({ block: "nearest", behavior: fermo() ? "auto" : "smooth" }));
+          for (const x of [spiega, avanti]) if (!x.hidden) x.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+        }
+        // Il tasto «Avanti» resta a vista anche se la scheda e' cresciuta sotto il bordo della chat.
+        requestAnimationFrame(() => avanti.scrollIntoView?.({ block: "nearest", behavior: fermo() ? "auto" : "smooth" }));
+      }
+
+      const bottoni = mischia(d, `${id}/${volta}/${i}`).map((k, posto) => {
+        const b = el("button", "jk-quiz-opzione");
+        b.dataset.k = k;
+        const lettera = el("span", "jk-quiz-lettera");
+        lettera.textContent = String.fromCharCode(65 + posto);
+        const s = el("span", "jk-quiz-testo");
+        inLinea(d.opzioni[k], s);
+        b.append(lettera, s);
+        if (piu) b.setAttribute("aria-pressed", "false");
+        b.addEventListener("click", () => {
+          if (risposto) return;
+          if (!piu) { prese.add(k); rispondi(); return; }
+          if (!prese.delete(k)) prese.add(k);
+          b.classList.toggle("presa", prese.has(k));
+          b.setAttribute("aria-pressed", String(prese.has(k)));
+          avanti.disabled = !prese.size;
         });
-        opzioni.append(b);
         return b;
       });
-      pagina.append(q, opzioni, spiega, avanti);
-      cambia(pagina, prima);
+      opzioni.append(...bottoni);
+      avanti.addEventListener("click", () => (risposto ? prosegui() : prese.size && rispondi()));
+      pagina.append(opzioni, spiega, avanti);
+      cambia(pagina);
     }
 
     function fine() {
-      conta.textContent = `${tot}/${tot}`;
-      pieno.style.width = "100%";
+      const tot = giro.length;
+      const errori = giro.filter((i) => !indovinata(i));
+      const punti = tot - errori.length;
+      const p = punti / tot;
+      conta.textContent = "";
+      segna();
       const pagina = el("div", "jk-quiz-pagina jk-quiz-fine");
-      const voto = el("div", "jk-quiz-voto");
+      const voto = el("div", "jk-quiz-voto" + (p >= 0.7 ? " bene" : ""));
+      voto.setAttribute("role", "img");
+      voto.setAttribute("aria-label", `${punti}/${tot}`);
+      voto.style.setProperty("--p", p);
+      const numero = el("span", "jk-quiz-numero");
       const fatti = el("strong");
       fatti.textContent = String(punti);
-      voto.append(fatti, `/${tot}`);
+      numero.append(fatti, `/${tot}`);
+      voto.append(numero);
       const frase = el("div", "jk-quiz-frase");
-      frase.textContent = tr(giudizio(punti / tot));
-      const azioni = el("div", "jk-quiz-azioni");
-      const rifai = el("button", "jk-quiz-tasto");
-      rifai.textContent = tr("Ricomincia");
-      rifai.addEventListener("click", () => { punti = 0; mostra(0); });
-      azioni.append(rifai);
-      if (nelleChat()) {
-        const altre = el("button", "jk-quiz-tasto principale");
-        altre.textContent = tr("Altre domande");
-        altre.addEventListener("click", () => {
-          window.mandaRispostaRapida?.(`Ho fatto ${punti} su ${tot}. Fammi altre domande sullo stesso argomento, un po' più difficili.`, altre);
-        });
-        azioni.append(altre);
+      frase.textContent = tr(giudizio(p));
+      pagina.append(voto, frase);
+      // Quello da ripassare: la domanda e la risposta giusta.
+      if (errori.length) {
+        const lista = el("ul", "jk-quiz-errori");
+        for (const i of errori) {
+          const li = el("li");
+          const q = el("div", "jk-quiz-errore-domanda");
+          inLinea(domande[i].domanda, q);
+          const g = el("div", "jk-quiz-errore-giusta");
+          inLinea(domande[i].giuste.map((k) => domande[i].opzioni[k]).join(", "), g);
+          li.append(q, g);
+          lista.append(li);
+        }
+        pagina.append(lista);
       }
-      pagina.append(voto, frase, azioni);
+      const azioni = el("div", "jk-quiz-azioni");
+      const tasto = (testo, principale, fai) => {
+        const b = el("button", "jk-quiz-tasto" + (principale ? " principale" : ""));
+        b.textContent = tr(testo);
+        b.addEventListener("click", () => fai(b));
+        azioni.append(b);
+      };
+      if (errori.length) tasto("Ripassa gli errori", true, () => ricomincia(errori));
+      if (nelleChat()) {
+        tasto("Altre domande", !errori.length, (b) => {
+          const livello = p >= 0.8 ? "un po' più difficili" : p >= 0.5 ? "della stessa difficoltà" : "un po' più facili";
+          const sbagliate = errori.slice(0, 3).map((i) => `«${piano(domande[i].domanda).slice(0, 90)}»`).join(", ");
+          window.mandaRispostaRapida?.(`Ho fatto ${punti} su ${tot}. Fammi altre domande sullo stesso argomento, ${livello}.`
+            + (sbagliate ? ` Insisti su quello che ho sbagliato: ${sbagliate}.` : ""), b);
+        });
+      }
+      tasto("Ricomincia", false, () => ricomincia(tutte));
+      pagina.append(azioni);
       cambia(pagina);
-      box.classList.toggle("perfetto", punti === tot);
+      if (COL_MOUSE && box.contains(document.activeElement)) azioni.firstElementChild.focus({ preventScroll: true });
+      if (corpo.childElementCount && box.isConnected) requestAnimationFrame(() => azioni.scrollIntoView?.({ block: "nearest", behavior: fermo() ? "auto" : "smooth" }));
     }
 
-    mostra(0, true);
+    box.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+      const n = /[1-6]/.test(e.key) ? Number(e.key) - 1 : e.key.toLowerCase().charCodeAt(0) - 97;
+      const b = corpo.querySelectorAll(".jk-quiz-opzione")[n];
+      if (!b || b.disabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      b.click();
+      if (!b.disabled) b.focus({ preventScroll: true });
+    });
+
+    prosegui();
     return box;
   }
 
   // --- Per markdown.js e per chi mostra le risposte -----------------------------------------------------------------
   window.tipoBloccoJack = tipoBlocco;
 
-  // Il blocco disegnato dentro la risposta; null se non va disegnato niente (il suggerimento sta nella casella).
+  // Il blocco disegnato dentro la risposta; null se non va disegnato niente (le proposte stanno in fondo, vedi piu' sotto).
   // Se il modello l'ha scritto male, il contenuto si mostra come testo normale invece di sparire.
   window.bloccoJack = function (lingua, contenuto) {
     const tipo = tipoBlocco(lingua);
@@ -320,12 +474,12 @@
     return out;
   }
 
-  // La domanda che probabilmente farai dopo (dal blocco ```suggerimento), o "".
-  window.suggerimentoDi = function (testo) {
+  // Le cose che potresti chiedere dopo (dal blocco ```suggerimenti): al massimo tre, senza doppioni.
+  window.proposteDi = function (testo) {
     const b = blocchi(String(testo || "")).filter((x) => x.tipo === "suggerimento").pop();
-    if (!b) return "";
-    const riga = b.contenuto.split("\n").map((r) => r.trim()).find(Boolean) || "";
-    return riga.replace(/^(?:[-*•+]|\d+[.)])\s+/, "").replace(/^["«“](.*)["»”]$/, "$1").replace(/\*\*|`/g, "").trim().slice(0, 160);
+    if (!b) return [];
+    const righe = b.contenuto.split("\n").map((r) => r.trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, "").replace(/^["«“](.*)["»”]$/, "$1").replace(/\*\*|`/g, "").trim());
+    return [...new Set(righe.filter(Boolean))].filter((r) => r.length <= 160).slice(0, 3);
   };
   window.haSceltaJack = (testo) => blocchi(String(testo || "")).some((x) => x.tipo === "scelta");
 
@@ -346,14 +500,14 @@
       } else if (b.tipo === "quiz") {
         const q = leggiQuiz(b.contenuto);
         if (aVoce) out += q.length ? `(quiz di ${q.length} domande)` : "";
-        else out += q.map((d, i) => [`${i + 1}. ${d.domanda}`, ...d.opzioni.map((o, k) => `   ${String.fromCharCode(65 + k)}) ${o}${k === d.giusta ? " ✓" : ""}`),
+        else out += (q.titolo ? `**${q.titolo}**\n\n` : "") + q.map((d, i) => [`${i + 1}. ${d.domanda}`, ...d.opzioni.map((o, k) => `   ${String.fromCharCode(65 + k)}) ${o}${d.giuste.includes(k) ? " ✓" : ""}`),
           ...(d.spiegazione ? [`   ${d.spiegazione}`] : [])].join("\n")).join("\n\n");
       }
     }
     return (out + t.slice(ultimo)).replace(/\n{3,}/g, "\n\n").trim();
   };
 
-  // --- Nella chat: rispondere con un tocco, suggerimento nella casella ----------------------------------------------
+  // --- Nella chat: rispondere con un tocco, proposte sotto l'ultima risposta ------------------------------------------
   if (!nelleChat()) return;
 
   // Manda a Jack il testo di un pulsante, come se l'avessi scritto tu; il messaggio vola dal pulsante al suo posto.
@@ -364,6 +518,7 @@
       // Jack sta ancora rispondendo: il messaggio si mette in fila, come quelli scritti.
       codaMessaggi.push({ testo, files: [], chat: conversazioneAttivaId });
       aggiornaCodaMessaggio();
+      togliProposte();
       return true;
     }
     if (typeof inviatoAlle !== "undefined") inviatoAlle = Date.now();
@@ -372,6 +527,7 @@
       const r = da?.getBoundingClientRect?.();
       if (r?.width && typeof partenzaInvio !== "undefined" && partenzaInvio) partenzaInvio.casella = r;
     }
+    togliProposte(); // dopo aver preso il punto di partenza, prima di misurare quello d'arrivo
     inviaMessaggio(testo, []);
     return true;
   };
@@ -380,26 +536,30 @@
   const form = document.getElementById("form-invio");
   const chat = document.getElementById("messaggi");
   if (!casella || !form || !chat) return;
-  const TOCCO = window.matchMedia?.("(pointer: coarse)").matches;
-  const usa = el("button", "icona-azione");
-  usa.id = "btn-suggerimento";
-  usa.innerHTML = FRECCIA;
-  usa.title = TOCCO ? "Scrivilo nella casella" : "Scrivilo nella casella (→)";
-  usa.setAttribute("aria-label", "Scrivi il suggerimento nella casella");
-  usa.addEventListener("mousedown", (e) => e.preventDefault()); // la tastiera del telefono non si chiude e riapre
-  casella.after(usa);
-  let suggerimento = "";
-  let segnaposto = null;
 
-  function imposta(s) {
-    if (s === suggerimento) return;
-    if (segnaposto === null || !suggerimento) segnaposto = casella.getAttribute("placeholder") || "";
-    // Se intanto qualcun altro ha cambiato la scritta della casella (Jack Code nella sua schermata iniziale), resta la sua.
-    const ancoraMia = !suggerimento || casella.placeholder === suggerimento;
-    suggerimento = s;
-    if (s || ancoraMia) casella.placeholder = s || segnaposto;
-    form.classList.toggle("con-suggerimento", !!s);
-    if (s && !fermo() && usa.animate) usa.animate([{ opacity: 0, transform: "scale(0.8)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+  // Le proposte sotto l'ultima risposta. Toccandone una parte subito; la freccetta accanto la scrive nella barra.
+  const togliProposte = () => chat.querySelectorAll(".jk-proposte").forEach((x) => x.remove());
+
+  function creaProposte(elenco) {
+    const box = el("div", "jk-proposte");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", tr("Puoi chiedere anche"));
+    elenco.forEach((s, i) => {
+      const riga = el("div", "jk-proposta");
+      const manda = el("button", "jk-proposta-manda");
+      manda.textContent = s;
+      manda.addEventListener("click", () => window.mandaRispostaRapida(s, riga));
+      const scrivi = el("button", "jk-proposta-scrivi");
+      scrivi.insertAdjacentHTML("beforeend", FRECCIA_BARRA);
+      scrivi.dataset.tip = tr("Scrivi nella barra");
+      scrivi.setAttribute("aria-label", `${tr("Scrivi nella barra")}: ${s}`);
+      scrivi.addEventListener("click", () => scriviNellaBarra(s));
+      riga.append(manda, scrivi);
+      box.append(riga);
+      if (!fermo() && riga.animate) riga.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+        { duration: 240, delay: 60 * i, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" });
+    });
+    return box;
   }
 
   // L'ultima riga della conversazione (avvisi ed errori a parte).
@@ -423,14 +583,15 @@
       for (const b of box.querySelectorAll(".jk-opzione")) if (detto && b.dataset.valore.toLowerCase() === detto) b.classList.add("scelto");
     }
     const conScelta = ultima?.querySelector(".jk-scelta:not(.chiusa)");
-    imposta(ultima?.classList.contains("jack") && !conScelta ? ultima.dataset.suggerimento || "" : "");
-    // Sul telefono la casella passa su una riga sua, cosi' il suggerimento si legge intero. Resta cosi' anche dopo la
-    // freccetta (niente scatti mentre si scrive), fino al prossimo messaggio; la chat che era in fondo resta in fondo.
-    if (form.classList.contains("casella-larga") !== !!suggerimento) {
-      const inFondo = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
-      form.classList.toggle("casella-larga", !!suggerimento);
-      if (inFondo) chat.scrollTop = chat.scrollHeight;
-    }
+    const elenco = ultima?.classList.contains("jack") && !conScelta ? ultima._proposte || [] : [];
+    const gia = ultima?.querySelector(".jk-proposte");
+    if (gia && elenco.length) return;
+    // Se eri in fondo alla chat ci resti, con le proposte a vista; se stavi rileggendo piu' su non ti sposta.
+    const inFondo = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
+    togliProposte();
+    if (!elenco.length) return;
+    ultima.querySelector(".msg")?.append(creaProposte(elenco));
+    if (inFondo) chat.scrollTop = chat.scrollHeight;
   }
 
   let inAttesa = false;
@@ -440,28 +601,35 @@
     queueMicrotask(() => { inAttesa = false; aggiorna(); });
   }).observe(chat, { childList: true });
 
-  // Scrive il suggerimento nella casella, veloce come se lo scrivesse qualcuno (con «riduci movimento»: subito).
-  function scrivi() {
-    const s = suggerimento;
-    if (!s || casella.value) return;
-    imposta("");
+  // Un messaggio scritto a mano: le proposte spariscono prima che la bolla parta, cosi' atterra al posto giusto.
+  form.addEventListener("submit", () => { if (casella.value.trim()) togliProposte(); }, true);
+
+  // Scrive la proposta nella barra, veloce come se la scrivesse qualcuno (con «riduci movimento»: subito), per
+  // cambiarla prima di mandarla. Quello che avevi gia' scritto resta davanti.
+  function scriviNellaBarra(s) {
+    const bozza = casella.value.trimEnd();
+    if (bozza.endsWith(s)) { casella.focus(); return; }
+    const base = bozza ? `${bozza} ` : "";
+    const tutto = base + s;
+    casella.focus(); // subito, dentro il tocco: se no l'iPhone non apre la tastiera
+    let ultimo = casella.value;
+    const metti = (v) => {
+      casella.value = ultimo = v;
+      if (typeof ridimensionaInputMessaggio === "function") ridimensionaInputMessaggio();
+    };
     const fatto = () => {
-      casella.value = s;
+      metti(tutto);
       casella.dispatchEvent(new Event("input", { bubbles: true }));
-      if (!TOCCO) {
-        casella.focus();
-        casella.setSelectionRange(s.length, s.length);
-      }
+      casella.setSelectionRange(tutto.length, tutto.length);
     };
     if (fermo()) return fatto();
     const inizio = performance.now();
     const durata = Math.min(420, 140 + s.length * 5);
     const passo = () => {
-      if (casella.value && !s.startsWith(casella.value)) return; // intanto hai scritto tu: si lascia stare
+      if (casella.value !== ultimo) return; // intanto hai scritto tu: si lascia stare
       const p = Math.min(1, (performance.now() - inizio) / durata);
       if (p >= 1) return fatto();
-      casella.value = s.slice(0, Math.max(1, Math.round(s.length * p)));
-      if (typeof ridimensionaInputMessaggio === "function") ridimensionaInputMessaggio();
+      metti(base + s.slice(0, Math.max(1, Math.round(s.length * p))));
       let via = false;
       const avanti = () => { if (!via) { via = true; passo(); } };
       requestAnimationFrame(avanti);
@@ -469,12 +637,4 @@
     };
     passo();
   }
-  usa.addEventListener("click", scrivi);
-  casella.addEventListener("keydown", (e) => {
-    if (!suggerimento || casella.value || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-    if (e.key === "ArrowRight" || (e.key === "Tab" && !e.shiftKey)) {
-      e.preventDefault();
-      scrivi();
-    }
-  });
 })();

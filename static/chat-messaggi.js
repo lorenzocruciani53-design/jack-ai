@@ -720,10 +720,9 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricev
   const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
   if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
   aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
-  // La prossima domanda proposta da Jack (interattivi.js la mostra nella casella finche' e' l'ultima risposta), e il
+  // Le cose da chiedere dopo proposte da Jack (interattivi.js le mostra sotto finche' e' l'ultima risposta), e il
   // testo da copiare senza i blocchi dei pulsanti.
-  const proposta = ruolo === "assistant" && !interrotta && window.suggerimentoDi ? window.suggerimentoDi(testoMostrato) : "";
-  if (proposta) riga.dataset.suggerimento = proposta;
+  if (ruolo === "assistant" && !interrotta && window.proposteDi) riga._proposte = window.proposteDi(testoMostrato);
   const daCopiare = ruolo === "assistant" && window.testoSenzaBlocchiJack ? window.testoSenzaBlocchiJack(testoMostrato) : testoMostrato;
   if (ruolo === "assistant" && Array.isArray(ricevute) && ricevute.length) div.appendChild(creaBloccoRicevute(ricevute));
   if (ruolo === "assistant" && testoMostrato.trim()) {
