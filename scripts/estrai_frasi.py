@@ -194,6 +194,10 @@ def frasi() -> list[str]:
             for _apice, s in stringhe_js(codice) if "json" not in attributi else ():
                 aggiungi(s)
         t = re.sub(r"<script.*?</script>|<style.*?</style>|<!--.*?-->", "", pagina, flags=re.S)
+        # Una frase con dei link dentro (data-frase, in login.html) e' una sola, coi link tra «».
+        for _tag, dentro in re.findall(r"<(\w+)[^>]*\bdata-frase\b[^>]*>(.*?)</\1>", t, flags=re.S):
+            aggiungi(re.sub(r"<a\b[^>]*>(.*?)</a>", r"«\1»", dentro))
+        t = re.sub(r"(<(\w+)[^>]*\bdata-frase\b[^>]*>).*?(</\2>)", r"\1\3", t, flags=re.S)
         for s in re.findall(r">([^<>]+)<", t) + _ATTR.findall(t):
             aggiungi(s)
         aggiungi((re.search(r"<title>([^<]*)</title>", t) or [None, ""])[1])
@@ -204,6 +208,9 @@ def frasi() -> list[str]:
             aggiungi(re.sub(r"\{[^{}]*\}", "{}", s))
         for s in _stati(f.read_text(encoding="utf-8")):
             aggiungi(s)
+    # I nomi delle due chat che ogni Team ha da subito: li scrive il server (app/team_chat.py).
+    for s in ("Tutto il Team", "Bacheca"):
+        aggiungi(s)
     # Le risposte del PC che nominano uno strumento («usa pc_finestre») le legge solo il modello, mai l'utente.
     return sorted(s for s in trovate if not re.search(r"\bpc_[a-z]+|\besegui_comando\b", s))
 

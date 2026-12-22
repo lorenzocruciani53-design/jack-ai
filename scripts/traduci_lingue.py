@@ -45,7 +45,7 @@ LINGUE = {
 ISTRUZIONI = """You translate the user interface of Jack, an AI assistant app (like ChatGPT), from Italian to {lingua}.
 You get a JSON object {{id: Italian text}}. Return ONLY a JSON object with the SAME ids and the translations.
 Rules:
-- Natural, short, friendly app language, as a native speaker would write it in a modern app. Informal "you".
+- Natural, short, friendly app language, as a native speaker would write it in a modern app. Informal "you"{tono}.
 - Keep placeholders like {{0}}, {{1}} exactly (you may move them where the grammar needs them).
 - Never translate: Jack, Jack Code, Jack Team, Plus, Pro, Max, Stripe, Google, WhatsApp, Alexa, PIN, email addresses, URLs,
   file names, keyboard keys (Ctrl, Maiusc -> Shift), code. «Gratis» with a capital letter is the name of the free plan: «Free».
@@ -53,6 +53,14 @@ Rules:
 - «da 49 €» is a starting price: always keep the word for "from".
 - Keep symbols, emoji, punctuation like «» › · … and leading/trailing spaces as in the original.
 - If a text is not Italian or is code, return it unchanged."""
+
+
+# Con che parola si parla a chi usa Jack, sempre quella: il 22/12/2026 in una decina di lingue meta' delle frasi dava del tu e
+# meta' del Lei, a volte nella stessa pagina.
+TONO = dict(v.split(":") for v in (
+    "ru:ты;uk:ти;bg:ти;fr:tu;de:du;es:tú;pt:você;ca:tu;ro:tu;nl:je;sv:du;no:du;da:du;pl:ty;cs:ty;sk:ty;hr:ti;sr:ti;sl:ti;lt:tu;lv:tu;"
+    "et:sina;fi:sinä;hu:te;el:εσύ;tr:sen;he:אתה;ar:أنت;fa:شما;ur:آپ;hi:आप;mr:तुम्ही;gu:તમે;pa:ਤੁਸੀਂ;bn:আপনি;ta:நீங்கள்;te:మీరు;kn:ನೀವು;"
+    "ml:നിങ്ങൾ;th:คุณ;vi:bạn;id:kamu;ms:anda;zh:你").split(";"))
 
 
 # Frasi corte che da sole ingannano (titoli in coppia, mezze frasi, etichette): a chi traduce arriva anche questa nota.
@@ -105,6 +113,20 @@ NOTE = {
     "{} di {} MB": "Download in progress: «{0} of {1} MB».",
     "PowerPoint e lavori a orario": "«lavori a orario» = tasks that Jack does by himself at a set time (scheduled tasks).",
     "WhatsApp sul PC, senza giri a vuoto": "Title: Jack uses WhatsApp on the PC without wasting time (no wasted steps).",
+    **dict.fromkeys(("Ho almeno 14 anni e accetto i «Termini» e l'«Informativa privacy».",
+                     "Continuando con Google dichiari di avere almeno 14 anni e accetti i «Termini» e l'«Informativa privacy»."),
+                    "The two names in «» are documents and become links: keep both, in this order, each inside its «»."),
+    "Oppure": "Between two ways to sign in: «Or».",
+    "Vendita": "Link to the terms of sale.",
+    "Presto su": "Small line above the name of a store («Google Play», «App Store») where the app will arrive: «Coming soon to».",
+    "Per ogni giorno": "Who the plan Plus is for: «For everyday use». Never «per day»: it stands next to a monthly price.",
+    **dict.fromkeys(("3 insieme", "5 insieme", "8 insieme"), "How many background jobs Jack does at the same moment: «3 at once». Not people."),
+    "1 alla volta": "How many background jobs Jack does at the same moment: «1 at a time».",
+    "8 voci": "Jack can speak with 8 different voices (people's voices, not list items).",
+    "Si aggiorna": "The app keeps itself up to date (right below it: «automatically»). Not «updating…».",
+    "Stasera": "Time label next to a clock, from 6 pm to midnight: «This evening».",
+    "Stanotte": "Time label next to a clock, from midnight to 5 am: the small hours, not the same word as «This evening».",
+    **dict.fromkeys(("Tu vivi. Jack lavora.", "Jack · Tu vivi. Jack lavora."), "The slogan, always the same words: «<<Tu vivi.>> <<Jack lavora.>>»."),
     "Tu vivi.": "First half of the slogan «You live. Jack works.» Plain present tense, with the pronoun.",
     "Jack lavora.": "Second half of the slogan «You live. Jack works.» A full sentence in the plain present tense, never a status like «working…».",
     "Grazie a te.": "Third line of the slogan, for paying users: «You live. Jack works. Thanks to you.» It means «because of you», never «you're welcome»." + _SERIE,
@@ -288,8 +310,8 @@ def _salva_il_salvabile(testo: str) -> dict[str, str]:
     return buone
 
 
-def _chiedi(lingua: str, pezzo: dict[str, str], note: dict[str, str]) -> dict[str, str]:
-    istruzioni = ISTRUZIONI.format(lingua=lingua)
+def _chiedi(lingua: str, pezzo: dict[str, str], note: dict[str, str], tono: str = "") -> dict[str, str]:
+    istruzioni = ISTRUZIONI.format(lingua=lingua, tono=f": «{tono}», in every sentence, never the other form" if tono else "")
     if note:
         istruzioni += "\nWhat some of the texts mean, by id (never copy these notes into the translation):\n" + "\n".join(f"- {i}: {n}" for i, n in note.items())
     corpo = {
@@ -369,7 +391,7 @@ def traduci(codice: str, frasi: list[str]) -> None:
                 break
             pezzo[str(i)] = _numera(f)
             dim += len(f)
-        risposta = _chiedi(lingua, pezzo, _note({i: mancano[int(i)] for i in pezzo}, fatte))
+        risposta = _chiedi(lingua, pezzo, _note({i: mancano[int(i)] for i in pezzo}, fatte), TONO.get(codice, ""))
         buone = 0
         for i, orig in pezzo.items():
             tr = risposta.get(i)

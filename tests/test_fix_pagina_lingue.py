@@ -94,22 +94,35 @@ if (RADICE / "scripts" / "traduci_lingue.py").exists():
     ver(all(x in note["0"] for x in ("«Elimina» is «Delete»", "«Impostazioni» is «Settings»", "«Privacy e sicurezza» is «Privacy & Security»"))
         and "1" not in note and "You live." in note["2"], "chi traduce sa come si chiamano sullo schermo i pulsanti nominati nella frase", note)
     ver("The free plan «Gratis» is called «Free»." in traduci_lingue._note({"0": "Torna a Gratis"}, {"Gratis": "Free"})["0"], "e come si chiama li' il piano gratuito")
-    strane, latine, citati, piano = {}, {}, {}, {}
+    ver(traduci_lingue.TONO.keys() <= traduci_lingue.LINGUE.keys() and "«ты», in every sentence" in traduci_lingue.ISTRUZIONI.format(lingua="Russian", tono=": «ты», in every sentence"),
+        "chi traduce sa se in quella lingua Jack da' del tu o del Lei")
+    CONSENSI = [f for f in DIZIONARIO if f.endswith(" i «Termini» e l'«Informativa privacy».")]
+    ver(len(CONSENSI) == 2, "ingresso: le due frasi sui termini stanno nell'elenco intere, coi link tra «»", CONSENSI)
+    strane, latine, citati, piano, spezzate, slogan, ore = {}, {}, {}, {}, [], [], []
     # I pulsanti di Windows, di macOS e dei telefoni nominati nelle istruzioni: nella pagina di un'altra lingua non restano in italiano
     di_sistema = {"PC protetto", "Ulteriori informazioni", "Esegui comunque", "Installa", "Installa app", "Installa comunque", "Altri dettagli", "Mantieni", "Mostra altro",
                   "Mantieni comunque", "App non installata", "installare app sconosciute", "Impostazioni di Sistema", "Apri comunque", "Aggiungi al Dock", "Abilita", "Sì"}
     for codice in traduci_lingue.LINGUE:
-        for frase, testo in (traduci_lingue._leggi(codice) if codice != "it" else {}).items():
+        D = traduci_lingue._leggi(codice) if codice != "it" else {}
+        if D:
+            spezzate += [f"{codice}: {D.get(f)}" for f in CONSENSI if len(re.split("[«»]", D.get(f, ""))) != 5]
+            intero = ("" if codice in ("ja", "zh") else " ").join((D["Tu vivi."], D["Jack lavora."]))
+            slogan += [codice] if (D["Tu vivi. Jack lavora."], D["Jack · Tu vivi. Jack lavora."]) != (intero, "Jack · " + intero) else []
+            ore += [codice] if D["Stasera"] == D["Stanotte"] else []
+        for frase, testo in D.items():
             if traduci_lingue.sbagliata(codice, testo, frase):
                 strane.setdefault(codice, []).append(frase[:40])
             if re.search(r"[a-zà-ÿ]{3}", frase) and traduci_lingue.senza_alfabeto(codice, testo):
                 latine.setdefault(frase, []).append(codice)
             if re.search(r"\bGratis\b", frase) and not re.match(r"Gratis (?:fino al|per)|Gratis, con 7", frase):
-                suo = traduci_lingue._leggi(codice)["Gratis"] if codice not in piano else piano[codice][0]
+                suo = D["Gratis"]
                 piano.setdefault(codice, [suo]).extend(frase[:40] for altro in {"Gratis", "Free"} - {suo} if re.search(rf"(?<![A-Za-z]){altro}(?![a-z])", testo))
             for nome in di_sistema.intersection(re.findall(r"«([^«»]+)»", frase)):
                 if re.search(rf"[«„“”「\"]\s*{re.escape(nome)}\s*[»“”」\"]", testo):
                     citati.setdefault(codice, []).append(f"{nome}: {frase[:40]}")
+    ver(not spezzate, "ingresso: in ogni lingua la frase sui termini tiene i suoi due link", spezzate)
+    ver(not slogan, "lo slogan e' lo stesso dappertutto: in testa, in fondo alla pagina e nel titolo (22/12/2026: due versioni in 16 lingue)", slogan)
+    ver(not ore, "«Stasera» e «Stanotte» accanto all'orologio non sono la stessa parola", ore)
     ver(len(piano) == 49 and all(len(v) == 1 for v in piano.values()), "il piano gratuito si chiama in un modo solo in ogni lingua", {c: v for c, v in piano.items() if len(v) > 1})
     ver(not citati, "nessun pulsante di Windows o del telefono e' rimasto in italiano dentro un'istruzione tradotta", citati)
     ver(not strane, "nessuna traduzione in un altro alfabeto, con un'altra moneta, tagliata o con «Jack» scritto diverso", {c: (len(f), f[:3]) for c, f in strane.items()})
@@ -188,6 +201,45 @@ ver("frase = T(testo)" in dispositivi and 'T(s.detto).split(" ")' in dispositivi
     "Funzioni: gli esempi che compaiono una lettera alla volta si traducono prima, interi")
 IN_FONDO = "Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa."
 tradotta(IN_FONDO, "in fondo alle pagine")
+# Una frase tagliata a pezzi dai link («… e l'») non e' nell'elenco e resta in italiano in tutte le lingue: il 22/12/2026
+# succedeva nel modulo di iscrizione. Qui si leggono le scritte di ogni pagina, come fa lingua.js.
+from html.parser import HTMLParser  # noqa: E402
+MODELLI = [re.compile("(.+?)".join(map(re.escape, f.split("{}")))) for f in DIZIONARIO if "{}" in f]
+
+
+class Scritte(HTMLParser):
+    VUOTI = set("br img input meta link hr source path circle rect line ellipse polyline polygon use".split())
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.pila, self.ignote = [], set()
+
+    def handle_starttag(self, tag, attributi):
+        if tag not in self.VUOTI:
+            self.pila.append((tag, tag in ("script", "style", "pre", "code", "textarea") or "data-no-traduci" in dict(attributi)))
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.pila) - 1, -1, -1):
+            if self.pila[i][0] == tag:
+                del self.pila[i:]
+                break
+
+    def handle_data(self, testo):
+        t = " ".join(testo.split())
+        nome = re.fullmatch(r"© \d{4} Jack|@?Jack|\{\{\w+\}\}|[\w-]+\.(?:pdf|docx)|[A-Z0-9]{1,5}|[^A-Za-zÀ-ÖØ-öø-ÿ]*", t)
+        if not nome and not any(salta for _, salta in self.pila) and t not in DIZIONARIO and not any(m.fullmatch(t) for m in MODELLI):
+            self.ignote.add(t)
+
+
+ignote = {}
+for f in sorted((RADICE / "static").glob("*.html")):
+    if f.name not in ("privacy.html", "termini.html", "cookie.html", "vendita.html", "note-legali.html"):  # le pagine legali restano in italiano
+        lettore = Scritte()
+        lettore.feed(f.read_text(encoding="utf-8"))
+        ignote.update({f.name: sorted(lettore.ignote)} if lettore.ignote else {})
+ver(not ignote, "ogni scritta di ogni pagina e' nell'elenco delle frasi: nessuna resta in italiano nelle altre lingue", ignote)
+ingresso = leggi("login.html")
+ver(ingresso.count("data-no-traduci data-frase>") == 2 and "window.traduciTesto?.(intera)" in ingresso, "ingresso: le frasi coi link si traducono intere")
 unite = [f.name for f in [*(RADICE / "static").glob("sito*.html"), RADICE / "static" / "scarica.html"] if f"<!--/DATI_TITOLARE--> · <span>{IN_FONDO}</span>" not in f.read_text(encoding="utf-8")]
 ver(not unite, "in fondo alle pagine l'avviso sta per conto suo: attaccato all'anno o al nome del titolare non si riconosceva piu'", unite)
 

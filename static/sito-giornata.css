@@ -84,29 +84,29 @@ html:not(.paga) .solo-paga, .paga .non-paga { display: none !important; }
 .g-corpo { flex: 1; display: grid; grid-template-columns: 1fr 44%; min-height: 0; }
 .g-conv { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 16px 12px; }
 .g-testa { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; } .g-testa b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.g-testa small, .g-scrivi small { margin-left: auto; padding: 1px 8px; border: 1px solid var(--bordo); border-radius: 999px; color: var(--muto); font-size: 11px; font-weight: 550; }
+.g-testa small, .g-scrivi small { margin-inline-start: auto; padding: 1px 8px; border: 1px solid var(--bordo); border-radius: 999px; color: var(--muto); font-size: 11px; font-weight: 550; }
 .g-tel { display: none; }
-.g-rich { display: grid; justify-items: end; gap: 3px; margin-bottom: 8px; } .g-rich p { max-width: 90%; padding: 8px 13px; border-radius: 18px 18px 5px 18px; background: var(--bolla); } .g-rich small { padding-right: 4px; color: var(--muto); font-size: 11px; }
+.g-rich { display: grid; justify-items: end; gap: 3px; margin-bottom: 8px; } .g-rich p { max-width: 90%; padding: 8px 13px; border-radius: 18px; border-end-end-radius: 5px; background: var(--bolla); } .g-rich small { padding-inline-end: 4px; color: var(--muto); font-size: 11px; }
 .g-stato { display: flex; align-items: center; gap: 8px; color: var(--muto); font-weight: 500; }
 .g-stato i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .g-stato .g-ok { color: var(--ok); } .g-stato .g-ora { display: none; }
 .g-conv ul { display: grid; gap: 7px; margin: 9px 0 0; padding: 0; list-style: none; }
-.g-conv li { position: relative; padding-left: 18px; color: var(--muto); }
-.g-conv li::before { content: ""; position: absolute; left: 1px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
+.g-conv li { position: relative; padding-inline-start: 18px; color: var(--muto); }
+.g-conv li::before { content: ""; position: absolute; inset-inline-start: 1px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
 .g-conv code { padding: 1px 5px; border-radius: 5px; background: var(--bg-card); color: #c4a5ff; font: 12px ui-monospace, Consolas, monospace; }
-.g-scrivi { display: flex; align-items: center; margin-top: auto; padding: 8px 9px 8px 13px; border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: #8f8f8b; } .g-scrivi small { border: 0; background: var(--bg-sopra); }
-.g-ante { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-lato); border-left: 1px solid var(--bordo); }
+.g-scrivi { display: flex; align-items: center; margin-top: auto; padding: 8px 9px; padding-inline-start: 13px; border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: #8f8f8b; } .g-scrivi small { border: 0; background: var(--bg-sopra); }
+.g-ante { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-lato); border-inline-start: 1px solid var(--bordo); }
 .g-schede { flex: none; display: flex; gap: 4px; padding: 7px 10px; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 11.5px; font-weight: 600; } .g-schede span { padding: 3px 10px; border-radius: 7px; } .g-schede span:first-child { background: var(--bg-sopra); color: var(--testo); }
 .g-carta { flex: 1; margin: 10px; overflow: hidden; border-radius: 8px; background: #fff; color: #1d1d1f; }
 
 /* ── I documenti finiti ── */
-.g-doc { padding: 1.5em 1.6em 1.7em; font-size: 10.5px; line-height: 1.45; text-align: left; }
+.g-doc { padding: 1.5em 1.6em 1.7em; font-size: 10.5px; line-height: 1.45; text-align: start; }
 .g-doc h5 { margin: 0; font-size: 1.42em; letter-spacing: -.015em; } .g-ds { margin: .2em 0 1em; color: #6b6b66; font-size: .92em; }
 .g-r { display: flex; justify-content: space-between; gap: 10px; padding: .42em 0; border-bottom: 1px solid #ececea; } .g-r span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.g-tot { margin-top: .75em; text-align: right; font-size: 1.24em; font-weight: 700; }
-.g-doc h6 { margin: 1em 0 .3em; font-size: 1.08em; } .g-doc ul { display: block; margin: 0; padding: 0 0 0 1.3em; list-style: disc; } .g-doc li { padding: 0; color: inherit; } .g-doc li::before { display: none; }
+.g-tot { margin-top: .75em; text-align: end; font-size: 1.24em; font-weight: 700; }
+.g-doc h6 { margin: 1em 0 .3em; font-size: 1.08em; } .g-doc ul { display: block; margin: 0; padding: 0; padding-inline-start: 1.3em; list-style: disc; } .g-doc li { padding: 0; color: inherit; } .g-doc li::before { display: none; }
 .g-dom { display: grid; gap: .2em; margin-top: 1em; padding: .8em 1em; border-radius: .8em; background: #eef3ff; }
-.g-web { padding-bottom: 1.2em; font-size: 10.5px; line-height: 1.45; text-align: left; }
+.g-web { padding-bottom: 1.2em; font-size: 10.5px; line-height: 1.45; text-align: start; }
 .g-web header { display: flex; align-items: center; justify-content: space-between; padding: .85em 1.2em; background: #1d140e; color: #fbe9d6; } .g-web header b { font-size: 1.15em; } .g-web header small { font-size: .95em; opacity: .75; }
 .g-grande { display: grid; place-content: center; gap: .35em; height: 8.6em; background: radial-gradient(circle at 50% 60%, #ffb054, #c2461c 60%, #3a1d10); color: #fff; text-align: center; text-shadow: 0 2px 10px rgba(0,0,0,.4); } .g-grande p { font: 700 1.65em/1.1 Georgia, serif; } .g-grande small { font-size: .95em; }
 .g-web .g-r { margin: 0 1.2em; border-bottom: 1px dashed #e6ded5; } .g-orari { margin: .8em 1.2em 0; padding: .6em .8em; border-radius: .6em; background: #f7f1ea; color: #6b5440; }
@@ -114,7 +114,7 @@ html:not(.paga) .solo-paga, .paga .non-paga { display: none !important; }
 /* La notte: tre controlli e la notifica dell'app */
 .g-prezzi p { display: flex; align-items: baseline; justify-content: space-between; gap: 40px; padding: 11px 0; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 17px; font-variant-numeric: tabular-nums; } .g-prezzi b { font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
 .g-prezzi p:last-child { border: 0; color: var(--testo); }
-.g-avviso { display: flex; align-items: center; gap: 12px; text-align: left; } .g-avviso img { flex: none; border-radius: 10px; } .g-avviso div { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.38; } .g-avviso small { float: right; color: var(--muto); font-size: 12.5px; }
+.g-avviso { display: flex; align-items: center; gap: 12px; text-align: start; } .g-avviso img { flex: none; border-radius: 10px; } .g-avviso div { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.38; } .g-avviso small { float: right; float: inline-end; color: var(--muto); font-size: 12.5px; }
 
 /* ── Versione ferma: tre momenti uno sotto l'altro ── */
 html:not(.viva) .g-atto:not([hidden]) { display: grid; grid-template-columns: 1fr minmax(0, 560px); grid-template-areas: "su chiede" "giu fin"; max-width: 1160px; margin: 0 auto; padding: 96px 40px 0; }
@@ -179,9 +179,9 @@ html:not(.js) .g-storia .g-coda, html:not(.js) .g-giorno, html:not(.js) .g-colon
 /* ── Il lavoro aperto ── */
 .g-dialogo { width: min(560px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 40px); padding: 0; overflow: auto; border: 0; border-radius: 14px; background: #fff; color: #1d1d1f; box-shadow: 0 40px 100px rgba(0,0,0,.6); }
 .g-dialogo::backdrop { background: rgba(10,10,10,.72); } .g-dialogo[open] { animation: g-apre .35s var(--facile); } @keyframes g-apre { from { opacity: 0; transform: translateY(16px) scale(.98); } }
-.g-dialogo p { margin: 0; } .g-dialogo .g-doc { padding: clamp(24px, 6vw, 44px); font-size: 15px; } .g-dialogo .g-web { font-size: 16px; } .g-dialogo .g-web header { padding-right: 62px; } .g-dialogo .g-grande { height: 12em; }
+.g-dialogo p { margin: 0; } .g-dialogo .g-doc { padding: clamp(24px, 6vw, 44px); font-size: 15px; } .g-dialogo .g-web { font-size: 16px; } .g-dialogo .g-web header { padding-inline-end: 62px; } .g-dialogo .g-grande { height: 12em; }
 .g-dialogo.g-scuro { background: var(--bg-card); color: var(--testo); } .g-dialogo.g-scuro > div { padding: 60px 26px 22px; } .g-dialogo .g-avviso div { font-size: 17px; } .g-dialogo .g-prezzi { margin-top: 18px; border-top: 1px solid var(--bordo-forte); }
-.g-chiudi { position: absolute; z-index: 2; top: 10px; right: 10px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #f0f0ee; color: #1d1d1f; font: 400 22px/1 system-ui, sans-serif; cursor: pointer; } .g-scuro .g-chiudi { background: var(--bg-sopra); color: var(--testo); }
+.g-chiudi { position: absolute; z-index: 2; top: 10px; inset-inline-end: 10px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #f0f0ee; color: #1d1d1f; font: 400 22px/1 system-ui, sans-serif; cursor: pointer; } .g-scuro .g-chiudi { background: var(--bg-sopra); color: var(--testo); }
 
 /* ══ B. Finisci tu la frase ══ */
 .g-tocca { max-width: 1240px; margin: 0 auto; padding: 128px 40px 0; scroll-margin-top: -40px; }
@@ -193,21 +193,21 @@ html:not(.js) .g-storia .g-coda, html:not(.js) .g-giorno, html:not(.js) .g-colon
 .g-manda { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 30px; } .g-manda p { max-width: 460px; color: var(--muto); font-size: 17px; }
 .g-idee { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 34px; }
 .g-idee button { min-height: 44px; padding: 8px 18px; line-height: 1.3; border: 1px solid var(--bordo-forte); border-radius: 999px; background: none; color: var(--testo); font: inherit; font-size: 15px; cursor: pointer; transition: background .15s, border-color .15s, transform .1s; } .g-idee button:hover { background: var(--bg-tenue); border-color: #555; } .g-idee button:active { transform: scale(.97); }
-.g-idee a { margin-left: 8px; padding: 10px 0; font-size: 15px; font-weight: 600; text-underline-offset: 4px; }
+.g-idee a { margin-inline-start: 8px; padding: 10px 0; font-size: 15px; font-weight: 600; text-underline-offset: 4px; }
 
 /* ══ C. I piani in una riga ══ */
 .g-piani { max-width: 1240px; margin: 0 auto; padding: 140px 40px 0; text-align: center; }
 .g-piani h2 { margin: 0; font-size: clamp(32px, 4.6vw, 56px); font-weight: 700; line-height: 1.05; letter-spacing: -.045em; } .g-intro { margin: 16px auto 0; color: var(--muto); font-size: 18px; } .g-tuo { margin: 24px 0 0; }
-.g-listino { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 44px; border-top: 1px solid var(--bordo-forte); border-bottom: 1px solid var(--bordo-forte); text-align: left; }
-.g-listino a { display: grid; gap: 4px; padding: 24px 24px 26px; border-left: 1px solid var(--bordo); text-decoration: none; transition: background .2s; } .g-listino a:first-child { border-left: 0; } .g-listino a:hover { background: var(--bg-tenue); }
+.g-listino { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 44px; border-top: 1px solid var(--bordo-forte); border-bottom: 1px solid var(--bordo-forte); text-align: start; }
+.g-listino a { display: grid; gap: 4px; padding: 24px 24px 26px; border-inline-start: 1px solid var(--bordo); text-decoration: none; transition: background .2s; } .g-listino a:first-child { border-inline-start: 0; } .g-listino a:hover { background: var(--bg-tenue); }
 .g-listino b { font-size: 17px; font-weight: 650; } .g-listino strong { font-size: 28px; font-weight: 700; letter-spacing: -.03em; } .g-listino small { color: var(--muto); font-size: 14px; font-weight: 500; letter-spacing: 0; } .g-listino span { color: var(--muto); font-size: 15px; }
 .g-promessa { display: flex; align-items: center; justify-content: center; gap: 11px; margin: 30px 0 0; font-size: 16px; font-weight: 550; } .g-promessa i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--brace); }
 .g-team { margin: 10px 0 0; color: var(--muto); font-size: 16px; } .g-team a { color: var(--testo); text-underline-offset: 4px; }
 
-/* ══ Lingue: in arabo, ebraico, persiano e urdu la scena resta com'e' ma le parole vanno da destra a sinistra; giapponese e coreano vanno a capo tra una parola e l'altra ══ */
+/* ══ Lingue: in arabo, ebraico, persiano e urdu l'orizzonte resta com'e' (il tempo va sempre avanti), ma le parole, la finestra di Jack e i documenti vanno da destra a sinistra; giapponese e coreano vanno a capo tra una parola e l'altra ══ */
 html[dir="rtl"] .giornata :is(p, li, b, i, a, small, span) { direction: rtl; unicode-bidi: isolate; }
 html[dir="rtl"] .giornata :is(.g-frase, .g-dida, .g-coda, .g-nota, .g-giorno, .g-fili) { text-align: left; }
-html[dir="rtl"] .g-conv li { padding: 0 18px 0 0; } html[dir="rtl"] .g-conv li::before { left: auto; right: 1px; }
+html[dir="rtl"] :is(.g-corpo, .g-doc, .g-web, .g-avviso, .g-prezzi, .g-dialogo) { direction: rtl; }
 :is(.g-frase, .g-dice, .g-tocca h2):lang(ja) { word-break: auto-phrase; } :is(.giornata, .g-tocca, .g-piani):lang(ko) { word-break: keep-all; }
 
 /* ══ Finestre basse (portatili piccoli) ══ */
@@ -254,8 +254,12 @@ html[dir="rtl"] .g-conv li { padding: 0 18px 0 0; } html[dir="rtl"] .g-conv li::
   .g-riga { display: block; } .g-riga input { display: block; width: 100%; height: 1.9em; margin-top: .1em; font-size: .62em; letter-spacing: -.03em; }
   .g-manda { display: block; margin-top: 22px; } .g-manda p { font-size: 16px; } .g-manda .bottone { width: 100%; margin-top: 20px; }
   .g-idee { gap: 9px; margin-top: 26px; } .g-idee a { flex-basis: 100%; margin: 4px 0 0; }
-  .g-piani { padding: 104px 20px 0; text-align: left; } .g-intro { margin-left: 0; font-size: 17px; } .g-listino { grid-template-columns: 1fr; margin-top: 30px; border-bottom: 0; } .g-listino a { grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; padding: 16px 0; border-left: 0; border-bottom: 1px solid var(--bordo); } .g-listino strong { font-size: 21px; } .g-listino span { grid-column: 1 / -1; }
-  .g-promessa { justify-content: flex-start; margin-top: 24px; font-size: 15.5px; text-align: left; } .g-team { text-align: left; font-size: 15.5px; line-height: 1.6; }
+  .g-piani { padding: 104px 20px 0; text-align: start; } .g-intro { margin-inline-start: 0; font-size: 17px; } .g-listino { grid-template-columns: 1fr; margin-top: 30px; border-bottom: 0; } .g-listino a { grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; padding: 16px 0; border-inline-start: 0; border-bottom: 1px solid var(--bordo); } .g-listino strong { font-size: 21px; } .g-listino span { grid-column: 1 / -1; }
+  .g-promessa { justify-content: flex-start; margin-top: 24px; font-size: 15.5px; text-align: start; } .g-team { text-align: start; font-size: 15.5px; line-height: 1.6; }
+  /* Sul telefono le frasi prendono tutta la riga: nelle lingue che si leggono da destra partono da destra, slogan e orologio compresi */
+  html[dir="rtl"] .giornata :is(.g-frase, .g-dida, .g-coda, .g-nota, .g-giorno, .g-fili, .g-sotto) { text-align: right; } html[dir="rtl"] .giornata :is(.g-dice, .g-coda, .g-nota) { margin-left: auto !important; }
+  html[dir="rtl"] .giornata .g-slogan span { padding-left: 0; padding-right: 20px; text-align: right; } html[dir="rtl"] .g-s-tu b { transform-origin: 100% 100%; } html[dir="rtl"] .g-s-jack b { transform-origin: 100% 0; }
+  html[dir="rtl"] .g-orologio { left: auto; right: 20px; } html[dir="rtl"] .g-cue { left: auto; right: 6px; } html[dir="rtl"] .g-sotto .azioni { justify-content: flex-end; } html[dir="rtl"].viva .g-dida { left: auto; right: 0; }
 }
 @media (max-width: 900px) and (max-height: 720px) {
   .viva .g-conv > ul > li:nth-child(-n+2) { display: none; } .viva .g-dida { top: calc(var(--a) - var(--oriz) - 24px - 20px - 1.3em); font-size: 18px; } .viva .g-frase { font-size: clamp(34px, 10.4vw, 48px); } .viva .g-frase.g-lunga { font-size: clamp(28px, 8vw, 36px); }

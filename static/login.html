@@ -55,7 +55,7 @@
       <h1 class="a-centrato" data-per="codice" hidden>Verifica in due passaggi</h1>
       <p class="a-sotto a-centrato" data-per="codice" hidden>Scrivi il codice dell'app di autenticazione, o un codice di riserva.</p>
       <h1 data-per="dimenticata" hidden>Password dimenticata</h1>
-      <p class="a-sotto" data-per="dimenticata" hidden>Scrivi la tua email: ti mandiamo un link per sceglierne una nuova.</p>
+      <p class="a-sotto" data-per="dimenticata" hidden>Scrivi la tua email: ti mandiamo un link per scegliere una password nuova.</p>
       <h1 data-per="nuova-password" hidden>Scegli una nuova password</h1>
       <p class="a-sotto" data-per="nuova-password" hidden>Dopo il salvataggio entri subito in Jack.</p>
 
@@ -77,8 +77,8 @@
         </a><!--/GOOGLE-->
       </div>
 
-      <!--ESTERNI--><p class="a-legale" data-per="accedi registrati">Continuando con Google dichiari di avere almeno 14 anni e accetti i <a href="/termini" target="_blank" rel="noopener">Termini</a> e l'<a href="/privacy" target="_blank" rel="noopener">Informativa privacy</a>.</p><!--/ESTERNI-->
-      <div class="a-separatore" data-per="accedi registrati">oppure</div>
+      <!--ESTERNI--><p class="a-legale" data-per="accedi registrati" data-no-traduci data-frase>Continuando con Google dichiari di avere almeno 14 anni e accetti i <a href="/termini" target="_blank" rel="noopener">Termini</a> e l'<a href="/privacy" target="_blank" rel="noopener">Informativa privacy</a>.</p>
+      <div class="a-separatore" data-per="accedi registrati">Oppure</div><!--/ESTERNI-->
 
       <form class="a-modulo" method="post" action="/login" data-per="accedi">
         <label class="a-campo"><span>Email</span>
@@ -109,7 +109,7 @@
         </label>
         <label class="a-accetto">
           <input type="checkbox" name="accetto" value="1" required />
-          <span>Ho almeno 14 anni e accetto i <a href="/termini" target="_blank" rel="noopener">Termini</a> e l'<a href="/privacy" target="_blank" rel="noopener">Informativa privacy</a>.</span>
+          <span data-no-traduci data-frase>Ho almeno 14 anni e accetto i <a href="/termini" target="_blank" rel="noopener">Termini</a> e l'<a href="/privacy" target="_blank" rel="noopener">Informativa privacy</a>.</span>
         </label>
         <button type="submit" class="a-primario">Crea account</button>
         <p class="a-nota">Ti mandiamo un link per confermare l'email.</p>
@@ -148,7 +148,7 @@
       </form>
     </div>
     <a class="a-scopri" href="/scopri" data-per="accedi registrati">Non conosci Jack? Guarda cosa fa</a>
-    <nav class="a-piede-legale" aria-label="Documenti e app"><a href="/scarica">Scarica l'app</a><span aria-hidden="true">·</span><a href="/privacy">Privacy</a><span aria-hidden="true">·</span><a href="/termini">Termini</a><span aria-hidden="true">·</span><a href="/vendita">Vendita</a></nav>
+    <nav class="a-piede-legale" aria-label="Documenti e app"><a href="/scarica">Scarica l'app</a><a href="/privacy">Privacy</a><a href="/termini">Termini</a><a href="/vendita">Vendita</a></nav>
   </main>
 </div>
 
@@ -173,6 +173,16 @@
       document.body.classList.add("con-primo"); // sui telefoni bassi il resto si stringe: il modulo non esce dallo schermo
     } else localStorage.removeItem("jack_primo_lavoro");
   } catch {}
+  // Una frase con dei link dentro si traduce tutta intera, coi link tra «» (cosi' la raccoglie scripts/estrai_frasi.py):
+  // a pezzi, «e l'» restava in italiano in tutte le lingue.
+  document.querySelectorAll("[data-frase]").forEach((el) => {
+    const link = [...el.querySelectorAll("a")];
+    const intera = [...el.childNodes].map((n) => (n.nodeName === "A" ? `«${n.textContent}»` : n.textContent)).join("");
+    const pezzi = (window.traduciTesto?.(intera) || intera).split(/[«»]/);
+    if (pezzi.length !== link.length * 2 + 1) return;
+    el.replaceChildren(...pezzi.map((p, i) => { if (i % 2) link[(i - 1) / 2].textContent = p; return i % 2 ? link[(i - 1) / 2] : p; }));
+  });
+
   const OCCHIO = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const OCCHIO_CHIUSO = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.7 17.7 0 0 1-2.2 3.2M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
 

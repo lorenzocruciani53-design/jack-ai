@@ -129,7 +129,7 @@
     cl = larga ? Math.min(44, (W / 2 - 190) / QUANTI) : (W - 40 - 34) / QUANTI; c0 = larga ? W / 2 + 84 : 20;
     const spazio = hz - basso(q(".g-su", storia)) - 30; passoP = larga ? Math.min(13, (hz - 110) / alta, 198 / alta) : limita(spazio / alta, 5.6, 10); grosso = larga ? passoP * .31 : Math.min(3, passoP * .31);
     // Dove stanno le parole in ogni fase: il sole, se ci finisce sopra, sbiadisce
-    const r = (e, largo) => { let x = 0, y = 0; for (let k = e; k && k !== scena; k = k.offsetParent) { x += k.offsetLeft; y += k.offsetTop; } return [x, y, x + (largo || e.offsetWidth), y + e.offsetHeight]; };
+    const r = (e, largo) => { let x = 0, y = 0; for (let k = e; k && k !== scena; k = k.offsetParent) { x += k.offsetLeft; y += k.offsetTop; } const l = largo || e.offsetWidth; if (!larga && radice.dir === "rtl") x += e.offsetWidth - l; return [x, y, x + l, y + e.offsetHeight]; };
     const colonna = (d) => [q(".g-su", d), q(".g-giu", d)].map((e) => r(e, Math.max(...qq(".g-frase", e).map(larghezza))));
     const prezzi = (g) => { const y = larga ? hz + 60 : g.vesti.finY; return [prezziX, y, prezziX + (larga ? 230 : 190), y + q(".g-prezzi", g.a).offsetHeight]; };
     zone = [[...righe, ...qq("p, .azioni a", sotto), ...(larga ? [] : [orologio])].filter((e) => e.offsetHeight).map((e) => r(e)), ...G.map((g) => (g.notte ? [...colonna(g.a), prezzi(g)] : colonna(g.a))), colonna(sera), []];

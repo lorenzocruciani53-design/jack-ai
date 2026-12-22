@@ -125,7 +125,7 @@ body.pagina-accesso {
 .a-esterno.google { background: var(--a-campo); color: var(--a-testo); border: 1px solid var(--a-campo-bordo); }
 .a-esterno.google:hover { background: var(--a-tenue); }
 
-.a-separatore { display: flex; align-items: center; gap: 14px; color: var(--a-muto); font-size: 0.82em; }
+.a-separatore { display: flex; align-items: center; gap: 14px; color: var(--a-muto); font-size: 0.82em; text-transform: lowercase; }
 .a-separatore::before, .a-separatore::after { content: ""; flex: 1; height: 1px; background: var(--a-bordo); }
 
 .a-modulo { display: grid; gap: 14px; }
@@ -237,10 +237,12 @@ body.pagina-accesso {
 .a-accetto input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--a-testo); cursor: pointer; }
 .a-accetto a, .a-legale a, .a-piede-legale a { color: var(--a-testo); }
 .a-legale { margin: -4px 0 0; font-size: 0.78em; line-height: 1.45; color: var(--a-muto); text-align: center; }
-.a-piede-legale { display: flex; justify-content: center; gap: 8px; margin-top: 28px; font-size: 0.8em; color: var(--a-muto); }
+/* In tante lingue questi nomi sono piu' lunghi: vanno a capo interi, col puntino in fondo alla riga (in tedesco allargavano la pagina) */
+.a-piede-legale { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin-top: 28px; font-size: 0.8em; color: var(--a-muto); }
+.a-piede-legale a:not(:last-child)::after { content: "·"; content: "·" / ""; display: inline-block; margin-inline-start: 8px; }
 @media (max-width: 560px) { .a-piede-legale { margin-top: auto; padding-top: 28px; } }
 /* Per chi arriva qui senza sapere cos'e' Jack: un invito piano, subito sopra i documenti. */
-.a-scopri { margin-top: 28px; font-size: 0.86em; font-weight: 500; color: var(--a-muto); text-decoration: none; }
+.a-scopri { margin-top: 28px; font-size: 0.86em; font-weight: 500; color: var(--a-muto); text-decoration: none; text-align: center; }
 .a-scopri:hover { color: var(--a-testo); text-decoration: underline; }
 .a-scopri:not([hidden]) + .a-piede-legale { margin-top: 12px; }
 @media (max-width: 560px) {

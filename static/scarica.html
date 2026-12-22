@@ -22,7 +22,7 @@
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=31">
+<link rel="stylesheet" href="/static/sito.css?v=32">
 <script>(()=>{const h=document.documentElement;h.classList.add("js");try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");if(t&&t.g){h.classList.add("mio");if(t.p&&t.dal)h.classList.add("paga")}}catch{}})()</script>
 <style>
   /* La scheda dell'app, come in uno store */
@@ -31,8 +31,8 @@
   .negozio h1 { margin: 0; font-size: clamp(40px, 6vw, 64px); line-height: 1; letter-spacing: -.04em; font-weight: 750; }
   .negozio .slogan { margin: 8px 0 0; color: var(--muto); font-size: clamp(17px, 2vw, 20px); }
   .info { display: flex; flex-wrap: wrap; gap: 0; margin: 18px 0 0; padding: 0; list-style: none; }
-  .info li { padding: 0 16px; border-left: 1px solid var(--bordo-forte); text-align: center; }
-  .info li:first-child { padding-left: 0; border: 0; text-align: left; }
+  .info li { padding: 0 16px; border-inline-start: 1px solid var(--bordo-forte); text-align: center; }
+  .info li:first-child { padding-inline-start: 0; border: 0; text-align: start; }
   .info b { display: block; font-size: 15px; }
   .info span { color: var(--fioco); font-size: 12.5px; }
   .prendi { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
@@ -119,7 +119,7 @@
     <p class="slogan">Tu vivi. Jack lavora.</p>
     <ul class="info">
       <li><b>Gratis</b><span>7 giorni di Plus</span></li>
-      <li><b>Italiano</b><span>8 voci</span></li>
+      <li><b>50 lingue</b><span>8 voci</span></li>
       <li><b>Si aggiorna</b><span>da solo</span></li>
     </ul>
     <div class="prendi" id="prendi"><noscript><a class="bottone primo" href="#come">Installa Jack</a></noscript></div>
@@ -165,7 +165,7 @@
         <div class="tasti"><span><svg class="i" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg></span><span><svg class="i" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></div>
       </div>
     </div></div>
-    <figcaption><b>Parlagli</b><span>A voce, in italiano</span></figcaption>
+    <figcaption><b>Parlagli</b><span>A voce, nella tua lingua</span></figcaption>
   </figure>
 </div>
 

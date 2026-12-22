@@ -62,7 +62,7 @@ SCENA_ART = banco(
 
 SCENA_PRO = banco(
   [tu("Leggi questo contratto e dimmi cosa rischia il mio cliente<br>" + file_("Contratto.pdf")),
-   jk("Ho letto tutte le <b>38 pagine</b>. Due punti da guardare: il rinnovo automatico e la penale."),
+   jk("Ho letto tutte le 38 pagine. Due punti da guardare: il rinnovo automatico e la penale."),
    tu("Scrivi una proposta di modifica"), jk("Ecco la bozza, da controllare.<br>" + file_("Proposta_modifiche.docx", "DOC"))],
   '<div class="doc-f"><div class="df-testa"><b>Contratto di fornitura</b></div><p class="df-cli">38 pagine · 2 punti da guardare</p>'
   '<div class="ct-art"><b>Art. 7 · Durata</b><p>Il contratto <mark>si rinnova per 24 mesi</mark> salvo disdetta da inviare almeno <mark>180 giorni prima</mark> della scadenza.</p>'
@@ -133,8 +133,8 @@ sic += sezione("App collegate e Team", "Quello che colleghi non diventa allename
   ("Mai per addestrare", "Quello che Jack legge dalle app collegate e i dati del Team vanno solo a servizi di IA che non li conservano e non li usano per addestrare modelli."),
   ("Meglio fermarsi", "Se in quel momento nessuno di quei servizi risponde, Jack non risponde, piuttosto che usarne un altro.")), id_="app")
 sic += sezione("Domande", "Domande sulla sicurezza", "", None, domande(
-  ("Le mie chat servono ad addestrare l'IA?", "Le chat che usano le app collegate, e tutto il Team, no: mai. Per le altre chat Jack usa diversi servizi di intelligenza artificiale; alcuni, nei loro livelli gratuiti, possono usare le richieste per migliorare i loro modelli. È scritto nella <a href=\"/privacy\">Privacy</a>."),
-  ("Dove sono i miei dati?", "Il server di Jack è in Europa, a Francoforte. I fornitori che usa e i paesi dove hanno sede sono tutti elencati nella <a href=\"/privacy\">Privacy</a>, con le garanzie del GDPR."),
+  ("Le mie chat servono ad addestrare l'IA?", "Le chat che usano le app collegate, e tutto il Team, no: mai. Per le altre chat Jack usa diversi servizi di intelligenza artificiale; alcuni, nei loro livelli gratuiti, possono usare le richieste per migliorare i loro modelli. <a href=\"/privacy\">Informativa privacy</a>"),
+  ("Dove sono i miei dati?", "Il server di Jack è in Europa, a Francoforte. I fornitori che usa e i paesi dove hanno sede sono tutti elencati, con le garanzie del GDPR. <a href=\"/privacy\">Informativa privacy</a>"),
   ("Jack può fare cose sul mio PC quando non ci sono?", "Solo se glielo chiedi tu, solo sui PC che hai collegato tu, e solo come permette la modalità che hai scelto. Quando qualcuno guarda lo schermo del PC da un altro dispositivo, l'icona di Jack vicino all'orologio ha un punto rosso."),
   ("Jack può mandare messaggi a nome mio?", "<span>Prepara il messaggio e te lo fa vedere: parte solo col tuo OK.</span> <span>Se vuoi puoi toccare «Sempre a…» per una persona, e in quella chat non te lo chiede più.</span> <span>Solo in «Ignora autorizzazioni», che accendi tu, lo manda senza chiedere.</span>"
     + se("posta", " <span>Per le mail a più persone vedi l'elenco e confermi una volta sola.</span>")),
@@ -148,7 +148,7 @@ aiu += sezione("", "Iniziare", "", None, domande(
   ("Come comincio?", "<span>Crea l'account con la tua email: è gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.</span>"
     + se("google", " <span>Puoi entrare anche con Google.</span>") + se("apple", " <span>Puoi entrare anche con Apple.</span>")
     + ' <a class="solo-nuovi" href="/?modo=registrati">Prova Jack</a>'),
-  ("Come installo Jack come app?", "Vai su <a href=\"/scarica\">Scarica</a>: la pagina riconosce il tuo dispositivo. Ci sono le app per Windows, Mac e Android. Su iPhone apri Jack in Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Le app si aggiornano da sole."),
+  ("Come installo Jack come app?", "<a href=\"/scarica\">Vai su Scarica</a>: la pagina riconosce il tuo dispositivo. Ci sono le app per Windows, Mac e Android. Su iPhone apri Jack in Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Le app si aggiornano da sole."),
   ("Come parlo con Jack a voce?", "Tocca il microfono nella casella per dettare, oppure il tasto della voce per una conversazione vera. Le 8 voci le provi e le scegli in Impostazioni › Voce, oppure toccando il nome in alto mentre parlate."),
   ("In che lingua parla?", "In 50 lingue. Cambi la lingua dell'app in Impostazioni › Personalizzazione › «Lingua dell'app»; Jack risponde nella lingua in cui gli scrivi.")), id_="inizia")
 aiu += sezione("", "Cosa serve, in breve", "", None, griglia_se(
@@ -156,7 +156,7 @@ aiu += sezione("", "Cosa serve, in breve", "", None, griglia_se(
   ("Serve il computer acceso", "WhatsApp, i tuoi file, i tuoi programmi e Paint. Da Plus in su, con Jack installato sul computer."),
   ("Non lo fa", "Non telefona ad altre persone, non paga al posto tuo e non manda le fatture allo SDI. E può sbagliare: quello che conta, controllalo prima di mandarlo.")), id_="serve")
 aiu += sezione("", "Il tuo computer", "", None, domande(
-  ("Come collego il PC?", "Da Plus in su. Installa Jack per Windows o per Mac da <a href=\"/scarica\">Scarica</a> ed entra col tuo account: il computer si collega da solo. La prima volta Jack ti chiede conferma su quel computer: rispondi «Sì». Poi basta lasciarlo acceso, e Jack ci lavora anche quando sei fuori."),
+  ("Come collego il PC?", "Da Plus in su. <a href=\"/scarica\">Installa Jack per Windows o per Mac</a> ed entra col tuo account: il computer si collega da solo. La prima volta Jack ti chiede conferma su quel computer: rispondi «Sì». Poi basta lasciarlo acceso, e Jack ci lavora anche quando sei fuori."),
   ("Come fermo Jack mentre usa il PC?", "Sul PC premi Esc o tocca «Ferma Jack» nella cornice colorata. Dal telefono tocca Stop."),
   ("Come scollego un computer?", "Sul computer collegato usa «Scollega questo PC»: toglie il collegamento e l'avvio automatico, e il PC non si ricollega finché non lo chiedi tu."),
   ("Posso accendere il PC da lontano?", "Sì, se è un computer fisso collegato col cavo di rete e in casa c'è un altro tuo PC acceso: scrivi «accendi il PC»."),
@@ -177,7 +177,7 @@ aiu += sezione("", "App collegate", "", None, domande(
 aiu += sezione("", "Piano e pagamenti", "", None, domande(
   se("vendita", domanda("Come cambio o disdico il piano?", "In Impostazioni › Piano. Se sali, il nuovo piano parte subito e paghi solo la differenza; se scendi, cambia dal rinnovo. Se disdici, il piano resta fino alla fine del periodo pagato.")
     + domanda("Cos'è l'uso extra?", "Quando finisci l'uso del piano puoi prenderne dell'altro, da 5 €. Non scade e si usa solo quando il piano è finito. In Impostazioni › Piano puoi anche accendere la ricarica automatica.")
-    + domanda("Posso avere un rimborso?", "Entro 14 giorni dall'acquisto puoi recedere e avere indietro la parte non usata. Tutti i dettagli sono nelle <a href=\"/vendita\">Condizioni di vendita</a>.")),
+    + domanda("Posso avere un rimborso?", "Entro 14 giorni dall'acquisto puoi recedere e avere indietro la parte non usata. <a href=\"/vendita\">Condizioni di vendita</a>")),
   no("vendita", domanda("Quando si può prendere un piano?", "Gli abbonamenti aprono a breve. Intanto usi Jack gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.")),
   ("Dove vedo quanto uso mi resta?", "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno e della settimana. Da Plus in su c'è il limite di poche ore, che si ricarica in 6 ore, e quello della settimana, che riparte lunedì.")), id_="piano")
 aiu += sezione("", "Account e privacy", "", None, domande(
@@ -189,7 +189,7 @@ aiu += sezione("", "Jack Team", "", None, domande(
   ("Come creo un Team?", "Da Impostazioni › Team tocca «Crea un Team» e di' a Jack che lavoro fate: prepara le schede giuste per il vostro settore. Ci sono 14 giorni di prova gratis, senza carta."),
   ("Come invito le persone?", "Da Team › Persone scrivi la loro email. L'invito lo vede solo chi entra con quell'indirizzo, e lo accetta con un tocco. Niente link da girare."),
   ("Chi entra nel Team deve pagare?", "No. Si fa un account Jack gratis e accetta l'invito: finché è nel Team ha Jack con le funzioni di Plus. Jack Code si accende tra i moduli del Team."),
-  ("Cosa succede se disdico il Team?", "Funziona fino alla fine del periodo pagato. Poi avete 30 giorni per esportare tutto; dopo resta solo in lettura. Vedi anche <a href=\"/scopri/team\">la pagina del Team</a>.")), id_="team")
+  ("Cosa succede se disdico il Team?", "Funziona fino alla fine del periodo pagato. Poi avete 30 giorni per esportare tutto; dopo resta solo in lettura. <a href=\"/scopri/team\">Apri la pagina del Team</a>")), id_="team")
 aiu += se("supporto", '<p class="nota-fondo"><span>Non hai trovato la risposta?</span> <!--SCRIVICI--><!--/SCRIVICI--></p>\n\n')
 
 # ═════════════ NOVITÀ ═════════════

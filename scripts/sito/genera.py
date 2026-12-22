@@ -71,8 +71,8 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=31">
-{TESTA_SCRIPT}{'<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=1">' + VIVA_SCRIPT if casa else ''}
+<link rel="stylesheet" href="/static/sito.css?v=32">
+{TESTA_SCRIPT}{'<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=2">' + VIVA_SCRIPT if casa else ''}
 </head>
 <body>
 
@@ -116,7 +116,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 
 {'' if casa else '<script src="/static/puntini-voce.js?v=2"></script>'}
 {'<script src="/static/sito-paint.js?v=6"></script><script src="/static/sito-dispositivi.js?v=4"></script>' if attiva == 'funzioni' else ''}
-{'<script src="/static/sito-giornata.js?v=2" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
+{'<script src="/static/sito-giornata.js?v=3" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
 <script src="/static/sito.js?v=19" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>
@@ -179,7 +179,7 @@ team_app = team_app[:_i] + """<div class="barra-t">Cantiere via Roma <small>· G
       <div class="flusso">
         <div class="persona"><span class="av" style="background:#3a4a5a">GN</span><div><b>Giulia</b><p>Le piastrelle arrivano giovedì, non mercoledì. Avviso io il cliente.</p></div></div>
         <div class="persona"><span class="av" style="background:#4a3a5a">LB</span><div><b>Luca</b><p>Allora il bagno lo chiudiamo venerdì. La posa la seguo io.</p></div></div>
-        <div class="persona"><span class="av">MR</span><div><b>Marco</b><p><span class="menz">@Jack</span> fai il riassunto per chi non c'era</p></div></div>
+        <div class="persona"><span class="av">MR</span><div><b>Marco</b><p><span class="menz" dir="ltr">@Jack</span> fai il riassunto per chi non c'era</p></div></div>
         <div class="persona"><span class="av j"><img src="/static/icons/jack-logo.webp" alt=""></span><div><b>Jack</b><p>Piastrelle giovedì, bagno chiuso venerdì. Luca segue la posa, Giulia avvisa il cliente.</p></div></div>
         <div class="fattura bach"><span class="bach-ic"></span><div>Bacheca · Preventivo 2026/041 accettato<small>Mario Rossi l'ha accettato online, 1.808,40 €</small></div><span class="chip-x">Nuovo</span></div>
       """ + team_app[_j:]
@@ -264,7 +264,7 @@ f += riga("paint", "Paint", "Gli chiedi un disegno. Jack lo fa.",
     <p class="pd-nota">I tratti sono quelli veri che Jack fa col mouse, mostrati più veloci. Serve Plus, e un computer Windows acceso con Jack installato.</p>
   </div>''', vivo=False)
 f += riga("voce", "Voce", "Parlagli. Ti risponde subito.",
-  "Una conversazione a voce vera, in italiano. Otto voci, ognuna col suo carattere: tocca un nome e senti come parla. Nell'app la cambi quando vuoi.", [],
+  "Una conversazione a voce vera, nella tua lingua. Otto voci, ognuna col suo carattere: tocca un nome e senti come parla. Nell'app la cambi quando vuoi.", [],
   '<canvas class="puntini grande" id="puntini-voce" data-colori="#f4b6c8,#b7a6f0" data-stato="presenta" aria-hidden="true"></canvas><p class="detto" id="detto" aria-live="polite"></p><p class="chi-parla"><b id="nome-voce">Sofia</b> · <span id="tipo-voce">Dolce e tranquilla</span></p><button type="button" class="ascolta-voce" id="ascolta-voce"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Ascolta Sofia</span></button><div class="nomi" id="nomi" aria-label="Scegli una voce da ascoltare"></div>', vivo=False)
 f += riga("memoria", "Memoria", "Te lo ricorda lui. All'ora giusta.",
   "Gli dici cosa ricordarti e quando: domani o tra un mese, a quell'ora ti arriva una notifica. Per una cosa importante ti fai chiamare: rispondi, e Jack te lo dice a voce. Si ricorda anche di te e di cosa stai facendo; quello che ricorda lo vedi e lo cancelli quando vuoi.", [],
@@ -337,8 +337,8 @@ t += f'''<section class="riga-f entra" id="chat">
   <div>
     <span class="occhiello">Chat</span>
     <h2>Una chat per tutto il Team.</h2>
-    <p>Una chat per tutti, i gruppi per reparto o per cantiere, le chat a due tra colleghi. Scrivi <b>@Jack</b> e risponde lì, a tutti, sapendo solo quello che tutti i presenti possono sapere.</p>
-    <ul class="punti-f"><li>In <b>Bacheca</b> Jack scrive da solo cosa succede: un preventivo accettato, una fattura pagata, una scadenza.</li><li>Fuori orario i dipendenti non ricevono notifiche, salvo i messaggi urgenti del titolare.</li><li>Le chat personali con il proprio Jack restano private.</li></ul>
+    <p>Una chat per tutti, i gruppi per reparto o per cantiere, le chat a due tra colleghi. <span>Scrivi @Jack e risponde lì, a tutti, sapendo solo quello che tutti i presenti possono sapere.</span></p>
+    <ul class="punti-f"><li><b>Bacheca.</b> Jack scrive da solo cosa succede: un preventivo accettato, una fattura pagata, una scadenza.</li><li>Fuori orario i dipendenti non ricevono notifiche, salvo i messaggi urgenti del titolare.</li><li>Le chat personali con il proprio Jack restano private.</li></ul>
   </div>
 {team_app}</section>
 
@@ -410,7 +410,7 @@ def card(nome, prezzo_m, prezzo_a, per, evid, punti, bottone, sopra=None, nota=N
     cl = ' evid' if evid else ''
     bt = 'primo' if evid else 'secondo'
     bt = f'<a class="bottone {bt}" href="{href}">{bottone}</a>' if href else prova(bottone, bt, miei[1], miei[0])
-    return f'    <div class="piano{cl}">{bd}<h3>{nome}</h3><p class="per">{per}</p><div class="prezzo"{pa}>{prezzo_m}</div>{nt}{bt}{sp}<ul>{li}</ul></div>\n'
+    return f'    <div class="piano{cl}">{bd}<h3>{nome}</h3><p class="per">{per}</p><div class="prezzo"{pa}>{prezzo_m}</div>{nt}{bt}<div class="cosa-c">{sp}<ul>{li}</ul></div></div>\n'
 
 M = lambda e: f'{e} <small>/ mese</small>'
 A = lambda e, m: f'{e} <small>/ anno</small><em>{m} al mese</em>'
@@ -430,7 +430,7 @@ p = '''<section class="testata-pag">
   + card("Plus", M("20 €"), A("200 €", "16,67 €"), "Per ogni giorno", True, [
     ("profondo", "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente"),
     "<b>Jack Code</b>: lavora sul tuo computer, nei tuoi file",
-    "<b>Usa il tuo PC</b> anche dal telefono: Paint, schermo, mouse e tastiera", "La <b>squadra di Jack</b>: 4 mani che lavorano insieme",
+    "<b>Usa il tuo PC</b> anche dal telefono: Paint, schermo, mouse e tastiera", "<b>Squadra di Jack</b>: 4 mani che lavorano insieme",
     ("profondo", "Risposte di tutti i giorni più brave di Gratis"), "Fino a 1.500 messaggi a settimana, tutti al meglio", "100 foto al giorno<!--TOP--><span>, e le <b>foto top</b> col modello migliore</span><!--/TOP-->",
     "Fino a 3 lavori in sottofondo insieme", "200 file al giorno, audio fino a 1 ora e 25 GB per i tuoi file", "Uso extra quando finisce, che non scade"], "Prova 7 giorni gratis", "Tutto di Gratis, e in più:", "7 giorni gratis, senza carta", badge="Il più completo per iniziare") \
   + card("Pro", M("100 €"), A("1.000 €", "83,33 €"), "Per tutto il giorno", False, [
