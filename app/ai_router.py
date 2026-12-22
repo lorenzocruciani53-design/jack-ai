@@ -1046,7 +1046,7 @@ _SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_pr
                     "elimina_file_progetto": "Elimina"}
 _SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_leggi_schermo", "pc_finestra_leggi", "pc_elementi", "pc_finestre", "pc_foto_schermo", "pc_browser_elementi",
                   "pc_browser_leggi"}
-_COSE_SISTEMA = {"luminosita": "Luminosita'", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
+_COSE_SISTEMA = {"luminosita": "Luminosità", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
 # Gli schermi che Jack sta usando adesso: utente -> chat -> {pc: come dire al PC di che chat si tratta}. A fine risposta o
 # con Stop il PC lo sa, e lo Stop di una chat non ferma le altre.

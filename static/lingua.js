@@ -6,7 +6,7 @@
 // Le frasi con parti che cambiano («300 crediti a settimana») si riconoscono dal modello «{} crediti a settimana».
 // Il testo dei messaggi (le risposte di Jack, quello che scrive l'utente) non si tocca mai.
 (() => {
-  const VERSIONE_LINGUE = "d19bde6768";
+  const VERSIONE_LINGUE = "b50b8c1093";
   const LINGUE = {
     it: "Italiano", en: "English", es: "Español", fr: "Français", de: "Deutsch", pt: "Português", ro: "Română",
     uk: "Українська", ar: "العربية", zh: "中文", ja: "日本語", ko: "한국어", hi: "हिन्दी", bn: "বাংলা", ru: "Русский",
@@ -65,15 +65,23 @@
       const parti = k.split("{}");
       const indizio = parti.reduce((a, b) => (b.length > a.length ? b : a), "");
       if (indizio.replace(/[\s.,:;!?·…()«»-]/g, "").length < 2) continue;  // «{} {}»: troppo vago
-      modelli.push({ re: new RegExp("^" + parti.map(esc).join("([\\s\\S]+?)") + "$"), v, indizio });
+      modelli.push({ re: new RegExp("^" + parti.map(esc).join("([\\s\\S]+?)") + "$"), v, indizio, lunga: k.length });
     }
-    modelli.sort((a, b) => b.indizio.length - a.indizio.length);  // prima i piu' precisi
+    modelli.sort((a, b) => b.indizio.length - a.indizio.length || b.lunga - a.lunga);  // prima i piu' precisi
     const mancate = new Set();
+    const tradotte = new Set(Object.values(D)); // una scritta gia' tradotta non si ripassa: «New chat» diventava «New chats» (c'e' «{} chat»)
 
     function traduci(s) {
       const pulita = s.trim();
       if (pulita.length < 2 || pulita.length > 1600 || mancate.has(pulita)) return null;
       let v = esatte.get(pulita);
+      if (v === undefined && tradotte.has(pulita)) return null;
+      if (v === undefined && pulita.includes(" «")) {
+        // Un nome in fondo tra virgolette («Preparo il percorso «stazione»»): si traduce la frase, il nome resta com'e'.
+        const pezzi = /^([^«»]{4,}?) («[\s\S]*»…?)$/.exec(pulita);
+        const frase = pezzi && esatte.get(pezzi[1]);
+        if (frase) v = `${frase} ${pezzi[2]}`;
+      }
       if (v === undefined) {
         if (/[a-zàèéìòù]/i.test(pulita)) {
           for (const m of modelli) {

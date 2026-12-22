@@ -201,7 +201,8 @@ def frasi() -> list[str]:
 
 def _stati(codice: str) -> set[str]:
     """Quello che Jack scrive mentre lavora («Cerco sul web…», «Apro Paint»): prima non si traduceva mai. Sono gli
-    _evento("stato", …), i testi di etichetta_passo e le tabelle che usa."""
+    _evento("stato", …), quello che dice avanza(…), i testi di etichetta_passo e le tabelle che usa. (Un nome in fondo tra
+    virgolette, «Preparo il percorso «stazione»», non serve qui: lo stacca lingua.js.)"""
     import ast
     fuori: set[str] = set()
 
@@ -232,19 +233,26 @@ def _stati(codice: str) -> set[str]:
                 prendi(v)
         elif isinstance(n, ast.BinOp):
             prendi(n.left)
+            coda = testo(n.right.body) if isinstance(n.right, ast.IfExp) else testo(n.right)  # «Eseguo {}» + « su {}»
+            if testo(n.left) and coda:
+                fuori.add(testo(n.left) + coda)
 
     for n in ast.walk(ast.parse(codice)):
         if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", "")) == "_evento" and len(n.args) > 1 \
                 and testo(n.args[0]) == "stato":
             prendi(n.args[1])
+        elif isinstance(n, ast.Call) and getattr(n.func, "id", "") == "avanza" and len(n.args) == 1:
+            prendi(n.args[0])  # a che punto e' un lavoro lungo sul PC (collegamento_pc.py, disegno.py)
         elif isinstance(n, ast.FunctionDef) and n.name.endswith("etichetta_passo"):
             for r in ast.walk(n):
                 if isinstance(r, ast.Return) and r.value is not None:
                     prendi(r.value)
         elif isinstance(n, (ast.Assign, ast.AnnAssign)) and isinstance(n.value, ast.Dict):
             nome = getattr(n.targets[0] if isinstance(n, ast.Assign) else n.target, "id", "")
-            if nome in ("_STATO_STRUMENTI", "_COSE_SISTEMA"):
+            if nome in ("_STATO_STRUMENTI", "_COSE_SISTEMA", "_ETICHETTE"):
                 prendi(n.value)
+                if nome == "_COSE_SISTEMA":  # «Volume su PC1: 30»
+                    fuori.update(testo(v) + coda for v in n.value.values if testo(v) for coda in (": {}", " su {}"))
             elif nome == "_ETICHETTE_CODICE":  # «Modifico» + il nome del file
                 fuori.update(f"{testo(v)} {{}}" for v in n.value.values if testo(v))
     return fuori

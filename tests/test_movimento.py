@@ -62,5 +62,39 @@ chk("chi ha «riduci movimento» o un telefono debole non aspetta nessuna animaz
 chk("le parole affiorano per lo stesso tempo in moto.css e in chat-invio.js", re.search(r"const AFFIORA = (\d+)", leggi("static/chat-invio.js")).group(1) + "ms" in re.search(r"parola-affiora (\d+ms)", stili["moto.css"]).group(0))
 chk("mai il colore dell'app mentre Jack pensa e scrive: solo grigi", not re.search(r"--(oro|accento|arancio|viola)", stili["moto.css"]))
 
+# --- I passaggi di Jack nelle altre lingue ---------------------------------------------------------------------------------------
+# Il server li manda in italiano; scrittaPasso (moto.js) li traduce col dizionario della pagina.
+import json
+PASSI = ("Cerco sul web «{}»", "Leggo la pagina di {}", "Guardo lo schermo", "Leggo la mail", "Preparo il percorso", "Volume su {}", "Luminosità: {}",
+         "Eseguo {} su {}", "Segnale mandato da {}: aspetto che {} si accenda")
+frasi = set(json.loads(leggi("static/lingue/_frasi.json")))
+chk("i passaggi sono tra le frasi da tradurre", set(PASSI) <= frasi, set(PASSI) - frasi)
+senza = {}
+for f in sorted((RADICE / "static" / "lingue").glob("*.js")):
+    t = f.read_text(encoding="utf-8")
+    voci = json.loads(t[t.index("{"):t.rindex("}") + 1])
+    if manca := [x for x in PASSI if not voci.get(x) or voci[x].count("{") != x.count("{}")]:
+        senza[f.stem] = manca
+chk("tradotti in tutte le 49 lingue, con i nomi al loro posto", not senza and len(list((RADICE / "static" / "lingue").glob("*.js"))) == 49, senza)
+lingua = leggi("static/lingua.js")
+chk("un nome in fondo tra virgolette resta com'e' («Preparo il percorso «stazione»»)", "esatte.get(pezzi[1])" in lingua and "b.lunga - a.lunga" in lingua)
+chk("una scritta gia' tradotta non si traduce di nuovo («New chat» diventava «New chats»)", "tradotte.has(pulita)" in lingua)
+
+# --- Una funzione che si richiama da sola -------------------------------------------------------------------------------------------
+# In uno script normale «function nome()» in cima al file E' window.nome: «window.nome = (x) => { nome(x); ... }» la sostituisce con
+# una che chiama se stessa all'infinito. Il 22/12/2026 la pagina Account restava vuota e l'avvio si fermava a meta', senza un errore
+# visibile (c'era un try attorno).
+in_cima = {}
+for f in (RADICE / "static").glob("*.js"):
+    for nome in re.findall(r"^(?:async )?function (\w+)\(", f.read_text(encoding="utf-8"), re.M):
+        in_cima.setdefault(nome, f.name)
+da_sole = []
+for f in (RADICE / "static").glob("*.js"):
+    t = f.read_text(encoding="utf-8")
+    for m in re.finditer(r"window\.(\w+) = (?:async )?(?:function\b[^{]*|\([^)]*\) => |\w+ => )(.{0,400})", t, re.S):
+        if m[1] in in_cima and re.search(rf"(?<![\w.]){m[1]}\(", m[2].split("\n};")[0]):
+            da_sole.append(f"{f.name}: {m[1]}")
+chk("nessuna funzione sostituita con una che richiama se stessa", not da_sole, da_sole)
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
