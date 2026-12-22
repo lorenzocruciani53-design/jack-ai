@@ -27,11 +27,11 @@
   .eroe { position: relative; padding: calc(118px + env(safe-area-inset-top)) 20px 34px; text-align: center; }
   .eroe img.logo-vecchio { width: 64px; height: 64px; border-radius: 16px; margin-bottom: 26px; box-shadow: 0 10px 40px rgba(0,0,0,.5); opacity: 0; animation: sorge .8s var(--facile) forwards; }
   .eroe h1 { margin: 0; font-size: clamp(42px, 8.4vw, 92px); line-height: 1; letter-spacing: -.045em; font-weight: 750; }
-  .eroe h1 span { display: inline-block; opacity: 0; transform: translateY(16px); filter: blur(6px); animation: sorge .9s var(--facile) .15s forwards; }
-  .eroe h1 span + span { animation-delay: .5s; color: var(--muto); }
-  .eroe p { max-width: 560px; margin: 22px auto 0; color: var(--muto); font-size: clamp(17px, 2.2vw, 20px); opacity: 0; animation: sorge .8s var(--facile) .8s forwards; }
+  .eroe h1 span { display: inline-block; opacity: 0; transform: translateY(16px); filter: blur(6px); animation: sorge .5s var(--facile) forwards; }
+  .eroe h1 span + span { animation-delay: .12s; color: var(--muto); }
+  .eroe p { max-width: 560px; margin: 22px auto 0; color: var(--muto); font-size: clamp(17px, 2.2vw, 20px); opacity: 0; animation: sorge .5s var(--facile) .2s forwards; }
   .azioni { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
-  .eroe .azioni { margin-top: 30px; opacity: 0; animation: sorge .8s var(--facile) 1s forwards; }
+  .eroe .azioni { margin-top: 30px; opacity: 0; animation: sorge .5s var(--facile) .28s forwards; }
   @keyframes sorge { to { opacity: 1; transform: none; filter: none; } }
   .bottone { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 0 22px; border: 0; border-radius: 999px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; transition: transform .1s, background .15s; }
   .bottone:active { transform: scale(.97); }
@@ -41,7 +41,7 @@
   .bottone.secondo:hover { background: var(--bg-sopra); }
 
   /* ── Il film ── */
-  .film { max-width: 1240px; margin: 0 auto; padding: 0 clamp(12px, 3vw, 28px); opacity: 0; animation: sorge 1s var(--facile) 1.2s forwards; }
+  .film { max-width: 1240px; margin: 0 auto; padding: 0 clamp(12px, 3vw, 28px); opacity: 0; animation: sorge .6s var(--facile) .35s forwards; }
   .scelte { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
   .scelte button { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border: 1px solid var(--bordo); border-radius: 999px; background: none; color: var(--muto); font: inherit; font-size: 14px; font-weight: 550; cursor: pointer; transition: color .2s, background .2s, border-color .2s; }
   .scelte button:hover { color: var(--testo); background: var(--bg-tenue); }
@@ -109,7 +109,7 @@
   @keyframes onda { 50% { height: 15px; } }
 
   /* Destra: Jack sul computer (app di Jack, scheda Code). Disegnata a misura fissa e scalata. */
-  .pc { background: radial-gradient(120% 90% at 70% 0%, #26262a 0%, #151516 60%); }
+  .lato.pc { background: radial-gradient(120% 90% at 70% 0%, #26262a 0%, #151516 60%); }
   .scala { position: absolute; left: 0; top: 0; width: 860px; height: 560px; transform-origin: 0 0; }
   .app { position: absolute; inset: 52px 22px 22px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--bordo-forte); border-radius: 14px; background: var(--bg); box-shadow: 0 30px 80px rgba(0,0,0,.6); font-size: 12.5px; }
   .app-testa { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; background: var(--bg-lato); border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 11.5px; }
@@ -209,7 +209,7 @@
   .sezione > h2 { margin: 0; text-align: center; font-size: clamp(32px, 5vw, 54px); line-height: 1.05; letter-spacing: -.035em; font-weight: 720; }
   .sezione > h2 span { color: var(--muto); }
   .sezione > p.intro { max-width: 600px; margin: 16px auto 0; text-align: center; color: var(--muto); font-size: 18px; }
-  .entra { opacity: 0; transform: translateY(24px); transition: opacity .8s var(--facile), transform .8s var(--facile); }
+  .entra { opacity: 0; transform: translateY(14px); transition: opacity .4s var(--facile), transform .4s var(--facile); }
   .entra.vista-ok { opacity: 1; transform: none; }
   .griglia { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 46px; }
   .carta { padding: 26px; border: 1px solid var(--bordo); border-radius: 22px; background: var(--bg-card); }
@@ -413,7 +413,7 @@
     .palco { grid-template-columns: 1fr; }
     .vita { height: 350px; }
     .telefono { bottom: 10px; transform: scale(.7); transform-origin: 50% 100%; }
-    .pc { aspect-ratio: 620 / 560; }
+    .lato.pc { aspect-ratio: 620 / 560; }
     .scala { width: 620px; }
     .app-corpo { grid-template-columns: 1fr 270px; } .lat { display: none; }
     .etichetta, .cronometro { top: 10px; padding: 4px 10px; font-size: 11.5px; }
@@ -607,7 +607,7 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
   .eroe, .testata-pag { padding-top: calc(112px + env(safe-area-inset-top)); }
   /* Il film: del computer si vede solo la colonna dove Jack lavora, grande abbastanza da leggerla */
   .scala { width: 380px; }
-  .pc { aspect-ratio: 380 / 560; }
+  .lato.pc { aspect-ratio: 380 / 560; }
   .app-corpo { grid-template-columns: 1fr; }
   .pannello { display: none; }
   .vita { height: 330px; }
@@ -679,7 +679,7 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 @media (max-width: 640px) { .piede.legale .piede-su { flex-direction: column; align-items: flex-start; } }
 /* Sul telefono, tutto quello che si tocca è grande almeno quanto un dito */
 @media (max-width: 640px) {
-  a.seguito { display: inline-block; padding: 10px 4px; }
+  a.seguito { padding: 10px 4px; }
   #pausa { padding: 10px 12px; margin: -10px -12px; }
 }
 
@@ -1314,3 +1314,64 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .fascia-sicura + .piede.legale { margin-top: 28px; }
 @media (max-width: 1120px) { .fascia-sicura { margin-left: 24px; margin-right: 24px; } }
 @media (max-width: 640px) { .fascia-sicura { flex-wrap: wrap; } .fs-vai { width: 100%; padding-left: 56px; } }
+
+/* ═════════ 22/12: meno vuoto tra le sezioni, e le scene di Jack al lavoro nelle pagine dei mestieri ═════════ */
+.sezione { margin-top: 112px; }
+.riga-f, .riga-f.inversa { margin-top: 116px; }
+.testata-pag h1 span { display: block; }
+@media (max-width: 900px) { .sezione { margin-top: 84px; } .riga-f, .riga-f.inversa { margin-top: 88px; } }
+
+.banco { max-width: 1000px; margin: 56px auto 0; padding: 0 clamp(14px, 4vw, 28px); }
+.banco-palco { position: relative; display: grid; grid-template-columns: 250px minmax(0, 1fr); align-items: center; gap: clamp(20px, 5vw, 64px); padding: clamp(18px, 4vw, 44px); overflow: hidden; border: 1px solid var(--bordo); border-radius: 28px; background: radial-gradient(90% 120% at 85% 0%, var(--tinta, #24345c) 0%, transparent 62%), var(--bg-card); }
+.banco .tel { width: 250px; }
+.banco .tel-vetro { height: 480px; }
+.banco .tel-chat { gap: 10px; line-height: 1.45; }
+.banco .tel-chat p { margin: 0; }
+.banco .pd-tu { animation: none; }
+.banco-foglio { width: 100%; max-width: 500px; margin: 0 auto; }
+.banco .doc-f { max-width: none; font-size: 14px; }
+.banco-nota { margin: 14px 0 0; text-align: center; color: var(--muto); font-size: 13px; }
+.banco .pz { opacity: 0; transform: translateY(8px); transition: opacity .4s var(--facile), transform .4s var(--facile); transition-delay: calc(var(--n, 0) * .16s + .1s); }
+.banco.vista-ok .pz { opacity: 1; transform: none; }
+.bn-voce { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 3px; color: var(--muto); font-size: 10.5px; }
+.bn-voce svg { width: 11px; height: 11px; }
+.ct-art { padding: 12px 0; border-top: 1px solid #e3e3df; }
+.ct-art b { display: block; margin-bottom: 3px; font-size: 13px; }
+.ct-art p { margin: 0; color: #4b4b48; line-height: 1.5; }
+.ct-art mark { padding: 1px 3px; border-radius: 4px; background: #ffe69a; color: #1b1b1b; }
+.ct-art .ct-nota { display: block; margin-top: 7px; padding: 8px 10px; border-radius: 10px; background: #eaf0ff; color: #1f3f8f; font-size: 12.5px; line-height: 1.4; }
+.sk-pila { position: relative; padding-bottom: 26px; }
+.sk-pila::before, .sk-pila::after { content: ""; position: absolute; left: 5%; right: 5%; bottom: 12px; height: 60px; border-radius: 22px; background: #cfcfca; }
+.sk-pila::after { left: 10%; right: 10%; bottom: 0; background: #96968f; z-index: 0; }
+.sk-pila::before { z-index: 1; }
+.sk-carta { position: relative; z-index: 2; padding: clamp(22px, 4vw, 34px); border-radius: 22px; background: #f7f7f5; color: #1b1b1b; }
+.sk-carta small { color: #6b6b68; font-size: 12.5px; font-weight: 600; }
+.sk-carta h3 { margin: 10px 0 16px; font-size: clamp(20px, 2.6vw, 26px); line-height: 1.2; letter-spacing: -.02em; }
+.sk-carta p { margin: 0; padding-top: 14px; border-top: 1px solid #e3e3df; color: #3d3d3a; font-size: 15px; line-height: 1.5; }
+.sk-barra { display: flex; gap: 5px; margin-top: 20px; }
+.sk-barra i { flex: 1; height: 5px; border-radius: 3px; background: #dededa; } .sk-barra i.si { background: #16a34a; } .sk-barra i.no { background: #e5803a; }
+.mn-foglio { padding: clamp(20px, 4vw, 34px); border-radius: 20px; background: #fbf6ea; color: #33241a; text-align: center; box-shadow: 0 30px 60px -30px rgba(0,0,0,.7); }
+.mn-foglio h3 { margin: 0; font: 700 28px/1.1 Georgia, "Times New Roman", serif; }
+.mn-lingue { margin: 6px 0 14px; color: #7a6653; font-size: 12.5px; }
+.mn-piatto { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 11px 0; border-top: 1px solid #e6dbc6; text-align: left; }
+.mn-piatto b { font-size: 15px; } .mn-piatto span { font-variant-numeric: tabular-nums; font-weight: 600; }
+.mn-piatto small { grid-column: 1 / -1; color: #6d5a48; font-size: 12.5px; line-height: 1.45; }
+.sc-permesso { display: grid; gap: 14px; }
+.sc-permesso .code-consenso { max-width: none; padding: 18px; border-radius: 20px; background: var(--bg); font-size: 15px; text-align: left; }
+.sc-permesso .cs-nota { margin: 10px 0 0; color: var(--muto); font-size: 13.5px; line-height: 1.5; }
+.squadra-home { max-width: 640px; margin: 44px auto 0; text-align: left; }
+.squadra-home .team-app p { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--testo); }
+.piano-breve p.cosa { margin-top: 8px; font-size: 14px; }
+@media (max-width: 760px) {
+  .banco { margin-top: 40px; }
+  .banco-palco { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 26px; }
+  .banco .tel-vetro { height: 420px; }
+}
+@media (prefers-reduced-motion: reduce) { .banco .pz { transition-delay: 0s; } }
+.banco .df-testa .chip-x { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; }
+.banco .df-righe b, .banco .df-tot b { text-align: right; }
+.banco .pd-tu > span { min-width: 0; }
+.banco .chip-j { max-width: 100%; font-size: 11px; overflow-wrap: anywhere; }
+.banco .chip-j .pdf.doc { background: #2b66c9; }
+.banco .cs-comando { font-family: inherit; }
+@media (max-width: 900px) { .vita { height: 386px; } }

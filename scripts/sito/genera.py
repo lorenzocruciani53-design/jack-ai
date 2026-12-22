@@ -64,7 +64,7 @@ def pagina(titolo, descr, attiva, contenuto, film_js=False):
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=27">
+<link rel="stylesheet" href="/static/sito.css?v=28">
 </head>
 <body>
 
@@ -106,10 +106,10 @@ def pagina(titolo, descr, attiva, contenuto, film_js=False):
   <p class="piede-dati"><!--DATI_TITOLARE-->© 2026 Jack<!--/DATI_TITOLARE--> · Jack è un'intelligenza artificiale e può sbagliare. Prezzi in euro, IVA inclusa.</p>
 </footer>
 
-{'<script src="/static/sito-film.js?v=6"></script>' if film_js else ''}
+{'<script src="/static/sito-film.js?v=7"></script>' if film_js else ''}
 <script src="/static/puntini-voce.js?v=2"></script>
 {'<script src="/static/sito-paint.js?v=5"></script><script src="/static/sito-dispositivi.js?v=3"></script>' if attiva == 'funzioni' else ''}
-<script src="/static/sito.js?v=16"></script>
+<script src="/static/sito.js?v=17"></script>
 </body>
 </html>
 '''
@@ -205,13 +205,13 @@ def mestiere(k, titolo, testo):
             f'<h3>{titolo}</h3><p>{testo}</p><span class="vai">Scopri</span></a>')
 home += sezione("Piani", "Inizia gratis.", "", "I primi 7 giorni hai Plus in regalo, senza carta.",
   '''  <div class="quattro">
-    <div class="piano-breve"><h3>Gratis</h3><div class="prezzo">0 €</div></div>
-    <div class="piano-breve evid"><h3>Plus</h3><div class="prezzo">20 € <small>/ mese</small></div></div>
-    <div class="piano-breve"><h3>Pro</h3><div class="prezzo">100 € <small>/ mese</small></div></div>
-    <div class="piano-breve"><h3>Max</h3><div class="prezzo">200 € <small>/ mese</small></div></div>
+    <div class="piano-breve"><h3>Gratis</h3><div class="prezzo">0 €</div><p class="cosa">Chat, voce e memoria</p></div>
+    <div class="piano-breve evid"><h3>Plus</h3><div class="prezzo">20 € <small>/ mese</small></div><p class="cosa">Jack lavora sul tuo PC</p></div>
+    <div class="piano-breve"><h3>Pro</h3><div class="prezzo">100 € <small>/ mese</small></div><p class="cosa">3,7 volte l\'uso di Plus</p></div>
+    <div class="piano-breve"><h3>Max</h3><div class="prezzo">200 € <small>/ mese</small></div><p class="cosa">6,7 volte l\'uso di Plus</p></div>
   </div>
 ''', ("Confronta i piani", "/scopri/piani"))
-home += sezione("Jack Team", "Lavori con altri?", "", "Jack Team è un Jack per tutta l'azienda: chat in comune, preventivi e fatture. Da 49 € al mese.", "", ("Scopri Jack Team", "/scopri/team"))
+home += sezione("Jack Team", "Lavori con altri?", "", "Jack Team è un Jack per tutta l'azienda: chat in comune, preventivi e fatture. Da 49 € al mese.", '<div class="squadra-home vivo" aria-hidden="true">' + team_app + '</div>', ("Scopri Jack Team", "/scopri/team"))
 
 # ═════════════ FUNZIONI ═════════════
 f = '''<section class="testata-pag">
@@ -408,14 +408,14 @@ p = '''<section class="testata-pag">
     "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente",
     "<b>Jack Code</b>: lavora sul tuo computer, nei tuoi file",
     "<b>Usa il tuo PC</b> anche dal telefono: Paint, schermo, mouse e tastiera", "La <b>squadra di Jack</b>: 4 mani che lavorano insieme",
-    "Risposte di tutti i giorni più brave di Gratis", "Più uso di Gratis, sempre con le risposte migliori", "100 foto al giorno, e le <b>foto top</b> col modello migliore",
+    "Risposte di tutti i giorni più brave di Gratis", "Più uso di Gratis, sempre con le risposte migliori", "100 foto al giorno<!--TOP-->, e le <b>foto top</b> col modello migliore<!--/TOP-->",
     "Fino a 3 lavori in sottofondo insieme", "Uso extra quando finisce, che non scade"], "Prova 7 giorni gratis", "Tutto di Gratis, e in più:", "7 giorni gratis, senza carta", badge="Il più completo per iniziare") \
   + card("Pro", M("100 €"), A("1.000 €", "83,33 €"), "Per tutto il giorno", False, [
-    "<b>3,7 volte l'uso di Plus</b>: ragionamento profondo e Jack Code dalla mattina alla sera", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili", "Fino a 5 lavori in sottofondo insieme e la squadra di Jack con 10 mani", "300 foto al giorno, e molte più foto top",
+    "<b>3,7 volte l'uso di Plus</b>: ragionamento profondo e Jack Code dalla mattina alla sera", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili", "Fino a 5 lavori in sottofondo insieme e la squadra di Jack con 10 mani", "300 foto al giorno<!--TOP-->, e molte più foto top<!--/TOP-->",
     "Legge documenti lunghi in un colpo solo: una volta e mezzo Plus", "500 file al giorno e 50 GB per i tuoi file",
     "Uso extra quando serve, senza fermarti"], "Scegli Pro", "Tutto di Plus, e in più:", "Le funzioni di Plus, più uso") \
   + card("Max", M("200 €"), A("2.000 €", "166,67 €"), "Senza pause", False, [
-    "<b>6,7 volte l'uso di Plus</b>, quasi il doppio di Pro", "Ragiona a fondo appena una domanda chiede di pensare", "Fino a 8 lavori in sottofondo insieme e la squadra di Jack con 20 mani", "1.000 foto al giorno, e ancora più foto top",
+    "<b>6,7 volte l'uso di Plus</b>, quasi il doppio di Pro", "Ragiona a fondo appena una domanda chiede di pensare", "Fino a 8 lavori in sottofondo insieme e la squadra di Jack con 20 mani", "1.000 foto al giorno<!--TOP-->, e ancora più foto top<!--/TOP-->",
     "Legge i documenti più lunghi: il doppio di Plus", "1.000 file al giorno e 100 GB per i tuoi file",
     "Fai lavorare Jack in sottofondo tutto il giorno"], "Scegli Max", "Tutto di Pro, e in più:", "Il massimo dell'uso") + '''  </div>
   <div class="piani tre-p" data-vede="team" hidden>
@@ -450,14 +450,14 @@ p += sezione("Confronta", "Tutto, piano per piano.", "", None,
   + g("Parlare con Jack") + r("Chat e voce, 8 voci", S, S, S, S) + r("Ricerca sul web", S, S, S, S)
   + r("Legge file, foto, audio e video", S, S, S, S) + r("Memoria", S, S, S, S) + r("Promemoria e chiamate", S, S, S, S)
   + g("Creare") + r("Foto al giorno", "20", "100", "300", "1.000")
-  + r("Foto top, col modello migliore", N, "Con l'uso del piano", "3,7 volte Plus", "6,7 volte Plus") + r("Allegati al giorno", "20", "200", "500", "1.000")
+  + "<!--TOP-->" + r("Foto top, col modello migliore", N, "Con l'uso del piano", "3,7 volte Plus", "6,7 volte Plus") + "<!--/TOP-->" + r("Allegati al giorno", "20", "200", "500", "1.000")
   + g("Sul tuo computer") + r("Jack Code", N, S, S, S) + r("Usa il PC: Paint, schermo, mouse e tastiera", N, S, S, S)
-  + r("Lavori in sottofondo", "1 alla volta", "3 insieme", "3 insieme", "3 insieme")
+  + r("Lavori in sottofondo", "1 alla volta", "3 insieme", "5 insieme", "8 insieme")
   + '</tbody></table></div>', id_="confronta")
 p += sezione("Domande", "Domande frequenti", "", None, '<div class="domande">'
   '<details><summary>Devo mettere la carta per la prova?</summary><p>No. I 7 giorni di Plus partono da soli la prima volta che usi Jack e finiscono da soli: poi torni a Gratis, senza addebiti.</p></details>'
   '<details><summary>Pro e Max hanno funzioni in più di Plus?</summary><p>Le funzioni sono le stesse: ragionamento profondo, Jack Code, il tuo PC. Con Pro e Max puoi usarle molto di più ogni giorno, con più foto, più file e più spazio.</p></details>'
-  '<details><summary>Cosa sono le foto top?</summary><p>Da Plus in su, le foto che chiedi a Jack le crea uno dei generatori di immagini migliori che ci sono. Non hanno un numero fisso: usano l\'uso del tuo piano, come il ragionamento profondo, quindi con Pro e Max ne fai molte di più. Quando l\'uso finisce, e con Gratis o durante la prova, le foto sono in qualità standard, sempre gratis.</p></details>'
+  '<!--TOP--><details><summary>Cosa sono le foto top?</summary><p>Da Plus in su, le foto che chiedi a Jack le crea uno dei generatori di immagini migliori che ci sono. Non hanno un numero fisso: usano l\'uso del tuo piano, come il ragionamento profondo, quindi con Pro e Max ne fai molte di più. Quando l\'uso finisce, e con Gratis o durante la prova, le foto sono in qualità standard, sempre gratis.</p></details><!--/TOP-->'
   '<details><summary>Come funzionano i limiti d\'uso?</summary><p>Ci sono due limiti: uno di poche ore, che si ricarica da solo in 6 ore, e uno della settimana, che riparte lunedì. In Impostazioni › Piano vedi a che punto sei. Quando Jack ragiona a fondo usa più uso di una risposta normale.</p></details>'
   '<details><summary>Cosa succede quando finisce?</summary><p>Jack ti dice tra quanto puoi riscrivere. Da Plus in su puoi prendere dell\'uso extra, da 5 €, che non scade e si usa solo quando hai finito il piano.</p></details>'
   '<details><summary>Posso cambiare piano?</summary><p>Sì, quando vuoi. Se sali, il nuovo piano parte subito e paghi solo la differenza. Se scendi, cambia dal rinnovo successivo.</p></details>'

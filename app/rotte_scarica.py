@@ -19,6 +19,10 @@ def _pagina_sito(nome: str) -> HTMLResponse:
     testo = (STATIC / nome).read_text(encoding="utf-8")
     # L'immagine dell'anteprima (WhatsApp, Telegram, social) vuole l'indirizzo intero del sito.
     testo = testo.replace("{{SITO}}", SITE_URL.rstrip("/"))
+    # Le foto top si promettono solo quando sono accese davvero.
+    from .piani import foto_qualita_attive
+    if not foto_qualita_attive():
+        testo = re.sub(r"<!--TOP-->.*?<!--/TOP-->", "", testo, flags=re.S)
     testo = re.sub(r"<!--DATI_TITOLARE-->.*?<!--/DATI_TITOLARE-->", lambda _: riga_titolare(), testo, flags=re.S)
     return HTMLResponse(testo, headers={"Cache-Control": "public, max-age=600"})
 

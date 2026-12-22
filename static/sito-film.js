@@ -7,7 +7,7 @@
   const SCENE = [
     {
       nome: "Il preventivo, in macchina", sfondo: "s-macchina", luogo: "Tu · in macchina", ora: "08:42", voce: true,
-      sessione: "Preventivo Mario Rossi", altre: ["Lettera al commercialista", "Foto per Instagram"],
+      sessione: "Preventivo Mario Rossi", altre: ["Sito della pizzeria", "Lettera al commercialista"],
       chiedi: "Fai il preventivo per Mario Rossi: rifacimento bagno, 12 metri di piastrelle. Poi mandaglielo.",
       ok: "Ci penso io, lo preparo sul PC1.",
       passi: ["Cerco <code>Mario Rossi</code> nei contatti", "Leggo <code>Listino 2026.xlsx</code>", "Scrivo <code>Preventivo_47_Rossi.pdf</code>", "Lo mando a <code>m.rossi@esempio.it</code>"],
@@ -80,9 +80,9 @@
   });
 
   // ── Regia: un solo orologio (requestAnimationFrame) che si ferma quando il film non si vede ──
-  let visibile = false, avviato = false;
+  let visibile = false;
   let scena = 0, eventi = [], fatti = 0, t = 0, ultimo = 0, gira = false, manuale = false, raf = 0, scritture = [];
-  const DURATA = 26500, PC_DA = 6000, PC_A = 22000;
+  const DURATA = 20500, PC_DA = 4200, PC_A = 16500, INIZIO = 11500;
 
   const nuovo = (dove, classe, html) => {
     const d = document.createElement("div"); d.className = classe; d.innerHTML = html; dove.appendChild(d);
@@ -91,31 +91,35 @@
   const scrivi = (el, testo, ms) => scritture.push({ el, testo, da: t, ms });
 
   function carica(i, parti) {
-    scena = i; avviato = true; const sc = SCENE[i];
+    scena = i; const sc = SCENE[i];
     cancelAnimationFrame(raf); gira = false; t = 0; fatti = 0; scritture = [];
     scelte.forEach((b, j) => { b.setAttribute("aria-pressed", j === i); b.querySelector("i").style.width = "0"; });
     document.querySelectorAll(".vita .sfondo").forEach((s) => s.classList.toggle("su", s.classList.contains(sc.sfondo)));
     $("luogo").textContent = sc.luogo; $("ora").textContent = sc.ora;
     tel.innerHTML = ""; conv.innerHTML = ""; $("casella-tel").classList.remove("ascolta");
     pc.classList.remove("lavora", "finito"); $("pc-stato").textContent = "Il tuo PC · a casa"; $("cronometro").textContent = "0:00";
-    $("titolo-sess").textContent = "Nuova sessione";
-    $("sessioni").innerHTML = sc.altre.map((n) => `<div class="sess">${n}</div>`).join("");
-    vista.innerHTML = `<div class="vuota">Qui vedi quello che Jack sta facendo</div>`;
+    // Finché non arriva la richiesta, sul PC c'è ancora il lavoro di prima, finito: il riquadro non è mai vuoto.
+    const prima = SCENE[(i + SCENE.length - 1) % SCENE.length];
+    $("titolo-sess").textContent = prima.sessione;
+    $("sessioni").innerHTML = sc.altre.map((n, k) => `<div class="sess${k ? "" : " attiva"}">${n}</div>`).join("");
+    conv.innerHTML = `<div class="tu su">${prima.chiedi}</div><div class="jack su">${prima.risposta}</div>`;
+    vista.innerHTML = prima.anteprima(() => "");
 
     // Il copione della scena
     const ev = [], a = (ms, fare) => ev.push([ms, fare]);
     let fineDomanda, attesa, elenco;
     if (sc.voce) {
-      a(500, () => $("casella-tel").classList.add("ascolta"));
-      a(800, () => scrivi(nuovo(tel, "m tu", ""), sc.chiedi, 3000));
-      fineDomanda = 4100; a(fineDomanda, () => $("casella-tel").classList.remove("ascolta"));
+      a(150, () => $("casella-tel").classList.add("ascolta"));
+      a(300, () => scrivi(nuovo(tel, "m tu", ""), sc.chiedi, 2300));
+      fineDomanda = 2800; a(fineDomanda, () => $("casella-tel").classList.remove("ascolta"));
     } else {
-      if (sc.allegato) a(500, () => nuovo(tel, "m tu", sc.allegato));
-      a(1100, () => scrivi(nuovo(tel, "m tu", ""), sc.chiedi, 2400));
-      fineDomanda = 3800;
+      if (sc.allegato) a(150, () => nuovo(tel, "m tu", sc.allegato));
+      a(450, () => scrivi(nuovo(tel, "m tu", ""), sc.chiedi, 2000));
+      fineDomanda = 2700;
     }
     a(fineDomanda + 600, () => { nuovo(tel, "m jack", sc.ok); attesa = nuovo(tel, "m jack", `<span class="pensa"><span class="punto"></span>Lavoro sul PC1…</span>`); });
     a(PC_DA, () => {
+      conv.innerHTML = ""; $("sessioni").querySelector(".attiva")?.classList.remove("attiva");
       pc.classList.add("lavora"); $("pc-stato").textContent = "Jack · sul tuo PC1";
       $("titolo-sess").textContent = sc.sessione;
       $("sessioni").insertAdjacentHTML("afterbegin", `<div class="sess attiva">${sc.sessione}</div>`);
@@ -129,7 +133,7 @@
       const li = document.createElement("li"); li.className = "ora"; li.innerHTML = p; elenco.appendChild(li);
       requestAnimationFrame(() => requestAnimationFrame(() => li.classList.add("su")));
     }));
-    for (let n = 0; n <= 7; n++) a(PC_DA + 1600 + n * ((PC_A - PC_DA - 2600) / 7), () => vista.querySelectorAll(`[data-t="${n}"]`).forEach((e) => e.classList.add("su")));
+    for (let n = 0; n <= 7; n++) a(PC_DA + 250 + n * ((PC_A - PC_DA - 1800) / 7), () => vista.querySelectorAll(`[data-t="${n}"]`).forEach((e) => e.classList.add("su")));
     a(PC_A, () => {
       elenco.querySelector(".ora")?.classList.remove("ora");
       const p = elenco.parentElement.querySelector(".pensa"); p.textContent = "Fatto"; p.style.color = "var(--ok)";
@@ -153,24 +157,30 @@
   function battito(ora) {
     if (!gira) return;
     t += Math.min(100, ora - ultimo); ultimo = ora;
-    while (gira && fatti < eventi.length && eventi[fatti][0] <= t) eventi[fatti++][1]();
-    if (!gira) return;
+    disegna();
+    if (gira) raf = requestAnimationFrame(battito);
+  }
+  // Porta la scena al tempo t: i pezzi già comparsi, il testo scritto fin qui, il cronometro.
+  function disegna() {
+    const quale = eventi;
+    while (fatti < eventi.length && eventi[fatti][0] <= t) { eventi[fatti++][1](); if (eventi !== quale) return; }
     scritture = scritture.filter((s) => {
       const k = Math.min(1, (t - s.da) / s.ms); s.el.textContent = s.testo.slice(0, Math.ceil(k * s.testo.length)); return k < 1;
     });
     const sc = SCENE[scena], k = Math.min(1, Math.max(0, (t - PC_DA) / (PC_A - PC_DA)));
     $("cronometro").textContent = orologio(Math.round(k * sc.tempo));
     scelte[scena].querySelector("i").style.width = Math.min(100, (t / DURATA) * 100) + "%";
-    raf = requestAnimationFrame(battito);
   }
   function suona() { if (gira) return; gira = true; ultimo = performance.now(); film.classList.remove("fermo"); $("pausa").textContent = "Metti in pausa"; raf = requestAnimationFrame(battito); }
   function pausa() { cancelAnimationFrame(raf); if (!gira) return; gira = false; film.classList.add("fermo"); $("pausa").textContent = "Riprendi"; }
 
+  // Chi arriva trova Jack già a metà del preventivo, non uno schermo vuoto.
+  carica(0); for (; t < INIZIO; t += 100) disegna();
+
   // Parte quando il film si vede, si ferma quando esce dallo schermo: niente lavoro inutile in sottofondo.
   new IntersectionObserver(([e]) => {
     visibile = e.isIntersecting && e.intersectionRatio > 0.3;
-    if (visibile && !avviato) { avviato = true; carica(0, true); }
-    else if (visibile && !manuale) suona();
+    if (visibile && !manuale) suona();
     else if (!visibile) pausa();
   }, { threshold: [0, 0.3] }).observe(film);
   document.addEventListener("visibilitychange", () => { if (document.hidden) pausa(); else if (visibile && !manuale) suona(); });

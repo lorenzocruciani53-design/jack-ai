@@ -37,6 +37,14 @@ for ind in indirizzi:
     visibile = re.sub(r"<[^>]+>", " ", re.sub(r"<script.*?</script>", "", t, flags=re.S))
     nomi = [n for n in ("Claude", "Anthropic", "Gemini", "OpenAI", "GPT", "Grok", "Mistral", "Groq", "OpenRouter") if re.search(rf"\b{n}\b", visibile)]
     ver(not nomi, f"{ind}: nessun nome di fornitori di IA", nomi)
+# Le foto top: il sito le promette solo quando sono accese davvero (chiave e modello).
+from app import piani
+vera = piani.foto_qualita_attive
+for accese in (False, True):
+    piani.foto_qualita_attive = lambda: accese
+    viste = [p for p in PAGINE_SITO if "foto top" in c.get(f"/scopri/{p}").text.lower() and p != "novita"]
+    ver(set(viste) == ({"piani", "aiuto", "attivita"} if accese else set()), f"foto top {'accese' if accese else 'spente'}: il sito dice il vero", viste)
+piani.foto_qualita_attive = vera
 ver(c.get("/scopri/niente").status_code == 404, "una pagina che non c'e' risponde 404")
 ver(c.get("/static/sito-img/anteprima.png").status_code == 200, "l'immagine dell'anteprima c'e'")
 

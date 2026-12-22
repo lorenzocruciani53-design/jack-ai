@@ -26,9 +26,76 @@ def domande(*coppie):
 def chiedi(*frasi):
     return '<div class="chiedi-lista">' + ''.join(f'<span>«{f}»</span>' for f in frasi) + '</div>'
 
+# ═════════════ SCENE: Jack al lavoro (telefono a sinistra, il lavoro finito a destra) ═════════════
+_MIC = '<svg class="i" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>'
+def tu(testo, voce=False):
+    v = f'<span class="bn-voce">{_MIC}A voce</span><br>' if voce else ''
+    return f'<div class="pd-tu"><span>{v}{testo}</span></div>'
+def jk(testo): return f'<p>{testo}</p>'
+def file_(nome, tipo="PDF"): return f'<span class="chip-j"><span class="pdf{" doc" if tipo == "DOC" else ""}">{tipo}</span>{nome}</span>'
+
+def banco(battute, foglio, tinta, nota="Esempio dimostrativo: nomi e prezzi sono inventati."):
+    chat = ''.join(b.replace('>', f' style="--n:{n}">', 1).replace('class="pd-tu"', 'class="pd-tu pz"').replace('<p style', '<p class="pz" style') for n, b in enumerate(battute))
+    tel = telefono('<div class="tel-testa"><svg class="i" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg><b>Jack</b><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></div>'
+                   f'<div class="tel-chat">{chat}</div><div class="tel-casella"><span>Scrivi a Jack…</span>{_MIC}</div>')
+    return (f'<section class="banco entra" aria-label="Jack al lavoro"><div class="banco-palco" style="--tinta:{tinta}">{tel}'
+            f'<div class="banco-foglio pz" style="--n:3">{foglio}</div></div><p class="banco-nota">{nota}</p></section>\n\n')
+
+SCENA_ART = banco(
+  [tu("Preventivo per il bagno di Rossi: 12 metri di piastrelle, sanitari e macerie", voce=True),
+   jk("Fatto: <b>1.808,40 €</b> con IVA al 10%.<br>" + file_("Preventivo_47_Rossi.pdf")),
+   tu("Mandaglielo"), jk("Mandato. Se non risponde entro venerdì te lo ricordo.")],
+  '<div class="doc-f"><div class="df-testa"><b>Preventivo n. 47</b><span class="chip-x">Inviato</span></div><p class="df-cli">Rifacimento bagno · Mario Rossi</p>'
+  '<div class="df-righe"><span>Rimozione del vecchio rivestimento</span><b>380,00 €</b><span>Piastrelle gres 60×60 · 12 m²</span><b>384,00 €</b>'
+  '<span>Posa piastrelle · 12 m²</span><b>540,00 €</b><span>Smontaggio e rimontaggio sanitari</span><b>220,00 €</b><span>Smaltimento macerie</span><b>120,00 €</b></div>'
+  '<div class="df-tot"><span>Imponibile</span><b>1.644,00 €</b><span>IVA 10%</span><b>164,40 €</b><span class="t">Totale</span><b class="t">1.808,40 €</b></div></div>', "#5a3a24")
+
+SCENA_PRO = banco(
+  [tu("Leggi questo contratto e dimmi cosa rischia il mio cliente<br>" + file_("Contratto.pdf")),
+   jk("Ho letto tutte le <b>38 pagine</b>. Due punti da guardare: il rinnovo automatico e la penale."),
+   tu("Scrivi una proposta di modifica"), jk("Ecco la bozza, da controllare.<br>" + file_("Proposta_modifiche.docx", "DOC"))],
+  '<div class="doc-f"><div class="df-testa"><b>Contratto di fornitura</b></div><p class="df-cli">38 pagine · 2 punti da guardare</p>'
+  '<div class="ct-art"><b>Art. 7 · Durata</b><p>Il contratto <mark>si rinnova per 24 mesi</mark> salvo disdetta da inviare almeno <mark>180 giorni prima</mark> della scadenza.</p>'
+  '<span class="ct-nota">Preavviso molto lungo. Proposta: rinnovo di 12 mesi, disdetta a 60 giorni.</span></div>'
+  '<div class="ct-art"><b>Art. 12 · Penali</b><p>Per ogni giorno di ritardo è dovuta una penale <mark>del 2%, senza limite massimo</mark>.</p>'
+  '<span class="ct-nota">Manca un tetto. Proposta: massimo il 10% del valore dell\'ordine.</span></div></div>', "#24345c",
+  "Esempio dimostrativo: il contratto è inventato. Jack può sbagliare: controlla sempre.")
+
+SCENA_STU = banco(
+  [tu("Interrogami sulla crisi del 1929"),
+   jk("Domanda 3 di 10. Cosa successe il 24 ottobre?"),
+   tu("Il giovedì nero: crollò la Borsa di Wall Street", voce=True),
+   jk("<b>Giusto.</b> Aggiungi perché: speculazione e credito facile. Andiamo avanti?")],
+  '<div class="sk-pila"><div class="sk-carta"><small>Storia · Scheda 4 di 10</small><h3>Perché il crollo della Borsa diventò una crisi mondiale?</h3>'
+  '<p>Le banche americane richiamarono i prestiti fatti all\'Europa, il commercio si fermò e la crisi passò da un paese all\'altro.</p>'
+  '<div class="sk-barra">' + '<i class="si"></i><i class="no"></i><i class="si"></i>' + '<i></i>' * 7 + '</div></div></div>', "#3c2f63", "Esempio dimostrativo. Jack prepara le schede dai tuoi appunti.")
+
+_piatti = [("Margherita", "6,00 €", "Tomato, mozzarella, basil", "Tomaten, Mozzarella, Basilikum"),
+           ("Diavola", "7,50 €", "Tomato, mozzarella, spicy salami", "Tomaten, Mozzarella, scharfe Salami"),
+           ("Ortolana", "8,00 €", "Tomato, mozzarella, grilled vegetables", "Tomaten, Mozzarella, gegrilltes Gemüse"),
+           ("Tiramisù", "5,00 €", "Coffee and mascarpone dessert", "Dessert mit Kaffee und Mascarpone")]
+SCENA_ATT = banco(
+  [tu("Traduci il menu in inglese e tedesco, pronto da stampare"),
+   jk("Pronto, con i nomi dei piatti lasciati in italiano.<br>" + file_("Menu_3_lingue.pdf")),
+   tu("E ricordami lunedì di ordinare la farina", voce=True), jk("Va bene: lunedì alle 9 ti avviso.")],
+  '<div class="mn-foglio"><h3>Da Gino</h3><div class="mn-lingue">Italiano · English · Deutsch</div>'
+  + ''.join(f'<div class="mn-piatto"><b>{a}</b><span>{b}</span><small translate="no">{c}<br>{d}</small></div>' for a, b, c, d in _piatti) + '</div>', "#5c2f22")
+
+SCENA_SIC = banco(
+  [tu("Metti in ordine la cartella Fatture sul PC"),
+   jk("Ci sono 48 file. Li divido per anno e per cliente. Prima ti chiedo il permesso."),
+   tu("Ok, vai"), jk("Fatto. Non ho cancellato niente, e se vuoi torno indietro.")],
+  '<div class="sc-permesso"><div class="code-consenso" aria-hidden="true"><div class="cs-testa"><span>Jack vuole usare mouse e tastiera di <b>PC1</b></span></div>'
+  '<div class="cs-nota">Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui.</div>'
+  '<div class="cs-azioni"><span class="cs-si">Consenti</span><span>Sempre in questa chat</span><span>No</span></div></div>'
+  '<div class="code-consenso" aria-hidden="true"><div class="cs-testa"><span>Jack vuole mandare un messaggio a <b>Mario Rossi</b></span></div>'
+  '<div class="cs-comando">Buongiorno, le mando il preventivo del bagno.</div>'
+  '<div class="cs-azioni"><span class="cs-si">Manda</span><span>No</span></div></div></div>', "#1f4a3a", "Esempio dimostrativo. Le richieste di permesso sono quelle vere dell\'app.")
+
 # ═════════════ SICUREZZA ═════════════
 sic = testata("Sicurezza e privacy", "Jack lavora per te.", "Comandi sempre tu.",
   "Jack usa il tuo computer, legge la tua posta, prepara le tue fatture. Qui c'è come lo fa, e cosa non fa senza di te.", azioni=False)
+sic += SCENA_SIC
 sic += sezione("Sul tuo computer", "Il PC resta tuo.", "", "Jack Code e «Usa il PC» funzionano solo sui computer che colleghi tu, e solo come decidi tu.", griglia(
   ("Lo colleghi tu, lì davanti", "La prima volta che colleghi un computer, Jack te lo chiede su quel computer: rispondi «Sì» lì davanti. Nessuno si collega al tuo PC senza di te."),
   ("Solo la cartella che scegli", "Jack legge e modifica i file solo nella cartella che scegli per ogni sessione. Per i file con password o fuori dalla cartella ti chiede il permesso."),
@@ -80,7 +147,7 @@ aiu += sezione("", "Ogni giorno", "", None, domande(
   ("Come faccio un PDF, un Word o un Excel?", "Chiedilo: «fammi un PDF con la lettera per il condominio» o «un Excel delle spese del mese». Sotto la risposta trovi il pulsante per scaricarlo."),
   ("Come registro una riunione o una lezione?", "Nel «+» tocca «Registra una riunione»: Jack ascolta e poi ti dà riassunto, decisioni e cose da fare."),
   ("Come cancello quello che Jack ricorda?", "In Impostazioni › Memoria vedi i ricordi divisi per argomento: li correggi, li cancelli uno a uno, o spegni la memoria."),
-  ("Come faccio le foto?", "Scrivi «fammi una foto di…». Da Plus in su, quando sono attive, le foto top col modello migliore usano l'uso del piano; le foto standard sono sempre gratis.")), id_="ogni-giorno")
+  ("Come faccio le foto?", "Scrivi «fammi una foto di…»: Jack la crea, gratis, fino al numero al giorno del tuo piano.<!--TOP--> Da Plus in su, le foto top col modello migliore usano l'uso del piano.<!--/TOP-->")), id_="ogni-giorno")
 aiu += sezione("", "App collegate", "", None, domande(
   ("Come collego posta, Drive o calendario?", "In Impostazioni › Connettori scegli l'app e approvi i permessi sulla sua pagina. Puoi collegare anche più account."),
   ("Jack cambia cose nelle mie app da solo?", "No: prima di cambiare, mandare o cancellare qualcosa ti chiede sempre l'OK."),
@@ -132,8 +199,9 @@ for data, voci in _per_giorno.items():
 nov += f'<section class="sezione novita-lista">{_lista}</section>\n\n'
 
 # ═════════════ PER MESTIERE ═════════════
-def per(occhiello, titolo, scuro, testo, esempi, schede, team, domande_=()):
+def per(occhiello, titolo, scuro, testo, esempi, schede, team, domande_=(), scena=""):
     s = testata(occhiello, titolo, scuro, testo, secondo=("Vedi i piani", "/scopri/piani"))
+    s += scena
     s += sezione("Prova a chiedergli", "Glielo dici come lo diresti a un collega.", "", None, chiedi(*esempi))
     s += sezione("Cosa fa per te", "Il lavoro noioso lo fa Jack.", "", None, griglia(*schede))
     if team:
@@ -155,7 +223,7 @@ art = per("Per artigiani", "Tu in cantiere.", "Jack in ufficio.",
   ("Per la tua ditta, tutto in un posto.", "Con Jack Team preventivi e fatture escono dai tuoi listini, e i tuoi ragazzi scrivono a Jack dal cantiere.",
    ["Fattura elettronica", "Preventivi accettati online", "Rapportini con firma", "Cantieri", "SAL e computo", "Magazzino", "Listino", "Agenda", "Solleciti"]),
   [("Funziona anche senza computer?", "Sì: preventivi, PDF, promemoria e messaggi li fa tutto dal telefono. Il computer serve solo se vuoi che Jack lavori sui tuoi file o nei tuoi programmi."),
-   ("Mi fa anche la fattura elettronica?", "Con Jack Team sì: prepara il file XML pronto da caricare nel tuo programma o da girare al commercialista. Controlla sempre prima di mandare.")])
+   ("Mi fa anche la fattura elettronica?", "Con Jack Team sì: prepara il file XML pronto da caricare nel tuo programma o da girare al commercialista. Controlla sempre prima di mandare.")], scena=SCENA_ART)
 
 pro_ = per("Per professionisti", "Meno carte.", "Più tempo per i clienti.",
   "Avvocati, commercialisti, geometri, consulenti: Jack legge i documenti lunghi, prepara le bozze, tiene d'occhio le scadenze. Tu controlli e decidi.",
@@ -170,7 +238,7 @@ pro_ = per("Per professionisti", "Meno carte.", "Più tempo per i clienti.",
   ("Per lo studio, tutto in un posto.", "Con Jack Team fatture con le casse previdenziali, clienti, scadenze e una chat per tutto lo studio.",
    ["Inarcassa", "Cassa forense", "Cassa geometri", "Ritenuta d'acconto", "Regime forfettario", "Clienti", "Scadenze", "Agenda", "Resoconto del mese"]),
   [("I dati dei miei clienti sono al sicuro?", "Quello che Jack legge da posta e file collegati, e i dati del Team, vanno solo a servizi che non li conservano e non li usano per addestrare. Leggi la pagina <a href=\"/scopri/sicurezza\">Sicurezza</a>."),
-   ("Jack sostituisce il mio lavoro?", "No. Prepara bozze e conti, ma può sbagliare: controlla sempre, e le scelte restano tue.")])
+   ("Jack sostituisce il mio lavoro?", "No. Prepara bozze e conti, ma può sbagliare: controlla sempre, e le scelte restano tue.")], scena=SCENA_PRO)
 
 stu = per("Per studenti", "Ti spiega finché non capisci.", "Poi ti interroga.",
   "Appunti dalla lezione, schede per ripassare, interrogazioni prima dell'esame. Jack ti aiuta a capire, non a copiare.",
@@ -184,13 +252,13 @@ stu = per("Per studenti", "Ti spiega finché non capisci.", "Poi ti interroga.",
    ("Gratis per iniziare", "Gratis basta per studiare tutti i giorni. E i primi 7 giorni hai Plus in regalo.")],
   None,
   [("Da che età si può usare?", "Da 14 anni. Per comprare un piano servono 18 anni, oppure il permesso di un genitore."),
-   ("Jack fa i compiti al posto mio?", "Può, ma non ti conviene: all'esame ci sei tu. Usalo per capire, ripassare e farti interrogare.")])
+   ("Jack fa i compiti al posto mio?", "Può, ma non ti conviene: all'esame ci sei tu. Usalo per capire, ripassare e farti interrogare.")], scena=SCENA_STU)
 
 att = per("Per negozi e ristoranti", "Il locale gira.", "Tu respiri.",
   "Pizzerie, bar, ristoranti, negozi: post per i social con le foto, risposte alle recensioni, turni, menu in tutte le lingue. Mentre tu stai coi clienti.",
   ["Scrivi il post per la pizza del giorno e fammi la foto", "Rispondi gentilmente a questa recensione", "Fai i turni della settimana per 5 persone",
    "Traduci il menu in inglese e tedesco", "Fammi il sito della pizzeria col menu", "Ricordami lunedì di ordinare la farina"],
-  [("Social senza fatica", "Testi per i post, e le foto per accompagnarli. Da Plus in su, le foto top col modello migliore."),
+  [("Social senza fatica", "Testi per i post, e le foto per accompagnarli.<!--TOP--> Da Plus in su, le foto top col modello migliore.<!--/TOP-->"),
    ("Recensioni e clienti", "Jack prepara risposte gentili alle recensioni e ai messaggi, tu le controlli e le mandi."),
    ("Un sito in un minuto", "«Fammi il sito col menu e gli orari»: Jack lo crea e ti dà un link che apre chiunque. Lo cambi quando vuoi, a parole."),
    ("Turisti? Nessun problema", "Menu tradotti, e con l'Interprete parli con chiunque: metti il telefono sul tavolo e Jack traduce a voce."),
@@ -198,7 +266,7 @@ att = per("Per negozi e ristoranti", "Il locale gira.", "Tu respiri.",
    ("Ti avvisa lui", "Promemoria e chiamate all'ora giusta: ordini, scadenze, pagamenti.")],
   ("Per tutto lo staff.", "Con Jack Team turni, prenotazioni, menu e HACCP stanno in un posto, e ognuno scrive a Jack dal suo telefono.",
    ["Turni", "Prenotazioni", "Menu", "HACCP", "Magazzino", "Fornitori", "Scadenze", "Fatture", "Resoconto del mese"]),
-  [("Le foto per i social sono vere foto del mio locale?", "No: sono immagini create dall'IA, belle per i post. Per mostrare il tuo locale usa le tue foto: Jack le può anche ritoccare.")])
+  [("Le foto per i social sono vere foto del mio locale?", "No: sono immagini create dall'IA, belle per i post. Per mostrare il tuo locale usa le tue foto: Jack le può anche ritoccare.")], scena=SCENA_ATT)
 
 # Il video vero: compare sulla pagina iniziale, sotto le scene ricostruite, solo quando c'e' il file
 # static/sito-img/jack-dal-vero.mp4 (con la copertina jack-dal-vero.webp). Poi si rigenera il sito.

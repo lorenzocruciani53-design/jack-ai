@@ -3,7 +3,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
 
-  const os = new IntersectionObserver((v) => v.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("vista-ok"); os.unobserve(e.target); } }), { threshold: 0.12 });
+  const os = new IntersectionObserver((v) => v.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("vista-ok"); os.unobserve(e.target); } }), { rootMargin: "0px 0px 12% 0px" });
   document.querySelectorAll(".entra").forEach((e) => os.observe(e));
   const ov = new IntersectionObserver((v) => v.forEach((e) => e.target.classList.toggle("in-vista", e.isIntersecting)), { threshold: 0.2 });
   document.querySelectorAll(".vivo").forEach((e) => ov.observe(e));
