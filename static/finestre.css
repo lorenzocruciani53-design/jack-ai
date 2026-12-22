@@ -9,7 +9,8 @@
 /* Il menu che compare passando sul bordo sinistro (o aperto in una finestra stretta del browser) sta sopra le finestre. */
 .sidebar.chiusa.anteprima { z-index: 80; }
 #zona-hover { z-index: 75; }
-@media (max-width: 760px) { #sidebar:not(.chiusa) { z-index: 80; } #overlay-sidebar { z-index: 79; } }
+/* Solo sul computer: sul telefono le finestre non ci sono. Quello che si apre DAL menu (fogli, Cerca) sta ancora piu' su: 84-86. */
+@media (max-width: 760px) { html.computer #sidebar:not(.chiusa) { z-index: 80; } html.computer #overlay-sidebar { z-index: 79; } }
 .jf[hidden] { display: flex !important; visibility: hidden; pointer-events: none; } /* mai display:none: la chat dentro perderebbe il punto */
 .jf.jf-davanti { box-shadow: 0 18px 56px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.12); }
 .jf-barra {

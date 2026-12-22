@@ -590,7 +590,7 @@ form.in-dettatura { display: none !important; }
    Menu a comparsa
    -------------------------------------------------------------------------- */
 .menu-popup {
-  position: fixed; z-index: 40; min-width: 210px; padding: 6px;
+  position: fixed; z-index: 86; min-width: 210px; padding: 6px;
   border: 1px solid var(--bordo); border-radius: 14px; background: var(--bg-card); box-shadow: var(--ombra-grande);
 }
 .voce-menu {
@@ -683,7 +683,7 @@ body:has(> .voce-schermo:not([hidden])) .avviso { bottom: calc(196px + env(safe-
 }
 
 /* Cerca nelle chat */
-.overlay-cerca { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; background: var(--velo); }
+.overlay-cerca { position: fixed; inset: 0; z-index: 84; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; background: var(--velo); }
 .pannello-cerca {
   display: flex; flex-direction: column; width: 100%; max-width: 580px; max-height: 70vh; overflow: hidden;
   border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); box-shadow: var(--ombra-grande);
