@@ -634,6 +634,7 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
         def guarda(dati: dict) -> None:
             # Prima gli avvisi dei pagamenti (ricarica fatta o non riuscita, rinnovo non pagato...): una volta sola.
             fuori.extend(dati.pop(_DA_DIRE, None) or [])
+            vecchio = dict(dati.get(_CHIAVE) or {})
             s = _stato(dati, piano)
             # Gratis oltre la soglia del giorno: si dice una volta al giorno che le risposte diventano piu' semplici.
             if (piano == "gratis" and int(s.get("giorno_usati") or 0) > SOGLIA_RISERVE_GRATIS
@@ -662,7 +663,10 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
                 ritmo = f" A questo ritmo lo raggiungi tra circa {max(1, round(minuti))} minuti." if minuti is not None and minuti <= 90 else ""
                 fuori.append({"tipo": "crediti", "testo": f"Hai usato il {min(100, round(uso_b * 100))}% del limite di queste ore.{ritmo} "
                               f"Si ricarica da solo: torna a 0% {_quando(piena)}."})
-            dati[_CHIAVE] = s
+            # Si salva solo se e' cambiato un avviso. Il resto (batteria ricaricata col tempo, giorno o settimana
+            # nuovi) si ricalcola uguale alla prossima lettura: prima ogni risposta riscriveva la riga intera.
+            if any((s.get(k) or 0) != (vecchio.get(k) or 0) for k in ("avviso_riserve", "avviso_settimana", "avviso_batteria")):
+                dati[_CHIAVE] = s
 
         preferenze.aggiorna_interni(username, guarda)
     if (caratteri_prima < CHAT_LUNGA_CARATTERI <= caratteri_dopo

@@ -155,7 +155,11 @@ def _nuova_prova() -> dict:
             "iniziata": adesso.isoformat()}
 
 
-_PROVE_USATE = "_prove_usate"  # «utente» interno: le impronte delle email che hanno gia' avuto la prova
+_PROVE_USATE = "_prove_usate"  # «utente» interno: le prove del Team (e, prima, le impronte delle email)
+# Una riga per casella email: prima le impronte stavano tutte in una riga sola, con una serratura sola. In un'ondata di
+# iscrizioni ognuno aspettava gli altri, e ogni volta si leggeva e riscriveva l'elenco intero (che cresce sempre).
+_PROVA_EMAIL = "_prova_email:"
+_impronte_di_prima: dict | None = None  # l'elenco vecchio non cresce piu': si legge una volta sola
 
 
 def _impronta_email(email: str) -> str:
@@ -177,17 +181,30 @@ def _prova_gia_usata(username: str) -> bool:
     impronta = _impronta_email(profilo.get("email") or "")
     if not impronta:
         return False
+    gia = _impronte_prima().get(impronta)
+    if gia and gia != username:
+        return True
     esito = {"usata": False}
 
     def segna(dati: dict) -> None:
-        usate = dati.setdefault("impronte", {})
-        if impronta in usate and usate[impronta] != username:
+        chi = dati.get("_di")
+        if chi and chi != username:
             esito["usata"] = True
-        else:
-            usate[impronta] = username
+        elif not chi:
+            dati["_di"] = username
 
-    preferenze.aggiorna_interni(_PROVE_USATE, segna)
+    preferenze.aggiorna_interni(_PROVA_EMAIL + impronta, segna)
     return esito["usata"]
+
+
+def _impronte_prima() -> dict:
+    """Le impronte salvate col sistema di prima (tutte in una riga): servono ancora, ma non cambiano piu'."""
+    global _impronte_di_prima
+    if _impronte_di_prima is None:
+        letti: dict = {}
+        preferenze.aggiorna_interni(_PROVE_USATE, lambda d: letti.update(d.get("impronte") or {}))
+        _impronte_di_prima = letti
+    return _impronte_di_prima
 
 
 def prova_team_gia_usata(username: str) -> bool:
