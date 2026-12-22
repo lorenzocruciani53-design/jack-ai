@@ -33,11 +33,16 @@ def _nome_leggibile(nome: str) -> str:
     return nome
 
 
+# Thread comuni per le letture insieme: prima ogni richiesta ne creava (e chiudeva) 3-5 nuovi, senza un tetto: con
+# tante persone che aprono l'elenco delle chat erano centinaia di thread nati e morti al secondo. Le funzioni passate
+# sono letture semplici del database (non usano _in_parallelo a loro volta): un gruppo comune non si blocca mai.
+_LETTURE = ThreadPoolExecutor(max_workers=32, thread_name_prefix="letture")
+
+
 def _in_parallelo(*funzioni):
     """Esegue insieme letture indipendenti dal database: con Supabase ognuna e' una
     richiesta in rete, una dopo l'altra sommavano i tempi (l'elenco chat ci metteva 1-2 s)."""
-    with ThreadPoolExecutor(max_workers=len(funzioni)) as ex:
-        return [f.result() for f in [ex.submit(fn) for fn in funzioni]]
+    return [f.result() for f in [_LETTURE.submit(fn) for fn in funzioni]]
 
 
 def _elenco_chat(user: str, sbloccato: bool) -> dict:

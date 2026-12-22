@@ -8,6 +8,7 @@ memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 from __future__ import annotations
 
 import contextlib
+import copy
 import threading
 import re
 from pathlib import Path
@@ -314,7 +315,10 @@ def interni(username: str) -> dict:
 def aggiorna_interni(username: str, funzione) -> None:
     with _serratura_di(username):
         dati = dict(_ottieni_backend().leggi(username))
+        prima = copy.deepcopy(dati)
         funzione(dati)
+        if dati == prima:  # niente di cambiato: nessuna scrittura (un viaggio al database e tutta la riga risparmiati)
+            return
         _ottieni_backend().scrivi(username, dati)
 
 

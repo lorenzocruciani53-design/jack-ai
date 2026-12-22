@@ -500,6 +500,8 @@ async def _ciclo_team() -> None:
 @app.on_event("startup")
 async def _avvia_ciclo_promemoria() -> None:
     from . import controllo_avvio, tentativi
+    from .web_comune import allarga_thread
+    allarga_thread()  # prima di tutto: piu' thread per le attese del database (web_comune.THREAD_ATTESE)
     controllo_avvio.stampa()  # nei log: le impostazioni che mancano sul server pubblico
     asyncio.create_task(asyncio.to_thread(tentativi.carica))  # tentativi sbagliati di prima del riavvio
     if trasloco.attivo():  # server vecchio: i lavori a orario li fa il nuovo (due server li farebbero due volte)

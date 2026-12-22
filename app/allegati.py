@@ -204,8 +204,12 @@ def _nota_non_letto(nome: str) -> str:
 
 async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda testo: None, domanda: str = "") -> Letti:
     """Tutti gli allegati di un messaggio, pronti per Jack. ErroreAllegati (messaggio per l'utente) se no."""
+    if not files and not riferimenti:  # quasi tutti i messaggi: niente da controllare ne' da leggere
+        return Letti()
     archivio_on = media.archivio_attivo()
-    piano, regola = piani.regole_allegati(user, archivio_on)
+    # Piano e limiti leggono il database: in un thread (prima nel ciclo principale, a ogni messaggio, anche senza
+    # allegati: con 150 persone insieme fermava tutti per mezzo secondo alla volta, prova di carico del 21/12).
+    piano, regola = await asyncio.to_thread(piani.regole_allegati, user, archivio_on)
     if len(files) + len(riferimenti) > regola["per_messaggio"]:
         raise ErroreAllegati(f"In un messaggio puoi allegare fino a {regola['per_messaggio']} file con il piano "
                              f"{piani.NOMI[piano]}.")

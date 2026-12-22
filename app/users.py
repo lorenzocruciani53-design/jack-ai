@@ -77,6 +77,11 @@ def e_bloccato(u: dict) -> bool:
 _BLOCCATI: dict[str, tuple[float, bool]] = {}  # utente -> (fino a quando vale la risposta, bloccato?)
 
 
+def bloccato_in_memoria(username: str, margine: float = 0.0) -> bool:
+    """bloccato_da_poco risponderebbe senza leggere il database (anche tra `margine` secondi)?"""
+    return not username or time.monotonic() + margine < _BLOCCATI.get(username, (0.0, False))[0]
+
+
 def bloccato_da_poco(username: str) -> bool:
     """A ogni richiesta: l'account e' bloccato (anche a mano nel database, senza passare da Jack)? Si rilegge al
     massimo ogni 5 minuti per utente; se il database non risponde vale l'ultima risposta."""

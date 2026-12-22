@@ -18,7 +18,7 @@ router = APIRouter()
 
 async def _genera_e_salva_titolo(conv_id: str, history_per_titolo: list[dict]) -> str:
     titolo = await ai_router.genera_titolo(history_per_titolo)
-    storage.aggiorna_titolo_automatico(conv_id, titolo)
+    await asyncio.to_thread(storage.aggiorna_titolo_automatico, conv_id, titolo)  # due viaggi al database: non nel ciclo
     return titolo
 
 

@@ -20,3 +20,8 @@ Playwright (`NODE_PATH=$(npm root -g) node test_xxx.js`). Se cambi cartella, cor
 | test_stream.py, test_stream_ui.js, test_nuove_ui.js, test_esporta_ui.js | 8130+8131 | streaming, Stop, ripiego modelli, strumenti, suggerimenti, esporta |
 | test_strumenti.py | — | calcolatrice (anche tentativi di abuso), data/ora, meteo simulato |
 
+
+**Prova di carico** (`carico_utenti.py`, non fa parte di `esegui_tutti.py`): quante persone insieme regge Jack con un
+processo solo. Database finto con l'attesa di Supabase (30-80 ms a viaggio) e AI finta, porta 8771. Uso:
+`python tests/carico_utenti.py --utenti 50,150,300 --cpu 1` (prima vuota le variabili del `.env`). Con `--radice`
+prova un'altra copia di Jack, per confrontare prima e dopo una modifica.

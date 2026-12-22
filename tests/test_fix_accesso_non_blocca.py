@@ -392,10 +392,22 @@ def sessione_rotta(gettone):
 
 
 auth.read_session = sessione_rotta
+for cache in (auth.dispositivi._revocati, auth.dispositivi._chiuse, users._BLOCCATI):
+    cache.clear()  # memoria scaduta: il controllo in anticipo (in un thread) deve rileggere il database
 r = gira(chiedi(con, dentro("lena")))
 auth.read_session = vera_sessione
 ver(r.status_code == 200 and r.json() == {"utente": "lena"} and chiamate == [False, True],
     "se il controllo in anticipo fallisce, decide la rotta come prima", r.text[:100], chiamate)
+
+# Con il controllo gia' in memoria (quasi sempre) niente thread: prima ogni richiesta faceva la fila per uno degli 8
+# thread delle sessioni, anche senza niente da leggere (prova di carico del 21/12: con 300 persone, secondi di attesa).
+chiamate.clear()
+auth.read_session = sessione_rotta
+chiamate.append(None)  # cosi' sessione_rotta non solleva: qui si guarda solo DOVE viene chiamata
+r = gira(chiedi(con, dentro("lena")))
+auth.read_session = vera_sessione
+ver(r.status_code == 200 and r.json() == {"utente": "lena"} and chiamate == [None, True],
+    "controllo gia' in memoria: lo fa la rotta, senza passare da un thread", chiamate)
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
