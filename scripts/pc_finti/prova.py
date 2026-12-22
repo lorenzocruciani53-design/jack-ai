@@ -68,12 +68,21 @@ def breve(r):
     return {k: (v if len(str(v)) < 400 else str(v)[:400]) for k, v in r.items() if k != "img"}
 
 
+def programma():
+    """PowerShell con un altro nome: la finestra di prova non deve sembrare un terminale (Jack li' dentro non scrive, apposta)."""
+    import shutil
+    p = TMP / "finestradiprova.exe"
+    if not p.exists():
+        shutil.copy(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", p)
+    return p
+
+
 class Finestra:
     def __init__(self, titolo, x, y, colore):
         self.titolo, self.colore = titolo, tuple(int(colore[i:i + 2], 16) for i in (1, 3, 5))
         self.registro = TMP / f"{titolo.replace(' ', '_')}_{time.time_ns()}.txt"
         comando = ([sys.executable, str(QUI / "finestra_mac.py"), titolo, str(x), str(y), colore, str(self.registro)] if SU_MAC else
-                   ["powershell", "-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(QUI / "finestra.ps1"), titolo,
+                   [str(programma()), "-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(QUI / "finestra.ps1"), titolo,
                     colore, str(self.registro)])
         self.p = subprocess.Popen(comando, env={**os.environ, "FINESTRA_X": str(x), "FINESTRA_Y": str(y)}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         fine = time.time() + 40
@@ -179,6 +188,12 @@ def giro(f, dove, numero=None, chat="uno"):
         ver(c["ok"] and e and e[-1]["v"] > 0, f"{dove}: scorre l'elenco", (breve(c), e))
     r = J("testo", chat, cerca="Conta")
     m = re.search(r"\[(\d+),(\d+)\] Conta", r.get("testo", ""))
+    if not m:
+        import mss
+        with getattr(mss, "MSS", mss.mss)() as sc:
+            for i, q in enumerate(sc.monitors[1:]):
+                g = sc.grab(q); Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX").save(USCITA / f"non_letto_{i}_{foto_n[0]}.png")
+        print("     tutte le scritte:", J("testo", chat).get("testo"), flush=True)
     if ver(m, f"{dove}: legge le scritte", breve(r)):
         n = len(f.eventi("conta"))
         c = J("clicca", chat, x=int(m.group(1)), y=int(m.group(2)))
@@ -193,10 +208,9 @@ def due_chat(a, b, dove):
     def lavora(f, chat):
         for i in range(6):  # ogni scritta e' una richiesta sua, come in due chat vere: alla fine lascia il posto all'altra
             J("nuova", chat)
-            if not i:
-                r = J("finestre", chat, porta_davanti=f.titolo)
-                if not r["ok"]:
-                    guai.append((chat, breve(r)))
+            r = J("finestre", chat, porta_davanti=f.titolo)
+            if not r["ok"]:
+                guai.append((chat, breve(r)))
             for prova in range(3):
                 r = J("clicca_elemento", chat, nome="Nome")
                 r = J("scrivi_testo", chat, testo=f"{chat} {i}", sostituisci=True) if r["ok"] else r
@@ -290,7 +304,7 @@ def main():
             ver(p and c["ok"] and len(e) == 1 and centro_giusto(e[0]), "foto dello schermo 1 con davanti una finestra del 2: il clic va sull'1", (breve(c), e))
             r = J("guarda", schermo=3)
             ver(not r["ok"] and "2 schermi" in r["errore"], "schermo 3: dice che ce ne sono due", breve(r))
-            c2 = Finestra("Prova Cavallo", -450, 420, "#E07000")
+            c2 = Finestra("Prova Cavallo", -590, 420, "#E07000")
             giro(c2, "a cavallo dei due schermi")
             c2.chiudi()
             if not SU_MAC:
@@ -305,6 +319,7 @@ def main():
                 dopo = wintypes.POINT(); ctypes.windll.user32.GetCursorPos(ctypes.byref(dopo))
                 ver(u["ok"] and len(b.aspetta("conta", n + 1)) == n + 1 and (pos.x, pos.y) == (dopo.x, dopo.y),
                     "preme un pulsante sull'altro schermo senza muovere il mouse", (breve(l), breve(u)))
+                J("fine", "gamma")
             J("nuova"); J("finestre", porta_davanti="Prova Beta")
             r = J("guarda")
             p = b.dove(r["img"]) if r["ok"] else None

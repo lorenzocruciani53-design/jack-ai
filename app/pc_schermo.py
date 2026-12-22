@@ -479,8 +479,15 @@ def _scritte(img, geo: tuple, cerca: str = "", tutto: bool = False) -> list[tupl
             img = img.crop(tuple(round(v * f) for v in ritaglio))
             dx, dy = ritaglio[0], ritaglio[1]
     s, piano = _scala(sw), " ".join(cerca.lower().split())
-    return [(testo, round((dx + (x + w / 2) / f) / s), round((dy + (y + h / 2) / f) / s))
-            for testo, x, y, w, h in pc_testo.righe(img) if not piano or piano in testo.lower()]
+    voci: list = []
+    # Una parola piccola che il lettore salta a una misura di solito la vede a un'altra: chi la cerca non deve sentirsi dire
+    # che non c'e' (visto sul Windows di prova, 22/12/2026). Costa qualche decimo di secondo, solo quando non la trova.
+    for ingrandisci in (2.0, 3.0, 1.5) if piano else (2.0,):
+        voci = [(testo, round((dx + (x + w / 2) / f) / s), round((dy + (y + h / 2) / f) / s))
+                for testo, x, y, w, h in pc_testo.righe(img, ingrandisci) if not piano or piano in testo.lower()]
+        if voci:
+            break
+    return voci
 
 
 def _elenco_scritte(voci: list[tuple[str, int, int]]) -> str:
