@@ -46,6 +46,7 @@ ISTRUZIONI = """You translate the user interface of Jack, an AI assistant app (l
 You get a JSON object {{id: Italian text}}. Return ONLY a JSON object with the SAME ids and the translations.
 Rules:
 - Natural, short, friendly app language, as a native speaker would write it in a modern app. Informal "you"{tono}.
+- «voi», «siete», «avete», «vostro» speak to several people: the informal plural.
 - Keep placeholders like {{0}}, {{1}} exactly (you may move them where the grammar needs them).
 - Never translate: Jack, Jack Code, Jack Team, Plus, Pro, Max, Stripe, Google, WhatsApp, Alexa, PIN, email addresses, URLs,
   file names, keyboard keys (Ctrl, Maiusc -> Shift), code. «Gratis» with a capital letter is the name of the free plan: «Free».
@@ -60,7 +61,7 @@ Rules:
 TONO = dict(v.split(":") for v in (
     "ru:ты;uk:ти;bg:ти;fr:tu;de:du;es:tú;pt:você;ca:tu;ro:tu;nl:je;sv:du;no:du;da:du;pl:ty;cs:ty;sk:ty;hr:ti;sr:ti;sl:ti;lt:tu;lv:tu;"
     "et:sina;fi:sinä;hu:te;el:εσύ;tr:sen;he:אתה;ar:أنت;fa:شما;ur:آپ;hi:आप;mr:तुम्ही;gu:તમે;pa:ਤੁਸੀਂ;bn:আপনি;ta:நீங்கள்;te:మీరు;kn:ನೀವು;"
-    "ml:നിങ്ങൾ;th:คุณ;vi:bạn;id:kamu;ms:anda;zh:你").split(";"))
+    "ml:നിങ്ങൾ;th:คุณ;vi:bạn;id:kamu;ms:anda;zh:你;ja:です・ます;ko:해요・합니다;fil:ikaw;sw:wewe").split(";"))
 
 
 # Frasi corte che da sole ingannano (titoli in coppia, mezze frasi, etichette): a chi traduce arriva anche questa nota.
@@ -222,6 +223,16 @@ def parola_mista(codice: str, testo: str) -> str:
     return ""
 
 
+def segno_fuori_posto(testo: str) -> str:
+    """Una parola che comincia con un segno vocalico, o che lo ha due volte di fila: nelle scritture indiane, in arabo e
+    in thailandese non si puo' (22/12/2026: «Scrivici» in punjabi aveva perso la prima lettera)."""
+    for parola in re.findall(r"[^\s«»()\"'“”‘’.,:;!?/›]+", testo):
+        for prima, lettera in zip(" " + parola, parola):
+            if unicodedata.category(lettera) in ("Mc", "Mn") and ord(lettera) < 0xFE00 and prima in (" ", lettera):
+                return parola
+    return ""
+
+
 # Parole che dicono «questa e' una frase italiana» (non c'e' niente di loro in «Toque no microfone e fale», che resta cosi' ovunque).
 _ITALIANO = re.compile(r"(?i)\b(?:il|lo|gli|di|del|della|dei|che|non|è|sono|puoi|tuo|tua|tuoi|questo|questa|quando|cosa|anche|più|qui|ogni|nel|nella"
                        r"|per|con|una|un|da|ti|al|alla|sul|sulla)\b")
@@ -264,10 +275,47 @@ _JACK = {"fa": "جک", "ar": "جاك(?!ي)", "ur": "جیک", "he": "ג['׳’]י
          "bg": "Джак", "ru": "Джек", "uk": "Джек", "el": "Τζακ", "sr": "Džek", "lv": "Džek"}
 
 
+# Le parole che in quella lingua danno del Lei dove Jack da' del tu, o del tu dove da' del Lei. Il 22/12/2026 si mescolavano in
+# quasi cinquemila frasi. Qui solo pronomi, che non si confondono con altro, e solo dove l'italiano parla a una persona sola.
+_ALTRO_TONO = {c: re.compile(rf"(?i)(?<![\w\u0900-\u0dff\u200c])(?:{p})(?![\w\u0900-\u0dff\u200c])") for c, p in (v.split(":") for v in (
+    r"ru:вы|вас|вам|вами|ваш\w*;uk:ви|вас|вам|вами|ваш\w*;bg:вие|вас|ваш\w*;fr:vous|votre|vos;es:usted|ustedes;ca:vostè|vostès;ro:dumneavoastră|dvs;"
+    r"pl:państwo|państwa|panu;cs:vy|vás|vám|vámi|váš|vaš\w*;sk:vy|vás|vám|vami|váš|vaš\w*;hr:vi|vas|vam|vama|vaš\w*;sr:vi|vas|vam|vama|vaš\w*;"
+    r"sl:vi|vas|vam|vami|vaš\w*;lt:jūs|jums|jūsų|jumis;lv:jūs|jums|jūsu;et:teie|teid|teil|teile|teilt;fi:teidän|teille|teitä|teillä;hu:önt|önnek|önnel;"
+    "el:εσείς|εσάς|σας;tr:siz|sizi|size|sizin|sizinle;he:אתם|לכם|שלכם|אתכם;ar:أنتم|لكم|لديكم|يمكنكم;ms:kamu|awak;id:anda;fa:تو|خودت|برایت|بهت;"
+    "ur:تم|تمہارا|تمہاری|تمہارے|تمہیں;hi:तुम|तुम्हारा|तुम्हारी|तुम्हारे|तुम्हें|तू;mr:तू|तुझा|तुझी|तुझे|तुला;gu:તું|તારું|તારી|તારા|તને;pa:ਤੂੰ|ਤੇਰਾ|ਤੇਰੀ|ਤੇਰੇ|ਤੈਨੂੰ;"
+    "bn:তুমি|তোমার|তোমাকে;ta:நீ|உன்|உன்னை|உனக்கு;te:నువ్వు|నీ|నీకు|నిన్ను;kn:ನೀನು|ನಿನ್ನ|ನಿನಗೆ;ml:നീ|നിന്റെ|നിനക്ക്").split(";"))}
+_ALTRO_TONO |= {"zh": re.compile("您"), "ja": re.compile("君|お前"), "de": re.compile(r"(?<=[a-zäöüß,] )(?:Sie|Ihnen|Ihr(?:e[nmrs]?)?)(?!\w)")}
+_A_UNO = re.compile(r"(?i)(?<!\w)(?:tu|te|ti|tuo|tua|tuoi|tue|puoi|vuoi|hai|sei)(?!\w)")
+_AD_ALTRI = re.compile(r"(?i)(?<!\w)(?:voi|vi|vostr[oaie]|siete|fate|le mando|\w{3,}(?:ate|ete|ite)|\w+(?:ammi|immi|ami|imi))(?!\w)")  # piu' persone, un cliente, o un comando a Jack
+_TRA_VIRGOLETTE = re.compile("«[^«»]*»|“[^“”]*”|„[^„“”]*[“”]|\"[^\"]*\"|「[^」]*」")
+
+
+def altro_tono(codice: str, testo: str, originale: str) -> str:
+    """La parola che da' del Lei a chi in quella lingua si da' del tu (o il contrario): "" se il tono e' quello di TONO."""
+    if codice not in _ALTRO_TONO or not _A_UNO.search(originale) or _AD_ALTRI.search(originale):
+        return ""
+    trovata = _ALTRO_TONO[codice].search(_TRA_VIRGOLETTE.sub("«»", testo))
+    return trovata[0] if trovata else ""
+
+
+# Un numero da 10 in su. Le ore no: «alle 20» in swahili e in thailandese si conta in un altro modo.
+_NUMERO = re.compile(r"(?<![\w.,:/{])(?<![Aa]lle )(?<![Dd]alle )\d{2,4}(?![\w}]|[.,:/]\d)")
+
+
+def numero_perso(testo: str, originale: str) -> str:
+    """Un numero dell'originale che nella traduzione non c'e' piu', con qualunque cifra sia scritto (22/12/2026: in 17 lingue
+    la prova del Team era diventata di 7 giorni invece di 14, e in lettone il 2026 era il 2022)."""
+    cifre = "".join(str(unicodedata.decimal(x)) if x.isdecimal() else x for x in testo)
+    for n in _NUMERO.findall(originale):
+        if not re.search(r"(?<!\d)" + (n if len(n) < 4 else rf"{n[0]}[\s.,’']?{n[1:]}") + r"(?!\d)", cifre):
+            return n
+    return ""
+
+
 def sbagliata(codice: str, testo: str, originale: str) -> str:
     """Perche' una traduzione non va bene ("" = va bene): rimasta in italiano, lettere di un altro alfabeto o della lingua
-    sorella, una parola a meta' tra due alfabeti, un prezzo in euro diventato un'altra moneta (22/12/2026: «da 49 €»
-    era «fra 49 kr» in norvegese) o rimasto senza il suo «da»."""
+    sorella, una parola a meta' tra due alfabeti o con un segno fuori posto, un prezzo in euro diventato un'altra moneta (22/12/2026: «da 49 €»
+    era «fra 49 kr» in norvegese) o rimasto senza il suo «da», un numero cambiato, o il Lei dove Jack da' del tu."""
     if rimasta_in_italiano(codice, testo, originale):
         return "e' rimasta in italiano, o scritta con le lettere latine"
     if strane := lettere_estranee(codice, testo, originale):
@@ -276,16 +324,22 @@ def sbagliata(codice: str, testo: str, originale: str) -> str:
         return f"lettere di un'altra lingua: {''.join(sorted(altre))}"
     if mista := parola_mista(codice, testo):
         return f"una parola con due alfabeti: {mista}"
+    if storta := segno_fuori_posto(testo):
+        return f"un segno fuori posto: {storta}"
     if "€" in originale and not _EURO.search(testo):
         return "un prezzo in euro senza euro"
     if _PREZZO_MINIMO.search(originale) and codice in _DA and not re.search(rf"(?i)(?<![a-zà-ž])(?:{_DA[codice]})", testo):
         return "«da 49 €» e' diventato un prezzo fisso"
+    if perso := numero_perso(testo, originale):
+        return f"manca il numero {perso}"
     if "Jack" in originale and codice in _JACK and re.search(rf"(?<![\w\u0900-\u0dff])[ושמלבהכوبلف]?(?:{_JACK[codice]})", testo):
         return "il nome «Jack» scritto con altre lettere"
     if "Jack Team" in originale and "Jack Team" not in testo:
         return "«Jack Team» e' il nome del prodotto: non si traduce"
     if len(originale) >= 80 and len(testo) < .4 * len(originale) and codice not in ("zh", "ja", "ko"):
         return "tagliata a meta'"
+    if altro := altro_tono(codice, testo, originale):
+        return f"il tono e' un altro: «{altro}»"
     return ""
 
 

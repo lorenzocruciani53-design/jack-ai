@@ -75,6 +75,11 @@ if (RADICE / "scripts" / "traduci_lingue.py").exists():
         "le frasi finite nella lingua sorella (persiano in urdu, ucraino in russo) si riconoscono")
     ver(traduci_lingue.sbagliata("el", "Μεγάλα δεltία", "x") and traduci_lingue.sbagliata("bn", "কমpiউটার", "x") and not traduci_lingue.sbagliata("ar", "أجهزة Mac وiPad", "x")
         and not traduci_lingue.sbagliata("ja", "Jackはwebで調べます", "x") and not traduci_lingue.sbagliata("el", "Ο Jack στο iPhone", "x"), "e anche le parole con due alfabeti dentro")
+    ver(traduci_lingue.sbagliata("pa", "ਾਨੂੰ ਲਿਖੋ", "Scrivici") and traduci_lingue.sbagliata("bn", "কোোটেশন", "Preventivo") and not traduci_lingue.sbagliata("pa", "ਸਾਨੂੰ ਲਿਖੋ", "Scrivici")
+        and not traduci_lingue.sbagliata("ml", "{0}-ാമത്തെ ⚠️", "{0}° ⚠️"), "una parola indiana non comincia con un segno vocalico e non lo ha doppio (22/12/2026: 13 frasi)")
+    ver(traduci_lingue.sbagliata("de", "7 Tage gratis ohne Karte.", "14 giorni gratis senza carta.") and traduci_lingue.sbagliata("lv", "2022. gada 22. decembris", "22 dicembre 2026")
+        and not traduci_lingue.sbagliata("bn", "কার্ড ছাড়াই ১৪ দিন ফ্রি।", "14 giorni gratis senza carta.") and not traduci_lingue.sbagliata("fr", "5\u202f000 caractères au maximum.", "Al massimo 5000 caratteri.")
+        and not traduci_lingue.sbagliata("sw", "Tunafungua saa 2 usiku.", "Apriamo alle 20."), "un numero cambiato si riconosce, anche con altre cifre; le ore no (22/12/2026: 22 frasi)")
     frase = "Le tue chat le vedi solo tu, e non le vendiamo."
     ver(traduci_lingue.sbagliata("he", frase, frase) and traduci_lingue.sbagliata("fr", frase, frase) and not traduci_lingue.sbagliata("es", "Chat con Jack", "Chat con Jack")
         and not traduci_lingue.sbagliata("ru", "Toque no microfone e fale", "Toque no microfone e fale") and not traduci_lingue.sbagliata("he", "Jack Team", "Jack Team"),
@@ -96,6 +101,11 @@ if (RADICE / "scripts" / "traduci_lingue.py").exists():
     ver("The free plan «Gratis» is called «Free»." in traduci_lingue._note({"0": "Torna a Gratis"}, {"Gratis": "Free"})["0"], "e come si chiama li' il piano gratuito")
     ver(traduci_lingue.TONO.keys() <= traduci_lingue.LINGUE.keys() and "«ты», in every sentence" in traduci_lingue.ISTRUZIONI.format(lingua="Russian", tono=": «ты», in every sentence"),
         "chi traduce sa se in quella lingua Jack da' del tu o del Lei")
+    ver(traduci_lingue.sbagliata("fr", "Vos conversations restent les vôtres.", "Le tue chat restano tue.") and traduci_lingue.sbagliata("fa", "تو تصمیم می‌گیری", "Decidi tu")
+        and traduci_lingue.sbagliata("de", "Das können Sie ändern.", "Puoi cambiarlo.") and not traduci_lingue.sbagliata("de", "Sie bleiben in deinem Konto.", "Restano nel tuo account.")
+        and not traduci_lingue.sbagliata("fr", "Vous êtes plusieurs ? Votre Team est prêt.", "Siete in tanti? Il vostro Team è pronto, e lo vedi tu.")
+        and not traduci_lingue.sbagliata("fr", "Écris « je vous envoie le devis » et Jack le prépare.", "Scrivi «le mando il preventivo» e Jack lo prepara per te."),
+        "il Lei dove Jack da' del tu (o il contrario) si riconosce, il «voi» e le frasi tra virgolette no")
     CONSENSI = [f for f in DIZIONARIO if f.endswith(" i «Termini» e l'«Informativa privacy».")]
     ver(len(CONSENSI) == 2, "ingresso: le due frasi sui termini stanno nell'elenco intere, coi link tra «»", CONSENSI)
     strane, latine, citati, piano, spezzate, slogan, ore = {}, {}, {}, {}, [], [], []
@@ -125,7 +135,7 @@ if (RADICE / "scripts" / "traduci_lingue.py").exists():
     ver(not ore, "«Stasera» e «Stanotte» accanto all'orologio non sono la stessa parola", ore)
     ver(len(piano) == 49 and all(len(v) == 1 for v in piano.values()), "il piano gratuito si chiama in un modo solo in ogni lingua", {c: v for c, v in piano.items() if len(v) > 1})
     ver(not citati, "nessun pulsante di Windows o del telefono e' rimasto in italiano dentro un'istruzione tradotta", citati)
-    ver(not strane, "nessuna traduzione in un altro alfabeto, con un'altra moneta, tagliata o con «Jack» scritto diverso", {c: (len(f), f[:3]) for c, f in strane.items()})
+    ver(not strane, "nessuna traduzione in un altro alfabeto, con un'altra moneta, tagliata, con «Jack» scritto diverso o con l'altro tono", {c: (len(f), f[:3]) for c, f in strane.items()})
     # Le frasi corte senza una lettera di casa: i nomi («WhatsApp», «Jack Code») restano cosi' in tante lingue, le altre no.
     corte = [c for lingue in latine.values() if len(lingue) <= 10 for c in lingue]
     troppe = {c: corte.count(c) for c in set(corte) if corte.count(c) > 25}

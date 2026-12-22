@@ -5,13 +5,15 @@ poteva piu' entrare ne' riprovare) ma account, chat e file ancora nel database, 
 - i passi non riusciti restano scritti e ripartono da soli, col giro di ogni ora, finche' non resta niente;
 - le prove dei pagamenti (da tenere 10 anni) non si perdono: finche' non sono al sicuro l'account non si cancella;
 - se il database non risponde proprio all'inizio l'account resta com'era e l'app dice di riprovare;
-- dopo un giorno senza riuscirci parte un avviso all'assistenza, una volta sola."""
+- dopo un giorno senza riuscirci parte un avviso all'assistenza, una volta sola.
+Dal 22/12/2026 anche: la parola da scrivere vale nella lingua della pagina (prima solo «ELIMINA»: in francese la pagina
+chiedeva «SUPPRIMER» e il server lo rifiutava)."""
 import os, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="",
                   SITE_URL="", BREVO_API_KEY="", RESEND_API_KEY="", SMTP_HOST="", STRIPE_SECRET_KEY="", SUPPORTO_EMAIL="",
                   R2_ACCESS_KEY_ID="", R2_SECRET_ACCESS_KEY="", GOOGLE_CLIENT_ID="", APPLE_CLIENT_ID="", OPENROUTER_API_KEY="x")
-import asyncio, time, warnings
+import asyncio, json, re, time, warnings
 warnings.filterwarnings("ignore")
 from fastapi.testclient import TestClient
 from app import ai_router, backup, config, dispositivi, email_sender, main, memoria, pagamenti, preferenze, promemoria, rotte_account, storage, users
@@ -259,6 +261,26 @@ ver(asyncio.run(rotte_account.riprendi_eliminazioni()) == 1 and resta("dora") ==
     "quando il database torna l'eliminazione si finisce e l'elenco resta vuoto", da_finire())
 email_sender.servizio_configurato, email_sender.invia_avviso = vero_servizio, vero_avviso
 config.SUPPORTO_EMAIL = ""
+
+# ---------------------------------------------------------------- 7. la parola da scrivere, in ogni lingua
+CHIEDE = ("Scrivi ELIMINA per confermare", "Scrivi ELIMINA per confermare.",
+          "Ti chiedo la password, di scrivere ELIMINA e un codice per email. Se vuoi una copia, scarica prima i tuoi dati.")
+storte, lingue = {}, sorted((pathlib.Path(__file__).resolve().parents[1] / "static" / "lingue").glob("*.js"))
+for f in lingue:
+    t = f.read_text(encoding="utf-8")
+    tradotte = json.loads(t[t.index("{"): t.rindex("}") + 1])
+    chieste = [{p for p in re.findall(r"[^\W\d_]+", tradotte[frase]) if rotte_account._parola_elimina(p)} for frase in CHIEDE]
+    if len(set.intersection(*chieste)) != 1:
+        storte[f.stem] = chieste
+ver(len(lingue) >= 49 and not storte, "in ogni lingua la pagina chiede una parola sola, sempre la stessa, e il server la accetta", storte)
+ver(all(rotte_account._parola_elimina(p) for p in ("elimina", " ELIMINA ", "«Supprimer»", "sil", "SİL", "διαγραφή", "sterge", "XOA", "удалить"))
+    and not any(rotte_account._parola_elimina(p) for p in ("", None, "ok", "ELIMINA TUTTO", "NON ELIMINARE", 0, ["ELIMINA", "x"])),
+    "vale anche minuscola, senza accenti o tra virgolette, e nient'altro")
+r = c.post("/registrati", data={"accetto": "1", "email": "lia@prova.it", "password": "segreta123"})
+r = c.post("/api/elimina-account", json={"password": "segreta123", "conferma": "ANNULLA"})
+ver(r.status_code == 400 and "ELIMINA" in r.json().get("error", "") and users.ottieni_utente("lia"), "con un'altra parola non si elimina niente", r.status_code, r.text[:200])
+r = c.post("/api/elimina-account", json={"password": "segreta123", "conferma": "SUPPRIMER"})
+ver(r.status_code == 200 and not users.ottieni_utente("lia"), "chi usa Jack in francese scrive «SUPPRIMER» e l'account va via", r.status_code, r.text[:200])
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
