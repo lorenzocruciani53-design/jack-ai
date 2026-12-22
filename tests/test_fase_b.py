@@ -54,7 +54,15 @@ async def run():
         # un modello che prova comunque a usarli viene fermato
         cattura["chiama_tool"] = ("cerca_nelle_conversazioni_passate", {"query": "meteo"})
         await c.post("/api/chat", data={"message": "che tempo fa?"})
-        ok("disattivata" in (cattura["tool_result"] or ""), "uno strumento spento non si esegue lo stesso")
+        ok("spenta nelle impostazioni" in (cattura["tool_result"] or ""), "uno strumento spento non si esegue lo stesso")
+        from app import ragionamento
+        ok(ragionamento.fallito("cerca_nelle_conversazioni_passate", cattura["tool_result"]),
+           "e conta come non fatto (Jack non puo' dire di averlo fatto)")
+        stato_finto = {"prefs": {}}
+        for nome in (sorted(ai_router._NOMI_PC_TUTTI)[0], sorted(ai_router.connettori_strumenti.NOMI)[0], "squadra_avvia",
+                     "genera_video", "strumento_inventato"):
+            ok(ragionamento.fallito(nome, ai_router._strumento_mancante(nome, stato_finto)),
+               f"strumento che qui non c'e' ({nome}): conta come non fatto")
         cattura["chiama_tool"] = None
         # stile e memoria nel prompt
         from app import ai_router as _ar; memoria.salva_fatto(_ar._chiave_memoria("lorenzo"), "ama il rosso")

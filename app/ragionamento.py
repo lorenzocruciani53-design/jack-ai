@@ -346,7 +346,11 @@ _RE_FALLITO = re.compile(
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
     r"FERMATO|BLOCCATO|NON CLICCATO|NON MANDATO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
-    r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto)", re.IGNORECASE)
+    r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
+    # Le frasi di ai_router._strumento_mancante (strumento spento o che qui non c'e'): dal 21/12 non dicevano piu'
+    # «disattivata» e contavano come riuscite.
+    r"Questa funzione (?:e'|è) spenta|Questa funzione adesso non|Questo strumento c'(?:e'|è) solo|"
+    r"Questo strumento non c'(?:e'|è)|L'utente non ha collegato|La squadra qui non c'(?:e'|è))", re.IGNORECASE)
 _RE_FALLITO_DENTRO = re.compile(r"\b(traceback|exception|timed out|http (?:4|5)\d\d|status(?: code)? (?:4|5)\d\d|"
                                 r"non valid[oa]|non riuscit[oa]|fallit[oa]|non disponibile)\b", re.IGNORECASE)
 # Strumenti che «elencano»: «nessun promemoria» e' una risposta, non un problema da risolvere.
