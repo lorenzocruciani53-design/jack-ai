@@ -3421,7 +3421,10 @@ async def chat_completion(
     prompt_memoria = ((await asyncio.to_thread(_prompt_memoria, _chiave_memoria(username), conv_protetta)) + PROPONI_MEMORIA
                       if prefs["memoria"] else "")
     prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
-    prompt_memoria += formato.istruzioni(vocale)  # lo stesso formato con ogni modello AI (formato.py)
+    # Lo stesso formato con ogni modello AI (formato.py). I pulsanti (suggerimento, scelta, quiz) solo nelle chat vere:
+    # nei lavori in sottofondo, nei compiti a orario e tra le mani della squadra nessuno li disegna.
+    in_chat = crediti.TIPO.get() in ("chat", "code") and not _IN_LAVORO.get() and not _MANO.get()
+    prompt_memoria += formato.istruzioni(vocale, pulsanti=in_chat)
     if prefs.get("cerca_chat", True):
         chiave_utente = _chiave_memoria(username)
         simili = []

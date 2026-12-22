@@ -1006,7 +1006,9 @@ async function esportaConversazione(conv) {
   const righe = [`# ${titolo}`, "", traduciFrase(`_Esportata da Jack il ${new Date().toLocaleDateString(window.LOCALE_APP || "it-IT")}_`), ""];
   const io = traduciFrase("## Tu");
   for (const m of dati.messages) {
-    righe.push(m.role === "user" ? io : "## Jack", "", (m.content || "").trim(), "");
+    // Quiz e scelte come testo da leggere, non coi simboli dei pulsanti (interattivi.js).
+    const testo = m.role !== "user" && window.testoSenzaBlocchiJack ? window.testoSenzaBlocchiJack(m.content || "") : m.content || "";
+    righe.push(m.role === "user" ? io : "## Jack", "", testo.trim(), "");
   }
   const blob = new Blob([righe.join("\n")], { type: "text/markdown;charset=utf-8" });
   const a = document.createElement("a");

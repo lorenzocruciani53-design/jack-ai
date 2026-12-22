@@ -536,7 +536,8 @@ function codaPulita(pezzo) {
   const righe = pezzo.split("\n");
   const ultima = righe[righe.length - 1];
   if (/^\s*(#{1,6}|[-*+]|\d+[.)]|>|\x60{1,3}[\w+#.-]*|\|)?\s*$/.test(ultima) && righe.length > 1) righe.pop();
-  else if (/^\s*(#{1,6}|[-*+]|\d+[.)]|>)\s*$/.test(ultima)) righe.pop();
+  // (anche la riga ``` da sola: finche' non si sa se e' codice o un quiz, non compare niente)
+  else if (/^\s*(#{1,6}|[-*+]|\d+[.)]|>|\x60{1,3}[\w+#.-]*)\s*$/.test(ultima)) righe.pop();
   // Tabella appena iniziata: si mostra quando arriva la riga di separazione.
   const inizioTab = righe.findIndex((r, i) => r.trim().startsWith("|") && !righe.slice(i + 1).some((x) => /^\s*\|?\s*:?-{2,}/.test(x)));
   if (inizioTab >= 0 && righe.slice(inizioTab).every((r) => r.trim().startsWith("|") || !r.trim())) righe.length = inizioTab;
@@ -627,7 +628,16 @@ function disegnaTestoInArrivo(vista) {
     coda = testo.slice(vista.fine);
     aperto = codiceAperto(coda);
   }
-  if (aperto) {
+  if (aperto && window.tipoBloccoJack?.(aperto.lingua)) {
+    // Un quiz, una scelta o un suggerimento che sta arrivando (interattivi.js): niente codice a meta', compare intero
+    // quando il blocco si chiude.
+    const chiave = `${vista.fine}:${aperto.inizio}:pulsanti`;
+    if (vista.codice?.chiave !== chiave) {
+      const attesa = window.segnapostoBloccoJack(aperto.lingua);
+      vista.codaEl.replaceChildren(window.renderizzaMarkdown(codaPulita(coda.slice(0, aperto.inizio))), ...(attesa ? [attesa] : []));
+      vista.codice = { chiave };
+    }
+  } else if (aperto) {
     // Un blocco di codice ancora aperto: invece di riformattarlo tutto a ogni pezzo (con codice
     // lungo la chat scattava e saltava) si aggiunge solo il testo nuovo, senza colori; i colori
     // arrivano una volta sola quando il blocco si chiude.

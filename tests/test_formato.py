@@ -20,11 +20,19 @@ chk("a voce: niente regole di formato (li' valgono quelle della telefonata)", fo
 for parola in ("## ", "- ", "```", "---"):
     chk(f"le regole parlano di {parola.strip()!r}", parola in scritte)
 chk("regole corte (non appesantiscono ogni domanda)", len(scritte) < 1400, len(scritte))
+# Suggerimento, scelta e quiz (22/12): pulsanti sotto la risposta, solo dove l'app li disegna.
+pulsanti = formato.istruzioni(False, pulsanti=True)
+chk("chat vera: regole di formato + pulsanti", pulsanti.startswith(scritte) and "PULSANTI SOTTO LA RISPOSTA" in pulsanti)
+chk("senza pulsanti: nessun blocco speciale", "```quiz" not in scritte and "```scelta" not in scritte)
+chk("a voce niente pulsanti", formato.istruzioni(True, pulsanti=True) == "")
+chk("regole con i pulsanti ancora corte", len(pulsanti) < 2700, len(pulsanti))
 NOMI_AI = ("claude", "gemini", "gpt", "grok", "llama", "mistral", "deepseek", "qwen", "openai", "anthropic")
-chk("nessun nome di AI nelle regole", not any(n in scritte.lower() for n in NOMI_AI))
+chk("nessun nome di AI nelle regole", not any(n in pulsanti.lower() for n in NOMI_AI))
 
 router = leggi("app/ai_router.py")
-chk("ai_router aggiunge le regole al prompt", "formato.istruzioni(vocale)" in router)
+chk("ai_router aggiunge le regole al prompt", "formato.istruzioni(vocale, pulsanti=in_chat)" in router)
+chk("pulsanti solo nelle chat vere (non nei lavori, nei compiti, tra le mani della squadra)",
+    re.search(r'in_chat = crediti\.TIPO\.get\(\) in \("chat", "code"\) and not _IN_LAVORO\.get\(\) and not _MANO\.get\(\)', router))
 chk("ai_router importa formato", re.search(r"^from \. import .*\bformato\b", router, re.M))
 
 md = leggi("static/markdown.js")
@@ -34,6 +42,18 @@ invio = leggi("static/chat-invio.js")
 chk("la risposta in arrivo passa da normalizzaFormato (a pezzi, col memo)", "normalizzaFormato(grezzo, vista.memoFormato" in invio)
 chk("la risposta in arrivo esce a flusso (e finisce prima di diventare definitiva)",
     "vista.mostrato" in invio and "function finisciDiScrivere" in invio and "finisciDiScrivere(h.vista)" in leggi("static/diretta.js"))
+
+# I blocchi che il prompt chiede sono quelli che il telefono e il PC sanno disegnare
+inter = leggi("static/interattivi.js")
+for blocco in re.findall(r"```([a-z]+)", formato.INTERATTIVI):
+    chk(f"interattivi.js conosce il blocco {blocco!r}", re.search(rf"\b{blocco}: \"", inter))
+chk("markdown.js disegna i pulsanti", "window.bloccoJack(" in md)
+chk("a voce e nelle notifiche niente simboli dei blocchi", "testoSenzaBlocchiJack(testo, true)" in md)
+chk("mentre arriva, un quiz non si vede come codice", "window.tipoBloccoJack?.(aperto.lingua)" in invio)
+chk("la risposta porta con se' il suggerimento", "dataset.suggerimento" in leggi("static/chat-messaggi.js"))
+chk("niente HTML preso dalla risposta", "innerHTML = FRECCIA" in inter and inter.count("innerHTML") == 1)
+for pagina in ("static/chat.html", "static/condiviso.html"):
+    chk(f"{pagina} carica interattivi.js", "/static/interattivi.js" in leggi(pagina))
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

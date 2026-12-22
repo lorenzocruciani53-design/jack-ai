@@ -107,6 +107,8 @@
     if (ultimo < testo.length) genitore.appendChild(document.createTextNode(testo.slice(ultimo)));
   }
 
+  window.markdownInLinea = inline; // grassetti e corsivi dentro quiz e scelte (interattivi.js)
+
   function copiaTesto(testo) {
     if (navigator.clipboard && window.isSecureContext) {
       return navigator.clipboard.writeText(testo).catch(() => copiaDiRiserva(testo));
@@ -304,6 +306,12 @@
         i++;
         while (i < righe.length && !/^```\s*$/.test(righe[i].trim())) codice.push(righe[i++]);
         i++; // salta la chiusura (se manca, il blocco finisce col testo)
+        // Suggerimento, scelta e quiz: pulsanti da toccare invece di codice (interattivi.js).
+        if (window.tipoBloccoJack?.(fence[1])) {
+          const blocco = window.bloccoJack(fence[1], codice.join("\n"));
+          if (blocco) frammento.appendChild(blocco);
+          continue;
+        }
         frammento.appendChild(bloccoCodice(fence[1], codice.join("\n")));
         continue;
       }
@@ -484,7 +492,7 @@
 
   // Versione "da leggere ad alta voce": toglie i simboli della formattazione.
   window.markdownInTesto = function (testo) {
-    return testo
+    return (window.testoSenzaBlocchiJack ? window.testoSenzaBlocchiJack(testo, true) : testo)
       .replace(/```[\s\S]*?```/g, " (blocco di codice) ")
       .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")

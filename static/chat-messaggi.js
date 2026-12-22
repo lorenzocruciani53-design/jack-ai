@@ -720,21 +720,26 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricev
   const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
   if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
   aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
+  // La prossima domanda proposta da Jack (interattivi.js la mostra nella casella finche' e' l'ultima risposta), e il
+  // testo da copiare senza i blocchi dei pulsanti.
+  const proposta = ruolo === "assistant" && !interrotta && window.suggerimentoDi ? window.suggerimentoDi(testoMostrato) : "";
+  if (proposta) riga.dataset.suggerimento = proposta;
+  const daCopiare = ruolo === "assistant" && window.testoSenzaBlocchiJack ? window.testoSenzaBlocchiJack(testoMostrato) : testoMostrato;
   if (ruolo === "assistant" && Array.isArray(ricevute) && ricevute.length) div.appendChild(creaBloccoRicevute(ricevute));
   if (ruolo === "assistant" && testoMostrato.trim()) {
     const azioni = document.createElement("div");
     azioni.className = "azioni-risposta";
     const copia = creaPulsanteAzione(IC.copia, "Copia", async () => {
-      await window.copiaNegliAppunti(testoMostrato);
+      await window.copiaNegliAppunti(daCopiare);
       segnaCopiato(copia);
     });
     copia.classList.add("btn-copia-risposta");
     azioni.appendChild(copia);
-    azioni.appendChild(creaPulsanteAzione(IC.seleziona, "Seleziona testo", () => apriSelezioneTesto(testoMostrato)));
+    azioni.appendChild(creaPulsanteAzione(IC.seleziona, "Seleziona testo", () => apriSelezioneTesto(daCopiare)));
     // Risposta lunga (un documento, una lettera, un tema): si apre nella lavagna per lavorarci (static/lavagna.js).
-    if (testoMostrato.length >= 600 && !testoMostrato.includes("](/media/")) {
+    if (daCopiare.length >= 600 && !daCopiare.includes("](/media/")) {
       azioni.appendChild(creaPulsanteAzione(IC_LAVAGNA, "Apri nella lavagna",
-        () => window.apriLavagna?.({ testo: testoMostrato.replace(MARCATORE_INTERROTTA, "").trim() })));
+        () => window.apriLavagna?.({ testo: daCopiare.replace(MARCATORE_INTERROTTA, "").trim() })));
     }
     const altaVoce = creaPulsanteAzione(IC.voce, "Leggi ad alta voce", (e) => parlaTesto(testoMostrato, e.currentTarget));
     azioni.appendChild(altaVoce);
