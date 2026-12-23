@@ -1516,6 +1516,7 @@ def trascina(a: dict) -> str:
     reali = [pc_schermo._punto_jack(p[0], p[1]) for p in punti[:400]]
     pg = pc_schermo._pg()
     pc_schermo._porta(lambda _dati: reali[0], 0.3, punto=reali[0])
+    pc_schermo.riscontro.prima()
     pg.PAUSE = 0
     pg.mouseDown(*reali[0], button=pc_schermo._bottone(a.get("tasto")))
     try:

@@ -267,7 +267,8 @@ def note_whatsapp(dati: dict, scelti: list[dict]) -> list[str]:
 def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     """L'elenco numerato da dare a Jack (e i numeri da usare con pc_clicca_elemento).
     «dopo» = l'elenco che arriva da solo dopo un'azione: piu' corto."""
-    from . import posto
+    from . import posto, riscontro
+    riscontro.visto(dati)
     posto.letto(dati)  # da adesso la finestra di questa chat e' questa, com'e' adesso
     scelti, ultimi = _scegli(dati, filtro), _elenco()
     massimo = MASSIMO_DOPO if dopo else MASSIMO
@@ -308,7 +309,8 @@ def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
         testo = "\n\n" + formatta(dati, dopo=True)
     except Exception:  # noqa: BLE001
         if dati is None:
-            from . import posto
+            from . import posto, riscontro
+            riscontro.visto(None)
             posto.illeggibile()
         from . import pc_schermo
         scritte = pc_schermo.al_posto_dell_elenco()

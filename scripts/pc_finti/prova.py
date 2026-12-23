@@ -201,6 +201,42 @@ def giro(f, dove, numero=None, chat="uno"):
     J("fine", chat)
 
 
+def riscontro(f):
+    """Il controllo dopo ogni gesto, prima nella finestra di prova e poi in programmi per cui Jack non ha niente di apposta."""
+    J("nuova"); J("finestre", porta_davanti=f.titolo)
+    p = f.dove(J("guarda")["img"])
+    J("clicca", x=round(p[0]), y=round(p[1]))
+    r = J("clicca", x=round(p[0]), y=round(p[1]))  # il riquadro colorato non fa niente quando lo si clicca
+    ver(r["ok"] and (r.get("riscontro") or {}).get("a_vuoto"), "clic dove non succede niente: lo dice", breve(r))
+    r = J("clicca_elemento", nome="Nome"); r = J("scrivi_testo", testo="Verdolini", sostituisci=True, mi_aspetto="verdolini")
+    ver(r["ok"] and r["riscontro"]["effetto"] == "cambiato" and r["riscontro"]["atteso"] is True, "scrive, e vede quello che si aspettava", breve(r))
+    r = J("scrivi_testo", testo="Bianchi", sostituisci=True, mi_aspetto="Fattura salvata")
+    ver(r["ok"] and r["riscontro"]["atteso"] is False, "quello che si aspettava non c'e': lo dice", breve(r))
+    J("fine")
+    if SU_MAC:
+        return
+    for cosa in ("charmap", "write", "msinfo32", "regedit", "perfmon", "dfrgui"):  # programmi veri, mai visti
+        J("nuova")
+        r = J("apri", cosa=cosa)
+        if not r["ok"] or "Adesso" not in r["testo"]:
+            print("     salto", cosa, breve(r), flush=True); continue
+        m = re.search(r"finestra «(.+?)»", r["testo"])
+        g = J("premi_tasti", tasti="alt")
+        voci = re.findall(r"(\d+)\. (?:voce di menu|casella|scheda|menu a tendina): ([^\n(\[]+)", g.get("testo", "") if g["ok"] else r["testo"])
+        print("    ", cosa, "->", m and m.group(1), "| da toccare:", voci[:6], flush=True)
+        J("premi_tasti", tasti="esc")
+        if voci:
+            J("elementi")
+            c = J("clicca_elemento", numero=int(voci[0][0]), nome=voci[0][1].strip())
+            print("     clic:", breve(c), flush=True)
+            ver(not c["ok"] or c["riscontro"]["effetto"] == "cambiato", f"{cosa}: il clic su «{voci[0][1].strip()}» si vede", breve(c))
+            J("premi_tasti", tasti="esc")
+        for _ in range(2):
+            v = J("premi_tasti", tasti="f24")  # un tasto che nessun programma usa
+        ver(not v["ok"] or v["riscontro"].get("effetto") != "cambiato" or cosa == "perfmon", f"{cosa}: un tasto che non fa niente non passa per riuscito", breve(v))
+        J("chiudi", cosa=(m.group(1) if m else cosa), senza_salvare=True); J("fine")
+
+
 def due_chat(a, b, dove):
     """Due chat insieme: ognuna scrive nella sua finestra, sei volte, e nessuna sbaglia."""
     guai = []
@@ -276,6 +312,8 @@ def main():
     if QUALE in ("", "uno") and (SU_MAC or solo_uno):
         parte("Un solo schermo")
         giro(a, "schermo unico")
+        parte("Ha funzionato? Il controllo dopo ogni gesto")
+        riscontro(a)
 
     s2 = Secondo()
     primo = next(s for s in schermi() if s[:2] == (0, 0))

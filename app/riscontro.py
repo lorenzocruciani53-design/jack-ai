@@ -1,0 +1,250 @@
+"""Ha funzionato? Il controllo dopo ogni gesto sullo schermo, uguale per qualunque programma (23/12/2026).
+
+Prima toccava all'AI accorgersi che un clic era andato a vuoto: confrontava a memoria due elenchi di pulsanti, e quella piccola
+non se ne accorgeva quasi mai. Adesso lo guarda il codice, qui sul PC e senza chiamare nessuna AI:
+- subito prima del gesto fotografa la finestra e tiene l'ultimo elenco letto (prima);
+- dopo, confronta: niente di diverso, oppure che cosa e' comparso, sparito o cambiato (dopo);
+- se Jack ha detto che cosa si aspetta di vedere («mi_aspetto»), lo cerca nei pulsanti, nei campi e nelle scritte.
+Se non e' cambiato niente propone la strada successiva, che dipende dal gesto appena fatto.
+
+«Niente» si dice solo quando e' sicuro: stessa finestra, stesso elenco e stessa immagine. Nel dubbio si tace.
+Le funzioni che parlano col computer (_scatta) sono separate, cosi' le prove le sostituiscono.
+"""
+from __future__ import annotations
+
+import re
+import time
+import unicodedata
+from collections import Counter, OrderedDict
+
+from . import insieme
+
+GESTI = ("clicca", "clicca_elemento", "scrivi_testo", "premi_tasti", "scorri", "trascina")
+LARGO = 640          # la finestra si confronta rimpicciolita cosi': una casella spuntata si vede ancora
+DIVERSO = 14         # quanto deve cambiare un punto (su 255) per contare
+PUNTI = 2            # punti cambiati che bastano: meglio non accorgersi di un «niente» che dirlo per sbaglio
+MASSIMO_VOCI = 5
+ATTESA_ATTESO = 1.5  # secondi in piu' per cio' che Jack si aspetta e non c'e' ancora
+SENZA_EFFETTO = "SENZA EFFETTO"
+
+# Tasti che di solito non cambiano niente sullo schermo: li' «non e' cambiato niente» non vuol dire «non ha funzionato».
+_TASTI_MUTI = re.compile(r"(?i)^(ctrl|cmd|command)\s*\+\s*(c|s|insert)$|volume|playpause|nexttrack|prevtrack|^(ctrl|shift|alt|maiusc|stop)$|"
+                         r"print|prtsc")
+
+_VISTI: OrderedDict[str, dict | None] = OrderedDict()   # per chat: l'ultimo elenco letto (None = non si lasciava leggere)
+_PRIMA: OrderedDict[str, dict] = OrderedDict()          # per chat: com'era subito prima del gesto in corso
+
+
+def _metti(dove: OrderedDict, cosa) -> None:
+    chat = insieme.chat_adesso() or ""
+    dove[chat] = cosa
+    dove.move_to_end(chat)
+    while len(dove) > 50:
+        dove.popitem(last=False)
+
+
+def visto(dati: dict | None) -> None:
+    """Jack ha appena letto la finestra davanti (elementi.py); None = non si lascia leggere."""
+    _metti(_VISTI, dati)
+
+
+# ------------------------------------------------------------------ il computer (le prove lo sostituiscono)
+
+def _scatta() -> tuple | None:
+    """(finestra, titolo, foto piccola in bianco e nero) della finestra davanti. None = non si puo' fotografare."""
+    from . import pc_schermo, posto
+    try:
+        import mss
+        from PIL import Image
+        finestra = posto._davanti()
+        zona = posto._zona(finestra) if finestra else None
+        if zona:
+            sx, sy, sw, sh = pc_schermo._geometria()
+            x0, y0, x1, y1 = max(zona[0], sx), max(zona[1], sy), min(zona[2], sx + sw), min(zona[3], sy + sh)
+        if not zona or x1 - x0 < 40 or y1 - y0 < 40:
+            x0, y0, w, h = pc_schermo._geometria()
+            x1, y1 = x0 + w, y0 + h
+        with mss.mss() as sct:
+            g = sct.grab({"left": x0, "top": y0, "width": x1 - x0, "height": y1 - y0})
+        img = Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX").convert("L")
+        if img.width > LARGO:
+            img = img.resize((LARGO, max(1, round(img.height * LARGO / img.width))), Image.BOX)
+        return finestra, posto._titolo(finestra) if finestra else "", img
+    except Exception:  # noqa: BLE001 - PC bloccato, finestra protetta: senza foto non si dice «niente»
+        return None
+
+
+def _scritte(cerca: str) -> bool:
+    """Quel testo si legge nell'immagine della finestra? (circa un secondo: solo se non c'e' tra pulsanti e campi)"""
+    from . import pc_schermo
+    try:
+        img, geo = pc_schermo._cattura()
+        return bool(pc_schermo._scritte(img, geo, cerca))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+# ------------------------------------------------------------------ prima e dopo
+
+def prima() -> None:
+    """Un attimo prima del gesto, col cursore gia' al suo posto e la finestra giusta davanti."""
+    _metti(_PRIMA, {"foto": _scatta(), "dati": _VISTI.get(insieme.chat_adesso() or "")})
+
+
+def _piano(testo) -> str:
+    t = unicodedata.normalize("NFKD", str(testo or "")).lower().replace("\u200b", "")
+    return " ".join("".join(c for c in t if not unicodedata.combining(c)).split())
+
+
+def _stessa_foto(a: tuple | None, b: tuple | None) -> bool | None:
+    """None = non si sa."""
+    if not a or not b:
+        return None
+    if a[0] != b[0] or a[2].size != b[2].size:
+        return False
+    from PIL import ImageChops
+    return sum(ImageChops.difference(a[2], b[2]).histogram()[DIVERSO + 1:]) < PUNTI
+
+
+def _voci(dati: dict) -> Counter:
+    return Counter((e.get("t"), " ".join(str(e.get("n") or "").split())) for e in dati.get("elementi") or []
+                   if str(e.get("n") or "").strip() and e.get("t") != "ProgressBar")
+
+
+def _campi(dati: dict) -> dict:
+    """I campi per nome; mai le password."""
+    from . import elementi
+    return {" ".join(str(e.get("n") or "").split()): str(e.get("v") or "") for e in dati.get("elementi") or []
+            if e.get("t") in elementi._CAMPI and not e.get("p")}
+
+
+def _cursore(dati: dict):
+    return next(((e.get("t"), e.get("n"), e.get("x"), e.get("y")) for e in dati.get("elementi") or [] if e.get("c")), None)
+
+
+def _elenco(voci: list) -> str:
+    nomi = list(dict.fromkeys(n[:50] for _t, n in voci))
+    return ", ".join(f"«{n}»" for n in nomi[:MASSIMO_VOCI]) + (f" e altre {len(nomi) - MASSIMO_VOCI}" if len(nomi) > MASSIMO_VOCI else "")
+
+
+def differenze(a: dict | None, b: dict | None) -> list[str] | None:
+    """Che cosa e' cambiato fra due elenchi, a parole. [] = niente; None = non si possono confrontare."""
+    if not a or not b:
+        return None
+    if a.get("hwnd") != b.get("hwnd"):
+        return [f"davanti adesso c'e' un'altra finestra, «{str(b.get('finestra') or '')[:70]}»"]
+    va, vb, ca, cb = _voci(a), _voci(b), _campi(a), _campi(b)
+    out = []
+    if str(a.get("finestra") or "") != str(b.get("finestra") or ""):
+        out.append(f"il titolo ora e' «{str(b.get('finestra') or '')[:70]}»")
+    for nome in ca.keys() & cb.keys():
+        if ca[nome] != cb[nome]:
+            out.append(f"il campo «{nome[:40] or 'senza nome'}» ora " + (f"contiene «{cb[nome][:60]}»" if cb[nome] else "e' vuoto"))
+    nuove, sparite = list((vb - va).keys()), list((va - vb).keys())
+    if nuove:
+        out.append("comparsi " + _elenco(nuove))
+    if sparite:
+        out.append("spariti " + _elenco(sparite))
+    if not out and _cursore(a) != _cursore(b):
+        out.append("si e' spostato il cursore")
+    return out
+
+
+def _c_e(atteso: str, foto: tuple | None, dati: dict | None) -> bool:
+    cercato = _piano(atteso)
+    if foto and cercato in _piano(foto[1]):
+        return True
+    if dati and cercato in _piano(dati.get("finestra")):
+        return True
+    return any(cercato in _piano(e.get("n")) or cercato in _piano(e.get("v")) for e in (dati or {}).get("elementi") or [])
+
+
+def _aspetta(atteso: str, foto: tuple | None, dati: dict | None) -> bool:
+    """Quello che Jack si aspetta c'e'? Se no si da' ancora un attimo al programma, e si guarda anche nell'immagine."""
+    from . import elementi
+    if _c_e(atteso, foto, dati):
+        return True
+    fine = time.time() + ATTESA_ATTESO
+    while dati and time.time() < fine:
+        time.sleep(0.4)
+        try:
+            if _c_e(atteso, None, elementi._interroga()):
+                return True
+        except Exception:  # noqa: BLE001
+            break
+    return _scritte(atteso)
+
+
+def _gia_cosi(nome: str, a: dict, dati: dict | None) -> bool:
+    """Gesti che possono essere riusciti senza cambiare niente: il cursore in un campo dov'era gia', la scheda gia' aperta, il testo
+    che nel campo c'era gia'."""
+    if nome == "scrivi_testo":
+        pezzo = _piano(a.get("testo"))[:30]
+        return not pezzo or any(pezzo in _piano(e.get("v")) for e in (dati or {}).get("elementi") or [])
+    if nome == "clicca_elemento":
+        voluto = _piano(a.get("nome"))
+        tipi = {e.get("t") for e in (dati or {}).get("elementi") or [] if voluto and _piano(e.get("n")) in (voluto, voluto[:80])}
+        return not tipi or bool(tipi & {"Edit", "Document", "ComboBox", "TabItem", "RadioButton", "ListItem", "DataItem", "TreeItem"})
+    return False
+
+
+_STRADE = {
+    "clicca_elemento": ("un doppio clic («doppio»), la tastiera (tab fino a li' e invio, o la scorciatoia del programma), il menu, "
+                        "oppure pc_leggi_schermo e pc_clicca sul punto esatto"),
+    "clicca": ("pc_elementi per cliccarlo per nome, pc_leggi_schermo per rileggere il punto esatto, un doppio clic, o la "
+               "scorciatoia da tastiera"),
+    "scrivi_testo": "indica il campo con «numero» e «nome» (cosi' viene cliccato prima), e riscrivi con «sostituisci»",
+    "trascina": ("controlla che lo strumento giusto sia scelto e che la partenza sia sopra la cosa da muovere o dentro il foglio "
+                 "(pc_guarda_schermo), poi riprova da un altro punto"),
+}
+
+
+def dopo(nome: str, a: dict) -> dict:
+    """Il giudizio sul gesto appena fatto: {"effetto": "niente" | "cambiato" | "ignoto", "atteso": True | False | None,
+    "nota": la riga per Jack}. «dati» e' l'elenco che elementi.dopo_azione ha appena letto."""
+    chat = insieme.chat_adesso() or ""
+    era = _PRIMA.pop(chat, None)
+    if era is None:
+        return {}
+    ora = {"foto": _scatta(), "dati": _VISTI.get(chat)}
+    diverse = differenze(era["dati"], ora["dati"]) if ora["dati"] is not era["dati"] else None
+    uguale = _stessa_foto(era["foto"], ora["foto"])
+    effetto = "cambiato" if diverse or uguale is False else "niente" if uguale and not diverse else "ignoto"
+    muto = nome == "premi_tasti" and bool(_TASTI_MUTI.search(" ".join(str(a.get("tasti") or "").split())))
+    righe, a_vuoto = [], False
+    if effetto == "niente" and not muto:
+        if nome == "scorri":
+            righe.append("non si e' mosso niente: sei gia' in fondo (o in cima), oppure questa parte non scorre. Non continuare a "
+                         "scorrere da questo lato: usa «cerca», o scorri sopra un altro punto con x e y")
+        elif nome in _STRADE and not _gia_cosi(nome, a, ora["dati"]):
+            a_vuoto = True
+            righe.append("sullo schermo non e' cambiato niente: quasi sempre vuol dire che il gesto e' andato a vuoto. Se puo' aver "
+                         "funzionato senza farlo vedere controllalo, se no non dirlo fatto e prova un'altra strada: "
+                         + _STRADE[nome])
+        else:
+            righe.append("sullo schermo non e' cambiato niente: puo' essere che fosse gia' cosi', controlla prima di andare avanti")
+    elif diverse:
+        righe.append("; ".join(diverse[:4]))
+    atteso, trovato = " ".join(str(a.get("mi_aspetto") or "").split())[:80], None
+    if len(atteso) >= 2 and not a_vuoto:
+        trovato = _aspetta(atteso, ora["foto"], ora["dati"])
+        righe.append(f"«{atteso}» si vede, come ti aspettavi" if trovato else
+                     f"«{atteso}», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo, e se sei nel posto "
+                     "sbagliato torna indietro (esc) e prova un'altra strada")
+    return {"effetto": "ignoto" if muto and effetto == "niente" else effetto, "atteso": trovato, "a_vuoto": a_vuoto,
+            "nota": f"({SENZA_EFFETTO if a_vuoto else 'CONTROLLO'}: " + ". ".join(righe) + ".)" if righe else ""}
+
+
+def aggiungi(nome: str, a: dict, testo: str) -> tuple[str, dict]:
+    """Mette il giudizio in testa a quello che Jack riceve. Un guasto qui non deve mai rovinare un gesto riuscito."""
+    try:
+        esito = dopo(nome, a)
+    except Exception:  # noqa: BLE001
+        return testo, {}
+    if not esito or testo.startswith("PAUSA"):
+        return testo, {}
+    nota = esito.pop("nota")
+    if nota:
+        prima_riga, _, resto = testo.partition("\n")
+        testo = f"{prima_riga} {nota}" + (f"\n{resto}" if resto else "")
+    return testo, esito

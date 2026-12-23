@@ -27,7 +27,7 @@ import subprocess
 import sys
 import time
 
-from . import cornice, insieme, mac, mano, posto, turno_schermo
+from . import cornice, insieme, mac, mano, posto, riscontro, turno_schermo
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
 LARGO_DIRETTA = 1280     # massimo per la diretta sul telefono
@@ -621,6 +621,7 @@ def clicca(a: dict) -> str:
     doppio = bool(a.get("doppio"))
     bottone = _bottone(a.get("tasto"))
     x, y = _porta(lambda _dati: punto, 0.5, punto=punto)
+    riscontro.prima()
     pg.click(x, y, clicks=2 if doppio else 1, interval=0.12, button=bottone)
     mano.mio()
     time.sleep(0.45)
@@ -641,6 +642,7 @@ def clicca_elemento(a: dict) -> str:
         return e["x"], e["y"]
 
     x, y = _porta(dove, 0.35)
+    riscontro.prima()
     pg.click(x, y, clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
     mano.mio()
     time.sleep(0.4)
@@ -729,6 +731,7 @@ def scrivi_testo(a: dict) -> str:
     posto.pronto(tastiera=True)
     davanti = posto._davanti()
     _si_lascia_usare(davanti)
+    riscontro.prima()
     if sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
         pg.hotkey("ctrl", "a")  # sul Mac diventa cmd+a (vedi mac.combinazione)
         _tutto_scelto()
@@ -795,6 +798,7 @@ def premi_tasti(a: dict) -> str:
         raise ErroreSchermo("Ctrl+Alt+Canc non lo premo.")
     posto.pronto(tastiera=True, ovunque=_di_tutto_il_pc(reali))
     _si_lascia_usare(posto._davanti())
+    riscontro.prima()
     premuti = pg.hotkey(*reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
     if set(reali) == {"ctrl", "a"}:
         _tutto_scelto()
@@ -816,6 +820,7 @@ def scorri(a: dict) -> str:
         qui, zona = _cursore(), posto._zona(posto._davanti())
         if qui and zona and not posto.nostro(*qui):
             _porta(lambda _dati: ((zona[0] + zona[2]) // 2, (zona[1] + zona[3]) // 2), 0.3)
+    riscontro.prima()
     pg.scroll(passi if str(a.get("direzione") or "").lower().startswith("s") else -passi)
     mano.mio()
     time.sleep(0.35)
@@ -1060,14 +1065,17 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
         cornice.esito(segno, 1 if nome != "chiudi" or testo.get("esito") in ("chiuso", "non_aperto") else 2)
         cornice.azione(nome)
         return testo
-    cornice.esito(segno, 1)
+    giudizio: dict = {}
+    if nome in riscontro.GESTI:  # ha funzionato? lo guarda il codice, per qualunque programma
+        testo, giudizio = riscontro.aggiungi(nome, a, testo)
+    cornice.esito(segno, 2 if giudizio.get("a_vuoto") else 1)
     cornice.azione(nome)
     if nome == "disegna":  # la foto del disegno finito, da mostrare in chat, e com'e' andato (per salvarlo e raccontarlo)
         from . import disegno
         if disegno.ULTIMA.get("foto"):
             return {"testo": testo, "foto": disegno.ULTIMA["foto"],
                     "disegno": {k: disegno.ULTIMA.get(k) for k in ("id", "qualita", "secondi", "colori")}}
-    return {"testo": testo}
+    return {"testo": testo, **({"riscontro": giudizio} if giudizio else {})}
 
 
 # ------------------------------------------------------------------ smistamento

@@ -171,6 +171,10 @@ PAROLE_RICERCA = [
 ]
 
 
+# Quello che Jack si aspetta di vedere dopo un gesto: lo cerca il codice sul PC (app/riscontro.py), non l'AI.
+_MI_ASPETTO = {"type": "string", "description": "la parola o la scritta ESATTA che comparira' se il gesto riesce (es. «Salva con nome»): "
+               "l'app la cerca e ti dice se c'e'. Vuoto se non lo sai"}
+
 TOOLS_SCHERMO = [
     _strumento("pc_guarda_schermo", "Guarda lo schermo del PC: una foto descritta da un altro modello, con le finestre "
                "aperte e i pulsanti con le coordinate [x,y] da usare con pc_clicca (NON con pc_clicca_elemento). E' "
@@ -196,11 +200,11 @@ TOOLS_SCHERMO = [
                "dopo i due punti, identico. Ti risponde con l'elenco aggiornato.",
                {"numero": {"type": "integer"}, "nome": {"type": "string"},
                 "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
-                "doppio": {"type": "boolean"}, "spiegazione": _SPIEGA}, ["numero", "nome"]),
+                "doppio": {"type": "boolean"}, "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["numero", "nome"]),
     _strumento("pc_clicca", "Clicca nel punto (x, y) dello schermo, con le coordinate dell'ultimo pc_guarda_schermo.",
                {"x": {"type": "integer"}, "y": {"type": "integer"},
                 "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
-                "doppio": {"type": "boolean"}, "spiegazione": _SPIEGA}, ["x", "y"]),
+                "doppio": {"type": "boolean"}, "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["x", "y"]),
     _strumento("pc_scrivi_testo", "Scrive un testo con la tastiera nel campo giusto: dai «numero» e «nome» del campo "
                "(dall'ultimo elenco) e lo clicca da solo prima di scrivere, senza un passaggio in piu'; senza, scrive dove "
                "c'e' il cursore. Si AGGIUNGE a quello che il campo contiene gia': per una ricerca nuova o un campo da "
@@ -209,10 +213,10 @@ TOOLS_SCHERMO = [
                 "numero": {"type": "integer", "description": "il numero del campo nell'ultimo elenco"},
                 "nome": {"type": "string", "description": "il nome del campo, come nell'elenco"},
                 "sostituisci": {"type": "boolean", "description": "cancella prima quello che c'e' nel campo"},
-                "spiegazione": _SPIEGA}, ["testo"]),
+                "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["testo"]),
     _strumento("pc_premi_tasti", "Preme un tasto o una combinazione, es. invio, esc, tab, ctrl+s, alt+tab, win+r. "
                "Sul Mac usa cmd (cmd+c, cmd+tab, cmd+spazio); ctrl+lettera diventa da solo cmd+lettera.",
-               {"tasti": {"type": "string"}, "spiegazione": _SPIEGA}, ["tasti"]),
+               {"tasti": {"type": "string"}, "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["tasti"]),
     _strumento("pc_scorri", "Scorre la pagina o la finestra (su/giu), facoltativamente sopra il punto (x, y).",
                {"direzione": {"type": "string", "description": "su o giu"}, "quantita": {"type": "integer"},
                 "x": {"type": "integer"}, "y": {"type": "integer"}}, ["direzione"]),
@@ -238,7 +242,7 @@ TOOLS_SCHERMO = [
                {"punti": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}},
                           "description": "almeno due punti [[x, y], [x, y], ...] (massimo 400)"},
                 "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
-                "spiegazione": _SPIEGA}, ["punti"]),
+                "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["punti"]),
     _strumento("pc_disegna_foto", "Ricopia IDENTICA in Paint una foto che l'utente ti ha mandato (in questo messaggio o "
                "prima, in questa chat): apre Paint da solo, trova la tela, prende la matita e la disegna col mouse colore "
                "per colore, riga per riga, come un pittore. Usalo SEMPRE quando l'utente chiede di disegnare, ricopiare o "
@@ -3329,6 +3333,9 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "pc_elementi con «cerca» se quello che ti serve non e' nell'elenco; pc_leggi_schermo (1 secondo) per "
                   "le scritte che non elenca (messaggi, PDF, giochi); pc_guarda_schermo (20 secondi) solo per icone e figure. "
                   "I punti di questi due si cliccano con pc_clicca;\n"
+                  "- in un programma che non conosci: leggi cosa c'e', fai UN gesto alla volta e metti in «mi_aspetto» la scritta che "
+                  "deve comparire. L'app controlla e te lo dice (CONTROLLO, SENZA EFFETTO): se non e' andata non rifare lo stesso "
+                  "gesto, prova la strada che ti suggerisce, poi i menu e le scorciatoie del programma;\n"
                   "- se trovi un ostacolo (accesso non fatto, codice QR, pagina che non si apre, contatto che non vedi) "
                   "prova da solo la strada successiva (l'app invece del sito, un altro profilo che pc_apri ti indica, la "
                   "casella «Cerca» per un contatto che non e' nell'elenco, chiudere un avviso o una pubblicita' che copre "
@@ -4488,7 +4495,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     a = {k: v for k, v in argomenti.items() if k in ("x", "y", "tasto", "doppio", "testo", "invio", "tasti", "direzione",
                                                      "quantita", "cerca", "numero", "nome", "cosa", "spiegazione",
                                                      "porta_davanti", "profilo", "browser", "sostituisci", "punti",
-                                                     "dettaglio", "schermo", "zona")}
+                                                     "dettaglio", "schermo", "zona", "mi_aspetto")}
     attesa = ATTESA_SCHERMO
     if nome == "pc_disegna_foto":
         foto = _foto_da_disegnare(stato, argomenti.get("foto"))
@@ -4611,6 +4618,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         elif nome in ("pc_disegna_foto", "pc_disegna_testo"):  # il Jack di prima: disegna a macchie e non sa salvare
             testo += (f" Jack su {pc['nome']} e' ancora la versione di prima, che disegna meno preciso: di' all'utente in una frase che "
                       "chiudendo e riaprendo Jack su quel PC si aggiorna, e i disegni vengono quasi identici alla foto.")
+    if (esito.get("riscontro") or {}).get("a_vuoto") and not invio:
+        testo = "SENZA EFFETTO. " + testo  # cosi' nel quaderno conta come non riuscito, e Jack non puo' dirlo fatto
     if "SCRITTE SULLO SCHERMO" in testo:  # i punti da cliccare di adesso: servono a capire cosa si sta per premere («Invia»)
         stato["ultimo_schermo"] = testo
     finestra = re.search(r"[Ff]inestra «(.+?)»", testo)  # l'elenco di pc_elementi, o quello che torna dopo un'azione
