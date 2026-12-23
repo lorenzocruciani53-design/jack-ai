@@ -329,10 +329,11 @@ def svuota_barre(dati):
 preferenze.aggiorna_interni("dora", svuota_barre)
 barre = stato("dora")["settimana_usati"]
 crediti.prenota_messaggio("dora")
-ver(stato("dora")["extra"] == 4 and stato("dora")["settimana_usati"] == barre, "barre vuote: il credito si prende dagli extra")
+ver(stato("dora")["extra"] == 5 and stato("dora")["semplici"] == 1 and stato("dora")["settimana_usati"] == barre,
+    "barre vuote: risposta semplice, il credito comprato non si tocca", stato("dora"))
 crediti.restituisci_messaggio("dora")
-ver(stato("dora")["extra"] == 5 and stato("dora")["settimana_usati"] == barre,
-    "Jack non risponde: il credito extra torna tra gli extra, non sulle barre", stato("dora"))
+ver(stato("dora")["extra"] == 5 and stato("dora")["semplici"] == 0 and stato("dora")["settimana_usati"] == barre,
+    "Jack non risponde: torna la risposta semplice, non le barre", stato("dora"))
 crediti.prenota_messaggio("pina")
 dopo_prenota = stato("pina")
 crediti.restituisci_messaggio("pina")

@@ -58,7 +58,7 @@ _ROBOTS_DI_RISERVA = "User-agent: *\nDisallow: /api/\n"
 
 def _da_indicizzare(percorso: str) -> bool:
     """La pagina puo' finire nei risultati di un motore di ricerca? La pagina d'ingresso, quelle pubbliche e i loro file."""
-    return (percorso == "/" or percorso in _PAGINE_PUBBLICHE or percorso.startswith("/static/")
+    return (percorso == "/" or percorso in _PAGINE_PUBBLICHE or percorso.startswith(("/static/", "/s/"))  # /s/: i siti accesi dagli utenti
             or percorso in ("/robots.txt", "/sitemap.xml"))
 
 
@@ -269,8 +269,8 @@ def _arrivo_dal_trasloco(request: Request, t: str = "", vai: str = "/chat"):
 
 @app.middleware("http")
 async def _solo_app_sul_loro_dominio(request: Request, call_next):
-    """Sul dominio delle app pubblicate (config.HOST_APP) c'e' solo /app/...: niente accesso, chat o API di Jack."""
-    if config.HOST_APP and request.url.hostname == config.HOST_APP and not request.url.path.startswith(("/app/", "/static/icons/")):
+    """Sul dominio delle app pubblicate (config.HOST_APP) ci sono solo /app/... e i siti vivi /s/...: niente accesso, chat o API di Jack."""
+    if config.HOST_APP and request.url.hostname == config.HOST_APP and not request.url.path.startswith(("/app/", "/s/", "/static/icons/")):
         return Response("Non trovato", status_code=404)
     return await call_next(request)
 
@@ -498,6 +498,18 @@ async def _ciclo_proattivo() -> None:
         await asyncio.sleep(20 * 60)
 
 
+async def _ciclo_siti() -> None:
+    """Ogni dieci minuti: i siti vivi degli utenti (app/siti_vivi.py), cioe' visite da salvare e mesi che cominciano. Niente AI."""
+    from . import siti_vivi
+    await asyncio.sleep(60)
+    while True:
+        try:
+            await siti_vivi.giro()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[siti] giro fallito: {exc!r}", file=sys.stderr)
+        await asyncio.sleep(600)
+
+
 def _giro_team() -> list[tuple[str, str]]:
     """Per ogni Team: l'avviso del resoconto il primo del mese, quello delle scadenze del giorno, e i Tavoli rimasti a
     meta' (da riprendere)."""
@@ -543,6 +555,7 @@ async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(_ciclo_proattivo())
     asyncio.create_task(_ciclo_resta_acceso())
     asyncio.create_task(_ciclo_backup())
+    asyncio.create_task(_ciclo_siti())
     team_tavoli.ricorda_ciclo()  # i Tavoli rimasti a meta' ripartono appena qualcuno li apre
     asyncio.create_task(_ciclo_team())
     # Jack sul PC collegato a Jack online (Jack Code dal telefono): si ricollega da solo.
@@ -615,7 +628,7 @@ async def _ciclo_resta_acceso() -> None:
 
 
 # Le rotte, divise per area (stesso ordine di prima: conta per i percorsi che si somigliano).
-from . import rotte_accesso, rotte_legale, rotte_scarica, rotte_connettori, rotte_alexa, rotte_promemoria, rotte_gestione, rotte_utente, rotte_memoria, rotte_voce, rotte_media, rotte_pagamenti, rotte_account, rotte_conversazioni, rotte_code, rotte_pin, rotte_chat, rotte_team  # noqa: E402
+from . import rotte_accesso, rotte_legale, rotte_scarica, rotte_connettori, rotte_alexa, rotte_promemoria, rotte_gestione, rotte_utente, rotte_memoria, rotte_voce, rotte_media, rotte_pagamenti, rotte_account, rotte_conversazioni, rotte_code, rotte_pin, rotte_chat, rotte_team, rotte_opere  # noqa: E402
 
 app.include_router(rotte_accesso.router)
 app.include_router(rotte_legale.router)
@@ -635,6 +648,7 @@ app.include_router(rotte_code.router)
 app.include_router(rotte_pin.router)
 app.include_router(rotte_chat.router)
 app.include_router(rotte_team.router)
+app.include_router(rotte_opere.router)
 
 # Un avviso a chi gestisce Jack quando qualcosa si rompe (errori del server, AI, database, pagamenti): app/sentinella.py.
 from . import sentinella  # noqa: E402

@@ -29,7 +29,7 @@ _PROPOSTE = {
                 "La metto in un documento?", "Sì, mettila in Word", "Riassumila in cinque punti"),
 }
 _IMMAGINI = ("png", "jpg", "jpeg", "webp")
-_PULSANTI = re.compile(r"```(?:scelta|scelte|opzioni|suggeriment\w*|seguito|quiz)")
+_PULSANTI = re.compile(r"```(?:scelta|scelte|opzioni|suggeriment\w*|seguito|quiz|opera)")
 _MEDIA = re.compile(r"!\[media\]\([^)]*\)|\[📎[^\]]*\]\([^)]*\)")
 _CODA = re.compile(r"\n*(```(?:scelta|scelte|opzioni)[^\n]*\n(?:(?!```).)*```)\s*\Z", re.S)
 

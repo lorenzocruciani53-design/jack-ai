@@ -115,7 +115,7 @@ window.JackUso = (() => {
     if (v.nota) el.append(crea("small", "uso-nota", v.nota));
     return el;
   }
-  const scheda = (v) => riga(v, v.quota === undefined ? null : piccola()); // per Impostazioni › Piano; senza quota («Uso extra») niente orbita
+  const scheda = (v) => riga(v, v.quota === undefined ? null : piccola()); // per Impostazioni › Piano; senza quota (i video che il piano non ha) niente orbita
 
   // Finite le foto si scrive lo stesso: il loro limite si legge nel riquadro, ma non muove l'orbita del menu.
   function disegna() {
@@ -126,7 +126,9 @@ window.JackUso = (() => {
   }
 
   function riempi() {
-    const [piano, corpo] = pannello.querySelectorAll(".uso-piano, .uso-corpo");
+    const [piano, corpo, credito] = pannello.querySelectorAll(".uso-piano, .uso-corpo, .uso-credito");
+    credito.lastChild.textContent = window.JackCredito?.saldo() || "";
+    credito.hidden = !credito.lastChild.textContent;
     const senza = !!dati?.crediti?.senza_limiti;
     piano.textContent = senza ? "Amministratore" : NOMI[dati?.piano] ? `Piano ${NOMI[dati.piano]}` : "";
     const voci = senza ? [] : limiti(dati || {});
@@ -148,6 +150,7 @@ window.JackUso = (() => {
   function prendi(d) {
     if (!d?.crediti) return;
     dati = { piano: d.piano, crediti: d.crediti, media: d.media };
+    window.JackCredito?.prendi(d.credito); // il credito in euro, a parte (credito.js)
     letto = Date.now();
     disegna();
     // Quando un limite riparte, l'orbita torna indietro da sola (non tutte nello stesso secondo: a mezzanotte ripartono tutti).
@@ -185,10 +188,14 @@ window.JackUso = (() => {
     m.tabIndex = -1;
     const testa = crea("div", "uso-testa");
     testa.append(crea("h3", "", "Il tuo uso"), crea("span", "uso-piano"));
-    const vai = crea("button", "uso-vai", "Vedi il tuo piano");
-    vai.type = "button";
-    vai.addEventListener("click", () => { chiudiMenu(); window.apriImpostazioni?.("abbonamento"); });
-    m.append(testa, crea("div", "uso-corpo"), vai);
+    const porta = (classe, dove, ...dentro) => {
+      const b = crea("button", classe);
+      b.type = "button";
+      b.append(...dentro);
+      b.addEventListener("click", () => { chiudiMenu(); window.apriImpostazioni?.(dove); });
+      return b;
+    };
+    m.append(testa, crea("div", "uso-corpo"), porta("uso-credito", "credito", crea("span", "", "Credito"), crea("b")), porta("uso-vai", "abbonamento", "Vedi il tuo piano"));
     m.addEventListener("keydown", (e) => { if (e.key === "Escape") bottone.focus(); });
     if (foglio) {
       m._velo = crea("div", "menu-velo");
@@ -219,5 +226,5 @@ window.JackUso = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - letto > VECCHIO) presto(300); });
   if (typeof statoAccount !== "undefined") prendi(statoAccount); // i dati erano gia' arrivati
 
-  return { presto, apri, limiti, scheda, quota, mezzanotte, lunedi };
+  return { presto, apri, limiti, scheda, quota, mezzanotte, lunedi, segna, sistema, piccola };
 })();

@@ -45,7 +45,7 @@ c = uso["crediti"]
 chk("Gratis: 12 messaggi su 50, conta solo il giorno", uso["piano"] == "gratis" and c["regola"]["giorno"] == 50 and c["giorno_rimasti"] == 38
     and c["conta_ore"] is False and c["conta_settimana"] is False, c)
 chk("gli stessi conti di Impostazioni › Piano", all(uso[k] == tutto[k] for k in ("piano", "crediti", "media")), {k: (uso[k], tutto.get(k)) for k in ("piano", "crediti", "media") if uso[k] != tutto.get(k)})
-chk("e nient'altro dell'account", set(uso) == {"piano", "amministratore", "crediti", "media"} and len(r.content) < 4000 and "@" not in r.text, (sorted(uso), len(r.content)))
+chk("e nient'altro dell'account", set(uso) == {"piano", "amministratore", "crediti", "credito", "media"} and len(r.content) < 4000 and "@" not in r.text, (sorted(uso), len(r.content)))
 chk("e quando riparte: la prossima mezzanotte italiana", c["giorno_riparte"].startswith("2030-03-14T00:00:00+01:00"), c["giorno_riparte"])
 p = entra("piero").get("/api/uso").json()
 chk("da Plus in su: poche ore e settimana", p["piano"] == "plus" and p["crediti"]["conta_ore"] and p["crediti"]["conta_settimana"] and "giorno_rimasti" not in p["crediti"], p["crediti"])

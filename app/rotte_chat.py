@@ -9,7 +9,7 @@ import time
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, attachments, attese, auth, collegamento_pc, crediti, diretta, immagini, pagamenti, piani, push, riassunto_chat, storage, users
+from . import ai_router, allegati, attachments, attese, auth, collegamento_pc, crediti, diretta, immagini, opere, pagamenti, piani, push, riassunto_chat, storage, users
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
 
@@ -17,7 +17,7 @@ router = APIRouter()
 
 
 async def _genera_e_salva_titolo(conv_id: str, history_per_titolo: list[dict]) -> str:
-    titolo = await ai_router.genera_titolo(history_per_titolo)
+    titolo = opere.titolo_della_chat(history_per_titolo) or await ai_router.genera_titolo(history_per_titolo)
     await asyncio.to_thread(storage.aggiorna_titolo_automatico, conv_id, titolo)  # due viaggi al database: non nel ciclo
     return titolo
 
@@ -455,19 +455,12 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     crediti.TIPO.set(tipo_crediti)  # per dire, in Impostazioni › Piano, cosa consuma di piu'
     try:
         dopo = await asyncio.to_thread(crediti.prenota_messaggio, user, tipo_crediti)  # 1 credito; finiti: si dice quando tornano
-    except crediti.Esauriti as exc:
-        # Ricarica automatica accesa: si comprano adesso i crediti extra e si riprova, una volta sola.
-        ricaricato, motivo = await pagamenti.ricarica(user, bloccato=True)
-        try:
-            if not ricaricato:
-                raise exc
-            dopo = await asyncio.to_thread(crediti.prenota_messaggio, user, tipo_crediti)
-        except crediti.Esauriti as finiti:
-            return JSONResponse({"error": str(finiti) + motivo, "crediti_finiti": True}, status_code=429)
-    if dopo.get("ricarica") or dopo.get("abbonamento"):
+    except crediti.Esauriti as finiti:
+        return JSONResponse({"error": str(finiti), "crediti_finiti": True}, status_code=429)
+    if dopo.get("abbonamento"):
         background_tasks.add_task(pagamenti.dopo_il_messaggio, user, dopo)  # dopo la risposta: nessuno aspetta
     if dopo.get("solo_riserve"):
-        ai_router.solo_riserve()  # Gratis oltre i primi 100 messaggi di oggi: prima le riserve (crediti.py)
+        ai_router.solo_riserve()  # Gratis oltre i primi messaggi del giorno, o piano finito: prima le riserve (crediti.py)
     ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato, protetta=conv_protetta)
     ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()

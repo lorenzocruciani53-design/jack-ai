@@ -229,16 +229,21 @@ def _pausa(secondi: float) -> None:
     _ferma_fino = time.monotonic() + secondi
 
 
-def disponibile() -> bool:
-    """C'e' la chiave, non e' in pausa per un errore, non si e' superato il tetto del mese e chi sta usando
-    Jack puo' avere Claude (da Plus in su, finche' ha crediti: vedi crediti.py)."""
+def acceso() -> bool:
+    """C'e' la chiave, non e' in pausa per un errore e non si e' superato il tetto del mese (chiunque sia a scrivere)."""
     import time
 
     if not getattr(config, "ANTHROPIC_API_KEY", "") or time.monotonic() < _ferma_fino:
         return False
     s = spesa()
-    if s["dollari"] >= s["tetto"]:
+    return s["dollari"] < s["tetto"]
+
+
+def disponibile() -> bool:
+    """E' acceso, e chi sta usando Jack puo' averlo (da Plus in su, finche' ha crediti: vedi crediti.py)."""
+    if not acceso():
         return False
+    s = spesa()
     if crediti.non_pagante() and s["dollari"] >= s["tetto"] * quota_prove():
         return False  # prove e regali non finiscono il tetto: l'ultima parte resta per chi paga
     return crediti.claude_permesso()

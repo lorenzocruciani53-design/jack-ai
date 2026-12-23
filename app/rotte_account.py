@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, crediti, dispositivi, email_sender, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, team, team_pagamenti, users
+from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, dispositivi, email_sender, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, team, team_pagamenti, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _scollega_gli_altri
 from .web_comune import _corpo_json, _require_user
 
@@ -212,7 +212,8 @@ def api_whoami(request: Request):
         "media": piani.uso_media(user),
         # Quanto si puo' allegare e quanto si e' usato (lo spazio solo se gia' contato: la pagina si apre subito).
         "allegati": piani.uso_allegati(user, media.archivio_attivo(), media.spazio_usato(user, solo_se_noto=True)),
-        "crediti": {**crediti.stato(user), "pagamenti_attivi": pagamenti.attivi()},  # le due barre (batteria di 6 ore e settimana), crediti extra e regole  # foto di oggi e video della settimana: quanti usati e regole dei piani
+        "crediti": {**crediti.stato(user), "pagamenti_attivi": pagamenti.attivi()},  # i limiti del piano e le regole
+        "credito": credito.breve(user),  # il credito in euro (credito.py): il saldo e le ricariche
         "pagamenti": pagamenti.stato(user, interni),  # abbonamento, carta salvata, ricarica automatica, prezzi
         # I prezzi anche nella valuta del suo paese, al cambio BCE di oggi (solo da mostrare: si paga in euro).
         "cambio": cambi.per_paese(paesi.valuta(preferenze.ottieni(user).get("paese") or "")),
@@ -230,7 +231,7 @@ def api_uso(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     return {"piano": piani.piano_di(user), "amministratore": piani.amministratore(user),
-            "crediti": crediti.stato(user), "media": piani.uso_media(user)}
+            "crediti": crediti.stato(user), "media": piani.uso_media(user), "credito": credito.breve(user)}
 
 
 # Cosa sa fare Jack, raccontato nel primo messaggio secondo l'uso scelto.
@@ -414,7 +415,7 @@ def _elenco_da_eliminare(user: str, leggi) -> list:
 # riprovare) con account, chat e file ancora nel database, e lo dicevano solo i log.
 _DA_FINIRE = "_eliminazioni_da_finire"  # {"_utenti": {nome: {"dal": secondi, "restano": [passi], "avvisato": bool}}}
 _PROVE, _PREFERENZE, _ACCOUNT = "prove legali da conservare", "preferenze e dati di servizio", "account"
-_PASSI = ("chat", "progetti", "memoria", "promemoria", "notifiche", "file", "app online", "link condivisi",
+_PASSI = ("chat", "progetti", "memoria", "promemoria", "notifiche", "file", "app online", "siti e lavori", "link condivisi",
           "segnalazioni", _PROVE, _PREFERENZE, _ACCOUNT)
 
 
@@ -490,6 +491,11 @@ def _elimina_a_passi(user: str, solo: list | None) -> list:
         from . import pubblicate  # le app online dell'account vanno via con lui
         pubblicate.ritira_tutte(user)
 
+    def siti_e_lavori() -> None:  # anche le prenotazioni che i suoi siti avevano ricevuto
+        from . import opere, siti_vivi
+        siti_vivi.elimina_tutti(user)
+        opere.elimina_tutte(user)
+
     def link_condivisi() -> None:  # i link condivisi smettono di funzionare
         for v in condivisioni.elenca(user):
             condivisioni.revoca(user, v["conv_id"])
@@ -506,6 +512,7 @@ def _elimina_a_passi(user: str, solo: list | None) -> list:
         "notifiche": notifiche,
         "file": lambda: media.elimina_tutti(user),  # allegati e immagini create da Jack, nel database e nell'archivio
         "app online": app_online,
+        "siti e lavori": siti_e_lavori,
         "link condivisi": link_condivisi,
         "segnalazioni": lambda: segnalazioni.elimina_di(user),
         _PROVE: prove_legali,

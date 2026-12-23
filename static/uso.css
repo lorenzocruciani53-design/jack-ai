@@ -47,6 +47,10 @@ html[data-tema="scuro"] .uso-limite[data-uso="arancio"] { --uso-tinta: #fbab3c; 
 .uso-voce > .uso-nota { grid-column: 2 / -1; }
 .uso-vai { width: 100%; min-height: 36px; margin-top: 16px; padding: 7px 12px; border: 1px solid var(--bordo); border-radius: 11px; background: none; color: var(--testo); font: inherit; font-size: 0.88em; font-weight: 550; cursor: pointer; }
 .uso-vai:hover { background: var(--bg-tenue); }
+.uso-credito { display: flex; justify-content: space-between; gap: 12px; width: 100%; margin-top: 14px; padding: 13px 0 0; border: 0; border-top: 1px solid var(--bordo); background: none; color: var(--testo); font: inherit; font-size: 0.92em; font-weight: 500; text-align: start; cursor: pointer; }
+.uso-credito[hidden] { display: none; }
+.uso-credito b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.uso-credito:hover b { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Impostazioni › Piano: le stesse righe, con la loro orbita accanto. */
 .piani-uso .uso-voce { grid-template-columns: 46px minmax(0, 1fr) auto; gap: 1px 14px; }

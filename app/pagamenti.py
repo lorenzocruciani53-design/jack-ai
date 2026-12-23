@@ -1,14 +1,13 @@
-"""Pagamenti di Jack con Stripe: crediti extra, ricarica automatica e abbonamenti che si rinnovano da soli.
+"""Pagamenti di Jack con Stripe: credito (credito.py), ricarica automatica e abbonamenti che si rinnovano da soli.
 Jack non vede mai la carta: la scrive l'utente sulle pagine di Stripe.
 
 Ogni pezzo, come in Claude:
-1. CREDITI EXTRA (da Plus in su): «Compra» un pacchetto (5, 10, 25 €) o un'altra cifra (da 5 a 200 €, euro interi).
-   Si apre la pagina di pagamento di Stripe col prezzo deciso QUI (mai quello mandato dal browser); pagato, i crediti
-   si aggiungono una volta sola (crediti.accredita_pagamento), sia dall'avviso di Stripe sia dal ritorno in chat.
-2. RICARICA AUTOMATICA: l'utente sceglie la soglia («quando ne restano meno di 500»), quanto comprare («10 €») e il
-   tetto del mese («al massimo 50 €»). Quando i crediti extra servono davvero (le barre del piano sono vuote) e
-   scendono sotto la soglia, Jack ne compra altri con la carta salvata (pagamento «off_session»). Una ricarica alla
-   volta, mai oltre il tetto. Se la banca rifiuta o chiede una conferma, la ricarica si spegne e Jack lo dice in chat.
+1. CREDITO in euro, con qualunque piano (credito.py: a cosa serve e quanto costa ogni lavoro): una ricarica da 5, 10 o 25 €.
+   Si apre la pagina di pagamento di Stripe col prezzo deciso QUI (mai quello mandato dal browser); pagato, il credito
+   si aggiunge una volta sola (crediti.accredita_pagamento), sia dall'avviso di Stripe sia dal ritorno in chat.
+2. RICARICA DA SOLA: sotto 2 € ne aggiunge 10, con la carta salvata (pagamento «off_session») e mai oltre il massimo del
+   mese che l'utente si e' dato (vale anche per le ricariche a mano). Una alla volta. Se la banca rifiuta o chiede una
+   conferma, si spegne e Jack lo dice in chat.
    La carta si salva una volta sulla pagina di Stripe (Checkout «setup»), oppure e' quella dell'abbonamento.
 3. ABBONAMENTO Plus/Pro/Max al mese (Checkout «subscription»): si rinnova da solo (lo fa Stripe); «Disdici» con un
    clic (resta fino alla fine del mese pagato, poi Gratis); cambio di piano: verso l'alto si paga subito solo la
@@ -41,9 +40,11 @@ import hashlib
 import hmac
 import math
 import os
+import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 import httpx
 
@@ -99,7 +100,7 @@ class ErroreStripe(PagamentoError):
 
 
 GIORNI_RECESSO = 14
-VERSIONE_CONDIZIONI = "2026-12-17"  # data delle Condizioni di vendita (/vendita)
+VERSIONE_CONDIZIONI = "2026-12-23"  # data delle Condizioni di vendita (/vendita)
 CONSENSO_MANCANTE = ("Per continuare spunta la casella: serve il tuo permesso per iniziare subito "
                      "(se poi cambi idea entro 14 giorni, paghi solo quello che hai usato).")
 
@@ -415,11 +416,11 @@ async def _utente_di(oggetto: dict) -> str:
     return ""
 
 
-# ---------------------------------------------------------------- crediti extra
+# ---------------------------------------------------------------- credito
 
 async def crea_pagamento(username: str, scelta, base: str = "") -> str:
-    """La pagina di pagamento Stripe per dei crediti extra. scelta: {"euro": 15} (cifra libera, euro interi) o
-    {"pacchetto": 0}. Ritorna l'indirizzo dove andare."""
+    """La pagina di pagamento Stripe per ricaricare il credito (credito.py), con qualunque piano. scelta: {"pacchetto": 0} o
+    {"euro": 15}; con {"lavoro": id, "stile": nome}, al ritorno Jack comincia quel lavoro. Ritorna l'indirizzo dove andare."""
     _controlla_attivi(username)
     _controlla_vendita()
     scelta = scelta if isinstance(scelta, dict) else {}
@@ -431,35 +432,36 @@ async def crea_pagamento(username: str, scelta, base: str = "") -> str:
         euro = crediti.PACCHETTI[i]["euro"]
     if not crediti.euro_valido(euro):
         raise PagamentoError(f"Scegli una cifra intera tra {crediti.EXTRA_EURO_MIN} e {crediti.EXTRA_EURO_MAX} €.")
-    if await asyncio.to_thread(piani.piano_di, username) == "gratis":
-        raise PagamentoError("L'uso extra è da Plus in su.")
-    dati = await asyncio.to_thread(preferenze.interni, username)
-    if (not piani.piano_abbonamento(dati.get("_abbonamento")) and not dati.get("_team")
-            and not await asyncio.to_thread(piani._senza_limiti, username)):
-        # Durante la prova (o con un piano regalato) i crediti comprati, a prova finita, resterebbero fermi: con Gratis
-        # non si usano. Prima si potevano comprare lo stesso, e chi aveva pagato si ritrovava soldi bloccati.
-        raise PagamentoError("L'uso extra si aggiunge a un abbonamento: durante la prova gratuita, quando finisce, "
-                             "resterebbe fermo. Abbonati e poi aggiungilo quando ti serve.")
+    r = crediti.ricarica(await asyncio.to_thread(preferenze.interni, username))
+    if r.get("massimo") and int(r.get("speso") or 0) + euro * 100 > int(r["massimo"]) * 100:
+        gia = _euro(int(r.get("speso") or 0))
+        raise PagamentoError(f"Ti sei dato un massimo di {r['massimo']} € al mese, e questo mese hai già ricaricato {gia}. Puoi alzarlo in Impostazioni › Credito.")
     if scelta.get("consenso") is not True:
         raise PagamentoError(CONSENSO_MANCANTE)
     quanti = crediti.crediti_per_euro(euro)
-    sito = _indirizzo(base)
-    consenso = await asyncio.to_thread(_registra_consenso, username, f"crediti extra da {euro} €")
+    sito, lavoro, chat = _indirizzo(base), "", ""
+    if scelta.get("lavoro"):  # dalla scheda di un lavoro: si torna nella sua chat, e il lavoro comincia da solo
+        from . import opere
+        o, stile = await asyncio.to_thread(opere.leggi, username, str(scelta["lavoro"])), str(scelta.get("stile") or "")
+        if o and re.fullmatch(r"[a-z]{0,20}", stile):
+            lavoro = f"&lavoro={o['id']}&stile={stile}"
+            chat = f"c={quote(str(o.get('conv') or ''))}&"
+    consenso = await asyncio.to_thread(_registra_consenso, username, f"credito da {euro} €")
     return await _pagina(username, {
         "mode": "payment",
         "line_items[0][quantity]": "1",
         "line_items[0][price_data][currency]": "eur",
         "line_items[0][price_data][unit_amount]": str(euro * 100),
-        "line_items[0][price_data][product_data][name]": "Jack · uso extra",
-        "line_items[0][price_data][product_data][description]": "Non scade. Si usa quando hai raggiunto i limiti del piano.",
+        "line_items[0][price_data][product_data][name]": "Jack · credito",
+        "line_items[0][price_data][product_data][description]": f"Ricevi {_euro(quanti // 4)} di credito. Non scade.",
         "metadata[crediti]": str(quanti),
         "metadata[tipo]": "crediti",
         "payment_intent_data[metadata][username]": username,
         "payment_intent_data[metadata][crediti]": str(quanti),
         "payment_intent_data[metadata][tipo]": "crediti",
         "metadata[consenso]": consenso,
-        "success_url": f"{sito}/chat?crediti=ok&sessione={{CHECKOUT_SESSION_ID}}",
-        "cancel_url": f"{sito}/chat?crediti=annullato",
+        "success_url": f"{sito}/chat?{chat}crediti=ok&sessione={{CHECKOUT_SESSION_ID}}{lavoro}",
+        "cancel_url": f"{sito}/chat?{chat}crediti=annullato",
     })
 
 
@@ -491,7 +493,13 @@ def accredita(sessione: dict) -> tuple[str, int, bool, int] | None:
     if aggiunti:
         voce = {"id": str(sessione["id"]), "pi": _id(sessione.get("payment_intent")), "centesimi": int(sessione.get("amount_total") or 0),
                 "crediti": quanti, "quando": datetime.now(timezone.utc).isoformat()}
-        _aggiorna(username, lambda d: _segna_acquisto(d, voce))
+
+        def segna(d: dict) -> None:
+            if _segna_acquisto(d, voce):  # conta nel massimo del mese che l'utente si e' dato, come le ricariche automatiche
+                r = crediti.ricarica(d)
+                r["speso"] = int(r.get("speso") or 0) + voce["centesimi"]
+                d[crediti._RICARICA] = r
+        _aggiorna(username, segna)
     return username, quanti, aggiunti, totale
 
 
@@ -511,10 +519,10 @@ def _email_crediti(esito, centesimi: int, base: str = "", ricarica: bool = False
         return
     username, quanti, _, totale = esito
     fino = _giorno((datetime.now(timezone.utc) + timedelta(days=GIORNI_RECESSO)).isoformat())
-    _manda_email(username, "Uso extra aggiunto", "Uso extra aggiunto",
-                 ("La ricarica automatica ha comprato" if ricarica else "Hai comprato")
-                 + f" uso extra per {_euro(centesimi)} (IVA inclusa).",
-                 ["Non scade: si usa quando hai raggiunto i limiti del piano.",
+    _manda_email(username, "Credito aggiunto", "Credito aggiunto",
+                 ("La ricarica automatica ha aggiunto" if ricarica else "Hai aggiunto")
+                 + f" {_euro(quanti // 4)} di credito per {_euro(centesimi)} (IVA inclusa).",
+                 ["Non scade, e lo usi quando vuoi: vedi il prezzo prima di ogni lavoro.",
                   "La ricevuta di Stripe arriva in un'email a parte."],
                  nota=_nota_recesso(fino) + " Se recedi, ti rimborsiamo la parte non ancora usata.", base=base)
 
@@ -657,6 +665,24 @@ async def _registra(username: str, sub: dict) -> dict | None:
         except PagamentoError:
             print(f"[pagamenti] «{username}» ha due abbonamenti e {vecchio} non si chiude: chiudilo in Stripe")
     return salvato
+
+
+async def pagati(username: str) -> list[dict]:
+    """Tutto quello che una persona ha pagato, dal piu' nuovo, con la sua ricevuta: ricariche, ricariche automatiche e abbonamento.
+    {"t", "cosa": "credito" | "piano", "c": centesimi, "reso": tornati indietro, "ricevuta": indirizzo}. Lo dice Stripe."""
+    cliente = ((await asyncio.to_thread(preferenze.interni, username)).get("_stripe") or {}).get("cliente")
+    fuori, dopo = [], ""
+    for _ in range(5 if cliente and _env("STRIPE_SECRET_KEY") else 0):  # fino a 500 pagamenti
+        pagina = await _stripe("GET", "/charges", [("customer", cliente), ("limit", "100")] + ([("starting_after", dopo)] if dopo else []))
+        for x in pagina.get("data") or []:
+            if x.get("paid") and x.get("status") == "succeeded":
+                reso = int(x.get("amount_refunded") or 0)
+                fuori.append({"t": _iso(x.get("created")), "cosa": "credito" if (x.get("metadata") or {}).get("tipo") in ("crediti", "ricarica") else "piano",
+                              "c": int(x.get("amount") or 0) - reso, "reso": reso, "ricevuta": x.get("receipt_url") or ""})
+        if not pagina.get("has_more") or not pagina.get("data"):
+            break
+        dopo = pagina["data"][-1]["id"]
+    return fuori
 
 
 async def incassi() -> dict:
@@ -1041,7 +1067,7 @@ async def sincronizza(username: str) -> dict:
 # ---------------------------------------------------------------- ricarica automatica
 
 async def imposta_ricarica(username: str, corpo, base: str = "") -> dict:
-    """Salva le scelte della ricarica automatica: {attiva, euro, soglia, tetto}. Se va accesa e non c'e' ancora una
+    """Salva le scelte della ricarica automatica: {attiva} (e, se servono, euro, soglia, tetto). Se va accesa e non c'e' ancora una
     carta, ritorna {"url"} della pagina di Stripe dove salvarla (si accende al ritorno); se no {"ricarica": stato}."""
     _controlla_attivi(username)
     corpo = corpo if isinstance(corpo, dict) else {}
@@ -1055,14 +1081,13 @@ async def imposta_ricarica(username: str, corpo, base: str = "") -> dict:
     attiva = corpo.get("attiva")
     if not isinstance(attiva, bool):
         raise PagamentoError("Scelta non valida.")
+    ora = crediti.ricarica(await asyncio.to_thread(preferenze.interni, username))
+    corpo = {"euro": ora["euro"], "soglia": ora["soglia"], "tetto": ora.get("massimo") or 30, **corpo}
     euro = intero("euro", crediti.EXTRA_EURO_MIN, crediti.EXTRA_EURO_MAX,
-                  f"«Compra ogni volta» va da {crediti.EXTRA_EURO_MIN} a {crediti.EXTRA_EURO_MAX} €, in euro interi.")
-    soglia = intero("soglia", crediti.SOGLIA_MIN, crediti.SOGLIA_MAX,
-                    "«Quando l'uso extra scende sotto» è fuori dai limiti scritti sotto.")
+                  f"La ricarica va da {crediti.EXTRA_EURO_MIN} a {crediti.EXTRA_EURO_MAX} €, in euro interi.")
+    soglia = intero("soglia", crediti.SOGLIA_MIN, crediti.SOGLIA_MAX, "Scelta non valida.")
     tetto = intero("tetto", euro, crediti.TETTO_MAX,
-                   f"«Al massimo al mese» va da {euro} € (almeno una ricarica intera) a {_numero(crediti.TETTO_MAX)} €.")
-    if attiva and await asyncio.to_thread(piani.piano_di, username) == "gratis":
-        raise PagamentoError("La ricarica automatica è da Plus in su.")
+                   f"«Al massimo ogni mese» va da {euro} € (almeno una ricarica intera) a {_numero(crediti.TETTO_MAX)} €.")
     d = await asyncio.to_thread(preferenze.interni, username)
     gia_accesa = crediti.ricarica(d).get("attiva") or crediti.ricarica(d).get("in_attesa_carta")
     if attiva and not gia_accesa:
@@ -1074,8 +1099,8 @@ async def imposta_ricarica(username: str, corpo, base: str = "") -> dict:
 
     def metti(dati: dict) -> None:
         r = crediti.ricarica(dati)
-        r.update(euro=euro, soglia=soglia, tetto=tetto, attiva=attiva and not serve_carta, in_attesa_carta=serve_carta,
-                 avviso_tetto=False)
+        r.update(euro=euro, soglia=soglia, tetto=tetto, massimo=tetto if attiva else r.get("massimo") or 0,
+                 attiva=attiva and not serve_carta, in_attesa_carta=serve_carta, avviso_tetto=False)
         if r["attiva"]:
             r["errore"] = ""  # riaccesa: l'errore di prima non conta piu'
         dati[crediti._RICARICA] = r
@@ -1121,7 +1146,7 @@ def _perche(codice: str) -> str:
 
 
 def _ricarica_riuscita(username: str, pi: dict):
-    """Pagamento della ricarica riuscito: crediti extra aggiunti (una volta sola) e spesa del mese aggiornata."""
+    """Pagamento della ricarica riuscito: credito aggiunto (una volta sola) e spesa del mese aggiornata."""
     try:
         quanti = int((pi.get("metadata") or {}).get("crediti") or 0)
     except (TypeError, ValueError):
@@ -1144,7 +1169,7 @@ def _ricarica_riuscita(username: str, pi: dict):
         r = crediti.ricarica(d)
         r.update(in_corso=0, pi="", in_attesa=0, ultima_ts=crediti._ora(), speso=int(r.get("speso") or 0) + int(importo),
                  ultima={"quando": datetime.now(timezone.utc).isoformat(), "euro": importo // 100, "crediti": quanti})
-        crediti.da_dire(d, f"Ricarica automatica: uso extra aggiunto ({_euro(importo)}).")
+        crediti.da_dire(d, f"Ricarica automatica: {_euro(quanti // 4)} di credito aggiunti ({_euro(importo)}).")
         d[crediti._RICARICA] = r
 
     _aggiorna(username, metti)
@@ -1161,21 +1186,19 @@ def _ricarica_fallita(username: str, perche: str, solo_se_pi: str = "") -> None:
         r.update(attiva=False, in_corso=0, pi="", in_attesa=0, errore=perche[0].upper() + perche[1:],
                  errore_quando=datetime.now(timezone.utc).isoformat())
         crediti.da_dire(d, f"La ricarica automatica non è riuscita: {perche} L'ho spenta: la riattivi quando vuoi in "
-                           "Impostazioni › Piano.")
+                           "Impostazioni › Credito.")
         d[crediti._RICARICA] = r
 
     _aggiorna(username, metti)
 
 
-async def ricarica(username: str, bloccato: bool = False) -> tuple[bool, str]:
-    """Compra i crediti extra della ricarica automatica, se servono e le regole dell'utente lo permettono.
-    bloccato: il messaggio e' fermo perche' i crediti sono finiti (allora basta che ne manchi anche uno solo).
-    Ritorna (adesso ci sono crediti extra?, frase da aggiungere al messaggio «crediti finiti»)."""
+async def ricarica(username: str, servono: int = 0) -> tuple[bool, str]:
+    """Aggiunge il credito della ricarica automatica, se serve e le regole dell'utente lo permettono.
+    servono: le unita' che ci vogliono adesso per un lavoro (senza, conta la soglia scelta).
+    Ritorna (adesso ce n'e' abbastanza?, perche' no)."""
     if not attivi():
         return False, ""
     piano = await asyncio.to_thread(piani.piano_di, username)
-    if piano == "gratis":
-        return False, ""
     pronto: dict = {}
 
     def riserva(d: dict) -> None:
@@ -1183,7 +1206,7 @@ async def ricarica(username: str, bloccato: bool = False) -> tuple[bool, str]:
         if not r.get("attiva"):
             return
         s = crediti._stato(d, piano)
-        if s["extra"] >= (1 if bloccato else int(r["soglia"])):
+        if s["extra"] >= (servono or int(r["soglia"])):
             pronto["gia"] = True  # un'altra ricarica e' appena arrivata
             return
         ora = crediti._ora()
@@ -1194,10 +1217,10 @@ async def ricarica(username: str, bloccato: bool = False) -> tuple[bool, str]:
                     r["avviso_tetto"] = True
                     prossimo = crediti._adesso().month % 12  # dicembre -> gennaio
                     crediti.da_dire(d, f"La ricarica automatica è arrivata al tetto di {r['tetto']} € che hai scelto "
-                                       f"per questo mese: riparte il 1° {MESI[prossimo]}. Puoi alzarlo in Impostazioni › Piano.")
+                                       f"per questo mese: riparte il 1° {MESI[prossimo]}. Puoi alzarlo in Impostazioni › Credito.")
                     d[crediti._RICARICA] = r
             elif ora - float(r.get("in_corso") or 0) < 600:
-                pronto["motivo"] = " Sto già comprando l'uso extra: riprova tra qualche secondo."
+                pronto["motivo"] = " Sto già aggiungendo il credito: riprova tra qualche secondo."
             return
         st = d.get("_stripe") or {}
         if not st.get("cliente"):
@@ -1226,15 +1249,15 @@ async def ricarica(username: str, bloccato: bool = False) -> tuple[bool, str]:
             "amount": str(euro * 100), "currency": "eur", "customer": pronto["cliente"], "payment_method": pm,
             "off_session": "true", "confirm": "true",
             "automatic_payment_methods[enabled]": "true", "automatic_payment_methods[allow_redirects]": "never",
-            "description": f"Jack · ricarica automatica dell'uso extra ({_numero(quanti)} crediti)",
+            "description": f"Jack · ricarica automatica, {_euro(quanti // 4)} di credito",
             "metadata[username]": username, "metadata[crediti]": str(quanti), "metadata[tipo]": "ricarica",
         }, chiave_unica=pronto["chiave"])
     except ErroreStripe as exc:
         if exc.codice == "rete":
             # Esito sconosciuto: resta «in corso» (niente secondo addebito); lo chiarisce l'avviso di Stripe.
-            return False, " Sto comprando l'uso extra: riprova tra poco."
+            return False, " Sto aggiungendo il credito: riprova tra poco."
         await asyncio.to_thread(_ricarica_fallita, username, _perche(exc.codice))
-        return False, " La ricarica automatica non è riuscita: trovi il motivo in Impostazioni › Piano."
+        return False, " La ricarica automatica non è riuscita: trovi il motivo in Impostazioni › Credito."
     if pi.get("status") == "succeeded":
         _email_crediti(await asyncio.to_thread(_ricarica_riuscita, username, pi), int(pi.get("amount") or 0), ricarica=True)
         return True, ""
@@ -1246,24 +1269,22 @@ async def ricarica(username: str, bloccato: bool = False) -> tuple[bool, str]:
             d[crediti._RICARICA] = r
 
         await asyncio.to_thread(_aggiorna, username, aspetta)
-        return False, " Sto comprando l'uso extra: arriva appena la banca conferma."
+        return False, " Sto aggiungendo il credito: arriva appena la banca conferma."
     # La banca vuole l'utente presente (o il pagamento non e' andato): si annulla e la ricarica si spegne.
     with contextlib.suppress(PagamentoError):
         await _stripe("POST", f"/payment_intents/{pi.get('id')}/cancel")
     await asyncio.to_thread(_ricarica_fallita, username, _perche("authentication_required"))
-    return False, " La ricarica automatica non è riuscita: trovi il motivo in Impostazioni › Piano."
+    return False, " La ricarica automatica non è riuscita: trovi il motivo in Impostazioni › Credito."
 
 
 def programma_ricarica(username: str) -> None:
-    """Da crediti.addebita_dollari: i crediti extra stanno finendo. In sottofondo: la risposta non aspetta."""
+    """Da credito.con: il credito sta finendo. In sottofondo: nessuno aspetta."""
     _avvia(ricarica(username))
 
 
 async def dopo_il_messaggio(username: str, dopo: dict) -> None:
-    """Dopo una risposta in chat (in sottofondo): la ricarica, se serve, e il controllo del rinnovo, se tarda."""
+    """Dopo una risposta in chat (in sottofondo): il controllo del rinnovo, se tarda."""
     try:
-        if dopo.get("ricarica"):
-            await ricarica(username)
         if dopo.get("abbonamento"):
             await sincronizza(username)
     except Exception as exc:  # noqa: BLE001 - in sottofondo: si annota e basta
@@ -1395,7 +1416,7 @@ def _togli_rimborsati(username: str, pi: str, quota: float) -> int:
         voce["tolti"] = dovuti
         d["_acquisti"] = voci
         crediti.da_dire(d, f"Pagamento di {_euro(int(voce.get('centesimi') or 0))} rimborsato o contestato: "
-                           "tolto l'uso extra che ne restava.")
+                           "tolto il credito che ne restava.")
         tolti[0] = nuovi
 
     _aggiorna(username, togli)
@@ -1541,7 +1562,7 @@ def contratti_recedibili(d: dict) -> list[dict]:
         if not quando or a.get("receduto") or adesso >= quando + finestra:
             continue
         fuori.append({"id": str(a.get("id")), "fino": _giorno(_iso(quando + finestra)),
-                      "testo": f"Uso extra da {_euro(int(a.get('centesimi') or 0))} del {_giorno(_iso(quando))}"})
+                      "testo": f"Credito da {_euro(int(a.get('centesimi') or 0))} del {_giorno(_iso(quando))}"})
     return fuori
 
 
@@ -1677,7 +1698,7 @@ async def recedi(username: str, quale: str, nome: str, email: str, base: str = "
                   + ("la parte del mese che hai già usato." if contratto["id"] == "abbonamento"
                      else f"i {_numero(esito.get('crediti_usati') or 0)} crediti che hai già usato."))
     chiuso = ("L'abbonamento è chiuso da adesso: torni al piano Gratis." if contratto["id"] == "abbonamento"
-              else f"Abbiamo tolto i {_numero(esito.get('crediti_resi') or 0)} crediti extra non usati.")
+              else f"Abbiamo tolto i {_euro(int(esito.get('crediti_resi') or 0) // 4)} di credito non usati.")
     s = email_sender.sicuro
     righe = [f"Dichiarazione: «{s(dichiarazione)}»", f"Inviata da: {s(nome)} ({s(email)})",
              f"Ricevuta il {conferme.quando(arrivato)}", chiuso, soldi]

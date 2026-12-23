@@ -426,17 +426,17 @@ p = '''<section class="testata-pag">
   <div class="piani" data-vede="te">
 ''' + card("Gratis", "0 €", "0 €<em>&nbsp;</em>", "Per conoscere Jack", False, [
     "Fino a 50 messaggi al giorno, i primi 20 al meglio", "Chat con Jack, scritta e a voce, con 8 voci", "Ricerca sul web e lettura di file, foto, audio e video",
-    "Memoria: si ricorda di te e di cosa stai facendo", "Promemoria con notifica, o Jack che ti chiama", "20 foto al giorno"], "Inizia gratis", nota="Per sempre", miei=("Apri Jack", "/")) \
+    "Memoria: si ricorda di te e di cosa stai facendo", "Promemoria con notifica, o Jack che ti chiama", "20 foto al giorno", "Siti, app e giochi: tre bozze gratis ogni volta"], "Inizia gratis", nota="Per sempre", miei=("Apri Jack", "/")) \
   + card("Plus", M("20 €"), A("200 €", "16,67 €"), "Per ogni giorno", True, [
     ("profondo", "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente"),
     "<b>Jack Code</b>: lavora sul tuo computer, nei tuoi file",
     "<b>Usa il tuo PC</b> anche dal telefono: Paint, schermo, mouse e tastiera", "<b>Squadra di Jack</b>: 4 mani che lavorano insieme",
     ("profondo", "Risposte di tutti i giorni più brave di Gratis"), "Fino a 1.500 messaggi a settimana, tutti al meglio", "100 foto al giorno<!--TOP--><span>, e le <b>foto top</b> col modello migliore</span><!--/TOP-->",
-    "Fino a 3 lavori in sottofondo insieme", "200 file al giorno, audio fino a 1 ora e 25 GB per i tuoi file", "Uso extra quando finisce, che non scade"], "Prova 7 giorni gratis", "Tutto di Gratis, e in più:", "7 giorni gratis, senza carta", badge="Il più completo per iniziare") \
+    "Fino a 3 lavori in sottofondo insieme", "200 file al giorno, audio fino a 1 ora e 25 GB per i tuoi file", "Siti, app e giochi compresi, e un sito sempre online"], "Prova 7 giorni gratis", "Tutto di Gratis, e in più:", "7 giorni gratis, senza carta", badge="Il più completo per iniziare") \
   + card("Pro", M("100 €"), A("1.000 €", "83,33 €"), "Per tutto il giorno", False, [
     "<b>3,7 volte l'uso di Plus</b>: Jack Code dalla mattina alla sera", ("profondo", "Ragiona a fondo più spesso, anche sulle domande a metà tra facili e difficili"), "Fino a 5 lavori in sottofondo insieme e la squadra di Jack con 10 mani", "300 foto al giorno<!--TOP--><span>, e molte più foto top</span><!--/TOP-->",
     "Legge documenti lunghi in un colpo solo: una volta e mezzo Plus", "500 file al giorno e 50 GB per i tuoi file",
-    "Uso extra quando serve, senza fermarti"], o_se("vendita", "Scegli Pro", "Inizia gratis"), "Tutto di Plus, e in più:", "Le funzioni di Plus, più uso") \
+    "Siti, app e giochi compresi: quasi quattro volte quelli di Plus"], o_se("vendita", "Scegli Pro", "Inizia gratis"), "Tutto di Plus, e in più:", "Le funzioni di Plus, più uso") \
   + card("Max", M("200 €"), A("2.000 €", "166,67 €"), "Per chi non si ferma mai", False, [
     "<b>6,7 volte l'uso di Plus</b>, quasi il doppio di Pro", ("profondo", "Ragiona a fondo appena una domanda chiede di pensare"), "Fino a 8 lavori in sottofondo insieme e la squadra di Jack con 20 mani", "1.000 foto al giorno<!--TOP--><span>, e ancora più foto top</span><!--/TOP-->",
     "Legge i documenti più lunghi: il doppio di Plus", "1.000 file al giorno e 100 GB per i tuoi file",
@@ -469,11 +469,12 @@ def g(nome):
 p += sezione("Confronta", "Tutto, piano per piano.", "", None,
   '<div class="tabella-box"><table class="tabella"><thead><tr><th></th><th>Gratis</th><th>Plus</th><th>Pro</th><th>Max</th></tr></thead><tbody>'
   + g("Quanto puoi usarlo") + r("Messaggi a settimana", "350", "1.500", "3,7 volte Plus", "6,7 volte Plus")
-  + se("profondo", r("Ragionamento profondo", N, S, S, S)) + r("Uso extra quando finisce", N, S, S, S)
+  + se("profondo", r("Ragionamento profondo", N, S, S, S))
   + g("Parlare con Jack") + r("Chat e voce, 8 voci", S, S, S, S) + r("Ricerca sul web", S, S, S, S)
   + r("Legge file, foto, audio e video", S, S, S, S) + r("Memoria", S, S, S, S) + r("Promemoria e chiamate", S, S, S, S)
   + g("Creare") + r("Foto al giorno", "20", "100", "300", "1.000")
   + se("top", r("Foto top, col modello migliore", N, "Con l'uso del piano", "3,7 volte Plus", "6,7 volte Plus")) + r("Allegati al giorno", "20", "200", "500", "1.000")
+  + r("Siti, app e giochi, con tre bozze", o_se("vendita", "A prezzo fisso", "Gratis per ora"), S, S, S) + r("Un sito sempre online", o_se("vendita", "A prezzo fisso", "Gratis per ora"), S, S, S)
   + r("Audio lunghi fino a", "10 minuti", "1 ora", "1 ora", "1 ora") + r("Spazio per i tuoi file", "1 GB", "25 GB", "50 GB", "100 GB")
   + g("Sul tuo computer") + r("Jack Code", N, S, S, S) + r("Usa il PC: Paint, schermo, mouse e tastiera", N, S, S, S)
   + r("Lavori in sottofondo", "1 alla volta", "3 insieme", "5 insieme", "8 insieme")
@@ -485,9 +486,10 @@ p += sezione("Domande", "Domande frequenti", "", None, '<div class="domande">'
   '<!--TOP--><details><summary>Cosa sono le foto top?</summary><p>Da Plus in su, le foto che chiedi a Jack le crea uno dei generatori di immagini migliori che ci sono. Non hanno un numero fisso: consumano l\'uso del tuo piano, quindi con Pro e Max ne fai molte di più. Quando l\'uso finisce, e con Gratis o durante la prova, le foto sono in qualità standard, sempre gratis.</p></details><!--/TOP-->'
   '<details><summary>Come funzionano i limiti d\'uso?</summary><p><span>Con Gratis fino a 50 messaggi al giorno. Da Plus in su i limiti sono due: uno di poche ore, che si ricarica da solo in 6 ore, e uno della settimana, che riparte lunedì.</span> <span>In Impostazioni › Piano vedi a che punto sei.</span>'
   + se("profondo", " <span>Un ragionamento profondo consuma più di una risposta normale.</span>") + '</p></details>'
-  '<details><summary>Cosa succede quando finisce?</summary><p><span>Jack ti dice tra quanto puoi riscrivere.</span> '
-  + o_se("vendita", "Da Plus in su puoi prendere dell\'uso extra, da 5 €, che non scade e si usa solo quando hai finito il piano.",
-         "Quando aprono gli abbonamenti, da Plus in su potrai prendere dell\'uso extra, da 5 €, che non scade.") + '</p></details>'
+  '<details><summary>Cosa succede quando finisce?</summary><p>Da Plus in su Jack continua a risponderti, in modo più semplice, finché il limite riparte: quello di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Con Gratis i messaggi ripartono a mezzanotte.</p></details>'
+  '<details><summary>Quanto costa un sito o un\'app?</summary><p><span>Le bozze sono sempre gratis, e da Plus in su il lavoro finito è compreso nel piano.</span> '
+  + o_se("vendita", "Con Gratis il prezzo è fisso e lo vedi prima: 3 € un sito, 6 € un\'app o un gioco. Lo paghi solo se ti piace.",
+         "Per ora sono gratis per tutti, anche finiti.") + '</p></details>'
   + se("vendita", '<details><summary>Posso cambiare piano?</summary><p>Sì, quando vuoi. Se sali, il nuovo piano parte subito e paghi solo la differenza. Se scendi, cambia dal rinnovo successivo.</p></details>'
   '<details><summary>Come disdico? Posso avere un rimborso?</summary><p>Disdici con un clic in Impostazioni › Piano: il piano resta fino alla fine del periodo pagato. Entro 14 giorni dall\'acquisto puoi recedere e avere indietro la parte non usata.</p></details>') +
   '<details><summary>Quanti anni devo avere?</summary><p>Per usare Jack almeno 14. Per comprare un piano almeno 18, oppure tra 14 e 18 anni con il permesso di un genitore.</p></details>'

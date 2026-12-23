@@ -370,26 +370,33 @@ l'inizio). Codice in `app/riassunto_chat.py`.
 - **Senza far aspettare:** si rifà dopo la risposta, in sottofondo. Jack sa che è un riassunto: se gli manca un
   dettaglio lo chiede invece di inventarlo.
 
-### Crediti extra
+### Credito e lavori a prezzo fisso (dal 23/12/2026)
 
-Da Plus in su, per chi finisce i crediti e non vuole aspettare. Non scadono e si usano solo quando una barra è vuota.
-Con Gratis restano da parte.
+Al posto dei «crediti extra». In euro, con qualunque piano, non scade: serve **solo per i lavori**, mai per i messaggi.
+Codice in `app/credito.py` (soldi), `app/opere.py` (lavori), `app/siti.py` (il motore dei siti, 12 stili),
+`app/siti_vivi.py` (siti online), `app/rotte_opere.py`; nella pagina `static/opera.js` (scheda in chat) e
+`static/credito.js` (Impostazioni › Credito, pastiglia col saldo, foglio per ricaricare).
 
-**Cifra libera:** oltre ai pacchetti, una cifra a scelta da 5 a 200 € (euro interi), con la stessa regola dei
-pacchetti: 400 crediti per euro, 450 da 10 €, 480 da 25 €. Nel caso peggiore si guadagna almeno il 44% (a 200 €:
-96.000 crediti, costo massimo 96 $).
+- **Listino** (`credito.LISTINO`, centesimi): pagina web 0,80 €, sito completo 3 €, app o gioco 6 €, una modifica in più
+  0,60 €, sito vivo 5 € al mese (il primo mese è compreso). Ricariche: 5, 10 (ne arrivano 11,25) e 25 € (30).
+- **Come va:** tre bozze gratis → «Finiscilo così» mette da parte i soldi → «Lo tengo» li paga. Non piace, non riesce o si
+  ferma: 0 €, e i soldi tornano (fino a 3 «no» al mese; dopo 7 giorni tornano da soli). La prima modifica è compresa.
+- **Con Plus, Pro e Max** i lavori usano l'uso della settimana, e un sito vivo è compreso.
+- **Quando si paga davvero:** solo coi pagamenti accesi *e* il cervello a pagamento (`credito.si_vende()`). Finché manca uno
+  dei due è tutto gratis e la pagina lo dice; quando ci sono entrambi i prezzi compaiono da soli, senza toccare il codice.
+- **Provarlo senza soldi:** chi amministra ha in Impostazioni › Credito «Vedi Jack come un cliente», con soldi finti.
+- **Piano finito:** da Plus in su Jack continua con risposte più semplici (modelli gratuiti) finché il limite riparte.
+- **Sito vivo** (`/s/<nome>`): prenotazioni, iscrizioni o messaggi arrivano con una notifica. Mai un debito: senza credito si
+  spegne da solo. Non può fingersi una banca, un ente o un marchio, né chiedere password.
 
-**Ricarica automatica (come Claude):** l'utente sceglie sotto quanti crediti (es. 500), quanto comprare ogni volta
-(es. 10 €) e il massimo al mese (es. 50 €). Jack compra solo quando gli extra servono davvero (le barre del piano
-sono vuote) e scendono sotto la soglia, oppure quando un messaggio è fermo per crediti finiti. Una ricarica alla
-volta, almeno un minuto tra due, mai oltre il massimo del mese (Jack lo dice in chat quando ci arriva). La carta si
-salva una volta sulla pagina di Stripe, senza pagare, oppure è quella dell'abbonamento. Se la banca rifiuta o chiede
-una conferma, la ricarica si spegne e Jack lo dice in chat. Ogni addebito ha una chiave unica: se la rete cade,
-Stripe non addebita due volte.
+**Ricarica da sola:** sotto 2 € di credito Jack ne aggiunge 10 con la carta salvata, mai oltre il massimo del mese scelto
+nella pagina. Una ricarica alla volta, almeno un minuto tra due. La carta si salva una volta sulla pagina di Stripe, senza
+pagare, oppure è quella dell'abbonamento. Se la banca rifiuta o chiede una conferma, si spegne e Jack lo dice in chat. Ogni
+addebito ha una chiave unica: se la rete cade, Stripe non addebita due volte.
 
-**Pagamenti (Stripe, `app/pagamenti.py`):** «Compra» apre la pagina di pagamento di Stripe; il prezzo lo decide il
+**Pagamenti (Stripe, `app/pagamenti.py`):** «Paga» apre la pagina di pagamento di Stripe; il prezzo lo decide il
 server. Pagato, Stripe avvisa Jack (webhook firmato `/api/pagamenti/stripe`) e, al ritorno nella chat, Jack lo
-chiede anche lui a Stripe: i crediti si aggiungono una volta sola.
+chiede anche lui a Stripe: il credito si aggiunge una volta sola, e il lavoro che aspettava comincia da solo.
 
 **Da fare su Stripe, una volta:**
 1. Sul server `STRIPE_SECRET_KEY` e `STRIPE_WEBHOOK_SECRET`. Prima le chiavi di test (`sk_test_...`) e la carta di
@@ -410,12 +417,6 @@ chiede anche lui a Stripe: i crediti si aggiungono una volta sola.
 finiscono entro mezz'ora); crediti della settimana al 75% e al 90% (al 50% solo se a questo ritmo non arrivano a
 lunedì), con la previsione del giorno in cui finiscono; chat lunga (40.000 caratteri o 40 messaggi), con il pulsante
 «Nuova chat». In Impostazioni › Piano c'è anche «Cosa consuma di più» (messaggi, Claude in chat, Jack Code, lavori).
-
-| Pacchetto | Prezzo (IVA inclusa) | Incasso netto | Costo nel caso peggiore | Guadagno |
-|---|---|---|---|---|
-| 2.000 crediti | 5 € | circa 3,8 € | 2 $ | circa 50% |
-| 4.500 crediti | 10 € | circa 7,8 € | 4,5 $ | circa 47% |
-| 12.000 crediti | 25 € | circa 19,9 € | 12 $ | circa 44% |
 
 Il tetto della spesa di Claude per tutto il server resta `CLAUDE_TETTO_MESE` (15 $ se non impostato): quando
 partono i pagamenti va alzato, e va messo anche nella Console di Anthropic.

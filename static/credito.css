@@ -1,0 +1,43 @@
+/* Impostazioni › Credito, il foglio «Aggiungi credito» e la pastiglia col saldo in alto nella chat (credito.js). L'orbita e i fogli
+   sono quelli della scheda dei lavori (opera.css). */
+.credito { --uso-tinta: var(--orbita, var(--accento)); }
+.credito-testa { margin: 0 0 24px; text-align: center; }
+.credito-testa .opera-orbita { max-width: 320px; }
+.credito-testa p { min-height: 2.9em; margin: -2px auto 0; max-width: 420px; color: var(--muto); font-size: 0.94em; line-height: 1.45; text-wrap: balance; }
+.credito-parte { margin: -12px 0 20px; text-align: center; }
+
+.credito-pacchi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.credito-pacco { display: grid; align-content: center; min-height: 76px; padding: 10px 4px; border: 1px solid var(--bordo-forte); border-radius: 14px; background: var(--bg-card); color: var(--testo); font: inherit; line-height: 1.25; text-align: center; cursor: pointer; }
+.credito-pacco b { font-size: 1.22em; font-weight: 650; font-variant-numeric: tabular-nums; }
+.credito-pacco small { color: var(--accento); font-size: 0.82em; font-weight: 550; }
+.credito-pacco[aria-checked="true"] { border-color: var(--accento); box-shadow: inset 0 0 0 1px var(--accento); }
+@media (hover: hover) { .credito-pacco:hover { background: var(--bg-tenue); } }
+
+/* Nome a sinistra, cifra (o leva) a destra, la nota sotto. */
+.credito-righe { padding: 3px 16px; }
+.credito-righe > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 14px; align-items: baseline; padding: 11px 0; }
+.credito-righe > div > span { overflow-wrap: anywhere; }
+.credito-righe > div > span a { color: inherit; text-decoration-color: var(--bordo-forte); text-underline-offset: 3px; }
+.credito-righe b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
+.credito-righe .tanto { font-size: 1.28em; font-weight: 650; }
+.credito-righe small { color: var(--muto); font-size: 0.86em; line-height: 1.4; }
+.credito-ricevuta { color: var(--muto); font-size: 0.86em; text-align: end; text-underline-offset: 3px; }
+.credito-barra { grid-column: 1 / -1; height: 7px; margin-top: 7px; overflow: hidden; border-radius: 9px; background: var(--bg-sopra); }
+.credito-barra i { display: block; height: 100%; border-radius: 9px; background: var(--uso-tinta); }
+.credito-righe > div > :is(.credito-conta, .opera-leva) { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.credito-righe > div > :is(.credito-conta, .opera-leva) ~ small { grid-column: 1; }
+.credito-conta { display: flex; align-items: center; gap: 4px; }
+.credito-conta button { width: 44px; height: 44px; padding: 0; border: 1px solid var(--bordo-forte); border-radius: 12px; background: none; color: var(--testo); font: inherit; font-size: 1.2em; line-height: 1; cursor: pointer; }
+.credito-conta button:disabled { opacity: 0.35; cursor: default; }
+.credito-conta b { min-width: 72px; text-align: center; }
+
+.credito-modulo { display: grid; gap: 14px; margin: 0; padding: 4px 18px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; }
+.credito-modulo p { margin: 0; line-height: 1.45; }
+.credito-modulo .imp-errore:empty { display: none; }
+.credito-modulo > small { margin-top: -4px; color: var(--muto); font-size: 0.86em; line-height: 1.4; text-align: center; text-wrap: balance; }
+.credito-modulo .opera-b.leggero { margin-top: -8px; }
+
+.credito-pastiglia { min-height: 32px; padding: 4px 12px; border: 1px solid var(--bordo); border-radius: 99px; background: var(--bg-card); color: var(--testo); font: inherit; font-size: 0.88em; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.credito-pastiglia:hover { background: var(--bg-tenue); }
+html.rq .credito-pastiglia { display: none; } /* con piu' chat aperte ognuna ha poco posto: il saldo resta accanto al nome */
+@media (pointer: coarse) { .credito-pastiglia { min-height: 38px; } }

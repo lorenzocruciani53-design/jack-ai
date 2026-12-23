@@ -54,7 +54,7 @@ def servizi() -> list[dict]:
         ("Archivio dei file (R2)", archivio.attivo(),
          "Allegati grandi per piano (video di un'ora, 500 MB). Senza: 20 MB al massimo.", "R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY", True),
         ("Pagamenti (Stripe)", pagamenti.attivi(),
-         "Abbonamenti e crediti extra." + (" Ci sono le chiavi ma mancano i dati di chi vende." if pagamenti.manca_venditore() else ""),
+         "Abbonamenti e credito." + (" Ci sono le chiavi ma mancano i dati di chi vende." if pagamenti.manca_venditore() else ""),
          "STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, TITOLARE_INDIRIZZO, TITOLARE_PIVA", False),
         ("Notifiche push", push.disponibile(), "Promemoria e avvisi sul telefono.", "VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY_PEM", True),
         ("Notifiche dell'app Android", bool(config.FIREBASE_SERVICE_ACCOUNT),

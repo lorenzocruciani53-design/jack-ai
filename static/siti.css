@@ -1,0 +1,166 @@
+/* I siti fatti da Jack (app/siti.py): una parte comune e dodici stili. Lo stesso foglio serve alle bozze nella chat (dentro uno
+   shadow DOM, static/opera.js) e alle pagine vere (app/siti.py ci mette solo la parte comune e lo stile scelto).
+   Le misure guardano la larghezza del sito (cqi e @container), non quella della finestra: nel telefonino della bozza e' uguale. */
+.sito { --a: #1f4fd8; --b: #fff; --c: var(--a); --fondo: #fff; --testo: #1c1b19; --velo: rgb(0 0 0 / .05); --filo: rgb(0 0 0 / .14); --tit: Inter, system-ui, sans-serif; --r: 12px;
+  position: relative; min-height: var(--alto, 100vh); overflow: hidden; container-type: inline-size; background: var(--fondo); color: var(--testo); color-scheme: light;
+  font: 400 16px/1.55 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: break-word; -webkit-text-size-adjust: 100% }
+.sito *, .sito ::before, .sito ::after { box-sizing: border-box; min-width: 0 }
+.sito > * { position: relative; padding: 30px max(20px, (100cqi - 1040px) / 2) }
+.sito :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; padding: 0 }
+.sito :is(ul, ol) { list-style: none }
+.sito h1 { font: 700 clamp(34px, 8.6cqi, 80px) / 1.04 var(--tit); letter-spacing: -.02em; text-wrap: balance }
+.sito.grande h1 { font-size: clamp(46px, 12cqi, 116px) }
+.sito h2 { margin-bottom: 14px; color: var(--a); font: 700 clamp(23px, 4.2cqi, 40px) / 1.14 var(--tit); text-wrap: balance }
+.sito h3 { font-size: 17.5px; font-weight: 650; line-height: 1.3 }
+.sito header p { max-width: 44ch; margin-top: 8px; font-size: clamp(16px, 2.4cqi, 21px); line-height: 1.45; text-wrap: balance }
+.sito section > p { max-width: 66ch } .sito section > p + p { margin-top: 10px }
+.sito small { display: block; opacity: .74; font-size: 14px; line-height: 1.4 }
+.sito a { color: inherit; text-underline-offset: 3px }
+.sito .arte svg { display: block; width: 100% }
+.sito :is(.tasto, button) { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 22px; border: 0; border-radius: var(--r); background: var(--a); color: var(--b); font: 650 16px/1.2 Inter, system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer }
+.sito header .tasto { margin-top: 20px }
+.sito button:disabled { opacity: .55 }
+.sito :focus-visible { outline: 3px solid var(--a); outline-offset: 2px }
+.sito dl { display: grid; gap: 11px }
+.sito dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; align-items: baseline }
+.sito dd { font-weight: 650; text-align: end; font-variant-numeric: tabular-nums }
+.sito .carte ul { display: grid; gap: 12px }
+.sito .carte li { padding: 16px 18px; border-radius: var(--r); background: var(--velo) } .sito .carte li p { margin-top: 4px }
+.sito .programma ol { display: grid; gap: 14px }
+.sito .programma li { display: grid; grid-template-columns: minmax(58px, auto) minmax(0, 1fr); gap: 4px 16px; align-items: baseline } .sito .programma b { color: var(--a); font-variant-numeric: tabular-nums }
+.sito details { border-top: 1px solid var(--filo) } .sito details:last-child { border-bottom: 1px solid var(--filo) }
+.sito summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 52px; font-weight: 600; list-style: none; cursor: pointer } .sito summary::-webkit-details-marker { display: none }
+.sito summary::after { content: "+"; color: var(--a); font-size: 24px; font-weight: 400 } .sito [open] summary::after { content: "–" } .sito details p { padding-bottom: 16px }
+.sito form { display: grid; gap: 12px; max-width: 520px; margin-top: 4px }
+.sito section > p + form { margin-top: 14px }
+.sito label { display: grid; gap: 5px; font-size: 14.5px; font-weight: 600 }
+.sito :is(input, textarea) { width: 100%; min-height: 48px; padding: 11px 13px; border: 1px solid var(--filo); border-radius: calc(var(--r) * .8); background: #fff; color: #1c1b19; font: 400 16px/1.4 Inter, system-ui, sans-serif; resize: vertical }
+.sito .due { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } .sito .esca { position: absolute; left: -9999px; width: 1px }
+.sito .fatto { padding: 18px; border-radius: var(--r); background: var(--a); color: var(--b); font-weight: 600 } .sito .errore { color: #c0271a; font-weight: 600 }
+.sito .tasti { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px }
+.sito .dove > div { display: grid; gap: 8px; justify-items: start } .sito .dove .tasto { margin-top: 6px }
+.sito .mappa { display: block; width: 100%; height: 118px; margin-bottom: 14px; border-radius: var(--r) }
+.sito .manca { padding: 5px 13px; border: 1.5px dashed currentColor; border-radius: 9px; opacity: .6; font-size: 15px }
+.sito .mancano { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 380px } .sito .mancano div { padding: 12px 6px; border-radius: var(--r); background: var(--a); color: var(--b); text-align: center } .sito .mancano b { display: block; font: 700 38px/1.05 var(--tit) } .sito .mancano + p { margin-top: 12px }
+.sito .griglia { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; max-width: 360px; margin: 0 auto } .sito .griglia i { aspect-ratio: 1; border-radius: var(--r); background: var(--a) } .sito .griglia i:nth-child(3n) { opacity: .55 } .sito .griglia i:nth-child(5n) { opacity: .24 } .sito .griglia + dl { margin-top: 18px }
+.sito .piede { padding-block: 18px 26px; font-size: 13.5px; opacity: .75 }
+@container (min-width: 720px) {
+  .sito > * { padding-block: 56px } .sito .piede { padding-block: 22px 30px }
+  .sito .elenco dl { grid-template-columns: 1fr 1fr; gap: 14px 60px }
+  .sito .orari dl { max-width: 460px }
+  .sito .carte ul { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px }
+  .sito .dove { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0 44px; align-items: center } .sito .dove h2 { grid-column: 1 / -1 } .sito .mappa { height: 230px; margin: 0 }
+}
+
+@media print { @page { size: A4; margin: 0 } .sito { min-height: 100vh; print-color-adjust: exact; -webkit-print-color-adjust: exact } .sito :is(.tasto, .tasti, form, .piede) { display: none } }
+
+/* @tovaglia: la tovaglia a quadri della trattoria */
+.tovaglia { --a: #a92414; --c: #c8321f; --testo: #2a1712; --filo: rgb(120 40 20 / .22); --tit: "Abril Fatface", Georgia, serif }
+.tovaglia > header { display: grid; justify-items: center; gap: 10px; padding-block: 26px 30px; background: var(--c); background-image: linear-gradient(rgb(255 255 255 / .16) 50%, transparent 0), linear-gradient(90deg, rgb(255 255 255 / .16) 50%, transparent 0); background-size: 36px 36px; color: #fff; text-align: center }
+.tovaglia header p { margin-inline: auto } .tovaglia header .tasto { background: #fff; color: var(--a) }
+.tovaglia .arte { width: clamp(124px, 22cqi, 210px); aspect-ratio: 1; padding: 30px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 14px #f1ede7, 0 8px 18px -4px rgb(60 10 0 / .4); color: var(--a) }
+.tovaglia .arte.cibo { padding: 0; background: none; box-shadow: none; filter: drop-shadow(0 6px 10px rgb(60 10 0 / .35)) }
+.tovaglia :is(h1, h2, .mancano b) { font-weight: 400; letter-spacing: 0 }
+.tovaglia :is(.carte li, form) { background: #fbeae6 } .tovaglia form { padding: 18px; border-radius: 16px }
+.tovaglia .elenco dl > div { padding-bottom: 9px; border-bottom: 1px solid var(--filo) }
+
+/* @lavagna: il gesso sulla lavagna */
+.lavagna { --a: #ffd76a; --b: #212a27; --fondo: #212a27; --testo: #f4f0e6; --velo: transparent; --filo: rgb(244 240 230 / .35); --tit: "Amatic SC", cursive; --r: 7px; background: var(--fondo) radial-gradient(130% 420px at 15% 0, rgb(255 255 255 / .13), transparent) }
+.lavagna > header { display: grid; justify-items: center; gap: 4px; padding-block: 24px 14px; text-align: center }
+.lavagna header p { margin-inline: auto }
+.lavagna .arte { width: clamp(104px, 20cqi, 180px); padding: 20px; border: 4px solid var(--testo); border-radius: 50%; color: var(--a) } .lavagna .arte.cibo { width: clamp(156px, 30cqi, 270px); padding: 0; border: 0 }
+.lavagna h1 { font-size: clamp(50px, 13cqi, 128px); line-height: .96; letter-spacing: 0; text-transform: uppercase } .lavagna.grande h1 { font-size: clamp(66px, 17cqi, 170px) }
+.lavagna h2 { font-size: clamp(36px, 6.4cqi, 64px); line-height: 1 } .lavagna h3 { font: 700 29px/1.05 var(--tit) }
+.lavagna :is(dl, .programma b) { font: 700 clamp(27px, 3.4cqi, 34px)/1.1 var(--tit) } .lavagna dt { border-bottom: 2px dotted var(--filo) } .lavagna dt small { border: 0; font: 400 14px/1.4 Inter, system-ui, sans-serif } .lavagna dd { color: var(--a) }
+.lavagna :is(.carte li, form) { border: 2px dashed rgb(244 240 230 / .5) } .lavagna form { padding: 18px; border-radius: 7px } .lavagna .errore { color: #ffb4a8 }
+
+/* @limoni: giallo pieno e righe grosse */
+.limoni { --a: #14372a; --b: #ffd93b; --c: #ffd93b; --fondo: #fffdf0; --testo: #14372a; --velo: #fff3b0; --filo: #14372a; --tit: "Bricolage Grotesque", Inter, sans-serif; --r: 999px }
+.limoni > header { display: grid; gap: 12px; padding-block: 18px 26px; background: var(--c) }
+.limoni :is(h1, h2, .mancano b) { font-weight: 800 } .limoni h1 { line-height: .97 }
+.limoni .arte { width: clamp(112px, 24cqi, 250px); margin-inline-start: auto; padding: 22px; aspect-ratio: 1; border-radius: 50%; background: var(--a); color: var(--c) } .limoni .arte.cibo { width: clamp(200px, 38cqi, 400px); margin: -4px -8px 0 auto; padding: 0; aspect-ratio: auto; border-radius: 0; background: none }
+.limoni dl { gap: 0 } .limoni dl > div { padding: 10px 0; border-top: 2px solid var(--a) }
+.limoni .carte li { border-radius: 20px } .limoni .mappa { border-radius: 20px } .limoni :is(input, textarea, .fatto, .mancano div) { border-radius: 14px } .limoni details { border-width: 2px }
+.limoni .modulo { background: var(--a); color: #fffdf0 } .limoni .modulo h2 { color: var(--c) } .limoni .modulo button { background: var(--c); color: var(--a) } .limoni .errore { color: #ffb4a8 }
+@container (min-width: 720px) { .limoni > header { grid-template-columns: 1.1fr 1fr; align-items: center } .limoni > header > div:last-child { grid-row: 1 } .limoni .elenco dl { gap: 0 60px } }
+
+/* @vetrina: carta avorio, corsivi e fili sottili */
+.vetrina { --a: #7a5b2b; --c: #7a5b2b; --fondo: #faf7f2; --testo: #2a2622; --velo: #fff; --filo: rgb(42 38 34 / .2); --tit: "Playfair Display", Georgia, serif; --r: 0px }
+.vetrina > header { display: grid; justify-items: center; gap: 14px; margin: 14px; padding-block: 36px 34px; border: 1px solid var(--c); outline: 1px solid var(--c); outline-offset: -7px; text-align: center }
+.vetrina .arte { width: clamp(46px, 7cqi, 66px); color: var(--a) } .vetrina .arte path { stroke-width: 1 }
+.vetrina h1 { font-weight: 600; font-style: italic; letter-spacing: -.01em } .vetrina header p { margin: 12px auto 0; letter-spacing: .02em }
+.vetrina h2 { color: var(--testo); font-weight: 500; text-align: center } .vetrina h2::after { content: ""; display: block; width: 44px; height: 1px; margin: 12px auto 4px; background: var(--c) }
+.vetrina section > p { margin-inline: auto; text-align: center } .vetrina .tasto, .vetrina button { padding-inline: 28px; font-weight: 500; letter-spacing: .04em }
+.vetrina .elenco dt { font: 500 19px/1.35 var(--tit) } .vetrina .elenco dt small { margin-top: 2px; font: 400 14px/1.4 Inter, system-ui, sans-serif } .vetrina .elenco dl { gap: 16px } .vetrina dd { color: var(--a); font-weight: 500 }
+.vetrina .carte li { border: 1px solid var(--filo); text-align: center } .vetrina h3 { font: 600 20px/1.3 var(--tit) } .vetrina :is(form, .orari dl) { margin-inline: auto } .vetrina .mancano { margin-inline: auto }
+
+/* @notte: luci al neon sul buio */
+.notte { --a: #ff7ad9; --b: #150b2a; --c: #7c3aed; --fondo: #0d0a1c; --testo: #f1eefc; --velo: rgb(255 255 255 / .06); --filo: rgb(255 255 255 / .18); --tit: Syne, Inter, sans-serif; --r: 16px; color-scheme: dark; background: radial-gradient(90% 460px at 100% 0, color-mix(in srgb, var(--c) 62%, transparent), transparent), radial-gradient(80% 420px at 0 240px, rgb(34 211 238 / .22), transparent), var(--fondo) }
+.notte > header { display: grid; gap: 18px; padding-block: 34px 38px }
+.notte .arte { width: clamp(72px, 11cqi, 104px); padding: 16px; border: 1px solid var(--filo); border-radius: 24px; background: var(--velo); color: var(--a) }
+.notte h1 { background: linear-gradient(96deg, #fff 20%, var(--a) 70%, #67e8f9); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800 } .notte :is(h2, .mancano b) { font-weight: 800 }
+.notte .tasto, .notte button { border-radius: 99px; box-shadow: 0 0 32px -4px color-mix(in srgb, var(--a) 70%, transparent) }
+.notte .carte li { border: 1px solid var(--filo) } .notte .elenco dl > div { padding-bottom: 10px; border-bottom: 1px solid var(--filo) } .notte dd { color: #67e8f9 }
+.notte :is(input, textarea) { background: rgb(255 255 255 / .08); color: #fff } .notte .errore { color: #ffb4a8 }
+
+/* @campo: la maglia e il campo da gioco */
+.campo { --a: #0d6b3a; --c: #0d6b3a; --fondo: #f6f7f4; --testo: #14201a; --velo: #fff; --tit: Anton, Impact, sans-serif; --r: 6px }
+.campo > header { display: grid; gap: 14px; padding-block: 30px 34px; overflow: hidden; background: var(--c) repeating-linear-gradient(105deg, rgb(255 255 255 / .09) 0 46px, transparent 46px 92px); color: #fff }
+.campo > header::after { content: ""; position: absolute; right: -70px; bottom: -110px; width: 280px; aspect-ratio: 1; border: 5px solid rgb(255 255 255 / .28); border-radius: 50% }
+.campo .arte { width: clamp(78px, 13cqi, 128px); padding: 14px; border-radius: 12px; background: #fff; color: var(--c); transform: rotate(-4deg) }
+.campo h1 { font-size: clamp(42px, 10.500cqi, 104px); font-weight: 400; line-height: 1.02; letter-spacing: 0; text-transform: uppercase } .campo.grande h1 { font-size: clamp(56px, 14cqi, 140px) }
+.campo header .tasto { position: relative; z-index: 1; background: #ffe14d; color: #14201a } .campo h2 { font-weight: 400; letter-spacing: .01em; text-transform: uppercase } .campo .mancano b { font-weight: 400 }
+.campo dl { gap: 0 } .campo dl > div { padding: 11px 14px } .campo dl > div:nth-child(odd) { background: #e7ebe4 } .campo .carte li { border-inline-start: 5px solid var(--a) } .campo .programma b { font: 400 21px/1.1 var(--tit) }
+
+/* @bosco: carta da pacchi, verde e forme morbide */
+.bosco { --a: #2f5a3a; --c: #2f5a3a; --fondo: #f5f0e4; --testo: #25301f; --velo: #fffaf0; --filo: rgb(47 74 52 / .24); --tit: Fraunces, Georgia, serif; --r: 22px }
+.bosco > header { display: grid; gap: 16px; padding-block: 30px 34px }
+.bosco > header::before { content: ""; position: absolute; top: -90px; right: -80px; width: clamp(250px, 46cqi, 520px); aspect-ratio: 1; border-radius: 58% 42% 55% 45% / 48% 56% 44% 52%; background: var(--c) }
+.bosco .arte { position: relative; width: clamp(88px, 15cqi, 170px); margin-inline-start: auto; color: #f5f0e4 } .bosco > header > div:last-child { position: relative; padding-top: clamp(36px, 7cqi, 70px) }
+.bosco :is(h1, h2, .mancano b) { font-weight: 600 } .bosco h1 { color: var(--a) }
+.bosco .elenco dl > div { padding-bottom: 10px; border-bottom: 1px dashed var(--filo) } .bosco .modulo { background: var(--a); color: #f5f0e4 } .bosco .modulo h2 { color: inherit } .bosco .modulo button { background: #f3d58b; color: #25301f } .bosco .errore { color: #ffc9bf }
+.bosco :is(input, textarea) { border-radius: 14px }
+
+/* @quaderno: righe, margine rosso ed evidenziatore */
+.quaderno { --a: #1d4ed8; --c: #ffe26a; --fondo: #fffef8; --testo: #24304a; --velo: #fff7c9; --filo: #c9d6ee; --tit: Caveat, "Segoe Print", cursive; --r: 10px; background: linear-gradient(90deg, transparent 11px, #f3a6a6 11px 12.500px, transparent 0), repeating-linear-gradient(transparent 0 31px, #dbe6f7 31px 32px), var(--fondo) }
+.quaderno > * { padding-inline-start: max(28px, (100cqi - 1040px) / 2) }
+.quaderno > header { display: grid; gap: 12px; padding-block: 26px 22px }
+.quaderno .arte { width: clamp(84px, 14cqi, 140px); color: var(--a); transform: rotate(-6deg) }
+.quaderno h1 { font-size: clamp(46px, 11.500cqi, 108px); line-height: .98; letter-spacing: 0 } .quaderno.grande h1 { font-size: clamp(60px, 15cqi, 146px) }
+.quaderno h2 { display: table; padding: 0 10px; background: linear-gradient(transparent 46%, var(--c) 46% 92%, transparent 92%); color: var(--testo); font-size: clamp(33px, 5.600cqi, 54px); line-height: 1.1 } .quaderno h3 { font: 700 26px/1.1 var(--tit) }
+.quaderno .carte li { box-shadow: 0 4px 10px -4px rgb(36 48 74 / .3); border-radius: 3px } .quaderno .carte li:nth-child(odd) { transform: rotate(-1deg) } .quaderno .carte li:nth-child(even) { background: #dff1ff; transform: rotate(.8deg) }
+.quaderno .programma b { font: 700 26px/1 var(--tit) }
+
+/* @mare: cielo chiaro e onde */
+.mare { --a: #0b5d7a; --c: #8fd3e8; --fondo: #fbf8f1; --testo: #17353f; --velo: #fff; --filo: rgb(11 93 122 / .22); --tit: "Josefin Sans", "Century Gothic", sans-serif; --r: 99px }
+.mare > header { display: grid; justify-items: center; gap: 12px; padding-block: 34px 96px; background: linear-gradient(color-mix(in srgb, var(--c) 82%, #fff), color-mix(in srgb, var(--c) 30%, #fff)); text-align: center }
+.mare > header::after { content: ""; position: absolute; inset: auto 0 -1px; height: 64px; background: var(--fondo); -webkit-mask: radial-gradient(46px 34px at 50% 0, transparent 97%, #000) 0 0 / 92px 100%; mask: radial-gradient(46px 34px at 50% 0, transparent 97%, #000) 0 0 / 92px 100% }
+.mare .arte { width: clamp(84px, 14cqi, 140px); color: var(--a) } .mare .arte path { stroke-width: 1.2 }
+.mare h1 { font-weight: 300; letter-spacing: .05em; text-transform: uppercase } .mare :is(h2, .mancano b) { font-weight: 600; letter-spacing: .02em } .mare header p { margin-inline: auto }
+.mare .carte li, .mare .mappa, .mare .fatto, .mare .mancano div { border-radius: 22px } .mare .carte li { box-shadow: 0 10px 26px -16px rgb(11 93 122 / .5) } .mare :is(input, textarea) { border-radius: 16px } .mare .elenco dl > div { padding-bottom: 10px; border-bottom: 1px solid var(--filo) }
+
+/* @poster: blocchi di colore e bordi neri */
+.poster { --a: #111; --b: #fff; --c: #ff5c39; --fondo: #fff8ea; --testo: #111; --velo: #fff; --filo: #111; --tit: "Archivo Black", Impact, sans-serif; --r: 0px }
+.poster > header { display: grid; gap: 18px; padding-block: 26px 30px; border-bottom: 4px solid #111; background: var(--c) }
+.poster .arte { width: clamp(92px, 16cqi, 170px); padding: 18px; border: 4px solid #111; background: #ffe14d; box-shadow: 7px 7px 0 #111 }
+.poster h1 { font-size: clamp(37px, 9.600cqi, 100px); font-weight: 400; line-height: .98; letter-spacing: -.03em; text-transform: uppercase } .poster.grande h1 { font-size: clamp(50px, 13cqi, 136px) } .poster :is(h2, .mancano b) { font-weight: 400; letter-spacing: -.02em }
+.poster .tasto, .poster button { border: 3px solid #111; background: #ffe14d; color: #111; box-shadow: 4px 4px 0 #111 } .poster .carte li { border: 3px solid #111; box-shadow: 5px 5px 0 #111 } .poster .carte li:nth-child(3n + 2) { background: #bfe6ff } .poster .carte li:nth-child(3n) { background: #ffe14d }
+.poster section + section { border-top: 4px solid #111 } .poster :is(input, textarea) { border: 3px solid #111 } .poster dl { gap: 0 } .poster dl > div { padding: 11px 0; border-top: 3px solid #111 } .poster .modulo { background: #bfe6ff }
+
+/* @studio: pulito e serio */
+.studio { --a: #1a4b8c; --c: #1a4b8c; --testo: #17222f; --velo: #f1f5fa; --filo: #d5dee9; --r: 12px }
+.studio > header { display: grid; gap: 16px; padding-block: 32px 34px; background: linear-gradient(transparent 60%, #fff), linear-gradient(90deg, #e2eaf4 1px, transparent 0) 0 0 / 34px 34px, linear-gradient(#e2eaf4 1px, transparent 0) 0 0 / 34px 34px, #f7f9fc }
+.studio .arte { width: clamp(62px, 9cqi, 84px); padding: 14px; border-radius: 18px; background: var(--c); color: #fff }
+.studio h1 { font-size: clamp(33px, 7.200cqi, 66px); letter-spacing: -.035em } .studio.grande h1 { font-size: clamp(44px, 10cqi, 92px) } .studio h2 { color: var(--testo); font-size: clamp(22px, 3.600cqi, 34px); letter-spacing: -.02em } .studio header p { color: #46566a }
+.studio .elenco dl > div { padding-bottom: 11px; border-bottom: 1px solid var(--filo) } .studio dd { color: var(--a) } .studio .modulo { background: var(--velo) }
+
+/* @festa: coriandoli */
+.festa { --a: #b3206f; --c: #ffd23f; --fondo: #fff9f2; --testo: #33203c; --velo: #ffe9f3; --filo: rgb(179 32 111 / .22); --tit: Fredoka, "Trebuchet MS", sans-serif; --r: 24px }
+.festa > header { display: grid; justify-items: center; gap: 14px; padding-block: 34px 40px; background: radial-gradient(circle 7px, #ff5fa2 96%, transparent) 14px 18px / 92px 84px, radial-gradient(circle 5px, #31b7c2 96%, transparent) 58px 50px / 78px 96px, radial-gradient(circle 6px, #fff 96%, transparent) 38px 70px / 104px 78px, var(--c); text-align: center }
+.festa .arte { width: clamp(104px, 18cqi, 180px); padding: 24px; aspect-ratio: 1; border-radius: 50%; background: #fff; color: var(--a) } .festa :is(h1, h2, .mancano b) { font-weight: 600 }
+.festa > header > div:last-child { padding: 16px 20px 20px; border-radius: 28px; background: #fff } .festa h1 { color: var(--a) } .festa header p { margin-inline: auto }
+.festa .carte li:nth-child(even) { background: #ddf5f7 } .festa .carte li:nth-child(3n) { background: #fff1c2 } .festa :is(input, textarea) { border-radius: 16px } .festa .programma b { font: 600 21px/1.2 var(--tit) }
+
+/* @semplice: la versione gratis quando i lavori si pagano: pulita, senza disegno */
+.semplice { --a: #333; --c: #333; --testo: #222 }
+.semplice > header { padding-block: 34px 6px } .semplice .arte { display: none } .semplice h1 { font-size: clamp(28px, 6cqi, 48px) } .semplice h2 { font-size: clamp(20px, 3cqi, 28px) }

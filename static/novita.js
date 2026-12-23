@@ -21,6 +21,10 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "siti-app-giochi", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Siti, app e giochi, in un minuto", testo: "Scrivi «fammi il sito della trattoria»: Jack ti mostra tre bozze gratis, ne scegli una e la finisce. Poi lo accendi con un tocco, e le prenotazioni ti arrivano sul telefono." },
+    { id: "pagina-credito", dove: '[data-sezione="credito"]', apri: apriSezione("credito"), chiudi: chiudiImpostazioni, solo: () => typeof statoAccount !== "undefined" && !!(statoAccount?.credito?.mostra || statoAccount?.amministratore),
+      titolo: "Il credito, coi prezzi chiari", testo: "Qui vedi quanto hai, quanto costa ogni lavoro e dove l'hai speso. Sono euro, non scadono, e un lavoro lo paghi solo se ti piace." },
     { id: "paint-identica-e-qualita", dove: "#form-invio",
       titolo: "Le tue foto in Paint, quasi identiche", testo: "Dai una foto a Jack e te la ricopia in Paint coi suoi colori veri. Mentre disegna ti chiede che qualità vuoi, anche con una notifica, e alla fine, se vuoi, te la salva sul PC." },
     { id: "uso-cerchietto", dove: "#btn-uso", apri: apriMenu, chiudi: chiudiMenu, solo: () => !!window.JackUso,
@@ -105,7 +109,7 @@
     { id: "jack-team", dove: '[data-sezione="team"]', apri: apriSezione("team"), chiudi: chiudiImpostazioni, solo: () => !document.body.classList.contains("app-code"),
       titolo: "Jack Team", testo: "Per chi lavora con soci o dipendenti: un Team con i moduli del vostro mestiere già pronti (tra 57 settori, dagli elettricisti ai ristoranti). Preventivi col vostro logo che il cliente accetta da un link, fatture in PDF col QR del bonifico e il file per la fattura elettronica, e i solleciti pronti da mandare. Il titolare decide chi vede cosa: per esempio, le fatture solo lui. 14 giorni di prova gratuita: si crea da qui." },
     { id: "uso-in-percentuale", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
-      titolo: "Il tuo uso, in percentuale", testo: "Niente più numeri di crediti: in Impostazioni › Piano vedi a che punto sei, in percentuale, per queste ore e per la settimana. I piani si confrontano tra loro («3,7 volte l'uso di Plus») e l'uso extra si compra in euro. Come si misura nel dettaglio è nei Termini di servizio." },
+      titolo: "Il tuo uso, in percentuale", testo: "Niente più numeri di crediti: in Impostazioni › Piano vedi a che punto sei, in percentuale, per queste ore e per la settimana. I piani si confrontano tra loro («3,7 volte l'uso di Plus»). Come si misura nel dettaglio è nei Termini di servizio." },
     { id: "dipinge-in-paint", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Jack dipinge in Paint", testo: "Sui PC Windows: manda una foto e scrivi «disegnala in Paint», oppure descrivi cosa vuoi («dipingimi in Paint un faro sul mare in tempesta, a olio»): Jack crea l'opera, te la mostra e la dipinge col mouse in un foglio nuovo di Paint, colore per colore. Ci mette circa dieci minuti: intanto non toccare il mouse (Esc lo ferma). Per foto piene di particolari chiedi «al massimo dettaglio»: ci vuole da mezz'ora a due ore." },
     { id: "casella-pulita", dove: "#form-invio",
@@ -179,7 +183,7 @@
     // Solo quando i pagamenti sono accesi sul server: prima la pagina dice ancora «In arrivo».
     { id: "abbonamenti-e-ricarica", dove: '[data-sezione="abbonamento"]', apri: apriSezione("abbonamento"), chiudi: chiudiImpostazioni,
       solo: () => typeof statoAccount !== "undefined" && !!statoAccount?.pagamenti?.attivi && !statoAccount.amministratore,
-      titolo: "Abbonamenti e ricarica automatica", testo: "Qui ti abboni a Plus, Pro o Max: si rinnova da solo ogni mese e lo disdici con un clic. L'uso extra lo compri in euro, della cifra che vuoi, e con la ricarica automatica arriva da solo quando stai per finirlo, mai oltre il massimo che scegli tu." },
+      titolo: "Abbonati con un clic", testo: "Ti abboni a Plus, Pro o Max: si rinnova da solo ogni mese e lo disdici con un clic. I siti, le app e i giochi sono compresi, e un sito resta sempre online." },
     { id: "code-trova-le-app", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),
       titolo: "Jack trova le tue app", testo: "Dici «vai su WhatsApp» e fa come faresti tu: usa quello già aperto, se no apre l'app e, se lì non hai fatto l'accesso, va su WhatsApp Web nell'account di Chrome dove lo usi. Dopo ogni passo vede subito cosa c'è sullo schermo: è molto più veloce." },
     { id: "code-usa-il-pc-bene", dove: "#form-invio", solo: () => document.body.classList.contains("app-code"),

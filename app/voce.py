@@ -164,6 +164,8 @@ def _leggi_riquadro(m: re.Match) -> str:
         return " "
     if tipo in ("quiz", "questionario"):
         return " (il quiz è in chat) "
+    if tipo == "opera":  # la scheda di un sito o di un'app
+        return " "
     if tipo in ("scelta", "scelte", "opzioni"):
         righe = [r.strip() for r in dentro.splitlines() if r.strip()]
         opzioni = ", ".join(r.lstrip("-• ") for r in righe if r[0] in "-•")
