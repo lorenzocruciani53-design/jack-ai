@@ -30,6 +30,10 @@ PUNTO, ALZA, CAMBIO = 0.00105, 0.015, 0.55
 # del vecchio «alto», 14 minuti), medio 1,9 in 4-6, alto 1,3 in 8-12, massimo 1,0 in 13-20. Sotto 2 e' quasi la foto.
 LIVELLI = {"basso": (96, 100.0, 4, 900_000), "medio": (150, 40.0, 7, 900_000), "alto": (250, 9.0, 13, 900_000),
            "massimo": (250, 2.5, 40, 4_000_000)}
+# I minuti che dice il pulsante (disegni_chat.py) e quanto puo' calare il costo di un tratto: una foto semplice finirebbe molto
+# prima, e il tempo che avanza si usa per altri particolari. Prova del 23/12, un cielo sfumato con «alto»: da 3,7 a 8,5 minuti,
+# un quinto di errore in meno e niente strisce. «medio» non scende sotto 15: con 8 veniva meglio di «alto».
+PROMESSI = {"medio": (5, 15.0), "alto": (10, 2.5)}
 ABBOZZO = (14, 60.0)  # colori e costo di un tratto dell'abbozzo, fatto con la punta grossa
 ISOLATO = 6.0         # un tratto senza niente dello stesso colore sopra vuol dire alzare la matita: costa di piu'
 
@@ -139,6 +143,18 @@ class _Vicino:
         return self.ordine[quale]
 
 
+def _indici(im, vicino) -> bytes:
+    """Per ogni pixel il colore piu' vicino della tavolozza. Col colore preciso del pixel: arrotondandolo, una tinta piatta
+    (l'asfalto, lo sfondo di un logo) prendeva quello accanto anche se il suo c'era."""
+    for bit in (8, 7, 6):
+        numeri = _numeri(im, bit)
+        diversi = set(numeri)
+        if len(diversi) <= 250_000:
+            break
+    tabella = {x: vicino(*_pesato(_colore(x, bit))) for x in diversi}
+    return bytes(map(tabella.__getitem__, numeri))
+
+
 def tavolozza(im, quanti: int, giri: int = 4, campioni: int = 90_000, celle: int = 9_000) -> list[tuple]:
     """I colori da usare: tanti dove l'occhio li distingue (i cieli e le carrozzerie lisce, dove i gradini si vedono),
     e un posto anche per quelli piccoli ma diversi da tutti (un faro, una scritta)."""
@@ -222,10 +238,7 @@ def scegli(im, tela, colori: list, costo: float, isolato: float = ISOLATO) -> by
     from PIL import ImageChops
     w, h = im.size
     pesati = [_pesato(c) for c in colori]
-    vicino = _Vicino(pesati)
-    numeri = _numeri(im)
-    tabella = {x: vicino(*_pesato(_colore(x))) for x in set(numeri)}
-    indici = bytes(map(tabella.__getitem__, numeri))
+    indici = _indici(im, _Vicino(pesati))
     ch = _canali(im)
     Y, U, V = (c.tobytes() for c in ch)
     dY, dU, dV = (ImageChops.difference(a, b).tobytes() for a, b in zip(ch, _canali(tela)))
@@ -463,8 +476,8 @@ def durata(piano: dict, da: int = 0, velocita: float = 1.0) -> float:
 
 def piano(im, tela, livello: str = "alto", velocita: float = 1.0, cella: int = 1) -> dict:
     """Il piano per portare il foglio da «tela» a «im» (stessa misura): se con quel livello ci si mette troppo, i tratti
-    diventano piu' cari e se ne fanno di meno, finche' non si sta nei minuti del livello. «cella»: quanti pixel e' grossa
-    la punta, se un Paint non arriva a quella da uno."""
+    diventano piu' cari e se ne fanno di meno, finche' non si sta nei minuti del livello; se avanza tempo, il contrario.
+    «cella»: quanti pixel e' grossa la punta, se un Paint non arriva a quella da uno."""
     from PIL import Image
     quanti, costo, minuti, _ = LIVELLI[livello]
     if cella > 1:
@@ -476,9 +489,28 @@ def piano(im, tela, livello: str = "alto", velocita: float = 1.0, cella: int = 1
         if durata(fatto, 0, velocita) <= minuti * 60 * 1.05:
             break
         costo *= 2.2
+    promessi, minimo = PROMESSI.get(livello, (0, costo))
+    usato = durata(fatto, 0, velocita) / max(1, promessi * 60)
+    if costo > minimo and usato < 0.6:  # un giro in piu' e basta: su una foto con la grana ognuno sono cinque secondi
+        fine = _da_scelta(scegli(im, tela, colori, max(minimo, costo * (usato / 0.85) ** 1.1)), colori, tela)
+        if durata(fine, 0, velocita) < promessi * 60 * 1.1:
+            fatto = fine
     if cella > 1:
         _allarga(fatto, cella, cella // 2, cella // 2)
     return fatto
+
+
+def allarga_bordo(im, dentro: tuple):
+    """I pixel fuori da «dentro» (x0, y0, x1, y1) prendono il colore di quello piu' vicino dentro: sul bordo del foglio la matita
+    non puo' partire, ci arriva da li', e cosi' passa sempre su pixel dello stesso colore."""
+    from PIL import Image
+    (x0, y0, x1, y1), (w, h) = dentro, im.size
+    im = im.copy()
+    for da, dove in (((0, y0, w, y0 + 1), (0, 0, w, y0)), ((0, y1 - 1, w, y1), (0, y1, w, h)),
+                     ((x0, 0, x0 + 1, h), (0, 0, x0, h)), ((x1 - 1, 0, x1, h), (x1, 0, w, h))):
+        if dove[0] < dove[2] and dove[1] < dove[3]:
+            im.paste(im.crop(da).resize((dove[2] - dove[0], dove[3] - dove[1]), Image.NEAREST), dove[:2])
+    return im
 
 
 def _allarga(fatto: dict, cella: int, sx: int, sy: int) -> None:
@@ -531,7 +563,7 @@ def pezzi(maschera) -> list:
 
 def ritocchi(piano_: dict, visto, massimo_colori: int = 40) -> dict:
     """Quello che sul foglio non e' venuto come nel piano (un tratto perso, uno sbaffo): solo quei pixel, coi colori che
-    ne hanno di piu'."""
+    ne hanno di piu'; per gli altri si usa il piu' vicino fra quelli."""
     from PIL import Image, ImageChops
     sbagliati, quanti = diversi(visto, piano_["voluto"])
     colori, tela = list(piano_["colori"]), visto
@@ -541,16 +573,15 @@ def ritocchi(piano_: dict, visto, massimo_colori: int = 40) -> dict:
     scelta = piano_["scelta"]
     lasciati = Image.frombytes("L", visto.size, scelta.translate(bytes(255 if v == LASCIA else 0 for v in range(256))))
     if ImageChops.darker(sbagliati, lasciati).getbbox():
-        vicino = _Vicino([_pesato(c) for c in colori])
-        numeri = _numeri(piano_["voluto"])
-        tabella = {x: vicino(*_pesato(_colore(x))) for x in set(numeri)}
-        ovunque = bytes(map(tabella.__getitem__, numeri))
+        ovunque = _indici(piano_["voluto"], _Vicino([_pesato(c) for c in colori]))
         scelta = Image.composite(Image.frombytes("L", visto.size, ovunque), Image.frombytes("L", visto.size, scelta),
                                  lasciati).tobytes()
     da_fare = Image.composite(Image.frombytes("L", visto.size, scelta), Image.new("L", visto.size, LASCIA), sbagliati)
     conta = da_fare.histogram()
-    tieni = set(sorted((c for c in range(LASCIA) if conta[c]), key=lambda c: -conta[c])[:massimo_colori])
-    scelta = da_fare.tobytes().translate(bytes(v if v in tieni else LASCIA for v in range(256)))
+    tieni = sorted((c for c in range(LASCIA) if conta[c]), key=lambda c: -conta[c])[:massimo_colori]
+    vicino = _Vicino([_pesato(colori[c]) for c in tieni])
+    scelta = da_fare.tobytes().translate(bytes(
+        v if v in tieni or v >= len(colori) or not conta[v] else tieni[vicino(*_pesato(colori[v]))] for v in range(256)))
     return {**_da_scelta(scelta, colori, tela), "sbagliati": quanti}
 
 

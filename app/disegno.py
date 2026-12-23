@@ -16,6 +16,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import math
 import os
 import re
 import subprocess
@@ -278,6 +279,7 @@ def _bordi_tela(img, tela: tuple) -> tuple[int, int, int, int]:
     return sx, su, dx, giu
 
 
+BORDO = 3   # pixel (a scala 100%) lungo il bordo del foglio dove la matita non parte: li' Paint afferra il foglio e lo ridimensiona
 NON_SI_VEDE = (255, 0, 255)   # l'orlo del foglio quando non si sa di che colore e': il piano lo dipinge di sicuro
 
 
@@ -327,6 +329,14 @@ def _orlo(img, l: int, t: int, r: int, b: int, misura: tuple | None = None) -> t
         elif mancano[asse]:
             fuori[asse], fuori[asse + 2] = sfumato(prima), sfumato(dopo)
     return tuple(fuori)
+
+
+def _dentro(larga: int, alta: int, dove: tuple, bordo: int) -> tuple[int, int, int, int]:
+    """La parte della foto da cui la matita puo' partire: tutta, meno «bordo» pixel lungo il bordo del foglio. Misurato sul Paint
+    di Windows 11 (23/12/2026): premendo sulla prima fila di pixel, vicino a un quadratino, si trascina il foglio invece di
+    disegnare; un tratto partito dall'angolo l'ha ridotto a 1x733 e il disegno e' sparito."""
+    dx, dy, w, h = dove
+    return max(0, bordo - dx), max(0, bordo - dy), min(w, larga - bordo - dx), min(h, alta - bordo - dy)
 
 
 def _spazio_tela(u) -> tuple[int, int, float]:
@@ -393,8 +403,9 @@ def _adatta_tela(u, rapporto: float, area: int = 0) -> None:
 
 
 def _elementi_paint() -> list[dict]:
+    """I pulsanti del nostro Paint, anche se in quel momento davanti c'e' altro (il menu Start, un avviso)."""
     from . import elementi
-    return elementi._interroga().get("elementi") or []
+    return elementi._interroga(finestra=_PAINT["hwnd"] or None).get("elementi") or []
 
 
 def _clicca(u, x: int, y: int, attesa: float = 0.35) -> None:
@@ -511,8 +522,12 @@ def _prepara_paint(u) -> dict:
     """Matita, spessore e dove stanno «Modifica colori» e «Colore 1»: letti UNA volta, con Paint senza finestre
     aperte sopra. (Prova sul Paint di Windows 11 del 19/12: leggere i pulsanti mentre e' aperta «Modifica colori»
     blocca Paint, quindi dopo si lavora solo con le posizioni lette qui.)"""
-    el = _elementi_paint()
-    matita = _trova(el, r"^(matita|pencil)$", ("Button", "RadioButton", "ListItem", "SplitButton"))
+    for prova in range(8):  # su un PC lento Paint e' gia' aperto ma i pulsanti arrivano dopo
+        el = _elementi_paint()
+        matita = _trova(el, r"^(matita|pencil)$", ("Button", "RadioButton", "ListItem", "SplitButton"))
+        if matita:
+            break
+        time.sleep(1.0)
     if not matita:
         raise ErroreDisegno("In Paint non trovo la matita.")
     _clicca(u, matita["x"], matita["y"], 0.5)
@@ -647,11 +662,13 @@ def _quale_campo(info) -> str:
     if tipo == 50004:  # casella di testo
         if "hex" in aid or re.match(r"(hex|esadecimal|codice)", nome):
             return "hex"
-        for chiave, ids, nomi in (("r", "red", r"(rosso|red|rot|rouge|rojo)$"), ("g", "green", r"(verde|green|gr[uü]n|vert)$"),
-                                  ("b", "blue", r"(blu|blue|blau|bleu|azul)$")):
-            if ids in aid or re.match(nomi, nome):
+        # 706, 707 e 708 sono Rosso, Verde e Blu nella finestra dei colori di Windows, quella del Paint classico (Windows 10).
+        for chiave, ids, nomi in (("r", ("red", "706"), r"(rosso|red|rot|rouge|rojo):?$"),
+                                  ("g", ("green", "707"), r"(verde|green|gr[uü]n|vert):?$"),
+                                  ("b", ("blue", "708"), r"(blu|blue|blau|bleu|azul):?$")):
+            if ids[0] in aid or aid == ids[1] or re.match(nomi, nome):
                 return chiave
-    if tipo == 50000 and (aid == "primarybutton" or nome in ("ok", "fine", "applica", "done")):
+    if tipo == 50000 and (aid in ("primarybutton", "1") or nome in ("ok", "fine", "applica", "done")):  # 1: OK nelle finestre di Windows
         return "ok"
     return ""
 
@@ -695,15 +712,21 @@ def _cerca_campi(u, auto) -> dict:
 _DI_SOLITO = {"hex": (118, -234), "ok": (-157, 290)}
 
 
-def _scrivi_diretto(posti: dict, casella: tuple, bottone: tuple, colore: str) -> bool:
-    """Il codice nella casella e OK con l'accessibilita' di Windows: niente mouse e niente tastiera, quindi niente che possa
+def _valori(campi: dict, colore: str) -> dict:
+    """Cosa scrivere in ogni casella: il codice, o quanto rosso, verde e blu."""
+    return {"hex": colore} if "hex" in campi else {k: str(int(colore[i:i + 2], 16)) for k, i in zip("rgb", (1, 3, 5))}
+
+
+def _scrivi_diretto(posti: dict, campi: dict, cx: int, cy: int, colore: str) -> bool:
+    """Il colore nelle caselle e OK con l'accessibilita' di Windows: niente mouse e niente tastiera, quindi niente che possa
     finire in un'altra finestra. False se questo Paint non lo permette (allora si fa come una persona)."""
     from ctypes import wintypes
     U, auto = posti["uia"][:2]
     try:
-        e = auto.ElementFromPoint(wintypes.POINT(int(casella[0]), int(casella[1])))
-        e.GetCurrentPattern(U.UIA_ValuePatternId).QueryInterface(U.IUIAutomationValuePattern).SetValue(colore)
-        e = auto.ElementFromPoint(wintypes.POINT(int(bottone[0]), int(bottone[1])))
+        for k, valore in _valori(campi, colore).items():
+            e = auto.ElementFromPoint(wintypes.POINT(int(cx + campi[k][0]), int(cy + campi[k][1])))
+            e.GetCurrentPattern(U.UIA_ValuePatternId).QueryInterface(U.IUIAutomationValuePattern).SetValue(valore)
+        e = auto.ElementFromPoint(wintypes.POINT(int(cx + campi["ok"][0]), int(cy + campi["ok"][1])))
         e.GetCurrentPattern(U.UIA_InvokePatternId).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
         return True
     except Exception:  # noqa: BLE001 - un altro Paint, un'altra versione
@@ -720,27 +743,33 @@ def _imposta_colore(u, colore: str, posti: dict, occhio) -> None:
     bottone = posti["colori"]
     # Con Paint appena aperto il primo colore e' lento (circa 14 secondi per trovare le caselle, prova del 21/12) e due
     # tentativi a volte non bastavano: il disegno della Vespa si e' fermato al colore 1. Ora quattro.
+    scala = posti.get("scala") or 1.0
+    di_solito = {k: (round(x * scala), round(y * scala)) for k, (x, y) in _DI_SOLITO.items()}
+
+    def finestra():
+        l, t, r, b = _centro_finestra(u)
+        return (l + r) // 2, (t + b) // 2, (r - l, b - t)
+
     for prova in range(4):
         _clicca(u, bottone["x"], bottone["y"], 0)
-        l, t, r, b = _centro_finestra(u)
-        cx, cy = (l + r) // 2, (t + b) // 2
-        chiave = (r - l, b - t)
-        campi = _DIALOGO.get(chiave)
-        if not campi and not prova:
-            scala = posti.get("scala") or 1.0
-            campi = {k: (round(x * scala), round(y * scala)) for k, (x, y) in _DI_SOLITO.items()}
-        # Si aspetta che il dialogo sia aperto: la casella del codice (gia' trovata) risponde al suo nome.
+        # Si aspetta che il dialogo sia aperto: la casella del codice (gia' trovata) risponde al suo nome. Nel Paint classico
+        # il dialogo e' una finestra sua, che va davanti dopo un attimo: la finestra davanti si riguarda a ogni giro.
         pronto = False
         fine = time.time() + 3
-        while campi and time.time() < fine:
-            primo = "hex" if "hex" in campi else "r"
-            if _quale_campo(_cosa_ce(auto, cx + campi[primo][0], cy + campi[primo][1])) == primo and \
+        while time.time() < fine:
+            cx, cy, chiave = finestra()
+            campi = _DIALOGO.get(chiave) or (di_solito if not prova else None)
+            if not campi and not _DIALOGO:
+                break
+            primo = "hex" if "hex" in (campi or {}) else "r"
+            if campi and _quale_campo(_cosa_ce(auto, cx + campi[primo][0], cy + campi[primo][1])) == primo and \
                     _quale_campo(_cosa_ce(auto, cx + campi["ok"][0], cy + campi["ok"][1])) == "ok":
                 pronto = True
                 break
             time.sleep(0.015)
         if not pronto:
             time.sleep(0.8)
+            cx, cy, chiave = finestra()
             campi = _cerca_campi(u, auto)
             if not campi:
                 _tasto("esc")
@@ -748,21 +777,11 @@ def _imposta_colore(u, colore: str, posti: dict, occhio) -> None:
                 continue
         _DIALOGO[chiave] = campi
         ok = (cx + campi["ok"][0], cy + campi["ok"][1])
-        if "hex" in campi and prova < 2 and \
-                _scrivi_diretto(posti, (cx + campi["hex"][0], cy + campi["hex"][1]), ok, colore):
-            pass
-        elif "hex" in campi:
-            _clicca(u, cx + campi["hex"][0], cy + campi["hex"][1], 0.12)
-            _tasto("ctrl+a")
-            _scrivi(colore.lstrip("#"))
-            _tasto("tab")
-            time.sleep(0.1)
-            _clicca(u, *ok, 0.2)
-        else:
-            for k, v in zip("rgb", (int(colore[i:i + 2], 16) for i in (1, 3, 5))):
-                _clicca(u, cx + campi[k][0], cy + campi[k][1], 0.1)
+        if not (prova < 2 and _scrivi_diretto(posti, campi, cx, cy, colore)):
+            for k, valore in _valori(campi, colore).items():
+                _clicca(u, cx + campi[k][0], cy + campi[k][1], 0.12)
                 _tasto("ctrl+a")
-                _scrivi(str(v))
+                _scrivi(valore.lstrip("#"))
                 _tasto("tab")
             time.sleep(0.1)
             _clicca(u, *ok, 0.2)
@@ -771,8 +790,10 @@ def _imposta_colore(u, colore: str, posti: dict, occhio) -> None:
             time.sleep(0.5)
             return
         fine = time.time() + (1.5 + prova)  # Paint lento: ogni tentativo aspetta un po' di piu'
+        # Nel Paint classico il campione sta nella meta' alta del pulsante: al centro comincia la scritta «Colore 1».
+        su = 0 if "hex" in campi else round(14 * scala)
         while time.time() < fine:
-            if _vicino(occhio.punto(campione["x"], campione["y"]), colore, 4):
+            if _vicino(occhio.punto(campione["x"], campione["y"] - su), colore, 4):
                 return
             time.sleep(0.01)
         if prova == 3 and int(u.GetForegroundWindow() or 0) == _PAINT["hwnd"]:
@@ -833,6 +854,7 @@ class _Matita:
         self._per_nome, self._grande = ctypes.byref, ctypes.sizeof(Ingresso)
         self._schermi = [u.GetSystemMetrics(n) for n in (76, 77, 78, 79)]  # tutti gli schermi insieme
         self.qui = (0, 0)
+        self.dentro = None   # dove si puo' cominciare un tratto (_dentro)
 
     def _vai(self, x: int, y: int, tasto: int = 0) -> None:
         x0, y0, w, h = self._schermi
@@ -857,6 +879,13 @@ class _Matita:
         self.u.mouse_event(0x0004, 0, 0, 0, 0)
         _segna_mio()
 
+    def _partenza(self, punto: tuple) -> tuple:
+        """Dove si preme per cominciare da «punto»: sul bordo del foglio ci si arriva da dentro, dove il colore e' lo stesso."""
+        if not self.dentro:
+            return punto
+        x0, y0, x1, y1 = self.dentro
+        return min(max(punto[0], x0), x1 - 1), min(max(punto[1], y0), y1 - 1)
+
     def _aspetta(self) -> None:
         """L'utente ha il mouse: si aspetta che lo lasci. In un'altra finestra (sta rispondendo in chat) un po' di piu'."""
         davanti = int(self.u.GetForegroundWindow() or 0)
@@ -869,10 +898,14 @@ class _Matita:
         while True:
             if mano.toccato():
                 self._aspetta()
-            x, y = self.ox + punti[i][0], self.oy + punti[i][1]
+            da = self._partenza(punti[i])
+            x, y = self.ox + da[0], self.oy + da[1]
             _guardia(self.u, x, y)
             self._vai(x, y)
             self._vai(x, y, 0x0002)          # sinistro giu'
+            if da != punti[i]:
+                time.sleep(self.pausa)
+                self._vai(self.ox + punti[i][0], self.oy + punti[i][1])
             j, preso = i, self._preso()
             while j + 1 < n and not preso:
                 j += 1
@@ -895,16 +928,24 @@ class _Matita:
 class _Quadro:
     """Un disegno in corso: la foto gia' grande come nel foglio, dove sta sullo schermo e a che punto e'."""
 
-    def __init__(self, u, posti: dict, im, ox: int, oy: int, livello: str, avanza, da_quando: float, orlo=()):
+    def __init__(self, u, posti: dict, im, ox: int, oy: int, livello: str, avanza, da_quando: float, orlo=(), intero=None):
         self.u, self.posti, self.im, self.ox, self.oy = u, posti, im, ox, oy
         # Le strisce del foglio sotto il bordo di Paint (_orlo), in pixel della foto: si dipingono, ma il colore non si puo' leggere.
         orlo = [(max(0, a), max(0, b), min(im.width, c), min(im.height, d)) for a, b, c, d in orlo]
         self.orlo = [s for s in orlo if s[0] < s[2] and s[1] < s[3]]
         self.livello, self.avanza, self.da_quando = livello, avanza, da_quando
         self.occhio, self.matita = _Occhio(), _Matita(u, ox, oy)
+        self.intero = intero     # il foglio: larghezza, altezza, dove sta la foto, e la misura scritta da Paint
+        self._lontano_dal_bordo(BORDO)
         self.velocita = 1.0      # quanto ci mette questo PC rispetto alle prove (1 = uguale, 2 = il doppio)
         self.tratti = self.colori = self.ripassati = self.puliti = 0
         self._ultime_frecce = self._ultima_frase = 0.0
+
+    def _lontano_dal_bordo(self, quanto: int) -> None:
+        from . import pittore
+        if self.intero:
+            self.matita.dentro = _dentro(*self.intero[:3], math.ceil(quanto * self.posti.get("scala", 1.0)))
+            self.im = pittore.allarga_bordo(self.im, self.matita.dentro)
 
     def foglio(self, voluto=None):
         """Com'e' il foglio adesso. Sull'orlo si prende per buono «voluto»; senza, un colore che non c'e', cosi' si dipinge tutto.
@@ -950,14 +991,31 @@ class _Quadro:
         return True
 
     def _manca(self, piano: dict, dove):
-        """Quello che sul foglio non c'e' ancora (Paint disegna con un po' di ritardo rispetto al mouse: si aspetta)."""
+        """Quello che sul foglio non c'e' ancora. Paint disegna con un po' di ritardo rispetto al mouse: si aspetta, ma solo finche'
+        il foglio cambia (aspettare sempre fino in fondo costava un secondo a colore, minuti su un disegno intero)."""
         from . import pittore
+        prima = -1
         for attesa in (0.0, 0.03, 0.08, 0.2, 0.5):
             time.sleep(attesa)
             manca, quanti = pittore.diversi(self.foglio(piano["voluto"]), piano["voluto"], dove)
-            if not quanti:
+            if not quanti or (quanti == prima and attesa > 0.05):
                 break
+            prima = quanti
         return manca, quanti
+
+    def _rimetti_foglio(self) -> None:
+        """Il foglio non e' piu' grande com'era (Paint l'ha afferrato lo stesso)? Si annulla finche' non torna, e da li' in poi si
+        parte da piu' lontano."""
+        misura = self.intero and self.intero[3]
+        if not misura or _misura_scritta() in (None, misura):
+            return
+        for _ in range(100):
+            _tasto("ctrl+z")
+            time.sleep(0.1)
+            if _misura_scritta() == misura:
+                self._lontano_dal_bordo(BORDO * 4)
+                time.sleep(0.4)
+                return
 
     def ripassa(self, piano: dict, i: int) -> None:
         """Il colore appena passato c'e' davvero, dappertutto? Quello che manca si ripassa subito, piu' piano."""
@@ -972,6 +1030,9 @@ class _Quadro:
                     self.matita.pausa, self.puliti = max(PAUSA, self.matita.pausa / 1.5), 0
                 return
             self.puliti = 0
+            if quanti > max(20, tutti * 0.4) and not volta:
+                self._rimetti_foglio()
+                manca, quanti = self._manca(piano, dove)
             self.ripassati += quanti
             if quanti > tutti * 0.02:
                 self.matita.pausa = min(PAUSA_LENTA, max(PAUSA, self.matita.pausa) * 2)
@@ -992,7 +1053,9 @@ class _Quadro:
             self.dillo("Faccio l'abbozzo", i == 1)
             self.strato(piano, i, controlla=False)
         self.tratti += piano["tratti"]
-        self.velocita = min(4.0, max(0.7, (time.time() - inizio) / max(1.0, pittore.durata(piano))))
+        # I particolari vanno un terzo piu' lenti dell'abbozzo, che ha tratti lunghi (Paint di Windows 11, 23/12: «precisa» finiva
+        # in 6 minuti e mezzo invece di 5).
+        self.velocita = min(4.0, max(0.7, 1.35 * (time.time() - inizio) / max(1.0, pittore.durata(piano))))
 
     def particolari(self, cella: int = 1) -> dict:
         """Tutta la foto con la punta fine, alla qualita' scelta; se la qualita' cambia si rifa' il piano da com'e' il
@@ -1094,7 +1157,8 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza, inizio: float) -> str:
     # tela sembrava meta' (prova del 19/12).
     img, sx, sy = _schermo()
     l, t, r, b = _bordi_tela(img, _trova_tela(img))
-    a_sinistra, sopra, a_destra, sotto = _orlo(img, l, t, r, b, _misura_scritta())
+    misura = _misura_scritta()
+    a_sinistra, sopra, a_destra, sotto = _orlo(img, l, t, r, b, misura)
     l, t, r, b = l - a_sinistra, t - sopra, r + a_destra, b + sotto
     larga, alta = r - l + 1, b - t + 1
     orlo = [s for c_e, s in ((a_sinistra, (0, 0, 1, alta)), (sopra, (0, 0, larga, 1)), (a_destra, (larga - 1, 0, larga, alta)),
@@ -1109,7 +1173,8 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza, inizio: float) -> str:
     time.sleep(1.0)  # che sparisca l'anteprima della punta
     grossa = _misura_punta(u, (l, t, larga, alta), sx, sy)
     quadro = _Quadro(u, posti, im, sx + l + dx, sy + t + dy, dettaglio, avanza, inizio,
-                     [(a - dx, su - dy, c - dx, giu - dy) for a, su, c, giu in orlo])
+                     [(a - dx, su - dy, c - dx, giu - dy) for a, su, c, giu in orlo],
+                     (larga, alta, (dx, dy, dw, dh), misura))
     _PAINT["disegna"] = True   # da qui, se l'utente usa il PC, si aspetta e si riprende
     try:
         if grossa >= 4:

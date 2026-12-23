@@ -11,6 +11,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", GOOGLE_API_KEY="",
                   NVIDIA_NIM_API_KEY="", CLOUDFLARE_API_TOKEN="", CLOUDFLARE_ACCOUNT_ID="", ANTHROPIC_API_KEY="", SECRET_KEY="t",
                   JACK_PERSONALE="", JACK_PC_DATI=tempfile.mkdtemp(), JACK_SENZA_CORNICE="1")
+from types import SimpleNamespace
+
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 
 from app import colori, cornice, disegno, mano, pittore
@@ -60,7 +62,9 @@ for li, p in piani.items():
         pittore.diversi(resi[li], p["voluto"])[1])
 scarti = {li: scarto(im, r) for li, r in resi.items()}
 ver(scarti["alto"] <= scarti["medio"] + 0.05 <= scarti["basso"], "piu' qualita', piu' vicino alla foto", scarti)
-ver(scarti["alto"] < 1.5, "«alto»: quasi la foto", scarti["alto"])
+ver(scarti["alto"] < 0.5, "«alto»: quasi la foto", scarti["alto"])
+asfalto = {li: r.getpixel((5, 140)) for li, r in resi.items()}
+ver(asfalto["medio"] == asfalto["alto"] == im.getpixel((5, 140)), "una tinta piatta resta esatta, non quella accanto (prima con 250 colori si')", asfalto)
 ver(scarto(im, resi["basso"], 1) < 3, "«basso»: nitido, non sgranato", scarto(im, resi["basso"], 1))
 quadretti = im.resize((im.width // 5, im.height // 5), Image.BOX).resize(im.size, Image.NEAREST)  # com'era «basso» prima
 ver(scarto(im, resi["basso"]) < scarto(im, quadretti) / 1.5, "«basso» molto meglio dei quadretti di prima",
@@ -119,9 +123,10 @@ ver("arancione" in colori.a_parole(visti) and "rosso " not in colori.a_parole(vi
 # ---------------------------------------------------------------- la mano, su un Paint finto
 class PaintFinto:
     """Riceve i movimenti del mouse e disegna; «perde»: quanti tratti su mille non arrivano; «ruba»: dopo quanti
-    movimenti l'utente sposta il mouse."""
+    movimenti l'utente sposta il mouse; «afferra»: su quante file di pixel del bordo si trascina il foglio invece di disegnare."""
 
-    def __init__(self, w, h, ox=100, oy=60, perde=0, ruba=0):
+    def __init__(self, w, h, ox=100, oy=60, perde=0, ruba=0, afferra=0):
+        self.afferra, self.prese, self.prima, self.dopo = afferra, 0, None, 0
         self.tela = Image.new("RGB", (w, h), "white")
         self.d = ImageDraw.Draw(self.tela)
         self.ox, self.oy, self.perde, self.ruba = ox, oy, perde, ruba
@@ -142,6 +147,11 @@ class PaintFinto:
         self.mosse += 1
         if m.cosa & 2:
             self.giu, self.salta = True, self.dado.randrange(1000) < self.perde
+            if self.prima:
+                self.dopo += 1
+            elif self._sul_bordo(x - self.ox, y - self.oy):   # il foglio si rimpicciolisce e il disegno non c'e' piu'
+                self.prese, self.prima, self.dopo = self.prese + 1, self.tela.copy(), 1
+                self.tela.paste((243, 243, 243), (0, 0, *self.tela.size))
             self._riga((x, y), (x, y))
         elif self.giu:
             self._riga(self.pos, (x, y))
@@ -152,8 +162,17 @@ class PaintFinto:
             self.pos = (self.pos[0] + 60, self.pos[1] + 45)
         return 1
 
+    def _sul_bordo(self, x, y):
+        return min(x, y, self.tela.width - 1 - x, self.tela.height - 1 - y) < self.afferra
+
+    def annulla(self, _tasto=None):
+        self.dopo -= 1
+        if not self.dopo:
+            self.tela.paste(self.prima)
+            self.prima = None
+
     def _riga(self, a, b):
-        if self.salta:
+        if self.salta or self.prima:
             return
         a, b = (a[0] - self.ox, a[1] - self.oy), (b[0] - self.ox, b[1] - self.oy)
         if self.spessore == 1:
@@ -194,7 +213,7 @@ def imposta_finto(u, colore, posti, occhio):
 
 
 veri = (disegno._imposta_colore, disegno._guardia, disegno._Occhio, mano.toccato, mano.aspetta, disegno.PAUSA, disegno.ALZATA,
-        time.sleep)
+        time.sleep, disegno._tasto, disegno._misura_scritta)
 disegno._imposta_colore, disegno._guardia, disegno._Occhio = imposta_finto, lambda *a, **k: None, OcchioFinto
 mano.toccato = lambda: False
 disegno.PAUSA = disegno.ALZATA = 0
@@ -203,8 +222,9 @@ mano.aspetta = lambda preso=False, riposo=0.0: aspettato.append(1)
 time.sleep = lambda s: None
 
 
-def dipingi(livello, durante=None, orlo=(), im=im, **k):
+def dipingi(livello, durante=None, orlo=(), im=im, intero=None, **k):
     p = PaintFinto(*im.size, **k)
+    disegno._tasto, disegno._misura_scritta = p.annulla, lambda: (1, 733) if p.prima else im.size
     OcchioFinto.paint, OcchioFinto.bordo = p, orlo
     frasi = []
 
@@ -212,7 +232,7 @@ def dipingi(livello, durante=None, orlo=(), im=im, **k):
         frasi.append(f)
         if durante:
             durante(p, f)
-    q = disegno._Quadro(p, {"colori": {}}, im, p.ox, p.oy, livello, avanza, time.time(), orlo)
+    q = disegno._Quadro(p, {"colori": {}}, im, p.ox, p.oy, livello, avanza, time.time(), orlo, intero)
     q.matita.alzata = 0
     p.spessore = 8
     q.abbozzo(8)
@@ -242,6 +262,28 @@ try:
             "e nella copia da mandare in chat l'orlo ha il colore della foto")
     ver(disegno._Quadro(p, {}, im, 0, 0, "alto", None, 0, [(-5, 0, -4, A), (L - 1, -3, L, A + 3)]).orlo == [(L - 1, 0, L, A)],
         "un orlo che cade nel margine bianco non conta")
+
+    # Sul bordo Paint afferra il foglio e lo ridimensiona (prova vera: partendo dall'angolo e' diventato 1x733).
+    INTERO = (L, A, (0, 0, L, A), (L, A))
+    for livello in ("basso", "alto"):
+        p, q, piano, sbagliati, _ = dipingi(livello, intero=INTERO, afferra=disegno.BORDO)
+        ver(p.prese == 0 and sbagliati == 0, f"{livello}: la matita non parte mai sul bordo", (p.prese, sbagliati))
+        if livello == "alto":
+            ver(scarto(im, p.tela) < 1.5 and (255, 255, 255) not in p.tela.crop((0, 0, L, 3)).getdata(),
+                "e il bordo si dipinge lo stesso", scarto(im, p.tela))
+    try:
+        dipingi("basso", afferra=1)
+        ver(False, "(senza il rimedio il foglio si rovinava)")
+    except disegno.ErroreDisegno:
+        ver(True, "(senza il rimedio il foglio si rovinava)")
+    p, q, piano, sbagliati, _ = dipingi("basso", intero=INTERO, afferra=disegno.BORDO + 3)
+    ver(p.prese > 0 and not p.prima and sbagliati < 25, "se il foglio si afferra lo stesso: annulla, lo rimette com'era e finisce",
+        (p.prese, sbagliati))
+    ver(disegno._dentro(L, A, (40, 0, L - 80, A), 3) == (0, 3, L - 80, A - 3), "foto piu' stretta del foglio: ai lati si parte dove si vuole",
+        disegno._dentro(L, A, (40, 0, L - 80, A), 3))
+    larga_ = pittore.allarga_bordo(im, (3, 3, L - 3, A - 3))
+    ver(larga_.getpixel((0, 0)) == im.getpixel((3, 3)) and larga_.getpixel((L - 1, 70)) == im.getpixel((L - 4, 70)) and
+        larga_.crop((3, 3, L - 3, A - 3)).tobytes() == im.crop((3, 3, L - 3, A - 3)).tobytes(), "il bordo prende il colore dei pixel accanto")
 
     # A disegno finito un ritocco che non riesce non butta via tutto; se il foglio non si vede piu' si'.
     p, q, piano, sbagliati, _ = dipingi("basso")
@@ -296,7 +338,7 @@ try:
         cornice.fermato = vero_fermato
 finally:
     (disegno._imposta_colore, disegno._guardia, disegno._Occhio, mano.toccato, mano.aspetta, disegno.PAUSA, disegno.ALZATA,
-     time.sleep) = veri
+     time.sleep, disegno._tasto, disegno._misura_scritta) = veri
 
 # --- il bordo del foglio, com'e' sullo schermo (misurato sul Paint vero il 23/12)
 def foglio_finto(ombre, misura=None, grigio=227, fondo=(40, 44, 52), linea=(63, 66, 77)):
@@ -390,6 +432,95 @@ linee = [[(0, y), (10, y)] for y in range(0, 400, 2)]
 giro = disegno.a_turno(linee, 4, 400)
 ver(sorted(map(id, (li for _, li in giro))) == sorted(map(id, linee)) and [z for z, _ in giro[:4]] == [0, 1, 2, 3],
     "ogni freccia la sua fascia, nessuna linea persa", [z for z, _ in giro[:8]])
+
+# --- «Modifica colori»: dentro la finestra in Windows 11, una finestra a parte nel Paint classico (prova vera del 23/12)
+class FinestraColori:
+    """La finestra dei colori come la leggono e la scrivono gli strumenti di Windows; e' anche l'orologio, cosi' non si aspetta."""
+
+    def __init__(self, classico):
+        self.classico, self.adesso, self.guardate = classico, 0.0, 0
+        self.colore, self.aperta, self.scritto, self.mouse = "#000000", None, {}, (0, 0)
+        x, y = 940, 470   # il centro della finestra coi colori
+        self.caselle = ({"706": (x + 150, y + 60), "707": (x + 150, y + 84), "708": (x + 150, y + 108), "1": (x - 180, y + 150)} if classico
+                        else {"HexTextBox": (960 + 118, 540 - 234), "PrimaryButton": (960 - 157, 540 + 290)})
+
+    def time(self):
+        self.adesso += 0.0005
+        return self.adesso
+
+    def sleep(self, quanto):
+        self.adesso += quanto
+
+    # Windows
+    def _c_e(self):
+        return self.aperta is not None and self.adesso >= self.aperta
+
+    def GetForegroundWindow(self):
+        return 2 if self.classico and self._c_e() else 1
+
+    def GetWindowRect(self, quale, r):
+        r._obj.left, r._obj.top, r._obj.right, r._obj.bottom = (700, 300, 1180, 640) if quale == 2 else (0, 0, 1920, 1080)
+
+    def SetCursorPos(self, x, y):
+        self.mouse = (x, y)
+
+    def mouse_event(self, cosa, *_):
+        if cosa == 0x0004 and self.mouse == (993, 84):
+            self.aperta, self.scritto = self.adesso + 0.12, {}
+
+    # l'accessibilita'
+    def ElementFromPoint(self, p):
+        self.guardate += 1
+        self.adesso += 0.0005
+        for nome, (x, y) in self.caselle.items():
+            if self._c_e() and abs(p.x - x) <= 20 and abs(p.y - y) <= 9:
+                return Casella(self, nome, x, y)
+        return Casella(self, "", p.x, p.y)
+
+    def punto(self, x, y):
+        """Il campione «Colore 1»: nel Paint classico occupa la meta' alta del pulsante, sotto c'e' la scritta."""
+        if self.classico and y >= 84:
+            return (201, 224, 247)
+        return tuple(int(self.colore[i:i + 2], 16) for i in (1, 3, 5))
+
+
+class Casella:
+    def __init__(self, paint, chi, x, y):
+        self.paint, self.CurrentAutomationId, self.CurrentName = paint, chi, "Czerwony:" if chi == "706" else ""
+        self.CurrentControlType = 50000 if chi in ("1", "PrimaryButton") else 50004 if chi else 50033
+        self.CurrentBoundingRectangle = SimpleNamespace(left=x - 20, right=x + 20, top=y - 9, bottom=y + 9)
+
+    def GetCurrentPattern(self, _):
+        return self
+
+    def QueryInterface(self, _):
+        return self
+
+    def SetValue(self, valore):
+        self.paint.scritto[self.CurrentAutomationId] = valore
+
+    def Invoke(self):
+        s, p = self.paint.scritto, self.paint
+        p.colore = ("#%02X%02X%02X" % tuple(int(s[k]) for k in ("706", "707", "708"))) if p.classico else s["HexTextBox"]
+        p.aperta = None
+
+
+orologio, disegno._PAINT["hwnd"] = disegno.time, 0
+U_finta = SimpleNamespace(UIA_ValuePatternId=1, IUIAutomationValuePattern=1, UIA_InvokePatternId=2, IUIAutomationInvokePattern=2)
+for classico, quale in ((False, "Paint di Windows 11"), (True, "Paint classico")):
+    p = FinestraColori(classico)
+    disegno._DIALOGO.clear()
+    posti = {"colori": {"x": 993, "y": 84}, "colore1": {"x": 690, "y": 84}, "uia": (U_finta, p, p), "scala": 1.0}
+    disegno.time = p
+    try:
+        disegno._imposta_colore(p, "#E69E68", posti, p)
+        primo, quando, viste = p.colore, p.adesso, p.guardate
+        disegno._imposta_colore(p, "#231C24", posti, p)
+    finally:
+        disegno.time = orologio
+    ver(primo == "#E69E68" and p.colore == "#231C24", f"{quale}: il colore giusto", (primo, p.colore))
+    ver(p.adesso - quando < 0.6 and p.guardate - viste < 300, f"{quale}: dal secondo colore in poi e' svelto", (p.adesso - quando, p.guardate - viste))
+disegno._DIALOGO.clear()
 
 # --- salvare
 ver(disegno._nome_pulito('Vespa: 50/Special?.png', "x") == "Vespa 50 Special", "nome pulito", disegno._nome_pulito('Vespa: 50/Special?.png', "x"))
