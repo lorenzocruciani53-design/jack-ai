@@ -10,7 +10,7 @@ Nessuna chiamata AI in piu':
   quello che un modello scrive comunque a modo suo (titoli con # o ###, titoli finti in grassetto, elenchi con •, righe ---,
   «Certo!», formule LaTeX, dieci grassetti di fila) si mette in ordine. L'app lo fa mentre la risposta arriva, il server su
   quella finita: cosi' anche nella chat salvata la forma e' una sola, e l'AI che risponde dopo la vede e la continua;
-- INTERATTIVI: suggerimenti, scelta e quiz (stesso giorno: «un suggerimento che clicco la freccetta e si scrive in
+- INTERATTIVI: suggerimenti, scelta, il passo dopo un lavoro finito e quiz (stesso giorno: «un suggerimento che clicco la freccetta e si scrive in
   automatico, oppure sotto la risposta un messaggio per scegliere... anche i quiz»). Il modello scrive tre blocchi
   speciali, static/interattivi.js li fa diventare pulsanti. Solo nelle chat vere: non a voce, nei lavori in sottofondo
   e tra le mani della squadra, dove i pulsanti non ci sono e resterebbero i simboli.
@@ -42,7 +42,11 @@ PULSANTI SOTTO LA RISPOSTA (l'app li disegna da toccare: scrivi i blocchi propri
 brevi e diverse tra loro (al massimo 45 caratteri), una per riga con «- », scritte come le scriverebbe l'utente a te. \
 Mai dopo saluti, ringraziamenti o risposte che chiudono il discorso.
 - Scelta: se per andare avanti l'utente deve scegliere tra poche strade, invece dell'elenco scrivi un blocco \
-```scelta: la domanda sulla prima riga, poi 2-5 opzioni brevi, una per riga con «- ». E fermati li'."""
+```scelta: la domanda sulla prima riga, poi 2-5 opzioni brevi, una per riga con «- ». E fermati li'.
+- Il passo dopo: finito un lavoro (file, testo, immagine, ricerca, appuntamento, cosa sul PC) non fermarti a «fatto»: proponi TU una \
+cosa sola che adesso gli servirebbe e che sai fare davvero, spiegata coi dati veri (cosa fai, dove va a finire, con che nome o per quando), \
+e subito sotto un blocco ```scelta: la domanda, «- Sì, …», una variante utile, «- No, va bene così». Se non c'e' niente di utile, o ha \
+appena detto no, chiudi li'. Mai «serve altro?»."""
 
 
 # Solo a chi chiede un quiz (vuole_un_quiz): prima queste righe arrivavano a ogni messaggio.

@@ -78,7 +78,32 @@ _WINDOWS = _SCHERMO.format("Windows", "«Windows protected your PC», «More inf
 _PLAY = _SCHERMO.format("Android", "«Install», «More details», «Install anyway», «App not installed», «install unknown apps», «Downloads»")
 _SCHEDA = "Label on a small card that sums up one chat between the user and Jack, so that the user knows where it stands without opening it. "
 _FIANCO = "Jack noticed that the user keeps switching between the same chats and offers to show them side by side on the computer screen. "
+_QUALITA = ("On a card with three buttons shown while Jack copies the user's photo by hand in Microsoft Paint, asking how good the drawing should be. "
+            "Every adjective describes the drawing. ")
+_ATTESA = "On a card where Jack, in the middle of a job, asks the user to choose or to allow something. "
 NOTE = {
+    "Che qualità vuoi?": _QUALITA + "The question: «What quality do you want?».",
+    "Ho già cominciato con quella identica alla foto. Se ne tocchi un'altra, cambio da qui in poi.": _QUALITA + "Jack speaking: «I've already "
+        "started with the one identical to the photo. If you tap another one, I'll switch from here on».",
+    "Identica alla foto": _QUALITA + "The best quality: «Identical to the photo».",
+    "Precisa": _QUALITA + "The middle quality: «Precise».",
+    "Veloce": _QUALITA + "The quickest quality: «Quick».",
+    "circa 10 minuti a foto": _QUALITA + "How long it takes: «about 10 minutes per photo».",
+    "circa 5 minuti a foto": _QUALITA + "How long it takes: «about 5 minutes per photo».",
+    "circa 3 minuti a foto, meno sfumature": _QUALITA + "«about 3 minutes per photo, fewer shades of colour».",
+    "circa 3 minuti, meno sfumature": _QUALITA + "«about 3 minutes, fewer shades of colour».",
+    "Consigliata": _QUALITA + "Small label next to one of the answers: «Recommended».",
+    "Perfetto, continuo così.": _QUALITA + "Jack, when the user picks the quality he is already using: «Perfect, I'll carry on like this».",
+    "Va bene, cambio da qui in poi.": _QUALITA + "Jack, when the user picks another quality: «OK, I'll switch from here on».",
+    "Avevo già finito: è rimasta quella di prima.": _QUALITA + "Jack, when the answer comes too late: «I had already finished: the quality stayed as it was».",
+    "Jack ha bisogno di te": "Title of a notification: Jack is working and is waiting for the user to choose or allow something: «Jack needs you».",
+    "Non serve più.": _ATTESA + "The job is over, an answer is no longer needed: «No longer needed».",
+    "Tempo scaduto: non è stato fatto niente.": _ATTESA + "Nobody answered in time: «Time's up: nothing was done».",
+    "Hai già risposto da un altro dispositivo.": _ATTESA + "«You've already answered from another device».",
+    "Hai già detto di no da un altro dispositivo.": _ATTESA + "«You've already said no from another device».",
+    "Salvo i disegni": "What Jack is doing right now: «Saving the drawings».",
+    "Salvo i disegni…": "What Jack is doing right now: «Saving the drawings…».",
+    "Le tue foto in Paint, quasi identiche": "Title of a tip: Jack copies the user's photos in Microsoft Paint and they come out almost identical to the originals.",
     "Cosa ho fatto": _SCHEDA + "Heading, Jack speaking: «What I've done».",
     "Cosa mi serve da te": _SCHEDA + "Heading, Jack speaking, above what he needs the user to decide or do: «What I need from you».",
     "Cosa farei dopo": _SCHEDA + "Heading, Jack speaking, above his next step: «What I'd do next».",

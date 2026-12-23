@@ -152,6 +152,8 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"whatsapp|messagg|\brispo|\bscriv\w* a\b|\bscrivi(?:gli|le)|\bdi(?:gli|lle)\b|\bmand\w+ a\b|\bmanda(?:gli|le)",
      ("pc_messaggio", "pc_apri", "pc_elementi", "pc_leggi_schermo")),
     (r"sottofondo|senza (?:il |usare il |toccare il )?mouse|senza disturb|mentre (?:lavoro|uso|sto)", ("pc_finestra_leggi", "pc_finestra_usa")),
+    (r"\bdisegn|\bdipin|\bpaint\b|\bricopi", ("pc_disegna_foto", "pc_disegna_testo", "pc_salva_disegni")),
+    (r"\bsalva(?:l[ioae]|mel[ioae]|re)?\b(?! che)|\brinomin|cambia\w* nome", ("pc_salva_disegni",)),
     (r"\bvolume\b|luminosit|\bmuto\b|\baudio\b|batteria|\bblocca\b", ("pc_impostazioni",)),
     (r"\bclicc|\bprem[ie]|\bschermo\b|finestr|\bschermata", ("pc_elementi", "pc_clicca_elemento", "pc_scrivi_testo",
                                                             "pc_premi_tasti", "pc_foto_schermo", "pc_leggi_schermo")),

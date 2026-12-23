@@ -129,7 +129,7 @@ def invia(testo, conv="", pagina="A", **extra):
 # ---------------------------------------------------------------- un messaggio dal telefono, il PC lo vede scrivere
 a, b = Ascolto("A"), Ascolto("B")
 chk("la connessione e' un flusso di eventi e comincia con «pronto»",
-    b.tipo.startswith("text/event-stream") and b.eventi[0] == {"t": "pronto", "in_corso": []}, (b.tipo, b.eventi[:1]))
+    b.tipo.startswith("text/event-stream") and b.eventi[0] == {"t": "pronto", "in_corso": [], "attese": []}, (b.tipo, b.eventi[:1]))
 ev = invia("Ciao Jack, chat di prova")
 fine = ev[-1]["d"]
 chk("l'invio risponde come sempre", fine["status"] == 200 and fine["corpo"]["reply"] == "".join(PEZZI), fine)

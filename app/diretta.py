@@ -12,8 +12,9 @@ Eventi (campo "t", la chat in "c"):
 - reset  {g}: il testo scritto finora si cancella (Jack riparte)
 - stato  {d}: «Cerco sul web…»
 - fine   {}: la risposta e' salvata (o fermata): chi mostra la chat la rilegge
+- attesa {k, d, id, url}: Jack ha bisogno dell'utente (attese.py: permesso, PIN, scelta), e attesa-chiusa {id, esito}
 - elenco {}: l'elenco delle chat e' cambiato (titolo nuovo, chat eliminate)
-- pronto {in_corso: [chat]}: il primo evento di ogni connessione (la pagina si rimette in pari)
+- pronto {in_corso: [chat], attese: [{c, id, k, url}]}: il primo evento di ogni connessione (la pagina si rimette in pari)
 Le chat col PIN non mandano mai testo, ne' il messaggio: solo inizio e fine.
 """
 from __future__ import annotations
@@ -150,6 +151,13 @@ def fine(utente: str, chat: str) -> None:
         _manda(utente, {"t": "fine", "c": chat})
 
 
+def attesa(utente: str, chat: str, evento: dict, a_tutte: bool = False) -> None:
+    """Una scheda «Jack ha bisogno di te» (attese.py). La pagina che ha scritto la riceve gia' dal suo invio; la chiusura
+    invece va anche a lei: la risposta puo' arrivare da un altro dispositivo."""
+    r = _RISPOSTE.get((utente, chat))
+    _manda(utente, evento, salta="" if a_tutte or not r else r["pagina"])
+
+
 def cambiata(utente: str, chat: str) -> None:
     """La chat e' cambiata senza una risposta in corso (Stop salvato dopo la fine): chi la mostra la rilegge."""
     _manda(utente, {"t": "fine", "c": chat})
@@ -179,7 +187,8 @@ async def flusso(utente: str, pagina: str):
     scade = time.monotonic() + DURATA
     try:
         yield b"retry: 1500\n\n"
-        yield _riga({"t": "pronto", "in_corso": in_corso(utente)})
+        from . import attese  # qui: attese usa questo modulo
+        yield _riga({"t": "pronto", "in_corso": in_corso(utente), "attese": attese.in_attesa(utente)})
         while time.monotonic() < scade:
             try:
                 riga = await asyncio.wait_for(p.coda.get(), timeout=PING)

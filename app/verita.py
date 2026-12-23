@@ -495,7 +495,7 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
     (r"evento|eventi|calendario|agenda|appuntamento|appuntamenti", r"calendario_crea"),
     (r"file|documento|documenti|pdf|word|excel|foglio|fogli|presentazione|presentazioni|powerpoint|slide",
      r"crea_file|crea_presentazione|documento_crea|(?:scrivi|modifica|elimina|ripristina)_file(?:_progetto)?|"
-     r"team_documenti|team_schede|_media"),
+     r"team_documenti|team_schede|pc_salva_disegni|_media"),
     # «Ricordo» conta solo come cosa («il ricordo»), non come verbo: «Fatto, ti ricordo di chiamare...» dopo un
     # promemoria vero era «falso» (sembrava un ricordo salvato in memoria).
     (r"memoria|(?:il|un|i|dei|del|nei|ai|tuoi|miei|suoi|tuo|mio|suo|questo|quel|quei|nuovo|nuovi)\s+ricord[oi]",
@@ -506,7 +506,7 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
     (r"attivit[aà]|cose da fare|to-?do", r"attivita_aggiungi|attivita_fatta"),
     (r"immagine|immagini|foto|disegno|disegni|video",
      r"genera_immagine|modifica_immagine|genera_video|ricorda_cosa|registra_nel_registro|crea_file|"
-     r"crea_presentazione|documento_crea|_media"),
+     r"crea_presentazione|documento_crea|pc_disegna_foto|pc_disegna_testo|pc_salva_disegni|_media"),
     (r"chat", r"elimina_chat|archivia_chat|team_scrivi"),
     (r"app|sito", r"pubblica_app|app_online|(?:scrivi|modifica)_file(?:_progetto)?"),
     (r"playlist|brano|brani|canzone|canzoni|musica", r"musica"),
@@ -527,7 +527,7 @@ _PROMEMORIA = 2  # la riga dei promemoria qui sopra: anche le promesse di farsi 
 # (21/12/2026: in Jack Code quasi ogni risposta ne ha uno, e il controllo per oggetto era spento proprio li'). La
 # squadra non c'e' piu': le sue mani guardano soltanto.
 _FA_DI_TUTTO = re.compile(r"^(?:pc_(?!(?:apri|accendi|accedi|impostazioni|browser_apri|guardami|chiudi|browser_chiudi|"
-                          r"messaggio)$)\w+|esegui_comando|connettore_usa)$")
+                          r"messaggio|salva_disegni)$)\w+|esegui_comando|connettore_usa)$")
 # Per «mail mandata» e «messaggio inviato» no: scrivere il testo nella casella non e' mandarlo. Il 22/12/2026 Jack ha
 # scritto a Ennio su WhatsApp senza premere Invio e ha detto «inviato»: il clic nella casella copriva la frase. Dal PC
 # conta solo l'invio vero, confermato e partito (_mandato), o un Invio premuto che non si e' capito a chi andava.

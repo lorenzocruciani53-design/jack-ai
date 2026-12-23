@@ -1,5 +1,6 @@
-"""Jack ricopia una foto in Paint (app/disegno.py): il piano del disegno somiglia alla foto, la tela si trova
-guardando lo schermo, e in Jack Code una foto non spegne gli strumenti. Niente mouse vero e niente AI vera."""
+"""Jack ricopia una foto in Paint, visto dalla chat (il piano e la mano li prova test_pittore.py): la tela si trova guardando lo
+schermo, la foto arriva intera al PC, la qualita' la decide l'utente (se non l'ha detta si parte con «identica» e gliela si
+chiede), i colori arrivano misurati e a lavoro finito Jack propone di salvare. Niente mouse vero e niente AI vera."""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
 import os; os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", OPENROUTER_API_KEY="", JACK_PERSONALE="1", JACK_SENZA_CORNICE="1")
@@ -13,7 +14,7 @@ import json
 
 from PIL import Image, ImageDraw
 
-from app import ai_router, collegamento_pc, disegno
+from app import ai_router, attese, collegamento_pc, disegni_chat, disegno, passo_dopo, verita
 
 ok = True
 def chk(n, c, extra=""):
@@ -31,39 +32,7 @@ def foto_finta() -> Image.Image:
     return img
 
 
-def errore_medio(a: Image.Image, b: Image.Image) -> float:
-    a, b = a.convert("RGB").resize((60, 40)), b.convert("RGB").resize((60, 40))
-    pa, pb = list(a.getdata()), list(b.getdata())
-    return sum(abs(x - y) for p, q in zip(pa, pb) for x, y in zip(p, q)) / (len(pa) * 3)
-
-
-# ---------------------------------------------------------------- il piano del disegno
 img = foto_finta()
-piano = disegno.pianifica(img, 600, 400, 2, "alto")
-reso = disegno.rendi(piano)
-x, y, w, h = piano["disegno"]
-chk("il disegno sta nella tela, senza deformare la foto", 0 <= x and 0 <= y and x + w <= 600 and y + h <= 400
-    and abs(w / h - 1.5) < 0.05, piano["disegno"])
-chk("somiglia alla foto (errore medio piccolo)", errore_medio(reso.crop((x, y, x + w, y + h)), img) < 12,
-    errore_medio(reso.crop((x, y, x + w, y + h)), img))
-chk("colori in esadecimale", all(len(s["colore"]) == 7 and s["colore"].startswith("#") for s in piano["strati"]))
-chk("il bianco non si passa (la tela e' gia' bianca)", all(min(int(s["colore"][i:i + 2], 16) for i in (1, 3, 5))
-                                                           < disegno.BIANCO for s in piano["strati"]))
-chk("tratti dentro la tela", all(0 <= t[0] <= t[1] < 600 and 0 <= t[2] < 400 for s in piano["strati"] for t in s["tratti"]))
-veloce = disegno.pianifica(img, 600, 400, 5, "basso")
-chk("dettaglio basso: meno colori e meno tratti", len(veloce["strati"]) <= disegno.DETTAGLI["basso"][0] and veloce["tratti"] < piano["tratti"],
-    (len(veloce["strati"]), veloce["tratti"], piano["tratti"]))
-fine = disegno.pianifica(img, 1200, 900, 1, "alto")
-chk("con la punta fine il disegno resta sotto il massimo dei tratti", fine["tratti"] <= disegno.MAX_TRATTI, fine["tratti"])
-citta = Image.effect_noise((400, 260), 90).convert("RGB")  # piena di particolari, come una citta' di notte
-alto = disegno.pianifica(citta, 1400, 800, 2, "alto")
-massimo = disegno.pianifica(citta, 1400, 800, 1, "massimo")
-chk("foto piena di particolari: «alto» resta sotto il massimo dei tratti (pochi minuti)", alto["tratti"] <= disegno.MAX_TRATTI, alto["tratti"])
-chk("«massimo» usa tutta la tela, con piu' colori e piu' tratti", massimo["disegno"][3] > alto["disegno"][3] * 1.5
-    and len(massimo["strati"]) > len(alto["strati"]) and massimo["tratti"] > alto["tratti"],
-    (massimo["disegno"], alto["disegno"], len(massimo["strati"]), massimo["tratti"]))
-chk("«massimo» chiede la punta piu' fine", disegno.PUNTA["massimo"] == 1)
-chk("una stima del tempo", 10 < disegno.durata_stimata(piano) < 1200, disegno.durata_stimata(piano))
 trasparente = Image.new("RGBA", (50, 50), (0, 0, 0, 0))
 buf = io.BytesIO(); trasparente.save(buf, "PNG")
 chk("PNG trasparente: lo sfondo diventa bianco", disegno.apri_foto(buf.getvalue()).getpixel((5, 5)) == (255, 255, 255))
@@ -87,35 +56,62 @@ chk("arrivano al PC come schermo_disegna e schermo_trascina",
     ai_router._AZIONI_SCHERMO["pc_disegna_foto"] == "schermo_disegna" and ai_router._AZIONI_SCHERMO["pc_trascina"] == "schermo_trascina")
 
 foto_url = "data:image/png;base64," + base64.b64encode((lambda b: (img.save(b, "PNG"), b.getvalue())[1])(io.BytesIO())).decode()
-chiamate = []
+chiamate, eventi = [], []
 
 
 async def chiedi_finto(utente, pc, azione, args=None, attesa=60):
     chiamate.append((azione, dict(args or {}), attesa))
-    return {"ok": True, "testo": "Disegno finito in Paint."}
+    if azione == "schermo_disegna":
+        buf = io.BytesIO(); Image.new("RGB", (30, 20), "orange").save(buf, "JPEG")
+        return {"ok": True, "testo": "Disegno finito in Paint.", "foto": base64.b64encode(buf.getvalue()).decode(),
+                "disegno": {"id": f"d{len(chiamate)}", "qualita": args.get("dettaglio"), "secondi": 500, "colori": "arancione 60%"}}
+    if azione == "schermo_salva_disegni":
+        cart = "C:\\Users\\u\\Pictures\\Disegni di Jack"
+        return {"ok": True, "testo": "Salvati.", "cartella": cart, "file": [f"{cart}\\{d['nome']}.png" for d in args["disegni"]]}
+    return {"ok": True, "testo": "Fatto."}
 
 vero_chiedi = collegamento_pc.chiedi
 collegamento_pc.chiedi = chiedi_finto
 vero_descrivi, vero_chiama = ai_router._descrivi_foto, ai_router._chiama_con_riserve
 try:
     luogo = {"pc": "pc-finto", "pc_nome": "PC2", "cartella": str(RADICE)}
-    pc = [{"id": "pc-finto", "nome": "PC2", "acceso": True}]
+    pc = [{"id": "pc-finto", "nome": "PC2", "acceso": True, "versione": "13"}]
 
-    def stato(chat):
+    def stato(chat, chiesto="disegnala in Paint", **altro):
         return {"luogo_pc": luogo, "username": "pittore", "conv_id": chat, "modo": "auto", "pc_utente": pc,
-                "schermo_ok": {"pc-finto"}, "model": ai_router.MODELLO_GENERICO}
+                "schermo_ok": {"pc-finto"}, "model": ai_router.MODELLO_GENERICO, "chiesto": chiesto, "media": [], "prefs": {},
+                "pulsanti": True, **altro}
+    vero_salva_media = ai_router.media.salva_media
+    ai_router.media.salva_media = lambda u, t, d: "/media/disegno.jpg"
+    ai_router._EVENTI.set(lambda tipo, dato="": eventi.append((tipo, dato)))
 
     esito = asyncio.run(ai_router._esegui_schermo(stato("chat-vuota"), "pc_disegna_foto", {}))
     chk("senza foto nella chat: lo dice e non tocca il PC", "nessuna foto" in esito and not chiamate, esito)
     ai_router._ricorda_foto("pittore", "chat-1", [foto_url])
-    esito = asyncio.run(ai_router._esegui_schermo(stato("chat-1"), "pc_disegna_foto", {"dettaglio": "medio"}))
+    st = stato("chat-1")
+    esito = asyncio.run(ai_router._esegui_schermo(st, "pc_disegna_foto", {"dettaglio": "basso", "titolo": "Tramonto sul mare"}))
     azione, args, attesa = chiamate[-1]
-    chk("con la foto: al PC arriva schermo_disegna con la foto", azione == "schermo_disegna" and args.get("immagine")
-        and args.get("dettaglio") == "medio", (azione, list(args)))
-    chk("il PC ha tutto il tempo per disegnare", attesa >= 900, attesa)
-    asyncio.run(ai_router._esegui_schermo(stato("chat-1"), "pc_disegna_foto", {"dettaglio": "massimo"}))
-    chk("al massimo dettaglio Jack aspetta piu' di un'ora", chiamate[-1][2] > 3600 and chiamate[-1][1].get("dettaglio") == "massimo",
-        chiamate[-1][2])
+    chk("con la foto: al PC arriva schermo_disegna con la foto", azione == "schermo_disegna" and args.get("immagine"), (azione, list(args)))
+    chk("il modello non puo' scegliere «basso» da solo: identica alla foto", args.get("dettaglio") == "alto", args.get("dettaglio"))
+    chk("il PC ha tutto il tempo per disegnare, anche se la qualita' cambia", attesa > 3600, attesa)
+    scelte = [json.loads(d) for t, d in eventi if t == "scelta"]
+    chk("e intanto gliela chiede, coi pulsanti", len(scelte) == 1 and [o["v"] for o in scelte[0]["opzioni"]] == ["alto", "medio", "basso"]
+        and scelte[0]["consigliata"] == "alto" and scelte[0]["titolo"].endswith("?"), scelte)
+    chk("l'app propone di salvarlo, non il modello", "NON proporre tu" in esito and st["disegni_fatti"][0]["nome"] == "Tramonto sul mare", esito)
+    for frase, quale in (("ricopiala al massimo dettaglio", "massimo"), ("fammela veloce", "basso"), ("identica alla foto", "alto")):
+        eventi.clear()
+        asyncio.run(ai_router._esegui_schermo(stato("chat-1", frase), "pc_disegna_foto", {}))
+        chk(f"«{frase}»: {quale}, senza chiedere", chiamate[-1][1].get("dettaglio") == quale and not any(t == "scelta" for t, _ in eventi),
+            chiamate[-1][1].get("dettaglio"))
+    eventi.clear()
+    vecchio = stato("chat-1")
+    vecchio["pc_utente"] = [{**pc[0], "versione": "12"}]
+    asyncio.run(ai_router._esegui_schermo(vecchio, "pc_disegna_foto", {}))
+    chk("un PC con Jack vecchio: si disegna, senza una domanda che non potrebbe seguire", chiamate[-1][1].get("dettaglio") == "alto"
+        and not any(t == "scelta" for t, _ in eventi))
+    eventi.clear()
+    asyncio.run(ai_router._esegui_schermo(stato("chat-1", vocale=True, pulsanti=False), "pc_disegna_foto", {}))
+    chk("a voce niente pulsanti", not any(t == "scelta" for t, _ in eventi))
     arrivata = Image.open(io.BytesIO(base64.b64decode(args["immagine"])))
     chk("arriva la foto vera (stesse proporzioni)", abs(arrivata.width / arrivata.height - 1.5) < 0.02, arrivata.size)
     chk("la foto e' solo di quella chat", ai_router._foto_da_disegnare({"username": "pittore", "conv_id": "altra"}) == ""
@@ -153,7 +149,7 @@ try:
         chk("l'opera ha la mano dell'artista e niente scritte", "oil painting" in usati["prompt"]
             and "red dragon" in usati["prompt"] and "no text" in usati["prompt"] and usati["formato"] == "verticale",
             usati)
-        chk("l'opera si vede in chat e resta per «rifalla»", st.get("media") == ["/media/opera.png"]
+        chk("l'opera si vede in chat e resta per «rifalla»", st.get("media")[:1] == ["/media/opera.png"]
             and ai_router._foto_da_disegnare(st) != "")
         prima = len(chiamate)
         esito = asyncio.run(ai_router._esegui_schermo(stato("chat-arte2"), "pc_disegna_testo", {"descrizione": "ERRORE"}))
@@ -208,8 +204,9 @@ try:
         chk("descrizione vuota: errore", True)
 
     # In Jack Code una foto non spegne gli strumenti: il modello che lavora la riceve descritta e puo' disegnarla.
-    async def descrivi_finta(urls, richiesta):
-        return "Un tramonto arancione con il sole giallo."
+    async def descrivi_finta(urls, richiesta, colori_veri=""):
+        visti["colori"] = colori_veri
+        return "Un tramonto rosso con il sole giallo."
     visti = {}
 
     async def modello_finto(messages, model, tools=None, **k):
@@ -232,19 +229,67 @@ try:
         ai_router._prompt_pc = vero_prompt_pc
         ai_router._pc_dell_utente = ai_router._pc_dell_utente_vero
     chk("foto in Jack Code: il modello ha gli strumenti del PC", "pc_disegna_foto" in visti.get("tools", set()), visti.get("tools"))
-    chk("e la descrizione della foto nel messaggio", "tramonto arancione" in str(visti.get("ultimo")), visti.get("ultimo"))
+    chk("e la descrizione della foto nel messaggio", "tramonto rosso" in str(visti.get("ultimo")), visti.get("ultimo"))
+    chk("coi colori misurati, che valgono piu' dell'occhio", "arancione" in visti.get("colori", "") and "COLORI misurati" in str(visti.get("ultimo"))
+        and "arancione" in str(visti.get("ultimo")).split("COLORI misurati")[1], visti)
     chk("la foto resta per il messaggio dopo («disegnala»)", ai_router._foto_da_disegnare({"username": "pittore", "conv_id": "chat-2"}))
+
+    # A lavoro finito Jack propone di salvare: dove, con che nome, e i pulsanti. La scrive il codice, uguale con ogni AI.
+    def finito(chat, titoli, testo, **altro):
+        st = stato(chat, **altro)
+        ai_router._ricorda_foto("pittore", chat, [foto_url] * len(titoli))
+        for t in titoli:
+            asyncio.run(ai_router._esegui_schermo(st, "pc_disegna_foto", {"titolo": t}))
+        return ai_router._chiudi(st, testo)["reply"]
+    due = finito("chat-due", ["Vespa 50 Special bianca", "Generale Lee arancione"], "Ho ricopiato le due foto.\n\n```suggerimenti\n- Rifalle\n```")
+    chk("propone di salvarli: cartella e nomi veri", "Immagini › Disegni di Jack" in due and "«Vespa 50 Special bianca» e «Generale Lee arancione»" in due
+        and "chiudendo Paint si perdono" in due, due)
+    chk("coi pulsanti, una serie sola e per ultima", due.count("```") == 2 and due.rstrip().endswith("```") and "Li salvo sul PC?\n- Sì, salvali così" in due
+        and due.index("![media]") < due.index("```scelta"), due)
+    chk("in un'altra lingua o a voce la frase non e' in italiano a sorpresa",
+        "```scelta" not in finito("chat-en", ["Red car"], "Done.", prefs={"lingua_app": "en"})
+        and "```scelta" not in finito("chat-voce", ["Vespa"], "Fatto.", vocale=True, pulsanti=False))
+
+    # Le risposte ai pulsanti: le esegue il codice, subito.
+    def rispondi(chat, testo, di_jack):
+        prima = len(chiamate)
+        r = asyncio.run(ai_router._sui_disegni(testo, [{"role": "assistant", "content": di_jack}], "pittore", chat, luogo, {}, "auto", None))
+        return r, chiamate[prima:]
+    r, fatte = rispondi("chat-due", "Sì, ma con altri nomi", due)
+    chk("«altri nomi»: li chiede, senza toccare il PC", r and "Come li chiamo?" in r["reply"] and not fatte, r)
+    r, fatte = rispondi("chat-due", "Vespa di casa, Generale Lee", r["reply"])
+    chk("i nomi scritti: salvati cosi', in ordine", [d["nome"] for d in fatte[0][1]["disegni"]] == ["Vespa di casa", "Generale Lee"]
+        and "«Vespa di casa.png»" in r["reply"] and "Immagini › Disegni di Jack" in r["reply"], (fatte, r))
+    chk("e risulta nel registro delle azioni", "pc_salva_disegni" in r["azioni"], r["azioni"])
+    r, fatte = rispondi("chat-due", "Sì, salvali così", due)
+    chk("gia' salvati: non si rifa'", r is None and not fatte, r)
+    uno = finito("chat-uno", ["Vespa"], "Ecco.")
+    chk("un disegno solo: al singolare", "Lo salvo sul PC?" in uno and "Il disegno è ancora aperto" in uno, uno)
+    r, fatte = rispondi("chat-uno", "No, lascialo in Paint", uno)
+    chk("«no»: lo lascia e basta", r and "resta aperto in Paint" in r["reply"] and not fatte, r)
+    r, fatte = rispondi("chat-uno", "salvalo", "Va bene.")
+    chk("«salvalo» anche dopo", r and fatte and fatte[0][0] == "schermo_salva_disegni", r)
+    chk("un'altra cosa la capisce l'AI", rispondi("chat-uno", "com'è il tempo domani?", uno)[0] is None)
+    r = asyncio.run(ai_router._esegui_schermo(stato("chat-uno", "chiamalo Vespa blu"), "pc_salva_disegni", {"nomi": ["Vespa blu"]}))
+    chk("dopo, cambiare nome: stesso strumento, col nome nuovo", chiamate[-1][1]["disegni"][0]["nome"] == "Vespa blu" and "Vespa blu.png" in r, r)
+    # Un messaggio vero, dall'inizio: la risposta al pulsante non passa da nessuna AI
+    finito("chat-vera", ["Vespa"], "Ecco.")
+    visti.pop("ultimo", None)
+    ai_router._chiama_con_riserve = modello_finto
+    r = asyncio.run(ai_router.chat_completion([{"role": "user", "content": "disegnala"}, {"role": "assistant", "content": uno}],
+                                              "Sì, salvalo così", username="pittore", conv_id_corrente="chat-vera", luogo_pc=luogo, modo_code="auto"))
+    chk("«Sì, salvalo così»: salvato senza chiamare l'AI", "Salvato in **Immagini › Disegni di Jack**: «Vespa.png»" in r["reply"] and "ultimo" not in visti, r)
+
+    # Dirlo fatto e' vero solo dopo: niente «disegni salvati» inventato, niente correzione di una cosa vera
+    chk("«ho salvato i disegni» dopo averli salvati: vero", not verita._frase_fatta("Ho salvato i disegni nella cartella Immagini.",
+        {"pc_salva_disegni"}, set(), verita.cose_chieste("salvali")))
+    chk("e senza averlo fatto: no", bool(verita._frase_fatta("Ho salvato i disegni nella cartella Immagini.", set(), set(), verita.cose_chieste("salvali"))))
+    chk("salvare un disegno non copre una mail", bool(verita._frase_fatta("Ho mandato la mail a Marco.", {"pc_salva_disegni"})))
 finally:
     collegamento_pc.chiedi = vero_chiedi
     ai_router._descrivi_foto, ai_router._chiama_con_riserve = vero_descrivi, vero_chiama
-
-# La foto del disegno finito va in chat: solo il quadro, preso dallo schermo (21/12: «mandamelo» da fuori casa).
-schermo = Image.new("RGB", (800, 600), "white")
-schermo.paste(Image.new("RGB", (100, 50), "red"), (210, 130))
-ritaglio = Image.open(io.BytesIO(base64.b64decode(disegno._foto_disegno(schermo, 0, 0, 200, 120, [10, 10, 100, 50]))))
-chk("foto del disegno: grande quanto il quadro", ritaglio.size == (100, 50), ritaglio.size)
-r, g, b = ritaglio.getpixel((50, 25))
-chk("foto del disegno: e' il quadro (rosso)", r > 200 and g < 60 and b < 60, (r, g, b))
+    ai_router.media.salva_media = vero_salva_media
+    ai_router._EVENTI.set(None)
 chk("pc_foto_schermo c'e' e usa la foto dello schermo", ai_router._AZIONI_SCHERMO.get("pc_foto_schermo") == "schermo_guarda")
 chk("«su Paint ricopia questa foto» = lavoro sul PC (modello forte)", ai_router._vuole_il_pc("su Paint ricopia questa foto"))
 

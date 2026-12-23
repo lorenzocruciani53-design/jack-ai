@@ -1,4 +1,5 @@
-"""Correzioni del 21/12 (la Vespa in Paint): Jack non chiede il dettaglio prima di disegnare, non scrive i nomi dei
+"""Correzioni del 21/12 (la Vespa in Paint): Jack non chiede il dettaglio prima di disegnare (dal 23/12 lo chiede l'app coi
+pulsanti mentre lui disegna, e da solo non sceglie mai «basso»: test_attese.py), non scrive i nomi dei
 suoi strumenti nelle risposte, non dice «ho chiuso Paint» se Paint e' ancora aperto, e il primo colore in Paint
 appena aperto ha piu' tentativi. Niente PC vero, niente AI vera."""
 import asyncio, os, pathlib, sys
@@ -18,7 +19,8 @@ def ver(c, n, extra=""):
 
 
 # --- niente domande sul dettaglio, si parte subito
-ver("NON chiedere mai" in ai_router._DETTAGLIO_DISEGNO["description"], "il dettaglio del disegno non si chiede")
+dettaglio = ai_router._DETTAGLIO_DISEGNO["description"]
+ver("lascialo VUOTO" in dettaglio and "Non sceglierlo mai tu e non chiederlo" in dettaglio, "il dettaglio del disegno l'AI non lo chiede e non lo sceglie", dettaglio)
 ver("mettiti SUBITO al lavoro" in ai_router.SYSTEM_PROMPT_BASE if hasattr(ai_router, "SYSTEM_PROMPT_BASE")
     else "mettiti SUBITO al lavoro" in open(istruzioni.__file__, encoding="utf-8").read(), "regola: foto e disegni subito")
 

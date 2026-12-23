@@ -328,6 +328,12 @@
   // ------------------------------------------------------------------ permessi (secondo la modalita') e avvisi
   // Valgono anche nella chat normale: li' Jack chiede prima di mandare una mail o cambiare qualcosa nelle app collegate.
   const listaMessaggi = () => $("messaggi");
+  // Nella chat, una volta sola, e il server sa che qualcuno ce l'ha davanti (attese.js).
+  const posaScheda = (riga, id) => {
+    if (window.Attese) return window.Attese.posa(riga, id);
+    listaMessaggi()?.appendChild(riga);
+    return true;
+  };
   const TITOLI_PERMESSO = {
     schermo: (d) => `Jack vuole usare mouse e tastiera di <b>${esc(d.pc)}</b>`,
     file: (d) => `Jack vuole cambiare un file${d.pc && d.pc !== "Jack online" ? ` su <b>${esc(d.pc)}</b>` : ""}`,
@@ -372,8 +378,7 @@
         ${messaggio && d.sempre_a ? `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre a ${esc(String(d.sempre_a).slice(0, 24))}</button>` : ""}
       </div>`);
     riga.appendChild(card);
-    listaMessaggi()?.appendChild(riga);
-    riga.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (!posaScheda(riga, d.id)) return; // c'e' gia' (arrivata anche dalla diretta)
     card.querySelector(".cs-azioni").addEventListener("click", async (ev) => {
       const b = ev.target.closest("button[data-scelta]");
       if (!b) return;
@@ -435,8 +440,7 @@
         <button type="button" class="btn-annulla" data-scelta="annulla">Annulla</button>
       </div>`);
     riga.appendChild(card);
-    listaMessaggi()?.appendChild(riga);
-    riga.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (!posaScheda(riga, d.id)) return;
     const campo = card.querySelector(".cs-pin input");
     setTimeout(() => campo.focus({ preventScroll: true }), 60);
     const pulsanti = (si) => card.querySelectorAll(".cs-azioni button").forEach((x) => { x.disabled = !si; });

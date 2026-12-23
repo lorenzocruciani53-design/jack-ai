@@ -1166,6 +1166,22 @@ dialog.interprete { position: fixed; inset: 0; z-index: 1200; display: flex; fle
 .jk-scelta.chiusa .jk-freccia { display: none; }
 .jk-scelta.chiusa .jk-opzione.scelto { color: var(--testo); font-weight: 600; background: var(--bg-tenue); }
 
+/* Una scelta mentre Jack lavora (attese.js): la qualita' di un disegno. Due righe per opzione, quella consigliata si vede. */
+.riga-scelta .jk-attesa { width: 100%; margin: 0; }
+.jk-attesa .jk-scelta-domanda { padding-bottom: 2px; }
+.jk-attesa-nota { padding: 0 16px 12px; color: var(--muto); font-size: 0.88em; line-height: 1.45; }
+.jk-attesa .jk-opzione-testo { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.jk-attesa .jk-opzione-testo b { font-weight: 600; }
+.jk-attesa .jk-opzione-testo small { flex-basis: 100%; color: var(--muto); font-size: 0.84em; font-weight: 400; }
+.jk-consigliata { padding: 1px 8px; border-radius: 999px; background: var(--accento-tenue); color: var(--accento); font-size: 0.72em; font-style: normal; font-weight: 600; line-height: 1.6; }
+.jk-attesa.chiusa .jk-opzione:not(.scelto) { display: none; }
+.jk-attesa.chiusa .jk-consigliata { display: none; }
+.jk-scelta.chiusa .jk-freccia.jk-fatta { display: block; color: var(--accento); }
+/* Jack ti aspetta in un'altra chat */
+.avviso-attesa { animation: avviso-app-entra 0.22s ease-out; }
+.avviso-attesa strong { display: block; font-weight: 600; }
+.avviso-attesa small { display: block; overflow: hidden; color: var(--muto); font-size: 0.84em; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Il quiz o la scelta che stanno ancora arrivando */
 .jk-preparo { margin: 1em 0 0.4em; padding: 14px 16px; border: 1px dashed var(--bordo-forte); border-radius: 18px; max-width: 520px; color: var(--muto); }
 @media (prefers-reduced-motion: no-preference) {

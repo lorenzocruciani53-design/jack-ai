@@ -712,12 +712,11 @@ MAX_GIRI_PC = 50
 # con i passaggi sul PC) e si ferma con «Ferma Jack», Esc o lo Stop in chat (app/pc_schermo.py).
 _SPIEGA = {"type": "string", "description": "in poche parole cosa fai e perche' (la legge l'utente sul PC)"}
 _DETTAGLIO_DISEGNO = {"type": "string", "enum": ["alto", "medio", "basso", "massimo"],
-                      "description": "alto (predefinito, 5-12 minuti) = quasi identica vista intera, ma nelle foto piene "
-                                     "di particolari (citta', folla, ringhiere) i dettagli piccoli diventano macchie; "
-                                     "massimo = quasi identica anche nei particolari, ma DA MEZZ'ORA A DUE ORE: SOLO se "
-                                     "l'utente lo chiede (massimo dettaglio, ogni particolare...); medio e basso = piu' "
-                                     "veloce, piu' a macchie, SOLO se vuole fare in fretta. NON chiedere mai "
-                                     "all'utente quale dettaglio vuole: se non lo dice, alto, e parti subito."}
+                      "description": "lascialo VUOTO, a meno che l'utente l'abbia detto con parole sue (identica = alto, veloce = "
+                                     "basso, massimo dettaglio = massimo). Non sceglierlo mai tu e non chiederlo: si parte "
+                                     "con «identica alla foto» e intanto l'app glielo chiede coi pulsanti."}
+_TITOLO_DISEGNO = {"type": "string", "description": "cosa si vede, in 2-5 parole precise (es. «Vespa 50 Special bianca», «Tramonto "
+                   "sul mare»): diventa il nome del file se l'utente lo salva"}
 _QUALE_SCHERMO = {"type": "integer", "description": "facoltativo, solo se il PC ha piu' schermi: 1 = il principale, 2, 3... "
                   "Senza: quello dove c'e' la finestra in primo piano"}
 
@@ -770,7 +769,8 @@ _AZIONI_SCHERMO = {**{n: n.replace("pc_browser_", "browser_") for n in _NOMI_BRO
                    "pc_scrivi_testo": "schermo_scrivi_testo", "pc_premi_tasti": "schermo_premi_tasti",
                    "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre",
                    "pc_trascina": "schermo_trascina", "pc_disegna_foto": "schermo_disegna", "pc_chiudi": "schermo_chiudi",
-                   "pc_disegna_testo": "schermo_disegna", "pc_foto_schermo": "schermo_guarda"}
+                   "pc_disegna_testo": "schermo_disegna", "pc_foto_schermo": "schermo_guarda",
+                   "pc_salva_disegni": "schermo_salva_disegni"}
 # Ogni strumento dello schermo puo' scegliere il PC (se l'utente ne ha piu' d'uno).
 _PC_SCELTA = {"type": "string", "description": "facoltativo: il nome del PC (es. PC1, PC2); senza, quello della "
               "sessione o l'unico acceso"}

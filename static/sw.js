@@ -1,6 +1,6 @@
 // Cambiare il nome quando cambia la logica di questo file: in "activate" vengono
 // eliminate tutte le cache con un nome diverso.
-const CACHE = "jack-v8";
+const CACHE = "jack-v9";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -127,6 +127,7 @@ self.addEventListener("push", (event) => {
       body: dati.corpo,
       icon: "/static/icons/jack-192.png",
       data: { url: dati.url },
+      ...(dati.tag ? { tag: dati.tag, renotify: true } : {}), // la seconda prende il posto della prima, non si ammucchiano
     })
   );
 });
@@ -151,6 +152,21 @@ function chiamataGiaQui(client) {
   });
 }
 
+// Una finestra di Jack puo' aprire da sola quella chat, senza ricaricarsi? (static/attese.js risponde subito.)
+function apreLaChat(client, url) {
+  return new Promise((fatto) => {
+    const canale = new MessageChannel();
+    const basta = setTimeout(() => fatto(false), 500);
+    canale.port1.onmessage = (e) => { clearTimeout(basta); fatto(e.data === true); };
+    try {
+      client.postMessage({ tipo: "apri-chat", url }, [canale.port2]);
+    } catch {
+      clearTimeout(basta);
+      fatto(false);
+    }
+  });
+}
+
 // Al tap sulla notifica, apre (o porta davanti) una finestra di Jack già aperta.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
@@ -162,6 +178,11 @@ self.addEventListener("notificationclick", (event) => {
         const gia = await Promise.all(lista.map(chiamataGiaQui));
         const qui = lista.find((c, i) => gia[i] && "focus" in c);
         if (qui) return qui.focus();
+      }
+      if (url.includes("?c=")) {
+        const pagina = url.split("?")[0];
+        const qui = lista.find((c) => "focus" in c && [pagina, pagina === "/chat" ? "/" : pagina].includes(new URL(c.url).pathname));
+        if (qui && await apreLaChat(qui, url)) return qui.focus();
       }
       for (const client of lista) {
         if (client.url.includes(url) && "focus" in client) return client.focus();

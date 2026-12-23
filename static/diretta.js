@@ -107,13 +107,15 @@
   }
 
   function gestisci(e) {
-    if (madre && inviandoOra && e.c === conversazioneAttivaId && e.t !== "fine") return; // la risposta che questa pagina sta gia' ricevendo
+    if (madre && inviandoOra && e.c === conversazioneAttivaId && e.t !== "fine" && e.t !== "attesa-chiusa") return; // la risposta che questa pagina sta gia' ricevendo
     switch (e.t) {
       case "pronto": return suPronto(e);
       case "inizio": return suInizio(e);
       case "testo": case "reset": case "stato": return suPezzo(e);
       case "fine": return suFine(e);
       case "elenco": return elencoPresto();
+      case "attesa": return window.Attese?.arriva(e); // Jack ha bisogno di te: un permesso, il PIN, una scelta (attese.js)
+      case "attesa-chiusa": return window.Attese?.chiusa(e);
     }
   }
 
@@ -124,6 +126,7 @@
     const inCorso = Array.isArray(e.in_corso) ? e.in_corso : [];
     // La risposta seguita e' finita mentre la connessione mancava: si chiude subito, senza aspettare il controllo.
     if (seguita && !inCorso.includes(seguita.conv)) finisci(seguita);
+    window.Attese?.inAttesa(e.attese);
     if (!prima) return; // all'apertura della pagina ci pensa chat-avvio.js
     elencoPresto(0);
     const c = conversazioneAttivaId;

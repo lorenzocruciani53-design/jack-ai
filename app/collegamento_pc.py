@@ -33,7 +33,7 @@ import re
 import secrets
 import time
 
-from . import config, pc_rete, pc_strumenti, preferenze, storage, users
+from . import attese, config, pc_rete, pc_strumenti, preferenze, storage, users
 
 QUESTO_PC = "questo-pc"
 ATTESA = 150          # secondi per una risposta del PC (un comando arriva a 120)
@@ -49,9 +49,9 @@ VALIDITA_RICHIESTA_SOSPESA = 12 * 3600
 RITORNO_AVVIO = 90
 _AVVIO = time.monotonic()
 _SENZA_AVVISO = {"info", "schema", "ferma_comandi", "schermo_finestra", "schermo_fine", "schermo_ferma", "schermo_veloce",
-                 "schermo_guardami_fine"}  # domande che Jack fa da solo, non richieste di chi usa Jack
+                 "schermo_qualita", "schermo_guardami_fine"}  # domande che Jack fa da solo, non richieste di chi usa Jack
 _USCITI: dict[tuple[str, str], float] = {}
-ATTESA_CONSENSO = 300  # secondi per il pulsante «Esegui» in chat
+ATTESA_CONSENSO = 600  # secondi per il pulsante «Esegui» in chat: dal 23/12 chi non ce l'ha davanti riceve una notifica (attese.py)
 
 
 class ErroreCollegamento(Exception):
@@ -975,6 +975,7 @@ async def chiedi_pin(utente: str, pc_id: str, avvisa, dettagli: dict) -> str | N
         return None
     finally:
         _PIN.pop(cid, None)
+        attese.chiudi(cid, ("si" if futuro.result() else "no") if futuro.done() and not futuro.cancelled() else "scaduta")
 
 
 def consegna_pin(utente: str, cid: str, pin: str) -> bool:
@@ -1187,6 +1188,7 @@ async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict, sempre
         return False
     finally:
         _CONSENSI.pop(cid, None)
+        attese.chiudi(cid, futuro.result() if futuro.done() and not futuro.cancelled() else "scaduta")
     if scelta == "sempre" and sempre_in:
         chat = sempre_in
     if scelta == "sempre" and not any(x in chat for x in _SENZA_SEMPRE):

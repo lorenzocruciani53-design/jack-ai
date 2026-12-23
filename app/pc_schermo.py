@@ -934,6 +934,17 @@ def disegna(a: dict) -> str:
         raise _Fermato() from exc
 
 
+def salva_disegni(a: dict) -> dict:
+    """I disegni finiti in Paint diventano file PNG nella cartella Immagini (app/disegno.py)."""
+    from . import disegno
+    try:
+        return disegno.salva(a)
+    except disegno.ErroreDisegno as exc:
+        raise ErroreSchermo(str(exc)) from exc
+    except disegno._Fermato as exc:
+        raise _Fermato() from exc
+
+
 def trascina(a: dict) -> str:
     """Tiene premuto il mouse e passa per i punti dati (disegnare, spostare, cursori a scorrimento)."""
     from . import disegno
@@ -954,7 +965,7 @@ def chiudi(a: dict) -> dict:
 _AZIONI_JACK = {
     "clicca": clicca, "clicca_elemento": clicca_elemento, "elementi": leggi_elementi, "scrivi_testo": scrivi_testo,
     "premi_tasti": premi_tasti, "scorri": scorri, "apri": apri, "finestre": finestre,
-    "disegna": disegna, "trascina": trascina, "chiudi": chiudi, "testo": leggi_testo,
+    "disegna": disegna, "salva_disegni": salva_disegni, "trascina": trascina, "chiudi": chiudi, "testo": leggi_testo,
 }
 
 
@@ -1046,15 +1057,16 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
     finally:
         cornice.muove(False)
     if isinstance(testo, dict):  # «chiudi»: l'esito vero (chiuso, ancora aperto, non era aperto), non solo la frase
-        cornice.esito(segno, 1 if testo.get("esito") in ("chiuso", "non_aperto") else 2)
+        cornice.esito(segno, 1 if nome != "chiudi" or testo.get("esito") in ("chiuso", "non_aperto") else 2)
         cornice.azione(nome)
         return testo
     cornice.esito(segno, 1)
     cornice.azione(nome)
-    if nome == "disegna":  # la foto del disegno finito, da mostrare in chat
+    if nome == "disegna":  # la foto del disegno finito, da mostrare in chat, e com'e' andato (per salvarlo e raccontarlo)
         from . import disegno
-        if disegno.ULTIMA["foto"]:
-            return {"testo": testo, "foto": disegno.ULTIMA["foto"]}
+        if disegno.ULTIMA.get("foto"):
+            return {"testo": testo, "foto": disegno.ULTIMA["foto"],
+                    "disegno": {k: disegno.ULTIMA.get(k) for k in ("id", "qualita", "secondi", "colori")}}
     return {"testo": testo}
 
 
@@ -1084,6 +1096,11 @@ def esegui(azione: str, a: dict) -> dict:
         if nome == "veloce":  # «fai veloce» dalla chat: il lavoro in corso finisce prima (nel disegno, pennello grosso)
             if not (insieme.chat_adesso() and turno_schermo.un_altro()):  # non quello di un'altra chat
                 cornice.veloce()
+            return {"ok": True}
+        if nome == "qualita":  # la qualita' del disegno scelta dalla chat mentre Jack sta gia' disegnando
+            from . import disegno
+            if a.get("livello") in disegno.QUALITA and not (insieme.chat_adesso() and turno_schermo.un_altro()):
+                cornice.qualita(a["livello"])
             return {"ok": True}
         if nome == "finestra":  # solo il titolo: niente cornice, niente mouse
             return {"ok": True, **posto.dove(a)}

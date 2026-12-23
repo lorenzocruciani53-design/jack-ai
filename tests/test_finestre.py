@@ -89,7 +89,7 @@ chk("avanti e indietro fra le stesse chat: propone di affiancarle, solo sul comp
 chk("...mai con le chat col PIN, mai coi riquadri gia' aperti, e dopo tre no non insiste", all(x in fianco for x in ("!c.nascosta && !c.protetta && !c.locked", "JackFinestre.aperti()) return", "(r.no || 0) >= 3")))
 chk("...i titoli delle chat sono testo, e chi non vuole movimento non ne vede", "innerHTML" not in fianco and "prefers-reduced-motion" in css_fianco)
 ripete = {n for n in s_chat_r | s_code_r if "setInterval(" in tutti.get(n + ".js", "")}
-SA_DI_ESSERCI = {"ascolto", "chat-avvio", "chat-invio", "chat-messaggi", "diretta", "fotocamera", "jackcode", "moto", "vista", "voce"}
+SA_DI_ESSERCI = {"ascolto", "attese", "chat-avvio", "chat-invio", "chat-messaggi", "diretta", "fotocamera", "jackcode", "moto", "vista", "voce"}
 chk("uno script nuovo che lavora da solo non gira in ogni riquadro (se no va in _RE_SOLO_PAGINA, o qui se serve anche li')",
     ripete <= SA_DI_ESSERCI, ripete - SA_DI_ESSERCI)
 

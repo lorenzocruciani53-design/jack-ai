@@ -9,7 +9,7 @@ import time
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, attachments, auth, collegamento_pc, crediti, diretta, immagini, pagamenti, piani, push, riassunto_chat, storage, users
+from . import ai_router, allegati, attachments, attese, auth, collegamento_pc, crediti, diretta, immagini, pagamenti, piani, push, riassunto_chat, storage, users
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
 
@@ -104,6 +104,8 @@ async def api_chat(
         coda.put_nowait((tipo, dato))
         if ctx.get("diretta") and tipo in ("testo", "reset", "stato"):
             diretta.pezzo(utente, ctx["diretta"], tipo, dato)
+        elif ctx.get("diretta") and tipo in _ASPETTANO:  # Jack ha bisogno dell'utente: anche sugli altri dispositivi (attese.py)
+            attese.apri(utente, ctx["diretta"], tipo, dato, url=_indirizzo(ctx), privata=bool(ctx.get("protetta")))
 
     async def lavoro():
         ai_router._EVENTI.set(evento)
@@ -116,7 +118,7 @@ async def api_chat(
                 if ctx.get("chiusa") and utente:  # ha chiuso l'app mentre scrivevo: lo avviso
                     with contextlib.suppress(Exception):
                         # Senza il testo: la chat puo' essere bloccata col PIN.
-                        await asyncio.to_thread(push.manda, utente, "Jack", "La risposta è pronta.", "/chat")
+                        await asyncio.to_thread(push.manda, utente, "Jack", _pronta(esito), _indirizzo(ctx))
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -128,6 +130,9 @@ async def api_chat(
                                             "_Non sono riuscito a rispondere: riprova._")
                     corpo.update(salvato=True, conversation_id=ctx["conv_id"])
             coda.put_nowait(("fine", {"status": 500, "corpo": corpo}))
+        finally:
+            if ctx.get("diretta"):
+                attese.fine(utente, ctx["diretta"])
         await bt()  # qui e non nella connessione: vale anche se l'app e' gia' chiusa
 
     async def generatore():
@@ -159,6 +164,39 @@ async def api_chat(
         generatore(), media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+_ASPETTANO = ("consenso", "accesso-pc", "scelta")  # gli eventi con cui Jack chiede qualcosa e aspetta (attese.py)
+
+
+def _indirizzo(ctx: dict) -> str:
+    """Dove si riapre questa chat toccando la notifica: proprio lei, non l'ultima aperta."""
+    pagina = "/code" if ctx.get("app") == "code" else "/chat"
+    return f"{pagina}?c={ctx['conv_id']}" if ctx.get("conv_id") else pagina
+
+
+def _pronta(esito) -> str:
+    """La notifica di fine lavoro: se Jack chiude con una domanda da toccare (il passo dopo, una scelta) lo dice."""
+    return "Ho finito. Tocca per dirmi come continuiamo." if "```scelta" in str((esito or {}).get("reply") or "") else "La risposta è pronta."
+
+
+@router.post("/api/attesa/vista")
+async def api_attesa_vista(request: Request):
+    """La scheda «Jack ha bisogno di te» e' davanti a qualcuno: la notifica non serve piu'."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"ok": attese.vista(user, str((await _corpo_json(request)).get("id") or ""))}
+
+
+@router.post("/api/attesa/scegli")
+async def api_attesa_scegli(request: Request):
+    """Il pulsante toccato in una scelta fatta mentre Jack lavora (la qualita' di un disegno): cambia in corsa."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    return {"ok": await attese.rispondi(user, str(body.get("id") or ""), str(body.get("valore") or ""))}
 
 
 _INVII: dict[str, tuple] = {}  # id_invio -> (utente, lavoro, contesto): serve al pulsante Stop
@@ -201,7 +239,10 @@ async def api_chat_veloce(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    return {"accelera": await ai_router.accelera_schermo(user, str(body.get("conv_id") or ""))}
+    chat = str(body.get("conv_id") or "")
+    # Con la domanda sulla qualita' ancora aperta «fai veloce» e' la risposta: vale anche per i disegni dopo.
+    return {"accelera": await attese.rispondi_a_parole(user, chat, "qualita", "basso")
+            or await ai_router.accelera_schermo(user, chat)}
 
 
 @router.get("/api/diretta")
@@ -228,6 +269,7 @@ def api_chat_in_corso(request: Request, conv: str = ""):
     if in_corso:
         risposta.update(diretta.istantanea(user, conv) or {})
         risposta["secondi"] = round(time.time() - _IN_CORSO.get(user, {}).get(conv, time.time()), 1)  # da quanto ci lavora
+        risposta["attese"] = attese.di(user, conv)  # permessi e scelte che aspettano: la scheda torna a chi riapre la chat
     return risposta
 
 
@@ -426,7 +468,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         background_tasks.add_task(pagamenti.dopo_il_messaggio, user, dopo)  # dopo la risposta: nessuno aspetta
     if dopo.get("solo_riserve"):
         ai_router.solo_riserve()  # Gratis oltre i primi 100 messaggi di oggi: prima le riserve (crediti.py)
-    ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato)
+    ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato, protetta=conv_protetta)
     ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()
     _IN_CORSO.setdefault(user, {})[conv_id] = time.time()

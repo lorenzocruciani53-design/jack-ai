@@ -42,7 +42,7 @@ from pathlib import Path
 
 from . import insieme
 
-VERSIONE = "12"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "13"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -53,6 +53,8 @@ VERSIONE = "12"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                 11: piu' chat sugli stessi file senza cancellarsi le modifiche (app/insieme.py)
 #                 12: piu' chat sullo stesso schermo, a turno, ognuna nella sua finestra (turno_schermo.py, posto.py);
 #                     nel browser di Jack ogni chat ha le sue mani
+#                 13: i disegni in Paint fedeli alla foto (pittore.py), la qualita' che cambia a meta' disegno
+#                     (schermo_qualita) e i disegni salvati e rinominati (salva_disegni)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando

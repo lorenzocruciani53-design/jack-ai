@@ -36,6 +36,7 @@ _PAUSA = _CARTELLA / "cornice_pausa"  # "fino a quando|quanti secondi mancano": 
 _MUOVE = _CARTELLA / "cornice_muove"  # c'e' mentre Jack sta usando mouse o tastiera
 _REMOTO = _CARTELLA / "cornice_remoto"  # lo schermo lo sta guardando (o usando) il telefono
 _VELOCE = _CARTELLA / "cornice_veloce"  # l'utente ha chiesto di fare veloce (vale per il lavoro di adesso)
+_QUALITA = _CARTELLA / "cornice_qualita"  # la qualita' del disegno scelta a lavoro cominciato: basso, medio, alto, massimo
 _FRECCE = _CARTELLA / "cornice_frecce.json"  # le frecce aiutanti: [[x, y, colore, etichetta], ...] dove lavora ognuna
 MAX_FRECCE = 20
 # I colori delle mani (gli stessi del riquadro «Squadra» in chat, vedi squadra.COLORI).
@@ -122,8 +123,19 @@ def in_pausa() -> float:
 
 
 def veloce() -> None:
-    """L'utente ha chiesto «fai veloce» (dalla chat)."""
+    """L'utente ha chiesto «fai veloce» (dalla chat). Per un disegno vuol dire la qualita' «basso»."""
     _segna(_VELOCE)
+    qualita("basso")
+
+
+def qualita(livello: str) -> None:
+    """La qualita' scelta dall'utente mentre Jack disegna (la domanda in chat): vale per il lavoro di adesso."""
+    _segna(_QUALITA, livello)
+
+
+def qualita_chiesta(dal: float) -> str:
+    """L'ultima qualita' scelta dopo l'istante «dal», o «»."""
+    return _cosa(_QUALITA) if _quando(_QUALITA) > dal else ""
 
 
 def veloce_chiesto(dal: float) -> bool:
@@ -203,7 +215,7 @@ def frase(nome: str, a: dict) -> str:
     if nome == "clicca_elemento" and a.get("nome"):
         return f"Clicco {str(a['nome'])[:40]}"
     fisse = {"guarda": "Guardo lo schermo", "clicca": "Clicco", "elementi": "Leggo i pulsanti", "testo": "Leggo lo schermo",
-             "disegna": "Disegno in Paint", "trascina": "Trascino il mouse"}
+             "disegna": "Disegno in Paint", "salva_disegni": "Salvo i disegni", "trascina": "Trascino il mouse"}
     return fisse.get(nome, "Lavoro sul PC")
 
 

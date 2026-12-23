@@ -31,6 +31,8 @@ from . import azioni_pc, citazioni, conoscenti, formato, pc_veloce, whatsapp_vis
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
+from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
+from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
 from . import detto_fatto, pagamenti_detti  # «il pagamento è stato effettuato», «Prese!», «ci ho pensato io»: solo se risulta
@@ -46,7 +48,7 @@ from .strumenti_ai import (  # noqa: F401
     TOOLS_CODICE, TOOLS_PC, TOOLS_SISTEMA, _AZIONI_SCHERMO, _COSE_SISTEMA, _DETTAGLIO_DISEGNO, _DIRE_CHI_CE,
     _FOTO_CHAT, _MANDA_A, _MANO_BROWSER, _NOMI_BROWSER, _NOMI_CODICE, _NOMI_PC, _NOMI_SISTEMA, _PC_SCELTA, _PERCORSO,
     _PERCORSO_PC, _PER_IL_GESTO, _QUALE_SCHERMO, _SCHERMO_LEGGE, _SCRIVONO_CODICE, _SCRIVONO_PC, _SPIEGA,
-    _categoria_richiesta, _strumento,
+    _TITOLO_DISEGNO, _categoria_richiesta, _strumento,
 )
 from .istruzioni import (  # noqa: F401
     NOVITA_E_LIMITI, PROMPT_CODICE, PROMPT_PC, PROMPT_VOCALE, SYSTEM_PROMPT, _PAROLE_VUOTE, _RE_AIUTO_SU_JACK,
@@ -241,12 +243,12 @@ TOOLS_SCHERMO = [
                "prima, in questa chat): apre Paint da solo, trova la tela, prende la matita e la disegna col mouse colore "
                "per colore, riga per riga, come un pittore. Usalo SEMPRE quando l'utente chiede di disegnare, ricopiare o "
                "replicare una foto (una macchina, un quadro, un tramonto...): non aprire Paint prima e non disegnare a "
-               "mano. Ci mette qualche minuto (dettaglio alto: 5-12 minuti; massimo: da mezz'ora a due ore): dillo all'utente, "
-               "che non tocchi il mouse (se lo prende Jack si mette in pausa) e che se vuole finire prima puo' scrivere "
-               "«fai veloce» in chat mentre disegna; Esc o «Ferma Jack» lo fermano. Disegna in un foglio nuovo di Paint (non tocca "
-               "quelli aperti) con le proporzioni della foto. Alla fine il disegno NON e' salvato, ma la sua foto arriva da sola in "
-               "chat: l'utente lo vede anche da lontano. Non rifarlo mai per «mandarlo» o «mostrarlo».",
+               "mano. Ci mette qualche minuto: che non tocchi il mouse (se lo prende Jack si mette in pausa); Esc o «Ferma "
+               "Jack» lo fermano. Che qualita' vuole glielo chiede l'app coi pulsanti mentre disegni: non chiederlo tu. Disegna in "
+               "un foglio nuovo di Paint (non tocca quelli aperti) con le proporzioni della foto. Alla fine la foto del disegno "
+               "arriva da sola in chat e l'app propone di salvarlo. Non rifarlo mai per «mandarlo» o «mostrarlo».",
                {"foto": {"type": "integer", "description": "quale foto (1 = la prima del messaggio); senza = l'ultima"},
+                "titolo": _TITOLO_DISEGNO,
                 "dettaglio": _DETTAGLIO_DISEGNO,
                 "spiegazione": _SPIEGA}, []),
     _strumento("pc_disegna_testo", "Dipinge in Paint, col mouse, un'OPERA D'ARTE inventata da una descrizione: per "
@@ -264,8 +266,17 @@ TOOLS_SCHERMO = [
                           "description": "quello che chiede l'utente; se non dice niente: automatico (quadro d'artista)"},
                 "formato": {"type": "string", "enum": ["orizzontale", "verticale", "quadrato"],
                             "description": "orizzontale per paesaggi e scene, verticale per ritratti e figure in piedi"},
+                "titolo": _TITOLO_DISEGNO,
                 "dettaglio": _DETTAGLIO_DISEGNO,
                 "spiegazione": _SPIEGA}, ["descrizione"]),
+    _strumento("pc_salva_disegni", "Salva sul PC, come file PNG, i disegni finiti in Paint in questa chat: nella cartella Immagini, "
+               "«Disegni di Jack» (la crea lui), coi nomi giusti. Usalo quando l'utente dice di si' alla proposta di salvarli, chiede "
+               "di salvarli o vuole CAMBIARE NOME o cartella a quelli gia' salvati. Non sovrascrive mai niente e risponde coi file che ci sono "
+               "davvero. Mai ctrl+s a mano e mai pc_comando per questo.",
+               {"nomi": {"type": "array", "items": {"type": "string"}, "description": "un nome per disegno, senza .png, nell'ordine in cui "
+                         "li hai fatti; vuoto = quelli proposti"},
+                "cartella": {"type": "string", "description": "solo se l'utente vuole un'altra cartella: il percorso completo"},
+                "spiegazione": _SPIEGA}, []),
     _strumento("pc_chiudi", "CHIUDE davvero un'app, un sito o una finestra del PC e controlla che non ci sia piu' (nel browser "
                "chiude solo quella scheda, le altre restano). Usalo SEMPRE per «chiudi ...»: mai alt+f4, ctrl+w, clic sulla X o "
                "comandi. Ti risponde CHIUSO, NON CHIUSO (col motivo, es. chiede se salvare) o NON ERA APERTO: di' all'utente "
@@ -327,7 +338,8 @@ def _ricorda_foto(utente: str, chat: str, urls: list[str]) -> None:
 
 
 def _foto_da_disegnare(stato: dict, quale=None) -> str:
-    """La foto (base64 JPEG, al massimo 1000 px) da mandare al PC: quella scelta o l'ultima della chat."""
+    """La foto (base64 JPEG, al massimo 1600 px: la tela di Paint a schermo intero) da mandare al PC: quella scelta o l'ultima
+    della chat."""
     voce = _FOTO_CHAT.get((stato.get("username") or "", stato.get("conv_id") or ""))
     if not voce or time.time() - voce[0] > DURATA_FOTO_CHAT:
         return ""
@@ -341,9 +353,9 @@ def _foto_da_disegnare(stato: dict, quale=None) -> str:
         from PIL import Image
         img = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[-1])))
         img = img.convert("RGB")
-        img.thumbnail((1000, 1000))
+        img.thumbnail((1600, 1600))
         buf = io.BytesIO()
-        img.save(buf, "JPEG", quality=90)
+        img.save(buf, "JPEG", quality=94, subsampling=0)  # il disegno copia i pixel: anche le macchie della compressione
         return base64.b64encode(buf.getvalue()).decode()
     except Exception:  # noqa: BLE001 - foto rovinata
         return ""
@@ -898,7 +910,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_scrivi_testo": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_premi_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_scorri": "Scorro",
                     "pc_trascina": "Trascino il mouse", "pc_disegna_foto": "Ricopio la foto in Paint",
-                    "pc_disegna_testo": "Dipingo in Paint", "pc_foto_schermo": "Ti mando la foto dello schermo",
+                    "pc_disegna_testo": "Dipingo in Paint", "pc_salva_disegni": "Salvo i disegni", "pc_foto_schermo": "Ti mando la foto dello schermo",
                     "pc_browser_apri": f"Apro {corto(argomenti.get('url'), 50)} (mano {argomenti.get('mano') or 1})",
                     "pc_browser_elementi": "Leggo la pagina", "pc_browser_leggi": "Leggo la pagina",
                     "pc_browser_clicca": f"Clicco «{corto(argomenti.get('nome'), 40)}»",
@@ -2435,6 +2447,9 @@ async def chat_completion(
         detti = [m for m in history if isinstance(m.get("content"), str)]
         sua = next((m["content"] for m in reversed(detti) if m.get("role") == "user"), "")
         mia = next((m["content"] for m in reversed(detti) if m.get("role") == "assistant"), "")
+        pronta = await _sui_disegni(chiesto, history, username, conv_id_corrente, luogo_pc, prefs, permessi_code.valido(modo_code), chi)
+        if pronta:
+            return pronta
         chieste_pc = azioni_pc.chiede(chiesto, sua if azioni_pc.da_rifare(chiesto, mia) else "")
         pronta, gia_provato = await _comando_diretto(chiesto, username, conv_id_corrente, luogo_pc, prefs,
                                                      permessi_code.valido(modo_code), vocale, chieste_pc, chi)
@@ -2493,10 +2508,12 @@ async def chat_completion(
         urls_foto = [image_data_url] if isinstance(image_data_url, str) else list(image_data_url)
         _ricorda_foto(username, conv_id_corrente, urls_foto)
         _evento("stato", "Guardo la foto…")
-        descrizione = await _descrivi_foto(urls_foto, user_message)
+        misurati = await asyncio.to_thread(disegni_chat.colori_misurati, urls_foto)
+        descrizione = await _descrivi_foto(urls_foto, user_message, misurati)
         user_message = (f"{user_message}\n\n[FOTO ALLEGATE dall'utente: {len(urls_foto)}. Le vedi descritte qui da un "
                         f"collega che le ha guardate; per ricopiarle in Paint c'e' pc_disegna_foto, che usa la foto vera.]\n"
-                        f"{descrizione}")
+                        f"{descrizione}" + (f"\n[COLORI misurati sui pixel, sicuri: se la descrizione dice altro, hanno ragione "
+                                            f"questi]\n{misurati}" if misurati else ""))
         if domanda is None:
             chiesto = user_message  # come sempre: senza un allegato di testo il vigile guarda anche la descrizione
         image_data_url = None
@@ -2566,7 +2583,7 @@ async def chat_completion(
     pc_utente: list[dict] = []
     if (luogo_pc or progetto_codice) and not vocale:
         pc_utente = await asyncio.to_thread(_pc_dell_utente, username)
-        prompt_sistema += _prompt_pc_utente(pc_utente, modo_code)
+        prompt_sistema += _prompt_pc_utente(pc_utente, modo_code) + disegni_chat.nel_prompt(username, conv_id_corrente)
         prompt_sistema = _prompt_per_code(prompt_sistema)
         if model == MODELLO_GENERICO and (chieste_pc or _vuole_il_pc(chiesto) or (luogo_pc and _vuole_lavoro(chiesto))) and (
                 luogo_pc or any(p.get("acceso") for p in pc_utente)):
@@ -2727,7 +2744,7 @@ async def chat_completion(
                                     formato.coi_numeri(chiesto), formato.da_correggere(chiesto)):
             _FORMA.set((messages[-1]["content"], stampo))
     stato = {
-        "messages": messages, "model": model, "tools": tools, "normale": normale,
+        "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale,
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
@@ -3929,12 +3946,14 @@ def _mostra_da_solo(stato: dict) -> None:
         _evento("anteprima", json.dumps({"percorso": str(pagina).replace("\\", "/")}, ensure_ascii=False))
 
 
-async def _descrivi_foto(urls: list[str], richiesta_utente: str) -> str:
+async def _descrivi_foto(urls: list[str], richiesta_utente: str, colori_veri: str = "") -> str:
     """Le foto mandate in Jack Code, descritte a parole per il modello che lavora (che spesso non vede immagini)."""
     contenuto = [{"type": "text", "text": (
         "L'utente ha mandato queste foto con il messaggio: «" + " ".join(str(richiesta_utente or "").split())[:500] + "». "
         "Descrivi in italiano, in modo conciso ma preciso, cosa mostra ogni foto (soggetto, colori, sfondo, testi "
-        "leggibili), numerandole se sono piu' di una.")}]
+        "leggibili), numerandole se sono piu' di una." + (
+            f"\nI colori sono gia' stati misurati sui pixel: usa questi nomi, non quelli che sembrano a occhio.\n{colori_veri}"
+            if colori_veri else ""))}]
     contenuto += [{"type": "image_url", "image_url": {"url": u}} for u in urls]
     try:
         risposta = await _chiama_muta([{"role": "user", "content": contenuto}], MODELLO_VISIONE, None)
@@ -4417,6 +4436,12 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return await pc_veloce.messaggio(stato, argomenti, _esegui_schermo)
     if nome == "pc_chiudi":
         return await _chiudi_sul_pc(stato, pc, argomenti)
+    if nome == "pc_salva_disegni":
+        # Senza disegni in memoria (il server e' ripartito) il PC salva gli ultimi che ha fatto: se li ricorda lui.
+        voci = (disegni_chat.da_salvare(utente, chat) or disegni_chat.di(utente, chat)
+                or [{"id": "", "pc": pc["id"], "nome": "", "file": ""} for _ in argomenti.get("nomi") or [""]])
+        bene, detto = await _salva_disegni(stato, voci, disegni_chat.nomi_dati(voci, argomenti.get("nomi")), str(argomenti.get("cartella") or ""))
+        return detto if bene else f"Errore: {detto}"
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
     sito = bool(_SITO.search(cosa))  # web.whatsapp.com non e' un programma «.com»
     if nome == "pc_apri" and _TERMINALE.search(cosa):
@@ -4474,12 +4499,12 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             return foto  # non e' un'immagine: e' il motivo per cui non si dipinge
         a["immagine"] = foto
     if nome in ("pc_disegna_foto", "pc_disegna_testo"):
-        if str(argomenti.get("dettaglio") or "").lower() == "massimo":
-            attesa = 3 * 3600  # fino a quasi due ore di mouse (prova vera del 19/12), con margine
-            _evento("stato", "Ricopio in Paint al massimo dettaglio: ci vorrà anche più di un'ora, non toccare il mouse…")
-        else:
-            attesa = 1800  # qualche minuto di mouse: il PC risponde quando ha finito
-            _evento("stato", "Ricopio in Paint: qualche minuto, non toccare il mouse…")
+        quante = len((_FOTO_CHAT.get((utente, chat)) or (0, []))[1]) if nome == "pc_disegna_foto" else 1
+        a["dettaglio"] = disegni_chat.qualita(stato, pc.get("versione"), quante, lambda d: _evento("scelta", d),
+                                              lambda livello: qualita_schermo(utente, chat, livello))
+        attesa = 3 * 3600  # la qualita' puo' cambiare a meta' (fino a «massima»): il PC risponde quando ha finito
+        _evento("stato", "Ricopio in Paint alla massima qualità: ci vuole anche mezz'ora, non toccare il mouse…"
+                if a["dettaglio"] == "massimo" else "Ricopio in Paint: qualche minuto, non toccare il mouse…")
     if nome == "pc_clicca_elemento":
         # Il modello copia spesso anche il tipo («voce di elenco: Babbo»): il nome vero e' quello dopo.
         a["nome"] = _TIPO_ELEMENTO.sub("", str(a.get("nome") or ""))
@@ -4575,6 +4600,14 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             media.salva_media, utente or "anonimo", "image/jpeg", base64.b64decode(str(esito["foto"]))))
         testo += (" La foto del disegno finito e' gia' in chat sotto la tua risposta: l'utente la vede anche da "
                   "lontano. Non dirgli di salvarla, trascinarla o fotografarla, e non rifare il disegno per mandarlo.")
+        if isinstance(esito.get("disegno"), dict):
+            stato.setdefault("disegni_fatti", []).append(
+                disegni_chat.ricorda(utente, chat, pc["id"], esito["disegno"], argomenti.get("titolo")))
+            testo += disegni_chat.nota_finale(stato["disegni_fatti"], bool(stato.get("pulsanti")) and passo_dopo.italiano(stato.get("prefs")),
+                                              bool(stato.get("vocale")))
+        elif nome in ("pc_disegna_foto", "pc_disegna_testo"):  # il Jack di prima: disegna a macchie e non sa salvare
+            testo += (f" Jack su {pc['nome']} e' ancora la versione di prima, che disegna meno preciso: di' all'utente in una frase che "
+                      "chiudendo e riaprendo Jack su quel PC si aggiorna, e i disegni vengono quasi identici alla foto.")
     if "SCRITTE SULLO SCHERMO" in testo:  # i punti da cliccare di adesso: servono a capire cosa si sta per premere («Invia»)
         stato["ultimo_schermo"] = testo
     finestra = re.search(r"[Ff]inestra «(.+?)»", testo)  # l'elenco di pc_elementi, o quello che torna dopo un'azione
@@ -4811,6 +4844,58 @@ async def accelera_schermo(utente: str, chat: str = "") -> bool:
     usando un PC o il PC non risponde: il messaggio va in coda come gli altri."""
     usati = SCHERMI_IN_USO.get(utente) or {}
     return await _di_a_tutti(utente, "schermo_veloce", [x for c, pcs in usati.items() if not chat or c == chat for x in pcs.items()])
+
+
+async def qualita_schermo(utente: str, chat: str, livello: str) -> bool:
+    """La qualita' scelta coi pulsanti mentre Jack disegna: il PC la prende da li' in poi (disegno.py). False se quella chat non
+    sta usando un PC: vale lo stesso per i disegni dopo."""
+    usati = (SCHERMI_IN_USO.get(utente) or {}).get(chat) or {}
+    return await _di_a_tutti(utente, "schermo_qualita", [(pc, {**chi, "livello": livello}) for pc, chi in usati.items()])
+
+
+async def _salva_disegni(stato: dict, voci: list[dict], nomi: list[str], cartella: str = "") -> tuple[bool, str]:
+    """I disegni finiti diventano file sul PC che li ha fatti. Ritorna (riuscito, testo per l'utente o l'errore). Non chiede altri
+    permessi: crea solo file nuovi, e la richiesta e' gia' il si'."""
+    pc = voci[0]["pc"]
+    coppie = [(v, n) for v, n in zip(voci, nomi) if v["pc"] == pc]  # i file che tornano sono in quest'ordine
+    _usa_schermo(stato, pc)
+    esito = await _chiedi_schermo(stato, pc, "schermo_salva_disegni", {
+        "disegni": [{"id": v["id"], "nome": n} for v, n in coppie], "cartella": cartella, "spiegazione": "Salvo i disegni"})
+    if not esito.get("ok"):
+        if esito.get("fermato"):
+            stato["schermo_fermato"] = True
+        errore = str(esito.get("errore") or "non riuscito")
+        if "sconosciut" in errore.lower():
+            errore = "Jack su quel PC e' una versione vecchia: riaprendolo si aggiorna, poi li salva."
+        return False, _senza_foto(errore)
+    file = [str(f) for f in esito.get("file") or []]
+    if not file:
+        return False, "il PC non ha detto dove li ha messi: controlla nella cartella Immagini."
+    _ricevuta(stato, ("Disegno salvato" if len(file) == 1 else f"{len(file)} disegni salvati") + " in " + str(esito.get("cartella") or ""))
+    return True, disegni_chat.salvati([v for v, _ in coppie], file, str(esito.get("cartella") or ""))
+
+
+async def _sui_disegni(chiesto: str, history: list[dict], username: str, conv_id: str, luogo_pc: dict | None, prefs: dict, modo: str,
+                       chi: insieme.Chi | None) -> dict | None:
+    """La risposta alla proposta di salvare i disegni («Sì, salvali così», «Sì, ma con altri nomi», «No»), fatta subito dal
+    codice: il PC salva in un paio di secondi e i nomi sono quelli veri. None: ci pensa il modello."""
+    voci = disegni_chat.da_salvare(username, conv_id)
+    cosa, nomi = disegni_chat.intenzione(chiesto, _ultima_di_jack(history), voci)
+    if not cosa or modo == "piano":
+        return None
+    stato = {"messages": [], "media": [], "username": username, "conv_id": conv_id, "chi": chi, "user_message": chiesto, "prefs": prefs,
+             "luogo_pc": luogo_pc, "modo": modo, "quaderno": ragionamento.Quaderno(chiesto)}
+    if cosa == "salva":
+        _passo(stato, "Salvo i disegni…" if len(voci) > 1 else "Salvo il disegno…")
+        dati = {"nomi": disegni_chat.nomi_dati(voci, nomi)}
+        bene, testo = await _salva_disegni(stato, voci, dati["nomi"])
+        stato["quaderno"].registra("pc_salva_disegni", dati, testo if bene else f"Errore: {testo}")
+        if not bene:
+            testo = f"Non sono riuscito a salvare{'li' if len(voci) > 1 else 'lo'}: {testo}"
+    else:
+        testo = disegni_chat.chiedi_nomi(voci) if cosa == "nomi" else disegni_chat.lasciati(voci)
+    _evento("testo", testo)
+    return _chiudi(stato, testo)
 
 
 async def fine_schermo(utente: str, chat: str | None = None, fermato: bool = False) -> None:
@@ -5465,12 +5550,14 @@ def _chiudi(stato: dict, testo: str) -> dict:
         pulito = _RE_MEDIA_COPIATO.sub(
             lambda m: "" if m.group(1) in vecchi and m.group(1) not in stato["media"] else m.group(0), content)
         content = pulito.rstrip() if pulito != content else content
+    allegati_pronti = ""
     for percorso in stato["media"]:
         estensione = percorso.split("?")[0].rsplit(".", 1)[-1].lower()
         if estensione in _DA_SCARICARE:
-            content += f"\n\n[📎 {_DA_SCARICARE[estensione]}]({percorso})"
+            allegati_pronti += f"\n\n[📎 {_DA_SCARICARE[estensione]}]({percorso})"
         else:
-            content += f"\n\n![media]({percorso})"
+            allegati_pronti += f"\n\n![media]({percorso})"
+    content = passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti))
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),
             **({"riservato": True} if stato.get("riservato") else {})}

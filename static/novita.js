@@ -21,6 +21,8 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "paint-identica-e-qualita", dove: "#form-invio",
+      titolo: "Le tue foto in Paint, quasi identiche", testo: "Dai una foto a Jack e te la ricopia in Paint coi suoi colori veri. Mentre disegna ti chiede che qualità vuoi, anche con una notifica, e alla fine, se vuoi, te la salva sul PC." },
     { id: "riassunto-chat-premuta", dove: "#elenco-conversazioni .voce-conversazione", apri: apriMenu, chiudi: chiudiMenu,
       solo: () => !!window.JackRiassunto && !!document.querySelector("#elenco-conversazioni .voce-conversazione"),
       titolo: "Capisci una chat senza aprirla", testo: "Tieni premuta una chat nell'elenco, sul telefono o sul computer: leggi cosa hai chiesto, cosa è stato fatto e cosa aspetta da te." },
@@ -58,8 +60,6 @@
     { id: "pc-foto-schermo", dove: "#form-invio",
       titolo: "Guarda il tuo PC da fuori casa", testo: "Chiedi a Jack di farti vedere lo schermo: ti manda in chat la foto del tuo PC com'è adesso.",
       prova: "fammi vedere lo schermo del PC" },
-    { id: "paint-foto-e-fai-veloce", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
-      titolo: "Il disegno in Paint ti arriva in chat", testo: "Quando Jack finisce di ricopiare una foto in Paint, ti manda la foto del disegno qui. Se vuoi che finisca prima, scrivi «fai veloce» mentre disegna." },
     { id: "scrivi-mentre-lavora", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Scrivi anche mentre Jack lavora", testo: "Il messaggio si mette in fila e parte appena Jack finisce. Se è urgente, tocca «Ferma e invia»." },
     { id: "browser-di-jack", dove: "#form-invio",
@@ -342,9 +342,12 @@
     || $("dialog.interprete, dialog.vista, dialog.grazie, .cam, .chiamata") // .chiamata: Jack che squilla
     // Mentre scrivi o Jack ti risponde il giro non si mette davanti (21/12: copriva Invia e i tocchi andavano persi).
     || (typeof inviandoOra !== "undefined" && inviandoOra) || !!document.getElementById("input-messaggio")?.value.trim()
+    || (daUnaNotifica && performance.now() < 8000)
     || Date.now() - ultimoTocco < 4000);
   let ultimoTocco = 0;
   for (const tipo of ["pointerdown", "keydown"]) addEventListener(tipo, () => { ultimoTocco = Date.now(); }, true);
+  // Toccata una notifica («/chat?c=…») prima si vede perche' Jack ti ha chiamato (attese.js), il giro dopo.
+  const daUnaNotifica = new URLSearchParams(location.search).has("c");
 
   let saltata = false;
   window.saltaNovita = () => {

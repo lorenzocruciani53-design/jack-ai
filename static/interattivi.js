@@ -255,8 +255,9 @@
 
   function aggiorna() {
     const ultima = ultimaRiga();
-    // Le schede «scegli» delle risposte gia' superate si chiudono, con l'opzione che avevi scelto segnata.
-    for (const box of chat.querySelectorAll(".jk-scelta:not(.chiusa)")) {
+    // Le schede «scegli» delle risposte gia' superate si chiudono, con l'opzione che avevi scelto segnata. Non quelle che
+    // Jack chiede mentre lavora (attese.js): sotto c'e' «Sto pensando», e si chiudono quando rispondi.
+    for (const box of chat.querySelectorAll(".jk-scelta:not(.chiusa):not(.jk-attesa)")) {
       const riga = box.closest(".riga");
       if (riga === ultima) continue;
       box.classList.add("chiusa");

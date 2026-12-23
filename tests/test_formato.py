@@ -46,7 +46,12 @@ chk("la risposta in arrivo esce a flusso (e finisce prima di diventare definitiv
 # I blocchi che il prompt chiede sono quelli che il telefono e il PC sanno disegnare
 inter = leggi("static/interattivi.js")
 chk("i quiz hanno le loro istruzioni, solo per chi li chiede", "```quiz" in formato.QUIZ and "```quiz" not in formato.INTERATTIVI
-    and len(formato.istruzioni(False, pulsanti=True, quiz=False)) < 1900, len(formato.istruzioni(False, pulsanti=True, quiz=False)))
+    and len(formato.istruzioni(False, pulsanti=True, quiz=False)) < 2050, len(formato.istruzioni(False, pulsanti=True, quiz=False)))
+# Finito un lavoro Jack propone la cosa dopo, spiegata e col suo pulsante (23/12: «ha finito e dopo non mi viene piu' niente»).
+senza_quiz = formato.istruzioni(False, pulsanti=True, quiz=False)
+chk("finito un lavoro si propone il passo dopo, coi pulsanti e mai a vuoto", all(p in senza_quiz for p in (
+    "Il passo dopo", "proponi TU una", "che sai fare davvero", "```scelta", "- Sì, …", "- No, va bene così", "Mai «serve altro?»")))
+chk("ma solo dove i pulsanti ci sono", "Il passo dopo" not in scritte)
 for blocco in re.findall(r"```([a-z]+)", formato.INTERATTIVI + formato.QUIZ):
     chk(f"interattivi.js conosce il blocco {blocco!r}", re.search(rf"\b{blocco}: \"", inter))
 chk("markdown.js disegna i pulsanti", "window.bloccoJack(" in md)

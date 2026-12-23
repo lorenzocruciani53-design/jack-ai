@@ -208,11 +208,27 @@ def frasi() -> list[str]:
             aggiungi(re.sub(r"\{[^{}]*\}", "{}", s))
         for s in _stati(f.read_text(encoding="utf-8")):
             aggiungi(s)
+    for s in _domande((RADICE / "app/disegni_chat.py").read_text(encoding="utf-8")):
+        aggiungi(s)
     # I nomi delle due chat che ogni Team ha da subito: li scrive il server (app/team_chat.py).
     for s in ("Tutto il Team", "Bacheca"):
         aggiungi(s)
     # Le risposte del PC che nominano uno strumento («usa pc_finestre») le legge solo il modello, mai l'utente.
     return sorted(s for s in trovate if not re.search(r"\bpc_[a-z]+|\besegui_comando\b", s))
+
+
+def _domande(codice: str) -> set[str]:
+    """Le domande coi pulsanti che Jack fa mentre lavora (attese.py: la qualita' di un disegno): titolo, nota e risposte."""
+    import ast
+    fuori: set[str] = set()
+    for n in ast.walk(ast.parse(codice)):
+        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "_OPZIONI":
+            for voce in ast.literal_eval(n.value):
+                fuori.update(voce[1:])  # la prima e' il valore («alto»), non si legge
+        elif isinstance(n, ast.Dict):
+            fuori.update(v.value for k, v in zip(n.keys, n.values) if isinstance(k, ast.Constant) and k.value in ("titolo", "nota")
+                         and isinstance(v, ast.Constant) and isinstance(v.value, str))
+    return fuori
 
 
 def _stati(codice: str) -> set[str]:
