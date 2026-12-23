@@ -165,7 +165,7 @@ jobs:
       - run: |
           export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
           sudo rm -f /var/lib/man-db/auto-update; sudo -E apt-get update -qq || (sleep 8; sudo -E apt-get update -qq) || true
-          installa() { timeout 300 sudo -E apt-get install -y -q --no-install-recommends gnome-shell gnome-session-bin gnome-text-editor gnome-calculator nautilus xwayland at-spi2-core dbus-x11 dbus-user-session gir1.2-gtk-3.0 python3-gi python3-gi-cairo python3-tk python3-pyqt5 qtwayland5 qt5-gtk-platformtheme tesseract-ocr tesseract-ocr-ita fonts-dejavu xdg-utils < /dev/null > /tmp/pezzi.txt 2>&1; }
+          installa() { timeout 300 sudo -E apt-get install -y -q --no-install-recommends gnome-shell gnome-session-bin gnome-text-editor gnome-calculator nautilus xwayland at-spi2-core dbus-x11 dbus-user-session gir1.2-gtk-3.0 python3-gi python3-gi-cairo python3-tk python3-pyqt5 python3-pyqt6 qt6-wayland qtwayland5 qt5-gtk-platformtheme tesseract-ocr tesseract-ocr-ita fonts-dejavu xdg-utils < /dev/null > /tmp/pezzi.txt 2>&1; }
           for volta in 1 2 3; do   # ogni tanto a GitHub mancano i pezzi di Ubuntu: si riprova, e senza non si va avanti
             if installa; then break; fi
             tail -5 /tmp/pezzi.txt; [ $volta = 3 ] && exit 1

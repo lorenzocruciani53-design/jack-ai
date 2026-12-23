@@ -4119,6 +4119,9 @@ _SITO = re.compile(r"(?i)^(https?://|www\.)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|it|
 _RIGA_SCHERMO = re.compile(r"^\s*-\s*\[(\d+),(\d+)\]\s*(.+)$", re.M)
 
 
+_TIPO_NELLA_FOTO = re.compile(r"(?i)^\W*(pulsante|bottone|tasto|button|link|voce( di menu)?)\b\W*")   # «pulsante «Paga ora»», detto da chi guarda la foto
+
+
 def _etichetta_vicina(stato: dict, x, y) -> str:
     """Il pulsante piu' vicino al punto (x, y) nell'ultima descrizione dello schermo, se c'e'."""
     try:
@@ -4613,6 +4616,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
             return sbaglio
         if pc_pagina.PAGA_PULSANTE.search(_FINE_STRADA.sub("", a["nome"])):
             return (f"NON CLICCATO: «{a['nome'][:60]}» paga o compra, e tu non lo fai mai. Di' all'utente che e' tutto pronto e che quel clic lo fa lui.")
+    if nome == "pc_clicca":  # un punto non dice che cosa c'e' sotto: lo dicono le scritte lette prima
+        sotto = _TIPO_NELLA_FOTO.sub("", _etichetta_vicina(stato, a.get("x"), a.get("y")))
+        if pc_pagina.PAGA_PULSANTE.search(sotto):
+            return (f"NON CLICCATO: in quel punto c'e' «{sotto[:60]}», che paga o compra, e tu non lo fai mai. Di' all'utente che e' tutto pronto e che quel clic lo fa lui.")
     invio = await _invio_a_qualcuno(stato, pc, nome, argomenti)
     if invio and argomenti.get("serie"):
         return passi_pc.DA_SOLO

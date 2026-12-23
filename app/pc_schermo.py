@@ -523,9 +523,10 @@ def _scritte(img, geo: tuple, cerca: str = "", tutto: bool = False) -> list[tupl
     return voci
 
 
-def _scritta(nome) -> dict | None:
+def _scritta(nome, campo: bool = False) -> dict | None:
     """Quella scritta si legge nell'immagine della finestra, in un posto solo? I programmi che si disegnano tutto da soli (giochi, vecchi
-    gestionali, disegno) non dicono i nomi dei loro pulsanti: si trovano come li trova una persona, leggendo."""
+    gestionali, desktop remoti) non dicono i nomi dei loro pulsanti: si trovano come li trova una persona, leggendo. «campo»: non la scritta, ma il
+    campo da riempire che le sta accanto."""
     from . import elementi, pc_testo
     voluto = elementi._nome_pulito(nome)[:80]
     if len(re.sub(r"\W", "", voluto)) < 2:
@@ -548,9 +549,65 @@ def _scritta(nome) -> dict | None:
         return None
     if len(trovate) != 1:
         return None
-    testo, x, y, w, h = trovate[0]
-    return {"n": testo, "t": "Button", "x": round(geo[0] + dx + (x + w / 2) / f), "y": round(geo[1] + dy + (y + h / 2) / f), "p": False, "v": "",
-            "c": False, "s": "", "img": True}
+    testo, x, y, w, h, frase = trovate[0]
+    e = {"n": testo, "t": "Button", "p": False, "v": "", "c": False, "s": "", "img": True, "frase": frase}
+    if campo:
+        dentro = pc_testo.casella(img, trovate[0])
+        if not dentro:
+            return None
+        x, y, w, h = dentro[0], dentro[1], dentro[2] - dentro[0], dentro[3] - dentro[1]
+        e.update(t="Edit", p=bool(_SEGRETO.search(frase)), z=(*(round(geo[i] + (dx, dy)[i] + (x, y)[i] / f) for i in (0, 1)),
+                                                              *(round(geo[i] + (dx, dy)[i] + (x + w, y + h)[i] / f) for i in (0, 1))))
+    return {**e, "x": round(geo[0] + dx + (x + w / 2) / f), "y": round(geo[1] + dy + (y + h / 2) / f)}
+
+
+# Un campo visto solo nell'immagine non dice se e' una password: lo dice la sua scritta, in tante lingue.
+_SEGRETO = re.compile(r"(?i)password|passwor[dt]|kennwort|parola (d['’ ]?ordine|chiave)|contrase[nñ]a|\bclave\b|mot de passe|\bsenha\b|palavra.passe|wachtwoord|has[lł]o\b|"
+                      r"\bparol[aă]\b|парол|пароль|şifre|sifre|lösenord|adgangskode|passord|salasana|\bheslo\b|jelszó|κωδικ|密码|密碼|パスワード|비밀번호|كلمة (المرور|السر)|"
+                      r"סיסמ|mật khẩu|kata sandi|รหัสผ่าน|पासवर्ड|\b(pin|puk|otp|cvv2?|cvc2?)\b|codice (di sicurezza|segreto|dispositivo)|numero (della |di )?carta|card number")
+
+
+def _ha_il_cursore(e: dict, prima, massimo: float = 1.5) -> bool:
+    """Il campo visto solo nell'immagine ha preso il cursore? Si vede: il bordo si accende, o compare la lineetta che lampeggia. Se no il testo finirebbe
+    chissa' dove."""
+    from PIL import ImageChops
+    fine = time.time() + massimo
+    while True:
+        ora = _da_vicino(e)
+        if ora is None or prima is None:
+            return False
+        if ora.size != prima.size or ImageChops.difference(ora, prima).point(lambda v: 255 if v > riscontro.DIVERSO else 0).histogram()[255] >= 6 or _lineetta(ora):
+            return True
+        if time.time() >= fine or cornice.fermato():
+            return False
+        time.sleep(0.08)
+
+
+def _da_vicino(e: dict):
+    """Il campo «e» com'e' adesso sullo schermo, col suo bordo."""
+    x0, y0, x1, y1 = e["z"]
+    try:
+        return foto.prendi(x0 - 3, y0 - 3, x1 - x0 + 7, y1 - y0 + 7).convert("L")
+    except Exception:  # noqa: BLE001 - schermo che non si lascia fotografare
+        return None
+
+
+def _lineetta(img) -> bool:
+    """C'e' un cursore fermo: una riga in piedi, sottile, alta piu' di mezzo campo, con niente attaccato ai lati."""
+    p, (largo, alto) = img.load(), img.size
+    righe = range(alto // 2 - alto // 4, alto // 2 + alto // 4 + 1)
+    fondo = max(set(img.crop((6, 6, max(7, largo - 6), max(7, alto - 6))).getdata()), key=img.histogram().__getitem__)
+    piena = lambda c: all(abs(p[c, r] - fondo) > 60 for r in righe)
+    vuota = lambda c: all(abs(p[c, r] - fondo) <= 12 for r in righe)
+    c = 6
+    while c < largo - 9:
+        if piena(c):
+            spessa = next((n for n in range(1, 5) if not piena(c + n)), 5)
+            if spessa <= 4 and vuota(c - 2) and vuota(c + spessa + 1):
+                return True
+            c += spessa
+        c += 1
+    return False
 
 
 def _elenco_scritte(voci: list[tuple[str, int, int]]) -> str:
@@ -706,12 +763,17 @@ def _si_puo(e: dict, detto: str) -> None:
     from . import pc_pagina
     if e["t"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem") or re.match(r"(?i)(invia a|send to)$", e["n"].strip()):  # e' un sottomenu
         return
-    if pc_pagina.PAGA_PULSANTE.search(e["n"]):
-        raise ErroreSchermo(f"NON CLICCATO: «{e['n'][:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto e che quel clic "
+    nome = e.get("frase") or e["n"]   # letto nell'immagine: conta tutta la frase, non solo la parola cercata («richiesta» in «Invia richiesta»)
+    if pc_pagina.PAGA_PULSANTE.search(nome):
+        raise ErroreSchermo(f"NON CLICCATO: «{nome[:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto e che quel clic "
                             "lo fa lui.")
-    if pc_pagina.MANDA.search(e["n"]) and not pc_pagina.MANDA.search(detto):
-        raise ErroreSchermo(f"NON CLICCATO: quel pulsante manda qualcosa («{e['n'][:60]}»). Rifallo col suo nome intero e con «manda_a» (a chi): "
+    if pc_pagina.MANDA.search(nome) and not pc_pagina.MANDA.search(detto):
+        raise ErroreSchermo(f"NON CLICCATO: quel pulsante manda qualcosa («{nome[:60]}»). Rifallo col suo nome intero e con «manda_a» (a chi): "
                             "l'app chiede la conferma all'utente.")
+
+
+ACCANTO_NIENTE = ("questa finestra non dice quali campi ha, e accanto a quella scritta non ne vedo uno chiaro. Clicca il punto del campo con pc_clicca, poi scrivi "
+                  "con pc_scrivi_testo senza «nome».")
 
 
 def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[dict, int, int]:
@@ -721,14 +783,15 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
 
     def dove(dati: dict | None) -> tuple[int, int]:
         e.clear()
-        poco = not scrivere and len((dati or riscontro.ultimo_letto() or {}).get("elementi") or []) < posto.POCHI  # i suoi pulsanti non li dice
-        if not (poco and (scritta := _scritta(a.get("nome")))):
+        letti = (dati or riscontro.ultimo_letto() or {}).get("elementi") or []
+        poco = len(letti) < posto.POCHI and not (scrivere and any(x["t"] in elementi._CAMPI for x in letti))  # quello che ha dentro non lo dice
+        if not (poco and (scritta := _scritta(a.get("nome"), scrivere))):
             try:
-                scritta = elementi.elemento(a.get("numero"), str(a.get("nome") or ""), dati, str(a.get("serie") or ""), scrivere)
+                scritta = elementi.elemento(a.get("numero"), str(a.get("nome") or ""), dati, "" if poco and scrivere else str(a.get("serie") or ""), scrivere)
             except elementi.Errore as exc:
-                scritta = None if scrivere or poco or isinstance(exc, (elementi.Tanti, elementi.Spento)) else _scritta(a.get("nome"))
+                scritta = None if poco or isinstance(exc, (elementi.Tanti, elementi.Spento)) else _scritta(a.get("nome"), scrivere)
                 if not scritta:
-                    raise ErroreSchermo(str(exc)) from exc
+                    raise ErroreSchermo(ACCANTO_NIENTE if poco and scrivere else str(exc)) from exc
         e.update(scritta)
         if not scrivere:
             _si_puo(e, elementi._nome_pulito(a.get("nome")))
@@ -863,7 +926,8 @@ def leggi_elementi(a: dict) -> str:
     except elementi.NonSiLegge as exc:
         scritte = al_posto_dell_elenco()
         if scritte:
-            return "I pulsanti di questa finestra non si lasciano leggere, le scritte si'.\n" + scritte + nota
+            return ("I pulsanti di questa finestra non si lasciano leggere, le scritte si'. Un pulsante o una casella: pc_clicca_elemento col nome che si legge; un campo: "
+                    "pc_scrivi_testo con «nome» = la scritta che ha accanto.\n" + scritte + nota)
         raise ErroreSchermo(str(exc) + nota) from exc
     except elementi.Errore as exc:
         raise ErroreSchermo(str(exc) + nota) from exc
@@ -949,6 +1013,7 @@ def scrivi_testo(a: dict) -> str:
         except ErroreSchermo as exc:
             raise ErroreSchermo(f"non ho potuto cliccare il campo «{elementi._nome_pulito(a.get('nome'))[:60]}», niente e' stato scritto: {exc}") from exc
         riscontro.prima()
+        vicino = _da_vicino(campo) if campo.get("img") else None
         try:
             fatto = elementi.imposta(campo, testo) if campo["t"] in ("ComboBox", "Slider") and testo and (mac.altrove() or tastiera.vera(pg)) else None
         except elementi.Errore as exc:
@@ -959,7 +1024,11 @@ def scrivi_testo(a: dict) -> str:
             return fatto + "." + _dopo(2.0)
         pg.click(x, y)
         mano.mio()
-        if tastiera.vera(pg) or mac.altrove():
+        if campo.get("img"):
+            if not _ha_il_cursore(campo, vicino):
+                raise ErroreSchermo(f"ho cliccato nel riquadro accanto a «{campo['n'][:60]}», ma il cursore non è comparso: non ho scritto niente. Clicca il punto giusto con "
+                                    "pc_clicca, poi scrivi con pc_scrivi_testo senza «nome».")
+        elif tastiera.vera(pg) or mac.altrove():
             if campo["t"] == "ComboBox" and testo:
                 try:
                     fatto = _dalla_tendina(pg, campo, testo)

@@ -1,9 +1,12 @@
-"""Lo stesso modulo su Linux con Qt (KDE, VLC, tanti altri programmi): l'accessibilita' risponde in un altro modo.
+"""Lo stesso modulo su Linux con Qt (KDE, VLC, tanti altri programmi): l'accessibilita' risponde in un altro modo. Con QT5=1 usa quello vecchio.
 modulo_qt.py titolo x y colore registro"""
 import json
+import os
 import sys
 
 try:
+    if os.environ.get("QT5"):
+        raise ImportError
     from PyQt6 import QtCore, QtGui, QtWidgets
     Azione = QtGui.QAction
 except ImportError:

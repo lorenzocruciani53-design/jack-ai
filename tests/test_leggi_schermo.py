@@ -143,6 +143,10 @@ st = {"username": "u", "conv_id": "c", "modo": "auto", "schermo_ok": {"pc1"}, "l
 asyncio.run(R._esegui_schermo(st, "pc_leggi_schermo", {"cerca": "invia"}))
 ver(fatte[-1][0] == "schermo_testo" and fatte[-1][1]["cerca"] == "invia" and R._etichetta_vicina(st, 902, 498) == "Invia",
     "il server legge le scritte e sa cosa c'e' in quel punto", (fatte, st.get("ultimo_schermo")))
+for scritta, si in (("Paga ora", False), ("pulsante «Acquista ora»", False), ("Paganini, violino", True), ("Annulla", True)):
+    st["ultimo_schermo"], prima = f"SCRITTE SULLO SCHERMO (...).\n- [500,300] {scritta}\n- [100,100] Nome", len(fatte)
+    esito = asyncio.run(R._esegui_schermo(st, "pc_clicca", {"x": 505, "y": 296}))
+    ver((len(fatte) > prima) == si and esito.startswith("NON CLICCATO") != si, f"un clic sul punto dove c'e' «{scritta}»: " + ("si'" if si else "mai"), esito[:200])
 nomi = {t["function"]["name"] for t in R.TOOLS_SCHERMO}
 ver({"pc_leggi_schermo", "pc_guarda_schermo"} <= nomi <= set(R._AZIONI_SCHERMO) | nomi and "pc_leggi_schermo" in R._AZIONI_SCHERMO, "strumento registrato")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")

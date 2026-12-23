@@ -122,6 +122,40 @@ ver(len(d) == 1 and d[0][0] == "Modifica" and 25 <= d[0][1] <= 35, "una parola i
 d = pc_testo.dove(una, "Esci")
 ver(len(d) == 1 and d[0][2] > 140, "se da qualche parte sta da sola vale quella, non la stessa parola in una frase", d)
 ver(pc_testo.dove(una, "Classifica") == [], "quello che non c'e' non c'e'")
+ver((pc_testo.dove(una, "partita")[0][0], pc_testo.dove(una, "partita")[0][5], pc_testo.dove(una, "Modifica")[0][5]) == ("partita", "Carica partita", "Modifica"),
+    "di una parola si sa anche la frase intera; quella accanto, staccata, non c'entra", [pc_testo.dove(una, x) for x in ("partita", "Modifica")])
+
+# ------------------------------------------------------------------ il campo accanto alla sua scritta, dove il programma e' solo un'immagine
+def modulo(fondo, dentro, bordo, k=1, sopra=False, scritto=False, tondo=0):
+    """Tre campi disegnati, con la scritta a sinistra o sopra: l'immagine, e per ognuno (la scritta com'e' in «dove», l'interno del suo campo)."""
+    img, fuori = Image.new("RGB", (520 * k, 240 * k), fondo), []
+    d = ImageDraw.Draw(img)
+    for i in range(3):
+        y = (30 + i * (62 if sopra else 40)) * k
+        r = (20 * k, y + 20 * k, 360 * k, y + 48 * k) if sopra else (170 * k, y, 470 * k, y + 26 * k)
+        d.rounded_rectangle(r, tondo * k, fill=dentro, outline=bordo, width=k)
+        for q in range(7 if scritto else 0):  # lettere finte: righe in piedi
+            d.rectangle((r[0] + (6 + 9 * q) * k, r[1] + 8 * k, r[0] + (8 + 9 * q) * k, r[1] + 18 * k), fill="#888888")
+        a = (20 * k, y + (2 if sopra else 7) * k)
+        d.rectangle((*a, a[0] + 40 * k, a[1] + 10 * k), fill="#888888")
+        fuori.append((("Nome", *a, 40 * k, 10 * k, "Nome"), (r[0] + k, r[1] + k, r[2] - k, r[3] - k)))
+    return img, fuori
+
+
+male = []
+for nome, colori in (("chiaro", ("#F0F0F0", "#FFFFFF", "#7A7A7A")), ("scuro", ("#202020", "#2D2D2D", "#5A5A5A")), ("senza bordo", ("#FFFFFF", "#EEF0F3", "#EEF0F3"))):
+    for k in (1, 2):
+        for sopra in (False, True):
+            for scritto in (False, True):
+                img, campi = modulo(*colori, k, sopra, scritto, 5)
+                male += [(nome, k, sopra, scritto, r, giusto) for scritta, giusto in campi for r in [pc_testo.casella(img, scritta)]
+                         if not r or max(abs(a - b) for a, b in zip(r, giusto)) > 3]
+ver(not male, "il campo accanto (o sotto) alla sua scritta: chiaro, scuro, senza bordo, vuoto o gia' scritto, anche su schermi fitti", male[:4])
+img = Image.new("RGB", (460, 260), "#F0F0F0"); d = ImageDraw.Draw(img)
+d.rectangle((120, 30, 230, 56), fill="#E1E1E1", outline="#ADADAD"); d.rectangle((155, 38, 195, 48), fill="#333333")   # «Allegato» [ Sfoglia ]
+d.rectangle((40, 100, 420, 136), fill="#2F6FED"); d.rectangle((205, 112, 255, 123), fill="#FFFFFF")                     # un pulsante largo
+ver([pc_testo.casella(img, s) for s in (("Allegato", 20, 38, 52, 10), ("Accedi", 205, 112, 50, 11), ("Un titolo", 20, 200, 90, 12))] == [None] * 3,
+    "un pulsante accanto, un pulsante largo e una scritta da sola non sono campi", [pc_testo.casella(img, s) for s in (("Allegato", 20, 38, 52, 10), ("Accedi", 205, 112, 50, 11), ("Un titolo", 20, 200, 90, 12))])
 
 
 # ------------------------------------------------------------------ un programma finto, che si puo' rendere sordo
@@ -295,16 +329,75 @@ except S.ErroreSchermo as exc:
 p = programma(c("Close", "Button", y=0))
 S._cattura = lambda *_a: (Image.new("RGB", (400, 300), "white"), (0, 0, 400, 300))
 S._zona_davanti = lambda: (50, 50, 350, 250)
-pc_testo.dove = lambda _img, cerca: [("Carica partita", 100, 40, 120, 20)] if cerca == "Carica partita" else [("Opzioni", 0, 0, 9, 9)] * 2 if cerca == "Opzioni" else []
+pc_testo.dove = lambda _img, cerca: ([("Carica partita", 100, 40, 120, 20, "Carica partita")] if cerca == "Carica partita" else
+                                     [("Opzioni", 0, 0, 9, 9, "Opzioni")] * 2 if cerca == "Opzioni" else [])
 t, g = fai("clicca_elemento", nome="Carica partita")
 ver(p.colpi == [(210, 100)] and "letto nell'immagine" in t, "un pulsante solo disegnato: lo trova leggendolo, nel punto giusto dello schermo", (p.colpi, t))
-for nome, perche in (("Opzioni", "in due posti"), ("Classifica", "che non c'e'"), ("Paga ora", "che paga")):
+frasi = {"Paga ora": "Paga ora", "ora": "Paga ora", "richiesta": "Invia richiesta"}
+for nome, perche in (("Opzioni", "in due posti"), ("Classifica", "che non c'e'"), ("Paga ora", "che paga"), ("ora", "che fa parte di «Paga ora»"),
+                     ("richiesta", "che fa parte di «Invia richiesta»")):
     n = len(p.colpi)
-    pc_testo.dove = (lambda _i, cerca: [("Paga ora", 0, 0, 80, 20)]) if nome == "Paga ora" else pc_testo.dove
+    pc_testo.dove = (lambda _i, cerca: [(cerca, 0, 0, 80, 20, frasi[cerca])]) if nome in frasi else pc_testo.dove
     try:
         fai("clicca_elemento", nome=nome); ver(False, f"una scritta {perche}: non la clicca")
     except S.ErroreSchermo as exc:
         ver(len(p.colpi) == n, f"una scritta {perche}: non la clicca", exc)
+
+
+class Disegnato(Programma):
+    """Un programma che e' solo un'immagine, coi suoi campi disegnati: prende il cursore chi viene cliccato (se «sordo» al mouse, nessuno)."""
+    CAMPI = {"Nome": 30, "Password": 80, "Codice": 130}
+
+    def __init__(self):
+        super().__init__()
+        self.dentro, self.preso, self.lampeggia = dict.fromkeys(self.CAMPI, ""), None, True
+
+    def tela(self):
+        img = Image.new("RGB", (400, 300), "#F0F0F0"); d = ImageDraw.Draw(img)
+        for nome, y in self.CAMPI.items():
+            d.rectangle((20, y + 8, 60, y + 18), fill="#444444"); d.rectangle((120, y, 360, y + 26), fill="white", outline="#777777")
+            for q in range(len(self.dentro[nome])):
+                d.rectangle((126 + 9 * q, y + 8, 131 + 9 * q, y + 18), fill="black")
+            if nome == self.preso:
+                q = 126 + 9 * len(self.dentro[nome]); d.rectangle((q, y + 5, q, y + 21), fill="black")
+        return img
+
+    def click(self, x, y, clicks=1, interval=0, button="left"):
+        self.colpi.append((x, y))
+        if "mouse" not in self.sordo:
+            self.preso = next((n for n, q in self.CAMPI.items() if 120 <= x <= 360 and q <= y <= q + 26), None)
+
+    def scrivi(self, testo):
+        self.dentro[self.preso] += testo
+
+    def hotkey(self, *tasti):
+        self.dentro[self.preso] = ""
+
+
+def disegnato():
+    p = programma(); p.__class__ = Disegnato; p.__init__()
+    S._cattura = lambda *_a: (p.tela(), (0, 0, 400, 300))
+    S._zona_davanti = lambda: None
+    S.foto.prendi = lambda x, y, w, h: p.tela().crop((x, y, x + w, y + h))
+    pc_testo.dove = lambda _i, cerca: [(cerca, 20, p.CAMPI[cerca] + 8, 40, 10, cerca)] if cerca in p.CAMPI else []
+    return p
+
+
+prendi = S.foto.prendi
+p = disegnato()
+t, g = fai("scrivi_testo", nome="Nome", testo="Rossana")
+ver(p.dentro == {"Nome": "Rossana", "Password": "", "Codice": ""} and len(p.colpi) == 1, "un campo che si vede e basta: lo riempie dicendo la scritta accanto", (t, p.dentro))
+t, g = fai("scrivi_testo", nome="Nome", testo="Verdi", sostituisci=True, serie="x")
+ver(p.dentro["Nome"] == "Verdi", "e lo riscrive, anche quando il cursore c'era gia'", (t, p.dentro))
+for nome, sordo, atteso in (("Password", set(), "non scrive password"), ("Codice", {"mouse"}, "il cursore non è comparso"), ("Citta'", set(), "accanto a quella scritta")):
+    p = disegnato(); p.sordo = sordo
+    try:
+        fai("scrivi_testo", nome=nome, testo="segreto"); ver(False, f"«{nome}»: non scrive")
+    except S.ErroreSchermo as exc:
+        ver(atteso in str(exc) and not any(p.dentro.values()), f"«{nome}»: non scrive niente, e dice perche'", (exc, p.dentro))
+ver([bool(S._SEGRETO.search(x)) for x in ("Password", "Passwort:", "Contraseña", "パスワード", "PIN", "CVV", "Numero di carta", "Nome", "Spinta", "Opinione", "Indirizzo")]
+    == [True] * 7 + [False] * 4, "le password si riconoscono dalla scritta, in tante lingue")
+S.foto.prendi = prendi
 S._cattura = lambda *_a: (Image.new("RGB", (400, 300)), (0, 0, 400, 300))
 ver("tutta nera" in S.NON_SI_FOTOGRAFA and S._protetta(*S._cattura()), "una finestra protetta (tutta nera) si riconosce")
 

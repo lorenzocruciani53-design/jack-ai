@@ -131,7 +131,7 @@ def programma():
 
 
 class Finestra:
-    def __init__(self, titolo, x, y, colore, quale="finestra"):
+    def __init__(self, titolo, x, y, colore, quale="finestra", **ambiente):
         if SU_WAYLAND:
             from app import linux
             linux.sposta(x + 200, y + 200)
@@ -141,7 +141,7 @@ class Finestra:
                     titolo, str(x), str(y), colore, str(self.registro)] if SU_MAC or SU_LINUX else
                    [str(programma()), "-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(QUI / f"{quale}.ps1"), titolo,
                     colore, str(self.registro)])
-        self.p = subprocess.Popen(comando, env={**os.environ, "FINESTRA_X": str(x), "FINESTRA_Y": str(y)}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.p = subprocess.Popen(comando, env={**os.environ, "FINESTRA_X": str(x), "FINESTRA_Y": str(y), **ambiente}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         fine = time.time() + 40
         while not self.eventi("pronta") and time.time() < fine:
             time.sleep(0.2)
@@ -298,9 +298,9 @@ def riscontro(f):
         J("chiudi", cosa=(m.group(1) if m else cosa), senza_salvare=True); J("fine")
 
 
-def modulo(quale="modulo"):
+def modulo(quale="modulo", **ambiente):
     """Un modulo con di tutto, compilato come lo compila pc_passi: una fila di gesti, solo coi nomi."""
-    f = Finestra("Prova Modulo" if quale == "modulo" else "Prova Scheda", 90, 90, VERDE, quale)
+    f = Finestra("Prova Modulo" if quale == "modulo" else "Prova Scheda", 90, 90, VERDE, quale, **ambiente)
     J("nuova"); J("finestre", porta_davanti=f.titolo)
     r = J("elementi"); t = r.get("testo", "")
     print(t, flush=True)
@@ -481,6 +481,14 @@ def strade():
         ver(r["ok"] and [q["v"] for q in g.aspetta("premuto", n + 1)[n:]] == [voce], f"un programma che si disegna da solo: preme «{voce}» leggendolo", (breve(r), g.eventi("premuto")))
     r = J("clicca_elemento", nome="Classifica")
     ver(not r["ok"], "e una scritta che non c'e' non la inventa", breve(r))
+    for campo, testo in (("Giocatore", "Rossana Verdi"), ("Codice", "AB-1234")):
+        r = J("scrivi_testo", nome=campo, testo=testo, serie="disegnata")
+        scritto = [q["v"] for q in g.aspetta("scritto", 1) if q["campo"] == campo][-1:]
+        ver(r["ok"] and scritto == [testo], f"e un campo disegnato lo riempie dicendo la scritta accanto: «{campo}»", (breve(r), scritto))
+    for voce in ("richiesta", "ora", "Paga ora"):
+        r = J("clicca_elemento", nome=voce)
+        ver(not r["ok"] and "NON CLICCATO" in r["errore"] and not {"Invia richiesta", "Paga ora"} & {q["v"] for q in g.eventi("premuto")},
+            f"«{voce}», letto nell'immagine: non lo clicca", breve(r))
     J("fine"); g.chiudi()
 
 
@@ -660,6 +668,9 @@ def main():
         if SU_LINUX:
             parte("Lo stesso modulo in Qt, come i programmi di KDE")
             modulo("modulo_qt")
+            if SU_WAYLAND:
+                parte("E con Qt 5, il vecchio, aperto dall'utente e non da Jack")
+                modulo("modulo_qt", QT5="1")
         if not SU_MAC:
             parte("Tastiere di quattro paesi")
             tastiere_linux(a) if SU_LINUX else tastiere(a)
