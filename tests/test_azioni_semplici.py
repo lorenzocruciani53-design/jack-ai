@@ -42,7 +42,7 @@ CODE = {"type": "function"}
 
 # ================================================================== le regole: cosa chiede, cosa dice, cosa ha fatto
 for t, f in {"chiudi whatsapp": "chiudi", "puoi chiudere whatsapp?": "chiudi", "ti ho detto di chiudere chrome": "chiudi", "apri paint e disegna": "apri",
-             "scrivi a elios lupus ciao": "manda", "rispondigli": "manda", "digli che arrivo": "manda", "abbassa il volume": "regola", "blocca il pc": "spegni"}.items():
+             "scrivi a ennio verdolini ciao": "manda", "rispondigli": "manda", "digli che arrivo": "manda", "abbassa il volume": "regola", "blocca il pc": "spegni"}.items():
     chk(f"capisce la richiesta: {t}", f in A.chiede(t), A.chiede(t))
 for t in ("cosa succede se chiudi chrome?", "hai chiuso whatsapp?", "come si chiude whatsapp?", "non chiudere whatsapp", "scrivimi una poesia", "mandami la lista qui",
           "scrivi una mail e chiudi con cordiali saluti", "apri una partita iva", "rispondi a questa domanda: 2+2?", "scrivi a cosa serve questa funzione", "ciao"):
@@ -83,20 +83,20 @@ chk("«ho chiuso» quando non era aperto e' falso, «non era aperto» e' vero",
     A.frase_falsa("Ho chiuso WhatsApp.", CHIUDI, non_c_era=True) and not A.frase_falsa("WhatsApp non era aperto.", CHIUDI, non_c_era=True))
 chk("ctrl+w chiude, Invio no; un clic su «Chiudi» si', sulla chat no", "chiudi" in A.famiglie("pc_premi_tasti(tasti=ctrl+w, spiegazione=x)")
     and "chiudi" not in A.famiglie("pc_premi_tasti(tasti=invio)") and "chiudi" in A.famiglie("pc_clicca_elemento(numero=2, nome=Chiudi)")
-    and "chiudi" not in A.famiglie("pc_clicca_elemento(numero=2, nome=Elios lupus 09:43 ciao)"))
+    and "chiudi" not in A.famiglie("pc_clicca_elemento(numero=2, nome=Ennio verdolini 09:43 ciao)"))
 # Scrivere nella casella non e' mandare (22/12: «inviato», e il messaggio era ancora li').
-cc = R.cose_chieste("scrivi a Elios ciao")
-chk("«messaggio inviato» dopo aver solo scritto: falso", R._frase_fatta("Messaggio inviato a Elios!", {"pc_scrivi_testo", "pc_clicca_elemento"}, (), cc))
-chk("…vero se e' partito e confermato", not R._frase_fatta("Messaggio inviato a Elios!", {"pc_scrivi_testo", "_mandato"}, (), cc))
+cc = R.cose_chieste("scrivi a Ennio ciao")
+chk("«messaggio inviato» dopo aver solo scritto: falso", R._frase_fatta("Messaggio inviato a Ennio!", {"pc_scrivi_testo", "pc_clicca_elemento"}, (), cc))
+chk("…vero se e' partito e confermato", not R._frase_fatta("Messaggio inviato a Ennio!", {"pc_scrivi_testo", "_mandato"}, (), cc))
 chk("chiudere non copre «ho mandato la mail»", R._frase_fatta("Ho mandato la mail a Giulia.", {"pc_chiudi"}, (), R.cose_chieste("manda la mail a Giulia")))
-vecchia = {"role": "assistant", "content": "Mandato.", "azioni": ["pc_apri", "pc_scrivi_testo"], "ricevute": [{"testo": "Messaggio mandato a Elios (WhatsApp · PC1)", "visto": True}]}
+vecchia = {"role": "assistant", "content": "Mandato.", "azioni": ["pc_apri", "pc_scrivi_testo"], "ricevute": [{"testo": "Messaggio mandato a Ennio (WhatsApp · PC1)", "visto": True}]}
 chk("un messaggio partito dal PC resta vero nelle risposte dopo", "_mandato" in R._registro_azioni([vecchia], False)[1])
 
 # ================================================================== i comandi semplici
 for t, a in {"chiudi whatsapp": {"fa": "chiudi", "cose": ["whatsapp"]}, "jack, chiudi whatsapp per favore": {"cose": ["whatsapp"]}, "chiudi paint senza salvare": {"cose": ["paint"], "senza_salvare": True},
              "chiudi whatsapp e spotify": {"cose": ["whatsapp", "spotify"]}, "chiudi chrome sul pc2": {"cose": ["chrome"], "pc": "PC2"}, "apri paint": {"fa": "apri", "cosa": "paint"},
              "volume al 30": {"fa": "regola", "cosa": "volume", "valore": "30"}, "abbassa la luminosità": {"cosa": "luminosita", "valore": "-20"}, "blocca il pc": {"fa": "sistema", "cosa": "blocca"},
-             "scrivi a Elios lupus: ciao sono jack": {"fa": "messaggio", "a": "Elios lupus", "testo": "ciao sono jack"}, "apri whatsapp e scrivi a mamma \"arrivo\"": {"a": "mamma", "testo": "arrivo"}}.items():
+             "scrivi a Ennio verdolini: ciao sono jack": {"fa": "messaggio", "a": "Ennio verdolini", "testo": "ciao sono jack"}, "apri whatsapp e scrivi a mamma \"arrivo\"": {"a": "mamma", "testo": "arrivo"}}.items():
     r = A.veloce(t)
     chk(f"comando semplice: {t}", r and all(r.get(k) == v for k, v in a.items()), r)
 for t in ("chiudi il server", "chiudi main.py", "chiudi la fattura", "chiudi la chat", "chiudi tutto", "chiudi il file", "chiudi jack", "chiudi whatsapp quando risponde", "chiudi whatsapp, poi apri spotify", "apri la fattura", "apri index.html", "volume al 300",
@@ -113,7 +113,7 @@ class PC:
     """Windows finto: finestre (titolo, exe, schede), WhatsApp Web nella sua scheda. nuovo=False: un Jack per Windows che non sa
     ancora chiudere (schermo_chiudi sconosciuta)."""
 
-    def __init__(s, nuovo=True, wa="davanti", chat=("Elios lupus", "Mamma", "Marco Rossi", "Marco Verdi"), accesso=True):
+    def __init__(s, nuovo=True, wa="davanti", chat=("Ennio verdolini", "Mamma", "Marco Rossi", "Marco Verdi"), accesso=True):
         s.nuovo, s.accesso = nuovo, accesso
         s.finestre = [{"titolo": "Jack", "exe": "chrome.exe", "schede": ["Jack"], "att": 0}]
         if wa:
@@ -438,9 +438,9 @@ def un_messaggio(testo, pc, history=(), risposte=(), modo="auto", conv="c1", sem
 
 
 # La storia vera: prima ha mandato un messaggio, poi «chiudi whatsapp».
-PRIMA = [{"role": "user", "content": "apri whatsapp e scrivi a elios lupus ciao"},
-         {"role": "assistant", "content": "Mandato a Elios lupus.", "azioni": ["pc_apri", "pc_clicca_elemento", "pc_scrivi_testo", "messaggio_mandato"],
-          "ricevute": [{"testo": "Messaggio mandato a Elios lupus (WhatsApp · PC1)", "visto": True}]}]
+PRIMA = [{"role": "user", "content": "apri whatsapp e scrivi a ennio verdolini ciao"},
+         {"role": "assistant", "content": "Mandato a Ennio verdolini.", "azioni": ["pc_apri", "pc_clicca_elemento", "pc_scrivi_testo", "messaggio_mandato"],
+          "ricevute": [{"testo": "Messaggio mandato a Ennio verdolini (WhatsApp · PC1)", "visto": True}]}]
 
 pc = PC()
 r, giri, _ = un_messaggio("chiudi whatsapp", pc, PRIMA)
@@ -527,33 +527,33 @@ chk("una spiegazione normale non si tocca", giri == 1 and "chiuso la domenica" i
 
 # ------------------------------------------------------------------ i messaggi WhatsApp
 pc = PC()
-r, giri, _ = un_messaggio("scrivi a elios lupus: ciao, sono Jack", pc)
-chk("«scrivi a Elios: ...»: mandato alla persona giusta, senza modello", giri == 0 and pc.inviati == [("Elios lupus", "ciao, sono Jack")] and r["reply"] == "Mandato a Elios lupus su WhatsApp.", (r["reply"], pc.inviati))
+r, giri, _ = un_messaggio("scrivi a ennio verdolini: ciao, sono Jack", pc)
+chk("«scrivi a Ennio: ...»: mandato alla persona giusta, senza modello", giri == 0 and pc.inviati == [("Ennio verdolini", "ciao, sono Jack")] and r["reply"] == "Mandato a Ennio verdolini su WhatsApp.", (r["reply"], pc.inviati))
 chk("…con UNA conferma sola, e a chi e cosa scritti dal codice", len(schede_viste) == 1 and schede_viste[0]["tipo"] == "messaggio" and schede_viste[0]["comando"] == "ciao, sono Jack"
-    and schede_viste[0].get("sempre_a") == "Elios lupus", schede_viste)
-chk("…ricevuta ✓ e azione salvata", r["ricevute"] and r["ricevute"][0]["visto"] and "Elios lupus" in r["ricevute"][0]["testo"] and "messaggio_mandato" in r["azioni"], r)
+    and schede_viste[0].get("sempre_a") == "Ennio verdolini", schede_viste)
+chk("…ricevuta ✓ e azione salvata", r["ricevute"] and r["ricevute"][0]["visto"] and "Ennio verdolini" in r["ricevute"][0]["testo"] and "messaggio_mandato" in r["azioni"], r)
 scelta_utente[0] = "no"
 pc = PC()
 r, _, _ = un_messaggio("scrivi a mamma: arrivo tardi", pc)
 chk("«No» sulla conferma: non parte e non insiste", not pc.inviati and r["reply"] == "Va bene, non l'ho mandato." and len(schede_viste) == 1, (r["reply"], pc.inviati))
 scelta_utente[0] = "sempre"
 pc = PC()
-un_messaggio("scrivi a elios lupus: uno", pc)
+un_messaggio("scrivi a ennio verdolini: uno", pc)
 scelta_utente[0] = "si"
-r, _, _ = un_messaggio("scrivi a elios lupus: due", pc, sempre_nuovo=False)
-chk("«Sempre a Elios»: il secondo parte senza chiedere", len(pc.inviati) == 2 and not schede_viste, (pc.inviati, schede_viste))
+r, _, _ = un_messaggio("scrivi a ennio verdolini: due", pc, sempre_nuovo=False)
+chk("«Sempre a Ennio»: il secondo parte senza chiedere", len(pc.inviati) == 2 and not schede_viste, (pc.inviati, schede_viste))
 r, _, _ = un_messaggio("scrivi a mamma: tre", pc, sempre_nuovo=False)
 chk("…ma per Mamma chiede ancora", len(schede_viste) == 1 and pc.inviati[-1] == ("Mamma", "tre"), schede_viste)
-r, _, _ = un_messaggio("scrivi a elios lupus: quattro", pc, conv="altra", sempre_nuovo=False)
+r, _, _ = un_messaggio("scrivi a ennio verdolini: quattro", pc, conv="altra", sempre_nuovo=False)
 chk("…e in un'altra chat pure", len(schede_viste) == 1, schede_viste)
-# Dato «Sempre a Elios», nella stessa risposta il modello scrive a mano a un'altra persona: la conferma ci vuole.
+# Dato «Sempre a Ennio», nella stessa risposta il modello scrive a mano a un'altra persona: la conferma ci vuole.
 scelta_utente[0] = "no"
 pc = PC()
-collegamento_pc._SEMPRE.clear(); collegamento_pc._SEMPRE.add((UTENTE, "c1#a:elios lupus"))
-r, _, _ = un_messaggio("rispondi a elios lupus che va bene e avvisa mamma", pc, (), [
-    [("pc_messaggio", {"a": "Elios lupus", "testo": "Va bene"})], [("pc_clicca_elemento", {"numero": 9, "nome": "Mamma 09:41 ciao"})],
-    [("pc_scrivi_testo", {"numero": 15, "nome": "Digita un messaggio per Mamma", "testo": "tutto ok", "invio": True, "manda_a": "Mamma su WhatsApp"})], "Ho scritto a Elios."], sempre_nuovo=False)
-chk("«Sempre a Elios» non copre quello che Jack scrive a Mamma", pc.inviati == [("Elios lupus", "Va bene")] and [s["a"] for s in schede_viste] == ["Mamma su WhatsApp"] and "sempre_a" not in schede_viste[0], (pc.inviati, schede_viste))
+collegamento_pc._SEMPRE.clear(); collegamento_pc._SEMPRE.add((UTENTE, "c1#a:ennio verdolini"))
+r, _, _ = un_messaggio("rispondi a ennio verdolini che va bene e avvisa mamma", pc, (), [
+    [("pc_messaggio", {"a": "Ennio verdolini", "testo": "Va bene"})], [("pc_clicca_elemento", {"numero": 9, "nome": "Mamma 09:41 ciao"})],
+    [("pc_scrivi_testo", {"numero": 15, "nome": "Digita un messaggio per Mamma", "testo": "tutto ok", "invio": True, "manda_a": "Mamma su WhatsApp"})], "Ho scritto a Ennio."], sempre_nuovo=False)
+chk("«Sempre a Ennio» non copre quello che Jack scrive a Mamma", pc.inviati == [("Ennio verdolini", "Va bene")] and [s["a"] for s in schede_viste] == ["Mamma su WhatsApp"] and "sempre_a" not in schede_viste[0], (pc.inviati, schede_viste))
 scelta_utente[0] = "si"
 pc = PC()
 r, giri, _ = un_messaggio("scrivi a marco: ciao", pc)
@@ -563,17 +563,17 @@ chk("contatto che non c'e': lo dice", not pc.inviati and "Non trovo «pippo»" i
 r, _, _ = un_messaggio("scrivi a mamma: ciao", PC(accesso=False))
 chk("WhatsApp senza accesso: dice cosa fare, non «mandato»", "codice QR" in r["reply"] and "Non l'ho mandato" in r["reply"], r["reply"])
 pc = PC()
-r, giri, _ = un_messaggio("rispondi a elios lupus che va bene", pc, PRIMA, [[("pc_messaggio", {"a": "Elios lupus", "testo": "Va bene!"})], "Ho risposto a Elios lupus: «Va bene!»"])
-chk("il modello manda in un passaggio solo", pc.inviati == [("Elios lupus", "Va bene!")] and giri == 2 and len(schede_viste) == 1 and "Ho risposto a Elios" in r["reply"], (giri, r["reply"], schede_viste))
+r, giri, _ = un_messaggio("rispondi a ennio verdolini che va bene", pc, PRIMA, [[("pc_messaggio", {"a": "Ennio verdolini", "testo": "Va bene!"})], "Ho risposto a Ennio verdolini: «Va bene!»"])
+chk("il modello manda in un passaggio solo", pc.inviati == [("Ennio verdolini", "Va bene!")] and giri == 2 and len(schede_viste) == 1 and "Ho risposto a Ennio" in r["reply"], (giri, r["reply"], schede_viste))
 
 # Il giro vero del 22/12: scrive nella casella, non preme Invio, dice «inviato».
-passi = [[("pc_apri", {"cosa": "whatsapp"})], [("pc_clicca_elemento", {"numero": 4, "nome": "Elios lupus 09:41 ciao"})]]
+passi = [[("pc_apri", {"cosa": "whatsapp"})], [("pc_clicca_elemento", {"numero": 4, "nome": "Ennio verdolini 09:41 ciao"})]]
 pc = PC()
 pc.fuoco = ""
-r, giri, note = un_messaggio("scrivi a elios lupus che arrivo tardi", pc, (), passi + [
-    [("pc_scrivi_testo", {"numero": 12, "nome": "Digita un messaggio per Elios lupus", "testo": "arrivo tardi"})],
-    "Fatto! Messaggio inviato a Elios.", [("pc_premi_tasti", {"tasti": "invio", "manda_a": "Elios lupus su WhatsApp"})], "Messaggio inviato a Elios lupus."])
-chk("scritto e non mandato: «inviato» non passa, lo manda davvero", pc.inviati == [("Elios lupus", "arrivo tardi")] and any("SCRITTO nella casella" in n for n in note), (r["reply"], pc.inviati, note[-3:]))
+r, giri, note = un_messaggio("scrivi a ennio verdolini che arrivo tardi", pc, (), passi + [
+    [("pc_scrivi_testo", {"numero": 12, "nome": "Digita un messaggio per Ennio verdolini", "testo": "arrivo tardi"})],
+    "Fatto! Messaggio inviato a Ennio.", [("pc_premi_tasti", {"tasti": "invio", "manda_a": "Ennio verdolini su WhatsApp"})], "Messaggio inviato a Ennio verdolini."])
+chk("scritto e non mandato: «inviato» non passa, lo manda davvero", pc.inviati == [("Ennio verdolini", "arrivo tardi")] and any("SCRITTO nella casella" in n for n in note), (r["reply"], pc.inviati, note[-3:]))
 chk("…e tutto con una conferma sola", [s["tipo"] for s in schede_viste] == ["messaggio"], schede_viste)
 # Il nome scritto in «Cerca» e poi Invio non e' un messaggio.
 pc = PC()
@@ -587,7 +587,7 @@ chk("il testo di un allegato non da' permessi: conta solo la domanda", not R._sc
 chk("…ma non per una richiesta che col PC non c'entra", not R._schermo_sottinteso({"user_message": "quanto fa 12*7?"}, "auto"))
 chk("…e in Manuale o Accetta modifiche si chiede", not R._schermo_sottinteso({"chieste_pc": CHIUDI}, "manuale") and not R._schermo_sottinteso({"chieste_pc": CHIUDI}, "accetta"))
 chk("i comandi pericolosi si chiedono sempre", permessi_code.decidi("auto", "comando", "pericoloso") == "chiedi" and permessi_code.decidi("auto", "comando", "vietato") == "blocca")
-chk("«Sempre a Elios» si ricorda dopo un riavvio, i messaggi in generale mai", bool(collegamento_pc._SEMPRE_DA_SALVARE.fullmatch("c1#a:elios lupus"))
+chk("«Sempre a Ennio» si ricorda dopo un riavvio, i messaggi in generale mai", bool(collegamento_pc._SEMPRE_DA_SALVARE.fullmatch("c1#a:ennio verdolini"))
     and not collegamento_pc._SEMPRE_DA_SALVARE.fullmatch("c1#messaggio#ab12"))
 
 
@@ -599,8 +599,8 @@ async def consenso_vero():
     def avvisa(d):
         viste.append(json.loads(d))
         asyncio.get_running_loop().call_soon(collegamento_pc.rispondi_consenso, "u", viste[-1]["id"], "sempre")
-    a = await collegamento_pc.chiedi_consenso("u", "c#messaggio#1", avvisa, {}, sempre_in="c#a:elios")
-    b = await collegamento_pc.chiedi_consenso("u", "c#messaggio#2", avvisa, {}, sempre_in="c#a:elios")
+    a = await collegamento_pc.chiedi_consenso("u", "c#messaggio#1", avvisa, {}, sempre_in="c#a:ennio")
+    b = await collegamento_pc.chiedi_consenso("u", "c#messaggio#2", avvisa, {}, sempre_in="c#a:ennio")
     c = await collegamento_pc.chiedi_consenso("u", "c#messaggio#3", avvisa, {})
     d = await collegamento_pc.chiedi_consenso("u", "c#messaggio#4", avvisa, {})
     await collegamento_pc.consenti("u", "c#schermo")
@@ -612,7 +612,7 @@ chk("il vero consenso: chiede per il primo, non per il secondo, sempre per gli a
 
 # ------------------------------------------------------------------ quando rispondono i servizi di riserva
 strumenti = R.TOOLS + R.TOOLS_PC + R.TOOLS_SCHERMO + R.TOOLS_SISTEMA
-for chiesto, serve in (("chiudi whatsapp", {"pc_chiudi"}), ("scrivi a Elios che arrivo", {"pc_messaggio"}), ("apri paint", {"pc_apri"}), ("alza il volume", {"pc_impostazioni"})):
+for chiesto, serve in (("chiudi whatsapp", {"pc_chiudi"}), ("scrivi a Ennio che arrivo", {"pc_messaggio"}), ("apri paint", {"pc_apri"}), ("alza il volume", {"pc_impostazioni"})):
     messaggi = [{"role": "system", "content": "x"}, {"role": "user", "content": chiesto}]
     nomi = {t["function"]["name"] for t in R._strumenti_per_riserve(messaggi, strumenti) or []}
     chk(f"le riserve hanno lo strumento giusto per «{chiesto}»", serve <= nomi, nomi)

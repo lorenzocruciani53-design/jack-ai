@@ -1169,7 +1169,7 @@ async def consenti(utente: str, chat: str) -> None:
 
 async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict, sempre_in: str = "") -> bool:
     """Mostra in chat «Esegui / No» e aspetta la scelta. avvisa(json) manda l'evento all'interfaccia.
-    sempre_in: dove vale il «Sempre» quando la richiesta di per se' non ce l'ha (un messaggio: «Sempre a Elios»)."""
+    sempre_in: dove vale il «Sempre» quando la richiesta di per se' non ce l'ha (un messaggio: «Sempre a Ennio»)."""
     dato = lambda: sempre(utente, chat) or bool(sempre_in and sempre(utente, sempre_in))  # noqa: E731
     if dato():
         return True

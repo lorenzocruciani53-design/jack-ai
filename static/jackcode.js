@@ -340,7 +340,7 @@
   };
   // Le chat da eliminare: i primi titoli e quante altre.
   const elencoChat = (d) => `<div class="cs-messaggio">${(Array.isArray(d.titoli) ? d.titoli : []).map((t) => esc(t)).join("\n")}${Number(d.altre) > 0 ? `\n… e altre ${Number(d.altre)}` : ""}</div>`;
-  // Un messaggio a qualcuno: si vede a chi e cosa. «Sempre a Elios» c'e' solo se il server ha letto quel nome in cima alla
+  // Un messaggio a qualcuno: si vede a chi e cosa. «Sempre a Ennio» c'e' solo se il server ha letto quel nome in cima alla
   // chat (d.sempre_a): vale per quella persona, in questa chat di Jack.
   const bollaMessaggio = (d) => `<div class="cs-messaggio">${esc(d.comando)}</div>
       <div class="cs-dove">${d.via === "app" ? IC.chat : IC.pc}<span>${esc([d.pc, d.app].filter(Boolean).join(" · "))}</span></div>`;

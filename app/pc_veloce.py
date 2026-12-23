@@ -279,7 +279,7 @@ async def messaggio(stato: dict, argomenti: dict, esegui) -> str:
         return fine("errore", f"NON MANDATO: nella chat con «{nome}» non trovo la casella per scrivere. Guarda con pc_elementi e "
                               "continua tu.")
     gia_mandato = stato.pop("mandato_davvero", None)  # un altro messaggio della stessa richiesta: qui conta solo questo
-    # Il nome controllato vale per questo invio e basta: un «Sempre a Elios» non deve coprire quello che Jack scrivesse dopo a
+    # Il nome controllato vale per questo invio e basta: un «Sempre a Ennio» non deve coprire quello che Jack scrivesse dopo a
     # mano a un'altra persona.
     stato["chat_verificata"] = nome if verificata else ""
     try:

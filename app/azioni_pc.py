@@ -497,7 +497,7 @@ _VELOCE_MUTO = re.compile(
     rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?:(?P<si>metti(?:lo)?\s+(?:in\s+|il\s+)?muto|muto|silenzia(?:re)?(?:\s+{_ART}(?:pc\s?\d*|computer|audio))?|"
     rf"(?:togli|spegni|disattiva)\s+(?:l'\s*audio|il\s+suono|il\s+volume))|(?P<no>(?:riattiva|riaccendi|accendi|rimetti)\s+(?:l'\s*audio|il\s+suono)|"
     rf"togli\s+il\s+muto)){_SU_PC}{_IN_FONDO}")
-# «scrivi a Elios: ciao», «manda un messaggio su WhatsApp a Mamma "arrivo tardi"»: solo coi due punti o tra virgolette, dove
+# «scrivi a Ennio: ciao», «manda un messaggio su WhatsApp a Mamma "arrivo tardi"»: solo coi due punti o tra virgolette, dove
 # non c'e' dubbio su dove finisce il nome e comincia il testo.
 _VELOCE_MESSAGGIO = re.compile(
     rf"(?is){_PRIMA_PAROLA}{_MI_PUOI}(?:(?:apri|vai\s+su|entra\s+(?:in|su))\s+whatsapp\s*(?:,|e|,\s*e)\s+)?(?:scriv(?:i|ere)|mand(?:a|are)|invi(?:a|are))\s+"

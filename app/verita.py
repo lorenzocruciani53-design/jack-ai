@@ -529,7 +529,7 @@ _PROMEMORIA = 2  # la riga dei promemoria qui sopra: anche le promesse di farsi 
 _FA_DI_TUTTO = re.compile(r"^(?:pc_(?!(?:apri|accendi|accedi|impostazioni|browser_apri|guardami|chiudi|browser_chiudi|"
                           r"messaggio)$)\w+|esegui_comando|connettore_usa)$")
 # Per «mail mandata» e «messaggio inviato» no: scrivere il testo nella casella non e' mandarlo. Il 22/12/2026 Jack ha
-# scritto a Elios su WhatsApp senza premere Invio e ha detto «inviato»: il clic nella casella copriva la frase. Dal PC
+# scritto a Ennio su WhatsApp senza premere Invio e ha detto «inviato»: il clic nella casella copriva la frase. Dal PC
 # conta solo l'invio vero, confermato e partito (_mandato), o un Invio premuto che non si e' capito a chi andava.
 _PUO_MANDARE = re.compile(r"^(?:connettore_usa|esegui_comando|pc_comando|_forse_mandato)$")
 # Cosa l'utente chiede di FARE adesso («manda», «crea», «mettimi», «mandala anche a Luca», «fallo»...): per quelle cose

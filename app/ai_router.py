@@ -279,8 +279,8 @@ TOOLS_SCHERMO = [
                "sia comparso. Usalo SEMPRE per scrivere o rispondere a qualcuno su WhatsApp (non aprire la chat e non scrivere a "
                "mano). Se l'utente non ti ha detto le parole precise («rispondigli», «digli che arrivo») scrivile tu: le vede nella "
                "conferma. Ti risponde MESSAGGIO MANDATO o NON MANDATO col motivo.",
-               {"a": {"type": "string", "description": "il nome della persona o del gruppo come su WhatsApp (es. «Mamma», «Elios "
-                      "Lupus», «Calcetto»): uno solo"},
+               {"a": {"type": "string", "description": "il nome della persona o del gruppo come su WhatsApp (es. «Mamma», «Ennio "
+                      "Verdolini», «Calcetto»): uno solo"},
                 "testo": {"type": "string", "description": "il messaggio, pronto da mandare"},
                 "spiegazione": _SPIEGA}, ["a", "testo"]),
     _strumento("pc_finestre", "Elenca le finestre aperte sul PC (istantaneo) e, con «porta_davanti», mette davanti quella "
@@ -4097,7 +4097,7 @@ async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -
     if nome == "pc_scrivi_testo" and _CAMPO_NON_MESSAGGIO.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))):
         return None  # Invio in una ricerca o nella barra degli indirizzi: non manda niente a nessuno
     if nome == "pc_premi_tasti" and not manda_a and _CAMPO_NON_MESSAGGIO.search(str(stato.get("campo_cliccato") or "")):
-        return None  # il nome scritto in «Cerca» e poi Invio: prima chiedeva «mandare il messaggio «Elios Lupus»?» (22/12)
+        return None  # il nome scritto in «Cerca» e poi Invio: prima chiedeva «mandare il messaggio «Ennio Verdolini»?» (22/12)
     if not (_azione_che_manda(stato, nome, argomenti) or (manda_a and nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti"))):
         return None
     if nome == "pc_clicca_elemento" and _CASELLA.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))):
@@ -4233,7 +4233,7 @@ async def _conferma_messaggio(stato: dict, pc_nome: str, modo: str, invio: dict,
         _evento("avvertenza", json.dumps(dettagli, ensure_ascii=False))
         return ""
     chiave = f"{stato.get('conv_id') or ''}#messaggio#{secrets.token_hex(8)}"  # ogni messaggio il suo «si'»
-    # «Sempre a Elios»: lo offre la scheda, vale in questa chat e solo per la persona letta in cima alla chat dal codice
+    # «Sempre a Ennio»: lo offre la scheda, vale in questa chat e solo per la persona letta in cima alla chat dal codice
     # (pc_messaggio), mai per un nome detto dal modello.
     a_chi = str(stato.get("chat_verificata") or "")
     in_piu = {}
@@ -4632,7 +4632,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         visto_subito = _si_vede(inizio, testo)
         programma = _senza_browser(invio.get("app"))
         a_chi = " ".join(str(invio.get("a") or "").split())[:60] or "?"
-        if programma and a_chi.lower().endswith(f" su {programma.lower()}"):  # «Elios su WhatsApp (WhatsApp · PC1)»
+        if programma and a_chi.lower().endswith(f" su {programma.lower()}"):  # «Ennio su WhatsApp (WhatsApp · PC1)»
             a_chi = a_chi[:-len(f" su {programma}")]
         dove = " · ".join(x for x in (programma[:40], pc_nome) if x)
         if posta or bozza:
