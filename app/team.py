@@ -88,14 +88,21 @@ def leggi(tid: str) -> dict | None:
         return None
     if not isinstance(dati, dict):
         return None
-    _cache[tid] = (time.monotonic(), dati)
+    _tieni(tid, dati)
     return json.loads(json.dumps(dati))
+
+
+def _tieni(tid: str, dati: dict) -> None:
+    adesso = time.monotonic()
+    for vecchio in [k for k, (quando, _) in list(_cache.items()) if adesso - quando >= _DURATA_CACHE]:
+        _cache.pop(vecchio, None)   # dopo un minuto non si usano piu'
+    _cache[tid] = (adesso, dati)
 
 
 def scrivi(team: dict) -> None:
     corpo = json.dumps(team, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     media._ottieni_backend().salva(proprietario(team["id"]), "application/json", corpo, media_id=_mid(team["id"]))
-    _cache[team["id"]] = (time.monotonic(), json.loads(corpo))
+    _tieni(team["id"], json.loads(corpo))
     _nell_elenco(team["id"])
 
 

@@ -576,7 +576,7 @@ async def inizia(username: str, servizio: str, ritorno: str, url_mcp: str = "", 
     stato = secrets.token_urlsafe(24)
     verifier, sfida = _pkce()
     flusso = {"u": username, "servizio": servizio, "verifier": verifier, "ritorno": ritorno,
-              "scade": time.time() + DURATA_FLUSSO, "sostituisci": sostituisci}
+              "scade": time.time() + DURATA_FLUSSO, "sostituisci": sostituisci[:40]}
     voce = CATALOGO.get(servizio, {"tipo": "mcp"})
     tipo = voce["tipo"]
     if tipo == "google":
@@ -661,20 +661,21 @@ async def _gettoni(flusso: dict, codice: str) -> dict:
         dati.update(client_id=m["client_id"], resource=m["resource"])
         auth = mcp_client.autenticazione_cliente(m, dati)
     try:
-        r = await http().post(url, data=dati, auth=auth, headers={"Accept": "application/json"})
+        r = await http().post(url, data=dati, auth=auth, headers={"Accept": "application/json"},
+                              extensions={"massimo": mcp_client.MASSIMO_SCHEDA})
     except httpx.HTTPError as exc:
         raise ErroreConnettore("Il servizio non risponde: riprova tra poco.") from exc
     if r.status_code >= 400:
         raise ErroreConnettore("Il servizio non ha confermato il collegamento: riprova.")
     try:
-        g = r.json()
+        g = mcp_client.apri(r.content)
     except ValueError:
         raise ErroreConnettore("Il servizio ha risposto in modo strano: riprova.")
     if not isinstance(g, dict):
         raise ErroreConnettore("Il servizio ha risposto in modo strano: riprova.")
-    if not g.get("access_token"):
+    if not mcp_client.breve(g.get("access_token"), mcp_client.MASSIMO_GETTONE):
         raise ErroreConnettore("Il servizio non ha dato l'accesso: riprova.")
-    return {"access": g["access_token"], "refresh": g.get("refresh_token", ""),
+    return {"access": g["access_token"], "refresh": mcp_client.breve(g.get("refresh_token"), mcp_client.MASSIMO_GETTONE),
             "scade": time.time() + _durata_gettone(g), "grezzo": g}
 
 
@@ -758,6 +759,8 @@ async def completa(sessione: str, stato: str, codice: str, errore: str) -> dict:
         return {"esito": "fatto", "servizio": flusso["servizio"], "nome": _nome_servizio(salvato),
                 "account": salvato.get("account", "")}
     # Nessuna sessione in questo browser (l'app Android apre l'accesso in Chrome): si finisce dentro Jack.
+    for vecchio in [k for k, v in _DA_CONFERMARE.items() if v["u"] == flusso["u"]][:-4]:   # cinque a testa: chi riprova usa l'ultimo
+        del _DA_CONFERMARE[vecchio]
     while True:
         numero = f"{secrets.randbelow(10 ** 6):06d}"
         if numero not in _DA_CONFERMARE:
@@ -869,7 +872,8 @@ async def gettone(username: str, voce: dict, forza: bool = False) -> str:
             dati.update(client_id=m.get("client_id", ""), resource=m.get("resource", ""))
             auth = mcp_client.autenticazione_cliente(m, dati)
         try:
-            r = await http().post(url, data=dati, auth=auth, headers={"Accept": "application/json"})
+            r = await http().post(url, data=dati, auth=auth, headers={"Accept": "application/json"},
+                                  extensions={"massimo": mcp_client.MASSIMO_SCHEDA})
         except httpx.HTTPError as exc:
             raise ErroreConnettore(f"{_nome_servizio(voce)} non risponde: riprova tra poco.") from exc
         if r.status_code in (400, 401):
@@ -879,13 +883,13 @@ async def gettone(username: str, voce: dict, forza: bool = False) -> str:
         if r.status_code >= 400:
             raise ErroreConnettore(f"{_nome_servizio(voce)} non risponde bene: riprova tra poco.")
         try:  # una risposta strana (pagina d'errore, niente gettone) non deve far cadere la richiesta
-            g = r.json()
+            g = mcp_client.apri(r.content)
         except ValueError:
             g = None
-        if not isinstance(g, dict) or not isinstance(g.get("access_token"), str) or not g["access_token"]:
+        if not isinstance(g, dict) or not mcp_client.breve(g.get("access_token"), mcp_client.MASSIMO_GETTONE):
             raise ErroreConnettore(f"{_nome_servizio(voce)} non risponde bene: riprova tra poco.")
         segreto.update(access=g["access_token"], scade=time.time() + _durata_gettone(g))
-        if g.get("refresh_token"):
+        if mcp_client.breve(g.get("refresh_token"), mcp_client.MASSIMO_GETTONE):
             segreto["refresh"] = g["refresh_token"]
         cifrato = _cifra(segreto)
 

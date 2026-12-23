@@ -284,7 +284,8 @@ async def leggi_pagina(url: str) -> str:
     """Come _leggi_pagina, ma ogni problema di rete o di contenuto diventa LetturaLinkError: Jack dice «non riesco a
     leggere il link» invece di far cadere tutta la risposta."""
     try:
-        return await _leggi_pagina(str(url or ""))
+        with argini.scaricando():
+            return await _leggi_pagina(str(url or ""))
     except LetturaLinkError:
         raise
     except httpx.TimeoutException:

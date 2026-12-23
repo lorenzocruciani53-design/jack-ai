@@ -11,18 +11,21 @@ del Team. Regole:
 """
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 import math
 import re
 import uuid
+from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from itertools import islice
 
 from . import argini, media, team, team_catalogo, ufficio
 
 MAX_RIGHE = 10000
-MAX_CELLE = 3_000_000
+MAX_CELLE = 3_000_000    # celle e a capo di un CSV da importare: oltre, solo per leggerlo ci vorrebbero minuti
+RIGA_CSV = 1_000_000     # caratteri di una sua riga: e' tutta in memoria insieme
 MAX_REGISTRO = 500
 MAX_FOTO = 8
 LIMITI_TESTO = {"testo": 300, "testo_lungo": 5000, "telefono": 40, "email": 200}
@@ -483,42 +486,62 @@ def _troppo_lungo():
     raise argini.TroppoGrande("è troppo lungo da importare in una volta: dividilo in più parti.")
 
 
-def _tabella_da_file(dati: bytes, nome: str = "") -> list[list]:
-    """Righe (liste di celle) da un Excel o da un CSV (separatore indovinato, anche col punto e virgola)."""
-    if dati[:2] == b"PK" or nome.lower().endswith((".xlsx", ".xlsm")):
+def _codifica(dati: bytes) -> str:
+    """Quella di un CSV. Si prova un pezzo alla volta: il testo intero, in memoria, puo' occupare quattro volte il file."""
+    for codifica in ("utf-8-sig", "cp1252"):
         try:
-            with argini.posto(ufficio.MEMORIA):
-                fogli = ufficio.fogli_excel(dati, secondi=120, tagliato=_troppo_lungo)
-                righe = list(islice(next(fogli)[1], MAX_RIGHE + 1))  # solo il primo foglio
-        except argini.TroppoGrande as exc:
-            raise ValueError(f"Questo file {exc}") from exc
-        except Exception as exc:  # noqa: BLE001
+            for _ in codecs.iterdecode((dati[i:i + 2**20] for i in range(0, len(dati), 2**20)), codifica):
+                pass
+            return codifica
+        except UnicodeDecodeError:
+            continue
+    return "latin-1"   # li legge tutti
+
+
+def _righe_csv(dati: bytes):
+    codifica = _codifica(dati)
+    try:
+        dialetto = csv.Sniffer().sniff(dati[:20_000].decode(codifica, "ignore")[:5000], delimiters=";,\t|")
+    except csv.Error:
+        dialetto = csv.excel
+    if dati.count(dialetto.delimiter.encode()) + dati.count(b"\n") + dati.count(b"\r") > MAX_CELLE:
+        _troppo_lungo()
+    lunga = 0
+
+    def pezzi():   # una cella puo' andare a capo: una riga del CSV e' fatta di una o piu' righe del file
+        nonlocal lunga
+        testo = io.TextIOWrapper(io.BytesIO(dati), codifica, newline="\n")
+        while pezzo := testo.readline(RIGA_CSV + 1):
+            lunga += len(pezzo)
+            if lunga > RIGA_CSV:
+                _troppo_lungo()
+            yield pezzo
+    for riga in csv.reader(pezzi(), dialetto):
+        lunga = 0
+        yield riga
+
+
+def _righe_del_file(dati: bytes, nome: str = ""):
+    """Le righe (liste di celle) di un Excel o di un CSV (separatore indovinato, anche col punto e virgola), senza quelle vuote. Una alla
+    volta: tutte insieme occuperebbero dieci volte il file."""
+    excel, quante = dati[:2] == b"PK" or nome.lower().endswith((".xlsx", ".xlsm")), 0
+    try:
+        with argini.posto(media.MEMORIA_IMPORT):
+            fogli = ufficio.fogli_excel(dati, secondi=120, tagliato=_troppo_lungo) if excel else None
+            for riga in islice(next(fogli)[1] if excel else _righe_csv(dati), MAX_RIGHE + 1):   # dell'Excel solo il primo foglio
+                if any(c not in (None, "") for c in riga):
+                    quante += 1
+                    yield riga
+    except argini.TroppoGrande as exc:
+        raise ValueError(f"Questo file {exc}") from exc
+    except csv.Error as exc:
+        raise ValueError("Non riesco a leggere questo file.") from exc
+    except Exception as exc:  # noqa: BLE001
+        if excel:
             raise ValueError("Non riesco ad aprire questo Excel.") from exc
-    else:
-        testo = None
-        for codifica in ("utf-8-sig", "cp1252", "latin-1"):
-            try:
-                testo = dati.decode(codifica)
-                break
-            except UnicodeDecodeError:
-                continue
-        if testo is None:
-            raise ValueError("Non riesco a leggere questo file.")
-        try:
-            dialetto = csv.Sniffer().sniff(testo[:5000], delimiters=";,\t|")
-        except csv.Error:
-            dialetto = csv.excel
-        if testo.count(dialetto.delimiter) > MAX_CELLE:   # si contano prima: ogni cella vuota occupa otto byte
-            raise ValueError("Questo file è troppo lungo da importare in una volta: dividilo in più parti.")
-        try:
-            with argini.posto(4 * len(dati)):
-                righe = list(islice(csv.reader(io.StringIO(testo), dialetto), MAX_RIGHE + 1))
-        except csv.Error as exc:
-            raise ValueError("Non riesco a leggere questo file.") from exc
-    righe = [r for r in righe if any(c not in (None, "") for c in r)]
-    if len(righe) < 2:
+        raise
+    if quante < 2:
         raise ValueError("Il file è vuoto o ha solo l'intestazione.")
-    return righe
 
 
 def _semplice(s: str) -> str:
@@ -563,11 +586,13 @@ def proponi_abbinamento(intestazione: list, campi: list[dict]) -> dict:
 
 def anteprima_import(username: str, modulo: str, scheda: str, dati: bytes, nome: str = "") -> dict:
     _t, liv = _permesso(username, modulo, "gestisce")
-    righe = _tabella_da_file(dati, nome)
-    intestazione = ["" if c is None else str(c) for c in righe[0]]
+    prime, quante = [], 0
+    with closing(_righe_del_file(dati, nome)) as righe:
+        for quante, r in enumerate(righe):
+            if quante < 6:
+                prime.append(["" if c is None else str(c)[:200] for c in r])
     campi = campi_visibili(modulo, scheda, liv)
-    return {"colonne": intestazione, "esempi": [["" if c is None else str(c) for c in r] for r in righe[1:6]],
-            "righe": len(righe) - 1, "abbinamento": proponi_abbinamento(intestazione, campi),
+    return {"colonne": prime[0], "esempi": prime[1:], "righe": quante, "abbinamento": proponi_abbinamento(prime[0], campi),
             "campi": [{"id": c["id"], "nome": c["nome"]} for c in campi if c["tipo"] not in ("foto", "firma")]}
 
 
@@ -576,28 +601,33 @@ def importa(username: str, modulo: str, scheda: str, dati: bytes, abbinamento: d
     t, liv = _permesso(username, modulo, "gestisce")
     if not team.attivo(t):
         raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
-    righe = _tabella_da_file(dati, nome)[1:]
     campi = {c["id"]: c for c in definizione(modulo, scheda)["campi"]}
     if not isinstance(abbinamento, dict):
         abbinamento = {}
     abbinamento = {int(k): v for k, v in abbinamento.items() if isinstance(v, str) and v in campi and str(k).isdigit()}
     if not abbinamento:
         raise ValueError("Scegli almeno una colonna da importare.")
-    nuove, saltate, motivi = [], 0, []
+    spazio, saltate, motivi = MAX_RIGHE - len(_leggi(t["id"], modulo, scheda)["righe"]), 0, []
+    nuove = media.Raccolta(_mid(t["id"], modulo, scheda))
     ora = _adesso().isoformat(timespec="seconds")
-    for n, r in enumerate(righe, start=2):
-        entrata = {campo: r[i] for i, campo in abbinamento.items() if i < len(r) and r[i] not in (None, "")}
-        if not entrata:
-            continue
-        try:
-            pulite = _valori(t, modulo, scheda, liv, entrata)
-        except ValueError as exc:
-            saltate += 1
-            if len(motivi) < 5:
-                motivi.append(f"riga {n}: {exc}")
-            continue
-        nuove.append({"id": uuid.uuid4().hex[:12], "valori": pulite, "creato": ora, "creato_da": username,
-                      "modificato": ora, "modificato_da": username})
+    with closing(_righe_del_file(dati, nome)) as righe:
+        next(righe)   # l'intestazione
+        for n, r in enumerate(righe, start=2):
+            entrata = {campo: r[i] for i, campo in abbinamento.items() if i < len(r) and r[i] not in (None, "")}
+            if not entrata:
+                continue
+            try:
+                pulite = _valori(t, modulo, scheda, liv, entrata)
+            except ValueError as exc:
+                saltate += 1
+                if len(motivi) < 5:
+                    motivi.append(f"riga {n}: {exc}")
+                continue
+            if len(nuove) >= spazio:
+                saltate += 1
+                continue
+            nuove.append({"id": uuid.uuid4().hex[:12], "valori": pulite, "creato": ora, "creato_da": username,
+                          "modificato": ora, "modificato_da": username})
     with team.serratura(t["id"]):
         archivio = _leggi(t["id"], modulo, scheda)
         spazio = MAX_RIGHE - len(archivio["righe"])

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import gzip
 import json
 import os
@@ -17,7 +18,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as ErroreHttp
 from starlette.requests import HTTPConnection
 
-from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, lavori, proattivo, promemoria, push, quotidiano, storage
+from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, lavori, moduli, proattivo, promemoria, push, quotidiano, storage
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
 from . import preferenze, team_tavoli, trasloco, voce  # noqa: F401
@@ -102,6 +103,7 @@ class _LimiteCorpo:
     # Le sole rotte che ricevono file: chat con allegati, voce da trascrivere, file del Team. Tutte vogliono l'accesso.
     CON_FILE = ("/api/chat", "/api/voce/trascrivi", "/api/team/logo", "/api/team/file", "/api/team/storico")
     CON_FILE_INIZIO = ("/api/team/importa/",)
+    SUL_DISCO = ("/api/chat", "/api/voce/trascrivi")   # di queste, quelle che i file li mettono sul disco: le altre li tengono in memoria
     # Un po' piu' del normale, sempre e solo con l'accesso. L'editor di Jack Code salva file di testo fino a 2 milioni
     # di caratteri (rotte_code.py). Le schede del Team: una foto scattata senza rete resta dentro la scheda (fino a 8
     # foto gia' rimpicciolite, static/team-schede.js) e puo' partire insieme a lei.
@@ -134,11 +136,17 @@ class _LimiteCorpo:
     # Un caricamento che si pianta tiene occupato un posto che e' di tutti.
     FERMO = 60          # secondi senza che arrivi niente
     DURATA = 15 * 60    # per una richiesta intera: 100 MB con una rete lenta
+    DURATA_DA_FUORI = 30   # chi non e' entrato manda poche righe
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app({**scope, "jack_filo": receive} if scope["type"] == "websocket" else scope, receive, send)
+        scope["jack_presa"] = getattr(getattr(send, "__self__", None), "transport", None)   # per _InFila._presa: il collegamento vero
         massimo, senza_accesso = self._massimo(scope)
+        # Il primo, se ne arrivano due: e' quello che guarda chi apre il modulo.
+        tipo = next((v for k, v in scope.get("headers") or [] if k == b"content-type"), b"").strip().lower()
+        if b"urlencoded" in tipo:   # un modulo senza file: poche righe, anche dove i file si possono mandare
+            massimo = min(massimo, self.MASSIMO_NORMALE)
         troppo = self._troppo(massimo, senza_accesso)
         intestazioni = dict(scope.get("headers") or [])
         lunghezza = intestazioni.get(b"content-length", b"")
@@ -147,6 +155,8 @@ class _LimiteCorpo:
         percorso, metodo = scope.get("path") or "", scope.get("method") or "GET"
         scrive = _chi_firma(scope) if percorso.startswith("/api/") else ""
         argini.CHI.set(scrive)   # il Jack del PC non ha la fila
+        aperti = moduli.Aperti()
+        moduli.DELLA_RICHIESTA.set(aperti)
         resta = bool(scrive) and metodo in ("POST", "PUT", "PATCH") and not percorso.startswith(self.NON_RESTA)
         if scrive and metodo not in ("GET", "HEAD", "OPTIONS"):
             crescite = [(argini.RISCRITTO, 0)]
@@ -158,10 +168,11 @@ class _LimiteCorpo:
             argini.NEL_DATABASE.somma(1024, scrive)   # anche una chat vuota occupa una riga
         # Cento caricamenti da 100 MB insieme non devono riempire ne' il disco (dove Starlette tiene i file dei moduli) ne' la
         # memoria (tutti gli altri corpi): si contano mentre arrivano, tutti insieme e per ogni persona.
-        conto = argini.SU_DISCO if intestazioni.get(b"content-type", b"").lower().startswith(b"multipart/") else argini.IN_MEMORIA
-        chi = _chi_firma(scope) if massimo > self.MASSIMO_NORMALE else ""
+        sul_disco = percorso in self.SUL_DISCO and tipo.startswith(b"multipart/")
+        conto = argini.DA_FUORI if not scrive else argini.SU_DISCO if sul_disco else argini.IN_MEMORIA
+        chi = "" if metodo in ("GET", "HEAD", "OPTIONS") else scrive or f"rete:{_indirizzo_client(HTTPConnection(scope))}"
         letti, contati, arrivata, iniziata, rifiuto = 0, 0, False, False, None
-        scadenza = time.monotonic() + self.DURATA
+        scadenza = time.monotonic() + (self.DURATA if scrive else self.DURATA_DA_FUORI)
 
         def libera():
             nonlocal contati
@@ -184,9 +195,9 @@ class _LimiteCorpo:
                 argini.NEL_DATABASE.somma(letti, scrive)
             if letti > massimo:
                 rifiuto = troppo
-            elif letti > self.MASSIMO_NORMALE and not conto.aggiungi(letti - contati, chi):
+            elif letti > self.MASSIMO_DA_FUORI and not conto.aggiungi(letti - contati, chi):
                 rifiuto = 503, argini.TROPPI_FILE
-            elif letti > self.MASSIMO_NORMALE:
+            elif letti > self.MASSIMO_DA_FUORI:
                 contati = letti
             if rifiuto:
                 raise _CorpoRifiutato()
@@ -194,7 +205,7 @@ class _LimiteCorpo:
 
         async def manda(messaggio):
             nonlocal iniziata
-            if rifiuto and not iniziata:
+            if (rifiuto or aperti.rifiuto) and not iniziata:
                 return  # la rotta direbbe solo «corpo illeggibile»: il motivo vero parte qui sotto
             if messaggio["type"] == "http.response.start":
                 iniziata = True
@@ -204,12 +215,13 @@ class _LimiteCorpo:
         try:
             await self.app(scope, ricevi, manda)
         except Exception:
-            if not rifiuto:
+            if not (rifiuto or aperti.rifiuto):
                 raise
         finally:
             libera()
-        if rifiuto and not iniziata:
-            await self._rifiuta(send, *rifiuto)
+            aperti.lascia()
+        if (rifiuto or aperti.rifiuto) and not iniziata:
+            await self._rifiuta(send, *(rifiuto or aperti.rifiuto))
 
     @classmethod
     def _troppo(cls, massimo: int, senza_accesso: bool) -> tuple[int, str]:
@@ -219,11 +231,12 @@ class _LimiteCorpo:
         return 413, "File troppo grande (massimo 100 MB in tutto)." if massimo == cls.MASSIMO else "Richiesta troppo grande."
 
     @staticmethod
-    async def _rifiuta(send, stato: int, motivo: str) -> None:
+    async def _rifiuta(send, stato: int, motivo: str, chiude: bool = False) -> None:
         # «limite_allegati»: la chat rimette il messaggio nella casella e mostra il motivo, invece di perderlo.
         corpo = json.dumps({"error": motivo, **({"limite_allegati": True} if stato in (408, 413, 429, 503) else {})}, ensure_ascii=False).encode()
         await send({"type": "http.response.start", "status": stato,
-                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode())]})
+                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode()),
+                                *([(b"connection", b"close")] if chiude else [])]})
         await send({"type": "http.response.body", "body": corpo})
 
 
@@ -279,17 +292,23 @@ class _InFila:
 
     # Che cosa si chiede -> i turni di quella persona, e quelli di tutti insieme se ce ne sono.
     CORSIE = [
+        (re.compile(r"/static/"), argini.FILE_DELL_APP, None),
+        (re.compile(r"/alexa|/api/pagamenti/"), argini.DEI_SERVIZI, None),
         (re.compile(r"/media/|/api/team/(?:file|documenti)/|/p/[^/]+/pdf"), argini.DI_FILE, None),
         (re.compile(r"/api/(?:conversations/[^/]+(?:/messages|/scheda)?|condivisi/[^/]+|cerca|cancella-chat|codice/[^/]+/zip)/?$"),
          argini.DI_TESTI, argini.TUTTI_I_TESTI),
         (re.compile(r"/api/(?:team/)?esporta(?:/|$)"), argini.DI_COPIE, argini.TUTTE_LE_COPIE),
         (re.compile(r"/api/(?:conversations/?$|team/(?:righe/|(?:documenti|scelte|resoconto|oggi)/?$))"), argini.DI_ELENCHI, None),
+        # Solo queste: l'anteprima di Code e i file da scaricare aspettano altri, e non occupano il processore.
+        (re.compile(r"/(?:chat|code|team|(?:scopri|scarica|reset-password)(?:/[^/]*)?|password-dimenticata|privacy|termini|cookie|vendita|"
+                    r"note-legali|condizioni-team|sitemap\.xml)?$"), argini.PAGINE, None),
     ]
     PESANTI = (argini.DI_FILE, argini.DI_TESTI, argini.DI_COPIE)
     # I file dell'app pesano poco e sono di tutti.
     DELL_APP = "/static/"
-    # Le chiamate di Amazon e di Stripe arrivano dalla stessa rete, per persone diverse: non si fermano mai.
+    # Le chiamate di Amazon e di Stripe arrivano dalla stessa rete, per persone diverse: il traffico della giornata non le ferma.
     SEMPRE = ("/salute", "/alexa", "/api/pagamenti/")
+    TROPPE = "Troppe richieste tutte insieme: riprova tra un minuto."
     GRANDE = 256 * 1024
     PEZZO = 128 * 1024
     LENTA = 50_000       # byte al secondo: un telefono con poca rete fa meglio
@@ -298,17 +317,21 @@ class _InFila:
 
     def __init__(self, app_asgi):
         self.app = app_asgi
+        self.sconosciuti = 0   # richieste aperte adesso da chi non e' entrato
 
     async def __call__(self, scope, receive, send):
         percorso = scope.get("path") or ""
-        if scope["type"] != "http" or collegamento_pc.locale():
+        if scope["type"] != "http" or collegamento_pc.locale() or percorso == "/salute":   # con /salute Render vede se Jack e' vivo
             return await self.app(scope, receive, send)
         dell_app, sempre = percorso.startswith(self.DELL_APP), percorso.startswith(self.SEMPRE)
         # I file dell'app contano per la rete: non si va a guardare la firma per ognuno.
         chi = "" if dell_app else _chi_firma(scope)
         chi = chi or f"rete:{_indirizzo_client(HTTPConnection(scope))}"
         corsia, di_tutti = next(((sua, tutti) for quali, sua, tutti in self.CORSIE if quali.match(percorso)), (argini.RICHIESTE, None))
-        turni, usciti = [], 0
+        turni, usciti, sconosciuto = [], 0, chi.startswith("rete:")
+        if sconosciuto and self.sconosciuti >= argini.DI_SCONOSCIUTI and not (dell_app and _chi_firma(scope)):
+            return await _LimiteCorpo._rifiuta(send, 503, self.TROPPE, chiude=True)
+        self.sconosciuti += sconosciuto
 
         async def conta(messaggio) -> None:
             nonlocal usciti
@@ -329,17 +352,22 @@ class _InFila:
             if finito:
                 return await _LimiteCorpo._rifiuta(conta, 429, finito)
             argini.CHI.set(chi)
-            if dell_app or sempre:
-                return await self.app(scope, receive, conta)
             try:
                 turni.append(await corsia.entra(chi))
                 if di_tutti:
                     turni.append(await di_tutti.entra(""))
             except argini.TroppeInsieme:
-                return await _LimiteCorpo._rifiuta(conta, 503, "Troppe richieste tutte insieme: riprova tra un minuto.")
+                return await _LimiteCorpo._rifiuta(conta, 503, self.TROPPE, chiude=True)
             await self._a_misura(scope, receive, conta, chi, corsia is argini.DI_FILE, lascia)
+            await self._presa(scope.get("jack_presa"), chi)
+        except TimeoutError:   # chi l'ha chiesta non la prende: chiudere e basta terrebbe in memoria quello che manca
+            presa = scope.get("jack_presa")
+            if presa and presa.get_write_buffer_size():
+                presa.abort()
+            raise
         finally:
             lascia()
+            self.sconosciuti -= sconosciuto
             argini.IN_GIRO.somma(usciti, chi)
 
     @staticmethod
@@ -350,6 +378,26 @@ class _InFila:
             if crescita.pieno(chi, peso) and await asyncio.to_thread(crescita.basta, chi, peso):
                 return crescita.perche
         return ""
+
+    async def _presa(self, collegamento, chi: str) -> None:
+        """Quando Jack ha finito, gli ultimi pezzi possono essere ancora qui: finche' non sono partiti il turno resta occupato. Quasi
+        sempre sono gia' partiti, e non si aspetta niente."""
+        restano = collegamento.get_write_buffer_size() if collegamento else 0
+        if not restano:
+            return
+        contati, ancora, adesso = restano, argini.IN_USCITA.aggiungi(restano, chi), asyncio.get_running_loop().time
+        try:
+            attesa, scadenza = 0.02, adesso() + self.FERMA
+            while ancora and restano and adesso() < scadenza:
+                await asyncio.sleep(attesa)
+                attesa, prima, restano = min(1, attesa * 1.5), restano, collegamento.get_write_buffer_size()
+                if restano < prima:
+                    scadenza = adesso() + self.FERMA
+            if restano:
+                collegamento.abort()
+        finally:
+            if ancora:
+                argini.IN_USCITA.togli(contati, chi)
 
     async def _a_misura(self, scope, receive, send, chi: str, di_file: bool, lascia) -> None:
         inizio, chiusa, scadenza, adesso = None, False, float("inf"), asyncio.get_running_loop().time
@@ -833,6 +881,11 @@ async def _avvia_ciclo_promemoria() -> None:
     from .web_comune import allarga_thread
     allarga_thread()  # prima di tutto: piu' thread per le attese del database (web_comune.THREAD_ATTESE)
     argini.allaccia()  # la cintura: chi chiede troppa memoria riceve un errore, e Jack non cade per tutti
+    # Quello che c'e' dall'inizio resta per sempre: Python non lo riguarda piu' a ogni pulizia della memoria, che cosi' e' istantanea
+    # (prima fermava tutti per un attimo) e puo' farla piu' spesso.
+    gc.collect()
+    gc.freeze()
+    gc.collect()
     controllo_avvio.stampa()  # nei log: le impostazioni che mancano sul server pubblico
     asyncio.create_task(asyncio.to_thread(tentativi.carica))  # tentativi sbagliati di prima del riavvio
     if trasloco.attivo():  # server vecchio: i lavori a orario li fa il nuovo (due server li farebbero due volte)

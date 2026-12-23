@@ -1560,7 +1560,7 @@ def _fatture_nel_file(dati: bytes):
         yield dati
         return
     try:
-        with ufficio.apri_archivio(dati) as z:
+        with argini.posto(media.MEMORIA_IMPORT), ufficio.apri_archivio(dati) as z:
             scelti = [i for i in z.infolist()[:5000] if i.file_size < XML_FATTURA and re.search(r"\.(xml|p7m)$", i.filename, re.I)
                       and i.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)]
             if sum(i.file_size for i in scelti) > XML_APERTE:
@@ -1597,8 +1597,9 @@ def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
         documenti_esistenti.add((d["tipo"], d.get("anno"), str(d.get("numero_esterno") or d.get("numero"))))
         if not d.get("numero_esterno"):
             documenti_esistenti.add((d["tipo"], d.get("anno"), numero_leggibile(d)))
-    nuovi_doc = []
-    clienti_nuovi = []  # si scrivono tutti insieme alla fine: prima ogni cliente riscriveva tutta la scheda
+    nuovi_doc = media.Raccolta(team_schede._mid(t["id"], MODULO, ARCHIVIO))
+    # si scrivono tutti insieme alla fine: prima ogni cliente riscriveva tutta la scheda
+    clienti_nuovi = media.Raccolta(team_schede._mid(t["id"], "clienti", "clienti"))
     try:
         liv_clienti = team_schede._permesso(username, "clienti")[1]
     except ValueError:  # chi importa non ha il modulo Clienti: entrano solo le fatture
@@ -1619,7 +1620,7 @@ def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
             esito["ricevute"] += 1
             continue
         ces = radice.find(".//CessionarioCommittente")
-        trova = lambda base, p: (base.findtext(p) or "").strip() if base is not None else ""  # noqa: E731
+        trova = lambda base, p: (base.findtext(p) or "").strip()[:1000] if base is not None else ""  # noqa: E731
         nome_cli = trova(ces, ".//Denominazione") or " ".join(x for x in (trova(ces, ".//Nome"), trova(ces, ".//Cognome")) if x)
         cliente = {"nome": nome_cli, "piva": trova(ces, ".//IdFiscaleIVA/IdCodice"), "cf": trova(ces, ".//CodiceFiscale"),
                    "indirizzo": trova(ces, ".//Sede/Indirizzo"), "cap": trova(ces, ".//Sede/CAP"),
@@ -1634,13 +1635,14 @@ def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
                     "indirizzo": cliente["indirizzo"], "cap": cliente["cap"], "comune": cliente["comune"],
                     "provincia": cliente["provincia"], "sdi": cliente["sdi"] if cliente["sdi"] != "0000000" else "",
                     "tipo": "Azienda" if cliente["piva"] else "Privato"})
+            except ValueError:
+                pass
+            else:
                 ora = _adesso().isoformat(timespec="seconds")
                 nuovo = {"id": uuid.uuid4().hex[:12], "valori": pulite, "creato": ora, "creato_da": username,
                          "modificato": ora, "modificato_da": username}
                 clienti_nuovi.append(nuovo)
                 cliente["id"] = nuovo["id"]
-            except ValueError:
-                pass
         for body in radice.findall("FatturaElettronicaBody"):
             numero, data_doc = trova(body, ".//DatiGeneraliDocumento/Numero"), trova(body, ".//DatiGeneraliDocumento/Data")
             anno = int(data_doc[:4]) if data_doc[:4].isdigit() else _oggi().year
@@ -1654,7 +1656,7 @@ def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
                 try:
                     q, prezzo = float(trova(ln, "Quantita") or 1), float(trova(ln, "PrezzoUnitario") or 0)
                     q, prezzo, sconto = _con_lo_sconto(q, prezzo, trova(ln, "PrezzoTotale"))
-                    righe.append({"descrizione": trova(ln, "Descrizione")[:1000], "quantita": q,
+                    righe.append({"descrizione": trova(ln, "Descrizione"), "quantita": q,
                                   "unita": trova(ln, "UnitaMisura")[:10], "prezzo": prezzo,
                                   "sconto": sconto, "iva": int(float(trova(ln, "AliquotaIVA") or 0)), "natura": trova(ln, "Natura")})
                 except (ValueError, OverflowError):

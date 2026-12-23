@@ -401,6 +401,8 @@ def apri_media(nome: str, username: str) -> tuple[str, argini.SulDisco] | None:
 # Una scheda del Team, un mese di una sua chat: un file solo, che si apre e si riscrive tutto a ogni cambiamento.
 
 MASSIMO_ARCHIVIO = 8_000_000   # byte: ventimila clienti, o cinquemila fatture. Aperto, in memoria occupa quattro volte tanto
+MEMORIA_IMPORT = 100_000_000   # byte: quella che puo' servire a leggere un file da mettere in un archivio (argini.posto)
+_PIENO = "Qui non ci sta altro: è pieno. Elimina quello che non serve più."
 _APERTI: dict[str, tuple[float, dict, int]] = {}   # gli ultimi: quando, l'archivio aperto, quanto pesa
 _APERTI_AL_MASSIMO = 2 * MASSIMO_ARCHIVIO   # byte, tutti insieme
 _GUARDIA_APERTI = threading.Lock()
@@ -436,6 +438,22 @@ def leggi_archivio(media_id: str, vuoto=dict, resta: float = 300.0) -> dict:
     return _tieni_aperto(media_id, dati if isinstance(dati, dict) else vuoto(), len(trovato[1]) if trovato else 0, visto, True)
 
 
+class Raccolta(list):
+    """Le righe di un file da aggiungere a un archivio, messe da parte una alla volta: quando non ce ne stanno piu' si ferma li'. Un
+    file si legge tutto prima di scrivere qualcosa, e da aperto puo' pesare centinaia di volte di piu'."""
+
+    def __init__(self, media_id: str = ""):
+        super().__init__()
+        aperto = _APERTI.get(media_id)
+        self.pesa = aperto[2] if aperto else 0   # quello che nell'archivio c'e' gia'
+
+    def append(self, riga: dict) -> None:
+        self.pesa += len(json.dumps(riga, ensure_ascii=False, separators=(",", ":")))
+        if self.pesa > MASSIMO_ARCHIVIO:
+            raise ValueError(_PIENO)
+        super().append(riga)
+
+
 def salva_archivio(di: str, media_id: str, dati: dict) -> None:
     """ValueError, con la frase per chi sta scrivendo, se l'archivio e' pieno o se lo sta riscrivendo troppe volte."""
     corpo, chi = json.dumps(dati, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), argini.CHI.get()
@@ -444,7 +462,7 @@ def salva_archivio(di: str, media_id: str, dati: dict) -> None:
     try:
         # Pieno, ma una riga si puo' ancora cambiare: segnare pagata una fattura non deve fermarsi.
         if peso > MASSIMO_ARCHIVIO * (1 if cresce > 2000 else 1.25):
-            raise ValueError("Qui non ci sta altro: è pieno. Elimina quello che non serve più.")
+            raise ValueError(_PIENO)
         if chi and argini.RISCRITTO.basta(chi, peso * 4 // 3):
             raise ValueError(argini.RISCRITTO.perche)
         _ottieni_backend().salva(di, "application/json", corpo, media_id=media_id)

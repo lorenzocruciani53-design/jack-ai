@@ -34,6 +34,7 @@ PER_RETE = 5            # richieste all'ora dalla stessa rete allo stesso sito
 AVVISO = 3 * 86400      # quanto prima si dice che il mese finisce
 _RETE = tentativi.Registro("siti", tenuta=3600)
 _PAGINE: dict[str, tuple[str, str]] = {}   # nome -> (pagina pronta, di chi e'): finche' non cambia non si rilegge niente
+PRONTE = 10_000_000                        # caratteri di tutte le pagine pronte: oltre, via le piu' vecchie
 _VISITE: dict[str, int] = {}               # ancora da salvare
 _VISTI: dict = {"giorno": "", "chi": set()}
 
@@ -234,8 +235,18 @@ def pagina(slug: str) -> tuple[str, str] | None:
     segnala = f"mailto:{config.SEGNALAZIONI_EMAIL}?subject={quote('Segnalo il sito ' + slug)}"
     piede = (f'<footer class="piede"><a href="{html.escape(config.SITE_URL)}/">{p("fatto")}</a> · '
              f'<a href="{html.escape(segnala)}">{p("segnala")}</a></footer>')
-    _PAGINE[slug] = (siti.pagina(c, stile, vivo=f"/s/{slug}", indirizzo=f"{config.INDIRIZZO_APP}/s/{slug}", piede=piede, indicizza=True), v["u"])
-    return _PAGINE[slug]
+    pronta = (siti.pagina(c, stile, vivo=f"/s/{slug}", indirizzo=f"{config.INDIRIZZO_APP}/s/{slug}", piede=piede, indicizza=True), v["u"])
+    _tieni_pronta(slug, pronta)
+    return pronta
+
+
+def _tieni_pronta(slug: str, pronta: tuple[str, str]) -> None:
+    _PAGINE[slug] = pronta
+    pesano = sum(len(p[0]) for p in list(_PAGINE.values()))
+    for vecchia in list(_PAGINE):
+        if pesano <= PRONTE:
+            break
+        pesano -= len(_PAGINE.pop(vecchia, ("",))[0])
 
 
 def privacy(slug: str) -> str | None:
