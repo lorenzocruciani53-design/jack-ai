@@ -116,6 +116,11 @@ def ultimo_letto() -> dict | None:
     return _VISTI.get(insieme.chat_adesso() or "")
 
 
+def com_era() -> dict | None:
+    """L'elenco di prima del gesto appena fatto (solo finche' non lo si e' giudicato)."""
+    return (_PRIMA.get(insieme.chat_adesso() or "") or {}).get("dati")
+
+
 def basta_cosi(dati: dict, foto: tuple | None) -> bool:
     """L'elenco appena letto e' gia' quello nuovo? Si' se e' diverso da quello di prima del gesto e intanto («foto»: subito prima di
     leggere) lo schermo e' rimasto fermo: rileggerlo per sicurezza farebbe solo aspettare."""

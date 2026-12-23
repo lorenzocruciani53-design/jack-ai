@@ -663,7 +663,7 @@ def clicca(a: dict) -> str:
 def _si_puo(e: dict, detto: str) -> None:
     """Pagare mai; mandare solo se Jack ha detto il nome vero del pulsante, che e' quello che il server controlla e fa confermare."""
     from . import pc_pagina
-    if e["t"] not in ("Button", "SplitButton", "Hyperlink"):
+    if e["t"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem") or re.match(r"(?i)(invia a|send to)$", e["n"].strip()):  # e' un sottomenu
         return
     if pc_pagina.PAGA_PULSANTE.search(e["n"]):
         raise ErroreSchermo(f"NON CLICCATO: «{e['n'][:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto e che quel clic "
@@ -755,17 +755,25 @@ def _suo(e: dict) -> dict | None:
     return min(ora, key=lambda x: abs(x["x"] - e["x"]) + abs(x["y"] - e["y"])) if ora else None
 
 
-def _rimedia(nome: str, a: dict, giudizio: dict) -> str:
+def _domanda(era: dict | None) -> bool:
+    """Dopo il clic sono comparsi pulsanti nuovi? Allora il programma ha risposto con una domanda («Sei sicuro?»): rifare il clic non e' il
+    rimedio. «Apri» e «Chiudi» sono le freccine dei menu a tendina."""
+    nomi = lambda d: {e["n"] for e in (d or {}).get("elementi") or [] if e["t"] in ("Button", "Hyperlink") and not e.get("su")}
+    return any(not re.fullmatch(r"(?i)\W*|open|close|apri|chiudi|drop down button", n) for n in nomi(riscontro.ultimo_letto()) - nomi(era))
+
+
+def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:
     """Il gesto non e' arrivato, e lo si sa: la casella e' come prima, il campo non ha preso il testo. Certi programmi (e domani magari un sistema
     nuovo) non danno retta al mouse e ai tasti di un altro programma: si fa la stessa cosa in un altro modo, una volta, e la si ricontrolla.
     "" = non c'era niente da rifare, o non si puo'. Mai per un pulsante qualunque: rifarlo potrebbe fare la cosa due volte."""
     from . import elementi
     e, davanti = a.get("_elemento") or {}, posto._davanti()
     ora = _suo(e) if e.get("t") and not e.get("img") and not e.get("p") else None
-    if not ora or davanti != (riscontro.ultimo_letto() or {}).get("hwnd", davanti):
+    if not ora or davanti != (riscontro.ultimo_letto() or {}).get("hwnd", davanti) or mano.toccato():
         return ""
     if nome == "clicca_elemento":
-        if a.get("doppio") or _bottone(a.get("tasto")) == "right" or not elementi.come_prima(e, ora, giudizio.get("effetto") == "niente"):
+        niente = giudizio.get("effetto") == "niente"
+        if a.get("doppio") or _bottone(a.get("tasto")) == "right" or not elementi.come_prima(e, ora, niente) or not niente and _domanda(era):
             return ""
         riscontro.prima()
         if not elementi.senza_clic(ora):
@@ -1327,9 +1335,18 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
     giudizio: dict = {}
     davanti = riscontro.ultimo_letto() if nome in (*riscontro.GESTI, "apri", "finestre", "elementi") else None
     if nome in riscontro.GESTI:  # ha funzionato? lo guarda il codice, per qualunque programma
+        era = riscontro.com_era()
         testo, giudizio = riscontro.aggiungi(nome, a, testo)
-        if altro := _rimedia(nome, a, giudizio) if nome in ("clicca_elemento", "scrivi_testo") and not testo.startswith("PAUSA") else "":
-            testo, giudizio = riscontro.aggiungi(nome, a, altro)
+        if nome in ("clicca_elemento", "scrivi_testo") and not testo.startswith("PAUSA"):
+            cornice.muove(True)
+            try:
+                altro = _rimedia(nome, a, giudizio, era)
+            except ErroreSchermo:
+                altro = ""
+            finally:
+                cornice.muove(False)
+            if altro:
+                testo, giudizio = riscontro.aggiungi(nome, a, altro)
     cornice.esito(segno, 2 if giudizio.get("a_vuoto") else 1)
     cornice.azione(nome)
     if nome == "disegna":  # la foto del disegno finito, da mostrare in chat, e com'e' andato (per salvarlo e raccontarlo)

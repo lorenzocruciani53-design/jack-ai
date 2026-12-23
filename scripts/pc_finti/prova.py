@@ -335,6 +335,67 @@ def attese(f):
     J("fine", "attesa"); J("fine", "altra")
 
 
+def sordo(cosa, chi, nome):
+    """Finge un sistema che a quel gesto non da' retta: la chiamata riesce, e non succede niente."""
+    vero = getattr(chi, nome)
+    setattr(chi, nome, lambda *a, **k: cosa.append(1))
+    return lambda: setattr(chi, nome, vero)
+
+
+def strade():
+    """Quando la strada solita non va: menu e tendine lasciati aperti, il mouse o i tasti che non arrivano, pulsanti solo disegnati."""
+    from app import elementi, mano, pc_schermo, sistema, tastiera
+    print("     computer:", sistema.descrivi(), "|", sistema.breve(), "|", sistema.prova(), flush=True)
+    ver(all(sistema.prova().values()) and len(sistema.prova()) == 3, "Jack prova da solo che cosa funziona qui: foto, pulsanti, scritte", sistema.prova())
+    f = Finestra("Prova Strade", 90, 90, VERDE, "modulo")
+    J("nuova"); r = J("finestre", porta_davanti=f.titolo)
+    ver("QUESTO COMPUTER: " in r.get("testo", ""), "e al primo gesto dice che computer e'", breve(r))
+    ver("QUESTO COMPUTER: " not in J("elementi").get("testo", ""), "una volta sola")
+    for quale in ("Nome", "Telefono"):
+        r = J("clicca_elemento", nome="Città", serie=f"s{quale}")
+        r2 = J("scrivi_testo", nome=quale, testo="Rossana", sostituisci=True, serie=f"s{quale}")
+        t = J("elementi").get("testo", "")
+        ver(r2["ok"] and re.search(quale + r" \(contiene «Rossana»\)", t) and not re.search(r"Città \(contiene «R", t),
+            f"tendina lasciata aperta: quello che scrive finisce in «{quale}», non nella tendina", (breve(r), breve(r2), t))
+    r = J("clicca_elemento", nome="Città", serie="sb"); r = J("clicca_elemento", nome="Accetto le condizioni", serie="sb")
+    ver("Accetto le condizioni (spuntata)" in J("elementi").get("testo", ""), "e con la tendina aperta spunta lo stesso la casella", breve(r))
+    r = J("clicca_elemento", nome="Nome", tasto="destro")
+    ver(re.search(r"voce di menu: (Paste|Incolla)", r.get("testo", "")), "col tasto destro legge il menu che si apre", breve(r))
+    J("premi_tasti", tasti="esc")
+    r = J("clicca_elemento", nome="File", serie="sc"); r2 = J("clicca_elemento", nome="Salva con nome", serie="sc")
+    ver(r2["ok"] and [q["v"].rstrip(".…") for q in f.aspetta("menu", 1)] == ["Salva con nome"], "il menu aperto si legge tutto, anche le voci in fondo", (breve(r), breve(r2)))
+
+    print("     mano:", {"sente": mano._sente(), "toccato": mano.toccato(), "ultimo": mano._ultimo_input(), "adesso": mano._adesso()}, flush=True)
+    for x, y in ((300, 300), (420, 380), (350, 330)):
+        J("clicca_elemento", nome="Novita via email")
+        ver(not mano.toccato(), "i gesti di Jack non passano per quelli dell'utente", (mano._ultimo_input(), mano._visto))
+    pg, colpi = pc_schermo._pg(), []
+    rimetti = sordo(colpi, type(pg) if SU_MAC else pg, "click")
+    r = J("clicca_elemento", nome="Accetto le condizioni"); rimetti()
+    ver(colpi and "senza" in r.get("testo", "") and "Accetto le condizioni (non spuntata)" in J("elementi").get("testo", ""),
+        "il mouse non arriva: la casella la spunta lo stesso, e lo dice", (len(colpi), breve(r)))
+    J("clicca_elemento", nome="Email")
+    colpi.clear(); rimetti = sordo(colpi, tastiera, "scrivi")
+    r = J("scrivi_testo", nome="Email", testo="uno@esempio.it")
+    ver(colpi and r["ok"] and "«Email»" not in r.get("errore", "") and "Email (contiene «uno@esempio.it»)" in J("elementi").get("testo", ""),
+        "i tasti non arrivano: scrive passando per gli appunti", (len(colpi), breve(r)))
+    rimetti2 = sordo(colpi, pc_schermo, "_incolla")
+    r = J("scrivi_testo", nome="Telefono", testo="333 1234567", sostituisci=True); rimetti2(); rimetti()
+    ver(r["ok"] and "contiene «333 1234567»" in J("elementi").get("testo", ""), "nemmeno gli appunti: scrive dritto nel campo", breve(r))
+    J("fine"); f.chiudi()
+
+    g = Finestra("Prova Disegnata", 120, 120, VERDE, "disegnata")
+    J("nuova"); J("finestre", porta_davanti=g.titolo)
+    print("    ", breve(J("elementi")), flush=True)
+    for voce in ("Carica partita", "Opzioni", "Nuova partita"):
+        n = len(g.eventi("premuto"))
+        r = J("clicca_elemento", nome=voce)
+        ver(r["ok"] and [q["v"] for q in g.aspetta("premuto", n + 1)[n:]] == [voce], f"un programma che si disegna da solo: preme «{voce}» leggendolo", (breve(r), g.eventi("premuto")))
+    r = J("clicca_elemento", nome="Classifica")
+    ver(not r["ok"], "e una scritta che non c'e' non la inventa", breve(r))
+    J("fine"); g.chiudi()
+
+
 def due_chat(a, b, dove):
     """Due chat insieme: ognuna scrive nella sua finestra, sei volte, e nessuna sbaglia."""
     guai = []
@@ -404,6 +465,11 @@ def main():
         import Quartz as Q
         ver(AS.AXIsProcessTrusted(), "permesso Accessibilita'")
         ver(Q.CGPreflightScreenCaptureAccess(), "permesso Registrazione schermo")
+    if QUALE in ("", "uno", "strade") and len(schermi()) == 1:
+        parte("Quando la strada solita non va")
+        strade()
+    if QUALE == "strade":
+        return
     a = Finestra("Prova Alfa", 60, 60, VIOLA)
     solo_uno = len(schermi()) == 1
 

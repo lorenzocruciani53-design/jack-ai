@@ -100,7 +100,8 @@ def breve() -> str:
     """«Windows 11», «macOS 15.2», «Ubuntu 24.04»: quello che si legge nell'app, accanto al nome del PC."""
     nome = _chi()["nome"]
     if nome.startswith("Linux "):
-        return re.sub(r"(\d+\.\d+)\.\d+", r"\1", nome[6:].split(",")[0]).removesuffix(" LTS")[:40]
+        corto = re.sub(r"(\d+\.\d+)\.\d+", r"\1", nome[6:].split(",")[0]).removesuffix(" LTS")[:40]
+        return "Linux " + corto if corto.startswith("Mint") else corto
     return (re.match(r"Windows \d+|macOS [\d.]+", nome) or [nome])[0][:40]
 
 
