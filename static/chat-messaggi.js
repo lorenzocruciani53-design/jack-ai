@@ -356,6 +356,7 @@ async function apriConversazione(convId, dallInvio = false) {
     numMessaggi = salvati ? salvati.totale : 0;
     chatDaContare = salvati ? null : convId;
     segnaChatAperta(convId);
+    window.JackFianco?.passata(convId); // avanti e indietro fra le stesse chat: propone di affiancarle
     if (salvati) {
       mostrati = JSON.stringify(salvati.messaggi);
       await cambiaMessaggi(() => disegnaMessaggiInBlocco(salvati.messaggi, false, salvati.primo));

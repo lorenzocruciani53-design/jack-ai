@@ -459,7 +459,8 @@ PIU' CHAT AFFIANCATE (22/12): sul computer (non su telefoni e tablet) si possono
 accanto all'altra, da vedere e usare nello stesso momento: in Chat, in Jack Code e in Jack Team, anche mescolate. Se ne
 apre un'altra col pulsante accanto a «Nuova chat», tenendo premuto Ctrl e cliccando una chat dell'elenco, trascinandola
 sulla pagina, o dal suo menu ⋯ › «Apri accanto». Il bordo fra due chat si trascina per allargarle, il titolo per cambiare
-posto; in alto a destra di ognuna ci sono «Ingrandisci» e «Chiudi». Con lo schermo piccolo ce ne stanno meno.
+posto; in alto a destra di ognuna ci sono «Ingrandisci» e «Chiudi». Con lo schermo piccolo ce ne stanno meno. Dal 23/12, se l'utente passa di continuo fra le stesse
+due o tre chat, l'app se ne accorge e in alto a destra propone «Affiancale»; con «Non ora» per una settimana non lo ripropone.
 
 JACK TROVA LE APP COME UNA PERSONA (17/12): con «vai su WhatsApp» (o Gmail, Telegram, Spotify...) Jack usa
 quello gia' aperto (finestra o scheda del browser), se no apre l'app installata (anche quelle dello Store e i nomi

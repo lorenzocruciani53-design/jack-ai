@@ -31,7 +31,7 @@ chat, code = c.get("/chat"), c.get("/code")
 chat_r, code_r = c.get("/chat?finestra=1&c=abc"), c.get("/code?finestra=1")
 chk("le quattro pagine si aprono", [p.status_code for p in (chat, code, chat_r, code_r)] == [200] * 4)
 # Un promemoria, una chiamata o una novita' non devono comparire una volta per ogni riquadro aperto.
-SOLO_PAGINA = {"apertura", "app-nuova", "configurazione", "impostazioni", "puntini-voce", "voce", "quotidiano", "riassunto", "novita", "lavori"}
+SOLO_PAGINA = {"apertura", "app-nuova", "configurazione", "impostazioni", "puntini-voce", "voce", "quotidiano", "riassunto", "fianco", "novita", "lavori"}
 s_chat, s_code, s_chat_r, s_code_r = map(script, (chat.text, code.text, chat_r.text, code_r.text))
 chk("la pagina normale ha tutto", SOLO_PAGINA | {"editor", "code", "jackcode", "finestre"} <= s_chat and s_chat == s_code, SOLO_PAGINA - s_chat)
 chk("nel riquadro di una chat solo la chat", s_chat - s_chat_r == SOLO_PAGINA | {"editor", "code"}, (s_chat - s_chat_r) ^ SOLO_PAGINA)
@@ -83,6 +83,11 @@ chk("una pagina lasciata non tiene occupata la connessione", 'addEventListener("
 chk("ricaricando, la pagina riapre la chat che aveva e non la piu' recente", "if (tornando && !s.id) return;" in fin
     and "tornando = !TEAM && !!qui.id;" in fin and fin.count("Object.assign(qui, statoOra())") == 0)
 chk("un riquadro che non arriva lo dice, invece di restare in attesa", all(x in leggi("static/finestre.js") for x in ("p.pazienza = setTimeout(", "nonArriva(p); }, 12000)")))
+fianco, css_fianco = leggi("static/fianco.js"), leggi("static/fianco.css")
+chk("avanti e indietro fra le stesse chat: propone di affiancarle, solo sul computer", "window.JackFianco?.passata(convId)" in messaggi
+    and "if (!window.JackFinestre) return null;" in fianco and "window.JackFinestre.accanto(c)" in fianco)
+chk("...mai con le chat col PIN, mai coi riquadri gia' aperti, e dopo tre no non insiste", all(x in fianco for x in ("!c.nascosta && !c.protetta && !c.locked", "JackFinestre.aperti()) return", "(r.no || 0) >= 3")))
+chk("...i titoli delle chat sono testo, e chi non vuole movimento non ne vede", "innerHTML" not in fianco and "prefers-reduced-motion" in css_fianco)
 ripete = {n for n in s_chat_r | s_code_r if "setInterval(" in tutti.get(n + ".js", "")}
 SA_DI_ESSERCI = {"ascolto", "chat-avvio", "chat-invio", "chat-messaggi", "diretta", "fotocamera", "jackcode", "moto", "vista", "voce"}
 chk("uno script nuovo che lavora da solo non gira in ogni riquadro (se no va in _RE_SOLO_PAGINA, o qui se serve anche li')",

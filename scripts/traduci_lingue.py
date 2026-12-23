@@ -77,6 +77,7 @@ _SCHERMO = "The names in «» are buttons and windows of {}: write exactly the w
 _WINDOWS = _SCHERMO.format("Windows", "«Windows protected your PC», «More info», «Run anyway»")
 _PLAY = _SCHERMO.format("Android", "«Install», «More details», «Install anyway», «App not installed», «install unknown apps», «Downloads»")
 _SCHEDA = "Label on a small card that sums up one chat between the user and Jack, so that the user knows where it stands without opening it. "
+_FIANCO = "Jack noticed that the user keeps switching between the same chats and offers to show them side by side on the computer screen. "
 NOTE = {
     "Cosa ho fatto": _SCHEDA + "Heading, Jack speaking: «What I've done».",
     "Cosa mi serve da te": _SCHEDA + "Heading, Jack speaking, above what he needs the user to decide or do: «What I need from you».",
@@ -89,6 +90,10 @@ NOTE = {
     "Hai chiesto": _SCHEDA + "Heading above the user's own request: «You asked».",
     "Senza risposta": _SCHEDA + "Status: Jack has not answered the last message: «No reply yet».",
     "Ancora vuota": _SCHEDA + "Status: the chat has no messages yet: «Still empty».",
+    "Vai avanti e indietro fra queste due chat": _FIANCO + "Title: «You keep switching between these two chats».",
+    "Vai avanti e indietro fra queste tre chat": _FIANCO + "Title: «You keep switching between these three chats».",
+    "Te le metto una accanto all'altra? Così le vedi e ci scrivi insieme.": _FIANCO + "«Shall I put them side by side? You'll see them and write in them at the same time.»",
+    "Affiancale": _FIANCO + "Button that puts them side by side on the screen: «Put side by side». Short.",
     "Riassunto": "Menu item that opens a short summary of a chat: the noun «Summary».",
     "Se Windows mostra «PC protetto», tocca «Ulteriori informazioni» e poi «Esegui comunque»: succede con le app nuove che non sono ancora nello Store.": _WINDOWS,
     "Apri «Jack.exe» dai Download. Se Windows mostra «PC protetto», tocca «Ulteriori informazioni» › «Esegui comunque».": _WINDOWS,

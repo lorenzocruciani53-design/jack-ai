@@ -1,0 +1,28 @@
+/* «Te le metto una accanto all'altra?» (fianco.js): solo sul computer, in alto a destra, lontano da dove si legge e si scrive. */
+.fianco {
+  position: fixed; top: 64px; inset-inline-end: 20px; z-index: 84; display: flex; flex-direction: column; gap: 14px; width: 328px; padding: 14px;
+  border: 1px solid var(--bordo); border-radius: 20px; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande);
+  animation: fianco-entra 0.32s cubic-bezier(0.2, 0.8, 0.3, 1); transition: opacity 0.18s, transform 0.18s;
+}
+.fianco.via { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+@keyframes fianco-entra { from { opacity: 0; transform: translateY(-12px) scale(0.98); } }
+.fianco-disegno { display: flex; gap: 6px; height: 104px; padding: 8px; border-radius: 13px; background: var(--bg-tenue); overflow: hidden; }
+.fianco-pagina { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid var(--bordo); border-radius: 8px; background: var(--bg); }
+.fianco-pagina b { display: block; margin-bottom: 11px; overflow: hidden; font-size: 0.74em; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fianco-pagina i { display: block; height: 5px; margin-top: 7px; border-radius: 9px; background: var(--traccia); }
+.fianco-pagina i:nth-of-type(1) { width: 52%; margin-inline-start: auto; background: var(--accento-tenue); }
+.fianco-pagina i:nth-of-type(3) { width: 68%; }
+/* La seconda chat arriva e si mette al suo posto: si capisce senza leggere. */
+.fianco-pagina + .fianco-pagina { animation: fianco-arriva 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.28s backwards; }
+.fianco-pagina:nth-child(3) { animation-delay: 0.42s; }
+@keyframes fianco-arriva { from { opacity: 0; transform: translateX(70%); } }
+[dir="rtl"] .fianco-pagina + .fianco-pagina { animation-name: fianco-arriva-rtl; }
+@keyframes fianco-arriva-rtl { from { opacity: 0; transform: translateX(-70%); } }
+.fianco-testi { display: flex; flex-direction: column; gap: 4px; padding: 0 4px; }
+.fianco-testi strong { text-wrap: balance; font-size: 0.95em; font-weight: 600; line-height: 1.35; }
+.fianco-testi > span { color: var(--muto); font-size: 0.87em; line-height: 1.45; }
+.fianco-azioni { display: flex; gap: 8px; margin-top: 10px; }
+.fianco-azioni .rs-btn { flex: 1; min-width: 0; }
+html[data-animazioni="off"] :is(.fianco, .fianco-pagina) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .fianco, .fianco-pagina { animation: none !important; transition: none; } }
+@media (max-width: 760px) { .fianco { display: none; } }
