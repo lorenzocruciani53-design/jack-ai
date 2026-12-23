@@ -888,6 +888,7 @@ async def _avvia_ciclo_promemoria() -> None:
     gc.collect()
     controllo_avvio.stampa()  # nei log: le impostazioni che mancano sul server pubblico
     asyncio.create_task(asyncio.to_thread(tentativi.carica))  # tentativi sbagliati di prima del riavvio
+    asyncio.create_task(asyncio.to_thread(ai_router.manuale.prepara))  # i fatti controllati: la prima domanda li trova gia' letti
     if trasloco.attivo():  # server vecchio: i lavori a orario li fa il nuovo (due server li farebbero due volte)
         print(f"[trasloco] server vecchio: le pagine vanno a {trasloco.NUOVO}", file=sys.stderr)
         return

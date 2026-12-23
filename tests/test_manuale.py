@@ -62,6 +62,12 @@ with tempfile.TemporaryDirectory() as cartella:
     da = time.perf_counter()
     m.nota(lungo)
     ok(time.perf_counter() - da < 0.25, "un testo lunghissimo non lo rallenta")
+    # All'avvio il manuale si legge in un thread: chi scrive intanto non aspetta.
+    m._indice, m._in_lettura = None, True
+    ok(m.scelte("come tolgo le macchie bianche dal rubinetto?") == ([], []) and m._indice is None, "mentre si legge, la domanda va avanti senza")
+    m._in_lettura = False
+    m.prepara()
+    ok(m._indice is not None and not m._in_lettura and m.nota("come tolgo il calcare dal rubinetto?") != "", "poi c'e'")
     m._indice = vero
 
 # --- Le voci vere sono scritte bene, e si trovano in fretta.

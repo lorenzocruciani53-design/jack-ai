@@ -24,6 +24,7 @@ import unicodedata
 from array import array
 from collections import Counter
 from datetime import date
+from functools import lru_cache
 from operator import mul
 from pathlib import Path
 
@@ -49,6 +50,7 @@ IN_FORSE = 5
 AL_MASSIMO = 60     # oltre queste parole e' un testo incollato, non una domanda: si guarda solo l'inizio e la fine
 
 _PAROLA = re.compile(r"[a-z]+|\d+(?:[.,]\d+)?")
+_ACCENTI = re.compile(r"[\u0300-\u036f]+")
 # Parole che dicono come si chiede, non che cosa.
 _VUOTE = frozenset("""
 a ad al allo alla ai agli alle anche ancora adesso allora appena avere aver ho hai ha abbiamo avete hanno avevo aveva avevano avuto bene be beh boh c ce che
@@ -68,21 +70,23 @@ _FINALI = re.compile(r"(?:(?:ar|er|ir)(?:si|mi|ti|ci|vi|lo|la|li|le|ne|gli|melo|
 # «e se è di marmo?», «ma quello vecchio?»: si capisce solo con la domanda di prima.
 _CONTINUA = re.compile(r"^\W*(?:e|ed|ma|per[oò]|se|anche|pure|quindi|allora|invece|oppure|o|mentre)\b", re.I)
 _indice: "_Indice | None" = None
+_in_lettura = False
 
 
 def _senza_accenti(testo: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFD", testo.lower()) if not unicodedata.combining(c))
+    return _ACCENTI.sub("", unicodedata.normalize("NFD", testo.lower()))
 
 
+@lru_cache(maxsize=16384)  # leggere quindici capitoli vuol dire passare di qui centomila volte, quasi sempre con le stesse parole
 def radice(parola: str) -> str:
     """«macchie», «macchiato», «macchia» -> la stessa cosa. Semplice apposta: basta che sia la stessa per la domanda e per le voci."""
     if len(parola) <= 3 or parola[0].isdigit():
-        return parola
+        return sys.intern(parola)
     corta = _FINALI.sub("", parola)
     corta = corta if len(corta) >= 3 else parola
     senza = re.sub(r"[aeiou]{1,2}$", "", corta) or corta
     senza = senza[:-1] if len(senza) > 3 and senza[-1] == "h" else senza  # banche, larghe
-    return (senza if len(senza) >= 2 else corta)[:9]
+    return sys.intern((senza if len(senza) >= 2 else corta)[:9])
 
 
 def parole(testo: str) -> list[str]:
@@ -161,6 +165,17 @@ def _carica() -> _Indice:
     if _indice is None:
         _indice = _Indice()
     return _indice
+
+
+def prepara() -> None:
+    """All'avvio, in un thread: sul server leggere tutti i capitoli puo' prendere qualche secondo. Chi scrive intanto riceve la risposta senza
+    manuale, invece di aspettare."""
+    global _in_lettura
+    _in_lettura = True
+    try:
+        _carica()
+    finally:
+        _in_lettura = False
 
 
 def _da_guardare(domanda: str) -> list[str]:
@@ -250,7 +265,7 @@ def _continua(domanda: str, prima: str) -> bool:
 
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
     """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: una o niente."""
-    if not isinstance(domanda, str) or not domanda.strip():
+    if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None:
         return [], []
     prima = next((m["content"] for m in reversed(history or ()) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
     pesate = _pesa(domanda, prima)
