@@ -3,39 +3,8 @@ name: Build app Linux Jack
 # Jack-Linux.AppImage: la stessa app di Windows (desktop/jack_windows.py) in un file solo che gira su ogni Linux da scrivania
 # (Ubuntu, Mint, Debian, Fedora, Arch, openSUSE...), per i PC e per quelli con processore ARM (Raspberry Pi). Si apre senza installare
 # niente, si mette da sola nel menu dei programmi e si aggiorna da sola. Dentro ci sono Python, Qt (la finestra) e i pezzi di app/.
+# Per ora si costruisce solo a mano: parte da solo a ogni cambio (come build-windows.yml) quando la pagina /scarica offrira' Jack per Linux.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "desktop/**"
-      - "app/agente_pc.py"
-      - "app/pc_strumenti.py"
-      - "app/insieme.py"
-      - "app/pc_schermo.py"
-      - "app/cornice.py"
-      - "app/mano.py"
-      - "app/elementi.py"
-      - "app/turno_schermo.py"
-      - "app/riscontro.py"
-      - "app/posto.py"
-      - "app/pc_browser.py"
-      - "app/pc_pagina.py"
-      - "app/tastiera.py"
-      - "app/menu.py"
-      - "app/ricordo.py"
-      - "app/foto.py"
-      - "app/strato.py"
-      - "app/sistema.py"
-      - "app/dove_app.py"
-      - "app/pc_chiudi.py"
-      - "app/mac.py"
-      - "app/linux*.py"
-      - "app/permessi_code.py"
-      - "app/disegno.py"
-      - "app/pc_guardami.py"
-      - "app/pc_rete.py"
-      - "static/icons/app/atomo-512.png"
-      - ".github/workflows/build-linux.yml"
   workflow_dispatch: {}
 
 permissions:
