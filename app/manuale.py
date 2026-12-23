@@ -45,9 +45,13 @@ FORSE = 0.62
 DA_SOLA = 0.73      # se nessuno puo' decidere: 270 giuste, 5 sbagliate
 ACCANTO = 0.05      # un'altra voce si aggiunge solo se somiglia quasi quanto la prima
 UNA_SOLA = 0.7      # una parola sola in comune su tante dice poco: «vado a dormire che sono cotto» non e' «Dove non usare l'aceto» (marmo cotto)
+COMUNE = 0.4        # quanto prova una parola di tutti i giorni («casa», «ore», «prendere») in confronto a una che dice di cosa si parla («caldaia»)
+PROVE = 2.0         # con meno di due parole che dicono di cosa si parla i punti scendono: «che ore sono» prendeva la voce degli straordinari
+TROPPE_VOCI = 8     # una parola sola che sta in piu' voci di cosi' («whatsapp», «affitto») non dice quale: come una di tutti i giorni («ho sonno»)
 DA_CONTARE = 80     # le voci con piu' parole della domanda: solo di queste si fanno i punti...
 DA_PESARE = 30      # ...e solo delle prime si confronta il significato: piu' capitoli non vogliono dire piu' attesa
 IN_FORSE = 5
+IN_FORSE_PAROLE = 8   # senza il significato quella giusta puo' stare un po' piu' giu'
 AL_MASSIMO = 60     # oltre queste parole e' un testo incollato, non una domanda: si guarda solo l'inizio e la fine
 
 _PAROLA = re.compile(r"[a-z]+|\d+(?:[.,]\d+)?")
@@ -64,13 +68,72 @@ qualcuno quando quanta quante quanti quanto quasi quella quelle quelli quello qu
 secondo sempre senza serve servono si sì solo sopra sotto sta su sua sue sul sullo sulla sui sugli sulle suo suoi suppongo te ti tipo tra troppo tu tua
 tue tuo tuoi tutta tutte tutti tutto un una uno va vai vado vanno vero verso vi voglio vorrei vuole vuoi voi x cmq nn xke ke vabbe scusa aiuto jack ecco
 insomma magari comunque quindi cioe praticamente tanto tanta tanti tante stesso stessa altro altra altri altre buongiorno buonasera salve favore piacere
-giusto normale conviene bisogna possibile spiegami spiega spiegare consigli consiglio consigliami aiutami succede successo capita modo tempo cominciare
+giusto normale conviene bisogna possibile new spiegami spiega spiegare consigli consiglio consigliami aiutami succede successo capita modo tempo cominciare
 domani dopodomani ieri stasera stamattina stanotte periodo mille ah eh oh uh mah ok okay
+caso casi capisco capisci capisce capire capito entro fino potere potuto poteva potevo potrò potrà potro potra potranno volere voluto vogliono vogliamo fosse fossero sarà sara sarò saro
+sarebbe sarei avrò avro avrà avra avrei avrebbe farlo farla farli farle averlo averla esserci tramite presso proprie propri propria ognuno
 """.split())
+# Parole di tutti i giorni: dicono poco di cosa si parla. Due insieme valgono quasi una parola precisa («lavorare in nero»), una da sola niente.
+_COMUNI_SCRITTE = """
+andare venire arrivare partire tornare uscire entrare restare rimanere mettere togliere prendere preso lasciare portare dare dato trovare cercare vedere visto guardare sentire ascoltare parlare chiedere
+chiesto rispondere risposto chiamare scrivere scritto leggere letto mandare inviare ricevere pensare credere sperare sembrare ricordare dimenticare imparare usare provare prova iniziare continuare
+finire smettere aspettare aprire aperto chiudere chiuso comprare vendere pagare costare spendere speso regalare perdere perso vincere vinto cambiare scegliere scelto decidere deciso aiutare funzionare sbagliare
+controllare rompere rotto cadere correre camminare dormire svegliare sveglia mangiare bere cucinare lavare pulire giocare vivere morire morto nascere nato crescere amare piacere piaciuto odiare conoscere
+incontrare seguire succedere passare salire scendere girare tenere alzare spostare preparare organizzare ripetere spegnere accendere toccare tagliare riuscire bastare mancare preferire permettere mostrare
+contare creare disegnare calcolare arrabbiare preoccupare cantare ballare viaggiare studiare lavorare insegnare spedire copiare correggere tradurre riassumere spero penso credo sembra manca basta tocca rimane viene
+casa giorno giornata ora ore minuto settimana mese anno volta mattina pomeriggio sera serata notte momento persona gente uomo donna ragazzo ragazza bambino figlio figlia padre madre mamma papà genitore
+fratello sorella nonno nonna zio zia amico amica marito moglie famiglia parente capo collega vicino lavoro scuola classe ufficio negozio strada città paese posto mondo vita storia problema parola nome cognome
+numero foto film serie libro musica canzone telefono telefonino macchina auto moto soldi euro prezzo acqua cibo pane cane gatto animale testa testo mano mani piede piedi occhio occhi corpo cuore faccia pancia
+letto porta finestra tavolo sedia camera stanza cucina bagno giardino sole pioggia piove vento neve mare montagna spiaggia festa regalo gioco partita squadra idea messaggio mail email lettera lista elenco
+esempio risposta domanda punto parte fine inizio colore misura pezzo metà lato fila gruppo coppia dottore signora signore ragione motivo fatto senso sogno voglia paura rabbia sonno fame sete noia risultato
+notizia bello brutto buono cattivo grande piccolo nuovo vecchio giovane lungo corto alto basso largo stretto caldo freddo veloce lento facile difficile importante vero falso sicuro certo uguale diverso
+semplice strano stanco triste felice arrabbiato preoccupato libero pieno vuoto pronto primo prima seconda terzo ultimo unico bianco nero rosso verde giallo blu male mal presto tardi subito spesso insieme
+lontano dentro fuori davanti dietro gratis meglio peggio avanti indietro attorno intorno circa quasi assolutamente veramente purtroppo finalmente opzione opinione mezzo mezza
+"""
+# A tagliarle diventano uguali e non c'entrano niente: «testa», «testo» e «testamento», «ferie» e «ferite», «salute» e «sale».
+_DIVERSE = {p: chi for riga in """
+testament=testamento testamenti; testa=testa teste; testo=testo testi; letto=letto letti; letter=lettera lettere; lettier=lettiera; legge=legge leggi; leggero=leggero leggera leggeri; pasta=pasta;
+pasto=pasto pasti; mutuo=mutuo mutui; marito=marito mariti; milano=milano; libia=libia; mora=mora; parete=parete pareti; presenz=presenza presenze; presa=presa prese; salute=salute; sale=sale sali;
+salir=salire salita; sanita=sanità sanita; scala=scala scale; sedia=sedia sedie; tasso=tasso tassi; torta=torta torte; visita=visita visite; vite=vite viti; calcare=calcare; calcio=calcio;
+cantier=cantiere cantieri; cerchio=cerchio cerchi; copert=coperto coperta coperti coperte; corsa=corsa corse; colpo=colpo colpi; colla=colla colle; collo=collo colli; colazion=colazione;
+credit=credito crediti; data=data date; dati=dati; ester=estero estera esteri; estate=estate; estern=esterno esterna esterni esterne; ferie=ferie; ferit=ferita ferite ferito feriti; file=file;
+foglio=foglio fogli; formazion=formazione; fornero=fornero; gelato=gelato gelati; granit=granito; influenz=influenza; intero=intero intera interi intere; intern=interno interna interni interne;
+invit=invito inviti; linea=linea linee; malatt=malato malata malati malate; marcio=marcio marcia marce; mercat=mercato mercati; metano=metano; neonat=neonato neonata neonati; porta=porta porte;
+porto=porto; posto=posto posti; potenz=potenza; premio=premio premi; presto=presto; prestazion=prestazione prestazioni; quartier=quartiere quartieri; rifiut=rifiuto rifiuti rifiuta rifiutare
+rifiutato; residuo=residuo residui residua residue; ricevut=ricevuta ricevute; contare=conta contano contare contando; parto=parto parti; partita=partita partite; valut=valuta valute; pavia=pavia;
+3=tre; 4=quattro; 5=cinque; 6=sei; 7=sette; 8=otto; 9=nove; 10=dieci; 12=dodici; 15=quindici; 20=venti; 30=trenta; 40=quaranta; 50=cinquanta; 60=sessanta; 100=cento
+""".replace("\n", " ").split(";") for chi, elenco in [riga.strip().split("=")] for p in elenco.split()}
 _FINALI = re.compile(r"(?:(?:ar|er|ir)(?:si|mi|ti|ci|vi|lo|la|li|le|ne|gli|melo|mela|telo|tela|selo|sela)?|(?:ar|er|ir)e|(?:at|ut|it)[oaie]|[aei]ndo|iamo|ate|ete|ite|ano|ono|"
                      r"av[oaie]|av?ano|ev[oaie]|er[oòaà]|isc[oaie]|iscono|issim[oaie]|enz[ae]|azion[ei]|ament[oi]|iment[oi])$")
 # «e se è di marmo?», «ma quello vecchio?»: si capisce solo con la domanda di prima.
 _CONTINUA = re.compile(r"^\W*(?:e|ed|ma|per[oò]|se|anche|pure|quindi|allora|invece|oppure|o|mentre)\b", re.I)
+# «Apri whatsapp», «mi leggi le mail?», «ricordami di pagare il bollo»: vuole che Jack lo faccia, e un fatto del manuale accanto lo distrae soltanto.
+# Solo l'ordine («blocca lo schermo», «puoi bloccare lo schermo?»): «bloccare un numero su whatsapp» e «mi chiama un call center» sono domande.
+_ORDINI = ("apri riapri chiudi avvia riavvia lancia spegni accendi installa disinstalla ricorda sveglia avvisa avverti segna appunta aggiungi chiama telefona",
+           "leggi manda invia inoltra elimina cancella svuota copia incolla sposta rinomina stampa scarica aggiorna salva collega scollega connetti pulisci blocca sblocca alza abbassa "
+           "attiva disattiva metti togli mostra crea cerca")
+_COSE_DEL_PC = (r"(?:e-?mail|mail|posta|messagg\w+|sms|chat|whatsapp|vocal\w+|notific\w+|file|foto|video|pdf|cartell\w+|document\w+|allegat\w+|pagin\w+|cestino|scherm\w+|desktop|"
+                r"pc|computer|telefono|disco|cronologia|cache|app|applicazion\w+|programma|gioco|windows|stampante|cuffie|contatt\w+|event\w+|appuntament\w+|calendario|agenda|"
+                r"promemoria|svegli[ae]|timer|not[ae]|wi-?fi|bluetooth|volume|audio|luminosita|microfono|webcam|hotspot|modalita|luc[ei]|riscaldamento|termosifon\w+|tv|tele|"
+                r"musica|canzon\w+|brano|playlist|posizione)\b")
+
+
+def _ordini(verbi: str, dopo: str) -> str:
+    v = verbi.split()
+    a_chi = r"(?:mi|ti|ci|gli|le|lo|la|li|melo|mela|glielo|gliela)?\b"
+    return (rf"(?:(?:{'|'.join(v)}){a_chi}|(?:mi|me l[oa]|ce l[oa])\W+(?:{'|'.join(x[:-1] for x in v)})(?:h?i)?\b|"
+            rf"(?:puoi|potresti|riesci a)\W+(?:{'|'.join(x[:-1] for x in v)})[aei]r(?:e|{a_chi})){dopo}")
+
+
+_COMANDO = re.compile(
+    r"^\W*(?:(?:ok|okay|ehi|hey|senti|ciao|jack|allora|adesso|ora|dai|poi|e|per favore|per piacere)\W+)*(?:"
+    + _ordini(_ORDINI[0], r"(?! (?:sempre|ogni|spesso|un numero|(?:una |la |un |il )?(?:partita iva|conto|pratica)|(?:il |i |un'|l'|un )?(?:1|soccors|ambulanz|carabinier|polizia|pediatr)))") + "|"
+    + _ordini(_ORDINI[1], r"(?! d(?:i|el\w*)\b)\W+(?:\w+\W+){0,3}?" + _COSE_DEL_PC) + "|"
+    r"(?:mi )?fa(?:i|mmi)\W+(?:un[oa]? |lo )?(?:screen\w*|schermat\w+|vedere (?:lo schermo|il desktop|la schermata))|(?:guarda|vedi) (?:lo schermo|il desktop)|"
+    r"(?:mi )?met(?:ti|timi) (?:in pausa|un po' di)\b|(?:vai|entra) (?:su|sul|sulla|sull'|in|nel|nella)\b)", re.I)
+# ...ma non se intanto chiede qualcosa, o vuole un testo dove quei fatti servono («manda una mail al padrone di casa per disdire l'affitto»).
+_NON_SOLO_FARE = re.compile(r"\b(?:come|perche|quant[oaie]|quando|quale|quali|conviene|devo|dovrei|posso|serve|servono|problema|non (?!lett)|disd\w+|reclam\w+|contest\w+|diffid\w+|"
+                            r"reced\w+|recess\w+|rimbors\w+|dimission\w+|sollecit\w+|ricors\w+|licenzi\w+)", re.I)
 _indice: "_Indice | None" = None
 _in_lettura = False
 
@@ -82,6 +145,8 @@ def _senza_accenti(testo: str) -> str:
 @lru_cache(maxsize=16384)  # leggere quindici capitoli vuol dire passare di qui centomila volte, quasi sempre con le stesse parole
 def radice(parola: str) -> str:
     """«macchie», «macchiato», «macchia» -> la stessa cosa. Semplice apposta: basta che sia la stessa per la domanda e per le voci."""
+    if parola in _DIVERSE:
+        return sys.intern(_DIVERSE[parola])
     if len(parola) <= 3 or parola[0].isdigit():
         return sys.intern(parola)
     corta = _FINALI.sub("", parola)
@@ -91,8 +156,24 @@ def radice(parola: str) -> str:
     return sys.intern((senza if len(senza) >= 2 else corta)[:9])
 
 
+def e_un_comando(domanda: str) -> bool:
+    """Chiede solo di fare qualcosa col PC, col telefono o con l'agenda."""
+    piatta = _senza_accenti(domanda).replace("’", "'")
+    return len(piatta.split()) <= 14 and _COMANDO.match(piatta) is not None and not _NON_SOLO_FARE.search(piatta)
+
+
 def parole(testo: str) -> list[str]:
     return [radice(p) for p in _PAROLA.findall(_senza_accenti(testo)) if p not in _VUOTE and (len(p) > 1 or p.isdigit())]
+
+
+_COMUNI = frozenset(map(radice, _senza_accenti(_COMUNI_SCRITTE).split()))
+
+
+def _prova(p: str, nelle_chiavi: bool) -> float:
+    """Quanto una parola trovata dice che si parla proprio di questa voce. Un numero quasi niente, ma 730 e 104 sono nomi."""
+    if p[0].isdigit():
+        return 1.0 if len(p) >= 3 and p.isdigit() and not p.endswith(("00", "50")) and not p.startswith(("19", "20")) else 0.25
+    return (COMUNE if p in _COMUNI else 1.0) * (1.0 if nelle_chiavi else 0.5)
 
 
 # Un file .significati: per ogni voce la sua impronta (nome e modi di chiederla), la lunghezza del vettore e i suoi 1024 numeri fra -127 e 127.
@@ -194,12 +275,18 @@ def _punti(ind: _Indice, n: int, chieste: dict[str, float], somma: float) -> flo
     """Da 0 a 1: quanta parte della domanda (le parole rare contano di piu') sta nella voce, e quanto somiglia a uno dei modi di chiederla."""
     tutte, testi = ind.tutte[n], ind.testi[n]
     nella_voce = sum(peso * (1.0 if p in tutte else 0.35 if p in testi else 0.0) for p, peso in chieste.items())
-    quanto = UNA_SOLA if len(chieste) > 1 and sum(p in tutte or p in testi for p in chieste) < 2 else 1.0
+    trovate = [p for p in chieste if p in tutte or p in testi]
+    quanto = UNA_SOLA if len(chieste) > 1 and len(trovate) < 2 else 1.0
     migliore, presenti = 0.0, [(p, peso) for p, peso in chieste.items() if p in tutte]
     for chiave, sua in zip(ind.chiavi[n], ind.pesi[n]):
         comuni = sum(peso for p, peso in presenti if p in chiave)
         if comuni:
             migliore = max(migliore, comuni / (sua + 0.5 * (somma - comuni)))
+    prove = sum(_prova(p, p in tutte) for p in trovate)
+    if prove < PROVE and (len(presenti) < 2 or migliore < 0.75):  # chi l'ha detto quasi con le stesse parole non deve provare altro
+        quanto = min(quanto, 0.4 + 0.5 * prove / PROVE)
+    if len(trovate) == 1 and (trovate[0] in _COMUNI or len(ind.dove.get(trovate[0], ())) > TROPPE_VOCI):
+        quanto = min(quanto, 0.4)
     return quanto * (0.5 * nella_voce / somma + 0.5 * min(1.0, migliore))
 
 
@@ -292,7 +379,7 @@ def _solo_parole(punti: float) -> float:
 
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
     """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: una o niente."""
-    if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None:
+    if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None or e_un_comando(domanda):
         return [], []
     prima = next((m["content"] for m in reversed(history or ()) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
     pesate = _pesa(domanda, prima)
@@ -310,7 +397,7 @@ def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False
         forse = [(p, v) for p, _, v in _voci(pesate[:IN_FORSE]) if p >= FORSE]
     else:
         sicure = [t for t in parole_e_basta if t[0] >= SICURE_PAROLE]
-        forse = [(_solo_parole(p), v) for p, _, v in _voci(pesate[:IN_FORSE]) if p >= FORSE_PAROLE]
+        forse = [(_solo_parole(p), v) for p, _, v in _voci(pesate[:IN_FORSE_PAROLE]) if p >= FORSE_PAROLE]
     return ([v for _, _, v in sicure], []) if sicure else ([], forse)
 
 

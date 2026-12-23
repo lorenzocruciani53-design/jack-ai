@@ -105,7 +105,7 @@ from .ricevute import (  # noqa: F401
     _L_HAI_FATTO_ADESSO, _MAIL_NON_RICONTROLLATA, _MANDATO_ADESSO, _MARCHI, _MAX_RICEVUTE, _MODELLI,
     _MODELLI_NOMINATI, _PROMESSA_A_VOCE, _REGISTRO_CODA, _REGISTRO_TESTA, _VoceFiltrata, _fatto_solo_adesso,
     _filtro_voce, _identita_vera, _ora_scelta_da_jack, _registro_azioni, _si_vede, _fatto_ma_interrotto,
-    azioni_per_registro, correggi_identita, ricevute_della_risposta,
+    azioni_per_registro, correggi_identita, ricevute_della_risposta, si_presenta_a_vuoto,
 )
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -1433,28 +1433,36 @@ async def _chiama_gemello_nvidia(provider, messages: list[dict], model: str, too
     payload.update(scelta_ai.parametri("nvidia_nim", gemello, _PENSIERO.get()))
     headers = {"Authorization": f"Bearer {provider.chiave()}", **provider.intestazioni_extra()}
     url = f"{provider.base_url}/chat/completions"
-    inizio = time.monotonic()
-    try:
-        if _EVENTI.get():
-            risultato = await _chiama_openrouter_stream(payload, headers, url=url)
-            registro_ai.segna("nvidia_nim", gemello, inizio)
-            return risultato
-        async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=10)) as client:
-            r = await client.post(url, json=payload, headers=headers)
-        if r.status_code >= 400:
-            quote_ai.da_errore("nvidia_nim", gemello, r.status_code, r.text, getattr(r, "headers", None), quote_ai.dimensione(messages, tools))
-            raise _errore_http(r.status_code, r.text)
-        quote_ai.da_risposta("nvidia_nim", gemello, getattr(r, "headers", None))
-        dati = r.json()
-        registro_ai.segna("nvidia_nim", gemello, inizio, uso=dati.get("usage") if isinstance(dati, dict) else None)
-        return _ripulita(dati, messages, tools)
-    except AIRouterError as exc:
-        registro_ai.segna("nvidia_nim", gemello, inizio, exc)
-        if exc.puo_cambiare_modello or exc.puo_cambiare_servizio:
-            _RIPOSA[("nvidia_nim", gemello)] = time.monotonic() + RIPOSO_MODELLO
-        _evento("reset")
-        return None
+    for ultima in (False, True):
+        inizio = time.monotonic()
+        try:
+            if _EVENTI.get():
+                risultato = await _chiama_openrouter_stream(payload, headers, url=url)
+                registro_ai.segna("nvidia_nim", gemello, inizio)
+                return risultato
+            async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=10)) as client:
+                r = await client.post(url, json=payload, headers=headers)
+            if r.status_code >= 400:
+                quote_ai.da_errore("nvidia_nim", gemello, r.status_code, r.text, getattr(r, "headers", None), quote_ai.dimensione(messages, tools))
+                raise _errore_http(r.status_code, r.text)
+            quote_ai.da_risposta("nvidia_nim", gemello, getattr(r, "headers", None))
+            dati = r.json()
+            registro_ai.segna("nvidia_nim", gemello, inizio, uso=dati.get("usage") if isinstance(dati, dict) else None)
+            return _ripulita(dati, messages, tools)
+        except AIRouterError as exc:
+            registro_ai.segna("nvidia_nim", gemello, inizio, exc)
+            _evento("reset")
+            torna = quote_ai.torna_tra("nvidia_nim", gemello)
+            if torna is None and (exc.puo_cambiare_modello or exc.puo_cambiare_servizio):
+                _RIPOSA[("nvidia_nim", gemello)] = time.monotonic() + RIPOSO_MODELLO
+            if ultima or torna is None or torna > quote_ai.RIPOSI_PASSEGGERI[0]:
+                return None
+        await asyncio.sleep(SUBITO_DI_NUOVO)
+    return None
+
+
 RIPOSO_MODELLO = 90
+SUBITO_DI_NUOVO = 0.8   # secondi: a chi dice «troppe richieste» o «non disponibile» per un attimo si richiede una volta (quote_ai.RIPOSI_PASSEGGERI)
 
 
 # Claude (a pagamento, facoltativo): il «cervello forte», vedi provider_claude.py e chat_completion.
@@ -1616,6 +1624,12 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
             except TempoScaduto:
                 raise
             except AIRouterError:
+                torna = quote_ai.torna_tra(scelta[0], _GEMELLI_NVIDIA.get(scelta[1], scelta[1]) if scelta[0] == "nvidia_nim" else scelta[1])
+                if torna is not None and torna <= ASPETTA_LA_BRAVA / 2:  # ha rifiutato per un attimo: ha gia' letto tutto, conviene aspettare lei
+                    _altro_tentativo()
+                    await asyncio.sleep(torna + 0.05)
+                    with contextlib.suppress(AIRouterError):
+                        return await _chiama_libero(messages, model, tools, solo=scelta)
                 print(f"[ai] {scelta[1]} ({scelta[0]}) non risponde piu': cambio modello a meta' richiesta",
                       file=sys.stderr)
                 _altro_tentativo()
@@ -1639,20 +1653,44 @@ def _su_openrouter(modello: str) -> str:
             or next((m for m in tutti if _nome_base(m) == base), ""))
 
 
+def _la_scaletta(messages: list[dict], model: str) -> list | None:
+    """Le AI per questa richiesta, dalla piu' brava. None: per questa non si sceglie (di servizio, a voce veloce)."""
+    scelta = _SCELTA.get()
+    if model == MODELLO_VISIONE:
+        return scelta_ai.scaletta(scelta_ai.SCHERMO if _DI_SERVIZIO.get() else scelta_ai.FOTO, riservati=_dati_riservati(messages))
+    if scelta is None or _DI_SERVIZIO.get() or _SOLO_VELOCE.get():
+        return None
+    salito = model == MODELLO_FORTE and scelta.modello == MODELLO_GENERICO  # durante la richiesta si e' passati al forte
+    # Oltre i primi messaggi del giorno di Gratis (solo_riserve) la piu' brava va in fondo: resta a chi ne ha usati pochi.
+    return scelta_ai.scaletta(scelta.campo, a_fondo=scelta.a_fondo or salito, pensiero_minimo=scelta.pensiero_minimo,
+                              riservati=_dati_riservati(messages),
+                              evita=scelta.evita or (scelta_ai.PRIMA_DI_TUTTE if _RISERVE_PER_SOGLIA.get() else ""))
+
+
+# Secondi in tutto. Nel confronto del 24/12/2026 l'AI che chiude la catena ne sbagliava piu' di meta', quelle della scaletta una su cinque.
+ASPETTA_LA_BRAVA = 14
+
+
+async def _aspetta_la_brava(messages: list[dict], model: str, tools: list[dict] | None, evita: str = "") -> dict | None:
+    """Nessuna della scaletta ha risposto, ma una ha rifiutato solo per un attimo: la si aspetta, invece di passare alle ultime della catena."""
+    fine = time.monotonic() + ASPETTA_LA_BRAVA
+    while passi := _la_scaletta(messages, model):
+        torna = [t for p in passi if _nome_base(p.modello) != evita and (t := quote_ai.torna_tra(p.servizio, p.modello)) is not None]
+        if _DI_SERVIZIO.get() or not torna or time.monotonic() + min(torna) > fine:
+            return None
+        _altro_tentativo()
+        await asyncio.sleep(min(torna) + 0.05)
+        if (risposta := await _prima_fila(messages, model, tools, evita)) is not None:
+            return risposta
+    return None
+
+
 async def _prima_fila(messages: list[dict], model: str, tools: list[dict] | None, evita: str = "") -> dict | None:
     """Le AI migliori per il campo di questa richiesta, in ordine (scelta_ai.scaletta). Una piena, lenta o che risponde
     vuoto lascia subito il posto alla prossima. None: nessuna ha risposto, si va avanti con la catena di sempre."""
-    scelta = _SCELTA.get()
-    if model == MODELLO_VISIONE:
-        passi = scelta_ai.scaletta(scelta_ai.SCHERMO if _DI_SERVIZIO.get() else scelta_ai.FOTO, riservati=_dati_riservati(messages))
-    elif scelta is None or _DI_SERVIZIO.get() or _SOLO_VELOCE.get():
+    passi = _la_scaletta(messages, model)
+    if passi is None:
         return None
-    else:
-        salito = model == MODELLO_FORTE and scelta.modello == MODELLO_GENERICO  # durante la richiesta si e' passati al forte
-        # Oltre i primi messaggi del giorno di Gratis (solo_riserve) la piu' brava va in fondo: resta a chi ne ha usati pochi.
-        passi = scelta_ai.scaletta(scelta.campo, a_fondo=scelta.a_fondo or salito, pensiero_minimo=scelta.pensiero_minimo,
-                                   riservati=_dati_riservati(messages),
-                                   evita=scelta.evita or (scelta_ai.PRIMA_DI_TUTTE if _RISERVE_PER_SOGLIA.get() else ""))
     servizi = {p.id: p for p in _servizi_di_riserva()}
     leggera = None
     passi = sorted(passi, key=lambda p: _LENTE.get((p.servizio, p.modello), 0) > time.monotonic())  # chi e' lento adesso, dopo
@@ -1818,8 +1856,6 @@ async def _prova_passo(passo, provider, messages: list[dict], tools: list[dict] 
         registro_ai.segna(passo.servizio, passo.modello, inizio, f"errore {exc.response.status_code}")
         quote_ai.da_errore(passo.servizio, passo.modello, exc.response.status_code, exc.response.text, exc.response.headers,
                            quote_ai.dimensione(messages, tools))
-        if exc.response.status_code == 429:
-            _RIPOSA[(passo.servizio, passo.modello)] = time.monotonic() + RIPOSO_MODELLO
         risultato = None
     except AIRouterError as exc:
         if passo.servizio == "openrouter":  # gia' nel registro (_chiama_openrouter)
@@ -1876,7 +1912,7 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
         # Claude non c'e': dove doveva pensare lui, pensa il modello gratuito piu' bravo.
         model = MODELLO_GENERICO if _PENSIERO.get() == "spento" else MODELLO_FORTE
     if not solo:
-        risposta = await _prima_fila(messages, model, tools, evita)
+        risposta = await _prima_fila(messages, model, tools, evita) or await _aspetta_la_brava(messages, model, tools, evita)
         if risposta is not None:
             return risposta
     # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
@@ -1982,8 +2018,6 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
                     pieni.add(scelto)  # riprovarlo senza strumenti sarebbe un altro tentativo perso
                 if exc.response.status_code in (413, 429):
                     pieni.add(scelto)
-                if exc.response.status_code == 429:
-                    _RIPOSA[(provider.id, scelto)] = time.monotonic() + RIPOSO_MODELLO
                 if exc.response.status_code in (400, 404) and not con_strumenti:
                     pieni.add(scelto)  # modello sparito o che non va: inutile riprovarlo in questo giro
                 continue
@@ -2399,19 +2433,27 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
     """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in `tempo`.
     riservati: solo chi non addestra coi testi."""
     servizi = {p.id: p for p in _servizi_di_riserva()}
-    passi = [p for p in scelta_ai.scaletta(scelta_ai.SMISTA, riservati=riservati) if p.servizio in servizi and _RIPOSA.get((p.servizio, p.modello), 0) <= time.monotonic()
-             and quote_ai.disponibile(p.servizio, p.modello, quote_ai.dimensione(messages))]
+    def libera(p) -> bool:
+        if p.servizio not in servizi or _RIPOSA.get((p.servizio, p.modello), 0) > time.monotonic():
+            return False
+        # Chi ha rifiutato un attimo fa si prova lo stesso: la richiesta e' piccola, e di solito risponde.
+        return quote_ai.disponibile(p.servizio, p.modello, quote_ai.dimensione(messages)) or (quote_ai.torna_tra(p.servizio, p.modello) or 99) <= quote_ai.RIPOSI_PASSEGGERI[0]
+    passi = [p for p in scelta_ai.scaletta(scelta_ai.SMISTA, riservati=riservati) if libera(p)]
 
     async def chiedi(n: int, p) -> str:
         await asyncio.sleep(_SECONDA_SVELTA * n)
-        try:
-            detto = await provider_ai.chiama(servizi[p.servizio], messages, p.modello, None, timeout=6,
-                                             extra={"max_tokens": 80, "temperature": 0, **scelta_ai.parametri(p.servizio, p.modello, "spento")})
-            return provider_ai.testo_risposta(detto).strip()
-        except httpx.HTTPStatusError as exc:
-            quote_ai.da_errore(p.servizio, p.modello, exc.response.status_code, exc.response.text, exc.response.headers, quote_ai.dimensione(messages))
-        except Exception:  # noqa: BLE001 - e' solo un aiuto: si risponde lo stesso
-            pass
+        for attesa in (SUBITO_DI_NUOVO / 2, 0):
+            try:
+                detto = await provider_ai.chiama(servizi[p.servizio], messages, p.modello, None, timeout=6,
+                                                 extra={"max_tokens": 80, "temperature": 0, **scelta_ai.parametri(p.servizio, p.modello, "spento")})
+                return provider_ai.testo_risposta(detto).strip()
+            except httpx.HTTPStatusError as exc:
+                quote_ai.da_errore(p.servizio, p.modello, exc.response.status_code, exc.response.text, exc.response.headers, quote_ai.dimensione(messages))
+                if not attesa or (quote_ai.torna_tra(p.servizio, p.modello) or 99) > quote_ai.RIPOSI_PASSEGGERI[0]:
+                    return ""
+            except Exception:  # noqa: BLE001 - e' solo un aiuto: si risponde lo stesso
+                return ""
+            await asyncio.sleep(attesa)
         return ""
 
     corsa = {asyncio.create_task(chiedi(n, p)) for n, p in enumerate(passi) if _SECONDA_SVELTA * n + 0.6 < tempo}  # chi partirebbe alla fine non parte
@@ -3123,6 +3165,22 @@ def _commento(stato: dict, msg: dict) -> None:
     if testo and not ragionamento.e_segnale(testo):
         _passo(stato, testo if len(testo) <= 220 else testo[:219] + "…")
         stato["pensiero_schermo"] = testo[:160]  # sul PC, nel pannello dei passaggi, col prossimo gesto
+
+
+# Quello che l'AI scrive prima di usare uno strumento non resta nella risposta. Una volta aveva gia' spiegato tutto, e alla fine diceva «prova subito i passaggi
+# sopra»: sopra non c'era niente (24/12/2026).
+SOPRA_NON_SI_VEDE = ("\n\n(Nota dell'app: quello che hai scritto prima di usare questo strumento l'utente non lo vede. Metti tutto nella risposta finale, senza "
+                     "rimandare a cose scritte sopra.)")
+
+
+def _sopra_non_si_vede(stato: dict) -> None:
+    messages = stato["messages"]
+    i = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("tool_calls")), -1)
+    detto = messages[i].get("content") if i >= 0 else ""
+    if stato.get("normale") and isinstance(detto, str) and len(detto.strip()) >= 200:
+        esito = next((m for m in reversed(messages[i + 1:]) if m.get("role") == "tool" and isinstance(m.get("content"), str)), None)
+        if esito and not esito["content"].endswith(SOPRA_NON_SI_VEDE):
+            esito["content"] += SOPRA_NON_SI_VEDE
 
 
 def _aggiorna_quaderno(stato: dict, problemi: list[str]) -> None:
@@ -5804,6 +5862,8 @@ def _chiudi(stato: dict, testo: str) -> dict:
     content = correggi_identita(senza_nomi_strumenti(coi_numeri))
     if isinstance(stato.get("chiesto"), str) and formato.da_correggere(stato["chiesto"]):
         content = formato.applica_correzioni(content, stato["chiesto"])
+    if not voce:
+        content = formato.senza_copiature(content)
     if stato.get("normale") and not voce:
         # «= 26,7» quando fa 26,8, «venerdì 26» quando il 26 e' sabato: li rifa' un programma (23/12/2026). A voce sono gia' stati detti.
         content = tempo.giorni_giusti(conti_giusti.arrotonda_bene(content, str(stato.get("chiesto") or "")), str(stato.get("chiesto") or ""),
@@ -5854,6 +5914,9 @@ async def _finale(stato: dict, msg: dict) -> dict:
     content = msg.get("content")
     if ragionamento.e_segnale(content):
         content = None  # il segnale interno non arriva mai all'utente
+    if content and si_presenta_a_vuoto(correggi_identita(content), stato.get("chiesto")):
+        content = None
+        _evento("reset")
     if not content:
         # Capita, raramente, che dopo uno strumento andato in errore (es. una
         # ricerca web non riuscita) il modello non produca un testo finale: un

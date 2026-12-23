@@ -9,6 +9,7 @@ from datetime import datetime
 from . import codice, voce_veloce
 from . import testo_in_chat
 from . import tempo
+from . import voce
 from .richieste_leggere import (
     _SOLO_GUARDA, _strumenti_del_quaderno,
 )
@@ -275,6 +276,27 @@ def correggi_identita(testo: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip() or _CHI_SONO
 
 
+# «Quanto dura il latte aperto?» «Sono Jack, creato da Lorenzo Cruciani e Gianluca Neroni.»: vero, ma nessuno l'aveva chiesto (24/12/2026).
+_SI_PRESENTA = re.compile(r"(?i)\W*(?:ciao\W+)?(?:io\s+)?(?:sono|mi\s+chiamo)\s+jack\b[^.!?\n]{0,80}?\bcreat\w+\s+da\s+lorenzo\s+cruciani\s+e\s+gianluca\s+neroni\W*")
+_E_SI_OFFRE = re.compile(r"(?i)\W*(?:ciao|piacere|dimmi(?:\s+pure)?|(?:in\s+(?:che\s+)?cosa|come)\s+(?:ti\s+)?posso\s+(?:aiutar(?:ti|e)|esserti\s+utile)(?:\s+oggi)?|"
+                         r"(?:che\s+)?cosa\s+posso\s+fare\s+per\s+te(?:\s+oggi)?)\W*")
+# Larga apposta: nel dubbio la frase resta.
+_CHIEDE_DI_LUI = re.compile(r"(?i)\b(?:chi|ti|te|tu|tuo|tua|tuoi|tue|sei|siete|voi|vi|nome|jack|lorenzo|cruciani|gianluca|neroni|modell\w+|robot|uman[oaie]|intelligenz\w+|bot|ai|ia|"
+                            r"chatbot|assistente|presenta\w*|ciao|salve|ehi|hey|buon\s?giorno|buona\s?sera)\b|\b(?:creat|programmat|svilupp|inventat|costruit)")
+
+
+def _senza_chiederlo(chiesto) -> bool:
+    return isinstance(chiesto, str) and len(chiesto.split()) >= 3 and not voce.lingua_certa(chiesto) and not _CHIEDE_DI_LUI.search(chiesto)
+
+
+def si_presenta_a_vuoto(testo, chiesto) -> bool:
+    """Tutta la risposta e' chi e' Jack (con o senza «come posso aiutarti?») e l'utente aveva chiesto altro: vale come nessuna risposta."""
+    if not isinstance(testo, str) or not _senza_chiederlo(chiesto):
+        return False
+    frasi = [f for f in re.split(r"(?<=[.!?…])\s+", testo.strip()) if f.strip()]
+    return any(_SI_PRESENTA.fullmatch(f) for f in frasi) and all(_SI_PRESENTA.fullmatch(f) or _E_SI_OFFRE.fullmatch(f) for f in frasi)
+
+
 # A voce veloce Jack non ha strumenti (le richieste che ne hanno bisogno vanno per la strada normale): ogni «ho mandato»,
 # «ho impostato» e' falso per forza. Una frase cosi' diventa questa, una volta sola, prima che la voce la dica.
 _FATTO_A_VOCE = "Questo però non l'ho fatto davvero: se vuoi, chiedimelo e lo faccio."
@@ -304,7 +326,12 @@ def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=froze
         if detta_la_verita:
             return ""  # «Riceverai una mail di conferma»: quello che segue viene dalla bugia
         intera = gia_detto + frase
-        if identita := _identita_vera(intera):
+        identita = _identita_vera(intera)
+        if not gia_detto.strip() and (identita == _CHI_SONO or _SI_PRESENTA.fullmatch(intera)):
+            di_adesso = stato() if callable(stato) else stato
+            if isinstance(di_adesso, dict) and _senza_chiederlo(di_adesso.get("chiesto")):
+                return ""  # se la risposta era solo questa, parla un'altra AI
+        if identita:
             # L'inizio della frase e' gia' uscito a meta' («Il mio …»): la correzione si attacca come un ripensamento
             # («Ciao, » invece regge la frase giusta: «Ciao, sono Jack»).
             vera = (("… anzi: " + identita[:1].lower() + identita[1:])

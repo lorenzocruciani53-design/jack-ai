@@ -69,5 +69,30 @@ for pagina in ("static/chat.html", "static/condiviso.html"):
     h = leggi(pagina)
     chk(f"{pagina} carica i pulsanti e poi i quiz", 0 < h.find("/static/interattivi.js") < h.find("/static/quiz.js") and "/static/quiz.css" in h)
 
+# Il modulo ricopiato invece che seguito (24/12/2026): via quelle righe, il resto della risposta non si tocca.
+from app import campi  # noqa: E402
+P = formato.senza_copiature
+for dopo_, prima_ in (
+        ("Conviene il treno.\n\nGuarda l'orario del ritorno.", "Conviene il treno.\n\nChiudi con una frase: la cosa da controllare prima di decidere.\nGuarda l'orario del ritorno."),
+        ("Conviene il treno.\n\nGuarda l'orario del ritorno.", "Conviene il treno.\n\nChiudi con una frase: guarda l'orario del ritorno."),
+        ("Paga entro venerdì.\n\nChiedi al Comune.", "Paga entro venerdì.\n\nChiudi con una frase: a chi rivolgersi, se serve qualcuno. Chiedi al Comune."),
+        ("Paga entro venerdì.", "Paga entro venerdì.\n\nChiudi con una frase: a chi rivolgersi, se serve qualcuno. Niente diagnosi; se di una legge o di una cifra non sei sicuro, dillo."),
+        ("Meglio lunedì.\n\n```scelta\n- Sì, lunedì\n- No, va bene così\n```", "Meglio lunedì.\n\n```scelta\nla domanda\n- Sì, lunedì\n- No, va bene così\n```"),
+        ("Meglio lunedì.\n\n```scelta\nTe lo segno?\n- Sì, lunedì\n- No, va bene così\n```", "Meglio lunedì.\n\n```scelta\nTe lo segno?\n- Sì, …\n- Sì, lunedì\n- una variante utile\n- No, va bene così\n```"),
+        ("Fatto.\n\n```suggerimenti\n- Fallo più corto\n- Traducilo\n```", "Fatto.\n\n**Suggerimenti:**\n```suggerimenti\n- Fallo più corto\n- Traducilo\n```"),
+        ("Il verbo è «mangia».", "Il verbo è «mangia».\n\nSuggerimenti:"), ("Il verbo è «mangia».", "Il verbo è «mangia».\n\n## Suggerimenti\n")):
+    chk(f"modulo ricopiato: {prima_[-60:]!r}", P(prima_) == dopo_, P(prima_))
+for intatta in ("La cosa da controllare prima di decidere è il meteo.", "## Suggerimenti\n- Parti presto\n- Porta l'acqua", "Suggerimenti:\n1. parti presto", "La domanda è: ti serve davvero?",
+                "```testo\nChiudi con una frase: a chi rivolgersi, se serve qualcuno.\n```", "```scelta\nQual è la domanda?\n- Sì\n- No\n```", "Chiudi con una frase gentile, per esempio «A presto».",
+                "Le opzioni sono due:\n\n```scelta\nQuale?\n- Rosso\n- Blu\n```", "", "  ", "Uno.\n\n\n\nDue."):
+    chk(f"questa resta com'e': {intatta[:50]!r}", P(intatta) == intatta, P(intatta))
+chk("nessun modulo passa per una frase qualunque", all(P(s) != s for k, s in formato.STAMPI.items() if k != campi.CHIACCHIERA))
+import time  # noqa: E402
+da = time.perf_counter()
+for strano in ("Suggerimenti " * 2000, "\n" * 8000, "- " * 5000, "```scelta\n" * 900, "chiudi con una frase: " * 900, ". " * 6000, "**" * 6000, "la domanda\n" * 1500):
+    P(strano)
+chk("veloce anche coi testi strani", time.perf_counter() - da < 1.0, round(time.perf_counter() - da, 2))
+chk("la risposta finita passa di qui prima di essere salvata", "content = formato.senza_copiature(content)" in router)
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

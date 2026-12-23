@@ -279,6 +279,46 @@ def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, l
             + _STILE.get(stile, "") + "]")
 
 
+# ------------------------------------------------------------------------------------------------ le istruzioni ricopiate
+# Un'AI ogni tanto ricopia il modulo invece di seguirlo: dentro la risposta si leggeva «Chiudi con una frase: la cosa da controllare prima di decidere.»,
+# sopra i pulsanti la domanda era «la domanda», e in fondo restava «Suggerimenti:» da solo (voti del 24/12/2026).
+def _parole(frase: str) -> str:
+    return " ".join(re.findall(r"\w+", campi._piatto(frase)))
+
+
+_RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
+_RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
+              for f in (riga, *_RE_FINE_FRASE.split(riga)) if (p := _parole(f)).count(" ") >= 4}
+_RE_CHIUDI_CON = re.compile(r"(?i)^(\W*)chiudi con una frase\s*:\s*")
+_BLOCCHI_COI_PULSANTI = r"```(?:suggeriment[oi]|suggestion[ei]|suggestions|seguito|scelt[ae]|opzioni)\b"
+_RE_ETICHETTA_SOLA = re.compile(r"(?mi)^[ \t>#*_-]*(?:suggeriment[oi]|proposte|scelt[ae]|opzioni|pulsanti)[ \t*_]*:?[ \t*_]*\n\s*(?=" + _BLOCCHI_COI_PULSANTI + r"|\Z)")
+_RE_SEGNAPOSTO = re.compile(r"(?mi)(?<=\n)[ \t]*(?:[-*?][ \t]*)?(?:la (?:tua )?domanda|domanda|una variante utile|s[iì],? ?(?:…|\.\.\.))[ \t]*:?[ \t]*\n")
+_RE_SCELTA = re.compile(r"(?ms)^```(?:scelt[ae]|opzioni)[ \t]*\n.*?^```")
+
+
+def senza_copiature(testo: str) -> str:
+    """La risposta senza i pezzi del modulo che l'AI ha ricopiato invece di seguirli. Il codice e i testi da copiare restano come sono."""
+    if not isinstance(testo, str) or not testo.strip():
+        return testo
+    righe, blocco = [], False
+    for riga in testo.split("\n"):
+        if riga.lstrip().startswith("```"):
+            blocco = not blocco
+        elif not blocco and riga.strip():
+            if _parole(riga) in _RICOPIATE:
+                continue
+            frasi = _RE_FINE_FRASE.split(riga)
+            tenute = [f for f in frasi if _parole(f) not in _RICOPIATE] if len(frasi) > 1 else frasi
+            if len(tenute) < len(frasi):
+                riga = " ".join(tenute)
+            if m := _RE_CHIUDI_CON.match(riga):
+                riga = m[1] + riga[m.end():m.end() + 1].upper() + riga[m.end() + 1:]
+        righe.append(riga)
+    pulito = _RE_SCELTA.sub(lambda m: _RE_SEGNAPOSTO.sub("", m[0]), "\n".join(righe))
+    pulito = _RE_ETICHETTA_SOLA.sub("", pulito + ("" if pulito.endswith("\n") else "\n"))
+    return testo if pulito.strip() == testo.strip() else re.sub(r"\n{3,}", "\n\n", pulito).strip()
+
+
 # ------------------------------------------------------------------------------------------------ mettere in ordine
 # Le stesse regole di normalizzaFormato (static/markdown.js), sul testo finito: chi cambia una riga qui la cambia anche li'.
 _EMOJI = (r"(?:[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u231A-\u23FF\u2194-\u21AA\u3030\u303D\u3297\u3299\u2122\u2139]"

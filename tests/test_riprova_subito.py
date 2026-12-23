@@ -1,0 +1,160 @@
+"""Un «troppe richieste» che dura un attimo (24/12/2026): l'AI piu' brava rifiutava una richiesta su dieci per mezzo secondo, Jack la metteva da
+parte un minuto e mezzo e intanto rispondeva un'altra che ne sbagliava piu' di meta'. Adesso: si richiede subito una volta, il riposo e' di pochi
+secondi e cresce solo se rifiuta di nuovo, e prima di passare all'ultima della catena si aspetta la brava. Nessuna chiamata vera."""
+import asyncio, os, pathlib, sys, tempfile, time
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+os.environ["DATI_LOCALI_DIR"] = tempfile.mkdtemp()
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="", SENZA_AI_DI_PROVA="",
+                  OPENROUTER_API_KEY="", GROQ_API_KEY="", GOOGLE_API_KEY="", NVIDIA_NIM_API_KEY="", CLOUDFLARE_API_TOKEN="",
+                  CLOUDFLARE_ACCOUNT_ID="", ANTHROPIC_API_KEY="")
+import httpx
+from app import ai_router as r, campi, config, provider_ai, quote_ai, scelta_ai, voce_veloce
+assert not config.SUPABASE_URL, "il test non deve mai usare il database vero"
+
+ok = True
+
+
+def chk(nome, c, extra=""):
+    global ok
+    print("OK  " if c else "FAIL", nome, "" if c else extra)
+    ok &= bool(c)
+
+
+SUPER, NIM = "nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia_nim"
+ORA = [1_000_000.0]
+vera_ora, quote_ai._ora = quote_ai._ora, lambda: ORA[0]
+
+# ------------------------------------------------------------------ 1. quanto riposa
+def rifiuta(stato=503, testo="Internal error", servizio=NIM, modello=SUPER, intestazioni=None):
+    quote_ai.da_errore(servizio, modello, stato, testo, intestazioni)
+    return quote_ai.torna_tra(servizio, modello)
+
+riposi = []
+for _ in range(5):
+    riposi.append(rifiuta())
+    ORA[0] += riposi[-1] + 1
+chk("chi rifiuta per un attimo riposa pochi secondi, e di piu' solo se rifiuta di nuovo", riposi == [3, 10, 30, 60, 60], riposi)
+quote_ai.da_risposta(NIM, SUPER, {})
+chk("appena risponde si riparte da capo", rifiuta(429, "Too Many Requests") == 3)
+chk("rifiutate insieme: vale come un rifiuto solo", rifiuta() == 3 and rifiuta() == 3)
+ORA[0] += 4 + quote_ai.DI_FILA
+chk("un rifiuto di prima, passati dei minuti, non conta", rifiuta() == 3)
+ORA[0] += 60
+chk("se il servizio dice quanto aspettare, si aspetta quello", rifiuta(429, "rate limit", intestazioni={"retry-after": "25"}) == 25)
+ORA[0] += 30
+rifiuta(429, "daily limit reached")
+chk("la quota del giorno non e' un attimo: non si aspetta e non si richiede", quote_ai.torna_tra(NIM, SUPER) is None and not quote_ai.disponibile(NIM, SUPER))
+quote_ai.azzera()
+quote_ai.da_errore("openrouter", "a:free", 429, "Rate limit exceeded")
+chk("OpenRouter conta anche i tentativi andati male: li' un minuto intero", quote_ai.torna_tra("openrouter", "a:free") == 60)
+quote_ai.azzera()
+quote_ai._ora = vera_ora
+
+# ------------------------------------------------------------------ 2. la risposta vera
+DATI = {"rifiuti": 0, "chiesti": []}
+
+
+def nvidia(richiesta):
+    DATI["chiesti"].append(__import__("json").loads(richiesta.content)["model"])
+    if DATI["rifiuti"] > 0:
+        DATI["rifiuti"] -= 1
+        return httpx.Response(503, json={"detail": "content safety screening is temporarily unavailable"})
+    return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": "Trenta giorni."}, "finish_reason": "stop"}]})
+
+
+class Rete(httpx.AsyncClient):
+    def __init__(self, *a, **k):
+        super().__init__(transport=httpx.MockTransport(nvidia))
+
+
+vero, r.httpx.AsyncClient = r.httpx.AsyncClient, Rete
+provider = provider_ai.Provider(id=NIM, nome="n", base_url="https://integrate.api.nvidia.com/v1", chiave=lambda: "x")
+groq = provider_ai.Provider(id="groq", nome="g", base_url="https://api.groq.com/openai/v1", chiave=lambda: "x")
+domanda = [{"role": "user", "content": "Quanti giorni ho per il ricorso?"}]
+su_openrouter = r._su_openrouter(SUPER)
+r.SUBITO_DI_NUOVO = 0.02
+
+
+def riparti(rifiuti):
+    quote_ai.azzera(); r._RIPOSA.clear(); r._LENTE.clear(); voce_veloce.LENTE.clear()
+    DATI.update(rifiuti=rifiuti, chiesti=[])
+
+
+riparti(1)
+d = asyncio.run(r._chiama_gemello_nvidia(provider, domanda, su_openrouter, None))
+chk("un rifiuto: si richiede subito, e risponde", d and d["choices"][0]["message"]["content"] == "Trenta giorni." and len(DATI["chiesti"]) == 2, (d, DATI))
+chk("...e dopo non resta a riposo", quote_ai.torna_tra(NIM, SUPER) is not None or quote_ai.disponibile(NIM, SUPER))
+riparti(9)
+d = asyncio.run(r._chiama_gemello_nvidia(provider, domanda, su_openrouter, None))
+chk("due rifiuti: si passa a un'altra, ma riposa pochi secondi", d is None and len(DATI["chiesti"]) == 2 and not r._RIPOSA and 0 < quote_ai.torna_tra(NIM, SUPER) <= 10, (d, DATI, quote_ai.torna_tra(NIM, SUPER)))
+
+# ------------------------------------------------------------------ 3. si aspetta la brava, invece dell'ultima della catena
+quote_ai.RIPOSI_PASSEGGERI = (1, 1.2, 1.5, 60)
+r._servizi_di_riserva = lambda: [provider]
+r._GEMELLI_NVIDIA.setdefault(su_openrouter, SUPER)
+
+
+def scaletta(*a, **k):
+    return [scelta_ai.Passo("super", NIM, SUPER, "spento")]
+
+
+async def chiedi(campo=campi.TESTO):
+    r._SCELTA.set(type("S", (), {"campo": campo, "modello": r.MODELLO_GENERICO, "a_fondo": False, "pensiero_minimo": "", "evita": ""})())
+    inizio = time.monotonic()
+    d = await r._chiama_libero(domanda, r.MODELLO_GENERICO, None)
+    return d["choices"][0]["message"]["content"], time.monotonic() - inizio
+
+
+vera_scaletta, scelta_ai.scaletta = scelta_ai.scaletta, scaletta
+riparti(3)   # rifiuta, rifiuta di nuovo, poi (dopo il riposo) ancora una volta, e alla quarta risponde
+detto, tempo = asyncio.run(chiedi())
+chk("rifiuta per un paio di secondi: la si aspetta", detto == "Trenta giorni." and set(DATI["chiesti"]) == {SUPER} and len(DATI["chiesti"]) == 4, (detto, DATI))
+r.ASPETTA_LA_BRAVA = 1.5
+riparti(99)
+try:
+    asyncio.run(chiedi())
+    chk("se non torna non si resta fermi", False)
+except r.AIRouterError:
+    chk("se non torna non si resta fermi", {SUPER} <= set(DATI["chiesti"]) and len(DATI["chiesti"]) < 12, DATI)
+
+# ------------------------------------------------------------------ 4. la domanda di una parola (chi sta male, cosa cercare)
+r._servizi_di_riserva = lambda: [provider]
+vero_provider, provider_ai.httpx.AsyncClient = provider_ai.httpx.AsyncClient, Rete
+riparti(1)
+detto = asyncio.run(r._una_riga(domanda))
+chk("la domanda di una parola si richiede una volta", detto == "Trenta giorni." and len(DATI["chiesti"]) == 2, (detto, DATI))
+quote_ai.RIPOSI_PASSEGGERI = (3, 10, 30, 60)
+quote_ai.riposa(NIM, SUPER, 2.5, quote_ai.ERRORE)
+DATI["chiesti"].clear()
+chk("e chi ha rifiutato un attimo fa a un altro si prova lo stesso", asyncio.run(r._una_riga(domanda)) == "Trenta giorni.", DATI)
+riparti(0)
+quote_ai.riposa(NIM, SUPER, 3600, quote_ai.GIORNO_FINITO)
+chk("con la quota finita no", asyncio.run(r._una_riga(domanda)) == "" and not DATI["chiesti"], DATI)
+scelta_ai.scaletta = vera_scaletta
+
+# ------------------------------------------------------------------ 5. a voce
+config.GROQ_API_KEY, config.NVIDIA_NIM_API_KEY = "finta", "finta"
+sentiti = []
+
+
+def a_voce(richiesta):
+    sentiti.append("nvidia" if "nvidia" in richiesta.url.host else "groq")
+    if sentiti[-1] == "nvidia" and DATI["rifiuti"] > 0:
+        DATI["rifiuti"] -= 1
+        return httpx.Response(503, text="temporarily unavailable")
+    return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"Sessanta giorni."}}]}\n\ndata: [DONE]\n\n')
+
+
+async def parla():
+    voce_veloce._client = vero(transport=httpx.MockTransport(a_voce))
+    return await voce_veloce.rispondi([], "Quanto preavviso serve?", "", lambda x: None)
+voce_veloce._SUBITO_DI_NUOVO = 0.01
+riparti(1)
+chk("a voce: un rifiuto e si richiede a lei", asyncio.run(parla()) == "Sessanta giorni." and sentiti == ["nvidia", "nvidia"], sentiti)
+riparti(2)
+sentiti.clear()
+chk("due rifiuti: parla un'altra", asyncio.run(parla()) == "Sessanta giorni." and sentiti == ["nvidia", "nvidia", "groq"], sentiti)
+voce_veloce._client = None
+
+print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

@@ -67,6 +67,12 @@ with tempfile.TemporaryDirectory() as cartella:
     ok(quali("grazie mille!") == ([], []) and quali("grazie mille!", True) == ([], []), "«grazie mille» non e' una domanda")
     # Una parola sola in comune su tante non basta a dire che si parla di quello.
     ok(m.scelte("le zanzare hanno il cuore?", None, True)[0] == [] and primo("in vacanza ho perso un cane di peluche") == "", "una parola sola in comune non basta")
+    # Le parole di tutti i giorni e i numeri, da soli, non dicono di che si parla: «che ore sono» prendeva gli straordinari (24/12/2026).
+    for f in ("che giorno è?", "3 + 4", "quanto fa 12 per 9", "chiama casa", "ho caldo", "apri la porta", "lascia stare", "vorrei uscire prima"):
+        ok(primo(f) == "" and m.scelte(f, None, True)[0] == [], f"«{f}» non prende nessuna voce")
+    ok(m.radice("testa") != m.radice("testamento") != m.radice("testo") and m.radice("ferie") != m.radice("ferita") and m.radice("salute") != m.radice("sale")
+       and m.radice("letto") != m.radice("lettera") and m.radice("tre") == "3", "parole diverse restano diverse")
+    ok(m.radice("macchie") == m.radice("macchiato") and m.radice("fogli") == m.radice("foglio"), "e quelle uguali restano uguali")
     n = m.nota("come tolgo le macchie bianche dal rubinetto?")
     ok("Aceto" in n and "Errore comune: Raschiare" in n and "Zanzariere" not in n and n.startswith("\n\n[") and n.endswith("]"), "la nota porta il fatto e l'errore comune, non le altre voci")
     ok(m.nota("quanto è alto il Monte Rosa?") == "" and m.nota(None) == "", "niente nota quando non c'entra")
@@ -87,6 +93,20 @@ with tempfile.TemporaryDirectory() as cartella:
 giro = subprocess.run([sys.executable, str(RADICE / "scripts" / "manuale.py"), "controlla"], capture_output=True, text=True, encoding="utf-8")
 ok(giro.returncode == 0, "le voci vere sono a posto" + ("" if giro.returncode == 0 else ": " + giro.stdout[-400:]))
 m._carica()
+for f in ("cos'è l'ISEE", "che cos'è il TFR?"):
+    ok(any("ISEE" in v["nome"] or "TFR" in v["nome"] for _, v in m.scelte(f)[1]), f"«{f}»: ne parlano in tante, sceglie l'AI svelta")
+for f in ("quanto dura il periodo di prova", "ogni quanto si cambia il filtro della cappa", "come si toglie una macchia di vino rosso"):
+    ok(m.scelte(f, None, True)[0] != [], f"«{f}» invece la trova, anche a voce")
+for f in ("che ore sono", "quanto fa 2+2?", "che giorno è oggi", "non funziona", "ho sonno", "scegli tu", "quanti anni hai", "la seconda"):
+    ok(m.scelte(f, None, True)[0] == [] and m.scelte(f)[0] == [], f"«{f}»: nessuna voce")
+# --- Un ordine non e' una domanda, una parola sola non dice quale voce.
+for f in ("apri whatsapp", "mi leggi le mail?", "puoi spegnere il pc?", "ok jack, blocca lo schermo", "ricordami di pagare il bollo domani", "svuota il cestino", "fai uno screenshot"):
+    ok(m.e_un_comando(f) and m.scelte(f, None, True) == ([], []) and m.scelte(f) == ([], []), f"«{f}»: lo fa Jack, il manuale non c'entra")
+for f in ("bloccare un numero su whatsapp", "mi chiama sempre un call center", "manda una mail al padrone di casa per disdire l'affitto", "apri whatsapp e dimmi come si blocca uno",
+          "copia della cartella clinica", "avvisi di pagamento arrivati a casa", "la sveglia non suona", "mi manda messaggi di insulti", "chiama il 112?"):
+    ok(not m.e_un_comando(f), f"«{f}»: invece e' una domanda")
+for f in ("whatsapp", "affitto", "sono stanco"):
+    ok(m.scelte(f, None, True)[0] == [] and m.scelte(f)[0] == [], f"«{f}» da sola non basta")
 da = time.perf_counter()
 for _ in range(50):
     m.nota("mi si è rotta la caldaia e il padrone di casa non vuole pagare, che faccio?")

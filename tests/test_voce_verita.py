@@ -132,6 +132,20 @@ class Rete:
         return Flusso(self.testo)
 
 
+# «Quanto dura il latte aperto?» «Sono Jack, creato da…»: a voce la frase non esce, e se era tutta la risposta parla un'altra AI (24/12/2026).
+def chiesto(domanda):
+    return ai_router._filtro_voce(stato={"chiesto": domanda, "messages": []})
+for n in (1, 3, 9):
+    usciti, detto = passa(CHI, chiesto("quanto dura il latte aperto in frigo?"), n)
+    chk(f"nessuno gliel'ha chiesto: non si presenta (a pezzi di {n})", not detto.strip() and not "".join(usciti).strip(), (usciti, detto))
+_u, detto = passa("Sono Jack, creato da Lorenzo Cruciani e Gianluca Neroni. Il latte aperto dura tre giorni.", chiesto("quanto dura il latte aperto in frigo?"))
+chk("...e quello che viene dopo si dice", detto.strip() == "Il latte aperto dura tre giorni.", detto)
+_u, detto = passa("Sono Nemotron, sviluppato da NVIDIA. Il latte aperto dura tre giorni.", chiesto("quanto dura il latte aperto in frigo?"))
+chk("...nemmeno col nome sbagliato", detto.strip() == "Il latte aperto dura tre giorni.", detto)
+for domanda in ("chi sei?", "ciao, come ti chiami?", "chi ti ha creato?", "ma sei un robot o una persona?", "ciao jack come va oggi", "who made you, are you a robot?"):
+    _u, detto = passa(CHI, chiesto(domanda))
+    chk(f"«{domanda}»: si presenta", detto.strip() == CHI, detto)
+
 rete_vera, chiave_vera = voce_veloce._rete, config.GROQ_API_KEY
 config.GROQ_API_KEY = "chiave-finta"
 try:

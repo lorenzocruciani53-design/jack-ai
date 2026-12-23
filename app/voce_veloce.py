@@ -18,6 +18,7 @@ from . import config, promemoria, quote_ai, scelta_ai, voce
 # secondo prima. gpt-oss ha un centinaio di risposte al giorno, le stesse di chi ricontrolla le domande difficili.
 _OSS, _SUPER, _QWEN = ("groq", "openai/gpt-oss-120b"), ("nvidia_nim", "nvidia/nemotron-3.5-super-vl-120b-a12b"), ("groq", "qwen/qwen3.8-27b")
 PER_CHIACCHIERARE, PER_SAPERE = (_OSS, _QWEN, _SUPER), (_SUPER, _OSS, _QWEN)
+_SUBITO_DI_NUOVO = 0.4   # secondi: un attimo dopo un «troppe richieste» lo stesso modello quasi sempre risponde (misurato il 24/12/2026)
 _CHIAVE = {"groq": lambda: config.GROQ_API_KEY, "nvidia_nim": lambda: config.NVIDIA_NIM_API_KEY}
 SEGNALE = "[STRUMENTI]"
 _SEGNO_STORTO = re.compile(r"\[[^\[\]\n]{0,40}\]?\W*")  # «[Jewels_1]»: il segnale scritto male dal modello piu' piccolo, e a voce si sentiva quello (23/12/2026)
@@ -334,10 +335,14 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
     messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"
                                               f"{_detto_prima(storia, riassunto)}"},
                 *_recenti(storia), {"role": "user", "content": messaggio + nota}]
-    for servizio, modello in sorted(PER_CHIACCHIERARE if chiacchiera else PER_SAPERE, key=lambda m: LENTE.get(m, 0) > time.monotonic()):
+    passeggero, di_nuovo = quote_ai.RIPOSI_PASSEGGERI[0], set()   # chi ha detto «troppe richieste» un attimo fa: si prova lo stesso, e una volta si richiede
+    coda = sorted(PER_CHIACCHIERARE if chiacchiera else PER_SAPERE, key=lambda m: LENTE.get(m, 0) > time.monotonic())
+    while coda:
+        servizio, modello = chi = coda.pop(0)
         # Un modello con la quota finita (anche per le altre risposte di Jack) non si richiama a ogni frase: si passa
         # subito al successivo invece di aspettare ogni volta il suo rifiuto.
-        if not _CHIAVE[servizio]() or not quote_ai.disponibile(servizio, modello) or servizio == "nvidia_nim" and (riservati or not scelta_ai.permessa(servizio)):
+        if (not _CHIAVE[servizio]() or servizio == "nvidia_nim" and (riservati or not scelta_ai.permessa(servizio))
+                or not quote_ai.disponibile(servizio, modello) and (quote_ai.torna_tra(servizio, modello) or 99) > passeggero):
             continue
         testo, uscita = "", _Uscita(pezzo, filtro)
         corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 1200, **scelta_ai.parametri(servizio, modello, scelta_ai.SPENTO)}
@@ -352,6 +357,10 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
                     except httpx.HTTPError:
                         grezzo = ""
                     quote_ai.da_errore(servizio, modello, r.status_code, grezzo, r.headers)
+                    if chi not in di_nuovo and (quote_ai.torna_tra(servizio, modello) or 99) <= passeggero:
+                        di_nuovo.add(chi)
+                        coda.insert(0, chi)
+                        await asyncio.sleep(_SUBITO_DI_NUOVO)
                     continue
                 async for riga in r.aiter_lines():
                     if not riga.startswith("data: {"):
