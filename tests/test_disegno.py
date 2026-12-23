@@ -434,7 +434,7 @@ paint_11 = Voce("Window", "Unbenannt – Paint", figli=[
                                   Voce("Button", "Radierer", "EraserTool"), Voce("Button", "Pipette"), Voce("Button", "Lupe"), Voce("Text", "Tools", "Label")]),
     Voce("Group", "Farben", figli=[Voce("RadioButton", "Farbe 1: Schwarz", "", (738, 71, 774, 107)), Voce("RadioButton", "Farbe 2: Weiß", "", (738, 109, 774, 145)),
                                    Voce("List", figli=tavolozza), Voce("Button", "Farben bearbeiten", "", (1028, 88, 1068, 128)), Voce("Text", "Farben", "Label")]),
-    Voce("Slider", "Größe", "", (16, 261, 48, 569)), Voce("Slider", "Deckkraft", "", (16, 627, 48, 935)), Voce("Slider", "Zoom", "ZoomSliderControl", (1750, 200, 1880, 230))])
+    Voce("Slider", "Größe", "", (24, 397, 72, 858)), Voce("Slider", "Deckkraft", "", (96, 394, 144, 855)), Voce("Slider", "Zoom", "ZoomSliderControl", (1664, 200, 1858, 230))])
 paint_10 = Voce("Window", "無題 - ペイント", figli=[
     Voce("ToolBar", "クイック アクセス", figli=[Voce("Button", n) for n in ("上書き保存", "元に戻す", "やり直し")]),
     Voce("ToolBar", "イメージ", figli=[Voce("Group", "選択"), Voce("Button", "トリミング"), Voce("Button", "サイズ変更"), Voce("SplitButton", "回転")]),

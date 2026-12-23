@@ -627,9 +627,10 @@ def _prepara_paint(u) -> dict:
 
 
 def _cursore_spessore(cursori: list):
-    """Quello delle «Dimensioni», in qualunque lingua: lo zoom ha un nome interno, gli altri no; sotto alle dimensioni c'e' l'opacita'."""
+    """Quello delle «Dimensioni», in qualunque lingua: lo zoom ha un nome interno, gli altri due no, e Windows da' prima le dimensioni e poi l'opacita'
+    (dove stanno non basta: uno sopra l'altro, o affiancati se lo schermo e' ingrandito)."""
     noti = [c for c in cursori if re.match(r"(?i)^(dimension|size|spessore)", c.CurrentName or "")]
-    return next(iter(noti or sorted((c for c in cursori if not c.CurrentAutomationId), key=lambda c: c.CurrentBoundingRectangle.top)), None)
+    return next(iter(noti or (c for c in cursori if not c.CurrentAutomationId)), None)
 
 
 def _spessore(px: int) -> None:
