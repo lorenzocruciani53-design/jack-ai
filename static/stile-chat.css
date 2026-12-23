@@ -1149,6 +1149,7 @@ dialog.interprete { position: fixed; inset: 0; z-index: 1200; display: flex; fle
 #apertura.via { pointer-events: none; animation: apertura-via 0.24s ease-out forwards; }
 .apertura-logo { width: 72px; height: 72px; border-radius: 24%; animation: apertura-entra 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .apertura-nome { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; color: var(--testo); animation: apertura-sale 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both; }
+#apertura.segue .apertura-logo { animation: none; }
 #apertura.via .apertura-logo { scale: 1.06; transition: scale 0.24s ease-out; }
 @keyframes apertura-entra { from { opacity: 0; transform: scale(0.94); } }
 @keyframes apertura-sale { from { opacity: 0; transform: translateY(5px); } }

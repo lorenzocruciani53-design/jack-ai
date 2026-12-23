@@ -416,7 +416,7 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
     serratura = asyncio.Lock()
     # Un'altra app di Jack sta gia' collegando questo PC: si aspetta il turno.
     while not prendi_turno():
-        _stato(stato="altrove", messaggio="Questo PC e' gia' collegato da un'altra app di Jack.")
+        _stato(stato="altrove", messaggio="Questo PC è già collegato da un'altra app di Jack.")
         for _ in range(30):
             if fermo and fermo.is_set():
                 return
@@ -438,7 +438,7 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
             await ws.send(json.dumps({"tipo": "esito", "id": dati.get("id"), "esito": esito}, ensure_ascii=False))
 
     while not (fermo and fermo.is_set()):
-        _stato(stato="collegamento", messaggio="Mi collego a Jack…")
+        _stato(stato="collegamento", messaggio="Mi collego")
         try:
             async with websockets.connect(_indirizzo_ws(server), max_size=16 * 2**20, ping_interval=20,
                                           ping_timeout=40, open_timeout=60) as ws:
@@ -546,7 +546,7 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
             raise
         except Exception:
             if STATO["stato"] != "errore":
-                _stato(stato="collegamento", messaggio="Jack online non risponde: riprovo…")
+                _stato(stato="collegamento", messaggio="Connessione persa: riprovo")
         if fermo and fermo.is_set():
             break
         await asyncio.sleep(attesa)

@@ -9,7 +9,7 @@ import pathlib, re, sys
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RADICE))
 from fastapi.testclient import TestClient
-from app import main
+from app import main, web_comune
 
 ok = True
 def chk(n, c, extra=""):
@@ -35,6 +35,8 @@ chk("il vecchio con un'iscrizione si toglie solo dopo averla spostata",
 sw = (RADICE / "static" / "sw.js").read_text(encoding="utf-8")
 chk("in cache solo le pagine dell'app, mai download o video", 'PAGINE_APP = new Set(["/", "/chat", "/code"])' in sw
     and "PAGINE_APP.has(url.pathname)" in sw)
+senza = [x for x in re.findall(r'<(?:img|link|script)[^>]*?(?:src|href)="(/static/[^"]+)"', web_comune.versiona_asset((RADICE / "static" / "chat.html").read_text(encoding="utf-8"))) if "?v=" not in x]
+chk("ogni file della pagina resta nel dispositivo, logo compreso (senza rete diventava un'immagine rotta)", not senza, senza)
 imp = (RADICE / "static" / "impostazioni.js").read_text(encoding="utf-8")
 chk("le Impostazioni non aspettano per sempre", "await navigator.serviceWorker.ready" not in imp
     and imp.count("await swPronto()") == 3 and "Promise.race([navigator.serviceWorker.ready" in imp)

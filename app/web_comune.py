@@ -21,7 +21,7 @@ from . import argini, auth, config, moduli, piani
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 
-_RE_ASSET = re.compile(r'(["\'])(/static/[A-Za-z0-9_./-]+\.(?:js|css|png|ico|json))\1')
+_RE_ASSET = re.compile(r'(["\'])(/static/[A-Za-z0-9_./-]+\.(?:js|css|png|webp|ico|json))\1')
 _IMPRONTE: dict[Path, tuple[float, str]] = {}
 
 
@@ -71,7 +71,8 @@ def pagina_piccola(titolo: str, corpo: str) -> HTMLResponse:
 
 
 def versiona_asset(html: str) -> str:
-    """Aggiunge «?v=<hash>» agli script e agli stili della pagina (vedi _pagina)."""
+    """Aggiunge «?v=<hash>» agli script, agli stili e alle immagini della pagina (vedi _pagina). Solo cosi' restano nel dispositivo anche
+    senza rete (static/sw.js): il logo in alto, senza, diventava un'immagine rotta."""
     def versiona(m: re.Match) -> str:
         file = STATIC / m.group(2)[len("/static/"):]
         if not file.is_file():
