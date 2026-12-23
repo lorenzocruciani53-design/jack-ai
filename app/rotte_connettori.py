@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from . import accesso_esterno, alexa, config, connettori
-from .web_comune import _corpo_json, _require_user
+from .web_comune import _corpo_json, _require_user, pagina_piccola
 
 router = APIRouter()
 
@@ -57,36 +57,25 @@ async def connettori_ritorno(request: Request, code: str = "", state: str = "", 
     if user:  # stesso browser di Jack: si torna in chat e le Impostazioni dicono com'e' andata
         connettori.segna_esito(user, esito)
         return RedirectResponse("/chat?connettori=1", status_code=303)
-    return HTMLResponse(_pagina_codice_connettore(esito, "Android" in request.headers.get("user-agent", "")),
-                        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+    return _pagina_codice_connettore(esito, "Android" in request.headers.get("user-agent", ""))
 
 
-def _pagina_codice_connettore(esito: dict, android: bool) -> str:
+def _pagina_codice_connettore(esito: dict, android: bool) -> HTMLResponse:
     """Fine del collegamento in un browser senza Jack (l'app Android apre l'accesso in Chrome): il codice
     da scrivere nell'app. Solo chi ha avviato il collegamento, dentro il suo account, puo' usarlo."""
     from urllib.parse import quote
 
     if esito["esito"] != "codice":
-        corpo = f'<h1>Non collegato</h1><p>{html.escape(esito.get("messaggio", "Riprova da Jack."))}</p>'
-    else:
-        codice = esito["codice"]
-        nome = html.escape(esito.get("nome") or "L'app")
-        account = html.escape(esito.get("account") or "")
-        apri = (f'<a class="btn" href="intent://connettori?codice={codice}#Intent;scheme=com.lorenzocruciani.jack;'
-                f'S.browser_fallback_url={quote(config.SITE_URL + "/chat", safe="")};end">Torna su Jack</a>' if android else "")
-        corpo = (f'<h1>Ultimo passo</h1><p>{nome}{" (" + account + ")" if account else ""} è pronto. Per sicurezza '
-                 f'scrivi questo codice in Jack, in <b>Impostazioni › Connettori</b>:</p>'
-                 f'<div class="codice">{codice[:3]} {codice[3:]}</div>{apri}'
-                 '<p class="nota">Vale 10 minuti. Se non hai chiesto tu di collegare un\'app a Jack, chiudi questa pagina.</p>')
-    return ('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,'
-            'initial-scale=1"><title>Jack</title><meta name="robots" content="noindex"><style>'
-            'body{font-family:system-ui,sans-serif;background:#f7f7f8;color:#1f2328;margin:0;display:grid;place-items:center;'
-            'min-height:100vh;padding:24px;box-sizing:border-box}main{max-width:380px;text-align:center}'
-            'h1{font-size:22px;margin:0 0 12px}p{line-height:1.5;color:#4b5058}.codice{font-size:40px;font-weight:700;'
-            'letter-spacing:.12em;margin:22px 0;font-variant-numeric:tabular-nums}.btn{display:inline-block;background:#1f2328;'
-            'color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600}.nota{font-size:13px;'
-            'margin-top:22px}@media(prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}p{color:#a9adb5}'
-            '.btn{background:#eceef1;color:#16171a}}</style></head><body><main>' + corpo + '</main></body></html>')
+        return pagina_piccola("Non collegato", f'<p class="a-sotto">{html.escape(esito.get("messaggio", "Riprova da Jack."))}</p>')
+    codice = esito["codice"]
+    nome = html.escape(esito.get("nome") or "L'app")
+    account = html.escape(esito.get("account") or "")
+    apri = (f'<a class="a-primario" href="intent://connettori?codice={codice}#Intent;scheme=com.lorenzocruciani.jack;'
+            f'S.browser_fallback_url={quote(config.SITE_URL + "/chat", safe="")};end">Torna su Jack</a>' if android else "")
+    return pagina_piccola("Ultimo passo", f'<p class="a-sotto">{nome}{" (" + account + ")" if account else ""} è pronto. Per sicurezza '
+                          f'scrivi questo codice in Jack, in <b>Impostazioni › Connettori</b>:</p>'
+                          f'<div class="a-codice">{codice[:3]} {codice[3:]}</div>{apri}'
+                          '<p class="a-nota">Vale 10 minuti. Se non hai chiesto tu di collegare un\'app a Jack, chiudi questa pagina.</p>')
 
 
 @router.post("/api/connettori/codice")

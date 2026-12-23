@@ -127,6 +127,7 @@ FINTO_SERVER = r'''
       return json(x ? { in_corso: true, testo: x.testo } : { in_corso: false });
     }
     if (percorso === "/api/chat/ferma") { if (S.suFerma) S.suFerma(); return json({}); }
+    if (percorso === "/api/chat/annulla-attesa") { const u = S.chat[JSON.parse(init.body).conv_id].pop(); return json({ tolto: true, testo: u.content, allegati: [], chat_tolta: false }); }
     if (percorso === "/api/chat" && metodo === "POST") return S.chatHandler(init.body, init.signal);
     // «Leggi ad alta voce»: risponde solo se lo scenario prepara la voce (S.voce); se no 404, come prima
     if (percorso === "/api/voce/parla" && metodo === "POST" && S.voce) return S.voce(JSON.parse(init.body || "{}"));
@@ -726,6 +727,63 @@ SCENARI = r'''
       S.online = true;
       S.uso = null;
     });
+
+    await scenario("il limite finito", async () => {
+      const scheda = () => document.querySelector(".barra-inferiore .limite");
+      const attesa = () => document.querySelector("#messaggi .riga-attesa");
+      const visibile = (el, classe) => !!el?.querySelector(classe)?.checkVisibility();
+      const scrivi = (t) => { inputEl.value = t; inputEl.dispatchEvent(new Event("input", { bubbles: true })); };
+      const mezzanotte = new Date(); mezzanotte.setHours(24, 0, 0, 0);
+      const uso = (usati) => ({ piano: "gratis", crediti: { senza_limiti: false, conta_ore: false, conta_settimana: false, giorno_riparte: mezzanotte.toISOString(),
+        regola: { batteria: 300, settimana: 350, giorno: 50 }, batteria_rimasti: 250, settimana_rimasti: 300, giorno_rimasti: 50 - usati,
+        fermo: usati < 50 ? null : { quale: "giorno", riparte_ts: mezzanotte / 1000 } } });
+      await apriConversazione("D");
+      await finche(libero);
+      const prima = S.chat.D.length;
+      S.uso = uso(50);
+      JackUso.presto(0);
+      ver(await finche(scheda, 4000) && scheda().textContent.startsWith("Hai finito l'uso di oggiRiparte a mezzanotte") && visibile(scheda(), ".limite-piani") && !visibile(scheda(), ".limite-aspetta"),
+        "limite finito: una scheda sopra la casella dice quando riparte, e fa vedere i piani", scheda()?.textContent);
+      scrivi("e domani?");
+      ver(visibile(scheda(), ".limite-aspetta") && !visibile(scheda(), ".limite-piani"), "con qualcosa di scritto: «Rispondimi appena riparte»", scheda()?.textContent);
+      let aspetta = "";
+      S.chatHandler = (corpo, signal) => {
+        aspetta = corpo.get("aspetta");
+        const attende = { perche: aspetta, ts: mezzanotte / 1000 };
+        S.chat.D.push({ ...S.msg("user", corpo.get("message")), extra: { attesa: attende } });
+        return S.sse([{ t: "conv", d: "D" }], { status: 200, corpo: { in_attesa: attende, conversation_id: "D" } }, signal);
+      };
+      scheda().querySelector(".limite-aspetta").click();
+      ver(await finche(attesa, 6000) && aspetta === "limite" && attesa().textContent === "Ti rispondo appena riparteRiparte a mezzanotteAnnulla" && inputEl.value === "" && !scheda().checkVisibility(),
+        "il messaggio resta in chat e aspetta; con la casella vuota la scheda si fa da parte", `${aspetta} ${attesa()?.textContent} ${inputEl.value}`);
+      attesa().querySelector("button").click();
+      ver(await finche(() => !attesa() && inputEl.value === "e domani?", 6000) && S.chat.D.length === prima, "«Annulla»: il messaggio torna nella casella", `${inputEl.value} ${righe().join(" | ")}`);
+      scrivi("");
+      S.uso = uso(3);
+      JackUso.presto(0);
+      ver(await finche(() => !scheda(), 4000), "ripartito il limite la scheda se ne va");
+      S.uso = null;
+    });
+
+    await scenario("come parla Jack", async () => {
+      const segnoDiRiga = (div) => div.querySelector(".testo-msg .segno")?.className || "";
+      await apriConversazione("D");
+      await finche(libero);
+      const lavoro = aggiungiMessaggio("assistant", "⏸ **Lavoro in pausa: Preventivo**\n\nRiprendo da solo lunedì."), compito = aggiungiMessaggio("user", "⏰ Leggimi le notizie");
+      ver(segnoDiRiga(lavoro) === "segno segno-jack" && segnoDiRiga(compito) === "segno segno-sveglia" && !/[⏸⏰]/.test(lavoro.textContent + compito.textContent),
+        "lavori e compiti: il segno dell'app al posto dell'emoji", `${segnoDiRiga(lavoro)} ${segnoDiRiga(compito)}`);
+      const fallita = aggiungiMessaggio("assistant", "_Non sono riuscito a rispondere: il servizio non ha risposto in tempo._");
+      ver(!!fallita.querySelector(".scheda-jack .segno-attento") && fallita.textContent.includes("Il servizio non ha risposto in tempo"), "risposta non riuscita: una scheda, col motivo", fallita.textContent);
+      [lavoro, compito, fallita].forEach((x) => x.parentElement.remove());
+      const finestra = () => document.querySelector("dialog.finestra-app[open]");
+      let risposta = chiediConferma({ titolo: "Eliminare questa chat?", testo: "Non si può recuperare.", ok: "Elimina", pericolo: true });
+      ver(!!finestra() && finestra().textContent.includes("Eliminare questa chat?"), "«sei sicuro?» e' una finestra di Jack, non del sistema");
+      [...finestra().querySelectorAll("button")].find((b) => b.textContent === "Elimina").click();
+      ver((await risposta) === true && !finestra(), "«Elimina»: si'");
+      risposta = chiediConferma({ titolo: "Eliminare questa chat?", ok: "Elimina" });
+      finestra().querySelector(".btn-annulla").click();
+      ver((await risposta) === false, "«Annulla»: no");
+    });
   }
 
   // La pagina si apre gia' senza rete, con l'elenco e l'ultima chat salvati sul dispositivo.
@@ -956,9 +1014,9 @@ SCENARI = r'''
 })();
 '''
 
-MIEI = ("chat-base.js", "moto.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "passaggio.js", "chat-avvio.js", "uso.js")
+MIEI = ("chat-base.js", "moto.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "passaggio.js", "chat-avvio.js", "uso.js", "sistema.js", "limite.js")
 # (nome della prova, coda dell'indirizzo, quanti controlli almeno ci si aspetta)
-PROVE = [("tutto", "", 76), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
+PROVE = [("tutto", "", 86), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
 
 
 def trova_browser():

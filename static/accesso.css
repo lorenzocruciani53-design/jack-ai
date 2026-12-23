@@ -211,10 +211,13 @@ body.pagina-accesso {
 .a-cambia button { border: none; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--a-testo); cursor: pointer; }
 .a-scheda a, .a-cambia button:hover { color: var(--accento, #2563eb); }
 .a-scheda a.a-esterno.google { color: var(--a-testo); }
-.a-scheda a.a-esterno.apple { color: var(--a-primario-testo); }
+.a-scheda a.a-esterno.apple, .a-scheda a.a-primario { color: var(--a-primario-testo); }
 .a-scheda a { text-decoration: none; }
 .a-scheda a:hover { text-decoration: underline; }
-.a-scheda a.a-esterno:hover { text-decoration: none; }
+.a-scheda a:is(.a-esterno, .a-primario):hover { text-decoration: none; }
+/* Le pagine di passaggio (web_comune.pagina_piccola): il pulsante e' un link, e il codice da scrivere in Jack. */
+.a-scheda a.a-primario { display: grid; place-items: center; }
+.a-codice { text-align: center; font-size: 2.5em; line-height: 1.2; font-weight: 700; letter-spacing: 0.1em; font-variant-numeric: tabular-nums; }
 .a-link-centrato { text-align: center; font-size: 0.9em; }
 
 @media (max-width: 560px) {

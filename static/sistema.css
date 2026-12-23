@@ -7,8 +7,8 @@
 .segno-fatto { --segno-colore: var(--ok); --segno-fondo: color-mix(in srgb, var(--ok) 13%, transparent); }
 .segno-attento { --segno-colore: #c96a00; --segno-fondo: color-mix(in srgb, #e57c00 14%, transparent); }
 html[data-tema="scuro"] .segno-attento { --segno-colore: #fbab3c; }
-.testo-msg > :first-child > .segno { display: inline-grid; width: 24px; height: 24px; margin-inline-end: 9px; vertical-align: -6px; } /* i lavori in sottofondo, in chat */
-.testo-msg > :first-child > .segno .icona { width: 15px; height: 15px; }
+:is(.testo-msg, .testo-msg > :first-child) > .segno { display: inline-grid; width: 24px; height: 24px; margin-inline-end: 9px; vertical-align: -6px; } /* i lavori in sottofondo, in chat */
+:is(.testo-msg, .testo-msg > :first-child) > .segno .icona { width: 15px; height: 15px; }
 .segno-rete { --segno-colore: var(--muto); --segno-fondo: var(--bg-tenue); }
 
 /* ---- l'avviso che compare un momento */

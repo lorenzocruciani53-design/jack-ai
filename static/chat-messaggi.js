@@ -1140,14 +1140,18 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricev
   let testoMostrato = testo || "";
   const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
   if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
-  // I messaggi dei lavori in sottofondo (lavori.py) cominciano con un simbolo: al suo posto il segno degli avvisi.
-  const lavoro = ruolo === "assistant" && /^(✅|⚠️|⏸|⏹) (?=\*\*Lavoro |Ho fermato il lavoro )/.exec(testoMostrato);
-  if (lavoro) testoMostrato = testoMostrato.slice(lavoro[0].length);
+  // I messaggi dei lavori in sottofondo (lavori.py) e dei compiti programmati (main.py) cominciano con un simbolo: al suo posto il
+  // segno degli avvisi.
+  const simbolo = (ruolo === "assistant" ? /^(✅|⚠️|⏸|⏹|🔄) (?=\*\*Lavoro |Ho fermato il lavoro |Jack si era riavviato )/ : /^(⏰|🔔|☀️) (?=\S)/).exec(testoMostrato);
+  if (simbolo) testoMostrato = testoMostrato.slice(simbolo[0].length);
   if (!viva || !testoDefinitivo(viva, testoMostrato)) {
     viva?.corpo?.remove();
     aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
   }
-  if (lavoro) div.querySelector(".testo-msg")?.firstElementChild?.prepend(segno({ "✅": "fatto", "⚠️": "attento" }[lavoro[1]] || "jack"));
+  if (simbolo) {
+    const scritto = div.querySelector(".testo-msg");
+    (ruolo === "user" ? scritto : scritto?.firstElementChild)?.prepend(segno(ruolo === "user" ? "sveglia" : { "✅": "fatto", "⚠️": "attento" }[simbolo[1]] || "jack"));
+  }
   if (ruolo === "user") {
     // Le mie foto stanno senza bolla attorno, affiancate se sono piu' d'una (stile-chat.css).
     const foto = [...div.children].filter((x) => x.matches("img.media-generato")).length;

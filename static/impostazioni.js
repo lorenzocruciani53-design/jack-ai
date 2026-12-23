@@ -2196,8 +2196,6 @@
         const r = await chiama("/api/pagamenti/recesso", { json: { contratto: scelto, nome: nome.input.value.trim(), email: email.input.value.trim() } });
         if (!r.ok) return r.errore;
         chiudi();
-        // Tornando a Gratis non serve anche l'avviso «la prova è finita»: coprirebbe la conferma del recesso.
-        if (account.prova?.fino) { try { localStorage.setItem(`jack-prova-finita:${account.username}:${account.prova.fino}`, "1"); } catch {} }
         avviso(r.dati.testo, 14000);
         await aggiornaPiano();
         return null;
