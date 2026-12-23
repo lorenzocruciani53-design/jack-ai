@@ -305,7 +305,7 @@ f += riga("code", "Jack Code", "Gli chiedi un lavoro. Lo fa sul tuo computer.",
 </div></div></div></div>''', "fin-jack")) + '''
   </div></div>''', vivo=False)
 f += sezione("Per cominciare", "Dal telefono al PC, in tre passi.", "", "Serve Plus, che i primi 7 giorni è in regalo, e il computer acceso.", '<div class="passi4 di-tre">'
-  + passo4(1, "Installa Jack sul computer", "Dalla pagina Scarica, per Windows o per Mac. Entra col tuo account: il computer si collega da solo.")
+  + passo4(1, "Installa Jack sul computer", "Dalla pagina Scarica, per Windows, Mac o Linux. Entra col tuo account: il computer si collega da solo.")
   + passo4(2, "Rispondi «Sì», lì davanti", "La prima volta Jack ti chiede conferma su quel computer. Poi basta lasciarlo acceso.")
   + passo4(3, "Scrivigli dal telefono", "Apri Jack Code, scegli il PC e, se serve, la cartella. Mentre lavora vedi i passaggi, e se vuoi lo fermi.")
   + '</div>', ("Scarica Jack per il tuo computer", "/scarica"), id_="collega")

@@ -148,7 +148,7 @@ aiu += sezione("", "Iniziare", "", None, domande(
   ("Come comincio?", "<span>Crea l'account con la tua email: è gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.</span>"
     + se("google", " <span>Puoi entrare anche con Google.</span>") + se("apple", " <span>Puoi entrare anche con Apple.</span>")
     + ' <a class="solo-nuovi" href="/?modo=registrati">Prova Jack</a>'),
-  ("Come installo Jack come app?", "<a href=\"/scarica\">Vai su Scarica</a>: la pagina riconosce il tuo dispositivo. Ci sono le app per Windows, Mac e Android. Su iPhone apri Jack in Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Le app si aggiornano da sole."),
+  ("Come installo Jack come app?", "<a href=\"/scarica\">Vai su Scarica</a>: la pagina riconosce il tuo dispositivo. Ci sono le app per Windows, Mac, Linux e Android. Su iPhone apri Jack in Safari, tocca Condividi e poi «Aggiungi alla schermata Home». Le app si aggiornano da sole."),
   ("Come parlo con Jack a voce?", "Tocca il microfono nella casella per dettare, oppure il tasto della voce per una conversazione vera. Le 8 voci le provi e le scegli in Impostazioni › Voce, oppure toccando il nome in alto mentre parlate."),
   ("In che lingua parla?", "In 50 lingue. Cambi la lingua dell'app in Impostazioni › Personalizzazione › «Lingua dell'app»; Jack risponde nella lingua in cui gli scrivi.")), id_="inizia")
 aiu += sezione("", "Cosa serve, in breve", "", None, griglia_se(
@@ -156,7 +156,7 @@ aiu += sezione("", "Cosa serve, in breve", "", None, griglia_se(
   ("Serve il computer acceso", "WhatsApp, i tuoi file, i tuoi programmi e Paint. Da Plus in su, con Jack installato sul computer."),
   ("Non lo fa", "Non telefona ad altre persone, non paga al posto tuo e non manda le fatture allo SDI. E può sbagliare: quello che conta, controllalo prima di mandarlo.")), id_="serve")
 aiu += sezione("", "Il tuo computer", "", None, domande(
-  ("Come collego il PC?", "Da Plus in su. <a href=\"/scarica\">Installa Jack per Windows o per Mac</a> ed entra col tuo account: il computer si collega da solo. La prima volta Jack ti chiede conferma su quel computer: rispondi «Sì». Poi basta lasciarlo acceso, e Jack ci lavora anche quando sei fuori."),
+  ("Come collego il PC?", "Da Plus in su. <a href=\"/scarica\">Installa Jack per Windows, Mac o Linux</a> ed entra col tuo account: il computer si collega da solo. La prima volta Jack ti chiede conferma su quel computer: rispondi «Sì». Poi basta lasciarlo acceso, e Jack ci lavora anche quando sei fuori."),
   ("Come fermo Jack mentre usa il PC?", "Sul PC premi Esc o tocca «Ferma Jack» nella cornice colorata. Dal telefono tocca Stop."),
   ("Come scollego un computer?", "Sul computer collegato usa «Scollega questo PC»: toglie il collegamento e l'avvio automatico, e il PC non si ricollega finché non lo chiedi tu."),
   ("Posso accendere il PC da lontano?", "Sì, se è un computer fisso collegato col cavo di rete e in casa c'è un altro tuo PC acceso: scrivi «accendi il PC»."),
@@ -238,7 +238,7 @@ _NOV_TESTI = {
     "lavori-in-sottofondo": "Chiedi qualcosa di grosso, per esempio una ricerca completa sulle auto elettriche: Jack ci lavora da solo, e intanto puoi scrivergli d'altro. Quando finisce ti arriva una notifica.",
     "voce-mani-libere": "In Impostazioni › Voce puoi accendere «Interrompimi parlando» e, sul computer, «Ehi Jack». Sono spenti finché non li accendi.",
     "connettori-app-collegate": "In Impostazioni › Connettori colleghi Notion, Todoist, Dropbox, Canva e tante altre app, anche con più account. Poi chiedi «cosa ho da fare oggi?» o «cerca il contratto su Dropbox». Prima di cambiare qualcosa Jack ti chiede l'OK.",
-    "scarica-app": "Dal menu del tuo account, «Scarica l'app»: per Windows e Mac c'è un programma vero, per Android l'app da installare, per iPhone e iPad i passi per averlo come app. La pagina capisce da sola che dispositivo usi.",
+    "scarica-app": "Dal menu del tuo account, «Scarica l'app»: per Windows, Mac e Linux c'è un programma vero, per Android l'app da installare, per iPhone e iPad i passi per averlo come app. La pagina capisce da sola che dispositivo usi.",
 }
 
 def _accenti(t):

@@ -74,7 +74,7 @@ def _collega():
 
 
 def lascia_indirizzo() -> None:
-    """I programmi fatti con Qt 5 (VLC e tanti altri) si presentano solo se trovano l'indirizzo dell'accessibilita' scritto sullo schermo di sempre. Con X11 ce lo
+    """I programmi fatti con Qt 5 (KeePassXC, SpeedCrunch e tanti altri) si presentano solo se trovano l'indirizzo dell'accessibilita' scritto sullo schermo di sempre. Con X11 ce lo
     scrive il sistema, con Wayland no: allora lo scrive Jack, prima di aprirli. Senza, i loro pulsanti si leggerebbero solo dall'immagine."""
     from Xlib import Xatom, display
     try:
