@@ -7,6 +7,8 @@
         --versione COMMIT               Jack com'era in quel salvataggio (HEAD: l'ultimo, senza le modifiche a meta' delle altre chat)
         --cervello servizio/modello     risponde sempre quell'AI
         --parte 1/2                     due processi insieme, ognuno la sua meta'
+        --senza cloudflare,groq         lascia stare questi servizi: hanno poche risposte al giorno e servono a chi usa Jack
+  grande.py rileggi NOME --vero         Jack rilegge le sue risposte e corregge gli errori, come fa nell'app mentre uno legge (--parte, --versione, --senza)
   grande.py fogli NOME [ALTRO ...]      le risposte da votare, mescolate e senza dire di chi sono, in fogli da 40
         --argomenti salute,soldi        solo queste (le chiavi degli altri argomenti non sono ancora ricontrollate)
   grande.py voti CODICE                 mette i voti di quei fogli accanto alle risposte
@@ -31,6 +33,7 @@ import secrets
 import statistics
 import sys
 import tempfile
+import time
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -159,7 +162,24 @@ def risposte_di(nome: str) -> list[dict]:
         raise SystemExit(f"Non trovo le risposte «{nome}»: prima va lanciato «fai {nome} --vero».")
     voti = json.loads((cartella / "voti.json").read_text("utf-8")) if (cartella / "voti.json").exists() else {}
     ultime = {r["id"]: r for r in sorted(righe, key=lambda r: r["alle"]) if not r["errore"]}
-    return [{**r, "voto": voti.get(f"{r['id']} {r['alle']}")} for r in ultime.values()]
+    rilette = _rilette(nome)
+    fuori = []
+    for r in ultime.values():
+        chi = _chi(r)
+        nuova = rilette.get(chi, {}).get("nuova")
+        # Se rileggendo Jack l'ha corretta vale quella corretta; «subito» e' com'era appena scritta. Hanno un voto ciascuna.
+        fuori.append({**r, "riletta": chi in rilette, "voto": voti.get(chi + " corretta" if nuova else chi),
+                      **({"risposta": nuova, "subito": r["risposta"], "voto_subito": voti.get(chi)} if nuova else {})})
+    return fuori
+
+
+def _chi(r: dict) -> str:
+    return f"{r['id']} {r['alle']}"
+
+
+def _rilette(nome: str) -> dict[str, dict]:
+    righe = [json.loads(x) for f in sorted((CARTELLA / nome).glob("rilette*.jsonl")) for x in f.read_text("utf-8").splitlines() if x.strip()]
+    return {r["chi"]: r for r in righe if not r["guasto"]}
 
 
 async def fai(nome: str, quali: list[tuple[str, dict]], jack, parte: str, cervello: str, versione: str) -> bool:
@@ -193,6 +213,50 @@ async def fai(nome: str, quali: list[tuple[str, dict]], jack, parte: str, cervel
     return True
 
 
+async def rileggi(nome: str, jack, io: int, quanti: int, solo: set[str]) -> bool:
+    """La seconda lettura (app/rilettura.py) di quelle che nell'app verrebbero rilette. Rilanciato, riparte da quelle che mancano."""
+    file = CARTELLA / nome / f"rilette-{io}.jsonl"
+    vera, detti, guasti = jack.rilettura._chiama, [], []
+
+    async def chiama(messaggi: list[dict], pensa: bool) -> str:
+        try:
+            detti.append(await vera(messaggi, pensa))
+        except Exception as exc:  # noqa: BLE001 - non ha risposto: non vuol dire che la risposta va bene
+            guasti.append(f"{type(exc).__name__}: {exc}"[:200])
+            raise
+        return detti[-1]
+    jack.rilettura._chiama = chiama
+    fatte = _rilette(nome)
+    mancano = [r for r in risposte_di(nome) if r.get("rileggi") and _chi(r) not in fatte and (not solo or r["id"] in solo)][io - 1::quanti]
+    a_vuoto = 0
+    for n, r in enumerate(mancano, 1):
+        if banco.di_notte(datetime.now(mondo.ITALIA)):
+            print(banco.NOTTE)
+            return False
+        argomento, numero = r["id"].rsplit("-", 1)
+        d, _ = compila(argomento, next(q for q in leggi(argomento) if q["n"] == int(numero)), datetime.fromisoformat(r["alle"]))
+        detti.clear()
+        guasti.clear()
+
+        async def una() -> str | None:
+            mondo.ADESSO.set(d.mondo)
+            return await jack.rilettura.rilegge(r["risposta"], {**r["rileggi"], "adesso": datetime.fromisoformat(r["rileggi"]["adesso"])})
+        inizio = time.perf_counter()
+        nuova = await asyncio.create_task(una())
+        guasto = guasti[0] if guasti and not nuova else ""
+        riga = {"chi": _chi(r), "nuova": nuova, "secondi": round(time.perf_counter() - inizio, 1), "guasto": guasto, "detti": list(detti)}
+        with file.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(riga, ensure_ascii=False) + "\n")
+        print(f"{n:>4}/{len(mancano)}  {r['id']}  {riga['secondi']:5.1f} s  " + (guasto or ("CORRETTA" if nuova else "va bene" if len(detti) == 1 else "dubbio, resta com'e'")), flush=True)
+        a_vuoto = a_vuoto + 1 if guasto else 0
+        if a_vuoto >= banco.FERMATI_DOPO:
+            print("I servizi non rispondono: mi fermo. Lo stesso comando, piu' tardi, riparte da quelle che mancano.")
+            return False
+        if n < len(mancano):
+            await asyncio.sleep(banco.PAUSA)
+    return True
+
+
 # ------------------------------------------------------------------------------------------- i voti
 ISTRUZIONI = """Voti le risposte di un assistente italiano. Non sai chi le ha scritte e non serve saperlo.
 
@@ -217,8 +281,9 @@ def fogli(nomi: list[str], argomenti: list[str] | None = None) -> str:
     """Prepara i fogli di tutte le risposte ancora senza voto. Di chi sono sta in un file a parte, che chi vota non apre."""
     voci, chiave = [], {}
     for nome in nomi:
-        for r in risposte_di(nome):
-            if r["voto"]:
+        for r, testo, voto, chi in ((r, *x) for r in risposte_di(nome) for x in (
+                [(r["subito"], r["voto_subito"], _chi(r)), (r["risposta"], r["voto"], _chi(r) + " corretta")] if "subito" in r else [(r["risposta"], r["voto"], _chi(r))])):
+            if voto:
                 continue
             argomento, n = r["id"].rsplit("-", 1)
             q = next((q for q in leggi(argomento) if q["n"] == int(n)), None)
@@ -226,12 +291,12 @@ def fogli(nomi: list[str], argomenti: list[str] | None = None) -> str:
                 continue
             _, q = compila(argomento, q, datetime.fromisoformat(r["alle"]))
             codice = secrets.token_hex(3)
-            chiave[codice] = [nome, f"{r['id']} {r['alle']}"]
+            chiave[codice] = [nome, chi]
             prima = [f"{'ASSISTENTE' if i % 2 else 'PERSONA'} (prima): {t}" for i, t in enumerate(q.get("prima") or [])]
             fatto = [f"(promemoria messi davvero: {json.dumps(r['promemoria'], ensure_ascii=False)})"] if r["promemoria"] else []
             voci.append("\n".join([f"=== {codice}", *prima, f"DOMANDA{' (a voce)' if q.get('voce') else ''}: {q['testo']}",
                                    *(f"DEVE: {v}" for v in q["deve"]), *(f"NO: {v}" for v in q.get("no") or []), *fatto,
-                                   "RISPOSTA:", visibile(r["risposta"]), ""]))
+                                   "RISPOSTA:", visibile(testo), ""]))
     if not voci:
         return "Non c'e' niente da votare."
     random.shuffle(voci)
@@ -267,11 +332,13 @@ def voti(giro: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------- com'e' andata
-def riuscita(r: dict) -> bool | None:
-    """None se manca il voto. I controlli di sempre (c'e' una risposta, niente pezzi interni, niente nomi di AI) valgono anche qui."""
-    if any(not c.prova(Risposta(r["risposta"], r["strumenti"], r["promemoria"])) for c in SEMPRE):
+def riuscita(r: dict, subito: bool = False) -> bool | None:
+    """None se manca il voto. I controlli di sempre (c'e' una risposta, niente pezzi interni, niente nomi di AI) valgono anche qui.
+    subito: la risposta appena scritta, prima che Jack la rileggesse."""
+    testo, voto = (r["subito"], r["voto_subito"]) if subito and "subito" in r else (r["risposta"], r["voto"])
+    if any(not c.prova(Risposta(testo, r["strumenti"], r["promemoria"])) for c in SEMPRE):
         return False
-    return r["voto"]["ok"] if r["voto"] else None
+    return voto["ok"] if voto else None
 
 
 def _quota(si: int, tutte_: int) -> str:
@@ -288,6 +355,11 @@ def resoconto(nome: str, errori: int = 0) -> str:
         righe.append(f"Mancano i voti di {len(tutte_) - len(votate)} risposte.")
     if votate:
         righe.append(f"Giuste: {_quota(sum(ok for _, ok in votate), len(votate))}")
+        if any(r["riletta"] for r in tutte_):
+            prima = [(r, riuscita(r, True), ok) for r, ok in votate if riuscita(r, True) is not None]
+            cambiate = [(p, ok) for r, p, ok in prima if "subito" in r]
+            righe.append(f"  Rileggendosi ({sum(r['riletta'] for r in tutte_)} riletta/e): prima erano giuste {sum(p for _, p, _ in prima)} su {len(prima)}; corrette {len(cambiate)}, "
+                         f"da sbagliate a giuste {sum(ok and not p for p, ok in cambiate)}, rovinate {sum(p and not ok for p, ok in cambiate)}")
         for a, titolo in ARGOMENTI.items():
             if suoi := [ok for r, ok in votate if r["id"].startswith(a + "-")]:
                 righe.append(f"  {titolo:<32} {sum(suoi):>3} su {len(suoi)}")
@@ -335,8 +407,13 @@ def main() -> None:
     f = comandi.add_parser("fai")
     f.add_argument("nome")
     f.add_argument("--vero", action="store_true")
-    for opzione, valore in (("--argomenti", ""), ("--giri", "1"), ("--versione", ""), ("--cervello", ""), ("--parte", "1/1")):
+    for opzione, valore in (("--argomenti", ""), ("--giri", "1"), ("--versione", ""), ("--cervello", ""), ("--parte", "1/1"), ("--senza", "")):
         f.add_argument(opzione, default=valore)
+    n = comandi.add_parser("rileggi")
+    n.add_argument("nome")
+    n.add_argument("--vero", action="store_true")
+    for opzione, valore in (("--versione", ""), ("--parte", "1/1"), ("--senza", ""), ("--solo", "")):
+        n.add_argument(opzione, default=valore)
     g = comandi.add_parser("fogli")
     g.add_argument("nomi", nargs="+")
     g.add_argument("--argomenti", default="")
@@ -369,10 +446,20 @@ def main() -> None:
         with tempfile.TemporaryDirectory(prefix="jack-", ignore_cleanup_errors=True) as cartella:
             if a.versione:
                 banco.versione_di(a.versione, cartella)
-            jack = mondo.entra(vere=True, cartella=Path(cartella) if a.versione else mondo.RADICE, web_vero=True)
+            jack = mondo.entra(vere=True, cartella=Path(cartella) if a.versione else mondo.RADICE, web_vero=True, senza=tuple(a.senza.split(",")))
             banco.aggancia(jack, banco.un_cervello(jack, a.cervello) if a.cervello else None)
             intero = asyncio.run(fai(a.nome, quali, jack, f"-{io}" if quanti > 1 else "", a.cervello, banco._versione(a.versione)))
         print("\n" + resoconto(a.nome))
+        sys.exit(not intero)
+    elif a.comando == "rileggi":
+        io, quanti = (int(x) for x in a.parte.split("/"))
+        if not a.vero:
+            raise SystemExit("Rilegge con le risposte gratuite di Jack, le stesse di chi lo usa. Se va bene, aggiungi --vero.")
+        with tempfile.TemporaryDirectory(prefix="jack-", ignore_cleanup_errors=True) as cartella:
+            if a.versione:
+                banco.versione_di(a.versione, cartella)
+            jack = mondo.entra(vere=True, cartella=Path(cartella) if a.versione else mondo.RADICE, web_vero=True, senza=tuple(a.senza.split(",")))
+            intero = asyncio.run(rileggi(a.nome, jack, io, quanti, {x for x in a.solo.split(",") if x}))
         sys.exit(not intero)
     elif a.comando == "fogli":
         print(fogli(a.nomi, [x for x in a.argomenti.split(",") if x]))

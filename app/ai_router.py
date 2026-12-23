@@ -48,6 +48,7 @@ from . import regole  # le regole italiane chieste parlando di se': si cerca la 
 from . import manuale  # i fatti gia' controllati (dosi, scadenze, leggi, rimedi che non funzionano), accanto alla domanda
 from . import vicinanza  # chi sta male, chi e' solo, chi ha paura per qualcuno: come stargli vicino, e i numeri da chiamare
 from . import conti_giusti  # l'ultima cifra dei conti scritti nelle risposte, rifatta da un programma
+from .voce import lingua_certa
 from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
 
 # I pezzi grandi stanno in file loro (22/12/2026): qui si importano, cosi' chi usa ai_router.X li trova come prima.
@@ -2433,7 +2434,35 @@ def _metti_accanto(stato: dict, nota: str) -> None:
     prima, ultimo["content"] = ultimo["content"], ultimo["content"] + nota
     if forma and forma[0] == prima:
         _FORMA.set((ultimo["content"], forma[1]))
-    stato["dal_manuale"] = nota
+    stato["dal_manuale"], stato["accanto"] = nota, stato["accanto"] + nota
+
+
+# Le risposte con dei fatti dentro si rileggono con calma dopo che sono sullo schermo (rilettura.py, 23/12/2026). I testi scritti per l'utente, le idee e le
+# traduzioni no: li' «sbagliato» e' una questione di gusti, e chi rilegge cambiava cose dette da lui.
+_SI_RILEGGE = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.CONTI, campi.DECISIONE, campi.CODICE, campi.PROCEDURA, campi.DELICATO))
+_GUARDANO_FUORI = frozenset(("ricerca_web", "leggi_pagina_web", "ricerca_approfondita", "calcola", "data_ora", "meteo", "prezzo_finanziario", "ricorda_informazione"))
+
+
+def _da_rileggere(stato: dict, content: str) -> dict | None:
+    """Quello che serve a chi rilegge questa risposta, o None se non va riletta: chat col PIN o con posta e documenti (chi rilegge puo' usare i testi per
+    addestrare), azioni, allegati, voce, altre lingue, chi sta male, e le risposte di un'AI piu' brava di chi rileggerebbe."""
+    prefs, chiesto = stato.get("prefs") or {}, stato.get("chiesto")
+    if (not stato.get("normale") or stato.get("campo") not in _SI_RILEGGE or not isinstance(chiesto, str) or not isinstance(stato.get("user_message"), str)
+            or stato.get("vicino") or stato.get("con_allegati") or stato.get("conv_protetta") or stato.get("riservato") or _RISERVATO.get()
+            or stato["media"] or stato.get("in_fondo") or "```quiz" in content
+            or content.rstrip().endswith((provider_ai.AVVISO_TAGLIATA, provider_ai.AVVISO_PASSO_TAGLIATO))):
+        return None
+    if any(prefs.get(k) not in (None, "", "it") for k in ("lingua", "lingua_app")) or lingua_certa(chiesto):
+        return None
+    if any(a.lstrip("!") not in _GUARDANO_FUORI for a in azioni_per_registro(stato)):
+        return None
+    ultimo = (_MODELLO_FISSO.get() or {}).get("_ultimo")
+    if ultimo and not scelta_ai.cervello_di(ultimo[1]):
+        return None
+    lette = [m["content"][:4000] for m in stato["messages"] if m.get("role") == "tool" and isinstance(m.get("content"), str)]
+    return {"chiesto": chiesto, "prima": stato.get("prima_in_chat") or "", "si_cerca": bool(prefs.get("ricerca_web", True)) and not stato.get("privata"),
+            "davanti": "\n---\n".join(x for x in (stato.get("sa_di_lui") or "", stato.get("accanto") or "", *lette) if x.strip()),
+            "adesso": datetime.now(promemoria.fuso_da_preferenze(prefs))}
 
 
 async def _metti_la_ricerca(stato: dict, cerca: da_cercare.Ricerca, compito: asyncio.Task) -> bool:
@@ -2591,7 +2620,8 @@ async def chat_completion(
         if pronta:
             return pronta
     # Una chat bloccata col PIN vede anche le chat normali; una normale non vede mai quelle bloccate.
-    prompt_memoria = ((await asyncio.to_thread(_prompt_memoria, _chiave_memoria(username), conv_protetta)) + PROPONI_MEMORIA
+    sa_di_lui = await asyncio.to_thread(_prompt_memoria, _chiave_memoria(username), conv_protetta)
+    prompt_memoria = (sa_di_lui + PROPONI_MEMORIA
                       if prefs["memoria"] else "")
     prompt_memoria += _PROMPT_STILE.get(prefs["stile_risposte"], "")
     # Lo stesso formato con ogni modello AI (formato.py). I pulsanti (suggerimento, scelta, quiz) solo nelle chat vere:
@@ -2897,6 +2927,7 @@ async def chat_completion(
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
+        "campo": campo, "accanto": certi, "sa_di_lui": sa_di_lui[:1500], "con_allegati": domanda is not None or _ha_allegati(history, user_message),
         "conv_protetta": conv_protetta, "privata": privata,
         "vocale": vocale,
         "progetto_codice": progetto_codice,
@@ -5758,7 +5789,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     content = opere.RE_BLOCCO.sub("", content).rstrip() if stato.get("in_fondo") else content  # se l'AI ha provato a scriverla da se'
     allegati_pronti += "".join(f"\n\n{b}" for b in stato.get("in_fondo") or [])
     content = risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti)))
-    return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])),
+    return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])), "rileggi": None if voce else _da_rileggere(stato, content),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),
             **({"riservato": True} if stato.get("riservato") else {})}
 

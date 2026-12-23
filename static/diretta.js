@@ -107,12 +107,13 @@
   }
 
   function gestisci(e) {
-    if (madre && inviandoOra && e.c === conversazioneAttivaId && !["fine", "attesa-chiusa", "opera"].includes(e.t)) return; // la risposta che questa pagina sta gia' ricevendo
+    if (madre && inviandoOra && e.c === conversazioneAttivaId && !["fine", "attesa-chiusa", "opera", "corretta"].includes(e.t)) return; // la risposta che questa pagina sta gia' ricevendo
     switch (e.t) {
       case "pronto": return suPronto(e);
       case "inizio": return suInizio(e);
       case "testo": case "reset": case "stato": return suPezzo(e);
       case "fine": return suFine(e);
+      case "corretta": return suCorretta(e); // Jack ha riletto una sua risposta e c'era un errore
       case "elenco": return elencoPresto();
       case "attesa": return window.Attese?.arriva(e); // Jack ha bisogno di te: un permesso, il PIN, una scelta (attese.js)
       case "attesa-chiusa": return window.Attese?.chiusa(e);
@@ -170,6 +171,35 @@
     if (seguita?.conv === e.c) return finisci(seguita);
     // Cambiata senza che la si seguisse (Stop salvato dopo, risposta finita mentre la pagina era altrove).
     if (e.c === conversazioneAttivaId && !inviandoOra && chatSeguita !== e.c) aggiornaSeCambiata(e.c);
+  }
+
+  // Una risposta gia' a schermo riletta e corretta (app/rilettura.py): cambia solo lei, e quello che stai leggendo resta fermo.
+  async function suCorretta(e) {
+    if (e.c !== conversazioneAttivaId) return;
+    const r = await api(`/api/conversations/${e.c}/messages`);
+    const msgs = (r.ok && (await r.json()).messages) || [];
+    const m = msgs[e.i];
+    const riga = messaggiEl.querySelector(`.riga.jack[data-indice="${e.i}"]`);
+    if (e.c !== conversazioneAttivaId || m?.role !== "assistant" || !riga) return;
+    const scelto = window.getSelection();
+    if (scelto && !scelto.isCollapsed && riga.contains(scelto.anchorNode)) { setTimeout(() => suCorretta(e), 5000); return; } // la stai copiando
+    if (!inviandoOra) salvaMessaggiInCache(e.c, msgs);
+    const x = m.extra || {};
+    const cambia = () => {
+      aggiungiMessaggio("assistant", m.content, e.i, x.passi, x.fonti, m.created_at, x.ai, x.ricevute, { tempi: x.tempi, secondi: x.pensato, posto: riga });
+      if (!inviandoOra) aggiornaPulsantiRigenera();
+    };
+    if (riga.getBoundingClientRect().top >= messaggiEl.getBoundingClientRect().top) {
+      conScivolo(cambia);
+      Fondo.accompagna();
+      return;
+    }
+    // L'inizio e' piu' su, fuori dallo schermo: niente si sposta, e una riga dice dove guardare.
+    const sotto = messaggiEl.scrollHeight - messaggiEl.scrollTop;
+    cambia();
+    messaggiEl.scrollTop = messaggiEl.scrollHeight - sotto;
+    Fondo.qui();
+    avviso("Ho ricontrollato e corretto una risposta: in cima c'è scritto che cosa è cambiato.", 7000);
   }
 
   // La chat mostrata qui non e' piu' quella salvata (sono arrivati messaggi mentre la pagina non ascoltava).

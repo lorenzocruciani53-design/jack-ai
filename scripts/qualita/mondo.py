@@ -100,16 +100,18 @@ def _solo_servizi_ai(vera):
     return cerca_indirizzo
 
 
-def entra(vere: bool, cartella: Path = RADICE, web_vero: bool = False) -> SimpleNamespace:
+def entra(vere: bool, cartella: Path = RADICE, web_vero: bool = False, senza: tuple[str, ...] = ()) -> SimpleNamespace:
     """Prepara il mondo e importa Jack. vere: con le chiavi delle AI (consuma le risposte gratuite); se no senza niente.
     cartella: dove sta il Jack da misurare, se non e' questo (banco.py, versione_di). Le chiavi restano quelle di qui.
-    web_vero: le domande con Mondo(vero=True) cercano e leggono pagine sul web vero (non ci sono chiavi ne' dati di nessuno)."""
+    web_vero: le domande con Mondo(vero=True) cercano e leggono pagine sul web vero (non ci sono chiavi ne' dati di nessuno).
+    senza: servizi da lasciare spenti («cloudflare», «groq»), quando le loro risposte del giorno servono al Jack vero."""
     if "app.config" in sys.modules:
         raise RuntimeError("L'app e' gia' stata importata: il mondo dell'esame va preparato prima.")
     scritte = dotenv_values(RADICE / ".env")
     nomi = set(re.findall(r'"([A-Z0-9_]*(?:KEY|SECRET|TOKEN|SUPABASE|PASSWORD)[A-Z0-9_]*)"', (cartella / "app/config.py").read_text("utf-8")))
     for nome in nomi | scritte.keys() | CHIAVI_AI:  # config.py non sovrascrive un nome che c'e' gia', nemmeno se e' vuoto
-        os.environ[nome] = (os.environ.get(nome) or scritte.get(nome) or "") if vere and nome in CHIAVI_AI else ""
+        accesa = vere and nome in CHIAVI_AI and not any(s and s.upper() in nome for s in senza)
+        os.environ[nome] = (os.environ.get(nome) or scritte.get(nome) or "") if accesa else ""
     os.environ.update(SECRET_KEY="esame", JACK_PERSONALE="")
 
     import ddgs
@@ -131,6 +133,11 @@ def entra(vere: bool, cartella: Path = RADICE, web_vero: bool = False) -> Simple
     ddgs.DDGS = Motori  # prima che app/search.py lo prenda
     sys.path.insert(0, str(cartella))
     from app import (ai_router, config, promemoria, provider_ai, quote_ai, storage, strumenti, voce_veloce, webpage)
+
+    try:
+        from app import rilettura
+    except ImportError:  # un Jack di prima del 23/12/2026
+        rilettura = None
 
     if config.SUPABASE_URL or config.SUPABASE_KEY or config.DATI_LOCALI:
         raise RuntimeError("I dati veri sono ancora collegati: non si comincia.")
@@ -156,4 +163,4 @@ def entra(vere: bool, cartella: Path = RADICE, web_vero: bool = False) -> Simple
     if not web_vero:
         socket.getaddrinfo = _solo_servizi_ai(socket.getaddrinfo)
     return SimpleNamespace(ai_router=ai_router, promemoria=promemoria, provider_ai=provider_ai, quote_ai=quote_ai, storage=storage,
-                           voce_veloce=voce_veloce)
+                           voce_veloce=voce_veloce, rilettura=rilettura)

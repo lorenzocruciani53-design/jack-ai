@@ -108,7 +108,8 @@ campi._pesi = veri
 nomi = lambda passi: list(dict.fromkeys(p.cervello for p in passi))
 ver(set(campi.CAMPI) <= set(scelta_ai.CLASSIFICA) and all(n in scelta_ai.CERVELLI for v in (*scelta_ai.CLASSIFICA.values(), scelta_ai.A_FONDO) for n, _ in v),
     "ogni campo ha la sua classifica, con AI che esistono")
-ver(all(len({scelta_ai.CERVELLI[n].dove[0][0] for n, _ in v}) >= 2 for c, v in scelta_ai.CLASSIFICA.items()), "in ogni campo c'e' chi risponde da un altro servizio")
+ver(all(len({scelta_ai.CERVELLI[n].dove[0][0] for n, _ in v}) >= 2 for c, v in scelta_ai.CLASSIFICA.items() if c != scelta_ai.RILEGGE),  # li' non aspetta nessuno
+    "in ogni campo c'e' chi risponde da un altro servizio")
 for c in campi.CAMPI:
     passi = scelta_ai.scaletta(c, riservati=True)
     ver(passi and not any(scelta_ai.CERVELLI[p.cervello].addestra for p in passi), f"dati riservati ({c}): solo chi non addestra", nomi(passi))

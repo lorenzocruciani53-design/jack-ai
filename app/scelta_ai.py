@@ -91,6 +91,9 @@ CLASSIFICA[RICERCA] = (("super", MEDIO), ("ultra", MEDIO), ("gemma", SPENTO), ("
 # Chi decide in un attimo se prima di rispondere conviene guardare sul web (smista.py): una riga sola, quindi le due piu' svelte.
 SMISTA = "smista"
 CLASSIFICA[SMISTA] = (("super", SPENTO), ("qwen", SPENTO))
+# Chi rilegge una risposta gia' data (rilettura.py): nessuno aspetta, quindi pensa. gpt-oss e Qwen no: hanno 100 risposte al giorno, servono a chi scrive.
+RILEGGE = "rilegge"
+CLASSIFICA[RILEGGE] = (("super", ALTO), ("ultra", MEDIO))
 # Una domanda da ragionare a fondo (ragionamento.profonda) o un lavoro lungo, qualunque sia il campo.
 A_FONDO = (("ultra", MEDIO), ("super", ALTO), ("glm", ALTO), ("oss", ALTO))
 
