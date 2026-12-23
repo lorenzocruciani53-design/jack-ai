@@ -22,8 +22,11 @@ ok(c.arrotonda_bene("70 ÷ (1,68 × 1,68) = 24,7\n\nIl risultato è **24,7**.") 
    "arrotondamento sbagliato: corretto due volte")
 for giusto in ("310 × 0,22 = 68,20 €", "1.250 × 12 = 15.000 €", "10 : 4 = 2,5", "1/3 = 0,33", "12.000 : 7 = 1.714,29 €", "3 × 4,50 € = 13,50 €",
                "20 − (2 × 3) − (4 × 1,5) = 20 − 6 − 6 = 8 mq", "alle 8:30 + 2 ore = 10:30", "150 + 10% = 165", "x = 9 e 2x = 18", "9 persone: 80 × 9 = 720 g",
-               "7 × 3 ≈ 20", "dal 12/5 = festa", "0.125 * 8 = 1"):
+               "7 × 3 ≈ 20", "dal 12/5 = festa", "0.125 * 8 = 1", "- 3 × 4 = 12", "– 20 + 5 = 25", "x + 3 + 4 = 10", "a - 3 + 4 = 10", "√9 + 3 = 6", "log 100 + 3 = 5",
+               "il 10% di 50 + 3 = 8", "la metà di 10 + 2 = 7", "1.0005 + 1 = 2.0005", " + ".join("1" * 45) + " = 45"):
     ok(c.sbagliati(giusto) == [] and c.arrotonda_bene(giusto) == giusto, f"non si tocca: {giusto}")
+for storto in ("**3 + 4 = 8**", "Totale: 3 + 4 = 8", "Conto:\n- 3 + 4 = 7\n- 5 x 2 = 11", "| 3 + 4 = 8 |", "-3 + 4 = 7", "120 € / 4 persone = **35 €**", "2 000 + 500 = 2600", "10 km/h x 2 h = 25 km"):
+    ok(len(c.sbagliati(storto)) == 1, f"si trova: {storto!r}", c.sbagliati(storto))
 s = c.sbagliati("In tutto 6 × 14 = 94 euro")
 ok(len(s) == 1 and s[0].giusto == "84" and not s[0].poco, "un risultato proprio sbagliato si trova")
 ok("94" in c.arrotonda_bene("In tutto 6 × 14 = 94 euro"), "ma non si cambia da solo: potrebbe essere sbagliato il conto e non il risultato")

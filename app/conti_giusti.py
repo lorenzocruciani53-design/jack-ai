@@ -15,11 +15,16 @@ import operator
 import re
 from typing import NamedTuple
 
-_NUM = r"\d{1,3}(?:[.\u202f\u00a0 ]\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?"
+# I «+» in fondo e «(?>» non tornano indietro: senza, una fila lunga di numeri senza «=» teneva fermo tutto (test_testi_ostili.py).
+_NUM = r"(?>\d{1,3}(?:[.\u202f\u00a0 ]\d{3})++(?!\d)(?:,\d++)?|\d++(?:[.,]\d++)?)"
 _UNITA = (r"(?:\s?(?:€|euro\b|kg\b|gr?\b|mg\b|m?l\b|litr[oi]\b|km\b|cm\b|m²|m2\b|mq\b|m\b|or[ae]\b|h\b|minut[oi]\b|min\b|giorn[oi]\b|settiman[ae]\b|mes[ei]\b|"
-          r"ann[oi]\b|person[ae]\b|pezz[oi]\b|rat[ae]\b|volt[ae]\b|kcal\b|kwh\b|watt\b|w\b)(?:/\w+)?)?")
-_VALORE = rf"\(*\s*(?:{_NUM}){_UNITA}\s*\)*"
-_UGUALE = re.compile(rf"(?<![\w.,=€%])(?P<conto>[-−–]?\s?{_VALORE}(?:\s*(?:[+\-−–×x*·÷/]|(?<=[\d\s)]):)\s*{_VALORE})+)\s*(?P<segno>=|≈|→)\s*\**\s*€?\s*(?P<risultato>[-−–]?(?:{_NUM}))(?!\s*[+\-−–×x*·÷:(]|/\d|\s?%|[\d.,]*\d)", re.I)
+          r"ann[oi]\b|person[ae]\b|pezz[oi]\b|rat[ae]\b|volt[ae]\b|kcal\b|kwh\b|watt\b|w\b)(?:/[^\W\d]\w*+)?)?+")
+_SPAZI = r"[^\S\n]{0,4}+"
+_VALORE = rf"\({{0,4}}+{_SPAZI}{_NUM}{_UNITA}{_SPAZI}\){{0,4}}+"
+_UGUALE = re.compile(rf"(?<![\w.,=€%])(?P<conto>[-−–]?[^\S\n]?{_VALORE}(?:{_SPAZI}(?:[+\-−–×x*·÷/]|(?<=[\d\s)]):){_SPAZI}{_VALORE}){{1,30}}+){_SPAZI}(?P<segno>=|≈|→)"
+                     rf"{_SPAZI}\*{{0,3}}+{_SPAZI}€?{_SPAZI}(?P<risultato>[-−–]?{_NUM})(?![^\S\n]*(?:[+\-−–×x·÷:(]|\*(?!\*))|/\d|\s?%|[\d.,]*\d)", re.I)
+# «x + 3 + 4 = 10», «√9 + 3 = 6», «il 10% di 50 + 3 = 8»: il conto comincia prima, e rifatto da li' in poi verrebbe diverso.
+_COMINCIA_PRIMA = re.compile(r"(?:[+\-−–×*·÷/^√]|\b(?:log|ln|sin|sen|cos|tan)|\bradice(?: quadrata| cubica)?(?: di)?|(?:%|\bper ?cento|\bmet[aà]|\bdoppio|\btriplo|\b(?:terz|quart|quint|decim)[oi]) (?:di|del))$", re.I)
 _OPERATORI = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 
 
@@ -77,6 +82,14 @@ def sbagliati(testo: str) -> list[Sbagliato]:
     fuori = []
     for m in _UGUALE.finditer(testo or ""):
         conto, detto = m.group("conto"), m.group("risultato")
+        prima = testo[testo.rfind("\n", 0, m.start()) + 1:m.start()].rstrip(" \u00a0\u202f(")
+        prima = prima.removesuffix("**").rstrip()  # il grassetto che si apre
+        if re.match(r"[-−–]\s", conto):
+            if prima:
+                continue  # «a - 3 + 4 = 10»
+            conto = conto[1:]  # il trattino di un elenco, non un meno
+        if _COMINCIA_PRIMA.search(prima[-30:]):
+            continue
         if conto.count("(") != conto.count(")") or re.fullmatch(r"\s*\d+\s*[-−–/:]\s*\d+\s*", conto) and m.group("segno") == "→":
             continue  # «12-15 → 3»: un intervallo o un'ora, non un conto
         try:

@@ -135,6 +135,20 @@ def aggancia(jack, fisso=None) -> None:
         r._soluzione_indipendente = nessuna_soluzione
 
 
+def tetti(jack, scritto: str) -> None:
+    """«cloudflare=60,groq=30»: dopo tante risposte quel servizio per l'esame e' finito, e il resto della giornata resta a chi usa Jack."""
+    limiti = {s.strip(): int(n) for s, _, n in (x.partition("=") for x in scritto.split(",") if x.strip())}
+    q, vera, dati = jack.quote_ai, jack.quote_ai.conta, dict.fromkeys(limiti, 0)
+
+    def conta(servizio: str) -> None:
+        vera(servizio)
+        if servizio in dati:
+            dati[servizio] += 1
+            if dati[servizio] >= limiti[servizio]:
+                q.riposa(servizio, None, 24 * 3600, "tetto dell'esame")
+    q.conta = conta
+
+
 def un_cervello(jack, scritto: str):
     """«openrouter/casa/modello» → la funzione che risponde sempre con quell'AI."""
     servizio, _, modello = scritto.partition("/")

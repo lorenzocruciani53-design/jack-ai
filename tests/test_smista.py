@@ -17,10 +17,10 @@ def chk(cosa, vero, extra=""):
 
 # --- a chi si chiede
 for f in ("mi trasferisco in Belgio per lavoro, a chi lo devo dire?", "quanti gradi deve avere il pollo dentro per essere cotto?", "come tolgo le notifiche di un gruppo su iphone",
-          "sul terrazzo di sopra perde acqua, chi paga?", "la lavatrice balla quando centrifuga"):
+          "sul terrazzo di sopra perde acqua, chi paga?", "la lavatrice balla quando centrifuga", "posso prenderlo 2-3 volte al giorno?", "quanto pago di IMU su 80.000 x 160?"):
     chk(f"si chiede: {f}", smista.da_chiedere(f))
 for f in ("ciao come stai", "ok grazie", "riassumi questo testo:\n\n" + "Il gatto dorme sul tappeto rosso della nonna. " * 5, "traduci in inglese: domani vengo a cena da voi", "cosa mi ha scritto Marco?",
-          "guarda https://esempio.it e dimmi che ne pensi", "a" * 700, "sì", "", None, 5):
+          "guarda https://esempio.it e dimmi che ne pensi", "a" * 700, "sì", "", None, 5, "quanto fa 17 x 23?", "Quant'è 340 diviso 8, usa la calcolatrice", "calcolami 12,5 + 7,3 - 2"):
     chk(f"non si chiede: {str(f)[:50]}", not smista.da_chiedere(f))
 
 # --- che cosa puo' uscire

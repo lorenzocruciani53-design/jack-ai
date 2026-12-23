@@ -39,6 +39,15 @@ Se una risponde proprio a quello che chiede, scrivi solo «SCHEDA: numero» (o d
 con le stesse parole, fai come se non ci fossero."""
 
 
+_CONTO = re.compile(r"\d\s*(?:[-+*/:x×÷^]|per|diviso|piu|meno)\s*\d")
+_PAROLE_DI_UN_CONTO = re.compile(r"\b(?:quanto|quant|fa|fanno|calcola\w*|risultato|con|usa|usando|dimmi|dire|sai|per|diviso|piu|meno|della?|una?)\b")
+
+
+def _solo_un_conto(testo: str) -> bool:
+    """«Quanto fa 12 x 7? usa la calcolatrice»: sul web non c'e' niente da guardare."""
+    return bool(_CONTO.search(testo)) and not re.search(r"[a-z]{3}", _PAROLE_DI_UN_CONTO.sub(" ", testo))
+
+
 def _senza_accenti(testo: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", testo.lower().replace("’", "'")) if unicodedata.category(c) != "Mn")
 
@@ -53,7 +62,8 @@ def da_chiedere(chiesto, history=()) -> bool:
         return False
     if len(chiesto.strip().partition("\n")[2].strip()) > 120 or "```" in chiesto or "http" in chiesto:
         return False
-    return not da_cercare.privata(chiesto, history) and not conoscenti.chiede_di_loro(_senza_accenti(chiesto))
+    piano = _senza_accenti(chiesto)
+    return not _solo_un_conto(piano) and not da_cercare.privata(chiesto, history) and not conoscenti.chiede_di_loro(piano)
 
 
 def richiesta(chiesto: str, history, adesso: datetime, schede: list[str] | None = None) -> list[dict]:

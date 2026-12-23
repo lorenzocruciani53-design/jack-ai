@@ -192,7 +192,7 @@ async def giudica(chiesto: str, prima: str, risposta: str, errore: Errore, davan
 
 
 # I pulsanti in fondo (formato.py, passo_dopo.py): non si rileggono e restano dove sono.
-_PULSANTI = re.compile(r"(?:\n{0,4}```(?:scelt[ae]|opzioni|suggeriment\w*|seguito)[^\n]*\n(?:(?!```).)*```\s*)+\Z", re.S)
+_PULSANTI = re.compile(r"\n{0,4}(?:```(?:scelt[ae]|opzioni|suggeriment\w*+|seguito)[^\n]*+\n(?:(?!```).)*+```\s*+)++\Z", re.S)
 
 
 async def ricontrolla(chiesto: str, prima: str, risposta: str, davanti: str, chiama: Chiama, cerca: Cerca | None, adesso: datetime) -> Corretta | None:

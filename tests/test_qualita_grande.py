@@ -140,6 +140,14 @@ mondo.ADESSO.set(Mondo((Pagina("https://p.it/a", "Piscina", "orari della piscina
 chk("con le pagine finte no", "p.it" in search.web_search("orari piscina") and len(cercate) == 1, cercate)
 chk("la rete e' aperta solo qui", socket.getaddrinfo is veri)
 chk("l'esame conosce chi rilegge", jack.rilettura.rilegge.__name__ == "rilegge")
+q = jack.quote_ai
+q.azzera()
+banco.tetti(jack, "cloudflare=2,groq=1")
+q.da_risposta("cloudflare", "a", {})
+chk("sotto il tetto il servizio risponde", q.disponibile("cloudflare", "a") and q.disponibile("groq", "b"))
+q.da_risposta("cloudflare", "b", {}); q.da_risposta("nvidia_nim", "c", {}); q.da_risposta("nvidia_nim", "c", {})
+chk("arrivato al tetto riposa tutto il servizio, gli altri no", not q.disponibile("cloudflare", "a") and q.disponibile("groq", "b") and q.disponibile("nvidia_nim", "c"))
+q.azzera()
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

@@ -8,6 +8,7 @@
         --cervello servizio/modello     risponde sempre quell'AI
         --parte 1/2                     due processi insieme, ognuno la sua meta'
         --senza cloudflare,groq         lascia stare questi servizi: hanno poche risposte al giorno e servono a chi usa Jack
+        --tetto cloudflare=60,groq=30   o li usa fino a li' (il numero vale per ognuno dei processi di --parte), poi rispondono gli altri
   grande.py rileggi NOME --vero         Jack rilegge le sue risposte e corregge gli errori, come fa nell'app mentre uno legge (--parte, --versione, --senza)
   grande.py fogli NOME [ALTRO ...]      le risposte da votare, mescolate e senza dire di chi sono, in fogli da 40
         --argomenti salute,soldi        solo queste (le chiavi degli altri argomenti non sono ancora ricontrollate)
@@ -407,7 +408,7 @@ def main() -> None:
     f = comandi.add_parser("fai")
     f.add_argument("nome")
     f.add_argument("--vero", action="store_true")
-    for opzione, valore in (("--argomenti", ""), ("--giri", "1"), ("--versione", ""), ("--cervello", ""), ("--parte", "1/1"), ("--senza", "")):
+    for opzione, valore in (("--argomenti", ""), ("--giri", "1"), ("--versione", ""), ("--cervello", ""), ("--parte", "1/1"), ("--senza", ""), ("--tetto", "")):
         f.add_argument(opzione, default=valore)
     n = comandi.add_parser("rileggi")
     n.add_argument("nome")
@@ -448,6 +449,7 @@ def main() -> None:
                 banco.versione_di(a.versione, cartella)
             jack = mondo.entra(vere=True, cartella=Path(cartella) if a.versione else mondo.RADICE, web_vero=True, senza=tuple(a.senza.split(",")))
             banco.aggancia(jack, banco.un_cervello(jack, a.cervello) if a.cervello else None)
+            banco.tetti(jack, a.tetto)
             intero = asyncio.run(fai(a.nome, quali, jack, f"-{io}" if quanti > 1 else "", a.cervello, banco._versione(a.versione)))
         print("\n" + resoconto(a.nome))
         sys.exit(not intero)
