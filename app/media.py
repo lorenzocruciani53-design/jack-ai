@@ -19,15 +19,21 @@ resta solo un link breve (/media/{id}.ext), non l'immagine intera, per non sprec
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
+import json
 import re
 import threading
 import time
 import uuid
+import weakref
+from collections import OrderedDict
 from datetime import datetime, timezone
 
-from . import archivio, config, persistenza_locale
+import httpx
+
+from . import archivio, argini, config, persistenza_locale
 
 ESTENSIONE = {
     "image/jpeg": "jpg",
@@ -95,6 +101,7 @@ class _BackendMemoria:
 
     def salva(self, username: str, content_type: str, dati: bytes, media_id: str | None = None) -> str:
         media_id = media_id or uuid.uuid4().hex
+        argini.riscritto(len(dati) * 4 // 3)
         self._media[media_id] = {
             "username": username,
             "content_type": content_type,
@@ -108,6 +115,14 @@ class _BackendMemoria:
         if not m:
             return None
         return (m["content_type"], m["dati"], m["username"]) if con_proprietario else (m["content_type"], m["dati"])
+
+    def apri(self, media_id: str, nuovo, per: str) -> tuple | None:
+        m = self._media.get(media_id)
+        if not m:
+            return None
+        aperto = nuovo(per)
+        aperto.write(m["dati"])
+        return m["content_type"], aperto, m["username"]
 
     def di_chi(self, media_id: str) -> str | None:
         m = self._media.get(media_id)
@@ -125,17 +140,21 @@ class _BackendMemoria:
 class _BackendSupabase:
     def __init__(self, client):
         self.client = client
+        self._per_file: httpx.Client | None = None
 
     def salva(self, username: str, content_type: str, dati: bytes, media_id: str | None = None) -> str:
         media_id = media_id or uuid.uuid4().hex
-        self.client.table("media").upsert(
-            {
-                "id": media_id,
-                "username": username,
-                "content_type": content_type,
-                "dati_base64": base64.b64encode(dati).decode("ascii"),
-            }
-        ).execute()
+        argini.riscritto(len(dati) * 4 // 3)
+        # Mentre parte ce ne sono quattro copie: quelli grandi uno dopo l'altro.
+        with argini.posto(4 * len(dati)) if len(dati) > 2**20 else contextlib.nullcontext():
+            self.client.table("media").upsert(
+                {
+                    "id": media_id,
+                    "username": username,
+                    "content_type": content_type,
+                    "dati_base64": base64.b64encode(dati).decode("ascii"),
+                }
+            ).execute()
         return media_id
 
     def ottieni(self, media_id: str, con_proprietario: bool = False) -> tuple | None:
@@ -151,6 +170,56 @@ class _BackendSupabase:
             return None
         dati = (righe[0]["content_type"], base64.b64decode(righe[0]["dati_base64"]))
         return (*dati, righe[0].get("username")) if con_proprietario else dati
+
+    def apri(self, media_id: str, nuovo, per: str) -> tuple | None:
+        """(tipo, file, di chi); nuovo(per) e' il file vuoto da riempire. Un file grande, letto con ottieni, occupa cinque volte il suo
+        peso: con dieci persone che guardano un video finiva la memoria di Jack. Qui si apre mentre arriva e va sul disco."""
+        if self._per_file is None:
+            # Un collegamento per ogni file: su quello del database viaggia tutto insieme, e un file lento fermerebbe anche il resto.
+            del_database = self.client.postgrest.session
+            suo = httpx.Client(base_url=del_database.base_url, headers=del_database.headers, follow_redirects=True,
+                               timeout=httpx.Timeout(30, pool=60),
+                               limits=httpx.Limits(max_connections=20, max_keepalive_connections=6, keepalive_expiry=30))
+            suo.headers.update(argini.INTESTAZIONI)
+            self._per_file = suo
+        for prova in (1, 2, 3):
+            try:
+                return self._scarica(media_id, nuovo(per))
+            except (httpx.NetworkError, httpx.RemoteProtocolError):  # caduto il collegamento: si riprova, come fa la libreria del database
+                if prova == 3:
+                    raise
+                time.sleep(0.2 * prova)
+
+    _DATI = re.compile(rb'"dati_base64"\s*:\s*"')
+
+    def _scarica(self, media_id: str, aperto: argini.SulDisco) -> tuple | None:
+        testa, coda, resto, inizio, finito = b"", b"", b"", None, False
+        with self._per_file.stream("GET", "/media", params={
+                "select": "content_type,username,dati_base64", "id": f"eq.{media_id}", "limit": "1"}) as r:
+            if not r.is_success:
+                r.read()
+                r.raise_for_status()
+            for dati in argini.pezzi(r):
+                if not inizio:
+                    testa += dati
+                    inizio = self._DATI.search(testa)
+                    if not inizio:
+                        continue
+                    testa, dati = testa[:inizio.end()], testa[inizio.end():]
+                if finito:
+                    coda += dati
+                    continue
+                dati, virgolette, coda = dati.partition(b'"')
+                finito, dati = bool(virgolette), resto + dati
+                interi = len(dati) - len(dati) % 4
+                aperto.write(base64.b64decode(dati[:interi]))
+                resto = dati[interi:]
+        if not inizio:
+            return None  # non c'e'
+        if not finito or resto:
+            raise httpx.RemoteProtocolError("Il file e' arrivato a meta'.")
+        riga = json.loads(testa + b'"' + coda)[0]
+        return riga["content_type"], aperto, riga["username"]
 
     def di_chi(self, media_id: str) -> str | None:
         righe = self.client.table("media").select("username").eq("id", media_id).limit(1).execute().data or []
@@ -263,6 +332,7 @@ def salva_media(username: str, content_type: str, dati: bytes) -> str:
         aggiungi_spazio(username, len(dati))
         return url
     media_id = _ottieni_backend().salva(username, content_type, dati)
+    argini.NEL_DATABASE.somma(len(dati) * 4 // 3, username)
     ext = ESTENSIONE.get(content_type, "bin")
     return f"/media/{media_id}.{ext}"
 
@@ -285,6 +355,107 @@ def ottieni_media(nome: str, username: str | None = None) -> tuple[str, bytes] |
     return trovato[0], trovato[1]
 
 
+# I file che qualcuno sta guardando adesso: un video chiede tanti pezzi di se stesso, e non si va ogni volta fino al database.
+_IN_USO: "weakref.WeakValueDictionary[tuple[str, str], _Aperto]" = weakref.WeakValueDictionary()
+
+
+class _Aperto(argini.SulDisco):
+    tipo = ""
+
+
+# E l'ultimo di ognuno anche dopo: su iPhone un video si chiede a pezzetti, uno dopo l'altro, e ogni pezzetto lo rileggeva tutto.
+_ULTIMI: "OrderedDict[str, _Aperto]" = OrderedDict()
+_ULTIMI_AL_MASSIMO = 4
+_GUARDIA_ULTIMI = threading.Lock()
+
+
+def _tieni_ultimo(username: str, aperto: _Aperto | None) -> None:
+    with _GUARDIA_ULTIMI:
+        _ULTIMI.pop(username, None)
+        if aperto:
+            _ULTIMI[username] = aperto
+        while len(_ULTIMI) > _ULTIMI_AL_MASSIMO:
+            _ULTIMI.popitem(last=False)
+
+
+def apri_media(nome: str, username: str) -> tuple[str, argini.SulDisco] | None:
+    """Come ottieni_media, per mandare un file del database a chi lo guarda: (tipo, file sul disco)."""
+    media_id = _parti(nome)[0]
+    aperto = _IN_USO.get((username, media_id))
+    if not aperto:
+        _tieni_ultimo(username, None)   # prima il suo posto sul disco
+        if argini.DAL_DISCO.pieno(username):
+            with _GUARDIA_ULTIMI:
+                _ULTIMI.clear()
+        trovato = _ottieni_backend().apri(media_id, _Aperto, username)
+        if not trovato or (trovato[2] or "").lower() != username.lower():
+            return None
+        aperto = trovato[1]
+        aperto.tipo = trovato[0]
+        _IN_USO[(username, media_id)] = aperto   # un file salvato non cambia piu'
+    _tieni_ultimo(username, aperto)
+    return aperto.tipo, aperto
+
+
+# ------------------------------------------------------------------ gli archivi
+# Una scheda del Team, un mese di una sua chat: un file solo, che si apre e si riscrive tutto a ogni cambiamento.
+
+MASSIMO_ARCHIVIO = 8_000_000   # byte: ventimila clienti, o cinquemila fatture. Aperto, in memoria occupa quattro volte tanto
+_APERTI: dict[str, tuple[float, dict, int]] = {}   # gli ultimi: quando, l'archivio aperto, quanto pesa
+_APERTI_AL_MASSIMO = 2 * MASSIMO_ARCHIVIO   # byte, tutti insieme
+_GUARDIA_APERTI = threading.Lock()
+
+
+def _tieni_aperto(media_id: str, dati: dict, peso: int, visto=None, letto: bool = False) -> dict:
+    with _GUARDIA_APERTI:
+        adesso = _APERTI.get(media_id)
+        if letto and adesso is not visto and adesso:
+            return adesso[1]   # mentre lo leggevamo qualcuno l'ha cambiato: vale il suo
+        _APERTI.pop(media_id, None)
+        _APERTI[media_id] = time.monotonic(), dati, peso
+        while len(_APERTI) > 1 and sum(a[2] for a in _APERTI.values()) > _APERTI_AL_MASSIMO:
+            del _APERTI[next(iter(_APERTI))]
+    return dati
+
+
+def _chiudi(media_id: str) -> None:
+    with _GUARDIA_APERTI:
+        _APERTI.pop(media_id, None)
+
+
+def leggi_archivio(media_id: str, vuoto=dict, resta: float = 300.0) -> dict:
+    """L'archivio aperto, non una copia: chi lo cambia lo fa con la serratura del Team chiusa, e poi chiama salva_archivio.
+    resta: i secondi in cui non si rilegge dal database (scrive un processo solo: render.yaml)."""
+    visto = _APERTI.get(media_id)
+    if visto and time.monotonic() - visto[0] < resta:
+        return visto[1]
+    trovato, dati = _ottieni_backend().ottieni(media_id), None
+    if trovato:
+        with contextlib.suppress(ValueError):   # rovinato: si riparte da vuoto
+            dati = json.loads(trovato[1].decode("utf-8"))
+    return _tieni_aperto(media_id, dati if isinstance(dati, dict) else vuoto(), len(trovato[1]) if trovato else 0, visto, True)
+
+
+def salva_archivio(di: str, media_id: str, dati: dict) -> None:
+    """ValueError, con la frase per chi sta scrivendo, se l'archivio e' pieno o se lo sta riscrivendo troppe volte."""
+    corpo, chi = json.dumps(dati, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), argini.CHI.get()
+    peso, visto = len(corpo), _APERTI.get(media_id)
+    cresce = max(0, peso - visto[2]) if visto else 0
+    try:
+        # Pieno, ma una riga si puo' ancora cambiare: segnare pagata una fattura non deve fermarsi.
+        if peso > MASSIMO_ARCHIVIO * (1 if cresce > 2000 else 1.25):
+            raise ValueError("Qui non ci sta altro: è pieno. Elimina quello che non serve più.")
+        if chi and argini.RISCRITTO.basta(chi, peso * 4 // 3):
+            raise ValueError(argini.RISCRITTO.perche)
+        _ottieni_backend().salva(di, "application/json", corpo, media_id=media_id)
+    except Exception:
+        _chiudi(media_id)   # quello aperto era gia' cambiato: la prossima lettura riparte dall'archivio
+        raise
+    if chi:
+        argini.NEL_DATABASE.somma(cresce * 4 // 3, chi)
+    _tieni_aperto(media_id, dati, peso)
+
+
 def salva_testo(username: str, nome: str, testo: str) -> None:
     """Il testo di un allegato (contenuto, trascrizione), accanto al file."""
     dati = testo.encode("utf-8")
@@ -293,7 +464,10 @@ def salva_testo(username: str, nome: str, testo: str) -> None:
         archivio.carica(chiave + ".txt", dati, "text/plain; charset=utf-8")
         aggiungi_spazio(username, len(dati))
         return
+    if argini.NEL_DATABASE.basta(username, len(dati) * 4 // 3):
+        raise argini.TroppoGrande("non si conserva: per oggi basta così.")
     _ottieni_backend().salva(username, "text/plain", dati, media_id=_parti(nome)[0] + "t")
+    argini.NEL_DATABASE.somma(len(dati) * 4 // 3, username)
 
 
 def leggi_testo(nome: str) -> str | None:
@@ -361,12 +535,14 @@ def elimina_media(username: str, indirizzi: list[str]) -> int:
         archivio.elimina(nell_archivio)
         _SPAZIO.pop(username, None)
     if nel_database:
+        _tieni_ultimo(username, None)
         _ottieni_backend().elimina(nel_database)
     return (len(nell_archivio) + len(nel_database)) // 2
 
 
 def elimina_tutti(username: str) -> None:
     """Account eliminato: via tutti i suoi file, ovunque siano."""
+    _tieni_ultimo(username, None)
     _ottieni_backend().elimina_di(username)
     if archivio.attivo():
         codice = codice_utente(username)

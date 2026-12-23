@@ -13,10 +13,8 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import math
 import re
-import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from itertools import islice
@@ -24,6 +22,7 @@ from itertools import islice
 from . import argini, media, team, team_catalogo, ufficio
 
 MAX_RIGHE = 10000
+MAX_CELLE = 3_000_000
 MAX_REGISTRO = 500
 MAX_FOTO = 8
 LIMITI_TESTO = {"testo": 300, "testo_lungo": 5000, "telefono": 40, "email": 200}
@@ -53,40 +52,13 @@ def definizione(modulo: str, scheda: str) -> dict:
     return d
 
 
-# Le schede lette restano in memoria: un solo processo scrive (render.yaml), e ogni scrittura aggiorna la copia.
-# Cosi' aprire un modulo non attraversa l'oceano ogni volta (Supabase e' in Europa, il server negli USA).
-_cache: dict[str, tuple[float, dict]] = {}
-_DURATA_CACHE = 300.0
-
-
 def _leggi(tid: str, modulo: str, scheda: str) -> dict:
     """Attenzione: chi cambia il risultato deve farlo sotto team.serratura e poi chiamare _scrivi."""
-    mid = _mid(tid, modulo, scheda)
-    nella_cache = _cache.get(mid)
-    if nella_cache and time.monotonic() - nella_cache[0] < _DURATA_CACHE:
-        return nella_cache[1]
-    dati = {"righe": [], "registro": []}
-    trovato = media._ottieni_backend().ottieni(mid)
-    if trovato:
-        try:
-            letti = json.loads(trovato[1].decode("utf-8"))
-            if isinstance(letti, dict):
-                dati = letti
-        except (ValueError, UnicodeDecodeError):
-            pass
-    _cache[mid] = (time.monotonic(), dati)
-    return dati
+    return media.leggi_archivio(_mid(tid, modulo, scheda), lambda: {"righe": [], "registro": []})
 
 
 def _scrivi(tid: str, modulo: str, scheda: str, dati: dict) -> None:
-    mid = _mid(tid, modulo, scheda)
-    corpo = json.dumps(dati, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    try:
-        media._ottieni_backend().salva(team.proprietario(tid), "application/json", corpo, media_id=mid)
-    except Exception:
-        _cache.pop(mid, None)  # la copia in memoria era gia' cambiata: la prossima lettura riparte dall'archivio
-        raise
-    _cache[mid] = (time.monotonic(), dati)
+    media.salva_archivio(team.proprietario(tid), _mid(tid, modulo, scheda), dati)
 
 
 def _permesso(username: str, modulo: str, minimo: str = "usa") -> tuple[dict, str]:
@@ -536,7 +508,13 @@ def _tabella_da_file(dati: bytes, nome: str = "") -> list[list]:
             dialetto = csv.Sniffer().sniff(testo[:5000], delimiters=";,\t|")
         except csv.Error:
             dialetto = csv.excel
-        righe = list(islice(csv.reader(io.StringIO(testo), dialetto), MAX_RIGHE + 1))
+        if testo.count(dialetto.delimiter) > MAX_CELLE:   # si contano prima: ogni cella vuota occupa otto byte
+            raise ValueError("Questo file è troppo lungo da importare in una volta: dividilo in più parti.")
+        try:
+            with argini.posto(4 * len(dati)):
+                righe = list(islice(csv.reader(io.StringIO(testo), dialetto), MAX_RIGHE + 1))
+        except csv.Error as exc:
+            raise ValueError("Non riesco a leggere questo file.") from exc
     righe = [r for r in righe if any(c not in (None, "") for c in r)]
     if len(righe) < 2:
         raise ValueError("Il file è vuoto o ha solo l'intestazione.")
@@ -649,16 +627,20 @@ def esporta(username: str, modulo: str, scheda: str) -> bytes:
     """Un Excel con le righe e le colonne che la persona puo' vedere."""
     t, liv = _permesso(username, modulo, "gestisce")
     from openpyxl import Workbook
+    from openpyxl.cell import WriteOnlyCell
     from openpyxl.styles import Font
+    from openpyxl.utils import get_column_letter
     campi = [c for c in campi_visibili(modulo, scheda, liv) if c["tipo"] not in ("foto", "firma")]
     righe = elenca(username, modulo, scheda, limite=MAX_RIGHE, tetto=MAX_RIGHE)
     etichette = _etichette(t, username, modulo, scheda, righe["righe"])
-    wb = Workbook()
-    ws = wb.active
-    ws.title = definizione(modulo, scheda)["nome"][:31]
-    ws.append([c["nome"] for c in campi])
-    for cella in ws[1]:
+    wb = Workbook(write_only=True)   # va sul disco una riga alla volta: tenere in memoria ogni cella ne occupa cento volte tanta
+    ws = wb.create_sheet(definizione(modulo, scheda)["nome"][:31])
+    for i, c in enumerate(campi, start=1):   # le larghezze prima delle righe, se no non valgono
+        ws.column_dimensions[get_column_letter(i)].width = 36 if c["tipo"] == "testo_lungo" else 18
+    testa = [WriteOnlyCell(ws, value=c["nome"]) for c in campi]
+    for cella in testa:
         cella.font = Font(bold=True)
+    ws.append(testa)
     for r in righe["righe"]:
         fila = []
         for c in campi:
@@ -669,8 +651,6 @@ def esporta(username: str, modulo: str, scheda: str) -> bytes:
                 v = "sì" if v else ""
             fila.append(cella_excel(v))
         ws.append(fila)
-    for i, c in enumerate(campi, start=1):
-        ws.column_dimensions[ws.cell(1, i).column_letter].width = 36 if c["tipo"] == "testo_lungo" else 18
     uscita = io.BytesIO()
     wb.save(uscita)
     return uscita.getvalue()
@@ -700,8 +680,9 @@ def salva_file(username: str, dati: bytes, tipo: str) -> str:
         raise ValueError(f"Questa immagine {exc}") from exc
     except Exception as exc:  # noqa: BLE001
         raise ValueError("Non riesco ad aprire questa immagine.") from exc
-    return media._ottieni_backend().salva(team.proprietario(t["id"]), ct, uscita.getvalue(),
-                                          media_id="tf" + t["id"][:8] + uuid.uuid4().hex[:16])
+    file = uscita.getvalue()
+    argini.NEL_DATABASE.somma(len(file) * 4 // 3, username)
+    return media._ottieni_backend().salva(team.proprietario(t["id"]), ct, file, media_id="tf" + t["id"][:8] + uuid.uuid4().hex[:16])
 
 
 def leggi_file(username: str, mid: str) -> tuple[str, bytes] | None:

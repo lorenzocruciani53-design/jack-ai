@@ -17,7 +17,6 @@ Regole:
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import threading
 import time
@@ -29,10 +28,8 @@ from . import media, team
 MINUTI_MODIFICA = 15
 MAX_TESTO = 4000
 MAX_CONVERSAZIONI = 300
-_DURATA_CACHE = 600
-_cache: dict[str, tuple[float, dict]] = {}
 _letti_da_salvare: dict[str, float] = {}
-_serratura_cache = threading.Lock()
+_serratura_chiamate = threading.Lock()
 JACK = "jack"
 
 
@@ -49,37 +46,8 @@ def _mese(iso: str | None = None) -> str:
 
 
 # --- archivio ---------------------------------------------------------------------------------------------------
-def _leggi_blob(mid: str, vuoto) -> dict:
-    trovato = _cache.get(mid)
-    if trovato and time.monotonic() - trovato[0] < _DURATA_CACHE:
-        return trovato[1]
-    dati = vuoto()
-    letto = media._ottieni_backend().ottieni(mid)
-    if letto:
-        try:
-            x = json.loads(letto[1].decode("utf-8"))
-            if isinstance(x, dict):
-                dati = x
-        except (ValueError, UnicodeDecodeError):
-            pass
-    with _serratura_cache:
-        _cache[mid] = (time.monotonic(), dati)
-    return dati
-
-
-def _scrivi_blob(tid: str, mid: str, dati: dict) -> None:
-    corpo = json.dumps(dati, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    try:
-        media._ottieni_backend().salva(team.proprietario(tid), "application/json", corpo, media_id=mid)
-    except Exception:
-        _cache.pop(mid, None)
-        raise
-    with _serratura_cache:
-        _cache[mid] = (time.monotonic(), dati)
-
-
 def _indice(tid: str) -> dict:
-    dati = _leggi_blob("tchi" + tid, dict)
+    dati = media.leggi_archivio("tchi" + tid, resta=600)
     dati.setdefault("conversazioni", {})
     dati.setdefault("letti", {})
     dati.setdefault("silenziate", {})
@@ -87,18 +55,18 @@ def _indice(tid: str) -> dict:
 
 
 def _messaggi(tid: str, cid: str, mese: str) -> dict:
-    dati = _leggi_blob(f"tchm{tid}_{cid}_{mese}", dict)
+    dati = media.leggi_archivio(f"tchm{tid}_{cid}_{mese}", resta=600)
     dati.setdefault("messaggi", [])
     return dati
 
 
 def _scrivi_indice(tid: str, dati: dict) -> None:
-    _scrivi_blob(tid, "tchi" + tid, dati)
+    media.salva_archivio(team.proprietario(tid), "tchi" + tid, dati)
     _letti_da_salvare.pop(tid, None)
 
 
 def _scrivi_messaggi(tid: str, cid: str, mese: str, dati: dict) -> None:
-    _scrivi_blob(tid, f"tchm{tid}_{cid}_{mese}", dati)
+    media.salva_archivio(team.proprietario(tid), f"tchm{tid}_{cid}_{mese}", dati)
 
 
 def _assicura_gruppo(t: dict, indice: dict) -> bool:
@@ -567,7 +535,7 @@ _chiamate: dict[str, list[float]] = {}
 
 def _entro_il_limite(tid: str, username: str) -> bool:
     ora = time.monotonic()
-    with _serratura_cache:
+    with _serratura_chiamate:
         for chiave, tetto, finestra in ((username, PER_PERSONA_ORA, 3600), ("team:" + tid, PER_TEAM_ORA, 3600),
                                         ("giorno:" + tid, PER_TEAM_GIORNO, 86400)):
             recenti = [x for x in _chiamate.get(chiave, []) if ora - x < finestra]

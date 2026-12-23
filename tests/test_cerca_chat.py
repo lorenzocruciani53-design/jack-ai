@@ -63,9 +63,9 @@ class _Client:
 
 db = {"conversations": [{"id": f"c{i}", "title": f"Chat {i}", "username": U} for i in range(4)], "messages": []}
 for i in range(3):
-    db["messages"].append({"conversation_id": f"c{i}", "content": "la torta della nonna", "created_at": f"2026-01-0{i + 1}T10:00:00"})
+    db["messages"].append({"id": f"m{i}", "conversation_id": f"c{i}", "content": "la torta della nonna", "created_at": f"2026-01-0{i + 1}T10:00:00"})
 for k in range(80):
-    db["messages"].append({"conversation_id": "c3", "content": f"torta {k}", "created_at": f"2026-02-01T10:{k // 60:02d}:{k % 60:02d}"})
+    db["messages"].append({"id": f"n{k}", "conversation_id": "c3", "content": f"torta {k}", "created_at": f"2026-02-01T10:{k // 60:02d}:{k % 60:02d}"})
 b = storage._BackendSupabase.__new__(storage._BackendSupabase)
 b.client = _Client(db)
 b.conv_bloccate = lambda _u: set()
@@ -74,7 +74,11 @@ chat = {t["conversation_id"] for t in trovati}
 chk("Supabase: compaiono tutte e 4 le chat", chat == {"c0", "c1", "c2", "c3"}, chat)
 chk("Supabase: al massimo 2 per chat", all(sum(1 for t in trovati if t["conversation_id"] == x) <= 2 for x in chat))
 chk("Supabase: dal piu' recente", [t["data"] for t in trovati] == sorted([t["data"] for t in trovati], reverse=True))
-chk("Supabase: senza per_chat una sola richiesta come prima", len(b.cerca_messaggi(U, "torta", limit=40)) == 40)
+chk("Supabase: senza per_chat come prima", len(b.cerca_messaggi(U, "torta", limit=40)) == 40)
+chk("Supabase: di ogni risultato l'inizio, e basta", {t["estratto"] for t in trovati} == {"la torta della nonna", "torta 79", "torta 78"}, trovati)
+db["messages"][0]["content"] = "torta " * 30_000
+lungo = next(t for t in b.cerca_messaggi(U, "torta", limit=100) if t["conversation_id"] == "c0")
+chk("Supabase: anche se il messaggio e' lunghissimo", lungo["estratto"] == ("torta " * 50) and lungo["titolo"] == "Chat 0", lungo)
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

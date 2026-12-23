@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -43,7 +44,7 @@ _LETTURE = ThreadPoolExecutor(max_workers=32, thread_name_prefix="letture")
 def _in_parallelo(*funzioni):
     """Esegue insieme letture indipendenti dal database: con Supabase ognuna e' una
     richiesta in rete, una dopo l'altra sommavano i tempi (l'elenco chat ci metteva 1-2 s)."""
-    return [f.result() for f in [_LETTURE.submit(fn) for fn in funzioni]]
+    return [f.result() for f in [_LETTURE.submit(contextvars.copy_context().run, fn) for fn in funzioni]]
 
 
 def _elenco_chat(user: str, sbloccato: bool) -> dict:

@@ -58,18 +58,30 @@ chk("una persona non apre fili all'infinito", [f.conosciuto("dora") for f in suo
 
 def rifiutato(f, testo):
     try:
-        f.leggi(testo)
+        f.apri(testo.encode())
     except ValueError:
         return True
     return False
 
 
-filo, grande = F(None), json.dumps({"tipo": "esito", "esito": {"b64": "A" * 8 * MB}})
-chk("poche righe si leggono", filo.leggi('{"codice": "x"}') == {"codice": "x"})
+def esito(**dentro):
+    return json.dumps({"tipo": "esito", "id": "7", "esito": dentro}, ensure_ascii=False)
+
+
+filo, grande = F(None), esito(percorso="una faccina 😀.png", b64="A" * 8 * MB)
+chk("poche righe si leggono", filo.apri(b'{"codice": "x"}') == {"codice": "x"})
 chk("il resto no, prima di sapere chi e'", rifiutato(filo, grande) and rifiutato(filo, "non e' JSON"))
 filo.conosciuto("dora")
-chk("dopo, un file si legge", len(filo.leggi(grande)["esito"]["b64"]) == 8 * MB)
-chk("ma non milioni di pezzetti, ne' un messaggio enorme", rifiutato(filo, "[" + "[]," * 2_000_000 + "[]]") and rifiutato(filo, '"' + "A" * 11 * MB + '"'))
+letto = filo.apri(grande.encode())
+chk("dopo, un file si legge", len(letto["esito"]["b64"]) == 8 * MB and "😀" in letto["esito"]["percorso"])
+chk("e si conta finche' qualcuno lo usa", 8 * MB < argini.DAI_PC.usati < 9 * MB, argini.DAI_PC.usati)
+altri = [filo.apri(grande.encode()) for _ in range(3)]
+chk("una persona ne tiene pochi: gli altri dicono perche'", [a["esito"].get("ok") for a in altri] == [None, False, False] and altri[1]["id"] == "7", [a["esito"].get("errore") for a in altri])
+del letto, altri
+chk("poi non si conta piu'", argini.DAI_PC.usati == 0 and not argini.DAI_PC.di, argini.DAI_PC.usati)
+largo = filo.apri(esito(testo="😀" + "a" * 9 * MB).encode())
+chk("un testo che aperto pesa quattro volte tanto no", largo["esito"]["ok"] is False and argini.DAI_PC.usati == 0, argini.DAI_PC.usati)
+chk("ne' milioni di pezzetti, o un messaggio enorme", rifiutato(filo, "[" + "[]," * 2_000_000 + "[]]") and rifiutato(filo, '"' + "A" * 11 * MB + '"'))
 filo.esce()
 
 # ------------------------------------------------------------------ un server vero
@@ -136,8 +148,40 @@ try:
     r = chiedi("grezzo", cartella=str(LAVORO), percorso="foto.png")
     chk("la prima cosa che manda e' un file da 6 MB: arriva", r.get("ok") and len(r["b64"]) > 7_800_000, str(r)[:200])
     chk("e poi le altre", chiedi("info").get("ok") and "foto.png" in str(chiedi("schema", cartella=str(LAVORO))))
+    del r
+    F._smaltiti["dora"] = time.monotonic() + argini.SFOGO / argini.AL_SECONDO + 1.5
+    t = time.monotonic()
+    chk("chi ha mandato troppo in poco tempo aspetta un attimo, e poi va", chiedi("info").get("ok") and chiedi("info").get("ok") and time.monotonic() - t > 1, time.monotonic() - t)
+    F._smaltiti.clear()
     fermo.set()
     chk("chiuso il programma, i conti tornano a zero", aspetta(lambda: not F._di and not F._nuovi), (F._di, F._nuovi))
+
+    # ------------------------------------------------------------------ un altro programma, coi messaggi spezzati (lo puo' fare la rete in mezzo)
+    async def spezzati():
+        codice, suo = c.post("/api/code/pc/codice").json()["codice"], uuid.uuid4().hex
+        async with websockets.connect(FILO, max_size=None, open_timeout=10) as ws:
+            await ws.send(json.dumps({"codice": codice, "pc_id": suo, "sistema": "Windows", "versione": "9.9"}))
+            ciao = json.loads(await asyncio.wait_for(ws.recv(), 10))
+            assert ciao.get("ok"), ciao
+
+            async def risposta(dentro, a_pezzi):
+                attesa = asyncio.run_coroutine_threadsafe(collegamento_pc.chiedi("dora", suo, "info", {}, attesa=30), ciclo["qui"])
+                while (m := json.loads(await asyncio.wait_for(ws.recv(), 10))).get("tipo") != "richiesta":
+                    pass
+                testo = json.dumps({"tipo": "esito", "id": m["id"], "esito": dentro}, ensure_ascii=False)
+
+                async def pezzi():
+                    for da in range(0, len(testo), a_pezzi):
+                        yield testo[da:da + a_pezzi]
+                await ws.send(pezzi())
+                return await asyncio.wait_for(asyncio.wrap_future(attesa), 30)
+            for nome, dentro, passo in (("piccolo", {"ok": True, "x": "perché 😀"}, 5), ("grande", {"ok": True, "x": "perché no? " * 300_000}, 70_000)):
+                chk(f"un messaggio {nome} e spezzato arriva intero", await risposta(dentro, passo) == dentro)
+            await ws.send(json.dumps({"tipo": "esito", "id": "x", "esito": {"x": "A" * 3 * MB}}))   # nessuno l'ha chiesto
+            await ws.send(json.dumps({"tipo": "altro", "x": "A" * 3 * MB}))
+            chk("quello che nessuno ha chiesto non resta in memoria", await risposta({"ok": True}, 100) == {"ok": True} and argini.DAI_PC.usati == 0, argini.DAI_PC.usati)
+    asyncio.run(spezzati())
+    chk("e i conti tornano a zero", aspetta(lambda: not F._di and not F._nuovi and not argini.DAI_PC.di), (F._di, F._nuovi, argini.DAI_PC.di))
 finally:
     shutil.rmtree(PROVA, ignore_errors=True)
 

@@ -6,6 +6,7 @@ import contextlib
 import json
 import sys
 import time
+from collections import Counter
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -357,11 +358,23 @@ def _dove_lavora(user: str, conv_id: str, telefono: bool) -> tuple[str, str, dic
             str(conv_dati.get("title") or ""))
 
 
+RISPOSTE_INSIEME = 12  # della stessa persona. Ognuna tiene in memoria la sua chat e i suoi file, anche a pagina chiusa
+_IN_PREPARAZIONE: Counter = Counter()
+
+
 async def _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files, ctx):
+    chi = _require_user(request) or ""
+    if _IN_PREPARAZIONE[chi] >= RISPOSTE_INSIEME:
+        return JSONResponse({"error": f"Sto già preparando {RISPOSTE_INSIEME} risposte: aspetta che ne finisca una e rimandami il "
+                                      "messaggio.", "limite_allegati": True}, status_code=429)
+    _IN_PREPARAZIONE[chi] += 1
     try:
         return await _chat_core_interno(request, background_tasks, conversation_id, message, project_id, tronca_da,
                                         files, ctx)
     finally:
+        _IN_PREPARAZIONE[chi] -= 1
+        if not _IN_PREPARAZIONE[chi]:
+            del _IN_PREPARAZIONE[chi]
         # Il segno «Jack sta rispondendo» messo presto: se la richiesta si ferma prima (errore, crediti finiti...)
         # va tolto, ma solo il proprio (un altro dispositivo puo' aver mandato nella stessa chat).
         if ctx.get("diretta"):  # gli altri dispositivi rileggono la chat (anche dopo un errore o uno Stop)
@@ -426,7 +439,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     indice_troncamento: int | None = None
     # Tutta la chat, dal primo messaggio: nelle chat lunghe i messaggi vecchi diventano un riassunto
     # (riassunto_chat.py) e Jack rilegge per intero solo quelli recenti.
-    tutti = await asyncio.to_thread(storage.messaggi_per_ai, conv_id)
+    async with argini.turno_di_testo(user):
+        tutti = await asyncio.to_thread(storage.messaggi_per_ai, conv_id)
     if tronca_da.strip():
         try:
             indice_troncamento = int(tronca_da)
@@ -436,6 +450,11 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         if (message or "").strip() and [str(m.get("content") or "").strip() for m in tutti[indice_troncamento:][:1]] == [message.strip()]:
             ai_router.rifai_con_un_altra(conv_id)  # la stessa domanda («Rigenera»): risponde un'altra AI, non la stessa
         tutti = tutti[:indice_troncamento]
+    try:
+        posto_chat = argini.carico_chat(tutti, user)  # noqa: F841 - si tiene fino in fondo alla risposta, poi si libera da solo
+    except argini.TroppoGrande as exc:
+        return JSONResponse({"error": str(exc), "limite_allegati": True}, status_code=413)
+    argini.NEL_DATABASE.somma(len((message or "").encode()), user)
     history, riassunto_lungo, riassunto_breve = riassunto_chat.prepara(tutti)
     e_primo_messaggio = len(tutti) == 0 and not indice_troncamento
 

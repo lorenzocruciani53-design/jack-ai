@@ -10,7 +10,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from . import config, persistenza_locale
+from . import argini, config, persistenza_locale
 
 
 def _ora() -> str:
@@ -583,32 +583,25 @@ class _BackendSupabase:
             return []
         trovati: list[dict] = []
         da_cercare = list(conv_ids)
+        a_volta = max(limit, 40) if per_chat else limit
         # Con per_chat: una chat con tanti risultati non deve coprire le altre. Si cerca a giri, togliendo
         # ogni volta le chat che hanno gia' abbastanza risultati (pochi giri: resta veloce).
         for _giro in range(4 if per_chat else 1):
             righe = []
             for gruppo in _a_gruppi(da_cercare):  # a gruppi: con centinaia di chat l'indirizzo era troppo lungo
-                righe.extend((
+                righe.extend((  # solo dove sono: un messaggio puo' avere 200.000 caratteri, e qui ne servono 300
                     self.client.table("messages")
-                    .select("conversation_id, content, created_at")
+                    .select("id, conversation_id, created_at")
                     .in_("conversation_id", gruppo)
                     .ilike("content", f"%{query}%")
                     .order("created_at", desc=True)
-                    .limit(limit)
+                    .limit(a_volta)
                     .execute()
                 ).data or [])
             righe.sort(key=lambda r: r["created_at"] or "", reverse=True)
-            righe = righe[:limit]
-            trovati.extend(
-                {
-                    "conversation_id": r["conversation_id"],
-                    "titolo": titoli.get(r["conversation_id"], "Conversazione"),
-                    "estratto": r["content"][:300],
-                    "data": r["created_at"],
-                }
-                for r in righe
-            )
-            if not per_chat or len(righe) < limit:
+            righe = righe[:a_volta]
+            trovati.extend(righe)
+            if not per_chat or len(righe) < a_volta:
                 break
             trovati = _al_massimo_per_chat(trovati, per_chat)
             conte: dict[str, int] = {}
@@ -617,8 +610,15 @@ class _BackendSupabase:
             da_cercare = [c for c in da_cercare if conte.get(c, 0) < per_chat]
             if not da_cercare or len(trovati) >= limit:
                 break
-        trovati.sort(key=lambda r: r["data"] or "", reverse=True)
-        return _al_massimo_per_chat(trovati, per_chat)[:limit]
+        trovati.sort(key=lambda r: r["created_at"] or "", reverse=True)
+        trovati = _al_massimo_per_chat(trovati, per_chat)[:limit]
+        inizi: dict = {}
+        for i in range(0, len(trovati), 15):  # pochi alla volta: possono essere lunghissimi
+            for r in (self.client.table("messages").select("id, content").in_("id", [t["id"] for t in trovati[i:i + 15]])
+                      .execute()).data or []:
+                inizi[r["id"]] = (r["content"] or "")[:300]
+        return [{"conversation_id": t["conversation_id"], "titolo": titoli.get(t["conversation_id"], "Conversazione"),
+                 "estratto": inizi[t["id"]], "data": t["created_at"]} for t in trovati if t["id"] in inizi]
 
 
 _backend = None
@@ -643,7 +643,13 @@ def is_persistente() -> bool:
     return bool(config.SUPABASE_URL and config.SUPABASE_KEY)
 
 
+# L'elenco delle chat si rilegge tutto ogni volta: a chi la crea una chat vuota conta molto piu' di quanto occupa, e in un giorno non se
+# ne fanno piu' di un migliaio.
+PESO_CHAT = 100 * 1024
+
+
 def crea_conversazione(username: str, project_id: str | None = None) -> dict:
+    argini.NEL_DATABASE.somma(PESO_CHAT, username, davvero=0)
     return _ottieni_backend().crea_conversazione(username, project_id)
 
 

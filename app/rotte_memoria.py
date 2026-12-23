@@ -4,9 +4,9 @@ from __future__ import annotations
 import asyncio
 import time
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, auth, backup, config, email_sender, email_temporanee, memoria, storage, users
+from . import ai_router, argini, auth, backup, config, email_sender, email_temporanee, memoria, storage, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _manda_conferma
 from .web_comune import _corpo_json, _require_user
 
@@ -95,8 +95,13 @@ def api_esporta(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    dati = backup.dati_utente(user, con_protette=auth.pin_sbloccato(request, user))
-    return JSONResponse(dati, headers={"Content-Disposition": 'attachment; filename="jack-i-miei-dati.json"'})
+    try:
+        dati = argini.SulDisco(user)
+        backup.scrivi_dati(user, auth.pin_sbloccato(request, user), dati)
+    except argini.TroppoGrande as exc:
+        return JSONResponse({"error": f"Il file con i tuoi dati {exc}"}, status_code=503)
+    return StreamingResponse(dati.pezzi(), media_type="application/json", headers={
+        "Content-Length": str(dati.peso), "Content-Disposition": 'attachment; filename="jack-i-miei-dati.json"'})
 
 
 @router.post("/api/cancella-chat")
