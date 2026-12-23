@@ -54,6 +54,19 @@ with tempfile.TemporaryDirectory() as cartella:
         ok(primo(domanda) == "", f"niente per «{domanda}»" + (f" (trovato {primo(domanda)})" if primo(domanda) else ""))
     ok(primo("e se è di marmo?", "come tolgo il calcare dal rubinetto?") == "Calcare sul rubinetto", "la domanda che segue si capisce da quella di prima")
     ok(primo("grazie mille", "come tolgo il calcare dal rubinetto?") == "" and primo("scrivi una poesia sul mare", "come tolgo il calcare dal rubinetto?") == "", "chi cambia discorso non si porta dietro la voce di prima")
+    # Chi continua il discorso e chi lo cambia: la voce di prima resta la piu' probabile, ma non chiude la porta alle altre ne' al web.
+    PRIMA = [{"role": "user", "content": "come tolgo il calcare dal rubinetto?"}, {"role": "assistant", "content": "Con l'aceto."}]
+    def quali(domanda, vocale=False):
+        sicure, forse = m.scelte(domanda, PRIMA, vocale)
+        return [v["nome"] for v in sicure], [v["nome"] for v in m.da_sole(forse)]
+    ok(quali("e se è di marmo?") == ([], ["Calcare sul rubinetto"]) and quali("e se è di marmo?", True) == (["Calcare sul rubinetto"], []), "«e se è di marmo?»: probabile la voce di prima")
+    ok(quali("perché?", True) == (["Calcare sul rubinetto"], []) and quali("ah sì, davvero?")[1] == ["Calcare sul rubinetto"], "«perché?» parla ancora di quella")
+    for domanda in ("e per rinnovare la patente che devo fare?", "ma le vacanze me le possono negare?", "allora dimmi la capitale del Perù", "ma chi ha vinto ieri il Lecce?"):
+        ok(quali(domanda) == ([], []) and quali(domanda, True) == ([], []), f"cambia discorso: «{domanda}» {quali(domanda)}")
+    ok(quali("e la bolletta che non è arrivata la pago?") == (["Bolletta mai arrivata"], []), "e se la cosa nuova e' nel manuale si trova quella")
+    ok(quali("grazie mille!") == ([], []) and quali("grazie mille!", True) == ([], []), "«grazie mille» non e' una domanda")
+    # Una parola sola in comune su tante non basta a dire che si parla di quello.
+    ok(m.scelte("le zanzare hanno il cuore?", None, True)[0] == [] and primo("in vacanza ho perso un cane di peluche") == "", "una parola sola in comune non basta")
     n = m.nota("come tolgo le macchie bianche dal rubinetto?")
     ok("Aceto" in n and "Errore comune: Raschiare" in n and "Zanzariere" not in n and n.startswith("\n\n[") and n.endswith("]"), "la nota porta il fatto e l'errore comune, non le altre voci")
     ok(m.nota("quanto è alto il Monte Rosa?") == "" and m.nota(None) == "", "niente nota quando non c'entra")

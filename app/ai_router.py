@@ -2583,8 +2583,8 @@ async def chat_completion(
     # Dosi, scadenze, leggi, rimedi che non funzionano: i fatti controllati del manuale, se la domanda ne parla (23/12/2026).
     dal_manuale, forse = "", []
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or riservata or contestato or privata or chieste)
-            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())):
-        sicure, forse = manuale.scelte(chiesto, history, vocale, None if vocale or campi.e_un_saluto(chiesto) else await _se_e_arrivato(significato))
+            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto))):
+        sicure, forse = manuale.scelte(chiesto, history, vocale, None if vocale else await _se_e_arrivato(significato))
         dal_manuale = manuale.testo(sicure)
     # Le regole italiane chieste parlando di se' («il capo mi puo' negare le ferie?»): si cerca la regola, mai la sua frase. Se c'e' gia' nel
     # manuale basta quello (regole.py, 23/12/2026).

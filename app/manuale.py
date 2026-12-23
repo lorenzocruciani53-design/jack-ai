@@ -44,6 +44,7 @@ SICURA = 0.80       # 222 giuste, 3 sbagliate
 FORSE = 0.62
 DA_SOLA = 0.73      # se nessuno puo' decidere: 270 giuste, 5 sbagliate
 ACCANTO = 0.05      # un'altra voce si aggiunge solo se somiglia quasi quanto la prima
+UNA_SOLA = 0.7      # una parola sola in comune su tante dice poco: «vado a dormire che sono cotto» non e' «Dove non usare l'aceto» (marmo cotto)
 DA_CONTARE = 80     # le voci con piu' parole della domanda: solo di queste si fanno i punti...
 DA_PESARE = 30      # ...e solo delle prime si confronta il significato: piu' capitoli non vogliono dire piu' attesa
 IN_FORSE = 5
@@ -64,6 +65,7 @@ secondo sempre senza serve servono si sì solo sopra sotto sta su sua sue sul su
 tue tuo tuoi tutta tutte tutti tutto un una uno va vai vado vanno vero verso vi voglio vorrei vuole vuoi voi x cmq nn xke ke vabbe scusa aiuto jack ecco
 insomma magari comunque quindi cioe praticamente tanto tanta tanti tante stesso stessa altro altra altri altre buongiorno buonasera salve favore piacere
 giusto normale conviene bisogna possibile spiegami spiega spiegare consigli consiglio consigliami aiutami succede successo capita modo tempo cominciare
+domani dopodomani ieri stasera stamattina stanotte periodo mille ah eh oh uh mah ok okay
 """.split())
 _FINALI = re.compile(r"(?:(?:ar|er|ir)(?:si|mi|ti|ci|vi|lo|la|li|le|ne|gli|melo|mela|telo|tela|selo|sela)?|(?:ar|er|ir)e|(?:at|ut|it)[oaie]|[aei]ndo|iamo|ate|ete|ite|ano|ono|"
                      r"av[oaie]|av?ano|ev[oaie]|er[oòaà]|isc[oaie]|iscono|issim[oaie]|enz[ae]|azion[ei]|ament[oi]|iment[oi])$")
@@ -187,12 +189,13 @@ def _punti(ind: _Indice, n: int, chieste: dict[str, float], somma: float) -> flo
     """Da 0 a 1: quanta parte della domanda (le parole rare contano di piu') sta nella voce, e quanto somiglia a uno dei modi di chiederla."""
     tutte, testi = ind.tutte[n], ind.testi[n]
     nella_voce = sum(peso * (1.0 if p in tutte else 0.35 if p in testi else 0.0) for p, peso in chieste.items())
+    quanto = UNA_SOLA if len(chieste) > 1 and sum(p in tutte or p in testi for p in chieste) < 2 else 1.0
     migliore, presenti = 0.0, [(p, peso) for p, peso in chieste.items() if p in tutte]
     for chiave, sua in zip(ind.chiavi[n], ind.pesi[n]):
         comuni = sum(peso for p, peso in presenti if p in chiave)
         if comuni:
             migliore = max(migliore, comuni / (sua + 0.5 * (somma - comuni)))
-    return 0.5 * nella_voce / somma + 0.5 * min(1.0, migliore)
+    return quanto * (0.5 * nella_voce / somma + 0.5 * min(1.0, migliore))
 
 
 def _insieme(ind: _Indice, n: int, parole_uguali: float, vettore) -> float:
@@ -203,12 +206,20 @@ def _insieme(ind: _Indice, n: int, parole_uguali: float, vettore) -> float:
 
 
 def _pesa(domanda: str, prima: str) -> list[tuple[float, int]]:
-    """Le voci che hanno parole in comune con la domanda, coi punti delle sole parole, dalla piu' vicina."""
+    """Le voci che hanno parole in comune con la domanda, coi punti delle sole parole, dalla piu' vicina. Quelle del messaggio di prima contano solo se la
+    domanda da sola non basta («e quello al limone?»), e mai per un «grazie mille»."""
+    sue = _da_guardare(domanda or "")
+    if not prima or not (sue or "?" in domanda or _CONTINUA.match(domanda)):
+        return _conta(sue, ())
+    da_sola = _conta(sue, ()) if len(set(sue)) > 1 else ()
+    return da_sola if da_sola and da_sola[0][0] >= ABBASTANZA else _conta(sue, _da_guardare(prima) if len(set(sue)) <= 6 else ())
+
+
+def _conta(sue, di_prima) -> list[tuple[float, int]]:
     ind = _carica()
-    chieste: dict[str, float] = {p: ind.peso(p) for p in _da_guardare(domanda or "")}
-    if prima and len(chieste) <= 6:
-        for p in _da_guardare(prima):
-            chieste.setdefault(p, 0.4 * ind.peso(p))
+    chieste: dict[str, float] = {p: ind.peso(p) for p in sue}
+    for p in di_prima:
+        chieste.setdefault(p, 0.4 * ind.peso(p))
     somma = sum(chieste.values())
     if not somma or not ind.voci:
         return []
@@ -230,11 +241,27 @@ def _voci(pesate) -> list[tuple[float, str, dict]]:
     return [(p, *_carica().voci[n]) for p, n in pesate]
 
 
-def _bastano(pesate: list[tuple[float, int]], domanda: str, prima: str, quante: int) -> list[tuple[float, str, dict]]:
-    """Con le sole parole: quelle abbastanza vicine, o per chi continua il discorso quella di prima."""
-    if not pesate or pesate[0][0] < ABBASTANZA:
-        return _bastano(_pesa(prima, ""), prima, "", 1) if _continua(domanda, prima) else []
-    return _voci(t for t in pesate[:quante] if t[0] >= max(ABBASTANZA, VICINE * pesate[0][0]))
+def _ne_parla(n: int, domanda: str) -> bool:
+    """La voce ha almeno meta' delle parole di questa domanda: se no l'hanno trovata quelle del messaggio di prima."""
+    ind = _carica()
+    sue = {p: ind.peso(p) for p in _da_guardare(domanda)}
+    return bool(sue) and sum(peso for p, peso in sue.items() if p in ind.tutte[n] or p in ind.testi[n]) >= 0.5 * sum(sue.values())
+
+
+def _bastano(pesate: list[tuple[float, int]], domanda: str, quante: int) -> list[tuple[float, str, dict]]:
+    """Con le sole parole: quelle abbastanza vicine."""
+    return _voci(t for t in pesate[:quante] if t[0] >= max(ABBASTANZA, VICINE * pesate[0][0]) and _ne_parla(t[1], domanda))
+
+
+def _di_prima(domanda: str, prima: str) -> list[tuple[float, str, dict]]:
+    """«E se è di marmo?»: chi continua il discorso con due parole parla ancora della stessa cosa, la voce della domanda di prima. Se porta parole che
+    li' non ci sono («e per rinnovare la patente che devo fare?») ha cambiato discorso."""
+    nuove = set(parole(domanda))
+    if prima and len(nuove) <= 4 and (_CONTINUA.match(domanda) or not nuove and "?" in domanda):
+        for punti, n in _pesa(prima, "")[:1]:
+            if punti >= ABBASTANZA and len(nuove - _carica().tutte[n] - _carica().testi[n]) <= 1:
+                return _voci([(punti, n)])
+    return []
 
 
 def _sicure(pesate: list[tuple[float, int]], quante: int) -> list[tuple[float, str, dict]]:
@@ -250,17 +277,12 @@ def trova(domanda: str, prima: str = "", quante: int = QUANTE, tutte: bool = Fal
     if vettore is not None and len(vettore) == NUMERI:
         pesate = _col_significato(pesate, vettore)
         return _voci(pesate[:quante]) if tutte else _sicure(pesate, quante)
-    return _voci(pesate[:quante]) if tutte else _bastano(pesate, domanda, prima, quante)
+    return _voci(pesate[:quante]) if tutte else _bastano(pesate, domanda, quante) or _di_prima(domanda, prima)
 
 
 def _solo_parole(punti: float) -> float:
     """I punti delle sole parole sulla scala di _insieme."""
     return 0.5 + 0.6 * punti
-
-
-def _continua(domanda: str, prima: str) -> bool:
-    """«E se è di marmo?»: chi continua il discorso con due parole parla ancora della stessa cosa."""
-    return bool(prima and _CONTINUA.match(domanda) and len(parole(domanda)) <= 4)
 
 
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
@@ -269,8 +291,13 @@ def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False
         return [], []
     prima = next((m["content"] for m in reversed(history or ()) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
     pesate = _pesa(domanda, prima)
-    parole_e_basta = _bastano(pesate, domanda, prima, A_VOCE if vocale else QUANTE)
-    if vocale or parole_e_basta and _continua(domanda, prima):
+    parole_e_basta = _bastano(pesate, domanda, A_VOCE if vocale else QUANTE)
+    di_prima = [] if parole_e_basta else _di_prima(domanda, prima)
+    if vocale:
+        return [v for _, _, v in parole_e_basta or di_prima], []
+    if di_prima:  # la voce di prima e' la piu' probabile, ma non chiude la porta: lo decide l'AI svelta
+        return [], [(DA_SOLA, di_prima[0][2]), *((min(DA_SOLA, _solo_parole(p)), v) for p, _, v in _voci(pesate[:IN_FORSE]) if p >= FORSE_PAROLE and v is not di_prima[0][2])][:IN_FORSE]
+    if parole_e_basta and prima and _CONTINUA.match(domanda) and len(parole(domanda)) <= 4:
         return [v for _, _, v in parole_e_basta], []
     if vettore is not None and len(vettore) == NUMERI:
         pesate = _col_significato(pesate, vettore)
