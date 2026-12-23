@@ -75,6 +75,13 @@ class Domanda(ErroreBrowser):
 
 
 # Riquadri di pubblicita': solo rumore.
+# Statistiche e pubblicita': il sito le chiama di continuo, e con la pagina che serve non c'entrano. Non si aspettano.
+_STATISTICHE = re.compile(r"(?i)^(data|blob|chrome-extension):|google-?analytics|googletagmanager|googlesyndication|doubleclick|adservice|gstatic\.com/(cast|cv)|"
+                          r"facebook\.(com|net)/|connect\.facebook|hotjar|clarity\.ms|criteo|taboola|outbrain|scorecardresearch|quantserve|segment\.(io|com)|"
+                          r"mixpanel|amplitude|newrelic|nr-data|datadoghq|sentry|bugsnag|optimizely|adobedtm|omtrdc|demdex|adnxs|rubicon|pubmatic|amazon-adsystem|"
+                          r"chartbeat|comscore|webtrekk|matomo|piwik|tiktok\.com/i18n|bat\.bing|snap\.licdn|px\.ads|"
+                          r"//(ads?|adv|track(er|ing)?|stats?|metrics?|telemetry|beacon|pixel|analytics|collect(or)?|events?|logs?|log-?upload|rum)[.\d-]|"
+                          r"/(beacon|collect|telemetry|pixel|log_event|generate_204|csi_204|rum|analytics)\b")
 _PUBBLICITA = re.compile(r"(?i)doubleclick|googlesyndication|adservice|adnxs|criteo|taboola|outbrain|teads|smartadserver|amazon-adsystem|"
                          r"pubmatic|rubiconproject|safeframe|adform|adsrvr|casalemedia|openx\.net")
 # Caselle dove Invio manda qualcosa a qualcuno.
@@ -197,10 +204,17 @@ class _Cdp:
         elif metodo == "Page.fileChooserOpened":
             self.pagina(sessione)["file"] = p
         elif metodo == "Network.requestWillBeSent":
-            if p.get("type") in ("Document", "XHR", "Fetch", "Script"):
+            tipo, indirizzo = p.get("type"), str((p.get("request") or {}).get("url") or "")
+            if tipo in ("Document", "XHR", "Fetch", "Script") and not _STATISTICHE.search(indirizzo[:300]):
                 pag = self.pagina(sessione)
-                pag["in_volo"][p.get("requestId")] = (time.monotonic(), p.get("type") == "Document" and p.get("frameId") in (pag["target"], None))
+                pag["in_volo"][p.get("requestId")] = (time.monotonic(), tipo == "Document" and p.get("frameId") in (pag["target"], None),
+                                                      tipo, p.get("loaderId"))
                 pag["partite"] += 1
+        elif metodo == "Page.frameNavigated":
+            quadro = p.get("frame") or {}
+            if not quadro.get("parentId"):  # e' un'altra pagina: di quella di prima non si aspetta piu' niente
+                pag = self.pagina(sessione)
+                pag["in_volo"] = {k: v for k, v in pag["in_volo"].items() if v[3] == quadro.get("loaderId")}
         elif metodo in ("Network.loadingFinished", "Network.loadingFailed"):
             self.pagina(sessione)["in_volo"].pop(p.get("requestId"), None)
         elif metodo == "Network.responseReceived":
@@ -778,7 +792,7 @@ def _assesta(m: dict, secondi: float = ATTESA_GESTO, da: float | None = None, al
     while True:
         pag, passati = _STATO["cdp"].pagina(m["sessione"]), time.monotonic() - da
         in_volo = [x for x in list(pag["in_volo"].values()) if x[0] >= da - 0.05]
-        cambia_pagina = any(principale for _, principale in in_volo)
+        cambia_pagina = any(x[1] for x in in_volo)
         rimane = (max(secondi, ATTESA_PAGINA) if cambia_pagina else secondi) - passati
         if rimane <= 0:
             return
@@ -799,7 +813,7 @@ def _assesta(m: dict, secondi: float = ATTESA_GESTO, da: float | None = None, al
             _pagina_pronta(m, max(1.0, min(ATTESA_PAGINA, rimane)))
             return
         in_volo = [x for x in list(pag["in_volo"].values()) if x[0] >= da - 0.05]
-        if any(principale for _, principale in in_volo):
+        if any(x[1] for x in in_volo):
             continue
         # Richieste che non finiscono mai (chat, statistiche): con la pagina ferma da un po' non si aspettano piu'.
         if q.get("pronta") and not in_volo or time.monotonic() - da > MAI_FERMA + (1.5 if in_volo else 0):
@@ -827,8 +841,10 @@ def _pagina_pronta(m: dict, secondi: float = ATTESA_PAGINA) -> None:
         if q.get("n") != ultimo:
             ultimo, ferma = q.get("n"), time.time()
         stabile, piena = time.time() - ferma, (q.get("n") or 0) >= 3 or (q.get("t") or 0) > 200
-        xhr = any(time.monotonic() - quando < 4 for quando, _ in list(_STATO["cdp"].pagina(m["sessione"])["in_volo"].values()))
         l, d = q.get("l", -1), q.get("d", -1)
+        # A pagina caricata contano solo i dati che deve ancora ricevere: gli altri pezzi che chiede sono contorno.
+        xhr = any(time.monotonic() - x[0] < 4 and (l < 0 or x[2] in ("XHR", "Fetch"))
+                  for x in list(_STATO["cdp"].pagina(m["sessione"])["in_volo"].values()))
         if q.get("vuota"):
             if l >= 0:
                 return
@@ -1259,18 +1275,41 @@ def _apri(m: dict, a: dict) -> dict:
 
 def _niente_cookie(m: dict) -> str:
     """L'avviso dei cookie: si risponde di no da soli, invece di spendere un passo di Jack su ogni sito. Mai «Accetta». Si guarda a ogni
-    gesto, perche' spesso arriva un secondo dopo la pagina. Ritorna che cosa ha fatto, '' se niente."""
+    gesto, perche' spesso arriva un secondo dopo la pagina. Ritorna che cosa ha fatto, '' se niente (o se l'avviso e' rimasto li')."""
     try:
         for r in _riquadri(m):
             detto = _js(m, chiama("cookie"), 8, r)
-            if detto:
-                _assesta(m, 3)
+            if detto and _cookie_via(m, r):
                 return f"ai cookie ho risposto «{detto}»"
     except Domanda:
         raise
     except ErroreBrowser:
         pass
     return ""
+
+
+def _cookie_via(m: dict, r: dict, secondi: float = 3.5) -> bool:
+    """Aspetta che l'avviso se ne vada davvero: finche' c'e' copre la pagina. Certi siti lo tolgono dopo un secondo, altri ricaricano la
+    pagina, e un clic arrivato prima che il sito fosse pronto non fa niente: dopo un po' se ne fa un altro, uno solo."""
+    inizio, riprovato = time.time(), False
+    while time.time() - inizio < secondi:
+        time.sleep(0.08)
+        try:
+            if _js(m, chiama("cookieVia"), 8, r):
+                break
+            if not riprovato and time.time() - inizio > 1.5:
+                riprovato = True
+                _js(m, chiama("cookie"), 8, r)
+        except Domanda:
+            raise
+        except ErroreBrowser:  # la pagina si sta ricaricando, o il riquadro dell'avviso non c'e' piu'
+            if not _viva(m):
+                raise
+            break
+    else:
+        return False
+    _pagina_pronta(m, 6)
+    return True
 
 
 def _clicca(m: dict, a: dict) -> dict:

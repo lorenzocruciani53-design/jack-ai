@@ -407,13 +407,15 @@ _BASE_JS = r"""(() => {
         const segno = (attr(e, "id") + " " + attr(e, "class") + " " + attr(e, "aria-label") + " " + attr(e, "role")).toLowerCase(), s = getComputedStyle(e);
         const intero = e === document.body && self !== top;  // un riquadro intero che parla solo di cookie
         if ((/cookie|consent|gdpr|\bcmp|privacy|didomi|onetrust|iubenda|usercentrics|dialog/.test(segno) || s.position === "fixed" || s.position === "sticky" || intero) && parla(e)) {
-          const n = piano(p.innerText || p.value || attr(p, "aria-label")); p.click(); return n;
+          const n = piano(p.innerText || p.value || attr(p, "aria-label")); globalThis.__jackNo = new WeakRef(p); p.click(); return n;
         }
       }
     }
     return "";
   };
-  return { elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, campo, seleziona, infondo, imposta, scegli, scorso, cookie, pdf };
+  // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
+  const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
+  return { elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, campo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf };
 })()"""
 
 

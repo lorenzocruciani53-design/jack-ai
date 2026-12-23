@@ -53,6 +53,24 @@ PAGINE = {
                "<div id=cookie-banner role=dialog aria-label='Avviso cookie' style='position:fixed;inset:0;background:#fffe;padding:80px'><p>Usiamo i cookie per la tua "
                "privacy.</p><button onclick=\"document.title='ACCETTATO';this.parentNode.remove()\">Accetta tutto</button>"
                "<button onclick=\"document.title='RIFIUTATO';this.parentNode.remove()\">Continua senza accettare</button></div>",
+    # l'avviso arriva dopo un secondo, se ne va con calma, e il primo clic lo trova ancora addormentato
+    "/cookie-lenti": "<title>Giornale</title><h1>Notizie</h1><button onclick=\"document.title='APERTA'\">Leggi la notizia</button><script>setTimeout(()=>{"
+                     "const d=document.createElement('div');d.id='consenso-cookie';d.style='position:fixed;inset:0;background:#fffe;padding:90px';"
+                     "d.innerHTML='<p>Usiamo i cookie</p><button>Rifiuta tutti</button> <button>Accetta tutti</button>';document.body.append(d);const nato=Date.now();"
+                     "d.firstChild.nextSibling.onclick=()=>{if(Date.now()-nato<900)return;setTimeout(()=>{d.remove();document.querySelector('h1').textContent='RIFIUTATI'},700)}},700)</script>",
+    "/cookie-ricarica": "<title>Video</title><h1 id=h>Video</h1><div id=c role=dialog aria-label=cookie style='position:fixed;inset:0;background:#fffe;padding:90px'><p>Prima di "
+                        "continuare: cookie</p><button onclick=\"localStorage.no=1;setTimeout(()=>location.reload(),500)\">Rifiuta tutto</button></div><button>Guarda</button>"
+                        "<script>if(localStorage.no){c.remove();h.textContent='RIFIUTATO E RICARICATO'}</script>",
+    # «Cookie tecnici» qui apre solo la spiegazione, e rifiutare vuol dire abbonarsi: non sono un «no»
+    "/cookie-trucco": "<title>Quotidiano</title><h1 id=h>Prima pagina</h1><div role=dialog aria-label=Consenso style='position:fixed;inset:0;background:#fffe;padding:90px'><p>cookie</p>"
+                      "<button onclick=\"h.textContent='SPIEGAZIONE'\">Cookie tecnici</button><button onclick=\"h.textContent='ABBONATO'\">Rifiuta e abbonati</button>"
+                      "<button onclick=\"h.textContent='ACCETTATO'\">Accetta e continua</button></div>",
+    # statistiche che non finiscono mai e una cosa che si muove sempre: non deve aspettarle
+    "/irrequieta": "<title>Irrequieta</title><button onclick=\"document.title='PRESO';fetch('/collect?lento')\">Prosegui</button><p id=o></p>"
+                   "<script>fetch('/collect?lento');setInterval(()=>{o.textContent=Date.now()},60)</script>",
+    "/grande": "<title>Grande</title><style>body{margin:0}@media(max-width:800px){.pc{display:none}}</style><div class=pc><button style='position:absolute;left:820px;top:560px;width:120px;"
+               "height:40px' onclick=\"document.title='LONTANO '+Math.round(event.offsetX)\">Pulsante lontano</button><label>Campo da computer <input id=i></label></div>"
+               "<iframe src='http://localhost:PORTA/dentro' style='position:absolute;left:600px;top:150px' width=420 height=200></iframe>",
     "/coperto": "<title>Coperto</title><button onclick=\"document.title='CLICCATO SOTTO'\">Continua l'ordine</button>"
                 "<div role=dialog aria-label='Iscriviti alla newsletter' style='position:fixed;inset:0;background:#fffe;padding:80px'><p>Iscriviti alla newsletter</p>"
                 "<button onclick=\"this.parentNode.remove()\">No, grazie</button></div>",
@@ -97,6 +115,8 @@ class Sito(http.server.BaseHTTPRequestHandler):
         if via == "/lento":
             time.sleep(1.2)
             return self._dai("text/plain", b"Volo delle 9:40 a 39 euro")
+        if via == "/collect":  # le statistiche: una risposta che non arriva mai
+            time.sleep(20)
         if via == "/bolletta.pdf":
             time.sleep(0.3)
             return self._dai("application/pdf", b"%PDF-1.4 prova", {"Content-Disposition": "attachment; filename=bolletta-dicembre.pdf"})
@@ -187,7 +207,9 @@ def accendi():
     raise SystemExit("Il browser non si è acceso.")
 
 
-def prove():
+def pagine():
+    """Come sono fatte le pagine: schede, finestrelle, riquadri, cookie, finestre piccole."""
+    from app import pc_browser
     t = apri("/")
     ver("Dettagli" in t, "apre una pagina", t)
     r = clicca(t, "Apri in una scheda")
@@ -247,6 +269,35 @@ def prove():
     ver("Componente premuto" in detto(r), "i componenti chiusi (shadow DOM)", detto(r))
     t = apri("/cookie")
     ver("RIFIUTATO" in t and "Continua senza accettare" in t, "ai cookie dice di no da solo, e lo dice", t)
+    t = apri("/cookie-lenti")
+    time.sleep(1)  # intanto l'avviso e' arrivato
+    r = clicca(t, "Leggi la notizia")
+    ver("APERTA" in detto(r) and "RIFIUTATI" in detto(J("leggi")), "anche se l'avviso arriva tardi, dorme e se ne va piano", t + detto(r))
+    t = apri("/cookie-ricarica")
+    ver("Guarda" in t and "pulsante: Rifiuta tutto" not in t and "RICARICATO" in detto(J("leggi")), "o se per toglierlo il sito ricarica la pagina", t)
+    t = apri("/cookie-trucco")
+    ver("ai cookie ho risposto" not in t and "Accetta e continua" in t and "Prima pagina" in detto(J("leggi")), "un «no» che costa (o che non e' un «no») non lo tocca", t)
+    t0 = time.time()
+    r = clicca(apri("/irrequieta"), "Prosegui")
+    ver("PRESO" in detto(r) and time.time() - t0 < 5, f"statistiche e cose che si muovono sempre non lo fanno aspettare ({time.time() - t0:.1f} s)", detto(r))
+    apri("/grande")
+    m = next(iter(pc_browser._MANI.values()))
+    w = pc_browser._cdp("Browser.getWindowForTarget", {"targetId": m["target"]})["windowId"]
+    prima = pc_browser._cdp("Browser.getWindowForTarget", {"targetId": m["target"]})["bounds"]
+    pc_browser._cdp("Browser.setWindowBounds", {"windowId": w, "bounds": {"width": 520, "height": 430}})
+    time.sleep(0.3)
+    t = apri("/grande")
+    ver("Pulsante lontano" in t and "Conferma nel riquadro" in t, "in una finestra piccola vede lo stesso il sito da computer", t)
+    r = clicca(t, "Pulsante lontano")
+    ver("LONTANO" in detto(r), "e clicca nel punto giusto", detto(r))
+    r = scrivi(detto(r), "Nome nel riquadro", "piccolo")
+    r = clicca(detto(r), "Conferma nel riquadro")
+    ver("Ricevuto piccolo" in detto(r), "anche dentro un riquadro", detto(r))
+    pc_browser._cdp("Browser.setWindowBounds", {"windowId": w, "bounds": {"width": prima["width"], "height": prima["height"]}})
+    time.sleep(0.3)
+    J("elementi")
+    ver(m["scala"] == 1, "allargata la finestra, la pagina torna grande", m["scala"])
+
     t = apri("/coperto")
     ver("Iscriviti alla newsletter" in t, "dice che cosa c'e' davanti", t)
     r = J("clicca", numero=numero(t, "Continua l'ordine")[0] or 99, nome="Continua l'ordine")
@@ -255,6 +306,9 @@ def prove():
     r = clicca(detto(r), "Continua l'ordine")
     ver("CLICCATO SOTTO" in detto(r), "tolto l'avviso, clicca quello che c'era sotto", detto(r))
 
+
+def gesti():
+    """Che cosa ci si fa: moduli, attese, scaricamenti, tasti, messaggi, file."""
     t = apri("/modulo")
     ver("non spuntata" in t and "spento" in t, "dice se una casella e' spuntata e se un pulsante e' spento", t)
     ver("Consegna a casa" in t, "vede le caselle disegnate a mano", t)
@@ -366,7 +420,9 @@ if __name__ == "__main__":
     chrome = None if FINESTRE else accendi()
     inizio = time.time()
     try:
-        prove()
+        for parte in (pagine, gesti):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
+            if f"--parte={parte.__name__}" in sys.argv or not any(a.startswith("--parte=") for a in sys.argv):
+                parte()
     finally:
         try:
             J("fine")
