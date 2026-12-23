@@ -3,6 +3,7 @@ brevi e senza strumenti. Se per rispondere servono strumenti (web, meteo, promem
 il modello lo dice con un segnale e si passa al percorso normale di Jack."""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -86,7 +87,7 @@ _NIENTE_DAL_WEB = ("\n\n[Nota dell'app: ho appena cercato sul web e non e' uscit
 # mandavano sulla strada lenta (1,5-3 secondi in piu' prima della prima parola) una frase su due (22/12).
 # Le frasi da provare sono in tests/test_voce_veloce_strada.py: ogni azione che prima andava lenta ci va ancora.
 _SERVE_STRUMENTO = re.compile(
-    r"ricord|promemoria|avvis|svegli|appuntament|\bsegn(?:a|i|ami|ati|alo|ala|ali|amelo|atelo|are|arlo|arla|armi|arti|ato|ata)\b|"
+    r"ricord|promemoria|(?<!pre)avvis|svegli|appuntament|\bsegn(?:a|i|ami|ati|alo|ala|ali|amelo|atelo|are|arlo|arla|armi|arti|ato|ata)\b|"
     r"annota|memorizz|dimentic|\bsalv(?:a|ami|ati|alo|ala|ali|ale|amelo|atelo|are|arlo|arla|ato|ata|ataggio)\b|"
     r"\bcerc(?:a|ami|alo|ala|ali|ale|amelo|are|arlo|arla|armi|ato|ata|ando)\b|ricerc|notizi|\bultim[aeio]\b|"
     r"meteo|che tempo|piov|nevic|temperatur|prezz[oi]|quanto cost|quanto val|quotazion|bitcoin|borsa|\bazion[ie]\b|"
@@ -147,7 +148,13 @@ def _segnala(modello: str, stato: int) -> None:
 
 
 _client: httpx.AsyncClient | None = None
-_FRETTA = httpx.Timeout(20, connect=3, read=3.5)  # di solito comincia in meno di un secondo: se il servizio e' in coda tocca subito al prossimo
+# Secondi per la prima parola (di solito ne basta mezzo): se il servizio e' in coda tocca al prossimo, e per qualche minuto si parte da un altro. Una pausa
+# a meta' frase e' un'altra cosa: li' si aspetta, se no la risposta restava mozza.
+_PRIMA_PAROLA = {"nvidia_nim": 3.5}
+_PAUSA = httpx.Timeout(20, connect=3, read=8)
+LENTE: dict[tuple[str, str], float] = {}  # (servizio, modello) -> fino a quando si prova per ultimo. Ci scrive anche la gara della chat (ai_router._Gara)
+RIPOSO_LENTA = 180
+LA_REGOLA = 3.5  # secondi che a voce si aspettano le pagine su una regola (regole.py): poi si risponde con quello che si sa, dicendo se non si e' sicuri
 
 
 def _rete() -> httpx.AsyncClient:
@@ -327,16 +334,17 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
     messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"
                                               f"{_detto_prima(storia, riassunto)}"},
                 *_recenti(storia), {"role": "user", "content": messaggio + nota}]
-    for servizio, modello in PER_CHIACCHIERARE if chiacchiera else PER_SAPERE:
+    for servizio, modello in sorted(PER_CHIACCHIERARE if chiacchiera else PER_SAPERE, key=lambda m: LENTE.get(m, 0) > time.monotonic()):
         # Un modello con la quota finita (anche per le altre risposte di Jack) non si richiama a ogni frase: si passa
         # subito al successivo invece di aspettare ogni volta il suo rifiuto.
         if not _CHIAVE[servizio]() or not quote_ai.disponibile(servizio, modello) or servizio == "nvidia_nim" and (riservati or not scelta_ai.permessa(servizio)):
             continue
         testo, uscita = "", _Uscita(pezzo, filtro)
         corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 1200, **scelta_ai.parametri(servizio, modello, scelta_ai.SPENTO)}
-        fretta = {"timeout": _FRETTA} if servizio == "nvidia_nim" else {}
+        fretta = {"timeout": _PAUSA} if servizio == "nvidia_nim" else {}
+        limite = asyncio.timeout(_PRIMA_PAROLA.get(servizio, 6))
         try:
-            async with _rete().stream("POST", _URL[servizio], json=corpo, headers={"Authorization": f"Bearer {_CHIAVE[servizio]()}"}, **fretta) as r:
+            async with limite, _rete().stream("POST", _URL[servizio], json=corpo, headers={"Authorization": f"Bearer {_CHIAVE[servizio]()}"}, **fretta) as r:
                 if r.status_code >= 400:
                     _segnala(modello, r.status_code)
                     try:
@@ -350,6 +358,8 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
                         continue
                     scelte = json.loads(riga[6:]).get("choices") or [{}]
                     testo += scelte[0].get("delta", {}).get("content") or ""
+                    if testo and limite.when() is not None:
+                        limite.reschedule(None)
                     inizio = testo.lstrip()
                     # Finche' potrebbe essere il segnale non si dice niente.
                     if SEGNALE.startswith(inizio[: len(SEGNALE)]) or _SEGNO_STORTO.fullmatch(inizio):
@@ -357,7 +367,9 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
                     if "<think>" in testo:
                         break
                     uscita.avanza(testo)
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError, TimeoutError) as exc:
+            if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+                LENTE[(servizio, modello)] = time.monotonic() + RIPOSO_LENTA
             if uscita.letto:
                 uscita.avanza(testo, fine=True)
                 return uscita.detto.strip()  # gia' detto a meta': non si ricomincia

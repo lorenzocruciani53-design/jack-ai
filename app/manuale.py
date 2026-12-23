@@ -180,6 +180,11 @@ def prepara() -> None:
         _in_lettura = False
 
 
+def parole_piene(testo: str) -> list[str]:
+    """Le radici delle parole che dicono di che cosa si parla (senza «come», «posso», «mio»…)."""
+    return _da_guardare(testo)
+
+
 def _da_guardare(domanda: str) -> list[str]:
     tutte = parole(domanda)
     return tutte if len(tutte) <= AL_MASSIMO else tutte[:AL_MASSIMO // 2] + tutte[-AL_MASSIMO // 2:]

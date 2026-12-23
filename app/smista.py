@@ -17,6 +17,7 @@ from . import campi, conoscenti, da_cercare, manuale, regole
 
 LUNGA = 600          # una domanda vera e' corta: piu' lunga di cosi' e' quasi sempre un testo da lavorare
 TEMPO = 2.5          # secondi, poi si risponde senza
+TEMPO_CON_REGOLA = 1.5   # se cosa cercare si sa gia' (regole.py) si aspetta meno: nove volte su dieci risponde entro qui
 PAROLE = 10
 ACCESO = True        # le prove che contano le chiamate all'AI lo spengono
 

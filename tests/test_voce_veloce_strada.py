@@ -228,6 +228,34 @@ chk("una domanda vera va a chi ne sa di piu', senza farlo pensare", r == "Va ben
 chk("le chiacchiere a chi parte subito", chi_risponde(chiacchiera=True)[1][0][1] == "gpt-oss-")
 r, provati, _ = chi_risponde(guasto="lento")
 chk("se e' in coda tocca subito al prossimo", r == "Va bene." and [p[1] for p in provati] == ["nemotron", "gpt-oss-"], provati)
+chk("e per qualche minuto non lo si aspetta piu' a ogni frase", [p[1] for p in chi_risponde()[1]] == ["gpt-oss-"])
+voce_veloce.LENTE.clear()
+# L'attesa vera, col servizio che non risponde, e la pausa a meta' frase: quella si aspetta, se no la risposta restava mozza (24/12/2026).
+def lento_davvero(prima, a_meta):
+    partite = []
+    async def righe():
+        yield 'data: {"choices":[{"delta":{"content":"Sei mesi, "}}]}\n\n'.encode()
+        await asyncio.sleep(a_meta)
+        yield 'data: {"choices":[{"delta":{"content":"ma con giusta causa prima."}}]}\n\ndata: [DONE]\n\n'.encode()
+    async def finto(r):
+        partite.append(r.url.host.split(".")[1])
+        if "nvidia" not in r.url.host:
+            return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"Va bene."}}]}\n\ndata: [DONE]\n\n')
+        await asyncio.sleep(prima)
+        return httpx.Response(200, content=righe())
+    async def giro():
+        voce_veloce._client = httpx.AsyncClient(transport=httpx.MockTransport(finto))
+        return await voce_veloce.rispondi([], "Quanto preavviso serve?", "", lambda x: None)
+    quote_ai.azzera(); voce_veloce.LENTE.clear()
+    return asyncio.run(giro()), partite
+di_prima, voce_veloce._PRIMA_PAROLA = voce_veloce._PRIMA_PAROLA, {"nvidia_nim": 0.15}
+r, partite = lento_davvero(prima=3, a_meta=0)
+chk("non comincia: tocca a un altro, e resta segnato", r == "Va bene." and len(partite) == 2 and len(voce_veloce.LENTE) == 1, (r, partite))
+r, partite = lento_davvero(prima=0, a_meta=0.4)
+chk("una pausa a meta' frase si aspetta", r == "Sei mesi, ma con giusta causa prima." and len(partite) == 1 and not voce_veloce.LENTE, (r, partite))
+voce_veloce._PRIMA_PAROLA = di_prima
+voce_veloce.LENTE.clear()
+chk("«preavviso» non e' un avviso da dare", not voce_veloce.serve_strumento("Quanto preavviso devo dare?") and voce_veloce.serve_strumento("avvisami alle otto"))
 chk("coi dati riservati mai chi addestra coi testi", all(p[1] != "nemotron" for p in chi_risponde(riservati=True)[1]))
 r, provati, dette = chi_risponde(guasto="[Jewels_1]")
 chk("un segnale scritto male non si dice: si passa alla strada normale", r is None and dette == [], (r, dette))

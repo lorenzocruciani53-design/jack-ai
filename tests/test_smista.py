@@ -126,12 +126,31 @@ detto, s = chiedi(FRASE, (9, "NO"), (0, "CERCA: residenza estero AIRE Italia 202
 chk("se la prima e' lenta vale la seconda", cercate == ["residenza estero AIRE Italia 2026"] and len(viste) == 2 and s < 2.5, (cercate, viste, s))
 detto, s = chiedi(FRASE, (9, "NO"), (9, "NO"))
 chk("se sono lente tutte e due si risponde lo stesso", not cercate and "memoria" in detto and s < smista.TEMPO + 1.5, (cercate, detto, s))
+viste.clear(); risposte.update(nvidia_nim=(9, "NO"), groq=(0, "NO")); quote_ai.azzera(); da = time.perf_counter()
+detto = asyncio.run(ai_router._una_riga(smista.richiesta(FRASE, [], datetime(2026, 12, 23)), tempo=smista.TEMPO_CON_REGOLA))
+s = time.perf_counter() - da
+chk("se cosa cercare si sa gia' si aspetta meno, e la seconda (che ha poche risposte al giorno) non parte per niente", detto == "" and s < smista.TEMPO_CON_REGOLA + 0.5 and len(viste) == 1, (detto, s, viste))
 detto, _ = chiedi(FRASE, (0, RuntimeError("giu'")), (0, RuntimeError("giu'")))
 chk("se si rompono si risponde lo stesso", not cercate and "memoria" in detto, detto)
 detto, _ = chiedi("ciao, come va oggi?")
 chk("a un saluto non si chiede a nessuno", not viste and not cercate, viste)
 detto, _ = chiedi("il capo mi può negare le ferie ad agosto?", (0, "CERCA: non deve servire"))
 chk("se le regole lo sanno gia' non si chiede", not viste and len(cercate) == 1 and "ferie" in cercate[0], (viste, cercate))
+detto, _ = chiedi("devo fare lo scontrino se vendo le mie collane?", (0, "CERCA: vendita gioielli fatti a mano privato scontrino Italia 2026"))
+chk("se le regole ne sanno solo un pezzo si chiede", len(viste) == 1 and cercate == ["vendita gioielli fatti a mano privato scontrino Italia 2026"], (viste, cercate))
+detto, _ = chiedi("devo fare lo scontrino se vendo le mie collane?", (0, RuntimeError("giu'")), (0, RuntimeError("giu'")))
+chk("e se non risponde nessuno si cerca quel pezzo", len(cercate) == 1 and "scontrino" in cercate[0], cercate)
+# Chi vive altrove: le leggi, gli uffici e i numeri italiani non sono i suoi (24/12/2026).
+di_prima = ai_router.preferenze.ottieni
+def altrove(**suoi):
+    ai_router.preferenze.ottieni = lambda u: {**di_prima(u), **suoi}
+for suoi, frase, italiane in (({"paese": "FR"}, "il capo mi può negare le ferie ad agosto?", False), ({"paese": "CH"}, FRASE, False), ({"paese": "FR"}, "ho visto un topo in cucina, come lo prendo?", False),
+                              ({}, "Combien de jours de congés payés me sont dus la première année ?", False), ({"lingua_app": "de"}, FRASE, False),
+                              ({"paese": "IT"}, FRASE, True), ({"paese": "it", "lingua_app": "en"}, "il capo mi può negare le ferie ad agosto?", True)):
+    altrove(**suoi)
+    chiedi(frase, (0, "CERCA: regola qualunque Italia 2026"))
+    chk(f"{suoi}: {frase[:30]}… {'come sempre' if italiane else 'niente regole italiane'}", bool(viste or cercate or "Dal manuale" in accanto[-1]) is italiane, (viste, cercate, accanto[-1][-200:]))
+ai_router.preferenze.ottieni = di_prima
 TOPI = "ogni notte sento raschiare dentro il muro, che faccio?"
 chiedi(TOPI, (0, "SCHEDA: 1"))
 chk("sceglie una voce del manuale: va accanto alla domanda e non si cerca", len(viste) == 1 and not cercate and "Dal manuale di Jack" in accanto[-1] and accanto[-1].count("\n- ") == 1, (viste, cercate, accanto[-1][-300:]))

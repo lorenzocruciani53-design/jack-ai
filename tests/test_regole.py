@@ -52,9 +52,14 @@ quanti giorni mancano a natale?
 come tolgo una macchia di vino dal divano?
 ho mal di testa da due giorni
 come si dice preavviso in inglese""".splitlines()
+# Quello che esce non dice di che cosa si parla (le grondaie, le mail, il barbecue): cercarlo portava pagine a caso (24/12/2026).
+NO += ["chi deve pulire i canali di scolo, io o l'inquilino?", "il datore di lavoro può guardare nel mio armadietto?", "il condominio può vietarmi il trampolino in giardino?", "l'inquilino non paga da due mesi, come lo mando via?"]
 for f in NO:
     r = cerca(f)
     chk(f"non si cerca: {f}", not r or f.startswith(("che cosa ne pensi", "come si dice")), r)
+for f, vero in {"ho 74 anni, ogni quanto devo rinnovare la patente?": True, "quando si paga l'imu?": True, "come funziona il tfr?": True, "quanto preavviso devo dare?": True, "la garanzia vale anche se ho perso lo scontrino?": True,
+                "devo fare lo scontrino se vendo le mie collane?": False, "mia zia è morta, chi paga la successione?": False, "posso detrarre l'abbonamento della metro?": False}.items():
+    chk(f"dice tutto: {vero}: {f}", regole.basta(f) is vero and cerca(f), cerca(f))
 chk("un testo incollato non si cerca", not cerca("che vuol dire questa clausola?\n\n" + "Il conduttore si obbliga a versare la caparra entro trenta giorni dalla firma del contratto. " * 3))
 
 # Quello che e' di chi scrive non esce mai, nemmeno insieme a una regola.

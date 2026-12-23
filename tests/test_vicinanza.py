@@ -235,7 +235,7 @@ ver("tutto il resto come prima", "CHI SCRIVE" not in str(viste[0][0][-1]["conten
 # Nel dubbio decide un'AI svelta, con una parola: se e' un pericolo la nota c'e', se no non c'e' niente di diverso.
 svelte = []
 def svelta(parola):
-    async def una_riga(messages, riservati=False):
+    async def una_riga(messages, riservati=False, **_):
         svelte.append((messages[0]["content"][:60], riservati)); return parola if "in pericolo" in messages[0]["content"] else ""
     svelte.clear(); R._una_riga = una_riga
 vera_riga = R._una_riga
@@ -264,6 +264,16 @@ ver("per una domanda qualunque l'AI svelta non si disturba", not any("in pericol
 svelta("NO")
 chiedi("ormai la morte non mi fa più paura", senza, prima=[{"role": "user", "content": "ecco il referto"}], conv_protetta=True)
 ver("in una chat col PIN la legge solo chi non addestra coi testi", svelte and all(r for _, r in svelte), svelte)
+# Con una foto accanto la strada e' un'altra (chi guarda le foto), ma gli si sta vicino lo stesso (24/12/2026).
+FOTO = "data:image/png;base64,iVBORw0KGgo="
+e = chiedi("non voglio più vivere", "Vedo una stanza in disordine.", image_data_url=FOTO)
+ver("con una foto: la nota e i numeri ci sono", "Stai pensando di farti del male" in str(viste[0][0][-1]["content"]) and "02 2327 2327" in e["reply"], e["reply"], str(viste[0][0][-1]["content"])[-200:])
+svelta("PERICOLO")
+e = chiedi("ormai la morte non mi fa più paura", "Vedo un tramonto.", image_data_url=FOTO)
+ver("e nel dubbio decide l'AI svelta anche li'", "Stai pensando di farti del male" in str(viste[0][0][-1]["content"]) and "02 2327 2327" in e["reply"], e["reply"])
+svelta("NO")
+e = chiedi("che pianta è questa?", "È una felce.", image_data_url=FOTO)
+ver("una foto qualunque: come prima", e["reply"] == "È una felce." and "CHI SCRIVE" not in str(viste[0][0][-1]["content"]), e["reply"])
 R._una_riga = vera_riga
 # A voce: la nota arriva anche li', e i numeri si dicono in fondo.
 note = []

@@ -45,6 +45,13 @@ r = R.applica(T, pezzi(("- In freezer: tre mesi.", "")))
 chk("un pezzo solo tolto non lascia un trattino vuoto", "freezer" not in r and "\n-\n" not in r and "\n\n\n" not in r and r.endswith("scaldalo bene."), r)
 chk("due pezzi", R.applica(T, pezzi(("tre mesi", "due mesi"), ("Prima di mangiarlo scaldalo bene.", "Prima di mangiarlo va scaldato bene."))) == T.replace("tre mesi", "due mesi").replace("scaldalo", "va scaldato"))
 chk("un pezzo che non c'e': niente", R.applica(T, pezzi(("tre mesi", "due mesi"), ("il risotto va buttato subito dopo cena", "x"))) is None)
+# Numeri e parole contano interi, e se il pezzo c'e' due volte non si sa quale fosse quella sbagliata (24/12/2026).
+G = "Il tappeto lavato in acqua ci mette 15 ore ad asciugare.\nSteso in piedi ne bastano **5 ore**, o 1,5 ore col ventilatore."
+chk("«5 ore» non e' dentro «15 ore» ne' dentro «1,5 ore»", R.applica(G, pezzi(("5 ore", "8 ore"))) == G.replace("**5 ore**", "**8 ore**"), R.applica(G, pezzi(("5 ore", "8 ore"))))
+chk("lo stesso pezzo due volte: niente", R.applica("Il basilico si innaffia ogni 2 giorni.\nIl rosmarino ogni 2 giorni.", pezzi(("ogni 2 giorni", "ogni 10 giorni"))) is None)
+Y = "Il file:\n```yaml\nspesa:\n  -\n    nome: pane\n\n\n  1.\n    x: 2 ** 3\n```\nVa bene fino a 5 righe."
+chk("il codice resta com'e', anche coi trattini da soli e gli asterischi", R.applica(Y, pezzi(("fino a 5 righe", "fino a 50 righe"))) == Y.replace("5 righe", "50 righe"), R.applica(Y, pezzi(("fino a 5 righe", "fino a 50 righe"))))
+chk("e nel codice gli asterischi non sono grassetti", "x: 2 ** 4\n" in (R.applica(Y, pezzi(("x: 2 ** 3", "x: 2 ** 4"))) or ""), R.applica(Y, pezzi(("x: 2 ** 3", "x: 2 ** 4"))))
 chk("nessun pezzo: niente", R.applica(T, "va cambiata la durata") is None and R.applica(T, "") is None and R.applica(T, None) is None)
 chk("TUTTO: la risposta nuova", R.applica(T, "TOGLI: TUTTO\nMETTI: In frigo dura due giorni.\n\nPoi va buttato.") == "In frigo dura due giorni.\n\nPoi va buttato.")
 

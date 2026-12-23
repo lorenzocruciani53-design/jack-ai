@@ -202,6 +202,14 @@ for n in range(4):
     invia(f"quanto dura il risotto avanzato in frigo? {n}", chat2)
 chk("di una persona sola poche alla volta", len(rilettura._fila) <= rilettura.A_TESTA and len(viste) <= rilettura.INSIEME, (rilettura._fila, len(viste)))
 finite()
+# Quello che Jack sa di lui aiuta chi rilegge; con la memoria spenta nelle Impostazioni non lo legge nessuno (24/12/2026).
+from app import memoria, preferenze  # noqa: E402
+memoria.salva_fatto(U, "Il suo gatto si chiama Birba")
+dice.update(rilegge="OK", attesa=0)
+for accesa in (True, False):
+    preferenze.imposta(U, {"memoria": accesa}); viste.clear()
+    invia("quanto dura il risotto avanzato in frigo?"); finite()
+    chk(f"memoria {'accesa' if accesa else 'spenta'}: chi rilegge {'la' if accesa else 'non la'} vede", len(viste) == 1 and ("Birba" in viste[0][3]) is accesa, viste)
 rilettura.ACCESA = False
 viste.clear()
 invia("quanto dura il risotto avanzato in frigo?"); time.sleep(0.2)

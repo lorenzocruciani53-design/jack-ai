@@ -6,6 +6,7 @@ A memoria le AI gratuite le sbagliano una volta su due (l'esame grande, scripts/
 questi due elenchi, piu' le eta' e le durate («52 anni», «3 mesi»). Nomi, ditte, citta', importi, malattie non ci sono, e quindi non escono mai.
 
 - cosa_cercare(domanda, adesso): le parole da cercare, o "" se non e' una regola.
+- basta(domanda): in quelle parole c'e' tutto? Se no, dove si puo', le sceglie un'AI svelta (smista.py) e queste restano di scorta.
 
 Per un caso nuovo: prima la frase in tests/test_regole.py, poi la parola qui."""
 from __future__ import annotations
@@ -13,6 +14,8 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import datetime
+
+from . import manuale
 
 LUNGA = 700      # caratteri: oltre e' un testo incollato
 PAROLE = 13      # quante al massimo escono
@@ -80,6 +83,11 @@ def _una_di(*elenchi: str) -> re.Pattern:
 
 
 _TEMA, _ESCE = _una_di(_TEMI), _una_di(_TEMI, _ANCHE, ",".join(PAESI.split()))
+# Chi c'e' di mezzo e come si chiede: da sole non dicono di che cosa si parla. «Chi deve pulire le grondaie, io o l'inquilino?» cercava «deve inquilino 2026» (24/12/2026).
+_CHI = _una_di("inquilin[oiae], padrone di casa, datore di lavoro, condomin[oi], condominio, assemblea, colf, badante, stagista, apprendista, medico di base, medico curante, guardia medica, garante, tutore, eredi, sindacat[oi]")
+_COME = _una_di("ogni quanto, ogni quanti, quant[oaie], quando, come, entro, cosa rischio, posso, puo, devo, deve, dobbiamo, spetta, spettano, diritto, legale, vietat[oaie], obbligo, obbligatori[oaie], obbligat[oaie], "
+                "giorn[oi], settiman[ae], mes[ei], ann[oi], or[ae], pagat[oaie], pagar(?:e|la|lo|li|le), pagamento, paga, pago, cost[oaie], costano, serve, servono, senza, domanda, richiesta, lavori, tardi")
+_DICE_POCO = frozenset("funziona funzionano vale valgono succede dura dare lascio prendere prendo avuto fatta chiama riguarda significa intende".split())
 _DURATA = re.compile(r"\b\d{1,3} (?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi]|or[ae]|km/h|cc|minuti)\b")
 _CHIEDE = re.compile(
     r"\?|\b(?:quant[oaie]|quando|quale|quali|dove|chi|cosa|che (?:devo|posso|faccio|fare|si fa|succede|rischio|documenti)|come (?:si|faccio|posso|devo|fare|funziona\w*|mai)|entro|ogni quant\w|perche|"
@@ -117,10 +125,21 @@ def cosa_cercare(domanda, adesso: datetime | None = None) -> str:
         if parola not in viste and not any(m.start() > i and m.start() < i + len(d) for i, d in durate.items()):
             viste.add(parola)
             fuori.append(parola)
-    if len(fuori) < 2:
-        return ""
+    if len(fuori) < 2 or all(_CHI.fullmatch(p) or _COME.fullmatch(p) or _DURATA.fullmatch(p) for p in fuori):
+        return ""   # nessuna dice di che cosa si parla
     if len(fuori) > PAROLE:   # i temi restano, si tolgono le parole di contorno
         temi = [p for p in fuori if _TEMA.fullmatch(p) or _DURATA.fullmatch(p)]
         altre = [p for p in fuori if p not in temi][:max(0, PAROLE - len(temi))]
         fuori = [p for p in fuori if p in temi or p in altre][:PAROLE]
     return f"{' '.join(fuori)} {(adesso or datetime.now()).year}"
+
+
+def basta(domanda) -> bool:
+    """Le parole di cosa_cercare dicono tutto? Falso se ne esce una sola di sostanza e della domanda ne restano fuori altre: «devo fare lo scontrino se vendo i
+    miei quadri?» cercava solo lo scontrino."""
+    piatto = _piatto(domanda)
+    escono = {m[0] for m in _ESCE.finditer(piatto)} | {m[0] for m in _DURATA.finditer(piatto)}
+    if sum(not _CHI.fullmatch(p) and not _COME.fullmatch(p) for p in escono) >= 2:
+        return True
+    resto = " ".join(p for p in _ESCE.sub(" ", _DURATA.sub(" ", piatto)).split() if p.strip("?!.,;:'\"") not in _DICE_POCO)
+    return not manuale.parole_piene(resto)

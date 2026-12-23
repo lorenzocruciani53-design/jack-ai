@@ -82,12 +82,12 @@ _SOLO_LORO = {
           "he she not does did about please thanks thank hello good an or from by will much many there here today tomorrow need want like get make know play set tell i'm "
           "do call people one two best more most some any if but because just then than into out up it's what's don't",
     "es": "el los las es por pero muy también está gracias hola y en para cómo como cuándo cuando dónde donde cuánto cuanto qué puedes quiero tengo buenos buenas "
-          "días hace esto este yo usted hay más hoy mañana cuál soy estoy eres dime pon",
+          "días hace esto este yo usted hay más hoy mañana cuál soy estoy eres dime pon cuántos cuántas puedo puede tiene hacer año años",
     "fr": "les est et vous pour pas avec dans une des merci bonjour je que quel quelle comment où quand combien peux veux suis sur du au aux ce cette mon nous ils "
-          "elle c'est j'ai fait faire demain dis mets",
+          "elle c'est j'ai fait faire demain dis mets sont jours jour faut dois peut avez cet chez sans très après avant année",
     "de": "der die das und ist nicht sie ich mit ein eine auch danke hallo wie was wann wo kann kannst du mir bitte für auf den dem zu von wir es hast haben heute "
-          "morgen wird im am wer warum viel gut sind mein meine geht gibt sag",
-    "pt": "os não você está obrigado obrigada olá muito também uma para com isso como onde eu meu minha fazer tem são bom boa dia hoje amanhã que um por diz",
+          "morgen wird im am wer warum viel gut sind mein meine geht gibt sag viele muss wenn oder nach zum zur jahr",
+    "pt": "os não você está obrigado obrigada olá muito também uma para com isso como onde eu meu minha fazer tem são bom boa dia hoje amanhã que um por diz quantos quantas tenho dias anos",
 }
 _SOLO_LORO = {lingua: frozenset(parole.split()) for lingua, parole in _SOLO_LORO.items()}
 _SOLO_ITALIANE = frozenset(

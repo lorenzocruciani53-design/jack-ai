@@ -175,15 +175,39 @@ def vuole_un_testo(chiesto, storia=()) -> bool:
 # preparava tre bozze di un sito). Conta che cosa viene nominato prima: «il testo per la locandina», «un sito con la mia bio».
 _PAROLE = re.compile(r"(?i)\b(?:post|didascali\w+|caption|tweet|bio|biografi\w+|annunc\w+|e?-?mail|letter\w+|messagg\w+|sms|poesi\w+|fras[ei]|discors\w+|bigliett\w+|slogan|descrizion\w+|test[oi]|"
                      r"articol\w+|comunicat\w+|recension\w+|stori[ae]|favol\w+|raccont\w+|curriculum|cv|tema|titol[oi]|hashtag|auguri|traduzion\w+|riassunt\w+|captions|text|letter|message)\b")
-_DA_COSTRUIRE = re.compile(r"(?i)\b(?:sit[oi]|web ?app|app|applicazion\w+|pagin[ae]|landing|html|gioc\w*|quiz|volantin\w+|locandin\w+|flyer|poster|men[uù]|calcolatric\w+|sondagg\w+|invit[oi]|website|webpage|site|game|calculator|link)\b")
+_DA_COSTRUIRE = re.compile(r"(?i)\b(?:sit[oi]|web ?app|app|applicazion\w+|pagin[ae]|landing|html|gioc\w*|quiz|volantin\w+|locandin\w+|flyer|poster|men[uù]|calcolatric\w+|sondagg\w+|invit[oi]|web ?site|web ?page|site|game|calculator|link)\b")
+
+
+# «per il mio sito», «della pagina», «sul volantino»: e' il posto dove va il testo, non la cosa da fare.
+_SOLO_IL_POSTO = re.compile(r"(?i)\b(?:per|d[ai]|d[ae]l(?:l[aeo])?|de[ig]l?i?|su|su(?:l(?:l[aeo])?|i|gli)|in|ne(?:l(?:l[aeo])?|i|gli)|a(?:l(?:l[aeo])?|i|gli)?|con (?:il|l[aeo]?|i|gli)|for|of|on|to|with the)['’\s]+"
+                             r"(?:(?:il|l[aeo]?|i|gli|un[ao]?|the|my|an?)['’\s]+)?(?:(?:mi[ao]|miei|mie|nostr[aeio]|su[ao]|tu[ao]|nuov[ao]|our|new|my)\s+){0,2}$")
+_FARE = re.compile(r"(?i)\b(?:fai|fa|fare|fammi|facci|fanne|fate|fatemi|far(?:mi|ci|ne|esti|este|ebbe)|crea\w*|crei|prepar\w+|costru\w+|realizz\w+|genera\w*|progett\w+|svilupp\w+|serv(?:e|irebbe)|bisogno|vorrei|vogli\w+|"
+                   r"piacerebbe|make|build|create|need|want)\b")
+_ME_LO_FAI = re.compile(r"(?i)^[^.?!\n]{0,40}\b(?:me l[oa]|l[oa]|ce l[oa])\s+(?:puoi\s+|potresti\s+)?(?:fa|cre|prepar|costru|realizz|gener|svilupp)")
+_IN_UNA_PAGINA = re.compile(r"(?i)\b(?:trasform\w+|convert\w+|mett\w+|pubblic\w+|raccogli\w*|turn|put)\b[^.?!\n]{0,90}\b(?:in|su|into|on)\s+(?:un[ao]?|an?)\s+(?:\w+\s+)?$")
+
+
+def _la_vuole_davvero(testo: str, cosa) -> bool:
+    """Quel sito (pagina, volantino, gioco) e' proprio la cosa da costruire? «mi fai una pagina per pubblicarla?», «meritano un sito, me lo prepari?»,
+    «trasforma il racconto in una pagina»."""
+    prima = re.split(r"[.?!\n]", testo[max(0, cosa.start() - 120):cosa.start()])[-1]
+    if _IN_UNA_PAGINA.search(prima):
+        return True
+    if _SOLO_IL_POSTO.search(prima):
+        return False
+    fare = list(_FARE.finditer(prima))
+    return bool(fare and not _PAROLE.search(prima[fare[-1].end():])) or bool(_ME_LO_FAI.search(testo[cosa.end():]))
 
 
 def parole_non_sito(chiesto) -> bool:
     """Vuole delle parole da copiare, non una pagina, un'app o un volantino."""
-    if not isinstance(chiesto, str) or not (parole := _PAROLE.search(chiesto[:3000])):
+    if not isinstance(chiesto, str) or not (parole := _PAROLE.search(testo := chiesto[:3000])):
         return False
-    da_costruire = _DA_COSTRUIRE.search(chiesto[:3000])
-    return not da_costruire or parole.start() < da_costruire.start() and not re.search(r"(?i)\be\b[^.,;\n]{0,25}\b(?:un|una) (?:sito|pagina|app|gioco|volantino|locandina)\b", chiesto)
+    cose = list(_DA_COSTRUIRE.finditer(testo))
+    if cose and cose[0].start() < parole.start() and not _SOLO_IL_POSTO.search(testo[max(0, cose[0].start() - 60):cose[0].start()]):
+        return False
+    return not any(_la_vuole_davvero(testo, m) for m in cose) and not re.search(
+        r"(?i)\be\b[^.,;\n]{0,25}\b(?:un|una) (?:sito|pagina|app|gioco|volantino|locandina)\b", testo)
 
 
 # ---------------------------------------------------------------- cosa c'e' nella risposta

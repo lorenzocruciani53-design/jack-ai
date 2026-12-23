@@ -1752,7 +1752,8 @@ class _Gara:
         self._ferma(altre)
         for x in altre:
             if x["da"] < c["da"]:  # era partita prima e non si e' mossa: per qualche minuto va in fondo
-                _LENTE[(x["passo"].servizio, x["passo"].modello)] = time.monotonic() + RIPOSO_LENTA
+                chi = (x["passo"].servizio, x["passo"].modello)
+                _LENTE[chi] = voce_veloce.LENTE[chi] = time.monotonic() + RIPOSO_LENTA
                 registro_ai.segna(x["passo"].servizio, x["passo"].modello, x["da"], "lenta a partire")
         self.in_corsa = [c]
         c["vince"] = True
@@ -2386,8 +2387,16 @@ def _parti_a_cercare(cerca: da_cercare.Ricerca, prefs: dict) -> asyncio.Task:
 _SECONDA_SVELTA = 1.4   # secondi: se la prima AI non ha ancora risposto parte anche l'altra, che ha solo 100 risposte al giorno
 
 
-async def _una_riga(messages: list[dict], riservati: bool = False) -> str:
-    """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in tempo (smista.TEMPO).
+async def _entro(compito: asyncio.Task, secondi: float) -> str:
+    """Quello che ha trovato, o "" se ci mette di piu'."""
+    if (await asyncio.wait({compito}, timeout=secondi))[0]:
+        return compito.result()
+    compito.cancel()
+    return ""
+
+
+async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float = smista.TEMPO) -> str:
+    """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in `tempo`.
     riservati: solo chi non addestra coi testi."""
     servizi = {p.id: p for p in _servizi_di_riserva()}
     passi = [p for p in scelta_ai.scaletta(scelta_ai.SMISTA, riservati=riservati) if p.servizio in servizi and _RIPOSA.get((p.servizio, p.modello), 0) <= time.monotonic()
@@ -2405,8 +2414,8 @@ async def _una_riga(messages: list[dict], riservati: bool = False) -> str:
             pass
         return ""
 
-    corsa = {asyncio.create_task(chiedi(n, p)) for n, p in enumerate(passi)}
-    fine = time.monotonic() + smista.TEMPO
+    corsa = {asyncio.create_task(chiedi(n, p)) for n, p in enumerate(passi) if _SECONDA_SVELTA * n + 0.6 < tempo}  # chi partirebbe alla fine non parte
+    fine = time.monotonic() + tempo
     try:
         while corsa and (resta := fine - time.monotonic()) > 0:
             pronti, corsa = await asyncio.wait(corsa, timeout=resta, return_when=asyncio.FIRST_COMPLETED)
@@ -2418,10 +2427,16 @@ async def _una_riga(messages: list[dict], riservati: bool = False) -> str:
             x.cancel()
 
 
+async def _quanto_sta_male(sta_male: asyncio.Task, dalle_parole: str, vicino: str) -> str:
+    """Quello che dice l'AI svelta; se non fa in tempo, quello che dicevano le parole."""
+    detto = await sta_male
+    return vicinanza.letta(detto) or vicino or (dalle_parole if dalle_parole == vicinanza.FORSE and not detto else "")
+
+
 async def _smista_e_cerca(chiesto: str, history: list[dict], adesso: datetime, prefs: dict, forse: list, regola: str) -> tuple:
     """(cosa si cerca, la ricerca gia' partita, le voci del manuale): o l'una o l'altra, o niente se per rispondere non serve.
     forse: le voci che possono c'entrare (manuale.scelte). regola: cosa cercare se l'AI non decide (regole.py)."""
-    detto = await _una_riga(smista.richiesta(chiesto, history, adesso, [v["nome"] for _, v in forse]))
+    detto = await _una_riga(smista.richiesta(chiesto, history, adesso, [v["nome"] for _, v in forse]), tempo=smista.TEMPO_CON_REGOLA if regola else smista.TEMPO)
     if voci := [forse[n][1] for n in smista.schede_scelte(detto, len(forse))] or ([] if detto else manuale.da_sole(forse)):
         return None, None, manuale.testo(voci)
     parole = smista.pulisci(detto, smista.ha_letto(chiesto, history)) or regola
@@ -2580,15 +2595,19 @@ async def chat_completion(
     privata = da_cercare.privata(chiesto, history)
     if privata and isinstance(user_message, str) and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
         certi += conoscenti.DOVE_SI_GUARDA
+    # Il manuale, le regole e le parole scelte dall'AI svelta parlano delle leggi, degli uffici e dei numeri italiani: chi vive altrove (o scrive in un'altra
+    # lingua, e dove vive non si sa) riceveva quelli (24/12/2026).
+    paese = str(prefs.get("paese") or "").upper()
+    in_italia = paese == "IT" or not paese and prefs.get("lingua_app") in (None, "", "it") and not lingua_certa(chiesto)
     # Dosi, scadenze, leggi, rimedi che non funzionano: i fatti controllati del manuale, se la domanda ne parla (23/12/2026).
     dal_manuale, forse = "", []
-    if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or riservata or contestato or privata or chieste)
+    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or chieste)
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto))):
         sicure, forse = manuale.scelte(chiesto, history, vocale, None if vocale else await _se_e_arrivato(significato))
         dal_manuale = manuale.testo(sicure)
     # Le regole italiane chieste parlando di se' («il capo mi puo' negare le ferie?»): si cerca la regola, mai la sua frase. Se c'e' gia' nel
     # manuale basta quello (regole.py, 23/12/2026).
-    regola = regole.cosa_cercare(chiesto, adesso_da_lui) if cerca is None and puo_cercare and not (dal_manuale or privata or chieste) else ""
+    regola = regole.cosa_cercare(chiesto, adesso_da_lui) if cerca is None and puo_cercare and in_italia and not (dal_manuale or privata or chieste) else ""
     # Chi sta molto male, chi si sente solo, chi ha paura per qualcuno: prima di tutto gli si sta vicino, anche a voce (vicinanza.py, 23/12/2026).
     vicino = vicinanza.capisce(chiesto, history) if isinstance(user_message, str) and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()) else ""
     detto_cosi, vicino = vicino, "" if vicino in vicinanza.IN_DUBBIO else vicino
@@ -2603,7 +2622,7 @@ async def chat_completion(
     # E quando le parole non dicono niente («mi trasferisco in Belgio, a chi lo devo dire?») lo decide un'AI svelta, mentre si prepara il resto: guardare
     # sul web, o una delle voci del manuale che forse c'entrano. A voce no: li' conta la prima parola.
     smistata = None
-    if (cerca is None and puo_cercare and normale and (forse or not regola) and not (dal_manuale or privata or chieste or vicino or sulle_chat or delicata)
+    if (cerca is None and puo_cercare and normale and in_italia and (forse or not regola or not regole.basta(chiesto)) and not (dal_manuale or privata or chieste or vicino or sulle_chat or delicata)
             and smista.da_chiedere(chiesto, history)):
         smistata = asyncio.create_task(_smista_e_cerca(chiesto, history, adesso_da_lui, prefs, forse, regola))
     else:
@@ -2719,6 +2738,11 @@ async def chat_completion(
             if stato_foto["media"]:
                 return {**_chiudi(stato_foto, "Ecco la foto modificata."), "passi": ["Modifico la foto…"]}
             return {"reply": esito_foto, "passi": [], "fonti": []}
+        # «Non ce la faccio piu'» con una foto accanto: gli si sta vicino lo stesso (24/12/2026).
+        if sta_male:
+            vicino = await _quanto_sta_male(sta_male, detto_cosi, vicino)
+        if vicino:
+            contenuto[0]["text"] += vicinanza.nota(vicino, prefs, vocale)
         # Anche qui il riassunto dell'inizio e la storia accorciata, come nella strada normale: prima, mandando una
         # foto in una chat lunga, Jack perdeva tutto quello che era finito nel riassunto.
         messages = [
@@ -2738,7 +2762,7 @@ async def chat_completion(
         content = correggi_identita(content if _solo_da_leggere(chiesto, chieste) else _togli_azioni_finte(
             {"fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima,
              "solo_testo": testo_in_chat.solo_testo(chiesto, history)}, content))
-        return {"reply": content, "passi": [], "fonti": [], "azioni": []}
+        return {"reply": vicinanza.coi_numeri(content, vicino, prefs, chiesto), "passi": [], "fonti": [], "azioni": []}
 
     model = scegli_modello(chiesto)
     # In chat solo le novita' della domanda; su un PC e in Jack Code anche quelle sui PC e su Code (le regole per
@@ -2786,7 +2810,7 @@ async def chat_completion(
         model = MODELLO_FORTE if model == MODELLO_GENERICO else model
         prompt_sistema += _CREDIGLI_SEMPRE
     if sta_male:
-        vicino = vicinanza.letta(detto := await sta_male) or vicino or (detto_cosi if detto_cosi == vicinanza.FORSE and not detto else "")
+        vicino = await _quanto_sta_male(sta_male, detto_cosi, vicino)
         if vicino in (vicinanza.PERICOLO, vicinanza.ALTRI):  # adesso conta solo lui: niente pagine e niente voci del manuale
             for compito in (smistata, ricerca):
                 if compito:
@@ -2802,7 +2826,7 @@ async def chat_completion(
         visto, dal_web = {}, None
         if ricerca:
             _passo(visto, _etichetta_passo("ricerca_web", {"query": cerca.testo}))
-            dal_web = await ricerca
+            dal_web = await (_entro(ricerca, voce_veloce.LA_REGOLA) if regola else ricerca)
         detto = None if (contestato or _su_jack(chiesto) or (dal_web and chieste)) else await voce_veloce.rispondi(
             history, user_message, prompt_memoria + situazione_per_jack(), lambda t: _evento("testo", t),
             fuso=promemoria.fuso_da_preferenze(prefs), nota=certi, dal_web=dal_web,
@@ -2945,7 +2969,7 @@ async def chat_completion(
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
-        "campo": campo, "accanto": certi, "sa_di_lui": sa_di_lui[:1500], "con_allegati": domanda is not None or _ha_allegati(history, user_message),
+        "campo": campo, "accanto": certi, "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
         "conv_protetta": conv_protetta, "privata": privata,
         "vocale": vocale,
         "progetto_codice": progetto_codice,

@@ -207,6 +207,15 @@ for f in ("post instagram per l'apertura del mio negozio di fiori", "il testo pe
     chk(f"sono parole: «{f}»", testo_in_chat.parole_non_sito(f))
 for f in ("fammi un volantino per la sagra", "un sito per la mia pizzeria con una bio", "crea un gioco con le frasi", "scrivi un post e fammi anche un sito", "mi serve un'app per la spesa", "ciao", None):
     chk(f"da costruire, o altro: «{f}»", not testo_in_chat.parole_non_sito(f))
+# Le parole ci sono gia', e il sito e' proprio la cosa chiesta: anche se nella frase viene dopo.
+for f in ("Ho scritto un racconto per bambini, mi fai una pagina web per pubblicarlo?", "Le mie filastrocche meritano un sito, me lo prepari?", "Con questo testo prepara una landing page per il mio corso di ceramica",
+          "trasforma questo racconto in una pagina web", "metti le mie poesie su una bella pagina", "scrivi un post per la sagra e fammi anche un volantino", "Ecco il testo della festa. Mi prepari una locandina?",
+          "I wrote a story for kids, can you make a web page to publish it?"):
+    chk(f"il sito lo vuole davvero: «{f}»", not testo_in_chat.parole_non_sito(f))
+# Il sito, la pagina o il volantino sono solo il posto dove vanno le parole, o stanno dentro il messaggio.
+for f in ("mi scrivi la bio per il mio sito?", "Per la locandina della sagra scrivi due frasi", "la descrizione della mia app per lo store", "Scrivi un messaggio a Marta: ho finito la pagina 3 del libro",
+          "scrivi un messaggio agli amici: giochiamo domani alle 8?", "mi serve un testo di benvenuto per il sito", "scrivi un annuncio per vendere la mia app", "creami una descrizione, la pagina è quella del mio B&B"):
+    chk(f"sono parole per quel posto: «{f}»", testo_in_chat.parole_non_sito(f))
 import json  # noqa: E402
 from app import opere  # noqa: E402
 preparati, dette = [], []

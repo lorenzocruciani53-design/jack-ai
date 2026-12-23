@@ -66,7 +66,8 @@ DECISIONE: NON SI SA
 
 Solo se la decisione e' B, sotto scrivi anche la correzione, cambiando il meno possibile: i pezzi della risposta da togliere e che cosa mettere al loro posto. Tutto
 quello che non indichi resta com'e'.
-- Un pezzo da togliere va copiato dalla risposta lettera per lettera (anche gli asterischi), una frase o una riga intera alla volta.
+- Un pezzo da togliere va copiato dalla risposta lettera per lettera (anche gli asterischi), una frase o una riga intera alla volta: mai solo un numero o due parole,
+  che nella risposta potrebbero esserci piu' volte.
 - Cambia ogni punto in cui l'errore torna, e quello che ne dipende (una data, un totale, un «si'» in cima, un consiglio che non vale piu').
 - Quello che metti ha lo stesso tono, la stessa lingua e la stessa forma, e non parla di correzioni ne' di errori. Mai cose di cui non sei sicuro.
 - Se un pezzo va solo tolto, dopo METTI non scrivere niente. Se e' sbagliata quasi tutta la risposta, scrivi TOGLI: TUTTO e poi la risposta intera nuova.
@@ -118,27 +119,39 @@ def _senza_virgolette(pezzo: str) -> str:
     return pezzo
 
 
-def _al_posto(risposta: str, togli: str, metti: str) -> str | None:
-    """La risposta con «metti» dove c'era «togli». None se non c'e'."""
-    if (qui := risposta.find(togli)) >= 0:
-        fine = qui + len(togli)
-    else:  # chi copia dimentica gli asterischi, una virgoletta, un a capo: contano le parole, tutte e in fila
+def _dove(risposta: str, togli: str) -> tuple[int, int, bool] | None:
+    """Dove sta quel pezzo, e se e' copiato tale e quale. None se non c'e', o se c'e' piu' volte: quale fosse quella sbagliata non si sa. Le parole e i numeri
+    contano interi: «5 anni» non e' dentro «15 anni», ne' dentro «1,5 anni»."""
+    prima = r"(?<!\w)(?<!\d[.,])" if togli[0].isalnum() else ""
+    dopo = r"(?!\w)(?![.,]\d)" if togli[-1].isalnum() else ""
+    trovati = [(*m.span(), True) for m in re.finditer(prima + re.escape(togli) + dopo, risposta)]
+    if not trovati:   # chi copia dimentica gli asterischi, una virgoletta, un a capo: contano le parole, tutte e in fila
         parole, sue = re.findall(r"\w+", togli), list(re.finditer(r"\w+", risposta))
         n = len(parole)
-        primo = next((i for i in range(len(sue) - n + 1) if sue[i][0] == parole[0] and all(sue[i + j][0] == parole[j] for j in range(n))
-                      and all(sue[i + j + 1].start() - sue[i + j].end() <= 16 for j in range(n - 1))), None) if n >= 2 else None
-        if primo is None:
-            return None
-        qui, fine = sue[primo].start(), sue[primo + n - 1].end()
-        # I segni attorno restano quelli della risposta: quelli uguali del pezzo nuovo sarebbero doppi.
+        if n >= 2:
+            trovati = [(sue[i].start(), sue[i + n - 1].end(), False) for i in range(len(sue) - n + 1) if sue[i][0] == parole[0] and all(sue[i + j][0] == parole[j] for j in range(n))
+                       and all(sue[i + j + 1].start() - sue[i + j].end() <= 16 for j in range(n - 1))]
+    return trovati[0] if len(trovati) == 1 else None
+
+
+def _al_posto(risposta: str, togli: str, metti: str) -> str | None:
+    """La risposta con «metti» dove c'era «togli». None se non si sa dove."""
+    if (trovato := _dove(risposta, togli)) is None:
+        return None
+    qui, fine, uguale = trovato
+    if not uguale:  # I segni attorno restano quelli della risposta: quelli uguali del pezzo nuovo sarebbero doppi.
         if risposta[:qui].endswith("**"):
             metti = metti.removeprefix("**")
         dopo = re.match(r"[^\w\s]*", risposta[fine:])[0]
         metti = metti.rstrip(dopo) if dopo else metti
+    if len(re.findall(r"(?m)^[ \t]*```", risposta[:qui])) % 2:   # dentro un pezzo di codice gli asterischi non sono grassetti
+        return risposta[:qui] + metti + risposta[fine:]
     inizio = risposta.rfind("\n", 0, qui) + 1
     a_capo = risposta.find("\n", fine)
     a_capo = len(risposta) if a_capo < 0 else a_capo
     prima, dopo = risposta[inizio:qui], risposta[fine:a_capo]
+    if not metti.strip() and re.fullmatch(r"[ \t]*(?:[-*]|\d+[.)])?\W*", prima + dopo):   # la voce di un elenco tolta per intero: via anche il suo trattino
+        return risposta[:inizio] + risposta[a_capo + 1:]
     riga = re.sub(r"\*{4,}", "**", prima + metti + dopo)
     if riga.count("**") % 2:  # un grassetto rimasto aperto: via quello attaccato al pezzo cambiato, o l'ultimo della riga
         riga = (prima[:-2] + metti + dopo if prima.endswith("**") else prima + metti + dopo[2:] if dopo.startswith("**") else "".join(riga.rsplit("**", 1)))
@@ -158,7 +171,7 @@ def applica(risposta: str, detto: str) -> str | None:
         if nuova is None and not (metti and metti in risposta):   # c'e' gia': cambiato col pezzo di prima
             return None
         risposta = nuova or risposta
-    return re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)^[ \t]*(?:[-*]|\d+[.)])[ \t]*\n", "", risposta)).strip()
+    return "".join(p if n % 2 else re.sub(r"\n{3,}", "\n\n", p) for n, p in enumerate(re.split(r"(?ms)(^[ \t]*```.*?^[ \t]*```[^\n]*$)", risposta))).strip()
 
 
 # Dopo «mi correggo:» si continua in minuscolo, ma non se la frase comincia con un nome.
