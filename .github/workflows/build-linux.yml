@@ -78,7 +78,12 @@ jobs:
           export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
           sudo rm -f /var/lib/man-db/auto-update; sudo -E apt-get update -qq || (sleep 8; sudo -E apt-get update -qq) || true
           c_e() { for p in "$@"; do if apt-cache show "$p" > /dev/null 2>&1; then echo "$p"; return; fi; done; }  # la 24.04 ha cambiato nome a qualcuna
-          sudo -E apt-get install -y -q --no-install-recommends libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0 libgl1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 $(c_e libasound2t64 libasound2) $(c_e libminizip1t64 libminizip1) libopus0 libdbus-1-3 libwayland-cursor0 libwayland-egl1 squashfs-tools fuse3 xvfb x11-utils < /dev/null | tail -3
+          installa() { timeout 300 sudo -E apt-get install -y -q --no-install-recommends libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0 libgl1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 $(c_e libasound2t64 libasound2) $(c_e libminizip1t64 libminizip1) libopus0 libdbus-1-3 libwayland-cursor0 libwayland-egl1 squashfs-tools fuse3 xvfb x11-utils < /dev/null > /tmp/pezzi.txt 2>&1; }
+          for volta in 1 2 3; do   # ogni tanto a GitHub mancano i pezzi di Ubuntu: si riprova, e senza non si va avanti
+            if installa; then break; fi
+            tail -5 /tmp/pezzi.txt; [ $volta = 3 ] && exit 1
+            sleep 15; sudo -E dpkg --configure -a || true; sudo -E apt-get update -qq || true
+          done
 
       - name: Versione (il commit) per l'aggiornamento da solo
         run: |
