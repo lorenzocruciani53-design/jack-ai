@@ -6,7 +6,7 @@
 - l'utente risponde in chat dallo stesso PC: Paint finisce dietro, Jack aspetta e poi riprende;
 - i colori detti in italiano, misurati sui pixel;
 - i disegni salvati: nomi puliti, mai sopra un file che c'e' gia'."""
-import os, pathlib, random, sys, tempfile, time
+import math, os, pathlib, random, sys, tempfile, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", GOOGLE_API_KEY="",
                   NVIDIA_NIM_API_KEY="", CLOUDFLARE_API_TOKEN="", CLOUDFLARE_ACCOUNT_ID="", ANTHROPIC_API_KEY="", SECRET_KEY="t",
@@ -134,15 +134,18 @@ ver("arancione" in colori.a_parole(visti) and "rosso " not in colori.a_parole(vi
 # ---------------------------------------------------------------- la mano, su un Paint finto
 class PaintFinto:
     """Riceve i movimenti del mouse e disegna; «perde»: quanti tratti su mille non arrivano; «ruba»: dopo quanti
-    movimenti l'utente sposta il mouse; «afferra»: su quante file di pixel del bordo si trascina il foglio invece di disegnare."""
+    movimenti l'utente sposta il mouse; «afferra»: su quante file di pixel del bordo si trascina il foglio invece di disegnare;
+    «storto»: (dove comincia il foglio, di quanto e' tirato), per colonne e righe, in frazioni di pixel: con lo schermo ingrandito il
+    foglio comincia a meta' di un pixel, e quello che si dipinge si vede un pixel piu' in la' del cursore."""
 
-    def __init__(self, w, h, ox=100, oy=60, perde=0, ruba=0, afferra=0):
-        self.afferra, self.prese, self.prima, self.dopo = afferra, 0, None, 0
-        self.tela = Image.new("RGB", (w, h), "white")
+    def __init__(self, w, h, ox=100, oy=60, perde=0, ruba=0, afferra=0, storto=None):
+        self.afferra, self.prese, self.prima, self.dopo, self.storto = afferra, 0, None, 0, storto
+        self.tela = Image.new("RGB", (w + 4, h + 4) if storto else (w, h), "white")   # (se una colonna non si vede, il foglio ne ha una in piu')
         self.d = ImageDraw.Draw(self.tela)
         self.ox, self.oy, self.perde, self.ruba = ox, oy, perde, ruba
         self.pos, self.giu, self.colore, self.spessore = (0, 0), False, "#000000", 1
         self.mosse = self.colori = self.alzate = 0
+        self.anteprima = False    # sotto il cursore Paint fa vedere la punta: un pixel di fianco che sul foglio non c'e'
         self.dado = random.Random(7)
 
     # quello che la mano chiede a Windows
@@ -186,6 +189,8 @@ class PaintFinto:
         if self.salta or self.prima:
             return
         a, b = (a[0] - self.ox, a[1] - self.oy), (b[0] - self.ox, b[1] - self.oy)
+        if self.storto:
+            a, b = (tuple(math.floor(v * (1 + tira) - inizio) for v, (inizio, tira) in zip(p, self.storto)) for p in (a, b))
         if self.spessore == 1:
             self.d.point(a, fill=self.colore) if a == b else self.d.line((a, b), fill=self.colore)
         else:
@@ -208,6 +213,12 @@ class OcchioFinto:
     def zona(self, x, y, w, h):
         p = self.paint
         vista = p.tela.copy() if self.bordo else p.tela
+        if p.storto:   # sullo schermo ogni pixel fa vedere quello del foglio che sta al suo centro
+            (x0, tx), (y0, ty) = p.storto
+            vista = vista.transform(vista.size, Image.AFFINE, (1 + tx, 0, -x0, 0, 1 + ty, -y0), Image.NEAREST, fillcolor="white")
+        if p.anteprima:
+            vista = vista.copy()
+            vista.putpixel((min(max(p.pos[0] - p.ox, 0), vista.width - 1), min(max(p.pos[1] - p.oy - 1, 0), vista.height - 1)), (0, 0, 0))
         for pezzo in self.bordo:   # misurato sul Paint vero: un quinto di grigio (116) sopra il colore del disegno
             vista.paste(vista.crop(pezzo).point(lambda v: round(v * 0.8 + 23)), pezzo)
         return vista.crop((x - p.ox, y - p.oy, x - p.ox + w, y - p.oy + h))
@@ -245,6 +256,7 @@ def dipingi(livello, durante=None, orlo=(), im=im, intero=None, **k):
             durante(p, f)
     q = disegno._Quadro(p, {"colori": {}}, im, p.ox, p.oy, livello, avanza, time.time(), orlo, intero)
     q.matita.alzata = 0
+    q.prendi_la_mira()
     p.spessore = 8
     q.abbozzo(8)
     p.spessore = 1
@@ -273,6 +285,36 @@ try:
             "e nella copia da mandare in chat l'orlo ha il colore della foto")
     ver(disegno._Quadro(p, {}, im, 0, 0, "alto", None, 0, [(-5, 0, -4, A), (L - 1, -3, L, A + 3)]).orlo == [(L - 1, 0, L, A)],
         "un orlo che cade nel margine bianco non conta")
+
+    # Con lo schermo ingrandito (150%, 175%) Paint dipinge un pixel piu' in la' del cursore, dappertutto o in una parte del foglio.
+    p, q, piano, sbagliati, _ = dipingi("basso")
+    ver(q.matita.mira is None and sbagliati == 0, "schermo normale: la mira e' gia' giusta e non si tocca", sbagliati)
+    p = PaintFinto(*im.size)
+    p.anteprima, OcchioFinto.paint = True, p
+    q = disegno._Quadro(p, {}, im, p.ox, p.oy, "alto", None, 0)
+    q.prendi_la_mira()
+    ver(q.matita.mira is None and not q.orlo and ImageChops.difference(q.im, im).getbbox() is None,
+        "l'anteprima della punta sotto il cursore non inganna la mira", (q.matita.mira, q.orlo))
+    dritto = {li: scarto(dipingi(li)[0].tela, im) for li in ("basso", "alto")}
+    for nome, storto in (("dappertutto", ((0.4, 0), (0.2, 0))), ("a zone, e una colonna del foglio non si vede", ((0.3, 0.004), (0.45, 0.001))),
+                         ("a zone, e una colonna si vede due volte", ((-0.1, -0.003), (0.1, -0.004)))):
+        for livello in ("basso", "alto"):
+            p, q, piano, sbagliati, _ = dipingi(livello, storto=storto, intero=(L, A, (0, 0, L, A), (L, A)))
+            come = scarto(OcchioFinto().zona(p.ox, p.oy, L, A), im)
+            ver(q.matita.mira and sbagliati < 25 and come < dritto[livello] + 0.35,
+                f"{livello}: il pixel cade di fianco {nome}: Jack corregge la mira", (bool(q.matita.mira), sbagliati, come, dritto[livello], q.orlo))
+    for storto, giusta in ((None, 0), (((0.4, 0), (0.2, 0)), 1)):
+        p, q, piano, sbagliati, _ = dipingi("basso", storto=storto, ruba=40, intero=(L, A, (0, 0, L, A), (L, A)))
+        ver(sbagliati < 25 and bool(q.matita.mira) == bool(giusta) and (not giusta or q.matita.mira[0][100] == 101),
+            f"l'utente muove il mouse proprio mentre Jack prende la mira (scarto {giusta}): la mira e' giusta lo stesso", sbagliati)
+    mira, disegno._Quadro.prendi_la_mira = disegno._Quadro.prendi_la_mira, lambda q: None
+    try:
+        dipingi("alto", storto=((0.4, 0), (0.2, 0)))
+        ver(False, "senza la mira il guaio c'e' davvero")
+    except disegno.ErroreDisegno:
+        ver(True, "senza la mira il guaio c'e' davvero")
+    finally:
+        disegno._Quadro.prendi_la_mira = mira
 
     # Sul bordo Paint afferra il foglio e lo ridimensiona (prova vera: partendo dall'angolo e' diventato 1x733).
     INTERO = (L, A, (0, 0, L, A), (L, A))

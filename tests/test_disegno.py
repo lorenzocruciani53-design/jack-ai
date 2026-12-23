@@ -49,6 +49,96 @@ ImageDraw.Draw(schermo).rectangle((5, 5, 60, 60), fill="white")  # un pulsante b
 tx, ty, tw, th = disegno._trova_tela(schermo)
 chk("tela trovata", abs(tx - 20) <= 8 and abs(ty - 140) <= 8 and abs(tw - 1240) <= 16 and abs(th - 550) <= 16, (tx, ty, tw, th))
 
+# ---------------------------------------------------------------- il foglio di Paint puo' essere piu' grande della finestra
+class FinestraFinta:
+    """Un Paint a tutto schermo: il foglio sta al centro se ci sta, se no si scorre con la rotella; la maniglia in basso a destra lo
+    ridimensiona. (Visto davvero il 23/12/2026 su 1920x1080 al 175%: maniglia nascosta, disegno piccolo su un foglio mezzo bianco.)
+    Nel Paint classico il foglio sta nell'angolo in alto a sinistra e la maniglia e' di 5 pixel a qualunque ingrandimento."""
+
+    def __init__(self, schermo, foglio, scala, classico=False):
+        self.w, self.h, self.foglio, self.scala, self.classico = *schermo, list(foglio), scala, classico
+        self.margine, self.m = (5, 3) if classico else (20, max(2, round(3.6 * scala)))
+        self.fondo = self.h - round(48 * scala)      # la barra di Windows
+        self.vista = (0 if classico else round(100 * scala), round(174 * scala), self.w - round(20 * scala), self.fondo - round(38 * scala))
+        self.scorso, self.preso, self.rotelle = [0, 0], None, 0
+
+    def sta(self):
+        """Dove comincia il foglio e quanto se ne puo' scorrere, per larghezza e altezza."""
+        dove, resta = [], []
+        for n in (0, 1):
+            spazio = self.vista[n + 2] - self.vista[n]
+            troppo = self.foglio[n] + 2 * self.margine - spazio
+            self.scorso[n] = max(0, min(self.scorso[n], troppo))
+            dove.append(self.vista[n] + (self.margine - self.scorso[n] if troppo > 0 or self.classico else (spazio - self.foglio[n]) // 2))
+            resta.append(max(0, troppo))
+        return dove, resta
+
+    def maniglia(self):
+        (x, y), m = self.sta()[0], self.m
+        return x + self.foglio[0] - 1 + m, y + self.foglio[1] - 1 + m, m
+
+    def foto(self):
+        im = Image.new("RGB", (self.w, self.h), (243, 243, 243))
+        d, (x, y), (mx, my, m) = ImageDraw.Draw(im), self.sta()[0], self.maniglia()
+        d.rectangle((x, y, x + self.foglio[0] - 1, y + self.foglio[1] - 1), fill="white")
+        d.rectangle((mx - m + 1, my - m + 1, mx + m, my + m), fill="white", outline=(0, 0, 0))
+        sopra = Image.new("RGB", im.size, (243, 243, 243))      # comandi, cursori e barra coprono quello che esce
+        sopra.paste(im.crop(self.vista), self.vista[:2])
+        return sopra
+
+    def mouse_event(self, cosa, x, y, dati, _):
+        if cosa == 0x0800:
+            self.scorso[1] -= dati; self.rotelle += 1
+        elif cosa == 0x1000:
+            self.scorso[0] += dati; self.rotelle += 1
+        else:
+            qui = round(x * (self.w - 1) / 65535), round(y * (self.h - 1) / 65535)
+            mx, my, m = self.maniglia()
+            if cosa & 2 and abs(qui[0] - mx) <= m and abs(qui[1] - my) <= m and qui[1] < self.vista[3]:
+                self.preso = (qui, tuple(self.foglio))
+            if cosa & 4 and self.preso:
+                (px, py), (fw, fh) = self.preso
+                self.foglio, self.preso = [max(1, fw + qui[0] - px), max(1, fh + qui[1] - py)], None
+
+    def GetSystemMetrics(self, n):
+        return {76: 0, 77: 0, 78: self.w, 79: self.h}[n]
+
+    def GetDpiForWindow(self, _):
+        return 96 * self.scala
+
+    def GetForegroundWindow(self):
+        return 1
+
+    def IsZoomed(self, _):
+        return 0
+
+    def SetCursorPos(self, *_):
+        pass
+
+
+def adatta(schermo, foglio, scala, classico=False, rapporto=1.6):
+    f = FinestraFinta(schermo, foglio, scala, classico)
+    veri = (disegno._schermo, disegno._centro_finestra, disegno._guardia, disegno._misura_scritta, disegno.time)
+    disegno._SCHERMO_VERO[:] = []
+    disegno._schermo, disegno._centro_finestra = lambda: (f.foto(), 0, 0), lambda u: (0, 0, f.w, f.fondo)
+    disegno._guardia, disegno._misura_scritta = lambda *a, **k: None, lambda: tuple(f.foglio)
+    disegno.time = type("T", (), {"sleep": staticmethod(lambda s: None), "time": staticmethod(veri[4].time)})
+    try:
+        disegno._adatta_tela(f, rapporto, 900_000)
+    finally:
+        disegno._schermo, disegno._centro_finestra, disegno._guardia, disegno._misura_scritta, disegno.time = veri
+        disegno._SCHERMO_VERO[:] = []
+    (x, y), resta = f.sta()
+    return f, resta == [0, 0] and abs(f.foglio[0] / f.foglio[1] - rapporto) < 0.03, f.foglio[1] / (f.vista[3] - f.vista[1])
+
+
+for nome, dati, minimo in (("portatile piccolo", ((1366, 768), (1152, 648), 1.0), 0.8), ("1920x1080 al 175%", ((1920, 1080), (1152, 648), 1.75), 0.75),
+                           ("foglio enorme rimasto da prima", ((1366, 768), (2600, 1900), 1.0), 0.8), ("schermo normale", ((1920, 1080), (1152, 648), 1.0), 0.8),
+                           ("Paint classico al 150%", ((1920, 1080), (1152, 648), 1.5, True), 0.85), ("Paint classico, portatile piccolo", ((1366, 768), (1152, 648), 1.0, True), 0.85)):
+    f, intero, quanto = adatta(*dati)
+    chk(f"{nome}: il foglio si vede tutto, ha la forma della foto e usa lo spazio che c'e'", intero and quanto > minimo and
+        bool(f.rotelle) == (nome not in ("schermo normale", "Paint classico al 150%")), (f.foglio, f.vista, round(quanto, 2), f.rotelle))
+
 # ---------------------------------------------------------------- gli strumenti di Jack
 nomi = {t["function"]["name"] for t in ai_router.TOOLS_SCHERMO}
 chk("strumenti pc_disegna_foto, pc_disegna_testo e pc_trascina", {"pc_disegna_foto", "pc_disegna_testo", "pc_trascina"} <= nomi)

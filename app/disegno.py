@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import io
+import itertools
 import json
 import math
 import os
@@ -359,6 +360,8 @@ def _spazio_tela(u) -> tuple[int, int, float]:
     wl, wt, wr, wb = wl + bordo, wt + bordo, wr - bordo, wb - bordo
     img, sx, sy = _schermo()
     l, t, r, b = _bordi_tela(img, _trova_tela(img))
+    if sx + l - wl < 12:   # Paint classico: il foglio sta nell'angolo in alto a sinistra, e puo' crescere fino in fondo
+        return max(200, int(wr - 44 * scala - sx - l)), max(200, int(wb - 84 * scala - sy - t)), scala
     cx, cy = sx + (l + r) // 2, sy + (b + t) // 2
     # Lo spazio intorno al centro della tela: a sinistra i cursori di Paint, in alto i comandi, in basso la barra
     # (con un margine: una tela che sfiora la barra fa comparire le barre di scorrimento).
@@ -367,23 +370,51 @@ def _spazio_tela(u) -> tuple[int, int, float]:
     return max(200, int(2 * mezza_l)), max(200, int(2 * mezza_a)), scala
 
 
-def _porta_tela(u, vl: int, va: int, scala: float) -> None:
+def _maniglia(img, r: int, b: int, scala: float) -> int:
+    """Quanti pixel piu' in fuori dell'angolo del foglio sta il centro del quadratino che lo ridimensiona: si guarda, perche' nel
+    Paint classico e' di 5 pixel a qualunque ingrandimento. Se non si riconosce, dove sta nel Paint di Windows 11."""
+    px, fino = img.load(), min(round(9 * scala) + 3, img.width - r, img.height - b)
+    fila = [min(px[r + k, b + k][:3]) for k in range(fino)]
+    scuro = next((k for k in range(1, fino) if fila[k] < 140), fino)
+    bianchi = list(itertools.takewhile(lambda k: fila[k] > 250, itertools.dropwhile(lambda k: fila[k] <= 250, range(scuro, fino))))
+    return (bianchi[0] + bianchi[-1]) // 2 if bianchi else max(2, round(3.6 * scala))
+
+
+def _porta_tela(u, vl: int, va: int, scala: float) -> bool:
     """La tela grande vl x va (pixel dello schermo, Paint al 100%): si trascina la sua maniglia in basso a destra
-    (Paint poi la rimette al centro). Best effort: se qualcosa non torna, la tela resta com'e'."""
+    (Paint poi la rimette al centro). Best effort: se qualcosa non torna, la tela resta com'e'. True se il foglio non ci stava
+    tutto nella finestra: su uno schermo piccolo o molto ingrandito la maniglia e' nascosta, e prima ci si scorre (23/12/2026)."""
     wl, wt, wr, wb = _centro_finestra(u)
-    maniglia = max(2, round(3.6 * scala))
-    for _ in range(3):
+    nascosta = scorso = False
+    for _ in range(5):
         img, sx, sy = _schermo()
         l, t, r, b = _bordi_tela(img, _trova_tela(img))
-        if abs(r - l + 1 - vl) <= 3 and abs(b - t + 1 - va) <= 3:
-            return
-        if min(img.getpixel((r + maniglia, b + maniglia))[:3]) < 200:
-            return  # la maniglia non e' dove si aspetta: meglio non toccare
+        larga, alta = _misura_scritta() or (r - l + 1, b - t + 1)
+        fuori_l, fuori_a = larga - (r - l + 1) > 4, alta - (b - t + 1) > 4
+        if (fuori_l or fuori_a) and not scorso:
+            nascosta = scorso = True
+            _guardia(u, sx + (l + r) // 2, sy + (t + b) // 2)
+            u.SetCursorPos(sx + (l + r) // 2, sy + (t + b) // 2)
+            for _ in range(12):
+                if fuori_a:
+                    u.mouse_event(0x0800, 0, 0, -240, 0)   # rotella: in basso
+                if fuori_l:
+                    u.mouse_event(0x1000, 0, 0, 240, 0)    # rotella: a destra
+                _segna_mio()
+                time.sleep(0.015)
+            time.sleep(0.5)
+            continue
+        scorso = False
+        if abs(larga - vl) <= 3 and abs(alta - va) <= 3:
+            break
+        maniglia = _maniglia(img, r, b, scala)
+        if min(img.getpixel((min(r + maniglia, img.width - 1), min(b + maniglia, img.height - 1)))[:3]) < 200:
+            break  # la maniglia non e' dove si aspetta: meglio non toccare
         mx, my = sx + r + maniglia, sy + b + maniglia
         # In un trascinamento l'angolo in alto a sinistra resta fermo: non si va oltre la finestra (poi Paint
         # ricentra la tela e si ripete).
-        ax = min(sx + l + vl - 1 + maniglia, wr - 40 * scala)
-        ay = min(sy + t + va - 1 + maniglia, wb - 60 * scala)
+        ax = min(mx + vl - larga, wr - 40 * scala)
+        ay = min(my + va - alta, wb - 60 * scala)
         _guardia(u, mx, my)
         _muovi(u, mx, my)
         time.sleep(0.15)
@@ -396,19 +427,20 @@ def _porta_tela(u, vl: int, va: int, scala: float) -> None:
         _muovi(u, int(ax), int(ay), 0x0004)
         _segna_mio()
         time.sleep(0.9)
+    return nascosta
 
 
 def _adatta_tela(u, rapporto: float, area: int = 0) -> None:
     """La tela con le proporzioni della foto e grande quanto lo spazio di Paint («area»: al massimo tanti pixel, se no su
     uno schermo enorme il disegno non finirebbe mai)."""
-    max_l, max_a, scala = _spazio_tela(u)
-    if area:
-        max_l = min(max_l, int((area * rapporto) ** 0.5))
-        max_a = min(max_a, int((area / rapporto) ** 0.5))
-    if rapporto >= max_l / max_a:
-        _porta_tela(u, max_l, int(max_l / rapporto), scala)
-    else:
-        _porta_tela(u, int(max_a * rapporto), max_a, scala)
+    for _ in range(2):
+        max_l, max_a, scala = _spazio_tela(u)
+        if area:
+            max_l = min(max_l, int((area * rapporto) ** 0.5))
+            max_a = min(max_a, int((area / rapporto) ** 0.5))
+        largo = rapporto >= max_l / max_a
+        if not _porta_tela(u, max_l if largo else int(max_a * rapporto), int(max_l / rapporto) if largo else max_a, scala):
+            break   # (se il foglio non si vedeva tutto, lo spazio si rimisura adesso che ci sta)
 
 
 def _elementi_paint() -> list[dict]:
@@ -864,6 +896,7 @@ class _Matita:
         self._schermi = [u.GetSystemMetrics(n) for n in (76, 77, 78, 79)]  # tutti gli schermi insieme
         self.qui = (0, 0)
         self.dentro = None   # dove si puo' cominciare un tratto (_dentro)
+        self.mira = None     # per ogni colonna e ogni riga della foto, dove puntare il mouse (_Quadro.prendi_la_mira)
 
     def _vai(self, x: int, y: int, tasto: int = 0) -> None:
         x0, y0, w, h = self._schermi
@@ -888,6 +921,15 @@ class _Matita:
         self.u.mouse_event(0x0004, 0, 0, 0, 0)
         _segna_mio()
 
+    def _dove(self, punto: tuple) -> tuple:
+        """Il punto dello schermo da toccare per dipingere quel pixel della foto."""
+        x, y = punto
+        if self.mira:
+            colonne, righe = self.mira
+            x = colonne[x] if 0 <= x < len(colonne) else x
+            y = righe[y] if 0 <= y < len(righe) else y
+        return self.ox + x, self.oy + y
+
     def _partenza(self, punto: tuple) -> tuple:
         """Dove si preme per cominciare da «punto»: sul bordo del foglio ci si arriva da dentro, dove il colore e' lo stesso."""
         if not self.dentro:
@@ -908,17 +950,17 @@ class _Matita:
             if mano.toccato():
                 self._aspetta()
             da = self._partenza(punti[i])
-            x, y = self.ox + da[0], self.oy + da[1]
+            x, y = self._dove(da)
             _guardia(self.u, x, y)
             self._vai(x, y)
             self._vai(x, y, 0x0002)          # sinistro giu'
             if da != punti[i]:
                 time.sleep(self.pausa)
-                self._vai(self.ox + punti[i][0], self.oy + punti[i][1])
+                self._vai(*self._dove(punti[i]))
             j, preso = i, self._preso()
             while j + 1 < n and not preso:
                 j += 1
-                self._vai(self.ox + punti[j][0], self.oy + punti[j][1])
+                self._vai(*self._dove(punti[j]))
                 if self.pausa:
                     time.sleep(self.pausa)
                 preso = self._preso()
@@ -955,6 +997,74 @@ class _Quadro:
         if self.intero:
             self.matita.dentro = _dentro(*self.intero[:3], math.ceil(quanto * self.posti.get("scala", 1.0)))
             self.im = pittore.allarga_bordo(self.im, self.matita.dentro)
+
+    def _puntini(self, punti: list) -> dict:
+        """Un puntino per ogni punto: i pixel che si sono accesi intorno a li' (mancano i punti di cui non si vede niente). Paint ogni
+        tanto perde qualche clic di fila: chi manca si rifa'. Poi il mouse si toglie: sotto il cursore Paint fa vedere la punta della
+        matita, che sembrava un puntino caduto storto (prova vera del 23/12/2026)."""
+        from . import pittore
+        prima, accesi, (w, h) = self.foglio(), {}, self.im.size
+        for giro in range(3):
+            for p in punti:
+                if p not in accesi:
+                    self.matita.linea([p])
+            self.matita._vai(self.ox + w // 4, self.oy + h // 4)
+            for attesa in (0.1, 0.2, 0.3):
+                time.sleep(attesa)
+                nuovi = pittore.diversi(self.foglio(), prima, None, 100)[0].load()
+                for x, y in punti:
+                    qui = [(i, j) for i in range(max(0, x - 2), min(w, x + 3)) for j in range(max(0, y - 2), min(h, y + 3)) if nuovi[i, j]]
+                    if qui:
+                        accesi[x, y] = qui
+                if len(accesi) == len(punti):
+                    return accesi
+        return accesi
+
+    def prendi_la_mira(self) -> None:
+        """Paint puo' dipingere un pixel piu' in la' del cursore: dipende da come cade il centro del foglio, e con lo schermo ingrandito
+        capita in tutto il foglio (125%), in meta' (150%) o a zone (175%). Misurato sul Paint di Windows 11 il 23/12/2026: i tratti
+        sottili finivano fuori posto e Jack si fermava dicendo «Paint non prende il colore». Sul foglio ancora bianco, qualche puntino
+        da un angolo all'altro dice di quanto; dove lo scarto cambia si guarda pixel per pixel. Poi li copre il disegno."""
+        w, h = self.im.size
+        n, da = max(4, min(40, min(w, h) // 8)), math.ceil(BORDO * self.posti.get("scala", 1.0)) + 5
+        punti = [(da + (w - 2 * da - 1) * i // (n - 1), h - 1 - da - (h - 2 * da - 1) * i // (n - 1)) for i in range(n)]
+        accesi = self._puntini(punti)
+        if sum(len(qui) == 1 for qui in accesi.values()) < n / 2:
+            return   # una matita grossa, o un foglio che non si vede: si fa senza
+        mira, buchi = [], []
+        for asse, lungo, traverso in ((0, w, h // 3), (1, h, w // 3)):
+            visti = {p[asse]: sorted({q[asse] for q in accesi.get(p, ())}) for p in punti}
+            scarto = {m: q[0] - m for m, q in visti.items() if len(q) == 1}
+            if not scarto:
+                return
+            fila = sorted(visti)   # dove lo scarto cambia, o un puntino non e' chiaro, si guarda pixel per pixel
+            strani = [m for a, b in zip(fila, fila[1:] + [fila[-1] + 1]) if a not in scarto or scarto[a] != scarto.get(b, scarto[a])
+                      or (b in visti and b not in scarto) for m in range(a + (a in scarto), b)]
+            dove = {m: (m, traverso + 6 * (m % 5)) if asse == 0 else (traverso + 6 * (m % 5), m) for m in strani}
+            dense = self._puntini(list(dove.values())) if dove else {}
+            visti.update({m: sorted({q[asse] for q in dense.get(p, ())}) for m, p in dove.items()})
+            arrivo, di_quanto = {}, scarto[min(scarto)]
+            for m in range(-3, lungo + 3):
+                qui = visti.get(m, [m + di_quanto])
+                if len(qui) > 2 or len(qui) == 2 and qui[1] != qui[0] + 1:
+                    qui = [m + di_quanto]   # un segno che non e' un puntino (l'utente ha mosso il mouse): non dice niente
+                if qui:
+                    di_quanto = qui[-1] - m
+                for q in qui:
+                    arrivo.setdefault(q, m)
+                buchi += [(asse, q) for q in qui[1:]]      # la stessa fila del foglio si vede due volte
+            for q in range(lungo):
+                if q not in arrivo:                        # una fila dove il mouse non arriva: ci passano solo i tratti che la attraversano
+                    arrivo[q] = arrivo.get(q - 1, arrivo.get(q + 1, q))
+                    buchi.append((asse, q))
+                    self.orlo.append((q, 0, q + 1, h) if asse == 0 else (0, q, w, q + 1))
+            mira.append([arrivo[q] for q in range(lungo)])
+        if mira != [list(range(w)), list(range(h))]:
+            self.matita.mira = mira
+        for asse, q in buchi:   # del colore della fila accanto, cosi' non si litigano gli stessi pixel
+            v = q - 1 if q else 1
+            self.im = self.im.copy()
+            self.im.paste(self.im.crop((v, 0, v + 1, h) if asse == 0 else (0, v, w, v + 1)), (q, 0) if asse == 0 else (0, q))
 
     def foglio(self, voluto=None):
         """Com'e' il foglio adesso. Sull'orlo si prende per buono «voluto»; senza, un colore che non c'e', cosi' si dipinge tutto.
@@ -1178,16 +1288,18 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza, inizio: float) -> str:
         raise ErroreDisegno("Non trovo una tela bianca abbastanza grande in Paint: crea un foglio nuovo (ctrl+n) "
                             "o ingrandisci l'immagine, poi riprova.")
     im, (dx, dy, dw, dh) = adatta(foto, larga, alta)
-    # Il trattino di prova (poi annullato) dice quanto e' grossa davvero la punta, e rimette Paint a disegnare: dopo aver
-    # mosso la maniglia della tela il primo tratto resta un puntino (prova del 19/12).
-    _spessore(PUNTA_ABBOZZO)
-    time.sleep(1.0)  # che sparisca l'anteprima della punta
-    grossa = _misura_punta(u, (l, t, larga, alta), sx, sy)
     quadro = _Quadro(u, posti, im, sx + l + dx, sy + t + dy, dettaglio, avanza, inizio,
                      [(a - dx, su - dy, c - dx, giu - dy) for a, su, c, giu in orlo],
                      (larga, alta, (dx, dy, dw, dh), misura))
     _PAINT["disegna"] = True   # da qui, se l'utente usa il PC, si aspetta e si riprende
     try:
+        _spessore(1)
+        time.sleep(1.0)  # che sparisca l'anteprima della punta
+        quadro.prendi_la_mira()
+        # Il trattino di prova (poi annullato) dice quanto e' grossa davvero la punta.
+        _spessore(PUNTA_ABBOZZO)
+        time.sleep(1.0)
+        grossa = _misura_punta(u, (l, t, larga, alta), sx, sy)
         if grossa >= 4:
             quadro.abbozzo(grossa)
             _spessore(1)

@@ -66,8 +66,9 @@ class NOME(C.Structure):
     _fields_ = [("tipo", C.c_int32), ("size", C.c_uint32), ("lo", W.DWORD), ("hi", W.LONG), ("id", C.c_uint32), ("n", W.WCHAR * 32)]
 
 
-def ingrandisci(percento):
-    """L'ingrandimento (Impostazioni > Schermo > Ridimensionamento) del solo monitor finto."""
+def ingrandisci(percento, nome=None):
+    """L'ingrandimento (Impostazioni > Schermo > Ridimensionamento) di un monitor solo: quello finto, o «nome»."""
+    nome = nome or finto()["nome"]
     np, nm = C.c_uint32(), C.c_uint32()
     u.GetDisplayConfigBufferSizes(2, C.byref(np), C.byref(nm))
     p, modi = (PERCORSO * np.value)(), C.create_string_buffer(64 * nm.value)
@@ -76,7 +77,7 @@ def ingrandisci(percento):
     for q in p[:np.value]:
         n = NOME(1, C.sizeof(NOME), q.s_lo, q.s_hi, q.s_id)
         u.DisplayConfigGetDeviceInfo(C.byref(n))
-        if n.n != finto()["nome"]:
+        if n.n != nome:
             continue
         s = SCALA(-3, 32, q.s_lo, q.s_hi, q.s_id)
         e1 = u.DisplayConfigGetDeviceInfo(C.byref(s))

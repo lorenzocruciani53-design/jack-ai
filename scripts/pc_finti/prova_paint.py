@@ -1,7 +1,7 @@
 """Jack ricopia una foto nel Paint vero di un Windows usa e getta (GitHub), e un esame dice se e' venuta: niente
 persona al mouse, niente da rompere. La foto e' inventata qui, col bordo in basso quasi nero (il caso che si fermava al 98%).
 
-    python scripts/pc_finti/prova_paint.py basso|medio|alto|massimo   ->  uscita/esito.txt, foto.png, disegno.png, schermo.jpg
+    python scripts/pc_finti/prova_paint.py basso|medio|alto|massimo[-125|-768]   ->  uscita/esito.txt, foto.png, disegno.png, schermo.jpg
 """
 import base64
 import ctypes
@@ -14,6 +14,7 @@ import random
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 
@@ -26,7 +27,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat  # noqa: E4
 
 USCITA = pathlib.Path("uscita")
 USCITA.mkdir(exist_ok=True)
-LIVELLO = sys.argv[1] if len(sys.argv) > 1 else "basso"
+LIVELLO, _, INGRANDITO = (sys.argv[1] if len(sys.argv) > 1 else "basso").partition("-")   # «basso-125»: schermo ingrandito al 125%
 
 
 def foto_inventata(w=1500, h=940):
@@ -62,7 +63,8 @@ def foto_inventata(w=1500, h=940):
 
 
 def schermo_grande():
-    """La risoluzione piu' grande fino a 1920x1080: le macchine di GitHub partono da 1024x768."""
+    """La risoluzione piu' grande fino a 1920x1080: le macchine di GitHub partono da 1024x768. «basso-768»: uno schermo da
+    portatile piccolo, alto 768; «basso-125»: ingrandito al 125%."""
     from ctypes import wintypes
 
     class Modo(ctypes.Structure):
@@ -73,10 +75,11 @@ def schermo_grande():
                     ("alta", wintypes.DWORD), ("segni", wintypes.DWORD), ("frequenza", wintypes.DWORD), ("resto", wintypes.DWORD * 8)]
 
     u = ctypes.windll.user32
+    piccolo = INGRANDITO == "768"
     modi, m, i = [], Modo(), 0
     m.quanto = ctypes.sizeof(Modo)
     while u.EnumDisplaySettingsW(None, i, ctypes.byref(m)):
-        if m.larga <= 1920 and m.alta <= 1080 and m.bit == 32:
+        if m.larga <= (1366 if piccolo else 1920) and m.alta <= (768 if piccolo else 1080) and m.bit == 32:
             modi.append((m.larga * m.alta, m.larga, m.alta))
         i += 1
     if modi:
@@ -84,7 +87,18 @@ def schermo_grande():
         m.campi = 0x80000 | 0x100000
         print("risoluzione", m.larga, "x", m.alta, "esito", u.ChangeDisplaySettingsW(ctypes.byref(m), 0))
         time.sleep(3)
+    if INGRANDITO and not piccolo:
+        import schermi_win
+        principale = next(d["nome"] for d in schermi_win.elenco() if d["principale"])
+        print("ingrandimento", INGRANDITO, "esito", schermi_win.ingrandisci(int(INGRANDITO), principale))
     print("schermo", u.GetSystemMetrics(0), "x", u.GetSystemMetrics(1))
+
+
+def senza_linux():
+    """Su queste macchine si apre da sola, quando capita, una finestra che chiede di aggiornare Linux e copre Paint: si chiude."""
+    while True:
+        subprocess.run(["taskkill", "/f", "/im", "wsl.exe"], capture_output=True, creationflags=0x08000000)
+        time.sleep(1)
 
 
 def senza_benvenuto():
@@ -123,6 +137,7 @@ def main() -> int:
                           "Get-AppxPackage *Paint* | ForEach-Object { $_.Name + ' ' + $_.Version }; (Get-Command mspaint.exe -ErrorAction SilentlyContinue).Source"],
                          capture_output=True, text=True).stdout.strip())
     schermo_grande()
+    threading.Thread(target=senza_linux, daemon=True).start()
     senza_benvenuto()
     foto_schermo("prima.jpg")
     from app import cornice, disegno, pc_schermo, pittore  # noqa: F401
@@ -208,6 +223,10 @@ def main() -> int:
     fatto.save(USCITA / "disegno.png")
     diff = ImageStat.Stat(ImageChops.difference(fatto, q.im))
     print("colori", q.colori, "tratti", q.tratti, "pixel ripassati", q.ripassati, "velocita' %.2f" % q.velocita)
+    for nome, fila in zip(("colonne", "righe"), q.matita.mira or ()):
+        cambi = [(i, m - i) for i, m in enumerate(fila) if not i or m - i != fila[i - 1] - i + 1]
+        print("mira,", nome, "(da qui in poi, il mouse di quanto piu' in la'):", cambi[:12])
+    print("strisce non controllate:", q.orlo)
     print("un colore: il primo %.1f s, poi in media %.2f s" % (tempi[0], sum(tempi[1:]) / max(1, len(tempi) - 1)))
     print("ripassati (colore, quanti, pausa):", persi[:25], len(persi))
     print("differenza media dalla foto, su 255:", [round(x, 2) for x in diff.mean])

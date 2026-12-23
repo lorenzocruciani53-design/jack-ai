@@ -106,9 +106,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {pc: windows-11-arm, livello: basso}
-          - {pc: windows-11-arm, livello: alto}
-          - {pc: windows-latest, livello: basso}
+          - {pc: windows-11-arm, livello: alto-125}    # schermo ingrandito al 125%, come quasi tutti i portatili
+          - {pc: windows-11-arm, livello: basso-150}
+          - {pc: windows-latest, livello: basso-768}   # Paint classico, su uno schermo piccolo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
