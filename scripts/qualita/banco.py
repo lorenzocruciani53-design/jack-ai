@@ -124,9 +124,10 @@ def aggancia(jack, fisso=None) -> None:
         corretto = testo if fisso else await rivede(stato, testo)
         if corretto != testo and (nota := NOTA.get()) is not None:
             nota["chi"].append("revisore")
+            nota["bozza"] = testo  # com'era prima: per vedere se il revisore aiuta o peggiora
         return corretto
 
-    async def nessuna_soluzione(domanda):
+    async def nessuna_soluzione(*_):
         return ""
 
     r._ha_risposto, r._chiama_con_riserve_subito, r._secondo_parere, jack.voce_veloce.rispondi = ha_risposto, chiama, revisore, a_voce
@@ -185,7 +186,7 @@ async def chiedi(jack, d: Domanda) -> dict:
         r["errore"] = f"{type(exc).__name__}: {exc}"[:200]
     r.update(secondi=round(time.perf_counter() - inizio, 1), primo_testo=round(primo[0], 1) if primo else None,
              chi=list(dict.fromkeys(nota["chi"])), strumenti=list(dict.fromkeys(nota["strumenti"])),
-             chiamate=nota["chiamate"], letti=nota["letti"], scritti=nota["scritti"], voti={})
+             chiamate=nota["chiamate"], letti=nota["letti"], scritti=nota["scritti"], voti={}, **({"bozza": nota["bozza"]} if "bozza" in nota else {}))
     # Quello che Jack finisce dopo aver risposto (un ricordo da salvare...) non deve rubare tempo alla domanda dopo.
     if dopo := asyncio.all_tasks() - {asyncio.current_task()}:
         _, restano = await asyncio.wait(dopo, timeout=20)

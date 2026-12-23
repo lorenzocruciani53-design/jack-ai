@@ -40,10 +40,12 @@ class Pagina:
 
 @dataclass(frozen=True)
 class Mondo:
-    """Quello che Jack trova se cerca: pagine e meteo finti (mondo.py). guasto: i motori di ricerca non rispondono."""
+    """Quello che Jack trova se cerca: pagine e meteo finti (mondo.py). guasto: i motori di ricerca non rispondono.
+    vero: cerca sul web vero, se l'esame lo permette (solo quello grande, grande.py)."""
     pagine: tuple[Pagina, ...] = ()
     meteo: tuple[str, tuple[tuple[int, int, int, int], ...]] | None = None  # luogo, (codice, min, max, pioggia %) da oggi
     guasto: bool = False
+    vero: bool = False
 
 
 @dataclass(frozen=True)
