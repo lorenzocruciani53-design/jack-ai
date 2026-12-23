@@ -1,5 +1,6 @@
 """Quote e salute dei servizi AI gratuiti (app/quote_ai.py): Jack sa PRIMA di chiamare se un modello puo' rispondere.
-- quota del giorno finita: tutto il servizio (OpenRouter, Cloudflare) o il modello riposa fino a mezzanotte UTC;
+- quota del giorno finita: tutto il servizio (OpenRouter, Cloudflare) o il modello riposa fino a mezzanotte UTC; Cloudflare,
+  che non riparte a mezzanotte, si riprova ogni mezz'ora;
 - quota del minuto: riposa per il Retry-After;
 - modello guasto (NVIDIA «DEGRADED», 404): mezz'ora;
 - richiesta troppo grande (Groq 413): le richieste grandi non ci vanno piu', quelle piccole si';
@@ -34,13 +35,21 @@ ver(quote_ai._secondi("12") == 12 and quote_ai._secondi("2m59.5s") == 179.5 and 
     and abs(quote_ai._secondi("350ms") - 0.35) < 1e-9 and quote_ai._secondi("1h2m") == 3720 and quote_ai._secondi("boh") is None
     and quote_ai._secondi(None) is None, "tempi di attesa letti in tutti i formati")
 
-# --- quota del giorno: OpenRouter e Cloudflare riposano interi, fino a mezzanotte UTC
+# --- quota del giorno: OpenRouter e Cloudflare riposano interi, il primo fino a mezzanotte UTC
 ver(quote_ai.da_errore("openrouter", "a:free", 429, "Rate limit exceeded: free-models-per-day") == "giorno", "429 del giorno riconosciuto")
 ver(not quote_ai.disponibile("openrouter") and not quote_ai.disponibile("openrouter", "altro:free"), "OpenRouter intero a riposo")
 ORA[0] += quote_ai._a_mezzanotte_utc() + 10
 ver(quote_ai.disponibile("openrouter", "altro:free"), "dopo mezzanotte UTC si riprova")
 ver(quote_ai.da_errore("cloudflare", "@cf/x", 429, "you have used up your daily free allocation of 10,000 neurons") == "giorno"
     and not quote_ai.disponibile("cloudflare", "@cf/y"), "Cloudflare: neuroni del giorno finiti, tutto il servizio riposa")
+ORA[0] += 29 * 60 + 50
+ver(not quote_ai.disponibile("cloudflare", "@cf/y") and quote_ai.a_riposo("cloudflare") == "quota del giorno finita",
+    "...per mezz'ora, e in Gestione si legge perche'")
+ver(quote_ai.prossimo_risveglio(20) is None, "ma nessuno aspetta la sua mezz'ora: non si sa se e' tornato")
+ORA[0] += 15
+ver(quote_ai.disponibile("cloudflare", "@cf/y"), "poi si riprova, senza aspettare mezzanotte: torna 24 ore dopo averla finita")
+ver(quote_ai.da_errore("cloudflare", "@cf/x", 429, "you have used up your daily free allocation of 10,000 neurons") == "giorno"
+    and not quote_ai.disponibile("cloudflare", "@cf/y"), "ancora finita: un'altra mezz'ora")
 
 # --- quota del minuto: Retry-After
 ver(quote_ai.da_errore("groq", "qwen", 429, "rate limit reached", {"retry-after": "20"}) == "minuto", "429 del minuto")

@@ -24,6 +24,11 @@ RIPOSO_MASSIMO = 26 * 3600  # nessuna attesa piu' lunga di cosi', qualunque cosa
 RIPOSO_PAGAMENTO = 6 * 3600   # il servizio vuole un piano a pagamento: si riprova ogni tanto, se intanto e' stato attivato
 SERVE_PAGARE = "serve un piano a pagamento"
 RICORDA_TROPPO_GRANDE = 3600  # per un'ora le richieste grandi non vanno a quel modello
+GIORNO_FINITO = "quota del giorno finita"
+# Chi non riparte a mezzanotte UTC. Cloudflare lo scrive nelle sue regole, ma la quota torna circa 24 ore dopo averla finita
+# (github.com/cloudflare/cloudflare-docs, segnalazione 34137; da noi il 22/12/2026 finita alle 19:14, il 23 alle 8:15 ancora
+# niente). Riprovando solo a mezzanotte si restava senza anche due giorni: si riprova ogni mezz'ora, un rifiuto e' immediato.
+RIPROVA_GIORNO = {"cloudflare": 30 * 60}
 
 _riposa: dict[tuple[str, str], tuple[float, str]] = {}   # (servizio, modello o "*") -> (fino a, perche')
 _troppo_grande: dict[tuple[str, str], tuple[int, float]] = {}  # -> (dimensione rifiutata, fino a)
@@ -114,9 +119,10 @@ def disponibile(servizio: str, modello: str | None = None, dimensione: int = 0) 
 def prossimo_risveglio(entro: float) -> float | None:
     """Tra quanti secondi si libera il primo servizio o modello a riposo, se succede entro `entro` secondi (quota del
     minuto finita, errore passeggero). None se non riposa nessuno o se riposano tutti piu' a lungo (quota del giorno,
-    modello guasto): li' aspettare non serve."""
+    modello guasto): li' aspettare non serve. Nemmeno per chi si riprova ogni tanto senza sapere se e' tornato."""
     adesso = _ora()
-    attese = [fino - adesso for fino, _ in _riposa.values() if 0 < fino - adesso <= entro]
+    attese = [fino - adesso for (servizio, _), (fino, perche) in _riposa.items()
+              if 0 < fino - adesso <= entro and not (servizio in RIPROVA_GIORNO and perche == GIORNO_FINITO)]
     return min(attese) if attese else None
 
 
@@ -189,7 +195,7 @@ def da_errore(servizio: str, modello: str | None, stato: int, testo: str = "", i
         if any(p in t for p in _DEL_GIORNO):
             # La quota del giorno e' del servizio intero (OpenRouter, Cloudflare): tutti i suoi modelli riposano.
             riposa(servizio, None if servizio in ("openrouter", "cloudflare") else modello,
-                   attesa if attesa and attesa > 60 else _a_mezzanotte_utc(), "quota del giorno finita")
+                   attesa if attesa and attesa > 60 else RIPROVA_GIORNO.get(servizio) or _a_mezzanotte_utc(), GIORNO_FINITO)
             return "giorno"
         riposa(servizio, modello, attesa or RIPOSO_MINUTO, "troppe richieste")
         return "minuto"

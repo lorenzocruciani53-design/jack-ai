@@ -78,7 +78,7 @@ async def vettori(testi: list[str], attesa: float = 20) -> list[list[float]] | N
                 grezzi = await _vettori_cloudflare(mancanti, attesa)
         except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
             stato = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
-            if stato == 429:  # riposa come le AI: un minuto, o fino a mezzanotte (UTC) se e' finita la quota del giorno
+            if stato == 429:  # riposa come le AI: un minuto, o mezz'ora se e' finita la quota del giorno
                 quote_ai.da_errore("cloudflare", MODELLO_CLOUDFLARE, stato, exc.response.text, exc.response.headers)
             print(f"[memoria] vettori non disponibili: {stato or repr(exc)}", file=sys.stderr)
             return None

@@ -50,7 +50,7 @@ ver("...neanche le AI dello stesso servizio", not quote_ai.disponibile("cloudfla
 ver("quello che si sa gia' resta", chiedi("uno") is not None and len(chiamate) == 4)
 quote_ai.azzera()
 risposta[:] = [200, ""]
-ver("passata la mezzanotte si ricomincia", chiedi("cinque") is not None and len(chiamate) == 5)
+ver("finito il riposo si ricomincia", chiedi("cinque") is not None and len(chiamate) == 5)
 risposta[:] = [429, "Too Many Requests"]
 ver("troppe richieste insieme: riposa solo lui", chiedi("sei") is None and chiedi("sette") is None and len(chiamate) == 6
     and quote_ai.disponibile("cloudflare", "@cf/google/gemma-4-26b-a4b-it"))
