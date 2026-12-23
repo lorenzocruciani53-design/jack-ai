@@ -14,6 +14,7 @@ Solo Windows (Paint). Serve Pillow (c'e' dentro Jack.exe), il resto e' libreria 
 from __future__ import annotations
 
 import base64
+import contextlib
 import io
 import itertools
 import json
@@ -483,7 +484,18 @@ def paint_installato() -> bool:
 
 
 def _pacchetto_paint() -> str:
-    """Il nome del pacchetto del Paint dello Store (es. Microsoft.Paint_8wekyb3d8bbwe), se c'e'."""
+    """Il nome del pacchetto del Paint dello Store (es. Microsoft.Paint_8wekyb3d8bbwe), se c'e'. Lo dice subito il registro; PowerShell ci mette un
+    secondo o due, e su un PC appena acceso anche venti: allora Paint sembrava non installato."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion"
+                                                      r"\AppModel\Repository\Packages") as k:
+            for i in range(winreg.QueryInfoKey(k)[0]):
+                m = re.fullmatch(r"(?i)(microsoft\.paint)_[\d.]+_[^_]*_[^_]*_(\w+)", winreg.EnumKey(k, i))
+                if m:
+                    return f"{m[1]}_{m[2]}"
+    except (ImportError, OSError):
+        pass
     try:
         uscita = subprocess.run(["powershell", "-NoProfile", "-Command",
                                  "(Get-AppxPackage Microsoft.Paint).PackageFamilyName"],
@@ -559,25 +571,65 @@ def _ingrandisci(u, hwnd: int) -> None:
     time.sleep(0.6)
 
 
+def _attrezzi() -> dict:
+    """La matita, «Colore 1» e «Modifica colori» in qualunque lingua e' il PC, senza guardare come si chiamano. Nel Paint di Windows 11 la matita ha
+    un nome interno, in quello classico e' il primo dei sei attrezzi; i colori sono due campioni, la tavolozza e subito dopo il pulsante che la cambia."""
+    from . import elementi
+    U, auto, _ = elementi._uia()
+    radice, tasti = auto.ElementFromHandle(_PAINT["hwnd"]), (U.UIA_ButtonControlTypeId, U.UIA_RadioButtonControlTypeId)
+
+    def voce(e) -> dict:
+        r = e.CurrentBoundingRectangle
+        return {"n": e.CurrentName or "", "t": "Button", "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2}
+
+    fuori = {}
+    matita = radice.FindFirst(U.TreeScope_Descendants, auto.CreatePropertyCondition(U.UIA_AutomationIdPropertyId, "PencilTool"))
+    if matita:
+        fuori["matita"] = voce(matita)
+    for tipo in (U.UIA_GroupControlTypeId, U.UIA_ToolBarControlTypeId):
+        gruppi = radice.FindAll(U.TreeScope_Descendants, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, tipo))
+        for i in range(gruppi.Length):
+            figli = gruppi.GetElement(i).FindAll(U.TreeScope_Children, auto.CreateTrueCondition())
+            figli = [figli.GetElement(k) for k in range(figli.Length)]
+            quali = [e.CurrentControlType in tasti for e in figli]
+            if quali[:4] == [True, True, False, True]:
+                fuori.setdefault("colore1", voce(figli[0]))
+                fuori.setdefault("colori", voce(figli[3]))
+            elif len(figli) == 6 and all(quali):
+                fuori.setdefault("matita", voce(figli[0]))
+    return fuori
+
+
 def _prepara_paint(u) -> dict:
     """Matita, spessore e dove stanno «Modifica colori» e «Colore 1»: letti UNA volta, con Paint senza finestre
     aperte sopra. (Prova sul Paint di Windows 11 del 19/12: leggere i pulsanti mentre e' aperta «Modifica colori»
     blocca Paint, quindi dopo si lavora solo con le posizioni lette qui.)"""
+    altri: dict = {}
     for prova in range(8):  # su un PC lento Paint e' gia' aperto ma i pulsanti arrivano dopo
         el = _elementi_paint()
         matita = _trova(el, r"^(matita|pencil)$", ("Button", "RadioButton", "ListItem", "SplitButton"))
+        if not matita and el:  # un PC in un'altra lingua
+            with contextlib.suppress(Exception):
+                altri = _attrezzi()
+            matita = altri.get("matita")
         if matita:
             break
         time.sleep(1.0)
     if not matita:
         raise ErroreDisegno("In Paint non trovo la matita.")
     _clicca(u, matita["x"], matita["y"], 0.5)
-    el = _elementi_paint()
-    colori = _trova(el, r"^(modifica colori|edit colou?rs)")
-    colore1 = _trova(el, r"^(colore 1|color 1)")
+    el = [] if altri else _elementi_paint()
+    colori = _trova(el, r"^(modifica colori|edit colou?rs)") or altri.get("colori")
+    colore1 = _trova(el, r"^(colore 1|color 1)") or altri.get("colore1")
     if not colori:
         raise ErroreDisegno("In Paint non trovo «Modifica colori».")
     return {"colori": colori, "colore1": colore1}
+
+
+def _cursore_spessore(cursori: list):
+    """Quello delle «Dimensioni», in qualunque lingua: lo zoom ha un nome interno, gli altri no; sotto alle dimensioni c'e' l'opacita'."""
+    noti = [c for c in cursori if re.match(r"(?i)^(dimension|size|spessore)", c.CurrentName or "")]
+    return next(iter(noti or sorted((c for c in cursori if not c.CurrentAutomationId), key=lambda c: c.CurrentBoundingRectangle.top)), None)
 
 
 def _spessore(px: int) -> None:
@@ -589,13 +641,11 @@ def _spessore(px: int) -> None:
         radice = auto.ElementFromHandle(uu.GetForegroundWindow())
         cursori = radice.FindAll(U.TreeScope_Descendants,
                                  auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_SliderControlTypeId))
-        for i in range(cursori.Length):
-            c = cursori.GetElement(i)
-            if re.match(r"(?i)^(dimension|size|spessore)", c.CurrentName or ""):
-                valore = c.GetCurrentPattern(U.UIA_RangeValuePatternId).QueryInterface(U.IUIAutomationRangeValuePattern)
-                valore.SetValue(max(valore.CurrentMinimum, min(valore.CurrentMaximum, px - 1)))
-                time.sleep(0.3)
-                return
+        c = _cursore_spessore([cursori.GetElement(i) for i in range(cursori.Length)])
+        if c:
+            valore = c.GetCurrentPattern(U.UIA_RangeValuePatternId).QueryInterface(U.IUIAutomationRangeValuePattern)
+            valore.SetValue(max(valore.CurrentMinimum, min(valore.CurrentMaximum, px - 1)))
+            time.sleep(0.3)
     except Exception:  # noqa: BLE001 - versioni di Paint senza cursore: si usa lo spessore che c'e'
         pass
 

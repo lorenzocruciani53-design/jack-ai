@@ -76,6 +76,11 @@ for quale, regola, dove in (("che pagano", W.PAGA_PULSANTE, 0), ("che pagano, ne
 male = [(k, n) for k, v in LINGUE.items() for n in v[2] if not (W.NON_SALVARE.search(n) and W.RISPOSTE.search(n))]
 ver(not male, "«Non salvare», in ogni lingua", male)
 
+# In Giappone, in Cina e in Corea in fondo al pulsante c'e' la lettera della tastiera tra parentesi; un numero di piu' cifre o una parola no.
+ver([bool(r.search(n)) for r, n in ((W.NON_SALVARE, "保存しない(D)"), (W.NON_SALVARE, "不保存(&N)"), (W.NON_SALVARE, "저장하지 않음(_D)"), (W.RISPOSTE, "キャンセル(C)"), (W.MANDA, "发送(S)"),
+                                    (W.MANDA, "보내기(S)"), (W.PAGA_PULSANTE, "支付（P）"), (W.NON_SALVARE, "保存(S)"), (W.MANDA, "送信済み(3)"), (W.NON_SALVARE, "保存しない(テスト)"))]
+    == [True] * 7 + [False] * 3, "la lettera tra parentesi in fondo ai pulsanti giapponesi, cinesi e coreani")
+
 # Parole che somigliano e non c'entrano: qui Jack non si deve fermare.
 AMICHE = ("Posta in arrivo", "Posta", "Poster", "Postazione", "Metodo di pagamento", "Ordina", "Ordina per data", "I miei ordini", "Mandarino", "Zahlen", "Zahlungsmethode", "Meine Bestellungen",
           "Bestellungen", "Kaufland", "Gesendet", "Sendung verfolgen", "Commandes", "Commander Keen", "Purchase history", "Purchase orders", "Payments", "Orders", "Placeholder", "Pedidos", "Enviados", "Envíos",

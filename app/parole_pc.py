@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 _FINE = r"(?!\w)"      # finisce la parola (con le scritture indiane «\\b» non funziona)
-_E_BASTA = r"\W*$"     # e dopo non c'e' piu' niente
+_E_BASTA = r"\W*(?:[(（][&_]?\w[)）]\W*)?$"     # e dopo non c'e' piu' niente, tranne la lettera della tastiera: «保存しない(D)», «发送(S)»
 
 # ------------------------------------------------------------------ pagare, comprare, ordinare
 

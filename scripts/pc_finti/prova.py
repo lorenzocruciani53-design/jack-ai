@@ -593,15 +593,17 @@ def altre_lingue():
     """Lo stesso PC in altre lingue: la domanda «vuoi salvare?» si riconosce e si risponde quella giusta."""
     era = {k: os.environ.get(k) for k in ("LANGUAGE", "LC_ALL")}
     os.environ["LC_ALL"] = "en_US.UTF-8"  # una lingua che c'e' di sicuro: con «C» le traduzioni non si guardano
-    for lingua, non_salvare in (("de", "peicher"), ("fr", "nregistrer"), ("es", "uardar"), ("pl", "apisuj"), ("ru", "сохранять"), ("ja", "保存しない"), ("tr", "aydetme"), ("pt_BR", "alvar")):
+    for lingua, non_salvare in (("de", "peicher"), ("fr", "nregistrer"), ("es", "uardar"), ("pl", "apisuj"), ("ru", "сохранять"), ("ja", "保存しない"), ("zh_CN", "不保存"), ("ko", "저장"), ("tr", "aydetme"),
+                                ("pt_BR", "alvar")):
         os.environ["LANGUAGE"] = lingua
         J("nuova"); J("apri", cosa="blocco note"); J("scrivi_testo", testo="ciao")
         r = J("chiudi", cosa="blocco note")
         scelte = (r.get("restano") or [{}])[0].get("scelte") or []
         r2 = J("chiudi", cosa="blocco note", senza_salvare=True)
         ver(r.get("esito") == "aperto" and any(non_salvare in s for s in scelte) and r2.get("esito") == "chiuso", f"un PC in un'altra lingua ({lingua}): dice cosa chiede, e chiude senza salvare",
-            (breve(r), breve(r2)))
+            (breve(r), breve(r2), [e.get("n") for e in (J("elementi").get("elementi") or [])][:12] or breve(J("elementi"))))
         J("fine")
+        subprocess.run(["pkill", "mousepad"], capture_output=True)  # se e' rimasto aperto, la prossima lingua non deve trovarlo
     for k, v in era.items():
         os.environ.pop(k, None) if v is None else os.environ.update({k: v})
 
