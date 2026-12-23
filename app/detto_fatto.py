@@ -145,7 +145,7 @@ def prima_compiuta(testo: str, area: str, soli: bool = True) -> str:
 _ONESTO = re.compile(
     r"(?i)\b(?:non|nessun\w*|niente|nulla|purtroppo|impossibile|posso|potrei|riesco|puoi|potresti|devi|dovresti|dovrai|basta|serve|servono|occorre|bisogna|conviene|"
     r"tocca\s+a|spetta\s+a|(?:fai|sei|confermi|decidi|scegli)\s+tu|mi\s+(?:dispiace|spiace)|ti\s+(?:consiglio|suggerisco)|preferisci|vuoi)\b|"
-    rf"(?:^|[,;:.]|\b(?:e|poi|ora|quindi|allora|prima))\W*(?:{_IMPERATIVI})\b|\?\W*$|https?://|^\W*no\b|^\s*(?:\d+[.)]|[-*•])\s|"
+    rf"(?:^|[,;:.]|\b(?:e|poi|ora|quindi|allora|prima))\W{{0,40}}+(?:{_IMPERATIVI})\b|\?\W{{0,40}}$|https?://|^\W*no\b|^\s*(?:\d+[.)]|[-*•])\s|"
     rf"^\W*(?:{_CORTESIA}\W+){{0,3}}(?:per|prima\s+di)\s+\w+(?:r|re|rl[oaie]|rmi|rti)\b|"
     r"\becco\s+(?!(?:la|il|le|i)\s+(?:ricevut|conferm|prenotazion|bigliett))(?:come|cosa|qui|un\w*|il|la|i|le|gli|due|tre)\b|"
     r"\b(?:quale|quali|quant[oaie]|a\s+chi)\b|\bse\s+(?:vuoi|mi|preferisci|hai|ti)\b|\b(?:forse|probabilmente|non\s+so)\b")

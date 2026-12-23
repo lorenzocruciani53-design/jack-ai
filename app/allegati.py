@@ -20,7 +20,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import archivio, attachments, immagini, media, piani, suoni
+from . import archivio, argini, attachments, immagini, media, piani, suoni
 
 log = logging.getLogger(__name__)
 
@@ -106,11 +106,16 @@ async def _sorgente_media(v: dict, cartella: str) -> str:
     if v["chiave"]:
         indirizzo = archivio.indirizzo_firmato("GET", v["chiave"], 7200)
         try:
-            await asyncio.to_thread(attachments.durata, indirizzo)
+            await argini.in_corsia("filmati", attachments.durata, indirizzo)
             return indirizzo
         except attachments.AttachmentError:
             pass
     return await _su_disco(v, cartella)
+
+
+def controlla_peso(nome: str, peso: int) -> None:
+    if peso > attachments.MAX_FILE_SIZE:
+        raise ErroreAllegati(f"file troppo grande (max {attachments.MAX_FILE_SIZE // 1024 // 1024} MB): {nome}")
 
 
 async def _ricevi(user: str, files: list, riferimenti: list[dict], regola: dict, archivio_on: bool) -> tuple[list[dict], int]:
@@ -119,8 +124,7 @@ async def _ricevi(user: str, files: list, riferimenti: list[dict], regola: dict,
     for f in files:
         dati = await f.read()
         nome = f.filename or "file"
-        if len(dati) > attachments.MAX_FILE_SIZE:
-            raise ErroreAllegati(f"file troppo grande (max {attachments.MAX_FILE_SIZE // 1024 // 1024} MB): {nome}")
+        controlla_peso(nome, len(dati))
         letti_form.append((nome, tipo_da(nome, f.content_type), dati))
     contati = 0
     if letti_form:
@@ -136,7 +140,10 @@ async def _ricevi(user: str, files: list, riferimenti: list[dict], regola: dict,
     async def salva(nome: str, tipo: str, dati: bytes) -> dict:
         ridotta = tipo.startswith("image/")
         if ridotta:  # fuori dal giro principale: con tante foto il server resta reattivo
-            dati, tipo = await asyncio.to_thread(immagini.riduci, dati, tipo)
+            try:
+                dati, tipo = await argini.in_corsia("foto", immagini.riduci, dati, tipo)
+            except argini.TroppoGrande as exc:
+                raise ErroreAllegati(f"«{nome}» {exc}") from exc
         url = await asyncio.to_thread(media.salva_media, user, tipo or "application/octet-stream", dati)
         return {"nome": nome, "tipo": tipo, "url": url, "dati": dati, "chiave": None, "peso": len(dati), "ridotta": ridotta}
 
@@ -234,7 +241,7 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                     if dati and v.get("ridotta"):
                         letti.foto.append((dati, v["tipo"]))  # gia' ridotta appena arrivata
                     elif dati:
-                        letti.foto.append(await asyncio.to_thread(immagini.riduci, dati, v["tipo"]))
+                        letti.foto.append(await argini.in_corsia("foto", immagini.riduci, dati, v["tipo"]))
                 elif genere == "video":
                     if letti.video_frames is not None:
                         letti.pezzi.append(f"(Altro video allegato: «{nome}» ({url}). Non l'hai guardato perché c'è già "
@@ -279,7 +286,7 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                     sorgente = await (_su_disco(v, cartella) if v["dati"] is not None else _sorgente_media(v, cartella))
                     massimo = regola["audio_minuti"] * 60
                     try:
-                        totale = await asyncio.to_thread(attachments.durata, sorgente)
+                        totale = await argini.in_corsia("filmati", attachments.durata, sorgente)
                     except attachments.AttachmentError:
                         totale = 0
                     sotto = Path(cartella) / f"audio{i}"
@@ -318,7 +325,7 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                     else:
                         sorgente = await _su_disco(v, cartella)
                     try:
-                        testo, nota = await asyncio.to_thread(attachments.estrai_testo, sorgente, v["tipo"])
+                        testo, nota = await argini.in_corsia("documenti", attachments.estrai_testo, sorgente, v["tipo"])
                     except attachments.PdfSenzaTesto:
                         # Una scansione non fa fallire il messaggio: le prime pagine si guardano come foto
                         # (se le foto dell'utente riempiono gia' il posto, non si peggiorano: Jack lo dice).
@@ -326,9 +333,9 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                         pagine = []
                         if quante > 0:
                             stato(f"Guardo le pagine di «{nome}»…")
-                            pagine = await asyncio.to_thread(attachments.immagini_pdf, sorgente, quante)
+                            pagine = await argini.in_corsia("documenti", attachments.immagini_pdf, sorgente, quante)
                         for dati_pagina, tipo_pagina in pagine:
-                            letti.foto.append(await asyncio.to_thread(immagini.riduci, dati_pagina, tipo_pagina))
+                            letti.foto.append(await argini.in_corsia("foto", immagini.riduci, dati_pagina, tipo_pagina))
                         posto_pagine -= len(pagine)
                         letti.pezzi.append(_nota_scansione(nome, url, len(pagine)))
                         continue
@@ -336,9 +343,9 @@ async def leggi(user: str, files: list, riferimenti: list[dict], stato=lambda te
                     letti.pezzi.append(blocco("Contenuto del file allegato", nome, url, testo, quanti, nota))
                 else:
                     letti.pezzi.append(_nota_non_letto(nome))
-    except attachments.AttachmentError as exc:
+    except (attachments.AttachmentError, argini.TroppoGrande) as exc:
         await asyncio.to_thread(piani.restituisci_allegati, user, contati)
-        raise ErroreAllegati(str(exc)) from exc
+        raise ErroreAllegati(f"«{nome}» {exc}" if isinstance(exc, argini.TroppoGrande) else str(exc)) from exc
     except archivio.ErroreArchivio as exc:
         await asyncio.to_thread(piani.restituisci_allegati, user, contati)
         log.warning("Allegati: archivio non raggiungibile: %s", exc)

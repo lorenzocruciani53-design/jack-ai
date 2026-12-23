@@ -338,6 +338,7 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
 _PRECEDENZA = (TRADUZIONE, CODICE, RIASSUNTO, AZIONE, TESTO, CONTI, DELICATO, DECISIONE, IDEE, ATTUALITA, PROCEDURA,
                CHIACCHIERA, DOMANDA)
 _REGOLE = [(c, p, re.compile(r)) for c, p, r in _REGOLE_TESTO]
+_REGOLE_SALUTE = [r for c, _, r in _REGOLE if c == DELICATO and any(s in r.pattern for s in ("febbre", "tachipirina", "suicid", "pronto soccorso"))]
 # Sui testi originali (con maiuscole e segni): il codice incollato e i messaggi di errore.
 _RE_CODICE_GREZZO = re.compile(
     r"```|</?[a-z]+[^<>\n]*>|\b(?:def|function|class|public|const|let|var)\s+\w+\s*[(={:]|\bSELECT\b.+\bFROM\b|=>|;\s*$|"
@@ -557,7 +558,7 @@ _RE_DICE_SI = re.compile(r"^(?:si+|yes|yep|yeah|sure|oui|ja|claro|sim|certo|cert
 _RE_SI_CHIARO = re.compile(r"^(?:si+|yes|yep|yeah|sure|oui|ja|claro|sim|certo|certamente|confermo|procedi|fall[oaie]|fai pure|vai)\b")
 _RE_DICE_NO = re.compile(r"^(?:no|nope|non|nein|nao)(?:[ ,.!]+(?:no|grazie|jack|lascia (?:stare|perdere)|non (?:farlo|importa|serve)))*[ .!]*$")
 _RE_SI_OFFRE = re.compile(r"\bse (?:vuoi|preferisci|ti va|ti serve)\b|\bconferm\w+|\bdimmi (?:di )?si\b|\bprocedo\b")
-_RE_BLOCCO_IN_FONDO = re.compile(r"\s*```[^`]*```\s*$")
+_RE_BLOCCO_IN_FONDO = re.compile(r"(?<!\s)\s*+```[^`]*```\s*$")
 
 
 def risponde_a_jack(messaggio, risposta) -> str:
@@ -583,6 +584,12 @@ def nota_risposta(esito: str, risposta: str) -> str:
     cosa = ("ha risposto di si'. Se chiedevi il permesso di fare una cosa, falla adesso con lo strumento giusto, senza richiederlo; se era "
             "un'altra domanda, vai avanti da li'" if esito == "si" else "ha risposto di no: non fare quello che proponevi, e dillo in una frase")
     return f"\n\n[Nota automatica, non dell'utente: non e' un saluto. Avevi chiuso con «{fine}» e l'utente {cosa}.]"
+
+
+def di_salute(messaggio: str) -> bool:
+    """Il corpo, le medicine, l'umore: tra le cose delicate quelle dove Jack non propone mai niente a pagamento (a_fondo.py)."""
+    piatto = _piatto(messaggio)
+    return any(r.search(piatto) for r in _REGOLE_SALUTE)
 
 
 def e_un_saluto(messaggio: str) -> bool:

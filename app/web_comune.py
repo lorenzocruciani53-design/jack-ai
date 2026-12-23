@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from pathlib import Path
 from starlette.requests import HTTPConnection
 
-from . import auth, config, piani
+from . import argini, auth, config, piani
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,9 +64,11 @@ async def _corpo_json(request: Request) -> dict:
     grezzo = await request.body()
     if not grezzo:
         return {}
+    if len(grezzo) > 1_000_000 and not await asyncio.to_thread(argini.json_leggero, grezzo):
+        raise _CorpoNonValido
     try:
         dati = json.loads(grezzo)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise _CorpoNonValido from None
     if not isinstance(dati, dict):
         raise _CorpoNonValido

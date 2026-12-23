@@ -89,7 +89,7 @@ _RE_RAGIONAMENTO_LIEVE = re.compile(
 _RE_SALUTO = re.compile(
     r"^\s*(ciao|ehi|hey|salve|buongiorno|buonasera|buonanotte|grazie|ok|okay|va bene|perfetto|si|s[iì]|no|"
     r"come stai|chi sei|tutto bene)\b[\s!?.]*$", re.IGNORECASE)
-_RE_NUMERI = re.compile(r"\d+(?:[.,]\d+)?\s*(?:[-+*/^x×%]|euro|€|anni|mesi|km|kg)", re.IGNORECASE)
+_RE_NUMERI = re.compile(r"(?<!\d)\d+(?:[.,]\d+)?\s*(?:[-+*/^x×%]|euro|€|anni|mesi|km|kg)", re.IGNORECASE)
 # Quantita' anche scritte a parole («mezzo mattone», «il doppio», «la meta'»). «Un/uno/una» no: sono articoli;
 # «sei» nemmeno: e' quasi sempre il verbo.
 _RE_QUANTITA = re.compile(
@@ -210,7 +210,7 @@ def valuta(messaggio: str) -> Valutazione:
     ragiona = len(_RE_RAGIONAMENTO.findall(testo))
     lievi = len(_RE_RAGIONAMENTO_LIEVE.findall(testo))
     domande = testo.count("?")
-    elenchi = len(re.findall(r"(?m)^\s*(?:[-*•]|\d+[.)])\s+", testo))
+    elenchi = len(re.findall(r"(?m)^[ \t]*(?:[-*•]|\d+[.)])\s", testo))
     if ragiona or lievi:
         punti += min(ragiona, 2) + min(lievi * 0.5, 1)
         motivi.append("chiede di ragionare/decidere")
@@ -257,7 +257,7 @@ _RE_CONTA_LETTERA = re.compile(
     rf"(?:\s+(?:ci\s+sono|compaiono|ha|contiene|ci\s+stanno|appaiono|trovi))?\s+(?:in|nella\s+parola|ne(?:l|lla)|dentro)\s+"
     rf"(?:(?:la\s+)?parola\s+)?{_PAROLA}", re.IGNORECASE)
 _RE_CONTA_LETTERA_2 = re.compile(
-    rf"\b(?:la\s+)?parola\s+{_PAROLA}\s*,?\s*quant[ei]\s+(?:volte\s+)?(?:(?:la\s+)?letter[ae]\s+)?{_LETTERA}\b",
+    rf"\b(?:la\s+)?parola\s+{_PAROLA}\s*+,?\s*+quant[ei]\s+(?:volte\s+)?(?:(?:la\s+)?letter[ae]\s+)?{_LETTERA}\b",
     re.IGNORECASE)
 _RE_LUNGHEZZA = re.compile(rf"\bda\s+quante\s+lettere\s+(?:e'|è|e)\s+(?:fatta|composta)\s+(?:la\s+parola\s+)?{_PAROLA}|"
                            rf"\bquante\s+lettere\s+(?:ha|ci\s+sono\s+in|contiene)\s+(?:la\s+parola\s+)?{_PAROLA}",
@@ -562,11 +562,11 @@ async def secondo_parere(domanda: str, bozza: str, dati: str, chiama, indipenden
     testo = (testo or "").strip()
     if re.match(r"^\W*OK\W*$", testo, re.IGNORECASE):
         return None
-    m = re.search(r"^\**\s*CORRETTA\s*:?\**\s*\n?(.*)$", testo, re.DOTALL | re.IGNORECASE | re.MULTILINE)
+    m = re.search(r"^\**[^\S\n]*CORRETTA\s*:?\**\s*\n?(.*)$", testo, re.DOTALL | re.IGNORECASE | re.MULTILINE)
     if not m:
         return None
     # Senza dire qual e' l'errore non si cambia niente: «avrei risposto diversamente» non basta.
-    errore = re.search(r"^\**\s*ERRORE\s*:?\**\s*(.+)$", testo[:m.start()], re.IGNORECASE | re.MULTILINE)
+    errore = re.search(r"^\**[^\S\n]*ERRORE\s*:?\**\s*(.+)$", testo[:m.start()], re.IGNORECASE | re.MULTILINE)
     if not errore or len(errore.group(1).strip()) < 15:
         return None
     corretta = m.group(1).strip()

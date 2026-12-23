@@ -138,7 +138,7 @@ _TIPI = [
         r"\b(?:dove (?:si trova|si trovano|sta|e|sono)|dov'e) (?:\w+ ){0,3}?" + _POSTI + r"|\bindirizzo (?:di|del|dell[aeo']|dei|degli) ?(?:\w+ ){0,3}?" + _POSTI +
         r"|\b(?:numero|telefono|recapito|contatti|mail|email|pec) (?:verde |di telefono |telefonico )?(?:di|del|dell[aeo']|dei|degli) ?(?:\w+ ){0,3}?" + _POSTI +
         r"|\bnumero verde\b|\b(?:servizio|assistenza) clienti\b|\bdi turno\b")),
-    _Tipo("regole", re.compile(r"(?=.*" + _REGOLE + r")(?=.*" + _CHIEDE_REGOLE + r")|^(?:il |la |i |le |gli |l')?" + _REGOLE + r"\w*(?: \w+'?){1,6}$"), anno=True),
+    _Tipo("regole", re.compile(r"(?:^|(?<=\n))(?=.*" + _REGOLE + r")(?=.*" + _CHIEDE_REGOLE + r")|^(?:il |la |i |le |gli |l')?" + _REGOLE + r"\w*(?: \w+'?){1,6}$"), anno=True),
     _Tipo("prodotti", re.compile(
         r"\bultim[aoie] (?:version|modell|aggiornament|album|libr|film|stagion|singol|puntat|episodi|canzon|uscit|roman)\w* (?:di|del|dell[aeo']|dei|degli|usc)|"
         r"\bultim[aoie] (?:\w+ ){1,3}uscit|\b(?:quale|quali|che) (?:\w+ )?" + _PRODOTTI + r"\w* .*(?:compr|prend|consigl|scegl|budget|sotto|fino a|meno di)|"
@@ -413,6 +413,8 @@ def _ricerca_di_prima(history, adesso: datetime, passi: int) -> Ricerca | None:
 def cosa_cercare(domanda, history=(), adesso: datetime | None = None, passi: int = 4) -> Ricerca | None:
     """Cosa cercare prima di rispondere, o None se decide l'AI. adesso: l'ora di chi scrive («domani» diventa una data)."""
     if not isinstance(domanda, str) or not domanda.strip() or len(domanda) <= LUNGA and _segue_una_sua(_piatto(domanda), history):
+        return None
+    if len(domanda) > 20 * LUNGA:   # un testo incollato: decide l'AI (vedi _fuori), senza nemmeno leggerlo tutto
         return None
     adesso = adesso or datetime.now()
     trovata = _da_sola(domanda, adesso)

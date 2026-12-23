@@ -201,6 +201,7 @@ def testo_parlabile(testo: str) -> str:
     t = re.sub(r"```[^\n]*?```", " (ti ho scritto del codice in chat) ", t)
     t = _pause_negli_elenchi(t)
     t = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", t)
+    t = re.sub(r" ?\[[\w-]+(?:\.[\w-]+)+\]\([^)]*\)", "", t)  # la fonte accanto a un dato (a_fondo.py) si vede, non si legge
     t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
     t = re.sub(r"https?://\S+", " ", t)
     t = re.sub(r"[*_#>`|~]+", " ", t)

@@ -8,6 +8,7 @@ memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 from __future__ import annotations
 
 import json
+import re
 import uuid
 
 from . import config, persistenza_locale
@@ -107,21 +108,29 @@ def _ottieni_backend():
 
 _SERVIZI_PUSH = ("fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com",
                  "updates.push.services.mozilla.com", "web.push.apple.com")
+# Scritto in un modo solo: nome del servizio, la porta di sempre, e nel resto solo lettere normali. Un indirizzo piu'
+# fantasioso i programmi lo leggono ognuno a modo suo: chi controlla vede un sito, chi spedisce ne chiama un altro.
+_INDIRIZZO_PUSH = re.compile(r"https://([a-z0-9.-]{4,200})(?::443)?/[A-Za-z0-9._~:/?&=%+,;!$'()*-]{1,1500}")
+MAX_DISPOSITIVI = 20  # con le notifiche, per persona: oltre, si toglie il piu' vecchio
 
 
 def indirizzo_valido(endpoint: str) -> bool:
     """Un indirizzo di notifica vero (Chrome/Android, Firefox, Safari/iPhone, Edge/Windows): se no Jack
     manderebbe richieste a qualunque indirizzo scelto da chi si iscrive, anche dentro il server."""
-    from urllib.parse import urlsplit
-    try:
-        parti = urlsplit(str(endpoint or ""))
-    except ValueError:
-        return False
-    host = (parti.hostname or "").lower()
-    return parti.scheme == "https" and any(host == s or host.endswith("." + s) for s in _SERVIZI_PUSH)
+    trovato = _INDIRIZZO_PUSH.fullmatch(endpoint) if isinstance(endpoint, str) else None
+    return bool(trovato) and any(trovato[1] == s or trovato[1].endswith("." + s) for s in _SERVIZI_PUSH)
+
+
+def chiavi_valide(p256dh, auth) -> bool:
+    """Le due chiavi del browser, scritte in base64: 87 e 22 lettere, qualcuna in piu' se finiscono con «=»."""
+    return all(isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9_+/=-]{1,200}", x) for x in (p256dh, auth))
 
 
 def sottoscrivi(username: str, endpoint: str, p256dh: str, auth: str) -> None:
+    dispositivi = [s["endpoint"] for s in sottoscrizioni_di(username)]
+    if endpoint not in dispositivi:
+        for vecchio in dispositivi[:max(0, len(dispositivi) + 1 - MAX_DISPOSITIVI)]:
+            annulla_sottoscrizione(vecchio)
     _ottieni_backend().salva(username, endpoint, p256dh, auth)
 
 
@@ -162,6 +171,9 @@ def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | 
                 annulla_sottoscrizione(s["endpoint"])
             continue
         if not web:
+            continue
+        if not indirizzo_valido(s.get("endpoint")):  # salvato prima che il controllo fosse cosi' stretto
+            annulla_sottoscrizione(s["endpoint"])
             continue
         from pywebpush import WebPushException, webpush
         try:

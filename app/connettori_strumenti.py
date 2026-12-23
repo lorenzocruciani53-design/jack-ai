@@ -25,11 +25,12 @@ from urllib.parse import quote
 
 import httpx
 
-from . import attachments, connettori, mcp_client
+from . import argini, attachments, connettori, mcp_client, webpage
 from .connettori import ErroreConnettore
 from .promemoria import FUSO
 
 MAX_LETTURA = 12000
+MAX_RISPOSTA = 25_000_000  # byte: un file da 15 MB, anche scritto in base64 dentro una mail
 _GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 _DRIVE = "https://www.googleapis.com/drive/v3"
 _DRIVE_SU = "https://www.googleapis.com/upload/drive/v3/files"
@@ -197,7 +198,8 @@ async def _chiama(stato: dict, voce: dict, metodo: str, url: str, **kw) -> httpx
         gettone = await connettori.gettone(username, voce, forza=bool(tentativo))
         intestazioni = {**kw.pop("headers", {}), "Authorization": f"Bearer {gettone}"}
         try:
-            r = await connettori.http().request(metodo, url, headers=intestazioni, **kw)
+            # Google, Microsoft e Spotify: le loro risposte possono essere file interi.
+            r = await connettori.http().request(metodo, url, headers=intestazioni, extensions={"massimo": MAX_RISPOSTA}, **kw)
         except httpx.TimeoutException:
             raise ErroreConnettore(f"{connettori.etichetta(voce)} ci mette troppo a rispondere: "
                                    + ("riprova." if metodo.upper() == "GET" else _FORSE_FATTO))
@@ -289,11 +291,7 @@ def _b64(dati: str) -> bytes:
 
 
 def _testo_html(html: str) -> str:
-    try:
-        from bs4 import BeautifulSoup
-        return BeautifulSoup(html, "html.parser").get_text("\n")
-    except Exception:
-        return re.sub(r"<[^>]+>", " ", html)
+    return webpage.testo_html(html, MAX_LETTURA + 1)  # un carattere in piu': _taglia deve sapere se continua
 
 
 async def _gmail_cerca(stato, voce, cerca: str, quante: int) -> str:
@@ -370,7 +368,7 @@ async def _leggi_allegati(scelti: list[dict], scarica) -> str:
             dati = None
         if not dati:
             return f"--- Allegato «{a['nome']}» ---\n(non sono riuscito a scaricarlo)"
-        return await asyncio.to_thread(_testo_allegato, dati, a.get("tipo", ""), a["nome"], quanti)
+        return await argini.in_corsia("documenti", _testo_allegato, dati, a.get("tipo", ""), a["nome"], quanti)
 
     pezzi = list(await asyncio.gather(*(uno(a) for a in letti)))
     pezzi += [f"--- Allegato «{a['nome']}» ---\n(pesa piu' di {MAX_PESO_ALLEGATO // 1_000_000} MB: da qui non lo leggo)"
@@ -406,7 +404,7 @@ async def _gmail_leggi(stato, voce, mid: str) -> str:
     h = {i["name"].lower(): i["value"] for i in (m.get("payload") or {}).get("headers") or []}
     testi, html, allegati, da_leggere = [], [], [], []
     _parti_gmail(m.get("payload") or {}, testi, html, allegati, da_leggere)
-    corpo = "\n".join(testi) or _testo_html("\n".join(html))
+    corpo = "\n".join(testi) or await asyncio.to_thread(_testo_html, "\n".join(html))
 
     async def scarica(a: dict) -> bytes | None:
         if a["dati"]:
@@ -699,7 +697,7 @@ async def _drive_leggi(stato, voce, fid: str) -> str:
     r = await _chiama(stato, voce, "GET", f"{_DRIVE}/files/{fid}", params={"alt": "media"})
     if r.status_code >= 400:
         _controlla(r, voce, "scaricare il file")
-    return testa + await asyncio.to_thread(_testo_file, r.content, tipo, nome)
+    return testa + await argini.in_corsia("documenti", _testo_file, r.content, tipo, nome)
 
 
 async def _onedrive_cerca(stato, voce, cerca: str) -> str:
@@ -728,7 +726,7 @@ async def _onedrive_leggi(stato, voce, fid: str) -> str:
     r = await _chiama(stato, voce, "GET", f"{_GRAPH}/drive/items/{fid}/content", follow_redirects=True)
     if r.status_code >= 400:
         _controlla(r, voce, "scaricare il file")
-    return testa + await asyncio.to_thread(_testo_file, r.content, tipo, nome)
+    return testa + await argini.in_corsia("documenti", _testo_file, r.content, tipo, nome)
 
 
 def _docx(titolo: str, testo: str) -> bytes:
@@ -1391,7 +1389,7 @@ async def note_leggi(stato, argomenti) -> str:
     r = await _chiama(stato, voce, "GET", f"{_GRAPH}/onenote/pages/{quote(pid, safe='')}/content")
     if r.status_code >= 400:
         _controlla(r, voce, "leggere la pagina")
-    return _taglia(_testo_html(r.text))
+    return _taglia(await asyncio.to_thread(_testo_html, r.text))
 
 
 async def note_crea(stato, argomenti, consenso) -> str:

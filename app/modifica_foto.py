@@ -10,9 +10,8 @@ import io
 import re
 
 import httpx
-from PIL import Image, ImageOps
 
-from . import config
+from . import argini, config
 
 MODELLO = "@cf/black-forest-labs/flux-2-klein-4b"
 LATO_MASSIMO = 1024
@@ -47,11 +46,11 @@ def vuole_modifica(testo) -> bool:
 def _prepara(dati: bytes) -> tuple[bytes, int, int]:
     """La foto a misura (lato massimo 1024, misure multiple di 16, come vuole il modello), in PNG."""
     try:
-        img = Image.open(io.BytesIO(dati))
-        img = ImageOps.exif_transpose(img).convert("RGB")
+        img = argini.apri_foto(dati, LATO_MASSIMO)
+    except argini.TroppoGrande as exc:
+        raise ErroreModifica(f"Questa foto {exc}") from exc
     except Exception as exc:  # noqa: BLE001
         raise ErroreModifica("Non riesco ad aprire questa immagine.") from exc
-    img.thumbnail((LATO_MASSIMO, LATO_MASSIMO))
     w, h = max(256, img.width // 16 * 16), max(256, img.height // 16 * 16)
     if (w, h) != img.size:
         img = img.resize((w, h))

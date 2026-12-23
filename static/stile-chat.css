@@ -383,6 +383,8 @@ a.link-interno {
   text-decoration-color: color-mix(in srgb, var(--accento) 40%, transparent);
 }
 .markdown a:hover { text-decoration-color: currentColor; }
+.markdown a.link-fonte { padding: 1px 7px 2px; border-radius: 99px; background: var(--bg-tenue); color: var(--muto); font-size: 0.78em; text-decoration: none; white-space: nowrap; vertical-align: 1px; }
+@media (hover: hover) { .markdown a.link-fonte:hover { background: var(--bg-sopra); color: var(--testo); } }
 .markdown code { font-family: var(--font-codice); font-size: 0.86em; padding: 1.5px 6px; border-radius: 6px; background: var(--bg-tenue); border: 1px solid var(--bordo); }
 .markdown :not(pre) > code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .markdown blockquote {

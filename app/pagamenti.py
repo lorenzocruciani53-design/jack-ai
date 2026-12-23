@@ -441,8 +441,9 @@ async def crea_pagamento(username: str, scelta, base: str = "") -> str:
     quanti = crediti.crediti_per_euro(euro)
     sito, lavoro, chat = _indirizzo(base), "", ""
     if scelta.get("lavoro"):  # dalla scheda di un lavoro: si torna nella sua chat, e il lavoro comincia da solo
-        from . import opere
-        o, stile = await asyncio.to_thread(opere.leggi, username, str(scelta["lavoro"])), str(scelta.get("stile") or "")
+        from . import a_fondo, opere
+        quale, stile = str(scelta["lavoro"]), str(scelta.get("stile") or "")
+        o = await asyncio.to_thread(lambda: opere.leggi(username, quale) or a_fondo.leggi(username, quale))
         if o and re.fullmatch(r"[a-z]{0,20}", stile):
             lavoro = f"&lavoro={o['id']}&stile={stile}"
             chat = f"c={quote(str(o.get('conv') or ''))}&"

@@ -86,7 +86,13 @@ def _brave(query: str, quanti: int, recenti: bool = False) -> list[dict]:
             for v in voci if v.get("url")]
 
 
+def _corta(query) -> str:
+    """Ai motori va una ricerca, mai una pagina intera di testo."""
+    return " ".join(str(query or "")[:2000].split())[:400]
+
+
 def web_search(query: str, max_results: int = 5) -> str:
+    query = _corta(query)
     timelimit = "w" if _PAROLE_RECENTI.search(query or "") else None
     # Con la chiave di Brave (servizio ufficiale, con licenza d'uso) si parte da li'; ddgs (che legge i motori senza
     # un accordo con loro) resta per quando Brave non risponde o la quota del mese e' finita.
@@ -151,6 +157,7 @@ def _motori_subito(query: str, max_results: int, limite: str | None) -> list[dic
 
 def risultati_subito(query: str, max_results: int = 10, recenti: bool = False) -> list[dict]:
     """Gli stessi campi di risultati_per_browser, in un paio di secondi. recenti: prima le pagine dell'ultima settimana."""
+    query = _corta(query)
     buoni: dict[str, dict] = {}
     for limite in ("w", None) if recenti else (None,):
         for r in _brave(query, max_results, recenti=bool(limite)) or _motori_subito(query, max_results, limite):
@@ -166,9 +173,16 @@ def risultati_subito(query: str, max_results: int = 10, recenti: bool = False) -
 _PUBBLICITA = re.compile(r"bing\.com/(aclick|aclk)|duckduckgo\.com/y\.js|googleadservices\.com|/aclk\?", re.I)
 
 
+def _titolo(testo: str) -> str:
+    """Il motore a volte attacca i titoli di piu' pagine dello stesso sito («…costi e incentiviCOP e EER…»): resta il primo."""
+    taglio = re.search(r"^.{20,}?(?:(?<![A-Za-zÀ-ÿ])[a-zà-ÿ]{4,}|\d{4}|[?!)])(?=[A-ZÀ-Ý])", testo) if len(testo) > 60 else None
+    return (taglio[0] if taglio else testo).strip()
+
+
 def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
     """Risultati grezzi (titolo, link, anteprima) per la pagina di ricerca del browser di
     Jack Code: qui niente filtri sui domini, l'utente sceglie da sé dove andare."""
+    query = _corta(query)
     buoni: dict[str, dict] = {}
     for r in _brave(query, max_results):  # prima il servizio ufficiale, se c'e' la chiave (vedi web_search)
         if not _PUBBLICITA.search(r["href"]):
@@ -181,7 +195,7 @@ def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
         for r in grezzi:
             url = r.get("href") or ""
             if url.startswith(("http://", "https://")) and not _PUBBLICITA.search(url):
-                buoni.setdefault(url, {"titolo": r.get("title") or url, "url": url, "testo": r.get("body") or ""})
+                buoni.setdefault(url, {"titolo": _titolo(r.get("title") or "") or url, "url": url, "testo": r.get("body") or ""})
         if len(buoni) >= min(4, max_results):
             break
     return list(buoni.values())[:max_results]

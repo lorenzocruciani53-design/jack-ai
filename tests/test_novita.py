@@ -8,7 +8,7 @@ sys.path.insert(0, str(RADICE))
 os.environ.setdefault("SECRET_KEY", "t")
 import time
 
-from fastapi.testclient import TestClient
+from dal_pc import cliente  # il Jack personale risponde solo al suo computer
 from app import main, preferenze, users
 
 ok = True
@@ -16,7 +16,7 @@ def chk(n, c, extra=""):
     global ok; print("OK  " if c else "FAIL", n, "" if c else extra); ok &= bool(c)
 
 users.registra("marta.novita", "m@prova.it", "segreta123", confermata=True)
-with TestClient(main.app) as c:
+with cliente(main.app) as c:
     chk("login", c.post("/login", data={"username": "marta.novita", "password": "segreta123"}).status_code == 200)
     prima = c.get("/api/novita").json()
     chk("account nuovo: niente giro lungo", prima == {"viste": [], "assente": True}, prima)

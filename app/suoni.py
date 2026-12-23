@@ -6,7 +6,6 @@ entra nella risposta di Jack come le trascrizioni: decide lui come usarla.
 Gratis (quota gratuita di Gemini) e solo quando serve: audio senza parole, oppure una domanda sui suoni."""
 from __future__ import annotations
 
-import asyncio
 import base64
 import logging
 import re
@@ -16,7 +15,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config
+from . import argini, config
 
 log = logging.getLogger(__name__)
 
@@ -61,18 +60,15 @@ def serve_ascoltare(domanda: str, trascrizione: str | None = None, secondi: floa
 
 def _in_mp3(sorgente: bytes | str, cartella: str) -> bytes:
     """Solo l'audio, mono, i primi SECONDI secondi: piccolo e in un formato che Gemini legge."""
-    from .attachments import _ffmpeg_exe
+    from .attachments import ffmpeg
 
     ingresso = sorgente
     if isinstance(sorgente, (bytes, bytearray)):
         ingresso = str(Path(cartella) / "ingresso")
         Path(ingresso).write_bytes(bytes(sorgente))
     uscita = str(Path(cartella) / "suono.mp3")
-    subprocess.run(
-        [_ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-i", ingresso, "-vn", "-ac", "1", "-ar", "22050",
-         "-t", str(SECONDI), "-b:a", "64k", "-y", uscita],
-        capture_output=True, timeout=60, check=True,
-    )
+    ffmpeg("-loglevel", "error", "-i", ingresso, "-vn", "-ac", "1", "-ar", "22050", "-t", str(SECONDI), "-b:a", "64k", "-y", uscita,
+           attesa=60).check_returncode()
     return Path(uscita).read_bytes()
 
 
@@ -95,8 +91,8 @@ async def descrivi(sorgente: bytes | str, domanda: str = "") -> str:
         return ""
     try:
         with tempfile.TemporaryDirectory() as cartella:
-            audio = await asyncio.to_thread(_in_mp3, sorgente, cartella)
-    except (subprocess.SubprocessError, OSError) as exc:
+            audio = await argini.in_corsia("filmati", _in_mp3, sorgente, cartella)
+    except (subprocess.SubprocessError, OSError, argini.TroppoGrande) as exc:
         log.info("Suoni: audio non convertito: %s", exc)
         return ""
     if not audio or len(audio) > PESO_MASSIMO:

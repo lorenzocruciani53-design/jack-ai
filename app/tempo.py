@@ -199,7 +199,7 @@ def _ore(testo: str) -> list[tuple[int, int, int]]:
 _NON_MINUTI = r"(?!\s*(?:giorn|settiman|or[ae]\b|mes[ei]\b|ann[oi]\b|volt|dos[ei]\b|pastigli|pillol|compress|euro|€|km))"
 _DURATA = re.compile(
     rf"(?i)(?P<mezz>\bmezz['’]?\s?or(?:a|etta)\b)|(?<![\w:.,])(?P<hh>\d{{1,2}})\s?h\s?(?P<mm>\d{{2}})\b|"
-    rf"(?<![\w:.,])(?P<h>{_N}|un['’])\s*(?:or[ae]|h)\b(?:\s*(?:e|,)?\s+(?P<resto>mezz[ao]\b|un quarto\b|tre quarti\b|{_N}{_NON_MINUTI}(?:\s*(?:minuti|min)\b)?))?|"
+    rf"(?<![\w:.,])(?P<h>{_N}|un['’])\s*(?:or[ae]|h)\b(?:(?:\s*+[e,])?\s++(?P<resto>mezz[ao]\b|un quarto\b|tre quarti\b|{_N}{_NON_MINUTI}(?:\s*(?:minuti|min)\b)?))?|"
     rf"(?<![\w:.,])(?P<m>{_N})\s*(?:minut[oi]|min)\b")
 _LUNGA = re.compile(rf"(?i)(?<![\w:.,/])(?P<n>{_N})\s*(?P<u>giorn[oi]|gg\b|settiman[ae]|mes[ei]\b|ann[oi]\b)")
 
@@ -419,7 +419,7 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
 # ------------------------------------------------------------------------------------------- lo strumento «calcola» con le date
 _MOMENTO = re.compile(
     r"(?i)\b(?:(?P<iso>\d{4}-\d{1,2}-\d{1,2})|(?P<g>\d{1,2})/(?P<m>\d{1,2})/(?P<a>\d{4})|(?P<parola>oggi|adesso|domani|ieri|dopodomani|today|now|tomorrow))(?:\b|(?=T\d))"
-    r"(?:(?:\s*T|\s*,?\s*(?:alle\s+|ore\s+|at\s+)?)(?P<h>\d{1,2})[:.](?P<mm>\d{2})(?::\d{2})?\b)?(?:Z|\+00:00)?|\b(?P<h2>[01]?\d|2[0-4]):(?P<mm2>[0-5]\d)\b")
+    r"(?:\s*+(?:T|,?\s*+(?:alle\s++|ore\s++|at\s++)?)(?P<h>\d{1,2})[:.](?P<mm>\d{2})(?::\d{2})?\b)?(?:Z|\+00:00)?|\b(?P<h2>[01]?\d|2[0-4]):(?P<mm2>[0-5]\d)\b")
 _UNITA_TEMPO = {"minut": 1, "min": 1, "m": 1, "or": 60, "h": 60, "hour": 60, "giorn": 1440, "gg": 1440, "g": 1440, "d": 1440, "day": 1440, "settiman": 10080, "sett": 10080,
                 "week": 10080, "w": 10080}
 _TERMINE = re.compile(r"(?i)^(?P<n>[\d.,()*/x×\s+-]*?)\s*\*?\s*(?P<u>minut[oi]?|minutes?|min|m|or[ae]|h|hours?|giorn[oi]|gg|g|d|days?|settiman[ae]|sett|weeks?|w|mes[ei]|months?|ann[oi]|"
@@ -499,7 +499,7 @@ def calcola(espressione: str, adesso: datetime | None = None) -> str | None:
                 else:
                     raise ValueError(pezzo)
                 continue
-            m = _TERMINE.match(pezzo)
+            m = _TERMINE.match(" ".join(pezzo.split()))
             if not m or not base:
                 raise ValueError(pezzo)
             n, u = segno * _prodotto(m["n"]) * _prodotto(m["n2"] or "1"), m["u"].lower()

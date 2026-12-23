@@ -161,7 +161,7 @@ def _buona(s: str) -> bool:
         return False  # camelCase, COSTANTI, «SHA-256» («WhatsApp, i tuoi file…» invece e' una frase)
     if re.match(r"^[\w.-]+\.(?:exe|apk|zip|pdf|docx|xlsx|pptx)$", s):
         return False  # il nome di un file
-    if re.search(r"\b(px|rem|em|rgba?|var\(--)\b", s) and ":" in s:
+    if re.search(r"\b(px|rem|em|rgba?|var\(--)\b", s) and ":" in s or "sans-serif" in s:
         return False  # stile
     return True
 

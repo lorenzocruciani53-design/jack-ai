@@ -19,7 +19,6 @@ from __future__ import annotations
 import re
 
 _TRA_VIRGOLETTE = re.compile(r"«[^«»\n]{1,1500}»|“[^“”\n]{1,1500}”|(?<![\w\"])\"[^\"\n]{1,1500}\"(?!\w)")
-_APERTA_E_BASTA = re.compile(r"[«“][^»”\n]{1,1500}$", re.MULTILINE)  # tagliata: «la nonna ha fatto le l
 # «Mamma ha scritto: ...», «Nico dice: ...», «il messaggio di Babbo e': ...»: quello che segue, fino a fine riga. Solo in
 # terza persona: «ho scritto a Marco: ...» e' Jack che racconta cosa ha fatto.
 _HA_DETTO = re.compile(
@@ -28,7 +27,8 @@ _HA_DETTO = re.compile(
     r"\b(?:dice|scrive|risponde|chiede)\b[^:\n]{0,50}:(?=\s|\*|$)|"
     r"\b(?:messaggio|messaggi|risposta)\s+(?:di|da|del|della)\s+[^:\n]{1,50}:(?=\s|\*|$)")
 # «- **Nico** (20:30): ...», «1. Luca, 20:00: ...»: una riga di conversazione riportata.
-_CHI_E_ORA = re.compile(r"(?m)^\W*(?:\d+[.)]\s*)?[*_]*[A-ZÀ-Ý][\w .'’&-]{0,40}?[*_]*\s*[,(–—-]*\s*[*_]*\(?[^()\n:]{0,20}?"
+# I «+» in piu' (\W*+) non tornano indietro: su una riga di migliaia di asterischi, tornando, passavano minuti.
+_CHI_E_ORA = re.compile(r"(?m)^\W*+(?:\d+[.)]\s*+)?[*_]*+[A-ZÀ-Ý][\w .'’&-]{0,40}?[*_]*+\s*+[,(–—-]*+\s*+[*_]*+\(?[^()\n:]{0,20}?"
                         r"\d{1,2}[:.]\d{2}[^:\n]{0,12}:(?=\s|\*)")
 
 
@@ -36,9 +36,8 @@ _CHI_E_ORA = re.compile(r"(?m)^\W*(?:\d+[.)]\s*)?[*_]*[A-ZÀ-Ý][\w .'’&-]{0,4
 _POI_VIRGOLETTE = re.compile(r"(?i)[\s*_]*(?:(?:l['’])?oggetto[\s*_:]+(?:è\s+)?)?[«“\"]")
 
 
-def _spazi(m: re.Match) -> str:
+def _spazi(t: str) -> str:
     """Restano le virgolette e il punto finale: si vede ancora dove comincia e finisce la citazione."""
-    t = m.group(0)
     chiusa = t[-1] in "»”\"" and len(t) > 2
     dentro = t[1:-1] if chiusa else t[1:]
     punto = dentro[-1] if dentro and dentro[-1] in ".!?…" else ""
@@ -49,12 +48,15 @@ def senza_citazioni(testo: str) -> str:
     """Il testo con le parole riferite di altri al posto di spazi (stessa lunghezza, stessi a capo)."""
     if not isinstance(testo, str) or not testo:
         return ""
-    testo = _TRA_VIRGOLETTE.sub(_spazi, testo)
-    testo = _APERTA_E_BASTA.sub(_spazi, testo)
-    righe = testo.split("\n")
+    righe = _TRA_VIRGOLETTE.sub(lambda m: _spazi(m.group()), testo).split("\n")
     prima = ""        # l'ultima riga con qualcosa dentro
     citando = False   # dentro un blocco «> ...» che riporta un messaggio
     for i, riga in enumerate(righe):
+        # Aperta e mai chiusa, una risposta tagliata («la nonna ha fatto le l): dalla prima dopo l'ultima chiusa.
+        if "«" in riga or "“" in riga:
+            dopo = max(riga.rfind("»") + 1, riga.rfind("”") + 1, len(riga) - 1501)
+            if (aperta := min((p for p in (riga.find("«", dopo), riga.find("“", dopo)) if p >= 0), default=len(riga))) < len(riga) - 1:
+                righe[i] = riga = riga[:aperta] + _spazi(riga[aperta:])
         if riga.lstrip().startswith(">"):
             # Un blocco citato vale come parole d'altri solo se la riga sopra lo presenta («Mamma ha scritto:»).
             citando = citando or prima.rstrip(" *_").endswith(":")

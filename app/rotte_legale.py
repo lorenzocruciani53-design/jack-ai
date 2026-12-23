@@ -83,7 +83,7 @@ def _sostituzioni_vendita() -> dict[str, str]:
     e, l = credito.euro, credito.LISTINO
     pacchi = [e(p["paga"]) + (f" (ricevi {e(p['da'])})" if p["da"] > p["paga"] else "") for p in credito.pacchetti()]
     testo = f"ricariche da {', '.join(pacchi[:-1])} o {pacchi[-1]}, IVA inclusa."
-    listino = (f"una pagina web (volantino, invito, menu) {e(l['pagina'])}, un sito completo {e(l['sito'])}, un'app o un gioco {e(l['app'])}, "
+    listino = (f"una domanda difficile, a cui Jack risponde di nuovo ragionandoci a fondo, {e(l['domanda'])}, una ricerca approfondita su molte fonti {e(l['ricerca'])}, una pagina web (volantino, invito, menu) {e(l['pagina'])}, un sito completo {e(l['sito'])}, un'app o un gioco {e(l['app'])}, "
                f"ogni modifica dopo la prima {e(l['modifica'])}")
     sola = crediti.ricarica({})
     v = pagamenti.venditore()

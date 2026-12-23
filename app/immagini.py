@@ -6,22 +6,13 @@ from __future__ import annotations
 import io
 import math
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont
+
+from . import argini
 
 LATO_MASSIMO = 1600
 MAX_IMMAGINI = 5  # quante ne vanno al modello in una richiesta
 CELLA = 560
-
-
-def _apri(dati: bytes) -> Image.Image:
-    img = Image.open(io.BytesIO(dati))
-    img.draft("RGB", (LATO_MASSIMO, LATO_MASSIMO))  # i JPEG si aprono gia' ridotti: poca memoria
-    img = ImageOps.exif_transpose(img)  # le foto del telefono restano dritte
-    if img.mode != "RGB":
-        piena = img.convert("RGBA")
-        img = Image.new("RGB", piena.size, "white")
-        img.paste(piena, mask=piena.getchannel("A"))
-    return img
 
 
 def _jpeg(img: Image.Image) -> bytes:
@@ -31,16 +22,16 @@ def _jpeg(img: Image.Image) -> bytes:
 
 
 def riduci(dati: bytes, tipo: str) -> tuple[bytes, str]:
-    """La foto a misura di schermo. Se e' gia' piccola, animata o illeggibile resta com'e'."""
+    """La foto a misura di schermo. Se e' gia' piccola, animata o illeggibile resta com'e'. argini.TroppoGrande se aprirla
+    riempirebbe la memoria del server."""
     if tipo == "image/gif":
         return dati, tipo
     try:
-        with Image.open(io.BytesIO(dati)) as prova:
-            if len(dati) <= 500_000 and max(prova.size) <= LATO_MASSIMO:
-                return dati, tipo
-        img = _apri(dati)
-        img.thumbnail((LATO_MASSIMO, LATO_MASSIMO))
-        return _jpeg(img), "image/jpeg"
+        if len(dati) <= 500_000 and max(argini.misure_foto(dati)) <= LATO_MASSIMO:
+            return dati, tipo
+        return _jpeg(argini.apri_foto(dati, LATO_MASSIMO)), "image/jpeg"
+    except argini.TroppoGrande:
+        raise
     except Exception:  # noqa: BLE001
         return dati, tipo
 
@@ -61,8 +52,7 @@ def fogli(foto: list[tuple[bytes, str]]) -> list[tuple[bytes, str]]:
         for i, (dati, _) in enumerate(gruppo):
             x, y = (i % colonne) * CELLA, (i // colonne) * CELLA
             try:
-                img = _apri(dati)
-                img.thumbnail((CELLA - 8, CELLA - 8))
+                img = argini.apri_foto(dati, CELLA - 8)
                 foglio.paste(img, (x + (CELLA - img.width) // 2, y + (CELLA - img.height) // 2))
             except Exception:  # noqa: BLE001
                 pass

@@ -418,6 +418,8 @@ def chi_scrive() -> dict | None:
 async def inizia(username: str) -> None:
     """All'inizio di una risposta: chi e', che piano ha, se Claude puo' lavorare per lui (una lettura sola,
     fuori dal ciclo principale, cosi' le altre chat non aspettano)."""
+    if (_UTENTE.get() or {}).get("prezzo"):
+        return  # un lavoro col suo prezzo (a_carico_del_prezzo): il conto resta quello
     tipo = TIPO.get()  # letto qui: il thread ha una copia del contesto, ma conviene essere espliciti
     chi = await asyncio.to_thread(_chi, username)
     if chi:
@@ -426,9 +428,12 @@ async def inizia(username: str) -> None:
     _UTENTE.set(chi)
 
 
-def a_carico_del_prezzo(username: str) -> None:
-    """Un lavoro col suo prezzo (opere.py): lo fa il cervello migliore senza togliere niente dal piano, la spesa e' nel prezzo."""
-    _UTENTE.set({"username": username, "interno": True, "claude": True, "tipo": "lavoro"})
+def a_carico_del_prezzo(username: str, tetto: float) -> dict:
+    """Un lavoro col suo prezzo (opere.py, a_fondo.py): lo fa il cervello migliore senza togliere niente dal piano, la spesa e' nel
+    prezzo. tetto: i dollari che puo' costare; oltre, lo finiscono i modelli gratuiti. Ritorna il conto, con quanto e' «costato»."""
+    chi = {"username": username, "interno": True, "claude": True, "tipo": "lavoro", "prezzo": True, "tetto": tetto, "costato": 0.0}
+    _UTENTE.set(chi)
+    return chi
 
 
 # Crediti stimati delle chiamate a Claude ancora in corso, per persona. Gli aiutanti di un lavoro (fino a 4 insieme)
@@ -502,6 +507,10 @@ async def addebita_dollari(costo: float, veloce: bool = False) -> None:
     """Dopo una risposta di Claude: toglie i crediti che e' costata a chi sta usando Jack. Col modello veloce il
     credito gia' pagato per il messaggio ne copre la prima parte: un messaggio normale resta 1 credito (o 2)."""
     chi = _UTENTE.get()
+    if chi and chi.get("prezzo"):
+        chi["costato"] += max(0.0, costo)
+        chi["claude"] = chi["claude"] and chi["costato"] < chi["tetto"]
+        return
     if not chi or chi.get("interno") or chi.get("senza_limiti") or costo <= 0:
         return
     quanti = max(1, math.ceil(costo * CREDITI_PER_DOLLARO))

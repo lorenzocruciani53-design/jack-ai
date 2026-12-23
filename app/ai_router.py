@@ -5,6 +5,7 @@ web (tramite function calling: è il modello stesso a decidere di cercare).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import functools
 import json
@@ -21,7 +22,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import argini, codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
@@ -33,6 +34,7 @@ _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fa
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
+from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
@@ -355,10 +357,7 @@ def _foto_da_disegnare(stato: dict, quale=None) -> str:
         indice = len(urls) - 1
     url = urls[max(0, min(indice, len(urls) - 1))]
     try:
-        from PIL import Image
-        img = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[-1])))
-        img = img.convert("RGB")
-        img.thumbnail((1600, 1600))
+        img = argini.apri_foto(base64.b64decode(url.split(",", 1)[-1]), 1600)
         buf = io.BytesIO()
         img.save(buf, "JPEG", quality=94, subsampling=0)  # il disegno copia i pixel: anche le macchie della compressione
         return base64.b64encode(buf.getvalue()).decode()
@@ -386,7 +385,7 @@ async def _opera_da_dipingere(stato: dict, argomenti: dict) -> str:
     prima = _FOTO_CHAT.get(chiave)
     gia = prima[1] if prima and time.time() - prima[0] <= DURATA_FOTO_CHAT else []
     _ricorda_foto(username, chiave[1], (gia + [f"data:{tipo};base64,{base64.b64encode(dati).decode()}"])[-8:])
-    return _foto_da_disegnare(stato) or "Non sono riuscito a preparare l'opera per Paint."
+    return await argini.in_corsia("foto", _foto_da_disegnare, stato) or "Non sono riuscito a preparare l'opera per Paint."
 
 
 _NOVITA_DIVISE: list[tuple[str, set[str], set[str], bool, bool]] | None = None
@@ -515,7 +514,7 @@ def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = Fal
     app, impostazioni...) tiravano dentro paragrafi che nessuno aveva chiesto.
     in_code: in Jack Code vanno sempre anche i paragrafi sui PC e su Jack Code (le regole per usarli); prima
     andavano tutte le novita', a ogni giro di strumenti."""
-    testi = [messaggio if isinstance(messaggio, str) else ""]
+    testi = [argini.estremi(messaggio) if isinstance(messaggio, str) else ""]
     for m in reversed(history or []):
         if m.get("role") == "user":
             if isinstance(m.get("content"), str):
@@ -1571,7 +1570,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)))
     messages = _con_la_forma(messages)
     try:
-        return await _chiama_con_riserve_subito(messages, model, tools)
+        return _asciutta(await _chiama_con_riserve_subito(messages, model, tools))
     except TempoScaduto:
         raise
     except AIRouterError:
@@ -1581,7 +1580,15 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         _HA_ATTESO.set(True)
         _evento("stato", "Tante persone stanno usando Jack in questo momento: aspetto un posto libero…")
         await asyncio.sleep(attesa)
-        return await _chiama_con_riserve_subito(messages, model, tools)
+        return _asciutta(await _chiama_con_riserve_subito(messages, model, tools))
+
+
+def _asciutta(data: dict) -> dict:
+    """La risposta dell'AI senza le file interminabili di righe vuote, come il messaggio dell'utente (argini.sfoltisci)."""
+    with contextlib.suppress(KeyError, IndexError, TypeError, AttributeError):
+        messaggio = data["choices"][0]["message"]
+        messaggio["content"] = argini.sfoltisci(messaggio.get("content"))
+    return data
 
 
 # Dopo uno strumento continua la stessa AI: le si da' un po' piu' di tempo prima di passare a un'altra, ma non 75 secondi.
@@ -2424,6 +2431,9 @@ async def chat_completion(
     _ATTENDI_SEGNALE.set(False)
     _SCELTA.set(None)
     _FORMA.set(None)
+    # Migliaia di righe vuote tenevano i controlli qui sotto occupati per secondi, e intanto Jack non rispondeva a nessuno.
+    user_message, domanda = argini.sfoltisci(user_message), argini.sfoltisci(domanda)
+    history = [m if (c := argini.sfoltisci(m.get("content"))) is m.get("content") else {**m, "content": c} for m in history]
     # Cosa ha fatto davvero Jack nelle risposte di prima (salvato con ogni risposta): serve a lui, non va ai modelli
     # come campo del messaggio.
     contestato = bool(_CONTESTA.search(domanda if domanda is not None else user_message or ""))
@@ -2457,6 +2467,7 @@ async def chat_completion(
         pronta = await _un_lavoro(chiesto, history, username, conv_id_corrente, prefs)
         if pronta:
             return pronta
+    gia_proposta = risposta_a_fondo.da_poco(history)
     history = [{**m, "content": opere.per_il_modello(m["content"])} if isinstance(m.get("content"), str) and "```opera" in m["content"] else m for m in history]
     # Orari, prezzi, scadenze…: si comincia a cercare da qui, intanto che si prepara il resto (vedi _metti_la_ricerca).
     puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato)
@@ -2718,6 +2729,12 @@ async def chat_completion(
         _SCELTA.set(_Scelta(campo, a_fondo=a_fondo, modello=model,
                             pensiero_minimo=_PENSIERO.get() if profonda or _IN_LAVORO.get() else "spento",
                             evita=_DA_RIFARE.get()))
+    # Una domanda che merita di piu': a chi la pagherebbe, sotto la risposta Jack propone di farla a fondo. Si guarda intanto che risponde.
+    proponi = None
+    if (normale and in_chat and username and conv_id_corrente and not (conv_protetta or riservata or gia_proposta or contestato)
+            and domanda is None and not image_data_url and not video_frames
+            and (quale := risposta_a_fondo.quale(chiesto, campo, valutazione.difficolta))):
+        proponi = {"tipo": quale, "chiesto": chiesto, "paga": asyncio.create_task(asyncio.to_thread(risposta_a_fondo.la_pagherebbe, username))}
     # Il segnale «[CI PENSO]» (il modello stesso dice che la domanda e' insidiosa e si ricomincia col pensiero
     # acceso, vedi _prepara_ripensamento) e' SPENTO: _ATTENDI_SEGNALE resta falso (messo in cima) e l'istruzione
     # ragionamento.ISTRUZIONE_SEGNALE non si aggiunge. Il resto del meccanismo c'e' ancora, per riprovarlo col banco.
@@ -2789,7 +2806,7 @@ async def chat_completion(
                                     formato.coi_numeri(chiesto), formato.da_correggere(chiesto)):
             _FORMA.set((messages[-1]["content"], stampo))
     stato = {
-        "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale,
+        "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale, "a_fondo": proponi,
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
@@ -3004,6 +3021,24 @@ async def _testo_senza_diretta(messages: list[dict]) -> str:
         return provider_ai.testo_risposta(await _chiama_muta(messages, MODELLO_FORTE, None))
     finally:
         _EVENTI.reset(segno)
+
+
+async def testo_in_gara(messages: list[dict], campo: str, evita: tuple[str, ...] = ()) -> tuple[str, str]:
+    """Un testo che serve a Jack e non va in chat (le bozze e i lavori di opere.py): le AI della scaletta di `campo` in gara, come per
+    una risposta, e lo scrive chi comincia prima. Mai il modello a pagamento. evita: i cervelli che ci hanno gia' provato, vanno in
+    fondo. Ritorna (testo, cervello che l'ha scritto)."""
+    risposto: list = []
+    segni = [(v, v.set(x)) for v, x in ((_EVENTI, lambda tipo, dato="": None), (_SCELTA, _Scelta(campo, evita=evita)),
+                                        (_SOLO_VELOCE, False), (_DI_SERVIZIO, False), (_RISPOSTO_DA, risposto), (_PENSIERO, "spento"))]
+    try:
+        risposta = await _prima_fila(messages, MODELLO_GENERICO, None)
+        testo = provider_ai.testo_risposta(risposta) if risposta else ""
+        if testo.strip():
+            return testo, scelta_ai.cervello_di(risposto[-1][1]) if risposto else ""
+    finally:
+        for v, segno in reversed(segni):
+            v.reset(segno)
+    return provider_ai.testo_risposta(await _chiama_muta(messages, MODELLO_FORTE, None)), ""  # la catena di sempre, una alla volta
 
 
 async def _soluzione_indipendente(domanda: str) -> str:
@@ -4552,7 +4587,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     # Il campo dove scrivere e' detto in questa chiamata: col numero, o in una fila di gesti anche col solo nome.
     nel_campo = bool(argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome"))
     if nome == "pc_disegna_foto":
-        foto = _foto_da_disegnare(stato, argomenti.get("foto"))
+        foto = await argini.in_corsia("foto", _foto_da_disegnare, stato, argomenti.get("foto"))
         if not foto:
             return ("Non ho nessuna foto da ricopiare in questa chat: chiedi all'utente di mandarla (allegata al "
                     "messaggio) e poi richiama pc_disegna_foto.")
@@ -5676,7 +5711,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
             allegati_pronti += f"\n\n![media]({percorso})"
     content = opere.RE_BLOCCO.sub("", content).rstrip() if stato.get("in_fondo") else content  # se l'AI ha provato a scriverla da se'
     allegati_pronti += "".join(f"\n\n{b}" for b in stato.get("in_fondo") or [])
-    content = passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti))
+    content = risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti)))
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),
             **({"riservato": True} if stato.get("riservato") else {})}

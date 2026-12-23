@@ -57,6 +57,7 @@
       a.rel = "noopener noreferrer";
     }
     a.textContent = testo;
+    if (/^[\w-]+(?:\.[\w-]+)+$/.test(testo) && url.includes(`://${testo}`) | url.includes(`://www.${testo}`)) a.classList.add("link-fonte");
     if (url.startsWith("/media/")) a.download = testo.replace(/[^\p{L}\p{N} ]/gu, "").trim() || "file"; // un file si salva
     return a;
   }

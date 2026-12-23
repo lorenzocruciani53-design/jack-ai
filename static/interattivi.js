@@ -103,11 +103,12 @@
   function creaOpera(testo) {
     let dati = {};
     try { dati = JSON.parse(testo) || {}; } catch { return null; }
-    if (!dati.id) return null;
+    if (!dati.id || (dati.tipo && !nelleChat())) return null; // «Vuoi che ci ragioni a fondo?»: solo a chi sta chattando
     const box = el("div", "opera"), nome = el("p", "opera-nome");
+    if (dati.tipo) box.dataset.tipo = String(dati.tipo);
     nome.textContent = box.dataset.nome = String(dati.nome || "");
     box.dataset.opera = String(dati.id);
-    box.append(nome);
+    if (!dati.tipo) box.append(nome);
     window.JackOpera?.monta(box);
     return box;
   }
@@ -281,6 +282,7 @@
       const detto = (dopo?.dataset.testo ?? "").trim().toLowerCase();
       for (const b of box.querySelectorAll(".jk-opzione")) if (detto && b.dataset.valore.toLowerCase() === detto) b.classList.add("scelto");
     }
+    for (const box of chat.querySelectorAll(".opera.invito")) if (box.closest(".riga") !== ultima) box.remove(); // la chat e' andata avanti
     const conScelta = ultima?.querySelector(".jk-scelta:not(.chiusa)");
     const elenco = ultima?.classList.contains("jack") && !conScelta ? ultima._proposte || [] : [];
     const gia = ultima?.querySelector(".jk-proposte");

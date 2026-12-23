@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import team, team_catalogo, team_chat, team_fatture, team_pagamenti, team_resoconto, team_schede, team_tavoli
+from . import argini, team, team_catalogo, team_chat, team_fatture, team_pagamenti, team_resoconto, team_schede, team_tavoli
 from .web_comune import _corpo_json, _pagina, _require_user
 
 router = APIRouter()
@@ -142,7 +142,7 @@ async def api_logo(request: Request):
     if dati is None:
         return JSONResponse({"error": "Immagine troppo grande (massimo 8 MB)."}, status_code=400)
     try:
-        await asyncio.to_thread(team.metti_logo, user, dati)
+        await argini.in_corsia("foto", team.metti_logo, user, dati)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return {"ok": True}
@@ -247,8 +247,8 @@ async def api_importa(request: Request, modulo: str, scheda: str, nome: str = ""
         return JSONResponse({"error": "File troppo grande (massimo 20 MB)."}, status_code=400)
     try:
         if not abbinamento:
-            return await asyncio.to_thread(team_schede.anteprima_import, user, modulo, scheda, dati, nome)
-        return await asyncio.to_thread(team_schede.importa, user, modulo, scheda, dati, json.loads(abbinamento), nome)
+            return await argini.in_corsia("documenti", team_schede.anteprima_import, user, modulo, scheda, dati, nome)
+        return await argini.in_corsia("documenti", team_schede.importa, user, modulo, scheda, dati, json.loads(abbinamento), nome)
     except ValueError as exc:
         return _errore(exc)
 
@@ -276,7 +276,7 @@ async def api_file(request: Request, tipo: str = "foto"):
     if dati is None:
         return JSONResponse({"error": "File troppo grande (massimo 15 MB)."}, status_code=400)
     try:
-        return {"id": await asyncio.to_thread(team_schede.salva_file, user, dati, tipo)}
+        return {"id": await argini.in_corsia("foto", team_schede.salva_file, user, dati, tipo)}
     except ValueError as exc:
         return _errore(exc)
 
@@ -387,7 +387,7 @@ async def api_storico(request: Request, nome: str = ""):
     if dati is None:
         return JSONResponse({"error": "File troppo grande (massimo 50 MB)."}, status_code=400)
     try:
-        return await asyncio.to_thread(team_fatture.importa_storico, user, dati, nome)
+        return await argini.in_corsia("documenti", team_fatture.importa_storico, user, dati, nome)
     except ValueError as exc:
         return _errore(exc)
 

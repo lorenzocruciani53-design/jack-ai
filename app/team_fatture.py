@@ -35,11 +35,12 @@ import secrets
 import unicodedata
 import uuid
 import zipfile
+import zlib
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from xml.etree import ElementTree as ET
 
-from . import media, team, team_schede
+from . import argini, media, team, team_schede, ufficio
 
 MODULO, ARCHIVIO = "fatture", "documenti"
 TIPI = {"preventivo": "Preventivo", "fattura": "Fattura", "nota": "Nota di credito"}
@@ -218,9 +219,12 @@ NOMI_STATI = {"bozza": "Bozza", "mandato": "Mandato", "accettato": "Accettato", 
 _CAMPI_CLIENTE = ("id", "nome", "piva", "cf", "indirizzo", "cap", "comune", "provincia", "nazione", "sdi", "pec", "email", "telefono")
 
 
+_VIA_CAP_COMUNE = re.compile(r"^(.*?)[,\s]+(\d{5})\s+([^,(]+?)\s*(?:\(?([A-Za-z]{2})\)?)?\s*$")
+
+
 def _dividi_indirizzo(indirizzo: str) -> dict:
     """«Via Roma 1, 00100 Roma (RM)» -> via, CAP, comune, provincia (se si riconoscono)."""
-    m = re.search(r"^(.*?)[,\s]+(\d{5})\s+([^,(]+?)\s*(?:\(?([A-Za-z]{2})\)?)?\s*$", indirizzo or "")
+    m = _VIA_CAP_COMUNE.search(" ".join((indirizzo or "")[:400].split()))
     if not m:
         return {"indirizzo": indirizzo or ""}
     return {"indirizzo": m.group(1).strip(" ,"), "cap": m.group(2), "comune": m.group(3).strip(),
@@ -1543,6 +1547,35 @@ def _con_lo_sconto(q: float, prezzo: float, totale_riga: str) -> tuple[float, fl
     return 1.0, totale, 0.0
 
 
+XML_FATTURA = 5 * 1024 * 1024   # byte: quanto una fattura puo' pesare per lo SDI, coi suoi allegati
+XML_APERTE = 150 * 1024 * 1024  # di tutte quelle di uno ZIP, una volta aperte
+XML_PEZZI = 200_000             # tag, o attributi, di una fattura: con cosi' tanti non lo e'
+
+
+def _fatture_nel_file(dati: bytes):
+    """Gli XML di un file (uno, o uno ZIP che ne contiene tanti), uno alla volta: tutti insieme riempirebbero la memoria."""
+    if dati[:2] != b"PK":
+        if len(dati) > 2 * XML_FATTURA:
+            raise ValueError("Questa fattura è troppo grande: se sono tante, mettile in uno ZIP.")
+        yield dati
+        return
+    try:
+        with ufficio.apri_archivio(dati) as z:
+            scelti = [i for i in z.infolist()[:5000] if i.file_size < XML_FATTURA and re.search(r"\.(xml|p7m)$", i.filename, re.I)
+                      and i.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)]
+            if sum(i.file_size for i in scelti) > XML_APERTE:
+                raise ValueError("Lo ZIP è troppo grande: dividilo in più parti.")
+            for info in scelti:
+                with z.open(info) as f:
+                    contenuto = f.read(XML_FATTURA + 1)  # mai oltre quello che dichiara
+                if len(contenuto) <= XML_FATTURA:
+                    yield contenuto
+    except argini.TroppoGrande as exc:
+        raise ValueError(f"Lo ZIP {exc}") from exc
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as exc:  # rovinato, o con la password
+        raise ValueError("Lo ZIP è rovinato, o ha una password.") from exc
+
+
 def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
     """Dalle fatture XML vecchie: i clienti (nuovi) nella scheda Clienti e le fatture emesse nell'archivio, segnate
     come «Archivio». Le fatture ricevute (dai fornitori) si contano e basta."""
@@ -1551,24 +1584,6 @@ def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
     piva = t["azienda"].get("piva", "")
     if not piva:
         raise ValueError("Prima metti la vostra partita IVA in Impostazioni › Dati dell'azienda.")
-    file_xml: list[bytes] = []
-    if dati[:2] == b"PK":
-        try:
-            with zipfile.ZipFile(io.BytesIO(dati)) as z:
-                spazio = 150 * 1024 * 1024  # in tutto, una volta aperti: uno ZIP pieno di zeri non riempie la memoria
-                for info in z.infolist()[:5000]:
-                    if info.file_size < 5 * 1024 * 1024 and re.search(r"\.(xml|p7m)$", info.filename, re.I):
-                        spazio -= info.file_size
-                        if spazio < 0:
-                            raise ValueError("Lo ZIP è troppo grande: dividilo in più parti.")
-                        with z.open(info) as f:
-                            contenuto = f.read(5 * 1024 * 1024 + 1)  # mai oltre quello che dichiara
-                        if len(contenuto) <= 5 * 1024 * 1024:
-                            file_xml.append(contenuto)
-        except zipfile.BadZipFile as exc:
-            raise ValueError("Lo ZIP è rovinato.") from exc
-    else:
-        file_xml.append(dati)
     esito = {"fatture": 0, "clienti_nuovi": 0, "ricevute": 0, "illeggibili": 0, "gia_presenti": 0}
     clienti = team_schede._leggi(t["id"], "clienti", "clienti")["righe"]
     conosciuti = {(r["valori"].get("piva") or r["valori"].get("cf") or r["valori"].get("nome", "")).upper() for r in clienti}
@@ -1588,8 +1603,10 @@ def importa_storico(username: str, dati: bytes, nome: str = "") -> dict:
         liv_clienti = team_schede._permesso(username, "clienti")[1]
     except ValueError:  # chi importa non ha il modulo Clienti: entrano solo le fatture
         liv_clienti = ""
-    for grezzo in file_xml:
+    for grezzo in _fatture_nel_file(dati):
         corpo = _xml_da_byte(grezzo)
+        if corpo and max(corpo.count(b"<"), corpo.count(b"=")) > XML_PEZZI:
+            corpo = None
         try:
             radice = _senza_ns(ET.fromstring(corpo)) if corpo else None
         except ET.ParseError:

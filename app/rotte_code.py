@@ -16,9 +16,9 @@ from pathlib import Path
 from urllib.parse import quote
 from starlette.concurrency import run_in_threadpool
 
-from . import agente_pc, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, storage
+from . import agente_pc, argini, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, storage
 from .rotte_conversazioni import _ERRORE_PIN, _e_codice, _nome_leggibile, _segna_codice
-from .web_comune import _corpo_json, _require_user
+from .web_comune import _corpo_json, _indirizzo_client, _require_user
 
 router = APIRouter()
 
@@ -680,7 +680,10 @@ async def _manda_codice_accesso(agente) -> None:
         await agente.manda({"tipo": "codice_accesso", "codice": codice})
 
 
-async def _filo_accesso(ws: WebSocket, ciao: dict) -> None:
+_TROPPI_FILI = "Hai già troppi computer collegati insieme a Jack: chiudilo su uno e riprova."
+
+
+async def _filo_accesso(ws: WebSocket, ciao: dict, filo: argini.Filo) -> None:
     """Il filo col servizio dell'accesso da lontano: puo' solo rispondere (com'e' la schermata, PIN scritto)."""
     pc_id = str(ciao.get("pc_id") or "")
     if not _PC_ID.fullmatch(pc_id):
@@ -698,12 +701,15 @@ async def _filo_accesso(ws: WebSocket, ciao: dict) -> None:
     if not piani.ammette(utente, "jack_code"):
         await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": piani.messaggio_blocco("jack_code")}))
         return
+    if not filo.conosciuto(utente, largo=False):  # risponde solo con poche righe
+        await ws.send_text(json.dumps({"ok": False, "errore": _TROPPI_FILI}))
+        return
     agente = collegamento_pc.registra_accesso(utente, pc_id, ws, str(ciao.get("versione") or "")[:20])
     try:
         await ws.send_text(json.dumps({"ok": True}))
         while True:
             try:
-                dati = json.loads(await ws.receive_text())
+                dati = filo.leggi(await ws.receive_text())
             except ValueError:
                 continue
             if isinstance(dati, dict) and dati.get("tipo") == "esito":
@@ -715,14 +721,18 @@ async def _filo_accesso(ws: WebSocket, ciao: dict) -> None:
 @router.websocket("/ws/pc")
 async def ws_pc(ws: WebSocket):
     """Il filo con un PC: il primo messaggio porta il codice, poi arrivano gli esiti."""
-    await ws.accept()
+    filo = argini.Filo(ws.scope.get("jack_filo"), _indirizzo_client(ws))
+    if not filo.entra():
+        await ws.close()
+        return
     agente = None
     try:
-        ciao = json.loads(await asyncio.wait_for(ws.receive_text(), 30))
+        await ws.accept()
+        ciao = filo.leggi(await asyncio.wait_for(ws.receive_text(), 30))
         if not isinstance(ciao, dict):
             ciao = {}
         if ciao.get("ruolo") == "accesso":  # il servizio dell'accesso da lontano (app/pc_accesso.py)
-            await _filo_accesso(ws, ciao)
+            await _filo_accesso(ws, ciao, filo)
             return
         codice_pc = str(ciao.get("codice") or "")
         pc_id = str(ciao.get("pc_id") or "")
@@ -743,6 +753,9 @@ async def ws_pc(ws: WebSocket):
             return
         if not pc_buono:
             await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "PC non riconosciuto."}))
+            return
+        if not filo.conosciuto(utente):
+            await ws.send_text(json.dumps({"ok": False, "errore": _TROPPI_FILI}))
             return
         sistema = str(ciao.get("sistema") or "")[:60]
         versione = str(ciao.get("versione") or "")[:20]
@@ -765,7 +778,7 @@ async def ws_pc(ws: WebSocket):
             await _manda_codice_accesso(agente)
         while True:
             try:
-                dati = json.loads(await ws.receive_text())
+                dati = filo.leggi(await ws.receive_text())
             except ValueError:
                 continue
             if not isinstance(dati, dict):
@@ -788,6 +801,7 @@ async def ws_pc(ws: WebSocket):
     finally:
         if agente:
             collegamento_pc.togli(agente)
+        filo.esce()
         with contextlib.suppress(Exception):
             await ws.close()
 

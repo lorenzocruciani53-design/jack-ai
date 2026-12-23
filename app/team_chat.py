@@ -424,7 +424,7 @@ def non_letti(username: str) -> int:
 def cerca(username: str, testo: str, mesi: int = 12) -> list[dict]:
     """In tutte le chat che la persona puo' leggere (ultimi 12 mesi)."""
     t = _team(username)
-    parole = [p for p in str(testo or "").lower().split() if p]
+    parole = list(dict.fromkeys(str(testo or "")[:200].lower().split()))   # si cercano parole, non un testo intero
     if not parole:
         return []
     indice = _indice(t["id"])
@@ -437,7 +437,8 @@ def cerca(username: str, testo: str, mesi: int = 12) -> list[dict]:
             for m in reversed(_messaggi(t["id"], c["id"], mese)["messaggi"]):
                 if m.get("cancellato") or (m.get("privato_per") and m["privato_per"] != username):
                     continue
-                if all(p in m["testo"].lower() for p in parole):
+                scritto = m["testo"].lower()
+                if all(p in scritto for p in parole):
                     uscita.append({"conversazione": c["id"], "nome_conversazione": vista["nome"], **_vista_msg(m, username)})
                     if len(uscita) >= 50:
                         return uscita

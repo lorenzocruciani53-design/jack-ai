@@ -118,7 +118,8 @@ async def api_push_sottoscrivi(request: Request):
         endpoint, p256dh, auth = dati["endpoint"], chiavi["p256dh"], chiavi["auth"]
     except (KeyError, TypeError, json.JSONDecodeError):
         return JSONResponse({"error": "sottoscrizione non valida"}, status_code=400)
-    if not push.indirizzo_valido(endpoint):  # solo i servizi di notifica veri, non un indirizzo qualsiasi
+    # Solo i servizi di notifica veri, non un indirizzo qualsiasi.
+    if not push.indirizzo_valido(endpoint) or not push.chiavi_valide(p256dh, auth):
         return JSONResponse({"error": "sottoscrizione non valida"}, status_code=400)
     push.sottoscrivi(user, endpoint, p256dh, auth)
     return {"ok": True}

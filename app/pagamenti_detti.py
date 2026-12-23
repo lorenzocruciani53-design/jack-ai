@@ -119,7 +119,7 @@ _CHIEDE_DI_PRENOTARE = (
     _ordine("prendi|trova", "prendere?|trovare?", r"\s+(?:un|il)\s*(?:posto\s+(?:da|dal|dall'|dalla|al|alla|per\s+(?:due|tre|quattro|\d+|il|la|stasera|domani|oggi))\b|appuntamento\b|tavolo\b)"),
     _in_are("fiss", r"\s+(?:un\s+|una\s+|la\s+|l'|il\s+|dal\s+|dall'|dalla\s+)?(?:(?:appuntament|visit|revision|controll|colloqui|lezion|sedut)\w*|" + _DA_CHI + ")"),
     # «Un tavolo per due stasera», «campo da calcetto giovedì sera grazie»: senza verbo, ma con il quando.
-    re.compile(r"(?i)^\W*(?:(?:ok|jack|ciao|allora|senti)\W+)*(?:un|una|due|tre|quattro|\d+)?\s*(?:tavolo|camp[oi]\s+(?:da|di)\s+\w+|taxi|camera|post[oi]|bigliett[oi]|volo|visita|"
+    re.compile(r"(?i)^\W*+(?:(?:ok|jack|ciao|allora|senti)\W++)*+(?:un|una|due|tre|quattro|\d+)?\s*+(?:tavolo|camp[oi]\s+(?:da|di)\s+\w+|taxi|camera|post[oi]|bigliett[oi]|volo|visita|"
                r"appuntamento)\b(?=[^.!?\n]{0,60}\b(?:stasera|domani|dopodomani|oggi|luned|marted|mercoled|gioved|venerd|sabato|domenica|alle\s+\d|per\s+(?:due|tre|quattro|\d)))"
                r"[^.!?\n]{0,70}[.!]*$"),
     re.compile(r"(?i)\bmi\s+serve\s+un\s+(?:posto|tavolo|appuntamento)\s+(?:da|dal|dall|al|per)\b"), re.compile(rf"(?i){_MI}(?:prenot|riserv)i\b"),
@@ -193,7 +193,7 @@ _COM_E_FINITA = re.compile(rf"(?i)\b(?:per|con|di)\s+(?:(?:il|lo|la|i|gli|le)\s+
 _PENSACI = re.compile(r"(?i)\b(?:(?:ci\s+pensi|pensaci|te\s+ne\s+occupi|fallo|falla)(?:\s+tu)?|occupatene|(?:puoi|potresti|riesci\s+a|pu[oò]|potrebbe)\s+(?:pensarci|occuparsene|occupartene|(?:farlo|farla)\s+(?:tu|lei))(?:\s+tu)?|"
                       rf"ci\s+pensa\s+lei|me\s+l[oa]\s+fai)\b(?=\s*(?:[?.!,;]|$|per\s+(?:favore|piacere)|x\s+favore|grazie|subito|oggi|domani|a\s+(?:pagar|comprar|prenotar|disdir|saldar|ordinar|rinnovar)|"
                       rf"(?:a|al|alla|all'|con)\s*(?:il\s+|la\s+|l')?(?:{_COI_SOLDI}|{_DA_PAGARE}|prenotazion)))")
-_PRENDILO = re.compile(r"(?i)^\W*(?:[\wÀ-ÿ']+\W+){0,4}?(?:prendi(?:me|glie)?(?:l[oaie]|ne)|procedi|lo\s+prendo|la\s+prendo)\b[^.!?\n]{0,40}[.!]*$")
+_PRENDILO = re.compile(r"(?i)^\W*(?:\w[\w']*(?:[^\w']'*)+){0,4}?(?:prendi(?:me|glie)?(?:l[oaie]|ne)|procedi|lo\s+prendo|la\s+prendo)\b[^.!?\n]{0,40}[.!]*$")
 _UN_PREZZO = re.compile(r"(?i)€|\beuro\b|\bprezz[oi]\b|\bcost(?:a|ano)\b|\b(?:compr|acquist)\w+")
 _DISDIRE = re.compile(r"(?i)\b(?:disd\w+|annullare|rinnovare|attivare)\b")
 _DI_PAGARE = re.compile(rf"(?i)\bpag(?:a|are|hi|h[oi]|ar\w+)\b|\b{_COI_SOLDI}\b|\b(?:compr|acquist)\w+|\bordin(?:a|are|i)\b{_IN_FILA}|\b{_DA_PAGARE}\b")

@@ -607,7 +607,7 @@ def rischio_comando(comando: str, in_casa: bool = False) -> str:
 
 # Git con piu' chat nella stessa cartella: questi comandi cambiano (o nascondono) i file di tutti, anche quelli a cui
 # un'altra chat sta lavorando; «git add .» e «commit -a» prendono anche il suo lavoro a meta'.
-_GIT_OPZIONI = r"^\s*git\b(?:\s+(?:-[cC]\s+\S+|(?!-[cC]\s)--?[\w-]+(?:=\S+)?))*\s+"
+_GIT_OPZIONI = r"^\s*git\b(?:\s++(?:-[cC]\s++\S++|(?!-[cC]\s)-[\w-]++(?:=\S++)?+))*+\s+"
 _TRA_VIRGOLETTE = re.compile(r"\"[^\"]*\"|'[^']*'")
 _GIT_CAMBIA_TUTTO = re.compile(
     _GIT_OPZIONI + r"(?:stash\b(?!\s+(?:list|show|branch|drop|clear)\b)|reset\b.*--(?:hard|merge|keep)\b|"

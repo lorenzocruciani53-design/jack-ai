@@ -183,16 +183,15 @@ def lancia_server() -> subprocess.Popen:
     opzioni = {}
     if IN_WINDOWS:
         opzioni["creationflags"] = subprocess.CREATE_NO_WINDOW
-    # Di norma Jack ascolta solo su questo computer. Se in Impostazioni > Computer e app hai
-    # attivato "Usa Jack dal telefono", ascolta anche sulla rete di casa (Wi-Fi).
-    ascolto = "0.0.0.0" if (DATI / "rete_locale.flag").exists() else "127.0.0.1"
-    # JACK_PERSONALE: e' il Jack del proprietario, sul suo PC: tutto acceso (anche Jack Code).
-    ambiente = {**os.environ, "JACK_ASCOLTO": ascolto, "JACK_PORTA": str(PORTA), "JACK_PERSONALE": "1"}
+    # JACK_PERSONALE: e' il Jack del proprietario, sul suo PC: tutto acceso (anche Jack Code). Per questo ascolta solo su
+    # questo computer, sempre: sulla rete di casa lo aprirebbe chiunque (vedi _SoloQuestoPC in app/main.py). Dal telefono
+    # si usa Jack online, che col PC parla attraverso il collegamento firmato.
+    ambiente = {**os.environ, "JACK_PORTA": str(PORTA), "JACK_PERSONALE": "1"}
     comando = comando_sfondo()
     if comando:
         ambiente["JACK_SFONDO"] = json.dumps(comando)
     return subprocess.Popen(
-        [str(exe), "-m", "uvicorn", "app.main:app", "--host", ascolto, "--port", str(PORTA)],
+        [str(exe), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(PORTA)],
         cwd=RADICE, stdout=log, stderr=log, stdin=subprocess.DEVNULL, env=ambiente, **opzioni,
     )
 

@@ -11,11 +11,10 @@ fine non aveva proposto niente. Adesso:
 from __future__ import annotations
 
 import base64
-import io
 import re
 import time
 
-from . import attese, colori
+from . import argini, attese, colori
 
 PREDEFINITA = "alto"
 VERSIONE_PC = 13   # da qui il programma sul PC sa cambiare qualita' a meta' disegno e salvare i disegni
@@ -86,13 +85,10 @@ def qualita(stato: dict, versione_pc, quante: int, manda, cambia) -> str:
 
 def colori_misurati(urls: list[str]) -> str:
     """Una riga per foto coi colori contati sui pixel, da dare a chi la descrive. «» se non si riescono a leggere."""
-    from PIL import Image
     righe = []
     for i, url in enumerate(urls[:8], 1):
         try:
-            img = Image.open(io.BytesIO(base64.b64decode(str(url).split(",", 1)[-1])))
-            img.draft("RGB", (320, 320))
-            trovati = colori.principali(img)
+            trovati = colori.principali(argini.apri_foto(base64.b64decode(str(url).split(",", 1)[-1]), 960))
         except Exception:  # noqa: BLE001 - foto rovinata: si descrive senza
             continue
         soggetto = colori.del_soggetto(trovati)

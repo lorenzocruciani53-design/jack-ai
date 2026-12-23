@@ -1,0 +1,612 @@
+"""Word, Excel e PowerPoint letti un pezzo alla volta.
+
+Questi file sono archivi compressi pieni di XML: 40 KB spediti possono diventare 100 MB aperti, e le librerie che li leggono
+(python-docx, openpyxl, python-pptx) tengono in memoria tutto insieme. Qui il testo si prende mentre passa e il resto si
+butta: la memoria e' sempre la stessa, qualunque cosa ci sia nel file, e ci si ferma appena il testo basta o e' passato troppo
+tempo. Quelle librerie restano per CREARE i documenti (documenti.py, presentazioni.py, team_schede.py).
+
+- testo_word(sorgente, massimo) e testo_powerpoint(sorgente, massimo): (testo, letto tutto?)
+- fogli_excel(sorgente): (nome del foglio, righe), una riga alla volta, coi valori al loro posto
+- apri_archivio(sorgente): per ogni altro ZIP che arriva da fuori
+
+sorgente: i byte, o il percorso di un file su disco. TroppoGrande se il file e' fatto in un modo che un documento vero non ha."""
+from __future__ import annotations
+
+import contextlib
+import io
+import posixpath
+import re
+import time
+import zipfile
+from xml.parsers import expat
+
+from .argini import TroppoGrande
+
+SECONDI = 30                # oltre, si tiene quello che si e' letto
+INDICE = 4_000_000          # byte dell'elenco dei file di un archivio (circa 40.000 file): Python lo carica tutto
+PEZZO = 65_536              # byte aperti alla volta
+SENZA_FINE = 3_000_000      # byte senza che finisca un solo pezzo di XML: nessun documento vero ne ha cosi'
+PROFONDO = 400              # elementi uno dentro l'altro
+TESTI_EXCEL = 60_000_000    # memoria per l'elenco delle parole di un Excel
+MEMORIA = 75_000_000        # quella che puo' servire a leggere un documento (argini.posto)
+CELLA_EXCEL = 32_767        # caratteri: il massimo di Excel
+_ENORME = "è troppo grande da aprire qui: salvalo in PDF, o dividilo, e rimandalo."
+
+
+class _Basta(Exception):
+    """Il testo basta, o e' passato troppo tempo: non e' un errore."""
+
+
+# ------------------------------------------------------------------ l'archivio
+
+def apri_archivio(sorgente) -> zipfile.ZipFile:
+    """Come zipfile.ZipFile, ma prima guarda quanto e' lungo l'elenco dei file: Python lo carica tutto, e in un archivio
+    preparato apposta puo' pesare centinaia di MB."""
+    if isinstance(sorgente, (bytes, bytearray)):
+        sorgente = io.BytesIO(sorgente)
+    with contextlib.nullcontext(sorgente) if hasattr(sorgente, "read") else open(sorgente, "rb") as f:
+        fine = zipfile._EndRecData(f)  # la stessa lettura che fa ZipFile: due modi diversi di leggerlo si possono ingannare
+    if fine and fine[zipfile._ECD_SIZE] > INDICE:
+        raise TroppoGrande(_ENORME)
+    return zipfile.ZipFile(sorgente)
+
+
+class _Pacco:
+    """Un documento di Office: i suoi pezzi per nome, e i collegamenti da un pezzo all'altro."""
+
+    def __init__(self, sorgente, secondi: float):
+        self.zip = apri_archivio(sorgente)
+        self.scadenza = time.monotonic() + secondi
+        self.pezzi = {i.filename.replace("\\", "/").lstrip("/").lower(): i for i in self.zip.infolist()}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.zip.close()
+
+    def passa(self, nome: str, lettore) -> None:
+        for _ in self.a_pezzi(nome, lettore):
+            pass
+
+    def a_pezzi(self, nome: str, lettore):
+        """Fa scorrere un pezzo di XML nel lettore (apre, chiude, testo) e si ferma dopo ogni parte letta."""
+        info = self.pezzi.get(nome.lstrip("/").lower())
+        if info is None:
+            raise ValueError(f"manca una parte del documento ({nome})")
+        if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise TroppoGrande(_ENORME)  # gli altri modi Python li apre tutti in una volta, e Office non li usa
+        sigle, livello = {}, 0
+
+        def corto(lungo: str) -> str:
+            if len(sigle) > 2000:
+                sigle.clear()
+            sigle[lungo] = breve = _sigla(lungo)
+            return breve
+
+        def apre(nome, attributi):
+            nonlocal livello
+            livello += 1
+            if livello > PROFONDO:
+                raise TroppoGrande(_ENORME)
+            lettore.apre(sigle.get(nome) or corto(nome), attributi)
+
+        def chiude(nome):
+            nonlocal livello
+            livello -= 1
+            lettore.chiude(sigle.get(nome) or corto(nome))
+
+        def niente_dtd(*_):
+            raise ValueError("il documento contiene istruzioni che un file di Office non ha")
+
+        p = expat.ParserCreate(namespace_separator=" ")
+        p.buffer_text = True
+        p.StartElementHandler, p.EndElementHandler, p.CharacterDataHandler = apre, chiude, lettore.testo
+        p.StartDoctypeDeclHandler = niente_dtd
+        letti = 0
+        with self.zip.open(info) as f:
+            while dati := f.read(PEZZO):
+                p.Parse(dati)
+                letti += len(dati)
+                if letti - max(p.CurrentByteIndex, 0) > SENZA_FINE:
+                    raise TroppoGrande(_ENORME)
+                if time.monotonic() > self.scadenza:
+                    raise _Basta
+                yield
+        p.Parse(b"", True)
+        yield
+
+    def collegamenti(self, nome: str) -> dict[str, tuple[str, str]]:
+        """{id: (tipo, pezzo)} dei collegamenti di un pezzo ('' = il documento intero)."""
+        cartella, file = posixpath.split(nome)
+        elenco = posixpath.join(cartella, "_rels", f"{file}.rels")
+        lettore = _Collegamenti(cartella)
+        if elenco.lower() in self.pezzi:
+            self.passa(elenco, lettore)
+        return lettore.trovati
+
+    def principale(self) -> str:
+        """Il pezzo da cui comincia il documento (di solito word/document.xml, ma non sempre)."""
+        for tipo, pezzo in self.collegamenti("").values():
+            if tipo == "officeDocument":
+                return pezzo
+        raise ValueError("non è un documento di Office")
+
+
+_INDIRIZZI = re.compile(r"(wordprocessing|presentation|drawing|spreadsheet)ml(?:/2006)?/main$")
+_SIGLE = {"wordprocessing": "w:", "presentation": "p:", "drawing": "a:", "spreadsheet": "s:"}
+
+
+def _sigla(lungo: str) -> str:
+    """«http://…/wordprocessingml/2006/main p» diventa «w:p»."""
+    indirizzo, _, nome = lungo.rpartition(" ")
+    trovato = _INDIRIZZI.search(indirizzo)
+    if trovato:
+        return _SIGLE[trovato[1]] + nome
+    return ("mc:" if indirizzo.endswith("markup-compatibility/2006") else "-:") + nome
+
+
+def _attributo(attributi: dict, nome: str) -> str | None:
+    """Un attributo con lo spazio dei nomi (w:val, r:id): si cerca dalla fine del nome."""
+    for chiave, valore in attributi.items():
+        if chiave.endswith(nome) and chiave[-len(nome) - 1:-len(nome)] == " ":
+            return valore
+    return None
+
+
+class _Collegamenti:
+    def __init__(self, cartella: str):
+        self.cartella, self.trovati = cartella, {}
+
+    def apre(self, nome, attributi):
+        if nome == "-:Relationship" and attributi.get("TargetMode") != "External":
+            if len(self.trovati) > 50_000:
+                raise TroppoGrande(_ENORME)
+            dove = posixpath.normpath(posixpath.join("/", self.cartella, attributi.get("Target") or "")).lstrip("/")
+            self.trovati[attributi.get("Id")] = ((attributi.get("Type") or "").rsplit("/", 1)[-1], dove)
+
+    def chiude(self, nome):
+        pass
+
+    def testo(self, dati):
+        pass
+
+
+class _Testo:
+    """Le parti comuni a Word e PowerPoint: paragrafi, celle e righe delle tabelle. Ogni testo finito va nel contenitore
+    aperto in quel momento (la pagina, o la cella): una tabella dentro una cella diventa righe della cella."""
+    SALTA = {"mc:Fallback"}  # la copia per i programmi vecchi: direbbe tutto due volte
+
+    def __init__(self, massimo: int):
+        self.massimo, self.scritti = massimo, 0
+        self.aperti: list[list[str]] = [[]]      # contenitori aperti: il primo e' il documento
+        self.paragrafi: list[list[str]] = []     # paragrafi aperti (una casella di testo sta dentro un paragrafo)
+        self.righe: list[list[str]] = []         # righe di tabella aperte: i testi delle celle
+        self.saltati, self.prende = 0, False
+
+    def testo(self, dati):
+        if self.prende and self.paragrafi:
+            self.scrivi(dati)
+
+    def scrivi(self, dati: str) -> None:
+        self.paragrafi[-1].append(dati)
+        self.scritti += len(dati)
+        if self.scritti > self.massimo:
+            raise _Basta
+
+    def metti(self, testo: str) -> None:
+        dove = self.aperti[-1]
+        if testo or len(dove) < 2 or dove[-1] or dove[-2]:  # al massimo due righe vuote di fila
+            dove.append(testo)
+            self.scritti += 1
+
+    def finisci(self) -> None:
+        """Il testo rimasto aperto quando ci si ferma a meta'."""
+        while self.paragrafi:
+            self.metti("".join(self.paragrafi.pop()))
+        while len(self.aperti) > 1:
+            sospeso = "\n".join(self.aperti.pop()).strip()
+            riga = [*(self.righe.pop() if self.righe else []), sospeso]
+            self.metti(" | ".join(c for c in riga if c))
+
+
+# ------------------------------------------------------------------ Word
+
+class _Word(_Testo):
+    # Tabulazioni e misure del paragrafo, e il testo che risulta spostato altrove.
+    SALTA = _Testo.SALTA | {"w:pPr", "w:moveFrom", "w:sectPr", "w:tblPr", "w:tblGrid", "w:rPr"}
+    SEGNI = {"w:tab": "\t", "w:ptab": "\t", "w:cr": "\n", "w:noBreakHyphen": "-"}
+
+    def __init__(self, massimo):
+        super().__init__(massimo)
+        self.sopra: list[dict[int, str]] = []   # per ogni tabella aperta: colonna -> testo della cella sopra
+        self.celle: list[list] = []             # per ogni cella aperta: [larga quante colonne, unita a quella sopra?]
+        self.colonna: list[int] = []            # per ogni riga aperta
+
+    def apre(self, nome, attributi):
+        if self.saltati or nome in self.SALTA:
+            self.saltati += 1
+        elif nome == "w:t":
+            self.prende = True
+        elif nome == "w:p":
+            self.paragrafi.append([])
+        elif nome in self.SEGNI:
+            if self.paragrafi:
+                self.scrivi(self.SEGNI[nome])
+        elif nome == "w:br":
+            if self.paragrafi and (_attributo(attributi, "type") or "textWrapping") == "textWrapping":
+                self.scrivi("\n")
+        elif nome == "w:tbl":
+            self.sopra.append({})
+        elif nome == "w:tr":
+            self.righe.append([])
+            self.colonna.append(0)
+        elif nome == "w:tc":
+            self.aperti.append([])
+            self.celle.append([1, False])
+        elif nome == "w:gridSpan" and self.celle:
+            larga = _attributo(attributi, "val") or ""
+            self.celle[-1][0] = int(larga) if re.fullmatch(r"[1-9]\d?", larga) else 1  # Word arriva a 63 colonne
+        elif nome == "w:vMerge" and self.celle:
+            self.celle[-1][1] = (_attributo(attributi, "val") or "continue") == "continue"
+
+    def chiude(self, nome):
+        if self.saltati:
+            self.saltati -= 1
+        elif nome == "w:t":
+            self.prende = False
+        elif nome == "w:p" and self.paragrafi:
+            self.metti("".join(self.paragrafi.pop()))
+        elif nome == "w:tc" and self.celle and len(self.aperti) > 1:
+            testo = "\n".join(self.aperti.pop()).strip()
+            larga, unita = self.celle.pop()
+            if self.righe and self.sopra and self.colonna:
+                sopra, colonna = self.sopra[-1], self.colonna[-1]
+                if unita and not testo:  # unita a quella sopra: vale il suo testo, se no la riga non si capisce
+                    testo = sopra.get(colonna, "")
+                    self.scritti += len(testo)
+                if colonna < 100:
+                    sopra[colonna] = testo
+                self.colonna[-1] += larga
+                if testo:
+                    self.righe[-1].append(testo)
+        elif nome == "w:tr" and self.righe:
+            self.colonna.pop()
+            celle = self.righe.pop()
+            if celle:
+                self.metti(" | ".join(celle))
+            if self.scritti > self.massimo:
+                raise _Basta
+        elif nome == "w:tbl" and self.sopra:
+            self.sopra.pop()
+
+
+def testo_word(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, bool]:
+    """(testo, letto tutto?) di un .docx: paragrafi e tabelle nell'ordine in cui sono nella pagina, una riga per ogni riga di
+    tabella («cella | cella»)."""
+    lettore, tutto = _Word(massimo), True
+    with _Pacco(sorgente, secondi) as pacco:
+        try:
+            pacco.passa(pacco.principale(), lettore)
+        except _Basta:
+            tutto = False
+            lettore.finisci()
+    return "\n".join(lettore.aperti[0]).strip()[:massimo], tutto
+
+
+# ------------------------------------------------------------------ PowerPoint
+
+class _Presentazione:
+    def __init__(self):
+        self.diapositive: list[str] = []
+
+    def apre(self, nome, attributi):
+        if nome == "p:sldId" and len(self.diapositive) < 5000:
+            self.diapositive.append(_attributo(attributi, "id") or "")
+
+    def chiude(self, nome):
+        pass
+
+    def testo(self, dati):
+        pass
+
+
+class _Diapositiva(_Testo):
+    """Ogni forma con del testo, e le righe delle tabelle. Delle note del relatore solo il riquadro delle note (lì accanto
+    ci sono anche il numero e la miniatura della diapositiva)."""
+
+    def __init__(self, massimo, note=False):
+        super().__init__(massimo)
+        self.note, self.riquadro = note, ""
+
+    def apre(self, nome, attributi):
+        if self.saltati or nome in self.SALTA:
+            self.saltati += 1
+        elif nome == "a:t":
+            self.prende = True
+        elif nome == "a:p":
+            self.paragrafi.append([])
+        elif nome == "a:br":
+            if self.paragrafi:
+                self.scrivi("\n")
+        elif nome == "p:sp":
+            self.riquadro = ""
+        elif nome == "p:ph":
+            self.riquadro = attributi.get("type") or ""
+        elif nome in ("p:txBody", "a:tc"):
+            self.aperti.append([])
+        elif nome == "a:tr":
+            self.righe.append([])
+
+    def chiude(self, nome):
+        if self.saltati:
+            self.saltati -= 1
+        elif nome == "a:t":
+            self.prende = False
+        elif nome == "a:p" and self.paragrafi:
+            self.metti("".join(self.paragrafi.pop()))
+        elif nome in ("p:txBody", "a:tc") and len(self.aperti) > 1:
+            testo = "\n".join(self.aperti.pop())
+            if not testo.strip() or self.note and self.riquadro != "body":
+                return
+            if nome == "a:tc" and self.righe:
+                self.righe[-1].append(testo.strip())
+            else:
+                self.metti(testo)
+        elif nome == "a:tr" and self.righe:
+            celle = self.righe.pop()
+            if celle:
+                self.metti(" | ".join(celle))
+
+
+def testo_powerpoint(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, bool]:
+    """(testo, letto tutto?) di un .pptx: il testo di ogni diapositiva, con le note del relatore."""
+    pagine, scritti, tutto = [], 0, True
+    with _Pacco(sorgente, secondi) as pacco:
+        principale = pacco.principale()
+        elenco = _Presentazione()
+        try:
+            pacco.passa(principale, elenco)
+            dove = pacco.collegamenti(principale)
+            for numero, chiave in enumerate(elenco.diapositive, start=1):
+                tipo, pezzo = dove.get(chiave, ("", ""))
+                if tipo != "slide" or pezzo.lower() not in pacco.pezzi:
+                    continue
+                lettore, testi = _Diapositiva(massimo - scritti), []
+                try:
+                    pacco.passa(pezzo, lettore)
+                    testi = [t for t in lettore.aperti[0] if t.strip()]
+                    for altro, note in pacco.collegamenti(pezzo).values():
+                        if altro == "notesSlide" and note.lower() in pacco.pezzi:
+                            lettore = _Diapositiva(massimo - scritti, note=True)
+                            pacco.passa(note, lettore)
+                            scritto = "\n".join(lettore.aperti[0]).strip()
+                            if scritto:
+                                testi.append(f"[Note del relatore: {scritto}]")
+                            break
+                except _Basta:
+                    tutto = False
+                    lettore.finisci()
+                    testi = testi or [t for t in lettore.aperti[0] if t.strip()]
+                if testi:
+                    pagine.append(f"[Diapositiva {numero}]\n" + "\n".join(testi))
+                    scritti += len(pagine[-1])
+                if not tutto or scritti >= massimo:
+                    tutto = tutto and numero == len(elenco.diapositive)
+                    break
+        except _Basta:
+            tutto = False
+    return "\n\n".join(pagine).strip()[:massimo], tutto
+
+
+# ------------------------------------------------------------------ Excel
+
+class _Cartella:
+    """I fogli, nell'ordine in cui si vedono, e se le date partono dal 1904 (i vecchi Mac)."""
+
+    def __init__(self):
+        self.fogli: list[tuple[str, str]] = []
+        self.dal_1904 = False
+
+    def apre(self, nome, attributi):
+        if nome == "s:sheet" and len(self.fogli) < 2000:
+            self.fogli.append(((attributi.get("name") or "")[:200], _attributo(attributi, "id") or ""))
+        elif nome == "s:workbookPr":
+            self.dal_1904 = attributi.get("date1904") in ("1", "true", "on")
+
+    def chiude(self, nome):
+        pass
+
+    def testo(self, dati):
+        pass
+
+
+class _Parole:
+    """L'elenco dei testi: le celle ne scrivono solo il numero."""
+
+    def __init__(self):
+        self.testi: list[str] = []
+        self.pesa, self.voce, self.prende, self.pronuncia = 0, [], False, 0
+
+    def apre(self, nome, attributi):
+        if nome == "s:t":
+            self.prende = not self.pronuncia
+        elif nome == "s:si":
+            self.voce = []
+        elif nome == "s:rPh":  # come si pronuncia, nei file giapponesi
+            self.pronuncia += 1
+
+    def chiude(self, nome):
+        if nome == "s:t":
+            self.prende = False
+        elif nome == "s:rPh":
+            self.pronuncia -= 1
+        elif nome == "s:si":
+            testo = "".join(self.voce).replace("x005F_", "")
+            self.testi.append(testo[:CELLA_EXCEL])
+            self.pesa += len(testo) * 2 + 60
+            self.voce = []
+            if self.pesa > TESTI_EXCEL:
+                raise _Basta
+
+    def testo(self, dati):
+        if self.prende and len(self.voce) < 20_000:
+            self.voce.append(dati)
+
+
+class _Stili:
+    """Quali celle sono date: Excel le scrive come numeri, e' il formato a dirlo."""
+
+    def __init__(self):
+        self.scritti: dict[str, str] = {}
+        self.formati: list[str] = []
+        self.dentro = False
+
+    def apre(self, nome, attributi):
+        if nome == "s:numFmt" and len(self.scritti) < 20_000:
+            self.scritti[attributi.get("numFmtId") or ""] = (attributi.get("formatCode") or "")[:250]
+        elif nome == "s:cellXfs":
+            self.dentro = True
+        elif nome == "s:xf" and self.dentro and len(self.formati) < 70_000:
+            self.formati.append(attributi.get("numFmtId") or "0")
+
+    def chiude(self, nome):
+        if nome == "s:cellXfs":
+            self.dentro = False
+
+    def testo(self, dati):
+        pass
+
+    def date(self) -> dict[str, bool]:
+        """{numero dello stile: e' una durata?} solo per quelli che sono date, ore o durate."""
+        from openpyxl.styles.numbers import builtin_format_code, is_date_format, is_timedelta_format
+        visti: dict[str, bool | None] = {}
+        for formato in set(self.formati):
+            codice = self.scritti.get(formato) or (builtin_format_code(int(formato)) if re.fullmatch(r"\d{1,3}", formato) else None)
+            visti[formato] = bool(is_timedelta_format(codice)) if codice and is_date_format(codice) else None
+        return {str(i): visti[f] for i, f in enumerate(self.formati) if visti[f] is not None}
+
+
+class _Foglio:
+    def __init__(self, parole: list[str], date: dict[str, bool], dal_1904: bool, colonne: int):
+        from openpyxl.utils.datetime import MAC_EPOCH, WINDOWS_EPOCH, from_excel, from_ISO8601
+        self.da_excel, self.da_iso = from_excel, from_ISO8601
+        self.parole, self.date, self.colonne = parole, date, colonne
+        self.epoca = MAC_EPOCH if dal_1904 else WINDOWS_EPOCH
+        self.pronte: list[list] = []
+        self.riga: dict[int, object] = {}
+        self.colonna, self.tipo, self.stile = 0, "n", "0"
+        self.valore: list[str] = []
+        self.lungo, self.prende, self.pronuncia = 0, False, 0
+
+    def apre(self, nome, attributi):
+        if nome == "s:c":
+            self.colonna = _colonna(attributi.get("r") or "") or self.colonna + 1
+            self.tipo, self.stile = attributi.get("t") or "n", attributi.get("s") or "0"
+            self.valore, self.lungo = [], 0
+        elif nome == "s:v" or nome == "s:t" and self.tipo == "inlineStr" and not self.pronuncia:
+            self.prende = True
+        elif nome == "s:row":
+            self.riga, self.colonna = {}, 0
+        elif nome == "s:rPh":
+            self.pronuncia += 1
+
+    def chiude(self, nome):
+        if nome in ("s:v", "s:t"):
+            self.prende = False
+        elif nome == "s:c":
+            if self.valore and self.colonna <= self.colonne:
+                valore = self.leggi("".join(self.valore))
+                if valore is not None:
+                    self.riga[self.colonna] = valore
+            self.valore = []
+        elif nome == "s:row" and self.riga:
+            self.pronte.append([self.riga.get(i) for i in range(1, max(self.riga) + 1)])
+            self.riga = {}
+        elif nome == "s:rPh":
+            self.pronuncia -= 1
+
+    def testo(self, dati):
+        if self.prende and self.lungo < CELLA_EXCEL:
+            self.valore.append(dati)
+            self.lungo += len(dati)
+
+    def leggi(self, scritto: str):
+        """Il valore della cella, come lo da' openpyxl: testo, numero, vero o falso, data."""
+        if self.tipo in ("str", "inlineStr", "e"):
+            return scritto[:CELLA_EXCEL]
+        try:
+            if self.tipo == "s":
+                n = int(scritto)
+                return self.parole[n] if 0 <= n < len(self.parole) else "[testo non letto]"
+            if self.tipo == "b":
+                return bool(int(scritto))
+            if self.tipo == "d":
+                return self.da_iso(scritto)
+            numero = float(scritto) if re.search(r"[.eE]", scritto) else int(scritto)
+        except ValueError:
+            return scritto[:200]
+        if self.stile not in self.date:
+            return numero
+        try:
+            return self.da_excel(numero, self.epoca, timedelta=self.date[self.stile])
+        except (OverflowError, ValueError, ArithmeticError):
+            return numero
+
+
+def _colonna(cella: str) -> int:
+    """«AB12» e' la colonna 28 (0 se non e' scritto come una cella)."""
+    n = 0
+    for c in cella[:4]:
+        if not "A" <= c <= "Z":
+            break
+        n = n * 26 + ord(c) - 64
+    return n
+
+
+def fogli_excel(sorgente, colonne: int = 1000, secondi: float = SECONDI, tagliato=lambda: None):
+    """(nome del foglio, righe) per ogni foglio di un .xlsx, nell'ordine in cui si vedono. Le righe arrivano una alla volta, solo
+    quelle con qualcosa dentro, coi valori al loro posto (None dove la cella e' vuota). Le righe di un foglio vanno lette
+    prima di passare al prossimo, e finche' si leggono il generatore va tenuto in una variabile (se no l'archivio si chiude).
+    tagliato() si chiama se ci si ferma prima della fine: chi importa li' solleva un errore, per non perdere righe in silenzio."""
+    with _Pacco(sorgente, secondi) as pacco:
+        principale = pacco.principale()
+        cartella, parole, stili = _Cartella(), _Parole(), _Stili()
+        pacco.passa(principale, cartella)
+        dove = pacco.collegamenti(principale)
+        for tipo, lettore in (("sharedStrings", parole), ("styles", stili)):
+            pezzo = next((p for t, p in dove.values() if t == tipo), "")
+            if pezzo.lower() in pacco.pezzi:
+                try:
+                    pacco.passa(pezzo, lettore)
+                except _Basta:
+                    tagliato()
+        date = stili.date()
+        for nome, chiave in cartella.fogli:
+            tipo, pezzo = dove.get(chiave, ("", ""))
+            if tipo == "worksheet" and pezzo.lower() in pacco.pezzi:
+                yield nome, _righe(pacco, pezzo, _Foglio(parole.testi, date, cartella.dal_1904, colonne), tagliato)
+
+
+def _righe(pacco: _Pacco, pezzo: str, foglio: _Foglio, tagliato):
+    try:
+        for _ in pacco.a_pezzi(pezzo, foglio):
+            pronte, foglio.pronte = foglio.pronte, []
+            yield from pronte
+    except _Basta:
+        yield from foglio.pronte
+        tagliato()
+
+
+def testo_excel(sorgente, massimo: int, secondi: float = SECONDI) -> tuple[str, bool]:
+    """(testo, letto tutto?) di un .xlsx: ogni foglio, una riga di testo per riga («cella | cella»)."""
+    pezzi, scritti, tagli = [], 0, []
+    for nome, righe in fogli_excel(sorgente, secondi=secondi, tagliato=lambda: tagli.append(nome)):
+        pezzi.append(f"[Foglio: {nome}]")
+        scritti += len(pezzi[-1]) + 1
+        for riga in righe:
+            pezzi.append(" | ".join(str(v) for v in riga if v is not None))
+            scritti += len(pezzi[-1]) + 1
+            if scritti > massimo:
+                return "\n".join(pezzi).strip()[:massimo], False
+    return "\n".join(pezzi).strip()[:massimo], not tagli

@@ -38,8 +38,8 @@ _ORDINE_COL_PRONOME = re.compile(
     r"l[oaie]\b[^.!?\n]{0,40}")
 
 _PRONOMI = r"(?:mi|ti|ci|vi|gli|le|me|te|ce|ve|glie)?(?:l[oaie]|ne)?"
-_ARTICOLO = (r"(?:(?:un'|un|uno|una|il|lo|la|l'|l’|i|gli|le|dei|degli|delle|due|tre|\d+|altr[oaie]|nuov[oaie]|"
-             r"quest[oaie]|mi[oa]|mie|miei|qualche|tutt[oaie])\s*){0,3}")
+_ARTICOLO = (r"(?:(?:un'|un|uno|una|il|lo|la|l'|l’|i|gli|le|dei|degli|delle|due|tre|\d++|altr[oaie]|nuov[oaie]|"
+             r"quest[oaie]|mi[oa]|mie|miei|qualche|tutt[oaie])\s*+){0,3}")
 _COSE_FUORI = (r"promemoria|svegli[ae]|event[oi]|appuntament[oi]|file|pdf|word|excel|fogli[oa]|presentazion[ei]|powerpoint|"
                r"slide|immagin[ei]|foto|disegn[oi]|logo|video|cartell[ae]|playlist|chat|conversazion[ei]|account|password|"
                r"impostazion[ei]|profilo|abbonament[oi]|notific(?:a|he)")
@@ -105,7 +105,7 @@ _CHIEDE = re.compile(
     r"puoi|potresti|riesci|aiutami|mandami|inviami|rispond|programm|pianific|organizz|invent|componi|redig|butta\s+gi|"
     r"raccont|recit|descriv|parlami|confront|mostrami|trova|cerca|calcol)\w*|"
     r"^\W*(?:pi[uù]|meno|in|con|senza|anche|e|ancora|meglio|troppo|ma|un\s+po)\b")
-_RIGA_ELENCO = re.compile(r"(?m)^\s*(?:[-*•–]|\d+[.)]|- \[.\])\s+\S")
+_RIGA_ELENCO = re.compile(r"(?m)^[^\S\n]*(?:[-*•–]|\d+[.)]|- \[.\])\s+\S")
 
 
 def _richiesta(chiesto: str) -> tuple[str, bool]:
@@ -114,7 +114,7 @@ def _richiesta(chiesto: str) -> tuple[str, bool]:
     testo = _CODICE.sub(" ", chiesto)
     senza = _VIRGOLETTE.sub(" … ", testo)
     incollato = len(testo) - len(senza) > 12
-    m = re.match(r"(?s)\s*([^:\n]{3,220})(?::|\n)\s*(\S.{7,})$", senza)
+    m = re.match(r"(?s)\s*+([^:\n]{3,220})(?::|\n)\s*(\S.{7,})$", senza)
     if m and _SU_UN_TESTO.search(m.group(1)):
         return m.group(1) + " . " + " . ".join(_ORDINE_COL_PRONOME.findall(m.group(2))), True
     # Il testo prima e l'ordine in fondo: «Ciao Marco, mandami il file. [...] Rendilo piu' gentile».
