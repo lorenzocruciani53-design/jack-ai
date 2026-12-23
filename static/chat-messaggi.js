@@ -1279,7 +1279,11 @@ function aggiornaPulsantiRigenera() {
   const precedente = righe[righe.length - 2];
   if (!precedente || precedente.dataset.testo === undefined) return;
   const nonRiuscita = ultima.querySelector(".scheda-jack");
-  if (nonRiuscita) return nonRiuscita.append(window.JackLimite.tasto("Riprova", () => rigeneraRisposta(precedente), "btn-rigenera"));
+  if (nonRiuscita) {
+    nonRiuscita.append(window.JackLimite.tasto("Riprova", () => rigeneraRisposta(precedente), "btn-rigenera"));
+    if (Fondo.segue()) Fondo.salta(); // col tasto il testo va a capo e la scheda cresce: chi era in fondo ci resta
+    return;
+  }
   let azioni = ultima.querySelector(".azioni-risposta");
   if (!azioni) {
     azioni = document.createElement("div");

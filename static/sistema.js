@@ -50,7 +50,7 @@ function avviso(testo, ms = 4500, quale = "") {
   const pagina = casella?.width ? casella : document.querySelector(".tm-principale")?.getBoundingClientRect();
   const qui = pagina?.width && !document.querySelector(".rq-qui-nascosta, #imp:not([hidden]), dialog[open]");
   el.style.left = qui ? `${pagina.left + pagina.width / 2}px` : "";
-  el.style.maxWidth = qui ? `${Math.min(440, pagina.width)}px` : "";
+  el.style.maxWidth = qui ? `${Math.min(440, pagina.width - 32)}px` : ""; // in riga con la casella: mai da bordo a bordo
   const scritta = document.createElement("span");
   scritta.textContent = perBene(testo);
   el.replaceChildren(segno(quale || (ms === true ? "attento" : segnoDi(testo))), scritta);

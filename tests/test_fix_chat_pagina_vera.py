@@ -775,6 +775,24 @@ SCENARI = r'''
       const fallita = aggiungiMessaggio("assistant", "_Non sono riuscito a rispondere: il servizio non ha risposto in tempo._");
       ver(!!fallita.querySelector(".scheda-jack .segno-attento") && fallita.textContent.includes("Il servizio non ha risposto in tempo"), "risposta non riuscita: una scheda, col motivo", fallita.textContent);
       [lavoro, compito, fallita].forEach((x) => x.parentElement.remove());
+      // Stretti come su un telefono: l'avviso lungo resta in riga con la casella, e col tasto «Riprova» la chat aperta arriva lo stesso in fondo.
+      const stretti = [document.querySelector(".barra-inferiore"), messaggiEl];
+      stretti.forEach((x) => { x.style.width = "390px"; });
+      avviso("Il messaggio non è arrivato a Jack: è di nuovo nella casella, rimandalo.", 60000);
+      const a = document.getElementById("avviso").getBoundingClientRect(), casella = document.getElementById("form-invio").getBoundingClientRect();
+      ver(a.width > 300 && a.left >= casella.left - 1 && a.right <= casella.right + 1, "un avviso lungo sta in riga con la casella, mai da bordo a bordo",
+        `avviso ${a.left}-${a.right}, casella ${casella.left}-${casella.right}`);
+      togliAvviso();
+      S.chat.D.push(...Array.from({ length: 12 }, (_, i) => S.msg(i % 2 ? "assistant" : "user", "Una riga lunga abbastanza da riempire lo schermo di un telefono. ".repeat(3))),
+        S.msg("user", "e la porta?"), S.msg("assistant", "_Non sono riuscito a rispondere: il servizio non ha risposto in tempo. Riprova tra un minuto._"));
+      await apriConversazione("C");
+      await apriConversazione("D");
+      await finche(() => messaggiEl.querySelector(".scheda-jack .btn-rigenera"), 6000);
+      await pausa(400);
+      const manca = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight;
+      ver(messaggiEl.scrollTop > 100 && manca <= 2, "una chat che finisce con una risposta non riuscita si apre proprio in fondo", `mancano ${manca} px`);
+      S.chat.D.splice(-14);
+      stretti.forEach((x) => { x.style.width = ""; });
       const finestra = () => document.querySelector("dialog.finestra-app[open]");
       let risposta = chiediConferma({ titolo: "Eliminare questa chat?", testo: "Non si può recuperare.", ok: "Elimina", pericolo: true });
       ver(!!finestra() && finestra().textContent.includes("Eliminare questa chat?"), "«sei sicuro?» e' una finestra di Jack, non del sistema");
@@ -1016,7 +1034,7 @@ SCENARI = r'''
 
 MIEI = ("chat-base.js", "moto.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "passaggio.js", "chat-avvio.js", "uso.js", "sistema.js", "limite.js")
 # (nome della prova, coda dell'indirizzo, quanti controlli almeno ci si aspetta)
-PROVE = [("tutto", "", 86), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
+PROVE = [("tutto", "", 88), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
 
 
 def trova_browser():
