@@ -30,12 +30,16 @@ def visibili(html: str):
     return [t.strip() for t in re.findall(r">([^<>]+)<", html) if t.strip()]
 
 
+# A limite finito si aspetta che riparta, con qualunque piano: Jack non rinfaccia la prova finita ne' «ora sei su Gratis».
+RINFACCIA = re.compile(r"prova (?:di Plus )?(?:è |e' )?finita|(?:ora|adesso) sei su Gratis", re.I)
+
+
 def brutta(testo: str) -> bool:
-    return bool(re.search(r"(?:^|>)\s*(?:Errore\b|Caricamento\b)|svegliando", testo) or PUNTINI.search(testo) and len(testo) < 300)
+    return bool(re.search(r"(?:^|>)\s*(?:Errore\b|Caricamento\b)|svegliando", testo) or RINFACCIA.search(testo) or PUNTINI.search(testo) and len(testo) < 300)
 
 
 # La ricerca riconosce quello che deve riconoscere (se no direbbe sempre di si').
-chk("le scritte di prima si riconoscono", all(map(brutta, ("Sto svegliando Jack", "Errore: riprova", "Caricamento", "<p>Un attimo…</p>", "Carico le chat..."))))
+chk("le scritte di prima si riconoscono", all(map(brutta, ("Sto svegliando Jack", "Errore: riprova", "Caricamento", "<p>Un attimo…</p>", "Carico le chat...", "La prova di Plus è finita", "Ora sei su Gratis"))))
 chk("...e quelle di adesso no", not any(map(brutta, ("Non è andata: riprova.", "Non c'è rete: riprova tra poco.", ".caricamento-conversazione", "Riparte a mezzanotte"))))
 
 trovate, native, letti = [], [], 0
@@ -53,7 +57,7 @@ for f in sorted(STATIC.glob("*.html")):
     letti += 1
     trovate += [f"{f.name}: {t[:80]}" for t in visibili(f.read_text(encoding="utf-8")) if brutta(t)]
 chk("tutti i file letti", letti > 45, letti)
-chk("niente «Errore…», «Caricamento…» o attese coi puntini nelle pagine", not trovate, trovate[:8])
+chk("niente «Errore…», «Caricamento…», attese coi puntini o «Ora sei su Gratis» nelle pagine", not trovate, trovate[:8])
 chk("niente finestre del browser: si usano chiediConferma, chiediTesto e avviso (sistema.js)", not native, native[:8])
 
 for pagina in ("chat", "team", "condiviso"):

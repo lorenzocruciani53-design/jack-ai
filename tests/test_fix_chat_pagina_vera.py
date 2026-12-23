@@ -633,11 +633,16 @@ SCENARI = r'''
       const lette = letture();
       for (let i = 0; i < 3; i++) dispatchEvent(new CustomEvent("jack-risposta", { detail: "ok" }));
       ver(await finche(() => pieno() === 24, 4000) && b.title === "24% usato" && letture() === lette + 1, "dopo una risposta si muove da sola; tre risposte di fila, una lettura", `${pieno()} ${letture() - lette}`);
+      const quantoManca = () => {
+        const minuti = Math.ceil((alle(0, 0, 1) - Date.now()) / 60000);
+        return new Intl.RelativeTimeFormat("it-IT").format(minuti < 60 ? minuti : Math.round(minuti / 60), minuti < 60 ? "minute" : "hour");
+      };
+      const tra = [quantoManca()]; // prima e dopo averlo aperto: nell'ultima ora del giorno puo' scattare un minuto nel mezzo
       b.click();
       await pausa(80);
+      tra.push(quantoManca());
       const t = riquadro()?.textContent || "";
-      const ore = Math.ceil((alle(0, 0, 1) - Date.now()) / 60000), tra = new Intl.RelativeTimeFormat("it-IT").format(ore < 60 ? ore : Math.round(ore / 60), ore < 60 ? "minute" : "hour");
-      ver(JSON.stringify(righe()) === JSON.stringify([`Oggi | 24% | Riparte a mezzanotte | ${tra}`, `Foto di oggi | 15% | Riparte a mezzanotte | ${tra}`]) && t.includes("Piano Gratis"),
+      ver(tra.some((x) => JSON.stringify(righe()) === JSON.stringify([`Oggi | 24% | Riparte a mezzanotte | ${x}`, `Foto di oggi | 15% | Riparte a mezzanotte | ${x}`])) && t.includes("Piano Gratis"),
         "riquadro di Gratis: oggi e le foto, in percentuale, quando ripartono e tra quanto", righe().join(" // "));
       ver(!/messagg|settimana|ultime ore|\d di \d/i.test(t) && riquadro().querySelectorAll(".uso-orbita").length === 2, "mai quanti messaggi; un'orbita per ogni limite", t);
       ver(b.getAttribute("aria-expanded") === "true" && riquadro().contains(document.activeElement), "il riquadro prende la tastiera");
@@ -775,6 +780,24 @@ SCENARI = r'''
       const fallita = aggiungiMessaggio("assistant", "_Non sono riuscito a rispondere: il servizio non ha risposto in tempo._");
       ver(!!fallita.querySelector(".scheda-jack .segno-attento") && fallita.textContent.includes("Il servizio non ha risposto in tempo"), "risposta non riuscita: una scheda, col motivo", fallita.textContent);
       [lavoro, compito, fallita].forEach((x) => x.parentElement.remove());
+      // Stretti come su un telefono: l'avviso lungo resta in riga con la casella, e col tasto «Riprova» la chat aperta arriva lo stesso in fondo.
+      const stretti = [document.querySelector(".barra-inferiore"), messaggiEl];
+      stretti.forEach((x) => { x.style.width = "390px"; });
+      avviso("Il messaggio non è arrivato a Jack: è di nuovo nella casella, rimandalo.", 60000);
+      // offsetWidth, non il rettangolo a schermo: mentre entra, l'avviso e' un po' rimpicciolito e sembrerebbe piu' stretto.
+      const largo = document.getElementById("avviso").offsetWidth, casella = document.getElementById("form-invio").offsetWidth;
+      ver(largo > 300 && largo <= casella, "un avviso lungo sta in riga con la casella, mai da bordo a bordo", `avviso ${largo}, casella ${casella}`);
+      togliAvviso();
+      S.chat.D.push(...Array.from({ length: 12 }, (_, i) => S.msg(i % 2 ? "assistant" : "user", "Una riga lunga abbastanza da riempire lo schermo di un telefono. ".repeat(3))),
+        S.msg("user", "e la porta?"), S.msg("assistant", "_Non sono riuscito a rispondere: il servizio non ha risposto in tempo. Riprova tra un minuto._"));
+      await apriConversazione("C");
+      await apriConversazione("D");
+      await finche(() => messaggiEl.querySelector(".scheda-jack .btn-rigenera"), 6000);
+      await pausa(400);
+      const manca = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight;
+      ver(messaggiEl.scrollTop > 100 && manca <= 2, "una chat che finisce con una risposta non riuscita si apre proprio in fondo", `mancano ${manca} px`);
+      S.chat.D.splice(-14);
+      stretti.forEach((x) => { x.style.width = ""; });
       const finestra = () => document.querySelector("dialog.finestra-app[open]");
       let risposta = chiediConferma({ titolo: "Eliminare questa chat?", testo: "Non si può recuperare.", ok: "Elimina", pericolo: true });
       ver(!!finestra() && finestra().textContent.includes("Eliminare questa chat?"), "«sei sicuro?» e' una finestra di Jack, non del sistema");
@@ -1016,7 +1039,7 @@ SCENARI = r'''
 
 MIEI = ("chat-base.js", "moto.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "passaggio.js", "chat-avvio.js", "uso.js", "sistema.js", "limite.js")
 # (nome della prova, coda dell'indirizzo, quanti controlli almeno ci si aspetta)
-PROVE = [("tutto", "", 86), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
+PROVE = [("tutto", "", 88), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
 
 
 def trova_browser():

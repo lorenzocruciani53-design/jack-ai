@@ -2451,10 +2451,6 @@
         testa = h("div", { class: "piani-testa piani-invito" }, h("span", { class: "piani-etichetta" }, "Gratis per " + giorni + " giorni"),
           h("strong", {}, "Prova Plus, senza carta"), h("p", {}, "Jack Code e tutto quello che arriva con Plus. Alla fine torni a Gratis da solo."),
           ui.bottone("Inizia la prova gratuita", iniziaProva, "primario"));
-      } else if (piano === "gratis" && a.prova) {
-        testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Prova finita"),
-          h("strong", {}, "Ora sei su Gratis"),
-          h("p", {}, "Chat, memoria e progetti restano tutti. Jack Code e il resto di Plus tornano quando ti abboni."));
       } else {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
           h("strong", {}, nome), h("p", {}, piano !== "gratis" ? "Te l'ha dato chi gestisce Jack: non paghi niente."

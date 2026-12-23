@@ -14,7 +14,7 @@ html[data-tema="scuro"] .segno-attento { --segno-colore: #fbab3c; }
 /* ---- l'avviso che compare un momento */
 .avviso {
   position: fixed; inset: auto; left: 50%; bottom: var(--sopra, calc(24px + env(safe-area-inset-bottom))); transform: translateX(-50%); z-index: 1300; margin: 0;
-  display: flex; align-items: center; gap: 11px; width: max-content; max-width: min(440px, calc(100vw - 24px)); padding: 9px 17px 9px 10px;
+  display: flex; align-items: center; gap: 11px; width: max-content; max-width: min(440px, calc(100vw - 32px)); padding: 9px 17px 9px 10px;
   border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande);
   font-size: 0.92em; line-height: 1.4; overflow-wrap: anywhere; cursor: pointer;
   animation: avviso-entra 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
