@@ -1,0 +1,36 @@
+/* La scheda di una chat tenuta premuta (riassunto.js). Il foglio dal basso e il velo sono quelli dei menu (stile-impostazioni.css). */
+.scheda-chat { display: flex; flex-direction: column; width: 380px; max-width: calc(100vw - 16px); max-height: min(640px, calc(100dvh - 16px)); padding: 16px 0 0; outline: none; }
+.rs-testa { display: block; padding: 0 18px 12px; border: none; background: none; }
+.rs-testa h3 { margin: 0; font-size: 1.02em; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rs-sotto { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 1.4em; margin: 4px 0 0; color: var(--muto); font-size: 0.82em; }
+.rs-stato:not(:empty)::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--muto); vertical-align: 1px; }
+.rs-stato[data-stato="aspetta"] { color: var(--testo); font-weight: 550; }
+.rs-stato[data-stato="aspetta"]::before { background: var(--accento); }
+.rs-stato[data-stato="lavora"]::before { background: var(--accento); animation: rs-respira 1.4s ease-in-out infinite; }
+.rs-corpo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 18px 14px; font-size: 0.9em; line-height: 1.5; }
+.rs-parte + .rs-parte { margin-top: 13px; }
+.rs-parte h4 { margin: 0 0 3px; color: var(--muto); font-size: 0.86em; font-weight: 550; }
+.rs-parte p, .rs-nota { margin: 0; overflow-wrap: anywhere; }
+.rs-nota { padding: 8px 0; color: var(--muto); }
+.rs-elenco { margin: 0; padding: 0; list-style: none; }
+.rs-elenco li { position: relative; padding-inline-start: 18px; overflow-wrap: anywhere; }
+.rs-elenco li + li { margin-top: 3px; }
+.rs-elenco li::before { content: "•"; position: absolute; inset-inline-start: 3px; color: var(--muto); }
+.rs-elenco .rs-visto::before { content: "✓"; inset-inline-start: 0; }
+.rs-elenco .rs-dubbio::before { content: "!"; font-weight: 700; }
+.rs-tocca-a-te { padding: 10px 12px; border-radius: 12px; background: var(--bg-tenue); }
+.rs-attesa { margin-top: 13px; }
+.rs-attesa-testo { display: block; margin-bottom: 8px; color: var(--muto); font-size: 0.9em; }
+.rs-attesa i { display: block; height: 10px; margin-top: 8px; border-radius: 6px; background: var(--bg-tenue); animation: rs-respira 1.4s ease-in-out infinite; }
+.rs-attesa i:nth-of-type(2) { width: 86%; animation-delay: 0.12s; }
+.rs-attesa i:nth-of-type(3) { width: 60%; animation-delay: 0.24s; }
+@keyframes rs-respira { 50% { opacity: 0.4; } }
+.rs-azioni { display: flex; gap: 8px; padding: 12px 18px 16px; border-top: 1px solid var(--bordo); }
+.rs-btn { flex: 1; min-height: 38px; padding: 7px 12px; border: 1px solid var(--bordo); border-radius: 11px; background: none; color: var(--testo); font: inherit; font-size: 0.88em; font-weight: 550; cursor: pointer; }
+.rs-btn:hover { background: var(--bg-tenue); }
+.rs-btn.primario { border-color: var(--accento); background: var(--accento); color: var(--accento-testo); }
+@media (max-width: 760px) {
+  .menu-popup.scheda-chat.foglio { max-height: 84dvh; padding: 26px 0 env(safe-area-inset-bottom); overflow: hidden; touch-action: none; }
+  .scheda-chat .rs-corpo { touch-action: pan-y; font-size: 0.96em; }
+  .scheda-chat .rs-btn { min-height: 46px; font-size: 0.96em; }
+}

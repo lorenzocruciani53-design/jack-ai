@@ -187,6 +187,10 @@ class _BackendMemoria:
         msgs[posizione]["extra"] = {**(msgs[posizione].get("extra") or {}), **campi}
         return True
 
+    def leggi_extra(self, conv_id: str, posizione: int) -> dict:
+        msgs = self._messaggi.get(conv_id, [])
+        return dict(msgs[posizione].get("extra") or {}) if 0 <= posizione < len(msgs) else {}
+
     def tronca_messaggi(self, conv_id: str, da_indice: int) -> None:
         """Elimina il messaggio in posizione da_indice e tutti quelli successivi."""
         if conv_id in self._messaggi:
@@ -469,6 +473,10 @@ class _BackendSupabase:
         self.client.table("messages").update({"extra": extra}).eq("id", righe[0]["id"]).execute()
         return True
 
+    def leggi_extra(self, conv_id: str, posizione: int) -> dict:
+        righe = self._righe_in_ordine(conv_id, "extra", posizione, posizione) if posizione >= 0 else []
+        return (righe[0].get("extra") or {}) if righe else {}
+
     def tronca_messaggi(self, conv_id: str, da_indice: int) -> None:
         righe = self._a_pagine(lambda da, a: self._righe_in_ordine(conv_id, "id", da, a))
         ids = [r["id"] for r in righe][max(0, da_indice):]
@@ -712,12 +720,24 @@ def metti_riassunto(conv_id: str, posizione: int, riassunto: dict) -> bool:
     return _ottieni_backend().metti_extra(conv_id, posizione, {"riassunto": riassunto})
 
 
+def metti_scheda(conv_id: str, posizione: int, scheda: dict) -> bool:
+    """Salva il racconto della scheda della chat (scheda_chat.py) sul suo ultimo messaggio."""
+    return _ottieni_backend().metti_extra(conv_id, posizione, {"scheda": scheda})
+
+
+def leggi_extra(conv_id: str, posizione: int) -> dict:
+    return _ottieni_backend().leggi_extra(conv_id, posizione)
+
+
+_SOLO_PER_JACK = {"riassunto", "azioni", "scheda"}
+
+
 def _senza_riassunto(m: dict) -> dict:
-    """Il riassunto e gli strumenti usati sono per Jack: all'app, all'esportazione e ai link condivisi non servono."""
+    """Il riassunto, la scheda e gli strumenti usati sono per Jack: all'app, all'esportazione e ai link condivisi non servono."""
     extra = m.get("extra")
-    if not isinstance(extra, dict) or not ("riassunto" in extra or "azioni" in extra):
+    if not isinstance(extra, dict) or not extra.keys() & _SOLO_PER_JACK:
         return m
-    resto = {k: v for k, v in extra.items() if k not in ("riassunto", "azioni")}
+    resto = {k: v for k, v in extra.items() if k not in _SOLO_PER_JACK}
     m = {k: v for k, v in m.items() if k != "extra"}
     return {**m, "extra": resto} if resto else m
 

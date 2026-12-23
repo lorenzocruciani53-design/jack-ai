@@ -76,7 +76,18 @@ _MEZZA = ("The second half of a sentence that starts with the word «Jack», alr
 _SCHERMO = "The names in «» are buttons and windows of {}: write exactly the words that system shows in this language (in English: {})."
 _WINDOWS = _SCHERMO.format("Windows", "«Windows protected your PC», «More info», «Run anyway»")
 _PLAY = _SCHERMO.format("Android", "«Install», «More details», «Install anyway», «App not installed», «install unknown apps», «Downloads»")
+_SCHEDA = "Label on a small card that sums up one chat between the user and Jack, so that the user knows where it stands without opening it. "
 NOTE = {
+    "Aspetta da te": _SCHEDA + "Heading above what the user still has to decide or do: «Needed from you». NOT «wait for you».",
+    "Tocca a te": _SCHEDA + "Status of the chat: it is the user's turn to answer: «Your turn». Nothing to do with touching.",
+    "A che punto è": _SCHEDA + "Heading above the current state of the work: «Where it stands».",
+    "Cosa vuoi ottenere": _SCHEDA + "Heading above the user's goal: «Your goal». A label, not a question.",
+    "Hai chiesto": _SCHEDA + "Heading above the user's own request: «You asked».",
+    "Cosa è stato fatto": _SCHEDA + "Heading above a list of things already done: «What's been done».",
+    "Senza risposta": _SCHEDA + "Status: Jack has not answered the last message: «No reply yet».",
+    "Ancora vuota": _SCHEDA + "Status: the chat has no messages yet: «Still empty».",
+    "Jack ci sta lavorando": _SCHEDA + "Status: «Jack is working on it».",
+    "Riassunto": "Menu item that opens a short summary of a chat: the noun «Summary».",
     "Se Windows mostra «PC protetto», tocca «Ulteriori informazioni» e poi «Esegui comunque»: succede con le app nuove che non sono ancora nello Store.": _WINDOWS,
     "Apri «Jack.exe» dai Download. Se Windows mostra «PC protetto», tocca «Ulteriori informazioni» › «Esegui comunque».": _WINDOWS,
     "Se il browser dice che il file non viene scaricato di solito, scegli «Mantieni» (in Edge: ⋯ › «Mantieni» › «Mostra altro» › «Mantieni comunque»).":

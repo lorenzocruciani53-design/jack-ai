@@ -882,8 +882,11 @@ function nodoConv(conv) {
   });
   // Trascinata sulla pagina si apre li' dove la lasci (finestre.js); solo col mouse, col dito l'elenco scorre.
   voce.draggable = !!window.JackFinestre && !conv.nascosta && !conv.protetta && window.matchMedia("(pointer: fine)").matches;
+  // Tenuta premuta (dito o mouse): la scheda con a che punto e' (riassunto.js). Il tasto destro apre il menu, come sempre.
+  window.JackRiassunto?.tieni(voce, (x, y) => window.JackRiassunto.apri(attuale(), x, y, titolo));
   voce.addEventListener("contextmenu", (e) => {
     e.preventDefault();
+    if (window.JackRiassunto?.colDito()) return; // sul telefono la pressione lunga la gestisce gia' la scheda
     menuConv(attuale(), titolo, e.clientX, e.clientY);
   });
   return voce;
@@ -1011,6 +1014,7 @@ function menuConv(conv, spanTitolo, x, y) {
   if (window.JackFinestre && !conv.protetta && !conv.locked && conv.id !== conversazioneAttivaId && !chatAltrove(conv.id)) {
     voci.unshift({ testo: "Apri accanto", icona: IC.accanto, azione: () => window.JackFinestre.accanto(conv) });
   }
+  if (window.JackRiassunto) voci.unshift({ testo: "Riassunto", icona: IC.testo, azione: () => window.JackRiassunto.apri(conv, x, y, spanTitolo) });
   mostraMenu(x, y, voci, { titolo: titoloConv(conv) });
 }
 

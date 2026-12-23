@@ -1,11 +1,12 @@
 """Chat (elenco, modifica, condivisione, archivio) e progetti."""
 from __future__ import annotations
 
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from . import auth, codice, collegamento_pc, condivisioni, config, diretta, piani, preferenze, quotidiano, storage, users
+from . import auth, codice, collegamento_pc, condivisioni, config, diretta, piani, preferenze, quotidiano, scheda_chat, storage, users
 from .rotte_media import _cancella_file, _file_delle_chat
 from .web_comune import _IN_CORSO, _corpo_json, _pagina, _require_user
 
@@ -140,6 +141,40 @@ def api_conversation_messages(request: Request, conv_id: str):
         if isinstance(m.get("extra"), dict) and "ai" in m["extra"]:
             m["extra"] = {k: v for k, v in m["extra"].items() if k != "ai"}
     return {"messages": messaggi}
+
+
+def _scheda_vietata(request: Request, user: str, conv_id: str):
+    """La risposta d'errore se la chat non e' sua o e' chiusa col PIN; None se si puo' leggere."""
+    conv, bloccata = _in_parallelo(lambda: storage.ottieni_conversazione(user, conv_id),
+                                   lambda: _bloccata_e_chiusa(request, user, conv_id))
+    if not conv:
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    return JSONResponse(_ERRORE_PIN, status_code=423) if bloccata else None
+
+
+@router.get("/api/conversations/{conv_id}/scheda")
+def api_scheda(request: Request, conv_id: str, lingua: str = "it"):
+    """A che punto e' una chat, senza aprirla: i fatti subito e il racconto se e' gia' pronto (scheda_chat.py)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return _scheda_vietata(request, user, conv_id) or scheda_chat.leggi(
+        conv_id, scheda_chat.lingua_valida(lingua), conv_id in _IN_CORSO.get(user, {}))
+
+
+@router.post("/api/conversations/{conv_id}/scheda")
+async def api_scheda_racconto(request: Request, conv_id: str):
+    """Il racconto scritto da un modello gratuito; null se adesso non si puo': restano i fatti."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    vietata = await asyncio.to_thread(_scheda_vietata, request, user, conv_id)
+    if vietata:
+        return vietata
+    if conv_id in _IN_CORSO.get(user, {}):  # Jack ci sta lavorando: tra poco sarebbe gia' vecchio
+        return {"racconto": None}
+    return {"racconto": await scheda_chat.racconta(user, conv_id, scheda_chat.lingua_valida(body.get("lingua")))}
 
 
 @router.get("/api/conversations/{conv_id}/condividi")

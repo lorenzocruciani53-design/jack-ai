@@ -21,6 +21,9 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "riassunto-chat-premuta", dove: "#elenco-conversazioni .voce-conversazione", apri: apriMenu, chiudi: chiudiMenu,
+      solo: () => !!window.JackRiassunto && !!document.querySelector("#elenco-conversazioni .voce-conversazione"),
+      titolo: "Capisci una chat senza aprirla", testo: "Tieni premuta una chat nell'elenco, sul telefono o sul computer: leggi cosa hai chiesto, cosa è stato fatto e cosa aspetta da te." },
     { id: "vocali-tieni-premuto", dove: "#btn-mic",
       // Solo se «Tieni premuto per registrare» e' spento: con quello acceso la pressione lunga e' la dettatura.
       solo: () => { try { return !JSON.parse(localStorage.getItem("jack_mic") || "{}").premuto; } catch { return true; } },

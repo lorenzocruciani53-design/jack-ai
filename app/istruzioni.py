@@ -240,6 +240,11 @@ frase per frase, mentre la scrivi. Quindi:
 # Va aggiornato a mano ogni volta che si aggiunge/cambia una funzione, cosi' Jack risponde in
 # modo accurato (non a caso o a memoria) se gli si chiede cosa sa fare o cosa gli manca.
 NOVITA_E_LIMITI = """
+RIASSUNTO DI UNA CHAT (23/12): tenendo premuta una chat nell'elenco (col dito o col mouse), o con «Riassunto» nel suo menu «···», si
+apre una scheda: cosa aspetta dall'utente, cosa voleva ottenere, cosa e' stato fatto e a che punto e'. Vale anche per le sessioni di
+Jack Code. Nella chat non si scrive niente. Riaperta su un altro dispositivo e' gia' pronta; se la chat va avanti si rifa'.
+Le chat col PIN vanno prima sbloccate.
+
 VOCE E VOCALI (22/12): tenendo premuto il microfono della casella parte un vocale (anche da «+» > «Registra un vocale»):
 lasciando il dito si manda, scorrendo a sinistra si annulla, scorrendo in su si blocca e registra senza tenere premuto
 (al massimo 5 minuti). Jack lo ascolta e risponde; sotto il vocale «Trascrizione» mostra cosa ha capito. Conta come un
