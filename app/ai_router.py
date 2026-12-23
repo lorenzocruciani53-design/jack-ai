@@ -4128,7 +4128,10 @@ _FINE_STRADA = re.compile(r"^.*\s[>›→]\s*")
 # Programmi da cui si comanda il PC: aprirli e scriverci vale come un comando (se no lo schermo aggirava i permessi).
 _TERMINALE = re.compile(r"(?i)^\W*(cmd|cmd\.exe|command prompt|prompt dei comandi|powershell(\s*ise)?|pwsh|wt|windows terminal|"
                         r"terminale|terminal|iterm2?|bash|wsl|ubuntu|git bash|regedit|editor del registro|esegui|run|"
-                        r"gpedit(\.msc)?|services\.msc|mmc|taskschd(\.msc)?)\W*$")
+                        r"gpedit(\.msc)?|services\.msc|mmc|taskschd(\.msc)?|"
+                        # Linux: i terminali delle varie scrivanie
+                        r"(gnome|xfce4?|mate|lx|q|deepin|cosmic|x|ux|elementary|io\.elementary)?[ .-]?term(inal)?e?|(gnome )?console|kgx|konsole|yakuake|guake|tilda|tilix|"
+                        r"terminator|ptyxis|kitty|alacritty|ghostty|wezterm|foot|st|u?rxvt|x-terminal-emulator|sh|zsh|fish|dash)\W*$")
 _SITO = re.compile(r"(?i)^(https?://|www\.)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|it|org|net|eu|io|app|dev|co|ai|me|tv|"
                    r"info|gov|edu|uk|de|fr|es|ch)(/\S*)?$")
 _RIGA_SCHERMO = re.compile(r"^\s*-\s*\[(\d+),(\d+)\]\s*(.+)$", re.M)
@@ -4570,8 +4573,9 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     elif nome == "pc_apri":
         stato.pop("terminale_aperto", None)  # aperto un altro programma: si scrive li', non nel terminale
     tasti = " ".join(str(argomenti.get("tasti") or "").lower().split())
-    if nome == "pc_premi_tasti" and re.search(r"\b(win|windows|super|cmd|command|meta)\s*\+\s*(r|x|space|spazio)\b", tasti):
-        # Win+R (Esegui), Win+X (menu con il terminale), cmd+spazio (Spotlight sul Mac): poi si scrive un comando.
+    if nome == "pc_premi_tasti" and re.search(r"\b(win|windows|super|cmd|command|meta)\s*[+ ]\s*(r|x|space|spazio)\b|^alt\s*[+ ]\s*f2$|"
+                                              r"^(?:ctrl|alt)\s*[+ ]\s*(?:ctrl|alt)\s*[+ ]\s*t$", tasti):
+        # Win+R (Esegui), Win+X (menu con il terminale), cmd+spazio (Spotlight sul Mac), Alt+F2 e Ctrl+Alt+T (Linux): poi si scrive un comando.
         no = await _autorizza(stato, "comando", "pericoloso", {
             "pc": pc_nome, "cartella": cartella, "comando": f"Premi {tasti} (apre Esegui o il terminale)",
             "perche": str(argomenti.get("spiegazione") or "")[:300]})

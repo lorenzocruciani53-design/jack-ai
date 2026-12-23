@@ -352,7 +352,7 @@ def modulo(quale="modulo", **ambiente):
 def modulo_muto():
     """Lo stesso modulo in un programma che non dice niente di se' (un vecchio Qt 5, come succede nei desktop remoti): Jack lo legge e lo compila dall'immagine,
     come lo vede una persona."""
-    f = Finestra("Prova Muta", 90, 90, VERDE, "modulo_qt", QT5="1", AT_SPI_BUS_ADDRESS="unix:path=/nessuno")
+    f = Finestra("Prova Muta", 90, 90, VERDE, "modulo_qt", QT5="1", AT_SPI_BUS_ADDRESS="unix:path=/nessuno", DBUS_SESSION_BUS_ADDRESS="unix:path=/nessuno")
     J("nuova"); J("finestre", porta_davanti=f.titolo)
     t = J("elementi").get("testo", "")
     ver("SCRITTE SULLO SCHERMO" in t and "Accetto le condizioni" in t and "con «nome» = la scritta" in t, "un programma che non dice i suoi pulsanti: legge le scritte, e sa come riempirlo", t)
@@ -591,7 +591,8 @@ class Secondo:
 
 def altre_lingue():
     """Lo stesso PC in altre lingue: la domanda «vuoi salvare?» si riconosce e si risponde quella giusta."""
-    era = os.environ.get("LANGUAGE")
+    era = {k: os.environ.get(k) for k in ("LANGUAGE", "LC_ALL")}
+    os.environ["LC_ALL"] = "en_US.UTF-8"  # una lingua che c'e' di sicuro: con «C» le traduzioni non si guardano
     for lingua, non_salvare in (("de", "peicher"), ("fr", "nregistrer"), ("es", "uardar"), ("pl", "apisuj"), ("ru", "сохранять"), ("ja", "保存しない"), ("tr", "aydetme"), ("pt_BR", "alvar")):
         os.environ["LANGUAGE"] = lingua
         J("nuova"); J("apri", cosa="blocco note"); J("scrivi_testo", testo="ciao")
@@ -601,7 +602,8 @@ def altre_lingue():
         ver(r.get("esito") == "aperto" and any(non_salvare in s for s in scelte) and r2.get("esito") == "chiuso", f"un PC in un'altra lingua ({lingua}): dice cosa chiede, e chiude senza salvare",
             (breve(r), breve(r2)))
         J("fine")
-    os.environ["LANGUAGE"] = era or ""
+    for k, v in era.items():
+        os.environ.pop(k, None) if v is None else os.environ.update({k: v})
 
 
 def programmi_linux():
@@ -775,6 +777,9 @@ def main():
     if SU_LINUX and QUALE in ("", "uno"):
         parte("Programmi veri di Linux")
         programmi_linux()
+        if not SU_WAYLAND:  # li' l'editor di testo ha le lingue in pacchetti a parte
+            parte("Lo stesso PC in altre lingue")
+            altre_lingue()
     if SU_MAC and QUALE in ("", "uno"):
         parte("Programmi veri del Mac")
         s2.stacca()

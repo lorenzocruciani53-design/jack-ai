@@ -152,6 +152,10 @@ for scritta, si in (("Senden", True), ("pulsante «Enviar»", True), ("送信", 
     ver(R._azione_che_manda(st, "pc_clicca", {"x": 505, "y": 296}) is si, f"un clic sul punto di «{scritta}»: " + ("manda qualcosa, si chiede" if si else "non manda niente"))
 ver([R._azione_che_manda(st, "pc_clicca_elemento", {"nome": n}) for n in ("Nachricht > Senden", "12. pulsante: Отправить", "Speichern", "Gesendet")] == [True, True, False, False],
     "e lo stesso per nome, in un'altra lingua")
+ver(all(R._TERMINALE.search(n) for n in ("cmd", "Windows Terminal", "Terminale", "iTerm", "Konsole", "gnome-terminal", "GNOME Console", "xterm", "xfce4-terminal", "QTerminal",
+                                         "kitty", "Ptyxis", "x-terminal-emulator", "ubuntu"))
+    and not any(R._TERMINALE.search(n) for n in ("Termini e condizioni", "Terme di Saturnia", "Stampa", "Firefox", "Console di gioco", "Fogli", "xterminator film")),
+    "un terminale si riconosce anche su Linux: li' quello che si scrive e' un comando, e si chiede")
 nomi = {t["function"]["name"] for t in R.TOOLS_SCHERMO}
 ver({"pc_leggi_schermo", "pc_guarda_schermo"} <= nomi <= set(R._AZIONI_SCHERMO) | nomi and "pc_leggi_schermo" in R._AZIONI_SCHERMO, "strumento registrato")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
