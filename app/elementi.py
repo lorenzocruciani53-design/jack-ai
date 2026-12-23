@@ -116,6 +116,60 @@ def _nome_nascosto(aiuto, codice) -> str:
     return nome[:60] if len(re.findall(r"[^\W\d_]", nome)) >= 3 and not re.search(r"\d{3}", nome) else ""
 
 
+# Quello che sta sopra una finestra ma non si usa: suggerimenti, ombre, bordi, la barra di Windows.
+_NON_RIQUADRI = re.compile(r"(?i)tooltip|shadow|glow|bordereffect|^ime$|msctfime|ghost|_\w*traywnd$|^progman$|^workerw$")
+_CONTENITORI = ("Window", "Pane", "Group", "Tab", "TabItem", "ToolBar", "MenuBar", "Menu", "Custom", "TitleBar", "StatusBar", "Document", "List", "Tree",
+                "DataGrid", "Table", "DataItem", "TreeItem", "Header")
+
+
+def _riquadri(finestra: int) -> list[tuple[int, str]]:
+    """Menu, tendine e riquadri che il programma ha aperto in una finestrella a parte, sopra la sua: (maniglia, classe), dal piu' in alto.
+    Chi guarda solo la finestra davanti non li vede, o ne vede un pezzo."""
+    import ctypes
+    from ctypes import wintypes
+    u, dwm = ctypes.WinDLL("user32"), ctypes.WinDLL("dwmapi")
+    u.GetWindow.argtypes, u.GetWindow.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    u.GetWindowLongW.argtypes, u.IsWindowVisible.argtypes = [wintypes.HWND, ctypes.c_int], [wintypes.HWND]
+    u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    dwm.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+    suo, pid, nome, r, coperta = wintypes.DWORD(), wintypes.DWORD(), ctypes.create_unicode_buffer(200), wintypes.RECT(), wintypes.DWORD()
+    u.GetWindowThreadProcessId(finestra, ctypes.byref(suo))
+    fuori, h = [], u.GetWindow(finestra, 3)  # quella subito sopra, e cosi' via
+    for _ in range(500):
+        if not h:
+            break
+        if u.IsWindowVisible(h) and not u.GetWindowLongW(h, -20) & 0x20:  # 0x20: i clic ci passano attraverso (una cornice, un effetto)
+            u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            u.GetClassNameW(h, nome, 200)
+            u.GetWindowRect(h, ctypes.byref(r))
+            if ((pid.value == suo.value or nome.value == "#32768" or u.GetAncestor(h, 3) == finestra)
+                    and r.right - r.left > 12 and r.bottom - r.top > 12 and not _NON_RIQUADRI.search(nome.value)
+                    and not (dwm.DwmGetWindowAttribute(h, 14, ctypes.byref(coperta), 4) == 0 and coperta.value)):
+                fuori.append((int(h), nome.value))
+        h = u.GetWindow(h, 3)
+    return fuori[::-1][:12]
+
+
+def _a_piani(U, auto, radice, cache, secondi: float = 1.5) -> list:
+    """La finestra un piano alla volta, senza entrare nei menu a tendina: con una tendina classica aperta (ComboLBox) Windows crede che accanto
+    alla lista ci siano la barra e tutte le finestre del PC, e chi chiede «tutto quello che c'e' dentro» gira in tondo."""
+    apre = {getattr(U, f"UIA_{n}ControlTypeId") for n in _CONTENITORI}
+    qualunque, fine, fuori = auto.CreateTrueCondition(), time.time() + secondi, []
+
+    def scendi(dentro) -> None:
+        figli = dentro.FindAllBuildCache(U.TreeScope_Children, qualunque, cache)
+        for i in range(figli.Length):
+            e = figli.GetElement(i)
+            fuori.append(e)
+            if e.CachedControlType in apre and time.time() < fine:
+                scendi(e)
+    scendi(radice)
+    return fuori
+
+
 def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False) -> dict:
     """Separata per le prove: qui si parla davvero con Windows. «finestra» = una finestra precisa (hwnd),
     se no quella in primo piano; «nascosti» = anche cio' che non si vede (le schede di un browser ridotto a icona)."""
@@ -127,12 +181,14 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
             raise Errore(str(e)) from e
     from . import mano
     U, auto, u = _uia()
-    tick, finestra = mano.adesso(), int(finestra or u.GetForegroundWindow() or 0)  # quello che l'utente fa da adesso non si vede qui
+    tick, davanti = mano.adesso(), not finestra  # quello che l'utente fa da adesso non si vede qui
+    finestra = int(finestra or u.GetForegroundWindow() or 0)
     radice = auto.ElementFromHandle(finestra)
     cache = auto.CreateCacheRequest()
     for proprieta in (U.UIA_NamePropertyId, U.UIA_ControlTypePropertyId, U.UIA_BoundingRectanglePropertyId,
                       U.UIA_IsPasswordPropertyId, U.UIA_ValueValuePropertyId, U.UIA_HasKeyboardFocusPropertyId,
-                      U.UIA_IsEnabledPropertyId, U.UIA_HelpTextPropertyId, U.UIA_AutomationIdPropertyId, _PREMUTO, _SCELTO, _APERTO, _VALE, _DA, _A):
+                      U.UIA_IsEnabledPropertyId, U.UIA_HelpTextPropertyId, U.UIA_AutomationIdPropertyId, U.UIA_IsOffscreenPropertyId,
+                      _SI_PREME, _PREMUTO, _SCELTO, _APERTO, _VALE, _DA, _A):
         cache.AddProperty(proprieta)
     tutti = (*TIPI, *_SEGNI, *altri)
     condizione = None
@@ -142,14 +198,27 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
     condizione = auto.CreateOrCondition(condizione, auto.CreateAndCondition(auto.CreatePropertyCondition(_SI_PREME, True), auto.CreateNotCondition(
         auto.CreatePropertyCondition(U.UIA_NamePropertyId, ""))))
     visibili = auto.CreatePropertyCondition(U.UIA_IsOffscreenPropertyId, False)
-    trovati = radice.FindAllBuildCache(U.TreeScope_Descendants,
-                                       condizione if nascosti else auto.CreateAndCondition(condizione, visibili), cache)
     tipi = {getattr(U, f"UIA_{nome}ControlTypeId"): nome for nome in tutti}
-    elementi = []
-    for i in range(min(trovati.Length, limite)):
-        e = trovati.GetElement(i)
+
+    def dentro(quale) -> list:
+        trovati = quale.FindAllBuildCache(U.TreeScope_Descendants, condizione if nascosti else auto.CreateAndCondition(condizione, visibili), cache)
+        return [trovati.GetElement(i) for i in range(min(trovati.Length, limite))]
+    trovati, sopra, in_tondo = [], 0, False
+    if davanti and not nascosti:  # prima quello che sta sopra: e' quello che l'utente ha davanti agli occhi
+        fine = time.time() + 1.0
+        for maniglia, classe in _riquadri(finestra):
+            in_tondo = in_tondo or classe == "ComboLBox"
+            try:
+                trovati += dentro(auto.ElementFromHandle(maniglia)) if time.time() < fine else []
+            except Exception:  # noqa: BLE001 - si e' chiuso proprio adesso
+                pass
+        sopra = len(trovati)
+    trovati += [e for e in _a_piani(U, auto, radice, cache) if not e.CachedIsOffscreen and (
+        e.CachedControlType in tipi or e.CachedName and e.GetCachedPropertyValue(_SI_PREME) is True)] if in_tondo else dentro(radice)
+    elementi, visti = [], set()
+    for i, e in enumerate(trovati):
         r = e.CachedBoundingRectangle
-        if r.right - r.left < 4 or r.bottom - r.top < 4:
+        if r.right - r.left < 4 or r.bottom - r.top < 4 or len(elementi) >= limite:
             continue
         # quello che si preme e non e' di un tipo solito vale come un pulsante
         tipo, password = tipi.get(e.CachedControlType, "Button"), bool(e.CachedIsPassword)
@@ -165,8 +234,12 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
             cursore = bool(e.CachedHasKeyboardFocus)
         except Exception:  # noqa: BLE001
             pass
+        chi = (tipo, nome, r.left, r.top, r.right, r.bottom)
+        if chi in visti:  # la voce di un menu aperto: la danno sia il menu sia la finestra sotto
+            continue
+        visti.add(chi)
         elementi.append({"n": nome, "t": tipo, "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2,
-                         "p": password, "v": valore, "c": cursore, "s": _stato(e, tipo)})
+                         "p": password, "v": valore, "c": cursore, "s": _stato(e, tipo), **({"su": True} if i < sopra else {})})
     from . import dove_app
     return {"finestra": radice.CurrentName or "", "elementi": elementi, "hwnd": finestra, "tick": tick, "app": dove_app._exe(finestra)}
 
@@ -365,6 +438,8 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
         raise NonSiLegge(f"In «{dati['finestra']}» non trovo niente da toccare: usa pc_guarda_schermo.")
     note = note_whatsapp(dati, ultimi)
     righe = [_riga(i, e) for i, e in enumerate(ultimi, 1)]
+    if su := sum(1 for e in ultimi if e.get("su")):
+        righe.append(f"(Sopra la finestra e' aperto un menu o un riquadro: {'la voce 1' if su == 1 else f'le voci da 1 a {su}'}.)")
     righe += note
     if len(scelti) > massimo:
         righe.append(f"… altri {len(scelti) - massimo}: pc_elementi con «cerca» per trovarli.")
@@ -535,6 +610,45 @@ def quanto(e: dict, testo: str) -> float:
     return max(da, min(a, da + (a - da) * v / 100 if "%" in testo else v))
 
 
+def _tendina_classica(finestra: int, e: dict, testo: str) -> str | None:
+    """I menu a tendina dei programmi di sempre (WinForms, Delphi, le finestre di Windows): le voci si chiedono al menu, e scelta quella
+    giusta si avvisa il programma come dopo un clic. None = non e' uno di quelli, o e' un campo dove si puo' scrivere altro."""
+    import ctypes
+    from ctypes import wintypes
+    u, classe = ctypes.WinDLL("user32", use_last_error=True), ctypes.create_unicode_buffer(200)
+    u.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t, wintypes.UINT, wintypes.UINT, ctypes.c_void_p]
+    u.GetClassNameW.argtypes, u.GetParent.argtypes, u.GetParent.restype = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int], [wintypes.HWND], wintypes.HWND
+    u.GetDlgCtrlID.argtypes, u.GetWindowLongW.argtypes = [wintypes.HWND], [wintypes.HWND, ctypes.c_int]
+    u.GetClassNameW(finestra, classe, 200)
+    if "combo" not in classe.value.lower():
+        return None
+
+    def chiedi(cosa: int, w: int = 0, l: int = 0, chi: int = 0) -> int:
+        esito = ctypes.c_ssize_t(-1)
+        return esito.value if u.SendMessageTimeoutW(chi or finestra, cosa, w, l, 2, 800, ctypes.byref(esito)) else -1
+    voci = []
+    for i in range(min(chiedi(0x0146), 3000)):  # CB_GETCOUNT, poi il testo di ogni voce
+        lungo = chiedi(0x0149, i)
+        if 0 < lungo < 2000:
+            nome = ctypes.create_unicode_buffer(lungo + 1)
+            chiedi(0x0148, i, ctypes.addressof(nome))
+            voci.append({"n": nome.value, "i": i})
+    if not voci:
+        return None
+    try:
+        giusta = la_voce(e, voci, testo)
+    except Errore:
+        if u.GetWindowLongW(finestra, -16) & 3 == 3:  # si puo' solo scegliere
+            raise
+        return None
+    if chiedi(0x014E, giusta["i"]) != giusta["i"]:  # CB_SETCURSEL
+        return None
+    padre, numero = u.GetParent(finestra), u.GetDlgCtrlID(finestra) & 0xFFFF
+    for avviso in (9, 1):  # CBN_SELENDOK, CBN_SELCHANGE
+        chiedi(0x0111, avviso << 16 | numero, finestra, padre)
+    return f"Scelto «{giusta['n'][:60]}» in «{e['n'][:50]}»"
+
+
 def imposta(e: dict, testo: str) -> str | None:
     """Menu a tendina e cursori si regolano come fanno i lettori di schermo: niente elenco da aprire e scorrere, niente trascinamenti.
     Ritorna cosa ha fatto; None = qui non si puo', e allora si usano mouse e tastiera."""
@@ -555,6 +669,8 @@ def imposta(e: dict, testo: str) -> str | None:
             cursore = menu.GetCurrentPattern(U.UIA_RangeValuePatternId).QueryInterface(U.IUIAutomationRangeValuePattern)
             cursore.SetValue(quanto(e, testo))
             return f"Messo «{e['n'][:50]}» a {cursore.CurrentValue:g}"
+        if menu.CurrentNativeWindowHandle and (fatto := _tendina_classica(int(menu.CurrentNativeWindowHandle), e, testo)):
+            return fatto
         apre = menu.GetCurrentPattern(U.UIA_ExpandCollapsePatternId).QueryInterface(U.IUIAutomationExpandCollapsePattern)
         apre.Expand()
         time.sleep(0.15)

@@ -1141,7 +1141,7 @@ def _attendi(a: dict) -> dict:
     voluta, via = " ".join(str(a.get("testo") or "").split())[:80], bool(a.get("sparisce"))
     secondi = max(1.0, min(600.0, float(a.get("secondi") or 60)))
     segno, inizio = cornice.passo(f"Aspetto «{voluta}»" if voluta else "Aspetto un attimo"), time.time()
-    foto_dopo, come, nota = 0.0, "", ""
+    foto_dopo, come, nota, prestato = 0.0, "", "", False
     if not voluta:
         time.sleep(min(secondi, 10.0) if a.get("secondi") else 0.5)
     while voluta:
@@ -1158,12 +1158,15 @@ def _attendi(a: dict) -> dict:
             nota = f"(NON ANCORA: dopo {round(secondi)} secondi «{voluta}» " + ("c'e' ancora" if via else "non e' comparso") + \
                 ". Guarda com'e' adesso: aspetta ancora, o cambia strada.)"
             break
+        if passati > 1 and not prestato:  # non e' questione di un attimo: intanto lo schermo lo usano le altre chat
+            turno_schermo.presta()
+            prestato = True
         time.sleep(0.4 if passati < 10 else 1.5)
     cornice.esito(segno, 2 if nota else 1)
     if voluta and not nota:
         nota = f"(CONTROLLO: «{voluta}» " + ("non c'e' piu'" if via else "si vede") + f", dopo {time.time() - inizio:.0f} secondi.)"
     try:
-        letto = str(_jack("elementi", {"attesa_turno": a.get("attesa_turno")}).get("testo") or "")
+        letto = str(_jack("elementi", {"attesa_turno": min(8.0, float(a.get("attesa_turno") or 8))}).get("testo") or "")
     except (ErroreSchermo, Occupato, mano.Occupato):  # aspettare e' riuscito lo stesso
         letto = "Per vedere com'e' adesso usa pc_elementi."
     return {"testo": f"{nota}\n{letto}".strip()}
