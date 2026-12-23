@@ -352,7 +352,7 @@ _RE_FALLITO = re.compile(
     r"Espressione non valida|Luogo non trovato|Simbolo non trovato|NON ESEGUITO|"
     # Risposte che vogliono dire «non fatto» anche se il servizio ha risposto (21/12/2026): prima contavano come riuscite
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
-    r"SENZA EFFETTO|FERMATO|BLOCCATO|NON CLICCATO|NON MANDATO|NON CHIUSO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
+    r"SENZA EFFETTO|FERMATO|BLOCCATO|NON CLICCATO|NON MANDATO|NON CARICATO|NON CHIUSO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
     # Le frasi di ai_router._strumento_mancante (strumento spento o che qui non c'e'): dal 21/12 non dicevano piu'
@@ -418,6 +418,7 @@ class Quaderno:
     falliti: set[str] = field(default_factory=set)
     rimandati: set[str] = field(default_factory=set)
     a_vuoto: dict[str, int] = field(default_factory=dict)   # gesti andati a vuoto, e quante volte: valgono finche' lo schermo resta quello
+    volte: dict[str, int] = field(default_factory=dict)     # quante volte in tutto e' fallito lo stesso gesto
     errori_di_fila: int = 0
     rinforzato: bool = False
 
@@ -437,7 +438,8 @@ class Quaderno:
     _DA_RIVEDERE = re.compile(r"Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
                               r"Non ho toccato niente\b)")
     _MUOVONO = {"pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri",
-                "pc_finestre", "pc_chiudi", "pc_messaggio"}
+                "pc_finestre", "pc_chiudi", "pc_messaggio", "pc_finestra_usa", "pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi",
+                "pc_browser_tasti", "pc_browser_scorri", "pc_browser_chiudi"}
     _INTERI = ("a", "cc", "destinatari", "dove", "cosa", "quando", "inizio", "scadenza")
     # Il mouse serve a un'altra chat, o ce l'ha in mano l'utente: passa da solo, la stessa chiamata dopo e' giusta.
     _PASSA_DA_SOLO = re.compile(r"Errore: [^\n]*(altro lavoro di Jack|L'utente sta usando il PC)")
@@ -458,6 +460,14 @@ class Quaderno:
             self.rimandati.add(_firma(nome, argomenti))
         elif motivo and (risultato or "").startswith("SENZA EFFETTO"):
             self.a_vuoto[_firma(nome, argomenti)] = self.a_vuoto.get(_firma(nome, argomenti), 0) + 1
+        elif motivo and nome in self._MUOVONO and not self._PASSA_DA_SOLO.match(risultato or ""):
+            # «E' coperto da un avviso», «e' spento»: identico non si rifa' adesso, ma tolto l'avviso e' proprio quello giusto. Al
+            # terzo identico pero' basta: se no due gesti che si alternano girerebbero senza fine.
+            firma = _firma(nome, argomenti)
+            self.a_vuoto[firma] = 2
+            self.volte[firma] = self.volte.get(firma, 0) + 1
+            if self.volte[firma] >= 3:
+                self.falliti.add(firma)
         elif motivo and nome not in self._COMANDI and not self._PASSA_DA_SOLO.match(risultato or ""):
             self.falliti.add(_firma(nome, argomenti))
         elif not motivo and nome in self._CAMBIANO:

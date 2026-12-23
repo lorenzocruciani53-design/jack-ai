@@ -42,7 +42,7 @@ from pathlib import Path
 
 from . import insieme
 
-VERSIONE = "14"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "15"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -56,6 +56,7 @@ VERSIONE = "14"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                 13: i disegni in Paint fedeli alla foto (pittore.py), la qualita' che cambia a meta' disegno
 #                     (schermo_qualita) e i disegni salvati e rinominati (salva_disegni)
 #                 14: dopo ogni gesto il PC dice se ha funzionato (riscontro.py), e cerca cio' che Jack si aspettava
+#                 15: lo stesso nel browser di Jack, che adesso vede e usa tutta la pagina (pc_pagina.py)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando

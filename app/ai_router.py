@@ -39,6 +39,7 @@ from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione
 from . import detto_fatto, pagamenti_detti  # «il pagamento è stato effettuato», «Prese!», «ci ho pensato io»: solo se risulta
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
+from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
@@ -47,7 +48,7 @@ from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voc
 from .strumenti_ai import (  # noqa: F401
     ATTESA_SCHERMO, DURATA_FOTO_CHAT, MAX_GIRI_CODICE, MAX_GIRI_PC, SCHERMI_IN_USO, TOOLS, TOOLS_BROWSER,
     TOOLS_CODICE, TOOLS_PC, TOOLS_SISTEMA, _AZIONI_SCHERMO, _COSE_SISTEMA, _DETTAGLIO_DISEGNO, _DIRE_CHI_CE,
-    _FOTO_CHAT, _MANDA_A, _MANO_BROWSER, _NOMI_BROWSER, _NOMI_CODICE, _NOMI_PC, _NOMI_SISTEMA, _PC_SCELTA, _PERCORSO,
+    _FOTO_CHAT, _MANDA_A, _MANO_BROWSER, _MI_ASPETTO, _NOMI_BROWSER, _NOMI_CODICE, _NOMI_PC, _NOMI_SISTEMA, _PC_SCELTA, _PERCORSO,
     _PERCORSO_PC, _PER_IL_GESTO, _QUALE_SCHERMO, _SCHERMO_LEGGE, _SCRIVONO_CODICE, _SCRIVONO_PC, _SPIEGA,
     _TITOLO_DISEGNO, _categoria_richiesta, _strumento,
 )
@@ -173,9 +174,6 @@ PAROLE_RICERCA = [
 
 
 # Quello che Jack si aspetta di vedere dopo un gesto: lo cerca il codice sul PC (app/riscontro.py), non l'AI.
-_MI_ASPETTO = {"type": "string", "description": "la parola o la scritta ESATTA che comparira' se il gesto riesce (es. «Salva con nome»): "
-               "l'app la cerca e ti dice se c'e'. Vuoto se non lo sai"}
-
 TOOLS_SCHERMO = [
     _strumento("pc_guarda_schermo", "Guarda lo schermo del PC: una foto descritta da un altro modello, con le finestre "
                "aperte e i pulsanti con le coordinate [x,y] da usare con pc_clicca (NON con pc_clicca_elemento). E' "
@@ -923,7 +921,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_browser_clicca": f"Clicco «{corto(argomenti.get('nome'), 40)}»",
                     "pc_browser_scrivi": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_browser_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_browser_scorri": "Scorro",
-                    "pc_browser_chiudi": "Chiudo la finestra",
+                    "pc_browser_chiudi": "Chiudo la finestra", "pc_browser_guarda": "Guardo la pagina",
                     "pc_chiudi": f"Chiudo {corto(argomenti.get('cosa'), 50)}",
                     "pc_messaggio": f"Scrivo a {corto(argomenti.get('a'), 40)} su WhatsApp",
                     "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}",
@@ -3080,7 +3078,7 @@ def _mano_libera(call: dict) -> str:
     if nome not in _NOMI_BROWSER or not _argomenti_leggibili(call):
         return ""
     a = _json_argomenti(call)
-    if a.get("manda_a") or (nome == "pc_browser_clicca" and _PULSANTE_INVIO.search(_TIPO_ELEMENTO.sub("", str(a.get("nome") or "")))):
+    if a.get("manda_a") or a.get("file") or (nome == "pc_browser_clicca" and _PULSANTE_INVIO.search(_TIPO_ELEMENTO.sub("", str(a.get("nome") or "")))):
         return ""
     return f"{a.get('pc') or ''}#{a.get('mano') or 1}"
 
@@ -3388,7 +3386,8 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "e gli altri pc_browser_*): lavora da dentro senza muovere il mouse dell'utente, che intanto usa il PC. "
                   "Per piu' siti insieme usa una mano per sito (mano 1, 2, 3...) e chiamali nello STESSO passaggio: "
                   "lavorano in parallelo, ognuno nella sua finestra con la sua freccia. pc_browser_leggi per il testo "
-                  "(prezzi, risultati). Arrivato al pagamento ti fermi: il clic per pagare lo fa l'utente. Alla fine "
+                  "(prezzi, risultati), con «cerca» se la pagina e' lunga. Anche qui dopo ogni gesto l'app aspetta la pagina e ti "
+                  "dice cosa e' cambiato: leggi il CONTROLLO prima del passo dopo. Arrivato al pagamento ti fermi: il clic per pagare lo fa l'utente. Alla fine "
                   "chiudi le finestre (pc_browser_chiudi). Per i servizi dove l'utente e' gia' dentro (WhatsApp, la sua "
                   "posta, i suoi social) usa invece pc_apri: nel tuo browser l'accesso non c'e' finche' non lo fa lui;\n"
                   "- scorciatoie: una mail con Gmail = pc_apri https://mail.google.com/mail/?view=cm&fs=1&to=INDIRIZZO&su="
@@ -4010,8 +4009,8 @@ async def _descrivi_foto(urls: list[str], richiesta_utente: str, colori_veri: st
         return "(non sono riuscito a guardare la foto adesso, ma la foto c'e': pc_disegna_foto la puo' usare)"
 
 
-async def _descrivi_schermo(dati: dict, domanda: str = "") -> str:
-    """Lo screenshot del PC lo guarda un modello che vede le immagini e lo descrive a parole, con le
+async def _descrivi_schermo(dati: dict, domanda: str = "", pagina: str = "") -> str:
+    """«pagina»: e' la foto di una pagina del browser di Jack (di quale mano), non dello schermo. Lo screenshot del PC lo guarda un modello che vede le immagini e lo descrive a parole, con le
     coordinate dei pulsanti: cosi' anche il modello che lavora (che spesso non vede immagini) sa dove
     cliccare. Le coordinate tornano in pixel dell'immagine, quelli che pc_clicca si aspetta."""
     w, h = dati.get("larghezza"), dati.get("altezza")
@@ -4020,7 +4019,7 @@ async def _descrivi_schermo(dati: dict, domanda: str = "") -> str:
     domanda = " ".join(domanda.split())[:400]
     richiesta = [{"role": "user", "content": [
         {"type": "text", "text": (
-            f"Questo e' lo screenshot di un PC{' (un pezzo, ingrandito)' if dati.get('zona') else ''}. Chi lo usa non lo vede e "
+            f"Questo e' lo screenshot di {'una pagina web' if pagina else 'un PC'}{' (un pezzo, ingrandito)' if dati.get('zona') else ''}. Chi lo usa non lo vede e "
             f"chiede: «{domanda}»\nRispondi in italiano, in poche righe, solo con quello che si vede davvero: se non si vede o "
             "non sei sicuro, dillo. Se la risposta riguarda qualcosa da cliccare aggiungi una riga  - [x,y] descrizione  per "
             "ogni cosa, dove x,y e' il CENTRO in coordinate NORMALIZZATE da 0 a 1000 (0,0 = in alto a sinistra)."
@@ -4047,6 +4046,8 @@ async def _descrivi_schermo(dati: dict, domanda: str = "") -> str:
             return f"[{round(x0 + min(x, 1000) * largo / 1000)},{round(y0 + min(y, 1000) * alto / 1000)}]"
 
         descrizione = re.sub(r"\[\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\]", in_pixel, descrizione)
+    if pagina:
+        return f"PAGINA della mano {pagina} ({w}x{h}): i punti [x,y] si cliccano con pc_browser_clicca (mano {pagina}, x e y, e in «nome» che cos'e').\n{descrizione}"
     nota = f"{dati['nota']}\n" if dati.get("nota") else ""  # di che schermo e', o che c'e' davanti il lavoro di un'altra chat
     return (f"SCHERMO ({w}x{h}; usa queste coordinate con pc_clicca/pc_scorri).\n{nota}"
             f"Finestre aperte (» = in primo piano):\n{finestre}\n\n{descrizione}"
@@ -4792,7 +4793,7 @@ async def _aspetta_risposta(stato: dict, pc_id: str, a_chi: str, testo: str) -> 
 
 
 # Le risposte del PC che vogliono dire «non fatto» anche se arrivano come riuscite (ok=True).
-_NON_PARTITO = re.compile(r"(?m)^\s*(?:PAUSA|FERMATO|BLOCCATO|NON CLICCATO)\b")
+_NON_PARTITO = re.compile(r"(?m)^\s*(?:Errore: )?(?:PAUSA|FERMATO|BLOCCATO|NON CLICCATO|NON MANDATO)\b")
 
 
 # Pulsanti che pagano o comprano: il browser di Jack non li clicca mai (arriva fin li' e lascia fare all'utente).
@@ -4811,7 +4812,7 @@ async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict) -> str
         if _PULSANTE_INVIO.search(elemento) or argomenti.get("manda_a"):
             return (f"NON PREMUTO: «{elemento}» manda qualcosa, e da qui non si puo'. Per un messaggio usa pc_messaggio; se no porta "
                     "davanti la finestra (pc_finestre) e usa pc_clicca_elemento con «manda_a»: l'utente conferma.")
-    a = {k: v for k, v in argomenti.items() if k in ("finestra", "cerca", "numero", "testo", "sostituisci", "spiegazione")}
+    a = {k: v for k, v in argomenti.items() if k in ("finestra", "cerca", "numero", "testo", "sostituisci", "spiegazione", "mi_aspetto")}
     esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], {**a, "nome": elemento} if elemento else a, attesa=60)
     if esito.get("ok"):
         return str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: ricontrolla.")
@@ -4836,10 +4837,18 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         return (f"NON CLICCATO: «{elemento}» paga o compra, e Jack non lo fa mai. Di' all'utente che e' tutto pronto "
                 f"nella finestra della mano {argomenti.get('mano') or 1} e che il clic per pagare lo fa lui.")
     chi = str(argomenti.get("mano") or 1)
-    scritti = stato.setdefault("browser_scritto", {})
+    scritti, siti = stato.setdefault("browser_scritto", {}), stato.setdefault("browser_dove", {})
     manda_a = " ".join(str(argomenti.get("manda_a") or "").split())[:120]
     manda = bool(manda_a) or (nome == "pc_browser_clicca" and bool(_PULSANTE_INVIO.search(elemento)))
-    if nome == "pc_browser_scrivi":
+    file = str(argomenti.get("file") or "").strip().strip('"') if nome == "pc_browser_scrivi" else ""
+    if file:
+        # Un file del PC dato a un sito: l'utente vede quale e a chi, e decide lui. Non e' un messaggio mandato.
+        manda = False
+        if await _conferma_messaggio(stato, pc["nome"], modo, {"a": siti.get(chi) or "il sito aperto", "app": "browser di Jack",
+                                                               "testo": f"File: {file}"}, argomenti):
+            return ("L'utente NON vuole dare quel file al sito: non caricarlo e non riprovare. Chiedigli in chat come vuole "
+                    "procedere.")
+    elif nome == "pc_browser_scrivi":
         scritti[chi] = str(argomenti.get("testo") or "")
         if not argomenti.get("invio"):
             manda = False  # scrive soltanto: si manda dopo, con Invio o col pulsante
@@ -4850,9 +4859,14 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         if no:
             return no
     a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
-                                                     "sostituisci", "tasti", "direzione", "quantita")}
-    if nome in ("pc_browser_clicca", "pc_browser_scrivi") and "numero" in a:
+                                                     "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
+                                                     "parte")}
+    if nome in ("pc_browser_clicca", "pc_browser_scrivi") and elemento:
         a["nome"] = elemento
+    if file:
+        a["file"] = file
+    if manda or file:  # lo dice il codice, dopo il si' dell'utente: mai il modello
+        a["confermato"] = True
     _usa_schermo(stato, pc["id"])
     esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a)
     if not esito.get("ok"):
@@ -4860,10 +4874,18 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             stato["schermo_fermato"] = True
         errore = str(esito.get("errore") or "non riuscito")
         if "sconosciut" in errore.lower() or "cartella" in errore.lower():
-            errore = (f"Jack su {pc['nome']} e' una versione vecchia, senza il browser di Jack: usa pc_apri e di' "
-                      "all'utente che riaprendo Jack per Windows si aggiorna.")
+            errore = (f"Jack su {pc['nome']} e' una versione vecchia, che questo non lo sa fare: prova con gli altri strumenti, e di' "
+                      "all'utente che riaprendo Jack su quel PC si aggiorna.")
         return errore if errore.startswith("FERMATO") else f"Errore: {errore}"
+    if nome == "pc_browser_guarda":
+        return await _descrivi_schermo(esito, str(argomenti.get("domanda") or ""), pagina=chi)
     testo = str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla.")
+    if esito.get("pdf"):
+        testo = await asyncio.to_thread(_pdf_della_pagina, str(esito["pdf"]), testo, argomenti)
+    dove = re.search(r"\(https?://([^/\s)]+)", testo)
+    if dove:
+        siti[chi] = dove[1].removeprefix("www.")[:80]
+    a_vuoto = bool((esito.get("riscontro") or {}).get("a_vuoto"))
     if manda:
         stato["mandato_davvero"] = True  # confermato dall'utente e partito (prima mancava: «l'ho mandato» era «falso»)
         mandato = scritti.pop(chi, "")
@@ -4878,7 +4900,18 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
                  "di dirlo all'utente.\n" + testo)
     elif nome in _SCHERMO_LEGGE:
         _messaggio_visto(stato, testo)
+    elif a_vuoto:
+        testo = "SENZA EFFETTO. " + testo  # cosi' nel quaderno conta come non riuscito, e Jack non puo' dirlo fatto
     return testo
+
+
+def _pdf_della_pagina(dati: str, testa: str, argomenti: dict) -> str:
+    """Un PDF aperto nel browser di Jack: il file arriva dal PC (con gli accessi di quella finestra), le parole le legge il server."""
+    try:
+        testo, nota = attachments.testo_pdf(base64.b64decode(dati), 400_000)
+    except (attachments.AttachmentError, ValueError) as exc:
+        return f"{testa}\nE' un PDF, ma {exc}. Se e' una scansione guardala con pc_browser_guarda."
+    return pc_pagina.pezzo(testo, testa + (f" [PDF. {nota}]" if nota else " [PDF]"), str(argomenti.get("cerca") or ""), argomenti.get("parte"))
 
 
 async def _di_a_tutti(utente: str, azione: str, schermi: list[tuple[str, dict]]) -> bool:

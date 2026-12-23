@@ -1,0 +1,663 @@
+"""Quello che Jack vede DENTRO una pagina del suo browser (23/12/2026).
+
+Prima leggeva solo i pulsanti fatti «come si deve», e solo quelli della pagina principale: niente riquadri di altri siti (moduli,
+avvisi dei cookie), niente componenti chiusi (shadow DOM), niente caselle disegnate a mano, e non sapeva se una casella era
+spuntata, se un pulsante era spento o coperto da un avviso. Dopo un clic non si accorgeva del messaggio «Inserisci la data».
+
+Qui ci sono due cose:
+- il codice che gira nella pagina (_BASE_JS), in un mondo separato: il sito non lo vede e non lo puo' cambiare;
+- le funzioni che ne fanno un elenco per Jack, e dicono che cosa e' cambiato dopo un gesto.
+Il collegamento col browser, le mani e i gesti stanno in pc_browser.py. Solo libreria standard: finisce dentro Jack.exe.
+"""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from collections import Counter
+
+MASSIMO_ELEMENTI = 60
+MASSIMO_DOPO = 35         # dopo un'azione l'elenco e' piu' corto
+MASSIMO_NUOVI = 6         # quante cose comparse si dicono a parole
+SENZA_EFFETTO = "SENZA EFFETTO"
+
+# Uguale a _PULSANTE_PAGA e _PULSANTE_INVIO di ai_router (il PC non lo carica): il server giudica il nome che scrive Jack, qui si
+# guarda quello vero del pulsante. Un test controlla che restino uguali.
+PAGA = re.compile(r"(?i)\b(paga|pagare|pagamento|acquista|compra|ordina ora|conferma (l'|l’)?ordine|completa "
+                  r"(l'|l’)?ordine|procedi (al|con il) pagamento|buy|pay|place order|checkout|abbonati|"
+                  r"prenota e paga|conferma e paga)\b")
+NO_COOKIE = re.compile(r"(?i)\b(cookie|rifiut|accett|consent|reject|accept|preferenze)")  # Jack sta gia' rispondendo lui all'avviso
+MANDA = re.compile(r"^\W*(invia|inviare|manda|send|pubblica|post|tweet|posta il tweet)\b", re.I)
+
+# ------------------------------------------------------------------ il codice che gira nella pagina
+
+_BASE_JS = r"""(() => {
+  const SEL = 'a[href],area[href],button,input:not([type=hidden]),textarea,select,summary,video,[role=button],[role=link],[role=tab],' +
+    '[role=checkbox],[role=radio],[role=switch],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=option],' +
+    '[role=treeitem],[role=combobox],[role=textbox],[role=searchbox],[role=slider],[role=spinbutton],[contenteditable=""],' +
+    '[contenteditable=true],[contenteditable=plaintext-only],[onclick]';
+  const piano = (s) => String(s == null ? "" : s).replace(/[\s\u200b\u200e\u200f\ufeff]+/g, " ").trim();
+  const senza = (s) => piano(s).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const su = (el) => el.assignedSlot || el.parentElement || (el.getRootNode() instanceof ShadowRoot ? el.getRootNode().host : null);
+  const dentro = (sopra, sotto) => { for (let x = sotto; x; x = su(x)) if (x === sopra) return true; return false; };
+  const attr = (el, n) => (el.getAttribute && el.getAttribute(n)) || "";
+
+  // Tutti gli elementi, anche quelli nei componenti che si tengono dentro il loro pezzo di pagina (shadow DOM aperto).
+  const ogni = (radice, fai) => { for (const el of radice.querySelectorAll("*")) { fai(el); if (el.shadowRoot) ogni(el.shadowRoot, fai); } };
+
+  const siVede = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return null;
+    if (el.checkVisibility) {
+      if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true })) return null;
+    } else { const s = getComputedStyle(el); if (s.visibility === "hidden" || s.display === "none" || +s.opacity === 0) return null; }
+    return r;
+  };
+  // Le caselle disegnate a mano nascondono quella vera: si guarda (e si clicca) la loro etichetta.
+  const bersaglio = (el) => {
+    if (siVede(el)) return el;
+    if (el.tagName !== "INPUT" || !["checkbox", "radio", "file"].includes(el.type)) return null;
+    for (const l of el.labels || []) if (siVede(l)) return l;
+    for (let x = su(el), i = 0; x && i < 2; x = su(x), i++) if (siVede(x) && x.querySelectorAll("input").length === 1) return x;
+    return null;
+  };
+  const colpito = (x, y) => {
+    let el = document.elementFromPoint(x, y);
+    while (el && el.shadowRoot) { const d = el.shadowRoot.elementFromPoint(x, y); if (!d || d === el) break; el = d; }
+    return el;
+  };
+  // Un clic li' arriva davvero a quell'elemento?
+  const arriva = (el, x, y) => {
+    const h = colpito(x, y);
+    if (!h || dentro(el, h) || dentro(h, el)) return true;
+    for (const l of el.labels || []) if (dentro(l, h)) return true;
+    const p = su(el);
+    return !!(p && dentro(p, h) && !(h.closest && h.closest(SEL) && !dentro(h.closest(SEL), el)));
+  };
+  // Che cosa copre quel punto: il blocco piu' esterno che galleggia sopra la pagina.
+  const coperchio = (x, y) => {
+    let trovato = null;
+    for (let e = colpito(x, y); e && e !== document.body && e !== document.documentElement; e = su(e)) {
+      const s = getComputedStyle(e);
+      if (s.position === "fixed" || s.position === "absolute" || s.position === "sticky" || attr(e, "role").includes("dialog") || e.tagName === "DIALOG") trovato = e;
+    }
+    return trovato;
+  };
+  const grande = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height > innerWidth * innerHeight * 0.35; };
+  const finestra = (e) => !!(e.closest && (e.closest("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]") || (e.querySelector && e.querySelector("dialog,[role=dialog],[role=alertdialog],[aria-modal=true]"))));
+
+  const ICONE = [[/clos|dismiss|chiud|\bx\b/, "chiudi"], [/search|cerca|magnif/, "cerca"], [/hamburger|menu|navbar-toggle/, "menu"],
+    [/cart|basket|\bbag\b|carrello/, "carrello"], [/play/, "riproduci"], [/pause/, "pausa"], [/next|forward|right|avanti/, "avanti"],
+    [/prev|back|left|indietro/, "indietro"], [/setting|gear|\bcog/, "impostazioni"], [/user|account|profil|avatar|login/, "profilo"],
+    [/delet|trash|remov|\bbin\b/, "elimina"], [/edit|pencil|modif/, "modifica"], [/shar|condivid/, "condividi"], [/heart|wish|favou?rit|like/, "preferiti"],
+    [/plus|\badd\b|increas|increment/, "aggiungi"], [/minus|decreas|decrement/, "togli"], [/download/, "scarica"], [/upload/, "carica"],
+    [/print|stampa/, "stampa"], [/send|paper-?plane/, "invia"], [/attach|clip/, "allega"], [/\bmic/, "microfono"], [/camera|photo/, "fotocamera"],
+    [/filter/, "filtri"], [/sort/, "ordina"], [/calendar|date/, "calendario"], [/help|info|question/, "informazioni"], [/copy|clone/, "copia"],
+    [/refresh|reload/, "ricarica"], [/fullscreen|expand|maxim/, "ingrandisci"], [/more|dots|ellipsis|kebab|overflow/, "altro"], [/eye|visib/, "mostra"],
+    [/chevron-?down|caret|arrow-?down/, "apri"], [/location|marker|\bpin\b|\bmap/, "posizione"], [/home/, "inizio"], [/mail|envelope/, "posta"],
+    [/phone|call/, "telefono"], [/facebook/, "Facebook"], [/instagram/, "Instagram"], [/whatsapp/, "WhatsApp"], [/youtube/, "YouTube"]];
+  const icona = (el) => {
+    const pezzi = [el, ...[...el.querySelectorAll("svg,i,use,span,img")].slice(0, 4)].map((x) =>
+      [attr(x, "data-icon"), attr(x, "data-testid"), attr(x, "class"), attr(x, "id"), attr(x, "href"), attr(x, "xlink:href"), attr(x, "src").split("/").pop()].join(" "));
+    const s = pezzi.join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
+    const c = ICONE.find(([r]) => r.test(s));
+    return c ? c[1] + " (icona)" : "";
+  };
+  const perId = (el, ids) => ids.split(/\s+/).map((i) => { try { return el.getRootNode().getElementById(i) || document.getElementById(i); } catch { return null; } })
+    .filter(Boolean).map((x) => x.innerText || x.textContent).join(" ");
+  // La scritta accanto a un campo senza nome («Quantita'» prima di una casella vuota).
+  const accanto = (el) => {
+    for (let x = el, i = 0; x && i < 4; x = su(x), i++) {
+      for (let p = x.previousElementSibling; p; p = p.previousElementSibling) {
+        const s = piano(p.innerText);
+        if (s) { if (s.length <= 80 && !p.matches(SEL) && !p.querySelector("input,select,textarea")) return s; return ""; }
+      }
+      const t = x.parentNode ? [...x.parentNode.childNodes].filter((n) => n.nodeType === 3).map((n) => piano(n.data)).find(Boolean) : "";
+      if (t && t.length <= 80) return t;
+    }
+    return "";
+  };
+  const CAMPI = ["campo di testo", "area di testo", "menu a tendina"];
+  const tipo = (el) => {
+    const t = el.tagName.toLowerCase(), r = attr(el, "role").toLowerCase(), ty = (el.type || "").toLowerCase();
+    if (t === "a" || t === "area" || r === "link") return r === "button" ? "pulsante" : r === "tab" ? "scheda" : r === "menuitem" ? "voce di menu" : "link";
+    if (t === "select" || (r === "combobox" && t !== "input")) return "menu a tendina";
+    if (t === "textarea" || el.isContentEditable || r === "textbox" || (r === "searchbox" && t !== "input")) return "area di testo";
+    if (t === "input") {
+      if (ty === "checkbox") return "casella";
+      if (ty === "radio") return "scelta";
+      if (ty === "file") return "campo file";
+      if (ty === "range") return "cursore";
+      if (["submit", "button", "reset", "image", "color"].includes(ty)) return "pulsante";
+      return "campo di testo";
+    }
+    if (t === "video") return "video";
+    return { tab: "scheda", checkbox: "casella", switch: "casella", menuitemcheckbox: "casella", radio: "scelta", menuitemradio: "scelta",
+             menuitem: "voce di menu", option: "voce di elenco", treeitem: "voce", slider: "cursore", spinbutton: "campo di testo" }[r] || "pulsante";
+  };
+  const nome = (el, t) => {
+    const campo = CAMPI.includes(t) || ["casella", "scelta", "campo file", "cursore"].includes(t);
+    const legato = attr(el, "aria-labelledby");
+    let n = piano(legato && perId(el, legato)) || piano(attr(el, "aria-label"));
+    if (!n && el.labels) n = piano([...el.labels].map((l) => l.innerText || l.textContent).join(" "));
+    if (!n && !CAMPI.includes(t)) n = piano(el.innerText);
+    if (!n && el.tagName === "INPUT" && ["submit", "button", "reset"].includes(el.type)) n = piano(el.value) || { submit: "Invia", reset: "Azzera" }[el.type] || "";
+    if (!n) n = piano(el.placeholder || attr(el, "aria-placeholder") || attr(el, "data-placeholder") || el.title || attr(el, "alt"));
+    if (!n) { const i = el.querySelector && el.querySelector("img[alt]:not([alt='']),[aria-label],svg title,[title]"); if (i) n = piano(attr(i, "alt") || attr(i, "aria-label") || attr(i, "title") || i.textContent); }
+    if (!n && campo) n = piano(accanto(el)) || piano(el.name);
+    if (!n) n = icona(el);
+    if (!n && el.href) { try { const u = new URL(el.href); n = "va a " + (decodeURIComponent(u.pathname).split("/").filter(Boolean).pop() || u.hostname); } catch { } }
+    if (!n && el.name) n = piano(el.name);
+    return n.slice(0, 90);
+  };
+  const stato = (el, t) => {
+    const s = [], a = (n) => attr(el, n).toLowerCase();
+    if (t === "casella") s.push(el.indeterminate || a("aria-checked") === "mixed" ? "a meta'" : el.checked === true || a("aria-checked") === "true" ? "spuntata" : "non spuntata");
+    else if (t === "scelta") s.push(el.checked === true || a("aria-checked") === "true" ? "scelta" : "non scelta");
+    else if (t === "scheda" && a("aria-selected") === "true") s.push("aperta");
+    else if (t === "voce di elenco" && a("aria-selected") === "true") s.push("scelta");
+    else if (t === "video") s.push(el.paused ? "fermo" : "in riproduzione");
+    if (a("aria-pressed") === "true") s.push("attivo");
+    if (a("aria-expanded") === "true") s.push("aperto"); else if (a("aria-expanded") === "false" && t !== "campo di testo") s.push("chiuso");
+    if (el.tagName === "SUMMARY") s.push(el.parentElement && el.parentElement.open ? "aperto" : "chiuso");
+    if (el.disabled || a("aria-disabled") === "true" || (el.matches && el.matches("fieldset[disabled] *"))) s.push("spento");
+    if (el.readOnly && t === "campo di testo") s.push("non si scrive");
+    const vuoto = "value" in el && !el.value && !["casella", "scelta", "pulsante"].includes(t);
+    if (a("aria-invalid") === "true" || (el.matches && (() => { try { return el.matches(":user-invalid"); } catch { return false; } })()))
+      s.push("da correggere" + (el.validationMessage ? ": " + piano(el.validationMessage).slice(0, 80) : ""));
+    else if ((el.required || a("aria-required") === "true") && (vuoto || s.includes("non spuntata"))) s.push("obbligatorio");
+    if (a("aria-current") && a("aria-current") !== "false") s.push("sei qui");
+    return s.join(", ");
+  };
+  const valore = (el, t) => {
+    if (el.type === "password") return "";
+    if (el.tagName === "SELECT") return piano([...el.selectedOptions].map((o) => o.label || o.text).join(", ")).slice(0, 60);
+    if (t === "campo file") return [...(el.files || [])].map((f) => f.name).join(", ").slice(0, 80);
+    if (t === "cursore") return piano(el.value || attr(el, "aria-valuetext") || attr(el, "aria-valuenow"));
+    if (!CAMPI.includes(t)) return "";
+    return piano("value" in el && el.tagName !== "BUTTON" ? el.value : el.innerText).slice(0, 60);
+  };
+  // Ogni elemento ha il suo numero per sempre: quelli dell'ultimo elenco valgono anche se nel frattempo si e' riletta la pagina.
+  const numero = (el) => {
+    const l = globalThis.__jackVivi || (globalThis.__jackVivi = []), dove = globalThis.__jackDove || (globalThis.__jackDove = new WeakMap());
+    let i = dove.get(el);
+    if (i === undefined) { i = l.push(new WeakRef(el)) - 1; dove.set(el, i); }
+    return i;
+  };
+  const vivo = (i) => { const r = (globalThis.__jackVivi || [])[i], el = r && r.deref(); return el && el.isConnected ? el : null; };
+
+  const elementi = (o) => {
+    const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", fondo = cerca ? Infinity : H * 3, cima = cerca ? -Infinity : 0;
+    const scelti = [], visti = new Set();
+    const metti = (el, t) => {
+      if (visti.has(el) || scelti.length >= 1500) return;
+      const b = bersaglio(el); if (!b) return;
+      const r = b.getBoundingClientRect();
+      if (r.bottom <= cima || r.top > fondo || (!cerca && (r.right <= 0 || r.left >= W))) return;
+      visti.add(el);
+      const quale = t || tipo(el);
+      scelti.push({ el, b, r, t: quale, n: nome(el, quale) });
+    };
+    const forse = [];
+    ogni(document, (el) => {
+      if (el.matches(SEL)) { if (el.tagName !== "VIDEO" || el.getBoundingClientRect().width > 120) metti(el); }
+      else if (el.childElementCount < 12 && !(el instanceof SVGElement && el.tagName !== "svg") && !["SCRIPT", "STYLE", "BR", "OPTION", "HEAD", "META", "LINK", "IFRAME", "CANVAS"].includes(el.tagName)) forse.push(el);
+    });
+    // Pulsanti fatti con un semplice riquadro (<div>): si riconoscono dalla manina del mouse.
+    if (forse.length < 20000) for (const el of forse) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8 || r.bottom <= cima || r.top > fondo || r.width * r.height > W * H * 0.5) continue;
+      if (getComputedStyle(el).cursor !== "pointer") continue;
+      const p = su(el);
+      if (p && getComputedStyle(p).cursor === "pointer") continue;
+      if (el.querySelector(SEL) || (el.closest && el.closest(SEL)) || (el.tagName === "LABEL" && el.control)) continue;
+      metti(el, "pulsante");
+    }
+    let lista = scelti;
+    if (cerca) lista = scelti.filter((e) => senza(e.n).includes(cerca) || senza(valore(e.el, e.t)).includes(cerca));
+    // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'.
+    const gruppi = new Map();
+    for (const e of scelti) { const k = e.t + "|" + e.n; gruppi.has(k) ? gruppi.get(k).push(e) : gruppi.set(k, [e]); }
+    const attivo = (() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })();
+    // L'avviso o la finestrella che sta davanti a tutto: le sue cose vengono per prime.
+    const DIALOGO = "dialog,[role=dialog],[role=alertdialog],[aria-modal=true]";
+    const c = coperchio(W / 2, H / 2) || [...document.querySelectorAll("dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]")].find((d) => siVede(d));
+    const avanti = c && (grande(c) || finestra(c)) ? c : null;
+    const fuoco = avanti && (avanti.matches(DIALOGO) ? avanti : [...avanti.querySelectorAll(DIALOGO)].find((d) => siVede(d)));
+    const out = [];
+    for (const e of lista) {
+      const { el, b, r, t, n } = e, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const vista = r.top >= -2 && r.bottom <= H + 2 && r.left >= -2 && r.right <= W + 2;
+      const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo,
+                  x: cx, y: cy, w: r.width, h: r.height, vista };
+      const uguali = gruppi.get(t + "|" + n);
+      if (uguali.length > 1 && uguali.length <= 80) {
+        let scheda = null;
+        for (let x = su(el), i = 0; x && i < 12; x = su(x), i++) { if (uguali.some((u) => u !== e && x.contains(u.el))) break; scheda = x; }
+        const s = scheda ? piano(scheda.innerText).replace(n, "").trim() : "";
+        if (s) v.g = s.slice(0, 70);
+      }
+      if (el.tagName === "SELECT") v.o = [...el.options].slice(0, 40).map((x) => piano(x.label || x.text)).filter(Boolean);
+      if (cerca && el.href && /^https?:/.test(el.href)) v.u = el.href.slice(0, 200);
+      if (vista && !arriva(b, cx, cy)) { const c = coperchio(cx, cy); if (c && (grande(c) || finestra(c)) && !dentro(c, el)) v.sotto = 1; }
+      out.push(v);
+    }
+    let davanti = "";
+    if (avanti && (fuoco || out.some((x) => x.sotto))) {
+      const q = fuoco || avanti, tit = q.querySelector("h1,h2,h3,h4,[role=heading]");
+      davanti = (piano(attr(q, "aria-label")) || piano(perId(q, attr(q, "aria-labelledby") || "-")) || piano(tit && tit.innerText) || piano(q.innerText)).slice(0, 90);
+      for (const x of out) if (dentro(q, vivo(x.i))) x.d = 1;
+    }
+    const avvisi = [...document.querySelectorAll("[role=alert],[role=status],[aria-live=assertive]")].filter(siVede).map((x) => piano(x.innerText).slice(0, 160)).filter((x) => x.length > 2).slice(0, 4);
+    return { titolo: document.title, url: location.href, caricando: document.readyState !== "complete", verifica: verifica(), elementi: out, davanti, avvisi,
+             tela: tela(), pdf: pdf(), y: Math.round(scrollY), alto: Math.round((document.scrollingElement || document.documentElement).scrollHeight), H, W };
+  };
+
+  // «Non sono un robot»: 2 = la pagina intera e' un controllo, 1 = c'e' una casella da spuntare in un modulo. Il distintivo invisibile
+  // che quasi ogni sito ha in un angolo non conta: prima bastava quello, e Jack si fermava per niente.
+  const verifica = () => {
+    const testa = document.title + " " + (document.body ? document.body.innerText.slice(0, 400) : "");
+    if (/\/sorry\/|captcha/i.test(location.pathname) || document.querySelector("#challenge-form,#challenge-stage") ||
+        /just a moment|verifica (che tu sia umano|di essere umano)|verify you are (a )?human|non sono un robot|are you a robot|confirm you.?re not a robot|bots use duckduckgo/i.test(testa)) return 2;
+    for (const f of document.querySelectorAll('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],iframe[src*="challenges.cloudflare"]'))
+      if (!/size=invisible/.test(f.src)) { const r = siVede(f); if (r && r.width > 100 && r.height > 40 && r.top < innerHeight * 3) return 1; }
+    return 0;
+  };
+  // Un disegno, una mappa, un gioco: dentro non ci sono pulsanti da leggere.
+  const tela = () => [...document.querySelectorAll("canvas,embed,object")].some((x) => { const r = siVede(x); return r && r.width * r.height > innerWidth * innerHeight * 0.25; });
+  const pdf = () => document.contentType === "application/pdf" || !!document.querySelector('body > embed[type="application/pdf"]');
+
+  const testo = () => {
+    if (!document.body) return "";
+    const pezzi = [document.body.innerText || ""];
+    ogni(document.body, (el) => { if (el.shadowRoot && siVede(el)) for (const f of el.shadowRoot.children) if (!["STYLE", "SCRIPT", "SLOT"].includes(f.tagName)) pezzi.push(f.innerText || ""); });
+    return pezzi.join("\n").replace(/[ \t\u00a0]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+  };
+  const righe = () => testo().slice(0, 60000).split("\n").map(piano).filter((r) => r.length > 1);
+
+  // Un attimo prima del gesto: da qui in poi si tiene conto di ogni cambiamento, anche degli avvisi che spariscono da soli.
+  const sorveglia = () => {
+    if (globalThis.__jackOcchio) globalThis.__jackOcchio.disconnect();
+    const s = globalThis.__jackS = { n: 0, figli: 0, ultimo: performance.now(), testi: [], righe: new Set(righe()), y: scrollY };
+    const o = globalThis.__jackOcchio = new MutationObserver((l) => {
+      for (const m of l) {
+        s.n++; if (m.type === "childList") s.figli++;
+        if (m.type !== "attributes" || m.attributeName !== "style") s.ultimo = performance.now();
+        if (s.testi.length < 40) for (const x of m.addedNodes) { const t = piano(x.nodeType === 3 ? x.data : x.nodeType === 1 && !["SCRIPT", "STYLE"].includes(x.tagName) ? x.innerText : ""); if (t.length > 2) s.testi.push(t.slice(0, 200)); }
+      }
+    });
+    const cosa = { subtree: true, childList: true, characterData: true, attributes: true };
+    o.observe(document, cosa);
+    let ombre = 0; ogni(document, (el) => { if (el.shadowRoot && ombre++ < 200) o.observe(el.shadowRoot, cosa); });
+    return true;
+  };
+  // Aspetta che la pagina abbia finito di cambiare: «quieto» millisecondi senza novita', al massimo «massimo».
+  const quiete = (quieto, massimo, almeno) => new Promise((fatto) => {
+    const s = globalThis.__jackS, inizio = performance.now(), figli = s ? s.figli : 0;
+    const giro = () => {
+      const ora = performance.now(), da = ora - (s ? Math.max(s.ultimo, inizio - quieto) : inizio);
+      const pronta = document.readyState === "complete" || (document.readyState === "interactive" && da >= quieto * 4);
+      if ((pronta && da >= quieto && (ora - inizio >= (almeno || 0) || (s && s.figli > figli))) || ora - inizio >= massimo) fatto({ cambi: s ? s.n : -1, pronta });
+      else setTimeout(giro, 40);
+    };
+    giro();
+  });
+  // Una pagina che si apre: da quanto e' finita (l), da quanto c'e' il testo (d), quante cose ci sono dentro (n).
+  const punto = () => {
+    const e = performance.getEntriesByType("navigation")[0] || {}, ora = performance.now(), r = document.readyState;
+    return { l: r === "complete" ? Math.round(ora - (e.loadEventEnd || e.loadEventStart || e.domComplete || ora)) : -1,
+             d: r === "loading" ? -1 : Math.round(ora - (e.domContentLoadedEventEnd || e.domInteractive || ora)),
+             n: document.querySelectorAll(SEL).length, t: document.body ? document.body.innerText.length : 0, vuota: location.href === "about:blank" };
+  };
+  const cambi = () => globalThis.__jackS ? globalThis.__jackS.n : -1;
+  // Che cosa si legge adesso che prima non c'era (e cio' che e' comparso e sparito nel frattempo).
+  const novita = () => {
+    const s = globalThis.__jackS;
+    if (!s) return { cambi: -1, righe: [], mosso: 0 };
+    const ora = righe(), insieme = new Set(ora), nuove = [...new Set(ora.filter((r) => !s.righe.has(r)))];
+    const lampo = [...new Set(s.testi.flatMap((t) => t.split("\n")).map(piano))].filter((t) => t.length > 2 && !s.righe.has(t) && !insieme.has(t) && !nuove.some((r) => r.includes(t) || t.includes(r)));
+    const andate = [...s.righe].filter((r) => !insieme.has(r)).length;
+    return { cambi: s.n, righe: nuove.slice(0, 14).map((r) => r.slice(0, 160)), lampo: lampo.slice(0, 3).map((r) => r.slice(0, 160)), andate, mosso: Math.round(scrollY - s.y) };
+  };
+
+  const vai = (i) => {
+    const el = vivo(i);
+    if (!el) return null;
+    const b = bersaglio(el) || el;
+    b.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    return new Promise((fatto) => setTimeout(() => {
+      const r = (bersaglio(el) || el).getBoundingClientRect(), t = tipo(el);
+      const out = { x: r.left + r.width / 2, y: r.top + r.height / 2, p: el.type === "password", t, n: nome(el, t), s: stato(el, t),
+                    file: t === "campo file", scelta: el.tagName === "SELECT", tipo: (el.type || "").toLowerCase(), tela: el.tagName === "CANVAS" || el.tagName === "VIDEO" };
+      if (r.width && r.height) {
+        // Il centro, poi qualche altro punto: un pulsante coperto a meta' si clicca dove si vede.
+        const punti = [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.1, 0.5], [0.9, 0.5], [0.5, 0.1], [0.5, 0.9]]
+          .map(([a, c]) => [r.left + r.width * a, r.top + r.height * c]).filter(([x, y]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight);
+        const buono = punti.find(([x, y]) => arriva(el, x, y) || (b !== el && arriva(b, x, y)));
+        if (buono) { out.x = buono[0]; out.y = buono[1]; }
+        else if (!punti.length) out.fuori = true;
+        else { const c = coperchio(out.x, out.y) || colpito(out.x, out.y); out.coperto = c ? (piano(attr(c, "aria-label")) || piano(c.innerText) || c.tagName.toLowerCase()).slice(0, 80) : "qualcosa"; }
+      } else out.fuori = true;
+      fatto(out);
+    }, 60));
+  };
+  const sotto = (x, y) => {
+    let el = colpito(x, y);
+    if (!el) return null;
+    const c = el.closest(SEL) || el, t = c.matches(SEL) ? tipo(c) : "";
+    return { t, n: t ? nome(c, t) : piano(el.innerText).slice(0, 60), p: c.type === "password", galleggia: !!coperchio(x, y), tela: ["CANVAS", "VIDEO", "EMBED", "OBJECT"].includes(el.tagName), riquadro: el.tagName === "IFRAME" };
+  };
+  const attivo = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
+  const scrivibile = (a) => !!a && (a.isContentEditable || ["INPUT", "TEXTAREA"].includes(a.tagName));
+  const campo = () => {
+    const a = attivo();
+    if (!a || a === document.body) return { c: false };
+    const t = tipo(a);
+    return { c: scrivibile(a), p: a.type === "password", tipo: (a.type || "").toLowerCase(), t, n: nome(a, t), riquadro: a.tagName === "IFRAME",
+             v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), max: a.maxLength > 0 ? a.maxLength : 0,
+             errore: a.validationMessage ? piano(a.validationMessage).slice(0, 100) : "",
+             suggerisce: attr(a, "role") === "combobox" || !!attr(a, "aria-autocomplete") || !!attr(a, "aria-controls") || a.autocomplete === "off" || a.type === "search" };
+  };
+  const seleziona = () => {
+    const a = attivo(); if (!a) return false;
+    if (a.select) { try { a.select(); return true; } catch { } }
+    document.execCommand("selectAll"); return true;
+  };
+  // Il cursore dopo l'ultima lettera: quello che si scrive si aggiunge in fondo, non dove e' caduto il clic.
+  const infondo = () => {
+    const a = attivo(); if (!a) return false;
+    try { if ("value" in a) { a.setSelectionRange(a.value.length, a.value.length); return true; } } catch { return false; }
+    const s = getSelection(); s.selectAllChildren(a); s.collapseToEnd(); return true;
+  };
+  // Date, orari, cursori e colori: non si battono a tastiera, si mettono come fa il calendario del browser.
+  const imposta = (v) => {
+    const a = attivo(); if (!a || !("value" in a)) return null;
+    const proto = a.tagName === "TEXTAREA" ? HTMLTextAreaElement : a.tagName === "SELECT" ? HTMLSelectElement : HTMLInputElement;
+    Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(a, v);
+    a.dispatchEvent(new Event("input", { bubbles: true })); a.dispatchEvent(new Event("change", { bubbles: true }));
+    return String(a.value);
+  };
+  const scegli = (i, quale) => {
+    const el = vivo(i); if (!el || el.tagName !== "SELECT") return null;
+    const voci = [...el.options], q = senza(quale), n = (o) => senza(o.label || o.text);
+    const o = voci.find((x) => n(x) === q) || (voci.filter((x) => n(x).startsWith(q)).length === 1 && voci.find((x) => n(x).startsWith(q))) ||
+      (voci.filter((x) => n(x).includes(q)).length === 1 && voci.find((x) => n(x).includes(q))) || voci.find((x) => senza(x.value) === q);
+    if (!o || o.disabled) return { ok: false, voci: voci.map((x) => piano(x.label || x.text)).filter(Boolean).slice(0, 60) };
+    el.focus(); if (el.multiple) o.selected = true; else { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex").set.call(el, o.index); }
+    el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+    return { ok: true, scelto: piano(o.label || o.text) };
+  };
+  // Quanto si e' scorso, nel punto dove gira la rotella: la pagina o il riquadro che scorre li' dentro.
+  const scorso = () => {
+    let s = 0;
+    for (let e = colpito(innerWidth / 2, innerHeight / 2); e; e = su(e)) if (e !== document.scrollingElement && e.scrollHeight > e.clientHeight + 2) s += e.scrollTop;
+    const d = document.scrollingElement || document.documentElement;
+    return { s: Math.round(s + d.scrollTop), fondo: d.scrollTop + innerHeight >= d.scrollHeight - 3, parte: d.scrollHeight > innerHeight ? Math.round(100 * (d.scrollTop + innerHeight) / d.scrollHeight) : 100 };
+  };
+
+  // L'avviso dei cookie: si dice di no da soli, con la scelta che lascia meno tracce. Mai «Accetta»: se un «no» non c'e' si lascia li'.
+  const NO = /^(rifiut[ao]( tutt[oi]| tutti i cookie| i cookie| tutto e (chiudi|continua)| e (chiudi|continua)| (i cookie )?(non necessari|facoltativi|opzionali))?|non accett(o|are)|continua senza accettare|chiudi e (rifiuta|continua senza accettare)|(usa |accetta |consenti )?(solo|soltanto) (i )?(cookie )?(strettamente )?(essenziali|necessari|tecnici|indispensabili)( cookie)?|(usa|accetta|consenti) (solo )?(i )?(cookie )?(strettamente )?(essenziali|necessari|tecnici|indispensabili)|(no|no,) grazie|no thanks|no, thanks|(reject|decline|deny|refuse)( all)?( cookies)?|(accept |allow |use )?only (strictly )?(necessary|essential)( cookies)?|(accept|allow|use) (strictly )?(necessary|essential)( cookies)?( only)?|(strictly )?(necessary|essential)( cookies)? only|continue without accepting|(i )?do not accept)\W*$/i;
+  const cookie = () => {
+    const parla = (e) => /cookie|consenso|consent|tracciament|privacy/i.test((e.innerText || "").slice(0, 3000));
+    const pulsanti = [];
+    ogni(document, (el) => { if (el.matches("button,a,[role=button],input[type=button],input[type=submit]") && NO.test(piano(el.innerText || el.value || attr(el, "aria-label")))) pulsanti.push(el); });
+    for (const p of pulsanti) {
+      if (!siVede(p)) continue;
+      for (let e = su(p), i = 0; e && e !== document.documentElement && i < 14; e = su(e), i++) {
+        const segno = (attr(e, "id") + " " + attr(e, "class") + " " + attr(e, "aria-label") + " " + attr(e, "role")).toLowerCase(), s = getComputedStyle(e);
+        const intero = e === document.body && self !== top;  // un riquadro intero che parla solo di cookie
+        if ((/cookie|consent|gdpr|\bcmp|privacy|didomi|onetrust|iubenda|usercentrics|dialog/.test(segno) || s.position === "fixed" || s.position === "sticky" || intero) && parla(e)) {
+          const n = piano(p.innerText || p.value || attr(p, "aria-label")); p.click(); return n;
+        }
+      }
+    }
+    return "";
+  };
+  return { elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, campo, seleziona, infondo, imposta, scegli, scorso, cookie, pdf };
+})()"""
+
+
+def chiama(che: str, *argomenti) -> str:
+    """Una funzione di _BASE_JS da eseguire nella pagina. Il segno /*jack:…*/ serve a riconoscerla (e alle prove)."""
+    return (f"/*jack:{che}*/(() => {{ const J = globalThis.__jack23 || (globalThis.__jack23 = {_BASE_JS}); "
+            f"return J.{che}({', '.join(json.dumps(a, ensure_ascii=False) for a in argomenti)}); }})()")
+
+
+# ------------------------------------------------------------------ dall'elenco della pagina al testo per Jack
+
+def piano(testo) -> str:
+    t = unicodedata.normalize("NFKD", str(testo or "")).lower()
+    return " ".join("".join(c for c in t if not unicodedata.combining(c)).split())
+
+
+def nome_pulito(nome) -> str:
+    """Il nome come sta nell'elenco, anche se Jack ha copiato lo stato o le note che gli stanno accanto."""
+    n = re.sub(r"\s*\[(password|cursore qui|nuovo)\]", "", " ".join(str(nome or "").split()))
+    n = re.sub(r"\s*\((contiene «.*?»|di: .*?|si sceglie tra: .*?)\)", "", n)
+    n = re.sub(r"\s*\((?:(?:non )?spuntata|a meta'|(?:non )?scelta|aperta?|chiuso|aperto|spento|attivo|obbligatorio|sei qui|fermo|in riproduzione|"
+               r"non si scrive|da correggere)[^)]*\)\s*$", "", n)
+    return n.replace("(senza nome)", "").strip()
+
+
+def riga(numero: int, e: dict, nuovo: bool = False) -> str:
+    r = f"{numero}. {e.get('t')}: {e.get('n') or '(senza nome)'}"
+    if e.get("g"):
+        r += f" (di: {e['g']})"
+    if e.get("s"):
+        r += f" ({e['s']})"
+    if e.get("v"):
+        r += f" (contiene «{e['v']}»)"
+    voci = [v for v in e.get("o") or [] if v != e.get("v")]
+    if voci:
+        dette, lungo = [], 0
+        for v in voci:
+            lungo += len(v) + 2
+            if lungo > 220:
+                break
+            dette.append(v[:60])
+        r += " (si sceglie tra: " + ", ".join(dette) + (f" e altre {len(voci) - len(dette)}" if len(voci) > len(dette) else "") + ")"
+    if e.get("u"):
+        r += f" → {e['u']}"
+    return r + (" [password]" if e.get("p") else "") + (" [cursore qui]" if e.get("c") else "") + (" [nuovo]" if nuovo else "")
+
+
+def firma(e: dict) -> tuple:
+    return e.get("t"), e.get("n"), e.get("g") or ""
+
+
+def ordina(elementi: list[dict], nuovi: set | None = None, massimo: int = MASSIMO_ELEMENTI) -> tuple[list[dict], int]:
+    """Quelli da mostrare, dall'alto in basso: prima la finestrella che sta davanti, poi cio' che si vede, poi piu' giu' nella pagina. Cio' che sta sotto una finestrella
+    si lascia fuori; cio' che e' appena comparso c'e' sempre. Ritorna (elenco, quanti ne restano fuori)."""
+    sopra = [e for e in elementi if not e.get("sotto")] or elementi
+    sopra = sorted(sopra, key=lambda e: (not e.get("d"), not e.get("vista"), e.get("y", 0)))
+    scelti = sopra[:massimo]
+    if nuovi:
+        presenti = {id(e) for e in scelti}
+        mancano = [e for e in sopra[massimo:] if firma(e) in nuovi and id(e) not in presenti][:12]
+        scelti = scelti[:massimo - len(mancano)] + mancano
+    return scelti, len(sopra) - len(scelti)
+
+
+def _nomi(voci: list) -> str:
+    unici = list(dict.fromkeys(str(v)[:60] for v in voci if str(v or "").strip()))
+    return ", ".join(f"«{n}»" for n in unici[:MASSIMO_NUOVI]) + (f" e altri {len(unici) - MASSIMO_NUOVI}" if len(unici) > MASSIMO_NUOVI else "")
+
+
+def differenze(prima: dict | None, dopo: dict, novita: dict | None = None) -> list[str]:
+    """Che cosa e' cambiato nella pagina dopo il gesto, a parole. [] = niente di visibile."""
+    out = []
+    novita = novita or {}
+    if not prima:
+        return out
+    cambiata = str(prima.get("url") or "") != str(dopo.get("url") or "")
+    if cambiata:
+        out.append(f"adesso sei su «{str(dopo.get('titolo') or 'pagina')[:80]}» ({str(dopo.get('url') or '')[:100]})")
+    elif str(prima.get("titolo") or "") != str(dopo.get("titolo") or ""):
+        out.append(f"il titolo ora e' «{str(dopo.get('titolo') or '')[:80]}»")
+    if dopo.get("davanti") and dopo.get("davanti") != prima.get("davanti"):
+        out.append(f"si e' aperto un riquadro davanti: «{dopo['davanti']}»")
+    elif prima.get("davanti") and not dopo.get("davanti") and not cambiata:
+        out.append(f"il riquadro «{prima['davanti']}» si e' chiuso")
+    nuovi_avvisi = [a for a in dopo.get("avvisi") or [] if a not in (prima.get("avvisi") or [])]
+    if nuovi_avvisi:
+        out.append("la pagina avvisa: " + _nomi(nuovi_avvisi))
+    if cambiata:
+        return out
+    # Uno stesso pulsante che ha cambiato stato: la casella si e' spuntata, il menu si e' aperto.
+    a, b = prima.get("elementi") or [], dopo.get("elementi") or []
+    da, a_ = {}, {}
+    for e in a:
+        da.setdefault(firma(e), []).append((e.get("s") or "", e.get("v") or ""))
+    for e in b:
+        a_.setdefault(firma(e), []).append((e.get("s") or "", e.get("v") or ""))
+    for k in da.keys() & a_.keys():
+        if len(da[k]) != len(a_[k]):
+            continue
+        for (s0, v0), (s1, v1) in zip(da[k], a_[k]):
+            chi = f"«{str(k[1])[:50] or 'senza nome'}»" + (f" (di: {k[2][:40]})" if k[2] else "")
+            if v0 != v1:
+                out.append(f"{chi} ora " + (f"contiene «{v1}»" if v1 else "e' vuoto"))
+            if s0 != s1:
+                out.append(f"{chi} ora e' {s1 or 'come normale'}")
+    ca, cb = Counter(firma(e) for e in a), Counter(firma(e) for e in b)
+    nuovi, spariti = [k[1] for k in (cb - ca)], [k[1] for k in (ca - cb)]
+    if nuovi:
+        out.append("comparsi " + _nomi(nuovi))
+    detti = " ".join(piano(x) for x in [*nuovi, *nuovi_avvisi])
+    righe = [r for r in novita.get("righe") or [] if piano(r) not in detti]
+    if righe:
+        out.append("si legge in piu': " + _nomi(righe))
+    if novita.get("lampo"):
+        out.append("e' comparso per un attimo " + _nomi(novita["lampo"]))
+    if spariti and len(out) < 4:
+        out.append("spariti " + _nomi(spariti))
+    elif not out and novita.get("andate"):
+        out.append("sono sparite delle scritte")
+    return out
+
+
+def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> str:
+    """Il testo di una pagina (o di un PDF) come lo legge Jack: con «cerca» solo i punti che ne parlano, in tutto il testo; con
+    «parte» il seguito di una pagina lunga."""
+    cercato = piano(cerca)
+    if cercato:
+        righe = [r for r in testo.split("\n") if r.strip()]
+        colpite = [i for i, r in enumerate(righe) if cercato in piano(r)] or [
+            i for i, r in enumerate(righe) if all(p in piano(r) for p in cercato.split())]
+        if not colpite:
+            return f"{testa}\nIn tutta la pagina non c'è scritto «{cerca}»."
+        tenute, pezzi, lungo = sorted({j for i in colpite for j in range(max(0, i - 2), min(len(righe), i + 4))}), [], 0
+        for n, j in enumerate(tenute):
+            if n and j != tenute[n - 1] + 1:
+                pezzi.append("…")
+            pezzi.append(righe[j])
+            lungo += len(righe[j]) + 1
+            if lungo > massimo:
+                pezzi.append("… (ce n'è ancora: cerca parole più precise)")
+                break
+        volte = "una volta" if len(colpite) == 1 else f"{len(colpite)} volte"
+        return f"{testa}, dove si parla di «{cerca}» ({volte}):\n" + "\n".join(pezzi)
+    try:
+        parte = max(1, int(parte or 1))
+    except (TypeError, ValueError):
+        parte = 1
+    parti = max(1, -(-len(testo) // massimo))
+    questa = testo[(parte - 1) * massimo:parte * massimo]
+    if not questa and parte > 1:
+        return f"{testa}\nLa pagina ha {'una parte sola' if parti == 1 else f'{parti} parti'}: la {parte} non c'è."
+    nota = f"\n… (parte {parte} di {parti}: il seguito con «parte» {parte + 1}, oppure «cerca» una parola)" if parte < parti else ""
+    return f"{testa}\n{questa or '(non c’è testo da leggere: prova pc_browser_guarda)'}{nota}"
+
+
+def si_trova(atteso: str, dati: dict, testo: str) -> bool:
+    cercato = piano(atteso)
+    return any(cercato in piano(x) for x in (dati.get("titolo"), dati.get("url"), testo, dati.get("davanti"),
+                                             *(f"{e.get('n')} {e.get('v')}" for e in dati.get("elementi") or [])))
+
+
+# ------------------------------------------------------------------ date e orari, come li scrive una persona
+
+_MESI = {n: i for i, n in enumerate(("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
+                                     "ottobre", "novembre", "dicembre"), 1)}
+
+
+def per_il_campo(tipo: str, testo: str) -> str | None:
+    """«25/12/2026» in un campo data diventa 2026-12-25, l'unico modo in cui il browser lo prende. None = non si capisce."""
+    t = piano(testo)
+    ora = re.search(r"\b(\d{1,2})[:.](\d{2})\b(?!\s*[/-])", re.sub(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}", " ", t))
+    giorno = None
+    if m := re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", t):
+        giorno = (int(m[1]), int(m[2]), int(m[3]))
+    elif m := re.search(r"\b(\d{1,2})[/.\- ](\d{1,2})[/.\- ](\d{4})\b", t):
+        giorno = (int(m[3]), int(m[2]), int(m[1]))
+    elif (m := re.search(r"\b(\d{1,2})\W?\s+([a-z]+)\s+(\d{4})\b", t)) and m[2] in _MESI:
+        giorno = (int(m[3]), _MESI[m[2]], int(m[1]))
+    if giorno and not (1 <= giorno[1] <= 12 and 1 <= giorno[2] <= 31):
+        return None
+    data, orario = f"{giorno[0]:04d}-{giorno[1]:02d}-{giorno[2]:02d}" if giorno else "", f"{int(ora[1]):02d}:{ora[2]}" if ora else ""
+    if tipo == "date":
+        return data or None
+    if tipo == "time":
+        return orario or None
+    if tipo == "datetime-local":
+        return f"{data}T{orario or '00:00'}" if data else None
+    if tipo == "month":
+        if m := re.search(r"\b(\d{4})-(\d{1,2})\b", t):
+            return f"{int(m[1]):04d}-{int(m[2]):02d}"
+        if m := re.search(r"\b(\d{1,2})[/.\- ](\d{4})\b", t):
+            return f"{int(m[2]):04d}-{int(m[1]):02d}"
+        if (m := re.search(r"\b([a-z]+)\s+(\d{4})\b", t)) and m[1] in _MESI:
+            return f"{int(m[2]):04d}-{_MESI[m[1]]:02d}"
+        return data[:7] or None
+    if tipo == "range":
+        return m[0].replace(",", ".") if (m := re.search(r"-?\d+(?:[.,]\d+)?", t)) else None
+    if tipo == "color":
+        return m[0] if (m := re.search(r"#[0-9a-f]{6}\b", t)) else None
+    if tipo == "week":
+        return m[0].upper() if (m := re.search(r"\b\d{4}-w\d{2}\b", t)) else None
+    return None
+
+
+# ------------------------------------------------------------------ i tasti
+
+_TASTI = {"invio": ("Enter", 13, "\r"), "enter": ("Enter", 13, "\r"), "return": ("Enter", 13, "\r"), "esc": ("Escape", 27, ""),
+          "escape": ("Escape", 27, ""), "tab": ("Tab", 9, ""), "giu": ("ArrowDown", 40, ""), "su": ("ArrowUp", 38, ""),
+          "sinistra": ("ArrowLeft", 37, ""), "destra": ("ArrowRight", 39, ""), "backspace": ("Backspace", 8, ""),
+          "spazio": (" ", 32, " "), "pagina giu": ("PageDown", 34, ""), "pagina su": ("PageUp", 33, ""), "canc": ("Delete", 46, ""),
+          "delete": ("Delete", 46, ""), "home": ("Home", 36, ""), "inizio": ("Home", 36, ""), "fine": ("End", 35, ""), "end": ("End", 35, ""),
+          "freccia giu": ("ArrowDown", 40, ""), "freccia su": ("ArrowUp", 38, ""), "freccia sinistra": ("ArrowLeft", 37, ""),
+          "freccia destra": ("ArrowRight", 39, ""), "down": ("ArrowDown", 40, ""), "up": ("ArrowUp", 38, ""), "left": ("ArrowLeft", 37, ""),
+          "right": ("ArrowRight", 39, ""), "space": (" ", 32, " "), "pagedown": ("PageDown", 34, ""), "pageup": ("PageUp", 33, ""),
+          **{f"f{i}": (f"F{i}", 111 + i, "") for i in range(1, 13)}}
+_MODIFICATORI = {"alt": 1, "option": 1, "ctrl": 2, "control": 2, "cmd": 4, "command": 4, "win": 4, "shift": 8, "maiusc": 8}
+# Copia, incolla e simili: il browser li fa solo se glieli si dice anche per nome (sul Mac non bastano i tasti).
+_COMANDI = {"a": "selectAll", "c": "copy", "v": "paste", "x": "cut", "z": "undo", "y": "redo"}
+VAI = {"indietro": -1, "avanti": 1, "torna indietro": -1, "pagina precedente": -1, "alt+sinistra": -1, "alt+destra": 1, "ricarica": 0,
+       "aggiorna": 0, "f5": 0, "ctrl+r": 0, "cmd+r": 0}
+
+
+def tasto(nome: str, sul_mac: bool = False) -> dict | None:
+    """Un tasto o una combinazione come la vuole il browser: {"key", "code", "vk", "text", "modifiers", "commands"}. None = non c'e'."""
+    chiave = piano(str(nome or "").replace("↓", "giu").replace("↑", "su").replace("←", "sinistra").replace("→", "destra"))
+    chiave = re.sub(r"\s*\+\s*", "+", chiave)
+    *mod, ultimo = chiave.split("+") if chiave != "+" else ["+"]
+    if any(m not in _MODIFICATORI for m in mod):
+        return None
+    bandiere = 0
+    for m in mod:
+        bandiere |= _MODIFICATORI[m]
+    if sul_mac and bandiere & 2:  # ctrl+c scritto da chi pensa a Windows
+        bandiere = bandiere & ~2 | 4
+    if ultimo in _TASTI:
+        key, vk, testo = _TASTI[ultimo]
+        codice = "Space" if key == " " else key
+    elif len(ultimo) == 1 and ultimo.isprintable():
+        key = ultimo.upper() if bandiere & 8 else ultimo
+        vk, testo = ord(ultimo.upper()) if ultimo.isalnum() else 0, "" if bandiere & 7 else key
+        codice = f"Key{ultimo.upper()}" if ultimo.isalpha() else f"Digit{ultimo}" if ultimo.isdigit() else ""
+    else:
+        return None
+    fuori = {"key": key, "code": codice, "vk": vk, "text": "" if bandiere & 7 else testo, "modifiers": bandiere, "commands": []}
+    if bandiere & 6 and not bandiere & 9 and ultimo in _COMANDI:
+        fuori["commands"] = [_COMANDI[ultimo]]
+    return fuori

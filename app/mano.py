@@ -223,11 +223,14 @@ def _utente_al_lavoro() -> bool:
     return toccato()
 
 
-def aspetta_squadra() -> None:
-    """Le mani del browser di Jack (pc_browser) non toccano mouse e tastiera veri: si fermano mentre l'utente li sta usando
-    e ripartono quando li lascia. Prima si fermavano anche quando a muoverli era Jack, per un'altra chat (22/12/2026)."""
-    if WINDOWS and _utente_al_lavoro():
-        _finche_non_lascia(RIPOSO, _utente_al_lavoro)
+def aspetta_squadra(davanti=lambda: True) -> None:
+    """Le mani del browser di Jack (pc_browser) non toccano mouse e tastiera veri: si fermano solo mentre l'utente sta usando proprio
+    la loro finestra («davanti» lo dice), e ripartono quando la lascia. Prima bastava che l'utente muovesse il mouse da un'altra
+    parte, o che a muoverlo fosse Jack per un'altra chat: «intanto puoi continuare a lavorare» non era vero (22 e 23/12/2026)."""
+    def disturba() -> bool:
+        return _utente_al_lavoro() and davanti()
+    if WINDOWS and disturba():
+        _finche_non_lascia(RIPOSO, disturba)
 
 
 def schermo_cambiato() -> bool:

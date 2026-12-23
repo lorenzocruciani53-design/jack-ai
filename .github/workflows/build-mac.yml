@@ -22,6 +22,7 @@ on:
       - "app/posto.py"
       - "app/senza_mouse.py"
       - "app/pc_browser.py"
+      - "app/pc_pagina.py"
       - "app/dove_app.py"
       - "app/pc_chiudi.py"
       - "app/mac.py"
@@ -72,7 +73,7 @@ jobs:
           --add-data "versione.txt:."
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.insieme --hidden-import app.pc_rete --hidden-import app.permessi_code
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.turno_schermo --hidden-import app.posto --hidden-import app.riscontro --hidden-import app.senza_mouse --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.pc_chiudi
-          --hidden-import app.pc_browser --hidden-import app.mac --hidden-import Quartz --hidden-import ApplicationServices --hidden-import Vision
+          --hidden-import app.pc_browser --hidden-import app.pc_pagina --hidden-import app.mac --hidden-import Quartz --hidden-import ApplicationServices --hidden-import Vision
           --hidden-import cryptography.hazmat.primitives.asymmetric.ed25519
           --collect-submodules websockets
           --distpath ../dist jack_windows.py

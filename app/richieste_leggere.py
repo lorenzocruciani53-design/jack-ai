@@ -302,7 +302,7 @@ def _argomenti_leggibili(call: dict) -> bool:
 # Strumenti che guardano soltanto: dopo questi, «ho mandato», «ho creato», «ho salvato» sono falsi.
 _SOLO_GUARDA = re.compile(
     r"^(ricerca_\w+|leggi_\w+|cerca_\w+|elenca_\w+|calcola|data_ora|meteo|prezzo_finanziario|lavori_in_sottofondo|"
-    r"pc_elementi|pc_finestre|pc_foto_schermo|pc_guarda_schermo|pc_leggi_schermo|pc_finestra_leggi|pc_scorri|pc_browser_(elementi|leggi|scorri)|"
+    r"pc_elementi|pc_finestre|pc_foto_schermo|pc_guarda_schermo|pc_leggi_schermo|pc_finestra_leggi|pc_scorri|pc_browser_(elementi|leggi|scorri|guarda)|"
     r"\w+_(cerca|leggi|elenca|lista)|contatti_cerca|team_scadenze|mostra_\w+|piano|"
     # Guardano soltanto anche questi (21/12): prima contavano come azioni, e un «ho aggiunto l'evento» dopo aver solo
     # guardato il calendario passava per vero.

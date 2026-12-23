@@ -493,7 +493,7 @@ _COSA = re.compile(r"(?i)(?:^|\s+)(?:il|lo|la|i|gli|le|un|una|uno|quest[oaie]|tu
                    r"curriculum|ricevut\w+|bigliett\w+|programm\w+|orar\w+|conferm\w+|rispost\w+|copi[ae]|niente|qualcosa|subito|oggi|domani|stasera|adesso|ora|dopo|entro|prima|alle|"
                    r"verso|grazie|ciao|buon\w*|ok|okay|no|s[iì]|va\s+bene|certo|perfetto|anche|pure|invece|appena|quando|perch\w+)\b.*$|\s+(?:l|un)'.*$")
 _PUO_MANDARE = re.compile(r"^(?:pc_(?!(?:messaggio|chiudi|apri|impostazioni|finestre|foto_schermo|foto_pagina|elementi|leggi_schermo|guarda_schermo|scorri|"
-                          r"finestra_leggi|accendi|accedi|browser_(?:apri|leggi|elementi|scorri|chiudi))\()\w+|esegui_comando|connettore_usa|"
+                          r"finestra_leggi|accendi|accedi|browser_(?:apri|leggi|elementi|scorri|guarda|chiudi))\()\w+|esegui_comando|connettore_usa|"
                           r"avvia_\w+|\w*(?:lavor|squadra|frecc|mani)\w*)\(")
 _MANDANO = {"pc_messaggio": ("a",), "posta_scrivi": ("a", "cc"), "posta_a_tanti": ("destinatari",), "team_scrivi": ("dove",)}
 _MANDA_A_CAPO = re.compile(r"(?i)\ba\s+(?:parte|capo|memoria|monte|fondo|quel\s+paese|fuoco|puntino)\b")
