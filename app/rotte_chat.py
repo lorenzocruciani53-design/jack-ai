@@ -218,6 +218,15 @@ async def api_attesa_vista(request: Request):
     return {"ok": attese.vista(user, str((await _corpo_json(request)).get("id") or ""))}
 
 
+@router.post("/api/chat/vista")
+async def api_chat_vista(request: Request):
+    """La risposta finita e' stata guardata: il segno nel menu si toglie dappertutto (stato-chat.js)."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"ok": diretta.vista(user, str((await _corpo_json(request)).get("c") or ""))}
+
+
 @router.post("/api/attesa/scegli")
 async def api_attesa_scegli(request: Request):
     """Il pulsante toccato in una scelta fatta mentre Jack lavora (la qualita' di un disegno): cambia in corsa."""

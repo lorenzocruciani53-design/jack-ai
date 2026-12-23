@@ -129,7 +129,7 @@ def invia(testo, conv="", pagina="A", **extra):
 # ---------------------------------------------------------------- un messaggio dal telefono, il PC lo vede scrivere
 a, b = Ascolto("A"), Ascolto("B")
 chk("la connessione e' un flusso di eventi e comincia con «pronto»",
-    b.tipo.startswith("text/event-stream") and b.eventi[0] == {"t": "pronto", "in_corso": [], "attese": []}, (b.tipo, b.eventi[:1]))
+    b.tipo.startswith("text/event-stream") and b.eventi[0] == {"t": "pronto", "in_corso": [], "attese": [], "finite": []}, (b.tipo, b.eventi[:1]))
 ev = invia("Ciao Jack, chat di prova")
 fine = ev[-1]["d"]
 chk("l'invio risponde come sempre", fine["status"] == 200 and fine["corpo"]["reply"] == "".join(PEZZI), fine)
@@ -144,8 +144,17 @@ pezzi = [e for e in b.eventi if e["t"] == "testo" and e["c"] == conv]
 chk("i pezzi sono numerati in ordine e ricompongono la risposta",
     [e["n"] for e in pezzi] == list(range(len(PEZZI))) and "".join(e["d"] for e in pezzi) == "".join(PEZZI), pezzi)
 a.aspetta("fine", conv)
-chk("A (la pagina che ha scritto) non riceve due volte il testo: solo la fine", a.tipi(conv) == ["fine"], a.tipi(conv))
+chk("A (la pagina che ha scritto) non riceve due volte il testo: solo che ci lavora e la fine", a.tipi(conv) == ["lavora", "fine"], a.tipi(conv))
 chk("la chat nuova fa aggiornare l'elenco (titolo arrivato)", b.aspetta("elenco") or "fine" in tb)
+
+# ---------------------------------------------------------------- il segno nel menu: finita, finche' non la si guarda
+chk("finita e non ancora guardata", diretta.finite(U) == [conv] and next(e for e in b.eventi if e["t"] == "fine").get("nuova") is True, diretta.finite(U))
+chk("un altro non la puo' segnare", diretta.vista("un-altro", conv) is False and diretta.finite(U) == [conv])
+chk("guardata da un dispositivo: via dappertutto", c.post("/api/chat/vista", json={"c": conv}).json() == {"ok": True} and b.aspetta("vista", conv) and diretta.finite(U) == [])
+chk("due volte non fa niente", c.post("/api/chat/vista", json={"c": conv}).json() == {"ok": False})
+for i in range(diretta.MAX_FINITE + 5):
+    diretta.inizio("tante", f"x{i}", "", privata=True); diretta.fine("tante", f"x{i}")
+chk("non crescono senza fine", len(diretta.finite("tante")) == diretta.MAX_FINITE)
 
 # ---------------------------------------------------------------- aperta a meta' risposta: si vede gia' il testo
 LENTO["pausa"] = 0.4

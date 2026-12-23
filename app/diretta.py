@@ -11,10 +11,12 @@ Eventi (campo "t", la chat in "c"):
          a meta' prende l'istantanea (/api/chat/in-corso) e scarta i pezzi che ha gia'
 - reset  {g}: il testo scritto finora si cancella (Jack riparte)
 - stato  {d}: «Cerco sul web…»
-- fine   {}: la risposta e' salvata (o fermata): chi mostra la chat la rilegge
+- fine   {nuova}: la risposta e' salvata (o fermata): chi mostra la chat la rilegge
+- lavora {c}: solo alla pagina che ha scritto, per il segno nel menu (stato-chat.js)
+- vista {c}: la chat finita e' stata aperta da qualche parte, il segno «ha finito» si toglie
 - attesa {k, d, id, url}: Jack ha bisogno dell'utente (attese.py: permesso, PIN, scelta), e attesa-chiusa {id, esito}
 - elenco {}: l'elenco delle chat e' cambiato (titolo nuovo, chat eliminate)
-- pronto {in_corso: [chat], attese: [{c, id, k, url}]}: il primo evento di ogni connessione (la pagina si rimette in pari)
+- pronto {in_corso: [chat], attese: [{c, id, k, url}], finite: [chat]}: il primo evento di ogni connessione (la pagina si rimette in pari)
 Le chat col PIN non mandano mai testo, ne' il messaggio: solo inizio e fine.
 """
 from __future__ import annotations
@@ -42,6 +44,9 @@ class Pagina:
 
 _PAGINE: dict[str, list[Pagina]] = {}
 _RISPOSTE: dict[tuple[str, str], dict] = {}
+_FINITE: dict[str, dict[str, float]] = {}  # utente -> chat dove Jack ha finito e nessuno ha ancora guardato, e quando
+MAX_FINITE = 60
+FINITA_VALE = 3 * 86400
 _LOOP: dict = {"l": None}
 
 
@@ -81,9 +86,9 @@ def _metti(p: Pagina, riga: bytes | None) -> None:
         p.staccata = True
 
 
-def _manda_qui(utente: str, riga: bytes, salta: str) -> None:
+def _manda_qui(utente: str, riga: bytes, salta: str, solo: str) -> None:
     for p in list(_PAGINE.get(utente, ())):
-        if not salta or p.id != salta:
+        if (not salta or p.id != salta) and (not solo or p.id == solo):
             _metti(p, riga)
 
 
@@ -103,7 +108,7 @@ def stacca(utente: str, tra: float = 0) -> None:
                 _LOOP["l"].call_soon_threadsafe(_LOOP["l"].call_later, tra, tutte)
 
 
-def _manda(utente: str, evento: dict, salta: str = "") -> None:
+def _manda(utente: str, evento: dict, salta: str = "", solo: str = "") -> None:
     if not _PAGINE.get(utente):
         return
     riga = _riga(evento)
@@ -113,9 +118,9 @@ def _manda(utente: str, evento: dict, salta: str = "") -> None:
     except RuntimeError:
         qui = None
     if loop is not None and qui is not loop:  # da un thread (lettura degli allegati...): le code vivono nel loop
-        loop.call_soon_threadsafe(_manda_qui, utente, riga, salta)
+        loop.call_soon_threadsafe(_manda_qui, utente, riga, salta, solo)
     else:
-        _manda_qui(utente, riga, salta)
+        _manda_qui(utente, riga, salta, solo)
 
 
 def inizio(utente: str, chat: str, testo: str, *, pagina: str = "", privata: bool = False, da: int | None = None) -> None:
@@ -129,7 +134,10 @@ def inizio(utente: str, chat: str, testo: str, *, pagina: str = "", privata: boo
         evento["u"] = testo
     if da is not None:
         evento["da"] = da
+    _FINITE.get(utente, {}).pop(chat, None)
     _manda(utente, evento, salta=pagina)
+    if pagina:  # chi ha scritto ha gia' il resto: le serve solo il segno nel menu, se passa a un'altra chat
+        _manda(utente, {"t": "lavora", "c": chat}, solo=pagina)
 
 
 def pezzo(utente: str, chat: str, tipo: str, dato: str = "") -> None:
@@ -165,7 +173,29 @@ def staccata(utente: str, chat: str) -> None:
 
 def fine(utente: str, chat: str) -> None:
     if _RISPOSTE.pop((utente, chat), None) is not None:
-        _manda(utente, {"t": "fine", "c": chat})
+        mie = _FINITE.setdefault(utente, {})
+        mie.pop(chat, None)
+        mie[chat] = time.time()
+        while len(mie) > MAX_FINITE:
+            mie.pop(next(iter(mie)))
+        _manda(utente, {"t": "fine", "c": chat, "nuova": True})
+
+
+def vista(utente: str, chat: str) -> bool:
+    """La chat finita e' stata aperta: il segno nel menu sparisce su tutti i dispositivi."""
+    mie = _FINITE.get(utente) or {}
+    if mie.pop(chat, None) is None:
+        return False
+    if not mie:
+        _FINITE.pop(utente, None)
+    _manda(utente, {"t": "vista", "c": chat})
+    return True
+
+
+def finite(utente: str) -> list[str]:
+    """Le chat dove Jack ha finito e nessuno ha ancora guardato (degli ultimi giorni)."""
+    limite = time.time() - FINITA_VALE
+    return [c for c, t in (_FINITE.get(utente) or {}).items() if t > limite]
 
 
 def attesa(utente: str, chat: str, evento: dict, a_tutte: bool = False) -> None:
@@ -210,7 +240,7 @@ async def flusso(utente: str, pagina: str):
     try:
         yield b"retry: 1500\n\n"
         from . import attese  # qui: attese usa questo modulo
-        yield _riga({"t": "pronto", "in_corso": in_corso(utente), "attese": attese.in_attesa(utente)})
+        yield _riga({"t": "pronto", "in_corso": in_corso(utente), "attese": attese.in_attesa(utente), "finite": finite(utente)})
         while time.monotonic() < scade:
             try:
                 riga = await asyncio.wait_for(p.coda.get(), timeout=PING)

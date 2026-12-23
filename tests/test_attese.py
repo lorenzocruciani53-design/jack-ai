@@ -145,7 +145,7 @@ class Invio(threading.Thread):
 
 
 a, b = Pagina("A"), Pagina("B")
-chk("all'inizio nessuno aspetta", b.eventi[0] == {"t": "pronto", "in_corso": [], "attese": []}, b.eventi[:1])
+chk("all'inizio nessuno aspetta", b.eventi[0] == {"t": "pronto", "in_corso": [], "attese": [], "finite": []}, b.eventi[:1])
 
 # ---------------------------------------------------------------- la domanda sulla qualita': in chat, sugli altri e in notifica
 invio = Invio("disegna la Vespa in Paint")

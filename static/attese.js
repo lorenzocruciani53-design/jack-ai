@@ -47,7 +47,10 @@
     if (viva?.parentNode === l) l.insertBefore(riga, viva);
     else l?.appendChild(riga);
     riga.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    if (id) vista(id);
+    if (id) {
+      vista(id);
+      window.StatoChat?.arriva({ t: "attesa", id, c: conversazioneAttivaId }); // questa pagina non la riceve dalla diretta
+    }
     return true;
   }
 
