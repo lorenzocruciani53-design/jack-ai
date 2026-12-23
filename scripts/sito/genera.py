@@ -28,7 +28,7 @@ FASCIA_SICURA = ('''<a class="fascia-sicura entra" href="/scopri/sicurezza"><spa
 TESTA_SCRIPT = ("""<script>(()=>{const h=document.documentElement;h.classList.add("js");try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");"""
   """if(t&&t.g){h.classList.add("mio");if(t.p&&t.dal)h.classList.add("paga")}}catch{}})()</script>""")
 # La giornata si muove solo se il dispositivo lo permette; senza, resta la versione ferma (tutta la pagina, in ordine).
-VIVA_SCRIPT = """<script>if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&innerHeight>=480)document.documentElement.classList.add("viva")</script>"""
+VIVA_SCRIPT = """<script>if(!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("viva")</script>"""
 
 def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web=None,
            segnaposto="Es. «Fammi il preventivo per il bagno di Mario»"):
@@ -71,8 +71,8 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=32">
-{TESTA_SCRIPT}{'<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=2">' + VIVA_SCRIPT if casa else ''}
+<link rel="stylesheet" href="/static/sito.css?v=33">
+{TESTA_SCRIPT}{'<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=3">' + VIVA_SCRIPT if casa else ''}
 </head>
 <body>
 
@@ -115,9 +115,9 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 </footer>
 
 {'' if casa else '<script src="/static/puntini-voce.js?v=3"></script>'}
-{'<script src="/static/sito-paint.js?v=6"></script><script src="/static/sito-dispositivi.js?v=4"></script>' if attiva == 'funzioni' else ''}
-{'<script src="/static/sito-giornata.js?v=3" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
-<script src="/static/sito.js?v=19" onerror="document.documentElement.classList.remove('js')"></script>
+{'<script src="/static/sito-paint.js?v=7"></script><script src="/static/sito-dispositivi.js?v=4"></script>' if attiva == 'funzioni' else ''}
+{'<script src="/static/sito-giornata.js?v=4" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
+<script src="/static/sito.js?v=20" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>
 '''

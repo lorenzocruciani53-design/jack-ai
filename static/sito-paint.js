@@ -43,8 +43,9 @@
   const tela = $(".pw-tela"), ctx = tela.getContext("2d"), c1 = $(".pw-c1 i"), pos = $(".pw-pos b");
   const cursore = $(".jk-cursore"), fumetto = $(".jk-fumetto"), onda = $(".jk-onda"), righe = $(".jk-righe");
   const titolo = $(".jk-titolo"), tempo = $(".jk-tempo"), frase = $(".jk-frase");
-  let k = 1;
+  let k = 1, foglio = null; // foglio: dove sta la tela e in che scala
   const adatta = () => {
+    foglio = null;
     const w = pw.clientWidth; if (!w) return;
     const stretto = w < 470, base = stretto ? 640 : 1024;
     pw.classList.toggle("pw-stretto", stretto);
@@ -57,6 +58,8 @@
     const a = el.getBoundingClientRect(), b = scala.getBoundingClientRect();
     return [(a.left - b.left + a.width * fx) / k, (a.top - b.top + a.height * fy) / k];
   };
+  // Un testo uguale a prima non si riscrive: riscriverlo rifa' i conti della pagina a ogni fotogramma
+  const scrivi = (el, t) => { if (el._detto !== t) el.textContent = el._detto = t; };
   const vai = (x, y, piano) => { cursore.classList.toggle("va", !!piano); cursore.style.transform = `translate(${x}px, ${y}px)`; };
   const clic = (x, y) => { onda.style.transform = `translate(${x}px, ${y}px)`; onda.classList.remove("via"); void onda.offsetWidth; onda.classList.add("via"); };
   function riga(testo, fatta) {
@@ -78,21 +81,24 @@
   const rumore = document.createElement("canvas"); rumore.width = 96; rumore.height = 54;
   (() => { const r = rumore.getContext("2d"), d = r.createImageData(96, 54); for (let i = 0; i < d.data.length; i += 4) { const g = Math.random() * 255; d.data[i] = g; d.data[i + 1] = g * .9; d.data[i + 2] = g * 1.1; d.data[i + 3] = 255; } r.putImageData(d, 0, 0); })();
   const piccola = document.createElement("canvas"), pctx = piccola.getContext("2d");
-  let opera = null;
+  let opera = null, passoOpera = -1;
   function creaOpera(p) {
-    if (!opera) return;
-    const q = Math.floor(p * 24) / 24, lato = Math.max(4, Math.round(4 + Math.pow(q, 2.2) * (ant.width - 4)));
+    const q = Math.floor(p * 24) / 24;
+    if (!opera || q === passoOpera) return; // ventiquattro passi, non sessanta ridisegni al secondo
+    passoOpera = q;
+    const lato = Math.max(4, Math.round(4 + Math.pow(q, 2.2) * (ant.width - 4)));
     piccola.width = lato; piccola.height = Math.max(3, Math.round(lato * ant.height / ant.width));
     pctx.drawImage(opera, 0, 0, piccola.width, piccola.height);
     actx.imageSmoothingEnabled = true; actx.globalAlpha = 1; actx.drawImage(piccola, 0, 0, ant.width, ant.height);
     actx.globalAlpha = Math.pow(1 - q, 1.3) * 0.9; actx.drawImage(rumore, 0, 0, ant.width, ant.height); actx.globalAlpha = 1;
-    anteprima.querySelector("small").textContent = q < 1 ? `Passo ${Math.round(q * 24)} di 24` : "Pronta · creata con l'IA";
+    scrivi(anteprima.querySelector("small"), q < 1 ? `Passo ${Math.round(q * 24)} di 24` : "Pronta · creata con l'IA");
   }
 
   // ── La scena ──
   let giro = 0, inizio = 0, visibile = false, disegno = null, partito = false;
   let fatto = 0, strato = 0, indice = 0, fase = "", rigaColore = null, ultimoTesto = 0;
   function azzera() {
+    foglio = null; passoOpera = -1; tempo._detto = "";
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, tela.width, tela.height);
     fatto = strato = indice = 0; fase = ""; rigaColore = null;
     pw.classList.remove("aperto", "jack", "mano", "matita", "finito");
@@ -150,7 +156,7 @@
     const tappa = (nome, quando, fai) => { if (tt >= quando && !fase.includes(`|${nome}`)) { fase += `|${nome}`; fai(); } };
     if (t < zero) passoTel(0);
     else {
-      tempo.textContent = `${Math.floor(tt / 20000)}:${String(Math.floor(tt / 1000) * 3 % 60).padStart(2, "0")}`;
+      scrivi(tempo, `${Math.floor(tt / 20000)}:${String(Math.floor(tt / 1000) * 3 % 60).padStart(2, "0")}`);
       tappa("jack", 0, () => { passoTel(s.opera ? 1 : 0); pw.classList.add("jack"); riga("Apro un foglio nuovo in Paint");
         const [x, y] = dove(pw, 0.5, 0.55); vai(x, y); });
       tappa("apri", 500, () => pw.classList.add("aperto", "mano"));
@@ -165,7 +171,8 @@
         const q = (tt - via) / s.durata, e = q * q * (3 - 2 * q);
         const p = disegnaFino(Math.floor(disegno.totale * (0.12 * q + 0.88 * e)));
         if (p) {
-          const [ox, oy] = dove(tela, 0, 0), sc = tela.getBoundingClientRect().width / k / disegno.w;
+          if (!foglio) foglio = [...dove(tela, 0, 0), tela.getBoundingClientRect().width / k / disegno.w];
+          const [ox, oy, sc] = foglio;
           vai(ox + p[0] * sc, oy + p[1] * sc);
           if (ora - ultimoTesto > 140) { ultimoTesto = ora; rigaColore.textContent = testoColore(); pos.textContent = `${p[0]}, ${p[1]}px`; }
         }

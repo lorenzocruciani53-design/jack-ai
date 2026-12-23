@@ -7,7 +7,23 @@
   document.querySelectorAll(".entra").forEach((e) => os.observe(e));
   const ov = new IntersectionObserver((v) => v.forEach((e) => e.target.classList.toggle("in-vista", e.isIntersecting)), { threshold: 0.2 });
   document.querySelectorAll(".vivo").forEach((e) => ov.observe(e));
-  addEventListener("scroll", () => $("testa").classList.toggle("giu", scrollY > 10), { passive: true });
+  // Gli schermi disegnati si fermano da soli quando non si vedono (content-visibility in sito.css); dove il browser non lo sa fare, ci pensa questo
+  if (!window.CSS?.supports?.("content-visibility", "auto")) {
+    const lontane = new IntersectionObserver((v) => v.forEach((e) => e.target.classList.toggle("fuori", !e.isIntersecting)), { rootMargin: "120px" });
+    document.querySelectorAll(".riga-f, .banco").forEach((e) => lontane.observe(e));
+  } else {
+    // La prima volta impaginarli e' un lavoro lungo: farlo mentre ci arrivi col dito darebbe uno scatto. Si preparano prima, uno alla
+    // volta, quando il browser non ha altro da fare (mentre scorri ha meno di un fotogramma libero: allora si aspetta)
+    const scene = [...document.querySelectorAll(".scena-disp .tel-vetro, .mem-demo .tel-vetro, .banco .tel-vetro, .pw, .jc-vano")], calma = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+    const prepara = (d) => { if (!d || d.timeRemaining() > 17) scene.shift().querySelector("*")?.getBoundingClientRect(); if (scene.length) setTimeout(() => calma(prepara), 100); };
+    if (scene.length) addEventListener("load", () => calma(prepara), { once: true });
+  }
+  // La testata prende il suo sfondo appena scorri: lo dice una sentinella in cima, cosi' mentre scorri non gira nessun calcolo
+  // (prima a ogni passo si chiedeva «dove sono?», e un telefono lento rifaceva i conti di tutta la pagina)
+  const cima = document.createElement("i");
+  cima.style.cssText = "position:absolute;top:0;left:0;width:1px;height:11px;pointer-events:none";
+  document.body.prepend(cima);
+  new IntersectionObserver((v) => $("testa").classList.toggle("giu", !v[v.length - 1].isIntersecting)).observe(cima);
 
   // Menu «Per chi»: si apre col passaggio del mouse (CSS) e, sui touch, col tocco
   document.querySelectorAll(".menu-per").forEach((m) => {

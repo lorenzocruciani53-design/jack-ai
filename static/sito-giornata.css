@@ -1,103 +1,153 @@
-/* La pagina iniziale del sito: la giornata (scripts/sito/giornata.html, static/sito-giornata.js).
-   Una linea divide lo schermo: sopra «Tu», sotto «Jack». Con la classe «viva» su <html> la scena resta ferma e scorrendo passano le ore;
-   senza (movimento ridotto, finestra troppo bassa, niente script) e' una pagina normale con tre momenti uno sotto l'altro.
+/* La pagina iniziale del sito (scripts/sito/giornata.html, static/sito-giornata.js).
+   La giornata sta in una schermata e va avanti da sola: la pagina non si blocca mai mentre scorri (il 23/12/2026 scorreva la giornata
+   al posto della pagina, e dava sui nervi). Una linea divide lo schermo: sopra «Tu», sotto «Jack».
+   Si muovono solo transform e opacity, cioe' quello che un telefono sa spostare senza ridisegnare: niente misure, niente tele.
    L'ambra (--brace) vuol dire due cose sole: il sole basso e chi tiene acceso Jack pagando. Mai su bottoni o decorazioni. */
-.giornata, .g-tocca, .g-piani { --brace: #e39a6b; --riga: rgba(236,236,236,.5); }
-.giornata {
-  --a: max(100vh, 540px); --w: 100vw; --oriz: calc(var(--a) * .5); --sx: max(40px, calc(var(--w) * .5 - 580px));
-  --fin-l: min(620px, calc(var(--w) * .5 - 120px)); --fin-a: min(400px, calc(var(--a) * .5 - 70px));
-  --dx: min(calc(var(--w) * .5 + 300px), calc(var(--w) - 24px - var(--fin-l) / 2));
-  --grande: clamp(56px, min(10.4vw, calc(var(--a) * .17)), 152px);
-  position: relative; direction: ltr;
-}
-@supports (height: 1svh) { .giornata { --a: max(100svh, 540px); } }
-.viva .giornata { --a: 100vh; height: calc(var(--a) + 1600px); }
-@supports (height: 1svh) { .viva .giornata { --a: 100svh; } }
-.giornata p, .giornata article, .g-tocca p { margin: 0; }
-.giornata p, .giornata h1, .giornata li, .giornata span { unicode-bidi: plaintext; }
-.g-scena { position: relative; background: var(--bg); }
-.viva .g-scena { position: sticky; top: 0; height: var(--a); min-height: 480px; overflow: hidden; contain: paint; }
-.g-via { position: absolute; left: 0; top: var(--a); } .viva .g-via { top: 192px; }
+.giornata, .g-altro, .g-tocca, .g-piani, .g-cresce { --brace: #e39a6b; --riga: rgba(236,236,236,.5); }
 html:not(.paga) .solo-paga, .paga .non-paga { display: none !important; }
-.g-salta { position: absolute; z-index: 5; left: var(--sx); top: 84px; padding: 11px 18px; border-radius: 999px; background: var(--testo); color: #111; font-size: 14.5px; font-weight: 600; text-decoration: none; }
-.g-salta:not(:focus) { clip-path: inset(50%); }
 
-/* ── Cielo, terra, orbita, linea, sole ── */
-.g-cielo, .g-terra, .g-orbita, .g-punti, .g-linea, .g-sole { position: absolute; pointer-events: none; }
-.g-cielo { inset: 0 0 auto; height: var(--oriz); overflow: hidden; }
-.g-cielo i { position: absolute; display: block; }
-.g-di { inset: 0; background: linear-gradient(to top, rgba(126,150,176,.17), rgba(126,150,176,.05) 45%, transparent 80%); opacity: 0; will-change: opacity; }
-.g-brace { left: -950px; bottom: 0; width: 1900px; height: 230px; background: radial-gradient(50% 100% at 50% 100%, rgba(224,134,84,.44), rgba(221,130,80,.27) 22%, rgba(217,126,77,.13) 46%, rgba(214,122,74,.045) 70%, transparent); opacity: 0; will-change: transform, opacity; }
-.g-terra { left: 0; right: 0; top: var(--oriz); height: calc(var(--a) - var(--oriz)); background: linear-gradient(#131313, #161616 40%, var(--bg)); }
-.g-terra i { position: absolute; inset: 0; will-change: opacity; background: linear-gradient(rgba(244,206,160,.13), rgba(244,206,160,.03) 34%, transparent 62%); }
-.g-orbita { left: 0; top: 0; width: 100%; height: var(--a); overflow: visible; }
-.g-orbita path { fill: none; stroke: #ececec; stroke-opacity: .13; stroke-width: 1; }
-.g-punti { left: 0; top: calc(var(--oriz) - 220px); width: 100%; height: 540px; }
-.g-linea { left: 0; right: 0; top: calc(var(--oriz) - .5px); height: 1px; background: linear-gradient(90deg, transparent, var(--riga) 12%, var(--riga) 88%, transparent); animation: g-stendi .7s var(--facile) both; }
-.g-sole { left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: #ececec; box-shadow: 0 0 0 7px var(--bg); transform: translate3d(calc(var(--w) * .5 + min(var(--w) * .44, 700px)), var(--oriz), 0); will-change: transform; }
-.viva .g-scena:not(.g-pronta) .g-sole { opacity: 0; }
-.g-sole::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--brace); opacity: var(--caldo, 0); }
+/* ══ A. La giornata ══ righe: il cielo | la frase di Jack | quello che resta fermo | aria | le ore */
+.giornata {
+  --a: clamp(600px, 100vh, 960px); --f: calc(clamp(40px, min(5.3vw, calc(var(--a) * .09)), 78px) * var(--g, 1));
+  position: relative; display: grid; direction: ltr; min-height: var(--a); overflow: hidden; contain: paint;
+  grid-template-columns: max(40px, calc(50% - 640px)) minmax(0, 624fr) minmax(0, 656fr) max(40px, calc(50% - 640px));
+  grid-template-rows: minmax(286px, 1fr) auto auto clamp(0px, calc((var(--a) - 690px) * .5), 90px) auto;
+  touch-action: pan-y pinch-zoom; } /* in su e in giu' scorre la pagina; di lato cambia il momento, e il browser non torna alla pagina prima */
+@supports (height: 1svh) { .giornata { --a: clamp(600px, 100svh, 960px); } }
+.giornata p, .giornata h1, .g-tocca p, .g-cresce p { margin: 0; }
+.giornata p, .giornata h1, .giornata li, .giornata span { unicode-bidi: plaintext; }
+
+/* ── Cielo, sole, terra, linea ── il sole tramonta e sorge dietro la linea: il cielo finisce li' */
+.g-cielo { position: relative; grid-area: 1 / 1 / 2 / -1; overflow: hidden; container-type: size; --rx: min(43cqw, 700px); --ry: calc(100cqh - 78px); }
+.g-cielo > *, .g-terra > i { position: absolute; display: block; pointer-events: none; }
+.g-di, .g-stelle { inset: 0; opacity: 0; }
+.g-di { background: linear-gradient(to top, rgba(126,150,176,.2), rgba(126,150,176,.06) 45%, transparent 82%); }
+.g-stelle { background-image: radial-gradient(1.2px 1.2px at 24px 34px, rgba(236,236,236,.8), transparent), radial-gradient(1px 1px at 132px 96px, rgba(236,236,236,.55), transparent), radial-gradient(1.4px 1.4px at 214px 52px, rgba(236,236,236,.7), transparent), radial-gradient(1px 1px at 286px 138px, rgba(236,236,236,.5), transparent), radial-gradient(1px 1px at 78px 158px, rgba(236,236,236,.45), transparent); background-size: 320px 190px; -webkit-mask: linear-gradient(#000 20%, transparent 88%); mask: linear-gradient(#000 20%, transparent 88%); }
+.g-arco { left: calc(50cqw - var(--rx)); top: calc(100cqh - var(--ry)); width: calc(var(--rx) * 2); height: calc(var(--ry) * 2); border: 1px solid rgba(236,236,236,.13); border-radius: 50%; }
+.g-brace { left: -950px; bottom: 0; width: 1900px; height: 240px; opacity: 0; background: radial-gradient(50% 100% at 50% 100%, rgba(224,134,84,.5), rgba(221,130,80,.3) 22%, rgba(217,126,77,.14) 46%, rgba(214,122,74,.045) 70%, transparent); }
+.g-sole { left: -12px; top: -12px; width: 24px; height: 24px; border-radius: 50%; background: #ececec; box-shadow: 0 0 0 7px var(--bg); opacity: 0; }
+.g-parte .g-sole { opacity: 1; }
+.g-sole i { position: absolute; inset: 0; border-radius: 50%; background: var(--brace); opacity: 0; }
+.g-terra { position: relative; grid-area: 2 / 1 / -1 / -1; background: linear-gradient(#131313, #161616 40%, var(--bg)); }
+.g-terra > i { inset: 0; opacity: 0; background: linear-gradient(rgba(244,206,160,.13), rgba(244,206,160,.03) 34%, transparent 62%); }
+.g-linea { grid-area: 2 / 1 / 3 / -1; position: relative; align-self: start; height: 1px; margin-top: -.5px; background: linear-gradient(90deg, transparent, var(--riga) 12%, var(--riga) 88%, transparent); animation: g-stendi .7s var(--facile) both; }
+/* L'onda: la richiesta attraversa la linea, poi il lavoro torna su */
+.g-linea i { position: absolute; left: calc(50% + 96px); top: -1px; width: 620px; height: 3px; margin-left: -310px; border-radius: 3px; background: radial-gradient(50% 50% at 50% 50%, #fff, rgba(236,236,236,.5) 30%, transparent); opacity: 0; }
+[data-passo="lavora"] .g-linea i { animation: g-onda 1.1s ease-out both; } [data-passo="pronto"] .g-linea i { left: calc(50% + 490px); animation: g-onda-su 1.1s ease-out both; }
+.g-linea::after { content: ""; position: absolute; left: calc(50% + 94px); top: -34px; width: 4px; height: 34px; border-radius: 4px; background: linear-gradient(transparent, #fff); opacity: 0; } [data-passo="lavora"] .g-linea::after { animation: g-scende .6s .05s cubic-bezier(.5,0,.7,.6) both; }
+@keyframes g-scende { 0% { transform: translateY(-30px); opacity: 0; } 30%, 70% { opacity: 1; } 100% { transform: translateY(64px); opacity: 0; } }
 @keyframes g-stendi { from { transform: scaleX(0); } }
+@keyframes g-onda { 0% { transform: scaleX(.04); opacity: 1; } 100% { transform: scaleX(2.6); opacity: 0; } }
+@keyframes g-onda-su { 0% { transform: scaleX(.04); opacity: 1; } 100% { transform: scaleX(2.6); opacity: 0; } }
+
+/* ── Le due mezze frasi ── quella sopra sorge dalla linea, quella sotto ne scende */
+.g-detto { display: contents; font-size: var(--f); font-weight: 700; line-height: var(--aria, 1); letter-spacing: var(--stretto, -.055em); }
+.g-detto > span { position: relative; display: block; min-width: 0; overflow: hidden; pointer-events: none; }
+.g-tu { grid-area: 1 / 2 / 2 / 3; align-self: end; padding: .14em 24px 27px 0; }
+.g-jack { grid-area: 2 / 2 / 3 / 3; align-self: start; padding: 25px 24px .2em 0; }
+.g-detto b { display: block; font-weight: inherit; text-wrap: balance; overflow-wrap: anywhere; opacity: 0; visibility: hidden; transition: transform .3s cubic-bezier(.5,0,.9,.5), opacity .2s .08s, visibility 0s .3s; }
+.g-tu b { transform: translateY(calc(100% + 30px)); } .g-jack b { transform: translateY(calc(-100% - 28px)); }
+.g-detto.g-ora b { opacity: 1; visibility: visible; transform: none; transition: transform .75s .2s var(--facile), opacity .1s .2s, visibility 0s .2s; }
+.giornata:not(.g-parte) h1 .g-tu b { animation: g-su .8s var(--facile) both; } .giornata:not(.g-parte) h1 .g-jack b { animation: g-giu .8s var(--facile) both; }
+@keyframes g-su { from { transform: translateY(calc(100% + 30px)); } } @keyframes g-giu { from { transform: translateY(calc(-100% - 28px)); } }
+.g-lunga b { font-size: .78em; line-height: var(--aria, 1.02); hyphens: auto; } .g-lunghissima b { font-size: .62em; line-height: var(--aria, 1.06); letter-spacing: var(--stretto, -.045em); hyphens: auto; }
+.g-orologio { position: relative; z-index: 2; grid-area: 1 / 2 / 2 / 3; align-self: end; justify-self: start; display: flex; align-items: center; gap: 9px; height: 26px; margin: 0 0 -13px -14px !important; padding: 0 13px 0 14px; border-radius: 13px; background: var(--bg); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; visibility: hidden; }
+.g-parte .g-orologio { visibility: visible; } .g-orologio span { color: var(--muto); font-weight: 500; } .g-orologio time { width: 39px; height: 20px; line-height: 20px; contain: strict; } .g-tel-ora { width: 40px; height: 16px; line-height: 16px; contain: strict; }
+
+/* ── Quello che non si muove: cos'e' Jack e il pulsante ── */
+.g-fisso { position: relative; z-index: 1; grid-area: 3 / 2 / 4 / 3; padding-top: 12px; animation: g-appare .5s .25s both; }
+.g-dice { max-width: 500px; color: var(--muto); font-size: clamp(16px, 1.25vw, 19px); line-height: 1.45; text-wrap: pretty; }
+.g-fisso .azioni { justify-content: flex-start; margin-top: 20px; }
+.g-grazie { margin-bottom: 6px !important; color: var(--brace); font-size: 30px; font-weight: 700; line-height: 1.1; letter-spacing: -.04em; }
 @keyframes g-appare { from { opacity: 0; } }
 
-/* ── Apertura ── */
-.g-eroe { position: relative; height: var(--a); }
-.viva .g-eroe { position: absolute; inset: 0; height: auto; }
-.g-slogan { margin: 0; font-size: calc(var(--grande) * var(--fit, 1)); font-weight: 700; line-height: 1; letter-spacing: -.055em; pointer-events: none; }
-.g-slogan span { position: absolute; left: 0; right: 0; text-align: center; overflow: hidden; }
-.g-aperta .g-slogan span { overflow: visible; }
-.g-slogan b { display: inline-block; font-weight: inherit; white-space: nowrap; } .viva .g-slogan b { will-change: transform; }
-.viva .g-slogan { transition: opacity .22s linear; } .viva .g-scena:not([data-fase="0"]) .g-slogan { opacity: 0; } .viva .g-scena:not([data-fase="0"]) .g-eroe { visibility: hidden; transition: visibility 0s .24s; }
-.g-slogan i { display: inline-block; font-style: normal; animation: g-su .75s .1s var(--facile) both; }
-.g-s-tu { bottom: calc(100% - var(--oriz)); padding: .1em 0 .035em; } .g-s-tu b { transform-origin: 0 100%; }
-.g-s-jack { top: var(--oriz); padding: .045em 0 .22em; } .g-s-jack b { transform-origin: 0 0; } .g-s-jack i { animation-name: g-giu; }
-@keyframes g-su { from { transform: translateY(112%); } } @keyframes g-giu { from { transform: translateY(-112%); } }
-.g-sotto { position: absolute; left: 0; right: 0; top: calc(var(--oriz) + var(--grande) * 1.3); padding: 0 20px; text-align: center; animation: g-appare .5s .5s both; }
-.g-dice { max-width: 520px; margin: 0 auto !important; color: var(--muto); font-size: clamp(17px, 1.5vw, 20px); line-height: 1.45; text-wrap: balance; }
-.g-sotto .azioni { margin-top: 24px; }
-.g-cue { position: absolute; left: 50%; bottom: 22px; display: flex; gap: 8px; width: max-content; padding: 10px 14px; color: var(--muto); font-size: 14px; font-weight: 550; text-decoration: none; transform: translateX(-50%); animation: g-appare .5s .5s both; }
-.g-cue:hover { color: var(--testo); } .g-cue i { font-style: normal; animation: g-cenno 1.9s ease-in-out infinite; } .g-mosso .g-cue i { animation: none; }
-@keyframes g-cenno { 50% { transform: translateY(4px); } }
-.g-orologio { position: absolute; z-index: 2; left: calc(var(--sx) - 14px); top: calc(var(--oriz) - 13px); display: flex; align-items: center; gap: 9px; height: 26px; padding: 0 13px 0 14px; border-radius: 13px; background: var(--bg); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; animation: g-appare .5s .5s both; }
-.g-orologio span { color: var(--muto); font-weight: 500; }
-.g-orologio:not(.g-pieno) { visibility: hidden; }
-/* Chi paga: la terza riga dello slogan */
-.paga .giornata { --grande: clamp(48px, min(8.4vw, calc(var(--a) * .134)), 122px); }
-.paga .g-sotto { top: calc(var(--oriz) + var(--grande) * 1.06); }
-.g-grazie { color: var(--brace); font-size: var(--grande); font-weight: 700; line-height: 1; letter-spacing: -.055em; } .g-grazie + .g-dice { margin-top: 18px !important; }
+/* ── Le ore: dove sei nella giornata, da toccare ── */
+.g-ore { position: relative; z-index: 1; grid-area: 5 / 2 / 6 / 3; display: flex; align-items: flex-end; gap: 10px; min-height: 44px; margin: 14px 0 20px; }
+.g-ore button { padding: 0; border: 0; background: none; color: var(--muto); font: inherit; cursor: pointer; touch-action: manipulation; }
+.g-tacca { position: relative; flex: 0 1 86px; height: 44px; padding: 14px 0 0 !important; font-size: 13px !important; font-weight: 600 !important; font-variant-numeric: tabular-nums; text-align: left; transition: color .2s; }
+.g-tacca::before, .g-tacca i { content: ""; position: absolute; left: 0; right: 0; top: 10px; height: 2px; border-radius: 2px; background: rgba(236,236,236,.2); transition: background .2s; }
+.g-tacca i { background: var(--testo); transform: scaleX(0); transform-origin: 0 50%; }
+.g-tacca:hover { color: var(--testo); } .g-tacca:hover::before { background: rgba(236,236,236,.42); }
+.g-tacca.g-fatta i { transform: none; opacity: .5; } .g-tacca.g-ora { color: var(--testo); } .g-tacca.g-ora i { animation: g-corre var(--dura, 8s) linear both; }
+@keyframes g-corre { from { transform: scaleX(0); } to { transform: none; } }
+.g-pausa { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 0 -1px 2px !important; border-radius: 50%; } .g-pausa:hover { color: var(--testo); }
+.g-pausa svg { width: 17px; height: 17px; fill: currentColor; } .g-pausa svg + svg, .g-fermata .g-pausa svg:first-child { display: none; } .g-fermata .g-pausa svg + svg { display: block; }
 
-/* ── Le frasi ── */
-.g-frase { overflow-wrap: anywhere; font-size: clamp(40px, min(5.6vw, calc(var(--a) * .094)), 84px); font-weight: 700; line-height: 1; letter-spacing: -.055em; text-align: left; text-wrap: balance; }
-.g-frase.g-lunga { hyphens: auto; font-size: clamp(31px, min(4.4vw, calc(var(--a) * .074)), 64px); }
-.g-dida { margin-top: 20px !important; font-size: 21px; font-weight: 650; line-height: 1.3; letter-spacing: -.02em; }
-.g-coda { max-width: 500px; margin-top: 20px !important; color: var(--muto); font-size: 17px; line-height: 1.5; }
-.g-nota { max-width: 460px; margin-top: 18px !important; color: var(--muto); font-size: 13px; line-height: 1.5; }
-.g-chiede { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
-.g-chiede p { max-width: 300px; padding: 13px 17px; border-radius: 20px 20px 6px 20px; background: var(--bolla); font-size: 16px; line-height: 1.42; }
-.g-chiede small { display: flex; align-items: center; gap: 6px; padding-right: 6px; color: var(--muto); font-size: 13px; font-weight: 550; } .g-voce svg { font-size: 14px; }
-.g-atto:not(.g-guida) .g-voce { display: none; }
+/* ── Sopra la linea: il telefono e il lavoro finito ── */
+.g-banco { position: relative; grid-area: 1 / 3 / 2 / 4; margin-top: 62px; container-type: size; clip-path: inset(-80px -400px 0 -400px); }
+.g-tel { position: absolute; left: 6px; bottom: 0; width: 212px; height: 232px; height: min(100cqh - 10px, 300px); padding: 6px 6px 0; border: 1.5px solid #34343a; border-bottom: 0; border-radius: 34px 34px 0 0; background: #101012; box-shadow: 0 -20px 60px rgba(0,0,0,.35); font-size: 12px; line-height: 1.4; transition: transform .6s cubic-bezier(.5,0,.6,1), visibility 0s .6s; animation: g-sale .9s .1s var(--facile) both; }
+.g-tel::before { content: ""; position: absolute; z-index: -1; inset: 6px 6px 0; border-radius: 28px 28px 0 0; background: var(--bg); }
+@keyframes g-sale { from { transform: translateY(104%); } }
+.g-tel-su { position: relative; display: flex; align-items: center; justify-content: space-between; height: 27px; padding: 0 15px; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; } .g-tel-su > i { position: absolute; left: 50%; top: 8px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: #050505; box-shadow: 0 0 0 1.5px #1c1c1c; }
+.g-tel-su .tel-icone .batt { width: 9px; height: 13px; border-radius: 2px; } .g-tel-su .tel-icone .batt i { inset: 3px 1.2px 1.2px; }
+.g-tel-testa { display: flex; align-items: center; justify-content: space-between; padding: 6px 13px 9px; } .g-tel-testa b { font-size: 13px; font-weight: 650; } .g-tel-testa svg.i { width: 16px; height: 16px; color: var(--muto); }
+.g-chat { position: absolute; left: 6px; right: 6px; top: 70px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding: 0 10px; opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
+.g-chat.g-ora { opacity: 1; visibility: visible; transition: opacity .01s .25s, visibility 0s .25s; }
+.g-chat small { display: flex; align-items: center; gap: 5px; padding-right: 4px; color: var(--muto); font-size: 11px; font-weight: 550; } .g-voce svg { font-size: 12px; } .g-chat:not(.g-guida) .g-voce { display: none; }
+.g-bolla { max-width: 88%; padding: 9px 12px; border-radius: 17px 17px 5px 17px; background: var(--bolla); } .g-chat.g-ora .g-bolla { animation: g-arriva .5s .35s var(--facile) both; }
+.g-parte .g-chat.g-ora small { animation: g-appare .3s .3s both; }
+@keyframes g-arriva { from { opacity: 0; transform: translateY(26px) scale(.94); } }
+.g-lavora, .g-esito { align-self: stretch; padding: 6px 4px 0; } .g-lavora { display: flex; align-items: center; gap: 7px; color: var(--muto); font-weight: 500; } .g-lavora i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accento-chiaro); }
+.g-chat .g-lavora { opacity: 0; transition: opacity .25s; } [data-passo="lavora"] .g-ora .g-lavora { opacity: 1; transition: opacity .3s .35s; } [data-passo="lavora"] .g-ora .g-lavora i, [data-passo="lavora"] .g-ora .g-stato i { animation: respiro 1.4s ease-in-out infinite; }
+.g-esito { margin-top: -29px !important; font-weight: 550; opacity: 0; transform: translateY(8px); } [data-passo="pronto"] .g-ora .g-esito { opacity: 1; transform: none; transition: opacity .35s .3s, transform .45s .3s var(--facile); }
 
-/* ── La finestra vera di Jack (gli stessi colori e misure dell'app) ── */
-.g-fin { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--bordo-forte); border-radius: 14px; background: var(--bg); box-shadow: 0 24px 60px -20px rgba(0,0,0,.7); font-size: 13px; line-height: 1.5; }
-.g-barra { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; background: var(--bg-lato); border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 11.5px; }
-.g-barra i { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; } .g-barra b { margin: 0 auto; padding-right: 42px; font-weight: 600; }
-.g-corpo { flex: 1; display: grid; grid-template-columns: 1fr 44%; min-height: 0; }
-.g-conv { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 16px 12px; }
-.g-testa { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; } .g-testa b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.g-testa small, .g-scrivi small { margin-inline-start: auto; padding: 1px 8px; border: 1px solid var(--bordo); border-radius: 999px; color: var(--muto); font-size: 11px; font-weight: 550; }
-.g-tel { display: none; }
+.g-foglio { position: absolute; bottom: 0; right: 6px; width: 28.4em; padding: 0; border: 0; border-radius: 10px 10px 0 0; background: #fff; color: #1d1d1f; font: inherit; font-size: 11px; font-size: clamp(6px, min((100cqh - 12px) / var(--alto, 22.6), (100cqw - 262px) / 28.4), 12px); text-align: left; cursor: pointer; }
+.g-foglio > * { pointer-events: none; } .g-foglio .g-doc, .g-foglio .g-web { font-size: 1em; } .g-foglio .g-web { overflow: hidden; border-radius: 10px 10px 0 0; }
+.g-banco > .g-foglio { visibility: hidden; transform: translateY(104%); transition: transform .4s cubic-bezier(.5,0,.8,.4), visibility 0s .4s; }
+[data-passo="pronto"] .g-banco > .g-foglio.g-ora { visibility: visible; transform: none; transition: transform .85s .1s var(--facile), visibility 0s; }
+.g-foglio.g-scuro { padding: 1.5em 1.7em .5em; border: 1px solid #3a3a3a; border-bottom: 0; border-radius: 1.7em 1.7em 0 0; background: var(--bg-card); color: var(--testo); }
+.g-foglio .g-avviso { gap: 1em; } .g-foglio .g-avviso img { width: 3.2em; height: 3.2em; border-radius: .8em; } .g-foglio .g-avviso div { font-size: 1.22em; } .g-foglio .g-avviso small { font-size: .86em; }
+.g-foglio .g-prezzi { margin-top: 1em; border-top: 1px solid var(--bordo-forte); } .g-foglio .g-prezzi li { gap: 1em; padding: .55em .1em; font-size: 1.35em; line-height: 1.4; } .g-foglio .g-prezzi b { font-size: 1.4em; line-height: 1.3; }
+.g-avviso { display: flex; align-items: center; gap: 12px; text-align: start; } .g-avviso[hidden] { display: none; } .g-avviso img { flex: none; border-radius: 10px; } .g-avviso div { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.38; } .g-avviso small { float: right; float: inline-end; color: var(--muto); font-size: 12.5px; } .g-avviso p { margin: 0; }
+/* La sera: i tre lavori in fila */
+.g-fila { position: absolute; inset: auto 0 0; height: 0; } .g-fila .g-foglio { left: calc((100% + 18px) / 3 * var(--i)); right: auto; width: 340px; font-size: 12px; visibility: hidden; transform: translateY(104%) scale(var(--k, .56)); transform-origin: 0 100%; transition: transform .4s ease-in, visibility 0s .4s; }
+[data-fase="4"] .g-fila .g-foglio { visibility: visible; transform: scale(var(--k, .56)); transition: transform .8s calc(.25s + var(--i) * .13s) var(--facile), visibility 0s; } [data-fase="4"] .g-fila .g-foglio:hover { transform: scale(calc(var(--k, .56) * 1.05)); transition: transform .25s var(--facile); }
+[data-fase="4"] .g-tel { transform: translateY(104%); visibility: hidden; }
+
+/* ── Sotto la linea: la finestra vera di Jack (gli stessi colori e misure dell'app) ── */
+.g-pc { position: relative; grid-area: 2 / 3 / 5 / 4; max-height: 400px; margin: 30px 0 0; overflow: hidden; border: 1px solid var(--bordo-forte); border-radius: 14px; background: var(--bg); box-shadow: 0 24px 60px -20px rgba(0,0,0,.7); font-size: 13px; line-height: 1.5; transition: opacity .3s, transform .5s var(--facile), visibility 0s; animation: g-entra .7s .2s var(--facile) both; }
+@keyframes g-entra { from { opacity: 0; transform: translateY(22px); } }
+[data-fase="4"] .g-pc { opacity: 0; transform: translateY(14px); visibility: hidden; transition: opacity .3s, transform .4s ease-in, visibility 0s .4s; }
+.g-pc::after { content: ""; position: absolute; left: 50%; top: calc(50% + 15px); width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 12px; background: url(/static/icons/jack-logo.webp) 50% / 100%; opacity: 0; transition: opacity .2s; } [data-passo="chiede"] .g-pc::after { opacity: .5; transition: opacity .5s .25s; } .giornata[data-notte] .g-pc::after { opacity: 0; }
+.g-barra { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; background: var(--bg-lato); border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 11.5px; } .g-barra i { width: 10px; height: 10px; border-radius: 50%; background: #3a3a3a; } .g-barra b { margin: 0 auto; padding-right: 42px; font-weight: 600; }
+.g-corpo { position: absolute; inset: 30px 0 0; display: grid; grid-template-columns: 1fr 44%; opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; } .g-corpo.g-ora { opacity: 1; visibility: visible; transition: opacity .3s .15s, visibility 0s .15s; }
+.g-conv { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 16px 12px; overflow: hidden; }
+.g-testa { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; } .g-testa b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; } .g-testa small, .g-scrivi small { margin-inline-start: auto; padding: 1px 8px; border: 1px solid var(--bordo); border-radius: 999px; color: var(--muto); font-size: 11px; font-weight: 550; }
 .g-rich { display: grid; justify-items: end; gap: 3px; margin-bottom: 8px; } .g-rich p { max-width: 90%; padding: 8px 13px; border-radius: 18px; border-end-end-radius: 5px; background: var(--bolla); } .g-rich small { padding-inline-end: 4px; color: var(--muto); font-size: 11px; }
-.g-stato { display: flex; align-items: center; gap: 8px; color: var(--muto); font-weight: 500; }
-.g-stato i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
-.g-stato .g-ok { color: var(--ok); } .g-stato .g-ora { display: none; }
-.g-conv ul { display: grid; gap: 7px; margin: 9px 0 0; padding: 0; list-style: none; }
-.g-conv li { position: relative; padding-inline-start: 18px; color: var(--muto); }
-.g-conv li::before { content: ""; position: absolute; inset-inline-start: 1px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
+.g-stato { display: flex; align-items: center; gap: 8px; color: var(--muto); font-weight: 500; } .g-stato i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); } .g-stato .g-ok { color: var(--ok); } .g-stato .g-adesso { display: none; }
+[data-passo="lavora"] .g-stato i { background: var(--accento-chiaro); } [data-passo="lavora"] .g-stato .g-adesso { display: inline; } [data-passo="lavora"] .g-stato .g-ok { display: none; }
+.g-conv ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; } .g-conv li { position: relative; padding-inline-start: 18px; color: var(--muto); } .g-conv li::before { content: ""; position: absolute; inset-inline-start: 1px; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
 .g-conv code { padding: 1px 5px; border-radius: 5px; background: var(--bg-card); color: #c4a5ff; font: 12px ui-monospace, Consolas, monospace; }
+.g-dida { font-weight: 550; } .g-conv .g-dida { margin-top: 10px; }
 .g-scrivi { display: flex; align-items: center; margin-top: auto; padding: 8px 9px; padding-inline-start: 13px; border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: #8f8f8b; } .g-scrivi small { border: 0; background: var(--bg-sopra); }
-.g-ante { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-lato); border-inline-start: 1px solid var(--bordo); }
-.g-schede { flex: none; display: flex; gap: 4px; padding: 7px 10px; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 11.5px; font-weight: 600; } .g-schede span { padding: 3px 10px; border-radius: 7px; } .g-schede span:first-child { background: var(--bg-sopra); color: var(--testo); }
-.g-carta { flex: 1; margin: 10px; overflow: hidden; border-radius: 8px; background: #fff; color: #1d1d1f; }
+.g-ante { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-lato); border-inline-start: 1px solid var(--bordo); transition: transform .5s var(--facile); } .g-schede { flex: none; display: flex; gap: 4px; padding: 7px 10px; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 11.5px; font-weight: 600; } .g-schede span { padding: 3px 10px; border-radius: 7px; } .g-schede span:first-child { background: var(--bg-sopra); color: var(--testo); }
+.g-carta { flex: 1; margin: 10px; overflow: hidden; container-type: size; border-radius: 8px; background: #fff; color: #1d1d1f; } .g-carta .g-doc, .g-carta .g-web { font-size: 9px; font-size: clamp(6.5px, min(100cqh / 22.4, 100cqw / 25), 12px); }
+@media (min-width: 901px) { .g-corpo:not(.g-ora) { content-visibility: hidden; } }
+/* I passi arrivano uno alla volta coi soli stili: lo script dice soltanto «chiede», «lavora», «pronto» */
+.g-conv li:nth-child(1), .g-prezzi li:nth-child(1) { --n: 0; } .g-conv li:nth-child(2), .g-prezzi li:nth-child(2) { --n: 1; } .g-conv li:nth-child(3), .g-prezzi li:nth-child(3) { --n: 2; } .g-conv li:nth-child(4) { --n: 3; }
+[data-passo="chiede"] .g-corpo :is(.g-testa, .g-rich, .g-stato, li, .g-dida, .g-scrivi), [data-passo="chiede"] .g-carta > * > :is(h5, h6, header, ul, .g-ds, .g-r, .g-tot, .g-dom, .g-grande, .g-orari, .g-chiama) { opacity: 0; } [data-passo="chiede"] .g-ante { transform: translateX(102%); transition: none; }
+[data-passo="lavora"] .g-corpo .g-dida { opacity: 0; } [data-passo="lavora"] .g-ora :is(.g-testa, .g-rich, .g-stato, .g-scrivi) { animation: g-passo .4s .3s var(--facile) both; }
+[data-passo="lavora"] .g-ora .g-conv li { animation: g-passo .45s calc(.5s + var(--n) * .66s) var(--facile) both, g-passato .3s calc(1.15s + var(--n) * .66s) both; }
+@keyframes g-passo { from { opacity: 0; transform: translateY(9px); } } @keyframes g-passato { from { color: var(--testo); } }
+[data-passo="lavora"] .g-ora .g-carta > * > :is(h5, h6, header, ul, .g-ds, .g-r, .g-tot, .g-dom, .g-grande, .g-orari, .g-chiama) { animation: g-pezzo .4s calc(.5s + var(--p, 0) * .3s) var(--facile) both; } @keyframes g-pezzo { from { opacity: 0; transform: translateY(6px); } }
+.g-carta > * > :nth-child(2) { --p: 1; } .g-carta > * > :nth-child(3) { --p: 2; } .g-carta > * > :nth-child(4) { --p: 3; } .g-carta > * > :nth-child(5) { --p: 4; } .g-carta > * > :nth-child(6) { --p: 5; } .g-carta > * > :nth-child(7) { --p: 6; } .g-carta > * > :nth-child(n+8) { --p: 7; }
+[data-passo="pronto"] .g-ora .g-dida { animation: g-passo .4s .2s var(--facile) both; }
+/* La notte il computer riposa: tre controlli, uno ogni tre ore */
+.giornata[data-notte] .g-pc { border-color: transparent; background: none; box-shadow: none; } .giornata[data-notte] .g-barra { visibility: hidden; }
+.g-corpo.g-notte { inset: 14px 0 auto; display: block; } .g-notte .g-dida { display: none; }
+.g-prezzi { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; } .g-prezzi li { display: flex; align-items: baseline; justify-content: space-between; gap: 40px; padding: 11px 0; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 17px; } .g-prezzi b { font-size: 24px; font-weight: 600; letter-spacing: -.02em; } .g-prezzi li:last-child { border: 0; color: var(--testo); }
+.g-corpo .g-prezzi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; } .g-corpo .g-prezzi li { display: grid; gap: 2px; padding: 14px 0 0; border: 0; border-top: 1px solid var(--bordo-forte); font-size: 16px; } .g-corpo .g-prezzi b { font-size: clamp(38px, 3.6vw, 54px); font-weight: 700; line-height: 1.15; letter-spacing: -.045em; }
+[data-passo="lavora"] .g-ora .g-prezzi li { animation: g-passo .5s calc(.3s + var(--n) * 1.02s) var(--facile) both; }
+.g-coda, .g-nota { position: relative; } .g-coda { grid-area: 3 / 3 / 4 / 4; align-self: end; padding-bottom: 12px; color: var(--muto); font-size: 17px; opacity: 0; visibility: hidden; } [data-fase="4"] .g-coda { opacity: 1; visibility: visible; transition: opacity .5s .8s, visibility 0s .8s; }
+/* La sera, sotto ogni foglio: l'ora, cosa facevi tu, cosa faceva Jack */
+.g-fatti { position: relative; grid-area: 2 / 3 / 5 / 4; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-self: start; margin: 0; padding: 24px 0 0; list-style: none; opacity: 0; visibility: hidden; }
+.g-fatti time { margin-inline-end: 7px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; } .g-fatti span { color: var(--muto); font-size: 14px; font-weight: 500; } .g-fatti b { display: block; margin-top: 5px; font-size: clamp(17px, 1.45vw, 21px); font-weight: 650; line-height: 1.2; letter-spacing: var(--stretto, -.025em); text-wrap: balance; }
+[data-fase="4"] .g-fatti { opacity: 1; visibility: visible; } [data-fase="4"] .g-fatti li { animation: g-passo .55s calc(.55s + var(--n, 0) * .13s) var(--facile) both; } .g-fatti li:nth-child(2) { --n: 1; } .g-fatti li:nth-child(3) { --n: 2; }
+.g-nota { grid-area: 5 / 3 / 6 / 4; align-self: end; padding: 14px 0 24px; color: var(--fioco); font-size: 12.5px; line-height: 1.45; text-wrap: pretty; }
+/* Fuori vista, in un'altra scheda o in pausa non si muove niente */
+/* Qui si nominano i pezzi che si muovono, mai «tutto»: sennò a ogni cambio il browser ricontrolla la scena intera */
+.g-ferma :is(.g-bolla, .g-testa, .g-rich, .g-stato, .g-scrivi, .g-dida), .g-ferma .g-chat small, .g-ferma .g-lavora i, .g-ferma .g-stato i, .g-ferma .g-linea i, .g-ferma .g-tacca i, .g-ferma .g-conv li, .g-ferma .g-prezzi li, .g-ferma .g-fatti li,
+.g-ferma .g-linea::after, .g-ferma .g-carta > * > :is(h5, h6, header, ul, .g-ds, .g-r, .g-tot, .g-dom, .g-grande, .g-orari, .g-chiama) { animation-play-state: paused !important; }
 
 /* ── I documenti finiti ── */
 .g-doc { padding: 1.5em 1.6em 1.7em; font-size: 10.5px; line-height: 1.45; text-align: start; }
@@ -111,70 +161,6 @@ html:not(.paga) .solo-paga, .paga .non-paga { display: none !important; }
 .g-grande { display: grid; place-content: center; gap: .35em; height: 8.6em; background: radial-gradient(circle at 50% 60%, #ffb054, #c2461c 60%, #3a1d10); color: #fff; text-align: center; text-shadow: 0 2px 10px rgba(0,0,0,.4); } .g-grande p { font: 700 1.65em/1.1 Georgia, serif; } .g-grande small { font-size: .95em; }
 .g-web .g-r { margin: 0 1.2em; border-bottom: 1px dashed #e6ded5; } .g-orari { margin: .8em 1.2em 0; padding: .6em .8em; border-radius: .6em; background: #f7f1ea; color: #6b5440; }
 .g-chiama { display: block; width: max-content; margin: .9em auto 0; padding: .55em 1.4em; border-radius: 999px; background: #b8400f; color: #fff; font-weight: 700; }
-/* La notte: tre controlli e la notifica dell'app */
-.g-prezzi p { display: flex; align-items: baseline; justify-content: space-between; gap: 40px; padding: 11px 0; border-bottom: 1px solid var(--bordo); color: var(--muto); font-size: 17px; font-variant-numeric: tabular-nums; } .g-prezzi b { font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
-.g-prezzi p:last-child { border: 0; color: var(--testo); }
-.g-avviso { display: flex; align-items: center; gap: 12px; text-align: start; } .g-avviso img { flex: none; border-radius: 10px; } .g-avviso div { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.38; } .g-avviso small { float: right; float: inline-end; color: var(--muto); font-size: 12.5px; }
-
-/* ── Versione ferma: tre momenti uno sotto l'altro ── */
-html:not(.viva) .g-atto:not([hidden]) { display: grid; grid-template-columns: 1fr minmax(0, 560px); grid-template-areas: "su chiede" "giu fin"; max-width: 1160px; margin: 0 auto; padding: 96px 40px 0; }
-html:not(.viva) .g-atto .g-su { grid-area: su; align-self: end; padding: 0 30px 20px 0; } html:not(.viva) .g-atto .g-chiede { grid-area: chiede; align-self: end; padding-bottom: 24px; }
-html:not(.viva) .g-atto .g-giu { grid-area: giu; padding: 24px 30px 0 0; border-top: 1px solid var(--riga); } html:not(.viva) .g-fin, html:not(.viva) .g-notte { grid-area: fin; margin-top: 26px; } html:not(.viva) .g-fin { position: relative; }
-html:not(.viva) .g-fin::before { content: ""; position: absolute; }
-html:not(.viva) .g-atto .g-chiede, html:not(.viva) .g-notte { margin-left: 0; } html:not(.viva) .g-notte .g-avviso { margin-top: 18px; padding: 15px; border-radius: 20px; background: var(--bg-card); }
-html:not(.viva) .g-atto { position: relative; } html:not(.viva) .g-atto::after { content: ""; grid-area: chiede; align-self: end; height: 1px; background: var(--riga); }
-html:not(.viva) .g-sera .g-su, html:not(.viva) .g-sera .g-frase, html:not(.viva) .g-sera .g-coda, html:not(.viva) .g-fogli, html:not(.viva) .g-anello, html:not(.viva) .g-anello-nome { display: none; }
-html:not(.viva) .g-fine { max-width: 1160px; margin: 0 auto; padding: 40px 40px 0; } html:not(.viva) .g-storia { padding-top: 96px; } html:not(.viva) .g-storia .g-su { padding-bottom: 20px; border-bottom: 1px solid var(--riga); margin-bottom: 24px; }
-html:not(.viva) .g-colonne { margin-top: 36px; } html:not(.viva) .g-colonne button::before { content: ""; width: 9px; height: calc(var(--n) * 11px); background: radial-gradient(circle, #ececec 3.2px, transparent 3.9px) 50% 100% / 9px 11px repeat-y; }
-
-/* Senza script i puntini non ci sono: resta la frase, col link alle novità */
-html:not(.js) .g-storia .g-coda, html:not(.js) .g-giorno, html:not(.js) .g-colonne { display: none; }
-
-/* ── La scena viva ── */
-.viva .g-atto, .viva .g-fine { position: absolute; inset: 0; contain: strict; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .24s linear .05s, visibility 0s .3s; }
-/* Fra un momento e l'altro «Tu» e «Jack» restano fermi e cambia solo il resto della frase */
-.viva .g-ora-si { opacity: 1; visibility: visible; transition: opacity .22s linear, visibility 0s; } .viva .g-fine.g-ora-si > * { pointer-events: auto; }
-.viva .g-su, .viva .g-atto .g-giu, .viva .g-fine .g-giu { position: absolute; left: var(--sx); width: min(540px, calc(var(--w) * .5 - 100px)); }
-.viva .g-su { bottom: calc(100% - var(--oriz) + 22px); transition: opacity .5s; } .viva .g-giu { top: calc(var(--oriz) + 26px); }
-.viva [data-passo="lavora"] .g-atto .g-su { opacity: .38; }
-.viva .g-chiede { position: absolute; left: calc(var(--dx) - 170px); bottom: calc(100% - var(--oriz) + 30px); width: 340px; transform: translateY(16px); opacity: 0; transition: transform .5s cubic-bezier(.5,0,.8,.4), opacity .3s .16s; }
-.viva .g-ora-si .g-chiede { transform: none; opacity: 1; transition: transform .5s .1s var(--facile), opacity .38s .1s; }
-.viva [data-passo="lavora"] .g-ora-si .g-chiede, .viva [data-passo="pronto"] .g-ora-si .g-chiede { transform: translateY(150px) scale(.5); opacity: 0; transition: transform .5s cubic-bezier(.5,0,.8,.4), opacity .3s .16s; }
-.viva .g-dida { opacity: 0; transform: translateY(-10px); }
-.viva [data-passo="pronto"] .g-ora-si .g-dida { opacity: 1; transform: none; transition: opacity .45s .45s, transform .6s .45s var(--facile); }
-.viva .g-fin, .viva .g-notte { position: absolute; left: calc(var(--dx) - var(--fin-l) / 2); top: calc(var(--oriz) + 26px); width: var(--fin-l); }
-.viva .g-fin { height: var(--fin-a); opacity: 0; transform: translateY(18px); transition: opacity .35s, transform .5s var(--facile); }
-.viva [data-passo="lavora"] .g-ora-si .g-fin { opacity: 1; transform: none; transition-delay: .15s; } .viva [data-passo="pronto"] .g-ora-si .g-fin { opacity: 1; transform: none; }
-.viva .g-fin::after { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: 0; transition: opacity .5s; } .viva [data-passo="pronto"] .g-ora-si .g-fin::after { opacity: .5; }
-.viva .g-conv > ul > li { opacity: 0; transform: translateY(8px); transition: opacity .3s, transform .45s var(--facile), color .3s; } .viva .g-conv > ul > li.g-si { opacity: 1; transform: none; } .viva .g-conv > ul > li.g-adesso { color: var(--testo); }
-.viva .g-carta > * > * { opacity: 0; transform: translateY(5px); transition: opacity .3s, transform .35s var(--facile); } .viva .g-carta > * > .g-si { opacity: 1; transform: none; }
-.viva [data-passo="lavora"] .g-stato i { background: var(--accento-chiaro); animation: respiro 1.4s ease-in-out infinite; } .viva [data-passo="lavora"] .g-ora { display: inline; } .viva [data-passo="lavora"] .g-ok { display: none; }
-.viva .g-notte { left: var(--prezzi-x, calc(var(--dx) + 40px)); top: calc(var(--oriz) + 60px); width: 230px; } .viva .g-atto .g-avviso { display: none; }
-.viva .g-atto .g-prezzi p { opacity: 0; transform: translateY(8px); transition: opacity .3s, transform .45s var(--facile); } .viva .g-atto .g-prezzi p.g-si { opacity: 1; transform: none; }
-
-/* I lavori finiti salgono dalla linea: il contenitore finisce sulla linea e taglia quello che sta sotto */
-.g-fogli { position: absolute; inset: 0 0 calc(100% - var(--oriz)); overflow: hidden; pointer-events: none; }
-.g-foglio { position: absolute; left: calc(var(--dx) - 170px); bottom: 0; width: 340px; padding: 0; border: 0; border-radius: 10px 10px 0 0; background: #fff; color: #1d1d1f; font: inherit; text-align: left; cursor: pointer; transform: translateY(104%); transform-origin: 50% 100%; transition: transform .75s var(--facile), opacity .4s; visibility: hidden; }
-.g-foglio > * { pointer-events: none; } .g-foglio .g-doc, .g-foglio .g-web { font-size: 12px; } .g-foglio .g-web { overflow: hidden; border-radius: 10px 10px 0 0; }
-.g-foglio.g-in, .g-foglio.g-via-su, .g-foglio.g-fila { visibility: visible; }
-.g-foglio.g-in { transform: scale(var(--fs, 1)); }
-.g-foglio.g-via-su { transform: translateX(calc(var(--w) * .5 - 380px + var(--i) * 74px - 74px)) scale(.17); }
-.g-foglio { --in-fila: translateX(calc((var(--i) - 1) * var(--f-passo, 214px) + var(--f-dx, 16px))); }
-.g-foglio.g-fila { transform: var(--in-fila) scale(var(--f-scala, .57)); pointer-events: auto; } .g-foglio.g-fila:hover { transform: var(--in-fila) scale(calc(var(--f-scala, .57) * 1.06)); }
-.g-foglio.g-giu-tutti { transform: var(--in-fila) translateY(104%) scale(var(--f-scala, .57)); }
-.g-foglio.g-scuro { padding: 16px 18px 10px; border: 1px solid #3a3a3a; border-bottom: 0; border-radius: 22px 22px 0 0; background: var(--bg-card); color: var(--testo); } .g-foglio.g-scuro.g-in { transform: translateY(var(--sotto, 0px)); }
-.g-foglio .g-prezzi { margin-top: 12px; border-top: 1px solid var(--bordo-forte); } .g-foglio .g-prezzi p { padding: 9px 2px; }
-
-/* ── La storia vera ── */
-.g-giorno { margin-top: 18px; min-height: 104px; font-size: 15px; } .g-giorno b { font-weight: 650; } .g-giorno ul { display: grid; gap: 3px; margin: 6px 0 0; padding: 0; color: var(--muto); list-style: none; }
-.g-fili { margin-top: 12px !important; font-size: 15px; font-weight: 600; } .g-fili a { text-underline-offset: 4px; }
-.g-storia .g-nota { margin-top: 14px !important; font-size: 14px; }
-.g-colonne { display: flex; } .g-colonne button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; width: var(--c-l, 44px); padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muto); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
-.g-colonne span { height: 34px; line-height: 38px; opacity: .75; transition: opacity .2s; } .g-colonne button:hover span, .g-colonne button[aria-pressed="true"] span { opacity: 1; color: var(--testo); font-weight: 600; }
-.viva .g-colonne { position: absolute; left: var(--c-x, 60%); bottom: calc(100% - var(--oriz) - 34px); } .viva .g-colonne button { height: calc(var(--c-h, 160px) + 34px); }
-.g-anello { position: absolute; left: calc(var(--c-x) + var(--c-l) * var(--c-n) + 14px); top: calc(var(--oriz) - 16px); width: 32px; height: 32px; border: 1.5px solid rgba(236,236,236,.75); border-radius: 50%; opacity: 0; transform: scale(.5); transition: transform .7s .8s var(--facile), opacity .3s .8s; }
-.g-ora-si .g-anello { opacity: 1; transform: none; }
-.g-anello-nome { position: absolute; left: calc(var(--c-x) + var(--c-l) * var(--c-n) + 30px); top: calc(var(--oriz) + 42px); font-size: 14px; font-weight: 600; white-space: nowrap; transform: translateX(-50%); }
 
 /* ── Il lavoro aperto ── */
 .g-dialogo { width: min(560px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 40px); padding: 0; overflow: auto; border: 0; border-radius: 14px; background: #fff; color: #1d1d1f; box-shadow: 0 40px 100px rgba(0,0,0,.6); }
@@ -183,9 +169,24 @@ html:not(.js) .g-storia .g-coda, html:not(.js) .g-giorno, html:not(.js) .g-colon
 .g-dialogo.g-scuro { background: var(--bg-card); color: var(--testo); } .g-dialogo.g-scuro > div { padding: 60px 26px 22px; } .g-dialogo .g-avviso div { font-size: 17px; } .g-dialogo .g-prezzi { margin-top: 18px; border-top: 1px solid var(--bordo-forte); }
 .g-chiudi { position: absolute; z-index: 2; top: 10px; inset-inline-end: 10px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #f0f0ee; color: #1d1d1f; font: 400 22px/1 system-ui, sans-serif; cursor: pointer; } .g-scuro .g-chiudi { background: var(--bg-sopra); color: var(--testo); }
 
-/* ══ B. Finisci tu la frase ══ */
-.g-tocca { max-width: 1240px; margin: 0 auto; padding: 128px 40px 0; scroll-margin-top: -40px; }
-.g-tocca h2, .g-riga { font-size: clamp(44px, 5.4vw, 78px); font-weight: 700; line-height: 1.08; letter-spacing: -.055em; }
+/* ══ B. Sei coppie: ognuna e' un piccolo orizzonte, con quello che fa Jack appoggiato sulla linea ══ */
+.g-altro { max-width: 1360px; margin: 0 auto; padding: 118px 40px 0; }
+.g-altro h2, .g-cresce h2 { margin: 0; font-size: calc(clamp(32px, 4.2vw, 54px) * var(--g, 1)); font-weight: 700; line-height: var(--aria, 1.05); letter-spacing: var(--stretto, -.05em); }
+.g-coppie { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 52px 40px; margin-top: 46px; }
+.g-coppia { position: relative; display: grid; grid-template-rows: auto auto 1fr; text-decoration: none; }
+.g-coppia b { display: block; font-size: calc(clamp(27px, 2.5vw, 34px) * var(--g, 1)); font-weight: 700; line-height: var(--aria, 1.08); letter-spacing: var(--stretto, -.045em); text-wrap: balance; overflow-wrap: anywhere; }
+.g-c-su, .g-c-giu { position: relative; overflow: hidden; } .g-c-su { display: flex; align-items: flex-end; padding: .1em 58px 15px 0; } .g-c-giu { padding: 14px 0 .18em; }
+.g-c-giu::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--riga); transform-origin: 0 50%; }
+.g-c-ic { position: absolute; right: 0; grid-row: 2; display: grid; place-items: center; width: 42px; height: 42px; margin-top: -21px; border: 1px solid rgba(236,236,236,.5); border-radius: 50%; background: var(--bg); font-size: 18px; transition: background .2s, color .2s; } .g-coppia:hover .g-c-ic { background: var(--testo); color: #111; }
+.g-coppia small { max-width: 330px; padding-top: 5px; color: var(--muto); font-size: 16px; line-height: 1.5; text-wrap: pretty; }
+/* Quando ci arrivi le mezze frasi escono dalla linea, una volta sola */
+.js .g-altro .g-coppia b { transition: transform .7s calc(var(--r, 0) * .08s) var(--facile); } .js .g-altro .g-c-giu::before { transition: transform .7s calc(var(--r, 0) * .08s) var(--facile); } .js .g-altro .g-c-ic { transition: transform .5s calc(.25s + var(--r, 0) * .08s) var(--facile), background .2s, color .2s; }
+.js .g-altro:not(.vista-ok) .g-c-su b { transform: translateY(calc(100% + 18px)); } .js .g-altro:not(.vista-ok) .g-c-giu b { transform: translateY(calc(-100% - 18px)); } .js .g-altro:not(.vista-ok) .g-c-giu::before { transform: scaleX(0); } .js .g-altro:not(.vista-ok) .g-c-ic { transform: scale(0); }
+.g-coppia:nth-child(2) { --r: 1; } .g-coppia:nth-child(3) { --r: 2; } .g-coppia:nth-child(4) { --r: 1; } .g-coppia:nth-child(5) { --r: 2; } .g-coppia:nth-child(6) { --r: 3; }
+
+/* ══ C. Finisci tu la frase ══ */
+.g-tocca { max-width: 1360px; margin: 0 auto; padding: 128px 40px 0; scroll-margin-top: -40px; }
+.g-tocca h2, .g-riga { font-size: calc(clamp(44px, 5.4vw, 78px) * var(--g, 1)); font-weight: 700; line-height: var(--aria, 1.08); letter-spacing: var(--stretto, -.055em); }
 .g-tocca h2 { margin: 0; padding-bottom: .1em; border-bottom: 1px solid var(--riga); }
 .g-riga { display: flex; align-items: baseline; gap: .24em; padding-top: .12em; }
 .g-riga input { flex: 1; min-width: 0; height: 1.3em; padding: 0; line-height: 1.3; border: 0; border-bottom: 1px solid var(--bordo-forte); border-radius: 0; outline: 0; background: none; color: var(--testo); font: inherit; letter-spacing: inherit; transition: border-color .2s, box-shadow .2s; }
@@ -195,8 +196,8 @@ html:not(.js) .g-storia .g-coda, html:not(.js) .g-giorno, html:not(.js) .g-colon
 .g-idee button { min-height: 44px; padding: 8px 18px; line-height: 1.3; border: 1px solid var(--bordo-forte); border-radius: 999px; background: none; color: var(--testo); font: inherit; font-size: 15px; cursor: pointer; transition: background .15s, border-color .15s, transform .1s; } .g-idee button:hover { background: var(--bg-tenue); border-color: #555; } .g-idee button:active { transform: scale(.97); }
 .g-idee a { margin-inline-start: 8px; padding: 10px 0; font-size: 15px; font-weight: 600; text-underline-offset: 4px; }
 
-/* ══ C. I piani in una riga ══ */
-.g-piani { max-width: 1240px; margin: 0 auto; padding: 140px 40px 0; text-align: center; }
+/* ══ D. I piani in una riga ══ */
+.g-piani { max-width: 1360px; margin: 0 auto; padding: 140px 40px 0; text-align: center; }
 .g-piani h2 { margin: 0; font-size: clamp(32px, 4.6vw, 56px); font-weight: 700; line-height: 1.05; letter-spacing: -.045em; } .g-intro { margin: 16px auto 0; color: var(--muto); font-size: 18px; } .g-tuo { margin: 24px 0 0; }
 .g-listino { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 44px; border-top: 1px solid var(--bordo-forte); border-bottom: 1px solid var(--bordo-forte); text-align: start; }
 .g-listino a { display: grid; gap: 4px; padding: 24px 24px 26px; border-inline-start: 1px solid var(--bordo); text-decoration: none; transition: background .2s; } .g-listino a:first-child { border-inline-start: 0; } .g-listino a:hover { background: var(--bg-tenue); }
@@ -204,65 +205,78 @@ html:not(.js) .g-storia .g-coda, html:not(.js) .g-giorno, html:not(.js) .g-colon
 .g-promessa { display: flex; align-items: center; justify-content: center; gap: 11px; margin: 30px 0 0; font-size: 16px; font-weight: 550; } .g-promessa i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--brace); }
 .g-team { margin: 10px 0 0; color: var(--muto); font-size: 16px; } .g-team a { color: var(--testo); text-underline-offset: 4px; }
 
+/* ══ E. La storia vera: puntini disegnati coi soli stili ══ */
+.g-cresce { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 0 60px; align-items: start; max-width: 1360px; margin: 0 auto; padding: 140px 40px 0; }
+.g-cresce-testo p { margin-top: 18px; max-width: 440px; color: var(--muto); font-size: 18px; } .g-cresce .g-fili { font-size: 16px; font-weight: 600; } .g-fili a { color: var(--testo); text-underline-offset: 4px; }
+.g-storia { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.g-colonne { display: flex; border-bottom: 1px solid var(--riga); } .g-colonne button { position: relative; flex: 1; display: flex; align-items: flex-end; justify-content: center; min-width: 0; height: calc(var(--alta, 14) * 11px + 26px); padding: 0; border: 0; background: none; color: var(--muto); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; } .g-colonne button:disabled { cursor: default; }
+.g-colonne button::before { content: ""; width: 9px; height: calc(var(--n) * 11px); margin-bottom: 9px; background: radial-gradient(circle, currentColor 3.2px, transparent 3.9px) 50% 100% / 9px 11px repeat-y; opacity: .5; transition: opacity .2s; } .g-colonne button.g-mia::before { opacity: .85; } .g-colonne button.g-pagata::before { color: var(--brace); opacity: 1; }
+.g-colonne span { position: absolute; left: 0; right: 0; top: 100%; padding-top: 9px; text-align: center; } .g-colonne button:hover::before, .g-colonne button[aria-pressed="true"]::before { opacity: 1; } .g-colonne button:hover, .g-colonne button[aria-pressed="true"] { color: var(--testo); } .g-colonne button[aria-pressed="true"] span { font-weight: 650; }
+.g-anello { position: relative; align-self: end; width: 74px; height: 1px; color: var(--testo); background: var(--riga); font-size: 13px; font-weight: 600; } .g-anello i { position: absolute; left: 50%; top: -15px; width: 30px; height: 30px; margin-left: -15px; border: 1.5px solid rgba(236,236,236,.75); border-radius: 50%; background: radial-gradient(circle, #ececec 9px, var(--bg) 10px); } .g-anello span { position: absolute; left: 50%; top: 22px; width: max-content; max-width: 130px; text-align: center; line-height: 1.25; transform: translateX(-50%); }
+.g-giorno { grid-column: 1 / -1; min-height: 92px; margin-top: 62px; font-size: 15px; } .g-giorno b { font-weight: 650; } .g-giorno ul { display: grid; gap: 3px; margin: 6px 0 0; padding: 0; color: var(--muto); list-style: none; }
+.g-manca { grid-column: 1 / -1; margin-top: 34px !important; color: var(--muto); font-size: 15px; } html:not(.js) .g-storia { display: none; }
+
 /* ══ Lingue: in arabo, ebraico, persiano e urdu l'orizzonte resta com'e' (il tempo va sempre avanti), ma le parole, la finestra di Jack e i documenti vanno da destra a sinistra; giapponese e coreano vanno a capo tra una parola e l'altra ══ */
-html[dir="rtl"] .giornata :is(p, li, b, i, a, small, span) { direction: rtl; unicode-bidi: isolate; }
-html[dir="rtl"] .giornata :is(.g-frase, .g-dida, .g-coda, .g-nota, .g-giorno, .g-fili) { text-align: left; }
-html[dir="rtl"] :is(.g-corpo, .g-doc, .g-web, .g-avviso, .g-prezzi, .g-dialogo) { direction: rtl; }
-:is(.g-frase, .g-dice, .g-tocca h2):lang(ja) { word-break: auto-phrase; } :is(.giornata, .g-tocca, .g-piani):lang(ko) { word-break: keep-all; }
+html[dir="rtl"] .giornata :is(p, li, b, a, small, span) { direction: rtl; unicode-bidi: isolate; }
+html[dir="rtl"] .giornata :is(.g-detto b, .g-dice, .g-coda, .g-nota) { text-align: left; }
+html[dir="rtl"] :is(.g-corpo, .g-doc, .g-web, .g-avviso, .g-prezzi, .g-dialogo, .g-chat .g-esito, .g-chat .g-lavora) { direction: rtl; }
+html[dir="rtl"] .g-c-su { padding: .1em 0 15px 58px; } html[dir="rtl"] .g-c-ic { right: auto; left: 0; } html[dir="rtl"] .g-c-giu::before { transform-origin: 100% 50%; } html[dir="rtl"] .g-storia { direction: ltr; } html[dir="rtl"] .g-giorno { direction: rtl; }
+/* Scritture con segni sopra e sotto le lettere (India, Thailandia): un po' piu' piccole, piu' aria tra le righe, lettere non strette */
+:is(.giornata, .g-altro, .g-tocca, .g-piani, .g-cresce):is(:lang(hi), :lang(mr), :lang(bn), :lang(gu), :lang(pa), :lang(ta), :lang(te), :lang(kn), :lang(ml), :lang(th)) { --g: .82; --aria: 1.2; --stretto: -.01em; }
+:is(.g-detto b, .g-dice, .g-coppia b, .g-tocca h2):lang(ja) { word-break: auto-phrase; } :is(.giornata, .g-altro, .g-tocca, .g-piani, .g-cresce):lang(ko) { word-break: keep-all; }
 
-/* ══ Finestre basse (portatili piccoli) ══ */
-@media (max-height: 830px) and (min-width: 901px) { .g-storia .g-coda, .g-storia .g-giorno { margin-top: 14px !important; } .g-giorno { min-height: 0; } .g-giorno li:nth-child(n+3), .viva .g-storia .g-nota, .viva .g-rich small { display: none; } }
-@media (max-height: 760px) and (min-width: 901px) { .viva .g-rich { display: none; } .g-sotto { top: calc(var(--oriz) + var(--grande) * 1.22); } .g-sotto .azioni { margin-top: 18px; } .g-cue { bottom: 6px; } .g-dida { margin-top: 14px !important; } }
-@media (max-height: 620px) and (min-width: 901px) { .g-scrivi, .viva .g-cue { display: none; } }
+/* ══ Finestre basse: nella finestra di Jack resta quello che conta ══ */
+@media (max-height: 900px) and (min-width: 901px) { .g-scrivi { display: none; } }
+@media (max-height: 820px) and (min-width: 901px) { .g-rich { display: none; } .g-testa { height: 38px; } .g-dice { font-size: 17px; } .g-ore { margin: 8px 0 14px; } .g-nota { padding-bottom: 18px; } .g-pc { margin-top: 26px; } }
+@media (max-height: 690px) and (min-width: 901px) { .g-fisso { padding-top: 6px; } .g-fisso .azioni { margin-top: 14px; } .g-conv .g-dida { display: none; } .g-pc { margin-top: 22px; line-height: 1.3; } .g-barra { height: 26px; } .g-corpo:not(.g-notte) { top: 26px; } .g-testa { height: 32px; } }
+@media (min-width: 1360px) and (min-height: 860px) { .g-tel { width: 238px; height: min(100cqh - 10px, 350px); font-size: 13.5px; } .g-foglio { font-size: clamp(6px, min((100cqh - 12px) / var(--alto, 22.6), (100cqw - 288px) / 28.4), 13.6px); } .g-pc { max-height: 430px; font-size: 14px; } .g-chat { top: 72px; } }
+/* Colonna stretta (tablet di lato, finestre a meta'): il telefono lascia il posto al lavoro finito, e nella finestra resta la conversazione */
+@media (min-width: 901px) and (max-width: 1180px) { .g-tel, .g-ante, .g-linea::after { display: none; } .g-linea i, [data-passo="pronto"] .g-linea i { left: 72%; } .g-corpo { grid-template-columns: 1fr; } .g-foglio { font-size: clamp(6px, min((100cqh - 12px) / var(--alto, 22.6), (100cqw - 12px) / 28.4), 12px); } .g-coppie { gap: 44px 28px; } .g-corpo .g-prezzi b { font-size: 34px; } }
 
-/* Colonna stretta (tablet di lato, finestre a meta'): nella finestra resta la conversazione, il risultato sale comunque dalla linea */
-@media (min-width: 901px) and (max-width: 1180px) { .viva .g-ante { display: none; } .viva .g-corpo { grid-template-columns: 1fr; } }
-
-/* ══ Telefono e tablet ══ */
+/* ══ Telefono e tablet in piedi ══ righe: la tua frase | dove sale il lavoro | la frase di Jack | cosa sta facendo | quello che resta fermo | le ore */
 @media (max-width: 900px) {
-  .testa { background: rgba(27,27,27,.94) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  .giornata { --sx: 20px; --dx: calc(var(--w) * .5); --grande: clamp(50px, 16.6vw, 80px); --fin-l: min(520px, calc(var(--w) - 40px)); }
-  .paga .giornata { --grande: clamp(50px, 16.2vw, 76px); }
-  .viva .giornata { height: calc(var(--a) + 2000px); } .viva .g-via { top: 240px; }
-  .g-brace { left: -450px; width: 900px; height: 200px; }
-  .g-punti { top: calc(var(--oriz) - 200px); height: 440px; }
-  .g-sole { left: -8.5px; top: -8.5px; width: 17px; height: 17px; box-shadow: 0 0 0 5px var(--bg); }
-  .g-slogan span { padding-left: 20px; text-align: left; }
-  .g-orologio { left: 20px; top: auto; bottom: calc(var(--a) - var(--oriz) + var(--grande) * var(--fit, 1) * 1.05 + 12px); padding: 0; background: none; } .viva .g-orologio { bottom: calc(100% - var(--oriz) + var(--grande) * var(--fit, 1) * 1.05 + 12px); }
-  html:not(.viva) .g-orologio { bottom: auto; top: calc(var(--oriz) - var(--grande) * 1.05 - 38px); }
-  .g-sotto { top: calc(var(--oriz) + var(--grande) * 1.36); text-align: left; } .paga .g-sotto { top: calc(var(--oriz) + var(--grande) * 1.1); } .g-dice { max-width: 340px; margin: 0 !important; } .g-sotto .azioni { justify-content: flex-start; margin-top: 20px; }
-  .g-cue { left: 6px; bottom: 16px; transform: none; }
-  .g-frase { font-size: clamp(38px, 11.4vw, 52px); } .g-frase.g-lunga { font-size: clamp(30px, 8.8vw, 40px); }
-  .viva .g-su, .viva .g-atto .g-giu, .viva .g-fine .g-giu { width: calc(var(--w) - 40px); }
-  .viva .g-su { bottom: auto; top: calc(104px + env(safe-area-inset-top)); } .viva .g-giu { top: calc(var(--oriz) + 24px); }
-  .viva .g-chiede { left: 20px; width: calc(var(--w) - 40px); }
-  /* Sul telefono, al posto della finestra, la conversazione vera: chi lavora e a che punto è */
-  .viva .g-fin { left: 20px; top: var(--fin-y, 60%); height: auto; max-height: 230px; border-color: var(--bordo); border-radius: 16px; background: var(--bg-card); box-shadow: none; font-size: 15px; }
-  .g-barra, .g-testa, .g-scrivi, .g-rich { display: none; } .g-corpo { grid-template-columns: 1fr; } .g-conv { padding: 13px 16px 15px; } .g-conv ul { gap: 8px; } .viva .g-ante, .g-stato { display: none; }
-  .g-tel { display: flex; align-items: center; gap: 9px; color: var(--muto); font-size: 13.5px; font-weight: 550; } .g-tel i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
-  .g-conv code { background: var(--bg-sopra); font-size: 13px; }
-  .viva .g-dida { position: absolute; left: 0; top: calc(var(--a) - var(--oriz) - 24px - 30px - 1.3em); margin: 0 !important; font-size: 20px; }
-  .viva .g-notte { left: 20px; top: var(--fin-y, 60%); width: 190px; } .g-prezzi p { padding: 8px 0; font-size: 15px; } .g-prezzi b { font-size: 20px; }
-  .g-foglio { left: calc(var(--dx) - 135px); width: 270px; } .g-foglio .g-doc, .g-foglio .g-web { font-size: 10px; } .g-foglio .g-orari { display: none; } .g-foglio.g-via-su { transform: translateY(104%); }
-  .g-foglio.g-scuro { padding: 13px 14px 6px; } .g-foglio .g-avviso img { width: 32px; height: 32px; } .g-foglio .g-avviso div { font-size: 13.5px; }
-  .g-coda { margin-top: 14px !important; font-size: 16px; } .g-storia .g-coda { margin-top: 12px !important; }
-  .viva .g-storia .g-giu { top: calc(var(--oriz) + 62px); } .g-giorno { min-height: 0; margin-top: 12px; } .g-giorno li:nth-child(n+3) { display: none; } .g-fili { margin-top: 10px !important; }
-  .g-anello { left: calc(var(--c-x) + var(--c-l) * var(--c-n) - 1px); } .g-anello-nome { left: auto; right: 20px; top: calc(var(--oriz) + 32px); font-size: 13px; transform: none; } .viva .g-colonne span { height: 34px; }
-  html:not(.viva) .g-atto:not([hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "su" "chiede" "giu" "fin"; padding: 84px 20px 0; } html:not(.viva) .g-atto .g-su, html:not(.viva) .g-atto .g-giu { padding-right: 0; } html:not(.viva) .g-ante { border: 0; border-top: 1px solid var(--bordo); } html:not(.viva) .g-schede { display: none; }
-  html:not(.viva) .g-fine { padding: 32px 20px 0; } html:not(.viva) .g-storia { padding-top: 84px; } html:not(.viva) .g-colonne button { width: 10%; }
-  .g-tocca { padding: 92px 20px 0; scroll-margin-top: 0; } .g-tocca h2, .g-riga { font-size: clamp(36px, 11vw, 56px); }
+  .giornata { --a: calc(clamp(540px, 100vh, 900px) + 44px); --f: clamp(23px, min(11.4vw * var(--g, 1), (100vw - 42px) / var(--em, 1)), 60px); grid-template-columns: 20px minmax(0, 1fr) 20px; grid-template-rows: auto minmax(132px, 1fr) auto auto auto auto auto; }
+  @supports (height: 1svh) { .giornata { --a: calc(clamp(540px, 100svh, 900px) + 44px); } }
+  .g-cielo { grid-area: 1 / 1 / 3 / -1; --rx: 44cqw; --ry: min(100cqh - 160px, 44cqw); } .g-terra { grid-area: 3 / 1 / -1 / -1; } .g-linea { grid-area: 3 / 1 / 4 / -1; } .g-linea i, [data-passo="pronto"] .g-linea i { left: 50%; width: 260px; margin-left: -130px; } .g-linea::after, .g-pc::after { display: none; }
+  .g-brace { left: -450px; width: 900px; height: 210px; } .g-sole { left: -9px; top: -9px; width: 18px; height: 18px; box-shadow: 0 0 0 5px var(--bg); }
+  .g-orologio { grid-area: 1 / 2 / 2 / 3; align-self: start; height: 20px; margin: calc(78px + env(safe-area-inset-top)) 0 0 !important; padding: 0; background: none; }
+  .g-lunga b, .g-lunghissima b { font-size: 1em; line-height: inherit; letter-spacing: inherit; }
+  .g-tu { grid-area: 1 / 2 / 2 / 3; align-self: start; padding: calc(102px + env(safe-area-inset-top)) 0 .16em; } .g-jack { grid-area: 3 / 2 / 4 / 3; padding: 20px 0 .18em; }
+  .g-banco { grid-area: 2 / 2 / 3 / 3; margin-top: 8px; clip-path: inset(-300px -20px 0 -20px); }
+  /* Il telefono ce l'hai in mano: resta il messaggio, che cade sotto la linea e diventa lavoro */
+  .g-tel { inset: 0; width: auto; height: auto; padding: 0; border: 0; background: none; box-shadow: none; font-size: 15.5px; animation: none; } .g-tel::before, .g-tel-su, .g-tel-testa, .g-chat .g-lavora, .g-chat .g-esito { display: none; }
+  .g-chat { inset: auto 0 16px; top: auto; padding: 0; } .g-chat small { font-size: 13px; } .g-voce svg { font-size: 14px; } .g-bolla { max-width: 290px; padding: 12px 16px; border-radius: 20px 20px 6px 20px; }
+  [data-passo="lavora"] .g-chat.g-ora, [data-passo="pronto"] .g-chat.g-ora { opacity: 0; visibility: hidden; transform: translateY(120px) scale(.6); transition: transform .55s cubic-bezier(.5,0,.8,.4), opacity .3s .22s, visibility 0s .55s; }
+  [data-fase="0"] .g-chat.g-ora { opacity: 1; visibility: visible; transform: none; }
+  .g-foglio { right: auto; left: calc(50% - 14.2em); font-size: 8px; font-size: clamp(4.5px, min((100cqh - 4px) / var(--alto, 22.6), 100cqw / 28.4), 11px); }
+  .giornata:is(:lang(ta), :lang(ml)) .g-dice { font-size: 14px; line-height: 1.35; } /* parole lunghissime: cosi' il pulsante resta nella schermata */
+  /* Mentre Jack lavora il foglio spunta piano dalla linea; quando e' pronto sale tutto */
+  [data-passo="lavora"] .g-banco > .g-foglio.g-ora:not(.g-scuro) { visibility: visible; transform: translateY(60%); transition: transform 2.5s .75s cubic-bezier(.25,.5,.5,1), visibility 0s; }
+  .g-fila .g-foglio { left: calc((100% + 12px) / 3 * var(--i)); }
+  /* Al posto della finestra, una riga sola: quello che Jack sta facendo adesso */
+  .g-pc { grid-area: 4 / 2 / 5 / 3; max-height: none; min-height: 24px; margin: 4px 0 0; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: 15px; line-height: 24px; animation: none; display: grid; }
+  .g-barra, .g-testa, .g-rich, .g-stato, .g-scrivi, .g-ante { display: none; } .g-corpo, .g-corpo.g-notte { position: static; inset: auto; grid-area: 1 / 1; display: block; } .g-conv { display: grid; padding: 0; overflow: visible; }
+  .g-conv ul, .g-corpo .g-prezzi { display: contents; } .g-corpo.g-notte { display: grid; grid-template-columns: minmax(0, 1fr); } .g-conv li, .g-corpo .g-prezzi li, .g-corpo .g-dida { grid-area: 1 / 1; margin: 0; } .g-notte .g-dida { display: block; }
+  .g-conv li, .g-corpo .g-prezzi li { color: var(--testo); opacity: 0; } .g-conv li::before { top: 8px; width: 8px; height: 8px; background: var(--accento-chiaro); opacity: 1; } .g-conv code { font-size: 13.5px; background: var(--bg-sopra); }
+  .g-corpo .g-prezzi li { display: flex; justify-content: flex-start; align-items: baseline; gap: 12px; padding: 0; border: 0; font-size: 15.5px; } .g-corpo .g-prezzi b { font-size: 17px; line-height: 24px; letter-spacing: -.02em; }
+  [data-passo="lavora"] .g-ora .g-conv li { animation: g-passa 1s calc(.05s + var(--n) * .82s) both; } [data-passo="lavora"] .g-ora .g-prezzi li { animation: g-passa 1.25s calc(.1s + var(--n) * 1.07s) both; } @keyframes g-passa { 0% { opacity: 0; transform: translateY(22px); } 16%, 82% { opacity: 1; transform: none; } 93%, 100% { opacity: 0; transform: translateY(-18px); } }
+  .g-corpo .g-dida { position: relative; padding-inline-start: 18px; opacity: 0; } .g-corpo .g-dida::before { content: ""; position: absolute; inset-inline-start: 1px; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); } [data-passo="pronto"] .g-ora .g-dida { opacity: 1; }
+  .g-coda { grid-area: 4 / 2 / 5 / 3; align-self: start; padding: 4px 0 0; font-size: 15px; line-height: 24px; } .g-fatti { display: none; }
+  .g-fisso { grid-area: 5 / 2 / 6 / 3; padding-top: 14px; } .g-dice { font-size: 16px; line-height: 1.42; } .g-fisso .azioni { margin-top: 16px; } .g-fisso .bottone { width: 100%; min-height: 50px; }
+  .g-ore { grid-area: 6 / 2 / 7 / 3; gap: 8px; margin: 8px 0 0; } .g-tacca { flex: 1; } .g-nota { grid-area: 7 / 2 / 8 / 3; padding: 10px 0 6px; }
+  .g-altro { padding: 84px 20px 0; } .g-coppie { grid-template-columns: 1fr; gap: 40px; margin-top: 34px; } .g-coppia b { font-size: calc(31px * var(--g, 1)); } .g-c-su { padding-bottom: 12px; } .g-c-giu { padding-top: 11px; } .g-coppia small { max-width: none; } .g-coppia:nth-child(n) { --r: 0; }
+  .g-tocca { padding: 92px 20px 0; scroll-margin-top: 0; } .g-tocca h2, .g-riga { font-size: calc(clamp(36px, 11vw, 56px) * var(--g, 1)); }
   .g-riga { display: block; } .g-riga input { display: block; width: 100%; height: 1.9em; margin-top: .1em; font-size: .62em; letter-spacing: -.03em; }
   .g-manda { display: block; margin-top: 22px; } .g-manda p { font-size: 16px; } .g-manda .bottone { width: 100%; margin-top: 20px; }
   .g-idee { gap: 9px; margin-top: 26px; } .g-idee a { flex-basis: 100%; margin: 4px 0 0; }
   .g-piani { padding: 104px 20px 0; text-align: start; } .g-intro { margin-inline-start: 0; font-size: 17px; } .g-listino { grid-template-columns: 1fr; margin-top: 30px; border-bottom: 0; } .g-listino a { grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; padding: 16px 0; border-inline-start: 0; border-bottom: 1px solid var(--bordo); } .g-listino strong { font-size: 21px; } .g-listino span { grid-column: 1 / -1; }
   .g-promessa { justify-content: flex-start; margin-top: 24px; font-size: 15.5px; text-align: start; } .g-team { text-align: start; font-size: 15.5px; line-height: 1.6; }
-  /* Sul telefono le frasi prendono tutta la riga: nelle lingue che si leggono da destra partono da destra, slogan e orologio compresi */
-  html[dir="rtl"] .giornata :is(.g-frase, .g-dida, .g-coda, .g-nota, .g-giorno, .g-fili, .g-sotto) { text-align: right; } html[dir="rtl"] .giornata :is(.g-dice, .g-coda, .g-nota) { margin-left: auto !important; }
-  html[dir="rtl"] .giornata .g-slogan span { padding-left: 0; padding-right: 20px; text-align: right; } html[dir="rtl"] .g-s-tu b { transform-origin: 100% 100%; } html[dir="rtl"] .g-s-jack b { transform-origin: 100% 0; }
-  html[dir="rtl"] .g-orologio { left: auto; right: 20px; } html[dir="rtl"] .g-cue { left: auto; right: 6px; } html[dir="rtl"] .g-sotto .azioni { justify-content: flex-end; } html[dir="rtl"].viva .g-dida { left: auto; right: 0; }
+  .g-cresce { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 104px 20px 0; } .g-cresce-testo p { font-size: 17px; } .g-giorno { margin-top: 58px; min-height: 86px; } .g-manca { margin-top: 0 !important; } .g-anello { width: 58px; } .g-anello span { left: auto; right: 0; transform: none; text-align: end; }
+  html[dir="rtl"] .giornata :is(.g-detto b, .g-dice, .g-coda, .g-nota) { text-align: right; } html[dir="rtl"] .g-orologio { justify-self: end; } html[dir="rtl"] .g-dice { margin-inline: 0; }
 }
-@media (max-width: 900px) and (max-height: 720px) {
-  .viva .g-conv > ul > li:nth-child(-n+2) { display: none; } .viva .g-dida { top: calc(var(--a) - var(--oriz) - 24px - 20px - 1.3em); font-size: 18px; } .viva .g-frase { font-size: clamp(34px, 10.4vw, 48px); } .viva .g-frase.g-lunga { font-size: clamp(28px, 8vw, 36px); }
-  .viva .g-storia .g-coda, .viva .g-storia .g-giorno li:nth-child(n+2) { display: none; } .viva .g-sera .g-nota { margin-top: 12px !important; font-size: 12.5px; } .g-sotto .azioni { margin-top: 16px; }
-}
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (min-width: 640px) and (max-width: 900px) { .giornata { --f: min(68px * var(--g, 1), (100vw - 84px) / var(--em, 1)); grid-template-columns: 40px minmax(0, 1fr) 40px; } .g-fisso .bottone { width: auto; } .g-tacca { flex: 0 1 110px; } .g-coppie { grid-template-columns: 1fr 1fr; gap: 44px 32px; } .g-altro, .g-tocca, .g-piani, .g-cresce { padding-inline: 40px !important; } }
+@media (max-width: 900px) and (max-height: 610px) { .giornata { grid-template-rows: auto minmax(126px, 1fr) auto auto auto auto auto; --f: clamp(23px, min(10.4vw * var(--g, 1), (100vw - 42px) / var(--em, 1)), 52px); } .g-orologio { margin-top: calc(66px + env(safe-area-inset-top)) !important; } .g-tu { padding-top: calc(88px + env(safe-area-inset-top)); } .g-jack { padding-top: 16px; } .g-dice { font-size: 15px; } .g-fisso { padding-top: 8px; } .g-fisso .azioni { margin-top: 12px; } }
+@media (max-width: 374px) { .g-dice { font-size: 15px; letter-spacing: -.012em; } }
+
+/* ══ «Riduci movimento»: le stesse cose, ferme. Le ore si toccano lo stesso ══ */
+@media (prefers-reduced-motion: reduce) { .giornata *, .giornata ::before, .g-altro *, .g-altro ::before { animation: none !important; transition: none !important; } .g-pausa { display: none !important; } }

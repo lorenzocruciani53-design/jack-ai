@@ -21,8 +21,8 @@
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=32">
-<script>(()=>{const h=document.documentElement;h.classList.add("js");try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");if(t&&t.g){h.classList.add("mio");if(t.p&&t.dal)h.classList.add("paga")}}catch{}})()</script><link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=2"><script>if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&innerHeight>=480)document.documentElement.classList.add("viva")</script>
+<link rel="stylesheet" href="/static/sito.css?v=33">
+<script>(()=>{const h=document.documentElement;h.classList.add("js");try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");if(t&&t.g){h.classList.add("mio");if(t.p&&t.dal)h.classList.add("paga")}}catch{}})()</script><link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=3"><script>if(!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("viva")</script>
 </head>
 <body>
 
@@ -37,145 +37,121 @@
 </header>
 <nav class="tendina" id="tendina" aria-label="Sito" hidden><a href="/scopri/funzioni">Funzioni</a><a href="/scopri/team">Team</a><a class="piccola" href="/scopri/artigiani">Artigiani</a><a class="piccola" href="/scopri/professionisti">Professionisti</a><a class="piccola" href="/scopri/studenti">Studenti</a><a class="piccola" href="/scopri/attivita">Negozi e ristoranti</a><a href="/scopri/piani">Piani</a><a href="/scarica">Scarica l'app</a><a class="solo-nuovi" href="/?modo=accedi">Accedi</a><a class="solo-miei" href="/">Apri Jack</a></nav>
 
-<!-- ══ A. La giornata: la linea dell'orizzonte divide «Tu» da «Jack». Qui c'è la versione ferma, completa anche senza script;
-     static/sito-giornata.js la fa scorrere con l'ora vera di chi guarda. Una frase = un solo pezzo di testo (traduzioni). ══ -->
-<section class="giornata" id="giornata">
-  <span class="g-via" id="g-via"></span>
-  <div class="g-scena" id="g-scena" data-fase="0" data-passo="chiede">
-    <a class="g-salta" href="#primo-lavoro">Salta la giornata</a>
-    <div class="g-cielo" aria-hidden="true"><i class="g-di"></i><i class="g-brace"></i></div>
-    <div class="g-terra" aria-hidden="true"><i></i></div>
-    <svg class="g-orbita" aria-hidden="true"><path/></svg>
-    <div class="g-linea" aria-hidden="true"></div>
-    <canvas class="g-punti" aria-hidden="true"></canvas>
-    <span class="g-sole" aria-hidden="true"></span>
+<!-- ══ A. La giornata: la linea dell'orizzonte divide «Tu» (sopra, il cielo) da «Jack» (sotto). Va avanti DA SOLA, un momento dopo
+     l'altro, con l'ora vera di chi guarda (static/sito-giornata.js); la pagina scorre sempre libera. Senza script, o con «riduci
+     movimento», resta ferma sul primo lavoro già finito. Una frase = un solo pezzo di testo (traduzioni). ══ -->
+<section class="giornata" id="giornata" data-fase="0" data-passo="pronto">
+  <script>if(document.documentElement.classList.contains("viva"))document.getElementById("giornata").dataset.passo="chiede"</script>
+  <div class="g-cielo" aria-hidden="true"><i class="g-di"></i><i class="g-stelle"></i><i class="g-arco"></i><i class="g-brace"></i><span class="g-sole"><i></i></span></div>
+  <div class="g-terra" aria-hidden="true"><i></i></div>
+  <div class="g-linea" aria-hidden="true"><i></i></div>
+  <h1 class="g-detto g-ora"><span class="g-tu"><b>Tu vivi.</b></span> <span class="g-jack"><b>Jack lavora.</b></span></h1>
+  <p class="g-detto g-sera"><span class="g-tu"><b>Tu hai vissuto.</b></span> <span class="g-jack"><b>Jack ha lavorato.</b></span></p>
+  <p class="g-orologio"><time data-no-traduci></time><span></span></p>
 
-    <div class="g-eroe">
-      <h1 class="g-slogan"><span class="g-s-tu"><b><i>Tu vivi.</i></b></span> <span class="g-s-jack"><b><i>Jack lavora.</i></b></span></h1>
-      <div class="g-sotto">
-        <p class="g-grazie solo-paga">Grazie a te.</p>
-        <p class="g-dice solo-miei" id="g-da"></p>
-        <p class="g-dice solo-nuovi">Il tuo assistente AI. Gli chiedi una cosa al volo, dal telefono: quando torni è già pronta.</p>
-        <div class="azioni"><a class="bottone primo solo-nuovi" href="/?modo=registrati">Prova Jack gratis</a><a class="bottone primo solo-miei" href="/">Apri Jack</a></div>
-      </div>
-      <a class="g-cue" href="#g-via"><span>Le tue prossime 24 ore</span><i aria-hidden="true">↓</i></a>
+  <!-- Sopra la linea: il telefono da cui chiedi, e i lavori finiti. Il contenitore finisce sulla linea e taglia quello che sta sotto -->
+  <div class="g-banco">
+    <div class="g-tel" aria-hidden="true">
+      <div class="g-tel-su"><span class="g-tel-ora" data-no-traduci>9:41</span><i></i><span class="tel-icone"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5l2.4-2.9a3.6 3.6 0 0 0-4.8 0zM3.3 6.6a7 7 0 0 1 9.4 0l1.6-1.9a9.6 9.6 0 0 0-12.6 0z"/></svg><span class="batt"><i></i></span></span></div>
+      <div class="g-tel-testa"><svg class="i" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg><b>Jack</b><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></div>
+      <div class="g-chat g-ora" data-lavoro="preventivo"><small class="g-voce"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg><span>A voce</span></small><p class="g-bolla">Fai il preventivo per Mario Rossi, rifacimento bagno. Poi mandaglielo.</p><p class="g-lavora"><i></i><span>Sto lavorando…</span></p><p class="g-esito">Il preventivo è partito.</p></div>
+      <div class="g-chat" data-lavoro="appunti"><p class="g-bolla">Ti mando le pagine da studiare: fammi gli appunti.</p><p class="g-lavora"><i></i><span>Sto lavorando…</span></p><p class="g-esito">Quattro pagine, dieci domande.</p></div>
+      <div class="g-chat" data-lavoro="volo"><small><span>Prima di dormire</span></small><p class="g-bolla">Avvisami se il volo per Londra scende sotto 80 €.</p><p class="g-lavora"><i></i><span>Sto lavorando…</span></p><p class="g-esito">Ti ha scritto. Lo leggi appena ti svegli.</p></div>
+      <div class="g-chat" data-lavoro="sito"><p class="g-bolla">Fammi il sito della pizzeria: menù, orari e telefono.</p><p class="g-lavora"><i></i><span>Sto lavorando…</span></p><p class="g-esito">Il link è pronto da mandare.</p></div>
     </div>
-    <p class="g-orologio"><time data-no-traduci></time><span></span></p>
-
-    <article class="g-atto g-guida" data-lavoro="preventivo">
-      <div class="g-su"><p class="g-frase g-tu" data-vita="guidi">Tu guidi.</p></div>
-      <div class="g-chiede"><small class="g-voce"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg><span>A voce</span></small><p>Fai il preventivo per Mario Rossi, rifacimento bagno. Poi mandaglielo.</p></div>
-      <div class="g-giu"><p class="g-frase g-jack">Jack fa il preventivo.</p><p class="g-dida">Il preventivo è partito.</p></div>
-      <div class="g-fin" aria-hidden="true">
-        <div class="g-barra"><i></i><i></i><i></i><b>Jack</b></div>
-        <div class="g-corpo">
-          <div class="g-conv">
-            <div class="g-testa"><b>Preventivo Mario Rossi</b><small>PC1</small></div>
-            <div class="g-tel"><i></i><span>Jack · sul tuo PC1</span></div>
-            <div class="g-rich"><p>Fai il preventivo per Mario Rossi, rifacimento bagno. Poi mandaglielo.</p><small>dal telefono</small></div>
-            <div class="g-stato"><i></i><span class="g-ora">Sto lavorando…</span><span class="g-ok">Fatto</span></div>
-            <ul><li>Cerco <code>Mario Rossi</code> nei contatti</li><li>Leggo <code>Listino 2026.xlsx</code></li><li>Scrivo <code>Preventivo_47_Rossi.pdf</code></li><li>Ti chiedo l'ok e lo mando</li></ul>
-            <div class="g-scrivi"><span>Scrivi a Jack…</span><small>Auto</small></div>
-          </div>
-          <div class="g-ante"><div class="g-schede"><span>Anteprima</span><span>Modifiche</span></div><div class="g-carta">
-            <div class="g-doc"><h5>Preventivo n. 47</h5><div class="g-ds">Rifacimento bagno · Spett.le Mario Rossi</div>
-              <div class="g-r"><span>Demolizione e smaltimento</span><span>500,00 €</span></div>
-              <div class="g-r"><span>Piastrelle gres 60×60 · 12 m²</span><span>384,00 €</span></div>
-              <div class="g-r"><span>Posa piastrelle · 12 m²</span><span>540,00 €</span></div>
-              <div class="g-r"><span>Smontaggio e rimontaggio sanitari</span><span>220,00 €</span></div>
-              <div class="g-r"><span>Imponibile · IVA 10%</span><span>1.644,00 € · 164,40 €</span></div>
-              <div class="g-tot">Totale 1.808,40 €</div></div>
-          </div></div>
-        </div>
-      </div>
-    </article>
-
-    <article class="g-atto" data-lavoro="appunti">
-      <div class="g-su"><p class="g-frase g-tu" data-vita="pranzi">Tu pranzi.</p></div>
-      <div class="g-chiede"><p>Ti mando le pagine da studiare: fammi gli appunti.</p></div>
-      <div class="g-giu"><p class="g-frase g-jack">Jack scrive gli appunti.</p><p class="g-dida">Quattro pagine, dieci domande.</p></div>
-      <div class="g-fin" aria-hidden="true">
-        <div class="g-barra"><i></i><i></i><i></i><b>Jack</b></div>
-        <div class="g-corpo">
-          <div class="g-conv">
-            <div class="g-testa"><b>Appunti di storia</b><small>PC1</small></div>
-            <div class="g-tel"><i></i><span>Jack · sul tuo PC1</span></div>
-            <div class="g-rich"><p>Ti mando le pagine da studiare: fammi gli appunti.</p><small>dal telefono</small></div>
-            <div class="g-stato"><i></i><span class="g-ora">Sto lavorando…</span><span class="g-ok">Fatto</span></div>
-            <ul><li>Leggo 14 pagine</li><li>Trovo i concetti che contano</li><li>Scrivo <code>Appunti_Storia.pdf</code></li><li>Preparo 10 domande per l'esame</li></ul>
-            <div class="g-scrivi"><span>Scrivi a Jack…</span><small>Auto</small></div>
-          </div>
-          <div class="g-ante"><div class="g-schede"><span>Anteprima</span><span>Modifiche</span></div><div class="g-carta">
-            <div class="g-doc"><h5>La crisi del 1929</h5><div class="g-ds">Appunti · 4 pagine</div>
-              <h6>Le cause</h6><ul><li>Speculazione in Borsa e credito facile</li><li>Sovrapproduzione industriale e agricola</li></ul>
-              <h6>Il crollo</h6><ul><li>24 ottobre 1929, il «giovedì nero» di Wall Street</li></ul>
-              <div class="g-dom"><b>Domanda 1 di 10</b><span>Perché il crollo della Borsa si trasformò in una crisi mondiale?</span></div></div>
-          </div></div>
-        </div>
-      </div>
-    </article>
-
-    <article class="g-atto" data-lavoro="volo">
-      <div class="g-su"><p class="g-frase g-tu" data-vita="dormi">Tu dormi.</p></div>
-      <div class="g-chiede"><small><span>Prima di dormire</span></small><p>Avvisami se il volo per Londra scende sotto 80 €.</p></div>
-      <div class="g-giu"><p class="g-frase g-jack">Jack controlla il volo.</p><p class="g-dida">Ti ha scritto. Lo leggi appena ti svegli.</p></div>
-      <div class="g-notte" aria-hidden="true">
-        <div class="g-prezzi"><p><span>00:00</span><b>96 €</b></p><p><span>03:00</span><b>88 €</b></p><p><span>06:00</span><b>74 €</b></p></div>
-        <div class="g-avviso"><img src="/static/icons/jack-logo.webp" alt="" width="36" height="36"><div><b>Jack</b><small>Adesso</small><p>È successo: il volo per Londra scende sotto 80 €</p></div></div>
-      </div>
-    </article>
-
-    <article class="g-atto" data-lavoro="sito" hidden>
-      <div class="g-su"></div>
-      <div class="g-chiede"><p>Fammi il sito della pizzeria: menù, orari e telefono.</p></div>
-      <div class="g-giu"><p class="g-frase g-jack">Jack ti fa il sito.</p><p class="g-dida">Il link è pronto da mandare.</p></div>
-      <div class="g-fin" aria-hidden="true">
-        <div class="g-barra"><i></i><i></i><i></i><b>Jack</b></div>
-        <div class="g-corpo">
-          <div class="g-conv">
-            <div class="g-testa"><b>Sito della pizzeria</b><small>PC1</small></div>
-            <div class="g-tel"><i></i><span>Jack · sul tuo PC1</span></div>
-            <div class="g-rich"><p>Fammi il sito della pizzeria: menù, orari e telefono.</p><small>dal telefono</small></div>
-            <div class="g-stato"><i></i><span class="g-ora">Sto lavorando…</span><span class="g-ok">Fatto</span></div>
-            <ul><li>Scrivo <code>index.html</code></li><li>Scrivo <code>stile.css</code></li><li>Aggiungo menù, orari e telefono</li><li>Avvio l'anteprima</li></ul>
-            <div class="g-scrivi"><span>Scrivi a Jack…</span><small>Auto</small></div>
-          </div>
-          <div class="g-ante"><div class="g-schede"><span>Anteprima</span><span>Modifiche</span></div><div class="g-carta">
-            <div class="g-web"><header><b>Da Gino</b><small>Menù · Orari · Chiama</small></header>
-              <div class="g-grande"><p>Pizza nel forno a legna</p><small>Dal 1987, sotto casa tua</small></div>
-              <div class="g-r"><span>Margherita</span><span>6,00 €</span></div><div class="g-r"><span>Diavola</span><span>7,50 €</span></div>
-              <div class="g-orari">Aperti 18:30 – 23:30 · chiuso il martedì</div>
-              <span class="g-chiama">Chiama per prenotare</span></div>
-          </div></div>
-        </div>
-      </div>
-    </article>
-
-    <div class="g-banca" hidden><p class="g-frase g-tu" data-vita="spesa">Tu fai la spesa.</p><p class="g-frase g-tu" data-vita="ceni">Tu ceni.</p><p class="g-frase g-tu" data-vita="film">Tu guardi un film.</p><p class="g-frase g-tu" data-vita="colazione">Tu fai colazione.</p></div>
-    <div class="g-fogli"></div>
-
-    <div class="g-fine g-sera">
-      <div class="g-su"><p class="g-frase g-tu">Tu hai vissuto.</p></div>
-      <div class="g-giu"><p class="g-frase g-jack">Jack ha lavorato.</p><p class="g-coda">Tre lavori, pronti. Toccali per aprirli.</p><p class="g-nota">Persone e cifre sono inventate, i lavori no. Per lavorare sul tuo computer serve Plus: i primi 7 giorni sono gratis.</p></div>
-    </div>
-
-    <div class="g-fine g-storia">
-      <div class="g-su"><p class="g-frase g-tu">Questo era un giorno.</p></div>
-      <div class="g-giu"><p class="g-frase g-jack">Jack cresce ogni giorno.</p>
-        <p class="g-coda solo-nuovi">Ogni puntino è una cosa nuova, nel giorno in cui è arrivata.</p><p class="g-coda solo-miei" id="g-mie">Ogni puntino è una cosa nuova, nel giorno in cui è arrivata.</p>
-        <div class="g-giorno" aria-live="polite"><b></b><ul></ul></div>
-        <p class="g-fili"><a href="/scopri/novita">Tutte le novità</a></p>
-        <p class="g-nota">Manca qualcosa? Lo scrivi dall'app, lo legge chi costruisce Jack.</p></div>
-      <div class="g-colonne" role="group" aria-label="Le novità, giorno per giorno"></div>
-      <span class="g-anello" aria-hidden="true"></span>
-      <span class="g-anello-nome"><span class="solo-nuovi">Tu, da oggi</span><span class="solo-miei" id="g-tu-dal"></span></span>
-    </div>
+    <div class="g-avviso" hidden><img src="/static/icons/jack-logo.webp" alt="" width="36" height="36"><div><b>Jack</b><small>Adesso</small><p>È successo: il volo per Londra scende sotto 80 €</p></div></div>
+    <div class="g-fila"></div>
   </div>
-  <script type="application/json" id="g-dati">[["2026-12-13",3,[]],["2026-12-14",7,["Ti avvisa lui","PowerPoint e lavori a orario","Accesso in due passaggi"]],["2026-12-15",1,["Lavori lunghi in sottofondo"]],["2026-12-16",8,["Jack usa il PC come te","Jack si ricorda da solo","Jack come app"]],["2026-12-17",12,["Decidi tu cosa fa Jack da solo","PC e telefono, senza codici","7 giorni di Plus gratis"]],["2026-12-18",11,["Avvisami se… e il buongiorno","Word, Excel e PDF","Un'idea diventa un'app con un link"]],["2026-12-19",10,["Jack in 50 lingue","Jack dipinge in Paint","Jack Team"]],["2026-12-20",5,["La voce di Jack ha un volto","Scarica tutto quello che Jack sa di te","Invita soci e dipendenti nel Team"]],["2026-12-21",9,["Accendi il PC da lontano","Guarda il tuo PC da fuori casa","Lavori grandi, fatti in parallelo"]],["2026-12-22",9,["Un comando e il PC lo fa subito","Fatti interrogare da Jack","La stessa chat su telefono e PC"]],["2026-12-23",3,["Capisci una chat senza aprirla","Le tue foto in Paint, quasi identiche","Quanto ti resta, a colpo d'occhio"]]]</script>
+
+  <!-- Sotto la linea: il computer, dove lavora Jack (la sua finestra vera) -->
+  <div class="g-pc" aria-hidden="true">
+    <div class="g-barra"><i></i><i></i><i></i><b>Jack</b></div>
+    <div class="g-corpo g-ora" data-lavoro="preventivo">
+      <div class="g-conv">
+        <div class="g-testa"><b>Preventivo Mario Rossi</b><small>PC1</small></div>
+        <div class="g-rich"><p>Fai il preventivo per Mario Rossi, rifacimento bagno. Poi mandaglielo.</p><small>dal telefono</small></div>
+        <div class="g-stato"><i></i><span class="g-adesso">Sto lavorando…</span><span class="g-ok">Fatto</span></div>
+        <ul><li>Cerco <code>Mario Rossi</code> nei contatti</li><li>Leggo <code>Listino 2026.xlsx</code></li><li>Scrivo <code>Preventivo_47_Rossi.pdf</code></li><li>Ti chiedo l'ok e lo mando</li></ul>
+        <p class="g-dida">Il preventivo è partito.</p>
+        <div class="g-scrivi"><span>Scrivi a Jack…</span><small>Auto</small></div>
+      </div>
+      <div class="g-ante"><div class="g-schede"><span>Anteprima</span><span>Modifiche</span></div><div class="g-carta">
+            <div class="g-doc"><h5>Preventivo n. 47</h5><div class="g-ds">Rifacimento bagno · Spett.le Mario Rossi</div>
+          <div class="g-r"><span>Demolizione e smaltimento</span><span>500,00 €</span></div>
+          <div class="g-r"><span>Piastrelle gres 60×60 · 12 m²</span><span>384,00 €</span></div>
+          <div class="g-r"><span>Posa piastrelle · 12 m²</span><span>540,00 €</span></div>
+          <div class="g-r"><span>Smontaggio e rimontaggio sanitari</span><span>220,00 €</span></div>
+          <div class="g-r"><span>Imponibile · IVA 10%</span><span>1.644,00 € · 164,40 €</span></div>
+          <div class="g-tot">Totale 1.808,40 €</div></div>
+      </div></div>
+    </div>
+    <div class="g-corpo" data-lavoro="appunti">
+      <div class="g-conv">
+        <div class="g-testa"><b>Appunti di storia</b><small>PC1</small></div>
+        <div class="g-rich"><p>Ti mando le pagine da studiare: fammi gli appunti.</p><small>dal telefono</small></div>
+        <div class="g-stato"><i></i><span class="g-adesso">Sto lavorando…</span><span class="g-ok">Fatto</span></div>
+        <ul><li>Leggo 14 pagine</li><li>Trovo i concetti che contano</li><li>Scrivo <code>Appunti_Storia.pdf</code></li><li>Preparo 10 domande per l'esame</li></ul>
+        <p class="g-dida">Quattro pagine, dieci domande.</p>
+        <div class="g-scrivi"><span>Scrivi a Jack…</span><small>Auto</small></div>
+      </div>
+      <div class="g-ante"><div class="g-schede"><span>Anteprima</span><span>Modifiche</span></div><div class="g-carta">
+            <div class="g-doc"><h5>La crisi del 1929</h5><div class="g-ds">Appunti · 4 pagine</div>
+          <h6>Le cause</h6><ul><li>Speculazione in Borsa e credito facile</li><li>Sovrapproduzione industriale e agricola</li></ul>
+          <h6>Il crollo</h6><ul><li>24 ottobre 1929, il «giovedì nero» di Wall Street</li></ul>
+          <div class="g-dom"><b>Domanda 1 di 10</b><span>Perché il crollo della Borsa si trasformò in una crisi mondiale?</span></div></div>
+      </div></div>
+    </div>
+    <div class="g-corpo" data-lavoro="sito">
+      <div class="g-conv">
+        <div class="g-testa"><b>Sito della pizzeria</b><small>PC1</small></div>
+        <div class="g-rich"><p>Fammi il sito della pizzeria: menù, orari e telefono.</p><small>dal telefono</small></div>
+        <div class="g-stato"><i></i><span class="g-adesso">Sto lavorando…</span><span class="g-ok">Fatto</span></div>
+        <ul><li>Scrivo <code>index.html</code></li><li>Scrivo <code>stile.css</code></li><li>Aggiungo menù, orari e telefono</li><li>Avvio l'anteprima</li></ul>
+        <p class="g-dida">Il link è pronto da mandare.</p>
+        <div class="g-scrivi"><span>Scrivi a Jack…</span><small>Auto</small></div>
+      </div>
+      <div class="g-ante"><div class="g-schede"><span>Anteprima</span><span>Modifiche</span></div><div class="g-carta">
+            <div class="g-web"><header><b>Da Gino</b><small>Menù · Orari · Chiama</small></header>
+          <div class="g-grande"><p>Pizza nel forno a legna</p><small>Dal 1987, sotto casa tua</small></div>
+          <div class="g-r"><span>Margherita</span><span>6,00 €</span></div><div class="g-r"><span>Diavola</span><span>7,50 €</span></div>
+          <div class="g-orari">Aperti 18:30 – 23:30 · chiuso il martedì</div>
+          <span class="g-chiama">Chiama per prenotare</span></div>
+      </div></div>
+    </div>
+    <div class="g-corpo g-notte" data-lavoro="volo"><ul class="g-prezzi"><li><span>00:00</span><b>96 €</b></li><li><span>03:00</span><b>88 €</b></li><li><span>06:00</span><b>74 €</b></li></ul><p class="g-dida">Ti ha scritto. Lo leggi appena ti svegli.</p></div>
+  </div>
+  <ol class="g-fatti" aria-hidden="true"></ol>
+  <p class="g-coda">Tre lavori, pronti. Toccali per aprirli.</p>
+
+  <!-- Quello che non si muove mai: cos'è Jack e il pulsante -->
+  <div class="g-fisso">
+    <p class="g-grazie solo-paga">Grazie a te.</p>
+    <p class="g-dice solo-miei" id="g-da"></p>
+    <p class="g-dice solo-nuovi">Il tuo assistente AI. Gli chiedi una cosa al volo, dal telefono: quando torni è già pronta.</p>
+    <div class="azioni"><a class="bottone primo solo-nuovi" href="/?modo=registrati">Prova Jack gratis</a><a class="bottone primo solo-miei" href="/">Apri Jack</a></div>
+  </div>
+  <div class="g-ore" role="group" aria-label="Le tue prossime 24 ore"></div>
+  <p class="g-nota">Persone e cifre sono inventate, i lavori no. Per lavorare sul tuo computer serve Plus: i primi 7 giorni sono gratis.</p>
+
+  <div class="g-banca" hidden><p data-vita="guidi">Tu guidi.</p><p data-vita="pranzi">Tu pranzi.</p><p data-vita="dormi">Tu dormi.</p><p data-vita="spesa">Tu fai la spesa.</p><p data-vita="ceni">Tu ceni.</p><p data-vita="film">Tu guardi un film.</p><p data-vita="colazione">Tu fai colazione.</p>
+    <p data-fa="preventivo">Jack fa il preventivo.</p><p data-fa="appunti">Jack scrive gli appunti.</p><p data-fa="volo">Jack controlla il volo.</p><p data-fa="sito">Jack ti fa il sito.</p></div>
 </section>
 <dialog class="g-dialogo" id="g-dialogo" aria-label="Il lavoro finito"><button type="button" class="g-chiudi" aria-label="Chiudi">×</button><div></div></dialog>
 
-<!-- ══ B. Finisci tu la frase: quello che scrivi lo ritrovi in Jack (static/sito.js lo tiene da parte) ══ -->
+<!-- ══ B. Cosa fa, in sei coppie: ognuna è un piccolo orizzonte ══ -->
+<section class="g-altro entra">
+  <h2>E poi fa anche questo.</h2>
+  <div class="g-coppie">
+    <a class="g-coppia" href="/scopri/funzioni#voce"><span class="g-c-su"><b>Tu parli.</b></span><span class="g-c-ic" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg></span><span class="g-c-giu"><b>Jack risponde.</b></span><small>Una conversazione vera, a voce, nella tua lingua.</small></a>
+    <a class="g-coppia" href="/scopri/funzioni#memoria"><span class="g-c-su"><b>Tu dimentichi.</b></span><span class="g-c-ic" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.2a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></span><span class="g-c-giu"><b>Jack ti chiama.</b></span><small>All'ora giusta, e ti dice a voce cosa c'è da fare.</small></a>
+    <a class="g-coppia" href="/scopri/funzioni#code"><span class="g-c-su"><b>Tu sei fuori.</b></span><span class="g-c-ic" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><span class="g-c-giu"><b>Jack usa il tuo PC.</b></span><small>Gli scrivi dal telefono: apre i programmi e fa il lavoro.</small></a>
+    <a class="g-coppia" href="/scopri/funzioni#paint"><span class="g-c-su"><b>Tu immagini.</b></span><span class="g-c-ic" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/><path d="M7 15.5c-2.5 0-3 2-3 3.5 0 1-.5 1.5-1.5 2 3 1 6.5 0 6.5-3"/></svg></span><span class="g-c-giu"><b>Jack disegna.</b></span><small>Da una frase o da una tua foto, anche in Paint.</small></a>
+    <a class="g-coppia" href="/scopri/funzioni#anche"><span class="g-c-su"><b>Tu fotografi.</b></span><span class="g-c-ic" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span class="g-c-giu"><b>Jack legge.</b></span><small>Scontrini, contratti, appunti: ti dice cosa conta.</small></a>
+    <a class="g-coppia" href="/scopri/sicurezza"><span class="g-c-su"><b>Tu dici di sì.</b></span><span class="g-c-ic" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></span><span class="g-c-giu"><b>Jack manda.</b></span><small>Email e messaggi partono solo con il tuo OK.</small></a>
+  </div>
+</section>
+
+<!-- ══ C. Finisci tu la frase: quello che scrivi lo ritrovi in Jack (static/sito.js lo tiene da parte) ══ -->
 <section class="g-tocca" id="primo-lavoro">
   <form id="primo" action="/" method="get">
     <input type="hidden" name="modo" value="registrati">
@@ -192,7 +168,7 @@
   </div>
 </section>
 
-<!-- ══ C. I piani in una riga ══ -->
+<!-- ══ D. I piani in una riga ══ -->
 <section class="g-piani">
   <h2 class="non-paga">Quanto lo fai lavorare?</h2><h2 class="solo-paga" id="g-tuo-piano"></h2>
   <!--SE:vendita--><p class="g-intro non-paga"><span>I primi 7 giorni hai Plus in regalo, senza carta.</span></p><!--/SE:vendita--><!--NO:vendita--><p class="g-intro non-paga"><span>Gli abbonamenti aprono a breve: intanto provi Plus gratis per 7 giorni, senza carta.</span></p><!--/NO:vendita-->
@@ -206,6 +182,22 @@
   </div>
   <p class="g-promessa"><i aria-hidden="true"></i><span>Jack non ha pubblicità e non vende i tuoi dati.</span></p>
   <p class="g-team"><span>Lavorate in più persone?</span> <a href="/scopri/team">Jack Team è un Jack per tutta l'azienda, da 49 € al mese.</a></p>
+</section>
+
+<!-- ══ E. La storia vera: un puntino per ogni voce della pagina Novità, nel giorno in cui è arrivata (disegnata coi soli stili) ══ -->
+<section class="g-cresce entra" id="g-cresce">
+  <div class="g-cresce-testo">
+    <h2>Jack cresce ogni giorno.</h2>
+    <p class="solo-nuovi">Ogni puntino è una cosa nuova, nel giorno in cui è arrivata.</p><p class="solo-miei" id="g-mie">Ogni puntino è una cosa nuova, nel giorno in cui è arrivata.</p>
+    <p class="g-fili"><a href="/scopri/novita">Tutte le novità</a></p>
+  </div>
+  <div class="g-storia">
+    <div class="g-colonne" role="group" aria-label="Le novità, giorno per giorno"></div>
+    <p class="g-anello"><i aria-hidden="true"></i><span class="solo-nuovi">Tu, da oggi</span><span class="solo-miei" id="g-tu-dal"></span></p>
+    <div class="g-giorno" aria-live="polite"><b></b><ul></ul></div>
+  </div>
+  <p class="g-manca">Manca qualcosa? Lo scrivi dall'app, lo legge chi costruisce Jack.</p>
+  <script type="application/json" id="g-dati">[["2026-12-13",3,[]],["2026-12-14",7,["Ti avvisa lui","PowerPoint e lavori a orario","Accesso in due passaggi"]],["2026-12-15",1,["Lavori lunghi in sottofondo"]],["2026-12-16",8,["Jack usa il PC come te","Jack si ricorda da solo","Jack come app"]],["2026-12-17",12,["Decidi tu cosa fa Jack da solo","PC e telefono, senza codici","7 giorni di Plus gratis"]],["2026-12-18",11,["Avvisami se… e il buongiorno","Word, Excel e PDF","Un'idea diventa un'app con un link"]],["2026-12-19",10,["Jack in 50 lingue","Jack dipinge in Paint","Jack Team"]],["2026-12-20",5,["La voce di Jack ha un volto","Scarica tutto quello che Jack sa di te","Invita soci e dipendenti nel Team"]],["2026-12-21",9,["Accendi il PC da lontano","Guarda il tuo PC da fuori casa","Lavori grandi, fatti in parallelo"]],["2026-12-22",9,["Un comando e il PC lo fa subito","Fatti interrogare da Jack","La stessa chat su telefono e PC"]],["2026-12-23",3,["Capisci una chat senza aprirla","Le tue foto in Paint, quasi identiche","Quanto ti resta, a colpo d'occhio"]]]</script>
 </section>
 
 
@@ -226,7 +218,7 @@
 
 
 
-<script src="/static/sito-giornata.js?v=3" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>
-<script src="/static/sito.js?v=19" onerror="document.documentElement.classList.remove('js')"></script>
+<script src="/static/sito-giornata.js?v=4" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>
+<script src="/static/sito.js?v=20" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>
