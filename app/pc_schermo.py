@@ -983,7 +983,7 @@ def scrivi_testo(a: dict) -> str:
     if testo:
         # Un «a capo» battuto e' un Invio, e in una chat manda il messaggio: i testi su piu' righe si incollano.
         pezzo = 8 if mac.SU_MAC else tastiera.PEZZO
-        if len(testo) <= tastiera.MASSIMO_BATTUTO and "\n" not in testo and "\r" not in testo:
+        if len(testo) <= tastiera.MASSIMO_BATTUTO and "\n" not in testo and "\r" not in testo and (not SU_LINUX or mac.si_batte(testo)):
             for i in range(0, len(testo), pezzo):
                 try:
                     tastiera.scrivi(pg, testo[i:i + pezzo])

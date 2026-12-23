@@ -73,6 +73,29 @@ def _collega():
     return _V["c"]
 
 
+def lascia_indirizzo() -> None:
+    """I programmi fatti con Qt 5 (VLC e tanti altri) si presentano solo se trovano l'indirizzo dell'accessibilita' scritto sullo schermo di sempre. Con X11 ce lo
+    scrive il sistema, con Wayland no: allora lo scrive Jack, prima di aprirli. Senza, i loro pulsanti si leggerebbero solo dall'immagine."""
+    from Xlib import Xatom, display
+    try:
+        s = _apri_bus(_sessione())
+        try:
+            indirizzo = _uno(s, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress")[0].encode()
+        finally:
+            s.close()
+        d = display.Display()
+        try:
+            r, a = d.screen().root, d.intern_atom("AT_SPI_BUS")
+            c_e = r.get_full_property(a, Xatom.STRING)
+            if not c_e or bytes(c_e.value if isinstance(c_e.value, bytes) else str(c_e.value).encode()) != indirizzo:
+                r.change_property(a, Xatom.STRING, 8, indirizzo)
+                d.sync()
+        finally:
+            d.close()
+    except Exception:  # noqa: BLE001 - senza schermo di sempre, o senza accessibilita': si aprono lo stesso
+        pass
+
+
 _ZITTI: dict[str, float] = {}   # i programmi che non rispondono, e fino a quando non si perde piu' tempo con loro
 _POCO = 0.2                     # secondi: a chi sta bene ne bastano due centesimi
 
@@ -187,19 +210,23 @@ def cornici(solo: list[tuple] | None = None) -> list[dict]:
 
 
 def _la_finestra(f: dict) -> dict | None:
-    """La finestra davanti (quella di linux_x11.finestre) vista dall'accessibilita'; None = quel programma non risponde."""
+    """La finestra davanti (quella di linux.finestre) vista dall'accessibilita'; None = quel programma non risponde."""
     nota = _V.get("finestre", {}).get(f["numero"])
     if nota:
         r = _chiedi([(*nota["chi"], _I + "Accessible", "GetState", "", ())], 1.0)[0]
         if r and not _ha(_stati(r), _MORTO):
             return nota
-    from . import linux_x11
+    from . import linux
     programmi, titolo = _programmi(), _pulito(f["titolo"])
-    altre = {_pulito(w["titolo"]) for w in linux_x11.finestre() if w["numero"] != f["numero"]} - {titolo, ""}
-    for gruppo in ([c for c in programmi if c[1] == f["pid"]], [c for c in programmi if c[1] != f["pid"]]):  # quelli chiusi in una scatola hanno un altro numero
+    altre = {_pulito(w["titolo"]) for w in linux.finestre() if w["numero"] != f["numero"]} - {titolo, ""}
+    for suoi in (True, False):  # quelli chiusi in una scatola hanno un altro numero
+        gruppo = [c for c in programmi if (c[1] == f["pid"]) == suoi]
+        if gruppo and not suoi:  # GNOME disegna lui la barra dei programmi vecchi, e la presenta come se fosse la finestra: dentro ci sono solo «riduci» e «chiudi»
+            nomi = _chiedi([_prop(c[0], "Accessible", "Name") for c in gruppo])
+            gruppo = [c for c, n in zip(gruppo, nomi) if _valore(n) != "mutter-x11-frames"]
         sue = [c for c in cornici(gruppo) if c["ruolo"] in _FINESTRE and c["nome"] not in altre] if gruppo else []
         voti = [((c["nome"] == titolo) * 4 + _ha(c["stati"], _ATTIVA) * 2 + _ha(c["stati"], _SI_VEDE), c) for c in sue]
-        buone = [v for v in voti if v[0] >= (1 if gruppo[0][1] == f["pid"] else 4)] if titolo or f["pid"] else []
+        buone = [v for v in voti if v[0] >= (1 if suoi else 4)] if titolo or f["pid"] else []
         if buone:
             voto, scelta = max(buone, key=lambda v: v[0])
             if voto > 1:  # una che «si vede» e basta puo' essere un'altra: la prossima volta si riguarda
@@ -210,22 +237,30 @@ def _la_finestra(f: dict) -> dict | None:
 
 def _come_misura(chi: tuple, app: tuple, f: dict) -> tuple[int, float, float, float]:
     """Come si passa dalle misure del programma ai punti dello schermo: (quali misure chiedere, ingrandimento, x, y). Ogni famiglia di programmi conta a modo suo:
-    dallo schermo, dalla finestra, con o senza l'ombra, in punti ingranditi o no. Si confronta con dove la finestra sta davvero."""
+    dallo schermo, dall'ombra (GTK 3), dal bordo (GTK 4), da un punto che dice lei (Firefox), da sotto la barra del titolo (Qt su Wayland), in punti ingranditi
+    o no. Si confronta con dove la finestra sta davvero."""
     larga = f.get("dentro")
     schermo, dentro, nome, versione = _chiedi([(*chi, _I + "Component", "GetExtents", "u", (0,)), (*chi, _I + "Component", "GetExtents", "u", (1,)),
                                                _prop(app, "Application", "ToolkitName"), _prop(app, "Application", "Version")])
     schermo, dentro = (schermo[0] if schermo else None), (dentro[0] if dentro else None)
     if not larga:  # non si sa dove sta la finestra: vale quello che dice il programma
         return (0, 1.0, 0.0, 0.0)
-    x, y, w, _h = larga
-    sinistra, destra, sopra, _sotto = f.get("ombra") or (0, 0, 0, 0)
-    sua = (dentro or schermo or (0, 0, 0, 0))[2]
+    x, y, w, h = larga
+    sinistra, destra, sopra, sotto = f.get("ombra") or (0, 0, 0, 0)
+    sua_x, sua_y, sua_w, sua_h = dentro or schermo or (0, 0, 0, 0)
+    bordo = (x + sinistra, y + sopra, w - sinistra - destra, h - sopra - sotto)
     scelte = []
-    for intera, ox, oy in ((w, x, y), (w - sinistra - destra, x + sinistra, y + sopra)):
-        k = intera / sua if sua > 0 else 1.0
+    for i, (rx, ry, rw, rh) in enumerate((larga, bordo, (f["x"], f["y"], f["w"], f["h"]))):
+        k = rw / sua_w if sua_w > 0 else 1.0
         tondo = max(1.0, round(k * 4) / 4)
-        scelte.append((abs(k - tondo) + (tondo != 1.0) * 0.01, tondo, ox, oy))
-    _errore, k, ox, oy = min(scelte)
+        largo, alto = abs(k - tondo), abs(rh / sua_h - tondo) if sua_h > 0 else 0.0
+        scelte.append((round(largo + (tondo != 1.0) * 0.01, 3), round(alto, 3), i, tondo, rx - sua_x * tondo, ry - sua_y * tondo))
+    storto, alto, _i, k, ox, oy = min(scelte)
+    if storto + alto > 0.004 and sua_w > 0:
+        # Non e' nessuna di quelle: la barra del titolo se l'e' disegnata il programma, e conta da li' sotto. I bordi ai lati e sotto sono uguali.
+        in_piu, in_su = bordo[2] - sua_w * k, bordo[3] - sua_h * k
+        if 0 <= in_piu <= 40 * k and in_piu <= in_su <= 90 * k:
+            ox, oy = bordo[0] + in_piu / 2 - sua_x * k, bordo[1] + in_su - in_piu / 2 - sua_y * k
     gtk4 = str(_valore(nome) or "").lower().startswith("gtk") and str(_valore(versione) or "").startswith(("4", "5"))
     if schermo and not gtk4 and any(abs(schermo[0] * k - a) <= 4 and abs(schermo[1] * k - b) <= 4 for a, b in ((x, y), (x + sinistra, y + sopra), (f["x"], f["y"]))):
         return 0, k, 0.0, 0.0
@@ -438,7 +473,7 @@ def _nomi_delle_righe(voci: list[dict], tutte: list[dict]) -> None:
 
 
 def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -> dict | None:
-    """I comandi della finestra «f» (vedi linux_x11.finestre): {"finestra", "app", "elementi"}. None = quel programma non risponde."""
+    """I comandi della finestra «f» (vedi linux.finestre): {"finestra", "app", "elementi"}. None = quel programma non risponde."""
     fine = time.monotonic() + secondi
     sua = _la_finestra(f)
     if sua is None:

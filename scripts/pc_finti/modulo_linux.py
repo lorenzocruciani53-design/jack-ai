@@ -6,6 +6,7 @@ import sys
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")  # dove c'e' anche GTK 4 prenderebbe quello
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 titolo, x, y, registro = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[5]

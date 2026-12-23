@@ -158,12 +158,35 @@ def _fatto_col_web(comando: list[str]) -> bool:
     return any((c / f).exists() for c in (vero, vero.parent) for f in ("chrome_100_percent.pak", "resources.pak") if len(c.parts) > 2)
 
 
+def _fatto_con(comando: list[str]) -> str:
+    """Con che cosa e' fatto: «gtk», «qt6», «qt5», o vuoto se non si capisce. Lo dicono le librerie che il programma chiede."""
+    try:
+        with open(shutil.which(comando[0]) or comando[0], "rb") as f:
+            dentro = f.read(30_000_000)
+    except OSError:
+        return ""
+    return next((nome for segno, nome in ((b"libQt5", "qt5"), (b"libQt6", "qt6"), (b"libgtk-", "gtk"), (b"libadwaita", "gtk")) if segno in dentro), "")
+
+
+def _per_i_vecchi(comando: list[str], suo: dict) -> dict:
+    """Con lo schermo nuovo (Wayland) i programmi fatti con Qt 5 non dicono i loro pulsanti a nessuno: aperti sullo schermo di sempre, e trovando li' l'indirizzo
+    dell'accessibilita', si'. Le loro finestre sono uguali (e' cosi' che Qt 5 si apre da solo su GNOME)."""
+    from . import linux, linux_voci
+    if not linux.wayland() or not suo.get("DISPLAY"):
+        return suo
+    fatto = _fatto_con(comando)
+    if fatto not in ("gtk", "qt6"):
+        linux_voci.lascia_indirizzo()
+    return {**suo, "QT_QPA_PLATFORM": "xcb"} if fatto == "qt5" else suo
+
+
 def _parti(comando: list[str]) -> None:
-    if _DICE_TUTTO not in comando and _fatto_col_web(comando):
+    web = _fatto_col_web(comando)
+    if web and _DICE_TUTTO not in comando:
         comando = [*comando, _DICE_TUTTO]
     try:
         subprocess.Popen(comando, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-                         env=ambiente(), cwd=str(Path.home()))
+                         env=ambiente() if web else _per_i_vecchi(comando, ambiente()), cwd=str(Path.home()))
     except OSError as exc:
         raise ErroreMac(f"Non riesco ad aprire {os.path.basename(comando[0])} ({exc.strerror or exc}).") from None
 
@@ -253,7 +276,8 @@ def apri(cosa: str, app: str = "") -> None:
     for comando in (["xdg-open", cosa], ["gio", "open", cosa]):
         if not shutil.which(comando[0]):
             continue
-        p = subprocess.Popen(comando, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, env=ambiente())
+        p = subprocess.Popen(comando, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                             env=ambiente() if "://" in cosa else _per_i_vecchi(comando, ambiente()))
         try:
             if p.wait(4) == 0:
                 return

@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 PAGINA = """<!doctype html><meta charset=utf-8><title>Jack</title><body style="background:#1b1b1b;color:#eee;font:20px sans-serif"><h1>Jack di prova</h1><p id=p>…</p><script>
 (async () => {
   const r = {era: localStorage.getItem('chi'), biscotto: document.cookie, ua: navigator.userAgent, registra: typeof MediaRecorder,
@@ -56,8 +57,16 @@ class Jack(http.server.BaseHTTPRequestHandler):
         pass
 
 
+WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"   # dentro GNOME, con l'estensione di Jack gia' accesa
+
+
 def chiudi_finestra() -> bool:
     """La X della finestra, come la preme una persona: un programma spento di colpo non fa in tempo a scrivere quello che deve ricordare."""
+    if WAYLAND:
+        from app import linux
+        sua = next((f for f in linux.finestre() if f["titolo"] == "Jack"), None)
+        print("  la sua finestra:", sua, flush=True)
+        return bool(sua and linux.chiudi(sua["numero"]))
     from Xlib import X, display, protocol
     d = display.Display()
     try:
@@ -87,7 +96,14 @@ def main() -> int:
         while len(detto) < volta and time.time() - inizio < 90 and p.poll() is None:
             time.sleep(0.3)
         print(f"volta {volta}: {time.time() - inizio:.1f} s", json.dumps(detto[volta - 1] if len(detto) >= volta else None, ensure_ascii=False)[:1500], flush=True)
-        if os.environ.get("FOTO"):
+        if os.environ.get("FOTO") and WAYLAND:
+            from app import foto
+            time.sleep(1)
+            try:
+                foto.prendi(0, 0, 1920, 1080).save(os.environ["FOTO"])
+            except foto.NonSiFotografa as exc:
+                print("  niente foto:", str(exc)[:200], flush=True)
+        elif os.environ.get("FOTO"):
             import mss
             import mss.tools
             time.sleep(1)

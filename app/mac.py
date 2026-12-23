@@ -438,6 +438,11 @@ def scrivi_appunti(testo: str) -> None:
         raise ErroreMac(f"Non riesco a usare gli appunti del Mac ({errori.strip()[:80]}).")
 
 
+def si_batte(testo: str) -> bool:  # noqa: ARG001
+    """Sul Mac ogni segno si puo' battere, anche quelli che sulla tastiera non ci sono (vedi app/linux.py)."""
+    return True
+
+
 def incolla(testo: str) -> None:
     """Incolla il testo (cmd+v) e poi rimette negli appunti quello che c'era (se era testo)."""
     prima = leggi_appunti()

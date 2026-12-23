@@ -72,6 +72,27 @@ for n in ("google-chrome", "chrome_100_percent.pak"):
 P._parti([str(cromo / "google-chrome"), "--profile-directory=Lavoro"]); P._parti([str(DATI / "opt" / "bin" / "vlc")]); P._parti(["flatpak", "run", "com.discordapp.Discord"])
 P._parti([str(cromo / "google-chrome"), P._DICE_TUTTO])
 ver([c.count(P._DICE_TUTTO) for c in partiti] == [1, 0, 1, 1], "Chrome e i programmi fatti cosi' si aprono dicendo i loro pulsanti, gli altri come sempre", partiti)
+# Con lo schermo nuovo (Wayland) i programmi fatti con Qt 5 dicono i loro pulsanti solo se trovano scritto dove: ce lo scrive Jack.
+come, indirizzi, lascia_vero = [], [], V.lascia_indirizzo
+P.subprocess, V.lascia_indirizzo = types.SimpleNamespace(Popen=lambda c, env=None, **k: come.append(env.get("QT_QPA_PLATFORM")), DEVNULL=-3), lambda: indirizzi.append(1)
+for nome, dentro in (("vecchio", b"\x7fELF..libQt5Widgets.so.5"), ("nuovo", b"\x7fELF..libQt6Core.so.6"), ("gnome", b"\x7fELF..libgtk-4.so.1"), ("chissa", b"#!/bin/sh")):
+    (DATI / "opt" / "bin" / nome).write_bytes(dentro)
+suo_schermo = {k: os.environ.pop(k, None) for k in ("QT_QPA_PLATFORM", "XDG_SESSION_TYPE", "DISPLAY", "WAYLAND_DISPLAY")}
+os.environ["DISPLAY"] = ":0"
+quattro = [[str(DATI / "opt" / "bin" / n)] for n in ("vecchio", "nuovo", "gnome", "chissa")]
+for c in quattro:
+    P._parti(c)
+ver(come == [None] * 4 and not indirizzi, "con X11 si aprono come sempre", (come, indirizzi))
+os.environ["XDG_SESSION_TYPE"] = "wayland"; come.clear()
+for c in [*quattro, [str(cromo / "google-chrome")]]:
+    P._parti(c)
+ver(come == ["xcb", None, None, None, None] and len(indirizzi) == 2, "con Wayland quelli fatti con Qt 5 si aprono dove si lasciano leggere, gli altri come sempre", (come, indirizzi))
+P.subprocess, V.lascia_indirizzo = types.SimpleNamespace(Popen=lambda c, **k: partiti.append(c), DEVNULL=-3), lascia_vero
+for k, v in suo_schermo.items():
+    os.environ.pop(k, None)
+    if v:
+        os.environ[k] = v
+
 os.environ["LD_LIBRARY_PATH"], os.environ["LD_LIBRARY_PATH_ORIG"], os.environ["QT_PLUGIN_PATH"] = "/dentro/jack", "/sua", "/dentro/jack/qt"
 sys.frozen = True
 a = P.ambiente()
@@ -170,7 +191,26 @@ tendina = ALBERO[finestra.figli[1].figli[3].chi[1]]
 tendina.figli[0].zona, milano.zona, tendina.figli[0].figli[0].zona = (200, 244, 200, 60), (200, 274, 200, 24), (200, 246, 200, 24)
 e = [x for x in V.interroga(F)["elementi"] if x.get("su")]
 ver([x["n"] for x in e] == ["Bari", "Milano"], "una tendina aperta sta sopra a tutto", e)
-ver(V._come_misura(finestra.chi, programma.chi, {**F, "dentro": (100, 100, 1200, 1000)})[1] == 2.0, "uno schermo ingrandito al doppio si riconosce", V._come_misura(finestra.chi, programma.chi, {**F, "dentro": (100, 100, 1200, 1000)}))
+DOPPIA = {**F, "w": 1200, "h": 1000, "dentro": (100, 100, 1200, 1000)}
+ver(V._come_misura(finestra.chi, programma.chi, DOPPIA)[1] == 2.0, "uno schermo ingrandito al doppio si riconosce", V._come_misura(finestra.chi, programma.chi, DOPPIA))
+# I numeri veri presi su GNOME con Wayland il 23/12/2026: (bordo della finestra, con l'ombra), che cosa dice il programma di se', dove comincia a contare davvero.
+for chi, bordo, intera, sua, voluto in (
+        ("Firefox, che conta dall'ombra e lo dice", (319, 57, 1280, 972), (293, 34, 1332, 1024), (26, 23, 1280, 972), (1, 1.0, 293.0, 34.0)),
+        ("Firefox a tutto schermo", (0, 32, 1920, 1048), (0, 32, 1920, 1048), (0, 0, 1920, 1048), (1, 1.0, 0.0, 32.0)),
+        ("GTK 3, che conta dall'ombra", (319, 188, 640, 577), (293, 165, 692, 629), (0, 0, 692, 629), (1, 1.0, 293.0, 165.0)),
+        ("GTK 3 con lo schermo al doppio", (638, 376, 1280, 1154), (586, 330, 1384, 1258), (0, 0, 692, 629), (1, 2.0, 586.0, 330.0)),
+        ("GTK 4, che conta dal bordo", (610, 296, 700, 520), (584, 273, 752, 572), (0, 0, 700, 520), (1, 1.0, 610.0, 296.0)),
+        ("Qt, che conta da sotto la sua barra del titolo", (313, 190, 646, 573), (313, 190, 646, 573), (0, 0, 640, 540), (1, 1.0, 316.0, 220.0)),
+        ("Qt con lo schermo al doppio", (626, 380, 1292, 1146), (626, 380, 1292, 1146), (0, 0, 640, 540), (1, 2.0, 632.0, 440.0))):
+    w = Ogg(23, "W", sua)
+    (x, y, l, h), (ix, iy, il, ih) = bordo, intera
+    r = V._come_misura(w.chi, programma.chi, {**F, "x": x, "y": y, "w": l, "h": h, "dentro": intera, "ombra": [x - ix, ix + il - x - l, y - iy, iy + ih - y - h]})
+    ver(r == voluto, f"dove sono i pulsanti: {chi}", (r, voluto))
+barra = Ogg(75, "mutter-x11-frames", figli=[Ogg(23, "Vecchio", (0, 0, 640, 577), figli=[Ogg(43, "Close", (600, 5, 20, 20))])])
+ALBERO["/org/a11y/atspi/accessible/root"].figli.append(barra)
+V._V.update(finestre={})
+ver(V._la_finestra({**F, "numero": 99, "titolo": "Vecchio", "pid": 555}) is None, "la barra che GNOME disegna ai programmi vecchi non e' la loro finestra")
+ALBERO["/org/a11y/atspi/accessible/root"].figli.remove(barra)
 ver([V._tasti_del_menu(t) for t in ("s;<Alt>f:s;<Primary><Shift>s", "Ctrl+Shift+S", "Ctrl++", "F5", "s")] == ["ctrl+maiusc+s", "ctrl+maiusc+s", "ctrl++", "f5", ""],
     "le scorciatoie dei menu, dei programmi GTK e di quelli Qt", [V._tasti_del_menu(t) for t in ("Ctrl+Shift+S", "Ctrl++", "F5")])
 

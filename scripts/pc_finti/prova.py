@@ -26,6 +26,7 @@ TMP = pathlib.Path(tempfile.mkdtemp())
 os.environ.update(JACK_PC_DATI=str(TMP / "dati"), SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1")
 (TMP / "dati").mkdir()
 SU_MAC, SU_LINUX = sys.platform == "darwin", sys.platform.startswith("linux")
+SU_WAYLAND = SU_LINUX and os.environ.get("XDG_SESSION_TYPE") == "wayland"   # li' le finestre le mette la scrivania, dove sta il mouse
 if sys.platform == "win32":
     import schermi_win
 import segnala  # noqa: E402
@@ -131,6 +132,9 @@ def programma():
 
 class Finestra:
     def __init__(self, titolo, x, y, colore, quale="finestra"):
+        if SU_WAYLAND:
+            from app import linux
+            linux.sposta(x + 200, y + 200)
         self.titolo, self.colore = titolo, tuple(int(colore[i:i + 2], 16) for i in (1, 3, 5))
         self.registro = TMP / f"{titolo.replace(' ', '_')}_{time.time_ns()}.txt"
         comando = (["/usr/bin/python3" if SU_LINUX else sys.executable, str(QUI / (f"{quale}.py" if quale.endswith("_qt") else f"{quale}_{'linux' if SU_LINUX else 'mac'}.py")),
@@ -180,8 +184,8 @@ class Finestra:
 
 def schermi():
     if SU_LINUX:
-        from app import linux_x11
-        return linux_x11.schermi()
+        from app import linux
+        return linux.schermi()
     import mss
     with getattr(mss, "MSS", mss.mss)() as s:
         return [(m["left"], m["top"], m["width"], m["height"]) for m in s.monitors[1:]]
@@ -372,26 +376,35 @@ def tastiere(f):
     J("fine")
 
 
+def lingua_dei_tasti(quali):
+    """«us,ru»: due lingue, si usa la prima."""
+    if SU_WAYLAND:
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.input-sources", "sources", str([("xkb", q) for q in quali.split(",")])], check=False)
+        time.sleep(0.5)
+    else:
+        subprocess.run(["setxkbmap", quali], check=False)
+    time.sleep(0.4)
+
+
 def tastiere_linux(f):
     """Come tastiere(), su Linux: anche una tastiera che le nostre lettere non le ha proprio."""
     strano = "mario.rossi+prova@esempio.it #1 <a> {b} [c] ~ ` ^ € è É «ciao» 12+5*3 \\ | \"x\" 😀 привет"
     J("nuova"); J("finestre", porta_davanti=f.titolo)
     for nome, codice in (("italiana", "it"), ("francese", "fr"), ("tedesca", "de"), ("americana", "us"), ("russa", "ru"), ("due lingue", "us,ru")):
-        subprocess.run(["setxkbmap", codice], check=False)
-        time.sleep(0.4)
+        lingua_dei_tasti(codice)
         inizio = time.time()
         r = J("scrivi_testo", nome="Nome", testo=strano, sostituisci=True, serie=codice)
         ver(r["ok"] and f.testo == strano, f"tastiera {nome}: ogni segno arriva giusto", (f.testo, breve(r)))
         print(f"     {time.time() - inizio:.1f} s", flush=True)
         r = J("premi_tasti", tasti="ctrl+a"); r = J("premi_tasti", tasti="canc")
         ver(f.testo == "", f"tastiera {nome}: le scorciatoie vanno", (f.testo, breve(r)))
-    subprocess.run(["setxkbmap", "it"], check=False)
+    lingua_dei_tasti("it")
     lungo = "riga uno\nriga due è più lunga\n" * 20
-    from app import linux_x11
-    linux_x11.scrivi_appunti("quello di prima")
+    from app import linux
+    linux.scrivi_appunti("quello di prima")
     r = J("scrivi_testo", nome="Nome", testo=lungo, sostituisci=True, serie="lungo")
     ver(f.testo == lungo, "un testo lungo su piu' righe si incolla", (len(f.testo), breve(r)))
-    ver(linux_x11.leggi_appunti() == "quello di prima", "e gli appunti dell'utente tornano com'erano", linux_x11.leggi_appunti())
+    ver(linux.leggi_appunti() == "quello di prima", "e gli appunti dell'utente tornano com'erano", linux.leggi_appunti())
     J("fine")
 
 
@@ -509,6 +522,10 @@ class Secondo:
     p = None
 
     def metti(self, x, y, w, h, grande=100):
+        if SU_WAYLAND:  # GNOME parte gia' con due schermi veri (--virtual-monitor due volte)
+            print("schermi:", schermi(), flush=True)
+            self.principale = schermi()[0]
+            return next(iter(schermi()[1:]), None)
         if SU_LINUX:  # uno schermo solo, grande il doppio (pc-finti.yml), che X11 racconta come due monitor; li' i posti non sono mai negativi
             self.stacca()
             subprocess.run(["xrandr", "--delmonitor", "UNO"], check=False, capture_output=True)
@@ -532,6 +549,8 @@ class Secondo:
         return next((q for q in s if q[:2] != (0, 0)), None)
 
     def stacca(self):
+        if SU_WAYLAND:
+            return
         if SU_LINUX:
             subprocess.run(["xrandr", "--delmonitor", "DUE"], check=False, capture_output=True)
         elif SU_MAC:

@@ -1,7 +1,7 @@
 """Jack usa un computer con Linux: mouse, tastiera, finestre, programmi e pulsanti veri, come su Windows e sul Mac (23/12/2026).
 
 Ha le stesse funzioni di app/mac.py, con le stesse risposte: chi usa lo schermo non deve sapere dove si trova (vedi app/strato.py).
-- mouse, tastiera, finestre e appunti: app/linux_x11.py;
+- mouse, tastiera, finestre e appunti: app/linux_x11.py, o app/linux_gnome.py con lo schermo nuovo (Wayland), dove li ha solo la scrivania;
 - pulsanti, campi e menu: app/linux_voci.py, l'accessibilita' di Linux;
 - quali programmi ci sono e come si aprono: app/linux_programmi.py;
 - le scritte dentro un'immagine: tesseract, se c'e'.
@@ -18,7 +18,6 @@ import time
 
 from . import linux_programmi, linux_voci, linux_x11
 from .linux_programmi import APP_ITALIANE, app_browser, app_installate, apri, apri_app, browser_predefinito, cartella_browser, lancia  # noqa: F401
-from .linux_x11 import chiudi, fermo_da, incolla, metti_davanti, mouse_premuto, posizione, riquadri, schermi, scrivi_appunti, sua_domanda  # noqa: F401
 from .mac import ErroreMac, FailSafeException
 
 
@@ -28,12 +27,33 @@ def altrove() -> bool:
 
 
 def wayland() -> bool:
-    """Lo schermo nuovo di Linux: ogni programma vede solo se stesso, e per guardare e toccare gli altri serve il permesso dell'utente."""
+    """Lo schermo nuovo di Linux: ogni programma vede solo se stesso, le finestre degli altri le ha solo la scrivania."""
     return os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
 
 
-def foto_dal_portale(z: tuple):
-    raise ErroreMac("Questo Linux non lascia fotografare lo schermo.")
+ALTRA_SCRIVANIA = ("Su questo Linux un programma vede solo se stesso, e con questa scrivania non so ancora usare le finestre degli altri. Se all'accesso si puo' scegliere "
+                   "«Xorg» o «X11», li' faccio tutto. Intanto lavoro su file, comandi e nel browser di Jack.")
+
+
+def _schermo():
+    """Chi sa dove sono le finestre e muove mouse e tastiera, qui."""
+    if not wayland():
+        return linux_x11
+    if "GNOME" not in (os.environ.get("XDG_CURRENT_DESKTOP") or "").upper():
+        raise ErroreMac(ALTRA_SCRIVANIA)
+    from . import linux_gnome
+    return linux_gnome
+
+
+def _fa(nome: str):
+    def fai(*a, **k):
+        return getattr(_schermo(), nome)(*a, **k)
+    fai.__name__ = nome
+    return fai
+
+
+chiudi, fermo_da, incolla, leggi_appunti, metti_davanti, mouse_premuto, posizione, riquadri, schermi, scrivi_appunti, sua_domanda, foto_della_scrivania = map(_fa, (
+    "chiudi", "fermo_da", "incolla", "leggi_appunti", "metti_davanti", "mouse_premuto", "posizione", "riquadri", "schermi", "scrivi_appunti", "sua_domanda", "foto"))
 
 
 def schermo_permesso() -> bool:
@@ -56,13 +76,13 @@ def su_uno_schermo(x: float, y: float) -> bool:
 
 
 def sposta(x: int, y: int) -> None:
-    linux_x11.muovi(x, y)
+    _schermo().muovi(x, y)
 
 
 # ------------------------------------------------------------------ finestre
 
 def finestre() -> list[dict]:
-    return linux_x11.finestre()
+    return _schermo().finestre()
 
 
 def nome_finestra(f: dict) -> str:
@@ -121,21 +141,21 @@ class Mano:
 
     def moveTo(self, x, y, *_a, **_k):  # noqa: N802 - stesso nome di pyautogui
         self._controlla()
-        linux_x11.muovi(int(x), int(y))
+        _schermo().muovi(int(x), int(y))
         self._pausa()
 
     def click(self, x=None, y=None, clicks: int = 1, interval: float = 0.1, button: str = "left", **_k):
         self._controlla()
         if x is not None and y is not None:
-            linux_x11.muovi(int(x), int(y))
+            _schermo().muovi(int(x), int(y))
             time.sleep(0.02)  # il pulsante sotto si accorge che il mouse e' arrivato
         b = self._BOTTONI.get(button, 1)
         for n in range(max(1, int(clicks or 1))):
             if n:
                 time.sleep(min(interval, 0.15))
-            linux_x11.tasto_mouse(b, True)
+            _schermo().tasto_mouse(b, True)
             time.sleep(0.015)
-            linux_x11.tasto_mouse(b, False)
+            _schermo().tasto_mouse(b, False)
         self._pausa()
 
     def doubleClick(self, x=None, y=None, **k):  # noqa: N802
@@ -144,13 +164,13 @@ class Mano:
     def mouseDown(self, x=None, y=None, button: str = "left", **_k):  # noqa: N802
         self._controlla()
         if x is not None and y is not None:
-            linux_x11.muovi(int(x), int(y))
-        linux_x11.tasto_mouse(self._BOTTONI.get(button, 1), True)
+            _schermo().muovi(int(x), int(y))
+        _schermo().tasto_mouse(self._BOTTONI.get(button, 1), True)
 
     def mouseUp(self, x=None, y=None, button: str = "left", **_k):  # noqa: N802
         if x is not None and y is not None:
-            linux_x11.muovi(int(x), int(y))
-        linux_x11.tasto_mouse(self._BOTTONI.get(button, 1), False)  # sempre, anche con lo stop d'emergenza: mai lasciare il tasto premuto
+            _schermo().muovi(int(x), int(y))
+        _schermo().tasto_mouse(self._BOTTONI.get(button, 1), False)  # sempre, anche con lo stop d'emergenza: mai lasciare il tasto premuto
         self._controlla()
         self._pausa()
 
@@ -158,27 +178,27 @@ class Mano:
         self._controlla()
         x0, y0 = posizione()
         passi = max(4, int(duration / 0.02))
-        linux_x11.tasto_mouse(self._BOTTONI.get(button, 1), True)
+        _schermo().tasto_mouse(self._BOTTONI.get(button, 1), True)
         try:
             for i in range(1, passi + 1):  # a piccoli passi: i programmi devono vederlo muoversi
-                linux_x11.muovi(round(x0 + (x - x0) * i / passi), round(y0 + (y - y0) * i / passi))
+                _schermo().muovi(round(x0 + (x - x0) * i / passi), round(y0 + (y - y0) * i / passi))
                 time.sleep(duration / passi)
         finally:
-            linux_x11.tasto_mouse(self._BOTTONI.get(button, 1), False)
+            _schermo().tasto_mouse(self._BOTTONI.get(button, 1), False)
         self._pausa()
 
     def scroll(self, quanto, *_a, **_k):
         self._controlla()
         tacche = float(quanto) / 120
         for _ in range(max(1, round(abs(tacche)))):
-            linux_x11.tasto_mouse(4 if tacche > 0 else 5, True)
-            linux_x11.tasto_mouse(4 if tacche > 0 else 5, False)
+            _schermo().tasto_mouse(4 if tacche > 0 else 5, True)
+            _schermo().tasto_mouse(4 if tacche > 0 else 5, False)
             time.sleep(0.006)
         self._pausa()
 
     def write(self, testo: str, interval: float = 0.0, **_k):
         self._controlla()
-        linux_x11.batti(str(testo), interval)
+        _schermo().batti(str(testo), interval)
         self._pausa()
 
     def press(self, tasto: str, **_k):
@@ -186,9 +206,15 @@ class Mano:
 
     def hotkey(self, *tasti, **_k) -> list[str]:
         self._controlla()
-        reali = linux_x11.premi(combinazione(tasti))
+        reali = _schermo().premi(combinazione(tasti))
         self._pausa()
         return reali
+
+
+def si_batte(testo: str) -> bool:
+    """False: qualche segno sulla tastiera di chi usa il computer non c'e' (un'emoji, l'alfabeto di un altro paese) e questo schermo non lo lascia aggiungere.
+    Si incolla tutto in una volta: a pezzetti ci vorrebbero secondi."""
+    return not wayland() or _schermo().si_batte(testo)
 
 
 # ------------------------------------------------------------------ pulsanti e campi
@@ -217,9 +243,9 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
 
 
 def _voce_pulita(t: str) -> str:
-    """«{ e Automatic» -> «Automatic» (il pallino della scelta, letto come lettere), «Salva Ctrl+S» -> «Salva»."""
+    """«{ e Automatic» -> «Automatic» (il pallino della scelta, letto come lettere), «vy Controlla l'ortografia» senza «vy» (la spunta), «Salva Ctrl+S» -> «Salva»."""
     t = re.sub(r"\s+(?:(?:Ctr[li]|Alt|Shift|Maiusc|Super|Strg|Mai)\s*\+.*|F\d{1,2})$", "", t.strip())
-    segno = re.match(r"(?:[^\w\s]+\s+)+(?:\w\s+(?=\w{3}))?", t)
+    segno = re.match(r"(?:[^\w\s]+\s+)+(?:\w\s+(?=\w{3}))?|[vwy]{1,2}\s+(?=[^\W\d_a-z]\w\w)", t)
     return t[segno.end():] if segno and len(t) - segno.end() > 2 else t
 
 

@@ -66,7 +66,7 @@ def _modi() -> list[tuple]:
     from . import linux
     intero = [(c[0], _con(*c, ritaglia=True)) for c in (("gnome-screenshot", "-f", "@"), ("spectacle", "-b", "-n", "-f", "-o", "@"), ("grim", "@"),
                                                         ("scrot", "-o", "@"), ("import", "-window", "root", "@"))]
-    return [*([] if linux.wayland() else [("mss", _mss)]), ("portale", linux.foto_dal_portale), *intero]
+    return [("scrivania", linux.foto_della_scrivania) if linux.wayland() else ("mss", _mss), *intero]
 
 
 def prendi(x: int, y: int, w: int, h: int):
