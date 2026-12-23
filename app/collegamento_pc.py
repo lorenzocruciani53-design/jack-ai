@@ -49,7 +49,7 @@ VALIDITA_RICHIESTA_SOSPESA = 12 * 3600
 RITORNO_AVVIO = 90
 _AVVIO = time.monotonic()
 _SENZA_AVVISO = {"info", "schema", "ferma_comandi", "schermo_finestra", "schermo_fine", "schermo_ferma", "schermo_veloce",
-                 "schermo_qualita", "schermo_guardami_fine"}  # domande che Jack fa da solo, non richieste di chi usa Jack
+                 "schermo_qualita", "schermo_guardami_fine", "schermo_chiede", "schermo_chiede_via"}  # domande che Jack fa da solo, non richieste di chi usa Jack
 _USCITI: dict[tuple[str, str], float] = {}
 ATTESA_CONSENSO = 600  # secondi per il pulsante «Esegui» in chat: dal 23/12 chi non ce l'ha davanti riceve una notifica (attese.py)
 
@@ -597,6 +597,7 @@ def registra(utente: str, pc_id: str, nome: str, sistema: str, ws, host: str = "
     agente = Agente(utente, pc_id, nome, sistema, ws, host, pausa, versione)
     _AGENTI.setdefault(utente, {})[pc_id] = agente
     _USCITI.pop((utente, pc_id), None)
+    attese.di_nuovo(utente)
     return agente
 
 
@@ -1222,6 +1223,41 @@ def pc_del_consenso(utente: str, cid: str) -> str:
     if not voce or voce[0] != utente or not voce[2]:
         return ""
     return next((x["id"] for x in elenco(utente) if x["nome"] == voce[2]), voce[2])
+
+
+def ha_una_cornice(utente: str) -> bool:
+    """C'e' un PC Windows collegato (o e' questo)?"""
+    return locale() and os.name == "nt" or any(not a.pausa and "windows" in a.sistema.lower() for a in _AGENTI.get(utente, {}).values())
+
+
+async def domanda_sullo_schermo(utente: str, domanda: dict, risposto, di: str = "", chi: tuple[str, str] = ("", "")) -> None:
+    """La stessa scheda della chat, nella cornice dei PC dove Jack sta usando lo schermo (cornice_domanda.py; solo Windows ha la
+    cornice). risposto(valore): il pulsante toccato li'. Annullata quando la scheda si chiude altrove: allora si toglie anche dai PC.
+    Un programma di prima, o una cornice spenta, rispondono subito di no e resta la chat.
+    di: il computer di cui si parla. Il permesso per un computer si da' solo da li' (o dalla chat): non da un altro collegato all'account.
+    chi: sono_io.nuovo() di quando e' nata. Da un dispositivo che aspetta ancora il «Sì, sono io» sui PC non compare niente."""
+    pc = [a for a in _AGENTI.get(utente, {}).values() if not a.pausa and "windows" in a.sistema.lower() and di in ("", a.pc_id)]
+    dove = [a.pc_id for a in pc] + ([QUESTO_PC] if locale() and os.name == "nt" and (not di or e_questo(di)) else [])
+    if dove and chi[1]:
+        dove = [p for p in dove if await asyncio.to_thread(sono_io.puo, chi, p)]
+        pc = [a for a in pc if a.pc_id in dove]
+    if not dove:
+        return
+
+    async def su(pc_id: str) -> None:
+        esito = await chiedi(utente, pc_id, "schermo_chiede", domanda, attesa=ATTESA_CONSENSO + 30)
+        if esito.get("ok") and esito.get("scelta"):
+            await risposto(str(esito["scelta"]))
+
+    try:
+        await asyncio.gather(*(su(p) for p in dove))
+    except asyncio.CancelledError:
+        if QUESTO_PC in dove:
+            pc_strumenti.esegui("schermo_chiede_via", {"id": domanda["id"]})
+        for a in pc:
+            with contextlib.suppress(Exception):
+                await a.manda({"tipo": "richiesta", "id": f"{domanda['id']}-via", "azione": "schermo_chiede_via", "argomenti": {"id": domanda["id"]}})
+        raise
 
 
 def rispondi_consenso(utente: str, cid: str, scelta: str) -> bool:

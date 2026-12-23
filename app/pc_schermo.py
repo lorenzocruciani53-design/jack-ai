@@ -1613,6 +1613,12 @@ def esegui(azione: str, a: dict) -> dict:
             if a.get("livello") in disegno.QUALITA and not (insieme.chat_adesso() and turno_schermo.un_altro()):
                 cornice.qualita(a["livello"])
             return {"ok": True}
+        if nome in ("chiede", "chiede_via"):  # un permesso o una scelta sopra lo schermo, coi pulsanti nella cornice
+            from . import cornice_domanda
+            if nome == "chiede_via":
+                cornice_domanda.via(str(a.get("id") or ""))
+                return {"ok": True}
+            return {"ok": True, "scelta": cornice_domanda.chiede(a)}
         if nome == "finestra":  # solo il titolo: niente cornice, niente mouse
             return {"ok": True, **posto.dove(a)}
         if nome == "nuova":

@@ -21,6 +21,11 @@
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
   const PASSI = [
+    { id: "domanda-sopra-lo-schermo", dove: "#form-invio", solo: () => /Windows/.test(navigator.userAgent),
+      titolo: "Rispondi a Jack senza cambiare finestra", testo: "Se mentre usa il tuo PC gli serve un sì o una scelta, la domanda compare in alto a destra sullo schermo: leggi cosa vuole fare e tocchi la risposta lì." },
+    { id: "stato-chat-orbita", dove: "#elenco-conversazioni .voce-conversazione", apri: apriMenu, chiudi: chiudiMenu,
+      solo: () => !!window.StatoChat && !!document.querySelector("#elenco-conversazioni .voce-conversazione"),
+      titolo: "A che punto è ogni chat, a colpo d'occhio", testo: "Nell'elenco una cometa gira mentre Jack lavora, e diventa un pianeta quando ha finito. Se il segno è arancione, Jack aspetta una tua risposta." },
     { id: "siti-app-giochi", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Siti, app e giochi, in un minuto", testo: "Scrivi «fammi il sito della trattoria»: Jack ti mostra tre bozze gratis, ne scegli una e la finisce. Poi lo accendi con un tocco, e le prenotazioni ti arrivano sul telefono." },
     { id: "pagina-credito", dove: '[data-sezione="credito"]', apri: apriSezione("credito"), chiudi: chiudiImpostazioni, solo: () => typeof statoAccount !== "undefined" && !!(statoAccount?.credito?.mostra || statoAccount?.amministratore),
