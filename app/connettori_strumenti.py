@@ -648,7 +648,8 @@ def _da_byte(dati: bytes, tipo: str, nome: str, quanti: int = MAX_LETTURA) -> st
         return _taglia(testo[:quanti], quanti) + ("\n[...il resto e' tagliato]" if len(testo) > quanti else "")
     if tipo.startswith("text/") or tipo in ("application/json", "application/xml") or estensione in (
             "txt", "md", "csv", "json", "xml", "html", "py", "js", "css"):
-        return _taglia(attachments.decodifica_testo(dati), quanti)  # anche i CSV di Excel (Windows-1252) e i testi UTF-16
+        # anche i CSV di Excel (Windows-1252) e i testi UTF-16; di un file lunghissimo si apre solo la parte che serve
+        return _taglia(attachments.decodifica_testo(dati[:4 * quanti + 8]), quanti)
     return f"Questo tipo di file ({tipo or estensione or 'sconosciuto'}) non lo so leggere: c'e' solo il nome."
 
 
@@ -1415,6 +1416,11 @@ async def note_crea(stato, argomenti, consenso) -> str:
 
 async def esegui(stato: dict, nome: str, argomenti: dict, consenso) -> str:
     """consenso(dettagli, sempre_permesso) -> bool: mostra in chat il pulsante e aspetta la scelta."""
+    with argini.scaricando():
+        return await _esegui(stato, nome, argomenti, consenso)
+
+
+async def _esegui(stato: dict, nome: str, argomenti: dict, consenso) -> str:
     try:
         if nome == "posta_cerca":
             return await posta_cerca(stato, argomenti)

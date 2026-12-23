@@ -257,5 +257,5 @@ chk("chiuse tutte, non resta niente", not rimasto)
 for x in (a, b, nuova):
     x.basta = True
 server.should_exit = True
-print("TUTTO OK" if ok else "QUALCOSA NON VA")
-sys.exit(0 if ok else 1)
+print("TUTTO OK" if ok else "QUALCOSA NON VA", flush=True)
+os._exit(0 if ok else 1)   # il server di prova gira ancora: smontare Python intanto lo farebbe cadere, una volta su tante

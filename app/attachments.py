@@ -372,11 +372,12 @@ def estrai_testo(sorgente, tipo: str) -> tuple[str, str]:
     if TIPI_DOCUMENTO.get(tipo) in _UFFICIO:
         return testo_ufficio(sorgente, TIPI_DOCUMENTO[tipo])
     if tipo.startswith("text/"):
+        serve = 4 * TESTO_MASSIMO + 8   # un carattere sono al massimo quattro byte: il resto del file non si apre
         if isinstance(sorgente, (bytes, bytearray)):
-            dati = bytes(sorgente)
+            dati = bytes(sorgente[:serve])
         else:
             with open(sorgente, "rb") as f:
-                dati = f.read(TESTO_MASSIMO * 2)
+                dati = f.read(serve)
         testo = decodifica_testo(dati)
         nota = f"Letti i primi {TESTO_MASSIMO:,} caratteri.".replace(",", ".") if len(testo) > TESTO_MASSIMO else ""
         return testo[:TESTO_MASSIMO], nota

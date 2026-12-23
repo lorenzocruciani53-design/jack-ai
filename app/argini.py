@@ -4,9 +4,9 @@ Jack ha un processo solo e 512 MB di memoria, per tutti. Una foto, un documento 
 spedire e diventare enormi una volta aperti: qui si guarda la misura vera prima, e i lavori pesanti si fanno in fila.
 - foto: apri_foto e misure_foto (chat, logo e schede del Team, foto da modificare);
 - documenti: ufficio.py legge Word, Excel e PowerPoint un pezzo alla volta; i PDF hanno i loro limiti in attachments.py;
-- risposte dei siti e dei servizi collegati: agganci, per i client httpx;
+- risposte dei siti e dei servizi collegati: agganci, per i client httpx, e scaricando, per chi ne usa di grandi;
 - testi: MASSIMO_MESSAGGIO, sfoltisci per le file interminabili di righe vuote, json_leggero;
-- file caricati: carico e SU_DISCO, per non averne troppi tutti insieme;
+- file caricati: carico e SU_DISCO, per non averne troppi tutti insieme; quello che si apre di una richiesta sta in moduli.py;
 - file che partono: SulDisco, che in memoria ne tiene un pezzetto; IN_USCITA per le altre risposte grandi;
 - richieste: Turni, perche' una persona sola non ne faccia fare a Jack cento insieme (main._InFila);
 - database: NEL_DATABASE e RISCRITTO, perche' una persona sola non lo riempia per tutti (main._LimiteCorpo, e dove si salva);
@@ -106,12 +106,13 @@ class Conto:
     def __init__(self, massimo: int, a_testa: int = 0, disco: bool = False):
         self.massimo, self.a_testa, self.disco, self.usati, self.di = massimo, a_testa or massimo // 2, disco, 0, Counter()
 
-    def aggiungi(self, peso: int, chi: str = "") -> bool:
-        return self._prende(peso, chi) or _ripulisci() and self._prende(peso, chi)
+    def aggiungi(self, peso: int, chi: str = "", passa: bool = False) -> bool:
+        """passa: anche oltre la sua parte, ma mai oltre il massimo di tutti."""
+        return self._prende(peso, chi, passa) or _ripulisci() and self._prende(peso, chi, passa)
 
-    def _prende(self, peso: int, chi: str) -> bool:
+    def _prende(self, peso: int, chi: str, passa: bool) -> bool:
         with _POSTO:
-            suoi = self.di[chi] if chi else 0
+            suoi = self.di[chi] if chi and not passa else 0
             if peso > 0 and (self.usati + peso > self.massimo or suoi and suoi + peso > self.a_testa
                              or not self.disco and _occupata + _contata + peso > INSIEME):
                 return False
@@ -145,8 +146,30 @@ IN_MEMORIA = Conto(110 * 2**20)
 DI_CHAT = Conto(100 * 2**20, 40 * 2**20)  # le chat lunghissime, mentre Jack risponde
 IN_USCITA = Conto(120 * 2**20, 24 * 2**20)  # le risposte grandi, finche' chi le ha chieste non le ha ricevute (main._InFila)
 DAI_PC = Conto(80 * 2**20, 24 * 2**20)  # i messaggi grandi dei PC, mentre arrivano e finche' qualcuno usa quello che c'era dentro
+DA_FUORI = Conto(50 * 2**20, 12 * 2**20)  # chi non e' entrato, per la rete da cui chiama: non tocca i conti degli altri
 SU_DISCO = Conto(400 * 2**20, disco=True)  # i moduli con file, mentre arrivano (main._LimiteCorpo)
 DAL_DISCO = Conto(300 * 2**20, 80 * 2**20, disco=True)  # i file che partono (SulDisco)
+DAL_WEB = Conto(175 * 2**20, 30 * 2**20)  # quello che Jack scarica: pagine, allegati, risposte dei servizi. Contato tre volte, che aperto pesa di piu'
+WEB_PIENO = 100 * 2**20   # da qui in su va avanti solo la prima cosa chiesta: la piu' grande pesa 75
+SCATTO_WEB = 256 * 1024   # byte: una pagina normale non si conta nemmeno
+ATTESA_WEB = 90           # secondi, per un posto
+_IN_ARRIVO: dict[int, str] = {}   # le cose grandi che si stanno scaricando, dalla prima chiesta, e di chi sono
+_SCARICATO: contextvars.ContextVar[list | None] = contextvars.ContextVar("jack_scaricato", default=None)
+
+
+@contextlib.contextmanager
+def scaricando():
+    """Quello che si scarica qui dentro e' una cosa sola, e resta contato fino in fondo: di solito si prende il contenuto, la risposta si
+    butta, e intanto quel contenuto si legge."""
+    posti = []
+    segno = _SCARICATO.set(posti)
+    try:
+        yield
+    finally:
+        _SCARICATO.reset(segno)
+        while posti:
+            posti.pop().libera()
+        _IN_ARRIVO.pop(id(posti), None)
 
 
 async def in_corsia(corsia: str, funzione, *argomenti):
@@ -296,25 +319,51 @@ class _APezzi:
 
 
 class _Misurata(_APezzi, httpx.AsyncByteStream):
-    """Il corpo di una risposta: ci si ferma al massimo, non dopo averlo gia' in memoria."""
+    """Il corpo di una risposta: ci si ferma al massimo, non dopo averlo gia' in memoria. E quelle grandi si contano (DAL_WEB): se
+    una persona ne chiede tante insieme arrivano un po' alla volta."""
 
     def __init__(self, flusso, compressa: bool, massimo: int, secondi: float):
         super().__init__(flusso, compressa)
-        self.massimo, self.secondi = massimo, secondi
+        self.massimo, self.secondi, self.chi, di_tutti = massimo, secondi, CHI.get(), _SCARICATO.get()
+        self.suoi, self.posti = di_tutti is None, [] if di_tutti is None else di_tutti
 
     async def __aiter__(self):
-        letti, fine = 0, time.monotonic() + self.secondi
+        letti, contati, fine = 0, SCATTO_WEB, time.monotonic() + self.secondi
         async for dati in self.flusso:
             for pezzo in self._pezzi(dati):
                 letti += len(pezzo)
                 if letti > self.massimo:
                     raise RispostaTroppoGrande("La risposta e' troppo grande.")
+                while letti > contati:
+                    prima, contati = time.monotonic(), contati + SCATTO_WEB
+                    self.posti.append(await self._posto())
+                    fine += time.monotonic() - prima   # chi aspetta il posto non e' un sito lento
                 yield pezzo
             if time.monotonic() > fine:
                 raise httpx.ReadTimeout("La risposta non finisce mai.")
 
+    async def _posto(self) -> Carico:
+        """Se il posto non c'e' si aspetta. Va avanti sempre la cosa chiesta per prima, di una persona e di tutti: due a meta' si
+        aspetterebbero per sempre."""
+        io, fine = id(self.posti), time.monotonic() + ATTESA_WEB
+        _IN_ARRIVO.setdefault(io, self.chi)
+        while True:
+            in_fila = list(_IN_ARRIVO.items())
+            prima, sua = in_fila[0][0] == io, next((k for k, chi in in_fila if chi == self.chi), io) == io
+            if prima or DAL_WEB.usati < WEB_PIENO:
+                preso = carico(3 * SCATTO_WEB, self.chi, DAL_WEB, prima or sua)
+                if preso is not None:
+                    return preso
+            if time.monotonic() > fine:
+                raise RispostaTroppoGrande("Sto gia' scaricando troppe cose.")
+            await asyncio.sleep(0.1)
+
     async def aclose(self) -> None:
-        await self.flusso.aclose()
+        if self.suoi:
+            _IN_ARRIVO.pop(id(self.posti), None)
+        flusso, self.flusso = self.flusso, None   # httpx lo lega alla risposta, e la risposta a lui: resterebbe in memoria tutto
+        if flusso is not None:
+            await flusso.aclose()
 
 
 INTESTAZIONI = {"Accept-Encoding": "gzip, deflate"}  # i soli modi di comprimere che _APezzi sa aprire
@@ -590,9 +639,9 @@ class Carico(list):
         self._posa()
 
 
-def carico(peso: int, chi: str = "", conto: Conto = IN_MEMORIA) -> Carico | None:
+def carico(peso: int, chi: str = "", conto: Conto = IN_MEMORIA, passa: bool = False) -> Carico | None:
     """Il posto per i file di una richiesta (una lista vuota da riempire), o None se in memoria ce ne sono gia' troppi."""
-    if not conto.aggiungi(peso, chi):
+    if not conto.aggiungi(peso, chi, passa):
         return None
     c = Carico()
     c._posa = weakref.finalize(c, conto.togli, peso, chi)
@@ -810,6 +859,10 @@ class Turni:
 
 
 RICHIESTE = Turni(24)           # tutte quelle di una persona. Un browser ne fa una decina insieme, aprendo Jack
+PAGINE = Turni(4, 100)          # le pagine da aprire, che le prepara il processore: tante insieme lo tolgono a tutto il resto
+FILE_DELL_APP = Turni(100, 1000)  # pagine e programmi di Jack. Contano per la rete: dietro una sola ci puo' stare una scuola
+DEI_SERVIZI = Turni(60, 100)    # Amazon e Stripe, che chiamano dalla stessa rete per tante persone
+DI_SCONOSCIUTI = 1500           # richieste aperte da tutti quelli che non sono entrati, di qualunque rete
 DI_FILE = Turni(6)              # foto, video e documenti da preparare
 DI_TESTI = Turni(4)             # chat intere, ricerche. Quattro: tante quante le chat affiancate
 TUTTI_I_TESTI = Turni(12, 1000)  # gli stessi, di tutti insieme: mentre si apre, una chat enorme occupa decine di MB
@@ -861,16 +914,37 @@ class Cintura(threading.Thread):
         self.massimo, self.usata, self.libera, self.allacciata = massimo, usata, massimo, False
         self._basta = threading.Event()
 
+    def stringi(self) -> None:
+        """Quanta memoria si puo' ancora chiedere, da adesso."""
+        import resource
+        self.libera = self.massimo - MARGINE - self.usata()
+        presa = int(_leggi("/proc/self/statm").split()[5]) * resource.getpagesize()
+        resource.setrlimit(resource.RLIMIT_DATA, (presa + max(0, self.libera) * (2 if self.libera > SPAZIO_LARGO else 1),
+                                                  resource.getrlimit(resource.RLIMIT_DATA)[1]))
+
+    def fili(self) -> None:
+        """Quando tante richieste arrivano nello stesso istante, i thread nuovi prenotano in un decimo di secondo tutto quello che la
+        cintura aveva lasciato, e gli ultimi non partono. Si rifanno i conti e si riprova: se la memoria manca davvero, no."""
+        parte = threading.Thread.start
+
+        def start(thread) -> None:
+            try:
+                parte(thread)
+            except RuntimeError:
+                if not self.allacciata:
+                    raise
+                self.stringi()
+                parte(thread)
+        threading.Thread.start = start
+
     def run(self) -> None:
         import resource
-        pagina, duro = resource.getpagesize(), resource.getrlimit(resource.RLIMIT_DATA)[1]
+        duro = resource.getrlimit(resource.RLIMIT_DATA)[1]
         slaccia = lambda: resource.setrlimit(resource.RLIMIT_DATA, (duro, duro))  # noqa: E731
         finita_da, pulita, giro = 0.0, 0.0, 0
         while not self._basta.wait(self.OGNI):
             try:
-                self.libera = self.massimo - MARGINE - self.usata()
-                presa = int(_leggi("/proc/self/statm").split()[5]) * pagina
-                resource.setrlimit(resource.RLIMIT_DATA, (presa + max(0, self.libera) * (2 if self.libera > SPAZIO_LARGO else 1), duro))
+                self.stringi()
                 self.allacciata = True
                 giro += 1
                 if giro % 50 == 1 and self.libera > SPAZIO_LARGO:   # con tanta memoria libera un pezzo piccolo si deve poter prendere
@@ -892,9 +966,10 @@ class Cintura(threading.Thread):
                 finita_da = 0.0
                 continue
             finita_da = finita_da or adesso
-            if adesso - pulita > 5:   # quella che Python ha gia' lasciato torna al sistema
+            if adesso - pulita > 5:   # quella che nessuno usa piu', e quella che Python ha gia' lasciato, torna al sistema
                 pulita = adesso
                 with contextlib.suppress(Exception):
+                    _ripulisci()
                     ctypes.CDLL(None).malloc_trim(0)
             if self.libera < 4 * 2**20 and adesso - finita_da > SENZA_FIATO:
                 print("[memoria] finita da troppo tempo: mi riavvio", file=sys.stderr)
@@ -939,6 +1014,11 @@ def allaccia() -> Cintura | None:
         libreria = ctypes.CDLL(None)
         libreria.mallopt(-8, 2)            # M_ARENA_MAX
         libreria.mallopt(-3, 512 * 1024)   # M_MMAP_THRESHOLD
+    with contextlib.suppress(Exception):   # quanti file e collegamenti insieme: tutti quelli che il sistema permette
+        import resource
+        ora, tanti = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if 0 <= ora < 65_536:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (65_536 if tanti == resource.RLIM_INFINITY else min(65_536, tanti), tanti))
     try:
         trovato = _massimo_del_server()
     except (OSError, ValueError, IndexError):
@@ -946,6 +1026,7 @@ def allaccia() -> Cintura | None:
     if not trovato:
         return None
     cintura = Cintura(*trovato)
+    cintura.fili()
     cintura.start()
     print(f"[memoria] cintura allacciata: {trovato[0] // 2**20} MB", file=sys.stderr)
     return cintura

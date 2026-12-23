@@ -40,3 +40,5 @@ with httpx.Client(base_url=f"http://127.0.0.1:{PORTA}", timeout=30) as c:
         "".join(s.iter_text())
     ok(len(avvisi) == 1, "se l'app resta aperta, nessun avviso")
 server.should_exit = True
+sys.stdout.flush()
+os._exit(0)   # il server di prova gira ancora: smontare Python intanto lo farebbe cadere, una volta su tante

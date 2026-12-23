@@ -14,13 +14,26 @@ from __future__ import annotations
 import json
 import re
 import time
+from itertools import islice
 from urllib.parse import urlparse
 
 import httpx
 
+from . import argini
+
 PROTOCOLLO = "2025-06-18"
 DURATA_SESSIONE = 10 * 60
 MAX_TESTO = 15000
+# Che cosa risponde un servizio lo decide chi l'ha fatto, e un connettore lo aggiunge chiunque: di ogni risposta Jack tiene solo
+# quello che usa, e mai piu' di tanto.
+MASSIMO_SCHEDA = 300_000        # byte: chi e' il servizio, dove si chiede l'accesso, i gettoni
+MASSIMO_ELENCO = 1_000_000      # byte: gli strumenti. Quelli veri stanno sotto i 300 KB
+MASSIMO_PEZZI = 100_000         # di un JSON: aperto, un elenco di cose vuote pesa decine di volte tanto
+MASSIMO_INDIRIZZO = 2_000       # caratteri: un indirizzo, un codice
+MASSIMO_GETTONE = 16_000        # caratteri: uno piu' lungo non lo accetta nessun server
+MASSIMO_STRUMENTI = 500         # di un servizio
+RICORDATI = 8_000_000           # byte: gli elenchi di tutti i servizi insieme. Oltre, via i piu' vecchi
+MASSIME_SESSIONI = 2_000
 
 
 class ErroreMCP(Exception):
@@ -45,6 +58,37 @@ def _server_pubblico() -> bool:
     return config.SERVER_PUBBLICO
 
 
+def apri(grezzo: bytes):
+    """Il JSON mandato da un servizio. ValueError se non lo e', o se e' fatto apposta per riempire la memoria."""
+    if not argini.json_leggero(grezzo, MASSIMO_PEZZI):
+        raise ValueError("troppi pezzi")
+    try:
+        return json.loads(grezzo)
+    except RecursionError:
+        raise ValueError("troppo profondo") from None
+
+
+def breve(x, massimo: int) -> str:
+    """x, se e' un testo che ci sta: un indirizzo o un codice tagliato a meta' non servirebbe a niente."""
+    return x if isinstance(x, str) and len(x) <= massimo else ""
+
+
+def _indirizzo(x) -> str:
+    """x, se e' un indirizzo web scritto bene."""
+    try:
+        return x if breve(x, MASSIMO_INDIRIZZO) and urlparse(x).netloc else ""
+    except ValueError:
+        return ""
+
+
+def _diz(x) -> dict:
+    return x if isinstance(x, dict) else {}
+
+
+def _elenco(x) -> list:
+    return x if isinstance(x, list) else []
+
+
 def _origine(url: str) -> str:
     p = urlparse(url)
     return f"{p.scheme}://{p.netloc}"
@@ -58,13 +102,14 @@ async def _json(url: str, controlla) -> dict | None:
         except Exception:
             return None
     try:
-        r = await _http().get(url, headers={"Accept": "application/json", "MCP-Protocol-Version": PROTOCOLLO})
+        r = await _http().get(url, headers={"Accept": "application/json", "MCP-Protocol-Version": PROTOCOLLO},
+                              extensions={"massimo": MASSIMO_SCHEDA})
     except httpx.HTTPError:
         return None
     if r.status_code != 200:
         return None
     try:
-        dati = r.json()
+        dati = apri(r.content)
     except ValueError:
         return None
     return dati if isinstance(dati, dict) else None
@@ -97,7 +142,7 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
     try:
         r = await _http().post(url, json={"jsonrpc": "2.0", "id": 0, "method": "initialize",
                                           "params": _presentazione()},
-                               headers={"Accept": "application/json, text/event-stream"})
+                               headers={"Accept": "application/json, text/event-stream"}, extensions={"massimo": MASSIMO_SCHEDA})
         www = r.headers.get("www-authenticate", "")
         pubblico = r.status_code < 400
         if r.status_code >= 400 and r.status_code not in (401, 403):
@@ -114,7 +159,7 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
         risorsa_meta = None
     if pubblico and not risorsa_meta:
         raise SenzaAccesso("")
-    emittente = (risorsa_meta or {}).get("authorization_servers", [_origine(url)])[0]
+    emittente = next(filter(_indirizzo, _elenco((risorsa_meta or {}).get("authorization_servers"))), _origine(url))
     meta = None
     for candidato in _candidati_autorizzazione(emittente):
         meta = await _json(candidato, controlla)
@@ -128,6 +173,8 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
     if registrazione and not meta.get("registration_endpoint"):
         raise ErroreMCP("Questo servizio non permette ancora a Jack di collegarsi da solo.")
     for chiave in ("authorization_endpoint", "token_endpoint", "registration_endpoint"):
+        if meta.get(chiave) and not _indirizzo(meta[chiave]):
+            raise ErroreMCP("Il servizio ha risposto in modo strano.")
         if (meta.get(chiave) and urlparse(meta[chiave]).scheme != "https"
                 and (_server_pubblico() or not meta[chiave].startswith("http://127.0.0.1"))):
             raise ErroreMCP("Il servizio usa un collegamento non sicuro: Jack non lo usa.")
@@ -142,8 +189,9 @@ async def scopri(url: str, controlla=None, registrazione: bool = True) -> dict:
     return {
         "authorization_endpoint": meta["authorization_endpoint"], "token_endpoint": meta["token_endpoint"],
         "registration_endpoint": meta.get("registration_endpoint") or "",
-        "resource": (risorsa_meta or {}).get("resource") or url, "scope": scope,
-        "metodi_auth": meta.get("token_endpoint_auth_methods_supported") or [],
+        "resource": breve((risorsa_meta or {}).get("resource"), MASSIMO_INDIRIZZO) or url,
+        "scope": breve(scope, 2 * MASSIMO_INDIRIZZO),
+        "metodi_auth": [m for m in _elenco(meta.get("token_endpoint_auth_methods_supported"))[:20] if breve(m, 60)],
     }
 
 
@@ -165,19 +213,20 @@ async def registra(meta: dict, ritorno: str) -> dict:
         if meta.get("scope"):
             corpo["scope"] = meta["scope"]
         try:
-            r = await _http().post(meta["registration_endpoint"], json=corpo, headers={"Accept": "application/json"})
+            r = await _http().post(meta["registration_endpoint"], json=corpo, headers={"Accept": "application/json"},
+                                   extensions={"massimo": MASSIMO_SCHEDA})
         except httpx.HTTPError:
             raise ErroreMCP("Il servizio non risponde: riprova tra poco.")
         ultimo = r
         if r.status_code in (200, 201):
             try:
-                j = r.json()
+                j = _diz(apri(r.content))
             except ValueError:
                 break
-            if not j.get("client_id"):
+            if not breve(j.get("client_id"), MASSIMO_INDIRIZZO):
                 break
-            cliente = {"client_id": j["client_id"], "client_secret": j.get("client_secret", ""),
-                       "auth_method": j.get("token_endpoint_auth_method") or metodo}
+            cliente = {"client_id": j["client_id"], "client_secret": breve(j.get("client_secret"), MASSIMO_INDIRIZZO),
+                       "auth_method": breve(j.get("token_endpoint_auth_method"), 60) or metodo}
             if len(_REGISTRATI) > 500:
                 _REGISTRATI.clear()
             _REGISTRATI[chiave] = cliente
@@ -206,7 +255,7 @@ def _presentazione() -> dict:
 
 
 _SESSIONI: dict[str, tuple[float, str, str]] = {}  # id collegamento -> (scade, Mcp-Session-Id, nome del server)
-_STRUMENTI: dict[str, tuple[float, list]] = {}
+_STRUMENTI: dict[str, tuple[float, bytes]] = {}   # il testo dell'elenco: aperto pesa molto di piu'
 _contatore = iter(range(1, 10 ** 9))
 
 
@@ -215,7 +264,20 @@ def dimentica(cid: str) -> None:
     _STRUMENTI.pop(cid, None)
 
 
-async def _manda(url: str, gettone: str, messaggio: dict, sessione: str = "", attesa: float = 40) -> tuple[dict | None, str]:
+def _ricorda(dove: dict, cid: str, voce: tuple, massimo: int, peso) -> None:
+    """Un ricordo in piu'. Via quelli scaduti, e i piu' vecchi se insieme pesano troppo: ogni prova di collegamento ne lascia uno."""
+    dove.pop(cid, None)
+    dove[cid] = voce
+    adesso, usati = time.time(), sum(map(peso, dove.values()))
+    for vecchio, v in list(dove.items()):   # in ordine: prima i piu' vecchi
+        if v[0] > adesso and usati <= massimo:
+            break
+        usati -= peso(v)
+        del dove[vecchio]
+
+
+async def _manda(url: str, gettone: str, messaggio: dict, sessione: str = "", attesa: float = 40,
+                 massimo: int = MASSIMO_ELENCO) -> tuple[dict | None, str]:
     """POST di un messaggio JSON-RPC. Ritorna (risposta con lo stesso id, Mcp-Session-Id)."""
     intestazioni = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
                     "MCP-Protocol-Version": PROTOCOLLO}
@@ -226,8 +288,8 @@ async def _manda(url: str, gettone: str, messaggio: dict, sessione: str = "", at
     cercato = messaggio.get("id")
     try:
         async with _http().stream("POST", url, content=json.dumps(messaggio), headers=intestazioni,
-                                  timeout=httpx.Timeout(attesa, connect=10)) as r:
-            nuova = r.headers.get("mcp-session-id", "") or sessione
+                                  timeout=httpx.Timeout(attesa, connect=10), extensions={"massimo": massimo}) as r:
+            nuova = breve(r.headers.get("mcp-session-id"), 2 * MASSIMO_INDIRIZZO) or sessione
             if r.status_code == 401:
                 raise NonAutorizzato("Accesso scaduto.")
             if r.status_code == 404 and sessione:
@@ -257,12 +319,12 @@ async def _manda(url: str, gettone: str, messaggio: dict, sessione: str = "", at
                 return trovata, nuova
             corpo = await r.aread()
             try:
-                j = json.loads(corpo)
+                j = apri(corpo)
             except ValueError:
                 raise ErroreMCP("Il servizio ha risposto in modo strano.")
             if isinstance(j, list):
                 j = next((x for x in j if isinstance(x, dict) and x.get("id") == cercato), None)
-            return j, nuova
+            return j if isinstance(j, dict) else None, nuova
     except httpx.TimeoutException:
         raise ErroreMCP("Il servizio ci mette troppo a rispondere: riprova tra poco.")
     except httpx.HTTPError:
@@ -275,7 +337,7 @@ class _SessioneScaduta(ErroreMCP):
 
 def _risposta(righe: list[str], cercato) -> dict | None:
     try:
-        j = json.loads("\n".join(righe))
+        j = apri("\n".join(righe).encode())
     except ValueError:
         return None
     return j if isinstance(j, dict) and j.get("id") == cercato else None
@@ -289,41 +351,59 @@ async def _sessione(url: str, gettone: str, cid: str, nuova: bool = False) -> st
                                                      "params": _presentazione()})
     if not risposta or "error" in risposta:
         raise ErroreMCP("Il servizio non ha accettato la connessione.")
-    nome = ((risposta.get("result") or {}).get("serverInfo") or {}).get("name", "")
+    nome = str(_diz(_diz(risposta.get("result")).get("serverInfo")).get("name") or "")[:80]
     await _manda(url, gettone, {"jsonrpc": "2.0", "method": "notifications/initialized"}, sessione)
-    _SESSIONI[cid] = (time.time() + DURATA_SESSIONE, sessione, nome)
+    _ricorda(_SESSIONI, cid, (time.time() + DURATA_SESSIONE, sessione, nome), MASSIME_SESSIONI, lambda _: 1)
     return sessione
 
 
-async def _chiedi(url: str, gettone: str, cid: str, metodo: str, parametri: dict, attesa: float = 40) -> dict:
+async def _chiedi(url: str, gettone: str, cid: str, metodo: str, parametri: dict, attesa: float = 40,
+                  massimo: int = MASSIMO_ELENCO) -> dict:
     sessione = await _sessione(url, gettone, cid)
     messaggio = {"jsonrpc": "2.0", "id": next(_contatore), "method": metodo, "params": parametri}
     try:
-        risposta, _ = await _manda(url, gettone, messaggio, sessione, attesa)
+        risposta, _ = await _manda(url, gettone, messaggio, sessione, attesa, massimo)
     except _SessioneScaduta:
         sessione = await _sessione(url, gettone, cid, nuova=True)
-        risposta, _ = await _manda(url, gettone, messaggio, sessione, attesa)
+        risposta, _ = await _manda(url, gettone, messaggio, sessione, attesa, massimo)
     if not risposta:
         raise ErroreMCP("Il servizio non ha risposto.")
     if "error" in risposta:
-        errore = risposta["error"] or {}
+        errore = _diz(risposta["error"])
         raise ErroreMCP(f"Il servizio dice: {str(errore.get('message') or 'errore')[:300]}")
-    return risposta.get("result") or {}
+    return _diz(risposta.get("result"))
+
+
+def _magro(t) -> dict | None:
+    """Di uno strumento, quello che Jack usa: il nome, a che cosa serve, i primi parametri, se legge o cancella."""
+    nome = breve(_diz(t).get("name"), 200)
+    if not nome:
+        return None
+    schema = _diz(t.get("inputSchema"))
+    parametri = [(str(n), _diz(p)) for n, p in islice(_diz(schema.get("properties")).items(), 15)]
+    richiesti = {r for r in _elenco(schema.get("required")) if isinstance(r, str)}
+    note = _diz(t.get("annotations"))
+    return {"name": nome, "description": str(t.get("description") or "").strip()[:300],
+            "inputSchema": {"properties": {n[:100]: {"type": str(p.get("type") or "")[:60], "description": str(p.get("description") or "")[:80]}
+                                           for n, p in parametri},
+                            "required": [n[:100] for n, _ in parametri if n in richiesti]},
+            "annotations": {k: bool(note[k]) for k in ("readOnlyHint", "destructiveHint") if k in note}}
 
 
 async def strumenti(url: str, gettone: str, cid: str) -> list[dict]:
     """Gli strumenti che il servizio offre (ricordati per qualche minuto)."""
     voce = _STRUMENTI.get(cid)
     if voce and voce[0] > time.time():
-        return voce[1]
+        return json.loads(voce[1])
     elenco, cursore = [], None
     for _ in range(5):
         risultato = await _chiedi(url, gettone, cid, "tools/list", {"cursor": cursore} if cursore else {})
-        elenco += [t for t in risultato.get("tools") or [] if isinstance(t, dict) and t.get("name")]
-        cursore = risultato.get("nextCursor")
-        if not cursore:
+        elenco += [t for t in map(_magro, _elenco(risultato.get("tools"))[:MASSIMO_STRUMENTI - len(elenco)]) if t]
+        cursore = breve(risultato.get("nextCursor"), MASSIMO_INDIRIZZO)
+        if not cursore or len(elenco) >= MASSIMO_STRUMENTI:
             break
-    _STRUMENTI[cid] = (time.time() + DURATA_SESSIONE, elenco)
+    dati = json.dumps(elenco, ensure_ascii=False, separators=(",", ":")).encode()
+    _ricorda(_STRUMENTI, cid, (time.time() + DURATA_SESSIONE, dati), RICORDATI, lambda v: len(v[1]))
     return elenco
 
 
@@ -346,7 +426,7 @@ def distruttivo(strumento: dict) -> bool:
 def testo_risultato(risultato: dict) -> str:
     """Il risultato di tools/call come testo per Jack."""
     pezzi = []
-    for parte in risultato.get("content") or []:
+    for parte in _elenco(risultato.get("content")):
         if not isinstance(parte, dict):
             continue
         if parte.get("type") == "text":
@@ -367,5 +447,7 @@ def testo_risultato(risultato: dict) -> str:
 
 
 async def usa(url: str, gettone: str, cid: str, nome: str, argomenti: dict) -> str:
-    risultato = await _chiedi(url, gettone, cid, "tools/call", {"name": nome, "arguments": argomenti or {}}, attesa=90)
+    from . import connettori
+    risultato = await _chiedi(url, gettone, cid, "tools/call", {"name": nome, "arguments": argomenti or {}}, attesa=90,
+                              massimo=connettori.MASSIMO_RISPOSTA)
     return testo_risultato(risultato)
