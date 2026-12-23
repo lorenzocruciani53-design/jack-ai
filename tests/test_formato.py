@@ -25,7 +25,7 @@ pulsanti = formato.istruzioni(False, pulsanti=True)
 chk("chat vera: regole di formato + pulsanti", pulsanti.startswith(scritte) and "PULSANTI SOTTO LA RISPOSTA" in pulsanti)
 chk("senza pulsanti: nessun blocco speciale", "```quiz" not in scritte and "```scelta" not in scritte)
 chk("a voce niente pulsanti", formato.istruzioni(True, pulsanti=True) == "")
-chk("regole con i pulsanti ancora corte", len(pulsanti) < 2900, len(pulsanti))
+chk("regole con i pulsanti ancora corte", len(pulsanti) < 3250, len(pulsanti))  # dal 23/12 tre regole in piu', contro i dettagli sbagliati
 NOMI_AI = ("claude", "gemini", "gpt", "grok", "llama", "mistral", "deepseek", "qwen", "openai", "anthropic")
 chk("nessun nome di AI nelle regole", not any(n in pulsanti.lower() for n in NOMI_AI))
 
@@ -46,7 +46,7 @@ chk("la risposta in arrivo esce a flusso (e finisce prima di diventare definitiv
 # I blocchi che il prompt chiede sono quelli che il telefono e il PC sanno disegnare
 inter = leggi("static/interattivi.js")
 chk("i quiz hanno le loro istruzioni, solo per chi li chiede", "```quiz" in formato.QUIZ and "```quiz" not in formato.INTERATTIVI
-    and len(formato.istruzioni(False, pulsanti=True, quiz=False)) < 2050, len(formato.istruzioni(False, pulsanti=True, quiz=False)))
+    and len(formato.istruzioni(False, pulsanti=True, quiz=False)) < 2450, len(formato.istruzioni(False, pulsanti=True, quiz=False)))
 # Finito un lavoro Jack propone la cosa dopo, spiegata e col suo pulsante (23/12: «ha finito e dopo non mi viene piu' niente»).
 senza_quiz = formato.istruzioni(False, pulsanti=True, quiz=False)
 chk("finito un lavoro si propone il passo dopo, coi pulsanti e mai a vuoto", all(p in senza_quiz for p in (
