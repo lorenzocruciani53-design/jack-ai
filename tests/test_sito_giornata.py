@@ -121,13 +121,25 @@ DOPO = r'''
   const punto = () => S.dataset.fase + " " + S.dataset.passo, su = (y) => scrollTo({ top: y, behavior: "instant" });
   // Il tempo finto corre piu' in fretta di quanto il browser disegni: qui gli si lascia il tempo (vero) di farlo e di dire cosa si vede
   const disegna = async () => { for (let k = 0; k < 12; k++) { let x = 0; for (let i = 0; i < 6e6; i++) x += i % 7; window.__x = x; await aspetta(1); } };
+  // Il sole: sta sull'arco disegnato, e sul telefono in nessun momento del giorno passa sopra le lettere del titolo
+  const arco = () => { const a = $(".g-arco").getBoundingClientRect(); return { x: a.x + a.width / 2, y: a.y + a.height / 2, rx: a.width / 2, ry: a.height / 2 }; };
+  const fuoriArco = () => { const a = arco(), s = $(".g-sole").getBoundingClientRect(); return Math.abs(Math.hypot((s.x + s.width / 2 - a.x) / a.rx, (s.y + s.height / 2 - a.y) / a.ry) - 1); };
+  const coperti = () => $$(".g-tu b").filter((b) => {
+    const prima = b.style.transform; b.style.transform = "none"; const g = document.createRange(); g.selectNodeContents(b); const righe = [...g.getClientRects()], a = arco(), raggio = $(".g-sole").offsetWidth / 2; b.style.transform = prima;
+    return righe.some((r) => Array.from({ length: 121 }, (_, k) => [a.x - a.rx * Math.cos(k * Math.PI / 120), a.y - a.ry * Math.sin(k * Math.PI / 120)]).some(([x, y]) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom + 2)) < raggio));
+  }).map((b) => b.textContent);
   const lavoro = async (ms) => { const [f, t] = [window.__fotogrammi, window.__timer]; await aspetta(ms); return [window.__fotogrammi - f, window.__timer - t - 1]; }; // quanto lavora lo script in quel tempo (tolto il mio)
   try {
     await aspetta(2200);
     ver([...document.fonts].some((f) => f.status === "loaded"), "il carattere e' quello del sito", [...document.fonts].map((f) => f.family + " " + f.status));
     ver(radice.scrollWidth <= innerWidth, "niente esce di lato", [radice.scrollWidth, innerWidth]);
     ver($$(".g-carta > * > *").length > 9 && $$(".g-carta > * > *").every((e) => e.matches(window.__pezzi)), "ogni pezzo dell'anteprima ha il suo nome negli stili", $$(".g-carta > * > *").filter((e) => !e.matches(window.__pezzi)).map((e) => e.outerHTML.slice(0, 60)));
-    if (prova === "computer" || prova === "telefono") {
+    if (prova !== "ferma") ver(fuoriArco() < .02, "il sole sta sull'arco disegnato", fuoriArco());
+    if (innerWidth <= 900) ver($$(".g-tu b").length === 5 && !coperti().length, "a nessuna ora il sole passa sopra il titolo", coperti());
+    if (prova === "finestra") { // una finestra a meta' schermo, o un tablet girato
+      const primo = $(".g-fisso .bottone.primo.solo-nuovi").getBoundingClientRect(), ore = $(".g-ore").getBoundingClientRect();
+      ver(innerWidth > 700 && innerWidth <= 900 && innerHeight < 720 && primo.bottom < innerHeight && ore.bottom <= innerHeight, "il pulsante e le ore si vedono senza scorrere", [innerWidth, innerHeight, primo.bottom, ore.bottom]);
+    } else if (prova === "computer" || prova === "telefono") {
       ver(radice.classList.contains("viva") && $(".g-orologio time").textContent === "10:30" && $("h1").classList.contains("g-ora") && siVede($("h1 .g-tu")) && siVede($("h1 .g-jack")) && S.dataset.fase === "0", "si apre con lo slogan, all'ora di chi guarda", [punto(), $(".g-orologio time").textContent]);
       const nota = prova === "telefono" ? S.getBoundingClientRect().bottom - $(".g-ore").getBoundingClientRect().bottom : 0; // sul telefono la nota piccola resta appena sotto
       ver(S.offsetHeight - nota <= innerHeight && S.offsetHeight >= innerHeight - 1 && nota < 70, "la scena sta tutta in una schermata", [S.offsetHeight, innerHeight, nota]);
@@ -217,8 +229,8 @@ DOPO = r'''
 '''
 TESSERA = json.dumps({"g": "2026-12-16", "p": "pro", "dal": "2026-12-19"})
 # (prova, ora, chi guarda, misura della finestra, opzioni in piu', quanti controlli almeno)
-PROVE = [("computer", "10:30", "", "1440,900", [], 39), ("telefono", "10:30", "", "520,900", [], 32), ("giri", "10:30", "", "1280,800", [], 7),
-         ("chi-paga", "22:00", TESSERA, "520,900", [], 9), ("ferma", "13:00", "", "1280,900", ["--force-prefers-reduced-motion"], 9)]
+PROVE = [("computer", "10:30", "", "1440,900", [], 40), ("telefono", "10:30", "", "520,900", [], 34), ("finestra", "12:00", "", "860,780", [], 7), ("giri", "10:30", "", "1280,800", [], 8),
+         ("chi-paga", "22:00", TESSERA, "520,900", [], 11), ("ferma", "13:00", "", "1280,900", ["--force-prefers-reduced-motion"], 9)]
 
 
 def trova_browser():
