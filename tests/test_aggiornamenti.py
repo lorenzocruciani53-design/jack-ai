@@ -216,6 +216,83 @@ with tempfile.TemporaryDirectory() as tmp:
         jw.sys = sys_vero
         jw.MAC, jw.COMPILATO = sys.platform == "darwin", False
 
+# ---- Jack per Linux: un file solo, che si mette nel menu dei programmi e si cambia da solo
+import base64, hashlib, io  # noqa: E402
+import platform as _pf  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
+privata = Ed25519PrivateKey.generate()
+NUOVA, PRIMA = "b" * 40, "a" * 40
+veri = {k: getattr(jw, k) for k in ("MAC", "LINUX", "COMPILATO", "MENU_LINUX", "AVVIO_LINUX", "COMANDO_APRI", "COMANDO_SFONDO", "CHIAVE_AGGIORNAMENTI", "versione_mia",
+                                    "_ALL_AVVIO", "programma", "urllib", "sys")}
+macchina_vera, tubo_vero = _pf.machine, os.environ.get("APPIMAGE")
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = _pl.Path(tmp)
+    mio = tmp / "Programmi miei" / "Jack-Linux.AppImage"
+    mio.parent.mkdir(); mio.write_bytes(b"\x7fELF" + b"vecchio" * 10)
+    rete, chieste = {}, []
+
+    def apri_rete(indirizzo, timeout=0):
+        chieste.append(getattr(indirizzo, "full_url", indirizzo).split("/")[-1])
+        if chieste[-1] not in rete:
+            raise OSError("404")
+        return io.BytesIO(rete[chieste[-1]])
+
+    def pubblica(nome="Jack-Linux.AppImage", corpo=b"\x7fELF" + b"n" * 20_000_100, firma=True, versione=NUOVA):
+        rete.clear(); chieste.clear()
+        rete.update({nome: corpo, f"versione-{nome}.txt": versione.encode()})
+        if firma:
+            rete[nome + ".firma"] = base64.b64encode(privata.sign(f"jack-aggiornamento|{versione}|{hashlib.sha256(corpo if firma is True else firma).hexdigest()}".encode()))
+        jw._ALL_AVVIO = jw.impronta_programma()
+
+    jw.MAC, jw.LINUX, jw.COMPILATO = False, True, True
+    jw.MENU_LINUX, jw.AVVIO_LINUX = tmp / "share" / "applications" / "jack.desktop", tmp / "config" / "autostart" / "jack.desktop"
+    jw.COMANDO_APRI, jw.COMANDO_SFONDO = [str(mio)], [str(mio), "--sfondo"]
+    jw.CHIAVE_AGGIORNAMENTI = base64.b64encode(privata.public_key().public_bytes_raw()).decode()
+    jw.versione_mia, jw.programma = lambda: PRIMA, lambda: mio
+    jw.urllib = types.SimpleNamespace(request=types.SimpleNamespace(urlopen=apri_rete, Request=lambda u, **k: types.SimpleNamespace(full_url=u)))
+    os.environ["APPIMAGE"] = str(mio)
+    try:
+        (tmp / "dentro").mkdir(); (tmp / "dentro" / "jack.png").write_bytes(b"logo")
+        jw.sys = types.SimpleNamespace(_MEIPASS=str(tmp / "dentro"), executable=str(mio), argv=["Jack"], platform="linux")
+        jw.nel_menu_linux()
+        scheda = jw.MENU_LINUX.read_text(encoding="utf-8")
+        chk("Linux: si mette nel menu dei programmi, col suo logo", "Name=Jack" in scheda and f'Exec="{mio}"'.replace("\\", "\\\\") in scheda and "StartupWMClass=Jack" in scheda
+            and list((tmp / "share").glob("icons/**/jack.png")), scheda)
+        jw.avvio_automatico(True)
+        chk("Linux: parte all'accesso, in sottofondo", '"--sfondo"' in jw.AVVIO_LINUX.read_text(encoding="utf-8") and "NoDisplay=true" in jw.AVVIO_LINUX.read_text(encoding="utf-8"))
+        jw.avvio_automatico(False)
+        chk("Linux: scollegato non parte piu'", not jw.AVVIO_LINUX.exists())
+        _pf.machine = lambda: "aarch64"
+        chk("Linux con ARM: il suo pacchetto", jw.nome_linux() == "Jack-Linux-ARM.AppImage")
+        _pf.machine = lambda: "x86_64"
+        chk("Linux: il pacchetto di tutti gli altri", jw.nome_linux() == "Jack-Linux.AppImage")
+        com_era = mio.read_bytes()
+        pubblica(versione=PRIMA); jw.scarica_aggiornamento_linux()
+        chk("Linux: se e' gia' l'ultima non scarica niente", chieste == ["versione-Jack-Linux.AppImage.txt"], chieste)
+        pubblica(firma=False); jw.scarica_aggiornamento_linux()
+        chk("Linux: senza firma non lo scarica nemmeno", "Jack-Linux.AppImage" not in chieste and mio.read_bytes() == com_era, chieste)
+        pubblica(firma=b"un altro file"); jw.scarica_aggiornamento_linux()
+        chk("Linux: con la firma di un altro file resta quello di prima", mio.read_bytes() == com_era and not list(mio.parent.glob(".*nuovo")), list(mio.parent.iterdir()))
+        pubblica(corpo=b"<html>pagina strana</html>" * 900_000); jw.scarica_aggiornamento_linux()
+        chk("Linux: una pagina al posto del programma non si installa", mio.read_bytes() == com_era)
+        jw.AGGIORNAMENTO["pronto"] = False
+        pubblica(); jw.aggiorna_da_solo()
+        chk("Linux: quello nuovo e firmato prende il posto del vecchio", mio.read_bytes() == rete["Jack-Linux.AppImage"] and jw.AGGIORNAMENTO["pronto"] and [f.name for f in mio.parent.iterdir()] == [mio.name],
+            list(mio.parent.iterdir()))
+        chk("Linux: e si puo' aprire", os.name == "nt" or os.access(mio, os.X_OK))
+        chieste.clear(); jw.scarica_aggiornamento_linux()
+        chk("Linux: gia' cambiato, non lo riscarica", chieste == [], chieste)
+        os.environ.pop("APPIMAGE")
+        jw._ALL_AVVIO = jw.impronta_programma(); jw.scarica_aggiornamento_linux()
+        chk("Linux: dal codice non si aggiorna", chieste == [], chieste)
+    finally:
+        for k, v in veri.items():
+            setattr(jw, k, v)
+        _pf.machine = macchina_vera
+        os.environ.pop("APPIMAGE", None)
+        if tubo_vero:
+            os.environ["APPIMAGE"] = tubo_vero
+
 code = (RADICE / "static" / "jackcode.js").read_text(encoding="utf-8")
 chk("Jack Code: «Collega questo Mac» col link giusto", "Collega questo Mac" in code and '"/scarica/mac"' in code
     and "/scarica/mac-intel" in code)

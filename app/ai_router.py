@@ -3260,7 +3260,8 @@ async def _prompt_pc(utente: str, luogo: dict, chi: insieme.Chi | None = None) -
     mac = sistema.lower().startswith(("darwin", "mac"))
     shell = ("Su Windows i comandi girano in cmd.exe: usa la sintassi di cmd (dir, type, &&) o powershell -Command \"...\"."
              if windows else "E' un Mac: i comandi girano in sh (ls, cat, &&); «open» apre file, cartelle e app (open -a "
-             "Safari)." if mac else "I comandi girano nella shell del sistema (sh).")
+             "Safari)." if mac else "E' un computer con Linux: i comandi girano in sh (ls, cat, &&); «xdg-open» apre file, cartelle e siti."
+             if sistema.lower().startswith("linux") else "I comandi girano nella shell del sistema (sh).")
     testa = PROMPT_PC.format(pc=luogo.get("pc_nome") or "PC", sistema=sistema or "sistema sconosciuto",
                              cartella=luogo["cartella"], shell=shell)
     if luogo.get("tipo") in ("sessione", "progetto"):
@@ -3280,7 +3281,7 @@ async def _prompt_pc(utente: str, luogo: dict, chi: insieme.Chi | None = None) -
 # Le istruzioni di base (chat normale) dicono che Jack non tocca i dispositivi: in Jack Code e' il contrario.
 # Il modello veloce, con le due frasi insieme, a volte rispondeva «non posso aprire Chrome».
 _LIMITE_DISPOSITIVI = ("In questa chat non comandi il computer, il telefono o altri dispositivi dell'utente: lavori dentro la chat.\n"
-                       "I PC si comandano da Jack Code (dal piano Plus), con Jack per Windows o Mac acceso su quel PC. Se te lo chiedono,\n"
+                       "I PC si comandano da Jack Code (dal piano Plus), con Jack per Windows, Mac o Linux acceso su quel PC. Se te lo chiedono,\n"
                        "dillo con chiarezza.")
 _LIMITE_CODICE = "- non esegui codice e non vedi i file sul dispositivo (solo gli allegati);\n"
 _IN_JACK_CODE = ("Qui sei in JACK CODE: lavori sui file, sui comandi e sui PC dell'utente con i tuoi strumenti (vedi "
@@ -3356,7 +3357,7 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
     """I PC dell'utente (accesi o no) e la modalita' di autorizzazione: Jack sa sempre dove puo' agire."""
     testa = "\n\nI PC DELL'UTENTE (Jack Code e' collegato a questi computer: li comandi tu, scegli il PC con «pc»):\n"
     if not pcs:
-        testa += ("- nessuno. Per comandare un computer basta aprire Jack per Windows o per Mac su quel computer con "
+        testa += ("- nessuno. Per comandare un computer basta aprire Jack per Windows, Mac o Linux su quel computer con "
                   "lo stesso account e toccare «Avvia» quando chiede «Avviare la connessione?» (li' o sul telefono). "
                   "Finche' non c'e', non puoi toccare un computer: dillo se te lo chiede.\n")
     for p in pcs:
@@ -3460,7 +3461,7 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "«fatto» solo se l'hai visto; se qualcosa non riesce dillo chiaramente. Mai dire che e' andata se non "
                   "l'hai controllato.\n")
     elif pcs:
-        testa += "Nessuno e' acceso adesso: per comandarli devono essere accesi con Jack aperto (Windows o Mac).\n"
+        testa += "Nessuno e' acceso adesso: per comandarli devono essere accesi con Jack aperto (Windows, Mac o Linux).\n"
     return testa + permessi_code.PROMPT[permessi_code.valido(modo)] + "\n"
 
 
@@ -3494,7 +3495,7 @@ def _pc_scelto(stato: dict, richiesto) -> dict | str:
                     + "): indica quale con «pc», o chiediglielo se non si capisce.")
         p = accesi[0] if accesi else (pcs[0] if pcs else None)
         if not p:
-            return ("L'utente non ha PC collegati: serve Jack per Windows o per Mac aperto sul computer, e un tocco su "
+            return ("L'utente non ha PC collegati: serve Jack per Windows, Mac o Linux aperto sul computer, e un tocco su "
                     "«Avvia» quando chiede di collegarlo.")
     if p.get("pausa"):
         return collegamento_pc.in_pausa(p["nome"])

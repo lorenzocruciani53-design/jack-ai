@@ -81,7 +81,26 @@ _FIANCO = "Jack noticed that the user keeps switching between the same chats and
 _QUALITA = ("On a card with three buttons shown while Jack copies the user's photo by hand in Microsoft Paint, asking how good the drawing should be. "
             "Every adjective describes the drawing. ")
 _ATTESA = "On a card where Jack, in the middle of a job, asks the user to choose or to allow something. "
+_ERRORE = "Short message in Jack, an assistant that uses the user's computer, about something that did not work. "
 NOTE = {
+    "Da sapere su Linux: Jack usa anche lo schermo, il mouse e la tastiera se hai GNOME (Ubuntu, Fedora, Debian) o se la tua scrivania gira su X11. Con GNOME, la prima volta, ti chiede di uscire dalla sessione e rientrare. Con KDE su Wayland per ora lavora sui file, con i comandi e nel suo browser.": "Note on the download page. GNOME, KDE, X11 and Wayland are names: keep them. «scrivania» is the Linux desktop environment. It works if you have GNOME, OR if your desktop runs on X11 (one of the two is enough). «uscire dalla sessione e rientrare» = log out and log back in. Jack is a he.",
+    "Il file e' arrivato a meta'.": _ERRORE + "the transfer was cut: only part of the file was received, it is incomplete. «The file arrived incomplete.»",
+    "Tocca il file scaricato col tasto destro, apri «Proprietà» e permettigli di essere eseguito come programma.":
+        "On Linux (the GNOME file manager): «Properties», then the switch «Executable as Program». Use the words Linux itself uses in this language.",
+    "Aprilo con un doppio clic: Jack si mette da solo tra le tue app.": "On Linux, after the previous step: double-click the file, and Jack adds himself to the list of installed apps.",
+    "Linux con ARM": "Which download: «Linux on ARM» (computers with an ARM processor).",
+    "Jack per Linux": "Title of the download: «Jack for Linux».",
+    "appunti occupati": _ERRORE + "The system clipboard (copy and paste) is busy: «clipboard busy». Nothing to do with notes.",
+    "appunti rifiutati": _ERRORE + "The system clipboard (copy and paste) refused the text: «clipboard refused». Nothing to do with notes.",
+    "Non riesco a usare gli appunti di questo computer.": _ERRORE + "«appunti» is the clipboard used for copy and paste, not notes: «I can't use this computer's clipboard.»",
+    "La scrivania di questo computer non risponde.": _ERRORE + "«scrivania» is the Linux desktop environment, not a piece of furniture: «This computer's desktop isn't responding.»",
+    "La scrivania non ci riesce: {}": _ERRORE + "«scrivania» is the Linux desktop environment: «The desktop couldn't do it: {}».",
+    "filo chiuso, o troppi messaggi grandi insieme": _ERRORE + "«filo» is the connection between Jack and the computer: «connection closed, or too many large messages at once».",
+    "solo testo": _ERRORE + "The connection only accepts text messages: «text only».",
+    "si arrotonda al massimo a 15 cifre": _ERRORE + "About rounding a number: «you can round to 15 digits at most».",
+    "Faccio più passaggi di fila": "What Jack is doing right now on the user's computer: «Doing several steps in a row».",
+    "Guardo la pagina": "What Jack is doing right now: he is looking at a web page: «Looking at the page».",
+    "Aspetto «{}»": "What Jack is doing right now: he waits until some words appear on the screen: «Waiting for «{}»».",
     "Che qualità vuoi?": _QUALITA + "The question: «What quality do you want?».",
     "Ho già cominciato con quella identica alla foto. Se ne tocchi un'altra, cambio da qui in poi.": _QUALITA + "Jack speaking: «I've already "
         "started with the one identical to the photo. If you tap another one, I'll switch from here on».",

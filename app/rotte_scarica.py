@@ -72,6 +72,9 @@ _APP_SCARICABILI = {
     # Due Mac: quelli con chip Apple (dal 2020) e quelli con Intel.
     "mac": f"{_RILASCI}/jack-mac/Jack-Mac-Apple.zip",
     "mac-intel": f"{_RILASCI}/jack-mac/Jack-Mac-Intel.zip",
+    # Linux: un file solo per i PC, uno per quelli con processore ARM (Raspberry Pi).
+    "linux": f"{_RILASCI}/jack-linux/Jack-Linux.AppImage",
+    "linux-arm": f"{_RILASCI}/jack-linux/Jack-Linux-ARM.AppImage",
 }
 
 
@@ -100,6 +103,7 @@ def pagina_sito_interna(pagina: str):
 
 
 _NOMI_FILE = {"windows": "Jack.exe", "android": "Jack.apk", "mac": "Jack-Mac-Apple.zip", "mac-intel": "Jack-Mac-Intel.zip"}
+# Jack per Linux qui non c'e': pesa sei volte tanto e si prende direttamente da GitHub (/scarica/linux).
 
 
 @router.get("/scarica/{sistema}/file")
@@ -108,7 +112,7 @@ async def scarica_app_file(sistema: str):
     «Scarica» deve poterlo leggere per mostrare l'orbita con la percentuale mentre arriva. Ma pesa 30 MB, e il traffico di Jack
     e' contato: dopo i primi della giornata si dice di no, e la pagina lo prende direttamente da GitHub."""
     indirizzo = _APP_SCARICABILI.get(sistema)
-    if not indirizzo:
+    if not indirizzo or sistema not in _NOMI_FILE:
         raise HTTPException(404)
     chi = argini.CHI.get()
     if argini.INSTALLATORI.pieno(chi, 30 * 2**20):

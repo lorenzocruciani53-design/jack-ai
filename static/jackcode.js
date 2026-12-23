@@ -859,12 +859,13 @@
     }
   }
 
-  // Su che cosa e' aperto Jack: il riquadro «Collega» spiega la cosa giusta (Mac, Windows o telefono).
+  // Su che cosa e' aperto Jack: il riquadro «Collega» spiega la cosa giusta (Mac, Windows, Linux o telefono).
   function dispositivo() {
     const ua = navigator.userAgent;
     if (/iPhone|iPad|iPod|Android/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "telefono";
     if (/Macintosh|Mac OS X/.test(ua)) return "mac";
     if (/Windows/.test(ua)) return "windows";
+    if (/Linux/.test(ua) && !/CrOS/.test(ua)) return "linux";
     return "altro";
   }
   // I Mac con Intel (prima del 2020) si riconoscono dalla scheda grafica, quando il browser la dice.
@@ -881,7 +882,7 @@
   }
   function etichettaCollega() {
     const dove = dispositivo();
-    return dove === "mac" ? "Collega questo Mac" : dove === "windows" ? "Collega questo PC" : "Collega un computer";
+    return dove === "mac" ? "Collega questo Mac" : dove === "windows" || dove === "linux" ? "Collega questo PC" : "Collega un computer";
   }
 
   // ------------------------------------------------------------------ barra sotto la casella
@@ -1301,9 +1302,15 @@
         const scarica = el("a", "btn-confermo code-link", `${IC.scarica}<span>Scarica per Windows</span>`);
         scarica.href = "/scarica/windows";
         azioni.append(scarica);
+      } else if (dove === "linux") {
+        box = el("div", "code-box", `<div class="code-box-titolo">${IC.piu}<span>Collega questo PC</span></div>
+          <ol class="code-passi"><li>Scarica <b>Jack per Linux</b> e aprilo.</li><li>Entra con questo account.</li><li>Tocca <b>Avvia</b>: da lì in poi si collega da solo, anche con Jack chiuso, e si aggiorna da solo.</li></ol>`);
+        const scarica = el("a", "btn-confermo code-link", `${IC.scarica}<span>Scarica per Linux</span>`);
+        scarica.href = "/scarica#come";  // li' c'e' scritto come si apre: un file scaricato, su Linux, va prima permesso
+        azioni.append(scarica);
       } else {
         box = el("div", "code-box", `<div class="code-box-titolo">${IC.piu}<span>Collega un computer</span></div>
-          <ol class="code-passi"><li>Sul computer apri <b>${esc(location.host)}/scarica</b> e scarica Jack per <b>Windows</b> o per <b>Mac</b>.</li><li>Aprilo ed entra con questo account.</li><li>Tocca <b>Avvia</b>, lì o qui: da quel momento si collega da solo, anche con Jack chiuso.</li></ol>`);
+          <ol class="code-passi"><li>Sul computer apri <b>${esc(location.host)}/scarica</b> e scarica Jack: c'è per Windows, Mac e Linux.</li><li>Aprilo ed entra con questo account.</li><li>Tocca <b>Avvia</b>, lì o qui: da quel momento si collega da solo, anche con Jack chiuso.</li></ol>`);
         const copia = el("button", "btn-confermo code-link", `${IC.copia}<span>Copia il link</span>`);
         copia.type = "button";
         copia.addEventListener("click", () => navigator.clipboard?.writeText(`${location.origin}/scarica`)

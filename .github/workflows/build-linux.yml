@@ -3,8 +3,41 @@ name: Build app Linux Jack
 # Jack-Linux.AppImage: la stessa app di Windows (desktop/jack_windows.py) in un file solo che gira su ogni Linux da scrivania
 # (Ubuntu, Mint, Debian, Fedora, Arch, openSUSE...), per i PC e per quelli con processore ARM (Raspberry Pi). Si apre senza installare
 # niente, si mette da sola nel menu dei programmi e si aggiorna da sola. Dentro ci sono Python, Qt (la finestra) e i pezzi di app/.
-# Per ora si costruisce solo a mano: parte da solo a ogni cambio (come build-windows.yml) quando la pagina /scarica offrira' Jack per Linux.
+# Provato il 23/12/2026 su Ubuntu 22.04 e 24.04, Debian 12 e 13, Fedora, Arch e openSUSE, con X11 e con Wayland. Gli serve un Linux dal 2022 in poi
+# (glibc 2.34; quello per ARM dal 2024, 2.38: e' Qt a chiederlo).
 on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "app/agente_pc.py"
+      - "app/pc_strumenti.py"
+      - "app/insieme.py"
+      - "app/pc_schermo.py"
+      - "app/cornice.py"
+      - "app/mano.py"
+      - "app/elementi.py"
+      - "app/turno_schermo.py"
+      - "app/riscontro.py"
+      - "app/posto.py"
+      - "app/pc_browser.py"
+      - "app/pc_pagina.py"
+      - "app/tastiera.py"
+      - "app/menu.py"
+      - "app/ricordo.py"
+      - "app/foto.py"
+      - "app/strato.py"
+      - "app/sistema.py"
+      - "app/dove_app.py"
+      - "app/pc_chiudi.py"
+      - "app/mac.py"
+      - "app/linux*.py"
+      - "app/permessi_code.py"
+      - "app/disegno.py"
+      - "app/pc_guardami.py"
+      - "app/pc_rete.py"
+      - "static/icons/app/atomo-512.png"
+      - ".github/workflows/build-linux.yml"
   workflow_dispatch: {}
 
 permissions:
@@ -15,12 +48,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:  # la 22.04 e non l'ultima: quello che si compila li' gira anche sui Linux di qualche anno fa
+        include:  # la 22.04 e non l'ultima: quello che si compila li' gira anche sui Linux di qualche anno fa. Il Qt per ARM vuole la 24.04.
           - runner: ubuntu-22.04
             nome: Jack-Linux.AppImage
             macchina: x86_64
             impronta: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
-          - runner: ubuntu-22.04-arm
+          - runner: ubuntu-24.04-arm
             nome: Jack-Linux-ARM.AppImage
             macchina: aarch64
             impronta: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
@@ -44,7 +77,8 @@ jobs:
         run: |
           export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
           sudo rm -f /var/lib/man-db/auto-update; sudo -E apt-get update -qq || (sleep 8; sudo -E apt-get update -qq) || true
-          sudo -E apt-get install -y -q --no-install-recommends libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0 libgl1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2 libdbus-1-3 libwayland-cursor0 libwayland-egl1 squashfs-tools fuse3 xvfb x11-utils < /dev/null | tail -3
+          c_e() { for p in "$@"; do if apt-cache show "$p" > /dev/null 2>&1; then echo "$p"; return; fi; done; }  # la 24.04 ha cambiato nome a qualcuna
+          sudo -E apt-get install -y -q --no-install-recommends libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0 libgl1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 $(c_e libasound2t64 libasound2) $(c_e libminizip1t64 libminizip1) libopus0 libdbus-1-3 libwayland-cursor0 libwayland-egl1 squashfs-tools fuse3 xvfb x11-utils < /dev/null | tail -3
 
       - name: Versione (il commit) per l'aggiornamento da solo
         run: |
@@ -59,10 +93,36 @@ jobs:
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.insieme --hidden-import app.pc_rete --hidden-import app.permessi_code
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.turno_schermo --hidden-import app.posto --hidden-import app.riscontro --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.pc_chiudi
           --hidden-import app.pc_browser --hidden-import app.pc_pagina --hidden-import app.tastiera --hidden-import app.menu --hidden-import app.ricordo --hidden-import app.foto --hidden-import app.strato --hidden-import app.sistema --hidden-import app.mac
-          --hidden-import app.linux --hidden-import app.linux_x11 --hidden-import app.linux_voci --hidden-import app.linux_programmi --collect-submodules Xlib --hidden-import jeepney.io.blocking
+          --hidden-import app.linux --hidden-import app.linux_x11 --hidden-import app.linux_gnome --hidden-import app.linux_tasti --hidden-import app.linux_voci --hidden-import app.linux_programmi --collect-submodules Xlib --hidden-import jeepney.io.blocking
           --hidden-import webview.platforms.qt --hidden-import PyQt6.QtWebEngineWidgets --hidden-import cryptography.hazmat.primitives.asymmetric.ed25519
           --collect-submodules websockets
           --distpath ../dist jack_windows.py
+
+      # Qt si porta dietro anche quello che Jack non usa (il 3D, i telefoni, gli attrezzi per chi programma): via, e' meta' del peso.
+      - name: Via quello che non serve
+        run: |
+          cd dist/Jack/_internal
+          rm -rf PyQt6/Qt6/qml PyQt6/Qt6/plugins/{multimedia,qmltooling,sqldrivers,sensors,position,designer,assetimporters,sceneparsers,renderers,geometryloaders,texttospeech,canbus,webview}
+          rm -f PyQt6/Qt6/resources/qtwebengine_devtools_resources*.pak PyQt6/Qt6/resources/*.debug.* PyQt6/Qt6/translations/qt*.qm
+          rm -f PyQt6/QtWebEngineQuick*.so PyQt6/QtQuick3D*.so PyQt6/QtMultimedia*.so PyQt6/QtPdf*.so
+          cd PyQt6/Qt6/lib
+          rm -f libQt6{Quick3D,QuickControls2,QuickDialogs2,QuickParticles,QuickShapes,QuickTest,QuickTimeline,QuickVectorImage,QuickEffects,QuickLayouts}*.so* \
+                libQt6{Designer,Test,Sensors,Multimedia,SpatialAudio,Pdf,ShaderTools,Bluetooth,Nfc,SerialPort,RemoteObjects,StateMachine,TextToSpeech,Labs,Help,Sql}*.so* \
+                libQt6{PositioningQuick,WebChannelQuick,WebSocketsQml,DataVisualization,Charts,Graphs,VirtualKeyboard,Scxml,WebEngineQuick}*.so* libav*.so* libsw*.so*
+
+      # Queste devono essere quelle del computer dove gira, mai le nostre: parlano con la sua scheda grafica, il suo schermo, i suoi caratteri. Portarsi
+      # dietro quelle di Ubuntu 22.04 spegne la finestra sui Linux nuovi (la grafica del computer vuole la libstdc++ sua). Ci sono in ogni Linux con uno schermo.
+      - name: Le librerie che sono del computer
+        run: |
+          cd dist/Jack/_internal
+          rm -f lib{stdc++.so.6,gcc_s.so.1,GL.so.1,EGL.so.1,GLdispatch.so.0,GLX.so.0,OpenGL.so.0,drm.so.2,glapi.so.0,gbm.so.1,xcb.so.1,xcb-dri2.so.0,xcb-dri3.so.0,X11.so.6,X11-xcb.so.1,wayland-client.so.0} \
+                lib{asound.so.2,fontconfig.so.1,freetype.so.6,harfbuzz.so.0,fribidi.so.0,com_err.so.2,expat.so.1,gpg-error.so.0,ICE.so.6,SM.so.6,uuid.so.1,z.so.1,gmp.so.10}
+          for f in *.so*; do if [ -L "$f" ] && [ ! -e "$f" ]; then rm "$f"; fi; done  # i collegamenti a quello che non c'e' piu'
+          # a quello che e' rimasto non deve mancare niente
+          export LD_LIBRARY_PATH="$PWD/PyQt6/Qt6/lib:$PWD"
+          find PyQt6 -name '*.so*' -type f | while read -r f; do ldd "$f" 2> /dev/null | grep "not found" | sed "s|^|$f |"; done | sort -u > "$RUNNER_TEMP/mancano.txt"
+          if [ -s "$RUNNER_TEMP/mancano.txt" ]; then cat "$RUNNER_TEMP/mancano.txt"; echo "::error::A Jack per Linux mancano delle librerie: non si pubblica."; exit 1; fi
+          du -sm .
 
       # Un AppImage e' un piccolo programma che apre al volo la cartella che gli sta attaccata in coda. Il programma e' quello ufficiale di
       # AppImage (versione fissata, impronta controllata) e non ha bisogno di niente di installato.
@@ -76,33 +136,25 @@ jobs:
           echo "${{ matrix.impronta }}  motore" | sha256sum -c -
           mksquashfs AppDir dentro.squashfs -root-owned -noappend -quiet -no-progress -comp zstd -Xcompression-level 19
           cat motore dentro.squashfs > "${{ matrix.nome }}" && chmod +x "${{ matrix.nome }}"
+          # In fondo, di che versione e': chi lo firma (scripts/firma_aggiornamenti.py) lo legge da li' senza scaricarlo tutto.
+          printf 'JACK-VERSIONE:%s\n' "${{ github.sha }}" >> "${{ matrix.nome }}"
           ls -la "${{ matrix.nome }}"
 
-      # Prova minima prima di pubblicare: il file appena fatto parte, ha dentro i suoi pezzi (desktop/jack_windows.py, prova) e apre la sua
-      # finestra. Se no la build si ferma qui e in giro resta il pacchetto di prima.
-      - name: Prova minima (Jack parte, trova i suoi pezzi e apre la finestra)
-        timeout-minutes: 5
+      # Prova minima prima di pubblicare: il file appena fatto parte e ha dentro i suoi pezzi (desktop/jack_windows.py, prova); poi si apre due volte come
+      # lo apre una persona: la pagina si carica, si sente la voce, il ponte col computer risponde, la seconda volta si ricorda chi eri
+      # (scripts/pc_finti/prova_app_linux.py). Se no la build si ferma qui e in giro resta il pacchetto di prima.
+      - name: Prova minima (Jack parte, trova i suoi pezzi e la sua finestra va)
+        timeout-minutes: 6
         env:
           JACK_PROVA_ESITO: ${{ runner.temp }}/jack-prova.txt
+          CASA_FINTA: ${{ runner.temp }}/casa
         run: |
-          esito=0
           Xvfb :99 -screen 0 1400x900x24 -nolisten tcp > /dev/null 2>&1 &
           sleep 1; export DISPLAY=:99
-          "./${{ matrix.nome }}" --prova || esito=$?
-          cat "$JACK_PROVA_ESITO" 2>/dev/null || true
-          if [ "$esito" -ne 0 ]; then
-            echo "::error::Jack --prova non e' passata (codice $esito): non si pubblica."
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/casa"
-          HOME="$RUNNER_TEMP/casa" dbus-run-session -- "./${{ matrix.nome }}" > "$RUNNER_TEMP/finestra.txt" 2>&1 &
-          for _ in $(seq 40); do
-            sleep 1
-            if xwininfo -root -tree | grep -q '"Jack"'; then aperta=si; break; fi
-          done
-          tail -20 "$RUNNER_TEMP/finestra.txt"
-          if [ -z "$aperta" ]; then echo "::error::La finestra di Jack non si apre: non si pubblica."; exit 1; fi
-          test -s "$RUNNER_TEMP/casa/.local/share/applications/jack.desktop"
+          esito=0; "./${{ matrix.nome }}" --prova || esito=$?
+          cat "$JACK_PROVA_ESITO" 2> /dev/null || true
+          if [ "$esito" -ne 0 ]; then echo "::error::Jack --prova non e' passata (codice $esito): non si pubblica."; exit 1; fi
+          dbus-run-session -- python scripts/pc_finti/prova_app_linux.py "./${{ matrix.nome }}"
 
       - name: Versione
         run: printf '%s' "${{ github.sha }}" > "versione-${{ matrix.nome }}.txt"
@@ -131,7 +183,7 @@ jobs:
         with:
           tag_name: jack-linux
           name: Jack per Linux
-          body: Scarica Jack-Linux.AppImage (o Jack-Linux-ARM.AppImage per Raspberry Pi e simili), rendilo eseguibile (tasto destro › Proprietà › Permessi) e aprilo. Si mette da solo nel menu dei programmi e si aggiorna da solo.
+          body: Scarica Jack-Linux.AppImage (o Jack-Linux-ARM.AppImage per Raspberry Pi e simili), rendilo eseguibile (tasto destro › Proprietà › Eseguibile come programma) e aprilo. Si mette da solo nel menu dei programmi e si aggiorna da solo.
           make_latest: false
           fail_on_unmatched_files: false
           files: |
