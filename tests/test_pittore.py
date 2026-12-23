@@ -321,6 +321,20 @@ try:
     p, q, piano, sbagliati, _ = dipingi("basso", ruba=900)
     ver(aspettato and sbagliati < 25, "l'utente muove il mouse a meta' tratto: Jack aspetta, riprende e toglie lo sbaffo",
         (len(aspettato), sbagliati))
+    normale, ora, avanti = len(dipingi("alto")[2]["strati"]), time.time, [0.0]
+    def primo_lento(u, *resto):
+        avanti[0] += 0 if u.colori else 14
+        imposta_finto(u, *resto)
+    time.time, mano.aspetta = lambda: ora() + avanti[0], lambda preso=False, riposo=0.0: avanti.append(avanti.pop() + 120)
+    disegno._imposta_colore = primo_lento
+    try:
+        p, q, piano, sbagliati, _ = dipingi("alto", ruba=60)
+    finally:
+        time.time, mano.aspetta = ora, lambda preso=False, riposo=0.0: aspettato.append(1)
+        disegno._imposta_colore = imposta_finto
+    ver(avanti[0] == 134 and len(piano["strati"]) == normale and q.velocita < 1 and sbagliati < 25,
+        "il primo colore lento e due minuti d'attesa durante l'abbozzo non tolgono colori al disegno",
+        (avanti, len(piano["strati"]), normale, q.velocita, sbagliati))
 
     scelte = []
 

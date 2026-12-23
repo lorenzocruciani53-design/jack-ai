@@ -167,7 +167,8 @@ def _guardia(u, x: int | None = None, y: int | None = None) -> None:
     # davanti Paint ogni tanto, fino a un minuto. Se e' l'utente ad aver cambiato finestra ci si ferma; a disegno cominciato
     # invece si aspetta che abbia finito (23/12/2026: la domanda sulla qualita' si puo' toccare anche dal PC che disegna).
     from . import cornice, pc_schermo
-    fine = time.time() + 60
+    da, gia = time.time(), _PAINT.get("fermo", 0.0)
+    fine = da + 60
     rimesso = 0.0
     while time.time() < fine:
         if mano.toccato() and not di_paint(int(u.GetForegroundWindow() or 0)):
@@ -185,6 +186,7 @@ def _guardia(u, x: int | None = None, y: int | None = None) -> None:
         time.sleep(0.5)
         if a_posto():
             time.sleep(0.2)
+            _PAINT["fermo"] = gia + time.time() - da
             return
     raise ErroreDisegno("Da un minuto una finestra o un avviso resta sopra Paint: mi sono fermato per non disegnare o "
                         "scrivere altrove. Chiudilo e chiedimi di continuare.")
@@ -197,16 +199,23 @@ PAZIENZA = 900       # un disegno dura minuti: arrendersi dopo uno e mezzo butta
 def _aspetta_utente(riposo: float = 0.0) -> None:
     """L'utente sta usando il PC: si riparte quando lo lascia, fino a un quarto d'ora. «Ferma» vale anche in pausa."""
     from . import cornice, mano
-    fine = time.time() + PAZIENZA
+    da = time.time()
     while True:
         try:
             mano.aspetta(preso=True, riposo=riposo)
             break
         except mano.Occupato:
-            if time.time() > fine:
+            if time.time() > da + PAZIENZA:
                 raise
+    _PAINT["fermo"] = _PAINT.get("fermo", 0.0) + time.time() - da
     if cornice.fermato():
         raise _Fermato()
+
+
+def _lavorato() -> float:
+    """L'orologio della mano, che si ferma mentre l'utente usa il PC: se no la sua attesa sembrava lentezza del PC, e per finire
+    in tempo Jack toglieva particolari (bastava muovere il mouse durante l'abbozzo)."""
+    return time.time() - _PAINT.get("fermo", 0.0)
 
 
 def _segna_mio() -> None:
@@ -1048,14 +1057,16 @@ class _Quadro:
     def abbozzo(self, passo: int) -> None:
         from . import pittore
         piano = pittore.abbozzo(self.im, passo)
-        inizio = time.time()
+        inizio = _lavorato()
         for i in range(1, len(piano["strati"]) + 1):
             self.dillo("Faccio l'abbozzo", i == 1)
             self.strato(piano, i, controlla=False)
+            if i == 1:   # il primo colore non dice com'e' questo PC: la prima volta Jack cerca le caselle, anche 14 secondi
+                inizio = _lavorato()
         self.tratti += piano["tratti"]
         # I particolari vanno un terzo piu' lenti dell'abbozzo, che ha tratti lunghi (Paint di Windows 11, 23/12: «precisa» finiva
         # in 6 minuti e mezzo invece di 5).
-        self.velocita = min(4.0, max(0.7, 1.35 * (time.time() - inizio) / max(1.0, pittore.durata(piano))))
+        self.velocita = min(4.0, max(0.7, 1.35 * (_lavorato() - inizio) / max(1.0, pittore.durata(piano, 1))))
 
     def particolari(self, cella: int = 1) -> dict:
         """Tutta la foto con la punta fine, alla qualita' scelta; se la qualita' cambia si rifa' il piano da com'e' il
@@ -1072,7 +1083,7 @@ class _Quadro:
                 nuovo = None  # manca meno a finire cosi': si finisce bene e basta
             if nuovo:
                 piano, fatti = nuovo, 0
-            inizio, gia = time.time(), fatti
+            inizio, gia = _lavorato(), fatti
             quanti = len(piano["strati"])
             while fatti < quanti:
                 resta = pittore.durata(piano, fatti, self.velocita)
@@ -1082,7 +1093,7 @@ class _Quadro:
                 fatti += 1
                 previsto = pittore.durata(piano, gia) - pittore.durata(piano, fatti)
                 if previsto > 20:
-                    self.velocita = min(6.0, max(0.6, (time.time() - inizio) / previsto))
+                    self.velocita = min(6.0, max(0.6, (_lavorato() - inizio) / previsto))
                 if self.cambiata():
                     break
             scelta = self.cambiata()
