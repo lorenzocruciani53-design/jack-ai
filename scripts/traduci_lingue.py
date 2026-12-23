@@ -82,6 +82,13 @@ _QUALITA = ("On a card with three buttons shown while Jack copies the user's pho
             "Every adjective describes the drawing. ")
 _ATTESA = "On a card where Jack, in the middle of a job, asks the user to choose or to allow something. "
 NOTE = {
+    "Siti, app e giochi": "Section title on Jack's website: the things Jack can create for you — «Websites, apps and games».",
+    "Gli dici cosa vuoi. Scegli fra tre bozze.": "Big title on Jack's website. «You tell him (Jack, the assistant) what you want. You choose from three drafts (of a website)».",
+    "Tocca quella che ti piace.": "Under three drafts of a website: «Tap the one (the draft) you like».",
+    "Il sito è pronto da mandare.": "Jack has finished the website: «The website is ready to share».",
+    "Ti chiede, se gli serve": "Short card title, Jack is the subject: «He asks you, if he needs to» (Jack asks the user a question while working).",
+    "Ti dice a che punto è": "Short card title, Jack is the subject: «He tells you how far along the work is».",
+    "Ti interroga": "Short card title, Jack is the subject: «He quizzes you» (like a teacher before an exam; never a police interrogation).",
     "Che qualità vuoi?": _QUALITA + "The question: «What quality do you want?».",
     "Ho già cominciato con quella identica alla foto. Se ne tocchi un'altra, cambio da qui in poi.": _QUALITA + "Jack speaking: «I've already "
         "started with the one identical to the photo. If you tap another one, I'll switch from here on».",

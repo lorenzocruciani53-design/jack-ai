@@ -71,7 +71,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 <link rel="icon" href="/static/icons/jack-logo.webp">
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
-<link rel="stylesheet" href="/static/sito.css?v=33">
+<link rel="stylesheet" href="/static/sito.css?v=34">
 {TESTA_SCRIPT}{'<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=4">' + VIVA_SCRIPT if casa else ''}
 </head>
 <body>
@@ -115,7 +115,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 </footer>
 
 {'' if casa else '<script src="/static/puntini-voce.js?v=3"></script>'}
-{'<script src="/static/sito-paint.js?v=7"></script><script src="/static/sito-dispositivi.js?v=4"></script>' if attiva == 'funzioni' else ''}
+{'<script src="/static/sito-paint.js?v=7"></script><script src="/static/sito-dispositivi.js?v=5"></script>' if attiva == 'funzioni' else ''}
 {'<script src="/static/sito-giornata.js?v=5" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
 <script src="/static/sito.js?v=20" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
@@ -226,7 +226,7 @@ def scheda(titolo, testo, icona=""):
 
 f = '''<section class="testata-pag">
   <h1>Tutto quello che fa Jack.</h1>
-  <p>Quattro cose da vedere qui, e le altre in fondo.</p>
+  <p>Cinque cose da vedere qui, e le altre in fondo.</p>
 </section>
 
 '''
@@ -262,6 +262,26 @@ f += riga("paint", "Paint", "Gli chiedi un disegno. Jack lo fa.",
 </div></div>''', forza='win') + '''
     </div>
     <p class="pd-nota">I tratti sono quelli veri che Jack fa col mouse, mostrati più veloci. Serve Plus, e un computer Windows acceso con Jack installato.</p>
+  </div>''', vivo=False)
+def bozza(stile, nome, posto):
+    return (f'<button type="button" class="st-bozza" data-p="{posto}" data-nome="{nome}" aria-label="{nome}">'
+            f'<img src="/static/sito-img/bozza-{stile}.webp" alt="" width="480" height="735" loading="lazy" decoding="async"></button>')
+
+def anello(classe, da, alto):
+    """Mezza orbita di Jack: una meta' sta dietro alla bozza scelta, l'altra davanti (come nella scheda dell'app)."""
+    giro = 'd="M158 0A158 46 0 1 1 -158 0A158 46 0 1 1 158 0Z" pathLength="100"'
+    return (f'<svg class="st-anello {classe}" viewBox="-180 -100 360 200" aria-hidden="true"><clipPath id="st-{classe}"><rect x="-180" y="{da}" width="360" height="{alto}"/></clipPath>'
+            f'<g transform="rotate(-13)"><g clip-path="url(#st-{classe})"><path class="st-via" {giro}/><path class="st-fatta" {giro}/><path class="st-pianeta" {giro}/></g></g></svg>')
+
+# Le tre bozze sono disegnate dal motore vero: scripts/sito/bozze.py
+f += riga("siti", "Siti, app e giochi", "Gli dici cosa vuoi. Scegli fra tre bozze.",
+  "Il sito del tuo ristorante, l'invito per una festa, un gioco per i bambini: lo chiedi in chat e Jack ti mostra tre bozze, che non costano niente. Ne scegli una, lui la finisce e ti dà il link da mandare. Le prenotazioni ti arrivano sul telefono.", [],
+  f'''<div class="siti-demo" id="siti-demo">
+    <p class="st-chiede">Fammi il sito della trattoria, col menu e le prenotazioni</p>
+    <div class="st-scena">{anello("dietro", -90, 90)}{bozza("tovaglia", "Tovaglia", 0)}{bozza("lavagna", "Lavagna", 1)}{bozza("limoni", "Limoni", 2)}{anello("davanti", 0, 90)}
+      <div class="notifica st-arrivo" aria-hidden="true"><img src="/static/icons/jack-logo.webp" alt=""><div><b>Nuova prenotazione</b><span class="nt-ora">Adesso</span><p data-no-traduci>27/12 · 20:30</p></div></div></div>
+    <p class="st-nome">Tovaglia</p>
+    <p class="st-passo"><span class="st-dice">Tocca quella che ti piace.</span></p>
   </div>''', vivo=False)
 f += riga("voce", "Voce", "Parlagli. Ti risponde subito.",
   "Una conversazione a voce vera, nella tua lingua. Otto voci, ognuna col suo carattere: tocca un nome e senti come parla. Nell'app la cambi quando vuoi.", [],
@@ -315,7 +335,10 @@ f += sezione("Ogni giorno", "E poi fa anche questo.", "", None, griglia(
   ("Legge quello che gli mandi", "Foto, scontrini, contratti, audio e video. Una riunione registrata diventa riassunto, decisioni e cose da fare."),
   ("Crea immagini", "Le fa da una frase, e ritocca le foto che gli mandi."),
   ("Traduce", "50 lingue, in chat o a voce: gli dici cosa tradurre e in che lingua."),
-  ("Ti avvisa lui", "«Avvisami se il volo scende sotto 80 €»: controlla da solo e ti scrive quando succede.")),
+  ("Ti avvisa lui", "«Avvisami se il volo scende sotto 80 €»: controlla da solo e ti scrive quando succede."),
+  ("Ti chiede, se gli serve", "Se mentre lavora ha bisogno di una scelta o di un sì, ti arriva una notifica: tocchi la risposta e lui va avanti."),
+  ("Ti dice a che punto è", "Tieni premuta una chat nell'elenco: leggi cosa hai chiesto, cosa è stato fatto e cosa aspetta da te. Senza aprirla."),
+  ("Ti interroga", "Gli dici l'argomento e ti fa un quiz: rispondi toccando, e alla fine ripassi solo gli errori.")),
   ("Come si fa? Le risposte veloci", "/scopri/aiuto"), id_="anche")
 
 # ═════════════ TEAM ═════════════
@@ -513,7 +536,7 @@ home = home.replace('{{STORIA}}', _json.dumps(_storia, ensure_ascii=False, separ
 
 pagine = {
   'sito.html': pagina("Jack · Tu vivi. Jack lavora.", "Il tuo assistente AI. Gli chiedi una cosa al volo, dal telefono: Jack la fa sul tuo computer e quando torni è già pronta.", "", home, casa=True, percorso="/scopri"),
-  'sito-funzioni.html': pagina("Funzioni · Jack", "Cosa fa Jack: lavora sul tuo computer dal telefono, parla a voce, si ricorda le cose, ti avvisa, prepara PDF, Word ed Excel e dipinge in Paint.",
+  'sito-funzioni.html': pagina("Funzioni · Jack", "Cosa fa Jack: lavora sul tuo computer dal telefono, crea siti e app, parla a voce, si ricorda le cose, ti avvisa, prepara PDF, Word ed Excel e dipinge in Paint.",
                                "funzioni", f, percorso="/scopri/funzioni", titolo_web="Voce, memoria, PDF e lavori sul PC · Jack, assistente AI"),
   'sito-team.html': pagina("Jack Team · Jack", "Jack Team: chat, gruppi, Tavoli, clienti, preventivi e fatture per tutta l'azienda. Da 49 € al mese, 14 giorni gratis.",
                            "team", t, percorso="/scopri/team", titolo_web="Jack Team: l'assistente AI per la tua azienda"),

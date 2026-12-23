@@ -3,6 +3,7 @@
 //   (Paint resta sempre su Windows: c'è solo lì.)
 // - Memoria: «ricordamelo giovedì alle 9» → giorni dopo, a quell'ora, la notifica; oppure Jack che chiama.
 // - Jack Code: la richiesta dal telefono, il lavoro sul computer, il permesso chiesto e dato dal telefono.
+// - Siti, app e giochi: tre bozze vere, se ne sceglie una e l'orbita di Jack le gira intorno finché è pronta.
 // Le scene girano solo quando si vedono; con «riduci movimento» mostrano la fine, ferme.
 (() => {
   const ua = navigator.userAgent;
@@ -197,5 +198,43 @@
         j.append(el("br"), c); chat.append(j);
       }],
     ]);
+  }
+
+  // ══ Siti, app e giochi: tre bozze, se ne sceglie una (da soli o col dito) e Jack la finisce ══
+  const st = document.getElementById("siti-demo");
+  if (st) {
+    const $ = (s) => st.querySelector(s), bozze = [...st.querySelectorAll(".st-bozza")], dice = $(".st-dice"), arrivo = $(".st-arrivo");
+    let scelta = 0, timer = [], vista = false, toccata = false;
+    const tra = (ms, f) => timer.push(setTimeout(f, ms));
+    const ferma = () => { timer.forEach(clearTimeout); timer = []; };
+    const scegli = (i) => {
+      scelta = i;
+      bozze.forEach((b, j) => { b.dataset.p = (j - i + bozze.length) % bozze.length; });
+      $(".st-nome").textContent = bozze[i].dataset.nome;
+    };
+    const daCapo = () => {
+      ferma(); arrivo.classList.remove("c"); st.classList.remove("st-gira", "st-cammina");
+      st.style.setProperty("--quanto", 0); dice.textContent = "Tocca quella che ti piace.";
+    };
+    const pronto = () => { dice.textContent = "Il sito è pronto da mandare."; };
+    function finisci() {
+      st.classList.add("st-gira");
+      if (FERMO) { st.style.setProperty("--quanto", 100); pronto(); arrivo.classList.add("c"); return; }
+      dice.textContent = "Scrivo i testi";
+      tra(250, () => { st.classList.add("st-cammina"); st.style.setProperty("--quanto", 100); });
+      tra(1900, () => { dice.textContent = "Sistemo le sezioni"; });
+      tra(3500, () => { dice.textContent = "Ricontrollo tutto"; });
+      tra(5000, pronto);
+      tra(6600, () => arrivo.classList.add("c"));
+      tra(11500, () => { daCapo(); if (!toccata) tra(900, gira); });
+    }
+    // Da sola: fa vedere le altre due bozze, poi finisce quella che ha davanti. Al giro dopo tocca a un'altra.
+    function gira() { tra(1500, () => scegli((scelta + 1) % 3)); tra(3300, () => scegli((scelta + 1) % 3)); tra(5400, finisci); }
+    bozze.forEach((b, i) => b.addEventListener("click", () => { toccata = true; daCapo(); scegli(i); tra(FERMO ? 0 : 500, finisci); }));
+    if (!FERMO) new IntersectionObserver(([e]) => {
+      if (e.isIntersecting === vista) return;
+      vista = e.isIntersecting; toccata = false; daCapo();
+      if (vista) gira();
+    }, { threshold: 0.4 }).observe(st);
   }
 })();
