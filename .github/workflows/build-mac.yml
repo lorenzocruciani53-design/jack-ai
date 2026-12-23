@@ -88,6 +88,8 @@ jobs:
       - name: Versione (il commit) per l'aggiornamento da solo
         run: printf '%s' "${{ github.sha }}" > desktop/versione.txt
 
+      # mss.linux fuori: cerca le librerie di Linux, e sulle macchine Intel di GitHub le trova (Homebrew). Finivano dentro Jack.app, dove non
+      # servono a niente, e chiedevano macOS 14.
       - name: Compila Jack.app
         working-directory: desktop
         run: >
@@ -98,7 +100,7 @@ jobs:
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.turno_schermo --hidden-import app.posto --hidden-import app.riscontro --hidden-import app.senza_mouse --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.pc_chiudi
           --hidden-import app.pc_browser --hidden-import app.pc_pagina --hidden-import app.tastiera --hidden-import app.menu --hidden-import app.ricordo --hidden-import app.foto --hidden-import app.strato --hidden-import app.sistema --hidden-import app.mac --hidden-import Quartz --hidden-import ApplicationServices --hidden-import Vision
           --hidden-import cryptography.hazmat.primitives.asymmetric.ed25519
-          --collect-submodules websockets
+          --collect-submodules websockets --exclude-module mss.linux
           --distpath ../dist jack_windows.py
 
       - name: Permessi nel pacchetto (microfono per la voce) e firma locale
