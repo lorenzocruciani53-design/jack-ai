@@ -14,6 +14,7 @@ con le parole, finche' non si rifanno."""
 from __future__ import annotations
 
 import hashlib
+import heapq
 import json
 import math
 import re
@@ -42,7 +43,8 @@ SICURA = 0.80       # 222 giuste, 3 sbagliate
 FORSE = 0.62
 DA_SOLA = 0.73      # se nessuno puo' decidere: 270 giuste, 5 sbagliate
 ACCANTO = 0.05      # un'altra voce si aggiunge solo se somiglia quasi quanto la prima
-DA_PESARE = 30
+DA_CONTARE = 80     # le voci con piu' parole della domanda: solo di queste si fanno i punti...
+DA_PESARE = 30      # ...e solo delle prime si confronta il significato: piu' capitoli non vogliono dire piu' attesa
 IN_FORSE = 5
 AL_MASSIMO = 60     # oltre queste parole e' un testo incollato, non una domanda: si guarda solo l'inizio e la fine
 
@@ -147,6 +149,8 @@ class _Indice:
         quante = max(1, len(self.voci))
         self.raro = {p: math.log(1 + quante / c) for p, c in conta.items()}
         self.mai_vista = math.log(1 + quante)
+        self.tutte = [frozenset().union(*chiavi) for chiavi in self.chiavi]
+        self.pesi = [[sum(map(self.peso, sorted(k))) for k in chiavi] for chiavi in self.chiavi]
 
     def peso(self, p: str) -> float:
         return self.raro.get(p, self.mai_vista)
@@ -166,13 +170,12 @@ def _da_guardare(domanda: str) -> list[str]:
 
 def _punti(ind: _Indice, n: int, chieste: dict[str, float], somma: float) -> float:
     """Da 0 a 1: quanta parte della domanda (le parole rare contano di piu') sta nella voce, e quanto somiglia a uno dei modi di chiederla."""
-    tutte = frozenset().union(*ind.chiavi[n])
-    nella_voce = sum(peso * (1.0 if p in tutte else 0.35 if p in ind.testi[n] else 0.0) for p, peso in chieste.items())
-    migliore = 0.0
-    for chiave in ind.chiavi[n]:
-        comuni = sum(chieste[p] for p in chiave if p in chieste)
+    tutte, testi = ind.tutte[n], ind.testi[n]
+    nella_voce = sum(peso * (1.0 if p in tutte else 0.35 if p in testi else 0.0) for p, peso in chieste.items())
+    migliore, presenti = 0.0, [(p, peso) for p, peso in chieste.items() if p in tutte]
+    for chiave, sua in zip(ind.chiavi[n], ind.pesi[n]):
+        comuni = sum(peso for p, peso in presenti if p in chiave)
         if comuni:
-            sua = sum(ind.peso(p) for p in chiave)
             migliore = max(migliore, comuni / (sua + 0.5 * (somma - comuni)))
     return 0.5 * nella_voce / somma + 0.5 * min(1.0, migliore)
 
@@ -184,10 +187,8 @@ def _insieme(ind: _Indice, n: int, parole_uguali: float, vettore) -> float:
     return sum(map(mul, vettore, suo[1])) / suo[0] + PESO_PAROLE * parole_uguali
 
 
-def trova(domanda: str, prima: str = "", quante: int = QUANTE, tutte: bool = False, vettore=None) -> list[tuple[float, str, dict]]:
-    """[(punti, argomento, voce)] dalla piu' vicina. prima: il messaggio di prima dell'utente, che conta meno ma fa capire «e quello al
-    limone?». tutte: anche quelle che non bastano (per guardarle a mano). vettore: il significato della domanda (memoria_semantica), se c'e'; i punti
-    allora sono quelli di _insieme."""
+def _pesa(domanda: str, prima: str) -> list[tuple[float, int]]:
+    """Le voci che hanno parole in comune con la domanda, coi punti delle sole parole, dalla piu' vicina."""
     ind = _carica()
     chieste: dict[str, float] = {p: ind.peso(p) for p in _da_guardare(domanda or "")}
     if prima and len(chieste) <= 6:
@@ -196,22 +197,45 @@ def trova(domanda: str, prima: str = "", quante: int = QUANTE, tutte: bool = Fal
     somma = sum(chieste.values())
     if not somma or not ind.voci:
         return []
-    candidate = Counter()
+    candidate: dict[int, float] = {}
     for p, peso in chieste.items():
         for n in ind.dove.get(p, ()):
-            candidate[n] += peso
+            candidate[n] = candidate.get(n, 0.0) + peso
     oggi = date.today().isoformat()
-    pesate = sorted(((_punti(ind, n, chieste, somma), n) for n, _ in candidate.most_common(40 if vettore is None else 80)
-                     if ind.voci[n][1].get("fino", "9999") >= oggi), reverse=True)
+    return sorted(((_punti(ind, n, chieste, somma), n) for n in heapq.nlargest(DA_CONTARE, candidate, key=candidate.get)
+                   if ind.voci[n][1].get("fino", "9999") >= oggi), reverse=True)
+
+
+def _col_significato(pesate: list[tuple[float, int]], vettore) -> list[tuple[float, int]]:
+    ind = _carica()
+    return sorted(((_insieme(ind, n, p, vettore), n) for p, n in pesate[:DA_PESARE]), reverse=True)
+
+
+def _voci(pesate) -> list[tuple[float, str, dict]]:
+    return [(p, *_carica().voci[n]) for p, n in pesate]
+
+
+def _bastano(pesate: list[tuple[float, int]], domanda: str, prima: str, quante: int) -> list[tuple[float, str, dict]]:
+    """Con le sole parole: quelle abbastanza vicine, o per chi continua il discorso quella di prima."""
+    if not pesate or pesate[0][0] < ABBASTANZA:
+        return _bastano(_pesa(prima, ""), prima, "", 1) if _continua(domanda, prima) else []
+    return _voci(t for t in pesate[:quante] if t[0] >= max(ABBASTANZA, VICINE * pesate[0][0]))
+
+
+def _sicure(pesate: list[tuple[float, int]], quante: int) -> list[tuple[float, str, dict]]:
+    """Con le parole e il significato."""
+    return _voci(t for t in pesate[:quante] if t[0] >= SICURA and t[0] >= pesate[0][0] - ACCANTO)
+
+
+def trova(domanda: str, prima: str = "", quante: int = QUANTE, tutte: bool = False, vettore=None) -> list[tuple[float, str, dict]]:
+    """[(punti, argomento, voce)] dalla piu' vicina. prima: il messaggio di prima dell'utente, che conta meno ma fa capire «e quello al
+    limone?». tutte: anche quelle che non bastano (per guardarle a mano). vettore: il significato della domanda (memoria_semantica), se c'e'; i punti
+    allora sono quelli di _insieme."""
+    pesate = _pesa(domanda, prima)
     if vettore is not None and len(vettore) == NUMERI:
-        pesate = sorted(((_insieme(ind, n, p, vettore), n) for p, n in pesate[:DA_PESARE]), reverse=True)
-        return [(p, *ind.voci[n]) for p, n in pesate[:quante] if tutte or p >= SICURA and p >= pesate[0][0] - ACCANTO]
-    trovate = [(p, *ind.voci[n]) for p, n in pesate]
-    if tutte:
-        return trovate[:quante]
-    if not trovate or trovate[0][0] < ABBASTANZA:
-        return trova(prima, quante=1) if _continua(domanda, prima) else []
-    return [t for t in trovate[:quante] if t[0] >= max(ABBASTANZA, VICINE * trovate[0][0])]
+        pesate = _col_significato(pesate, vettore)
+        return _voci(pesate[:quante]) if tutte else _sicure(pesate, quante)
+    return _voci(pesate[:quante]) if tutte else _bastano(pesate, domanda, prima, quante)
 
 
 def _solo_parole(punti: float) -> float:
@@ -229,15 +253,17 @@ def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False
     if not isinstance(domanda, str) or not domanda.strip():
         return [], []
     prima = next((m["content"] for m in reversed(history or ()) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
-    parole_e_basta = trova(domanda, prima, A_VOCE if vocale else QUANTE)
+    pesate = _pesa(domanda, prima)
+    parole_e_basta = _bastano(pesate, domanda, prima, A_VOCE if vocale else QUANTE)
     if vocale or parole_e_basta and _continua(domanda, prima):
         return [v for _, _, v in parole_e_basta], []
-    if vettore is not None:
-        sicure = trova(domanda, prima, vettore=vettore)
-        forse = [(p, v) for p, _, v in trova(domanda, prima, IN_FORSE, tutte=True, vettore=vettore) if p >= FORSE]
+    if vettore is not None and len(vettore) == NUMERI:
+        pesate = _col_significato(pesate, vettore)
+        sicure = _sicure(pesate, QUANTE)
+        forse = [(p, v) for p, _, v in _voci(pesate[:IN_FORSE]) if p >= FORSE]
     else:
         sicure = [t for t in parole_e_basta if t[0] >= SICURE_PAROLE]
-        forse = [(_solo_parole(p), v) for p, _, v in trova(domanda, prima, IN_FORSE, tutte=True) if p >= FORSE_PAROLE]
+        forse = [(_solo_parole(p), v) for p, _, v in _voci(pesate[:IN_FORSE]) if p >= FORSE_PAROLE]
     return ([v for _, _, v in sicure], []) if sicure else ([], forse)
 
 
