@@ -74,9 +74,21 @@ async def api_opera_azione(id: str, azione: str, request: Request):
 
 
 # Un'app appena scritta che si rompe da sola lo dice alla scheda, che la fa correggere prima di mostrarla.
+# Appena aperta, un'app si guarda com'e' sul telefono (comandi sopra le scritte, pagina che scorre di lato) e si prova a usarla: tasti e
+# bottoni. Quello che non va torna all'AI, che la corregge prima che l'utente la veda.
+_CONTROLLA = """()=>{const larga=document.documentElement.scrollWidth-innerWidth;
+if(larga>8)return'La pagina scorre di lato: sul telefono esce dallo schermo di '+larga+'px';
+const v=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>4&&r.height>4&&s.visibility!=='hidden'&&+s.opacity>.15?r:null};
+const b=[...document.querySelectorAll('button,input,select,textarea')].map(e=>[e,v(e)]).filter(x=>x[1]);
+for(const e of document.querySelectorAll('h1,h2,h3,p,li,label,span,td')){if(![...e.childNodes].some(n=>n.nodeType===3&&n.data.trim()))continue;
+const a=v(e);if(!a)continue;for(const[c,r]of b){if(c.contains(e)||e.contains(c)||c.closest('.cartello')!==e.closest('.cartello'))continue;const x0=Math.max(a.left,r.left),x1=Math.min(a.right,r.right),y0=Math.max(a.top,r.top),y1=Math.min(a.bottom,r.bottom);
+if(x1-x0<8||y1-y0<8)continue;const s=document.elementFromPoint((x0+x1)/2,(y0+y1)/2);if(s&&(c.contains(s)||e.contains(s)||s.contains(e)&&s.contains(c)))return'Sul telefono il comando «'+(c.textContent||c.placeholder||'').trim().slice(0,30)+'» finisce sopra la scritta «'+e.textContent.trim().slice(0,40)+'»: metti ogni cosa sotto l\\'altra'}}
+const t=k=>{for(const q of['keydown','keyup'])document.dispatchEvent(new KeyboardEvent(q,{key:k,code:k===' '?'Space':k,bubbles:true}))};
+[...document.querySelectorAll('button')].filter(e=>v(e)&&!e.form&&!e.disabled).slice(0,6).forEach(e=>e.click());['ArrowRight','ArrowDown',' '].forEach(t);return''}"""
 _SENTINELLA = ("<script>addEventListener('error',e=>parent.postMessage({jack:'errore',testo:(e.message||'?')+' (riga '+(e.lineno||0)+')'},'*'));"
                "addEventListener('unhandledrejection',e=>parent.postMessage({jack:'errore',testo:String(e.reason)},'*'));"
-               "addEventListener('load',()=>setTimeout(()=>parent.postMessage({jack:'pronta'},'*'),700))</script>")
+               "addEventListener('load',()=>setTimeout(()=>{const v=(" + _CONTROLLA.replace("\n", "") + ")();if(v)parent.postMessage({jack:'errore',testo:v},'*')},500));"
+               "addEventListener('load',()=>setTimeout(()=>parent.postMessage({jack:'pronta'},'*'),1700))</script>")
 
 
 _STAMPA = "<script>addEventListener('load',()=>setTimeout(()=>print(),500))</script>"

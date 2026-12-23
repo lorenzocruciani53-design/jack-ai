@@ -111,6 +111,7 @@ window.JackOpera = (() => {
           davanti.before(b);
         }
         b.vera?.remove();
+        b.vera = null;
         b.riempi(d, v.lingua);
         b.su(null);
       }
@@ -287,15 +288,25 @@ window.JackOpera = (() => {
     s.scena.scelto().su(null);
     return true;
   }
-  // Un'app finita gira davvero dentro il telefonino. Se si rompe da sola, Jack la corregge prima di mostrarla.
-  function vera(s) {
+  // Un'app finita gira davvero dentro il telefonino. Prima si prova di nascosto (si apre, si toccano i suoi bottoni): se qualcosa non va
+  // Jack la corregge, se no si riapre pulita.
+  function vera(s, prova) {
     const b = s.scena.scelto(), f = crea("iframe", "opera-vera");
+    if (!prova && b.vera?.dataset.v === `${s.v.v}`) return "";
     b.vera?.remove();
+    f.style.opacity = 0;
     f.setAttribute("sandbox", "allow-scripts allow-forms");
+    f.setAttribute("scrolling", "no"); // nel telefonino niente barra di lato
     f.tabIndex = -1;
     f.title = s.v.nome;
-    f.src = `/opere/${s.id}/pagina?prova=1&v=${s.v.v}`;
+    f.src = `/opere/${s.id}/pagina?v=${s.v.v}${prova ? "&prova=1" : ""}`;
     b.vera = f;
+    if (!prova) {
+      f.dataset.v = s.v.v;
+      f.addEventListener("load", () => { f.style.opacity = ""; }, { once: true });
+      b.append(f);
+      return "";
+    }
     return new Promise((fatto) => {
       const basta = (errore) => { removeEventListener("message", ascolta); clearTimeout(tardi); fatto(errore); };
       const ascolta = (e) => { if (e.source === f.contentWindow && e.data) { if (e.data.jack === "errore") basta(String(e.data.testo || "?")); else if (e.data.jack === "pronta") basta(""); } };
@@ -311,9 +322,10 @@ window.JackOpera = (() => {
     if (v.tipo === "app") {
       s.scena.va(95);
       sotto(s, passo(tr("La provo…")));
-      const errore = await vera(s);
+      const errore = await vera(s, true);
       if (mio !== s.turno) return;
       if (errore) { const dopo = await chiama(s, "errore", { testo: errore }); if (mio !== s.turno) return; s.rotta = !!dopo; }
+      vera(s);
     }
     finito(s);
   }

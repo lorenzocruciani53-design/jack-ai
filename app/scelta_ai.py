@@ -77,6 +77,13 @@ PRIMA_DI_TUTTE = "ultra"   # la piu' brava: a chi oggi ha gia' scritto tanto (Gr
 FOTO, SCHERMO = "foto", "schermo"
 CLASSIFICA[FOTO] = (("gemma", SPENTO), ("super", SPENTO))
 CLASSIFICA[SCHERMO] = (("super", SPENTO), ("gemma", SPENTO))
+# I lavori che si guardano prima di pagarli (opere.py), misurati il 23/12/2026 sulla stessa richiesta. Le bozze si aspettano con gli
+# occhi sullo schermo: prima chi le scrive in 2 secondi (Super 11; Ultra, in coda, nessuna risposta in 25). Un'app e' codice lungo:
+# gpt-oss la scrive intera in 5 secondi (con «alto» finisce il suo spazio pensando), Qwen si ferma a meta', Super ci mette piu' di un minuto.
+BOZZE, PAGINE, APP = "bozze", "pagine", "app"
+CLASSIFICA[BOZZE] = (("oss", MEDIO), ("qwen", SPENTO), ("super", SPENTO), ("gemma", SPENTO), ("ultra", SPENTO))
+CLASSIFICA[PAGINE] = (("super", SPENTO), ("ultra", SPENTO), ("gemma", SPENTO), ("oss", MEDIO), ("qwen", SPENTO))
+CLASSIFICA[APP] = (("oss", MEDIO), ("ultra", MEDIO), ("glm", MEDIO), ("super", SPENTO), ("qwen", SPENTO))
 # Una domanda da ragionare a fondo (ragionamento.profonda) o un lavoro lungo, qualunque sia il campo.
 A_FONDO = (("ultra", MEDIO), ("super", ALTO), ("glm", ALTO), ("oss", ALTO))
 
@@ -116,13 +123,14 @@ def permessa(servizio: str, modello: str = "") -> bool:
 
 
 def scaletta(campo: str, a_fondo: bool = False, pensiero_minimo: str = SPENTO, riservati: bool = False,
-             evita: str = "") -> list[Passo]:
+             evita: str | tuple[str, ...] = "") -> list[Passo]:
     """Le AI da provare, in ordine. a_fondo: domanda difficile o lavoro lungo. pensiero_minimo: pensa almeno cosi'.
     riservati: posta, Drive, documenti del Team: solo chi non addestra coi testi. evita: il cervello che ha appena dato
-    una risposta che non e' piaciuta («Rigenera»): va in fondo, cosi' risponde un altro."""
+    una risposta che non e' piaciuta («Rigenera»): va in fondo, cosi' risponde un altro (o piu' d'uno, nell'ordine in cui hanno provato)."""
     voci = list(A_FONDO if a_fondo else CLASSIFICA.get(campo) or CLASSIFICA[campi.DOMANDA])
-    if evita:
-        voci = [v for v in voci if v[0] != evita] + [v for v in voci if v[0] == evita]
+    provati = (evita,) if isinstance(evita, str) else tuple(evita)
+    if any(provati):
+        voci.sort(key=lambda v: provati.index(v[0]) + 1 if v[0] in provati else 0)
     fuori: list[Passo] = []
     seconde: list[Passo] = []
     for nome, pensiero in voci:

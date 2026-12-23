@@ -3004,6 +3004,24 @@ async def _testo_senza_diretta(messages: list[dict]) -> str:
         _EVENTI.reset(segno)
 
 
+async def testo_in_gara(messages: list[dict], campo: str, evita: tuple[str, ...] = ()) -> tuple[str, str]:
+    """Un testo che serve a Jack e non va in chat (le bozze e i lavori di opere.py): le AI della scaletta di `campo` in gara, come per
+    una risposta, e lo scrive chi comincia prima. Mai il modello a pagamento. evita: i cervelli che ci hanno gia' provato, vanno in
+    fondo. Ritorna (testo, cervello che l'ha scritto)."""
+    risposto: list = []
+    segni = [(v, v.set(x)) for v, x in ((_EVENTI, lambda tipo, dato="": None), (_SCELTA, _Scelta(campo, evita=evita)),
+                                        (_SOLO_VELOCE, False), (_DI_SERVIZIO, False), (_RISPOSTO_DA, risposto), (_PENSIERO, "spento"))]
+    try:
+        risposta = await _prima_fila(messages, MODELLO_GENERICO, None)
+        testo = provider_ai.testo_risposta(risposta) if risposta else ""
+        if testo.strip():
+            return testo, scelta_ai.cervello_di(risposto[-1][1]) if risposto else ""
+    finally:
+        for v, segno in reversed(segni):
+            v.reset(segno)
+    return provider_ai.testo_risposta(await _chiama_muta(messages, MODELLO_FORTE, None)), ""  # la catena di sempre, una alla volta
+
+
 async def _soluzione_indipendente(domanda: str) -> str:
     """La stessa domanda risolta da un modello di un'altra famiglia (gpt-oss su Groq, veloce), che pensa
     a fondo e non vede il lavoro di Jack. Stringa vuota se non c'e' o non risponde."""

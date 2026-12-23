@@ -28,7 +28,7 @@ html[data-tema="scuro"] .opera-bozza { box-shadow: 0 0 0 4px #4b4a45, 0 8px 12px
 .opera-bozza[data-p="2"] { transform: translateX(calc(var(--passo) * -1)) scale(0.76); }
 .opera-bozza[data-p="3"], .gira .opera-bozza:not([data-p="0"]) { transform: scale(0.6); opacity: 0; pointer-events: none; }
 .opera-dentro { width: 300px; min-height: 459px; transform: scale(0.46667) translateY(calc(var(--su, 0) * -1px)); transform-origin: 0 0; transition: transform 0.8s cubic-bezier(0.3, 0.7, 0.2, 1); pointer-events: none; }
-.markdown .opera-vera { position: absolute; top: 0; left: 0; width: 300px; max-width: none; height: 459px; border: 0; background: #fff; transform: scale(0.46667); transform-origin: 0 0; pointer-events: none; }
+.markdown .opera-vera { position: absolute; top: 0; left: 0; width: 300px; max-width: none; height: 459px; border: 0; background: #fff; transform: scale(0.46667); transform-origin: 0 0; pointer-events: none; transition: opacity 0.3s; }
 .opera-stile { color: var(--muto); font-size: 0.88em; text-align: center; }
 
 .opera-sotto { display: grid; gap: 9px; }

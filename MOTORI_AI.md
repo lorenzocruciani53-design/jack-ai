@@ -97,6 +97,9 @@ Ogni campo ha la sua **scaletta** (`CLASSIFICA` in `app/scelta_ai.py`: è l'unic
 | Traduzioni | Ultra, pensa un attimo | Gemma 4, Super VL, Qwen |
 | Codice | Ultra, pensa un attimo | GLM 5.3, Super VL, Gemma 4, Qwen |
 | Domande da 3, lavori lunghi, «non l'hai fatto!» | Ultra, pensa | Super VL, GLM 5.3 e gpt-oss, pensando a lungo |
+| Bozze di siti e app | gpt-oss, pensa un attimo | Qwen, Super VL, Gemma 4, Ultra |
+| Siti finiti | Super VL, diretta | Ultra, Gemma 4, gpt-oss, Qwen |
+| Codice di app e giochi | gpt-oss, pensa un attimo | Ultra, GLM 5.3, Super VL, Qwen |
 
 Le prove del 22/12, dalla strada vera di Jack (tra parentesi il tempo tipico prima della prima parola):
 
@@ -115,6 +118,12 @@ traduzioni le risposte sono state lette senza sapere chi le aveva scritte: lì U
 GLM 5.3 sulla carta è la gratuita più forte nel codice, ma sta solo su OpenRouter e nell'unica prova riuscita ci ha messo 21
 secondi: finché non si prova meglio (di notte, quando le 50 risposte ripartono) resta seconda.
 
+- **Siti, app e giochi (23/12/2026, `app/opere.py` e `app/siti.py`).** Le AI gratuite scrivono bene i pezzi, non le pagine intere:
+  a chiedere «il sito finito» ricopiavano la bozza, e nei giochi mettevano i comandi sopra le scritte. Per questo il disegno lo
+  fa sempre il programma (dodici stili, e per le app uno scheletro con punteggi, schermo di gioco, frecce e memoria:
+  `static/app-fatte.*`), all'AI si chiede solo quello che manca, sezione per sezione, un'altra AI rilegge, e un'app si prova da
+  sola (errori, comandi sopra le scritte, bottoni toccati) prima di farsi vedere: se qualcosa non va torna a chi l'ha scritta, due
+  volte al massimo. Misurato: bozze in 2-3 secondi, un gioco in 3-5, un sito di sei sezioni in 15-25.
 - **La gara.** Se la prima non dà segni di vita in 3-4 secondi parte anche la seconda, e risponde chi comincia prima; quella
   lenta va in fondo per tre minuti. Una piena o che risponde vuoto lascia subito il posto. Dopo uno strumento continua la
   stessa AI.

@@ -39,10 +39,11 @@ BOZZA = {"lingua": "it", "titolo": "Sito della trattoria", "nome": "Trattoria Ve
          "stili": ["tovaglia", "lavagna", "limoni"], "dati": {}, "esempi": "Piatti e prezzi sono d'esempio: scrivimi i tuoi.",
          "sezioni": [{"t": "elenco", "titolo": "Il menu", "voci": [["Tagliatelle al ragù", "11 €"], ["Arrosto", "13 €"]]},
                      {"t": "modulo", "titolo": "Prenota un tavolo", "che": "prenota", "bottone": "Prenota"}, {"t": "dove", "titolo": "Dove siamo"}]}
-INTERO = {**BOZZA, "sezioni": [{"t": "elenco", "titolo": "Il menu", "voci": [[f"Piatto {i}", f"{i} €"] for i in range(8, 16)]},
-                               {"t": "carte", "titolo": "Cosa trovi", "voci": [["Pasta fresca", "ogni mattina"], ["Forno a legna", "la sera"]]},
-                               {"t": "testo", "titolo": "Chi siamo", "testo": "Una sala, dieci tavoli."}, *BOZZA["sezioni"][1:]]}
-APP = "<!DOCTYPE html><html lang='it'><head><title>Memory</title></head><body><h1>Memory</h1><script>let punti=0</script></body></html>"
+INTERO = {**BOZZA, "sezioni": [{"t": "elenco", "titolo": "Il menu", "voci": [[f"Piatto {i}", f"{i} €"] for i in range(8, 18)]},
+                               {"t": "carte", "titolo": "Cosa trovi", "voci": [["Pasta fresca", "ogni mattina"], ["Forno a legna", "la sera"], ["Vino", "della zona"], ["Dolci", "fatti qui"]]},
+                               {"t": "testo", "titolo": "Chi siamo", "testo": "Una sala, dieci tavoli."},
+                               {"t": "domande", "titolo": "Domande", "voci": [["Si prenota?", "Sì."], ["Avete dolci?", "Sì, li facciamo noi."], ["C'è il forno?", "Sì, a legna."], ["Quanti siete?", "In cinque."]]}, *BOZZA["sezioni"][1:]]}
+APP = "<main><p class='nota'>Trova le coppie</p></main>\n<script>\nlet punti = 0;\nJ.punti('Punti', punti);\n</script>"
 RISPOSTE: list = []   # quello che l'AI finta dira': testi, dizionari, oppure errori da sollevare
 CHIESTE: list = []
 LENTA = [0.0]
@@ -112,16 +113,16 @@ def vendi(si: bool):
 
 
 async def frasi():
-    si = {"sito": ["Fammi il sito della mia trattoria", "ciao jack, mi crei un sito web per il negozio di mia sorella?", "vorrei un sito per il mio b&b", "Ho bisogno di un sito",
+    si = {"sito": ["Create a website for my dog grooming shop", "Can you make me a website for our bakery?", "Kannst du mir eine Website für meinen Laden bauen?", "Hazme una página web para mi panadería", "Fammi il sito della mia trattoria", "ciao jack, mi crei un sito web per il negozio di mia sorella?", "vorrei un sito per il mio b&b", "Ho bisogno di un sito",
                    "puoi farmi un bel sito internet per la palestra", "Creami una landing page per il corso di yoga"],
           "pagina": ["fammi un volantino per la sagra del paese", "Crea un invito di compleanno per Marta", "mi prepari una locandina della festa", "vorrei il menu del mio bar", "fai una pagina web per il concerto"],
-          "app": ["fammi un gioco del memory con i numeri", "Crea un'app che conta i bicchieri d'acqua", "programma una calcolatrice per le mance", "voglio un'app per la lista della spesa"]}
+          "app": ["Make a snake game for me", "Créer un jeu de memory", "Peux-tu me faire un jeu pour les enfants ?", "fammi un gioco del memory con i numeri", "Crea un'app che conta i bicchieri d'acqua", "programma una calcolatrice per le mance", "voglio un'app per la lista della spesa"]}
     for tipo, testi in si.items():
         for t in testi:
             chk(f"«{t}» → {tipo}", opere.riconosci(t) == tipo, opere.riconosci(t))
     for t in ("Come si fa un sito?", "quale app mi consigli per correre", "che sito è questo?", "apri il sito della banca", "fammi un'immagine per il volantino", "scrivimi un invito per la riunione",
               "fammi il menu della settimana", "fammi una foto del sito", "crea un sito in react nella cartella progetti", "trova un gioco per bambini", "facciamo un gioco di ruolo", "sito", "fammi un riassunto del sito",
-              "fai un file pdf col volantino", "Buongiorno, che app uso per le mappe?", "crea un documento con il menu", "fammi vedere il sito del comune"):
+              "fai un file pdf col volantino", "Buongiorno, che app uso per le mappe?", "crea un documento con il menu", "fammi vedere il sito del comune", "Create an app icon", "make a game plan for tomorrow", "What is a website?", "How do I make a website"):
         chk(f"«{t}» → no", opere.riconosci(t) == "", opere.riconosci(t))
 
 
@@ -139,13 +140,16 @@ async def gratis():
     await opere.comincia("gina", o["id"], "limoni")
     chk("parte una volta sola, con lo stile scelto", o2["stato"] == "lavora" and opere.leggi("gina", o["id"])["stile"] == "lavagna" and len(opere._IN_CORSO) == 1)
     v = await opere.scheda("gina", o["id"])
-    chk("intanto si vede quanto manca", v["stato"] == "lavora" and v["dura"] == 50 and v["passati"] <= 1 and len(v["stili"]) == 1, v)
+    chk("intanto si vede quanto manca", v["stato"] == "lavora" and v["dura"] == 45 and v["passati"] <= 1 and len(v["stili"]) == 1, v)
     finito = await fino_a("gina", o["id"], "pronto")
     LENTA[0] = 0
     v = await opere.scheda("gina", o["id"])
-    chk("finito: tutte le sezioni", finito["stato"] == "pronto" and len(v["stili"][0]["pezzi"]) == 6 and v["mancano"] == ["indirizzo", "telefono", "orari"], v)
+    chk("finito: tutte le sezioni", finito["stato"] == "pronto" and len(v["stili"][0]["pezzi"]) == 7 and v["mancano"] == ["indirizzo", "telefono", "orari"], v)
     chk("nel piano conta come un messaggio", crediti.stato("gina") != prima)
-    chk("l'AI ha avuto la bozza e la richiesta", "Fammi il sito della trattoria" in CHIESTE[-1][0][1]["content"] and "Tagliatelle" in CHIESTE[-1][0][1]["content"] and CHIESTE[-1][1] == "gratis")
+    chiesta = CHIESTE[-2][0][1]["content"]
+    chk("l'AI ha avuto la richiesta, la bozza e l'elenco di quello che manca", "Fammi il sito della trattoria" in chiesta and "Tagliatelle" in chiesta and "«Il menu» intero" in chiesta
+        and all(x in chiesta for x in ("chi è o come lavora", "con 4 domande")) and CHIESTE[-2][1] == "gratis", chiesta)
+    chk("poi un'altra la rilegge", CHIESTE[-1][0][0]["content"].startswith("Rileggi le righe") and ". Piatto 8" in CHIESTE[-1][0][1]["content"])
     await opere.tieni("gina", o["id"])
     v = await opere.scheda("gina", o["id"])
     chk("tenuto: ha il suo link, senza pagare", v["stato"] == "tenuto" and v["percorso"].startswith("/app/") and v["pagato"] == 0 and v["vivo"]["acceso"] is False and v["vivo"]["come"] == "gratis", v)
@@ -167,7 +171,9 @@ async def errori():
     print("--- quando va storto")
     RISPOSTE[:] = ["non saprei", "{rotto"]
     chk("bozza non riuscita: ci pensa la chat di sempre", await opere.prepara("gina", "c1", "fammi un sito") is None)
-    RISPOSTE[:] = [{"rifiuto": "Non posso fare una pagina che finge di essere una banca."}]
+    RISPOSTE[:] = [{"rifiuto": "Non lavoro per questo negozio."}, BOZZA]
+    chk("un no solo puo' essere uno sbaglio: decide il secondo", (await opere.prepara("gina", "c1", "fammi il sito della mia toelettatura"))["stato"] == "bozze")
+    RISPOSTE[:] = [{"rifiuto": "Non posso fare una pagina che finge di essere una banca."}] * 2
     try:
         await opere.prepara("gina", "c1", "fammi il sito della banca per le password"); chk("rifiuta gli inganni", False)
     except opere.ErroreOpera as exc:
@@ -190,6 +196,39 @@ async def errori():
     chk("dopo un riavvio riparte da solo", (await fino_a("gina", o["id"], "pronto"))["stato"] == "pronto")
     opere.cambia("gina", o["id"], lambda x: x.update(stato="lavora", fa={"cosa": "tutto"}, v=0, riprese=2))
     chk("dopo due volte si arrende", (await opere.scheda("gina", o["id"]))["stato"] == "errore")
+    await a_pezzi()
+
+
+async def a_pezzi():
+    print("--- quello che scrivono i modelli piccoli")
+    sezione = '{"t":"carte","titolo":"Cosa «trovi»","voci":[["Cucina","Piatti \\"semplici\\""],["Vino","della zona"]'
+    rotti = {"manca la chiusura": f'{{"lingua":"it","sezioni":[{sezione}],"esempi":"Sono d\'esempio."}}', "una parentesi di troppo": f'{{"nome":"La sala","sezioni":[{sezione}]}}],{{"t":"testo","titolo":"Chi","testo":"Uno."}}],"esempi":"Sono d\'esempio."}}',
+             "manca una quadra": f'{{"sezioni":[{{"t":"testo","titolo":"Chi","testo":"Uno."}},{sezione}}}],"esempi":"Sono d\'esempio."}}'}
+    for nome, testo in rotti.items():
+        d = opere._leggi_json(testo) or {}
+        carte = next((s for s in d.get("sezioni") or [] if s.get("t") == "carte"), {})
+        chk(f"JSON rotto ({nome}): si salva quello che c'e'", carte.get("voci") == [["Cucina", 'Piatti "semplici"'], ["Vino", "della zona"]] and "esempio" in str(d), d)
+    chk("e quello che non e' una pagina resta niente", opere._leggi_json("Non saprei.") is None and opere._leggi_json("{rotto") is None and opere._leggi_json('{"rifiuto":"No."}') == {"rifiuto": "No."})
+    chk("i dolci in fondo al menu, e una pasticceria resta com'e'", [v[0] for v in opere._dolci_in_fondo([["Lasagne", "9 €"], ["Tiramisù", "5 €"], ["Torta salata", "6 €"], ["Arrosto", "12 €"]])][-1] == "Tiramisù"
+        and [v[0] for v in opere._dolci_in_fondo([["Torta di mele", ""], ["Caffè", ""], ["Cannoli", ""]])][0] == "Torta di mele")
+    # Il primo ne scrive meta', il secondo quello che manca ancora; poi la rilettura.
+    di = {s["t"]: s for s in INTERO["sezioni"]}
+    RISPOSTE[:] = [BOZZA, {"sezioni": [di["elenco"]]}, {"sezioni": [di["carte"], di["testo"], {**di["domande"], "voci": [["Orari?", "Aperti 9-19 tutti i giorni."], *di["domande"]["voci"]]}], "esempi": "Le voci sono d'esempio."},
+                   {"1": "Cucina di casa nostra", "3": "Piatto 9", "99": "boh", "x": 3}]
+    o = await opere.prepara("vera", "c5", "fammi il sito")
+    n = len(CHIESTE)
+    await opere.comincia("vera", o["id"])
+    f = await fino_a("vera", o["id"], "pronto")
+    giri = [c[0][1]["content"] for c in CHIESTE[n:]]
+    chk("quello che manca si richiede, e solo quello", len(giri) == 3 and "«Il menu» intero" in giri[0] and "intero" not in giri[1] and "chi è o come lavora" in giri[1], giri)
+    chk("la pagina e' intera e nell'ordine giusto", [s["t"] for s in f["p"]["sezioni"]] == ["elenco", "carte", "testo", "domande", "modulo", "dove"] and len(f["p"]["sezioni"][0]["voci"]) == 10, f["p"]["sezioni"])
+    chk("un orario che l'utente non ha mai detto non ci finisce", "9-19" not in json.dumps(f["p"]))
+    chk("chi rilegge corregge le parole, mai i numeri", f["p"]["motto"] == "Cucina di casa nostra" and f["p"]["sezioni"][0]["voci"][0][0] == "Piatto 8", f["p"]["motto"])
+    RISPOSTE[:] = [{"sezioni": [{"t": "elenco", "titolo": "I dolci", "voci": [["Torta", "5 €"], ["Gelato", "4 €"]]}], "fatto": "Ho aggiunto i dolci."}]
+    await opere.rifai("vera", o["id"], "aggiungi i dolci")
+    p = (await fino_a("vera", o["id"], "pronto"))["p"]
+    chk("una modifica non fa sparire il resto", {s["titolo"] for s in p["sezioni"]} >= {"Il menu", "I dolci", "Cosa trovi", "Domande"} and p["esempi"], [s["titolo"] for s in p["sezioni"]])
+    await opere.lascia("vera", o["id"])
 
 
 async def a_pagamento():
@@ -279,18 +318,29 @@ async def le_app():
     o = await opere.prepara("paolo", "c3", "fammi un gioco del memory", tipo="app")
     chk("la bozza di un gioco", o["tipo"] == "app" and "griglia" in (await opere.scheda("paolo", o["id"]))["stili"][0]["pezzi"][1])
     crediti.aggiungi_extra("paolo", 2000 * 4)
-    RISPOSTE[:] = ["```html\n" + APP + "\n```"]
+    RISPOSTE[:] = ["Ecco:\n```html\n" + APP + "\n```"]
     await opere.comincia("paolo", o["id"], "notte")
     f = await fino_a("paolo", o["id"], "pronto")
-    chk("il codice lo scrive l'AI con lo stile scelto", f["stato"] == "pronto" and CHIESTE[-1][2] is True and "#ff7ad9" in CHIESTE[-1][0][1]["content"] and "let punti=0" in opere.pagina_di("paolo", f), f)
-    RISPOSTE[:] = [APP.replace("let punti=0", "let punti=1")]
-    await opere.rifai("paolo", o["id"], errore="punti is not defined (riga 1)")
+    pagina = opere.pagina_di("paolo", f)
+    chk("le regole le scrive l'AI, il resto (stile, titolo, attrezzi) c'e' gia'", f["stato"] == "pronto" and CHIESTE[-1][2] is True and "prende la stella" in CHIESTE[-1][0][0]["content"]
+        and "let punti = 0" in pagina and '<div class="sito notte app"' in pagina and "#ff7ad9" in pagina and "<h1>Memory</h1>" in pagina and "const J = " in pagina and "```" not in pagina, pagina[-900:])
+    chk("per un'app coi campi l'esempio e' un altro", "segnare le spese" in opere._messaggi_app({**f, "chiesto": "fammi un'app per la lista della spesa"}, "")[0]["content"])
+    n = len(CHIESTE)
+    await opere.rifai("paolo", o["id"], stile="poster")
     f = await fino_a("paolo", o["id"], "pronto")
-    chk("si corregge da sola", "punti=1" in opere.pagina_di("paolo", f) and "punti is not defined" in CHIESTE[-1][0][-1]["content"] and not f["male"])
+    pagina = opere.pagina_di("paolo", f)
+    chk("un altro stile: stesse regole, senza AI", f["stile"] == "poster" and '<div class="sito poster app"' in pagina and "let punti = 0" in pagina and len(CHIESTE) == n and pagina.count("const J = ") == 1)
+    riga = next(i for i, x in enumerate(pagina.split("\n"), 1) if "let punti" in x)
+    RISPOSTE[:] = [APP.replace("let punti = 0", "let punti = 1")]
+    await opere.rifai("paolo", o["id"], errore=f"punti is not defined (riga {riga})")
+    f = await fino_a("paolo", o["id"], "pronto")
+    chk("si corregge da sola, sapendo la riga", "punti = 1" in opere.pagina_di("paolo", f) and "punti is not defined (in questa riga: let punti = 0;)" in CHIESTE[-1][0][-1]["content"] and not f["male"], CHIESTE[-1][0][-1]["content"])
+    from app import rotte_opere
+    chk("chi la prova non sposta le righe", "\n" not in rotte_opere._SENTINELLA and "'load'" in rotte_opere._SENTINELLA)
     RISPOSTE[:] = ["", ""]
     await opere.rifai("paolo", o["id"], errore="ancora")
     f = await fino_a("paolo", o["id"], "pronto")
-    chk("se non ci riesce resta com'era, e si sa", "punti=1" in opere.pagina_di("paolo", f) and f["male"] is True)
+    chk("se non ci riesce resta com'era, e si sa", "punti = 1" in opere.pagina_di("paolo", f) and f["male"] is True)
     fermo = await opere.rifai("paolo", o["id"], errore="terza volta")
     chk("non all'infinito", fermo["stato"] == "pronto" and not opere._IN_CORSO)
     await opere.tieni("paolo", o["id"])

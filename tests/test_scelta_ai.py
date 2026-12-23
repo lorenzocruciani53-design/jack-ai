@@ -113,6 +113,8 @@ for c in campi.CAMPI:
 primi = scelta_ai.scaletta(campi.CODICE)
 ver([p.servizio for p in primi].index("openrouter") >= 1 and primi[0].servizio == "nvidia_nim", "OpenRouter (50 risposte al giorno) mai per primo", primi)
 ver(nomi(scelta_ai.scaletta(campi.TESTO, evita="ultra"))[-1] == "ultra", "«Rigenera»: chi aveva risposto va in fondo")
+ver(nomi(scelta_ai.scaletta(scelta_ai.BOZZE, evita=("oss", "qwen")))[-2:] == ["oss", "qwen"], "chi ha gia' provato a scrivere una bozza va in fondo, nell'ordine in cui ha provato")
+ver({nomi(scelta_ai.scaletta(c))[0] for c in (scelta_ai.BOZZE, scelta_ai.APP)} == {"oss"} and nomi(scelta_ai.scaletta(scelta_ai.PAGINE))[0] == "super", "siti e app: ognuno comincia da chi li scrive meglio")
 os.environ["SENZA_AI_DI_PROVA"] = "1"
 ver(all(not scelta_ai.CERVELLI[p.cervello].di_prova for c in campi.CAMPI for p in scelta_ai.scaletta(c)) and scelta_ai.scaletta(campi.TESTO),
     "SENZA_AI_DI_PROVA=1: fuori le AI che si possono usare solo per provare")
