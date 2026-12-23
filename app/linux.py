@@ -18,7 +18,7 @@ import time
 
 from . import linux_programmi, linux_voci, linux_x11
 from .linux_programmi import APP_ITALIANE, app_browser, app_installate, apri, apri_app, browser_predefinito, cartella_browser, lancia  # noqa: F401
-from .linux_x11 import chiudi, fermo_da, incolla, metti_davanti, mouse_premuto, posizione, riquadri, schermi, scrivi_appunti  # noqa: F401
+from .linux_x11 import chiudi, fermo_da, incolla, metti_davanti, mouse_premuto, posizione, riquadri, schermi, scrivi_appunti, sua_domanda  # noqa: F401
 from .mac import ErroreMac, FailSafeException
 
 
@@ -216,16 +216,57 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
     return fuori
 
 
+def _voce_pulita(t: str) -> str:
+    """«{ e Automatic» -> «Automatic» (il pallino della scelta, letto come lettere), «Salva Ctrl+S» -> «Salva»."""
+    t = re.sub(r"\s+(?:(?:Ctr[li]|Alt|Shift|Maiusc|Super|Strg|Mai)\s*\+.*|F\d{1,2})$", "", t.strip())
+    segno = re.match(r"(?:[^\w\s]+\s+)+(?:\w\s+(?=\w{3}))?", t)
+    return t[segno.end():] if segno and len(t) - segno.end() > 2 else t
+
+
 _MUTI: dict = {}   # l'ultimo riquadro letto dall'immagine: (dove, la sua immagine) -> le voci
 
 
+def _voci_scritte(righe: list[tuple], x: float, y: float, w: float) -> list[dict]:
+    """Le voci di un menu dalle scritte lette nella sua immagine: su ogni riga quella piu' a sinistra (a destra c'e' la scorciatoia), senza contare il pallino o la
+    spunta davanti."""
+    file: list[list] = []
+    for t, a, b, _c, d in sorted(righe[:80], key=lambda r: r[2] + r[4] / 2):
+        if file and abs(file[-1][0] - (b + d / 2)) < 7:
+            file[-1][1].append((a, b + d / 2, _voce_pulita(t)))
+        else:
+            file.append([b + d / 2, [(a, b + d / 2, _voce_pulita(t))]])
+    fuori = []
+    for _c, pezzi in file:
+        buoni = sorted(p for p in pezzi if len(re.sub(r"\W", "", p[2])) > 1)
+        if buoni:
+            fuori.append({"n": buoni[0][2], "t": "MenuItem", "x": round(x + w / 2), "y": round(y + buoni[0][1]), "p": False, "v": "", "c": False, "s": "",
+                          "su": True, "img": True})
+    return fuori
+
+
+def _raddrizza(voci: list[dict], riquadro: tuple) -> None:
+    """GTK 4 conta il posto delle voci di un menu dal pulsante che lo apre, non da dove il menu si vede: 138 punti piu' in la', sulla Calcolatrice di Ubuntu 24.04.
+    Il riquadro invece si sa dov'e': le voci si rimettono li' dentro."""
+    x, y, w, h = riquadro
+    a, b, c, d = (min(e["z"][0] for e in voci), min(e["z"][1] for e in voci), max(e["z"][2] for e in voci), max(e["z"][3] for e in voci))
+    if c - a > w + 4 or d - b > h + 4 or a >= x - 2 and b >= y - 2 and c <= x + w + 2 and d <= y + h + 2:
+        return
+    dx, dy = round(x + w / 2 - (a + c) / 2), round(y + h / 2 - (b + d) / 2)
+    for e in voci:
+        e["detto"] = (e["x"], e["y"])
+        e["x"], e["y"], e["z"] = e["x"] + dx, e["y"] + dy, (e["z"][0] + dx, e["z"][1] + dy, e["z"][2] + dx, e["z"][3] + dy)
+
+
 def _con_i_riquadri(elementi: list[dict]) -> list[dict]:
-    """Il menu del tasto destro dei programmi di KDE (e di tanti altri) non dice le sue voci a nessuno, quelli di certi programmi di GNOME ci sono ma senza nome:
-    si leggono dall'immagine, come fa una persona."""
+    """Il menu del tasto destro dei programmi di KDE (e di tanti altri) non dice le sue voci a nessuno, quelli di certi programmi di GNOME ci sono ma senza nome, o
+    solo in parte: si leggono dall'immagine, come fa una persona."""
     from . import foto, pc_testo
     voci: list[dict] = []
     try:
-        for x, y, w, h in riquadri()[:3]:
+        aperti, su = riquadri()[:3], [e for e in elementi if e.get("su") and e.get("z")]
+        if len(aperti) == 1 and su:
+            _raddrizza(su, aperti[0])
+        for x, y, w, h in aperti:
             dentro = [e for e in elementi if e.get("su") and x <= e["x"] <= x + w and y <= e["y"] <= y + h]
             if dentro and any(e["n"] for e in dentro):
                 continue
@@ -233,18 +274,13 @@ def _con_i_riquadri(elementi: list[dict]) -> list[dict]:
             chiave = (x, y, img.size, hash(img.tobytes()))
             if chiave not in _MUTI:
                 _MUTI.clear()
-                righe: list[tuple[float, float, str]] = []
-                for t, a, b, _c, d in pc_testo.righe(img)[:80]:  # su ogni riga conta la scritta piu' a sinistra: a destra c'e' la scorciatoia
-                    accanto = next((i for i, r in enumerate(righe) if abs(r[1] - (b + d / 2)) < 7), None)
-                    if accanto is None:
-                        righe.append((a, b + d / 2, t))
-                    elif a < righe[accanto][0]:
-                        righe[accanto] = (a, righe[accanto][1], t)
-                _MUTI[chiave] = [{"n": t, "t": "MenuItem", "x": round(x + w / 2), "y": round(y + c), "p": False, "v": "", "c": False, "s": "", "su": True, "img": True}
-                                 for _a, c, t in sorted(righe, key=lambda r: r[1]) if len(re.sub(r"\W", "", t)) > 1]
-            for e in dentro:
-                e["n"] = next((v["n"] for v in _MUTI[chiave] if abs(v["y"] - e["y"]) < 11), "")
-            voci += [] if dentro else _MUTI[chiave]
+                _MUTI[chiave] = _voci_scritte(pc_testo.righe(img), x, y, w)
+            for v in _MUTI[chiave]:
+                sua = next((e for e in dentro if not e["n"] and abs(v["y"] - e["y"]) < 11), None)
+                if sua:
+                    sua["n"] = v["n"]
+                else:
+                    voci.append(dict(v))
     except Exception:  # noqa: BLE001 - senza lettore di scritte resta l'elenco di prima
         pass
     return [*voci, *elementi]

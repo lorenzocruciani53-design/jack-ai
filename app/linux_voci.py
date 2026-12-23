@@ -8,6 +8,7 @@ finestra grande costerebbe secondi. Quello che non si vede non si chiede.
 """
 from __future__ import annotations
 
+import collections
 import os
 import re
 import threading
@@ -72,9 +73,19 @@ def _collega():
     return _V["c"]
 
 
+_ZITTI: dict[str, float] = {}   # i programmi che non rispondono, e fino a quando non si perde piu' tempo con loro
+_POCO = 0.2                     # secondi: a chi sta bene ne bastano due centesimi
+
+
 def _manda(c, domande: list[tuple], secondi: float) -> list:
+    """Le domande tutte insieme, e le risposte come arrivano. Un programma zitto (uno bloccato, o con una finestra aperta che lo tiene occupato) si aspetta una
+    volta sola: poi, finche' non riparla, gli si da' appena il tempo di dire che c'e'."""
     from jeepney import DBusAddress, HeaderFields, MessageType, new_method_call
-    risposte, attese, n, fine = [None] * len(domande), {}, 0, time.monotonic() + secondi
+    inizio = time.monotonic()
+    risposte, attese, n, fine = [None] * len(domande), {}, 0, inizio + secondi
+    mancano, hanno_parlato = collections.Counter(), set()
+    for p in [p for p, t in _ZITTI.items() if t < inizio]:
+        del _ZITTI[p]
     while True:
         insieme = []
         while n < len(domande) and len(attese) < 250:
@@ -82,17 +93,28 @@ def _manda(c, domande: list[tuple], secondi: float) -> list:
             serie = next(c.outgoing_serial)
             insieme.append(new_method_call(DBusAddress(oggetto, bus_name=programma, interface=interfaccia), cosa, firma or None, argomenti).serialise(serie))
             attese[serie] = n
+            mancano[programma] += 1
             n += 1
         if insieme:
             c.sock.sendall(b"".join(insieme))
         if not attese:
             return risposte
+        zitti = {p for p, q in mancano.items() if q} - hanno_parlato
+        entro = min(fine, inizio + _POCO) if zitti and all(not q or p in _ZITTI for p, q in mancano.items()) else fine
         try:
-            r = c.receive(timeout=max(0.0, fine - time.monotonic()))
+            r = c.receive(timeout=max(0.0, entro - time.monotonic()))
         except TimeoutError:  # un programma occupato: quello che non ha detto non lo si sa
+            if secondi >= 1:
+                _ZITTI.update({p: _ZITTI.get(p) or time.monotonic() + 8 for p in zitti})
             return risposte
         quale = attese.pop(r.header.fields.get(HeaderFields.reply_serial, -1), None)
-        if quale is not None and r.header.message_type is MessageType.method_return:
+        if quale is None:
+            continue
+        programma = domande[quale][0]
+        mancano[programma] -= 1
+        hanno_parlato.add(programma)
+        _ZITTI.pop(programma, None)
+        if r.header.message_type is MessageType.method_return:
             risposte[quale] = r.body
 
 
@@ -478,7 +500,8 @@ def _ricorda(letti: dict) -> None:
 
 def _chi(e: dict) -> tuple | None:
     """Il comando vero di una voce letta poco fa, se c'e' ancora."""
-    suoi = sorted((abs(x - e["x"]) + abs(y - e["y"]), chi) for (t, n, x, y), chi in _LETTI.items() if t == e["t"] and n == e.get("vero", e["n"]))
+    ex, ey = e.get("detto") or (e["x"], e["y"])   # dove lo mette il programma, se poi lo si e' raddrizzato
+    suoi = sorted((abs(x - ex) + abs(y - ey), chi) for (t, n, x, y), chi in _LETTI.items() if t == e["t"] and n == e.get("vero", e["n"]))
     if not suoi or suoi[0][0] > 6:
         return None
     r = _chiedi([(*suoi[0][1], _I + "Accessible", "GetState", "", ())], 1.0)[0]
@@ -653,8 +676,16 @@ def voci_menu(f: dict, massimo: int = 600, secondi: float = 2.5) -> list[dict]:
     return voci[:massimo]
 
 
-def premi_menu(voce: dict) -> None:
+_APRE = re.compile(r"(?i)(\.\.\.|…)$|^(esci|chiudi|quit|exit|close)\b")   # voci che aprono una finestra, o una domanda
+
+
+def premi_menu(voce: dict) -> bool:
+    """La sceglie senza mouse. False = questa va scelta coi tasti o col mouse: molti programmi (GTK 3, LibreOffice) a chi li legge rispondono solo a cosa finita, e
+    con una finestra aperta cosi' resterebbero zitti finche' non la si chiude."""
+    if _APRE.search(voce["via"][-1]) or voce.get("tasti") in ("ctrl+q", "ctrl+w", "alt+f4"):
+        return False
     _agisci(voce["chi"])
+    return True
 
 
 def si_legge() -> bool:

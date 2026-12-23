@@ -57,11 +57,28 @@ def parte(nome):
 
 
 TEMPI = {}
+PROFILO = float(os.environ.get("PROFILO") or 0)   # secondi: di ogni gesto piu' lento dice dove li ha spesi
+
+
+def _esegui(azione, a):
+    if not PROFILO or threading.current_thread() is not threading.main_thread():
+        return pc_strumenti.esegui("schermo_" + azione, a)
+    import cProfile
+    import pstats
+    p, inizio = cProfile.Profile(), time.time()
+    try:
+        return p.runcall(pc_strumenti.esegui, "schermo_" + azione, a)
+    finally:
+        if time.time() - inizio > PROFILO:
+            uscita = io.StringIO()
+            pstats.Stats(p, stream=uscita).sort_stats("cumulative").print_stats(r"[\\/]app[\\/]|sleep|recv|poll|wait|communicate", 38)
+            righe = [re.sub(r"\S*[\\/](app[\\/])", r"\1", x) for x in uscita.getvalue().splitlines() if re.match(r"\s+\d", x) and "function calls" not in x]
+            print(f"     DOVE VA IL TEMPO, {time.time() - inizio:.1f} s: {azione} { {k: v for k, v in a.items() if k not in ('chat', 'titolo')} }\n" + "\n".join("       " + x for x in righe), flush=True)
 
 
 def J(azione, chat="uno", **a):
     inizio = time.time()
-    r = pc_strumenti.esegui("schermo_" + azione, {"chat": chat, "titolo": f"Chat {chat}", **a})
+    r = _esegui(azione, {"chat": chat, "titolo": f"Chat {chat}", **a})
     TEMPI.setdefault(azione, []).append(time.time() - inizio)
     if TEMPI[azione][-1] > 3 and azione not in ("apri", "aspetta"):
         print(f"     LENTO {TEMPI[azione][-1]:.1f} s: {azione} {a}", flush=True)

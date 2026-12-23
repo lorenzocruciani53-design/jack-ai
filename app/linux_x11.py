@@ -146,12 +146,13 @@ def _una(d, numero: int, qui: int) -> dict | None:
         return None
     return {"numero": numero, "app": fisse["app"] or titolo, "titolo": titolo, "pid": fisse["pid"], "classe": fisse["classe"], "x": x, "y": y,
             "w": larga, "h": alta, "ridotta": _atomo(d, "_NET_WM_STATE_HIDDEN") in stati or scrivania not in (qui, _OVUNQUE),
+            "di": int((_prop(d, w, "WM_TRANSIENT_FOR") or [0])[0]), "blocca": _atomo(d, "_NET_WM_STATE_MODAL") in stati,
             "dentro": (p.x, p.y, g.width, g.height), "ombra": ombra if len(ombra) == 4 else [0, 0, 0, 0]}
 
 
 def finestre(ridotte: bool = False) -> list[dict]:
     """Le finestre aperte, prima quella dove vanno i tasti e poi le altre dalla piu' davanti. «ridotte»: anche quelle ridotte a icona o su
-    un'altra scrivania, in fondo."""
+    un'altra scrivania, in fondo. «di»: la finestra a cui appartiene (una domanda, «Trova»); 0 = sta da sola."""
     with _schermo() as d:
         radice = _radice(d)
         numeri = [int(n) for n in _prop(d, radice, "_NET_CLIENT_LIST_STACKING") or _prop(d, radice, "_NET_CLIENT_LIST") or ()]
@@ -160,8 +161,26 @@ def finestre(ridotte: bool = False) -> list[dict]:
         _X["fisse"] = {n: v for n, v in _X["fisse"].items() if n in set(numeri)}
         qui, davanti = int((_prop(d, radice, "_NET_CURRENT_DESKTOP") or [0])[0]), _attiva(d)
         fuori = [f for n in reversed(numeri) if (f := _una(d, n, qui))]
+    ci_sono = {f["numero"] for f in fuori}
+    for f in fuori:
+        f["di"] = f["di"] if f["di"] in ci_sono - {f["numero"]} else 0
+    davanti = _con_la_domanda(davanti, fuori)
     fuori.sort(key=lambda f: (f["ridotta"], f["numero"] != davanti))
     return fuori if ridotte else [f for f in fuori if not f["ridotta"]]
+
+
+def _con_la_domanda(numero: int, tutte: list[dict]) -> int:
+    """La domanda aperta sopra quella finestra («vuoi salvare?»): finche' non le si risponde la finestra sotto non sente niente. Se non c'e', e' lei."""
+    for _ in range(5):
+        sopra = next((f["numero"] for f in tutte if f["di"] == numero and f["blocca"] and not f["ridotta"]), 0)
+        if not sopra:
+            break
+        numero = sopra
+    return numero
+
+
+def sua_domanda(numero: int) -> int:
+    return _con_la_domanda(int(numero), finestre())
 
 
 def riquadri() -> list[tuple[int, int, int, int]]:
@@ -179,16 +198,25 @@ def riquadri() -> list[tuple[int, int, int, int]]:
                 continue
             if g.width >= 30 and g.height >= 16:
                 fuori.append((g.x, g.y, g.width, g.height))
-    return fuori
+    # Un riquadro piccolo tutto sopra a uno grande e' la spiegazione che compare sotto il mouse: copre una voce, ma non e' un menu.
+    return [r for i, r in enumerate(fuori) if not any(_sopra(r, altro) for altro in fuori[i + 1:])]
+
+
+def _sopra(piccolo: tuple, grande: tuple) -> bool:
+    x, y, w, h = piccolo
+    a, b, c, d = grande
+    largo, alto = min(x + w, a + c) - max(x, a), min(y + h, b + d) - max(y, b)
+    return h < 70 and w * h * 3 < c * d and largo > 0 and alto > 0 and largo * alto > 0.7 * w * h
 
 
 def metti_davanti(numero: int) -> bool:
-    """Porta davanti quella finestra, anche se era ridotta a icona o su un'altra scrivania."""
-    numero = int(numero)
+    """Porta davanti quella finestra (o la domanda che ha aperta sopra), anche se era ridotta a icona o su un'altra scrivania."""
     with _schermo() as d:
-        w = d.create_resource_object("window", numero)
-        if not any(f["numero"] == numero for f in finestre(ridotte=True)):
+        tutte = finestre(ridotte=True)
+        if not any(f["numero"] == int(numero) for f in tutte):
             return False
+        numero = _con_la_domanda(int(numero), tutte)
+        w = d.create_resource_object("window", numero)
         _messaggio(d, w, "_NET_ACTIVE_WINDOW", 2, 0, 0)  # 2: lo chiede l'utente (se no certi gestori la fanno solo lampeggiare)
     if _davanti_entro(numero, 1.2):
         return True

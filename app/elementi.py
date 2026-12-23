@@ -458,45 +458,81 @@ def aspetta_cursore(secondi: float = 0.7) -> bool:
         time.sleep(0.05)
 
 
+_SOLITE: dict[int, tuple[int, int]] = {}   # com'e' una finestra strana quando e' ferma: quante cose dice (se sono poche), quante barre di avanzamento ha
+
+
+def _poco(dati: dict) -> bool:
+    """Quasi niente da leggere, e non si sa ancora se e' perche' si sta aprendo o perche' e' fatta cosi'."""
+    return len(dati.get("elementi") or []) < _SOLITE.get(dati.get("hwnd") or 0, (4, 0))[0]
+
+
+def _barre(dati: dict) -> int:
+    return sum(e["t"] in _SEGNI for e in dati.get("elementi") or [])
+
+
+def _lo_dice(dati: dict) -> bool:
+    return any(len(e["n"]) < 80 and _CARICA.search(e["n"]) for e in dati.get("elementi") or [])
+
+
 def sta_caricando(dati: dict) -> bool:
-    """La pagina non e' ancora pronta: barra di avanzamento, «Caricamento…», o quasi niente da leggere."""
-    el = dati.get("elementi") or []
-    if len(el) < 4 or any(e["t"] in _SEGNI for e in el):
-        return True
-    return any(len(e["n"]) < 80 and _CARICA.search(e["n"]) for e in el)
+    """La pagina non e' ancora pronta: barra di avanzamento, «Caricamento…», o quasi niente da leggere. Le barre che ci sono sempre (lo spazio
+    dei dischi) non contano."""
+    return _poco(dati) or _barre(dati) > _SOLITE.get(dati.get("hwnd") or 0, (4, 0))[1] or _lo_dice(dati)
 
 
 def _firma(dati: dict) -> tuple:
     return tuple((e["t"], e["n"], e.get("v", ""), e.get("s", "")) for e in dati.get("elementi") or [])
 
 
+def _al_modo_vecchio(dati: dict) -> dict:
+    """Un programma vecchio di Windows, se al modo di adesso non dice quasi niente, forse risponde al modo vecchio."""
+    if len(dati["elementi"]) < 3 and not mac.altrove() and dati.get("hwnd"):
+        altri = _all_antica(dati["hwnd"])
+        dati["elementi"] = altri if len(altri) > len(dati["elementi"]) else dati["elementi"]
+    return dati
+
+
 def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
     """Legge la finestra; con «pronto» aspetta (al massimo quei secondi) che abbia finito di caricare e
     di cambiare, come una persona che aspetta che la pagina si apra prima di guardarla. «subito»: dopo un gesto, se si vede gia'
-    che cosa e' cambiato e lo schermo e' fermo, una lettura basta."""
+    che cosa e' cambiato e lo schermo e' fermo, una lettura basta. Una finestra con poche cose dentro, o con una barra che non si muove, non si
+    aspetta fino in fondo: se resta ferma un po' e' fatta cosi', e la volta dopo si sa gia'."""
     from . import riscontro
     try:
         foto, inizio = riscontro.scatto() if subito else None, time.time()
         dati = _interroga()
-        if len(dati["elementi"]) < 3:  # i browser preparano l'elenco solo alla prima richiesta
+        if len(dati["elementi"]) < 3 and _poco(dati):  # i browser preparano l'elenco solo alla prima richiesta
             time.sleep(0.6)
             dati = _interroga()
-            if len(dati["elementi"]) < 3 and not mac.altrove() and dati.get("hwnd"):  # un programma vecchio: forse risponde nel modo vecchio
-                altri = _all_antica(dati["hwnd"])
-                dati["elementi"] = altri if len(altri) > len(dati["elementi"]) else dati["elementi"]
-        elif foto and not sta_caricando(dati):
+        dati = _al_modo_vecchio(dati)
+        if foto and not sta_caricando(dati):
             time.sleep(max(0.0, 0.15 - (time.time() - inizio)))
             if riscontro.basta_cosi(dati, foto):
                 return {**dati, "caricando": False}
-        fine = time.time() + pronto
+        ferma, strana, e_cosi = time.time(), lambda: len(dati["elementi"]) < 4 or _barre(dati) > 0, False
+        fine = ferma + pronto
+        foto = riscontro.scatto() if pronto and strana() else None
         while time.time() < fine:
             caricando = sta_caricando(dati)
             time.sleep(0.5 if caricando else 0.3)
-            nuovi = _interroga()
+            nuovi = _al_modo_vecchio(_interroga())
             stabile = _firma(nuovi) == _firma(dati)
             dati = nuovi
-            if stabile and not sta_caricando(dati):
+            ora = riscontro.scatto() if strana() else None
+            if not stabile or ora and riscontro.cambiata(foto, ora):  # se dice poco si guarda anche se si muove
+                ferma, foto = time.time(), ora
+                continue
+            foto = ora
+            e_cosi = strana() and not _lo_dice(dati) and time.time() - ferma > 0.3 * pronto and not riscontro.vuota(ora)
+            if e_cosi or not sta_caricando(dati):
                 break
+        if pronto and dati.get("hwnd"):
+            if len(_SOLITE) > 300:
+                _SOLITE.clear()
+            if e_cosi or len(dati["elementi"]) < 4 and not _barre(dati):
+                _SOLITE[dati["hwnd"]] = min(4, len(dati["elementi"])), _barre(dati)
+            elif not strana():
+                _SOLITE.pop(dati["hwnd"], None)
         dati["caricando"] = sta_caricando(dati) if pronto else False
         return dati
     except Errore:
@@ -692,6 +728,18 @@ def _ora() -> dict:
         raise Errore("La finestra e' cambiata: chiama di nuovo pc_elementi.") from e
 
 
+_BARRA_INDIRIZZI = re.compile(r"(?i)indirizz|adress|address|adres\b|adresu|direcciones|endere[cç]o|\burl\b|cerca o digita|search or enter|адрес")
+
+
+def _nella_pagina(trovati: list[dict], tutti: list[dict]) -> list[dict]:
+    """«Avanti» in un modulo e «Avanti» del browser, che sta sulla riga dell'indirizzo: chi lo dice pensa alla pagina."""
+    barra = next((e for e in tutti if e["t"] == "Edit" and _BARRA_INDIRIZZI.search(e["n"])), None)
+    if not barra:
+        return trovati
+    z = barra.get("z") or (0, barra["y"] - 16, 0, barra["y"] + 16)
+    return [e for e in trovati if e["y"] > z[3] + 2] or trovati
+
+
 def _per_nome(letto: dict, nome: str, fila: tuple | None, scrivere: bool) -> list[dict]:
     """Quelli che si chiamano cosi' nella finestra com'e' adesso. Fra piu' d'uno: il campo se si deve scrivere, il pulsante e non la
     scritta che gli sta accanto se si deve cliccare, e dentro una fila quello comparso adesso."""
@@ -704,7 +752,10 @@ def _per_nome(letto: dict, nome: str, fila: tuple | None, scrivere: bool) -> lis
         trovati = nuovi if len(nuovi) == 1 else trovati
     if len(trovati) > 1 and all(abs(e["x"] - trovati[0]["x"]) + abs(e["y"] - trovati[0]["y"]) < 12 for e in trovati):
         return trovati[:1]  # lo stesso punto, detto due volte dal programma
-    return trovati
+    if len(trovati) > 1:
+        trovati = _nella_pagina(trovati, letto["elementi"])
+    accesi = [e for e in trovati if "spento" not in str(e.get("s") or "").split(", ")]
+    return accesi if len(accesi) == 1 else trovati
 
 
 def _acceso(e: dict, letto: dict) -> dict:

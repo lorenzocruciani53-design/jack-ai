@@ -759,13 +759,19 @@ def _dal_menu(a: dict, via: list[str]) -> str:
         _si_puo({"n": voce["via"][-1], "t": "Button"}, via[-1])
         riscontro.prima()
         try:
-            menu.premi(voce)
+            fatto = menu.premi(voce)
         except menu.Errore as exc:
             raise ErroreSchermo(str(exc)) from exc
-        mano.mio()
-        a["_elemento"] = {"via": voce["via"]}
-        riscontro.posa(0.5)
-        return f"Scelto «{' > '.join(voce['via'])}» nei menu." + _dopo(4.0)
+        tasti = [_NOMI_TASTI.get(t, t) for t in voce["tasti"].split("+")]
+        if not fatto and all(t in _pg().KEY_NAMES for t in tasti):
+            _pg().hotkey(*tasti)
+            fatto = True
+        if fatto:
+            mano.mio()
+            a["_elemento"] = {"via": voce["via"]}
+            riscontro.posa(0.5)
+            return f"Scelto «{' > '.join(voce['via'])}» nei menu." + _dopo(4.0)
+        via = voce["via"]
     serie = str(a.get("serie") or f"menu {time.time()}")
     elementi.in_fila(serie)
     a["_elemento"] = {"via": via}
@@ -1140,6 +1146,19 @@ def _aspetta_davanti(prima: str, secondi: float = 6.0) -> None:
         time.sleep(0.25)
 
 
+def _aspetta_il_sito(cosa: str, browser: str, prima: str) -> str:
+    """Aspetta il browser col sito appena aperto. Se non si vede lo dice: «aperto» vale solo per quello che si e' visto."""
+    from . import dove_app
+    quale = quale_browser(browser) or dove_app.browser_predefinito()
+    if quale in ("", "altro"):  # un browser che Jack non conosce per nome
+        _aspetta_davanti(prima)
+        return ""
+    if dove_app.aspetta_browser(quale, prima):
+        return ""
+    return (f"NON APERTO (per ora): ho chiesto a {quale.title()} di aprire {cosa}, ma la sua finestra non si vede. Puo' essere lento a partire "
+            "(aspetta con pc_aspetta e guarda di nuovo) o non partire proprio (prova un altro browser): non dire che e' aperto.")
+
+
 def apri(a: dict) -> str:
     """Un'app, un sito, un file o un programma. Per i servizi noti (WhatsApp, Gmail...) ci va come una persona
     (vedi dove_app): quello gia' aperto, l'app installata se ha l'accesso, se no il sito nel profilo giusto."""
@@ -1165,7 +1184,10 @@ def apri(a: dict) -> str:
     mano.mio()
     if mac.altrove():
         fatto = _apri_mac(cosa, browser)
-        _aspetta_davanti(prima)
+        if SITO.search(cosa):
+            fatto = _aspetta_il_sito(cosa, browser, prima) or fatto
+        else:
+            _aspetta_davanti(prima)
         return fatto + _dopo(6.0)
     da_start = ""
     try:
@@ -1187,6 +1209,8 @@ def apri(a: dict) -> str:
                                 "app del menu Start).") from exc
         dove_app.apri_app(app)
         da_start = app["nome"]
+    if SITO.search(cosa):
+        return (_aspetta_il_sito(cosa, browser, prima) or f"Aperto {cosa}.") + _dopo(6.0)
     _aspetta_davanti(prima)
     return (f"Aperto «{da_start}» (dal menu Start)." if da_start else f"Aperto {cosa}.") + _dopo(6.0)
 

@@ -123,8 +123,9 @@ def trova(via: list[str]) -> dict | None:
     return giuste[0]
 
 
-def premi(voce: dict) -> None:
+def premi(voce: dict) -> bool:
+    """La sceglie senza mouse. False = su questo computer quella voce va scelta coi suoi tasti, o aprendo il menu."""
     if mac.altrove():
-        mac.premi_menu(voce)
-    else:
-        _premi_windows(voce)
+        return mac.premi_menu(voce) is not False
+    _premi_windows(voce)
+    return True

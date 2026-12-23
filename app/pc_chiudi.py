@@ -79,7 +79,8 @@ def _finestre() -> list[dict]:
     l'utente non le vede. {"hwnd", "titolo", "exe"}"""
     tutte = dove_app.finestre()
     if os.name != "nt" or mac.altrove():
-        return tutte
+        domande = {f["numero"] for f in mac.finestre() if f.get("di")} if mac.altrove() else ()  # su Linux si sa: se ne vanno con la loro finestra
+        return [f for f in tutte if f["hwnd"] not in domande] or tutte
     return [f for f in tutte if not _coperta(f["hwnd"]) and _classe(f["hwnd"]).lower() not in _NON_FINESTRE]
 
 
@@ -264,15 +265,20 @@ def _chiede_lei(hwnd: int) -> bool:
     try:
         tutte = mac.finestre()
         sua = next((w for w in tutte if w["numero"] == hwnd), None)
-        return sua is None or tutte[0]["pid"] == sua["pid"]
+        return sua is None or tutte[0]["pid"] == sua["pid"] and tutte[0].get("di", 0) in (0, hwnd)  # la domanda di un altro documento non e' la sua
     except Exception:  # noqa: BLE001
         return True
+
+
+def _dentro(hwnd: int) -> list[dict]:
+    sua = mac.sua_domanda(hwnd) if mac.altrove() and not mac.SU_MAC else hwnd  # su Linux la domanda dice di chi e', anche se davanti c'e' altro
+    return elementi._interroga(finestra=sua if sua != hwnd or not _chiede_lei(hwnd) else None)["elementi"]
 
 
 def _domanda(hwnd: int) -> tuple[str, list[str]]:
     """Cosa chiede la finestra che non si e' chiusa («Salvare le modifiche?») e i pulsanti per rispondere."""
     try:
-        el = elementi._interroga(finestra=None if _chiede_lei(hwnd) else hwnd)["elementi"]
+        el = _dentro(hwnd)
     except Exception:  # noqa: BLE001
         return "", []
     scelte = list(dict.fromkeys(e["n"].strip() for e in el if e["t"] == "Button" and _scelta(e["n"])))
@@ -286,7 +292,9 @@ def _premi_risposta(hwnd: int, quale: re.Pattern) -> bool:
     """Preme il pulsante della domanda («Non salvare») senza mouse (sul Mac col mouse)."""
     if mac.altrove():
         try:
-            suoi = [e for e in elementi._interroga()["elementi"] if e["t"] == "Button" and _scelta(e["n"])]
+            if not _chiede_lei(hwnd):  # davanti c'e' un altro programma, che puo' avere una domanda uguale
+                dove_app.davanti(hwnd)
+            suoi = [e for e in _dentro(hwnd) if e["t"] == "Button" and _scelta(e["n"])]
             scelto = next((e for e in suoi if _NON_SALVARE_MAC.match(e["n"].strip())), None)
             if scelto is None or len(suoi) < 2:  # un «Elimina» da solo non e' la risposta a «vuoi salvare?»
                 return False
@@ -401,7 +409,7 @@ def trova(cosa: str) -> tuple[str, list[dict]]:
         return "jack", []
     tutte = _finestre()
     if nome in _DAVANTI:
-        f = (tutte[0] if tutte else None) if mac.altrove() else next((x for x in tutte if x["hwnd"] == _davanti()), None)
+        f = next(iter(dove_app.finestre()), None) if mac.altrove() else next((x for x in tutte if x["hwnd"] == _davanti()), None)
         if not f:
             return "niente", []
         if e_jack(f["titolo"], f["exe"]):
@@ -489,9 +497,15 @@ def _c_e_ancora(b: dict) -> bool:
 
 def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
     """Chiude una scheda o una finestra e aspetta di non vederla piu'. None = chiusa; se no {"nome", "perche", "scelte"}."""
+    risposto = False
     if b["tipo"] == "scheda" or mac.altrove():
         if mac.altrove() and not _c_e_ancora(b):  # se n'e' andata con quella di prima (la domanda «vuoi salvare?» e' una finestra)
             return None
+        if mac.altrove() and b["tipo"] == "finestra" and senza_salvare and _domanda(b["hwnd"])[1]:  # lo sta gia' chiedendo: si risponde
+            risposto = _premi_risposta(b["hwnd"], _NON_SALVARE)
+    if risposto:
+        pass
+    elif b["tipo"] == "scheda" or mac.altrove():
         if b["tipo"] == "finestra" and not mac.SU_MAC and mac.altrove():  # su Linux una finestra si chiude come con la sua X
             mac.chiudi(b["hwnd"])
         elif not ((not mac.altrove() and _chiudi_scheda(b["hwnd"], b)) or _con_la_tastiera(b)):
@@ -502,7 +516,6 @@ def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
     elif not _manda_chiudi(b["hwnd"]):
         return {"nome": _breve(b["nome"]), "perche": "Windows non me lo lascia chiudere (e' un programma avviato come "
                                                      "amministratore): puo' chiuderlo solo l'utente", "scelte": []}
-    risposto = False
     inizio = time.time()
     fine, guarda = inizio + attesa, inizio + min(0.8, attesa / 2)
     while True:

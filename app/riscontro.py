@@ -146,7 +146,22 @@ def _stessa_foto(a: tuple | None, b: tuple | None) -> bool | None:
     if diversi.histogram()[255] < PUNTI:
         return True
     x0, y0, x1, y1 = diversi.getbbox()
-    return x1 - x0 <= 2 and 3 <= y1 - y0 <= 30  # solo una lineetta in piedi: e' il cursore che lampeggia in un campo
+    largo, alto = x1 - x0, y1 - y0
+    return largo <= 2 and 3 <= alto <= 30 or largo <= 4 and 4 * largo <= alto <= 40  # solo una lineetta in piedi: e' il cursore che lampeggia in un campo
+
+
+def cambiata(a: tuple | None, b: tuple | None) -> bool:
+    """Si e' visto che e' cambiata? (senza foto non si sa: no)"""
+    return _stessa_foto(a, b) is False
+
+
+def vuota(foto_: tuple | None) -> bool:
+    """La finestra c'e', ma dentro e' ancora tutta di un colore: quello che ci va deve arrivare."""
+    if not foto_:
+        return False
+    img = foto_[2]
+    dentro = img.crop((4, img.height // 6, img.width - 4, img.height - 4))
+    return max(dentro.histogram()) > 0.997 * dentro.width * dentro.height
 
 
 def _dove_e_cambiata(a: tuple, b: tuple) -> tuple[int, int, int, int] | None:

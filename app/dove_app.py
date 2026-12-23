@@ -428,6 +428,35 @@ def _e_app(f: dict, s: dict) -> bool:
                                    or (mac.altrove() and f["exe"] in {a.lower() for a in s["app"]}))  # sul Mac: l'app
 
 
+def quella_davanti() -> dict | None:
+    """La finestra davanti adesso, come la danno finestre()."""
+    from . import posto
+    tutte = finestre()
+    if mac.altrove():
+        return tutte[0] if tutte else None
+    sua = posto._davanti()
+    return next((f for f in tutte if f["hwnd"] == sua), None)
+
+
+def aspetta_browser(quale: str, prima: str, secondi: float = 12.0) -> bool:
+    """Un sito appena aperto: aspetta che davanti ci sia quel browser, con una pagina nuova. Se si e' aperto dietro lo porta davanti.
+    False = la sua finestra non c'e'."""
+    inizio, portata = time.time(), False
+    while True:
+        f, passati = quella_davanti(), time.time() - inizio
+        if f and _browser_di(f) == quale:
+            if passati > 3 or f["titolo"] != prima and not prima.startswith(f["titolo"] + " — "):
+                return True
+        elif passati > 2.5 and not portata:
+            dietro = next((x for x in finestre() if _browser_di(x) == quale), None)
+            if dietro:
+                portata = True
+                davanti(dietro["hwnd"])
+        if passati > secondi or cornice.fermato():
+            return bool(f and _browser_di(f) == quale)
+        time.sleep(0.2)
+
+
 def cerca_aperto(s: dict, browser: str = "", solo_sito: bool = False) -> list[dict]:
     """Dove il servizio e' gia' aperto: la sua app, una finestra del browser che lo mostra, o una scheda
     dietro le altre. Prima l'app (se va bene anche quella), poi le schede davanti, poi quelle dietro."""
