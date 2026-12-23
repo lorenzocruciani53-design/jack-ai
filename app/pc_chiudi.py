@@ -257,10 +257,22 @@ def _scelta(nome: str) -> bool:
     return bool(_SCELTE.match(n) or mac.altrove() and _NON_SALVARE_MAC.match(n))
 
 
+def _chiede_lei(hwnd: int) -> bool:
+    """Sul Mac e su Linux la domanda e' una finestra a parte dello stesso programma: se e' davanti si legge quella."""
+    if not mac.altrove():
+        return False
+    try:
+        tutte = mac.finestre()
+        sua = next((w for w in tutte if w["numero"] == hwnd), None)
+        return sua is None or tutte[0]["pid"] == sua["pid"]
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def _domanda(hwnd: int) -> tuple[str, list[str]]:
     """Cosa chiede la finestra che non si e' chiusa («Salvare le modifiche?») e i pulsanti per rispondere."""
     try:
-        el = elementi._interroga(finestra=hwnd)["elementi"]
+        el = elementi._interroga(finestra=None if _chiede_lei(hwnd) else hwnd)["elementi"]
     except Exception:  # noqa: BLE001
         return "", []
     scelte = list(dict.fromkeys(e["n"].strip() for e in el if e["t"] == "Button" and _scelta(e["n"])))

@@ -1142,7 +1142,10 @@ def _quella_finestra(AS, numero: int):
         x, y = _coppia(AS, _attributo(AS, w, "AXPosition"), "punto") or (-9999, -9999)
         if abs(x - f["x"]) < 4 and abs(y - f["y"]) < 4:
             return app, f["pid"], f["app"], w
-    raise ErroreMac("Quella finestra non si lascia leggere.")
+    sua = _attributo(AS, app, "AXFocusedWindow") or _attributo(AS, app, "AXMainWindow")  # un foglio attaccato alla finestra («vuoi salvare?») sta dentro la sua
+    if sua is None:
+        raise ErroreMac("Quella finestra non si lascia leggere.")
+    return app, f["pid"], f["app"], sua
 
 
 def _menu_sotto_il_mouse(AS) -> list:

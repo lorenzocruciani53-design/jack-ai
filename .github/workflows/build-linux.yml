@@ -1,0 +1,171 @@
+name: Build app Linux Jack
+
+# Jack-Linux.AppImage: la stessa app di Windows (desktop/jack_windows.py) in un file solo che gira su ogni Linux da scrivania
+# (Ubuntu, Mint, Debian, Fedora, Arch, openSUSE...), per i PC e per quelli con processore ARM (Raspberry Pi). Si apre senza installare
+# niente, si mette da sola nel menu dei programmi e si aggiorna da sola. Dentro ci sono Python, Qt (la finestra) e i pezzi di app/.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "app/agente_pc.py"
+      - "app/pc_strumenti.py"
+      - "app/insieme.py"
+      - "app/pc_schermo.py"
+      - "app/cornice.py"
+      - "app/mano.py"
+      - "app/elementi.py"
+      - "app/turno_schermo.py"
+      - "app/riscontro.py"
+      - "app/posto.py"
+      - "app/pc_browser.py"
+      - "app/pc_pagina.py"
+      - "app/tastiera.py"
+      - "app/menu.py"
+      - "app/ricordo.py"
+      - "app/foto.py"
+      - "app/strato.py"
+      - "app/sistema.py"
+      - "app/dove_app.py"
+      - "app/pc_chiudi.py"
+      - "app/mac.py"
+      - "app/linux*.py"
+      - "app/permessi_code.py"
+      - "app/disegno.py"
+      - "app/pc_guardami.py"
+      - "app/pc_rete.py"
+      - "static/icons/app/atomo-512.png"
+      - ".github/workflows/build-linux.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:  # la 22.04 e non l'ultima: quello che si compila li' gira anche sui Linux di qualche anno fa
+          - runner: ubuntu-22.04
+            nome: Jack-Linux.AppImage
+            macchina: x86_64
+            impronta: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+          - runner: ubuntu-22.04-arm
+            nome: Jack-Linux-ARM.AppImage
+            macchina: aarch64
+            impronta: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Versioni fissate, come per Jack.exe: una libreria che cambia da sola non entra in Jack senza che nessuno l'abbia guardata.
+      - name: Installa la finestra (pywebview con Qt), lo schermo, il mouse, i pulsanti e PyInstaller
+        run: >
+          python -m pip install --quiet pywebview==6.2.1 QtPy==2.4.3 PyQt6==6.12.2 PyQt6-WebEngine==6.140.1 websockets==15.0.1 mss==10.2.0 pillow==13.0.0
+          python-xlib==0.33 jeepney==0.9.0 cryptography==51.0.1 pyinstaller==6.22.3
+
+      # Le librerie che Qt cerca nel sistema e che non tutti i Linux hanno: con queste qui, PyInstaller le mette dentro Jack.
+      - name: Pezzi di Qt e strumenti
+        run: |
+          export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+          sudo rm -f /var/lib/man-db/auto-update; sudo -E apt-get update -qq || (sleep 8; sudo -E apt-get update -qq) || true
+          sudo -E apt-get install -y -q --no-install-recommends libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 libopengl0 libgl1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2 libdbus-1-3 libwayland-cursor0 libwayland-egl1 squashfs-tools fuse3 xvfb x11-utils < /dev/null | tail -3
+
+      - name: Versione (il commit) per l'aggiornamento da solo
+        run: |
+          printf '%s' "${{ github.sha }}" > desktop/versione.txt
+          cp static/icons/app/atomo-512.png desktop/jack.png
+
+      - name: Compila Jack
+        working-directory: desktop
+        run: >
+          python -m PyInstaller --noconfirm --windowed --onedir --name Jack
+          --add-data "versione.txt:." --add-data "jack.png:."
+          --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.insieme --hidden-import app.pc_rete --hidden-import app.permessi_code
+          --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.turno_schermo --hidden-import app.posto --hidden-import app.riscontro --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.pc_chiudi
+          --hidden-import app.pc_browser --hidden-import app.pc_pagina --hidden-import app.tastiera --hidden-import app.menu --hidden-import app.ricordo --hidden-import app.foto --hidden-import app.strato --hidden-import app.sistema --hidden-import app.mac
+          --hidden-import app.linux --hidden-import app.linux_x11 --hidden-import app.linux_voci --hidden-import app.linux_programmi --collect-submodules Xlib --hidden-import jeepney.io.blocking
+          --hidden-import webview.platforms.qt --hidden-import PyQt6.QtWebEngineWidgets --hidden-import cryptography.hazmat.primitives.asymmetric.ed25519
+          --collect-submodules websockets
+          --distpath ../dist jack_windows.py
+
+      # Un AppImage e' un piccolo programma che apre al volo la cartella che gli sta attaccata in coda. Il programma e' quello ufficiale di
+      # AppImage (versione fissata, impronta controllata) e non ha bisogno di niente di installato.
+      - name: Un file solo
+        run: |
+          mkdir -p AppDir && mv dist/Jack AppDir/jack
+          cp desktop/jack.png AppDir/jack.png && ln -s jack.png AppDir/.DirIcon
+          printf '[Desktop Entry]\nType=Application\nName=Jack\nIcon=jack\nExec=Jack\nCategories=Utility;\nTerminal=false\n' > AppDir/jack.desktop
+          printf '#!/bin/sh\nexec "$APPDIR/jack/Jack" "$@"\n' > AppDir/AppRun && chmod +x AppDir/AppRun
+          curl -fsSL -o motore "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-${{ matrix.macchina }}"
+          echo "${{ matrix.impronta }}  motore" | sha256sum -c -
+          mksquashfs AppDir dentro.squashfs -root-owned -noappend -quiet -no-progress -comp zstd -Xcompression-level 19
+          cat motore dentro.squashfs > "${{ matrix.nome }}" && chmod +x "${{ matrix.nome }}"
+          ls -la "${{ matrix.nome }}"
+
+      # Prova minima prima di pubblicare: il file appena fatto parte, ha dentro i suoi pezzi (desktop/jack_windows.py, prova) e apre la sua
+      # finestra. Se no la build si ferma qui e in giro resta il pacchetto di prima.
+      - name: Prova minima (Jack parte, trova i suoi pezzi e apre la finestra)
+        timeout-minutes: 5
+        env:
+          JACK_PROVA_ESITO: ${{ runner.temp }}/jack-prova.txt
+        run: |
+          esito=0
+          Xvfb :99 -screen 0 1400x900x24 -nolisten tcp > /dev/null 2>&1 &
+          sleep 1; export DISPLAY=:99
+          "./${{ matrix.nome }}" --prova || esito=$?
+          cat "$JACK_PROVA_ESITO" 2>/dev/null || true
+          if [ "$esito" -ne 0 ]; then
+            echo "::error::Jack --prova non e' passata (codice $esito): non si pubblica."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/casa"
+          HOME="$RUNNER_TEMP/casa" dbus-run-session -- "./${{ matrix.nome }}" > "$RUNNER_TEMP/finestra.txt" 2>&1 &
+          for _ in $(seq 40); do
+            sleep 1
+            if xwininfo -root -tree | grep -q '"Jack"'; then aperta=si; break; fi
+          done
+          tail -20 "$RUNNER_TEMP/finestra.txt"
+          if [ -z "$aperta" ]; then echo "::error::La finestra di Jack non si apre: non si pubblica."; exit 1; fi
+          test -s "$RUNNER_TEMP/casa/.local/share/applications/jack.desktop"
+
+      - name: Versione
+        run: printf '%s' "${{ github.sha }}" > "versione-${{ matrix.nome }}.txt"
+
+      - name: Firma il pacchetto (Jack installa un aggiornamento solo se firmato)
+        if: github.ref == 'refs/heads/main'
+        env:
+          JACK_FIRMA_AGGIORNAMENTI: ${{ secrets.JACK_FIRMA_AGGIORNAMENTI }}
+        run: python desktop/firma_aggiornamento.py "${{ github.sha }}" "${{ matrix.nome }}"
+
+      # Senza il segreto la firma si fa dopo, sul PC di Lorenzo (scripts/firma_aggiornamenti.py): intanto si toglie quella del pacchetto di prima.
+      - name: Senza firma, via quella del pacchetto di prima
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRMA: ${{ matrix.nome }}.firma
+        run: |
+          if [ ! -f "$FIRMA" ]; then
+            gh release delete-asset jack-linux "$FIRMA" --repo "$GITHUB_REPOSITORY" --yes || true
+          fi
+
+      # L'azione che pubblica e' fissata alla versione esatta (v2.6.2): per cambiarla si cambia questa riga.
+      - name: Pubblica Jack per Linux come release scaricabile
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          tag_name: jack-linux
+          name: Jack per Linux
+          body: Scarica Jack-Linux.AppImage (o Jack-Linux-ARM.AppImage per Raspberry Pi e simili), rendilo eseguibile (tasto destro › Proprietà › Permessi) e aprilo. Si mette da solo nel menu dei programmi e si aggiorna da solo.
+          make_latest: false
+          fail_on_unmatched_files: false
+          files: |
+            ${{ matrix.nome }}
+            ${{ matrix.nome }}.firma
+            versione-${{ matrix.nome }}.txt
