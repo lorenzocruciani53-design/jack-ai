@@ -1,0 +1,303 @@
+"""Il credito di Jack, in euro (23/12/2026, approvato da Lorenzo: «metti dentro Jack, mi piace un sacco»).
+
+- Ogni lavoro ha il suo prezzo fisso (LISTINO), che si vede prima di cominciare. Le domande normali e le bozze sono gratis.
+- Quando Jack comincia, i soldi si mettono da parte; si pagano solo se l'utente tiene il risultato. Se non gli piace (fino a
+  NO_AL_MESE volte al mese), se Jack non ci riesce o se lo ferma, tornano nel credito.
+- Il borsellino e' «extra» di crediti.py (UNITA per centesimo, cioe' 400 = 1 €): ricariche, rimborsi e recesso restano in
+  pagamenti.py e valgono anche per i crediti comprati prima.
+- Chi ha un piano ha i lavori compresi finche' ha uso della settimana; dopo valgono i prezzi, come per tutti.
+- Finche' non si puo' vendere (pagamenti spenti, o manca il cervello a pagamento) e' tutto gratis: nessun prezzo da pagare.
+- PROVA: un amministratore puo' vedere Jack come un cliente, con soldi finti (campo «finto»), senza pagare niente.
+"""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+
+from . import crediti, piani, preferenze
+
+UNITA = 4  # del borsellino per un centesimo
+LISTINO = {"domanda": 20, "ricerca": 60, "pagina": 80, "sito": 300, "app": 600, "modifica": 60, "vivo": 500}  # centesimi
+SITI = "Siti e app"
+GRUPPI = {"domanda": "Domande difficili", "ricerca": "Ricerche", "vivo": "Siti vivi"}
+# Quanto uso del piano prende di solito un lavoro (1 = 0,001 $): serve a dire prima «circa il 9% della settimana».
+STIMA = {"domanda": 60, "ricerca": 130, "pagina": 90, "sito": 220, "app": 900, "modifica": 60}
+NO_AL_MESE = 3
+MASSIMI = (0, 10, 20, 30, 50, 100)  # «Al massimo ogni mese», in euro: 0 = nessun massimo
+MASSIMO_CON_RICARICA = 30           # accendendo la ricarica automatica senza un massimo
+FINTI = 1450                        # centesimi finti con cui parte la prova
+PER_ORA_GRATIS = ("ADESSO: le ricariche non sono ancora aperte e questi lavori sono gratis per tutti: i prezzi valgono da quando apriranno. "
+                  "A chi chiede quanto costa, di' prima di tutto che per ora e' gratis.")  # per le istruzioni di Jack e per l'assistenza
+NOTE = {"no": "Non ti è piaciuto: non pagato", "serve": "Non ti è servita: non pagata", "errore": "Non riuscito: non pagato",
+        "fermo": "Fermato: non pagato", "tempo": "Non l'hai tenuto: non pagato", "piano": "Compreso nel tuo piano", "gratis": "Gratis"}
+
+def euro(centesimi: int) -> str:
+    """300 -> «3 €», 60 -> «0,60 €»."""
+    return (str(centesimi // 100) if centesimi % 100 == 0 else f"{centesimi / 100:.2f}".replace(".", ",")) + " €"
+
+
+_DA_RICARICARE: set[str] = set()  # chi e' sceso sotto la soglia: la ricarica parte dal ciclo principale (vedi `con`)
+
+
+# ------------------------------------------------------------------ i conti, dentro una scrittura sola
+
+def _apri(dati: dict, piano: str) -> tuple[dict, dict]:
+    s, c = crediti._stato(dati, piano), dict(dati.get("_credito") or {})
+    c.update(da_parte=dict(c.get("da_parte") or {}), mosse=list(c.get("mosse") or []), spesi=dict(c.get("spesi") or {}))
+    if (c.get("no") or [""])[0] != crediti._mese():
+        c["no"] = [crediti._mese(), 0]
+    return s, c
+
+
+def _unita(s: dict, c: dict) -> int:
+    return int(c.get("finto") or 0) if c.get("prova") else int(s["extra"])
+
+
+def _metti(s: dict, c: dict, unita: int) -> None:
+    if c.get("prova"):
+        c["finto"] = max(0, unita)
+    else:
+        s["extra"] = max(0, unita)
+
+
+def _mossa(c: dict, id: str, tipo: str, nome: str, centesimi: int, nota: str = "") -> None:
+    c["mosse"] = [{"id": id, "t": int(crediti._ora()), "tipo": tipo, "nome": nome[:60], "c": centesimi, "nota": nota}, *c["mosse"]][:60]
+    if centesimi:
+        gruppo = GRUPPI.get(tipo, SITI)
+        c["spesi"][gruppo] = int(c["spesi"].get(gruppo) or 0) + centesimi
+
+
+def _fai(username: str, funzione):
+    piano = crediti._piano(username)
+    esito: list = [None]
+
+    def dentro(dati: dict) -> None:
+        s, c = _apri(dati, piano)
+        esito[0] = funzione(s, c)
+        dati["_crediti"], dati["_credito"] = s, c
+        if not c.get("prova") and crediti.serve_ricarica(dati, s):
+            _DA_RICARICARE.add(username)
+
+    preferenze.aggiorna_interni(username, dentro)
+    return esito[0]
+
+
+async def con(funzione, username: str, *altro):
+    """Una delle funzioni qui sotto, fuori dal ciclo principale. Poi, se il credito e' sceso sotto la soglia, la ricarica automatica."""
+    esito = await asyncio.to_thread(funzione, username, *altro)
+    if username in _DA_RICARICARE:
+        _DA_RICARICARE.discard(username)
+        if crediti.ricarica_automatica:
+            crediti.ricarica_automatica(username)
+    return esito
+
+
+def metti_da_parte(username: str, id: str, tipo: str, nome: str) -> dict:
+    """Jack comincia: il prezzo esce dal credito e resta da parte. {"ok", "saldo", "manca"} in centesimi."""
+    def fai(s: dict, c: dict) -> dict:
+        prezzo, ha = LISTINO[tipo], _unita(s, c)
+        if id in c["da_parte"]:
+            return {"ok": True, "saldo": ha // UNITA, "manca": 0}
+        if ha < prezzo * UNITA:
+            return {"ok": False, "saldo": ha // UNITA, "manca": prezzo - ha // UNITA}
+        _metti(s, c, ha - prezzo * UNITA)
+        c["da_parte"][id] = [prezzo, int(crediti._ora()), tipo, nome[:60]]
+        return {"ok": True, "saldo": (ha - prezzo * UNITA) // UNITA, "manca": 0}
+    return _fai(username, fai)
+
+
+def paga(username: str, id: str) -> int:
+    """L'utente lo tiene: i soldi da parte sono pagati (una volta sola). Ritorna i centesimi."""
+    def fai(s: dict, c: dict) -> int:
+        voce = c["da_parte"].pop(id, None)
+        if voce:
+            _mossa(c, id, voce[2], voce[3], voce[0])
+        return voce[0] if voce else 0
+    return _fai(username, fai)
+
+
+def rendi(username: str, id: str, nota: str) -> int:
+    """Non si paga: i soldi da parte tornano nel credito. nota: perche' (NOTE); «no» conta tra quelli del mese."""
+    def fai(s: dict, c: dict) -> int:
+        voce = c["da_parte"].pop(id, None)
+        if not voce:
+            return 0
+        _metti(s, c, _unita(s, c) + voce[0] * UNITA)
+        _mossa(c, id, voce[2], voce[3], 0, nota)
+        if nota == "no":
+            c["no"] = [c["no"][0], c["no"][1] + 1]
+        return voce[0]
+    return _fai(username, fai)
+
+
+def spendi(username: str, id: str, tipo: str, nome: str) -> dict:
+    """Si paga subito (una modifica in piu', un mese di sito vivo), una volta sola per id: {"ok", "saldo", "manca"}."""
+    def fai(s: dict, c: dict) -> dict:
+        prezzo, ha = LISTINO[tipo], _unita(s, c)
+        if any(m["id"] == id and m["c"] for m in c["mosse"]):
+            return {"ok": True, "saldo": ha // UNITA, "manca": 0}
+        if ha < prezzo * UNITA:
+            return {"ok": False, "saldo": ha // UNITA, "manca": prezzo - ha // UNITA}
+        _metti(s, c, ha - prezzo * UNITA)
+        _mossa(c, id, tipo, nome, prezzo)
+        return {"ok": True, "saldo": (ha - prezzo * UNITA) // UNITA, "manca": 0}
+    return _fai(username, fai)
+
+
+def riprendi(username: str, id: str, nota: str = "serve") -> int:
+    """Un lavoro gia' pagato che non e' servito, o una modifica non riuscita: i soldi tornano. 0 se non si puo' (gia' reso, o
+    finiti i «no» del mese)."""
+    def fai(s: dict, c: dict) -> int:
+        voce = next((m for m in c["mosse"] if m["id"] == id and m["c"]), None)
+        if not voce or (nota == "serve" and c["no"][1] >= NO_AL_MESE):
+            return 0
+        reso, gruppo = voce["c"], GRUPPI.get(voce["tipo"], SITI)
+        _metti(s, c, _unita(s, c) + reso * UNITA)
+        c["spesi"][gruppo] = max(0, int(c["spesi"].get(gruppo) or 0) - reso)
+        c["mosse"] = [{**m, "c": 0, "nota": nota} if m is voce else m for m in c["mosse"]]
+        if nota == "serve":
+            c["no"] = [c["no"][0], c["no"][1] + 1]
+        return reso
+    return _fai(username, fai)
+
+
+def segna(username: str, id: str, tipo: str, nome: str, nota: str) -> None:
+    """Un lavoro che non e' costato niente (compreso nel piano, gratis, non piaciuto): si vede lo stesso tra gli ultimi."""
+    _fai(username, lambda s, c: _mossa(c, id, tipo, nome, 0, nota))
+
+
+def no_dal_piano(username: str, unita: int) -> bool:
+    """Un lavoro compreso nel piano che non e' piaciuto: l'uso torna indietro (fino a NO_AL_MESE volte al mese)."""
+    def fai(s: dict, c: dict) -> bool:
+        if c["no"][1] >= NO_AL_MESE:
+            return False
+        c["no"] = [c["no"][0], c["no"][1] + 1]
+        s["batteria_usata"] = max(0.0, s["batteria_usata"] - unita)
+        s["settimana_usati"] = max(0, int(s["settimana_usati"]) - unita)
+        s["giorno_usati"] = max(0, int(s.get("giorno_usati") or 0) - unita)
+        return True
+    return _fai(username, fai)
+
+
+# ------------------------------------------------------------------ come si paga un lavoro
+
+def si_vende() -> bool:
+    """I lavori hanno un prezzo adesso? Solo coi pagamenti accesi e il cervello migliore disponibile."""
+    from . import pagamenti, provider_claude  # qui dentro: pagamenti usa crediti
+    return pagamenti.attivi() and provider_claude.acceso()
+
+
+def in_prova(dati: dict) -> bool:
+    return bool((dati.get("_credito") or {}).get("prova"))
+
+
+def offerta(username: str, tipo: str) -> dict:
+    """Come si paga questo lavoro adesso: {"come": "gratis" | "piano" | "paga", "prezzo", "saldo", "percento", "no": quanti restano}."""
+    dati = preferenze.interni(username)
+    senza = piani._senza_limiti(username)
+    piano = "max" if senza else crediti._piano(username)
+    s, c = _apri(dati, piano)
+    fuori = {"come": "paga", "prezzo": LISTINO[tipo], "saldo": _unita(s, c) // UNITA, "percento": 0, "no": max(0, NO_AL_MESE - c["no"][1])}
+    if senza and c.get("prova"):
+        return fuori
+    if senza:
+        return {**fuori, "come": "piano"}
+    if not si_vende():
+        return {**fuori, "come": "gratis"}
+    chi = crediti._chi(username) or {}
+    if chi.get("claude") and int(chi.get("disponibili") or 0) >= STIMA[tipo]:
+        return {**fuori, "come": "piano", "percento": max(1, round(100 * STIMA[tipo] / crediti.CREDITI[piano]["settimana"]))}
+    return fuori
+
+
+def pacchetti() -> list[dict]:
+    """Le ricariche, in centesimi: quanto si paga e quanto credito si riceve."""
+    return [{"paga": p["centesimi"], "da": p["crediti"] // UNITA} for p in crediti.PACCHETTI]
+
+
+def breve(username: str) -> dict:
+    """Per la pastiglia in alto nella chat, il riquadro dell'uso e «Aggiungi credito»: arriva con l'account e con /api/uso.
+    Il saldo si vede se c'e' del credito o se si puo' ricaricare."""
+    if not username:
+        return {"saldo": 0, "mostra": False}
+    senza = piani._senza_limiti(username)
+    s, c = _apri(preferenze.interni(username), "max" if senza else crediti._piano(username))
+    ha, prova = _unita(s, c) // UNITA, bool(c.get("prova"))
+    return {"saldo": ha, "mostra": prova or (not senza and (ha > 0 or si_vende())), "prova": prova, "pacchetti": pacchetti()}
+
+
+# ------------------------------------------------------------------ la pagina Credito e le sue scelte
+
+def stato(username: str) -> dict:
+    dati = preferenze.interni(username)
+    senza = piani._senza_limiti(username)
+    piano = "max" if senza else crediti._piano(username)
+    s, c = _apri(dati, piano)
+    ha, r = _unita(s, c) // UNITA, crediti.ricarica(dati)
+    parte = max(ha, int(c.get("partenza_finta" if c.get("prova") else "partenza") or 0) // UNITA)
+    from . import pagamenti
+    prova = bool(c.get("prova"))
+    comprati = c.get("finte") or [] if prova else [{"t": a.get("quando") or "", "c": int(a.get("centesimi") or 0)} for a in dati.get("_acquisti") or [] if isinstance(a, dict)]
+    return {
+        "saldo": ha, "da_parte": sum(v[0] for v in c["da_parte"].values()),
+        "usato": round(100 * (1 - ha / parte)) if parte else 0,
+        "vende": prova or si_vende(), "ricariche": prova or pagamenti.attivi(), "listino": LISTINO, "pacchetti": pacchetti(),
+        "piano": piano if piano in piani.ORDINE else "plus", "senza_limiti": senza, "prova": prova,
+        "no": max(0, NO_AL_MESE - c["no"][1]),
+        "spesi": sorted(([k, v] for k, v in c["spesi"].items() if v), key=lambda x: -x[1]),
+        "lavori": [{"t": m["t"], "nome": m["nome"], "c": m["c"], "nota": NOTE.get(m["nota"], "")} for m in c["mosse"][:20]],
+        "massimo": int(r.get("massimo") or 0), "massimi": MASSIMI, "ricaricato": sum(a["c"] for a in comprati) if prova else int(r.get("speso") or 0),
+        "auto": bool(r.get("attiva")) and not prova, "auto_euro": int(r["euro"]), "auto_soglia": int(r["soglia"]) // UNITA,
+        "auto_errore": "" if prova else r.get("errore") or "",
+        "acquisti": comprati[::-1],
+        "ricevute": not prova and pagamenti.attivi() and bool((dati.get("_stripe") or {}).get("cliente")),  # le ricevute vere: pagamenti.pagati
+    }
+
+
+def imposta_massimo(username: str, euro: int) -> bool:
+    """«Al massimo ogni mese»: vale per le ricariche a mano e per quelle automatiche. 0 = nessun massimo."""
+    if isinstance(euro, bool) or euro not in MASSIMI:
+        return False
+
+    def metti(dati: dict) -> None:
+        r = crediti.ricarica(dati)
+        r["massimo"] = euro if euro or not r.get("attiva") else MASSIMO_CON_RICARICA  # la ricarica automatica ne vuole sempre uno
+        r.update(tetto=r["massimo"] or MASSIMO_CON_RICARICA, avviso_tetto=False)
+        dati[crediti._RICARICA] = r
+    preferenze.aggiorna_interni(username, metti)
+    return True
+
+
+def imposta_prova(username: str, accesa: bool) -> bool:
+    """Solo chi amministra Jack: lo vede come un cliente, coi prezzi e con soldi finti. Spegnendola tutto torna com'era."""
+    if not piani._senza_limiti(username):
+        return False
+
+    def metti(dati: dict) -> None:
+        c = {k: v for k, v in (dati.get("_credito") or {}).items() if k not in ("da_parte", "mosse", "spesi", "no", "finte")}
+        c.update(prova=bool(accesa), finto=FINTI * UNITA if accesa else 0, partenza_finta=FINTI * UNITA)
+        dati["_credito"] = c
+    preferenze.aggiorna_interni(username, metti)
+    return True
+
+
+def ricarica_finta(username: str, pacchetto: int) -> bool:
+    """Una ricarica con soldi finti, solo in prova."""
+    if isinstance(pacchetto, bool) or not isinstance(pacchetto, int) or not 0 <= pacchetto < len(crediti.PACCHETTI):
+        return False
+
+    def fai(s: dict, c: dict) -> bool:
+        if not c.get("prova"):
+            return False
+        c["finto"] = int(c.get("finto") or 0) + crediti.PACCHETTI[pacchetto]["crediti"]
+        c["partenza_finta"] = c["finto"]
+        c["finte"] = [*(c.get("finte") or []), {"t": datetime.now(timezone.utc).isoformat(), "c": crediti.PACCHETTI[pacchetto]["centesimi"]}][-40:]
+        return True
+    return bool(_fai(username, fai))
+
+
+def scaduti(username: str, giorni: int = 7) -> list[str]:
+    """I lavori finiti da piu' di una settimana che nessuno ha tenuto: i soldi tornano nel credito. Ritorna quali."""
+    prima = crediti._ora() - giorni * 86400
+    voci = ((preferenze.interni(username).get("_credito") or {}).get("da_parte") or {}).items()
+    return [id for id, v in voci if v[1] < prima and rendi(username, id, "tempo")]

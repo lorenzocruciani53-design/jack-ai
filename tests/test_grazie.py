@@ -151,8 +151,9 @@ ver(caricano == ["impostazioni.js"] and imp.count("caricaGrazie()") == 1, "si ca
 ritorno = imp[imp.index("async function ritornoPagamento() {"):]
 ritorno = ritorno[:ritorno.index("\n  }\n")]
 PASSI = ["history.replaceState(", 'if (tipo === "pagamenti")', 'if (esito !== "ok")', 'appenaAbbonato = tipo === "abbonamento";',
-         "appenaAbbonato ? caricaGrazie() : null", "/api/pagamenti/conferma", 'if (d.tipo === "abbonamento" && await ringrazia(grazie, d, ogni)) return;',
-         'avviso(d.tipo === "crediti" ?', 'return apri("abbonamento");\n      }']
+         "appenaAbbonato ? caricaGrazie() : null", "/api/pagamenti/conferma", 'if (d.tipo === "crediti") { window.JackCredito?.tornato(lavoro, stile);',
+         'if (d.tipo === "abbonamento" && await ringrazia(grazie, d, ogni)) return;', 'avviso(d.tipo === "abbonamento" && ogni === "anno" ?',
+         'return apri(d.ricarica ? "credito" : "abbonamento");\n      }']
 posti = [ritorno.find(p) for p in PASSI]
 ver(all(p >= 0 for p in posti) and posti == sorted(posti) and ritorno.count("ringrazia(") == 1,
     "prima si pulisce l'indirizzo (ricaricando non si ripete); la schermata c'e' solo per un abbonamento pagato, se no resta il messaggio di sempre",

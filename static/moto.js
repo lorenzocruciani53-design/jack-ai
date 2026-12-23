@@ -297,6 +297,10 @@ function creaVocePasso(testo, secondi) {
   return li;
 }
 
+// «Preparo tre bozze…» si legge mentre aspetti e basta: poi c'e' la scheda (opera.js), e «1 passaggio» sopra non dice niente.
+const SOLO_ATTESA = /^Preparo (tre bozze|il lavoro)/;
+const passiDaMostrare = (passi) => (passi?.every((p) => SOLO_ATTESA.test(p)) ? [] : passi || []);
+
 // Il riassunto in cima a una risposta: si apre e si chiude con un tocco. tempi e secondi mancano nei messaggi vecchi.
 function creaTracciaRagionamento(passi, tempi, secondi) {
   const cont = document.createElement("div");
@@ -448,7 +452,7 @@ function raccogliPensiero(riga) {
     ombra.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out", fill: "forwards" }).finished.then(() => ombra.remove(), () => ombra.remove());
   }
   spegniAtomo(vivo.querySelector(".atomo"));
-  if (!p.passi.length) { vivo.remove(); return; }
+  if (!passiDaMostrare(p.passi).length) { vivo.remove(); return; }
   const traccia = creaTracciaRagionamento(p.passi, p.tempi, (p.fine - p.inizio) / 1000);
   vivo.replaceWith(traccia);
   if (!senzaMoto()) traccia.animate?.([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });

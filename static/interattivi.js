@@ -6,12 +6,13 @@
 //                    dentro la barra: Lorenzo ha dovuto chiedere come si usava, quindi non si capiva);
 // - ```scelta        una domanda con le opzioni come pulsanti sotto la risposta: un tocco manda l'opzione a Jack;
 // - ```quiz          una scheda che si apre a schermo pieno (static/quiz.js).
+// E uno lo scrive l'app, non il modello: ```opera, la scheda di un sito, una pagina o un'app (static/opera.js).
 // Solo elementi DOM con textContent (niente HTML preso dal testo). Niente parte mai da solo: serve sempre un tocco.
 // Si carica subito dopo markdown.js (anche nella pagina delle chat condivise, dove le scelte restano da guardare).
 (() => {
   const TIPI = {
     suggerimento: "suggerimento", suggerimenti: "suggerimento", seguito: "suggerimento",
-    scelta: "scelta", scelte: "scelta", opzioni: "scelta", quiz: "quiz", questionario: "quiz",
+    scelta: "scelta", scelte: "scelta", opzioni: "scelta", quiz: "quiz", questionario: "quiz", opera: "opera",
   };
   const tipoBlocco = (lingua) => TIPI[String(lingua || "").toLowerCase()] || "";
   const tr = (f) => (window.traduciTesto ? window.traduciTesto(f) : f);
@@ -98,6 +99,19 @@
     return box;
   }
 
+  // La scheda di un lavoro: la riempie opera.js, che arriva dopo la prima vista. Dove non c'e' (chat condivisa) resta il nome.
+  function creaOpera(testo) {
+    let dati = {};
+    try { dati = JSON.parse(testo) || {}; } catch { return null; }
+    if (!dati.id) return null;
+    const box = el("div", "opera"), nome = el("p", "opera-nome");
+    nome.textContent = box.dataset.nome = String(dati.nome || "");
+    box.dataset.opera = String(dati.id);
+    box.append(nome);
+    window.JackOpera?.monta(box);
+    return box;
+  }
+
   window.JackPezzi = { el, inLinea, piano, senzaGrassetto, conSegno, fermo, nelleChat, tr, RE_OPZIONE }; // per quiz.js
 
   // --- Per markdown.js e per chi mostra le risposte -----------------------------------------------------------------
@@ -108,6 +122,7 @@
   window.bloccoJack = function (lingua, contenuto) {
     const tipo = tipoBlocco(lingua);
     if (tipo === "suggerimento") return null;
+    if (tipo === "opera") return creaOpera(contenuto);
     if (tipo === "scelta") {
       const dati = leggiScelta(contenuto);
       if (dati) return creaScelta(dati);
@@ -121,7 +136,7 @@
   // Mentre la risposta arriva e il blocco non e' ancora chiuso: niente codice a meta', al massimo una riga che respira.
   window.segnapostoBloccoJack = function (lingua) {
     const tipo = tipoBlocco(lingua);
-    if (tipo === "suggerimento") return null;
+    if (tipo === "suggerimento" || tipo === "opera") return null;
     const s = el("div", "jk-preparo");
     s.textContent = tipo === "quiz" ? tr("Preparo il quiz") : tr("Preparo le opzioni");
     return s;

@@ -1141,7 +1141,7 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricev
   const div = viva?.div || document.createElement("div");
   div.className = "msg";
   if (viva) div.style.minHeight = "";
-  if (ruolo === "assistant" && passi?.length && !div.querySelector(":scope > .ragiona")) div.prepend(creaTracciaRagionamento(passi, tempi, secondi));
+  if (ruolo === "assistant" && passiDaMostrare(passi).length && !div.querySelector(":scope > .ragiona")) div.prepend(creaTracciaRagionamento(passi, tempi, secondi));
   let testoMostrato = testo || "";
   // Avvisi ed errori di Jack (non i messaggi veri): qui dentro la traduzione automatica dello schermo non arriva.
   if (tipo === "errore") testoMostrato = traduciFrase(testoMostrato);

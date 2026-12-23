@@ -528,7 +528,7 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
      r"genera_immagine|modifica_immagine|genera_video|ricorda_cosa|registra_nel_registro|crea_file|"
      r"crea_presentazione|documento_crea|pc_disegna_foto|pc_disegna_testo|pc_salva_disegni|_media"),
     (r"chat", r"elimina_chat|archivia_chat|team_scrivi"),
-    (r"app|sito", r"pubblica_app|app_online|(?:scrivi|modifica)_file(?:_progetto)?"),
+    (r"app|sito", r"fai_un_sito|pubblica_app|app_online|(?:scrivi|modifica)_file(?:_progetto)?"),
     (r"playlist|brano|brani|canzone|canzoni|musica", r"musica"),
     (r"schede|scheda|mazzo|mazzi", r"crea_schede|esito_scheda|ripasso_elimina"),
     # Pagare e comprare: nessuno strumento lo fa, neanche il PC (arrivato al pagamento il clic lo fa l'utente). Non

@@ -162,6 +162,10 @@ class FintoStripe:
                                       and (o.get("payment") or {}).get("payment_intent") == d["payment[payment_intent]"]]}
             return 200, {"data": [o for o in self.ogg.values() if o["id"].startswith("inpay_") and o.get("invoice") == d.get("invoice")
                                   and o.get("status") == d.get("status")]}
+        if p == "/charges" and m == "GET":  # tutti i pagamenti di un cliente, due per volta
+            suoi = [o for o in self.ogg.values() if o["id"].startswith("ch_") and o["customer"] == d["customer"]][::-1]
+            da = next((i + 1 for i, o in enumerate(suoi) if o["id"] == d.get("starting_after")), 0)
+            return 200, {"data": suoi[da:da + 2], "has_more": len(suoi) > da + 2}
         if p == "/refunds" and m == "POST":
             pi = self.ogg.get(d["payment_intent"])
             gia = sum(r["amount"] for r in self.ogg.values() if r["id"].startswith("re_") and r["payment_intent"] == d["payment_intent"])
@@ -285,8 +289,7 @@ chk("rinnovo da controllare: periodo finito e non controllato da un'ora",
 # ================================================================ crediti extra a cifra libera
 ca = entra("anna")
 r = ca.post("/api/pagamenti/crediti", json={"euro": 15, "consenso": True})
-chk("in prova senza abbonamento: l'uso extra non si compra (a prova finita resterebbe fermo)",
-    r.status_code == 400 and "prova" in r.json().get("error", ""), r.text)
+chk("in prova senza abbonamento: il credito si compra lo stesso (non scade, e non serve un piano)", r.status_code == 200 and "url" in r.json(), r.text)
 # Anna si abbona durante la prova (paga a fine prova, come su Stripe: stato «trialing»): adesso si'.
 preferenze.aggiorna_interni("anna", lambda d: d.__setitem__("_abbonamento", {"piano": "plus", "stato": "trialing", "fine": iso(30)}))
 r = ca.post("/api/pagamenti/crediti", json={"euro": 15, "consenso": True})
@@ -314,7 +317,35 @@ r = ca.post("/api/pagamenti/conferma", json={"sessione": id_cs})
 chk("ritorno: 6750 crediti extra", r.json() == {"tipo": "crediti", "pagato": True, "crediti": 6750, "extra": 6750}, r.text)
 chk("una volta sola", ca.post("/api/pagamenti/conferma", json={"sessione": id_cs}).json()["extra"] == 6750)
 r = entra("bruno").post("/api/pagamenti/crediti", json={"euro": 15, "consenso": True})
-chk("Gratis: niente crediti extra", r.status_code == 400 and "Plus" in r.json()["error"], r.text)
+chk("anche con Gratis il credito si compra", r.status_code == 200 and "url" in r.json(), r.text)
+chk("a Stripe: «Jack · credito», quanto si riceve e che non scade", S.ultima("POST", "/checkout/sessions")["line_items[0][price_data][product_data][name]"] == "Jack · credito"
+    and "16,87" in S.ultima("POST", "/checkout/sessions")["line_items[0][price_data][product_data][description]"].replace(".", ","), S.ultima("POST", "/checkout/sessions"))
+from app import opere
+suo = opere._nuova("bruno", "chat 1&x", "fammi il sito", {"tipo": "sito", "titolo": "Sito", "stili": ["tovaglia"]})["id"]
+r = entra("bruno").post("/api/pagamenti/crediti", json={"pacchetto": 0, "consenso": True, "lavoro": suo, "stile": "tovaglia"})
+sessione = S.ultima("POST", "/checkout/sessions")
+chk("ricarica fatta per un lavoro: si torna nella sua chat e si sa quale", sessione["success_url"] == f"https://jack.prova/chat?c=chat%201%26x&crediti=ok&sessione={{CHECKOUT_SESSION_ID}}&lavoro={suo}&stile=tovaglia"
+    and sessione["cancel_url"] == "https://jack.prova/chat?c=chat%201%26x&crediti=annullato", sessione)
+for nome, corpo in (("scritto male", {"lavoro": "x&y=1/../", "stile": "tovaglia"}), ("con uno stile inventato", {"lavoro": suo, "stile": "TOVAGLIA<"})):
+    entra("bruno").post("/api/pagamenti/crediti", json={"pacchetto": 0, "consenso": True, **corpo})
+    chk(f"un lavoro {nome} non entra nell'indirizzo", S.ultima("POST", "/checkout/sessions")["success_url"] == "https://jack.prova/chat?crediti=ok&sessione={CHECKOUT_SESSION_ID}")
+entra("anna").post("/api/pagamenti/crediti", json={"pacchetto": 0, "consenso": True, "lavoro": suo, "stile": "tovaglia"})
+chk("il lavoro di un'altra persona nemmeno", "lavoro" not in S.ultima("POST", "/checkout/sessions")["success_url"])
+
+print("--- Pagamenti e ricevute")
+chk("chi non ha ancora pagato: niente", entra("bruno").post("/api/pagamenti/pagati").json() == {"pagati": []})
+for quanto, cosa, reso, riuscito in ((2000, {}, 0, True), (1000, {"tipo": "crediti"}, 0, True), (1000, {"tipo": "ricarica"}, 0, False), (2500, {"tipo": "ricarica"}, 500, True)):
+    S.nuovo("ch", object="charge", customer=cliente_anna, amount=quanto, amount_refunded=reso, paid=riuscito, status="succeeded" if riuscito else "failed",
+            metadata=cosa, created=int(time.time()), receipt_url="https://pay.stripe.com/receipts/prova")
+S.nuovo("ch", object="charge", customer="cus_altro", amount=9900, amount_refunded=0, paid=True, status="succeeded", metadata={}, created=1, receipt_url="")
+r = entra("anna").post("/api/pagamenti/pagati")
+chk("tutti i suoi pagamenti riusciti, dal piu' nuovo, con la ricevuta", [(x["cosa"], x["c"], x["reso"]) for x in r.json()["pagati"]] == [("credito", 2000, 500), ("credito", 1000, 0), ("piano", 2000, 0)]
+    and all(x["ricevuta"].startswith("https://pay.stripe.com/") and x["t"][:4].isdigit() for x in r.json()["pagati"]), r.text)
+chk("la pagina Credito sa che le ricevute ci sono", ca.get("/api/credito").json()["ricevute"] is True)
+preferenze.aggiorna_interni("bruno", lambda d: d.__setitem__("_ricarica", {"massimo": 10, "speso": 800, "mese": crediti._mese()}))
+r = entra("bruno").post("/api/pagamenti/crediti", json={"pacchetto": 0, "consenso": True})
+chk("oltre il massimo del mese che si e' dato: si ferma e lo dice", r.status_code == 400 and "massimo di 10 €" in r.json()["error"] and "8 €" in r.json()["error"], r.text)
+preferenze.aggiorna_interni("bruno", lambda d: d.pop("_ricarica"))
 
 # ================================================================ abbonamento
 cc = entra("carla")
@@ -425,7 +456,7 @@ chk("rinnovo pagato: tutto a posto", "insoluto_dal" not in preferenze.interni("c
 # Il rinnovo che tarda: Jack chiede lui a Stripe (al massimo una volta l'ora), durante una chat.
 preferenze.aggiorna_interni("carla", lambda d: d["_abbonamento"].update(fine=iso(-0.5), controllato=0))
 dopo = crediti.prenota_messaggio("carla")
-chk("mese finito senza notizie: da controllare", dopo.get("abbonamento") is True and dopo.get("ricarica") is False, dopo)
+chk("mese finito senza notizie: da controllare", dopo.get("abbonamento") is True and "ricarica" not in dopo, dopo)
 asyncio.run(pagamenti.dopo_il_messaggio("carla", dopo))
 salvato = preferenze.interni("carla")["_abbonamento"]
 chk("riletto da Stripe: fine del mese aggiornata", piani._data(salvato["fine"]) > datetime.now(timezone.utc) + timedelta(days=20), salvato)
@@ -460,7 +491,7 @@ for sbagliato in ({**scelte, "euro": 3}, {**scelte, "soglia": 50}, {**scelte, "t
     r = ca.post("/api/pagamenti/ricarica", json=sbagliato)
     chk(f"ricarica rifiutata {sbagliato}", r.status_code == 400, r.text)
 r = entra("bruno").post("/api/pagamenti/ricarica", json=scelte)
-chk("Gratis: niente ricarica automatica", r.status_code == 400 and "Plus" in r.json()["error"], r.text)
+chk("anche con Gratis la ricarica automatica si accende (prima la carta)", r.status_code == 200 and r.json().get("url"), r.text)
 r = ca.post("/api/pagamenti/ricarica", json=scelte)
 inviati = S.ultima("POST", "/checkout/sessions")
 chk("senza carta salvata: pagina di Stripe per salvarla (niente addebito)", r.json().get("url") and inviati["mode"] == "setup"
@@ -471,13 +502,18 @@ r = ca.post("/api/pagamenti/conferma", json={"sessione": cs_carta["id"]})
 chk("carta salvata: la ricarica si accende", r.json() == {"tipo": "carta", "salvata": True, "carta": "Visa •••• 4242", "ricarica": True}
     and S.ogg[cliente_anna]["invoice_settings"]["default_payment_method"], r.text)
 
-# Quando serve: solo se i crediti extra servono davvero e scendono sotto la soglia.
-metti("anna", batteria_usata=300, extra=600)
-chk("barre vuote, 600 extra -> 599: sopra la soglia, niente", crediti.prenota_messaggio("anna")["ricarica"] is False)
-metti("anna", batteria_usata=0, settimana_usati=0, extra=400)
-chk("barre piene: gli extra non servono, niente ricarica anche se sotto soglia", crediti.prenota_messaggio("anna")["ricarica"] is False)
+# Quando serve: solo dopo aver speso del credito, se e' sceso sotto la soglia. I messaggi non lo toccano.
 metti("anna", batteria_usata=300, extra=400)
-chk("barre vuote e 399 extra: ricarica", crediti.prenota_messaggio("anna")["ricarica"] is True)
+chk("i messaggi non fanno mai partire la ricarica", "ricarica" not in crediti.prenota_messaggio("anna") and crediti.stato("anna")["extra"] == 400)
+def serve():
+    d = preferenze.interni("anna")
+    return crediti.serve_ricarica(d, crediti._stato(d, "plus"))
+chk("400 di credito, soglia 500: serve", serve() is True)
+metti("anna", extra=600)
+chk("600, sopra la soglia: non serve", serve() is False)
+chk("i 15 € ricaricati a mano contano nel massimo del mese", ricarica_di("anna")["speso"] == 1500, ricarica_di("anna"))
+preferenze.aggiorna_interni("anna", lambda d: d["_ricarica"].update(speso=0))  # si riparte da zero per provare il tetto
+metti("anna", extra=399)
 fatto, _ = asyncio.run(pagamenti.ricarica("anna"))
 pi = S.ultima("POST", "/payment_intents")
 chiave = [c for m, p, _, c in S.richieste if p == "/v1/payment_intents"][-1]
@@ -486,9 +522,9 @@ chk("ricarica: 10 € con la carta salvata, senza l'utente, con chiave anti-dopp
     and pi["metadata[crediti]"] == "4500" and pi["automatic_payment_methods[allow_redirects]"] == "never" and chiave.startswith("jack-ricarica-"), pi)
 r_anna = ricarica_di("anna")
 chk("4500 crediti aggiunti, 10 € spesi questo mese, avviso in chat", crediti.stato("anna")["extra"] == 399 + 4500 and r_anna["speso"] == 1000
-    and any("Ricarica automatica: uso extra aggiunto (10 €)" in t for t in da_dire("anna")), (r_anna, da_dire("anna")))
+    and any("Ricarica automatica: 11,25 € di credito aggiunti (10 €)" in t for t in da_dire("anna")), (r_anna, da_dire("anna")))
 a = crediti.avvisi("anna")
-chk("l'avviso arriva sotto la prossima risposta, una volta", any(x["tipo"] == "pagamenti" and "uso extra aggiunto" in x["testo"] for x in a)
+chk("l'avviso arriva sotto la prossima risposta, una volta", any(x["tipo"] == "pagamenti" and "di credito aggiunti" in x["testo"] for x in a)
     and not any(x["tipo"] == "pagamenti" for x in crediti.avvisi("anna")), a)
 metti("anna", extra=100)
 chk("subito dopo (meno di un minuto): non riparte", asyncio.run(pagamenti.ricarica("anna"))[0] is False and S.conta("POST", "/payment_intents") == 1)
@@ -499,10 +535,10 @@ metti("anna", extra=100)
 chk("terza: arriva esattamente al tetto di 30 €", asyncio.run(pagamenti.ricarica("anna"))[0] is True and ricarica_di("anna")["speso"] == 3000)
 ADESSO[0] += 61
 metti("anna", extra=0)
-fatto, motivo = asyncio.run(pagamenti.ricarica("anna", bloccato=True))
+fatto, motivo = asyncio.run(pagamenti.ricarica("anna", 1))
 chk("oltre il tetto: niente addebito, e si dice perche'", not fatto and "tetto di 30 €" in motivo and S.conta("POST", "/payment_intents") == 3, motivo)
 chk("avviso del tetto in chat una volta sola", sum("tetto di 30 €" in t for t in da_dire("anna")) == 1)
-asyncio.run(pagamenti.ricarica("anna", bloccato=True))
+asyncio.run(pagamenti.ricarica("anna", 1))
 chk("(non si ripete)", sum("tetto di 30 €" in t for t in da_dire("anna")) == 1)
 ADESSO[0] = datetime(2031, 1, 2, 10, 0, tzinfo=piani._fuso()).timestamp()
 chk("mese nuovo: la spesa riparte da zero", ricarica_di("anna")["speso"] == 0)
@@ -511,7 +547,7 @@ chk("tetto alzato", ca.post("/api/pagamenti/ricarica", json=scelte).json()["rica
 
 # Due richieste insieme: un addebito solo.
 async def due_insieme():
-    return await asyncio.gather(pagamenti.ricarica("anna", bloccato=True), pagamenti.ricarica("anna", bloccato=True))
+    return await asyncio.gather(pagamenti.ricarica("anna", 1), pagamenti.ricarica("anna", 1))
 prima = S.conta("POST", "/payment_intents")
 esiti = asyncio.run(due_insieme())
 chk("due messaggi insieme: un addebito solo", S.conta("POST", "/payment_intents") == prima + 1 and crediti.stato("anna")["extra"] == 4500, esiti)
@@ -520,7 +556,7 @@ chk("due messaggi insieme: un addebito solo", S.conta("POST", "/payment_intents"
 ADESSO[0] += 61
 metti("anna", extra=0)
 S.rete_giu = 2
-fatto, _ = asyncio.run(pagamenti.ricarica("anna", bloccato=True))
+fatto, _ = asyncio.run(pagamenti.ricarica("anna", 1))
 chiavi = [c for m, p, _, c in S.richieste if p == "/v1/payment_intents"]
 chk("rete caduta e ripresa: una ricarica sola", fatto and len(set(chiavi)) == len(chiavi) and crediti.stato("anna")["extra"] == 4500)
 
@@ -528,46 +564,31 @@ chk("rete caduta e ripresa: una ricarica sola", fatto and len(set(chiavi)) == le
 ADESSO[0] += 61
 metti("anna", extra=0)
 S.rifiuta_addebito = "insufficient_funds"
-fatto, motivo = asyncio.run(pagamenti.ricarica("anna", bloccato=True))
+fatto, motivo = asyncio.run(pagamenti.ricarica("anna", 1))
 r_anna = ricarica_di("anna")
 chk("fondi insufficienti: ricarica spenta, motivo salvato e detto in chat", not fatto and r_anna["attiva"] is False
     and r_anna["errore"] == "Sulla carta non ci sono fondi sufficienti." and any("non è riuscita: sulla carta" in t for t in da_dire("anna")), r_anna)
-chk("spenta: non riprova da sola", asyncio.run(pagamenti.ricarica("anna", bloccato=True))[0] is False)
+chk("spenta: non riprova da sola", asyncio.run(pagamenti.ricarica("anna", 1))[0] is False)
 r = ca.post("/api/pagamenti/ricarica", json=scelte)
 chk("riaccesa (la carta c'e' gia'): niente pagina, errore cancellato", r.json()["ricarica"]["attiva"] is True and r.json()["ricarica"]["errore"] == "", r.text)
 ADESSO[0] += 61
 S.rifiuta_addebito = "authentication_required"
-asyncio.run(pagamenti.ricarica("anna", bloccato=True))
+asyncio.run(pagamenti.ricarica("anna", 1))
 chk("la banca vuole una conferma: spenta, con il motivo", ricarica_di("anna")["errore"].startswith("La banca chiede una conferma"))
 ca.post("/api/pagamenti/ricarica", json=scelte)
 
-# In chat: crediti finiti + ricarica accesa = si compra e si risponde; e l'avviso arriva con la risposta.
-async def finta_chat(history, msg, **k):
-    return {"reply": "ok"}
-ai_router.chat_completion = finta_chat
+# In sottofondo, dopo un lavoro pagato col credito che scende sotto la soglia (credito.con).
+from app import credito
 ADESSO[0] += 61
-metti("anna", batteria_usata=300, extra=0)
-preferenze.aggiorna_interni("anna", lambda d: d.pop("_da_dire", None))
-r = ca.post("/api/chat", data={"message": "ciao"})
-chk("crediti finiti con la ricarica accesa: Jack ricarica e risponde", r.status_code == 200 and r.json().get("reply") == "ok"
-    and any("Ricarica automatica" in a["testo"] for a in r.json().get("avvisi") or []), r.text[:400])
-ADESSO[0] += 61
-metti("anna", batteria_usata=300, extra=0)
-S.rifiuta_addebito = "card_declined"
-r = ca.post("/api/chat", data={"message": "ciao"})
-chk("e se la carta e' rifiutata: crediti finiti, col motivo", r.status_code == 429 and "ricarica automatica non è riuscita" in r.json()["error"], r.text[:400])
-ca.post("/api/pagamenti/ricarica", json=scelte)
-
-# In sottofondo, dopo una risposta di Claude che scende sotto la soglia.
-ADESSO[0] += 61
-metti("anna", batteria_usata=300, extra=600)
+metti("anna", extra=1500)
 prima = S.conta("POST", "/payment_intents")
-async def claude_poi_aspetta():
-    await crediti.inizia("anna")
-    await crediti.addebita_dollari(0.2)  # 200 crediti dagli extra: 400, sotto la soglia
+async def lavoro_poi_aspetta():
+    messo = await credito.con(credito.metti_da_parte, "anna", "lavoro1", "sito", "Trattoria Verdolini")
     await asyncio.gather(*list(pagamenti._COMPITI))
-asyncio.run(claude_poi_aspetta())
-chk("dopo una risposta di Claude: ricarica in sottofondo", S.conta("POST", "/payment_intents") == prima + 1 and crediti.stato("anna")["extra"] == 400 + 4500)
+    return messo
+messo = asyncio.run(lavoro_poi_aspetta())
+chk("dopo un lavoro da 3 €: ricarica in sottofondo", messo["ok"] and S.conta("POST", "/payment_intents") == prima + 1
+    and crediti.stato("anna")["extra"] == 300 + 4500, (messo, crediti.stato("anna")["extra"]))
 
 # Un addebito che conferma dopo (es. SEPA): lo chiude l'avviso di Stripe, una volta sola.
 pi_dopo = S.nuovo("pi", object="payment_intent", status="succeeded", amount=1000, currency="eur", customer=cliente_anna,
@@ -721,7 +742,7 @@ cs_cr = S.paga([o for o in S.ogg if o.startswith("cs_")][-1])
 ci2.post("/api/pagamenti/conferma", json={"sessione": cs_cr["id"]})
 rec = ci2.get("/api/whoami").json()["pagamenti"]["recesso"]
 acquisto = next((x for x in rec if x["id"] == cs_cr["id"]), None)
-chk("acquisto di crediti: recedibile per 14 giorni", acquisto is not None and "Uso extra da 10 €" in acquisto["testo"], rec)
+chk("acquisto di crediti: recedibile per 14 giorni", acquisto is not None and "Credito da 10 €" in acquisto["testo"], rec)
 metti("fede", extra=3600)
 r = ci2.post("/api/pagamenti/recesso", json={"contratto": cs_cr["id"], "nome": "Fede Neri", "email": "fede@prova.it"})
 rimb = [o for o in S.ogg.values() if o["id"].startswith("re_")][pagamenti_prima:]

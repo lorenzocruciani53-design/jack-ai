@@ -13,7 +13,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import archivio, crediti, dispositivi, due_passaggi, email_sender, pagamenti, piani, preferenze, users
+from . import archivio, crediti, credito, dispositivi, due_passaggi, email_sender, pagamenti, piani, preferenze, users
 
 DOMANDE_AL_GIORNO = 40
 MAX_DOMANDA = 500
@@ -33,10 +33,11 @@ IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Team: Jack Team, per lavorare con soci o dipendenti (ha un abbonamento a parte): «Crea un Team», «Apri il Team» se ne fai già parte, «Vedi l'invito» se ti hanno invitato.
 - Notifiche: avvisi quando Jack risponde, notifica di prova, promemoria (li vedi e li cancelli), pause. Se il browser blocca le notifiche vanno riattivate dalle impostazioni del browser/telefono (lucchetto vicino all'indirizzo).
 - Privacy e sicurezza: PIN per chat e progetti, verifica in due passaggi (app tipo Google Authenticator), «Dove sei collegato» ed «Esci da tutti gli altri dispositivi», «Copia ogni settimana per email», «Scarica i miei dati», «Cancella tutte le chat».
-- Piano: piano attuale, «Il tuo uso» in percentuale (Plus, Pro e Max: un limite di poche ore che si ricarica da solo in 6 ore + uno settimanale che riparte il lunedì; Gratis: un limite al giorno e uno alla settimana), uso extra in euro (da Plus in su, non scade), ricarica automatica, «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
+- Piano: piano attuale, «Il tuo uso» in percentuale (Plus, Pro e Max: un limite di poche ore che si ricarica da solo in 6 ore + uno settimanale che riparte il lunedì; Gratis: un limite al giorno), «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
+- Credito: {credito}
 - Assistenza: questa pagina.
 
-PIANI: Gratis, Plus (20 €/mese), Pro (100 €/mese), Max (200 €/mese), IVA inclusa. Ogni account nuovo ha 7 giorni di Plus gratis senza carta; alla fine torna a Gratis da solo. {ragionamento} (non nominare mai i modelli che ci sono dietro). Salire di piano: subito, si paga la differenza dei giorni restanti. Scendere: dal rinnovo. Disdetta senza penali: resti sul piano fino alla fine del mese pagato. Pagamento non riuscito: Stripe riprova, il piano resta attivo 7 giorni, basta aggiornare la carta in «Carta e fatture». Recesso: entro 14 giorni dall'acquisto, rimborso dei giorni o dell'uso extra non usati. Nell'app l'uso si mostra in percentuale; i numeri esatti, piano per piano, sono nei Termini di servizio (/termini). {gratis}
+PIANI: Gratis, Plus (20 €/mese), Pro (100 €/mese), Max (200 €/mese), IVA inclusa. Ogni account nuovo ha 7 giorni di Plus gratis senza carta; alla fine torna a Gratis da solo. {ragionamento} (non nominare mai i modelli che ci sono dietro). Salire di piano: subito, si paga la differenza dei giorni restanti. Scendere: dal rinnovo. Disdetta senza penali: resti sul piano fino alla fine del mese pagato. Pagamento non riuscito: Stripe riprova, il piano resta attivo 7 giorni, basta aggiornare la carta in «Carta e fatture». Recesso: entro 14 giorni dall'acquisto, rimborso dei giorni o del credito non usati. Nell'app l'uso si mostra in percentuale; i numeri esatti, piano per piano, sono nei Termini di servizio (/termini). {gratis}
 
 ACCESSO E SICUREZZA: password dimenticata → link via email (vale un'ora). Cambi importanti (password, email, PIN nuovo, eliminare l'account) chiedono un codice di 6 cifre via email, valido 10 minuti; se non arriva guardare in Spam/Promozioni e dopo un minuto chiederne un altro. Senza email collegata non si può recuperare la password. Accesso sospetto: cambiare password, uscire dagli altri dispositivi, accendere la verifica in due passaggi. Nessuno di Jack chiede mai password o codici.
 
@@ -74,7 +75,19 @@ def conoscenza() -> str:
                     "Jack Code da Plus in su; il ragionamento profondo col modello piu' potente per ora non e' attivo "
                     "per nessun piano: non prometterlo")
     return (CONOSCENZA.replace("{connettori}", _connettori_pronti()).replace("{gratis}", _gratis())
-            .replace("{ragionamento}", ragionamento))
+            .replace("{credito}", _credito()).replace("{ragionamento}", ragionamento))
+
+
+def _credito() -> str:
+    """La pagina Credito, coi prezzi di adesso."""
+    e, l = credito.euro, credito.LISTINO
+    pacchi = ", ".join(e(p["paga"]) + (f" (ne ricevi {e(p['da'])})" if p["da"] > p["paga"] else "") for p in credito.pacchetti())
+    return (f"saldo in euro per i lavori a prezzo fisso, con qualunque piano; non scade e non serve per i messaggi. Ricariche: {pacchi}. "
+            f"Listino: pagina web {e(l['pagina'])}, sito completo {e(l['sito'])}, app o gioco {e(l['app'])}, una modifica in più {e(l['modifica'])}, "
+            f"sito vivo (a un indirizzo suo, riceve prenotazioni e messaggi) {e(l['vivo'])} al mese, il primo mese compreso. Si chiedono in chat («fammi il sito della trattoria»): "
+            f"le bozze sono gratis, e se il lavoro non piace non si paga (fino a {credito.NO_AL_MESE} volte al mese). Con Plus, Pro e Max i lavori sono compresi finché c'è uso della settimana. "
+            "Nella pagina: dove l'hai speso, pagamenti e ricevute, il massimo al mese, «Ricarica da sola», e l'interruttore dei siti online."
+            + ("" if credito.si_vende() else " " + credito.PER_ORA_GRATIS))
 
 
 def _gratis() -> str:
@@ -164,11 +177,11 @@ def controllo(user: str, quadro: dict | None = None) -> list[dict]:
               "Ti abbiamo mandato un link alla nuova email: finché non lo apri resta quella di prima.", "codice")
     ricarica = pag.get("ricarica") or {}
     if ricarica.get("errore"):
-        metti("attenzione", "La ricarica automatica si è fermata", "La carta non è passata: aggiornala in «Carta e fatture».",
+        metti("attenzione", "La ricarica da sola si è fermata", "La carta non è passata: aggiornala in «Carta e fatture».",
               "pagamento-fallito")
     if not cr.get("senza_limiti") and "batteria_rimasti" in cr:
         if cr.get("settimana_rimasti", 1) <= 0 and not cr.get("extra"):
-            metti("attenzione", "Limite della settimana raggiunto", "Riparte lunedì. Da Plus in su puoi prendere dell'uso extra.",
+            metti("attenzione", "Limite della settimana raggiunto", "Riparte lunedì. Intanto Jack continua a risponderti, in modo più semplice.",
                   "crediti")
         elif cr.get("batteria_rimasti", 1) <= 0 and not cr.get("extra"):
             quando = cr.get("batteria_piena") or ""

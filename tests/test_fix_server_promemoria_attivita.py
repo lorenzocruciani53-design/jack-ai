@@ -217,13 +217,8 @@ def svuota(dati):
 preferenze.aggiorna_interni("enzo", svuota)
 
 
-def finiti(nome):
-    try:
-        crediti.prenota_messaggio(nome)
-    except crediti.Esauriti:
-        return True
-    crediti.restituisci_messaggio(nome)
-    return False
+def finiti(nome):  # dal 23/12/2026 finito il piano Jack risponde lo stesso, coi modelli gratuiti: si guarda il conto
+    return not crediti._puo(crediti._stato(preferenze.interni(nome), "plus"), "plus")
 
 
 ver(finiti("enzo") and not finiti("paola"), "enzo ha finito i crediti, paola no")

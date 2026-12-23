@@ -75,11 +75,17 @@ def _altri_dati(user: str) -> dict:
         return {"nome": t.get("nome"), "ruolo": team.ruolo(t, user),
                 "nota": "I documenti del Team si scaricano da Impostazioni › Team › «Esporta tutto»."}
 
+    def siti_e_lavori():
+        from . import opere, siti_vivi
+        return [{"nome": o["c"]["titolo"], "chiesto": o["chiesto"], "stato": o["stato"], "contenuti": o.get("p") or o["c"],
+                 "richieste_ricevute": siti_vivi.richieste(user, o["id"], lette=False)} for o in opere.tutte(user).values()]
+
     parti = {
         "promemoria": lambda: promemoria.elenca(user, solo_da_fare=False),
         "cose_ricordate": lambda: quotidiano._leggi(user, "cose"),
         "schede_di_studio": lambda: quotidiano._leggi(user, "schede"),
         "app_online": lambda: pubblicate.elenca(user),
+        "siti_e_lavori": siti_e_lavori,
         "app_collegate": lambda: [{"servizio": v["nome_servizio"], "account": v["account"], "dal": v["dal"]}
                                   for v in connettori.elenco(user)],
         "dispositivi": lambda: dispositivi.elenco(user, None),

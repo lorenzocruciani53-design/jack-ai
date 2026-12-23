@@ -176,7 +176,7 @@ aiu += sezione("", "App collegate", "", None, domande(
   ("Come scollego un'app?", "In Impostazioni › Connettori tocca «Scollega»: l'autorizzazione si cancella. Puoi ritirarla anche dalle impostazioni del servizio.")), id_="app")
 aiu += sezione("", "Piano e pagamenti", "", None, domande(
   se("vendita", domanda("Come cambio o disdico il piano?", "In Impostazioni › Piano. Se sali, il nuovo piano parte subito e paghi solo la differenza; se scendi, cambia dal rinnovo. Se disdici, il piano resta fino alla fine del periodo pagato.")
-    + domanda("Cos'è l'uso extra?", "Quando finisci l'uso del piano puoi prenderne dell'altro, da 5 €. Non scade e si usa solo quando il piano è finito. In Impostazioni › Piano puoi anche accendere la ricarica automatica.")
+    + domanda("Cos'è il credito?", "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito.")
     + domanda("Posso avere un rimborso?", "Entro 14 giorni dall'acquisto puoi recedere e avere indietro la parte non usata. <a href=\"/vendita\">Condizioni di vendita</a>")),
   no("vendita", domanda("Quando si può prendere un piano?", "Gli abbonamenti aprono a breve. Intanto usi Jack gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.")),
   ("Dove vedo quanto uso mi resta?", "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno. Da Plus in su c'è il limite di poche ore, che si ricarica in 6 ore, e quello della settimana, che riparte lunedì.")), id_="piano")
@@ -217,7 +217,7 @@ _VIA_ID = {
 }
 # Queste ci sono solo quando la cosa e' accesa sul server (gli interruttori di app/rotte_scarica.py).
 _NOV_SE = {"mail-e-documenti": "posta", "pro-max-ragiona-di-piu": "profondo", "piani-anno-e-sconti": "vendita", "abbonamenti-e-ricarica": "vendita",
-           "recesso-14-giorni": "vendita", "team-posto-potenziato": "vendita"}
+           "recesso-14-giorni": "vendita", "team-posto-potenziato": "vendita", "pagina-credito": "vendita"}
 # Il testo per chi legge dal sito: quello dell'app dice «qui», e' troppo lungo per un elenco, o promette una cosa in piu'.
 _NOV_TESTI = {
     "piani-anno-e-sconti": "Con Plus, Pro o Max puoi pagare una volta l'anno e hai due mesi in regalo.",
@@ -231,7 +231,7 @@ _NOV_TESTI = {
     "pensa-prima-di-rispondere": "Alle domande vere Jack ora ci pensa un attimo prima di rispondere: cade molto meno nei trabocchetti e nei conti. Ai saluti risponde subito, come prima.",
     "plus-gratis-7-giorni": "Ogni account ha 7 giorni di Plus gratis, che partono da soli: Jack Code compreso, senza carta. Alla fine torni a Gratis da solo, senza pagare niente.",
     "code-modalita-permessi": "In Jack Code scegli la modalità: Auto, Manuale, Accetta modifiche, Pianificazione o Ignora autorizzazioni. I comandi pericolosi li vedi sempre in rosso. Al computer la cambi anche con Maiusc+Tab.",
-    "abbonamenti-e-ricarica": "Ti abboni a Plus, Pro o Max: si rinnova da solo ogni mese e lo disdici con un clic. L'uso extra lo compri in euro, della cifra che vuoi, e con la ricarica automatica arriva da solo, mai oltre il massimo che scegli tu.",
+    "pagina-credito": "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito.",
     "recesso-14-giorni": "Dopo un acquisto, in Impostazioni › Piano compare «Recedi dal contratto qui»: entro 14 giorni chiudi e ti rimborsiamo quello che non hai usato.",
     "collega-scollega-i-pc": "Apri Jack su un computer nuovo e ti chiede «Avviare la connessione?», lì e sul telefono. Lo scolleghi per ora o per sempre, e lo ricolleghi con un tocco da dove vuoi.",
     "jack-usa-il-pc": "Chiedigli cose da fare sullo schermo («apri Excel e…»): guarda, clicca e scrive. Sul PC una cornice colorata mostra i passaggi, e lo fermi quando vuoi con «Ferma Jack» o Esc.",

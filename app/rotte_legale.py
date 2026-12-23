@@ -6,7 +6,7 @@ import re
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
-from . import config, crediti, pagamenti, piani
+from . import config, credito, crediti, pagamenti, piani
 from .web_comune import STATIC
 
 router = APIRouter()
@@ -14,8 +14,8 @@ router = APIRouter()
 
 # --- Informativa privacy e termini di servizio --------------------------------------
 
-VERSIONE_LEGALE = "2026-12-22"
-_DATA_LEGALE = "22 dicembre 2026"  # la richiesta scritta sul sito e il saluto a chi torna (memoria del browser), il cookie della lingua, il Team su servizi che non conservano; prima: privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
+VERSIONE_LEGALE = "2026-12-23"
+_DATA_LEGALE = "23 dicembre 2026"  # il credito e i lavori a prezzo fisso, i siti che si mettono online; prima: la richiesta scritta sul sito e il saluto a chi torna (memoria del browser), il cookie della lingua, il Team su servizi che non conservano; prima: privacy: indirizzo IP, voce, motori di ricerca; Team: la scorta paga tutto, limite a persona, foto standard, posto potenziato; divieto di addestrare altre IA, «Jack può sbagliare» rafforzato, i risultati sono tuoi; app collegate e Team solo a chi non addestra, registro e diario (salute), voce; prima: utenti fuori dall'UE (Regno Unito, Stati Uniti), condizioni di vendita, recesso entro 14 giorni, Stripe, codici di conferma via email, archivio degli allegati e limiti per piano
 _PAGINE_LEGALI = {"privacy": "Informativa privacy", "termini": "Termini di servizio", "vendita": "Condizioni di vendita",
                   "team": "Condizioni di Jack Team", "note": "Note legali"}
 
@@ -80,16 +80,19 @@ def _blocco_venditore() -> str:
 def _sostituzioni_vendita() -> dict[str, str]:
     prezzi = "".join(f"<li>Jack {piani.NOMI[p]}: <strong>{pagamenti._euro(piani.PREZZI[p])} al mese</strong></li>"
                      for p in piani.ORDINE[1:])
-    fasce = sorted(crediti.FASCE_EXTRA)
-    da_5 = fasce[0][1]
-    testo = (f"da {crediti.EXTRA_EURO_MIN} a {crediti.EXTRA_EURO_MAX} € (euro interi), {pagamenti._numero(da_5)} crediti "
-             f"per ogni euro, di più dai " + " e dai ".join(f"{e} € ({pagamenti._numero(c)} per euro)" for e, c in fasce[1:])
-             + ". Il numero esatto di crediti lo vedi prima di pagare.")
+    e, l = credito.euro, credito.LISTINO
+    pacchi = [e(p["paga"]) + (f" (ricevi {e(p['da'])})" if p["da"] > p["paga"] else "") for p in credito.pacchetti()]
+    testo = f"ricariche da {', '.join(pacchi[:-1])} o {pacchi[-1]}, IVA inclusa."
+    listino = (f"una pagina web (volantino, invito, menu) {e(l['pagina'])}, un sito completo {e(l['sito'])}, un'app o un gioco {e(l['app'])}, "
+               f"ogni modifica dopo la prima {e(l['modifica'])}")
+    sola = crediti.ricarica({})
     v = pagamenti.venditore()
     from . import team_pagamenti
     team = "".join(f"<li>Jack Team fino a {p} persone: <strong>{pagamenti._euro(c)} al mese</strong> oppure "
                    f"{pagamenti._euro(c * team_pagamenti.MESI_ANNO)} all'anno</li>" for p, c in sorted(team_pagamenti.TEAM_FASCE.items()))
     return {"{{VENDITORE}}": _blocco_venditore(), "{{PREZZI}}": prezzi, "{{CREDITI}}": testo, "{{FASCE_TEAM}}": team,
+            "{{LISTINO}}": listino, "{{SITO_VIVO}}": e(l["vivo"]), "{{NO_AL_MESE}}": str(credito.NO_AL_MESE),
+            "{{SOGLIA}}": e(int(sola["soglia"]) // credito.UNITA), "{{RICARICA}}": e(int(sola["euro"]) * 100),
             "{{GIORNI_PROVA}}": str(piani.GIORNI_PROVA), "{{INDIRIZZO}}": html.escape(v["indirizzo"] or "________")}
 
 
@@ -111,9 +114,6 @@ def _sostituzioni_crediti() -> dict[str, str]:
                 + (f", al massimo <strong>{n(c['giorno'])}</strong> al giorno" if c.get("giorno") else "") + "</li>")
 
     piani_html = "".join(riga(p) for p in piani.ORDINE if p in crediti.CREDITI)
-    fasce = sorted(crediti.FASCE_EXTRA)
-    extra = (f"Ogni euro vale {n(fasce[0][1])} crediti, di più per cifre più alte: "
-             + ", ".join(f"{n(c)} per euro da {e} €" for e, c in fasce[1:]) + ".")
     team = (", ".join(f"{n(m)} crediti a settimana fino a {p} persone" for p, m in sorted(team_pagamenti.MONTE.items()))
             + f" ({n(team_pagamenti.MONTE_PROVA)} durante la prova)")
     video = piani.video_attivi()  # i video si promettono solo quando ci sono davvero
@@ -121,7 +121,7 @@ def _sostituzioni_crediti() -> dict[str, str]:
     foto_top = (f" Fanno eccezione le foto di qualità top (da Plus in su): usano {n(piani.crediti_foto_top())} crediti "
                 "l'una e, finiti i crediti, escono in qualità standard." if piani.foto_qualita_attive() else "")
     return {"{{ORE_BATTERIA}}": str(crediti.ORE_BATTERIA), "{{CREDITI_PIANI}}": piani_html,
-            "{{CREDITI_EXTRA}}": extra, "{{CREDITI_TEAM}}": team,
+            "{{CREDITI_TEAM}}": team,
             "{{E_VIDEO}}": " e video" if video else "", "{{E_VIDEO_CREATI}}": " e video creati" if video else " create",
             "{{I_VIDEO}}": ", i video" if video else "", "{{FOTO_TOP}}": foto_top}
 

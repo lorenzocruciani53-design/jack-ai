@@ -1,5 +1,5 @@
-"""Crediti: batteria che si ricarica in 6 ore, settimana che riparte lunedi', crediti extra, Claude solo da Plus
-in su e pagato coi crediti, nessun limite per gli amministratori, e la chat che si ferma con un messaggio chiaro."""
+"""Crediti: batteria che si ricarica in 6 ore, settimana che riparte lunedi', il credito comprato che non si
+consuma da solo, Claude solo da Plus in su e pagato coi crediti, nessun limite per gli amministratori, e la chat che si ferma con un messaggio chiaro."""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
 import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="pietro:pro,mara:max", ANTHROPIC_API_KEY="", CLAUDE_TETTO_MESE="1000")
@@ -60,12 +60,12 @@ chk("la settimana finisce a 200 anche con la batteria piena, e lo dice", fatti =
 preferenze.aggiorna_interni("gina", lambda d: d["_crediti"].update(settimana="2020-W01", giorno="2020-01-01"))  # anche il tetto del giorno (50) e' pieno
 chk("settimana nuova: si riparte", manda("gina", 1)[0] == 1)
 
-chk("Gratis: i crediti extra restano da parte", crediti.aggiungi_extra("lia", 500) == 500)
+chk("il credito si puo' avere anche con Gratis", crediti.aggiungi_extra("lia", 500) == 500)
 manda("lia", 30)
 fatti, errore = manda("lia", 1)
-chk("Gratis con crediti extra: bloccato lo stesso", fatti == 0 and errore, errore)
+chk("Gratis: i messaggi non consumano il credito", fatti == 0 and errore, errore)
 s = crediti.stato("lia")
-chk("stato: extra 500 ma non utili su Gratis", s["extra"] == 500 and s["extra_utili"] is False, s)
+chk("stato: il credito e' ancora tutto li'", s["extra"] == 500 and "extra_utili" not in s, s)
 
 # --- Claude solo da Plus in su, anche con la chiave.
 config.ANTHROPIC_API_KEY = "finta"
@@ -125,17 +125,24 @@ async def lavoro_lungo():
     await crediti.addebita_dollari(2.0)
     return crediti.claude_permesso()
 chk("crediti finiti a meta': Claude si spegne", asyncio.run(lavoro_lungo()) is False)
-fatti, errore = manda("paolo", 1)
-chk("Plus finito: propone uso extra o Pro", fatti == 0 and "uso extra" in errore and "credit" not in errore and "Pro" in errore, errore)
 crediti.aggiungi_extra("paolo", 2000)
-chk("con i crediti extra si riparte", manda("paolo", 1)[0] == 1 and crediti.stato("paolo")["extra"] == 1999, crediti.stato("paolo"))
-chk("e Claude torna", asyncio.run(claude_per("paolo")) is True)
+dopo = crediti.prenota_messaggio("paolo")
+chk("Plus finito: si continua, con le risposte semplici", dopo["solo_riserve"] is True and asyncio.run(claude_per("paolo")) is False, dopo)
+chk("e il credito comprato non si tocca", crediti.stato("paolo")["extra"] == 2000, crediti.stato("paolo"))
+a = crediti.avvisi("paolo")
+chk("lo si dice una volta sola", sum("un po' più semplici" in x["testo"] for x in a) == 1 and not any("semplici" in x["testo"] for x in crediti.avvisi("paolo")), a)
 crediti.restituisci_messaggio("paolo")
+chk("Jack non risponde: la risposta semplice torna", preferenze.interni("paolo")["_crediti"]["semplici"] == 0)
+fatti, errore = manda("paolo", 60)
+chk("cinquanta al giorno, come con Gratis; poi si aspetta (e si propone Pro)", fatti == 50 and "Pro" in errore and "uso extra" not in errore and "credit" not in errore, (fatti, errore))
+ADESSO[0] += 24 * 3600
+chk("il giorno dopo le barre delle ore sono di nuovo piene", manda("paolo", 1)[0] == 1 and crediti.stato("paolo")["extra"] == 2000)
+ADESSO[0] -= 24 * 3600
 
 # Max: niente piano sopra da proporre.
-preferenze.aggiorna_interni("mara", lambda d: d.__setitem__("_crediti", {"settimana": crediti._settimana(), "settimana_usati": 10000, "batteria_usata": 0, "batteria_ora": ADESSO[0]}))
+preferenze.aggiorna_interni("mara", lambda d: d.__setitem__("_crediti", {"settimana": crediti._settimana(), "settimana_usati": 10000, "batteria_usata": 0, "batteria_ora": ADESSO[0], "giorno": crediti._oggi(), "semplici": 50}))
 fatti, errore = manda("mara", 1)
-chk("Max finito: solo uso extra", fatti == 0 and "uso extra" in errore and "passare" not in errore, errore)
+chk("Max finito: si dice solo quando riparte", fatti == 0 and "lunedì" in errore and "passare" not in errore and "uso extra" not in errore, errore)
 chk("Max: 2000 nella batteria, 10000 a settimana", crediti.CREDITI["max"] == {"batteria": 2000, "settimana": 10000})
 
 # Amministratore: mai fermato.
@@ -171,14 +178,14 @@ chk("pietro (Pro) scrive", r.status_code == 200 and r.json().get("reply") == "ok
 prima = settimana_usati("pietro")
 r = c.post("/api/chat", data={"message": "rompi"})
 chk("Jack non risponde: credito restituito", r.status_code == 502 and settimana_usati("pietro") == prima, (r.status_code, settimana_usati("pietro"), prima))
-preferenze.aggiorna_interni("pietro", lambda d: d["_crediti"].__setitem__("settimana_usati", 5500))
+preferenze.aggiorna_interni("pietro", lambda d: d["_crediti"].update(settimana_usati=5500, semplici=50))
 r = c.post("/api/chat", data={"message": "ancora"})
 chk("crediti finiti: 429 col messaggio e il segnale per la chat", r.status_code == 429 and r.json().get("crediti_finiti") and "lunedì" in r.json()["error"] and "Max" in r.json()["error"], r.text[:300])
 chk("crediti finiti: Jack non viene nemmeno chiamato", risposte.count("ancora") == 0)
 a = c.get("/api/whoami").json()
 cr = a.get("crediti", {})
 chk("whoami: barre, extra e regole", cr.get("settimana_rimasti") == 0 and cr.get("piani", {}).get("plus", {}).get("settimana") == 1500
-    and cr.get("ore_batteria") == 6 and len(cr.get("pacchetti", [])) == 3 and cr.get("extra_utili") is True, cr)
+    and cr.get("ore_batteria") == 6 and len(cr.get("pacchetti", [])) == 3 and "extra" in cr, cr)
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

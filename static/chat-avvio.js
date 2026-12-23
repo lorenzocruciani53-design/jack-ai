@@ -253,7 +253,11 @@ const scriptPronti = new Promise((ok) => {
   // Con piu' chat aperte, ricaricando la pagina ognuna torna al suo posto (finestre.js).
   const chiesta = new URLSearchParams(location.search).get("c");
   const daAprire = chiesta || window.JackFinestre?.daRiaprire() || null;
-  if (chiesta) history.replaceState(history.state, "", location.pathname);
+  if (chiesta) { // di ritorno da un pagamento (?crediti=…) il resto dell'indirizzo lo legge impostazioni.js
+    const altro = new URLSearchParams(location.search);
+    altro.delete("c");
+    history.replaceState(history.state, "", location.pathname + (altro.has("crediti") ? `?${altro}` : ""));
+  }
   // Un riquadro appena aperto e' una chat nuova, non l'ultima.
   const daNuova = !APP_CODE && !daAprire && new URLSearchParams(location.search).has("nuova");
   // ?testo=...: una frase gia' scritta nella casella (dagli esempi «Cosa puoi chiedere a Jack» del Team).

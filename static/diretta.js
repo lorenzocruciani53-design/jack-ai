@@ -107,7 +107,7 @@
   }
 
   function gestisci(e) {
-    if (madre && inviandoOra && e.c === conversazioneAttivaId && e.t !== "fine" && e.t !== "attesa-chiusa") return; // la risposta che questa pagina sta gia' ricevendo
+    if (madre && inviandoOra && e.c === conversazioneAttivaId && !["fine", "attesa-chiusa", "opera"].includes(e.t)) return; // la risposta che questa pagina sta gia' ricevendo
     switch (e.t) {
       case "pronto": return suPronto(e);
       case "inizio": return suInizio(e);
@@ -116,6 +116,7 @@
       case "elenco": return elencoPresto();
       case "attesa": return window.Attese?.arriva(e); // Jack ha bisogno di te: un permesso, il PIN, una scelta (attese.js)
       case "attesa-chiusa": return window.Attese?.chiusa(e);
+      case "opera": return window.JackOpera?.arriva(e); // un sito o un'app: finito, cambiato, o qualcuno ha prenotato (opera.js)
     }
   }
 

@@ -291,7 +291,7 @@ _LINGUE_TESTO = re.compile(r"(?i)^(?:testo|text|txt|plain|plaintext|markdown|md|
 # I blocchi che l'app disegna da se' (static/interattivi.js). Qualche AI ne scrive il nome nella riga sotto, o lo storpia: al loro posto
 # in fondo alla risposta restava un riquadro di codice con scritto «suggerimenti» (22/12/2026).
 _NOMI_BLOCCHI = {**dict.fromkeys(("suggerimenti", "suggerimento", "suggestioni", "suggestione", "suggestions", "seguito"), "suggerimenti"),
-                 **dict.fromkeys(("scelta", "scelte", "opzioni"), "scelta"), **dict.fromkeys(("quiz", "questionario"), "quiz"), "testo": "testo"}
+                 **dict.fromkeys(("scelta", "scelte", "opzioni"), "scelta"), **dict.fromkeys(("quiz", "questionario"), "quiz"), "testo": "testo", "opera": "opera"}
 _RE_NOME_SOTTO = re.compile(r"^\s*[*_#]*\s*([A-Za-z]+)\s*:?\s*[*_]*\s*:?\s*$")
 _RE_DENTRO = re.compile(r"^\s*(?:[-*•+?]|\d+[.)]|[A-ZÀ-Þ«\"“])")
 _RE_APERTURA = re.compile(r"(?i)^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|"

@@ -69,14 +69,14 @@ chk("160 crediti: si ricarica abbastanza, nessun avviso", crediti.avvisi("ugo") 
 # --- Settimana: previsione del giorno in cui finiscono.
 metti("ugo", batteria_usata=0, ultimi=[], settimana_usati=750, avviso_settimana=0)
 a = crediti.avvisi("ugo")
-chk("50% a meta' settimana: a questo ritmo finiscono sabato", len(a) == 1 and "50%" in a[0]["testo"] and "sabato" in a[0]["testo"] and "uso extra" in a[0]["testo"], a)
+chk("50% a meta' settimana: a questo ritmo finiscono sabato", len(a) == 1 and "50%" in a[0]["testo"] and "sabato" in a[0]["testo"] and "un po' più semplici" in a[0]["testo"], a)
 chk("il 50% non si ripete", crediti.avvisi("ugo") == [])
 metti("ugo", settimana_usati=1125)
 a = crediti.avvisi("ugo")
 chk("75%: finiscono domani", len(a) == 1 and "75%" in a[0]["testo"] and "domani" in a[0]["testo"], a)
 metti("ugo", settimana_usati=1360)
 a = crediti.avvisi("ugo")
-chk("90%: avviso con l'uso extra", len(a) == 1 and "90%" in a[0]["testo"] and "uso extra" in a[0]["testo"], a)
+chk("90%: avviso, e dice che poi si continua", len(a) == 1 and "90%" in a[0]["testo"] and "un po' più semplici" in a[0]["testo"], a)
 chk("stato: la previsione si vede anche nella pagina Piano", "A questo ritmo finisce" in crediti.stato("ugo")["previsione"], crediti.stato("ugo"))
 metti("rita", settimana_usati=400, avviso_settimana=0)
 chk("al 26% a meta' settimana nessun avviso", crediti.avvisi("rita") == [])
@@ -138,7 +138,7 @@ def finto_stripe(req: httpx.Request) -> httpx.Response:
 pagamenti._trasporto = httpx.MockTransport(finto_stripe)
 
 chk("whoami: pagamenti accesi", c.get("/api/whoami").json()["crediti"]["pagamenti_attivi"] is True)
-# Ugo e' in prova: l'uso extra si compra solo con un abbonamento (a prova finita resterebbe fermo). Si abbona.
+# Ugo si abbona.
 preferenze.aggiorna_interni("ugo", lambda d: d.__setitem__("_abbonamento", {"piano": "plus", "stato": "active",
     "fine": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()}))
 r = c.post("/api/pagamenti/crediti", json={"pacchetto": 1, "consenso": True})
@@ -192,7 +192,7 @@ chk("firmato con un altro segreto: rifiutato", r.status_code == 400)
 c2 = TestClient(main.app)
 c2.post("/login", data={"username": "gina", "password": "segreta123"})
 r = c2.post("/api/pagamenti/crediti", json={"pacchetto": 0, "consenso": True})
-chk("Gratis non compra crediti extra", r.status_code == 400 and "Plus" in r.json()["error"], r.text)
+chk("anche chi ha Gratis ricarica il credito", r.status_code == 200 and "url" in r.json(), r.text)
 
 # --- In chat: gli avvisi arrivano insieme alla risposta.
 async def finta_chat(history, msg, **k):

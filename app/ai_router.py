@@ -23,7 +23,7 @@ import httpx
 
 from . import codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
-from . import collegamento_pc, crediti, generatore, insieme, permessi_code, piani, quote_ai
+from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import paesi, quotidiano, registro_ai, squadra, team_jack
 from . import azioni_pc, citazioni, conoscenti, formato, pc_veloce, whatsapp_vista
@@ -32,6 +32,7 @@ from . import azioni_pc, citazioni, conoscenti, formato, pc_veloce, whatsapp_vis
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
+from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
@@ -477,6 +478,8 @@ def _riempi_novita(testo: str) -> str:
         testo = testo.replace("{{FOTO_CREDITI}}", _foto_e_crediti())
     if "{{RAGIONAMENTO_ADESSO}}" in testo:
         testo = testo.replace("{{RAGIONAMENTO_ADESSO}}", "" if piani.ragionamento_profondo_attivo() else " ADESSO: " + _RAGIONAMENTO_SPENTO)
+    if "{{CREDITO_ADESSO}}" in testo:
+        testo = testo.replace("{{CREDITO_ADESSO}}", "" if credito.si_vende() else " " + credito.PER_ORA_GRATIS)
     return testo
 
 
@@ -714,7 +717,7 @@ def situazione_per_jack() -> str:
         piano = str(chi.get("piano") or "gratis")
         testo = f"piano {piani.NOMI.get(piano, piano.capitalize())}"
         if piano == "gratis":
-            testo += (". Jack Code (i suoi PC e i suoi file), la squadra e i crediti extra sono da Plus in su: se li "
+            testo += (". Jack Code (i suoi PC e i suoi file) e la squadra sono da Plus in su: se li "
                       "chiede, diglielo e indica Impostazioni › Piano, senza fingere di averli")
         elif chi.get("team"):
             testo += ", grazie al suo Team"
@@ -845,7 +848,7 @@ _STATO_STRUMENTI = {
     "cerca_nelle_conversazioni_passate": "Cerco nelle chat passate…",
     "elenca_informazioni_salvate": "Guardo cosa ricordo di te…",
     "dimentica_informazione": "Dimentico questa informazione…", "prezzo_finanziario": "Controllo il prezzo…",
-    "pubblica_app": "Metto l'app online…", "app_online": "Guardo le tue app online…",
+    "fai_un_sito": "Preparo il lavoro…", "pubblica_app": "Metto l'app online…", "app_online": "Guardo le tue app online…",
     "crea_promemoria": "Creo il promemoria…", "elenca_promemoria": "Guardo i tuoi promemoria…",
     "elimina_promemoria": "Elimino il promemoria…", "elimina_chat": "Preparo le chat da eliminare…",
     "archivia_chat": "Archivio le chat…",
@@ -2275,6 +2278,31 @@ async def _comando_diretto(chiesto: str, username: str, conv_id: str, luogo_pc: 
                   if passi else "")
 
 
+async def _un_lavoro(chiesto: str, history: list[dict], username: str, conv_id: str, prefs: dict) -> dict | None:
+    """«Fammi il sito della trattoria», «mi piace la seconda», «titolo più grande» (opere.py): la risposta pronta con la scheda del
+    lavoro, senza far girare il modello con tutti gli strumenti. None se il messaggio parla d'altro, o se la bozza non e' venuta."""
+    tipo, quale = opere.riconosci(chiesto), opere.ultima_scheda(history)
+    if not tipo and not quale:
+        return None
+    memoria_utente = await asyncio.to_thread(_prompt_memoria, _chiave_memoria(username), False) if prefs["memoria"] else ""
+    stato = {"messages": [], "media": [], "username": username, "conv_id": conv_id, "user_message": chiesto, "prefs": prefs,
+             "quaderno": ragionamento.Quaderno(chiesto), "chieste": cose_chieste(chiesto)}
+    try:
+        if tipo:
+            _evento("stato", "Preparo tre bozze…")
+            o = await opere.prepara(username, conv_id, chiesto, history, memoria_utente, tipo)
+            esito = (o, opere.dice(username, "bozze")) if o else None
+        else:
+            esito = await opere.a_parole(username, quale, chiesto, history, memoria_utente)
+    except opere.ErroreOpera as exc:
+        esito = (None, lingue.tr(lingue.di(username), str(exc)))
+    if not esito:
+        return None
+    risposta = esito[1] + (f"\n\n{opere.blocco(esito[0])}" if esito[0] else "")
+    _evento("testo", risposta)
+    return _chiudi(stato, risposta)
+
+
 async def _significato(testo: str):
     """Il vettore di significato della domanda, per capire di che campo e' (campi.py). None se il servizio non risponde."""
     vs = await memoria_semantica.vettori([campi.testo_per_il_significato(testo)], memoria_semantica.ATTESA_DOMANDA)
@@ -2417,6 +2445,13 @@ async def chat_completion(
     significato = asyncio.create_task(_significato(chiesto)) if normale and memoria_semantica.disponibile() else None
     await crediti.inizia(username)  # piano e crediti: Claude solo da Plus in su, finche' ce ne sono
     prefs = await asyncio.to_thread(preferenze.ottieni, username)  # letture del database: mai sul ciclo principale
+    # Siti, pagine, app e giochi: tre bozze da scegliere, e poi il lavoro con la sua scheda (opere.py). In una chat col PIN no: la
+    # scheda si apre anche dagli avvisi e dalla pagina Credito, dove il PIN non c'e'.
+    if normale and username and conv_id_corrente and not conv_protetta and domanda is None and not image_data_url and not video_frames:
+        pronta = await _un_lavoro(chiesto, history, username, conv_id_corrente, prefs)
+        if pronta:
+            return pronta
+    history = [{**m, "content": opere.per_il_modello(m["content"])} if isinstance(m.get("content"), str) and "```opera" in m["content"] else m for m in history]
     # Orari, prezzi, scadenze…: si comincia a cercare da qui, intanto che si prepara il resto (vedi _metti_la_ricerca).
     puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
@@ -2718,6 +2753,9 @@ async def chat_completion(
     if (conv_id_corrente and not vocale and not _IN_LAVORO.get() and not _MANO.get() and not luogo_pc
             and not progetto_codice and squadra.mani_ora() > 1):
         tools = [*tools, squadra.STRUMENTO]
+    if normale and in_chat and username and conv_id_corrente and not conv_protetta:
+        # Un'app o un sito nuovi passano dalle bozze (opere.py); mettere online del codice gia' scritto resta a pubblica_app, in Code.
+        tools = [*(t for t in tools if t["function"]["name"] != "pubblica_app"), opere.STRUMENTO]
     # App collegate (Impostazioni > Connettori): i loro strumenti arrivano solo a chi le ha collegate.
     app_collegate = await lettura_app if lettura_app else []
     # Vita di tutti i giorni (app/quotidiano.py).
@@ -5307,6 +5345,14 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                      "che puo' mandarlo a chiunque; per correggerla ripubblica con lo stesso id. Non incollare il codice.")
         except pubblicate.ErroreApp as exc:
             risposta(f"Non sono riuscito a metterla online: {exc}")
+    elif nome == "fai_un_sito" and username:
+        prima = [m for m in messages if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)][:-1]
+        testo_opera, opera, ricevuta = await opere.strumento(username, stato.get("conv_id") or "", argomenti, prima)
+        if opera:
+            stato["in_fondo"] = [opere.blocco(opera)]  # la scheda va sotto la risposta: la mette _chiudi
+        if ricevuta:
+            _ricevuta(stato, ricevuta)
+        risposta(testo_opera)
     elif nome == "app_online" and username:
         from . import pubblicate
         if argomenti.get("azione") == "ritira":
@@ -5560,6 +5606,8 @@ def _chiudi(stato: dict, testo: str) -> dict:
             allegati_pronti += f"\n\n[📎 {_DA_SCARICARE[estensione]}]({percorso})"
         else:
             allegati_pronti += f"\n\n![media]({percorso})"
+    content = opere.RE_BLOCCO.sub("", content).rstrip() if stato.get("in_fondo") else content  # se l'AI ha provato a scriverla da se'
+    allegati_pronti += "".join(f"\n\n{b}" for b in stato.get("in_fondo") or [])
     content = passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti))
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),

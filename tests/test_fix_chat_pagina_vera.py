@@ -710,7 +710,7 @@ SCENARI = r'''
       const vera = window.apriImpostazioni;
       let sezione = "";
       window.apriImpostazioni = (s) => { sezione = s; };
-      riquadro().querySelector("button").click();
+      riquadro().querySelector(".uso-vai").click();
       window.apriImpostazioni = vera;
       ver(sezione === "abbonamento" && !riquadro(), "«Vedi il tuo piano» apre Impostazioni › Piano", sezione);
       S.uso = { piano: "max", media: { senza_limiti: true, foto: {} }, crediti: { senza_limiti: true } };

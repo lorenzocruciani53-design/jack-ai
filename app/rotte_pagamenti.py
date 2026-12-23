@@ -39,7 +39,7 @@ async def _pagamento(request: Request, fare):
 
 @router.post("/api/pagamenti/crediti")
 async def api_compra_crediti(request: Request):
-    """Pagina di pagamento Stripe per dei crediti extra: {"pacchetto": 0} o {"euro": 15} (il prezzo lo decide il server)."""
+    """Pagina di pagamento Stripe per ricaricare il credito: {"pacchetto": 0} o {"euro": 15} (il prezzo lo decide il server)."""
     async def fare(user, corpo):
         return {"url": await pagamenti.crea_pagamento(user, corpo, str(request.base_url))}
     return await _pagamento(request, fare)
@@ -93,6 +93,14 @@ async def api_sincronizza_pagamenti(request: Request):
     """Ritorno dal portale di Stripe: rilegge abbonamento e carta."""
     async def fare(user, corpo):
         return await pagamenti.sincronizza(user)
+    return await _pagamento(request, fare)
+
+
+@router.post("/api/pagamenti/pagati")
+async def api_pagati(request: Request):
+    """Per Impostazioni › Credito: tutti i pagamenti dall'inizio, con le ricevute."""
+    async def fare(user, _corpo):
+        return {"pagati": await pagamenti.pagati(user)}
     return await _pagamento(request, fare)
 
 

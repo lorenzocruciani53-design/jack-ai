@@ -45,7 +45,7 @@ chk("e Jack lo dice", "TOP" in testo and "uso del piano" in testo, testo[-600:])
 
 # Il sito (22/12/2026). Tutto acceso e tutto spento: la verita' non dipende dalle chiavi.
 import html, re
-from app import crediti, lavori, rotte_scarica, squadra, voce
+from app import credito, crediti, lavori, rotte_scarica, squadra, voce
 sito, nomi_interruttori = TestClient(main.app), tuple(rotte_scarica.interruttori())
 pulito = lambda t: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)\b.*?</\1>", " ", t, flags=re.S))))
 # Tolte il 19 dicembre (o mai esistite), nomi vecchi delle voci, vanti, e frasi che dicevano il contrario di com'e'
@@ -75,9 +75,9 @@ for acceso in (False, True):
     t = pulito(piani_html)
     gratis = crediti.CREDITI["gratis"]
     attese = (f"Fino a {gratis['giorno']} messaggi al giorno, i primi {crediti.SOGLIA_RISERVE_GRATIS} al meglio", f"si ricarica da solo in {crediti.ORE_BATTERIA} ore",
-              f"da {crediti.EXTRA_EURO_MIN} €", f"primi {piani.GIORNI_PROVA} giorni" if acceso else f"provi Plus gratis per {piani.GIORNI_PROVA} giorni", f"{len(voce.VOCI)} voci",
+              f"{credito.euro(credito.LISTINO['sito'])} un sito, {credito.euro(credito.LISTINO['app'])} un'app" if acceso else "Per ora sono gratis per tutti", f"primi {piani.GIORNI_PROVA} giorni" if acceso else f"provi Plus gratis per {piani.GIORNI_PROVA} giorni", f"{len(voce.VOCI)} voci",
               f"{squadra.MANI['plus']} mani", f"{squadra.MANI['pro']} mani", f"{squadra.MANI['max']} mani", *(f"{piani.PREZZI[x] // 100} €" for x in piani.ORDINE))
-    chk("e anche le frasi: messaggi, ore, uso extra, prova, voci, mani e prezzi", all(x in t for x in attese), [x for x in attese if x not in t])
+    chk("e anche le frasi: messaggi, ore, prezzi dei lavori, prova, voci, mani e prezzi", all(x in t for x in attese), [x for x in attese if x not in t])
 rotte_scarica.interruttori = lambda: dict.fromkeys(nomi_interruttori, False)
 # Le registrazioni si mandano (col «+»), non c'e' un pulsante che registra; i minuti sono quelli veri
 aiuto = pulito(sito.get("/scopri/aiuto").text)

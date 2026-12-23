@@ -61,11 +61,10 @@ ver(nessuno["pagamenti"]["abbonamento"] is None, "server: chi non ha un abboname
 imp = (RADICE / "static" / "impostazioni.js").read_text(encoding="utf-8")
 ritorno = imp[imp.index("async function ritornoPagamento() {"):]
 inizio = ritorno.index("if (d.pagato || d.attivo || d.salvata) {")
-blocco = ritorno[inizio:ritorno.index('return apri("abbonamento");', inizio)]
+blocco = ritorno[inizio:ritorno.index('return apri(d.ricarica ? "credito" : "abbonamento");', inizio)]
 REGOLE = ['await inCorso.get("/api/whoami");', "const prima = account;", "await annunciaAccount();",
           'const ab = d.tipo === "abbonamento" && account !== prima ? account?.pagamenti?.abbonamento : null;',
-          'const ogni = !ab ? "" : ab.annuale ? "anno" : "mese";', 'avviso(d.tipo === "crediti" ?',
-          ': d.tipo === "abbonamento" && ogni === "anno" ? (d.paghi_dal ? `', ': d.tipo === "abbonamento" && ogni === "mese" ? (d.paghi_dal ? `',
+          'const ogni = !ab ? "" : ab.annuale ? "anno" : "mese";', 'avviso(d.tipo === "abbonamento" && ogni === "anno" ? (d.paghi_dal ? `', ': d.tipo === "abbonamento" && ogni === "mese" ? (d.paghi_dal ? `',
           ': d.tipo === "abbonamento" ? (d.paghi_dal ? `']
 posti = [blocco.find(r) for r in REGOLE]
 ver(all(p >= 0 for p in posti) and posti == sorted(posti), "pagina: prima rilegge l'account, poi sceglie la frase (anno, mese, o nessuno dei due)",
@@ -108,8 +107,9 @@ ver(messaggio({"tipo": "abbonamento", "piano": "max"}, None) == "Fatto: ora hai 
     and messaggio({"tipo": "abbonamento", "piano": "max", "paghi_dal": "9 gennaio"}, nessuno)
     == "Fatto: ora hai Max. Fino al 9 gennaio è ancora gratis, poi si rinnova da solo. Lo disdici quando vuoi.",
     "account non riletto, o abbonamento non ancora visibile: la frase non dice ogni quanto (mai una cosa falsa)")
-ver("Fatto: uso extra aggiunto. Si usa quando raggiungi i limiti del piano." in blocco and "`Carta salvata${d.ricarica ?" in blocco,
-    "i messaggi dell'uso extra e della carta salvata sono quelli di prima")
+ver('if (d.tipo === "crediti") { window.JackCredito?.tornato(lavoro, stile); return lavoro ? undefined : apri("credito"); }' in blocco
+    and 'd.ricarica ? "Carta salvata: la ricarica da sola è accesa." : "Carta salvata."' in blocco,
+    "il credito lo dice la pagina Credito (o la scheda del lavoro), e la carta salvata dice se la ricarica da sola e' accesa")
 
 # Le frasi nuove sono frasi intere: chi raccoglie le frasi da tradurre (scripts/estrai_frasi.py) le trova tutte.
 estrattore = RADICE / "scripts" / "estrai_frasi.py"
