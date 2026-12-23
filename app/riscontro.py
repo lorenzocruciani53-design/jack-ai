@@ -17,7 +17,7 @@ import time
 import unicodedata
 from collections import Counter, OrderedDict
 
-from . import insieme
+from . import insieme, mac
 
 GESTI = ("clicca", "clicca_elemento", "scrivi_testo", "premi_tasti", "scorri", "trascina")
 LARGO = 640          # la finestra si confronta rimpicciolita cosi': una casella spuntata si vede ancora
@@ -57,9 +57,12 @@ def _scatta() -> tuple | None:
         import mss
         from PIL import Image
         finestra = posto._davanti()
-        zona = posto._zona(finestra) if finestra else None
+        zona = pc_schermo._zona_davanti()
         if zona:
+            zona = [round(v) for v in zona]
             sx, sy, sw, sh = pc_schermo._geometria()
+            if mac.SU_MAC:  # i menu del Mac si aprono dalla barra in alto, fuori dalla finestra: la barra no, c'e' l'orologio
+                zona[0], zona[1] = sx, min(zona[1], sy + 40)
             x0, y0, x1, y1 = max(zona[0], sx), max(zona[1], sy), min(zona[2], sx + sw), min(zona[3], sy + sh)
         if not zona or x1 - x0 < 40 or y1 - y0 < 40:
             x0, y0, w, h = pc_schermo._geometria()
@@ -103,7 +106,11 @@ def _stessa_foto(a: tuple | None, b: tuple | None) -> bool | None:
     if a[0] != b[0] or a[2].size != b[2].size:
         return False
     from PIL import ImageChops
-    return sum(ImageChops.difference(a[2], b[2]).histogram()[DIVERSO + 1:]) < PUNTI
+    diversi = ImageChops.difference(a[2], b[2]).point(lambda v: 255 if v > DIVERSO else 0)
+    if diversi.histogram()[255] < PUNTI:
+        return True
+    x0, y0, x1, y1 = diversi.getbbox()
+    return x1 - x0 <= 2 and 3 <= y1 - y0 <= 30  # solo una lineetta in piedi: e' il cursore che lampeggia in un campo
 
 
 def _voci(dati: dict) -> Counter:
