@@ -1001,6 +1001,8 @@
         for (const p of tutti()) if (p !== di(w)) comandi(p)?.zitta();
       },
       suona(w) { for (const p of tutti()) if (p !== di(w)) comandi(p)?.inPausa(); }, // una sola voce di Jack alla volta
+      // I conti dell'uso li legge la pagina principale (uso.js): un limite finito, o ripartito, si vede in ogni riquadro (limite.js).
+      limite(crediti, piano) { for (const p of tutti()) if (!p.qui && p.pronta) p.telaio.contentWindow.JackLimite?.aggiorna(crediti, piano); },
       microfono: (usato) => dispatchEvent(new CustomEvent("jack-microfono", { detail: usato })),
       menu: () => (TEAM ? perId("tm-apri-menu")?.click() : apriSidebar()),
       impostazioni: (...a) => { if (window.apriImpostazioni) window.apriImpostazioni(...a); else location.href = `/chat?impostazioni=${a[0] || ""}`; },

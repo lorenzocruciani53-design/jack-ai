@@ -145,6 +145,7 @@ window.JackUso = (() => {
     if (!d?.crediti) return;
     dati = { piano: d.piano, crediti: d.crediti, media: d.media, gratis: d.gratis };
     window.JackLimite.aggiorna(d.crediti, d.piano); // finito un limite: la scheda sopra la casella
+    window.JackFinestre?.limite(d.crediti, d.piano); // anche nelle chat affiancate
     window.JackCredito?.prendi(d.credito); // il credito in euro, a parte (credito.js)
     letto = Date.now();
     disegna();

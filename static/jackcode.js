@@ -1217,7 +1217,7 @@
         const pausa = collegato && (mioPc ? mioPc.pausa : st.pausa);
         const box = el("div", "code-box", `<div class="code-box-titolo">${IC.pc}<span>Questo computer</span></div>
           <p>${pausa ? "Scollegato per ora: Jack se lo ricorda, basta un tocco."
-            : collegato ? (mioPc?.acceso ? `Collegato come <b>${esc(mioPc.nome)}</b>: Jack lo usa anche quando gli scrivi dal telefono.` : esc(st.messaggio || "Mi collego"))
+            : collegato ? (mioPc?.acceso ? `Collegato come <b>${esc(mioPc.nome)}</b>: Jack lo usa anche quando gli scrivi dal telefono.` : esc(scrittaPasso(st.messaggio || "Mi collego")))
             : st.configurato ? "Adesso è collegato a un altro account di Jack." : "Collegalo per lavorarci con Jack, anche dal telefono."}</p>
           ${st.da_spostare ? `<p class="code-box-nota">Sposta <b>Jack</b> nella cartella <b>Applicazioni</b> e riaprilo da lì: così resta collegato quando accendi il Mac e si aggiorna da solo.</p>` : ""}`);
         const mac = st.sistema === "mac";
@@ -1259,7 +1259,7 @@
         } else if (o.configurato) {
           testo.innerHTML = o.stato === "collegato"
             ? `Collegato come <b>${esc(o.nome || "PC")}</b>: dal telefono lo trovi in Jack Code, anche con Jack chiuso.`
-            : esc(o.messaggio || "Mi collego a Jack online");
+            : esc(scrittaPasso(o.messaggio || "Mi collego a Jack online"));
           b.textContent = "Scollega questo PC";
           b.addEventListener("click", async () => { b.disabled = true; await scollega(mioPc, true); disegnaElenco(); disegnaQui(); });
         } else {

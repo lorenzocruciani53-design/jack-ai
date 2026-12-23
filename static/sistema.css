@@ -71,6 +71,8 @@ body:has(> .voce-schermo:not([hidden])) .avviso { bottom: calc(196px + env(safe-
 @keyframes limite-entra { from { opacity: 0; transform: translateY(8px); } }
 #messaggi:has(> .riga-attesa[data-perche="limite"]) ~ .barra-inferiore:has(#input-messaggio:placeholder-shown):not(:has(#allegato-anteprima:not([hidden]))) .limite { display: none; }
 .limite .uso-piccola { width: 46px; overflow: visible; }
+.limite .scheda-orbita { width: 46px; height: 32px; color: var(--pericolo); } /* nelle chat affiancate */
+.limite .scheda-orbita path { stroke: currentColor; }
 .limite .limite-aspetta, .barra-inferiore:has(#input-messaggio:not(:placeholder-shown), #allegato-anteprima:not([hidden])) .limite:has(.limite-aspetta) .limite-piani { display: none; }
 .barra-inferiore:has(#input-messaggio:not(:placeholder-shown), #allegato-anteprima:not([hidden])) .limite .limite-aspetta { display: block; }
 

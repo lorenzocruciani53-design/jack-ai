@@ -56,16 +56,16 @@ window.JackLimite = (() => {
     const vecchia = mia;
     mia = null;
     if (fermo && fermo.ts <= Date.now()) fermo = null;
-    if (fermo && window.JackUso) {
-      const orbita = window.JackUso.piccola(), tra = traQuanto(fermo.ts);
-      mia = scheda(orbita, FINITO[fermo.quale] || FINITO.giorno, "");
+    if (fermo) {
+      const uso = window.JackUso, tra = traQuanto(fermo.ts); // uso.js non c'e' nei riquadri accanto (finestre.js): li' basta il disegno fermo
+      mia = scheda(uso ? uso.piccola() : orbitaFerma(), FINITO[fermo.quale] || FINITO.giorno, "");
       mia.querySelector("small").append(crea("i", "", riparte(fermo.ts)), tra && crea("i", "limite-tra", ` · ${tra}`));
       if (!APP_CODE) mia.append(tasto("Rispondimi appena riparte", () => formEl.requestSubmit(), "pieno limite-aspetta"));
       if (piano !== "max") mia.append(tasto("Vedi i piani", () => window.apriImpostazioni?.("abbonamento"), "limite-piani"));
       mia.classList.add("limite");
       mia.setAttribute("role", "status");
-      window.JackUso.segna(mia, 1);
-      timer = setTimeout(() => { disegna(); window.JackUso.presto(); }, fermo.ts - Date.now() + 1000);
+      uso?.segna(mia, 1);
+      timer = setTimeout(() => { disegna(); uso?.presto(); }, fermo.ts - Date.now() + 1000);
     }
     if (vecchia && mia) vecchia.replaceWith(mia);
     else if (mia) { mia.classList.add("entra"); casella.prepend(mia); }
@@ -88,14 +88,17 @@ window.JackLimite = (() => {
 
   // ---- il messaggio che aspetta (messages.extra.attesa): la riga sotto l'ultimo messaggio
   const ORBITA = '<svg class="scheda-orbita" viewBox="0 0 40 28" aria-hidden="true"><path d="M36.4 6.8A18 8.6 -24 1 0 37 7.6"/><circle cx="20" cy="14" r="2.6"/><circle cx="35.6" cy="6.4" r="3.4"/></svg>';
+  const orbitaFerma = () => {
+    const c = crea("div");
+    c.innerHTML = ORBITA;
+    return c.firstChild;
+  };
   let inCoda = null; // { conv, ts, perche } di quella a schermo
   let timerSveglia = 0;
   function rigaInAttesa(conv, attesa) {
-    const pieno = attesa.perche === "pieno", orbita = crea("div");
-    orbita.innerHTML = ORBITA;
-    const riga = crea("div", "riga riga-nota riga-attesa");
+    const pieno = attesa.perche === "pieno", riga = crea("div", "riga riga-nota riga-attesa");
     riga.dataset.perche = attesa.perche;
-    riga.append(scheda(orbita.firstChild, pieno ? "Ora c'è molta richiesta" : "Ti rispondo appena riparte",
+    riga.append(scheda(orbitaFerma(), pieno ? "Ora c'è molta richiesta" : "Ti rispondo appena riparte",
       pieno ? "Ti rispondo appena si libera un posto." : riparte(attesa.ts * 1000), tasto("Annulla", (b) => annulla(conv, b))));
     inCoda = { conv, ts: attesa.ts * 1000, perche: attesa.perche };
     if (!pieno) sveglia(inCoda.ts);
@@ -147,6 +150,9 @@ window.JackLimite = (() => {
     const motivo = /^_Non sono riuscito a rispondere: ([\s\S]+?)_$/.exec(String(testo || "").trim())?.[1];
     return motivo ? scheda(segno("attento"), "Non sono riuscito a rispondere", perBene(motivo)) : null;
   }
+
+  // In un riquadro accanto i conti arrivano con l'account, e poi dalla pagina principale (JackFinestre.limite).
+  if (document.documentElement.classList.contains("finestra")) addEventListener("jack-account", (e) => aggiorna(e.detail.crediti, e.detail.piano));
 
   return {
     aggiorna, mostra, rigaInAttesa, togliRigaInAttesa, nonRiuscita, scheda, tasto, traGiorni, traQuanto, tornaAZero,
