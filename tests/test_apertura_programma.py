@@ -33,7 +33,7 @@ CHIARO, SCURO = {**sigla.CHIARO, "scuro": False}, {**sigla.SCURO, "scuro": True}
 def leggibile(pagina): return " ".join(re.sub(r"<title>.*?</title>|<style>.*?</style>|<script>.*?</script>|<[^>]+>", " ", pagina, flags=re.S).split())
 chk("aprendo c'e' solo il logo, nessuna parola", leggibile(sigla.apertura(CHIARO)) == "" and "<svg" in sigla.apertura(SCURO), leggibile(sigla.apertura(CHIARO)))
 chk("se non parte lo dice, coi dettagli ripuliti", leggibile(sigla.non_aperto(CHIARO, "No module <b>x</b>")) == "Jack non si è aperto Chiudilo e riaprilo. Dettagli No module &lt;b&gt;x&lt;/b&gt;", leggibile(sigla.non_aperto(CHIARO, "No module <b>x</b>")))
-chk("senza rete: lo dice e prova da sola", all(x in sigla.senza_rete("https://jack.prova") for x in ("Connessione assente", "https://jack.prova/salute", "location.replace", "/chat#aperta")))
+chk("senza rete: lo dice e prova da sola", all(x in sigla.senza_rete("https://jack.prova") for x in ("Connessione assente", "https://jack.prova/salute", 'entra("https://jack.prova/chat#aperta")')) and "function entra(u)" in sigla.apertura(CHIARO))
 
 # ---- lo stesso disegno e gli stessi colori della pagina che viene dopo: se cambiano la', cambiano anche qui
 base = (RADICE / "static" / "stile-base.css").read_text(encoding="utf-8")
@@ -48,7 +48,11 @@ segno = re.search(r'<svg class="apertura-logo".*?</svg>', pagina, re.S)[0]
 def forma(svg): return re.search(r'viewBox="([^"]+)"', svg)[1], sorted(re.findall(r'<ellipse rx="([\d.]+)" ry="([\d.]+)" transform="rotate\((-?\d+)\)"', svg)), sorted(re.findall(r'<circle[^>]* r="([\d.]+)"', svg)), re.search(r'rx="(32[\d.]*)"', svg)[1]
 chk("il logo e' lo stesso della pagina", forma(segno) == forma(sigla.LOGO), (forma(segno), forma(sigla.LOGO)))
 chk("...grande uguale", re.search(r"\.apertura-logo \{ width: (\d+)px; height: (\d+)px", stile).groups() == re.search(r"\.logo\{flex:none;width:(\d+)px;height:(\d+)px", sigla.apertura(CHIARO)).groups())
-chk("...e la pagina che arriva dopo non lo rifa' entrare", sigla.DA_QUI in (RADICE / "static" / "apertura.js").read_text(encoding="utf-8") and "#apertura.segue" in stile)
+sigla_js = (RADICE / "static" / "apertura.js").read_text(encoding="utf-8")
+chk("...e la pagina che arriva dopo non lo rifa' entrare", f"/^{sigla.DA_QUI}(?:=(" in sigla_js and "#apertura.segue" in stile)
+def orbita(css, nome): return re.sub(r"0(?=\.)|\s", "", re.search(rf"\.{nome}\s*\{{\s*animation:\s*[\w-]*{nome}([^;}}]+)", css)[1]), re.sub(r"\s|;", "", re.search(rf"@keyframes [\w-]*{nome}\s*\{{\s*to\s*\{{([^}}]+)", css)[1])
+chk("...e il pianeta continua lo stesso giro da dov'era", all(orbita(stile, n) == orbita(sigla.apertura(CHIARO), n) for n in ("giro", "contro")) and re.search(r'<g transform="translate\(50 50\) rotate.*?</g></g></g></g></g>', segno, re.S)[0] == re.search(r'<g transform="translate\(50 50\) rotate.*?</g></g></g></g></g>', sigla.LOGO, re.S)[0],
+    [(orbita(stile, n), orbita(sigla.apertura(CHIARO), n)) for n in ("giro", "contro")])
 
 # ---- il tema: quello che arriva dalla pagina non e' fidato, si tengono due si'/no e un colore
 c = _dati / "tema"; c.mkdir()
@@ -80,7 +84,7 @@ class Finestra:
     x = y = 100; width, height = 1200, 820
     def __init__(self): self.events = types.SimpleNamespace(loaded=Evento(), shown=Evento(), closed=Evento(), before_show=Evento()); self.fatto = []; self.events.loaded.set(); self.events.shown.set()
     def load_url(self, u): self.fatto.append(("va", u))
-    def run_js(self, s): self.fatto.append(("va", re.search(r'location\.replace\("([^"]+)"\)', s)[1]))
+    def run_js(self, s): self.fatto.append(("va", re.search(r'entra.*\("(https://[^"]+)"\)$', s)[1]))
     def evaluate_js(self, s): self.fatto.append(("dice", "Connessione assente" in s))
     def destroy(self): self.fatto.append(("chiusa", True))
 def bussa(risponde, senza_rete): return types.SimpleNamespace(risposto=types.SimpleNamespace(wait=lambda s: time.sleep(min(s, 0.02)) or risponde), manca_rete=senza_rete)

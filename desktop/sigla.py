@@ -135,10 +135,10 @@ def di_casa(finestra, pagina: str, indirizzo: str) -> None:
 
 
 def avanti(finestra, indirizzo: str) -> None:
-    """Dal logo a Jack. La pagina prende il posto del logo anche nella cronologia: se no «indietro» (il tasto di lato del mouse) ci tornava."""
+    """Dal logo a Jack: ci va la pagina del logo stessa (_ENTRA). Altrove, o se non c'e' ancora, ci si va e basta."""
     dove = f"{indirizzo}/chat{DA_QUI}"
     if os.name == "nt" and finestra.events.loaded.is_set():
-        finestra.run_js(f"location.replace({json.dumps(dove)})")
+        finestra.run_js(f"(window.entra||((u)=>location.replace(u)))({json.dumps(dove)})")
     else:
         finestra.load_url(dove)
 
@@ -184,6 +184,10 @@ LOGO = """<svg class="logo" viewBox="-17.1 -17.1 134.2 134.2" aria-hidden="true"
 <circle cx="50" cy="50" r="10.5" fill="#fff"/>
 <g transform="translate(50 50) rotate(-32) scale(1 .353659)"><g class="giro"><g transform="translate(41 0)"><g class="contro"><g transform="scale(1 2.827586)"><circle r="10.5"/><circle r="6.8" fill="#fff"/></g></g></g></g></g>
 </svg>"""
+
+# Da qui a Jack. La pagina prende il posto del logo anche nella cronologia (se no «indietro», il tasto di lato del mouse, ci tornava)
+# e sa da quando gira il pianeta: continua da li', senza saltare (static/apertura.js).
+_ENTRA = """<script>function entra(u){const a=document.getAnimations().find((a)=>a.animationName==="giro");location.replace(u+(a?"="+Math.round(Date.now()-a.currentTime):""))}</script>"""
 
 _BASE = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Jack</title><style>
 *{box-sizing:border-box}html{color-scheme:__SCHEMA__}
@@ -235,7 +239,7 @@ def _detto(titolo: str, nota: str, dettagli: str = "") -> str:
 
 def apertura(c: dict) -> str:
     """Il logo in mezzo, sullo sfondo dell'app, e nient'altro."""
-    return _monta(c, _STILE_APERTURA, LOGO + '<i class="nome"></i>')
+    return _monta(c, _STILE_APERTURA, LOGO + '<i class="nome"></i>' + _ENTRA)
 
 
 def non_aperto(c: dict, dettagli: str) -> str:
@@ -247,7 +251,7 @@ def senza_rete(indirizzo: str) -> str:
     pagina, che passa dalla stessa strada di Jack (anche dove c'e' un proxy)."""
     detto = _detto("Connessione assente", "Jack si apre da solo appena torna.")
     return f"""document.body.insertAdjacentHTML("beforeend",{json.dumps(detto)});
-(function prova(){{fetch({json.dumps(indirizzo + "/salute")},{{mode:"no-cors",cache:"no-store"}}).then(()=>location.replace({json.dumps(indirizzo + "/chat" + DA_QUI)}),()=>setTimeout(prova,2500))}})();1"""
+(function prova(){{fetch({json.dumps(indirizzo + "/salute")},{{mode:"no-cors",cache:"no-store"}}).then(()=>entra({json.dumps(indirizzo + "/chat" + DA_QUI)}),()=>setTimeout(prova,2500))}})();1"""
 
 
 def domanda(c: dict, titolo: str, righe: list[str], si: str) -> str:

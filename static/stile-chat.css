@@ -1151,6 +1151,14 @@ dialog.interprete { position: fixed; inset: 0; z-index: 1200; display: flex; fle
 .apertura-nome { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; color: var(--testo); animation: apertura-sale 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both; }
 #apertura.segue .apertura-logo { animation: none; }
 #apertura.via .apertura-logo { scale: 1.06; transition: scale 0.24s ease-out; }
+/* Se ci mette piu' di un secondo il pianeta gira sulla sua orbita: e' l'attesa di Jack, senza scritte. Dalla finestra del
+   programma sul computer continua da dov'era (apertura.js). */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animazioni="off"]) #apertura .giro { animation: apertura-giro 2.2s cubic-bezier(0.45, 0, 0.4, 1) 1.1s infinite; }
+  html:not([data-animazioni="off"]) #apertura .contro { animation: apertura-contro 2.2s cubic-bezier(0.45, 0, 0.4, 1) 1.1s infinite; }
+}
+@keyframes apertura-giro { to { transform: rotate(360deg); } }
+@keyframes apertura-contro { to { transform: rotate(-360deg); } }
 @keyframes apertura-entra { from { opacity: 0; transform: scale(0.94); } }
 @keyframes apertura-sale { from { opacity: 0; transform: translateY(5px); } }
 @keyframes apertura-via { to { opacity: 0; visibility: hidden; } }
