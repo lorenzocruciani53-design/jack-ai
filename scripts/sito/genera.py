@@ -72,7 +72,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png">
 <link rel="stylesheet" href="/static/font/inter.css">
 <link rel="stylesheet" href="/static/sito.css?v=33">
-{TESTA_SCRIPT}{'<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=3">' + VIVA_SCRIPT if casa else ''}
+{TESTA_SCRIPT}{'<link rel="preload" href="/static/font/inter-latin.woff2?v=inter4" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/sito-giornata.css?v=4">' + VIVA_SCRIPT if casa else ''}
 </head>
 <body>
 
@@ -116,7 +116,7 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 
 {'' if casa else '<script src="/static/puntini-voce.js?v=3"></script>'}
 {'<script src="/static/sito-paint.js?v=7"></script><script src="/static/sito-dispositivi.js?v=4"></script>' if attiva == 'funzioni' else ''}
-{'<script src="/static/sito-giornata.js?v=4" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
+{'<script src="/static/sito-giornata.js?v=5" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
 <script src="/static/sito.js?v=20" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>

@@ -83,7 +83,7 @@
   const limita = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), dolce = (k) => k * k * (3 - 2 * k), campana = (h, c, l) => Math.exp(-(((h - c) / l) ** 2));
   function cielo(m) {
     const h = (((m / 60) % 24) + 24) % 24, a = ((h - 6) / 24) * Math.PI * 2, x = (larga / 2 - rx * Math.cos(a)).toFixed(1), chiaro = limita(Math.min((h - 6) / 2.5, (18.6 - h) / 2.2));
-    return { sole: `translate3d(${x}px,${(alta - ry * Math.sin(a)).toFixed(1)}px,0)`, brace: `translate3d(${x}px,0,0)`, caldo: Math.min(1, campana(h, 6.3, 1.5) + campana(h, 18.2, 1.6)).toFixed(3), chiaro: chiaro.toFixed(3), stelle: limita(Math.max((5.6 - h) / 1.4, (h - 18.8) / 1.4)).toFixed(3) };
+    return { sole: `translate3d(${x}px,${(alta - ry * Math.sin(a)).toFixed(1)}px,0)`, brace: `translate3d(${x}px,0,0)`, caldo: Math.min(1, campana(h, 6.8, 1.5) + campana(h, 18.2, 1.6)).toFixed(3), chiaro: chiaro.toFixed(3), stelle: limita(Math.max((5.6 - h) / 1.4, (h - 18.8) / 1.4)).toFixed(3) };
   }
   let mostrata = ore(6), verso = N, scritta = "", giro = 0;
   function scrivi(m) { mostrata = m; const c = cifre(m); if (c !== scritta) oraEl.textContent = oraTel.textContent = scritta = c; }
@@ -160,7 +160,12 @@
   // I fogli in fila la sera stanno nella larghezza che c'e': la misura arriva dal browser quando cambia, non si chiede
   new ResizeObserver((v) => { const { width: w, height: h } = v[0].contentRect; if (w) fila.style.setProperty("--k", Math.min((w - (w > 420 ? 36 : 24)) / 1020, (h - 14) / 274).toFixed(4)); }).observe(banco);
 
-  new ResizeObserver((v) => { const { width: w, height: h } = v[0].contentRect; if (!w) return; larga = w; alta = h; const tel = w <= 900; rx = tel ? w * .44 : Math.min(w * .43, 700); ry = tel ? Math.min(h - 160, rx) : h - 78; const p = cielo(verso); sole.style.transform = p.sole; pezzi.caldo[1].style.transform = p.brace; }).observe(q(".g-cielo"));
+  // Il sole sta sull'arco disegnato: le misure sono quelle del foglio di stile, che le cambia da solo con lo schermo e con la lingua
+  const arco = q(".g-arco"), volta = new ResizeObserver((v) => {
+    for (const { target, contentRect: { width: w, height: h } } of v) { if (!w) return; if (target === arco) { rx = w / 2 + 1; ry = h / 2 + 1; } else { larga = w; alta = h; } }
+    const p = cielo(verso); sole.style.transform = p.sole; pezzi.caldo[1].style.transform = p.brace;
+  });
+  volta.observe(q(".g-volta")); volta.observe(arco);
   for (const f of [...G.map((g) => () => sorge(g)), posa]) quandoPuoi(f);
 
   // Si parte: il sole sale dall'alba alla tua ora, intanto sul telefono arriva la prima richiesta

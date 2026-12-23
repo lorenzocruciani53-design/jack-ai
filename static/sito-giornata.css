@@ -18,8 +18,10 @@ html:not(.paga) .solo-paga, .paga .non-paga { display: none !important; }
 .giornata p, .giornata h1, .giornata li, .giornata span { unicode-bidi: plaintext; }
 
 /* ── Cielo, sole, terra, linea ── il sole tramonta e sorge dietro la linea: il cielo finisce li' */
-.g-cielo { position: relative; grid-area: 1 / 1 / 2 / -1; overflow: hidden; container-type: size; --rx: min(43cqw, 700px); --ry: calc(100cqh - 78px); }
-.g-cielo > *, .g-terra > i { position: absolute; display: block; pointer-events: none; }
+.g-cielo { position: relative; grid-area: 1 / 1 / 2 / -1; overflow: hidden; }
+/* La volta: dove passa il sole. Sul telefono comincia dove finisce il titolo, cosi' il sole non va mai sopra le parole, in nessuna lingua (sito-giornata.js legge da qui le misure dell'arco) */
+.g-volta { position: relative; grid-area: 1 / 1 / 2 / -1; overflow: hidden; container-type: size; pointer-events: none; --rx: min(43cqw, 700px); --ry: calc(100cqh - 78px); }
+.g-cielo > *, .g-volta > *, .g-terra > i { position: absolute; display: block; pointer-events: none; }
 .g-di, .g-stelle { inset: 0; opacity: 0; }
 .g-di { background: linear-gradient(to top, rgba(126,150,176,.2), rgba(126,150,176,.06) 45%, transparent 82%); }
 .g-stelle { background-image: radial-gradient(1.2px 1.2px at 24px 34px, rgba(236,236,236,.8), transparent), radial-gradient(1px 1px at 132px 96px, rgba(236,236,236,.55), transparent), radial-gradient(1.4px 1.4px at 214px 52px, rgba(236,236,236,.7), transparent), radial-gradient(1px 1px at 286px 138px, rgba(236,236,236,.5), transparent), radial-gradient(1px 1px at 78px 158px, rgba(236,236,236,.45), transparent); background-size: 320px 190px; -webkit-mask: linear-gradient(#000 20%, transparent 88%); mask: linear-gradient(#000 20%, transparent 88%); }
@@ -91,7 +93,8 @@ html:not(.paga) .solo-paga, .paga .non-paga { display: none !important; }
 .g-chat .g-lavora { opacity: 0; transition: opacity .25s; } [data-passo="lavora"] .g-ora .g-lavora { opacity: 1; transition: opacity .3s .35s; } [data-passo="lavora"] .g-ora .g-lavora i, [data-passo="lavora"] .g-ora .g-stato i { animation: respiro 1.4s ease-in-out infinite; }
 .g-esito { margin-top: -29px !important; font-weight: 550; opacity: 0; transform: translateY(8px); } [data-passo="pronto"] .g-ora .g-esito { opacity: 1; transform: none; transition: opacity .35s .3s, transform .45s .3s var(--facile); }
 
-.g-foglio { position: absolute; bottom: 0; right: 6px; width: 28.4em; padding: 0; border: 0; border-radius: 10px 10px 0 0; background: #fff; color: #1d1d1f; font: inherit; font-size: 11px; font-size: clamp(6px, min((100cqh - 12px) / var(--alto, 22.6), (100cqw - 262px) / 28.4), 12px); text-align: left; cursor: pointer; }
+.g-foglio { position: absolute; bottom: 0; right: 6px; width: 28.4em; padding: 0; border: 0; border-radius: 10px 10px 0 0; background: #fff; color: #1d1d1f; font: inherit; font-size: 11px; font-size: clamp(6px, min((100cqh - 12px) / var(--alto, 22.6), (100cqw - 262px) / 28.4), 12px); text-align: left; cursor: pointer;
+  box-shadow: 0 0 0 4px rgba(27,27,27,.62); } /* un filo d'ombra: il sole bianco che passa dietro al foglio bianco resta staccato */
 .g-foglio > * { pointer-events: none; } .g-foglio .g-doc, .g-foglio .g-web { font-size: 1em; } .g-foglio .g-web { overflow: hidden; border-radius: 10px 10px 0 0; }
 .g-banco > .g-foglio { visibility: hidden; transform: translateY(104%); transition: transform .4s cubic-bezier(.5,0,.8,.4), visibility 0s .4s; }
 [data-passo="pronto"] .g-banco > .g-foglio.g-ora { visibility: visible; transform: none; transition: transform .85s .1s var(--facile), visibility 0s; }
@@ -235,9 +238,9 @@ html[dir="rtl"] .g-c-su { padding: .1em 0 15px 58px; } html[dir="rtl"] .g-c-ic {
 
 /* ══ Telefono e tablet in piedi ══ righe: la tua frase | dove sale il lavoro | la frase di Jack | cosa sta facendo | quello che resta fermo | le ore */
 @media (max-width: 900px) {
-  .giornata { --a: calc(clamp(540px, 100vh, 900px) + 44px); --f: clamp(23px, min(11.4vw * var(--g, 1), (100vw - 42px) / var(--em, 1)), 60px); grid-template-columns: 20px minmax(0, 1fr) 20px; grid-template-rows: auto minmax(132px, 1fr) auto auto auto auto auto; }
-  @supports (height: 1svh) { .giornata { --a: calc(clamp(540px, 100svh, 900px) + 44px); } }
-  .g-cielo { grid-area: 1 / 1 / 3 / -1; --rx: 44cqw; --ry: min(100cqh - 160px, 44cqw); } .g-terra { grid-area: 3 / 1 / -1 / -1; } .g-linea { grid-area: 3 / 1 / 4 / -1; } .g-linea i, [data-passo="pronto"] .g-linea i { left: 50%; width: 260px; margin-left: -130px; } .g-linea::after, .g-pc::after { display: none; }
+  .giornata { --sotto: 44px; --a: calc(clamp(540px, 100vh, 900px) + var(--sotto)); --f: clamp(23px, min(11.4vw * var(--g, 1), (100vw - 42px) / var(--em, 1)), 60px); grid-template-columns: 20px minmax(0, 1fr) 20px; grid-template-rows: auto minmax(132px, 1fr) auto auto auto auto auto; }
+  @supports (height: 1svh) { .giornata { --a: calc(clamp(540px, 100svh, 900px) + var(--sotto)); } }
+  .g-cielo { grid-area: 1 / 1 / 3 / -1; } .g-volta { grid-area: 2 / 1 / 3 / -1; margin-top: -20px; --rx: 44cqw; --ry: min(100cqh - 27px, 44cqw); } .g-terra { grid-area: 3 / 1 / -1 / -1; } .g-linea { grid-area: 3 / 1 / 4 / -1; } .g-linea i, [data-passo="pronto"] .g-linea i { left: 50%; width: 260px; margin-left: -130px; } .g-linea::after, .g-pc::after { display: none; }
   .g-brace { left: -450px; width: 900px; height: 210px; } .g-sole { left: -9px; top: -9px; width: 18px; height: 18px; box-shadow: 0 0 0 5px var(--bg); }
   .g-orologio { grid-area: 1 / 2 / 2 / 3; align-self: start; height: 20px; margin: calc(78px + env(safe-area-inset-top)) 0 0 !important; padding: 0; background: none; }
   .g-lunga b, .g-lunghissima b { font-size: 1em; line-height: inherit; letter-spacing: inherit; }
@@ -274,7 +277,7 @@ html[dir="rtl"] .g-c-su { padding: .1em 0 15px 58px; } html[dir="rtl"] .g-c-ic {
   .g-cresce { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 104px 20px 0; } .g-cresce-testo p { font-size: 17px; } .g-giorno { margin-top: 58px; min-height: 86px; } .g-manca { margin-top: 0 !important; } .g-anello { width: 58px; } .g-anello span { left: auto; right: 0; transform: none; text-align: end; }
   html[dir="rtl"] .giornata :is(.g-detto b, .g-dice, .g-coda, .g-nota) { text-align: right; } html[dir="rtl"] .g-orologio { justify-self: end; } html[dir="rtl"] .g-dice { margin-inline: 0; }
 }
-@media (min-width: 640px) and (max-width: 900px) { .giornata { --f: min(68px * var(--g, 1), (100vw - 84px) / var(--em, 1)); grid-template-columns: 40px minmax(0, 1fr) 40px; } .g-fisso .bottone { width: auto; } .g-tacca { flex: 0 1 110px; } .g-coppie { grid-template-columns: 1fr 1fr; gap: 44px 32px; } .g-altro, .g-tocca, .g-piani, .g-cresce { padding-inline: 40px !important; } }
+@media (min-width: 640px) and (max-width: 900px) { .giornata { --sotto: 26px; --f: min(clamp(52px, 9vh, 68px) * var(--g, 1), (100vw - 84px) / var(--em, 1)); grid-template-columns: 40px minmax(0, 1fr) 40px; } .g-fisso .bottone { width: auto; } .g-tacca { flex: 0 1 110px; } .g-coppie { grid-template-columns: 1fr 1fr; gap: 44px 32px; } .g-altro, .g-tocca, .g-piani, .g-cresce { padding-inline: 40px !important; } }
 @media (max-width: 900px) and (max-height: 610px) { .giornata { grid-template-rows: auto minmax(126px, 1fr) auto auto auto auto auto; --f: clamp(23px, min(10.4vw * var(--g, 1), (100vw - 42px) / var(--em, 1)), 52px); } .g-orologio { margin-top: calc(66px + env(safe-area-inset-top)) !important; } .g-tu { padding-top: calc(88px + env(safe-area-inset-top)); } .g-jack { padding-top: 16px; } .g-dice { font-size: 15px; } .g-fisso { padding-top: 8px; } .g-fisso .azioni { margin-top: 12px; } }
 @media (max-width: 374px) { .g-dice { font-size: 15px; letter-spacing: -.012em; } }
 
