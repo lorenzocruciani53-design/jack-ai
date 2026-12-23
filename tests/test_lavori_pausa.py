@@ -34,8 +34,12 @@ COSTO = {"studia Beta": 2.0}  # dollari: Beta da sola va ben oltre il limite di 
 async def chat_finta(history, user_message, **altro):
     compito = user_message.split("COMPITO:\n", 1)[1]
     fatte.append(compito)
-    if compito == "studia Gamma":
-        await asyncio.sleep(0.3)  # quando Beta ha gia' finito il limite sta ancora lavorando
+    if COSTO.get("studia Beta"):  # l'ordine non dipende da quanto e' occupato il PC: Alfa finisce, Beta finisce il limite, Gamma sta ancora lavorando
+        if compito == "studia Beta":
+            await aspetta(lambda: any(p["titolo"] == "Alfa" and p["stato"] == "fatto" for v in lavori._LAVORI.values()
+                                      if v["username"] == altro["username"] for p in v["parti"]))
+        if compito == "studia Gamma":
+            await aspetta(lambda: crediti.fermo(altro["username"]) is not None)
     await crediti.inizia(altro["username"])
     ai_router._evento("stato", "Cerco…")
     if crediti.claude_permesso():  # su Gratis il modello che costa non lavora mai
@@ -70,7 +74,7 @@ def voci():
     return preferenze.interni(lavori.APERTI).get("_voci") or {}
 
 
-async def aspetta(condizione, secondi=8.0):
+async def aspetta(condizione, secondi=20.0):
     fine = time.monotonic() + secondi
     while time.monotonic() < fine and not condizione():
         await asyncio.sleep(0.02)

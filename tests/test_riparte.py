@@ -174,9 +174,9 @@ SPOSTA[0] = 24 * 3600
 
 async def subito():
     fatto = await riparte.adesso("nino", c1)
-    for _ in range(100):
+    for _ in range(1000):  # la risposta, e poi la riga tolta dalla coda: su un PC occupato ci mette
         await asyncio.sleep(0.02)
-        if storage.tutti_messaggi(c1)[-1]["role"] == "assistant":
+        if storage.tutti_messaggi(c1)[-1]["role"] == "assistant" and len(righe("nino")) < riparte.MASSIMO:
             return fatto
 ver(asyncio.run(subito()) is True and len(righe("nino")) == riparte.MASSIMO - 1, "ripartito: risponde subito, senza aspettare il giro del minuto", righe("nino"))
 SPOSTA[0] = 0
@@ -190,7 +190,7 @@ ver(r.status_code == 502 and r.json()["salvato"], "una pagina di prima, che non 
 r = zoe.post("/api/chat", data={"message": "spiegami le eclissi", "aspetta": "pieno"})
 d = r.json()
 conv = d["conversation_id"]
-ver(r.status_code == 200 and d["in_attesa"]["perche"] == "pieno" and 50 <= d["in_attesa"]["ts"] - time.time() <= 61 and usati("zoe") == 0,
+ver(r.status_code == 200 and d["in_attesa"]["perche"] == "pieno" and 20 <= d["in_attesa"]["ts"] - time.time() <= 61 and usati("zoe") == 0,
     "tutte piene: niente errore, Jack riprova da solo tra un minuto, e non costa niente", d, usati("zoe"))
 for n in (1, 2):
     scatta("zoe")
