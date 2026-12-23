@@ -8,6 +8,7 @@ import re
 import time
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from . import argini
 from .web_comune import STATIC
 
 router = APIRouter()
@@ -104,10 +105,14 @@ _NOMI_FILE = {"windows": "Jack.exe", "android": "Jack.apk", "mac": "Jack-Mac-App
 @router.get("/scarica/{sistema}/file")
 async def scarica_app_file(sistema: str):
     """Lo stesso file, passato da qui: GitHub non lascia leggere i suoi file a un'altra pagina, e la pagina
-    «Scarica» deve poterlo leggere per mostrare l'orbita con la percentuale mentre arriva."""
+    «Scarica» deve poterlo leggere per mostrare l'orbita con la percentuale mentre arriva. Ma pesa 30 MB, e il traffico di Jack
+    e' contato: dopo i primi della giornata si dice di no, e la pagina lo prende direttamente da GitHub."""
     indirizzo = _APP_SCARICABILI.get(sistema)
     if not indirizzo:
         raise HTTPException(404)
+    chi = argini.CHI.get()
+    if argini.INSTALLATORI.pieno(chi, 30 * 2**20):
+        raise HTTPException(503)
     client = httpx.AsyncClient(timeout=httpx.Timeout(30, read=60), follow_redirects=True)
     try:
         r = await client.send(client.build_request("GET", indirizzo), stream=True)
@@ -126,6 +131,7 @@ async def scarica_app_file(sistema: str):
             await r.aclose(); await client.aclose()
 
     intestazioni = {"Content-Disposition": f'attachment; filename="{_NOMI_FILE[sistema]}"', "Cache-Control": "no-store"}
+    argini.INSTALLATORI.somma(30 * 2**20, chi)
     if r.headers.get("content-length"):
         intestazioni["Content-Length"] = r.headers["content-length"]
     return StreamingResponse(pezzi(), media_type="application/octet-stream", headers=intestazioni)

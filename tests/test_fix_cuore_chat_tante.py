@@ -102,9 +102,9 @@ ver(len(RICHIESTE) == 2, "chi ha poche chat: le stesse due letture di prima, nes
 libera_lontana, protetta_lontana = chiave(2400), chiave(2399)
 ver(protetta_lontana in attese and libera_lontana not in attese, "la prova: due chat oltre la duemillesima, una protetta")
 db["messages"] += [
-    {"conversation_id": libera_lontana, "content": "la ricetta della torta di mele", "created_at": "2026-12-01T10:00:00"},
-    {"conversation_id": protetta_lontana, "content": "la torta segreta della nonna", "created_at": "2026-12-02T10:00:00"},
-    {"conversation_id": chiave(3), "content": "una torta al cioccolato", "created_at": "2026-12-03T10:00:00"},
+    {"id": "m1", "conversation_id": libera_lontana, "content": "la ricetta della torta di mele", "created_at": "2026-12-01T10:00:00"},
+    {"id": "m2", "conversation_id": protetta_lontana, "content": "la torta segreta della nonna", "created_at": "2026-12-02T10:00:00"},
+    {"id": "m3", "conversation_id": chiave(3), "content": "una torta al cioccolato", "created_at": "2026-12-03T10:00:00"},
 ]
 trovate = {t["conversation_id"] for t in b.cerca_messaggi("eva", "torta", limit=20)}
 ver(trovate == {libera_lontana, chiave(3)}, "la ricerca trova la chat oltre la millesima e NON quella protetta dal PIN",

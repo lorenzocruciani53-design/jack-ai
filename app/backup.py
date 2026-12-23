@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import sys
+import tempfile
 import time
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -28,26 +29,22 @@ def disponibile() -> bool:
     return bool(email_sender.servizio_configurato())
 
 
-def dati_utente(user: str, con_protette: bool) -> dict:
-    """Tutti i dati dell'utente (come «Scarica i miei dati»). Le chat protette dal PIN solo con con_protette."""
+def scrivi_dati(user: str, con_protette: bool, file) -> None:
+    """Tutti i dati dell'utente (come «Scarica i miei dati»), in JSON, dentro `file`. Le chat protette dal PIN solo con con_protette.
+    Le chat si leggono e si scrivono una alla volta: tutte insieme, per chi ne ha tante, non starebbero in memoria."""
     from . import ai_router  # pesante: solo quando serve
 
+    def json_di(dato) -> bytes:
+        return json.dumps(dato, ensure_ascii=False, indent=1).encode("utf-8")
     protette = storage.conv_bloccate(user)
     profilo = users.ottieni_utente(user) or {}
-    chat, escluse = [], 0
-    for c in storage.elenca_conversazioni(user):
-        if c["id"] in protette and not con_protette:
-            escluse += 1
-            continue
-        chat.append({
-            "titolo": c["title"], "progetto": c.get("project_id"), "fissata": bool(c.get("pinned")),
-            "messaggi": [{"ruolo": m["role"], "testo": m["content"]} for m in storage.tutti_messaggi(c["id"])],
-        })
+    tutte = storage.elenca_conversazioni(user)
+    chat = [c for c in tutte if con_protette or c["id"] not in protette]
     progetti = [
         {"id": p["id"], "nome": p["name"], "istruzioni": p.get("instructions", "")}
         for p in storage.elenca_progetti(user) if not (p.get("locked") and not con_protette)
     ]
-    return {
+    dati = json_di({
         "esportato_il": datetime.now(timezone.utc).isoformat(),
         "account": {"utente": user, "email": profilo.get("email"), "creato": profilo.get("created_at"),
                     "accesso_con": [k for k in ("google_sub", "apple_sub") if profilo.get(k)]},
@@ -55,12 +52,18 @@ def dati_utente(user: str, con_protette: bool) -> dict:
         "memoria": [f["testo"] for f in memoria.elenca_fatti(ai_router._chiave_memoria(user))],
         "registro": registro.tutte(user),
         "progetti": progetti,
-        "conversazioni": chat,
-        "conversazioni_protette_escluse": escluse,
+        "conversazioni_protette_escluse": len(tutte) - len(chat),
         "file_e_foto": "Allegati, foto e file creati sono nei messaggi come collegamenti /media/...: si aprono "
                        "dall'account finché esiste.",
         **_altri_dati(user),
-    }
+    })
+    file.write(dati[:dati.rindex(b"}")].rstrip() + b',\n "conversazioni": [')  # l'ultima voce, scritta un pezzo alla volta
+    for i, c in enumerate(chat):
+        file.write((b",\n" if i else b"\n") + json_di({
+            "titolo": c["title"], "progetto": c.get("project_id"), "fissata": bool(c.get("pinned")),
+            "messaggi": [{"ruolo": m["role"], "testo": m["content"]} for m in storage.tutti_messaggi(c["id"])],
+        }))
+    file.write(b"]\n}\n")
 
 
 def _altri_dati(user: str) -> dict:
@@ -102,13 +105,18 @@ def _altri_dati(user: str) -> dict:
     return uscita
 
 
-def zip_di(user: str) -> tuple[str, bytes]:
-    dati = json.dumps(dati_utente(user, con_protette=False), ensure_ascii=False, indent=1).encode("utf-8")
-    giorno = time.strftime("%Y-%m-%d")
-    f = io.BytesIO()
-    with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        z.writestr(f"jack-i-miei-dati-{giorno}.json", dati)
-    return f"jack-i-miei-dati-{giorno}.zip", f.getvalue()
+def zip_di(user: str) -> tuple[str, bytes | None]:
+    """(nome, zip). None se e' troppo grande per un'email."""
+    nome = f"jack-i-miei-dati-{time.strftime('%Y-%m-%d')}"
+    voce = zipfile.ZipInfo(f"{nome}.json", time.localtime()[:6])
+    voce.compress_type = zipfile.ZIP_DEFLATED
+    with tempfile.TemporaryFile() as f:
+        with zipfile.ZipFile(f, "w") as z, z.open(voce, "w", force_zip64=True) as dentro:
+            scrivi_dati(user, False, dentro)
+        if f.seek(0, io.SEEK_END) > MAX_ZIP:
+            return f"{nome}.zip", None
+        f.seek(0)
+        return f"{nome}.zip", f.read()
 
 
 def _email_di(user: str) -> str:
@@ -133,7 +141,7 @@ async def manda(user: str) -> bool:
     if not email:
         return False
     nome, dati = await asyncio.to_thread(zip_di, user)
-    if len(dati) > MAX_ZIP:
+    if dati is None:
         corpo = email_sender._pagina(
             "La copia dei tuoi dati", "I tuoi dati sono diventati troppo grandi per un'email: scaricali da Jack, in "
             "Impostazioni › Privacy e sicurezza › «Scarica i miei dati».")

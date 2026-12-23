@@ -6,9 +6,9 @@ import contextlib
 import re
 import sys
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
-from . import allegati, archivio, media, piani, storage
+from . import allegati, archivio, argini, media, piani, storage
 from .web_comune import _corpo_json, _require_user
 
 router = APIRouter()
@@ -30,21 +30,24 @@ def serve_media(request: Request, nome: str):
         if not indirizzo:
             return JSONResponse({"error": "media non trovato"}, status_code=404)
         return RedirectResponse(indirizzo, status_code=302, headers={"Cache-Control": "private, max-age=600"})
-    risultato = media.ottieni_media(nome, user)
-    if not risultato:
+    try:
+        trovato = media.apri_media(nome, user)
+    except argini.TroppoGrande as exc:
+        return JSONResponse({"error": f"Il file {exc}"}, status_code=503)
+    if not trovato:
         return JSONResponse({"error": "media non trovato"}, status_code=404)
-    return risposta_media(request, *risultato)
+    return risposta_media(request, *trovato)
 
 
-def risposta_media(request: Request, content_type: str, dati: bytes, cache: str = "private, max-age=86400") -> Response:
+def risposta_media(request: Request, content_type: str, file: argini.SulDisco) -> Response:
     """Un file salvato nel database. HTML, SVG e gli altri tipi che il browser eseguirebbe si scaricano
     soltanto; video e audio si danno a pezzi (Range), se no su iPhone e iPad non partono."""
     tipo, in_linea = media.tipo_sicuro(content_type)
-    intestazioni = {"Cache-Control": cache, "X-Content-Type-Options": "nosniff", "Accept-Ranges": "bytes"}
+    intestazioni = {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "Accept-Ranges": "bytes"}
     if not in_linea:
         intestazioni["Content-Disposition"] = "attachment"
-    pezzo = re.fullmatch(r"bytes=(\d*)-(\d*)", (request.headers.get("range") or "").strip())
-    totale = len(dati)
+    pezzo = re.fullmatch(r"bytes=(\d{0,15})-(\d{0,15})", (request.headers.get("range") or "").strip())
+    totale, stato, inizio, fine = file.peso, 200, 0, file.peso - 1
     if pezzo and (pezzo[1] or pezzo[2]):
         if pezzo[1]:
             inizio, fine = int(pezzo[1]), min(int(pezzo[2]) if pezzo[2] else totale - 1, totale - 1)
@@ -52,9 +55,9 @@ def risposta_media(request: Request, content_type: str, dati: bytes, cache: str 
             inizio, fine = max(0, totale - int(pezzo[2])), totale - 1
         if inizio >= totale or inizio > fine:
             return Response(status_code=416, headers={"Content-Range": f"bytes */{totale}"})
-        intestazioni["Content-Range"] = f"bytes {inizio}-{fine}/{totale}"
-        return Response(content=dati[inizio:fine + 1], status_code=206, media_type=tipo, headers=intestazioni)
-    return Response(content=dati, media_type=tipo, headers=intestazioni)
+        stato, intestazioni["Content-Range"] = 206, f"bytes {inizio}-{fine}/{totale}"
+    intestazioni["Content-Length"] = str(fine + 1 - inizio)
+    return StreamingResponse(file.pezzi(inizio, fine + 1), status_code=stato, media_type=tipo, headers=intestazioni)
 
 
 # --- Allegati: limiti del piano e caricamento diretto nell'archivio ---------------------------------

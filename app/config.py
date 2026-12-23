@@ -119,6 +119,8 @@ APPLE_PRIVATE_KEY = os.environ.get("APPLE_PRIVATE_KEY", "").replace("\\n", "\n")
 DATI_LOCALI = os.environ.get("DATI_LOCALI", "").strip().lower() in ("1", "true", "si", "sì", "yes")
 DATI_LOCALI_DIR = os.environ.get("DATI_LOCALI_DIR", "dati_locali")
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
+# Quanti GB al mese possono uscire da Jack, contando anche il database e le AI. Con un altro piano di Render si scrive li' il numero nuovo.
+TRAFFICO_MESE_GB = max(1.0, float(os.environ.get("TRAFFICO_MESE_GB", "").replace(",", ".") or 5))
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 # Jack aperto a chiunque (Render, o un mini PC usato come server): c'e' il database vero e non e' il Jack personale.
 # Qui le scorciatoie del PC personale (account confermati senza email, ...) non valgono mai.

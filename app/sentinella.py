@@ -7,6 +7,8 @@ Guarda:
 - `stripe`: gli avvisi (webhook) di Stripe che non riescono (dal middleware, niente righe in pagamenti);
 - `tetto`: il tetto di spesa del mese del ragionamento a pagamento raggiunto (CLAUDE_TETTO_MESE);
 - `quote`: la quota gratuita del giorno di un servizio AI finita (solo informativo: un'email al giorno, niente push).
+- `spazio`: oggi nel database sono arrivati tantissimi dati nuovi (argini.NEL_DATABASE; solo informativo).
+- `traffico`: oggi Jack ha mandato, o letto dal database, piu' del doppio della sua parte del mese (argini.IN_GIRO e RILETTO).
 
 Come funziona: `segnala(tipo, dettaglio)` aggiunge una riga in memoria e basta (niente rete, niente database: si puo'
 chiamare da qualunque punto, anche dal percorso di una risposta). Un ciclo in sottofondo, ogni 30 secondi, conta i
@@ -49,6 +51,10 @@ CONTROLLI: dict[str, dict] = {
               "a_posto": "La spesa del mese è sotto il tetto (CLAUDE_TETTO_MESE)."},
     "quote": {"nome": "AI gratuite", "a_stato": True, "informativo": True, "ripeti": 24 * 60,
               "a_posto": "Nessuna quota gratuita di oggi è finita."},
+    "spazio": {"nome": "Spazio del database", "a_stato": True, "informativo": True, "ripeti": 24 * 60,
+               "a_posto": "Oggi nel database non sono arrivati troppi dati nuovi."},
+    "traffico": {"nome": "Traffico del mese", "a_stato": True, "informativo": True, "ripeti": 24 * 60,
+                 "a_posto": "Oggi il traffico è normale."},
 }
 GIRO = 30               # secondi tra un controllo e l'altro
 PING_DATABASE = 120     # secondi tra due letture di prova del database
@@ -249,9 +255,29 @@ def _controlla_quote() -> None:
     imposta("quote", f"Quota gratuita di oggi finita: {', '.join(finiti)}. Jack sta usando le riserve." if finiti else "")
 
 
+def _controlla_spazio() -> None:
+    from . import argini
+    db = argini.NEL_DATABASE
+    oggi, tanto, pieno = db.tutti(), db.a_testa // 2, db.tutti() > db.di_tutti
+    imposta("spazio", "" if oggi <= tanto else (
+        f"Oggi nel database sono arrivati più di {(db.di_tutti if pieno else tanto) // 2**20} MB di dati nuovi. "
+        "Quello gratuito ne tiene 500 in tutto, e quando è pieno Jack non salva più niente: guarda su Supabase quanto ne resta."
+        + (" Chi oggi ne ha già mandati tanti si ferma fino a domani." if pieno else "")))
+
+
+def _controlla_traffico() -> None:
+    from . import argini, config
+    esce, legge, tanto = argini.IN_GIRO, argini.RILETTO, argini.AL_GIORNO * 2
+    pieno = esce.tutti() > esce.di_tutti or legge.tutti() > legge.di_tutti
+    imposta("traffico", "" if max(esce.tutti(), legge.tutti()) <= tanto else (
+        f"Oggi Jack ha già usato più di {(esce.di_tutti if pieno else tanto) / 2**20:.0f} MB di traffico. Il piano di Render e quello "
+        f"di Supabase ne danno {config.TRAFFICO_MESE_GB:g} GB al mese, e quando finiscono Jack si ferma per tutti fino al mese dopo: "
+        "guarda lì quanto ne resta." + (" Chi oggi ne ha già usato tanto si ferma fino a domani." if pieno else "")))
+
+
 def controlli_periodici() -> None:
     """Lavoro con rete o database: sempre in un thread a parte, mai nel ciclo principale."""
-    for f in (_ping_database, _controlla_tetto, _controlla_quote):
+    for f in (_ping_database, _controlla_tetto, _controlla_quote, _controlla_spazio, _controlla_traffico):
         try:
             f()
         except Exception as exc:  # noqa: BLE001

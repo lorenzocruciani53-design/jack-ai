@@ -136,6 +136,7 @@ async def _ricevi(user: str, files: list, riferimenti: list[dict], regola: dict,
             raise ErroreAllegati(str(exc)) from exc
         contati = len(letti_form)
     voci: list[dict] = []
+    aperti: list[tuple[dict, argini.SulDisco]] = []
 
     async def salva(nome: str, tipo: str, dati: bytes) -> dict:
         ridotta = tipo.startswith("image/")
@@ -144,7 +145,12 @@ async def _ricevi(user: str, files: list, riferimenti: list[dict], regola: dict,
                 dati, tipo = await argini.in_corsia("foto", immagini.riduci, dati, tipo)
             except argini.TroppoGrande as exc:
                 raise ErroreAllegati(f"«{nome}» {exc}") from exc
-        url = await asyncio.to_thread(media.salva_media, user, tipo or "application/octet-stream", dati)
+        if not archivio_on and await asyncio.to_thread(argini.NEL_DATABASE.basta, user, len(dati) * 4 // 3):
+            raise ErroreAllegati(argini.NEL_DATABASE.perche, 429)
+        try:
+            url = await asyncio.to_thread(media.salva_media, user, tipo or "application/octet-stream", dati)
+        except argini.TroppoGrande as exc:   # tanti file grandi da salvare insieme: non e' toccato a lui in tempo
+            raise ErroreAllegati(argini.TROPPI_FILE, 503) from exc
         return {"nome": nome, "tipo": tipo, "url": url, "dati": dati, "chiave": None, "peso": len(dati), "ridotta": ridotta}
 
     try:
@@ -171,11 +177,21 @@ async def _ricevi(user: str, files: list, riferimenti: list[dict], regola: dict,
                                          f"{piani.peso_leggibile(massimo)}.")
                 voci.append({"nome": nome, "tipo": tipo, "url": url, "dati": None, "chiave": chiave, "peso": info["peso"]})
             else:
-                trovato = await asyncio.to_thread(media.ottieni_media, url.rsplit("/", 1)[-1])
+                try:
+                    trovato = await asyncio.to_thread(media.apri_media, url.rsplit("/", 1)[-1], user)
+                except argini.TroppoGrande as exc:
+                    raise ErroreAllegati(f"«{nome}» {exc}", 503) from exc
                 if not trovato:
                     raise ErroreAllegati(f"«{nome}» non c'è più: allegalo di nuovo.")
-                voci.append({"nome": nome, "tipo": trovato[0] or tipo, "url": url, "dati": trovato[1], "chiave": None,
-                             "peso": len(trovato[1])})
+                voci.append({"nome": nome, "tipo": trovato[0] or tipo, "url": url, "dati": None, "chiave": None,
+                             "peso": trovato[1].peso})
+                aperti.append((voci[-1], trovato[1]))
+        if aperti:  # in memoria solo adesso, che si sa quanto pesano tutti insieme
+            posto = argini.carico(sum(f.peso for _, f in aperti), user)
+            if posto is None:
+                raise ErroreAllegati(argini.TROPPI_FILE, 503)
+            for voce, f in aperti:
+                voce["dati"], voce["posto"] = await asyncio.to_thread(lambda f=f: b"".join(f.pezzi())), posto
     except Exception:
         await asyncio.to_thread(piani.restituisci_allegati, user, contati)
         raise

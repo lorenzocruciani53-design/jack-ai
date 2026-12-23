@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import json
 import threading
 import re
 from pathlib import Path
 
-from . import config, paesi, persistenza_locale
+from . import argini, config, paesi, persistenza_locale
 
 PREDEFINITE: dict = {
     "ricerca_web": True,        # Jack puo' cercare su Internet
@@ -195,6 +196,7 @@ class _BackendMemoria:
         return dict(self._dati.get(username, {}))
 
     def scrivi(self, username: str, dati: dict) -> None:
+        argini.riscritto(len(json.dumps(dati, default=str)))
         self._dati[username] = dict(dati)
 
     def elimina(self, username: str) -> None:
@@ -218,6 +220,7 @@ class _BackendSupabase:
         return dict(r.data[0]["dati"]) if r.data else {}
 
     def scrivi(self, username: str, dati: dict) -> None:
+        argini.riscritto(len(json.dumps(dati, default=str)))
         self.client.table("preferenze_utente").upsert({"username": username, "dati": dati}).execute()
 
     def elimina(self, username: str) -> None:

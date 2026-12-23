@@ -17,7 +17,7 @@ import time
 import zipfile
 from datetime import datetime, timezone
 
-from . import config, insieme, persistenza_locale
+from . import argini, config, insieme, persistenza_locale
 
 MAX_FILE = 300                 # file per progetto
 MAX_BYTE_FILE = 300_000        # un file
@@ -314,10 +314,12 @@ def scrivi(username: str, pid: str, percorso: str, contenuto: str, chi: insieme.
             raise ErroreCodice(f"{percorso} è già una cartella.")
         if any(percorso.startswith(p + "/") for p in esistenti):
             raise ErroreCodice("Una parte del percorso è già un file.")
-        totale = sum(b for p, b in esistenti.items() if p != percorso) + len(contenuto.encode("utf-8"))
-        if totale > MAX_BYTE_PROGETTO:
+        pesa = len(contenuto.encode("utf-8"))
+        if sum(b for p, b in esistenti.items() if p != percorso) + pesa > MAX_BYTE_PROGETTO:
             raise ErroreCodice(f"Il progetto supererebbe {MAX_BYTE_PROGETTO // 1_000_000} MB.")
         _protetto(_b().scrivi, username, pid, percorso, contenuto)
+        argini.NEL_DATABASE.somma(max(0, pesa - esistenti.get(percorso, 0)), username)  # solo quanto cresce: l'editor salva di continuo
+        argini.riscritto(pesa)
         nuovo_segno = insieme.impronta(contenuto)
         if chi:
             _VISTI.scritto(chi.chat, _nome(pid, percorso), nuovo_segno)

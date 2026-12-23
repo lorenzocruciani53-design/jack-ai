@@ -167,20 +167,13 @@ def api_cerca(request: Request, q: str = ""):
     q = q.strip()[:100]
     if len(q) < 2:
         return {"risultati": []}
-    visti: set[str] = set()
     risultati = []
-    # Una chat con tanti risultati non nasconde le altre: al massimo 2 per chat (qui se ne mostra uno).
-    for r in storage.cerca_messaggi(user, q, limit=40, per_chat=2):
-        if r["conversation_id"] in visti:
-            continue
-        visti.add(r["conversation_id"])
+    for r in storage.cerca_messaggi(user, q, limit=15, per_chat=1):  # una chat con tanti risultati non nasconde le altre
         testo = " ".join(r["estratto"].split())
         i = testo.lower().find(q.lower())
         inizio = max(0, i - 40) if i >= 0 else 0
         estratto = ("…" if inizio else "") + testo[inizio:inizio + 140]
         risultati.append({"id": r["conversation_id"], "titolo": r["titolo"] or "Chat", "estratto": estratto})
-        if len(risultati) >= 15:
-            break
     return {"risultati": risultati}
 
 

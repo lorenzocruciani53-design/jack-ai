@@ -708,8 +708,9 @@ async def _filo_accesso(ws: WebSocket, ciao: dict, filo: argini.Filo) -> None:
     try:
         await ws.send_text(json.dumps({"ok": True}))
         while True:
+            dati = None   # il messaggio di prima non resta in memoria mentre si aspetta il prossimo
             try:
-                dati = filo.leggi(await ws.receive_text())
+                dati = await filo.prossimo(ws)
             except ValueError:
                 continue
             if isinstance(dati, dict) and dati.get("tipo") == "esito":
@@ -728,7 +729,7 @@ async def ws_pc(ws: WebSocket):
     agente = None
     try:
         await ws.accept()
-        ciao = filo.leggi(await asyncio.wait_for(ws.receive_text(), 30))
+        ciao = await asyncio.wait_for(filo.prossimo(ws), 30)
         if not isinstance(ciao, dict):
             ciao = {}
         if ciao.get("ruolo") == "accesso":  # il servizio dell'accesso da lontano (app/pc_accesso.py)
@@ -777,8 +778,9 @@ async def ws_pc(ws: WebSocket):
         if ciao.get("vuole_accesso") is True:  # «Accesso da lontano» acceso su quel PC: il codice per il suo servizio
             await _manda_codice_accesso(agente)
         while True:
+            dati = None   # il messaggio di prima non resta in memoria mentre si aspetta il prossimo
             try:
-                dati = filo.leggi(await ws.receive_text())
+                dati = await filo.prossimo(ws)
             except ValueError:
                 continue
             if not isinstance(dati, dict):
