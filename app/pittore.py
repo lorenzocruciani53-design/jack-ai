@@ -482,16 +482,18 @@ def piano(im, tela, livello: str = "alto", velocita: float = 1.0, cella: int = 1
     quanti, costo, minuti, _ = LIVELLI[livello]
     if cella > 1:
         im, tela = (x.resize((max(1, x.width // cella), max(1, x.height // cella)), Image.BOX) for x in (im, tela))
-    colori = tavolozza(im, quanti)
+    # Su un PC lento cambiare colore costa caro: al massimo quattro decimi del tempo, il resto sono i tratti.
+    colori = tavolozza(im, min(quanti, max(24, int(minuti * 60 * 0.4 / (CAMBIO * velocita)))))
     fatto: dict = {}
     for _ in range(4):
         fatto = _da_scelta(scegli(im, tela, colori, costo), colori, tela)
-        if durata(fatto, 0, velocita) <= minuti * 60 * 1.05:
+        dura = durata(fatto, 0, velocita)
+        if dura <= minuti * 60 * 1.05:
             break
-        costo *= 2.2
+        costo *= max(1.3, (dura / (minuti * 60 * 0.88)) ** 1.1)   # quel tanto che basta: di piu' butterebbe via particolari
     promessi, minimo = PROMESSI.get(livello, (0, costo))
     usato = durata(fatto, 0, velocita) / max(1, promessi * 60)
-    if costo > minimo and usato < 0.6:  # un giro in piu' e basta: su una foto con la grana ognuno sono cinque secondi
+    if costo > minimo and usato < 0.75:  # un giro in piu' e basta: su una foto con la grana ognuno sono cinque secondi
         fine = _da_scelta(scegli(im, tela, colori, max(minimo, costo * (usato / 0.85) ** 1.1)), colori, tela)
         if durata(fine, 0, velocita) < promessi * 60 * 1.1:
             fatto = fine

@@ -76,6 +76,17 @@ ver(pittore.durata(piani["basso"]) < pittore.durata(piani["alto"]), "e piu' temp
 fretta = pittore.piano(im, bianca, "alto", velocita=60)
 ver(pittore.durata(fretta) < pittore.durata(piani["alto"]) and pittore.diversi(pittore.rendi(fretta), fretta["voluto"])[1] == 0,
     "su un PC lentissimo: meno tratti, per finire comunque", (pittore.durata(fretta), pittore.durata(piani["alto"])))
+# Foto con la grana: se i minuti non bastano si toglie solo quel che serve (prima si dimezzava, e «identica» finiva in 7 minuti).
+caso, larga = random.Random(7), im.resize((480, 300), Image.LANCZOS)
+grana = ImageChops.add(larga, Image.merge("RGB", [Image.frombytes("L", larga.size, bytes(caso.randrange(118, 139) for _ in range(480 * 300)))] * 3), 1, -128)
+sotto, cambio, pittore.CAMBIO = pittore.rendi(pittore.abbozzo(grana, 8), Image.new("RGB", (480, 300), "white"), spessore=8), pittore.CAMBIO, 0.02
+tinte = pittore.tavolozza(grana, 250)   # (CAMBIO quasi zero: come su un foglio grande, dove contano i tratti)
+intero = pittore.durata(pittore._da_scelta(pittore.scegli(grana, sotto, tinte, pittore.LIVELLI["alto"][1]), tinte, sotto)) / 60
+minuti = {k: pittore.durata(pittore.piano(grana, sotto, "alto", 13 * k / intero), 0, 13 * k / intero) / 60 for k in (1.2, 1.5)}
+pittore.CAMBIO = cambio
+ver(all(9.8 <= m <= 13.7 for m in minuti.values()), "foto con la grana: usa i minuti promessi, senza sforare", minuti)
+lento = pittore.piano(im, bianca, "alto", velocita=4.0)
+ver(len(lento["strati"]) * pittore.CAMBIO * 4 < 13 * 60 * 0.45, "su un PC lento cambiare colore non si mangia tutto il tempo", len(lento["strati"]))
 bianco = Image.new("RGB", (80, 60), "white")
 ver(pittore.piano(bianco, bianco, "alto")["strati"] == [], "un foglio bianco: niente da dipingere")
 grigio = Image.new("RGB", (80, 60), (120, 120, 120))
