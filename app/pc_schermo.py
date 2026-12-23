@@ -29,7 +29,7 @@ import sys
 import time
 
 from . import cornice, foto, insieme, mano, menu, posto, ricordo, riscontro, sistema, tastiera, turno_schermo
-from .strato import mac
+from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
 LARGO_DIRETTA = 1280     # massimo per la diretta sul telefono
@@ -91,9 +91,11 @@ def pixel_veri() -> None:
 
 
 def _ordina(monitor: list[dict]) -> list[tuple[int, int, int, int]]:
-    """(left, top, width, height) di ogni schermo: il principale (quello che parte da 0,0) per primo, gli altri da sinistra."""
-    tutti = [(int(m["left"]), int(m["top"]), int(m["width"]), int(m["height"])) for m in monitor]
-    return sorted(dict.fromkeys(tutti), key=lambda s: (s[:2] != (0, 0), s[0], s[1]))
+    """(left, top, width, height) di ogni schermo: il principale (quello che parte da 0,0; su Linux il primo che il sistema dice) per primo, gli altri da
+    sinistra."""
+    tutti = list(dict.fromkeys((int(m["left"]), int(m["top"]), int(m["width"]), int(m["height"])) for m in monitor))
+    capo = tutti[0] if SU_LINUX and not mac.SU_MAC and tutti else next((s for s in tutti if s[:2] == (0, 0)), None)
+    return sorted(tutti, key=lambda s: (s != capo, s[0], s[1]))
 
 
 def _quali_schermi() -> list[tuple[int, int, int, int]]:

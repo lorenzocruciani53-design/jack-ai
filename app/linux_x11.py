@@ -81,10 +81,11 @@ def _messaggio(d, w, tipo: str, *dati: int) -> None:
 # ------------------------------------------------------------------ schermi e finestre
 
 def schermi() -> list[tuple[int, int, int, int]]:
+    """Gli schermi, prima quello principale."""
     with _schermo() as d:
         radice = _radice(d)
         try:
-            zone = [(m.x, m.y, m.width_in_pixels, m.height_in_pixels) for m in radice.xrandr_get_monitors().monitors]
+            zone = [(m.x, m.y, m.width_in_pixels, m.height_in_pixels) for m in sorted(radice.xrandr_get_monitors().monitors, key=lambda m: not m.primary)]
         except Exception:  # noqa: BLE001 - uno schermo solo, o un X di una volta
             zone = []
         if not zone:

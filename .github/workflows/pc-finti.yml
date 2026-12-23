@@ -104,7 +104,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [uno, destra, sinistra, sopra]
+        include:
+          - {parte: uno, grande: 1920x1080}
+          - {parte: destra, grande: 3840x1080}
+          - {parte: sinistra, grande: 3840x1080}
+          - {parte: sopra, grande: 1920x2160}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -113,7 +117,7 @@ jobs:
       - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 python-xlib==0.33 jeepney==0.9.0 websockets==15.0.1 cryptography
       - run: |
           export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
-          sudo rm -f /var/lib/man-db/auto-update; sudo -E apt-get update -qq
+          sudo rm -f /var/lib/man-db/auto-update; sudo -E apt-get update -qq || (sleep 8; sudo -E apt-get update -qq) || true
           timeout 400 sudo -E apt-get install -y -q --no-install-recommends xvfb xfwm4 x11-xserver-utils x11-xkb-utils at-spi2-core gir1.2-gtk-3.0 python3-gi python3-gi-cairo python3-tk python3-pyqt5 qt5-gtk-platformtheme tesseract-ocr tesseract-ocr-ita fonts-dejavu mousepad gnome-calculator thunar dbus-x11 xdg-utils < /dev/null | tail -3
       - name: Jack al lavoro
         timeout-minutes: 20
@@ -122,10 +126,10 @@ jobs:
           PARTE: ${{ matrix.parte }}
         run: |
           mkdir -p uscita; set -o pipefail
-          Xvfb :99 -screen 0 3840x2160x24 -nolisten tcp > /dev/null 2>&1 &
+          Xvfb :99 -screen 0 ${{ matrix.grande }}x24 -nolisten tcp > /dev/null 2>&1 &
           sleep 1
           export DISPLAY=:99 LANG=it_IT.UTF-8 LANGUAGE=it XDG_CURRENT_DESKTOP=XFCE XDG_SESSION_TYPE=x11
-          xrandr --fb 1920x1080; setxkbmap it
+          setxkbmap it
           dbus-run-session -- bash -c 'xfwm4 --compositor=off > /dev/null 2>&1 & sleep 2; python -X utf8 -u scripts/pc_finti/prova.py' 2>&1 | tee -a uscita/esito.txt
       - uses: actions/upload-artifact@v4
         if: always()

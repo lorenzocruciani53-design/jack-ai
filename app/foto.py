@@ -96,11 +96,13 @@ def nera(img) -> bool:
 
 def schermi() -> list[dict]:
     """Gli schermi attaccati: «left», «top», «width», «height» di ognuno."""
+    from .strato import SU_LINUX, mac
     try:
+        if SU_LINUX and not mac.SU_MAC:  # uno schermo diviso in due, o due pannelli che ne fanno uno, li dice solo il sistema
+            return [{"left": a, "top": b, "width": c, "height": d} for a, b, c, d in mac.schermi()]
         with _apri_mss() as sct:
             return [dict(m) for m in sct.monitors[1:]]
     except Exception:  # noqa: BLE001 - lo si chiede al sistema
-        from .strato import mac
         if mac.altrove():
             return [{"left": a, "top": b, "width": c, "height": d} for a, b, c, d in mac.schermi()]
         import ctypes

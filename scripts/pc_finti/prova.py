@@ -151,6 +151,9 @@ class Finestra:
 
 
 def schermi():
+    if SU_LINUX:
+        from app import linux_x11
+        return linux_x11.schermi()
     import mss
     with getattr(mss, "MSS", mss.mss)() as s:
         return [(m["left"], m["top"], m["width"], m["height"]) for m in s.monitors[1:]]
@@ -478,12 +481,16 @@ class Secondo:
     p = None
 
     def metti(self, x, y, w, h, grande=100):
-        if SU_LINUX:  # uno schermo grande, che X11 racconta come due monitor
+        if SU_LINUX:  # uno schermo solo, grande il doppio (pc-finti.yml), che X11 racconta come due monitor; li' i posti non sono mai negativi
             self.stacca()
-            intero, primo = (3840, 1080) if y == 0 else (1920, 2160), (1920 if x < 0 else 0, 1080 if y < 0 else 0)
-            subprocess.run(["xrandr", "--fb", f"{intero[0]}x{intero[1]}"], check=False)
-            for nome, (a, b), uscita in (("UNO", primo, "screen"), ("DUE", (primo[0] + x, primo[1] + y), "none")):
-                subprocess.run(["xrandr", "--setmonitor", nome, f"1920/500x1080/300+{a}+{b}", uscita], check=False)
+            subprocess.run(["xrandr", "--delmonitor", "UNO"], check=False, capture_output=True)
+            primo = (1920 if x < 0 else 0, 1080 if y < 0 else 0)
+            for nome, (a, b), uscita in (("*UNO", primo, "screen"), ("DUE", (primo[0] + x, primo[1] + y), "none")):
+                r = subprocess.run(["xrandr", "--setmonitor", nome, f"1920/500x1080/300+{a}+{b}", uscita], check=False, capture_output=True, text=True)
+                print("     xrandr", nome, r.stderr.strip()[:200])
+            print("schermi:", schermi(), flush=True)
+            self.principale = (*primo, 1920, 1080)
+            return next((q for q in schermi() if q != self.principale), None)
         elif SU_MAC:
             self.stacca()
             self.p = subprocess.Popen([str(QUI / "schermo_mac"), str(w), str(h), str(x), str(y), "1" if grande == 200 else "0"],
@@ -498,8 +505,7 @@ class Secondo:
 
     def stacca(self):
         if SU_LINUX:
-            for nome in ("UNO", "DUE"):
-                subprocess.run(["xrandr", "--delmonitor", nome], check=False, capture_output=True)
+            subprocess.run(["xrandr", "--delmonitor", "DUE"], check=False, capture_output=True)
         elif SU_MAC:
             if self.p:
                 self.p.stdin.close(); self.p.wait(10); self.p = None
@@ -582,7 +588,12 @@ def main():
         strade()
     if QUALE == "strade":
         return
-    a = Finestra("Prova Alfa", 60, 60, VIOLA)
+    s2 = Secondo()
+    if SU_LINUX and QUALE not in ("", "uno"):  # li' lo schermo e' gia' grande: i due monitor ci sono dall'inizio
+        s2.metti(*{"destra": (1920, 0), "sinistra": (-1920, 0), "sopra": (0, -1080)}[QUALE], 1920, 1080)
+        a = Finestra("Prova Alfa", s2.principale[0] + 60, s2.principale[1] + 60, VIOLA)
+    else:
+        a = Finestra("Prova Alfa", 60, 60, VIOLA)
     solo_uno = len(schermi()) == 1
 
     if QUALE in ("", "uno") and (SU_MAC or SU_LINUX or solo_uno):
@@ -601,7 +612,6 @@ def main():
         parte("Aspettare senza fermare gli altri")
         attese(a)
 
-    s2 = Secondo()
     primo = next(s for s in schermi() if s[:2] == (0, 0))
     posti = [("a destra", primo[2], 0, 1920, 1080, 100), ("a sinistra", -1920, 0, 1920, 1080, 100),
              ("sopra", 0, -1080, 1920, 1080, 100),
@@ -609,7 +619,7 @@ def main():
     for nome, x, y, w, h, grande in posti:
         if QUALE and QUALE != nome.split()[-1].split(",")[0]:
             continue
-        if SU_LINUX and grande != 100:
+        if SU_LINUX and (grande != 100 or not QUALE):
             continue
         parte(f"Secondo monitor {nome} ({x}, {y}, {w}x{h}, {grande}%)")
         z = s2.metti(x, y, w, h, grande)
@@ -630,7 +640,7 @@ def main():
             ver(p and c["ok"] and len(e) == 1 and centro_giusto(e[0]), "foto dello schermo 1 con davanti una finestra del 2: il clic va sull'1", (breve(c), e))
             r = J("guarda", schermo=3)
             ver(not r["ok"] and "2 schermi" in r["errore"], "schermo 3: dice che ce ne sono due", breve(r))
-            c2 = Finestra("Prova Cavallo", -590, 420, "#E07000")
+            c2 = Finestra("Prova Cavallo", (s2.principale[0] if SU_LINUX else 0) - 590, 420, "#E07000")
             giro(c2, "a cavallo dei due schermi")
             c2.chiudi()
             if not SU_MAC and not SU_LINUX:
@@ -656,9 +666,10 @@ def main():
             time.sleep(1)
             ver(p and not c["ok"] and len(a.eventi("giu")) + len(b.eventi("giu")) == n,
                 "monitor staccato dopo la foto: non clicca a caso", breve(c))
-            J("nuova"); r = J("finestre", porta_davanti="Prova Beta")
-            r = J("guarda")
-            ver(r["ok"] and b.dove(r["img"]), "e poi ritrova la finestra sullo schermo rimasto", breve(r))
+            if not SU_LINUX:  # li' il monitor e' finto a meta': nessuno sposta la finestra su quello rimasto
+                J("nuova"); r = J("finestre", porta_davanti="Prova Beta")
+                r = J("guarda")
+                ver(r["ok"] and b.dove(r["img"]), "e poi ritrova la finestra sullo schermo rimasto", breve(r))
         b.chiudi()
     a.chiudi()
 
