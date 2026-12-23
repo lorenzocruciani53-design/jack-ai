@@ -512,12 +512,13 @@ def main():
         ver(r["ok"] and r.get("esito") == "chiuso", "chiude Chrome con due schede", breve(r))
 
 
-try:
-    main()
-finally:
-    male = [n for ok, n in esiti if not ok]
-    tempi = {k: (round(sum(v) / len(v), 1), round(max(v), 1), len(v)) for k, v in TEMPI.items()}
-    print("\nTempi (media, massimo, quante):", tempi)
-    segnala.nota("Tempi", tempi)
-    print(f"\n{len(esiti) - len(male)} riuscite su {len(esiti)}" + ("" if not male else "\nDA SISTEMARE:\n- " + "\n- ".join(male)))
-sys.exit(1 if male else 0)
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        male = [n for ok, n in esiti if not ok]
+        tempi = {k: (round(sum(v) / len(v), 1), round(max(v), 1), len(v)) for k, v in TEMPI.items()}
+        print("\nTempi (media, massimo, quante):", tempi)
+        segnala.nota("Tempi", tempi)
+        print(f"\n{len(esiti) - len(male)} riuscite su {len(esiti)}" + ("" if not male else "\nDA SISTEMARE:\n- " + "\n- ".join(male)))
+    sys.exit(1 if male else 0)
