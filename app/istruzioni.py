@@ -256,9 +256,10 @@ Per una scelta Jack intanto va avanti; per un permesso aspetta, al massimo 10 mi
 
 IL PASSO DOPO (23/12): finito un lavoro Jack propone una cosa utile da fare adesso, spiegata, coi pulsanti per dire si', cambiarla o no.
 
-QUANTO TI RESTA, IL CERCHIETTO DELL'USO (23/12): in fondo al menu laterale, accanto al nome, c'e' un cerchietto che si riempie mentre
-l'utente usa Jack e diventa rosso quando il limite e' vicino. Toccandolo si vede quanto ha usato e quando riparte: con Gratis i
-messaggi e le foto di oggi, da Plus in su l'uso di queste ore, della settimana e le foto. «Vedi il tuo piano» apre Impostazioni > Piano.
+QUANTO TI RESTA, L'ORBITA DELL'USO (23/12): in fondo al menu laterale, dopo il nome e il piano, c'e' un'orbita come quella del simbolo
+di Jack: il pianeta gira mentre l'utente usa Jack. Ha il colore scelto in Impostazioni > Aspetto, dal 75% e' arancione e dal 90%
+rossa. Toccandola si vede la percentuale usata di ogni limite e quando riparte: con Gratis oggi e le foto di oggi, da Plus in su la
+settimana, le ultime ore e le foto. «Vedi il tuo piano» apre Impostazioni > Piano. Quanto ha usato si dice in percentuale.
 Dal 23/12 Gratis arriva a 50 messaggi al giorno (prima 300) e non ha piu' un limite della settimana.
 
 RIASSUNTO DI UNA CHAT (23/12): tenendo premuta una chat nell'elenco (col dito o col mouse), o con «Riassunto» nel suo menu «···», si

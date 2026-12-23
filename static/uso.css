@@ -1,30 +1,71 @@
-/* Il cerchietto dell'uso accanto al nome e il suo riquadro (uso.js). Le barre sono quelle di Impostazioni › Piano
-   (stile-piani-code.css); il foglio dal basso e il velo sono quelli dei menu (stile-impostazioni.css). */
+/* L'orbita dell'uso accanto al nome, il suo riquadro e le righe di Impostazioni › Piano (uso.js). Il foglio dal basso e il velo
+   sono quelli dei menu (stile-impostazioni.css). */
 .sidebar-piede { display: flex; align-items: center; gap: 2px; }
 .sidebar-piede .btn-utente { flex: 1; min-width: 0; }
 .btn-uso { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: none; border-radius: 10px; background: none; cursor: pointer; }
 .btn-uso:hover, .btn-uso[aria-expanded="true"] { background: var(--bg-sopra); }
-.uso-cerchio { width: 18px; height: 18px; transform: rotate(-90deg); }
-.uso-cerchio circle { fill: none; stroke: color-mix(in srgb, var(--testo) 19%, transparent); stroke-width: 2.6; } /* si vede anche sul fondo premuto */
-/* A zero resta un puntino in cima: si capisce da dove parte. */
-.uso-cerchio .uso-arco { stroke: var(--accento); stroke-linecap: round; stroke-dasharray: var(--uso, 0) 100; transition: stroke-dasharray 0.5s ease; }
-.btn-uso.quasi .uso-arco { stroke: var(--pericolo); }
+.uso-segno { width: 24px; height: 24px; overflow: visible; }
 
-.uso-scheda { width: 288px; max-width: calc(100vw - 16px); padding: 15px 16px 16px; outline: none; }
-.uso-testa { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+/* Ogni limite: --uso da 0 a 100, e il colore. Quello scelto da te (aspetto.js), poi arancione dal 75%, rosso dal 90%. L'arancione
+   e' piu' giallo di quello dei Colori: accanto al rosso si distingue anche da chi confonde rosso e verde. */
+.uso-limite { --uso-tinta: var(--orbita, var(--accento)); }
+.uso-limite[data-uso="arancio"] { --uso-tinta: #e57c00; }
+html[data-tema="scuro"] .uso-limite[data-uso="arancio"] { --uso-tinta: #fbab3c; }
+.uso-limite[data-uso="rosso"] { --uso-tinta: var(--pericolo); }
+
+.uso-orbita path, .uso-segno path { fill: none; stroke-linecap: round; transition: stroke-dasharray 0.9s cubic-bezier(0.3, 0.7, 0.2, 1), stroke-dashoffset 0.9s cubic-bezier(0.3, 0.7, 0.2, 1), stroke 0.3s; }
+.uso-via { stroke: color-mix(in srgb, var(--testo) 20%, transparent); }
+.uso-dietro, .uso-davanti { stop-color: var(--testo); stop-opacity: 0.11; }
+.uso-davanti { stop-opacity: 0.27; } /* il lato vicino e' piu' marcato: l'orbita ha una profondita' */
+.uso-fatta { stroke: var(--uso-tinta); stroke-dasharray: calc(var(--uso, 0) * 1px) 200px; }
+.uso-pianeta, .uso-aria { stroke-dasharray: 0.01px 100px; stroke-dashoffset: calc(min(var(--uso, 0), 99.9) * -1px); }
+.uso-pianeta { stroke: var(--uso-tinta); }
+.uso-aria { stroke: #000; }
+.uso-nucleo { fill: var(--testo); transition: fill 0.3s; }
+.btn-uso:is([data-uso="arancio"], [data-uso="rosso"]) .uso-nucleo { fill: var(--uso-tinta); } /* si accende tutta: si vede anche se il tuo colore e' gia' rosso */
+
+.uso-scheda { width: 300px; max-width: calc(100vw - 16px); padding: 15px 16px 16px; outline: none; }
+.uso-testa { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .uso-testa h3 { margin: 0; font-size: 0.98em; font-weight: 600; }
 .uso-piano { color: var(--muto); font-size: 0.84em; text-align: end; }
-.piani-uso.uso-corpo { gap: 14px; padding: 0; }
-.uso-corpo .piani-uso-riga { font-size: 0.9em; }
+.uso-corpo { margin-top: 13px; }
 .uso-corpo strong { font-size: 0.94em; font-weight: 600; }
 .uso-corpo p { margin: 0; color: var(--muto); font-size: 0.88em; line-height: 1.45; }
-.uso-corpo strong + p { margin-top: -10px; }
-.uso-vai { width: 100%; min-height: 36px; margin-top: 15px; padding: 7px 12px; border: 1px solid var(--bordo); border-radius: 11px; background: none; color: var(--testo); font: inherit; font-size: 0.88em; font-weight: 550; cursor: pointer; }
+.uso-corpo strong + p { margin-top: 4px; }
+.uso-sistema { display: block; width: 100%; max-width: 300px; margin: -7px auto 8px; overflow: visible; }
+.uso-righe { display: grid; gap: 13px; }
+
+.uso-voce { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: baseline; gap: 1px 10px; }
+.uso-voce > i { justify-self: center; width: 12px; height: 12px; border-radius: 50%; background: var(--uso-tinta); transform: translateY(1px); }
+.uso-righe .uso-voce:nth-child(2) > i { width: 10px; height: 10px; transform: none; } /* grandi come il loro pianeta: dicono qual e' la sua orbita */
+.uso-righe .uso-voce:nth-child(3) > i { width: 8px; height: 8px; transform: translateY(-1px); }
+.uso-voce > span { font-size: 0.92em; font-weight: 500; }
+.uso-voce > b { font-size: 0.98em; font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
+.uso-voce > small { color: var(--muto); font-size: 0.8em; line-height: 1.4; }
+.uso-voce > .uso-quando { grid-column: 2; }
+.uso-voce > .uso-tra { text-align: end; }
+.uso-voce > .uso-nota { grid-column: 2 / -1; }
+.uso-vai { width: 100%; min-height: 36px; margin-top: 16px; padding: 7px 12px; border: 1px solid var(--bordo); border-radius: 11px; background: none; color: var(--testo); font: inherit; font-size: 0.88em; font-weight: 550; cursor: pointer; }
 .uso-vai:hover { background: var(--bg-tenue); }
 
+/* Impostazioni › Piano: le stesse righe, con la loro orbita accanto. */
+.piani-uso .uso-voce { grid-template-columns: 46px minmax(0, 1fr) auto; gap: 1px 14px; }
+.piani-uso .uso-piccola { grid-row: 1 / span 2; align-self: center; width: 46px; overflow: visible; }
+.piani-uso .uso-voce > i { display: none; }
+.piani-uso .uso-voce > span { grid-column: 2; }
+
+/* Col mouse su una riga resta accesa solo la sua orbita. */
+@media (hover: hover) {
+  .uso-sistema .uso-orbita { transition: opacity 0.2s; }
+  .uso-corpo:has(.uso-voce:nth-child(1):hover) .uso-orbita:not(:nth-child(1)),
+  .uso-corpo:has(.uso-voce:nth-child(2):hover) .uso-orbita:not(:nth-child(2)),
+  .uso-corpo:has(.uso-voce:nth-child(3):hover) .uso-orbita:not(:nth-child(3)) { opacity: 0.25; }
+}
 @media (pointer: coarse) { .btn-uso { width: 44px; height: 44px; } }
 @media (max-width: 760px) {
   .menu-popup.uso-scheda.foglio { max-width: none; padding: 28px 20px calc(20px + env(safe-area-inset-bottom)); }
-  .uso-scheda.foglio .uso-vai { min-height: 46px; font-size: 0.96em; }
+  .uso-scheda.foglio .uso-righe { gap: 17px; }
+  .uso-scheda.foglio .uso-vai { min-height: 46px; margin-top: 20px; font-size: 0.96em; }
 }
-@media (prefers-reduced-motion: reduce) { .uso-cerchio .uso-arco { transition: none; } }
+html[data-animazioni="off"] :is(.uso-orbita path, .uso-segno path, .uso-nucleo) { transition: none; }
+@media (prefers-reduced-motion: reduce) { .uso-orbita path, .uso-segno path, .uso-nucleo { transition: none; } }

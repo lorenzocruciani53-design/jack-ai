@@ -224,7 +224,7 @@ def api_whoami(request: Request):
 
 @router.get("/api/uso")
 def api_uso(request: Request):
-    """Per il cerchietto accanto al nome (static/uso.js): i conti dell'uso di /api/whoami, senza tutto il resto. La pagina
+    """Per l'orbita accanto al nome (static/uso.js): i conti dell'uso di /api/whoami, senza tutto il resto. La pagina
     li rilegge dopo ogni risposta e quando si apre il riquadro."""
     user = _require_user(request)
     if not user:

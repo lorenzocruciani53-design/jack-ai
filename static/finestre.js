@@ -216,7 +216,7 @@
         window.JackVoce.apri({ daTasto: true });
       } catch { avviso("Non c'è rete: riprova tra poco."); }
     }, { once: true });
-    addEventListener("jack-risposta", () => window.parent.JackUso?.presto()); // il cerchietto dell'uso sta nel suo menu
+    addEventListener("jack-risposta", () => window.parent.JackUso?.presto()); // l'orbita dell'uso sta nel suo menu
     // «Ehi Jack» ascolta solo nella pagina principale: quando qui si usa il microfono si fa da parte.
     addEventListener("jack-microfono", (e) => madre.microfono(!!e.detail));
     // I link alle pagine di Jack si aprono nella pagina principale, non dentro il riquadro.

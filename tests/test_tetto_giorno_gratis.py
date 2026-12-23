@@ -32,8 +32,8 @@ def manda(nome, n):
 chk("anna e' su Gratis, col tetto al giorno", piani.piano_di("anna") == "gratis" and crediti.CREDITI["gratis"]["giorno"] == 12)
 fatti, errore = manda("anna", 20)
 chk("al massimo 12 messaggi oggi, anche con la batteria piena", fatti == 12, fatti)
-chk("il messaggio dice che ripartono a mezzanotte e propone Plus",
-    errore and "12 messaggi di oggi" in errore and "mezzanotte" in errore and "Plus" in errore, errore)
+chk("il messaggio dice che l'uso riparte a mezzanotte e propone Plus",
+    errore and "Hai finito l'uso di oggi" in errore and "mezzanotte" in errore and "Plus" in errore, errore)
 s = crediti.stato("anna")
 chk("stato: 0 rimasti oggi, la settimana conta i 12", s.get("giorno_rimasti") == 0 and s["settimana_rimasti"] == crediti.CREDITI["gratis"]["settimana"] - 12, s)
 crediti.restituisci_messaggio("anna")

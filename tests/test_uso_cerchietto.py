@@ -1,5 +1,5 @@
-"""Il cerchietto dell'uso accanto al nome (static/uso.js) e i suoi conti (/api/uso): gli stessi di Impostazioni › Piano, solo i
-limiti che contano davvero, niente altro dell'account. Sta nella pagina principale: i riquadri affiancati la avvisano. Gli
+"""L'orbita dell'uso accanto al nome (static/uso.js) e i suoi conti (/api/uso): gli stessi di Impostazioni › Piano, solo i
+limiti che contano davvero, sempre in percentuale, niente altro dell'account. Sta nella pagina principale: i riquadri affiancati la avvisano. Gli
 avvisi del limite di Gratis si traducono. (Come si comporta a schermo: test_fix_chat_pagina_vera.py.)"""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
@@ -46,6 +46,7 @@ chk("Gratis: 12 messaggi su 50, conta solo il giorno", uso["piano"] == "gratis" 
     and c["conta_ore"] is False and c["conta_settimana"] is False, c)
 chk("gli stessi conti di Impostazioni › Piano", all(uso[k] == tutto[k] for k in ("piano", "crediti", "media")), {k: (uso[k], tutto.get(k)) for k in ("piano", "crediti", "media") if uso[k] != tutto.get(k)})
 chk("e nient'altro dell'account", set(uso) == {"piano", "amministratore", "crediti", "media"} and len(r.content) < 4000 and "@" not in r.text, (sorted(uso), len(r.content)))
+chk("e quando riparte: la prossima mezzanotte italiana", c["giorno_riparte"].startswith("2030-03-14T00:00:00+01:00"), c["giorno_riparte"])
 p = entra("piero").get("/api/uso").json()
 chk("da Plus in su: poche ore e settimana", p["piano"] == "plus" and p["crediti"]["conta_ore"] and p["crediti"]["conta_settimana"] and "giorno_rimasti" not in p["crediti"], p["crediti"])
 quando = lambda s: (s["batteria_piena_ts"], s["settimana_finisce_ts"], s["settimana_basta"])
@@ -67,7 +68,7 @@ chk("un amministratore non ha limiti", a["amministratore"] and a["crediti"]["sen
 script = lambda t: re.findall(r'<script src="/static/([\w-]+)\.js', t)
 pagina, riquadro = gina.get("/chat").text, gina.get("/chat?finestra=1").text
 piede = pagina[pagina.index('class="sidebar-piede"'):pagina.index('class="azioni-nascoste"')]
-chk("il cerchietto sta in fondo al menu, dopo il nome", 0 < piede.index('id="btn-utente"') < piede.index('id="btn-uso"'))
+chk("in fondo al menu: il nome, il piano, l'orbita", 0 < piede.index('id="btn-utente"') < piede.index('id="piano-utente"') < piede.index('id="btn-uso"'))
 chk("il suo script c'e' una volta, e non nei riquadri", script(pagina).count("uso") == 1 and "uso" not in script(riquadro))
 chk("si carica prima di Impostazioni, che ne usa le frasi con l'ora e il giorno", script(pagina).index("uso") < script(pagina).index("impostazioni"))
 chk("un riquadro avvisa la pagina quando Jack ha risposto", 'addEventListener("jack-risposta", () => window.parent.JackUso?.presto())' in (RADICE / "static/finestre.js").read_text(encoding="utf-8"))
@@ -82,14 +83,15 @@ manca = {}
 for f in sorted(CARTELLA.glob("*.js")):
     t = f.read_text(encoding="utf-8")
     d = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]
-    if male := [x[:40] for x in frasi if x not in d or "{0}" not in d[x]]:
+    if male := [x[:40] for x in frasi if x not in d or d[x].count("{0}") != x.count("{}")]:
         manca[f.stem] = male
 chk("e ci sono in tutte le lingue, col loro numero", not manca, manca)
 # Ogni frase del riquadro, una per una: quelle con un'ora o un giorno restavano in italiano a meta' («alle 11:37»).
 del_riquadro = {f for f in elenco if f in {estrai_frasi._pulita(x) for _, s in estrai_frasi.stringhe_js((RADICE / "static/uso.js").read_text(encoding="utf-8")) for x in estrai_frasi._pezzi(s)}}
-chk("le frasi del riquadro sono tra quelle da tradurre", {"Il tuo uso", "Riparte lunedì.", "A questo ritmo finisce {}.", "Si ricarica da solo, un po' alla volta: torna a 0% alle {}."} <= del_riquadro and len(del_riquadro) >= 20, sorted(del_riquadro))
-chk("quello che il server scrive e' proprio una di quelle frasi", crediti.AVVISO_RISERVE == crediti.FRASI_GRATIS["riserve"].format(20)
-    and crediti._messaggio_finiti({"settimana_usati": 0, "giorno_usati": 50, "batteria_usata": 0}, "gratis") == crediti.FRASI_GRATIS["finiti"].format(50))
+chk("le frasi del riquadro sono tra quelle da tradurre", {"Il tuo uso", "Questa settimana", "Riparte lunedì", "Riparte a mezzanotte", "A questo ritmo finisce {}.", "Torna a zero alle {}"} <= del_riquadro and len(del_riquadro) >= 20, sorted(del_riquadro))
+chk("quello che il server scrive e' proprio una di quelle frasi", crediti.AVVISO_RISERVE == crediti.FRASI_GRATIS["riserve"].format(40)
+    and crediti._messaggio_finiti({"settimana_usati": 0, "giorno_usati": 50, "batteria_usata": 0}, "gratis") == crediti.FRASI_GRATIS["finiti"])
+chk("sempre in percentuale, mai quanti messaggi", not [x for x in frasi | del_riquadro if "messagg" in x.lower()], [x for x in frasi | del_riquadro if "messagg" in x.lower()])
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

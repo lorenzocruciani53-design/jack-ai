@@ -49,16 +49,16 @@ CREDITI = {
 }
 # Gratis: oltre questi messaggi del giorno si risponde prima con le riserve (vedi sopra e prenota_messaggio).
 SOGLIA_RISERVE_GRATIS = int(os.environ.get("SOGLIA_RISERVE_GRATIS", "20") or 20)
-# Cosa legge chi ha Gratis quando il limite si avvicina o finisce. Le traduce la pagina, come le sue scritte:
-# scripts/estrai_frasi.py le prende da qui, coi {} al posto dei numeri.
+# Cosa legge chi ha Gratis quando il limite si avvicina o finisce: in percentuale, come l'orbita accanto al nome (uso.js), mai
+# quanti messaggi. Le traduce la pagina, come le sue scritte: scripts/estrai_frasi.py le prende da qui, coi {} al posto dei numeri.
 FRASI_GRATIS = {
-    "riserve": "Oggi hai scritto più di {} messaggi: puoi continuare, ma da qui le risposte sono un po' più semplici. "
+    "riserve": "Oggi hai superato il {}% del tuo uso: puoi continuare, ma da qui le risposte sono un po' più semplici. "
                "Con Plus restano sempre al meglio, e c'è il ragionamento più profondo di Jack.",
-    "restano": "Messaggi rimasti oggi: {}. Ripartono a mezzanotte.",
-    "finiti": "Hai usato i {} messaggi di oggi: ripartono a mezzanotte. "
+    "restano": "Uso di oggi: {}%. Riparte a mezzanotte.",
+    "finiti": "Hai finito l'uso di oggi: riparte a mezzanotte. "
               "Con Plus hai molto più uso, e c'è il ragionamento più profondo di Jack.",
 }
-AVVISO_RISERVE = FRASI_GRATIS["riserve"].format(SOGLIA_RISERVE_GRATIS)
+AVVISO_RISERVE = FRASI_GRATIS["riserve"].format(round(100 * SOGLIA_RISERVE_GRATIS / TETTO_GIORNO_GRATIS))
 # Crediti extra a cifra libera, in euro interi IVA inclusa: piu' se ne prendono, piu' crediti per euro. I
 # pacchetti sono la stessa regola gia' pronta. Guadagno ~44% o piu' anche se finiscono tutti in Claude
 # (a 480 per euro: 0,48 $ di Claude per ogni euro, che senza IVA e commissioni vale ~0,87 $). MOTORI_AI.md.
@@ -161,6 +161,11 @@ def _lunedi_prossimo() -> datetime:
     return _inizio_settimana() + timedelta(days=7)
 
 
+def _mezzanotte() -> datetime:
+    """Quando ripartono i limiti del giorno: la prossima mezzanotte in Italia."""
+    return (_adesso() + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def _piano(username: str) -> str:
     """Il piano per i conti dei crediti: quello della persona, o «plus_potenziato» per chi ha Jack dal Team con un
     posto potenziato. Solo chi ha Plus dal Team paga una lettura in piu'."""
@@ -255,11 +260,11 @@ def _messaggio_finiti(s: dict, piano: str) -> str:
     settimana_finita = conta_settimana(regola) and regola["settimana"] - s["settimana_usati"] < 1
     giorno_finito = bool(regola.get("giorno")) and regola["giorno"] - int(s.get("giorno_usati") or 0) < 1
     if piano == "gratis" and giorno_finito and not settimana_finita:
-        return FRASI_GRATIS["finiti"].format(regola["giorno"])
+        return FRASI_GRATIS["finiti"]
     if settimana_finita:
         testo = "Hai raggiunto il limite di questa settimana: riparte lunedì."
     elif giorno_finito:
-        testo = f"Hai usato i {regola['giorno']} messaggi di oggi: ripartono a mezzanotte."
+        testo = "Hai finito l'uso di oggi: riparte a mezzanotte."
     else:
         mancano = s["batteria_usata"] - regola["batteria"] + 1
         secondi = mancano * ORE_BATTERIA * 3600 / regola["batteria"]
@@ -666,12 +671,12 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
                     and s.get("avviso_riserve") != s.get("giorno")):
                 s["avviso_riserve"] = s.get("giorno")
                 fuori.append({"tipo": "crediti", "testo": AVVISO_RISERVE})
-            # Tetto del giorno: quando ne resta un quinto si dice quanti sono, una volta al giorno. Cosi' la fine non
+            # Tetto del giorno: quando ne resta un quinto si dice a che punto si e', una volta al giorno. Cosi' la fine non
             # arriva all'improvviso (dal 23/12/2026 il Gratis ne ha 50, non piu' 300).
             restano = regola["giorno"] - int(s.get("giorno_usati") or 0) if regola.get("giorno") else 0
             if 0 < restano <= regola.get("giorno", 0) // 5 and s.get("avviso_giorno") != s.get("giorno"):
                 s["avviso_giorno"] = s.get("giorno")
-                fuori.append({"tipo": "crediti", "testo": FRASI_GRATIS["restano"].format(restano)})
+                fuori.append({"tipo": "crediti", "testo": FRASI_GRATIS["restano"].format(round(100 - 100 * restano / regola["giorno"]))})
             uso_b = s["batteria_usata"] / regola["batteria"]
             uso_s = int(s["settimana_usati"]) / regola["settimana"] if conta_settimana(regola) else 0
             extra = " Se ti serve, in Impostazioni › Piano c'è l'uso extra." if piano != "gratis" else ""
@@ -725,13 +730,14 @@ def stato(username: str) -> dict:
     return {
         "senza_limiti": False, **regole,
         # La regola di questa persona (col posto potenziato del Team non e' quella del suo piano) e quali limiti possono
-        # fermarla davvero: la pagina Piano e il cerchietto (uso.js) mostrano solo quelli.
+        # fermarla davvero: la pagina Piano e l'orbita accanto al nome (uso.js) mostrano solo quelli.
         "regola": regola, "conta_ore": conta_ore(regola), "conta_settimana": conta_settimana(regola),
         "batteria_rimasti": max(0, math.floor(regola["batteria"] - usata)),
         "batteria_piena": _quando(piena) if piena else "",
         "batteria_piena_ts": int(piena or 0),  # la pagina scrive da se' l'ora e il giorno, nella lingua dell'app (uso.js)
         "settimana_rimasti": max(0, regola["settimana"] - int(s["settimana_usati"])),
         "settimana_riparte": _lunedi_prossimo().isoformat(),
+        "giorno_riparte": _mezzanotte().isoformat(),  # messaggi di Gratis, foto e file allegati di tutti
         **({"giorno_rimasti": max(0, regola["giorno"] - int(s.get("giorno_usati") or 0))} if regola.get("giorno") else {}),
         "extra": s["extra"],
         "extra_utili": piano != "gratis",

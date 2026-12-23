@@ -213,13 +213,13 @@ _VIA_ID = {
     # la stessa cosa raccontata meglio in un'altra voce
     "otto-voci-nuove", "chat-in-finestre", "piani-e-prova", "pc-collegato-da-solo", "pc-pronto", "pulsanti-veri", "schermo-diretta",
     "schermo-diretta-2", "siti-aperti", "cornice-blu", "app-vera-android", "assistenza-che-risponde", "dettatura-casella", "voce-italiano", "invio-piu-comodo-touch",
+    "gratis-tetto-giorno",
 }
 # Queste ci sono solo quando la cosa e' accesa sul server (gli interruttori di app/rotte_scarica.py).
 _NOV_SE = {"mail-e-documenti": "posta", "pro-max-ragiona-di-piu": "profondo", "piani-anno-e-sconti": "vendita", "abbonamenti-e-ricarica": "vendita",
            "recesso-14-giorni": "vendita", "team-posto-potenziato": "vendita"}
 # Il testo per chi legge dal sito: quello dell'app dice «qui», e' troppo lungo per un elenco, o promette una cosa in piu'.
 _NOV_TESTI = {
-    "gratis-tetto-giorno": "Con Gratis hai fino a 50 messaggi al giorno, e si riparte a mezzanotte. Quanti te ne restano lo vedi in Impostazioni › Piano.",
     "piani-anno-e-sconti": "Con Plus, Pro o Max puoi pagare una volta l'anno e hai due mesi in regalo.",
     "jack-team": "Per chi lavora con soci o dipendenti: chat, clienti, preventivi che il cliente accetta da un link, fatture e scadenze, coi moduli del vostro mestiere. 14 giorni di prova, senza carta.",
     "dipinge-in-paint": "Sui PC Windows: manda una foto e scrivi «disegnala in Paint», oppure descrivi cosa vuoi vedere. Jack la dipinge col mouse, colore per colore, in una decina di minuti.",

@@ -57,8 +57,8 @@ fatti, errore, dopo = manda("anna", 1)
 chk("il 21° passa, ma con le riserve", fatti == 1 and dopo[0]["solo_riserve"], (fatti, errore, dopo))
 fatti, errore, dopo = manda("anna", 300)
 chk("si continua fino a 50 al giorno, sempre con le riserve", fatti == 29 and all(d["solo_riserve"] for d in dopo), fatti)
-chk("il 51° no: dice che ripartono a mezzanotte e propone Plus",
-    errore and "50 messaggi di oggi" in errore and "mezzanotte" in errore and "Plus" in errore, errore)
+chk("il 51° no: dice che l'uso riparte a mezzanotte e propone Plus",
+    errore and "Hai finito l'uso di oggi" in errore and "mezzanotte" in errore and "Plus" in errore, errore)
 ADESSO[0] = datetime(2030, 3, 14, 0, 1, tzinfo=piani._fuso()).timestamp()  # mezzanotte passata
 fatti, _, dopo = manda("anna", 1)
 chk("giorno nuovo: di nuovo il modello principale", fatti == 1 and not dopo[0]["solo_riserve"], dopo)
@@ -86,11 +86,11 @@ chk("…dice che si continua, piu' semplice, e propone Plus",
     all(p in crediti.AVVISO_RISERVE for p in ("puoi continuare", "più semplici", "Plus")), crediti.AVVISO_RISERVE)
 manda("bea", 1)
 chk("al 22° non si ripete", not [a for a in crediti.avvisi("bea") if a["testo"] == crediti.AVVISO_RISERVE])
-RIMASTI = "Messaggi rimasti oggi: {}. Ripartono a mezzanotte."
+RESTANO = "Uso di oggi: {}%. Riparte a mezzanotte."
 manda("bea", 17)
 chk("al 39° ancora niente sulla fine", not crediti.avvisi("bea"), crediti.stato("bea").get("giorno_rimasti"))
 manda("bea", 1)
-chk("quando ne restano 10 lo dice", [a["testo"] for a in crediti.avvisi("bea")] == [RIMASTI.format(10)], crediti.stato("bea").get("giorno_rimasti"))
+chk("all'80% lo dice", [a["testo"] for a in crediti.avvisi("bea")] == [RESTANO.format(80)], crediti.stato("bea").get("giorno_rimasti"))
 manda("bea", 1)
 chk("…una volta sola", not crediti.avvisi("bea"))
 manda("bea", 20)

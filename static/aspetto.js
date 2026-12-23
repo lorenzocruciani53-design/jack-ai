@@ -174,6 +174,10 @@ function applicaAspetto(a) {
     radice.style.setProperty("--bolla-utente-testo", testoLeggibileSu(colore));
   }
 
+  // L'orbita dell'uso (uso.css) ha il colore che hai scelto: quello dell'app o, se hai cambiato solo quello, dei tuoi messaggi.
+  const tuo = a.app === PREDEFINITI.app && COLORI_APP.find(([id]) => id === msg[0]) || app;
+  radice.style.setProperty("--orbita", scuro ? tuo[3] : tuo[2]);
+
   const dim = DIMENSIONI_TESTO.find(([id]) => id === a.testo) || DIMENSIONI_TESTO[1];
   radice.style.setProperty("--dim-testo", `${dim[2]}px`);
 

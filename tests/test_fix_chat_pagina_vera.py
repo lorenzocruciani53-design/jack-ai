@@ -614,30 +614,38 @@ SCENARI = r'''
         && ACCEPT_ALLEGATI.video === "video/" + stella && ACCEPT_ALLEGATI.audio === "audio/" + stella, "tipi di file del menu «+»: gli stessi di prima", JSON.stringify(ACCEPT_ALLEGATI));
     });
 
-    await scenario("il cerchietto dell'uso", async () => {
+    await scenario("l'orbita dell'uso", async () => {
       const b = document.getElementById("btn-uso");
       const pieno = () => Number(b.style.getPropertyValue("--uso"));
       const riquadro = () => document.querySelector("#menu-contestuale.uso-scheda");
+      const righe = () => [...riquadro().querySelectorAll(".uso-voce")].map((v) => [...v.querySelectorAll("span, b, small")].map((x) => x.textContent).join(" | "));
       const letture = () => S.servite.filter((x) => x === "GET /api/uso").length;
+      const alle = (ore, minuti, giorni = 0) => { const d = new Date(); d.setDate(d.getDate() + giorni); return d.setHours(ore, minuti, 0, 0); };
+      const iso = (ts) => new Date(ts).toISOString();
       const media = (piano, usate, al_giorno) => ({ senza_limiti: false, foto_usate: usate, foto: { [piano]: { al_giorno } } });
-      const gratis = (n) => ({ piano: "gratis", media: media("gratis", 3, 20), crediti: { senza_limiti: false, conta_ore: false, conta_settimana: false,
-        regola: { batteria: 300, settimana: 350, giorno: 50 }, batteria_rimasti: 300 - n, settimana_rimasti: 350 - n, giorno_rimasti: 50 - n } });
-      ver(b.offsetParent && !pieno() && b.getAttribute("aria-label") === "Il tuo uso", "cerchietto: c'e' subito, vuoto, accanto al nome", pieno());
+      const gratis = (n, su = 50, riparte = alle(0, 0, 1)) => ({ piano: "gratis", media: media("gratis", 3, 20), crediti: { senza_limiti: false, conta_ore: false, conta_settimana: false,
+        giorno_riparte: iso(riparte), regola: { batteria: 300, settimana: 350, giorno: su }, batteria_rimasti: 300 - n, settimana_rimasti: 350 - n, giorno_rimasti: su - n } });
+      const tinta = (el) => getComputedStyle(el).stroke;
+      const pianeta = () => tinta(b.querySelector(".uso-pianeta"));
+      const vero = (colore) => { const x = document.createElement("i"); x.style.color = colore; document.body.append(x); const c = getComputedStyle(x).color; x.remove(); return c; };
+      ver(b.offsetParent && !pieno() && b.getAttribute("aria-label") === "Il tuo uso", "orbita: c'e' subito, a zero, accanto al nome", pieno());
       S.uso = gratis(12);
       const lette = letture();
       for (let i = 0; i < 3; i++) dispatchEvent(new CustomEvent("jack-risposta", { detail: "ok" }));
-      ver(await finche(() => pieno() === 24, 4000) && b.title === "24% usato" && letture() === lette + 1, "dopo una risposta si aggiorna da solo; tre risposte di fila, una lettura", `${pieno()} ${letture() - lette}`);
+      ver(await finche(() => pieno() === 24, 4000) && b.title === "24% usato" && letture() === lette + 1, "dopo una risposta si muove da sola; tre risposte di fila, una lettura", `${pieno()} ${letture() - lette}`);
       b.click();
       await pausa(80);
       const t = riquadro()?.textContent || "";
-      ver(["Il tuo uso", "Piano Gratis", "Messaggi di oggi", "12 di 50", "Foto di oggi", "3 di 20"].every((x) => t.includes(x)) && !/settimana|queste ore/i.test(t),
-        "riquadro di Gratis: messaggi e foto di oggi, nessun altro limite", t);
-      ver(t.split("Ripartono a mezzanotte.").length === 2 && b.getAttribute("aria-expanded") === "true" && riquadro().contains(document.activeElement), "quando riparte si dice una volta sola", t);
+      const ore = Math.ceil((alle(0, 0, 1) - Date.now()) / 60000), tra = new Intl.RelativeTimeFormat("it-IT").format(ore < 60 ? ore : Math.round(ore / 60), ore < 60 ? "minute" : "hour");
+      ver(JSON.stringify(righe()) === JSON.stringify([`Oggi | 24% | Riparte a mezzanotte | ${tra}`, `Foto di oggi | 15% | Riparte a mezzanotte | ${tra}`]) && t.includes("Piano Gratis"),
+        "riquadro di Gratis: oggi e le foto, in percentuale, quando ripartono e tra quanto", righe().join(" // "));
+      ver(!/messagg|settimana|ultime ore|\d di \d/i.test(t) && riquadro().querySelectorAll(".uso-orbita").length === 2, "mai quanti messaggi; un'orbita per ogni limite", t);
+      ver(b.getAttribute("aria-expanded") === "true" && riquadro().contains(document.activeElement), "il riquadro prende la tastiera");
       const q = riquadro().getBoundingClientRect(), piede = b.parentElement.getBoundingClientRect();
-      ver(q.bottom <= piede.top && q.left >= 0 && q.top >= 0 && q.right <= innerWidth, "sta sopra il cerchietto, dentro lo schermo", `${q.top} ${q.bottom} ${piede.top}`);
+      ver(q.bottom <= piede.top && q.left >= 0 && q.top >= 0 && q.right <= innerWidth, "sta sopra l'orbita, dentro lo schermo", `${q.top} ${q.bottom} ${piede.top}`);
       S.uso = gratis(46);
       JackUso.presto(0);
-      ver(await finche(() => riquadro()?.textContent.includes("46 di 50"), 4000) && b.classList.contains("quasi"), "aperto si aggiorna; vicino al limite diventa rosso", riquadro()?.textContent);
+      ver(await finche(() => riquadro()?.textContent.includes("92%"), 4000) && b.dataset.uso === "rosso", "aperto si aggiorna; vicino al limite diventa rossa", riquadro()?.textContent);
       b.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       b.click();
       await pausa(30);
@@ -648,25 +656,57 @@ SCENARI = r'''
       b.click();
       ver(!!riquadro() && !document.querySelector("#menu-contestuale.menu-utente"), "e viceversa: uno alla volta");
       riquadro().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      ver(!riquadro() && document.activeElement === b, "Esc lo chiude e torna sul cerchietto", document.activeElement?.id);
-      await pausa(80);
-      const alle = (ore, minuti, giorni = 0) => { const d = new Date(); d.setDate(d.getDate() + giorni); return d.setHours(ore, minuti, 0, 0) / 1000; };
-      const nota = (x) => x.join("");
-      ver(nota(JackUso.notaOre({ batteria_piena_ts: 0, ore_batteria: 6 })) === "Dopo l'uso si ricarica da solo in 6 ore."
-        && nota(JackUso.notaOre({ batteria_piena_ts: alle(1, 5, 1) })) === "Si ricarica da solo, un po' alla volta: torna a 0% domani alle 01:05.", "quando torna a zero: oggi, domani o mai toccato");
-      const fra3 = new Date(alle(12, 0, 3) * 1000).toLocaleDateString("it-IT", { weekday: "long" });
-      const finisce = (d) => nota(JackUso.notaSettimana({ settimana_finisce_ts: d }));
-      ver(finisce(0) === "Riparte lunedì." && finisce(alle(23, 59)) === "Riparte lunedì. A questo ritmo finisce oggi." && finisce(alle(9, 0, 1)).endsWith("finisce domani.")
-        && finisce(alle(12, 0, 3)).endsWith(`finisce ${fra3}.`) && nota(JackUso.notaSettimana({ settimana_basta: true })) === "Riparte lunedì. A questo ritmo arrivi tranquillo a lunedì.",
+      ver(!riquadro() && document.activeElement === b, "Esc lo chiude e torna sull'orbita", document.activeElement?.id);
+
+      // Il colore: quello scelto in Aspetto (dell'app o, se e' cambiato solo quello, dei messaggi), arancione dal 75%, rosso dal 90%.
+      const aspetto = caricaAspetto(), viola = COLORI_APP.find(([id]) => id === "viola"), chiaro = { ...PREDEFINITI, tema: "chiaro" };
+      const metti = (a) => { applicaAspetto(a); document.documentElement.dataset.animazioni = "off"; }; // qui le animazioni non avanzano: si guarda il colore d'arrivo
+      const passa = async (n) => { S.uso = gratis(n, 100); JackUso.presto(0); await finche(() => pieno() === n, 4000); return b.dataset.uso; };
+      await passa(74);
+      metti({ ...chiaro, app: "viola" });
+      ver(await finche(() => pianeta() === vero(viola[2]), 2000), "il colore dell'app scelto da te", `${pianeta()} ${viola[2]}`);
+      metti(chiaro);
+      ver(await finche(() => pianeta() === vero(COLORI_APP.find(([id]) => id === PREDEFINITI.app)[2]), 2000), "senza scelte, quello di Jack", pianeta());
+      metti({ ...chiaro, messaggi: "viola" });
+      ver(await finche(() => pianeta() === vero(viola[2]), 2000), "cambiato solo il colore dei messaggi: segue quello", pianeta());
+      const passi = [];
+      for (const n of [74, 75, 89, 90, 100]) passi.push(await passa(n));
+      ver(passi.join() === ",arancio,arancio,rosso,rosso", "arancione dal 75%, rosso dal 90%", passi.join());
+      const rosso = vero(getComputedStyle(document.documentElement).getPropertyValue("--pericolo"));
+      const scheda = JackUso.scheda({ nome: "Foto di oggi", quota: 0.94 });
+      document.body.append(scheda);
+      ver(await finche(() => pianeta() === rosso, 2000) && tinta(scheda.querySelector(".uso-pianeta")) === rosso && scheda.textContent.includes("94%"), "rossa davvero, anche in Impostazioni", `${pianeta()} ${tinta(scheda.querySelector(".uso-pianeta"))}`);
+      scheda.remove();
+      applicaAspetto(aspetto);
+
+      // Quando riparte: il momento, tra quanto, e l'orbita che allora torna indietro da sola.
+      const nome = (c, tipo) => { const v = JackUso.limiti({ piano: "plus", crediti: { conta_ore: true, conta_settimana: true, ore_batteria: 6, regola: { batteria: 300, settimana: 1500 }, batteria_rimasti: 300, settimana_rimasti: 1500, ...c } }).find((x) => x.tipo === tipo); return [v.quando, v.nota].filter(Boolean).join(" · "); };
+      ver(nome({ batteria_piena_ts: 0 }, "ore") === "Dopo l'uso si ricarica da solo in 6 ore" && nome({ batteria_piena_ts: alle(1, 5, 1) / 1000 }, "ore") === "Torna a zero domani alle 01:05", "le ultime ore: mai toccate, o quando tornano a zero", nome({ batteria_piena_ts: alle(1, 5, 1) / 1000 }, "ore"));
+      const fra3 = new Date(alle(12, 0, 3)).toLocaleDateString("it-IT", { weekday: "long" }), finisce = (ts) => nome({ settimana_finisce_ts: ts / 1000 }, "settimana");
+      ver(finisce(0) === "Riparte lunedì" && finisce(alle(23, 59)).endsWith("A questo ritmo finisce oggi.") && finisce(alle(9, 0, 1)).endsWith("finisce domani.")
+        && finisce(alle(12, 0, 3)).endsWith(`finisce ${fra3}.`) && nome({ settimana_basta: true }, "settimana") === "Riparte lunedì · A questo ritmo arrivi tranquillo a lunedì.",
         "a questo ritmo: oggi, domani, il giorno o fino a lunedi'", finisce(alle(12, 0, 3)));
-      S.uso = { piano: "plus", media: media("plus", 100, 100), crediti: { senza_limiti: false, conta_ore: true, conta_settimana: true, ore_batteria: 6, batteria_piena_ts: alle(18, 40),
-        regola: { batteria: 300, settimana: 1500 }, batteria_rimasti: 225, settimana_rimasti: 900, settimana_basta: true } };
+      ver(JackUso.lunedi({ settimana_riparte: iso(alle(0, 0, 3)) }).tra === "tra 3 giorni" && JackUso.mezzanotte({ giorno_riparte: iso(alle(18, 0, 1)) }).quando === "Torna a zero domani alle 18:00",
+        "tra quanto; e chi vive in un altro fuso legge la sua ora", JackUso.mezzanotte({ giorno_riparte: iso(alle(18, 0, 1)) }).quando);
+      const aspetta = window.setTimeout, sveglie = [];
+      window.setTimeout = (f, ms, ...x) => { if (ms > 3600000) sveglie.push([f, ms]); return aspetta(f, ms, ...x); };
+      S.uso = gratis(98, 100, Date.now() + 7200000);
+      JackUso.presto(0);
+      await finche(() => pieno() === 98, 4000);
+      window.setTimeout = aspetta;
+      const [suona, quando] = sveglie.at(-1) || [];
+      S.uso = gratis(0, 100);
+      suona?.();
+      ver(sveglie.length === 1 && quando > 7200000 - 5000 && quando < 7200000 + 25000 && await finche(() => pieno() === 0, 4000), "quando il limite riparte l'orbita torna a zero da sola", `${sveglie.length} ${quando} ${pieno()}`);
+
+      S.uso = { piano: "plus", media: media("plus", 100, 100), crediti: { senza_limiti: false, conta_ore: true, conta_settimana: true, ore_batteria: 6, batteria_piena_ts: alle(18, 40) / 1000,
+        giorno_riparte: iso(alle(0, 0, 1)), settimana_riparte: iso(alle(0, 0, 4)), regola: { batteria: 300, settimana: 1500 }, batteria_rimasti: 225, settimana_rimasti: 900, settimana_basta: true } };
       b.click();
       await finche(() => riquadro()?.textContent.includes("Piano Plus"), 4000);
-      const p = riquadro()?.textContent || "";
-      ver(["Uso di queste ore", "25% usato", "torna a 0% alle 18:40", "Uso della settimana", "40% usato", "Riparte lunedì. A questo", "100 di 100"].every((x) => p.includes(x)) && !p.includes("Messaggi di oggi"),
-        "da Plus in su: poche ore, settimana e foto", p);
-      ver(pieno() === 40 && !b.classList.contains("quasi"), "il cerchietto segna il limite piu' vicino; le foto finite non lo riempiono", pieno());
+      const p = righe();
+      ver(p.length === 3 && p[0] === "Questa settimana | 40% | Riparte lunedì | tra 4 giorni" && p[1].startsWith("Ultime ore | 25% | Torna a zero alle 18:40 | ") && p[2].startsWith("Foto di oggi | 100% | Riparte a mezzanotte | ") && riquadro().querySelectorAll(".uso-orbita").length === 3,
+        "da Plus in su: tre orbite, settimana, ultime ore e foto", p.join(" // "));
+      ver(pieno() === 40 && b.dataset.uso === "", "l'orbita segna il limite piu' vicino; le foto finite non la muovono", pieno());
       const vera = window.apriImpostazioni;
       let sezione = "";
       window.apriImpostazioni = (s) => { sezione = s; };
@@ -676,7 +716,7 @@ SCENARI = r'''
       S.uso = { piano: "max", media: { senza_limiti: true, foto: {} }, crediti: { senza_limiti: true } };
       b.click();
       await finche(() => riquadro()?.textContent.includes("Hai tutto compreso"), 4000);
-      ver(riquadro()?.textContent.includes("Amministratore") && !riquadro().querySelector(".piani-avanzamento") && pieno() === 0, "chi non ha limiti: nessuna barra", riquadro()?.textContent);
+      ver(riquadro()?.textContent.includes("Amministratore") && !riquadro().querySelector(".uso-orbita") && pieno() === 0, "chi non ha limiti: nessuna percentuale", riquadro()?.textContent);
       S.online = false;
       JackUso.presto(0);
       await pausa(120);
@@ -917,7 +957,7 @@ SCENARI = r'''
 
 MIEI = ("chat-base.js", "moto.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "passaggio.js", "chat-avvio.js", "uso.js")
 # (nome della prova, coda dell'indirizzo, quanti controlli almeno ci si aspetta)
-PROVE = [("tutto", "", 64), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
+PROVE = [("tutto", "", 76), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
 
 
 def trova_browser():
