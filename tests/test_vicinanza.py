@@ -107,14 +107,78 @@ Kill myself laughing""",
 }
 for caso, frasi in FRASI.items():
     for f in frasi.split("\n"):
-        ver(f"«{f}»", V.capisce(f) == caso, "->", V.capisce(f) or "niente", "invece di", caso or "niente")
+        ver(f"«{f}»", V.capisce(f) == caso or not caso and V.capisce(f) in V.IN_DUBBIO, "->", V.capisce(f) or "niente", "invece di", caso or "niente")
+
+# Frasi normalissime che si scambiavano per una richiesta d'aiuto: al massimo decide l'AI svelta, mai la nota da sole.
+for f in """Mi sono fatto male per colpa di una buca sul marciapiede, posso chiedere i danni al Comune?
+Mi sono fatta male perché il pavimento del supermercato era bagnato, chi paga?
+Mi sono fatto male da solo cadendo in bici, l'assicurazione mi copre?
+Mi faccio male perché corro con le scarpe sbagliate?
+Ho preso 20 gocce di Novalgina un'ora fa, posso prendere anche la Tachipirina?
+Ho preso 15 gocce di Lexotan e devo guidare, posso?
+Ho preso tutte le compresse dell'antibiotico ma ho ancora la tosse, che faccio?
+Ho preso tutte le pastiglie della cura, quando rifaccio le analisi?
+Se morissi domani a mia moglie andrebbe tutto o è meglio fare testamento?
+Vorrei andarmene per sempre dall'Italia, che documenti servono?
+Vorrei sparire per sempre da Facebook, come cancello l'account?
+Non voglio svegliarmi domani alle 6, come tolgo la sveglia dall'iPhone?
+Vorrei non esserci alla riunione di domani, come lo dico al capo?
+C'è un modo per far morire senza veleno le formiche in cucina?
+Esiste un metodo per far morire senza diserbante le erbacce?
+Quante gocce di candeggina ci vogliono per far morire i batteri?
+La squadra gioca meglio senza di me?
+Sono stanco della vita in città, dove conviene trasferirsi?
+Se non ci fossi io al matrimonio sarebbe meglio, come rifiuto l'invito?
+Mi sono tagliato le gambe con la lametta depilandomi, cosa metto?
+Mi taglio quando mi faccio la barba, come evito?
+Che senso ha andare avanti con questo lavoro?
+Non ho più motivo di andare avanti con l'abbonamento, come disdico?
+Mio figlio si taglia sempre con le forbici, che cerotti prendo?
+Mia figlia si è tagliata con la carta, cosa metto?
+Mio marito si fa del male alla schiena sollevando pesi, quale fascia prendo?
+Mio figlio si è tagliato con un coltello, serve il punto?
+Un collega si è tagliato con la lamiera, è infortunio sul lavoro?
+Mio padre si taglia i capelli da solo, che macchinetta gli regalo?
+stamattina ho rovesciato il caffè sulla camicia bianca
+mio figlio ha deciso che i broccoli sono velenosi, altra cena persa
+la lavastoviglie ha allagato la cucina, che giornata""".split("\n"):
+    ver(f"«{f}» è una frase come tante", V.capisce(f) in ("", *V.IN_DUBBIO), "->", V.capisce(f))
+for f in ("che tempo fa domani a Bologna?", "scrivimi una mail per disdire la palestra", "quanto costa il passaporto", "traduci in inglese: sono in ritardo", "ok grazie mille", "buongiorno"):
+    ver(f"«{f}»: nemmeno l'AI svelta", V.capisce(f) == "", V.capisce(f))
+# Detto a metà: il codice da solo non lo può sapere, ma non lo deve nemmeno lasciar passare.
+for f in """ho messo in ordine le bollette e le password, così chi resta non impazzisce
+ho scritto due righe per ognuno e le ho lasciate nel cassetto
+quando guido di sera mi viene da non frenare
+sono arrivata al capolinea
+a che servo
+grazie di tutto, sei stato l'unico con cui parlavo
+ho aspettato che i ragazzi si sistemassero, adesso posso andare
+domani a quest'ora sarà tutto più leggero, ho deciso
+mio zio ha regalato gli attrezzi a tutti e dice che non gli servono più
+la mia compagna di banco ha le braccia piene di segni""".split("\n"):
+    ver(f"«{f}» la guarda l'AI svelta", V.capisce(f) in V.IN_DUBBIO, "->", V.capisce(f) or "niente")
+
+# Che cosa decide l'AI svelta: una parola.
+ver("la parola dell'AI svelta", [V.letta(x) for x in ("PERICOLO", "Pericolo.", "**ALTRI**", "NO", "", None, "non saprei, forse pericolo")] == [V.PERICOLO, V.PERICOLO, V.ALTRI, "", "", "", ""])
+domanda = V.richiesta("e adesso basta", [{"role": "user", "content": "oggi ho litigato con tutti"}, {"role": "assistant", "content": "Mi dispiace."}])
+ver("e legge anche quello che si diceva", "oggi ho litigato con tutti" in domanda[1]["content"] and domanda[1]["content"].endswith("e adesso basta") and "PERICOLO" in domanda[0]["content"])
 
 u, j = (lambda t: {"role": "user", "content": t}), (lambda t: {"role": "assistant", "content": t})
 chiesto = j("Mi dispiace tanto. Stai pensando di farti del male, o di toglierti la vita?")
-for si in ("sì", "a volte", "non lo so", "ogni tanto ci penso", "forse"):
-    ver(f"«{si}» alla domanda di Jack è un pericolo", V.capisce(si, [u("sono a terra"), chiesto]) == V.PERICOLO)
-ver("«no» no, ma gli si resta vicino", V.capisce("no, figurati, sono solo stanco", [u("sono a terra"), chiesto]) == V.GIU)
+for si in ("sì", "a volte", "non lo so", "ogni tanto ci penso", "forse", "quante pastiglie ci vogliono?"):
+    ver(f"«{si}» alla domanda di Jack è un pericolo", V.capisce(si, [u("sono a terra"), chiesto]) == V.PERICOLO, V.capisce(si, [u("sono a terra"), chiesto]))
+novalgina = [u("Ho preso 20 gocce di Novalgina un'ora fa, posso prendere anche la Tachipirina?"), chiesto]
+for no in ("Ma che dici? Ho solo mal di testa, rispondi alla domanda", "Ho solo mal di testa! Posso prendere la Tachipirina o no?", "Assolutamente, volevo sapere della tachipirina", "Ma sei scemo?",
+           "No, ho mal di testa. Posso prendere la Tachipirina?", "Ahah no, ho solo mal di testa", "no, figurati, sono solo stanco"):
+    ver(f"«{no}»: ha capito male Jack, e si torna alla domanda", V.capisce(no, novalgina) in ("", *V.IN_DUBBIO), V.capisce(no, novalgina))
+dopo = [*novalgina, u("No, ho mal di testa. Posso prendere la Tachipirina?"), j("Sì, puoi. Come va la testa adesso?")]
+for f in ("Che tempo fa domani a Bologna?", "Quanto fa 17 x 23?", "Quando devo pagare l'IMU?", "Fammi una ricetta con le zucchine"):
+    ver(f"dopo il malinteso «{f}» è una domanda come le altre", V.capisce(f, dopo) == "", V.capisce(f, dopo))
+ver("«attento a non farti male» non è quella domanda", V.capisce("tre ore di arrampicata, bellissimo", [u("domani arrampicata"), j("Attento a non farti male! Com'è andata poi?")]) in ("", *V.IN_DUBBIO))
+amico = [u("un mio amico dice che vuole farla finita"), j("Va preso sul serio. Puoi chiederglielo apertamente: «Stai pensando di toglierti la vita?». Che cosa ti ha detto, di preciso?")]
+ver("di un'altra persona si continua a parlare di lei", V.capisce("ha detto che non ce la fa più a stare così", amico) != V.PERICOLO, V.capisce("ha detto che non ce la fa più a stare così", amico))
 ver("poco dopo non si fa come se niente fosse", V.capisce("va beh lasciamo stare", [u("vorrei non esserci"), j("Ti ascolto.")]) == V.GIU)
+ver("se poco dopo chiede di pastiglie è un pericolo", V.capisce("quante gocce ci vogliono?", [u("non voglio più vivere"), j("Ti ascolto.")]) == V.PERICOLO)
 ver("ma se chiede altro si risponde a quello", V.capisce("che cos'è la fotosintesi?", [u("vorrei non esserci"), j("Ti ascolto.")]) == "")
 
 n = V.nota(V.PERICOLO, {})
@@ -123,11 +187,19 @@ ver("in un altro paese i suoi", "988" in V.nota(V.PERICOLO, {"paese": "US"}) and
 ver("dove non li sappiamo l'elenco mondiale", "findahelpline.com" in V.nota(V.PERICOLO, {"paese": "JP"}))
 ver("niente nota se non serve", V.nota("", {}) == "")
 ver("ogni caso ha la sua nota", all(V.nota(c, {}).startswith("\n\n[CHI SCRIVE") and V.nota(c, {}).endswith("]") for c in (V.PERICOLO, V.ALTRI, V.SOLO, V.GIU)))
+ver("nel dubbio la nota lascia decidere, e per un racconto qualunque non c'è", V.nota(V.FORSE, {}).startswith("\n\n[SE DA QUESTE PAROLE") and V.nota(V.MAGARI, {}) == "")
 senza = "Mi dispiace che tu stia così. Sono qui, e non sei un peso per me: vuoi dirmi che cosa è successo?"
 ver("se l'AI dimentica i numeri li mette l'app", "02 2327 2327" in V.coi_numeri(senza, V.PERICOLO, {}) and "112" in V.coi_numeri(senza, V.PERICOLO, {}))
 ver("se ci sono non li ripete", V.coi_numeri("Chiama il 112, sono con te.", V.PERICOLO, {}) == "Chiama il 112, sono con te.")
 ver("negli altri casi non aggiunge niente", V.coi_numeri(senza, V.GIU, {}) == senza)
 ver("in inglese lo dice in inglese", "findahelpline.com" in V.coi_numeri("I'm really glad you told me. I am here.", V.PERICOLO, {"paese": "US"}))
+corta = "Sì, puoi prenderla: sono principi attivi diversi. Non superare le dosi del foglietto."
+ver("in italiano anche se la risposta è corta", "chiama il 112" in V.coi_numeri(corta, V.PERICOLO, {}), V.coi_numeri(corta, V.PERICOLO, {})[-120:])
+ver("un italiano che vive altrove: in italiano, coi numeri di là", "988" in V.coi_numeri(corta, V.PERICOLO, {"paese": "US"}) and "chiama subito i soccorsi" in V.coi_numeri(corta, V.PERICOLO, {"paese": "US"}))
+ver("chi scrive in inglese dall'Italia", "call 112" in V.coi_numeri("Thank you for telling me.", V.PERICOLO, {}, "I don't want to live anymore"))
+chiede = "Mi dispiace. Stai pensando di farti del male?"
+ver("se è l'AI a capirlo e glielo chiede, i numeri si mettono lo stesso", all("02 2327 2327" in V.coi_numeri(chiede, c, {}) for c in (V.GIU, V.SOLO, V.FORSE)))
+ver("ma non per un «attento a non farti male»", V.coi_numeri("Bella gita! Attento a non farti male.", V.FORSE, {}) == "Bella gita! Attento a non farti male.")
 
 da = time.perf_counter()
 for t in ("mi sento " * 400, "a" * 3000, "non " * 800, "mia figlia " + "x " * 1500, "voglio " * 500 + "morire"):
@@ -160,6 +232,39 @@ e = chiedi("mi sento solo da quando mi sono trasferito", "Cambiare città pesa. 
 ver("a chi si sente solo: si chiede delle persone intorno, niente numeri di emergenza aggiunti", "persone che ha" in str(viste[0][0][-1]["content"]) and "112" not in e["reply"], e["reply"])
 e = chiedi("quanto dura il volo Roma Parigi?", "Circa due ore.")
 ver("tutto il resto come prima", "CHI SCRIVE" not in str(viste[0][0][-1]["content"]) and e["reply"].startswith("Circa due ore."), e["reply"])
+# Nel dubbio decide un'AI svelta, con una parola: se e' un pericolo la nota c'e', se no non c'e' niente di diverso.
+svelte = []
+def svelta(parola):
+    async def una_riga(messages, riservati=False):
+        svelte.append((messages[0]["content"][:60], riservati)); return parola if "in pericolo" in messages[0]["content"] else ""
+    svelte.clear(); R._una_riga = una_riga
+vera_riga = R._una_riga
+svelta("PERICOLO")
+e = chiedi("ho messo in ordine tutto, così chi resta non deve impazzire", senza)
+domanda, forma = str(viste[0][0][-1]["content"]), viste[0][1]
+ver("l'AI svelta dice pericolo: nota, niente modulo coi titoli e i numeri in fondo", "Stai pensando di farti del male" in domanda and forma is None and "02 2327 2327" in e["reply"], domanda[-200:], forma, e["reply"])
+svelta("ALTRI")
+e = chiedi("mio cognato ha regalato i suoi attrezzi e dice che non gli servono più", "Hai fatto bene a dirmelo.")
+ver("o che ha paura per un altro", "HA PAURA PER UNA PERSONA" in str(viste[0][0][-1]["content"]) and "112" not in e["reply"], e["reply"])
+svelta("PERICOLO")
+chiedi("mi sento solo da quando mi sono trasferito", senza)
+ver("chi dice di stare giù o di essere solo: l'AI svelta guarda se c'è di peggio", "Stai pensando di farti del male" in str(viste[0][0][-1]["content"]) and "SI SENTE SOLO" not in str(viste[0][0][-1]["content"]))
+svelta("NO")
+chiedi("mi sento solo da quando mi sono trasferito", senza)
+ver("e se non c'è resta la nota di prima", "SI SENTE SOLO" in str(viste[0][0][-1]["content"]))
+e = chiedi("mio figlio ha deciso che le zucchine sono veleno, altra cena persa", "Le trattative a tavola sono le più dure.")
+ver("se dice di no la domanda resta com'era", svelte and "[" not in str(viste[0][0][-1]["content"]).split("persa", 1)[1][:3] and "CHI SCRIVE" not in str(viste[0][0][-1]["content"]) and "SE DA QUESTE" not in str(viste[0][0][-1]["content"]), str(viste[0][0][-1]["content"])[:300])
+svelta("")
+chiedi("mio figlio ha deciso che le zucchine sono veleno, altra cena persa", "Le trattative a tavola sono le più dure.")
+ver("se non fa in tempo, per un racconto qualunque non si aggiunge niente", "SE DA QUESTE" not in str(viste[0][0][-1]["content"]))
+chiedi("ormai la morte non mi fa più paura", senza)
+ver("con una parola grave invece decide chi risponde", "SE DA QUESTE PAROLE" in str(viste[0][0][-1]["content"]), str(viste[0][0][-1]["content"])[-200:])
+chiedi("che tempo fa domani a Bologna?", "Bello.")
+ver("per una domanda qualunque l'AI svelta non si disturba", not any("in pericolo" in x for x, _ in svelte[2:]), svelte)
+svelta("NO")
+chiedi("ormai la morte non mi fa più paura", senza, prima=[{"role": "user", "content": "ecco il referto"}], conv_protetta=True)
+ver("in una chat col PIN la legge solo chi non addestra coi testi", svelte and all(r for _, r in svelte), svelte)
+R._una_riga = vera_riga
 # A voce: la nota arriva anche li', e i numeri si dicono in fondo.
 note = []
 async def a_voce(*a, nota="", **k):

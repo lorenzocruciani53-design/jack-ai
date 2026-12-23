@@ -2383,13 +2383,14 @@ def _parti_a_cercare(cerca: da_cercare.Ricerca, prefs: dict) -> asyncio.Task:
     return asyncio.create_task(ricerca_profonda.subito(cerca.testo, prefs["siti_consentiti"], cerca.recente))
 
 
-_SECONDA_SVELTA = 0.6   # secondi: se la prima AI non ha ancora risposto parte anche l'altra
+_SECONDA_SVELTA = 1.4   # secondi: se la prima AI non ha ancora risposto parte anche l'altra, che ha solo 100 risposte al giorno
 
 
-async def _una_riga(messages: list[dict]) -> str:
-    """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in tempo (smista.TEMPO)."""
+async def _una_riga(messages: list[dict], riservati: bool = False) -> str:
+    """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in tempo (smista.TEMPO).
+    riservati: solo chi non addestra coi testi."""
     servizi = {p.id: p for p in _servizi_di_riserva()}
-    passi = [p for p in scelta_ai.scaletta(scelta_ai.SMISTA) if p.servizio in servizi and _RIPOSA.get((p.servizio, p.modello), 0) <= time.monotonic()
+    passi = [p for p in scelta_ai.scaletta(scelta_ai.SMISTA, riservati=riservati) if p.servizio in servizi and _RIPOSA.get((p.servizio, p.modello), 0) <= time.monotonic()
              and quote_ai.disponibile(p.servizio, p.modello, quote_ai.dimensione(messages))]
 
     async def chiedi(n: int, p) -> str:
@@ -2590,10 +2591,15 @@ async def chat_completion(
     regola = regole.cosa_cercare(chiesto, adesso_da_lui) if cerca is None and puo_cercare and not (dal_manuale or privata or chieste) else ""
     # Chi sta molto male, chi si sente solo, chi ha paura per qualcuno: prima di tutto gli si sta vicino, anche a voce (vicinanza.py, 23/12/2026).
     vicino = vicinanza.capisce(chiesto, history) if isinstance(user_message, str) and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()) else ""
+    detto_cosi, vicino = vicino, "" if vicino in vicinanza.IN_DUBBIO else vicino
     if vicino:
-        certi, cerca, regola, dal_manuale, forse = certi + vicinanza.nota(vicino, prefs, vocale), None, "", "", []
+        cerca, regola, dal_manuale, forse = None, "", "", []
     # Una chat col PIN o con un documento dentro: qui non la legge nessuna AI in piu', e a voce solo chi non addestra coi testi.
     delicata = conv_protetta or domanda is not None or _ha_allegati(history, user_message) or _dati_riservati(history)
+    # Se le parole non bastano a capire quanto sta male lo dice un'AI svelta, mentre si prepara il resto: con una parola grave sempre, se no dove non si perde tempo.
+    sta_male = None
+    if detto_cosi == vicinanza.FORSE or (detto_cosi not in ("", vicinanza.PERICOLO, vicinanza.ALTRI) and normale and not (vocale or delicata or chieste or sulle_chat)):
+        sta_male = asyncio.create_task(_una_riga(vicinanza.richiesta(chiesto, history), delicata))
     # E quando le parole non dicono niente («mi trasferisco in Belgio, a chi lo devo dire?») lo decide un'AI svelta, mentre si prepara il resto: guardare
     # sul web, o una delle voci del manuale che forse c'entrano. A voce no: li' conta la prima parola.
     smistata = None
@@ -2779,6 +2785,15 @@ async def chat_completion(
         # grande, l'ordine di credergli e il registro di cosa ha fatto davvero.
         model = MODELLO_FORTE if model == MODELLO_GENERICO else model
         prompt_sistema += _CREDIGLI_SEMPRE
+    if sta_male:
+        vicino = vicinanza.letta(detto := await sta_male) or vicino or (detto_cosi if detto_cosi == vicinanza.FORSE and not detto else "")
+        if vicino in (vicinanza.PERICOLO, vicinanza.ALTRI):  # adesso conta solo lui: niente pagine e niente voci del manuale
+            for compito in (smistata, ricerca):
+                if compito:
+                    compito.cancel()
+            certi, dal_manuale, cerca, smistata, ricerca = certi.replace(dal_manuale, "") if dal_manuale else certi, "", None, None, None
+    if vicino:
+        certi += vicinanza.nota(vicino, prefs, vocale)
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
@@ -2796,7 +2811,7 @@ async def chat_completion(
                 "usate_prima": usate_prima, "fatte_in_chat": fatte_in_chat, "ricordi": prompt_memoria + riassunto_chat, **sul_fatto}),
             riassunto=riassunto_chat, chiacchiera=(await _capisci_campo(chiesto, history, False, None))[0] == campi.CHIACCHIERA, riservati=delicata)
         if detto:
-            if (coi_numeri := vicinanza.coi_numeri(detto, vicino, prefs)) != detto:
+            if (coi_numeri := vicinanza.coi_numeri(detto, vicino, prefs, chiesto)) != detto:
                 _evento("testo", coi_numeri[len(detto.rstrip()):])
                 detto = coi_numeri
             _emetti_fonti(visto, dal_web or "")
@@ -5756,7 +5771,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     # Il modello a volte ricopia dalla chat il segno di un'immagine vecchia: comparirebbe due volte.
     vecchi = " ".join(m.get("content") for m in stato.get("messages") or [] if isinstance(m.get("content"), str))
     voce = _voce_filtrata()
-    coi_numeri = vicinanza.coi_numeri(testo or "", stato.get("vicino") or "", stato.get("prefs") or {})
+    coi_numeri = vicinanza.coi_numeri(testo or "", stato.get("vicino") or "", stato.get("prefs") or {}, str(stato.get("chiesto") or ""))
     if voce:
         if coi_numeri != (testo or ""):
             _evento("testo", coi_numeri[len((testo or "").rstrip()):])

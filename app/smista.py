@@ -75,12 +75,17 @@ def ha_letto(chiesto: str, history) -> str:
     return "\n".join([chiesto, *(testo for _, testo in _il_filo(history))])
 
 
-def richiesta(chiesto: str, history, adesso: datetime, schede: list[str] | None = None) -> list[dict]:
-    """La domanda con quello che si diceva prima («e per mio figlio?» da sola non dice niente). schede: i titoli delle voci del manuale in forse."""
+def col_filo(chiesto: str, history) -> str:
+    """La domanda con quello che si diceva prima: «e per mio figlio?» da sola non dice niente."""
     filo = "".join(f"{'PERSONA' if chi == 'user' else 'ASSISTENTE'}: {testo}\n" for chi, testo in _il_filo(history))
+    return (f"PRIMA SI DICEVANO:\n{filo}\nADESSO " if filo else "") + f"LA PERSONA SCRIVE:\n{chiesto.strip()}"
+
+
+def richiesta(chiesto: str, history, adesso: datetime, schede: list[str] | None = None) -> list[dict]:
+    """schede: i titoli delle voci del manuale in forse."""
     pronte = _CON_LE_SCHEDE.format(schede="\n".join(f"{n}. {s}" for n, s in enumerate(schede, 1))) if schede else ""
     return [{"role": "system", "content": _ISTRUZIONI.format(anno=adesso.year) + pronte},
-            {"role": "user", "content": (f"PRIMA SI DICEVANO:\n{filo}\nADESSO " if filo else "") + f"LA PERSONA SCRIVE:\n{chiesto.strip()}"}]
+            {"role": "user", "content": col_filo(chiesto, history)}]
 
 
 def schede_scelte(detto: str, quante: int) -> list[int]:
