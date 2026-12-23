@@ -22,7 +22,6 @@ TIPI = {
     "DataItem": "riga", "Slider": "cursore", "Text": "testo",
 }
 # Tipi che di solito non si cliccano: contano solo se il programma dice che si possono premere (icone e pulsanti fatti a modo suo).
-_FORSE = ("Custom", "Image", "Group", "Pane")
 _CAMPI = ("Edit", "Document", "ComboBox")
 _SEGNI = ("ProgressBar",)  # non si cliccano: dicono solo che la pagina sta ancora caricando
 _CARICA = re.compile(r"(?i)\b(caricamento|loading|attendere|attendi|un momento|sto caricando|connessione in corso|"

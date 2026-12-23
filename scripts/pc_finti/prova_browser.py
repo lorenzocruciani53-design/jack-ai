@@ -156,6 +156,9 @@ esiti, tempi = [], []
 def ver(c, nome, extra=""):
     esiti.append(bool(c))
     print("OK  " if c else "FAIL", nome, "" if c else "\n      " + str(extra)[:700].replace("\n", "\n      "), flush=True)
+    if not c:
+        import segnala
+        segnala.male(nome, extra)
 
 
 def J(azione, **a):

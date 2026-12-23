@@ -28,6 +28,7 @@ if SU_MAC:
     schermi_win = None
 else:
     import schermi_win
+import segnala  # noqa: E402
 from PIL import Image  # noqa: E402
 
 from app import pc_strumenti  # noqa: E402
@@ -35,12 +36,17 @@ from app import pc_strumenti  # noqa: E402
 USCITA = pathlib.Path(os.environ.get("USCITA", "uscita")); USCITA.mkdir(exist_ok=True)
 VIOLA, VERDE = "#C000C0", "#00A040"
 esiti, foto_n = [], [0]
+if SU_MAC:  # la finestra di prova e' un programma Python, come Jack aperto dal progetto: di solito li' non si ricorda niente
+    from app import ricordo
+    ricordo._MAI = re.compile("^$")
 QUALE = os.environ.get("PARTE", "")  # una parte sola: uno, destra, sinistra, sopra, ingrandito (vuoto = tutto)
 
 
 def ver(c, nome, extra=""):
     esiti.append((bool(c), nome))
     print(("OK   " if c else "FAIL ") + nome + ("" if c else f"   -> {str(extra)[:900]}"), flush=True)
+    if not c:
+        segnala.male(nome, extra)
     return bool(c)
 
 
@@ -276,6 +282,14 @@ def modulo():
         r = J("elementi", cerca="incolla")
         ver("Modifica > Incolla" in r.get("testo", "") and "cmd+v" in r["testo"], "trova un comando nei menu chiusi, con la scorciatoia", breve(r))
         ver("Menu in alto: " in J("elementi")["testo"], "dice quali menu ci sono in alto")
+    J("fine")
+    J("nuova"); J("finestre", porta_davanti=f.titolo)
+    t = J("elementi").get("testo", "").split("RICORDO: ")[-1]
+    ver("riempi «Nome», «Email», «Telefono» → scegli in «Città» → «Accetto le condizioni» → «Azienda» → «Novita via email» → «Avanti»" in t,
+        "la richiesta dopo si ricorda la strada che ha funzionato", t)
+    segnato = next(iter((TMP / "dati").glob("programmi_ricordati.json")), None)
+    segnato = segnato.read_text(encoding="utf-8") if segnato else ""
+    ver(segnato and "esempio.it" not in segnato and "D'Asti" not in segnato, "ma non quello che ci ha scritto", segnato)
     J("fine"); f.chiudi()
 
 
@@ -502,6 +516,8 @@ try:
     main()
 finally:
     male = [n for ok, n in esiti if not ok]
-    print("\nTempi (media, massimo, quante):", {k: (round(sum(v) / len(v), 1), round(max(v), 1), len(v)) for k, v in TEMPI.items()})
+    tempi = {k: (round(sum(v) / len(v), 1), round(max(v), 1), len(v)) for k, v in TEMPI.items()}
+    print("\nTempi (media, massimo, quante):", tempi)
+    segnala.nota("Tempi", tempi)
     print(f"\n{len(esiti) - len(male)} riuscite su {len(esiti)}" + ("" if not male else "\nDA SISTEMARE:\n- " + "\n- ".join(male)))
 sys.exit(1 if male else 0)
