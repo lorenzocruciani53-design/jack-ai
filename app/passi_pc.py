@@ -38,6 +38,8 @@ _NON_TORNA = re.compile(r"(?m)che ti aspettavi, NON si vede|TOCCA ALL'UTENTE|ha 
 _NO_DELL_UTENTE = re.compile(r"^\s*L'utente NON\b")
 _NOTA = re.compile(r"\((?:CONTROLLO|SENZA EFFETTO): (.*?)\.\)(?:\s|$|\.)", re.S)
 
+_RICORDO = re.compile(r"\n\nRICORDO: [\s\S]*$")   # lo mette ricordo.racconta, in fondo
+
 DA_SOLO = ("NON MANDATO: questo gesto manda qualcosa a qualcuno (o gli da' un file) e in una fila di gesti non si fa. Rifallo da solo, col suo strumento "
            "e con «manda_a»: l'app chiede la conferma all'utente. Per un messaggio WhatsApp usa pc_messaggio.")
 ATTESA_MASSIMA = 600   # secondi: un'installazione, uno scaricamento, un video da esportare
@@ -151,7 +153,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         chiamate = [chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")) for p in passi]
     except ValueError as exc:
         return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
-    serie, fatti, ultimo, perche = secrets.token_hex(4), [], "", ""
+    serie, fatti, ultimo, perche, ricordi = secrets.token_hex(4), [], "", "", []
     for i, (nome, a) in enumerate(chiamate, 1):
         if quaderno and quaderno.gia_fallito(nome, a):
             perche = ragionamento.NON_RIPETERE
@@ -166,20 +168,23 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         motivo = quaderno.registra(nome, a, testo, "") if quaderno else ragionamento.fallito(nome, testo)
         if stato.get("schermo_fermato"):
             return testo
+        if i < len(chiamate):  # quello che il PC si ricorda del programma arriva una volta sola: non va perso con gli elenchi di mezzo
+            ricordi += _RICORDO.findall(testo)
         ultimo = testo
         if motivo or _NO_DELL_UTENTE.match(testo) or (_NON_TORNA.search(testo) and i < len(chiamate)):
             perche = testo
             break
         fatti.append(f"{i}. ✓ {_breve(nome, a)}" + (f": {n}" if (n := _nota(testo)) else ""))
     elenco = "\n".join(fatti)
+    coda = "".join(r for r in ricordi if r not in (perche or ultimo))
     if perche:
         i = len(fatti) + 1
         restano = len(chiamate) - i
         testa = (f"{FERMO} {i} DI {len(chiamate)} ({_breve(*chiamate[i - 1])})" + (f": i {restano} dopo NON li ho fatti" if restano > 1 else
                  ": quello dopo NON l'ho fatto" if restano else "") + ". Riparti da qui, non rifare quelli gia' fatti.")
-        return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"\nCom'e' andato il gesto {i}: {perche}"
+        return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"\nCom'e' andato il gesto {i}: {perche}{coda}"
     if len(chiamate) < 2:
         return ultimo
     testa = f"FATTI {len(chiamate)} GESTI SU {len(chiamate)}" + (
         ", MA DOPO L'ULTIMO QUALCOSA NON TORNA: guarda qui sotto prima di dirlo fatto." if _NON_TORNA.search(ultimo) else ".")
-    return f"{testa}\n{elenco}\n\nAdesso: {ultimo}"
+    return f"{testa}\n{elenco}\n\nAdesso: {ultimo}{coda}"

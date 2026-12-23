@@ -41,7 +41,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from . import cornice, insieme, mano, pc_pagina, turno_schermo
+from . import cornice, insieme, mano, pc_pagina, ricordo, turno_schermo
 from .pc_pagina import chiama, piano
 from .pc_strumenti import _segreto, cartella_dati
 
@@ -1082,6 +1082,7 @@ def _com_e_andata(m: dict, nome: str, a: dict, segni: dict, altro: dict) -> dict
     if prima.get("url") == dati.get("url") and not scheda:
         nuovi = {pc_pagina.firma(e) for e in dati["elementi"]} - {pc_pagina.firma(e) for e in prima["elementi"]}
     nota = f"({pc_pagina.SENZA_EFFETTO if a_vuoto else 'CONTROLLO'}: " + ". ".join(righe) + ".)" if righe else ""
+    ricordo.segna(nome, a, {"effetto": effetto, "a_vuoto": a_vuoto, "atteso": None if len(atteso) < 2 else bool(trovato)}, prima)
     return {"ok": True, "testo": _mostra(m, dati, dopo=True, nuovi=nuovi if nuovi and len(nuovi) < 30 else None, note=nota),
             "riscontro": {"effetto": effetto, "atteso": None if len(atteso) < 2 or a_vuoto else bool(trovato), "a_vuoto": a_vuoto}}
 
@@ -1373,7 +1374,7 @@ def _clicca(m: dict, a: dict) -> dict:
             raise ErroreBrowser("Di' che cosa cliccare: «numero» e «nome» dall'ultimo elenco, oppure «x» e «y» da pc_browser_guarda.")
         if not pc_pagina.NO_COOKIE.search(str(a.get("nome") or "")):
             _niente_cookie(m)
-        e = _quale(m, a)
+        e = a["_elemento"] = _quale(m, a)
         info, chi = _raggiungi(m, e, str(a.get("nome") or ""), confermato), str(e.get("n") or "")[:40]
         if info.get("scelta"):
             raise ErroreBrowser(f"«{chi}» è un menu a tendina: non si apre col clic, si sceglie con pc_browser_scrivi (stesso numero e nome) mettendo in "
@@ -1442,6 +1443,7 @@ def _scrivi(m: dict, a: dict) -> dict:
         return _carica_file(m, a, e)
     info, dove = {}, None
     if e:
+        a["_elemento"] = e
         _niente_cookie(m)
         info, dove = _raggiungi(m, e, per_scrivere=True), e.get("dove")
         if info.get("p"):
@@ -1763,7 +1765,10 @@ def esegui(azione: str, a: dict) -> dict:
         m["al_lavoro"] = [m["sessione"]]
         _STATO["cdp"].pagina(m["sessione"])["al_lavoro"] += 1
         try:
-            return _apri(m, a) if nome == "apri" else _azione(nome, m, a)
+            r = _apri(m, a) if nome == "apri" else _azione(nome, m, a)
+            if r.get("ok") and r.get("testo") and nome != "leggi":
+                r["testo"] += ricordo.racconta(m["vista"])
+            return r
         except Domanda:
             return {"ok": True, "testo": _mostra_domanda(m), "riscontro": {"effetto": "cambiato", "atteso": None, "a_vuoto": False}}
         finally:
@@ -1781,6 +1786,8 @@ def esegui(azione: str, a: dict) -> dict:
     except _Coprirebbe as exc:
         return {"ok": False, "occupato": exc.chi, "errore": str(exc)}
     except ErroreBrowser as exc:
+        if m and a.get("nome") and "_elemento" not in a:
+            ricordo.non_c_e(a["nome"], m.get("vista"))
         return {"ok": False, "errore": str(exc)}
     except Exception as exc:  # noqa: BLE001 - un browser che non risponde non deve far cadere Jack
         return {"ok": False, "errore": f"Problema col browser di Jack ({exc.__class__.__name__}): riprova."}

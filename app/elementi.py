@@ -168,7 +168,8 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
             pass
         elementi.append({"n": nome, "t": tipo, "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2,
                          "p": password, "v": valore, "c": cursore, "s": _stato(e, tipo)})
-    return {"finestra": radice.CurrentName or "", "elementi": elementi, "hwnd": finestra, "tick": tick}
+    from . import dove_app
+    return {"finestra": radice.CurrentName or "", "elementi": elementi, "hwnd": finestra, "tick": tick, "app": dove_app._exe(finestra)}
 
 
 def cursore_in(tipo: str, nome: str) -> bool:

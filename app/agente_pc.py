@@ -199,6 +199,8 @@ def segna_confermato(utente: str) -> None:
 
 def dimentica_conferma(utente: str) -> None:
     """«Scollega per sempre»: per ricollegare questo PC a quell'account servira' di nuovo il si' dato qui."""
+    from . import ricordo
+    ricordo.cancella(utente)
     if not confermato(utente):
         return
     try:

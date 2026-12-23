@@ -27,7 +27,7 @@ import subprocess
 import sys
 import time
 
-from . import cornice, insieme, mac, mano, menu, posto, riscontro, tastiera, turno_schermo
+from . import cornice, insieme, mac, mano, menu, posto, ricordo, riscontro, tastiera, turno_schermo
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
 LARGO_DIRETTA = 1280     # massimo per la diretta sul telefono
@@ -658,7 +658,14 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
         elif e.get("p"):
             raise ErroreSchermo("Quello è un campo password: Jack non scrive password. Chiedi all'utente di scriverla lui e di dirti quando ha fatto.")
         return e["x"], e["y"]
-    return (e, *_porta(dove, durata))
+    try:
+        x, y = _porta(dove, durata)
+    except ErroreSchermo:
+        if not e and a.get("nome"):
+            ricordo.non_c_e(a["nome"], riscontro.ultimo_letto())
+        raise
+    a["_elemento"] = e
+    return e, x, y
 
 
 def _dal_menu(a: dict, via: list[str]) -> str:
@@ -679,10 +686,12 @@ def _dal_menu(a: dict, via: list[str]) -> str:
         except menu.Errore as exc:
             raise ErroreSchermo(str(exc)) from exc
         mano.mio()
+        a["_elemento"] = {"via": voce["via"]}
         riscontro.posa(0.5)
         return f"Scelto «{' > '.join(voce['via'])}» nei menu." + _dopo(4.0)
     serie = str(a.get("serie") or f"menu {time.time()}")
     elementi.in_fila(serie)
+    a["_elemento"] = {"via": via}
     for i, pezzo in enumerate(via):
         try:
             clicca_elemento({"nome": pezzo, "serie": serie})
@@ -1213,6 +1222,7 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
         cornice.azione(nome)
         return testo
     giudizio: dict = {}
+    davanti = riscontro.ultimo_letto() if nome in (*riscontro.GESTI, "apri", "finestre", "elementi") else None
     if nome in riscontro.GESTI:  # ha funzionato? lo guarda il codice, per qualunque programma
         testo, giudizio = riscontro.aggiungi(nome, a, testo)
     cornice.esito(segno, 2 if giudizio.get("a_vuoto") else 1)
@@ -1222,7 +1232,7 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
         if disegno.ULTIMA.get("foto"):
             return {"testo": testo, "foto": disegno.ULTIMA["foto"],
                     "disegno": {k: disegno.ULTIMA.get(k) for k in ("id", "qualita", "secondi", "colori")}}
-    return {"testo": testo, **({"riscontro": giudizio} if giudizio else {})}
+    return {"testo": testo + ricordo.racconta(davanti), **({"riscontro": giudizio} if giudizio else {})}
 
 
 # ------------------------------------------------------------------ smistamento
@@ -1241,11 +1251,13 @@ def esegui(azione: str, a: dict) -> dict:
         if nome == "remoto":  # mouse e tastiera dal telefono: funzione tolta, il PC non li muove piu' per quell'azione
             return {"ok": False, "errore": "Questa funzione non c'è più: da lontano lo schermo si può solo guardare."}
         if nome == "fine":
+            ricordo.finito()
             turno_schermo.finito()
             cornice.fine()
             return {"ok": True}
         if nome == "ferma":
             cornice.ferma()  # prima di tutto: da qui in poi non tocca piu' niente
+            ricordo.butta()
             turno_schermo.finito()
             return {"ok": True}
         if nome == "veloce":  # «fai veloce» dalla chat: il lavoro in corso finisce prima (nel disegno, pennello grosso)
@@ -1260,6 +1272,7 @@ def esegui(azione: str, a: dict) -> dict:
         if nome == "finestra":  # solo il titolo: niente cornice, niente mouse
             return {"ok": True, **posto.dove(a)}
         if nome == "nuova":
+            ricordo.finito()
             turno_schermo.ricomincia()
             cornice.nuova_richiesta()
             mano.nuova_richiesta()

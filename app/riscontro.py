@@ -17,7 +17,7 @@ import time
 import unicodedata
 from collections import Counter, OrderedDict
 
-from . import insieme, mac
+from . import insieme, mac, ricordo
 
 GESTI = ("clicca", "clicca_elemento", "scrivi_testo", "premi_tasti", "scorri", "trascina")
 LARGO = 640          # la finestra si confronta rimpicciolita cosi': una casella spuntata si vede ancora
@@ -279,7 +279,7 @@ def dopo(nome: str, a: dict) -> dict:
         righe.append(f"«{atteso}» si vede, come ti aspettavi" if trovato else
                      f"«{atteso}», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo, e se sei nel posto "
                      "sbagliato torna indietro (esc) e prova un'altra strada")
-    return {"effetto": "ignoto" if muto and effetto == "niente" else effetto, "atteso": trovato, "a_vuoto": a_vuoto,
+    return {"effetto": "ignoto" if muto and effetto == "niente" else effetto, "atteso": trovato, "a_vuoto": a_vuoto, "era": era["dati"],
             "nota": f"({SENZA_EFFETTO if a_vuoto else 'CONTROLLO'}: " + ". ".join(righe) + ".)" if righe else ""}
 
 
@@ -291,7 +291,8 @@ def aggiungi(nome: str, a: dict, testo: str) -> tuple[str, dict]:
         return testo, {}
     if not esito or testo.startswith("PAUSA"):
         return testo, {}
-    nota = esito.pop("nota")
+    nota, era = esito.pop("nota"), esito.pop("era", None)
+    ricordo.segna(nome, a, esito, era)
     if nota:
         prima_riga, _, resto = testo.partition("\n")
         testo = f"{prima_riga} {nota}" + (f"\n{resto}" if resto else "")

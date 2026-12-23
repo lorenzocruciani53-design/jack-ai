@@ -1016,7 +1016,7 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -
         finestra = finestre_app[0] if finestre_app else None
     aperte, in_alto = ([], []) if nascosti else _menu_in_alto(AS, app)
     if finestra is None:  # un programma aperto senza finestre: restano i suoi menu
-        return {"finestra": nome_app, "elementi": [*aperte, *in_alto]}
+        return {"finestra": nome_app, "app": nome_app, "elementi": [*aperte, *in_alto]}
     titolo = _testo(_attributo(AS, finestra, "AXTitle"))
     origine = _coppia(AS, _attributo(AS, finestra, "AXPosition"), "punto") or (0.0, 0.0)
     misura = _coppia(AS, _attributo(AS, finestra, "AXSize"), "misura") or (1e6, 1e6)
@@ -1060,4 +1060,4 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -
         nome_finestra_ = f"{titolo} — {nome_app}"
     else:
         nome_finestra_ = titolo or nome_app
-    return {"finestra": nome_finestra_, "elementi": [*aperte, *elementi, *in_alto]}
+    return {"finestra": nome_finestra_, "app": nome_app, "elementi": [*aperte, *elementi, *in_alto]}
