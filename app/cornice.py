@@ -265,7 +265,8 @@ def nuova_richiesta() -> None:
         for ricordi in (_INIZI, _AL_LAVORO):
             while len(ricordi) > 200:
                 ricordi.pop(next(iter(ricordi)))
-        _INIZI[chat] = time.time()
+        ora = time.time()   # su Windows va a scatti di 15 millesimi: nello stesso scatto di un «Ferma», la richiesta viene dopo
+        _INIZI[chat] = ora + 0.001 if _quando(_FERMA) == ora else ora
         _FERMATE.discard(chat)
         if turno_schermo.in_corso():
             return  # pausa e movimento sono di un'altra chat che sta lavorando

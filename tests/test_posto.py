@@ -551,6 +551,25 @@ B("nuova")
 B("elementi")
 r = B("clicca_elemento", nome="Gomma")
 ver(r["ok"], "e una richiesta nuova riparte", r)
+
+
+class _Orologio:  # quello di Windows va a scatti di 15 millesimi: qui sta fermo finche' non lo si sposta
+    segna = time.time()
+    time, sleep = staticmethod(lambda: _Orologio.segna), staticmethod(dormi)
+
+
+cornice.time = _Orologio
+chiedi("", "ferma")
+B("nuova")
+B("elementi")
+r = B("clicca_elemento", nome="Gomma")
+ver(r["ok"], "riparte anche se e' arrivata nello stesso scatto dell'orologio", r)
+_Orologio.segna += 0.016
+chiedi("", "ferma")
+r = B("clicca_elemento", nome="Gomma")
+ver(not r["ok"] and r.get("fermato"), "e un «Ferma» allo scatto dopo la ferma", r)
+cornice.time = time
+B("nuova")
 r = A("clicca_elemento", nome="Invia")
 ver(r.get("fermato"), "ma non fa ripartire quella che l'utente aveva fermato", r)
 
