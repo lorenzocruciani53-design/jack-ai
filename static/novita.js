@@ -23,6 +23,8 @@
   const PASSI = [
     { id: "paint-identica-e-qualita", dove: "#form-invio",
       titolo: "Le tue foto in Paint, quasi identiche", testo: "Dai una foto a Jack e te la ricopia in Paint coi suoi colori veri. Mentre disegna ti chiede che qualità vuoi, anche con una notifica, e alla fine, se vuoi, te la salva sul PC." },
+    { id: "uso-cerchietto", dove: "#btn-uso", apri: apriMenu, chiudi: chiudiMenu, solo: () => !!window.JackUso,
+      titolo: "Quanto ti resta, a colpo d'occhio", testo: "Il cerchietto accanto al tuo nome si riempie mentre usi Jack. Toccalo: vedi quanto hai usato e quando riparte." },
     { id: "riassunto-chat-premuta", dove: "#elenco-conversazioni .voce-conversazione", apri: apriMenu, chiudi: chiudiMenu,
       solo: () => !!window.JackRiassunto && !!document.querySelector("#elenco-conversazioni .voce-conversazione"),
       titolo: "Capisci una chat senza aprirla", testo: "Tieni premuta una chat nell'elenco, sul telefono o sul computer: leggi cosa hai chiesto, cosa è stato fatto e cosa aspetta da te." },

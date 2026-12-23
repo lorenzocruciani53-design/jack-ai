@@ -2450,7 +2450,7 @@ btnNuovaPasswordOk.addEventListener("click", async () => {
 
 btnUtente.addEventListener("click", (e) => {
   e.stopPropagation();
-  if (document.getElementById("menu-contestuale")) {
+  if (document.querySelector("#menu-contestuale.menu-utente")) { // un altro riquadro aperto lascia il posto a questo menu
     chiudiMenu();
     return;
   }

@@ -179,7 +179,7 @@ aiu += sezione("", "Piano e pagamenti", "", None, domande(
     + domanda("Cos'è l'uso extra?", "Quando finisci l'uso del piano puoi prenderne dell'altro, da 5 €. Non scade e si usa solo quando il piano è finito. In Impostazioni › Piano puoi anche accendere la ricarica automatica.")
     + domanda("Posso avere un rimborso?", "Entro 14 giorni dall'acquisto puoi recedere e avere indietro la parte non usata. <a href=\"/vendita\">Condizioni di vendita</a>")),
   no("vendita", domanda("Quando si può prendere un piano?", "Gli abbonamenti aprono a breve. Intanto usi Jack gratis, e per i primi 7 giorni hai Plus in regalo, senza carta.")),
-  ("Dove vedo quanto uso mi resta?", "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno e della settimana. Da Plus in su c'è il limite di poche ore, che si ricarica in 6 ore, e quello della settimana, che riparte lunedì.")), id_="piano")
+  ("Dove vedo quanto uso mi resta?", "In Impostazioni › Piano. Con Gratis contano i messaggi del giorno. Da Plus in su c'è il limite di poche ore, che si ricarica in 6 ore, e quello della settimana, che riparte lunedì.")), id_="piano")
 aiu += sezione("", "Account e privacy", "", None, domande(
   ("Come accendo la verifica in due passaggi?", "In Impostazioni › Privacy e sicurezza. Ti serve un'app di autenticazione sul telefono."),
   ("Come proteggo una chat col PIN?", "In Impostazioni › Privacy e sicurezza scegli il PIN per chat e progetti. Le chat protette non le vede nessuno."),
@@ -219,7 +219,7 @@ _NOV_SE = {"mail-e-documenti": "posta", "pro-max-ragiona-di-piu": "profondo", "p
            "recesso-14-giorni": "vendita", "team-posto-potenziato": "vendita"}
 # Il testo per chi legge dal sito: quello dell'app dice «qui», e' troppo lungo per un elenco, o promette una cosa in piu'.
 _NOV_TESTI = {
-    "gratis-tetto-giorno": "Con Gratis hai fino a 300 messaggi al giorno, e si riparte a mezzanotte. Quanti te ne restano lo vedi in Impostazioni › Piano.",
+    "gratis-tetto-giorno": "Con Gratis hai fino a 50 messaggi al giorno, e si riparte a mezzanotte. Quanti te ne restano lo vedi in Impostazioni › Piano.",
     "piani-anno-e-sconti": "Con Plus, Pro o Max puoi pagare una volta l'anno e hai due mesi in regalo.",
     "jack-team": "Per chi lavora con soci o dipendenti: chat, clienti, preventivi che il cliente accetta da un link, fatture e scadenze, coi moduli del vostro mestiere. 14 giorni di prova, senza carta.",
     "dipinge-in-paint": "Sui PC Windows: manda una foto e scrivi «disegnala in Paint», oppure descrivi cosa vuoi vedere. Jack la dipinge col mouse, colore per colore, in una decina di minuti.",
@@ -336,7 +336,7 @@ stu = per("Per studenti", "Ti spiega finché non capisci.", "Poi ti interroga.",
    ("Spiega come vuoi tu", "Più semplice, con un esempio, passo per passo: chiedi finché non è chiaro."),
    ("Lingue", "Jack parla 50 lingue: traduce, corregge, e ti fa fare conversazione a voce."),
    ("Presentazioni", "«Fammi un PowerPoint su…»: te lo prepara e lo scarichi."),
-   ("Gratis per iniziare", "Fino a 300 messaggi al giorno, senza pagare. E i primi 7 giorni hai Plus in regalo, senza carta.")],
+   ("Gratis per iniziare", "Fino a 50 messaggi al giorno, senza pagare. E i primi 7 giorni hai Plus in regalo, senza carta.")],
   None,
   [("Da che età si può usare?", "Da 14 anni. Per comprare un piano servono 18 anni, oppure il permesso di un genitore."),
    ("Jack fa i compiti al posto mio?", "Può, ma non ti conviene: all'esame ci sei tu. Usalo per capire, ripassare e farti interrogare.")], scena=SCENA_STU,

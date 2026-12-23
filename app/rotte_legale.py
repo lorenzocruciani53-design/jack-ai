@@ -100,9 +100,10 @@ def _sostituzioni_crediti() -> dict[str, str]:
     def riga(p: str) -> str:
         c = crediti.CREDITI[p]
         if p == "gratis":
-            # Il Gratis non ha piu' il limite di poche ore (21/12/2026): solo quello del giorno e della settimana.
+            # Il Gratis non ha piu' il limite di poche ore (21/12/2026) ne' quello della settimana (23/12): solo il giorno.
+            settimana = f" e <strong>{n(c['settimana'])}</strong> a settimana" if crediti.conta_settimana(c) else ""
             return (f"<li>Jack {piani.NOMI[p]}: al massimo <strong>{n(c.get('giorno') or c['batteria'])}</strong> messaggi "
-                    f"al giorno e <strong>{n(c['settimana'])}</strong> a settimana (solo modelli gratuiti: 1 credito per "
+                    f"al giorno{settimana} (solo modelli gratuiti: 1 credito per "
                     f"messaggio; dopo i primi {n(crediti.SOGLIA_RISERVE_GRATIS)} messaggi del giorno rispondono i modelli "
                     "gratuiti di riserva, con risposte che possono essere più semplici)</li>")
         return (f"<li>Jack {piani.NOMI[p]}: <strong>{n(c['batteria'])} crediti</strong> ogni {crediti.ORE_BATTERIA} ore "

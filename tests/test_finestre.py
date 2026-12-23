@@ -30,8 +30,15 @@ os.environ["PIANI_ASSEGNATI"] = "finestre:max,finestre@prova.it:max"
 chat, code = c.get("/chat"), c.get("/code")
 chat_r, code_r = c.get("/chat?finestra=1&c=abc"), c.get("/code?finestra=1")
 chk("le quattro pagine si aprono", [p.status_code for p in (chat, code, chat_r, code_r)] == [200] * 4)
+# Chi esce da un'altra scheda mentre la pagina si apre: la sessione c'e' al primo sguardo e un attimo dopo no.
+from app import rotte_accesso
+prima, rotte_accesso._require_user = rotte_accesso._require_user, lambda richiesta: "finestre"
+uscito = TestClient(main.app, follow_redirects=False, base_url="https://testserver", raise_server_exceptions=False)
+chk("uscito mentre la pagina si apre: nessun errore del server, e nessun accesso regalato",
+    [(r.status_code, "set-cookie" in r.headers) for r in (uscito.get("/chat"), uscito.get("/chat?finestra=1"))] == [(200, False)] * 2)
+rotte_accesso._require_user = prima
 # Un promemoria, una chiamata o una novita' non devono comparire una volta per ogni riquadro aperto.
-SOLO_PAGINA = {"apertura", "app-nuova", "configurazione", "impostazioni", "puntini-voce", "voce", "quotidiano", "riassunto", "fianco", "novita", "lavori"}
+SOLO_PAGINA = {"apertura", "app-nuova", "configurazione", "impostazioni", "uso", "puntini-voce", "voce", "quotidiano", "riassunto", "fianco", "novita", "lavori"}
 s_chat, s_code, s_chat_r, s_code_r = map(script, (chat.text, code.text, chat_r.text, code_r.text))
 chk("la pagina normale ha tutto", SOLO_PAGINA | {"editor", "code", "jackcode", "finestre"} <= s_chat and s_chat == s_code, SOLO_PAGINA - s_chat)
 chk("nel riquadro di una chat solo la chat", s_chat - s_chat_r == SOLO_PAGINA | {"editor", "code"}, (s_chat - s_chat_r) ^ SOLO_PAGINA)

@@ -119,6 +119,7 @@ FINTO_SERVER = r'''
     }
     if (/^\/api\/(conversations|projects)\/[^/?]+(\?|$)/.test(percorso)) return json({});
     if (percorso === "/api/whoami") return json({ username: "prova", email: "prova@esempio.it" });
+    if (percorso === "/api/uso" && S.uso) return json(S.uso);
     if (percorso === "/api/preferenze" && metodo === "GET") return json({ preferenze: { nome_preferito: "Prova" } });
     if (percorso === "/api/mia-email" || percorso === "/api/imposta-password") return json({});
     if (percorso.startsWith("/api/chat/in-corso")) {
@@ -612,6 +613,78 @@ SCENARI = r'''
       ver(ACCEPT_ALLEGATI.foto === "image/" + stella && ACCEPT_ALLEGATI.galleria === "image/" + stella + ",video/" + stella
         && ACCEPT_ALLEGATI.video === "video/" + stella && ACCEPT_ALLEGATI.audio === "audio/" + stella, "tipi di file del menu «+»: gli stessi di prima", JSON.stringify(ACCEPT_ALLEGATI));
     });
+
+    await scenario("il cerchietto dell'uso", async () => {
+      const b = document.getElementById("btn-uso");
+      const pieno = () => Number(b.style.getPropertyValue("--uso"));
+      const riquadro = () => document.querySelector("#menu-contestuale.uso-scheda");
+      const letture = () => S.servite.filter((x) => x === "GET /api/uso").length;
+      const media = (piano, usate, al_giorno) => ({ senza_limiti: false, foto_usate: usate, foto: { [piano]: { al_giorno } } });
+      const gratis = (n) => ({ piano: "gratis", media: media("gratis", 3, 20), crediti: { senza_limiti: false, conta_ore: false, conta_settimana: false,
+        regola: { batteria: 300, settimana: 350, giorno: 50 }, batteria_rimasti: 300 - n, settimana_rimasti: 350 - n, giorno_rimasti: 50 - n } });
+      ver(b.offsetParent && !pieno() && b.getAttribute("aria-label") === "Il tuo uso", "cerchietto: c'e' subito, vuoto, accanto al nome", pieno());
+      S.uso = gratis(12);
+      const lette = letture();
+      for (let i = 0; i < 3; i++) dispatchEvent(new CustomEvent("jack-risposta", { detail: "ok" }));
+      ver(await finche(() => pieno() === 24, 4000) && b.title === "24% usato" && letture() === lette + 1, "dopo una risposta si aggiorna da solo; tre risposte di fila, una lettura", `${pieno()} ${letture() - lette}`);
+      b.click();
+      await pausa(80);
+      const t = riquadro()?.textContent || "";
+      ver(["Il tuo uso", "Piano Gratis", "Messaggi di oggi", "12 di 50", "Foto di oggi", "3 di 20"].every((x) => t.includes(x)) && !/settimana|queste ore/i.test(t),
+        "riquadro di Gratis: messaggi e foto di oggi, nessun altro limite", t);
+      ver(t.split("Ripartono a mezzanotte.").length === 2 && b.getAttribute("aria-expanded") === "true" && riquadro().contains(document.activeElement), "quando riparte si dice una volta sola", t);
+      const q = riquadro().getBoundingClientRect(), piede = b.parentElement.getBoundingClientRect();
+      ver(q.bottom <= piede.top && q.left >= 0 && q.top >= 0 && q.right <= innerWidth, "sta sopra il cerchietto, dentro lo schermo", `${q.top} ${q.bottom} ${piede.top}`);
+      S.uso = gratis(46);
+      JackUso.presto(0);
+      ver(await finche(() => riquadro()?.textContent.includes("46 di 50"), 4000) && b.classList.contains("quasi"), "aperto si aggiorna; vicino al limite diventa rosso", riquadro()?.textContent);
+      b.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      b.click();
+      await pausa(30);
+      ver(!riquadro() && b.getAttribute("aria-expanded") === "false", "un altro tocco lo chiude");
+      b.click();
+      btnUtente.click();
+      ver(!riquadro() && !!document.querySelector("#menu-contestuale.menu-utente"), "col riquadro aperto, il nome apre subito il suo menu");
+      b.click();
+      ver(!!riquadro() && !document.querySelector("#menu-contestuale.menu-utente"), "e viceversa: uno alla volta");
+      riquadro().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      ver(!riquadro() && document.activeElement === b, "Esc lo chiude e torna sul cerchietto", document.activeElement?.id);
+      await pausa(80);
+      const alle = (ore, minuti, giorni = 0) => { const d = new Date(); d.setDate(d.getDate() + giorni); return d.setHours(ore, minuti, 0, 0) / 1000; };
+      const nota = (x) => x.join("");
+      ver(nota(JackUso.notaOre({ batteria_piena_ts: 0, ore_batteria: 6 })) === "Dopo l'uso si ricarica da solo in 6 ore."
+        && nota(JackUso.notaOre({ batteria_piena_ts: alle(1, 5, 1) })) === "Si ricarica da solo, un po' alla volta: torna a 0% domani alle 01:05.", "quando torna a zero: oggi, domani o mai toccato");
+      const fra3 = new Date(alle(12, 0, 3) * 1000).toLocaleDateString("it-IT", { weekday: "long" });
+      const finisce = (d) => nota(JackUso.notaSettimana({ settimana_finisce_ts: d }));
+      ver(finisce(0) === "Riparte lunedì." && finisce(alle(23, 59)) === "Riparte lunedì. A questo ritmo finisce oggi." && finisce(alle(9, 0, 1)).endsWith("finisce domani.")
+        && finisce(alle(12, 0, 3)).endsWith(`finisce ${fra3}.`) && nota(JackUso.notaSettimana({ settimana_basta: true })) === "Riparte lunedì. A questo ritmo arrivi tranquillo a lunedì.",
+        "a questo ritmo: oggi, domani, il giorno o fino a lunedi'", finisce(alle(12, 0, 3)));
+      S.uso = { piano: "plus", media: media("plus", 100, 100), crediti: { senza_limiti: false, conta_ore: true, conta_settimana: true, ore_batteria: 6, batteria_piena_ts: alle(18, 40),
+        regola: { batteria: 300, settimana: 1500 }, batteria_rimasti: 225, settimana_rimasti: 900, settimana_basta: true } };
+      b.click();
+      await finche(() => riquadro()?.textContent.includes("Piano Plus"), 4000);
+      const p = riquadro()?.textContent || "";
+      ver(["Uso di queste ore", "25% usato", "torna a 0% alle 18:40", "Uso della settimana", "40% usato", "Riparte lunedì. A questo", "100 di 100"].every((x) => p.includes(x)) && !p.includes("Messaggi di oggi"),
+        "da Plus in su: poche ore, settimana e foto", p);
+      ver(pieno() === 40 && !b.classList.contains("quasi"), "il cerchietto segna il limite piu' vicino; le foto finite non lo riempiono", pieno());
+      const vera = window.apriImpostazioni;
+      let sezione = "";
+      window.apriImpostazioni = (s) => { sezione = s; };
+      riquadro().querySelector("button").click();
+      window.apriImpostazioni = vera;
+      ver(sezione === "abbonamento" && !riquadro(), "«Vedi il tuo piano» apre Impostazioni › Piano", sezione);
+      S.uso = { piano: "max", media: { senza_limiti: true, foto: {} }, crediti: { senza_limiti: true } };
+      b.click();
+      await finche(() => riquadro()?.textContent.includes("Hai tutto compreso"), 4000);
+      ver(riquadro()?.textContent.includes("Amministratore") && !riquadro().querySelector(".piani-avanzamento") && pieno() === 0, "chi non ha limiti: nessuna barra", riquadro()?.textContent);
+      S.online = false;
+      JackUso.presto(0);
+      await pausa(120);
+      ver(riquadro()?.textContent.includes("Hai tutto compreso"), "senza rete resta quello che si sapeva", riquadro()?.textContent);
+      chiudiMenu();
+      S.online = true;
+      S.uso = null;
+    });
   }
 
   // La pagina si apre gia' senza rete, con l'elenco e l'ultima chat salvati sul dispositivo.
@@ -842,9 +915,9 @@ SCENARI = r'''
 })();
 '''
 
-MIEI = ("chat-base.js", "moto.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "passaggio.js", "chat-avvio.js")
+MIEI = ("chat-base.js", "moto.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "passaggio.js", "chat-avvio.js", "uso.js")
 # (nome della prova, coda dell'indirizzo, quanti controlli almeno ci si aspetta)
-PROVE = [("tutto", "", 50), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
+PROVE = [("tutto", "", 64), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
 
 
 def trova_browser():

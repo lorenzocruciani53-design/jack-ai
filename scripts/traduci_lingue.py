@@ -104,6 +104,7 @@ NOTE = {
     "Salvo i disegni": "What Jack is doing right now: «Saving the drawings».",
     "Salvo i disegni…": "What Jack is doing right now: «Saving the drawings…».",
     "Le tue foto in Paint, quasi identiche": "Title of a tip: Jack copies the user's photos in Microsoft Paint and they come out almost identical to the originals.",
+    "Quanto ti resta, a colpo d'occhio": "Title of a news card about the little ring that shows the user's own usage: «What you have left, at a glance».",
     "Cosa ho fatto": _SCHEDA + "Heading, Jack speaking: «What I've done».",
     "Cosa mi serve da te": _SCHEDA + "Heading, Jack speaking, above what he needs the user to decide or do: «What I need from you».",
     "Cosa farei dopo": _SCHEDA + "Heading, Jack speaking, above his next step: «What I'd do next».",

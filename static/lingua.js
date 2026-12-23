@@ -6,7 +6,7 @@
 // Le frasi con parti che cambiano («300 crediti a settimana») si riconoscono dal modello «{} crediti a settimana».
 // Il testo dei messaggi (le risposte di Jack, quello che scrive l'utente) non si tocca mai.
 (() => {
-  const VERSIONE_LINGUE = "f17d9f544c";
+  const VERSIONE_LINGUE = "6e72f97a13";
   const LINGUE = {
     it: "Italiano", en: "English", es: "Español", fr: "Français", de: "Deutsch", pt: "Português", ro: "Română",
     uk: "Українська", ar: "العربية", zh: "中文", ja: "日本語", ko: "한국어", hi: "हिन्दी", bn: "বাংলা", ru: "Русский",
@@ -35,7 +35,7 @@
   window.LINGUE_APP = LINGUE;
   window.LINGUA_APP = lingua;
   // Per date e numeri (Intl): la variante del browser se e' la stessa lingua (en-GB, pt-PT...), se no la lingua.
-  window.LOCALE_APP = lingua === "it" ? "it-IT"
+  window.LOCALE_APP = lingua === "it" ? "it-IT" : lingua === "sr" ? "sr-Latn" // Jack in serbo usa le lettere latine: «subota», non «субота»
     : (navigator.languages || []).find((l) => String(l).toLowerCase().split("-")[0] === lingua) || lingua;
   document.documentElement.lang = lingua;
   if (DESTRA_SINISTRA.has(lingua)) document.documentElement.dir = "rtl";

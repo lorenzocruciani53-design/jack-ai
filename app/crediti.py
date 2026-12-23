@@ -31,13 +31,15 @@ from datetime import datetime, timedelta
 from . import piani, preferenze
 
 ORE_BATTERIA = 6
+# Gratis (23/12/2026, deciso con Lorenzo; il 21/12 era 300 al giorno e 1.000 a settimana): fino a 50 messaggi al giorno,
+# che ripartono a mezzanotte. I primi SOGLIA_RISERVE_GRATIS del giorno col modello principale; dopo si continua, ma
+# rispondono prima le riserve (ai_router: risparmia OpenRouter), cosi' le risposte gratuite, in comune per tutto Jack,
+# restano a chi ne ha usate poche. Conta solo il giorno: la batteria e' piu' grande (niente blocchi di poche ore) e la
+# settimana e' sette giorni pieni, quindi non ferma mai prima (conta_settimana).
+TETTO_GIORNO_GRATIS = int(os.environ.get("TETTO_GIORNO_GRATIS", "50") or 50)
 CREDITI = {
-    # Gratis (21/12/2026, deciso con Lorenzo; prima 30 ogni 6 ore, 50 al giorno e 200 a settimana): fino a 300
-    # messaggi al giorno e 1.000 a settimana (il Plus ne ha 1.500). I primi SOGLIA_RISERVE_GRATIS del giorno col
-    # modello principale; dopo si continua, ma rispondono prima le riserve (ai_router: risparmia OpenRouter), cosi'
-    # le risposte gratuite di OpenRouter, in comune per tutto Jack, restano a chi ne ha usate poche. La batteria
-    # e' grande quanto il giorno: per il Gratis non si ferma piu' a blocchi di poche ore.
-    "gratis": {"batteria": 300, "settimana": 1000, "giorno": int(os.environ.get("TETTO_GIORNO_GRATIS", "300") or 300)},
+    "gratis": {"batteria": max(300, TETTO_GIORNO_GRATIS), "settimana": min(7 * TETTO_GIORNO_GRATIS, 1000),
+               "giorno": TETTO_GIORNO_GRATIS},
     "plus": {"batteria": 300, "settimana": 1500},
     "pro": {"batteria": 1100, "settimana": 5500},
     "max": {"batteria": 2000, "settimana": 10000},
@@ -46,14 +48,33 @@ CREDITI = {
     "plus_potenziato": {"batteria": 750, "settimana": 3750},
 }
 # Gratis: oltre questi messaggi del giorno si risponde prima con le riserve (vedi sopra e prenota_messaggio).
-SOGLIA_RISERVE_GRATIS = int(os.environ.get("SOGLIA_RISERVE_GRATIS", "100") or 100)
-AVVISO_RISERVE = (f"Oggi hai scritto più di {SOGLIA_RISERVE_GRATIS} messaggi: puoi continuare, ma da qui le risposte "
-                  "sono un po' più semplici. Con Plus restano sempre al meglio, e c'è il ragionamento più profondo di Jack.")
+SOGLIA_RISERVE_GRATIS = int(os.environ.get("SOGLIA_RISERVE_GRATIS", "20") or 20)
+# Cosa legge chi ha Gratis quando il limite si avvicina o finisce. Le traduce la pagina, come le sue scritte:
+# scripts/estrai_frasi.py le prende da qui, coi {} al posto dei numeri.
+FRASI_GRATIS = {
+    "riserve": "Oggi hai scritto più di {} messaggi: puoi continuare, ma da qui le risposte sono un po' più semplici. "
+               "Con Plus restano sempre al meglio, e c'è il ragionamento più profondo di Jack.",
+    "restano": "Messaggi rimasti oggi: {}. Ripartono a mezzanotte.",
+    "finiti": "Hai usato i {} messaggi di oggi: ripartono a mezzanotte. "
+              "Con Plus hai molto più uso, e c'è il ragionamento più profondo di Jack.",
+}
+AVVISO_RISERVE = FRASI_GRATIS["riserve"].format(SOGLIA_RISERVE_GRATIS)
 # Crediti extra a cifra libera, in euro interi IVA inclusa: piu' se ne prendono, piu' crediti per euro. I
 # pacchetti sono la stessa regola gia' pronta. Guadagno ~44% o piu' anche se finiscono tutti in Claude
 # (a 480 per euro: 0,48 $ di Claude per ogni euro, che senza IVA e commissioni vale ~0,87 $). MOTORI_AI.md.
 EXTRA_EURO_MIN, EXTRA_EURO_MAX = 5, 200
 FASCE_EXTRA = ((25, 480), (10, 450), (5, 400))  # (da quanti euro, crediti per euro), dalla piu' alta
+
+
+def conta_settimana(regola: dict) -> bool:
+    """Il limite della settimana puo' fermare qualcuno? No se e' grande quanto sette giorni pieni: allora basta quello del
+    giorno, e chi ha Gratis non si vede davanti due numeri per la stessa cosa."""
+    return not regola.get("giorno") or regola["settimana"] < 7 * regola["giorno"]
+
+
+def conta_ore(regola: dict) -> bool:
+    """La batteria di poche ore puo' fermare qualcuno? No se e' grande almeno quanto il giorno intero (Gratis)."""
+    return not regola.get("giorno") or regola["batteria"] < regola["giorno"]
 
 
 def crediti_per_euro(euro: int) -> int:
@@ -189,7 +210,9 @@ def _stato(dati: dict, piano: str) -> dict:
 
 def _disponibili_piano(s: dict, piano: str) -> int:
     regola = CREDITI[piano]
-    limiti = [regola["batteria"] - s["batteria_usata"], regola["settimana"] - s["settimana_usati"]]
+    limiti = [regola["batteria"] - s["batteria_usata"]]
+    if conta_settimana(regola):
+        limiti.append(regola["settimana"] - s["settimana_usati"])
     if regola.get("giorno"):
         limiti.append(regola["giorno"] - int(s.get("giorno_usati") or 0))
     return max(0, math.floor(min(limiti)))
@@ -229,8 +252,10 @@ def _quando(ts: float) -> str:
 
 def _messaggio_finiti(s: dict, piano: str) -> str:
     regola = CREDITI[piano]
-    settimana_finita = regola["settimana"] - s["settimana_usati"] < 1
+    settimana_finita = conta_settimana(regola) and regola["settimana"] - s["settimana_usati"] < 1
     giorno_finito = bool(regola.get("giorno")) and regola["giorno"] - int(s.get("giorno_usati") or 0) < 1
+    if piano == "gratis" and giorno_finito and not settimana_finita:
+        return FRASI_GRATIS["finiti"].format(regola["giorno"])
     if settimana_finita:
         testo = "Hai raggiunto il limite di questa settimana: riparte lunedì."
     elif giorno_finito:
@@ -641,8 +666,14 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
                     and s.get("avviso_riserve") != s.get("giorno")):
                 s["avviso_riserve"] = s.get("giorno")
                 fuori.append({"tipo": "crediti", "testo": AVVISO_RISERVE})
+            # Tetto del giorno: quando ne resta un quinto si dice quanti sono, una volta al giorno. Cosi' la fine non
+            # arriva all'improvviso (dal 23/12/2026 il Gratis ne ha 50, non piu' 300).
+            restano = regola["giorno"] - int(s.get("giorno_usati") or 0) if regola.get("giorno") else 0
+            if 0 < restano <= regola.get("giorno", 0) // 5 and s.get("avviso_giorno") != s.get("giorno"):
+                s["avviso_giorno"] = s.get("giorno")
+                fuori.append({"tipo": "crediti", "testo": FRASI_GRATIS["restano"].format(restano)})
             uso_b = s["batteria_usata"] / regola["batteria"]
-            uso_s = int(s["settimana_usati"]) / regola["settimana"]
+            uso_s = int(s["settimana_usati"]) / regola["settimana"] if conta_settimana(regola) else 0
             extra = " Se ti serve, in Impostazioni › Piano c'è l'uso extra." if piano != "gratis" else ""
             # Settimana: al 50% solo se a questo ritmo non arriva a lunedi'; al 75% e al 90% sempre.
             soglia = next((x for x in (90, 75, 50) if uso_s * 100 >= x), 0)
@@ -665,7 +696,7 @@ def avvisi(username: str, messaggi_prima: int = 0, caratteri_prima: int = 0, car
                               f"Si ricarica da solo: torna a 0% {_quando(piena)}."})
             # Si salva solo se e' cambiato un avviso. Il resto (batteria ricaricata col tempo, giorno o settimana
             # nuovi) si ricalcola uguale alla prossima lettura: prima ogni risposta riscriveva la riga intera.
-            if any((s.get(k) or 0) != (vecchio.get(k) or 0) for k in ("avviso_riserve", "avviso_settimana", "avviso_batteria")):
+            if any((s.get(k) or 0) != (vecchio.get(k) or 0) for k in ("avviso_riserve", "avviso_giorno", "avviso_settimana", "avviso_batteria")):
                 dati[_CHIAVE] = s
 
         preferenze.aggiorna_interni(username, guarda)
@@ -690,16 +721,23 @@ def stato(username: str) -> dict:
     regola = CREDITI[piano]
     usata = s["batteria_usata"]
     piena = _ora() + usata * ORE_BATTERIA * 3600 / regola["batteria"] if usata > 0 else None
+    finisce, previsione = _previsione_settimana(s, regola)
     return {
         "senza_limiti": False, **regole,
+        # La regola di questa persona (col posto potenziato del Team non e' quella del suo piano) e quali limiti possono
+        # fermarla davvero: la pagina Piano e il cerchietto (uso.js) mostrano solo quelli.
+        "regola": regola, "conta_ore": conta_ore(regola), "conta_settimana": conta_settimana(regola),
         "batteria_rimasti": max(0, math.floor(regola["batteria"] - usata)),
         "batteria_piena": _quando(piena) if piena else "",
+        "batteria_piena_ts": int(piena or 0),  # la pagina scrive da se' l'ora e il giorno, nella lingua dell'app (uso.js)
         "settimana_rimasti": max(0, regola["settimana"] - int(s["settimana_usati"])),
         "settimana_riparte": _lunedi_prossimo().isoformat(),
         **({"giorno_rimasti": max(0, regola["giorno"] - int(s.get("giorno_usati") or 0))} if regola.get("giorno") else {}),
         "extra": s["extra"],
         "extra_utili": piano != "gratis",
-        "previsione": _previsione_settimana(s, regola)[1],
+        "previsione": previsione,
+        "settimana_finisce_ts": int(finisce.timestamp()) if finisce else 0,
+        "settimana_basta": bool(previsione) and not finisce,
         "per_tipo": [{"voce": VOCI[k], "crediti": v} for k, v in sorted(s["per_tipo"].items(), key=lambda x: -x[1])
                      if k in VOCI and v > 0],
     }

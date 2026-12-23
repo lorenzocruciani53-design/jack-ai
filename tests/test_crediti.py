@@ -26,7 +26,7 @@ for nome in ("gina", "folla", "lia"):
 
 ADESSO = [datetime(2030, 3, 13, 9, 0, tzinfo=piani._fuso()).timestamp()]  # mercoledi' mattina: niente cambio di settimana
 # Le regole della batteria e della settimana provate coi numeri piccoli del Gratis di prima (30 ogni 6 ore, 200 a
-# settimana, 50 al giorno): quelli veri di adesso (300 al giorno, 1.000 a settimana) li prova test_soglia_gratis.py.
+# settimana, 50 al giorno): quelli veri di adesso (50 al giorno, e basta) li prova test_soglia_gratis.py.
 crediti.CREDITI["gratis"] = {"batteria": 30, "settimana": 200, "giorno": 50}
 crediti._ora = lambda: ADESSO[0]
 

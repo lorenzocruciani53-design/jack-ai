@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/static/finestre.css" />
 <link rel="stylesheet" href="/static/riassunto.css" />
 <link rel="stylesheet" href="/static/fianco.css" />
+<link rel="stylesheet" href="/static/uso.css" />
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
 <link rel="icon" type="image/png" href="/static/icons/jack-favicon.png" />
 <link rel="apple-touch-icon" href="/static/icons/jack-apple-180.png" />
@@ -62,6 +63,9 @@
         <span id="nome-utente" class="nome-utente"></span>
         <span id="piano-utente" class="piano-utente" hidden></span>
         <svg viewBox="0 0 24 24" class="icona"><polyline points="7 15 12 20 17 15"/><polyline points="7 9 12 4 17 9"/></svg>
+      </button>
+      <button type="button" id="btn-uso" class="btn-uso" title="Il tuo uso" aria-label="Il tuo uso" aria-haspopup="dialog" aria-expanded="false">
+        <svg viewBox="0 0 20 20" class="uso-cerchio" aria-hidden="true"><circle cx="10" cy="10" r="8"/><circle class="uso-arco" cx="10" cy="10" r="8" pathLength="100"/></svg>
       </button>
     </div>
     <div class="azioni-nascoste" hidden>
@@ -312,6 +316,7 @@
   <!-- Fin qui basta per vedere la chat (o la schermata di Jack Code, vedi code_page): il primo disegno della pagina
        aspetta questo punto e non oltre (aspetto.js). Il resto si carica subito dopo, mentre gia' si guarda. -->
   <i id="prima-vista" hidden></i>
+  <script src="/static/uso.js" defer></script>
   <script src="/static/impostazioni.js" defer></script>
   <script src="/static/puntini-voce.js" defer></script>
   <script src="/static/voce.js" defer></script>

@@ -1,0 +1,30 @@
+/* Il cerchietto dell'uso accanto al nome e il suo riquadro (uso.js). Le barre sono quelle di Impostazioni › Piano
+   (stile-piani-code.css); il foglio dal basso e il velo sono quelli dei menu (stile-impostazioni.css). */
+.sidebar-piede { display: flex; align-items: center; gap: 2px; }
+.sidebar-piede .btn-utente { flex: 1; min-width: 0; }
+.btn-uso { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: none; border-radius: 10px; background: none; cursor: pointer; }
+.btn-uso:hover, .btn-uso[aria-expanded="true"] { background: var(--bg-sopra); }
+.uso-cerchio { width: 18px; height: 18px; transform: rotate(-90deg); }
+.uso-cerchio circle { fill: none; stroke: color-mix(in srgb, var(--testo) 19%, transparent); stroke-width: 2.6; } /* si vede anche sul fondo premuto */
+/* A zero resta un puntino in cima: si capisce da dove parte. */
+.uso-cerchio .uso-arco { stroke: var(--accento); stroke-linecap: round; stroke-dasharray: var(--uso, 0) 100; transition: stroke-dasharray 0.5s ease; }
+.btn-uso.quasi .uso-arco { stroke: var(--pericolo); }
+
+.uso-scheda { width: 288px; max-width: calc(100vw - 16px); padding: 15px 16px 16px; outline: none; }
+.uso-testa { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+.uso-testa h3 { margin: 0; font-size: 0.98em; font-weight: 600; }
+.uso-piano { color: var(--muto); font-size: 0.84em; text-align: end; }
+.piani-uso.uso-corpo { gap: 14px; padding: 0; }
+.uso-corpo .piani-uso-riga { font-size: 0.9em; }
+.uso-corpo strong { font-size: 0.94em; font-weight: 600; }
+.uso-corpo p { margin: 0; color: var(--muto); font-size: 0.88em; line-height: 1.45; }
+.uso-corpo strong + p { margin-top: -10px; }
+.uso-vai { width: 100%; min-height: 36px; margin-top: 15px; padding: 7px 12px; border: 1px solid var(--bordo); border-radius: 11px; background: none; color: var(--testo); font: inherit; font-size: 0.88em; font-weight: 550; cursor: pointer; }
+.uso-vai:hover { background: var(--bg-tenue); }
+
+@media (pointer: coarse) { .btn-uso { width: 44px; height: 44px; } }
+@media (max-width: 760px) {
+  .menu-popup.uso-scheda.foglio { max-width: none; padding: 28px 20px calc(20px + env(safe-area-inset-bottom)); }
+  .uso-scheda.foglio .uso-vai { min-height: 46px; font-size: 0.96em; }
+}
+@media (prefers-reduced-motion: reduce) { .uso-cerchio .uso-arco { transition: none; } }

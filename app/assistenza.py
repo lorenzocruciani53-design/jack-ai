@@ -82,7 +82,8 @@ def _gratis() -> str:
     g = crediti.CREDITI["gratis"]
     return (f"Il Gratis: fino a {g.get('giorno') or g['batteria']} messaggi al giorno (i primi "
             f"{crediti.SOGLIA_RISERVE_GRATIS} con il modello principale, poi con quelli di riserva, che possono dare "
-            f"risposte più semplici) e {g['settimana']} alla settimana.")
+            "risposte più semplici)" + (f" e {g['settimana']} alla settimana." if crediti.conta_settimana(g) else
+                                       ", che ripartono a mezzanotte."))
 
 
 def _connettori_pronti() -> str:

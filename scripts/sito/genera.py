@@ -425,7 +425,7 @@ p = '''<section class="testata-pag">
 <section class="sezione entra" style="margin-top:34px">
   <div class="piani" data-vede="te">
 ''' + card("Gratis", "0 €", "0 €<em>&nbsp;</em>", "Per conoscere Jack", False, [
-    "Fino a 300 messaggi al giorno, i primi 100 al meglio", "Chat con Jack, scritta e a voce, con 8 voci", "Ricerca sul web e lettura di file, foto, audio e video",
+    "Fino a 50 messaggi al giorno, i primi 20 al meglio", "Chat con Jack, scritta e a voce, con 8 voci", "Ricerca sul web e lettura di file, foto, audio e video",
     "Memoria: si ricorda di te e di cosa stai facendo", "Promemoria con notifica, o Jack che ti chiama", "20 foto al giorno"], "Inizia gratis", nota="Per sempre", miei=("Apri Jack", "/")) \
   + card("Plus", M("20 €"), A("200 €", "16,67 €"), "Per ogni giorno", True, [
     ("profondo", "<b>Ragionamento profondo</b> per le domande difficili, col nostro modello più potente"),
@@ -468,7 +468,7 @@ def g(nome):
     return f'<tr class="gruppo-t"><th colspan="5">{nome}</th></tr>'
 p += sezione("Confronta", "Tutto, piano per piano.", "", None,
   '<div class="tabella-box"><table class="tabella"><thead><tr><th></th><th>Gratis</th><th>Plus</th><th>Pro</th><th>Max</th></tr></thead><tbody>'
-  + g("Quanto puoi usarlo") + r("Messaggi a settimana", "1.000", "1.500", "3,7 volte Plus", "6,7 volte Plus")
+  + g("Quanto puoi usarlo") + r("Messaggi a settimana", "350", "1.500", "3,7 volte Plus", "6,7 volte Plus")
   + se("profondo", r("Ragionamento profondo", N, S, S, S)) + r("Uso extra quando finisce", N, S, S, S)
   + g("Parlare con Jack") + r("Chat e voce, 8 voci", S, S, S, S) + r("Ricerca sul web", S, S, S, S)
   + r("Legge file, foto, audio e video", S, S, S, S) + r("Memoria", S, S, S, S) + r("Promemoria e chiamate", S, S, S, S)
@@ -478,12 +478,12 @@ p += sezione("Confronta", "Tutto, piano per piano.", "", None,
   + g("Sul tuo computer") + r("Jack Code", N, S, S, S) + r("Usa il PC: Paint, schermo, mouse e tastiera", N, S, S, S)
   + r("Lavori in sottofondo", "1 alla volta", "3 insieme", "5 insieme", "8 insieme")
   + '</tbody></table></div>'
-  '<p class="nota-fondo">Con Gratis arrivi a 300 messaggi al giorno: dopo i primi 100 continui, ma le risposte sono un po\' più semplici.</p>', id_="confronta")
+  '<p class="nota-fondo">Con Gratis arrivi a 50 messaggi al giorno: dopo i primi 20 continui, ma le risposte sono un po\' più semplici.</p>', id_="confronta")
 p += sezione("Domande", "Domande frequenti", "", None, '<div class="domande">'
   '<details><summary>Devo mettere la carta per la prova?</summary><p>No. I 7 giorni di Plus partono da soli la prima volta che usi Jack e finiscono da soli: poi torni a Gratis, senza addebiti.</p></details>'
   '<details><summary>Pro e Max hanno funzioni in più di Plus?</summary><p>Le funzioni sono le stesse, da Jack Code al tuo PC. Con Pro e Max puoi usarle molto di più ogni giorno, con più foto, più file e più spazio.</p></details>'
   '<!--TOP--><details><summary>Cosa sono le foto top?</summary><p>Da Plus in su, le foto che chiedi a Jack le crea uno dei generatori di immagini migliori che ci sono. Non hanno un numero fisso: consumano l\'uso del tuo piano, quindi con Pro e Max ne fai molte di più. Quando l\'uso finisce, e con Gratis o durante la prova, le foto sono in qualità standard, sempre gratis.</p></details><!--/TOP-->'
-  '<details><summary>Come funzionano i limiti d\'uso?</summary><p><span>Con Gratis fino a 300 messaggi al giorno e 1.000 a settimana. Da Plus in su i limiti sono due: uno di poche ore, che si ricarica da solo in 6 ore, e uno della settimana, che riparte lunedì.</span> <span>In Impostazioni › Piano vedi a che punto sei.</span>'
+  '<details><summary>Come funzionano i limiti d\'uso?</summary><p><span>Con Gratis fino a 50 messaggi al giorno. Da Plus in su i limiti sono due: uno di poche ore, che si ricarica da solo in 6 ore, e uno della settimana, che riparte lunedì.</span> <span>In Impostazioni › Piano vedi a che punto sei.</span>'
   + se("profondo", " <span>Un ragionamento profondo consuma più di una risposta normale.</span>") + '</p></details>'
   '<details><summary>Cosa succede quando finisce?</summary><p><span>Jack ti dice tra quanto puoi riscrivere.</span> '
   + o_se("vendita", "Da Plus in su puoi prendere dell\'uso extra, da 5 €, che non scade e si usa solo quando hai finito il piano.",

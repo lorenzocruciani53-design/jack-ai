@@ -2059,13 +2059,16 @@
       ...(allegati.length ? [["File che alleghi"], ...allegati] : []),
     ];
   }
+  // La barra di un limite: rossa quando manca poco, come nel cerchietto accanto al nome (uso.js).
+  const barraUso = (usati, totale) => h("div", { class: "piani-avanzamento" + (totale && usati / totale >= 0.9 ? " quasi" : ""),
+    style: `--p:${totale ? Math.min(1, usati / totale).toFixed(3) : 0}` }, h("i"));
   // Quante foto (oggi) e video (questa settimana) restano, con una barra ciascuno.
   function usoMedia(m, piano) {
     if (!m || m.senza_limiti) return null;
     const f = m.foto[piano], v = m.video[piano];
     const voce = (titolo, usati, totale, nota) => h("div", { class: "piani-uso-voce" },
       h("div", { class: "piani-uso-riga" }, h("span", {}, titolo), h("b", {}, `${Math.min(usati, totale)} di ${totale}`)),
-      h("div", { class: "piani-avanzamento", style: `--p:${totale ? Math.min(1, usati / totale).toFixed(3) : 0}` }, h("i")),
+      barraUso(usati, totale),
       h("small", {}, nota));
     // Le foto top non hanno un numero: usano l'uso del piano (le barre qui sopra). Si dice solo quante oggi.
     const qualita = !m.foto_qualita_attive || piano === "gratis" ? "Ripartono a mezzanotte."
@@ -2080,14 +2083,13 @@
   function usoAllegati(al) {
     if (!al || al.senza_limiti) return null;
     const r = al.mio;
-    const barra = (usati, totale) => h("div", { class: "piani-avanzamento", style: `--p:${totale ? Math.min(1, usati / totale).toFixed(3) : 0}` }, h("i"));
     const spazio = h("div", { class: "piani-uso-voce" });
     const disegnaSpazio = (usato) => {
       const totale = r.spazio_gb * 1073741824;
       const testo = usato >= 1073741824 ? `${String(+(usato / 1073741824).toFixed(1)).replace(".", ",")} GB` : `${Math.round(usato / 1048576)} MB`;
       spazio.replaceChildren(
         h("div", { class: "piani-uso-riga" }, h("span", {}, "Spazio per i tuoi file"), h("b", {}, `${testo} di ${r.spazio_gb} GB`)),
-        barra(usato, totale),
+        barraUso(usato, totale),
         h("small", {}, "Cancellando una chat se ne vanno anche i suoi file." + (r.video_un_giorno ? " I video allegati restano un giorno." : "")));
     };
     if (al.archivio) {
@@ -2097,7 +2099,7 @@
     return h("div", { class: "piani-uso" },
       h("div", { class: "piani-uso-voce" },
         h("div", { class: "piani-uso-riga" }, h("span", {}, "File allegati oggi"), h("b", {}, `${numero(Math.min(al.usati_oggi, r.al_giorno))} di ${numero(r.al_giorno)}`)),
-        barra(al.usati_oggi, r.al_giorno),
+        barraUso(al.usati_oggi, r.al_giorno),
         h("small", {}, `Ripartono a mezzanotte. Fino a ${r.per_messaggio} in un messaggio.`)),
       al.archivio ? spazio : null);
   }
@@ -2113,22 +2115,21 @@
   // Le due barre dell'uso (poche ore e settimana), in percentuale, e l'uso extra in euro.
   function usoCrediti(c, piano) {
     if (!c || c.senza_limiti || c.batteria_rimasti === undefined) return null;
-    const r = c.piani[piano];
-    const voce = (titolo, usati, totale, nota) => h("div", { class: "piani-uso-voce" },
-      h("div", { class: "piani-uso-riga" }, h("span", {}, titolo), h("b", {}, `${Math.round(Math.min(1, Math.max(0, usati / totale)) * 100)}% usato`)),
-      h("div", { class: "piani-avanzamento", style: `--p:${Math.min(1, usati / totale).toFixed(3)}` }, h("i")),
+    const r = c.regola || c.piani[piano]; // la sua: col posto potenziato del Team non e' quella del piano
+    const voce = (titolo, usati, totale, nota, valore) => h("div", { class: "piani-uso-voce" },
+      h("div", { class: "piani-uso-riga" }, h("span", {}, titolo), h("b", {}, valore || `${Math.round(Math.min(1, Math.max(0, usati / totale)) * 100)}% usato`)),
+      barraUso(usati, totale),
       h("small", {}, nota));
     const usatiOra = r.batteria - c.batteria_rimasti;
-    // Col Gratis la barra delle ore e' grande quanto il giorno: mostrarla sarebbe la stessa cosa due volte.
-    const soloGiorno = r.giorno && r.batteria >= r.giorno;
+    // Solo i limiti che possono fermarti davvero: col Gratis conta il giorno, e basta (crediti.conta_ore, conta_settimana).
     return h("div", { class: "piani-uso" },
-      !soloGiorno && voce("Uso di queste ore", usatiOra, r.batteria,
-        usatiOra > 0 ? `Si ricarica da solo, un po' alla volta: torna a 0% ${c.batteria_piena}.` : `Dopo l'uso si ricarica da solo in ${c.ore_batteria} ore.`),
-      voce("Uso della settimana", r.settimana - c.settimana_rimasti, r.settimana, `Riparte lunedì.${c.previsione ? " " + c.previsione : ""}`),
+      c.conta_ore !== false && voce("Uso di queste ore", usatiOra, r.batteria, window.JackUso.notaOre(c)),
+      c.conta_settimana !== false && voce("Uso della settimana", r.settimana - c.settimana_rimasti, r.settimana, window.JackUso.notaSettimana(c)),
       r.giorno && c.giorno_rimasti !== undefined && voce("Messaggi di oggi", r.giorno - c.giorno_rimasti, r.giorno,
         (piano === "gratis" && c.soglia_riserve
           ? `I primi ${numero(c.soglia_riserve)} con le risposte migliori, poi più semplici. Al massimo ${numero(r.giorno)} al giorno, ripartono a mezzanotte.`
-          : `Al massimo ${numero(r.giorno)} al giorno. Ripartono a mezzanotte.`)),
+          : `Al massimo ${numero(r.giorno)} al giorno. Ripartono a mezzanotte.`),
+        `${numero(r.giorno - c.giorno_rimasti)} di ${numero(r.giorno)}`),
       (c.extra > 0 || c.extra_utili) && h("div", { class: "piani-uso-voce" },
         h("div", { class: "piani-uso-riga" }, h("span", {}, "Uso extra"), h("b", {}, c.extra > 0 ? durataExtra(c, piano, c.extra) : "Nessuno")),
         h("small", {}, c.extra_utili ? "Si usa solo quando una barra è piena. Non scade."
@@ -2796,7 +2797,7 @@
             + `Crescono anche le foto${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. In più Jack ragiona a fondo più spesso, `
             + "fa più lavori in sottofondo insieme (5 con Pro, 8 con Max) e la sua squadra ha più mani (10 con Pro, 20 con Max)."],
           ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Se hai già Plus, Pro o Max lo tieni e continui a pagarlo a parte; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.`],
-          ["Come funzionano i limiti d'uso?", "Plus, Pro e Max hanno due limiti: uno di poche ore, che si ricarica da solo, e uno della settimana, che riparte lunedì; il Gratis ha un limite al giorno e uno della settimana. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
+          ["Come funzionano i limiti d'uso?", "Plus, Pro e Max hanno due limiti: uno di poche ore, che si ricarica da solo, e uno della settimana, che riparte lunedì; il Gratis ha solo quello del giorno, che riparte a mezzanotte. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
           ["Cosa succede quando raggiungo il limite?", "Jack ti dice tra quanto puoi riscrivere: il limite di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Da Plus in su puoi anche prendere dell'uso extra, che non scade"
             + (pag.attivi ? ", o accendere la ricarica automatica." : ".")],
           ["Cosa succede quando finisco le foto?", a.media?.foto_qualita_attive

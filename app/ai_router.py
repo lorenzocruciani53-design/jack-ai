@@ -450,7 +450,7 @@ def _modello_dei_piani() -> str:
                 "quello del piano Gratis (se in un momento non risponde, rispondono i modelli gratuiti); costa "
                 "all'utente come un messaggio normale.")
     return ("per ora con Plus, Pro e Max i messaggi normali li fanno gli stessi modelli del piano Gratis, senza la "
-            "soglia dei 100 messaggi al giorno: non dire che le risposte sono di un modello migliore.")
+            "soglia dei 20 messaggi al giorno: non dire che le risposte sono di un modello migliore.")
 
 
 # Senza il servizio a pagamento (piani.ragionamento_profondo_attivo) il ragionamento profondo non c'e' (22/12/2026).
@@ -1629,7 +1629,7 @@ async def _prima_fila(messages: list[dict], model: str, tools: list[dict] | None
         return None
     else:
         salito = model == MODELLO_FORTE and scelta.modello == MODELLO_GENERICO  # durante la richiesta si e' passati al forte
-        # Oltre i primi 100 messaggi del giorno di Gratis (solo_riserve) la piu' brava va in fondo: resta a chi ne ha usati pochi.
+        # Oltre i primi messaggi del giorno di Gratis (solo_riserve) la piu' brava va in fondo: resta a chi ne ha usati pochi.
         passi = scelta_ai.scaletta(scelta.campo, a_fondo=scelta.a_fondo or salito, pensiero_minimo=scelta.pensiero_minimo,
                                    riservati=_dati_riservati(messages),
                                    evita=scelta.evita or (scelta_ai.PRIMA_DI_TUTTE if _RISERVE_PER_SOGLIA.get() else ""))

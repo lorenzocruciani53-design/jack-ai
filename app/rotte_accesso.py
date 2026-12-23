@@ -540,7 +540,7 @@ def chat_page(request: Request):
 # pagina che contiene i riquadri. Cosi' un riquadro si apre in fretta, pesa poco e un promemoria o una novita' non
 # compaiono una volta per riquadro.
 _RE_SOLO_PAGINA = re.compile(
-    r'[ \t]*<script src="/static/(?:apertura|riassunto|fianco|app-nuova|configurazione|impostazioni|puntini-voce|voce|quotidiano|novita|'
+    r'[ \t]*<script src="/static/(?:apertura|riassunto|fianco|app-nuova|configurazione|impostazioni|puntini-voce|voce|quotidiano|novita|uso|'
     r'lavori)\.js[^"]*"[^>]*></script>\r?\n?')
 _RE_SOLO_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code)\.js[^"]*"[^>]*></script>\r?\n?')
 _RE_SCRIPT_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code|jackcode)\.js[^"]*"[^>]*></script>\r?\n?')
@@ -560,8 +560,9 @@ def _per_riquadro(html_pagina: str) -> HTMLResponse:
 def _rinnova_accesso(request: Request, risposta: HTMLResponse) -> HTMLResponse:
     # L'accesso si rinnova a ogni apertura: chi usa Jack non viene mai buttato fuori.
     sessione = auth.get_session(request)
-    risposta.set_cookie(auth.COOKIE_NAME, auth.create_session_token(sessione["u"], sessione.get("s"), sessione.get("e") or 0),
-                        max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
+    if sessione:  # None: e' uscito da un'altra scheda proprio adesso, e la pagina lo rimanda all'accesso da se'
+        risposta.set_cookie(auth.COOKIE_NAME, auth.create_session_token(sessione["u"], sessione.get("s"), sessione.get("e") or 0),
+                            max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
     return risposta
 
 

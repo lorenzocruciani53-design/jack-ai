@@ -1,6 +1,6 @@
-"""Gratis dal 21/12/2026: fino a 300 messaggi al giorno e 1.000 a settimana, senza piu' il blocco di 30 ogni 6 ore.
-I primi 100 del giorno col modello principale; dal 101° prima le riserve (OpenRouter solo se non risponde nessuna),
-con un avviso una volta al giorno. Chi paga non cambia. Servizi AI tutti finti: niente rete, niente quote vere."""
+"""Gratis dal 23/12/2026: fino a 50 messaggi al giorno, e basta (niente blocchi di poche ore, niente limite della
+settimana). I primi 20 del giorno col modello principale; dal 21° prima le riserve (OpenRouter solo se non risponde
+nessuna), con un avviso una volta al giorno; un altro quando ne restano 10. Chi paga non cambia. Servizi AI tutti finti: niente rete, niente quote vere."""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
 import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="piero:plus", ANTHROPIC_API_KEY="", POLLINATIONS_API_KEY="", JACK_SENZA_CORNICE="1")
@@ -41,52 +41,66 @@ def manda(nome, n):
 
 # 1. I numeri ------------------------------------------------------------------------------------------------------
 g = crediti.CREDITI["gratis"]
-chk("Gratis: 300 al giorno, 1.000 a settimana", g["giorno"] == 300 and g["settimana"] == 1000, g)
-chk("…la batteria non ferma prima del giorno (niente piu' 30 ogni 6 ore)", g["batteria"] >= g["giorno"], g)
+chk("Gratis: 50 al giorno", g["giorno"] == 50, g)
+chk("…conta solo il giorno: ne' le poche ore ne' la settimana fermano prima", not crediti.conta_ore(g) and not crediti.conta_settimana(g), g)
+chk("…chi paga ha le ore e la settimana", all(crediti.conta_ore(crediti.CREDITI[p]) and crediti.conta_settimana(crediti.CREDITI[p]) for p in ("plus", "pro", "max")))
+chk("…e coi numeri di prima (300 e 1.000) la settimana contava", crediti.conta_settimana({"batteria": 300, "giorno": 300, "settimana": 1000}))
 chk("…e il Plus ha ancora piu' uso a settimana", crediti.CREDITI["plus"]["settimana"] > g["settimana"])
-chk("soglia del modello principale: 100", crediti.SOGLIA_RISERVE_GRATIS == 100)
+chk("soglia del modello principale: 20", crediti.SOGLIA_RISERVE_GRATIS == 20)
 
 # 2. La soglia -----------------------------------------------------------------------------------------------------
 chk("anna e' su Gratis", piani.piano_di("anna") == "gratis")
-fatti, errore, dopo = manda("anna", 100)
-chk("100 messaggi di fila, tutti col modello principale", fatti == 100 and not any(d["solo_riserve"] for d in dopo),
+fatti, errore, dopo = manda("anna", 20)
+chk("20 messaggi di fila, tutti col modello principale", fatti == 20 and not any(d["solo_riserve"] for d in dopo),
     (fatti, errore))
 fatti, errore, dopo = manda("anna", 1)
-chk("il 101° passa, ma con le riserve", fatti == 1 and dopo[0]["solo_riserve"], (fatti, errore, dopo))
+chk("il 21° passa, ma con le riserve", fatti == 1 and dopo[0]["solo_riserve"], (fatti, errore, dopo))
 fatti, errore, dopo = manda("anna", 300)
-chk("si continua fino a 300 al giorno, sempre con le riserve", fatti == 199 and all(d["solo_riserve"] for d in dopo), fatti)
-chk("il 301° no: dice che ripartono a mezzanotte e propone Plus",
-    errore and "300 messaggi di oggi" in errore and "mezzanotte" in errore and "Plus" in errore, errore)
+chk("si continua fino a 50 al giorno, sempre con le riserve", fatti == 29 and all(d["solo_riserve"] for d in dopo), fatti)
+chk("il 51° no: dice che ripartono a mezzanotte e propone Plus",
+    errore and "50 messaggi di oggi" in errore and "mezzanotte" in errore and "Plus" in errore, errore)
 ADESSO[0] = datetime(2030, 3, 14, 0, 1, tzinfo=piani._fuso()).timestamp()  # mezzanotte passata
 fatti, _, dopo = manda("anna", 1)
 chk("giorno nuovo: di nuovo il modello principale", fatti == 1 and not dopo[0]["solo_riserve"], dopo)
 s = crediti.stato("anna")
-chk("la settimana conta tutti i 301", s["settimana_rimasti"] == 1000 - 301, s)
-preferenze.aggiorna_interni("anna", lambda d: d["_crediti"].__setitem__("settimana_usati", 998))
-fatti, errore, _ = manda("anna", 5)
-chk("la settimana finisce a 1.000 e lo dice", fatti == 2 and "settimana" in errore and "lunedì" in errore, (fatti, errore))
+chk("la pagina sa quale limite conta", s["conta_ore"] is False and s["conta_settimana"] is False and s["regola"] == g and s["giorno_rimasti"] == 49, s)
+preferenze.aggiorna_interni("anna", lambda d: d["_crediti"].__setitem__("settimana_usati", 900))
+crediti.avvisi("anna")  # quello delle ore o della settimana non deve uscire
+fatti, errore, _ = manda("anna", 60)
+chk("chi questa settimana ne ha gia' scritti 900 (col limite di prima) oggi ne ha 50 come tutti",
+    fatti == 49 and "di oggi" in errore and "settimana" not in errore, (fatti, errore))
+chk("…e nessun avviso parla della settimana", not [a for a in crediti.avvisi("anna") if "settimana" in a["testo"]])
 
 fatti, _, dopo = manda("piero", 150)
 chk("chi paga (Plus) non passa mai alle riserve", fatti == 150 and not any(d["solo_riserve"] for d in dopo), fatti)
 chk("…e non ha il tetto del giorno", "giorno_rimasti" not in crediti.stato("piero"))
 
-# 3. L'avviso, una volta al giorno --------------------------------------------------------------------------------
+# 3. Gli avvisi, una volta al giorno ------------------------------------------------------------------------------
 ADESSO[0] = datetime(2030, 3, 13, 9, 0, tzinfo=piani._fuso()).timestamp()
-manda("bea", 100)
-chk("fino a 100 nessun avviso", not [a for a in crediti.avvisi("bea") if a["testo"] == crediti.AVVISO_RISERVE])
+manda("bea", 20)
+chk("fino a 20 nessun avviso", not [a for a in crediti.avvisi("bea") if a["testo"] == crediti.AVVISO_RISERVE])
 manda("bea", 1)
 avvisi = crediti.avvisi("bea")
-chk("al 101° l'avviso c'e'", any(a["testo"] == crediti.AVVISO_RISERVE for a in avvisi), avvisi)
+chk("al 21° l'avviso c'e'", any(a["testo"] == crediti.AVVISO_RISERVE for a in avvisi), avvisi)
 chk("…dice che si continua, piu' semplice, e propone Plus",
     all(p in crediti.AVVISO_RISERVE for p in ("puoi continuare", "più semplici", "Plus")), crediti.AVVISO_RISERVE)
 manda("bea", 1)
-chk("al 102° non si ripete", not [a for a in crediti.avvisi("bea") if a["testo"] == crediti.AVVISO_RISERVE])
+chk("al 22° non si ripete", not [a for a in crediti.avvisi("bea") if a["testo"] == crediti.AVVISO_RISERVE])
+RIMASTI = "Messaggi rimasti oggi: {}. Ripartono a mezzanotte."
+manda("bea", 17)
+chk("al 39° ancora niente sulla fine", not crediti.avvisi("bea"), crediti.stato("bea").get("giorno_rimasti"))
+manda("bea", 1)
+chk("quando ne restano 10 lo dice", [a["testo"] for a in crediti.avvisi("bea")] == [RIMASTI.format(10)], crediti.stato("bea").get("giorno_rimasti"))
+manda("bea", 1)
+chk("…una volta sola", not crediti.avvisi("bea"))
+manda("bea", 20)
+chk("finiti: niente «0 rimasti», lo dice gia' la risposta", not crediti.avvisi("bea") and crediti.stato("bea")["giorno_rimasti"] == 0)
 ADESSO[0] = datetime(2030, 3, 14, 9, 0, tzinfo=piani._fuso()).timestamp()
-manda("bea", 101)
-chk("il giorno dopo, oltre i 100, torna una volta", any(a["testo"] == crediti.AVVISO_RISERVE for a in crediti.avvisi("bea")))
-chk("Impostazioni › Piano conosce la soglia", crediti.stato("bea").get("soglia_riserve") == 100)
+manda("bea", 21)
+chk("il giorno dopo, oltre i 20, torna una volta", any(a["testo"] == crediti.AVVISO_RISERVE for a in crediti.avvisi("bea")))
+chk("Impostazioni › Piano conosce la soglia", crediti.stato("bea").get("soglia_riserve") == 20)
 
-# 4. Le chiamate: dal 101° prima le riserve -----------------------------------------------------------------------
+# 4. Le chiamate: dal 21° prima le riserve ------------------------------------------------------------------------
 config.OPENROUTER_API_KEY = "finta"
 chiamati: list = []
 
@@ -169,12 +183,12 @@ try:
     chk("login carlo", c.post("/login", data={"username": "carlo", "password": "segreta123"}).status_code == 200)
     ADESSO[0] = datetime(2030, 3, 13, 10, 0, tzinfo=piani._fuso()).timestamp()
     preferenze.aggiorna_interni("carlo", lambda d: d.__setitem__("_crediti", {}))
-    manda("carlo", 99)
-    r1 = c.post("/api/chat", data={"message": "il centesimo"})
-    r2 = c.post("/api/chat", data={"message": "il centounesimo"})
+    manda("carlo", 19)
+    r1 = c.post("/api/chat", data={"message": "il ventesimo"})
+    r2 = c.post("/api/chat", data={"message": "il ventunesimo"})
     chk("la chat risponde in tutti e due i casi", r1.status_code == 200 and r2.status_code == 200, (r1.text[:200], r2.text[:200]))
-    chk("il 100° col modello principale, il 101° con le riserve", visti == [False, True], visti)
-    chk("…e sotto il 101° c'e' l'avviso", crediti.AVVISO_RISERVE in r2.text and crediti.AVVISO_RISERVE not in r1.text,
+    chk("il 20° col modello principale, il 21° con le riserve", visti == [False, True], visti)
+    chk("…e sotto il 21° c'e' l'avviso", crediti.AVVISO_RISERVE in r2.text and crediti.AVVISO_RISERVE not in r1.text,
         r2.text[-400:])
 finally:
     ai_router.chat_completion = vera

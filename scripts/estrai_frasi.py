@@ -210,6 +210,9 @@ def frasi() -> list[str]:
             aggiungi(s)
     for s in _domande((RADICE / "app/disegni_chat.py").read_text(encoding="utf-8")):
         aggiungi(s)
+    # Cosa legge chi ha Gratis quando il limite si avvicina o finisce: lo scrive il server, lo traduce la pagina.
+    for s in _tabella("crediti.py", "FRASI_GRATIS").values():
+        aggiungi(s)
     # I nomi delle due chat che ogni Team ha da subito: li scrive il server (app/team_chat.py).
     for s in ("Tutto il Team", "Bacheca"):
         aggiungi(s)
@@ -229,6 +232,15 @@ def _domande(codice: str) -> set[str]:
             fuori.update(v.value for k, v in zip(n.keys, n.values) if isinstance(k, ast.Constant) and k.value in ("titolo", "nota")
                          and isinstance(v, ast.Constant) and isinstance(v.value, str))
     return fuori
+
+
+def _tabella(file: str, nome: str) -> dict:
+    """Una tabella di frasi scritta in un file dell'app (nome = {...}), letta senza avviare l'app."""
+    import ast
+    for n in ast.parse((RADICE / "app" / file).read_text(encoding="utf-8")).body:
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == nome for t in n.targets):
+            return ast.literal_eval(n.value)
+    raise SystemExit(f"{nome} non c'e' piu' in app/{file}: aggiorna scripts/estrai_frasi.py")
 
 
 def _stati(codice: str) -> set[str]:
