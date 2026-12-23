@@ -49,14 +49,14 @@ def _scrivici(acceso: bool) -> str:
     return f'<a href="mailto:{email}" title="{email}">Scrivici</a>' if acceso else ""
 
 
-def _pagina_sito(nome: str) -> HTMLResponse:
+def _pagina_sito(nome: str, **altri: bool) -> HTMLResponse:
     """Una pagina pubblica, col piè di pagina che dice chi gestisce Jack (nome, sede, P.IVA: dalle impostazioni)."""
     from .config import SITE_URL
     from .rotte_legale import riga_titolare
     testo = (STATIC / nome).read_text(encoding="utf-8")
     # L'immagine dell'anteprima (WhatsApp, Telegram, social) vuole l'indirizzo intero del sito.
     testo = testo.replace("{{SITO}}", SITE_URL.rstrip("/"))
-    accesi = interruttori()
+    accesi = {**interruttori(), **altri}
     testo = testo.replace("<!--TOP-->", "<!--SE:top-->").replace("<!--/TOP-->", "<!--/SE:top-->")  # il nome di prima
     testo = _solo_cose_vere(testo, accesi)
     testo = testo.replace("<!--SCRIVICI--><!--/SCRIVICI-->", _scrivici(accesi["supporto"]))
@@ -72,13 +72,31 @@ _APP_SCARICABILI = {
     # Due Mac: quelli con chip Apple (dal 2020) e quelli con Intel.
     "mac": f"{_RILASCI}/jack-mac/Jack-Mac-Apple.zip",
     "mac-intel": f"{_RILASCI}/jack-mac/Jack-Mac-Intel.zip",
+    # Linux: un file solo per i PC, uno per quelli con processore ARM (Raspberry Pi).
+    "linux": f"{_RILASCI}/jack-linux/Jack-Linux.AppImage",
+    "linux-arm": f"{_RILASCI}/jack-linux/Jack-Linux-ARM.AppImage",
 }
+
+
+_LINUX: dict = {"c_e": True, "quando": 0.0}
+
+
+def _linux_pubblicato() -> bool:
+    """Il programma per Linux arriva su GitHub un quarto d'ora dopo la pagina che lo offre, e solo se passa le sue prove: finche' non c'e' si spiega come
+    installare Jack dal browser, invece di mandare su una pagina d'errore. Trovato una volta, non si chiede piu'."""
+    if _LINUX["quando"] and (_LINUX["c_e"] or time.time() - _LINUX["quando"] < 120):
+        return _LINUX["c_e"]
+    try:
+        _LINUX.update(c_e=httpx.head(_APP_SCARICABILI["linux"], timeout=3).status_code != 404, quando=time.time())
+    except httpx.HTTPError:  # GitHub non risponde adesso: si offre lo stesso, e si richiede alla prossima
+        _LINUX.update(c_e=True, quando=0.0)
+    return _LINUX["c_e"]
 
 
 @router.get("/scarica", response_class=HTMLResponse)
 def pagina_scarica():
     """Pagina pubblica «Scarica l'app»: riconosce il dispositivo e spiega come avere Jack come app."""
-    return _pagina_sito("scarica.html")
+    return _pagina_sito("scarica.html", linux=_linux_pubblicato())
 
 
 @router.get("/scopri", response_class=HTMLResponse)
@@ -100,6 +118,7 @@ def pagina_sito_interna(pagina: str):
 
 
 _NOMI_FILE = {"windows": "Jack.exe", "android": "Jack.apk", "mac": "Jack-Mac-Apple.zip", "mac-intel": "Jack-Mac-Intel.zip"}
+# Jack per Linux qui non c'e': pesa sei volte tanto e si prende direttamente da GitHub (/scarica/linux).
 
 
 @router.get("/scarica/{sistema}/file")
@@ -108,7 +127,7 @@ async def scarica_app_file(sistema: str):
     «Scarica» deve poterlo leggere per mostrare l'orbita con la percentuale mentre arriva. Ma pesa 30 MB, e il traffico di Jack
     e' contato: dopo i primi della giornata si dice di no, e la pagina lo prende direttamente da GitHub."""
     indirizzo = _APP_SCARICABILI.get(sistema)
-    if not indirizzo:
+    if not indirizzo or sistema not in _NOMI_FILE:
         raise HTTPException(404)
     chi = argini.CHI.get()
     if argini.INSTALLATORI.pieno(chi, 30 * 2**20):
@@ -140,7 +159,7 @@ async def scarica_app_file(sistema: str):
 @router.get("/scarica/{sistema}")
 def scarica_app(sistema: str):
     indirizzo = _APP_SCARICABILI.get(sistema)
-    if not indirizzo:
+    if not indirizzo or sistema.startswith("linux") and not _linux_pubblicato():
         return RedirectResponse("/scarica", status_code=302)
     return RedirectResponse(indirizzo, status_code=302)
 

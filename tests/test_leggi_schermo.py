@@ -143,6 +143,19 @@ st = {"username": "u", "conv_id": "c", "modo": "auto", "schermo_ok": {"pc1"}, "l
 asyncio.run(R._esegui_schermo(st, "pc_leggi_schermo", {"cerca": "invia"}))
 ver(fatte[-1][0] == "schermo_testo" and fatte[-1][1]["cerca"] == "invia" and R._etichetta_vicina(st, 902, 498) == "Invia",
     "il server legge le scritte e sa cosa c'e' in quel punto", (fatte, st.get("ultimo_schermo")))
+for scritta, si in (("Paga ora", False), ("pulsante «Acquista ora»", False), ("Paganini, violino", True), ("Annulla", True)):
+    st["ultimo_schermo"], prima = f"SCRITTE SULLO SCHERMO (...).\n- [500,300] {scritta}\n- [100,100] Nome", len(fatte)
+    esito = asyncio.run(R._esegui_schermo(st, "pc_clicca", {"x": 505, "y": 296}))
+    ver((len(fatte) > prima) == si and esito.startswith("NON CLICCATO") != si, f"un clic sul punto dove c'e' «{scritta}»: " + ("si'" if si else "mai"), esito[:200])
+for scritta, si in (("Senden", True), ("pulsante «Enviar»", True), ("送信", True), ("Invia il modulo", True), ("Enviados", False), ("Annulla", False)):
+    st["ultimo_schermo"] = f"SCRITTE SULLO SCHERMO (...).\n- [500,300] {scritta}"
+    ver(R._azione_che_manda(st, "pc_clicca", {"x": 505, "y": 296}) is si, f"un clic sul punto di «{scritta}»: " + ("manda qualcosa, si chiede" if si else "non manda niente"))
+ver([R._azione_che_manda(st, "pc_clicca_elemento", {"nome": n}) for n in ("Nachricht > Senden", "12. pulsante: Отправить", "Speichern", "Gesendet")] == [True, True, False, False],
+    "e lo stesso per nome, in un'altra lingua")
+ver(all(R._TERMINALE.search(n) for n in ("cmd", "Windows Terminal", "Terminale", "iTerm", "Konsole", "gnome-terminal", "GNOME Console", "xterm", "xfce4-terminal", "QTerminal",
+                                         "kitty", "Ptyxis", "x-terminal-emulator", "ubuntu"))
+    and not any(R._TERMINALE.search(n) for n in ("Termini e condizioni", "Terme di Saturnia", "Stampa", "Firefox", "Console di gioco", "Fogli", "xterminator film")),
+    "un terminale si riconosce anche su Linux: li' quello che si scrive e' un comando, e si chiede")
 nomi = {t["function"]["name"] for t in R.TOOLS_SCHERMO}
 ver({"pc_leggi_schermo", "pc_guarda_schermo"} <= nomi <= set(R._AZIONI_SCHERMO) | nomi and "pc_leggi_schermo" in R._AZIONI_SCHERMO, "strumento registrato")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")

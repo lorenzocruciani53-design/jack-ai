@@ -13,10 +13,11 @@ from __future__ import annotations
 import ctypes
 import os
 import queue
+import re
 import threading
 import time
 
-from . import mac
+from .strato import mac
 
 ATTESA = 20.0          # secondi: oltre, si rinuncia (di solito bastano 0,2)
 LATO_MASSIMO = 10_000  # il limite del lettore di Windows (lo si chiede comunque a lui)
@@ -217,7 +218,7 @@ _chiave = threading.Lock()
 def _parole(img) -> list[list[tuple]]:
     """Separata per le prove: qui si parla davvero con Windows."""
     global _filo
-    if mac.SU_MAC:
+    if mac.altrove():
         grigia = img if img.mode == "L" else img.convert("L")
         try:
             return mac.parole(grigia.tobytes(), grigia.width, grigia.height)
@@ -226,7 +227,7 @@ def _parole(img) -> list[list[tuple]]:
         except Exception as exc:  # noqa: BLE001 - torna a chi l'ha chiesto
             raise NonLetto(f"il lettore di scritte del Mac non ha risposto ({exc.__class__.__name__})") from exc
     if os.name != "nt":
-        raise NonLetto("il lettore di testo dello schermo per ora c'e' solo su Windows e sul Mac")
+        raise NonLetto("qui non c'e' uno schermo da leggere")
     with _chiave:
         if _filo is None or _filo.bloccato:
             _filo = _Filo()
@@ -241,26 +242,164 @@ def righe(img, ingrandisci: float = 2.0) -> list[tuple[str, float, float, float,
     """Le scritte dell'immagine: (testo, x, y, larghezza, altezza) in punti dell'immagine data. Le lettere piccole si leggono
     molto meglio ingrandite (misurato il 22/12: da 84-95% a 88-99%). Due scritte lontane sulla stessa riga (due colonne, il
     messaggio e l'ora) restano separate: ognuna ha il suo punto dove cliccare."""
+    gruppi, f = _gruppi(img, ingrandisci)
+    return sorted((_unisci(g, f) for g in gruppi), key=lambda r: (round(r[2] / 8), r[1]))
+
+
+def dove(img, cerca: str) -> list[tuple[str, float, float, float, float, str]]:
+    """Quelle parole precise nell'immagine, ognuna col suo posto: anche in mezzo a una riga («File  Modifica  Vista»). Se da qualche parte
+    stanno da sole (un pulsante) contano solo quelle, non le stesse parole in mezzo a una frase. In fondo c'e' la frase intera di cui fanno parte: chi
+    cerca «richiesta» e trova «Invia richiesta» deve saperlo prima di cliccare."""
+    from . import pc_pagina
+    netto = lambda t: re.sub(r"[^\w ]", "", pc_pagina.piano(t)).strip()
+    voluto = netto(pc_pagina.corto(cerca))
+    for ingrandisci in (2.0, 3.0, 1.5) if voluto else ():
+        da_sole, in_mezzo = [], []
+        gruppi, f = _gruppi(img, ingrandisci)
+        for g in gruppi:
+            if netto(" ".join(v[0] for v in g)) == voluto:
+                da_sole.append((*_unisci(g, f), " ".join(v[0] for v in g)))
+                continue
+            for i in range(len(g)):
+                fatto = ""
+                for j in range(i, len(g)):
+                    fatto = netto(f"{fatto} {g[j][0]}")
+                    if fatto == voluto:
+                        in_mezzo.append((*_unisci(g[i:j + 1], f), _frase(g, i, j)))
+                    if len(fatto) >= len(voluto):
+                        break
+        if da_sole or in_mezzo:
+            return da_sole or in_mezzo
+    return []
+
+
+def _frase(g: list[tuple], i: int, j: int) -> str:
+    """Le parole da «i» a «j» con quelle attaccate, a uno spazio solo di distanza: due pulsanti vicini sono due frasi."""
+    vicine = lambda a, b: b[1] - (a[1] + a[3]) <= 0.9 * max(a[4], b[4])
+    while i and vicine(g[i - 1], g[i]):
+        i -= 1
+    while j + 1 < len(g) and vicine(g[j], g[j + 1]):
+        j += 1
+    return " ".join(v[0] for v in g[i:j + 1])
+
+
+# ------------------------------------------------------------------ i campi, dove il programma e' solo un'immagine
+
+_PIATTO = 4   # due punti vicini cosi' uguali (su 255) sono lo stesso sfondo
+
+
+def casella(img, scritta: tuple) -> tuple[int, int, int, int] | None:
+    """Il campo che ha accanto quella scritta (com'e' in «dove»: testo, x, y, larga, alta), come lo vede una persona: un riquadro vuoto alto una riga o due, alla sua
+    destra, appena sotto, o tutto intorno (la scritta grigia dentro un campo vuoto). E' l'interno del riquadro: sinistra, alto, destra, basso. None = non si vede
+    bene, o e' un pulsante (la sua scritta sta in mezzo). Serve dove i campi non si lasciano leggere: un desktop remoto, un gestionale vecchio."""
+    g = img if img.mode == "L" else img.convert("L")
+    p, (largo, alto) = g.load(), g.size
+    x, y, w, h = (round(v) for v in scritta[1:5])
+    u = max(9, h)   # quanto e' alta una lettera
+
+    def piatto(cx: int, cy: int, dx: int, dy: int, massimo: int) -> int:
+        """Di quanti punti si va avanti senza che cambi il colore."""
+        v, n = p[cx, cy], 0
+        while n < massimo and 0 <= cx + dx * (n + 1) < largo and 0 <= cy + dy * (n + 1) < alto and abs(p[cx + dx * (n + 1), cy + dy * (n + 1)] - v) <= _PIATTO:
+            n += 1
+        return n
+
+    def campo(a: int, b: int, riga: int) -> tuple[int, int, int, int] | None:
+        """Il tratto piatto da «a» a «b» su quella riga e' l'interno di un campo? Dappertutto alto uguale (dove c'e' una lettera, meno), e chiuso da un bordo."""
+        if a <= 0 or b >= largo - 1 or b - a < max(36, 3 * u):
+            return None
+        alti = []
+        for c in {a + 2, a + 5, b - 5, b - 2, *range(a + 2, b - 1, max(1, (b - a) // 14))}:
+            su, giu = piatto(c, riga, 0, -1, 6 * u), piatto(c, riga, 0, 1, 6 * u)
+            alti.append((su + giu + 1, riga - su, riga + giu))
+        intero, su, giu = max(alti)
+        if not 1.25 * u <= intero <= 5 * u or su <= 0 or giu >= alto - 1 or sum(q[0] >= intero - 3 for q in alti) < 3:
+            return None
+        # Le scritte che ci sono dentro (anche quella da cui si e' partiti): in un pulsante stanno in mezzo, in un campo cominciano a sinistra.
+        a, b = min(a, a + u - piatto(a + u, su + 2, -1, 0, largo)), max(b, b - u + piatto(b - u, su + 2, 1, 0, largo))
+        meta = [p[c, r] for r in (su + intero // 2, su + intero // 2 - 2, su + intero // 2 + 2) for c in range(a, b + 1)]
+        fondo, passo = p[a + 2, (su + giu) // 2], b - a + 1
+        piene = sorted(i % passo for i, v in enumerate(meta) if abs(v - fondo) > 40)
+        if piene and piene[-1] - piene[0] >= 1.5 * u:
+            prima, dopo = piene[0], passo - 1 - piene[-1]
+            if prima > 0.7 * u and abs(prima - dopo) <= max(0.25 * max(prima, dopo), 0.5 * u):
+                return None
+        return a, su, b, giu
+
+    # Alla sua destra, sulla stessa riga: appena sopra le lettere (cosi' va anche se nel campo c'e' gia' scritto qualcosa), in mezzo, appena sotto.
+    for riga in (y - 3, y - 1, y + h // 2, y + h + 1, y + h + 3):
+        if not 0 < riga < alto - 1:
+            continue
+        c, sporco = x + w + 2, 0
+        while c < min(largo - 1, x + w + 45 * u) and sporco <= 2.5 * u:
+            n = piatto(c, riga, 1, 0, largo)
+            indietro = piatto(c, riga, -1, 0, largo) if c == x + w + 2 else 0   # la scritta grigia sta dentro il campo
+            trovato = campo(c - indietro, c + n, riga)
+            if trovato:
+                return trovato
+            sporco += n + 1 if n < u else 0   # altre lettere, un'icona: quello dopo non e' piu' il suo
+            c += n + 1
+    # Appena sotto, e che cominci dove comincia lei.
+    for riga in range(y + h + 2, min(alto - 1, y + h + round(2.6 * u)), 2):
+        c = min(largo - 2, x + min(w // 2, 2 * u))
+        a, b = c - piatto(c, riga, -1, 0, largo), c + piatto(c, riga, 1, 0, largo)
+        trovato = campo(a, b, riga) if x - 3 * u <= a <= x + 1.5 * u else None
+        if trovato and trovato[1] >= y + h - 1:
+            return trovato
+    return None
+
+
+_C_E = [0] + [255] * 255
+
+
+def _intorno(i, quale, s: int = 1):
+    """Ogni punto diventa il piu' chiaro (o il piu' scuro) fra lui e quelli che ha intorno, a «s» punti."""
+    from PIL import ImageChops as C
+    a = quale(quale(i, C.offset(i, s, 0)), C.offset(i, -s, 0))
+    return quale(quale(a, C.offset(a, 0, s)), C.offset(a, 0, -s))
+
+
+def su_bianco(img):
+    """Le stesse scritte, scure su bianco. I lettori sono nati per i fogli di carta: le lettere bianche su un pulsante colorato le saltano, o
+    leggono altro. Lo sfondo e' il colore delle zone piatte intorno alle lettere: si allarga dentro di loro e si toglie. Dove di piatto non
+    c'e' niente (una foto) resta tutto com'era. Misurato il 23/12/2026 su 1300 scritte di schermate finte: Linux da 850 a 1296, Windows da 89 a 97 su 100."""
+    from PIL import Image
+    from PIL import ImageChops as C
+    g = (img if img.mode == "L" else img.convert("L")).point([max(1, v) for v in range(256)])  # 0 vuol dire «non si sa»
+    piatto = C.subtract(_intorno(g, C.lighter), _intorno(g, C.darker)).point([255 if v <= 8 else 0 for v in range(256)])
+    piatto = C.darker(piatto, _intorno(_intorno(piatto, C.darker), C.lighter))  # il cuore di una lettera grande e' piatto anche lui, ma e' stretto
+    dietro = C.darker(g, piatto)
+    for s in (1, 1, 1, 2, 3, 3):
+        dietro = Image.composite(dietro, _intorno(dietro, C.lighter, s), dietro.point(_C_E))
+    return Image.composite(C.invert(C.difference(g, dietro)), g, dietro.point(_C_E))
+
+
+def _gruppi(img, ingrandisci: float) -> tuple[list[list[tuple]], float]:
+    """Le parole vicine sulla stessa riga, insieme, e di quanto era ingrandita l'immagine."""
     from PIL import Image
     if mac.SU_MAC:  # il lettore del Mac vede bene anche le lettere piccole: ingrandire costava fino a 10 secondi (22/12)
         ingrandisci /= 2
     f = min(max(1.0, ingrandisci), LATO_MASSIMO / max(img.size), (PUNTI_MASSIMI / max(1, img.width * img.height)) ** 0.5)
     grande = img.convert("L")
+    if not mac.SU_MAC and f >= 0.98:  # il lettore del Mac i colori li capisce da solo
+        grande = su_bianco(grande)
     if abs(f - 1) > 0.02:
         grande = grande.resize((max(1, int(img.width * f)), max(1, int(img.height * f))), Image.LANCZOS)
     else:
         f = 1.0
+    if not mac.SU_MAC and f < 0.98:
+        grande = su_bianco(grande)
     fuori = []
     for parole in _parole(grande):
         gruppo: list = []
         for voce in sorted((v for v in parole if v[0].strip()), key=lambda v: v[1]):
             if gruppo and voce[1] - (gruppo[-1][1] + gruppo[-1][3]) > 1.6 * max(voce[4], gruppo[-1][4]):
-                fuori.append(_unisci(gruppo, f))
+                fuori.append(gruppo)
                 gruppo = []
             gruppo.append(voce)
         if gruppo:
-            fuori.append(_unisci(gruppo, f))
-    return sorted(fuori, key=lambda r: (round(r[2] / 8), r[1]))
+            fuori.append(gruppo)
+    return fuori, f
 
 
 def _unisci(parole: list[tuple], f: float) -> tuple[str, float, float, float, float]:

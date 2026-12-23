@@ -401,5 +401,64 @@ chk("finta azione scritta «[clicca elemento whatsapp]»: rimandato a farla",
     bool(ai_router._annuncia_e_si_ferma(_pc(), "Se la finestra\n* [clicca elemento whatsapp] aprira' la chat.")))
 chk("«[1]» di una nota non e' una finta azione", not ai_router._CHIAMATA_SCRITTA.search("come dice [1] e [2]"))
 
+# Paint su un PC in un'altra lingua: gli attrezzi si trovano senza guardare come si chiamano. I due alberi sono quelli veri, letti su Windows 10 e 11.
+from types import SimpleNamespace as _N  # noqa: E402
+from app import elementi  # noqa: E402
+
+
+class Voce:
+    def __init__(self, tipo, nome="", chi="", dove=(0, 0, 10, 10), figli=()):
+        self.CurrentControlType, self.CurrentName, self.CurrentAutomationId, self.figli = tipo, nome, chi, list(figli)
+        self.CurrentBoundingRectangle = _N(left=dove[0], top=dove[1], right=dove[2], bottom=dove[3])
+
+    def tutti(self):
+        for v in self.figli:
+            yield v
+            yield from v.tutti()
+
+    def FindAll(self, dove, cosa):
+        trovati = [v for v in (self.figli if dove == "figli" else self.tutti()) if cosa(v)]
+        return _N(Length=len(trovati), GetElement=trovati.__getitem__)
+
+    def FindFirst(self, dove, cosa):
+        return next((v for v in self.tutti() if cosa(v)), None)
+
+
+_U = _N(UIA_ButtonControlTypeId="Button", UIA_RadioButtonControlTypeId="RadioButton", UIA_GroupControlTypeId="Group", UIA_ToolBarControlTypeId="ToolBar",
+        UIA_SliderControlTypeId="Slider", TreeScope_Descendants="tutti", TreeScope_Children="figli", UIA_AutomationIdPropertyId="CurrentAutomationId",
+        UIA_ControlTypePropertyId="CurrentControlType")
+tavolozza = [Voce("ListItem", "Schwarz")] * 30
+paint_11 = Voce("Window", "Unbenannt – Paint", figli=[
+    Voce("Group", "Auswahl", figli=[Voce("RadioButton", "Auswahl", figli=[Voce("Button", "", "PrimaryButton"), Voce("Button", "Weitere", "SecondaryButton")])]),
+    Voce("Group", "Tools", figli=[Voce("Button", "Stift", "PencilTool", (246, 72, 278, 104)), *[Voce("Button", n) for n in ("Füllen", "Text")],
+                                  Voce("Button", "Radierer", "EraserTool"), Voce("Button", "Pipette"), Voce("Button", "Lupe"), Voce("Text", "Tools", "Label")]),
+    Voce("Group", "Farben", figli=[Voce("RadioButton", "Farbe 1: Schwarz", "", (738, 71, 774, 107)), Voce("RadioButton", "Farbe 2: Weiß", "", (738, 109, 774, 145)),
+                                   Voce("List", figli=tavolozza), Voce("Button", "Farben bearbeiten", "", (1028, 88, 1068, 128)), Voce("Text", "Farben", "Label")]),
+    Voce("Slider", "Größe", "", (24, 397, 72, 858)), Voce("Slider", "Deckkraft", "", (96, 394, 144, 855)), Voce("Slider", "Zoom", "ZoomSliderControl", (1664, 200, 1858, 230))])
+paint_10 = Voce("Window", "無題 - ペイント", figli=[
+    Voce("ToolBar", "クイック アクセス", figli=[Voce("Button", n) for n in ("上書き保存", "元に戻す", "やり直し")]),
+    Voce("ToolBar", "イメージ", figli=[Voce("Group", "選択"), Voce("Button", "トリミング"), Voce("Button", "サイズ変更"), Voce("SplitButton", "回転")]),
+    Voce("ToolBar", "ツール", figli=[Voce("Button", "鉛筆", "", (233, 59, 256, 81)), *[Voce("Button", n) for n in ("塗りつぶし", "テキスト", "消しゴム", "色の選択", "拡大鏡")]]),
+    Voce("ToolBar", "色", figli=[Voce("Button", "色 1", "", (669, 51, 711, 117)), Voce("Button", "色 2", "", (711, 51, 753, 117)), Voce("Group", figli=tavolozza),
+                                Voce("Button", "色の編集", "", (973, 51, 1015, 117))]),
+    Voce("Slider", "ズーム", "53254")])
+vera_uia, vera_lettura, vero_clic = elementi._uia, disegno._elementi_paint, disegno._clicca
+for quale, albero, giusti, cursore in (("il Paint di Windows 11 in tedesco", paint_11, ((262, 88), (756, 89), (1048, 108)), "Größe"),
+                                       ("il Paint di Windows 10 in giapponese", paint_10, ((244, 70), (690, 84), (994, 84)), None)):
+    elementi._uia = lambda: (_U, _N(ElementFromHandle=lambda _h: albero, CreateTrueCondition=lambda: lambda _v: True,
+                                    CreatePropertyCondition=lambda quale_, vale: lambda v: getattr(v, quale_) == vale), None)
+    disegno._elementi_paint = lambda: [{"n": v.CurrentName, "t": v.CurrentControlType, "x": 1, "y": 1} for v in albero.tutti()]
+    premuti = []
+    disegno._clicca = lambda _u, x, y, *_a: premuti.append((x, y))
+    try:
+        posti = disegno._prepara_paint(None)
+        trovati = (premuti[0], *((posti[k]["x"], posti[k]["y"]) for k in ("colore1", "colori")))
+    except disegno.ErroreDisegno as e:
+        trovati = str(e)
+    chk(f"{quale}: matita, «Colore 1» e «Modifica colori» al posto giusto", trovati == giusti, trovati)
+    c = disegno._cursore_spessore([v for v in albero.tutti() if v.CurrentControlType == "Slider"])
+    chk(f"{quale}: il cursore dello spessore, non quello dello zoom", (c.CurrentName if c else None) == cursore, c and c.CurrentName)
+elementi._uia, disegno._elementi_paint, disegno._clicca = vera_uia, vera_lettura, vero_clic
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

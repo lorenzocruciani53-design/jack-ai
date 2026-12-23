@@ -22,6 +22,14 @@ on:
       - "app/posto.py"
       - "app/senza_mouse.py"
       - "app/pc_browser.py"
+      - "app/pc_pagina.py"
+      - "app/parole_pc.py"
+      - "app/tastiera.py"
+      - "app/menu.py"
+      - "app/ricordo.py"
+      - "app/foto.py"
+      - "app/strato.py"
+      - "app/sistema.py"
       - "app/dove_app.py"
       - "app/pc_chiudi.py"
       - "app/mac.py"
@@ -35,20 +43,33 @@ on:
 
 permissions:
   contents: write
+  actions: read
+
+# Una versione piu' nuova ferma quella di prima: se no, con le macchine in coda, la vecchia potrebbe arrivare per ultima.
+concurrency:
+  group: jack-mac
+  cancel-in-progress: true
 
 jobs:
-  build:
+  # La 14 GitHub l'ha tolta; macos-15 e macos-26 sono coi chip Apple, macos-15-intel e' Intel.
+  intel:
     strategy:
-      fail-fast: false
       matrix:
         include:
-          # La 14 GitHub l'ha tolta; macos-15 e' coi chip Apple (macos-15-intel e' Intel).
-          - runner: macos-15
-            nome: Apple
           - runner: macos-15-intel
             nome: Intel
     runs-on: ${{ matrix.runner }}
-    steps:
+    steps: &passi
+      - name: E' l'ultima versione (se no si lascia la macchina a quella)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ultima=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-mac.yml/runs?branch=$GITHUB_REF_NAME&per_page=1" --jq '.workflow_runs[0].id')
+          if [ -n "$ultima" ] && [ "$ultima" != "$GITHUB_RUN_ID" ]; then
+            echo "::error::C'e' gia' una versione piu' nuova in costruzione."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -57,13 +78,19 @@ jobs:
 
       # Quartz (mouse, tastiera, finestre) e ApplicationServices (pulsanti veri delle finestre) per app/mac.py
       # Versioni fissate dove si puo' (le stesse di Jack.exe): una libreria che cambia da sola non entra in Jack.app
-      # senza che nessuno l'abbia guardata. Restano «l'ultima» quelle che dipendono dal Mac (pyobjc, cryptography) e PyInstaller.
+      # senza che nessuno l'abbia guardata. Restano «l'ultima» quelle che dipendono dal Mac (pyobjc) e PyInstaller.
+      # cryptography (qui riconosce solo la firma degli aggiornamenti): dalla 49 non c'e' piu' pronta per i Mac con Intel. Costruita al momento
+      # andrebbe solo dal macOS di questa macchina in su, e i Mac Intel di qualche anno fa resterebbero senza aggiornamenti.
       - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui, Quartz, ApplicationServices, Vision) e PyInstaller
-        run: python -m pip install --quiet pywebview==6.2.1 websockets==15.0.1 mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Vision pyinstaller cryptography
+        run: >
+          python -m pip install --quiet --only-binary cryptography,pillow pywebview==6.2.1 websockets==15.0.1 mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 pyobjc-framework-Quartz
+          pyobjc-framework-ApplicationServices pyobjc-framework-Vision pyinstaller cryptography==${{ matrix.nome == 'Intel' && '48.0.1' || '51.0.1' }}
 
       - name: Versione (il commit) per l'aggiornamento da solo
         run: printf '%s' "${{ github.sha }}" > desktop/versione.txt
 
+      # mss.linux fuori: cerca le librerie di Linux, e sulle macchine Intel di GitHub le trova (Homebrew). Finivano dentro Jack.app, dove non
+      # servono a niente, e chiedevano macOS 14.
       - name: Compila Jack.app
         working-directory: desktop
         run: >
@@ -72,9 +99,9 @@ jobs:
           --add-data "versione.txt:."
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.insieme --hidden-import app.pc_rete --hidden-import app.permessi_code
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.turno_schermo --hidden-import app.posto --hidden-import app.riscontro --hidden-import app.senza_mouse --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.pc_chiudi
-          --hidden-import app.pc_browser --hidden-import app.mac --hidden-import Quartz --hidden-import ApplicationServices --hidden-import Vision
+          --hidden-import app.pc_browser --hidden-import app.pc_pagina --hidden-import app.parole_pc --hidden-import app.tastiera --hidden-import app.menu --hidden-import app.ricordo --hidden-import app.foto --hidden-import app.strato --hidden-import app.sistema --hidden-import app.mac --hidden-import Quartz --hidden-import ApplicationServices --hidden-import Vision
           --hidden-import cryptography.hazmat.primitives.asymmetric.ed25519
-          --collect-submodules websockets
+          --collect-submodules websockets --exclude-module mss.linux
           --distpath ../dist jack_windows.py
 
       - name: Permessi nel pacchetto (microfono per la voce) e firma locale
@@ -99,6 +126,19 @@ jobs:
           cat "$JACK_PROVA_ESITO" 2>/dev/null || true
           if [ "$esito" -ne 0 ]; then
             echo "::error::Jack --prova non e' passata (codice $esito): non si pubblica."
+            exit 1
+          fi
+
+      # Costruito su un Mac nuovo potrebbe chiedere un macOS nuovo: chi ne ha uno di qualche anno fa, aggiornandosi, si troverebbe un Jack che non si apre.
+      - name: Gira anche sui Mac di qualche anno fa
+        run: |
+          find dist/Jack.app -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) | while read -r f; do
+            vtool -show-build "$f" 2>/dev/null | awk -v f="$(basename "$f")" '$1 == "cmd" {c = $2} $1 == "minos" || ($1 == "version" && c == "LC_VERSION_MIN_MACOSX") {print $2, f}'
+          done | sort -V > minimi.txt
+          serve=$(tail -1 minimi.txt | cut -d" " -f1)
+          echo "Serve macOS ${serve:-?}"
+          if [ -z "$serve" ] || [ "${serve%%.*}" -gt 12 ]; then
+            echo "::error::Questo Jack.app si apre solo da macOS ${serve:-?} in su, per $(tail -5 minimi.txt | cut -d" " -f2 | tr '\n' ' '): non si pubblica."
             exit 1
           fi
 
@@ -152,3 +192,32 @@ jobs:
             Jack-Mac-*.zip
             Jack-Mac-*.zip.firma
             versione-${{ matrix.nome }}.txt
+
+      - name: Fatto
+        id: fatto
+        run: echo "si=1" >> "$GITHUB_OUTPUT"
+
+  # Le macchine coi chip Apple su GitHub a volte non si trovano: dopo un quarto d'ora ci rinuncia, e quei Mac resterebbero alla versione di prima.
+  # Allora si riprova: prima su un Mac piu' nuovo, poi di nuovo sul primo.
+  apple:
+    strategy: {matrix: {include: [{runner: macos-15, nome: Apple}]}}
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
+    outputs: {fatto: "${{ steps.fatto.outputs.si }}"}
+    steps: *passi
+
+  apple-di-nuovo:
+    needs: apple
+    if: ${{ always() && needs.apple.outputs.fatto != '1' }}
+    strategy: {matrix: {include: [{runner: macos-26, nome: Apple}]}}
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
+    outputs: {fatto: "${{ steps.fatto.outputs.si }}"}
+    steps: *passi
+
+  apple-ancora:
+    needs: [apple, apple-di-nuovo]
+    if: ${{ always() && needs.apple.outputs.fatto != '1' && needs.apple-di-nuovo.outputs.fatto != '1' }}
+    strategy: {matrix: {include: [{runner: macos-15, nome: Apple}]}}
+    runs-on: ${{ matrix.runner }}
+    steps: *passi

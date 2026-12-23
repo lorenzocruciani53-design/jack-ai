@@ -31,7 +31,7 @@ def ver(c, m, *extra):
 
 
 NS = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
-salvati = {k: getattr(jw, k) for k in ("_schtasks", "_su_windows", "_chiave_esegui", "COMANDO_SFONDO", "DATI", "MAC",
+salvati = {k: getattr(jw, k) for k in ("_schtasks", "_su_windows", "_chiave_esegui", "COMANDO_SFONDO", "DATI", "MAC", "LINUX",
                                        "_posto_unico", "vassoio", "accendi_sfondo", "registro_sfondo")}
 argv_vero, stderr_vero, popen_vero = sys.argv, sys.stderr, jw.subprocess.Popen
 leggi_vero, servizio_vero = agente_pc.leggi_config, agente_pc.servizio
@@ -46,7 +46,7 @@ try:
             xml_scritto["testo"] = pathlib.Path(a[a.index("/xml") + 1]).read_text(encoding="utf-16")
         return risposte[a[0].lstrip("/")]
 
-    jw._schtasks, jw._su_windows, jw.MAC = finto_schtasks, (lambda: True), False
+    jw._schtasks, jw._su_windows, jw.MAC, jw.LINUX = finto_schtasks, (lambda: True), False, False   # qui si fa finta di essere su Windows
     jw._chiave_esegui = lambda si: chiave.append(si)
     jw.DATI = PROVA / "dati"
     jw.COMANDO_SFONDO = [r"C:\Programmi\Jack\Jack.exe", "--sfondo"]

@@ -12,9 +12,13 @@ Piu' chat insieme (22/12/2026): ognuna ha le sue mani, coi suoi numeri. La «man
 della «mano 1» di un'altra, e una chat che finisce chiude solo le sue finestre. Le finestre si aprono senza prendere la
 tastiera a chi sta scrivendo. Il browser si spegne quando non ha piu' finestre, chiunque le abbia chiuse.
 
+Che cosa vede dentro una pagina e che cosa e' cambiato dopo un gesto lo dice pc_pagina.py (23/12/2026): riquadri di altri siti,
+finestrelle «OK / Annulla», schede nuove, scaricamenti, avvisi, caselle spuntate. Dopo ogni gesto si controlla se ha funzionato,
+come sullo schermo (riscontro.py), e si aspetta il tempo che serve alla pagina, non un tempo fisso.
+
 Sicurezza: il browser ascolta solo su 127.0.0.1, su una porta scelta a caso, ha un profilo suo (Chrome dalla 136 non
 permette di comandare il profilo normale: e' una protezione) e si chiude quando non ci sono piu' mani. Jack non
-scrive password e non risolve le verifiche «non sono un robot»: le lascia all'utente. Gli accessi ai siti li fa
+scrive password, non paga e non risolve le verifiche «non sono un robot»: le lascia all'utente. Gli accessi ai siti li fa
 l'utente la prima volta nella finestra di Jack e restano nel profilo di Jack.
 
 Solo libreria standard + websockets (come agente_pc): finisce anche dentro Jack.exe.
@@ -22,6 +26,8 @@ Solo libreria standard + websockets (come agente_pc): finisce anche dentro Jack.
 from __future__ import annotations
 
 import asyncio
+import base64
+import difflib
 import json
 import math
 import os
@@ -35,12 +41,18 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from . import cornice, insieme, mano, turno_schermo
+from . import cornice, insieme, mano, parole_pc, pc_pagina, ricordo, turno_schermo
+from .pc_pagina import chiama, piano
+from .pc_strumenti import _segreto, cartella_dati
 
 ATTESA_PAGINA = 15        # secondi per caricare una pagina
-MASSIMO_ELEMENTI = 60
-MASSIMO_DOPO = 35         # dopo un'azione l'elenco e' piu' corto
+ATTESA_GESTO = 8          # secondi al massimo, dopo un gesto, perche' la pagina finisca
+MAI_FERMA = 1.8           # una pagina che si muove sempre (pubblicita', caroselli) non si aspetta piu' di cosi'
+QUIETO = 250              # millisecondi senza novita': la pagina ha finito
+ATTESA_ATTESO = 3.0       # secondi in piu' per cio' che Jack si aspetta e non c'e' ancora
+ATTESA_SCARICO = 20       # secondi per un file che si scarica: oltre, si dice a che punto e'
 MASSIMO_TESTO = 12000
+MASSIMO_RIQUADRI = 12     # riquadri (iframe) letti in una pagina
 MASSIMO_MANI = 20
 PER_MONITOR = 6           # finestre affiancate sullo schermo: oltre, le altre mani lavorano in finestre dietro
 VIVE = 120                # secondi: una mano ferma da piu' di cosi' non ha piu' la freccia sullo schermo
@@ -56,6 +68,22 @@ class ErroreBrowser(Exception):
 
 class Fermato(Exception):
     pass
+
+
+class Domanda(ErroreBrowser):
+    """La pagina ha aperto una finestrella (OK / Annulla): finche' non le si risponde non fa altro."""
+
+
+# Riquadri di pubblicita': solo rumore.
+# Statistiche e pubblicita': il sito le chiama di continuo, e con la pagina che serve non c'entrano. Non si aspettano.
+_STATISTICHE = re.compile(r"(?i)^(data|blob|chrome-extension):|google-?analytics|googletagmanager|googlesyndication|doubleclick|adservice|gstatic\.com/(cast|cv)|"
+                          r"facebook\.(com|net)/|connect\.facebook|hotjar|clarity\.ms|criteo|taboola|outbrain|scorecardresearch|quantserve|segment\.(io|com)|"
+                          r"mixpanel|amplitude|newrelic|nr-data|datadoghq|sentry|bugsnag|optimizely|adobedtm|omtrdc|demdex|adnxs|rubicon|pubmatic|amazon-adsystem|"
+                          r"chartbeat|comscore|webtrekk|matomo|piwik|tiktok\.com/i18n|bat\.bing|snap\.licdn|px\.ads|"
+                          r"//(ads?|adv|track(er|ing)?|stats?|metrics?|telemetry|beacon|pixel|analytics|collect(or)?|events?|logs?|log-?upload|rum)[.\d-]|"
+                          r"/(beacon|collect|telemetry|pixel|log_event|generate_204|csi_204|rum|analytics)\b")
+_PUBBLICITA = re.compile(r"(?i)doubleclick|googlesyndication|adservice|adnxs|criteo|taboola|outbrain|teads|smartadserver|amazon-adsystem|"
+                         r"pubmatic|rubiconproject|safeframe|adform|adsrvr|casalemedia|openx\.net")
 
 
 # ------------------------------------------------------------------ trovare e avviare il browser
@@ -79,7 +107,6 @@ def trova_browser() -> str:
 
 
 def _profilo() -> Path:
-    from .pc_strumenti import cartella_dati
     return cartella_dati() / "browser"
 
 
@@ -104,46 +131,145 @@ def _loop() -> asyncio.AbstractEventLoop:
 
 
 class _Cdp:
-    """Il collegamento col browser: una richiesta numerata, una risposta con lo stesso numero."""
+    """Il collegamento col browser: una richiesta numerata, una risposta con lo stesso numero, e quello che il browser racconta da
+    solo (finestrelle, schede nuove, scaricamenti, richieste in corso)."""
 
     def __init__(self, ws) -> None:
         self.ws, self.n, self.attese, self.chiuso = ws, 0, {}, False
-        self.chiuse: set[str] = set()   # finestre chiuse dall'utente
+        self.chiuse: set[str] = set()        # finestre chiuse, da Jack o dall'utente
+        self.pagine: dict[str, dict] = {}    # per ogni sessione, che cosa sta succedendo in quella pagina
+        self.padri: dict[str, str] = {}      # la sessione di un riquadro -> quella della pagina che lo contiene
+        self.nate: list[dict] = []           # pagine aperte da altre pagine: {"target", "di"}
+        self.scaricati: dict[str, dict] = {}
+        self._compiti: set = set()
         self.lettore = asyncio.ensure_future(self._leggi())
+
+    def pagina(self, sessione: str) -> dict:
+        return self.pagine.setdefault(sessione, {"in_volo": {}, "partite": 0, "domanda": None, "detti": [], "riquadri": {}, "http": 0,
+                                                 "target": "", "al_lavoro": 0, "file": None})
 
     async def _leggi(self) -> None:
         try:
             async for testo in self.ws:
                 d = json.loads(testo)
                 if "id" in d:
-                    attesa = self.attese.pop(d["id"], None)
+                    attesa, _ = self.attese.pop(d["id"], (None, ""))
                     if attesa and not attesa.done():
                         attesa.set_result(d)
-                elif d.get("method") in ("Target.targetDestroyed", "Target.detachedFromTarget"):
-                    p = d.get("params") or {}
-                    self.chiuse.add(str(p.get("targetId") or p.get("sessionId") or ""))
-                    _controlla_tra_poco()
+                else:
+                    try:
+                        self._racconta(d.get("method") or "", d.get("params") or {}, d.get("sessionId") or "")
+                    except Exception:  # noqa: BLE001 - una notizia strana non deve staccare il browser
+                        pass
         except Exception:  # noqa: BLE001 - browser chiuso o collegamento perso
             pass
         finally:
             self.chiuso = True
-            for attesa in self.attese.values():
+            for attesa, _ in self.attese.values():
                 if not attesa.done():
                     attesa.set_exception(ErroreBrowser("Il browser di Jack si è chiuso."))
+
+    def _racconta(self, metodo: str, p: dict, sessione: str) -> None:
+        """Una notizia dal browser. Qui si annota soltanto: niente attese."""
+        if metodo == "Target.targetDestroyed":
+            self.chiuse.add(str(p.get("targetId") or ""))
+            _controlla_tra_poco()
+        elif metodo == "Target.detachedFromTarget":
+            sua = str(p.get("sessionId") or "")
+            padre = self.padri.pop(sua, None)
+            if padre is None:
+                self.chiuse.add(sua)
+                _controlla_tra_poco()
+            else:
+                quelli = self.pagina(padre)["riquadri"]
+                for chi in [k for k, v in quelli.items() if v == sua]:
+                    quelli.pop(chi, None)
+            self.pagine.pop(sua, None)
+        elif metodo == "Target.targetCreated":
+            info = p.get("targetInfo") or {}
+            if info.get("type") == "page" and info.get("openerId"):
+                self.nate.append({"target": info["targetId"], "di": info["openerId"]})
+        elif metodo == "Target.attachedToTarget":
+            info, sua = p.get("targetInfo") or {}, str(p.get("sessionId") or "")
+            if info.get("type") == "iframe" and sessione:  # un riquadro di un altro sito: ha una sessione sua
+                self.pagina(sessione)["riquadri"][info["targetId"]] = sua
+                self.padri[sua] = sessione
+                self.zitto("Target.setAutoAttach", _RIQUADRI_DA_SOLI, sua)
+        elif metodo == "Page.javascriptDialogOpening":
+            self._domanda(p, sessione)
+        elif metodo == "Page.javascriptDialogClosed":
+            self.pagina(sessione)["domanda"] = None
+        elif metodo == "Page.fileChooserOpened":
+            self.pagina(sessione)["file"] = p
+        elif metodo == "Network.requestWillBeSent":
+            tipo, indirizzo = p.get("type"), str((p.get("request") or {}).get("url") or "")
+            if tipo in ("Document", "XHR", "Fetch", "Script") and not _STATISTICHE.search(indirizzo[:300]):
+                pag = self.pagina(sessione)
+                pag["in_volo"][p.get("requestId")] = (time.monotonic(), tipo == "Document" and p.get("frameId") in (pag["target"], None),
+                                                      tipo, p.get("loaderId"))
+                pag["partite"] += 1
+        elif metodo == "Page.frameNavigated":
+            quadro = p.get("frame") or {}
+            if not quadro.get("parentId"):  # e' un'altra pagina: di quella di prima non si aspetta piu' niente
+                pag = self.pagina(sessione)
+                pag["in_volo"] = {k: v for k, v in pag["in_volo"].items() if v[3] == quadro.get("loaderId")}
+        elif metodo in ("Network.loadingFinished", "Network.loadingFailed"):
+            self.pagina(sessione)["in_volo"].pop(p.get("requestId"), None)
+        elif metodo == "Network.responseReceived":
+            pag = self.pagina(sessione)
+            if p.get("type") == "Document" and p.get("frameId") in (pag["target"], None):
+                pag["http"] = int((p.get("response") or {}).get("status") or 0)
+        elif metodo == "Browser.downloadWillBegin":
+            self.scaricati[p["guid"]] = {"nome": str(p.get("suggestedFilename") or "file"), "di": p.get("frameId"), "stato": "inProgress",
+                                         "parte": 0, "file": "", "quando": time.time()}
+        elif metodo == "Browser.downloadProgress" and p.get("guid") in self.scaricati:
+            tutto = float(p.get("totalBytes") or 0)
+            self.scaricati[p["guid"]].update(stato=p.get("state"), file=str(p.get("filePath") or ""),
+                                             parte=round(100 * float(p.get("receivedBytes") or 0) / tutto) if tutto else 0)
+
+    def _domanda(self, p: dict, sessione: str) -> None:
+        """La pagina ha aperto una finestrella. Un avviso con solo «OK» si chiude subito e si riferisce; una domanda vera la decide
+        Jack; se in quella pagina Jack non sta facendo niente, e' dell'utente e non si tocca."""
+        pag, tipo, testo = self.pagina(sessione), p.get("type"), " ".join(str(p.get("message") or "").split())
+        if pag["al_lavoro"] and tipo in ("alert", "beforeunload"):
+            pag["detti"].append(testo if tipo == "alert" else "")
+            self.zitto("Page.handleJavaScriptDialog", {"accept": True}, sessione)
+            return
+        pag["domanda"] = {"tipo": tipo, "testo": testo[:600], "predefinito": str(p.get("defaultPrompt") or "")}
+        for attesa, sua in list(self.attese.values()):  # quello che si stava aspettando dalla pagina non arriva piu'
+            if (sua == sessione or self.padri.get(sua) == sessione) and not attesa.done():
+                attesa.set_exception(Domanda("La pagina aspetta una risposta."))
+
+    def zitto(self, metodo: str, params: dict, sessione: str) -> None:
+        """Un ordine di cui non serve la risposta."""
+        async def fai() -> None:
+            try:
+                await self.manda(metodo, params, sessione, 10)
+            except Exception:  # noqa: BLE001
+                pass
+        compito = asyncio.ensure_future(fai())
+        self._compiti.add(compito)
+        compito.add_done_callback(self._compiti.discard)
 
     async def manda(self, metodo: str, params: dict | None = None, sessione: str = "", attesa: float = 30) -> dict:
         if self.chiuso:
             raise ErroreBrowser("Il browser di Jack si è chiuso.")
+        if sessione and metodo != "Page.handleJavaScriptDialog" and (
+                self.pagina(sessione)["domanda"] or (sessione in self.padri and self.pagina(self.padri[sessione])["domanda"])):
+            raise Domanda("La pagina aspetta una risposta.")
         self.n += 1
         numero = self.n
         futuro = asyncio.get_running_loop().create_future()
-        self.attese[numero] = futuro
+        self.attese[numero] = (futuro, sessione)
         messaggio = {"id": numero, "method": metodo, "params": params or {}}
         if sessione:
             messaggio["sessionId"] = sessione
         await self.ws.send(json.dumps(messaggio))
         try:
             d = await asyncio.wait_for(futuro, attesa)
+        except asyncio.TimeoutError:
+            raise ErroreBrowser("La pagina non risponde (è bloccata, o aspetta qualcosa nella sua finestra): riaprila con pc_browser_apri, o "
+                                "chiedi all'utente di guardare la finestra di Jack.") from None
         finally:
             self.attese.pop(numero, None)
         if "error" in d:
@@ -151,11 +277,18 @@ class _Cdp:
         return d.get("result") or {}
 
 
+_RIQUADRI_DA_SOLI = {"autoAttach": True, "waitForDebuggerOnStart": False, "flatten": True}
+
+
 async def _collega(indirizzo: str) -> _Cdp:
     import websockets
     ws = await websockets.connect(indirizzo, max_size=64 * 2**20, ping_interval=None, open_timeout=10)
     cdp = _Cdp(ws)
     await cdp.manda("Target.setDiscoverTargets", {"discover": True})
+    try:  # il browser avvisa quando parte uno scaricamento, e quando ha finito
+        await cdp.manda("Browser.setDownloadBehavior", {"behavior": "default", "eventsEnabled": True}, attesa=5)
+    except ErroreBrowser:
+        pass
     return cdp
 
 
@@ -243,6 +376,7 @@ def _accendi(profilo: Path) -> str:
              "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
              "--disable-features=Translate",  # niente fumetto «Tradurre la pagina?» sopra la pagina
              "--hide-crash-restore-bubble",   # ne' «Ripristinare le pagine?» dopo che il PC si e' spento di colpo
+             "--deny-permission-prompts",     # ne' «Vuole inviarti notifiche»: Jack non lo vedrebbe, e la risposta e' no
              inizio],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         fine = time.time() + 20
@@ -264,11 +398,40 @@ def _cdp(metodo: str, params: dict | None = None, sessione: str = "", attesa: fl
     return _sincrono(cdp.manda(metodo, params, sessione, attesa), attesa + 5)
 
 
-def _js(m: dict, codice: str, attesa: float = 20):
-    r = _cdp("Runtime.evaluate", {"expression": codice, "returnByValue": True, "awaitPromise": True}, m["sessione"], attesa)
-    if r.get("exceptionDetails"):
-        raise ErroreBrowser("La pagina non si lascia leggere in questo momento: riprova tra poco.")
-    return (r.get("result") or {}).get("value")
+_PAGINA_CAMBIATA = re.compile(r"(?i)context|navigated|destroyed|collected|no frame|frame with|detached")
+
+
+def _mondo(m: dict, sessione: str, quadro: str) -> int | None:
+    """Dove gira il codice di Jack in quel riquadro: un mondo a parte, che il sito non vede. None = quello della pagina."""
+    if (sessione, quadro) not in m["mondi"]:
+        m["mondi"][(sessione, quadro)] = _cdp("Page.createIsolatedWorld", {"frameId": quadro, "worldName": "jack"}, sessione, 10).get(
+            "executionContextId")
+    return m["mondi"][(sessione, quadro)]
+
+
+def _js(m: dict, codice: str, attesa: float = 20, dove: dict | None = None):
+    """Esegue codice nella pagina (o nel riquadro «dove»). Se la pagina e' cambiata proprio adesso si riprova in quella nuova."""
+    for volta in range(3):
+        sessione, quadro = (dove["sessione"], dove["id"]) if dove else (m["sessione"], m["quadro"])
+        try:
+            mondo = _mondo(m, sessione, quadro)
+            r = _cdp("Runtime.evaluate", {"expression": codice, "returnByValue": True, "awaitPromise": True,
+                                          **({"contextId": mondo} if mondo else {})}, sessione, attesa)
+        except Domanda:
+            raise
+        except ErroreBrowser as exc:
+            if not _PAGINA_CAMBIATA.search(str(exc)) or volta == 2 or _STATO["cdp"] is None or _STATO["cdp"].chiuso:
+                raise
+            m["mondi"].pop((sessione, quadro), None)
+            if not dove:
+                albero = _cdp("Page.getFrameTree", {}, sessione, 10).get("frameTree") or {}
+                m["quadro"] = (albero.get("frame") or {}).get("id") or m["target"]
+            time.sleep(0.1)
+            continue
+        if r.get("exceptionDetails"):
+            raise ErroreBrowser("La pagina non si lascia leggere in questo momento: riprova tra poco.")
+        return (r.get("result") or {}).get("value")
+    return None
 
 
 # ------------------------------------------------------------------ le mani (una finestra ciascuna)
@@ -299,7 +462,35 @@ def _colore(numero: int) -> str:
 
 def _viva(m: dict) -> bool:
     cdp = _STATO["cdp"]
-    return bool(cdp and not cdp.chiuso and m["target"] not in cdp.chiuse and m["sessione"] not in cdp.chiuse)
+    if not cdp or cdp.chiuso:
+        return False
+
+    def chiusa() -> bool:
+        return m["target"] in cdp.chiuse or m["sessione"] in cdp.chiuse
+    while chiusa() and m["dietro"]:  # la scheda che si era aperta si e' chiusa (un accesso finito): si torna a quella di prima
+        _guarda_pagina(m, *m["dietro"].pop())
+    return not chiusa()
+
+
+def _guarda_pagina(m: dict, target: str, sessione: str) -> None:
+    m.update(target=target, sessione=sessione, quadro=target, elementi=[], vista=None, scala=1, misura=None)
+    m["mondi"].clear()
+
+
+def _attacca(target: str) -> str:
+    """Si collega a una pagina e le chiede di raccontare quello che succede. Ritorna la sessione."""
+    sessione = _cdp("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
+    _STATO["cdp"].pagina(sessione)["target"] = target
+    for metodo, p in (("Page.enable", {}),
+                      # la pagina si crede quella attiva: se no i campi che si aprono al clic (aeroporti, date) restano chiusi
+                      ("Emulation.setFocusEmulationEnabled", {"enabled": True}),
+                      ("Network.enable", {"maxTotalBufferSize": 2_000_000, "maxResourceBufferSize": 500_000}),
+                      ("Target.setAutoAttach", _RIQUADRI_DA_SOLI)):
+        try:
+            _cdp(metodo, p, sessione, 10)
+        except ErroreBrowser:  # un browser che non lo sa fare: si va avanti senza
+            pass
+    return sessione
 
 
 def _aperta(nome: str, etichetta: str = "") -> dict | None:
@@ -343,14 +534,11 @@ def _mano(nome: str, crea: bool = False, etichetta: str = "", attesa: float = 30
             _avvia()
             # «background»: si apre senza prendere la tastiera a chi sta scrivendo (l'utente, o un'altra chat).
             bersaglio = _cdp("Target.createTarget", {"url": "about:blank", "newWindow": True, "background": True})["targetId"]
-            sessione = _cdp("Target.attachToTarget", {"targetId": bersaglio, "flatten": True})["sessionId"]
-            try:  # la pagina si crede quella attiva: se no i campi che si aprono al clic (aeroporti, date) restano chiusi
-                _cdp("Emulation.setFocusEmulationEnabled", {"enabled": True}, sessione)
-            except ErroreBrowser:
-                pass
+            sessione = _attacca(bersaglio)
             m = {"nome": nome, "chat": insieme.chat_adesso(), "numero": numero, "target": bersaglio, "sessione": sessione,
-                 "elementi": [], "colore": _colore(numero), "etichetta": (etichetta or f"Mano {numero}")[:24], "punta": None,
-                 "ultimo": time.time(), "fermo": threading.Lock()}
+                 "quadro": bersaglio, "mondi": {}, "dietro": [],  # le pagine di prima, se se n'e' aperta un'altra
+                 "elementi": [], "vista": None, "sospeso": None, "al_lavoro": [], "scala": 1, "misura": None, "colore": _colore(numero), "etichetta": (etichetta or f"Mano {numero}")[:24],
+                 "punta": None, "ultimo": time.time(), "fermo": threading.Lock()}
             _MANI[_chiave(nome)] = m
             _disponi()
             turno_schermo.comparsa()
@@ -359,6 +547,54 @@ def _mano(nome: str, crea: bool = False, etichetta: str = "", attesa: float = 30
         raise _Coprirebbe(exc.chi) from exc
     except turno_schermo.Fermato as exc:
         raise Fermato() from exc
+
+
+LARGA, ALTA = 1200, 750   # la misura di una pagina da computer: in una finestra piu' piccola la si rimpicciolisce
+
+
+def _a_misura(m: dict) -> None:
+    """Quattro finestre affiancate sono piccole, e i siti ci metterebbero la versione da telefono, con mezzo avviso fuori vista. La
+    pagina si crede in una finestra da computer e si vede rimpicciolita. Se l'utente la allarga (deve entrare, pagare) torna
+    normale: si riguarda a ogni gesto e ogni secondo."""
+    try:
+        f = _cdp("Browser.getWindowForTarget", {"targetId": m["target"]}, attesa=10).get("bounds") or {}
+        misura = (f.get("width"), f.get("height"), m["sessione"])
+        if not f.get("width") or misura == m.get("misura"):
+            return
+        if m["scala"] != 1:
+            _cdp("Emulation.clearDeviceMetricsOverride", {}, m["sessione"], 10)
+            m["scala"] = 1
+        g = _js(m, "/*jack:misure*/({w: innerWidth, h: innerHeight})") or {}
+        w, h = g.get("w") or 0, g.get("h") or 0
+        if w and h and (w < 900 or h < 560):
+            scala = min(w / LARGA, h / ALTA, 1)
+            _cdp("Emulation.setDeviceMetricsOverride", {"width": round(w / scala), "height": round(h / scala), "deviceScaleFactor": 0,
+                                                        "mobile": False, "scale": scala}, m["sessione"], 10)
+            m["scala"] = scala
+        m["misura"] = misura
+    except Domanda:
+        raise
+    except ErroreBrowser:  # si lavora con la finestra com'e'
+        pass
+
+
+def _all_utente(m: dict) -> None:
+    """Adesso in quella finestra tocca all'utente (entrare, pagare, «non sono un robot»): grande abbastanza da leggerla. Non gli si
+    prende la tastiera: sta solo pronta."""
+    try:
+        finestra = _cdp("Browser.getWindowForTarget", {"targetId": m["target"]}, attesa=10)
+        f = finestra.get("bounds") or {}
+        area = _STATO.get("area")
+        if not area or f.get("windowState") != "normal" or (f.get("width") or 0) >= 900 and (f.get("height") or 0) >= 620:
+            return
+        largo, alto = min(1100, int(area["w"])), min(820, int(area["h"]))
+        _cdp("Browser.setWindowBounds", {"windowId": finestra["windowId"], "bounds": {
+            "left": int(area["l"]) + (int(area["w"]) - largo) // 2, "top": int(area["t"]) + (int(area["h"]) - alto) // 2,
+            "width": largo, "height": alto}}, attesa=10)
+        time.sleep(0.2)
+        _a_misura(m)
+    except ErroreBrowser:
+        pass
 
 
 def _disponi() -> None:
@@ -371,8 +607,9 @@ def _disponi() -> None:
     if len(mani) < 2:
         return
     try:
-        area = _js(mani[0], "/*jack:schermo*/({l: screen.availLeft || 0, t: screen.availTop || 0, "
-                            "w: screen.availWidth, h: screen.availHeight})")
+        prima = next((m for m in mani if m["scala"] == 1), mani[0])  # una pagina rimpicciolita direbbe misure non vere
+        area = _STATO["area"] = _js(prima, "/*jack:schermo*/({l: screen.availLeft || 0, t: screen.availTop || 0, "
+                                           "w: screen.availWidth, h: screen.availHeight})")
     except ErroreBrowser:
         return
     visibili = mani[:PER_MONITOR]
@@ -388,6 +625,8 @@ def _disponi() -> None:
             _cdp("Browser.setWindowBounds", {"windowId": finestra, "bounds": {
                 "left": int(area["l"]) + (i % colonne) * largo, "top": int(area["t"]) + (i // colonne) * alto,
                 "width": largo, "height": alto}})
+            time.sleep(0.05)
+            _a_misura(m)
         except ErroreBrowser:
             continue
         finally:
@@ -408,8 +647,11 @@ def _aggiorna_frecce() -> None:
 
 def _tieni_frecce() -> None:
     """La cornice dimentica le frecce dopo 3 secondi senza notizie: finche' ci sono mani al lavoro si ripetono."""
-    while any(time.time() - m["ultimo"] < VIVE for m in list(_MANI.values())):
+    while any(time.time() - m["ultimo"] < VIVE or m["scala"] != 1 for m in list(_MANI.values())):
         _aggiorna_frecce()
+        for m in list(_MANI.values()):
+            if m["scala"] != 1 and _viva(m) and not _STATO["cdp"].pagina(m["sessione"])["al_lavoro"]:
+                _a_misura(m)  # l'utente ha allargato la finestra: la pagina torna grande
         time.sleep(1)
     cornice.frecce(None, di="mani")
     _FRECCE_ACCESE["filo"] = None
@@ -420,9 +662,10 @@ def _punta(m: dict, x: float, y: float) -> None:
     try:
         g = _js(m, "/*jack:finestra*/({sx: screenX, sy: screenY, ow: outerWidth, oh: outerHeight, iw: innerWidth, "
                    "ih: innerHeight, dpr: devicePixelRatio})")
-        bordo = max(0, (g["ow"] - g["iw"]) / 2)
-        sopra = max(0, g["oh"] - g["ih"] - bordo)
-        m["punta"] = (int((g["sx"] + bordo + x) * g["dpr"]), int((g["sy"] + sopra + y) * g["dpr"]))
+        scala = m["scala"]
+        bordo = max(0, (g["ow"] - g["iw"] * scala) / 2)
+        sopra = max(0, g["oh"] - g["ih"] * scala - bordo)
+        m["punta"] = (int((g["sx"] + bordo + x * scala) * g["dpr"]), int((g["sy"] + sopra + y * scala) * g["dpr"]))
     except (ErroreBrowser, KeyError, TypeError):
         return
     m["ultimo"] = time.time()
@@ -435,172 +678,1065 @@ def _punta(m: dict, x: float, y: float) -> None:
 
 # ------------------------------------------------------------------ leggere la pagina
 
-_ELEMENTI_JS = r"""/*jack:elementi*/(() => {
-  const sel = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=tab],' +
-    '[role=checkbox],[role=radio],[role=switch],[role=menuitem],[role=option],[role=combobox],[role=textbox],' +
-    '[contenteditable=""],[contenteditable=true],[onclick]';
-  const tipo = (el) => {
-    const t = el.tagName.toLowerCase(), r = (el.getAttribute("role") || "").toLowerCase(), ty = (el.type || "").toLowerCase();
-    if (t === "a" || r === "link") return "link";
-    if (t === "textarea" || el.isContentEditable || r === "textbox") return "area di testo";
-    if (t === "select" || (r === "combobox" && t !== "input")) return "menu a tendina";
-    if (t === "input") {
-      if (ty === "checkbox") return "casella";
-      if (ty === "radio") return "scelta";
-      if (["submit", "button", "reset", "image"].includes(ty)) return "pulsante";
-      return "campo di testo";
-    }
-    return { tab: "scheda", checkbox: "casella", switch: "casella", radio: "scelta", menuitem: "voce di menu",
-             option: "voce di elenco" }[r] || "pulsante";
-  };
-  const nome = (el) => {
-    const etichetta = el.labels && el.labels[0] ? el.labels[0].innerText : "";
-    const img = el.querySelector ? el.querySelector("img[alt]") : null;
-    const bottone = el.tagName === "INPUT" && ["submit", "button"].includes(el.type) ? el.value : "";
-    return String(el.getAttribute("aria-label") || etichetta || el.innerText || bottone || el.placeholder || el.title ||
-      el.getAttribute("alt") || (img && img.alt) || el.name || "").replace(/\s+/g, " ").trim().slice(0, 80);
-  };
-  const tutti = [], out = [];
-  for (const el of document.querySelectorAll(sel)) {
-    const r = el.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight * 3) continue;
-    const s = getComputedStyle(el);
-    if (s.visibility === "hidden" || s.display === "none" || +s.opacity === 0) continue;
-    const t = tipo(el), campo = t === "campo di testo" || t === "area di testo" || t === "menu a tendina";
-    tutti.push(el);
-    out.push({ t, n: nome(el), v: campo && el.type !== "password" ? String(el.value || el.innerText || "").slice(0, 60) : "",
-               p: el.type === "password", c: document.activeElement === el, x: r.left + r.width / 2, y: r.top + r.height / 2,
-               vista: r.top >= 0 && r.bottom <= innerHeight });
-  }
-  window.__jack = tutti;
-  const verifica = /\/sorry\/|captcha/i.test(location.href) || !!document.querySelector('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],iframe[src*="challenges.cloudflare"],#challenge-form')
-    || /just a moment|verifica che tu sia umano|verify you are human|non sono un robot/i.test(document.title + " " + (document.body ? document.body.innerText.slice(0, 400) : ""));
-  return { titolo: document.title, url: location.href, caricando: document.readyState !== "complete", verifica, elementi: out };
-})()"""
-
-_LEGGI_JS = r"""/*jack:leggi*/(() => ({ titolo: document.title, url: location.href,
-  testo: (document.body ? document.body.innerText : "").replace(/\n\s*\n+/g, "\n").trim() }))()"""
+def _posto_riquadro(sessione: str, quadro: str) -> tuple | None:
+    """Dove sta un riquadro dentro la pagina che lo contiene: (x, y, largo, alto). None = non si vede."""
+    try:
+        nodo = _cdp("DOM.getFrameOwner", {"frameId": quadro}, sessione, 5).get("backendNodeId")
+        q = (_cdp("DOM.getBoxModel", {"backendNodeId": nodo}, sessione, 5).get("model") or {}).get("content") if nodo else None
+    except Domanda:
+        raise
+    except ErroreBrowser:
+        return None
+    return (q[0], q[1], q[4] - q[0], q[5] - q[1]) if q and len(q) == 8 else None
 
 
-def _aspetta_pagina(m: dict, secondi: float = ATTESA_PAGINA) -> None:
-    fine = time.time() + secondi
-    time.sleep(0.3)
-    while time.time() < fine:
+def _riquadri(m: dict) -> list[dict]:
+    """La pagina e i riquadri che ci stanno dentro (moduli, avvisi dei cookie, anche di altri siti), ognuno col suo posto."""
+    cdp, tutti = _STATO["cdp"], [{"sessione": m["sessione"], "id": m["quadro"], "x": 0, "y": 0, "padre": None}]
+
+    def aggiungi(sessione: str, quadro: str, indirizzo: str, padre: dict, x: float, y: float) -> dict | None:
+        if len(tutti) > MASSIMO_RIQUADRI or _PUBBLICITA.search(indirizzo):
+            return None
+        posto = _posto_riquadro(padre["sessione"], quadro)
+        if not posto or posto[2] < 60 or posto[3] < 24:
+            return None
+        r = {"sessione": sessione, "id": quadro, "x": x + posto[0], "y": y + posto[1], "w": posto[2], "h": posto[3], "padre": padre}
+        tutti.append(r)
+        return r
+
+    def scendi(ramo: dict, qui: dict) -> None:
+        for figlio in ramo.get("childFrames") or []:
+            quadro = figlio.get("frame") or {}
+            r = aggiungi(qui["sessione"], quadro.get("id"), str(quadro.get("url") or ""), qui, *base[qui["sessione"]])
+            if r:
+                scendi(figlio, r)
+
+    def sessione_intera(albero: dict, radice: dict) -> None:
+        """I riquadri dello stesso sito stanno nell'albero della pagina; quelli di un altro sito hanno ognuno la sua sessione. Le misure
+        partono sempre dall'angolo della sessione."""
+        base[radice["sessione"]] = (radice["x"], radice["y"])
+        scendi(albero, radice)
+        for quadro, sessione in list(cdp.pagina(radice["sessione"])["riquadri"].items()):
+            try:
+                suo = _cdp("Page.getFrameTree", {}, sessione, 5).get("frameTree") or {}
+            except Domanda:
+                raise
+            except ErroreBrowser:
+                continue
+            r = aggiungi(sessione, quadro, str((suo.get("frame") or {}).get("url") or ""), radice, radice["x"], radice["y"])
+            if r:
+                r["id"] = (suo.get("frame") or {}).get("id") or quadro
+                sessione_intera(suo, r)
+    base: dict[str, tuple] = {}
+    try:
+        albero = _cdp("Page.getFrameTree", {}, m["sessione"], 10).get("frameTree") or {}
+        m["quadro"] = tutti[0]["id"] = (albero.get("frame") or {}).get("id") or m["quadro"]
+        sessione_intera(albero, tutti[0])
+    except Domanda:
+        raise
+    except ErroreBrowser:  # senza riquadri si legge la pagina principale, come prima
+        pass
+    return tutti
+
+
+def _leggi_pagina(m: dict, cerca: str = "", riquadri: list | None = None) -> dict:
+    """Pulsanti, campi e avvisi della pagina e dei suoi riquadri. «dove» dice in quale riquadro sta ognuno."""
+    dati = _js(m, chiama("elementi", {"cerca": cerca})) or {}
+    dati["elementi"] = list(dati.get("elementi") or [])
+    alto, largo = float(dati.get("H") or 0) or 1e9, float(dati.get("W") or 0) or 1e9
+    for r in (riquadri if riquadri is not None else _riquadri(m))[1:]:
         try:
-            if _js(m, "/*jack:pronta*/document.readyState", 5) == "complete":
-                return
+            suoi = _js(m, chiama("elementi", {"cerca": cerca}), 8, r) or {}
+            qui = r["padre"]["padre"] is None and r["y"] >= 0 and r["y"] + r["h"] / 2 < alto and _js(
+                m, chiama("sotto", r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)) or {"riquadro": True}
+            sotto = not qui.get("riquadro")
+        except Domanda:
+            raise
         except ErroreBrowser:
-            pass
-        time.sleep(0.3)
+            continue
+        for e in suoi.get("elementi") or []:
+            dentro = 0 <= e.get("y", 0) <= r["h"] + 4 and 0 <= e.get("x", 0) <= r["w"] + 4
+            e["x"], e["y"] = e.get("x", 0) + r["x"], e.get("y", 0) + r["y"]
+            e["vista"] = bool(e.get("vista") and dentro and 0 <= e["y"] <= alto and 0 <= e["x"] <= largo)
+            if sotto and dati.get("davanti"):
+                e["sotto"] = 1
+            elif qui.get("galleggia"):
+                e["d"] = 1
+            dati["elementi"].append({**e, "dove": r})
+        dati["avvisi"] = [*(dati.get("avvisi") or []), *(suoi.get("avvisi") or [])][:5]
+        dati["verifica"] = max(int(dati.get("verifica") or 0), int(suoi.get("verifica") or 0) and 1)
+        dati["davanti"] = dati.get("davanti") or suoi.get("davanti")
+    return dati
 
 
-def _elenco(m: dict, cerca: str = "", dopo: bool = False) -> str:
-    dati = _js(m, _ELEMENTI_JS) or {}
-    tutti = list(enumerate(dati.get("elementi") or []))
-    # prima quelli che si vedono, poi quelli piu' giu' nella pagina
-    tutti.sort(key=lambda p: (not p[1].get("vista"), p[1].get("y", 0)))
-    filtro = cerca.strip().lower()
-    scelti = [p for p in tutti if not filtro or filtro in str(p[1].get("n", "")).lower()
-              or filtro in str(p[1].get("v", "")).lower()]
-    massimo = MASSIMO_DOPO if dopo else MASSIMO_ELEMENTI
-    testa = (f"Browser di Jack, mano {m['numero']}: «{dati.get('titolo') or 'pagina'}» ({str(dati.get('url') or '')[:120]})")
-    if not scelti:
-        if filtro:
-            return (f"{testa}\nNon c'è niente con «{cerca}» (i numeri dell'ultimo elenco valgono ancora): prova "
-                    "pc_browser_leggi per il testo della pagina, o scorri.")
-        m["elementi"] = []
-        return f"{testa}\nNon trovo niente da cliccare: prova pc_browser_leggi o pc_browser_scorri."
-    m["elementi"] = [(i, e.get("n", "")) for i, e in scelti[:massimo]]
+def _testo_pagina(m: dict) -> str:
+    """Quello che si legge nella pagina, riquadri compresi."""
+    pezzi = []
+    for r in _riquadri(m):
+        try:
+            pezzi.append(str(_js(m, chiama("testo"), 20, r) or ""))
+        except Domanda:
+            raise
+        except ErroreBrowser:
+            continue
+    return "\n".join(p for p in pezzi if p)
+
+
+def _assesta(m: dict, secondi: float = ATTESA_GESTO, da: float | None = None, almeno: float = 0) -> None:
+    """Aspetta che la pagina abbia finito dopo un gesto: nessuna richiesta partita da li' ancora in corso, e niente che cambia. Se
+    finisce subito si va avanti subito; una pagina che non sta mai ferma non tiene fermo Jack. «almeno»: quanto si aspetta qualcosa
+    che di solito arriva un attimo dopo (i suggerimenti)."""
+    da = time.monotonic() if da is None else da
+    while True:
+        pag, passati = _STATO["cdp"].pagina(m["sessione"]), time.monotonic() - da
+        in_volo = [x for x in list(pag["in_volo"].values()) if x[0] >= da - 0.05]
+        cambia_pagina = any(x[1] for x in in_volo)
+        rimane = (max(secondi, ATTESA_PAGINA) if cambia_pagina else secondi) - passati
+        if rimane <= 0:
+            return
+        if cornice.fermato():
+            raise Fermato()
+        pezzo = min(rimane, 1.0)
+        try:
+            q = _js(m, chiama("quiete", QUIETO, int(pezzo * 1000), int(almeno * 1000)), pezzo + 8) or {"pronta": True}
+            almeno = 0
+        except Domanda:
+            raise
+        except ErroreBrowser:  # sta passando a un'altra pagina
+            if not _viva(m):
+                raise
+            time.sleep(0.1)
+            continue
+        if q.get("cambi") == -1:  # e' gia' un'altra pagina
+            _pagina_pronta(m, max(1.0, min(ATTESA_PAGINA, rimane)))
+            return
+        in_volo = [x for x in list(pag["in_volo"].values()) if x[0] >= da - 0.05]
+        if any(x[1] for x in in_volo):
+            continue
+        # Richieste che non finiscono mai (chat, statistiche): con la pagina ferma da un po' non si aspettano piu'.
+        if q.get("pronta") and not in_volo or time.monotonic() - da > MAI_FERMA + (1.5 if in_volo else 0):
+            return
+
+
+def _pagina_pronta(m: dict, secondi: float = ATTESA_PAGINA) -> None:
+    """Una pagina che si apre e' pronta quando c'e' il contenuto e le cose da toccare non cambiano piu', non quando ha finito di
+    caricare l'ultima pubblicita'. Una pagina ancora vuota (certi siti prima controllano chi entra) si aspetta un po' di piu'."""
+    fine, ultimo, ferma = time.time() + secondi, None, time.time()
+    while time.time() < fine:
+        if cornice.fermato():
+            raise Fermato()
+        try:
+            q = _js(m, chiama("punto"), 8)
+            if not q:
+                return
+        except Domanda:
+            raise
+        except ErroreBrowser:
+            if not _viva(m):
+                raise
+            time.sleep(0.15)
+            continue
+        if q.get("n") != ultimo:
+            ultimo, ferma = q.get("n"), time.time()
+        stabile, piena = time.time() - ferma, (q.get("n") or 0) >= 3 or (q.get("t") or 0) > 200
+        l, d = q.get("l", -1), q.get("d", -1)
+        # A pagina caricata contano solo i dati che deve ancora ricevere: gli altri pezzi che chiede sono contorno.
+        xhr = any(time.monotonic() - x[0] < 4 and (l < 0 or x[2] in ("XHR", "Fetch"))
+                  for x in list(_STATO["cdp"].pagina(m["sessione"])["in_volo"].values()))
+        if q.get("vuota"):
+            if l >= 0:
+                return
+        elif l >= 150 and (not xhr and stabile >= 0.15 or l >= 1500) and ((q.get("n") or q.get("t")) or l >= 6000):
+            return
+        elif piena and stabile >= 0.5 and (d >= 400 and not xhr or d >= 2500):
+            return
+        time.sleep(0.07)
+
+
+def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set | None = None, note: str = "") -> str:
+    """L'elenco numerato per Jack, e i numeri da usare con pc_browser_clicca."""
+    tutti = dati.get("elementi") or []
+    scelti, altri = pc_pagina.ordina(tutti, nuovi, pc_pagina.MASSIMO_DOPO if dopo else pc_pagina.MASSIMO_ELEMENTI)
+    testa = (f"Browser di Jack, mano {m['numero']}: «{dati.get('titolo') or 'pagina'}» ({str(dati.get('url') or '')[:120]})"
+             + (f" {note}" if note else ""))
     righe = []
-    for numero, (_, e) in enumerate(scelti[:massimo], 1):
-        righe.append(f"{numero}. {e.get('t')}: {e.get('n') or '(senza nome)'}" + (f" (contiene «{e['v']}»)" if e.get("v") else "")
-                     + (" [password]" if e.get("p") else "") + (" [cursore qui]" if e.get("c") else ""))
-    if len(scelti) > massimo:
-        righe.append(f"… altri {len(scelti) - massimo}: pc_browser_elementi con «cerca» per trovarli.")
+    if dati.get("davanti"):
+        righe.append(f"(Davanti c'e' «{dati['davanti']}»: qui sotto c'e' quello che si puo' toccare adesso.)")
+    if not scelti and cerca.strip():
+        return (f"{testa}\nNon c'è niente con «{cerca}» in tutta la pagina (i numeri dell'ultimo elenco valgono ancora): prova "
+                "pc_browser_leggi con «cerca» per il testo, o un'altra parola.")
+    m["elementi"] = scelti
+    righe += [pc_pagina.riga(i, e, bool(nuovi) and pc_pagina.firma(e) in nuovi) for i, e in enumerate(scelti, 1)]
+    if altri > 0:
+        righe.append(f"… altri {altri}: pc_browser_elementi con «cerca» per trovarli.")
+    if not scelti:
+        righe.append("Non trovo niente da cliccare: prova pc_browser_leggi" + ("." if dati.get("tela") or dati.get("pdf") else " o pc_browser_scorri."))
+    if len([e for e in scelti if e.get("t") in ("campo di testo", "area di testo", "menu a tendina") and not e.get("v") and not e.get("p")]) >= 3:
+        righe.append("(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = browser.)")
+    if dati.get("avvisi") and not dopo:
+        righe.append("(La pagina avvisa: " + "; ".join(f"«{a}»" for a in dati["avvisi"]) + ".)")
+    if dati.get("pdf"):
+        righe.append("(E' un PDF: il testo si legge con pc_browser_leggi.)")
+    elif dati.get("tela"):
+        righe.append("(Una parte della pagina e' un disegno, una mappa o un video: non si legge da qui. pc_browser_guarda la descrive e "
+                     "ti da' i punti da cliccare con x e y.)")
     if dati.get("caricando"):
         righe.append("(sta ancora caricando: se manca qualcosa, rileggi tra poco)")
-    if dati.get("verifica"):
+    if int(dati.get("verifica") or 0) >= 2:
+        _all_utente(m)
         righe.append(f"TOCCA ALL'UTENTE: il sito chiede una verifica «non sono un robot». Non provare a risolverla: "
                      f"chiedi all'utente di farla lui nella finestra della mano {m['numero']} e di dirti quando ha fatto.")
-    return (f"{testa}. Usa questi numeri con pc_browser_clicca (mano {m['numero']}):\n" if dopo else
-            f"{testa}. Per cliccare usa pc_browser_clicca con mano, numero e nome:\n") + "\n".join(righe)
+    elif dati.get("verifica"):
+        righe.append(f"(C'è una casella «non sono un robot»: se serve per andare avanti, la spunta l'utente nella finestra della mano {m['numero']}.)")
+    return testa + (". Usa questi numeri con pc_browser_clicca" + f" (mano {m['numero']}):\n" if dopo else
+                    ". Per cliccare usa pc_browser_clicca con mano, numero e nome:\n") + "\n".join(righe)
 
 
-def _trova(m: dict, numero, nome: str) -> int:
-    """L'indice nella pagina dell'elemento «numero» dell'ultimo elenco: si controlla che il nome sia quello."""
+def _elenco(m: dict, cerca: str = "", dopo: bool = False, note: str = "") -> str:
+    dati = _leggi_pagina(m, cerca)
+    if not cerca.strip():
+        m["vista"] = dati
+    return _mostra(m, dati, cerca, dopo, note=note)
+
+
+# ------------------------------------------------------------------ la domanda aperta dalla pagina (OK / Annulla)
+
+def _mostra_domanda(m: dict) -> str:
+    d = _STATO["cdp"].pagina(m["sessione"])["domanda"] or {}
+    m["elementi"] = [{"t": "pulsante", "n": "OK", "domanda": True}, {"t": "pulsante", "n": "Annulla", "domanda": False}]
+    righe = ["1. pulsante: OK", "2. pulsante: Annulla"]
+    if d.get("tipo") == "alert":
+        m["elementi"], righe = m["elementi"][:1], righe[:1]
+    elif d.get("tipo") == "prompt":
+        righe.append(f"(Vuole una risposta scritta{f', adesso c’è «{d['predefinito']}»' if d.get('predefinito') else ''}: pc_browser_scrivi, senza numero.)")
+    return (f"Browser di Jack, mano {m['numero']}: la pagina ha aperto una finestrella e aspetta una risposta. Dice: «{d.get('testo') or '…'}». "
+            "Rispondi con pc_browser_clicca:\n" + "\n".join(righe))
+
+
+def _rispondi(m: dict, si: bool, testo: str | None = None) -> None:
+    pag = _STATO["cdp"].pagina(m["sessione"])
+    d = pag["domanda"] or {}
+    if si and pc_pagina.PAGA.search(d.get("testo") or ""):
+        raise ErroreBrowser(f"NON CONFERMATO: «{d['testo'][:120]}» paga o compra, e Jack non lo fa mai. Di' all'utente che quella conferma "
+                            f"la da' lui, nella finestra della mano {m['numero']}.")
+    _cdp("Page.handleJavaScriptDialog", {"accept": si, **({"promptText": testo} if testo is not None else {})}, m["sessione"], 10)
+    pag["domanda"] = None
+
+
+# ------------------------------------------------------------------ un gesto, e se ha funzionato
+
+def _scarichi(m: dict, gia: set, aspetta: bool = True) -> list[str]:
+    """Gli scaricamenti partiti da questa pagina dopo il gesto: si aspetta che finiscano, se fanno presto."""
+    cdp = _STATO["cdp"]
+    miei = [g for g, s in list(cdp.scaricati.items()) if g not in gia and s["di"] in (None, m["quadro"], m["target"], *(d[0] for d in m["dietro"]))
+            or g not in gia and len(_MANI) == 1]
+    fine = time.time() + (ATTESA_SCARICO if aspetta else 0)
+    while any(cdp.scaricati[g]["stato"] == "inProgress" for g in miei) and time.time() < fine and not cornice.fermato():
+        time.sleep(0.1)
+    return [_detto_scarico(cdp.scaricati[g]) for g in miei]
+
+
+def _detto_scarico(s: dict) -> str:
+    if s["stato"] == "completed":
+        s["detto"] = True
+        dove = s["file"] or str(Path.home() / "Downloads" / s["nome"])
+        return f"scaricato «{s['nome']}»: adesso e' in {dove}" if Path(dove).exists() else f"scaricato «{s['nome']}»: e' nella cartella Download"
+    if s["stato"] == "canceled":
+        s["detto"] = True
+        return f"lo scaricamento di «{s['nome']}» si e' INTERROTTO"
+    return f"sta scaricando «{s['nome']}»" + (f" ({s['parte']}%)" if s["parte"] else "") + ": finito, lo trovi in Download"
+
+
+def _segue_scheda(m: dict, gia: int) -> str:
+    """Il clic ha aperto una scheda nuova: si lavora in quella, e si ricorda da dove si veniva."""
+    cdp, mie = _STATO["cdp"], {m["target"], *(d[0] for d in m["dietro"])}
+    nuove = [n for n in cdp.nate[gia:] if n["di"] in mie and n["target"] not in cdp.chiuse]
+    if not nuove:
+        return ""
     try:
-        indice, visto = m["elementi"][int(numero) - 1]
+        sessione = _attacca(nuove[-1]["target"])
+    except ErroreBrowser:
+        return ""
+    m["dietro"].append((m["target"], m["sessione"]))
+    _guarda_pagina(m, nuove[-1]["target"], sessione)
+    cdp.pagina(sessione)["al_lavoro"] += 1
+    m["al_lavoro"].append(sessione)
+    _a_misura(m)
+    _pagina_pronta(m)
+    return "si e' aperta una scheda nuova e adesso lavori in quella (per tornare: pc_browser_tasti «indietro»)"
+
+
+def _segna(m: dict) -> dict:
+    """Com'e' la pagina un attimo prima del gesto: da qui si tiene conto di ogni cambiamento."""
+    cookie = _niente_cookie(m)  # se no l'avviso copre quello che si sta per cliccare
+    cdp, pag, riquadri = _STATO["cdp"], _STATO["cdp"].pagina(m["sessione"]), _riquadri(m)
+    prima = _leggi_pagina(m, riquadri=riquadri)
+    for r in riquadri:
+        try:
+            _js(m, chiama("sorveglia"), 10, r)
+        except Domanda:
+            raise
+        except ErroreBrowser:
+            continue
+    pag["http"], pag["file"] = 0, None
+    m["sospeso"] = {"prima": prima, "riquadri": riquadri, "dietro": len(m["dietro"]), "nate": len(cdp.nate), "scaricati": set(cdp.scaricati),
+                    "detti": len(pag["detti"]), "partite": pag["partite"], "pag": pag, "inizio": time.monotonic(), "cookie": cookie}
+    return m["sospeso"]
+
+
+def _cambi(m: dict, segni: dict) -> int:
+    """Quante cose si sono mosse nella pagina dopo il gesto (anche senza che si veda): zero = proprio niente."""
+    quanti = 0
+    for r in segni["riquadri"]:
+        try:
+            quanti += abs(int(_js(m, chiama("cambi"), 5, r) or 0))
+        except Domanda:
+            raise
+        except ErroreBrowser:
+            quanti += 1  # ha cambiato pagina
+    return quanti
+
+
+def _ancora_niente(m: dict, segni: dict, secondi: float = 1.0) -> bool:
+    """«Non e' successo niente» e' un'accusa pesante: prima di dirlo si da' un altro secondo a chi risponde tardi."""
+    cdp, fine = _STATO["cdp"], time.time() + secondi
+    while True:
+        if set(cdp.scaricati) - segni["scaricati"] or len(cdp.nate) > segni["nate"] or segni["pag"]["partite"] > segni["partite"] or \
+                segni["pag"]["file"] or len(segni["pag"]["detti"]) > segni["detti"] or not _viva(m) or _cambi(m, segni):
+            return False
+        if time.time() > fine:
+            return True
+        time.sleep(0.12)
+
+
+def _fai(m: dict, nome: str, a: dict, gesto, secondi: float = ATTESA_GESTO) -> dict:
+    """Un gesto nella pagina, dall'inizio alla fine: com'era prima, il gesto, si aspetta che la pagina abbia finito, e che cosa e'
+    cambiato. Lo dice il codice: l'AI non deve confrontare due elenchi a memoria."""
+    segni = _segna(m)
+    altro = gesto() or {}
+    _assesta(m, secondi, segni["inizio"], float(altro.get("almeno") or 0))
+    if not any(altro.get(k) for k in ("niente", "note", "cambiato")) and _ancora_niente(m, segni, 0):
+        if not _ancora_niente(m, segni):
+            _assesta(m, secondi, segni["inizio"])
+    return _com_e_andata(m, nome, a, segni, altro)
+
+
+def _com_e_andata(m: dict, nome: str, a: dict, segni: dict, altro: dict) -> dict:
+    prima, riquadri, pag = segni["prima"], segni["riquadri"], segni["pag"]
+    note, novita = [], {"righe": [], "cambi": 0}
+    note += [f"la pagina ha detto «{t}»" for t in pag["detti"][segni["detti"]:] if t]
+    scheda = _segue_scheda(m, segni["nate"])
+    if scheda:
+        note.append(scheda)
+    elif len(m["dietro"]) < segni["dietro"]:
+        note.append("la scheda si e' chiusa: sei tornato a quella di prima")
+    else:
+        for r in riquadri:
+            try:
+                n = _js(m, chiama("novita"), 15, r) or {}
+            except Domanda:
+                raise
+            except ErroreBrowser:
+                novita["cambi"] += 1  # il riquadro ha cambiato pagina
+                continue
+            novita["cambi"] += abs(int(n.get("cambi") or 0))
+            for k in ("righe", "lampo"):
+                novita[k] = [*(novita.get(k) or []), *(n.get(k) or [])]
+            novita["andate"] = novita.get("andate", 0) + int(n.get("andate") or 0)
+    note += _scarichi(m, segni["scaricati"])
+    if pag["file"]:
+        note.append("la pagina chiede un file del PC: caricalo con pc_browser_scrivi, mettendo in «file» il suo percorso completo")
+    dati = _leggi_pagina(m)
+    diverse = pc_pagina.differenze(None if scheda else prima, dati, novita)
+    if scheda:
+        diverse = [f"adesso sei su «{str(dati.get('titolo') or 'pagina')[:80]}» ({str(dati.get('url') or '')[:100]})"]
+    if pag["http"] >= 400 and prima.get("url") != dati.get("url"):
+        note.append(f"il sito risponde con un errore ({pag['http']})")
+    effetto_note = [*altro.get("note", []), *note]
+    note = [*([segni["cookie"]] if segni["cookie"] else []), *effetto_note]
+    effetto = "cambiato" if diverse or effetto_note or altro.get("cambiato") else "ignoto" if (
+        novita["cambi"] or pag["partite"] > segni["partite"] or altro.get("ignoto") or altro.get("gia")) else "niente"
+    a_vuoto, righe = False, []
+    if effetto == "niente" and altro.get("niente"):
+        righe.append(altro["niente"])
+    elif effetto == "niente":
+        a_vuoto = True
+        righe += note
+        righe.append("nella pagina non e' cambiato niente: quasi sempre vuol dire che il gesto e' andato a vuoto. Se puo' aver funzionato senza "
+                     "farlo vedere controllalo, se no non dirlo fatto e prova un'altra strada: " + _STRADE.get(nome, "rileggi la pagina"))
+    elif diverse or note:
+        righe.append("; ".join([*note, *diverse][:6]))
+    elif not altro.get("gia"):
+        righe.append("non vedo differenze: controlla prima di dirlo fatto")
+    atteso, trovato = " ".join(str(a.get("mi_aspetto") or "").split())[:80], None
+    if len(atteso) >= 2 and not a_vuoto:
+        trovato = _aspetta(m, atteso, dati)
+        if trovato is not dati:
+            dati = trovato or dati
+        righe.append(f"«{atteso}» si vede, come ti aspettavi" if trovato else
+                     f"«{atteso}», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo")
+    m["vista"] = dati
+    m["sospeso"], nuovi = None, None
+    if prima.get("url") == dati.get("url") and not scheda:
+        nuovi = {pc_pagina.firma(e) for e in dati["elementi"]} - {pc_pagina.firma(e) for e in prima["elementi"]}
+    nota = f"({pc_pagina.SENZA_EFFETTO if a_vuoto else 'CONTROLLO'}: " + ". ".join(righe) + ".)" if righe else ""
+    ricordo.segna(nome, a, {"effetto": effetto, "a_vuoto": a_vuoto, "atteso": None if len(atteso) < 2 else bool(trovato)}, prima)
+    return {"ok": True, "testo": _mostra(m, dati, dopo=True, nuovi=nuovi if nuovi and len(nuovi) < 30 else None, note=nota),
+            "riscontro": {"effetto": effetto, "atteso": None if len(atteso) < 2 or a_vuoto else bool(trovato), "a_vuoto": a_vuoto}}
+
+
+_STRADE = {
+    "clicca": ("la tastiera (pc_browser_tasti: tab fino a li', poi invio), il pulsante o il link vicino, oppure pc_browser_guarda per vedere la "
+               "pagina e cliccare il punto con x e y"),
+    "scrivi": "indica il campo con «numero» e «nome» (cosi' viene cliccato prima), con «sostituisci»",
+    "tasti": "clicca prima la cosa su cui il tasto deve agire, oppure usa il pulsante della pagina",
+}
+
+
+def _aspetta(m: dict, atteso: str, dati: dict) -> dict | None:
+    """Quello che Jack si aspetta c'e'? Se no si da' ancora un attimo alla pagina. Ritorna la lettura in cui c'e', o None."""
+    fine = time.time() + ATTESA_ATTESO
+    while True:
+        if pc_pagina.si_trova(atteso, dati, _testo_pagina(m)):
+            return dati
+        if time.time() > fine or cornice.fermato():
+            return None
+        time.sleep(0.35)
+        dati = _leggi_pagina(m)
+
+
+# ------------------------------------------------------------------ i gesti
+
+ATTESA_NOME = 3.0   # secondi: in una fila di gesti, la voce che compare solo dopo il gesto prima (un menu, il passo dopo)
+
+
+def _in_fila(m: dict, serie) -> None:
+    """Comincia una fila di gesti (pc_passi): i numeri che usera' sono quelli dell'elenco che Jack ha davanti adesso."""
+    if serie and m.get("serie") != serie:
+        m["serie"], m["di_allora"] = serie, list(m["elementi"])
+        m["c_erano"] = {e.get("i") for e in (m.get("vista") or {}).get("elementi") or []}
+
+
+def _quale(m: dict, a: dict) -> dict:
+    """L'elemento di cui parla un gesto. Dentro una fila si aspetta un attimo quello che non c'e' ancora, e fra due cose con lo stesso
+    nome vale quella comparsa adesso."""
+    numero, nome = a.get("numero"), str(a.get("nome") or "")
+    if not a.get("serie"):
+        return _trova(m, numero, nome)
+    voluto = piano(pc_pagina.nome_pulito(nome))
+    try:
+        e = _trova(m, numero, nome, m.get("di_allora"))
+        if not voluto or _c_e_ancora(m, e):
+            return e
+    except ErroreBrowser:
+        if not voluto:
+            raise
+    fine = time.time() + ATTESA_NOME
+    while True:
+        trovati = pc_pagina.con_nome(_leggi_pagina(m, pc_pagina.corto(voluto))["elementi"], voluto)
+        nuovi = [e for e in trovati if e.get("i") not in m.get("c_erano", ())]
+        for scelti in (trovati, nuovi, [e for e in trovati if e.get("d")], [e for e in trovati if e.get("vista")]):
+            if len(scelti) == 1:
+                return scelti[0]
+        if time.time() > fine or cornice.fermato():
+            return _trova(m, None, nome)  # non c'e', o ce n'e' piu' d'uno: lo dice lui
+        time.sleep(0.15)
+
+
+def _c_e_ancora(m: dict, e: dict) -> bool:
+    """E' ancora nella pagina? Dopo un gesto della fila la pagina puo' essere un'altra."""
+    try:
+        return bool(_js(m, f"/*jack:vive*/!!({chiama('vivo', int(e.get('i') or 0))})", 8, e.get("dove")))
+    except Domanda:
+        raise
+    except ErroreBrowser:
+        return False
+
+
+def _trova(m: dict, numero, nome: str, elenco: list | None = None) -> dict:
+    """L'elemento «numero» dell'ultimo elenco (o di «elenco»): si controlla che il nome sia quello. Senza numero lo si cerca per nome,
+    in tutta la pagina."""
+    voluto, elenco = piano(pc_pagina.nome_pulito(nome)), m["elementi"] if elenco is None else elenco
+    try:
+        e = elenco[int(numero) - 1] if int(numero) >= 1 else None
     except (ValueError, TypeError, IndexError):
-        raise ErroreBrowser(f"Nell'ultimo elenco della mano {m['numero']} non c'è il numero {numero}: rileggi con "
-                            "pc_browser_elementi.") from None
-    voluto = " ".join(str(nome or "").split()).lower()
-    if voluto and voluto not in visto.lower() and visto.lower() not in voluto:
-        raise ErroreBrowser(f"Il numero {numero} è «{visto}», non «{nome}»: rileggi l'elenco con pc_browser_elementi.")
-    return indice
+        e = None
+    if e and (not voluto or voluto in piano(e.get("n")) or (piano(e.get("n")) and piano(e.get("n")) in voluto)):
+        return e
+    uguali = [x for x in elenco if voluto and piano(x.get("n")) == voluto]
+    if len(uguali) == 1 and elenco is m["elementi"]:  # numero sbagliato ma nome chiaro: ce n'e' uno solo
+        return uguali[0]
+    if e:
+        raise ErroreBrowser(f"Il numero {numero} è «{e.get('n')}», non «{nome}»: rileggi l'elenco con pc_browser_elementi.")
+    if not voluto:
+        raise ErroreBrowser(f"Nell'ultimo elenco della mano {m['numero']} non c'è il numero {numero}: rileggi con pc_browser_elementi.")
+    dati = _leggi_pagina(m, pc_pagina.corto(voluto))
+    trovati = pc_pagina.con_nome(dati["elementi"], voluto)
+    if len(trovati) == 1:
+        return trovati[0]
+    if not trovati:
+        raise ErroreBrowser(f"Nella pagina non c'è «{nome}»: rileggi con pc_browser_elementi."
+                            + pc_pagina.somiglianti(_leggi_pagina(m)["elementi"], voluto))
+    raise ErroreBrowser(f"Di «{nome}» ce n'è più d'uno: di' quale col numero.\n" + _mostra(m, {**dati, "elementi": trovati}, dopo=True))
 
 
-def _centro(m: dict, indice: int) -> tuple[float, float]:
-    r = _js(m, f"/*jack:centro*/(() => {{ const el = (window.__jack || [])[{int(indice)}]; if (!el || !el.isConnected) return null; "
-               "el.scrollIntoView({block: 'center', inline: 'center'}); const r = el.getBoundingClientRect(); "
-               "return {x: r.left + r.width / 2, y: r.top + r.height / 2, p: el.type === 'password'}; })()")
-    if not r:
+def _permesso(vero: str, detto: str, m: dict, confermato: bool) -> None:
+    """Pagare mai, mandare solo dopo che l'utente ha confermato: si guarda il nome vero del pulsante, non quello che ha scritto Jack."""
+    if pc_pagina.PAGA.search(vero):
+        _all_utente(m)
+        raise ErroreBrowser(f"NON CLICCATO: «{vero[:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto nella finestra "
+                            f"della mano {m['numero']} e che quel clic lo fa lui.")
+    if pc_pagina.MANDA.search(vero) and not confermato and not pc_pagina.MANDA.search(str(detto or "")):
+        raise ErroreBrowser(f"NON CLICCATO: quel pulsante manda qualcosa («{vero[:60]}»). Rifallo col suo nome intero e con «manda_a» (a chi): "
+                            "l'app chiede la conferma all'utente.")
+
+
+def _raggiungi(m: dict, e: dict, detto: str = "", confermato: bool = False, per_scrivere: bool = False) -> dict:
+    """Porta l'elemento sotto gli occhi e dice dove cliccarlo. Se e' spento, coperto o non e' piu' lui, lo spiega invece di cliccare
+    alla cieca."""
+    dove = e.get("dove")
+    info = _js(m, chiama("vai", int(e.get("i") or 0)), 20, dove)
+    if not info:
         raise ErroreBrowser("La pagina è cambiata e quell'elemento non c'è più: rileggi con pc_browser_elementi.")
-    return float(r["x"]), float(r["y"])
+    ora, era = str(info.get("n") or ""), str(e.get("n") or "")
+    if ora and era and piano(ora) != piano(era) and piano(era) not in piano(ora) and piano(ora) not in piano(era) and \
+            difflib.SequenceMatcher(None, piano(ora), piano(era)).ratio() < 0.6 and not per_scrivere:
+        raise ErroreBrowser(f"La pagina è cambiata: lì adesso c'è «{ora[:60]}», non «{era[:60]}». Rileggi con pc_browser_elementi.")
+    if not per_scrivere:
+        _permesso(ora or era, detto, m, confermato)
+    if "spento" in str(info.get("s") or "").split(", "):
+        mancano = [f"«{x['n']}» ({x['s']})" for x in (m.get("vista") or {}).get("elementi") or []
+                   if re.search(r"obbligatorio|da correggere", str(x.get("s") or ""))][:5]
+        raise ErroreBrowser(f"«{ora[:60]}» è spento (grigio) e non si può usare adesso"
+                            + (f": prima mancano {', '.join(mancano)}." if mancano else ": manca prima qualcos'altro nella pagina."))
+    if dove:
+        # Il riquadro puo' essere stato spostato portando l'elemento sotto gli occhi: il suo posto si rimisura.
+        for r in _riquadri(m):
+            if (r["sessione"], r["id"]) == (dove["sessione"], dove["id"]):
+                info["x"], info["y"] = info["x"] + r["x"], info["y"] + r["y"]
+                break
+    if info.get("coperto"):
+        coperto = str(info["coperto"])
+        raise ErroreBrowser(f"NON CLICCATO: «{ora[:60]}» è coperto da «{coperto}». Chiudi o rispondi prima a quello.\n" + _elenco(m, dopo=True))
+    if info.get("fuori") and not e.get("dove"):
+        raise ErroreBrowser(f"«{ora[:60]}» in questo momento non si vede (sta in un menu chiuso o in una parte nascosta): apri prima quello che lo contiene.")
+    return info
 
 
-def _clicca_elemento(m: dict, indice: int) -> None:
-    """Va sull'elemento e ci clicca, senza che intanto la finestra cambi misura (_disponi)."""
-    with m["fermo"]:
-        x, y = _centro(m, indice)
-        _punta(m, x, y)
-        _clic(m, x, y)
+def _clic(m: dict, x: float, y: float, doppio: bool = False, destro: bool = False) -> None:
+    tasto = "right" if destro else "left"
+    x, y = x * m["scala"], y * m["scala"]  # il mouse si muove sulla finestra, la pagina e' rimpicciolita
+    _cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y, "button": "none", "clickCount": 0}, m["sessione"])
+    for volta in range(1, 3 if doppio else 2):
+        for tipo in ("mousePressed", "mouseReleased"):
+            _cdp("Input.dispatchMouseEvent", {"type": tipo, "x": x, "y": y, "button": tasto, "clickCount": volta,
+                                              "buttons": (2 if destro else 1) if tipo == "mousePressed" else 0}, m["sessione"])
 
 
-def _clic(m: dict, x: float, y: float) -> None:
-    for tipo in ("mouseMoved", "mousePressed", "mouseReleased"):
-        _cdp("Input.dispatchMouseEvent", {"type": tipo, "x": x, "y": y, "button": "none" if tipo == "mouseMoved" else "left",
-                                          "clickCount": 0 if tipo == "mouseMoved" else 1}, m["sessione"])
+def _tasto(m: dict, nome: str, sessione: str = "") -> None:
+    t = pc_pagina.tasto(nome, sys.platform == "darwin")
+    if not t:
+        raise ErroreBrowser(f"Tasto «{nome}» non previsto nel browser di Jack: usa invio, esc, tab, spazio, backspace, canc, le frecce (giu, su, "
+                            "sinistra, destra), pagina giu, pagina su, home, fine, f1-f12, una lettera, o una combinazione come ctrl+a.")
+    base = {"key": t["key"], "code": t["code"], "windowsVirtualKeyCode": t["vk"], "nativeVirtualKeyCode": t["vk"], "modifiers": t["modifiers"]}
+    dove = sessione or m["sessione"]
+    _cdp("Input.dispatchKeyEvent", {"type": "keyDown" if t["text"] else "rawKeyDown", **base, **({"text": t["text"]} if t["text"] else {}),
+                                    **({"commands": t["commands"]} if t["commands"] else {})}, dove)
+    _cdp("Input.dispatchKeyEvent", {"type": "keyUp", **base}, dove)
 
 
-_TASTI = {"invio": ("Enter", 13, "\r"), "enter": ("Enter", 13, "\r"), "esc": ("Escape", 27, ""), "tab": ("Tab", 9, ""),
-          "giu": ("ArrowDown", 40, ""), "su": ("ArrowUp", 38, ""), "sinistra": ("ArrowLeft", 37, ""),
-          "destra": ("ArrowRight", 39, ""), "backspace": ("Backspace", 8, ""), "spazio": (" ", 32, " "),
-          "pagina giu": ("PageDown", 34, ""), "pagina su": ("PageUp", 33, ""), "canc": ("Delete", 46, "")}
-
-
-def _tasto(m: dict, nome: str) -> None:
-    chiave = " ".join(nome.lower().replace("ù", "u").replace("↓", "giu").split())
-    if chiave not in _TASTI:
-        raise ErroreBrowser(f"Tasto «{nome}» non previsto nel browser di Jack: usa {', '.join(_TASTI)}.")
-    key, codice, testo = _TASTI[chiave]
-    base = {"key": key, "code": "Space" if key == " " else key, "windowsVirtualKeyCode": codice, "nativeVirtualKeyCode": codice}
-    _cdp("Input.dispatchKeyEvent", {"type": "keyDown", **base, **({"text": testo} if testo else {})}, m["sessione"])
-    _cdp("Input.dispatchKeyEvent", {"type": "keyUp", **base}, m["sessione"])
+def _col_cursore(m: dict) -> tuple[dict, dict | None]:
+    """Il campo dove sta il cursore, e in quale riquadro."""
+    campo = _js(m, chiama("campo")) or {}
+    if campo.get("riquadro"):
+        for r in _riquadri(m)[1:]:
+            try:
+                suo = _js(m, chiama("campo"), 8, r) or {}
+            except Domanda:
+                raise
+            except ErroreBrowser:
+                continue
+            if suo.get("t") and not suo.get("riquadro"):
+                return suo, r
+    return campo, None
 
 
 def _indirizzo(cosa: str) -> str:
     cosa = cosa.strip()
     if re.match(r"(?i)^(https?|about|file):", cosa):
         return cosa
-    if " " not in cosa and re.search(r"\.[a-z]{2,}(/|$)", cosa, re.I):
-        return "https://" + cosa
-    # Non Google: a un browser comandato da dentro risponde subito con «verifica che non sei un robot» (prova del 21/12).
-    return "https://duckduckgo.com/?q=" + quote_plus(cosa)
+    if " " not in cosa and re.search(r"\.[a-z]{2,}(:\d+)?(/|\?|$)", cosa, re.I) or re.match(r"(?i)^localhost(:\d+)?(/|$)", cosa):
+        return ("http://" if re.match(r"(?i)^(localhost|127\.|192\.168\.|10\.)", cosa) else "https://") + cosa
+    return _RICERCHE[0] + quote_plus(cosa)
+
+
+# Non Google: a un browser comandato da dentro risponde subito con «verifica che non sei un robot» (prova del 21/12). Se lo chiede
+# anche il primo, si passa al secondo: cercare non deve fermarsi li'.
+_RICERCHE = ("https://duckduckgo.com/?q=", "https://www.bing.com/search?q=", "https://www.ecosia.org/search?q=")
+_NON_SI_APRE = (("NAME_NOT_RESOLVED", "l'indirizzo non esiste (forse e' scritto male)"), ("INTERNET_DISCONNECTED", "il PC non e' collegato a internet"),
+                ("CONNECTION_REFUSED", "il sito non risponde"), ("TIMED_OUT", "il sito non risponde"), ("CERT", "il certificato del sito non e' valido: meglio non entrare"),
+                ("BLOCKED", "la pagina e' bloccata"), ("ABORTED", ""))
+
+
+def _apri(m: dict, a: dict) -> dict:
+    cosa = str(a.get("url") or a.get("cosa") or "")
+    indirizzo, pag, note = _indirizzo(cosa), _STATO["cdp"].pagina(m["sessione"]), []
+    if pag["domanda"]:
+        _rispondi(m, pag["domanda"].get("tipo") in ("alert", "beforeunload"))
+    if not a.get("etichetta"):
+        m["etichetta"] = (re.sub(r"^www\.", "", re.sub(r"^\w+://", "", indirizzo).split("/")[0]) or m["etichetta"])[:24]
+    segno = cornice.passo(f"{m['etichetta']}: apro la pagina")
+    motori = [r + quote_plus(cosa.strip()) for r in _RICERCHE] if indirizzo.startswith(_RICERCHE[0]) and cosa.strip() else [indirizzo]
+    for i, dove in enumerate(motori):
+        scaricati = set(_STATO["cdp"].scaricati)
+        pag["http"] = 0
+        esito = _cdp("Page.navigate", {"url": dove}, m["sessione"], 40)
+        errore = str(esito.get("errorText") or "")
+        if errore and "ABORTED" not in errore:
+            cornice.esito(segno, 2)
+            perche = next((p for c, p in _NON_SI_APRE if c in errore), "") or errore.replace("net::ERR_", "").replace("_", " ").lower()
+            raise ErroreBrowser(f"«{dove[:100]}» non si apre: {perche}. Controlla l'indirizzo, o cerca il sito con pc_browser_apri scrivendo le parole.")
+        _pagina_pronta(m)
+        if errore:  # l'indirizzo era un file da scaricare: la pagina resta quella di prima
+            note += _scarichi(m, scaricati)
+        dati = _leggi_pagina(m)
+        if int(dati.get("verifica") or 0) < 2 or i == len(motori) - 1:
+            break
+    if detto := _niente_cookie(m):
+        note.append(detto)
+        dati = _leggi_pagina(m)
+    if pag["http"] >= 400:
+        note.append(f"il sito risponde con un errore ({pag['http']}{': la pagina non esiste' if pag['http'] in (404, 410) else ''})")
+    note += [f"la pagina ha detto «{t}»" for t in pag["detti"] if t]
+    pag["detti"].clear()
+    cornice.esito(segno, 1)
+    _punta(m, 60, 40)
+    m["vista"] = dati
+    atteso = " ".join(str(a.get("mi_aspetto") or "").split())[:80]
+    trovato = None
+    if len(atteso) >= 2:
+        trovato = bool(_aspetta(m, atteso, dati))
+        note.append(f"«{atteso}» si vede, come ti aspettavi" if trovato else f"«{atteso}», che ti aspettavi, NON si vede")
+    return {"ok": True, "testo": _mostra(m, dati, note=f"({'; '.join(note)})" if note else ""),
+            "riscontro": {"effetto": "cambiato", "atteso": trovato, "a_vuoto": False}}
+
+
+def _niente_cookie(m: dict) -> str:
+    """L'avviso dei cookie: si risponde di no da soli, invece di spendere un passo di Jack su ogni sito. Mai «Accetta». Si guarda a ogni
+    gesto, perche' spesso arriva un secondo dopo la pagina. Ritorna che cosa ha fatto, '' se niente (o se l'avviso e' rimasto li')."""
+    try:
+        for r in _riquadri(m):
+            detto = _js(m, chiama("cookie"), 8, r)
+            if detto and _cookie_via(m, r):
+                return f"ai cookie ho risposto «{detto}»"
+    except Domanda:
+        raise
+    except ErroreBrowser:
+        pass
+    return ""
+
+
+def _cookie_via(m: dict, r: dict, secondi: float = 3.5) -> bool:
+    """Aspetta che l'avviso se ne vada davvero: finche' c'e' copre la pagina. Certi siti lo tolgono dopo un secondo, altri ricaricano la
+    pagina, e un clic arrivato prima che il sito fosse pronto non fa niente: dopo un po' se ne fa un altro, uno solo."""
+    inizio, riprovato = time.time(), False
+    while time.time() - inizio < secondi:
+        time.sleep(0.08)
+        try:
+            if _js(m, chiama("cookieVia"), 8, r):
+                break
+            if not riprovato and time.time() - inizio > 1.5:
+                riprovato = True
+                _js(m, chiama("cookie"), 8, r)
+        except Domanda:
+            raise
+        except ErroreBrowser:  # la pagina si sta ricaricando, o il riquadro dell'avviso non c'e' piu'
+            if not _viva(m):
+                raise
+            break
+    else:
+        return False
+    _pagina_pronta(m, 6)
+    return True
+
+
+def _clicca(m: dict, a: dict) -> dict:
+    confermato, doppio, destro = bool(a.get("confermato")), bool(a.get("doppio")), str(a.get("tasto") or "").lower().startswith("destr")
+    if a.get("x") is not None and a.get("y") is not None and not a.get("numero"):
+        x, y = float(a["x"]), float(a["y"])
+        qui = _js(m, chiama("sotto", x, y)) or {}
+        _permesso(str(qui.get("n") or ""), str(a.get("nome") or ""), m, confermato)
+        chi, info = str(qui.get("n") or "")[:40] or f"il punto {round(x)},{round(y)}", {"x": x, "y": y, "tela": qui.get("tela") or qui.get("riquadro")}
+    else:
+        if not a.get("numero") and not str(a.get("nome") or "").strip():
+            raise ErroreBrowser("Di' che cosa cliccare: «numero» e «nome» dall'ultimo elenco, oppure «x» e «y» da pc_browser_guarda.")
+        if not pc_pagina.NO_COOKIE.search(str(a.get("nome") or "")):
+            _niente_cookie(m)
+        e = a["_elemento"] = _quale(m, a)
+        info, chi = _raggiungi(m, e, str(a.get("nome") or ""), confermato), str(e.get("n") or "")[:40]
+        if info.get("scelta"):
+            raise ErroreBrowser(f"«{chi}» è un menu a tendina: non si apre col clic, si sceglie con pc_browser_scrivi (stesso numero e nome) mettendo in "
+                                "«testo» una delle voci che vedi nell'elenco.")
+        if info.get("file"):
+            raise ErroreBrowser(f"«{chi}» vuole un file del PC: usa pc_browser_scrivi (stesso numero e nome) mettendo in «file» il percorso completo.")
+    segno = cornice.passo(f"{m['etichetta']}: clicco «{chi}»")
+
+    def gesto() -> dict:
+        # Il file si chiede a Jack, non con la finestra di Windows (che da qui non si vede). Solo adesso: se clicca l'utente, si apre la sua.
+        try:
+            _cdp("Page.setInterceptFileChooserDialog", {"enabled": True}, m["sessione"], 5)
+        except Domanda:
+            raise
+        except ErroreBrowser:
+            pass
+        with m["fermo"]:
+            _punta(m, info["x"], info["y"])
+            _clic(m, info["x"], info["y"], doppio, destro)
+        return {"ignoto": bool(info.get("tela")), "gia": info.get("t") in ("campo di testo", "area di testo") or "aperta" in str(info.get("s") or "")
+                or info.get("s") == "scelta"}
+    try:
+        esito = _fai(m, "clicca", a, gesto)
+    finally:
+        try:
+            if not _STATO["cdp"].pagina(m["sessione"])["domanda"]:
+                _cdp("Page.setInterceptFileChooserDialog", {"enabled": False}, m["sessione"], 5)
+        except ErroreBrowser:
+            pass
+    cornice.esito(segno, 2 if esito["riscontro"]["a_vuoto"] else 1)
+    return esito
+
+
+def _carica_file(m: dict, a: dict, e: dict | None) -> dict:
+    """Mette un file del PC nel campo «Scegli file». Il si' dell'utente l'ha gia' chiesto il server (confermato)."""
+    percorso = Path(str(a.get("file") or "").strip().strip('"')).expanduser()
+    if not a.get("confermato"):
+        raise ErroreBrowser("NON CARICATO: per dare un file del PC a un sito serve la conferma dell'utente, e qui non e' arrivata.")
+    if not percorso.is_file():
+        raise ErroreBrowser(f"Il file «{percorso}» non c'è: controlla il percorso completo.")
+    if _segreto(percorso.name):
+        raise ErroreBrowser(f"«{percorso.name}» è un file di chiavi o password: Jack non lo dà a nessun sito. Se serve, lo carica l'utente.")
+    pag = _STATO["cdp"].pagina(m["sessione"])
+    if e is None and not pag["file"]:
+        raise ErroreBrowser("La pagina non sta chiedendo un file: clicca prima il pulsante per caricarlo, o indica il «campo file» con numero e nome.")
+
+    def gesto() -> dict:
+        if e is None:
+            _cdp("DOM.setFileInputFiles", {"files": [str(percorso)], "backendNodeId": pag["file_da"]}, m["sessione"], 30)
+        else:
+            dove = e.get("dove") or {"sessione": m["sessione"], "id": m["quadro"]}
+            r = _cdp("Runtime.evaluate", {"expression": chiama("vivo", int(e["i"])), "contextId": _mondo(m, dove["sessione"], dove["id"])},
+                     dove["sessione"], 10)
+            _cdp("DOM.setFileInputFiles", {"files": [str(percorso)], "objectId": (r.get("result") or {}).get("objectId")}, dove["sessione"], 30)
+        return {"note": [f"ho messo il file «{percorso.name}»"]}
+    pag["file_da"] = (pag["file"] or {}).get("backendNodeId")
+    return _fai(m, "scrivi", a, gesto, ATTESA_PAGINA)
+
+
+def _scrivi(m: dict, a: dict) -> dict:
+    testo, pag = str(a.get("testo") or ""), _STATO["cdp"].pagina(m["sessione"])
+    if pag["domanda"]:
+        return _risposta_alla_domanda(m, a, True, testo)
+    e = _quale(m, a) if a.get("numero") or str(a.get("nome") or "").strip() else None
+    if a.get("file"):
+        return _carica_file(m, a, e)
+    info, dove = {}, None
+    if e:
+        a["_elemento"] = e
+        _niente_cookie(m)
+        info, dove = _raggiungi(m, e, per_scrivere=True), e.get("dove")
+        if info.get("p"):
+            _all_utente(m)
+            raise ErroreBrowser(_PASSWORD.format(n=m["numero"]))
+        if info.get("file"):
+            raise ErroreBrowser(f"«{e.get('n')}» vuole un file del PC: metti in «file» il suo percorso completo.")
+    segno = cornice.passo(f"{m['etichetta']}: scrivo «{testo[:40]}»")
+
+    def nel_campo() -> tuple[dict, str]:
+        campo, qui = (_js(m, chiama("campo"), 20, dove) or {}, dove) if dove else _col_cursore(m)
+        if campo.get("p") or _js(m, "/*jack:password*/!!(document.activeElement && document.activeElement.type === 'password')"):
+            raise ErroreBrowser(_PASSWORD.format(n=m["numero"]))
+        return campo, (qui or {}).get("sessione") or m["sessione"]
+
+    def gesto() -> dict:
+        nonlocal dove
+        if info.get("scelta"):
+            r = _js(m, chiama("scegli", int(e["i"]), testo), 10, dove) or {}
+            if not r.get("ok"):
+                raise ErroreBrowser(f"Nel menu «{e.get('n')}» non c'è «{testo[:60]}» (o ce n'è più d'una). Si sceglie tra: " + ", ".join(r.get("voci") or []))
+            return {"note": [f"ho scelto «{r['scelto']}» in «{str(e.get('n') or '')[:50]}»"]}
+        if e:
+            with m["fermo"]:
+                _punta(m, info["x"], info["y"])
+                _clic(m, info["x"], info["y"])
+            time.sleep(0.12)
+        campo, sessione = nel_campo()
+        if e and not campo.get("c") and campo.get("t") != "cursore":
+            time.sleep(0.3)  # certe caselle di ricerca si aprono solo dopo il clic
+            campo, sessione = nel_campo()
+        if not campo.get("c") and not campo.get("riquadro"):
+            if e:
+                raise ErroreBrowser(f"«{e.get('n')}» non è un campo dove si scrive: cliccandolo non è comparso il cursore. Se si è aperto qualcosa, rileggi con "
+                                    "pc_browser_elementi e scrivi nel campo giusto.")
+            raise ErroreBrowser("Il cursore non è in nessun campo: indica dove scrivere con «numero» e «nome».")
+        if (speciale := campo.get("tipo")) in ("date", "time", "datetime-local", "month", "week", "range", "color"):
+            valore = pc_pagina.per_il_campo(speciale, testo)
+            if not valore:
+                raise ErroreBrowser(f"In questo campo va {'una data come 25/12/2026' if 'date' in speciale else 'un orario come 14:30' if speciale == 'time' else 'un valore del suo tipo'}: "
+                                    f"«{testo[:40]}» non si capisce.")
+            messo = _js(m, chiama("imposta", valore), 10, dove)
+            return {"note": [f"il campo ora contiene «{messo}»"] if messo else [], "niente": "" if messo else
+                    "il campo non ha preso quel valore (forse e' fuori dai limiti permessi)"}
+        prima = str(campo.get("v") or "")
+        if a.get("sostituisci"):
+            _js(m, chiama("seleziona"), 10, dove)
+            if not testo:
+                _tasto(m, "canc", sessione)
+        elif e and prima:
+            if not _js(m, chiama("infondo"), 10, dove):
+                _tasto(m, "fine", sessione)  # i campi per le mail e i numeri: il cursore si sposta solo coi tasti
+        if testo:
+            _cdp("Input.insertText", {"text": testo}, sessione)
+        dopo, _s = nel_campo()
+        voluto, ora = piano(testo), piano(dopo.get("v"))
+        if testo and dopo.get("c") and voluto[:60] not in ora and ora == piano("" if a.get("sostituisci") else prima):
+            # Certi campi ascoltano solo la tastiera: si riprova battendo un tasto alla volta.
+            for c in testo[:300]:
+                _tasto(m, "invio" if c == "\n" else c, sessione) if pc_pagina.tasto(c) else _cdp("Input.insertText", {"text": c}, sessione)
+            dopo, _s = nel_campo()
+            ora = piano(dopo.get("v"))
+        note = []
+        if dopo.get("c"):
+            pieno = str(dopo.get("v") or "")
+            if voluto[:60] not in ora and re.sub(r"\W", "", voluto) not in re.sub(r"\W", "", ora):
+                note.append(f"ATTENZIONE: il campo adesso contiene «{pieno[:80]}», non quello che hai scritto" if pieno else
+                            "ATTENZIONE: il campo e' rimasto vuoto")
+            else:
+                note.append(f"il campo contiene «{pieno[:80]}»" if pieno else "il campo e' vuoto")
+            if dopo.get("errore") and not a.get("invio"):
+                note.append(f"il campo dice «{dopo['errore']}»")
+        if a.get("invio"):
+            _non_manda(dopo, a, m)
+            _tasto(m, "invio", sessione)
+        return {"note": note, "almeno": 0.9 if dopo.get("suggerisce") and testo and not a.get("invio") else 0}
+    esito = _fai(m, "scrivi", a, gesto)
+    cornice.esito(segno, 2 if esito["riscontro"]["a_vuoto"] else 1)
+    return esito
+
+
+_PASSWORD = ("Quello è un campo password: Jack non scrive password. Chiedi all'utente di entrare lui nella finestra della mano {n} e di dirti "
+             "quando ha fatto.")
+
+
+def _non_manda(campo: dict, a: dict, m: dict) -> None:
+    """Invio nella casella di un messaggio, o su un pulsante che paga: il primo solo se l'utente ha confermato, il secondo mai."""
+    nome, t = str(campo.get("n") or ""), str(campo.get("t") or "")
+    if t in ("pulsante", "link"):
+        _permesso(nome, "", m, bool(a.get("confermato")))
+    elif t == "area di testo" and parole_pc.MESSAGGIO.search(nome) and not a.get("confermato"):
+        raise ErroreBrowser(f"NON MANDATO: Invio in «{nome[:60]}» manderebbe il messaggio. Il testo è scritto; per mandarlo rifai l'azione con «manda_a» (a "
+                            "chi): l'app chiede la conferma all'utente.")
+
+
+def _vai_indietro(m: dict, passi: int) -> dict:
+    """Indietro e avanti come coi pulsanti del browser. In una scheda aperta da un clic, indietro la chiude e torna a quella di prima."""
+    if passi == 0:
+        return _fai(m, "tasti", {}, lambda: _cdp("Page.reload", {}, m["sessione"]) and None or {"note": ["pagina ricaricata"]}, ATTESA_PAGINA)
+    storia = _cdp("Page.getNavigationHistory", {}, m["sessione"], 10)
+    voci, qui = storia.get("entries") or [], int(storia.get("currentIndex") or 0)
+    if passi < 0 and m["dietro"] and (qui == 0 or all(str(v.get("url")) == "about:blank" for v in voci[:qui])):
+        chiusa = m["target"]
+        _guarda_pagina(m, *m["dietro"].pop())
+        _cdp("Target.closeTarget", {"targetId": chiusa}, attesa=10)
+        _assesta(m, 4)
+        return {"ok": True, "testo": _elenco(m, dopo=True, note="(CONTROLLO: ho chiuso la scheda e sei tornato a quella di prima.)")}
+    if not 0 <= qui + passi < len(voci) or str(voci[qui + passi].get("url")) == "about:blank":
+        raise ErroreBrowser("Non c'è una pagina " + ("precedente" if passi < 0 else "successiva") + ": usa pc_browser_apri con l'indirizzo.")
+    return _fai(m, "tasti", {}, lambda: _cdp("Page.navigateToHistoryEntry", {"entryId": voci[qui + passi]["id"]}, m["sessione"]) and None or
+                {"cambiato": True}, ATTESA_PAGINA)
+
+
+def _tasti(m: dict, a: dict) -> dict:
+    nome, pag = " ".join(str(a.get("tasti") or "").split()), _STATO["cdp"].pagina(m["sessione"])
+    if pag["domanda"]:
+        t = pc_pagina.tasto(nome) or {}
+        if t.get("key") not in ("Enter", "Escape", " "):
+            return {"ok": True, "testo": _mostra_domanda(m)}
+        return _risposta_alla_domanda(m, a, t["key"] != "Escape")
+    if piano(nome).replace(" + ", "+") in pc_pagina.VAI:
+        return _vai_indietro(m, pc_pagina.VAI[piano(nome).replace(" + ", "+")])
+    if not pc_pagina.tasto(nome, sys.platform == "darwin"):
+        _tasto(m, nome)  # dice quali ci sono
+    campo, dove = _col_cursore(m)
+    if pc_pagina.tasto(nome)["key"] in ("Enter", " "):
+        _non_manda(campo, a, m)
+
+    def gesto() -> dict:
+        _tasto(m, nome, (dove or {}).get("sessione") or "")
+        return {"ignoto": pc_pagina.tasto(nome)["modifiers"] in (2, 4) and piano(nome)[-1:] in "cs"}
+    return _fai(m, "tasti", a, gesto)
+
+
+def _risposta_alla_domanda(m: dict, a: dict, si: bool, testo: str | None = None) -> dict:
+    """OK, Annulla o la risposta scritta, e poi che cosa e' cambiato da prima del gesto che ha aperto la domanda."""
+    chiesto = (_STATO["cdp"].pagina(m["sessione"])["domanda"] or {}).get("testo") or ""
+    _rispondi(m, si, testo)
+    inizio = time.monotonic()
+    _assesta(m, ATTESA_GESTO, inizio)
+    nota = f"alla domanda «{chiesto[:80]}» ho risposto " + (f"«{testo[:60]}»" if testo is not None else "OK" if si else "Annulla")
+    if not m.get("sospeso"):
+        return {"ok": True, "testo": _elenco(m, dopo=True, note=f"(CONTROLLO: {nota}.)")}
+    return _com_e_andata(m, "tasti", a, m["sospeso"], {"note": [nota]})
+
+
+def _scorri(m: dict, a: dict) -> dict:
+    verso = piano(a.get("direzione") or "giu")
+    fino_in = "fondo" in verso or "fine" in verso or "cima" in verso or "inizio" in verso
+    segno = -1 if verso.startswith("s") or "cima" in verso or "inizio" in verso else 1
+    try:
+        quanto = max(1, min(10, int(a.get("quantita") or 1)))
+    except (TypeError, ValueError):
+        quanto = 1
+
+    def gesto() -> dict:
+        g = _js(m, "/*jack:misure*/({w: innerWidth, h: innerHeight})") or {"w": 800, "h": 600}
+        x, y = float(a.get("x") or g["w"] / 2), float(a.get("y") or g["h"] / 2)
+        da = _js(m, chiama("scorso")) or {"s": 0}
+        _cdp("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": x * m["scala"], "y": y * m["scala"], "deltaX": 0,
+                                          "deltaY": segno * (100_000 if fino_in else max(300, g["h"] * 0.8) * quanto)}, m["sessione"])
+        ora, fine = da, time.time() + 1.5
+        while time.time() < fine:  # si aspetta che abbia finito di scorrere, non un tempo fisso
+            time.sleep(0.08)
+            adesso = _js(m, chiama("scorso")) or {"s": 0}
+            if adesso.get("s") == ora.get("s") and adesso.get("s") != da.get("s"):
+                break
+            ora = adesso
+        _punta(m, x, y)
+        if ora.get("s") == da.get("s") and "fondo" in da:
+            return {"niente": "non si e' mosso niente: sei gia' " + ("in cima" if segno < 0 else "in fondo") + ", o qui non scorre. Usa pc_browser_elementi con "
+                    "«cerca», che guarda in tutta la pagina"}
+        return {"cambiato": True, "note": [f"sei al {ora['parte']}% della pagina" + (", in fondo" if ora.get("fondo") else "")] if "parte" in ora else []}
+    return _fai(m, "scorri", a, gesto, 5)
+
+
+def _leggi(m: dict, a: dict) -> dict:
+    """Il testo della pagina. Con «cerca» solo i pezzi che ne parlano, in tutta la pagina; con «parte» il seguito di una lunga."""
+    dati = _js(m, "/*jack:leggi*/({titolo: document.title, url: location.href})") or {}
+    testa = f"Mano {m['numero']}: «{dati.get('titolo') or ''}» ({str(dati.get('url') or '')[:120]})"
+    if _js(m, chiama("pdf")) is True:
+        return _leggi_pdf(m, testa, str(dati.get("url") or ""))
+    testo = dati["testo"] if dati.get("testo") else _testo_pagina(m)
+    return {"ok": True, "testo": pc_pagina.pezzo(testo, testa, a.get("cerca") or "", a.get("parte"), MASSIMO_TESTO)}
+
+
+def _leggi_pdf(m: dict, testa: str, indirizzo: str) -> dict:
+    """Un PDF aperto nel browser: le parole le tira fuori il server, qui si prende il file (con gli accessi di questa finestra)."""
+    r = _js(m, "/*jack:pdf*/fetch(location.href).then(r => r.blob()).then(b => b.size > 5e6 ? {grande: b.size} : new Promise(f => { const l = new "
+               "FileReader(); l.onload = () => f({dati: l.result}); l.readAsDataURL(b); })).catch(() => null)", 60)
+    if not isinstance(r, dict) or not r.get("dati"):
+        return {"ok": True, "testo": f"{testa}\nE' un PDF" + (" molto grande" if (r or {}).get("grande") else "") + f" e da qui non riesco ad aprirlo: "
+                f"scaricalo (pc_browser_apri con l'indirizzo {indirizzo[:200]}) e leggilo dal PC."}
+    return {"ok": True, "testo": testa, "pdf": str(r["dati"]).split(",", 1)[-1]}
+
+
+def _guarda(m: dict) -> dict:
+    """La foto della pagina, anche se la finestra sta dietro le altre. I punti sono quelli da dare a pc_browser_clicca (x e y)."""
+    g = _js(m, "/*jack:misure*/({w: innerWidth, h: innerHeight})") or {"w": 800, "h": 600}
+    scala = min(1.0, 1400 / max(1, g["w"]))
+    foto = _cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 70, "clip": {"x": 0, "y": 0, "width": g["w"], "height": g["h"], "scale": scala},
+                                           "captureBeyondViewport": False}, m["sessione"], 30)
+    if not foto.get("data"):
+        raise ErroreBrowser("La foto della pagina non è riuscita: riprova.")
+    base64.b64decode(foto["data"][:64])  # se non e' una foto si scopre qui
+    return {"ok": True, "immagine": "data:image/jpeg;base64," + foto["data"], "larghezza": int(g["w"]), "altezza": int(g["h"]),
+            "testo": f"Foto della pagina della mano {m['numero']}."}
 
 
 # ------------------------------------------------------------------ le azioni
 
+def _in_primo_piano() -> bool:
+    """L'utente ha davanti proprio una finestra del browser di Jack? Se lavora in un altro programma le mani vanno avanti: non usano
+    ne' il suo mouse ne' la sua tastiera."""
+    cdp = _STATO["cdp"]
+    if os.name != "nt" or not cdp:
+        return True
+    try:
+        import ctypes
+        from ctypes import wintypes
+        utente, suo = ctypes.windll.user32, wintypes.DWORD()
+        utente.GetForegroundWindow.restype = wintypes.HWND
+        utente.GetWindowThreadProcessId(wintypes.HWND(utente.GetForegroundWindow()), ctypes.byref(suo))
+        if not getattr(cdp, "pid", 0):
+            processi = _cdp("SystemInfo.getProcessInfo", attesa=5).get("processInfo") or []
+            cdp.pid = next((int(p["id"]) for p in processi if p.get("type") == "browser"), 0)
+        return not cdp.pid or suo.value == cdp.pid
+    except Exception:  # noqa: BLE001 - non si sa: meglio aspettare che dargli fastidio
+        return True
+
+
 def _prima(m: dict | None = None) -> None:
     if cornice.fermato():
         raise Fermato()
-    mano.aspetta_squadra()  # l'utente sta usando mouse o tastiera: le mani si fermano e le frecce spariscono
+    mano.aspetta_squadra(_in_primo_piano)  # se l'utente sta usando proprio quella finestra le mani si fermano e le frecce spariscono
     if m:
         m["ultimo"] = time.time()
 
 
+def _attendi(m: dict, a: dict) -> dict:
+    """Aspetta che una scritta compaia, o se ne vada («Caricamento», «Elaborazione in corso»). Senza scritta: che la pagina si fermi."""
+    voluta, via = " ".join(str(a.get("testo") or "").split())[:80], bool(a.get("sparisce"))
+    secondi = max(1.0, min(600.0, float(a.get("secondi") or 60)))
+    segno = cornice.passo(f"{m['etichetta']}: aspetto «{voluta}»" if voluta else f"{m['etichetta']}: aspetto un attimo")
+    inizio = time.time()
+    if not voluta:
+        time.sleep(min(secondi, 10.0) if a.get("secondi") else 0.3)
+        _assesta(m, 5)
+    while voluta:
+        _pagina_pronta(m, 1.0)
+        dati = _leggi_pagina(m)
+        if pc_pagina.si_trova(voluta, dati, _testo_pagina(m)) != via:
+            break
+        if cornice.fermato():
+            raise Fermato()
+        if time.time() - inizio > secondi:
+            cornice.esito(segno, 2)
+            return {"ok": True, "testo": _elenco(m, dopo=True, note=f"(NON ANCORA: dopo {round(secondi)} secondi «{voluta}» "
+                                                 + ("c'e' ancora" if via else "non e' comparso") + ". Guarda com'e' la pagina: aspetta ancora, o cambia strada.)")}
+        m["ultimo"] = time.time()
+        time.sleep(0.25 if time.time() - inizio < 5 else 1.0)
+    cornice.esito(segno, 1)
+    nota = f"(CONTROLLO: «{voluta}» " + ("se n'e' andato" if via else "e' comparso") + f" dopo {time.time() - inizio:.0f} secondi.)" if voluta else ""
+    return {"ok": True, "testo": _elenco(m, dopo=True, note=nota)}
+
+
+_GESTI = {"clicca": _clicca, "scrivi": _scrivi, "tasti": _tasti, "scorri": _scorri, "leggi": _leggi, "aspetta": _attendi}
+
+
+def _azione(nome: str, m: dict, a: dict) -> dict:
+    pag = _STATO["cdp"].pagina(m["sessione"])
+    if pag["domanda"] and pag["domanda"]["tipo"] == "alert":  # rimasta li' da prima: c'e' solo «OK»
+        pag["detti"].append(pag["domanda"]["testo"])
+        _rispondi(m, True)
+    if pag["domanda"]:
+        if nome == "clicca":
+            e = _trova(m, a.get("numero"), str(a.get("nome") or "")) if m["elementi"] and "domanda" in m["elementi"][0] else None
+            if e is not None:
+                return _risposta_alla_domanda(m, a, bool(e["domanda"]))
+        if nome not in ("scrivi", "tasti"):
+            return {"ok": True, "testo": _mostra_domanda(m)}
+    if nome == "elementi":
+        cookie = _niente_cookie(m)
+        pronti = [*([cookie] if cookie else []), *(_detto_scarico(s) for s in list(_STATO["cdp"].scaricati.values()) if s["stato"] != "inProgress" and not s.get("detto"))]
+        return {"ok": True, "testo": _elenco(m, str(a.get("cerca") or ""), note=f"({'; '.join(pronti)})" if pronti else "")}
+    if nome == "guarda":
+        return _guarda(m)
+    if nome in _GESTI:
+        return _GESTI[nome](m, a)
+    return {"ok": False, "errore": "Azione del browser sconosciuta: aggiorna Jack su questo PC."}
+
+
 def esegui(azione: str, a: dict) -> dict:
     """Azioni «browser_*» (vedi pc_strumenti.esegui): ritorna {"ok": ...}."""
-    nome = azione.removeprefix("browser_")
+    nome, m = azione.removeprefix("browser_"), None
     turno_schermo.comincia_entro(a.get("entro"))
     try:
         if nome == "fine":
@@ -615,68 +1751,29 @@ def esegui(azione: str, a: dict) -> dict:
             _prima()
             m = _mano(chi, crea=True, etichetta=" ".join(str(a.get("etichetta") or "").split()),
                       attesa=min(30.0, float(a.get("attesa_turno") or 30)))
-            indirizzo = _indirizzo(str(a.get("url") or a.get("cosa") or ""))
-            if not a.get("etichetta"):
-                m["etichetta"] = (re.sub(r"^www\.", "", re.sub(r"^\w+://", "", indirizzo).split("/")[0]) or m["etichetta"])[:24]
-            segno = cornice.passo(f"{m['etichetta']}: apro la pagina")
-            _cdp("Page.navigate", {"url": indirizzo}, m["sessione"])
-            _aspetta_pagina(m)
-            cornice.esito(segno, 1)
-            _punta(m, 60, 40)
-            return {"ok": True, "testo": _elenco(m)}
-        m = _mano(chi)
-        _prima(m)
-        if nome == "elementi":
-            return {"ok": True, "testo": _elenco(m, str(a.get("cerca") or ""))}
-        if nome == "leggi":
-            d = _js(m, _LEGGI_JS) or {}
-            testo = str(d.get("testo") or "")
-            corto = testo[:MASSIMO_TESTO] + (f"\n… (altri {len(testo) - MASSIMO_TESTO} caratteri: scorri o cerca)"
-                                             if len(testo) > MASSIMO_TESTO else "")
-            return {"ok": True, "testo": f"Mano {m['numero']}: «{d.get('titolo') or ''}» ({str(d.get('url') or '')[:120]})\n{corto}"}
-        if nome == "clicca":
-            indice = _trova(m, a.get("numero"), str(a.get("nome") or ""))
-            segno = cornice.passo(f"{m['etichetta']}: clicco «{str(a.get('nome') or '')[:40]}»")
-            _clicca_elemento(m, indice)
-            cornice.esito(segno, 1)
-            _aspetta_pagina(m, 8)
-            return {"ok": True, "testo": _elenco(m, dopo=True)}
-        if nome == "scrivi":
-            testo = str(a.get("testo") or "")
-            if a.get("numero"):
-                _clicca_elemento(m, _trova(m, a.get("numero"), str(a.get("nome") or "")))
-                time.sleep(0.15)
-            if _js(m, "/*jack:password*/!!(document.activeElement && document.activeElement.type === 'password')"):
-                raise ErroreBrowser("Quello è un campo password: Jack non scrive password. Chiedi all'utente di entrare "
-                                    f"lui nella finestra della mano {m['numero']} e di dirti quando ha fatto.")
-            if a.get("sostituisci"):
-                _js(m, "/*jack:seleziona*/(() => { const a = document.activeElement; if (!a) return; "
-                       "if (a.select) a.select(); else document.execCommand('selectAll'); })()")
-            segno = cornice.passo(f"{m['etichetta']}: scrivo «{testo[:40]}»")
-            if testo:
-                _cdp("Input.insertText", {"text": testo}, m["sessione"])
-            if a.get("invio"):
-                _tasto(m, "invio")
-                _aspetta_pagina(m, 8)
-            cornice.esito(segno, 1)
-            return {"ok": True, "testo": _elenco(m, dopo=True)}
-        if nome == "tasti":
-            _tasto(m, str(a.get("tasti") or ""))
-            _aspetta_pagina(m, 5)
-            return {"ok": True, "testo": _elenco(m, dopo=True)}
-        if nome == "scorri":
-            g = _js(m, "/*jack:misure*/({w: innerWidth, h: innerHeight})") or {"w": 800, "h": 600}
-            verso = -1 if str(a.get("direzione") or "giu").lower().startswith("s") else 1
-            quanto = max(1, min(10, int(a.get("quantita") or 1)))
-            _cdp("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": g["w"] / 2, "y": g["h"] / 2, "deltaX": 0,
-                                              "deltaY": verso * 500 * quanto}, m["sessione"])
-            time.sleep(0.4)
-            _punta(m, g["w"] / 2, g["h"] / 2)
-            return {"ok": True, "testo": _elenco(m, dopo=True)}
+        else:
+            m = _mano(chi)
+            _prima(m)
         if nome == "chiudi":
             chiudi([m])
             return {"ok": True, "testo": f"Finestra della mano {m['numero']} chiusa."}
-        return {"ok": False, "errore": "Azione del browser sconosciuta: aggiorna Jack su questo PC."}
+        _a_misura(m)
+        _in_fila(m, a.get("serie"))
+        # Da qui a fine azione gli avvisi della pagina li chiude Jack; dopo, se li apre l'utente, sono suoi.
+        m["al_lavoro"] = [m["sessione"]]
+        _STATO["cdp"].pagina(m["sessione"])["al_lavoro"] += 1
+        try:
+            r = _apri(m, a) if nome == "apri" else _azione(nome, m, a)
+            if r.get("ok") and r.get("testo") and nome != "leggi":
+                r["testo"] += ricordo.racconta(m["vista"])
+            return r
+        except Domanda:
+            return {"ok": True, "testo": _mostra_domanda(m), "riscontro": {"effetto": "cambiato", "atteso": None, "a_vuoto": False}}
+        finally:
+            for sessione in m["al_lavoro"]:
+                if _STATO["cdp"]:
+                    pag = _STATO["cdp"].pagina(sessione)
+                    pag["al_lavoro"] = max(0, pag["al_lavoro"] - 1)
     except Fermato:
         return {"ok": False, "fermato": True, "errore": "FERMATO: l'utente ha premuto «Ferma» sul PC. Non toccare più "
                 "niente: digli dove sei arrivato e chiedi come vuole proseguire."}
@@ -687,6 +1784,8 @@ def esegui(azione: str, a: dict) -> dict:
     except _Coprirebbe as exc:
         return {"ok": False, "occupato": exc.chi, "errore": str(exc)}
     except ErroreBrowser as exc:
+        if m and a.get("nome") and "_elemento" not in a:
+            ricordo.non_c_e(a["nome"], m.get("vista"))
         return {"ok": False, "errore": str(exc)}
     except Exception as exc:  # noqa: BLE001 - un browser che non risponde non deve far cadere Jack
         return {"ok": False, "errore": f"Problema col browser di Jack ({exc.__class__.__name__}): riprova."}
@@ -697,7 +1796,7 @@ def chiudi(mani: list[dict]) -> None:
     with _LOCK:
         for m in mani:
             _MANI.pop(next((k for k, v in _MANI.items() if v is m), ""), None)
-        for bersaglio in _con_le_figlie([m["target"] for m in mani if _viva(m)]):
+        for bersaglio in _con_le_figlie([t for m in mani if _viva(m) for t in (m["target"], *(d[0] for d in m["dietro"]))]):
             try:
                 _cdp("Target.closeTarget", {"targetId": bersaglio}, attesa=10)
             except ErroreBrowser:
@@ -721,7 +1820,7 @@ def _con_le_figlie(bersagli: list[str]) -> list[str]:
         pagine, tutte = _pagine() if bersagli else [], list(bersagli)
     except ErroreBrowser:
         return bersagli
-    delle_mani = {m["target"] for m in _MANI.values()}
+    delle_mani = {t for m in _MANI.values() for t in (m["target"], *(d[0] for d in m["dietro"]))}
     for t in tutte:  # la lista cresce mentre si scorre: anche le figlie delle figlie
         tutte += [p["targetId"] for p in pagine if p.get("openerId") == t and p["targetId"] not in tutte
                   and p["targetId"] not in delle_mani]

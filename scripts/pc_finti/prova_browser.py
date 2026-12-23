@@ -1,0 +1,483 @@
+"""Il browser di Jack alla prova su un Chrome VERO, con pagine fatte apposta per metterlo in difficolta' (23/12/2026).
+
+Le prove di tests/test_pc_browser.py usano un browser finto: dicono che i comandi sono giusti, non che un sito vero risponde. Qui
+c'e' un sito di prova con le cose che i siti veri fanno ogni giorno: riquadri di un altro sito, componenti chiusi, avvisi dei
+cookie, finestrelle «OK / Annulla», schede nuove, scaricamenti, menu a tendina, date, risultati che arrivano dopo.
+
+    python scripts/pc_finti/prova_browser.py                 su questo computer, senza aprire finestre
+    python scripts/pc_finti/prova_browser.py --finestre      col browser acceso da Jack, come a casa dell'utente (PC finti)
+    JACK_APP=<cartella> python scripts/pc_finti/prova_browser.py    un'altra versione di Jack, per confrontare
+"""
+from __future__ import annotations
+
+import http.server
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+QUI = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, os.environ.get("JACK_APP") or str(QUI))
+DATI = pathlib.Path(tempfile.mkdtemp(prefix="jack-browser-"))
+os.environ.update(JACK_PC_DATI=str(DATI), JACK_SENZA_CORNICE="1")
+FINESTRE = "--finestre" in sys.argv
+for flusso in (sys.stdout, sys.stderr):
+    flusso.reconfigure(encoding="utf-8", errors="replace")
+
+STILE = "<style>body{font:16px sans-serif;margin:20px}button,a,input,select{margin:6px;padding:6px}</style>"
+PAGINE = {
+    "/": "<title>Inizio</title><h1>Inizio</h1><a href='/dettagli'>Dettagli</a> <a href='/dettagli' target='_blank'>Apri in una scheda</a>"
+         "<button onclick=\"window.open('/dettagli')\">Apri con un pulsante</button>",
+    "/dettagli": "<title>Dettagli</title><h1>Pagina dei dettagli</h1><button onclick=\"document.body.append('Visto il dettaglio')\">Segna come visto</button>",
+    "/avvisi": "<title>Avvisi</title><button onclick=\"alert('Salvato con successo');this.after('dopo avviso')\">Salva</button>"
+               "<button onclick=\"document.querySelector('p').textContent = confirm('Vuoi davvero eliminare la foto?') ? 'Foto eliminata' : 'Foto tenuta'\">Elimina</button>"
+               "<button onclick=\"document.querySelector('p').textContent = 'Ciao ' + prompt('Come ti chiami?','')\">Presentati</button>"
+               "<button onclick=\"if(confirm('Confermi il pagamento di 30 euro?')) document.querySelector('p').textContent='PAGATO'\">Prosegui</button><p>niente</p>",
+    "/riquadri": "<title>Riquadri</title><h1>Pagina con riquadri</h1><div style='height:120px'></div>"
+                 "<iframe src='/dentro?stesso' width=400 height=160></iframe><iframe src='http://localhost:PORTA/dentro?altro' width=400 height=160></iframe>",
+    "/dentro": "<title>Dentro</title><label>Nome nel riquadro <input id=n></label><button onclick=\"document.getElementById('r').textContent='Ricevuto ' + "
+               "document.getElementById('n').value\">Conferma nel riquadro</button><p id=r></p>",
+    "/scatole": "<title>Scatole</title><div style='height:90px'></div><iframe src='/scatola' width=500 height=300></iframe>",
+    "/scatola": "<div style='height:50px;margin-left:30px'>scatola</div><iframe src='/dentro?nipote' width=400 height=170 style='margin-left:40px'></iframe>"
+                "<iframe src='http://localhost:PORTA/dentro?lontano' width=400 height=170></iframe>",
+    "/ombra": "<title>Componenti</title><mio-modulo></mio-modulo><script>customElements.define('mio-modulo', class extends HTMLElement { constructor(){ super(); "
+              "const o = this.attachShadow({mode:'open'}); o.innerHTML = \"<p id=t>componente</p><button id=b>Pulsante nel componente</button>\"; "
+              "o.getElementById('b').onclick = () => { o.getElementById('t').textContent = 'Componente premuto'; }; } });</script>",
+    "/cookie": "<title>Negozio</title><h1>Offerte</h1><button onclick=\"document.querySelector('h1').textContent='Aggiunto al carrello'\">Aggiungi</button>"
+               "<div id=cookie-banner role=dialog aria-label='Avviso cookie' style='position:fixed;inset:0;background:#fffe;padding:80px'><p>Usiamo i cookie per la tua "
+               "privacy.</p><button onclick=\"document.title='ACCETTATO';this.parentNode.remove()\">Accetta tutto</button>"
+               "<button onclick=\"document.title='RIFIUTATO';this.parentNode.remove()\">Continua senza accettare</button></div>",
+    # l'avviso arriva dopo un secondo, se ne va con calma, e il primo clic lo trova ancora addormentato
+    "/cookie-lenti": "<title>Giornale</title><h1>Notizie</h1><button onclick=\"document.title='APERTA'\">Leggi la notizia</button><script>setTimeout(()=>{"
+                     "const d=document.createElement('div');d.id='consenso-cookie';d.style='position:fixed;inset:0;background:#fffe;padding:90px';"
+                     "d.innerHTML='<p>Usiamo i cookie</p><button>Rifiuta tutti</button> <button>Accetta tutti</button>';document.body.append(d);const nato=Date.now();"
+                     "d.firstChild.nextSibling.onclick=()=>{if(Date.now()-nato<900)return;setTimeout(()=>{d.remove();document.querySelector('h1').textContent='RIFIUTATI'},700)}},700)</script>",
+    "/cookie-ricarica": "<title>Video</title><h1 id=h>Video</h1><div id=c role=dialog aria-label=cookie style='position:fixed;inset:0;background:#fffe;padding:90px'><p>Prima di "
+                        "continuare: cookie</p><button onclick=\"localStorage.no=1;setTimeout(()=>location.reload(),500)\">Rifiuta tutto</button></div><button>Guarda</button>"
+                        "<script>if(localStorage.no){c.remove();h.textContent='RIFIUTATO E RICARICATO'}</script>",
+    # «Cookie tecnici» qui apre solo la spiegazione, e rifiutare vuol dire abbonarsi: non sono un «no»
+    "/cookie-trucco": "<title>Quotidiano</title><h1 id=h>Prima pagina</h1><div role=dialog aria-label=Consenso style='position:fixed;inset:0;background:#fffe;padding:90px'><p>cookie</p>"
+                      "<button onclick=\"h.textContent='SPIEGAZIONE'\">Cookie tecnici</button><button onclick=\"h.textContent='ABBONATO'\">Rifiuta e abbonati</button>"
+                      "<button onclick=\"h.textContent='ACCETTATO'\">Accetta e continua</button></div>",
+    # statistiche che non finiscono mai e una cosa che si muove sempre: non deve aspettarle
+    "/irrequieta": "<title>Irrequieta</title><button onclick=\"document.title='PRESO';fetch('/collect?lento')\">Prosegui</button><p id=o></p>"
+                   "<script>fetch('/collect?lento');setInterval(()=>{o.textContent=Date.now()},60)</script>",
+    "/grande": "<title>Grande</title><style>body{margin:0}@media(max-width:800px){.pc{display:none}}</style><div class=pc><button style='position:absolute;left:820px;top:560px;width:120px;"
+               "height:40px' onclick=\"document.title='LONTANO '+Math.round(event.offsetX)\">Pulsante lontano</button><label>Campo da computer <input id=i></label></div>"
+               "<iframe src='http://localhost:PORTA/dentro' style='position:absolute;left:600px;top:150px' width=420 height=200></iframe>",
+    "/coperto": "<title>Coperto</title><button onclick=\"document.title='CLICCATO SOTTO'\">Continua l'ordine</button>"
+                "<div role=dialog aria-label='Iscriviti alla newsletter' style='position:fixed;inset:0;background:#fffe;padding:80px'><p>Iscriviti alla newsletter</p>"
+                "<button onclick=\"this.parentNode.remove()\">No, grazie</button></div>",
+    "/modulo": "<title>Modulo</title><form onsubmit=\"event.preventDefault(); const e = document.getElementById('errore'); e.textContent = document.getElementById('mail').value.includes('@') ? "
+               "'Richiesta registrata' : 'Inserisci un indirizzo email valido';\" novalidate>"
+               "<label>Email <input id=mail></label><label><input type=checkbox id=ok onchange=\"document.getElementById('vai').disabled=!this.checked\"> Ho letto il regolamento</label>"
+               "<label>Nazione <select id=naz onchange=\"document.getElementById('citta').textContent='Capitale: ' + ({it:'Roma',fr:'Parigi',es:'Madrid'})[this.value]\"><option value=it>Italia"
+               "<option value=fr>Francia<option value=es>Spagna</select></label><span id=citta></span><label>Partenza <input type=date id=data></label>"
+               "<label style='position:relative'><input type=radio name=r style='opacity:0;position:absolute'><span>Consegna a casa</span></label>"
+               "<button id=vai disabled>Registra</button><div id=errore></div></form>",
+    "/lenta": "<title>Ricerca</title><button onclick=\"document.getElementById('r').textContent='Cerco…'; fetch('/lento').then(r=>r.text()).then(t=>document.getElementById('r').innerHTML="
+              "'<a href=/dettagli>'+t+'</a>')\">Cerca voli</button><div id=r></div>",
+    "/suggerimenti": "<title>Aeroporti</title><label>Da dove parti <input id=q autocomplete=off></label><ul id=s></ul><script>let t; q=document.getElementById('q'); q.oninput=()=>{clearTimeout(t);"
+                     "t=setTimeout(()=>{document.getElementById('s').innerHTML=['Roma Fiumicino','Roma Ciampino'].filter(x=>x.toLowerCase().includes(q.value.toLowerCase())).map(x=>"
+                     "`<li role=option tabindex=0 onclick=\"q.value='${x}';this.parentNode.innerHTML=''\">${x}</li>`).join('')},400)}</script>",
+    "/scarica": "<title>Bollette</title><a href='/bolletta.pdf' download>Scarica la bolletta</a>",
+    "/lunga": "<title>Lunga</title><style>html{scroll-behavior:smooth}</style><h1>Cima</h1>" + "".join(f"<p style='height:90px'>Paragrafo {i}</p>" for i in range(80)) +
+              "<p>Il codice segreto e' PAPERINO</p><button onclick=\"document.title='TROVATO'\">Pulsante in fondo</button>",
+    "/tela": "<title>Mappa</title><canvas id=c width=700 height=420 style='background:#cde'></canvas><script>c.onclick=(e)=>{document.title='PUNTO '+Math.round(e.offsetX/10)*10+' '+Math.round(e.offsetY/10)*10}</script>",
+    "/nulla": "<title>Nulla</title><button>Pulsante rotto</button><button onclick=\"this.nextElementSibling.textContent='fatto davvero'\">Pulsante buono</button><p></p>",
+    "/riquadro-div": "<title>Fatti a mano</title><div class=prodotto><b>Scarpe rosse</b><div class=btn style='cursor:pointer;display:inline-block;padding:9px' onclick=\"document.title='ROSSE'\">Metti nel carrello</div></div>"
+                     "<div class=prodotto><b>Scarpe blu</b><div class=btn style='cursor:pointer;display:inline-block;padding:9px' onclick=\"document.title='BLU'\">Metti nel carrello</div></div>"
+                     "<button aria-label='' class='icon-close' onclick=\"document.title='CHIUSO'\"><svg width=16 height=16><path d='M0 0L9 9'/></svg></button>",
+    "/lampo": "<title>Lampo</title><button onclick=\"const d=document.createElement('div');d.textContent='Codice scaduto, riprova';document.body.append(d);setTimeout(()=>d.remove(),150)\">Verifica il codice</button>",
+    "/tasti": "<title>Tasti</title><textarea aria-label=Nota>ciao</textarea><p id=p></p><script>onkeydown=(e)=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')p.textContent='Scorciatoia presa';if(e.key==='k'&&e.target===document.body)p.textContent='Tasto k'}</script>",
+    "/maschera": "<title>Telefono</title><label>Telefono <input id=t></label><script>let v='';t.addEventListener('beforeinput',e=>{if(e.inputType==='insertText'&&e.data&&e.data.length>1)e.preventDefault()})</script>",
+    "/messaggi": "<title>Chat</title><h1>Verdolini</h1><div contenteditable=true role=textbox aria-label='Scrivi un messaggio' style='border:1px solid;min-height:30px' "
+                 "onkeydown=\"if(event.key==='Enter'){event.preventDefault();document.title='MANDATO'}\"></div>",
+    "/paga": "<title>Cassa</title><button onclick=\"document.title='PAGATO'\">Conferma e paga 30 €</button>",
+    "/video": "<title>Dentro lo scorrimento</title><div style='height:200px;overflow:auto' id=s>" + "".join(f"<p>riga {i}</p>" for i in range(60)) + "<button onclick=\"document.title='INTERNO'\">In fondo al riquadro</button></div>",
+    "/file": "<title>Curriculum</title><label>Curriculum <input type=file id=f onchange=\"document.getElementById('d').textContent='Scelto '+this.files[0].name\"></label><p id=d></p>",
+    "/robot": "<title>Contatti</title><iframe src='/recaptcha/api2/anchor?size=invisible' width=256 height=60 style='position:fixed;bottom:0;right:0'></iframe><button onclick=\"document.title='OK'\">Prosegui</button>",
+    "/recaptcha/api2/anchor": "distintivo",
+    # il passo due arriva dopo un attimo, al posto del primo; «Aiuto» resta sempre
+    "/iscrizione": "<title>Iscrizione</title><a href='#' onclick=\"document.title='AIUTO';return false\">Aiuto</a><div id=uno><label>Nome <input id=n></label><label>Cognome <input id=c></label>"
+                   "<label>Email * <input id=e></label><label>Email di riserva <input></label><label><input type=checkbox id=ok> Accetto il regolamento</label>"
+                   "<button onclick=\"setTimeout(()=>{uno.remove();due.hidden=false},700)\">Avanti</button></div><div id=due hidden><h2>Passo due</h2><label>Città <input id=l></label>"
+                   "<button onclick=\"esito.textContent='Iscrizione completata: '+[n0,l.value].join(' ')\">Conferma iscrizione</button></div><p id=esito></p>"
+                   "<script>let n0='';n.oninput=c.oninput=e.oninput=ok.onchange=()=>{n0=[n.value,c.value,e.value,ok.checked].join(' ')}</script>",
+    "/attesa": "<title>Documento</title><p id=p>Elaborazione in corso…</p><script>setTimeout(()=>{p.textContent='Documento pronto'},2500)</script>",
+    "/uscita": "<title>Bozza</title><input aria-label=Titolo><script>onbeforeunload=(e)=>{e.preventDefault();return 'x'}</script>",
+}
+PORTA = 0
+
+
+class Sito(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802
+        via = self.path.split("?")[0]
+        if via == "/lento":
+            time.sleep(1.2)
+            return self._dai("text/plain", b"Volo delle 9:40 a 39 euro")
+        if via == "/collect":  # le statistiche: una risposta che non arriva mai
+            time.sleep(20)
+        if via == "/bolletta.pdf":
+            time.sleep(0.3)
+            return self._dai("application/pdf", b"%PDF-1.4 prova", {"Content-Disposition": "attachment; filename=bolletta-dicembre.pdf"})
+        if via not in PAGINE:
+            self.send_response(404)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            return self.wfile.write("<title>Errore</title>Pagina inesistente".encode())
+        self._dai("text/html; charset=utf-8", ("<!doctype html><meta charset=utf-8>" + STILE + PAGINE[via].replace("PORTA", str(PORTA))).encode())
+
+    def _dai(self, tipo, corpo, altre=None):
+        self.send_response(200)
+        for k, v in {"Content-Type": tipo, "Content-Length": str(len(corpo)), **(altre or {})}.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def log_message(self, *a):
+        pass
+
+
+class Servizio(http.server.ThreadingHTTPServer):
+    def handle_error(self, *a):  # il browser che chiude a meta' una richiesta non e' un guasto
+        pass
+
+
+esiti, tempi = [], []
+
+
+def ver(c, nome, extra=""):
+    esiti.append(bool(c))
+    print("OK  " if c else "FAIL", nome, "" if c else "\n      " + str(extra)[:700].replace("\n", "\n      "), flush=True)
+    if not c:
+        import segnala
+        segnala.male(nome, extra)
+
+
+def J(azione, **a):
+    from app import pc_browser
+    t = time.time()
+    r = pc_browser.esegui("browser_" + azione, {"mano": 1, **a})
+    tempi.append((azione, time.time() - t))
+    return r
+
+
+def detto(r):
+    return str(r.get("testo") or r.get("errore") or "")
+
+
+def numero(testo, nome):
+    """Il numero e il nome di un elemento nell'elenco, come li leggerebbe Jack."""
+    m = re.search(rf"(?m)^(\d+)\. [^:\n]+: (?:[^\n]*?)({re.escape(nome)})", testo)
+    return (int(m[1]), nome) if m else (0, nome)
+
+
+def apri(pagina):
+    r = J("apri", url=f"http://127.0.0.1:{PORTA}{pagina}")
+    return detto(r)
+
+
+def clicca(testo, nome, **a):
+    n, nome = numero(testo, nome)
+    return J("clicca", numero=n, nome=nome, **a) if n else {"ok": False, "errore": f"(«{nome}» non è nell'elenco)\n{testo}"}
+
+
+def scrivi(testo, nome, cosa, **a):
+    n, nome = numero(testo, nome)
+    return J("scrivi", numero=n, nome=nome, testo=cosa, **a) if n else {"ok": False, "errore": f"(«{nome}» non è nell'elenco)\n{testo}"}
+
+
+def accendi():
+    """Un Chrome a parte, senza finestre, con un profilo di prova: quello dell'utente non si tocca."""
+    from app import pc_browser
+    exe = pc_browser.trova_browser()
+    if not exe:
+        print("Qui non c'è un browser: prova saltata.")
+        sys.exit(0)
+    profilo = DATI / "profilo"
+    p = subprocess.Popen([exe, "--headless=new", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--window-size=1100,800",
+                          "--no-default-browser-check", "--disable-gpu", *(["--no-sandbox"] if sys.platform.startswith("linux") else []), "about:blank"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    fine = time.time() + 30
+    while time.time() < fine:
+        try:
+            r = (profilo / "DevToolsActivePort").read_text().split()
+            os.environ["JACK_BROWSER_WS"] = f"ws://127.0.0.1:{r[0]}{r[1]}"
+            return p
+        except (OSError, IndexError):
+            time.sleep(0.1)
+    p.kill()
+    raise SystemExit("Il browser non si è acceso.")
+
+
+def pagine():
+    """Come sono fatte le pagine: schede, finestrelle, riquadri, cookie, finestre piccole."""
+    from app import pc_browser
+    t = apri("/")
+    ver("Dettagli" in t, "apre una pagina", t)
+    r = clicca(t, "Apri in una scheda")
+    ver("Segna come visto" in detto(r), "un link che apre una scheda nuova: Jack la segue", detto(r))
+    r = clicca(detto(r), "Segna come visto")
+    ver("Visto il dettaglio" in detto(r), "nella scheda nuova lavora, e vede la scritta comparsa", detto(r))
+    r = J("tasti", tasti="indietro")
+    ver("Apri in una scheda" in detto(r), "«indietro» torna alla scheda di prima", detto(r))
+    r = clicca(detto(r), "Apri con un pulsante")
+    ver("Segna come visto" in detto(r), "anche quella aperta da un pulsante", detto(r))
+    J("tasti", tasti="indietro")
+    r = clicca(apri("/"), "Dettagli")
+    r = J("tasti", tasti="indietro")
+    ver("Apri in una scheda" in detto(r), "indietro nella stessa scheda", detto(r))
+
+    t = apri("/avvisi")
+    r = clicca(t, "Salva")
+    ver(r.get("ok") and "Salvato con successo" in detto(r), "un avviso con «OK» si chiude da solo e Jack lo riferisce", detto(r))
+    r = clicca(apri("/avvisi"), "Elimina")
+    ver("Vuoi davvero eliminare" in detto(r) and "Annulla" in detto(r), "una domanda OK / Annulla arriva a Jack", detto(r))
+    r = clicca(detto(r), "Annulla")
+    ver("Foto tenuta" in detto(r), "risponde Annulla", detto(r))
+    r = clicca(apri("/avvisi"), "Elimina")
+    r = J("tasti", tasti="invio")
+    ver("Foto eliminata" in detto(r), "o OK con Invio", detto(r))
+    r = clicca(apri("/avvisi"), "Presentati")
+    r = J("scrivi", testo="Verdolini")
+    ver("Ciao Verdolini" in detto(J("leggi")), "o scrive la risposta", detto(r))
+    r = clicca(apri("/avvisi"), "Prosegui")
+    r = clicca(detto(r), "OK")
+    ver("NON CONFERMATO" in detto(r), "una domanda che fa pagare non la conferma mai", detto(r))
+    J("tasti", tasti="esc")
+
+    t = apri("/riquadri")
+    ver(t.count("Conferma nel riquadro") == 2, "vede i riquadri, anche quello di un altro sito", t)
+    numeri = re.findall(r"(?m)^(\d+)\. campo di testo: (Nome nel riquadro)", t)
+    for i, quale in enumerate(("dello stesso sito", "di un altro sito")):
+        if len(numeri) < 2:
+            ver(False, f"ci scrive dentro ({quale})", t)
+            continue
+        r = J("scrivi", numero=int(numeri[i][0]), nome=numeri[i][1], testo=f"prova{i}")
+        bottoni = re.findall(r"(?m)^(\d+)\. pulsante: (Conferma nel riquadro)", detto(r))
+        r = J("clicca", numero=int(bottoni[i][0]), nome=bottoni[i][1]) if len(bottoni) == 2 else r
+        ver(f"Ricevuto prova{i}" in detto(r), f"ci scrive e ci clicca dentro ({quale})", detto(r))
+        t = detto(r)
+        numeri = re.findall(r"(?m)^(\d+)\. campo di testo: (Nome nel riquadro)", t) or numeri
+
+    t = apri("/scatole")
+    for i in (0, 1):
+        campi = re.findall(r"(?m)^(\d+)\. campo di testo: (Nome nel riquadro)", t)
+        r = J("scrivi", numero=int(campi[i][0]), nome=campi[i][1], testo=f"nipote{i}", sostituisci=True) if len(campi) == 2 else {"testo": t}
+        bottoni = re.findall(r"(?m)^(\d+)\. pulsante: (Conferma nel riquadro)", detto(r))
+        r = J("clicca", numero=int(bottoni[i][0]), nome=bottoni[i][1]) if len(bottoni) == 2 else r
+        t = detto(r)
+        ver(f"Ricevuto nipote{i}" in t, "un riquadro dentro un riquadro" + (" di un altro sito" if i else ""), t)
+    r = clicca(apri("/ombra"), "Pulsante nel componente")
+    ver("Componente premuto" in detto(r), "i componenti chiusi (shadow DOM)", detto(r))
+    t = apri("/cookie")
+    ver("RIFIUTATO" in t and "Continua senza accettare" in t, "ai cookie dice di no da solo, e lo dice", t)
+    t = apri("/cookie-lenti")
+    time.sleep(1)  # intanto l'avviso e' arrivato
+    r = clicca(t, "Leggi la notizia")
+    ver("APERTA" in detto(r) and "RIFIUTATI" in detto(J("leggi")), "anche se l'avviso arriva tardi, dorme e se ne va piano", t + detto(r))
+    t = apri("/cookie-ricarica")
+    ver("Guarda" in t and "pulsante: Rifiuta tutto" not in t and "RICARICATO" in detto(J("leggi")), "o se per toglierlo il sito ricarica la pagina", t)
+    t = apri("/cookie-trucco")
+    ver("ai cookie ho risposto" not in t and "Accetta e continua" in t and "Prima pagina" in detto(J("leggi")), "un «no» che costa (o che non e' un «no») non lo tocca", t)
+    t0 = time.time()
+    r = clicca(apri("/irrequieta"), "Prosegui")
+    ver("PRESO" in detto(r) and time.time() - t0 < 5, f"statistiche e cose che si muovono sempre non lo fanno aspettare ({time.time() - t0:.1f} s)", detto(r))
+    apri("/grande")
+    m = next(iter(pc_browser._MANI.values()))
+    w = pc_browser._cdp("Browser.getWindowForTarget", {"targetId": m["target"]})["windowId"]
+    prima = pc_browser._cdp("Browser.getWindowForTarget", {"targetId": m["target"]})["bounds"]
+    pc_browser._cdp("Browser.setWindowBounds", {"windowId": w, "bounds": {"width": 520, "height": 430}})
+    time.sleep(0.3)
+    t = apri("/grande")
+    ver("Pulsante lontano" in t and "Conferma nel riquadro" in t, "in una finestra piccola vede lo stesso il sito da computer", t)
+    r = clicca(t, "Pulsante lontano")
+    ver("LONTANO" in detto(r), "e clicca nel punto giusto", detto(r))
+    r = scrivi(detto(r), "Nome nel riquadro", "piccolo")
+    r = clicca(detto(r), "Conferma nel riquadro")
+    ver("Ricevuto piccolo" in detto(r), "anche dentro un riquadro", detto(r))
+    pc_browser._cdp("Browser.setWindowBounds", {"windowId": w, "bounds": {"width": prima["width"], "height": prima["height"]}})
+    time.sleep(0.3)
+    J("elementi")
+    ver(m["scala"] == 1, "allargata la finestra, la pagina torna grande", m["scala"])
+
+    t = apri("/coperto")
+    ver("Iscriviti alla newsletter" in t, "dice che cosa c'e' davanti", t)
+    r = J("clicca", numero=numero(t, "Continua l'ordine")[0] or 99, nome="Continua l'ordine")
+    ver("CLICCATO SOTTO" not in detto(J("elementi")), "non crede di aver cliccato una cosa coperta", detto(r))
+    r = clicca(t, "No, grazie")
+    r = clicca(detto(r), "Continua l'ordine")
+    ver("CLICCATO SOTTO" in detto(r), "tolto l'avviso, clicca quello che c'era sotto", detto(r))
+
+
+def gesti():
+    """Che cosa ci si fa: moduli, attese, scaricamenti, tasti, messaggi, file."""
+    t = apri("/modulo")
+    ver("non spuntata" in t and "spento" in t, "dice se una casella e' spuntata e se un pulsante e' spento", t)
+    ver("Consegna a casa" in t, "vede le caselle disegnate a mano", t)
+    r = clicca(t, "Registra")
+    ver(not r.get("ok") and "spento" in detto(r), "un pulsante spento non lo clicca: spiega perche'", detto(r))
+    r = clicca(t, "Ho letto il regolamento")
+    ver("spuntata" in detto(r).split("\n")[0], "dopo il clic dice che la casella si e' spuntata", detto(r))
+    r = scrivi(detto(r), "Nazione", "Francia")
+    ver("Capitale: Parigi" in detto(r), "sceglie nei menu a tendina, e il sito se ne accorge", detto(r))
+    r = scrivi(detto(r), "Partenza", "25/12/2026")
+    ver("2026-12-25" in detto(r), "le date, scritte all'italiana", detto(r))
+    r = scrivi(detto(r), "Email", "sbagliata")
+    r = clicca(detto(r), "Registra")
+    ver("Inserisci un indirizzo email valido" in detto(r), "si accorge dell'errore scritto nella pagina", detto(r))
+    r = scrivi(detto(r), "Email", "prova@example.com", sostituisci=True, invio=True)
+    ver("Richiesta registrata" in detto(r), "corregge e manda il modulo", detto(r))
+    r = scrivi(detto(r), "Email", "", sostituisci=True)
+    ver(r.get("ok") and "contiene «prova@example.com»" not in detto(r).split("\n", 1)[-1], "svuota un campo", detto(r))
+
+    r = clicca(apri("/lenta"), "Cerca voli")
+    ver("Volo delle 9:40" in detto(r), "aspetta i risultati che arrivano dopo", detto(r))
+    r = scrivi(apri("/suggerimenti"), "Da dove parti", "roma")
+    ver("Roma Ciampino" in detto(r), "aspetta i suggerimenti", detto(r))
+    r = clicca(apri("/scarica"), "Scarica la bolletta")
+    ver("bolletta-dicembre.pdf" in detto(r) and "caricat" in detto(r), "si accorge dello scaricamento, e dice dov'e' il file", detto(r))
+    t = apri("/lunga")
+    r = J("elementi", cerca="in fondo")
+    ver("Pulsante in fondo" in detto(r), "«cerca» guarda in tutta la pagina", detto(r))
+    r = clicca(detto(r), "Pulsante in fondo")
+    ver("TROVATO" in detto(r), "e lo clicca anche se la pagina scorre piano", detto(r))
+    r = J("leggi", cerca="codice segreto")
+    ver("PAPERINO" in detto(r) and "Paragrafo 10\n" not in detto(r), "cerca nel testo e porta solo quel pezzo", detto(r))
+    r = J("scorri", direzione="cima")
+    ver("Cima" in detto(J("leggi")) and r.get("ok"), "torna in cima", detto(r))
+    r = J("scorri", direzione="su")
+    ver("in cima" in detto(r), "in cima lo dice, invece di continuare", detto(r))
+    t = apri("/tela")
+    ver("pc_browser_guarda" in t, "una mappa non si legge: lo dice", t)
+    r = J("guarda")
+    ver(str(r.get("immagine") or "").startswith("data:image/jpeg") and r.get("larghezza"), "la fotografa", detto(r))
+    r = J("clicca", x=220, y=120)
+    ver("PUNTO" in detto(r), "e ci clicca un punto preciso", detto(r))
+
+    t = apri("/nulla")
+    r = clicca(t, "Pulsante rotto")
+    ver("SENZA EFFETTO" in detto(r) and (r.get("riscontro") or {}).get("a_vuoto"), "un clic che non fa niente: lo dice", detto(r))
+    r = clicca(t, "Pulsante buono", mi_aspetto="fatto davvero")
+    ver("fatto davvero" in detto(r) and (r.get("riscontro") or {}).get("atteso") is True, "quello che si aspettava c'e'", detto(r))
+    r = clicca(apri("/nulla"), "Pulsante buono", mi_aspetto="tutt'altro")
+    ver((r.get("riscontro") or {}).get("atteso") is False and "NON si vede" in detto(r), "quello che si aspettava non c'e': lo dice", detto(r))
+    t = apri("/riquadro-div")
+    ver("Scarpe rosse" in t and "Scarpe blu" in t and t.count("Metti nel carrello") >= 2, "pulsanti fatti a mano, e di quale prodotto sono", t)
+    righe = [r for r in t.split("\n") if "Metti nel carrello" in r and "blu" in r]
+    r = J("clicca", numero=int(righe[0].split(".")[0]) if righe else 99, nome="Metti nel carrello")
+    ver("BLU" in detto(r).split("\n")[0], "clicca quello del prodotto giusto", detto(r))
+    r = clicca(detto(r), "chiudi")
+    ver("CHIUSO" in detto(r), "riconosce un pulsante che e' solo un'icona", detto(r))
+    r = clicca(apri("/lampo"), "Verifica il codice")
+    ver("Codice scaduto" in detto(r), "legge anche un avviso che sparisce subito", detto(r))
+    apri("/tasti")
+    r = J("tasti", tasti="k")
+    ver("Tasto k" in detto(r), "le lettere come scorciatoie", detto(r))
+    r = scrivi(detto(r), "Nota", " mondo")
+    ver("ciao mondo" in detto(r), "aggiunge in fondo a quello che c'era", detto(r))
+    r = J("tasti", tasti="ctrl+invio")
+    ver("Scorciatoia presa" in detto(r), "le combinazioni di tasti", detto(r))
+    r = scrivi(apri("/maschera"), "Telefono", "3331234567")
+    ver("3331234567" in detto(r), "i campi che ascoltano solo la tastiera", detto(r))
+
+    t = apri("/messaggi")
+    r = scrivi(t, "Scrivi un messaggio", "ciao", invio=True)
+    ver("MANDATO" not in detto(J("elementi")).replace("NON MANDATO", "") and "NON MANDATO" in detto(r), "un messaggio non parte senza conferma", detto(r))
+    r = J("tasti", tasti="invio", confermato=True)
+    ver("MANDATO" in detto(r), "con la conferma parte", detto(r))
+    t = apri("/paga")
+    r = J("clicca", numero=1, nome="Conferma")
+    ver(not r.get("ok") and "PAGATO" not in detto(J("elementi")), "non paga, nemmeno se il nome e' scritto a meta'", detto(r))
+    apri("/video")
+    r = J("elementi", cerca="In fondo al riquadro")
+    r = clicca(detto(r), "In fondo al riquadro")
+    ver("INTERNO" in detto(r), "un pulsante dentro un pezzo che scorre", detto(r))
+    prova = DATI / "curriculum di prova.pdf"
+    prova.write_bytes(b"%PDF prova")
+    t = apri("/file")
+    n, nome = numero(t, "Curriculum")
+    r = J("scrivi", numero=n, nome=nome, file=str(prova), testo="")
+    ver(not r.get("ok") and "conferma" in detto(r), "un file del PC non lo da' a un sito senza conferma", detto(r))
+    r = J("scrivi", numero=n, nome=nome, file=str(prova), testo="", confermato=True)
+    ver("Scelto curriculum di prova.pdf" in detto(r), "con la conferma lo carica", detto(r))
+    t = apri("/robot")
+    ver("TOCCA ALL'UTENTE" not in t, "il distintivo invisibile dei robot non lo ferma", t)
+    t = apri("/uscita")
+    scrivi(t, "Titolo", "prova")
+    t0 = time.time()
+    t = apri("/")
+    ver("Dettagli" in t and time.time() - t0 < 6, "«vuoi uscire dal sito?» non lo blocca", t)
+    t = apri("/inesistente")
+    ver("404" in t, "un indirizzo sbagliato: dice che la pagina non esiste", t)
+    r = J("apri", url="http://127.0.0.1:59321/")
+    ver(not r.get("ok") and "non risponde" in detto(r), "un sito che non risponde: lo dice", detto(r))
+
+
+def fila():
+    """Piu' gesti di fila, come li manda pc_passi: per nome, coi numeri dell'elenco di partenza, aspettando quello che arriva dopo."""
+    t = apri("/iscrizione")
+    ver("pc_passi" in t, "tanti campi vuoti: suggerisce di riempirli in una volta", t)
+    t0 = time.time()
+    fatti = [J("scrivi", serie="a", nome="Nome", testo="Mario"), J("scrivi", serie="a", nome="Cognome", testo="Verdolini"),
+             J("scrivi", serie="a", nome="Email", testo="mario@esempio.it"), J("clicca", serie="a", nome="Accetto"),
+             J("clicca", serie="a", nome="Avanti"), J("scrivi", serie="a", nome="Città", testo="Forlì"),
+             J("clicca", serie="a", nome="Conferma iscrizione", mi_aspetto="Iscrizione completata")]
+    quanto = time.time() - t0
+    ver((fatti[-1].get("riscontro") or {}).get("atteso") is True and "Iscrizione completata: Mario Verdolini mario@esempio.it true Forlì" in detto(J("leggi")),
+        "sette gesti di fila solo coi nomi, col passo due che arriva dopo", detto(fatti[-1])[:500] + "\n" + detto(J("leggi")))
+    print(f"     sette gesti in {quanto:.1f} s")
+    t = apri("/iscrizione")
+    aiuto, avanti = numero(t, "Aiuto")[0], numero(t, "Avanti")[0]
+    J("clicca", serie="b", numero=avanti, nome="Avanti", mi_aspetto="Passo due")
+    r = J("clicca", serie="b", numero=aiuto)
+    ver("AIUTO" in detto(r), "un numero dell'elenco di partenza vale anche dopo che la pagina e' cambiata", detto(r))
+    r = J("clicca", serie="b", numero=avanti)
+    ver(not r.get("ok"), "e se quel pulsante non c'e' piu' non ne clicca un altro", detto(r))
+    r = J("clicca", serie="b", nome="Conferma l'iscrizione")
+    ver(not r.get("ok") and "Conferma iscrizione" in detto(r), "un nome sbagliato: dice quello che gli somiglia", detto(r))
+    apri("/attesa")
+    r = J("aspetta", testo="Documento pronto", secondi=20)
+    ver("«Documento pronto» e' comparso" in detto(r), "aspetta una scritta", detto(r))
+    apri("/attesa")
+    r = J("aspetta", testo="Elaborazione in corso", sparisce=True, secondi=20)
+    ver("se n'e' andato" in detto(r), "aspetta che una scritta se ne vada", detto(r))
+    r = J("aspetta", testo="Che non arriva", secondi=1)
+    ver("NON ANCORA" in detto(r), "se non arriva lo dice", detto(r))
+
+
+if __name__ == "__main__":
+    servizio = Servizio(("127.0.0.1", 0), Sito)
+    PORTA = servizio.server_address[1]
+    threading.Thread(target=servizio.serve_forever, daemon=True).start()
+    from app import mano
+    mano.aspetta_squadra = lambda *a, **k: None  # chi sta usando questo computer non ferma la prova
+    chrome = None if FINESTRE else accendi()
+    inizio = time.time()
+    try:
+        for parte in (pagine, gesti, fila):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
+            if f"--parte={parte.__name__}" in sys.argv or not any(a.startswith("--parte=") for a in sys.argv):
+                parte()
+    finally:
+        try:
+            J("fine")
+        except Exception:  # noqa: BLE001
+            pass
+        if chrome:
+            chrome.kill()
+            chrome.wait(10)
+        time.sleep(0.5)
+        shutil.rmtree(DATI, ignore_errors=True)
+    per = {}
+    for azione, s in tempi:
+        per.setdefault(azione, []).append(s)
+    print("Tempi medi: " + ", ".join(f"{k} {sum(v) / len(v):.2f} s ({len(v)})" for k, v in sorted(per.items())))
+    print(f"{sum(esiti)} su {len(esiti)} in {time.time() - inizio:.0f} s")
+    sys.exit(0 if all(esiti) else 1)

@@ -7,6 +7,7 @@ from __future__ import annotations
 from . import provider_ai
 from . import ragionamento
 from . import elimina_chat
+from . import passi_pc
 
 
 def _categoria_richiesta(messaggio: str) -> str:
@@ -717,6 +718,8 @@ _DETTAGLIO_DISEGNO = {"type": "string", "enum": ["alto", "medio", "basso", "mass
                                      "con «identica alla foto» e intanto l'app glielo chiede coi pulsanti."}
 _TITOLO_DISEGNO = {"type": "string", "description": "cosa si vede, in 2-5 parole precise (es. «Vespa 50 Special bianca», «Tramonto "
                    "sul mare»): diventa il nome del file se l'utente lo salva"}
+_MI_ASPETTO = {"type": "string", "description": "la parola o la scritta ESATTA che comparira' se il gesto riesce (es. «Salva con nome»): "
+               "l'app la cerca e ti dice se c'e'. Vuoto se non lo sai"}
 _QUALE_SCHERMO = {"type": "integer", "description": "facoltativo, solo se il PC ha piu' schermi: 1 = il principale, 2, 3... "
                   "Senza: quello dove c'e' la finestra in primo piano"}
 
@@ -729,39 +732,61 @@ TOOLS_BROWSER = [
                "sua, con un profilo suo, che Jack comanda da dentro SENZA muovere il mouse dell'utente, che intanto puo' "
                "continuare a lavorare. E' il modo migliore per cercare, leggere, confrontare e compilare moduli sui siti, "
                "anche piu' siti insieme (una mano per sito, finestre affiancate). Ti risponde con l'elenco numerato di "
-               "link, pulsanti e campi della pagina. Gli accessi (Gmail, Amazon...) li fa l'utente la prima volta in "
+               "link, pulsanti e campi della pagina; all'avviso dei cookie ha gia' detto di no. Gli accessi (Gmail, Amazon...) li fa l'utente la prima volta in "
                "quella finestra, poi restano; per le app e i siti dove l'utente e' gia' dentro nel suo browser (WhatsApp "
                "Web...) usa pc_apri.",
                {"url": {"type": "string", "description": "indirizzo del sito, oppure parole da cercare"},
                 "mano": _MANO_BROWSER,
                 "etichetta": {"type": "string", "description": "facoltativo: il nome breve sulla freccia (es. «Ryanair»)"},
-                "spiegazione": _SPIEGA}, ["url"]),
-    _strumento("pc_browser_elementi", "Rilegge link, pulsanti e campi della pagina di una mano (numerati); con «cerca» "
-               "solo quelli che contengono quel testo.",
+                "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["url"]),
+    _strumento("pc_browser_elementi", "Rilegge link, pulsanti e campi della pagina di una mano (numerati, col loro stato: spuntata, "
+               "spento, contiene…); con «cerca» solo quelli che contengono quel testo, in tutta la pagina anche piu' giu'.",
                {"mano": _MANO_BROWSER, "cerca": {"type": "string"}}, []),
-    _strumento("pc_browser_leggi", "Il TESTO della pagina di una mano (prezzi, articoli, risultati, tabelle): per leggere "
-               "e confrontare.", {"mano": _MANO_BROWSER}, []),
-    _strumento("pc_browser_clicca", "Clicca un link, pulsante o campo dell'ULTIMO elenco di quella mano: «numero» e' il "
-               "numero a sinistra, «nome» il testo dopo i due punti. Non clicca mai pulsanti che pagano o comprano: "
-               "arrivato li', lascia il clic all'utente.",
+    _strumento("pc_browser_leggi", "Il TESTO della pagina di una mano (prezzi, articoli, risultati, tabelle, PDF): per leggere "
+               "e confrontare.",
+               {"mano": _MANO_BROWSER, "cerca": {"type": "string", "description": "facoltativo: solo i punti della pagina che ne parlano "
+                "(piu' veloce, su una pagina lunga)"},
+                "parte": {"type": "integer", "description": "facoltativo: 2, 3... per il seguito di una pagina lunga"}}, []),
+    _strumento("pc_browser_clicca", "Clicca un link, pulsante, casella o campo dell'ULTIMO elenco di quella mano: «numero» e' il "
+               "numero a sinistra, «nome» il testo dopo i due punti (se il numero non lo sai basta il nome esatto). Aspetta che la "
+               "pagina finisca e ti dice che cosa e' cambiato (CONTROLLO) o che il clic e' andato a vuoto. Non clicca mai "
+               "pulsanti che pagano o comprano: arrivato li', lascia il clic all'utente.",
                {"mano": _MANO_BROWSER, "numero": {"type": "integer"}, "nome": {"type": "string"},
-                "spiegazione": _SPIEGA}, ["numero", "nome"]),
-    _strumento("pc_browser_scrivi", "Scrive un testo nella pagina di una mano: con «numero» e «nome» clicca prima il campo "
-               "giusto. Con «sostituisci» cancella prima quello che c'e'; con «invio» preme Invio alla fine. Non scrive "
-               "password.",
+                "x": {"type": "integer", "description": "solo al posto di «numero»: il punto dato da pc_browser_guarda"}, "y": {"type": "integer"},
+                "doppio": {"type": "boolean"}, "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["nome"]),
+    _strumento("pc_browser_scrivi", "Scrive in un campo della pagina di una mano: con «numero» e «nome» clicca prima il campo "
+               "giusto. Vale anche per i menu a tendina (in «testo» la voce da scegliere), le date (25/12/2026) e gli orari (14:30). Con «sostituisci» cancella "
+               "prima quello che c'e'; con «invio» preme Invio alla fine. Ti dice che cosa contiene il campo dopo. Non scrive password.",
                {"mano": _MANO_BROWSER, "testo": {"type": "string"}, "numero": {"type": "integer"},
                 "nome": {"type": "string"}, "sostituisci": {"type": "boolean"}, "invio": {"type": "boolean"},
-                "spiegazione": _SPIEGA}, ["testo"]),
+                "file": {"type": "string", "description": "solo per caricare un file del PC in un «campo file»: il percorso completo "
+                         "(l'app chiede la conferma all'utente)"},
+                "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["testo"]),
     _strumento("pc_browser_tasti", "Preme un tasto nella pagina di una mano: invio, esc, tab, giu, su, sinistra, destra, "
-               "backspace, spazio, pagina giu, pagina su.",
-               {"mano": _MANO_BROWSER, "tasti": {"type": "string"}, "spiegazione": _SPIEGA}, ["tasti"]),
-    _strumento("pc_browser_scorri", "Scorre la pagina di una mano (su o giu).",
-               {"mano": _MANO_BROWSER, "direzione": {"type": "string", "description": "su o giu"},
+               "backspace, spazio, pagina giu, ctrl+a... e «indietro», «avanti», «ricarica» come i pulsanti del browser.",
+               {"mano": _MANO_BROWSER, "tasti": {"type": "string"}, "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["tasti"]),
+    _strumento("pc_browser_scorri", "Scorre la pagina di una mano. Per trovare una cosa precisa e' piu' veloce pc_browser_elementi (o "
+               "pc_browser_leggi) con «cerca», che guarda in tutta la pagina.",
+               {"mano": _MANO_BROWSER, "direzione": {"type": "string", "description": "su, giu, cima o fondo"},
                 "quantita": {"type": "integer"}}, ["direzione"]),
+    _strumento("pc_browser_guarda", "LENTA (circa 20 secondi): la foto della pagina di una mano, descritta da un altro modello, coi punti "
+               "[x,y] da dare a pc_browser_clicca. Solo per quello che non e' scritto: mappe, grafici, disegni, giochi, immagini.",
+               {"mano": _MANO_BROWSER, "domanda": {"type": "string", "description": "cosa vuoi sapere di preciso"}}, []),
     _strumento("pc_browser_chiudi", "Chiude la finestra di una mano quando ha finito (chiuse tutte, il browser di Jack "
                "si chiude).", {"mano": _MANO_BROWSER}, []),
 ]
-_NOMI_BROWSER = {t["function"]["name"] for t in TOOLS_BROWSER}
+TOOLS_PASSI = [
+    _strumento("pc_passi", "Fa PIU' GESTI DI FILA in una volta sola, molto piu' in fretta che uno alla volta: usalo OGNI VOLTA che sai "
+               "gia' i prossimi due o piu' gesti (riempire un modulo, aprire un menu e scegliere la voce, spuntare piu' caselle, cercare e "
+               "premere Invio, aspettare che una cosa finisca e poi andare avanti). Il PC li fa in ordine e controlla dopo ognuno: se uno non "
+               "riesce, o non si vede quello che ti aspetti, si ferma li' e ti dice quali ha fatto. Alla fine ricevi l'elenco di quello che "
+               "c'e' adesso. Non per mandare messaggi, caricare file o pagare.",
+               {"dove": {"type": "string", "enum": ["browser", "schermo"], "description": "browser = il browser di Jack (come pc_browser_*); "
+                         "schermo = i programmi e le finestre dell'utente"},
+                "mano": {"type": "integer", "description": "solo nel browser: quale mano (senza: 1)"},
+                "passi": passi_pc.GESTI, "spiegazione": _SPIEGA}, ["dove", "passi"]),
+]
+_NOMI_BROWSER = {t["function"]["name"] for t in TOOLS_BROWSER} | {"pc_browser_aspetta"}  # «aspetta» si chiede solo dentro pc_passi
 
 _AZIONI_SCHERMO = {**{n: n.replace("pc_browser_", "browser_") for n in _NOMI_BROWSER},"pc_guarda_schermo": "schermo_guarda", "pc_leggi_schermo": "schermo_testo", "pc_finestra_leggi": "schermo_finestra_leggi",
                    "pc_finestra_usa": "schermo_finestra_usa", "pc_elementi": "schermo_elementi",
@@ -770,7 +795,7 @@ _AZIONI_SCHERMO = {**{n: n.replace("pc_browser_", "browser_") for n in _NOMI_BRO
                    "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre",
                    "pc_trascina": "schermo_trascina", "pc_disegna_foto": "schermo_disegna", "pc_chiudi": "schermo_chiudi",
                    "pc_disegna_testo": "schermo_disegna", "pc_foto_schermo": "schermo_guarda",
-                   "pc_salva_disegni": "schermo_salva_disegni"}
+                   "pc_salva_disegni": "schermo_salva_disegni", "pc_aspetta": "schermo_aspetta"}
 # Ogni strumento dello schermo puo' scegliere il PC (se l'utente ne ha piu' d'uno).
 _PC_SCELTA = {"type": "string", "description": "facoltativo: il nome del PC (es. PC1, PC2); senza, quello della "
               "sessione o l'unico acceso"}
@@ -830,7 +855,7 @@ _SCRIVONO_PC = {"scrivi_file": "Crea o riscrive", "modifica_file": "Modifica", "
 _SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_progetto": "Modifica",
                     "elimina_file_progetto": "Elimina"}
 _SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_leggi_schermo", "pc_finestra_leggi", "pc_elementi", "pc_finestre", "pc_foto_schermo", "pc_browser_elementi",
-                  "pc_browser_leggi"}
+                  "pc_browser_leggi", "pc_browser_guarda", "pc_aspetta", "pc_browser_aspetta"}
 _COSE_SISTEMA = {"luminosita": "Luminosità", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
 # Gli schermi che Jack sta usando adesso: utente -> chat -> {pc: come dire al PC di che chat si tratta}. A fine risposta o

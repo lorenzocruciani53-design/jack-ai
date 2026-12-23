@@ -11,7 +11,8 @@ import re
 import threading
 import time
 
-from . import dove_app, elementi, insieme, mac, mano, pc_chiudi, posto, turno_schermo
+from . import dove_app, elementi, insieme, mano, pc_chiudi, posto, turno_schermo
+from .strato import mac
 
 ASPETTA_PRESSIONE = 4.0   # secondi: certi programmi rispondono solo quando si chiude la finestrella che hanno aperto
 PREPARA = 3.0             # secondi al massimo perche' la finestra prepari il suo elenco, la prima volta
@@ -118,7 +119,7 @@ def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
 
 def _trova(quale: str) -> dict:
     """La finestra chiesta, per titolo o nome del programma. Mai quella di Jack, mai un terminale, mai una da amministratore."""
-    if mac.SU_MAC or not posto.WINDOWS:
+    if mac.altrove() or not posto.WINDOWS:
         raise Errore("Senza mouse per ora si lavora solo su Windows: usa pc_finestre e gli altri strumenti.")
     nome = pc_chiudi.pulisci(quale)
     if not nome:

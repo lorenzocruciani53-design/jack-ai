@@ -253,7 +253,14 @@ def finito() -> None:
     if len(_FINITE) > 500:
         _FINITE.clear()
     _FINITE.add(chat)
-    if _DI["chat"] == chat or leggi()["chat"] != chat:
+    presta()
+
+
+def presta() -> None:
+    """Lo schermo passa a chi aspetta: la chat di adesso ha finito, oppure aspetta qualcosa (un'installazione, una pagina lenta) senza
+    toccare niente, e al prossimo gesto se lo riprende col suo turno."""
+    chat = insieme.chat_adesso()
+    if not chat or _DI["chat"] == chat or leggi()["chat"] != chat:
         return  # sta ancora facendo il suo ultimo gesto (lo lascia lui), oppure lo schermo non e' suo
     try:
         with fermi_tutti(1.0):

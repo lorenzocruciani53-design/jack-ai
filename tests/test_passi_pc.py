@@ -1,0 +1,221 @@
+"""Piu' gesti di fila in una chiamata sola (app/passi_pc.py): l'ordine, dove ci si ferma, i permessi, che cosa resta scritto nel
+quaderno, e la ricerca per nome nei programmi (elementi.py). Il PC e' finto: qui non si muove e non si batte niente.
+
+    python tests/test_passi_pc.py
+"""
+import asyncio
+import os
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+for riga in (ROOT / ".env").read_text(encoding="utf-8").splitlines() if (ROOT / ".env").exists() else ():
+    if "=" in riga and not riga.lstrip().startswith("#"):
+        os.environ[riga.split("=", 1)[0].strip()] = ""
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1")
+
+from app import ai_router as R, elementi, passi_pc, pc_pagina, ragionamento, verita  # noqa: E402
+
+esiti = []
+
+
+def ver(c, nome, extra=""):
+    esiti.append(bool(c))
+    print(("OK   " if c else "FAIL ") + nome + ("" if c else f"   -> {str(extra)[:700]}"))
+
+
+def stato():
+    return {"quaderno": ragionamento.Quaderno("compila il modulo"), "messages": []}
+
+
+def fila(passi, risposte=None, st=None, **altro):
+    """Esegue una fila con un PC finto: risposte = {nome dello strumento o (nome, nome elemento): testo}."""
+    fatte, dette, st = [], [], st or stato()
+
+    async def uno(_st, nome, a):
+        fatte.append((nome, a))
+        r = (risposte or {}).get((nome, a.get("nome"))) or (risposte or {}).get(nome) or "Fatto. (CONTROLLO: il campo contiene «x».)\n1. pulsante: Avanti"
+        return r(st) if callable(r) else r
+    testo = asyncio.run(passi_pc.esegui(st, {"passi": passi, **altro}, uno, lambda n, a: dette.append((n, a))))
+    return testo, fatte, st, dette
+
+
+MODULO = [{"fai": "scrivi", "nome": "Nome", "testo": "Mario"}, {"fai": "scrivi", "nome": "Email", "testo": "mario@esempio.it"},
+          {"fai": "clicca", "nome": "Accetto"}, {"fai": "clicca", "nome": "Avanti", "mi_aspetto": "Riepilogo"}]
+testo, fatte, st, dette = fila(MODULO, dove="browser", mano=2)
+ver([n for n, _a in fatte] == ["pc_browser_scrivi", "pc_browser_scrivi", "pc_browser_clicca", "pc_browser_clicca"], "i gesti partono in ordine, coi loro strumenti", fatte)
+ver(all(a["mano"] == 2 for _n, a in fatte) and len({a["serie"] for _n, a in fatte}) == 1 and fatte[0][1]["serie"], "tutti nella stessa mano e nella stessa fila", fatte)
+ver(testo.startswith("FATTI 4 GESTI SU 4.") and testo.count("✓") == 4 and testo.count("1. pulsante: Avanti") == 1, "alla fine un elenco solo, quello di adesso", testo)
+ver(not ragionamento.fallito("pc_passi", testo) and len(dette) == 4, "riuscita, e l'utente vede ogni passo", dette)
+descritti = [d for d, ok, _x in st["quaderno"].passi if ok]
+ver(len(descritti) == 4 and descritti[0].startswith("pc_browser_scrivi("), "nel quaderno ogni gesto ha il suo nome", descritti)
+ver(st["quaderno"].registra("pc_passi", {"passi": MODULO}, testo) == "" and len(st["quaderno"].passi) == 4, "e la fila non si conta due volte", st["quaderno"].passi)
+
+testo, fatte, st, _d = fila([{"fai": "apri", "testo": "excel"}, {"fai": "tasti", "tasti": "ctrl+n"}, {"fai": "clicca", "x": 10, "y": 20}, {"fai": "scorri"},
+                             {"fai": "aspetta", "testo": "Pronto", "secondi": 300}, {"fai": "clicca", "nome": "Home"}], dove="schermo", pc="PC2")
+ver([n for n, _a in fatte] == ["pc_apri", "pc_premi_tasti", "pc_clicca", "pc_scorri", "pc_aspetta", "pc_clicca_elemento"], "sullo schermo: gli strumenti dello schermo", fatte)
+ver(all(a["pc"] == "PC2" for _n, a in fatte) and fatte[0][1]["cosa"] == "excel" and passi_pc.secondi(fatte[4][1]) == 300, "sul PC giusto", fatte)
+
+# --- dove ci si ferma
+testo, fatte, st, _d = fila(MODULO, {("pc_browser_scrivi", "Email"): "Errore: Nella pagina non c'è «Email»: rileggi."}, dove="browser")
+ver(len(fatte) == 2 and testo.startswith("FERMO AL GESTO 2 DI 4 (scrivi «mario@esempio.it» in «Email»): i 2 dopo NON li ho fatti"), "un gesto non riesce: ci si ferma li'", testo)
+ver("1. ✓ scrivi «Mario» in «Nome»" in testo and "non c'è «Email»" in testo, "dice che cosa ha fatto e perche' si e' fermato", testo)
+ver(ragionamento.fallito("pc_passi", testo) and [ok for _d2, ok, _x in st["quaderno"].passi] == [True, False], "e per Jack non e' riuscita", st["quaderno"].passi)
+for nome, risposta in (("la scritta attesa non c'e'", "Fatto. (CONTROLLO: «Riepilogo», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo.)"),
+                       ("il gesto va a vuoto", "SENZA EFFETTO. Cliccato. (SENZA EFFETTO: nella pagina non e' cambiato niente.)"),
+                       ("tocca all'utente", "Fatto.\nTOCCA ALL'UTENTE: il sito chiede una verifica «non sono un robot»."),
+                       ("la pagina chiede OK o Annulla", "Browser di Jack, mano 1: la pagina ha aperto una finestrella e aspetta una risposta. Dice: «Sicuro?»."),
+                       ("il campo non ha preso il testo", "Fatto. (CONTROLLO: ATTENZIONE: il campo e' rimasto vuoto.)"),
+                       ("il testo non e' finito in un campo", "Scritto (3 caratteri).\n(Attenzione: non vedo il cursore in nessun campo e il testo non compare: forse non e' finito in un campo.)"),
+                       ("l'utente ha preso il mouse", "PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «Ma»."),
+                       ("la cosa da aspettare non arriva", "(NON ANCORA: dopo 60 secondi «Fine» non e' comparso.)"),
+                       ("l'utente dice di no", "L'utente NON ha dato il permesso di usare lo schermo: non riprovare.")):
+    testo, fatte, _st, _d = fila(MODULO, {("pc_browser_scrivi", "Email"): risposta}, dove="browser")
+    ver(len(fatte) == 2 and testo.startswith("FERMO AL GESTO 2 DI 4"), f"{nome}: ci si ferma", (len(fatte), testo[:300]))
+testo, fatte, _st, _d = fila(MODULO, {("pc_browser_clicca", "Avanti"): "Fatto. (CONTROLLO: «Riepilogo», che ti aspettavi, NON si vede: guarda.)"}, dove="browser")
+ver(len(fatte) == 4 and testo.startswith("FATTI 4 GESTI SU 4, MA DOPO L'ULTIMO QUALCOSA NON TORNA"), "all'ultimo gesto: fatti tutti, ma lo si dice", testo[:200])
+
+
+def ferma(st):
+    st["schermo_fermato"] = True
+    return "FERMATO: l'utente ha premuto «Ferma» sul PC."
+
+
+testo, fatte, _st, _d = fila(MODULO, {("pc_browser_scrivi", "Email"): ferma}, dove="browser")
+ver(testo.startswith("FERMATO") and len(fatte) == 2, "«Ferma» ferma tutta la fila", testo)
+
+# --- quello che manda qualcosa si fa da solo, e poi si puo' fare
+testo, fatte, st, _d = fila([MODULO[0], {"fai": "clicca", "nome": "Invia"}], {("pc_browser_clicca", "Invia"): passi_pc.DA_SOLO}, dove="browser")
+ver("NON MANDATO" in testo and testo.startswith("FERMO AL GESTO 2 DI 2"), "un invio in mezzo alla fila non parte", testo)
+ver(not st["quaderno"].gia_fallito("pc_browser_clicca", {"nome": "Invia", "mano": 1}), "da solo, con la conferma, si puo' fare subito dopo")
+
+# --- richieste storte
+for passi, che in (([], "nessun gesto"), ("ciao", "un testo"), ([{"fai": "vola"}], "un gesto che non esiste"), ([{"fai": "clicca"}], "un clic senza dire dove"),
+                   ([{"fai": "scrivi", "nome": "Nome"}], "scrivere niente"), ([{"fai": "tasti", "tasti": "tab"}] * 21, "troppi")):
+    testo, fatte, _st, _d = fila(passi, dove="browser")
+    ver(testo.startswith("Errore") and not fatte, f"{che}: non parte niente e lo dice", testo)
+testo, fatte, _st, _d = fila('[{"fai": "premi", "tasti": "tab"}, {"fai": "digita", "testo": "ciao"}]', dove="browser")
+ver([n for n, _a in fatte] == ["pc_browser_tasti", "pc_browser_scrivi"], "l'elenco dentro un testo e le parole vicine si capiscono", testo)
+testo, fatte, _st, _d = fila([{"fai": "clicca", "nome": "Avanti"}], dove="browser")
+ver(testo.startswith("Fatto."), "un gesto solo: la risposta di sempre", testo)
+q = ragionamento.Quaderno("x")
+for _ in range(2):
+    q.registra("pc_passi", {"passi": MODULO}, "FERMO AL GESTO 2 DI 4 (…)")
+ver(q.gia_fallito("pc_passi", {"passi": MODULO}), "la stessa fila ferma due volte non si rifa' da capo")
+
+# --- dal server vero: permessi, invii, il browser, il testo in un viaggio solo
+mandate, risposta = [], {"ok": True, "testo": "Fatto. (CONTROLLO: comparsi «Altro».)\n\nAdesso, finestra «Modulo»\n1. pulsante: Avanti"}
+
+
+async def chiedi(_utente, _pc, azione, a, attesa=0):
+    mandate.append((azione, {k: v for k, v in a.items() if k not in ("chat", "titolo", "entro", "attesa_turno")}, attesa))
+    return {"ok": True, "titolo": "Posta - Outlook"} if azione == "schermo_finestra" else dict(risposta)
+R.collegamento_pc.chiedi = chiedi
+
+
+async def niente(*_a, **_k):
+    return None
+R.collegamento_pc.consenti = niente
+R._evento = lambda *a, **k: None
+
+
+def dal_server(passi, versione="15", **altro):
+    mandate.clear()
+    st = {**stato(), "username": "prova", "conv_id": "c1", "modo": "automatico", "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": versione}],
+          "schermo_ok": {"pc1"}, "user_message": "compila il modulo", "nomi_attivi": R._NOMI_PC_TUTTI}
+    return asyncio.run(R._esegui_schermo(st, "pc_passi", {"passi": passi, **altro})), st
+
+
+testo, st = dal_server(MODULO, dove="browser")
+ver([m[0] for m in mandate] == ["browser_scrivi", "browser_scrivi", "browser_clicca", "browser_clicca"] and mandate[1][1]["nome"] == "Email"
+    and mandate[0][1]["serie"] and mandate[3][1]["mi_aspetto"] == "Riepilogo", "browser: al PC arrivano nome, fila e quello che ci si aspetta", mandate)
+testo, st = dal_server(MODULO, dove="schermo")
+ver([m[0] for m in mandate] == ["schermo_scrivi_testo", "schermo_scrivi_testo", "schermo_clicca_elemento", "schermo_clicca_elemento"]
+    and mandate[0][1]["nome"] == "Nome" and mandate[0][1]["testo"] == "Mario", "schermo: clic nel campo e testo in un viaggio solo", mandate)
+testo, st = dal_server(MODULO[:1], versione="14", dove="schermo")
+ver([m[0] for m in mandate] == ["schermo_clicca_elemento", "schermo_scrivi_testo"] and "nome" not in mandate[1][1], "un Jack di prima sul PC: due viaggi, come sempre", mandate)
+testo, st = dal_server([{"fai": "aspetta", "testo": "Installazione completata", "secondi": 300}], dove="schermo")
+ver(mandate[0][0] == "schermo_aspetta" and mandate[0][1]["secondi"] == 300 and mandate[0][2] >= 340, "aspettare puo' durare minuti", mandate)
+testo, st = dal_server([{"fai": "aspetta", "testo": "Pagamento ricevuto", "secondi": 120, "sparisce": True}], dove="browser")
+ver(mandate[0][0] == "browser_aspetta" and mandate[0][1]["sparisce"] and mandate[0][2] >= 160, "anche nel browser", mandate)
+for dove, passo in (("browser", {"fai": "clicca", "nome": "Invia"}), ("browser", {"fai": "scrivi", "nome": "Messaggio", "testo": "ciao", "invio": True, "manda_a": "Verdolini"}),
+                    ("schermo", {"fai": "clicca", "nome": "Invia"}), ("schermo", {"fai": "clicca", "nome": "OK", "manda_a": "Verdolini"})):
+    testo, st = dal_server([passo], dove=dove)
+    ver("NON MANDATO" in testo and not any(m[0] in ("browser_clicca", "browser_scrivi", "schermo_clicca_elemento") for m in mandate) and not st.get("mandato_davvero"),
+        f"{dove}: «{passo['nome']}» che manda qualcosa non parte dentro una fila", (testo, mandate))
+testo, st = dal_server([{"fai": "clicca", "nome": "Paga ora"}], dove="browser")
+ver("NON CLICCATO" in testo and not mandate, "pagare mai", testo)
+piano = asyncio.run(R._esegui_schermo({**stato(), "username": "prova", "conv_id": "c1", "modo": "piano", "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True}]},
+                                      "pc_passi", {"passi": MODULO, "dove": "schermo"}))
+ver("piano" in piano.lower(), "in modalita' piano non si tocca niente", piano)
+call = lambda mano, **a: {"id": f"c{mano}", "function": {"name": "pc_passi", "arguments": {"dove": "browser", "mano": mano, "passi": MODULO, **a}}}
+ver(R._mano_libera(call(1)) and R._mano_libera(call(1)) != R._mano_libera(call(2)) and not R._mano_libera(call(1, dove="schermo")),
+    "piu' mani del browser fanno ognuna la sua fila, insieme")
+ver("pc_passi" in R._NOMI_SCHERMO and "pc_aspetta" not in R._NOMI_SCHERMO and all(n in R._AZIONI_SCHERMO for v in passi_pc._GESTI.values() for n in v),
+    "«aspetta» si chiede solo dentro una fila, e ogni gesto ha la sua azione sul PC")
+ver(R._SOLO_GUARDA.match("pc_aspetta") and R._SOLO_GUARDA.match("pc_browser_aspetta") and not verita._FA_DI_TUTTO.match("pc_aspetta"), "aspettare non vale come aver fatto")
+
+# --- nei programmi: per nome, coi doppioni, con quello che compare dopo
+def el(n, t="Button", x=10, y=10, v="", p=False, s=""):
+    return {"n": n, "t": t, "x": x, "y": y, "v": v, "p": p, "c": False, "s": s}
+
+
+class Tempo:
+    ora = 0.0
+
+    def time(self): return self.ora
+    def sleep(self, s): self.ora += s
+    perf_counter = time
+
+
+elementi.time = Tempo()
+letture = []
+elementi._interroga = lambda *a, **k: letture.pop(0) if len(letture) > 1 else letture[0]
+fin = lambda *e: {"finestra": "Prova", "hwnd": 1, "elementi": list(e)}
+
+
+def cerca(nome, *finestre, numero=None, serie="", scrivere=False, elenco=()):
+    letture[:] = finestre
+    elementi._elenco()[:] = list(elenco)
+    elementi._FILE.clear()
+    if serie:
+        elementi.in_fila(serie)
+        elementi._elenco()[:] = []  # dopo il primo gesto l'elenco e' un altro
+    try:
+        return elementi.elemento(numero, nome, serie=serie, scrivere=scrivere)
+    except elementi.Errore as exc:
+        return str(exc)
+
+
+file_, salva, salva_come = el("File", "MenuItem"), el("Salva\tCtrl+S", "MenuItem", y=40), el("Salva con nome…", "MenuItem", y=60)
+ver(cerca("Salva", fin(file_), fin(file_), fin(file_, salva, salva_come), serie="s1") == salva, "la voce che compare dopo si aspetta, e «Salva» non e' «Salva con nome»")
+ver("ce n'e' piu' d'uno" in str(cerca("Salva", fin(el("Salva", x=10), el("Salva", x=300)), serie="s2")), "due uguali: non si sceglie a caso")
+ver(cerca("Nome", fin(el("Nome", "Text"), el("Nome", "Edit", x=90)), serie="s3", scrivere=True)["t"] == "Edit", "per scrivere vale il campo, non la sua etichetta")
+ver(cerca("OK", fin(el("OK", "Text"), el("OK", x=90)), serie="s4")["t"] == "Button", "per cliccare vale il pulsante, non la scritta")
+r = cerca("Avanti", fin(el("Nome", "Edit"), el("Email", "Edit", v="a@b"), el("Avanti", s="spento")), serie="s5")
+ver("spento" in r and "«Nome»" in r and "«Email»" not in r, "un pulsante spento lo dice subito, coi campi che mancano", r)
+ver(cerca("Indietro", fin(el("Indietro", x=5)), numero=2, serie="s6", elenco=[el("Avanti"), el("Indietro", x=5)])["x"] == 5, "dentro una fila il numero e' quello dell'elenco di prima")
+r = cerca("Annula", fin(el("Annulla"), el("OK")), serie="s7")
+ver("non corrispondono" in r and "«Annulla»" in r, "se non c'e' dice a che cosa somiglia", r)
+ver(cerca("salva", fin(salva, salva_come), numero=9) == salva, "numero sbagliato ma nome chiaro: va bene anche fuori da una fila")
+ver("non corrispondono" in str(cerca("Inv", fin(el("Invia")), numero=9)), "fuori da una fila un pezzo di nome non basta")
+ver(elementi._nome_pulito("3. casella: Accetto le condizioni (non spuntata)") == "Accetto le condizioni", "lo stato copiato nel nome si toglie", elementi._nome_pulito("3. casella: Accetto le condizioni (non spuntata)"))
+from app import pc_schermo, riscontro  # noqa: E402
+for nome, tipo, detto, bloccato in (("Invia", "Button", "Inv", True), ("Invia", "Button", "Invia", False), ("Paga ora", "Button", "Paga ora", True),
+                                    ("Metodo di pagamento", "Button", "Metodo di pagamento", False), ("Mamma: compra il pane", "DataItem", "Mamma", False)):
+    try:
+        pc_schermo._si_puo(el(nome, tipo), detto); no = False
+    except pc_schermo.ErroreSchermo:
+        no = True
+    ver(no == bloccato, f"«{nome}» chiamato «{detto}»: {'si ferma' if bloccato else 'si clicca'}")
+d = riscontro.differenze(fin(el("Accetto", "CheckBox", s="non spuntata")), fin(el("Accetto", "CheckBox", s="spuntata")))
+ver(d == ["«Accetto» adesso e' spuntata"], "una casella spuntata si vede", d)
+ver(pc_schermo._nel_campo(el("Telefono", "Edit"), "333 1234567") == "", "senza niente da leggere non si accusa nessuno")
+riscontro.visto(fin(el("Data", "Edit", v="01/01/2001")))
+ver("ATTENZIONE: il campo «Data»" in pc_schermo._nel_campo(el("Data", "Edit"), "25/12/2026"), "se il campo contiene altro lo dice")
+riscontro.visto(fin(el("Telefono", "Edit", v="+39 333-1234567")))
+ver(pc_schermo._nel_campo(el("Telefono", "Edit"), "333 1234567") == "", "un numero riscritto col suo formato va bene")
+
+print(f"\n{sum(esiti)}/{len(esiti)}")
+sys.exit(0 if all(esiti) else 1)

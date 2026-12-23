@@ -112,6 +112,7 @@ ver(not ragionamento.fallito("pc_clicca", server("pc_clicca", {"x": 5, "y": 5}))
 risposta.pop("riscontro"); risposta["testo"] = "Clic fatto."
 ver(server("pc_clicca", {"x": 5, "y": 5}).startswith("Clic fatto."), "un Jack di prima sul PC: come sempre")
 con = {t["function"]["name"] for t in R.TOOLS_SCHERMO if "mi_aspetto" in t["function"]["parameters"]["properties"]}
-ver(con == {"pc_clicca_elemento", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_trascina"}, "«mi_aspetto» nei cinque gesti", con)
+ver(con == {"pc_clicca_elemento", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_trascina", "pc_browser_apri", "pc_browser_clicca",
+            "pc_browser_scrivi", "pc_browser_tasti"}, "«mi_aspetto» in ogni gesto, sullo schermo e nel browser di Jack", con)
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

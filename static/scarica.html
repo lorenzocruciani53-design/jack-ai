@@ -6,8 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#1b1b1b">
-<title>Scarica Jack, assistente AI: Android, iPhone, Windows e Mac</title>
+<title>Scarica Jack, assistente AI: Android, iPhone, Windows, Mac e Linux</title>
 <meta name="description" content="Jack come app sul telefono e sul computer: Android, iPhone, Windows e Mac. Gratis.">
+<!--NO:linux--><meta name="jack-linux" content="non ancora"><!--/NO:linux-->
 <link rel="canonical" href="{{SITO}}/scarica">
 <meta property="og:type" content="website"><meta property="og:url" content="{{SITO}}/scarica">
 <meta property="og:site_name" content="Jack">
@@ -205,6 +206,7 @@
     mac: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>',
     android: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>',
     ios: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="18" r=".6" fill="currentColor"/></svg>',
+    chromebook: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
     linux: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M4.2 16.5l5.2-3M19.8 16.5l-5.2-3"/></svg>',
   };
   const SITO = location.host; // l'indirizzo vero di Jack, dentro le istruzioni
@@ -256,7 +258,16 @@
       nota: "Le notifiche dei promemoria funzionano dall'icona sulla schermata Home (iOS 16.4 o successivo). Nell'App Store arriverà più avanti.",
     },
     linux: {
-      nome: "Linux e Chromebook", titolo: "Jack su Linux e Chromebook", sotto: "Si installa dal browser, con l'icona tra le tue app.",
+      nome: "Linux", titolo: "Jack per Linux", sotto: "Un programma vero, in un file solo: si apre dalla sua icona e si aggiorna da solo.",
+      azioni: [["Scarica per Linux", "/scarica/linux", IC.scarica], ["Linux con ARM", "/scarica/linux-arm", IC.linux]],
+      passi: ["Tocca il file scaricato col tasto destro, apri «Proprietà» e permettigli di essere eseguito come programma.",
+        "Aprilo con un doppio clic: Jack si mette da solo tra le tue app.",
+        "Apri Jack e crea l'account gratis, o accedi. Se ti chiede di collegare il computer rispondi «Sì»: da lì in poi resta collegato."],
+      nota: "Senza scaricare niente: in Edge o Chrome apri Jack e scegli dal menu ⋯ › «App» › «Installa Jack».",
+      avviso: "Da sapere su Linux: Jack usa anche lo schermo, il mouse e la tastiera se hai GNOME (Ubuntu, Fedora, Debian) o se la tua scrivania gira su X11. Con GNOME, la prima volta, ti chiede di uscire dalla sessione e rientrare. Con KDE su Wayland per ora lavora sui file, con i comandi e nel suo browser.",
+    },
+    chromebook: {
+      nome: "Chromebook", titolo: "Jack su Chromebook", sotto: "Si installa dal browser, con l'icona tra le tue app.",
       azioni: [],
       passi: [`Apri «${SITO}» in Chrome, Chromium o Edge e crea l'account gratis, o accedi.`,
         "Tocca l'icona di installazione nella barra dell'indirizzo, oppure menu › «Installa Jack».",
@@ -265,13 +276,19 @@
     },
   };
 
+  // Il programma per Linux c'è da quando GitHub l'ha compilato (app/rotte_scarica.py): prima Jack si installa dal browser, come sul Chromebook.
+  if (document.querySelector('meta[name="jack-linux"]')) {
+    const { sotto, azioni, passi, nota } = SISTEMI.chromebook;
+    Object.assign(SISTEMI.linux, { sotto, azioni, passi, nota, avviso: "" });
+  }
+
   function rileva() {
     const ua = navigator.userAgent;
     if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "ios";
     if (/Android/.test(ua)) return "android";
     if (/Windows/.test(ua)) return "windows";
     if (/Macintosh|Mac OS X/.test(ua)) return "mac";
-    return "linux";
+    return /CrOS/.test(ua) ? "chromebook" : "linux";
   }
 
   // Mac col chip Apple (dal 2020) o con Intel: lo dice la scheda grafica, quando il browser la mostra.
@@ -289,7 +306,7 @@
   let scelto = rileva();
   // Dal telefono un programma per computer non si installa: al suo posto c'è «Mandalo al tuo PC».
   const DA_TELEFONO = ["android", "ios"], suTelefono = DA_TELEFONO.includes(scelto);
-  const ordine = suTelefono ? [...DA_TELEFONO, "windows", "mac", "linux"] : Object.keys(SISTEMI);
+  const ordine = suTelefono ? [...DA_TELEFONO, "windows", "mac", "linux", "chromebook"] : Object.keys(SISTEMI);
   const scelte = document.getElementById("scelte");
   const carta = document.getElementById("carta");
   const prendi = document.getElementById("prendi");

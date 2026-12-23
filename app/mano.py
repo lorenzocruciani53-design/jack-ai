@@ -11,11 +11,13 @@ from __future__ import annotations
 import os
 import time
 
-from . import cornice, insieme, mac, turno_schermo
+from . import cornice, insieme, turno_schermo
+from .strato import mac
 
 RIPOSO = 2.0    # secondi di mouse e tastiera fermi prima di ripartire
 ATTESA = 90     # oltre, restituisce la parola al modello (che puo' richiamare lo strumento)
 MARGINE = 20    # millisecondi: l'orologio di Windows ha scatti di circa 16
+MARGINE_ALTROVE = 120  # sul Mac e su Linux i gesti di Jack arrivano al sistema con un attimo di ritardo
 WINDOWS = os.name == "nt"
 
 _mio = 0                 # istante (ms di Windows) dell'ultimo input fatto da Jack, per una chat qualunque
@@ -39,12 +41,21 @@ class Cambiato(Exception):
 
 # ------------------------------------------------------------------ Windows (le prove li sostituiscono)
 
+def _sente() -> bool:
+    """Qui si sa quando l'utente tocca mouse e tastiera?"""
+    return WINDOWS and not mac.altrove() or mac.altrove() and mac.fermo_da() is not None
+
+
 def _adesso() -> int:
+    if mac.altrove():
+        return int(time.monotonic() * 1000) & 0xFFFFFFFF
     import ctypes
     return ctypes.windll.kernel32.GetTickCount()
 
 
 def _ultimo_input() -> int:
+    if mac.altrove():
+        return (_adesso() - round((mac.fermo_da() or 0.0) * 1000)) & 0xFFFFFFFF
     import ctypes
     from ctypes import wintypes
 
@@ -57,12 +68,14 @@ def _ultimo_input() -> int:
 
 
 def _tasti_del_mouse_giu() -> bool:
+    if mac.altrove():
+        return mac.mouse_premuto()
     import ctypes
     return any(ctypes.windll.user32.GetAsyncKeyState(t) & 0x8000 for t in (1, 2, 4))
 
 
 def _cursore() -> tuple[int, int]:
-    if mac.SU_MAC:  # sul Mac: Quartz (vedi app/mac.py)
+    if mac.altrove():  # sul Mac: Quartz (vedi app/mac.py)
         return mac.posizione()
     import ctypes
     from ctypes import wintypes
@@ -72,7 +85,7 @@ def _cursore() -> tuple[int, int]:
 
 
 def _sposta(x: int, y: int) -> None:
-    if mac.SU_MAC:
+    if mac.altrove():
         mac.sposta(x, y)
         return
     import ctypes
@@ -81,6 +94,9 @@ def _sposta(x: int, y: int) -> None:
 
 def _finestra() -> tuple:
     """La finestra in primo piano: quale, dov'e' e se e' ridotta a icona."""
+    if mac.altrove():
+        w = (mac.finestre() or [{}])[0]
+        return w.get("numero"), *(round(w.get(k) or 0) for k in "xywh"), False
     import ctypes
     from ctypes import wintypes
     u = ctypes.windll.user32
@@ -92,14 +108,10 @@ def _finestra() -> tuple:
 
 
 def _miniatura() -> bytes:
-    import mss
     from PIL import Image
 
-    from . import pc_schermo
-    x, y, w, h = pc_schermo._geometria()  # lo schermo dove c'e' la finestra davanti
-    with mss.mss() as sct:
-        grezzo = sct.grab({"left": x, "top": y, "width": w, "height": h})
-    im = Image.frombytes("RGB", grezzo.size, grezzo.bgra, "raw", "BGRX")
+    from . import foto, pc_schermo
+    im = foto.prendi(*pc_schermo._geometria())  # lo schermo dove c'e' la finestra davanti
     return im.convert("L").resize((192, 108), Image.BILINEAR).tobytes()
 
 
@@ -110,11 +122,14 @@ def _viene_dopo(a: int, b: int) -> bool:
     return 0 < ((a - b) & 0xFFFFFFFF) < 0x80000000
 
 
-def mio() -> None:
-    """Da chiamare subito dopo che Jack ha mosso il mouse, premuto tasti o portato davanti una finestra."""
+def mio(in_viaggio: bool = False) -> None:
+    """Da chiamare subito dopo che Jack ha mosso il mouse, premuto tasti o portato davanti una finestra. «in_viaggio»: il cursore sta ancora
+    andando, dove sia la finestra lo si guarda all'arrivo."""
     global _mio, _posto, _dove
-    if WINDOWS:
-        _mio, _posto, _dove = _adesso(), _cursore(), _finestra()
+    if _sente():
+        _mio, _posto = _adesso(), _cursore()
+        if not in_viaggio or not mac.altrove():
+            _dove = _finestra()
 
 
 def ultimo_tocco() -> tuple[int, tuple | None]:
@@ -125,7 +140,7 @@ def ultimo_tocco() -> tuple[int, tuple | None]:
 def riprendi(stato: dict) -> None:
     """Un altro Jack di questo PC ha mosso il mouse dopo di noi: quel tocco non e' dell'utente (vedi turno_schermo)."""
     global _mio, _posto, _dove
-    if not WINDOWS or not stato.get("mio"):
+    if not _sente() or not stato.get("mio"):
         return
     suo = int(stato["mio"])
     if _viene_dopo(suo, _adesso()):
@@ -135,15 +150,15 @@ def riprendi(stato: dict) -> None:
 
 
 def adesso() -> int | None:
-    """L'istante di adesso, sull'orologio di mouse e tastiera (None: non siamo su Windows)."""
-    return _adesso() if WINDOWS else None
+    """L'istante di adesso, sull'orologio di mouse e tastiera (None: qui non si sa)."""
+    return _adesso() if _sente() else None
 
 
 def visto(tick: int | None = None) -> None:
     """La chat di adesso ha appena guardato (o ha cominciato a farlo in «tick»): quello che l'utente ha fatto prima non
     conta piu', per lei."""
     chat = insieme.chat_adesso()
-    if WINDOWS and chat:
+    if chat and _sente():
         if len(_visto) > 200:
             _visto.clear()
         _visto[chat] = _adesso() if tick is None else tick
@@ -152,7 +167,7 @@ def visto(tick: int | None = None) -> None:
 def guardato() -> None:
     """Jack ha appena visto lo schermo: e' questo che si aspetta di ritrovare."""
     global _foto
-    if not WINDOWS:
+    if not _sente():
         return
     try:
         _foto = (_miniatura(), _finestra())
@@ -175,12 +190,12 @@ def nuova_richiesta() -> None:
 def toccato() -> bool:
     """L'utente ha usato mouse o tastiera dopo l'ultima cosa fatta da Jack (o dopo l'ultima volta che questa chat ha
     guardato)?"""
-    if not WINDOWS:
+    if not _sente():
         return False
     prima = _visto.get(insieme.chat_adesso())
     if prima is None or _viene_dopo(_mio, prima):
         prima = _mio
-    return MARGINE < ((_ultimo_input() - prima) & 0xFFFFFFFF) < 0x80000000
+    return (MARGINE_ALTROVE if mac.altrove() else MARGINE) < ((_ultimo_input() - prima) & 0xFFFFFFFF) < 0x80000000
 
 
 def _fermo_da() -> float:
@@ -207,7 +222,7 @@ def _finche_non_lascia(riposo: float, ancora) -> None:
 def aspetta(preso: bool = False, riposo: float = 0.0) -> None:
     """Se l'utente sta usando il PC, resta in pausa finche' non lo lascia per «riposo» secondi (senza: RIPOSO).
     preso=True quando lo si e' gia' visto afferrare il cursore."""
-    if WINDOWS and (preso or toccato()):
+    if _sente() and (preso or toccato()):
         _finche_non_lascia(riposo or RIPOSO, lambda: True)
 
 
@@ -223,11 +238,14 @@ def _utente_al_lavoro() -> bool:
     return toccato()
 
 
-def aspetta_squadra() -> None:
-    """Le mani del browser di Jack (pc_browser) non toccano mouse e tastiera veri: si fermano mentre l'utente li sta usando
-    e ripartono quando li lascia. Prima si fermavano anche quando a muoverli era Jack, per un'altra chat (22/12/2026)."""
-    if WINDOWS and _utente_al_lavoro():
-        _finche_non_lascia(RIPOSO, _utente_al_lavoro)
+def aspetta_squadra(davanti=lambda: True) -> None:
+    """Le mani del browser di Jack (pc_browser) non toccano mouse e tastiera veri: si fermano solo mentre l'utente sta usando proprio
+    la loro finestra («davanti» lo dice), e ripartono quando la lascia. Prima bastava che l'utente muovesse il mouse da un'altra
+    parte, o che a muoverlo fosse Jack per un'altra chat: «intanto puoi continuare a lavorare» non era vero (22 e 23/12/2026)."""
+    def disturba() -> bool:
+        return _utente_al_lavoro() and davanti()
+    if _sente() and disturba():
+        _finche_non_lascia(RIPOSO, disturba)
 
 
 def schermo_cambiato() -> bool:
@@ -249,7 +267,7 @@ def schermo_cambiato() -> bool:
 def prima_di_agire(tastiera: bool = False, preso: bool = False) -> None:
     """Prima di un clic o di scrivere: se l'utente e' intervenuto si aspetta, e se intanto e'
     cambiato qualcosa si torna a guardare invece di cliccare alla cieca."""
-    if not WINDOWS or not (preso or toccato()):
+    if not _sente() or not (preso or toccato()):
         return
     aspetta(preso=True)
     spostato = bool(_posto) and max(abs(a - b) for a, b in zip(_cursore(), _posto)) > 12
@@ -260,18 +278,20 @@ def prima_di_agire(tastiera: bool = False, preso: bool = False) -> None:
 
 
 def vai(x: int, y: int, durata: float) -> bool:
-    """Porta il cursore in (x, y) scorrendo. False = a meta' strada l'ha preso l'utente."""
+    """Porta il cursore in (x, y) scorrendo, in «durata» secondi al massimo: se e' vicino ci mette meno. False = a meta' strada l'ha
+    preso l'utente."""
     x0, y0 = _cursore()
-    passi = max(1, int(durata / 0.012))
-    for i in range(1, passi + 1):
-        q = i / passi
-        q = 2 * q * q if q < 0.5 else 1 - (-2 * q + 2) ** 2 / 2
-        punto = (round(x0 + (x - x0) * q), round(y0 + (y - y0) * q))
+    durata = min(max(durata, 0.001), 0.1 + ((x - x0) ** 2 + (y - y0) ** 2) ** 0.5 / 3500)
+    inizio, q = time.perf_counter(), 0.0
+    while q < 1:
+        q = min(1.0, (time.perf_counter() - inizio + 0.012) / durata)
+        dove = 2 * q * q if q < 0.5 else 1 - (-2 * q + 2) ** 2 / 2  # parte piano, corre, rallenta
+        punto = (round(x0 + (x - x0) * dove), round(y0 + (y - y0) * dove))
         _sposta(*punto)
-        mio()
+        mio(in_viaggio=q < 1)
         time.sleep(0.012)
         # l'ha preso l'utente (solo su Windows: sul Mac la posizione letta subito dopo puo' restare indietro)
-        if WINDOWS and max(abs(a - b) for a, b in zip(_cursore(), punto)) > 4:
+        if WINDOWS and not mac.altrove() and max(abs(a - b) for a, b in zip(_cursore(), punto)) > 4:
             return False
     return True
 

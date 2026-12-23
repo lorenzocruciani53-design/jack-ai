@@ -21,7 +21,8 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import cornice, elementi, mac, mano
+from . import cornice, elementi, mano
+from .strato import mac
 from . import pc_schermo as ps
 
 GIORNI_RICORDO = 7       # per una settimana non si riprova l'app che chiedeva l'accesso
@@ -108,7 +109,7 @@ def servizio(cosa: str) -> dict | None:
 def _titolo_del(s: dict, titolo: str) -> bool:
     """La scheda (o la finestra del browser) e' quella del servizio? «WhatsApp», «(3) WhatsApp», «Posta - Gmail»
     si'; «come usare whatsapp - Cerca con Google» no."""
-    t = re.sub(r"(?i)\s*[-–]\s*(google chrome|microsoft\s*edge)$", "", titolo.replace("​", "")).strip().lower()
+    t = re.sub(r"(?i)\s*[-–—]\s*(google chrome|chromium|microsoft\s*edge|(mozilla )?firefox|brave|opera|vivaldi)$", "", titolo.replace("​", "")).strip().lower()
     t = re.sub(r"^\(\d+\+?\)\s*", "", t)
     return any(re.search(rf"(^|[-–|/•:]\s*){re.escape(k)}(\s*[-–|/•:]|$)", t) for k in s["titolo"])
 
@@ -117,6 +118,10 @@ def _titolo_del(s: dict, titolo: str) -> bool:
 
 def _exe(hwnd: int) -> str:
     """Il programma di una finestra (es. chrome.exe): il titolo da solo puo' ingannare."""
+    return os.path.basename(_percorso(hwnd)).lower()
+
+
+def _percorso(hwnd: int) -> str:
     if os.name != "nt":
         return ""
     import ctypes
@@ -129,7 +134,7 @@ def _exe(hwnd: int) -> str:
         return ""
     try:
         buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
-        return os.path.basename(buf.value).lower() if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else ""
+        return buf.value if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else ""
     finally:
         k.CloseHandle(h)
 
@@ -186,7 +191,7 @@ def da_amministratore(hwnd: int) -> bool:
 
 def finestre() -> list[dict]:
     """Le finestre aperte: maniglia, titolo e programma (sul Mac: numero, titolo o app, nome dell'app)."""
-    if mac.SU_MAC:
+    if mac.altrove():
         try:
             return [{"hwnd": w["numero"], "titolo": w["titolo"] or w["app"], "exe": w["app"].lower()}
                     for w in mac.finestre()]
@@ -225,7 +230,7 @@ def clicca(x: int, y: int) -> None:
 def avvia(cosa: str, argomenti: list[str] | None = None) -> None:
     """Apre un programma: con «argomenti» = quell'eseguibile con quegli argomenti; se no come da Start."""
     mano.mio()
-    if mac.SU_MAC:  # sul Mac: open (con gli argomenti: open -na App --args ...)
+    if mac.altrove():  # sul Mac: open (con gli argomenti: open -na App --args ...)
         if argomenti is not None:
             mac.lancia(cosa, argomenti)
         else:
@@ -244,7 +249,7 @@ def app_installate(forza: bool = False) -> list[dict]:
     """Le app del menu Start (anche quelle dello Store): nome e AppID per aprirle. Si ricordano 10 minuti."""
     if not forza and _APPS["v"] and time.time() - _APPS["t"] < 600:
         return _APPS["v"]
-    if mac.SU_MAC:  # le .app delle cartelle Applicazioni (id = il percorso)
+    if mac.altrove():  # le .app delle cartelle Applicazioni (id = il percorso)
         _APPS.update(t=time.time(), v=mac.app_installate())
         return _APPS["v"]
     if os.name != "nt":
@@ -272,6 +277,8 @@ def prepara() -> None:
 
 
 def browser_predefinito() -> str:
+    if mac.altrove():
+        return mac.browser_predefinito()
     if os.name != "nt":
         return ""
     try:
@@ -281,7 +288,7 @@ def browser_predefinito() -> str:
             progid = str(winreg.QueryValueEx(k, "ProgId")[0]).lower()
     except OSError:
         return ""
-    return "chrome" if progid.startswith("chromehtml") else "edge" if progid.startswith("msedgehtm") else "altro"
+    return "chrome" if progid.startswith("chromehtml") else "edge" if progid.startswith("msedgehtm") else ps.quale_browser(progid) or "altro"
 
 
 # ------------------------------------------------------------------ app installate
@@ -309,7 +316,7 @@ def trova_app(cercato, esatta: bool = False):
 
 
 def apri_app(app: dict) -> None:
-    avvia(app["id"] if mac.SU_MAC else "shell:AppsFolder\\" + app["id"])
+    avvia(app["id"] if mac.altrove() else "shell:AppsFolder\\" + app["id"])
 
 
 # ------------------------------------------------------------------ profili del browser
@@ -403,17 +410,51 @@ def _aspetta(prova, secondi: float):
         time.sleep(0.3)
 
 
+# Il programma di una finestra (su Windows il suo .exe, sul Mac e su Linux il nome dell'app) -> che browser e'.
+_PROGRAMMA_BROWSER = {"chrome.exe": "chrome", "msedge.exe": "edge", "google chrome": "chrome", "chromium": "chrome", "microsoft edge": "edge",
+                      **{x + coda: x for x in ("firefox", "brave", "opera", "vivaldi", "safari") for coda in ("", ".exe")}, "brave browser": "brave"}
+
+
 def _browser_di(f: dict) -> str:
-    b = {"chrome.exe": "chrome", "msedge.exe": "edge", "google chrome": "chrome", "microsoft edge": "edge"}.get(f["exe"])
+    b = _PROGRAMMA_BROWSER.get(f["exe"])
     if b:
         return b
     t = f["titolo"].replace("​", "").lower()
-    return "chrome" if t.endswith("google chrome") else "edge" if re.search(r"microsoft\s*edge$", t) else ""
+    return "chrome" if t.endswith("google chrome") else "edge" if re.search(r"microsoft\s*edge$", t) else "firefox" if t.endswith("mozilla firefox") else ""
 
 
 def _e_app(f: dict, s: dict) -> bool:
     return not _browser_di(f) and (f["exe"] in s["exe"] or f["titolo"].lower() == s["nome"].lower()
-                                   or (mac.SU_MAC and f["exe"] in {a.lower() for a in s["app"]}))  # sul Mac: l'app
+                                   or (mac.altrove() and f["exe"] in {a.lower() for a in s["app"]}))  # sul Mac: l'app
+
+
+def quella_davanti() -> dict | None:
+    """La finestra davanti adesso, come la danno finestre()."""
+    from . import posto
+    tutte = finestre()
+    if mac.altrove():
+        return tutte[0] if tutte else None
+    sua = posto._davanti()
+    return next((f for f in tutte if f["hwnd"] == sua), None)
+
+
+def aspetta_browser(quale: str, prima: str, secondi: float = 12.0) -> bool:
+    """Un sito appena aperto: aspetta che davanti ci sia quel browser, con una pagina nuova. Se si e' aperto dietro lo porta davanti.
+    False = la sua finestra non c'e'."""
+    inizio, portata = time.time(), False
+    while True:
+        f, passati = quella_davanti(), time.time() - inizio
+        if f and _browser_di(f) == quale:
+            if passati > 3 or f["titolo"] != prima and not prima.startswith(f["titolo"] + " — "):
+                return True
+        elif passati > 2.5 and not portata:
+            dietro = next((x for x in finestre() if _browser_di(x) == quale), None)
+            if dietro:
+                portata = True
+                davanti(dietro["hwnd"])
+        if passati > secondi or cornice.fermato():
+            return bool(f and _browser_di(f) == quale)
+        time.sleep(0.2)
 
 
 def cerca_aperto(s: dict, browser: str = "", solo_sito: bool = False) -> list[dict]:
@@ -525,8 +566,11 @@ def _profilo_per(browser: str, s: dict, voluto: str, ricordato: dict) -> tuple[s
 
 
 def _apri_sito(s: dict, browser: str, cartella_profilo: str) -> None:
-    exe = ps._eseguibile_browser(browser) if browser in ps._BROWSER else ""
-    if exe:
+    exe = ps._eseguibile_browser(browser) if browser and browser != "altro" else ""
+    if exe and mac.altrove() and not cartella_profilo:  # Safari e Firefox gia' aperti prendono l'indirizzo solo cosi'
+        mano.mio()
+        mac.apri(s["url"], exe)
+    elif exe:
         avvia(exe, ([f"--profile-directory={cartella_profilo}"] if cartella_profilo else []) + [s["url"]])
     else:
         avvia(s["url"])
@@ -534,7 +578,7 @@ def _apri_sito(s: dict, browser: str, cartella_profilo: str) -> None:
 
 def _finestra_del_sito(s: dict, browser: str) -> dict | None:
     for f in finestre():
-        if _browser_di(f) and (not browser or browser not in ps._BROWSER or _browser_di(f) == browser) \
+        if _browser_di(f) and (not browser or _browser_di(f) == browser) \
                 and _titolo_del(s, f["titolo"]):
             return f
     return None
@@ -565,8 +609,7 @@ def vai(cosa: str, browser: str = "", profilo: str = "") -> str | None:
     if not s:
         return None
     nome, chiave = s["nome"], s["chiave"]
-    browser = {"google chrome": "chrome", "microsoft edge": "edge", "msedge": "edge"}.get(
-        _piatto(browser), _piatto(browser))
+    browser = ps.quale_browser(browser)
     ricordato = ricordo(chiave)
     racconto: list[str] = []
     provata_app = False
@@ -607,7 +650,7 @@ def vai(cosa: str, browser: str = "", profilo: str = "") -> str | None:
 
     # 3. Il sito, nel browser e nel profilo dove l'utente lo usa davvero
     b = browser or ricordato.get("browser") or browser_predefinito()
-    if b not in ps._BROWSER:
+    if b not in ps._BROWSER and not (b and b != "altro" and ps._eseguibile_browser(b)):  # Firefox, Brave...: se c'e' si usa quello
         b = next((x for x in ("chrome", "edge") if ps._eseguibile_browser(x)), "") if b != "altro" else ""
     cartella_profilo, perche, altri_profili = _profilo_per(b, s, profilo, ricordato)
 
