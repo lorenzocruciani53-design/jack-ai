@@ -77,9 +77,13 @@ jobs:
 
       # Quartz (mouse, tastiera, finestre) e ApplicationServices (pulsanti veri delle finestre) per app/mac.py
       # Versioni fissate dove si puo' (le stesse di Jack.exe): una libreria che cambia da sola non entra in Jack.app
-      # senza che nessuno l'abbia guardata. Restano «l'ultima» quelle che dipendono dal Mac (pyobjc, cryptography) e PyInstaller.
+      # senza che nessuno l'abbia guardata. Restano «l'ultima» quelle che dipendono dal Mac (pyobjc) e PyInstaller.
+      # cryptography (qui riconosce solo la firma degli aggiornamenti): dalla 49 non c'e' piu' pronta per i Mac con Intel. Costruita al momento
+      # andrebbe solo dal macOS di questa macchina in su, e i Mac Intel di qualche anno fa resterebbero senza aggiornamenti.
       - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui, Quartz, ApplicationServices, Vision) e PyInstaller
-        run: python -m pip install --quiet pywebview==6.2.1 websockets==15.0.1 mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Vision pyinstaller cryptography
+        run: >
+          python -m pip install --quiet --only-binary cryptography,pillow pywebview==6.2.1 websockets==15.0.1 mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 pyobjc-framework-Quartz
+          pyobjc-framework-ApplicationServices pyobjc-framework-Vision pyinstaller cryptography==${{ matrix.nome == 'Intel' && '48.0.1' || '51.0.1' }}
 
       - name: Versione (il commit) per l'aggiornamento da solo
         run: printf '%s' "${{ github.sha }}" > desktop/versione.txt
@@ -125,11 +129,13 @@ jobs:
       # Costruito su un Mac nuovo potrebbe chiedere un macOS nuovo: chi ne ha uno di qualche anno fa, aggiornandosi, si troverebbe un Jack che non si apre.
       - name: Gira anche sui Mac di qualche anno fa
         run: |
-          serve=$(find dist/Jack.app -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) -exec vtool -show-build {} \; 2>/dev/null |
-            awk '$1 == "cmd" {c = $2} $1 == "minos" || ($1 == "version" && c == "LC_VERSION_MIN_MACOSX") {print $2}' | sort -V | tail -1)
+          find dist/Jack.app -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) | while read -r f; do
+            vtool -show-build "$f" 2>/dev/null | awk -v f="$(basename "$f")" '$1 == "cmd" {c = $2} $1 == "minos" || ($1 == "version" && c == "LC_VERSION_MIN_MACOSX") {print $2, f}'
+          done | sort -V > minimi.txt
+          serve=$(tail -1 minimi.txt | cut -d" " -f1)
           echo "Serve macOS ${serve:-?}"
           if [ -z "$serve" ] || [ "${serve%%.*}" -gt 12 ]; then
-            echo "::error::Questo Jack.app si apre solo da macOS ${serve:-?} in su: non si pubblica."
+            echo "::error::Questo Jack.app si apre solo da macOS ${serve:-?} in su, per $(tail -5 minimi.txt | cut -d" " -f2 | tr '\n' ' '): non si pubblica."
             exit 1
           fi
 

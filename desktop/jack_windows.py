@@ -1320,9 +1320,12 @@ def prova() -> int:
     if os.name == "nt":  # l'icona vicino all'orologio, lo schermo, la firma degli aggiornamenti, l'accesso da lontano
         moduli += ["pystray", "PIL.Image", "mss", "pyautogui", "cryptography.hazmat.primitives.asymmetric.ed25519",
                    "app.pc_accesso"]
+    if MAC:  # lo schermo, il mouse, i pulsanti, le scritte e la firma degli aggiornamenti
+        moduli += ["PIL.Image", "mss", "Quartz", "ApplicationServices", "Vision", "app.mac", "app.pc_schermo", "app.pc_browser",
+                   "cryptography.hazmat.primitives.asymmetric.ed25519"]
     if LINUX:  # la finestra, lo schermo, il mouse, i pulsanti e la firma degli aggiornamenti
         moduli += ["PyQt6.QtWebEngineWidgets", "webview.platforms.qt", "PIL.Image", "mss", "Xlib.display", "Xlib.ext.xtest", "Xlib.ext.randr", "jeepney.io.blocking",
-                   "app.linux", "app.pc_schermo", "app.pc_browser", "cryptography.hazmat.primitives.asymmetric.ed25519"]
+                   "app.linux", "app.linux_gnome", "app.pc_schermo", "app.pc_browser", "cryptography.hazmat.primitives.asymmetric.ed25519"]
     for modulo in moduli:
         try:
             importlib.import_module(modulo)
