@@ -17,6 +17,10 @@ Nel database, accanto al lavoro, restano il piano e le parti gia' finite: chi ri
 ripartiva da zero a ogni riavvio, senza limite). Un lavoro riparte al massimo MAX_RIPRESE volte: poi in chat
 arriva quello che era pronto. Lo stesso quando supera il tempo massimo: le parti pronte non si buttano.
 Finche' c'e' un lavoro in corso il server si tiene sveglio da se' (vedi main.py, _ciclo_resta_acceso).
+
+Se a meta' lavoro finisce il limite del piano (crediti.py) il lavoro va IN PAUSA: non lo finiscono i modelli gratuiti. Le parti pronte
+restano salvate, in chat c'e' scritto quando riprende, e al momento giusto riparte da solo da dove era, con lo stesso promemoria dei
+riavvii («|pausa]» in fondo). Su Gratis un lavoro costa 5 crediti: se oggi non bastano, parte da solo quando il limite riparte (piu_tardi).
 """
 from __future__ import annotations
 
@@ -24,12 +28,12 @@ import asyncio
 import contextlib
 import json
 import re
+import random
 import sys
 import time
 import uuid
-from datetime import datetime, timedelta
 
-from . import crediti, preferenze, promemoria, push, storage
+from . import crediti, diretta, preferenze, promemoria, push, storage
 
 MAX_PARTI = 4                # aiutanti in parallelo per un lavoro
 MAX_ATTIVI_PER_UTENTE = 3    # lavori contemporanei per persona (le quote gratuite sono poche)
@@ -55,6 +59,22 @@ _LAVORI: dict[str, dict] = {}
 _TASK: dict[str, asyncio.Task] = {}
 _RIPRESI: set[tuple[str, str]] = set()   # (utente, lavoro interrotto) gia' ripartiti da quando il server e' acceso
 _CONSEGNE: set[asyncio.Task] = set()     # consegne di lavori che non ripartono piu': restano vive fino alla fine
+
+
+class _Pausa(Exception):
+    """A meta' lavoro e' finito il limite: ci si ferma qui, e si riprende quando riparte (riparte: il momento)."""
+
+    def __init__(self, riparte: float):
+        super().__init__("limite finito")
+        self.riparte = riparte
+
+
+def _fermo() -> float:
+    """Il momento in cui riparte il limite, se e' finito e la risposta di adesso ne ha gia' preso oltre il dovuto (crediti.MARGINE);
+    0 se si va avanti. Solo per chi ha un piano: su Gratis un lavoro si paga tutto all'inizio."""
+    chi = crediti.chi_scrive() or {}
+    finito = chi.get("fermo")
+    return float(finito[1]) if finito and chi.get("piano") != "gratis" and not chi.get("claude") else 0.0
 
 
 def _adesso() -> float:
@@ -101,7 +121,7 @@ def descrivi_per_jack(username: str) -> str:
 
 
 _STATI = {"in_corso": "in corso", "fatto": "finito", "fallito": "non riuscito", "fermato": "fermato",
-          "attesa": "in attesa", "interrotto": "interrotto"}
+          "attesa": "in attesa", "interrotto": "interrotto", "pausa": "in pausa finché il limite riparte"}
 
 
 def _segna(lav: dict, testo: str) -> None:
@@ -137,6 +157,8 @@ class _Ripresa(str):
     legge avvia: chi sta in mezzo (main.py) la deve passare cosi' com'e'."""
     lid = ""    # il lavoro interrotto ("" nei promemoria di prima del 20/12/2026, che non lo dicevano)
     volta = 1   # 1 = e' la prima volta che riparte
+    pausa = False   # non un riavvio: aspettava che ripartisse il limite
+    da_pagare = False   # Gratis, mai cominciato: i suoi crediti si tolgono quando parte
 
 
 def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis: bool = False) -> dict:
@@ -176,6 +198,8 @@ def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis:
     }
     if interrotto:
         _RIPRESI.add(interrotto)
+        if ripresa.pausa:
+            _LAVORI.pop(ripresa.lid, None)  # nell'elenco non resta anche quello in pausa
     _LAVORI[lav["id"]] = lav
     task = asyncio.get_running_loop().create_task(_esegui(lav))
     _TASK[lav["id"]] = task
@@ -185,8 +209,14 @@ def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis:
 
 def ferma(username: str, lid: str) -> bool:
     lav = _LAVORI.get((lid or "").strip())
-    if not lav or lav["username"] != username or lav["stato"] != "in_corso":
+    if not lav or lav["username"] != username or lav["stato"] not in ("in_corso", "pausa"):
         return False
+    if lav["stato"] == "pausa":  # dal database e dai promemoria: se no riparte lo stesso
+        for p in promemoria.elenca(username, anche_di_jack=True):
+            ripresa = da_riprendere(promemoria.da_eseguire(p))
+            if ripresa and ripresa[1].lid == lav["id"]:
+                promemoria.elimina(username, p["id"])
+        _togli_aperti([lav["id"]])
     lav["stato"] = "fermato"
     lav["finito"] = _adesso()
     try:  # chiamata dallo strumento di Jack (nel ciclo) o da una rotta normale (in un thread, senza ciclo)
@@ -214,14 +244,14 @@ def ferma(username: str, lid: str) -> bool:
     return True
 
 
-def _tra_poco() -> str:
-    return (datetime.now(promemoria.FUSO) + timedelta(minutes=1)).replace(tzinfo=None).isoformat(timespec="seconds")
+def _tra_poco() -> float:
+    return time.time() + 60
 
 
 def _troppo_vecchio(voce: dict, adesso: float) -> bool:
     """Segnato in corso da piu' del tempo massimo di un lavoro (piu' un'ora): non sta girando e chi l'aveva chiesto
-    non se lo aspetta piu'. Non resta nel database con dentro i suoi risultati."""
-    return not isinstance(voce, dict) or adesso - float(voce.get("inizio") or 0) > DURATA_MASSIMA + 3600
+    non se lo aspetta piu'. Non resta nel database con dentro i suoi risultati. Quelli in pausa si contano da quando riprendono."""
+    return not isinstance(voce, dict) or adesso - max(float(voce.get("inizio") or 0), float(voce.get("pausa_fino") or 0)) > DURATA_MASSIMA + 3600
 
 
 def _voce(lav: dict) -> dict:
@@ -312,10 +342,16 @@ def _prendi_salvato(lid: str, username: str) -> dict | None:
     return preso[0] if preso else None
 
 
-def _testo_ripresa(conv_id: str, lid: str, volta: int, richiesta: str) -> str:
+def _testo_ripresa(conv_id: str, lid: str, volta: int, richiesta: str, perche: str = "") -> str:
     """Il promemoria «da fare» che fa ripartire un lavoro interrotto. Oltre alla chat dice quale lavoro era (per
-    ritrovare le parti gia' pronte) e quante volte e' gia' ripartito (per non ripartire all'infinito)."""
-    return f"{PREFISSO_RIPRESA}{conv_id}|{lid}|{volta}] {richiesta}"[:promemoria.MAX_TESTO]
+    ritrovare le parti gia' pronte) e quante volte e' gia' ripartito (per non ripartire all'infinito). perche: «pausa» o «nuovo»."""
+    testo = f"{PREFISSO_RIPRESA}{conv_id}|{lid}|{volta}{'|' + perche if perche else ''}] {richiesta}"
+    return testo[:6000 if perche == "nuovo" else promemoria.MAX_TESTO]  # mai cominciato: la richiesta c'e' solo qui
+
+
+def piu_tardi(username: str, richiesta: str, conv_id: str, riparte: float) -> None:
+    """Un lavoro del Gratis che oggi non ci sta piu': parte da solo, coi crediti di domani."""
+    promemoria.crea_di_jack(username, _testo_ripresa(conv_id, "", 0, richiesta, "nuovo"), max(riparte, time.time()) + random.uniform(5, 300))
 
 
 def riprendi_rimasti() -> int:
@@ -341,8 +377,8 @@ def riprendi_rimasti() -> int:
     quanti = 0
     for lid, v in da_fare:
         try:
-            promemoria.crea(v["username"], _testo_ripresa(v["conv_id"], lid, int(v.get("riprese") or 0) + 1, v["richiesta"]),
-                            _tra_poco(), esegui=True)
+            promemoria.crea_di_jack(v["username"], _testo_ripresa(v["conv_id"], lid, int(v.get("riprese") or 0) + 1, v["richiesta"]),
+                                    _tra_poco())
             quanti += 1
         except Exception as exc:  # noqa: BLE001
             print(f"[lavori] non riesco a riprendere un lavoro rimasto: {exc!r}", file=sys.stderr)
@@ -360,7 +396,7 @@ def riprogramma_in_corso() -> int:
             continue
         testo = _testo_ripresa(lav["conv_id"], lav["id"], int(lav.get("riprese") or 0) + 1, lav["richiesta"])
         try:
-            promemoria.crea(lav["username"], testo, tra_poco, esegui=True)
+            promemoria.crea_di_jack(lav["username"], testo, tra_poco)
             lav["stato"] = "interrotto"
             fatti.append(lav)
             quanti += 1
@@ -389,11 +425,31 @@ def da_riprendere(richiesta: str) -> tuple[str, str] | None:
     m = re.match(re.escape(PREFISSO_RIPRESA) + r"([^\]]+)\]\s*(.*)", richiesta or "", re.DOTALL)
     if not m:
         return None
-    conv_id, lid, volta = (m.group(1).split("|") + ["", ""])[:3]  # prima del 20/12/2026 c'era solo la chat
+    conv_id, lid, volta, perche = (m.group(1).split("|") + ["", "", ""])[:4]  # prima del 20/12/2026 c'era solo la chat
     testo = _Ripresa(m.group(2))
     testo.lid = lid if re.fullmatch(r"[0-9a-f]{8}", lid) else ""
-    testo.volta = max(1, int(volta)) if re.fullmatch(r"[0-9]{1,3}", volta) else 1
+    testo.volta = max(0 if perche else 1, int(volta)) if re.fullmatch(r"[0-9]{1,3}", volta) else 1
+    testo.pausa, testo.da_pagare = perche in ("pausa", "nuovo"), perche == "nuovo"
     return conv_id, testo
+
+
+async def riprendi(username: str, conv_id: str, richiesta: "_Ripresa") -> None:
+    """All'ora segnata: riparte un lavoro interrotto da un riavvio, o rimasto in pausa finche' il limite ripartiva."""
+    gratis = await asyncio.to_thread(e_gratis, username)
+    if not await asyncio.to_thread(storage.ottieni_conversazione, username, conv_id):
+        if richiesta.pausa:
+            return  # ha cancellato la chat: non lo vuole piu'
+        conv_id = (await asyncio.to_thread(storage.crea_conversazione, username, None))["id"]
+    if richiesta.da_pagare and gratis:
+        try:
+            await asyncio.to_thread(crediti.prenota_messaggio, username, "lavoro", COSTO_GRATIS)
+        except crediti.Esauriti as exc:  # li ha gia' usati: domani
+            await asyncio.to_thread(piu_tardi, username, str(richiesta), conv_id, exc.riparte)
+            return
+    avvia(username, richiesta, conv_id, gratis=gratis)
+    if not richiesta.pausa:
+        await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant",
+                                "🔄 Jack si era riavviato a metà lavoro: lo riprendo da dove ero rimasto, ti avviso quando ho finito.")
 
 
 # ---------------------------------------------------------------- esecuzione
@@ -487,10 +543,14 @@ async def _esegui_parte(lav: dict, parte: dict, sola: bool) -> str:
         return parte["risultato"]
     parte["stato"] = "in_corso"
     etichetta = "" if sola else f"{parte['titolo']}: "
+    compito = asyncio.current_task()
 
     def evento(tipo: str, dato: str = "") -> None:
         if tipo == "stato" and dato:
             _segna(lav, etichetta + str(dato).rstrip("…."))
+        if not parte.get("pausa") and (fino := _fermo()):  # limite finito a meta' di questa parte: si ferma, e si rifa' dopo
+            parte["pausa"] = fino
+            compito.cancel()
 
     ai_router._EVENTI.set(evento)  # vale solo dentro questo task
     ai_router._IN_LAVORO.set(True)
@@ -510,8 +570,13 @@ async def _esegui_parte(lav: dict, parte: dict, sola: bool) -> str:
         parte["azioni"] = [a for a in esito.get("azioni") or [] if isinstance(a, str)][:40]
         parte["ricevute"] = list(esito.get("ricevute") or [])[:8]
         parte["stato"] = "fatto"
+        parte.pop("pausa", None)
     except asyncio.CancelledError:
-        raise
+        if not parte.get("pausa"):
+            raise
+        compito.uncancel()
+        parte["stato"] = "attesa"
+        raise _Pausa(parte.pop("pausa")) from None
     except Exception as exc:  # noqa: BLE001 - una parte andata male non ferma le altre
         parte["stato"] = "fallito"
         if isinstance(exc, asyncio.TimeoutError) and time.monotonic() - partenza >= DURATA_PARTE - 1:
@@ -598,6 +663,15 @@ async def _esegui(lav: dict) -> None:
         if lav["stato"] == "in_corso":  # spegnimento del server, non uno «Ferma»
             lav["stato"] = "interrotto"
         raise
+    except _Pausa as pausa:
+        try:
+            await _metti_in_pausa(lav, pausa.riparte)
+            lav["stato"] = "pausa"
+            return
+        except Exception as exc:  # noqa: BLE001 - il database non risponde: non si puo' promettere che riprende
+            lav["stato"] = "fallito"
+            titolo_push = f"Non sono riuscito a finire: {lav['titolo']}"
+            print(f"[lavori] {lav['id']} non messo in pausa: {exc!r}", file=sys.stderr)
     except Exception as exc:  # noqa: BLE001
         lav["stato"] = "fallito"
         extra = None
@@ -621,13 +695,32 @@ async def _esegui(lav: dict) -> None:
     finally:
         lav.setdefault("finito", _adesso())
         print(f"[lavori] {lav['id']} {lav['stato']} in {int(time.monotonic() - inizio)}s", file=sys.stderr)
-        if lav["stato"] != "interrotto":  # finito, fallito o fermato: non va ripreso
+        if lav["stato"] not in ("interrotto", "pausa"):  # finito, fallito o fermato: non va ripreso
             for parte in lav["parti"]:
                 parte.pop("risultato", None)  # gia' in chat (o buttato con «Ferma»): in memoria non serve piu'
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(_togli_aperti, [lav["id"]])
     with contextlib.suppress(Exception):
         await asyncio.to_thread(push.manda, lav["username"], "Jack", titolo_push[:120], "/chat")
+
+
+async def _metti_in_pausa(lav: dict, riparte: float) -> None:
+    """Le parti pronte restano nel database, e un promemoria lo fa ripartire quando riparte il limite. La pausa non e' un riavvio: non
+    conta tra le riprese (MAX_RIPRESE)."""
+    _segna(lav, f"In pausa: riprende da solo {crediti.quando(riparte)}")
+    await asyncio.to_thread(promemoria.crea_di_jack, lav["username"], _testo_ripresa(lav["conv_id"], lav["id"], int(lav.get("riprese") or 0),
+                                                                                    lav["richiesta"], "pausa"), riparte + random.uniform(5, 120))
+
+    def fai(d: dict) -> None:
+        voci = dict(d.get("_voci") or {})
+        voci[lav["id"]] = {**_voce(lav), "in_attesa": True, "pausa_fino": riparte}
+        d["_voci"] = voci
+    with contextlib.suppress(Exception):  # se non si salva, riprende dalla richiesta invece che dalle parti pronte
+        await asyncio.to_thread(preferenze.aggiorna_interni, APERTI, fai)
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(storage.salva_messaggio, lav["conv_id"], "assistant",
+                                f"⏸ **Lavoro in pausa: {lav['titolo']}**\n\nHai raggiunto il limite del piano: riprendo da solo {crediti.quando(riparte)}, da dove sono arrivato.")
+        diretta.cambiata(lav["username"], lav["conv_id"])
 
 
 async def _lavora(lav: dict) -> None:
@@ -644,7 +737,14 @@ async def _lavora(lav: dict) -> None:
         if len(parti) > 1:
             _segna(lav, f"Divido il lavoro in {len(parti)} parti e le faccio insieme")
     sola = len(parti) == 1
-    risultati = await asyncio.gather(*(_esegui_parte(lav, p, sola) for p in parti))
+    if fino := _fermo():
+        raise _Pausa(fino)
+    risultati = await asyncio.gather(*(_esegui_parte(lav, p, sola) for p in parti), return_exceptions=True)
+    for andata in risultati:
+        if isinstance(andata, BaseException) and not isinstance(andata, _Pausa):
+            raise andata
+    if pause := [a.riparte for a in risultati if isinstance(a, _Pausa)]:
+        raise _Pausa(max(pause))
     if not any(r.strip() for r in risultati):
         if any(p.get("scaduta") for p in parti):
             # Non «i servizi AI potrebbero essere occupati»: hanno lavorato, ma il tempo non e' bastato.

@@ -1,7 +1,7 @@
 """Vocali e dettatura (22/12). Il vocale: si tiene premuto il microfono (o «Registra un vocale» nel menu +), lasciando
 parte come audio allegato «Vocale 7s.weba»; a sinistra si annulla, in su si blocca; troppo corto non parte. Il server
-manda la trascrizione alla pagina (evento «trascrizione»: il tasto sotto il vocale). La dettatura: bip e «Ti ascolto…»
-solo quando il microfono registra davvero, «Scrivo…» e il bip di fine appena il microfono si chiude, il segnaposto
+manda la trascrizione alla pagina (evento «trascrizione»: il tasto sotto il vocale). La dettatura: bip e «Ti ascolto»
+solo quando il microfono registra davvero, «Scrivo» e il bip di fine appena il microfono si chiude, il segnaposto
 nella lingua di Jack, il Filo al posto delle 120 barre, una pausa di 2,5 s invece di 4. A voce la chat sotto non scorre
 e «jack-risposta» parte una volta sola, appena arriva la fine.
 
@@ -105,7 +105,8 @@ STILE = (RADICE / "static" / "stile-chat.css").read_text(encoding="utf-8")
 chk("dettatura: il Filo al posto delle 120 barre (B9)", "JackAscolto.onde(120)" not in INVIO and "JackAscolto.onde()" in INVIO)
 chk("dettatura: il segnaposto lo scrive la pagina tradotto, non il CSS (B22)",
     'content: "Ti ascolto' not in STILE and "content: attr(data-vuoto)" in STILE and "traduciFrase(segnaposto)" in INVIO)
-chk("dettatura: i tre segnaposti", all(f'"{f}"' in INVIO for f in ("Un istante…", "Ti ascolto…", "Scrivo…")))
+chk("dettatura: i segnaposti senza puntini, e niente finche' il microfono si prepara",
+    all(s in INVIO for s in ('statoDettatura("prepara", "")', 'statoDettatura("ascolto", "Ti ascolto")', 'statoDettatura("trascrive", "Scrivo")')))
 chk("le vecchie barre non hanno piu' regole", ".onde i" not in STILE)
 chk("vocale: senza i due punti nel nome (Windows non li accetta)", re.search(r"const nome = `Vocale \$\{[^`]*\}\.\$\{est\}`", INVIO) and '":"' not in INVIO.split("function finisciVocale", 1)[1].split("function mandaVocale", 1)[0])
 chk("su iPhone il tocco lungo sul microfono non apre il menu del sistema", "-webkit-touch-callout: none" in STILE)
@@ -217,7 +218,7 @@ SCENARI = r'''
     M.suoni.length = 0;
     inputEl.value = "";
     const traduci = window.traduciTesto;
-    window.traduciTesto = (f) => "<" + f + ">";
+    window.traduciTesto = (f) => f && "<" + f + ">";
     btnMic.focus();
     btnMic.click();
     window.traduciTesto = traduci;
@@ -227,15 +228,15 @@ SCENARI = r'''
     ver(document.activeElement === document.querySelector(".dettatura-ok"), "dettatura: col fuoco sul microfono, il fuoco passa a ✓ (dettatura-e11)", document.activeElement?.className);
     ver(!document.querySelector(".dettatura-testo").hasAttribute("aria-live") && annuncio?.getAttribute("role") === "status" && annuncio.textContent === "",
       "dettatura: il lettore di schermo non ripete ogni parola provvisoria (dettatura-e11)");
-    ver(barra().dataset.stato === "prepara" && vuoto() === "<Un istante…>" && M.suoni.length === 0,
-      "dettatura: «Un istante…» tradotto e nessun bip finche' il microfono non registra (B1, B22)", `${barra().dataset.stato} ${vuoto()} ${M.suoni}`);
+    ver(barra().dataset.stato === "prepara" && vuoto() === "" && M.suoni.length === 0,
+      "dettatura: niente scritte e nessun bip finche' il microfono non registra (B1, B22)", `${barra().dataset.stato} ${vuoto()} ${M.suoni}`);
     ver(r.o.silenzio === 2500, "dettatura: si ferma dopo 2,5 s di silenzio, non 4", r.o.silenzio);
     r.o.pronto();
-    ver(barra().dataset.stato === "ascolto" && vuoto() === "Ti ascolto…" && M.suoni.join() === "inizio", "dettatura: microfono pronto: bip e «Ti ascolto…»", `${barra().dataset.stato} ${vuoto()} ${M.suoni}`);
-    ver(annuncio.textContent === "Ti ascolto…", "dettatura: e il lettore di schermo lo dice", annuncio.textContent);
+    ver(barra().dataset.stato === "ascolto" && vuoto() === "Ti ascolto" && M.suoni.join() === "inizio", "dettatura: microfono pronto: bip e «Ti ascolto»", `${barra().dataset.stato} ${vuoto()} ${M.suoni}`);
+    ver(annuncio.textContent === "Ti ascolto", "dettatura: e il lettore di schermo lo dice", annuncio.textContent);
     r.o.parole("ciao");
     r.o.chiuso();
-    ver(barra().dataset.stato === "trascrive" && vuoto() === "Scrivo…" && M.suoni.join() === "inizio,fine", "dettatura: microfono chiuso: subito il bip di fine e «Scrivo…»", `${barra().dataset.stato} ${vuoto()} ${M.suoni}`);
+    ver(barra().dataset.stato === "trascrive" && vuoto() === "Scrivo" && M.suoni.join() === "inizio,fine", "dettatura: microfono chiuso: subito il bip di fine e «Scrivo»", `${barra().dataset.stato} ${vuoto()} ${M.suoni}`);
     r.o.fine("ciao Jack");
     ver(barra().hidden && inputEl.value === "ciao Jack" && M.suoni.join() === "inizio,fine" && !formEl.classList.contains("in-dettatura"),
       "dettatura: il testo nella casella, il bip di fine una volta sola", `${inputEl.value} ${M.suoni}`);

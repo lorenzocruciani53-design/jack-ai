@@ -194,26 +194,30 @@ body.pagina-accesso {
 .a-primario:active, .a-secondario:active { transform: scale(0.985); }
 .a-primario.in-corso, .a-secondario.in-corso { opacity: 0.6; cursor: progress; }
 
+/* Come gli avvisi dentro Jack (sistema.css): una scheda chiara col segno davanti. */
 .a-avviso {
-  margin: 0;
-  padding: 11px 14px;
-  border-radius: 12px;
-  font-size: 0.9em;
-  border: 1px solid var(--a-errore-bordo);
-  background: var(--a-errore-sfondo);
-  color: var(--a-errore-testo);
+  display: flex; align-items: center; gap: 12px; margin: 0; padding: 11px 15px 11px 12px;
+  border: 1px solid var(--a-campo-bordo); border-radius: 16px; background: var(--a-campo); color: var(--a-testo);
+  font-size: 0.92em; line-height: 1.4; text-align: start; text-wrap: pretty;
 }
-.a-avviso.ok { border-color: var(--a-ok-bordo); background: var(--a-ok-sfondo); color: var(--a-ok-testo); }
+.a-avviso::before {
+  content: "!"; flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--a-errore-sfondo); color: var(--a-errore-testo); font-weight: 700;
+}
+.a-avviso.ok::before { content: "✓"; background: var(--a-ok-sfondo); color: var(--a-ok-testo); }
 
 .a-nota { margin: 0; font-size: 0.84em; color: var(--a-muto); text-align: center; }
 .a-cambia { margin: 2px 0 0; text-align: center; font-size: 0.9em; color: var(--a-muto); }
 .a-cambia button { border: none; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--a-testo); cursor: pointer; }
 .a-scheda a, .a-cambia button:hover { color: var(--accento, #2563eb); }
 .a-scheda a.a-esterno.google { color: var(--a-testo); }
-.a-scheda a.a-esterno.apple { color: var(--a-primario-testo); }
+.a-scheda a.a-esterno.apple, .a-scheda a.a-primario { color: var(--a-primario-testo); }
 .a-scheda a { text-decoration: none; }
 .a-scheda a:hover { text-decoration: underline; }
-.a-scheda a.a-esterno:hover { text-decoration: none; }
+.a-scheda a:is(.a-esterno, .a-primario):hover { text-decoration: none; }
+/* Le pagine di passaggio (web_comune.pagina_piccola): il pulsante e' un link, e il codice da scrivere in Jack. */
+.a-scheda a.a-primario { display: grid; place-items: center; }
+.a-codice { text-align: center; font-size: 2.5em; line-height: 1.2; font-weight: 700; letter-spacing: 0.1em; font-variant-numeric: tabular-nums; }
 .a-link-centrato { text-align: center; font-size: 0.9em; }
 
 @media (max-width: 560px) {

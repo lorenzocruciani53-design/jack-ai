@@ -31,6 +31,20 @@ async function primaLaCache(request) {
   return risposta;
 }
 
+// Senza rete e senza una copia (la prima volta, o dopo «Esci»): lo dice una pagina di Jack, non quella del browser. Si riapre
+// da sola quando torna la rete. Le scritte sono nella lingua dell'app, se il dispositivo ne ha gia' il dizionario.
+const SENZA_RETE = `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Jack</title>
+<style>:root{color-scheme:light dark;--b:#fdfdfc;--c:#fff;--t:#1b1b1a;--m:#6b6b66;--r:#e5e4df}@media (prefers-color-scheme:dark){:root{--b:#1b1b1b;--c:#242424;--t:#ececec;--m:#a3a3a0;--r:#363636}}
+body{display:grid;place-items:center;min-height:100vh;min-height:100dvh;margin:0;padding:24px;box-sizing:border-box;background:var(--b);color:var(--t);font:16px/1.45 Inter,-apple-system,"Segoe UI",system-ui,sans-serif}
+main{display:grid;justify-items:center;gap:20px;max-width:300px;text-align:center;text-wrap:balance}
+svg{width:30px;height:30px;padding:17px;border-radius:50%;background:var(--c);border:1px solid var(--r);color:var(--m);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+p{margin:0}button{min-height:46px;padding:0 24px;border:0;border-radius:999px;background:var(--t);color:var(--b);font:inherit;font-weight:600;cursor:pointer}</style></head>
+<body><main><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9a14 14 0 0 1 4-2.6M9.8 5.3A14 14 0 0 1 21.5 9M5.8 12.6a9 9 0 0 1 3-1.8M14.4 10.6a9 9 0 0 1 3.8 2M9 16.1a4.4 4.4 0 0 1 6 0M12 19.5h.01M4 3l16 18"/></svg><p dir="auto"></p><button type="button"></button></main>
+<script>const p=document.querySelector("p"),b=document.querySelector("button"),scrivi=(d)=>{const f=navigator.onLine?"Connessione assente: riprova tra poco.":"Sei senza rete: Jack risponde quando torna.";p.textContent=d[f]||f;b.textContent=d.Riprova||"Riprova"};
+scrivi({});b.onclick=()=>location.reload();addEventListener("online",()=>location.reload());
+let l;try{l=localStorage.getItem("jack-lingua-app")}catch{}l=l||navigator.language.split("-")[0];
+caches.open("${CACHE}").then((c)=>c.keys()).then((k)=>{const f=k.find((r)=>new URL(r.url).pathname==="/static/lingue/"+l+".js");if(f){const s=document.createElement("script");s.src=f.url;s.onload=()=>scrivi(window.JACK_LINGUA||{});document.head.append(s)}}).catch(()=>{});</script></body></html>`;
+
 // Pagine: sempre la versione nuova dalla rete; se sei offline, l'ultima vista.
 async function primaLaRete(request) {
   const cache = await caches.open(CACHE);
@@ -42,7 +56,7 @@ async function primaLaRete(request) {
     if (risposta.ok && !risposta.redirected) cache.put(pagina, risposta.clone());
     return risposta;
   } catch {
-    return (await cache.match(pagina)) || Response.error();
+    return (await cache.match(pagina)) || new Response(SENZA_RETE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
 }
 

@@ -7,10 +7,10 @@ from urllib.parse import parse_qsl
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from . import a_fondo, credito, opere, siti_vivi
+from . import a_fondo, config, credito, opere, siti_vivi
 from .opere import ErroreOpera
-from .rotte_code import _risposta_anteprima, _sul_dominio_delle_app
-from .web_comune import _corpo_json, _indirizzo_client, _require_user
+from .rotte_code import _riga_anteprima, _risposta_anteprima, _sul_dominio_delle_app
+from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
 
 router = APIRouter()
 
@@ -124,7 +124,7 @@ async def opera_pagina(id: str, request: Request, prova: str = "", stile: str = 
     user = await asyncio.to_thread(_require_user, request)
     o = await asyncio.to_thread(opere.leggi, user, id) if user else None
     if not o:
-        return _risposta_anteprima("<p style='font:15px system-ui;color:#888;padding:24px'>Questo lavoro non c'è più.</p>".encode(), "text/html; charset=utf-8", 404)
+        return _riga_anteprima("Questo lavoro non c'è più.", 404)
     if stile in o["c"]["stili"] and not o.get("file") and o["stato"] in opere.FERMI:
         o = {**o, "stile": stile}
     pagina = await asyncio.to_thread(opere.pagina_di, user, o, o["stato"] not in ("tenuto", "semplice"))
@@ -136,8 +136,12 @@ async def opera_pagina(id: str, request: Request, prova: str = "", stile: str = 
 
 # ------------------------------------------------------------------ i siti vivi
 
-_SPENTO = ("<!DOCTYPE html><html lang='it'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Jack</title>"
-           "<p style='font:16px/1.5 system-ui;color:#666;padding:15vh 24px;text-align:center'>Questo sito adesso è spento.</p>")
+def _spento() -> HTMLResponse:
+    pagina = pagina_che_non_ce("Questo sito adesso è spento.", config.SITE_URL if config.HOST_APP else "", forse=False)
+    pagina.headers["Cache-Control"] = "no-store"
+    return pagina
+
+
 _ROBOT = ("bot", "crawl", "spider", "preview", "facebookexternalhit", "whatsapp", "telegram", "curl", "python", "headless")
 
 
@@ -148,7 +152,7 @@ async def sito_vivo(slug: str, request: Request, dopo: BackgroundTasks):
         return altrove
     trovata = await asyncio.to_thread(siti_vivi.pagina, slug)
     if not trovata:
-        return HTMLResponse(_SPENTO, status_code=404, headers={"X-Robots-Tag": "noindex", "Cache-Control": "no-store"})
+        return _spento()
     chi = request.headers.get("user-agent", "").lower()
     if chi and not any(r in chi for r in _ROBOT):
         impronta = _indirizzo_client(request)
@@ -166,7 +170,9 @@ async def sito_vivo_privacy(slug: str, request: Request):
     if altrove:
         return altrove
     testo = await asyncio.to_thread(siti_vivi.privacy, slug)
-    return HTMLResponse(testo or _SPENTO, status_code=200 if testo else 404, headers={
+    if not testo:
+        return _spento()
+    return HTMLResponse(testo, headers={
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'", "Cache-Control": "no-cache"})
 
 

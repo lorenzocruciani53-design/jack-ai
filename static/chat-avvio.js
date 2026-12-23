@@ -432,7 +432,7 @@ async function controllaPromemoria() {
     box.className = "avviso-promemoria";
     box.setAttribute("role", "alert");
     const testo = document.createElement("span");
-    testo.textContent = `⏰ ${p.testo}`;
+    testo.textContent = p.testo;
     const ok = document.createElement("button");
     ok.type = "button";
     ok.textContent = "OK";
@@ -442,7 +442,7 @@ async function controllaPromemoria() {
       box.remove();
       controllaPromemoria();
     });
-    box.append(testo, ok);
+    box.append(segno("sveglia"), testo, ok);
     document.body.appendChild(box);
   } catch {
     /* senza rete si riprova al giro dopo */

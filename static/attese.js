@@ -176,7 +176,7 @@
     apri.type = "button";
     apri.textContent = "Apri";
     apri.addEventListener("click", () => { togliAvviso(); vai(e.url || `${percorso()}?c=${encodeURIComponent(e.c)}`); });
-    box.append(testi, apri);
+    box.append(segno("jack"), testi, apri);
     document.body.append(box);
     avvisata = { id: e.id, el: box };
     vista(e.id);

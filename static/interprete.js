@@ -9,12 +9,12 @@
   const CHIUDI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   // Cosa dice lo schermo, nella lingua di chi lo legge (le altre lingue vedono l'inglese).
   const FRASI = {
-    it: { tocca: "Tocca il microfono e parla", ascolto: "Ti ascolto…", traduco: "Traduco…", detto: "Hai detto" },
-    en: { tocca: "Tap the microphone and speak", ascolto: "Listening…", traduco: "Translating…", detto: "You said" },
-    es: { tocca: "Toca el micrófono y habla", ascolto: "Te escucho…", traduco: "Traduciendo…", detto: "Has dicho" },
-    fr: { tocca: "Touchez le micro et parlez", ascolto: "Je vous écoute…", traduco: "Traduction…", detto: "Vous avez dit" },
-    de: { tocca: "Tippe aufs Mikrofon und sprich", ascolto: "Ich höre zu…", traduco: "Übersetze…", detto: "Du hast gesagt" },
-    pt: { tocca: "Toque no microfone e fale", ascolto: "Estou a ouvir…", traduco: "A traduzir…", detto: "Disse" },
+    it: { tocca: "Tocca il microfono e parla", ascolto: "Ti ascolto", traduco: "Traduco", detto: "Hai detto" },
+    en: { tocca: "Tap the microphone and speak", ascolto: "Listening", traduco: "Translating", detto: "You said" },
+    es: { tocca: "Toca el micrófono y habla", ascolto: "Te escucho", traduco: "Traduciendo", detto: "Has dicho" },
+    fr: { tocca: "Touchez le micro et parlez", ascolto: "Je vous écoute", traduco: "Traduction", detto: "Vous avez dit" },
+    de: { tocca: "Tippe aufs Mikrofon und sprich", ascolto: "Ich höre zu", traduco: "Übersetze", detto: "Du hast gesagt" },
+    pt: { tocca: "Toque no microfone e fale", ascolto: "Estou a ouvir", traduco: "A traduzir", detto: "Disse" },
   };
   const frase = (l, k) => (FRASI[l] || FRASI.en)[k];
   const crea = (tag, classe, testo) => { const e = document.createElement(tag); if (classe) e.className = classe; if (testo) e.textContent = testo; return e; };

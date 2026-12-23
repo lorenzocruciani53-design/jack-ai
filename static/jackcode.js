@@ -187,7 +187,7 @@
         if (inCorso || finita) return;
         inCorso = true;
         ov.classList.add("in-corso");
-        titolo.textContent = "Mi collego…";
+        titolo.textContent = "Mi collego";
         azioni.hidden = true;
         const esito = await avvia();
         if (finita) return;
@@ -1125,8 +1125,7 @@
         const b = el("button", "code-rp-btn", "Collega");
         b.type = "button";
         b.addEventListener("click", async () => {
-          b.disabled = true;
-          b.textContent = "Mi collego…";
+          inCorso(b);
           riga.classList.add("in-corso");
           const esito = await collegaDaLontano(x);
           avviso(esito.errore || `Collegato: si chiama ${esito.nome}.`);
@@ -1219,7 +1218,7 @@
         const pausa = collegato && (mioPc ? mioPc.pausa : st.pausa);
         const box = el("div", "code-box", `<div class="code-box-titolo">${IC.pc}<span>Questo computer</span></div>
           <p>${pausa ? "Scollegato per ora: Jack se lo ricorda, basta un tocco."
-            : collegato ? (mioPc?.acceso ? `Collegato come <b>${esc(mioPc.nome)}</b>: Jack lo usa anche quando gli scrivi dal telefono.` : esc(st.messaggio || "Mi collego…"))
+            : collegato ? (mioPc?.acceso ? `Collegato come <b>${esc(mioPc.nome)}</b>: Jack lo usa anche quando gli scrivi dal telefono.` : esc(scrittaPasso(st.messaggio || "Mi collego")))
             : st.configurato ? "Adesso è collegato a un altro account di Jack." : "Collegalo per lavorarci con Jack, anche dal telefono."}</p>
           ${st.da_spostare ? `<p class="code-box-nota">Sposta <b>Jack</b> nella cartella <b>Applicazioni</b> e riaprilo da lì: così resta collegato quando accendi il Mac e si aggiorna da solo.</p>` : ""}`);
         const mac = st.sistema === "mac";
@@ -1231,7 +1230,7 @@
           if (pausa) await ricollega(mioPc || { id: st.pc_id, nome: "Questo computer" });
           else if (collegato) await scollega(mioPc || { id: st.pc_id, nome: questo }, true);
           else {
-            b.textContent = "Mi collego…";
+            inCorso(b);
             const esito = await collegaQuesto();
             if (esito.errore) avviso(esito.errore);
             else { pcScelto = esito.id; salvaScelte(); }
@@ -1261,7 +1260,7 @@
         } else if (o.configurato) {
           testo.innerHTML = o.stato === "collegato"
             ? `Collegato come <b>${esc(o.nome || "PC")}</b>: dal telefono lo trovi in Jack Code, anche con Jack chiuso.`
-            : esc(o.messaggio || "Mi collego a Jack online…");
+            : esc(scrittaPasso(o.messaggio || "Mi collego a Jack online"));
           b.textContent = "Scollega questo PC";
           b.addEventListener("click", async () => { b.disabled = true; await scollega(mioPc, true); disegnaElenco(); disegnaQui(); });
         } else {
@@ -1269,8 +1268,7 @@
           b.className = "btn-confermo";
           b.textContent = "Collega questo PC";
           b.addEventListener("click", async () => {
-            b.disabled = true;
-            b.textContent = "Mi collego…";
+            inCorso(b);
             const esito = await collegaQuesto();
             if (esito.errore) avviso(esito.errore);
             await caricaPc();
@@ -2331,7 +2329,7 @@
     const id = sessione.id;
     inCorsoEd++;
     btnEsegui.classList.add("in-corso");
-    const attesa = el("div", "ec-out info", azione === "avvia" ? "Avvio in una finestra sul PC…" : "In esecuzione…");
+    const attesa = el("div", "ec-out info gira", azione === "avvia" ? "Avvio in una finestra sul PC" : "In esecuzione");
     uscita.appendChild(attesa);
     uscita.scrollTop = uscita.scrollHeight;
     let r = null;
@@ -2415,7 +2413,7 @@
       <div class="ct-testa">
         <span class="ct-punto"></span>
         <div class="ct-pc"></div>
-        <span class="ct-stato">Mi collego…</span>
+        <span class="ct-stato"></span>
         <span class="pp-spazio"></span>
         <button type="button" class="ct-btn ct-grande" aria-label="Più grande">${IC.espandi}</button>
         <button type="button" class="ct-btn ct-piega" aria-label="Piega">${IC.su}</button>
@@ -2423,7 +2421,7 @@
       </div>
       <div class="ct-corpo">
         <img class="ct-img" alt="" draggable="false" hidden>
-        <div class="ct-attesa"><span class="sr-giro"></span><span class="ct-attesa-testo">Mi collego…</span></div>
+        <div class="ct-attesa"><span class="sr-giro"></span><span class="ct-attesa-testo"></span></div>
       </div>`;
     document.body.appendChild(t);
     const corpo = t.querySelector(".ct-corpo");
@@ -2483,8 +2481,8 @@
       impronta = "";
       img.hidden = true;
       attesa.hidden = false;
-      attesa.innerHTML = `<span class="sr-giro"></span><span class="ct-attesa-testo">Mi collego a ${esc(nuovo.nome || "PC")}…</span>`;
-      statoEl.textContent = "Mi collego…";
+      attesa.innerHTML = `<span class="sr-giro"></span><span class="ct-attesa-testo"></span>`;
+      statoEl.textContent = "";
       t.classList.remove("in-diretta");
       if (piegata) piega(false);
       disegnaScelta();
@@ -2509,7 +2507,7 @@
         if (!vivo) return;
         if (pc !== attuale) continue;
         if (!r || !r.ok) {
-          const testo = r && r.status !== 0 ? await erroreDa(r) : "Connessione persa: riprovo…";
+          const testo = r && r.status !== 0 ? await erroreDa(r) : "Connessione persa: riprovo";
           errori++;
           if (errori >= 2 || img.hidden) messaggio(testo);
           await dormi(Math.min(8000, 1500 * errori));

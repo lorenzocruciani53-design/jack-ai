@@ -3,6 +3,8 @@
    colore che hai scelto (aspetto.js, --orbita); dal 75% e' arancione, dal 90% rossa.
    Toccandola si apre «Il tuo uso»: un'orbita per ogni limite che conta nel tuo piano e, sotto, la percentuale e quando riparte.
    Sempre in percentuale, mai «12 messaggi su 50»: i numeri stanno dove si sceglie il piano e nei Termini.
+   Finito un limite, limite.js mette la scheda sopra la casella. Chi gestisce Jack non ha limiti: la sua orbita dice quante risposte
+   gratis restano oggi a tutti.
    I conti sono quelli di Impostazioni › Piano (crediti.stato, piani.uso_media), che usa queste stesse righe: arrivano con l'account
    e si rileggono da soli (/api/uso) dopo ogni risposta, aprendo il riquadro, quando un limite riparte e tornando su Jack dopo un po'.
    Il riquadro usa lo stesso posto dei menu, #menu-contestuale: lo chiudono gli stessi gesti (fuori, Esc, trascinato giu'). */
@@ -11,7 +13,7 @@ window.JackUso = (() => {
   if (!bottone) return null;
   const VECCHIO = 5 * 60000; // tornando su Jack dopo cinque minuti si rilegge
   const NOMI = { gratis: "Gratis", plus: "Plus", pro: "Pro", max: "Max" };
-  let dati = null; // { piano, crediti, media }
+  let dati = null; // { piano, crediti, media, gratis }
   let letto = 0;
   let timer = 0, ripartenza = 0;
   let inArrivo = null;
@@ -59,18 +61,7 @@ window.JackUso = (() => {
   }
 
   // ---- quando riparte: il momento («Riparte a mezzanotte») e tra quanto («tra 13 ore»)
-  const traGiorni = (d) => Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
-  // Lo scrive il browser nella lingua dell'app; se quella lingua non la sa, meglio niente che in inglese.
-  function traQuanto(ts) {
-    const minuti = Math.ceil((ts - Date.now()) / 60000);
-    if (!(minuti >= 1) || !Intl.RelativeTimeFormat.supportedLocalesOf(lingua()).length) return "";
-    const [n, unita] = minuti < 60 ? [minuti, "minute"] : minuti < 1440 ? [Math.round(minuti / 60), "hour"] : [traGiorni(ts), "day"];
-    return new Intl.RelativeTimeFormat(lingua()).format(n, unita);
-  }
-  function tornaAZero(ts) {
-    const ora = new Date(ts).toLocaleTimeString(lingua(), { hour: "2-digit", minute: "2-digit" });
-    return traGiorni(ts) < 1 ? `Torna a zero alle ${ora}` : `Torna a zero domani alle ${ora}`;
-  }
+  const { traGiorni, traQuanto, tornaAZero } = window.JackLimite;
   // I limiti del giorno finiscono con la mezzanotte italiana: chi sta altrove legge la sua ora.
   function mezzanotte(c) {
     const ts = Date.parse(c?.giorno_riparte), d = new Date(ts);
@@ -82,7 +73,7 @@ window.JackUso = (() => {
   }
   function ore(c) {
     const ts = c.batteria_piena_ts * 1000;
-    return ts ? { ts, quando: tornaAZero(ts), tra: traQuanto(ts) } : { quando: `Dopo l'uso si ricarica da solo in ${c.ore_batteria} ore`, tra: "" };
+    return ts > Date.now() ? { ts, quando: tornaAZero(ts), tra: traQuanto(ts) } : { quando: `Dopo l'uso si ricarica da solo in ${c.ore_batteria} ore`, tra: "" };
   }
   function previsione(c) {
     if (!c.settimana_finisce_ts) return c.settimana_basta ? "A questo ritmo arrivi tranquillo a lunedì." : "";
@@ -93,8 +84,12 @@ window.JackUso = (() => {
   // ---- i limiti che contano nel tuo piano, dal piu' importante: { tipo, nome, quota, ts, quando, tra, nota, avviso }.
   // Con Gratis il giorno; da Plus in su la settimana e le ultime ore; per tutti le foto. La nota si legge in Impostazioni (nel
   // riquadro solo se avvisa di qualcosa).
-  function limiti({ piano, crediti: c, media: m } = {}) {
+  function limiti({ piano, crediti: c, media: m, gratis: g } = {}) {
     const voci = [], r = c?.regola;
+    if (g) {
+      const ts = g.riparte_ts * 1000;
+      voci.push({ tipo: "tutti", nome: "Risposte gratis di tutti, oggi", quota: g.percento / 100, ts, quando: tornaAZero(ts), tra: traQuanto(ts), nota: g.restano > 0 && `Ne restano circa ${new Intl.NumberFormat(lingua()).format(g.restano)}`, avviso: true });
+    }
     if (r && !c.senza_limiti) {
       if (c.conta_settimana) voci.push({ tipo: "settimana", nome: "Questa settimana", quota: quota(r.settimana - c.settimana_rimasti, r.settimana), ...lunedi(c), nota: previsione(c), avviso: !!c.settimana_finisce_ts });
       if (c.conta_ore) voci.push({ tipo: "ore", nome: "Ultime ore", quota: quota(r.batteria - c.batteria_rimasti, r.batteria), ...ore(c) });
@@ -131,14 +126,13 @@ window.JackUso = (() => {
     credito.hidden = !credito.lastChild.textContent;
     const senza = !!dati?.crediti?.senza_limiti;
     piano.textContent = senza ? "Amministratore" : NOMI[dati?.piano] ? `Piano ${NOMI[dati.piano]}` : "";
-    const voci = senza ? [] : limiti(dati || {});
-    if (!voci.length) {
-      corpo.replaceChildren(...(senza ? [crea("strong", "", "Hai tutto compreso"), crea("p", "", "Ogni funzione di Jack, come nel piano Max, senza pagare.")]
-        : [crea("p", "", inArrivo ? "Un attimo…" : "Non c'è rete: riprova tra poco.")]));
+    const voci = limiti(dati || {});
+    if (!voci.length) { // i conti arrivano: la forma dell'orbita, ferma
+      corpo.replaceChildren(...(senza || !inArrivo ? [crea("p", "", senza ? "Hai tutto compreso" : "Non c'è rete: riprova tra poco.")] : [sistema(2)]));
       return;
     }
     let orbite = corpo.querySelectorAll(".uso-orbita");
-    if (orbite.length !== voci.length) {
+    if (orbite.length !== voci.length || !corpo.querySelector(".uso-righe")) {
       corpo.replaceChildren(sistema(voci.length), crea("div", "uso-righe"));
       orbite = corpo.querySelectorAll(".uso-orbita");
       corpo.getBoundingClientRect(); // disegnate a zero: da qui i pianeti vanno al loro posto, una volta sola
@@ -149,7 +143,9 @@ window.JackUso = (() => {
 
   function prendi(d) {
     if (!d?.crediti) return;
-    dati = { piano: d.piano, crediti: d.crediti, media: d.media };
+    dati = { piano: d.piano, crediti: d.crediti, media: d.media, gratis: d.gratis };
+    window.JackLimite.aggiorna(d.crediti, d.piano); // finito un limite: la scheda sopra la casella
+    window.JackFinestre?.limite(d.crediti, d.piano); // anche nelle chat affiancate
     window.JackCredito?.prendi(d.credito); // il credito in euro, a parte (credito.js)
     letto = Date.now();
     disegna();

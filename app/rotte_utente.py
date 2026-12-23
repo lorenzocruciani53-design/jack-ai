@@ -31,7 +31,7 @@ async def api_lavagna_modifica(request: Request):
     try:
         await asyncio.to_thread(crediti.prenota_messaggio, user)
     except crediti.Esauriti as exc:
-        return JSONResponse({"error": str(exc)}, status_code=429)
+        return JSONResponse(exc.per_la_pagina(), status_code=429)
     try:
         inizio, fine = int(body.get("inizio") or 0), int(body.get("fine") or 0)
     except (TypeError, ValueError):

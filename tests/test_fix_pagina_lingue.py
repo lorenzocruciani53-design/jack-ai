@@ -150,7 +150,7 @@ def tradotta(frase: str, dove: str) -> None:
 # ---------------------------------------------------------------- lo stato dei lavori (lavori.js)
 m = re.search(r"const NOMI = \{(.*?)\};", lavori)
 nomi = dict(re.findall(r'(\w+): "([^"]+)"', m.group(1))) if m else {}
-ver(set(nomi) == {"in_corso", "fatto", "fallito", "fermato", "interrotto", "attesa"} and set(nomi.values()) <= DIZIONARIO,
+ver(set(nomi) == {"in_corso", "fatto", "fallito", "fermato", "interrotto", "attesa", "pausa"} and set(nomi.values()) <= DIZIONARIO,
     "lavori: i nomi degli stati sono tra le frasi da tradurre", nomi)
 ver(TR in lavori and "`${tr(NOMI[l.stato] || l.stato)} · ${durata(l)}`" in lavori and "`${NOMI[l.stato] || l.stato} ·" not in lavori,
     "lavori: lo stato si traduce prima di unirlo alla durata («Finito · 3 min»)")

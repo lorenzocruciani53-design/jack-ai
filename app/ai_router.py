@@ -2356,6 +2356,19 @@ def rifai_con_un_altra(conv_id: str) -> None:
     _DA_RIFARE.set(_HA_RISPOSTO_IN.get(conv_id, ""))
 
 
+# Un messaggio rimasto in attesa che il limite ripartisse, o che si liberasse un'AI (riparte.py): Jack deve sapere quando e' stato scritto.
+_RITARDO: contextvars.ContextVar = contextvars.ContextVar("jack_ritardo", default="")
+
+
+def nota_del_ritardo(scritto: float) -> None:
+    minuti = int((time.time() - scritto) // 60) if scritto else 0
+    if minuti >= 20:
+        quanto = f"{minuti} minuti" if minuti < 90 else f"{round(minuti / 60)} ore"
+        _RITARDO.set(f"\n\n[Nota automatica, non dell'utente: ha scritto questo messaggio {quanto} fa e puoi rispondere solo adesso. Rispondi "
+                     "come sempre, senza scusarti per l'attesa. Se pero' chiedeva una cosa che valeva solo in quel momento (dire a qualcuno "
+                     "che sta arrivando, aprire o chiudere qualcosa, un'ora gia' passata) non farla: di' che non l'hai fatta e chiedi se serve ancora.]")
+
+
 def _ricorda_chi_ha_risposto(conv_id: str) -> None:
     fisso = _MODELLO_FISSO.get() or {}
     if conv_id and fisso.get("_ultimo"):
@@ -2477,6 +2490,7 @@ async def chat_completion(
     cerca = da_cercare.cosa_cercare(chiesto, history, adesso_da_lui) if puo_cercare else None
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
     certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
+    certi += _RITARDO.get() if isinstance(user_message, str) else ""
     # «Sì» alla domanda di Jack, e «chiudi/cancella le chat»: cosa vuol dire lo dice l'app, accanto al messaggio (22/12/2026).
     sulle_chat = elimina_chat.cosa_vuole(chiesto) if conv_id_corrente and not vocale else ""
     if isinstance(user_message, str) and modo_code != "piano" and not (_IN_LAVORO.get() or _MANO.get()):
@@ -5383,9 +5397,12 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta(f"Lavoro avviato (id {lav['id']}, «{lav['titolo']}»). Va avanti da solo: il risultato arrivera' "
                      "in questa chat con una notifica. Ora di' all'utente, in una o due frasi, che ci stai lavorando, "
                      "che puo' continuare a scriverti e che lo vede col tasto dei lavori in alto.")
-        except crediti.Esauriti as exc:
-            risposta(f"Non ho potuto avviare il lavoro: {exc} Dillo all'utente: sul piano Gratis un lavoro in sottofondo "
-                     f"costa {lavori.COSTO_GRATIS} crediti; con un piano no.")
+        except crediti.Esauriti as exc:  # oggi non bastano piu': parte da solo appena il limite riparte
+            await asyncio.to_thread(lavori.piu_tardi, username, str(argomenti.get("richiesta") or user_message), stato.get("conv_id", ""),
+                                    exc.riparte)
+            _ricevuta(stato, "Lavoro in sottofondo in attesa: parte da solo quando riparte il limite")
+            risposta("Per oggi l'uso che resta non basta per questo lavoro: parte da solo appena riparte il limite "
+                     f"({crediti.quando(exc.riparte)}), e il risultato arriva in questa chat con una notifica. Dillo all'utente in una riga.")
         except ValueError as exc:
             if pagato:
                 await asyncio.to_thread(crediti.restituisci_messaggio, username, "lavoro", pagato)

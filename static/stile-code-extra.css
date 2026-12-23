@@ -1,15 +1,5 @@
 /* Stile (5/5): finestre delle app, modi, permessi, schermo, editor, progressi, progetti, menu +. Le parti si caricano in ordine. */
 
-/* ================================================================== Finestre e avvisi dell'app: animati (mai quelli di sistema) */
-.overlay-conferma:not([hidden]) { animation: velo-entra 0.18s ease-out; }
-.overlay-conferma:not([hidden]) > .pannello-conferma { animation: finestra-entra 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
-.finestra-app.esce { animation: velo-esce 0.16s ease-in forwards; }
-.finestra-app.esce > .pannello-conferma { animation: finestra-esce 0.16s ease-in forwards; }
-@keyframes velo-entra { from { opacity: 0; } }
-@keyframes velo-esce { to { opacity: 0; } }
-@keyframes finestra-entra { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
-@keyframes finestra-esce { to { opacity: 0; transform: translateY(6px) scale(0.97); } }
-.finestra-app-form input { margin-bottom: 10px; }
 /* Le stesse righe cambiate da due parti: si tocca la versione da tenere */
 .sr-file { font-family: var(--font-codice); color: var(--testo); }
 .sr-scelta {
@@ -20,17 +10,6 @@
 .sr-scelta b { font-weight: 600; }
 .sr-scelta pre { max-height: 130px; margin: 7px 0 0; overflow: auto; color: var(--muto); font-family: var(--font-codice); font-size: 0.86em; line-height: 1.5; white-space: pre; tab-size: 2; }
 .sr-scelta i { font-style: normal; opacity: 0.6; }
-.finestra-app-icona { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; margin-bottom: 12px; border-radius: 13px; }
-.finestra-app-icona .icona { width: 21px; height: 21px; }
-.finestra-app-icona.pericolo { background: color-mix(in srgb, var(--pericolo) 13%, transparent); color: var(--pericolo); }
-.pannello-conferma-azioni button { transition: transform 0.12s, filter 0.15s, background 0.15s; }
-.pannello-conferma-azioni button:active { transform: scale(0.96); }
-.scuoti { animation: scuoti 0.32s; }
-@keyframes scuoti { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
-.avviso:not([hidden]) { animation: avviso-entra 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
-.avviso.esce { animation: avviso-esce 0.18s ease-in forwards; }
-@keyframes avviso-entra { from { opacity: 0; transform: translate(-50%, 14px) scale(0.94); } }
-@keyframes avviso-esce { to { opacity: 0; transform: translate(-50%, 8px) scale(0.97); } }
 
 /* ================================================================== «Avviare la connessione?» e «Scollega» */
 .filo .pannello-conferma { max-width: 400px; text-align: center; }
@@ -311,7 +290,6 @@
 @keyframes riga-esce { from { opacity: 0; transform: translateY(3px); } }
 .pp-schede button { transition: background 0.18s, color 0.18s, box-shadow 0.18s; }
 
-html[data-animazioni="off"] .overlay-conferma, html[data-animazioni="off"] .pannello-conferma, html[data-animazioni="off"] .avviso,
 html[data-animazioni="off"] .code-menu-modi, html[data-animazioni="off"] .cmm-voce, html[data-animazioni="off"] .code-tendina,
 html[data-animazioni="off"] .riga-consenso, html[data-animazioni="off"] .code-piano, html[data-animazioni="off"] .ec-scheda,
 html[data-animazioni="off"] .filo-punti i, html[data-animazioni="off"] .code-punto.attesa,

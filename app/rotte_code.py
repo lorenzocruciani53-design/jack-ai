@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import agente_pc, argini, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, storage
 from .rotte_conversazioni import _ERRORE_PIN, _e_codice, _nome_leggibile, _segna_codice
-from .web_comune import _corpo_json, _indirizzo_client, _require_user
+from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
 
 router = APIRouter()
 
@@ -361,6 +361,14 @@ def _risposta_anteprima(contenuto: bytes, tipo: str, stato: int = 200) -> Respon
     })
 
 
+def _riga_anteprima(testo: str, stato: int) -> Response:
+    """Una riga al posto dell'anteprima, al centro. La pagina e' isolata, niente fogli di stile di Jack: un grigio che si legge sul
+    chiaro e sullo scuro."""
+    return _risposta_anteprima(("<!DOCTYPE html><meta charset='utf-8'><meta name='viewport' content='width=device-width'><style>body{display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;box-sizing:border-box;"
+                                f"font:15px/1.5 Inter,system-ui,sans-serif;color:#8a8780;text-align:center}}</style><p>{html.escape(testo)}</p>").encode(),
+                               "text/html; charset=utf-8", stato)
+
+
 # --- App online (app/pubblicate.py): l'app che Jack ha scritto, aperta da chiunque abbia il link ---
 _CORNICE_APP = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>{titolo}</title><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">
@@ -388,7 +396,7 @@ async def app_pubblicata(app_id: str, request: Request):
         return altrove
     trovata = await asyncio.to_thread(pubblicate.leggi, app_id)
     if not trovata:
-        return HTMLResponse("<p style='font:15px system-ui;color:#888;padding:24px'>Questa app non è più online.</p>", status_code=404)
+        return pagina_che_non_ce("Questa app non è più online.", config.SITE_URL if config.HOST_APP else "")
     titolo = html.escape(trovata[0])
     segnala = "mailto:" + (config.SEGNALAZIONI_EMAIL or "") + "?subject=" + quote(f"Segnalo l'app {app_id}")
     return HTMLResponse(_CORNICE_APP.format(titolo=titolo, app_id=html.escape(app_id), segnala=html.escape(segnala),
@@ -436,15 +444,14 @@ async def api_app_pubblicate_ritira(request: Request, app_id: str):
 async def code_anteprima_file(gettone: str, percorso: str = ""):
     trovato = collegamento_pc.leggi_anteprima(gettone)
     if not trovato:
-        return _risposta_anteprima("<p style='font:15px system-ui;color:#888;padding:24px'>Anteprima scaduta: riaprila da Jack Code.</p>".encode(), "text/html; charset=utf-8", 403)
+        return _riga_anteprima("Anteprima scaduta: riaprila da Jack Code.", 403)
     user, pid = trovato
     luogo = collegamento_pc.luogo(user, pid)
     if not luogo or not piani.ammette(user, "jack_code"):
         return _risposta_anteprima(b"", "text/plain", 404)
     esito = await collegamento_pc.chiedi(user, luogo["pc"], "grezzo", {"cartella": luogo["cartella"], "percorso": percorso}, attesa=40)
     if not esito.get("ok"):
-        messaggio = html.escape(str(esito.get("errore") or "File non trovato."))
-        return _risposta_anteprima(f"<p style='font:15px system-ui;color:#888;padding:24px'>{messaggio}</p>".encode(), "text/html; charset=utf-8", 404)
+        return _riga_anteprima(str(esito.get("errore") or "File non trovato."), 404)
     nome = str(esito.get("percorso") or percorso)
     estensione = nome.rsplit(".", 1)[-1].lower() if "." in nome else ""
     return _risposta_anteprima(base64.b64decode(esito.get("b64") or ""), _TIPI_WEB.get(estensione, "application/octet-stream"))

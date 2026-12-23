@@ -171,7 +171,7 @@
     const sel = selezione();
     const testo = area.value;
     el.classList.add("in-corso");
-    stato(sel ? "Jack cambia il pezzo…" : "Jack riscrive…", true);
+    stato(sel ? "Jack cambia il pezzo" : "Jack riscrive", true);
     try {
       // Senza rete il browser da' un errore in inglese («Failed to fetch»): si dice la frase di Jack.
       const r = await fetch("/api/lavagna/modifica", {
@@ -195,7 +195,7 @@
       stato("Fatto. Puoi annullare.");
     } catch (err) {
       stato("");
-      (window.avviso || alert)(err.message || "Connessione assente: riprova.", 6000);
+      avviso(err.message || "Connessione assente: riprova.", 6000);
     } finally {
       el.classList.remove("in-corso");
     }

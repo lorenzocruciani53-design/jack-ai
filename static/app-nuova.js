@@ -133,14 +133,13 @@
     const testo = scheda.querySelector(".avviso-app-testi span");
     const bottone = scheda.querySelector(".avviso-app-scarica");
     const prova = async (ritentato) => {
-      bottone.disabled = true;
-      bottone.textContent = "Scarico…";
+      inCorso(bottone);
       try {
         const r = await plugin.aggiorna();
+        inCorso(bottone, false);
         if (r?.stato === "permesso") {
           testo.textContent = "Consenti a Jack di installare gli aggiornamenti, poi torna qui: riparte da solo.";
           bottone.textContent = "Aggiorna";
-          bottone.disabled = false;
           if (!ritentato) {
             const torna = () => {
               if (document.visibilityState !== "visible") return;
@@ -158,8 +157,8 @@
         // Due pezzi di testo, non una frase unita: cosi' il traduttore della pagina li riconosce tutti e due.
         testo.textContent = e?.message || "Non sono riuscito a scaricarlo.";
         testo.append(" ", "Riprova tra poco.");
+        inCorso(bottone, false);
         bottone.textContent = "Riprova";
-        bottone.disabled = false;
       }
     };
     await prova(false);

@@ -504,7 +504,11 @@ chk("carta salvata: la ricarica si accende", r.json() == {"tipo": "carta", "salv
 
 # Quando serve: solo dopo aver speso del credito, se e' sceso sotto la soglia. I messaggi non lo toccano.
 metti("anna", batteria_usata=300, extra=400)
-chk("i messaggi non fanno mai partire la ricarica", "ricarica" not in crediti.prenota_messaggio("anna") and crediti.stato("anna")["extra"] == 400)
+try:
+    crediti.prenota_messaggio("anna"); fermata = False
+except crediti.Esauriti:
+    fermata = True
+chk("a limite finito i messaggi si fermano: non toccano il credito e non fanno partire la ricarica", fermata and crediti.stato("anna")["extra"] == 400)
 def serve():
     d = preferenze.interni("anna")
     return crediti.serve_ricarica(d, crediti._stato(d, "plus"))

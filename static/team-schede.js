@@ -139,7 +139,7 @@
     const bottoni = [salva];
     if (!nuova && m.livello === "gestisce") {
       bottoni.unshift(h("button", { type: "button", class: "tm-bottone-leggero tm-pericolo", testo: "Elimina", onclick: async () => {
-        if (!confirm("Eliminare questa riga? Non si può annullare.")) return;
+        if (!await chiediConferma({ frase: "Eliminare questa riga? Non si può annullare.", ok: "Elimina", pericolo: true })) return;
         try { await api(`/api/team/righe/${m.id}/${scheda.id}`, { azione: "elimina", id: riga.id }); avviso("Eliminata"); await caricaRighe(); disegnaElenco(); }
         catch (e) { avviso(e.message, true); }
       } }));

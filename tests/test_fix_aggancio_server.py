@@ -229,8 +229,8 @@ async def prova_ferma():
 asyncio.run(prova_ferma())
 
 # ------------------------------------------------------------------ 7. testi
-sorgente_main = (RADICE / "app" / "main.py").read_text(encoding="utf-8")
-ver("lo riprendo da dove ero rimasto" in sorgente_main and "lo riprendo da capo" not in sorgente_main,
+sorgente_lavori = (RADICE / "app" / "lavori.py").read_text(encoding="utf-8")
+ver("lo riprendo da dove ero rimasto" in sorgente_lavori and "lo riprendo da capo" not in sorgente_lavori,
     "ripresa dopo un riavvio: «da dove ero rimasto»")
 ver("_ciclo_sveglia" not in (RADICE / "app" / "lavori.py").read_text(encoding="utf-8"), "lavori.py: commento col ciclo giusto")
 js = (RADICE / "static" / "impostazioni.js").read_text(encoding="utf-8")

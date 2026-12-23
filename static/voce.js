@@ -1,6 +1,6 @@
 // Conversazione vocale con Jack: parli, Jack risponde a voce, e si ricomincia da solo.
 //
-// - Ascolto: vedi ascolto.js (parole mentre parli, si ferma quando smetti). Il bip e «Ti ascolto…» arrivano quando il
+// - Ascolto: vedi ascolto.js (parole mentre parli, si ferma quando smetti). Il bip e «Ti ascolto» arrivano quando il
 //   microfono e' davvero pronto: prima, a volte, le prime parole finivano nel vuoto.
 // - Voce: Jack comincia a parlare mentre sta ancora scrivendo. La risposta arriva a pezzi
 //   (evento "jack-pezzo" da chat.js), si divide in frasi e ogni frase diventa un audio
@@ -168,9 +168,9 @@
 
   // --- Lo stato e i sottotitoli --------------------------------------------------------------------------------------
   const TESTI = {
-    prepara: "Un istante…",
-    ascolto: "Ti ascolto…",
-    pensa: "…",
+    prepara: "", // si prepara e pensa: lo dice la sfera, che si muove
+    ascolto: "Ti ascolto",
+    pensa: "",
     parla: "Tocca per interrompere",
     pausa: "In pausa: tocca per parlare",
     muto: "Microfono spento",
@@ -1024,9 +1024,9 @@
   window.addEventListener("jack-stato", (e) => { if (!chiamata) suStato(e.detail); });
   function suStato(dettaglio) {
     const r = risposta;
-    // Quello che Jack sta facendo («Cerco sul web…») prende il posto di «…», finche' non parla (conv-e4).
+    // Quello che Jack sta facendo («Cerco sul web»), finche' non parla (conv-e4).
     const passo = String(dettaglio || "").trim();
-    if (passo && r && r.turno === turno && stato === "pensa" && !r.detto) scriviStato(passo);
+    if (passo && r && r.turno === turno && stato === "pensa" && !r.detto) scriviStato(window.scrittaPasso?.(passo) ?? passo);
     if (!r?.avvisabile || r.avvisoDato || /penso|ragion|pensier/i.test(passo)) return;
     r.avvisoDato = true;
     setTimeout(() => {
@@ -1035,11 +1035,11 @@
     }, ATTESA_PRIMA_DI_AVVISARE);
   }
 
-  // Il testo e' arrivato ma dopo 4 secondi Jack non parla ancora: e' la linea (conv-e4). Lo si dice, invece di «…».
+  // Il testo e' arrivato ma dopo 4 secondi Jack non parla ancora: e' la linea (conv-e4). Lo si dice.
   function testoArrivato(r) {
     if (r.lenta || !r.tutto.trim()) return;
     r.lenta = setTimeout(() => {
-      if (r === risposta && r.turno === turno && stato === "pensa" && !r.detto) scriviStato("La linea è lenta…");
+      if (r === risposta && r.turno === turno && stato === "pensa" && !r.detto) scriviStato("La linea è lenta");
     }, 4000);
   }
 
@@ -1683,7 +1683,7 @@
   }
 
   // «Jack ti chiama»: appena rispondi Jack dice il suo messaggio con la tua voce scelta, poi ti ascolta, come al
-  // telefono. Toccando mentre parla lo interrompi e parli tu. Fino alla sua voce: «Collegamento…».
+  // telefono. Toccando mentre parla lo interrompi e parli tu. Fino alla sua voce lo schermo non scrive niente.
   let saluto = null; // { frase, audio: Promise<Blob | Error> }: il saluto chiesto mentre squillava
   function preparaSaluto(frase) {
     if (!frase || saluto?.frase === frase) return;
@@ -1740,7 +1740,7 @@
     const mio = turno;
     risposta = null;
     sottotitola("");
-    imposta("pensa", "Collegamento…");
+    imposta("pensa");
     // Il saluto pronto parte subito; se no si prende dal telefono o si chiede adesso, senza aspettare l'elenco delle voci
     // (L2): con la voce ancora vuota il server usa da se' quella scelta.
     const pronto = saluto?.frase === frase ? saluto.audio : null;

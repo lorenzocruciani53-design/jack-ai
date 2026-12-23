@@ -11,7 +11,6 @@ main {
 }
 .riga.utente { position: relative; justify-content: flex-end; align-items: flex-start; gap: 6px; padding-bottom: 8px; }
 .riga.jack { justify-content: flex-start; }
-.riga.errore { justify-content: center; }
 .riga > .msg { min-width: 0; }
 
 .msg { line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -22,19 +21,10 @@ main {
 }
 .riga.utente .msg a { color: inherit; }
 .riga.jack .msg { width: 100%; max-width: 100%; color: var(--testo-risposta); line-height: 1.7; }
-.riga.errore .msg {
-  padding: 9px 14px; border-radius: 12px; font-size: 0.88em;
-  background: var(--pericolo-tenue); color: var(--pericolo);
-}
 .errore { color: var(--pericolo); font-size: 0.86em; text-align: center; margin: 0; }
-.riga.errore.crediti .msg { max-width: 560px; background: var(--bg-card); color: var(--testo); border: 1px solid var(--bordo); }
-.vedi-crediti {
-  padding: 0; border: 0; background: none; color: var(--accento, var(--testo)); font: inherit; font-weight: 600;
-  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
-}
 .caricamento-conversazione { display: flex; justify-content: center; padding: 24px 0; color: var(--muto); font-size: 0.9em; }
-/* La chat non si e' caricata (senza rete): messaggio e «Riprova» uno sotto l'altro. */
-.caricamento-conversazione.non-riuscito { flex-direction: column; align-items: center; gap: 10px; padding: 24px 16px; text-align: center; }
+/* La chat non si e' caricata (senza rete): la scheda con «Riprova» (sistema.css). */
+.caricamento-conversazione.non-riuscito { width: 100%; max-width: var(--larghezza-chat); margin: 0 auto; padding: 24px var(--spazio-laterale); font-size: 1em; }
 .btn-messaggi-precedenti {
   align-self: center; margin: 4px auto 0; padding: 7px 14px; border: 1px solid var(--bordo); border-radius: 999px;
   background: var(--bg-card); color: var(--muto); font: inherit; font-size: 0.85em; cursor: pointer;
@@ -741,52 +731,15 @@ html[data-tema="scuro"] .vocale-lucchetto { background: linear-gradient(rgba(255
 .menu-separatore { height: 1px; margin: 5px 4px; background: var(--bordo); }
 #menu-contestuale .voce-menu span { max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-/* --------------------------------------------------------------------------
-   Finestre di conferma (password, PIN, progetto…)
-   -------------------------------------------------------------------------- */
-.overlay-conferma { position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--velo); }
-.pannello-conferma {
-  width: 100%; max-width: 380px; padding: 22px; border: 1px solid var(--bordo); border-radius: 18px;
-  background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande);
-}
-.pannello-conferma.pannello-largo { max-width: 470px; }
-.pannello-conferma h3 { margin: 0 0 6px; font-size: 1.1em; font-weight: 650; }
-.pannello-conferma p { margin: 0 0 16px; color: var(--muto); font-size: 0.9em; line-height: 1.5; }
-.pannello-conferma input, .pannello-conferma textarea, .campo-pieno {
-  width: 100%; margin-bottom: 10px; padding: 11px 13px; border: 1px solid var(--bordo-forte); border-radius: 12px;
-  background: var(--bg); color: var(--testo); font: inherit; font-size: 0.95em; outline: none; transition: border-color 0.15s, box-shadow 0.15s;
-}
-.pannello-conferma textarea { resize: vertical; }
-.pannello-conferma input:focus, .pannello-conferma textarea:focus, .campo-pieno:focus { border-color: var(--accento); box-shadow: 0 0 0 3px var(--accento-tenue); }
-.pannello-conferma .errore-conferma { margin: -4px 0 10px; color: var(--pericolo); font-size: 0.84em; }
-.pannello-conferma-azioni { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.pannello-conferma-azioni button { padding: 9px 18px; border: none; border-radius: 10px; font: inherit; font-size: 0.92em; font-weight: 600; cursor: pointer; }
-.btn-annulla { background: var(--bg-tenue); color: var(--testo); }
-.btn-annulla:hover { background: var(--bg-sopra); }
-.btn-confermo { background: var(--accento); color: var(--accento-testo); }
-.btn-confermo:hover { opacity: 0.9; }
-.btn-confermo.btn-pericolo { background: var(--pericolo); color: #fff; }
-@media (max-width: 560px) {
-  /* Sul telefono i due pulsanti si dividono la riga, alti quanto un dito */
-  .pannello-conferma-azioni { flex-wrap: wrap-reverse; margin-top: 8px; }
-  .pannello-conferma-azioni button { flex: 1 1 auto; min-height: 46px; font-size: 0.96em; white-space: nowrap; }
-}
-@media (pointer: coarse) { .pannello-conferma textarea { resize: none; } }
 .nota { margin: 0 0 10px; font-size: 0.84em; color: var(--muto); }
 
-/* Avvisi brevi */
-.avviso, .avviso-breve {
-  position: fixed; left: 50%; bottom: var(--sopra, calc(96px + env(safe-area-inset-bottom))); transform: translateX(-50%); z-index: 1300;
-  width: max-content; max-width: min(460px, calc(100vw - 32px)); padding: 11px 18px; border-radius: 14px; background: var(--testo); color: var(--bg);
-  font-size: 0.9em; line-height: 1.45; box-shadow: var(--ombra); animation: sale 0.15s ease-out;
-}
-body:has(> .voce-schermo:not([hidden])) .avviso { bottom: calc(196px + env(safe-area-inset-bottom)); } /* sopra i pulsanti della voce, non addosso */
+/* Promemoria, novita' dell'app: schede in alto. L'avviso che compare un momento, gli errori e le conferme sono in sistema.css */
 .avviso-promemoria {
   position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 900;
-  display: flex; align-items: center; gap: 14px; width: min(420px, calc(100vw - 24px)); padding: 12px 12px 12px 16px;
-  border: 1px solid var(--bordo); border-radius: 16px; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande);
+  display: flex; align-items: center; gap: 13px; width: min(420px, calc(100vw - 24px)); padding: 12px 12px 12px 14px;
+  border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande);
 }
-.avviso-promemoria span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.avviso-promemoria > :not(.segno, button) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .avviso-promemoria button { padding: 9px 18px; border: none; border-radius: 10px; background: var(--accento); color: var(--accento-testo); font: inherit; font-weight: 600; cursor: pointer; }
 /* «C'e' l'app nuova di Jack» (app-nuova.js): una scheda sola, in alto, che si chiude con un tocco */
 .avviso-app {
@@ -814,11 +767,6 @@ body:has(> .voce-schermo:not([hidden])) .avviso { bottom: calc(196px + env(safe-
   .avviso-app-azioni { justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) { .avviso-app { animation: none; transition: none; } }
-.striscia-rete {
-  position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 90;
-  max-width: calc(100vw - 24px); padding: 7px 14px; border-radius: 999px; background: var(--testo); color: var(--bg);
-  font-size: 0.85em; text-align: center; pointer-events: none;
-}
 
 /* Cerca nelle chat */
 .overlay-cerca { position: fixed; inset: 0; z-index: 84; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; background: var(--velo); }

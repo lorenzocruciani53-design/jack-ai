@@ -154,7 +154,7 @@
       risposta.hidden = false;
       risposta.textContent = "";
       risposta.classList.add("attesa");
-      mostraStato("Jack guarda…");
+      mostraStato("Jack guarda");
       try {
         const r = await fetch("/api/chat", { method: "POST", body: corpo, signal: controllo.signal });
         let fine = null;
@@ -212,7 +212,7 @@
       fermaVoce();
       continua = true;
       chiedi.classList.add("attivo");
-      mostraStato("Ti ascolto…");
+      mostraStato("Ti ascolto");
       ascolto = window.JackAscolto.avvia({
         lingua: "it",
         attesa: 12000,
@@ -419,7 +419,7 @@
         const v = crea("video");
         v.muted = true; v.playsInline = true; v.src = URL.createObjectURL(file);
         const mio = ++giro;
-        mostraStato("Guardo il video…");
+        mostraStato("Guardo il video");
         v.onended = async () => {
           URL.revokeObjectURL(v.src);
           if (mio !== giro || chiusa) return;

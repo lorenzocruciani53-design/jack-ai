@@ -44,6 +44,32 @@ def _pagina(nome: str) -> HTMLResponse:
     return HTMLResponse(versiona_asset(html), headers={"Cache-Control": "no-cache"})
 
 
+def pagina_che_non_ce(titolo: str = "", sito: str = "", forse: bool = True) -> HTMLResponse:
+    """404 per una persona (static/non-trovata.html), col suo titolo: un link spento, un'app tolta. sito: l'indirizzo di Jack
+    davanti ai link, se la pagina si apre da un altro dominio. forse: la riga «Forse il link è vecchio…» (no se e' spento apposta)."""
+    testo = (STATIC / "non-trovata.html").read_text(encoding="utf-8")
+    if titolo:
+        testo = testo.replace("Questa pagina non c'è.", titolo).replace("Pagina non trovata · Jack", titolo)
+    if not forse:
+        testo = re.sub(r"\s*<p>Forse [^<]*</p>", "", testo)
+    testo = versiona_asset(testo)
+    if sito:
+        testo = re.sub(r'((?:href|src)=")/', rf"\g<1>{sito.rstrip('/')}/", testo)
+    return HTMLResponse(testo, status_code=404, headers={"Cache-Control": "no-cache", "X-Robots-Tag": "noindex"})
+
+
+def pagina_piccola(titolo: str, corpo: str) -> HTMLResponse:
+    """Una pagina di passaggio che si apre in Chrome e non nell'app (il ritorno da Google, il codice di un collegamento), con lo stile
+    di quelle di accesso (accesso.css). titolo e corpo sono HTML: quello che viene da fuori va ripulito prima."""
+    return HTMLResponse(versiona_asset(
+        '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+        '<title>Jack</title><meta name="robots" content="noindex"><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">'
+        '<link rel="stylesheet" href="/static/font/inter.css"><link rel="stylesheet" href="/static/accesso.css"><script src="/static/aspetto.js"></script></head>'
+        '<body class="pagina-accesso"><div class="a-pagina"><main class="a-colonna"><div class="a-scheda">'
+        f'<img class="a-logo" src="/static/icons/jack-apple-180.png" alt=""><h1>{titolo}</h1>{corpo}</div></main></div></body></html>'),
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
 def versiona_asset(html: str) -> str:
     """Aggiunge «?v=<hash>» agli script e agli stili della pagina (vedi _pagina)."""
     def versiona(m: re.Match) -> str:

@@ -63,8 +63,12 @@ provider_claude._flusso = flusso_finto
 domanda = [{"role": "user", "content": "Ciao " * 2000}]  # ~10.000 caratteri
 
 
+# Per finire una risposta gia' cominciata c'e' un piccolo margine oltre il limite: l'app scrive tutti e due i numeri (crediti._chi).
+MARGINE = int(crediti.MARGINE * crediti.CREDITI["plus"]["batteria"])
+
+
 def prova(disponibili, team_rimasti=None, veloce=False):
-    chi = {"username": "u", "piano": "plus", "claude": True, "disponibili": disponibili}
+    chi = {"username": "u", "piano": "plus", "claude": True, "disponibili": disponibili, "in_fondo": disponibili + MARGINE}
     if team_rimasti is not None:
         chi.update(team="t", team_rimasti=team_rimasti)
     crediti._UTENTE.set(chi)
@@ -76,13 +80,16 @@ def prova(disponibili, team_rimasti=None, veloce=False):
     return ""
 
 
-chk("pochi crediti: il ragionamento profondo non parte", "non bastano" in prova(50) and not partiti)
-prova(500)
-massimo = partiti and partiti[0]["max_tokens"]
+chk("pochi crediti: il ragionamento profondo non parte", "non bastano" in prova(20) and not partiti)
+chk("a limite appena finito nemmeno: il margine basta solo per finire", "non bastano" in prova(0) and not partiti)
 ingresso = provider_claude._stima_ingresso(None, domanda, [])
-costo_peggiore = ingresso + (massimo or 0) * provider_claude.PREZZO_USCITA / 1_000_000
-chk("con 500 crediti: la risposta non puo' costare piu' di 500 crediti", partiti and costo_peggiore <= 0.5 and massimo < provider_claude.MAX_TOKEN,
-    (massimo, costo_peggiore))
+for restano in (50, 500):  # quello che va oltre, al piu' il margine, si scala dal periodo dopo (crediti._ore)
+    prova(restano)
+    massimo = partiti and partiti[0]["max_tokens"]
+    costo_peggiore = ingresso + (massimo or 0) * provider_claude.PREZZO_USCITA / 1_000_000
+    chk(f"con {restano} crediti: la risposta non puo' costare piu' di quelli e del margine per finire", partiti and
+        costo_peggiore <= (restano + MARGINE) / crediti.CREDITI_PER_DOLLARO and massimo < provider_claude.MAX_TOKEN,
+        (massimo, costo_peggiore))
 prova(100_000)
 chk("con tanti crediti: lunghezza piena", partiti and partiti[0]["max_tokens"] == provider_claude.MAX_TOKEN)
 chk("Team: conta anche quello che resta nella scorta", "non bastano" in prova(100_000, team_rimasti=30) and not partiti)
@@ -90,3 +97,4 @@ prova(10, veloce=True)
 chk("il modello veloce (costa poco) non si tocca", partiti and partiti[0]["max_tokens"] == 16000)
 chk("niente resta impegnato dopo", not crediti._IN_VOLO, crediti._IN_VOLO)
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

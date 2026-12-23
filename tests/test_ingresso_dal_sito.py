@@ -47,6 +47,23 @@ for nome, r in (("un programma (Accept: */*)", c.get("/qualcosa")), ("chi chiede
 # --- Le pagine che hanno gia' il loro «non trovato»
 ver("Link non valido" in c.get("/condivisi/niente", headers=PERSONA).text, "chat condivisa che non c'e': il suo messaggio")
 ver("non è più online" in c.get("/app/niente", headers=PERSONA).text, "app pubblicata che non c'e': il suo messaggio")
+r = c.get("/p/niente", headers=PERSONA)
+ver(r.status_code == 404 and "Questo link non è valido" in r.text and r.headers.get("x-frame-options") == "DENY", "preventivo che non c'e': il suo messaggio", r.status_code, r.text[-400:])
+for indirizzo in ("/s/niente", "/s/niente/privacy"):
+    r = c.get(indirizzo, headers=PERSONA)
+    ver(r.status_code == 404 and "Questo sito adesso è spento." in r.text and "Forse" not in r.text and r.headers.get("cache-control") == "no-store",
+        f"{indirizzo}: un sito spento lo dice, e non si tiene in memoria", r.status_code, r.text[-400:])
+
+# --- Le pagine di passaggio, aperte in Chrome e non nell'app: lo stile di quelle di accesso, e niente codice di chi scrive da fuori
+from app.rotte_accesso import _pagina_torna_app
+from app.rotte_connettori import _pagina_codice_connettore
+pagine = {"torna nell'app": _pagina_torna_app("abc"), "codice di un collegamento": _pagina_codice_connettore({"esito": "codice", "codice": "482913", "nome": "<b>Finta", "account": "a@b.it"}, True),
+          "collegamento non riuscito": _pagina_codice_connettore({"esito": "errore", "messaggio": "<img src=x>"}, False)}
+for nome, pagina in pagine.items():
+    testo = pagina.body.decode()
+    ver("/static/accesso.css?v=" in testo and 'class="a-scheda"' in testo and pagina.headers["cache-control"] == "no-store" and "<b>Finta" not in testo and "<img src=x>" not in testo,
+        f"{nome}: lo stile di Jack", testo[:900])
+ver("482 913" in pagine["codice di un collegamento"].body.decode() and "intent://connettori?codice=482913" in pagine["codice di un collegamento"].body.decode(), "il codice si legge bene, e il pulsante torna in Jack")
 config.HOST_APP = "app.esempio"
 r = c.get("http://app.esempio/app/uno/due/tre", headers=PERSONA)
 ver(r.status_code == 404 and "Questa pagina" not in r.text, "sul dominio delle app pubblicate niente pagine di Jack", r.text[:80])

@@ -53,11 +53,11 @@
         persone.map((p) => h("button", { type: "button", testo: p.nome, onclick: async () => {
           try { const { conversazione } = await api("/api/team/chat", { azione: "due", persona: p.id }); location.hash = "chat/" + conversazione.id; } catch (e) { avviso(e.message, true); }
         } })),
-        puo_creare_gruppi && persone.length > 1 ? h("button", { type: "button", class: "tm-separato", testo: "Nuovo gruppo…", onclick: nuovoGruppo }) : null));
+        puo_creare_gruppi && persone.length > 1 ? h("button", { type: "button", class: "tm-separato", testo: "Nuovo gruppo", onclick: nuovoGruppo }) : null));
     const perso = h("button", { type: "button", class: "tm-bottone-leggero", testo: "Cosa mi sono perso", onclick: async () => {
-      perso.disabled = true; perso.textContent = "Riassumo…";
+      inCorso(perso);
       try { const { riassunto } = await api("/api/team/chat", { azione: "perso" }); finestra("Cosa ti sei perso", riassunto); }
-      catch (e) { avviso(e.message, true); } finally { perso.disabled = false; perso.textContent = "Cosa mi sono perso"; }
+      catch (e) { avviso(e.message, true); } finally { inCorso(perso, false); }
     } });
     const cerca = h("input", { class: "tm-campo", type: "search", placeholder: "Cerca nelle chat", "aria-label": "Cerca nelle chat" });
     cerca.addEventListener("keydown", async (e) => {
@@ -227,11 +227,11 @@
       h("span", { testo: ora(m.quando) + (m.modificato ? " · modificato" : "") }));
     if (m.si_modifica && !m.cancellato) {
       piede.append(h("button", { type: "button", class: "tm-bolla-azione", testo: "Modifica", onclick: async () => {
-        const nuovo = prompt("Modifica il messaggio", m.testo);
-        if (nuovo === null || nuovo.trim() === m.testo) return;
+        const nuovo = await chiediTesto({ titolo: "Modifica il messaggio", valore: m.testo, ok: "Salva", lungo: true });
+        if (nuovo === null || nuovo === m.testo) return;
         try { const r = await api(`/api/team/chat/${st.cid}`, { azione: "modifica", id: m.id, testo: nuovo }); aggiorna(r.messaggio); } catch (e) { avviso(e.message, true); }
       } }), h("button", { type: "button", class: "tm-bolla-azione", testo: "Cancella", onclick: async () => {
-        if (!confirm("Cancellare il messaggio?")) return;
+        if (!await chiediConferma({ frase: "Cancellare il messaggio?", ok: "Cancella", pericolo: true })) return;
         try { const r = await api(`/api/team/chat/${st.cid}`, { azione: "cancella", id: m.id }); aggiorna(r.messaggio); } catch (e) { avviso(e.message, true); }
       } }));
     }

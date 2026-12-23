@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, dispositivi, email_sender, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, team, team_pagamenti, users
+from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, dispositivi, email_sender, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, team, team_pagamenti, uso_gratis, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _scollega_gli_altri
 from .web_comune import _corpo_json, _require_user
 
@@ -224,8 +224,9 @@ def api_uso(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"piano": piani.piano_di(user), "amministratore": piani.amministratore(user),
-            "crediti": crediti.stato(user), "media": piani.uso_media(user), "credito": credito.breve(user)}
+    gestisce = piani.amministratore(user)
+    return {"piano": piani.piano_di(user), "amministratore": gestisce, "crediti": crediti.stato(user), "media": piani.uso_media(user),
+            "credito": credito.breve(user), **({"gratis": uso_gratis.oggi()} if gestisce else {})}
 
 
 # Cosa sa fare Jack, raccontato nel primo messaggio secondo l'uso scelto.
@@ -474,7 +475,7 @@ def _elimina_a_passi(user: str, solo: list | None) -> list:
             raise RuntimeError("alcuni progetti sono ancora nel database")
 
     def promemoria_tutti() -> None:
-        for p in promemoria.elenca(user, solo_da_fare=False):
+        for p in promemoria.elenca(user, solo_da_fare=False, anche_di_jack=True):
             promemoria.elimina(user, p["id"])
 
     def notifiche() -> None:

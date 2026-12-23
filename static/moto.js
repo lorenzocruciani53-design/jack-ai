@@ -531,7 +531,7 @@ function creaSagoma() {
   const s = document.createElement("div");
   s.className = "caricamento-conversazione sagoma";
   s.setAttribute("role", "status");
-  s.setAttribute("aria-label", "Caricamento…");
+  s.setAttribute("aria-label", "Caricamento"); // solo per chi usa un lettore di schermo: a vederla e' una sagoma e basta
   s.innerHTML = '<i class="mia"></i><i></i><i style="width:92%"></i><i style="width:64%"></i><i class="mia corta"></i><i></i><i style="width:78%"></i>';
   return s;
 }

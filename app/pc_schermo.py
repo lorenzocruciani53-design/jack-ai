@@ -1021,8 +1021,8 @@ def scrivi_testo(a: dict) -> str:
         mano.mio()
         if campo.get("img"):
             if not _ha_il_cursore(campo, vicino):
-                raise ErroreSchermo(f"ho cliccato nel riquadro accanto a «{campo['n'][:60]}», ma il cursore non è comparso: non ho scritto niente. Clicca il punto giusto con "
-                                    "pc_clicca, poi scrivi con pc_scrivi_testo senza «nome».")
+                raise ErroreSchermo(f"ho cliccato nel riquadro accanto a «{campo['n'][:60]}», ma il cursore non è comparso: non ho scritto niente. "
+                                    "Clicca il punto giusto con pc_clicca, poi scrivi con pc_scrivi_testo senza «nome».")
         elif tastiera.vera(pg) or mac.altrove():
             if campo["t"] == "ComboBox" and testo:
                 try:

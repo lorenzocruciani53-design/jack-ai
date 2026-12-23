@@ -92,7 +92,7 @@
       discussione.append(h("p", { class: "tm-muto", testo: "Il Team è fermo: i Jack riprendono a parlare quando riparte." }));
     } else if (v.stato === "discussione") {
       discussione.append(h("div", { class: "tm-tavolo-attesa" }, h("span", { class: "tm-caricamento tm-caricamento-piccolo" }),
-        h("span", { class: "tm-muto", testo: v.giri.length < v.giri_previsti ? `Giro ${v.giri.length + 1} di ${v.giri_previsti}: i Jack stanno parlando…` : "Preparo la sintesi…" })));
+        h("span", { class: "tm-muto", testo: v.giri.length < v.giri_previsti ? `Giro ${v.giri.length + 1} di ${v.giri_previsti}: i Jack stanno parlando` : "Preparo la sintesi" })));
     }
     if (!v.giri.length && !v.interventi.length && v.stato !== "discussione") discussione.append(h("p", { class: "tm-muto", testo: "Fermato prima che i Jack parlassero." }));
     parti.push(h("section", { class: "tm-sezione" }, h("h2", { testo: "La discussione" }), discussione));
@@ -116,12 +116,12 @@
         const bottoni = [];
         if (v.stato === "sintesi") {
           if (v.modo === "voto" && v.posso_decidere) bottoni.push(h("button", { type: "button", class: mio === i ? "tm-bottone" : "tm-bottone-leggero", testo: mio === i ? "Il tuo voto" : "Voto questa", onclick: () => azione({ azione: "vota", id: v.id, proposta: i }) }));
-          else if (v.modo === "titolare" && v.posso_decidere) bottoni.push(h("button", { type: "button", class: "tm-bottone", testo: "Decido questa", onclick: () => {
-            const nota = prompt("Una nota per il verbale (facoltativa)", "") ?? null;
+          else if (v.modo === "titolare" && v.posso_decidere) bottoni.push(h("button", { type: "button", class: "tm-bottone", testo: "Decido questa", onclick: async () => {
+            const nota = await chiediTesto({ titolo: "Una nota per il verbale (facoltativa)", ok: "Decido questa", facoltativo: true, lungo: true });
             if (nota !== null) azione({ azione: "decidi", id: v.id, proposta: i, nota });
           } }));
-          else bottoni.push(h("button", { type: "button", class: v.pareri?.[v.io]?.proposta === i ? "tm-bottone" : "tm-bottone-leggero", testo: "La consiglio", onclick: () => {
-            const parere = prompt("Perché? (facoltativo: lo legge chi decide)", "");
+          else bottoni.push(h("button", { type: "button", class: v.pareri?.[v.io]?.proposta === i ? "tm-bottone" : "tm-bottone-leggero", testo: "La consiglio", onclick: async () => {
+            const parere = await chiediTesto({ titolo: "Perché? (facoltativo: lo legge chi decide)", ok: "La consiglio", facoltativo: true, lungo: true });
             if (parere !== null) azione({ azione: "vota", id: v.id, proposta: i, parere });
           } }));
         }
@@ -161,7 +161,7 @@
         quando.addEventListener("change", () => azione({ azione: "compito", id: v.id, indice: i, scadenza: quando.value }));
         fatto.addEventListener("change", () => azione({ azione: "compito", id: v.id, indice: i, fatto: fatto.checked }));
         compiti.append(h("div", { class: "tm-compito" + (c.fatto ? " fatto" : "") }, fatto, h("span", { class: "tm-compito-testo", testo: c.testo }), chi, quando,
-          c.promemoria ? h("span", { class: "tm-muto tm-piccolo", title: "Le arriva un promemoria", testo: "⏰" }) : null));
+          c.promemoria ? h("span", { class: "tm-muto tm-piccolo", title: "Le arriva un promemoria" }, segno("sveglia")) : null));
       });
       const nuovo = h("input", { class: "tm-campo", placeholder: "Aggiungi un compito" });
       nuovo.addEventListener("keydown", (e) => { if (e.key === "Enter" && nuovo.value.trim()) azione({ azione: "compito", id: v.id, testo: nuovo.value }); });
