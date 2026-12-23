@@ -79,7 +79,7 @@ def _ufficiale(dominio: str, domanda: str) -> bool:
 
 
 def _cifre(corpo: str) -> set[str]:
-    return set(re.findall(r"\d+(?:[.,]\d+)?\s?(?:€|euro)", _semplice(corpo).replace("euro", "€")))
+    return set(re.findall(r"(?<!\d)\d+(?:[.,]\d+)?\s?(?:€|euro)", _semplice(corpo).replace("euro", "€")))
 
 
 def _scegli(risultati: list[dict], domanda: str, consentiti: list[str] | None) -> list[dict]:

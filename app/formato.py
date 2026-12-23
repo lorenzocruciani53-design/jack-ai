@@ -156,7 +156,7 @@ Poi, in una riga: la scelta che esce dai conti e il motivo principale; in grasse
 - 1 o 2 casi
 Chiudi con una frase: la cosa da controllare prima di decidere."""
 _NUMERO_CON_UNITA = re.compile(
-    r"(?i)(?:[€$£]\s?\d[\d.,]*|\b\d[\d.,]*\s?(?:[€$£%]|euro\b|dollari\b|k\b|mila\b|km\b|chilometr\w+|metr\w+|mq\b|m2\b|minut\w+|min\b|or[ae]\b|giorn\w+|settiman\w+|mes[ei]\b|"
+    r"(?i)(?:[€$£]\s?\d[\d.,]{0,20}|\b\d[\d.,]{0,20}\s?(?:[€$£%]|euro\b|dollari\b|k\b|mila\b|km\b|chilometr\w+|metr\w+|mq\b|m2\b|minut\w+|min\b|or[ae]\b|giorn\w+|settiman\w+|mes[ei]\b|"
     r"ann[oi]\b|litr\w+|kg\b|kilo\b|chil[oi]\b|gramm\w+|kwh?\b|watt\b|gb\b|persone\b))")
 
 
@@ -224,7 +224,7 @@ def da_correggere(domanda: str) -> bool:
     return any(_CHIEDE_DI_CORREGGERE.search(x) for x in (inizio, fine)) and not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine))
 
 
-_RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(?P<prima>[^→\n]{1,160}?)\s*(?:→|[-=]>)\s*(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")
+_RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s++(?P<prima>[^→\n]{1,160}?)\s*+(?:→|[-=]>)\s*+(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")
 _RE_BLOCCO_INTERO = re.compile(r"(?ms)^```(?:testo|text|txt|markdown)?[ \t]*\n(.*?)^```[ \t]*$")
 
 
@@ -292,7 +292,7 @@ _LINGUE_TESTO = re.compile(r"(?i)^(?:testo|text|txt|plain|plaintext|markdown|md|
 # in fondo alla risposta restava un riquadro di codice con scritto «suggerimenti» (22/12/2026).
 _NOMI_BLOCCHI = {**dict.fromkeys(("suggerimenti", "suggerimento", "suggestioni", "suggestione", "suggestions", "seguito"), "suggerimenti"),
                  **dict.fromkeys(("scelta", "scelte", "opzioni"), "scelta"), **dict.fromkeys(("quiz", "questionario"), "quiz"), "testo": "testo", "opera": "opera"}
-_RE_NOME_SOTTO = re.compile(r"^\s*[*_#]*\s*([A-Za-z]+)\s*:?\s*[*_]*\s*:?\s*$")
+_RE_NOME_SOTTO = re.compile(r"^\s*+[*_#]*+\s*+([A-Za-z]+)\s*+:?\s*+[*_]*+\s*+:?\s*$")
 _RE_DENTRO = re.compile(r"^\s*(?:[-*•+?]|\d+[.)]|[A-ZÀ-Þ«\"“])")
 _RE_APERTURA = re.compile(r"(?i)^(?:certo(?: che s[iì])?|certamente|assolutamente|volentieri|ottima domanda|bella domanda|sure|certainly|"
                           r"of course|great question)(?:\s*[!.]+\s*|,\s*(?=ecco\b|here\b))")

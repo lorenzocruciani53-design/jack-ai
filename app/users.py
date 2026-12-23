@@ -367,7 +367,7 @@ _RE_EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[A-Za-z]{2,}$")
 
 
 def email_valida(email: str) -> bool:
-    return bool(_RE_EMAIL.match(email or "")) and len(email) <= 254
+    return 0 < len(email or "") <= 254 and bool(_RE_EMAIL.match(email))
 
 
 class EmailGiaUsata(ValueError):

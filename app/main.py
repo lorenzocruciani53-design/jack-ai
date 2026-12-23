@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import sys
+import time
 import httpx
 from pathlib import Path
 from fastapi import Depends, FastAPI, Request
@@ -13,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as ErroreHttp
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import agente_pc, ai_router, backup, collegamento_pc, config, crediti, lavori, proattivo, promemoria, push, quotidiano, storage
+from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, lavori, proattivo, promemoria, push, quotidiano, storage
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
 from . import preferenze, team_tavoli, trasloco, voce  # noqa: F401
@@ -87,11 +89,14 @@ def sitemap(request: Request):
 class _LimiteCorpo:
     """Nessuna richiesta oltre 100 MB: un caricamento enorme riempirebbe la memoria del server (512 MB su Render) e
     lo farebbe cadere per tutti. Vale anche per chi non dice la lunghezza (chunked). E 100 MB solo dove arrivano
-    davvero dei file e solo a chi ha un accesso firmato da Jack: per tutto il resto (login, registrazione, moduli,
-    JSON) il massimo e' 1 MB. Prima bastavano 4 o 5 richieste da 100 MB a /login, senza account, per farlo cadere."""
+    davvero dei file: per tutto il resto (moduli, JSON) il massimo e' 1 MB, e 64 KB per chi non ha un accesso firmato
+    da Jack (login, registrazione)."""
 
     MASSIMO = 100 * 1024 * 1024  # le foto partono gia' ridotte; i file grandi vanno dritti nell'archivio R2
     MASSIMO_NORMALE = 1024 * 1024  # il JSON piu' grande dell'app (foto del profilo, un file di Jack Code) sta sotto i 400 KB
+    MASSIMO_DA_FUORI = 64 * 1024   # chi non e' entrato scrive solo un'email, una password, una prenotazione: poche righe
+    ALTRI_SERVIZI = ("/api/pagamenti/", "/alexa")  # qui scrivono Stripe e Amazon, che non hanno un accesso: il massimo normale
+    SENZA_ACCESSO = ("/api/password-dimenticata", "/api/reset-password")  # delle /api, quelle per chi non riesce a entrare
     # Le sole rotte che ricevono file: chat con allegati, voce da trascrivere, file del Team. Tutte vogliono l'accesso.
     CON_FILE = ("/api/chat", "/api/voce/trascrivi", "/api/team/logo", "/api/team/file", "/api/team/storico")
     CON_FILE_INIZIO = ("/api/team/importa/",)
@@ -107,6 +112,10 @@ class _LimiteCorpo:
     def _massimo(self, scope) -> tuple[int, bool]:
         """(quanti byte al massimo, manca l'accesso che darebbe piu' spazio?)."""
         percorso = scope.get("path") or ""
+        if scope.get("method") in ("GET", "HEAD", "OPTIONS"):  # chiedono e basta: non portano niente
+            return self.MASSIMO_DA_FUORI, False
+        if not percorso.startswith(self.ALTRI_SERVIZI) and not _accesso_firmato(scope):
+            return self.MASSIMO_DA_FUORI, percorso.startswith("/api/") and percorso not in self.SENZA_ACCESSO
         if percorso in self.CON_TESTO_LUNGO:
             grande = self.CON_TESTO_LUNGO[percorso]
         elif percorso in self.CON_FILE or percorso.startswith(self.CON_FILE_INIZIO):
@@ -115,60 +124,141 @@ class _LimiteCorpo:
             grande = next((m for inizio, m in self.CON_TESTO_LUNGO_INIZIO.items() if percorso.startswith(inizio)), 0)
             if not grande:
                 return self.MASSIMO_NORMALE, False
-        if _accesso_firmato(scope):
-            return grande, False
-        return self.MASSIMO_NORMALE, True
+        return grande, False
+
+    # Un caricamento che si pianta tiene occupato un posto che e' di tutti.
+    FERMO = 60          # secondi senza che arrivi niente
+    DURATA = 15 * 60    # per una richiesta intera: 100 MB con una rete lenta
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
-            return await self.app(scope, receive, send)
+            return await self.app({**scope, "jack_filo": receive} if scope["type"] == "websocket" else scope, receive, send)
         massimo, senza_accesso = self._massimo(scope)
-        lunghezza = dict(scope.get("headers") or []).get(b"content-length", b"")
+        troppo = self._troppo(massimo, senza_accesso)
+        intestazioni = dict(scope.get("headers") or [])
+        lunghezza = intestazioni.get(b"content-length", b"")
         if lunghezza.isdigit() and int(lunghezza) > massimo:
-            return await self._troppo(send, massimo, senza_accesso)
-        letti, iniziata = 0, False
+            return await self._rifiuta(send, *troppo)
+        # Cento caricamenti da 100 MB insieme non devono riempire ne' il disco (dove Starlette tiene i file dei moduli) ne' la
+        # memoria (tutti gli altri corpi): si contano mentre arrivano, tutti insieme e per ogni persona.
+        conto = argini.SU_DISCO if intestazioni.get(b"content-type", b"").lower().startswith(b"multipart/") else argini.IN_MEMORIA
+        chi = _chi_firma(scope) if massimo > self.MASSIMO_NORMALE else ""
+        letti, contati, arrivata, iniziata, rifiuto = 0, 0, False, False, None
+        scadenza = time.monotonic() + self.DURATA
+
+        def libera():
+            nonlocal contati
+            conto.togli(contati, chi)
+            contati = 0
 
         async def ricevi():
-            nonlocal letti
-            messaggio = await receive()
-            if messaggio["type"] == "http.request":
-                letti += len(messaggio.get("body") or b"")
-                if letti > massimo:
-                    raise _CorpoTroppoGrande()
+            nonlocal letti, contati, arrivata, rifiuto
+            if arrivata or iniziata:
+                return await receive()
+            try:
+                async with asyncio.timeout(min(self.FERMO, scadenza - time.monotonic())):
+                    messaggio = await receive()
+            except TimeoutError:
+                rifiuto = 408, "Il caricamento si è fermato: riprova."
+                raise _CorpoRifiutato() from None
+            arrivata = messaggio["type"] != "http.request" or not messaggio.get("more_body")
+            letti += len(messaggio.get("body") or b"")
+            if letti > massimo:
+                rifiuto = troppo
+            elif letti > self.MASSIMO_NORMALE and not conto.aggiungi(letti - contati, chi):
+                rifiuto = 503, argini.TROPPI_FILE
+            elif letti > self.MASSIMO_NORMALE:
+                contati = letti
+            if rifiuto:
+                raise _CorpoRifiutato()
             return messaggio
 
         async def manda(messaggio):
             nonlocal iniziata
-            iniziata = iniziata or messaggio["type"] == "http.response.start"
+            if rifiuto and not iniziata:
+                return  # la rotta direbbe solo «corpo illeggibile»: il motivo vero parte qui sotto
+            if messaggio["type"] == "http.response.start":
+                iniziata = True
+                libera()  # chi risponde ha gia' letto tutto
             await send(messaggio)
 
         try:
             await self.app(scope, ricevi, manda)
-        except _CorpoTroppoGrande:
-            if not iniziata:
-                await self._troppo(send, massimo, senza_accesso)
+        except Exception:
+            if not rifiuto:
+                raise
+        finally:
+            libera()
+        if rifiuto and not iniziata:
+            await self._rifiuta(send, *rifiuto)
 
     @classmethod
-    async def _troppo(cls, send, massimo: int | None = None, senza_accesso: bool = False):
-        stato = 413
+    def _troppo(cls, massimo: int, senza_accesso: bool) -> tuple[int, str]:
         if senza_accesso:
             # Un file mandato da chi non e' (piu') dentro: la stessa risposta che darebbe la rotta, senza leggerlo.
-            stato, corpo = 401, b'{"error":"non autenticato"}'
-        elif massimo in (None, cls.MASSIMO):
-            corpo = b'{"error":"File troppo grande (massimo 100 MB in tutto)."}'
-        else:
-            corpo = b'{"error":"Richiesta troppo grande."}'
+            return 401, "non autenticato"
+        return 413, "File troppo grande (massimo 100 MB in tutto)." if massimo == cls.MASSIMO else "Richiesta troppo grande."
+
+    @staticmethod
+    async def _rifiuta(send, stato: int, motivo: str) -> None:
+        # «limite_allegati»: la chat rimette il messaggio nella casella e mostra il motivo, invece di perderlo.
+        corpo = json.dumps({"error": motivo, **({"limite_allegati": True} if stato in (408, 413, 503) else {})}, ensure_ascii=False).encode()
         await send({"type": "http.response.start", "status": stato,
                     "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(corpo)).encode())]})
         await send({"type": "http.response.body", "body": corpo})
 
 
-class _CorpoTroppoGrande(Exception):
+class _CorpoRifiutato(Exception):
     pass
 
 
+class _SoloQuestoPC:
+    """Il Jack personale comanda il PC su cui gira (file, comandi, schermo): risponde solo a chi e' seduto li'. Non alla rete
+    di casa, e nemmeno a una pagina web qualsiasi aperta nel browser dello stesso PC: potrebbe arrivarci con un nome suo che
+    porta a 127.0.0.1, o mandare moduli da un altro sito. Sul server (senza JACK_PERSONALE) lascia passare tutto."""
+
+    def __init__(self, app_asgi):
+        self.app = app_asgi
+
+    @staticmethod
+    def _nome_locale(host: str) -> bool:
+        """«127.0.0.1:8000», «localhost», «[::1]:8000», e i nomi .localhost, che ogni browser tiene dentro il computer."""
+        nome = re.fullmatch(r"(\[::1\]|[a-z0-9.-]+)(?::\d{1,5})?", host.strip().lower())
+        return bool(nome) and (nome[1] in ("127.0.0.1", "localhost", "[::1]") or nome[1].endswith(".localhost"))
+
+    @classmethod
+    def _da_qui(cls, scope) -> bool:
+        from .web_comune import _ip
+        chi = _ip((scope.get("client") or ("",))[0])
+        if chi is None or not chi.is_loopback:
+            return False
+        intestazioni = [(k.lower(), v.decode("latin-1")) for k, v in scope.get("headers") or []]
+        host = [v for k, v in intestazioni if k == b"host"]
+        if len(host) != 1 or not cls._nome_locale(host[0]):
+            return False
+        if scope["type"] == "http" and scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            return True
+        # Chi cambia qualcosa, o apre un canale, dal browser dice da quale sito arriva; i programmi non lo dicono.
+        return all(v.lower().startswith(("http://", "https://")) and cls._nome_locale(v.split("://", 1)[1])
+                   for k, v in intestazioni if k == b"origin")
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket") or not collegamento_pc.locale() or self._da_qui(scope):
+            return await self.app(scope, receive, send)
+        if scope["type"] == "websocket":
+            return await send({"type": "websocket.close", "code": 1008})
+        corpo = "Questo Jack si apre solo dal suo computer. Dal telefono usa l'app di Jack o Jack online.".encode()
+        await send({"type": "http.response.start", "status": 403,
+                    "headers": [(b"content-type", b"text/plain; charset=utf-8"), (b"content-length", str(len(corpo)).encode())]})
+        await send({"type": "http.response.body", "body": corpo})
+
+
 def _accesso_firmato(scope) -> bool:
-    """La richiesta porta un cookie di accesso firmato da Jack e non scaduto? Solo la firma (un conto veloce, niente
+    return bool(_chi_firma(scope))
+
+
+def _chi_firma(scope) -> str:
+    """Di chi e' il cookie di accesso della richiesta, se e' firmato da Jack e non scaduto. Solo la firma (un conto veloce, niente
     database): se l'accesso vale davvero lo controlla poi la rotta, qui serve solo a non far caricare 100 MB a chi
     non e' nemmeno entrato."""
     from starlette.requests import HTTPConnection
@@ -180,11 +270,11 @@ def _accesso_firmato(scope) -> bool:
         # non deve far sembrare «fuori» chi e' dentro.
         gettone = HTTPConnection(scope).cookies.get(nome, "")
         if not gettone:
-            return False
-        firma().loads(gettone, max_age=durata)
-        return True
+            return ""
+        dati = firma().loads(gettone, max_age=durata)
+        return str(dati.get("u") if isinstance(dati, dict) else dati) or "?"
     except Exception:  # noqa: BLE001 - firma falsa, scaduta o illeggibile: nel dubbio vale il limite piccolo
-        return False
+        return ""
 
 
 class _GzipSenzaStreaming:
@@ -209,7 +299,8 @@ class _GzipSenzaStreaming:
 from . import ambiente_prova  # noqa: E402
 ambiente_prova.aggancia(app)  # Jack di prova: striscia in alto e robots.txt chiuso (prima della compressione)
 app.add_middleware(_GzipSenzaStreaming)
-app.add_middleware(_LimiteCorpo)  # per ultimo: e' il primo a vedere la richiesta
+app.add_middleware(_LimiteCorpo)
+app.add_middleware(_SoloQuestoPC)  # per ultimo: e' il primo a vedere la richiesta
 
 
 @app.exception_handler(_CorpoNonValido)

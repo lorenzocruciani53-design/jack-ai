@@ -36,7 +36,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from . import media, preferenze, team_catalogo, users
+from . import argini, media, preferenze, team_catalogo, users
 
 TIPI = ("soci", "azienda")
 RUOLI = {"soci": ("socio", "pagante"), "azienda": ("titolare", "amministratore", "dipendente")}
@@ -794,20 +794,12 @@ def metti_logo(username: str, dati: bytes) -> str:
         raise ValueError("Il logo lo cambia chi gestisce il Team.")
     if len(dati) > 8 * 1024 * 1024:
         raise ValueError("Immagine troppo grande (massimo 8 MB).")
-    from PIL import Image
     try:
-        img = Image.open(io.BytesIO(dati))
-        img.load()
+        img = argini.apri_foto(dati, 600)
+    except argini.TroppoGrande as exc:
+        raise ValueError(f"Questa immagine {exc}") from exc
     except Exception as exc:  # noqa: BLE001
         raise ValueError("Non riesco ad aprire questa immagine.") from exc
-    if img.mode in ("RGBA", "LA", "P"):
-        img = img.convert("RGBA")
-        sfondo = Image.new("RGB", img.size, (255, 255, 255))
-        sfondo.paste(img, mask=img.split()[-1])
-        img = sfondo
-    else:
-        img = img.convert("RGB")
-    img.thumbnail((600, 600))
     uscita = io.BytesIO()
     img.save(uscita, "JPEG", quality=88)
     mid = media._ottieni_backend().salva(proprietario(team["id"]), "image/jpeg", uscita.getvalue(),
@@ -868,7 +860,7 @@ _VUOTE = {"della", "delle", "degli", "nostr", "facci", "lavor", "clien", "abbia"
 def proponi_moduli(descrizione: str) -> list[str]:
     """Per «Altro»: i moduli che somigliano al lavoro descritto (parole in comune con i moduli e con i settori).
     Senza AI: non costa niente, e chi crea il Team conferma o cambia la scelta."""
-    cercate = _radici(descrizione) - _VUOTE
+    cercate = _radici(str(descrizione or "")[:3000]) - _VUOTE
     if not cercate:
         return list(team_catalogo.SEMPRE)
     punti: dict[str, float] = {}

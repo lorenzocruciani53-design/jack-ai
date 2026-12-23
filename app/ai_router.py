@@ -5,6 +5,7 @@ web (tramite function calling: è il modello stesso a decidere di cercare).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import functools
 import json
@@ -21,7 +22,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
+from . import argini, codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
@@ -355,10 +356,7 @@ def _foto_da_disegnare(stato: dict, quale=None) -> str:
         indice = len(urls) - 1
     url = urls[max(0, min(indice, len(urls) - 1))]
     try:
-        from PIL import Image
-        img = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[-1])))
-        img = img.convert("RGB")
-        img.thumbnail((1600, 1600))
+        img = argini.apri_foto(base64.b64decode(url.split(",", 1)[-1]), 1600)
         buf = io.BytesIO()
         img.save(buf, "JPEG", quality=94, subsampling=0)  # il disegno copia i pixel: anche le macchie della compressione
         return base64.b64encode(buf.getvalue()).decode()
@@ -386,7 +384,7 @@ async def _opera_da_dipingere(stato: dict, argomenti: dict) -> str:
     prima = _FOTO_CHAT.get(chiave)
     gia = prima[1] if prima and time.time() - prima[0] <= DURATA_FOTO_CHAT else []
     _ricorda_foto(username, chiave[1], (gia + [f"data:{tipo};base64,{base64.b64encode(dati).decode()}"])[-8:])
-    return _foto_da_disegnare(stato) or "Non sono riuscito a preparare l'opera per Paint."
+    return await argini.in_corsia("foto", _foto_da_disegnare, stato) or "Non sono riuscito a preparare l'opera per Paint."
 
 
 _NOVITA_DIVISE: list[tuple[str, set[str], set[str], bool, bool]] | None = None
@@ -515,7 +513,7 @@ def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = Fal
     app, impostazioni...) tiravano dentro paragrafi che nessuno aveva chiesto.
     in_code: in Jack Code vanno sempre anche i paragrafi sui PC e su Jack Code (le regole per usarli); prima
     andavano tutte le novita', a ogni giro di strumenti."""
-    testi = [messaggio if isinstance(messaggio, str) else ""]
+    testi = [argini.estremi(messaggio) if isinstance(messaggio, str) else ""]
     for m in reversed(history or []):
         if m.get("role") == "user":
             if isinstance(m.get("content"), str):
@@ -1569,7 +1567,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)))
     messages = _con_la_forma(messages)
     try:
-        return await _chiama_con_riserve_subito(messages, model, tools)
+        return _asciutta(await _chiama_con_riserve_subito(messages, model, tools))
     except TempoScaduto:
         raise
     except AIRouterError:
@@ -1579,7 +1577,15 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         _HA_ATTESO.set(True)
         _evento("stato", "Tante persone stanno usando Jack in questo momento: aspetto un posto libero…")
         await asyncio.sleep(attesa)
-        return await _chiama_con_riserve_subito(messages, model, tools)
+        return _asciutta(await _chiama_con_riserve_subito(messages, model, tools))
+
+
+def _asciutta(data: dict) -> dict:
+    """La risposta dell'AI senza le file interminabili di righe vuote, come il messaggio dell'utente (argini.sfoltisci)."""
+    with contextlib.suppress(KeyError, IndexError, TypeError, AttributeError):
+        messaggio = data["choices"][0]["message"]
+        messaggio["content"] = argini.sfoltisci(messaggio.get("content"))
+    return data
 
 
 # Dopo uno strumento continua la stessa AI: le si da' un po' piu' di tempo prima di passare a un'altra, ma non 75 secondi.
@@ -2422,6 +2428,9 @@ async def chat_completion(
     _ATTENDI_SEGNALE.set(False)
     _SCELTA.set(None)
     _FORMA.set(None)
+    # Migliaia di righe vuote tenevano i controlli qui sotto occupati per secondi, e intanto Jack non rispondeva a nessuno.
+    user_message, domanda = argini.sfoltisci(user_message), argini.sfoltisci(domanda)
+    history = [m if (c := argini.sfoltisci(m.get("content"))) is m.get("content") else {**m, "content": c} for m in history]
     # Cosa ha fatto davvero Jack nelle risposte di prima (salvato con ogni risposta): serve a lui, non va ai modelli
     # come campo del messaggio.
     contestato = bool(_CONTESTA.search(domanda if domanda is not None else user_message or ""))
@@ -4536,7 +4545,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                                                      "dettaglio", "schermo", "zona", "mi_aspetto")}
     attesa = ATTESA_SCHERMO
     if nome == "pc_disegna_foto":
-        foto = _foto_da_disegnare(stato, argomenti.get("foto"))
+        foto = await argini.in_corsia("foto", _foto_da_disegnare, stato, argomenti.get("foto"))
         if not foto:
             return ("Non ho nessuna foto da ricopiare in questa chat: chiedi all'utente di mandarla (allegata al "
                     "messaggio) e poi richiama pc_disegna_foto.")

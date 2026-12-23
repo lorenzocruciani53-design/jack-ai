@@ -51,19 +51,8 @@ _MODI_ACCESSO = ("accedi", "registrati", "codice", "inviata", "confermare", "dim
 def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", codice: str = "",
                     ok: str = "", token: str = "", stato: int = 200) -> HTMLResponse:
     testo = (STATIC / "login.html").read_text(encoding="utf-8")
-    if modo not in _MODI_ACCESSO:
-        modo = "accedi"
-    testo = testo.replace('data-modo="accedi"', f'data-modo="{modo}"', 1)
-    # L'anteprima del link (WhatsApp, inviti degli amici) vuole l'indirizzo intero dell'immagine, come nel sito.
-    testo = testo.replace("{{SITO}}", config.SITE_URL.rstrip("/"))
-    testo = testo.replace("{{EMAIL}}", html.escape(email, quote=True))
-    testo = testo.replace("{{TOKEN}}", html.escape(token, quote=True))
-    if errore:
-        testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso" role="alert">{html.escape(errore)}</p>')
-    elif ok:
-        testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso ok" role="status">{html.escape(ok)}</p>')
-    if codice:
-        testo = testo.replace("<!--CODICE-->", codice)
+    # Prima si toglie quello che non serve, poi entra quello che ha scritto chi accede: cosi' queste ricerche leggono solo la
+    # nostra pagina, mai un testo lungo quanto vuole lui.
     if not accesso_esterno.attivo("apple"):
         # Apple costa 99 euro l'anno (Apple Developer Program): il pulsante compare solo con le chiavi.
         testo = re.sub(r"\s*<!--APPLE-->.*?<!--/APPLE-->", "", testo, flags=re.S)
@@ -72,6 +61,19 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
     if not accesso_esterno.attivo("google") and not accesso_esterno.attivo("apple"):
         testo = re.sub(r"\s*<!--ESTERNI-->.*?<!--/ESTERNI-->", "", testo, flags=re.S)
         testo = re.sub(r'\s*<div class="a-esterni" data-per="accedi registrati">\s*</div>', "", testo)
+    if modo not in _MODI_ACCESSO:
+        modo = "accedi"
+    testo = testo.replace('data-modo="accedi"', f'data-modo="{modo}"', 1)
+    # L'anteprima del link (WhatsApp, inviti degli amici) vuole l'indirizzo intero dell'immagine, come nel sito.
+    testo = testo.replace("{{SITO}}", config.SITE_URL.rstrip("/"))
+    testo = testo.replace("{{EMAIL}}", html.escape(email[:254], quote=True))
+    testo = testo.replace("{{TOKEN}}", html.escape(token[:500], quote=True))
+    if errore:
+        testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso" role="alert">{html.escape(errore)}</p>')
+    elif ok:
+        testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso ok" role="status">{html.escape(ok)}</p>')
+    if codice:
+        testo = testo.replace("<!--CODICE-->", codice)
     return HTMLResponse(versiona_asset(testo), status_code=stato)  # lingua.js e gli stili sempre aggiornati
 
 

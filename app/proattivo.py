@@ -38,7 +38,7 @@ _MESI = {
 }
 _RE_RICORRENZA = re.compile(r"compleann|anniversar|onomastic|birthday|anniversary|cumplea|aniversari|anniversaire|"
                             r"geburtstag|jahrestag|aniversário", re.I)
-_RE_DATA_MESE = re.compile(r"\b(\d{1,2})\s*(?:º|°|st|nd|rd|th|\.|de)?\s*(?:di\s+|de\s+|of\s+)?([a-zà-ÿ]{3,10})\b", re.I)
+_RE_DATA_MESE = re.compile(r"\b(\d{1,2})\s*+(?:º|°|st|nd|rd|th|\.|de)?\s*+(?:di\s++|de\s++|of\s++)?([a-zà-ÿ]{3,10})\b", re.I)
 _RE_MESE_DATA = re.compile(r"\b([a-z]{3,10})\s+(\d{1,2})(?:st|nd|rd|th)?\b", re.I)  # «March 12»
 _RE_DATA_NUMERI = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})(?:[/.-]\d{2,4})?\b")
 # Impegni di cui chiedere com'e' andata (non «compra il latte»).

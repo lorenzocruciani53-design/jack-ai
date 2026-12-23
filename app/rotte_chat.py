@@ -9,7 +9,7 @@ import time
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, attachments, attese, auth, collegamento_pc, crediti, diretta, immagini, opere, pagamenti, piani, push, riassunto_chat, storage, users
+from . import ai_router, allegati, argini, attachments, attese, auth, collegamento_pc, crediti, diretta, immagini, opere, pagamenti, piani, push, riassunto_chat, storage, users
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
 
@@ -30,6 +30,19 @@ class _FileLetto:
 
     async def read(self) -> bytes:
         return self._dati
+
+
+async def _in_memoria(user: str, files: list[UploadFile]) -> argini.Carico:
+    """I file del messaggio, copiati. Prima di leggerli si guarda quanto pesano: finivano tutti in memoria, anche cento MB, e
+    solo dopo si controllava."""
+    for f in files:
+        allegati.controlla_peso(f.filename or "file", f.size or 0)
+    letti = argini.carico(sum(f.size or 0 for f in files), user)
+    if letti is None:
+        raise allegati.ErroreAllegati(argini.TROPPI_FILE, 503)
+    for f in files:
+        letti.append(_FileLetto(f.filename or "", f.content_type or "", await f.read()))
+    return letti
 
 
 def _riferimenti_allegati(testo: str) -> list[dict]:
@@ -70,6 +83,16 @@ async def api_chat(
     if file is not None:
         files = file if isinstance(file, list) else [file]
     riferimenti = _riferimenti_allegati(allegati_caricati)
+    utente = _require_user(request)
+    if not utente:  # prima chi e', poi i file in memoria
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if len(message) > argini.MASSIMO_MESSAGGIO:
+        return JSONResponse({"error": "Il messaggio è troppo lungo: mettilo in un file e allegalo.", "limite_allegati": True},
+                            status_code=413)
+    try:
+        files = await _in_memoria(utente, files)
+    except allegati.ErroreAllegati as exc:
+        return JSONResponse({"error": str(exc), "limite_allegati": True}, status_code=exc.stato)
     if not stream:
         return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files,
                                 {"vocale": bool(vocale), "guida": vocale == "guida", "tronca_testo": tronca_testo, "app": app_code,
@@ -78,13 +101,9 @@ async def api_chat(
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
     # identico a quello della modalita' normale. Se la connessione cade (app chiusa, telefono in
     # tasca) il lavoro va avanti e la risposta si salva; lo ferma solo il pulsante Stop.
-    if not _require_user(request):  # prima chi e', poi i file in memoria
-        return JSONResponse({"error": "non autenticato"}, status_code=401)
-    files = [_FileLetto(f.filename or "", f.content_type or "", await f.read()) for f in files]
     coda: asyncio.Queue = asyncio.Queue()
     ctx: dict = {"parziale": [], "vocale": bool(vocale), "guida": vocale == "guida", "tronca_testo": tronca_testo, "app": app_code,
                  "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti}
-    utente = _require_user(request)
     bt = BackgroundTasks()
     ctx["coda"] = coda  # per «Stop» premuto da un altro dispositivo: chi aspetta qui deve ricevere la fine
     ctx["pagina"] = pagina[:40]  # la pagina che scrive: gli altri dispositivi vedono la risposta in diretta (diretta.py)
@@ -430,13 +449,14 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             with contextlib.suppress(Exception):
                 await asyncio.to_thread(storage.elimina_conversazione, user, conv_id)
         return JSONResponse({"error": str(exc), "limite_allegati": True}, status_code=exc.stato)
+    files.libera()  # letti: la risposta puo' durare minuti, e la memoria serve agli altri
     foto = letti.foto
     video_frames = letti.video_frames
     video_transcript = None
     pezzi_testo_allegati = letti.pezzi
     note_allegato = letti.marcatori
 
-    immagini_ai = await asyncio.to_thread(immagini.fogli, foto)
+    immagini_ai = await argini.in_corsia("foto", immagini.fogli, foto)
     image_data_urls = [attachments.image_to_data_url(d, t) for d, t in immagini_ai]
     if len(immagini_ai) < len(foto):
         pezzi_testo_allegati.append(

@@ -14,7 +14,7 @@ import re
 import unicodedata
 from typing import NamedTuple
 
-from . import azioni_pc
+from . import argini, azioni_pc
 
 
 class Cosa(NamedTuple):
@@ -54,7 +54,7 @@ _SENZA = re.compile(r"\bsenza\s+(?:salvar\w*|problem\w+|error\w+|intopp\w+|perde
 
 def _leggi(testo: str, che: str = "") -> str:
     """Senza accenti, minuscolo, senza grassetti e virgolette, e lungo uguale: i punti trovati qui valgono sul testo vero. «è» resta: non e' «e»."""
-    t = re.sub(r"(?m)^(\s*)\*(?=\s)", r"\1-", testo).replace("È", "è")
+    t = re.sub(r"(?m)^([^\S\n]*)\*(?=\s)", r"\1-", testo).replace("È", "è")
     t = re.sub(r"\w[èé]|[èé]\w", lambda m: m.group(0).replace("è", "e").replace("é", "e"), t).replace("é", "è")
     t = re.sub(r"(?<![\w'])e'(?=\s)", "è ", "".join(map(_liscia, t)))
     t = _MODI_DI_DIRE.sub(lambda m: " " * len(m.group()), _SENZA.sub(lambda m: " " * len(m.group()), t))
@@ -120,7 +120,7 @@ _IN_PIU = re.compile(r"^\W*(?:vuoi|ti\s+serv(?:e|ono)|ti\s+va|posso|desideri|pre
 _QUELLA = re.compile(r"\b(?:riprov|ritent|rifac|salv|chiud|forz|conferm|comunque|stesso|nuovo|ancora)\w*|\bche\s+(?:te\s+)?(?:l[oaie]|gli|l')(?![\w'])\s*\w")
 _NON_VICINO = re.compile(r"(?:\b(?:non|tranne|eccetto|salvo|meno|senza|manca\w*|no|se|quando|prima\s+di|avevi|hai)|(?<!ho )\bappena)\b[^,;:.]{0,40}$")
 # Il «chiuso» e' subito prima del nome: quello che viene dopo la virgola parla d'altro. Dopo un altro nome non ci dev'essere niente in mezzo («Audacity chiuso, …»).
-_GIA_DETTO = {che: (re.compile(rf"(?:{r.pattern})(?:\W+[\w']+){{0,6}}\W*$"), re.compile(rf"(?:{r.pattern})(?:[ ']+(?!e\b)[\w']+){{0,6}}[ ']*$")) for che, r in _DICE.items()}
+_GIA_DETTO = {che: (re.compile(rf"(?:{r.pattern})(?:\W+\w[\w']*+){{0,6}}\W*$"), re.compile(rf"(?:{r.pattern})(?:[ ']+(?!e\b)\w[\w']*+){{0,6}}[ ']*$")) for che, r in _DICE.items()}
 _ALTRO_VERBO = {"chiudi": re.compile(r"\b\w{2,}(?:at|it|ut|ott|ess|ert)[oaie]\b|\b(?:ho|è|era|sono|ha|sta)\b"),
                 "scrivi": re.compile(r"\b\w{3,}at[oaie]\b|\b(?:lett|sentit|vist|apert)[oaie]\b|\b(?:ho|abbiamo|è|sono)\b"),
                 "crea": re.compile(r"\b(?:ho|è|sono|devi|parte|comincia|inizia|finisce)\b")}
@@ -265,7 +265,7 @@ def _senza_eco(f: str, sue: set) -> str:
 def taciute(testo, mancanze: list[Manca], chiesto="") -> list[Manca]:
     """Quello che manca di sicuro e che la risposta non ammette da nessuna parte: o tace, o lo da' per fatto in un modo che non si conosce («i tuoi sono
     avvisati», «Steam è sistemato»). La frase vera in piu' non fa danno; il silenzio si', perche' lui crede che sia fatto."""
-    zitte, sue_parole = [], {p[:5] for p in _piatto(chiesto).split() if len(p) > 4} - {"apert", "ancor", "nient", "nessu"}
+    zitte, sue_parole = [], {p[:5] for p in _piatto(argini.estremi(chiesto)).split() if len(p) > 4} - {"apert", "ancor", "nient", "nessu"}
     for m in mancanze if isinstance(testo, str) and testo.strip() and _in_italiano(testo) else ():   # in un'altra lingua non si sa se l'ha detto
         t, cose = _leggi(testo, m.che), []
         frasi = [t[da:min(a, da + 1500)] for da, a, _sopra in _frasi(t)]
@@ -476,11 +476,11 @@ _COPIA = re.compile(r"(?i)\b(?:mett\w+|aggiung\w+|con)\s+(?:anche\s+)?(?P<e>[^\W
 _GRUPPO = re.compile(r"\b[Gg]rupp[oi]\s+(?:del(?:la)?\s+|di\s+|dell')?(?P<e>[A-ZÀ-Ý][\w']+|(?!(?:che|di|se|per|su|via|con|whatsapp|telegram|dove|delle?|dei|degli|il|la|e|a)\b)[a-zà-ÿ]{3,})"
                      r"(?:\s+e\s+(?P<f>[A-ZÀ-Ý][\w']+))?")
 # «Nel gruppo Mare rispondi a Gigi»: Gigi lo legge li'. «Scrivi nel gruppo e a Paola» no.
-_LI_A = re.compile(rf"(?i)(?:\W+(?!(?:e|ed|poi)\b)[\w']+){{0,3}}?\W+(?:scriv|rispond|comunic|chied|di['ì]?\W|fai\s+sapere|mand|invi|inoltr)\w*(?:\W+(?!(?:e|ed|poi)\b)[\w']+){{0,2}}?\W+{_A}(?P<e>[^.!?\n:«\"]{{2,90}})")
-_INDIRIZZO = re.compile(r"\b([^\W\d_])([\w+-]*)[\w.+-]*@[\w-]+(?:\.[\w-]+)+")   # «a ennio@example.com» si legge «a Ennio»
+_LI_A = re.compile(rf"(?i)(?:\W+(?!(?:e|ed|poi)\b)\w[\w']*+){{0,3}}?\W+(?:scriv|rispond|comunic|chied|di['ì]?\W|fai\s+sapere|mand|invi|inoltr)\w*(?:\W+(?!(?:e|ed|poi)\b)\w[\w']*+){{0,2}}?\W+{_A}(?P<e>[^.!?\n:«\"]{{2,90}})")
+_INDIRIZZO = re.compile(r"\b([^\W\d_])([\w+-]{0,64}+)[\w.+-]{0,64}+@[\w-]+(?:\.[\w-]+)+")   # «a ennio@example.com» si legge «a Ennio»
 _CI_PENSA_LUI = re.compile(rf"(?i)\b(?:(?:di|dir|chiedi|chieder|scrivi)(?:gli|le)|(?:di['ì]?|chiedi|scrivi|manda)\s+{_A})(?:(?!\bricordati\b)[^.!?\n]){{0,80}}?\bdi\s+$")   # «... e digli di avvisare Gigi»
-_ANCHE_A = re.compile(rf"(?i)^\W*(?:(?:ok|bene|e|ed|ora|adesso|poi|anche|pure|idem|uguale|(?:la\s+)?stessa\s+cosa|lo\s+stesso)\W+)+{_A}(?P<v>)(?P<e>[^.!?\n:«\"]{{2,60}}?)\s*[?!.]*\s*$")
-_E_LUI = re.compile(rf"(?i)^\W*(?:(?:ok|bene|e|ed|ora|adesso|poi|anche|pure)\W+)*{_A}(?P<e>[^\W\d_][\w']+)\s*[?!.]*\s*$")
+_ANCHE_A = re.compile(rf"(?i)^\W*(?:(?:ok|bene|e|ed|ora|adesso|poi|anche|pure|idem|uguale|(?:la\s+)?stessa\s+cosa|lo\s+stesso)\W+)+{_A}(?P<v>)(?P<e>[^.!?\n:«\"]{{2,60}}?)\s*+[?!.]*+\s*$")
+_E_LUI = re.compile(rf"(?i)^\W*(?:(?:ok|bene|e|ed|ora|adesso|poi|anche|pure)\W+)*{_A}(?P<e>[^\W\d_][\w']+)\s*+[?!.]*+\s*$")
 _FINE_NOMI = re.compile(r"(?i)\s(?:che|di|su|per|via|con|dal|dalla|sul|nel|in|se|tramite|digli|dille|dicendo|chiedi\w*|quell\w+|"
                         r"e\s+(?:poi|dimmi|alza|abbassa|metti|mettil\w|apri|chiudi|crea|ricorda\w*|segna|svegliami|porta|fai|fammi|cerca|manda\w*|scriv\w*|di|avvisa))\b|\s['‘“]|\s+e\s+d[iì]'")
 _DI_CASA = re.compile(r"(?i)(?:mamma|pap[aà]|babbo|nonn[aoi]|zi[aoe]|sorell[ae]|fratell[oi]|moglie|marito|figli[aoe]?|cugin[aoie]|nipot[ei]|suocer[aoi]|cognat[aoei]|ragazz[ao]|fidanzat[ao]|"
@@ -488,10 +488,10 @@ _DI_CASA = re.compile(r"(?i)(?:mamma|pap[aà]|babbo|nonn[aoi]|zi[aoe]|sorell[ae]
                       r"president\w+|padron[ae]|amic[aoi]|maestr[aoe]|insegnant[ei]|allenator[ei]|client[ei]|geometra|architett[oa]|parrucchier[ae]|veterinari[oa])$")
 _NESSUNO = {"tutti", "tutte", "lui", "lei", "loro", "me", "te", "noi", "voi", "casa", "cena", "pranzo", "letto", "posto", "parte", "domani", "stasera", "natale", "capodanno",
             "pasqua", "ferragosto", "destra", "sinistra", "schermo", "stampa", "video", "mano", "voce", "tempo", "fine", "inizio", "distanza", "richiesta", "caso", "turno", "quelli", "quelle", "quello", "quella", "altri", "un", "una", "chi", "che", "mezzogiorno", "mezzanotte", "scuola", "lavoro"}
-_COSA = re.compile(r"(?i)(?:^|\s+)(?:il|lo|la|i|gli|le|un|una|uno|quest[oaie]|tutt[oaie]|foto|video|file|document\w+|messagg\w+|e?-?mail|link|indirizz\w+|numer\w+|pdf|audio|vocal\w+|"
+_COSA = re.compile(r"(?i)(?:^|(?<!\s)\s++)(?:il|lo|la|i|gli|le|un|una|uno|quest[oaie]|tutt[oaie]|foto|video|file|document\w+|messagg\w+|e?-?mail|link|indirizz\w+|numer\w+|pdf|audio|vocal\w+|"
                    r"sold\w+|invit\w+|augur\w+|salut\w+|baci\w*|appunt\w+|list[ae]|ricett\w+|preventiv\w+|fattur\w+|contratt\w+|verbal\w+|posizion\w+|screenshot|immagin\w+|gif|not[ae]|"
                    r"curriculum|ricevut\w+|bigliett\w+|programm\w+|orar\w+|conferm\w+|rispost\w+|copi[ae]|niente|qualcosa|subito|oggi|domani|stasera|adesso|ora|dopo|entro|prima|alle|"
-                   r"verso|grazie|ciao|buon\w*|ok|okay|no|s[iì]|va\s+bene|certo|perfetto|anche|pure|invece|appena|quando|perch\w+)\b.*$|\s+(?:l|un)'.*$")
+                   r"verso|grazie|ciao|buon\w*|ok|okay|no|s[iì]|va\s+bene|certo|perfetto|anche|pure|invece|appena|quando|perch\w+)\b.*$|(?<!\s)\s++(?:l|un)'.*$")
 _PUO_MANDARE = re.compile(r"^(?:pc_(?!(?:messaggio|chiudi|apri|impostazioni|finestre|foto_schermo|foto_pagina|elementi|leggi_schermo|guarda_schermo|scorri|"
                           r"finestra_leggi|accendi|accedi|browser_(?:apri|leggi|elementi|scorri|chiudi))\()\w+|esegui_comando|connettore_usa|"
                           r"avvia_\w+|\w*(?:lavor|squadra|frecc|mani)\w*)\(")
@@ -828,13 +828,15 @@ def _contati(testo: str, passi: list, prima: str) -> Manca | None:
 
 
 # ------------------------------------------------------------------ per verita.py
-_INCOLLATO = re.compile(r"\n\s*\n|(?im:^\W*(?:inoltrato|da|from|oggetto|subject|a|to)\s*:)")
+_INCOLLATO = re.compile(r"\n[^\S\n]*\n|(?im:^[^\w\n]*(?:inoltrato|da|from|oggetto|subject|a|to)\s*:)")
 
 
 def _solo_la_richiesta(chiesto: str) -> str:
     """Senza quello che ha incollato: «rispondi a questa mail: «... avvisa Marco e Paola ...»» chiede solo di rispondere. Una richiesta lunghissima non si indovina."""
-    chiesto = re.sub(r"«[^»]{12,}»|“[^”]{12,}”|\"[^\"]{12,}\"", lambda m: "«" + " " * (len(m.group()) - 2) + "»", _INCOLLATO.split(chiesto.strip())[0])
-    return chiesto if len(chiesto) <= 600 else ""
+    chiesto = _INCOLLATO.split(chiesto.strip(), maxsplit=1)[0]
+    if len(chiesto) > 600:
+        return ""
+    return re.sub(r"«[^»]{12,}»|“[^”]{12,}”|\"[^\"]{12,}\"", lambda m: "«" + " " * (len(m.group()) - 2) + "»", chiesto)
 
 
 def _voluto(chiesto: str) -> str:

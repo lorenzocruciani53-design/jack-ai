@@ -24,7 +24,7 @@ LAVORO.mkdir(parents=True)
 (LAVORO / "sito" / "index.html").write_text("<h1>Ciao</h1>\n", encoding="utf-8")
 (LAVORO / ".env").write_text("CHIAVE=segreta\n", encoding="utf-8")
 
-from fastapi.testclient import TestClient
+from dal_pc import cliente  # il Jack personale risponde solo al suo computer
 from app import agente_pc, ai_router, collegamento_pc, main, pc_schermo, pc_strumenti as ps, users
 
 ok = True
@@ -41,7 +41,7 @@ def _errore(f):
 
 try:
     users.registra("gianluca.neroni", "g@prova.it", "segreta123", confermata=True)
-    with TestClient(main.app) as c:
+    with cliente(main.app) as c:
         chk("login sviluppatore", c.post("/login", data={"username": "gianluca.neroni", "password": "segreta123"}).status_code == 200)
 
         # ------------------------------------------------------------ un messaggio di Code non diventa una chat normale
@@ -375,7 +375,7 @@ try:
     try:
         agente_pc.togli_config()
         agente_pc.segna_rifiuto(False)
-        with TestClient(main.app) as c:
+        with cliente(main.app) as c:
             chk("login (password nuova)", c.post("/login", data={"username": "gianluca.neroni", "password": "nuova-segreta-456"}).status_code == 200)
             chk("l'account dice che e' l'app del PC", c.get("/api/whoami").json().get("pc_locale") is True)
             main.storage.is_persistente = lambda: True  # come col database in comune con Jack online
@@ -424,7 +424,7 @@ try:
 
         chk("spazio: nome pulito", _re.search(r"Jack Code[\\/]Crea un sito pizzeria da Mario$", ps.spazio("Crea un sito: pizzeria/da Mario?")["percorso"]))
         chk("spazio: mai lo stesso", ps.spazio("Crea un sito: pizzeria/da Mario?")["percorso"].endswith("Mario 2"))
-        with TestClient(main.app) as c:
+        with cliente(main.app) as c:
             c.post("/login", data={"username": "gianluca.neroni", "password": "nuova-segreta-456"})
             s = c.post("/api/code/sessioni", json={"pc": mio, "testo": "Fammi un gioco del tris"}).json()
             chk("senza cartella: si parte subito", s.get("code") == "sessione" and s["luogo"]["tipo"] == "sessione", s)

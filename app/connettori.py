@@ -40,7 +40,7 @@ from urllib.parse import urlencode, urlparse
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 
-from . import config, mcp_client, preferenze
+from . import argini, config, mcp_client, preferenze
 
 MAX_COLLEGAMENTI = 40
 DURATA_FLUSSO = 15 * 60       # secondi per finire l'accesso sulla pagina del servizio
@@ -357,10 +357,18 @@ class _SoloIndirizziPubblici(httpx.AsyncHTTPTransport):
         return await super().handle_async_request(request)
 
 
+# Una risposta, una volta aperta: un server MCP lo sceglie chi lo collega, e una risposta preparata apposta puo' essere piccola
+# da spedire e riempire la memoria. I file di Google e Microsoft ne chiedono di piu' (connettori_strumenti._chiama).
+MASSIMO_RISPOSTA = 3_000_000
+SECONDI_RISPOSTA = 180
+
+
 def http() -> httpx.AsyncClient:
     """Un client per ciclo di eventi: le connessioni restano aperte fra una chiamata e l'altra."""
+    comune = {"timeout": 20, "event_hooks": argini.agganci(MASSIMO_RISPOSTA, SECONDI_RISPOSTA),
+              "headers": {"User-Agent": "Jack/1.0", **argini.INTESTAZIONI}}
     if TRASPORTO is not None:
-        return httpx.AsyncClient(transport=TRASPORTO, timeout=20)
+        return httpx.AsyncClient(transport=TRASPORTO, **comune)
     ciclo = id(asyncio.get_running_loop())
     cliente = _CLIENTI.get(ciclo)
     if cliente is None or cliente.is_closed:
@@ -368,8 +376,7 @@ def http() -> httpx.AsyncClient:
             _CLIENTI.clear()
         # Sul PC personale un server MCP sulla propria rete (o sul PC stesso) e' lecito; sul server no.
         trasporto = _SoloIndirizziPubblici() if config.SERVER_PUBBLICO else None
-        cliente = _CLIENTI[ciclo] = httpx.AsyncClient(timeout=20, follow_redirects=False, transport=trasporto,
-                                                      headers={"User-Agent": "Jack/1.0"})
+        cliente = _CLIENTI[ciclo] = httpx.AsyncClient(follow_redirects=False, transport=trasporto, **comune)
     return cliente
 
 

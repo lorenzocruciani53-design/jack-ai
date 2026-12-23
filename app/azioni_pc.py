@@ -17,7 +17,7 @@ from . import citazioni
 
 # Dove comincia una richiesta: a inizio frase o dopo «e», «poi», «ok», «jack»... Cosi' «cosa succede se chiudi Chrome?» e
 # «non chiudere» non sono comandi.
-_INIZIO = (r"(?:^|[.,;:!?\n(]\s*|\b(?:e|ed|poi|ora|adesso|quindi|dai|ok|okay|allora|jack|favore|piacere|subito|no|si|sì|ma|"
+_INIZIO = (r"(?:^|[.,;:!?(]\s*|\n[^\S\n]*|\b(?:e|ed|poi|ora|adesso|quindi|dai|ok|okay|allora|jack|favore|piacere|subito|no|si|sì|ma|"
            r"anche|invece|prima|dopo|intanto|ripeto|senti|ehi|hey)\s+)")
 _PUOI = (r"(?:(?:(?:mi|me\s+l[oaie]|l[oaie]|gliel[oaie]|gli|le)\s+)?(?:puoi|potresti|riesci\s+a|devi|dovresti|"
          r"(?:vorrei|voglio)\s+che(?:\s+tu)?|ti\s+(?:ho|avevo)\s+(?:detto|chiesto)\s+di|prova\s+a)\s+(?:mi\s+)?)?")
@@ -238,7 +238,7 @@ _HO = (r"\b(?:ho|abbiamo|l'ho|l’ho|li\s+ho|le\s+ho|lo\s+ho|te\s+l'ho|te\s+li\s
 _E = (r"\b(?:è|e'|sono|risulta|risultano|resta|restano)\s+(?:(?:stat[oaie]|gi[aà]'?|ora|adesso|anche|tutt[oaie]|di\s+nuovo|"
       r"davvero|correttamente|finalmente)\s+){0,3}")
 # «WhatsApp chiuso.», «Chiuso!», «✓ Chiusa la scheda»: a inizio riga o di frase, al massimo cinque parole prima.
-_SECCO = r"(?:^|(?<=[.!?…:\n])\s*|✓\s*)\W{0,4}(?:[\wÀ-ÿ'’().]+,?\s+){0,5}?"
+_SECCO = r"(?:^|(?<=[.!?…:\n])[^\S\n]*|✓\s*)\W{0,4}(?:[\wÀ-ÿ'’().]{1,40},?\s+){0,5}?"
 _FINE = r"(?=\s*(?:[^\w\s('’\"«]|\n|$)"          # «Zoom chiuso.», «Zoom chiuso 👍»
 _CHIUSO, _APERTO = r"(?:ri)?chius[oaie]\b", r"(?:(?:ri)?apert[oaie]|avviat[oaie]|lanciat[oaie])\b"
 _SPENTO = r"(?:spent|acces|riavviat|bloccat|sbloccat|sospes)[oaie]\b"
@@ -334,7 +334,7 @@ def famiglie(descrizione: str) -> frozenset:
 
 
 # «Fatto.» e basta: con l'azione chiesta adesso e nessuno strumento usato, e' falso quanto «Chiuso!».
-_FATTO = re.compile(r"(?im)^\W*(?:(?:ok|okay|ecco|perfetto|certo|s[iì])\W+)?(?:(?:tutto|è|e'|già|gia')\s+)?fatto(?=\s*(?:[.!,;:✅✓👍\n]|$))")
+_FATTO = re.compile(r"(?im)^[^\w\n]*(?:(?:ok|okay|ecco|perfetto|certo|s[iì])\W+)?(?:(?:tutto|è|e'|già|gia')\s+)?fatto(?=\s*(?:[.!,;:✅✓👍\n]|$))")
 # Possono aver fatto quasi tutto: con una risposta si salva solo il nome, non quale tasto, pulsante o comando.
 _GENERICI = re.compile(r"^(?:pc_(?:premi_tasti|browser_tasti|clicca|clicca_elemento|browser_clicca|finestra_usa|trascina|comando|impostazioni)|"
                        r"esegui_comando|connettore_usa)$")
@@ -501,7 +501,7 @@ _VELOCE_MUTO = re.compile(
 # non c'e' dubbio su dove finisce il nome e comincia il testo.
 _VELOCE_MESSAGGIO = re.compile(
     rf"(?is){_PRIMA_PAROLA}{_MI_PUOI}(?:(?:apri|vai\s+su|entra\s+(?:in|su))\s+whatsapp\s*(?:,|e|,\s*e)\s+)?(?:scriv(?:i|ere)|mand(?:a|are)|invi(?:a|are))\s+"
-    rf"(?:(?:un\s+)?(?:messaggio|whatsapp|messaggio\s+whatsapp|messaggio\s+su\s+whatsapp)\s+)?(?:su\s+whatsapp\s+)?(?:(?:ad?|al|alla|allo)\s+|all')"
+    rf"(?:(?:un\s+)?(?:messaggio|whatsapp|messaggio\s+whatsapp|messaggio\s+su\s+whatsapp)\s+)?(?:su\s+whatsapp\s+)?(?:(?:ad?|al|alla|allo)\s++|all')"
     rf"(?P<a>[^:«»“”\"\n,]{{2,40}}?)(?:\s+(?:su|con|via|tramite)\s+whatsapp)?(?:\s*:\s*|\s+(?=[«“\"]))(?P<testo>\S.{{0,1500}})$")
 _NON_ALLA_LETTERA = re.compile(r"(?i)^(?:di(?:gli|lle|'|)\s|che\s|di\s+\w+(?:re|rmi|rlo|rla)\b|chiedi(?:gli|le)?\b|saluta|ringrazia|avvisa|se\s+pu|un\s+messaggio|una\s+"
                                r"(?:frase|risposta|scusa)|qualcosa|auguri\s+di|gli\s+auguri)")

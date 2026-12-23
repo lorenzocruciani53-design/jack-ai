@@ -557,7 +557,7 @@ _RE_DICE_SI = re.compile(r"^(?:si+|yes|yep|yeah|sure|oui|ja|claro|sim|certo|cert
 _RE_SI_CHIARO = re.compile(r"^(?:si+|yes|yep|yeah|sure|oui|ja|claro|sim|certo|certamente|confermo|procedi|fall[oaie]|fai pure|vai)\b")
 _RE_DICE_NO = re.compile(r"^(?:no|nope|non|nein|nao)(?:[ ,.!]+(?:no|grazie|jack|lascia (?:stare|perdere)|non (?:farlo|importa|serve)))*[ .!]*$")
 _RE_SI_OFFRE = re.compile(r"\bse (?:vuoi|preferisci|ti va|ti serve)\b|\bconferm\w+|\bdimmi (?:di )?si\b|\bprocedo\b")
-_RE_BLOCCO_IN_FONDO = re.compile(r"\s*```[^`]*```\s*$")
+_RE_BLOCCO_IN_FONDO = re.compile(r"(?<!\s)\s*+```[^`]*```\s*$")
 
 
 def risponde_a_jack(messaggio, risposta) -> str:

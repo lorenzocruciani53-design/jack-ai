@@ -12,23 +12,33 @@ fuori e un attimo dopo dentro la rete interna ("DNS rebinding") non passa.
 La risoluzione dei nomi e la lettura di pagine e PDF (che per una pagina
 grande costano secondi) girano fuori dal giro principale: mentre Jack legge
 un link, le risposte degli altri non si fermano.
+
+Una pagina puo' essere preparata apposta per riempire la memoria: compressa
+diventa grande mille volte tanto quando si apre (argini.agganci si ferma
+prima), o ha milioni di pezzi. Per questo il testo si prende mentre passa
+(_leggi), senza costruire la pagina in memoria, e ci si ferma quando basta.
 """
 from __future__ import annotations
 
 import asyncio
 import functools
 import ipaddress
+import re
 import socket
 import ssl
+import time
+from html import unescape
 from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from . import config
+from . import argini, config
 
 MAX_PAGINA_BYTES = 5 * 1024 * 1024  # 5 MB
 MAX_CHARS = 12000
 MAX_REDIRECT = 5
+MAX_SCHEDA_BYTES = 300_000  # la scheda oEmbed di un video: titolo e autore
+SECONDI_TESTO = 8           # per prendere il testo di una pagina: oltre, resta quello che c'e'
 
 
 class LetturaLinkError(Exception):
@@ -94,12 +104,13 @@ def _certificati() -> ssl.SSLContext:
     return httpx.create_ssl_context()
 
 
-def _cliente(attesa: float) -> httpx.AsyncClient:
+def _cliente(attesa: float, massimo: int = MAX_PAGINA_BYTES + 100_000) -> httpx.AsyncClient:
     """Sul server le richieste vanno solo all'indirizzo controllato; sul PC di casa resta il client di sempre,
     che passa anche dall'eventuale proxy del sistema (li' il controllo prima di ogni richiesta c'e' comunque)."""
     # Senza connessioni tenute aperte: ogni richiesta apre la sua, con il certificato controllato per quel nome.
     trasporto = _SoloPubblici(verify=_certificati(), limits=httpx.Limits(max_keepalive_connections=0)) if config.SERVER_PUBBLICO else None
-    return httpx.AsyncClient(follow_redirects=False, timeout=attesa, transport=trasporto, verify=_certificati())
+    return httpx.AsyncClient(follow_redirects=False, timeout=attesa, transport=trasporto, verify=_certificati(),
+                             headers=argini.INTESTAZIONI, event_hooks=argini.agganci(massimo, 45))
 
 
 # Piattaforme con un endpoint oEmbed pubblico GIA' NOTO in anticipo (standard aperto, pensato
@@ -132,7 +143,7 @@ _NOTA_OEMBED = (
 
 
 async def _oembed_da_endpoint(url: str, endpoint: str, solo_video: bool = False) -> str | None:
-    async with _cliente(15) as client:
+    async with _cliente(15, MAX_SCHEDA_BYTES) as client:
         r = await client.get(endpoint, params={"url": url}, headers={"User-Agent": "Mozilla/5.0 (compatible; JackBot/1.0)"})
     if r.status_code >= 400:
         return None
@@ -151,33 +162,122 @@ async def _oembed_da_endpoint(url: str, endpoint: str, solo_video: bool = False)
     return "\n".join(pezzi)
 
 
-def _scopri_oembed_generico(soup, url_pagina: str) -> str | None:
-    """Per qualsiasi altro sito (non tra quelli già noti sopra): molte piattaforme che
-    pubblicano video/contenuti multimediali dichiarano da sole, nell'intestazione della
-    pagina, un endpoint oEmbed con <link type="application/json+oembed">: è lo stesso
-    standard aperto di sopra, solo "scoperto" dalla pagina stessa invece che da un elenco
-    fisso - così "qualsiasi link video" funziona, non solo i 3 siti elencati a mano."""
-    tag = soup.find("link", attrs={"type": "application/json+oembed"})
-    href = tag.get("href") if tag else None
-    if not href:
-        return None
-    if not urlparse(href).netloc:
-        href = urljoin(url_pagina, href)
-    return href
+# Il testo si prende con un passaggio solo, senza mai tornare indietro: con le librerie, una pagina di 5 MB fatta di tag mai
+# chiusi occupava due giga. Le regole sono quelle dei browser.
+_SEGNO = re.compile(r"<(?:(/?)([a-zA-Z][^\s/>]*)|[!?/])")
+_FINE_TAG = re.compile(r">|=\s*([\"'])")  # un «>» dentro le virgolette di un attributo non chiude il tag
+_COMMENTO = re.compile(r"<!--(?:-?>|.*?--!?>)", re.S)
+_ATTRIBUTO = re.compile(r"(?<![^\s=/>\"'])([^\s=/>\"']++)\s*+=\s*+(?:\"([^\"]*)\"|'([^']*)'|([^\s>\"']+))")
+_CHIUDE = {n: re.compile(rf"</{n}(?=[\s/>])", re.I) for n in ("script", "style")}
+_NON_SI_LEGGE = {"noscript", "template", "rt", "rp"}  # rt e rp: la pronuncia sopra gli ideogrammi
 
 
-def _leggi_html(contenuto: bytes, url_pagina: str, cerca_oembed: bool) -> tuple[str | None, str, bool]:
+def _chiaro(testo: str) -> str:
+    try:
+        return unescape(testo).strip()
+    except ValueError:  # «&#» seguito da migliaia di cifre
+        return testo.strip()
+
+
+def _fine_tag(html: str, i: int) -> int:
+    while trovato := _FINE_TAG.search(html, i):
+        if trovato[0] == ">":
+            return trovato.end()
+        i = html.find(trovato[1], trovato.end()) + 1
+        if not i:
+            break
+    return len(html)
+
+
+def _leggi(html: str, massimo: int) -> tuple[str | None, str, bool]:
+    """(endpoint oEmbed, testo, ha degli script): un pezzo di testo per ogni tratto fra un tag e l'altro, finche' bastano.
+    L'endpoint oEmbed molte piattaforme (non solo quelle note qui sopra) lo dichiarano da sole nell'intestazione, con
+    <link type="application/json+oembed">: così «qualsiasi link video» funziona."""
+    scadenza = time.monotonic() + SECONDI_TESTO
+    testi, scritti, saltati, oembed, con_script = [], 0, [], None, False
+    inizio = i = 0  # da dove comincia il testo ancora da prendere, e fin dove si e' guardato
+    while inizio < len(html) and scritti <= massimo and time.monotonic() < scadenza:
+        i = html.find("<", i)
+        segno = _SEGNO.match(html, i) if i >= 0 else None
+        if i >= 0 and not segno:  # un «<» qualsiasi: e' testo
+            i += 1
+            continue
+        fine = i if i >= 0 else len(html)
+        pezzi = [] if saltati or fine == inizio else [_chiaro(html[inizio:fine])]
+        if not segno:
+            inizio = fine
+        elif html.startswith("<!--", i):
+            commento = _COMMENTO.match(html, i)
+            inizio = commento.end() if commento else len(html)
+        elif html.startswith("<![CDATA[", i):
+            inizio = html.find("]]>", i) + 3
+            inizio = inizio if inizio > 2 else len(html)
+            pezzi += [] if saltati else [html[i + 9:inizio - 3].strip()]
+        elif not segno[2]:
+            inizio = html.find(">", i) + 1 or len(html)
+        else:
+            nome, inizio = segno[2].lower(), _fine_tag(html, segno.end())
+            if nome in ("rt", "rp", "ruby"):  # la loro chiusura spesso manca
+                saltati = [s for s in saltati if s not in ("rt", "rp")]
+            if segno[1]:
+                if nome in saltati:
+                    del saltati[len(saltati) - 1 - saltati[::-1].index(nome):]
+            elif nome in _CHIUDE:
+                con_script = con_script or nome == "script"
+                if html[inizio - 2] != "/":
+                    chiude = _CHIUDE[nome].search(html, inizio)
+                    inizio = chiude.start() if chiude else len(html)
+            elif nome in _NON_SI_LEGGE and html[inizio - 2] != "/" and len(saltati) < 100:
+                saltati.append(nome)
+            elif nome == "link" and oembed is None:
+                dati = {k.lower(): _chiaro(x or y or z) for k, x, y, z in _ATTRIBUTO.findall(html[i:min(inizio, i + 4000)])}
+                oembed = dati.get("href") or None if dati.get("type") == "application/json+oembed" else None
+        i = inizio
+        for pezzo in pezzi:
+            if pezzo:
+                testi.append(pezzo)
+                scritti += len(pezzo) + 1
+    return oembed, "\n".join(testi), con_script
+
+
+# Le codifiche che si trovano sul web. Python ne conosce altre che su una pagina lunga non finiscono mai.
+_CODIFICHE = re.compile(r"(?i)utf-?8|utf-?16(?:-?[lb]e)?|(?:windows|cp)-?\d{3,5}|iso[-_]?8859[-_]\d{1,2}|latin-?\d|(?:us-)?ascii|"
+                        r"koi8-[ru]|macintosh|mac-?(?:roman|cyrillic)|gbk|gb2312|gb18030|big5(?:-?hkscs)?|euc-(?:jp|kr|tw)|"
+                        r"shift[-_]?jis|sjis|ks_c_5601-1987|iso-2022-(?:jp|kr)|tis-620")
+
+
+def _decodifica(contenuto: bytes, tipo: str) -> str:
+    """Il testo grezzo della pagina: con la codifica che dice il sito, o la pagina, o quella che si indovina."""
+    from bs4.dammit import EncodingDetector, UnicodeDammit
+
+    contenuto, dal_segno = EncodingDetector.strip_byte_order_mark(contenuto)
+    dal_sito = re.search(r"charset=[\"']?([\w.:-]+)", tipo)
+    dalla_pagina = EncodingDetector.find_declared_encoding(contenuto[:20_000], is_html=True)
+    dette = [n for n in (dal_sito and dal_sito[1], dalla_pagina) if n and _CODIFICHE.fullmatch(n)]
+    for nome in (dal_segno, *dette, "utf-8"):
+        # Come i browser: «latin-1» nei siti vuol dire Windows-1252 (euro e virgolette compresi).
+        nome = "cp1252" if (nome or "").lower() in ("iso-8859-1", "latin-1", "latin1", "us-ascii", "ascii") else nome
+        try:
+            testo = contenuto.decode(nome, "replace") if nome else ""
+        except LookupError:
+            continue
+        if testo and testo.count("\ufffd") * 100 <= len(testo):  # qualche carattere rovinato capita
+            return testo
+    return contenuto.decode(UnicodeDammit(contenuto[:50_000], is_html=True).original_encoding or "cp1252", "replace")
+
+
+def testo_html(html: str, massimo: int = MAX_CHARS) -> str:
+    """Il testo di un pezzo di HTML (anche una mail), un pezzo per riga. Al massimo circa `massimo` caratteri."""
+    return _leggi(html, massimo)[1]
+
+
+def _leggi_html(contenuto: bytes, url_pagina: str, cerca_oembed: bool, tipo: str = "") -> tuple[str | None, str, bool]:
     """(indirizzo oEmbed dichiarato dalla pagina, testo leggibile, la pagina ha degli script). La pagina si
     legge una volta sola, e fuori dal giro principale."""
-    from bs4 import BeautifulSoup
-
-    soup = BeautifulSoup(contenuto, "html.parser")
-    href = _scopri_oembed_generico(soup, url_pagina) if cerca_oembed else None
-    script = soup(["script", "style", "noscript"])
-    con_script = any(tag.name == "script" for tag in script)
-    for tag in script:
-        tag.decompose()
-    return href, soup.get_text("\n", strip=True), con_script
+    href, testo, con_script = _leggi(_decodifica(contenuto, tipo), MAX_CHARS)
+    if not href or not cerca_oembed:
+        return None, testo, con_script
+    return (href if urlparse(href).netloc else urljoin(url_pagina, href)), testo, con_script
 
 
 async def leggi_pagina(url: str) -> str:
@@ -245,7 +345,7 @@ async def _leggi_pagina(url: str) -> str:
         from . import attachments
 
         try:
-            return await asyncio.to_thread(attachments.extract_pdf_text, contenuto, MAX_CHARS)
+            return await argini.in_corsia("documenti", attachments.extract_pdf_text, contenuto, MAX_CHARS)
         except attachments.PdfSenzaTesto:
             raise LetturaLinkError("questo PDF è una scansione (pagine fatte di immagini): da un link non riesco a "
                                    "leggerlo. Se l'utente lo allega in chat, ne guardo le prime pagine.") from None
@@ -261,7 +361,8 @@ async def _leggi_pagina(url: str) -> str:
     if "html" not in content_type and "text" not in content_type:
         raise LetturaLinkError(f"non so leggere questo tipo di contenuto ({content_type or 'sconosciuto'}).")
 
-    href_oembed, testo, con_script = await asyncio.to_thread(_leggi_html, contenuto, url_corrente, "html" in content_type)
+    href_oembed, testo, con_script = await asyncio.to_thread(_leggi_html, contenuto, url_corrente, "html" in content_type,
+                                                          content_type)
     if href_oembed:
         try:
             await asyncio.to_thread(_host_consentito, href_oembed)

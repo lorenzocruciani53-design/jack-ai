@@ -86,7 +86,13 @@ def _brave(query: str, quanti: int, recenti: bool = False) -> list[dict]:
             for v in voci if v.get("url")]
 
 
+def _corta(query) -> str:
+    """Ai motori va una ricerca, mai una pagina intera di testo."""
+    return " ".join(str(query or "")[:2000].split())[:400]
+
+
 def web_search(query: str, max_results: int = 5) -> str:
+    query = _corta(query)
     timelimit = "w" if _PAROLE_RECENTI.search(query or "") else None
     # Con la chiave di Brave (servizio ufficiale, con licenza d'uso) si parte da li'; ddgs (che legge i motori senza
     # un accordo con loro) resta per quando Brave non risponde o la quota del mese e' finita.
@@ -151,6 +157,7 @@ def _motori_subito(query: str, max_results: int, limite: str | None) -> list[dic
 
 def risultati_subito(query: str, max_results: int = 10, recenti: bool = False) -> list[dict]:
     """Gli stessi campi di risultati_per_browser, in un paio di secondi. recenti: prima le pagine dell'ultima settimana."""
+    query = _corta(query)
     buoni: dict[str, dict] = {}
     for limite in ("w", None) if recenti else (None,):
         for r in _brave(query, max_results, recenti=bool(limite)) or _motori_subito(query, max_results, limite):
@@ -169,6 +176,7 @@ _PUBBLICITA = re.compile(r"bing\.com/(aclick|aclk)|duckduckgo\.com/y\.js|googlea
 def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
     """Risultati grezzi (titolo, link, anteprima) per la pagina di ricerca del browser di
     Jack Code: qui niente filtri sui domini, l'utente sceglie da sé dove andare."""
+    query = _corta(query)
     buoni: dict[str, dict] = {}
     for r in _brave(query, max_results):  # prima il servizio ufficiale, se c'e' la chiave (vedi web_search)
         if not _PUBBLICITA.search(r["href"]):

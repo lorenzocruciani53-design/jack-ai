@@ -8,7 +8,7 @@ import functools
 import re
 import sys
 
-from . import codice, strumenti
+from . import argini, codice, strumenti
 from . import azioni_pc, citazioni
 from . import testo_in_chat
 from . import detto_fatto, pagamenti_detti
@@ -65,7 +65,7 @@ def _file_a_memoria(stato: dict, testo) -> bool:
 
 # «Provo con python -m pip.» e poi niente: annuncia il passo dopo e si ferma.
 _ANNUNCIA_E_SI_FERMA = re.compile(
-    r"(?i)(^|[.!:\n]\s*)(ora |adesso |allora |quindi |poi )?(provo|riprovo|procedo|passo a|vado a|lancio|eseguo|installo|"
+    r"(?i)(^|[.!:\n][^\S\n]*)(ora |adesso |allora |quindi |poi )?(provo|riprovo|procedo|passo a|vado a|lancio|eseguo|installo|"
     r"controllo|faccio subito|lo faccio|me ne occupo|sposto|creo|scrivo|apro|leggo|cerco|sistemo|correggo|aggiorno|"
     r"modifico|cancello|elimino|copio|rinomino|verifico|disegno|ricopio|rifaccio|riparto|parto|inizio|comincio|"
     r"ci provo|mi metto|uso|ti mando|ti mostro|preparo)\b[^.!?\n]{0,160}[.:…!]*"
@@ -412,10 +412,10 @@ _DICE_FATTO = re.compile(
     r"prenotazione|sveglia)\b[^.!?\n]{0,30}(?<!\bnon )\b(?:e'|è|sono)\s+(?:stat[oaie]\s+)?(?:appena\s+|gia'\s+|già\s+|"
     r"correttamente\s+)?(?:" + _FATTO_FUORI + r"|creat|salvat|aggiunt)[oaie]?\b|"
     # «Messaggio inviato a Marco.», «Sveglia messa alle 7.»: a inizio riga o di frase (21/12/2026: prima solo riga).
-    r"(?:(?m:^)|(?<=[.!?…]\s))\W*(?:messaggio|messaggi|mail|e-?mail|promemoria|sveglia|evento|appuntamento|file|"
+    r"(?:(?m:^)|(?<=[.!?…]\s))[^\w\n]{0,40}(?:messaggio|messaggi|mail|e-?mail|promemoria|sveglia|evento|appuntamento|file|"
     r"documento|nota|prenotazione|ordine|pagamento|bonifico)\s+(?:" + _FATTO_FUORI
     + r"|creat|salvat|aggiunt|mess|effettuat)[oaie]?\b|"
-    r"(?m:^\W*fatto\s*(?:[!.,:]|$))|"
+    r"(?m:^[^\w\n]{0,40}fatto\s*(?:[!.,:]|$))|"
     # «Ok, ho salvato tutto.»
     + _IO_HO + r"salvat[oaie]\s+tutto\b")
 # Contatti con altre persone (21/12/2026): «ho scritto a Marco», «ho risposto a Giulia su WhatsApp», «ho chiamato il
@@ -578,7 +578,7 @@ def cose_chieste(messaggio) -> frozenset:
     fare qualcosa senza nominare cosa («mandala anche a Luca», «fallo», «riprova»)."""
     if not isinstance(messaggio, str):
         return frozenset()
-    resto = _SOLO_RISPOSTA.sub(" ", messaggio)  # «fammi capire», «ricordami come si fa»: domande, non azioni
+    resto = _SOLO_RISPOSTA.sub(" ", argini.estremi(messaggio))  # «fammi capire», «ricordami come si fa»: domande, non azioni
     cose = frozenset(i for i, (parole, _s) in enumerate(_OGGETTI_AZIONI) if parole.search(resto))
     if _CHIEDE_DI_FARE.search(_LA_SVEGLIA.sub(" ", resto)):
         return cose or frozenset({_QUALCOSA})
@@ -1192,7 +1192,7 @@ def _sull_invio(stato: dict, testo) -> tuple[str, str]:
     if not domanda or _puo_aver_mandato(fatte):
         return "", testo
     mandato_prima = _inviato_davvero(stato)  # in una delle ultime risposte: «l'ho appena mandato» e' vero
-    tagli = [0, *(m.start() for m in _PEZZI.finditer(testo)), len(testo)]
+    tagli = [0, *(m.start() for m in _PEZZI.finditer(testo)), len(testo)][:500]
     non_c_era, letti = False, []
     for da, a in zip(tagli, tagli[1:]):
         pezzo = testo[da:a]
@@ -1234,7 +1234,14 @@ _ALTRO_ORDINE = re.compile(
 def _solo_da_leggere(chiesto, chieste=()) -> bool:
     """«Leggimi questa chat», «cosa c'è scritto?», una foto e basta: vuole sapere cosa c'e' scritto, non che Jack faccia qualcosa."""
     chiesto = str(chiesto or "")
-    return not chieste and (not chiesto.strip() or bool(_VUOLE_LEGGERE.search(chiesto) or _LAVORA_SU_QUELLO.search(chiesto))) and not _ALTRO_ORDINE.search(chiesto)
+    if len(chiesto) > 6000:   # la richiesta sta all'inizio o in fondo a quello che ha incollato
+        chiesto = chiesto[:4000] + "\n" + chiesto[-2000:]
+    return not chieste and _vuole_leggere(chiesto)
+
+
+@functools.lru_cache(maxsize=16)   # lo chiede ogni controllo, a ogni giro, sempre sullo stesso messaggio
+def _vuole_leggere(chiesto: str) -> bool:
+    return (not chiesto.strip() or bool(_VUOLE_LEGGERE.search(chiesto) or _LAVORA_SU_QUELLO.search(chiesto))) and not _ALTRO_ORDINE.search(chiesto)
 
 
 def _testi_letti(stato: dict) -> list[str]:

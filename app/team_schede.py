@@ -19,8 +19,9 @@ import re
 import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from itertools import islice
 
-from . import media, team, team_catalogo
+from . import argini, media, team, team_catalogo, ufficio
 
 MAX_RIGHE = 10000
 MAX_REGISTRO = 500
@@ -506,17 +507,21 @@ def avvisa_scadenze(t: dict) -> int:
 
 
 # --- Excel e CSV -----------------------------------------------------------------------------------------------
+def _troppo_lungo():
+    raise argini.TroppoGrande("è troppo lungo da importare in una volta: dividilo in più parti.")
+
+
 def _tabella_da_file(dati: bytes, nome: str = "") -> list[list]:
     """Righe (liste di celle) da un Excel o da un CSV (separatore indovinato, anche col punto e virgola)."""
     if dati[:2] == b"PK" or nome.lower().endswith((".xlsx", ".xlsm")):
-        from openpyxl import load_workbook
         try:
-            wb = load_workbook(io.BytesIO(dati), read_only=True, data_only=True)
+            with argini.posto(ufficio.MEMORIA):
+                fogli = ufficio.fogli_excel(dati, secondi=120, tagliato=_troppo_lungo)
+                righe = list(islice(next(fogli)[1], MAX_RIGHE + 1))  # solo il primo foglio
+        except argini.TroppoGrande as exc:
+            raise ValueError(f"Questo file {exc}") from exc
         except Exception as exc:  # noqa: BLE001
             raise ValueError("Non riesco ad aprire questo Excel.") from exc
-        ws = wb.worksheets[0]
-        righe = [list(r) for r in ws.iter_rows(values_only=True, max_row=MAX_RIGHE + 1)]
-        wb.close()
     else:
         testo = None
         for codifica in ("utf-8-sig", "cp1252", "latin-1"):
@@ -531,7 +536,7 @@ def _tabella_da_file(dati: bytes, nome: str = "") -> list[list]:
             dialetto = csv.Sniffer().sniff(testo[:5000], delimiters=";,\t|")
         except csv.Error:
             dialetto = csv.excel
-        righe = list(csv.reader(io.StringIO(testo), dialetto))[:MAX_RIGHE + 1]
+        righe = list(islice(csv.reader(io.StringIO(testo), dialetto), MAX_RIGHE + 1))
     righe = [r for r in righe if any(c not in (None, "") for c in r)]
     if len(righe) < 2:
         raise ValueError("Il file è vuoto o ha solo l'intestazione.")
@@ -681,26 +686,18 @@ def salva_file(username: str, dati: bytes, tipo: str) -> str:
         raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
     if len(dati) > 15 * 1024 * 1024:
         raise ValueError("File troppo grande (massimo 15 MB).")
-    from PIL import Image, ImageOps
     uscita = io.BytesIO()
     try:
-        img = Image.open(io.BytesIO(dati))
-        if img.width * img.height > 60_000_000:  # oltre una foto da 60 megapixel: troppa memoria per il server
-            raise ValueError("Immagine troppo grande.")
-        img.draft("RGB", (3200, 3200))  # i JPEG enormi si aprono gia' ridotti: meno memoria
-        img = ImageOps.exif_transpose(img)
         if tipo == "firma":
-            img = img.convert("RGBA")  # anche da CMYK o con tavolozza
+            img = argini.apri_foto(dati, 1800, trasparenza=True)
             img.thumbnail((900, 400))
             img.save(uscita, "PNG", optimize=True)
             ct = "image/png"
         else:
-            img = img.convert("RGB")
-            img.thumbnail((1600, 1600))
-            img.save(uscita, "JPEG", quality=84)
+            argini.apri_foto(dati, 1600).save(uscita, "JPEG", quality=84)
             ct = "image/jpeg"
-    except ValueError:
-        raise
+    except argini.TroppoGrande as exc:
+        raise ValueError(f"Questa immagine {exc}") from exc
     except Exception as exc:  # noqa: BLE001
         raise ValueError("Non riesco ad aprire questa immagine.") from exc
     return media._ottieni_backend().salva(team.proprietario(t["id"]), ct, uscita.getvalue(),

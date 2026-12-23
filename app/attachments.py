@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import re
 import subprocess
 import tempfile
@@ -20,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config
+from . import argini, config, ufficio
 
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB: i file che passano dal server (senza archivio R2)
 TESTO_MASSIMO = 2_000_000  # caratteri salvati di un allegato (circa 700 pagine fitte)
@@ -60,29 +61,57 @@ def _apri(sorgente):
     return BytesIO(sorgente) if isinstance(sorgente, (bytes, bytearray)) else sorgente
 
 
+MEMORIA_PDF = 70_000_000        # quella che puo' servire a leggere il testo di un PDF (argini.posto)...
+MEMORIA_SCANSIONE = 150_000_000  # ... e ad aprire le figure di una scansione
+APERTO_PDF = 45_000_000  # byte di un pezzo di PDF una volta aperto: un foglio A4 a 600 punti in grigio ne ha 35 milioni
+
+
+def _limiti_pdf():
+    """In un PDF di 90 KB ci possono stare pagine che aperte ne pesano 240.000: mentre lo si legge valgono questi limiti, molto
+    sopra un PDF vero. La libreria di alcuni PC e' piu' vecchia e non li ha."""
+    import pypdf
+
+    if not hasattr(pypdf, "apply_configuration"):
+        return contextlib.nullcontext()
+    aperti = ("array_based_stream", "ascii85", "brotli", "jbig2", "lzw", "run_length", "zlib")
+    return pypdf.apply_configuration(stream_parsing_work_maximum_count=500_000, image_maximum_buffer_size=APERTO_PDF,
+                                     disable_legacy_handling=True, **{f"{n}_maximum_output_length": APERTO_PDF for n in aperti})
+
+
 def testo_pdf(sorgente, max_chars: int = TESTO_MASSIMO) -> tuple[str, str]:
     """(testo, nota). Al massimo PAGINE_MASSIME pagine e SECONDI_LETTURA secondi."""
     from pypdf import PdfReader
 
     try:
-        reader = PdfReader(_apri(sorgente))
-        totale = len(reader.pages)
-        pezzi, lunghezza, lette = [], 0, 0
-        scadenza = time.monotonic() + SECONDI_LETTURA
-        for pagina in reader.pages[:PAGINE_MASSIME]:
-            testo_pagina = pagina.extract_text() or ""
-            lette += 1
-            pezzi.append(f"[Pagina {lette}]\n{testo_pagina}" if totale > 1 else testo_pagina)
-            lunghezza += len(testo_pagina)
-            if lunghezza >= max_chars or time.monotonic() > scadenza:
-                break
+        with argini.posto(MEMORIA_PDF), _limiti_pdf():
+            reader = PdfReader(_apri(sorgente))
+            totale = len(reader.pages)
+            pezzi, lunghezza, lette, saltate, motivo = [], 0, 0, [], None
+            scadenza = time.monotonic() + SECONDI_LETTURA
+            for pagina in reader.pages[:PAGINE_MASSIME]:
+                lette += 1
+                try:
+                    testo_pagina = pagina.extract_text() or ""
+                except Exception as exc:  # noqa: BLE001 - una pagina che non si legge non fa perdere le altre
+                    testo_pagina, motivo = "", exc
+                    saltate.append(str(lette))
+                pezzi.append(f"[Pagina {lette}]\n{testo_pagina}" if totale > 1 else testo_pagina)
+                lunghezza += len(testo_pagina)
+                if lunghezza >= max_chars or time.monotonic() > scadenza:
+                    break
+    except argini.TroppoGrande as exc:
+        raise AttachmentError(f"il PDF {exc}") from exc
     except Exception as exc:
         raise AttachmentError(f"non sono riuscito a leggere il PDF: {exc}") from exc
     testo = "\n".join(pezzi).strip()
     if not "".join(p.split("]", 1)[-1] for p in pezzi).strip():
+        if motivo:
+            raise AttachmentError(f"non sono riuscito a leggere il PDF: {motivo}") from motivo
         raise PdfSenzaTesto("il PDF non contiene testo estraibile (forse è una scansione/immagine)")
-    nota = f"Lette le prime {lette} pagine su {totale}." if lette < totale else ""
-    return testo[:max_chars], nota
+    note = [f"Lette le prime {lette} pagine su {totale}."] if lette < totale else []
+    if saltate:
+        note.append(f"Non si sono potute leggere {len(saltate)} pagine: {', '.join(saltate[:20])}{'…' if len(saltate) > 20 else ''}.")
+    return testo[:max_chars], " ".join(note)
 
 
 PIXEL_SCANSIONE = 40_000_000  # un foglio A4 scansionato a 600 punti ne ha 35 milioni: oltre non si apre
@@ -193,6 +222,12 @@ def immagini_pdf(sorgente, massimo: int = PAGINE_SCANSIONE) -> list[tuple[bytes,
     piu' grande, cioe' la scansione), girate come le mostra il lettore di PDF. Una pagina che cosi' non si puo'
     mostrare per intero (fatta a strisce, a strati, di piu' foto, o disegnata a tratti) si salta. Lista vuota
     se non si riesce: chi chiama avvisa e basta."""
+    with contextlib.suppress(argini.TroppoGrande), argini.posto(MEMORIA_SCANSIONE), _limiti_pdf():
+        return _immagini_pdf(sorgente, massimo)
+    return []
+
+
+def _immagini_pdf(sorgente, massimo: int) -> list[tuple[bytes, str]]:
     trovate: list[tuple[bytes, str]] = []
     try:
         from pypdf import PdfReader
@@ -266,69 +301,39 @@ def extract_pdf_text(data: bytes, max_chars: int = 12000) -> str:
     return testo_pdf(data, max_chars)[0]
 
 
-def extract_docx_text(data, max_chars: int = 12000) -> str:
-    from docx import Document
+# {tipo: (lettore, come si chiama, che cosa dire se e' vuoto)}: leggono un pezzo alla volta (ufficio.py).
+_UFFICIO = {
+    "docx": (ufficio.testo_word, "il documento Word", "il documento Word non contiene testo estraibile"),
+    "xlsx": (ufficio.testo_excel, "il foglio Excel", "il file Excel non contiene dati leggibili"),
+    "pptx": (ufficio.testo_powerpoint, "la presentazione PowerPoint", "la presentazione PowerPoint non contiene testo estraibile"),
+}
+
+
+def testo_ufficio(sorgente, tipo: str, max_chars: int = TESTO_MASSIMO) -> tuple[str, str]:
+    """(testo, nota) di un Word, un Excel o un PowerPoint."""
+    leggi, nome, vuoto = _UFFICIO[tipo]
     try:
-        doc = Document(_apri(data))
-        pezzi = [p.text for p in doc.paragraphs]
-        # Le tabelle (molto comuni nei documenti Word) non erano lette per niente:
-        # un documento con il contenuto principale dentro una tabella risultava vuoto.
-        for tabella in doc.tables:
-            for riga in tabella.rows:
-                celle = [c.text.strip() for c in riga.cells if c.text.strip()]
-                if celle:
-                    pezzi.append(" | ".join(celle))
-        testo = "\n".join(pezzi)
+        with argini.posto(ufficio.MEMORIA):
+            testo, tutto = leggi(sorgente, max_chars, SECONDI_LETTURA)
+    except argini.TroppoGrande as exc:
+        raise AttachmentError(f"{nome} {exc}") from exc
     except Exception as exc:
-        raise AttachmentError(f"non sono riuscito a leggere il documento Word: {exc}") from exc
-    testo = testo.strip()
+        raise AttachmentError(f"non sono riuscito a leggere {nome}: {exc}") from exc
     if not testo:
-        raise AttachmentError("il documento Word non contiene testo estraibile")
-    return testo[:max_chars]
+        raise AttachmentError(vuoto)
+    return testo, "" if tutto else "Letto solo l'inizio: il documento è molto lungo."
+
+
+def extract_docx_text(data, max_chars: int = 12000) -> str:
+    return testo_ufficio(data, "docx", max_chars)[0]
 
 
 def extract_xlsx_text(data, max_chars: int = 12000) -> str:
-    from openpyxl import load_workbook
-    try:
-        cartella = load_workbook(_apri(data), read_only=True, data_only=True)
-        righe = []
-        for foglio in cartella.worksheets:
-            righe.append(f"[Foglio: {foglio.title}]")
-            for riga in foglio.iter_rows(values_only=True):
-                celle = [str(v) for v in riga if v is not None]
-                if celle:
-                    righe.append(" | ".join(celle))
-        testo = "\n".join(righe)
-    except Exception as exc:
-        raise AttachmentError(f"non sono riuscito a leggere il foglio Excel: {exc}") from exc
-    testo = testo.strip()
-    if not testo:
-        raise AttachmentError("il file Excel non contiene dati leggibili")
-    return testo[:max_chars]
+    return testo_ufficio(data, "xlsx", max_chars)[0]
 
 
 def extract_pptx_text(data, max_chars: int = 12000) -> str:
-    from pptx import Presentation
-    try:
-        pres = Presentation(_apri(data))
-        diapositive = []
-        for i, slide in enumerate(pres.slides, start=1):
-            testi = [shape.text for shape in slide.shapes if getattr(shape, "has_text_frame", False) and shape.text.strip()]
-            # Le note del relatore spesso contengono dettagli non scritti sulla diapositiva
-            # stessa (es. cosa dire a voce): prima non venivano lette per niente.
-            if slide.has_notes_slide:
-                note = (slide.notes_slide.notes_text_frame.text or "").strip()
-                if note:
-                    testi.append(f"[Note del relatore: {note}]")
-            if testi:
-                diapositive.append(f"[Diapositiva {i}]\n" + "\n".join(testi))
-        testo = "\n\n".join(diapositive)
-    except Exception as exc:
-        raise AttachmentError(f"non sono riuscito a leggere la presentazione PowerPoint: {exc}") from exc
-    testo = testo.strip()
-    if not testo:
-        raise AttachmentError("la presentazione PowerPoint non contiene testo estraibile")
-    return testo[:max_chars]
+    return testo_ufficio(data, "pptx", max_chars)[0]
 
 
 TIPI_DOCUMENTO = {
@@ -364,9 +369,8 @@ def estrai_testo(sorgente, tipo: str) -> tuple[str, str]:
     caratteri. AttachmentError se non si riesce a leggere."""
     if tipo == "application/pdf":
         return testo_pdf(sorgente)
-    lettori = {"docx": extract_docx_text, "xlsx": extract_xlsx_text, "pptx": extract_pptx_text}
-    if TIPI_DOCUMENTO.get(tipo) in lettori:
-        return lettori[TIPI_DOCUMENTO[tipo]](sorgente, TESTO_MASSIMO), ""
+    if TIPI_DOCUMENTO.get(tipo) in _UFFICIO:
+        return testo_ufficio(sorgente, TIPI_DOCUMENTO[tipo])
     if tipo.startswith("text/"):
         if isinstance(sorgente, (bytes, bytearray)):
             dati = bytes(sorgente)
@@ -518,14 +522,25 @@ def _ffmpeg_exe() -> str:
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
+MEMORIA_VIDEO = 90_000_000  # ffmpeg mentre apre un fotogramma (un 4K arriva a 110 MB: succede di rado)...
+MEMORIA_AUDIO = 30_000_000  # ... e mentre lavora solo sull'audio
+
+
+def ffmpeg(*argomenti: str, attesa: float, memoria: int = MEMORIA_AUDIO) -> subprocess.CompletedProcess:
+    """ffmpeg su un file che ha mandato qualcuno. Oltre il 4K non apre: un filmato 8K da solo occupa un giga, e con un lavoro solo
+    alla volta anche un 4K del telefono scende da 285 MB a 110. Pochi insieme (argini.posto)."""
+    with argini.posto(memoria, attesa=120):
+        return subprocess.run([_ffmpeg_exe(), "-hide_banner", "-threads", "1", "-max_pixels", "9000000", *argomenti],
+                              capture_output=True, timeout=attesa)
+
+
 def _durata_video(percorso: str) -> float:
     """Durata in secondi di un video o di un audio (file su disco o indirizzo)."""
     try:
-        r = subprocess.run([_ffmpeg_exe(), "-hide_banner", "-i", percorso], capture_output=True, text=True,
-                           encoding="utf-8", errors="ignore", timeout=60)
+        r = ffmpeg("-i", percorso, attesa=60)
     except subprocess.TimeoutExpired as exc:
         raise AttachmentError("il video ha impiegato troppo tempo da analizzare.") from exc
-    m = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", r.stderr or "")
+    m = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", (r.stderr or b"").decode("utf-8", "ignore"))
     if not m:
         raise AttachmentError("non riesco a leggere questo video (formato non riconosciuto).")
     ore, minuti, secondi = m.groups()
@@ -550,11 +565,8 @@ def _quanti_fotogrammi(secondi: float) -> int:
 
 def _fotogramma(sorgente: str, istante: float, uscita: str) -> bytes | None:
     try:
-        subprocess.run(
-            [_ffmpeg_exe(), "-hide_banner", "-ss", f"{istante:.2f}", "-i", sorgente,
-             "-frames:v", "1", "-vf", "scale=512:-2", "-q:v", "5", "-y", uscita],
-            capture_output=True, timeout=45, check=True,
-        )
+        ffmpeg("-ss", f"{istante:.2f}", "-i", sorgente, "-frames:v", "1", "-vf", "scale=512:-2", "-q:v", "5", "-y", uscita,
+               attesa=45, memoria=MEMORIA_VIDEO).check_returncode()
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         return None
     percorso = Path(uscita)
@@ -616,13 +628,9 @@ async def trascrivi_lungo(sorgente: str, secondi_massimi: int, cartella: str) ->
     uscite = str(Path(cartella) / "pezzo%03d.mp3")
     tagliato = False
     try:
-        await asyncio.to_thread(
-            subprocess.run,
-            [_ffmpeg_exe(), "-hide_banner", "-i", sorgente, "-t", str(int(secondi_massimi)), "-vn", "-ac", "1",
-             "-ar", "16000", "-b:a", "32k", "-f", "segment", "-segment_time", str(SEGMENTO_AUDIO),
-             "-reset_timestamps", "1", "-y", uscite],
-            capture_output=True, timeout=60 + secondi_massimi / 6,
-        )
+        await argini.in_corsia("filmati", lambda: ffmpeg(
+            "-i", sorgente, "-t", str(int(secondi_massimi)), "-vn", "-ac", "1", "-ar", "16000", "-b:a", "32k", "-f", "segment",
+            "-segment_time", str(SEGMENTO_AUDIO), "-reset_timestamps", "1", "-y", uscite, attesa=60 + secondi_massimi / 6))
     except subprocess.TimeoutExpired:
         tagliato = True  # il server e' lento: si usano i pezzi gia' pronti
     pezzi = [p for p in sorted(Path(cartella).glob("pezzo*.mp3")) if p.stat().st_size > 2000]
@@ -664,17 +672,17 @@ async def analizza_video(data, filename: str, secondi_massimi: int | None = None
         else:
             sorgente = str(data)
 
-        totale = await asyncio.to_thread(_durata_video, sorgente)
+        totale = await argini.in_corsia("filmati", _durata_video, sorgente)
         guardati = min(totale, secondi_massimi) if secondi_massimi else totale
         n = _quanti_fotogrammi(guardati)
         fotogrammi: list[tuple[bytes, float]] = []
         for i in range(n):
             istante = max(0.0, min(guardati * (i + 0.5) / n, max(totale - 0.1, 0.0)))
-            dati = await asyncio.to_thread(_fotogramma, sorgente, istante, str(Path(tmp) / f"frame_{i}.jpg"))
+            dati = await argini.in_corsia("filmati", _fotogramma, sorgente, istante, str(Path(tmp) / f"frame_{i}.jpg"))
             if dati:
                 fotogrammi.append((dati, istante))
         if not fotogrammi:
-            raise AttachmentError("non sono riuscito a estrarre nessun fotogramma da questo video.")
+            raise AttachmentError("non riesco a guardare questo video: se è in 8K, mandalo in 4K o meno.")
         frames = await asyncio.to_thread(_fogli_fotogrammi, fotogrammi)
 
         try:

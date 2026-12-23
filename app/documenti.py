@@ -94,31 +94,42 @@ def _righe_di(testo: str) -> list[tuple[str, str]]:
 # ------------------------------------------------------------------ Word
 def _word(titolo: str, sezioni, tabella) -> bytes:
     from docx import Document
+    from docx.oxml import OxmlElement
     from docx.shared import Pt
+    from docx.text.paragraph import Paragraph
 
     d = Document()
     d.styles["Normal"].font.name = "Calibri"
     d.styles["Normal"].font.size = Pt(11)
     if titolo:
         d.add_heading(titolo, level=0)
+    # Come d.add_paragraph(riga, style=...), ma lo stile si mette col suo codice e la riga va dritta in fondo: la libreria a ogni
+    # riga ripassava tutti gli stili e tutto il documento, e con migliaia di righe Jack restava occupato per decine di secondi.
+    stili = {"punto": d.styles["List Bullet"].style_id, "numero": d.styles["List Number"].style_id}
+    corpo = d.element.body
+    fondo = corpo.sectPr
+
+    def paragrafo(riga: str, stile: str = "") -> None:
+        p = OxmlElement("w:p")
+        fondo.addprevious(p)
+        if riga:
+            Paragraph(p, d._body).add_run(riga)
+        if stile:
+            p.style = stile
     for nome, testo in _sezioni(sezioni):
         if nome:
             d.add_heading(nome, level=1)
         for tipo, riga in _righe_di(testo):
-            if tipo == "punto":
-                d.add_paragraph(riga, style="List Bullet")
-            elif tipo == "numero":
-                d.add_paragraph(re.sub(r"^\d+[.)]\s+", "", riga), style="List Number")
-            elif tipo == "riga":
-                d.add_paragraph(riga)
+            if tipo != "vuota":
+                paragrafo(re.sub(r"^\d+[.)]\s+", "", riga) if tipo == "numero" else riga, stili.get(tipo, ""))
     righe = _fogli([{"righe": tabella}])[0][1] if _fogli([{"righe": tabella}]) else []
     if righe:
         colonne = max(len(r) for r in righe)
         t = d.add_table(rows=len(righe), cols=colonne)
         t.style = "Light Grid Accent 1"
-        for i, r in enumerate(righe):
-            for j in range(colonne):
-                t.cell(i, j).text = str(r[j]) if j < len(r) else ""
+        for riga, r in zip(t.rows, righe):   # non t.cell(i, j): a ogni casella ripassava tutta la tabella (400 righe, 40 secondi)
+            for j, casella in enumerate(riga.cells):
+                casella.text = str(r[j]) if j < len(r) else ""
         for c in t.rows[0].cells:
             for p in c.paragraphs:
                 for run in p.runs:
@@ -176,34 +187,43 @@ _LARGHE = {" ": 278, "!": 278, '"': 355, "'": 191, "(": 333, ")": 333, ",": 278,
 _LARGHE_GRASSETTO = {"i": 278, "j": 278, "l": 278, "r": 389, "t": 333, "m": 889, "w": 778}
 
 
+def _larga(ch: str, grassetto=False) -> int:
+    """Un carattere, in millesimi del corpo."""
+    w = (_LARGHE_GRASSETTO.get(ch) if grassetto else None) or _LARGHE.get(ch)
+    if w is None:
+        w = 667 if ch.isupper() else (556 if ch.isalnum() else 500)
+        if grassetto:
+            w += 30
+    return w
+
+
 def _larghezza(testo: str, corpo: float, grassetto=False) -> float:
-    tot = 0
-    for ch in testo:
-        w = (_LARGHE_GRASSETTO.get(ch) if grassetto else None) or _LARGHE.get(ch)
-        if w is None:
-            w = 667 if ch.isupper() else (556 if ch.isalnum() else 500)
-            if grassetto:
-                w += 30
-        tot += w
-    return tot * corpo / 1000
+    return sum(_larga(ch, grassetto) for ch in testo) * corpo / 1000
 
 
 def _a_capo(testo: str, corpo: float, larghezza: float, grassetto=False) -> list[str]:
-    righe, riga = [], ""
+    """Ogni carattere si misura una volta sola: rimisurando da capo a ogni riga, una parola lunghissima (un codice, una fila di
+    lettere) teneva occupato Jack per minuti."""
+    righe, riga, lunga = [], "", 0   # lunga: quanto e' larga la riga, in millesimi
+    spazio = _larga(" ", grassetto)
     for parola in testo.split(" "):
-        prova = f"{riga} {parola}" if riga else parola
-        if _larghezza(prova, corpo, grassetto) <= larghezza:
-            riga = prova
+        larghe = [_larga(ch, grassetto) for ch in parola]
+        resta = sum(larghe)
+        if (lunga + spazio + resta if riga else resta) * corpo / 1000 <= larghezza:
+            riga, lunga = (f"{riga} {parola}", lunga + spazio + resta) if riga else (parola, resta)
             continue
         if riga:
             righe.append(riga)
-        while _larghezza(parola, corpo, grassetto) > larghezza and len(parola) > 1:  # parola lunghissima
-            n = len(parola)
-            while n > 1 and _larghezza(parola[:n], corpo, grassetto) > larghezza:
-                n -= 1
-            righe.append(parola[:n])
-            parola = parola[n:]
-        riga = parola
+        da = 0
+        while resta * corpo / 1000 > larghezza and len(parola) - da > 1:  # parola lunghissima
+            a, presa = da + 1, larghe[da]
+            while a < len(parola) and (presa + larghe[a]) * corpo / 1000 <= larghezza:
+                presa += larghe[a]
+                a += 1
+            righe.append(parola[da:a])
+            resta -= presa
+            da = a
+        riga, lunga = parola[da:], resta
     righe.append(riga)
     return righe
 

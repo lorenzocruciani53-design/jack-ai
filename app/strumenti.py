@@ -21,20 +21,29 @@ _OPERATORI_BIN = {
     ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow,
 }
 _OPERATORI_UN = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+
+
+class ErroreCalcolo(Exception):
+    pass
+
+
+def _arrotonda(numero, cifre=0):
+    """Come round, ma con poche cifre: arrotondare un numero intero a milioni di zeri occupa il processore per minuti."""
+    if not isinstance(cifre, int) or abs(cifre) > 15:
+        raise ErroreCalcolo("si arrotonda al massimo a 15 cifre")
+    return round(numero, cifre or None)
+
+
 _FUNZIONI = {
     "sqrt": math.sqrt, "radice": math.sqrt, "sin": math.sin, "cos": math.cos, "tan": math.tan,
     "asin": math.asin, "acos": math.acos, "atan": math.atan, "log": math.log, "ln": math.log,
-    "log10": math.log10, "log2": math.log2, "exp": math.exp, "abs": abs, "round": round,
+    "log10": math.log10, "log2": math.log2, "exp": math.exp, "abs": abs, "round": _arrotonda,
     "floor": math.floor, "ceil": math.ceil, "min": min, "max": max, "fattoriale": math.factorial,
     "factorial": math.factorial, "gradi": math.degrees, "radianti": math.radians,
 }
 _COSTANTI = {"pi": math.pi, "e": math.e, "tau": math.tau}
 MAX_ESPONENTE = 10_000
 MAX_NODI = 200
-
-
-class ErroreCalcolo(Exception):
-    pass
 
 
 def _valuta(nodo, profondita=0):
@@ -78,6 +87,8 @@ def _sconto_o_aumento(testo: str) -> str:
 
 def calcola(espressione: str, adesso: datetime | None = None) -> str:
     """Un conto esatto, anche con date e ore (tempo.py). adesso: nel fuso dell'utente, per «oggi» e «domani»."""
+    if len(espressione or "") > 1000:   # prima di tutto: le ricerche qui sotto su migliaia di cifre fermerebbero Jack
+        return "Espressione vuota o troppo lunga."
     if (con_date := tempo.calcola(espressione, adesso)) is not None:
         return con_date
     testo = (espressione or "").strip().replace("^", "**").replace("×", "*").replace("÷", "/")

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 
-from . import attachments, piani, preferenze, storage, voce
+from . import argini, attachments, piani, preferenze, storage, voce
 from .promemoria import FUSO
 from .web_comune import _corpo_json, _require_user
 
@@ -287,6 +287,9 @@ async def api_voce_trascrivi(request: Request, sfondo: BackgroundTasks, audio: U
     # Il peso si guarda prima di leggere: un file enorme non finisce tutto in memoria per poi essere rifiutato.
     if (audio.size or 0) > AUDIO_MAX_BYTE:
         return JSONResponse({"error": "Audio vuoto o troppo lungo."}, status_code=400)
+    posto = argini.carico(audio.size or 0, user)  # si libera da solo alla fine
+    if posto is None:
+        return JSONResponse({"error": argini.TROPPI_FILE}, status_code=503)
     dati = await audio.read(AUDIO_MAX_BYTE + 1)  # mai piu' del tetto (+1 per sapere se lo supera)
     if not dati or len(dati) > AUDIO_MAX_BYTE:
         return JSONResponse({"error": "Audio vuoto o troppo lungo."}, status_code=400)

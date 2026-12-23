@@ -260,7 +260,7 @@ ISTRUZIONI = (
 def _risposta_buona(testo: str) -> str:
     """Pulisce la risposta del modello gratuito; '' se non e' un riassunto usabile."""
     testo = re.sub(r"<think>.*?</think>", "", str(testo or ""), flags=re.S).strip()
-    testo = re.sub(r"^#*\s*(\*\*)?(riassunto( aggiornato)?|summary)\s*:?\s*(\*\*)?\s*\n", "", testo, flags=re.I).strip()
+    testo = re.sub(r"^#*\s*(\*\*)?(riassunto( aggiornato)?|summary)[^\S\n]*+:?[^\S\n]*+(\*\*)?[^\S\n]*+\n", "", testo, flags=re.I).strip()
     if len(testo) < 30:
         return ""
     parole = re.findall(r"[a-zà-ù']+", testo.lower())
