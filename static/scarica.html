@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#1b1b1b">
 <title>Scarica Jack, assistente AI: Android, iPhone, Windows, Mac e Linux</title>
 <meta name="description" content="Jack come app sul telefono e sul computer: Android, iPhone, Windows e Mac. Gratis.">
+<!--NO:linux--><meta name="jack-linux" content="non ancora"><!--/NO:linux-->
 <link rel="canonical" href="{{SITO}}/scarica">
 <meta property="og:type" content="website"><meta property="og:url" content="{{SITO}}/scarica">
 <meta property="og:site_name" content="Jack">
@@ -274,6 +275,12 @@
       nota: "",
     },
   };
+
+  // Il programma per Linux c'è da quando GitHub l'ha compilato (app/rotte_scarica.py): prima Jack si installa dal browser, come sul Chromebook.
+  if (document.querySelector('meta[name="jack-linux"]')) {
+    const { sotto, azioni, passi, nota } = SISTEMI.chromebook;
+    Object.assign(SISTEMI.linux, { sotto, azioni, passi, nota, avviso: "" });
+  }
 
   function rileva() {
     const ua = navigator.userAgent;
