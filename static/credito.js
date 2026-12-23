@@ -156,7 +156,7 @@ window.JackCredito = (() => {
       d.senza_limiti && crea("section", "imp-gruppo", righe(riga(tr("Vedi Jack come un cliente"), leva(d.prova, tr("Vedi Jack come un cliente"), prova), tr("Con soldi finti: vedi i prezzi, ricarichi e provi tutto senza pagare niente.")))),
       cliente && d.ricariche && blocco("Aggiungi", crea("div", "credito-pacchi", d.pacchetti.map((p) => tasto(p, () => aggiungi({ scelto: p }))))),
       d.siti.length > 0 && blocco("Online adesso", righe(d.siti.map(sito))),
-      blocco("Listino", righe(LISTINO.filter(([k]) => d.testi || !/domanda|ricerca/.test(k)).map(([k, nome, nota]) => riga(tr(nome), k === "vivo" ? tr(`${E(d.listino[k])} al mese`) : E(d.listino[k]), tr(nota)))),
+      blocco("Listino", righe(LISTINO.map(([k, nome, nota]) => riga(tr(nome), k === "vivo" ? tr(`${E(d.listino[k])} al mese`) : E(d.listino[k]), tr(nota)))),
         crea("p", "imp-nota", d.piano !== "gratis" && !d.prova ? tr("Con il tuo piano i lavori sono compresi finché hai uso della settimana, e un sito vivo è compreso sempre.")
           : tr("Domande normali e bozze sono gratis. Se un lavoro non ti piace non lo paghi: puoi dire di no tre volte al mese."))),
       d.spesi.length > 0 && blocco("Dove l'hai speso", speso(d)),

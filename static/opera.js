@@ -156,8 +156,9 @@ window.JackOpera = (() => {
     if (s.occupata) return null;
     s.occupata = true;
     s.el.classList.add("aspetta");
+    const tipo = s.el.dataset.tipo;
     let r;
-    try { r = await api(`/api/opere/${s.id}/${azione}`, { json: corpo }); } finally { s.occupata = false; s.el.classList.remove("aspetta"); }
+    try { r = await api(`/api/opere/${s.id}/${azione}`, { json: tipo ? { ...corpo, tipo, conv: conversazioneAttivaId } : corpo }); } finally { s.occupata = false; s.el.classList.remove("aspetta"); }
     if (r.ok) { const v = await r.json(); s.ferma = true; applica(s, v); if (!SOTTO.has(azione)) aVista(s); window.JackCredito?.rileggi(); return v; }
     const e = r.status === 409 ? await r.json().catch(() => ({})) : { error: await erroreDa(r) };
     return { errore: e.error || "Non è andata: riprova.", manca: e.manca || 0, serve: e.serve || "" };
@@ -173,8 +174,9 @@ window.JackOpera = (() => {
   }
 
   async function rileggi(s) {
-    const r = await api(`/api/opere/${s.id}`);
+    const tipo = s.el.dataset.tipo, r = await api(`/api/opere/${s.id}${tipo ? `?tipo=${tipo}` : ""}`);
     if (r.ok) return applica(s, await r.json());
+    if (tipo) return s.v || s.el.remove();
     if (r.status === 404) { viste.delete(s.id); s.el.classList.remove("vuota"); s.el.replaceChildren(crea("h3", "", s.el.dataset.nome || ""), nota(tr("Questo lavoro non c'è più."))); }
   }
   const parte = (v, vivo) => JSON.stringify(vivo ? [v.stato, v.vivo, v.volantino, v.figli] : { ...v, passati: 0, vivo: v.vivo?.acceso, volantino: 0, figli: 0, detto: 0 });
@@ -182,6 +184,7 @@ window.JackOpera = (() => {
     const prima = s.v;
     s.v = v;
     viste.set(v.id, v);
+    if (TESTI[v.tipo]) { if (!prima || parte(prima) !== parte(v)) aFondo(s, prima); return; }
     if (!s.scena) prepara(s);
     if (!prima || parte(prima) !== parte(v)) mostra(s, prima);
     if (!prima || parte(prima, true) !== parte(v, true)) seguito(s, prima);
@@ -263,12 +266,15 @@ window.JackOpera = (() => {
     const { v } = s, tutto = v.cosa === "tutto", paga = v.come === "paga";
     if (!prima || tutto || v.cosa === "stile") s.scena.metti(v);
     cammina(s, UNO[v.cosa] ? [UNO[v.cosa]] : PASSI[v.tipo] || PASSI.sito, tutto || v.tipo === "app" ? v.dura : 30, v.passati, tutto);
-    const ferma = crea("div", "opera-fila");
-    const normale = () => { ferma.className = "opera-fila"; ferma.replaceChildren(premi(tr("Ferma"), "opera-b", chiedi)); };
-    const chiedi = () => { ferma.className = "opera-fila due"; ferma.replaceChildren(premi(tr("Continua"), "opera-b", normale), tocca(tr("Fermati"), paga && tutto && tr("Non paghi niente"), () => fai(s, "ferma"))); };
-    normale();
     const soldi = !tutto ? tr("Non paghi altro.") : v.offerta.no > 0 ? tr(`${E(v.offerta.prezzo)} messi da parte. Li paghi solo se ti piace.`) : tr(`${E(v.offerta.prezzo)} messi da parte. Li paghi quando ho finito.`);
-    sotto(s, s.passo, nota(paga ? soldi : tr("Puoi chiudere: ti avviso io."), "centro"), ferma);
+    sotto(s, s.passo, nota(paga ? soldi : tr("Puoi chiudere: ti avviso io."), "centro"), ferma(s, paga && tutto));
+  }
+  function ferma(s, paga) {
+    const f = crea("div", "opera-fila");
+    const normale = () => { f.className = "opera-fila"; f.replaceChildren(premi(tr("Ferma"), "opera-b", chiedi)); };
+    const chiedi = () => { f.className = "opera-fila due"; f.replaceChildren(premi(tr("Continua"), "opera-b", normale), tocca(tr("Fermati"), paga && tr("Non paghi niente"), () => fai(s, "ferma"))); };
+    normale();
+    return f;
   }
   // Il lavoro e' arrivato: le sezioni vere compaiono una alla volta, e il pianeta chiude il giro.
   async function costruisci(s) {
@@ -394,19 +400,20 @@ window.JackOpera = (() => {
     sotto(s, passo(tr("Fatto, gratis.")), v.avviso && nota(tr(v.avviso), "centro"), fila(premi(tr("Apri"), "opera-b", () => apri(s)), v.percorso && premi(tr("Condividi"), "opera-b", () => condividi(v))),
       tocca(tr("Lo voglio fatto bene"), v.offerta.come === "paga" ? E(v.offerta.prezzo) : "", () => fai(s, "bozze"), "si"));
   }
+  const gli = (testo) => testo.replace(/\bI (?=0,\d\d\s€ sono)/i, (x) => (x === "I " ? "G" : "g") + "li "); // «gli 0,20 €»: zero vuole «gli»
   const tornaAlleBozze = (s) => premi(tr("Torna alle bozze"), "opera-b", () => fai(s, "bozze"));
   function lasciato(s) {
     bozze(s);
-    sotto(s, crea("p", "centro", s.v.come === "paga" ? tr(`Va bene, non paghi niente. I ${E(s.v.offerta.prezzo)} sono di nuovo nel tuo credito.`) : s.v.come === "piano" ? tr("Va bene, non conta nella tua settimana.") : tr("Va bene.")), tornaAlleBozze(s));
+    sotto(s, crea("p", "centro", s.v.come === "paga" ? gli(tr(`Va bene, non paghi niente. I ${E(s.v.offerta.prezzo)} sono di nuovo nel tuo credito.`)) : s.v.come === "piano" ? tr("Va bene, non conta nella tua settimana.") : tr("Va bene.")), tornaAlleBozze(s));
   }
   function fermato(s) {
     bozze(s);
-    sotto(s, passo(tr("Mi sono fermato.")), nota(s.v.come === "paga" ? tr(`Non paghi niente: i ${E(s.v.offerta.prezzo)} sono di nuovo nel tuo credito.`) : tr("Quando vuoi ricomincio."), "centro"), tornaAlleBozze(s));
+    sotto(s, passo(tr("Mi sono fermato.")), nota(s.v.come === "paga" ? gli(tr(`Non paghi niente: i ${E(s.v.offerta.prezzo)} sono di nuovo nel tuo credito.`)) : tr("Quando vuoi ricomincio."), "centro"), tornaAlleBozze(s));
   }
   function nonRiuscito(s) {
     const paga = s.v.come === "paga";
     bozze(s);
-    sotto(s, passo(paga ? tr("Non paghi niente") : tr("Non ci sono riuscito")), nota(paga ? tr(`Questa volta non ci sono riuscito. I ${E(s.v.offerta.prezzo)} sono di nuovo nel tuo credito, e le bozze restano tue.`) : tr("Le bozze restano qui: riprova tra poco."), "centro"),
+    sotto(s, passo(paga ? tr("Non paghi niente") : tr("Non ci sono riuscito")), nota(paga ? gli(tr(`Questa volta non ci sono riuscito. I ${E(s.v.offerta.prezzo)} sono di nuovo nel tuo credito, e le bozze restano tue.`)) : tr("Le bozze restano qui: riprova tra poco."), "centro"),
       fila(tornaAlleBozze(s), tocca(tr("Riprova"), paga ? tr("Stesso prezzo") : "", () => fai(s, "inizia", { stile: s.v.stile }), "si")));
   }
 
@@ -534,12 +541,13 @@ window.JackOpera = (() => {
     (document.querySelector("dialog[open]") || document.body).append(n);
     setTimeout(() => n.remove(), 6000);
   }
-  function arriva(e) {
-    const s = schede.get(e.id);
+  async function arriva(e) {
+    const s = schede.get(e.id), vai = e.fatta && (await risposta(e, s));
     if (e.arrivo && !document.hidden) striscia(e.arrivo.titolo, e.arrivo.testo, s?.el.isConnected ? () => arrivati(s) : null);
     if (!s?.el.isConnected) return viste.delete(e.id);
     if (e.arrivo) s.scena?.lampo();
-    if (!s.occupata) rileggi(s);
+    if (!s.occupata) await rileggi(s);
+    if (vai) vai();
     window.JackCredito?.rileggi();
   }
   // Prezzi cambiati (credito.js): le schede a schermo si rileggono.
@@ -552,6 +560,69 @@ window.JackOpera = (() => {
     viste.set(id, v);
     if (s?.el.isConnected) { s.ferma = true; applica(s, v); aVista(s); }
     window.JackCredito?.rileggi();
+  }
+
+  // ---- la stessa risposta, fatta a fondo (app/a_fondo.py): una riga sotto quella veloce. Toccandola, l'orbita col prezzo in mezzo;
+  // alla fine la risposta arriva in fondo alla chat e la scheda torna una riga.
+  const TESTI = {
+    domanda: ["Vuoi che ci ragioni a fondo?", ["Ci ragiono a fondo…", "Ricontrollo i conti…", "Scrivo la risposta…"]],
+    ricerca: ["Vuoi una ricerca completa, con le fonti?", ["Leggo le fonti…", "Scrivo la risposta…", "Ricontrollo tutto…"]],
+  };
+  const segno = () => giro("opera-segno", 58, 38, 24, { rx: 25, ry: 12.4, via: 2.4, fatta: 2.7, pianeta: 4.4, aria: 2 });
+  function inUltima(el) {
+    for (let r = el.closest(".riga")?.nextElementSibling; r; r = r.nextElementSibling) if (r.classList.contains("riga") && !r.classList.contains("errore")) return false;
+    return true;
+  }
+  function riga(s, testo, altro, bottone, piena) {
+    const r = crea("div", "opera-invito", segno(), crea("p", "", testo, piccolo(altro)), bottone);
+    r.style.setProperty("--uso", piena ? 100 : 0);
+    s.scena = null;
+    s.el.replaceChildren(r);
+  }
+  function aFondo(s, prima) {
+    const { v } = s, o = v.offerta, paga = v.come === "paga", serve = v.rende && premi(tr("Non mi è servita"), "opera-b", () => fai(s, "serve"));
+    clearInterval(s.tic);
+    s.el.classList.remove("vuota");
+    s.el.classList.toggle("invito", v.stato === "offerta");
+    if (v.stato === "offerta" && (o.come !== "paga" || !inUltima(s.el))) return s.el.remove();
+    if (v.stato === "lavora") {
+      s.scena = Object.assign(orbita(), { gira() {}, daCapo() { this.va(0); } });
+      s.sotto = crea("div", "opera-sotto");
+      s.scena.dice(paga ? E(o.prezzo) : "", paga ? tr("messi da parte") : tr("Compreso nel tuo piano"));
+      s.el.replaceChildren(crea("article", "opera-carta", s.scena, s.sotto));
+      cammina(s, TESTI[v.tipo][1], v.dura, v.passati);
+      return sotto(s, s.passo, nota(tr("Puoi chiudere: ti avviso io."), "centro"), ferma(s, paga));
+    }
+    if (v.stato === "tenuto" && prima?.stato === "lavora" && s.scena) {
+      s.scena.va(100);
+      s.scena.classList.add("chiusa");
+      if (paga) s.scena.dice(E(v.pagato), tr("pagati ora"));
+      return sotto(s, passo(tr("La risposta è qui sotto.")), serve && nota(tr("Ti è servita?"), "centro"), serve);
+    }
+    if (v.stato === "tenuto") return riga(s, tr("La risposta è qui sotto."), v.pagato ? E(v.pagato) : "", serve, true);
+    if (v.stato === "reso") return riga(s, gli(tr(`Va bene, non paghi niente. I ${E(o.prezzo)} sono di nuovo nel tuo credito.`)));
+    const male = v.stato === "errore";
+    riga(s, male ? tr("Questa volta non ci sono riuscito: non paghi niente.") : tr(TESTI[v.tipo][0]), !male && (o.no > 0 ? tr("Se non ti serve, non paghi") : tr("Questo mese hai già detto di no tre volte")),
+      tocca(male ? tr("Riprova") : tr("Fallo"), o.come === "paga" && E(o.prezzo), () => fai(s, "inizia"), "si"));
+  }
+  // La risposta e' nella chat: si aggiunge in fondo senza ridisegnare il resto. Chi guardava la scheda la vede cominciare; chi e' altrove
+  // riceve la striscia in alto.
+  async function risposta(e, s) {
+    while (inviandoOra && e.c === conversazioneAttivaId) await attesa(700);
+    const r = e.c === conversazioneAttivaId && (await api(`/api/conversations/${e.c}/messages`));
+    if (!r?.ok || e.c !== conversazioneAttivaId || inviandoOra) return;
+    const { messages } = await r.json(), lista = document.getElementById("messaggi"), posto = s?.el.isConnected && s.el.getBoundingClientRect();
+    if (messages.length === numMessaggi) return;
+    const guarda = posto && posto.bottom > 0 && posto.top < innerHeight;
+    if (messages.length !== numMessaggi + 1) return apriConversazione(e.c);
+    const m = messages[numMessaggi];
+    Fondo.lascia();
+    const nuova = aggiungiMessaggio(m.role, m.content, numMessaggi, m.extra?.passi, m.extra?.fonti, m.created_at, m.extra?.ai, m.extra?.ricevute) || lista.querySelector(".riga:last-of-type");
+    numMessaggi = messages.length;
+    aggiornaPulsantiRigenera();
+    const vai = () => (s?.el.isConnected ? s.el : nuova).scrollIntoView({ block: "start", behavior: fermo() ? "auto" : "smooth" });
+    if (guarda) return vai;
+    striscia(e.nome, tr("Ho finito"), vai);
   }
 
   // ---- mettere le schede nella chat
@@ -570,12 +641,18 @@ window.JackOpera = (() => {
     if (viste.has(id)) applica(s, viste.get(id));
     rileggi(s);
   }
-  const occhio = new IntersectionObserver((voci) => { for (const v of voci) if (v.isIntersecting) { occhio.unobserve(v.target); attiva(v.target); } }, { rootMargin: "900px" });
+  // Si preparano poco prima di vederle. Il margine vale solo se la radice e' chi scorre: nella chat scorre #messaggi, non la pagina.
+  const occhi = new Map();
+  function occhio(el) {
+    const root = el.closest("#messaggi");
+    if (!occhi.has(root)) occhi.set(root, new IntersectionObserver((voci, o) => { for (const v of voci) if (v.isIntersecting) { o.unobserve(v.target); attiva(v.target); } }, { root, rootMargin: "900px" }));
+    return occhi.get(root);
+  }
   function monta(el) {
     if (el.dataset.montata) return;
     el.dataset.montata = "1";
     el.classList.add("vuota"); // tiene il posto finche' arriva
-    occhio.observe(el);
+    requestAnimationFrame(() => occhio(el).observe(el)); // adesso non e' ancora nella chat: nasce prima il messaggio
   }
   for (const el of document.querySelectorAll(".opera")) monta(el);
 

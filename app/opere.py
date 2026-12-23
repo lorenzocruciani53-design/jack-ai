@@ -525,11 +525,20 @@ def _parti(username: str, id: str) -> None:
 
 
 async def _prova_a_farlo(username: str, o: dict) -> dict | None:
+    conto = None
     if o.get("come") == "paga":
-        crediti.a_carico_del_prezzo(username)
+        conto = crediti.a_carico_del_prezzo(username, credito.tetto("modifica" if o["stato"] == "tenuto" else o["tipo"]))
     elif o.get("come") == "piano":
         await crediti.inizia(username)
     _HANNO_SCRITTO.set([])
+    try:
+        return await _tentativi(username, o)
+    finally:
+        if conto and conto["costato"]:
+            print(f"[credito] {o['tipo']} {o['id']}: costato {conto['costato']:.3f} $", file=sys.stderr)
+
+
+async def _tentativi(username: str, o: dict) -> dict | None:
     for giro in range(TENTATIVI):
         try:
             nuovo = await asyncio.wait_for(_scrivi(username, o), AL_MASSIMO[o["tipo"]])
@@ -941,6 +950,8 @@ def per_il_modello(testo: str) -> str:
     """Nella chat che rilegge l'AI, la scheda diventa una riga: se no la ricopia nelle sue risposte."""
     def riga(m: re.Match) -> str:
         d = _leggi_json(m.group(1)) or {}
+        if d.get("tipo"):  # la proposta di rispondere a fondo (a_fondo.py): non e' un lavoro da cambiare
+            return ""
         return f"[Qui l'utente vede la scheda del lavoro «{d.get('nome') or 'sito'}», id {d.get('id') or '?'}. Per cambiarlo o leggerne le prenotazioni: fai_un_sito]"
     return RE_BLOCCO.sub(riga, testo)
 
@@ -949,11 +960,9 @@ def titolo_della_chat(messaggi: list[dict]) -> str:
     """Una chat che comincia con un lavoro si chiama come il lavoro («Sito della trattoria»): subito, e senza chiederlo all'AI."""
     for m in reversed(messaggi):
         trovato = RE_BLOCCO.search(m["content"]) if m.get("role") == "assistant" and isinstance(m.get("content"), str) else None
-        if trovato:
-            try:
-                return str(json.loads(trovato[1]).get("nome") or "")[:60]
-            except (ValueError, AttributeError):
-                return ""
+        d = (_leggi_json(trovato[1]) or {}) if trovato else {}
+        if d and not d.get("tipo"):
+            return str(d.get("nome") or "")[:60]
     return ""
 
 
@@ -961,7 +970,8 @@ def ultima_scheda(history: list[dict]) -> str:
     """L'id del lavoro mostrato nell'ultimo messaggio di Jack: quello di cui si sta parlando."""
     ultimo = next((m["content"] for m in reversed(history) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
     trovati = RE_BLOCCO.findall(ultimo)
-    return str((_leggi_json(trovati[-1]) or {}).get("id") or "") if trovati else ""
+    d = (_leggi_json(trovati[-1]) or {}) if trovati else {}
+    return "" if d.get("tipo") else str(d.get("id") or "")
 
 
 # «Fammi il sito della trattoria»: si riconosce qui, senza far girare l'AI con tutti gli strumenti. Le altre lingue, e i modi piu'

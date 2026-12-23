@@ -1067,6 +1067,7 @@
   function parlabile(testo) {
     return String(testo || "")
       .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+      .replace(/ ?\[[\w-]+(?:\.[\w-]+)+\]\([^)]*\)/g, "") // la fonte accanto a un dato si vede, non si legge
       .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
       .replace(/https?:\/\/\S+/g, " ")
       .replace(/[*_#>`|~]+/g, " ")

@@ -97,12 +97,12 @@ def _scegli(risultati: list[dict], domanda: str, consentiti: list[str] | None) -
     return scelti[:FONTI]
 
 
-async def _leggi(r: dict, domanda: str, attesa: float) -> str:
+async def _leggi(r: dict, domanda: str, attesa: float, quanti: int = 3) -> str:
     try:
         testo = await asyncio.wait_for(webpage.leggi_pagina(r["url"]), attesa)
     except Exception:  # noqa: BLE001 - pagina lenta, chiusa o illeggibile: resta l'anteprima
         return ""
-    return "\n".join(f"  · {p}" for p in passi(testo, domanda))
+    return "\n".join(f"  · {p}" for p in passi(testo, domanda, quanti))
 
 
 async def _leggi_subito(scelti: list[dict], domanda: str) -> list[str]:
@@ -130,6 +130,16 @@ async def approfondisci(domanda: str, consentiti: list[str] | None = None) -> st
     if not scelti:
         return "(nessun risultato: riprova con parole diverse, anche in inglese)"
     return _scrivi(scelti, await asyncio.gather(*(_leggi(r, domanda, ATTESA) for r in scelti)))
+
+
+async def fonti(domanda: str, consentiti: list[str] | None = None) -> list[dict]:
+    """Le pagine migliori su una ricerca, coi passi che rispondono: [{titolo, url, passi}]. Una ricerca a pagamento (a_fondo.py) ne
+    mette insieme molte, ognuna su una parte della domanda."""
+    risultati = await asyncio.to_thread(search.risultati_per_browser, domanda, 12)
+    scelti = _scegli(risultati, domanda, consentiti)
+    lette = await asyncio.gather(*(_leggi(r, domanda, ATTESA, 5) for r in scelti))
+    return [{"titolo": r["titolo"], "url": r["url"], "passi": [p.removeprefix("  · ") for p in corpo.split("\n")] if corpo else [r["testo"][:300]]}
+            for r, corpo in zip(scelti, lette) if corpo or r["testo"]]
 
 
 _VALE_SE = ("Usa un dato solo se la pagina parla proprio di quello che chiede l'utente, in quel posto e adesso: un posto con lo stesso nome "

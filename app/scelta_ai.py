@@ -84,6 +84,10 @@ BOZZE, PAGINE, APP = "bozze", "pagine", "app"
 CLASSIFICA[BOZZE] = (("oss", MEDIO), ("qwen", SPENTO), ("super", SPENTO), ("gemma", SPENTO), ("ultra", SPENTO))
 CLASSIFICA[PAGINE] = (("super", SPENTO), ("ultra", SPENTO), ("gemma", SPENTO), ("oss", MEDIO), ("qwen", SPENTO))
 CLASSIFICA[APP] = (("oss", MEDIO), ("ultra", MEDIO), ("glm", MEDIO), ("super", SPENTO), ("qwen", SPENTO))
+# Chi scrive una ricerca o una risposta ragionata a fondo (a_fondo.py): una quindicina di pagine da leggere, quindi chi ha spazio; gpt-oss e
+# Qwen su Groq non ce la fanno. Il piano lo fanno le BOZZE, i conti e il controllo le PAGINE.
+RICERCA = "ricerca"
+CLASSIFICA[RICERCA] = (("super", MEDIO), ("ultra", MEDIO), ("gemma", SPENTO), ("glm", MEDIO), ("oss", MEDIO))
 # Una domanda da ragionare a fondo (ragionamento.profonda) o un lavoro lungo, qualunque sia il campo.
 A_FONDO = (("ultra", MEDIO), ("super", ALTO), ("glm", ALTO), ("oss", ALTO))
 

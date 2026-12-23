@@ -31,6 +31,13 @@ PER_ORA_GRATIS = ("ADESSO: le ricariche non sono ancora aperte e questi lavori s
 NOTE = {"no": "Non ti è piaciuto: non pagato", "serve": "Non ti è servita: non pagata", "errore": "Non riuscito: non pagato",
         "fermo": "Fermato: non pagato", "tempo": "Non l'hai tenuto: non pagato", "piano": "Compreso nel tuo piano", "gratis": "Gratis"}
 
+
+def tetto(tipo: str) -> float:
+    """Quanto puo' costare al massimo un lavoro, in dollari: tolte IVA, commissioni e il di piu' delle ricariche grandi, sotto questo
+    non ci si rimette mai. Oltre, lo finiscono i modelli gratuiti (crediti.addebita_dollari)."""
+    return LISTINO[tipo] / 100 * 0.6
+
+
 def euro(centesimi: int) -> str:
     """300 -> «3 €», 60 -> «0,60 €»."""
     return (str(centesimi // 100) if centesimi % 100 == 0 else f"{centesimi / 100:.2f}".replace(".", ",")) + " €"
