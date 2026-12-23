@@ -20,7 +20,8 @@ import os
 import re
 import time
 
-from . import dove_app, elementi, mac, mano
+from . import dove_app, elementi, mano
+from .strato import mac
 from . import pc_schermo as ps
 
 ATTESA = 4.0      # secondi per vederla sparire
@@ -75,7 +76,7 @@ def _finestre() -> list[dict]:
     """Le finestre che si vedono davvero: quelle «coperte» (un'app dello Store sospesa) per Windows sono aperte, ma
     l'utente non le vede. {"hwnd", "titolo", "exe"}"""
     tutte = dove_app.finestre()
-    if os.name != "nt" or mac.SU_MAC:
+    if os.name != "nt" or mac.altrove():
         return tutte
     return [f for f in tutte if not _coperta(f["hwnd"]) and _classe(f["hwnd"]).lower() not in _NON_FINESTRE]
 
@@ -156,7 +157,7 @@ def _x_della_scheda(U, auto, scheda):
 def _schede(hwnd: int) -> list[dict]:
     """Le schede di una finestra del browser: [{"id", "nome"}]. Vuoto = non si leggono (una finestra del browser aperta ne
     ha sempre almeno una)."""
-    if mac.SU_MAC:
+    if mac.altrove():
         return []
     try:
         U, auto, _u = elementi._uia()
@@ -213,7 +214,7 @@ def _chiudi_scheda(hwnd: int, scheda: dict) -> bool:
 def mostra_scheda(hwnd: int, titolo: str, quale: int = 0) -> bool:
     """Mette davanti, dentro la sua finestra, la scheda con quel titolo (la «quale»-esima, se ce n'e' piu' d'una), senza mouse.
     False = non c'e'."""
-    if mac.SU_MAC:
+    if mac.altrove():
         return False
     try:
         U, auto, _u = elementi._uia()
@@ -240,8 +241,8 @@ def _con_la_tastiera(b: dict) -> bool:
             return False
     pg = ps._pg()
     mano.prima_di_agire(tastiera=True)
-    if mac.SU_MAC and b["tipo"] == "finestra" and b["dove"] in BROWSER.values():
-        pg.hotkey("cmd", "shift", "w")  # tutta la finestra del browser: cmd+w chiuderebbe solo la scheda davanti
+    if mac.altrove() and b["tipo"] == "finestra" and b["dove"] in BROWSER.values():
+        pg.hotkey("cmd" if mac.SU_MAC else "ctrl", "shift", "w")  # tutta la finestra del browser: cmd+w chiuderebbe solo la scheda davanti
     else:
         pg.hotkey("ctrl", "w")  # sul Mac diventa cmd+w
     mano.mio()
@@ -250,8 +251,8 @@ def _con_la_tastiera(b: dict) -> bool:
 
 def _scelta(nome: str) -> bool:
     """E' il pulsante di una domanda («Salva», «Annulla»)?"""
-    n = nome.strip().rstrip("….").strip() if mac.SU_MAC else nome.strip()
-    return bool(_SCELTE.match(n) or mac.SU_MAC and _NON_SALVARE_MAC.match(n))
+    n = nome.strip().rstrip("….").strip() if mac.altrove() else nome.strip()
+    return bool(_SCELTE.match(n) or mac.altrove() and _NON_SALVARE_MAC.match(n))
 
 
 def _domanda(hwnd: int) -> tuple[str, list[str]]:
@@ -269,7 +270,7 @@ def _domanda(hwnd: int) -> tuple[str, list[str]]:
 
 def _premi_risposta(hwnd: int, quale: re.Pattern) -> bool:
     """Preme il pulsante della domanda («Non salvare») senza mouse (sul Mac col mouse)."""
-    if mac.SU_MAC:
+    if mac.altrove():
         try:
             suoi = [e for e in elementi._interroga()["elementi"] if e["t"] == "Button" and _scelta(e["n"])]
             scelto = next((e for e in suoi if _NON_SALVARE_MAC.match(e["n"].strip())), None)
@@ -328,7 +329,7 @@ def _e_programma(nome: str, exe: str) -> bool:
     l'utente puo' chiamare in italiano."""
     if exe in PROGRAMMI.get(nome, (nome.replace(" ", "") + ".exe",)):
         return True
-    return mac.SU_MAC and dove_app._piatto(exe) in {dove_app._piatto(nome), dove_app._piatto(mac.APP_ITALIANE.get(nome, nome))}
+    return mac.altrove() and dove_app._piatto(exe) in {dove_app._piatto(nome), dove_app._piatto(mac.APP_ITALIANE.get(nome, nome))}
 
 
 def _somiglia(nome: str, titolo: str) -> int:
@@ -351,7 +352,7 @@ def e_jack(titolo: str, exe: str = "") -> bool:
 
 def _browser(f: dict) -> str:
     """«Chrome», «Edge»... se la finestra e' di un browser, se no ""."""
-    if mac.SU_MAC:
+    if mac.altrove():
         return BROWSER.get(dove_app._browser_di(f), "")
     if not _CODA_BROWSER.search(f["titolo"].replace("​", "")):
         return ""  # un sito installato come app («WhatsApp Web» in una finestra sua, senza schede): e' una finestra
@@ -386,7 +387,7 @@ def trova(cosa: str) -> tuple[str, list[dict]]:
         return "jack", []
     tutte = _finestre()
     if nome in _DAVANTI:
-        f = (tutte[0] if tutte else None) if mac.SU_MAC else next((x for x in tutte if x["hwnd"] == _davanti()), None)
+        f = (tutte[0] if tutte else None) if mac.altrove() else next((x for x in tutte if x["hwnd"] == _davanti()), None)
         if not f:
             return "niente", []
         if e_jack(f["titolo"], f["exe"]):
@@ -453,7 +454,7 @@ def _breve(nome: str, n: int = 60) -> str:
 
 def _c_e_ancora(b: dict) -> bool:
     """La scheda o la finestra c'e' ancora? Se non si riesce a guardare vale si': «chiuso» si dice solo se si e' visto."""
-    if mac.SU_MAC:
+    if mac.altrove():
         try:
             sua = next((f for f in mac.finestre() if f["numero"] == b["hwnd"]), None)
         except Exception:  # noqa: BLE001
@@ -474,12 +475,12 @@ def _c_e_ancora(b: dict) -> bool:
 
 def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
     """Chiude una scheda o una finestra e aspetta di non vederla piu'. None = chiusa; se no {"nome", "perche", "scelte"}."""
-    if b["tipo"] == "scheda" or mac.SU_MAC:
-        if mac.SU_MAC and not _c_e_ancora(b):  # se n'e' andata con quella di prima (la domanda «vuoi salvare?» e' una finestra)
+    if b["tipo"] == "scheda" or mac.altrove():
+        if mac.altrove() and not _c_e_ancora(b):  # se n'e' andata con quella di prima (la domanda «vuoi salvare?» e' una finestra)
             return None
-        if not ((not mac.SU_MAC and _chiudi_scheda(b["hwnd"], b)) or _con_la_tastiera(b)):
+        if not ((not mac.altrove() and _chiudi_scheda(b["hwnd"], b)) or _con_la_tastiera(b)):
             time.sleep(0.5)
-            if mac.SU_MAC and not _c_e_ancora(b):  # stava sparendo proprio adesso
+            if mac.altrove() and not _c_e_ancora(b):  # stava sparendo proprio adesso
                 return None
             return {"nome": _breve(b["nome"]), "perche": "non sono riuscito a portarla davanti per chiuderla", "scelte": []}
     elif not _manda_chiudi(b["hwnd"]):

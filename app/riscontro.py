@@ -17,7 +17,8 @@ import time
 import unicodedata
 from collections import Counter, OrderedDict
 
-from . import insieme, mac, ricordo
+from . import foto, insieme, ricordo
+from .strato import mac
 
 GESTI = ("clicca", "clicca_elemento", "scrivi_testo", "premi_tasti", "scorri", "trascina")
 LARGO = 640          # la finestra si confronta rimpicciolita cosi': una casella spuntata si vede ancora
@@ -54,7 +55,6 @@ def _scatta() -> tuple | None:
     """(finestra, titolo, foto piccola in bianco e nero) della finestra davanti. None = non si puo' fotografare."""
     from . import pc_schermo, posto
     try:
-        import mss
         from PIL import Image
         finestra = posto._davanti()
         zona = pc_schermo._zona_davanti()
@@ -67,9 +67,7 @@ def _scatta() -> tuple | None:
         if not zona or x1 - x0 < 40 or y1 - y0 < 40:
             x0, y0, w, h = pc_schermo._geometria()
             x1, y1 = x0 + w, y0 + h
-        with mss.mss() as sct:
-            g = sct.grab({"left": x0, "top": y0, "width": x1 - x0, "height": y1 - y0})
-        img = Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX").convert("L")
+        img = foto.prendi(x0, y0, x1 - x0, y1 - y0).convert("L")
         if img.width > LARGO:
             img = img.resize((LARGO, max(1, round(img.height * LARGO / img.width))), Image.BOX)
         return finestra, posto._titolo(finestra) if finestra else "", img
@@ -231,7 +229,10 @@ def _gia_cosi(nome: str, a: dict, dati: dict | None) -> bool:
         return not pezzo or any(pezzo in _piano(e.get("v")) for e in (dati or {}).get("elementi") or [])
     if nome == "clicca_elemento":
         voluto = _piano(a.get("nome"))
-        tipi = {e.get("t") for e in (dati or {}).get("elementi") or [] if voluto and _piano(e.get("n")) in (voluto, voluto[:80])}
+        suoi = [e for e in (dati or {}).get("elementi") or [] if voluto and _piano(e.get("n")) in (voluto, voluto[:80])]
+        tipi = {e.get("t") for e in suoi}
+        if len(suoi) == 1 and "non scelta" in str(suoi[0].get("s") or ""):  # una scelta che dopo il clic non e' scelta
+            return False
         return not tipi or bool(tipi & {"Edit", "Document", "ComboBox", "TabItem", "RadioButton", "ListItem", "DataItem", "TreeItem"})
     return False
 

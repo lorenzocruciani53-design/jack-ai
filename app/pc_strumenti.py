@@ -28,7 +28,6 @@ import fnmatch
 import hashlib
 import json
 import os
-import platform
 import re
 import secrets
 import shutil
@@ -181,7 +180,8 @@ def _dim(n: int) -> str:
 # ------------------------------------------------------------------ informazioni e cartelle
 
 def info() -> dict:
-    return {"nome": socket.gethostname(), "sistema": f"{platform.system()} {platform.release()}".strip(),
+    from . import sistema as questo_computer
+    return {"nome": socket.gethostname(), "sistema": questo_computer.breve(),
             "casa": str(_casa()), "versione": VERSIONE}
 
 

@@ -11,7 +11,8 @@ from __future__ import annotations
 import os
 import re
 
-from . import mac, pc_pagina
+from . import pc_pagina
+from .strato import mac
 
 MASSIMO = 12          # quante voci si raccontano dopo una ricerca
 _FRA = re.compile(r"\s*(?:>|›|→|»)\s*")
@@ -84,7 +85,7 @@ def _premi_windows(voce: dict) -> None:
 def voci() -> list[dict]:
     """Le voci di tutti i menu del programma davanti: {"via", "tasti", "s"}. [] = non si lasciano leggere cosi'."""
     try:
-        if mac.SU_MAC:
+        if mac.altrove():
             return mac.voci_menu()
         return _voci_windows() if os.name == "nt" else []
     except Exception:  # noqa: BLE001 - un programma che non risponde: si usa il mouse
@@ -123,7 +124,7 @@ def trova(via: list[str]) -> dict | None:
 
 
 def premi(voce: dict) -> None:
-    if mac.SU_MAC:
+    if mac.altrove():
         mac.premi_menu(voce)
     else:
         _premi_windows(voce)

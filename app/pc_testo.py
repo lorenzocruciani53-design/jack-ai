@@ -13,10 +13,11 @@ from __future__ import annotations
 import ctypes
 import os
 import queue
+import re
 import threading
 import time
 
-from . import mac
+from .strato import mac
 
 ATTESA = 20.0          # secondi: oltre, si rinuncia (di solito bastano 0,2)
 LATO_MASSIMO = 10_000  # il limite del lettore di Windows (lo si chiede comunque a lui)
@@ -217,7 +218,7 @@ _chiave = threading.Lock()
 def _parole(img) -> list[list[tuple]]:
     """Separata per le prove: qui si parla davvero con Windows."""
     global _filo
-    if mac.SU_MAC:
+    if mac.altrove():
         grigia = img if img.mode == "L" else img.convert("L")
         try:
             return mac.parole(grigia.tobytes(), grigia.width, grigia.height)
@@ -241,6 +242,38 @@ def righe(img, ingrandisci: float = 2.0) -> list[tuple[str, float, float, float,
     """Le scritte dell'immagine: (testo, x, y, larghezza, altezza) in punti dell'immagine data. Le lettere piccole si leggono
     molto meglio ingrandite (misurato il 22/12: da 84-95% a 88-99%). Due scritte lontane sulla stessa riga (due colonne, il
     messaggio e l'ora) restano separate: ognuna ha il suo punto dove cliccare."""
+    gruppi, f = _gruppi(img, ingrandisci)
+    return sorted((_unisci(g, f) for g in gruppi), key=lambda r: (round(r[2] / 8), r[1]))
+
+
+def dove(img, cerca: str) -> list[tuple[str, float, float, float, float]]:
+    """Quelle parole precise nell'immagine, ognuna col suo posto: anche in mezzo a una riga («File  Modifica  Vista»). Se da qualche parte
+    stanno da sole (un pulsante) contano solo quelle, non le stesse parole in mezzo a una frase."""
+    from . import pc_pagina
+    netto = lambda t: re.sub(r"[^\w ]", "", pc_pagina.piano(t)).strip()
+    voluto = netto(pc_pagina.corto(cerca))
+    for ingrandisci in (2.0, 3.0, 1.5) if voluto else ():
+        da_sole, in_mezzo = [], []
+        gruppi, f = _gruppi(img, ingrandisci)
+        for g in gruppi:
+            if netto(" ".join(v[0] for v in g)) == voluto:
+                da_sole.append(_unisci(g, f))
+                continue
+            for i in range(len(g)):
+                fatto = ""
+                for j in range(i, len(g)):
+                    fatto = netto(f"{fatto} {g[j][0]}")
+                    if fatto == voluto:
+                        in_mezzo.append(_unisci(g[i:j + 1], f))
+                    if len(fatto) >= len(voluto):
+                        break
+        if da_sole or in_mezzo:
+            return da_sole or in_mezzo
+    return []
+
+
+def _gruppi(img, ingrandisci: float) -> tuple[list[list[tuple]], float]:
+    """Le parole vicine sulla stessa riga, insieme, e di quanto era ingrandita l'immagine."""
     from PIL import Image
     if mac.SU_MAC:  # il lettore del Mac vede bene anche le lettere piccole: ingrandire costava fino a 10 secondi (22/12)
         ingrandisci /= 2
@@ -255,12 +288,12 @@ def righe(img, ingrandisci: float = 2.0) -> list[tuple[str, float, float, float,
         gruppo: list = []
         for voce in sorted((v for v in parole if v[0].strip()), key=lambda v: v[1]):
             if gruppo and voce[1] - (gruppo[-1][1] + gruppo[-1][3]) > 1.6 * max(voce[4], gruppo[-1][4]):
-                fuori.append(_unisci(gruppo, f))
+                fuori.append(gruppo)
                 gruppo = []
             gruppo.append(voce)
         if gruppo:
-            fuori.append(_unisci(gruppo, f))
-    return sorted(fuori, key=lambda r: (round(r[2] / 8), r[1]))
+            fuori.append(gruppo)
+    return fuori, f
 
 
 def _unisci(parole: list[tuple], f: float) -> tuple[str, float, float, float, float]:

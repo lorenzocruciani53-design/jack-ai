@@ -21,7 +21,8 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import cornice, elementi, mac, mano
+from . import cornice, elementi, mano
+from .strato import mac
 from . import pc_schermo as ps
 
 GIORNI_RICORDO = 7       # per una settimana non si riprova l'app che chiedeva l'accesso
@@ -117,6 +118,10 @@ def _titolo_del(s: dict, titolo: str) -> bool:
 
 def _exe(hwnd: int) -> str:
     """Il programma di una finestra (es. chrome.exe): il titolo da solo puo' ingannare."""
+    return os.path.basename(_percorso(hwnd)).lower()
+
+
+def _percorso(hwnd: int) -> str:
     if os.name != "nt":
         return ""
     import ctypes
@@ -129,7 +134,7 @@ def _exe(hwnd: int) -> str:
         return ""
     try:
         buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
-        return os.path.basename(buf.value).lower() if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else ""
+        return buf.value if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else ""
     finally:
         k.CloseHandle(h)
 
@@ -186,7 +191,7 @@ def da_amministratore(hwnd: int) -> bool:
 
 def finestre() -> list[dict]:
     """Le finestre aperte: maniglia, titolo e programma (sul Mac: numero, titolo o app, nome dell'app)."""
-    if mac.SU_MAC:
+    if mac.altrove():
         try:
             return [{"hwnd": w["numero"], "titolo": w["titolo"] or w["app"], "exe": w["app"].lower()}
                     for w in mac.finestre()]
@@ -225,7 +230,7 @@ def clicca(x: int, y: int) -> None:
 def avvia(cosa: str, argomenti: list[str] | None = None) -> None:
     """Apre un programma: con «argomenti» = quell'eseguibile con quegli argomenti; se no come da Start."""
     mano.mio()
-    if mac.SU_MAC:  # sul Mac: open (con gli argomenti: open -na App --args ...)
+    if mac.altrove():  # sul Mac: open (con gli argomenti: open -na App --args ...)
         if argomenti is not None:
             mac.lancia(cosa, argomenti)
         else:
@@ -244,7 +249,7 @@ def app_installate(forza: bool = False) -> list[dict]:
     """Le app del menu Start (anche quelle dello Store): nome e AppID per aprirle. Si ricordano 10 minuti."""
     if not forza and _APPS["v"] and time.time() - _APPS["t"] < 600:
         return _APPS["v"]
-    if mac.SU_MAC:  # le .app delle cartelle Applicazioni (id = il percorso)
+    if mac.altrove():  # le .app delle cartelle Applicazioni (id = il percorso)
         _APPS.update(t=time.time(), v=mac.app_installate())
         return _APPS["v"]
     if os.name != "nt":
@@ -309,7 +314,7 @@ def trova_app(cercato, esatta: bool = False):
 
 
 def apri_app(app: dict) -> None:
-    avvia(app["id"] if mac.SU_MAC else "shell:AppsFolder\\" + app["id"])
+    avvia(app["id"] if mac.altrove() else "shell:AppsFolder\\" + app["id"])
 
 
 # ------------------------------------------------------------------ profili del browser
@@ -413,7 +418,7 @@ def _browser_di(f: dict) -> str:
 
 def _e_app(f: dict, s: dict) -> bool:
     return not _browser_di(f) and (f["exe"] in s["exe"] or f["titolo"].lower() == s["nome"].lower()
-                                   or (mac.SU_MAC and f["exe"] in {a.lower() for a in s["app"]}))  # sul Mac: l'app
+                                   or (mac.altrove() and f["exe"] in {a.lower() for a in s["app"]}))  # sul Mac: l'app
 
 
 def cerca_aperto(s: dict, browser: str = "", solo_sito: bool = False) -> list[dict]:

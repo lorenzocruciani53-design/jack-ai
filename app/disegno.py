@@ -861,8 +861,8 @@ class _Occhio:
     """Guarda un pezzo di schermo in pochi millesimi (mss resta aperto: aprirlo ogni volta costa dieci volte tanto)."""
 
     def __init__(self):
-        import mss
-        self._mss = mss.mss()
+        from . import foto
+        self._mss = foto._apri_mss()
 
     def zona(self, x: int, y: int, w: int, h: int):
         from PIL import Image

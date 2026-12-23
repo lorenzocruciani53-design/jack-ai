@@ -20,7 +20,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import platform
 import socket
 import threading
 import time
@@ -445,7 +444,7 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                                           ping_timeout=40, open_timeout=60) as ws:
                 pausa = _leggi_pausa()
                 await ws.send(json.dumps({"codice": codice, "pc_id": pc_id(), "host": socket.gethostname(),
-                                          "sistema": f"{platform.system()} {platform.release()}".strip(),
+                                          "sistema": pc_strumenti.info()["sistema"],
                                           "versione": pc_strumenti.VERSIONE,
                                           **({"vuole_accesso": True} if _accesso_voluto() else {}),
                                           **({"pausa": bool(pausa.get("pausa"))} if pausa.get("da_dire") else {})}))

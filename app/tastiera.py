@@ -14,7 +14,7 @@ import ctypes
 import os
 import time
 
-from . import mac
+from .strato import mac
 
 WINDOWS = os.name == "nt"
 PEZZO = 16            # caratteri mandati insieme: fra un pezzo e l'altro si guarda se l'utente ha preso la tastiera
@@ -119,7 +119,7 @@ def batti(testo: str) -> None:
 def vera(pg) -> bool:
     """«pg» e' davvero il mouse e la tastiera di questo Windows? Nelle prove e' finto, e allora qui non si tocca niente: il 23/12/2026
     una prova ha battuto per davvero nella finestra che l'utente aveva davanti."""
-    return WINDOWS and not mac.SU_MAC and getattr(pg, "__name__", "") == "pyautogui"
+    return WINDOWS and not mac.altrove() and getattr(pg, "__name__", "") == "pyautogui"
 
 
 def scrivi(pg, testo: str) -> None:

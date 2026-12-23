@@ -111,6 +111,50 @@ def controlla_accessibilita() -> None:
     raise ErroreMac(PERMESSO_ACCESSIBILITA)
 
 
+def altrove() -> bool:
+    """Siamo su questo sistema, e non su Windows? (vedi strato.py)"""
+    return SU_MAC
+
+
+def schermo_permesso() -> bool:
+    """Lo schermo si puo' gia' fotografare? Si chiede senza far comparire niente."""
+    Q = _quartz()
+    try:
+        return bool(Q.CGPreflightScreenCaptureAccess())
+    except Exception:  # noqa: BLE001 - un Mac di prima: il permesso non c'era ancora
+        return True
+
+
+def si_legge() -> bool:
+    """I pulsanti delle finestre si leggono? Senza far comparire la domanda del Mac."""
+    AS = _ax()
+    return bool(AS is not None and AS.AXIsProcessTrusted())
+
+
+def schermi() -> list[tuple[int, int, int, int]]:
+    Q = _quartz()
+    _errore, quali, quanti = Q.CGGetActiveDisplayList(16, None, None)
+    zone = [Q.CGDisplayBounds(d) for d in list(quali)[:quanti]]
+    return [(round(z.origin.x), round(z.origin.y), round(z.size.width), round(z.size.height)) for z in zone]
+
+
+def fermo_da() -> float | None:
+    """Da quanti secondi mouse e tastiera VERI stanno fermi. None = non si sa."""
+    Q = _quartz()
+    try:
+        return max(0.0, float(Q.CGEventSourceSecondsSinceLastEventType(Q.kCGEventSourceStateHIDSystemState, Q.kCGAnyInputEventType)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def mouse_premuto() -> bool:
+    Q = _quartz()
+    try:
+        return any(Q.CGEventSourceButtonState(Q.kCGEventSourceStateHIDSystemState, b) for b in (0, 1, 2))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def controlla_schermo() -> None:
     """Senza «Registrazione schermo» la foto mostra solo lo sfondo: lo si dice invece di guardare il nulla."""
     Q = _quartz()
@@ -754,6 +798,25 @@ def _attributo(AS, el, nome: str):
     return valore if errore == 0 else None
 
 
+def _tutti(AS, el, nomi: tuple) -> dict:
+    """Tante cose di un elemento con una domanda sola: chiederle una per una costa dieci volte tanto, e le finestre grandi non finivano mai."""
+    try:
+        errore, valori = AS.AXUIElementCopyMultipleAttributeValues(el, list(nomi), 0, None)
+    except Exception:  # noqa: BLE001 - qui non si puo': una per una
+        errore, valori = None, None
+    if errore == -25211:
+        raise ErroreMac(PERMESSO_ACCESSIBILITA)
+    if errore != 0 or valori is None or len(valori) != len(nomi):
+        return {n: _attributo(AS, el, n) for n in nomi}
+    manca, fuori = getattr(AS, "kAXValueAXErrorType", 5), {}
+    for nome, v in zip(nomi, valori):
+        try:
+            fuori[nome] = None if AS.AXValueGetType(v) == manca else v
+        except Exception:  # noqa: BLE001 - una scritta, un numero, un elenco: e' il valore
+            fuori[nome] = v
+    return fuori
+
+
 def _coppia(AS, valore, tipo: str) -> tuple[float, float] | None:
     """Un AXValue con un punto o una misura -> (x, y) o (larghezza, altezza)."""
     if valore is None:
@@ -807,10 +870,11 @@ def _accendi(AS, app, pid: int, nome: str) -> None:
             pass
 
 
-def _nome(AS, el, ruolo: str) -> str:
+def _nome(AS, el, ruolo: str, cose: dict | None = None) -> str:
+    cose = cose or {}
     for attributo in ("AXTitle", "AXDescription") + (("AXValue",) if ruolo == "AXStaticText" else ()) + (
             "AXPlaceholderValue", "AXHelp") + (("AXRoleDescription",) if ruolo == "AXSlider" else ()):
-        t = _testo(_attributo(AS, el, attributo))
+        t = _testo(cose[attributo] if attributo in cose else _attributo(AS, el, attributo))
         if t:
             return t
     return ""
@@ -832,21 +896,37 @@ def _testo_della_riga(AS, riga, limite: int = 8) -> str:
     return " ".join(pezzi)
 
 
-def tipo_col_cursore() -> str:
-    """Il tipo di campo dove sta il cursore nell'app davanti ("" se non e' in un campo)."""
+def campo_col_cursore() -> dict | None:
+    """Il campo dove sta il cursore nell'app davanti: tipo, nome e zona. None = non e' in un campo (vedi elementi.campo_col_cursore)."""
     AS = _ax()
     app, _pid, _nome_app = _app_davanti(AS)
     el = _attributo(AS, app, "AXFocusedUIElement")
-    tipo = RUOLI.get(_testo(_attributo(AS, el, "AXSubrole"))) or RUOLI.get(_testo(_attributo(AS, el, "AXRole"))) if el is not None else ""
-    return tipo if tipo in ("Edit", "Document", "ComboBox") else ""
+    if el is None:
+        return None
+    cose = _tutti(AS, el, _COSE)
+    ruolo = _testo(cose["AXRole"])
+    tipo = RUOLI.get(_testo(cose["AXSubrole"])) or RUOLI.get(ruolo)
+    if tipo not in ("Edit", "Document", "ComboBox"):
+        return None
+    x, y = _coppia(AS, cose["AXPosition"], "punto") or (0, 0)
+    w, h = _coppia(AS, cose["AXSize"], "misura") or (0, 0)
+    return {"t": tipo, "n": _nome(AS, el, ruolo, cose), "zona": (round(x), round(y), round(x + w), round(y + h))}
 
 
-def _stato(AS, el, tipo: str, ruolo: str) -> str:
+def dai_il_cursore(campo: dict) -> bool:
+    try:
+        AS, el = _in_quel_punto(campo)
+        return AS.AXUIElementSetAttributeValue(el, "AXFocused", True) == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _stato(AS, el, tipo: str, ruolo: str, cose: dict | None = None) -> str:
     """Come sta: spuntata o no, scelta, aperta, spento. Le parole sono le stesse di Windows (elementi._stato)."""
-    s = []
+    s, cose = [], cose or {n: _attributo(AS, el, n) for n in ("AXValue", "AXSelected", "AXEnabled")}
     if ruolo in ("AXCheckBox", "AXRadioButton") or tipo in ("CheckBox", "RadioButton", "TabItem"):
         try:
-            v = int(_attributo(AS, el, "AXValue"))
+            v = int(cose["AXValue"])
         except (TypeError, ValueError):
             v = None
         if v is not None and tipo == "TabItem":
@@ -855,11 +935,11 @@ def _stato(AS, el, tipo: str, ruolo: str) -> str:
             s.append("scelta" if v == 1 else "non scelta")
         elif v in (0, 1, 2) and tipo == "CheckBox":
             s.append(("non spuntata", "spuntata", "a meta'")[v])
-    elif tipo in ("DataItem", "ListItem", "TreeItem") and _attributo(AS, el, "AXSelected"):
+    elif tipo in ("DataItem", "ListItem", "TreeItem") and cose["AXSelected"]:
         s.append("scelta")
     elif tipo == "Slider":
         s.append(f"da {_numero(_attributo(AS, el, 'AXMinValue')) or 0} a {_numero(_attributo(AS, el, 'AXMaxValue')) or 100}")
-    if tipo != "Text" and _attributo(AS, el, "AXEnabled") in (False, 0):
+    if tipo != "Text" and cose["AXEnabled"] in (False, 0):
         s.append("spento")
     return ", ".join(s)
 
@@ -988,11 +1068,53 @@ def imposta(e: dict, testo: str) -> str | None:
             AS.AXUIElementPerformAction(menu, "AXCancel")
             raise
         AS.AXUIElementPerformAction(giusta["chi"], "AXPress")
+        fine = time.time() + 1.5  # il menu lampeggia e poi si chiude: un clic dato intanto servirebbe solo a chiuderlo
+        while time.time() < fine and any(_testo(_attributo(AS, f, "AXRole")) == "AXMenu" for f in _figli(AS, el)):
+            time.sleep(0.05)
+        time.sleep(0.12)
         return f"Scelto «{giusta['n'][:60]}» in «{e['n'][:50]}»"
     except elementi.Errore:
         raise
     except Exception:  # noqa: BLE001 - un menu fatto a modo suo: si usano mouse e tastiera
         return None
+
+
+def _in_quel_punto(e: dict):
+    """L'elemento vero sotto quel punto dello schermo, o quello che lo contiene, dello stesso tipo."""
+    AS = _ax()
+    errore, el = AS.AXUIElementCopyElementAtPosition(_app_davanti(AS)[0], float(e["x"]), float(e["y"]), None)
+    for _ in range(4):
+        if errore or el is None:
+            break
+        ruolo = _testo(_attributo(AS, el, "AXRole"))
+        if ("TabItem" if _testo(_attributo(AS, el, "AXSubrole")) == "AXTabButton" else RUOLI.get(ruolo)) == e["t"]:
+            return AS, el
+        el = _attributo(AS, el, "AXParent")
+    raise ErroreMac("Quel comando non c'e' piu'.")
+
+
+def senza_clic(e: dict) -> bool:
+    """Spunta, sceglie o apre come fa VoiceOver, senza mouse (vedi elementi.senza_clic)."""
+    try:
+        AS, el = _in_quel_punto(e)
+        if e["t"] in ("ListItem", "TreeItem", "DataItem"):
+            return AS.AXUIElementSetAttributeValue(el, "AXSelected", True) == 0
+        return AS.AXUIElementPerformAction(el, "AXPress") == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def metti(e: dict, testo: str) -> bool:
+    """Il testo dritto nel campo, senza tastiera (vedi elementi.metti)."""
+    try:
+        AS, el = _in_quel_punto(e)
+        return AS.AXUIElementSetAttributeValue(el, "AXValue", testo) == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+_COSE = ("AXRole", "AXSubrole", "AXPosition", "AXSize", "AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue", "AXHelp", "AXFocused",
+         "AXEnabled", "AXSelected")
 
 
 def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -> dict:
@@ -1021,12 +1143,15 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -
     origine = _coppia(AS, _attributo(AS, finestra, "AXPosition"), "punto") or (0.0, 0.0)
     misura = _coppia(AS, _attributo(AS, finestra, "AXSize"), "misura") or (1e6, 1e6)
     fx0, fy0, fx1, fy1 = origine[0], origine[1], origine[0] + misura[0], origine[1] + misura[1]
-    elementi, coda, visitati, fine = [], [finestra], 0, time.time() + secondi
+    # Il menu del tasto destro di solito sta nel programma, non nella finestra: si guarda per primo.
+    menu_aperti = [] if nascosti else [f for f in _figli(AS, app) if _testo(_attributo(AS, f, "AXRole")) == "AXMenu"]
+    elementi, coda, visitati, fine = [], [*menu_aperti, finestra], 0, time.time() + secondi
     while coda and len(elementi) < limite and visitati < 4000 and time.time() < fine:
         el = coda.pop(0)
         visitati += 1
-        ruolo = _testo(_attributo(AS, el, "AXRole"))
-        sotto = _testo(_attributo(AS, el, "AXSubrole"))
+        cose = _tutti(AS, el, _COSE)
+        ruolo = _testo(cose["AXRole"])
+        sotto = _testo(cose["AXSubrole"])
         tipo = "TabItem" if sotto == "AXTabButton" else RUOLI.get(sotto) or RUOLI.get(ruolo)
         if ruolo in ("AXTable", "AXOutline", "AXList"):  # negli elenchi lunghi bastano le righe che si vedono
             figli = _attributo(AS, el, "AXVisibleRows") or _attributo(AS, el, "AXVisibleChildren") \
@@ -1036,26 +1161,29 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -
         coda.extend(list(figli)[:300])
         if not tipo:
             continue
-        punto = _coppia(AS, _attributo(AS, el, "AXPosition"), "punto")
-        grande = _coppia(AS, _attributo(AS, el, "AXSize"), "misura")
+        punto = _coppia(AS, cose["AXPosition"], "punto")
+        grande = _coppia(AS, cose["AXSize"], "misura")
         if not punto or not grande or grande[0] < 4 or grande[1] < 4:
             continue
         x, y = punto[0] + grande[0] / 2, punto[1] + grande[1] / 2
-        if not nascosti and not (fx0 <= x <= fx1 and fy0 <= y <= fy1):
-            continue  # fuori dalla finestra (scorso via): non si vede
+        if not nascosti and tipo != "MenuItem" and not (fx0 <= x <= fx1 and fy0 <= y <= fy1):
+            continue  # fuori dalla finestra (scorso via): non si vede. Un menu aperto invece puo' uscire dal bordo
         password = sotto == "AXSecureTextField" or ruolo == "AXSecureTextField"
-        nome = _nome(AS, el, ruolo)
+        nome = _nome(AS, el, ruolo, cose)
         if ruolo == "AXRow" and not nome:
             nome = _testo_della_riga(AS, el)
-        valore = ""
+        valore, legge = "", False
         if tipo in ("Edit", "Document", "ComboBox") and not password:
-            valore = _testo(_attributo(AS, el, "AXValue"))
+            legge = isinstance(cose["AXValue"], str)
+            valore = _testo(cose["AXValue"])
             if valore == nome:
                 valore = ""
         elif tipo == "Slider":
-            valore = _numero(_attributo(AS, el, "AXValue"))
+            valore = _numero(cose["AXValue"])
         elementi.append({"n": nome, "t": tipo, "x": round(x), "y": round(y), "p": password, "v": valore[:300],
-                         "c": bool(_attributo(AS, el, "AXFocused")), "s": _stato(AS, el, tipo, ruolo)})
+                         "c": bool(cose["AXFocused"]), "s": _stato(AS, el, tipo, ruolo, cose), **({"l": True} if legge else {}),
+                         **({"su": True} if tipo == "MenuItem" else {})})
+    elementi.sort(key=lambda e: not e.get("su"))  # prima quello che sta sopra
     if titolo and nome_app and nome_app.lower() not in titolo.lower():
         nome_finestra_ = f"{titolo} — {nome_app}"
     else:

@@ -21,7 +21,8 @@ import time
 from collections import Counter, OrderedDict
 from contextvars import ContextVar
 
-from . import elementi, insieme, mac, mano, turno_schermo
+from . import elementi, foto, insieme, mano, turno_schermo
+from .strato import mac
 
 WINDOWS = os.name == "nt"
 MASSIMO = 50             # chat di cui ci si ricorda il posto
@@ -60,7 +61,7 @@ _GESTO: ContextVar[dict | None] = ContextVar("jack_gesto", default=None)  # il g
 
 def _davanti() -> int:
     """La finestra in primo piano (sul Mac il suo numero); 0 = non si sa."""
-    if mac.SU_MAC:
+    if mac.altrove():
         try:
             return int((mac.finestre() or [{}])[0].get("numero") or 0)
         except Exception:  # noqa: BLE001
@@ -80,7 +81,7 @@ def _davanti() -> int:
 
 
 def _titolo(finestra: int) -> str:
-    if mac.SU_MAC:
+    if mac.altrove():
         try:
             return next((mac.nome_finestra(w) for w in mac.finestre() if w["numero"] == finestra), "")
         except Exception:  # noqa: BLE001
@@ -95,7 +96,7 @@ def _titolo(finestra: int) -> str:
 
 
 def _zona(finestra: int) -> tuple | None:
-    if not WINDOWS or mac.SU_MAC:
+    if not WINDOWS or mac.altrove():
         return None
     import ctypes
     from ctypes import wintypes
@@ -107,7 +108,7 @@ def _zona(finestra: int) -> tuple | None:
 
 def _esiste(finestra: int) -> bool:
     """La finestra c'e' ancora (anche ridotta a icona)? Non se e' su un altro desktop di Windows."""
-    if mac.SU_MAC:
+    if mac.altrove():
         try:
             return any(w["numero"] == finestra for w in mac.finestre())
         except Exception:  # noqa: BLE001
@@ -124,7 +125,7 @@ def _esiste(finestra: int) -> bool:
 
 def _sua_domanda(davanti: int, finestra: int) -> int:
     """La finestrella aperta su quella della chat («Salvare le modifiche?», «Apri»): e' davanti, o la tiene bloccata. 0 = no."""
-    if not WINDOWS or mac.SU_MAC:
+    if not WINDOWS or mac.altrove():
         return 0
     import ctypes
     from ctypes import wintypes
@@ -154,7 +155,7 @@ def _processo(finestra: int) -> int:
 def _pila() -> list[tuple]:
     """Le finestre in vista dall'alto in basso: (quale, il suo programma, sinistra, alto, destra, basso). Non quelle che
     lasciano passare i clic, come la cornice di Jack."""
-    if not WINDOWS or mac.SU_MAC:
+    if not WINDOWS or mac.altrove():
         return []
     import ctypes
     from ctypes import wintypes
@@ -182,7 +183,7 @@ def _in_pila(pila: list[tuple], x: int, y: int) -> tuple:
 
 def _sotto(x: int, y: int) -> int:
     """La finestra che riceverebbe un clic in quel punto (lo sa Windows, anche con quelle trasparenti); 0 = non si sa."""
-    if not WINDOWS or mac.SU_MAC:
+    if not WINDOWS or mac.altrove():
         return 0
     import ctypes
     from ctypes import wintypes
@@ -214,11 +215,7 @@ def _rileggi() -> dict:
 
 def _scatta(geo: tuple) -> bytes:
     """Quel pezzo di schermo (left, top, width, height), rimpicciolito e in bianco e nero."""
-    import mss
-    from PIL import Image
-    with mss.mss() as sct:
-        grezzo = sct.grab({"left": geo[0], "top": geo[1], "width": geo[2], "height": geo[3]})
-    return _piccola(Image.frombytes("RGB", grezzo.size, grezzo.bgra, "raw", "BGRX"))
+    return _piccola(foto.prendi(*geo))
 
 
 def _piccola(img) -> bytes:
@@ -419,7 +416,7 @@ def illeggibile() -> None:
 
 
 def _aggiungi_foto(p: Posto) -> None:
-    if not WINDOWS or mac.SU_MAC:
+    if not WINDOWS or mac.altrove():
         return
     try:
         from . import pc_schermo
@@ -442,7 +439,7 @@ def fotografato(img, geo: tuple, tick: int | None) -> str:
     p = Posto(finestra, _titolo(finestra) if finestra else "", None, _zona(finestra) if finestra else None)
     if vecchio and vecchio.finestra == finestra and _piano(vecchio.titolo) == _piano(p.titolo):
         p.cose, p.campi, p.cursore = vecchio.cose, vecchio.campi, vecchio.cursore
-    if WINDOWS and not mac.SU_MAC:
+    if WINDOWS and not mac.altrove():
         try:
             p.foto = (_piccola(img), geo)
         except Exception:  # noqa: BLE001
@@ -550,7 +547,7 @@ def pronto(tastiera: bool = False, punto: tuple | None = None, preso: bool = Fal
     toccato = preso or mano.toccato()
     if not toccato and not gesto.get("altri"):
         davanti = _davanti()
-        if davanti in (0, p.finestra) or mac.SU_MAC:  # sul Mac davanti possono risultare anche menu e finestrelle
+        if davanti in (0, p.finestra) or mac.altrove():  # sul Mac davanti possono risultare anche menu e finestrelle
             return None
         raise _cambiato(f"davanti adesso c'e' «{_titolo(davanti)[:70]}», non piu' {p.nome} (si e' aperta da sola)")
     if toccato:
@@ -582,7 +579,7 @@ def scoperto(x: int, y: int, foto: bool = False) -> None:
     """Subito prima di cliccare: il clic lo prenderebbe un avviso di Windows, o una finestra comparsa sopra? Allora si porta
     su quella giusta, si aspetta che l'avviso se ne vada, e se resta li' non si clicca. «foto»: il punto viene da una foto, e
     puo' stare anche fuori dalla finestra davanti (la barra delle applicazioni)."""
-    if not insieme.chat_adesso() or not WINDOWS or mac.SU_MAC:
+    if not insieme.chat_adesso() or not WINDOWS or mac.altrove():
         return
     giusto = _come_nella_foto if foto else nostro
     fine, alzata = time.time() + SOPRA, False
@@ -636,14 +633,21 @@ def rimetti() -> None:
 
 def altra_finestra(prima: int) -> bool:
     """Mentre si scrive: davanti e' comparsa un'altra finestra? (Il menu Start ne cambia una da solo appena si scrive.)"""
-    if not insieme.chat_adesso() or mac.SU_MAC:
+    if not insieme.chat_adesso() or mac.altrove():
         return False
     ora = _davanti()
-    return bool(prima and ora and ora != prima) and not {_programma(prima), _programma(ora)} & _START
+    return bool(prima and ora and ora != prima) and not (_di_start(prima) or _di_start(ora))
 
 
 _START = {"searchhost.exe", "startmenuexperiencehost.exe", "searchapp.exe", "searchui.exe", "shellexperiencehost.exe",
           "textinputhost.exe"}
+
+
+def _di_start(finestra: int) -> bool:
+    """Start, la ricerca, il pannello delle emoji: si aprono e si chiudono sopra a tutto. A ogni Windows cambiano nome, ma stanno sempre
+    nella stessa cartella."""
+    from . import dove_app
+    return _programma(finestra) in _START or "\\systemapps\\" in dove_app._percorso(finestra).lower()
 
 
 # ------------------------------------------------------------------ per il server
