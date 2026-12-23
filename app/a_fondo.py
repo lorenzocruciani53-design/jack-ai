@@ -73,7 +73,7 @@ _MAI = re.compile(
 _ADATTI = (campi.DOMANDA, campi.ATTUALITA, campi.CONTI, campi.DECISIONE, campi.DELICATO, campi.PROCEDURA, campi.IDEE)
 _ALTRO_SOTTO = re.compile(r"```|!\[media\]|\[📎")
 _OFFRE = re.compile(r"\b(?:vuoi|ti va|preferisci|posso|ti serve|ti preparo|want|shall i|should i|would you like|möchtest|soll ich|quieres|puedo|veux-tu|souhaites|quer que)\b[^?.!]*\?$", re.I)
-_IDEE_SOTTO = re.compile(r"\n*```suggerimenti\n.*?```\s*", re.S)  # le due domande pronte: possono stare insieme alla proposta
+_IDEE_SOTTO = re.compile(r"(?<!\n)\n*+```suggerimenti\n.*?```\s*", re.S)  # le due domande pronte: possono stare insieme alla proposta
 
 
 def da_poco(history: list[dict]) -> bool:
@@ -461,7 +461,7 @@ PROMPT_CONTROLLA = """Controlli una ricerca prima che arrivi all'utente. Per ogn
 Correggi solo gli errori veri: un dato diverso dalla fonte, la fonte sbagliata, un conto sbagliato, una cosa che nessuna fonte dice. Un conto o un esempio fatto partendo da un dato citato va bene: rifallo, e se torna lascialo com'è. Lo stile non si tocca.
 Scrivi solo questo JSON: {"correzioni": [["il pezzo sbagliato, il più corto possibile, copiato com'è", "lo stesso pezzo, giusto"]]}. Se è tutto giusto: {"correzioni": []}"""
 
-_CITA = re.compile(r"\s*\[(\d{1,2}(?:\s*[,;]\s*\d{1,2})*)\](?!\()")
+_CITA = re.compile(r"(?<!\s)\s*+\[(\d{1,2}(?:\s*+[,;]\s*+\d{1,2})*)\](?!\()")
 _CIFRE = re.compile(r"\d+(?:[.,]\d+)*")
 
 
@@ -523,6 +523,9 @@ def _rotta(testo: str, materiale: str) -> str:
     """Perche' questa stesura non si puo' vendere ('' se va bene)."""
     if len(testo) < 400:
         return f"solo {len(testo)} caratteri"
+    # Piu' di dieci volte una risposta vera: non e' una risposta, e i controlli qui sotto terrebbero fermo Jack per tutti.
+    if len(testo) > 40_000 or len(_CIFRE.findall(testo)) > 1500 or sum(1 for _ in _SOLDI.finditer(testo)) > 400:
+        return "troppo lunga, o fatta solo di cifre"
     if testo.endswith((provider_ai.AVVISO_TAGLIATA, provider_ai.AVVISO_PASSO_TAGLIATO)):
         return "tagliata"
     if _ALTRI_ALFABETI.search(testo) and not _ALTRI_ALFABETI.search(materiale):
@@ -533,7 +536,7 @@ def _rotta(testo: str, materiale: str) -> str:
 def _fa_i_conti(testo: str) -> tuple[str, dict[str, str]]:
     """Il risultato al posto di ogni formula tra doppie graffe, e le formule coi risultati. Una sbagliata resta com'e': la stesura si scarta."""
     fatti: dict[str, str] = {}
-    inglese = bool(re.search(r"\d,\d{3}\b", testo)) and not re.search(r"\d\.\d{3}\b", re.sub(r"\{\{.*?\}\}", "", testo))
+    inglese = bool(re.search(r"\d,\d{3}\b", testo)) and not re.search(r"\d\.\d{3}\b", re.sub(r"\{\{[^{}\n]{0,300}+\}\}", "", testo))
 
     def fatto(m: re.Match) -> str:
         formula = re.sub(r"(?<=\d)[ \u202f\u00a0](?=\d{3}\b)", "", m[1]).replace("×", "*").replace("·", "*").replace("−", "-").replace("–", "-").replace(":", "/").replace("€", "").replace("%", "/100").strip(" =")
@@ -547,7 +550,7 @@ def _fa_i_conti(testo: str) -> tuple[str, dict[str, str]]:
         cifre = cifre if inglese else cifre.translate(str.maketrans(",.", ".,"))
         fatti[formula] = cifre
         return cifre
-    return re.sub(r"\{\{(.+?)\}\}", fatto, testo), fatti
+    return re.sub(r"(?<!\{)\{\{([^{}\n]{1,300}+)\}\}", fatto, testo), fatti
 
 
 def _pronta(testo: str, o: dict, fonti: list[dict], veloce: str, azioni: tuple = ()) -> tuple[str, dict]:
@@ -625,8 +628,8 @@ def _citate(testo: str) -> list[int]:
 
 def _senza_numeri_a_caso(testo: str, quante: int) -> str:
     """Via le fonti che non esistono, e l'elenco in fondo se l'ha scritto lo stesso (lo mette l'app)."""
-    testo = re.sub(r"\s*\[(?:i |dai |dal |dalla |dati |dato )*(?:conti|conto|calcol\w*|stim\w*|domanda|risposta|utente)(?: [^\]]*)?\](?!\()", "", testo, flags=re.I)  # «[dati calcolati]»: non e' una fonte
-    testo = re.sub(r"\n+(?:#+ *|\*\*)?(?:fonti|sources|fuentes|quellen|références)\b[^\n]*(?:\n(?!\n#)[^\n]*)*\s*\Z", "", testo.strip(), flags=re.I)
+    testo = re.sub(r"(?<!\s)\s*+\[(?:i |dai |dal |dalla |dati |dato )*+(?:conti|conto|calcol\w*|stim\w*|domanda|risposta|utente)(?: [^\]]*+)?\](?!\()", "", testo, flags=re.I)  # «[dati calcolati]»: non e' una fonte
+    testo = re.sub(r"(?<!\n)\n++(?:#+ *|\*\*)?(?:fonti|sources|fuentes|quellen|références)\b[^\n]*(?:\n(?!\n#)[^\n]*)*\s*\Z", "", testo.strip(), flags=re.I)
 
     def tieni(m: re.Match) -> str:
         buoni = [n for n in re.findall(r"\d+", m.group(1)) if 1 <= int(n) <= quante]
@@ -643,16 +646,21 @@ def _numeri(testo: str) -> set[str]:
     return fuori
 
 
-_SOLDI = re.compile(r"(?:[€$£]\s?(\d+(?:[.,]\d+)*)|(\d+(?:[.,]\d+)*)\s?(?:€|\$|£|%|euro\b|dollar))", re.I)
+_SOLDI = re.compile(r"(?:[€$£]\s?(\d++(?:[.,]\d++)*+)|(?<!\d)(?<!\d[.,])(\d++(?:[.,]\d++)*+)\s?(?:€|\$|£|%|euro\b|dollar))", re.I)
 _ESEMPIO = re.compile(r"\b(?:esempio|prendiamo|mettiamo|ipotizz\w+|suppon\w+|se spendi|spesa (?:totale )?di|per un\w*['’ ](?:\w+ ){1,4}da (?=\d)|example|suppose|say|beispiel|ejemplo|exemple|exemplo)\b", re.I)
 _FRASI = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀ-Ý])")
 
 
-def _di_nessuno(frase: str, conosciuti: set[str], esempio: bool = False) -> list[re.Match]:
+def _da_confrontare(conosciuti: set[str]) -> list[float]:
+    return [float(n) for n in conosciuti] + [50.0, 100.0]
+
+
+def _di_nessuno(frase: str, noti: list[float], esempio: bool = False) -> list[re.Match]:
     """Le cifre di soldi e le percentuali che non sono da nessuna parte: ne' nelle fonti, ne' nella domanda, ne' in un conto. Va bene un
     arrotondato, quello che manca a cento («trattieni il 74%», con le tasse al 26%), quello che si ricava dagli altri della frase e la cifra
     tonda di un esempio («prendiamo 10.000 € di spesa»). esempio: la frase sta sotto un titolo che lo dice («Esempio di conto»)."""
-    noti, qui = [float(n) for n in conosciuti] + [50.0, 100.0], [float(n) for n in _numeri(frase)]
+    qui = [float(n) for n in _numeri(frase)]
+    qui = qui if len(qui) <= 40 else []   # un elenco di cifre: a due a due sarebbero milioni di conti
     fuori, esempio = [], esempio or bool(_ESEMPIO.search(frase))
     for m in _SOLDI.finditer(frase):
         n = float(next(iter(_numeri(m[1] or m[2]))))
@@ -668,25 +676,25 @@ def _di_nessuno(frase: str, conosciuti: set[str], esempio: bool = False) -> list
 
 
 def _inventati(testo: str, conosciuti: set[str]) -> list[str]:
-    fuori, esempio = [], False
+    fuori, esempio, noti = [], False, _da_confrontare(conosciuti)
     for riga in testo.split("\n"):
         esempio = bool(_ESEMPIO.search(riga)) if riga.startswith("#") else esempio
         for frase in _FRASI.split(_CITA.sub("", riga)):
-            fuori += [f"«{m[0].strip()}» in «…{frase[max(0, m.start() - 60):m.end() + 25].strip()}…»" for m in _di_nessuno(frase, conosciuti, esempio)]
+            fuori += [f"«{m[0].strip()}» in «…{frase[max(0, m.start() - 60):m.end() + 25].strip()}…»" for m in _di_nessuno(frase, noti, esempio)]
     return list(dict.fromkeys(fuori))[:8]
 
 
 def _senza_inventati(testo: str, conosciuti: set[str]) -> str:
     """L'ultima difesa di una ricerca: la cifra che non ha nessuno, rimasta dopo una riscrittura e un controllo, se ne va con la sua frase
     (in una tabella, con la sua casella)."""
-    righe, esempio = [], False
+    righe, esempio, noti = [], False, _da_confrontare(conosciuti)
     for riga in testo.split("\n"):
         esempio = bool(_ESEMPIO.search(riga)) if riga.startswith("#") else esempio
         if riga.lstrip().startswith("|"):
-            via = [m[0].strip() for m in _di_nessuno(_CITA.sub("", riga), conosciuti, esempio)]
+            via = [m[0].strip() for m in _di_nessuno(_CITA.sub("", riga), noti, esempio)]
             riga = "|".join(" — " if any(v in c for v in via) else c for c in riga.split("|"))
         elif riga.strip() and not riga.startswith("#"):
-            riga = " ".join(f for f in _FRASI.split(riga) if not _di_nessuno(_CITA.sub("", f), conosciuti, esempio))
+            riga = " ".join(f for f in _FRASI.split(riga) if not _di_nessuno(_CITA.sub("", f), noti, esempio))
             if not riga:
                 continue
         righe.append(riga)
@@ -727,7 +735,7 @@ def _correggi(testo: str, correzioni, numeri: set[str]) -> str:
     return testo
 
 
-_VUOTA = re.compile(r"\W*(?:n\.?\s?[da]\.?|n/[ad]|non (?:\w+ ?){1,2}|not (?:\w+ ?){1,2}|no (?:data|dato|info)\w*|k\.?\s?a\.?|unknown|sconosciut\w)?\W*", re.I)
+_VUOTA = re.compile(r"\W*+(?:n\.?\s?[da]\.?|n/[ad]|non (?:\w++ ?){1,2}|not (?:\w++ ?){1,2}|no (?:data|dato|info)\w*|k\.?\s?a\.?|unknown|sconosciut\w)?\W*+", re.I)
 
 
 def _tabelle_piene(testo: str) -> str:
@@ -767,5 +775,5 @@ def _coi_link(testo: str, fonti: list[dict]) -> tuple[str, list[dict]]:
         return "".join(f" [{nome}]({url})" for nome, url in siti.items())
     usate = [{"titolo": fonti[n - 1]["titolo"], "url": fonti[n - 1]["url"]} for n in _citate(testo)]
     testo = _CITA.sub(link, testo)
-    testo = re.sub(r"\b([\w-]+(?:\.[\w-]+)+) \[\1\]\(", r"[\1](", testo)  # «secondo gse.it [gse.it]»: una volta basta
-    return re.sub(r"\( (\[[^\]]+\]\([^)\s]+\)) ?\)", r"(\1)", testo), usate
+    testo = re.sub(r"\b([\w-]{1,63}+(?:\.[\w-]{1,63}+){1,8}+) \[\1\]\(", r"[\1](", testo)  # «secondo gse.it [gse.it]»: una volta basta
+    return re.sub(r"\( (\[[^\]]{1,300}+\]\([^)\s]{1,2100}+\)) ?\)", r"(\1)", testo), usate

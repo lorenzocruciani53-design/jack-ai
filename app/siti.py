@@ -463,6 +463,8 @@ def pagina_app(c: dict, stile: str, pezzi_suoi: dict) -> str:
 def pezzi_app(testo: str) -> dict | None:
     """Le parti di un'app: da quello che ha scritto l'AI, o da una pagina gia' fatta. None se manca il codice."""
     testo = testo or ""
+    if any(testo.lower().count(tag) > 40 for tag in ("<style", "<script", "<main", "<body", "<header")):
+        return None  # non e' un'app: e cercare la chiusura di migliaia di tag terrebbe fermo Jack per tutti
     fatta = '<style id="suo">' in testo
     if fatta:
         css_suo, js = re.search(r'<style id="suo">(.*?)</style>', testo, re.S), re.search(r'<script id="regole">(.*)</script>', testo, re.S)
@@ -475,7 +477,7 @@ def pezzi_app(testo: str) -> dict | None:
     if not js.strip():
         return None
     testata = re.search(r"<header[^>]*>(.*?)</header>", testo, re.S | re.I)
-    leggi = lambda tag: _testo(html.unescape(re.sub(r"<[^>]+>", "", m.group(1))), 140) if testata and (m := re.search(rf"<{tag}[^>]*>(.*?)</{tag}>", testata.group(1), re.S | re.I)) else ""
+    leggi = lambda tag: _testo(html.unescape(re.sub(r"<[^>]+>", "", m.group(1))), 140) if testata and (m := re.search(rf"<{tag}[^>]*>(.*?)</{tag}>", testata.group(1)[:3000], re.S | re.I)) else ""
     return {"nome": leggi("h1"), "motto": leggi("p"), "css": css_suo.strip(), "corpo": corpo_suo, "js": js.strip()}
 
 

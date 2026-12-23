@@ -1,7 +1,8 @@
 """Nessun testo deve poter fermare Jack. Una ricerca nel testo («re») tiene occupato tutto il server finche' non ha finito, e se due
 suoi pezzi vicini accettano lo stesso carattere un testo storto la fa girare per ore. Qui si prova:
 1. ogni ricerca dell'app (piu' di 1.500), col testo peggiore costruito guardando com'e' scritta;
-2. tutta la chat, con messaggi lunghi e strani e un'AI finta che li ripete nella risposta.
+2. tutta la chat, con messaggi lunghi e strani e un'AI finta che li ripete nella risposta;
+3. i lavori fuori dalla chat (le risposte a fondo, i siti, le app), con un'AI finta che scrive solo quello.
 Si misura il tempo di processore, che non cambia se il computer e' occupato. Una ricerca bloccata non si puo' fermare da dentro:
 per questo lavorano altri processi, che si chiudono da soli.
 
@@ -229,6 +230,49 @@ def _prova_chat(parte, quanti, gia_fatte, segna):
         segna("fatta", i, dove, "")
 
 
+def _prova_lavori(parte, quanti, gia_fatte, segna):
+    import asyncio
+    from app import a_fondo, ai_router, opere, siti
+    scritto = [""]
+
+    async def gara(messaggi, campo, evita=()):
+        return scritto[0], ""
+    ai_router.testo_in_gara = gara
+    fonti = [{"titolo": f"Pagina {i}", "url": f"https://sito{i}.example/a", "passi": ["Costa 1.250 € al mese", "il 26% di tasse"]} for i in range(8)]
+    lavoro = {"chiesto": "Conviene comprare o affittare casa a Pescara?", "nome": "Conviene comprare", "id": "a" * 12}
+    materiale = "La domanda dell'utente: conviene comprare casa? " + " ".join(f"{n} euro" for n in range(2000, 3000))
+
+    async def a_fondo_intero():
+        testo = await a_fondo._scrivi_e_controlla("Scrivi", "Controlla", materiale, fonti, materiale)
+        return a_fondo._pronta(testo, lavoro, fonti, testo)
+
+    def prova_tutto(testo):
+        for f in (lambda: asyncio.run(a_fondo_intero()), lambda: a_fondo.merita(testo), lambda: opere._leggi_json(testo), lambda: opere._leggi_json('{"titolo": "' + testo),
+                  lambda: opere._CAMBIA.search(testo[:3000]), lambda: opere.riconosci(testo[:1800]), lambda: siti.pezzi_app(testo), lambda: siti.pezzi_app(f"<main>{testo}</main><script>x</script>")):
+            try:
+                f()
+            except (a_fondo.NonRiuscita, ValueError, OverflowError):
+                pass   # non riuscita: si dice, e non si paga
+    pezzi = [*STRANI, "{", "}", "{{1+1", "{{1}}", "1€ ", "1 €. A", "[1] ", "[", "# a\n", "\nFonti\na", "a-", "a.", "<style>", "<script>", "<main>", "<header><h1>", "<", "```opera\n", "( [", '"titolo": "', '{"t": ',
+             "| x [1] | 3 € |\n", None]
+    for i, pezzo in enumerate(pezzi):
+        if i % quanti != parte or i <= gia_fatte:
+            continue
+        dove = f"un lavoro fatto di {(pezzo or 'cifre diverse')[:30]!r}"
+        segna("ora", i, dove, "")
+        lungo = (pezzo * LUNGO_CHAT)[:LUNGO_CHAT] if pezzo else " ".join(f"{n} €" for n in range(1, LUNGO_CHAT // 5))[:LUNGO_CHAT]
+        faulthandler.dump_traceback_later(BLOCCATA * 2, exit=True, file=_NIENTE)
+        t = time.process_time()
+        # Intera, dentro una risposta normale, e il pezzo piu' lungo che i controlli lasciano passare.
+        for scritto[0] in (lungo + "x", "Conviene affittare. " * 30 + lungo + ".\n\n# Fine", "Conviene affittare. " * 30 + lungo[:1500]):
+            prova_tutto(scritto[0])
+        t = time.process_time() - t
+        faulthandler.cancel_dump_traceback_later()
+        if t > SECONDI_CHAT:
+            segna("lenta", i, dove, f"{t:.1f} s")
+        segna("fatta", i, dove, "")
+
+
 if len(sys.argv) == 5:
     _NIENTE = open(os.devnull, "w")
     esiti = open(sys.argv[4], "a+", encoding="utf-8")
@@ -238,7 +282,7 @@ if len(sys.argv) == 5:
     def segna(*cosa):
         esiti.write(json.dumps(cosa) + "\n")
         esiti.flush()
-    {"ricerche": _prova_ricerche, "chat": _prova_chat}[sys.argv[1]](int(sys.argv[2]), int(sys.argv[3]), ultima, segna)
+    {"ricerche": _prova_ricerche, "chat": _prova_chat, "lavori": _prova_lavori}[sys.argv[1]](int(sys.argv[2]), int(sys.argv[3]), ultima, segna)
     segna("finita", 10**9, "", "")
     os._exit(0)  # senza aspettare i lavori in sottofondo dell'app
 
@@ -268,8 +312,9 @@ def gira(cosa: str, parte: int, quanti: int, cartella: str) -> tuple[list[str], 
 
 
 with tempfile.TemporaryDirectory() as cartella, ThreadPoolExecutor(4) as gruppo:
-    lavori = {(cosa, parte): gruppo.submit(gira, cosa, parte, 2, cartella) for cosa in ("ricerche", "chat") for parte in (0, 1)}
+    lavori = {(cosa, parte): gruppo.submit(gira, cosa, parte, 2, cartella) for cosa in ("ricerche", "chat", "lavori") for parte in (0, 1)}
     for cosa, minimo, nome in (("ricerche", 1000, "ogni ricerca dell'app regge il testo peggiore"),
+                               ("lavori", len(STRANI) + 20, "nessun lavoro scritto male ferma Jack"),
                                ("chat", len(STRANI) + len(COL_PC), "nessun messaggio lungo e strano ferma la chat")):
         esiti = [lavori[cosa, parte].result() for parte in (0, 1)]
         guai, fatte = [g for e in esiti for g in e[0]], sum(e[1] for e in esiti)

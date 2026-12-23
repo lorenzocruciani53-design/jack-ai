@@ -219,9 +219,15 @@ def _oggi() -> str:
     return f"Oggi è {giorni[adesso.weekday()]} {adesso:%d/%m/%Y}."
 
 
+def _fra_graffe(testo: str) -> str:
+    """Dalla prima graffa aperta all'ultima chiusa: il JSON dentro la risposta di un'AI. Vuoto se non c'e'."""
+    da, a = testo.find("{"), testo.rfind("}")
+    return testo[da:a + 1] if 0 <= da < a else ""
+
+
 def _leggi_json(testo: str) -> dict | None:
-    m = re.search(r"\{.*\}", testo or "", re.S)
-    for prova in (m.group(0), re.sub(r",\s*([}\]])", r"\1", m.group(0))) if m else ():
+    dentro = _fra_graffe(testo or "")
+    for prova in (dentro, re.sub(r",\s*([}\]])", r"\1", dentro)) if dentro else ():
         try:
             dati = json.loads(prova, strict=False)
             return dati if isinstance(dati, dict) else None
@@ -491,7 +497,7 @@ async def _rileggi(c: dict, o: dict) -> None:
     try:
         testo = await asyncio.wait_for(_chiedi([{"role": "system", "content": PROMPT_RILETTURA},
                                                 {"role": "user", "content": "Le righe:\n" + "\n".join(f"{n}. {dove[k]}" for n, (dove, k) in enumerate(righe, 1))}], o), 30)
-        giuste = json.loads(re.search(r"\{.*\}", testo, re.S).group(0), strict=False)
+        giuste = json.loads(_fra_graffe(testo), strict=False)
     except Exception as exc:  # noqa: BLE001 - e' un controllo in piu'
         print(f"[opere] rilettura saltata: {type(exc).__name__}: {exc}", file=sys.stderr)
         return
@@ -996,7 +1002,8 @@ _CHIEDE_FUORI = re.compile(  # le lingue piu' usate: «create a website for my s
     r"(?P<app>app|game|calculator|aplicaci[oó]n|juego|jeu|application|spiel|jogo|aplicativo))\b(?![- ]?(?:icon|name|store|idea|logo|review|plan|night))", re.I)
 _NO = re.compile(r"\bgioco (?:di (?:ruolo|parole)|da tavolo|di prestigio|a (?:parole|voce))|\bapp (?:di|per il|del) (?:telefono|google|meta)|\bsito (?:dell['’]?inps|dove|che (?:vende|spiega))|"
                  r"\b(?:apri|cerca|trova|consiglia|elenc|traduci|riassum|analizz)\w*|\bimmagine\b|\bfoto\b|\blogo\b|\bword\b|\bpdf\b|\bpython\b|\breact\b|\bandroid studio\b|\bcartella\b|```", re.I)
-_CAMBIA = re.compile(rf"{_PRIMA}(?:\W|bello|bellissimo|mi piace|va bene|perfetto|però|ma|solo che)*(?:puoi |potresti |riesci a )?(?:cambia|modific|mett|aggiung|togli|toglier|leva|rimuov|sostitui|spost|"
+_POI = "bello|bellissimo|mi piace|va bene|perfetto|però|ma|solo che"   # dopo _PRIMA, che ha gia' preso spazi e segni: si comincia da una parola
+_CAMBIA = re.compile(rf"{_PRIMA}(?:(?:{_POI})(?:\W|{_POI})*+)?(?:puoi |potresti |riesci a )?(?:cambia|modific|mett|aggiung|togli|toglier|leva|rimuov|sostitui|spost|"
                      r"ingrand|rimpicciol|rend|corregg|allarg|accorci|allung|color|fall[oa]|fai (?:il|la|i|le|gli|più)|scrivici|usa|vorrei|voglio)\w*\b|"
                      r"\b(?:più|meno) (?:grand|piccol|scur|chiar|colorat|elegant|semplic|allegr|seri|cort|lung|modern)\w*|"
                      r"^(?:l['’]indirizzo|il (?:telefono|numero|titolo|nome|colore|menu|menù)|la (?:mail|email|scritta)|gli orari|i (?:prezzi|piatti))\b.{0,60}\b(?:è|sono|dev\w+|va|vanno)\b", re.I)
