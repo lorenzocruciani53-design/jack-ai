@@ -48,6 +48,10 @@ class Tanti(Errore):
     """Con quel nome ce n'e' piu' d'uno: scegliere tocca a Jack."""
 
 
+class Spento(Errore):
+    """C'e', ma adesso e' grigio: cliccarlo per un'altra strada non cambierebbe niente."""
+
+
 def _elenco() -> list[dict]:
     """L'ultimo elenco mostrato alla chat di adesso."""
     chat = insieme.chat_adesso()
@@ -261,10 +265,10 @@ def _a_piani(U, auto, radice, cache, secondi: float = 1.5) -> list:
 def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False) -> dict:
     """Separata per le prove: qui si parla davvero con Windows. «finestra» = una finestra precisa (hwnd),
     se no quella in primo piano; «nascosti» = anche cio' che non si vede (le schede di un browser ridotto a icona)."""
-    if mac.altrove():  # sul Mac: sempre la finestra davanti
+    if mac.altrove():
         from . import posto
         try:
-            return {"hwnd": posto._davanti(), **mac.interroga(limite, nascosti)}
+            return {"hwnd": finestra or posto._davanti(), **mac.interroga(limite, nascosti, **({"finestra": finestra} if finestra else {}))}
         except mac.ErroreMac as e:
             raise Errore(str(e)) from e
     from . import mano
@@ -665,7 +669,7 @@ def _acceso(e: dict, letto: dict) -> dict:
     if "spento" not in str(e.get("s") or "").split(", "):
         return e
     vuoti = [f"«{x['n'][:40]}»" for x in letto["elementi"] if x["t"] == "Edit" and x["n"] and not x.get("v") and not x["p"]][:5]
-    raise Errore(f"NON CLICCATO: «{e['n'][:50]}» adesso e' spento (grigio), e non risponde. Di solito prima manca qualcosa"
+    raise Spento(f"NON CLICCATO: «{e['n'][:50]}» adesso e' spento (grigio), e non risponde. Di solito prima manca qualcosa"
                  + (f": sono vuoti {', '.join(vuoti)}." if vuoti else ": un campo da riempire, una scelta da fare, una cosa da selezionare."))
 
 

@@ -146,7 +146,21 @@ def ambiente() -> dict:
     return a
 
 
+_DICE_TUTTO = "--force-renderer-accessibility"
+
+
+def _fatto_col_web(comando: list[str]) -> bool:
+    """E' un browser della famiglia di Chrome, o un programma costruito cosi' (VS Code, Slack, Discord)? Su Linux dicono i loro pulsanti solo se glielo si chiede
+    quando si aprono."""
+    if os.path.basename(comando[0]) in ("flatpak", "snap", "env") or "/snap/" in comando[0]:
+        return bool(re.search(r"(?i)chrom|brave|microsoft.?edge|vivaldi|opera|slack|discord|spotify|vscode|/code\b|teams|signal|whatsapp|zapzap|obsidian|electron", " ".join(comando)))
+    vero = Path(os.path.realpath(shutil.which(comando[0]) or comando[0])).parent
+    return any((c / f).exists() for c in (vero, vero.parent) for f in ("chrome_100_percent.pak", "resources.pak") if len(c.parts) > 2)
+
+
 def _parti(comando: list[str]) -> None:
+    if _DICE_TUTTO not in comando and _fatto_col_web(comando):
+        comando = [*comando, _DICE_TUTTO]
     try:
         subprocess.Popen(comando, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
                          env=ambiente(), cwd=str(Path.home()))

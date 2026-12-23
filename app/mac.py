@@ -1132,8 +1132,41 @@ _COSE = ("AXRole", "AXSubrole", "AXPosition", "AXSize", "AXTitle", "AXDescriptio
          "AXEnabled", "AXSelected")
 
 
-def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -> dict:
-    """I pulsanti, i campi e i testi della finestra davanti, come su Windows:
+def _quella_finestra(AS, numero: int):
+    """(l'app, il suo processo, il suo nome, la finestra) di una finestra che non e' davanti: si riconosce da dove sta."""
+    f = next((w for w in finestre() if w["numero"] == numero), None)
+    if f is None:
+        raise ErroreMac("Quella finestra non c'e' piu'.")
+    app = AS.AXUIElementCreateApplication(f["pid"])
+    for w in _attributo(AS, app, "AXWindows") or []:
+        x, y = _coppia(AS, _attributo(AS, w, "AXPosition"), "punto") or (-9999, -9999)
+        if abs(x - f["x"]) < 4 and abs(y - f["y"]) < 4:
+            return app, f["pid"], f["app"], w
+    raise ErroreMac("Quella finestra non si lascia leggere.")
+
+
+def _menu_sotto_il_mouse(AS) -> list:
+    """Il menu del tasto destro di molti programmi non sta fra le loro finestre: si apre accanto al mouse, e li' lo si trova."""
+    try:
+        px, py = posizione()
+        for dx, dy in ((8, 9), (8, -9), (-8, 9), (-8, -9)):
+            errore, el = AS.AXUIElementCopyElementAtPosition(AS.AXUIElementCreateSystemWide(), float(px + dx), float(py + dy), None)
+            for _ in range(4):
+                if errore or el is None:
+                    break
+                ruolo = _testo(_attributo(AS, el, "AXRole"))
+                if ruolo == "AXMenu":
+                    return [el]
+                if ruolo not in ("AXMenuItem", "AXStaticText", "AXGroup"):
+                    break
+                el = _attributo(AS, el, "AXParent")
+    except Exception:  # noqa: BLE001 - senza, si legge quello che si leggeva prima
+        pass
+    return []
+
+
+def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, finestra: int = 0) -> dict:
+    """I pulsanti, i campi e i testi della finestra davanti (o di quella col numero «finestra»), come su Windows:
     {"finestra": "Titolo — App", "elementi": [{"n", "t", "x", "y", "p", "v", "c"}]}."""
     AS = _ax()
     if AS is None:
@@ -1145,13 +1178,18 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -
         fidato = True
     if not fidato:
         controlla_accessibilita()
-    app, pid, nome_app = _app_davanti(AS)
+    dietro = bool(finestra)
+    if dietro:
+        app, pid, nome_app, finestra = _quella_finestra(AS, finestra)
+    else:
+        app, pid, nome_app = _app_davanti(AS)
+        finestra = None
     _accendi(AS, app, pid, nome_app)
-    finestra = _attributo(AS, app, "AXFocusedWindow") or _attributo(AS, app, "AXMainWindow")
+    finestra = finestra or _attributo(AS, app, "AXFocusedWindow") or _attributo(AS, app, "AXMainWindow")
     if finestra is None:
         finestre_app = _attributo(AS, app, "AXWindows") or []
         finestra = finestre_app[0] if finestre_app else None
-    aperte, in_alto = ([], []) if nascosti else _menu_in_alto(AS, app)
+    aperte, in_alto = ([], []) if nascosti or dietro else _menu_in_alto(AS, app)
     if finestra is None:  # un programma aperto senza finestre: restano i suoi menu
         return {"finestra": nome_app, "app": nome_app, "elementi": [*aperte, *in_alto]}
     titolo = _testo(_attributo(AS, finestra, "AXTitle"))
@@ -1159,7 +1197,8 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -
     misura = _coppia(AS, _attributo(AS, finestra, "AXSize"), "misura") or (1e6, 1e6)
     fx0, fy0, fx1, fy1 = origine[0], origine[1], origine[0] + misura[0], origine[1] + misura[1]
     # Il menu del tasto destro di solito sta nel programma, non nella finestra: si guarda per primo.
-    menu_aperti = [] if nascosti else [f for f in _figli(AS, app) if _testo(_attributo(AS, f, "AXRole")) == "AXMenu"]
+    menu_aperti = [] if nascosti or dietro else ([f for f in _figli(AS, app) if _testo(_attributo(AS, f, "AXRole")) == "AXMenu"]
+                                                 or ([] if aperte else _menu_sotto_il_mouse(AS)))
     elementi, coda, visitati, fine = [], [*menu_aperti, finestra], 0, time.time() + secondi
     while coda and len(elementi) < limite and visitati < 4000 and time.time() < fine:
         el = coda.pop(0)

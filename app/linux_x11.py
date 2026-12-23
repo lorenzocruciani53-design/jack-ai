@@ -163,6 +163,24 @@ def finestre(ridotte: bool = False) -> list[dict]:
     return fuori if ridotte else [f for f in fuori if not f["ridotta"]]
 
 
+def riquadri() -> list[tuple[int, int, int, int]]:
+    """I menu e le tendine aperti adesso, dal piu' sopra: (x, y, larghezza, altezza). Non sono finestre: i programmi se li mettono sopra da soli."""
+    from Xlib import error
+    with _schermo() as d:
+        tipi, fuori = {_atomo(d, f"_NET_WM_WINDOW_TYPE_{t}") for t in ("POPUP_MENU", "DROPDOWN_MENU", "COMBO", "MENU")}, []
+        for w in reversed(_radice(d).query_tree().children[-25:]):
+            try:
+                come = w.get_attributes()
+                if come.map_state != 2 or not come.override_redirect or not tipi & set(_prop(d, w, "_NET_WM_WINDOW_TYPE") or ()):
+                    continue
+                g = w.get_geometry()
+            except error.XError:  # si e' chiuso adesso
+                continue
+            if g.width >= 30 and g.height >= 16:
+                fuori.append((g.x, g.y, g.width, g.height))
+    return fuori
+
+
 def metti_davanti(numero: int) -> bool:
     """Porta davanti quella finestra, anche se era ridotta a icona o su un'altra scrivania."""
     numero = int(numero)

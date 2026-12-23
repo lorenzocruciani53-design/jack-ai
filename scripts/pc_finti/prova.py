@@ -34,9 +34,7 @@ from app import pc_strumenti  # noqa: E402
 USCITA = pathlib.Path(os.environ.get("USCITA", "uscita")); USCITA.mkdir(exist_ok=True)
 VIOLA, VERDE = "#C000C0", "#00A040"
 esiti, foto_n = [], [0]
-if SU_MAC or SU_LINUX:  # la finestra di prova e' un programma Python, come Jack aperto dal progetto: di solito li' non si ricorda niente
-    from app import ricordo
-    ricordo._MAI = re.compile("^$")
+DIVERSE = []  # le ultime due foto che il controllo dopo un gesto ha trovato diverse
 QUALE = os.environ.get("PARTE", "")  # una parte sola: uno, destra, sinistra, sopra, ingrandito (vuoto = tutto)
 
 
@@ -66,6 +64,28 @@ def J(azione, chat="uno", **a):
         r["img"] = Image.open(io.BytesIO(dati)).convert("RGB")
         r.pop("immagine")
     return r
+
+
+def spia():
+    """Se Jack dice che lo schermo e' cambiato quando non doveva, qui si vede dove."""
+    from app import riscontro as R
+    vera = R._stessa_foto
+
+    def guarda(a, b):
+        r = vera(a, b)
+        if r is False:
+            DIVERSE[:] = [a, b]
+        return r
+    R._stessa_foto = guarda
+
+
+def dove_cambia():
+    from app import riscontro as R
+    if not DIVERSE:
+        return ""
+    for nome, f in zip(("prima", "dopo"), DIVERSE):
+        f[2].save(USCITA / f"cambiato_{foto_n[0]}_{nome}.png")
+    return R._dove_e_cambiata(*DIVERSE), DIVERSE[1][3], [f[1] for f in DIVERSE]
 
 
 def breve(r):
@@ -211,8 +231,9 @@ def riscontro(f):
     J("nuova"); J("finestre", porta_davanti=f.titolo)
     p = f.dove(J("guarda")["img"])
     J("clicca", x=round(p[0]), y=round(p[1]))
+    DIVERSE.clear()
     r = J("clicca", x=round(p[0]), y=round(p[1]))  # il riquadro colorato non fa niente quando lo si clicca
-    ver(r["ok"] and (r.get("riscontro") or {}).get("a_vuoto"), "clic dove non succede niente: lo dice", breve(r))
+    ver(r["ok"] and (r.get("riscontro") or {}).get("a_vuoto"), "clic dove non succede niente: lo dice", (dove_cambia(), breve(r)))
     r = J("clicca_elemento", nome="Nome"); r = J("scrivi_testo", testo="Verdolini", sostituisci=True, mi_aspetto="verdolini")
     ver(r["ok"] and r["riscontro"]["effetto"] == "cambiato" and r["riscontro"]["atteso"] is True, "scrive, e vede quello che si aspettava", breve(r))
     r = J("scrivi_testo", testo="Bianchi", sostituisci=True, mi_aspetto="Fattura salvata")
@@ -242,9 +263,9 @@ def riscontro(f):
         J("chiudi", cosa=(m.group(1) if m else cosa), senza_salvare=True); J("fine")
 
 
-def modulo():
+def modulo(quale="modulo"):
     """Un modulo con di tutto, compilato come lo compila pc_passi: una fila di gesti, solo coi nomi."""
-    f = Finestra("Prova Modulo", 90, 90, VERDE, "modulo")
+    f = Finestra("Prova Modulo" if quale == "modulo" else "Prova Scheda", 90, 90, VERDE, quale)
     J("nuova"); J("finestre", porta_davanti=f.titolo)
     r = J("elementi"); t = r.get("testo", "")
     print(t, flush=True)
@@ -283,8 +304,8 @@ def modulo():
             "trova un comando nei menu chiusi, con la scorciatoia", breve(r))
         ver("Menu in alto: " in J("elementi")["testo"], "dice quali menu ci sono in alto")
     J("fine")
-    J("nuova"); J("finestre", porta_davanti=f.titolo)
-    t = J("elementi").get("testo", "").split("RICORDO: ")[-1]
+    J("nuova")
+    t = (J("finestre", porta_davanti=f.titolo).get("testo", "") + J("elementi").get("testo", "")).split("RICORDO: ")[-1]
     ver("riempi «Nome», «Email», «Telefono» → scegli in «Città» → «Accetto le condizioni» → «Azienda» → «Novita via email» → «Avanti»" in t,
         "la richiesta dopo si ricorda la strada che ha funzionato", t)
     segnato = next(iter((TMP / "dati").glob("programmi_ricordati.json")), None)
@@ -487,8 +508,67 @@ class Secondo:
             schermi_win.metti(0, 0, 0, 0)
 
 
+def programmi_linux():
+    """Programmi veri: la calcolatrice di GNOME (GTK 4), un blocco note, Firefox e Chrome."""
+    J("nuova")
+    r = J("apri", cosa="Calcolatrice")
+    ver(r["ok"] and re.search("Calcolat|Calculator", r["testo"]), "apre la Calcolatrice col nome italiano", breve(r))
+    J("scrivi_testo", testo="12*7"); r = J("premi_tasti", tasti="invio")
+    r2 = J("elementi")
+    J("guarda")
+    ver("84" in str(r) + str(r2) or "84" in str(J("testo")), "la usa: 12*7 fa 84", (breve(r), breve(r2)))
+    r = J("clicca_elemento", nome="Main Menu")
+    ver(re.search(r"voce di menu: (Preferences|Preferenze|Keyboard|Help|About)", r.get("testo", "")), "legge il suo menu, che non dice le voci", breve(r))
+    J("premi_tasti", tasti="esc")
+    r = J("chiudi", cosa="Calcolatrice")
+    ver(r["ok"] and r.get("esito") == "chiuso", "la chiude davvero", breve(r))
+    J("fine"); J("nuova")
+    r = J("apri", cosa="blocco note")
+    ver(r["ok"], "apre l'editor di testo chiamandolo «blocco note»", breve(r))
+    J("scrivi_testo", testo="Ciao dal Linux finto: perché «sì» @ 5€")
+    r = J("elementi")
+    ver("perché «sì» @ 5€" in str(r), "ci scrive", breve(r))
+    r = J("clicca_elemento", nome="File > Save As") if "File" in str(r) else r
+    print("     salva con nome:", breve(r), flush=True)
+    J("guarda"); J("premi_tasti", tasti="esc")
+    r = J("chiudi", cosa="blocco note")
+    ver(r["ok"] and r.get("esito") == "aperto" and r["restano"][0]["scelte"], "chiuderlo con un testo non salvato: dice cosa chiede", breve(r))
+    r = J("chiudi", cosa="blocco note", senza_salvare=True)
+    ver(r["ok"] and r.get("esito") == "chiuso", "«senza salvare»: lo chiude", (breve(r), breve(J("elementi"))))
+    J("fine")
+    import http.server
+    pagina = ("<title>Pagina di prova</title><h1>Ordine</h1><label>Nome <input id=n></label><label>Città <select><option>Bari<option selected>Milano</select></label>"
+              "<label><input type=checkbox> Accetto</label><button onclick=\"document.title='FATTO '+n.value\">Avanti</button>").encode()
+
+    class Risponde(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers(); self.wfile.write(pagina)
+
+        def log_message(self, *_a):
+            pass
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Risponde)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    for chi, nome in (("chrome", "Google Chrome"), ("firefox", "Firefox"), ("edge", "Microsoft Edge")):
+        J("nuova")
+        inizio = time.time()
+        r = J("apri", cosa=f"http://127.0.0.1:{s.server_port}/{chi}", browser=chi)
+        J("aspetta", testo="Ordine", secondi=15)
+        r2 = J("elementi"); t = r2.get("testo", "")
+        print(f"     {nome}: {time.time() - inizio:.1f} s", breve(r), flush=True)
+        J("guarda")
+        if not ver("Avanti" in t and re.search(r"Città \(contiene «Milano»", t), f"{nome}: legge la pagina, tendina compresa", (breve(r), t[:1500])):
+            J("chiudi", cosa=nome); J("fine"); continue
+        J("scrivi_testo", nome="Nome", testo="Niccolò @ Forlì", serie=chi); J("clicca_elemento", nome="Accetto", serie=chi)
+        r = J("clicca_elemento", nome="Avanti", serie=chi, mi_aspetto="FATTO Niccolò @ Forlì")
+        ver((r.get("riscontro") or {}).get("atteso") is True and "Accetto (spuntata)" in J("elementi").get("testo", ""), f"{nome}: la compila e preme il pulsante", breve(r))
+        r = J("chiudi", cosa=nome)
+        ver(r["ok"] and r.get("esito") == "chiuso", f"chiude {nome}", breve(r))
+        J("fine")
+
+
 def main():
     parte("Il PC finto")
+    spia()
     print(sys.platform, "schermi:", schermi())
     r = J("stato")
     ver(r["ok"] and r["disponibile"], "Jack puo' usare questo PC", breve(r))
@@ -512,6 +592,9 @@ def main():
         riscontro(a)
         parte("Un modulo compilato in una fila sola")
         modulo()
+        if SU_LINUX:
+            parte("Lo stesso modulo in Qt, come i programmi di KDE")
+            modulo("modulo_qt")
         if not SU_MAC:
             parte("Tastiere di quattro paesi")
             tastiere_linux(a) if SU_LINUX else tastiere(a)
@@ -525,6 +608,8 @@ def main():
              ("grande, a sinistra, ingrandito", -1920 if SU_MAC else -2560, 100, *((1920, 1080, 200) if SU_MAC else (2560, 1440, 150)))]
     for nome, x, y, w, h, grande in posti:
         if QUALE and QUALE != nome.split()[-1].split(",")[0]:
+            continue
+        if SU_LINUX and grande != 100:
             continue
         parte(f"Secondo monitor {nome} ({x}, {y}, {w}x{h}, {grande}%)")
         z = s2.metti(x, y, w, h, grande)
@@ -548,7 +633,7 @@ def main():
             c2 = Finestra("Prova Cavallo", -590, 420, "#E07000")
             giro(c2, "a cavallo dei due schermi")
             c2.chiudi()
-            if not SU_MAC:
+            if not SU_MAC and not SU_LINUX:
                 import ctypes
                 from ctypes import wintypes
                 J("nuova", "gamma"); J("finestre", "gamma", porta_davanti="Prova Alfa")
@@ -577,6 +662,9 @@ def main():
         b.chiudi()
     a.chiudi()
 
+    if SU_LINUX and QUALE in ("", "uno"):
+        parte("Programmi veri di Linux")
+        programmi_linux()
     if SU_MAC and QUALE in ("", "uno"):
         parte("Programmi veri del Mac")
         s2.stacca()

@@ -4,7 +4,8 @@ Prima toccava all'AI accorgersi che un clic era andato a vuoto: confrontava a me
 non se ne accorgeva quasi mai. Adesso lo guarda il codice, qui sul PC e senza chiamare nessuna AI:
 - subito prima del gesto fotografa la finestra e tiene l'ultimo elenco letto (prima);
 - dopo, confronta: niente di diverso, oppure che cosa e' comparso, sparito o cambiato (dopo);
-- se Jack ha detto che cosa si aspetta di vedere («mi_aspetto»), lo cerca nei pulsanti, nei campi e nelle scritte.
+- se Jack ha detto che cosa si aspetta di vedere («mi_aspetto»), lo cerca nei pulsanti, nei campi e nelle scritte;
+- se dopo un clic si e' aperto qualcosa che l'elenco dei pulsanti non dice (certi menu del tasto destro), lo legge dall'immagine (comparse).
 Se non e' cambiato niente propone la strada successiva, che dipende dal gesto appena fatto.
 
 «Niente» si dice solo quando e' sicuro: stessa finestra, stesso elenco e stessa immagine. Nel dubbio si tace.
@@ -34,6 +35,7 @@ _TASTI_MUTI = re.compile(r"(?i)^(ctrl|cmd|command)\s*\+\s*(c|s|insert)$|volume|p
 
 _VISTI: OrderedDict[str, dict | None] = OrderedDict()   # per chat: l'ultimo elenco letto (None = non si lasciava leggere)
 _PRIMA: OrderedDict[str, dict] = OrderedDict()          # per chat: com'era subito prima del gesto in corso
+_COMPARSO: OrderedDict[str, tuple | None] = OrderedDict()  # per chat: dove si e' aperto l'ultimo riquadro letto dall'immagine
 
 
 def _metti(dove: OrderedDict, cosa) -> None:
@@ -52,7 +54,7 @@ def visto(dati: dict | None) -> None:
 # ------------------------------------------------------------------ il computer (le prove lo sostituiscono)
 
 def _scatta() -> tuple | None:
-    """(finestra, titolo, foto piccola in bianco e nero) della finestra davanti. None = non si puo' fotografare."""
+    """(finestra, titolo, foto piccola in bianco e nero, dove sta) della finestra davanti. None = non si puo' fotografare."""
     from . import pc_schermo, posto
     try:
         from PIL import Image
@@ -70,7 +72,7 @@ def _scatta() -> tuple | None:
         img = foto.prendi(x0, y0, x1 - x0, y1 - y0).convert("L")
         if img.width > LARGO:
             img = img.resize((LARGO, max(1, round(img.height * LARGO / img.width))), Image.BOX)
-        return finestra, posto._titolo(finestra) if finestra else "", img
+        return finestra, posto._titolo(finestra) if finestra else "", img, (x0, y0, x1, y1)
     except Exception:  # noqa: BLE001 - PC bloccato, finestra protetta: senza foto non si dice «niente»
         return None
 
@@ -145,6 +147,66 @@ def _stessa_foto(a: tuple | None, b: tuple | None) -> bool | None:
         return True
     x0, y0, x1, y1 = diversi.getbbox()
     return x1 - x0 <= 2 and 3 <= y1 - y0 <= 30  # solo una lineetta in piedi: e' il cursore che lampeggia in un campo
+
+
+def _dove_e_cambiata(a: tuple, b: tuple) -> tuple[int, int, int, int] | None:
+    """Il pezzo di schermo dove le due foto sono diverse: il piu' grande, senza badare a un orologio o a un cursore che lampeggia da un'altra parte."""
+    if len(a) < 4 or len(b) < 4 or a[0] != b[0] or a[2].size != b[2].size:
+        return None
+    from PIL import Image, ImageChops
+    diversi = ImageChops.difference(a[2], b[2]).point(lambda v: 255 if v > DIVERSO else 0)
+    largo, alto = max(1, -(-diversi.width // 8)), max(1, -(-diversi.height // 8))
+    tela = Image.new("L", (largo * 8, alto * 8))
+    tela.paste(diversi)
+    celle = tela.resize((largo, alto), Image.BOX).load()
+    piene, migliore = {(x, y) for x in range(largo) for y in range(alto) if celle[x, y] > 6}, set()
+    while piene:
+        coda = [piene.pop()]
+        gruppo = set(coda)
+        while coda:
+            x, y = coda.pop()
+            vicine = {(x + i, y + j) for i in (-2, -1, 0, 1, 2) for j in (-2, -1, 0, 1, 2)} & piene
+            piene -= vicine
+            gruppo |= vicine
+            coda += vicine
+        migliore = gruppo if len(gruppo) > len(migliore) else migliore
+    if not migliore:
+        return None
+    x0, y0, x1, y1 = b[3]
+    f, xs, ys = (x1 - x0) * 8 / b[2].width, [c[0] for c in migliore], [c[1] for c in migliore]
+    return (round(x0 + min(xs) * f), round(y0 + min(ys) * f), min(x1, round(x0 + (max(xs) + 1) * f)), min(y1, round(y0 + (max(ys) + 1) * f)))
+
+
+def _leggi_pezzo(pezzo: tuple) -> list[str]:
+    from . import pc_testo
+    x0, y0, x1, y1 = pezzo
+    return [r[0] for r in pc_testo.righe(foto.prendi(x0, y0, x1 - x0, y1 - y0))]
+
+
+def comparse(era: tuple | None, ora: tuple | None, dati: dict | None, destro: bool = False) -> list[str]:
+    """Si e' aperto un riquadro che l'elenco dei pulsanti non dice (il menu del tasto destro di certi programmi, una tendina disegnata)? Le sue scritte,
+    lette dall'immagine: poi si cliccano per nome."""
+    from . import pc_schermo
+    pezzo = _dove_e_cambiata(era, ora) if era and ora else None
+    if not pezzo or not dati:
+        return []
+    x0, y0, x1, y1 = ora[3]
+    largo, alto = pezzo[2] - pezzo[0], pezzo[3] - pezzo[1]
+    if largo < 60 or alto < 36 or largo * alto > 0.45 * (x1 - x0) * (y1 - y0):
+        return []
+    sx, sy, sw, sh = pc_schermo._geometria()  # un menu puo' uscire dal bordo della finestra
+    pezzo = (pezzo[0], pezzo[1], min(sx + sw, pezzo[2] + 320) if pezzo[2] >= x1 - 4 else pezzo[2], min(sy + sh, pezzo[3] + 500) if pezzo[3] >= y1 - 4 else pezzo[3])
+    note = " | ".join(_piano(e.get(k)) for e in dati.get("elementi") or [] for k in ("n", "v"))
+    nuove = [t for t in dict.fromkeys(_leggi_pezzo(pezzo)) if len(re.sub(r"\W", "", t)) > 1 and _piano(t) not in note]
+    if len(nuove) < (1 if destro else 2):
+        return []
+    _metti(_COMPARSO, pezzo)
+    return nuove
+
+
+def riquadro() -> tuple | None:
+    """Dove si e' aperto l'ultimo riquadro letto dall'immagine per questa chat: (x0, y0, x1, y1)."""
+    return _COMPARSO.get(insieme.chat_adesso() or "")
 
 
 def _voci(dati: dict) -> Counter:
@@ -279,6 +341,11 @@ def dopo(nome: str, a: dict) -> dict:
             righe.append("sullo schermo non e' cambiato niente: puo' essere che fosse gia' cosi', controlla prima di andare avanti")
     elif diverse:
         righe.append("; ".join(diverse[:4]))
+    if uguale is False and nome in ("clicca", "clicca_elemento") and diverse in ([], ["si e' spostato il cursore"]):
+        voci = comparse(era["foto"], ora["foto"], ora["dati"], str(a.get("tasto") or "").lower().startswith("destr"))
+        if voci:
+            righe.append("si e' aperto qualcosa che il programma non dice, letto dall'immagine: " + ", ".join(f"«{v[:50]}»" for v in voci[:14])
+                         + ". Per sceglierne una: pc_clicca_elemento, solo «nome»")
     atteso, trovato = " ".join(str(a.get("mi_aspetto") or "").split())[:80], None
     if len(atteso) >= 2 and not a_vuoto:
         trovato = _aspetta(atteso, ora["foto"], ora["dati"])

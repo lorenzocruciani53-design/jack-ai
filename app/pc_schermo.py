@@ -18,6 +18,7 @@ Servono mss, Pillow e pyautogui (dentro Jack.exe ci sono); senza, Jack lo dice i
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -528,12 +529,19 @@ def _scritta(nome) -> dict | None:
     if len(re.sub(r"\W", "", voluto)) < 2:
         return None
     try:
-        img, geo = _cattura()
-        zona, f, dx, dy = _zona_davanti(), img.width / max(1, geo[2]), 0, 0
-        if zona:
-            dx, dy = max(0, zona[0] - geo[0]), max(0, zona[1] - geo[1])
-            img = img.crop(tuple(round(v * f) for v in (dx, dy, min(geo[2], zona[2] - geo[0]), min(geo[3], zona[3] - geo[1]))))
-        trovate = pc_testo.dove(img, voluto)
+        tutta, geo = _cattura()
+        f, trovate = tutta.width / max(1, geo[2]), []
+        for zona in ([riscontro.riquadro()] if riscontro.riquadro() else []) + [_zona_davanti()]:  # il menu appena aperto, poi tutta la finestra
+            img, dx, dy = tutta, 0, 0
+            if zona:
+                dx, dy = max(0, zona[0] - geo[0]), max(0, zona[1] - geo[1])
+                x1, y1 = min(geo[2], zona[2] - geo[0]), min(geo[3], zona[3] - geo[1])
+                if x1 - dx < 20 or y1 - dy < 10:
+                    continue
+                img = tutta.crop(tuple(round(v * f) for v in (dx, dy, x1, y1)))
+            trovate = pc_testo.dove(img, voluto)
+            if len(trovate) == 1:
+                break
     except Exception:  # noqa: BLE001 - PC bloccato, senza lettore: resta la strada di prima
         return None
     if len(trovate) != 1:
@@ -711,7 +719,7 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
             try:
                 scritta = elementi.elemento(a.get("numero"), str(a.get("nome") or ""), dati, str(a.get("serie") or ""), scrivere)
             except elementi.Errore as exc:
-                scritta = None if scrivere or poco or isinstance(exc, elementi.Tanti) else _scritta(a.get("nome"))
+                scritta = None if scrivere or poco or isinstance(exc, (elementi.Tanti, elementi.Spento)) else _scritta(a.get("nome"))
                 if not scritta:
                     raise ErroreSchermo(str(exc)) from exc
         e.update(scritta)
@@ -758,7 +766,12 @@ def _dal_menu(a: dict, via: list[str]) -> str:
         try:
             clicca_elemento({"nome": pezzo, "serie": serie})
         except ErroreSchermo as exc:
-            raise ErroreSchermo((f"Aperto «{' > '.join(via[:i])}», ma " if i else "") + str(exc)) from exc
+            if i and not cornice.fermato():  # il menu aperto per cercarla si richiude: lasciato li' coprirebbe il resto
+                with contextlib.suppress(Exception):
+                    for _ in range(i):
+                        _pg().press("esc")
+                    mano.mio()
+            raise ErroreSchermo((f"Nel menu «{' > '.join(via[:i])}» no: " if i else "") + str(exc)) from exc
     return f"Scelto «{' > '.join(via)}»." + _dopo(4.0)
 
 
@@ -934,6 +947,14 @@ def scrivi_testo(a: dict) -> str:
         pg.click(x, y)
         mano.mio()
         if tastiera.vera(pg) or mac.altrove():
+            if campo["t"] == "ComboBox" and testo:
+                try:
+                    fatto = _dalla_tendina(pg, campo, testo)
+                except elementi.Errore as exc:
+                    raise ErroreSchermo(str(exc)) from exc
+                if fatto:
+                    riscontro.posa(0.35)
+                    return fatto + "." + _dopo(2.0)
             _cursore_giusto(pg, campo, x, y)
     posto.pronto(tastiera=True)
     davanti = posto._davanti()
@@ -979,6 +1000,33 @@ def scrivi_testo(a: dict) -> str:
              f"Scritto ({len(testo)} caratteri)." + elementi.dopo_azione(1.0, scritto=testo))
     tastiera.rimetti(com_erano)
     return esito + (_nel_campo(campo, testo) if campo and testo and not invio else "")
+
+
+def _dalla_tendina(pg, campo: dict, testo: str) -> str:
+    """Un menu a tendina che senza mouse non si lascia regolare, appena aperto col clic: si legge l'elenco e si clicca la voce giusta. "" = non si e' aperto
+    niente da leggere, o e' un campo dove si puo' scrivere anche altro."""
+    from . import elementi
+    chi = lambda e: (e["t"], e["n"], e["x"], e["y"])
+    era, fine = {chi(e) for e in (riscontro.com_era() or {}).get("elementi") or []}, time.time() + 1.2
+    voci: list = []
+    while not voci and time.time() < fine:
+        time.sleep(0.12)
+        try:
+            letto = elementi._interroga()["elementi"]
+        except Exception:  # noqa: BLE001 - non si lascia leggere: si scrive, come prima
+            return ""
+        voci = [e for e in letto if e["t"] in ("ListItem", "MenuItem", "DataItem") and not e.get("b") and (e.get("su") or chi(e) not in era)]
+    if not voci or any(e["t"] == "Edit" and abs(e["x"] - campo["x"]) < 60 and abs(e["y"] - campo["y"]) < 12 for e in letto):
+        return ""
+    try:
+        giusta = elementi.la_voce(campo, voci, testo)
+    except elementi.Errore:
+        pg.press("esc")
+        mano.mio()
+        raise
+    pg.click(giusta["x"], giusta["y"])
+    mano.mio()
+    return f"Scelto «{giusta['n'][:60]}» in «{campo['n'][:50]}»"
 
 
 def _cursore_giusto(pg, campo: dict, x: int, y: int) -> None:
@@ -1261,14 +1309,15 @@ def _c_e_scritto(voluta: str, con_foto: bool) -> str:
     """Quella scritta c'e' nella finestra di questa chat, o in quella che le si e' aperta davanti? "" = no; se no, dove si e' letta."""
     from . import elementi
     p = posto.mio()
-    sua = int(getattr(p, "finestra", 0) or 0) if WINDOWS and not mac.altrove() else 0
-    for finestra in dict.fromkeys((sua, 0)):  # 0 = quella davanti
+    sua = int(getattr(p, "finestra", 0) or 0)
+    altrui = bool(sua and insieme.chat_adesso() and turno_schermo.un_altro() and posto._davanti() != sua)  # davanti adesso c'e' il lavoro di un'altra chat
+    for finestra in dict.fromkeys((sua, sua if altrui else 0)):  # 0 = quella davanti
         try:
             if riscontro._c_e(voluta, None, elementi._interroga(**({"finestra": finestra} if finestra else {}))):
                 return "elenco"
         except Exception:  # noqa: BLE001 - si e' chiusa, o non si lascia leggere
             continue
-    return "foto" if con_foto and riscontro._scritte(voluta) else ""
+    return "foto" if con_foto and not altrui and riscontro._scritte(voluta) else ""
 
 
 def _attendi(a: dict) -> dict:
@@ -1284,8 +1333,8 @@ def _attendi(a: dict) -> dict:
         if cornice.fermato():
             raise _Fermato()
         passati = time.time() - inizio
-        dove = _c_e_scritto(voluta, passati >= foto_dopo)
-        if passati >= foto_dopo:  # leggere le scritte dall'immagine costa: non a ogni giro
+        dove = _c_e_scritto(voluta, prestato and passati >= foto_dopo)
+        if prestato and passati >= foto_dopo:  # leggere le scritte dall'immagine costa: non a ogni giro
             foto_dopo = passati + 5
         come = dove or come
         if bool(dove) != via and (not via or come != "foto" or passati >= foto_dopo - 5):
@@ -1294,9 +1343,10 @@ def _attendi(a: dict) -> dict:
             nota = f"(NON ANCORA: dopo {round(secondi)} secondi «{voluta}» " + ("c'e' ancora" if via else "non e' comparso") + \
                 ". Guarda com'e' adesso: aspetta ancora, o cambia strada.)"
             break
-        if passati > 1 and not prestato:  # non e' questione di un attimo: intanto lo schermo lo usano le altre chat
+        if not prestato:  # fra i pulsanti non c'e' ancora: mentre si aspetta (e si legge l'immagine) lo schermo lo usano le altre chat
             turno_schermo.presta()
             prestato = True
+            continue
         time.sleep(0.4 if passati < 10 else 1.5)
     cornice.esito(segno, 2 if nota else 1)
     if voluta and not nota:

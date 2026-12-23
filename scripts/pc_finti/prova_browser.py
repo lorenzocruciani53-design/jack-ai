@@ -95,7 +95,7 @@ PAGINE = {
                      "<div class=prodotto><b>Scarpe blu</b><div class=btn style='cursor:pointer;display:inline-block;padding:9px' onclick=\"document.title='BLU'\">Metti nel carrello</div></div>"
                      "<button aria-label='' class='icon-close' onclick=\"document.title='CHIUSO'\"><svg width=16 height=16><path d='M0 0L9 9'/></svg></button>",
     "/lampo": "<title>Lampo</title><button onclick=\"const d=document.createElement('div');d.textContent='Codice scaduto, riprova';document.body.append(d);setTimeout(()=>d.remove(),150)\">Verifica il codice</button>",
-    "/tasti": "<title>Tasti</title><textarea aria-label=Nota>ciao</textarea><p id=p></p><script>onkeydown=(e)=>{if(e.ctrlKey&&e.key==='Enter')p.textContent='Scorciatoia presa';if(e.key==='k'&&e.target===document.body)p.textContent='Tasto k'}</script>",
+    "/tasti": "<title>Tasti</title><textarea aria-label=Nota>ciao</textarea><p id=p></p><script>onkeydown=(e)=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')p.textContent='Scorciatoia presa';if(e.key==='k'&&e.target===document.body)p.textContent='Tasto k'}</script>",
     "/maschera": "<title>Telefono</title><label>Telefono <input id=t></label><script>let v='';t.addEventListener('beforeinput',e=>{if(e.inputType==='insertText'&&e.data&&e.data.length>1)e.preventDefault()})</script>",
     "/messaggi": "<title>Chat</title><h1>Verdolini</h1><div contenteditable=true role=textbox aria-label='Scrivi un messaggio' style='border:1px solid;min-height:30px' "
                  "onkeydown=\"if(event.key==='Enter'){event.preventDefault();document.title='MANDATO'}\"></div>",

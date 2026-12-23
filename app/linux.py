@@ -10,6 +10,7 @@ Vale per ogni distribuzione e ogni scrivania (GNOME, KDE, Cinnamon, Xfce, MATE):
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -17,7 +18,7 @@ import time
 
 from . import linux_programmi, linux_voci, linux_x11
 from .linux_programmi import APP_ITALIANE, app_browser, app_installate, apri, apri_app, browser_predefinito, cartella_browser, lancia  # noqa: F401
-from .linux_x11 import chiudi, fermo_da, incolla, metti_davanti, mouse_premuto, posizione, schermi, scrivi_appunti  # noqa: F401
+from .linux_x11 import chiudi, fermo_da, incolla, metti_davanti, mouse_premuto, posizione, riquadri, schermi, scrivi_appunti  # noqa: F401
 from .mac import ErroreMac, FailSafeException
 
 
@@ -199,14 +200,54 @@ def _quella_davanti() -> dict:
     return tutte[0]
 
 
-def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -> dict:
-    """I pulsanti, i campi e i testi della finestra davanti, come su Windows. Un programma che non risponde da' un elenco vuoto: lo si legge dall'immagine."""
-    f = _quella_davanti()
+def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, finestra: int = 0) -> dict:
+    """I pulsanti, i campi e i testi della finestra davanti (o di quella col numero «finestra»), come su Windows. Un programma che non risponde da' un elenco
+    vuoto: lo si legge dall'immagine."""
+    f = next((w for w in finestre() if w["numero"] == finestra), None) if finestra else _quella_davanti()
+    if f is None:
+        raise ErroreMac("Quella finestra non c'e' piu'.")
     try:
         fuori = linux_voci.interroga(f, limite, nascosti, secondi)
     except ErroreMac:  # niente accessibilita': lo dice gia' sistema.racconta, e le scritte si leggono dall'immagine
         fuori = None
-    return {**(fuori or {"app": f["app"], "elementi": []}), "finestra": nome_finestra(f)}
+    fuori = {**(fuori or {"app": f["app"], "elementi": []}), "finestra": nome_finestra(f)}
+    if not nascosti and not finestra:
+        fuori["elementi"] = _con_i_riquadri(fuori["elementi"])
+    return fuori
+
+
+_MUTI: dict = {}   # l'ultimo riquadro letto dall'immagine: (dove, la sua immagine) -> le voci
+
+
+def _con_i_riquadri(elementi: list[dict]) -> list[dict]:
+    """Il menu del tasto destro dei programmi di KDE (e di tanti altri) non dice le sue voci a nessuno, quelli di certi programmi di GNOME ci sono ma senza nome:
+    si leggono dall'immagine, come fa una persona."""
+    from . import foto, pc_testo
+    voci: list[dict] = []
+    try:
+        for x, y, w, h in riquadri()[:3]:
+            dentro = [e for e in elementi if e.get("su") and x <= e["x"] <= x + w and y <= e["y"] <= y + h]
+            if dentro and any(e["n"] for e in dentro):
+                continue
+            img = foto.prendi(x, y, w, h)
+            chiave = (x, y, img.size, hash(img.tobytes()))
+            if chiave not in _MUTI:
+                _MUTI.clear()
+                righe: list[tuple[float, float, str]] = []
+                for t, a, b, _c, d in pc_testo.righe(img)[:80]:  # su ogni riga conta la scritta piu' a sinistra: a destra c'e' la scorciatoia
+                    accanto = next((i for i, r in enumerate(righe) if abs(r[1] - (b + d / 2)) < 7), None)
+                    if accanto is None:
+                        righe.append((a, b + d / 2, t))
+                    elif a < righe[accanto][0]:
+                        righe[accanto] = (a, righe[accanto][1], t)
+                _MUTI[chiave] = [{"n": t, "t": "MenuItem", "x": round(x + w / 2), "y": round(y + c), "p": False, "v": "", "c": False, "s": "", "su": True, "img": True}
+                                 for _a, c, t in sorted(righe, key=lambda r: r[1]) if len(re.sub(r"\W", "", t)) > 1]
+            for e in dentro:
+                e["n"] = next((v["n"] for v in _MUTI[chiave] if abs(v["y"] - e["y"]) < 11), "")
+            voci += [] if dentro else _MUTI[chiave]
+    except Exception:  # noqa: BLE001 - senza lettore di scritte resta l'elenco di prima
+        pass
+    return [*voci, *elementi]
 
 
 def campo_col_cursore() -> dict | None:

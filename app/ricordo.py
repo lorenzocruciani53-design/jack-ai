@@ -31,6 +31,8 @@ _MAI = re.compile(r"(?i)whatsapp|telegram|signal|messenger|messag|instagram|face
                   r"password|bitwarden|keepass|lastpass|keychain|portachiavi|^jack|jack-ai|^python")
 _INCOGNITO = re.compile(r"(?i)inprivate|incognito|navigazione anonima|private browsing|navigazione privata")
 _BROWSER = re.compile(r"(?i)^(chrome|msedge|firefox|brave|opera|vivaldi|arc|chromium|safari|google chrome|microsoft edge|google-chrome|brave browser)(\.exe)?$")
+# Tanti programmi diversi girano con questi nomi (tutte le app dello Store di Windows, quelle in Java e in Python): li' conta quello scritto nel titolo.
+_OSPITE = re.compile(r"(?i)^(applicationframehost|javaw?|python[\w.]*|electron|wine\S*|mmc|mshta|soffice(\.bin)?)(\.exe)?$")
 _BARRA = re.compile(r"(?i)indirizz|address|cerca o digita|search or enter|url")
 _ANNULLA = re.compile(r"(?i)^(esc|escape|ctrl\+z|cmd\+z|indietro|alt\+(sinistra|left)|back)$")
 
@@ -53,6 +55,10 @@ def dove(dati: dict | None) -> str:
     if indirizzo:
         sito = (urlsplit(indirizzo if "://" in indirizzo else "https://" + indirizzo.split(" ")[0]).hostname or "").removeprefix("www.")
         programma = f"sito {sito}" if "." in sito or sito == "localhost" else ""
+    elif _OSPITE.match(programma):
+        pezzi = [p for p in re.split(r"\s+[-\u2013\u2014|]\s+", str(dati.get("finestra") or "").strip().lower()) if p and p != programma]
+        if pezzi and 2 < len(pezzi[-1]) <= 40 and not re.search(r"@|\d|[\\/]", pezzi[-1]):
+            programma = pezzi[-1]
     return "" if not programma or _MAI.search(programma.removeprefix("sito ")) else programma
 
 

@@ -175,8 +175,8 @@ def _la_finestra(f: dict) -> dict | None:
     titolo = _pulito(f["titolo"])
     for gruppo in ([c for c in programmi if c[1] == f["pid"]], [c for c in programmi if c[1] != f["pid"]]):  # quelli chiusi in una scatola hanno un altro numero
         sue = [c for c in cornici(gruppo) if c["ruolo"] in _FINESTRE] if gruppo else []
-        voti = [((c["nome"] == titolo) * 3 + _ha(c["stati"], _ATTIVA) * 2 + _ha(c["stati"], _SI_VEDE), c) for c in sue]
-        buone = [v for v in voti if v[0] >= (1 if gruppo[0][1] == f["pid"] else 3)]
+        voti = [((c["nome"] == titolo) * 4 + _ha(c["stati"], _ATTIVA) * 2 + _ha(c["stati"], _SI_VEDE), c) for c in sue]
+        buone = [v for v in voti if v[0] >= (1 if gruppo[0][1] == f["pid"] else 4)] if titolo or f["pid"] else []
         if buone:
             scelta = max(buone, key=lambda v: v[0])[1]
             _V["finestre"] = {**dict(list(_V["finestre"].items())[-40:]), f["numero"]: scelta}
@@ -236,9 +236,22 @@ def _scendi(radici: list[dict], misure: tuple, limite: int, nascosti: bool, fine
         r = _chiedi([(*v["chi"], _I + "Accessible", "GetChildren", "", ()) for v in normali], max(0.2, fine - time.monotonic()))
         piano = []
         for v, figli in [*zip(normali, ([tuple(x) for x in (x[0] if x else [])] for x in r)), *((v, _in_vista(v, misure)) for v in grandi)]:
-            sopra = v["su"] or v["ruolo"] in (_MENU, _MENU_VOLANTE, 35) or (v["ruolo"] == _TENDINA and _ha(v["stati"], _APERTO))
+            sopra = v["su"] or v["ruolo"] in (_MENU, _MENU_VOLANTE, 35)
             piano += [{"chi": f, "via": (*v["via"], i), "padre": v, "su": sopra} for i, f in enumerate(figli) if f[1] != "/org/a11y/atspi/null"]
+        piano = _tendine_aperte(piano, nascosti)
     return fuori
+
+
+def _tendine_aperte(piano: list[dict], nascosti: bool) -> list[dict]:
+    """L'elenco di un menu a tendina chiuso c'e' lo stesso, e per certi programmi (Qt) «si vede»: ma e' largo zero. Quello aperto sta sopra a tutto."""
+    elenchi = [v for v in piano if v["padre"]["ruolo"] == _TENDINA]
+    chiusi = set()
+    for v, z in zip(elenchi, _chiedi([(*v["chi"], _I + "Component", "GetExtents", "u", (0,)) for v in elenchi])):
+        larga, alta = z[0][2:] if z else (0, 0)
+        v["su"] = v["su"] or (alta > 40 and larga > 20)
+        if larga < 4 or alta < 4:
+            chiusi.add(id(v))
+    return piano if nascosti or not chiusi else [v for v in piano if id(v) not in chiusi]
 
 
 def _in_vista(v: dict, misure: tuple) -> list[tuple]:
@@ -262,6 +275,8 @@ def _tipo(v: dict) -> str:
         return "Document" if _ha(stati, _PIU_RIGHE) and _ha(stati, _PRENDE_CURSORE) else "Text"
     if ruolo in (_TESTO, 79) and _ha(stati, _PIU_RIGHE):
         return "Document"
+    if ruolo == _TENDINA and _ha(stati, _SI_SCRIVE):  # la barra degli indirizzi di Firefox
+        return "Edit"
     if ruolo == _IMMAGINE or ruolo not in RUOLI:  # quello che si puo' scegliere col tabulatore e ha un nome vale come un pulsante
         return "Button" if v["nome"] and _ha(stati, _PRENDE_CURSORE) and ruolo not in (*_FINESTRE, 39, 49, 60, 65, 66, 55, 31, 98, 95, 82, 18, 6) else ""
     if ruolo == _MENU and padre not in (_BARRA_MENU, _MENU, _MENU_VOLANTE, 35):  # il riquadro di un menu, non una sua voce
@@ -291,6 +306,21 @@ def _stato(tipo: str, v: dict) -> str:
     return ", ".join(s)
 
 
+def _scelte_dentro(tendine: list[dict]) -> list[tuple[dict, tuple]]:
+    """[(tendina, la voce scelta)] per quelle che non lo dicono: e' quella segnata nel loro elenco (i browser)."""
+    if not tendine:
+        return []
+    elenchi = [(v, tuple(x)) for v, r in zip(tendine, _chiedi([(*v["chi"], _I + "Accessible", "GetChildren", "", ()) for v in tendine])) for x in (r[0] if r else [])[:2]]
+    voci = [(v, tuple(x)) for (v, _e), r in zip(elenchi, _chiedi([(*e, _I + "Accessible", "GetChildren", "", ()) for _v, e in elenchi])) for x in (r[0] if r else [])[:80]]
+    voci += [(v, e) for v, e in elenchi]
+    fuori, fatte = [], set()
+    for (v, x), r in zip(voci, _chiedi([(*x, _I + "Accessible", "GetState", "", ()) for _v, x in voci])):
+        if _ha(_stati(r), _SCELTO) and id(v) not in fatte:
+            fatte.add(id(v))
+            fuori.append((v, x))
+    return fuori
+
+
 def _dettagli(voci: list[dict]) -> None:
     """Quello che serve solo a certe voci: che cosa c'e' scritto nei campi, fin dove va un cursore, il nome di chi non ce l'ha."""
     campi = [v for v in voci if v["tipo"] in ("Edit", "Document") and v["ruolo"] != _PASSWORD]
@@ -315,6 +345,8 @@ def _dettagli(voci: list[dict]) -> None:
     tendine = [v for v in voci if v["tipo"] == "ComboBox"]
     r = _chiedi([(*v["chi"], _I + "Selection", "GetSelectedChild", "i", (0,)) for v in tendine])
     scelti = [(v, tuple(x[0])) for v, x in zip(tendine, r) if x and x[0][1] != "/org/a11y/atspi/null"]
+    detti = {id(v) for v, _s in scelti}
+    scelti += _scelte_dentro([v for v in tendine if id(v) not in detti and v["figli"]])
     for (v, _s), nome in zip(scelti, _chiedi([_prop(s, "Accessible", "Name") for _v, s in scelti])):
         v["valore"], v["legge"] = _pulito(_valore(nome)), True
     for v in tendine:  # senza un'etichetta il nome che da' il programma e' quello che c'e' scelto
@@ -332,6 +364,32 @@ def _dettagli(voci: list[dict]) -> None:
         v["nome"] = _pulito(_valore(descrizione)) or _pulito((attributi[0] if attributi else {}).get("placeholder-text"))
     for (v, _e), nome in zip(etichette, _chiedi([_prop(e, "Accessible", "Name") for _v, e in etichette])):
         v["nome"] = _pulito(_valore(nome)).rstrip(":") or v["nome"]
+
+
+def _scatole(voci: list[dict]) -> set[int]:
+    """Un pulsante dentro un altro con lo stesso nome (GTK), una riga di testo dentro il suo paragrafo (i browser): conta quello piu' dentro."""
+    fuori = set()
+    for v in voci:
+        p = v.get("padre")
+        for _ in range(3):
+            if p is None:
+                break
+            if v["nome"] and p.get("tipo") == v["tipo"] and p.get("nome") == v["nome"]:
+                fuori.add(id(p))
+            p = p.get("padre")
+    return fuori
+
+
+def _gia_detto(v: dict) -> bool:
+    """La scritta dentro un pulsante che si chiama gia' cosi'."""
+    p = v.get("padre")
+    for _ in range(4):
+        if p is None:
+            return False
+        if p.get("tipo") in ("Button", "CheckBox", "RadioButton", "MenuItem", "TabItem", "Hyperlink", "ListItem", "TreeItem", "DataItem", "ComboBox"):
+            return v["nome"] in (p.get("nome") or "") or v["nome"] == p.get("valore")
+        p = p.get("padre")
+    return False
 
 
 def _nomi_delle_righe(voci: list[dict], tutte: list[dict]) -> None:
@@ -363,8 +421,8 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
         return None
     misure = _come_misura(sua["chi"], sua["app"], f)
     # I menu del tasto destro e le tendine di certi programmi stanno accanto alla finestra, non dentro.
-    volanti = [] if nascosti else [c for c in cornici([(sua["app"], sua["pid"])]) if c["chi"] != sua["chi"] and c["ruolo"] in (69, _MENU, _MENU_VOLANTE)
-                                   and _ha(c["stati"], _SI_VEDE) and not _ha(c["stati"], _ATTIVA)]
+    volanti = [] if nascosti else [c for c in cornici([(sua["app"], sua["pid"])]) if c["chi"] != sua["chi"] and _ha(c["stati"], _SI_VEDE)
+                                   and (c["ruolo"] in (_MENU, _MENU_VOLANTE) or c["ruolo"] == 69 and not c["nome"])]
     radici = [{"chi": c["chi"], "via": (i,), "padre": None, "su": True} for i, c in enumerate(volanti)] + [
         {"chi": sua["chi"], "via": (len(volanti),), "padre": None, "su": False}]
     tutte = _scendi(radici, misure, limite, nascosti, fine)
@@ -388,10 +446,10 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
     _dettagli(in_vista)
     _nomi_delle_righe(in_vista, tutte)
     in_vista.sort(key=lambda v: (not v["su"], v["via"]))  # prima quello che sta sopra, poi nell'ordine in cui lo si legge
-    elementi, letti = [], {}
+    elementi, letti, scatole = [], {}, _scatole(in_vista)
     for v in in_vista[:limite]:
         tipo, nome = v["tipo"], v["nome"]
-        if tipo == "Text" and not nome:
+        if id(v) in scatole or tipo == "Text" and (not nome or _gia_detto(v)) or (tipo, nome, v["x"], v["y"]) in letti:  # il menu di una tendina certi programmi lo dicono due volte
             continue
         valore = v.get("valore") or ""
         e = {"n": nome, "t": tipo, "x": v["x"], "y": v["y"], "p": v["ruolo"] == _PASSWORD, "v": "" if valore == nome and tipo != "Slider" else valore,

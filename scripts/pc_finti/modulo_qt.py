@@ -27,8 +27,8 @@ for nome, voci in (("File", ("Salva", "Salva con nome…", "Esci")), ("Modifica"
     for v in voci:
         a = Azione(v, w)
         a.triggered.connect(lambda _c=False, v=v: segna("menu", v=v))
-        if v == "Salva":
-            a.setShortcut("Ctrl+S")
+        if v.startswith("Salva"):
+            a.setShortcut("Ctrl+S" if v == "Salva" else "Ctrl+Shift+S")
         m.addAction(a)
 dentro = QtWidgets.QWidget()
 w.setCentralWidget(dentro)
