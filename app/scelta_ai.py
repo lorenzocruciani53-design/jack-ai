@@ -180,6 +180,12 @@ def parametri(servizio: str, modello: str, pensiero: str) -> dict:
     return {}
 
 
+def pensa_al_massimo(servizio: str, modello: str, parole: int) -> dict:
+    """Un tetto a quanto pensa, per chi lo capisce: Super, che di suo a volte pensa due minuti (provato il 23/12/2026: con un tetto di 500
+    ha smesso a 499 e ha risposto, in 8 secondi invece di 26). {} = non c'e' modo di dirglielo."""
+    return {"reasoning_budget": parole} if servizio == "nvidia_nim" and "super-vl" in modello.lower() else {}
+
+
 def cervello_di(modello: str) -> str:
     """Il nome in CERVELLI del modello che ha risposto ('' se non e' tra questi)."""
     return next((nome for nome, c in CERVELLI.items() if any(m == modello for _, m in c.dove)), "")

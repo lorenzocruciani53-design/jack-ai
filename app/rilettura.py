@@ -20,7 +20,8 @@ ACCESA = os.environ.get("RILETTURA", "") == "1"   # spenta finche' non e' misura
 INSIEME = 2         # riletture nello stesso momento in tutto Jack
 IN_FILA = 8         # quante possono aspettare: le altre si lasciano stare, la risposta resta com'e'
 A_TESTA = 2         # e quante di una persona sola
-TEMPO = 110         # secondi: chi rilegge pensa anche un minuto
+PENSA = 1500        # parole di pensiero al massimo: senza tetto una volta ogni tanto pensava due minuti e scadeva
+TEMPO = 90          # secondi: di solito ne bastano 25
 DI_NUOVO = 20.0     # il tetto al minuto e' pieno: si riprova una volta
 
 _fila: list[str] = []                   # di chi sono quelle in attesa o al lavoro
@@ -45,7 +46,8 @@ async def _chiama(messaggi: list[dict], pensa: bool) -> str:
         for giro in (0, 1):
             try:
                 detto = await provider_ai.chiama(servizi[passo.servizio], messaggi, passo.modello, None, timeout=TEMPO, extra={
-                    "max_tokens": 6000, **scelta_ai.parametri(passo.servizio, passo.modello, passo.pensiero)})
+                    "max_tokens": 6000, **scelta_ai.parametri(passo.servizio, passo.modello, passo.pensiero),
+                    **scelta_ai.pensa_al_massimo(passo.servizio, passo.modello, PENSA)})
                 return provider_ai.testo_risposta(detto)
             except httpx.HTTPStatusError as exc:
                 if giro or exc.response.status_code != 429:
@@ -59,7 +61,8 @@ async def _chiama(messaggi: list[dict], pensa: bool) -> str:
 async def rilegge(risposta: str, caso: dict) -> str | None:
     """Il messaggio corretto, con in cima che cosa e' cambiato. None: va bene com'e', o non si e' potuto controllare."""
     async def cerca(parole: str) -> str:
-        pulite = smista.pulisci("CERCA: " + parole, caso["chiesto"])  # quello che puo' essere di una persona non esce
+        # Quello che puo' essere di una persona non esce: chi rilegge ha visto anche i messaggi di prima e quello che Jack sa di lui.
+        pulite = smista.pulisci("CERCA: " + parole, "\n".join((caso["chiesto"], caso["prima"], caso.get("suo") or "")))
         return await ricerca_profonda.subito(pulite) if pulite else ""
 
     nuova = await ricontrollo.ricontrolla(caso["chiesto"], caso["prima"], risposta, caso["davanti"], _chiama, cerca if caso["si_cerca"] else None, caso["adesso"])

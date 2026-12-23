@@ -172,6 +172,7 @@ invia("e il ragù quanto dura?", chat); finite()
 m = messaggi(chat)
 chk("se va bene non cambia niente e non si dice niente", len(m) == 4 and m[3]["content"] == SBAGLIATA and len(viste) == 1 and sum(e["t"] == "corretta" for e in eventi["B"]) == 1, (m, viste))
 chk("chi rilegge sa di che cosa si parlava prima", "risotto" in viste[0][3], viste[0][3][:300])
+chk("e pensa, ma con un tetto", viste[0][4].get("reasoning_budget") == rilettura.PENSA and "chat_template_kwargs" not in viste[0][4], viste[0][4])
 
 dice.update(rilegge=ERR, attesa=0.6)
 invia("quanto dura il risotto avanzato in frigo, di preciso?", chat)
