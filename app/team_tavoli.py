@@ -266,7 +266,7 @@ async def _parla(t: dict, v: dict, chi: str) -> str:
         f"Giro {len(v['giri']) + 1} di {v['giri_previsti']}. Ora parla tu, Jack di {team.nome_di(chi)}."
     testo = await ai_router.chiamata_di_servizio([{"role": "system", "content": sistema}, {"role": "user", "content": domanda}], riservata=True)
     testo = re.sub(r"^\s*\[?Jack di [^\]:]+\]?\s*:\s*", "", (testo or "").strip())
-    return ai_router.onesta_fuori_chat(testo, v["obiettivo"])[:2000]
+    return ai_router.onesta_fuori_chat(testo, v["obiettivo"], letti=[p["testo"] for p in v["interventi"]])[:2000]
 
 
 PROMPT_SINTESI = (

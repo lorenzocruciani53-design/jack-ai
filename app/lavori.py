@@ -676,7 +676,8 @@ async def _lavora(lav: dict) -> None:
     from . import ai_router
 
     azioni = [a for p in parti for a in p.get("azioni") or []]
-    risposta = ai_router.onesta_fuori_chat(risposta, lav["richiesta"], azioni)
+    # Ogni parte e' gia' stata controllata da chi l'ha scritta, che aveva davanti le mail e le chat lette: quelle frasi restano.
+    risposta = ai_router.onesta_fuori_chat(risposta, lav["richiesta"], azioni, risultati, letti_sicuri=True)
     secondi = int(_adesso() - lav["inizio"])
     durata = f"{secondi} secondi" if secondi < 60 else f"{secondi // 60} min"
     testo = f"✅ **Lavoro finito: {lav['titolo']}** · fatto in sottofondo in {durata}\n\n{risposta.strip()}"

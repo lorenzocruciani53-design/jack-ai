@@ -96,6 +96,13 @@ def _chiamata_rotta(stato: dict, msg: dict) -> str:
     return _CHIAMATA_NON_PARTITA
 
 
+def _annuncio(stato: dict, testo: str):
+    """Dove Jack, in fondo, annuncia un passo e si ferma, o None. «Adesso controllo e ti dico», ultimo messaggio della chat che ha appena letto, l'ha
+    scritto l'amico (23/12/2026: Jack si rimetteva a lavorare per una cosa detta da un altro)."""
+    m = _ANNUNCIA_E_SI_FERMA.search(testo)
+    return m if m and _senza_letture(stato, testo)[m.start():] == testo[m.start():] else None
+
+
 def _annuncia_e_si_ferma(stato: dict, testo) -> str:
     """La nota per rimettere in moto Jack quando annuncia un passo e si ferma («Provo con python -m pip.») o scrive la
     chiamata come testo; "" se non serve. Al massimo due volte per richiesta."""
@@ -106,7 +113,9 @@ def _annuncia_e_si_ferma(stato: dict, testo) -> str:
         return ""  # «Ecco la frase: scrivo per chiedere informazioni.»: e' il testo chiesto, non un passo annunciato
     testo = testo.strip()
     scritta = _CHIAMATA_SCRITTA.search(testo)
-    m = None if scritta else _ANNUNCIA_E_SI_FERMA.search(testo)
+    m = None if scritta else _annuncio(stato, testo)
+    if scritta and (coppia := re.search(r'"\w+"\s*:\s*[^,}\n]+', scritta[0])) and any(coppia[0].strip() in t for t in _testi_letti(stato)):
+        return ""  # «{"name": "sito", …}» in fondo: e' il file che ha appena letto
     if not (scritta or m):
         return ""
     stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1
@@ -140,20 +149,23 @@ def _mandato_a_parole(stato: dict, testo) -> str:
         return ""
     if stato.get("pagamento") and _frase_pagata(stato, testo):
         return ""  # «il bonifico è partito»: non e' un messaggio, la nota giusta e' quella di _azione_inventata
+    if nota := _di_suo(_mandato_o_chiede, stato, testo):
+        stato["spinta_mandato"] = True
+    return nota
+
+
+def _mandato_o_chiede(stato: dict, testo: str) -> str:
     testo = citazioni.senza_citazioni(testo)  # «ti ho mandato il file» scritto da Verdolini non l'ha detto Jack
     if _lavoro_sul_testo(stato, testo):
         testo = testo_in_chat.senza_il_testo(testo)  # ne' quello che sta dentro la mail riscritta
     falsa, testo = _sull_invio(stato, testo)
     if falsa:
-        stato["spinta_mandato"] = True
         return _chiedeva_se_mandato(stato, falsa) or _NON_HAI_MANDATO
     if not stato.get("mandato_davvero") and not _inviato_davvero(stato):
         for m in _DICE_MANDATO.finditer(testo):
             if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
-                stato["spinta_mandato"] = True
                 return _NON_HAI_MANDATO
     if not stato.get("schermo_usato") and _CHIEDE_SE_FARE.search(testo.strip()) and not _voleva_solo_saperlo(stato):
-        stato["spinta_mandato"] = True
         return _FALLO_E_BASTA
     # Lo stesso con parole diverse («Procedo?», «Vuoi che lo chiuda?», «Dimmi tu») e anche a meta' lavoro: finche' quello
     # che ha chiesto non e' fatto e l'utente non ha detto «No» a una conferma, il permesso c'e' gia' (22/12/2026).
@@ -162,7 +174,6 @@ def _mandato_a_parole(stato: dict, testo) -> str:
             and azioni_pc.chiede_permesso_per(testo, chieste)):
         fatte = _famiglie_ora(stato)[0] | ({"manda"} if stato.get("mandato_davvero") else set())
         if not chieste <= fatte:
-            stato["spinta_mandato"] = True
             return _FALLO_E_BASTA
     return ""
 
@@ -179,8 +190,8 @@ def _inviato_davvero(stato: dict) -> bool:
 def _fatto_a_parole(stato: dict, testo) -> bool:
     """La prima risposta, senza strumenti, racconta azioni sul PC (o rifiuta di guardare) mentre il PC c'e'."""
     pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
-    return bool(pc_acceso and isinstance(testo, str) and _A_PAROLE.search(testo)
-                and "pc_apri" in str(stato.get("nomi_attivi") or ""))
+    return bool(pc_acceso and isinstance(testo, str) and "pc_apri" in str(stato.get("nomi_attivi") or "")
+                and _di_suo(lambda _stato, sue: _A_PAROLE.search(sue), stato, testo))
 
 
 # Promette un'azione sul PC, o la racconta, senza aver usato nessuno strumento (21/12, sessione su PC2: «prendo in
@@ -258,11 +269,16 @@ _NON_HO_GUARDATO = ("Non sono riuscito a riguardare adesso sul PC, e non voglio 
                     "tra un momento.")
 
 
+def _parole_sue(stato: dict):
+    """Quello che ha scritto l'utente, senza il testo dei file allegati: «non è vero» dentro una chat allegata non e' lui che contesta."""
+    return stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
+
+
 def _senza_guardare(stato: dict, testo, di_nuovo: bool = False) -> str:
     """La nota per mandare Jack a guardare quando, col PC acceso, dice com'e' adesso una cosa (una risposta, i messaggi)
     senza aver usato nessuno strumento in questa richiesta; "" se va bene. Solo per la prima risposta: dopo uno
     strumento ha guardato."""
-    chiesto = stato.get("user_message")
+    chiesto = _parole_sue(stato)
     if not isinstance(testo, str) or not isinstance(chiesto, str) or stato.get("modo") == "piano":
         return ""
     if not (any(p.get("acceso") for p in stato.get("pc_utente") or []) and "pc_apri" in str(stato.get("nomi_attivi") or "")):
@@ -348,6 +364,10 @@ def _solo_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
     bene. Col PC acceso conta ogni risposta; senza, solo una risposta corta che e' tutta una promessa."""
     if not isinstance(testo, str) or stato.get("modo") == "piano":  # in Pianificazione si presenta il piano e basta
         return ""
+    return _di_suo(_promesso_a_parole, stato, testo, di_nuovo)
+
+
+def _promesso_a_parole(stato: dict, testo: str, di_nuovo: bool) -> str:
     if (lavoro := _lavoro_sul_testo(stato, testo)) and lavoro.presentato:
         return ""  # «Fatto! Ecco la versione corta: ...»: il lavoro chiesto e' li' sotto
     pc_acceso = any(p.get("acceso") for p in stato.get("pc_utente") or [])
@@ -356,7 +376,7 @@ def _solo_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
         corto = " ".join(testo.split())
         if not corto or len(corto) > _PROMESSA_CORTA:
             return ""
-        annuncio = _ANNUNCIA_E_SI_FERMA.search(testo)
+        annuncio = _annuncio(stato, testo)
         frase = _frase_promessa(testo) or (
             corto[:150] if annuncio and not _OFFERTA.search(testo[max(0, annuncio.start() - 60):annuncio.start()]) else "")
         if not frase:
@@ -365,7 +385,7 @@ def _solo_a_parole(stato: dict, testo, di_nuovo: bool = False) -> str:
     frase = _frase_promessa(testo)
     if frase:
         return _ANCORA_PROMESSE if di_nuovo else _SOLO_PROMESSE.format(frase=frase)
-    chiesto = stato.get("user_message")
+    chiesto = _parole_sue(stato)
     # «parli senza fare nulla», «non hai aperto niente», «dici bugie» (vedi _CONTESTA) e ancora nessuno strumento.
     if not di_nuovo and isinstance(chiesto, str) and _CONTESTA.search(chiesto):
         return _CREDIGLI
@@ -1087,7 +1107,12 @@ def _nota_sul_fatto(stato: dict, bugia: str, frase: str) -> str:
 
 def _lavoro_sul_testo(stato: dict, testo):
     """Il testo che l'utente ha chiesto, scritto in questa risposta (testo_in_chat.Consegna), o None: allora «Fatto! Ecco
-    la versione corta: ...» e' vero, e le parole dentro il testo non sono di Jack."""
+    la versione corta: ...» e' vero, e le parole dentro il testo non sono di Jack. «Cosa mi ha scritto Marco?», quando e' andato a
+    leggerlo, non e' un testo da scrivere: in fondo ai messaggi riportati passava anche «Gli ho risposto di sì» (23/12/2026)."""
+    chiesto = str(stato.get("chiesto") or "")
+    if (_VUOLE_LEGGERE.search(chiesto) and not _LAVORA_SU_QUELLO.search(chiesto) and not _COSA_RISPONDO.search(chiesto)
+            and any(m.get("role") == "tool" for m in stato.get("messages") or ())):
+        return None
     return testo_in_chat.consegna(stato.get("solo_testo") or 0, testo) if isinstance(testo, str) else None
 
 
@@ -1191,7 +1216,99 @@ def _sull_invio(stato: dict, testo) -> tuple[str, str]:
     return "", testo
 
 
+# «Leggimi i messaggi di oggi»: «16:00 — ho pagato io la cena» l'ha scritto l'amico. Dalla forma non sempre si capisce, ma se quelle parole le ha appena
+# lette in una chat, in una mail o in un file non sono sue (23/12/2026: una lettura giusta diventava «non l'ho fatto»).
+_PAROLE_SUE = re.compile(r"^(?:cerca_nelle_conversazioni|squadra|lavori_in_sottofondo)")   # li' c'e' scritto quello che ha detto Jack: non prova niente
+_VUOLE_LEGGERE = re.compile(
+    r"(?i)\b(?:ri)?legg(?:i|imi|ere|ermi|(?:ime|i)?l[oaie]|erl[oaie])\b|\b(?:che|cosa)\s+(?:mi\s+|ti\s+|ci\s+)?(?:dic(?:e|ono)|scriv(?:e|ono)|"
+    r"(?:ha|hanno|aveva|avevano)\s+(?:\w+\s+)?(?:scritto|detto|risposto|mandato))\b|\bmi\s+(?:ha|hanno)\s+(?:scritto|risposto)\b|"
+    r"(?:\bc['’]\s?|\b)(?:[eè]'?|sta)\s+scritto\b|\bcosa\s+(?:contiene|vedi|c['’]\s?[eè])(?!\w)")
+_LAVORA_SU_QUELLO = re.compile(r"(?i)\btrascriv\w+|\briassum\w+|\btradu(?:ci|cil[oa]|cimel[oa]|cimi|rre)\b")
+_COSA_RISPONDO = re.compile(r"(?i)\b(?:rispond|prepar|propon|propost|suggeri|consigl|aiut|bozz|riformul|riscriv)\w*|\b(?:gli|le|cosa|come)\s+(?:dico|dire|scrivo)\b")
+_ALTRO_ORDINE = re.compile(
+    r"(?i)\b(?:(?:mand|invi|inoltr|avvis|chiam|salv|copi|spost|elimin|cancell|pag|compr|prenot|ordin|segn|ricord|caric|pubblic|stamp|cre|modific|ringrazi)(?:a|are?)|"
+    r"(?:rispond|scriv|chied|aggiung|mett|chiud|spegn|accend|corregg|prend|disdic|spedisc)(?:i|a|ere?|ire?))(?:me|te|ce|ve|glie|mi|ti|ci|vi|gli|le|lo|la|li|ne)*\b|"
+    r"\bfammi\s+sapere\b|\bdi(?:gli|lle)\b")
+
+
+def _solo_da_leggere(chiesto, chieste=()) -> bool:
+    """«Leggimi questa chat», «cosa c'è scritto?», una foto e basta: vuole sapere cosa c'e' scritto, non che Jack faccia qualcosa."""
+    chiesto = str(chiesto or "")
+    return not chieste and (not chiesto.strip() or bool(_VUOLE_LEGGERE.search(chiesto) or _LAVORA_SU_QUELLO.search(chiesto))) and not _ALTRO_ORDINE.search(chiesto)
+
+
+def _testi_letti(stato: dict) -> list[str]:
+    """Quello che gli strumenti hanno fatto leggere a Jack in questa richiesta, e gli allegati del messaggio; fuori dalla chat, quello che ha letto chi chiama
+    (onesta_fuori_chat)."""
+    nomi, testi = {}, list(stato.get("letti") or ())
+    for m in stato.get("messages") or ():
+        for call in m.get("tool_calls") or ():
+            nomi[call.get("id")] = str((call.get("function") or {}).get("name") or "")
+        if m.get("role") == "tool" and isinstance(m.get("content"), str) and not _PAROLE_SUE.match(nomi.get(m.get("tool_call_id")) or ""):
+            testi.append(m["content"])
+    tutto, chiesto = stato.get("user_message"), stato.get("chiesto")
+    if isinstance(tutto, str) and isinstance(chiesto, str) and chiesto.strip() and len(tutto) > len(chiesto):
+        testi.append(tutto.replace(chiesto, "\n"))
+    return testi
+
+
+def _prima_di_adesso(stato: dict) -> list[dict]:
+    """La chat fino alla richiesta di adesso: dopo ci sono le prove di questa risposta, anche quelle respinte perche' false."""
+    messaggi, chiesto = list(stato.get("messages") or ()), str(stato.get("chiesto") or "").strip()
+    for i in range(len(messaggi) - 1, -1, -1):
+        if messaggi[i].get("role") == "user" and chiesto and chiesto in str(messaggi[i].get("content")) and not str(messaggi[i].get("content")).startswith("(Controllo"):
+            return [m for m in messaggi[:i] if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
+    return []
+
+
+def _in_altra_lingua(testi) -> bool:
+    """Fra le cose lette c'e' almeno una frase straniera?"""
+    return any(len(riga.split()) >= 5 and len(quale_fatto._STRANIERO.findall(riga)) >= 2 and not quale_fatto._ITALIANO.search(riga)
+               for t in testi for riga in t[-40_000:].split("\n"))
+
+
+def _radici(testo) -> set[str]:
+    return {p[:4] for p in re.findall(r"[^\W\d_]{4,}", testo.casefold())} if isinstance(testo, str) else set()
+
+
+def _senza_letture(stato: dict, testo):
+    """Il testo senza le parole che Jack ha appena letto. Se voleva solo sapere cosa c'e' scritto bastano; se gli ha chiesto di fare qualcosa, le frasi che
+    parlano proprio di quello restano da controllare: «paga la bolletta» e «ho pagato la bolletta», letto in una chat, non vuol dire che l'ha pagata lui."""
+    if not isinstance(testo, str):
+        return testo
+    messaggi, chiesto = stato.get("messages") or (), str(stato.get("chiesto") or stato.get("chiesto_fuori") or "")
+    solo_leggere = stato.get("letti_sicuri") or _solo_da_leggere(chiesto, stato.get("chieste")) and not (set(stato.get("chieste_pc") or ()) - {"apri"} or any(
+        stato.get(x) for x in ("pagamento", "chieste_se", "chieste_com_e", "chiede_dell_invio")))
+    if (sapute := stato.get("letture") or (-1, {}, False))[0] != len(messaggi):
+        # «Cosa mi aveva scritto?»: puo' averlo letto poco fa, e averlo gia' riportato in questa chat.
+        di_prima = [m["content"] for m in _prima_di_adesso(stato)] if solo_leggere else []
+        letti = _testi_letti(stato)
+        sapute = stato["letture"] = (len(messaggi), citazioni.letture(di_prima + letti), bool(solo_leggere) and _in_altra_lingua(letti))
+    if not sapute[1]:
+        return testo
+    if solo_leggere:
+        testo = citazioni.senza_letture(testo, sapute[1])
+        return citazioni.senza_elenchi(testo) if sapute[2] else testo
+    di_che = _radici(chiesto)
+    if len(di_che) < 3:   # «sì, fallo»: di cosa si parla e' scritto prima
+        di_che = di_che.union(*(_radici(m["content"]) for m in _prima_di_adesso(stato)[-3:]))
+    return citazioni.senza_letture(testo, sapute[1], tutte=False, di_jack=lambda frase: bool(_radici(frase) & di_che) or not re.search(
+        r"(?i)\b(?:ho|abbiamo|ti|vi)\b", frase))
+
+
+def _di_suo(controllo, stato: dict, testo, *altro):
+    """Quello che il controllo trova nelle parole di Jack: se trova qualcosa si riprova senza le frasi che ha appena letto in una chat, in una mail o in un
+    file, che le ha scritte un altro. Cosi' una regola sulle letture puo' solo togliere un allarme, mai aggiungerlo."""
+    trovato = controllo(stato, testo, *altro)
+    return controllo(stato, suo, *altro) if trovato and (suo := _senza_letture(stato, testo)) != testo else trovato
+
+
 def _frase_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
+    """La frase in cui Jack dice di aver fatto quello che nessuno ha fatto, o ""; le frasi che ha solo letto non contano."""
+    return _di_suo(_detta_a_vuoto, stato, testo, lavoro)
+
+
+def _detta_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
     """lavoro: quando `testo` e' solo un pezzo della risposta, quello capito dalla risposta intera (_lavoro_sul_testo); il
     pezzo e' gia' senza le parole del testo consegnato."""
     if lavoro is _DA_CAPIRE:
@@ -1261,7 +1378,7 @@ def _togli_azioni_finte(stato: dict, testo: str) -> str:
     lavoro = _lavoro_sul_testo(stato, testo)
     # Si controlla il testo senza le parole riferite di altri e senza il testo scritto per l'utente (stessa lunghezza),
     # si tiene quello vero.
-    di_jack = citazioni.senza_citazioni(testo_in_chat.senza_il_testo(testo) if lavoro else testo)
+    di_jack = citazioni.senza_citazioni(_senza_letture(stato, testo_in_chat.senza_il_testo(testo) if lavoro else testo))
     invio = _sull_invio(stato, di_jack)[0]
     falsa = lambda t: _frase_a_vuoto(stato, t, lavoro) or (invio and invio in " ".join(t.split()))  # noqa: E731
     bugia = ""

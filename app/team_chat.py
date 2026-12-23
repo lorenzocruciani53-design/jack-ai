@@ -604,7 +604,8 @@ async def risposta_di_jack(username: str, cid: str) -> dict | None:
     ], riservata=True)
     # Qui Jack non ha strumenti: «ho mandato la mail», «ti avviso domani» sarebbero falsi (21/12/2026).
     risposta = ai_router.onesta_fuori_chat(re.sub(r"^\s*Jack\s*:\s*", "", (risposta or "").strip()),
-                                           (ultimi[-1].get("testo") if ultimi else "") or "")
+                                           (ultimi[-1].get("testo") if ultimi else "") or "",
+                                           letti=[_testo_chat(t, [m for m in ultimi if m["autore"] != JACK])])
     if not risposta:
         risposta = "Adesso non riesco a rispondere: riprova tra un minuto."
     return await asyncio.to_thread(manda, username, cid, risposta[:MAX_TESTO], None, False, JACK)

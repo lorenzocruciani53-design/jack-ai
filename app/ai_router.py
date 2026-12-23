@@ -87,7 +87,7 @@ from .verita import (  # noqa: F401
     _frase_pagata, _frase_pc, _frase_promessa, _ha_fatto_azioni, _ha_guardato, _ha_letto, _inviato_davvero,
     _la_verita, _lasciato_a_meta, _lavoro_sul_testo, _mandato_a_parole, _nota_sul_fatto, _partito_senza_basi,
     _pc_in_gioco, _pc_usabile, _puo_aver_mandato, _puo_aver_prenotato, _risulta_pagato, _senza_codice,
-    _senza_guardare, _solo_a_parole, _solo_una, _sospetta, _sul_fatto, _sull_invio, _tace, _togli_azioni_finte,
+    _senza_guardare, _solo_a_parole, _solo_da_leggere, _solo_una, _sospetta, _sul_fatto, _sull_invio, _tace, _togli_azioni_finte,
     _usati_ora, _voleva_solo_saperlo, cose_chieste, extra_azioni, fatte_nelle_risposte, usate_nelle_risposte,
 )
 from .ricevute import (  # noqa: F401
@@ -2559,8 +2559,9 @@ async def chat_completion(
             data = await _chiama_con_riserve(messages, MODELLO_VISIONE, tools=None)
         msg = data["choices"][0]["message"]
         content = msg.get("content") or "Non sono riuscito ad analizzare questo allegato: puoi riprovare?"
-        # Qui non ci sono strumenti: nessuna azione puo' essere stata fatta.
-        content = correggi_identita(_togli_azioni_finte(
+        # Qui non ci sono strumenti: nessuna azione puo' essere stata fatta. Ma «ho pagato io la cena», letto nella foto di una chat,
+        # l'ha scritto un altro: se voleva solo sapere cosa c'e' scritto, la risposta resta com'e' (23/12/2026).
+        content = correggi_identita(content if _solo_da_leggere(chiesto, chieste) else _togli_azioni_finte(
             {"fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima,
              "solo_testo": testo_in_chat.solo_testo(chiesto, history)}, content))
         return {"reply": content, "passi": [], "fonti": [], "azioni": []}
@@ -3549,15 +3550,17 @@ async def _autorizza(stato: dict, tipo: str, rischio: str, dettagli: dict) -> st
 # alla domanda dopo Jack sa cosa ha fatto davvero (_registro_azioni).
 
 
-def onesta_fuori_chat(testo: str, richiesta: str = "", azioni=()) -> str:
+def onesta_fuori_chat(testo: str, richiesta: str = "", azioni=(), letti=(), letti_sicuri: bool = False) -> str:
     """Per le risposte di Jack scritte fuori dalla chat normale (Team, Tavoli, lavori in sottofondo, Assistenza):
     identita' giusta, niente nomi degli strumenti, niente azioni dette ma non fatte. azioni: quelle fatte davvero,
-    come si salvano con le risposte («posta_scrivi», «!pc_apri» = non riuscita); vuoto dove non ci sono strumenti."""
+    come si salvano con le risposte («posta_scrivi», «!pc_apri» = non riuscita); vuoto dove non ci sono strumenti. letti: i
+    testi di altri che Jack aveva davanti (la chat del Team): riportarli non e' una bugia. letti_sicuri: sono risposte di Jack
+    gia' controllate, con tutto quello che aveva letto (le parti di un lavoro)."""
     if not isinstance(testo, str) or not testo.strip():
         return testo
     stato = {"fatte_qui": fatte_nelle_risposte(azioni), "chieste": cose_chieste(richiesta),
              "usate_prima": fatte_nelle_risposte(azioni, anche_letture=True),
-             "solo_testo": testo_in_chat.solo_testo(richiesta)}
+             "solo_testo": testo_in_chat.solo_testo(richiesta), "chiesto_fuori": richiesta, "letti": tuple(letti), "letti_sicuri": letti_sicuri}
     che = pagamenti_detti.genere(richiesta)
     if che in (pagamenti_detti.PAGA, pagamenti_detti.PAGATO):  # com'e' andato un pagamento qui puo' averlo letto dove noi non vediamo
         stato.update(pagamento=che, solo_testo=testo_in_chat.NO)
