@@ -1,6 +1,7 @@
-name: PC finti (due monitor, Windows e Mac)
+name: PC finti (uno e due monitor, Windows, Mac e Linux)
 
-# Jack usato davvero su computer usa e getta di GitHub: un Windows con due monitor (il secondo e' un monitor finto) e un Mac.
+# Jack usato davvero su computer usa e getta di GitHub: Windows con due monitor (il secondo e' un monitor finto), Mac, e Linux
+# con X11 e con GNOME su Wayland.
 # Mouse, tastiera e finestre veri; a giudicare e' la finestra di prova, che segna cosa le arriva (scripts/pc_finti/prova.py).
 # Parte da sola a ogni push sul ramo «pc-finti»; se no a mano (Actions > PC finti > Run workflow).
 # Nessuna chiave qui dentro: puo' solo leggere il codice.
@@ -145,6 +146,50 @@ jobs:
           path: uscita
           retention-days: 7
 
+  # Il Linux di adesso: GNOME su Wayland, con l'estensione di Jack (app/linux_gnome.py).
+  linux-wayland:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {parte: uno, schermi: 1}
+          - {parte: destra, schermi: 2}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 python-xlib==0.33 jeepney==0.9.0 websockets==15.0.1 cryptography
+      - run: |
+          export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+          sudo rm -f /var/lib/man-db/auto-update; sudo -E apt-get update -qq || (sleep 8; sudo -E apt-get update -qq) || true
+          installa() { timeout 300 sudo -E apt-get install -y -q --no-install-recommends gnome-shell gnome-session-bin gnome-text-editor gnome-calculator nautilus xwayland at-spi2-core dbus-x11 dbus-user-session gir1.2-gtk-3.0 python3-gi python3-gi-cairo python3-tk python3-pyqt5 qtwayland5 qt5-gtk-platformtheme tesseract-ocr tesseract-ocr-ita fonts-dejavu xdg-utils < /dev/null > /tmp/pezzi.txt 2>&1; }
+          for volta in 1 2 3; do   # ogni tanto a GitHub mancano i pezzi di Ubuntu: si riprova, e senza non si va avanti
+            if installa; then break; fi
+            tail -5 /tmp/pezzi.txt; [ $volta = 3 ] && exit 1
+            sleep 15; sudo -E dpkg --configure -a || true; sudo -E apt-get update -qq || true
+          done
+          sudo chown root:root /opt/microsoft/msedge/msedge-sandbox && sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox || true  # GitHub lo lascia coi permessi sbagliati, e Edge non parte
+          sudo mkdir -p /etc/opt/edge/policies/managed && echo '{"HideFirstRunExperience": true}' | sudo tee /etc/opt/edge/policies/managed/prova.json > /dev/null
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true  # se no il GNOME nuovo salva foto vuote, qui su GitHub
+      - name: Jack al lavoro
+        timeout-minutes: 20
+        shell: bash
+        env:
+          PARTE: ${{ matrix.parte }}
+          SCHERMI: ${{ matrix.schermi }}
+        run: |
+          mkdir -p uscita; set -o pipefail
+          bash scripts/pc_finti/gnome_wayland.sh 2>&1 | tee -a uscita/esito.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-wayland-${{ matrix.parte }}
+          path: uscita
+          retention-days: 7
+
   # Una foto ricopiata nel Paint vero (scripts/pc_finti/prova_paint.py): windows-11-arm ha lo stesso Paint dei PC di oggi,
   # windows-latest quello classico di Windows 10. Il 23/12/2026 ha scoperto che un tratto partito dall'angolo rimpiccioliva il foglio.
   paint:
@@ -210,7 +255,7 @@ jobs:
 
   # Risultati e foto dell'ultima prova sul ramo «pc-finti-esiti» (solo questo pezzo puo' scrivere, e non esegue niente di Jack)
   esiti:
-    needs: [windows, mac, linux, paint, browser]
+    needs: [windows, mac, linux, linux-wayland, paint, browser]
     if: always()
     runs-on: ubuntu-latest
     permissions:
