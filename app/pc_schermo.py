@@ -254,7 +254,7 @@ def finestre(a: dict) -> str:
     if mac.altrove():
         return _finestre_mac(cerca)
     if not WINDOWS:
-        raise ErroreSchermo("Le finestre si leggono solo su Windows e sul Mac.")
+        raise ErroreSchermo("Qui non c'e' uno schermo con le finestre da leggere.")
     try:
         import pygetwindow
         tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip()
@@ -284,7 +284,8 @@ def _finestre_mac(cerca: str) -> str:
     """Come finestre(), sul Mac: i nomi sono «Titolo — App» (senza «Registrazione schermo» solo l'app)."""
     tutte = [(w, mac.nome_finestra(w)) for w in mac.finestre()]
     if not tutte:
-        return "Sul Mac non vedo finestre aperte (forse sono tutte ridotte nel Dock): aprila con pc_apri."
+        return ("Sul Mac non vedo finestre aperte (forse sono tutte ridotte nel Dock): aprila con pc_apri." if mac.SU_MAC else
+                "Non vedo finestre aperte (forse sono tutte ridotte a icona): aprila con pc_apri.")
     if cerca:
         trovate = [(w, n) for w, n in tutte if cerca in n.lower()]
         if not trovate:
@@ -296,12 +297,12 @@ def _finestre_mac(cerca: str) -> str:
         riuscito = mac.metti_davanti(w["numero"])
         mano.mio()
         if not riuscito:
-            return (f"Ho provato a mettere davanti «{n[:90]}» ma il Mac non me l'ha lasciato fare: cliccala nel Dock "
-                    "(pc_guarda_schermo per trovarla).")
+            return (f"Ho provato a mettere davanti «{n[:90]}» ma {'il Mac' if mac.SU_MAC else 'il sistema'} non me l'ha lasciato fare: cliccala "
+                    f"{'nel Dock' if mac.SU_MAC else 'nella barra dei programmi'} (pc_guarda_schermo per trovarla).")
         altre = f" (ce ne sono altre {len(trovate) - 1} simili)" if len(trovate) > 1 else ""
         return f"Ora e' davanti «{n[:90]}»{altre}." + _dopo(3.0)
     righe = [("» " if i == 0 else "- ") + n[:90] for i, (_, n) in enumerate(tutte[:30])]
-    nota = ("" if any(w["titolo"] for w, _ in tutte) else "\n(Il Mac non dice i titoli delle finestre senza il permesso "
+    nota = ("" if not mac.SU_MAC or any(w["titolo"] for w, _ in tutte) else "\n(Il Mac non dice i titoli delle finestre senza il permesso "
             "«Registrazione schermo»: qui ci sono solo le app.)")
     return "Finestre aperte (» = quella davanti):\n" + "\n".join(righe) + nota
 
@@ -363,11 +364,36 @@ def _eseguibile_browser(browser: str) -> str:
     if mac.altrove():
         return mac.app_browser(browser)
     import shutil
+    if browser not in _BROWSER:  # Firefox, Brave, Opera...: Windows sa dov'e' ogni programma installato
+        return _dalle_app_di_windows(browser + ".exe") or shutil.which(browser + ".exe") or ""
     sotto, exe = _BROWSER[browser]
     for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
         if base and os.path.isfile(os.path.join(base, sotto, "Application", exe)):
             return os.path.join(base, sotto, "Application", exe)
     return shutil.which(exe) or ""
+
+
+def _dalle_app_di_windows(exe: str) -> str:
+    try:
+        import winreg
+    except ImportError:
+        return ""
+    for radice in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            percorso = winreg.QueryValue(radice, "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + exe).strip('"')
+        except OSError:
+            continue
+        if os.path.isfile(percorso):
+            return percorso
+    return ""
+
+
+def quale_browser(detto: str) -> str:
+    """«Firefox», «microsoft edge», «chromium» -> come si chiama qui dentro; "" = quello che l'utente usa di solito."""
+    t = str(detto or "").lower()
+    return next((k for k, parole in (("edge", ("edge",)), ("firefox", ("firefox", "mozilla")), ("brave", ("brave",)), ("opera", ("opera",)),
+                                     ("vivaldi", ("vivaldi",)), ("safari", ("safari",)), ("chrome", ("chrome", "chromium", "google")))
+                 if any(p in t for p in parole)), "")
 
 
 def _apri_col_profilo(cosa: str, profilo: str) -> str:
@@ -997,6 +1023,7 @@ def _di_tutto_il_pc(tasti: list[str]) -> bool:
     return (bool(t & {"win", "winleft", "winright", "printscreen", "prtsc", "prtscr"})
             or t >= {"alt", "tab"} or t >= {"alt", "esc"} or t >= {"ctrl", "esc"}
             or (mac.SU_MAC and bool(t & {"cmd", "command"}) and bool(t & {"tab", "space"}))
+            or (mac.altrove() and not mac.SU_MAC and (t >= {"alt", "f2"} or t >= {"ctrl", "alt", "t"}))  # Esegui e il terminale su Linux
             or all(x.startswith(("volume", "playpause", "nexttrack", "prevtrack", "stop")) for x in t))
 
 
@@ -1066,7 +1093,7 @@ def apri(a: dict) -> str:
     if not cosa:
         raise ErroreSchermo("Dimmi cosa aprire: un indirizzo, un file o il nome di un programma.")
     if not WINDOWS and not mac.altrove():
-        raise ErroreSchermo("Aprire programmi da qui funziona solo su Windows e sul Mac.")
+        raise ErroreSchermo("Qui non c'e' uno schermo dove aprire programmi.")
     profilo = " ".join(str(a.get("profilo") or "").split())
     browser = " ".join(str(a.get("browser") or "").split()).lower()
     if profilo == "?":  # l'elenco dei profili, qualunque cosa si volesse aprire
@@ -1089,7 +1116,7 @@ def apri(a: dict) -> str:
     try:
         if SITO.search(cosa):
             url = cosa if cosa.lower().startswith("http") else "https://" + cosa
-            exe = _eseguibile_browser("edge" if "edge" in browser else "chrome") if browser else ""
+            exe = _eseguibile_browser(quale_browser(browser)) if quale_browser(browser) else ""
             subprocess.Popen([exe, url], close_fds=True) if exe else os.startfile(url)  # noqa: S603,S606
         else:
             os.startfile(os.path.expandvars(cosa))  # noqa: S606 - es. notepad, calc, excel, un percorso
@@ -1110,17 +1137,18 @@ def apri(a: dict) -> str:
 
 
 def _apri_mac(cosa: str, browser: str) -> str:
-    """Sul Mac: un sito col browser (open), un file o una cartella (open), un'app per nome (open -a), anche col
-    nome italiano («Calcolatrice», «Note») o simile a una delle Applicazioni."""
+    """Sul Mac e su Linux: un sito col browser, un file o una cartella, un'app per nome, anche col nome italiano
+    («Calcolatrice», «Note») o simile a una di quelle installate."""
     from . import dove_app
+    qui = "questo Mac" if mac.SU_MAC else "questo computer"
     if SITO.search(cosa):
         url = cosa if cosa.lower().startswith("http") else "https://" + cosa
-        mac.apri(url, _eseguibile_browser("edge" if "edge" in browser else "chrome") if browser else "")
+        mac.apri(url, _eseguibile_browser(quale_browser(browser)) if quale_browser(browser) else "")
         return f"Aperto {cosa}."
     percorso = os.path.expanduser(os.path.expandvars(cosa))
     if "/" in cosa or cosa.startswith("~"):  # un percorso (un nome da solo e' un'app)
         if not os.path.exists(percorso):
-            raise ErroreSchermo(f"Non trovo «{cosa}» su questo Mac.")
+            raise ErroreSchermo(f"Non trovo «{cosa}» su {qui}.")
         mac.apri(percorso)
         return f"Aperto {cosa}."
     usata = mac.apri_app(cosa.removesuffix(".exe"))
@@ -1131,9 +1159,9 @@ def _apri_mac(cosa: str, browser: str) -> str:
         raise ErroreSchermo(f"Ci sono più app con «{cosa}»: " + ", ".join(x["nome"] for x in app)
                             + ". Usa il nome esatto, o chiedi all'utente quale.")
     if not app:
-        raise ErroreSchermo(f"Non trovo l'app «{cosa}» su questo Mac (ne' tra le Applicazioni).")
+        raise ErroreSchermo(f"Non trovo l'app «{cosa}» su {qui} (ne' tra {'le Applicazioni' if mac.SU_MAC else 'i programmi del menu'}).")
     dove_app.apri_app(app)
-    return f"Aperta l'app «{app['nome']}» (dalle Applicazioni)."
+    return f"Aperta l'app «{app['nome']}» ({'dalle Applicazioni' if mac.SU_MAC else 'dal menu dei programmi'})."
 
 
 def delicato(a: dict) -> bool:
@@ -1178,7 +1206,7 @@ def trascina(a: dict) -> str:
 def chiudi(a: dict) -> dict:
     """Chiude davvero un'app, un sito o una finestra e controlla che non ci sia piu' (app/pc_chiudi.py)."""
     if not WINDOWS and not mac.altrove():
-        raise ErroreSchermo("Chiudere i programmi da qui funziona solo su Windows e sul Mac.")
+        raise ErroreSchermo("Qui non c'e' uno schermo con dei programmi da chiudere.")
     from . import pc_chiudi
     return pc_chiudi.chiudi(a)
 

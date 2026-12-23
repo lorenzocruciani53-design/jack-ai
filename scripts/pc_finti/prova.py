@@ -23,10 +23,8 @@ sys.path.insert(0, str(QUI))
 TMP = pathlib.Path(tempfile.mkdtemp())
 os.environ.update(JACK_PC_DATI=str(TMP / "dati"), SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1")
 (TMP / "dati").mkdir()
-SU_MAC = sys.platform == "darwin"
-if SU_MAC:
-    schermi_win = None
-else:
+SU_MAC, SU_LINUX = sys.platform == "darwin", sys.platform.startswith("linux")
+if sys.platform == "win32":
     import schermi_win
 import segnala  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -36,7 +34,7 @@ from app import pc_strumenti  # noqa: E402
 USCITA = pathlib.Path(os.environ.get("USCITA", "uscita")); USCITA.mkdir(exist_ok=True)
 VIOLA, VERDE = "#C000C0", "#00A040"
 esiti, foto_n = [], [0]
-if SU_MAC:  # la finestra di prova e' un programma Python, come Jack aperto dal progetto: di solito li' non si ricorda niente
+if SU_MAC or SU_LINUX:  # la finestra di prova e' un programma Python, come Jack aperto dal progetto: di solito li' non si ricorda niente
     from app import ricordo
     ricordo._MAI = re.compile("^$")
 QUALE = os.environ.get("PARTE", "")  # una parte sola: uno, destra, sinistra, sopra, ingrandito (vuoto = tutto)
@@ -87,7 +85,8 @@ class Finestra:
     def __init__(self, titolo, x, y, colore, quale="finestra"):
         self.titolo, self.colore = titolo, tuple(int(colore[i:i + 2], 16) for i in (1, 3, 5))
         self.registro = TMP / f"{titolo.replace(' ', '_')}_{time.time_ns()}.txt"
-        comando = ([sys.executable, str(QUI / f"{quale}_mac.py"), titolo, str(x), str(y), colore, str(self.registro)] if SU_MAC else
+        comando = (["/usr/bin/python3" if SU_LINUX else sys.executable, str(QUI / (f"{quale}.py" if quale.endswith("_qt") else f"{quale}_{'linux' if SU_LINUX else 'mac'}.py")),
+                    titolo, str(x), str(y), colore, str(self.registro)] if SU_MAC or SU_LINUX else
                    [str(programma()), "-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(QUI / f"{quale}.ps1"), titolo,
                     colore, str(self.registro)])
         self.p = subprocess.Popen(comando, env={**os.environ, "FINESTRA_X": str(x), "FINESTRA_Y": str(y)}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -219,7 +218,7 @@ def riscontro(f):
     r = J("scrivi_testo", testo="Bianchi", sostituisci=True, mi_aspetto="Fattura salvata")
     ver(r["ok"] and r["riscontro"]["atteso"] is False, "quello che si aspettava non c'e': lo dice", breve(r))
     J("fine")
-    if SU_MAC:
+    if SU_MAC or SU_LINUX:
         return
     for cosa in ("charmap", "write", "msinfo32", "regedit", "perfmon", "dfrgui"):  # programmi veri, mai visti
         J("nuova")
@@ -278,9 +277,10 @@ def modulo():
     ver(r["ok"] and [q["v"] for q in f.aspetta("menu", 2)][1:] == ["Salva"], "e anche aprendolo: la voce che compare dopo si aspetta, e non la confonde", (breve(r), f.eventi("menu")))
     r = J("clicca_elemento", nome="File > Stampa")
     ver(not r["ok"] and len(f.eventi("menu")) == 2, "un comando che non c'e' non diventa un altro", breve(r))
-    if SU_MAC:
-        r = J("elementi", cerca="incolla")
-        ver("Modifica > Incolla" in r.get("testo", "") and "cmd+v" in r["testo"], "trova un comando nei menu chiusi, con la scorciatoia", breve(r))
+    if SU_MAC or SU_LINUX:
+        r = J("elementi", cerca="incolla" if SU_MAC else "salva con")
+        ver(("Modifica > Incolla" if SU_MAC else "File > Salva con nome") in r.get("testo", "") and ("cmd+v" if SU_MAC else "ctrl+maiusc+s") in r["testo"],
+            "trova un comando nei menu chiusi, con la scorciatoia", breve(r))
         ver("Menu in alto: " in J("elementi")["testo"], "dice quali menu ci sono in alto")
     J("fine")
     J("nuova"); J("finestre", porta_davanti=f.titolo)
@@ -317,6 +317,29 @@ def tastiere(f):
     ver(f.testo == lungo, "un testo lungo su piu' righe si incolla", (len(f.testo), breve(r)))
     c = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"], capture_output=True, text=True).stdout.strip()
     ver(c == "quello di prima", "e gli appunti dell'utente tornano com'erano", c[:100])
+    J("fine")
+
+
+def tastiere_linux(f):
+    """Come tastiere(), su Linux: anche una tastiera che le nostre lettere non le ha proprio."""
+    strano = "mario.rossi+prova@esempio.it #1 <a> {b} [c] ~ ` ^ € è É «ciao» 12+5*3 \\ | \"x\" 😀 привет"
+    J("nuova"); J("finestre", porta_davanti=f.titolo)
+    for nome, codice in (("italiana", "it"), ("francese", "fr"), ("tedesca", "de"), ("americana", "us"), ("russa", "ru"), ("due lingue", "us,ru")):
+        subprocess.run(["setxkbmap", codice], check=False)
+        time.sleep(0.4)
+        inizio = time.time()
+        r = J("scrivi_testo", nome="Nome", testo=strano, sostituisci=True, serie=codice)
+        ver(r["ok"] and f.testo == strano, f"tastiera {nome}: ogni segno arriva giusto", (f.testo, breve(r)))
+        print(f"     {time.time() - inizio:.1f} s", flush=True)
+        r = J("premi_tasti", tasti="ctrl+a"); r = J("premi_tasti", tasti="canc")
+        ver(f.testo == "", f"tastiera {nome}: le scorciatoie vanno", (f.testo, breve(r)))
+    subprocess.run(["setxkbmap", "it"], check=False)
+    lungo = "riga uno\nriga due è più lunga\n" * 20
+    from app import linux_x11
+    linux_x11.scrivi_appunti("quello di prima")
+    r = J("scrivi_testo", nome="Nome", testo=lungo, sostituisci=True, serie="lungo")
+    ver(f.testo == lungo, "un testo lungo su piu' righe si incolla", (len(f.testo), breve(r)))
+    ver(linux_x11.leggi_appunti() == "quello di prima", "e gli appunti dell'utente tornano com'erano", linux_x11.leggi_appunti())
     J("fine")
 
 
@@ -370,7 +393,7 @@ def strade():
         J("clicca_elemento", nome="Novita via email")
         ver(not mano.toccato(), "i gesti di Jack non passano per quelli dell'utente", (mano._ultimo_input(), mano._visto))
     pg, colpi = pc_schermo._pg(), []
-    rimetti = sordo(colpi, type(pg) if SU_MAC else pg, "click")
+    rimetti = sordo(colpi, type(pg) if SU_MAC or SU_LINUX else pg, "click")
     r = J("clicca_elemento", nome="Accetto le condizioni"); rimetti()
     ver(colpi and "senza" in r.get("testo", "") and "Accetto le condizioni (non spuntata)" in J("elementi").get("testo", ""),
         "il mouse non arriva: la casella la spunta lo stesso, e lo dice", (len(colpi), breve(r)))
@@ -434,7 +457,13 @@ class Secondo:
     p = None
 
     def metti(self, x, y, w, h, grande=100):
-        if SU_MAC:
+        if SU_LINUX:  # uno schermo grande, che X11 racconta come due monitor
+            self.stacca()
+            intero, primo = (3840, 1080) if y == 0 else (1920, 2160), (1920 if x < 0 else 0, 1080 if y < 0 else 0)
+            subprocess.run(["xrandr", "--fb", f"{intero[0]}x{intero[1]}"], check=False)
+            for nome, (a, b), uscita in (("UNO", primo, "screen"), ("DUE", (primo[0] + x, primo[1] + y), "none")):
+                subprocess.run(["xrandr", "--setmonitor", nome, f"1920/500x1080/300+{a}+{b}", uscita], check=False)
+        elif SU_MAC:
             self.stacca()
             self.p = subprocess.Popen([str(QUI / "schermo_mac"), str(w), str(h), str(x), str(y), "1" if grande == 200 else "0"],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -447,7 +476,10 @@ class Secondo:
         return next((q for q in s if q[:2] != (0, 0)), None)
 
     def stacca(self):
-        if SU_MAC:
+        if SU_LINUX:
+            for nome in ("UNO", "DUE"):
+                subprocess.run(["xrandr", "--delmonitor", nome], check=False, capture_output=True)
+        elif SU_MAC:
             if self.p:
                 self.p.stdin.close(); self.p.wait(10); self.p = None
                 time.sleep(3)
@@ -473,7 +505,7 @@ def main():
     a = Finestra("Prova Alfa", 60, 60, VIOLA)
     solo_uno = len(schermi()) == 1
 
-    if QUALE in ("", "uno") and (SU_MAC or solo_uno):
+    if QUALE in ("", "uno") and (SU_MAC or SU_LINUX or solo_uno):
         parte("Un solo schermo")
         giro(a, "schermo unico")
         parte("Ha funzionato? Il controllo dopo ogni gesto")
@@ -482,7 +514,7 @@ def main():
         modulo()
         if not SU_MAC:
             parte("Tastiere di quattro paesi")
-            tastiere(a)
+            tastiere_linux(a) if SU_LINUX else tastiere(a)
         parte("Aspettare senza fermare gli altri")
         attese(a)
 

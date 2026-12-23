@@ -74,7 +74,7 @@ class NonSiLegge(Errore):
 
 def _uia():
     if os.name != "nt":
-        raise Errore("Funziona solo su Windows e sul Mac: usa pc_guarda_schermo.")
+        raise Errore("Qui non c'e' uno schermo da leggere.")
     import ctypes
     from ctypes import wintypes
     try:

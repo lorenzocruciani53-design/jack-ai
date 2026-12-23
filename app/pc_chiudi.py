@@ -30,7 +30,7 @@ MASSIMO = 15      # quante finestre o schede al massimo in una volta
 # Come li chiama l'utente -> il nome usato qui sotto.
 ALIAS = {
     "google chrome": "chrome", "microsoft edge": "edge", "msedge": "edge", "mozilla firefox": "firefox",
-    "mozilla": "firefox", "microsoft word": "word", "microsoft excel": "excel", "microsoft powerpoint": "powerpoint",
+    "mozilla": "firefox", "chromium": "chrome", "microsoft word": "word", "microsoft excel": "excel", "microsoft powerpoint": "powerpoint",
     "power point": "powerpoint", "notepad": "blocco note", "blocco appunti": "blocco note", "blocco notes": "blocco note",
     "esplora risorse": "esplora file", "esplora": "esplora file", "file explorer": "esplora file", "calc": "calcolatrice",
     "calculator": "calcolatrice", "visual studio code": "vs code", "vscode": "vs code", "task manager": "gestione attivita",
@@ -43,15 +43,15 @@ PROGRAMMI = {
     "brave": ("brave.exe",), "word": ("winword.exe",), "excel": ("excel.exe",), "powerpoint": ("powerpnt.exe",),
     "paint": ("mspaint.exe",), "blocco note": ("notepad.exe",), "esplora file": ("explorer.exe",),
     "vs code": ("code.exe",), "gestione attivita": ("taskmgr.exe",), "vlc": ("vlc.exe",), "zoom": ("zoom.exe",),
-    "steam": ("steam.exe", "steamwebhelper.exe"), "obs": ("obs64.exe", "obs32.exe"), "acrobat": ("acrobat.exe", "acrord32.exe"),
+    "vivaldi": ("vivaldi.exe",), "safari": ("safari.exe",), "steam": ("steam.exe", "steamwebhelper.exe"), "obs": ("obs64.exe", "obs32.exe"), "acrobat": ("acrobat.exe", "acrord32.exe"),
     "photoshop": ("photoshop.exe",), "terminale": ("windowsterminal.exe",),
 }
 # Le app che si chiamano in un altro modo se Windows e' in inglese.
 TITOLI = {"calcolatrice": ("calcolatrice", "calculator"), "impostazioni": ("impostazioni", "settings"),
           "blocco note": ("blocco note", "notepad"), "foto": ("foto", "photos"), "orologio": ("orologio", "clock")}
-BROWSER = {"chrome": "Chrome", "edge": "Edge", "firefox": "Firefox", "opera": "Opera", "brave": "Brave"}
+BROWSER = {"chrome": "Chrome", "edge": "Edge", "firefox": "Firefox", "opera": "Opera", "brave": "Brave", "vivaldi": "Vivaldi", "safari": "Safari"}
 _NOMI_BROWSER = {PROGRAMMI[k][0]: v for k, v in BROWSER.items()}
-_CODA_BROWSER = re.compile(r"(?i)\s*[-–—]\s*(google chrome|microsoft\s*edge|mozilla firefox|opera|brave)(?:\s*[-–—]\s*[^-–—]{1,40})?$")
+_CODA_BROWSER = re.compile(r"(?i)\s*[-–—]\s*(google chrome|chromium|microsoft\s*edge|mozilla firefox|opera|brave|vivaldi)(?:\s*[-–—]\s*[^-–—]{1,40})?$")
 # Editor e terminali: il nome di un file nel titolo («server.py - Visual Studio Code») non basta per chiuderli, dentro c'e' del
 # lavoro in corso o un programma che gira. Si chiudono solo se l'utente dice proprio loro.
 _DELICATI = re.compile(r"^(?:code|devenv|idea64|pycharm64|sublime_text|notepad\+\+|windowsterminal|cmd|powershell|pwsh|wt|conhost|py(?:thonw?)?[\d.]*)\.exe$")
@@ -67,7 +67,9 @@ _SCELTE = re.compile(r"(?i)^(salva( con nome)?|non salvare( le modifiche)?|annul
                      r"cancel|leave|stay|ok|continua|esci comunque|chiudi comunque|termina adesso|chiudi tutte le schede|"
                      r"chiudi scheda corrente)$")
 # Sul Mac a un documento mai salvato si risponde «Elimina» (o «Delete»), e i pulsanti possono finire coi puntini («Salva…»).
-_NON_SALVARE_MAC = re.compile(r"(?i)^(non salvare|don['’]?t save|elimina|delete|annulla le modifiche|revert changes)$")
+# Su Linux ogni scrivania ha le sue parole: «Chiudi senza salvare», «Scarta».
+_NON_SALVARE_MAC = re.compile(r"(?i)^(non salvare|don['’]?t save|elimina|delete|annulla le modifiche|revert changes|(?:chiudi|esci) senza salvare|"
+                              r"(?:close|quit) without saving|scarta(?: (?:tutto|le modifiche))?|discard(?: (?:all|changes))?|abbandona(?: le modifiche)?)$")
 
 
 # ------------------------------------------------------------------ Windows (le prove li sostituiscono)
@@ -478,7 +480,9 @@ def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
     if b["tipo"] == "scheda" or mac.altrove():
         if mac.altrove() and not _c_e_ancora(b):  # se n'e' andata con quella di prima (la domanda «vuoi salvare?» e' una finestra)
             return None
-        if not ((not mac.altrove() and _chiudi_scheda(b["hwnd"], b)) or _con_la_tastiera(b)):
+        if b["tipo"] == "finestra" and not mac.SU_MAC and mac.altrove():  # su Linux una finestra si chiude come con la sua X
+            mac.chiudi(b["hwnd"])
+        elif not ((not mac.altrove() and _chiudi_scheda(b["hwnd"], b)) or _con_la_tastiera(b)):
             time.sleep(0.5)
             if mac.altrove() and not _c_e_ancora(b):  # stava sparendo proprio adesso
                 return None

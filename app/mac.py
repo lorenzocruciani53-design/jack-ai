@@ -715,9 +715,24 @@ def lancia(app: str, argomenti: list[str]) -> None:
 BROWSER = {"chrome": ("Google Chrome", "Google/Chrome"), "edge": ("Microsoft Edge", "Microsoft Edge")}
 
 
+ALTRI_BROWSER = {"firefox": "Firefox", "brave": "Brave Browser", "opera": "Opera", "vivaldi": "Vivaldi", "safari": "Safari"}
+
+
+def browser_predefinito() -> str:
+    """«safari», «chrome», «firefox»...: quello scelto dall'utente. «altro» = uno che Jack non conosce, vuoto = non si sa."""
+    try:
+        from AppKit import NSWorkspace
+        from Foundation import NSURL
+        dove = NSWorkspace.sharedWorkspace().URLForApplicationToOpenURL_(NSURL.URLWithString_("https://example.com"))
+        nome = os.path.basename(str(dove.path()).rstrip("/")).removesuffix(".app")
+    except Exception:  # noqa: BLE001
+        return ""
+    return next((k for k, v in (*((k, v[0]) for k, v in BROWSER.items()), *ALTRI_BROWSER.items()) if v == nome), "altro")
+
+
 def app_browser(browser: str) -> str:
-    """Dove sta Chrome o Edge sul Mac (la .app), o vuoto."""
-    nome = BROWSER[browser][0]
+    """Dove sta quel browser sul Mac (la .app), o vuoto."""
+    nome = BROWSER[browser][0] if browser in BROWSER else ALTRI_BROWSER.get(browser, "?")
     for cartella in ("/Applications", "~/Applications"):
         p = os.path.join(os.path.expanduser(cartella), nome + ".app")
         if os.path.isdir(p):

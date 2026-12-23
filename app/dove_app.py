@@ -109,7 +109,7 @@ def servizio(cosa: str) -> dict | None:
 def _titolo_del(s: dict, titolo: str) -> bool:
     """La scheda (o la finestra del browser) e' quella del servizio? «WhatsApp», «(3) WhatsApp», «Posta - Gmail»
     si'; «come usare whatsapp - Cerca con Google» no."""
-    t = re.sub(r"(?i)\s*[-–]\s*(google chrome|microsoft\s*edge)$", "", titolo.replace("​", "")).strip().lower()
+    t = re.sub(r"(?i)\s*[-–—]\s*(google chrome|chromium|microsoft\s*edge|(mozilla )?firefox|brave|opera|vivaldi)$", "", titolo.replace("​", "")).strip().lower()
     t = re.sub(r"^\(\d+\+?\)\s*", "", t)
     return any(re.search(rf"(^|[-–|/•:]\s*){re.escape(k)}(\s*[-–|/•:]|$)", t) for k in s["titolo"])
 
@@ -277,6 +277,8 @@ def prepara() -> None:
 
 
 def browser_predefinito() -> str:
+    if mac.altrove():
+        return mac.browser_predefinito()
     if os.name != "nt":
         return ""
     try:
@@ -286,7 +288,7 @@ def browser_predefinito() -> str:
             progid = str(winreg.QueryValueEx(k, "ProgId")[0]).lower()
     except OSError:
         return ""
-    return "chrome" if progid.startswith("chromehtml") else "edge" if progid.startswith("msedgehtm") else "altro"
+    return "chrome" if progid.startswith("chromehtml") else "edge" if progid.startswith("msedgehtm") else ps.quale_browser(progid) or "altro"
 
 
 # ------------------------------------------------------------------ app installate
@@ -408,12 +410,17 @@ def _aspetta(prova, secondi: float):
         time.sleep(0.3)
 
 
+# Il programma di una finestra (su Windows il suo .exe, sul Mac e su Linux il nome dell'app) -> che browser e'.
+_PROGRAMMA_BROWSER = {"chrome.exe": "chrome", "msedge.exe": "edge", "google chrome": "chrome", "chromium": "chrome", "microsoft edge": "edge",
+                      **{x + coda: x for x in ("firefox", "brave", "opera", "vivaldi", "safari") for coda in ("", ".exe")}, "brave browser": "brave"}
+
+
 def _browser_di(f: dict) -> str:
-    b = {"chrome.exe": "chrome", "msedge.exe": "edge", "google chrome": "chrome", "microsoft edge": "edge"}.get(f["exe"])
+    b = _PROGRAMMA_BROWSER.get(f["exe"])
     if b:
         return b
     t = f["titolo"].replace("​", "").lower()
-    return "chrome" if t.endswith("google chrome") else "edge" if re.search(r"microsoft\s*edge$", t) else ""
+    return "chrome" if t.endswith("google chrome") else "edge" if re.search(r"microsoft\s*edge$", t) else "firefox" if t.endswith("mozilla firefox") else ""
 
 
 def _e_app(f: dict, s: dict) -> bool:
@@ -530,8 +537,11 @@ def _profilo_per(browser: str, s: dict, voluto: str, ricordato: dict) -> tuple[s
 
 
 def _apri_sito(s: dict, browser: str, cartella_profilo: str) -> None:
-    exe = ps._eseguibile_browser(browser) if browser in ps._BROWSER else ""
-    if exe:
+    exe = ps._eseguibile_browser(browser) if browser and browser != "altro" else ""
+    if exe and mac.altrove() and not cartella_profilo:  # Safari e Firefox gia' aperti prendono l'indirizzo solo cosi'
+        mano.mio()
+        mac.apri(s["url"], exe)
+    elif exe:
         avvia(exe, ([f"--profile-directory={cartella_profilo}"] if cartella_profilo else []) + [s["url"]])
     else:
         avvia(s["url"])
@@ -539,7 +549,7 @@ def _apri_sito(s: dict, browser: str, cartella_profilo: str) -> None:
 
 def _finestra_del_sito(s: dict, browser: str) -> dict | None:
     for f in finestre():
-        if _browser_di(f) and (not browser or browser not in ps._BROWSER or _browser_di(f) == browser) \
+        if _browser_di(f) and (not browser or _browser_di(f) == browser) \
                 and _titolo_del(s, f["titolo"]):
             return f
     return None
@@ -570,8 +580,7 @@ def vai(cosa: str, browser: str = "", profilo: str = "") -> str | None:
     if not s:
         return None
     nome, chiave = s["nome"], s["chiave"]
-    browser = {"google chrome": "chrome", "microsoft edge": "edge", "msedge": "edge"}.get(
-        _piatto(browser), _piatto(browser))
+    browser = ps.quale_browser(browser)
     ricordato = ricordo(chiave)
     racconto: list[str] = []
     provata_app = False
@@ -612,7 +621,7 @@ def vai(cosa: str, browser: str = "", profilo: str = "") -> str | None:
 
     # 3. Il sito, nel browser e nel profilo dove l'utente lo usa davvero
     b = browser or ricordato.get("browser") or browser_predefinito()
-    if b not in ps._BROWSER:
+    if b not in ps._BROWSER and not (b and b != "altro" and ps._eseguibile_browser(b)):  # Firefox, Brave...: se c'e' si usa quello
         b = next((x for x in ("chrome", "edge") if ps._eseguibile_browser(x)), "") if b != "altro" else ""
     cartella_profilo, perche, altri_profili = _profilo_per(b, s, profilo, ricordato)
 

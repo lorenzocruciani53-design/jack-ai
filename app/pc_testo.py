@@ -227,7 +227,7 @@ def _parole(img) -> list[list[tuple]]:
         except Exception as exc:  # noqa: BLE001 - torna a chi l'ha chiesto
             raise NonLetto(f"il lettore di scritte del Mac non ha risposto ({exc.__class__.__name__})") from exc
     if os.name != "nt":
-        raise NonLetto("il lettore di testo dello schermo per ora c'e' solo su Windows e sul Mac")
+        raise NonLetto("qui non c'e' uno schermo da leggere")
     with _chiave:
         if _filo is None or _filo.bloccato:
             _filo = _Filo()

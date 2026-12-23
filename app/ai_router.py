@@ -231,7 +231,7 @@ TOOLS_SCHERMO = [
                "percorso di un programma (.exe, .bat...) chiede il permesso.",
                {"cosa": {"type": "string", "description": "nome dell'app o del servizio, indirizzo del sito, file o programma"},
                 "spiegazione": _SPIEGA,
-                "browser": {"type": "string", "description": "chrome o edge: SOLO se l'utente nomina il browser"},
+                "browser": {"type": "string", "description": "chrome, edge, firefox, safari...: SOLO se l'utente nomina il browser"},
                 "profilo": {"type": "string", "description": "per Chrome o Edge: il profilo (account) da usare, col suo "
                             "nome o la sua email, o la parola dell'utente («lavoro»): SOLO se l'utente nomina un "
                             "account (senza, sceglie da solo quello dove l'utente usa il sito); «?» = elenco dei "

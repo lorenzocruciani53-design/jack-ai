@@ -1,0 +1,602 @@
+"""I pulsanti, i campi e i testi delle finestre di Linux, letti come fa il lettore di schermo (23/12/2026). Lo chiama app/linux.py.
+
+E' AT-SPI, l'accessibilita' di Linux: rispondono i programmi di GNOME, KDE, Xfce e Cinnamon, Firefox, Chrome, LibreOffice. Chi non risponde (un gioco, un
+programma vecchio) lo si legge dall'immagine, come su Windows e sul Mac.
+
+Si parla coi programmi su D-Bus (jeepney, tutto in Python). Le domande partono a centinaia insieme: una alla volta, ognuna aspettando la sua risposta, una
+finestra grande costerebbe secondi. Quello che non si vede non si chiede.
+"""
+from __future__ import annotations
+
+import os
+import re
+import threading
+import time
+
+from .mac import ErroreMac
+
+_V: dict = {}                 # la connessione, i processi dei programmi, le finestre gia' riconosciute
+_CHIAVE = threading.RLock()
+_LETTI: dict = {}             # (tipo, nome, x, y) -> (programma, oggetto): per premere senza mouse proprio quello che si e' letto
+_REGISTRO = ("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root")
+_I = "org.a11y.atspi."
+_PROP = "org.freedesktop.DBus.Properties"
+NIENTE = ("i nomi dei pulsanti non si leggono su questo computer: manca l'accessibilita' di Linux (il pacchetto at-spi2-core). Usa pc_leggi_schermo.")
+
+# Gli stati (AtspiStateType), per posto nel numero.
+_ATTIVA, _SPUNTATO, _MORTO, _SI_SCRIVE, _ACCESO, _SI_APRE, _APERTO, _PRENDE_CURSORE, _CURSORE = 1, 4, 6, 7, 8, 9, 10, 11, 12
+_ICONA, _PIU_RIGHE, _PREMUTO, _SCELTO, _SENSIBILE, _SI_VEDE, _VISIBILE, _FIGLI_A_RICHIESTA, _A_META = 15, 17, 20, 23, 24, 25, 30, 31, 32
+# I ruoli (AtspiRole) che contano -> il tipo di Windows, cosi' il resto di Jack non cambia.
+_FINESTRE = (16, 19, 22, 23, 69)      # dialogo, scelta di un file, di un carattere, finestra
+_MENU, _BARRA_MENU, _MENU_VOLANTE, _TENDINA, _CELLA, _IMMAGINE = 33, 34, 41, 11, 56, 27
+RUOLI = {
+    43: "Button", 129: "Button", 62: "Button", 10: "Button", 57: "Button", 7: "CheckBox", 130: "CheckBox", 44: "RadioButton", 11: "ComboBox", 79: "Edit",
+    40: "Edit", 77: "Edit", 76: "Edit", 52: "Edit", 61: "Edit", 60: "Document", 88: "Hyperlink", 32: "ListItem", 26: "ListItem", 13: "ListItem", 91: "TreeItem",
+    56: "DataItem", 37: "TabItem", 35: "MenuItem", 8: "MenuItem", 45: "MenuItem", 33: "MenuItem", 29: "Text", 116: "Text", 83: "Text", 73: "Text", 81: "Text",
+    101: "Text", 42: "ProgressBar", 51: "Slider", 15: "Slider",
+}
+_PASSWORD, _TERMINALE, _TESTO, _TOGLIE = 40, 60, 61, 62
+_GRANDE = 400   # figli: oltre, di un elenco si leggono solo le righe che si vedono
+
+
+# ------------------------------------------------------------------ parlare coi programmi
+
+def _apri_bus(indirizzo: str):
+    from jeepney.io.blocking import open_dbus_connection
+    return open_dbus_connection(bus=indirizzo)
+
+
+def _sessione() -> str:
+    return os.environ.get("DBUS_SESSION_BUS_ADDRESS") or f"unix:path=/run/user/{os.getuid()}/bus"
+
+
+def _collega():
+    """La connessione con l'accessibilita', accendendola se era spenta: i programmi fatti con Qt e i browser rispondono solo cosi'."""
+    c = _V.get("c")
+    if c is not None:
+        return c
+    try:
+        s = _apri_bus(_sessione())
+        try:
+            chi = ("org.a11y.Bus", "/org/a11y/bus")
+            indirizzo = _uno(s, *chi, "org.a11y.Bus", "GetAddress")[0]
+            acceso = _uno(s, *chi, _PROP, "Get", "ss", ("org.a11y.Status", "IsEnabled"))
+            if acceso and not acceso[0][1]:
+                _uno(s, *chi, _PROP, "Set", "ssv", ("org.a11y.Status", "IsEnabled", ("b", True)))
+                time.sleep(0.4)  # i programmi gia' aperti si presentano adesso
+        finally:
+            s.close()
+        _V.update(c=_apri_bus(indirizzo), pid={}, finestre={})
+    except Exception as exc:  # noqa: BLE001 - un Linux senza accessibilita'
+        raise ErroreMac(NIENTE) from exc
+    return _V["c"]
+
+
+def _manda(c, domande: list[tuple], secondi: float) -> list:
+    from jeepney import DBusAddress, HeaderFields, MessageType, new_method_call
+    risposte, attese, n, fine = [None] * len(domande), {}, 0, time.monotonic() + secondi
+    while True:
+        insieme = []
+        while n < len(domande) and len(attese) < 250:
+            programma, oggetto, interfaccia, cosa, firma, argomenti = domande[n]
+            serie = next(c.outgoing_serial)
+            insieme.append(new_method_call(DBusAddress(oggetto, bus_name=programma, interface=interfaccia), cosa, firma or None, argomenti).serialise(serie))
+            attese[serie] = n
+            n += 1
+        if insieme:
+            c.sock.sendall(b"".join(insieme))
+        if not attese:
+            return risposte
+        try:
+            r = c.receive(timeout=max(0.0, fine - time.monotonic()))
+        except TimeoutError:  # un programma occupato: quello che non ha detto non lo si sa
+            return risposte
+        quale = attese.pop(r.header.fields.get(HeaderFields.reply_serial, -1), None)
+        if quale is not None and r.header.message_type is MessageType.method_return:
+            risposte[quale] = r.body
+
+
+def _uno(c, programma: str, oggetto: str, interfaccia: str, cosa: str, firma: str = "", argomenti: tuple = (), secondi: float = 3.0):
+    return _manda(c, [(programma, oggetto, interfaccia, cosa, firma, argomenti)], secondi)[0]
+
+
+def _chiedi(domande: list[tuple], secondi: float = 1.5) -> list:
+    """Tante domande insieme: [(programma, oggetto, interfaccia, cosa, firma, argomenti)] -> le risposte nello stesso ordine; None = non risponde."""
+    if not domande:
+        return []
+    with _CHIAVE:
+        try:
+            return _manda(_collega(), domande, secondi)
+        except ErroreMac:
+            raise
+        except Exception:  # noqa: BLE001 - la connessione e' caduta: se ne fa un'altra, una volta
+            _V.clear()
+            return _manda(_collega(), domande, secondi)
+
+
+def _prop(chi: tuple, interfaccia: str, nome: str) -> tuple:
+    return (*chi, _PROP, "Get", "ss", (_I + interfaccia, nome))
+
+
+def _valore(r):
+    """Il valore dentro la risposta a _prop."""
+    return r[0][1] if r and isinstance(r[0], tuple) and len(r[0]) == 2 else None
+
+
+def _stati(r) -> int:
+    v = list(r[0]) if r else []
+    return (v[0] if v else 0) | ((v[1] if len(v) > 1 else 0) << 32)
+
+
+def _ha(stati: int, quale: int) -> bool:
+    return bool(stati >> quale & 1)
+
+
+def _pulito(t) -> str:
+    return " ".join(str(t or "").replace("￼", " ").split())
+
+
+# ------------------------------------------------------------------ quale programma, quale finestra
+
+def _programmi() -> list[tuple[tuple, int]]:
+    """[(programma, il suo processo)]: tutti quelli che rispondono."""
+    r = _chiedi([(*_REGISTRO, _I + "Accessible", "GetChildren", "", ())])[0]
+    chi = [tuple(x) for x in (r[0] if r else [])]
+    pid = _V["pid"]
+    nuovi = [c[0] for c in chi if c[0] not in pid]
+    bus = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
+    for nome, r in zip(nuovi, _chiedi([(*bus, "GetConnectionUnixProcessID", "s", (n,)) for n in nuovi])):
+        pid[nome] = int(r[0]) if r else 0
+    return [(c, pid.get(c[0], 0)) for c in chi]
+
+
+def cornici(solo: list[tuple] | None = None) -> list[dict]:
+    """Le finestre di questi programmi (o di tutti): {"chi", "app" (il programma), "pid", "nome", "ruolo", "stati"}."""
+    tutti = solo if solo is not None else _programmi()
+    figli = _chiedi([(*c, _I + "Accessible", "GetChildren", "", ()) for c, _p in tutti])
+    fuori = [{"chi": tuple(f), "app": c, "pid": p} for (c, p), r in zip(tutti, figli) for f in (r[0] if r else [])[:60]]
+    domande = [d for f in fuori for d in (_prop(f["chi"], "Accessible", "Name"), (*f["chi"], _I + "Accessible", "GetRole", "", ()),
+                                          (*f["chi"], _I + "Accessible", "GetState", "", ()))]
+    risposte = _chiedi(domande)
+    for i, f in enumerate(fuori):
+        nome, ruolo, stati = risposte[i * 3:i * 3 + 3]
+        f.update(nome=_pulito(_valore(nome)), ruolo=int(ruolo[0]) if ruolo else 0, stati=_stati(stati))
+    return [f for f in fuori if f["ruolo"]]
+
+
+def _la_finestra(f: dict) -> dict | None:
+    """La finestra davanti (quella di linux_x11.finestre) vista dall'accessibilita'; None = quel programma non risponde."""
+    nota = _V.get("finestre", {}).get(f["numero"])
+    if nota:
+        r = _chiedi([(*nota["chi"], _I + "Accessible", "GetState", "", ())], 1.0)[0]
+        if r and not _ha(_stati(r), _MORTO):
+            return nota
+    programmi = _programmi()
+    titolo = _pulito(f["titolo"])
+    for gruppo in ([c for c in programmi if c[1] == f["pid"]], [c for c in programmi if c[1] != f["pid"]]):  # quelli chiusi in una scatola hanno un altro numero
+        sue = [c for c in cornici(gruppo) if c["ruolo"] in _FINESTRE] if gruppo else []
+        voti = [((c["nome"] == titolo) * 3 + _ha(c["stati"], _ATTIVA) * 2 + _ha(c["stati"], _SI_VEDE), c) for c in sue]
+        buone = [v for v in voti if v[0] >= (1 if gruppo[0][1] == f["pid"] else 3)]
+        if buone:
+            scelta = max(buone, key=lambda v: v[0])[1]
+            _V["finestre"] = {**dict(list(_V["finestre"].items())[-40:]), f["numero"]: scelta}
+            return scelta
+    return None
+
+
+def _come_misura(chi: tuple, app: tuple, f: dict) -> tuple[int, float, float, float]:
+    """Come si passa dalle misure del programma ai punti dello schermo: (quali misure chiedere, ingrandimento, x, y). Ogni famiglia di programmi conta a modo suo:
+    dallo schermo, dalla finestra, con o senza l'ombra, in punti ingranditi o no. Si confronta con dove la finestra sta davvero."""
+    larga = f.get("dentro")
+    schermo, dentro, nome, versione = _chiedi([(*chi, _I + "Component", "GetExtents", "u", (0,)), (*chi, _I + "Component", "GetExtents", "u", (1,)),
+                                               _prop(app, "Application", "ToolkitName"), _prop(app, "Application", "Version")])
+    schermo, dentro = (schermo[0] if schermo else None), (dentro[0] if dentro else None)
+    if not larga:  # non si sa dove sta la finestra: vale quello che dice il programma
+        return (0, 1.0, 0.0, 0.0)
+    x, y, w, _h = larga
+    sinistra, destra, sopra, _sotto = f.get("ombra") or (0, 0, 0, 0)
+    sua = (dentro or schermo or (0, 0, 0, 0))[2]
+    scelte = []
+    for intera, ox, oy in ((w, x, y), (w - sinistra - destra, x + sinistra, y + sopra)):
+        k = intera / sua if sua > 0 else 1.0
+        tondo = max(1.0, round(k * 4) / 4)
+        scelte.append((abs(k - tondo) + (tondo != 1.0) * 0.01, tondo, ox, oy))
+    _errore, k, ox, oy = min(scelte)
+    gtk4 = str(_valore(nome) or "").lower().startswith("gtk") and str(_valore(versione) or "").startswith(("4", "5"))
+    if schermo and not gtk4 and any(abs(schermo[0] * k - a) <= 4 and abs(schermo[1] * k - b) <= 4 for a, b in ((x, y), (x + sinistra, y + sopra), (f["x"], f["y"]))):
+        return 0, k, 0.0, 0.0
+    return 1, k, float(ox), float(oy)
+
+
+# ------------------------------------------------------------------ leggere
+
+def _scendi(radici: list[dict], misure: tuple, limite: int, nascosti: bool, fine: float, cerca_cursore: bool = False) -> list[dict]:
+    """Tutto quello che si vede dentro queste finestre, un piano alla volta. Ogni voce: chi, ruolo, stati, nome, via (il suo posto), padre, su, zona."""
+    piano, fuori, contati = radici, [], 0
+    while piano and time.monotonic() < fine and contati < 6000 and len(fuori) < limite * 3:
+        contati += len(piano)
+        n = 4
+        r = _chiedi([d for v in piano for d in (_prop(v["chi"], "Accessible", "Name"), (*v["chi"], _I + "Accessible", "GetRole", "", ()),
+                                                (*v["chi"], _I + "Accessible", "GetState", "", ()), _prop(v["chi"], "Accessible", "ChildCount"))],
+                    max(0.2, fine - time.monotonic()))
+        vivi = []
+        for i, v in enumerate(piano):
+            nome, ruolo, stati, figli = r[i * n:i * n + n]
+            if not ruolo:
+                continue
+            v.update(nome=_pulito(_valore(nome)), ruolo=int(ruolo[0]), stati=_stati(stati), figli=int(_valore(figli) or 0))
+            if nascosti or _ha(v["stati"], _SI_VEDE) or len(v["via"]) < 2:
+                vivi.append(v)
+        fuori += vivi
+        if cerca_cursore and any(_ha(v["stati"], _CURSORE) and v["ruolo"] in RUOLI for v in vivi):
+            return fuori
+        genitori = [v for v in vivi if v["figli"] > 0 and v["ruolo"] not in (_TERMINALE,)]
+        grandi = [v for v in genitori if v["figli"] > _GRANDE]
+        normali = [v for v in genitori if v["figli"] <= _GRANDE]
+        r = _chiedi([(*v["chi"], _I + "Accessible", "GetChildren", "", ()) for v in normali], max(0.2, fine - time.monotonic()))
+        piano = []
+        for v, figli in [*zip(normali, ([tuple(x) for x in (x[0] if x else [])] for x in r)), *((v, _in_vista(v, misure)) for v in grandi)]:
+            sopra = v["su"] or v["ruolo"] in (_MENU, _MENU_VOLANTE, 35) or (v["ruolo"] == _TENDINA and _ha(v["stati"], _APERTO))
+            piano += [{"chi": f, "via": (*v["via"], i), "padre": v, "su": sopra} for i, f in enumerate(figli) if f[1] != "/org/a11y/atspi/null"]
+    return fuori
+
+
+def _in_vista(v: dict, misure: tuple) -> list[tuple]:
+    """Di un elenco lunghissimo, le righe che si vedono: la prima e l'ultima si trovano toccando il punto dove stanno."""
+    r = _chiedi([(*v["chi"], _I + "Component", "GetExtents", "u", (1,))])[0]
+    if not r:
+        return []
+    x, y, w, h = r[0]
+    punti = [(x + 12, y + q) for q in (8, 34, 60)] + [(x + 12, y + h - q) for q in (8, 34, 60)]
+    trovati = [tuple(t[0]) for t in _chiedi([(*v["chi"], _I + "Component", "GetAccessibleAtPoint", "iiu", (a, b, 1)) for a, b in punti]) if t]
+    trovati = [t for t in dict.fromkeys(trovati) if t[1] != "/org/a11y/atspi/null" and t != v["chi"]]
+    posti = [t[0] for t in _chiedi([(*t, _I + "Accessible", "GetIndexInParent", "", ()) for t in trovati]) if t and t[0] >= 0]
+    prima, ultima = (min(posti), max(posti)) if posti else (0, _GRANDE)
+    quali = range(max(0, prima - 12), min(v["figli"], ultima + 13, prima + _GRANDE))
+    return [tuple(t[0]) for t in _chiedi([(*v["chi"], _I + "Accessible", "GetChildAtIndex", "i", (i,)) for i in quali]) if t]
+
+
+def _tipo(v: dict) -> str:
+    ruolo, stati, padre = v["ruolo"], v["stati"], (v.get("padre") or {}).get("ruolo")
+    if ruolo == _TESTO and not _ha(stati, _SI_SCRIVE):
+        return "Document" if _ha(stati, _PIU_RIGHE) and _ha(stati, _PRENDE_CURSORE) else "Text"
+    if ruolo in (_TESTO, 79) and _ha(stati, _PIU_RIGHE):
+        return "Document"
+    if ruolo == _IMMAGINE or ruolo not in RUOLI:  # quello che si puo' scegliere col tabulatore e ha un nome vale come un pulsante
+        return "Button" if v["nome"] and _ha(stati, _PRENDE_CURSORE) and ruolo not in (*_FINESTRE, 39, 49, 60, 65, 66, 55, 31, 98, 95, 82, 18, 6) else ""
+    if ruolo == _MENU and padre not in (_BARRA_MENU, _MENU, _MENU_VOLANTE, 35):  # il riquadro di un menu, non una sua voce
+        return ""
+    return RUOLI[ruolo]
+
+
+def _stato(tipo: str, v: dict) -> str:
+    """Come sta: le stesse parole di Windows (elementi._stato)."""
+    s, st = [], v["stati"]
+    if tipo == "CheckBox":
+        s.append("a meta'" if _ha(st, _A_META) else "spuntata" if _ha(st, _SPUNTATO) or _ha(st, _PREMUTO) else "non spuntata")
+    elif tipo == "RadioButton":
+        s.append("scelta" if _ha(st, _SPUNTATO) else "non scelta")
+    elif tipo == "TabItem":
+        s += ["aperta"] if _ha(st, _SCELTO) else []
+    elif tipo in ("ListItem", "DataItem", "TreeItem"):
+        s += ["scelta"] if _ha(st, _SCELTO) else []
+    elif (tipo == "MenuItem" and _ha(st, _SPUNTATO)) or (v["ruolo"] == _TOGLIE and (_ha(st, _PREMUTO) or _ha(st, _SPUNTATO))):
+        s.append("attivo")
+    if tipo in ("ComboBox", "MenuItem", "Button") and _ha(st, _APERTO):
+        s.append("aperto")
+    if tipo == "Slider" and v.get("da_a"):
+        s.append("da {:g} a {:g}".format(*v["da_a"]))
+    if tipo not in ("Text", "ProgressBar") and not _ha(st, _ACCESO) and not _ha(st, _SENSIBILE):
+        s.append("spento")
+    return ", ".join(s)
+
+
+def _dettagli(voci: list[dict]) -> None:
+    """Quello che serve solo a certe voci: che cosa c'e' scritto nei campi, fin dove va un cursore, il nome di chi non ce l'ha."""
+    campi = [v for v in voci if v["tipo"] in ("Edit", "Document") and v["ruolo"] != _PASSWORD]
+    r = _chiedi([_prop(v["chi"], "Text", "CharacterCount") for v in campi])
+    for v, quanti in zip(campi, r):
+        v["lunghi"] = _valore(quanti)
+    campi = [v for v in campi if isinstance(v["lunghi"], int)]
+    r = _chiedi([(*v["chi"], _I + "Text", "GetText", "ii", (max(0, v["lunghi"] - 400) if v["ruolo"] == _TERMINALE else 0, v["lunghi"] if v["ruolo"] == _TERMINALE else
+                                                             min(v["lunghi"], 400))) for v in campi])
+    for v, testo in zip(campi, r):
+        if testo:
+            v["valore"], v["legge"] = _pulito(testo[0])[-300 if v["ruolo"] == _TERMINALE else 0:][:300], True
+    muti = [v for v in voci if v["tipo"] == "Text" and not v["nome"]]
+    for v, testo in zip(muti, _chiedi([(*v["chi"], _I + "Text", "GetText", "ii", (0, 300)) for v in muti])):
+        v["nome"] = _pulito(testo[0]) if testo else ""
+    cursori = [v for v in voci if v["tipo"] == "Slider"]
+    r = _chiedi([_prop(v["chi"], "Value", n) for v in cursori for n in ("CurrentValue", "MinimumValue", "MaximumValue")])
+    for i, v in enumerate(cursori):
+        adesso, da, a = (_valore(x) for x in r[i * 3:i * 3 + 3])
+        if adesso is not None:
+            v["valore"], v["da_a"] = f"{adesso:g}", (da or 0, a or 0)
+    tendine = [v for v in voci if v["tipo"] == "ComboBox"]
+    r = _chiedi([(*v["chi"], _I + "Selection", "GetSelectedChild", "i", (0,)) for v in tendine])
+    scelti = [(v, tuple(x[0])) for v, x in zip(tendine, r) if x and x[0][1] != "/org/a11y/atspi/null"]
+    for (v, _s), nome in zip(scelti, _chiedi([_prop(s, "Accessible", "Name") for _v, s in scelti])):
+        v["valore"], v["legge"] = _pulito(_valore(nome)), True
+    for v in tendine:  # senza un'etichetta il nome che da' il programma e' quello che c'e' scelto
+        if v["nome"] and v["nome"] == v.get("valore"):
+            v["nome"] = ""
+    senza = [v for v in voci if not v["nome"] and v["tipo"] not in ("Text", "ListItem", "DataItem", "TreeItem")]
+    r = _chiedi([d for v in senza for d in ((*v["chi"], _I + "Accessible", "GetRelationSet", "", ()), _prop(v["chi"], "Accessible", "Description"),
+                                            (*v["chi"], _I + "Accessible", "GetAttributes", "", ()))])
+    etichette = []
+    for i, v in enumerate(senza):
+        legami, descrizione, attributi = r[i * 3:i * 3 + 3]
+        sua = next((tuple(quali[0]) for tipo, quali in (legami[0] if legami else []) if tipo == 2 and quali), None)  # 2: «ha per etichetta»
+        if sua:
+            etichette.append((v, sua))
+        v["nome"] = _pulito(_valore(descrizione)) or _pulito((attributi[0] if attributi else {}).get("placeholder-text"))
+    for (v, _e), nome in zip(etichette, _chiedi([_prop(e, "Accessible", "Name") for _v, e in etichette])):
+        v["nome"] = _pulito(_valore(nome)).rstrip(":") or v["nome"]
+
+
+def _nomi_delle_righe(voci: list[dict], tutte: list[dict]) -> None:
+    """Una riga di un elenco spesso non ha un nome suo: si mettono insieme i testi che ha dentro."""
+    senza = {id(v): [] for v in voci if v["tipo"] in ("ListItem", "DataItem", "TreeItem", "Button", "TabItem", "MenuItem") and not v["nome"]}
+    if not senza:
+        return
+    for v in tutte:
+        if v["nome"] and v["ruolo"] in (29, 116, 83, 73, 81, _TESTO, _CELLA):
+            p = v.get("padre")
+            for _ in range(8):
+                if p is None:
+                    break
+                if id(p) in senza:
+                    if len(senza[id(p)]) < 8 and v["nome"] not in senza[id(p)]:
+                        senza[id(p)].append(v["nome"])
+                    break
+                p = p.get("padre")
+    for v in voci:
+        if senza.get(id(v)):
+            v["nome"] = " ".join(senza[id(v)])[:300]
+
+
+def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float = 3.0) -> dict | None:
+    """I comandi della finestra «f» (vedi linux_x11.finestre): {"finestra", "app", "elementi"}. None = quel programma non risponde."""
+    fine = time.monotonic() + secondi
+    sua = _la_finestra(f)
+    if sua is None:
+        return None
+    misure = _come_misura(sua["chi"], sua["app"], f)
+    # I menu del tasto destro e le tendine di certi programmi stanno accanto alla finestra, non dentro.
+    volanti = [] if nascosti else [c for c in cornici([(sua["app"], sua["pid"])]) if c["chi"] != sua["chi"] and c["ruolo"] in (69, _MENU, _MENU_VOLANTE)
+                                   and _ha(c["stati"], _SI_VEDE) and not _ha(c["stati"], _ATTIVA)]
+    radici = [{"chi": c["chi"], "via": (i,), "padre": None, "su": True} for i, c in enumerate(volanti)] + [
+        {"chi": sua["chi"], "via": (len(volanti),), "padre": None, "su": False}]
+    tutte = _scendi(radici, misure, limite, nascosti, fine)
+    for v in tutte:
+        v["tipo"] = _tipo(v)
+    voci = [v for v in tutte if v["tipo"]]
+    r = _chiedi([(*v["chi"], _I + "Component", "GetExtents", "u", (misure[0],)) for v in voci], max(0.4, fine - time.monotonic()))
+    _quali, k, ox, oy = misure
+    in_vista = []
+    for v, z in zip(voci, r):
+        if not z:
+            continue
+        x, y, w, h = z[0]
+        if w < 4 or h < 4 or x < -20000 or y < -20000:
+            continue
+        x, y = ox + (x + w / 2) * k, oy + (y + h / 2) * k
+        if not nascosti and not v["su"] and not (f["x"] <= x <= f["x"] + f["w"] and f["y"] <= y <= f["y"] + f["h"]):
+            continue  # scorso via: non si vede. Un menu aperto invece puo' uscire dal bordo
+        v.update(x=round(x), y=round(y), zona=(round(x - w * k / 2), round(y - h * k / 2), round(x + w * k / 2), round(y + h * k / 2)))
+        in_vista.append(v)
+    _dettagli(in_vista)
+    _nomi_delle_righe(in_vista, tutte)
+    in_vista.sort(key=lambda v: (not v["su"], v["via"]))  # prima quello che sta sopra, poi nell'ordine in cui lo si legge
+    elementi, letti = [], {}
+    for v in in_vista[:limite]:
+        tipo, nome = v["tipo"], v["nome"]
+        if tipo == "Text" and not nome:
+            continue
+        valore = v.get("valore") or ""
+        e = {"n": nome, "t": tipo, "x": v["x"], "y": v["y"], "p": v["ruolo"] == _PASSWORD, "v": "" if valore == nome and tipo != "Slider" else valore,
+             "c": _ha(v["stati"], _CURSORE), "s": _stato(tipo, v)}
+        if v.get("legge"):
+            e["l"] = True
+        if v["su"]:
+            e["su"] = True
+        if tipo == "MenuItem" and (v.get("padre") or {}).get("ruolo") == _BARRA_MENU:
+            e["b"] = True
+        elementi.append(e)
+        letti[(tipo, nome, v["x"], v["y"])] = v["chi"]
+    _ricorda(letti)
+    return {"finestra": f["titolo"], "app": f["app"], "elementi": elementi}
+
+
+def _ricorda(letti: dict) -> None:
+    global _LETTI
+    vecchi = dict(list(_LETTI.items())[-1500:])
+    _LETTI = {**vecchi, **letti}
+
+
+# ------------------------------------------------------------------ agire senza mouse
+
+def _chi(e: dict) -> tuple | None:
+    """Il comando vero di una voce letta poco fa, se c'e' ancora."""
+    suoi = sorted((abs(x - e["x"]) + abs(y - e["y"]), chi) for (t, n, x, y), chi in _LETTI.items() if t == e["t"] and n == e["n"])
+    if not suoi or suoi[0][0] > 6:
+        return None
+    r = _chiedi([(*suoi[0][1], _I + "Accessible", "GetState", "", ())], 1.0)[0]
+    return suoi[0][1] if r and not _ha(_stati(r), _MORTO) else None
+
+
+_PREME = ("click", "press", "activate", "toggle", "jump", "invoke", "select", "open", "do default")
+
+
+def _agisci(chi: tuple) -> bool:
+    r = _chiedi([(*chi, _I + "Action", "GetActions", "", ())], 1.5)[0]
+    azioni = [str(a[0]).lower() for a in (r[0] if r else [])]
+    if not azioni:
+        return False
+    quale = next((i for p in _PREME for i, a in enumerate(azioni) if a == p), next((i for p in _PREME for i, a in enumerate(azioni) if p in a), 0))
+    r = _chiedi([(*chi, _I + "Action", "DoAction", "i", (quale,))], 2.0)[0]  # una voce che apre una finestra puo' rispondere solo quando la si chiude
+    return r is None or bool(r[0])
+
+
+def senza_clic(e: dict) -> bool:
+    """Preme, spunta o sceglie come fa il lettore di schermo, senza mouse."""
+    try:
+        chi = _chi(e)
+        if chi is None:
+            return False
+        if e["t"] in ("ListItem", "TreeItem", "DataItem"):
+            padre, posto = _chiedi([_prop(chi, "Accessible", "Parent"), (*chi, _I + "Accessible", "GetIndexInParent", "", ())])
+            if not _valore(padre) or not posto:
+                return False
+            r = _chiedi([(*tuple(_valore(padre)), _I + "Selection", "SelectChild", "i", (posto[0],))])[0]
+            return bool(r and r[0])
+        return _agisci(chi)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def metti(e: dict, testo: str) -> bool:
+    """Il testo dritto nel campo, senza tastiera."""
+    try:
+        chi = _chi(e)
+        r = _chiedi([(*chi, _I + "EditableText", "SetTextContents", "s", (testo,))])[0] if chi else None
+        return bool(r and r[0])
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def dai_il_cursore(campo: dict) -> bool:
+    try:
+        chi = _chi(campo)
+        r = _chiedi([(*chi, _I + "Component", "GrabFocus", "", ())])[0] if chi else None
+        return bool(r and r[0])
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def campo_col_cursore(f: dict) -> dict | None:
+    """Il campo dove sta il cursore nella finestra «f»: tipo, nome e zona. None = non e' in un campo, o non si sa."""
+    sua = _la_finestra(f)
+    if sua is None:
+        return None
+    v = _V.get("cursore")  # di solito e' ancora quello di prima
+    r = _chiedi([(*v["chi"], _I + "Accessible", "GetState", "", ())], 0.6)[0] if v and v["finestra"] == sua["chi"] else None
+    if not r or not _ha(_stati(r), _CURSORE) or not _ha(_stati(r), _SI_VEDE):
+        tutte = _scendi([{"chi": sua["chi"], "via": (0,), "padre": None, "su": False}], (1, 1.0, 0, 0), 2000, False, time.monotonic() + 0.8, cerca_cursore=True)
+        v = next((v for v in tutte if _ha(v["stati"], _CURSORE) and v["ruolo"] in RUOLI), None)
+        if v is None:
+            return None
+        v["finestra"], _V["cursore"] = sua["chi"], v
+    tipo = _tipo(v)
+    if tipo not in ("Edit", "Document", "ComboBox"):
+        return None
+    quali, k, ox, oy = _come_misura(sua["chi"], sua["app"], f)
+    z = _chiedi([(*v["chi"], _I + "Component", "GetExtents", "u", (quali,))])[0]
+    if not z:
+        return None
+    if not v.get("tipo"):
+        v["tipo"] = tipo
+        _dettagli([v])
+    x, y, w, h = z[0]
+    return {"t": tipo, "n": v["nome"], "zona": (round(ox + x * k), round(oy + y * k), round(ox + (x + w) * k), round(oy + (y + h) * k))}
+
+
+def imposta(e: dict, testo: str) -> str | None:
+    """Un menu a tendina o un cursore, regolati senza mouse (vedi elementi.imposta). None = si usano mouse e tastiera."""
+    from . import elementi
+    chi = _chi(e)
+    if chi is None:
+        return None
+    if e["t"] == "Slider":
+        v = float(elementi.quanto(e, testo))
+        _chiedi([(*chi, _PROP, "Set", "ssv", (_I + "Value", "CurrentValue", ("d", v)))])
+        time.sleep(0.05)
+        adesso = _valore(_chiedi([_prop(chi, "Value", "CurrentValue")])[0])
+        return f"Messo «{e['n'][:50]}» a {adesso:g}" if adesso is not None and abs(adesso - v) <= max(1.0, abs(v) * 0.02) else None
+    voci, coda = [], [(chi, 0)]
+    while coda and len(voci) < 400:  # le voci stanno nel menu o nell'elenco della tendina, che c'e' anche da chiuso
+        r = _chiedi([(*c, _I + "Accessible", "GetChildren", "", ()) for c, _p in coda])
+        figli = [(tuple(x), i, p + 1) for (_c, p), risposta in zip(coda, r) for i, x in enumerate((risposta[0] if risposta else [])[:400])]
+        r = _chiedi([d for x, _i, _p in figli for d in (_prop(x, "Accessible", "Name"), (*x, _I + "Accessible", "GetRole", "", ()))])
+        coda = []
+        for j, (x, i, p) in enumerate(figli):
+            nome, ruolo = _pulito(_valore(r[j * 2])), (r[j * 2 + 1] or [0])[0]
+            if ruolo in (35, 32, 8, 45) and nome:
+                voci.append({"n": nome, "chi": x, "i": i})
+            elif p < 3:
+                coda.append((x, p))
+    if not voci:
+        return None
+    giusta = elementi.la_voce(e, voci, testo)
+    posto = voci.index(giusta)
+    for prova in (lambda: _chiedi([(*chi, _I + "Selection", "SelectChild", "i", (posto,))])[0], lambda: _agisci(giusta["chi"])):
+        prova()
+        fine = time.monotonic() + 0.6
+        while time.monotonic() < fine:
+            r = _chiedi([(*chi, _I + "Selection", "GetSelectedChild", "i", (0,)), _prop(chi, "Accessible", "Name")])
+            scelto = _pulito(_valore(_chiedi([_prop(tuple(r[0][0]), "Accessible", "Name")])[0])) if r[0] and r[0][0][1] != "/org/a11y/atspi/null" else ""
+            if giusta["n"] in (scelto, _pulito(_valore(r[1]))):
+                return f"Scelto «{giusta['n'][:60]}» in «{e['n'][:50]}»"
+            time.sleep(0.05)
+    return None
+
+
+# ------------------------------------------------------------------ i menu in alto
+
+def _tasti_del_menu(testo: str) -> str:
+    """«s;<Alt>f:s;<Primary><Shift>s» -> «ctrl+maiusc+s»."""
+    ultimo = str(testo or "").split(";")[-1]
+    m = re.findall(r"<([^>]+)>", ultimo)
+    tasto = re.sub(r"<[^>]+>", "", ultimo).strip()
+    if not tasto or (not m and len(tasto) == 1):
+        return ""
+    nomi = {"primary": "ctrl", "control": "ctrl", "ctrl": "ctrl", "shift": "maiusc", "alt": "alt", "mod1": "alt", "super": "win"}
+    return "+".join([nomi.get(x.lower(), x.lower()) for x in m] + [tasto.lower()])
+
+
+def voci_menu(f: dict, massimo: int = 600, secondi: float = 2.5) -> list[dict]:
+    """Tutte le voci dei menu della finestra «f», anche se sono chiusi (vedi menu.py)."""
+    sua, fine = _la_finestra(f), time.monotonic() + secondi
+    if sua is None:
+        return []
+    piano, barra = [sua["chi"]], None
+    for _ in range(6):  # la barra dei menu sta in cima, pochi piani sotto la finestra
+        r = _chiedi([d for c in piano for d in ((*c, _I + "Accessible", "GetRole", "", ()), (*c, _I + "Accessible", "GetChildren", "", ()))])
+        barra = next((c for i, c in enumerate(piano) if (r[i * 2] or [0])[0] == _BARRA_MENU), None)
+        if barra or time.monotonic() > fine:
+            break
+        piano = [tuple(x) for i in range(len(piano)) for x in (r[i * 2 + 1][0] if r[i * 2 + 1] else [])[:12]][:120]
+    if not barra:
+        return []
+    voci, livello = [], [(barra, [])]
+    for _ in range(6):
+        r = _chiedi([(*c, _I + "Accessible", "GetChildren", "", ()) for c, _v in livello], max(0.2, fine - time.monotonic()))
+        figli = [(tuple(x), via) for (_c, via), risposta in zip(livello, r) for x in (risposta[0] if risposta else [])[:120]]
+        if not figli or time.monotonic() > fine or len(voci) >= massimo:
+            break
+        r = _chiedi([d for c, _v in figli for d in (_prop(c, "Accessible", "Name"), (*c, _I + "Accessible", "GetRole", "", ()), (*c, _I + "Accessible", "GetState", "", ()),
+                                                    _prop(c, "Accessible", "ChildCount"), (*c, _I + "Action", "GetKeyBinding", "i", (0,)))], max(0.2, fine - time.monotonic()))
+        livello = []
+        for i, (c, via) in enumerate(figli):
+            nome, ruolo, stati, quanti, tasti = r[i * 5:i * 5 + 5]
+            nome, ruolo, stati = _pulito(_valore(nome)), (ruolo or [0])[0], _stati(stati)
+            if ruolo == _MENU_VOLANTE or (ruolo == _MENU and not nome):  # il riquadro: le voci sono dentro
+                livello.append((c, via))
+            elif nome and (_valore(quanti) or 0) > 0:
+                livello.append((c, [*via, nome]))
+            elif nome:
+                voci.append({"via": [*via, nome], "tasti": _tasti_del_menu(tasti[0] if tasti else ""), "chi": c,
+                             "s": "spento" if not _ha(stati, _ACCESO) and not _ha(stati, _SENSIBILE) else "spuntata" if _ha(stati, _SPUNTATO) else ""})
+    return voci[:massimo]
+
+
+def premi_menu(voce: dict) -> None:
+    _agisci(voce["chi"])
+
+
+def si_legge() -> bool:
+    """L'accessibilita' c'e' e qualcuno risponde?"""
+    try:
+        return bool(_programmi())
+    except ErroreMac:
+        return False
