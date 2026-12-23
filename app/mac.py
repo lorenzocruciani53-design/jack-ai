@@ -1238,6 +1238,7 @@ def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, f
         elif tipo == "Slider":
             valore = _numero(cose["AXValue"])
         elementi.append({"n": nome, "t": tipo, "x": round(x), "y": round(y), "p": password, "v": valore[:300],
+                         "z": (round(punto[0]), round(punto[1]), round(punto[0] + grande[0]), round(punto[1] + grande[1])),
                          "c": bool(cose["AXFocused"]), "s": _stato(AS, el, tipo, ruolo, cose), **({"l": True} if legge else {}),
                          **({"su": True} if tipo == "MenuItem" else {})})
     elementi.sort(key=lambda e: not e.get("su"))  # prima quello che sta sopra

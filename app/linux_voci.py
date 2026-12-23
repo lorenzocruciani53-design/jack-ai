@@ -27,7 +27,7 @@ NIENTE = ("i nomi dei pulsanti non si leggono su questo computer: manca l'access
 _ATTIVA, _SPUNTATO, _MORTO, _SI_SCRIVE, _ACCESO, _SI_APRE, _APERTO, _PRENDE_CURSORE, _CURSORE = 1, 4, 6, 7, 8, 9, 10, 11, 12
 _ICONA, _PIU_RIGHE, _PREMUTO, _SCELTO, _SENSIBILE, _SI_VEDE, _VISIBILE, _FIGLI_A_RICHIESTA, _A_META = 15, 17, 20, 23, 24, 25, 30, 31, 32
 # I ruoli (AtspiRole) che contano -> il tipo di Windows, cosi' il resto di Jack non cambia.
-_FINESTRE = (16, 19, 22, 23, 69)      # dialogo, scelta di un file, di un carattere, finestra
+_FINESTRE = (2, 9, 16, 19, 22, 23, 69)      # domanda («vuoi salvare?»), scelta di un colore, dialogo, scelta di un file, di un carattere, finestra
 _MENU, _BARRA_MENU, _MENU_VOLANTE, _TENDINA, _CELLA, _IMMAGINE = 33, 34, 41, 11, 56, 27
 RUOLI = {
     43: "Button", 129: "Button", 62: "Button", 10: "Button", 57: "Button", 7: "CheckBox", 130: "CheckBox", 44: "RadioButton", 11: "ComboBox", 79: "Edit",
@@ -171,15 +171,17 @@ def _la_finestra(f: dict) -> dict | None:
         r = _chiedi([(*nota["chi"], _I + "Accessible", "GetState", "", ())], 1.0)[0]
         if r and not _ha(_stati(r), _MORTO):
             return nota
-    programmi = _programmi()
-    titolo = _pulito(f["titolo"])
+    from . import linux_x11
+    programmi, titolo = _programmi(), _pulito(f["titolo"])
+    altre = {_pulito(w["titolo"]) for w in linux_x11.finestre() if w["numero"] != f["numero"]} - {titolo, ""}
     for gruppo in ([c for c in programmi if c[1] == f["pid"]], [c for c in programmi if c[1] != f["pid"]]):  # quelli chiusi in una scatola hanno un altro numero
-        sue = [c for c in cornici(gruppo) if c["ruolo"] in _FINESTRE] if gruppo else []
+        sue = [c for c in cornici(gruppo) if c["ruolo"] in _FINESTRE and c["nome"] not in altre] if gruppo else []
         voti = [((c["nome"] == titolo) * 4 + _ha(c["stati"], _ATTIVA) * 2 + _ha(c["stati"], _SI_VEDE), c) for c in sue]
         buone = [v for v in voti if v[0] >= (1 if gruppo[0][1] == f["pid"] else 4)] if titolo or f["pid"] else []
         if buone:
-            scelta = max(buone, key=lambda v: v[0])[1]
-            _V["finestre"] = {**dict(list(_V["finestre"].items())[-40:]), f["numero"]: scelta}
+            voto, scelta = max(buone, key=lambda v: v[0])
+            if voto > 1:  # una che «si vede» e basta puo' essere un'altra: la prossima volta si riguarda
+                _V["finestre"] = {**dict(list(_V["finestre"].items())[-40:]), f["numero"]: scelta}
             return scelta
     return None
 
@@ -452,8 +454,8 @@ def interroga(f: dict, limite: int = 600, nascosti: bool = False, secondi: float
         if id(v) in scatole or tipo == "Text" and (not nome or _gia_detto(v)) or (tipo, nome, v["x"], v["y"]) in letti:  # il menu di una tendina certi programmi lo dicono due volte
             continue
         valore = v.get("valore") or ""
-        e = {"n": nome, "t": tipo, "x": v["x"], "y": v["y"], "p": v["ruolo"] == _PASSWORD, "v": "" if valore == nome and tipo != "Slider" else valore,
-             "c": _ha(v["stati"], _CURSORE), "s": _stato(tipo, v)}
+        e = {"n": nome, "t": tipo, "x": v["x"], "y": v["y"], "z": v["zona"], "p": v["ruolo"] == _PASSWORD,
+             "v": "" if valore == nome and tipo != "Slider" else valore, "c": _ha(v["stati"], _CURSORE), "s": _stato(tipo, v)}
         if v.get("legge"):
             e["l"] = True
         if v["su"]:
@@ -476,7 +478,7 @@ def _ricorda(letti: dict) -> None:
 
 def _chi(e: dict) -> tuple | None:
     """Il comando vero di una voce letta poco fa, se c'e' ancora."""
-    suoi = sorted((abs(x - e["x"]) + abs(y - e["y"]), chi) for (t, n, x, y), chi in _LETTI.items() if t == e["t"] and n == e["n"])
+    suoi = sorted((abs(x - e["x"]) + abs(y - e["y"]), chi) for (t, n, x, y), chi in _LETTI.items() if t == e["t"] and n == e.get("vero", e["n"]))
     if not suoi or suoi[0][0] > 6:
         return None
     r = _chiedi([(*suoi[0][1], _I + "Accessible", "GetState", "", ())], 1.0)[0]
@@ -602,8 +604,11 @@ def imposta(e: dict, testo: str) -> str | None:
 # ------------------------------------------------------------------ i menu in alto
 
 def _tasti_del_menu(testo: str) -> str:
-    """«s;<Alt>f:s;<Primary><Shift>s» -> «ctrl+maiusc+s»."""
-    ultimo = str(testo or "").split(";")[-1]
+    """«s;<Alt>f:s;<Primary><Shift>s» (GTK) o «Ctrl+Shift+S» (Qt) -> «ctrl+maiusc+s»."""
+    ultimo = str(testo or "").split(";")[-1].strip()
+    if "<" not in ultimo and "+" in ultimo[:-1]:
+        *prima, ultimo = re.split(r"\+(?=.)", ultimo)
+        ultimo = "".join(f"<{p}>" for p in prima) + ultimo
     m = re.findall(r"<([^>]+)>", ultimo)
     tasto = re.sub(r"<[^>]+>", "", ultimo).strip()
     if not tasto or (not m and len(tasto) == 1):

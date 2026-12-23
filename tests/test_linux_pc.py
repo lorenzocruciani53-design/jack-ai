@@ -129,6 +129,9 @@ def risponde(domande, secondi=1.5):
 
 
 V._chiedi, V._collega = risponde, lambda: None
+APERTE = []
+from app import linux_x11  # noqa: E402
+linux_x11.finestre = lambda ridotte=False: APERTE
 V._V.update(c=None, pid={}, finestre={})
 voce = lambda n, x, y, **k: Ogg(35, n, (x, y, 180, 24), **k)
 milano = Ogg(32, "Milano", (0, 0, 0, 0), stati=[SCELTO])
@@ -167,7 +170,19 @@ tendina.figli[0].zona, milano.zona, tendina.figli[0].figli[0].zona = (200, 244, 
 e = [x for x in V.interroga(F)["elementi"] if x.get("su")]
 ver([x["n"] for x in e] == ["Bari", "Milano"], "una tendina aperta sta sopra a tutto", e)
 ver(V._come_misura(finestra.chi, programma.chi, {**F, "dentro": (100, 100, 1200, 1000)})[1] == 2.0, "uno schermo ingrandito al doppio si riconosce", V._come_misura(finestra.chi, programma.chi, {**F, "dentro": (100, 100, 1200, 1000)}))
-ver(V._tasti_del_menu("s;<Alt>f:s;<Primary><Shift>s") == "ctrl+maiusc+s" and V._tasti_del_menu("s") == "", "le scorciatoie dei menu")
+ver([V._tasti_del_menu(t) for t in ("s;<Alt>f:s;<Primary><Shift>s", "Ctrl+Shift+S", "Ctrl++", "F5", "s")] == ["ctrl+maiusc+s", "ctrl+maiusc+s", "ctrl++", "f5", ""],
+    "le scorciatoie dei menu, dei programmi GTK e di quelli Qt", [V._tasti_del_menu(t) for t in ("Ctrl+Shift+S", "Ctrl++", "F5")])
+
+# La domanda «vuoi salvare?» e' una finestra a parte, di un tipo suo: non si scambia per quella che le sta sotto.
+domanda = Ogg(2, "Salvare?", (250, 250, 300, 120), figli=[Ogg(29, "Vuoi salvare le modifiche?", (260, 260, 200, 20)), Ogg(43, "Non salvare", (260, 300, 90, 30)), Ogg(43, "Salva", (400, 300, 90, 30))])
+D = {**F, "numero": 6, "titolo": "Salvare?", "x": 250, "y": 250, "w": 300, "h": 120, "dentro": (250, 250, 300, 120)}
+APERTE[:] = [D, F]
+V._V["finestre"] = {}
+ver(V.interroga(D) is None, "finche' il programma non l'ha presentata non si leggono i pulsanti della finestra sotto", V.interroga(D))
+programma.figli.append(domanda)
+ver([e["n"] for e in V.interroga(D)["elementi"]] == ["Vuoi salvare le modifiche?", "Non salvare", "Salva"], "la domanda «vuoi salvare?» si legge, coi suoi pulsanti", V.interroga(D))
+programma.figli.remove(domanda)
+APERTE.clear()
 
 # ------------------------------------------------------------------ i menu che non dicono le loro voci
 from app import foto  # noqa: E402

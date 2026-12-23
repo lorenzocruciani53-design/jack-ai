@@ -670,12 +670,16 @@ def _si_lascia_usare(finestra: int) -> None:
         raise ErroreSchermo(dove_app.SOLO_UTENTE.format(titolo=(posto._titolo(finestra) or finestra_davanti())[:60]))
 
 
-def _porta(dove, durata: float, punto: tuple | None = None) -> tuple[int, int]:
+# secondi: su una voce di un menu aperto il mouse ci va in un salto solo. Scorrendo in diagonale passerebbe sopra il menu accanto, che si aprirebbe al posto del suo.
+DRITTO = 0.001
+
+
+def _porta(dove, durata, punto: tuple | None = None) -> tuple[int, int]:
     """Controlla che davanti ci sia la finestra giusta e porta il cursore sul punto (si vede andare). Se a meta' strada lo
     prende l'utente si aspetta e si ricomincia dal controllo: «dove» ricalcola il punto, la finestra puo' essersi spostata."""
     for giro in range(20):
         x, y = dove(posto.pronto(punto=punto, preso=giro > 0))
-        if mano.vai(x, y, durata):
+        if mano.vai(x, y, durata(x, y) if callable(durata) else durata):
             posto.scoperto(x, y, foto=punto is not None)
             _si_lascia_usare(posto._sotto(x, y))
             return x, y
@@ -687,7 +691,8 @@ def clicca(a: dict) -> str:
     punto = _punto_jack(a.get("x"), a.get("y"))
     doppio = bool(a.get("doppio"))
     bottone = _bottone(a.get("tasto"))
-    x, y = _porta(lambda _dati: punto, 0.5, punto=punto)
+    aperto = riscontro.riquadro() or (0, 0, 0, 0)   # in quello che si e' appena aperto (un menu) si va dritti, come in _porta_su
+    x, y = _porta(lambda _dati: punto, lambda x, y: DRITTO if aperto[0] <= x <= aperto[2] and aperto[1] <= y <= aperto[3] else 0.5, punto=punto)
     riscontro.prima()
     pg.click(x, y, clicks=2 if doppio else 1, interval=0.12, button=bottone)
     mano.mio()
@@ -731,7 +736,7 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
             raise ErroreSchermo("Quello è un campo password: Jack non scrive password. Chiedi all'utente di scriverla lui e di dirti quando ha fatto.")
         return e["x"], e["y"]
     try:
-        x, y = _porta(dove, durata)
+        x, y = _porta(dove, lambda _x, _y: DRITTO if e["t"] == "MenuItem" else durata)
     except ErroreSchermo:
         if not e and a.get("nome"):
             ricordo.non_c_e(a["nome"], riscontro.ultimo_letto())

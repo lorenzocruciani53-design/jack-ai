@@ -119,8 +119,13 @@ def _prova_foto() -> bool:
     from .strato import mac
     if mac.SU_MAC and not mac.schermo_permesso():
         raise _NonSiSa  # guardare lo schermo farebbe comparire la domanda del Mac: la fa chi ne ha bisogno davvero
+    from . import pc_schermo
     s = foto.schermi()[0]
-    return not foto.nera(foto.prendi(s["left"], s["top"], s["width"], s["height"]))
+    if not foto.nera(foto.prendi(s["left"], s["top"], s["width"], s["height"])):
+        return True
+    if not pc_schermo.finestra_davanti():
+        raise _NonSiSa  # niente di aperto: puo' essere nera la scrivania
+    return False
 
 
 def _prova_pulsanti() -> bool:

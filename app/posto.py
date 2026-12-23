@@ -248,7 +248,7 @@ def _campi(voci: list[dict]) -> Counter:
 
 
 def _cursore(voci: list[dict]) -> tuple | None:
-    return next(((e["t"], " ".join(str(e["n"]).split())) for e in voci if e.get("c") and e["t"] in elementi._CAMPI), None)
+    return next(((e["t"], " ".join(str(e.get("vero", e["n"])).split())) for e in voci if e.get("c") and e["t"] in elementi._CAMPI), None)
 
 
 def _che_campo(prima: Counter, ora: Counter) -> str:

@@ -262,13 +262,54 @@ def _a_piani(U, auto, radice, cache, secondi: float = 1.5) -> list:
     return fuori
 
 
+def _in_mezzo(z: tuple, una: tuple, altra: tuple) -> bool:
+    """Il centro di «z» sta fra la scritta e il campo? Allora quella scritta non e' la sua."""
+    centri = [((q[0] + q[2]) / 2, (q[1] + q[3]) / 2) for q in (una, altra)]
+    x, y = (z[0] + z[2]) / 2, (z[1] + z[3]) / 2
+    dentro = lambda grande, piccolo: grande[0] <= piccolo[0] and grande[1] <= piccolo[1] and grande[2] >= piccolo[2] and grande[3] >= piccolo[3]
+    return not dentro(z, altra) and not dentro(altra, z) and min(c[0] for c in centri) - 6 <= x <= max(c[0] for c in centri) + 6 and \
+        min(c[1] for c in centri) - 6 <= y <= max(c[1] for c in centri) + 6
+
+
+def _etichette(voci: list[dict]) -> list[dict]:
+    """Un campo o una casella che il programma lascia senza nome prende la scritta che gli sta accanto, come la capisce una persona: per un campo quella a
+    sinistra sulla stessa riga, o appena sopra; per una casella quella a destra. «vero» = il nome che gli da' il programma, per ritrovarlo."""
+    scritte = [e for e in voci if e["t"] == "Text" and e.get("z") and len(e["n"].strip()) <= 60 and re.search(r"[^\W\d_]", e["n"])]
+    altri = [e for e in voci if e["t"] != "Text" and e.get("z")]
+    for c in altri if scritte else ():
+        if c["n"].strip() or c["t"] not in (*_CAMPI, "Slider", "CheckBox", "RadioButton"):
+            continue
+        a, b, d, f = c["z"]
+        if c["t"] == "Document" and f - b > 300 or any(x["t"] == "ComboBox" and x is not c and x["z"][0] <= a and x["z"][1] <= b and x["z"][2] >= d and x["z"][3] >= f
+                                                       for x in altri):
+            continue  # la pagina di un programma non e' un campo da riempire; la casella dentro una tendina e' la tendina
+        u, trovate = min(max(f - b, 18), 60), []   # quanto e' alta una riga: su uno schermo ingrandito le distanze crescono con lei
+        for s in scritte:
+            sa, sb, sd, sf = s["z"]
+            in_riga = b - 3 <= (sb + sf) / 2 <= f + 3
+            if c["t"] in ("CheckBox", "RadioButton"):
+                lontano = sa - d if in_riga and -4 <= sa - d <= 2.5 * u else None
+            elif in_riga and -6 <= a - sd <= 10 * u:
+                lontano = a - sd
+            else:
+                lontano = 1000 + b - sf if -4 <= b - sf <= 1.1 * u and abs(sa - a) <= 1.2 * u else None
+            if lontano is not None:
+                trovate.append((lontano, s))
+        sua = min(trovate, key=lambda t: t[0])[1] if trovate else None
+        nome = re.sub(r"\s+", " ", sua["n"]).strip(" :*") if sua and not any(x is not c and _in_mezzo(x["z"], sua["z"], c["z"]) for x in altri) else ""
+        if nome:
+            c["vero"], c["n"] = c["n"], nome
+    return voci
+
+
 def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False) -> dict:
     """Separata per le prove: qui si parla davvero con Windows. «finestra» = una finestra precisa (hwnd),
     se no quella in primo piano; «nascosti» = anche cio' che non si vede (le schede di un browser ridotto a icona)."""
     if mac.altrove():
         from . import posto
         try:
-            return {"hwnd": finestra or posto._davanti(), **mac.interroga(limite, nascosti, **({"finestra": finestra} if finestra else {}))}
+            dati = {"hwnd": finestra or posto._davanti(), **mac.interroga(limite, nascosti, **({"finestra": finestra} if finestra else {}))}
+            return {**dati, "elementi": _etichette(dati["elementi"])}
         except mac.ErroreMac as e:
             raise Errore(str(e)) from e
     from . import mano
@@ -334,11 +375,11 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
         if chi in visti or (tipo, nome) in visti:  # la voce di un menu aperto: la danno sia il menu sia la finestra sotto
             continue
         visti.add(chi)
-        elementi.append({"n": nome, "t": tipo, "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2,
+        elementi.append({"n": nome, "t": tipo, "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2, "z": (r.left, r.top, r.right, r.bottom),
                          "p": password, "v": valore, "c": cursore, "s": _stato(e, tipo), **({"su": True} if i < sopra else {}),
                          **({"l": True} if legge else {})})
     from . import dove_app
-    return {"finestra": radice.CurrentName or "", "elementi": elementi, "hwnd": finestra, "tick": tick, "app": dove_app._exe(finestra)}
+    return {"finestra": radice.CurrentName or "", "elementi": _etichette(elementi), "hwnd": finestra, "tick": tick, "app": dove_app._exe(finestra)}
 
 
 def cursore_in(tipo: str, nome: str) -> bool:
@@ -388,8 +429,9 @@ def altro_campo(campo: dict, x: int, y: int) -> str:
     a, b, d, e_ = c["zona"]
     if a - 4 <= x <= d + 4 and b - 4 <= y <= e_ + 4:
         return ""
-    c_era = any(e["t"] == c["t"] and e["n"] == c["n"] and a <= e["x"] <= d and b <= e["y"] <= e_ for e in (riscontro.ultimo_letto() or {}).get("elementi") or [])
-    return (c["n"] or "un altro campo") if c_era else ""
+    c_era = next((e for e in (riscontro.ultimo_letto() or {}).get("elementi") or [] if e["t"] == c["t"] and e.get("vero", e["n"]) == c["n"]
+                  and a <= e["x"] <= d and b <= e["y"] <= e_), None)
+    return (c_era["n"] or "un altro campo") if c_era else ""
 
 
 def dai_il_cursore(campo: dict) -> bool:
@@ -794,13 +836,14 @@ def _vero(e: dict) -> tuple:
     """L'elemento vero di Windows che sta dietro a quello dell'elenco: stesso tipo, stesso nome se si puo', il piu' vicino."""
     U, auto, u = _uia()
     finestra, tipo = int(u.GetForegroundWindow() or 0), auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e['t']}ControlTypeId"))
-    col_nome = auto.CreateAndCondition(tipo, auto.CreatePropertyCondition(U.UIA_NamePropertyId, e["n"]))
+    vero = e.get("vero", e["n"])
+    col_nome = auto.CreateAndCondition(tipo, auto.CreatePropertyCondition(U.UIA_NamePropertyId, vero))
     dove = [h for h, _c in _riquadri(finestra)] if e.get("su") else [finestra]
 
     def lontano(x) -> int:
         r = x.CurrentBoundingRectangle
         return abs((r.left + r.right) // 2 - e["x"]) + abs((r.top + r.bottom) // 2 - e["y"])
-    for condizione in (col_nome, tipo) if e["n"] else (tipo,):
+    for condizione in (col_nome, tipo) if vero else (tipo,):
         trovati = [t for h in dove for t in [auto.ElementFromHandle(h).FindAll(U.TreeScope_Descendants, condizione)] if t.Length]
         if trovati:
             return U, auto, min((t.GetElement(i) for t in trovati for i in range(min(t.Length, 300))), key=lontano)

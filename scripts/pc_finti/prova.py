@@ -43,6 +43,12 @@ def ver(c, nome, extra=""):
     print(("OK   " if c else "FAIL ") + nome + ("" if c else f"   -> {str(extra)[:900]}"), flush=True)
     if not c:
         segnala.male(nome, extra)
+        try:  # com'era lo schermo
+            from app import foto
+            s = foto.schermi()[0]
+            foto.prendi(s["left"], s["top"], s["width"], s["height"]).convert("RGB").save(USCITA / f"guasto_{len(esiti):03}.jpg", quality=60)
+        except Exception as e:  # noqa: BLE001
+            print("     senza foto:", e, flush=True)
     return bool(c)
 
 
@@ -57,6 +63,8 @@ def J(azione, chat="uno", **a):
     inizio = time.time()
     r = pc_strumenti.esegui("schermo_" + azione, {"chat": chat, "titolo": f"Chat {chat}", **a})
     TEMPI.setdefault(azione, []).append(time.time() - inizio)
+    if TEMPI[azione][-1] > 3 and azione not in ("apri", "aspetta"):
+        print(f"     LENTO {TEMPI[azione][-1]:.1f} s: {azione} {a}", flush=True)
     if r.get("immagine"):
         foto_n[0] += 1
         dati = base64.b64decode(r["immagine"].split(",")[1])
@@ -393,8 +401,8 @@ def strade():
     """Quando la strada solita non va: menu e tendine lasciati aperti, il mouse o i tasti che non arrivano, pulsanti solo disegnati."""
     from app import elementi, mano, pc_schermo, sistema, tastiera
     print("     computer:", sistema.descrivi(), "|", sistema.breve(), "|", sistema.prova(), flush=True)
-    ver(all(sistema.prova().values()) and len(sistema.prova()) == 3, "Jack prova da solo che cosa funziona qui: foto, pulsanti, scritte", sistema.prova())
     f = Finestra("Prova Strade", 90, 90, VERDE, "modulo")
+    ver(all(sistema.prova().values()) and len(sistema.prova()) == 3, "Jack prova da solo che cosa funziona qui: foto, pulsanti, scritte", sistema.prova())
     J("nuova"); r = J("finestre", porta_davanti=f.titolo)
     ver("QUESTO COMPUTER: " in r.get("testo", ""), "e al primo gesto dice che computer e'", breve(r))
     ver("QUESTO COMPUTER: " not in J("elementi").get("testo", ""), "una volta sola")
@@ -524,6 +532,7 @@ def programmi_linux():
     J("guarda")
     ver("84" in str(r) + str(r2) or "84" in str(J("testo")), "la usa: 12*7 fa 84", (breve(r), breve(r2)))
     r = J("clicca_elemento", nome="Main Menu")
+    J("guarda")
     ver(re.search(r"voce di menu: (Preferences|Preferenze|Keyboard|Help|About)", r.get("testo", "")), "legge il suo menu, che non dice le voci", breve(r))
     J("premi_tasti", tasti="esc")
     r = J("chiudi", cosa="Calcolatrice")
@@ -554,6 +563,9 @@ def programmi_linux():
             pass
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Risponde)
     threading.Thread(target=s.serve_forever, daemon=True).start()
+    for cartella in ("google-chrome", "microsoft-edge"):  # non la primissima volta: i termini li accetta l'utente
+        c = pathlib.Path.home() / ".config" / cartella
+        c.mkdir(parents=True, exist_ok=True); (c / "First Run").touch(); (c / "EULA Accepted").touch()
     for chi, nome in (("chrome", "Google Chrome"), ("firefox", "Firefox"), ("edge", "Microsoft Edge")):
         J("nuova")
         inizio = time.time()
