@@ -1,0 +1,203 @@
+"""Battere un testo giusto su qualunque tastiera di Windows, e gli appunti senza far partire altri programmi (23/12/2026).
+
+pyautogui immagina una tastiera americana: su quella italiana «@» e «#» non uscivano, «+» diventava «*» e «<» diventava «>». Una mail
+scritta in un programma arrivava senza chiocciola, e «12+5» nella calcolatrice faceva 60. Qui un carattere si batte col suo tasto solo
+se su QUESTA tastiera quel tasto da' proprio quel carattere, e lo si chiede a Windows; tutto il resto (i simboli con AltGr, gli accenti,
+le emoji, i tasti che aspettano la lettera dopo, le lettere col BlocMaiusc acceso) si manda come carattere, senza tasti.
+
+Le funzioni che parlano con Windows (_tastiera, _esce, _tasto, _manda) sono separate, cosi' le prove le sostituiscono. Sul Mac batte
+app/mac.py, che manda gia' caratteri.
+"""
+from __future__ import annotations
+
+import ctypes
+import os
+import time
+
+from . import mac
+
+WINDOWS = os.name == "nt"
+PEZZO = 16            # caratteri mandati insieme: fra un pezzo e l'altro si guarda se l'utente ha preso la tastiera
+MASSIMO_BATTUTO = 300  # oltre si incolla
+_SU, _CARATTERE = 0x0002, 0x0004
+_MAIUSC, _BLOCMAIUSC = 0x10, 0x14
+_SEGNI = (*range(0xBA, 0xC1), *range(0xDB, 0xE0), 0xE2, *range(0x30, 0x3A))   # i tasti dei segni, e la riga dei numeri
+
+
+class NonArriva(Exception):
+    """Windows non ha preso i tasti: di solito la finestra e' di un programma da amministratore."""
+
+
+# ------------------------------------------------------------------ Windows (le prove li sostituiscono)
+
+def _u():
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    u.GetForegroundWindow.restype = wintypes.HWND
+    u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.c_void_p]
+    u.GetKeyboardLayout.restype = ctypes.c_void_p
+    u.VkKeyScanExW.argtypes, u.VkKeyScanExW.restype = [wintypes.WCHAR, ctypes.c_void_p], ctypes.c_short
+    u.MapVirtualKeyExW.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p]
+    u.ToUnicodeEx.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.LPWSTR, ctypes.c_int, wintypes.UINT, ctypes.c_void_p]
+    return u
+
+
+def _tastiera() -> tuple:
+    """(la tastiera scelta nella finestra davanti, il BlocMaiusc e' acceso)."""
+    u = _u()
+    return u.GetKeyboardLayout(u.GetWindowThreadProcessId(u.GetForegroundWindow(), None)), bool(u.GetKeyState(_BLOCMAIUSC) & 1)
+
+
+def _tasto(c: str, quale) -> tuple[int, int] | None:
+    """(tasto, modificatori) che su quella tastiera danno quel carattere; None se non c'e'."""
+    v = _u().VkKeyScanExW(c, quale)
+    if v == -1:
+        return None
+    if 0x60 <= v & 0xFF <= 0x6F:  # il punto del tastierino, che in un PC comandato da lontano diventa Canc: si cerca quello vero
+        return next(((t, m) for t in _SEGNI for m in (0, 1) if _esce(t, bool(m), False, quale) == c), None)
+    return v & 0xFF, v >> 8 & 0xFF
+
+
+def _esce(tasto: int, maiusc: bool, bloc: bool, quale) -> str:
+    """Il carattere che esce davvero premendo quel tasto: "" se aspetta la lettera dopo (l'accento su certe tastiere)."""
+    u, stato, esce = _u(), (ctypes.c_ubyte * 256)(), ctypes.create_unicode_buffer(8)
+    stato[_MAIUSC], stato[_BLOCMAIUSC] = 0x80 if maiusc else 0, 1 if bloc else 0
+    n = u.ToUnicodeEx(tasto, u.MapVirtualKeyExW(tasto, 0, quale), ctypes.byref(stato), esce, 8, 4, quale)  # 4: non lascia tracce
+    return esce.value[:n] if n > 0 else ""
+
+
+def _manda(colpi: list[tuple], quale=None) -> None:
+    """I colpi tutti insieme: in mezzo non ci finisce un tasto premuto dall'utente."""
+    from ctypes import wintypes
+
+    class Tasto(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                    ("dwExtraInfo", ctypes.c_size_t)]
+
+    class Mouse(ctypes.Structure):  # il piu' grande dei tre: da' la misura giusta
+        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class Quale(ctypes.Union):
+        _fields_ = [("ki", Tasto), ("mi", Mouse)]
+
+    class Input(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", Quale)]
+    u = _u()
+    righe = (Input * len(colpi))()
+    for riga, (cosa, valore, segni) in zip(righe, colpi):
+        riga.type = 1
+        riga.u.ki = Tasto(0, valore, _CARATTERE | segni, 0, 0) if cosa == "c" else Tasto(
+            valore, u.MapVirtualKeyExW(valore, 0, quale) & 0xFF, segni, 0, 0)
+    if colpi and u.SendInput(len(colpi), righe, ctypes.sizeof(Input)) != len(colpi):
+        raise NonArriva("Windows non ha preso i tasti.")
+
+
+# ------------------------------------------------------------------ battere
+
+def colpi(testo: str, quale=None, bloc: bool = False) -> list[tuple]:
+    """Come si batte quel testo: («t», tasto, giu'/su) o («c», carattere, giu'/su)."""
+    fatti: list[tuple] = []
+    for c in testo:
+        t = _tasto(c, quale) if ord(c) < 0x10000 else None
+        if t and t[1] in (0, 1) and _esce(t[0], bool(t[1]), bloc, quale) == c:
+            maiusc = [("t", _MAIUSC, 0)] if t[1] else []
+            fatti += [*maiusc, ("t", t[0], 0), ("t", t[0], _SU), *([("t", _MAIUSC, _SU)] if t[1] else [])]
+            continue
+        grezzo = c.encode("utf-16-le")  # le emoji sono fatte di due pezzi
+        pezzi = [int.from_bytes(grezzo[i:i + 2], "little") for i in range(0, len(grezzo), 2)]
+        fatti += [("c", p, 0) for p in pezzi] + [("c", p, _SU) for p in pezzi]
+    return fatti
+
+
+def batti(testo: str) -> None:
+    """Batte un pezzo di testo dove c'e' il cursore, sulla finestra davanti."""
+    quale, bloc = _tastiera()
+    _manda(colpi(testo, quale, bloc), quale)
+
+
+def vera(pg) -> bool:
+    """«pg» e' davvero il mouse e la tastiera di questo Windows? Nelle prove e' finto, e allora qui non si tocca niente: il 23/12/2026
+    una prova ha battuto per davvero nella finestra che l'utente aveva davanti."""
+    return WINDOWS and not mac.SU_MAC and getattr(pg, "__name__", "") == "pyautogui"
+
+
+def scrivi(pg, testo: str) -> None:
+    """Uguale, col Mac e coi PC dove questo modo non si puo' usare."""
+    if not vera(pg):
+        pg.write(testo, interval=0.01)
+        return
+    try:
+        batti(testo)
+    except (AttributeError, OSError):
+        pg.write(testo, interval=0.01)
+
+
+# ------------------------------------------------------------------ appunti
+
+_TESTO = 13  # CF_UNICODETEXT
+
+
+def _apri_appunti() -> tuple:
+    from ctypes import wintypes
+    u, k = _u(), ctypes.WinDLL("kernel32", use_last_error=True)
+    u.OpenClipboard.argtypes, u.GetClipboardData.restype = [wintypes.HWND], ctypes.c_void_p
+    u.SetClipboardData.argtypes, u.SetClipboardData.restype = [wintypes.UINT, ctypes.c_void_p], ctypes.c_void_p
+    k.GlobalAlloc.argtypes, k.GlobalAlloc.restype = [wintypes.UINT, ctypes.c_size_t], ctypes.c_void_p
+    k.GlobalLock.argtypes, k.GlobalLock.restype = [ctypes.c_void_p], ctypes.c_void_p
+    k.GlobalUnlock.argtypes, k.GlobalSize.argtypes, k.GlobalSize.restype = [ctypes.c_void_p], [ctypes.c_void_p], ctypes.c_size_t
+    for _ in range(20):  # un altro programma puo' tenerli aperti un attimo
+        if u.OpenClipboard(None):
+            return u, k
+        time.sleep(0.03)
+    raise OSError("appunti occupati")
+
+
+def _blocco(k, dati: bytes):
+    h = k.GlobalAlloc(0x0002, len(dati))
+    p = k.GlobalLock(h)
+    if not p:
+        raise OSError("memoria")
+    ctypes.memmove(p, dati, len(dati))
+    k.GlobalUnlock(h)
+    return h
+
+
+def negli_appunti(testo: str) -> dict:
+    """Mette il testo negli appunti. Ritorna com'erano prima, per rimetterceli (rimetti): solo se c'era del testo o niente."""
+    u, k = _apri_appunti()
+    try:
+        prima = None
+        if h := u.GetClipboardData(_TESTO):
+            if p := k.GlobalLock(h):
+                try:
+                    prima = ctypes.string_at(p, k.GlobalSize(h)).decode("utf-16-le", "replace").split("\0")[0]
+                finally:
+                    k.GlobalUnlock(h)
+        altro = prima is None and u.CountClipboardFormats() > 0  # un'immagine, dei file: non si sanno rimettere
+        u.EmptyClipboard()
+        if not u.SetClipboardData(_TESTO, _blocco(k, testo.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-16-le") + b"\0\0")):
+            raise OSError("appunti rifiutati")
+        # Quello che passa di qui e' di Jack: non resta nella cronologia degli appunti e non va negli altri PC dell'utente.
+        u.SetClipboardData(u.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing"), _blocco(k, b"\0"))
+    finally:
+        u.CloseClipboard()
+    return {"prima": prima, "altro": altro, "numero": u.GetClipboardSequenceNumber()}
+
+
+def rimetti(com_erano: dict | None) -> None:
+    """Rimette negli appunti quello che c'era, se nel frattempo nessuno ci ha messo altro."""
+    if not com_erano or com_erano.get("altro"):
+        return
+    try:
+        u, k = _apri_appunti()
+        try:
+            if u.GetClipboardSequenceNumber() != com_erano.get("numero"):
+                return
+            u.EmptyClipboard()
+            if com_erano.get("prima"):
+                u.SetClipboardData(_TESTO, _blocco(k, com_erano["prima"].encode("utf-16-le") + b"\0\0"))
+        finally:
+            u.CloseClipboard()
+    except OSError:
+        pass

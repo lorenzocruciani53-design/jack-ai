@@ -11,6 +11,7 @@ Il collegamento col browser, le mani e i gesti stanno in pc_browser.py. Solo lib
 """
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import unicodedata
@@ -26,6 +27,9 @@ SENZA_EFFETTO = "SENZA EFFETTO"
 PAGA = re.compile(r"(?i)\b(paga|pagare|pagamento|acquista|compra|ordina ora|conferma (l'|l’)?ordine|completa "
                   r"(l'|l’)?ordine|procedi (al|con il) pagamento|buy|pay|place order|checkout|abbonati|"
                   r"prenota e paga|conferma e paga)\b")
+# Nei programmi dell'utente: solo un pulsante che COMINCIA cosi' («Paga ora», non «Metodo di pagamento» ne' una mail che parla di acquisti).
+PAGA_PULSANTE = re.compile(r"(?i)^\W*(paga|acquista|compra|ordina ora|conferma (l'|l’)?(ordine|acquisto)|completa (l'|l’)?(ordine|acquisto)|buy|pay|"
+                           r"place order|abbonati|prenota e paga|conferma e paga)\b")
 NO_COOKIE = re.compile(r"(?i)\b(cookie|rifiut|accett|consent|reject|accept|preferenze)")  # Jack sta gia' rispondendo lui all'avviso
 MANDA = re.compile(r"^\W*(invia|inviare|manda|send|pubblica|post|tweet|posta il tweet)\b", re.I)
 
@@ -178,13 +182,15 @@ _BASE_JS = r"""(() => {
     return piano("value" in el && el.tagName !== "BUTTON" ? el.value : el.innerText).slice(0, 60);
   };
   // Ogni elemento ha il suo numero per sempre: quelli dell'ultimo elenco valgono anche se nel frattempo si e' riletta la pagina.
+  // Ogni pagina parte da un numero a caso: quello di una pagina di prima qui non trova niente, invece di trovare un'altra cosa.
+  const parte = globalThis.__jackParte || (globalThis.__jackParte = 1e6 * (1 + Math.floor(Math.random() * 1e8)));
   const numero = (el) => {
     const l = globalThis.__jackVivi || (globalThis.__jackVivi = []), dove = globalThis.__jackDove || (globalThis.__jackDove = new WeakMap());
     let i = dove.get(el);
-    if (i === undefined) { i = l.push(new WeakRef(el)) - 1; dove.set(el, i); }
+    if (i === undefined) { i = parte + l.push(new WeakRef(el)) - 1; dove.set(el, i); }
     return i;
   };
-  const vivo = (i) => { const r = (globalThis.__jackVivi || [])[i], el = r && r.deref(); return el && el.isConnected ? el : null; };
+  const vivo = (i) => { const r = (globalThis.__jackVivi || [])[i - parte], el = r && r.deref(); return el && el.isConnected ? el : null; };
 
   const elementi = (o) => {
     const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", fondo = cerca ? Infinity : H * 3, cima = cerca ? -Infinity : 0;
@@ -437,7 +443,7 @@ def nome_pulito(nome) -> str:
     n = re.sub(r"\s*\[(password|cursore qui|nuovo)\]", "", " ".join(str(nome or "").split()))
     n = re.sub(r"\s*\((contiene «.*?»|di: .*?|si sceglie tra: .*?)\)", "", n)
     n = re.sub(r"\s*\((?:(?:non )?spuntata|a meta'|(?:non )?scelta|aperta?|chiuso|aperto|spento|attivo|obbligatorio|sei qui|fermo|in riproduzione|"
-               r"non si scrive|da correggere)[^)]*\)\s*$", "", n)
+               r"non si scrive|da correggere|da -?[\d.]+ a -?[\d.]+)[^)]*\)\s*$", "", n)
     return n.replace("(senza nome)", "").strip()
 
 
@@ -569,6 +575,36 @@ def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> st
         return f"{testa}\nLa pagina ha {'una parte sola' if parti == 1 else f'{parti} parti'}: la {parte} non c'è."
     nota = f"\n… (parte {parte} di {parti}: il seguito con «parte» {parte + 1}, oppure «cerca» una parola)" if parte < parti else ""
     return f"{testa}\n{questa or '(non c’è testo da leggere: prova pc_browser_guarda)'}{nota}"
+
+
+_CODA = re.compile(r"(?:[\s.…:*›»>▾▼]|\s(?:(?:ctrl|alt|maiusc|shift|cmd|win|⌘|⌥|⇧)\s?\+?\s?)+\S{1,8}|\sf\d{1,2}|\((?:obbligatorio|required)\))+$")
+
+
+def corto(nome) -> str:
+    """Il nome senza quello che spesso c'e' in fondo e nessuno dice: «Salva con nome…   Ctrl+Maiusc+S» → «salva con nome»."""
+    intero = piano(nome)
+    return _CODA.sub("", intero) or intero
+
+
+def con_nome(elementi: list[dict], voluto: str, anche_dentro: bool = True) -> list[dict]:
+    """Quelli che si chiamano cosi': prima il nome uguale, poi uguale a meno di puntini, due punti e asterischi («Salva con nome…»,
+    «Email *»), poi quelli che cominciano cosi', e solo alla fine quelli che lo contengono («anche_dentro»)."""
+    voluto, breve, nomi = piano(voluto), corto(voluto), [(piano(e.get("n")), e) for e in elementi]
+    prove = [lambda n: n == voluto, lambda n: corto(n) == breve]
+    if len(breve) >= 3:
+        prove += [lambda n: n.startswith(breve), lambda n: breve in n][:2 if anche_dentro else 0]
+    for prova in prove if voluto else ():
+        trovati = [e for n, e in nomi if prova(n)]
+        if trovati:
+            return trovati
+    return []
+
+
+def somiglianti(elementi: list[dict], voluto: str, quanti: int = 5) -> str:
+    """« Forse e' uno di questi: …»: i nomi piu' vicini a quello che Jack cercava e non c'e'."""
+    nomi = {piano(e.get("n"))[:60]: str(e.get("n"))[:60] for e in elementi if e.get("n")}
+    vicini = difflib.get_close_matches(piano(voluto)[:60], list(nomi), quanti, 0.5)
+    return " Forse e' uno di questi: " + ", ".join(f"«{nomi[v]}»" for v in vicini) + "." if vicini else ""
 
 
 def si_trova(atteso: str, dati: dict, testo: str) -> bool:

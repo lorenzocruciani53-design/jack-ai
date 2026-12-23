@@ -352,7 +352,7 @@ _RE_FALLITO = re.compile(
     r"Espressione non valida|Luogo non trovato|Simbolo non trovato|NON ESEGUITO|"
     # Risposte che vogliono dire «non fatto» anche se il servizio ha risposto (21/12/2026): prima contavano come riuscite
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
-    r"SENZA EFFETTO|FERMATO|BLOCCATO|NON CLICCATO|NON MANDATO|NON CARICATO|NON CHIUSO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
+    r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON CLICCATO|NON MANDATO|NON CARICATO|NON CHIUSO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
     # Le frasi di ai_router._strumento_mancante (strumento spento o che qui non c'e'): dal 21/12 non dicevano piu'
@@ -449,6 +449,13 @@ class Quaderno:
         if nome == "piano":
             return ""
         motivo = errore_extra or fallito(nome, risultato)
+        if nome == "pc_passi":  # ogni gesto della fila e' gia' qui, col suo nome (passi_pc.py)
+            if motivo:
+                firma = _firma(nome, argomenti)
+                self.volte[firma] = self.volte.get(firma, 0) + 1
+                if self.volte[firma] >= 2:  # la stessa fila, ferma due volte: rifarebbe da capo anche i gesti riusciti
+                    self.falliti.add(firma)
+            return motivo
         coppie = list(argomenti.items())[:2] if argomenti else []
         # Cosa fa davvero uno strumento con piu' azioni (_nome_del_passo), e a chi, che cosa e quando (quale_fatto): questi si scrivono interi.
         for chiave in ("azione", "solo_bozza", "ripeti", *self._INTERI):

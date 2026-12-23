@@ -263,13 +263,15 @@ def prima_di_agire(tastiera: bool = False, preso: bool = False) -> None:
 
 
 def vai(x: int, y: int, durata: float) -> bool:
-    """Porta il cursore in (x, y) scorrendo. False = a meta' strada l'ha preso l'utente."""
+    """Porta il cursore in (x, y) scorrendo, in «durata» secondi al massimo: se e' vicino ci mette meno. False = a meta' strada l'ha
+    preso l'utente."""
     x0, y0 = _cursore()
-    passi = max(1, int(durata / 0.012))
-    for i in range(1, passi + 1):
-        q = i / passi
-        q = 2 * q * q if q < 0.5 else 1 - (-2 * q + 2) ** 2 / 2
-        punto = (round(x0 + (x - x0) * q), round(y0 + (y - y0) * q))
+    durata = min(max(durata, 0.001), 0.1 + ((x - x0) ** 2 + (y - y0) ** 2) ** 0.5 / 3500)
+    inizio, q = time.perf_counter(), 0.0
+    while q < 1:
+        q = min(1.0, (time.perf_counter() - inizio + 0.012) / durata)
+        dove = 2 * q * q if q < 0.5 else 1 - (-2 * q + 2) ** 2 / 2  # parte piano, corre, rallenta
+        punto = (round(x0 + (x - x0) * dove), round(y0 + (y - y0) * dove))
         _sposta(*punto)
         mio()
         time.sleep(0.012)

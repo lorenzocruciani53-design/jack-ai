@@ -94,6 +94,37 @@ def prima() -> None:
     _metti(_PRIMA, {"foto": _scatta(), "dati": _VISTI.get(insieme.chat_adesso() or "")})
 
 
+def posa(massimo: float = 0.45) -> None:
+    """Dopo un gesto si va avanti appena la finestra e' cambiata e si e' fermata, non dopo un tempo fisso. Se non cambia niente si
+    aspetta tutto: certi programmi rispondono tardi."""
+    era, fine, ultima = (_PRIMA.get(insieme.chat_adesso() or "") or {}).get("foto"), time.time() + massimo, None
+    time.sleep(min(0.08, massimo))
+    while time.time() < fine:
+        ora = _scatta() if era else None
+        if not ora:
+            time.sleep(max(0.0, fine - time.time()))
+            return
+        if _stessa_foto(era, ora) is False and _stessa_foto(ultima, ora):
+            return
+        ultima = ora
+        time.sleep(0.05)
+
+
+def scatto() -> tuple | None:
+    return _scatta()
+
+
+def ultimo_letto() -> dict | None:
+    return _VISTI.get(insieme.chat_adesso() or "")
+
+
+def basta_cosi(dati: dict, foto: tuple | None) -> bool:
+    """L'elenco appena letto e' gia' quello nuovo? Si' se e' diverso da quello di prima del gesto e intanto («foto»: subito prima di
+    leggere) lo schermo e' rimasto fermo: rileggerlo per sicurezza farebbe solo aspettare."""
+    era = (_PRIMA.get(insieme.chat_adesso() or "") or {}).get("dati")
+    return bool(era and foto and differenze(era, dati) and _stessa_foto(foto, _scatta()))
+
+
 def _piano(testo) -> str:
     t = unicodedata.normalize("NFKD", str(testo or "")).lower().replace("\u200b", "")
     return " ".join("".join(c for c in t if not unicodedata.combining(c)).split())
@@ -116,6 +147,13 @@ def _stessa_foto(a: tuple | None, b: tuple | None) -> bool | None:
 def _voci(dati: dict) -> Counter:
     return Counter((e.get("t"), " ".join(str(e.get("n") or "").split())) for e in dati.get("elementi") or []
                    if str(e.get("n") or "").strip() and e.get("t") != "ProgressBar")
+
+
+def _stati(dati: dict) -> dict:
+    """Come stanno le caselle, le scelte, le schede e i pulsanti: solo quelli che si riconoscono dal nome."""
+    voci = [((e.get("t"), " ".join(str(e.get("n") or "").split())), str(e.get("s") or "")) for e in dati.get("elementi") or [] if e.get("n")]
+    quanti = Counter(k for k, _s in voci)
+    return {k: s for k, s in voci if quanti[k] == 1}
 
 
 def _campi(dati: dict) -> dict:
@@ -147,6 +185,9 @@ def differenze(a: dict | None, b: dict | None) -> list[str] | None:
     for nome in ca.keys() & cb.keys():
         if ca[nome] != cb[nome]:
             out.append(f"il campo «{nome[:40] or 'senza nome'}» ora " + (f"contiene «{cb[nome][:60]}»" if cb[nome] else "e' vuoto"))
+    sa, sb = _stati(a), _stati(b)
+    for voce in [v for v in sb if v in sa and sa[v] != sb[v]][:3]:
+        out.append(f"«{voce[1][:40]}» adesso e' {sb[voce]}" if sb[voce] else f"«{voce[1][:40]}» non e' piu' {sa[voce]}")
     nuove, sparite = list((vb - va).keys()), list((va - vb).keys())
     if nuove:
         out.append("comparsi " + _elenco(nuove))

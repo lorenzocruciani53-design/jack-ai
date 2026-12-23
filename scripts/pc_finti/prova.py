@@ -78,11 +78,11 @@ def programma():
 
 
 class Finestra:
-    def __init__(self, titolo, x, y, colore):
+    def __init__(self, titolo, x, y, colore, quale="finestra"):
         self.titolo, self.colore = titolo, tuple(int(colore[i:i + 2], 16) for i in (1, 3, 5))
         self.registro = TMP / f"{titolo.replace(' ', '_')}_{time.time_ns()}.txt"
-        comando = ([sys.executable, str(QUI / "finestra_mac.py"), titolo, str(x), str(y), colore, str(self.registro)] if SU_MAC else
-                   [str(programma()), "-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(QUI / "finestra.ps1"), titolo,
+        comando = ([sys.executable, str(QUI / f"{quale}_mac.py"), titolo, str(x), str(y), colore, str(self.registro)] if SU_MAC else
+                   [str(programma()), "-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(QUI / f"{quale}.ps1"), titolo,
                     colore, str(self.registro)])
         self.p = subprocess.Popen(comando, env={**os.environ, "FINESTRA_X": str(x), "FINESTRA_Y": str(y)}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         fine = time.time() + 40
@@ -237,6 +237,90 @@ def riscontro(f):
         J("chiudi", cosa=(m.group(1) if m else cosa), senza_salvare=True); J("fine")
 
 
+def modulo():
+    """Un modulo con di tutto, compilato come lo compila pc_passi: una fila di gesti, solo coi nomi."""
+    f = Finestra("Prova Modulo", 90, 90, VERDE, "modulo")
+    J("nuova"); J("finestre", porta_davanti=f.titolo)
+    r = J("elementi"); t = r.get("testo", "")
+    print(t, flush=True)
+    ver("Accetto le condizioni (non spuntata)" in t and "Novita via email (spuntata)" in t, "dice quali caselle sono spuntate", t)
+    ver("Azienda (non scelta)" in t and "Privato (scelta)" in t, "e quale scelta e' fatta", t)
+    ver("Avanti (spento)" in t and "pc_passi" in t, "un pulsante spento lo dice, e tanti campi li fa riempire insieme", t)
+    r = J("clicca_elemento", nome="Avanti")
+    ver(not r["ok"] and "spento" in r["errore"] and "«Email»" in r["errore"], "sul pulsante spento non clicca: dice che cosa manca", breve(r))
+    inizio = time.time()
+    fila = [("scrivi_testo", {"nome": "Nome", "testo": "Niccolò D'Asti"}), ("scrivi_testo", {"nome": "Email", "testo": "niccolo.dasti+prova@esempio.it"}),
+            ("scrivi_testo", {"nome": "Telefono", "testo": "+39 333 1234567"}), ("scrivi_testo", {"nome": "Città", "testo": "forli"}),
+            ("clicca_elemento", {"nome": "Accetto le condizioni"}), ("clicca_elemento", {"nome": "Azienda"}), ("clicca_elemento", {"nome": "Novita via email"}),
+            ("clicca_elemento", {"nome": "Avanti", "mi_aspetto": "Elaborazione in corso"}), ("aspetta", {"testo": "Registrazione completata", "secondi": 20})]
+    fatti = [J(azione, serie="modulo1", **a) for azione, a in fila]
+    quanto = time.time() - inizio
+    e = f.aspetta("avanti", 1)
+    giusto = {"cosa": "avanti", "nome": "Niccolò D'Asti", "mail": "niccolo.dasti+prova@esempio.it", "tel": "+39 333 1234567", "citta": "Forlì", "news": False, "azienda": True}
+    ver(e and e[-1] == giusto, "nove gesti di fila: il modulo arriva giusto, accenti, chiocciola e piu' compresi", (e, [breve(r) for r in fatti]))
+    ver(all(r["ok"] for r in fatti) and "Registrazione completata» si vede" in fatti[-1]["testo"], "e aspetta che la registrazione finisca", breve(fatti[-1]))
+    ver("spuntata" in fatti[4].get("testo", "").split("\n")[0], "dopo il clic dice che la casella si e' spuntata", breve(fatti[4]))
+    print(f"     nove gesti in {quanto:.1f} s, compresa l'attesa di 1,5", flush=True)
+    r = J("scrivi_testo", nome="Città", testo="Verona")
+    ver(not r["ok"] and "«Milano»" in str(r), "una voce che nel menu a tendina non c'e': dice quali ci sono", breve(r))
+    for nome, cosa in (("Paga ora", "pagato"), ("richiesta", "inviato")):
+        r = J("clicca_elemento", nome=nome, serie="modulo2")
+        ver(not r["ok"] and "NON CLICCATO" in r["errore"] and not f.eventi(cosa), f"«{nome}»: non lo clicca", breve(r))
+    r = J("clicca_elemento", nome="File > Salva con nome")
+    ver(r["ok"] and [q["v"].rstrip(".…") for q in f.aspetta("menu", 1)] == ["Salva con nome"], "sceglie nel menu dicendo la strada", (breve(r), f.eventi("menu")))
+    r = J("clicca_elemento", nome="File", serie="modulo3"); r = J("clicca_elemento", nome="Salva", serie="modulo3")
+    ver(r["ok"] and [q["v"] for q in f.aspetta("menu", 2)][1:] == ["Salva"], "e anche aprendolo: la voce che compare dopo si aspetta, e non la confonde", (breve(r), f.eventi("menu")))
+    r = J("clicca_elemento", nome="File > Stampa")
+    ver(not r["ok"] and len(f.eventi("menu")) == 2, "un comando che non c'e' non diventa un altro", breve(r))
+    if SU_MAC:
+        r = J("elementi", cerca="incolla")
+        ver("Modifica > Incolla" in r.get("testo", "") and "cmd+v" in r["testo"], "trova un comando nei menu chiusi, con la scorciatoia", breve(r))
+        ver("Menu in alto: " in J("elementi")["testo"], "dice quali menu ci sono in alto")
+    J("fine"); f.chiudi()
+
+
+def tastiere(f):
+    """Lo stesso testo su quattro tastiere: pyautogui sulla italiana sbagliava «@», «#», «+», «<»."""
+    import ctypes
+    u = ctypes.WinDLL("user32")
+    u.LoadKeyboardLayoutW.restype = u.FindWindowW.restype = ctypes.c_void_p
+    u.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+    strano = "mario.rossi+prova@esempio.it #1 <a> {b} [c] ~ ` ^ € è É «ciao» 12+5*3 \\ | \"x\" 😀"
+    J("nuova"); J("finestre", porta_davanti=f.titolo)
+    for nome, codice in (("italiana", "00000410"), ("francese", "0000040C"), ("tedesca", "00000407"), ("americana", "00000409")):
+        u.PostMessageW(u.FindWindowW(None, f.titolo), 0x50, None, u.LoadKeyboardLayoutW(codice, 1))
+        time.sleep(0.6)
+        r = J("scrivi_testo", nome="Nome", testo=strano, sostituisci=True, serie=codice)
+        ver(r["ok"] and f.testo == strano, f"tastiera {nome}: ogni segno arriva giusto", (f.testo, breve(r)))
+        u.keybd_event(0x14, 0, 0, 0); u.keybd_event(0x14, 0, 2, 0)  # BlocMaiusc acceso
+        r = J("scrivi_testo", nome="Nome", testo="Ciao Mario", sostituisci=True, serie=codice)
+        ver(f.testo == "Ciao Mario", f"tastiera {nome}: anche col BlocMaiusc acceso", (f.testo, breve(r)))
+        u.keybd_event(0x14, 0, 0, 0); u.keybd_event(0x14, 0, 2, 0)
+    lungo = "riga uno\nriga due è più lunga\n" * 20
+
+    subprocess.run(["powershell", "-NoProfile", "-Command", "Set-Clipboard -Value 'quello di prima'"], check=False)
+    r = J("scrivi_testo", nome="Nome", testo=lungo, sostituisci=True, serie="lungo")
+    ver(f.testo == lungo, "un testo lungo su piu' righe si incolla", (len(f.testo), breve(r)))
+    c = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"], capture_output=True, text=True).stdout.strip()
+    ver(c == "quello di prima", "e gli appunti dell'utente tornano com'erano", c[:100])
+    J("fine")
+
+
+def attese(f):
+    """Aspettare una scritta non tiene il mouse: un'altra chat intanto lavora."""
+    J("nuova", "attesa"); J("finestre", "attesa", porta_davanti=f.titolo)
+    esito = {}
+    filo = threading.Thread(target=lambda: esito.update(J("aspetta", "attesa", testo="Una scritta che non arriva", secondi=8)))
+    filo.start(); time.sleep(0.5)
+    inizio, n = time.time(), len(f.eventi("conta"))
+    J("nuova", "altra"); J("finestre", "altra", porta_davanti=f.titolo)
+    r = J("clicca_elemento", "altra", nome="Conta")
+    ver(r["ok"] and len(f.aspetta("conta", n + 1)) == n + 1 and time.time() - inizio < 6, "mentre una chat aspetta un'altra lavora", (time.time() - inizio, breve(r)))
+    filo.join(30)
+    ver("NON ANCORA" in esito.get("testo", ""), "quello che non arriva lo dice", breve(esito))
+    J("fine", "attesa"); J("fine", "altra")
+
+
 def due_chat(a, b, dove):
     """Due chat insieme: ognuna scrive nella sua finestra, sei volte, e nessuna sbaglia."""
     guai = []
@@ -314,6 +398,13 @@ def main():
         giro(a, "schermo unico")
         parte("Ha funzionato? Il controllo dopo ogni gesto")
         riscontro(a)
+        parte("Un modulo compilato in una fila sola")
+        modulo()
+        if not SU_MAC:
+            parte("Tastiere di quattro paesi")
+            tastiere(a)
+        parte("Aspettare senza fermare gli altri")
+        attese(a)
 
     s2 = Secondo()
     primo = next(s for s in schermi() if s[:2] == (0, 0))

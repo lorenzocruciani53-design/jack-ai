@@ -318,7 +318,7 @@ _RIPENSA = re.compile(r"\b(?:anzi|oppure|od?|piuttosto|meglio|(?<!^)scusa(?!\s+(
 _LASCIALO = re.compile(r"\s+(?:invece\s+)?(?:no|non|lasci\w+|tien\w+|mantien\w+|resta|rimane|deve\s+rest\w+)\b")
 _DENTRO = re.compile(r"\b(?:in|su|sul|da|dal|nel|dentro|con|tramite)\s+$")   # «la scheda di YouTube su Chrome»: Chrome dice dov'e'
 _NON_TITOLO = {"finestra", "scheda", "senza", "nome", "pagina", "docx", "xlsx", "pptx", "documento", "programma", "microsoft", "google", "arrivo"}
-_GUARDA = re.compile(r"pc_(?:finestre|foto_schermo|guarda_schermo|leggi_schermo|elementi|finestra_leggi)\(")
+_GUARDA = re.compile(r"pc_(?:finestre|foto_schermo|guarda_schermo|leggi_schermo|elementi|finestra_leggi|aspetta|browser_aspetta)\(")
 _BELLI = {"whatsapp": "WhatsApp", "youtube": "YouTube", "powerpoint": "PowerPoint", "vs code": "VS Code", "vlc": "VLC", "obs": "OBS", "gimp": "GIMP", "chatgpt": "ChatGPT",
           "tiktok": "TikTok", "linkedin": "LinkedIn", "itunes": "iTunes", "posta": "la posta", "browser": "il browser", "blocco note": "il blocco note",
           "calcolatrice": "la calcolatrice", "terminale": "il terminale", "gestione attivita": "la gestione attività", "impostazioni": "le impostazioni"}
@@ -492,8 +492,8 @@ _COSA = re.compile(r"(?i)(?:^|\s+)(?:il|lo|la|i|gli|le|un|una|uno|quest[oaie]|tu
                    r"sold\w+|invit\w+|augur\w+|salut\w+|baci\w*|appunt\w+|list[ae]|ricett\w+|preventiv\w+|fattur\w+|contratt\w+|verbal\w+|posizion\w+|screenshot|immagin\w+|gif|not[ae]|"
                    r"curriculum|ricevut\w+|bigliett\w+|programm\w+|orar\w+|conferm\w+|rispost\w+|copi[ae]|niente|qualcosa|subito|oggi|domani|stasera|adesso|ora|dopo|entro|prima|alle|"
                    r"verso|grazie|ciao|buon\w*|ok|okay|no|s[iì]|va\s+bene|certo|perfetto|anche|pure|invece|appena|quando|perch\w+)\b.*$|\s+(?:l|un)'.*$")
-_PUO_MANDARE = re.compile(r"^(?:pc_(?!(?:messaggio|chiudi|apri|impostazioni|finestre|foto_schermo|foto_pagina|elementi|leggi_schermo|guarda_schermo|scorri|"
-                          r"finestra_leggi|accendi|accedi|browser_(?:apri|leggi|elementi|scorri|guarda|chiudi))\()\w+|esegui_comando|connettore_usa|"
+_PUO_MANDARE = re.compile(r"^(?:pc_(?!(?:messaggio|chiudi|apri|impostazioni|finestre|foto_schermo|foto_pagina|elementi|leggi_schermo|guarda_schermo|scorri|aspetta|"
+                          r"finestra_leggi|accendi|accedi|browser_(?:apri|leggi|elementi|scorri|guarda|chiudi|aspetta))\()\w+|esegui_comando|connettore_usa|"
                           r"avvia_\w+|\w*(?:lavor|squadra|frecc|mani)\w*)\(")
 _MANDANO = {"pc_messaggio": ("a",), "posta_scrivi": ("a", "cc"), "posta_a_tanti": ("destinatari",), "team_scrivi": ("dove",)}
 _MANDA_A_CAPO = re.compile(r"(?i)\ba\s+(?:parte|capo|memoria|monte|fondo|quel\s+paese|fuoco|puntino)\b")

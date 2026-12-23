@@ -127,9 +127,42 @@ jobs:
           path: uscita
           retention-days: 7
 
+  # Il browser di Jack su un Chrome vero, acceso da lui come a casa dell'utente (scripts/pc_finti/prova_browser.py)
+  browser:
+    runs-on: ${{ matrix.pc }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {pc: windows-latest, modo: --finestre}
+          - {pc: macos-15-intel, modo: --finestre}
+          - {pc: ubuntu-latest, modo: ""}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 websockets==15.0.1 cryptography
+      - if: runner.os == 'Windows'
+        run: python -m pip install --quiet pyautogui==0.9.54 comtypes==1.5.0
+      - if: runner.os == 'macOS'
+        run: python -m pip install --quiet pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Vision pyobjc-framework-Cocoa
+      - name: Jack naviga
+        shell: bash
+        run: |
+          mkdir -p uscita; set -o pipefail
+          python -X utf8 -u scripts/pc_finti/prova_browser.py ${{ matrix.modo }} 2>&1 | tee uscita/esito.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-${{ matrix.pc }}
+          path: uscita
+          retention-days: 7
+
   # Risultati e foto dell'ultima prova sul ramo «pc-finti-esiti» (solo questo pezzo puo' scrivere, e non esegue niente di Jack)
   esiti:
-    needs: [windows, mac, paint]
+    needs: [windows, mac, paint, browser]
     if: always()
     runs-on: ubuntu-latest
     permissions:

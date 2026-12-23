@@ -645,8 +645,9 @@ def _scrivi_unicode(testo: str) -> None:
 def _scrivi(testo: str) -> None:
     import ctypes
     import pyautogui
+    from . import tastiera
     _guardia(ctypes.windll.user32)
-    pyautogui.write(testo, interval=0.01)
+    tastiera.scrivi(pyautogui, testo)  # sulla tastiera francese i numeri vogliono il maiuscolo
     _segna_mio()
 
 

@@ -27,7 +27,7 @@ import subprocess
 import sys
 import time
 
-from . import cornice, insieme, mac, mano, posto, riscontro, turno_schermo
+from . import cornice, insieme, mac, mano, menu, posto, riscontro, tastiera, turno_schermo
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
 LARGO_DIRETTA = 1280     # massimo per la diretta sul telefono
@@ -624,28 +624,82 @@ def clicca(a: dict) -> str:
     riscontro.prima()
     pg.click(x, y, clicks=2 if doppio else 1, interval=0.12, button=bottone)
     mano.mio()
-    time.sleep(0.45)
+    riscontro.posa()
     tipo = "Doppio clic" if doppio else ("Clic destro" if bottone == "right" else "Clic")
     return f"{tipo} fatto in ({a.get('x')}, {a.get('y')})." + _dopo(3.0)
 
 
-def clicca_elemento(a: dict) -> str:
+def _si_puo(e: dict, detto: str) -> None:
+    """Pagare mai; mandare solo se Jack ha detto il nome vero del pulsante, che e' quello che il server controlla e fa confermare."""
+    from . import pc_pagina
+    if e["t"] not in ("Button", "SplitButton", "Hyperlink"):
+        return
+    if pc_pagina.PAGA_PULSANTE.search(e["n"]):
+        raise ErroreSchermo(f"NON CLICCATO: «{e['n'][:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto e che quel clic "
+                            "lo fa lui.")
+    if pc_pagina.MANDA.search(e["n"]) and not pc_pagina.MANDA.search(detto):
+        raise ErroreSchermo(f"NON CLICCATO: quel pulsante manda qualcosa («{e['n'][:60]}»). Rifallo col suo nome intero e con «manda_a» (a chi): "
+                            "l'app chiede la conferma all'utente.")
+
+
+def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[dict, int, int]:
+    """Il cursore sull'elemento detto per numero e nome (dentro una fila di gesti basta il nome): (elemento, x, y)."""
     from . import elementi
-    pg = _pg()
     e: dict = {}
 
     def dove(dati: dict | None) -> tuple[int, int]:
         try:
-            e.update(elementi.elemento(a.get("numero"), str(a.get("nome") or ""), dati))
+            e.clear()
+            e.update(elementi.elemento(a.get("numero"), str(a.get("nome") or ""), dati, str(a.get("serie") or ""), scrivere))
         except elementi.Errore as exc:
             raise ErroreSchermo(str(exc)) from exc
+        if not scrivere:
+            _si_puo(e, elementi._nome_pulito(a.get("nome")))
+        elif e.get("p"):
+            raise ErroreSchermo("Quello è un campo password: Jack non scrive password. Chiedi all'utente di scriverla lui e di dirti quando ha fatto.")
         return e["x"], e["y"]
+    return (e, *_porta(dove, durata))
 
-    x, y = _porta(dove, 0.35)
+
+def _dal_menu(a: dict, via: list[str]) -> str:
+    """«File > Salva con nome»: la voce si sceglie senza aprire il menu, o se il programma non lo permette aprendolo col mouse."""
+    from . import elementi
+    posto.pronto(tastiera=True)
+    davanti = posto._davanti()
+    _si_lascia_usare(davanti)
+    try:
+        voce = menu.trova(via)
+    except menu.Errore as exc:
+        raise ErroreSchermo(str(exc)) from exc
+    if voce:
+        _si_puo({"n": voce["via"][-1], "t": "Button"}, via[-1])
+        riscontro.prima()
+        try:
+            menu.premi(voce)
+        except menu.Errore as exc:
+            raise ErroreSchermo(str(exc)) from exc
+        mano.mio()
+        riscontro.posa(0.5)
+        return f"Scelto «{' > '.join(voce['via'])}» nei menu." + _dopo(4.0)
+    serie = str(a.get("serie") or f"menu {time.time()}")
+    elementi.in_fila(serie)
+    for i, pezzo in enumerate(via):
+        try:
+            clicca_elemento({"nome": pezzo, "serie": serie})
+        except ErroreSchermo as exc:
+            raise ErroreSchermo((f"Aperto «{' > '.join(via[:i])}», ma " if i else "") + str(exc)) from exc
+    return f"Scelto «{' > '.join(via)}»." + _dopo(4.0)
+
+
+def clicca_elemento(a: dict) -> str:
+    pg, via = _pg(), menu.strada(a.get("nome")) if not a.get("numero") else []
+    if via:
+        return _dal_menu(a, via)
+    e, x, y = _porta_su(a)
     riscontro.prima()
     pg.click(x, y, clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
     mano.mio()
-    time.sleep(0.4)
+    riscontro.posa(0.4)
     return f"Cliccato «{(e['n'] or 'campo senza nome')[:50]}»." + _dopo(4.0)
 
 
@@ -663,10 +717,15 @@ def leggi_elementi(a: dict) -> str:
         raise ErroreSchermo(str(exc) + nota) from exc
 
 
-def _negli_appunti(testo: str) -> None:
+def _negli_appunti(testo: str) -> dict | None:
+    """Ritorna com'erano gli appunti, da rimettere quando il testo e' arrivato (tastiera.rimetti)."""
     if mac.SU_MAC:
         mac.scrivi_appunti(testo)
-        return
+        return None
+    try:
+        return tastiera.negli_appunti(testo)
+    except (AttributeError, OSError, ValueError):
+        pass  # come prima, con un programma di Windows
     subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command",
          "[Console]::InputEncoding=[Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())"],
@@ -675,15 +734,17 @@ def _negli_appunti(testo: str) -> None:
     )
 
 
-def _incolla(pg, testo: str) -> None:
-    """Incolla il testo dove c'e' il cursore. Sul Mac con cmd+v, e poi rimette gli appunti di prima."""
+def _incolla(pg, testo: str) -> dict | None:
+    """Incolla il testo dove c'e' il cursore. Sul Mac con cmd+v, e poi rimette gli appunti di prima; su Windows li ritorna: si
+    rimettono a testo arrivato, se no il programma incollerebbe quelli."""
     if mac.SU_MAC:
         mac.controlla_accessibilita()
         mac.incolla(testo)
-    else:
-        _negli_appunti(testo)
-        posto.pronto(tastiera=True)  # preparare gli appunti richiede un attimo: davanti c'e' ancora la finestra giusta?
-        pg.hotkey("ctrl", "v")
+        return None
+    com_erano = _negli_appunti(testo) if tastiera.vera(pg) else None
+    posto.pronto(tastiera=True)  # preparare gli appunti richiede un attimo: davanti c'e' ancora la finestra giusta?
+    pg.hotkey("ctrl", "v")
+    return com_erano
 
 
 def _tutto_scelto() -> None:
@@ -728,10 +789,31 @@ def scrivi_testo(a: dict) -> str:
         raise ErroreSchermo("Manca il testo da scrivere.")
     if len(testo) > MAX_TESTO:
         raise ErroreSchermo("Testo troppo lungo da scrivere a mano (massimo 5000 caratteri): per i file usa scrivi_file.")
+    from . import elementi
+    campo, com_erano = None, None
+    if a.get("numero") or str(a.get("nome") or "").strip():  # prima il clic nel campo: qui, senza un altro giro
+        try:
+            campo, x, y = _porta_su(a, scrivere=True)
+        except ErroreSchermo as exc:
+            raise ErroreSchermo(f"non ho potuto cliccare il campo «{elementi._nome_pulito(a.get('nome'))[:60]}», niente e' stato scritto: {exc}") from exc
+        riscontro.prima()
+        try:
+            fatto = elementi.imposta(campo, testo) if campo["t"] in ("ComboBox", "Slider") and testo and (mac.SU_MAC or tastiera.vera(pg)) else None
+        except elementi.Errore as exc:
+            raise ErroreSchermo(str(exc)) from exc
+        if fatto:
+            mano.mio()
+            riscontro.posa(0.35)
+            return fatto + "." + _dopo(2.0)
+        pg.click(x, y)
+        mano.mio()
+        if tastiera.vera(pg) or mac.SU_MAC:
+            elementi.aspetta_cursore()
     posto.pronto(tastiera=True)
     davanti = posto._davanti()
     _si_lascia_usare(davanti)
-    riscontro.prima()
+    if not campo:
+        riscontro.prima()
     if sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
         pg.hotkey("ctrl", "a")  # sul Mac diventa cmd+a (vedi mac.combinazione)
         _tutto_scelto()
@@ -740,31 +822,48 @@ def scrivi_testo(a: dict) -> str:
         mano.mio()
     if testo:
         # Un «a capo» battuto e' un Invio, e in una chat manda il messaggio: i testi su piu' righe si incollano.
-        # Sul Mac anche gli accenti si battono (caratteri Unicode), come una persona.
-        if (testo.isascii() or mac.SU_MAC) and len(testo) <= 200 and "\n" not in testo and "\r" not in testo:
-            for i in range(0, len(testo), 8):
-                pg.write(testo[i:i + 8], interval=0.01)
+        pezzo = 8 if mac.SU_MAC else tastiera.PEZZO
+        if len(testo) <= tastiera.MASSIMO_BATTUTO and "\n" not in testo and "\r" not in testo:
+            for i in range(0, len(testo), pezzo):
+                try:
+                    tastiera.scrivi(pg, testo[i:i + pezzo])
+                except tastiera.NonArriva as exc:
+                    raise ErroreSchermo("Windows non fa arrivare i tasti in questa finestra: di solito è di un programma aperto come "
+                                        "amministratore. Lì può scrivere solo l'utente.") from exc
                 mano.mio()
-                time.sleep(0.08)
+                time.sleep(0.08 if mac.SU_MAC else 0.025)
                 if mano.toccato():  # ha preso il mouse o la tastiera mentre scrivevo
                     mano.aspetta()
                     mano.mio()
-                    return (f"PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «{testo[:i + 8]}». "
+                    return (f"PAUSA: l'utente ha usato il PC mentre scrivevi. Hai scritto solo «{testo[:i + pezzo]}». "
                             "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
                 if posto.altra_finestra(davanti):  # comparsa da sola: il resto finirebbe li' dentro
-                    return (f"PAUSA: mentre scrivevi e' comparsa davanti un'altra finestra. Hai scritto solo «{testo[:i + 8]}». "
+                    return (f"PAUSA: mentre scrivevi e' comparsa davanti un'altra finestra. Hai scritto solo «{testo[:i + pezzo]}». "
                             "Controlla dove sei (qui sotto) e scrivi il resto." + _dopo(1.0))
-        else:  # lettere accentate, piu' righe e testi lunghi: si incolla, che e' anche piu' veloce
-            _incolla(pg, testo)
+        else:  # piu' righe e testi lunghi: si incolla, che e' anche piu' veloce
+            com_erano = _incolla(pg, testo)
             mano.mio()
     if invio:
+        if com_erano is not None:
+            time.sleep(0.15)  # che il testo incollato sia arrivato, prima dell'Invio
         pg.press("enter")
         mano.mio()
-    time.sleep(0.35)
-    if invio:
-        return f"Scritto ({len(testo)} caratteri) e premuto Invio." + _dopo(3.0)
-    from . import elementi
-    return f"Scritto ({len(testo)} caratteri)." + elementi.dopo_azione(1.0, scritto=testo)
+    riscontro.posa(0.35)
+    esito = (f"Scritto ({len(testo)} caratteri) e premuto Invio." + _dopo(3.0) if invio else
+             f"Scritto ({len(testo)} caratteri)." + elementi.dopo_azione(1.0, scritto=testo))
+    tastiera.rimetti(com_erano)
+    return esito + (_nel_campo(campo, testo) if campo and testo and not invio else "")
+
+
+def _nel_campo(campo: dict, testo: str) -> str:
+    """Il campo adesso contiene quello che si e' scritto? Se si legge altro lo si dice: un formato rifiutato, un numero di troppo."""
+    solo = lambda t: re.sub(r"\W", "", str(t or "")).lower()
+    voluto = solo(testo)[:40]
+    ora = [e for e in (riscontro.ultimo_letto() or {}).get("elementi") or [] if e["t"] == campo["t"] and e["n"] == campo["n"] and e.get("v")]
+    if not voluto or not ora or any(voluto in solo(e["v"]) or solo(e["v"]) in solo(testo) for e in ora):
+        return ""
+    vicino = min(ora, key=lambda e: abs(e["x"] - campo["x"]) + abs(e["y"] - campo["y"]))
+    return f"\n(ATTENZIONE: il campo «{campo['n'][:40]}» adesso contiene «{vicino['v'][:80]}», non quello che hai scritto.)"
 
 
 _NOMI_TASTI = {
@@ -803,7 +902,7 @@ def premi_tasti(a: dict) -> str:
     if set(reali) == {"ctrl", "a"}:
         _tutto_scelto()
     mano.mio()
-    time.sleep(0.45)
+    riscontro.posa()
     fatti = mac.descrivi(premuti) if mac.SU_MAC and premuti else "+".join(reali)
     return f"Premuto {fatti}." + _dopo(3.0)
 
@@ -823,7 +922,7 @@ def scorri(a: dict) -> str:
     riscontro.prima()
     pg.scroll(passi if str(a.get("direzione") or "").lower().startswith("s") else -passi)
     mano.mio()
-    time.sleep(0.35)
+    riscontro.posa(0.35)
     return "Pagina scorsa." + _dopo(1.0)
 
 
@@ -1013,6 +1112,54 @@ def _col_turno(nome: str, frase: str, a: dict, fai):
         posto.finisci(turno_schermo.lascia(*mano.ultimo_tocco(), agito=not solo_letto or posto.ha_mosso()))
 
 
+def _c_e_scritto(voluta: str, con_foto: bool) -> str:
+    """Quella scritta c'e' nella finestra di questa chat, o in quella che le si e' aperta davanti? "" = no; se no, dove si e' letta."""
+    from . import elementi
+    p = posto.mio()
+    sua = int(getattr(p, "finestra", 0) or 0) if WINDOWS and not mac.SU_MAC else 0
+    for finestra in dict.fromkeys((sua, 0)):  # 0 = quella davanti
+        try:
+            if riscontro._c_e(voluta, None, elementi._interroga(**({"finestra": finestra} if finestra else {}))):
+                return "elenco"
+        except Exception:  # noqa: BLE001 - si e' chiusa, o non si lascia leggere
+            continue
+    return "foto" if con_foto and riscontro._scritte(voluta) else ""
+
+
+def _attendi(a: dict) -> dict:
+    """Aspetta che una scritta compaia, o se ne vada («Installazione in corso»), senza tenere mouse e tastiera: intanto l'utente e le
+    altre chat lavorano. Senza scritta aspetta solo che la finestra si fermi."""
+    voluta, via = " ".join(str(a.get("testo") or "").split())[:80], bool(a.get("sparisce"))
+    secondi = max(1.0, min(600.0, float(a.get("secondi") or 60)))
+    segno, inizio = cornice.passo(f"Aspetto «{voluta}»" if voluta else "Aspetto un attimo"), time.time()
+    foto_dopo, come, nota = 0.0, "", ""
+    if not voluta:
+        time.sleep(min(secondi, 10.0) if a.get("secondi") else 0.5)
+    while voluta:
+        if cornice.fermato():
+            raise _Fermato()
+        passati = time.time() - inizio
+        dove = _c_e_scritto(voluta, passati >= foto_dopo)
+        if passati >= foto_dopo:  # leggere le scritte dall'immagine costa: non a ogni giro
+            foto_dopo = passati + 5
+        come = dove or come
+        if bool(dove) != via and (not via or come != "foto" or passati >= foto_dopo - 5):
+            break
+        if passati > secondi:
+            nota = f"(NON ANCORA: dopo {round(secondi)} secondi «{voluta}» " + ("c'e' ancora" if via else "non e' comparso") + \
+                ". Guarda com'e' adesso: aspetta ancora, o cambia strada.)"
+            break
+        time.sleep(0.4 if passati < 10 else 1.5)
+    cornice.esito(segno, 2 if nota else 1)
+    if voluta and not nota:
+        nota = f"(CONTROLLO: «{voluta}» " + ("non c'e' piu'" if via else "si vede") + f", dopo {time.time() - inizio:.0f} secondi.)"
+    try:
+        letto = str(_jack("elementi", {"attesa_turno": a.get("attesa_turno")}).get("testo") or "")
+    except (ErroreSchermo, Occupato, mano.Occupato):  # aspettare e' riuscito lo stesso
+        letto = "Per vedere com'e' adesso usa pc_elementi."
+    return {"testo": f"{nota}\n{letto}".strip()}
+
+
 def _foto(a: dict) -> dict:
     if not posto.da_rimettere():
         return guarda(a.get("schermo"), a.get("zona"))
@@ -1130,6 +1277,10 @@ def esegui(azione: str, a: dict) -> dict:
                 return {"ok": True, "testo": senza_mouse.leggi(a) if nome == "finestra_leggi" else senza_mouse.usa(a)}
             except senza_mouse.Errore as exc:
                 raise ErroreSchermo(str(exc)) from exc
+        from . import elementi
+        elementi.in_fila(a.get("serie"))
+        if nome == "aspetta":
+            return {"ok": True, **_attendi(a)}
         if nome == "guarda" or nome in _AZIONI_JACK:
             return {"ok": True, **_jack(nome, a)}
         return {"ok": False, "errore": "Azione dello schermo sconosciuta: aggiorna Jack su questo PC."}

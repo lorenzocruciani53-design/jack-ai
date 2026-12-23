@@ -39,6 +39,7 @@ from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione
 from . import detto_fatto, pagamenti_detti  # «il pagamento è stato effettuato», «Prese!», «ci ho pensato io»: solo se risulta
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
+from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
@@ -47,7 +48,7 @@ from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voc
 # I pezzi grandi stanno in file loro (22/12/2026): qui si importano, cosi' chi usa ai_router.X li trova come prima.
 from .strumenti_ai import (  # noqa: F401
     ATTESA_SCHERMO, DURATA_FOTO_CHAT, MAX_GIRI_CODICE, MAX_GIRI_PC, SCHERMI_IN_USO, TOOLS, TOOLS_BROWSER,
-    TOOLS_CODICE, TOOLS_PC, TOOLS_SISTEMA, _AZIONI_SCHERMO, _COSE_SISTEMA, _DETTAGLIO_DISEGNO, _DIRE_CHI_CE,
+    TOOLS_CODICE, TOOLS_PASSI, TOOLS_PC, TOOLS_SISTEMA, _AZIONI_SCHERMO, _COSE_SISTEMA, _DETTAGLIO_DISEGNO, _DIRE_CHI_CE,
     _FOTO_CHAT, _MANDA_A, _MANO_BROWSER, _MI_ASPETTO, _NOMI_BROWSER, _NOMI_CODICE, _NOMI_PC, _NOMI_SISTEMA, _PC_SCELTA, _PERCORSO,
     _PERCORSO_PC, _PER_IL_GESTO, _QUALE_SCHERMO, _SCHERMO_LEGGE, _SCRIVONO_CODICE, _SCRIVONO_PC, _SPIEGA,
     _TITOLO_DISEGNO, _categoria_richiesta, _strumento,
@@ -193,13 +194,14 @@ TOOLS_SCHERMO = [
                "schede, link e testi VERI della finestra in primo piano, numerati, e dove sta il cursore. Le azioni ti "
                "rimandano gia' questo elenco aggiornato: chiamalo con «cerca» quando quello che ti serve non c'e', o "
                "per rileggere.",
-               {"cerca": {"type": "string", "description": "facoltativo: solo quelli che contengono questo testo"}}, []),
+               {"cerca": {"type": "string", "description": "facoltativo: solo quelli che contengono questo testo (anche nei menu chiusi)"}}, []),
     _strumento("pc_clicca_elemento", "Clicca un pulsante/campo/testo dell'ULTIMO elenco ricevuto (quello che torna dopo "
                "ogni azione o da pc_elementi): «numero» e' il numero a sinistra (NON le coordinate), «nome» il testo "
-               "dopo i due punti, identico. Ti risponde con l'elenco aggiornato.",
+               "dopo i due punti, identico. Per un comando dei menu del programma basta «nome» con tutta la strada, es. «File > Salva "
+               "con nome»: lo sceglie anche a menu chiuso. Ti risponde con l'elenco aggiornato.",
                {"numero": {"type": "integer"}, "nome": {"type": "string"},
                 "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
-                "doppio": {"type": "boolean"}, "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["numero", "nome"]),
+                "doppio": {"type": "boolean"}, "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["nome"]),
     _strumento("pc_clicca", "Clicca nel punto (x, y) dello schermo, con le coordinate dell'ultimo pc_guarda_schermo.",
                {"x": {"type": "integer"}, "y": {"type": "integer"},
                 "tasto": {"type": "string", "description": "sinistro (predefinito) o destro"},
@@ -207,7 +209,7 @@ TOOLS_SCHERMO = [
     _strumento("pc_scrivi_testo", "Scrive un testo con la tastiera nel campo giusto: dai «numero» e «nome» del campo "
                "(dall'ultimo elenco) e lo clicca da solo prima di scrivere, senza un passaggio in piu'; senza, scrive dove "
                "c'e' il cursore. Si AGGIUNGE a quello che il campo contiene gia': per una ricerca nuova o un campo da "
-               "rifare usa «sostituisci».",
+               "rifare usa «sostituisci». In un menu a tendina scrivi la voce da scegliere, in un cursore (volume, zoom) il numero.",
                {"testo": {"type": "string"}, "invio": {"type": "boolean", "description": "premi Invio alla fine"},
                 "numero": {"type": "integer", "description": "il numero del campo nell'ultimo elenco"},
                 "nome": {"type": "string", "description": "il nome del campo, come nell'elenco"},
@@ -321,7 +323,7 @@ TOOLS_SCHERMO = [
                "salvare o fotografare lui, e non rifare il lavoro per mostrarlo: usa questo.",
                {"schermo": _QUALE_SCHERMO, "spiegazione": _SPIEGA}, []),
 ]
-TOOLS_SCHERMO += TOOLS_BROWSER
+TOOLS_SCHERMO += TOOLS_BROWSER + TOOLS_PASSI
 _NOMI_SCHERMO = {t["function"]["name"] for t in TOOLS_SCHERMO}
 for _t in TOOLS_SCHERMO:
     _t["function"]["parameters"]["properties"]["pc"] = _PC_SCELTA
@@ -922,6 +924,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
                     "pc_browser_scrivi": f"Scrivo «{corto(argomenti.get('testo'), 40)}»",
                     "pc_browser_tasti": f"Premo {corto(argomenti.get('tasti'), 30)}", "pc_browser_scorri": "Scorro",
                     "pc_browser_chiudi": "Chiudo la finestra", "pc_browser_guarda": "Guardo la pagina",
+                    "pc_aspetta": f"Aspetto «{corto(argomenti.get('testo'), 40)}»", "pc_browser_aspetta": f"Aspetto «{corto(argomenti.get('testo'), 40)}»",
+                    "pc_passi": "Faccio più passaggi di fila",
                     "pc_chiudi": f"Chiudo {corto(argomenti.get('cosa'), 50)}",
                     "pc_messaggio": f"Scrivo a {corto(argomenti.get('a'), 40)} su WhatsApp",
                     "pc_apri": f"Apro {corto(argomenti.get('cosa'), 50)}",
@@ -3075,9 +3079,11 @@ def _mano_libera(call: dict) -> str:
     """La mano di una chiamata al browser di Jack che puo' lavorare insieme alle altre ('' se no: gli invii, che
     chiedono conferma all'utente, vanno uno alla volta)."""
     nome = call["function"]["name"]
-    if nome not in _NOMI_BROWSER or not _argomenti_leggibili(call):
+    if nome not in (_NOMI_BROWSER | {passi_pc.NOME}) or not _argomenti_leggibili(call):
         return ""
     a = _json_argomenti(call)
+    if nome == passi_pc.NOME:  # la' dentro niente parte per qualcuno: nessuna conferma da chiedere
+        return f"{a.get('pc') or ''}#{a.get('mano') or 1}" if passi_pc._dove(a) == "browser" else ""
     if a.get("manda_a") or a.get("file") or (nome == "pc_browser_clicca" and _PULSANTE_INVIO.search(_TIPO_ELEMENTO.sub("", str(a.get("nome") or "")))):
         return ""
     return f"{a.get('pc') or ''}#{a.get('mano') or 1}"
@@ -3369,6 +3375,9 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "pc_elementi con «cerca» se quello che ti serve non e' nell'elenco; pc_leggi_schermo (1 secondo) per "
                   "le scritte che non elenca (messaggi, PDF, giochi); pc_guarda_schermo (20 secondi) solo per icone e figure. "
                   "I punti di questi due si cliccano con pc_clicca;\n"
+                  "- quando i prossimi gesti li sai gia' (i campi di un modulo, un menu e la sua voce, piu' caselle, scrivere e "
+                  "premere Invio, aspettare che finisca) falli TUTTI IN UNA VOLTA con pc_passi, non uno per risposta: l'utente "
+                  "aspetta molto meno. Il PC controlla dopo ognuno e si ferma da solo se qualcosa non torna;\n"
                   "- in un programma che non conosci: leggi cosa c'e', fai UN gesto alla volta e metti in «mi_aspetto» la scritta che "
                   "deve comparire. L'app controlla e te lo dice (CONTROLLO, SENZA EFFETTO): se non e' andata non rifare lo stesso "
                   "gesto, prova la strada che ti suggerisce, poi i menu e le scorciatoie del programma;\n"
@@ -4062,7 +4071,8 @@ _APP_MESSAGGI = re.compile(
 _PULSANTE_INVIO = re.compile(r"^\W*(invia|inviare|manda|send|pubblica|post|tweet|posta il tweet)\b", re.I)
 _TASTI_INVIO = {"invio", "enter", "return", "ctrl+invio", "ctrl+enter", "ctrl+return"}
 _TIPO_ELEMENTO = re.compile(r"^\s*(?:\d+\.\s*)?(?:pulsante|campo di testo|area di testo|link|voce di elenco|voce di menu|"
-                            r"voce|scheda|casella|scelta|menu a tendina)\s*:\s*", re.I)
+                            r"voce|scheda|casella|scelta|menu a tendina|cursore|riga|testo)\s*:\s*", re.I)
+_FINE_STRADA = re.compile(r"^.*\s[>›→]\s*")
 # Uguale a pc_schermo.SITO (il server non carica quel file: serve mouse e tastiera).
 # Programmi da cui si comanda il PC: aprirli e scriverci vale come un comando (se no lo schermo aggirava i permessi).
 _TERMINALE = re.compile(r"(?i)^\W*(cmd|cmd\.exe|command prompt|prompt dei comandi|powershell(\s*ise)?|pwsh|wt|windows terminal|"
@@ -4092,8 +4102,8 @@ def _azione_che_manda(stato: dict, nome: str, argomenti: dict) -> bool:
         return bool(argomenti.get("invio"))
     if nome == "pc_premi_tasti":
         return re.sub(r"\s+", "", str(argomenti.get("tasti") or "").lower()) in _TASTI_INVIO
-    if nome == "pc_clicca_elemento":
-        return bool(_PULSANTE_INVIO.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))))
+    if nome == "pc_clicca_elemento":  # anche dai menu: «Messaggio > Invia»
+        return bool(_PULSANTE_INVIO.search(_FINE_STRADA.sub("", _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or "")))))
     if nome == "pc_clicca":
         etichetta = _etichetta_vicina(stato, argomenti.get("x"), argomenti.get("y"))
         return bool(re.search(r"\b(invia|send|manda|pubblica)\b", etichetta, re.I))
@@ -4175,7 +4185,8 @@ async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -
     titolo = titolo or stato.get("finestra_vista") or ""
     if not manda_a and not _APP_MESSAGGI.search(titolo):
         return None
-    gia = "" if nome == "pc_scrivi_testo" and (argomenti.get("numero") or argomenti.get("sostituisci")) else str(
+    gia = "" if nome == "pc_scrivi_testo" and (argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome")
+                                               or argomenti.get("sostituisci")) else str(
         stato.get("testo_scritto") or "")
     testo = gia + (str(argomenti.get("testo") or "") if nome == "pc_scrivi_testo" else "")
     bozza = stato.get("bozza_mail") or {}
@@ -4477,6 +4488,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         await _chiedi_schermo(stato, pc["id"], "schermo_nuova", attesa=15)
         # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
+    if nome == passi_pc.NOME:
+        return await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
     if nome in _NOMI_BROWSER:
         return await _esegui_browser(stato, pc, nome, argomenti, modo)
     if nome in ("pc_finestra_leggi", "pc_finestra_usa"):
@@ -4534,8 +4547,10 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     a = {k: v for k, v in argomenti.items() if k in ("x", "y", "tasto", "doppio", "testo", "invio", "tasti", "direzione",
                                                      "quantita", "cerca", "numero", "nome", "cosa", "spiegazione",
                                                      "porta_davanti", "profilo", "browser", "sostituisci", "punti",
-                                                     "dettaglio", "schermo", "zona", "mi_aspetto")}
-    attesa = ATTESA_SCHERMO
+                                                     "dettaglio", "schermo", "zona", "mi_aspetto", "serie", "sparisce", "secondi")}
+    attesa = ATTESA_SCHERMO if nome != "pc_aspetta" else passi_pc.secondi(argomenti) + 40
+    # Il campo dove scrivere e' detto in questa chiamata: col numero, o in una fila di gesti anche col solo nome.
+    nel_campo = bool(argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome"))
     if nome == "pc_disegna_foto":
         foto = _foto_da_disegnare(stato, argomenti.get("foto"))
         if not foto:
@@ -4560,7 +4575,11 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         sbaglio = _sezione_per_chat(stato, a["nome"])
         if sbaglio:
             return sbaglio
+        if pc_pagina.PAGA_PULSANTE.search(_FINE_STRADA.sub("", a["nome"])):
+            return (f"NON CLICCATO: «{a['nome'][:60]}» paga o compra, e tu non lo fai mai. Di' all'utente che e' tutto pronto e che quel clic lo fa lui.")
     invio = await _invio_a_qualcuno(stato, pc, nome, argomenti)
+    if invio and argomenti.get("serie"):
+        return passi_pc.DA_SOLO
     chiave_mandati = (utente, chat)
     mandati_qui = [m for m in _GIA_MANDATI.get(chiave_mandati, []) if time.time() - m[2] < _MANDATO_DA_POCO]
     if invio and "chieste" in stato and not stato["chieste"] and any(
@@ -4591,18 +4610,22 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     _usa_schermo(stato, pc["id"])
     if nome == "pc_guarda_schermo":
         _evento("stato", "Guardo lo schermo…")
-    campo = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or "" if argomenti.get("numero") else
-                                      stato.get("campo_cliccato") or ""))
-    if nome == "pc_scrivi_testo" and not a.get("sostituisci") and (a.get("numero") or not stato.get("testo_scritto")) and (
+    campo = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or "" if nel_campo else stato.get("campo_cliccato") or ""))
+    if nome == "pc_scrivi_testo" and not a.get("sostituisci") and (nel_campo or not stato.get("testo_scritto")) and (
             (a.get("invio") and invio) or _CASELLA_MESSAGGIO.search(campo)):
         # Nella casella del messaggio puo' esserci una bozza lasciata li': partirebbe insieme al testo che l'utente
         # ha confermato. Si scrive al suo posto.
         a["sostituisci"] = True
-    if nome == "pc_scrivi_testo" and a.get("numero") and a.get("nome"):
+    versione = str(pc.get("versione") or "")
+    da_solo = versione.isdigit() and int(versione) >= 15  # quel PC clicca nel campo e scrive da solo: un viaggio invece di due
+    if nome == "pc_scrivi_testo" and nel_campo and a.get("nome") and da_solo:
+        a["nome"] = _TIPO_ELEMENTO.sub("", str(a["nome"]))
+    elif nome == "pc_scrivi_testo" and nel_campo and a.get("nome"):
         # Prima il clic nel campo, poi si scrive: due azioni sul PC, un solo passaggio del modello.
         nome_campo = _TIPO_ELEMENTO.sub("", str(a.pop("nome")))
         clic = await _chiedi_schermo(stato, pc["id"], "schermo_clicca_elemento",
-                                     {"numero": a.pop("numero"), "nome": nome_campo, "pensiero": a.get("pensiero", "")})
+                                     {"numero": a.pop("numero", None), "nome": nome_campo, "pensiero": a.get("pensiero", ""),
+                                      **({"serie": a["serie"]} if a.get("serie") else {})})
         if not clic.get("ok"):
             _non_toccato(stato, clic, invio)
             if clic.get("fermato"):
@@ -4610,7 +4633,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                 return str(clic.get("errore") or "FERMATO")
             return f"Errore: non ho potuto cliccare il campo «{nome_campo}», niente e' stato scritto: " + _senza_foto(
                 str(clic.get("errore") or "non riuscito"))
-    if nome == "pc_scrivi_testo":
+    if nome == "pc_scrivi_testo" and not (da_solo and nel_campo and a.get("nome")):
         a.pop("numero", None)
         a.pop("nome", None)
     chiusura = nome == "pc_premi_tasti" and _TASTI_CHIUDI.fullmatch(tasti)
@@ -4666,13 +4689,13 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         stato["finestra_vista"] = finestra.group(1)
     if nome == "pc_scrivi_testo" and not argomenti.get("invio"):
         # in un campo cliccato adesso (numero) quello scritto prima non c'e'
-        prima = "" if argomenti.get("sostituisci") or argomenti.get("numero") else str(stato.get("testo_scritto") or "")
+        prima = "" if argomenti.get("sostituisci") or nel_campo else str(stato.get("testo_scritto") or "")
         stato["testo_scritto"] = prima + str(argomenti.get("testo") or "")
     elif nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_apri", "pc_finestre") and not invio:
         stato.pop("testo_scritto", None)  # un clic altrove: quello scritto prima non e' piu' nella casella giusta
     if nome in ("pc_clicca", "pc_clicca_elemento", "pc_premi_tasti", "pc_apri", "pc_finestre"):
         stato["campo_cliccato"] = a.get("nome", "") if nome == "pc_clicca_elemento" else ""
-    elif nome == "pc_scrivi_testo" and argomenti.get("numero"):
+    elif nome == "pc_scrivi_testo" and nel_campo:
         stato["campo_cliccato"] = campo
     if nome == "pc_apri":
         stato["bozza_mail"] = _bozza_mail(cosa)  # una mail aperta gia' scritta (link di Gmail/Outlook)
@@ -4841,6 +4864,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     manda_a = " ".join(str(argomenti.get("manda_a") or "").split())[:120]
     manda = bool(manda_a) or (nome == "pc_browser_clicca" and bool(_PULSANTE_INVIO.search(elemento)))
     file = str(argomenti.get("file") or "").strip().strip('"') if nome == "pc_browser_scrivi" else ""
+    if argomenti.get("serie") and (file or manda and (nome != "pc_browser_scrivi" or argomenti.get("invio"))):
+        return passi_pc.DA_SOLO
     if file:
         # Un file del PC dato a un sito: l'utente vede quale e a chi, e decide lui. Non e' un messaggio mandato.
         manda = False
@@ -4860,7 +4885,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             return no
     a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
-                                                     "parte")}
+                                                     "parte", "tasto", "serie", "sparisce", "secondi")}
     if nome in ("pc_browser_clicca", "pc_browser_scrivi") and elemento:
         a["nome"] = elemento
     if file:
@@ -4868,7 +4893,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
     if manda or file:  # lo dice il codice, dopo il si' dell'utente: mai il modello
         a["confermato"] = True
     _usa_schermo(stato, pc["id"])
-    esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a)
+    esito = await _chiedi_schermo(stato, pc["id"], _AZIONI_SCHERMO[nome], a,
+                                  *([passi_pc.secondi(argomenti) + 40] if nome == "pc_browser_aspetta" else []))
     if not esito.get("ok"):
         if esito.get("fermato"):
             stato["schermo_fermato"] = True

@@ -873,6 +873,8 @@ def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set
         righe.append(f"… altri {altri}: pc_browser_elementi con «cerca» per trovarli.")
     if not scelti:
         righe.append("Non trovo niente da cliccare: prova pc_browser_leggi" + ("." if dati.get("tela") or dati.get("pdf") else " o pc_browser_scorri."))
+    if len([e for e in scelti if e.get("t") in ("campo di testo", "area di testo", "menu a tendina") and not e.get("v") and not e.get("p")]) >= 3:
+        righe.append("(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = browser.)")
     if dati.get("avvisi") and not dopo:
         righe.append("(La pagina avvisa: " + "; ".join(f"«{a}»" for a in dati["avvisi"]) + ".)")
     if dati.get("pdf"):
@@ -1106,29 +1108,76 @@ def _aspetta(m: dict, atteso: str, dati: dict) -> dict | None:
 
 # ------------------------------------------------------------------ i gesti
 
-def _trova(m: dict, numero, nome: str) -> dict:
-    """L'elemento «numero» dell'ultimo elenco: si controlla che il nome sia quello. Senza numero lo si cerca per nome, in tutta la
-    pagina."""
+ATTESA_NOME = 3.0   # secondi: in una fila di gesti, la voce che compare solo dopo il gesto prima (un menu, il passo dopo)
+
+
+def _in_fila(m: dict, serie) -> None:
+    """Comincia una fila di gesti (pc_passi): i numeri che usera' sono quelli dell'elenco che Jack ha davanti adesso."""
+    if serie and m.get("serie") != serie:
+        m["serie"], m["di_allora"] = serie, list(m["elementi"])
+        m["c_erano"] = {e.get("i") for e in (m.get("vista") or {}).get("elementi") or []}
+
+
+def _quale(m: dict, a: dict) -> dict:
+    """L'elemento di cui parla un gesto. Dentro una fila si aspetta un attimo quello che non c'e' ancora, e fra due cose con lo stesso
+    nome vale quella comparsa adesso."""
+    numero, nome = a.get("numero"), str(a.get("nome") or "")
+    if not a.get("serie"):
+        return _trova(m, numero, nome)
     voluto = piano(pc_pagina.nome_pulito(nome))
     try:
-        e = m["elementi"][int(numero) - 1] if int(numero) >= 1 else None
+        e = _trova(m, numero, nome, m.get("di_allora"))
+        if not voluto or _c_e_ancora(m, e):
+            return e
+    except ErroreBrowser:
+        if not voluto:
+            raise
+    fine = time.time() + ATTESA_NOME
+    while True:
+        trovati = pc_pagina.con_nome(_leggi_pagina(m, pc_pagina.corto(voluto))["elementi"], voluto)
+        nuovi = [e for e in trovati if e.get("i") not in m.get("c_erano", ())]
+        for scelti in (trovati, nuovi, [e for e in trovati if e.get("d")], [e for e in trovati if e.get("vista")]):
+            if len(scelti) == 1:
+                return scelti[0]
+        if time.time() > fine or cornice.fermato():
+            return _trova(m, None, nome)  # non c'e', o ce n'e' piu' d'uno: lo dice lui
+        time.sleep(0.15)
+
+
+def _c_e_ancora(m: dict, e: dict) -> bool:
+    """E' ancora nella pagina? Dopo un gesto della fila la pagina puo' essere un'altra."""
+    try:
+        return bool(_js(m, f"/*jack:vive*/!!({chiama('vivo', int(e.get('i') or 0))})", 8, e.get("dove")))
+    except Domanda:
+        raise
+    except ErroreBrowser:
+        return False
+
+
+def _trova(m: dict, numero, nome: str, elenco: list | None = None) -> dict:
+    """L'elemento «numero» dell'ultimo elenco (o di «elenco»): si controlla che il nome sia quello. Senza numero lo si cerca per nome,
+    in tutta la pagina."""
+    voluto, elenco = piano(pc_pagina.nome_pulito(nome)), m["elementi"] if elenco is None else elenco
+    try:
+        e = elenco[int(numero) - 1] if int(numero) >= 1 else None
     except (ValueError, TypeError, IndexError):
         e = None
     if e and (not voluto or voluto in piano(e.get("n")) or (piano(e.get("n")) and piano(e.get("n")) in voluto)):
         return e
-    uguali = [x for x in m["elementi"] if voluto and piano(x.get("n")) == voluto]
-    if len(uguali) == 1:  # numero sbagliato ma nome chiaro: ce n'e' uno solo
+    uguali = [x for x in elenco if voluto and piano(x.get("n")) == voluto]
+    if len(uguali) == 1 and elenco is m["elementi"]:  # numero sbagliato ma nome chiaro: ce n'e' uno solo
         return uguali[0]
     if e:
         raise ErroreBrowser(f"Il numero {numero} è «{e.get('n')}», non «{nome}»: rileggi l'elenco con pc_browser_elementi.")
     if not voluto:
         raise ErroreBrowser(f"Nell'ultimo elenco della mano {m['numero']} non c'è il numero {numero}: rileggi con pc_browser_elementi.")
-    dati = _leggi_pagina(m, pc_pagina.nome_pulito(nome))
-    trovati = [x for x in dati["elementi"] if piano(x.get("n")) == voluto] or dati["elementi"]
+    dati = _leggi_pagina(m, pc_pagina.corto(voluto))
+    trovati = pc_pagina.con_nome(dati["elementi"], voluto)
     if len(trovati) == 1:
         return trovati[0]
     if not trovati:
-        raise ErroreBrowser(f"Nella pagina non c'è «{nome}»: rileggi con pc_browser_elementi.")
+        raise ErroreBrowser(f"Nella pagina non c'è «{nome}»: rileggi con pc_browser_elementi."
+                            + pc_pagina.somiglianti(_leggi_pagina(m)["elementi"], voluto))
     raise ErroreBrowser(f"Di «{nome}» ce n'è più d'uno: di' quale col numero.\n" + _mostra(m, {**dati, "elementi": trovati}, dopo=True))
 
 
@@ -1324,7 +1373,7 @@ def _clicca(m: dict, a: dict) -> dict:
             raise ErroreBrowser("Di' che cosa cliccare: «numero» e «nome» dall'ultimo elenco, oppure «x» e «y» da pc_browser_guarda.")
         if not pc_pagina.NO_COOKIE.search(str(a.get("nome") or "")):
             _niente_cookie(m)
-        e = _trova(m, a.get("numero"), str(a.get("nome") or ""))
+        e = _quale(m, a)
         info, chi = _raggiungi(m, e, str(a.get("nome") or ""), confermato), str(e.get("n") or "")[:40]
         if info.get("scelta"):
             raise ErroreBrowser(f"«{chi}» è un menu a tendina: non si apre col clic, si sceglie con pc_browser_scrivi (stesso numero e nome) mettendo in "
@@ -1388,7 +1437,7 @@ def _scrivi(m: dict, a: dict) -> dict:
     testo, pag = str(a.get("testo") or ""), _STATO["cdp"].pagina(m["sessione"])
     if pag["domanda"]:
         return _risposta_alla_domanda(m, a, True, testo)
-    e = _trova(m, a.get("numero"), str(a.get("nome") or "")) if a.get("numero") or str(a.get("nome") or "").strip() else None
+    e = _quale(m, a) if a.get("numero") or str(a.get("nome") or "").strip() else None
     if a.get("file"):
         return _carica_file(m, a, e)
     info, dove = {}, None
@@ -1632,7 +1681,34 @@ def _prima(m: dict | None = None) -> None:
         m["ultimo"] = time.time()
 
 
-_GESTI = {"clicca": _clicca, "scrivi": _scrivi, "tasti": _tasti, "scorri": _scorri, "leggi": _leggi}
+def _attendi(m: dict, a: dict) -> dict:
+    """Aspetta che una scritta compaia, o se ne vada («Caricamento», «Elaborazione in corso»). Senza scritta: che la pagina si fermi."""
+    voluta, via = " ".join(str(a.get("testo") or "").split())[:80], bool(a.get("sparisce"))
+    secondi = max(1.0, min(600.0, float(a.get("secondi") or 60)))
+    segno = cornice.passo(f"{m['etichetta']}: aspetto «{voluta}»" if voluta else f"{m['etichetta']}: aspetto un attimo")
+    inizio = time.time()
+    if not voluta:
+        time.sleep(min(secondi, 10.0) if a.get("secondi") else 0.3)
+        _assesta(m, 5)
+    while voluta:
+        _pagina_pronta(m, 1.0)
+        dati = _leggi_pagina(m)
+        if pc_pagina.si_trova(voluta, dati, _testo_pagina(m)) != via:
+            break
+        if cornice.fermato():
+            raise Fermato()
+        if time.time() - inizio > secondi:
+            cornice.esito(segno, 2)
+            return {"ok": True, "testo": _elenco(m, dopo=True, note=f"(NON ANCORA: dopo {round(secondi)} secondi «{voluta}» "
+                                                 + ("c'e' ancora" if via else "non e' comparso") + ". Guarda com'e' la pagina: aspetta ancora, o cambia strada.)")}
+        m["ultimo"] = time.time()
+        time.sleep(0.25 if time.time() - inizio < 5 else 1.0)
+    cornice.esito(segno, 1)
+    nota = f"(CONTROLLO: «{voluta}» " + ("se n'e' andato" if via else "e' comparso") + f" dopo {time.time() - inizio:.0f} secondi.)" if voluta else ""
+    return {"ok": True, "testo": _elenco(m, dopo=True, note=nota)}
+
+
+_GESTI = {"clicca": _clicca, "scrivi": _scrivi, "tasti": _tasti, "scorri": _scorri, "leggi": _leggi, "aspetta": _attendi}
 
 
 def _azione(nome: str, m: dict, a: dict) -> dict:
@@ -1682,6 +1758,7 @@ def esegui(azione: str, a: dict) -> dict:
             chiudi([m])
             return {"ok": True, "testo": f"Finestra della mano {m['numero']} chiusa."}
         _a_misura(m)
+        _in_fila(m, a.get("serie"))
         # Da qui a fine azione gli avvisi della pagina li chiude Jack; dopo, se li apre l'utente, sono suoi.
         m["al_lavoro"] = [m["sessione"]]
         _STATO["cdp"].pagina(m["sessione"])["al_lavoro"] += 1

@@ -104,6 +104,13 @@ PAGINE = {
     "/file": "<title>Curriculum</title><label>Curriculum <input type=file id=f onchange=\"document.getElementById('d').textContent='Scelto '+this.files[0].name\"></label><p id=d></p>",
     "/robot": "<title>Contatti</title><iframe src='/recaptcha/api2/anchor?size=invisible' width=256 height=60 style='position:fixed;bottom:0;right:0'></iframe><button onclick=\"document.title='OK'\">Prosegui</button>",
     "/recaptcha/api2/anchor": "distintivo",
+    # il passo due arriva dopo un attimo, al posto del primo; «Aiuto» resta sempre
+    "/iscrizione": "<title>Iscrizione</title><a href='#' onclick=\"document.title='AIUTO';return false\">Aiuto</a><div id=uno><label>Nome <input id=n></label><label>Cognome <input id=c></label>"
+                   "<label>Email * <input id=e></label><label>Email di riserva <input></label><label><input type=checkbox id=ok> Accetto il regolamento</label>"
+                   "<button onclick=\"setTimeout(()=>{uno.remove();due.hidden=false},700)\">Avanti</button></div><div id=due hidden><h2>Passo due</h2><label>Città <input id=l></label>"
+                   "<button onclick=\"esito.textContent='Iscrizione completata: '+[n0,l.value].join(' ')\">Conferma iscrizione</button></div><p id=esito></p>"
+                   "<script>let n0='';n.oninput=c.oninput=e.oninput=ok.onchange=()=>{n0=[n.value,c.value,e.value,ok.checked].join(' ')}</script>",
+    "/attesa": "<title>Documento</title><p id=p>Elaborazione in corso…</p><script>setTimeout(()=>{p.textContent='Documento pronto'},2500)</script>",
     "/uscita": "<title>Bozza</title><input aria-label=Titolo><script>onbeforeunload=(e)=>{e.preventDefault();return 'x'}</script>",
 }
 PORTA = 0
@@ -411,6 +418,38 @@ def gesti():
     ver(not r.get("ok") and "non risponde" in detto(r), "un sito che non risponde: lo dice", detto(r))
 
 
+def fila():
+    """Piu' gesti di fila, come li manda pc_passi: per nome, coi numeri dell'elenco di partenza, aspettando quello che arriva dopo."""
+    t = apri("/iscrizione")
+    ver("pc_passi" in t, "tanti campi vuoti: suggerisce di riempirli in una volta", t)
+    t0 = time.time()
+    fatti = [J("scrivi", serie="a", nome="Nome", testo="Mario"), J("scrivi", serie="a", nome="Cognome", testo="Verdolini"),
+             J("scrivi", serie="a", nome="Email", testo="mario@esempio.it"), J("clicca", serie="a", nome="Accetto"),
+             J("clicca", serie="a", nome="Avanti"), J("scrivi", serie="a", nome="Città", testo="Forlì"),
+             J("clicca", serie="a", nome="Conferma iscrizione", mi_aspetto="Iscrizione completata")]
+    quanto = time.time() - t0
+    ver((fatti[-1].get("riscontro") or {}).get("atteso") is True and "Iscrizione completata: Mario Verdolini mario@esempio.it true Forlì" in detto(J("leggi")),
+        "sette gesti di fila solo coi nomi, col passo due che arriva dopo", detto(fatti[-1])[:500] + "\n" + detto(J("leggi")))
+    print(f"     sette gesti in {quanto:.1f} s")
+    t = apri("/iscrizione")
+    aiuto, avanti = numero(t, "Aiuto")[0], numero(t, "Avanti")[0]
+    J("clicca", serie="b", numero=avanti, nome="Avanti", mi_aspetto="Passo due")
+    r = J("clicca", serie="b", numero=aiuto)
+    ver("AIUTO" in detto(r), "un numero dell'elenco di partenza vale anche dopo che la pagina e' cambiata", detto(r))
+    r = J("clicca", serie="b", numero=avanti)
+    ver(not r.get("ok"), "e se quel pulsante non c'e' piu' non ne clicca un altro", detto(r))
+    r = J("clicca", serie="b", nome="Conferma l'iscrizione")
+    ver(not r.get("ok") and "Conferma iscrizione" in detto(r), "un nome sbagliato: dice quello che gli somiglia", detto(r))
+    apri("/attesa")
+    r = J("aspetta", testo="Documento pronto", secondi=20)
+    ver("«Documento pronto» e' comparso" in detto(r), "aspetta una scritta", detto(r))
+    apri("/attesa")
+    r = J("aspetta", testo="Elaborazione in corso", sparisce=True, secondi=20)
+    ver("se n'e' andato" in detto(r), "aspetta che una scritta se ne vada", detto(r))
+    r = J("aspetta", testo="Che non arriva", secondi=1)
+    ver("NON ANCORA" in detto(r), "se non arriva lo dice", detto(r))
+
+
 if __name__ == "__main__":
     servizio = Servizio(("127.0.0.1", 0), Sito)
     PORTA = servizio.server_address[1]
@@ -420,7 +459,7 @@ if __name__ == "__main__":
     chrome = None if FINESTRE else accendi()
     inizio = time.time()
     try:
-        for parte in (pagine, gesti):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
+        for parte in (pagine, gesti, fila):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
             if f"--parte={parte.__name__}" in sys.argv or not any(a.startswith("--parte=") for a in sys.argv):
                 parte()
     finally:

@@ -7,6 +7,7 @@ from __future__ import annotations
 from . import provider_ai
 from . import ragionamento
 from . import elimina_chat
+from . import passi_pc
 
 
 def _categoria_richiesta(messaggio: str) -> str:
@@ -774,7 +775,18 @@ TOOLS_BROWSER = [
     _strumento("pc_browser_chiudi", "Chiude la finestra di una mano quando ha finito (chiuse tutte, il browser di Jack "
                "si chiude).", {"mano": _MANO_BROWSER}, []),
 ]
-_NOMI_BROWSER = {t["function"]["name"] for t in TOOLS_BROWSER}
+TOOLS_PASSI = [
+    _strumento("pc_passi", "Fa PIU' GESTI DI FILA in una volta sola, molto piu' in fretta che uno alla volta: usalo OGNI VOLTA che sai "
+               "gia' i prossimi due o piu' gesti (riempire un modulo, aprire un menu e scegliere la voce, spuntare piu' caselle, cercare e "
+               "premere Invio, aspettare che una cosa finisca e poi andare avanti). Il PC li fa in ordine e controlla dopo ognuno: se uno non "
+               "riesce, o non si vede quello che ti aspetti, si ferma li' e ti dice quali ha fatto. Alla fine ricevi l'elenco di quello che "
+               "c'e' adesso. Non per mandare messaggi, caricare file o pagare.",
+               {"dove": {"type": "string", "enum": ["browser", "schermo"], "description": "browser = il browser di Jack (come pc_browser_*); "
+                         "schermo = i programmi e le finestre dell'utente"},
+                "mano": {"type": "integer", "description": "solo nel browser: quale mano (senza: 1)"},
+                "passi": passi_pc.GESTI, "spiegazione": _SPIEGA}, ["dove", "passi"]),
+]
+_NOMI_BROWSER = {t["function"]["name"] for t in TOOLS_BROWSER} | {"pc_browser_aspetta"}  # «aspetta» si chiede solo dentro pc_passi
 
 _AZIONI_SCHERMO = {**{n: n.replace("pc_browser_", "browser_") for n in _NOMI_BROWSER},"pc_guarda_schermo": "schermo_guarda", "pc_leggi_schermo": "schermo_testo", "pc_finestra_leggi": "schermo_finestra_leggi",
                    "pc_finestra_usa": "schermo_finestra_usa", "pc_elementi": "schermo_elementi",
@@ -783,7 +795,7 @@ _AZIONI_SCHERMO = {**{n: n.replace("pc_browser_", "browser_") for n in _NOMI_BRO
                    "pc_scorri": "schermo_scorri", "pc_apri": "schermo_apri", "pc_finestre": "schermo_finestre",
                    "pc_trascina": "schermo_trascina", "pc_disegna_foto": "schermo_disegna", "pc_chiudi": "schermo_chiudi",
                    "pc_disegna_testo": "schermo_disegna", "pc_foto_schermo": "schermo_guarda",
-                   "pc_salva_disegni": "schermo_salva_disegni"}
+                   "pc_salva_disegni": "schermo_salva_disegni", "pc_aspetta": "schermo_aspetta"}
 # Ogni strumento dello schermo puo' scegliere il PC (se l'utente ne ha piu' d'uno).
 _PC_SCELTA = {"type": "string", "description": "facoltativo: il nome del PC (es. PC1, PC2); senza, quello della "
               "sessione o l'unico acceso"}
@@ -843,7 +855,7 @@ _SCRIVONO_PC = {"scrivi_file": "Crea o riscrive", "modifica_file": "Modifica", "
 _SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_progetto": "Modifica",
                     "elimina_file_progetto": "Elimina"}
 _SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_leggi_schermo", "pc_finestra_leggi", "pc_elementi", "pc_finestre", "pc_foto_schermo", "pc_browser_elementi",
-                  "pc_browser_leggi", "pc_browser_guarda"}
+                  "pc_browser_leggi", "pc_browser_guarda", "pc_aspetta", "pc_browser_aspetta"}
 _COSE_SISTEMA = {"luminosita": "Luminosità", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
                  "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
 # Gli schermi che Jack sta usando adesso: utente -> chat -> {pc: come dire al PC di che chat si tratta}. A fine risposta o
