@@ -410,9 +410,18 @@ if(r&&r.ok){const p=document.createElement('p');p.className='fatto';p.setAttribu
 else{b.disabled=false;let p=m.querySelector('.errore');if(!p){p=document.createElement('p');p.className='errore';p.setAttribute('role','alert');b.before(p)}p.textContent=(r&&r.error)||m.dataset.errore}})"""
 
 
-def _colore_icona(c: dict, stile: str) -> str:
-    trovato = re.search(r"--a:\s*(#[0-9a-f]{3,6})", tinta(c, stile) or tavolozza(stile))
-    return trovato.group(1) if trovato else "#1f4fd8"
+def _colore(stile: str, nome: str, se_no: str) -> str:
+    """Un colore dello stile (a, fondo…) come sta scritto nel foglio."""
+    trovato = re.search(rf"--{nome}:\s*(#[0-9a-f]{{3,6}})", css(stile).split(f".{stile} {{", 1)[-1].split("}", 1)[0])
+    return trovato.group(1) if trovato else se_no
+
+
+def _icona_scheda(c: dict, stile: str) -> str:
+    """L'icona della scheda del browser: il disegno del sito, col suo colore."""
+    suo = re.search(r"--a:\s*(#[0-9a-f]{3,6})", tinta(c, stile))
+    disegno = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -3 30 30"><path d="{ICONE.get(c.get("icona"), ICONE["stella"])}" fill="none" stroke="{suo.group(1) if suo else _colore(stile, "a", "#1f4fd8")}" '
+               'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return f'<link rel="icon" href="data:image/svg+xml,{quote(disegno)}">'
 
 
 def pagina(c: dict, stile: str, *, bozza: bool = False, vivo: str = "", indirizzo: str = "", piede: str = "", indicizza: bool = False) -> str:
@@ -421,18 +430,53 @@ def pagina(c: dict, stile: str, *, bozza: bool = False, vivo: str = "", indirizz
     descr = _e(c["motto"] or c["titolo"])
     altro = f'<link rel="canonical" href="{_e(indirizzo)}"><meta property="og:url" content="{_e(indirizzo)}">' if indirizzo else ""
     verso = ' dir="rtl"' if c.get("lingua") in DA_DESTRA else ""
-    icona = quote(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -3 30 30"><path d="{ICONE.get(c["icona"], ICONE["stella"])}" fill="none" stroke="{_colore_icona(c, stile)}" '
-                  'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
     return (f'<!DOCTYPE html>\n<html lang="{_e(c.get("lingua") or "it")}"{verso}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{_e(c["nome"])}</title><meta name="description" content="{descr}"><meta property="og:title" content="{_e(c["nome"])}">'
-            f'<meta property="og:description" content="{descr}">{altro}{"" if indicizza else "<meta name=robots content=noindex>"}<link rel="icon" href="data:image/svg+xml,{icona}">'
+            f'<meta property="og:description" content="{descr}">{altro}{"" if indicizza else "<meta name=robots content=noindex>"}{_icona_scheda(c, stile)}'
             + (f'<link rel="preconnect" href="https://fonts.bunny.net"><link rel="stylesheet" href="{_e(link)}">' if link else "")
             + f'<style>html{{scroll-behavior:smooth}}body{{margin:0}}\n{css(stile)}</style></head>\n<body>{corpo(c, stile, bozza, vivo, piede)}\n<script>{SCRIPT}</script></body></html>')
 
 
-def tavolozza(stile: str) -> str:
-    """Colori e carattere di uno stile, in CSS: li usa l'AI che scrive un'app, cosi' somiglia alla bozza scelta."""
-    return "\n".join([r for r in css(stile).splitlines() if r.startswith(f".{stile}")][:2])
+# Le app e i giochi: lo scheletro (colonna per il telefono, punteggi, schermo di gioco, frecce, cartello di fine, memoria) lo mette il
+# programma, gia' bello e provato, con lo stile scelto; l'AI scrive solo contenuto e regole. Provato il 23/12/2026: a lasciarle scrivere
+# tutta la pagina, i modelli gratuiti mettevano le frecce sopra le istruzioni o dimenticavano il telefono.
+_STATICI = _CSS.parent
+
+
+@lru_cache(maxsize=2)
+def _app_fatte(che: str) -> str:
+    testo = (_STATICI / f"app-fatte.{che}").read_text(encoding="utf-8")
+    return re.sub(r"/\*.*?\*/\s*", "", testo, flags=re.S) if che == "css" else testo
+
+
+def pagina_app(c: dict, stile: str, pezzi_suoi: dict) -> str:
+    """La pagina di un'app. pezzi_suoi: {"nome", "motto", "css", "corpo", "js"}, quello che ha scritto l'AI (vedi pezzi_app)."""
+    link, nome, motto = caratteri(stile), pezzi_suoi.get("nome") or c["nome"], pezzi_suoi.get("motto") or c["motto"]
+    return (f'<!DOCTYPE html>\n<html lang="{_e(c.get("lingua") or "it")}"{" dir=" + chr(34) + "rtl" + chr(34) if c.get("lingua") in DA_DESTRA else ""}><head><meta charset="utf-8">'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>{_e(nome)}</title><meta name="description" content="{_e(motto or nome)}">{_icona_scheda(c, stile)}'
+            + (f'<link rel="preconnect" href="https://fonts.bunny.net"><link rel="stylesheet" href="{_e(link)}">' if link else "")
+            + f'<style>body{{margin:0}}\n{css(stile)}\n{_app_fatte("css")}</style>\n<style id="suo">{pezzi_suoi["css"]}</style></head>\n'
+            f'<body><div class="{_classi(c, stile)}" style="--sotto:{_colore(stile, "fondo", "#fff")};{tinta(c, stile)}"><header><h1>{_e(nome)}</h1>{f"<p>{_e(motto)}</p>" if motto else ""}</header>\n'
+            f'<main id="app">{pezzi_suoi["corpo"]}</main></div>\n<script>{_app_fatte("js")}</script>\n<script id="regole">\n{pezzi_suoi["js"]}\n</script></body></html>')
+
+
+def pezzi_app(testo: str) -> dict | None:
+    """Le parti di un'app: da quello che ha scritto l'AI, o da una pagina gia' fatta. None se manca il codice."""
+    testo = testo or ""
+    fatta = '<style id="suo">' in testo
+    if fatta:
+        css_suo, js = re.search(r'<style id="suo">(.*?)</style>', testo, re.S), re.search(r'<script id="regole">(.*)</script>', testo, re.S)
+        css_suo, js = css_suo.group(1), js.group(1) if js else ""
+    else:
+        css_suo = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", testo, re.S | re.I))
+        js = "\n".join(re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", testo, re.S | re.I))
+    corpo_suo = re.search(r"<main[^>]*>(.*)</main>", testo, re.S | re.I) or re.search(r"<body[^>]*>(.*)</body>", testo, re.S | re.I)
+    corpo_suo = re.sub(r"<(style|script)\b.*?</\1>", "", corpo_suo.group(1), flags=re.S | re.I).strip() if corpo_suo else ""
+    if not js.strip():
+        return None
+    testata = re.search(r"<header[^>]*>(.*?)</header>", testo, re.S | re.I)
+    leggi = lambda tag: _testo(html.unescape(re.sub(r"<[^>]+>", "", m.group(1))), 140) if testata and (m := re.search(rf"<{tag}[^>]*>(.*?)</{tag}>", testata.group(1), re.S | re.I)) else ""
+    return {"nome": leggi("h1"), "motto": leggi("p"), "css": css_suo.strip(), "corpo": corpo_suo, "js": js.strip()}
 
 
 def volantino(c: dict, titolo: str) -> dict:

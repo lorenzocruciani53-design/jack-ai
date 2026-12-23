@@ -97,6 +97,10 @@ Ogni campo ha la sua **scaletta** (`CLASSIFICA` in `app/scelta_ai.py`: è l'unic
 | Traduzioni | Ultra, pensa un attimo | Gemma 4, Super VL, Qwen |
 | Codice | Ultra, pensa un attimo | GLM 5.3, Super VL, Gemma 4, Qwen |
 | Domande da 3, lavori lunghi, «non l'hai fatto!» | Ultra, pensa | Super VL, GLM 5.3 e gpt-oss, pensando a lungo |
+| Bozze di siti e app | gpt-oss, pensa un attimo | Qwen, Super VL, Gemma 4, Ultra |
+| Siti finiti | Super VL, diretta | Ultra, Gemma 4, gpt-oss, Qwen |
+| Codice di app e giochi | gpt-oss, pensa un attimo | Ultra, GLM 5.3, Super VL, Qwen |
+| Domanda ragionata a fondo e ricerca completa: chi scrive | Super VL, pensa un attimo | Ultra, Gemma 4, GLM 5.3, gpt-oss |
 
 Le prove del 22/12, dalla strada vera di Jack (tra parentesi il tempo tipico prima della prima parola):
 
@@ -115,6 +119,22 @@ traduzioni le risposte sono state lette senza sapere chi le aveva scritte: lì U
 GLM 5.3 sulla carta è la gratuita più forte nel codice, ma sta solo su OpenRouter e nell'unica prova riuscita ci ha messo 21
 secondi: finché non si prova meglio (di notte, quando le 50 risposte ripartono) resta seconda.
 
+- **Siti, app e giochi (23/12/2026, `app/opere.py` e `app/siti.py`).** Le AI gratuite scrivono bene i pezzi, non le pagine intere:
+  a chiedere «il sito finito» ricopiavano la bozza, e nei giochi mettevano i comandi sopra le scritte. Per questo il disegno lo
+  fa sempre il programma (dodici stili, e per le app uno scheletro con punteggi, schermo di gioco, frecce e memoria:
+  `static/app-fatte.*`), all'AI si chiede solo quello che manca, sezione per sezione, un'altra AI rilegge, e un'app si prova da
+  sola (errori, comandi sopra le scritte, bottoni toccati) prima di farsi vedere: se qualcosa non va torna a chi l'ha scritta, due
+  volte al massimo. Misurato: bozze in 2-3 secondi, un gioco in 3-5, un sito di sei sezioni in 15-25.
+- **Domanda a fondo e ricerca completa (23/12/2026, `app/a_fondo.py` e `app/schemi_conti.py`).** Chieste tutte insieme a un'AI
+  gratuita venivano coi conti sbagliati e la conclusione al contrario dei numeri. Adesso si va a passi, ognuno a chi è adatto:
+  preparare le ricerche (scaletta delle bozze, 1-3 s), cercare e leggere le pagine (5-15 s), mettere i dati (scaletta dei siti
+  finiti, 5-15 s), scrivere (7-20 s), controllare con un'AI diversa da chi ha scritto (1-10 s). **I conti li fa sempre il codice:** le
+  decisioni di soldi più comuni sono già pronte in `schemi_conti.SCHEMI` (casa, debito o investimento, spesa che fa risparmiare,
+  auto, due tassi, partita IVA, lavoro lontano, risparmi) e dicono anche quando la risposta si ribalta; ogni altro conto chi scrive
+  lo mette come formula, `{{20000 * 0.04}}`. Una cifra di soldi o una percentuale che non è né nelle fonti, né nella domanda, né in
+  un conto fa riscrivere la risposta; in una ricerca, se resta, se ne va con la sua frase. Misurato: domanda in 27-37 secondi,
+  ricerca in 43-77. Per aggiungere una decisione: una voce in `SCHEMI` e la sua funzione, con la prova in
+  `tests/test_schemi_conti.py`. Lo stipendio netto usa le regole del 2026: da rivedere quando cambiano.
 - **La gara.** Se la prima non dà segni di vita in 3-4 secondi parte anche la seconda, e risponde chi comincia prima; quella
   lenta va in fondo per tre minuti. Una piena o che risponde vuoto lascia subito il posto. Dopo uno strumento continua la
   stessa AI.
@@ -377,10 +397,13 @@ Codice in `app/credito.py` (soldi), `app/opere.py` (lavori), `app/siti.py` (il m
 `app/siti_vivi.py` (siti online), `app/rotte_opere.py`; nella pagina `static/opera.js` (scheda in chat) e
 `static/credito.js` (Impostazioni › Credito, pastiglia col saldo, foglio per ricaricare).
 
-- **Listino** (`credito.LISTINO`, centesimi): pagina web 0,80 €, sito completo 3 €, app o gioco 6 €, una modifica in più
+- **Listino** (`credito.LISTINO`, centesimi): domanda difficile 0,20 €, ricerca completa 0,60 €, pagina web 0,80 €, sito completo 3 €, app o gioco 6 €, una modifica in più
   0,60 €, sito vivo 5 € al mese (il primo mese è compreso). Ricariche: 5, 10 (ne arrivano 11,25) e 25 € (30).
 - **Come va:** tre bozze gratis → «Finiscilo così» mette da parte i soldi → «Lo tengo» li paga. Non piace, non riesce o si
   ferma: 0 €, e i soldi tornano (fino a 3 «no» al mese; dopo 7 giorni tornano da soli). La prima modifica è compresa.
+- **Domanda difficile e ricerca:** la risposta di sempre resta gratis e subito; sotto, solo dove cambia qualcosa (una scelta con dei
+  soldi, un diritto, un confronto da più fonti) e solo a chi la pagherebbe, compare «Vuoi che ci ragioni a fondo?». Mai a chi
+  parla di salute, di un dolore o di debiti. «Non mi è servita» rende i soldi per una settimana.
 - **Con Plus, Pro e Max** i lavori usano l'uso della settimana, e un sito vivo è compreso.
 - **Quando si paga davvero:** solo coi pagamenti accesi *e* il cervello a pagamento (`credito.si_vende()`). Finché manca uno
   dei due è tutto gratis e la pagina lo dice; quando ci sono entrambi i prezzi compaiono da soli, senza toccare il codice.

@@ -11,6 +11,15 @@
 .opera-parti { overflow: hidden; color: var(--muto); font-size: 0.9em; text-overflow: ellipsis; white-space: nowrap; }
 .opera-riga { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; width: 100%; padding: 11px 16px; border: 1px solid var(--bordo); border-radius: 14px; background: none; color: var(--testo); font: inherit; font-size: 0.94em; font-weight: 550; text-align: start; cursor: pointer; }
 .opera-riga small { flex: none; color: var(--muto); font-size: 0.88em; font-weight: 400; }
+/* La stessa risposta fatta a fondo: una riga con la piccola orbita, il testo e il prezzo */
+.opera[data-tipo].vuota { min-height: 0; margin: 0; }
+.opera-invito { display: flex; align-items: center; gap: 12px; padding: 9px 9px 9px 13px; border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: var(--testo); }
+.opera.invito .opera-invito { animation: opera-compare 0.35s ease-out; }
+@keyframes opera-compare { from { opacity: 0; transform: translateY(8px); } }
+.opera-invito svg { flex: none; width: 40px; overflow: visible; }
+.opera-invito p { flex: 1; min-width: 0; font-size: 0.95em; font-weight: 600; line-height: 1.35; text-wrap: balance; }
+.opera-invito p small { display: block; margin-top: 1px; color: var(--muto); font-size: 0.9em; font-weight: 400; }
+.opera-invito .opera-b { flex: none; max-width: 42%; min-height: 46px; padding: 6px 17px; }
 
 /* Il palco. L'anello e' in due meta': una dietro al telefonino, una davanti. */
 .opera-scena { position: relative; height: 240px; margin: 5px -16px 0; overflow: hidden; touch-action: pan-y; --passo: min(112px, calc(50vw - 92px)); }
@@ -28,7 +37,7 @@ html[data-tema="scuro"] .opera-bozza { box-shadow: 0 0 0 4px #4b4a45, 0 8px 12px
 .opera-bozza[data-p="2"] { transform: translateX(calc(var(--passo) * -1)) scale(0.76); }
 .opera-bozza[data-p="3"], .gira .opera-bozza:not([data-p="0"]) { transform: scale(0.6); opacity: 0; pointer-events: none; }
 .opera-dentro { width: 300px; min-height: 459px; transform: scale(0.46667) translateY(calc(var(--su, 0) * -1px)); transform-origin: 0 0; transition: transform 0.8s cubic-bezier(0.3, 0.7, 0.2, 1); pointer-events: none; }
-.markdown .opera-vera { position: absolute; top: 0; left: 0; width: 300px; max-width: none; height: 459px; border: 0; background: #fff; transform: scale(0.46667); transform-origin: 0 0; pointer-events: none; }
+.markdown .opera-vera { position: absolute; top: 0; left: 0; width: 300px; max-width: none; height: 459px; border: 0; background: #fff; transform: scale(0.46667); transform-origin: 0 0; pointer-events: none; transition: opacity 0.3s; }
 .opera-stile { color: var(--muto); font-size: 0.88em; text-align: center; }
 
 .opera-sotto { display: grid; gap: 9px; }

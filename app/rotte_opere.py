@@ -7,7 +7,7 @@ from urllib.parse import parse_qsl
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from . import credito, opere, siti_vivi
+from . import a_fondo, credito, opere, siti_vivi
 from .opere import ErroreOpera
 from .rotte_code import _risposta_anteprima, _sul_dominio_delle_app
 from .web_comune import _corpo_json, _indirizzo_client, _require_user
@@ -21,10 +21,12 @@ _SPARITO = {"error": "Questo lavoro non c'è più."}
 # ------------------------------------------------------------------ la scheda in chat (static/opera.js)
 
 @router.get("/api/opere/{id}")
-async def api_opera(id: str, request: Request):
+async def api_opera(id: str, request: Request, tipo: str = ""):
     user = await asyncio.to_thread(_require_user, request)
     if not user:
         return JSONResponse(_NON_ENTRATO, status_code=401)
+    if tipo in a_fondo.TESTI:
+        return await a_fondo.scheda(user, id[:40], tipo)
     vista = await opere.scheda(user, id)
     return vista or JSONResponse(_SPARITO, status_code=404)
 
@@ -50,6 +52,14 @@ _AZIONI = {
 }
 
 
+# Le risposte fatte a fondo: la stessa scheda, senza bozze (a_fondo.py).
+_A_FONDO = {
+    "inizia": lambda u, id, d: a_fondo.comincia(u, id, _t(d, "conv", 80)),
+    "ferma": lambda u, id, d: a_fondo.ferma(u, id),
+    "serve": lambda u, id, d: a_fondo.non_serve(u, id),
+}
+
+
 @router.post("/api/opere/{id}/{azione}")
 async def api_opera_azione(id: str, azione: str, request: Request):
     user = await asyncio.to_thread(_require_user, request)
@@ -61,6 +71,9 @@ async def api_opera_azione(id: str, azione: str, request: Request):
     if azione == "cancella":
         await asyncio.to_thread(siti_vivi.cancella, user, id, _t(dati, "quale", 20))
         return {"ok": True}
+    # Tornando da una ricarica la pagina sa solo quale lavoro aspettava: che lavoro e' lo si guarda qui.
+    if dati.get("tipo") in a_fondo.TESTI or azione == "inizia" and await asyncio.to_thread(a_fondo.leggi, user, id):
+        return await _risposta_a_fondo(user, id, azione, dati)
     if azione not in _AZIONI:
         return JSONResponse({"error": "Questo lavoro non c'è più."}, status_code=404)
     try:
@@ -73,10 +86,32 @@ async def api_opera_azione(id: str, azione: str, request: Request):
     return {**vista, "detto": esito[1]} if isinstance(esito, tuple) else vista
 
 
+async def _risposta_a_fondo(user: str, id: str, azione: str, dati: dict):
+    if azione not in _A_FONDO:
+        return JSONResponse(_SPARITO, status_code=404)
+    try:
+        o = await _A_FONDO[azione](user, id, dati)
+    except ErroreOpera as exc:
+        return JSONResponse({"error": str(exc), "manca": exc.manca, "serve": exc.serve}, status_code=409)
+    return await asyncio.to_thread(a_fondo.vista, user, o)
+
+
 # Un'app appena scritta che si rompe da sola lo dice alla scheda, che la fa correggere prima di mostrarla.
+# Appena aperta, un'app si guarda com'e' sul telefono (comandi sopra le scritte, pagina che scorre di lato) e si prova a usarla: tasti e
+# bottoni. Quello che non va torna all'AI, che la corregge prima che l'utente la veda.
+_CONTROLLA = """()=>{const larga=document.documentElement.scrollWidth-innerWidth;
+if(larga>8)return'La pagina scorre di lato: sul telefono esce dallo schermo di '+larga+'px';
+const v=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>4&&r.height>4&&s.visibility!=='hidden'&&+s.opacity>.15?r:null};
+const b=[...document.querySelectorAll('button,input,select,textarea')].map(e=>[e,v(e)]).filter(x=>x[1]);
+for(const e of document.querySelectorAll('h1,h2,h3,p,li,label,span,td')){if(![...e.childNodes].some(n=>n.nodeType===3&&n.data.trim()))continue;
+const a=v(e);if(!a)continue;for(const[c,r]of b){if(c.contains(e)||e.contains(c)||c.closest('.cartello')!==e.closest('.cartello'))continue;const x0=Math.max(a.left,r.left),x1=Math.min(a.right,r.right),y0=Math.max(a.top,r.top),y1=Math.min(a.bottom,r.bottom);
+if(x1-x0<8||y1-y0<8)continue;const s=document.elementFromPoint((x0+x1)/2,(y0+y1)/2);if(s&&(c.contains(s)||e.contains(s)||s.contains(e)&&s.contains(c)))return'Sul telefono il comando «'+(c.textContent||c.placeholder||'').trim().slice(0,30)+'» finisce sopra la scritta «'+e.textContent.trim().slice(0,40)+'»: metti ogni cosa sotto l\\'altra'}}
+const t=k=>{for(const q of['keydown','keyup'])document.dispatchEvent(new KeyboardEvent(q,{key:k,code:k===' '?'Space':k,bubbles:true}))};
+[...document.querySelectorAll('button')].filter(e=>v(e)&&!e.form&&!e.disabled).slice(0,6).forEach(e=>e.click());['ArrowRight','ArrowDown',' '].forEach(t);return''}"""
 _SENTINELLA = ("<script>addEventListener('error',e=>parent.postMessage({jack:'errore',testo:(e.message||'?')+' (riga '+(e.lineno||0)+')'},'*'));"
                "addEventListener('unhandledrejection',e=>parent.postMessage({jack:'errore',testo:String(e.reason)},'*'));"
-               "addEventListener('load',()=>setTimeout(()=>parent.postMessage({jack:'pronta'},'*'),700))</script>")
+               "addEventListener('load',()=>setTimeout(()=>{const v=(" + _CONTROLLA.replace("\n", "") + ")();if(v)parent.postMessage({jack:'errore',testo:v},'*')},500));"
+               "addEventListener('load',()=>setTimeout(()=>parent.postMessage({jack:'pronta'},'*'),1700))</script>")
 
 
 _STAMPA = "<script>addEventListener('load',()=>setTimeout(()=>print(),500))</script>"

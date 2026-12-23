@@ -34,6 +34,7 @@ _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fa
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
+from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
@@ -2464,6 +2465,7 @@ async def chat_completion(
         pronta = await _un_lavoro(chiesto, history, username, conv_id_corrente, prefs)
         if pronta:
             return pronta
+    gia_proposta = risposta_a_fondo.da_poco(history)
     history = [{**m, "content": opere.per_il_modello(m["content"])} if isinstance(m.get("content"), str) and "```opera" in m["content"] else m for m in history]
     # Orari, prezzi, scadenze…: si comincia a cercare da qui, intanto che si prepara il resto (vedi _metti_la_ricerca).
     puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato)
@@ -2725,6 +2727,12 @@ async def chat_completion(
         _SCELTA.set(_Scelta(campo, a_fondo=a_fondo, modello=model,
                             pensiero_minimo=_PENSIERO.get() if profonda or _IN_LAVORO.get() else "spento",
                             evita=_DA_RIFARE.get()))
+    # Una domanda che merita di piu': a chi la pagherebbe, sotto la risposta Jack propone di farla a fondo. Si guarda intanto che risponde.
+    proponi = None
+    if (normale and in_chat and username and conv_id_corrente and not (conv_protetta or riservata or gia_proposta or contestato)
+            and domanda is None and not image_data_url and not video_frames
+            and (quale := risposta_a_fondo.quale(chiesto, campo, valutazione.difficolta))):
+        proponi = {"tipo": quale, "chiesto": chiesto, "paga": asyncio.create_task(asyncio.to_thread(risposta_a_fondo.la_pagherebbe, username))}
     # Il segnale «[CI PENSO]» (il modello stesso dice che la domanda e' insidiosa e si ricomincia col pensiero
     # acceso, vedi _prepara_ripensamento) e' SPENTO: _ATTENDI_SEGNALE resta falso (messo in cima) e l'istruzione
     # ragionamento.ISTRUZIONE_SEGNALE non si aggiunge. Il resto del meccanismo c'e' ancora, per riprovarlo col banco.
@@ -2796,7 +2804,7 @@ async def chat_completion(
                                     formato.coi_numeri(chiesto), formato.da_correggere(chiesto)):
             _FORMA.set((messages[-1]["content"], stampo))
     stato = {
-        "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale,
+        "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale, "a_fondo": proponi,
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
@@ -3011,6 +3019,24 @@ async def _testo_senza_diretta(messages: list[dict]) -> str:
         return provider_ai.testo_risposta(await _chiama_muta(messages, MODELLO_FORTE, None))
     finally:
         _EVENTI.reset(segno)
+
+
+async def testo_in_gara(messages: list[dict], campo: str, evita: tuple[str, ...] = ()) -> tuple[str, str]:
+    """Un testo che serve a Jack e non va in chat (le bozze e i lavori di opere.py): le AI della scaletta di `campo` in gara, come per
+    una risposta, e lo scrive chi comincia prima. Mai il modello a pagamento. evita: i cervelli che ci hanno gia' provato, vanno in
+    fondo. Ritorna (testo, cervello che l'ha scritto)."""
+    risposto: list = []
+    segni = [(v, v.set(x)) for v, x in ((_EVENTI, lambda tipo, dato="": None), (_SCELTA, _Scelta(campo, evita=evita)),
+                                        (_SOLO_VELOCE, False), (_DI_SERVIZIO, False), (_RISPOSTO_DA, risposto), (_PENSIERO, "spento"))]
+    try:
+        risposta = await _prima_fila(messages, MODELLO_GENERICO, None)
+        testo = provider_ai.testo_risposta(risposta) if risposta else ""
+        if testo.strip():
+            return testo, scelta_ai.cervello_di(risposto[-1][1]) if risposto else ""
+    finally:
+        for v, segno in reversed(segni):
+            v.reset(segno)
+    return provider_ai.testo_risposta(await _chiama_muta(messages, MODELLO_FORTE, None)), ""  # la catena di sempre, una alla volta
 
 
 async def _soluzione_indipendente(domanda: str) -> str:
@@ -5626,7 +5652,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
             allegati_pronti += f"\n\n![media]({percorso})"
     content = opere.RE_BLOCCO.sub("", content).rstrip() if stato.get("in_fondo") else content  # se l'AI ha provato a scriverla da se'
     allegati_pronti += "".join(f"\n\n{b}" for b in stato.get("in_fondo") or [])
-    content = passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti))
+    content = risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti)))
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),
             **({"riservato": True} if stato.get("riservato") else {})}

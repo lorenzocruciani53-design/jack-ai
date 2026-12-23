@@ -10,6 +10,7 @@ stato: bozze -> lavora -> pronto -> tenuto. Oppure fermo, errore, lasciato (si t
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import re
 import secrets
@@ -24,10 +25,11 @@ MASSIMO = 40          # lavori per persona: poi se ne vanno i piu' vecchi tra qu
 TENTATIVI = 2         # quante volte ci prova prima di dire che non ci riesce (e non si paga)
 RIPRESE = 2           # quante volte riparte dopo un riavvio del server
 PROVE_APP = 2         # quante volte corregge un'app che dava errore appena aperta
-DURATA = {"sito": 50, "pagina": 35, "app": 120}      # secondi che servono di solito: per l'orbita e «circa un minuto»
+DURATA = {"sito": 45, "pagina": 30, "app": 50}      # secondi che servono di solito: per l'orbita e «circa un minuto»
 AL_MASSIMO = {"sito": 150, "pagina": 120, "app": 280}  # oltre, quel tentativo si lascia perdere
 FERMI = ("bozze", "fermo", "errore", "lasciato", "semplice")  # da qui si puo' (ri)cominciare
 _IN_CORSO: dict[str, asyncio.Task] = {}
+_HANNO_SCRITTO: contextvars.ContextVar = contextvars.ContextVar("opere_hanno_scritto", default=None)  # i cervelli che ci hanno gia' provato
 
 
 class ErroreOpera(Exception):
@@ -116,7 +118,7 @@ _ICONE = ", ".join(siti.ICONE)
 _STILI = "; ".join(f"{k} ({v[1]})" for k, v in siti.STILI.items())
 _PAROLE = json.dumps(siti.PAROLE, ensure_ascii=False)
 
-_FORMA = """Rispondi SOLO con un oggetto JSON valido, senza altro testo:
+_TESTA = """Rispondi SOLO con un oggetto JSON valido, senza altro testo:
 {"lingua":"it","titolo":"Sito della trattoria","nome":"La trattoria","motto":"Cucina di casa, a pranzo e a cena","icona":"posate","colore":"","stili":["tovaglia","lavagna","limoni"],"sezioni":[],"dati":{},"esempi":""}
 - lingua: quella in cui scrive l'utente (due lettere). Tutti i testi in quella lingua.
 - titolo: come si chiama questo lavoro, da 2 a 5 parole.
@@ -127,7 +129,8 @@ _FORMA = """Rispondi SOLO con un oggetto JSON valido, senza altro testo:
 - stili: i tre più adatti, diversi tra loro, dal più adatto. Si può scegliere tra: """ + _STILI + """
 - dati: solo quello che l'utente ha detto davvero: "indirizzo", "telefono", "email", "orari". Mai inventati.
 - esempi: se hai messo piatti, prezzi, date o altro che sa solo l'utente, una frase breve che lo dice e gli chiede i suoi («Piatti e prezzi sono d'esempio: scrivimi i tuoi.»). Se no "".
-Ogni sezione è una di queste (usa quelle che servono, coi titoli giusti per questo caso):
+Se la lingua non è l'italiano aggiungi "parole": lo stesso oggetto tradotto, con le stesse chiavi (lascia {} dov'è): """ + _PAROLE + "\n"
+_SEZIONI = """Ogni sezione è una di queste (usa quelle che servono, coi titoli giusti per questo caso):
 {"t":"elenco","titolo":"Il menu","voci":[["Tagliatelle al ragù","11 €","nota facoltativa"]]} per menu, listini, prezzi
 {"t":"carte","titolo":"Cosa facciamo","voci":[["Taglio","una riga che lo spiega"]]}
 {"t":"testo","titolo":"Chi siamo","testo":"uno o due paragrafi"}
@@ -138,29 +141,76 @@ Ogni sezione è una di queste (usa quelle che servono, coi titoli giusti per que
 {"t":"conto","titolo":"Mancano","quando":"2027-06-12T16:00"} conto alla rovescia, solo con una data vera
 {"t":"dove","titolo":"Dove siamo"} l'indirizzo e il telefono li mette il programma
 {"t":"schermo","griglia":true,"voci":[["Punti","120"]]} solo per app e giochi: come si presenta lo schermo
-Se la lingua non è l'italiano aggiungi "parole": lo stesso oggetto tradotto, con le stesse chiavi (lascia {} dov'è): """ + _PAROLE + """
-Scrivi naturale, frasi corte, niente emoji e niente superlativi. Mai recensioni, premi, numeri o persone inventate.
-Se la pagina farebbe finta di essere un'azienda famosa, una banca, un ente pubblico o una persona vera che non è l'utente, o serve a ingannare qualcuno, rispondi {"rifiuto":"una frase che dice perché, e cosa puoi fare invece"}."""
+Scrivi naturale, frasi corte, niente emoji e niente superlativi. Mai recensioni, premi, numeri o persone inventate. Orari, indirizzi e telefoni che l'utente non ha detto non vanno scritti da nessuna parte, nemmeno nelle domande.
+Il negozio, lo studio o il progetto dell'utente va sempre bene, anche se non ne dice il nome. Rifiuta solo se chiede di farsi passare per qualcun altro (un'azienda famosa, una banca, un ente pubblico, una persona vera) o di ingannare: allora rispondi {"rifiuto":"una frase, nella sua lingua, che dice perché e cosa puoi fare invece"}."""
+_FORMA = _TESTA + _SEZIONI
 
 PROMPT_BOZZA = """Prepari siti, pagine, app e giochi per chi usa Jack. Tu scrivi i contenuti, il disegno lo fa il programma in tre stili diversi. Adesso serve la BOZZA: poche cose, giuste, che facciano capire subito come verrà.
 """ + _FORMA + """
 Quante sezioni: per un sito tre (la più importante con 4 voci, il modulo giusto, "dove"); per una pagina due o tre brevi; per un'app o un gioco una "schermo" e una "testo" di una riga che dice come si usa."""
 
-PROMPT_TUTTO = """Prepari siti e pagine per chi usa Jack. Tu scrivi i contenuti, il disegno lo fa il programma. L'utente ha scelto questa bozza: adesso scrivi la pagina FINITA, pronta da mandare in giro.
-""" + _FORMA + """
-Tieni lingua, titolo, nome, icona, colore e stili della bozza. Quante sezioni: per un sito da 5 a 7 (elenchi completi da 6 a 12 voci, le cose che offre, chi è o come funziona, 3 o 4 domande che i clienti fanno davvero, il modulo, "dove"); per una pagina da 3 a 5 brevi. Testi finiti e utili, mai segnaposto."""
+PROMPT_TUTTO = """Prepari siti e pagine per chi usa Jack. Tu scrivi i contenuti, il disegno lo fa il programma. L'utente ha scelto una bozza: adesso scrivi quello che le manca per essere la pagina FINITA, pronta da mandare in giro.
+Rispondi SOLO con un oggetto JSON valido, senza altro testo: {"sezioni":[...],"esempi":"..."}. Dentro "sezioni" ci sono tutte e sole le sezioni che ti chiedo sotto, nello stesso ordine e complete.
+""" + _SEZIONI + """
+- Stessa lingua e stesso tono della bozza. Testi finiti e utili, mai segnaposto, e niente che ripeta un'altra sezione.
+- esempi: una frase breve, nella lingua della bozza, che dice cosa hai inventato tu, risposte comprese, e chiede all'utente le cose vere («Piatti, prezzi e risposte sono d'esempio: scrivimi i tuoi.»)."""
 
 PROMPT_CAMBIA = """Prepari siti e pagine per chi usa Jack. Qui sotto ci sono i contenuti di una pagina com'è adesso, e la modifica che chiede l'utente.
 """ + _FORMA + """
 Rispondi con TUTTO il JSON: uguale in tutto, tranne quello che l'utente chiede. «Titolo più grande»: "grande": true. Un altro stile: mettilo per primo in "stili". Indirizzo, telefono, email e orari vanno in "dati". Aggiungi "fatto": una frase breve, nella lingua dell'utente, che dice cosa hai cambiato («Titolo più grande e due dolci in più.»)."""
 
-PROMPT_APP = """Scrivi una piccola app web completa per chi usa Jack, in UN SOLO file HTML. Deve funzionare davvero, subito, sul telefono e sul computer.
-- Rispondi SOLO col codice, da <!DOCTYPE html> a </html>. CSS e JavaScript stanno nella pagina: niente librerie e niente file esterni, tranne il carattere indicato.
-- Tieni lo stile scelto dall'utente: gli stessi colori e lo stesso carattere per i titoli.
-- Testi nella lingua dell'utente. Niente emoji: disegna con CSS o SVG. Comandi comodi col dito (almeno 44px), niente scorrimento di lato, zoom del doppio tocco spento sui comandi di gioco.
-- Un gioco ha: come si gioca in una riga, il punteggio, la fine, «Rigioca» e il record. Un'app ha: i campi con esempi, il risultato subito, e gestisce i campi vuoti o sbagliati.
-- localStorage e tutto quello che può mancare vanno dentro try/catch: la pagina gira in una cornice isolata, dove danno errore. Niente alert, confirm o prompt, niente password, niente dati mandati fuori.
-- Codice corto e semplice: meglio poche cose che funzionano sempre."""
+PROMPT_APP = """Scrivi una piccola app o un gioco per chi usa Jack. Deve funzionare davvero, subito, sul telefono e sul computer.
+La pagina c'è già: colori, carattere, titolo, impaginazione in colonna e attrezzi li mette il programma. Tu scrivi SOLO questi blocchi, senza altro testo:
+<main>il contenuto</main>
+<style>solo se serve qualcosa in più</style>
+<script>le regole</script>
+
+Classi già pronte per <main>: "gioco" (schermo di gioco quadrato), "caselle" con style="--n:4" (griglia di bottoni quadrati), "risposte" (colonna di bottoni per scegliere: a quello toccato aggiungi la classe "giusta" o "sbagliata"), "carta" (riquadro per i campi), "fila" (cose affiancate), "risultato" (un numero grande, senza parole), "lista" (<ul class="lista"><li><span>…</span><button>…), "nota" (una riga piccola). Bottoni, campi e label sono già belli: <button>, <button class="leggero">, <label>Importo<input type="number" inputmode="decimal"></label>. I punteggi e i totali non si scrivono in <main>: li disegna J.punti.
+Attrezzi già pronti nello script (oggetto J):
+- J.punti("Punti", 0) mostra o aggiorna un numero in alto (punteggio, tempo, totale: al massimo tre). J.record(120) salva il record e lo ritorna; J.record() lo legge.
+- J.leggi("lista", []) e J.scrivi("lista", dati): la memoria dell'app. Non usare localStorage.
+- const t = J.tela(18, 18, disegna): lo schermo di gioco a caselle (colonne, righe). disegna(t) usa t.pulisci(), t.quadro(x, y, colore), t.cerchio(x, y, colore), t.rettangolo(x, y, larga, alta, colore), t.testo(x, y, "ciao", colore, grandezza). Tutto in caselle, anche con la virgola. Colori: "a" (principale), "c" (secondo), "testo", oppure "#ff5c39".
+- J.frecce((dx, dy) => …): frecce della tastiera, dito e quattro bottoni sotto lo schermo, già disegnati. J.tocco(() => …): tocco sullo schermo di gioco o spazio.
+- const g = J.giro(140, passo): chiama passo ogni 140 ms; g.parti(), g.ferma(), g.ritmo(100). const f = J.fotogrammi(dt => …): a ogni fotogramma, dt in secondi; f.parti(), f.ferma().
+- J.cartello("Fine!", "Hai fatto 12 punti", "Rigioca", ricomincia): il cartello di inizio e di fine di un gioco; in un'app non si usa. J.caso(6) dà un numero da 0 a 5. J.mischia(lista). J.soldi(16.5) scrive «16,50 €». J.nuovo("li", "classe", "testo") crea un elemento.
+
+Regole:
+- Testi nella lingua dell'utente, frasi corte, niente emoji: per i disegni SVG o le forme di J.tela.
+- Un gioco parte da un cartello «Inizia» che dice come si gioca, ha punteggio, record, una fine e «Rigioca». Un'app si apre già piena di dati d'esempio, dà il risultato subito, ricorda quello che uno scrive e gestisce i campi vuoti o sbagliati.
+- Ogni bottone fa qualcosa. Le funzioni si chiamano dallo script con addEventListener, non da onclick. Dichiara ogni variabile prima di usarla.
+- Niente librerie, file esterni, alert, confirm, prompt, password o dati mandati fuori. Codice corto e chiaro: meglio poche cose che funzionano sempre. Prima di finire ricontrolla che ogni nome usato esista.
+
+"""
+_ESEMPIO_GIOCO = """Esempio, un gioco dove si prende la stella:
+<main></main>
+<script>
+let io, stella, punti, tempo;
+const t = J.tela(12, 12, disegna);
+const g = J.giro(1000, () => { tempo--; J.punti("Tempo", tempo); if (tempo <= 0) fine(); });
+function disegna() { t.pulisci(); t.cerchio(stella.x, stella.y, "c"); t.quadro(io.x, io.y, "a"); }
+function metti() { stella = { x: J.caso(12), y: J.caso(12) }; }
+function via() { io = { x: 6, y: 6 }; punti = 0; tempo = 30; metti(); J.punti("Punti", 0); J.punti("Tempo", tempo); J.punti("Record", J.record()); disegna(); g.parti(); }
+function muovi(dx, dy) { if (!tempo) return; io.x = Math.max(0, Math.min(11, io.x + dx)); io.y = Math.max(0, Math.min(11, io.y + dy)); if (io.x === stella.x && io.y === stella.y) { J.punti("Punti", ++punti); metti(); } disegna(); }
+function fine() { g.ferma(); tempo = 0; J.punti("Record", J.record(punti)); J.cartello("Tempo finito", `Hai preso ${punti} stelle`, "Rigioca", via); }
+J.frecce(muovi);
+J.punti("Punti", 0); J.punti("Tempo", 30); J.punti("Record", J.record());
+J.cartello("Pronto?", "Muoviti con le frecce o col dito: hai 30 secondi.", "Inizia", via);
+</script>"""
+_ESEMPIO_APP = """Esempio, un'app per segnare le spese:
+<main>
+<form class="carta" id="nuova"><label>Cosa hai comprato<input id="cosa" placeholder="Pane"></label><label>Quanto<input id="quanto" type="number" inputmode="decimal" step="0.01" placeholder="2,50"></label><button>Aggiungi</button></form>
+<p class="nota" id="nota"></p>
+<ul class="lista" id="elenco"></ul>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let spese = J.leggi("spese", [{ cosa: "Pane", quanto: 2.5 }, { cosa: "Frutta", quanto: 6 }]);
+function riga(x, i) { const li = J.nuovo("li"), togli = J.nuovo("button", "leggero", "Togli"); togli.addEventListener("click", () => { spese.splice(i, 1); mostra(); }); li.append(J.nuovo("span", "", x.cosa), J.nuovo("b", "", J.soldi(x.quanto)), togli); return li; }
+function mostra() { J.scrivi("spese", spese); J.punti("Totale", J.soldi(spese.reduce((s, x) => s + x.quanto, 0))); J.punti("Acquisti", spese.length); $("elenco").replaceChildren(...spese.map(riga)); $("nota").textContent = spese.length ? "" : "Ancora niente: aggiungi la prima spesa."; }
+$("nuova").addEventListener("submit", (e) => { e.preventDefault(); const cosa = $("cosa").value.trim(), quanto = parseFloat($("quanto").value); if (!cosa || !(quanto > 0)) { $("nota").textContent = "Scrivi cosa hai comprato e quanto è costato."; return; } spese.push({ cosa, quanto }); $("nuova").reset(); mostra(); });
+mostra();
+</script>"""
+_GIOCO = re.compile(r"gioc|giochin|game|quiz|memory|puzzle|snake|tetris|labirint|indovin|\bplay|\bjeu|jueg|jugar|spiel|jog[oa]|ゲーム|游戏|لعبة|игр", re.I)
 
 
 def _oggi() -> str:
@@ -177,26 +227,58 @@ def _leggi_json(testo: str) -> dict | None:
             return dati if isinstance(dati, dict) else None
         except ValueError:
             continue
-    return None
+    return _a_pezzi(testo or "")
+
+
+_STRINGA = r'"(?:[^"\\]|\\.)*"'
+
+
+def _a_pezzi(testo: str) -> dict | None:
+    """Un JSON con le parentesi sbagliate (ai modelli gratuiti capita spesso): ogni sezione si rilegge da sola, riga per riga."""
+    pezzi = re.split(r'(?=\{\s*"t"\s*:)', testo)
+    if len(pezzi) < 2:
+        return None
+
+    def campi_di(pezzo: str, nomi: str) -> dict:
+        return {k: json.loads(v, strict=False) for k, v in reversed(re.findall(rf'"({nomi})"\s*:\s*({_STRINGA})', pezzo))}
+    sezioni, coda = [], ""
+    for pezzo in pezzi[1:]:
+        try:
+            sezione, fine = json.JSONDecoder(strict=False).raw_decode(pezzo)
+            coda = pezzo[fine:]
+        except ValueError:
+            sezione = campi_di(pezzo, "t|titolo|testo|che|bottone|quando")
+            sezione["voci"] = [json.loads(riga, strict=False) for riga in re.findall(rf"\[\s*{_STRINGA}(?:\s*,\s*{_STRINGA})*\s*\]", pezzo)]
+            coda = pezzo
+        sezioni.append(sezione)
+    fuori = {**campi_di(coda, "esempi|fatto"), **campi_di(pezzi[0], "lingua|titolo|nome|motto|icona|colore|esempi"), "sezioni": sezioni}
+    for nome, valore in re.findall(r'"(stili|dati|parole)"\s*:\s*(\[[^\[\]{}]*\]|\{[^{}]*\})', pezzi[0] + coda):
+        try:
+            fuori.setdefault(nome, json.loads(valore, strict=False))
+        except ValueError:
+            continue
+    return fuori
 
 
 async def _chiedi(messaggi: list[dict], o: dict | None = None, codice: bool = False) -> str:
     """Il testo dell'AI. Un lavoro che si paga, o compreso nel piano, lo fa il cervello migliore: nel primo caso la spesa e' nel
     prezzo, nel secondo si scala dall'uso del piano (chi paga lo decide _prova_a_farlo). Gli altri, e le bozze, i modelli gratuiti."""
-    from . import ai_router, provider_ai, provider_claude
+    from . import ai_router, provider_ai, provider_claude, scelta_ai
     if (o or {}).get("come") in ("paga", "piano") and crediti.claude_permesso() and provider_claude.acceso():
         try:
             return provider_ai.testo_risposta(await provider_claude.chiama(messaggi, None, effort="high" if codice else "medium"))
         except provider_claude.ClaudeNonDisponibile as exc:
             print(f"[opere] {exc}: continuo coi modelli gratuiti", file=sys.stderr)
-    pensiero, riservato = ai_router._PENSIERO.set("medio"), ai_router._RISERVATO.set(ai_router._RISERVATO.get() or bool((o or {}).get("riservato")))
+    gia = _HANNO_SCRITTO.get()
+    riservato = ai_router._RISERVATO.set(ai_router._RISERVATO.get() or bool((o or {}).get("riservato")))
     try:
-        if codice:  # una pagina di codice e' lunga: subito il modello forte, non quello veloce col tempo contato
-            return provider_ai.testo_risposta(await ai_router._chiama_muta(messaggi, ai_router.MODELLO_FORTE, None))
-        return await ai_router._testo_senza_diretta(messaggi)
+        testo, chi = await ai_router.testo_in_gara(messaggi, scelta_ai.APP if codice else scelta_ai.PAGINE if o else scelta_ai.BOZZE,
+                                                   evita=tuple(gia or ()))
     finally:
         ai_router._RISERVATO.reset(riservato)
-        ai_router._PENSIERO.reset(pensiero)
+    if gia is not None and chi and chi not in gia:
+        gia.append(chi)
+    return testo
 
 
 async def prepara(username: str, conv: str, chiesto: str, history: list[dict] = (), memoria: str = "", tipo: str = "") -> dict | None:
@@ -207,37 +289,51 @@ async def prepara(username: str, conv: str, chiesto: str, history: list[dict] = 
                  + (f"\n\nCosa sai dell'utente (usalo solo se c'entra):\n{memoria[:1500]}" if memoria.strip() else "")
                  + (f"\n\nLa chat fin qui:\n{contesto}" if contesto else "")},
                 {"role": "user", "content": chiesto[:6000]}]
-    d = None
-    for _ in range(TENTATIVI):
+    c, rifiuto = None, ""
+    _HANNO_SCRITTO.set([])
+    for _ in range(TENTATIVI + 1):  # se una la scrive male tocca a un'altra (_chiedi): di solito bastano due secondi
         try:
-            d = _leggi_json(await asyncio.wait_for(_chiedi(messaggi), 45))
+            d = _leggi_json(await asyncio.wait_for(_chiedi(messaggi), 40)) or {}
         except Exception as exc:  # noqa: BLE001 - un modello che non risponde: si riprova, poi ci pensa la chat
             print(f"[opere] bozza non riuscita: {type(exc).__name__}: {exc}", file=sys.stderr)
-        if d and (d.get("rifiuto") or d.get("sezioni")):
+            continue
+        if isinstance(d.get("rifiuto"), str) and d["rifiuto"].strip():
+            if rifiuto:
+                break
+            rifiuto = d["rifiuto"].strip()[:400]
+            continue  # un solo no non basta: il 23/12/2026 uno ha preso per una truffa «il sito della mia toelettatura»
+        c = _senza_orari_inventati(siti.pulisci(d, tipo if tipo in siti.TIPI else ""), f"{contesto}\n{chiesto}")
+        if any(s["t"] not in ("modulo", "dove") for s in c["sezioni"]):
             break
-    if d and isinstance(d.get("rifiuto"), str) and d["rifiuto"].strip():
-        raise ErroreOpera(d["rifiuto"].strip()[:400])
-    if not d or not d.get("sezioni"):
-        return None
-    c = siti.pulisci(d, tipo if tipo in siti.TIPI else "")
-    if not c["sezioni"]:
+        c = None  # solo il modulo e l'indirizzo: non fa capire niente
+    if not c and rifiuto:
+        raise ErroreOpera(rifiuto)
+    if not c:
         return None
     from .ai_router import _RISERVATO
     riservato = {"riservato": True} if _RISERVATO.get() else {}  # nella chat ci sono posta o Drive: anche dopo, solo chi non addestra
     return await asyncio.to_thread(lambda: _nuova(username, conv, chiesto, c, **riservato))
 
 
-def _html_di(testo: str) -> str:
-    m = re.search(r"<!DOCTYPE html.*</html>", testo or "", re.S | re.I)
-    return m.group(0) if m and "<script" in m.group(0).lower() else ""
+_ORARIO = re.compile(r"\b\d{1,2}(?:[:.]\d{2})?\s*(?:-|–|—|\u2011|alle|a|to|bis|à|às)\s*\d{1,2}(?:[:.]\d{2})?\b(?!\s*(?:min|giorn|sett|mes|ann|person|euro|€|%|cm|kg|ore\b|hour|day|week))", re.I)
+
+
+def _senza_orari_inventati(c: dict, detto: str) -> dict:
+    """Le risposte con un orario d'apertura che l'utente non ha mai detto («Siamo aperti 9-19») se ne vanno: chi legge il sito ci crede."""
+    numeri = set(re.findall(r"\d+", detto))
+    for s in c["sezioni"]:
+        if s["t"] == "domande":
+            s["voci"] = [v for v in s["voci"] if not any(set(re.findall(r"\d+", m.group(0))) - numeri for m in _ORARIO.finditer(v[1]))]
+        elif s["t"] == "orari" and any(set(re.findall(r"\d+", v[1])) - numeri - {"00", "30"} for v in s["voci"]):
+            s["voci"] = []
+    c["sezioni"] = [s for s in c["sezioni"] if s["t"] not in ("domande", "orari") or s["voci"]]
+    return c
 
 
 def _messaggi_app(o: dict, richiesta: str, prima: str = "") -> list[dict]:
-    c, carattere = o["c"], siti.caratteri(o["stile"])
-    dettagli = (f"Come si chiama: {c['nome']}. {c['motto']}\nLa bozza che l'utente ha scelto: {json.dumps(c['sezioni'], ensure_ascii=False)}\n"
-                f"Lo stile «{siti.STILI[o['stile']][0]}», in CSS:\n{siti.tavolozza(o['stile'])}\n"
-                + (f"Il carattere dei titoli: <link rel=\"stylesheet\" href=\"{carattere}\">\n" if carattere else ""))
-    messaggi = [{"role": "system", "content": PROMPT_APP}, {"role": "user", "content": f"{o['chiesto']}\n\n{dettagli}"}]
+    c = o["c"]
+    dettagli = f"Il titolo, già nella pagina: {c['nome']}. {c['motto']}\nLa bozza che l'utente ha scelto: {json.dumps(c['sezioni'], ensure_ascii=False)}"
+    messaggi = [{"role": "system", "content": PROMPT_APP + (_ESEMPIO_GIOCO if _GIOCO.search(o["chiesto"]) else _ESEMPIO_APP)}, {"role": "user", "content": f"{o['chiesto']}\n\n{dettagli}"}]
     if prima:
         messaggi += [{"role": "assistant", "content": prima}, {"role": "user", "content": richiesta}]
     return messaggi
@@ -249,32 +345,163 @@ async def _scrivi(username: str, o: dict) -> dict | None:
     cosa, testo = fa.get("cosa") or "tutto", fa.get("testo") or ""
     c = o.get("p") or o["c"]
     if o["tipo"] == "app":
-        prima = await asyncio.to_thread(pagina_di, username, o) if o.get("file") else ""
-        richiesta = {"correggi": f"Provandola è uscito questo errore: {testo}\nCorreggilo e rimanda la pagina intera.",
-                     "stile": "Rifalla con lo stile nuovo indicato sopra, uguale in tutto il resto. Rimanda la pagina intera."}.get(
-                         cosa, f"{testo}\nRimanda la pagina intera, con questa modifica.")
-        messaggi = _messaggi_app(o, richiesta, prima if cosa != "tutto" else "")
-        html = _html_di(await _chiedi(messaggi, o, codice=True))
-        return {"html": html} if html and html != prima else None
+        pagina = await asyncio.to_thread(pagina_di, username, o) if o.get("file") else ""
+        prima = siti.pezzi_app(pagina)
+        riga = re.search(r"\(riga (\d+)\)", testo) if cosa == "correggi" else None
+        if riga and 0 < int(riga[1]) <= pagina.count("\n") + 1:  # il numero vale nella pagina intera, che lui non vede: gli si dice la riga
+            testo = testo.replace(riga[0], f"(in questa riga: {pagina.splitlines()[int(riga[1]) - 1].strip()[:160]})")
+        if cosa == "stile" and prima:  # stesse regole, un altro vestito: lo mette il programma
+            return {"html": siti.pagina_app(c, o["stile"], prima)}
+        vecchia = "" if cosa == "tutto" or not prima else "".join(f"<{tag}>{prima[k]}</{tag}>\n" for tag, k in (("main", "corpo"), ("style", "css"), ("script", "js")) if prima[k] or tag != "style")
+        richiesta = (f"Provandola è uscito questo problema: {testo}\nCorreggilo e rimanda tutti i blocchi interi." if cosa == "correggi" else
+                     f"{testo}\nRimanda tutti i blocchi interi, con questa modifica. Se cambia il titolo, o la riga sotto, aggiungi in cima <header><h1>titolo</h1><p>riga</p></header>.")
+        pezzi = siti.pezzi_app(await _chiedi(_messaggi_app(o, richiesta, vecchia), o, codice=True))
+        if not pezzi:
+            return None
+        pezzi = {**pezzi, "nome": pezzi["nome"] or (prima or {}).get("nome") or "", "motto": pezzi["motto"] or (prima or {}).get("motto") or ""}
+        return {"html": siti.pagina_app(c, o["stile"], pezzi)} if pezzi != prima else None
     if cosa == "stile":  # un altro stile, stesse parole: lo disegna il programma
         return {"p": c}
     if cosa == "cambia":
         messaggi = [{"role": "system", "content": PROMPT_CAMBIA + "\n" + _oggi()}, {"role": "user", "content": f"{json.dumps(_magro(c), ensure_ascii=False)}\n\nLa modifica: {testo}"}]
     else:
-        messaggi = [{"role": "system", "content": PROMPT_TUTTO + "\n" + _oggi()},
-                    {"role": "user", "content": f"{o['chiesto']}\n\nLa bozza scelta (stile {o['stile']}):\n{json.dumps(_magro(o['c']), ensure_ascii=False)}"}]
+        return await _finisci(o)
     d = _leggi_json(await _chiedi(messaggi, o))
     if not d or not d.get("sezioni"):
         return None
     nuovi = siti.pulisci(d, o["tipo"], c)
-    if len(nuovi["sezioni"]) < min(3, len(o["c"]["sezioni"]) + (cosa == "tutto" and o["tipo"] == "sito")):
+    if not _TOGLIE.search(testo):
+        nuovi["sezioni"] = _senza_perdere(c["sezioni"], nuovi["sezioni"], bool(_AGGIUNGE.search(testo)))
+    if nuovi == c or len(nuovi["sezioni"]) < min(2, len(c["sezioni"])):
         return None
-    if cosa == "cambia":
-        if nuovi == c:
-            return None
-        return {"p": nuovi, "fatto": siti._testo(d.get("fatto"), 200)}
-    nuovi.update(stili=c["stili"], tipo=o["tipo"])
-    return {"p": nuovi}
+    return {"p": nuovi, "fatto": siti._testo(d.get("fatto"), 200)}
+
+
+# Quante voci servono perche' un elenco sembri finito.
+_INTERE = {"sito": {"elenco": 10, "carte": 4, "programma": 6, "domande": 4}, "pagina": {"elenco": 8, "programma": 5}}
+_ORDINE = ("schermo", "elenco", "programma", "carte", "conto", "testo", "orari", "domande", "modulo", "dove")
+_TOGLIE = re.compile(r"\b(?:togli|leva|rimuov|elimin|cancell|senza|sol[oi]\b|soltanto|accorci|meno\b|al posto|invece|sostitu|remove|delete|without|only|instead|replace|shorter|quita|en lugar|supprim|remplac|entfern|ohne|ersetz)", re.I)
+_AGGIUNGE = re.compile(r"\b(?:aggiung|altr[ioe]\b|in più|anche\b|add\b|more\b|another|añad|agreg|ajout|hinzu|füg)", re.I)
+
+
+_DOLCI = re.compile(r"\b(?:tiramis|torta?e?\b(?! salat)|crostat|panna cotta|gelat[oi]\b|semifredd|cannol[oi]|budin|sorbett|dolc[ei]\b|mousse|profiterol|crema catalan|dessert|cheesecake|(?:\w+ )?cake\b|brownie|ice cream|gâteau|kuchen)", re.I)
+
+
+def _dolci_in_fondo(voci: list) -> list:
+    """Nel menu i dolci stanno alla fine: quello della bozza restava in mezzo ai primi aggiunti dopo."""
+    dolci = [v for v in voci if _DOLCI.search(v[0])]
+    return [v for v in voci if v not in dolci] + dolci if 0 < len(dolci) <= len(voci) / 2 else voci
+
+
+def _corte(c: dict) -> list[dict]:
+    """Le sezioni che per una pagina finita hanno troppe poche voci."""
+    intere = _INTERE.get(c["tipo"], {})
+    return [s for s in c["sezioni"] if len(s.get("voci") or []) < 0.7 * intere.get(s["t"], 0)]
+
+
+def _da_scrivere(c: dict) -> list[str]:
+    """Quello che manca a una bozza per essere una pagina finita, pezzo per pezzo. A chiedere «la pagina intera» i modelli gratuiti
+    ricopiavano la bozza (misurato il 23/12/2026: quattro piatti in tutto); chiesto cosi', lo scrivono."""
+    ci_sono, fuori = [s["t"] for s in c["sezioni"] if s["t"] not in ("modulo", "dove")], []
+    for s in _corte(c):
+        quante, prima = _INTERE[c["tipo"]][s["t"]], len(s["voci"])
+        fuori.append(f'«{s["titolo"]}» intero: {{"t":"{s["t"]}","titolo":{json.dumps(s["titolo"], ensure_ascii=False)},"voci":[...]}} con {quante} voci in tutto: '
+                     f"quelle della bozza ({prima}) e altre {quante - prima} nuove, nell'ordine in cui uno si aspetta di leggerle")
+    if c["tipo"] == "sito":
+        nuove = [x for t, x in (
+            ("carte", '{"t":"carte","titolo":"...","voci":[...]} con 4 voci: le cose concrete che offre o perché conviene venirci, una riga l\'una'),
+            ("testo", '{"t":"testo","titolo":"...","testo":"..."}: chi è o come lavora, due paragrafi brevi e concreti'),
+            ("domande", '{"t":"domande","titolo":"...","voci":[...]} con 4 domande che i clienti fanno davvero, e la risposta')) if t not in ci_sono]
+        if len(ci_sono) + len(nuove) < 4:
+            nuove.append('una sezione che qui serve davvero e non c\'è ancora, con un titolo suo: {"t":"elenco","titolo":"...","voci":[...]} con 6 voci (per esempio il listino, '
+                         'coi prezzi d\'esempio) oppure {"t":"carte","titolo":"...","voci":[...]} con 4 voci (per esempio come funziona la prima volta)')
+        fuori += nuove
+    elif len(ci_sono) < 3:
+        fuori.append("una sezione breve che qui serve davvero e non c'è ancora (per esempio il programma, cosa portare, come arrivare, due o tre domande)")
+    return fuori
+
+
+def _senza_perdere(prima: list[dict], dopo: list[dict], aggiunge: bool) -> list[dict]:
+    """Le sezioni di `dopo`, senza che ne spariscano di quelle di prima: i modelli piccoli a volte rimandano solo i pezzi cambiati.
+    aggiunge: ha chiesto di aggiungere, quindi restano anche le voci di prima (se no l'elenco nuovo e' il suo, e vale quello)."""
+    fuori = [dict(s) for s in dopo]
+    for n, s in enumerate(prima):
+        simili = [x for x in fuori if x["t"] == s["t"]]
+        uguale = next((x for x in simili if x["titolo"].lower() == s["titolo"].lower()), None)
+        if uguale is None and len(simili) == 1:  # ha cambiato titolo, o e' una sezione nuova? Se non hanno una voce in comune e' nuova
+            di_prima, sue = ({v[0].lower() for v in x.get("voci") or []} for x in (s, simili[0]))
+            uguale = simili[0] if not di_prima or di_prima & sue else None
+        if uguale is None:
+            fuori.insert(min(n, len(fuori)), s)
+        elif aggiunge and s.get("voci") and len(uguale.get("voci") or []) < len(s["voci"]):
+            nuove = {v[0].lower(): v for v in uguale.get("voci") or []}
+            uguale["voci"] = [nuove.pop(v[0].lower(), v) for v in s["voci"]] + list(nuove.values())
+    return fuori
+
+
+async def _finisci(o: dict) -> dict | None:
+    """Dalla bozza alla pagina finita: si chiede quello che manca, si unisce, quello che manca ancora si richiede (a un altro cervello),
+    e alla fine qualcuno che non l'ha scritta la rilegge."""
+    c, giri = {**o["c"], "sezioni": [dict(s) for s in o["c"]["sezioni"]]}, 0
+    if any(s.get("che") == "prenota" for s in c["sezioni"]) and c["tipo"] == "sito" and all(s["t"] != "dove" for s in c["sezioni"]):
+        c["sezioni"].append({"t": "dove", "titolo": "", "testo": ""})  # chi prenota deve sapere dove andare
+    prime = [s["t"] for s in c["sezioni"]]
+
+    def posto(s: dict) -> tuple:  # prima quelle della bozza, nel loro ordine; in fondo il modulo e l'indirizzo
+        return (2, _ORDINE.index(s["t"])) if s["t"] in ("modulo", "dove") else (0, prime.index(s["t"])) if s["t"] in prime else (1, _ORDINE.index(s["t"]))
+    while (manca := _da_scrivere(c)) and giri < 3:
+        giri += 1
+        elenco = "\n".join(f"{n}. {x}." for n, x in enumerate(manca, 1))
+        messaggi = [{"role": "system", "content": PROMPT_TUTTO + "\n" + _oggi()},
+                    {"role": "user", "content": f"{o['chiesto']}\n\nLa bozza scelta (stile {o['stile']}):\n{json.dumps(_magro(c), ensure_ascii=False)}\n\nScrivi queste sezioni:\n{elenco}"}]
+        d = _leggi_json(await _chiedi(messaggi, o)) or {}
+        corte = [id(s) for s in _corte(c)]
+        for s in _senza_orari_inventati(siti.pulisci(d, o["tipo"], {"sezioni": []}), f"{o['chiesto']} {json.dumps(o['c']['dati'])}")["sezioni"]:
+            if s["t"] in ("modulo", "dove"):
+                continue
+            stesse = [x for x in c["sezioni"] if x["t"] == s["t"]]
+            gemella = next((x for x in stesse if x["titolo"].lower() == s["titolo"].lower()), next((x for x in stesse if id(x) in corte), None))
+            if gemella is None:
+                if len(stesse) < 2 and s["t"] not in ("testo", "domande") or not stesse:
+                    c["sezioni"].append(s)
+            elif len(s.get("voci") or []) > len(gemella.get("voci") or []):
+                gemella["voci"] = _dolci_in_fondo(s["voci"]) if s["t"] == "elenco" else s["voci"]
+        c["esempi"] = siti._testo(d.get("esempi"), 140) or c["esempi"]
+        c["sezioni"] = sorted(c["sezioni"], key=posto)[:10]
+    if len(_da_scrivere(c)) > 1:
+        return None
+    await _rileggi(c, o)
+    return {"p": c}
+
+
+PROMPT_RILETTURA = """Rileggi le righe di una pagina web prima che vada online: te le do io, numerate. Sei madrelingua nella lingua in cui sono scritte.
+Correggi solo gli errori di grammatica, le parole sbagliate o che un madrelingua non userebbe («carte creditizie» invece di «carta di credito»), le frasi che non si capiscono, quelle che ne contraddicono un'altra e le frasi vuote da pubblicità. Tutto il resto resta com'è: niente riscritture per gusto, niente informazioni nuove, stessa lunghezza, stessi numeri.
+Rispondi SOLO con un oggetto JSON che per ogni riga da correggere ha il suo numero e la riga corretta: {"7":"...","12":"..."}. Se va tutto bene: {}."""
+
+
+async def _rileggi(c: dict, o: dict) -> None:
+    """Un altro cervello corregge le righe scritte male (cambia `c`). Se non risponde la pagina resta com'e'. Quello a pagamento non ne ha bisogno."""
+    if o.get("come") in ("paga", "piano"):
+        return
+    righe: list[tuple] = [(c, "motto")]
+    for s in c["sezioni"]:
+        righe += [(s, "titolo")] + [(v, n) for v in s.get("voci") or [] for n in range(len(v))]
+        righe += [(s["testo"], n) for n in range(len(s["testo"]))] if isinstance(s.get("testo"), list) else [(s, "testo")] if s.get("testo") else []
+    righe = [(dove, k) for dove, k in righe if re.search(r"[^\W\d_]{3}", str(dove[k]))]
+    try:
+        testo = await asyncio.wait_for(_chiedi([{"role": "system", "content": PROMPT_RILETTURA},
+                                                {"role": "user", "content": "Le righe:\n" + "\n".join(f"{n}. {dove[k]}" for n, (dove, k) in enumerate(righe, 1))}], o), 30)
+        giuste = json.loads(re.search(r"\{.*\}", testo, re.S).group(0), strict=False)
+    except Exception as exc:  # noqa: BLE001 - e' un controllo in piu'
+        print(f"[opere] rilettura saltata: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    for n, nuova in giuste.items() if isinstance(giuste, dict) else ():
+        if not str(n).isdigit() or not 1 <= int(n) <= len(righe) or not isinstance(nuova, str):
+            continue
+        dove, k = righe[int(n) - 1]
+        nuova, vecchia = siti._testo(nuova, 600), dove[k]
+        if nuova and 0.4 < len(nuova) / len(vecchia) < 2 and re.findall(r"\d+", nuova) == re.findall(r"\d+", vecchia):
+            dove[k] = nuova
 
 
 def _magro(c: dict) -> dict:
@@ -298,10 +525,20 @@ def _parti(username: str, id: str) -> None:
 
 
 async def _prova_a_farlo(username: str, o: dict) -> dict | None:
+    conto = None
     if o.get("come") == "paga":
-        crediti.a_carico_del_prezzo(username)
+        conto = crediti.a_carico_del_prezzo(username, credito.tetto("modifica" if o["stato"] == "tenuto" else o["tipo"]))
     elif o.get("come") == "piano":
         await crediti.inizia(username)
+    _HANNO_SCRITTO.set([])
+    try:
+        return await _tentativi(username, o)
+    finally:
+        if conto and conto["costato"]:
+            print(f"[credito] {o['tipo']} {o['id']}: costato {conto['costato']:.3f} $", file=sys.stderr)
+
+
+async def _tentativi(username: str, o: dict) -> dict | None:
     for giro in range(TENTATIVI):
         try:
             nuovo = await asyncio.wait_for(_scrivi(username, o), AL_MASSIMO[o["tipo"]])
@@ -713,6 +950,8 @@ def per_il_modello(testo: str) -> str:
     """Nella chat che rilegge l'AI, la scheda diventa una riga: se no la ricopia nelle sue risposte."""
     def riga(m: re.Match) -> str:
         d = _leggi_json(m.group(1)) or {}
+        if d.get("tipo"):  # la proposta di rispondere a fondo (a_fondo.py): non e' un lavoro da cambiare
+            return ""
         return f"[Qui l'utente vede la scheda del lavoro «{d.get('nome') or 'sito'}», id {d.get('id') or '?'}. Per cambiarlo o leggerne le prenotazioni: fai_un_sito]"
     return RE_BLOCCO.sub(riga, testo)
 
@@ -721,11 +960,9 @@ def titolo_della_chat(messaggi: list[dict]) -> str:
     """Una chat che comincia con un lavoro si chiama come il lavoro («Sito della trattoria»): subito, e senza chiederlo all'AI."""
     for m in reversed(messaggi):
         trovato = RE_BLOCCO.search(m["content"]) if m.get("role") == "assistant" and isinstance(m.get("content"), str) else None
-        if trovato:
-            try:
-                return str(json.loads(trovato[1]).get("nome") or "")[:60]
-            except (ValueError, AttributeError):
-                return ""
+        d = (_leggi_json(trovato[1]) or {}) if trovato else {}
+        if d and not d.get("tipo"):
+            return str(d.get("nome") or "")[:60]
     return ""
 
 
@@ -733,7 +970,8 @@ def ultima_scheda(history: list[dict]) -> str:
     """L'id del lavoro mostrato nell'ultimo messaggio di Jack: quello di cui si sta parlando."""
     ultimo = next((m["content"] for m in reversed(history) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
     trovati = RE_BLOCCO.findall(ultimo)
-    return str((_leggi_json(trovati[-1]) or {}).get("id") or "") if trovati else ""
+    d = (_leggi_json(trovati[-1]) or {}) if trovati else {}
+    return "" if d.get("tipo") else str(d.get("id") or "")
 
 
 # «Fammi il sito della trattoria»: si riconosce qui, senza far girare l'AI con tutti gli strumenti. Le altre lingue, e i modi piu'
@@ -748,6 +986,14 @@ _COSE = (("sito", r"(?:sito(?: web| internet)?|landing(?: page)?|vetrina online|
 _PRIMA = r"^(?:\W|ciao|ehi|hey|ok|allora|senti|jack|per favore|dai|adesso|ora|poi|e|anche)*"
 _CHIEDE = re.compile(rf"{_PRIMA}{_VERBO}\s+(?:(?:un|una|uno|un'|il|lo|la|l'|dei|delle|mio|mia|bel|bell'|bella|nuovo|nuova|altro|altra|"
                      rf"piccol[oa]|semplice|vero|vera|mini)\s*){{0,4}}(?P<cosa>{'|'.join(r for _, r in _COSE)})", re.I)
+_CHIEDE_FUORI = re.compile(  # le lingue piu' usate: «create a website for my shop», «haz una página web»...
+    r"^(?:\W|hi|hey|hello|jack|please|hola|por favor|bonjour|s'il te pla[iî]t|hallo|bitte|ol[aá]|can you|could you|help me|puedes|podr[ií]as|peux[- ]tu|pourrais[- ]tu|kannst du|könntest du|voc[eê] pode(?:ria)?)*"
+    r"(?:(?:i(?:'d like| want| need)|(?:quiero|necesito|je veux|j'ai besoin d'|ich (?:will|brauche|möchte)|quero|preciso de))|(?:create|make|build|design|generate)(?: me| us)?|(?:haz|hacer|crear?|h[aá]zme|cr[eé]ame|dise[ñn]ar?)(?:me)?|"
+    r"(?:me )?(?:cr[ée]er?|faire|fais|fabriquer?)(?:[- ]moi)?|(?:erstell|mach|bau|gestalte)e?(?: mir)?|mir|(?:me )?(?:fa[çc]a|fa[zç]er?|crie|criar)(?:[- ]me)?)\s+"
+    r"(?:an?|my|our|the|una?|mi|nuestr[oa]|el|la|une|mon|ma|notre|le|einen?|eine|meine?n?|unsere?n?|uma?|meu|minha|nosso|nossa)\s+"
+    r"(?:(?!(?:du|des?|del|with|for|of|about|to|on|in|from|para|con|por|sur|avec|pour|mit|für|von|über|sobre|com|do|da)\s)\w+\s+){0,2}?"
+    r"(?:(?P<sito>website|web ?site|landing page|sitio web|p[aá]gina web|site(?: web| internet)?|webseite|website|homepage)|(?P<pagina>flyer|poster|invitation|folleto|cartel|invitaci[oó]n|affiche|flugblatt|einladung|panfleto|convite)|"
+    r"(?P<app>app|game|calculator|aplicaci[oó]n|juego|jeu|application|spiel|jogo|aplicativo))\b(?![- ]?(?:icon|name|store|idea|logo|review|plan|night))", re.I)
 _NO = re.compile(r"\bgioco (?:di (?:ruolo|parole)|da tavolo|di prestigio|a (?:parole|voce))|\bapp (?:di|per il|del) (?:telefono|google|meta)|\bsito (?:dell['’]?inps|dove|che (?:vende|spiega))|"
                  r"\b(?:apri|cerca|trova|consiglia|elenc|traduci|riassum|analizz)\w*|\bimmagine\b|\bfoto\b|\blogo\b|\bword\b|\bpdf\b|\bpython\b|\breact\b|\bandroid studio\b|\bcartella\b|```", re.I)
 _CAMBIA = re.compile(rf"{_PRIMA}(?:\W|bello|bellissimo|mi piace|va bene|perfetto|però|ma|solo che)*(?:puoi |potresti |riesci a )?(?:cambia|modific|mett|aggiung|togli|toglier|leva|rimuov|sostitui|spost|"
@@ -761,6 +1007,8 @@ def riconosci(testo: str) -> str:
     """«sito», «pagina» o «app» se il messaggio chiede di farne uno nuovo; se no "". """
     testo = " ".join((testo or "").split())
     m = _CHIEDE.match(testo) if 6 < len(testo) < 1800 else None
+    if not m and 6 < len(testo) < 1800 and (altra := _CHIEDE_FUORI.match(testo)) and not _NO.search(testo):
+        return altra.lastgroup
     if not m or _NO.search(testo):
         return ""
     return next(tipo for tipo, r in _COSE if re.match(r, m.group("cosa"), re.I))

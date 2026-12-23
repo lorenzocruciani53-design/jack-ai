@@ -173,6 +173,12 @@ def risultati_subito(query: str, max_results: int = 10, recenti: bool = False) -
 _PUBBLICITA = re.compile(r"bing\.com/(aclick|aclk)|duckduckgo\.com/y\.js|googleadservices\.com|/aclk\?", re.I)
 
 
+def _titolo(testo: str) -> str:
+    """Il motore a volte attacca i titoli di piu' pagine dello stesso sito («…costi e incentiviCOP e EER…»): resta il primo."""
+    taglio = re.search(r"^.{20,}?(?:(?<![A-Za-zÀ-ÿ])[a-zà-ÿ]{4,}|\d{4}|[?!)])(?=[A-ZÀ-Ý])", testo) if len(testo) > 60 else None
+    return (taglio[0] if taglio else testo).strip()
+
+
 def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
     """Risultati grezzi (titolo, link, anteprima) per la pagina di ricerca del browser di
     Jack Code: qui niente filtri sui domini, l'utente sceglie da sé dove andare."""
@@ -189,7 +195,7 @@ def risultati_per_browser(query: str, max_results: int = 15) -> list[dict]:
         for r in grezzi:
             url = r.get("href") or ""
             if url.startswith(("http://", "https://")) and not _PUBBLICITA.search(url):
-                buoni.setdefault(url, {"titolo": r.get("title") or url, "url": url, "testo": r.get("body") or ""})
+                buoni.setdefault(url, {"titolo": _titolo(r.get("title") or "") or url, "url": url, "testo": r.get("body") or ""})
         if len(buoni) >= min(4, max_results):
             break
     return list(buoni.values())[:max_results]

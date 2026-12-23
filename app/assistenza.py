@@ -83,9 +83,10 @@ def _credito() -> str:
     e, l = credito.euro, credito.LISTINO
     pacchi = ", ".join(e(p["paga"]) + (f" (ne ricevi {e(p['da'])})" if p["da"] > p["paga"] else "") for p in credito.pacchetti())
     return (f"saldo in euro per i lavori a prezzo fisso, con qualunque piano; non scade e non serve per i messaggi. Ricariche: {pacchi}. "
-            f"Listino: pagina web {e(l['pagina'])}, sito completo {e(l['sito'])}, app o gioco {e(l['app'])}, una modifica in più {e(l['modifica'])}, "
+            f"Listino: domanda difficile {e(l['domanda'])}, ricerca approfondita {e(l['ricerca'])}, pagina web {e(l['pagina'])}, sito completo {e(l['sito'])}, app o gioco {e(l['app'])}, una modifica in più {e(l['modifica'])}, "
             f"sito vivo (a un indirizzo suo, riceve prenotazioni e messaggi) {e(l['vivo'])} al mese, il primo mese compreso. Si chiedono in chat («fammi il sito della trattoria»): "
             f"le bozze sono gratis, e se il lavoro non piace non si paga (fino a {credito.NO_AL_MESE} volte al mese). Con Plus, Pro e Max i lavori sono compresi finché c'è uso della settimana. "
+            "Domanda difficile e ricerca: Jack risponde gratis come sempre e, se serve, sotto la risposta propone «Vuoi che ci ragioni a fondo?» o «Vuoi una ricerca completa, con le fonti?»; si paga quando arriva, e «Non mi è servita» entro 7 giorni la rende (conta tra le stesse volte al mese). "
             "Nella pagina: dove l'hai speso, pagamenti e ricevute, il massimo al mese, «Ricarica da sola», e l'interruttore dei siti online."
             + ("" if credito.si_vende() else " " + credito.PER_ORA_GRATIS))
 
