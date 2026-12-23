@@ -201,7 +201,8 @@ import importlib  # noqa: E402
 importlib.reload(T)
 vera = T.mappa("it")
 if vera:
-    ver(vera[linux_x11._simbolo("è")][0] == 26 and vera[linux_x11._simbolo("@")] == (39, 2) and vera[linux_x11._simbolo("+")] == (27, 0), "la tastiera italiana, chiesta alla libreria di Linux")
+    ver(vera[linux_x11._simbolo("è")] == (26, 0) and vera[linux_x11._simbolo("@")] in ((39, 2), (16, 2)) and vera[linux_x11._simbolo("+")] == (27, 0),
+        "la tastiera italiana, chiesta alla libreria di Linux («@» c'e' due volte: AltGr+ò e AltGr+q)", [vera.get(linux_x11._simbolo(c)) for c in "è@+"])
     ver(T.mappa("us")[97] == (30, 0) and 97 not in T.mappa("ru") and T.mappa("non_esiste") == {}, "quella americana e quella russa; una che non esiste non fa danni")
 else:
     ver(T.mappa("it") == {}, "senza quella libreria non si rompe niente: si incolla")

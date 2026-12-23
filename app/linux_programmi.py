@@ -158,14 +158,24 @@ def _fatto_col_web(comando: list[str]) -> bool:
     return any((c / f).exists() for c in (vero, vero.parent) for f in ("chrome_100_percent.pak", "resources.pak") if len(c.parts) > 2)
 
 
+_LA_FINESTRA_STA_IN = {"vlc": "vlc/plugins/gui/libqt*_plugin.so"}   # i programmi che la loro finestra ce l'hanno in un file a parte
+
+
 def _fatto_con(comando: list[str]) -> str:
     """Con che cosa e' fatto: «gtk», «qt6», «qt5», o vuoto se non si capisce. Lo dicono le librerie che il programma chiede."""
-    try:
-        with open(shutil.which(comando[0]) or comando[0], "rb") as f:
-            dentro = f.read(30_000_000)
-    except OSError:
-        return ""
-    return next((nome for segno, nome in ((b"libQt5", "qt5"), (b"libQt6", "qt6"), (b"libgtk-", "gtk"), (b"libadwaita", "gtk")) if segno in dentro), "")
+    file, altrove = [shutil.which(comando[0]) or comando[0]], _LA_FINESTRA_STA_IN.get(os.path.basename(comando[0]))
+    if altrove:
+        file += [str(f) for dove in ("/usr/lib", "/usr/lib64") for posto in (altrove, "*/" + altrove) for f in Path(dove).glob(posto)]
+    for quale in file:
+        try:
+            with open(quale, "rb") as f:
+                dentro = f.read(30_000_000)
+        except OSError:
+            continue
+        for segno, nome in ((b"libQt5", "qt5"), (b"libQt6", "qt6"), (b"libgtk-", "gtk"), (b"libadwaita", "gtk")):
+            if segno in dentro:
+                return nome
+    return ""
 
 
 def _per_i_vecchi(comando: list[str], suo: dict) -> dict:
