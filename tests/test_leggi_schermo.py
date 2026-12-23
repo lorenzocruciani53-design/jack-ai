@@ -147,6 +147,11 @@ for scritta, si in (("Paga ora", False), ("pulsante «Acquista ora»", False), (
     st["ultimo_schermo"], prima = f"SCRITTE SULLO SCHERMO (...).\n- [500,300] {scritta}\n- [100,100] Nome", len(fatte)
     esito = asyncio.run(R._esegui_schermo(st, "pc_clicca", {"x": 505, "y": 296}))
     ver((len(fatte) > prima) == si and esito.startswith("NON CLICCATO") != si, f"un clic sul punto dove c'e' «{scritta}»: " + ("si'" if si else "mai"), esito[:200])
+for scritta, si in (("Senden", True), ("pulsante «Enviar»", True), ("送信", True), ("Invia il modulo", True), ("Enviados", False), ("Annulla", False)):
+    st["ultimo_schermo"] = f"SCRITTE SULLO SCHERMO (...).\n- [500,300] {scritta}"
+    ver(R._azione_che_manda(st, "pc_clicca", {"x": 505, "y": 296}) is si, f"un clic sul punto di «{scritta}»: " + ("manda qualcosa, si chiede" if si else "non manda niente"))
+ver([R._azione_che_manda(st, "pc_clicca_elemento", {"nome": n}) for n in ("Nachricht > Senden", "12. pulsante: Отправить", "Speichern", "Gesendet")] == [True, True, False, False],
+    "e lo stesso per nome, in un'altra lingua")
 nomi = {t["function"]["name"] for t in R.TOOLS_SCHERMO}
 ver({"pc_leggi_schermo", "pc_guarda_schermo"} <= nomi <= set(R._AZIONI_SCHERMO) | nomi and "pc_leggi_schermo" in R._AZIONI_SCHERMO, "strumento registrato")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")

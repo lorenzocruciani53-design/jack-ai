@@ -395,8 +395,15 @@ for nome, sordo, atteso in (("Password", set(), "non scrive password"), ("Codice
         fai("scrivi_testo", nome=nome, testo="segreto"); ver(False, f"«{nome}»: non scrive")
     except S.ErroreSchermo as exc:
         ver(atteso in str(exc) and not any(p.dentro.values()), f"«{nome}»: non scrive niente, e dice perche'", (exc, p.dentro))
-ver([bool(S._SEGRETO.search(x)) for x in ("Password", "Passwort:", "Contraseña", "パスワード", "PIN", "CVV", "Numero di carta", "Nome", "Spinta", "Opinione", "Indirizzo")]
-    == [True] * 7 + [False] * 4, "le password si riconoscono dalla scritta, in tante lingue")
+# La scritta sta dentro il riquadro: un campo vuoto si', «Paga ora» o «Senden» no.
+for scritta, atteso in (("Cerca un cliente", True), ("Paga ora", False), ("Jetzt kaufen", False), ("Senden", False)):
+    p = disegnato()
+    pc_testo.dove = lambda _i, cerca: [(cerca, 126, 38, 60, 10, cerca)]
+    try:
+        fai("scrivi_testo", nome=scritta, testo="Rossana"); fatto = p.dentro["Nome"] == "Rossana"
+    except S.ErroreSchermo:
+        fatto = bool(p.colpi) or None
+    ver(fatto is (True if atteso else None), f"«{scritta}» dentro il riquadro: " + ("e' un campo, lo riempie" if atteso else "e' un pulsante, non lo tocca"), (fatto, p.dentro, p.colpi))
 S.foto.prendi = prendi
 S._cattura = lambda *_a: (Image.new("RGB", (400, 300)), (0, 0, 400, 300))
 ver("tutta nera" in S.NON_SI_FOTOGRAFA and S._protetta(*S._cattura()), "una finestra protetta (tutta nera) si riconosce")

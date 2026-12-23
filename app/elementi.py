@@ -10,7 +10,7 @@ import os
 import re
 import time
 
-from . import insieme, pc_pagina
+from . import insieme, parole_pc, pc_pagina
 from .strato import mac
 
 MASSIMO = 120
@@ -25,8 +25,7 @@ TIPI = {
 # Tipi che di solito non si cliccano: contano solo se il programma dice che si possono premere (icone e pulsanti fatti a modo suo).
 _CAMPI = ("Edit", "Document", "ComboBox")
 _SEGNI = ("ProgressBar",)  # non si cliccano: dicono solo che la pagina sta ancora caricando
-_CARICA = re.compile(r"(?i)\b(caricamento|loading|attendere|attendi|un momento|sto caricando|connessione in corso|"
-                     r"connecting|please wait)\b")
+_CARICA = parole_pc.CARICA
 _ultimi: list[dict] = []  # l'ultimo elenco mostrato: i numeri si riferiscono a questo
 _ultimi_di: dict[str, list[dict]] = {}  # lo stesso, per ogni chat: i numeri di una non valgono per un'altra
 # Per ogni chat, la fila di gesti in corso (pc_passi): quale, l'elenco che Jack aveva davanti quando l'ha decisa, tutto quello che c'era.
@@ -577,18 +576,13 @@ def _riga(i: int, e: dict) -> str:
             + (" [cursore qui]" if e.get("c") else ""))
 
 
-# Non «Chiudi»: e' anche il pulsante della barra del titolo di ogni finestra (chiuderebbe il programma).
-_CHIUDE_AVVISO = re.compile(r"(?i)^(continua|ok|ho capito|non ora|pi(u'|ù) tardi|salta|no,? grazie|got it|not now|"
-                           r"continue|skip|dismiss)$")
-
-
 def _avviso_davanti(elementi: list[dict]) -> dict | None:
     """Una finestrella (novita', pubblicita', «Continua») davanti a tutto: pochi elementi, niente elenchi, un pulsante
     che la chiude. Jack la chiude subito invece di cercare cio' che c'e' sotto."""
     propri = [e for e in elementi if e["t"] not in ("TabItem",)]
     if len(propri) > 12 or any(e["t"] in ("ListItem", "DataItem", "TreeItem") for e in propri):
         return None
-    return next((e for e in propri if e["t"] == "Button" and _CHIUDE_AVVISO.match(e["n"].strip())), None)
+    return next((e for e in propri if e["t"] == "Button" and parole_pc.AVVISO.match(e["n"].strip())), None)
 
 
 _WA_CERCA = re.compile(r"(?i)^cerca o (avvia|inizia) una nuova chat")

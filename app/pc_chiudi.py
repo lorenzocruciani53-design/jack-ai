@@ -20,7 +20,7 @@ import os
 import re
 import time
 
-from . import dove_app, elementi, mano
+from . import dove_app, elementi, mano, parole_pc
 from .strato import mac
 from . import pc_schermo as ps
 
@@ -152,7 +152,7 @@ def _x_della_scheda(U, auto, scheda):
                               auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_ButtonControlTypeId))
     for i in range(pulsanti.Length):
         p = pulsanti.GetElement(i)
-        if re.match(r"(?i)\s*(chiudi|close)\b", p.CurrentName or ""):
+        if parole_pc.CHIUDE.search(p.CurrentName or ""):
             return p
     return None
 
@@ -255,7 +255,40 @@ def _con_la_tastiera(b: dict) -> bool:
 def _scelta(nome: str) -> bool:
     """E' il pulsante di una domanda («Salva», «Annulla»)?"""
     n = nome.strip().rstrip("….").strip() if mac.altrove() else nome.strip()
-    return bool(_SCELTE.match(n) or mac.altrove() and _NON_SALVARE_MAC.match(n))
+    return bool(_SCELTE.match(n) or parole_pc.RISPOSTE.match(n) or mac.altrove() and _senza_salvare(n))
+
+
+def _senza_salvare(nome: str) -> bool:
+    """E' il pulsante che chiude senza salvare?"""
+    n = nome.strip()
+    if parole_pc.NON_SALVARE.match(n):
+        return True
+    return bool(_NON_SALVARE_MAC.match(n) or parole_pc.ELIMINA.match(n)) if mac.altrove() else bool(_NON_SALVARE.match(n))
+
+
+# Nelle domande di Windows i tre pulsanti hanno un nome interno uguale in ogni lingua: nelle finestre di sempre 6 = si', 7 = no, 2 = annulla; in quelle nuove
+# Primary, Secondary e Close. Con tutti e tre insieme la domanda e' «vuoi salvare?»; con due soli puo' essere qualunque cosa.
+_INTERNI = {"6": "si", "commandbutton_6": "si", "primarybutton": "si", "7": "no", "commandbutton_7": "no", "secondarybutton": "no",
+            "2": "annulla", "commandbutton_2": "annulla", "closebutton": "annulla"}
+
+
+def _tre_risposte(hwnd: int) -> dict:
+    """I pulsanti «Salva», «Non salvare» e «Annulla» trovati dal nome interno, in qualunque lingua. {} = quella domanda non c'e'."""
+    if mac.altrove():
+        return {}
+    try:
+        U, auto, _u = elementi._uia()
+        trovati = auto.ElementFromHandle(hwnd).FindAll(
+            U.TreeScope_Descendants, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_ButtonControlTypeId))
+        tre = {}
+        for i in range(trovati.Length):
+            b = trovati.GetElement(i)
+            quale = _INTERNI.get((b.CurrentAutomationId or "").lower())
+            if quale:
+                tre.setdefault(quale, b)
+        return tre if len(tre) == 3 else {}
+    except Exception:  # noqa: BLE001 - finestra chiusa intanto, componente che manca
+        return {}
 
 
 def _chiede_lei(hwnd: int) -> bool:
@@ -282,20 +315,22 @@ def _domanda(hwnd: int) -> tuple[str, list[str]]:
     except Exception:  # noqa: BLE001
         return "", []
     scelte = list(dict.fromkeys(e["n"].strip() for e in el if e["t"] == "Button" and _scelta(e["n"])))
+    if not any(_senza_salvare(n) for n in scelte):
+        scelte = list(dict.fromkeys([(b.CurrentName or "").strip() for b in _tre_risposte(hwnd).values()] + scelte))
     testi = [" ".join(e["n"].split()) for e in el if e["t"] == "Text" and 6 < len(e["n"]) < 240]
     frase = next((t for t in testi if "?" in t), "") or next(
         (t for t in testi if re.search(r"(?i)salva|save|modific|uscire|chiud", t)), "")
     return (frase, scelte) if scelte else ("", [])
 
 
-def _premi_risposta(hwnd: int, quale: re.Pattern) -> bool:
+def _premi_risposta(hwnd: int) -> bool:
     """Preme il pulsante della domanda («Non salvare») senza mouse (sul Mac col mouse)."""
     if mac.altrove():
         try:
             if not _chiede_lei(hwnd):  # davanti c'e' un altro programma, che puo' avere una domanda uguale
                 dove_app.davanti(hwnd)
             suoi = [e for e in _dentro(hwnd) if e["t"] == "Button" and _scelta(e["n"])]
-            scelto = next((e for e in suoi if _NON_SALVARE_MAC.match(e["n"].strip())), None)
+            scelto = next((e for e in suoi if _senza_salvare(e["n"])), None)
             if scelto is None or len(suoi) < 2:  # un «Elimina» da solo non e' la risposta a «vuoi salvare?»
                 return False
             dove_app.clicca(scelto["x"], scelto["y"])
@@ -306,13 +341,12 @@ def _premi_risposta(hwnd: int, quale: re.Pattern) -> bool:
         U, auto, _u = elementi._uia()
         trovati = auto.ElementFromHandle(hwnd).FindAll(
             U.TreeScope_Descendants, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_ButtonControlTypeId))
-        for i in range(trovati.Length):
-            b = trovati.GetElement(i)
-            if quale.match((b.CurrentName or "").strip()):
-                p = b.GetCurrentPattern(U.UIA_InvokePatternId)
-                if p:
-                    p.QueryInterface(U.IUIAutomationInvokePattern).Invoke()
-                    return True
+        tutti = [trovati.GetElement(i) for i in range(trovati.Length)]
+        for b in [b for b in tutti if _senza_salvare(b.CurrentName or "")] or [b for b in [_tre_risposte(hwnd).get("no")] if b]:
+            p = b.GetCurrentPattern(U.UIA_InvokePatternId)
+            if p:
+                p.QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+                return True
     except Exception:  # noqa: BLE001
         pass
     return False
@@ -502,7 +536,7 @@ def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
         if mac.altrove() and not _c_e_ancora(b):  # se n'e' andata con quella di prima (la domanda «vuoi salvare?» e' una finestra)
             return None
         if mac.altrove() and b["tipo"] == "finestra" and senza_salvare and _domanda(b["hwnd"])[1]:  # lo sta gia' chiedendo: si risponde
-            risposto = _premi_risposta(b["hwnd"], _NON_SALVARE)
+            risposto = _premi_risposta(b["hwnd"])
     if risposto:
         pass
     elif b["tipo"] == "scheda" or mac.altrove():
@@ -528,7 +562,7 @@ def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
             if _domanda(b["hwnd"])[1]:
                 if not senza_salvare:
                     break
-                risposto = _premi_risposta(b["hwnd"], _NON_SALVARE)  # l'utente ha detto «senza salvare»
+                risposto = _premi_risposta(b["hwnd"])  # l'utente ha detto «senza salvare»
                 fine = max(fine, adesso + 2.0)
         if adesso >= fine:
             break

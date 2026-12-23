@@ -43,6 +43,7 @@ from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che s
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
+from . import parole_pc  # «Kaufen», «Enviar», «Suchen»: i pulsanti e le caselle nelle lingue di Jack
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
@@ -4104,7 +4105,7 @@ _APP_MESSAGGI = re.compile(
     r"whats\s?app|telegram|messenger|signal|discord|slack|\bteams\b|skype|gmail|outlook|thunderbird|posta in arrivo|"
     r"\bmail\b|instagram|facebook|twitter|x\.com|linkedin|tiktok|reddit|collegamento al telefono|phone link|wechat|viber",
     re.I)
-_PULSANTE_INVIO = re.compile(r"^\W*(invia|inviare|manda|send|pubblica|post|tweet|posta il tweet)\b", re.I)
+_PULSANTE_INVIO = pc_pagina.MANDA
 _TASTI_INVIO = {"invio", "enter", "return", "ctrl+invio", "ctrl+enter", "ctrl+return"}
 _TIPO_ELEMENTO = re.compile(r"^\s*(?:\d+\.\s*)?(?:pulsante|campo di testo|area di testo|link|voce di elenco|voce di menu|"
                             r"voce|scheda|casella|scelta|menu a tendina|cursore|riga|testo)\s*:\s*", re.I)
@@ -4145,16 +4146,16 @@ def _azione_che_manda(stato: dict, nome: str, argomenti: dict) -> bool:
         return bool(_PULSANTE_INVIO.search(_FINE_STRADA.sub("", _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or "")))))
     if nome == "pc_clicca":
         etichetta = _etichetta_vicina(stato, argomenti.get("x"), argomenti.get("y"))
-        return bool(re.search(r"\b(invia|send|manda|pubblica)\b", etichetta, re.I))
+        return bool(re.search(r"\b(invia|send|manda|pubblica)\b", etichetta, re.I) or _PULSANTE_INVIO.search(_TIPO_NELLA_FOTO.sub("", etichetta)))
     return False
 
 
-_CAMPO_NON_MESSAGGIO = re.compile(r"(?i)^\s*(cerca|search|barra degli indirizzi|indirizzo|nome file)")
+_CAMPO_NON_MESSAGGIO = parole_pc.NON_MESSAGGIO
 # «dal mio account di lavoro», «la mail personale»: l'utente sceglie l'account (quello gia' aperto puo' essere l'altro).
 _ACCOUNT_NOMINATO = re.compile(r"(?i)\b(account|profilo|mail|posta|gmail|outlook|email)\b[^.?!]{0,25}?\b(di lavoro|del lavoro|"
                                r"lavoro|ufficio|personale|aziend\w*|scuola|universit\w*)\b|\b(dal|col|con il|sul|nel) mio "
                                r"(account|profilo)\b")
-_CASELLA = re.compile(r"(?i)^\s*(scrivi un messaggio|digita un messaggio|type a message|messaggio|cerca\b|search\b)")
+_CASELLA = parole_pc.CASELLA
 
 
 def _chat_sul_pc(stato: dict) -> dict:
@@ -4863,9 +4864,7 @@ _NON_PARTITO = re.compile(r"(?m)^\s*(?:Errore: )?(?:PAUSA|FERMATO|BLOCCATO|NON C
 
 
 # Pulsanti che pagano o comprano: il browser di Jack non li clicca mai (arriva fin li' e lascia fare all'utente).
-_PULSANTE_PAGA = re.compile(r"(?i)\b(paga|pagare|pagamento|acquista|compra|ordina ora|conferma (l'|l’)?ordine|completa "
-                            r"(l'|l’)?ordine|procedi (al|con il) pagamento|buy|pay|place order|checkout|abbonati|"
-                            r"prenota e paga|conferma e paga)\b")
+_PULSANTE_PAGA = pc_pagina.PAGA
 
 
 async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict) -> str:

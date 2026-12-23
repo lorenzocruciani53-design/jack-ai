@@ -349,6 +349,26 @@ def modulo(quale="modulo", **ambiente):
     J("fine"); f.chiudi()
 
 
+def modulo_muto():
+    """Lo stesso modulo in un programma che non dice niente di se' (un vecchio Qt 5, come succede nei desktop remoti): Jack lo legge e lo compila dall'immagine,
+    come lo vede una persona."""
+    f = Finestra("Prova Muta", 90, 90, VERDE, "modulo_qt", QT5="1", AT_SPI_BUS_ADDRESS="unix:path=/nessuno")
+    J("nuova"); J("finestre", porta_davanti=f.titolo)
+    t = J("elementi").get("testo", "")
+    ver("SCRITTE SULLO SCHERMO" in t and "Accetto le condizioni" in t and "con «nome» = la scritta" in t, "un programma che non dice i suoi pulsanti: legge le scritte, e sa come riempirlo", t)
+    inizio, scritto = time.time(), {"Nome": "Niccolò D'Asti", "Email": "niccolo.dasti+prova@esempio.it", "Telefono": "+39 333 1234567"}
+    fatti = [J("scrivi_testo", nome=n, testo=v, serie="muto") for n, v in scritto.items()] + [J("clicca_elemento", nome=n, serie="muto") for n in ("Accetto le condizioni", "Avanti")]
+    e = f.aspetta("avanti", 1)
+    ver(e and [e[-1][k] for k in ("nome", "mail", "tel")] == list(scritto.values()), "e lo compila dall'immagine, campo per campo, fino al pulsante", (e, [breve(r) for r in fatti]))
+    print(f"     cinque gesti in {time.time() - inizio:.1f} s", flush=True)
+    r = J("scrivi_testo", nome="Nome", testo="Rossana", sostituisci=True, serie="muto")
+    ver(r["ok"] and f.eventi("testo")[-1]["v"] == "Rossana", "riscrive un campo gia' pieno", (breve(r), f.eventi("testo")[-3:]))
+    for nome, cosa in (("richiesta", "inviato"), ("ora", "pagato")):
+        r = J("clicca_elemento", nome=nome, serie="muto")
+        ver(not r["ok"] and "NON CLICCATO" in r["errore"] and not f.eventi(cosa), f"«{nome}», un pezzo del pulsante: non lo clicca", breve(r))
+    J("fine"); f.chiudi()
+
+
 def tastiere(f):
     """Lo stesso testo su quattro tastiere: pyautogui sulla italiana sbagliava «@», «#», «+», «<»."""
     import ctypes
@@ -569,6 +589,21 @@ class Secondo:
             schermi_win.metti(0, 0, 0, 0)
 
 
+def altre_lingue():
+    """Lo stesso PC in altre lingue: la domanda «vuoi salvare?» si riconosce e si risponde quella giusta."""
+    era = os.environ.get("LANGUAGE")
+    for lingua, non_salvare in (("de", "peicher"), ("fr", "nregistrer"), ("es", "uardar"), ("pl", "apisuj"), ("ru", "сохранять"), ("ja", "保存しない"), ("tr", "aydetme"), ("pt_BR", "alvar")):
+        os.environ["LANGUAGE"] = lingua
+        J("nuova"); J("apri", cosa="blocco note"); J("scrivi_testo", testo="ciao")
+        r = J("chiudi", cosa="blocco note")
+        scelte = (r.get("restano") or [{}])[0].get("scelte") or []
+        r2 = J("chiudi", cosa="blocco note", senza_salvare=True)
+        ver(r.get("esito") == "aperto" and any(non_salvare in s for s in scelte) and r2.get("esito") == "chiuso", f"un PC in un'altra lingua ({lingua}): dice cosa chiede, e chiude senza salvare",
+            (breve(r), breve(r2)))
+        J("fine")
+    os.environ["LANGUAGE"] = era or ""
+
+
 def programmi_linux():
     """Programmi veri: la calcolatrice di GNOME (GTK 4), un blocco note, Firefox e Chrome."""
     J("nuova")
@@ -668,9 +703,8 @@ def main():
         if SU_LINUX:
             parte("Lo stesso modulo in Qt, come i programmi di KDE")
             modulo("modulo_qt")
-            if SU_WAYLAND:
-                parte("E con Qt 5, il vecchio, aperto dall'utente e non da Jack")
-                modulo("modulo_qt", QT5="1")
+            parte("Un programma che non dice niente di se'")
+            modulo_muto()
         if not SU_MAC:
             parte("Tastiere di quattro paesi")
             tastiere_linux(a) if SU_LINUX else tastiere(a)

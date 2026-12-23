@@ -28,7 +28,7 @@ import subprocess
 import sys
 import time
 
-from . import cornice, foto, insieme, mano, menu, posto, ricordo, riscontro, sistema, tastiera, turno_schermo
+from . import cornice, foto, insieme, mano, menu, parole_pc, posto, ricordo, riscontro, sistema, tastiera, turno_schermo
 from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
@@ -553,18 +553,13 @@ def _scritta(nome, campo: bool = False) -> dict | None:
     e = {"n": testo, "t": "Button", "p": False, "v": "", "c": False, "s": "", "img": True, "frase": frase}
     if campo:
         dentro = pc_testo.casella(img, trovate[0])
-        if not dentro:
+        if not dentro or (dentro[0] <= x + w / 2 <= dentro[2] and dentro[1] <= y + h / 2 <= dentro[3]
+                          and (parole_pc.PAGA_PULSANTE.search(frase) or parole_pc.MANDA.search(frase))):  # un pulsante, non la scritta grigia di un campo vuoto
             return None
         x, y, w, h = dentro[0], dentro[1], dentro[2] - dentro[0], dentro[3] - dentro[1]
-        e.update(t="Edit", p=bool(_SEGRETO.search(frase)), z=(*(round(geo[i] + (dx, dy)[i] + (x, y)[i] / f) for i in (0, 1)),
+        e.update(t="Edit", p=bool(parole_pc.SEGRETO.search(frase)), z=(*(round(geo[i] + (dx, dy)[i] + (x, y)[i] / f) for i in (0, 1)),
                                                               *(round(geo[i] + (dx, dy)[i] + (x + w, y + h)[i] / f) for i in (0, 1))))
     return {**e, "x": round(geo[0] + dx + (x + w / 2) / f), "y": round(geo[1] + dy + (y + h / 2) / f)}
-
-
-# Un campo visto solo nell'immagine non dice se e' una password: lo dice la sua scritta, in tante lingue.
-_SEGRETO = re.compile(r"(?i)password|passwor[dt]|kennwort|parola (d['’ ]?ordine|chiave)|contrase[nñ]a|\bclave\b|mot de passe|\bsenha\b|palavra.passe|wachtwoord|has[lł]o\b|"
-                      r"\bparol[aă]\b|парол|пароль|şifre|sifre|lösenord|adgangskode|passord|salasana|\bheslo\b|jelszó|κωδικ|密码|密碼|パスワード|비밀번호|كلمة (المرور|السر)|"
-                      r"סיסמ|mật khẩu|kata sandi|รหัสผ่าน|पासवर्ड|\b(pin|puk|otp|cvv2?|cvc2?)\b|codice (di sicurezza|segreto|dispositivo)|numero (della |di )?carta|card number")
 
 
 def _ha_il_cursore(e: dict, prima, massimo: float = 1.5) -> bool:
@@ -761,7 +756,7 @@ def clicca(a: dict) -> str:
 def _si_puo(e: dict, detto: str) -> None:
     """Pagare mai; mandare solo se Jack ha detto il nome vero del pulsante, che e' quello che il server controlla e fa confermare."""
     from . import pc_pagina
-    if e["t"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem") or re.match(r"(?i)(invia a|send to)$", e["n"].strip()):  # e' un sottomenu
+    if e["t"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem") or parole_pc.INVIA_A.match(e["n"]):  # e' un sottomenu
         return
     nome = e.get("frase") or e["n"]   # letto nell'immagine: conta tutta la frase, non solo la parola cercata («richiesta» in «Invia richiesta»)
     if pc_pagina.PAGA_PULSANTE.search(nome):
@@ -874,7 +869,7 @@ def _domanda(era: dict | None) -> bool:
     """Dopo il clic sono comparsi pulsanti nuovi? Allora il programma ha risposto con una domanda («Sei sicuro?»): rifare il clic non e' il
     rimedio. «Apri» e «Chiudi» sono le freccine dei menu a tendina."""
     nomi = lambda d: {e["n"] for e in (d or {}).get("elementi") or [] if e["t"] in ("Button", "Hyperlink") and not e.get("su")}
-    return any(not re.fullmatch(r"(?i)\W*|open|close|apri|chiudi|drop down button", n) for n in nomi(riscontro.ultimo_letto()) - nomi(era))
+    return any(not parole_pc.APRE_O_CHIUDE.match(n) for n in nomi(riscontro.ultimo_letto()) - nomi(era))
 
 
 def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:

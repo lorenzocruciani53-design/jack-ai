@@ -70,9 +70,6 @@ def _collega():
         _V.update(c=_apri_bus(indirizzo), pid={}, finestre={})
     except Exception as exc:  # noqa: BLE001 - un Linux senza accessibilita'
         raise ErroreMac(NIENTE) from exc
-    from . import linux
-    if linux.wayland() and os.environ.get("DISPLAY"):
-        lascia_indirizzo()  # cosi' si leggono anche i programmi Qt 5 che da adesso apre l'utente
     return _V["c"]
 
 

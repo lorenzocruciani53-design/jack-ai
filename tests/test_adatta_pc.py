@@ -252,11 +252,45 @@ with un_linux(tutte, {1: [el("Edit", "")], 2: DOMANDA, 5: [el("Edit", "")]}):
     ver(come == "ok" and [q["hwnd"] for q in quali] == [2], "«chiudi questa finestra» e' quella che si vede davanti, anche se e' una domanda", (come, quali))
 tutte = [G(9, "Altro programma", pid=1), G(1, "*uno.txt"), G(2, "Save Changes", di=1, blocca=True)]
 with un_linux(tutte, {1: [el("Edit", "")], 2: DOMANDA, 9: [el("Button", "Don't Save", 111), el("Button", "Save", 112)]}):
-    ver(C._premi_risposta(1, C._NON_SALVARE) and cliccati == [800] and davanti == [1], "se davanti c'e' un altro programma prima porta davanti il suo, e non risponde all'altro",
+    ver(C._premi_risposta(1) and cliccati == [800] and davanti == [1], "se davanti c'e' un altro programma prima porta davanti il suo, e non risponde all'altro",
         (cliccati, davanti))
 tutte = [G(1, "Foto")]
 with un_linux(tutte, {1: [el("Button", "Delete", 300), el("Text", "Una foto")]}):
-    ver(not C._premi_risposta(1, C._NON_SALVARE) and not cliccati, "un «Elimina» da solo non e' la risposta a niente", cliccati)
+    ver(not C._premi_risposta(1) and not cliccati, "un «Elimina» da solo non e' la risposta a niente", cliccati)
+
+# In un'altra lingua: la stessa domanda, la stessa risposta.
+TEDESCA = [el("Text", "Änderungen an «Unbenannt» sichern?"), el("Button", "Abbrechen", 700), el("Button", "Nicht speichern", 800), el("Button", "Speichern", 900)]
+tutte = [G(2, "Änderungen speichern", di=1, blocca=True), G(1, "*Unbenannt")]
+with un_linux(tutte, {1: [el("Edit", "")], 2: TEDESCA}):
+    ver(C._domanda(1)[1] == ["Abbrechen", "Nicht speichern", "Speichern"] and C._premi_risposta(1) and cliccati == [800], "«vuoi salvare?» in tedesco: la legge, e risponde solo quella giusta", (C._domanda(1), cliccati))
+
+# Windows: i tre pulsanti si riconoscono dal nome interno, in una lingua che Jack non ha mai visto.
+class Tasto:
+    def __init__(self, nome, interno):
+        self.CurrentName, self.CurrentAutomationId = nome, interno
+
+    def GetCurrentPattern(self, _quale):
+        return types.SimpleNamespace(QueryInterface=lambda _q: types.SimpleNamespace(Invoke=lambda: premuti_w.append(self.CurrentName)))
+
+
+def windows_con(*tasti):
+    trovati = types.SimpleNamespace(Length=len(tasti), GetElement=lambda i: tasti[i])
+    auto = types.SimpleNamespace(CreatePropertyCondition=lambda *_a: None, ElementFromHandle=lambda _h: types.SimpleNamespace(FindAll=lambda *_a: trovati))
+    C.elementi._uia = lambda: (types.SimpleNamespace(TreeScope_Descendants=4, UIA_ControlTypePropertyId=1, UIA_ButtonControlTypeId=2, UIA_InvokePatternId=3, IUIAutomationInvokePattern=None), auto, None)
+    C.elementi._interroga = lambda **_k: {"elementi": [el("Button", t.CurrentName) for t in tasti]}
+
+
+premuti_w, veri_w = [], (C.elementi._uia, C.elementi._interroga, C.mac.altrove)
+C.mac.altrove = lambda: False
+try:
+    for interni in (("PrimaryButton", "SecondaryButton", "CloseButton"), ("6", "7", "2"), ("CommandButton_6", "CommandButton_7", "CommandButton_2")):
+        windows_con(*(Tasto(n, i) for n, i in zip(("Hifoṭ", "Ur ḥrez", "Sefsex"), interni)), Tasto("Mdel", "Close"))
+        premuti_w.clear()
+        ver(C._domanda(1)[1] == ["Hifoṭ", "Ur ḥrez", "Sefsex"] and C._premi_risposta(1) and premuti_w == ["Ur ḥrez"], f"Windows in una lingua mai vista: «non salvare» dal nome interno ({interni[1]})", (C._domanda(1), premuti_w))
+    windows_con(Tasto("Ih", "6"), Tasto("Ala", "7")); premuti_w.clear()
+    ver(C._domanda(1) == ("", []) and not C._premi_risposta(1) and not premuti_w, "con due pulsanti soli non indovina", (C._domanda(1), premuti_w))
+finally:
+    C.elementi._uia, C.elementi._interroga, C.mac.altrove = veri_w
 
 # ------------------------------------------------------------------ Linux: le voci che aprono una finestra
 premuti = []

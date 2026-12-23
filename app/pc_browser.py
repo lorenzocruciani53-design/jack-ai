@@ -41,7 +41,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from . import cornice, insieme, mano, pc_pagina, ricordo, turno_schermo
+from . import cornice, insieme, mano, parole_pc, pc_pagina, ricordo, turno_schermo
 from .pc_pagina import chiama, piano
 from .pc_strumenti import _segreto, cartella_dati
 
@@ -84,8 +84,6 @@ _STATISTICHE = re.compile(r"(?i)^(data|blob|chrome-extension):|google-?analytics
                           r"/(beacon|collect|telemetry|pixel|log_event|generate_204|csi_204|rum|analytics)\b")
 _PUBBLICITA = re.compile(r"(?i)doubleclick|googlesyndication|adservice|adnxs|criteo|taboola|outbrain|teads|smartadserver|amazon-adsystem|"
                          r"pubmatic|rubiconproject|safeframe|adform|adsrvr|casalemedia|openx\.net")
-# Caselle dove Invio manda qualcosa a qualcuno.
-_MESSAGGIO = re.compile(r"(?i)messagg|message|rispond|reply|commento|comment|scrivi (a|qualcosa)|a cosa stai pensando|what'?s on your mind|chat")
 
 
 # ------------------------------------------------------------------ trovare e avviare il browser
@@ -1534,7 +1532,7 @@ def _non_manda(campo: dict, a: dict, m: dict) -> None:
     nome, t = str(campo.get("n") or ""), str(campo.get("t") or "")
     if t in ("pulsante", "link"):
         _permesso(nome, "", m, bool(a.get("confermato")))
-    elif t == "area di testo" and _MESSAGGIO.search(nome) and not a.get("confermato"):
+    elif t == "area di testo" and parole_pc.MESSAGGIO.search(nome) and not a.get("confermato"):
         raise ErroreBrowser(f"NON MANDATO: Invio in «{nome[:60]}» manderebbe il messaggio. Il testo è scritto; per mandarlo rifai l'azione con «manda_a» (a "
                             "chi): l'app chiede la conferma all'utente.")
 

@@ -21,6 +21,7 @@ on:
       - "app/senza_mouse.py"
       - "app/pc_browser.py"
       - "app/pc_pagina.py"
+      - "app/parole_pc.py"
       - "app/tastiera.py"
       - "app/menu.py"
       - "app/ricordo.py"
@@ -82,7 +83,7 @@ jobs:
           python -m PyInstaller --noconfirm --onefile --windowed --name Jack
           --icon ../static/icons/jack.ico --version-file info_windows.txt --add-data "../static/icons/jack.ico;." --add-data "versione.txt;."
           --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.insieme --hidden-import app.pc_rete --hidden-import app.pc_accesso --hidden-import app.permessi_code --hidden-import app.disegno --hidden-import app.pittore --hidden-import app.colori --hidden-import PIL.ImageCms
-          --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.turno_schermo --hidden-import app.posto --hidden-import app.riscontro --hidden-import app.senza_mouse --hidden-import app.elementi --hidden-import app.pc_testo --hidden-import app.dove_app --hidden-import app.pc_chiudi --hidden-import app.pc_audio --hidden-import app.pc_guardami --hidden-import app.pc_browser --hidden-import app.pc_pagina --hidden-import app.tastiera --hidden-import app.menu --hidden-import app.ricordo --hidden-import app.foto --hidden-import app.strato --hidden-import app.sistema --hidden-import app.mac
+          --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.turno_schermo --hidden-import app.posto --hidden-import app.riscontro --hidden-import app.senza_mouse --hidden-import app.elementi --hidden-import app.pc_testo --hidden-import app.dove_app --hidden-import app.pc_chiudi --hidden-import app.pc_audio --hidden-import app.pc_guardami --hidden-import app.pc_browser --hidden-import app.pc_pagina --hidden-import app.parole_pc --hidden-import app.tastiera --hidden-import app.menu --hidden-import app.ricordo --hidden-import app.foto --hidden-import app.strato --hidden-import app.sistema --hidden-import app.mac
           --hidden-import pystray._win32 --hidden-import comtypes.client --hidden-import pygetwindow
           --hidden-import cryptography.hazmat.primitives.asymmetric.ed25519
           --collect-submodules websockets

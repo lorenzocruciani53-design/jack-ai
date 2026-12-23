@@ -17,21 +17,16 @@ import re
 import unicodedata
 from collections import Counter
 
+from .parole_pc import MANDA, PAGA, PAGA_PULSANTE  # noqa: F401
+
 MASSIMO_ELEMENTI = 60
 MASSIMO_DOPO = 35         # dopo un'azione l'elenco e' piu' corto
 MASSIMO_NUOVI = 6         # quante cose comparse si dicono a parole
 SENZA_EFFETTO = "SENZA EFFETTO"
 
-# Uguale a _PULSANTE_PAGA e _PULSANTE_INVIO di ai_router (il PC non lo carica): il server giudica il nome che scrive Jack, qui si
-# guarda quello vero del pulsante. Un test controlla che restino uguali.
-PAGA = re.compile(r"(?i)\b(paga|pagare|pagamento|acquista|compra|ordina ora|conferma (l'|l’)?ordine|completa "
-                  r"(l'|l’)?ordine|procedi (al|con il) pagamento|buy|pay|place order|checkout|abbonati|"
-                  r"prenota e paga|conferma e paga)\b")
-# Nei programmi dell'utente: solo un pulsante che COMINCIA cosi' («Paga ora», non «Metodo di pagamento» ne' una mail che parla di acquisti).
-PAGA_PULSANTE = re.compile(r"(?i)^\W*(paga|acquista|compra|ordina ora|conferma (l'|l’)?(ordine|acquisto)|completa (l'|l’)?(ordine|acquisto)|buy|pay|"
-                           r"place order|abbonati|prenota e paga|conferma e paga)\b")
+# Il server giudica il nome che scrive Jack, il PC quello vero del pulsante: le parole sono le stesse, in tutte le lingue (parole_pc).
+# PAGA vale nel browser di Jack; PAGA_PULSANTE nei programmi dell'utente: li' solo un pulsante che COMINCIA cosi'.
 NO_COOKIE = re.compile(r"(?i)\b(cookie|rifiut|accett|consent|reject|accept|preferenze)")  # Jack sta gia' rispondendo lui all'avviso
-MANDA = re.compile(r"^\W*(invia|inviare|manda|send|pubblica|post|tweet|posta il tweet)\b", re.I)
 
 # ------------------------------------------------------------------ il codice che gira nella pagina
 

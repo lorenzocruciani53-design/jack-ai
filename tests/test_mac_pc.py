@@ -315,9 +315,15 @@ try:
     vera, clic = (elementi._interroga, dove_app.clicca), []
     elementi._interroga, dove_app.clicca = lambda *_a, **_k: chiede, lambda x, y: clic.append(x)
     chk("la domanda del Mac si legge", pc_chiudi._domanda(31) == (chiede["elementi"][0]["n"], ["Elimina", "Annulla", "Salva…"]), pc_chiudi._domanda(31))
-    chk("«senza salvare»: preme «Elimina»", pc_chiudi._premi_risposta(31, pc_chiudi._NON_SALVARE) and clic == [10], clic)
+    chk("«senza salvare»: preme «Elimina»", pc_chiudi._premi_risposta(31) and clic == [10], clic)
+    for lingua, (via, annulla, salva) in {"tedesco": ("Nicht sichern", "Abbrechen", "Sichern …"), "olandese": ("Verwijder", "Annuleer", "Bewaar…"), "giapponese": ("削除", "キャンセル", "保存…"), "cinese": ("不存储", "取消", "存储…")}.items():
+        clic.clear()
+        tre = [{**e, "n": n} for e, n in zip(chiede["elementi"][1:], (via, annulla, salva))]
+        elementi._interroga = lambda *_a, _tre=tre, **_k: {**chiede, "elementi": chiede["elementi"][:1] + _tre}
+        chk(f"la domanda di un Mac in {lingua}: la legge e risponde", pc_chiudi._domanda(31)[1] == [via, annulla, salva] and pc_chiudi._premi_risposta(31) and clic == [10], (pc_chiudi._domanda(31), clic))
+    elementi._interroga = lambda *_a, **_k: chiede
     chiede["elementi"] = chiede["elementi"][1:2]
-    chk("un «Elimina» da solo non si preme", not pc_chiudi._premi_risposta(31, pc_chiudi._NON_SALVARE) and clic == [10], clic)
+    chk("un «Elimina» da solo non si preme", not pc_chiudi._premi_risposta(31) and clic == [10], clic)
     elementi._interroga, dove_app.clicca = vera
     fermo, mac._comando = mac._comando, lambda *_a, **_k: (1, "", "Command 'open' timed out after 20 seconds")
     r = pc_schermo.esegui("schermo_apri", {"cosa": "repubblica.it"})
