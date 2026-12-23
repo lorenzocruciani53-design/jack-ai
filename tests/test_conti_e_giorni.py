@@ -1,0 +1,67 @@
+"""Le ultime cifre dei conti e i giorni della settimana, messi a posto da un programma (app/conti_giusti.py, app/tempo.py).
+Uso: python tests/test_conti_e_giorni.py"""
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.stdout.reconfigure(encoding="utf-8")
+from app import conti_giusti as c, tempo  # noqa: E402
+
+falliti = 0
+
+
+def ok(vero, cosa, *altro):
+    global falliti
+    falliti += not vero
+    print(("ok  " if vero else "NO  ") + cosa, *(() if vero else altro))
+
+
+# --- I conti: l'ultima cifra si corregge, anche dove e' ripetuta.
+ok(c.arrotonda_bene("70 ÷ (1,68 × 1,68) = 24,7\n\nIl risultato è **24,7**.") == "70 ÷ (1,68 × 1,68) = 24,8\n\nIl risultato è **24,8**.",
+   "arrotondamento sbagliato: corretto due volte")
+for giusto in ("310 × 0,22 = 68,20 €", "1.250 × 12 = 15.000 €", "10 : 4 = 2,5", "1/3 = 0,33", "12.000 : 7 = 1.714,29 €", "3 × 4,50 € = 13,50 €",
+               "20 − (2 × 3) − (4 × 1,5) = 20 − 6 − 6 = 8 mq", "alle 8:30 + 2 ore = 10:30", "150 + 10% = 165", "x = 9 e 2x = 18", "9 persone: 80 × 9 = 720 g",
+               "7 × 3 ≈ 20", "dal 12/5 = festa", "0.125 * 8 = 1"):
+    ok(c.sbagliati(giusto) == [] and c.arrotonda_bene(giusto) == giusto, f"non si tocca: {giusto}")
+s = c.sbagliati("In tutto 6 × 14 = 94 euro")
+ok(len(s) == 1 and s[0].giusto == "84" and not s[0].poco, "un risultato proprio sbagliato si trova")
+ok("94" in c.arrotonda_bene("In tutto 6 × 14 = 94 euro"), "ma non si cambia da solo: potrebbe essere sbagliato il conto e non il risultato")
+ok(c.sbagliati("2.5 * 3 = 7.4")[0].giusto == "7.5", "i decimali col punto restano col punto")
+ok(c.sbagliati("1.999 × 3 = 5.998")[0].giusto == "5.997", "le migliaia col punto restano col punto")
+
+# --- Il giorno e la data: oggi e' mercoledi' 23 dicembre 2026.
+oggi = datetime(2026, 12, 23, 18, 0)
+g = tempo.giorni_giusti
+ok(g("Ti aspetto sabato 27 dicembre 2026 alle 9.", "scrivi che ci vediamo sabato", oggi) == "Ti aspetto sabato 26 dicembre 2026 alle 9.",
+   "il giorno l'ha detto lui: si corregge la data")
+ok(g("Il corso comincia lunedì 5 gennaio.", "quando comincia il corso?", oggi) == "Il corso comincia martedì 5 gennaio.", "se no si corregge il giorno")
+ok(g("Lunedì 5/01 si parte", "", oggi) == "Martedì 5/01 si parte", "anche scritto coi numeri, con la maiuscola")
+ok(g("Il ritiro è venerdì 26 dicembre.", "scrivi che lo passo a prendere venerdì", oggi) == "Il ritiro è venerdì 25 dicembre.", "anche quando c'è solo un venerdì (non si vedeva)")
+for bene in ("Domani è giovedì 24 dicembre.", "venerdì 25 dicembre 2026", "Accadde martedì 3 marzo 2015.", "Nel 1998, lunedì 4 maggio, successe questo.",
+             "lunedì 31 febbraio", "Ci vediamo sabato."):
+    ok(g(bene, "", oggi) == bene, f"non si tocca: {bene}")
+ok(g("Ci vediamo domenica 26 dicembre.", "correggi: ci vedremmo domenica 26 dicembre", oggi) == "Ci vediamo domenica 26 dicembre.", "quello che ha scritto lui resta")
+ok(g("La mostra apre venerdì 26 dicembre.", "quando apre la mostra?", oggi, "La mostra apre Venerdì 26 dicembre alle 10") == "La mostra apre venerdì 26 dicembre.",
+   "quello che c'e' scritto cosi' in una pagina letta resta")
+ok(g("Il 2 gennaio è sabato 2 gennaio 2027.", "che giorno è il 2 gennaio", oggi) == "Il 2 gennaio è sabato 2 gennaio 2027.", "l'anno dopo")
+
+
+# I giorni detti a meta' in un testo da scrivere: il prossimo e quello passato, cosi' nessuno inventa il mese o l'anno.
+sera = datetime(2026, 12, 23, 21, 0)
+m = lambda f: tempo.giorni_a_meta(f, sera)
+ok(m("scrivi un avviso: il 15 manca l'acqua dalle 9 alle 12") == ["«il 15»: il prossimo è venerdì 15 gennaio 2027, quello passato era martedì 15 dicembre 2026"], "«il 15»", m("scrivi un avviso: il 15 manca l'acqua dalle 9 alle 12"))
+ok(m("scrivi alla scuola: Anna il 12 gennaio esce prima")[0].startswith("«il 12 gennaio»: il prossimo è martedì 12 gennaio 2027"), "«il 12 gennaio»")
+ok(m("scrivi un messaggio: ci vediamo lunedì 4 al bar") == ["«lunedì 4» è lunedì 4 gennaio 2027"], "«lunedì 4» ce n'è uno solo vicino")
+ok(len(m("dal 7 al 10 siamo chiusi, scrivi il cartello")) == 2, "dal 7 al 10")
+for f in ("scrivi: abito al 3 piano", "scrivi che il 20% va a loro e il 5 per mille no", "scrivi una mail: arrivo l'8 marzo 2027", "l'11 settembre 2001 ero lì, scrivi un tema", "scrivi: costa il 10 per cento in più",
+          "scrivi un messaggio per i 18 anni di Anna", "che giorno è il 15?", "scrivi: appuntamento alle 15"):
+    ok(m(f) == [], f"niente da dire: {f}", m(f))
+import time as _t  # noqa: E402
+da = _t.perf_counter()
+for f in ("scrivi " + "il 1" * 400, "scrivi " + "lunedì " * 200, "scrivi " + "dal 7 al " * 180):
+    m(f)
+ok(_t.perf_counter() - da < 1, "è veloce anche coi testi strani", _t.perf_counter() - da)
+
+print("\ntutto ok" if not falliti else f"\n{falliti} da guardare")
+sys.exit(1 if falliti else 0)

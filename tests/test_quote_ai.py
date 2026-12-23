@@ -47,7 +47,7 @@ ver(not quote_ai.disponibile("cloudflare", "@cf/y") and quote_ai.a_riposo("cloud
     "...per mezz'ora, e in Gestione si legge perche'")
 ver(quote_ai.prossimo_risveglio(20) is None, "ma nessuno aspetta la sua mezz'ora: non si sa se e' tornato")
 ORA[0] += 15
-ver(quote_ai.disponibile("cloudflare", "@cf/y"), "poi si riprova, senza aspettare mezzanotte: torna 24 ore dopo averla finita")
+ver(quote_ai.disponibile("cloudflare", "@cf/y"), "poi si riprova, senza aspettare mezzanotte: torna quando vuole, ore dopo averla finita")
 ver(quote_ai.da_errore("cloudflare", "@cf/x", 429, "you have used up your daily free allocation of 10,000 neurons") == "giorno"
     and not quote_ai.disponibile("cloudflare", "@cf/y"), "ancora finita: un'altra mezz'ora")
 

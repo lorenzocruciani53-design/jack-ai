@@ -1,4 +1,4 @@
-"""Risposta a voce: deve partire subito. Un modello rapido su Groq, a pezzi, con istruzioni
+"""Risposta a voce: deve partire subito. Un modello rapido, a pezzi, con istruzioni
 brevi e senza strumenti. Se per rispondere servono strumenti (web, meteo, promemoria, PC...)
 il modello lo dice con un segnale e si passa al percorso normale di Jack."""
 from __future__ import annotations
@@ -10,11 +10,17 @@ from datetime import datetime
 
 import httpx
 
-from . import config, promemoria, quote_ai, voce
+from . import config, promemoria, quote_ai, scelta_ai, voce
 
-MODELLI = ("openai/gpt-oss-120b", "qwen/qwen3.8-27b")  # il primo scrive un italiano migliore
+# Chi risponde a voce (servizio, modello), dal primo. Per chiacchierare conta partire subito. Per una domanda vera conta chi ne sa di piu':
+# nell'esame del 23/12/2026 i due di Groq ne sbagliavano quasi una su due (i modi di dire, l'IMU, le ferie) e partivano solo mezzo
+# secondo prima. gpt-oss ha un centinaio di risposte al giorno, le stesse di chi ricontrolla le domande difficili.
+_OSS, _SUPER, _QWEN = ("groq", "openai/gpt-oss-120b"), ("nvidia_nim", "nvidia/nemotron-3.5-super-vl-120b-a12b"), ("groq", "qwen/qwen3.8-27b")
+PER_CHIACCHIERARE, PER_SAPERE = (_OSS, _QWEN, _SUPER), (_SUPER, _OSS, _QWEN)
+_CHIAVE = {"groq": lambda: config.GROQ_API_KEY, "nvidia_nim": lambda: config.NVIDIA_NIM_API_KEY}
 SEGNALE = "[STRUMENTI]"
-_URL = "https://api.groq.com/openai/v1/chat/completions"
+_SEGNO_STORTO = re.compile(r"\[[^\[\]\n]{0,40}\]?\W*")  # «[Jewels_1]»: il segnale scritto male dal modello piu' piccolo, e a voce si sentiva quello (23/12/2026)
+_URL = {"groq": "https://api.groq.com/openai/v1/chat/completions", "nvidia_nim": "https://integrate.api.nvidia.com/v1/chat/completions"}
 
 # A voce le parole arrivano dalla trascrizione, che ne storpia qualcuna: Jack rispondeva alla parola sbagliata (22/12/2026).
 DETTATURA = ("Quello che dice l'utente arriva dalla trascrizione della voce, che a volte scambia una parola con una che suona "
@@ -30,7 +36,8 @@ ISTRUZIONI = (
     "senza rifiutare. Niente elenchi puntati, simboli, emoji, link o codice. I numeri scrivili in cifre («4.805 metri», «le 8:30», "
     "«28,35»): la voce li legge bene, e scritti a parole si sbagliano; i segni a parole (euro, per cento, piu', per). "
     f"{DETTATURA}"
-    "Non inventare: se non sei sicuro dillo. Non dire mai di aver fatto qualcosa: qui non fai azioni. Per l'utente "
+    "Non inventare: se non sei sicuro dillo. Non dire mai di aver fatto qualcosa: qui non fai azioni. Non annunciare niente per dopo («te lo "
+    "scrivo in chat», «ora ti preparo»): c'e' solo quello che dici adesso. Per l'utente "
     "sei solo Jack: non nominare mai i modelli o le aziende di intelligenza artificiale su cui ti basi (mai NVIDIA, "
     "Meta, OpenAI, Google, Anthropic); se ti chiede che modello sei, sei Jack e lavori con diversi modelli.\n"
     "Se per rispondere servono informazioni aggiornate o da Internet (notizie, meteo, prezzi, risultati, "
@@ -140,6 +147,7 @@ def _segnala(modello: str, stato: int) -> None:
 
 
 _client: httpx.AsyncClient | None = None
+_FRETTA = httpx.Timeout(20, connect=3, read=3.5)  # di solito comincia in meno di un secondo: se il servizio e' in coda tocca subito al prossimo
 
 
 def _rete() -> httpx.AsyncClient:
@@ -303,38 +311,39 @@ def _detto_prima(storia: list[dict], riassunto: str = "") -> str:
 
 
 async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None, filtro=None,
-                   riassunto: str = "", nota: str = "", dal_web: str | None = None) -> str | None:
+                   riassunto: str = "", nota: str = "", dal_web: str | None = None, chiacchiera: bool = False,
+                   riservati: bool = False) -> str | None:
     """La risposta (e `pezzo(testo)` man mano che arriva), oppure None se va usato il
     percorso normale. fuso = quello in cui vive l'utente (vedi adesso): senza, l'ora italiana.
     filtro(frase) -> frase: controlla le frasi a rischio prima che escano (vedi _DA_CONTROLLARE).
     riassunto: nelle chat lunghe, quello dei messaggi vecchi, che `storia` non ha.
     nota: accanto alla frase dell'utente, quello che l'app sa gia' (i conti con le date, in che lingua parla).
-    dal_web: i risultati della ricerca gia' fatta dall'app ("" se non e' uscito niente, None se non ha cercato)."""
+    dal_web: i risultati della ricerca gia' fatta dall'app ("" se non e' uscito niente, None se non ha cercato).
+    chiacchiera: due parole tra amici, non una domanda (vedi PER_CHIACCHIERARE). riservati: ci sono dati che solo chi non addestra
+    coi testi puo' leggere."""
     if not config.GROQ_API_KEY or serve_strumento(messaggio) and not dal_web:
         return None
     nota += "" if dal_web is None else _DAL_WEB + dal_web[:4500] if dal_web else _NIENTE_DAL_WEB
     messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"
                                               f"{_detto_prima(storia, riassunto)}"},
                 *_recenti(storia), {"role": "user", "content": messaggio + nota}]
-    for modello in MODELLI:
+    for servizio, modello in PER_CHIACCHIERARE if chiacchiera else PER_SAPERE:
         # Un modello con la quota finita (anche per le altre risposte di Jack) non si richiama a ogni frase: si passa
         # subito al successivo invece di aspettare ogni volta il suo rifiuto.
-        if not quote_ai.disponibile("groq", modello):
+        if not _CHIAVE[servizio]() or not quote_ai.disponibile(servizio, modello) or servizio == "nvidia_nim" and (riservati or not scelta_ai.permessa(servizio)):
             continue
         testo, uscita = "", _Uscita(pezzo, filtro)
-        corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 1200}
-        if "gpt-oss" in modello:
-            corpo["reasoning_effort"] = "low"
+        corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 1200, **scelta_ai.parametri(servizio, modello, scelta_ai.SPENTO)}
+        fretta = {"timeout": _FRETTA} if servizio == "nvidia_nim" else {}
         try:
-            async with _rete().stream("POST", _URL, json=corpo,
-                                      headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"}) as r:
+            async with _rete().stream("POST", _URL[servizio], json=corpo, headers={"Authorization": f"Bearer {_CHIAVE[servizio]()}"}, **fretta) as r:
                 if r.status_code >= 400:
                     _segnala(modello, r.status_code)
                     try:
                         grezzo = (await r.aread()).decode("utf-8", "replace")[:500]
                     except httpx.HTTPError:
                         grezzo = ""
-                    quote_ai.da_errore("groq", modello, r.status_code, grezzo, r.headers)
+                    quote_ai.da_errore(servizio, modello, r.status_code, grezzo, r.headers)
                     continue
                 async for riga in r.aiter_lines():
                     if not riga.startswith("data: {"):
@@ -343,7 +352,7 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
                     testo += scelte[0].get("delta", {}).get("content") or ""
                     inizio = testo.lstrip()
                     # Finche' potrebbe essere il segnale non si dice niente.
-                    if SEGNALE.startswith(inizio[: len(SEGNALE)]):
+                    if SEGNALE.startswith(inizio[: len(SEGNALE)]) or _SEGNO_STORTO.fullmatch(inizio):
                         continue
                     if "<think>" in testo:
                         break
@@ -353,7 +362,7 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
                 uscita.avanza(testo, fine=True)
                 return uscita.detto.strip()  # gia' detto a meta': non si ricomincia
             continue
-        if SEGNALE in testo:
+        if SEGNALE in testo or testo.strip() and _SEGNO_STORTO.fullmatch(testo.strip()):
             return None
         pulito = testo.split("<think>", 1)[0]  # il ragionamento ad alta voce non si dice
         if pulito.strip() and not SEGNALE.startswith(pulito.strip()[:len(SEGNALE)]):

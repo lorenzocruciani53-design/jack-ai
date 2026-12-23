@@ -237,7 +237,7 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
     """Chiamata diretta a un provider (formato OpenAI). Solleva httpx.HTTPStatusError o
     httpx.RequestError in caso di problema: chi chiama decide come reagire (qui restiamo
     generici, senza i messaggi italiani di errore pensati per OpenRouter in ai_router.py)."""
-    payload: dict = {"model": model, "messages": [_pulito(m) for m in messages]}
+    payload: dict = {"model": model, "messages": [_pulito(m) for m in messages], **scelta_ai.quanto_scrivere(provider.id, model)}
     if provider.id == "mistral":
         payload["messages"] = _per_mistral(payload["messages"])
     if tools:

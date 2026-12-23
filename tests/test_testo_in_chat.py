@@ -202,5 +202,35 @@ chk("a voce «ti chiamo domani» in una chiacchierata resta una promessa a vuoto
     a_voce(["Ti chiamo domani per sapere com'è andata. "], "domani ho un esame, mi fai un in bocca al lupo?")
     != ["Ti chiamo domani per sapere com'è andata. "])
 
+# Un post, una didascalia, una bio sono parole da copiare: non tre bozze di un sito (23/12/2026).
+for f in ("post instagram per l'apertura del mio negozio di fiori", "il testo per la locandina del concerto", "frase per l'invito di compleanno di mio figlio", "una bio per il mio sito", "annuncio per vendere la bici"):
+    chk(f"sono parole: «{f}»", testo_in_chat.parole_non_sito(f))
+for f in ("fammi un volantino per la sagra", "un sito per la mia pizzeria con una bio", "crea un gioco con le frasi", "scrivi un post e fammi anche un sito", "mi serve un'app per la spesa", "ciao", None):
+    chk(f"da costruire, o altro: «{f}»", not testo_in_chat.parole_non_sito(f))
+import json  # noqa: E402
+from app import opere  # noqa: E402
+preparati, dette = [], []
+async def bozze(*a, **k):
+    preparati.append(a); return "Tre bozze pronte.", None, ""
+def col_sito(domanda, poi):
+    preparati.clear(); dette.clear()
+    async def modello(messages, model, tools=None, **k):
+        if messages[-1]["role"] == "tool":
+            dette.append(messages[-1]["content"]); return {"choices": [{"message": {"content": poi}}]}
+        return {"choices": [{"message": {"content": "", "tool_calls": [{"id": "s1", "type": "function", "function": {
+            "name": "fai_un_sito", "arguments": json.dumps({"azione": "nuovo", "tipo": "pagina", "richiesta": domanda})}}]}}]}
+    vera, ai_router._chiama_con_riserve = ai_router._chiama_con_riserve, modello
+    vero, opere.strumento = opere.strumento, bozze
+    cid = storage.crea_conversazione("siti", None)["id"]
+    try:
+        return asyncio.run(ai_router.chat_completion([], domanda, username="siti", conv_id_corrente=cid))["reply"]
+    finally:
+        ai_router._chiama_con_riserve, opere.strumento = vera, vero
+post = "Sabato 9 gennaio apriamo la porta del nostro negozio di fiori: vi aspettiamo in via Roma 12, il primo mazzo lo regaliamo noi."
+r = col_sito("post instagram per l'apertura del mio negozio di fiori, sabato 9 gennaio in via Roma 12, primo mazzo in regalo", post)
+chk("se l'AI prepara un sito a chi voleva un post, non parte: scrive il post", not preparati and r.startswith(post) and "parole da copiare" in dette[0], (preparati, r, dette))
+r = col_sito("fammi il volantino per la sagra della castagna", "Ecco tre bozze, gratis. Quale ti piace?")
+chk("un volantino invece si prepara", len(preparati) == 1, (preparati, r))
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

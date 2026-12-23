@@ -1,0 +1,77 @@
+"""Il manuale di Jack: la voce giusta accanto alla domanda, e niente quando non c'entra (app/manuale.py).
+Uso: python tests/test_manuale.py"""
+import json
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+RADICE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RADICE))
+sys.stdout.reconfigure(encoding="utf-8")
+from app import manuale as m  # noqa: E402
+
+falliti = 0
+
+
+def ok(vero, cosa):
+    global falliti
+    falliti += not vero
+    print(("ok  " if vero else "NO  ") + cosa)
+
+
+VOCI = {
+    "casa": [
+        {"nome": "Calcare sul rubinetto", "chiede": ["macchie bianche sul rubinetto", "togliere il calcare", "rubinetto incrostato", "acqua dura incrostazioni"],
+         "sapere": "Aceto o acido citrico su un panno per 20 minuti, poi risciacquare. Mai sul marmo.", "mai": "Raschiare col ferro: riga la cromatura."},
+        {"nome": "Rubinetto che gocciola", "chiede": ["il rubinetto perde", "goccia che cade di notte", "lavandino gocciola", "cambiare guarnizione"],
+         "sapere": "Chiudere l'acqua, svitare la maniglia e cambiare la guarnizione o la cartuccia."},
+        {"nome": "Zanzare in casa", "chiede": ["tenere lontane le zanzare", "punture di zanzara di notte", "zanzariere", "zanzare in camera"],
+         "sapere": "Zanzariere alle finestre e niente acqua ferma nei sottovasi."},
+        {"nome": "Regola vecchia", "chiede": ["bollino vecchio della stufa", "bollino stufa", "stufa a pellet bollino", "controllo stufa"],
+         "sapere": "Una regola che non vale più, da non usare mai più nelle risposte.", "fino": "2020-01-01"}],
+    "legge": [
+        {"nome": "Cane che abbaia nel condominio", "chiede": ["il cane del vicino abbaia sempre", "cane abbaia di notte", "vicini cane rumore", "posso tenere un cane in condominio"],
+         "sapere": "Il regolamento non può vietare gli animali. Se il rumore è continuo si scrive al vicino, poi all'amministratore."},
+        {"nome": "Bolletta mai arrivata", "chiede": ["non mi arriva la bolletta", "bolletta non ricevuta", "bolletta in ritardo", "devo pagare la bolletta che non ho avuto"],
+         "sapere": "Va pagata lo stesso: si chiede una copia al fornitore o la si guarda nell'area clienti."}],
+}
+with tempfile.TemporaryDirectory() as cartella:
+    for nome, voci in VOCI.items():
+        (Path(cartella) / f"{nome}.json").write_text(json.dumps(voci, ensure_ascii=False), "utf-8")
+    (Path(cartella) / "rotto.json").write_text("[{", "utf-8")
+    vero, m._indice = m._indice, m._Indice(Path(cartella))
+
+    def primo(domanda, prima=""):
+        return next((v["nome"] for _, _, v in m.trova(domanda, prima)), "")
+
+    for domanda, voce in (("come tolgo le macchie bianche dal rubinetto?", "Calcare sul rubinetto"), ("il rubinetto della cucina gocciola tutta la notte", "Rubinetto che gocciola"),
+                          ("rubinetti incrostati, rimedi?", "Calcare sul rubinetto"), ("Il cane dei vicini abbaia di notte, che posso fare?", "Cane che abbaia nel condominio"),
+                          ("non mi è arrivata la bolletta, la devo pagare?", "Bolletta mai arrivata"), ("ZANZARE IN CAMERA AIUTO", "Zanzare in casa")):
+        ok(primo(domanda) == voce, f"«{domanda}» -> {primo(domanda) or 'niente'}")
+    for domanda in ("quanto è alto il Monte Rosa?", "scrivi una poesia sul mare", "ciao", "", "che tempo fa domani a Lodi?", "mio cugino compra una moto nuova", "bollino della stufa a pellet"):
+        ok(primo(domanda) == "", f"niente per «{domanda}»" + (f" (trovato {primo(domanda)})" if primo(domanda) else ""))
+    ok(primo("e se è di marmo?", "come tolgo il calcare dal rubinetto?") == "Calcare sul rubinetto", "la domanda che segue si capisce da quella di prima")
+    ok(primo("grazie mille", "come tolgo il calcare dal rubinetto?") == "" and primo("scrivi una poesia sul mare", "come tolgo il calcare dal rubinetto?") == "", "chi cambia discorso non si porta dietro la voce di prima")
+    n = m.nota("come tolgo le macchie bianche dal rubinetto?")
+    ok("Aceto" in n and "Errore comune: Raschiare" in n and "Zanzariere" not in n and n.startswith("\n\n[") and n.endswith("]"), "la nota porta il fatto e l'errore comune, non le altre voci")
+    ok(m.nota("quanto è alto il Monte Rosa?") == "" and m.nota(None) == "", "niente nota quando non c'entra")
+    ok(m.nota("macchie bianche sul rubinetto che gocciola", vocale=True).count("\n- ") == 1, "a voce una voce sola")
+    lungo = "il rubinetto e la bolletta del cane " * 3000
+    da = time.perf_counter()
+    m.nota(lungo)
+    ok(time.perf_counter() - da < 0.25, "un testo lunghissimo non lo rallenta")
+    m._indice = vero
+
+# --- Le voci vere sono scritte bene, e si trovano in fretta.
+giro = subprocess.run([sys.executable, str(RADICE / "scripts" / "manuale.py"), "controlla"], capture_output=True, text=True, encoding="utf-8")
+ok(giro.returncode == 0, "le voci vere sono a posto" + ("" if giro.returncode == 0 else ": " + giro.stdout[-400:]))
+m._carica()
+da = time.perf_counter()
+for _ in range(50):
+    m.nota("mi si è rotta la caldaia e il padrone di casa non vuole pagare, che faccio?")
+ok((time.perf_counter() - da) / 50 < 0.02, f"trovare la voce prende {(time.perf_counter() - da) * 20:.1f} millesimi di secondo")
+
+print("\ntutto ok" if not falliti else f"\n{falliti} da guardare")
+sys.exit(1 if falliti else 0)

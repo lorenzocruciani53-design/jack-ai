@@ -171,6 +171,21 @@ def vuole_un_testo(chiesto, storia=()) -> bool:
     return bool(solo_testo(chiesto, storia) and _VUOLE_UN_TESTO.search(_richiesta(chiesto[:4000])[0]))
 
 
+# Un post, una didascalia, la frase di un invito sono parole da scrivere, non siti da costruire (23/12/2026: a chi chiedeva un post Jack
+# preparava tre bozze di un sito). Conta che cosa viene nominato prima: «il testo per la locandina», «un sito con la mia bio».
+_PAROLE = re.compile(r"(?i)\b(?:post|didascali\w+|caption|tweet|bio|biografi\w+|annunc\w+|e?-?mail|letter\w+|messagg\w+|sms|poesi\w+|fras[ei]|discors\w+|bigliett\w+|slogan|descrizion\w+|test[oi]|"
+                     r"articol\w+|comunicat\w+|recension\w+|stori[ae]|favol\w+|raccont\w+|curriculum|cv|tema|titol[oi]|hashtag|auguri|traduzion\w+|riassunt\w+|captions|text|letter|message)\b")
+_DA_COSTRUIRE = re.compile(r"(?i)\b(?:sit[oi]|web ?app|app|applicazion\w+|pagin[ae]|landing|html|gioc\w*|quiz|volantin\w+|locandin\w+|flyer|poster|men[uù]|calcolatric\w+|sondagg\w+|invit[oi]|website|webpage|site|game|calculator|link)\b")
+
+
+def parole_non_sito(chiesto) -> bool:
+    """Vuole delle parole da copiare, non una pagina, un'app o un volantino."""
+    if not isinstance(chiesto, str) or not (parole := _PAROLE.search(chiesto[:3000])):
+        return False
+    da_costruire = _DA_COSTRUIRE.search(chiesto[:3000])
+    return not da_costruire or parole.start() < da_costruire.start() and not re.search(r"(?i)\be\b[^.,;\n]{0,25}\b(?:un|una) (?:sito|pagina|app|gioco|volantino|locandina)\b", chiesto)
+
+
 # ---------------------------------------------------------------- cosa c'e' nella risposta
 # Frasi di contorno: non sono il lavoro consegnato.
 _CONTORNO = re.compile(

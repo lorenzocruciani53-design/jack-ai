@@ -12,7 +12,7 @@ os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABA
                   INDIRIZZO_APP_PUBBLICATE="", RENDER_EXTERNAL_URL="", SITE_URL="")
 import sys
 sys.path.insert(0, str(RADICE))
-os.environ.setdefault("SECRET_KEY", "t")
+os.environ["SECRET_KEY"] = os.environ.get("SECRET_KEY") or "t"  # vuota se c'e' un .env: qui sopra si vuotano tutti
 import asyncio
 import json
 import time

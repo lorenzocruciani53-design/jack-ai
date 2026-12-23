@@ -40,6 +40,19 @@ ok("ricerca_approfondita" in [t["function"]["name"] for t in r.TOOLS]
 from app import ricerca_profonda as _rp  # noqa: E402
 assert _rp._ufficiale("colosseo.it", "prezzo biglietto Colosseo Roma"), "colosseo.it e' il sito ufficiale"
 assert not _rp._ufficiale("tripadvisor.it", "prezzo biglietto Colosseo Roma"), "un sito qualsiasi no"
+# I siti dei Comuni: il nome sta dopo «comune», e «comune» non vuol dire che sia quello giusto (23/12/2026).
+assert _rp._ufficiale("comune.valfresca.bo.it", "quando si paga la tari a Valfresca 2026"), "il Comune di cui si parla e' ufficiale"
+assert not _rp._ufficiale("comune.altopoggio.bo.it", "orari del comune di Valfresca"), "un altro Comune no"
+from datetime import datetime as _dt  # noqa: E402
+_anno = _dt.now().year
+_pagine = [{"titolo": f"Mensa {_anno - 2}: tariffe", "url": f"https://www.comune.valfresca.bo.it/archivio/mensa-{_anno - 2}", "testo": ""},
+           {"titolo": "La mensa di Valfresca costa troppo", "url": "https://www.giornalino.it/mensa", "testo": ""},
+           {"titolo": f"Mensa {_anno - 1}: tariffe", "url": f"https://www.comune.valfresca.bo.it/archivio/mensa-{_anno - 1}", "testo": ""},
+           {"titolo": f"Mensa {_anno}/{_anno + 1}", "url": "https://www.comune.valfresca.bo.it/scuola/mensa", "testo": ""}]
+_quali = lambda domanda: [p["url"].rsplit("/", 1)[-1] for p in _rp._scegli(_pagine, domanda, None)]
+assert _quali("quanto costa la mensa a Valfresca")[0] == "mensa" and f"mensa-{_anno}" not in _quali("quanto costa la mensa a Valfresca"), _quali("quanto costa la mensa a Valfresca")
+assert _quali(f"quanto costava la mensa a Valfresca nel {_anno - 2}")[0] == f"mensa-{_anno - 2}", "se si chiede di un anno passato, vale la sua pagina"
+print("OK   prima la pagina di quest'anno, anche se il sito e' uno solo")
 assert _rp._cifre("Il biglietto costa 18 € e il Full 24 euro") == {"18 €", "24 €"}, "le cifre si leggono"
 print("OK   sito ufficiale e importi discordanti")
 

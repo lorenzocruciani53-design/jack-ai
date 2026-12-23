@@ -262,6 +262,7 @@ httpx.AsyncClient = lambda **k: vero_client(**{**k, "transport": httpx.MockTrans
 os.environ["BANCO_OPENROUTER_API_KEY"] = "del-banco"
 config.OPENROUTER_API_KEY = "quella-di-jack"
 config.GROQ_API_KEY = "groq-di-jack"  # il revisore di Jack sarebbe acceso: non deve parlare
+sys.modules["app.smista"].ACCESO = False  # chi decide se guardare sul web resta quello di Jack (test_smista.py): qui si contano le chiamate
 try:
     banco.aggancia(jack, banco.un_cervello(jack, "openrouter/casa/modello"))
     r = asyncio.run(banco.chiedi(jack, next(d for d in tutte(datetime.now(mondo.ITALIA)) if d.id == "ragi-01")))

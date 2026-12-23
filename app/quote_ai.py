@@ -25,9 +25,9 @@ RIPOSO_PAGAMENTO = 6 * 3600   # il servizio vuole un piano a pagamento: si ripro
 SERVE_PAGARE = "serve un piano a pagamento"
 RICORDA_TROPPO_GRANDE = 3600  # per un'ora le richieste grandi non vanno a quel modello
 GIORNO_FINITO = "quota del giorno finita"
-# Chi non riparte a mezzanotte UTC. Cloudflare lo scrive nelle sue regole, ma la quota torna circa 24 ore dopo averla finita
+# Chi non riparte a mezzanotte UTC. Cloudflare lo scrive nelle sue regole, ma la quota torna molte ore dopo averla finita, mai a quell'ora
 # (github.com/cloudflare/cloudflare-docs, segnalazione 34137; da noi il 22/12/2026 finita alle 19:14, il 23 alle 8:15 ancora
-# niente). Riprovando solo a mezzanotte si restava senza anche due giorni: si riprova ogni mezz'ora, un rifiuto e' immediato.
+# niente, tornata verso le 13). Riprovando solo a mezzanotte si restava senza anche due giorni: si riprova ogni mezz'ora, un rifiuto e' immediato.
 RIPROVA_GIORNO = {"cloudflare": 30 * 60}
 
 _riposa: dict[tuple[str, str], tuple[float, str]] = {}   # (servizio, modello o "*") -> (fino a, perche')

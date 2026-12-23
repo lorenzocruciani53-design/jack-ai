@@ -1,0 +1,262 @@
+"""Il manuale di Jack: fatti controllati, messi accanto alla domanda solo quando servono (23/12/2026).
+
+Dall'esame grande (scripts/qualita/grande.py): le AI gratuite scrivono bene ma ricordano male dosi, tempi, scadenze, leggi italiane, e
+consigliano rimedi che non funzionano. Le voci (app/manuale_dati, regole nel suo LEGGIMI.md) le hanno scritte e ricontrollate sul web altri,
+una volta sola: qui si trova quella giusta con le parole della domanda e, se c'e', col suo significato (lo stesso vettore che serve gia' a
+capire il campo: niente attese in piu'). «Sento raschiare nel muro» trova i topi anche se la parola non c'e'.
+
+- scelte(domanda, history, vettore): le voci da mettere accanto alla domanda, e quelle che forse c'entrano (lo decide smista.py);
+- testo(voci): come si scrivono accanto alla domanda;
+- trova(domanda, prima, vettore): le voci che parlano della stessa cosa, coi punti.
+
+I significati delle voci stanno in <argomento>.significati: li rifa' `python scripts/manuale.py significati`. A una voce cambiata dopo si arriva
+con le parole, finche' non si rifanno."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+import struct
+import sys
+import unicodedata
+from array import array
+from collections import Counter
+from datetime import date
+from operator import mul
+from pathlib import Path
+
+DATI = Path(__file__).with_name("manuale_dati")
+QUANTE = 3          # voci accanto a una domanda scritta
+A_VOCE = 1          # a voce una sola: la risposta e' corta e deve partire subito
+# Le soglie sono misurate il 23/12/2026 su 296 domande di casa scritte da chi aveva visto solo i nomi delle voci, e su 200 frasi che parlano d'altro
+# usando spesso le stesse parole. «Forse»: puo' essere una di quelle, lo decide l'AI svelta (smista.py).
+# Con le sole parole (a voce, o quando il servizio del significato non risponde):
+ABBASTANZA = 0.42   # quanto una voce deve somigliare alla domanda (0-1, vedi _punti) se nessuno puo' decidere: 198 giuste, 5 sbagliate, 13 di troppo
+SICURE_PAROLE = 0.5
+FORSE_PAROLE = 0.1  # fra le prime cinque quella giusta c'era 288 volte su 296
+VICINE = 0.72       # le altre voci si aggiungono solo se somigliano quasi quanto la prima
+# Con le parole e il significato (_insieme):
+PESO_PAROLE = 0.3
+SICURA = 0.80       # 222 giuste, 3 sbagliate
+FORSE = 0.62
+DA_SOLA = 0.73      # se nessuno puo' decidere: 270 giuste, 5 sbagliate
+ACCANTO = 0.05      # un'altra voce si aggiunge solo se somiglia quasi quanto la prima
+DA_PESARE = 30
+IN_FORSE = 5
+AL_MASSIMO = 60     # oltre queste parole e' un testo incollato, non una domanda: si guarda solo l'inizio e la fine
+
+_PAROLA = re.compile(r"[a-z]+|\d+(?:[.,]\d+)?")
+# Parole che dicono come si chiede, non che cosa.
+_VUOTE = frozenset("""
+a ad al allo alla ai agli alle anche ancora adesso allora appena avere aver ho hai ha abbiamo avete hanno avevo aveva avevano avuto bene be beh boh c ce che
+chi ci ciao co col come con cosa cose cos così cosi cui d da dal dallo dalla dai dagli dalle dammi davvero de del dello della dei degli delle deve devo
+devi dobbiamo devono di dimmi dice dico dire dove dovrei dovrebbe dopo due e ed e' era erano essere sei sono siamo siete sia stato stata stati state sta
+sto stai stanno fa fai fare faccio facciamo fanno fatto far fammi forse fra già gia gli grazie i il in invece io l la le lei li lo loro lui ma mai
+me meglio mi mia mie miei mio mica molto ne nel nello nella nei negli nelle nessun nessuno niente no noi non nostro nostra nulla o oggi ogni oppure ora
+per pero però perché perche più piu poco po poi posso può puo puoi possiamo possono potrei potrebbe prima proprio provo quale quali qual qualche qualcosa
+qualcuno quando quanta quante quanti quanto quasi quella quelle quelli quello quel quei questa queste questi questo qui rispetto sa so sai sapere se
+secondo sempre senza serve servono si sì solo sopra sotto sta su sua sue sul sullo sulla sui sugli sulle suo suoi suppongo te ti tipo tra troppo tu tua
+tue tuo tuoi tutta tutte tutti tutto un una uno va vai vado vanno vero verso vi voglio vorrei vuole vuoi voi x cmq nn xke ke vabbe scusa aiuto jack ecco
+insomma magari comunque quindi cioe praticamente tanto tanta tanti tante stesso stessa altro altra altri altre buongiorno buonasera salve favore piacere
+giusto normale conviene bisogna possibile spiegami spiega spiegare consigli consiglio consigliami aiutami succede successo capita modo tempo cominciare
+""".split())
+_FINALI = re.compile(r"(?:(?:ar|er|ir)(?:si|mi|ti|ci|vi|lo|la|li|le|ne|gli|melo|mela|telo|tela|selo|sela)?|(?:ar|er|ir)e|(?:at|ut|it)[oaie]|[aei]ndo|iamo|ate|ete|ite|ano|ono|"
+                     r"av[oaie]|av?ano|ev[oaie]|er[oòaà]|isc[oaie]|iscono|issim[oaie]|enz[ae]|azion[ei]|ament[oi]|iment[oi])$")
+# «e se è di marmo?», «ma quello vecchio?»: si capisce solo con la domanda di prima.
+_CONTINUA = re.compile(r"^\W*(?:e|ed|ma|per[oò]|se|anche|pure|quindi|allora|invece|oppure|o|mentre)\b", re.I)
+_indice: "_Indice | None" = None
+
+
+def _senza_accenti(testo: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", testo.lower()) if not unicodedata.combining(c))
+
+
+def radice(parola: str) -> str:
+    """«macchie», «macchiato», «macchia» -> la stessa cosa. Semplice apposta: basta che sia la stessa per la domanda e per le voci."""
+    if len(parola) <= 3 or parola[0].isdigit():
+        return parola
+    corta = _FINALI.sub("", parola)
+    corta = corta if len(corta) >= 3 else parola
+    senza = re.sub(r"[aeiou]{1,2}$", "", corta) or corta
+    senza = senza[:-1] if len(senza) > 3 and senza[-1] == "h" else senza  # banche, larghe
+    return (senza if len(senza) >= 2 else corta)[:9]
+
+
+def parole(testo: str) -> list[str]:
+    return [radice(p) for p in _PAROLA.findall(_senza_accenti(testo)) if p not in _VUOTE and (len(p) > 1 or p.isdigit())]
+
+
+# Un file .significati: per ogni voce la sua impronta (nome e modi di chiederla), la lunghezza del vettore e i suoi 1024 numeri fra -127 e 127.
+_TESTA = struct.Struct("<8sf")
+NUMERI = 1024
+
+
+def impronta(voce: dict) -> bytes:
+    return hashlib.sha1("\n".join((voce["nome"], *voce["chiede"])).encode("utf-8")).digest()[:8]
+
+
+def scrivi_significati(f: Path, voci: dict[bytes, list[float]]) -> None:
+    dati = bytearray()
+    for chi, v in voci.items():
+        massimo = max(map(abs, v)) or 1.0
+        piccolo = array("b", (round(x / massimo * 127) for x in v))
+        dati += _TESTA.pack(chi, math.sqrt(sum(x * x for x in piccolo)) or 1.0) + piccolo.tobytes()
+    f.write_bytes(bytes(dati))
+
+
+def leggi_significati(f: Path) -> dict[bytes, tuple[float, array]]:
+    try:
+        dati = f.read_bytes()
+    except OSError:
+        return {}
+    fuori, passo = {}, _TESTA.size + NUMERI
+    for i in range(0, len(dati) - passo + 1, passo):
+        chi, lungo = _TESTA.unpack_from(dati, i)
+        fuori[chi] = (lungo, array("b", dati[i + _TESTA.size:i + passo]))
+    return fuori
+
+
+class _Indice:
+    """Le voci di tutti gli argomenti, pronte da cercare. Si legge una volta sola, alla prima domanda."""
+
+    def __init__(self, cartella: Path = DATI):
+        self.voci: list[tuple[str, dict]] = []
+        self.chiavi: list[list[frozenset]] = []   # di ogni voce: il nome e ogni modo di chiederla
+        self.testi: list[frozenset] = []
+        self.significati: list[tuple[float, array] | None] = []
+        for f in sorted(cartella.glob("*.json")):
+            try:
+                voci = json.loads(f.read_text("utf-8"))
+            except (OSError, ValueError) as exc:
+                print(f"[manuale] {f.name} non si legge: {exc}", file=sys.stderr)
+                continue
+            significati = leggi_significati(f.with_suffix(".significati"))
+            for v in voci:
+                self.voci.append((f.stem, v))
+                self.significati.append(significati.get(impronta(v)))
+                self.chiavi.append([k for k in (frozenset(parole(t)) for t in (v["nome"], *v["chiede"])) if k])
+                self.testi.append(frozenset(parole(v["sapere"] + " " + v.get("mai", ""))))
+        self.dove: dict[str, list[int]] = {}
+        conta: Counter = Counter()
+        for n, chiavi in enumerate(self.chiavi):
+            tutte = frozenset().union(*chiavi) if chiavi else frozenset()
+            for p in tutte:
+                self.dove.setdefault(p, []).append(n)
+            conta.update(tutte | self.testi[n])
+        quante = max(1, len(self.voci))
+        self.raro = {p: math.log(1 + quante / c) for p, c in conta.items()}
+        self.mai_vista = math.log(1 + quante)
+
+    def peso(self, p: str) -> float:
+        return self.raro.get(p, self.mai_vista)
+
+
+def _carica() -> _Indice:
+    global _indice
+    if _indice is None:
+        _indice = _Indice()
+    return _indice
+
+
+def _da_guardare(domanda: str) -> list[str]:
+    tutte = parole(domanda)
+    return tutte if len(tutte) <= AL_MASSIMO else tutte[:AL_MASSIMO // 2] + tutte[-AL_MASSIMO // 2:]
+
+
+def _punti(ind: _Indice, n: int, chieste: dict[str, float], somma: float) -> float:
+    """Da 0 a 1: quanta parte della domanda (le parole rare contano di piu') sta nella voce, e quanto somiglia a uno dei modi di chiederla."""
+    tutte = frozenset().union(*ind.chiavi[n])
+    nella_voce = sum(peso * (1.0 if p in tutte else 0.35 if p in ind.testi[n] else 0.0) for p, peso in chieste.items())
+    migliore = 0.0
+    for chiave in ind.chiavi[n]:
+        comuni = sum(chieste[p] for p in chiave if p in chieste)
+        if comuni:
+            sua = sum(ind.peso(p) for p in chiave)
+            migliore = max(migliore, comuni / (sua + 0.5 * (somma - comuni)))
+    return 0.5 * nella_voce / somma + 0.5 * min(1.0, migliore)
+
+
+def _insieme(ind: _Indice, n: int, parole_uguali: float, vettore) -> float:
+    """Il significato della domanda e della voce (coseno), piu' un po' delle parole uguali."""
+    if not (suo := ind.significati[n]):
+        return _solo_parole(parole_uguali)   # voce cambiata dopo l'ultima volta che si sono fatti i significati
+    return sum(map(mul, vettore, suo[1])) / suo[0] + PESO_PAROLE * parole_uguali
+
+
+def trova(domanda: str, prima: str = "", quante: int = QUANTE, tutte: bool = False, vettore=None) -> list[tuple[float, str, dict]]:
+    """[(punti, argomento, voce)] dalla piu' vicina. prima: il messaggio di prima dell'utente, che conta meno ma fa capire «e quello al
+    limone?». tutte: anche quelle che non bastano (per guardarle a mano). vettore: il significato della domanda (memoria_semantica), se c'e'; i punti
+    allora sono quelli di _insieme."""
+    ind = _carica()
+    chieste: dict[str, float] = {p: ind.peso(p) for p in _da_guardare(domanda or "")}
+    if prima and len(chieste) <= 6:
+        for p in _da_guardare(prima):
+            chieste.setdefault(p, 0.4 * ind.peso(p))
+    somma = sum(chieste.values())
+    if not somma or not ind.voci:
+        return []
+    candidate = Counter()
+    for p, peso in chieste.items():
+        for n in ind.dove.get(p, ()):
+            candidate[n] += peso
+    oggi = date.today().isoformat()
+    pesate = sorted(((_punti(ind, n, chieste, somma), n) for n, _ in candidate.most_common(40 if vettore is None else 80)
+                     if ind.voci[n][1].get("fino", "9999") >= oggi), reverse=True)
+    if vettore is not None and len(vettore) == NUMERI:
+        pesate = sorted(((_insieme(ind, n, p, vettore), n) for p, n in pesate[:DA_PESARE]), reverse=True)
+        return [(p, *ind.voci[n]) for p, n in pesate[:quante] if tutte or p >= SICURA and p >= pesate[0][0] - ACCANTO]
+    trovate = [(p, *ind.voci[n]) for p, n in pesate]
+    if tutte:
+        return trovate[:quante]
+    if not trovate or trovate[0][0] < ABBASTANZA:
+        return trova(prima, quante=1) if _continua(domanda, prima) else []
+    return [t for t in trovate[:quante] if t[0] >= max(ABBASTANZA, VICINE * trovate[0][0])]
+
+
+def _solo_parole(punti: float) -> float:
+    """I punti delle sole parole sulla scala di _insieme."""
+    return 0.5 + 0.6 * punti
+
+
+def _continua(domanda: str, prima: str) -> bool:
+    """«E se è di marmo?»: chi continua il discorso con due parole parla ancora della stessa cosa."""
+    return bool(prima and _CONTINUA.match(domanda) and len(parole(domanda)) <= 4)
+
+
+def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
+    """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: una o niente."""
+    if not isinstance(domanda, str) or not domanda.strip():
+        return [], []
+    prima = next((m["content"] for m in reversed(history or ()) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
+    parole_e_basta = trova(domanda, prima, A_VOCE if vocale else QUANTE)
+    if vocale or parole_e_basta and _continua(domanda, prima):
+        return [v for _, _, v in parole_e_basta], []
+    if vettore is not None:
+        sicure = trova(domanda, prima, vettore=vettore)
+        forse = [(p, v) for p, _, v in trova(domanda, prima, IN_FORSE, tutte=True, vettore=vettore) if p >= FORSE]
+    else:
+        sicure = [t for t in parole_e_basta if t[0] >= SICURE_PAROLE]
+        forse = [(_solo_parole(p), v) for p, _, v in trova(domanda, prima, IN_FORSE, tutte=True) if p >= FORSE_PAROLE]
+    return ([v for _, _, v in sicure], []) if sicure else ([], forse)
+
+
+def da_sole(forse: list[tuple[float, dict]]) -> list[dict]:
+    """Quando nessuno puo' decidere se quelle in forse c'entrano: le piu' vicine, se bastano."""
+    return [v for p, v in forse[:QUANTE] if p >= max(DA_SOLA, forse[0][0] - ACCANTO)]
+
+
+def testo(voci: list[dict]) -> str:
+    """Da mettere in fondo al messaggio per l'AI (non all'utente). "" se non ce n'e' nessuna."""
+    if not voci:
+        return ""
+    righe = "\n".join(f"- {v['nome']}: {v['sapere']}" + (f" Errore comune: {v['mai']}" if v.get("mai") else "") for v in voci)
+    return ("\n\n[Dal manuale di Jack: fatti controllati per l'Italia. Se riguardano la domanda, la risposta dev'essere d'accordo con questi anche se tu "
+            "ricordavi altro, e deve dire quello che qui e' importante (cosa fare per primo, i numeri, i pericoli). Dilli con parole tue, solo quelli "
+            f"che servono, senza nominare il manuale. Se parlano d'altro, ignorali.\n{righe}]")
+
+
+def nota(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> str:
+    """Le voci gia' scritte, decise qui e basta. "" se nessuna c'entra."""
+    sicure, forse = scelte(domanda, history, vocale, vettore)
+    return testo(sicure or da_sole(forse))

@@ -88,6 +88,9 @@ CLASSIFICA[APP] = (("oss", MEDIO), ("ultra", MEDIO), ("glm", MEDIO), ("super", S
 # Qwen su Groq non ce la fanno. Il piano lo fanno le BOZZE, i conti e il controllo le PAGINE.
 RICERCA = "ricerca"
 CLASSIFICA[RICERCA] = (("super", MEDIO), ("ultra", MEDIO), ("gemma", SPENTO), ("glm", MEDIO), ("oss", MEDIO))
+# Chi decide in un attimo se prima di rispondere conviene guardare sul web (smista.py): una riga sola, quindi le due piu' svelte.
+SMISTA = "smista"
+CLASSIFICA[SMISTA] = (("super", SPENTO), ("qwen", SPENTO))
 # Una domanda da ragionare a fondo (ragionamento.profonda) o un lavoro lungo, qualunque sia il campo.
 A_FONDO = (("ultra", MEDIO), ("super", ALTO), ("glm", ALTO), ("oss", ALTO))
 
@@ -152,13 +155,19 @@ def scaletta(campo: str, a_fondo: bool = False, pensiero_minimo: str = SPENTO, r
     return fuori + seconde
 
 
+def quanto_scrivere(servizio: str, modello: str) -> dict:
+    """Su Cloudflare gpt-oss si ferma da solo dopo 256 token (pensieri compresi) se non gli si dice quanto puo' scrivere: le risposte
+    uscivano tagliate dopo un centinaio di parole (visto nell'esame del 23/12/2026). Gli altri modelli scrivono finche' serve."""
+    return {"max_tokens": 6000} if servizio == "cloudflare" and "gpt-oss" in modello else {}
+
+
 def parametri(servizio: str, modello: str, pensiero: str) -> dict:
     """Come si dice a ogni servizio quanto pensare (provato su ognuno il 22/12). {} = come fa da solo."""
     m = modello.lower()
     if servizio == "openrouter":
         return {}  # ci pensa ai_router._parametro_pensiero
     if "gpt-oss" in m:
-        return {"reasoning_effort": {SPENTO: "low", MEDIO: "medium", ALTO: "high"}.get(pensiero, "medium")}
+        return {"reasoning_effort": {SPENTO: "low", MEDIO: "medium", ALTO: "high"}.get(pensiero, "medium"), **quanto_scrivere(servizio, modello)}
     if servizio == "groq" and "qwen" in m:
         return {"reasoning_effort": "none"} if pensiero != ALTO else {}
     if servizio in ("cloudflare", "nvidia_nim") and pensiero != ALTO and ("gemma" in m or "qwen" in m or "glm" in m or "super-vl" in m):

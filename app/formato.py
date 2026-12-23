@@ -27,6 +27,12 @@ FORMATO DELLE RISPOSTE SCRITTE (sempre lo stesso, salvo che l'utente chieda un f
 - Comincia subito con la risposta, in 1-2 frasi: niente titolo in cima, niente «Certo!» o «Ottima domanda», non \
 ripetere la domanda. Se pero' la risposta esce da un conto o da un ragionamento, prima i passaggi e poi il risultato in \
 grassetto: mai scriverlo prima di averlo calcolato.
+- Se la domanda vuole un si' o un no, la prima parola dev'essere quella giusta alla fine del ragionamento: mai «Si', puoi provare» per dire \
+che ormai non si puo', ne' «No» seguito da una spiegazione che dice di si'.
+- Un dettaglio sbagliato rovina una risposta giusta: rispondi a quello che ha chiesto, e di numeri, scadenze, obblighi, leggi, uffici e modi di \
+fare una cosa scrivi solo quelli di cui sei certo (o che hai davanti, nelle pagine lette o nel manuale). Gli altri lasciali fuori: meglio due cose \
+sicure che cinque quasi giuste.
+- Dai del tu all'utente, dall'inizio alla fine, salvo che lui ti dia del Lei o l'abbia chiesto.
 - Saluti e domande semplici: poche frasi, senza titoli ne' elenchi.
 - Risposte lunghe: parti con titoli «## » (sottoparti «### »), brevi e senza emoji; paragrafi di 2-4 frasi.
 - Elenchi con «- », o «1. » per i passi in ordine; grassetto solo per le 2-3 parole chiave che contano di piu'.
@@ -99,7 +105,7 @@ def istruzioni(vocale: bool, pulsanti: bool = False, quiz: bool = True) -> str:
 STAMPI = {
     campi.CHIACCHIERA: "Da 1 a 3 frasi, come in un messaggio tra amici. Niente titoli, elenchi, grassetti o consigli non chiesti.",
     campi.DOMANDA: """Prima riga: la risposta secca, in una frase (se esce da un conto: prima il conto, in 1-3 righe, poi la risposta in grassetto).
-Poi 1 o 2 paragrafi brevi che la spiegano, con un esempio concreto se aiuta.
+Poi 1 o 2 paragrafi brevi che la spiegano, con un esempio concreto se aiuta (coi numeri solo se il conto sta in un passaggio, mai con tassi o prezzi inventati).
 Solo se l'argomento e' grande: da 2 a 4 parti con «## ». Solo se confronti due o piu' cose: in fondo una tabella.""",
     campi.ATTUALITA: """Prima riga: il dato o la notizia, con il giorno a cui si riferisce.
 Poi, solo se servono, da 2 a 4 punti «- » con i dettagli, una frase l'uno.
@@ -109,15 +115,15 @@ Le fonti le mostra gia' l'app: non elencarle.""",
 Niente formule LaTeX. Se c'e' qualcosa da sapere, chiudi con una frase.""",
     campi.DECISIONE: """Prima riga: la scelta che faresti e il motivo principale, in una frase; in grassetto solo la scelta.
 ## Perché
-- da 2 a 4 motivi, una frase l'uno
-## Quando conviene l'altra
-- 1 o 2 casi
+- da 1 a 3 motivi, una frase l'uno
+## Quando cambia
+- 1 o 2 casi in cui la risposta sarebbe un'altra
 Chiudi con una frase: la cosa da controllare prima di decidere.""",
     campi.TESTO: """Subito il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```.
 Una versione sola, niente frasi prima del blocco. Se e' una mail la prima riga e' «Oggetto: ...».
-Usa solo quello che ha detto l'utente, senza inventare nomi, motivi o giorni della settimana, e scrivilo in modo che si possa mandare cosi' \
+Usa solo quello che ha detto l'utente, senza aggiungere nomi, motivi, condizioni (prezzo trattabile, avvertimenti, promesse), mesi, anni o giorni della settimana, e scrivilo in modo che si possa mandare cosi' \
 com'e': quello che non sai si gira con parole che vanno bene lo stesso («al più presto», «nei prossimi giorni»). Tra [parentesi quadre] solo un \
-dato senza cui il testo non sta in piedi: un nome, un importo, una data.
+dato senza cui il testo non sta in piedi: un nome, un importo, una data. In una storia o in una favola invece i nomi li inventi tu: mai parentesi.
 Dopo il blocco niente altro, a meno che manchi un dato importante: allora una frase.""",
     campi.TRADUZIONE: """Prima riga: solo la traduzione, la piu' naturale, tutta in grassetto.
 Poi, solo se cambia il senso, una riga con la sfumatura o l'alternativa.""",
@@ -141,10 +147,10 @@ Cinque voci se non dice quante. Se e' un programma (viaggio, allenamento, menu')
 Chiudi con una frase: quale sceglieresti tu e perche'.""",
     campi.DELICATO: """Prima riga: la risposta diretta alla domanda, in una frase (si', no, quanto, entro quando, o cosa fare adesso). Se puo' essere un'emergenza: «Chiama subito il 112 se ...».
 ## Cosa fare
-1. da 2 a 5 passi in ordine; una medicina si nomina senza dose, a meno che l'utente chieda proprio quella (allora: da controllare sul foglietto)
+1. da 1 a 4 passi in ordine, solo quelli che servono davvero; una medicina si nomina senza dose, a meno che l'utente chieda proprio quella (allora: da controllare sul foglietto)
 ## Quando non aspettare
-- da 1 a 3 segnali o scadenze che cambiano tutto
-Chiudi con una frase: a chi rivolgersi. Niente diagnosi; se di una legge o di una cifra non sei sicuro, dillo.""",
+- da 1 a 3 segnali o scadenze che cambiano tutto (se non ce ne sono davvero, o la domanda era solo un'informazione, lascia via questa parte)
+Chiudi con una frase: a chi rivolgersi, se serve qualcuno. Niente diagnosi; se di una legge o di una cifra non sei sicuro, dillo.""",
     campi.AZIONE: "Dopo aver usato lo strumento, una o due frasi: cosa e' successo davvero, coi dati che contano. Niente titoli ne' elenchi.",
 }
 # Chi risponde senza pensare prima scriveva la scelta e poi i conti, che dicevano il contrario («conviene la tanica», e sotto il 3x2
@@ -152,8 +158,8 @@ Chiudi con una frase: a chi rivolgersi. Niente diagnosi; se di una legge o di un
 _DECISIONE_COI_NUMERI = """## I conti
 - un punto per ogni strada di cui parla l'utente (nessun'altra), coi numeri interi e confrontabili: andata e ritorno, tutto il mese o l'anno, tutte le spese
 Poi, in una riga: la scelta che esce dai conti e il motivo principale; in grassetto solo la scelta.
-## Quando conviene l'altra
-- 1 o 2 casi
+## Quando cambia
+- 1 o 2 casi in cui la risposta sarebbe un'altra
 Chiudi con una frase: la cosa da controllare prima di decidere."""
 _NUMERO_CON_UNITA = re.compile(
     r"(?i)(?:[€$£]\s?\d[\d.,]{0,20}|\b\d[\d.,]{0,20}\s?(?:[€$£%]|euro\b|dollari\b|k\b|mila\b|km\b|chilometr\w+|metr\w+|mq\b|m2\b|minut\w+|min\b|or[ae]\b|giorn\w+|settiman\w+|mes[ei]\b|"

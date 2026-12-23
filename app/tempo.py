@@ -7,6 +7,9 @@ un'altra ha messo un promemoria a un'ora che nessuno aveva detto, senza dirlo.
   giorni, quanto manca a Pasqua, parto alle 22:40 e ci metto 7 ore e 35. Vanno accanto alla domanda (ragionamento.fatti_certi);
 - calcola(espressione, adesso): gli stessi conti, chiesti dall'AI con lo strumento «calcola»;
 - ora_scelta_da_jack(...): l'ora di un promemoria l'ha detta l'utente, o l'ha scelta Jack?
+- giorni_giusti(risposta, ...): «venerdì 26 dicembre» quando il 26 è sabato: si mette a posto prima che arrivi all'utente;
+- giorni_a_meta(messaggio, adesso): «scrivi un avviso: il 15 manca l'acqua»: qual è il prossimo 15 e qual era quello passato. Le AI
+  scrivevano il mese o l'anno sbagliato nel testo da mandare;
 
 Le frasi si riconoscono in italiano: in un'altra lingua non si aggiunge niente, e l'AI ha comunque «calcola»."""
 from __future__ import annotations
@@ -560,3 +563,87 @@ def ora_scelta_da_jack(adesso_detto: str, prima: list[str], scelta: datetime) ->
     if any(m == scelta.hour * 60 + scelta.minute for t in prima for _a, _b, m in _ore(t or "")):
         return False
     return True if _LINGUE_LETTE.search(detto) else None
+
+
+# ------------------------------------------------------------------------------------------- il giorno e la data vanno d'accordo
+_GIORNO_E_DATA = re.compile(rf"(?i)\b(?P<giorno>{'|'.join(GIORNI)}|lunedi|martedi|mercoledi|giovedi|venerdi)(?P<in_mezzo>,? (?:il |l['’])?)(?P<n>\d{{1,2}})"
+                            rf"(?P<resto>°? (?P<mese>{'|'.join(MESI)})(?: (?P<anno>\d{{4}}))?|/(?P<m>\d{{1,2}})(?:/(?P<a>\d{{4}}))?)(?![\d/])")
+_ALTRI_ANNI = re.compile(r"\b(?:1\d|20)\d\d\b")
+
+
+_A_META = re.compile(
+    rf"(?i)(?<![\w/.,:-])(?:(?P<sett>{'|'.join(g[:-1] + '[iì]' if g.endswith('ì') else g for g in GIORNI)})\s+(?:il\s+)?|(?P<prima>(?:entro |per |fino a|prima de)?(?:il|l['’]|dal|dall['’]|al|all['’]|del|dell['’]|giorno)\s*))"
+    rf"(?P<n>3[01]|[12]\d|0?[1-9])(?:°|º)?(?:\s+(?P<mese>{'|'.join(MESI)})|/(?P<m>1[0-2]|0?[1-9]))?(?![\w/°º%€]|[.,:]\d|\s*(?:[%€x×]|per cento|percento|per mille|euro|piano|gradi|ore\b|or[ae]\b|anni|ann[oi]\b|min|giorn|mes[ei]\b|"
+    r"settiman|person|volt[ea]|metr|litr|gramm|kg|km|cm|mm|gb|post[oi]\b|binari|capitol|punt[oi]\b|articol|comma|righe|parole|pagin|figli|bambin|ragazz|ospit|20\d\d|"
+    rf"(?:{'|'.join(MESI)})\b))")
+_SI_SCRIVE = re.compile(r"(?i)\b(?:scriv|riscriv|sistem|riordin|prepar|avvis|cartell|messagg|e?-?mail\b|letter|reclam|comunic|calendari|programm|scadenz|list[ae]\b|elenc|agenda|invit|post\b|annunc|corregg|migliora|volantin|verbale|riassu|rispond)")
+
+
+def giorni_a_meta(messaggio: str, adesso: datetime) -> list[str]:
+    """I giorni detti senza mese o senza anno in un testo da scrivere o da sistemare: il prossimo, e quello gia' passato."""
+    testo = " ".join((messaggio or "")[:1500].split())
+    if not _SI_SCRIVE.search(testo):
+        return []
+    oggi, fuori = adesso.date(), {}
+    for m in _A_META.finditer(testo):
+        n, mese = int(m["n"]), MESI.index(m["mese"].lower()) + 1 if m["mese"] else int(m["m"] or 0)
+        sett = next((i for i, g in enumerate(GIORNI) if m["sett"] and g[:3] == m["sett"].lower()[:3]), None)
+
+        def cerca(passo: int):
+            g = oggi if passo > 0 else oggi - timedelta(days=1)
+            for _ in range(370 if sett is None else 1100):
+                if g.day == n and mese in (0, g.month) and sett in (None, g.weekday()):
+                    return g
+                g += timedelta(days=passo)
+            return None
+        dopo, prima, detto = cerca(1), cerca(-1), re.sub(r"(?i)^(?:entro|per|fino|prima)\s+", "", m[0].strip())
+        if not dopo or detto.lower() in fuori:
+            continue
+        if sett is not None and (dopo - oggi).days <= 62:  # «lunedì 4»: ce n'e' uno solo vicino
+            fuori[detto.lower()] = f"«{detto}» è {giorno_scritto(dopo)}"
+        else:
+            fuori[detto.lower()] = f"«{detto}»: il prossimo è {giorno_scritto(dopo)}" + (f", quello passato era {giorno_scritto(prima)}" if prima else "")
+        if len(fuori) == 5:
+            break
+    return list(fuori.values())
+
+
+def giorni_giusti(risposta: str, chiesto: str, adesso: datetime, lette: str = "") -> str:
+    """«Venerdì 26 dicembre 2026», ma il 26 e' sabato: le AI sbagliano spesso l'uno o l'altro. Se il giorno l'ha detto l'utente («la nonna lo
+    prende venerdì») si corregge la data, se no il giorno. Quello che ha scritto lui per intero non si tocca, e nemmeno gli anni lontani e
+    quello che sta scritto cosi' nelle pagine lette (lette: una notizia dell'anno scorso, senza l'anno)."""
+    if not risposta or not any(g[:3] in risposta.lower() for g in GIORNI):
+        return risposta
+    oggi, suo, lette = adesso.date(), (chiesto or "").lower(), (lette or "").lower()
+    lontani = any(int(a) not in (oggi.year, oggi.year + 1) for a in _ALTRI_ANNI.findall(risposta))
+
+    def a_posto(m: re.Match) -> str:
+        scritto = next(i for i, g in enumerate(GIORNI) if g[:3] == m["giorno"].lower()[:3])
+        anno = int(m["anno"] or m["a"] or 0)
+        if not anno and m[0].lower() in lette:
+            return m[0]
+        if anno and anno not in (oggi.year, oggi.year + 1) or not anno and lontani:
+            return m[0]
+        mese = MESI.index(m["mese"].lower()) + 1 if m["mese"] else int(m["m"])
+        try:
+            data = date(anno or oggi.year, mese, int(m["n"]))
+            if not anno and (oggi - data).days > 60:
+                data = date(oggi.year + 1, mese, int(m["n"]))
+        except ValueError:
+            return m[0]
+        l_ha_detto = re.search(rf"\b{GIORNI[scritto][:-1]}[iì]?", suo) is not None
+        if data.weekday() == scritto or l_ha_detto and re.search(rf"(?<!\d){int(m['n'])}(?!\d)", suo):
+            return m[0]
+        if not l_ha_detto:
+            giusto = GIORNI[data.weekday()]
+            return m[0].replace(m["giorno"], giusto.capitalize() if m["giorno"][0].isupper() else giusto, 1)
+        sua = oggi + timedelta(days=(scritto - oggi.weekday()) % 7)  # il prossimo, oggi compreso
+        if abs((sua - data).days) > 7:
+            return m[0]
+        if m["mese"]:
+            resto = f" {MESI[sua.month - 1]}" + (f" {sua.year}" if m["anno"] else "")
+        else:
+            resto = f"/{sua.month:0{len(m['m'])}d}" + (f"/{sua.year}" if m["a"] else "")
+        return f"{m['giorno']}{m['in_mezzo']}{sua.day}{resto}"
+
+    return _GIORNO_E_DATA.sub(a_posto, risposta)
