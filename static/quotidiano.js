@@ -19,7 +19,7 @@
     for (const f of figli.flat()) if (f != null && f !== false) n.append(f);
     return n;
   };
-  const dimmi = (t, ms) => (window.avviso ? window.avviso(t, ms) : alert(t));
+  const dimmi = (t, ms) => avviso(t, ms);
 
   // --- Jack ti chiama ------------------------------------------------------------------------------------
   let chiamata = null;
@@ -215,7 +215,7 @@
     if (verifica && !(await verifica)) testo = "";
     else if (verifica) { const esito = await verifica; if (typeof esito === "string") testo = accorcia(esito); }
     if (typeof window.avviso !== "function") return;
-    window.avviso(testo ? `📞 Jack: ${testo}` : "📞 Jack ti ha cercato.", 9000);
+    window.avviso(testo ? `Jack: ${testo}` : "Jack ti ha cercato.", 9000, "jack");
   }
 
   // fonte: da dove viene la chiamata ({ codice } o { testo }): il server ci prepara la chat temporanea della chiamata.
@@ -228,7 +228,7 @@
     const ferma = subito ? () => {} : squillo();
     const rispondi = h("button", { type: "button", class: "chi-btn chi-rispondi", "aria-label": "Rispondi", html: svg('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>') });
     const rifiuta = h("button", { type: "button", class: "chi-btn chi-rifiuta", "aria-label": "Rifiuta", html: svg('<path transform="rotate(135 12 12)" d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>') });  // cornetta giu', come al telefono
-    const sotto = h("span", { class: "chi-sotto" }, subito ? "Collegamento…" : "ti sta chiamando…");
+    const sotto = h("span", { class: "chi-sotto" }, subito ? "\u00a0" : "ti sta chiamando");
     const avatar = h("div", { class: "chi-avatar" });
     const colRifiuta = h("div", {}, rifiuta, h("span", {}, "Rifiuta"));
     const etichetta = h("span", {}, SU_IOS ? "Accetta" : "Rispondi");
@@ -264,7 +264,7 @@
       window.JackAscolto?.sblocca?.();
       ferma();
       el.classList.add("in-linea");
-      sotto.textContent = "Collegamento…";
+      sotto.textContent = "\u00a0"; // la riga resta, la sfera intanto si muove
       sfera?.sfera.stato("pensa");
       const frase = await fraseDaDire();
       if (chiamata?.chiudi !== chiudi) return; // chiusa mentre si controllava

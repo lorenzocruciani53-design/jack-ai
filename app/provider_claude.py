@@ -414,7 +414,7 @@ async def chiama(messages: list[dict], tools: list[dict] | None = None, effort: 
         # Il ragionamento profondo parte solo se i crediti che restano bastano anche nel caso peggiore: la risposta
         # non puo' essere piu' lunga di quello che resta (max_tokens). Prima un passo poteva costare piu' di un
         # dollaro anche con pochi crediti rimasti, e si finiva sotto lo zero (a spese di chi gestisce Jack).
-        liberi = crediti.crediti_liberi()
+        liberi = crediti.crediti_liberi(in_fondo=True)
         if liberi is not None:
             ingresso = _stima_ingresso(sistema, msgs, lista)
             token = int((liberi / crediti.CREDITI_PER_DOLLARO - ingresso) / PREZZO_USCITA * 1_000_000)

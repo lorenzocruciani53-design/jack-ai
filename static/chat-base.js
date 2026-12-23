@@ -115,93 +115,7 @@ const IC = {
   condividi: svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>'),
 };
 
-// --- Piccole utilità: avvisi, API con gestione del PIN, menu a comparsa ---
-
-let timerAvviso = null;
-function avviso(testo, ms = 4500) {
-  const el = document.getElementById("avviso");
-  // Sempre appena sopra la casella, mai addosso: e' piu' alta con gli allegati, in fila e in Jack Code sul telefono.
-  const casella = document.querySelector(".barra-inferiore")?.getBoundingClientRect();
-  el.style.setProperty("--sopra", casella?.height && innerHeight - casella.bottom < 120 ? `${Math.round(innerHeight - casella.top + 8)}px` : "");
-  // Con piu' chat aperte sta nel suo riquadro, non a cavallo di due.
-  const nelRiquadro = casella?.width && document.documentElement.matches(".rq:not(.finestra, .rq-qui-nascosta)");
-  el.style.left = nelRiquadro ? `${casella.left + casella.width / 2}px` : "";
-  el.style.maxWidth = nelRiquadro ? `${Math.min(460, casella.width - 24)}px` : "";
-  el.textContent = testo;
-  el.classList.remove("esce");
-  el.hidden = false;
-  // ricomincia l'entrata anche se un avviso era gia' a schermo
-  el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
-  clearTimeout(timerAvviso);
-  timerAvviso = setTimeout(togliAvviso, ms);
-}
-function togliAvviso() {
-  const el = document.getElementById("avviso");
-  if (el.hidden) return;
-  clearTimeout(timerAvviso);
-  el.classList.add("esce");
-  timerAvviso = setTimeout(() => { el.hidden = true; el.classList.remove("esce"); }, 180);
-}
-
-// Finestre dell'app al posto di prompt() e confirm() di sistema: animate e coerenti con Jack.
-// chiediTesto -> il testo scritto (o null se annullato); chiediConferma -> true/false.
-function finestraApp(html) {
-  const ov = document.createElement("div");
-  ov.className = "overlay-conferma finestra-app";
-  ov.innerHTML = `<div class="pannello-conferma" role="dialog" aria-modal="true">${html}</div>`;
-  document.body.appendChild(ov);
-  return ov;
-}
-function chiudiFinestraApp(ov) {
-  ov.classList.add("esce");
-  setTimeout(() => ov.remove(), 160);
-}
-window.chiediTesto = function ({ titolo = "", testo = "", valore = "", segnaposto = "", ok = "OK", controlla = null } = {}) {
-  return new Promise((risolvi) => {
-    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-    const ov = finestraApp(`<h3>${esc(titolo)}</h3>${testo ? `<p>${esc(testo)}</p>` : ""}
-      <form class="finestra-app-form"><input type="text" autocomplete="off" spellcheck="false" placeholder="${esc(segnaposto)}">
-      <p class="errore-conferma" hidden></p>
-      <div class="pannello-conferma-azioni"><button type="button" class="btn-annulla">Annulla</button><button type="submit" class="btn-confermo">${esc(ok)}</button></div></form>`);
-    const campo = ov.querySelector("input");
-    const errore = ov.querySelector(".errore-conferma");
-    campo.value = valore;
-    const fine = (v) => { document.removeEventListener("keydown", suEsc); chiudiFinestraApp(ov); risolvi(v); };
-    const suEsc = (e) => { if (e.key === "Escape") fine(null); };
-    document.addEventListener("keydown", suEsc);
-    ov.addEventListener("mousedown", (e) => { if (e.target === ov) fine(null); });
-    ov.querySelector(".btn-annulla").addEventListener("click", () => fine(null));
-    ov.querySelector("form").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const v = campo.value.trim();
-      const problema = !v ? "Scrivi qualcosa." : controlla?.(v);
-      if (problema) {
-        errore.textContent = problema;
-        errore.hidden = false;
-        campo.classList.remove("scuoti"); void campo.offsetWidth; campo.classList.add("scuoti");
-        return;
-      }
-      fine(v);
-    });
-    setTimeout(() => { campo.focus(); campo.select(); }, 30);
-  });
-};
-window.chiediConferma = function ({ titolo = "Confermi?", testo = "", ok = "Conferma", pericolo = false } = {}) {
-  return new Promise((risolvi) => {
-    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-    const ov = finestraApp(`${pericolo ? '<div class="finestra-app-icona pericolo"><svg viewBox="0 0 24 24" class="icona"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>' : ""}
-      <h3>${esc(titolo)}</h3>${testo ? `<p>${esc(testo).replace(/\n/g, "<br>")}</p>` : ""}
-      <div class="pannello-conferma-azioni"><button type="button" class="btn-annulla">Annulla</button><button type="button" class="btn-confermo${pericolo ? " btn-pericolo" : ""}">${esc(ok)}</button></div>`);
-    const fine = (v) => { document.removeEventListener("keydown", suEsc); chiudiFinestraApp(ov); risolvi(v); };
-    const suEsc = (e) => { if (e.key === "Escape") fine(false); };
-    document.addEventListener("keydown", suEsc);
-    ov.addEventListener("mousedown", (e) => { if (e.target === ov) fine(false); });
-    ov.querySelector(".btn-annulla").addEventListener("click", () => fine(false));
-    const btnOk = ov.querySelector(".btn-confermo");
-    btnOk.addEventListener("click", () => fine(true));
-    setTimeout(() => btnOk.focus(), 30);
-  });
-};
+// --- Piccole utilità: API con gestione del PIN, menu a comparsa (avvisi e finestre: sistema.js) ---
 
 // Senza rete la richiesta non parte: al posto dell'errore si da' una risposta «non riuscita» (ok=false,
 // status 0) con un testo leggibile, cosi' chi controlla r.ok mostra l'avviso e rimette le cose com'erano.
@@ -241,11 +155,13 @@ async function api(url, opzioni = {}, riprova = true) {
 
 async function erroreDa(r) {
   const generico = r.status >= 500 ? "Jack ha avuto un problema: riprova tra poco." : "Non è andata: riprova.";
+  let frase = generico;
   try {
-    return (await r.json()).error || generico;
-  } catch {
-    return generico;
-  }
+    frase = (await r.json()).error || generico;
+  } catch { /* pagina d'errore del server, non dei dati */ }
+  if (frasiDiErrore.size > 40) frasiDiErrore.clear();
+  frasiDiErrore.add(frase); // puo' essere nella lingua di chi usa Jack: l'avviso sa lo stesso che e' andata storta
+  return frase;
 }
 
 // Mette una frase nella lingua dell'app (static/lingua.js). Lo schermo si traduce da solo: questa serve dove la

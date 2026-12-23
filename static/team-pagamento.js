@@ -77,9 +77,9 @@
       } })));
     disegnaFasce();
     const accetto = h("input", { type: "checkbox" });
-    function scegli(persone, bottone) {
+    async function scegli(persone, bottone) {
       if (!ab && !accetto.checked) return avviso("Per continuare accetta le condizioni del Team.", true);
-      if (ab && !confirm(`Passare alla fascia fino a ${persone} persone? Se costa di più, la differenza per i giorni che restano si paga subito.`)) return;
+      if (ab && !await chiediConferma({ frase: `Passare alla fascia fino a ${persone} persone? Se costa di più, la differenza per i giorni che restano si paga subito.`, ok: "Passa a questa" })) return;
       vaiA({ azione: "scegli", persone, periodo, accetto: accetto.checked }, bottone);
     }
     parti.push(interruttore, fasce);
@@ -91,9 +91,9 @@
     } else {
       parti.push(h("div", { class: "tm-azioni tm-azioni-sinistra" },
         h("button", { type: "button", class: "tm-bottone-leggero", testo: "Carta e fatture", onclick: (e) => vaiA({ azione: "portale" }, e.target) }),
-        h("button", { type: "button", class: "tm-bottone-leggero", testo: ab.disdetto ? "Riattiva" : "Disdici", onclick: (e) => {
-          if (!ab.disdetto && !confirm("Disdire? Il Team funziona fino alla fine del periodo pagato, poi avete 30 giorni per scaricare tutto.")) return;
-          vaiA({ azione: "disdici", riattiva: ab.disdetto }, e.target);
+        h("button", { type: "button", class: "tm-bottone-leggero", testo: ab.disdetto ? "Riattiva" : "Disdici", onclick: async ({ target }) => {
+          if (!ab.disdetto && !await chiediConferma({ frase: "Disdire? Il Team funziona fino alla fine del periodo pagato, poi avete 30 giorni per scaricare tutto.", ok: "Disdici", pericolo: true })) return;
+          vaiA({ azione: "disdici", riattiva: ab.disdetto }, target);
         } })));
     }
 
@@ -134,17 +134,17 @@
           const si = pot.scelti.includes(p.username);
           return h("div", { class: "tm-riga" }, h("span", { testo: p.nome || p.username }),
             si ? h("span", { class: "tm-stato verde", testo: "Potenziato" }) : null,
-            h("button", { type: "button", class: "tm-bottone-leggero", testo: si ? "Togli" : "Dai il posto potenziato", onclick: (e) => {
-              if (!confirm(si ? `Togliere il posto potenziato a ${p.nome || p.username}? I giorni non usati vengono scalati dal prossimo rinnovo.`
-                : `Dare un posto potenziato a ${p.nome || p.username}? Costa ${prezzoPot} in più; la parte per i giorni che restano si paga adesso.`)) return;
-              vaiA({ azione: "potenziato", persona: p.username, si: !si }, e.target);
+            h("button", { type: "button", class: "tm-bottone-leggero", testo: si ? "Togli" : "Dai il posto potenziato", onclick: async ({ target }) => {
+              if (!await chiediConferma({ ok: si ? "Togli" : "Dai il posto potenziato", frase: si ? `Togliere il posto potenziato a ${p.nome || p.username}? I giorni non usati vengono scalati dal prossimo rinnovo.`
+                : `Dare un posto potenziato a ${p.nome || p.username}? Costa ${prezzoPot} in più; la parte per i giorni che restano si paga adesso.` })) return;
+              vaiA({ azione: "potenziato", persona: p.username, si: !si }, target);
             } }));
         })));
         const liberi = (pot.pagati || 0) - pot.scelti.length;
         if (liberi > 0) {
           parti.push(h("div", { class: "tm-riga" }, h("span", { class: "tm-muto", testo: liberi === 1 ? "1 posto potenziato pagato è libero (chi lo aveva è uscito dal Team)." : `${liberi} posti potenziati pagati sono liberi (chi li aveva è uscito dal Team).` }),
-            h("button", { type: "button", class: "tm-bottone-leggero", testo: "Togli i posti liberi", onclick: (e) => {
-              if (confirm("Togliere i posti potenziati liberi? I giorni non usati vengono scalati dal prossimo rinnovo.")) vaiA({ azione: "potenziato", persona: "", si: false }, e.target);
+            h("button", { type: "button", class: "tm-bottone-leggero", testo: "Togli i posti liberi", onclick: async ({ target }) => {
+              if (await chiediConferma({ frase: "Togliere i posti potenziati liberi? I giorni non usati vengono scalati dal prossimo rinnovo.", ok: "Togli i posti liberi" })) vaiA({ azione: "potenziato", persona: "", si: false }, target);
             } })));
         }
       }
@@ -153,8 +153,8 @@
     }
     if (ab && d.pagamenti_attivi) {
       parti.push(h("div", { class: "tm-azioni tm-azioni-sinistra" }, d.pacchetti.map((p) => h("button", { type: "button", class: "tm-bottone-leggero",
-        testo: `Uso extra · ${formatoEuro(p.euro)}`, onclick: (e) => {
-          if (confirm(`Comprare uso extra per il Team a ${formatoEuro(p.euro)}? Non scade.`)) vaiA({ azione: "crediti", euro: p.euro, ok: true }, e.target);
+        testo: `Uso extra · ${formatoEuro(p.euro)}`, onclick: async ({ target }) => {
+          if (await chiediConferma({ frase: `Comprare uso extra per il Team a ${formatoEuro(p.euro)}? Non scade.`, ok: "Conferma" })) vaiA({ azione: "crediti", euro: p.euro, ok: true }, target);
         } }))));
     }
     s.replaceChildren(...parti);

@@ -67,9 +67,9 @@
           h("button", { type: "button", testo: "Importa le fatture vecchie (XML o ZIP)", onclick: (e) => { e.target.closest("details").open = false; storico(); } }),
           h("button", { type: "button", testo: `Numerazione (la prossima è la ${dati.riassunto?.prossimo_numero || 1})`, onclick: async (e) => {
             e.target.closest("details").open = false;
-            const ultimo = prompt("Hai già fatto fatture quest'anno fuori da Jack? Scrivi il numero dell'ultima: Jack riparte dal successivo.");
-            if (ultimo === null || !ultimo.trim()) return;
-            try { const r = await api("/api/team/documenti", { azione: "numerazione", ultimo: ultimo.trim() }); avviso(`La prossima fattura sarà la ${r.prossimo}/${r.anno}`); elenco(); }
+            const ultimo = await chiediTesto({ frase: "Hai già fatto fatture quest'anno fuori da Jack? Scrivi il numero dell'ultima: Jack riparte dal successivo.", ok: "Salva" });
+            if (ultimo === null) return;
+            try { const r = await api("/api/team/documenti", { azione: "numerazione", ultimo }); avviso(`La prossima fattura sarà la ${r.prossimo}/${r.anno}`); elenco(); }
             catch (err) { avviso(err.message, true); }
           } }))));
     }
@@ -295,16 +295,16 @@
           await salva(true);
           const { manca } = await api("/api/team/documenti", { azione: "controlla", id: d.id });
           if (manca.length) return avviso("Per emetterla manca: " + manca.join("; ") + ".", true);
-          if (!confirm(`Emettere ${NOMI[d.tipo].toLowerCase()}? Prende il numero e non si potrà più cambiare.`)) return;
+          if (!await chiediConferma({ frase: `Emettere ${NOMI[d.tipo].toLowerCase()}? Prende il numero e non si potrà più cambiare.`, ok: "Emetti" })) return;
           await azione({ azione: "emetti" }, "Emessa");
         } catch (e) { avviso(e.message, true); }
       }, "tm-bottone"));
     } else if (d.stato === "emessa") {
       if (d.tipo === "fattura" && d.totali.resta > 0) bottoni.unshift(b("Segna incassata", () => incasso(d), "tm-bottone"));
       bottoni.push(h("a", { class: "tm-bottone-leggero", href: `/api/team/documenti/${d.id}/xml`, testo: "File per la fattura elettronica" }));
-      if (d.tipo === "fattura") bottoni.push(b("Nota di credito", () => { if (confirm("Fare una nota di credito che storna questa fattura?")) azione({ azione: "nota" }, "Nota di credito in bozza"); }));
-      if (m.livello === "gestisce" && !d.numero_esterno) bottoni.push(b("Scartata dallo SDI", () => {
-        const motivo = prompt("Lo SDI l'ha scartata? Scrivi il motivo della ricevuta di scarto (facoltativo). Poi la correggi e la rimandi con lo stesso numero e la stessa data.");
+      if (d.tipo === "fattura") bottoni.push(b("Nota di credito", async () => { if (await chiediConferma({ frase: "Fare una nota di credito che storna questa fattura?", ok: "Nota di credito" })) azione({ azione: "nota" }, "Nota di credito in bozza"); }));
+      if (m.livello === "gestisce" && !d.numero_esterno) bottoni.push(b("Scartata dallo SDI", async () => {
+        const motivo = await chiediTesto({ frase: "Lo SDI l'ha scartata? Scrivi il motivo della ricevuta di scarto (facoltativo). Poi la correggi e la rimandi con lo stesso numero e la stessa data.", ok: "Conferma", facoltativo: true, lungo: true });
         if (motivo !== null) azione({ azione: "scartata", motivo }, "Segnata scartata: correggila e rimandala");
       }));
     } else if (d.stato === "scartata") {
@@ -317,7 +317,7 @@
     }
     if (modificabile && (d.tipo === "preventivo" || d.stato === "bozza") && m.livello === "gestisce") {
       bottoni.push(b("Elimina", async () => {
-        if (!confirm("Eliminare questo documento?")) return;
+        if (!await chiediConferma({ frase: "Eliminare questo documento?", ok: "Elimina", pericolo: true })) return;
         try { await api("/api/team/documenti", { azione: "elimina", id: d.id }); avviso("Eliminato"); torna(); } catch (e) { avviso(e.message, true); }
       }, "tm-bottone-leggero tm-pericolo"));
     }
@@ -333,7 +333,7 @@
     if (d.pagamenti?.length) {
       parti.push(h("section", { class: "tm-sezione" }, h("h2", { testo: "Incassi" }),
         h("ul", { class: "tm-incassi" }, d.pagamenti.map((p, i) => h("li", {}, h("span", { testo: `${corta(p.data)} · ${euro(p.importo)} · ${p.metodo}` }),
-          h("button", { type: "button", class: "tm-x", "aria-label": "Togli", testo: "×", onclick: () => { if (confirm("Togliere questo incasso?")) azione({ azione: "togli_pagamento", indice: i }); } }))))));
+          h("button", { type: "button", class: "tm-x", "aria-label": "Togli", testo: "×", onclick: async () => { if (await chiediConferma({ frase: "Togliere questo incasso?", ok: "Togli", pericolo: true })) azione({ azione: "togli_pagamento", indice: i }); } }))))));
     }
     const titolo = d.numero ? `${NOMI[d.tipo]} ${d.numero_leggibile}` : `${NOMI[d.tipo]} (bozza)`;
     T.metti(titolo, ...parti);
@@ -370,7 +370,7 @@
     scelta.addEventListener("change", async () => {
       const file = scelta.files[0];
       if (!file) return;
-      avviso("Leggo le fatture…");
+      avviso("Leggo le fatture", 60000);
       try {
         const r = await api(`/api/team/storico?nome=${encodeURIComponent(file.name)}`, await file.arrayBuffer(), { headers: { "Content-Type": "application/octet-stream" } });
         const pezzi = [`${r.fatture} ${r.fatture === 1 ? "fattura" : "fatture"}`, `${r.clienti_nuovi} ${r.clienti_nuovi === 1 ? "cliente nuovo" : "clienti nuovi"}`];

@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import agente_pc, argini, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, storage
 from .rotte_conversazioni import _ERRORE_PIN, _e_codice, _nome_leggibile, _segna_codice
-from .web_comune import _corpo_json, _indirizzo_client, _require_user
+from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
 
 router = APIRouter()
 
@@ -388,7 +388,7 @@ async def app_pubblicata(app_id: str, request: Request):
         return altrove
     trovata = await asyncio.to_thread(pubblicate.leggi, app_id)
     if not trovata:
-        return HTMLResponse("<p style='font:15px system-ui;color:#888;padding:24px'>Questa app non è più online.</p>", status_code=404)
+        return pagina_che_non_ce("Questa app non è più online.", config.SITE_URL if config.HOST_APP else "")
     titolo = html.escape(trovata[0])
     segnala = "mailto:" + (config.SEGNALAZIONI_EMAIL or "") + "?subject=" + quote(f"Segnalo l'app {app_id}")
     return HTMLResponse(_CORNICE_APP.format(titolo=titolo, app_id=html.escape(app_id), segnala=html.escape(segnala),

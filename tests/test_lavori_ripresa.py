@@ -21,7 +21,7 @@ def aperti():
 
 
 def ripresi(utente):
-    return [promemoria.da_eseguire(p) for p in promemoria.elenca(utente) if lavori.da_riprendere(promemoria.da_eseguire(p))]
+    return [promemoria.da_eseguire(p) for p in promemoria.elenca(utente, anche_di_jack=True) if lavori.da_riprendere(promemoria.da_eseguire(p))]
 
 
 attesa = asyncio.Event()

@@ -90,7 +90,7 @@ def pronte(lid):
 
 
 def ripresi(utente):
-    return [p for p in promemoria.elenca(utente) if lavori.da_riprendere(promemoria.da_eseguire(p))]
+    return [p for p in promemoria.elenca(utente, anche_di_jack=True) if lavori.da_riprendere(promemoria.da_eseguire(p))]
 
 
 def in_chat(conv):
@@ -273,6 +273,7 @@ async def main_test():
         "i promemoria di ripresa di prima si leggono ancora", vecchio)
     strano = lavori.da_riprendere("[lavoro:c9|NONVALIDO|²] x")
     ver(strano == ("c9", "x") and strano[1].lid == "" and strano[1].volta == 1, "un promemoria scritto male non rompe niente", strano)
+    ver(ripresi("olga") == [] and [p for p in promemoria.elenca("ugo") if "[lavoro:" in p["testo"]] == [], "i segni di Jack non si vedono tra i promemoria dell'utente")
     ver(lavori.da_riprendere("Compra il latte") is None, "un'attivita' normale non e' un lavoro da riprendere")
     conv = storage.crea_conversazione("zeno")["id"]
     await main._esegui_attivita({"id": "x", "username": "zeno", "testo": f"[da fare] [lavoro:{conv}] Confronta tre aspirapolvere"})

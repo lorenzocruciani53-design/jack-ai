@@ -33,7 +33,7 @@ IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Team: Jack Team, per lavorare con soci o dipendenti (ha un abbonamento a parte): «Crea un Team», «Apri il Team» se ne fai già parte, «Vedi l'invito» se ti hanno invitato.
 - Notifiche: avvisi quando Jack risponde, notifica di prova, promemoria (li vedi e li cancelli), pause. Se il browser blocca le notifiche vanno riattivate dalle impostazioni del browser/telefono (lucchetto vicino all'indirizzo).
 - Privacy e sicurezza: PIN per chat e progetti, verifica in due passaggi (app tipo Google Authenticator), «Dove sei collegato» ed «Esci da tutti gli altri dispositivi», «Copia ogni settimana per email», «Scarica i miei dati», «Cancella tutte le chat».
-- Piano: piano attuale, «Il tuo uso» in percentuale (Plus, Pro e Max: un limite di poche ore che si ricarica da solo in 6 ore + uno settimanale che riparte il lunedì; Gratis: un limite al giorno), «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
+- Piano: piano attuale, «Il tuo uso» in percentuale (Plus, Pro e Max: un limite ogni 6 ore + uno settimanale che riparte il lunedì; Gratis: un limite al giorno; finito il limite Jack si ferma finché non riparte), «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
 - Credito: {credito}
 - Assistenza: questa pagina.
 
@@ -180,14 +180,10 @@ def controllo(user: str, quadro: dict | None = None) -> list[dict]:
     if ricarica.get("errore"):
         metti("attenzione", "La ricarica da sola si è fermata", "La carta non è passata: aggiornala in «Carta e fatture».",
               "pagamento-fallito")
-    if not cr.get("senza_limiti") and "batteria_rimasti" in cr:
-        if cr.get("settimana_rimasti", 1) <= 0 and not cr.get("extra"):
-            metti("attenzione", "Limite della settimana raggiunto", "Riparte lunedì. Intanto Jack continua a risponderti, in modo più semplice.",
-                  "crediti")
-        elif cr.get("batteria_rimasti", 1) <= 0 and not cr.get("extra"):
-            quando = cr.get("batteria_piena") or ""
-            metti("attenzione", "Limite di queste ore raggiunto",
-                  "Si ricarica da solo" + (f" ({quando})." if quando else " entro qualche ora."), "crediti")
+    if cr.get("fermo"):
+        quale, ts = cr["fermo"]["quale"], cr["fermo"]["riparte_ts"]
+        metti("attenzione", {"settimana": "Limite della settimana raggiunto", "giorno": "Uso di oggi finito"}.get(quale, "Limite di queste ore raggiunto"),
+              {"settimana": "Riparte lunedì.", "giorno": "Riparte a mezzanotte."}.get(quale, f"Riparte {crediti.quando(ts)}."), "crediti")
     if ab.get("disdetto") and ab.get("termina"):
         metti("consiglio", "Abbonamento disdetto", f"Resta attivo fino al {ab['termina']}, poi torni a Gratis.", "disdici")
     prova = q["prova"] or {}

@@ -140,6 +140,7 @@
     recenti = recenti.filter((x) => x.c !== e.c);
     elencoPresto();
     if (e.c !== conversazioneAttivaId || seguita?.conv === e.c || inviandoOra || chatSeguita === e.c) return;
+    window.JackLimite.togliRigaInAttesa();
     if (Number.isInteger(e.da)) {
       // Un messaggio riscritto dall'altro dispositivo: da li' in poi la chat riparte.
       for (const r of messaggiEl.querySelectorAll(".riga[data-indice]")) if (Number(r.dataset.indice) >= e.da) r.remove();

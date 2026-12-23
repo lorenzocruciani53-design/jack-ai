@@ -51,11 +51,11 @@ ver(len(archivio.scritture) == prima, "avvisi senza niente da dire: nessuna scri
     archivio.scritture[prima:])
 s0 = dict(archivio.leggi("anna")["_crediti"])
 
-# La batteria si ricarica col tempo anche senza salvare: la lettura dopo la ricalcola uguale.
+# Le sei ore ripartono anche senza salvare: la lettura dopo le ricalcola uguali.
 vero_ora = crediti._ora
-crediti._ora = lambda: vero_ora() + 1800
+crediti._ora = lambda: vero_ora() + 6 * 3600 + 1
 s1 = crediti._stato(archivio.leggi("anna"), "plus")
-ver(s1["batteria_usata"] < float(s0["batteria_usata"]), "la batteria non salvata si ricarica lo stesso col tempo")
+ver(s1["batteria_usata"] == 0 < float(s0["batteria_usata"]), "le sei ore ripartono da zero anche senza salvare niente")
 crediti._ora = vero_ora
 
 # Un avviso vero si salva (e una volta sola).

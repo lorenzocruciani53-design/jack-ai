@@ -44,6 +44,18 @@ def _pagina(nome: str) -> HTMLResponse:
     return HTMLResponse(versiona_asset(html), headers={"Cache-Control": "no-cache"})
 
 
+def pagina_che_non_ce(titolo: str = "", sito: str = "") -> HTMLResponse:
+    """404 per una persona (static/non-trovata.html), col suo titolo: un link spento, un'app tolta. sito: l'indirizzo di Jack
+    davanti ai link, se la pagina si apre da un altro dominio."""
+    testo = (STATIC / "non-trovata.html").read_text(encoding="utf-8")
+    if titolo:
+        testo = testo.replace("Questa pagina non c'è.", titolo).replace("Pagina non trovata · Jack", titolo)
+    testo = versiona_asset(testo)
+    if sito:
+        testo = re.sub(r'((?:href|src)=")/', rf"\g<1>{sito.rstrip('/')}/", testo)
+    return HTMLResponse(testo, status_code=404, headers={"Cache-Control": "no-cache", "X-Robots-Tag": "noindex"})
+
+
 def versiona_asset(html: str) -> str:
     """Aggiunge «?v=<hash>» agli script e agli stili della pagina (vedi _pagina)."""
     def versiona(m: re.Match) -> str:

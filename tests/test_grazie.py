@@ -188,8 +188,9 @@ ver(re.search(r"\n\.piano-utente\.paga::before \{[^}]*#a8572a", stile) and 'html
     "il puntino ha il colore di chi paga, nei due temi")
 
 # Chi si e' appena abbonato non deve leggere «Vuoi restare su Plus?», ne' trovarsi il giro delle Novita' sotto la schermata.
-prova = imp[imp.index("const momento = resta <= 0") - 900:imp.index('foglio("Ultimo giorno di Plus gratis"')]
+prova = imp[imp.index("const resta = new Date(a.prova.fino)") - 900:imp.index('foglio("Ultimo giorno di Plus gratis"')]
 ver("if (a.pagamenti?.abbonamento || appenaAbbonato) return;" in prova, "niente «Ultimo giorno di Plus gratis» a chi si e' abbonato")
+ver("ora sei su Gratis" not in imp, "finita la prova non si annuncia niente: si va avanti con Gratis")
 ver("dialog.grazie" in leggi("static", "novita.js"), "il giro delle Novita' aspetta che la schermata sia chiusa")
 
 # Le frasi nuove sono intere: chi raccoglie le frasi da tradurre le trova tutte.

@@ -232,8 +232,8 @@ window.JackOpera = (() => {
   }
 
   // ---- il lavoro: il pianeta gira, il sito si costruisce
-  const PASSI = { sito: ["Scrivo i testi…", "Sistemo le sezioni…", "Ricontrollo tutto…"], app: ["Scrivo le regole…", "Disegno le schermate…", "Ricontrollo tutto…"] };
-  const UNO = { cambia: "Cambio quello che hai chiesto…", stile: "Cambio lo stile…", correggi: "Correggo quello che non va…" };
+  const PASSI = { sito: ["Scrivo i testi", "Sistemo le sezioni", "Ricontrollo tutto"], app: ["Scrivo le regole", "Disegno le schermate", "Ricontrollo tutto"] };
+  const UNO = { cambia: "Cambio quello che hai chiesto", stile: "Cambio lo stile", correggi: "Correggo quello che non va" };
   // Il pianeta avanza col tempo che ci vuole di solito, e rallenta senza mai arrivare: in cima ci arriva quando il lavoro c'e'.
   function cammina(s, passi, dura, gia, costruisce) {
     const dal = Date.now() - gia * 1000;
@@ -327,7 +327,7 @@ window.JackOpera = (() => {
     if (prima?.stato === "lavora") { if (!(await costruisci(s))) return; } else { s.scena.metti(v); s.scena.gira(true); }
     if (v.tipo === "app") {
       s.scena.va(95);
-      sotto(s, passo(tr("La provo…")));
+      sotto(s, passo(tr("La provo")));
       const errore = await vera(s, true);
       if (mio !== s.turno) return;
       if (errore) { const dopo = await chiama(s, "errore", { testo: errore }); if (mio !== s.turno) return; s.rotta = !!dopo; }
@@ -517,7 +517,7 @@ window.JackOpera = (() => {
   }
   const CESTINO = '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>';
   async function arrivati(s) {
-    const { v } = s, d = finestra("opera-foglio", tr(ARRIVI[v.che][0])), lista = crea("div", "opera-arrivi", nota(tr("Un attimo…")));
+    const { v } = s, d = finestra("opera-foglio", tr(ARRIVI[v.che][0])), lista = crea("div", "opera-arrivi");
     d.append(lista);
     const r = await api(`/api/opere/${v.id}/richieste`, { json: {} });
     const tutte = r.ok ? (await r.json()).richieste : [];
@@ -565,12 +565,12 @@ window.JackOpera = (() => {
   // ---- la stessa risposta, fatta a fondo (app/a_fondo.py): una riga sotto quella veloce. Toccandola, l'orbita col prezzo in mezzo;
   // alla fine la risposta arriva in fondo alla chat e la scheda torna una riga.
   const TESTI = {
-    domanda: ["Vuoi che ci ragioni a fondo?", ["Ci ragiono a fondo…", "Ricontrollo i conti…", "Scrivo la risposta…"]],
-    ricerca: ["Vuoi una ricerca completa, con le fonti?", ["Leggo le fonti…", "Scrivo la risposta…", "Ricontrollo tutto…"]],
+    domanda: ["Vuoi che ci ragioni a fondo?", ["Ci ragiono a fondo", "Ricontrollo i conti", "Scrivo la risposta"]],
+    ricerca: ["Vuoi una ricerca completa, con le fonti?", ["Leggo le fonti", "Scrivo la risposta", "Ricontrollo tutto"]],
   };
   const segno = () => giro("opera-segno", 58, 38, 24, { rx: 25, ry: 12.4, via: 2.4, fatta: 2.7, pianeta: 4.4, aria: 2 });
   function inUltima(el) {
-    for (let r = el.closest(".riga")?.nextElementSibling; r; r = r.nextElementSibling) if (r.classList.contains("riga") && !r.classList.contains("errore")) return false;
+    for (let r = el.closest(".riga")?.nextElementSibling; r; r = r.nextElementSibling) if (r.classList.contains("riga") && !r.classList.contains("riga-nota")) return false;
     return true;
   }
   function riga(s, testo, altro, bottone, piena) {

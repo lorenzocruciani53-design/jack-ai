@@ -150,7 +150,7 @@ SCENARI = r'''
   const S = window.SERVER;
   const SENZA_RETE = "Connessione assente: riprova tra poco.";
   const tipoRiga = (r) => (r.classList.contains("utente") ? "U" : r.classList.contains("jack") ? "J" : "E");
-  const testoRiga = (r) => (r.querySelector(".testo-msg")?.textContent || r.querySelector(".msg")?.textContent || "").trim().slice(0, 44);
+  const testoRiga = (r) => (r.querySelector(".testo-msg")?.textContent || (r.querySelector(".msg") || r.querySelector(".scheda-testo"))?.textContent || "").trim().slice(0, 44);
   const righe = () => Array.from(messaggiEl.querySelectorAll(".riga")).map((r) => `${tipoRiga(r)}:${testoRiga(r)}`);
   const testoAvviso = () => { const a = document.getElementById("avviso"); return a.hidden ? "" : a.textContent; };
   const caricamento = () => messaggiEl.querySelector(".caricamento-conversazione");
@@ -365,8 +365,8 @@ SCENARI = r'''
       const riga = Array.from(messaggiEl.querySelectorAll(".riga.utente")).pop();
       await rimandaMessaggio(riga, "altra versione", []);
       const r = righe();
-      ver(r.length === 9 && r[6] === "U:testo corretto" && r[7] === "J:risposta alla domanda corretta" && r[8].startsWith("E:Jack ha avuto un problema") && !inviandoOra,
-        "riscrittura rifiutata dal server: la chat torna com'era, con l'errore sotto", r.join(" | "));
+      ver(r.length === 8 && r[6] === "U:testo corretto" && r[7] === "J:risposta alla domanda corretta" && testoAvviso() === "Jack ha avuto un problema: riprova tra poco." && !inviandoOra,
+        "riscrittura rifiutata dal server: la chat torna com'era, e un avviso dice perche'", `${testoAvviso()} ${r.join(" | ")}`);
     });
 
     await scenario("scrivi mentre la chat si apre", async () => {
@@ -404,7 +404,7 @@ SCENARI = r'''
       const r = righe();
       ver(!caricamento() && r.slice(0, 4).join(" | ") === "U:domanda C | J:risposta C | U:scrivo subito | J:risposta mentre caricava" && numMessaggi === 4,
         "a risposta finita la chat si carica per intero (prima «Caricamento…» restava per sempre)", r.join(" | ") + ` n=${numMessaggi}`);
-      ver(r.length === 5 && r[4].startsWith("E:Stai finendo i crediti") && messaggiEl.lastElementChild.classList.contains("crediti"),
+      ver(r.length === 5 && r[4].startsWith("E:Stai finendo i crediti") && messaggiEl.lastElementChild.classList.contains("riga-nota"),
         "l'avviso sui crediti resta sotto la risposta anche dopo la ricarica", r.join(" | "));
     });
 
@@ -499,9 +499,8 @@ SCENARI = r'''
         ver(quandoAggiornato(new Date().toISOString()) === "[t]oggi", "«oggi» nella pagina dei progetti passa dalla traduzione", quandoAggiornato(new Date().toISOString()));
         await apriConversazione("D");
         await finche(libero);
-        const div = aggiungiMessaggio("errore", "Errore sconosciuto");
-        ver(div.textContent.startsWith("[T]Errore sconosciuto"), "gli avvisi dentro la chat passano dalla traduzione", div.textContent);
-        div.parentElement.remove();
+        avviso("Copiato.");
+        ver(testoAvviso() === "[T]Copiato.", "gli avvisi passano dalla traduzione", testoAvviso());
         const mio = aggiungiMessaggio("user", "il mio testo", numMessaggi);
         ver(!mio.textContent.includes("[T]"), "i messaggi veri non si traducono mai", mio.textContent);
         mio.parentElement.remove();
@@ -699,12 +698,14 @@ SCENARI = r'''
       suona?.();
       ver(sveglie.length === 1 && quando > 7200000 - 5000 && quando < 7200000 + 25000 && await finche(() => pieno() === 0, 4000), "quando il limite riparte l'orbita torna a zero da sola", `${sveglie.length} ${quando} ${pieno()}`);
 
-      S.uso = { piano: "plus", media: media("plus", 100, 100), crediti: { senza_limiti: false, conta_ore: true, conta_settimana: true, ore_batteria: 6, batteria_piena_ts: alle(18, 40) / 1000,
+      const riparte = new Date(Date.now() + 70 * 60000), domani = riparte.getDate() === new Date().getDate() ? "" : "domani ";
+      const ora = `${String(riparte.getHours()).padStart(2, "0")}:${String(riparte.getMinutes()).padStart(2, "0")}`;
+      S.uso = { piano: "plus", media: media("plus", 100, 100), crediti: { senza_limiti: false, conta_ore: true, conta_settimana: true, ore_batteria: 6, batteria_piena_ts: riparte / 1000,
         giorno_riparte: iso(alle(0, 0, 1)), settimana_riparte: iso(alle(0, 0, 4)), regola: { batteria: 300, settimana: 1500 }, batteria_rimasti: 225, settimana_rimasti: 900, settimana_basta: true } };
       b.click();
       await finche(() => riquadro()?.textContent.includes("Piano Plus"), 4000);
       const p = righe();
-      ver(p.length === 3 && p[0] === "Questa settimana | 40% | Riparte lunedì | tra 4 giorni" && p[1].startsWith("Ultime ore | 25% | Torna a zero alle 18:40 | ") && p[2].startsWith("Foto di oggi | 100% | Riparte a mezzanotte | ") && riquadro().querySelectorAll(".uso-orbita").length === 3,
+      ver(p.length === 3 && p[0] === "Questa settimana | 40% | Riparte lunedì | tra 4 giorni" && p[1].startsWith(`Ultime ore | 25% | Torna a zero ${domani}alle ${ora} | tra 1 or`) && p[2].startsWith("Foto di oggi | 100% | Riparte a mezzanotte | ") && riquadro().querySelectorAll(".uso-orbita").length === 3,
         "da Plus in su: tre orbite, settimana, ultime ore e foto", p.join(" // "));
       ver(pieno() === 40 && b.dataset.uso === "", "l'orbita segna il limite piu' vicino; le foto finite non la muovono", pieno());
       const vera = window.apriImpostazioni;
