@@ -406,6 +406,17 @@ async def il_tetto():
         await crediti.addebita_dollari(0.09)
         chk("sotto il tetto il cervello migliore, oltre quelli gratuiti", a_meta and not crediti.claude_permesso() and abs(conto["costato"] - 0.14) < 1e-9, conto)
     await asyncio.create_task(dentro())
+
+    async def in_una_risposta():
+        conto = crediti.a_carico_del_prezzo("ugo", 1.0)
+        chk("il tetto vale dentro la risposta: non puo' essere piu' lunga di quello che resta", crediti.crediti_liberi(in_fondo=True) == 1150)
+        prima = crediti.riserva_claude(massimo=900)
+        chk("due insieme non lo passano", prima == 900 and crediti.riserva_claude(massimo=900) is None)
+        crediti.libera_claude(prima)
+        conto["costato"] = 0.9
+        chk("e conta quello gia' speso", crediti.crediti_liberi(in_fondo=True) == 250 and crediti.riserva_claude(massimo=300) is None and crediti.riserva_claude(massimo=200) == 200)
+        chk("tetto finito: modelli gratuiti da subito", crediti.a_carico_del_prezzo("ugo", 0.0)["claude"] is False)
+    await asyncio.create_task(in_una_risposta())
     chk("il tetto sta sempre sotto quello che resta del prezzo", all(credito.tetto(t) <= credito.LISTINO[t] / 100 * 0.6 + 1e-9 for t in credito.LISTINO) and round(credito.tetto("domanda"), 2) == 0.12)
 
 

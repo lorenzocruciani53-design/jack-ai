@@ -205,7 +205,7 @@ async def comincia(username: str, id: str, conv: str = "") -> dict:
     if offerta["come"] == "paga":
         messi = await credito.con(credito.metti_da_parte, username, id, o["tipo"], o["nome"])
         if not messi["ok"]:
-            raise ErroreOpera("Nel credito non c'è abbastanza per finirlo.", messi["manca"])
+            raise ErroreOpera("Nel credito non c'è abbastanza per finirlo." if "error" not in messi else messi["error"], messi["manca"])
     elif offerta["come"] == "gratis":
         try:
             await asyncio.to_thread(crediti.prenota_messaggio, username, "lavoro")
@@ -217,6 +217,7 @@ async def comincia(username: str, id: str, conv: str = "") -> dict:
             return False
         x.update(stato="lavora", come=offerta["come"], inizio=int(time.time()), riprese=0)
         x.pop("testo", None)
+        x.pop("costo", None)
     dopo = await asyncio.to_thread(_scrivi, username, id, parte)
     _parti(username, id)
     return dopo
@@ -242,6 +243,7 @@ async def non_serve(username: str, id: str) -> dict:
         raise ErroreOpera("Questo lavoro non c'è più.")
     if not await credito.con(credito.riprendi, username, id, "serve"):
         raise ErroreOpera("Questo mese hai già detto di no tre volte")
+    await asyncio.to_thread(credito.consumato, username, id, float(o.get("costo") or 0))
     return await asyncio.to_thread(_scrivi, username, id, lambda x: x.update(stato="reso"))
 
 
@@ -324,7 +326,7 @@ async def _lavora(username: str, id: str) -> None:
     else:
         pagato = 0
         if o.get("come") == "paga":
-            pagato = await credito.con(credito.paga, username, id)
+            pagato = await credito.con(credito.paga, username, id, float(o.get("costo") or 0))
         else:
             await asyncio.to_thread(credito.segna, username, id, o["tipo"], o["nome"], "piano" if o.get("come") == "piano" else "gratis")
 
@@ -374,6 +376,8 @@ async def _fai(username: str, o: dict) -> tuple[str, dict]:
     finally:
         if conto and conto["costato"]:
             print(f"[credito] {o['tipo']} {o['id']}: costata {conto['costato']:.3f} $", file=sys.stderr)
+            await asyncio.to_thread(_scrivi, username, o["id"], lambda x: x.update(costo=round(float(x.get("costo") or 0) + conto["costato"], 5)))
+            await asyncio.to_thread(credito.consumato, username, o["id"], conto["costato"])
 
 
 # ---- i passi. Ognuno lo fa chi e' piu' adatto, e i conti li fa il codice: chiesta tutta insieme a un modello gratuito, la risposta «a fondo»
@@ -566,7 +570,8 @@ async def _a_pagamento(messaggi: list[dict], effort: str, veloce: bool = False) 
     if not crediti.claude_permesso() or not provider_claude.acceso():
         return ""
     try:
-        return provider_ai.testo_risposta(await provider_claude.chiama(messaggi, None, effort=effort, veloce=veloce))
+        risposta = await provider_claude.chiama(messaggi, None, effort=effort, veloce=veloce)
+        return "" if risposta.get("tagliata") else provider_ai.testo_risposta(risposta)
     except provider_claude.ClaudeNonDisponibile as exc:
         print(f"[a fondo] {exc}: continuo coi modelli gratuiti", file=sys.stderr)
         return ""

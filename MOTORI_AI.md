@@ -230,14 +230,14 @@ I numeri veri stanno in `app/piani.py` (FOTO e VIDEO). Si vedono in Impostazioni
 | | Gratis | Plus (20 €) | Pro (100 €) | Max (200 €) |
 |---|---|---|---|---|
 | **Foto al giorno** | 20 | 100 | 300 | 1000 |
-| **Di cui nella qualità del piano** | tutte standard | 20 in alta qualità | 40 in qualità molto alta | 15 in qualità massima, poi 25 molto alta |
+| **Foto top** (modello a pagamento) | no | 20 crediti l'una, dall'uso del piano | uguale | uguale |
 | **Video a settimana** (spenti per ora, vedi sotto) | nessuno | 7 da 5 secondi, 720p | 10 da 8 secondi, 1080p con audio | 14 da 10 secondi, il modello migliore |
 | **Crediti** (batteria di 6 ore / settimana) | 50 al giorno, nessun limite della settimana, solo modelli gratuiti (i primi 20 del giorno col modello principale, poi prima le riserve) | 300 / 1.500 | 1.100 / 5.500 | 2.000 / 10.000 |
-| **Costo vero nel caso peggiore** (foto + crediti tutti in Claude, ogni giorno) | 0 € | circa 12,5 $ al mese | circa 65 $ al mese | circa 132 $ al mese |
+| **Costo vero nel caso peggiore** (tutto l'uso in Claude o in foto top, ogni settimana) | 0 € | circa 6,5 $ al mese | circa 24 $ al mese | circa 43,5 $ al mese |
 | **Incasso netto** (tolti IVA e commissioni) | 0 € | circa 15 € | circa 76 € | circa 153 € |
 
-Anche se qualcuno usa davvero tutto ogni giorno, ogni piano guadagna almeno il 20% (i video sono spenti); la media
-è molto più bassa.
+Anche se qualcuno usa davvero tutto ogni settimana, di ogni piano resta più di metà dell'incasso (i video sono spenti);
+la spesa media è molto più bassa.
 
 ## Allegati per piano (in vigore dal 18/12/2026)
 
@@ -298,7 +298,7 @@ I numeri veri stanno in `app/crediti.py`. Si vedono in Impostazioni › Piano, c
   quando le AI gratuite sono tutte piene: il messaggio aspetta e Jack riprova. Non contano i saluti, i grazie e il primo
   «Rigenera» di ogni risposta. Chi ha credito può ordinare un lavoro a prezzo fisso anche col limite finito.
 - **Quante risposte gratuite restano a tutto Jack oggi**: chi amministra lo vede nella sua orbita (`app/uso_gratis.py`).
-- **Le foto** hanno i loro limiti al giorno e non usano crediti.
+- **Le foto** hanno i loro limiti al giorno; usano crediti solo quelle top (20 l'una).
 - **Amministratori e sviluppatori**: senza limiti.
 
 | | Gratis | Plus | Pro | Max |
@@ -307,7 +307,6 @@ I numeri veri stanno in `app/crediti.py`. Si vedono in Impostazioni › Piano, c
 | Settimana | non conta (sette giorni pieni: 350) | 1.500 | 5.500 | 10.000 |
 | Claude Opus 5.5 | no | sì | sì | sì |
 | Costo massimo dei crediti al mese | 0 $ | circa 6,5 $ | circa 24 $ | circa 43,5 $ |
-| Più foto nel caso peggiore | 0 $ | circa 6 $ | circa 41 $ | circa 88,5 $ |
 | Incasso netto | 0 € | circa 15 € | circa 76 € | circa 153 € |
 
 **Perché Plus ha Opus come Pro e Max:** il Pro di Claude (circa 19 €) dà Opus 5.5. Se Jack Plus desse solo modelli
@@ -407,6 +406,9 @@ Codice in `app/credito.py` (soldi), `app/opere.py` (lavori), `app/siti.py` (il m
   0,60 €, sito vivo 5 € al mese (il primo mese è compreso). Ricariche: 5, 10 (ne arrivano 11,25) e 25 € (30).
 - **Come va:** tre bozze gratis → «Finiscilo così» mette da parte i soldi → «Lo tengo» li paga. Non piace, non riesce o si
   ferma: 0 €, e i soldi tornano (fino a 3 «no» al mese; dopo 7 giorni tornano da soli). La prima modifica è compresa.
+- **Quanto può costare a Jack:** ogni lavoro ha un tetto di spesa (`credito.tetto`, il 60% del prezzo) che vale dentro ogni risposta
+  e in tutto il lavoro, rifacimenti compresi; oltre, lo finiscono i modelli gratuiti. Quello che una persona fa fare e poi non
+  paga si somma mese per mese: arrivati a `NON_PAGATI_AL_MESE` (3 $) i lavori nuovi aspettano che ne tenga uno, o il mese dopo.
 - **Domanda difficile e ricerca:** la risposta di sempre resta gratis e subito; sotto, solo dove cambia qualcosa (una scelta con dei
   soldi, un diritto, un confronto da più fonti) e solo a chi la pagherebbe, compare «Vuoi che ci ragioni a fondo?». Mai a chi
   parla di salute, di un dolore o di debiti. «Non mi è servita» rende i soldi per una settimana.
@@ -473,20 +475,19 @@ server ci sono la chiave Pollinations e un modello video (`VIDEO_MODELLO_PLUS`, 
 Come funziona:
 
 - **Le foto ripartono ogni giorno** a mezzanotte, ora italiana. **I video ripartono ogni lunedì.**
-- Finite le foto nella qualità del piano, Jack **continua in qualità standard** (gratuita) fino al limite
-  del giorno, e lo dice una volta. Così chi paga non resta mai a secco, ma il costo ha un tetto.
+- Le foto top usano 20 crediti l'una (`FOTO_CREDITI_TOP`). Quando l'uso non basta Jack **continua in qualità standard**
+  (gratuita) fino al limite del giorno, e lo dice una volta. Così chi paga non resta mai a secco, ma il costo ha un tetto.
 - Finite foto o video, Jack lo dice e **propone il piano sopra** con i suoi numeri.
 - Gratis non ha video: se li chiede, Jack propone Plus e intanto offre un'immagine.
 - Una foto o un video non riuscito **non conta**.
 - Amministratori e sviluppatori non hanno limiti.
-- **Il modello di ogni piano si sceglie dal server**, senza toccare il codice: `FOTO_MODELLO_PLUS`,
-  `FOTO_MODELLO_PRO`, `FOTO_MODELLO_MAX`, `VIDEO_MODELLO_PLUS`, `VIDEO_MODELLO_PRO`, `VIDEO_MODELLO_MAX`
+- **I modelli si scelgono dal server**, senza toccare il codice: `FOTO_MODELLO_TOP` (valgono ancora i vecchi
+  `FOTO_MODELLO_PLUS`, `_PRO` e `_MAX`), `VIDEO_MODELLO_PLUS`, `VIDEO_MODELLO_PRO`, `VIDEO_MODELLO_MAX`
   (vedi `.env.example`). Vuoti = tutti usano il modello gratuito; i video restano «immagine animata»
   finché non c'è un modello video a pagamento.
 - Le foto standard non costano niente, per questo se ne possono dare tante.
-- I costi del caso peggiore usano i prezzi della tabella sopra (foto alta ~0,01 $, molto alta ~0,034 $,
-  massima ~0,14 $; video 0,03–0,11 $ al secondo). Quasi nessuno usa tutto ogni giorno: il costo medio
-  è molto più basso. A questi costi va aggiunta la chat.
+- Nel caso peggiore un piano costa quanto i suoi crediti: le foto standard sono gratis e quelle top stanno dentro l'uso.
+  I video (0,03–0,11 $ al secondo) sono fuori da questi conti finché restano spenti.
 
 
 **Già fatto:**

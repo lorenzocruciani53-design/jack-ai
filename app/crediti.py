@@ -512,8 +512,9 @@ async def inizia(username: str) -> None:
 
 def a_carico_del_prezzo(username: str, tetto: float) -> dict:
     """Un lavoro col suo prezzo (opere.py, a_fondo.py): lo fa il cervello migliore senza togliere niente dal piano, la spesa e' nel
-    prezzo. tetto: i dollari che puo' costare; oltre, lo finiscono i modelli gratuiti. Ritorna il conto, con quanto e' «costato»."""
-    chi = {"username": username, "interno": True, "claude": True, "tipo": "lavoro", "prezzo": True, "tetto": tetto, "costato": 0.0}
+    prezzo. tetto: i dollari che puo' costare; oltre, lo finiscono i modelli gratuiti. Ritorna il conto, con quanto e' «costato».
+    Vale anche dentro ogni risposta (crediti_liberi): prima si guardava solo dopo, e una sola risposta lunghissima lo passava di dieci volte."""
+    chi = {"username": username, "interno": True, "claude": tetto > 0, "tipo": "lavoro", "prezzo": True, "tetto": tetto, "costato": 0.0, "in_volo": 0}
     _UTENTE.set(chi)
     return chi
 
@@ -524,6 +525,9 @@ def a_carico_del_prezzo(username: str, tetto: float) -> dict:
 # gia' impegnati dagli altri; se no fa il passo coi modelli gratuiti.
 STIMA_CLAUDE = {"veloce": 5, "profondo": 300}
 _IN_VOLO: dict[str, int] = {}
+# Una risposta cominciata sotto il tetto del prezzo lo puo' passare al massimo di questo: tolte IVA e commissioni, anche con la
+# ricarica piu' conveniente restano circa 0,70 $ per ogni euro di prezzo, e il tetto e' 0,60 (credito.tetto).
+IN_FONDO_AL_PREZZO = 1.15
 
 
 def crediti_liberi(in_fondo: bool = False) -> int | None:
@@ -531,6 +535,9 @@ def crediti_liberi(in_fondo: bool = False) -> int | None:
     gli resta nel monte del Team, meno quelli gia' impegnati dagli altri passi in corso. None = senza conti.
     in_fondo: compreso il margine per finire quello che e' gia' cominciato."""
     chi = _UTENTE.get()
+    if chi and chi.get("prezzo"):  # un lavoro col suo prezzo: quello che resta del suo tetto
+        tetto = chi["tetto"] * (IN_FONDO_AL_PREZZO if in_fondo else 1)
+        return round((tetto - chi["costato"]) * CREDITI_PER_DOLLARO) - chi["in_volo"]
     if not chi or chi.get("interno") or chi.get("senza_limiti") or not chi.get("username"):
         return None
     liberi = int(chi.get("in_fondo" if in_fondo else "disponibili") or 0)
@@ -543,6 +550,12 @@ def riserva_claude(veloce: bool = False, massimo: int | None = None) -> int | No
     """Prima di chiamare Claude: impegna la stima (o `massimo`, quanto puo' costare al piu' quel passo). None se
     gli altri passi in corso hanno gia' impegnato tutto, o se il massimo non ci sta nei crediti liberi."""
     chi = _UTENTE.get()
+    if chi and chi.get("prezzo"):
+        stima = massimo if massimo is not None else STIMA_CLAUDE["veloce" if veloce else "profondo"]
+        if crediti_liberi(in_fondo=True) < stima:
+            return None
+        chi["in_volo"] += stima
+        return stima
     if not chi or chi.get("interno") or chi.get("senza_limiti") or not chi.get("username"):
         return 0
     stima = massimo if massimo is not None else STIMA_CLAUDE["veloce" if veloce else "profondo"]
@@ -558,6 +571,9 @@ def riserva_claude(veloce: bool = False, massimo: int | None = None) -> int | No
 def libera_claude(stima: int) -> None:
     chi = _UTENTE.get()
     if not stima or not chi or not chi.get("username"):
+        return
+    if chi.get("prezzo"):
+        chi["in_volo"] = max(0, chi["in_volo"] - stima)
         return
     resto = _IN_VOLO.get(chi["username"], 0) - stima
     if resto > 0:
