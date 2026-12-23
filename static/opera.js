@@ -117,14 +117,14 @@ window.JackOpera = (() => {
       }
       el.scegli(Math.max(0, telefoni.findIndex((x) => x.stile === v.stile)));
     };
-    el.gira = (si) => { el.classList.toggle("gira", si); if (!si) el.classList.remove("chiusa", "cammina"); };
+    el.gira = (si) => { el.classList.toggle("in-orbita", si); if (!si) el.classList.remove("chiusa", "cammina"); };
     el.daCapo = () => { el.classList.add("subito"); el.va(0); void el.offsetWidth; el.classList.remove("subito", "chiusa"); };
     // Un giro intero e veloce: pagato, una modifica fatta, una prenotazione arrivata.
     el.lampo = async () => { if (fermo()) return el.va(100); el.daCapo(); el.classList.add("cammina"); el.va(100); await attesa(1500); el.classList.remove("cammina"); el.classList.add("chiusa"); };
     el.addEventListener("touchstart", (e) => { da = e.touches[0].clientX; }, { passive: true });
     el.addEventListener("touchend", (e) => {
       const d = e.changedTouches[0].clientX - da;
-      if (telefoni.length > 1 && Math.abs(d) > 34 && !el.classList.contains("gira")) el.scegli(scelto + (d < 0 ? 1 : -1));
+      if (telefoni.length > 1 && Math.abs(d) > 34 && !el.classList.contains("in-orbita")) el.scegli(scelto + (d < 0 ? 1 : -1));
     }, { passive: true });
     return el;
   }
