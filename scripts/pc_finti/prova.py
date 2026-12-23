@@ -4,11 +4,13 @@ Gira SOLO sulle macchine usa e getta di GitHub (.github/workflows/pc-finti.yml):
 I comandi passano da pc_strumenti.esegui, come quelli del Jack online. Il giudice non e' Jack: e' la finestra di prova, che
 scrive in un file quello che le e' arrivato davvero."""
 import base64
+import contextlib
 import io
 import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -79,9 +81,10 @@ def _esegui(azione, a):
 def J(azione, chat="uno", **a):
     inizio = time.time()
     r = _esegui(azione, {"chat": chat, "titolo": f"Chat {chat}", **a})
-    TEMPI.setdefault(azione, []).append(time.time() - inizio)
-    if TEMPI[azione][-1] > 3 and azione not in ("apri", "aspetta"):
-        print(f"     LENTO {TEMPI[azione][-1]:.1f} s: {azione} {a}", flush=True)
+    quale = azione if threading.current_thread() is threading.main_thread() else f"{azione} (due chat insieme)"   # li' c'e' dentro anche il turno
+    TEMPI.setdefault(quale, []).append(time.time() - inizio)
+    if TEMPI[quale][-1] > 3 and quale not in ("apri", "aspetta"):
+        print(f"     LENTO {TEMPI[quale][-1]:.1f} s: {quale} {a}", flush=True)
     if r.get("immagine"):
         foto_n[0] += 1
         dati = base64.b64decode(r["immagine"].split(",")[1])
@@ -583,6 +586,9 @@ def programmi_linux():
     for cartella in ("google-chrome", "microsoft-edge"):  # non la primissima volta: i termini li accetta l'utente
         c = pathlib.Path.home() / ".config" / cartella
         c.mkdir(parents=True, exist_ok=True); (c / "First Run").touch(); (c / "EULA Accepted").touch()
+    if shutil.which("microsoft-edge-stable"):  # sul PC di una persona Edge e' gia' stato aperto: la prima volta in assoluto ci mette mezzo minuto
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            subprocess.run(["microsoft-edge-stable", "--headless=new", "--no-first-run", "--dump-dom", "about:blank"], capture_output=True, timeout=60)
     for chi, nome in (("chrome", "Google Chrome"), ("firefox", "Firefox"), ("edge", "Microsoft Edge")):
         J("nuova")
         inizio = time.time()

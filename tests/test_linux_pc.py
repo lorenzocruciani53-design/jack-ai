@@ -9,6 +9,7 @@ os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABA
                   HOME=str(DATI), USERPROFILE=str(DATI), XDG_DATA_HOME=str(DATI / "suoi"), XDG_DATA_DIRS=str(DATI / "tutti"), LANG="it_IT.UTF-8", LANGUAGE="it",
                   LC_ALL="", XDG_CURRENT_DESKTOP="XFCE")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+os.chdir(DATI)   # su Windows: gli elenchi di cartelle di Linux si dividono coi due punti, e «C:» perderebbe il disco
 from PIL import Image  # noqa: E402
 
 from app import linux, linux_programmi as P, linux_voci as V, linux_x11, pc_testo  # noqa: E402

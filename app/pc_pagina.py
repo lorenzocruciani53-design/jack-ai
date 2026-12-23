@@ -577,7 +577,7 @@ def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> st
     return f"{testa}\n{questa or '(non c’è testo da leggere: prova pc_browser_guarda)'}{nota}"
 
 
-_CODA = re.compile(r"(?:[\s.…:*›»>▾▼]|\s(?:(?:ctrl|alt|maiusc|shift|cmd|win|⌘|⌥|⇧)\s?\+?\s?)+\S{1,8}|\sf\d{1,2}|\((?:obbligatorio|required)\))+$")
+_CODA = re.compile(r"(?:[\s.…:*›»>▾▼]|\s(?:(?:ctrl|alt|maiusc|shift|cmd|win)\s?+[+-]\s?+|[⌘⌥⇧⌃]\s?+\+?+\s?+)++\S{1,8}+|\sf\d{1,2}|\((?:obbligatorio|required)\))+$")
 
 
 def corto(nome) -> str:

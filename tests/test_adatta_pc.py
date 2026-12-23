@@ -5,6 +5,7 @@ Tutto finto: qui non si muove il mouse, non si batte niente e non si apre niente
     python tests/test_adatta_pc.py
 """
 import asyncio
+import collections
 import contextlib
 import itertools
 import os
@@ -24,7 +25,7 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1", JACK
 
 from PIL import Image, ImageDraw  # noqa: E402
 
-from app import (cornice, dove_app, elementi, foto, linux, linux_voci as V, linux_x11, mac as mac_vero, mano, menu, pc_chiudi as C, pc_schermo as S,  # noqa: E402
+from app import (cornice, dove_app, elementi, foto, linux, linux_voci as V, linux_x11, mac as mac_vero, mano, menu, pc_chiudi as C, pc_pagina, pc_schermo as S,  # noqa: E402
                  pc_testo, pc_veloce, posto, ragionamento, ricordo, riscontro, sistema, turno_schermo)
 
 esiti = []
@@ -468,6 +469,169 @@ t = veloce("NON APERTO (per ora): ho chiesto a Firefox di aprire firefox, ma la 
 ver(t and t.startswith("Ho avviato") and "non vedo ancora" in t, "partito ma non si vede: non dice «ho aperto», e non lo apre due volte", t)
 t = veloce("Aperto Firefox.\n\nAdesso, finestra «Pagina iniziale — Mozilla Firefox»")
 ver(t == "Ho aperto Firefox su PC1.", "si vede: «ho aperto»", t)
+
+
+# ---- scrivere con una tendina aperta sopra: il primo clic la chiude e basta
+def scrive_in(campo, prima, sente, dice=True):
+    """I clic fatti, e quanto ha aspettato: «sente» = dopo quale clic il cursore arriva davvero (0 = mai)."""
+    clic, attese = [], []
+
+    def aspetta(quanto=0.7):
+        attese.append(quanto)
+        return bool(sente) and len(clic) >= sente - 1
+    with finto(elementi, aspetta_cursore=aspetta, altro_campo=lambda *_a: ""), finto(posto, _davanti=lambda: 77), finto(mano, mio=lambda: None), \
+            finto(riscontro, com_era=lambda: {"elementi": prima}):
+        S._cursore_giusto(types.SimpleNamespace(click=lambda x, y: clic.append((x, y))), campo, 200, 40)
+    return clic, attese
+
+
+S._NON_DICE.clear()
+nome, voce = el("Edit", "Nome", 200, 40, 160, 24), el("MenuItem", "Milano", 200, 90, su=True)
+clic, attese = scrive_in(nome, [nome, voce], 2)
+ver(clic == [(207, 40)] and attese[0] < 0.3, "tendina aperta sopra: riclicca subito, un po' piu' in la'", (clic, attese))
+clic, attese = scrive_in(nome, [nome, voce], 1)
+ver(not clic, "se il clic e' arrivato non riclicca", clic)
+clic, attese = scrive_in(nome, [nome], 1)
+ver(not clic and attese == [0.7], "senza niente sopra: aspetta come prima, e un clic basta", (clic, attese))
+clic, attese = scrive_in(el("ComboBox", "Citta'", 200, 40, 160, 24), [nome], 0)
+ver(not clic, "una tendina non si riclicca: si richiuderebbe", clic)
+ver(77 not in S._NON_DICE, "e non decide per tutta la finestra", S._NON_DICE)
+scrive_in(nome, [nome], 0)
+clic, attese = scrive_in(nome, [nome], 0)
+ver(not clic and sum(attese) <= 0.1, "una finestra che non dice dov'e' il cursore: la seconda volta non lo aspetta piu'", (clic, attese))
+scrive_in(nome, [nome], 1)
+ver(77 not in S._NON_DICE, "e se poi lo dice si torna a crederle", S._NON_DICE)
+
+
+# ------------------------------------------------------------------ i nomi nelle pagine: via le scorciatoie, non le parole che ci somigliano
+corti = {"Salva con nome… Ctrl+Maiusc+S": "salva con nome", "Esci Alt+F4": "esci", "Chiudi ⇧⌘W": "chiudi", "Ingrandisci Ctrl++": "ingrandisci", "Aiuto F1": "aiuto",
+         "Email *": "email", "Nome (obbligatorio) *:": "nome", "Aggiorna Windows": "aggiorna windows", "Soluzione alternativa": "soluzione alternativa",
+         "Tasto Win 11": "tasto win 11", "...": "..."}
+ver({t: pc_pagina.corto(t) for t in corti} == corti, "«Salva con nome… Ctrl+S» e' «salva con nome», ma «Aggiorna Windows» resta intero",
+    {t: pc_pagina.corto(t) for t in corti if pc_pagina.corto(t) != corti[t]})
+
+
+# ------------------------------------------------------------------ aspettare una scritta mentre lavora un'altra chat
+def cerca_scritta(c_e_in, altra=True, davanti=9):
+    lette = []
+
+    def interroga(finestra=0, **_k):
+        lette.append(finestra)
+        return {"elementi": [el("Text", c_e_in.get(finestra, "altro"))]}
+    foto_lette = []
+    with finto(posto, mio=lambda: types.SimpleNamespace(finestra=5), _davanti=lambda: davanti), finto(S.insieme, chat_adesso=lambda: "a"), \
+            finto(S.turno_schermo, un_altro=lambda: {"chat": "b"} if altra else None), finto(elementi, _interroga=interroga), \
+            finto(riscontro, _scritte=lambda t: foto_lette.append(t) or []):
+        return S._c_e_scritto("Finito", True), lette, foto_lette
+
+
+esito, lette, foto_lette = cerca_scritta({0: "Finito"})
+ver(esito == "" and 0 not in lette and not foto_lette, "davanti c'e' il lavoro di un'altra chat: guarda solo la sua finestra", (esito, lette, foto_lette))
+esito, lette, foto_lette = cerca_scritta({5: "Finito"})
+ver(esito == "elenco", "e li' la scritta la trova", (esito, lette))
+esito, lette, foto_lette = cerca_scritta({0: "Finito"}, altra=False)
+ver(esito == "elenco" and lette == [5, 0], "se lavora da sola guarda anche la domanda che le si e' aperta davanti", (esito, lette))
+esito, lette, foto_lette = cerca_scritta({}, altra=False)
+ver(foto_lette == ["Finito"], "e se i pulsanti non lo dicono legge l'immagine", foto_lette)
+
+
+# ------------------------------------------------------------------ un riquadro disegnato (il menu del tasto destro di certi programmi)
+def compare(pezzo, scritte, destro=False):
+    letti = []
+    with finto(riscontro, _dove_e_cambiata=lambda *_a: pezzo, _leggi_pezzo=lambda p: letti.append(p) or scritte, _COMPARSO=collections.OrderedDict()), \
+            finto(S, _geometria=lambda: (0, 0, 1920, 1080)):
+        return riscontro.comparse((1, 1, None, (0, 0, 1000, 800)), (1, 1, None, (0, 0, 1000, 800)), {"elementi": [el("Button", "Apri")]}, destro), letti
+
+
+nuove, letti = compare((400, 300, 600, 500), ["Apri", "Copia indirizzo", "Salva immagine", "|"])
+ver(nuove == ["Copia indirizzo", "Salva immagine"], "si apre un menu disegnato: dice solo le scritte nuove", nuove)
+ver(compare((400, 300, 600, 500), ["Copia"])[0] == [] and compare((400, 300, 600, 500), ["Copia"], destro=True)[0] == ["Copia"],
+    "una scritta sola non basta, a meno che non si sia premuto il tasto destro")
+ver(compare((0, 0, 1000, 790), ["Uno", "Due", "Tre"])[0] == [], "se cambia quasi tutta la finestra non e' un menu")
+ver(compare((800, 600, 1000, 800), ["Uno", "Due"])[1] == [(800, 600, 1320, 1080)], "un menu che esce dal bordo della finestra si legge tutto", compare((800, 600, 1000, 800), ["Uno", "Due"])[1])
+
+
+# ------------------------------------------------------------------ Mac: finestre e menu che non si trovano per la via solita
+class AX:
+    """Un pezzo di finestra del Mac: solo gli attributi che servono."""
+    def __init__(self, **k):
+        self.k = k
+
+
+sotto = {}
+AS = types.SimpleNamespace(AXUIElementCreateApplication=lambda pid: sotto["app"], AXUIElementCreateSystemWide=lambda: "tutto",
+                           AXUIElementCopyElementAtPosition=lambda _s, x, y, _n: (0, sotto["punti"].get((x, y))) if (x, y) in sotto["punti"] else (-1, None))
+with finto(mac_vero, finestre=lambda: [{"numero": 3, "x": 50, "y": 60, "pid": 7, "app": "TextEdit"}], _attributo=lambda _a, e, n: e.k.get(n),
+           _coppia=lambda _a, v, _t: v, _testo=lambda v: str(v or ""), posizione=lambda: (100, 100)):
+    giusta, altra = AX(AXPosition=(51, 61)), AX(AXPosition=(300, 300))
+    sotto["app"] = AX(AXWindows=[altra, giusta], AXFocusedWindow=altra)
+    ver(mac_vero._quella_finestra(AS, 3)[3] is giusta, "Mac: la finestra si riconosce da dove sta")
+    sotto["app"] = AX(AXWindows=[], AXFocusedWindow=altra)
+    ver(mac_vero._quella_finestra(AS, 3)[2:] == ("TextEdit", altra), "se e' il foglio «vuoi salvare?» attaccato alla sua, legge quella")
+    sotto["app"] = AX(AXWindows=[])
+    try:
+        mac_vero._quella_finestra(AS, 3)
+        ver(False, "se il programma non dice niente, lo dice")
+    except mac_vero.ErroreMac:
+        ver(True, "se il programma non dice niente, lo dice")
+    m = AX(AXRole="AXMenu")
+    sotto["punti"] = {(108.0, 91.0): AX(AXRole="AXStaticText", AXParent=AX(AXRole="AXMenuItem", AXParent=m))}
+    ver(mac_vero._menu_sotto_il_mouse(AS) == [m], "Mac: il menu del tasto destro lo trova accanto al mouse")
+    sotto["punti"] = {(108.0, 109.0): AX(AXRole="AXButton", AXParent=m)}
+    ver(mac_vero._menu_sotto_il_mouse(AS) == [], "e un pulsante li' sotto non e' un menu")
+
+
+# ------------------------------------------------------------------ Linux: gli schermi li dice il sistema
+from app import strato  # noqa: E402
+
+with finto(strato, SU_LINUX=True, mac=types.SimpleNamespace(SU_MAC=False, altrove=lambda: True, schermi=lambda: [(0, 0, 1920, 1080), (1920, 0, 1280, 1024)])):
+    ver([tuple(s.values()) for s in foto.schermi()] == [(0, 0, 1920, 1080), (1920, 0, 1280, 1024)], "Linux: due monitor sono due schermi", foto.schermi())
+
+
+# ------------------------------------------------------------------ il browser che la persona usa davvero
+class Registro:
+    HKEY_CURRENT_USER = 1
+
+    def __init__(self, progid):
+        self.progid = progid
+
+    def OpenKey(self, *_a):  # noqa: N802
+        if self.progid is None:
+            raise OSError
+        return contextlib.nullcontext()
+
+    def QueryValueEx(self, *_a):  # noqa: N802
+        return self.progid, 1
+
+
+def predefinito(progid):
+    era = sys.modules.get("winreg")
+    sys.modules["winreg"] = Registro(progid)
+    try:
+        with finto(dove_app, os=types.SimpleNamespace(name="nt"), mac=types.SimpleNamespace(altrove=lambda: False)):
+            return dove_app.browser_predefinito()
+    finally:
+        sys.modules.pop("winreg") if era is None else sys.modules.update(winreg=era)
+
+
+trovati = [predefinito(p) for p in ("ChromeHTML", "MSEdgeHTM", "FirefoxURL-308046B0AF4A39CB", "BraveHTML", "MaxthonHTML", None)]
+ver(trovati == ["chrome", "edge", "firefox", "brave", "altro", ""], "riconosce il browser scelto in Windows, anche Firefox e Brave", trovati)
+
+
+def apre_gmail(browser="", predef="firefox", installati=("firefox", "chrome")):
+    aperti = []
+    with finto(dove_app, cerca_aperto=lambda *_a, **_k: [], browser_predefinito=lambda: predef, ricordo=lambda _c: {}, ricorda=lambda *_a, **_k: None,
+               _profilo_per=lambda *_a: ("", "", []), _apri_sito=lambda _s, b, _p: aperti.append(b), _aspetta=lambda *_a: None, leggi=lambda *_a: {"elementi": []},
+               chiede_accesso=lambda _d: "", _fine=lambda r, _d: " ".join(r), _prova_app=lambda _s: ("manca", None, "")), \
+            finto(dove_app.ps, _eseguibile_browser=lambda b: f"/{b}" if b in installati else ""), finto(cornice, passo=lambda _t: 1, esito=lambda *_a: None):
+        racconto = dove_app.vai("gmail", browser)
+    return aperti, racconto
+
+
+ver(apre_gmail()[0] == ["firefox"], "chi usa Firefox si ritrova Gmail in Firefox, non in Chrome", apre_gmail())
+ver(apre_gmail("firefox", predef="chrome")[0] == ["firefox"], "«aprilo in Firefox» apre Firefox", apre_gmail("firefox", predef="chrome"))
+ver(apre_gmail("firefox", predef="chrome", installati=("chrome",))[0] == ["chrome"], "se Firefox non c'e' usa quello che c'e'", apre_gmail("firefox", predef="chrome", installati=("chrome",)))
+ver(apre_gmail(predef="altro")[0] == [""], "un browser che Jack non conosce: lo apre il sistema, nel suo", apre_gmail(predef="altro"))
 
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

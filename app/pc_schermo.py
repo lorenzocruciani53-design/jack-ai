@@ -1042,11 +1042,24 @@ def _dalla_tendina(pg, campo: dict, testo: str) -> str:
     return f"Scelto «{giusta['n'][:60]}» in «{campo['n'][:50]}»"
 
 
+_NON_DICE: set[int] = set()   # finestre che non dicono dov'e' il cursore: aspettarlo ogni volta sarebbe tempo perso
+
+
 def _cursore_giusto(pg, campo: dict, x: int, y: int) -> None:
     """Prima di battere un tasto: il cursore e' nel campo voluto? Se e' rimasto in un altro si riclicca, poi lo si chiede al programma, e se non
     c'e' verso non si scrive niente."""
     from . import elementi
-    elementi.aspetta_cursore()
+    davanti, dice = posto._davanti(), posto._davanti() not in _NON_DICE
+    sopra = not campo.get("su") and any(e.get("su") for e in (riscontro.com_era() or {}).get("elementi") or [])
+    if elementi.aspetta_cursore((0.25 if sopra else 0.7) if dice else 0.1):
+        _NON_DICE.discard(davanti)
+    elif dice and campo["t"] in ("Edit", "Document") and not campo.get("img") and posto._davanti() == davanti:
+        # Non e' da nessuna parte: un menu o una tendina aperti si sono mangiati il clic, e il testo andrebbe perso. Si riclicca un po' piu' in la',
+        # se no due clic nello stesso punto sarebbero un doppio clic.
+        pg.click(x + 7 if x + 12 < (campo.get("z") or (0, 0, x + 13, 0))[2] else x - 7, y)
+        mano.mio()
+        if not elementi.aspetta_cursore(0.45):
+            _NON_DICE.add(davanti)
     for rimedio in (lambda: pg.click(x, y), lambda: elementi.dai_il_cursore(campo), None):
         altro = elementi.altro_campo(campo, x, y)
         if not altro:
