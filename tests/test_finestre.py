@@ -31,7 +31,7 @@ chat, code = c.get("/chat"), c.get("/code")
 chat_r, code_r = c.get("/chat?finestra=1&c=abc"), c.get("/code?finestra=1")
 chk("le quattro pagine si aprono", [p.status_code for p in (chat, code, chat_r, code_r)] == [200] * 4)
 # Un promemoria, una chiamata o una novita' non devono comparire una volta per ogni riquadro aperto.
-SOLO_PAGINA = {"apertura", "app-nuova", "configurazione", "impostazioni", "puntini-voce", "voce", "quotidiano", "novita", "lavori"}
+SOLO_PAGINA = {"apertura", "app-nuova", "configurazione", "impostazioni", "puntini-voce", "voce", "quotidiano", "riassunto", "novita", "lavori"}
 s_chat, s_code, s_chat_r, s_code_r = map(script, (chat.text, code.text, chat_r.text, code_r.text))
 chk("la pagina normale ha tutto", SOLO_PAGINA | {"editor", "code", "jackcode", "finestre"} <= s_chat and s_chat == s_code, SOLO_PAGINA - s_chat)
 chk("nel riquadro di una chat solo la chat", s_chat - s_chat_r == SOLO_PAGINA | {"editor", "code"}, (s_chat - s_chat_r) ^ SOLO_PAGINA)

@@ -8,14 +8,14 @@ sys.path.insert(0, str(RADICE))
 os.environ.setdefault("SECRET_KEY", "t")
 import json
 from fastapi.testclient import TestClient
-from app import ai_router, auth, main, scheda_chat as sc, storage, users
+from app import ai_router, diretta, lavori, main, scheda_chat as sc, storage, users
 from app.web_comune import _IN_CORSO
 
 ok = True
 def chk(n, c, extra=""):
     global ok; print("OK  " if c else "FAIL", n, "" if c else extra); ok &= bool(c)
 
-BUONA = {"scopo": "Vuoi un preventivo per il bagno.", "fatto": ["**Preventivo** da 1.200 €", 7, ""], "punto": "Manca la data.", "aspetta": "Scegli la data."}
+BUONA = {"in_breve": "Il preventivo è pronto: 1.200 €.", "fatto": [{"cosa": "**Ho scritto** il preventivo", "dettaglio": "1.200 €"}, "Ho cercato i prezzi", 7, {"cosa": ""}], "serve": ["Scegli la data.", 3], "dopo": "Lo mando."}
 chiamate, risposta = [], [json.dumps(BUONA)]
 async def finto(messaggi, riservata=False):
     chiamate.append((messaggi, riservata))
@@ -39,10 +39,10 @@ chk("la domanda finale", sc._domanda("Fatto.\n\nEcco qui. Vuoi che lo mandi a Ma
 chk("una domanda a meta' non conta", sc._domanda("Vuoi il blu? Ho scelto il blu.") == "")
 chk("la scelta coi pulsanti", sc._domanda("Eccoli.\n```scelta: Quale colore?\n- Blu\n- Rosso\n```") == "Quale colore?")
 chk("i suggerimenti non sono una domanda per la persona", sc._domanda("Ecco il testo.\n```suggerimenti\nLo traduci?\n```") == "")
-for rotta in ("", "non lo so", "{rotto", "[1]", '{"scopo": ""}', '{"scopo": ["x"], "punto": "y"}'):
+for rotta in ("", "non lo so", "{rotto", "[1]", '{"in_breve": ""}', '{"in_breve": ["x"], "dopo": "y"}'):
     chk(f"racconto non usabile: {rotta!r}", sc._racconto(rotta) is None)
 buono = sc._racconto("<think>{no}</think>Ecco: ```json\n" + json.dumps(BUONA) + "\n```")
-chk("racconto pulito campo per campo", buono and buono["fatto"] == ["Preventivo da 1.200 €"] and buono["aspetta"] == "Scegli la data.", buono)
+chk("racconto pulito campo per campo", buono and buono["fatto"] == [{"cosa": "Ho scritto il preventivo", "dettaglio": "1.200 €"}, {"cosa": "Ho cercato i prezzi", "dettaglio": ""}] and buono["serve"] == ["Scegli la data."], buono)
 
 with TestClient(main.app) as c:
     c.post("/login", data={"username": "lia", "password": "segreta123"})
@@ -53,7 +53,7 @@ with TestClient(main.app) as c:
     chk("i fatti arrivano senza AI", d["chiesto"] == "Fammi il preventivo" and d["manca"] and d["racconto"] is None and not chiamate, d)
     chk("le azioni vere, con ✓ e !", {a["testo"]: a["visto"] for a in d["azioni"]} == {"Mail mandata a Verdolini": True, "Messaggio scritto": False}, d)
     r = c.post(f"/api/conversations/{conv}/scheda", json={"lingua": "it"}).json()["racconto"]
-    chk("il racconto arriva", r["scopo"] == BUONA["scopo"] and len(chiamate) == 1, r)
+    chk("il racconto arriva", r["in_breve"] == BUONA["in_breve"] and len(chiamate) == 1, r)
     d = c.get(f"/api/conversations/{conv}/scheda").json()
     chk("riaperta (altro dispositivo): gia' pronta", d["racconto"] == r and not d["manca"])
     c.post(f"/api/conversations/{conv}/scheda", json={"lingua": "it"})
@@ -67,14 +67,29 @@ with TestClient(main.app) as c:
     chk("lingua inventata: italiano, nessun errore", c.post(f"/api/conversations/{conv}/scheda", json={"lingua": ["x"]}).status_code == 200)
     storage.salva_messaggio(conv, "user", "Cambia il prezzo")
     d = c.get(f"/api/conversations/{conv}/scheda").json()
-    chk("messaggio nuovo: il racconto vecchio non si mostra", d["racconto"] is None and d["stato"] == "ferma", d)
+    chk("messaggio nuovo: il racconto vecchio non si mostra", d["racconto"] is None and d["stato"] == "ferma" and len(d["fatto_prima"]) == 2, d)
 
     _IN_CORSO.setdefault("lia", {})[conv] = 1.0
     d = c.get(f"/api/conversations/{conv}/scheda").json()
     n = len(chiamate)
     p = c.post(f"/api/conversations/{conv}/scheda", json={}).json()
     chk("mentre Jack lavora: lo dice e non chiede il racconto", d["stato"] == "lavora" and not d["manca"] and p["racconto"] is None and len(chiamate) == n, d)
+    diretta.inizio("lia", conv, "Cambia il prezzo")
+    for tipo, dato in (("stato", "Cerco sul web…"), ("testo", "Ecco il **nuovo** "), ("testo", "prezzo")):
+        diretta.pezzo("lia", conv, tipo, dato)
+    v = c.get(f"/api/conversations/{conv}/scheda?vivo=1").json()["vivo"]
+    chk("dal vivo: passaggi e testo che sta scrivendo", v["passi"] == ["Cerco sul web…"] and v["scrive"] == "Ecco il nuovo prezzo" and v["secondi"] > 0, v)
+    storage.aggiorna_conversazione("lia", conv, {"locked": True})
+    chk("dal vivo col PIN chiuso: non si legge", c.get(f"/api/conversations/{conv}/scheda?vivo=1").status_code == 423)
+    storage.aggiorna_conversazione("lia", conv, {"locked": False})
+    diretta.fine("lia", conv)
     _IN_CORSO["lia"].clear()
+    chk("finito: il vivo si spegne", c.get(f"/api/conversations/{conv}/scheda?vivo=1").json() == {"vivo": None})
+    lavori._LAVORI["z"] = {"id": "z", "username": "lia", "titolo": "Ricerca", "stato": "in_corso", "conv_id": conv, "inizio": 1.0, "passi": ["Leggo"],
+                           "parti": [{"titolo": "Prezzi", "stato": "fatto"}, {"titolo": "Negozi", "stato": "in_corso"}]}
+    d = c.get(f"/api/conversations/{conv}/scheda").json()
+    chk("lavoro lungo in sottofondo: Jack sta lavorando, con le parti", d["stato"] == "lavora" and d["vivo"]["lavori"][0]["parti"][1]["titolo"] == "Negozi" and not d["manca"], d)
+    del lavori._LAVORI["z"]
 
     corta = chat(("Ciao", "Ciao! Come va?"), riempi=0)
     d = c.get(f"/api/conversations/{corta}/scheda").json()
@@ -104,6 +119,9 @@ with TestClient(main.app) as c:
 with TestClient(main.app) as c:
     chk("senza accesso: 401", c.get(f"/api/conversations/{corta}/scheda").status_code == 401)
     c.post("/login", data={"username": "ugo", "password": "segreta123"})
+    _IN_CORSO.setdefault("lia", {})[corta] = 1.0
+    chk("la chat di un altro mentre Jack ci lavora: niente dal vivo", c.get(f"/api/conversations/{corta}/scheda?vivo=1").json() == {"vivo": None})
+    _IN_CORSO["lia"].clear()
     chk("la chat di un altro: 404", c.get(f"/api/conversations/{corta}/scheda").status_code == 404 and c.post(f"/api/conversations/{corta}/scheda", json={}).status_code == 404)
 
 js = (RADICE / "static" / "riassunto.js").read_text(encoding="utf-8")

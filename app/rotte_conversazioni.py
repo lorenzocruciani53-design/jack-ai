@@ -153,13 +153,18 @@ def _scheda_vietata(request: Request, user: str, conv_id: str):
 
 
 @router.get("/api/conversations/{conv_id}/scheda")
-def api_scheda(request: Request, conv_id: str, lingua: str = "it"):
+def api_scheda(request: Request, conv_id: str, lingua: str = "it", vivo: bool = False):
     """A che punto e' una chat, senza aprirla: i fatti subito e il racconto se e' gia' pronto (scheda_chat.py)."""
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return _scheda_vietata(request, user, conv_id) or scheda_chat.leggi(
-        conv_id, scheda_chat.lingua_valida(lingua), conv_id in _IN_CORSO.get(user, {}))
+    dal = _IN_CORSO.get(user, {}).get(conv_id)
+    if vivo:  # la scheda aperta lo chiede di continuo: solo memoria. Quello che c'e' li' e' gia' di questo utente
+        adesso = scheda_chat.vivo(user, conv_id, dal)
+        if adesso and _bloccata_e_chiusa(request, user, conv_id):
+            return JSONResponse(_ERRORE_PIN, status_code=423)
+        return {"vivo": adesso}
+    return _scheda_vietata(request, user, conv_id) or scheda_chat.leggi(user, conv_id, scheda_chat.lingua_valida(lingua), dal)
 
 
 @router.post("/api/conversations/{conv_id}/scheda")

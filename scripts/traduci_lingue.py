@@ -78,15 +78,17 @@ _WINDOWS = _SCHERMO.format("Windows", "«Windows protected your PC», «More inf
 _PLAY = _SCHERMO.format("Android", "«Install», «More details», «Install anyway», «App not installed», «install unknown apps», «Downloads»")
 _SCHEDA = "Label on a small card that sums up one chat between the user and Jack, so that the user knows where it stands without opening it. "
 NOTE = {
-    "Aspetta da te": _SCHEDA + "Heading above what the user still has to decide or do: «Needed from you». NOT «wait for you».",
+    "Cosa ho fatto": _SCHEDA + "Heading, Jack speaking: «What I've done».",
+    "Cosa mi serve da te": _SCHEDA + "Heading, Jack speaking, above what he needs the user to decide or do: «What I need from you».",
+    "Cosa farei dopo": _SCHEDA + "Heading, Jack speaking, above his next step: «What I'd do next».",
+    "Niente: per ora non devi fare nulla.": _SCHEDA + "Under «What I need from you»: «Nothing: there's nothing you need to do for now».",
+    "Non ho potuto controllare che sia riuscita.": _SCHEDA + "Jack speaking about an action he took: «I couldn't check that it worked».",
+    "Jack ci sta lavorando": _SCHEDA + "Status: «Jack is working on it».",
+    "Scrivo la risposta": _SCHEDA + "What Jack is doing right now: «Writing the answer».",
     "Tocca a te": _SCHEDA + "Status of the chat: it is the user's turn to answer: «Your turn». Nothing to do with touching.",
-    "A che punto è": _SCHEDA + "Heading above the current state of the work: «Where it stands».",
-    "Cosa vuoi ottenere": _SCHEDA + "Heading above the user's goal: «Your goal». A label, not a question.",
     "Hai chiesto": _SCHEDA + "Heading above the user's own request: «You asked».",
-    "Cosa è stato fatto": _SCHEDA + "Heading above a list of things already done: «What's been done».",
     "Senza risposta": _SCHEDA + "Status: Jack has not answered the last message: «No reply yet».",
     "Ancora vuota": _SCHEDA + "Status: the chat has no messages yet: «Still empty».",
-    "Jack ci sta lavorando": _SCHEDA + "Status: «Jack is working on it».",
     "Riassunto": "Menu item that opens a short summary of a chat: the noun «Summary».",
     "Se Windows mostra «PC protetto», tocca «Ulteriori informazioni» e poi «Esegui comunque»: succede con le app nuove che non sono ancora nello Store.": _WINDOWS,
     "Apri «Jack.exe» dai Download. Se Windows mostra «PC protetto», tocca «Ulteriori informazioni» › «Esegui comunque».": _WINDOWS,

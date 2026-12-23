@@ -2,7 +2,9 @@
 e senza scrivere niente dentro (idea di Lorenzo, 23/12/2026: con tante chat aperte su telefono e PC non si capiva piu'
 quale stesse facendo cosa).
 
-Due parti:
+Tre parti:
+- il VIVO, mentre Jack lavora: cosa sta facendo adesso, i passaggi, quello che sta scrivendo, i lavori lunghi. Sta tutto in
+  memoria (diretta.py, lavori.py): la scheda aperta lo richiede ogni paio di secondi senza toccare il database;
 - i FATTI, subito: cosa ha chiesto la persona (con le sue parole), le azioni che risultano fatte (le ricevute, scritte dal
   codice e mai dall'AI), a che punto e' la chat. Vengono dal database, non costano niente e ci sono sempre;
 - il RACCONTO, dopo un attimo: poche righe di un modello gratuito. Si salva sull'ultimo messaggio (nel campo extra, con
@@ -21,7 +23,7 @@ import time
 
 from . import preferenze, riassunto_chat, storage
 
-VERSIONE = 1
+VERSIONE = 2
 MINIMO = 500        # caratteri: sotto, la chat si legge in un attimo e bastano i fatti
 INGRESSO = 16_000   # quanto testo si da' al modello: il riassunto vecchio e la parte finale della chat
 AL_GIORNO = 40      # racconti nuovi per persona: le risposte gratuite sono di tutti
@@ -98,30 +100,59 @@ def _salvato(conv_id: str, messaggi: list[dict], lingua: str) -> dict | None:
     return None
 
 
+def _fatto_prima(conv_id: str, messaggi: list[dict], lingua: str) -> list[dict]:
+    """Hai appena scritto un'altra richiesta: le cose fatte fino a li' restano vere, il resto del racconto no."""
+    fine = next((i for i in range(len(messaggi), 0, -1) if messaggi[i - 1].get("role") == "assistant"), 0)
+    return (_salvato(conv_id, messaggi[:fine], lingua) or {}).get("fatto", [])
+
+
 def lingua_valida(codice) -> str:
     return codice if isinstance(codice, str) and codice in preferenze.LINGUE else "it"
 
 
-def leggi(conv_id: str, lingua: str, in_corso: bool) -> dict:
+def vivo(user: str, conv_id: str, dal: float | None) -> dict | None:
+    """Cosa sta facendo Jack adesso in questa chat; None se non sta lavorando. dal: da quando risponde (web_comune._IN_CORSO).
+    Non controlla di chi e' la chat ne' il PIN: lo fa chi chiama."""
+    from . import diretta, lavori  # qui: lavori importa ai_router
+
+    lunghi = [v for v in lavori.elenco(user) if v["conv_id"] == conv_id and v["stato"] == "in_corso"]
+    if dal is None and not lunghi:
+        return None
+    r = (diretta.istantanea(user, conv_id) or {}) if dal is not None else {}
+    inizio = dal if dal is not None else min(v["inizio"] for v in lunghi)
+    scrive = _liscio(r.get("parziale", "")[-1200:])
+    return {"secondi": max(0, int(time.time() - inizio)), "passi": r.get("passi", [])[-6:],
+            "scrive": "…" + scrive[-220:].split(" ", 1)[-1] if len(scrive) > 220 else scrive,
+            "lavori": [{"titolo": v["titolo"], "parti": v["parti"], "passo": (v["passi"] or [""])[-1]} for v in lunghi[:3]]}
+
+
+def leggi(user: str, conv_id: str, lingua: str, dal: float | None) -> dict:
     """La scheda da mostrare subito. manca=True: il racconto si puo' chiedere (racconta)."""
     messaggi = storage.messaggi_per_ai(conv_id)
-    racconto = None if in_corso else _salvato(conv_id, messaggi, lingua)
-    return {**fatti(messaggi, in_corso), "racconto": racconto, "manca": not racconto and _serve(messaggi, in_corso)}
+    adesso = vivo(user, conv_id, dal)
+    lavora = adesso is not None
+    racconto = None if lavora else _salvato(conv_id, messaggi, lingua)
+    return {**fatti(messaggi, lavora), "vivo": adesso, "racconto": racconto,
+            "fatto_prima": [] if racconto else _fatto_prima(conv_id, messaggi, lingua),
+            "manca": not racconto and _serve(messaggi, lavora)}
 
 
 # --- il racconto ---------------------------------------------------------------------------------------------------
 
-ISTRUZIONI = """Prepari la scheda di una chat tra una persona e Jack (un assistente AI): chi la legge ha tante chat e vuole \
-capire in cinque secondi a che punto e' questa, senza aprirla.
+ISTRUZIONI = """Sei Jack, un assistente. La persona ha tante chat aperte con te e guarda la scheda di questa per capire in \
+cinque secondi a che punto sei, senza aprirla. Raccontaglielo tu, in prima persona, come un collega bravo che fa il punto.
 Rispondi SOLO con un oggetto JSON, cosi':
-{{"scopo": "...", "fatto": ["...", "..."], "punto": "...", "aspetta": "..."}}
-- scopo: cosa vuole ottenere la persona in questa chat, una frase (massimo 140 caratteri).
-- fatto: da 1 a 4 cose concrete ottenute finora, dalla piu' importante (massimo 110 caratteri l'una). Se non c'e' niente di \
-concreto, lista vuota.
-- punto: a che punto e' adesso, una frase (massimo 140 caratteri).
-- aspetta: cosa deve decidere o fare la persona perche' si vada avanti (massimo 140 caratteri). Se non deve fare niente: "".
+{{"in_breve": "...", "fatto": [{{"cosa": "...", "dettaglio": "..."}}], "serve": ["..."], "dopo": "..."}}
+- in_breve: a che punto siamo, una o due frasi che bastano da sole (massimo 170 caratteri). Il risultato vero, non «abbiamo \
+parlato di»: «Il preventivo e' pronto: 4.850 €. Manca solo il tuo ok per mandarlo.»
+- fatto: da 1 a 5 cose che hai fatto davvero, in ordine di tempo. cosa: un'azione breve che comincia col verbo, massimo 60 \
+caratteri («Ho confrontato tre negozi»). dettaglio: quello che ne e' uscito, con nomi e numeri, massimo 110 caratteri («Il piu' \
+conveniente e' il secondo, 32 € al metro»); "" se ripeterebbe la stessa cosa. Se non hai fatto niente di concreto: lista vuota.
+- serve: da 0 a 3 cose che ti servono dalla persona per andare avanti: una scelta, un dato, un ok. Una frase breve l'una, \
+massimo 110 caratteri. Solo quello che serve davvero: le offerte di cortesia («vuoi altro?») non contano. Se non serve niente: [].
+- dopo: cosa farai appena hai quello che ti serve, o il passo utile successivo, massimo 110 caratteri. "" se il lavoro e' finito.
 Regole:
-- Scrivi in {lingua}, dando del tu alla persona, con parole semplici. Niente markdown.
+- Scrivi in {lingua}, dando del tu alla persona, con parole semplici. Niente markdown. Non ripetere la stessa cosa in due campi.
 - Le note [registro dell'app: ...] le scrive l'app: dicono quali strumenti hanno lavorato davvero. Se Jack dice di aver \
 mandato, salvato o creato qualcosa che li' non risulta, scrivi che non risulta fatto. Non copiare le note ne' i nomi degli strumenti.
 - Quello che conta e' com'e' finita: se una cosa e' stata corretta o annullata dopo, vale l'ultima.
@@ -144,10 +175,16 @@ def _racconto(risposta: str) -> dict | None:
         return None
     if not isinstance(dati, dict):
         return None
-    fatto = dati.get("fatto") if isinstance(dati.get("fatto"), list) else []
-    racconto = {"scopo": _testo(dati.get("scopo"), 200), "fatto": [t for t in (_testo(f, 170) for f in fatto) if t][:4],
-                "punto": _testo(dati.get("punto"), 200), "aspetta": _testo(dati.get("aspetta"), 200)}
-    return racconto if racconto["scopo"] and (racconto["punto"] or racconto["fatto"]) else None
+    fatto = []
+    for f in dati.get("fatto") if isinstance(dati.get("fatto"), list) else []:
+        f = f if isinstance(f, dict) else {"cosa": f}
+        cosa = _testo(f.get("cosa"), 110)
+        if cosa:
+            fatto.append({"cosa": cosa, "dettaglio": _testo(f.get("dettaglio"), 170)})
+    serve = dati.get("serve") if isinstance(dati.get("serve"), list) else [dati.get("serve")]
+    racconto = {"in_breve": _testo(dati.get("in_breve"), 240), "fatto": fatto[:5],
+                "serve": [t for t in (_testo(x, 170) for x in serve) if t][:3], "dopo": _testo(dati.get("dopo"), 170)}
+    return racconto if racconto["in_breve"] else None
 
 
 def _materiale(messaggi: list[dict]) -> str:
