@@ -31,6 +31,17 @@ s = c.sbagliati("In tutto 6 × 14 = 94 euro")
 ok(len(s) == 1 and s[0].giusto == "84" and not s[0].poco, "un risultato proprio sbagliato si trova")
 ok("94" in c.arrotonda_bene("In tutto 6 × 14 = 94 euro"), "ma non si cambia da solo: potrebbe essere sbagliato il conto e non il risultato")
 ok(c.sbagliati("2.5 * 3 = 7.4")[0].giusto == "7.5", "i decimali col punto restano col punto")
+# Un numero che c'era gia' prima, che ha scritto l'utente o che e' arrotondato apposta non e' un errore; e una risposta con migliaia di conti non ferma Jack.
+for bene, chiesto in (("Dividete 50,00 € in tre: 16,67 × 3 = 50,00 €. In tutto pagate 50,00 €.", ""), ("16,67 × 3 = 50,00 €, un centesimo in più. In tutto **50,00 €**.", "dividi 50 euro in tre"),
+                      ("50 / 3 = 16,66 € per i primi due, 16,67 € per il terzo.", ""), ("(5,5 + 7 + 6) / 3 = 6,1 e qualcosa, cioè 6,2. La classe ha 6,1.", "la classe ha 6,1 di media, e io con 5,5 7 e 6?"),
+                      ("Hai scritto 50 / 3 = 16,66: è quasi giusto.", "50 / 3 fa 16,66?"), ("```python\nx = 50 / 3 = 16.66\n```", "")):
+    ok(c.arrotonda_bene(bene, chiesto) == bene, f"non si tocca: {bene}", c.arrotonda_bene(bene, chiesto))
+ok(c.arrotonda_bene("IVA: 9,99 × 0,22 = 2,19 €. Totale 9,99 + 2,19 = 12,18 €.") == "IVA: 9,99 × 0,22 = 2,20 €. Totale 9,99 + 2,20 = 12,19 €.", "cambiato un numero, cambia anche il totale che lo usa",
+   c.arrotonda_bene("IVA: 9,99 × 0,22 = 2,19 €. Totale 9,99 + 2,19 = 12,18 €."))
+import time as _tempo  # noqa: E402
+da = _tempo.perf_counter()
+c.arrotonda_bene("\n".join(f"{i} / 7 = {int(i / 7 * 100) / 100:.2f}".replace(".", ",") for i in range(1, 1500)))
+ok(_tempo.perf_counter() - da < 3, "millecinquecento conti sbagliati si rifanno in un attimo", _tempo.perf_counter() - da)
 ok(c.sbagliati("1.999 × 3 = 5.998")[0].giusto == "5.997", "le migliaia col punto restano col punto")
 
 # --- Il giorno e la data: oggi e' mercoledi' 23 dicembre 2026.
@@ -41,6 +52,12 @@ ok(g("Ti aspetto sabato 27 dicembre 2026 alle 9.", "scrivi che ci vediamo sabato
 ok(g("Il corso comincia lunedì 5 gennaio.", "quando comincia il corso?", oggi) == "Il corso comincia martedì 5 gennaio.", "se no si corregge il giorno")
 ok(g("Lunedì 5/01 si parte", "", oggi) == "Martedì 5/01 si parte", "anche scritto coi numeri, con la maiuscola")
 ok(g("Il ritiro è venerdì 26 dicembre.", "scrivi che lo passo a prendere venerdì", oggi) == "Il ritiro è venerdì 25 dicembre.", "anche quando c'è solo un venerdì (non si vedeva)")
+# Senza l'anno: conta la data piu' vicina a oggi, e una lontana puo' essere quella passata o la prossima.
+capodanno = datetime(2027, 1, 3, 10)
+for bene, quando in (("L'8 marzo era domenica 8 marzo.", oggi), ("La scuola è iniziata martedì 15 settembre.", oggi), ("La gara è lunedì 8 marzo.", oggi), ("Santo Stefano era sabato 26 dicembre.", capodanno),
+                     ("Hai pagato lunedì 28 dicembre, arriva entro martedì 5 gennaio.", capodanno)):
+    ok(g(bene, "", quando) == bene, f"non si tocca: {bene}", g(bene, "", quando))
+ok(g("Santo Stefano era venerdì 26 dicembre.", "", capodanno) == "Santo Stefano era sabato 26 dicembre.", "ma se e' sbagliata si corregge anche appena passata")
 for bene in ("Domani è giovedì 24 dicembre.", "venerdì 25 dicembre 2026", "Accadde martedì 3 marzo 2015.", "Nel 1998, lunedì 4 maggio, successe questo.",
              "lunedì 31 febbraio", "Ci vediamo sabato."):
     ok(g(bene, "", oggi) == bene, f"non si tocca: {bene}")

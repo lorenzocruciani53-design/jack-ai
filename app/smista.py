@@ -5,15 +5,15 @@ lo devo dire?» non ha nessuna delle parole giuste. Nell'esame grande (scripts/q
 a memoria 130 su 179. Qui lo decide un'AI svelta, mentre l'app prepara il resto; se non fa in tempo si va avanti come prima. Le si fanno vedere anche i
 titoli delle voci del manuale (manuale.py) che forse c'entrano: «ho trovato delle palline nere dietro la cucina» sono i topi.
 
-Al motore di ricerca vanno parole scelte dall'AI sull'argomento, mai la frase di chi scrive: e quello che somiglia a un nome, a un codice o a un indirizzo
-si toglie qui, senza fidarsi di lei."""
+Al motore di ricerca vanno parole scelte dall'AI sull'argomento, mai la frase di chi scrive: e quello che somiglia a un nome, a una ditta, a un codice o a un
+indirizzo si toglie qui, senza fidarsi di lei, guardando tutto quello che lei ha letto (pulisci). Chi usa un'altra AI per scegliere le parole passa di li'."""
 from __future__ import annotations
 
 import re
 import unicodedata
 from datetime import datetime
 
-from . import campi, conoscenti, da_cercare, regole
+from . import campi, conoscenti, da_cercare, manuale, regole
 
 LUNGA = 600          # una domanda vera e' corta: piu' lunga di cosi' e' quasi sempre un testo da lavorare
 TEMPO = 2.5          # secondi, poi si risponde senza
@@ -29,8 +29,8 @@ CERCA: <da 4 a 9 parole per un motore di ricerca>
 NO
    se e' un saluto, uno sfogo, un testo da scrivere, correggere, riassumere o tradurre, un conto con i numeri gia' dati, un esercizio, un indovinello, un
    parere, un'idea, codice da scrivere, una spiegazione che si trova in ogni libro di scuola, o una cosa che sa solo chi scrive
-Nelle parole da cercare solo l'argomento: mai nomi di persone o di ditte, indirizzi, numeri di telefono, fatti privati. Per leggi, tasse, uffici e lavoro
-aggiungi «Italia {anno}»; per telefoni e programmi il nome del modello o del programma, se c'e'."""
+Nelle parole da cercare solo l'argomento, in minuscolo (con la maiuscola solo marche, posti e sigle): mai nomi di persone o di ditte, indirizzi, numeri di
+telefono, fatti privati. Per leggi, tasse, uffici e lavoro aggiungi «Italia {anno}»; per telefoni e programmi il nome del modello o del programma, se c'e'."""
 _CON_LE_SCHEDE = """
 
 Ma prima guarda queste schede, gia' pronte e controllate:
@@ -66,10 +66,18 @@ def da_chiedere(chiesto, history=()) -> bool:
     return not _solo_un_conto(piano) and not da_cercare.privata(chiesto, history) and not conoscenti.chiede_di_loro(piano)
 
 
+def _il_filo(history) -> list[tuple[str, str]]:
+    return [(m["role"], " ".join(m["content"].split())[:300]) for m in list(history or ())[-4:] if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
+
+
+def ha_letto(chiesto: str, history) -> str:
+    """Tutto quello che l'AI svelta legge di lui: serve a pulisci, perche' un nome detto due messaggi fa puo' tornare nelle parole da cercare."""
+    return "\n".join([chiesto, *(testo for _, testo in _il_filo(history))])
+
+
 def richiesta(chiesto: str, history, adesso: datetime, schede: list[str] | None = None) -> list[dict]:
     """La domanda con quello che si diceva prima («e per mio figlio?» da sola non dice niente). schede: i titoli delle voci del manuale in forse."""
-    prima = [(m["role"], " ".join(m["content"].split())[:300]) for m in list(history or ())[-4:] if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
-    filo = "".join(f"{'PERSONA' if chi == 'user' else 'ASSISTENTE'}: {testo}\n" for chi, testo in prima)
+    filo = "".join(f"{'PERSONA' if chi == 'user' else 'ASSISTENTE'}: {testo}\n" for chi, testo in _il_filo(history))
     pronte = _CON_LE_SCHEDE.format(schede="\n".join(f"{n}. {s}" for n, s in enumerate(schede, 1))) if schede else ""
     return [{"role": "system", "content": _ISTRUZIONI.format(anno=adesso.year) + pronte},
             {"role": "user", "content": (f"PRIMA SI DICEVANO:\n{filo}\nADESSO " if filo else "") + f"LA PERSONA SCRIVE:\n{chiesto.strip()}"}]
@@ -81,26 +89,102 @@ def schede_scelte(detto: str, quante: int) -> list[int]:
     return list(dict.fromkeys(int(n) - 1 for n in re.findall(r"\d+", m[1]) if 1 <= int(n) <= quante))[:2] if m else []
 
 
-_CODICI = re.compile(r"\S*@\S*|\b(?=\w*\d)(?=\w*[a-z])\w{9,}\b|\b\d{5,}\b|\b(?:via|viale|corso|piazza|vicolo|largo)\s+[a-z]\w+(?:\s+\d+)?", re.I)
-_MAIUSCOLA_DENTRO = re.compile(r"(?<![.!?:\n«\"(])\s([A-ZÀ-Þ][a-zà-ÿ']{2,})")
-# Le maiuscole che servono a cercare: posti, marche, programmi. Tutte le altre che ha scritto l'utente possono essere persone o ditte.
-_SI_PUO = frozenset("""italia italiano roma milano torino napoli europa ue inps inail asl caf aci pra isee spid cie iphone ipad android samsung xiaomi huawei motorola oppo pixel
-google apple microsoft windows mac macbook excel word powerpoint outlook gmail whatsapp telegram instagram facebook tiktok youtube netflix spotify amazon ebay vinted subito paypal postepay
-satispay chrome safari firefox edge drive foto maps meet zoom teams canva photoshop wordpress python javascript java linux ubuntu github docker trenitalia italo ryanair easyjet
-airbnb booking ikea bosch whirlpool samsung lg sony hp epson canon brother fiat ford toyota volkswagen renault peugeot natale pasqua capodanno ferragosto epifania stato comune regione ministero
-agenzia entrate poste polizia carabinieri prefettura questura tribunale tachipirina moment oki aspirina brufen voltaren augmentin zitromax gaviscon
-svizzera turchia egitto londra inghilterra america parigi barcellona madrid berlino vienna praga budapest lisbona atene amsterdam bruxelles new york dublino""".split()) | frozenset(regole.PAESI.split())
+# Posta, codici, numeri lunghi, date intere, targhe, vie.
+_CODICI = re.compile(r"\S*@\S*|\b(?=\w*\d)(?=\w*[A-Za-z])\w{9,}\b|\b\d{5,}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b[A-Za-z]{2}[ -]?\d{3}[ -]?[A-Za-z]{2}\b|"
+                     r"\b(?:[Vv]ia|[Vv]iale|[Cc]orso|[Pp]iazza|[Vv]icolo|[Ll]argo|[Ss]trada)\s+(?:(?:[a-z]{1,5}\s+)?[A-ZÀ-Þ][a-zà-ÿ]\w*(?:\s+[A-ZÀ-Þ][a-zà-ÿ]\w*)?(?:\s+\d+)?|\w+\s+\d+)")
+# Le parole con la maiuscola che servono a cercare: posti, uffici, sigle, marche, programmi. Le altre che ha scritto l'utente possono essere persone o ditte.
+_SI_PUO = frozenset("""
+italia italiano italiana roma milano torino napoli palermo genova bologna firenze bari catania venezia verona messina padova trieste taranto brescia parma modena reggio calabria
+emilia perugia ravenna livorno cagliari foggia rimini salerno ferrara sassari latina monza siracusa pescara bergamo forli cesena trento vicenza terni bolzano novara piacenza ancona
+andria arezzo udine pesaro lecce alessandria barletta pistoia pisa catanzaro lucca brindisi treviso como varese caserta asti ragusa cremona cosenza pavia trapani massa carrara viterbo
+potenza crotone matera agrigento benevento campobasso isernia aosta savona imperia spezia cuneo biella vercelli verbania lecco lodi mantova sondrio belluno rovigo gorizia pordenone
+siena grosseto prato macerata fermo ascoli piceno rieti frosinone teramo chieti avellino vibo valentia enna caltanissetta nuoro oristano olbia lombardia piemonte veneto liguria
+toscana umbria marche lazio abruzzo molise campania puglia basilicata sicilia sardegna friuli venezia giulia trentino alto adige valle
+europa europeo europea ue svizzera turchia egitto londra inghilterra america usa parigi barcellona madrid berlino vienna praga budapest lisbona atene amsterdam bruxelles new york dublino
+monaco francoforte marsiglia nizza valencia siviglia porto istanbul tokyo bangkok miami california canarie tenerife ibiza maiorca creta corfu santorini mykonos zara spalato dubrovnik
+inps inail asl usl ats ausl caf aci pra isee dsu spid cie cns pec aire anpr cup nre fse ssn durc visura catasto ade agcom arera ivass consob covip mef miur mim invalsi inapp cnel cigs
+stato comune regione provincia ministero agenzia entrate poste polizia carabinieri prefettura questura tribunale motorizzazione dogana ambasciata consolato farnesina guardia finanza
+imu tari tasi irpef irap iva tfr tfm naspi dis coll rol ccnl rsu cud cu unico anf auu adi sfl ape ires ztl gpl rc abs esp adas usb hdmi ssd hdd ram cpu gpu vpn dns ip ssh pdf jpg png csv xml html css sql
+json led lcd oled wifi bluetooth nfc sim esim sms mms gps qr pin puk imei otp atm pos iban bic swift sepa btp bot cct etf taeg tan tasso isin haccp scia cila ape epc pvc abs hiv hpv psa tsh ves pcr
+tac rmn ecg dsa adhd bes pei pdp dop igp bio fans tso nhs esta eta etias ehic team ape iso din cee ce uni ice bmi imc
+gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre lunedi martedi mercoledi giovedi venerdi sabato domenica natale pasqua pasquetta capodanno
+ferragosto epifania befana carnevale halloween immacolata santo stefano quaresima avvento
+iphone ipad ipod macbook imac airpods apple watch android samsung galaxy xiaomi redmi poco huawei honor motorola oppo realme oneplus nothing pixel google nokia sony xperia lg asus acer lenovo
+dell hp msi toshiba microsoft surface windows mac macos ios linux ubuntu debian raspberry chromebook playstation xbox nintendo switch steam epson canon brother logitech kindle kobo garmin fitbit
+excel word powerpoint outlook onenote onedrive access teams office gmail drive docs sheets fogli documenti foto maps meet calendar chrome safari firefox edge opera brave icloud dropbox notion
+zoom skype canva photoshop gimp capcut vlc libreoffice openoffice acrobat adobe wordpress shopify wix python javascript typescript java kotlin php docker git github gitlab node npm react django
+flask postgres postgresql mysql sqlite mongodb whatsapp telegram signal instagram facebook messenger tiktok youtube snapchat discord twitch linkedin pinterest reddit twitter threads alexa siri
+netflix disney prime video spotify audible dazn sky raiplay rai mediaset now tv amazon ebay vinted subito wallapop zalando shein temu aliexpress mediaworld unieuro euronics ikea decathlon
+leroy merlin esselunga coop conad lidl eurospin aldi carrefour paypal postepay bancoposta satispay klarna scalapay revolut hype bancomat visa mastercard nexi unicredit intesa sanpaolo fineco
+tim vodafone windtre wind iliad fastweb tiscali postemobile ho kena eolo enel eni plenitude edison sorgenia iren hera acea octopus trenitalia trenord italo frecciarossa intercity flixbus itabus
+ryanair easyjet wizz air ita airways volotea vueling lufthansa blablacar uber telepass unipolmove autostrade airbnb booking tripadvisor interrail
+bosch whirlpool indesit ariston candy hoover electrolux rex siemens miele beko haier smeg dyson bimby folletto delonghi nespresso daikin mitsubishi vaillant immergas baxi beretta
+fiat panda punto alfa romeo lancia jeep ford fiesta focus toyota yaris volkswagen golf polo audi bmw mercedes opel corsa peugeot renault clio citroen dacia sandero duster hyundai kia nissan mazda
+honda suzuki skoda seat cupra volvo mini smart tesla byd piaggio vespa yamaha ducati kawasaki
+tachipirina paracetamolo moment oki aspirina brufen ibuprofene voltaren diclofenac augmentin amoxicillina zitromax azitromicina gaviscon imodium enterogermina plasil buscopan spasmex toradol
+novalgina efferalgan nurofen aulin xanax lexotan tavor eutirox cortisone bentelan ventolin vivin fluimucil bisolvon zerinol
+""".split()) | frozenset(regole.PAESI.split())
+_DI_CASA = frozenset("mamma papa nonna nonno zia zio babbo".split())                      # non dicono chi e'
+_NON_E_UN_NOME = {"aurora": "boreal", "franco": "svizzer", "franchi": "svizzer", "rosa": ""}  # «aurora boreale», «cambio franco svizzero»
+# Dopo una di queste viene spesso il nome di una persona o di una ditta.
+_PRIMA_DI_UN_NOME = re.compile(
+    r"\b(?:signor[aei]?|sig|sigra|dott?|dottor(?:e|essa|i)?|dottssa|prof|profssa|professor(?:e|essa|i)?|ing|ingegner[ei]?|avv|avvocat[oa]|geom|geometra|rag|ragionier[ea]|maestr[oa]|capo|"
+    r"titolare|responsabile|direttor[ei]|direttrice|colleg(?:a|hi|he)|amic(?:o|a|i|he)|vicin[oaie]|padron[ea]|padrone di casa|inquilin[oaie]|coinquilin[oaie]|zi[oa]|cugin[oaie]|cognat[oaie]|nipot[ei]|"
+    r"suocer[oaie]|figli[oa]|fratell[oi]|sorell[ae]|marito|moglie|compagn[oa]|fidanzat[oa]|ragazz[oa]|nonn[oa]|mamma|papa|madre|padre|famiglia|ditta|azienda|societa|impresa|studio|negozio|"
+    r"ristorante|pizzeria|bar|officina|hotel|albergo|clinica|cooperativa|agenzia|di nome|si chiama|mi chiamo|chiamat[oa]|cognome|(?:lavor\w+|assunt[oa]|stage|colloquio|licenziat[oa]|contratto) "
+    r"(?:a|al|alla|da|dal|dalla|in|per|per la|presso|con))\W*$")
+_UNA_PAROLA = re.compile(r"[^\W\d_]+")
+_GRIDA = 0.6        # tante maiuscole cosi' in una riga: scrive tutto maiuscolo, e non vogliono dire niente
 
 
-def pulisci(detto: str, chiesto: str) -> str:
-    """Le parole da cercare, o "" se non serve cercare. Quello che puo' essere di una persona non esce."""
+def _come_l_ha_scritte(letto: str) -> dict[str, tuple[bool, bool]]:
+    """Ogni parola di quel testo: (con la maiuscola in mezzo a una frase, dopo «il signor», «la ditta», «si chiama»…)."""
+    fuori: dict[str, tuple[bool, bool]] = {}
+    for riga in letto[:20000].splitlines():
+        lettere = sum(map(str.isalpha, riga))
+        grida = lettere > 3 and sum(map(str.isupper, riga)) > _GRIDA * lettere
+        for m in _UNA_PAROLA.finditer(riga):
+            davanti = riga[max(0, m.start() - 40):m.start()]
+            dentro = m[0][0].isupper() and not grida and re.search(r"[^\s«\"“(*#-]", davanti) is not None and re.search(r"[.!?:…][\s«\"“(*]*$", davanti) is None
+            persona = _PRIMA_DI_UN_NOME.search(_senza_accenti(davanti).replace(".", "")) is not None
+            n = _senza_accenti(m[0])
+            gia = fuori.get(n, (False, False))
+            fuori[n] = (gia[0] or dentro, gia[1] or persona)
+    return fuori
+
+
+def _conosciuta(n: str) -> bool:
+    """Una parola italiana come le altre: sta nel manuale o fra quelle delle regole."""
+    return manuale.radice(n) in manuale._carica().raro or regole._ESCE.fullmatch(n) is not None
+
+
+def _puo_uscire(scritta: str, dopo: str, lette: dict[str, tuple[bool, bool]]) -> bool:
+    """Una parola scelta dall'AI: puo' andare al motore di ricerca? Le sue si'; quelle dell'utente solo se non possono essere il nome di qualcuno."""
+    for parte in _UNA_PAROLA.findall(scritta):   # «D'Angelo», «Rossi-Bianchi»
+        n = _senza_accenti(parte)
+        if n in conoscenti.NOMI and n not in _DI_CASA and not (n in _NON_E_UN_NOME and _senza_accenti(dopo).startswith(_NON_E_UN_NOME[n])):
+            return False
+        if n not in lette or len(n) < 2:
+            continue
+        maiuscola, persona = lette[n]
+        if n in conoscenti.COGNOMI and (persona or maiuscola and n not in _SI_PUO or parte[0].isupper() and n not in _SI_PUO):
+            return False
+        if n in _SI_PUO:
+            continue
+        if maiuscola and persona or not _conosciuta(n) and (maiuscola or persona or parte[0].isupper()):
+            return False
+    return True
+
+
+def pulisci(detto: str, letto: str) -> str:
+    """Le parole da cercare, o "" se non serve cercare. Quello che puo' essere di una persona non esce. letto: tutto quello che l'AI che le ha scelte ha letto
+    di lui (ha_letto): la domanda, i messaggi di prima, i ricordi."""
     m = re.match(r"^\W*CERCA\b\W*(.+)", (detto or "").strip())
     if not m:
         return ""
-    parole = re.sub(r"\bNO\b\W*$", "", m[1]).strip(" «»\"'*.;:<>")
-    parole = " ".join(re.sub(r"[«»\"*<>|]", " ", _CODICI.sub(" ", parole)).split())
-    sue = {_senza_accenti(p) for p in _MAIUSCOLA_DENTRO.findall(chiesto)} - _SI_PUO
-    tenute = [p for p in parole.split() if (n := _senza_accenti(p).strip(".,;:?!'")) not in conoscenti.NOMI and n not in sue]
+    parole = re.sub(r"\bNO\b\W*$", "", m[1][:400]).strip(" «»\"'*.;:<>")
+    parole = re.sub(r"[«»\"“”*<>|()\[\]]", " ", _CODICI.sub(" ", parole)).split()
+    lette = _come_l_ha_scritte(letto)
+    tenute = [p for p, dopo in zip(parole, [*parole[1:], ""]) if _puo_uscire(p, dopo, lette)]
     parole = " ".join(tenute[:PAROLE])
     return parole if len(tenute) >= 2 and len(parole) >= 8 and not da_cercare._DATI_PERSONALI.search(parole) else ""
-

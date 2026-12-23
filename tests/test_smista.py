@@ -39,6 +39,32 @@ SEGRETI = (("CERCA: Mario Brambilla licenziamento malattia Italia 2026", "il sig
 for detto, chiesto, segreti in SEGRETI:
     r = P(detto, chiesto).lower()
     chk(f"non esce: {detto[:50]}", not any(s in r for s in segreti), r)
+L = smista.ha_letto
+_u, _j = (lambda x: {"role": "user", "content": x}), (lambda x: {"role": "assistant", "content": x})
+PRIMA = [_u("Il mio capo Gaspare Verdolini mi ha sospeso"), _j("Mi dispiace. Verdolini ti ha dato una lettera?")]
+for storia, chiesto, detto, giusto in (
+        (PRIMA, "e può farlo senza una lettera scritta?", "CERCA: sospensione lavoro senza lettera Verdolini Italia 2026", "sospensione lavoro senza lettera Italia 2026"),
+        ([], "il mio capo verdolini non mi paga lo stipendio, che faccio?", "CERCA: Verdolini stipendio non pagato Italia 2026", "stipendio non pagato Italia 2026"),
+        ([], "il mio capo verdolini non mi paga lo stipendio, che faccio?", "CERCA: verdolini stipendio non pagato", "stipendio non pagato"),
+        ([], "IL MIO CAPO VERDOLINI NON MI PAGA", "CERCA: Verdolini stipendio non pagato", "stipendio non pagato"),
+        ([], "il mio capo rossi non mi paga", "CERCA: rossi stipendio non pagato", "stipendio non pagato"),
+        ([], "ho gli occhi rossi che bruciano", "CERCA: occhi rossi bruciore cause", "occhi rossi bruciore cause"),
+        ([], "la signora D'Angelo fa rumore di notte, che faccio?", "CERCA: D'Angelo rumori notturni condominio", "rumori notturni condominio"),
+        ([], "lavoro alla ACMEX da due anni, mi spettano gli scatti?", "CERCA: ACMEX scatti di anzianità contratto", "scatti di anzianità contratto"),
+        ([], "la ditta Moderna mi deve dei soldi", "CERCA: ditta Moderna recupero credito", "ditta recupero credito"),
+        ([], "ho una multa con la targa ZZ999ZZ, faccio ricorso?", "CERCA: multa ZZ999ZZ ricorso prefetto", "multa ricorso prefetto"),
+        ([], "la targa è zz 999 zz, faccio ricorso?", "CERCA: multa ZZ 999 ZZ ricorso prefetto", "multa ricorso prefetto"),
+        ([], "sono nato il 12/03/1970, quando vado in pensione?", "CERCA: pensione vecchiaia nato 12/03/1970", "pensione vecchiaia nato"),
+        ([], "abito in via dei Mille, come disdico l'affitto?", "CERCA: disdetta affitto via dei Mille", "disdetta affitto"),
+        # Queste invece servono a cercare.
+        ([], "come richiedo l'Assegno Unico?", "CERCA: assegno unico domanda INPS Italia 2026", "assegno unico domanda INPS Italia 2026"),
+        ([], "il corso haccp serve per un bar?", "CERCA: corso HACCP obbligatorio bar Italia 2026", "corso HACCP obbligatorio bar Italia 2026"),
+        ([], "come disdico fastweb?", "CERCA: disdetta Fastweb fibra Italia 2026", "disdetta Fastweb fibra Italia 2026"),
+        ([], "quando si vede l'aurora boreale?", "CERCA: aurora boreale Norvegia periodo", "aurora boreale Norvegia periodo"),
+        ([], "dove si fa il foglio rosa?", "CERCA: foglio rosa motorizzazione Italia 2026", "foglio rosa motorizzazione Italia 2026"),
+        ([], "il saturimetro segna 93, va bene?", "CERCA: saturimetro 93 valori normali", "saturimetro 93 valori normali")):
+    chk(f"esce solo quello che serve: {detto}", P(detto, L(chiesto, storia)) == giusto, P(detto, L(chiesto, storia)))
+chk("anche quello che Jack sa di lui", P("CERCA: patente rinnovo sindrome di Meniere Ginevrina", "ogni quanto si rinnova?\n\nSua zia si chiama Ginevrina") == "patente rinnovo sindrome di Meniere")
 chk("i posti e le marche restano", all(x in P("CERCA: volo Tokyo Giappone visto Ryanair Iphone Italia 2026", "per il Giappone serve il visto? volo con Ryanair e ho un Iphone") for x in ("Giappone", "Ryanair", "Iphone")))
 chk("mai piu' di dieci parole", len(P("CERCA: " + "parola " * 30, "x").split()) == 10)
 r = smista.richiesta("e per mio figlio?", [{"role": "user", "content": "quanto dura il passaporto?"}, {"role": "assistant", "content": "Dieci anni. " * 200}], datetime(2026, 12, 23))
@@ -48,7 +74,7 @@ chk("coi titoli delle voci del manuale", "1. Topi in casa\n2. Muffa sui muri" in
 for detto, giuste in (("SCHEDA: 2", [1]), ("**SCHEDA: 1**", [0]), ("SCHEDE: 1, 3", [0, 2]), ("SCHEDA: 3 e 1", [2, 0]), ("SCHEDA: 9", []), ("SCHEDA: 0", []), ("CERCA: scheda madre 2 prezzo", []), ("NO", []), ("", []), (None, [])):
     chk(f"la scheda scelta: {detto!r}", smista.schede_scelte(detto, 3) == giuste, smista.schede_scelte(detto, 3))
 da = time.perf_counter()
-for f in ("a" * 600, "A " * 300, "via " * 150, "Via Roma " * 60, "1a" * 300):
+for f in ("a" * 600, "A " * 300, "via " * 150, "Via Roma " * 60, "1a" * 300, "signor " * 3000, "Verdolini " * 2000, "\"( " * 6000):
     smista.da_chiedere(f); P("CERCA: " + f, f)
 chk("svelto anche coi testi strani", time.perf_counter() - da < 0.5, time.perf_counter() - da)
 
@@ -116,6 +142,24 @@ chiedi(TOPI, (9, ""), (9, ""))
 chk("se non risponde nessuno, la voce va accanto solo se somiglia abbastanza", "manuale" not in accanto[-1] and not cercate, accanto[-1][-200:])
 chiedi("ho visto un topo in cucina, come lo prendo?", (0, "CERCA: non deve servire"))
 chk("la voce sicura non aspetta nessuno", not viste and not cercate and "lana di ferro" in accanto[-1], (viste, cercate))
+# Una chat col PIN, o con un documento dentro: nessun'altra AI la legge prima.
+chiedi(FRASE, (0, "CERCA: non deve servire"), conv_protetta=True)
+chk("chat col PIN: non si chiede a nessuno", not viste and not cercate, (viste, cercate))
+risposte.update(nvidia_nim=(0, "CERCA: non deve servire")); viste.clear(); cercate.clear()
+asyncio.run(ai_router.chat_completion([_u("Leggi ![referto.pdf](/media/x/referto.pdf)"), _j("È una visita.")], FRASE, username=""))
+chk("chat con un allegato: non si chiede a nessuno", not viste and not cercate, (viste, cercate))
+# A voce, quelle chat vanno solo a chi non addestra coi testi.
+from app import voce_veloce  # noqa: E402
+detti = []
+async def voce_finta(history, messaggio, *a, riservati=False, **k):
+    detti.append(riservati)
+    return "Va bene."
+voce_veloce.rispondi = voce_finta
+asyncio.run(ai_router.chat_completion([], "e poi che succede?", username="", vocale=True))
+asyncio.run(ai_router.chat_completion([], "e poi che succede?", username="", vocale=True, conv_protetta=True))
+asyncio.run(ai_router.chat_completion([_u("Leggi ![referto.pdf](/media/x/referto.pdf)"), _j("È una visita.")], "e poi che succede?", username="", vocale=True))
+asyncio.run(ai_router.chat_completion([_u("che dice la posta?"), {**_j("Il pacco arriva martedì."), "riservato": True}], "e poi che succede?", username="", vocale=True))
+chk("a voce: PIN, allegati e posta solo a chi non addestra", detti == [False, True, True, True], detti)
 smista.ACCESO = False
 chiedi(TOPI)
 chk("spento: niente AI", not viste, viste)

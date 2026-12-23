@@ -4,7 +4,7 @@ Le AI fanno i passaggi giusti e poi sbagliano l'ultima cifra («82 ÷ (1,75 × 1
 rileggono le uguaglianze scritte in cifre e si rifanno. Nessuna AI: un paio di millesimi.
 
 - sbagliati(testo): le uguaglianze che non tornano, col risultato vero;
-- arrotonda_bene(testo): mette a posto da se' quelle sbagliate solo nell'ultima cifra, anche dove il numero e' ripetuto dopo.
+- arrotonda_bene(testo, chiesto): mette a posto da se' quelle sbagliate solo nell'ultima cifra, anche dove il numero e' ripetuto dopo.
 
 Quello che non si capisce con certezza (percentuali sommate, unita' diverse, frazioni di ore) si lascia stare."""
 from __future__ import annotations
@@ -106,11 +106,42 @@ def sbagliati(testo: str) -> list[Sbagliato]:
     return fuori
 
 
-def arrotonda_bene(testo: str) -> str:
-    """Le ultime cifre sbagliate messe a posto, anche dove lo stesso numero e' ripetuto dopo («**26,7**»)."""
+_CODICE = re.compile(r"```.*?(?:```|\Z)", re.S)
+_NUMERO = re.compile(rf"(?<![\w.,]){_NUM}")
+
+
+def _correggi(testo: str, chiesto: str) -> str:
+    """Un passaggio di arrotonda_bene."""
+    codice = [m.span() for m in _CODICE.finditer(testo)]
+    dove: dict[float, int] = {}   # ogni numero della risposta, dov'e' la prima volta
+    for m in _NUMERO.finditer(testo):
+        dove.setdefault(numero(m[0]), m.start())
+    suoi = {numero(m[0]) for m in _NUMERO.finditer((chiesto or "")[:20000])}
+    da_fare = []
     for s in sbagliati(testo):
-        if s.poco and s.detto in testo and re.search(r"[.,]\d", s.detto):
-            inizio = next((x.dove[0] for x in sbagliati(testo) if x.conto == s.conto and x.detto == s.detto), None)
-            if inizio is not None:
-                testo = testo[:inizio] + re.sub(rf"(?<![\d.,]){re.escape(s.detto)}(?![\d]|[.,]\d)", s.giusto, testo[inizio:])
+        inizio, detto = s.dove[0], abs(numero(s.detto))
+        if (s.poco and re.search(r"[.,]\d", s.detto) and detto not in suoi and dove.get(detto, inizio) >= inizio - 1
+                and abs(numero(s.giusto)) not in dove and not any(a <= inizio < b for a, b in codice)):
+            da_fare.append(s)
+    for s in reversed(da_fare):
+        a, b = s.dove
+        dopo = testo[b:]
+        if len(da_fare) <= 10:   # «IMC = 26,7. Il tuo **26,7** vuol dire…»
+            dopo = re.sub(rf"(?<![\w.,]){re.escape(s.detto)}(?![\d]|[.,]\d)", s.giusto, dopo)
+        testo = testo[:a] + s.giusto + dopo
     return testo
+
+
+def arrotonda_bene(testo: str, chiesto: str = "") -> str:
+    """Le ultime cifre sbagliate messe a posto, anche dove lo stesso numero e' ripetuto dopo («**26,7**»). Un numero che c'era gia' prima, o nella domanda,
+    non e' il risultato di quel conto: in «100,00 € in tre: 33,33 × 3 = 100,00 €» si lascia. Cosi' come quando il numero giusto e' scritto li' accanto («33,34 €
+    per il primo, 33,33 € per gli altri»): e' voluto."""
+    prima = nuovo = testo or ""
+    if "=" not in prima and "≈" not in prima and "→" not in prima:
+        return prima
+    for _ in range(3):   # cambiato lo sconto, cambia anche il totale che lo usa
+        ancora = _correggi(nuovo, chiesto)
+        if ancora == nuovo:
+            break
+        nuovo = ancora
+    return nuovo if nuovo == prima or len(sbagliati(nuovo)) < max(1, len(sbagliati(prima))) else prima

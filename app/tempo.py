@@ -625,11 +625,19 @@ def giorni_giusti(risposta: str, chiesto: str, adesso: datetime, lette: str = ""
         if anno and anno not in (oggi.year, oggi.year + 1) or not anno and lontani:
             return m[0]
         mese = MESI.index(m["mese"].lower()) + 1 if m["mese"] else int(m["m"])
-        try:
-            data = date(anno or oggi.year, mese, int(m["n"]))
-            if not anno and (oggi - data).days > 60:
-                data = date(oggi.year + 1, mese, int(m["n"]))
-        except ValueError:
+        possibili = []
+        for a in ((anno,) if anno else (oggi.year - 1, oggi.year, oggi.year + 1)):
+            try:
+                possibili.append(date(a, mese, int(m["n"])))
+            except ValueError:   # il 29 febbraio, il 31 giugno
+                pass
+        if not possibili:
+            return m[0]
+        # Senza l'anno conta la data piu' vicina a oggi («Natale era venerdì 25 dicembre», detto il 2 gennaio). Se e' lontana puo' essere l'ultima passata o la
+        # prossima: basta che torni con una delle due («Pasqua è caduta domenica 5 aprile»).
+        data = min(possibili, key=lambda d: abs((d - oggi).days))
+        if not anno and abs((data - oggi).days) > 60 and scritto in {max((d for d in possibili if d < oggi), default=data).weekday(),
+                                                                       min((d for d in possibili if d >= oggi), default=data).weekday()}:
             return m[0]
         l_ha_detto = re.search(rf"\b{GIORNI[scritto][:-1]}[iì]?", suo) is not None
         if data.weekday() == scritto or l_ha_detto and re.search(rf"(?<!\d){int(m['n'])}(?!\d)", suo):

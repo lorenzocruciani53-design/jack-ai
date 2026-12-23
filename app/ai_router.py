@@ -2423,7 +2423,7 @@ async def _smista_e_cerca(chiesto: str, history: list[dict], adesso: datetime, p
     detto = await _una_riga(smista.richiesta(chiesto, history, adesso, [v["nome"] for _, v in forse]))
     if voci := [forse[n][1] for n in smista.schede_scelte(detto, len(forse))] or ([] if detto else manuale.da_sole(forse)):
         return None, None, manuale.testo(voci)
-    parole = smista.pulisci(detto, chiesto) or regola
+    parole = smista.pulisci(detto, smista.ha_letto(chiesto, history)) or regola
     cerca = da_cercare.Ricerca(parole, False, False) if parole else None
     return cerca, _parti_a_cercare(cerca, prefs) if cerca else None, ""
 
@@ -2460,7 +2460,8 @@ def _da_rileggere(stato: dict, content: str) -> dict | None:
     if ultimo and not scelta_ai.cervello_di(ultimo[1]):
         return None
     lette = [m["content"][:4000] for m in stato["messages"] if m.get("role") == "tool" and isinstance(m.get("content"), str)]
-    return {"chiesto": chiesto, "prima": stato.get("prima_in_chat") or "", "si_cerca": bool(prefs.get("ricerca_web", True)) and not stato.get("privata"),
+    return {"chiesto": chiesto, "prima": stato.get("prima_in_chat") or "", "suo": stato.get("sa_di_lui") or "",
+            "si_cerca": bool(prefs.get("ricerca_web", True)) and not stato.get("privata"),
             "davanti": "\n---\n".join(x for x in (stato.get("sa_di_lui") or "", stato.get("accanto") or "", *lette) if x.strip()),
             "adesso": datetime.now(promemoria.fuso_da_preferenze(prefs))}
 
@@ -2591,10 +2592,12 @@ async def chat_completion(
     vicino = vicinanza.capisce(chiesto, history) if isinstance(user_message, str) and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()) else ""
     if vicino:
         certi, cerca, regola, dal_manuale, forse = certi + vicinanza.nota(vicino, prefs, vocale), None, "", "", []
+    # Una chat col PIN o con un documento dentro: qui non la legge nessuna AI in piu', e a voce solo chi non addestra coi testi.
+    delicata = conv_protetta or domanda is not None or _ha_allegati(history, user_message) or _dati_riservati(history)
     # E quando le parole non dicono niente («mi trasferisco in Belgio, a chi lo devo dire?») lo decide un'AI svelta, mentre si prepara il resto: guardare
     # sul web, o una delle voci del manuale che forse c'entrano. A voce no: li' conta la prima parola.
     smistata = None
-    if (cerca is None and puo_cercare and normale and (forse or not regola) and not (dal_manuale or privata or chieste or vicino or sulle_chat)
+    if (cerca is None and puo_cercare and normale and (forse or not regola) and not (dal_manuale or privata or chieste or vicino or sulle_chat or delicata)
             and smista.da_chiedere(chiesto, history)):
         smistata = asyncio.create_task(_smista_e_cerca(chiesto, history, adesso_da_lui, prefs, forse, regola))
     else:
@@ -2791,7 +2794,7 @@ async def chat_completion(
             filtro=_filtro_voce(un_testo=testo_in_chat.vuole_un_testo(chiesto, history), stato={
                 "chiesto": chiesto, "messages": [*history, {"role": "user", "content": user_message}], "chieste": chieste, "fatte_prima": fatte_prima,
                 "usate_prima": usate_prima, "fatte_in_chat": fatte_in_chat, "ricordi": prompt_memoria + riassunto_chat, **sul_fatto}),
-            riassunto=riassunto_chat, chiacchiera=(await _capisci_campo(chiesto, history, False, None))[0] == campi.CHIACCHIERA, riservati=_RISERVATO.get())
+            riassunto=riassunto_chat, chiacchiera=(await _capisci_campo(chiesto, history, False, None))[0] == campi.CHIACCHIERA, riservati=delicata)
         if detto:
             if (coi_numeri := vicinanza.coi_numeri(detto, vicino, prefs)) != detto:
                 _evento("testo", coi_numeri[len(detto.rstrip()):])
@@ -5764,7 +5767,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
         content = formato.applica_correzioni(content, stato["chiesto"])
     if stato.get("normale") and not voce:
         # «= 26,7» quando fa 26,8, «venerdì 26» quando il 26 e' sabato: li rifa' un programma (23/12/2026). A voce sono gia' stati detti.
-        content = tempo.giorni_giusti(conti_giusti.arrotonda_bene(content), str(stato.get("chiesto") or ""),
+        content = tempo.giorni_giusti(conti_giusti.arrotonda_bene(content, str(stato.get("chiesto") or "")), str(stato.get("chiesto") or ""),
                                       datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})), vecchi)
     if content.strip() != (testo or "").strip() and not voce:
         # Sullo schermo resterebbe il testo di prima (con i nomi degli strumenti o l'identita' sbagliata), diverso da
