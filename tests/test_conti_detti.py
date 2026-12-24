@@ -47,6 +47,12 @@ chk("quando chiede solo quanto fa non servono le schede", c.solo_un_conto("ho la
     and c.solo_un_conto("quanto fa il 22% di 350?"))
 for f in ("quanto prendo netti con 6 ore a 11 euro l'ora?", "quanto prendo con 6 ore a 5 euro l'ora? è legale?", "quanto dura il latte aperto?", "se guadagno 1200 euro il quinto di 1200 me lo possono pignorare?", ""):
     chk(f"qui le schede servono: {f}", not c.solo_un_conto(f))
+for f, scritta, detta in (("quanto fa il venti per cento di centotrentacinque", "Il 20% di 135 è **27**.", "Il 20% di 135 è 27."), ("Quanto fa 12 x 13?", "12 × 13 = **156**.", "12 per 13 fa 156."), ("quant'è il 15% di 48 €", "Il 15% di 48 è **7,20** euro.", "Il 15% di 48 è 7,20 euro."),
+                          ("mi dici quanto fa il doppio di 18 per favore?", "Il doppio di 18 è **36**.", "Il doppio di 18 è 36."), ("ciao jack, quanto fa 3 virgola 5 per 4", "3,5 × 4 = **14**.", "3,5 per 4 fa 14."), ("calcola 1000 diviso 7", "1.000 : 7 = circa **142,86**.", "1.000 diviso 7 fa circa 142,86.")):
+    chk(f"la risposta del programma: {f}", c.risposta(f, primo=False) == scritta and c.risposta(f, True) == detta, (c.risposta(f, primo=False), c.risposta(f, True)))
+for f in ("quanto fa 2+2? usa la calcolatrice", "quanto fa 17x23? spiegami i passaggi", "quanto fa 100 diviso 0", "il 50% di sconto", "un maglione da 89,90 euro scontato del 30 per cento quanto viene?", "se ho 12 mele e ne mangio il 25% di 12 quante restano", "quanto fa 7x8=56", "24/7", "", None, "ciao"):
+    chk(f"qui risponde l'AI: {f}", c.risposta(f) == "", c.risposta(f))
+chk("«4x5» a metà di una chat può essere una misura", c.risposta("4x5") == "4 × 5 = **20**." and c.risposta("4x5", primo=False) == "")
 ora = datetime(2026, 12, 24, 10, 0)
 chk("arriva accanto alla domanda", "il 20% di 135 è 27" in ragionamento.fatti_certi("quanto fa il venti per cento di centotrentacinque", ora))
 chk("anche l'ora tra un'ora e mezza", "04:50" in ragionamento.fatti_certi("sono le tre e venti, tra un'ora e mezza che ore sono?", ora))

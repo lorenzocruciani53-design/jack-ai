@@ -57,7 +57,7 @@ def peso(messages, tools):
 attesi = {
     "cancella tutte le chat di jack code": "elimina_chat",
     "fammi una foto di un gatto sulla luna": "genera_immagine",
-    "quanto fa il 22% di 1450?": "calcola",
+    "quanto fa il 22% di 1450? fammi vedere i passaggi": "calcola",
     "che tempo fa a Roma domani?": "meteo",
     "ricordami domani alle 9 di chiamare Marco": "crea_promemoria",
     "cerca le ultime notizie sulla Ferrari": "ricerca_web",

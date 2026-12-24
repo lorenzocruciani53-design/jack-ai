@@ -111,7 +111,7 @@ try:
             return {"choices": [{"message": {"content": "Fa 4."}}]}
         return finto
     for quanto, nota in (("Apri Word e guarda tra i file recuperati. " * 8, True), ("Faccio il conto.", False)):
-        chiedi(prima_scrive(quanto), "quanto fa 2+2?")
+        chiedi(prima_scrive(quanto), "quanto fa 2+2? usa la calcolatrice")
         strumento = next(m for m in visti["ultima_richiesta"] if m.get("role") == "tool")
         chk(f"testo scritto prima dello strumento ({len(quanto)} caratteri): {'glielo si dice' if nota else 'niente nota'}",
             strumento["content"].endswith(ai_router.SOPRA_NON_SI_VEDE) is nota and "4" in strumento["content"], strumento["content"])

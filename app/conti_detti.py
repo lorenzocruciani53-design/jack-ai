@@ -85,7 +85,7 @@ def cifre(testo: str) -> str:
             if d == 0 and i + 1 < len(pezzi) and pezzi[i].isspace() and pezzi[i + 1].isalpha() and (d := _parola(pezzi[i + 1])) is not None:   # «tre virgola zero cinque»
                 scritto, i = f"{scritto}{d}", i + 2
         fuori.append(scritto)
-    return re.sub(r"(?<=\d) *(?:per ?cento\b|%)", "%", "".join(fuori))
+    return re.sub(r"(?<=\d) virgola (?=\d)", ",", re.sub(r"(?<=\d) *(?:per ?cento\b|%)", "%", "".join(fuori)))
 
 
 _N = r"(?<![\d.,/])(\d{1,3}(?:\.\d{3})+(?:,\d{1,4})?|\d{1,12}(?:[.,]\d{1,4})?)(?![\d/]|[.,:]\d)"
@@ -126,6 +126,38 @@ def solo_un_conto(messaggio: str) -> bool:
     """La domanda chiede solo quanto fa, e il conto l'ha gia' fatto il programma: le schede del manuale accanto confondono e basta."""
     piana = (messaggio or "").lower().translate(str.maketrans("àèéìòù", "aeeiou"))
     return len(piana) <= 300 and bool(_RE_SOLO_IL_CONTO.search(piana)) and not _RE_NON_SOLO.search(piana) and piana.count("?") < 2 and bool(fatti(messaggio))
+
+
+# «Quanto fa il 20% di 135?»: tutta la domanda e' il conto. Con 27 scritto accanto, a voce un'AI ha detto «venti euro» (24/12/2026).
+_RE_PRIMA = re.compile(r"^(?:(?:ehi|ciao|ok|allora|senti|scusa|jack|per favore|mi (?:sai dire|dici|diresti|fai|calcoli)|sai dirmi|dimmi|puoi (?:dirmi|calcolare|calcolarmi)|calcola(?:mi)?|fammi|(?:il )?(?:risultato|conto)(?: di)?|"
+                       r"quanto (?:fa|fanno|e|viene|vale|sarebbe|farebbe)|quant'e|qual e|qual'e)[ ,:]+)+")
+_CODE = ("per favore", "grazie", "jack", "in totale", "in tutto", "esattamente", "di preciso")
+_A_PAROLE = {" × ": " per ", " : ": " diviso ", " + ": " più ", " − ": " meno ", " = ": " fa "}
+
+
+def risposta(messaggio: str, vocale: bool = False, primo: bool = True) -> str:
+    """La risposta gia' pronta, se la domanda e' un conto e basta: sempre giusta e subito. "" se c'e' altro da capire.
+    `primo`: e' il primo messaggio della chat. Dopo, «4x5» da solo puo' essere la misura di una stanza."""
+    if not isinstance(messaggio, str) or len(messaggio) > 160 or "\n" in messaggio.strip():
+        return ""
+    t = re.sub(r"\s+", " ", cifre(messaggio).translate(str.maketrans("àèéìòù", "aeeiou"))).strip(" ?!.,=")
+    for coda in _CODE * 2:
+        t = t.removesuffix(" " + coda).rstrip(" ?!.,=")
+    chiede = _RE_PRIMA.match(t)
+    t = t[chiede.end():] if chiede else t
+    soldi = t.endswith((" euro", "€"))
+    t = t.removesuffix("euro").removesuffix("€").rstrip()
+    modi = (t, re.sub(r"^(?:il|lo|la|i) |^l'", "", t))
+    if not (chiede or primo) or not any(r.fullmatch(m) for r in (_RE_PERCENTO_DI, _RE_PARTE, _RE_RADICE, _RE_POTENZA, _RE_CATENA) for m in modi) or len(fatto := fatti(messaggio)) != 1:
+        return ""
+    detto = re.sub(r",(\d)$", r",\g<1>0", fatto[0]) if soldi else fatto[0]
+    if vocale:
+        for segno, parola in _A_PAROLE.items():
+            detto = detto.replace(segno, parola)
+    else:
+        prima, ultimo = detto.rsplit(" ", 1)
+        detto = f"{prima} **{ultimo}**"
+    return detto[0].upper() + detto[1:] + (" euro." if soldi else ".")
 
 
 def _num(t: str) -> float:

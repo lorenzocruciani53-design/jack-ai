@@ -357,7 +357,7 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
     dal_web: i risultati della ricerca gia' fatta dall'app ("" se non e' uscito niente, None se non ha cercato).
     chiacchiera: due parole tra amici, non una domanda (vedi PER_CHIACCHIERARE). riservati: ci sono dati che solo chi non addestra
     coi testi puo' leggere."""
-    if not config.GROQ_API_KEY or serve_strumento(messaggio) and not dal_web:
+    if not any(chiave() for chiave in _CHIAVE.values()) or serve_strumento(messaggio) and not dal_web:
         return None
     nota += "" if dal_web is None else _DAL_WEB + dal_web[:4500] if dal_web else _NIENTE_DAL_WEB
     messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"
