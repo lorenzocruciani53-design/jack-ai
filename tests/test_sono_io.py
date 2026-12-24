@@ -246,8 +246,9 @@ sono_io._PARTITE.clear(); sono_io._INVII.clear(); mail.clear(); email_limiti.azz
 
 
 def rotte(r) -> list:
-    """Tutte le rotte, anche quelle dentro un gruppo."""
-    return [x for y in getattr(r, "routes", None) or [] for x in (rotte(y) or [y])]
+    """Tutte le rotte, anche quelle dentro un gruppo (con le librerie del server il gruppo sta in «original_router»)."""
+    dentro = getattr(r, "routes", None) or getattr(getattr(r, "original_router", None), "routes", None) or []
+    return [x for y in dentro for x in (rotte(y) or [y])]
 GESTIONE = sorted((m, r.path.replace("{username}", "nina").replace("{sid}", "x")) for r in rotte(main.app)
                   if getattr(r, "path", "").startswith("/api/gestione") for m in r.methods - {"HEAD"})
 apre = lambda c, m, dove: c.request(m, dove, **({"json": {"azione": "esci-ovunque"}} if m == "POST" else {}))  # noqa: E731
