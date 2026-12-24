@@ -23,6 +23,8 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "schermo-pc-nella-chat", dove: "#form-invio", solo: () => !!window.SchermoVivo, // solo dal telefono: al computer lo schermo ce l'hai davanti
+      titolo: "Guarda il tuo PC mentre Jack ci lavora", testo: "Chiedi dal telefono una cosa da fare sul computer: nella chat vedi lo schermo dal vivo. Toccalo per ingrandirlo, e se qualcosa non ti va fermi tutto con Stop." },
     { id: "manuale-di-ogni-giorno", dove: "#form-invio", solo: inItaliano,
       titolo: "Chiedi a Jack le cose di ogni giorno", testo: "Documenti, bollette, lavoro, salute, casa, scuola: Jack ha un manuale controllato e ti dice regole, scadenze e a chi rivolgerti. Se vuoi una lettera, prima ti avvisa di quello che devi sapere.",
       prova: "entro quando posso restituire una cosa comprata online?" },

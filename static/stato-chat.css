@@ -25,6 +25,7 @@ html[data-tema="scuro"] .sc[data-stato="serve"] { --sc: #fbab3c; }
 .sc[data-stato="serve"] svg { transform: rotate(-52deg); } /* in piedi: si distingue anche senza il colore */
 .sc[data-stato="serve"] path { opacity: 0.75; stroke-width: 1.5; }
 .sc[data-stato="serve"] u { animation: sc-onda 2.6s 0.12s ease-out infinite; }
+.sidebar.chiusa:not(.anteprima) .sc :is(b, u) { animation: none; } /* a menu chiuso bussa quello sul pulsante: questo non si vede, e costerebbe */
 @keyframes sc-bussa { 0%, 34%, 100% { transform: scale(0.72); } 7% { transform: scale(0.98); } 14% { transform: scale(0.74); } 21% { transform: scale(0.94); } }
 @keyframes sc-onda { 0% { transform: scale(0.7); opacity: 0.85; } 40%, 100% { transform: scale(2); opacity: 0; } }
 

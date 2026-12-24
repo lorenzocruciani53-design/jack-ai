@@ -518,6 +518,7 @@ if ("serviceWorker" in navigator) {
     { aperto: () => !!document.querySelector(".lavori-scheda:not([hidden])"), chiudi: () => document.querySelector(".lavori-scheda .lavori-chiudi")?.click() },
     { aperto: () => !!perId("novita"), chiudi: () => perId("novita").chiudi() },
     { aperto: () => visibile("overlay-media"), chiudi: () => chiudiOverlayMedia() },
+    { aperto: () => !!window.SchermoVivo?.grande(), chiudi: () => window.SchermoVivo.chiudiGrande() }, // lo schermo del PC in grande
     { aperto: () => !!perId("menu-contestuale"), chiudi: () => chiudiMenu() },
     { aperto: () => visibile("menu-piu"), chiudi: () => { perId("menu-piu").hidden = true; } },
     { aperto: () => visibile("menu-permessi"), chiudi: () => { perId("menu-permessi").hidden = true; perId("btn-permessi").setAttribute("aria-expanded", "false"); } },

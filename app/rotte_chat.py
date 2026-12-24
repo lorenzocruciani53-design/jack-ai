@@ -191,7 +191,7 @@ def _eventi(utente: str, ctx: dict):
                 segnati.append((dato, time.perf_counter()))
         if ctx.get("coda") is not None:
             ctx["coda"].put_nowait((tipo, dato))
-        if ctx.get("diretta") and tipo in ("testo", "reset", "stato"):
+        if ctx.get("diretta") and tipo in ("testo", "reset", "stato", "schermo-pc"):
             diretta.pezzo(utente, ctx["diretta"], tipo, dato)
         elif ctx.get("diretta") and tipo in _ASPETTANO:  # Jack ha bisogno dell'utente: anche sugli altri dispositivi (attese.py)
             attese.apri(utente, ctx["diretta"], tipo, dato, url=_indirizzo(ctx), privata=bool(ctx.get("protetta")))
@@ -528,7 +528,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         _IN_PREPARAZIONE[chi] -= 1
         if not _IN_PREPARAZIONE[chi]:
             del _IN_PREPARAZIONE[chi]
-        # Il segno «Jack sta rispondendo» messo presto: se la richiesta si ferma prima (errore, crediti finiti...)
+        # Il segno «Jack sta rispondendo»: se la richiesta si ferma prima della fine (errore, Stop, crediti finiti...)
         # va tolto, ma solo il proprio (un altro dispositivo puo' aver mandato nella stessa chat).
         if ctx.get("diretta"):  # gli altri dispositivi rileggono la chat (anche dopo un errore o uno Stop)
             diretta.fine(ctx["diretta_di"], ctx["diretta"])
@@ -680,8 +680,9 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato, protetta=conv_protetta)
     ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()
-    _IN_CORSO.setdefault(user, {})[conv_id] = time.time()
+    _IN_CORSO.setdefault(user, {})[conv_id] = segno = time.time()
     _TESTI_IN_CORSO[(user, conv_id)] = messaggio_utente_salvato
+    ctx["segno_presto"] = (user, conv_id, segno)  # se qualcosa va storto lo toglie _chat_core
     # Sugli altri dispositivi con Jack aperto compaiono subito il messaggio e poi la risposta mentre arriva.
     ctx.update(diretta=conv_id, diretta_di=user)
     diretta.inizio(user, conv_id, messaggio_utente_salvato, pagina=str(ctx.get("pagina") or ""), privata=conv_protetta,
@@ -751,9 +752,6 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
                                         f"_Non sono riuscito a rispondere: {spiegazione}_")
                 corpo_errore["salvato"] = True
         return JSONResponse(corpo_errore, status_code=500 if imprevisto else 502)
-    finally:
-        _IN_CORSO.get(user, {}).pop(conv_id, None)
-        _TESTI_IN_CORSO.pop((user, conv_id), None)
     durata = time.perf_counter() - inizio
 
     ctx["salvato"] = True
@@ -775,6 +773,10 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     if esito.get("ricevute"):  # le prove delle azioni fatte, scritte dal codice: si vedono sotto la risposta
         extra = {**(extra or {}), "ricevute": esito["ricevute"]}
     await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", reply, durata, extra)
+    # Solo adesso che e' salvata: chi chiede in questo momento se Jack risponde ancora (un telefono riaperto a meta' lavoro) rilegge la chat,
+    # e la risposta deve esserci gia'. Tolto prima, una volta ogni tanto non compariva finche' non si riapriva la chat.
+    _IN_CORSO.get(user, {}).pop(conv_id, None)
+    _TESTI_IN_CORSO.pop((user, conv_id), None)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
     diretta.fine(user, conv_id)  # salvata: gli altri dispositivi la mostrano subito, senza aspettare il titolo
     if not (conv_protetta or ctx.get("vocale") or dopo.get("solo_riserve")):
