@@ -24,7 +24,7 @@ import httpx
 
 from . import argini, codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
-from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, permessi_code, piani, quote_ai
+from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, rime, whatsapp_vista
@@ -1151,6 +1151,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     inizio = time.monotonic()
     vivo = False  # e' arrivato qualcosa di vero (testo, pensiero o strumenti)
     tagliata = False  # finita per lunghezza (o per tempo): non e' la risposta intera
+    servizio, risponde, scritti, uso = "", False, 0, None
     try:
         async with asyncio.timeout(_FRETTA.get()) as limite, httpx.AsyncClient(timeout=httpx.Timeout(90, connect=20)) as client:
             async with client.stream("POST", url, json={**payload, "stream": True}, headers=headers) as r:
@@ -1162,6 +1163,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                                        quote_ai.dimensione(payload.get("messages"), payload.get("tools")))
                     raise _errore_http(r.status_code, grezzo)
                 quote_ai.da_risposta(servizio, payload.get("model"), getattr(r, "headers", None))
+                risponde = True
                 async for riga in r.aiter_lines():
                     passati = time.monotonic() - inizio
                     if not vivo and passati > ATTESA_PRIMA_PAROLA:
@@ -1181,10 +1183,12 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                         continue
                     if dati.get("error"):
                         raise AIRouterError("Il servizio AI ha interrotto la risposta: riprova tra poco.", puo_cambiare_modello=True)
+                    uso = dati.get("usage") or uso
                     for scelta in dati.get("choices") or []:
                         if scelta.get("finish_reason") == "length":
                             tagliata = True
                         delta = scelta.get("delta") or {}
+                        scritti += sum(len(str(v)) for v in delta.values() if v)
                         if type(delta.get("content")) in (int, float):  # Llama su Cloudflare manda i numeri come numeri
                             delta["content"] = str(delta["content"])
                         if not vivo and (delta.get("content") or delta.get("tool_calls") or delta.get("reasoning")
@@ -1230,6 +1234,9 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
         raise AIRouterError(
             "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
         ) from exc
+    finally:
+        if risponde and servizio == "cloudflare":  # anche se fermata a meta': li ha usati lo stesso
+            neuroni.segna(str(payload.get("model")), neuroni.token(quote_ai.dimensione(payload.get("messages"), payload.get("tools"))), neuroni.token(scritti), uso)
     resto = "" if segnale else interno.metti(filtro.fine()) + interno.fine()
     if filtro.aperto and not contenuto and not chiamate:
         # Ha pensato e basta, senza chiudere: niente da mostrare, si prova un altro modello.

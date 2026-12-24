@@ -28,7 +28,7 @@ import time
 
 import httpx
 
-from . import config, quote_ai, storage
+from . import config, neuroni, quote_ai, storage
 
 MODELLO_CLOUDFLARE = "@cf/baai/bge-m3"
 SOGLIA = 0.55            # sotto, la somiglianza e' casuale (provato: argomenti diversi ~0,3, stesso tema >0,6)
@@ -62,6 +62,7 @@ async def _vettori_cloudflare(testi: list[str], attesa: float) -> list[list[floa
     async with httpx.AsyncClient(timeout=attesa) as c:
         r = await c.post(url, json={"text": testi}, headers={"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"})
     r.raise_for_status()
+    neuroni.segna(MODELLO_CLOUDFLARE, neuroni.token(sum(map(len, testi))))
     return r.json()["result"]["data"]
 
 
@@ -111,6 +112,8 @@ async def _aggiorna(username: str, includi_bloccate: bool) -> None:
     nuovi = [m for m in utili if m["chiave"] not in indice]
     for i in range(0, len(nuovi), BLOCCO):
         pezzo = nuovi[i:i + BLOCCO]
+        if not neuroni.basta_per_gli_indici():
+            return
         vs = await vettori([_testo_da_indicizzare(m) for m in pezzo])
         if vs is None:
             return

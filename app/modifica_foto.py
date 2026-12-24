@@ -11,7 +11,7 @@ import re
 
 import httpx
 
-from . import argini, config
+from . import argini, config, neuroni
 
 MODELLO = "@cf/black-forest-labs/flux-2-klein-4b"
 LATO_MASSIMO = 1024
@@ -82,6 +82,7 @@ def modifica(dati: bytes, istruzioni: str) -> tuple[str, bytes]:
         risultato = None
     if r.status_code != 200 or not risultato:
         raise ErroreModifica("Il servizio non è riuscito a modificare la foto: riprova o cambia la richiesta.")
+    neuroni.segna_foto(letta=True)
     uscita = base64.b64decode(risultato)
     tipo = "image/png" if uscita[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
     return tipo, uscita

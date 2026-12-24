@@ -17,6 +17,8 @@ from __future__ import annotations
 import time
 from datetime import datetime, timedelta, timezone
 
+from . import neuroni
+
 RIPOSO_MINUTO = 60          # quota del minuto finita, senza indicazioni dal servizio
 # Un rifiuto passeggero («troppe richieste», «servizio per un attimo non disponibile») senza un tempo scritto: misurato il 24/12/2026, un secondo dopo lo
 # stesso modello risponde. Riposando subito un minuto intero le domande seguenti finivano a un'AI che ne sbagliava piu' di meta'. Solo chi rifiuta di
@@ -138,6 +140,8 @@ def disponibile(servizio: str, modello: str | None = None, dimensione: int = 0) 
         return False
     if modello is None:
         return True
+    if servizio == "cloudflare" and not neuroni.basta_per(modello):  # gli ultimi restano al confronto per significato
+        return False
     if _riposa.get((servizio, modello), (0.0, ""))[0] > adesso:
         return False
     rifiutata, fino = _troppo_grande.get((servizio, modello), (0, 0.0))
@@ -223,6 +227,8 @@ def da_errore(servizio: str, modello: str | None, stato: int, testo: str = "", i
     if stato == 429:
         if any(p in t for p in _DEL_GIORNO):
             # La quota del giorno e' del servizio intero (OpenRouter, Cloudflare): tutti i suoi modelli riposano.
+            if servizio == "cloudflare":
+                neuroni.finiti()
             riposa(servizio, None if servizio in ("openrouter", "cloudflare") else modello,
                    attesa if attesa and attesa > 60 else RIPROVA_GIORNO.get(servizio) or _a_mezzanotte_utc(), GIORNO_FINITO)
             return "giorno"

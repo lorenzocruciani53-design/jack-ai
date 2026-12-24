@@ -21,7 +21,7 @@ from starlette.requests import HTTPConnection
 from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, lavori, moduli, proattivo, promemoria, push, quotidiano, storage
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
-from . import preferenze, team_tavoli, trasloco, voce  # noqa: F401
+from . import neuroni, preferenze, team_tavoli, trasloco, voce  # noqa: F401
 from .rotte_accesso import _TENTATIVI_PIN, _ULTIMO_INVIO, _manda_conferma  # noqa: F401
 from .rotte_account import _elimina_tutto_di  # noqa: F401
 from .rotte_code import _aspetta_online, _avvia_online  # noqa: F401
@@ -654,6 +654,7 @@ async def _ciclo_promemoria() -> None:
                 lavoro.add_done_callback(_LAVORI_IN_CORSO.discard)
         except Exception as exc:  # noqa: BLE001
             print(f"[promemoria] giro fallito: {exc!r}", file=sys.stderr)
+        await asyncio.to_thread(neuroni.salva)
         await asyncio.sleep(_INTERVALLO_PROMEMORIA_SECONDI)
 
 
@@ -888,6 +889,7 @@ async def _avvia_ciclo_promemoria() -> None:
     gc.collect()
     controllo_avvio.stampa()  # nei log: le impostazioni che mancano sul server pubblico
     asyncio.create_task(asyncio.to_thread(tentativi.carica))  # tentativi sbagliati di prima del riavvio
+    asyncio.create_task(asyncio.to_thread(neuroni.carica))  # quanta quota gratuita era gia' usata prima del riavvio
     asyncio.create_task(asyncio.to_thread(ai_router.manuale.prepara))  # i fatti controllati: la prima domanda li trova gia' letti
     if trasloco.attivo():  # server vecchio: i lavori a orario li fa il nuovo (due server li farebbero due volte)
         print(f"[trasloco] server vecchio: le pagine vanno a {trasloco.NUOVO}", file=sys.stderr)
@@ -931,6 +933,7 @@ def _salva_lavori_a_meta() -> None:
         dispositivi.salva_in_sospeso()  # i minuti di utilizzo contati in memoria e non ancora salvati
     except Exception as exc:  # noqa: BLE001
         print(f"[dispositivi] salvataggio dei battiti fallito: {exc!r}", file=sys.stderr)
+    neuroni.salva(subito=True)
 
 
 # Render gratuito spegne il server dopo 15 minuti senza visite: con lui si fermerebbero i lavori in
