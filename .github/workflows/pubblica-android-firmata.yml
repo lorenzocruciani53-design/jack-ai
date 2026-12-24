@@ -1,0 +1,40 @@
+name: Pubblica app Android firmata
+
+# L'app Android firmata sul PC di Lorenzo (scripts/firma_android.py) arriva sul ramo «android-firmata»: qui si controlla che
+# la firma sia proprio quella di Jack e la si mette al posto di Jack.apk. La chiave non passa mai da GitHub.
+on:
+  push:
+    branches: [android-firmata]
+
+permissions:
+  contents: write
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Firma, pacchetto e versione giusti
+        run: |
+          STRUMENTI="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$STRUMENTI/apksigner" verify --print-certs Jack.apk > firma.txt
+          grep -qi "certificate SHA-256 digest: 4ec88c5596abebd3633464a96954cdd9e3dba5db865499fb6305239dc4b24592" firma.txt
+          "$STRUMENTI/aapt2" dump badging Jack.apk > scheda.txt
+          grep -q "package: name='com.lorenzocruciani.jack'" scheda.txt
+          ! grep -q "application-debuggable" scheda.txt
+          grep -Eq '"versione": "[0-9a-f]{12}", "firma": "jack"' versione-android.json
+          echo "Firma di Jack, pacchetto giusto"
+
+      # Qui c'e' solo il ramo della firma, senza scripts/pubblica_rilascio.sh: si fa a mano, col programma di GitHub. La versione per ultima.
+      - name: Pubblica APK come release scaricabile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TESTO: APK pronto da installare sul telefono (scarica Jack.apk e aprilo). Dopo, Jack si aggiorna da solo con un tocco.
+        run: |
+          gh release edit jack-android --title "Jack per Android" --notes "$TESTO" --latest
+          gh release upload jack-android Jack.apk --clobber
+          gh release upload jack-android versione-android.json --clobber
