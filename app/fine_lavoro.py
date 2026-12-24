@@ -33,12 +33,15 @@ _UN_PREZZO = re.compile(r"(?i)\d ?(?:€|euro\b|eur\b|\$|£)|(?:€|\$|£) ?\d|\
 _INDIRIZZO = re.compile(r"\((https?://[^\s)]+)\)")
 _SI_LAMENTA = re.compile(r"(?i)obbligator|\bmancant|\bmanca(?:no)?\b|non (?:è |e' )?(?:valid|corrett)|\berrore\b|\berrat[oaie]\b|deve essere|\bdevi (?:inserire|scegliere|selezionare|compilare|accettare)|"
                          r"\brequired\b|\bmissing\b|\binvalid\b|must be|please (?:enter|select|fill|choose|accept)|\berror\b|pflichtfeld|ungültig|\bfehlt\b|obligatori|inv[aá]lid|obligatoire|manquant|obrigat[oó]ri")
+_CHIEDE_PRIMA = re.compile(r"(?i)^\W*(?:selezion(?:a|are|ate|i)|inserisc[ia]\w*|inserire|scegli\w*|compila\w*|indica(?:re)?|specifica(?:re)?|completa(?:re)? (?:il|la|i|le|tutt\w)|bisogna|occorre|prima (?:devi|bisogna|di)|nessun\w* .{1,40}selezionat\w*|"
+                           r"please|select|enter|choose|fill|specify|you (?:must|need)|no .{1,40} selected|bitte|wählen|veuillez|sélectionnez|choisissez|seleccion\w+|elija|introduzca|selecione|escolha|informe)\b")
 _ACCETTATO = re.compile(r"(?i)\b(?:salvat|registrat|inviat|confermat|completat|ricevut|aggiunt|prenotat|grazie|success|saved|sent|thank|received|confirmed|added|gespeichert|gesendet|guardad|enviad|enregistr|envoy|salv[ao]\b)")
 _DICE_FATTO = re.compile(r"(?i)(?<!non )\b(?:(?:è|e'|sono)\s+(?:stat[oaie]\s+)?(?:creat|salvat|registrat|inserit|aggiunt|inviat|mandat|prenotat|completat|iscritt)[oaie]\b|ho\s+(?:creat|salvat|registrat|inserit|aggiunt|inviat|"
                          r"mandat|prenotat|completat|iscritt)[oaie]\b)|^\W*fatto\b|\b(?:client|contatt|ordin|appuntament)[eio]\s+(?:creat|salvat|registrat|inserit)[oi]\b")
 _NON_LO_VEDE = re.compile(r"(?i)\bnon\b[^.!?\n]{0,60}\b(?:presente|present|trov|compar|risult|indic|riport|menzion|specific|precis|mostr|elenc|contien|forni|c'[eè]|figur|disponibil|vedo|visibil|scritt)|\bnon (?:(?:lo|la|li|le|ne|ci|vi|si) )?(?:dic|parl|cit|legg)(?:e|a|ono|ano)\b|\bsenza (?:\w{1,20} ){0,2}(?:indic|specific|riport|menzion|precis)|\bnessun[ao]?\b[^.!?\n]{0,40}\b(?:informazion|prezz|indicazion|menzion)|"
                           r"\b(?:not|isn't|doesn't|couldn't|can't)\b[^.!?\n]{0,40}\b(?:find|found|listed|mention|show|see|available|present)")
 _FATTO_I_CONTI = re.compile(r"(?i)\b(?:calcol|cont[oa]\b|somm|mesi\b|anni\b|giorni\b|settiman|months?\b|years?\b|days?\b|weeks?\b|jahre?\b|monate?\b|tage?n?\b|mois\b|ans\b|jours\b|a[ñn]os\b|d[ií]as\b|meses\b)")
+_COL_TEMPO = re.compile(r"(?i)\b(?:dura\w*|minut[oi]|mezz['’]ora|un['’]ora|(?:una|due|tre|quattro) ore?|lasts?|minutes?|hours?|dauert|minuten|stunden?|dure|heures?|minutos?|horas)\b")
 # Quello che ha chiesto finisce con un gesto: finche' non e' fatto, «vuoi che continui?» non si domanda.
 _DA_FINIRE = re.compile(r"(?i)\b(?:mett(?:i|ile|ili|ila|ilo|erl[aeio])|aggiung\w+|prenot\w+|compil\w+|inserisc\w+|registra\w*|riempi\w*|iscriv\w+|salva\w*|add|put|book|reserve|fill|register|enter|save|reserva|añad\w+|agreg\w+|"
                         r"rellena|gu[áa]rdal[oa]|guarda(?=[^.!?\n;]{0,140}?\ben )|ajout\w+|réserv\w+|rempli\w*|buch\w+|reservier\w*|trag\w*|adicion\w+|preench\w+)\b")
@@ -113,8 +116,9 @@ def _rifiuto(testo: str) -> str:
     righe = re.findall(r"(?m)^\s*\d{1,4}\. testo: ([^\n]{3,200})$", testo)[:8] if "un'altra finestra" in nota else []
     if _ACCETTATO.search(nota) or any(_ACCETTATO.search(r) for r in righe):
         return ""
-    for pezzo in [*righe, *re.findall(r"«([^«»\n]{3,200})»", nota)]:
-        if _SI_LAMENTA.search(pezzo):
+    risposte = re.findall(r"«([^«»\n]{3,400})»", nota.partition("il programma ha risposto ")[2].partition(". Aveva solo «")[0])   # il messaggio che il PC ha letto e chiuso
+    for pezzo in [*righe, *risposte, *re.findall(r"«([^«»\n]{3,200})»", nota)]:
+        if _SI_LAMENTA.search(pezzo) or _CHIEDE_PRIMA.match(pezzo) and pezzo in (*righe, *risposte):
             return " ".join(pezzo.split())[:160]
     return ""
 
@@ -340,6 +344,8 @@ def _quando(stato: dict, risposta: str) -> str:
     """«Alle 18:30», e in quello che ha letto le 18:30 non ci sono: l'orario, o la data, se li e' inventati."""
     if _NON_C_E.search(risposta) or _NON_LO_VEDE.search(risposta) or _ha_una_foto(stato) or not (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):
         return ""
+    if quando_detto.ne_dice_altri(stato, estranei.chiesto(stato), risposta) and (_FATTO_I_CONTI.search(risposta) or _COL_TEMPO.search(risposta)):
+        return ""   # «finisci alle 16:30: comincia alle 15:00 e dura 90 minuti»
     return (f"Stai per rispondere «{detto}», ma in quello che hai letto «{detto}» non c'e' da nessuna parte: non dirlo. {_dove_altro(stato) or 'Leggi dove sta scritto davvero.'} Rispondi con quello che leggi li'. "
             "Se l'hai calcolato tu ridillo, spiegando in mezza riga da che cosa; se non lo trovi, di' che non l'hai trovato.")
 
@@ -403,7 +409,7 @@ def la_verita(stato: dict, risposta: str) -> str:
                                     else "\n\nAttenzione: il file nuovo non l'ho ancora salvato.")
     if "rifiutato" in detti and (rifiuto := stato.get("rifiutato")) and _DICE_FATTO.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: non è stato salvato niente. Il programma ha risposto «{rifiuto[1]}»."
-    if "quando" in detti and not _FATTO_I_CONTI.search(risposta) and not _NON_C_E.search(risposta) and (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):
+    if "quando" in detti and not _FATTO_I_CONTI.search(risposta) and not _COL_TEMPO.search(risposta) and not _NON_C_E.search(risposta) and (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):
         return risposta.rstrip() + f"\n\nAttenzione: «{detto}» non l'ho visto scritto in quello che ho letto. Controlla che sia giusto."
     if "numero" in detti and (mai := _mai_visti(stato)) and not _NON_C_E.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: il numero «{mai[0]}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi."

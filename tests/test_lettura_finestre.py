@@ -18,7 +18,7 @@ for nome in list(os.environ):
         os.environ[nome] = ""
 os.environ.setdefault("SECRET_KEY", "prova")
 os.environ["JACK_PC_DATI"] = tempfile.mkdtemp()
-from app import a_vista, campi_data, elementi, elenchi_grandi, file_pc, finestra_file, lavoro_pc, passi_pc, strumento_giusto, tabelle, testo_interno
+from app import a_vista, campi_data, elementi, elenchi_grandi, file_pc, finestra_file, lavoro_pc, passi_pc, pc_pagina, strumento_giusto, tabelle, testo_interno
 
 ok = True
 
@@ -466,6 +466,37 @@ T = lambda n, *d: {"function": {"name": n, "description": "", "parameters": {"pr
 arnesi = [T("pc_elementi", "cerca"), T("pc_scorri", "direzione", "quantita")]
 ver(strumento_giusto.correggi("pc_elementi", {"direzione": "giu"}, arnesi) == ("pc_scorri", {"direzione": "giu"}) and strumento_giusto.correggi("pc_elementi", {"cerca": "x"}, arnesi) is None,
     "«pc_elementi» con «direzione» vuol dire scorrere")
+# --- le voci di un menu a tendina chiuso, nei programmi di sempre: «Durata» era su «1 mese», e per sapere che c'era «3 mesi» bisognava aprirlo (24/12/2026)
+VOCI = {71: ["1 mese", "3 mesi", "6 mesi"], 72: [f"Comune {n}" for n in range(300)], 73: ["Unica"], 74: []}
+
+
+def finta_tendina(finestra):
+    if finestra == 75:
+        raise OSError("si e' chiusa")
+    if finestra == 76:
+        return None, None   # si disegna le voci da solo
+    voci = VOCI[finestra]
+
+    def chiedi(cosa, w=0, l=0, chi=0):
+        if cosa == 0x0146:
+            return len(voci)
+        if cosa == 0x0149:
+            return len(voci[w])
+        ctypes.memmove(l, ctypes.create_unicode_buffer(voci[w]), (len(voci[w]) + 1) * ctypes.sizeof(ctypes.c_wchar))
+        return len(voci[w])
+    return None, chiedi
+
+
+import ctypes  # noqa: E402
+vera_tendina, elementi._parla_alla_tendina = elementi._parla_alla_tendina, finta_tendina
+menu = [{"t": "ComboBox", "n": n, "v": v, "s": "", "p": False, "tendina": h} for n, v, h in (("Durata", "1 mese", 71), ("Comune", "", 72), ("Uno", "Unica", 73), ("Vuoto", "", 74), ("Chiuso", "", 75), ("Colori", "", 76))]
+elementi._con_le_scelte([*menu, {"t": "Button", "n": "Conferma", "s": "", "p": False}])
+elementi._parla_alla_tendina = vera_tendina
+ver(elementi._riga(1, menu[0]) == "1. menu a tendina: Durata (contiene «1 mese») (si sceglie tra: 3 mesi, 6 mesi)", "le voci si leggono a menu chiuso", elementi._riga(1, menu[0]))
+ver("Comune 0, Comune 1" in elementi._riga(2, menu[1]) and " e altre 28" in elementi._riga(2, menu[1]) and len(elementi._riga(2, menu[1])) < 320, "di trecento si dicono le prime e quante sono", elementi._riga(2, menu[1]))
+ver(all("si sceglie" not in elementi._riga(3, m) for m in menu[2:]), "con una voce sola, senza nomi, o se si e' chiuso intanto: niente", [elementi._riga(3, m) for m in menu[2:]])
+ver(pc_pagina.nome_pulito("Durata (contiene «1 mese») (si sceglie tra: 3 mesi, 6 mesi)") == "Durata", "e il nome copiato dall'elenco vale lo stesso", pc_pagina.nome_pulito("Durata (contiene «1 mese») (si sceglie tra: 3 mesi, 6 mesi)"))
+
 S = testo_interno.senza_quaderno
 ver(S("**Riassunto situazione attuale (dal quaderno di lavoro):**\n\n- Photoshop non c'è su questo PC.") == "- Photoshop non c'è su questo PC.", "il quaderno di Jack non arriva a chi legge")
 ver(S("L'obiettivo è completato: **Sabaudia ha 19.341 abitanti**.") == "**Sabaudia ha 19.341 abitanti**." and S("L'obiettivo è raggiunto: 10.000 passi.", "ho raggiunto l'obiettivo?").startswith("L'obiettivo"), "ne' «l'obiettivo è completato»")

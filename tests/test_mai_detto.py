@@ -117,6 +117,14 @@ CORSI = ISCRITTI.replace("Iscritti (aperta)", "Iscritti").replace("scheda: Corsi
 ver(not fine_lavoro.manca(palestra(YOGA, ISCRITTI, CORSI), "Il corso di yoga del giovedì è alle 19:15, lo tiene Marta Serra."), "l'orario letto passa")
 s = palestra(YOGA, ISCRITTI, CORSI)
 ver(fine_lavoro.manca(s, "È alle 18:30.") and not fine_lavoro.manca(s, "È alle 18:30.") and "non l'ho visto scritto" in fine_lavoro.la_verita(s, "È alle 18:30."), "se insiste, l'utente lo sa")
+# «18:15 e Marta Serra», e due righe sotto la riga giusta del programma: per chi legge la risposta e' la prima (24/12/2026)
+STORTA = "**18:15** e **Marta Serra** (istruttrice).\n\nNell'elenco dei corsi c'è la riga «Yoga | Giovedì | 19:15 | Marta Serra | Sala 2»."
+s = palestra(YOGA, ISCRITTI, CORSI)
+ver("«18:15»" in fine_lavoro.manca(s, STORTA) and "«18:15» non l'ho visto" in fine_lavoro.la_verita(s, STORTA), "vale quello che dice per primo, anche se sotto c'e' quello giusto", fine_lavoro.la_verita(s, STORTA))
+for t in ("Alle 19:15 con Marta Serra (non alle 18:30).", "Il corso è alle 19:15.\n\nArriva per le 19:00.", "Ecco il corso:\n- giovedì, 19:15, Marta Serra", "**Yoga del giovedì:** ore 19:15"):
+    ver(not fine_lavoro.manca(palestra(YOGA, ISCRITTI, CORSI), t), f"la prima e' giusta: «{t[:44]}»", fine_lavoro.manca(palestra(YOGA, ISCRITTI, CORSI), t))
+DURA = palestra("A che ora finisce il corso di yoga del giovedì?", CORSI.replace("Marta Serra", "Marta Serra | 90 minuti"))
+ver(not fine_lavoro.manca(DURA, "Finisce alle 20:45: comincia alle 19:15 e dura 90 minuti."), "l'ora che ha calcolato, dicendo da che cosa, passa", DURA.get("rimandato"))
 r = fine_lavoro.manca(palestra(YOGA, ISCRITTI), "Non ho trovato il corso di yoga nel programma.")
 ver("«Corsi»" in r, "«non lo trovo», e non ha guardato nelle altre schede", r)
 ver(not fine_lavoro.manca(palestra(YOGA, ISCRITTI, CORSI, CORSI.replace("Corsi (aperta)", "Corsi").replace("Cassa", "Cassa (aperta)")), "Non ho trovato il corso di yoga nel programma."), "le ha aperte tutte: allora e' vero")

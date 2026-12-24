@@ -116,5 +116,91 @@ with finto(Schermo(benvenuto, pagina), clicca=rifiuta):
 with finto(Schermo(benvenuto, pagina)):
     ver(S._via_gli_avvisi("apri", {}, "PAUSA: l'utente sta usando il PC") == "PAUSA: l'utente sta usando il PC", "in pausa niente")
 
+# ---- il programma risponde con un messaggio che ha solo «OK»: si legge, si racconta e si chiude (24/12/2026)
+X = el("Button", "Chiudi", 500, 10, cornice="chiudi")
+
+
+def messaggio(detto, *tasti, **k):
+    return [X, el("Image", ""), *(el("Text", r) for r in detto.split("\n")), *(el("Button", t, 300, 300, **k) for t in tasti or ("OK",))]
+
+
+for detto, tasti in (("Seleziona prima un iscritto.", ()), ("Cliente salvato.", ("Chiudi",)), ("Il file è stato esportato in Documenti.", ("Ho capito",)), ("No row selected", ("OK",)), ("Bitte wählen Sie einen Kunden", ("Schließen",)),
+                     ("Selecione um cliente", ("Fechar",)), ("请先选择会员", ("确定",)), ("会員を選んでください", ("閉じる",)), ("회원을 선택하세요", ("확인",)), ("Выберите клиента", ("ОК",)), ("اختر العضو أولاً", ("موافق",)), ("בחר לקוח", ("אישור",)),
+                     ("Nome, cognome e telefono\nsono obbligatori.", ("OK",))):
+    t = avvisi.solo_da_leggere(messaggio(detto, *tasti))
+    ver(t and t[0]["t"] == "Button" and t[1] == " ".join(detto.split()), f"solo da leggere: «{detto[:40]}»", t)
+for detto, tasti in (("Eliminare il cliente?", ()), ("Vuoi salvare?", ("Sì", "No")), ("Il computer verrà riavviato.", ()), ("Il file verra' eliminato.", ()), ("Stai per cancellare 12 righe.", ()), ("Your computer will restart now", ()),
+                     ("Premi OK per continuare", ()), ("Per pagare 49,00 € premi il pulsante", ()), ("Il totale da pagare è 49,00 €", ("OK",)), ("Accetti le condizioni", ()), ("Aggiornamento pronto", ("Riavvia",)), ("Novità", ("Continua",)),
+                     ("Licenza d'uso", ("Accetto",)), ("Fatto", ("OK", "Apri cartella")), ("", ()), ("Your account is about to be deleted", ()), ("Click OK to install", ())):
+    t = avvisi.solo_da_leggere(messaggio(detto, *tasti))
+    ver(t is None, f"decide l'AI: «{detto}» {tasti}", t)
+ver(avvisi.solo_da_leggere([*messaggio("Inserisci il nome"), el("Edit", "Nome")]) is None and avvisi.solo_da_leggere([*messaggio("Elenco"), *(el("Text", f"riga {i}") for i in range(9))]) is None, "con un campo, o pieno di scritte, non e' un messaggio")
+
+CLIC = "Cliccato «Rinnova abbonamento...». (CONTROLLO: davanti adesso c'e' un'altra finestra, «FitLago».)\n\nAdesso, finestra «FitLago»\n1. pulsante: OK\n2. testo: Seleziona prima un iscritto."
+ISCRITTI = [el("DataItem", "0021 | Carla Fontana"), el("Button", "Rinnova abbonamento...")]
+
+
+class Palestra:
+    """La finestra del programma (10), e i messaggi uno dopo l'altro (20, 21…)."""
+
+    def __init__(self, *messaggi, fermo=False, app="fitlago.exe"):
+        self.messaggi, self.i, self.fermo, self.app, self.premuti = list(messaggi), 0, fermo, app, []
+
+    def davanti(self):
+        return 20 + self.i if self.i < len(self.messaggi) else 10
+
+    def letto(self):
+        return {"hwnd": self.davanti(), "app": self.app if self.davanti() != 10 else "fitlago.exe", "finestra": "FitLago", "elementi": self.messaggi[self.i] if self.i < len(self.messaggi) else ISCRITTI}
+
+    def premi(self, quale, nome):
+        self.premuti.append((quale, nome))
+        self.i += not self.fermo
+        return not self.fermo
+
+    def dopo(self, *_):
+        return "\n\nAdesso, finestra «FitLago - Gestione palestra»\n1. voce di elenco: 0021 | Carla Fontana"
+
+
+@contextlib.contextmanager
+def in_palestra(p, toccato=False, no=None):
+    da = ((riscontro, "ultimo_letto"), (posto, "_davanti"), (mano, "toccato"), (mano, "mio"), (cornice, "muove"), (riscontro, "posa"), (S, "_dopo"), (S, "WINDOWS"), (S.finestra_file, "premi_nel_messaggio"), (pc_guardia, "premi"),
+          (S, "clicca_elemento"))
+    veri = [getattr(m, n) for m, n in da]
+
+    def guardia(*_):
+        if no:
+            raise no
+    for (m, n), v in zip(da, (p.letto, p.davanti, lambda: toccato, lambda: None, lambda *_: None, lambda *_: None, p.dopo, True, p.premi, guardia, lambda a: (p.premi(p.davanti(), a["nome"]), f"Cliccato «{a['nome']}».{p.dopo()}")[1])):
+        setattr(m, n, v)
+    try:
+        yield
+    finally:
+        for (m, n), v in zip(da, veri):
+            setattr(m, n, v)
+
+
+PRIMA = {"hwnd": 10, "app": "fitlago.exe", "elementi": ISCRITTI}
+NOME = {"nome": "Rinnova abbonamento..."}
+p = Palestra(messaggio("Seleziona prima un iscritto."))
+with in_palestra(p):
+    t = S._letto_e_chiuso("clicca_elemento", NOME, CLIC, PRIMA)
+ver(p.premuti == [(20, "OK")] and t.startswith("Cliccato «Rinnova abbonamento...». (CONTROLLO: il programma ha risposto «Seleziona prima un iscritto.». Aveva solo «OK», e l'ho gia' chiuso.)\n\nAdesso") and "0021 | Carla Fontana" in t and t.count("Adesso, finestra") == 1,
+    "il messaggio si legge, si chiude, e davanti c'e' di nuovo l'elenco degli iscritti", (p.premuti, t))
+p = Palestra(messaggio("Dati salvati."), messaggio("Scheda stampata.", "Chiudi"))
+with in_palestra(p):
+    t = S._letto_e_chiuso("clicca_elemento", {"nome": "Salva"}, CLIC, PRIMA)
+ver("«Dati salvati.», poi «Scheda stampata.»" in t and len(p.premuti) == 2, "due messaggi di fila", (p.premuti, t))
+for come, p, k, era in (("si apre una domanda", Palestra(messaggio("Vuoi salvare?", "Sì", "No")), {}, PRIMA), ("il messaggio e' di un altro programma", Palestra(messaggio("Batteria scarica."), app="altro.exe"), {}, PRIMA),
+                        ("l'utente sta usando il mouse", Palestra(messaggio("Seleziona prima un iscritto.")), {"toccato": True}, PRIMA), ("c'era gia' prima del gesto", Palestra(messaggio("Seleziona prima un iscritto.")), {}, {**PRIMA, "hwnd": 20}),
+                        ("la guardia dice di no", Palestra(messaggio("Seleziona prima un iscritto.")), {"no": pc_guardia.Vietato("no")}, PRIMA), ("non si sa com'era prima", Palestra(messaggio("Seleziona prima un iscritto.")), {}, None)):
+    with in_palestra(p, **k):
+        ver(S._letto_e_chiuso("clicca_elemento", NOME, CLIC, era) == CLIC and not p.premuti, f"{come}: resta li', decide l'AI", p.premuti)
+p = Palestra(messaggio("Seleziona prima un iscritto."))
+with in_palestra(p):
+    ver(S._letto_e_chiuso("scorri", {}, CLIC, PRIMA) == CLIC and S._letto_e_chiuso("clicca_elemento", NOME, "PAUSA: aspetto", PRIMA) == "PAUSA: aspetto" and not p.premuti, "scorrendo, o in pausa, niente")
+p = Palestra(messaggio("Seleziona prima un iscritto."), fermo=True)
+with in_palestra(p):
+    ver("chiuso" not in S._letto_e_chiuso("clicca_elemento", NOME, CLIC, PRIMA), "se non se ne va non dice di averlo chiuso", p.premuti)
+
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)

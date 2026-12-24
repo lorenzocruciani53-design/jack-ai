@@ -798,12 +798,34 @@ S.apri(10, "Conferma", [voce("Text", "Vuoi salvare?", 300, 200), voce("Button", 
 r = A("elementi")
 ver("Vuoi salvare?" in (r.get("testo") or "") and S.davanti == 10, "una finestra che non e' nera resta davanti: puo' essere una domanda del programma", r)
 
-# --- «apri Corsi»: non e' un programma, e' una scheda della finestra che ha davanti
-del S.fin[10]
 S.davanti = 7
 A("elementi")
+si_apre_da_sola(numero=11)
+r = A("elementi")
+ver("Corsi" in (r.get("testo") or "") and "Close Tab" not in r["testo"] and S.davanti == 7, "nemmeno quando legge: la finestra nera resta dietro", (S.davanti, r))
+S.davanti = 11
+S.utente()
+r = A("elementi")
+ver("Close Tab" in (r.get("testo") or ""), "se l'ha messa davanti l'utente si legge quella", r)
+
+# --- «apri Corsi»: non e' un programma, e' una scheda della finestra che ha davanti
+del S.fin[10]
+S.davanti, S.input = 7, 0
+A("elementi")
+from app import dove_app  # noqa: E402
+veri = {(m, n): getattr(m, n, None) for m, n in ((pc_schermo, "finestra_davanti"), (pc_schermo.os, "startfile"), (dove_app, "trova_app"), (dove_app, "gia_aperta"), (dove_app, "vai"))}
+
+
+def non_c_e(cosa, *_a):
+    raise FileNotFoundError(2, "non trovato", cosa)
+
+
+pc_schermo.finestra_davanti, pc_schermo.os.startfile = (lambda: "FitLago - Gestione palestra"), non_c_e   # «Corsi» come programma non c'e' su nessun computer
+dove_app.trova_app, dove_app.gia_aperta, dove_app.vai = (lambda *_a, **_k: None), (lambda *_a, **_k: None), (lambda *_a, **_k: None)
 r = A("apri", cosa="Corsi")
 ver(r["ok"] and S.fatti[-1][0] == "clic" and abs(S.fatti[-1][3] - 160) <= 25, "«apri Corsi» clicca la scheda Corsi", (S.fatti[-1:], r))
+for (m, n), v in veri.items():
+    delattr(m, n) if v is None else setattr(m, n, v)
 pc_chiudi._classe = classe_vera
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")

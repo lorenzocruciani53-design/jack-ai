@@ -203,6 +203,46 @@ ver(V.intendi(s, "pc_elementi", {"pc": "PC1"})[0] == "pc_browser_elementi" and V
 for detto in ({**davanti(NEGOZIO, "browser_apri", {"mano": 1}), "chiesto": "Prendi il prezzo dal sito e scrivilo nel gestionale", "messages": []}, {**davanti(), "chiesto": "Apri il sito", "messages": []}, {"messages": [], "chiesto": "x"}):
     ver(V.intendi(detto, "pc_elementi", {"pc": "PC1"})[0] == "pc_elementi", f"si guarda lo schermo: {detto['chiesto']}")
 
+# --- un menu a tendina rimasto su un'altra voce: «ritiro nella sede di Latina», e nel modulo c'era «Sabaudia» (24/12/2026)
+PRENOTA = "Su biblioteca-verdolini.test prenota «La luna e i falò» a nome Mario Verdolini, tessera 40712, ritiro nella sede di Latina."
+MODULO = ("Browser di Jack, mano 1: «Prenotazione» (https://biblioteca-verdolini.test/prenota). Usa questi numeri:\n1. link: Catalogo\n2. campo di testo: Nome e cognome (contiene «{nome}»)\n"
+          "3. campo di testo: Numero di tessera (contiene «{tessera}»)\n4. menu a tendina: Sede del ritiro (contiene «{sede}») (si sceglie tra: {altre})\n5. pulsante: Conferma la prenotazione")
+
+
+def in_modulo(sede="Sabaudia", altre="Latina, Terracina", chiesto=PRENOTA, scritti=("Mario Verdolini", "40712"), testo=MODULO, toccati=(), **valori):
+    s = davanti(testo.format(**{"nome": "Mario Verdolini", "tessera": "40712", "sede": sede, "altre": altre, **valori}), "browser_elementi", {"mano": 1}, chiesto=chiesto)
+    s["scritti_pc"], s["toccati_pc"] = list(scritti), set(toccati)
+    return s
+
+
+CONFERMA = {"mano": 1, "numero": 5, "nome": "Conferma la prenotazione"}
+s = in_modulo()
+r = D.fermo(s, "pc_browser_clicca", CONFERMA, PRENOTA)
+ver(r.startswith(D.PRIMA) and "In «Sede del ritiro» c'e' ancora «Sabaudia», e l'utente ha detto «Latina», che e' fra le scelte." in r and "ancora vuoti" not in r and "scritto da nessuna parte" not in r, "la sede e' rimasta su Sabaudia: non parte", r)
+ver(D.fermo(s, "pc_browser_clicca", CONFERMA, PRENOTA) == "", "la seconda volta parte: ha ragione lui")
+ver(D.fermo(in_modulo("Latina", "Sabaudia, Terracina"), "pc_browser_clicca", CONFERMA, PRENOTA) == "", "scelta quella giusta parte subito")
+ver(D.fermo(in_modulo(scritti=("Mario Verdolini", "40712", "Sabaudia")), "pc_browser_clicca", CONFERMA, PRENOTA) == "", "se «Sabaudia» l'ha scelta lui apposta, parte")
+r = D.fermo(in_modulo("Scegli una sede", "Sabaudia, Latina"), "pc_browser_clicca", CONFERMA, PRENOTA)
+ver("c'e' ancora «Scegli una sede», e l'utente ha detto «Latina»" in r, "anche se il menu dice solo «Scegli»", r)
+ver(D.fermo(in_modulo(chiesto="Prenota «La luna e i falò» a nome Mario Verdolini, tessera 40712."), "pc_browser_clicca", CONFERMA, "Prenota «La luna e i falò» a nome Mario Verdolini, tessera 40712.") == "",
+    "della sede non ha parlato nessuno: resta com'e'")
+LINGUA = MODULO.replace("Sede del ritiro", "Lingua del sito")
+ver(D.fermo(in_modulo("Italiano", "Latina, English", testo=LINGUA), "pc_browser_clicca", CONFERMA, PRENOTA) == "", "la lingua e l'ordine della pagina non sono dati della richiesta")
+PALESTRA = "Nel programma della palestra rinnova l'abbonamento di Carla Fontana per 3 mesi, ha pagato in contanti."
+RINNOVO = ("Finestra «Rinnovo abbonamento». Per cliccare usa pc_clicca_elemento con numero e nome.\n1. testo: Carla Fontana, tessera 0021\n2. menu a tendina: Durata (contiene «1 mese») (si sceglie tra: 3 mesi, 6 mesi, 12 mesi)\n"
+           "3. menu a tendina: Pagamento (contiene «Carta») (si sceglie tra: Contanti, Bonifico)\n4. pulsante: Conferma")
+s = davanti(RINNOVO, "schermo_clicca_elemento", chiesto=PALESTRA)
+s["scritti_pc"], s["toccati_pc"] = [], set()
+r = D.fermo(s, "pc_clicca_elemento", {"numero": 4, "nome": "Conferma"}, PALESTRA)
+ver("In «Durata» c'e' ancora «1 mese», e l'utente ha detto «3 mesi»" in r and "In «Pagamento» c'e' ancora «Carta», e l'utente ha detto «Contanti»" in r, "anche in un programma: tre mesi, in contanti", r)
+ORA = "Prenota un tavolo alle 20.30 del 3 gennaio per 4 persone."
+TAVOLO2 = "Browser di Jack, mano 1: «Trattoria» (https://trattoria.test/). Usa questi numeri:\n1. campo di testo: Giorno (contiene «2027-01-03»)\n2. menu a tendina: Ora (contiene «19:30») (si sceglie tra: 20:00, 20:30, 21:00)\n3. menu a tendina: Persone (contiene «2») (si sceglie tra: 1, 3, 4)\n4. pulsante: Prenota"
+s = davanti(TAVOLO2, "browser_elementi", {"mano": 1}, chiesto=ORA)
+s["scritti_pc"], s["toccati_pc"] = ["3 gennaio"], set()
+r = D.fermo(s, "pc_browser_clicca", {"mano": 1, "numero": 4, "nome": "Prenota"}, ORA)
+ver("«19:30», e l'utente ha detto «20:30»" in r and "«2», e l'utente ha detto «4»" in r and "«3»" not in r, "20.30 e' 20:30; il 3 di «3 gennaio» non e' il numero delle persone", r)
+ver(V.scelte(in_modulo(), "pc_browser_clicca", {"mano": 1}) == {"sede del ritiro": ["Latina", "Terracina"]}, "le voci si ricordano dall'elenco", V.scelte(in_modulo(), "pc_browser_clicca", {"mano": 1}))
+
 # --- il nome di un dato scritto male: il cliente del terzo giro
 s = {**davanti(), "quaderno": ragionamento.Quaderno(CLIENTE), "messages": [], "chiesto": CLIENTE, "user_message": CLIENTE}
 fatti.clear()

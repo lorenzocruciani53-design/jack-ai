@@ -650,6 +650,8 @@ def per_leggere() -> str:
     davanti = _davanti()
     if davanti == p.finestra or not davanti:
         return ""
+    if not mano.toccato() and scosta_intrusa():   # una finestra nera di Windows, aperta da sola fra un gesto e l'altro: Jack leggeva quella, e scriveva il nome del file nel vuoto (24/12/2026)
+        return ""
     if gesto.get("altri") and not mano.toccato() and _esiste(p.finestra) and not _sua_domanda(davanti, p.finestra):
         gesto["mosso"] = True
         if _porta_davanti(p.finestra):

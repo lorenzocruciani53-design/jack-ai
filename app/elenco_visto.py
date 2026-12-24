@@ -22,6 +22,7 @@ _RIGA = re.compile(r"(?m)^[ \t]*(\d{1,4})\. (pulsante|campo di testo|area di tes
 _CONTIENE = re.compile(r" \(contiene «(.*?)»\)")
 _COM_E = re.compile(r"\(((?:non )?(?:spuntata|scelta)|a meta')\)")
 _APERTA = re.compile(r"\((aperta)\)")
+_SI_SCEGLIE = re.compile(r"\(si sceglie tra: ([^\n]*)\)(?=\s*(?:→|\[|$))")
 _TITOLO = re.compile(r"(?:Adesso, finestra|Finestra|Browser di Jack, mano \d{1,3}:|Mano \d{1,3}:) «(?P<t>[^»\n]{0,300})»(?: \((?P<u>https?://[^\s)]{1,600})\))?")
 _SOLO_NUMERO = re.compile(r"(?i)^\s*(?:n(?:umero|\.|°)?\s*|#\s*)?(\d{1,4})\s*[.):]?\s*$")
 _COL_NUMERO = re.compile(r"^\s*(\d{1,4})\.\s+\S")
@@ -43,8 +44,10 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
     """L'elenco arrivato dal PC, con un gesto o da solo. Un elenco cercato aggiunge le sue righe a quello intero, se i numeri sono gli stessi."""
     if not azione.startswith(("browser_", "schermo_")):
         return
-    testo, nuovo = str(esito.get("testo") or esito.get("errore") or ""), {}
+    testo, nuovo, scelte = str(esito.get("testo") or esito.get("errore") or ""), {}, {}
     for m in _RIGA.finditer(testo):
+        if m[2] == "menu a tendina" and (tra := _SI_SCEGLIE.search(m[3])):
+            scelte[pc_pagina.piano(_nome(m[3]))] = [v.strip() for v in re.sub(r" e altre \d+$", "", tra[1]).split(", ") if v.strip()]
         dentro = _CONTIENE.search(m[3]) or (_COM_E.search(m[3]) if m[2] in _SI_SPUNTA else _APERTA.search(m[3]) if m[2] == "scheda" else None)
         nuovo.setdefault(int(m[1]), (m[2], _nome(m[3]), dentro[1] if dentro else ""))
     if titolo := _TITOLO.match(testo[testo.rfind("\n\nAdesso, finestra «") + 1:].lstrip() if "\n\nAdesso, finestra «" in testo else testo):
@@ -58,7 +61,14 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
     stato["elenco_davanti"] = chi
     prima = tutti.get(chi) or {}
     a_meta = bool((a or {}).get("cerca")) or not esito.get("ok")
-    tutti[chi] = {**prima, **nuovo} if a_meta and all(prima[n][1] == v[1] for n, v in nuovo.items() if n in prima) else nuovo
+    insieme = a_meta and all(prima[n][1] == v[1] for n, v in nuovo.items() if n in prima)
+    tutti[chi] = {**prima, **nuovo} if insieme else nuovo
+    stato.setdefault("scelte_pc", {})[chi] = {**((stato["scelte_pc"].get(chi) or {}) if insieme else {}), **scelte}
+
+
+def scelte(stato: dict, nome: str, a: dict) -> dict:
+    """Le altre voci di ogni menu a tendina che ha davanti: {il nome del menu: [le voci]}."""
+    return (stato.get("scelte_pc") or {}).get(_chiave(nome, str(stato.get("pc_id") or ""), a)) or {}
 
 
 # Le schede in alto di Word o di Excel sono pulsanti, non pagine: dietro «Inserisci» non c'e' niente da leggere.

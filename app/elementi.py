@@ -382,7 +382,7 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
     for proprieta in (U.UIA_NamePropertyId, U.UIA_ControlTypePropertyId, U.UIA_BoundingRectanglePropertyId,
                       U.UIA_IsPasswordPropertyId, U.UIA_ValueValuePropertyId, U.UIA_HasKeyboardFocusPropertyId,
                       U.UIA_IsEnabledPropertyId, U.UIA_HelpTextPropertyId, U.UIA_AutomationIdPropertyId, U.UIA_IsOffscreenPropertyId,
-                      U.UIA_ValueIsReadOnlyPropertyId, _SI_PREME, _PREMUTO, _SCELTO, _APERTO, _VALE, _DA, _A):
+                      U.UIA_ValueIsReadOnlyPropertyId, U.UIA_NativeWindowHandlePropertyId, _SI_PREME, _PREMUTO, _SCELTO, _APERTO, _VALE, _DA, _A):
         cache.AddProperty(proprieta)
     tutti = (*TIPI, *_SEGNI, *_INTESTAZIONI, *_PEZZI, *altri)
     condizione = None
@@ -473,6 +473,8 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
             elif not nome and tipo in ("Button", "SplitButton", "CheckBox", "Slider", "TabItem"):
                 nome = _nome_nascosto(e.CachedHelpText, e.CachedAutomationId)
             cursore = bool(e.CachedHasKeyboardFocus)
+            if tipo == "ComboBox" and davanti and not nascosti and e.CachedNativeWindowHandle:
+                segni["tendina"] = int(e.CachedNativeWindowHandle)
         except Exception:  # noqa: BLE001
             pass
         if fisso and any(tabelle._dentro(z, c["z"]) for c in colonne):   # il totale dentro il nome di una colonna (Gestione attivita')
@@ -494,7 +496,10 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
             "tick": tick, "app": dove_app._exe(finestra)}
     if not davanti or nascosti:
         return dati
-    if di_file := finestra_file.guarda(finestra):  # «Apri», «Salva con nome»: qual e' il campo del nome
+    di_file = finestra_file.guarda(finestra)   # «Apri», «Salva con nome»: qual e' il campo del nome
+    if not di_file:
+        _con_le_scelte(dati["elementi"])
+    else:
         dati["di_file"] = di_file
         for e in dati["elementi"]:
             if e["t"] in ("Edit", "ComboBox") and e.get("z") and tabelle._dentro(di_file["z"], e["z"], 6) and e["z"][3] - e["z"][1] < 80:
@@ -771,7 +776,7 @@ def _riga(i: int, e: dict) -> str:
     che = "testo" if e.get("f") else TIPI.get(e["t"], e["t"])   # un campo che si legge e basta non e' un campo
     return (f"{i}. {che}: {pc_pagina.visibile(tabelle.corta(e.get('riga') or '') or e['n'][:200 if e['t'] == 'DataItem' else 80]) or '(senza nome)'}"
             + (f" [= {e['nota']}]" if e.get("nota") else "") + (f" ({e['s']})" if e.get("s") else "")
-            + (f" (contiene «{e['v'][:60]}»)" if e.get("v") and not e.get("riga") and e["v"] != e["n"] else "") + (" [password]" if e["p"] else "")
+            + (f" (contiene «{e['v'][:60]}»)" if e.get("v") and not e.get("riga") and e["v"] != e["n"] else "") + pc_pagina.si_sceglie(e.get("o"), e.get("v")) + (" [password]" if e["p"] else "")
             + (" [cursore qui]" if e.get("c") else ""))
 
 
@@ -1241,9 +1246,24 @@ def quanto(e: dict, testo: str) -> float:
     return max(da, min(a, da + (a - da) * v / 100 if "%" in testo else v))
 
 
-def _tendina_classica(finestra: int, e: dict, testo: str) -> str | None:
-    """I menu a tendina dei programmi di sempre (WinForms, Delphi, le finestre di Windows): le voci si chiedono al menu, e scelta quella
-    giusta si avvisa il programma come dopo un clic. None = non e' uno di quelli, o e' un campo dove si puo' scrivere altro."""
+def _con_le_scelte(elementi: list[dict], secondi: float = 0.3) -> None:
+    """«Durata (contiene «1 mese») (si sceglie tra: 3 mesi, 6 mesi)»: le voci dei menu a tendina di sempre si sanno anche a menu chiuso. Cosi' si sceglie in un gesto solo, e se
+    prima di «Conferma» ce n'e' uno rimasto sulla voce sbagliata si vede (24/12/2026)."""
+    fine = time.time() + secondi
+    for e in [e for e in elementi if e.get("tendina")][:20]:
+        try:
+            u, chiedi = _parla_alla_tendina(e["tendina"]) if time.time() < fine else (None, None)
+            voci = _voci_della_tendina(chiedi, 60, fine) if chiedi else []
+            altre = chiedi(0x0146) - 60 if len(voci) == 60 else 0   # le nazioni, i comuni: si dicono le prime, e quante sono
+        except Exception:  # noqa: BLE001 - si e' chiusa proprio adesso
+            continue
+        nomi = list(dict.fromkeys(" ".join(v["n"].split()) for v in voci if v["n"].strip()))
+        if 1 < len(nomi) and all(len(n) <= 120 for n in nomi):
+            e["o"] = nomi + ["…"] * max(0, min(altre, 5000))
+
+
+def _parla_alla_tendina(finestra: int) -> tuple:
+    """(user32, come si chiede qualcosa a un menu a tendina dei programmi di sempre). (user32, None) = non e' uno di quelli, o le sue voci non hanno un nome."""
     import ctypes
     from ctypes import wintypes
     u, classe = ctypes.WinDLL("user32", use_last_error=True), ctypes.create_unicode_buffer(200)
@@ -1251,19 +1271,35 @@ def _tendina_classica(finestra: int, e: dict, testo: str) -> str | None:
     u.GetClassNameW.argtypes, u.GetParent.argtypes, u.GetParent.restype = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int], [wintypes.HWND], wintypes.HWND
     u.GetDlgCtrlID.argtypes, u.GetWindowLongW.argtypes = [wintypes.HWND], [wintypes.HWND, ctypes.c_int]
     u.GetClassNameW(finestra, classe, 200)
-    if "combo" not in classe.value.lower():
-        return None
+    come = u.GetWindowLongW(finestra, -16)
+    if "combo" not in classe.value.lower() or come & 0x30 and not come & 0x200:   # si disegna le voci da solo, e non sono parole
+        return u, None
 
     def chiedi(cosa: int, w: int = 0, l: int = 0, chi: int = 0) -> int:
         esito = ctypes.c_ssize_t(-1)
         return esito.value if u.SendMessageTimeoutW(chi or finestra, cosa, w, l, 2, 800, ctypes.byref(esito)) else -1
+    return u, chiedi
+
+
+def _voci_della_tendina(chiedi, massimo: int = 3000, fine: float = 0.0) -> list[dict]:
+    import ctypes
     voci = []
-    for i in range(min(chiedi(0x0146), 3000)):  # CB_GETCOUNT, poi il testo di ogni voce
+    for i in range(min(chiedi(0x0146), massimo)):  # CB_GETCOUNT, poi il testo di ogni voce
+        if fine and time.time() > fine:
+            break
         lungo = chiedi(0x0149, i)
         if 0 < lungo < 2000:
             nome = ctypes.create_unicode_buffer(lungo + 1)
             chiedi(0x0148, i, ctypes.addressof(nome))
             voci.append({"n": nome.value, "i": i})
+    return voci
+
+
+def _tendina_classica(finestra: int, e: dict, testo: str) -> str | None:
+    """I menu a tendina dei programmi di sempre (WinForms, Delphi, le finestre di Windows): le voci si chiedono al menu, e scelta quella
+    giusta si avvisa il programma come dopo un clic. None = non e' uno di quelli, o e' un campo dove si puo' scrivere altro."""
+    u, chiedi = _parla_alla_tendina(finestra)
+    voci = _voci_della_tendina(chiedi) if chiedi else []
     if not voci:
         return None
     try:

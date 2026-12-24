@@ -171,7 +171,7 @@ PAGINE = {
     "/biblio": "<title>Biblioteca</title><nav><a href='/biblio'>Catalogo</a> <a href='/biblio/tessera'>La tua tessera</a></nav><h1>Cerca nel catalogo</h1><form action='/biblio/cerca'><input name=q "
                "placeholder='Titolo, autore o argomento'><button>Cerca</button></form><p>Più letti questo mese</p>",
     "/biblio/cerca": "<title>Risultati</title><nav><a href='/biblio'>Catalogo</a></nav><h1>2 risultati</h1><p><a href='/biblio/1'>La luna e i falò</a> Pavese</p><p><a href='/biblio/2'>La casa in collina</a> Pavese</p>",
-    "/biblio/tessera": "<title>Tessera</title><h1>La tua tessera</h1>", "/biblio/1": "<title>La luna e i falò</title><h1>La luna e i falò</h1><p><a href='/biblio/prenota'><button type=button>Prenota questo libro</button></a></p><p><a href='/biblio'><button disabled>Avvisami</button></a></p>",
+    "/biblio/tessera": "<title>Tessera</title><h1>La tua tessera</h1>", "/biblio/1": "<title>La luna e i falò</title><h1>La luna e i falò</h1><table><tr><th>Sede</th><th>Stato</th><th></th></tr><tr><td>Sabaudia</td><td>in prestito fino al 14/01/2027</td><td></td></tr><tr><td>Latina</td><td>disponibile</td><td>2 copie</td></tr></table><p><a href='/biblio/prenota'><button type=button>Prenota questo libro</button></a></p><p><a href='/biblio'><button disabled>Avvisami</button></a></p>",
     "/biblio/prenota": "<title>Prenotazione</title><h1>Prenota</h1><label>Il tuo nome <input name=nome></label>",
     # un sito pieno («torna tra poco»), uno che dice di tornare fra un'ora, e una pagina in un'altra lingua
     "/piena": "<title>Enciclopedia</title><h1>Sabaudia</h1><p>Ci sono 19 341 abitanti.</p>", "/piena-ore": "<title>Enciclopedia</title><h1>Sabaudia</h1>",
@@ -624,6 +624,10 @@ def biblioteca():
     ver(not r.get("ok") and "Ci sono tornato" in detto(r) and "La luna e i falò" in detto(r) and "/biblio/cerca?q=" in detto(r) + detto(J("elementi")), "un clic di troppo l'aveva riportato all'inizio: torna ai risultati, e lo dice", detto(r))
     r = J("clicca", nome="La luna e i falò")
     ver(r.get("ok") and "Prenota questo libro" in detto(r), "e da li' si arriva al libro", detto(r))
+    colonne = "Sede | Stato\n{0}Sabaudia | in prestito fino al 14/01/2027\n{0}Latina | disponibile | 2 copie\n"
+    ver("· " + colonne.format("· ") in detto(r) and colonne.format("") in detto(J("leggi")), "una tabella: le colonne staccate e una riga per riga", (detto(r), detto(J("leggi"))))
+    t = detto(J("leggi", cerca="Latina disponibile"))
+    ver("Latina | disponibile | 2 copie" in t and "Sede | Stato" in t, "si trova anche cercando due celle insieme, e si dice che cosa sono le colonne", t)
     t = detto(J("elementi"))
     ver(len(re.findall(r"(?m)^\s*\d+\. [^\n:]+: Prenota questo libro", t)) == 1 and len(re.findall(r"(?m)^\s*\d+\. [^\n:]+: Avvisami[^\n]*spento", t)) == 1, "un pulsante dentro il suo link e' una cosa sola", t)
     r = J("clicca", nome="Prenota questo libro")
@@ -642,6 +646,7 @@ def biblioteca():
 
 def scelte():
     """Link uguali, scelte e caselle, altre pagine del sito (24/12/2026: «trova le scarpe da corsa», e un cliente «azienda» salvato come privato)."""
+    J("fine")   # i siti finti hanno tutti lo stesso indirizzo: se no si ricorda la casella di ricerca della biblioteca
     t = apri("/sito")
     ver(t.count("link: Corsa") == 1, "lo stesso link due volte si mostra una volta", t)
     ver("Aggiungi al carrello (di: Lago 43 Tempo libero" in t, "di chi e' ogni pulsante uguale, con le parole staccate", t)

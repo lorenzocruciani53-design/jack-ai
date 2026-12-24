@@ -359,7 +359,9 @@ _BASE_JS = r"""(() => {
     if (!document.body) return "";
     const pezzi = [document.body.innerText || ""];
     ogni(document.body, (el) => { if (el.shadowRoot && siVede(el)) for (const f of el.shadowRoot.children) if (!["STYLE", "SCRIPT", "SLOT"].includes(f.tagName)) pezzi.push(f.innerText || ""); });
-    return pezzi.join("\n").replace(/[ \t\u00a0]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+    // Fra una cella e l'altra il browser mette un «tab»: buttarlo via attaccava la colonna di una riga al nome di quella dopo. Non dove il tab e' il rientro di un programma.
+    const codice = [...document.querySelectorAll("pre,textarea")].some((x) => (x.textContent || "").includes("\t"));
+    return pezzi.join("\n").replace(/\t/g, codice ? " " : " | ").replace(/[ \t\u00a0]+/g, " ").replace(/(?: \|)+ ?(?=\n|$)/g, "").replace(/\n\s*\n+/g, "\n").trim();
   };
   const righe = () => testo().slice(0, 60000).split("\n").map(piano).filter((r) => r.length > 1);
 
@@ -553,6 +555,17 @@ def nome_pulito(nome) -> str:
     return n.replace("(senza nome)", "").strip()
 
 
+def si_sceglie(voci, dentro="") -> str:
+    """« (si sceglie tra: Latina, Terracina)»: le altre voci di un menu a tendina. "" = non ce ne sono."""
+    voci, dette, lungo = [v for v in voci or [] if v != dentro], [], 0
+    for v in voci:
+        lungo += len(v) + 2
+        if lungo > 220:
+            break
+        dette.append(v[:60])
+    return " (si sceglie tra: " + ", ".join(dette) + (f" e altre {len(voci) - len(dette)}" if len(voci) > len(dette) else "") + ")" if dette else ""
+
+
 def riga(numero: int, e: dict, nuovo: bool = False) -> str:
     r = f"{numero}. {e.get('t')}: {e.get('n') or '(senza nome)'}"
     if e.get("g"):
@@ -563,15 +576,7 @@ def riga(numero: int, e: dict, nuovo: bool = False) -> str:
         r += f" ({e['s']})"
     if e.get("v"):
         r += f" (contiene «{e['v']}»)"
-    voci = [v for v in e.get("o") or [] if v != e.get("v")]
-    if voci:
-        dette, lungo = [], 0
-        for v in voci:
-            lungo += len(v) + 2
-            if lungo > 220:
-                break
-            dette.append(v[:60])
-        r += " (si sceglie tra: " + ", ".join(dette) + (f" e altre {len(voci) - len(dette)}" if len(voci) > len(dette) else "") + ")"
+    r += si_sceglie(e.get("o"), e.get("v"))
     if e.get("u"):
         r += f" → {e['u']}"
     return r + (" [password]" if e.get("p") else "") + (" [cursore qui]" if e.get("c") else "") + (" [nuovo]" if nuovo else "")
@@ -680,7 +685,7 @@ def cerca_quello(dati: dict, testo: str, vuole) -> str:
     """Una pagina appena aperta: quello che vuole l'utente qui non c'e', e il sito ha la sua ricerca. Un'AI vera davanti alla casella «Titolo, autore o argomento» andava in «La tua tessera»
     a cercare «Accedi» (24/12/2026)."""
     vuole = " ".join(str(vuole or "").split())[:90]
-    if len(vuole) < 2 or RISULTATI.search(str(dati.get("url") or "")) or piano(vuole) in piano(str(testo or "")[:300_000]) or any(piano(vuole) in piano(e.get("n")) for e in dati.get("elementi") or []):
+    if len(vuole) < 2 or RISULTATI.search(str(dati.get("url") or "")) or _di_fila(vuole) in _di_fila(str(testo or "")[:300_000]) or any(piano(vuole) in piano(e.get("n")) for e in dati.get("elementi") or []):
         return ""
     casella = casella_cerca(dati)[0]
     return (f"\n(L'utente vuole «{vuole}», e in questa pagina non c'e'. Il sito ha la sua ricerca: pc_browser_scrivi con nome = «{casella}», testo = «{vuole}», invio = true. Quello che ci vuole fare, "
@@ -847,7 +852,21 @@ def _righe_con(righe: list[str], cercato: str) -> list[int]:
     if len(cifre) >= 4 and (lui := [i for i, r in enumerate(righe) for n in _NUMERI.findall(r)
                                     if cifre in (re.sub(r"\D", "", n), re.sub(r"\D", "", re.sub(r"[.,]\d{1,2}\D*$", "", n)))]):   # anche coi centesimi: «1250» e' «1.250,00»
         return list(dict.fromkeys(lui))
-    return [i for i, r in enumerate(righe) if cercato in piano(r)] or [i for i, r in enumerate(righe) if all(p in piano(r) for p in cercato.split())]
+    cercato = cercato.replace(" | ", " ")
+    return [i for i, r in enumerate(righe) if cercato in _di_fila(r)] or [i for i, r in enumerate(righe) if all(p in piano(r) for p in cercato.split())]
+
+
+def _di_fila(testo) -> str:
+    """Come «piano», senza le stanghette fra le colonne: «Totale 79,00 €» vale anche se nella pagina sono due celle."""
+    return piano(testo).replace(" | ", " ")
+
+
+def _intestazioni(righe: list[str]) -> list[int]:
+    """Per ogni riga, la prima della tabella dove sta: senza, «Ajax | 1.204 | 3.200» non dice quale colonna e' il prezzo. Fuori dalle tabelle, la riga stessa."""
+    prime: list[int] = []
+    for i, r in enumerate(righe):
+        prime.append(prime[-1] if i and " | " in f" {r}" and " | " in f" {righe[i - 1]}" else i)
+    return prime
 
 
 def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> str:
@@ -858,7 +877,8 @@ def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> st
         righe = [r for r in testo.split("\n") if r.strip()]
         if not (colpite := _righe_con(righe, cercato)):
             return f"{testa}\nIn tutta la pagina non c'è scritto «{cerca}»."
-        tenute, pezzi, lungo = sorted({j for i in colpite for j in range(max(0, i - 2), min(len(righe), i + 4))}), [], 0
+        prime = _intestazioni(righe)
+        tenute, pezzi, lungo = sorted({j for i in colpite for j in (prime[i], *range(max(0, i - 2), min(len(righe), i + 4)))}), [], 0
         for n, j in enumerate(tenute):
             if n and j != tenute[n - 1] + 1:
                 pezzi.append("…")
@@ -886,7 +906,9 @@ ESTRATTO = 700            # caratteri: quanto si dice di una pagina appena apert
 
 def estratto(testo: str, elementi: list[dict], parole=(), massimo: int = ESTRATTO) -> str:
     """Che cosa c'e' scritto nella pagina, oltre ai pulsanti dell'elenco: prezzi, orari, la risposta a quello che l'utente vuole sapere (24/12/2026: con un'AI vera
-    Jack girava fra i pulsanti di un negozio senza sapere quanto costavano le scarpe). Prima le righe che parlano di «parole» (con le vicine), poi l'inizio."""
+    Jack girava fra i pulsanti di un negozio senza sapere quanto costavano le scarpe). Prima le righe che parlano di «parole» (con le vicine), poi l'inizio.
+    Una riga per riga, col puntino davanti: « | » separa le colonne, come nelle tabelle dei programmi. Prima separava le righe, e «Sabaudia in prestito | Latina disponibile» e'
+    diventato «disponibile a Sabaudia»."""
     nomi = {piano(e.get(k)) for e in elementi for k in ("n", "v") if e.get(k)}
     costi = {piano(c) for e in elementi for c in re.split(r", prima |^prima | / ", e.get("e") or "") if c}
     lunghi = [*sorted((n for n in nomi if len(n) > 2), key=len, reverse=True)[:80], *sorted(costi, key=len, reverse=True)[:80]]
@@ -910,14 +932,14 @@ def estratto(testo: str, elementi: list[dict], parole=(), massimo: int = ESTRATT
     radici = [re.compile(re.escape(p) if not p[0].isalnum() else rf"\b{re.escape(p)}\b" if p[0].isdigit() else rf"\b{re.escape(p[:max(4, len(p) - 2)])}")
               for p in map(piano, parole) if p]
     colpite = [i for i, r in enumerate(righe) if any(w.search(piano(r)) for w in radici)][:14]
-    tenute, lungo = [], 0
-    for i in dict.fromkeys([*(j for i in colpite for j in (i, i + 1, i - 1)), *range(len(righe))]):
+    tenute, lungo, prime = [], 0, _intestazioni(righe)
+    for i in dict.fromkeys([*(j for i in colpite for j in (prime[i], i, i + 1, i - 1)), *range(len(righe))]):
         if 0 <= i < len(righe) and lungo < massimo:
             tenute.append(i)
             lungo += min(len(righe[i]), 220) + 3
     tenute.sort()
     pezzi = [("… " if n and i != tenute[n - 1] + 1 else "") + righe[i][:220] for n, i in enumerate(tenute)]
-    return " | ".join(pezzi) + (" …" if len(tenute) < len(righe) else "")
+    return "\n".join(f"· {p}" for p in pezzi) + (" …" if len(tenute) < len(righe) else "")
 
 
 _CODA = re.compile(r"(?:[\s.…:*›»>▾▼]|\s(?:(?:ctrl|alt|maiusc|shift|cmd|win)\s?+[+-]\s?+|[⌘⌥⇧⌃]\s?+\+?+\s?+)++\S{1,8}+|\sf\d{1,2}|\((?:obbligatorio|required)\))+$")
@@ -951,8 +973,8 @@ def somiglianti(elementi: list[dict], voluto: str, quanti: int = 5) -> str:
 
 
 def si_trova(atteso: str, dati: dict, testo: str) -> bool:
-    cercato = piano(atteso)
-    return any(cercato in piano(x) for x in (dati.get("titolo"), dati.get("url"), testo, dati.get("davanti"),
+    cercato = _di_fila(atteso)
+    return any(cercato in _di_fila(x) for x in (dati.get("titolo"), dati.get("url"), testo, dati.get("davanti"),
                                              *(f"{e.get('n')} {e.get('v')}" for e in dati.get("elementi") or [])))
 
 

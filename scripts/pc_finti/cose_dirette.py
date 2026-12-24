@@ -358,11 +358,26 @@ def foto(P):
     if r["ok"]:
         with Image.open(qui / "schermo prova.png") as im:
             im.load()
-            ver(r.get("salvata") and im.width >= r["larghezza"] and len(im.convert("L").getcolors(256) or range(300)) > 3, "la foto dello schermo sul desktop, grande com'e'", (im.size, r.get("salvata"), r.get("non_salvata")))
+            tinte = len(im.convert("L").getcolors(256) or range(300))
+            ver(r.get("salvata") and im.width >= r["larghezza"] and (tinte > 3 or _come_lo_schermo(im)), "la foto dello schermo sul desktop, grande com'e'", (im.size, tinte, r["larghezza"], r.get("salvata"), r.get("non_salvata")))
     else:
         print("     qui lo schermo non si fotografa:", str(breve(r))[:200], flush=True)
     for nome in ("gatto prova.jpg", "gatto prova.png", "iphone prova.heic", "iphone prova.jpg", "schermo prova.png"):
         (qui / nome).unlink(missing_ok=True)
+
+
+def _come_lo_schermo(im) -> bool:
+    """La stessa cosa che vede un altro programma che fotografa lo schermo (un desktop vuoto e' tutto di un colore)."""
+    try:
+        import mss
+        with mss.mss() as s:
+            x = s.grab(s.monitors[0])
+        altra = Image.frombytes("RGB", x.size, x.rgb).resize((160, 90))
+    except Exception as exc:  # noqa: BLE001
+        print("     (non si puo' confrontare:", type(exc).__name__, str(exc)[:80] + ")", flush=True)
+        return False
+    due = zip(im.convert("RGB").resize((160, 90)).getdata(), altra.getdata())
+    return sum(max(abs(a - b) for a, b in zip(p, q)) <= 24 for p, q in due) >= 160 * 90 * 0.95
 
 
 def cartelle(P):
@@ -493,8 +508,12 @@ def scheda_cliente(P, f):
     r = J("finestre", porta_davanti="Prova Gestionale")
     ver("aspetta «Scheda cliente»" in _testo(r), "il programma aspetta una sua scheda: davanti ci va quella, e lo dice", breve(r))
     r = J("clicca_elemento", nome="Salva")
-    ver(f.eventi("rifiutato") and "obbligatorio" in _testo(r), "«Salva» rifiutato: arriva la risposta del programma, con le sue parole", (len(f.eventi("rifiutato")), breve(r)))
-    J("clicca_elemento", nome="OK")
+    t = _testo(r)
+    ver(f.eventi("rifiutato") and "ha risposto «Il nome non va lasciato vuoto: campo obbligatorio.»" in t and "Aveva solo «OK»" in t, "«Salva» rifiutato: arriva la risposta del programma, con le sue parole", (len(f.eventi("rifiutato")), t[:900]))
+    ver("Nome" in t.split("Adesso, finestra")[-1] and "Salva" in t.split("Adesso, finestra")[-1], "l'avviso con solo «OK» l'ha gia' chiuso, e davanti c'e' di nuovo la scheda", t[-900:])
+    ver("(si sceglie tra: Latina, Fondi, Sabaudia, Terracina)" in t, "il menu chiuso dice le sue voci", t[-900:])
+    if "Aveva solo «OK»" not in t:
+        J("clicca_elemento", nome="OK")
     time.sleep(0.4)
     r = J("clicca_elemento", nome="Paese")
     ver("Sabaudia" in _testo(r), "aperta la tendina, si vedono le voci", breve(r))

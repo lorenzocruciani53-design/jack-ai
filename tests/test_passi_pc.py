@@ -65,6 +65,7 @@ ver(ragionamento.fallito("pc_passi", testo) and [ok for _d2, ok, _x in st["quade
 for nome, risposta in (("la scritta attesa non c'e'", "Fatto. (CONTROLLO: «Riepilogo», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo.)"),
                        ("il gesto va a vuoto", "SENZA EFFETTO. Cliccato. (SENZA EFFETTO: nella pagina non e' cambiato niente.)"),
                        ("tocca all'utente", "Fatto.\nTOCCA ALL'UTENTE: il sito chiede una verifica «non sono un robot»."),
+                       ("il programma risponde con un messaggio", "Cliccato «Rinnova». (CONTROLLO: il programma ha risposto «Seleziona prima un iscritto.». Aveva solo «OK», e l'ho gia' chiuso.)\n\n1. riga: 0021 | Carla Fontana"),
                        ("la pagina chiede OK o Annulla", "Browser di Jack, mano 1: la pagina ha aperto una finestrella e aspetta una risposta. Dice: «Sicuro?»."),
                        ("il campo non ha preso il testo", "Fatto. (CONTROLLO: ATTENZIONE: il campo e' rimasto vuoto.)"),
                        ("il testo non e' finito in un campo", "Scritto (3 caratteri).\n(Attenzione: non vedo il cursore in nessun campo e il testo non compare: forse non e' finito in un campo.)"),

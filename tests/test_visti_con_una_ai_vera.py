@@ -140,6 +140,17 @@ for cerca, quante in (("20613", 1), ("20.613", 1), ("20 613", 1), ("20,613", 1),
 
 righe = pc_pagina.estratto(PAGINA, [{"n": "Menu"}, {"n": "Prenota"}], ["tiramisù", "lunedì"], 90)
 ver("Tiramisù della casa 6,50 €" in righe and "Lunedì chiuso" in righe and "Bruschetta" not in righe, "della pagina si leggono prima le righe che servono", righe)
+# «Sabaudia in prestito fino al 14/01/2027 | Latina disponibile»: e un'AI vera ha risposto «disponibile a Sabaudia» (24/12/2026)
+SEDI = "Il nome della rosa\nSede | Stato\nSabaudia | in prestito fino al 14/01/2027\nLatina | disponibile\nTerracina | in prestito fino al 02/02/2027\nTorna al catalogo"
+righe = pc_pagina.estratto(SEDI, [], ["prestito"])
+ver("· Sede | Stato\n· Sabaudia | in prestito fino al 14/01/2027\n· Latina | disponibile\n" in righe, "una tabella si legge riga per riga, con le colonne staccate", righe)
+LISTINO = "Squadra | Punti | Partite\n" + "\n".join(f"{'Ajax' if n == 150 else f'Club{n}'} | {n * 3} | {n}" for n in range(200)) + "\nFine"
+righe = pc_pagina.estratto(LISTINO, [], ["ajax"], 90)
+ver(righe.startswith("· Squadra | Punti | Partite\n· … ") and "Ajax | 450 | 150" in righe, "della riga che serve si dice anche che cosa sono le colonne", righe)
+r = pc_pagina.pezzo(LISTINO, "Testa", "Ajax 450")
+ver("Squadra | Punti | Partite\n…" in r and "Ajax | 450 | 150" in r and "una volta" in r, "anche cercando nel testo, e la frase vale pure a cavallo di due colonne", r)
+ver(pc_pagina.si_trova("Totale 79,00 €", {}, "Carrello\nTotale | 79,00 €") and not pc_pagina.si_trova("Totale 80,00 €", {}, "Carrello\nTotale | 79,00 €"), "«mi aspetto Totale 79,00 €» vale anche se sono due celle")
+ver(pc_pagina._intestazioni(["a", "| Lun | Mar", "9 | x", "10 | y", "b", "c | d"]) == [0, 1, 1, 1, 4, 5], "l'intestazione con la prima cella vuota", pc_pagina._intestazioni(["a", "| Lun | Mar", "9 | x", "10 | y", "b", "c | d"]))
 
 # ---- «metti il tema scuro su PC1»: subito, senza AI
 for t, v in {"metti il tema scuro su PC1": "scuro", "Metti Windows in modalità scura": "scuro", "metti il computer in tema chiaro": "chiaro"}.items():

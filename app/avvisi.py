@@ -3,7 +3,8 @@
 Un programma o un sito aperto per la prima volta mette davanti il suo benvenuto, una novita', l'avviso dei cookie. Una persona li toglie senza pensarci.
 Jack ci spendeva un passo dell'AI ognuno, e a volte non capiva che quello che cercava stava li' sotto: il benvenuto di Edge copriva il sito appena aperto, e
 lui scorreva e cercava dentro il benvenuto. Qui si tolgono da soli, e solo dicendo di NO: «Non ora», «Salta», «Continua senza accedere», «Solo i necessari».
-«OK», «Continua», «Accetta» mai: li' decide l'AI, o l'utente.
+«OK», «Continua», «Accetta» mai: li' decide l'AI, o l'utente. Tranne quando non c'e' niente da decidere: il programma risponde a un gesto di Jack con un messaggio
+che ha un pulsante solo («Seleziona prima un iscritto.», OK). Lo si legge, lo si racconta e lo si chiude (solo_da_leggere).
 
 Solo parole: niente da importare, niente che tocchi il computer. Le stesse parole per i cookie le usa il browser di Jack (pc_pagina.py).
 """
@@ -100,6 +101,27 @@ def cookie(elementi: list[dict]) -> dict | None:
         if _SOLO_NECESSARI.search(n) or any(o is not e and o.get("t") in _DOVE_SI_PREME and _ACCETTA.search(str(o.get("n") or "")) and vicino(e, o, 760, 170) for o in elementi):
             return e
     return None
+
+
+# Il pulsante che vuol dire «ho letto», come si chiama nelle finestre di Windows in ogni lingua. Non «Continua» o «Accetta»: quelli mandano avanti qualcosa.
+_HO_LETTO = re.compile(r"(?i)^\W*(?:ok(?:ay|ej|é)?|va bene|d['’]accordo|(?:ho )?capito|chiudi|got it|dismiss|close|verstanden|schließen|compris|d['’]accord|fermer|aceptar|entendido|cerrar|entendi|aceitar|fechar|"
+                       r"d['’]acord|ados|begrepen|sluiten|uppfattat|stäng|luk|lukk|selvä|sulje|rozumiem|zamknij|zavřít|zavrieť|u redu|v redu|zatvori|zapri|értem|bezárás|închide|am înțeles|tamam|kapat|labi|gerai|sulge|"
+                       r"ок|понятно|закрыть|зрозуміло|закрити|добре|затваряне|у реду|затвори|κλείσιμο|tutup|đóng|閉じる|了解|确定|確定|知道了|关闭|關閉|확인|닫기|موافق|حسن[ًا]{1,2}|إغلاق|אישור|סגור|הבנתי|ตกลง|ปิด|ठीक(?: है)?|تأیید)\W*$")
+# Un messaggio che dice che cosa succedera' («Il computer verra' riavviato», «Premi OK per pagare»): li' il pulsante fa qualcosa.
+_SUCCEDE = re.compile(r"(?i)[?？؟;]\s*$|[?？؟]|\b(?:verr|sar)(?:à\b|a['’]|anno\b)|\b(?:sta(?:i|nno)? per|will|(?:is|are) (?:about|going) to|would|wird|werden|sera|seront|serán?|será|se va a|vai ser)\b|"
+                      r"\b(?:premi|premere|clicca\w*|fai clic|fare clic|press|click|tap|drück\w*|klick\w*|appuyez|cliquez|pulse|pulsa|haga clic|clique)\b|riavvi|restart|reboot|neu ?start|redémarr|reinici|"
+                      r"\b(?:accett|licenz|licen[sc]e|terms\b|condizioni)")
+
+
+def solo_da_leggere(elementi: list[dict]) -> tuple[dict, str] | None:
+    """Un messaggio che non chiede niente: qualche scritta e un pulsante solo che dice «ho letto». (il pulsante, che cosa dice). Con due pulsanti, un campo, un prezzo o una domanda decide l'AI."""
+    from . import parole_pc
+    propri = [e for e in elementi if not e.get("cornice") and not e.get("b") and e.get("t") not in ("Image", "Separator", "TitleBar")]
+    tasti = [e for e in propri if e.get("t") != "Text"]
+    detto = " ".join(" ".join(str(e.get("n") or "") for e in propri if e.get("t") == "Text").split())
+    if len(tasti) != 1 or tasti[0].get("t") != "Button" or not _HO_LETTO.match(str(tasti[0].get("n") or "")) or len(propri) > 7 or not 1 < len(detto) <= 500:
+        return None
+    return None if _SUCCEDE.search(detto) or parole_pc.PAGA.search(detto) else (tasti[0], detto)
 
 
 def risponde_ai_cookie(nome) -> bool:

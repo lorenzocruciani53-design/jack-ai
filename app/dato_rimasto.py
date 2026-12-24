@@ -5,6 +5,7 @@ l'ha accettato, e il cliente e' rimasto senza citta'. Il campo vuoto si vede, e 
 - un campo ancora vuoto, e un dato detto dall'utente (un nome, un numero, una mail) che non e' stato scritto da nessuna parte;
 - un campo ancora vuoto di cui l'utente ha parlato («nelle note scrivi…»);
 - una data detta e mai scritta, con un campo che ha ancora la sua («cliente dal 3 novembre», e nella scheda e' rimasto oggi);
+- un menu a tendina rimasto su un'altra voce: «ritiro nella sede di Latina», nel modulo c'era gia' «Sabaudia», e il libro andava li' (all'utente poi diceva «a Latina»);
 - una casella da spuntare, o una scelta, di cui ha parlato («è un'azienda», «iscrivilo alla newsletter»).
 
 Ferma una volta sola: se lo si ripreme parte, perche' puo' aver ragione lei. Solo regole, niente AI. Sta sul server: vale per ogni computer e per ogni programma."""
@@ -25,6 +26,9 @@ _COLLEGA = frozenset("di del dello della dei degli delle dell da dal de la le el
 _NON_UN_DATO = frozenset("pdf pc windows mac macos linux word excel paint wifi internet google chrome edge firefox whatsapp email mail sms iva ok jack".split())
 # parole che stanno nel nome di tanti campi e non dicono di quale si parla
 _GENERICHE = frozenset("campo testo inserisci scrivi della dello delle degli tuoi tuo tua vostro your the enter type numero dati altro altra qui questo questa cliente".split())
+# voci di un menu che sono anche parole di tutte le frasi
+_NON_UNA_SCELTA = frozenset("si no non altro altra altri altre tutti tutte tutto nessuno nessuna niente scegli seleziona uno una select choose other none all any yes und oder".split())
+_DELLA_PAGINA = re.compile(r"(?i)\b(?:ordina\w*|ordine per|sort\w*|mostra\w*|per pagina|per page|lingua|language|sprache|langue|idioma|valuta|currency|tema|theme|zoom|vista|view)\b")
 _NEGATO = r"\b(?:non|senza|niente|nessun[ao]?|no|not|without|don't|sin|sans|pas|kein\w{0,3}|ohne|nicht|sem|nao)\b[^.;\n]{0,24}"
 
 
@@ -74,6 +78,19 @@ def _scritto(dato: str, parole: set, cifre: str) -> bool:
     return not pezzi or sum(pezzi) * 2 >= len(pezzi)
 
 
+def _ora_uguale(testo: str) -> str:
+    return re.sub(r"(?<![\d.,])(\d{1,2})\.(?=\d\d(?![\d.,]))", r"\1:", testo)   # «20.30» e' «20:30»
+
+
+def _ha_detto(voce: str, chiesto: str) -> bool:
+    """L'utente ha detto proprio questa voce del menu? «Latina», «3 mesi», «20:30»; di «Contanti (alla consegna)» basta «contanti». «chiesto»: senza le date, gia' piano."""
+    intera = _ora_uguale(_piano(voce)).strip(" .:-")
+    for s in dict.fromkeys((intera, re.split(r"\s+[-–—(]|:\s", intera)[0].strip(" .:-"))):
+        if s and s not in _NON_UNA_SCELTA and (len(s) > 2 or s.isdigit()) and re.search(rf"(?<![\w:.,/-]){re.escape(s)}(?!\w|[:.,/-]\d)", chiesto):
+            return True
+    return False
+
+
 def _ne_ha_parlato(nome: str, chiesto: str) -> bool:
     """L'utente ha nominato questo campo o questa casella, e non per dire di no?"""
     for p in re.findall(r"[a-z]{4,}", _piano(nome)):
@@ -118,13 +135,26 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     giorni = set().union(*map(_giorni, messi)) if ferme or vuoti else set()
     date = [d for d in _date(chiesto) if not _giorni(d) & giorni] if ferme or vuoti else []
     ferme = ([x for x in ferme if _ne_ha_parlato(x[0], detto)] or ferme) if date else []
-    if not (mancano or parlati or spunte or date):
+    # Un menu ha sempre gia' dentro una voce: il modulo parte lo stesso, con quella. Se l'ha scelta l'AI, o e' quella detta dall'utente, va bene cosi'.
+    senza_date = _ora_uguale(_piano(_DATA_DETTA.sub(lambda m: "," if _giorni(m[0]) else m[0], chiesto[:4000])))
+    voci, suoi = elenco_visto.scelte(stato, nome, a), {_piano(x) for x in stato.get("scritti_pc") or []}
+    rimasti = []
+    for tipo, chi_e, dentro in elenco.values():
+        if tipo != "menu a tendina" or not dentro or _DI_SERVIZIO.search(chi_e) or _DELLA_PAGINA.search(chi_e) or _piano(dentro) in suoi or _ha_detto(dentro, senza_date):
+            continue
+        if altra := next((v for v in voci.get(pc_pagina.piano(chi_e)) or [] if _ha_detto(v, senza_date) and (not _scritto(v, parole, cifre) or _ne_ha_parlato(chi_e, detto))), ""):
+            rimasti.append((chi_e, dentro, altra))
+        elif _piano(chi_e) not in toccati and _ne_ha_parlato(chi_e, detto) and (fuori := [d for d in dati(chiesto) if _piano(d) not in nomi and not _scritto(d, parole, cifre)]):
+            rimasti.append((chi_e, dentro, ""))
+            mancano = [*dict.fromkeys([*mancano, *fuori])]
+    if not (mancano or parlati or spunte or date or rimasti):
         return ""
     stato["ricontrollati"].add(chi)
     fila = lambda voci: ", ".join(f"«{v[:60]}»" for v in dict.fromkeys(voci))  # noqa: E731
     return (f"{PRIMA} «{bottone[:40]}» non e' ancora partito, perche' quello che ha detto l'utente non e' finito tutto nella finestra."
-            + (f" Campi ancora vuoti: {fila(vuoti[:6] if mancano or date and not ferme else parlati)}." if mancano or parlati or date and not ferme else "")
+            + (f" Campi ancora vuoti: {fila(quali)}." if (quali := vuoti[:6] if mancano or date and not ferme else parlati) else "")
             + "".join(f" In «{n[:60]}» c'e' ancora «{v}»." for n, v in ferme[:3])
+            + "".join(f" In «{n[:60]}» c'e' ancora «{v[:60]}»" + (f", e l'utente ha detto «{altra[:60]}», che e' fra le scelte." if altra else ".") for n, v, altra in rimasti[:4])
             + (f" Detto dall'utente e non scritto da nessuna parte: {fila([*mancano, *date][:6])}." if mancano or date else "")
             + (f" Non spuntate, e l'utente ne ha parlato: {fila(spunte[:4])}." if spunte else "")
             + f" Metti al suo posto quello che manca, tutto in una fila sola di pc_passi con «{bottone[:40]}» in fondo. Se invece va bene cosi', premi di nuovo «{bottone[:40]}»: questa volta parte.")

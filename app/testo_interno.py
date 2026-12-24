@@ -209,13 +209,42 @@ def del_tu(messages, testo: str, chiesto: str = "") -> str:
 _NOTA = re.compile(r"(?i)^\W*(?:controllo automatico|[\w' ]{0,30}\(nota automatica)")
 
 
+# «(Era scritto 19:15 invece che 18:30 come dicevi prima, ma il risultato è questo.)»: quella risposta l'ha fermata un controllo, e l'utente non l'ha mai vista (24/12/2026).
+_COME_PRIMA = (r"(?:come|che|di quanto|da quanto|quanto|rispetto a quanto) (?:(?:ti|vi|mi|le|gli) )?(?:dicevi|dicevo|diceva|avevi detto|(?:avevo|ho) (?:gi[aà] )?(?:detto|scritto|indicato|risposto|riportato)|"
+               r"scritto|detto|indicato|riportato) (?:prima|in precedenza|precedentemente|poco fa)|(?:nella |la )?(?:mia )?risposta (?:precedente|di prima)|"
+               r"(?:as|than) i (?:said|wrote|told you) (?:before|earlier|previously)|(?:my |the )?previous (?:answer|reply|response)")
+_TRA_PARENTESI = re.compile(rf"(?i)[ \t]*\((?=[^()\n]{{0,300}}\b(?:{_COME_PRIMA})\b)[^()\n]{{1,400}}\)")
+_IN_CODA = re.compile(rf"(?i),?\s+(?:non|e non|invece (?:che|di)|anzich[eé]|not|instead of)\s(?:[^.!?;:()\n]|(?<=\d)[.:](?=\d)){{1,80}}?\s(?:{_COME_PRIMA})\b(?=\s*(?:[.!?]|$))")
+
+
+def _fermata_prima(messages) -> bool:
+    """In questa richiesta un controllo di Jack ha gia' fermato una risposta (dopo puo' aver usato gli strumenti), e l'utente non si era lamentato di niente."""
+    fermata = False
+    for m in reversed(messages or ()):
+        detto = m.get("content") if isinstance(m, dict) and m.get("role") == "user" else None
+        if not isinstance(detto, str):
+            continue
+        if detto.startswith(CONTROLLO):
+            fermata = True
+        elif not _NOTA.match(detto):
+            return fermata and not _SI_LAMENTA.search(detto[:1000])
+    return fermata
+
+
+def senza_quella_di_prima(testo: str) -> str:
+    """Via il confronto con una risposta che l'utente non ha visto. Il resto della frase, dove sta quello che gli serve, resta."""
+    fuori = _IN_CODA.sub("", _TRA_PARENTESI.sub("", testo))
+    return re.sub(r"\n{3,}", "\n\n", fuori).strip() if fuori.strip() and fuori != testo else testo
+
+
 def da_mostrare(messages, testo):
     """La risposta finita, senza le scuse a un controllo di Jack, senza i suoi appunti, e detta a chi legge."""
     if not isinstance(testo, str):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
                     and not _NOTA.match(m["content"])), "")
-    testo = senza_quaderno(senza_eco(senza_scuse(testo) if _dopo_un_controllo(messages) else testo, chiesto), chiesto)
+    testo = senza_scuse(testo) if _dopo_un_controllo(messages) else testo
+    testo = senza_quaderno(senza_eco(senza_quella_di_prima(testo) if _fermata_prima(messages) else testo, chiesto), chiesto)
     return del_tu(messages, senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto)
 
 

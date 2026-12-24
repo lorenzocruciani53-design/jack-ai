@@ -262,7 +262,10 @@ s = stato(INSERISCI)
 F.gesto(s, "pc_clicca_elemento", {"nome": "Salva"}, NON_SALVATO)
 ver(F._si_e_lamentato(s, "Non sono riuscito a salvarlo: il programma vuole il telefono e non me l'hai dato.") == "", "se dice che non e' salvato, e perche', puo' rispondere")
 for esito, no in (("Browser di Jack, mano 1 (CONTROLLO: la pagina avvisa: «Inserisci un indirizzo email valido, campo obbligatorio».)", True), ("(CONTROLLO: si legge in piu': «Richiesta inviata. Grazie!», «I campi con * sono obbligatori».)", False),
-                  ("Cliccato «Salva». (CONTROLLO: spariti «Salva».)", False), ("(CONTROLLO: comparsi «Cliente salvato».)", False), ("(CONTROLLO: la pagina avvisa: «This field is required».)", True), ("(CONTROLLO: la pagina avvisa: «Errore: carta non valida».)", True)):
+                  ("Cliccato «Salva». (CONTROLLO: spariti «Salva».)", False), ("(CONTROLLO: comparsi «Cliente salvato».)", False), ("(CONTROLLO: la pagina avvisa: «This field is required».)", True), ("(CONTROLLO: la pagina avvisa: «Errore: carta non valida».)", True),
+                  ("Cliccato «Salva». (CONTROLLO: il programma ha risposto «Seleziona prima un iscritto.». Aveva solo «OK», e l'ho gia' chiuso.)", True), ("(CONTROLLO: il programma ha risposto «Scegli la durata». Aveva solo «OK», e l'ho gia' chiuso.)", True),
+                  ("(CONTROLLO: il programma ha risposto «No customer selected». Aveva solo «OK», e l'ho gia' chiuso.)", True), ("(CONTROLLO: il programma ha risposto «Rinnovo registrato.». Aveva solo «OK», e l'ho gia' chiuso.)", False),
+                  ("(CONTROLLO: il programma ha risposto «Cliente salvato.», poi «Scheda stampata.». Aveva solo «OK», e l'ho gia' chiuso.)", False), ("(CONTROLLO: comparsi «Seleziona un cliente», «Inserisci la data».)", False)):
     s = stato(INSERISCI)
     F.gesto(s, "pc_browser_clicca", {"nome": "Invia"}, esito)
     ver(bool(s.get("rifiutato")) is no and bool(s.get("concluso")) is not no, f"{'si lamenta' if no else 'accettato'}: {esito[12:80]}", (s.get("rifiutato"), s.get("concluso")))

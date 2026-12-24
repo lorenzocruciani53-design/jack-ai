@@ -74,15 +74,27 @@ def segna(stato: dict, chiesto, testo) -> None:
         letti["data"].update(giorni(testo))
 
 
+def _in_testa(risposta, trova) -> dict:
+    """Quelli della prima riga che ne dice uno: e' quella che l'utente legge come risposta. Con un'AI vera era «18:15 e Marta Serra», e sotto la riga giusta del programma, con 19:15: bastava
+    quella perche' la risposta sembrasse letta (24/12/2026)."""
+    return next((detti for riga in str(risposta or "").splitlines() if (detti := trova(riga))), {})
+
+
 def mai_letto(stato: dict, chiesto, risposta) -> str:
     """L'orario o il giorno che sta per dire, se in quello che ha letto non c'e' e non l'ha detto nemmeno l'utente. "" = c'era (o non ne dice)."""
     cosa, letti = vuole(chiesto), stato.get("quando_letti") or {"ora": set(), "data": set()}
     prima = "\n".join(str(testo)[:20_000] for _chi, testo in stato.get("detti_prima") or [])   # detto nei messaggi di prima
-    if "ora" in cosa and (detti := ore(risposta)) and not set(detti) & (letti["ora"] | set(ore(chiesto, True)) | set(ore(prima, True))):
+    if "ora" in cosa and (detti := _in_testa(risposta, ore)) and not set(detti) & (letti["ora"] | set(ore(chiesto, True)) | set(ore(prima, True))):
         return next(iter(detti.values()))
-    if "data" in cosa and (detti := giorni(risposta)):
+    if "data" in cosa and (detti := _in_testa(risposta, giorni)):
         oggi = datetime.date.today()
         vicini = {(d.month, d.day) for d in (oggi + datetime.timedelta(days=n) for n in (-1, 0, 1))}   # «oggi, 24 dicembre»
         if not set(detti) & (letti["data"] | set(giorni(chiesto)) | set(giorni(prima)) | vicini):
             return next(iter(detti.values()))
     return ""
+
+
+def ne_dice_altri(stato: dict, chiesto, risposta) -> bool:
+    """Oltre a quello della prima riga ne dice anche uno che ha letto davvero: puo' averci fatto i conti sopra."""
+    cosa, letti = vuole(chiesto), stato.get("quando_letti") or {"ora": set(), "data": set()}
+    return "ora" in cosa and bool(set(ore(risposta)) & letti["ora"]) or "data" in cosa and bool(set(giorni(risposta)) & letti["data"])

@@ -1158,6 +1158,47 @@ def _via_gli_avvisi(nome: str, a: dict, testo: str) -> str:
     return testo
 
 
+def _letto_e_chiuso(nome: str, a: dict, testo: str, era: dict | None) -> str:
+    """Il programma ha risposto con un messaggio che ha solo «OK»: lo si racconta, lo si chiude, e si rilegge quello che c'e' sotto. Prima l'elenco finiva a «OK», e un'AI vera non ritrovava
+    piu' il cliente da scegliere: diciotto passi, e l'abbonamento non rinnovato (24/12/2026)."""
+    if nome not in ("clicca_elemento", "clicca", "premi_tasti", "scrivi_testo") or not era or not era.get("hwnd") or testo.startswith("PAUSA"):
+        return testo
+    detti, pulsante, elenco = [], "", ""
+    for _ in range(3):   # a volte ne arriva un altro subito dopo
+        letto = riscontro.ultimo_letto() or {}
+        quale = letto.get("hwnd")
+        if not quale or quale == era["hwnd"] or quale != posto._davanti() or (letto.get("app") or "") != (era.get("app") or "") or mano.toccato():
+            break
+        if not (trovato := avvisi.solo_da_leggere(letto.get("elementi") or [])):
+            break
+        e, detto = trovato
+        cornice.muove(True)
+        try:
+            pc_guardia.premi(quale, e, {})
+            if WINDOWS and not mac.altrove() and finestra_file.premi_nel_messaggio(quale, e["n"]):
+                mano.mio()
+                riscontro.posa(0.2)
+                dopo = _dopo(3.0)
+            else:
+                dopo = "\n\n" + clicca_elemento({"nome": e["n"]}).partition("\n\n")[2]
+        except (ErroreSchermo, pc_guardia.Vietato, pc_guardia.Permesso, mano.Cambiato):
+            break  # resta li': decide l'AI
+        finally:
+            cornice.muove(False)
+        if (riscontro.ultimo_letto() or {}).get("hwnd") == quale:
+            break
+        detti.append(detto)
+        pulsante, elenco = e["n"], dopo
+    if not detti:
+        return testo
+    testa = _SENZA_NOTA.sub("", testo.partition("\n\nAdesso")[0])
+    return (f"{testa} (CONTROLLO: {passi_del_programma(detti)}. Aveva solo «{pulsante[:20]}», e l'ho gia' chiuso.)" + elenco)
+
+
+def passi_del_programma(detti: list[str]) -> str:
+    return "il programma ha risposto " + ", poi ".join(f"«{d[:400]}»" for d in detti)
+
+
 def _piatto(t) -> str:
     return re.sub(r"\W", "", str(t or "")).lower()
 
@@ -2037,6 +2078,8 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
             davanti = riscontro.ultimo_letto()
         testo += finestra_file.dopo(salva, scritto, confermato)
     senza = _via_gli_avvisi(nome, a, testo)
+    if nome in riscontro.GESTI:
+        senza = _letto_e_chiuso(nome, a, senza, era)
     if senza is not testo:
         testo, davanti = senza, riscontro.ultimo_letto() or davanti
     cornice.esito(segno, 2 if giudizio.get("a_vuoto") else 1)

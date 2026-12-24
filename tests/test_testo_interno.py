@@ -199,6 +199,18 @@ for scritto, resta in {
     chk(f"via le scuse al controllo: «{scritto[:42]}…»", uguale(scritto, [CHIESTO, CONTROLLO])[0] == resta == I.da_mostrare([CHIESTO, CONTROLLO], scritto), uguale(scritto, [CHIESTO, CONTROLLO]))
     chk("  …ma a chi si lamenta «hai ragione» si dice", uguale(scritto, [SI_LAMENTA, CONTROLLO])[0] == scritto and uguale(scritto, [CHIESTO])[0] == scritto)
 
+# ---------------------------------------------------------------- «come dicevi prima», di una risposta che un controllo ha fermato: l'utente non l'ha mai vista
+STRUMENTO = [{"role": "assistant", "content": "", "tool_calls": [{"id": "1", "type": "function", "function": {"name": "pc_clicca_elemento", "arguments": "{}"}}]}, {"role": "tool", "tool_call_id": "1", "content": "Yoga | Giovedì | 19:15 | Marta Serra"}]
+for scritto, resta in {
+    "Alle 19:15, con Marta Serra. (Era scritto 19:15 invece che 18:30 come dicevi prima, ma il risultato è questo.)": "Alle 19:15, con Marta Serra.",
+    "Il corso è alle 19:15, non alle 18:30 come avevo detto prima.": "Il corso è alle 19:15.",
+    "It is at 7:15 pm, not 6:30 pm as I said before.": "It is at 7:15 pm.",
+    "Il corso è alle 19:15 (sala 2).": "Il corso è alle 19:15 (sala 2).",
+    "Il corso è alle 19:15, non alle 18:30 come l'anno scorso.": "Il corso è alle 19:15, non alle 18:30 come l'anno scorso.",
+}.items():
+    chk(f"non parla di una risposta mai vista: «{scritto[:50]}…»", I.da_mostrare([CHIESTO, CONTROLLO, *STRUMENTO], scritto) == resta, I.da_mostrare([CHIESTO, CONTROLLO, *STRUMENTO], scritto))
+    chk("  …ma se l'aveva vista davvero resta", I.da_mostrare([CHIESTO, *STRUMENTO], scritto) == scritto == I.da_mostrare([SI_LAMENTA, CONTROLLO, *STRUMENTO], scritto))
+
 # ---------------------------------------------------------------- dentro la risposta di Jack
 async def nessun_parere(stato, testo): return testo
 fatte, viste_ai = [], []
