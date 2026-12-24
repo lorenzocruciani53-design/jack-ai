@@ -247,7 +247,7 @@ _PREZZI_NETTI = re.compile(r"\b(?:prezz[oi]|import[oi]|cifr[ae]) (?:[a-z']+ ){0,
 
 def _percentuali(t: str) -> list[str]:
     quote = [_num(m[1]) for m in re.finditer(rf"{_N}%", t)]
-    if len(quote) in (2, 3) and re.search(r"\b(?:scont\w+|sald[oi]|ribass\w+)\b", t) and re.search(r"\b(?:poi|ulterior\w+|extra|altr[oi]|in piu|aggiuntiv\w+|cassa|sopra)\b", t) and all(0 < q < 100 for q in quote):
+    if len(quote) in (2, 3) and re.search(r"\b(?:scont\w+|sald[oi]|ribass\w+|promozion\w+|(?:mi |ti )?fanno (?:gia )?(?:il|un))\b", t) and re.search(r"\b(?:poi|ulterior\w+|extra|altr[oi]|in piu|aggiuntiv\w+|cassa|sopra)\b", t) and all(0 < q < 100 for q in quote):
         if len(quote) == 3 and quote[2] == quote[0] + quote[1]:   # «il 30% più un altro 10%: è il 40%?»: l'ultimo e' la somma che ha fatto lui, non un terzo sconto
             quote.pop()
         soldi = [_num(m[1] or m[2]) for m in _PREZZO.finditer(t)]
@@ -338,9 +338,23 @@ def _prestiti(t: str, prima: list[str]) -> list[str]:
 _SENZA_TASSE = re.compile(r"\b(?:senza|non) (?:cont\w+|consider\w+|calcol\w+|toglier\w*|mettere) (?:anche )?(?:le )?tasse\b|\btasse esclus\w+|\blord[oiae]\b")
 
 
-def _risparmi(t: str) -> list[str]:
-    if _MUTUO.search(t) or not re.search(r"\b(?:invest\w+|rend\w*|interess\w+|conto deposito|btp|buon[oi] (?:fruttifer\w+|del tesoro|postal\w+)|vincol\w+|deposit\w+)\b", t):
+def _mettendo_via(t: str, al_mese: float) -> list[str]:
+    """«200 euro al mese per 5 anni al 2%, quanto avrò?»: ogni versamento rende solo da quando c'e'."""
+    tasso, mesi = _tasso(t), _mesi_detti(t)
+    if not (tasso and mesi and al_mese and 2 <= mesi <= 720) or len(_PREZZO.findall(t)) != 1:
         return []
+    al_mese_rende = (1 + tasso / 100) ** (1 / 12) - 1
+    versati, in_tutto = al_mese * mesi, al_mese * ((1 + al_mese_rende) ** mesi - 1) / al_mese_rende
+    quanto = f"{scritto(mesi / 12)} ann{'o' if mesi == 12 else 'i'}" if mesi % 12 == 0 else f"{mesi} mesi"
+    return [f"{_euro(al_mese)} al mese per {quanto}: messi da parte {_euro(versati)}; col {scritto(tasso)}% l'anno diventano circa {_euro(round(in_tutto))}, cioe' circa {_euro(round(in_tutto - versati))} di interessi prima delle tasse"]
+
+
+def _risparmi(t: str) -> list[str]:
+    if _MUTUO.search(t) or not (re.search(r"\b(?:invest\w+|rend\w*|interess\w+|conto deposito|btp|buon[oi] (?:fruttifer\w+|del tesoro|postal\w+)|vincol\w+|deposit\w+|librett\w+)\b", t)
+                                or re.search(r"\b(?:l'anno|all'anno|annu\w+)\b", t) and re.search(r"\bnon l[iao]? ?tocc\w+|\bl[ia] lasci\w+|\bquanto (?:divent\w+|avro|avrei|mi ritrov\w+)\b", t) and not re.search(r"\binflazion\w+|\baffitt\w+|\bstipendi\w+|\baument\w+", t)):
+        return []
+    if (ogni := re.findall(rf"{_N} ?(?:€|euro) (?:al|ogni) mese\b", t)) or re.search(r"\b(?:al|ogni) mese\b", t):
+        return _mettendo_via(t, _num(ogni[0])) if len(ogni) == 1 else []
     c, tasso, mesi = _capitale(t), _tasso(t), _mesi_detti(t)
     if not (c and tasso and mesi):
         return []
@@ -348,7 +362,7 @@ def _risparmi(t: str) -> list[str]:
     semplice, composto = c * tasso / 100 * anni, c * ((1 + tasso / 100) ** anni - 1)
     quota = 12.5 if re.search(r"\bbtp|\bbuon[oi]|\btitoli di stato", t) else 26
     riga = f"{_euro(c)} al {scritto(tasso)}% l'anno per {scritto(anni)} ann{'o' if anni == 1 else 'i'}: {_euro(semplice)} di interessi lordi se vengono pagati ogni anno"
-    if _SENZA_TASSE.search(t) and anni > 1 and re.search(r"\b(?:lasci\w+|reinvest\w+|si somm\w+|compost\w+|anche gli interessi)\b", t):
+    if _SENZA_TASSE.search(t) and anni > 1 and re.search(r"\b(?:lasci\w+|reinvest\w+|si somm\w+|compost\w+|anche gli interessi|non l[ia] tocc\w+)\b", t):
         return [f"{_euro(c)} al {scritto(tasso)}% l'anno per {scritto(anni)} anni, con gli interessi lasciati dentro e senza contare tasse e bollo: {_euro(c + composto)}, di cui {_euro(composto)} di interessi"]
     return [riga + (f", {_euro(composto)} se restano dentro e si sommano" if anni > 1 else "") + f"; le tasse sugli interessi sono il {scritto(quota)}%, quindi netti {_euro(semplice * (1 - quota / 100))}" + (f" o {_euro(composto * (1 - quota / 100))}" if anni > 1 else "")]
 
@@ -710,8 +724,8 @@ def _un_po_alla_volta(t: str) -> list[str]:
             detto = " e ".join(x for x in (f"{anni} ann{'o' if anni == 1 else 'i'}" if anni else "", f"{mesi} mes{'e' if mesi == 1 else 'i'}" if mesi else "") if x)
             return [f"per arrivare a {_euro(altri[0])} con {_euro(al_mese[0])} al mese servono {n} mesi" + (f", cioè {detto}" if n > 12 else "")]
         n = _mesi_detti(t)
-        if not altri and n and not _tasso(t):
-            return [f"{_euro(al_mese[0])} al mese per {n} mesi sono {_euro(al_mese[0] * n)}, senza interessi"]
+        if not altri and n:
+            return _mettendo_via(t, al_mese[0]) if _tasso(t) else [f"{_euro(al_mese[0])} al mese per {n} mesi sono {_euro(al_mese[0] * n)}, senza interessi"]
     return []
 
 
