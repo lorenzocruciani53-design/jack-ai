@@ -82,5 +82,9 @@ da = time.perf_counter()
 for t in ("31 giugno " * 140, "annuncio cerco " * 100, "nozze d'oro anni " * 80, "lunedì " * 200, "1/1/" * 300, "cerco ragazza " * 100 + "per il bar"):
     P.trova(t, OGGI)
 ver("nessun testo strano lo ferma", time.perf_counter() - da < 2, round(time.perf_counter() - da, 2))
+for si, f in ((True, "scrivi la disdetta dell'affitto con un mese di preavviso, tanto per legge basta quello, no?"), (True, "messaggio al capo: mi prendo le ferie quando voglio, è un mio diritto"), (True, "mail alla palestra: mi spetta il rimborso perché mi sono trasferita"),
+              (True, "scrivi al vicino che dopo le 23 non può fare rumore, giusto?"), (False, "biglietto per il matrimonio di Sara, le voglio tanto bene"), (False, "messaggio a Marco per dirgli che arrivo tardi"), (False, "scrivi un annuncio per il divano, è vero cuoio")):
+    ver(f"«{f[:50]}»: {'poggia su una cosa da controllare' if si else 'un testo e basta'}", P.da_per_vero(f) is si)
+
 print(f"\n{male} NON VANNO" if male else "\nTUTTO OK")
 sys.exit(1 if male else 0)

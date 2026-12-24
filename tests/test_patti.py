@@ -73,6 +73,9 @@ DETTA = "L'inflazione è l'aumento del costo delle cose. In Italia i prezzi eran
 ver("«senza la parola prezzi»: si riconosce", P.vietate(SPIEGA) == ["prezzi"] == P.vietate(SPIEGA, True) and "«prezzi»" in P.nota(SPIEGA, campi.DOMANDA), P.vietate(SPIEGA))
 ver("si rifa' solo la frase che ce l'ha", "In Italia i prezzi" in P.richiesta(SPIEGA, DETTA)[1]["content"] and "stessi soldi" not in P.richiesta(SPIEGA, DETTA)[1]["content"], P.richiesta(SPIEGA, DETTA))
 ver("e prende il posto della vecchia", "prezzi" not in P.scegli(SPIEGA, DETTA, "1. In Italia il costo della spesa era salito del 5,4%.") and "stessi soldi" in P.scegli(SPIEGA, DETTA, "1. In Italia il costo della spesa era salito del 5,4%."))
+for parola, testo, c_e in (("serenità", "Tanti auguri di sereno e produttivo 2027.", True), ("prezzi", "il prezzo della spesa", True), ("banca", "un prestito bancario", True), ("amore", "con tanto amore", True), ("amore", "gli amori di una volta", True),
+                          ("sole", "sono solo e senza soldi", False), ("amore", "amoretti di paese", False), ("mi dispiace", "mi dispiace tanto", True), ("mi dispiace", "dispiace a tutti", False), ("serenità", "la sera è bella", False)):
+    ver(f"«{parola}» in «{testo}»: {c_e}", P._c_e(parola, testo) is c_e)
 for f in ("senza usare il forno come cucino il pollo?", "come tolgo la ruggine senza usare acido?"):
     ver(f"in una ricetta non e' una parola vietata: {f}", P.vietate(f, True) == [] and "comparire" not in P.nota(f, campi.PROCEDURA), P.vietate(f, True))
 

@@ -2604,7 +2604,7 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
 
 
 async def _coppie_di_versi(chiesto: str, riservati: bool, prima: str = "") -> list[str]:
-    return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto, prima), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for _ in range(rime.INSIEME))))
+    return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto, prima, n), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for n in range(rime.INSIEME))))
 
 
 def _solo_riservate(stato: dict) -> bool:
@@ -2618,7 +2618,7 @@ async def _poesia(stato: dict, scritta: str = "") -> str:
     coppie = rime.coppie_buone(chiesto, [*await stato["versi"], scritta])
     if not scritta and len(coppie) < rime.quante_coppie(chiesto):
         return ""
-    quali = await _una_riga(rime.quale(chiesto, coppie), _solo_riservate(stato), smista.TEMPO) if len(coppie) > rime.quante_coppie(chiesto) else ""
+    quali = await _una_riga(rime.quale(chiesto, coppie), _solo_riservate(stato), rime.TEMPO_SCELTA, 90) if len(coppie) > rime.quante_coppie(chiesto) else ""
     versi = rime.scelte(chiesto, coppie, quali)
     return rime.al_posto(scritta, versi) if scritta else rime.intera(versi)
 
@@ -2891,7 +2891,9 @@ async def chat_completion(
     if dal_manuale and vicino in ("", vicinanza.MAGARI) and (pronta := _emergenza(chiesto, dal_manuale, vocale, history)):
         return pronta
     if (dal_manuale or forse) and not lettera and _da_scrivere(chiesto, history) and formato.basta_scriverlo(chiesto, campi.TESTO, 2):
-        dal_manuale, sicure, forse = "", [], []   # «biglietto per il matrimonio di Sara»: e' un testo e basta, le schede (il Colosseo!) confondono e fanno aspettare
+        # «Biglietto per il matrimonio di Sara»: e' un testo e basta, le schede (il Colosseo!) confondono e fanno aspettare. Restano le sicure se poggia su una cosa da controllare.
+        sicure, forse = sicure if premesse.da_per_vero(chiesto) else [], []
+        dal_manuale = manuale.testo(sicure) + premesse.SE_NON_E_COSI if sicure else ""
     detto_cosi, vicino = vicino, "" if vicino in vicinanza.IN_DUBBIO else vicino
     if vicino:
         cerca, regola, dal_manuale, forse, dillo, storte = None, "", "", [], "", []

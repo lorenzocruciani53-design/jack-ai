@@ -10,6 +10,7 @@ from calendar import monthrange
 from datetime import date
 from typing import NamedTuple
 
+from . import campi
 from .tempo import MESI
 
 LUNGA = 1500
@@ -186,6 +187,18 @@ def _frase(p: Premessa, testo: bool) -> str:
 
 def frasi(premesse: list[Premessa], testo: bool) -> str:
     return " ".join(_frase(p, testo) for p in premesse)
+
+
+# «Scrivi la disdetta con un mese di preavviso, tanto per legge basta quello, no?»: un testo che poggia su una cosa da controllare (24/12/2026).
+_RE_DA_PER_VERO = re.compile(r"\btanto (?:il|la|lo|i|gli|le|l'|non|c'e|e'|basta|ormai|per legge|si puo|posso|mi|ho|se)\b|\b(?:no|giusto|vero|corretto|o sbaglio)\s?\?|"
+                             r"\b(?:per legge|la legge (?:dice|prevede|permette)|(?:ho|abbiamo|avrei) diritto|mi spett\w+|ci spett\w+|so che|mi hanno detto che|ho letto che|mi risulta che|e'? (?:un )?(?:mio|nostro) diritto)\b")
+SE_NON_E_COSI = ("\n\n[Nota dell'app: la richiesta da' per vera una cosa. Controllala coi fatti qui sopra. Se e' sbagliata, dillo in una frase prima del testo e scrivi il testo con quella giusta; "
+                 "se e' giusta, o i fatti non ne parlano, scrivi solo il testo. Degli altri fatti nel testo non mettere niente.]")
+
+
+def da_per_vero(chiesto: str) -> bool:
+    """Nella richiesta di un testo c'e' una cosa che lui crede vera, e il manuale puo' saperne di piu'."""
+    return bool(_RE_DA_PER_VERO.search(campi._piatto(chiesto[:1500])))
 
 
 def accanto(premesse: list[Premessa], testo: bool) -> str:

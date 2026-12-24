@@ -54,7 +54,11 @@ def vietate(domanda: str, solo_dette: bool = False) -> list[str]:
 
 
 def _c_e(parola: str, testo: str) -> bool:
-    return bool(re.search(r"(?<!\w)" + re.escape(campi._piatto(parola)) + r"(?!\w)", campi._piatto(testo)))
+    """La parola, o una della stessa famiglia: «senza la parola serenità», e nel testo c'e' «un sereno 2027» (24/12/2026)."""
+    p = campi._piatto(parola)
+    radice = "" if not p.isalpha() or len(p) < 5 else re.escape(p[:-3] if len(p) >= 8 else p[:-1])
+    fine = r"(?:[aeio]|ezz\w+|os\w|ari\w?|a?ment\w+)?" if len(p) < 6 else r"\w{0,7}"
+    return bool(re.search(r"(?<!\w)" + (radice + fine if radice else re.escape(p)) + r"(?!\w)", campi._piatto(testo)))
 
 
 # ------------------------------------------------------------------------------------------------ il testo che non c'e'

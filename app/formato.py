@@ -235,12 +235,12 @@ _ANCHE_RISCRIVERE = re.compile(r"(?i)\b(?:riscriv\w+|riformul\w+|miglior\w+|rend
 # Il suo testo, da rifare in un altro tono: con il modulo di chi scrive da zero restavano le minacce («altrimenti vado dall'avvocato» in un messaggio da rendere
 # gentile), e a volte arrivava un fatto in piu' (24/12/2026).
 _RISCRITTURA = """Subito il suo testo rifatto come lo vuole lui, per intero, in un blocco che comincia con ```testo e finisce con ```. Una versione sola, niente frasi prima \
-e niente dopo.
+né dopo.
 Restano chi scrive, a chi, i fatti, i numeri, le date e quello che chiede: non se ne aggiungono e non se ne tolgono. Il tu resta tu e il Lei resta Lei, se non chiede \
 di cambiarlo o non lo vuole formale (allora Lei, un saluto e una chiusura).
 Piu' gentile, calmo: via accuse, insulti, ironia e minacce, anche velate («vado dall'avvocato», «sarò costretto a…»); la stessa cosa si chiede con un per favore, \
 e la scadenza che c'era resta.
-Piu' deciso: via scuse, «se non e' un problema» e condizionali; si chiede in una frase chiara ed educata, senza minacce.
+Piu' deciso: via scuse, «se non e' un problema» e condizionali; si chiede in una frase chiara ed educata, senza minacce ne' scadenze nuove.
 Piu' corto: via i giri di parole, non i fatti. Piu' semplice: parole di tutti i giorni, frasi brevi."""
 # «Come lo dico a mia madre?»: prima arrivava solo una lettera da copiare. «C'è qualcosa che non torna?»: arrivava il riassunto (voti del 24/12/2026).
 _COME_DIRLO = """Prima riga: il consiglio piu' importante, in una frase: quando, dove e come dirlo (di persona, con calma, se e' una cosa seria o qualcuno a cui vuole bene).
