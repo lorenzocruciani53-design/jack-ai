@@ -95,6 +95,26 @@ for nome, cosa, carta in (("al lavoro", racconta([FATTO, ADESSO], davanti="Whats
             break
 chk("quello che si mostra e' proprio quello che si disegna, mentre si muove e da fermo", not diversi, diversi)
 
+def di_chi(carta, t):
+    """Di chi sono le scritte che si vedono in quel momento: della scheda, della domanda, o di tutte e due una sull'altra."""
+    s, cosa, viste = cs.Scheda(d), racconta([ADESSO], davanti="WhatsApp"), set()
+
+    def scrivi(im, testo, x, y, misura, quale, tinta, vede=1.0, **_):
+        if vede > 0.02:
+            viste.add("scheda" if testo in (cosa["titolo"], cosa["sotto"], cosa["tempo"]) else "domanda")
+        return 0
+    s.scrivi = scrivi
+    s.titolo.dice((cosa["titolo"],), t - 9)
+    s._fermo(t, cosa, carta)
+    return viste
+
+
+si_apre, si_chiude = cd.Carta(d, cd.pulita(FIREFOX), 900), cd.Carta(d, cd.pulita(FIREFOX), 900)
+si_chiude.chiude = 5.0
+momenti = [di_chi(si_apre, n / 100) for n in range(60)] + [di_chi(si_chiude, 5 + n / 100) for n in range(34)]
+chk("mentre la domanda si apre e si richiude, mai due scritte una sull'altra", {"scheda"} in momenti and {"domanda"} in momenti and all(len(m) < 2 for m in momenti),
+    [n for n, m in enumerate(momenti) if len(m) > 1])
+
 # ---------------------------------------------------------------- le scritte ci stanno, in ogni lingua che il PC disegna
 d = cornice.Disegni(1920, 1080, 1.0)
 p, tagliate, lingue_viste = d.penna, [], 0

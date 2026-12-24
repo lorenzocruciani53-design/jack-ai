@@ -366,7 +366,7 @@ ver(aspetta(lambda: not d.sopra(), 3), "poi si richiude da sola")
 
 due = [Domanda(COMANDO)]
 aspetta(lambda: due[0].sopra())
-due.append(Domanda({**COMANDO, "titolo": "Elimino la cartella vecchio dal Portatile?", "testo": "Remove-Item -Recurse C:\\Lavoro\\vecchio",
+due.append(Domanda({**COMANDO, "titolo": "Elimino la cartella «vecchio» dal Portatile?", "testo": "Remove-Item -Recurse C:\\Lavoro\\vecchio",
                     "rischio": "Non va nel Cestino: poi non si può recuperare.", "pulsanti": [{"v": "si", "t": "Elimina", "stile": "pericolo"}, {"v": "no", "t": "No"}]}))
 time.sleep(1.2)
 clicca(*due[0].dove("no"))
