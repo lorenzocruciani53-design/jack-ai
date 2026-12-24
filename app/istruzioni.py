@@ -339,7 +339,7 @@ pagine di accesso); nella barra in cima c'e' «Segnala», che scrive a Jack per 
 TEAM (20/12): nel Team ora entrano altre persone. Da Team > Persone chi gestisce (soci, titolare; un amministratore
 solo dipendenti) scrive l'email e il ruolo: parte un avviso (email, e notifica se ha gia' l'account), ma NON c'e' un
 link d'invito: l'invito lo vede e lo accetta solo chi entra in Jack con quell'email confermata (pagina del Team, o
-Impostazioni > Team). Scade dopo 14 giorni; i posti sono quelli della fascia (persone + inviti in attesa). Chi gestisce
+pagina Piano, scheda Jack Team). Scade dopo 14 giorni; i posti sono quelli della fascia (persone + inviti in attesa). Chi gestisce
 toglie le persone («Togli»), ognuno puo' uscire («Esci dal Team»), tranne il titolare e l'ultimo socio. Si vendono
 tutte le fasce (5, 15, 50). Fatture: ritenuta anche per agenti (23% sul 50% o sul 20%) e lavori per condomini (4%),
 cassa previdenziale (rivalsa INPS, cassa forense, Inarcassa, geometri, commercialisti, ENPAP, EPPI) nel totale e nel
