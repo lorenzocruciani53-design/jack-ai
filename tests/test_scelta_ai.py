@@ -83,6 +83,11 @@ for frase in ("come faccio a migliorare le foto col telefono?", "quale app mi co
     ver(campi.campo(frase)[0] != campi.AZIONE, f"chiede come si fa, non di farlo: «{frase}»", campi.campo(frase))
 ver(campi.campo("spiegami meglio la seconda", ["idee per una cena veloce"]) == (campi.IDEE, 1) and campi.campo("rendila più corta", ["scrivi una mail al capo"])[1] == 2,
     "una spiegazione resta nel campo ma senza il suo modulo")
+for frase in ("ho comprato un vestito online, è arrivato martedì: quanti giorni ho per renderlo?", "mi è arrivata la raccomandata il 10 dicembre, quanti giorni ho per ritirarla", "entro quando va pagata l'imu",
+              "quanto tempo c'è per cambiare idea su un prestito"):
+    ver(campi.campo(frase) == (campi.DELICATO, 2), f"quanto tempo c'e' non e' un conto e basta: «{frase}»", campi.campo(frase))
+for frase, giusto in (("quanti giorni mancano a pasqua", campi.CONTI), ("quanti giorni ho di ferie se lavoro da 4 mesi", campi.CONTI), ("scrivimi un messaggio al fornitore per chiedere entro quando consegna", campi.TESTO)):
+    ver(campi.campo(frase)[0] == giusto, f"qui no: «{frase}» -> {giusto}", campi.campo(frase))
 ver(campi.campo("") == (campi.CHIACCHIERA, 0) and campi.campo(None, allegato=True)[0] == campi.RIASSUNTO, "messaggio vuoto e solo allegato: nessun errore")
 inizio = time.perf_counter()
 for x in tenuta["singoli"]:

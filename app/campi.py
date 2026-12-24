@@ -622,8 +622,8 @@ def di_salute(messaggio: str) -> bool:
 
 
 # «Sei un robot?» lo chiede a Jack: nel manuale trovava il robot aspirapolvere (24/12/2026).
-_RE_CHI_SEI = re.compile(r"^(?:ma |e |scusa,? ?|jack,? ?|tu |per caso )*(?:sei|saresti) (?:un |una |davvero |proprio |veramente |per caso )*"
-                         r"(?:robot|bot|uman[oa]|persona|macchina|intelligenza artificiale|computer|reale|ver[oa])(?: ver[oa]| in carne e ossa| o (?:un[ao]? )?[\w ]{2,24})? ?[?!.]*$")
+_RE_CHI_SEI = re.compile(r"^(?:ma |e |scusa,? ?|jack,? ?|tu |per caso )*(?:sei|saresti) (?:un |una |un' ?|davvero |proprio |veramente |per caso |solo |soltanto )*"
+                         r"(?:robot|(?:chat ?)?bot|uman[oa]|persona|essere umano|macchina|intelligenza artificiale|computer|programma|a\.?i\.?|i\.?a\.?|reale|ver[oa])(?: ver[oa]| in carne e ossa| o (?:un[ao]? )?[\w ]{2,24})? ?[?!.]*$")
 
 
 # «Bravo» a voce trovava don Abbondio e i bravi, «parli inglese?» i verbi modali (24/12/2026).
@@ -719,6 +719,13 @@ def che_non_torna(messaggio: str | None) -> bool:
     return len(testo) > 70 and any(_RE_CHE_NON_TORNA.search(_piatto(x)) for x in (testo[:220], testo[-140:]))
 
 
+# «Mi è arrivata la raccomandata il 10, quanti giorni ho per ritirarla?» non e' un conto e basta: servono la data, che cosa fare e che cosa succede dopo (24/12/2026).
+_RE_ENTRO_QUANDO = re.compile(r"\bquant[oi] (?:tempo|giorni|settimane|mesi|anni|ore) (?:ho|abbiamo|ha|hanno|si ha|mi rest\w+|mi riman\w+|c'e|ci sono) (?:ancora |ancora di tempo |di tempo |a disposizione )?(?:per|prima)\b(?! (?:studia|legge|fini|arriva)\w+)|"
+                              r"\bentro (?:quant[oi] (?:tempo|giorni|settimane|mesi|anni|ore)|quando|che (?:giorno|data))\b")
+
+_RE_FAI = re.compile(r"\b(?:scriv|traduc|corregg|riassum|mand|rispond|riscriv|prepar|ricord|avvis|segna|mett|chied)(?:i|a|imi|ami|melo|mela|er\w*|ar\w*|ere|ila|ilo|igli|iamo)\b")
+
+
 def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), allegato: bool = False,
           vettore=None) -> tuple[str, int]:
     """Il campo del messaggio e quanto e' sicuro (0, 1, 2). `prima`: i messaggi dell'utente nella stessa chat, dal piu'
@@ -733,6 +740,8 @@ def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), 
         return TESTO, 2
     if come_dirlo(testo) or che_non_torna(testo):
         return DOMANDA, 2
+    if len(testo) <= 400 and not allegato and _RE_ENTRO_QUANDO.search(piatto := _piatto(testo)) and not _RE_FAI.search(piatto):
+        return DELICATO, 2
     nome, p, punti = _giudizio(testo, vettore)
     if allegato and nome in (DOMANDA, CHIACCHIERA) and punti < 6:
         nome, p, punti = RIASSUNTO, 0.6, 6

@@ -126,9 +126,19 @@ for f, giusta in (("la carta d'identità di mio padre scade il 18 aprile, da qua
     ok(dette == [giusta], f"l'anno giusto: {f}", dette)
 BOLLETTE = "\n- Bollette vecchie: per luce e gas i consumi di più di 2 anni prima sono prescritti."
 r = _tempo.scadenze("mi chiedono dei consumi di luce di tre anni fa, devo pagarli?", BOLLETTE, sera)
-ok("è più di 2 anni fa" in r and "2 anni prima" not in r and "2021" not in r, "quanto è vecchio, non una data ancora più indietro", r)
+ok("«tre anni fa» è più dei 2 anni detti qui sopra" in r and "2 anni prima" not in r and "2021" not in r and "2023" not in r, "quanto è vecchio, non una data ancora più indietro", r)
 r = _tempo.scadenze("mi chiedono dei consumi di luce di 14 mesi fa, devo pagarli?", BOLLETTE, sera)
-ok("è meno di 2 anni fa" in r, "e se è più giovane lo dice", r)
+ok("«14 mesi fa» è meno dei 2 anni detti qui sopra" in r, "e se è più giovane lo dice", r)
+# «Un anno fa» non e' un giorno: con la data piena la risposta diceva «dal 24 dicembre» come se lo avesse detto lui (24/12/2026).
+GARANZIA = "\n- Garanzia: il venditore risponde entro 2 anni dalla consegna; si scrive entro 60 giorni dalla scoperta del difetto."
+for f, dentro, mai in (
+        ("ho comprato la lavatrice un anno fa e si è rotta, è in garanzia?", ("«un anno fa» è circa dicembre 2025", "2 anni dopo è circa dicembre 2027 (non ancora)", "mai una data piena"), ("23 dicembre", "partendo da")),
+        ("ho comprato il telefono due anni fa e si è rotto, è in garanzia?", ("2 anni dopo è circa dicembre 2026 (proprio adesso: conta il giorno preciso)",), ("23 dicembre",)),
+        ("ho comprato il forno sei anni fa e si è rotto, è in garanzia?", ("tutti i termini di qui sopra sono già passati",), ("circa dicembre 2022", "23 dicembre")),
+        ("ho comprato la lavatrice due settimane fa e si è rotta, è in garanzia?", ("partendo da mercoledì 9 dicembre 2026", "scrivi il giorno preciso"), ("circa",)),
+        ("sono nato 70 anni fa, sono ancora in garanzia?", (), ("Nota",))):
+    r = _tempo.scadenze(f, GARANZIA, sera)
+    ok(all(x in r for x in dentro) and not any(x in r for x in mai), f"quando la data è all'incirca: {f}", r)
 r = _tempo.scadenze("il contratto finisce a fine giugno, quando mando la disdetta?", "\n- Affitto: la disdetta va mandata almeno 6 mesi prima.", sera)
 ok("mercoledì 30 dicembre 2026" in r, "sei mesi prima di fine giugno", r)
 for f, giusta in (("ho comprato i biglietti per il 12 marzo, quando parto?", "12 marzo 2027"), ("ho preso le ferie dal 10 gennaio, quando torno?", "10 gennaio 2027"), ("ho comprato il telefono il 10 gennaio, quando finisce la garanzia?", "10 gennaio 2026"),

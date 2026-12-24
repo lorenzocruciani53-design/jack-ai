@@ -485,7 +485,12 @@ def scadenze(messaggio: str, schede: str, adesso: datetime) -> str:
     if not schede or not 8 <= len(testo) <= 600 or not (_DOMANDA.search(testo) or _SCADE.search(testo)):
         return ""
     oggi = adesso.date()
-    date_sue = list(dict.fromkeys([d[2] for d in _date(testo, oggi)] + [_sposta(oggi, -_numero(m["n"]), m["u"]) for m in _FA.finditer(testo)]))
+    precise = [d[2] for d in _date(testo, oggi)]
+    # «Tre anni fa» non e' un giorno: con la data piena l'AI ha scritto «prescritto da giovedi' 24 dicembre 2020» (24/12/2026). Si dice il mese, col «circa».
+    all_incirca = {g: m[0].lower() for m in _FA.finditer(testo) if m["u"][0].lower() in "am" and (g := _sposta(oggi, -_numero(m["n"]), m["u"])) not in precise}
+    date_sue = list(dict.fromkeys(precise + [_sposta(oggi, -_numero(m["n"]), m["u"]) for m in _FA.finditer(testo)]))
+    if _NASCITA.search(testo):   # «sono nato 70 anni fa»: i termini della scheda non partono da li'
+        date_sue = [g for g in date_sue if (oggi - g).days < 5000]
     if not 1 <= len(date_sue) <= 2:
         return ""
     termini, soglie = {}, {}
@@ -499,7 +504,23 @@ def scadenze(messaggio: str, schede: str, adesso: datetime) -> str:
         termini.setdefault((n, u[0], -1 if dietro == "prima" else 1), (int(n), u))
     righe = []
     for g in date_sue:
-        conti = []
+        conti, passati = [], 0
+        if g in all_incirca:
+            for (n, _, verso), (quanti, u) in list(termini.items())[:8]:
+                try:
+                    quando = _sposta(g, verso * n, u)
+                except (ValueError, OverflowError):
+                    continue
+                margine = 200 if all_incirca[g].split()[-2][0] == "a" else 20   # «un anno fa» puo' voler dire dieci mesi o quattordici
+                passati += (oggi - quando).days > margine
+                conti.append(f"{quanti} {u} {'prima' if verso < 0 else 'dopo'} è circa {MESI[quando.month - 1]} {quando.year}"
+                             + (" (già passato)" if (oggi - quando).days > margine else " (non ancora)" if (quando - oggi).days > margine else " (proprio adesso: conta il giorno preciso)"))
+            if passati == len(conti) > 1:
+                conti = ["tutti i termini di qui sopra sono già passati"]
+            if conti:
+                righe.append(f"«{all_incirca[g]}» è circa {MESI[g.month - 1]} {g.year}: " + "; ".join(conti))
+            righe += [f"«{all_incirca[g]}» è {'più' if _sposta(oggi, -n, u) > g else 'meno'} dei {quanti} {u} detti qui sopra" for (n, _), (quanti, u) in list(soglie.items())[:2]]
+            continue
         for (n, _, verso), (quanti, u) in list(termini.items())[:8]:
             try:
                 quando = _sposta(g, verso * n, u)
@@ -510,8 +531,9 @@ def scadenze(messaggio: str, schede: str, adesso: datetime) -> str:
             righe.append(f"partendo da {giorno_scritto(g)}: " + "; ".join(conti))
         if g < oggi:
             righe += [f"{giorno_scritto(g)} è {'più' if _sposta(oggi, -n, u) > g else 'meno'} di {quanti} {u} fa" for (n, _), (quanti, u) in list(soglie.items())[:2]]
-    return ("\n\n[Nota dell'app, i termini di qui sopra contati da un programma sul calendario, " + ". E ".join(righe) + ". Se la data da cui partono è quella detta "
-            "dall'utente, scrivi il giorno preciso preso da qui, senza rifare il conto; quelli che non c'entrano lasciali perdere.]") if righe else ""
+    fine = ("Il giorno preciso non lo sai: di' «circa», o quanto tempo è passato, e mai una data piena" if all(g in all_incirca for g in date_sue) else
+            "Se la data da cui partono è quella detta dall'utente, scrivi il giorno preciso preso da qui, senza rifare il conto")
+    return (f"\n\n[Nota dell'app, i termini di qui sopra contati da un programma sul calendario, {'. E '.join(righe)}. {fine}; quelli che non c'entrano lasciali perdere.]") if righe else ""
 
 
 # ------------------------------------------------------------------------------------------- lo strumento «calcola» con le date

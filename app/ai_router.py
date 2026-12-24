@@ -77,7 +77,7 @@ from .strumenti_ai import (  # noqa: F401
 from .istruzioni import (  # noqa: F401
     NOVITA_E_LIMITI, PROMPT_CODICE, PROMPT_PC, PROMPT_VOCALE, SYSTEM_PROMPT, _PAROLE_VUOTE, _RE_AIUTO_SU_JACK,
     _RE_DOMANDA_SU_JACK, _RE_PAROLA_NOVITA, _RE_PAROLE_PC, _RE_PIANI_E_APP, _RE_TITOLO_NOVITA, _RE_TITOLO_PC, _radici,
-    guida_jack,
+    di_altri, guida_jack,
 )
 from .richieste_leggere import (  # noqa: F401
     ARGOMENTI_NON_LEGGIBILI, GIRI_IN_PIU, MAX_GIRI_AZIONI, NOTA_GIRI_FINITI, RISULTATI_INTERI, RISULTATO_ACCORCIATO,
@@ -553,7 +553,7 @@ def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = Fal
 
 def _su_jack(messaggio) -> bool:
     """La domanda e' su Jack stesso (cosa sa fare, novita', piani, impostazioni, crediti...)?"""
-    return isinstance(messaggio, str) and bool(_RE_DOMANDA_SU_JACK.search(messaggio) or _RE_PIANI_E_APP.search(messaggio))
+    return isinstance(messaggio, str) and bool(_RE_DOMANDA_SU_JACK.search(messaggio) or _RE_PIANI_E_APP.search(messaggio) and not di_altri(messaggio))
 
 
 # A voce le istruzioni sono corte (i servizi rapidi non reggono le novita' intere, 45.000 caratteri): prima Jack a voce
@@ -3019,6 +3019,8 @@ async def chat_completion(
             _evento("stato", _etichetta_passo("meteo", {"luogo": guarda.luogo}))
         cielo_visto = await previsioni
         certi += cielo_visto
+    elif previsioni:
+        previsioni.cancel()
     ricerca = _parti_a_cercare(cerca, prefs) if cerca else None
     chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
@@ -3167,7 +3169,7 @@ async def chat_completion(
     # In chat solo le novita' della domanda; su un PC e in Jack Code anche quelle sui PC e su Code (le regole per
     # usarli), non piu' tutte: erano 44.000 caratteri riletti a ogni giro di strumenti.
     novita = novita_per(chiesto, history, in_code=bool(luogo_pc or progetto_codice))
-    prompt_sistema = (SYSTEM_PROMPT + novita + guida_jack(chiesto, history) + prompt_memoria + oggi_per_jack()
+    prompt_sistema = (SYSTEM_PROMPT + novita + guida_jack(chiesto, history, bool(sicure)) + prompt_memoria + oggi_per_jack()
                       + situazione_per_jack())
     if luogo_pc and not vocale:
         prompt_sistema += await _prompt_pc(username, luogo_pc, chi)
@@ -3223,6 +3225,7 @@ async def chat_completion(
     elif isinstance(user_message, str) and not (sul_suo or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
         certi += vicinanza.anche_come_sta(chiesto)
     if vocale:
+        certi += premesse.accanto(storte, False)   # «ricordami la visita il 31 aprile»: si dice anche a voce
         prompt_sistema += PROMPT_VOCALE
         # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
         # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole). Per le
@@ -3368,7 +3371,7 @@ async def chat_completion(
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) else formato.stampo(
             campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history), formato.coi_numeri(chiesto), formato.da_correggere(chiesto),
             formato.da_riscrivere(chiesto, history), formato.speciale(chiesto))
-        if campo == campi.CHIACCHIERA and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
+        if (campo == campi.CHIACCHIERA or sicuro < 2 and not sicure) and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
             stampo = vicinanza.FORMA_RACCONTO
         if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
