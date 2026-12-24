@@ -335,7 +335,7 @@
     return true;
   };
   // La domanda la scrive il server in parole semplici, mai l'AI (app/domande.py): «Aggiorno Firefox sul Portatile?». Qui, se serve, si traduce.
-  const domandaDi = (p) => window.traduciModello?.(...(p.modello || [])) || p.titolo || "Posso andare avanti?";
+  const domandaDi = (p) => window.traduciModello?.(...(p.modello || [])) || p.titolo || (window.traduciTesto || String)("Posso andare avanti?");
   // Le chat da eliminare: i primi titoli e quante altre.
   const elencoChat = (d) => `<div class="cs-messaggio" dir="auto" data-no-traduci>${(Array.isArray(d.titoli) ? d.titoli : []).map((t) => esc(t)).join("\n")}</div>` +
     (Number(d.altre) > 0 ? `<div class="cs-dove"><span>… e altre ${Number(d.altre)}</span></div>` : "");

@@ -113,8 +113,7 @@ RISCHI = {
     "chiudi": "Quello che non hai salvato si può perdere.", "spegni": "Quello che non hai salvato si può perdere.",
     "riavvia": "Quello che non hai salvato si può perdere.", "manda-git": "Le modifiche escono dal tuo PC.",
     "controlla-windows": "Può durare parecchi minuti.",
-    "chat": "Eliminate, non si possono più recuperare.", "chat-code": "Eliminate, non si possono più recuperare.",
-    "chat-titolo": "Eliminate, non si possono più recuperare.", "chat-una": "Eliminata, non si può più recuperare.",
+    "chat": "Non si può annullare.", "chat-code": "Non si può annullare.", "chat-titolo": "Non si può annullare.", "chat-una": "Non si può annullare.",
     "usa": "Può cancellare o cambiare cose nell'app.",
 }
 PERICOLOSO = "Comando pericoloso: può cancellare o cambiare molte cose."

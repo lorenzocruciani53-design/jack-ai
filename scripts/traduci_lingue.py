@@ -420,7 +420,7 @@ NOTE |= {r: _RISCHIO + e for r, e in {
     "Quello che non hai salvato si può perdere.": "«Anything you haven't saved may be lost.»",
     "Le modifiche escono dal tuo PC.": "«The changes leave your PC.» They are uploaded to the internet.",
     "Può durare parecchi minuti.": "«It can take several minutes.»",
-    "Eliminata, non si può più recuperare.": "«Once deleted, it can't be recovered.» One chat (feminine in Italian)."}.items()}
+    "Non si può annullare.": "«This can't be undone.» Nothing has been deleted yet: never say that it has."}.items()}
 NOTE |= {f: _PC + e for f, e in {
     "Per fermare Jack premi Esc": "«To stop Jack, press Esc»: the Esc key of the keyboard.",
     "Ferma Jack · anche con Esc": "Shown next to the stop button: «Stop Jack · Esc works too». «Ferma» is a command to the computer, like «Stop».",
