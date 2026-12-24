@@ -60,7 +60,8 @@ VERSIONE = "17"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                     avviare tornano indietro con «permesso», e il server chiede all'utente; lo stesso per i programmi che
 #                     un progetto fa partire da git (pc_git.py: «git_avvia»)
 #                 17: i programmi di ogni PC in qualunque lingua (programmi.py), si aspetta la finestra che si sta aprendo e si
-#                     riusa quella gia' aperta; all'inizio di un lavoro il PC dice quali finestre ci sono
+#                     riusa quella gia' aperta; all'inizio di un lavoro il PC dice quali finestre ci sono;
+#                     benvenuti e cookie tolti da soli (avvisi.py), date dette a parole nei campi di un sito (date_campo.py)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando

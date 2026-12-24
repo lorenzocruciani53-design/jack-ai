@@ -29,7 +29,7 @@ import sys
 import time
 import unicodedata
 
-from . import cornice, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, posto, programmi, ricordo, riscontro, sistema, tastiera, turno_schermo
+from . import avvisi, cornice, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, posto, programmi, ricordo, riscontro, sistema, tastiera, turno_schermo
 from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
@@ -918,6 +918,37 @@ def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:
     return ""
 
 
+_POI_UN_AVVISO = ("apri", "finestre", "clicca", "clicca_elemento", "premi_tasti", "scrivi_testo")
+
+
+def _via_gli_avvisi(nome: str, a: dict, testo: str) -> str:
+    """Davanti a quello che Jack ha appena aperto c'e' un avviso (avvisi.py): si toglie subito, e solo dicendo di no. Aprendo qualcosa, anche il benvenuto e le
+    novita', piu' d'uno di fila; dopo un altro gesto solo i cookie, e non se e' proprio a quelli che si sta rispondendo. A Jack arriva quello che c'e' dopo."""
+    if (nome not in _POI_UN_AVVISO or testo.startswith("PAUSA") or nome == "finestre" and not a.get("porta_davanti") or nome == "scrivi_testo" and not a.get("invio")
+            or nome != "apri" and avvisi.risponde_ai_cookie(a.get("nome"))):
+        return testo
+    c_e = lambda e, letto: any(x["t"] == e["t"] and x["n"] == e["n"] and abs(x["x"] - e["x"]) + abs(x["y"] - e["y"]) < 60 for x in letto.get("elementi") or [])
+    for _ in range(4 if nome == "apri" else 1):
+        letto = riscontro.ultimo_letto() or {}
+        voci = letto.get("elementi") or []
+        biscotti = avvisi.cookie(voci)
+        e = biscotti or (avvisi.benvenuto(voci) if nome == "apri" else None)
+        if not e or letto.get("hwnd") != posto._davanti() or mano.toccato():
+            break
+        cornice.muove(True)
+        try:
+            dopo = clicca_elemento({"nome": e["n"]})
+        except (ErroreSchermo, pc_guardia.Vietato, pc_guardia.Permesso, mano.Cambiato):
+            break  # l'avviso resta nell'elenco: decide l'AI
+        finally:
+            cornice.muove(False)
+        testa, elenco = testo.partition("\n\nAdesso")[0], dopo.partition("\n\n")[2]
+        if (ora := riscontro.ultimo_letto()) and c_e(e, ora):
+            return testa + "\n\n" + elenco if elenco else testo
+        testo = testa + (f" (Ai cookie ho risposto «{e['n'][:40]}».)" if biscotti else f" (Davanti c'era un avviso: l'ho tolto con «{e['n'][:40]}».)") + ("\n\n" + elenco if elenco else "")
+    return testo
+
+
 def _piatto(t) -> str:
     return re.sub(r"\W", "", str(t or "")).lower()
 
@@ -1632,6 +1663,9 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
                 cornice.muove(False)
             if altro:
                 testo, giudizio = riscontro.aggiungi(nome, a, altro)
+    senza = _via_gli_avvisi(nome, a, testo)
+    if senza is not testo:
+        testo, davanti = senza, riscontro.ultimo_letto() or davanti
     cornice.esito(segno, 2 if giudizio.get("a_vuoto") else 1)
     cornice.azione(nome)
     if nome == "disegna":  # la foto del disegno finito, da mostrare in chat, e com'e' andato (per salvarlo e raccontarlo)

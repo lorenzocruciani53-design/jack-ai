@@ -10,7 +10,7 @@ import os
 import re
 import time
 
-from . import insieme, parole_pc, pc_pagina
+from . import avvisi, insieme, parole_pc, pc_pagina
 from .strato import mac
 
 MASSIMO = 120
@@ -582,7 +582,8 @@ def _avviso_davanti(elementi: list[dict]) -> dict | None:
     propri = [e for e in elementi if e["t"] not in ("TabItem",)]
     if len(propri) > 12 or any(e["t"] in ("ListItem", "DataItem", "TreeItem") for e in propri):
         return None
-    return next((e for e in propri if e["t"] == "Button" and parole_pc.AVVISO.match(e["n"].strip())), None)
+    pulsanti = [e for e in propri if e["t"] == "Button"]  # prima quelli che dicono di no: «Non ora» e non «Continua», che puo' accettare qualcosa
+    return next((e for parole in (avvisi.NO, parole_pc.AVVISO) for e in pulsanti if parole.match(e["n"].strip())), None)
 
 
 _WA_CERCA = re.compile(r"(?i)^cerca o (avvia|inizia) una nuova chat")

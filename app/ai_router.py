@@ -46,6 +46,7 @@ from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che s
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: si capisce quale voleva
+from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import parole_pc  # «Kaufen», «Enviar», «Suchen»: i pulsanti e le caselle nelle lingue di Jack
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
@@ -1553,6 +1554,8 @@ def _attesa_posto() -> float | None:
 # In questa richiesta il modello riceve solo gli strumenti e le istruzioni che servono (dieta.py): lo accende
 # chat_completion per le chat normali.
 _A_DIETA: contextvars.ContextVar = contextvars.ContextVar("jack_a_dieta", default=False)
+# La richiesta e' un lavoro da fare coi programmi del computer (lavoro_pc.py): {"finestre": quelle gia' aperte, "cartella_sua": bool}. None = no.
+_LAVORO_PC: contextvars.ContextVar = contextvars.ContextVar("jack_lavoro_pc", default=None)
 
 
 def _con_la_forma(messages: list[dict]) -> list[dict]:
@@ -1570,7 +1573,10 @@ def _con_la_forma(messages: list[dict]) -> list[dict]:
 
 async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict] | None) -> dict:
     """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
-    if tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
+    if tools and (lavoro := _LAVORO_PC.get()):
+        # A tutte le AI, anche a quella a pagamento: qui strumenti e istruzioni restano uguali per tutto il lavoro, e sono un terzo di prima.
+        messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"])
+    elif tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         # Non al modello a pagamento: quello rilegge a un decimo del prezzo istruzioni e strumenti sempre uguali.
         messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)))
     messages = _con_la_forma(messages)
@@ -2850,6 +2856,7 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
+    _LAVORO_PC.set(await _lavoro_sul_pc(stato, history) if dieta.ACCESA and (luogo_pc or progetto_codice) and not (vocale or _IN_LAVORO.get() or _MANO.get()) else None)
     if ricerca:
         await _metti_la_ricerca(stato, cerca, ricerca)
 
@@ -4509,7 +4516,34 @@ def _schermo_sottinteso(stato: dict, modo: str) -> bool:
     cornice e «Ferma Jack» ci sono sempre."""
     # La domanda scritta dall'utente, mai il testo di un allegato: quello non da' permessi.
     chiesto = stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
-    return modo == "auto" and bool(stato.get("chieste_pc") or _PARLA_DEL_PC.search(str(chiesto or "")))
+    return modo == "auto" and bool(stato.get("chieste_pc") or _PARLA_DEL_PC.search(str(chiesto or "")) or lavoro_pc.e_uso(chiesto))
+
+
+async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
+    """Se la richiesta si fa coi programmi, coi siti o con le impostazioni di un PC acceso: che cosa dare all'AI (lavoro_pc.py). Le finestre gia' aperte si
+    chiedono subito, prima che l'AI cominci, quando il permesso c'e' gia' (in Auto chiederlo e' il permesso): «il gestionale» e' quasi sempre una di quelle."""
+    chiesto = stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
+    if not isinstance(chiesto, str) or _RE_DOMANDA_SU_JACK.search(chiesto):
+        return None
+    if not lavoro_pc.e_uso(chiesto, [str(m["content"]) for m in history[-8:] if m.get("role") == "user" and isinstance(m.get("content"), str)]):
+        return None
+    luogo, accesi = stato.get("luogo_pc") or {}, [p for p in stato.get("pc_utente") or [] if p.get("acceso")]
+    pc = next((p["id"] for p in accesi if p["id"] == luogo.get("pc")), "") if luogo else accesi[0]["id"] if len(accesi) == 1 else ""
+    if not accesi or luogo and not pc:
+        return None
+    if pc and _schermo_sottinteso(stato, stato.get("modo") or permessi_code.PREDEFINITO):
+        await _al_via(stato, pc, attesa=4)
+    return {"finestre": stato.pop("finestre_inizio", None) or [], "cartella_sua": bool(luogo) and luogo.get("tipo") not in ("sessione", "progetto")}
+
+
+async def _al_via(stato: dict, pc_id: str, attesa: float) -> None:
+    """Dice al PC che comincia una richiesta nuova, una volta sola, e si fa dire quali finestre sono aperte."""
+    if pc_id in stato.setdefault("pc_al_via", set()):
+        return
+    inizio = await _chiedi_schermo(stato, pc_id, "schermo_nuova", attesa=attesa)
+    if inizio.get("ok") or attesa >= 15:
+        stato["pc_al_via"].add(pc_id)
+    stato["finestre_inizio"] = [" ".join(str(f).split())[:90] for f in inizio.get("finestre") or [] if str(f).strip()][:16]
 
 
 async def _chiudi_sul_pc(stato: dict, pc: dict, argomenti: dict) -> str:
@@ -4571,8 +4605,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                 return ("L'utente NON ha dato il permesso di usare lo schermo: non riprovare; chiedi in chat come vuole "
                         "procedere (puoi lavorare sui file e coi comandi).")
         usati.add(pc["id"])
-        inizio = await _chiedi_schermo(stato, pc["id"], "schermo_nuova", attesa=15)
-        stato["finestre_inizio"] = [str(f)[:90] for f in inizio.get("finestre") or [] if str(f).strip()][:16]
+        await _al_via(stato, pc["id"], attesa=15)
         # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
     if nome == passi_pc.NOME:

@@ -112,6 +112,11 @@ def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
     return nome, a
 
 
+def _niente_da_scrivere(passo: dict) -> bool:
+    fai = str(passo.get("fai") or passo.get("azione") or "").strip().lower()
+    return _ALTRI_NOMI.get(fai, fai) == "scrivi" and not any(passo.get(k) for k in ("testo", "invio", "sostituisci", "file"))
+
+
 def _nota(testo: str) -> str:
     m = _NOTA.search(testo)
     return " ".join(m[1].split())[:200] if m else ""
@@ -149,6 +154,8 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     if len(passi) > MASSIMO:
         return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
     dove, quaderno = _dove(argomenti), stato.get("quaderno")
+    # «Note: "" »: un campo che resta vuoto non e' un gesto. Prima rimandava indietro tutta la fila, coi campi giusti dentro.
+    passi = [p for p in passi if not _niente_da_scrivere(p)] or passi
     try:
         chiamate = [chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")) for p in passi]
     except ValueError as exc:

@@ -17,6 +17,7 @@ import re
 import unicodedata
 from collections import Counter
 
+from . import avvisi, date_campo
 from .parole_pc import MANDA, PAGA, PAGA_PULSANTE  # noqa: F401
 
 MASSIMO_ELEMENTI = 60
@@ -26,7 +27,6 @@ SENZA_EFFETTO = "SENZA EFFETTO"
 
 # Il server giudica il nome che scrive Jack, il PC quello vero del pulsante: le parole sono le stesse, in tutte le lingue (parole_pc).
 # PAGA vale nel browser di Jack; PAGA_PULSANTE nei programmi dell'utente: li' solo un pulsante che COMINCIA cosi'.
-NO_COOKIE = re.compile(r"(?i)\b(cookie|rifiut|accett|consent|reject|accept|preferenze)")  # Jack sta gia' rispondendo lui all'avviso
 
 # ------------------------------------------------------------------ il codice che gira nella pagina
 
@@ -169,6 +169,16 @@ _BASE_JS = r"""(() => {
   // Il pulsante che Invio premerebbe da qui: quello che manda il modulo in cui si sta scrivendo.
   const preme = (a) => a.tagName !== "INPUT" || !a.form ? null : [...a.form.elements, ...a.form.querySelectorAll("input[type=image]")].find((e) => !e.disabled &&
     ((e.tagName === "BUTTON" && e.type === "submit") || (e.tagName === "INPUT" && ["submit", "image"].includes(e.type)))) || null;
+  // I campi che non sono testo qualunque: che cosa ci va, e tra quali limiti. Il browser lo dice nella sua lingua, e solo dopo aver premuto il pulsante.
+  const CHE_CI_VA = { date: "una data", "datetime-local": "data e ora", time: "un orario", month: "un mese" };
+  const gg = (x) => /^\d{4}-\d\d-\d\d/.test(x) ? x.slice(8, 10) + "/" + x.slice(5, 7) + "/" + x.slice(0, 4) : /^\d{4}-\d\d$/.test(x) ? x.slice(5) + "/" + x.slice(0, 4) : x.slice(0, 5);
+  const sbaglio = (el) => {
+    const v = el.validity || {}, data = CHE_CI_VA[el.type] && el.type !== "time";
+    if (v.valueMissing && !v.badInput) return "manca";
+    if (v.rangeUnderflow) return data ? "dev'essere dal " + gg(el.min) + " in poi" : "almeno " + el.min;
+    if (v.rangeOverflow) return data ? "dev'essere al massimo il " + gg(el.max) : "al massimo " + el.max;
+    return piano(el.validationMessage).slice(0, 80);
+  };
   const stato = (el, t) => {
     const s = [], a = (n) => attr(el, n).toLowerCase();
     if (t === "casella") s.push(el.indeterminate || a("aria-checked") === "mixed" ? "a meta'" : el.checked === true || a("aria-checked") === "true" ? "spuntata" : "non spuntata");
@@ -183,8 +193,9 @@ _BASE_JS = r"""(() => {
     if (el.readOnly && t === "campo di testo") s.push("non si scrive");
     const vuoto = "value" in el && !el.value && !["casella", "scelta", "pulsante"].includes(t);
     if (a("aria-invalid") === "true" || (el.matches && (() => { try { return el.matches(":user-invalid"); } catch { return false; } })()))
-      s.push("da correggere" + (el.validationMessage ? ": " + piano(el.validationMessage).slice(0, 80) : ""));
+      s.push("da correggere" + (el.validationMessage ? ": " + sbaglio(el) : ""));
     else if ((el.required || a("aria-required") === "true") && (vuoto || s.includes("non spuntata"))) s.push("obbligatorio");
+    if (el.tagName === "INPUT" && CHE_CI_VA[el.type]) s.push(CHE_CI_VA[el.type] + (el.min ? (el.type === "time" ? " dalle " : " dal ") + gg(el.min) : "") + (el.max ? (el.type === "time" ? " alle " : " al ") + gg(el.max) : ""));
     if (a("aria-current") && a("aria-current") !== "false") s.push("sei qui");
     return s.join(", ");
   };
@@ -387,7 +398,7 @@ _BASE_JS = r"""(() => {
     return { c: scrivibile(a), chiuso: a.tagName.includes("-") && !a.shadowRoot, p: a.type === "password", tipo: (a.type || "").toLowerCase(), t, n: nome(a, t), nomi: nomi(a), riquadro: a.tagName === "IFRAME",
              preme: b ? nomi(b) : [], lettera: !!b && [...a.form.elements].some((e) => e.tagName === "TEXTAREA" && siVede(e)),
              v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), max: a.maxLength > 0 ? a.maxLength : 0,
-             errore: a.validationMessage ? piano(a.validationMessage).slice(0, 100) : "",
+             errore: a.validationMessage ? sbaglio(a) : "", dal: attr(a, "min"), al: attr(a, "max"),
              suggerisce: attr(a, "role") === "combobox" || !!attr(a, "aria-autocomplete") || !!attr(a, "aria-controls") || a.autocomplete === "off" || a.type === "search" };
   };
   const seleziona = () => {
@@ -428,9 +439,9 @@ _BASE_JS = r"""(() => {
   };
 
   // L'avviso dei cookie: si dice di no da soli, con la scelta che lascia meno tracce. Mai «Accetta»: se un «no» non c'e' si lascia li'.
-  const NO = /^(rifiut[ao]( tutt[oi]| tutti i cookie| i cookie| tutto e (chiudi|continua)| e (chiudi|continua)| (i cookie )?(non necessari|facoltativi|opzionali))?|non accett(o|are)|continua senza accettare|chiudi e (rifiuta|continua senza accettare)|(usa |accetta |consenti )?(solo|soltanto) (i )?(cookie )?(strettamente )?(essenziali|necessari|tecnici|indispensabili)( cookie)?|(usa|accetta|consenti) (solo )?(i )?(cookie )?(strettamente )?(essenziali|necessari|tecnici|indispensabili)|(no|no,) grazie|no thanks|no, thanks|(reject|decline|deny|refuse)( all)?( cookies)?|(accept |allow |use )?only (strictly )?(necessary|essential)( cookies)?|(accept|allow|use) (strictly )?(necessary|essential)( cookies)?( only)?|(strictly )?(necessary|essential)( cookies)? only|continue without accepting|(i )?do not accept)\W*$/i;
+  const NO = /^(?:@COOKIE_NO@)[\s.!»>→✕×]*$/i;
   const cookie = () => {
-    const parla = (e) => /cookie|consenso|consent|tracciament|privacy/i.test((e.innerText || "").slice(0, 3000));
+    const parla = (e) => /@PARLA_DI_COOKIE@/i.test((e.innerText || "").slice(0, 3000));
     const pulsanti = [];
     ogni(document, (el) => { if (el.matches("button,a,[role=button],input[type=button],input[type=submit]") && NO.test(piano(el.innerText || el.value || attr(el, "aria-label")))) pulsanti.push(el); });
     for (const p of pulsanti) {
@@ -448,18 +459,18 @@ _BASE_JS = r"""(() => {
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
   return { elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf };
-})()"""
+})()""".replace("@COOKIE_NO@", avvisi.COOKIE_NO).replace("@PARLA_DI_COOKIE@", avvisi.PARLA_DI_COOKIE)
 
 
 def chiama(che: str, *argomenti) -> str:
     """Una funzione di _BASE_JS da eseguire nella pagina. Il segno /*jack:…*/ serve a riconoscerla (e alle prove)."""
-    return (f"/*jack:{che}*/(() => {{ const J = globalThis.__jack24 || (globalThis.__jack24 = {_BASE_JS}); "
+    return (f"/*jack:{che}*/(() => {{ const J = globalThis.__jack25 || (globalThis.__jack25 = {_BASE_JS}); "
             f"return J.{che}({', '.join(json.dumps(a, ensure_ascii=False) for a in argomenti)}); }})()")
 
 
 def su_questo(che: str, quale: str) -> str:
     """Come «chiama», ma su un pezzo di pagina dato dal browser («this»), per Runtime.callFunctionOn. quale: come si passa da quello all'elemento."""
-    return f"function() {{ const J = globalThis.__jack24 || (globalThis.__jack24 = {_BASE_JS}), el = {quale}; return el ? J.{che}(el) : null; }}"
+    return f"function() {{ const J = globalThis.__jack25 || (globalThis.__jack25 = {_BASE_JS}), el = {quale}; return el ? J.{che}(el) : null; }}"
 
 
 # ------------------------------------------------------------------ dall'elenco della pagina al testo per Jack
@@ -480,7 +491,7 @@ def nome_pulito(nome) -> str:
     n = re.sub(r"\s*\[(password|cursore qui|nuovo)\]", "", " ".join(str(nome or "").split()))
     n = re.sub(r"\s*\((contiene «.*?»|di: .*?|si sceglie tra: .*?)\)", "", n)
     n = re.sub(r"\s*\((?:(?:non )?spuntata|a meta'|(?:non )?scelta|aperta?|chiuso|aperto|spento|attivo|obbligatorio|sei qui|fermo|in riproduzione|"
-               r"non si scrive|da correggere|da -?[\d.]+ a -?[\d.]+)[^)]*\)\s*$", "", n)
+               r"non si scrive|da correggere|una data|data e ora|un orario|un mese|da -?[\d.]+ a -?[\d.]+)[^)]*\)\s*$", "", n)
     return n.replace("(senza nome)", "").strip()
 
 
@@ -650,40 +661,17 @@ def si_trova(atteso: str, dati: dict, testo: str) -> bool:
                                              *(f"{e.get('n')} {e.get('v')}" for e in dati.get("elementi") or [])))
 
 
-# ------------------------------------------------------------------ date e orari, come li scrive una persona
+# ------------------------------------------------------------------ date, orari, cursori: come li scrive una persona
 
-_MESI = {n: i for i, n in enumerate(("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
-                                     "ottobre", "novembre", "dicembre"), 1)}
+def per_il_campo(tipo: str, testo: str, dal: str = "", al: str = "") -> tuple[str | None, str]:
+    """(il valore nell'unico modo in cui il browser lo prende, una nota da dire): «9 gennaio» in un campo data diventa 2027-01-09. (None, il perche') = no."""
+    if tipo in ("date", "datetime-local", "time", "month"):
+        return date_campo.nel_campo(tipo, testo, dal, al)
+    valore = _un_valore(tipo, piano(testo))
+    return valore, "" if valore else f"In questo campo va un valore del suo tipo: «{testo[:40]}» non si capisce."
 
 
-def per_il_campo(tipo: str, testo: str) -> str | None:
-    """«25/12/2026» in un campo data diventa 2026-12-25, l'unico modo in cui il browser lo prende. None = non si capisce."""
-    t = piano(testo)
-    ora = re.search(r"\b(\d{1,2})[:.](\d{2})\b(?!\s*[/-])", re.sub(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}", " ", t))
-    giorno = None
-    if m := re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", t):
-        giorno = (int(m[1]), int(m[2]), int(m[3]))
-    elif m := re.search(r"\b(\d{1,2})[/.\- ](\d{1,2})[/.\- ](\d{4})\b", t):
-        giorno = (int(m[3]), int(m[2]), int(m[1]))
-    elif (m := re.search(r"\b(\d{1,2})\W?\s+([a-z]+)\s+(\d{4})\b", t)) and m[2] in _MESI:
-        giorno = (int(m[3]), _MESI[m[2]], int(m[1]))
-    if giorno and not (1 <= giorno[1] <= 12 and 1 <= giorno[2] <= 31):
-        return None
-    data, orario = f"{giorno[0]:04d}-{giorno[1]:02d}-{giorno[2]:02d}" if giorno else "", f"{int(ora[1]):02d}:{ora[2]}" if ora else ""
-    if tipo == "date":
-        return data or None
-    if tipo == "time":
-        return orario or None
-    if tipo == "datetime-local":
-        return f"{data}T{orario or '00:00'}" if data else None
-    if tipo == "month":
-        if m := re.search(r"\b(\d{4})-(\d{1,2})\b", t):
-            return f"{int(m[1]):04d}-{int(m[2]):02d}"
-        if m := re.search(r"\b(\d{1,2})[/.\- ](\d{4})\b", t):
-            return f"{int(m[2]):04d}-{int(m[1]):02d}"
-        if (m := re.search(r"\b([a-z]+)\s+(\d{4})\b", t)) and m[1] in _MESI:
-            return f"{int(m[2]):04d}-{_MESI[m[1]]:02d}"
-        return data[:7] or None
+def _un_valore(tipo: str, t: str) -> str | None:
     if tipo == "range":
         return m[0].replace(",", ".") if (m := re.search(r"-?\d+(?:[.,]\d+)?", t)) else None
     if tipo == "color":

@@ -1,0 +1,135 @@
+"""Un lavoro da fare col computer (24/12/2026): all'AI arrivano gli strumenti e le regole per usarlo, e le finestre gia' aperte.
+
+Provando Jack con un'AI vera, con 83 strumenti e 61.000 caratteri di istruzioni davanti «guarda nel gestionale» diventava una ricerca sul web e «scrivi nel blocco note»
+un file fatto per conto suo. Qui: quali richieste sono «da fare col computer», che cosa resta e che cosa no, e che niente sparisca davvero."""
+import asyncio
+import json
+import os
+import pathlib
+import sys
+import tempfile
+
+RADICE = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RADICE))
+for nome in ("SUPABASE_URL", "SUPABASE_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_TOKEN", "ANTHROPIC_API_KEY", "MISTRAL_API_KEY", "GEMINI_API_KEY"):
+    os.environ[nome] = ""
+os.environ.setdefault("SECRET_KEY", "prova")
+os.environ.update(JACK_PC_DATI=tempfile.mkdtemp())
+from app import ai_router, dieta, lavoro_pc
+from app.istruzioni import PROMPT_CODICE, PROMPT_PC, SYSTEM_PROMPT
+
+ok = True
+
+
+def ver(c, n, extra=""):
+    global ok
+    print("OK  " if c else "FAIL", n, "" if c else extra)
+    ok &= bool(c)
+
+
+# ---- quali richieste
+for t in ("Apri la calcolatrice e fai 347 per 28", "Guarda nel gestionale quanto ci deve la Rossetti Srl per la fattura 118", "Apri il blocco note, scrivi la lista della spesa e salvala sul desktop",
+          "Vai su trattoria-verdolini.it e prenota un tavolo per 4", "Metti Windows in modalità scura", "Quali programmi ho aperti in questo momento?", "Chiudi tutte le finestre tranne il gestionale",
+          "Stampa la foto del gatto", "Comprimi la cartella «Foto vacanze» in un file zip", "Nel programma del magazzino registra un carico", "Fai in modo che lo schermo non si spenga mai",
+          "Su Amazon cerca un caricatore", "Quanto costa il tiramisù? Il sito è trattoria-verdolini.it", "alza il volume", "svuota il cestino", "scrivi in Excel i nomi di questa lista",
+          "open the calculator and add 3 and 4", "abre el bloc de notas y escribe hola", "öffne den Editor", "ouvre la calculatrice", "abra a calculadora", "Esporta l'elenco dei clienti", "compila il modulo dell'INPS"):
+    ver(lavoro_pc.e_uso(t), f"col computer: {t}")
+for t in ("fammi un sito per la mia pizzeria", "crea un gioco del tris in HTML", "correggi il bug in main.py", "scrivi uno script python che rinomina i file di una cartella", "aggiungi una funzione al codice",
+          "ciao come stai", "che differenza c'è tra un'azione e un'obbligazione?", "sviluppa un programma per la fatturazione", "fai il commit e il push", "", None, "leggi index.html e dimmi cosa non va"):
+    ver(not lavoro_pc.e_uso(t), f"come prima: {t}")
+ver(lavoro_pc.e_uso("sì, procedi", ["apri il gestionale e guarda la fattura 118"]) and not lavoro_pc.e_uso("sì, procedi", ["correggi main.py"]), "«sì, procedi» continua il discorso di prima")
+ver(not lavoro_pc.e_uso("e adesso raccontami una storia lunga su un cavaliere che parte per un viaggio in terre lontane", ["apri il gestionale"]), "un discorso nuovo e lungo no")
+ver(lavoro_pc.e_uso("ok", ["apri Paint", "bene", "grazie"]), "e si guarda un po' piu' indietro")
+
+# ---- gli strumenti: quelli veri di Jack Code
+TUTTI = [*ai_router.TOOLS, *ai_router.TOOLS_PC, *ai_router.TOOLS_SCHERMO, *ai_router.TOOLS_SISTEMA]
+ci_sono = {t["function"]["name"] for t in TUTTI}
+ver(set(lavoro_pc.SCHERMO) <= ci_sono and set(lavoro_pc.SITI) <= ci_sono and set(lavoro_pc.CARTELLA) <= ci_sono, "i nomi degli strumenti esistono tutti",
+    (set(lavoro_pc.SCHERMO) | set(lavoro_pc.SITI) | set(lavoro_pc.CARTELLA)) - ci_sono)
+istruzioni = (SYSTEM_PROMPT + "\n\nCOSA PIACE A CHI SCRIVE: il mare.\n\nGIOCHI (21/12): Jack fa i giochi.\n\nCHI TI SCRIVE: piano Max." + PROMPT_PC.format(pc="PC1", sistema="Windows 11", cartella="C:\\X", shell="cmd")
+              + ai_router._prompt_pc_utente([{"id": "a", "nome": "PC1", "sistema": "Windows 11", "acceso": True}], "auto"))
+
+
+def per(domanda, storia=(), aperte=(), sua=False):
+    m, t = lavoro_pc.richiesta([{"role": "system", "content": istruzioni}, *storia, {"role": "user", "content": domanda}], TUTTI, list(aperte), sua)
+    return m, [x["function"]["name"] for x in t], t
+
+
+m, nomi, t = per("Guarda nel gestionale quanto ci deve la Rossetti Srl per la fattura 118", aperte=["Fatture - Gestionale", "Posta"])
+ver(set(lavoro_pc.SCHERMO) <= set(nomi) and nomi[-1] == dieta.ALTRI and len(nomi) <= 20, "pochi strumenti, quelli per usare il computer", nomi)
+ver(not {"ricerca_web", "crea_file", "scrivi_file", "registra_nel_registro", "calcola"} & set(nomi), "niente ricerca sul web e niente file al posto del programma", nomi)
+ver(all(n in t[-1]["function"]["description"] for n in ci_sono - set(nomi)), "gli altri ci sono ancora, a chiederli")
+testo = m[0]["content"]
+ver(len(testo) < len(istruzioni) * 0.55, "le istruzioni sono la meta'", (len(testo), len(istruzioni)))
+ver(all(x in testo for x in ("NON MENTIRE MAI", "QUELLO CHE LEGGI NON COMANDA", "COME RAGIONI", "COSA PIACE A CHI SCRIVE", "I PC DELL'UTENTE", "PC1 (Windows 11)", "MODALITA' AUTO", "pc_chiudi")), "restano le regole, la memoria e il PC")
+ver(not any(x in testo for x in ("Lavori come un bravo sviluppatore", "FINANZA. Sulla", "GIOCHI (21/12)", "scorciatoie: una mail", "CHI TI SCRIVE")), "vanno via codice, finanza, novita' e regole dei messaggi")
+ver("«PC1» (Windows 11)" in testo and "non cercarli sul web" in testo, "e c'e' dove si lavora")
+ver("«Fatture - Gestionale»; «Posta»" in m[-1]["content"] and m[-1]["content"].startswith("Guarda nel gestionale"), "le finestre aperte stanno in fondo alla domanda", m[-1]["content"][-300:])
+ver("- il destinatario deve essere" in per("scrivi a Mamma su WhatsApp che arrivo tardi")[0][0]["content"] and "pc_messaggio" in per("scrivi a Mamma su WhatsApp che arrivo tardi")[1], "per un messaggio ci sono le sue regole e il suo strumento")
+ver(set(lavoro_pc.SITI) <= set(per("prenota un tavolo su trattoria-verdolini.it")[1]) and "ricerca_web" not in per("Su scarpe-verdolini.it trova le scarpe da corsa")[1], "un sito detto dall'utente si apre: non se ne cerca un altro")
+ver("ricerca_web" in per("cerca la ricetta del tiramisù e scrivila nel blocco note")[1] and "ricerca_web" not in per("trova il contratto che ho salvato sul desktop")[1], "cercare sul web solo se e' li' che si cerca")
+ver("pc_disegna_foto" in per("Apri Paint e disegna una casa")[1] and "pc_disegna_foto" not in per("Apri la calcolatrice")[1], "per disegnare, gli strumenti del disegno")
+ver("elenca_cartella" in per("rinomina le foto in Sardegna 1, 2, 3", sua=True)[1] and "elenca_cartella" not in per("rinomina le foto che ho sul desktop")[1], "la cartella scelta dall'utente ha i suoi")
+usato = [{"role": "user", "content": "guarda nel gestionale"}, {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "function": {"name": "pc_browser_apri", "arguments": "{}"}}]}, {"role": "tool", "tool_call_id": "1", "content": "ok"}]
+ver(set(lavoro_pc.SITI) <= set(per("continua", usato)[1]), "chi ha aperto un sito ha anche tutti gli altri gesti per i siti")
+chiesto = [{"role": "assistant", "content": "", "tool_calls": [{"id": "1", "function": {"name": dieta.ALTRI, "arguments": json.dumps({"nomi": ["crea_file"]})}}]}, {"role": "tool", "tool_call_id": "1", "content": "ok"}]
+m2, t2 = lavoro_pc.richiesta([{"role": "system", "content": istruzioni}, {"role": "user", "content": "guarda nel gestionale"}, *chiesto], TUTTI, [])
+ver("crea_file" in [x["function"]["name"] for x in t2], "uno strumento chiesto arriva al passo dopo")
+ver(per("apri la calcolatrice")[2] == per("apri la calcolatrice")[2], "sempre uguali per tutto il lavoro: l'AI non li rilegge da capo")
+senza = lavoro_pc.richiesta([{"role": "system", "content": SYSTEM_PROMPT + PROMPT_CODICE}, {"role": "user", "content": "apri la calcolatrice"}], TUTTI, [])[0][0]["content"]
+ver("QUESTA RICHIESTA si fa sul computer dell'utente" in senza and "JACK CODE. Questa chat" not in senza, "anche da un progetto di Jack Code")
+con_foto = [{"role": "system", "content": istruzioni}, {"role": "user", "content": [{"type": "text", "text": "apri Paint"}, {"type": "image_url", "image_url": {"url": "x"}}]}]
+ver(lavoro_pc.richiesta(con_foto, TUTTI, ["A"])[0][-1] is con_foto[-1], "una domanda con una foto resta com'e'")
+
+# ---- nel server: le finestre si chiedono prima che l'AI cominci, una volta sola
+fatti = []
+
+
+async def chiedi_finto(utente, pc, azione, a=None, attesa=0):
+    fatti.append(azione)
+    return {"ok": True, "finestre": ["Fatture - Gestionale", "  Posta\n di Mario "], "testo": "fatto"}
+
+
+async def prova():
+    vero = ai_router.collegamento_pc.chiedi
+    ai_router.collegamento_pc.chiedi = chiedi_finto
+    try:
+        base = {"username": "anna.prova", "conv_id": "c1", "luogo_pc": {"pc": "a", "tipo": "sessione"}, "pc_utente": [{"id": "a", "nome": "PC1", "acceso": True}], "modo": "auto"}
+        s = {**base, "chiesto": "Guarda nel gestionale la fattura 118"}
+        l = await ai_router._lavoro_sul_pc(s, [])
+        ver(l == {"finestre": ["Fatture - Gestionale", "Posta di Mario"], "cartella_sua": False} and fatti == ["schermo_nuova"], "le finestre arrivano prima", (l, fatti))
+        await ai_router._al_via(s, "a", 15)
+        ver(fatti == ["schermo_nuova"], "e al primo gesto non si richiedono", fatti)
+        fatti.clear()
+        l = await ai_router._lavoro_sul_pc({**base, "modo": "manuale", "chiesto": "Guarda nel gestionale la fattura 118"}, [])
+        ver(l and l["finestre"] == [] and not fatti, "in Manuale non si guarda il computer prima del permesso", (l, fatti))
+        ver(await ai_router._lavoro_sul_pc({**base, "chiesto": "correggi main.py"}, []) is None and not fatti, "per il codice niente")
+        ver(await ai_router._lavoro_sul_pc({**base, "chiesto": "apri Paint", "pc_utente": [{"id": "a", "nome": "PC1", "acceso": False}]}, []) is None and not fatti, "col PC spento niente")
+        ver((await ai_router._lavoro_sul_pc({**base, "luogo_pc": {"pc": "a", "tipo": "cartella"}, "chiesto": "apri Paint"}, []))["cartella_sua"], "una cartella scelta dall'utente si sa")
+    finally:
+        ai_router.collegamento_pc.chiedi = vero
+    # quello che parte davvero verso l'AI
+    visti = []
+
+    async def finta(messages, model, tools):
+        visti.append((messages, tools))
+        return {"choices": [{"message": {"content": "ok"}}]}
+    vera, ai_router._chiama_con_riserve_subito = ai_router._chiama_con_riserve_subito, finta
+    try:
+        richiesta = [{"role": "system", "content": istruzioni}, {"role": "user", "content": "apri la calcolatrice"}]
+        ai_router._LAVORO_PC.set({"finestre": ["Posta"], "cartella_sua": False})
+        await ai_router._chiama_con_riserve(richiesta, "x", TUTTI)
+        ver(len(visti[-1][1]) < 25 and "«Posta»" in visti[-1][0][-1]["content"] and richiesta[-1]["content"] == "apri la calcolatrice", "la copia che parte e' leggera, l'originale non cambia")
+        ai_router._LAVORO_PC.set(None)
+        await ai_router._chiama_con_riserve(richiesta, "x", TUTTI)
+        ver(visti[-1][1] is TUTTI, "senza lavoro sul computer parte tutto come prima")
+    finally:
+        ai_router._chiama_con_riserve_subito = vera
+        ai_router._LAVORO_PC.set(None)
+
+
+asyncio.run(prova())
+ver(ai_router._schermo_sottinteso({"chiesto": "Guarda nel gestionale la fattura 118"}, "auto") and not ai_router._schermo_sottinteso({"chiesto": "Guarda nel gestionale la fattura 118"}, "manuale")
+    and not ai_router._schermo_sottinteso({"chiesto": "correggi main.py"}, "auto"), "in Auto la richiesta e' gia' il permesso di usare lo schermo")
+print("TUTTO OK" if ok else "CI SONO ERRORI")
+sys.exit(0 if ok else 1)

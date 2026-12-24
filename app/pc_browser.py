@@ -41,7 +41,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from . import cornice, gesti_delicati, insieme, mano, parole_pc, pc_pagina, ricordo, turno_schermo
+from . import avvisi, cornice, gesti_delicati, insieme, mano, parole_pc, pc_pagina, ricordo, turno_schermo
 from .pc_pagina import chiama, piano
 from .pc_strumenti import _segreto, cartella_dati
 
@@ -1434,7 +1434,7 @@ def _clicca(m: dict, a: dict) -> dict:
     else:
         if not a.get("numero") and not str(a.get("nome") or "").strip():
             raise ErroreBrowser("Di' che cosa cliccare: «numero» e «nome» dall'ultimo elenco, oppure «x» e «y» da pc_browser_guarda.")
-        if not pc_pagina.NO_COOKIE.search(str(a.get("nome") or "")):
+        if not avvisi.risponde_ai_cookie(a.get("nome")):
             _niente_cookie(m)
         e = a["_elemento"] = _quale(m, a)
         info, chi = _raggiungi(m, e, str(a.get("nome") or ""), confermato), str(e.get("n") or "")[:40]
@@ -1545,12 +1545,11 @@ def _scrivi(m: dict, a: dict) -> dict:
                                     "pc_browser_elementi e scrivi nel campo giusto.")
             raise ErroreBrowser("Il cursore non è in nessun campo: indica dove scrivere con «numero» e «nome».")
         if (speciale := campo.get("tipo")) in ("date", "time", "datetime-local", "month", "week", "range", "color"):
-            valore = pc_pagina.per_il_campo(speciale, testo)
+            valore, detto = pc_pagina.per_il_campo(speciale, testo, str(campo.get("dal") or ""), str(campo.get("al") or ""))
             if not valore:
-                raise ErroreBrowser(f"In questo campo va {'una data come 25/12/2026' if 'date' in speciale else 'un orario come 14:30' if speciale == 'time' else 'un valore del suo tipo'}: "
-                                    f"«{testo[:40]}» non si capisce.")
+                raise ErroreBrowser(detto)
             messo = _js(m, chiama("imposta", valore), 10, dove)
-            return {"note": [f"il campo ora contiene «{messo}»"] if messo else [], "niente": "" if messo else
+            return {"note": [f"il campo ora contiene «{messo}»" + (f" ({detto})" if detto else "")] if messo else [], "niente": "" if messo else
                     "il campo non ha preso quel valore (forse e' fuori dai limiti permessi)"}
         prima = str(campo.get("v") or "")
         if a.get("sostituisci"):

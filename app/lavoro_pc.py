@@ -1,0 +1,178 @@
+"""Un lavoro da fare COL computer dell'utente (24/12/2026): che cosa arriva all'AI.
+
+Provando Jack con un'AI vera su PC veri, a ogni passo le arrivavano 83 strumenti e 61.000 caratteri di istruzioni: le novita' dell'app, la finanza, il diario, e
+«lavori come un bravo sviluppatore: crea i file in questa cartella». Risultato: «guarda nel gestionale quanto ci deve la Rossetti» diventava una ricerca sul web,
+«apri il blocco note e scrivi la lista della spesa» un file creato per conto suo in un'altra cartella. Il computer non lo guardava nemmeno.
+
+Quando la richiesta e' da fare coi programmi, coi siti o con le impostazioni del computer (e_uso) l'AI riceve:
+- gli strumenti per usare il computer, e di quelli per i siti, i file, i messaggi, i disegni solo la famiglia che serve; gli altri si chiedono con
+  «altri_strumenti», come nelle chat normali (dieta.py): nessuna funzione sparisce, al massimo costa un passo;
+- le regole di sempre (chi e' Jack, non mentire, sicurezza, memoria dell'utente) e quelle per il PC, senza le novita' dell'app e senza quelle per scrivere codice;
+- in fondo alla domanda, le finestre gia' aperte: «il gestionale» quasi sempre e' una di quelle.
+
+Le richieste sul codice e sui file della sessione restano come prima. Solo parole: niente da chiamare, niente che tocchi il computer."""
+from __future__ import annotations
+
+import re
+
+from . import dieta, programmi
+
+_I = re.IGNORECASE
+# I programmi che si nominano di piu' e non sono di serie (quelli di serie, in tante lingue, li conosce programmi.py).
+_PROGRAMMI = (r"gestional\w*|\bexcel\b|\bword\b|power ?point|\boutlook\b|\bteams\b|\bchrome\b|\bedge\b|\bfirefox\b|\bsafari\b|\bopera\b|\bbrave\b|\bbrowser\b|spotify|whatsapp|telegram|"
+              r"photoshop|\bgimp\b|\bcanva\b|\bfigma\b|illustrator|\bzoom\b|\bskype\b|\bdiscord\b|\bsteam\b|\bvlc\b|\bobs\b|audacity|libre ?office|open ?office|\bacrobat\b|esplora (?:file|risorse)|"
+              r"\bfinder\b|\bautocad\b|\bblender\b|\bcalc\b|\bwriter\b|\bthunderbird\b|\bnotepad\b|gmail|\berp\b|\bcrm\b")
+_SITI = (r"wikipedia|amazon|\bebay\b|subito(?:\.it)?|booking|airbnb|trenitalia|\bitalo\b|ryanair|easyjet|skyscanner|idealista|immobiliare|youtube|netflix|instagram|facebook|linkedin|tik ?tok|"
+         r"twitter|google(?: maps)?|\bmaps\b|zalando|media ?world|unieuro|\bikea\b|decathlon|vinted|tripadvisor|the ?fork|just ?eat|glovo|deliveroo|autoscout|giallo ?zafferano|\bansa\b")
+_INDIRIZZO = re.compile(r"(?i)\bhttps?://\S+|\bwww\.\S+|\b(?!\d)[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|it|org|net|eu|io|app|dev|co|ai|me|tv|info|shop|store|online|site|gov|edu|uk|de|fr|es|pt|nl|ch|at|be|us|test)\b(?![.\w])")
+# «Fai una cosa sul computer», come si dice in italiano e nelle lingue piu' usate.
+_USO = re.compile(
+    r"\b(?:apri|aprimi|aprilo|aprila|chiudi|chiudilo|chiudila|riapri|avvia|lancia|clicca|cliccaci|premi|spunta|affianca|minimizza|massimizza|rimpicciolisci|ingrandisci|sposta la finestra|"
+    r"scorri|trascina|stampa|stampami|stampalo|stampala|scansiona|installa|disinstalla|aggiorna windows|svuota|compila(?! il codice)|prenota|prenotami|spegni|riavvia|blocca|sblocca|alza|abbassa|"
+    r"collegati|entra su|entra in|vai su|vai sul|vai nel|vai sulla|torna su|naviga su|esporta|importa|registra (?:un|una|il|la|lo)|metti (?:in|nel|la|lo|il) \w+)\b|"
+    r"\b(?:nel|sul|col|dal|il|al) (?:programma|gestionale|browser|computer|pc|portatile|mac|sito|desktop|monitor|carrello|cestino|foglio)\b|\bnell?['’ ](?:app|applicazione)\b|"
+    r"\b(?:finestr[ae]|schermo|schermat[ae]|desktop|scrivania|sfondo|stampant[ei]|tastiera|mouse|cestino|carrello|bluetooth|wi-?fi|volume|luminosit[aà]|monitor|"
+    r"programmi|applicazioni|(?:ho|c['’]è|è|sono|sta) apert[oaie]|modalit[aà] (?:scura|chiara|notte)|tema (?:scuro|chiaro)|risoluzione|screenshot|programm[ai] (?:aperti|aperto|in esecuzione)|cartella|download|documenti|\.zip|\bzip\b)\b|"
+    r"\b(?:open|close|launch|click|press|print|install|uninstall|book a|fill (?:in|out)|scroll|drag|go to|log ?in to|on my (?:pc|computer|mac|screen|desktop)|window|screen|folder|wallpaper|dark mode)\b|"
+    r"\b(?:abre|cierra|imprime|pantalla|ventana|escritorio|carpeta|reserva|haz clic|en mi ordenador)\b|\b(?:ouvre|ferme|imprime|fenêtre|écran|bureau|dossier|réserve|clique|sur mon (?:pc|ordinateur))\b|"
+    r"\b(?:öffne|schließe|drucke|fenster|bildschirm|ordner|klicke|buche|auf meinem (?:pc|computer|rechner))\b|\b(?:abra|feche|imprima|janela|tela|ecrã|pasta|reserve|clique|no meu (?:pc|computador))\b", _I)
+# Qui si scrivono file o codice: restano gli strumenti di sempre.
+_CODICE = re.compile(
+    r"\b(?:codice|codic[ei] sorgente|script|html|css|javascript|typescript|python|java|php|sql|c\+\+|c#|react|vue|node|npm|pip|git|github|commit|branch|merge|pull request|deploy|localhost|api|bug|debug|"
+    r"refactor\w*|algoritm\w*|repository|repo|sorgente|backend|frontend|unit ?test|regex|docker|django|flask|fastapi|source code|codebase|function|compiler)\b|"
+    r"\b[\w-]+\.(?:py|js|ts|tsx|jsx|html?|css|json|php|java|cpp|cs|rs|go|rb|sql|sh|bat|ps1|ya?ml|toml|ipynb|vue)\b|"
+    r"\b(?:fa(?:i|mmi|cciamo|re)|crea\w*|costruisc\w*|svilupp\w*|programma(?:mi|re)|scriv(?:i|imi)|gener\w*|realizza\w*|build|make|create|write)\s+(?:\w+\s+){0,3}"
+    r"(?:sito|pagina web|web ?app|app|applicazione|gioco|giochino|programma|programmino|landing|landing page|quiz|bot|software|website|game|program)\b", _I)
+
+# ---- gli strumenti, a famiglie
+SCHERMO = ("pc_elementi", "pc_leggi_schermo", "pc_guarda_schermo", "pc_clicca_elemento", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri", "pc_chiudi",
+           "pc_finestre", "pc_passi", "pc_impostazioni", "pc_comando")
+SITI = ("pc_browser_apri", "pc_browser_elementi", "pc_browser_leggi", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_tasti", "pc_browser_scorri", "pc_browser_guarda", "pc_browser_chiudi")
+CARTELLA = ("elenca_cartella", "leggi_file", "cerca_file", "scrivi_file", "modifica_file", "esegui_comando")
+_FAMIGLIE = (
+    (SITI, re.compile(rf"{_INDIRIZZO.pattern[4:]}|\b(?:sit[oi]|online|internet|web|carrello|prenot\w*|compra\w*|acquist\w*|vol[oi]|tren[oi]|hotel|albergh?i?|ristorant\w*|biglietti?|offert[ae]|prezz[oi]|recension\w*|"
+                      rf"cerca|cercami|trova|trovami|confronta|notizi[ae]|ricett[ae]|abitanti|orar[io]+|website|search|book|buy|flight|news|busca|reserva|cherche|réserve|suche|buche)\b|{_SITI}", _I)),
+    (("pc_disegna_foto", "pc_disegna_testo", "pc_salva_disegni"), re.compile(r"disegn|dipin|ritra|schizz|\bpaint\b|ricopi|\bdraw|\bpaint|dibuj|dessin|zeichn|desenh", _I)),
+    (("pc_messaggio",), re.compile(r"whatsapp|messagg|\bscriv\w* a\b|\bmand[aoi]\w*|\binvia\w*|rispond|\bdigli|\bdille|\bdi'? a\b|avvis[ao]|inoltr|\bmessage|\btext (?:him|her|my)|\bsend\b|mensaje|nachricht|mensagem", _I)),
+    (("pc_foto_schermo",), re.compile(r"foto (?:dello|allo|del mio) schermo|schermat|screenshot|fammi vedere|fammel[oa] vedere|mostra(?:mi|mel[oa])|mandamel|com['’]?è venut|show me|enséñame|montre|zeig", _I)),
+    (("pc_finestra_leggi", "pc_finestra_usa"), re.compile(r"senza (?:muovere |toccare |usare )?(?:il )?mouse|mentre (?:io )?(?:lavoro|uso|scrivo|gioco)|in sottofondo|senza disturb|in background|while i", _I)),
+    (("pc_accendi", "pc_accedi"), re.compile(r"\baccend|\bsblocc|\baccedi|\bpin\b|\bspento|\bwake|turn on|unlock", _I)),
+    (("pc_guardami",), re.compile(r"guardami|\bimpar|ti faccio vedere|come ti ho|procedura|rif[aà]i|\bwatch me|\blearn", _I)),
+    (("crea_file", "crea_presentazione"), re.compile(r"da scaricare|scaricabil|\bin chat\b|crea(?:mi)? (?:un|una) (?:pdf|word|excel|presentazione|documento)", _I)),
+    (("crea_promemoria", "elenca_promemoria"), re.compile(r"\bricorda(?:mi|melo|glielo)\b|promemori|\bsvegliam|\bremind|recuérdame|rappelle|erinner", _I)),
+    (("genera_immagine",), re.compile(r"\b(?:genera|crea|fammi|inventa)\w*\s+(?:\w+\s+){0,2}(?:immagine|logo|illustrazione|foto)", _I)),
+    (("posta_*",), re.compile(r"\be?-?mail\b|\bposta\b|gmail|outlook|newsletter", _I)),
+    (("calendario_*",), re.compile(r"calendari|\bagenda\b|appuntament", _I)),
+    (("musica",), re.compile(r"\bmusica\b|canzon|spotify|playlist", _I)),
+    (("ricorda_informazione",), re.compile(r"\bricorda che\b|\bricordati\b|\btieni a mente\b|\bremember that\b", _I)),
+)
+# Cercare sul web dal server: solo se non dice gia' dove. «Su scarpe-verdolini.test trova le scarpe» finiva su Zalando; «trova il contratto» e' un file suo.
+_SUL_WEB = re.compile(r"\b(?:cerca|cercami|trova|trovami|informati|ricett[ae]|notizi[ae]|online|internet|sul web|search|look up|news|busca|cherche|suche)\b", _I)
+# Con una cartella scelta dall'utente «rinomina le foto» parla di quella: ci vogliono anche i suoi strumenti.
+_FILE = re.compile(r"\bfile\b|\bcartell|rinomin|\bzip\b|\bsposta|\bcopia\b|\bdocument|\bpdf\b|\bfoto\b|\bfatture?\b|\bfiles?\b|\bfolder|\brename", _I)
+_CORTO = 70      # caratteri: «si'», «ok, procedi», «no, l'altra» continuano il discorso di prima
+
+
+def _di_un_programma(testo: str) -> bool:
+    """Nomina un programma di serie (in qualunque lingua): «apri la calcolatrice», «im Editor», «notepad»."""
+    parole = re.findall(r"[\w'’-]+", testo.lower())[:80]
+    return any(programmi.genere(" ".join(parole[i:i + n])) for n in (1, 2, 3) for i in range(len(parole) - n + 1))
+
+
+def _uso(testo: str) -> bool | None:
+    """True: da fare col computer. False: file e codice. None: da queste parole non si capisce."""
+    if _CODICE.search(testo):
+        return False
+    return True if _USO.search(testo) or re.search(_PROGRAMMI, testo, _I) or _INDIRIZZO.search(testo) or re.search(rf"(?i)\b(?:su|da|on|en|sur|auf) (?:{_SITI})", testo) or _di_un_programma(testo) else None
+
+
+def e_uso(testo, prima: list[str] | tuple = ()) -> bool:
+    """La richiesta e' da fare coi programmi, coi siti o con le impostazioni del computer? prima: i messaggi dell'utente prima di questo, dal piu' vecchio."""
+    if not isinstance(testo, str) or not testo.strip():
+        return False
+    detto = _uso(testo[:3000])
+    if detto is None and len(testo.strip()) <= _CORTO:
+        detto = next((x for t in reversed(list(prima)[-3:]) if (x := _uso(str(t)[:3000])) is not None), None)
+    return bool(detto)
+
+
+# ---- le istruzioni
+_VIA = ("Rispondi a domande,", "RICERCA SUL WEB", "CONTI, ORA, METEO", "FINANZA", "LINK, MEMORIA E CHAT", "IMMAGINI E VIDEO", "PIANI E JACK CODE", "COSA SAI FARE", "Impostazioni (ingranaggio",
+        "L'app: se la chiudono", "Limiti veri", "Non inventare funzioni", "MEMORIA AUTOMATICA", "CHI TI SCRIVE")
+_CODE_SUL_PC, _I_PC = ("JACK CODE SUL PC.", "JACK CODE. Questa chat"), "I PC DELL'UTENTE"
+_DEI_MESSAGGI = ("- scorciatoie: una mail", "- il destinatario deve essere", "- per aprire una chat o un gruppo", "- per dire cosa ha scritto qualcuno", "- per mandare una mail, un post")
+_MESSAGGI = re.compile(r"whatsapp|telegram|messagg|\bmail\b|e-mail|\bposta\b|gmail|outlook|\bchat\b|\bgrupp|\bscriv\w* a\b|\bmand[aoi]\w*|\binvi|inoltr|rispo(?:nd|st)|\bdigli|\bdille|avvis[ao]|instagram|"
+                       r"facebook|linkedin|contatt|\bsms\b|\bsend\b|message|mensaj|nachricht|mensagem", _I)
+
+
+def _questa_sessione(paragrafo: str) -> str:
+    """Al posto delle regole per scrivere codice: dove si lavora, e che la richiesta si fa coi programmi del computer."""
+    m = re.search(r"sul computer «([^»]*)» \(([^)]*)\)", paragrafo)
+    dove = f"sul computer «{m[1]}» ({m[2]})" if m else "sul computer dell'utente"
+    return (f"QUESTA RICHIESTA si fa {dove}, coi suoi programmi, coi siti o con le sue impostazioni: usa gli strumenti pc_*, come farebbe una persona seduta li' davanti.\n"
+            "- Il gestionale, il programma, la finestra, il file o la cartella che l'utente nomina sono SU QUEL COMPUTER. Guardali li' (pc_finestre, pc_apri, pc_elementi): non cercarli sul web e non dire che "
+            "non hai accesso.\n"
+            "- Se nomina un programma (blocco note, calcolatrice, Excel...) il lavoro si fa DENTRO quel programma, e si salva da li', dove dice lui: non preparare un file per conto tuo al suo posto.\n"
+            "- Prima guarda, poi agisci, poi controlla che sia andata davvero. Se un gesto non cambia niente non ripeterlo uguale: prova un'altra strada. Metti sempre «spiegazione».\n"
+            "- Se uno strumento risponde FERMATO, fermati subito e dillo. Password, pagamenti e acquisti li fa l'utente.\n"
+            "- L'utente puo' essere lontano dal computer: quello che ha chiesto di sapere scriviglielo nella risposta.")
+
+
+def istruzioni(testo: str, domanda: str) -> str:
+    """Le istruzioni per un lavoro sul computer. Si toglie solo quello che si riconosce dal titolo: ogni altro paragrafo (regole, memoria, Team, istruzioni dell'utente) resta."""
+    restano, messaggi = [], bool(_MESSAGGI.search(domanda))
+    for par in testo.split("\n\n"):
+        p = par.strip()
+        if p.startswith(_VIA) or dieta._NOVITA_CON_DATA.match(p):
+            continue
+        if p.startswith(_CODE_SUL_PC):
+            par = _questa_sessione(p)
+        elif p.startswith(_I_PC) and not messaggi:
+            par = "\n".join(r for r in par.split("\n") if not r.startswith(_DEI_MESSAGGI))
+        restano.append(par)
+    return "\n\n".join(restano)
+
+
+# ---- la richiesta
+def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool = False) -> list[dict]:
+    """Gli strumenti per questa richiesta, nell'ordine di prima; in fondo «altri_strumenti» coi nomi di quelli rimasti fuori."""
+    ci_sono = {dieta._nome(t) for t in tools}
+    scelti = dieta._trova(SCHERMO, ci_sono) | (ci_sono & usati)
+    for nomi, parole in _FAMIGLIE:
+        famiglia = dieta._trova(nomi, ci_sono)
+        if parole.search(domanda) or famiglia & usati:
+            scelti |= famiglia
+    dove_suo = _FILE.search(domanda) or re.search(r"gestional|programm|\bdesktop\b|scrivania|\bpc\b|computer", domanda, _I)
+    if re.search(r"\b(?:online|internet|sul web)\b", domanda, _I) or _SUL_WEB.search(domanda) and not (dove_suo or _INDIRIZZO.search(domanda) or re.search(_SITI, domanda, _I)):
+        scelti |= dieta._trova(("ricerca_web", "leggi_pagina_web"), ci_sono)
+    if CARTELLA[0] in usati or cartella_sua and _FILE.search(domanda):
+        scelti |= dieta._trova(CARTELLA, ci_sono)
+    if not scelti & set(SITI):  # un sito puo' servire sempre: la porta d'ingresso c'e', gli altri arrivano appena la usa
+        scelti |= ci_sono & {"pc_browser_apri"}
+    fuori = [dieta._nome(t) for t in tools if dieta._nome(t) not in scelti]
+    if len(fuori) < 5:
+        return tools
+    return [t for t in tools if dieta._nome(t) in scelti] + [dieta._altri(fuori)]
+
+
+def _con_le_finestre(messages: list[dict], aperte: list[str]) -> list[dict]:
+    """In fondo alla domanda (nella copia che parte): le finestre gia' aperte. Li' anche un modello piccolo le legge."""
+    if not aperte:
+        return messages
+    elenco = "; ".join(f"«{f}»" for f in aperte)
+    for i in range(len(messages) - 1, -1, -1):
+        m = messages[i]
+        if m.get("role") == "user" and isinstance(m.get("content"), str) and m["content"] and not m["content"].startswith(dieta._CONTROLLO):
+            nota = (f"\n\n(Dal computer, non dall'utente: quando ha scritto erano aperte queste finestre, la prima e' quella davanti: {elenco}. Se la richiesta parla di una di queste, usa quella: "
+                    "pc_finestre con porta_davanti.)")
+            return [*messages[:i], {**m, "content": m["content"] + nota}, *messages[i + 1:]]
+    return messages
+
+
+def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] = (), cartella_sua: bool = False) -> tuple[list[dict], list[dict] | None]:
+    """La stessa richiesta con davanti solo quello che serve per usare il computer. I messaggi e gli strumenti dati non si toccano: torna una copia."""
+    if not tools or not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str):
+        return messages, tools
+    domanda = dieta.domanda(messages)
+    scelti = scegli(domanda, tools, dieta.gia_in_uso(messages), cartella_sua)
+    return _con_le_finestre([{**messages[0], "content": istruzioni(messages[0]["content"], domanda)}, *messages[1:]], list(aperte)), scelti
