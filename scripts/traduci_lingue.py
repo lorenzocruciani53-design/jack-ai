@@ -84,7 +84,31 @@ _QUALITA = ("On a card with three buttons shown while Jack copies the user's pho
             "Every adjective describes the drawing. ")
 _ATTESA = "On a card where Jack, in the middle of a job, asks the user to choose or to allow something. "
 _ERRORE = "Short message in Jack, an assistant that uses the user's computer, about something that did not work. "
+_PROGETTO = "In Jack, on the page of one project (a folder with the user's files and chats that Jack checks for mistakes). "
 NOTE = {
+    "Correggi": _PROGETTO + "Button: the user corrects by hand the short description of the project written by Jack: «Correct».",
+    "Da verificare": _PROGETTO + "Label on a possible mistake Jack is not sure about: «To be checked».",
+    "Manca ancora": _PROGETTO + "Section title above the things the project still lacks: «Still missing».",
+    "Jack ha trovato": _PROGETTO + "Section title above the mistakes Jack found: «Jack found».",
+    "Cosa ricorda Jack qui": _PROGETTO + "Section title: «What Jack remembers here» (in this project).",
+    "Di cosa si tratta": _PROGETTO + "Label of a text: «What it's about» (the project).",
+    "Fallo con Jack": _PROGETTO + "Button next to the next step of the project: «Do it with Jack» (the user does the step together with Jack).",
+    "Fallo scrivere a Jack": _PROGETTO + "Button: Jack writes the description instead of the user: «Let Jack write it».",
+    "Leggo tutto e ti dico a che punto sei.": _PROGETTO + "Jack speaks: «I'm reading everything and will tell you where you stand» (with the project).",
+    "Mostrane un altro": _PROGETTO + "Button under a list of mistakes: «Show one more».",
+    "Mostrane altri {}": _PROGETTO + "Button under a list of mistakes: «Show {} more».",
+    "Pensiamoci insieme": _PROGETTO + "Button next to something missing: Jack and the user work it out together: «Let's work it out».",
+    "Sistemiamolo": _PROGETTO + "Button next to a mistake: Jack and the user fix it together: «Let's fix it».",
+    "Va bene così": _PROGETTO + "Button next to a mistake Jack found: the user says it is fine as it is, do not mention it again: «It's fine as is».",
+    "Perché?": _PROGETTO + "Button that shows the proof of a mistake: «Why?».",
+    "Non ho trovato problemi": _PROGETTO + "Jack checked the numbers, dates and documents and found none: «I found no problems». He does not promise there are none.",
+    "Tieni separato dal resto": _PROGETTO + "Switch: «Keep separate from the rest» (this project from the other chats).",
+    "Il totale di «{}» non torna": _PROGETTO + "{} is a file name. Its total is wrong: «The total in «{}» doesn't add up». Nothing to do with coming back.",
+    "Controllato {}, {}": _PROGETTO + "«Checked {}, {}»: Jack checked the project; the first gap is a day («today», «yesterday», a date), the second a time of day.",
+    "Ricontrolla": _PROGETTO + "Button: Jack checks the whole project again: «Check again».",
+    "Per oggi ho controllato abbastanza: domani ricomincio.": _PROGETTO + "Jack speaks: he has reached the daily limit of checks: «I've checked enough for today: I'll start again tomorrow».",
+    "Mostra tutti ({})": _PROGETTO + "Button under a list of files: «Show all ({})».",
+    "pagina {}": _PROGETTO + "Page number of a document: «page {}».",
     "{} di {}": "Only ever between two numbers: «1 of 3» (step 1 of 3).",
     "{} da {} s": "«3 × 10 s»: {0} videos, each {1} seconds long.",
     "Siti, app e giochi": "Section title on Jack's website: the things Jack can create for you — «Websites, apps and games».",

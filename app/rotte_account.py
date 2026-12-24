@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, sono_io, storage, team, team_pagamenti, uso_gratis, users
+from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, piani, preferenze, progetti_vivi, promemoria, push, segnalazioni, sono_io, storage, team, team_pagamenti, uso_gratis, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _manda_link_password, _resta_solo_questo
 from .web_comune import _corpo_json, _require_user
 
@@ -490,6 +490,7 @@ def _elimina_a_passi(user: str, solo: list | None) -> list:
     def progetti() -> None:
         for p in _elenco_da_eliminare(user, storage.elenca_progetti):
             with _passo(user, "progetti"):
+                progetti_vivi.butta(user, p["id"], anche_i_file=False)  # i file vanno via tutti insieme, piu' avanti
                 storage.elimina_progetto(user, p["id"], elimina_chat=True)
         if _elenco_da_eliminare(user, storage.elenca_progetti):
             raise RuntimeError("alcuni progetti sono ancora nel database")

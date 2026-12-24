@@ -30,6 +30,8 @@
       titolo: "Jack si ricontrolla da solo", testo: "Dopo averti risposto, Jack rilegge con calma quello che ha scritto. Se trova un errore corregge il messaggio e te lo dice in cima." },
     { id: "emergenza-primi-passi", dove: "#form-invio", solo: inItaliano,
       titolo: "In un'emergenza, i primi passi subito", testo: "Scrivi che cosa sta succedendo: Jack ti dice all'istante che cosa fare e che numero chiamare." },
+    { id: "progetti-che-controllano", dove: "#btn-progetti", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Jack trova gli errori nei tuoi progetti", testo: "Metti in un progetto preventivi, appunti e contratti: Jack li legge, ti dice cosa non torna e cosa manca, e ti mostra dove l'ha visto. Poi lo sistemate insieme in una chat." },
     { id: "domanda-sopra-lo-schermo", dove: "#form-invio", solo: () => /Windows/.test(navigator.userAgent),
       titolo: "Rispondi a Jack senza cambiare finestra", testo: "Se mentre usa il tuo PC gli serve un sì o una scelta, la domanda compare in alto a destra sullo schermo: leggi cosa vuole fare e tocchi la risposta lì." },
     { id: "stato-chat-orbita", dove: "#elenco-conversazioni .voce-conversazione", apri: apriMenu, chiudi: chiudiMenu,

@@ -617,6 +617,7 @@ function apriPaginaProgetti(id = null) {
 }
 
 function chiudiPaginaProgetti() {
+  window.JackProgetti?.esce();
   paginaProgettiEl.hidden = true;
   btnProgetti?.classList.remove("attiva");
   progettoInPagina = null;
@@ -640,7 +641,8 @@ function disegnaPaginaProgetti() {
   const p = progettoInPagina ? progettiNormali().find((x) => x.id === progettoInPagina) : null;
   if (progettoInPagina && !p) progettoInPagina = null; // eliminato o bloccato nel frattempo
   const fuoco = document.activeElement?.classList.contains("pp-cerca") ? document.activeElement.selectionStart : null;
-  box.replaceChildren(p ? vistaProgetto(p) : vistaTuttiIProgetti());
+  if (p) { window.JackProgetti.mostra(p, box); return; } // progetti.js
+  box.replaceChildren(vistaTuttiIProgetti());
   if (fuoco != null) {
     const c = box.querySelector(".pp-cerca");
     c?.focus({ preventScroll: true });
@@ -672,7 +674,7 @@ function vistaTuttiIProgetti() {
   if (!tutti.length) {
     const vuoto = elemento("div", "pp-vuoto");
     vuoto.innerHTML = IC.progetto;
-    vuoto.appendChild(elemento("p", "", "Un progetto tiene insieme le chat sullo stesso argomento, con istruzioni che Jack segue in tutte."));
+    vuoto.appendChild(elemento("p", "", "Un progetto tiene insieme chat e file sullo stesso argomento. Jack li legge, controlla che tutto torni e ti dice cosa manca."));
     f.appendChild(vuoto);
     return f;
   }
@@ -732,50 +734,6 @@ function filtraSchedeProgetti(griglia) {
   }
   const nessuno = griglia.querySelector(".pp-nessuno");
   if (nessuno) nessuno.hidden = quante > 0;
-}
-
-function vistaProgetto(p) {
-  const f = document.createDocumentFragment();
-  const indietro = elemento("button", "pp-indietro");
-  indietro.type = "button";
-  indietro.innerHTML = svg('<polyline points="15 18 9 12 15 6"/>') + "<span>Tutti i progetti</span>";
-  indietro.addEventListener("click", () => { progettoInPagina = null; disegnaPaginaProgetti(); });
-  f.appendChild(indietro);
-
-  const testa = elemento("div", "pp-testa");
-  testa.appendChild(elemento("h1", "pp-titolo", p.name));
-  const altro = bottoneVoce(IC.altro, "Altro", (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    menuProgetto(p, r.left, r.bottom + 4);
-  }, "btn-altro pp-altro");
-  testa.appendChild(altro);
-  f.appendChild(testa);
-
-  const nuova = elemento("button", "pp-nuova-chat");
-  nuova.type = "button";
-  nuova.innerHTML = IC.piu + "<span>Nuova chat in questo progetto</span>";
-  nuova.addEventListener("click", () => nuovaConversazione(p.id));
-  f.appendChild(nuova);
-
-  const istr = (p.instructions || "").trim();
-  const riquadro = elemento("button", "pp-istruzioni" + (istr ? "" : " vuote"));
-  riquadro.type = "button";
-  riquadro.appendChild(elemento("span", "pp-istruzioni-titolo", "Istruzioni"));
-  riquadro.appendChild(elemento("span", "pp-istruzioni-testo", istr || "Aggiungi istruzioni: Jack le segue in tutte le chat di questo progetto."));
-  riquadro.addEventListener("click", () => modificaProgetto(p));
-  f.appendChild(riquadro);
-
-  const chat = chatDelProgetto(p.id);
-  f.appendChild(elemento("div", "pp-sezione", "Chat"));
-  const elenco = elemento("div", "pp-chat");
-  if (!chat.length) elenco.appendChild(elemento("p", "pp-nessuno", "Ancora nessuna chat in questo progetto."));
-  for (const c of chat) {
-    const voce = nodoConv(c);
-    voce.insertBefore(elemento("span", "pp-chat-quando", quandoAggiornato(c.updated_at)), voce.lastElementChild);
-    elenco.appendChild(voce);
-  }
-  f.appendChild(elenco);
-  return f;
 }
 
 // In cima: il titolo della chat aperta al posto di «Jack». Toccandolo si apre il suo menu (rinomina, fissa, condividi...)
@@ -1176,8 +1134,8 @@ async function modificaProgetto(p) {
 
 async function eliminaProgetto(p, conChat) {
   const msg = conChat
-    ? `Eliminare il progetto "${p.name}" E tutte le sue chat? Non si può annullare.`
-    : `Eliminare il progetto "${p.name}"? Le sue chat resteranno tra quelle normali.`;
+    ? `Eliminare il progetto "${p.name}" con i suoi file e tutte le sue chat? Non si può annullare.`
+    : `Eliminare il progetto "${p.name}" e i suoi file? Le sue chat resteranno tra quelle normali.`;
   if (!(await confermaDecidi(msg, { titolo: "Eliminare il progetto?" }))) return;
   // Rimosso subito dalla vista (sembra istantaneo); se il server fallisce, torna tutto com'era.
   const prima = { progetti, conversazioni: conversazioni.map((c) => ({ ...c })) };
