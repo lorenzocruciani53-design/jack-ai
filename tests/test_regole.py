@@ -58,7 +58,7 @@ for f in NO:
     r = cerca(f)
     chk(f"non si cerca: {f}", not r or f.startswith(("che cosa ne pensi", "come si dice")), r)
 for f, vero in {"ho 74 anni, ogni quanto devo rinnovare la patente?": True, "quando si paga l'imu?": True, "come funziona il tfr?": True, "quanto preavviso devo dare?": True, "la garanzia vale anche se ho perso lo scontrino?": True,
-                "devo fare lo scontrino se vendo le mie collane?": False, "mia zia è morta, chi paga la successione?": False, "posso detrarre l'abbonamento della metro?": False}.items():
+                "devo fare lo scontrino a chi compra i miei quadri?": False, "mia zia è morta, chi paga la successione?": False, "posso detrarre l'abbonamento della metro?": False}.items():
     chk(f"dice tutto: {vero}: {f}", regole.basta(f) is vero and cerca(f), cerca(f))
 # Un racconto da cui escono solo parole qualunque: meglio niente che pagine su un'altra cosa (24/12/2026).
 for f in ("mia suocera dorme sul divano da quando russo come un trattore, e di giorno sbadiglio pure al semaforo: che posso fare?", "ho visto dei puntini rossi sulla pancia di mia figlia dopo la piscina, dobbiamo preoccuparci?",

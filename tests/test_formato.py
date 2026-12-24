@@ -92,6 +92,8 @@ da = time.perf_counter()
 for strano in ("Suggerimenti " * 2000, "\n" * 8000, "- " * 5000, "```scelta\n" * 900, "chiudi con una frase: " * 900, ". " * 6000, "**" * 6000, "la domanda\n" * 1500):
     P(strano)
 chk("veloce anche coi testi strani", time.perf_counter() - da < 1.0, round(time.perf_counter() - da, 2))
+chk("l'istruzione di chiusura copiata come una domanda", P("Ecco tre idee.\n\n1. **Lago**: fresco\n\nQuale sceglieresti tu e perche'?") == "Ecco tre idee.\n\n1. **Lago**: fresco"
+    and P("Va bene il lago.\n\nQuale sceglieresti tu, e perché hai paura del mare?").endswith("mare?"))
 chk("la risposta finita passa di qui prima di essere salvata", "content = formato.senza_copiature(content)" in router)
 
 print("tutto ok" if ok else "QUALCOSA NON VA")

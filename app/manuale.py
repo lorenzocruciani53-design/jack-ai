@@ -439,6 +439,18 @@ def testo(voci: list[dict]) -> str:
             f"che servono, senza nominare il manuale. Se parlano d'altro, ignorali.\n{righe}]")
 
 
+def per_lui(nota: str, vocale: bool = False) -> str:
+    """Le voci di una nota (testo) scritte per chi ha chiesto: quando nessuna AI risponde, quello che Jack sa di sicuro e' meglio di «riprova tra qualche
+    minuto». "" se non ce ne sono."""
+    messe = sorted((dove, v["nome"], v) for _, v in (_carica().voci if nota else []) if (dove := nota.find(f"\n- {v['nome']}: {v['sapere']}")) >= 0)
+    if not messe:
+        return ""
+    if vocale:
+        return "Ti dico quello che so di sicuro. " + " ".join(" ".join(filter(None, (v["sapere"], v.get("mai")))) for *_, v in messe)
+    return ("Ti dico intanto quello che so di sicuro.\n\n" + "\n\n".join("\n\n".join(filter(None, (f"## {v['nome']}", v["sapere"], v.get("mai")))) for *_, v in messe)
+            + "\n\nSe mi riscrivi tra qualche minuto guardo meglio il tuo caso.")
+
+
 def nota(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> str:
     """Le voci gia' scritte, decise qui e basta. "" se nessuna c'entra."""
     sicure, forse = scelte(domanda, history, vocale, vettore)

@@ -17,7 +17,8 @@ from . import campi, conoscenti, da_cercare, manuale, regole
 
 LUNGA = 600          # una domanda vera e' corta: piu' lunga di cosi' e' quasi sempre un testo da lavorare
 TEMPO = 2.5          # secondi, poi si risponde senza
-TEMPO_CON_REGOLA = 1.5   # se cosa cercare si sa gia' (regole.py) si aspetta meno: nove volte su dieci risponde entro qui
+TEMPO_CON_REGOLA = 1.5   # se cosa cercare si sa gia' (regole.py) si aspetta meno
+TEMPO_CON_LE_SCHEDE = 3.5   # e se c'e' una voce del manuale da scegliere un po' di piu': vale piu' delle pagine. Risponde entro un secondo e mezzo 6 volte su 10, entro 3 e mezzo 95 su 100
 PAROLE = 10
 ACCESO = True        # le prove che contano le chiamate all'AI lo spengono
 
@@ -32,12 +33,23 @@ NO
    parere, un'idea, codice da scrivere, una spiegazione che si trova in ogni libro di scuola, o una cosa che sa solo chi scrive
 Nelle parole da cercare solo l'argomento, in minuscolo (con la maiuscola solo marche, posti e sigle): mai nomi di persone o di ditte, indirizzi, numeri di
 telefono, fatti privati. Per leggi, tasse, uffici e lavoro aggiungi «Italia {anno}»; per telefoni e programmi il nome del modello o del programma, se c'e'."""
-_CON_LE_SCHEDE = """
-
-Ma prima guarda queste schede, gia' pronte e controllate:
+# Con delle schede la domanda e' un'altra, e l'ordine conta: chiedendo prima se serve il web e poi se una scheda va bene ne sceglieva 44 giuste su 64, cosi' 29 su
+# 31 (24/12/2026). «Niente» per primo, se no a chi racconta una giornata storta arrivava la scheda delle macchie di caffe'.
+_CON_LE_SCHEDE = """Una persona in Italia scrive a un assistente. Che cosa serve per risponderle bene? Rispondi con una riga sola, senza spiegare: la prima di queste tre che va bene.
+NO
+   se non c'e' niente da sapere o da controllare: un saluto, una battuta, uno sfogo o un racconto che non chiede aiuto, un testo da scrivere, correggere, riassumere
+   o tradurre, un conto con i numeri gia' dati, un esercizio, un indovinello, un parere, un'idea, codice da scrivere, una spiegazione che si trova in ogni libro di
+   scuola, o una cosa che sa solo chi scrive
+SCHEDA: <numero, o due numeri se servono tutte e due>
+   se una di queste schede, gia' pronte e controllate, risponde a quello che gli serve, anche se lui usa altre parole o racconta il suo caso. Se parla d'altro, anche
+   con le stesse parole, no
 {schede}
-Se una risponde proprio a quello che chiede, scrivi solo «SCHEDA: numero» (o due numeri, se servono tutte e due) invece di CERCA o NO. Se parlano d'altro, anche
-con le stesse parole, fai come se non ci fossero."""
+CERCA: <da 4 a 9 parole per un motore di ricerca>
+   se nessuna scheda va bene e la risposta giusta dipende da una regola, una legge, un ufficio, una scadenza, un importo, un prezzo, i passi per fare una cosa su un
+   telefono, un programma o un sito, una dose, un rischio per la salute o la sicurezza, una compatibilita', un periodo o un posto, un fatto preciso che a memoria si
+   sbaglia
+Nelle parole da cercare solo l'argomento, in minuscolo (con la maiuscola solo marche, posti e sigle): mai nomi di persone o di ditte, indirizzi, numeri di
+telefono, fatti privati. Per leggi, tasse, uffici e lavoro aggiungi «Italia {anno}»; per telefoni e programmi il nome del modello o del programma, se c'e'."""
 
 
 _CONTO = re.compile(r"\d\s*(?:[-+*/:x×÷^]|per|diviso|piu|meno)\s*\d")
@@ -84,8 +96,8 @@ def col_filo(chiesto: str, history) -> str:
 
 def richiesta(chiesto: str, history, adesso: datetime, schede: list[str] | None = None) -> list[dict]:
     """schede: i titoli delle voci del manuale in forse."""
-    pronte = _CON_LE_SCHEDE.format(schede="\n".join(f"{n}. {s}" for n, s in enumerate(schede, 1))) if schede else ""
-    return [{"role": "system", "content": _ISTRUZIONI.format(anno=adesso.year) + pronte},
+    elenco = "\n".join(f"{n}. {s}" for n, s in enumerate(schede or (), 1))
+    return [{"role": "system", "content": (_CON_LE_SCHEDE if elenco else _ISTRUZIONI).format(anno=adesso.year, schede=elenco)},
             {"role": "user", "content": col_filo(chiesto, history)}]
 
 

@@ -2478,7 +2478,8 @@ async def _quanto_sta_male(sta_male: asyncio.Task, dalle_parole: str, vicino: st
 async def _smista_e_cerca(chiesto: str, history: list[dict], adesso: datetime, prefs: dict, forse: list, regola: str) -> tuple:
     """(cosa si cerca, la ricerca gia' partita, le voci del manuale), o niente se per rispondere non serve.
     forse: le voci che possono c'entrare (manuale.scelte). regola: cosa cercare se l'AI non decide, o dice di no e non e' vero (regole.py)."""
-    detto = await _una_riga(smista.richiesta(chiesto, history, adesso, [v["nome"] for _, v in forse]), tempo=smista.TEMPO_CON_REGOLA if regola else smista.TEMPO)
+    detto = await _una_riga(smista.richiesta(chiesto, history, adesso, [v["nome"] for _, v in forse]),
+                            tempo=smista.TEMPO_CON_LE_SCHEDE if forse else smista.TEMPO_CON_REGOLA if regola else smista.TEMPO)
     if voci := [forse[n][1] for n in smista.schede_scelte(detto, len(forse))] or ([] if detto else manuale.da_sole(forse)):
         return None, None, manuale.testo(voci)
     sue = smista.pulisci(detto, smista.ha_letto(chiesto, history))
@@ -3047,6 +3048,10 @@ async def chat_completion(
         # calling. Per rate limit, chiave non valida, rete o errori server
         # propago il messaggio chiaro invece di sprecare un'altra richiesta.
         if not exc.puo_ripiegare_senza_tool:
+            if da_solo := manuale.per_lui(stato["dal_manuale"], vocale):  # nessuna AI libera, ma i fatti controllati ci sono
+                _evento("reset")
+                _evento("testo", da_solo)
+                return {**_chiudi(stato, da_solo), "rileggi": None}
             raise
         supporta_tool = False
         if prefs["ricerca_web"] and _serve_probabilmente_ricerca(chiesto) and not da_cercare.cose_sue(chiesto):

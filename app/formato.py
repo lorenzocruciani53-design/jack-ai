@@ -126,7 +126,8 @@ Dopo il blocco niente altro, a meno che manchi un dato importante: allora una fr
     campi.TRADUZIONE: """Prima riga: solo la traduzione, la piu' naturale, tutta in grassetto.
 Poi, solo se cambia il senso, una riga con la sfumatura o l'alternativa.""",
     campi.RIASSUNTO: """Prima riga: il succo, in una frase.
-Poi da 3 a 6 punti «- **Argomento:** ...» con i numeri e le date che contano (se l'utente ha detto quanti, quelli).
+Poi da 3 a 6 punti «- **Argomento:** ...» con i numeri e le date che contano (se l'utente ha detto quanti, quelli), scritti come nel testo: un anno, un mese \
+o un nome che li' non c'e' non si aggiunge.
 Solo se nel testo c'e' qualcosa da fare o una scadenza, chiudi con: **Da fare:** ...""",
     campi.CODICE: """Prima riga: in una frase cosa fa il codice, o cosa non andava.
 Poi il codice intero, in un solo blocco ``` col linguaggio.
@@ -288,7 +289,7 @@ def _parole(frase: str) -> str:
 
 _RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
 _RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
-              for f in (riga, *_RE_FINE_FRASE.split(riga)) if (p := _parole(f)).count(" ") >= 4}
+              for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
 _RE_CHIUDI_CON = re.compile(r"(?i)^(\W*)chiudi con una frase\s*:\s*")
 _BLOCCHI_COI_PULSANTI = r"```(?:suggeriment[oi]|suggestion[ei]|suggestions|seguito|scelt[ae]|opzioni)\b"
 _RE_ETICHETTA_SOLA = re.compile(r"(?mi)^[ \t>#*_-]*(?:suggeriment[oi]|proposte|scelt[ae]|opzioni|pulsanti)[ \t*_]*:?[ \t*_]*\n\s*(?=" + _BLOCCHI_COI_PULSANTI + r"|\Z)")

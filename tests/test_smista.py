@@ -171,6 +171,21 @@ chiedi(TOPI, (9, ""), (9, ""))
 chk("se non risponde nessuno, la voce va accanto solo se somiglia abbastanza", "manuale" not in accanto[-1] and not cercate, accanto[-1][-200:])
 chiedi("ho visto un topo in cucina, come lo prendo?", (0, "CERCA: non deve servire"))
 chk("la voce sicura non aspetta nessuno", not viste and not cercate and "lana di ferro" in accanto[-1], (viste, cercate))
+# Nessuna AI libera per rispondere: se c'e' una scheda risponde lei, se no si dice come prima che e' tutto pieno.
+con_riserve = ai_router._chiama_con_riserve
+async def tutte_piene(*a, **k):
+    raise ai_router.AIRouterError(ai_router.MESSAGGIO_TUTTI_PIENI, per_oggi=True)
+ai_router._chiama_con_riserve = tutte_piene
+for frase, svelta, altro in (("ho visto un topo in cucina, come lo prendo?", "NO", {}), (TOPI, "SCHEDA: 1", {}), ("ho visto un topo in cucina, come lo prendo?", "NO", {"vocale": True})):
+    detto, _ = chiedi(frase, (0, svelta), **altro)
+    chk(f"tutte piene, risponde la scheda: {frase[:30]}… {altro}", VOCI[0]["sapere"] in detto and "quello che so di sicuro" in detto and "manuale" not in detto
+        and ("##" not in detto and "riscrivi" not in detto if altro else "## Topi in casa" in detto and "riscrivi tra qualche minuto" in detto), detto)
+try:
+    chk("tutte piene e nessuna scheda: lo si dice", not chiedi("mi racconti la storia di un pirata gentile?"))
+except ai_router.AIRouterError as exc:
+    chk("(con la frase di sempre)", "qualche minuto" in str(exc), exc)
+ai_router._chiama_con_riserve = con_riserve
+chk("senza schede non c'e' niente da dire", manuale.per_lui("") == "" and manuale.per_lui("[Dal manuale di Jack: niente]") == "")
 # Una chat col PIN, o con un documento dentro: nessun'altra AI la legge prima.
 chiedi(FRASE, (0, "CERCA: non deve servire"), conv_protetta=True)
 chk("chat col PIN: non si chiede a nessuno", not viste and not cercate, (viste, cercate))
