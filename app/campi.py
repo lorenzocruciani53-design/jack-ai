@@ -741,12 +741,14 @@ def comando_sopra(messaggio: str | None) -> str:
 # parola per chiamare qualcuno e poi il «tu», dicono che e' un messaggio.
 _RE_FIRMA = re.compile(r"(?:[.!?…]\s{1,3}|\n\s{0,3})[A-ZÀ-Ý][a-zà-ÿ]{2,14}(?: (?:e )?[A-ZÀ-Ý][a-zà-ÿ]{2,14})?\s*$")
 _RE_CHIAMA = re.compile(r"^(?:senti|ascolta|guarda|scusa\w*|ehi|ei|oi|amore|tesoro|mamma|papa|allora|raga\w*)\b(?! jack)")
-_RE_COL_TU = re.compile(r"\b(?:ti|te|tu|tuo|tua|tuoi|tue|hai|sei|vieni|rispondi|vuoi|puoi|potresti|fammi|dimmi|vi|voi|vostr\w+)\b")
+_RE_COL_TU = re.compile(r"\b(?:ti|te|tu|tuo|tua|tuoi|tue|hai|sei|fai|vai|stai|devi|vieni|rispondi|vuoi|vi|voi|vostr\w+)\b")   # «puoi», «dimmi» e «fammi» si dicono anche a Jack
 
 
 def _e_un_messaggio(corpo: str, piatto: str) -> bool:
     """Il testo e' scritto per qualcuno: comincia col saluto, finisce coi saluti o con la firma, o chiama una persona e le da' del tu."""
-    return bool(_RE_DI_ALTRI.match(piatto) or _RE_CHIUDE_UN_TESTO.search(piatto) or _RE_FIRMA.search(corpo[-60:]) or _RE_CHIAMA.match(piatto) and len(_RE_COL_TU.findall(piatto)) >= 2)
+    firma, col_tu = _RE_FIRMA.search(corpo[-60:]), _RE_COL_TU.findall(piatto)
+    return bool(_RE_DI_ALTRI.match(piatto) or _RE_CHIUDE_UN_TESTO.search(piatto) or firma and not _NON_E_UNA_FIRMA.match(firma[0].strip(" .!?…\r\n"))
+                or _RE_CHIAMA.match(piatto) and len(col_tu) >= 2 and any(p not in ("ti", "te", "tu") for p in col_tu))
 
 
 def sul_suo_testo(messaggio: str | None) -> str:
@@ -773,7 +775,7 @@ def sul_suo_testo(messaggio: str | None) -> str:
 # «… Così non va. Elena», «Grazie, Marta», o l'ultima riga «Aldo del secondo piano».
 _RE_LA_FIRMA = re.compile(r"(?:\n\s{0,3}(?P<riga>[A-ZÀ-Ý][a-zà-ÿ']{2,14}(?: (?:[A-ZÀ-Ý][\wà-ÿ'.]{0,14}|e|del|della|dell'\w+|dal|di|al|il|la|\d{1,3}|(?:prim|second|terz|quart|quint|ultim)o|piano|scala|interno|condominio)\b){0,4})|"
                           r"[.!?…,]\s{1,3}(?P<fine>[A-ZÀ-Ý][a-zà-ÿ']{2,14}(?: (?:e )?[A-ZÀ-Ý][a-zà-ÿ']{2,14})?))\W*$")
-_NON_E_UNA_FIRMA = re.compile(r"(?i)(?:grazie|salut|ciao|buon|cordial|distint|attend|resto|fammi|fatemi|dimmi|rispond|bac[io]|auguri|cosi\b|così|basta|scus|addio|amen|natale|pasqua|ferragosto|(?:lune|marte|mercole|giove|vener)d|sabato|domenica)")
+_NON_E_UNA_FIRMA = re.compile(r"(?i)(?:grazie|salut|ciao|buon|cordial|distint|attend|resto|fammi|fatemi|dimmi|rispond|bac[io]|auguri|cosi\b|così|basta|scus|addio|amen|aiut|help|ok|boh|mah|uffa|niente|peccato|ecco|fine\b|cioè|insomma|natale|pasqua|ferragosto|(?:lune|marte|mercole|giove|vener)d|sabato|domenica)")
 
 
 def chi_firma(messaggio: str | None) -> str:

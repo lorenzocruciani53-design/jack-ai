@@ -444,7 +444,9 @@ for corpo in ("Senti, è un mese che ti cerco e non rispondi mai. Se hai cambiat
         for q in (f"{corpo}\n\n{f}", f"{f}\n\n{corpo}"):
             ver(campi.sul_suo_testo(q) == "parere", f"un messaggio a qualcuno: {f} / {corpo[:30]!r}", campi.sul_suo_testo(q))
 for q in ("Senti Jack, ho dimenticato il pane fuori tutta la notte e adesso sembra un sasso, puoi dirmi se si recupera\n\nè troppo duro?", "ho cotto l'arrosto per due ore a 180 gradi e quando lo taglio si sbriciola tutto\n\nè troppo secco?",
-          "Ho scelto il materasso più rigido del negozio perché ho mal di schiena e dormo di lato\n\nè troppo duro?"):
+          "Ho scelto il materasso più rigido del negozio perché ho mal di schiena e dormo di lato\n\nè troppo duro?",
+          "Senti, puoi aiutarmi? Ho fatto il pane in casa e la crosta sembra un sasso, dimmi che cosa ho sbagliato\n\nè troppo duro?", "Senti, ti ricordi il materasso che ti dicevo ieri, l'ho provato stanotte e mi fa male la schiena\n\nè troppo duro?",
+          "Ho cotto l'arrosto due ore come diceva la ricetta e quando lo taglio si sbriciola tutto. Aiuto\n\nè troppo secco?"):
     ver(campi.sul_suo_testo(q) == "", f"qui è la cosa, non il messaggio: {q[:40]!r}", campi.sul_suo_testo(q))
 for f in ("ho un divano in pelle bianca che si è macchiato di vino rosso, ho provato con il sapone e non va via. come lo sistemo", "ho una tenda troppo lunga, è due metri e ottanta e a me serve di due metri e mezzo perché tocca per terra\npiù corta",
           "troppo freddo\nla caldaia parte e si spegne dopo due minuti, i termosifoni restano tiepidi e in casa ci sono 16 gradi", "Ho comprato una giacca online, è arrivata piccola e il venditore dice che non fa cambi. va bene così?",
