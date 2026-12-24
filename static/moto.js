@@ -262,19 +262,25 @@ function spegniAtomo(atomo) {
   if (atomo) atomo._gira = null;
 }
 
-// Un'icona per ogni tipo di passaggio, riconosciuto da come comincia la frase (le scrive ai_router.py).
+// Un'icona per ogni tipo di passaggio, riconosciuto da come comincia la frase (le scrive ai_router.py; sul PC anche Jack stesso: «Cerco
+// Verdolini»). Vale la prima che va bene: il mappamondo e' solo per chi va davvero sul web.
 const ICONE_PASSI = [
-  [/^(cerco|ricerca|leggo più fonti)(?!.*chat passate)/i, '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>'],
-  [/(schermo|clicc|scorro|trascin|premo|finestra|mouse|computer|\bpc\b|paint|accendo|entro in|apro )/i, '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],
+  [/^(cerco sul web|ricerca|leggo più fonti)/i, '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>'],
+  [/^cerco/i, '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5L16 16"/>'],
+  [/^controllo il meteo/i, '<path d="M7 19a4.2 4.2 0 0 1-.4-8.4 6 6 0 0 1 11.6 1.5A3.5 3.5 0 0 1 17.5 19z"/>'],
+  [/^controllo il prezzo/i, '<path d="M4 20h16M5 15l4.5-5 3.5 3L19 6"/><path d="M15 6h4v4"/>'],
+  [/(musica|spotify|youtube|ascoltando|playlist|in pausa|faccio partire)/i, '<path d="M9 18V5.5L20 3v12.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/>'],
+  [/^(elimino|tolgo|dimentico|disinstallo)/i, '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>'],
+  [/(schermo|clicc|scorro|trascin|premo|finestra|mouse|computer|\bpc\b|paint|accendo|entro in|apro )|^(aggiorno(?! le schede)|installo|avvio|riavvio|spengo|chiudo|eseguo|volume|luminosità|batteria|audio|porto davanti|faccio più|controllo il disco)/i, '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'],
   [/(penso|ripenso|ragion|ricontroll|confront|ostico|corretto|un'altra strada|idee)/i, '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2h5.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>'],
   [/(calcol|conto)/i, '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01"/>'],
   [/(foto|immagine|disegn|dipin|video|opera)/i, '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4.5 3.5 3L16 12l4 4.5"/>'],
   [/(mail|posta|messagg|risposta di|whatsapp|destinatario)/i, '<path d="M21 11.5a8.5 8.5 0 0 1-12.2 7.7L3 21l1.8-5.8A8.5 8.5 0 1 1 21 11.5z"/>'],
   [/(promemoria|data|calendario|posto libero|memoria|ricord|chat passate|registro)/i, '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>'],
   [/(scriv|modific|crea|creo|prepar|elimin|riport|aggiun|online|squadra|lavoro)/i, '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'],
-  [/(legg|guardo|rileggo|document|allegat|pagina|file)/i, '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'],
+  [/(legg|guardo|rileggo|document|allegat|pagina|file)|^(copio|sposto|rinomino)/i, '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'],
 ];
-const iconaPasso = (testo) => svg((ICONE_PASSI.find(([re]) => re.test(testo)) || [0, '<polyline points="20 6 9 17 4 12"/>'])[1]);
+const iconaPasso = (testo) => svg((ICONE_PASSI.find(([re]) => re.test(testo.replace(/«[^»]*»?/g, ""))) || [0, '<polyline points="20 6 9 17 4 12"/>'])[1]);
 
 // «7 s», «1 min 5 s»; sotto i 10 secondi col decimale se «fine» (il tempo di un passaggio).
 function quantoTempo(secondi, fine = false) {

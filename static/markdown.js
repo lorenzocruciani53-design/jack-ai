@@ -62,8 +62,16 @@
     return a;
   }
 
+  // «2,45 €», «65 km/h», «€ 20»: il numero e la sua unita' non si separano andando a capo. (Chi seleziona e copia ritrova lo spazio
+  // normale: lo rimette il browser.)
+  const RE_UNITA = /(\d) (?=(?:[€$£¥%‰]|°[CF]?|(?:k?m\/h|[kcm]?m[²³]?|[kmh]?g|[cmd]?l|[kM]?Wh?|[KMGT]B|[kMG]?Hz|kcal|min|h|s|euro|EUR)(?![\p{L}\p{N}'’])))/gu;
+  const unito = (testo) => testo.replace(RE_UNITA, "$1\u00a0").replace(/([€$£]) (?=\d)/g, "$1\u00a0");
+  // «prima»: la lettera che c'e' gia' davanti (il numero puo' essere in grassetto, o gia' a schermo).
+  window.numeriUniti = (testo, prima = "") => (prima ? unito(prima.slice(-1) + testo).slice(1) : unito(testo));
+
   function inline(testo, genitore) {
     let ultimo = 0;
+    const scritta = (pezzo) => genitore.appendChild(document.createTextNode(window.numeriUniti(pezzo, genitore.lastChild?.textContent)));
     // Una copia a ogni chiamata: grassetto e corsivo richiamano inline() e un'unica
     // espressione condivisa perderebbe il punto in cui era arrivata (ciclo infinito).
     const re = new RegExp(RE_INLINE.source, "g");
@@ -75,7 +83,7 @@
         re.lastIndex = m.index + 1;
         continue;
       }
-      if (m.index > ultimo) genitore.appendChild(document.createTextNode(testo.slice(ultimo, m.index)));
+      if (m.index > ultimo) scritta(testo.slice(ultimo, m.index));
       const [tutto] = m;
       if (m[1]) {
         const c = document.createElement("code");
@@ -105,7 +113,7 @@
       }
       ultimo = m.index + tutto.length;
     }
-    if (ultimo < testo.length) genitore.appendChild(document.createTextNode(testo.slice(ultimo)));
+    if (ultimo < testo.length) scritta(testo.slice(ultimo));
   }
 
   window.markdownInLinea = inline; // grassetti e corsivi dentro quiz e scelte (interattivi.js)
