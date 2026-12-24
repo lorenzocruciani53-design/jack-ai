@@ -106,6 +106,14 @@ for d in ("fammi un messaggio di conferma appuntamento con nome, data e ora da r
     chk(f"le caselle le vuole: {d}", not caselle.richiesta(d, T % "Gentile [nome],\n\nle confermiamo l'appuntamento del [data] alle [ora].\n\nA presto"))
 VECCHIO = T % "Buongiorno,\n\nci scusiamo per il ritardo della consegna di giovedì 8. Le offriamo uno sconto del 10% sul prossimo ordine. Restiamo a disposizione per qualsiasi chiarimento.\n\nCordiali saluti"
 SENZA, D = "Buongiorno,\n\nci scusiamo per il ritardo della consegna di giovedì 8. Restiamo a disposizione per qualsiasi chiarimento.\n\nCordiali saluti", "scrivi un messaggio al cliente per scusarci del ritardo della consegna di giovedì 8"
+# L'importo l'aveva detto lui, e il testo aveva la casella (24/12/2026).
+for d, testo, deve in (("c'è un addebito di 89 euro che non riconosco, scrivi alla banca", "Contesto l'addebito di [importo] euro.", "Contesto l'addebito di 89 euro."),
+                       ("scrivi al gestore: la bolletta da 1.240,50 € è sbagliata", "La bolletta di [importo] non corrisponde ai consumi.", "La bolletta di 1.240,50 euro non corrisponde ai consumi."),
+                       ("sulla carta c'è un prelievo di 250 euro che non ho fatto io, scrivi alla banca", "contesto l'addebito di [importo] euro effettuato", "contesto l'addebito di 250 euro effettuato"),
+                       ("ho preso 60 euro di multa ma il cartello non c'era, scrivi il ricorso", "La sanzione di [importo dovuto] va annullata.", "La sanzione di 60 euro va annullata."),
+                       ("scrivi al capo: prendo 1400 euro e vorrei un aumento", "Chiedo un aumento di [importo] euro.", "Chiedo un aumento di [importo] euro."),
+                       ("addebito di 89 euro e poi un addebito di 12 euro, scrivi alla banca", "Contesto l'addebito di [importo].", "Contesto l'addebito di [importo].")):
+    chk(f"l'importo: {d[:45]}", caselle.riempi(d, testo) == deve, caselle.riempi(d, testo))
 chk("lo sconto che nessuno ha promesso se ne va", "sconto" not in caselle.scegli(D, VECCHIO, SENZA))
 chk("...ma non al prezzo di perdere il giorno", caselle.scegli(D, VECCHIO, SENZA.replace(" di giovedì 8", "")) == VECCHIO)
 

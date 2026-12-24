@@ -130,6 +130,16 @@ for f, giusta in (("ho comprato i biglietti per il 12 marzo, quando parto?", "12
                   ("ho una visita fissata il 4 gennaio, quando?", "4 gennaio 2027"), ("sono stato bocciato il 12 dicembre, quando lo rifaccio?", "12 dicembre 2026"), ("mio nonno è morto il 3 dicembre, entro quando?", "3 dicembre 2026")):
     d = [_tempo.giorno_scritto(x[2]) for x in _tempo._date(f, sera.date())]
     ok(len(d) == 1 and d[0].endswith(" " + giusta), f"passato o futuro: {f}", d)
+# «È arrivato lunedì»: quel lunedì e' passato (24/12/2026: i 14 giorni per rendere un acquisto partivano da lunedì prossimo).
+for deve, frasi in ((True, ("me l'hanno consegnato martedì: fino a che giorno posso renderlo?", "scarpe ordinate online, consegnate sabato", "sabato sono caduta dalle scale", "lunedì mattina il corriere ha lasciato il pacco dal vicino",
+                            "l'ho comprato sabato e si è già rotto", "ho mandato la raccomandata lunedì")),
+                    (False, ("arriva lunedì", "mi hanno fissato la visita lunedì", "ho comprato il vestito, lunedì ho il colloquio", "il museo è chiuso lunedì?", "ho preso i biglietti per sabato", "mi ha detto che lunedì torna",
+                             "sarà consegnato martedì", "ho un esame lunedì e non ho studiato niente", "sono invitata a un matrimonio sabato", "mi hanno chiesto di lavorare sabato"))):
+    for f in frasi:
+        d = [x[2] for x in _tempo._date(f, sera.date()) if x[3] == "settimana"]
+        ok(len(d) == 1 and (d[0] < sera.date()) == deve, f"{'già passato' if deve else 'deve venire'}: {f}", d)
+r = _tempo.scadenze("è arrivato lunedì: fino a quando posso renderlo?", "\n- Acquisti online: si rende entro 14 giorni dalla consegna.", sera)
+ok("lunedì 4 gennaio 2027" in r, "i 14 giorni partono dal lunedì passato", r)
 
 print("\ntutto ok" if not falliti else f"\n{falliti} da guardare")
 sys.exit(1 if falliti else 0)

@@ -111,6 +111,23 @@ _PASSATO = re.compile(r"(?i)\b(?:scors[oaie]|passat[oaie]|trascors[oaie]|"
 # «Ho comprato i biglietti per il 12 marzo», «ho preso le ferie dal 10 gennaio», «ho pagato, ma scade il 18 aprile»: il verbo e' passato, il giorno no.
 _ANCORA_DEVE = re.compile(r"(?i)(?:\bper (?:il |l['’])?|\b(?:scad(?:e|ono|r[aà]|ranno)|finisc(?:e|ono)|finir[aà]|termina|terminer[aà]|cominc(?:ia|iano|er[aà])|inizi(?:a|ano|er[aà])|part(?:e|ono|ir[aà]|iamo)|"
                           r"comp(?:io|ie|ir[aà])|arriv(?:a|ano|er[aà])|torn(?:o|a|iamo|er[aà])|entro|ferie|vacanz\w+|appuntament\w+|prenotat\w+|fissat\w+|bigliett\w+|visita|volo)\b[^.,;?!]{0,25}?)$")
+# «È arrivato lunedì, fino a quando posso renderlo?»: quel lunedì e' passato, e i 14 giorni partono da li', non dal lunedì che viene (24/12/2026). Conta solo il verbo
+# vicino al giorno, nella stessa frase: «ho comprato il vestito, lunedì ho il colloquio», «mi hanno fissato la visita lunedì» e «è chiuso lunedì» parlano di dopo.
+_PARTICIPIO = (r"(?!(?:apert|chius|fissat|prenotat|invitat|rimandat|rinviat|spostat|convocat|programmat|previst|organizzat|promess|dett|chiest|decis|stabilit|annullat|cancellat|propost|consigliat|rispost|"
+               r"tutt|quest|quell|molt|tant|cert|pront|liber|appuntament|contratt|cont|bigliett|malat)[oaie]\b)[a-zà-ÿ]{0,14}(?:at|ut|it|st|rs|es|ss|tt|rt|us|is|nt|lt|rs)[oaie]")
+_AUSILIARE = r"(?:ho|hai|ha|abbiamo|avete|hanno|[eè]|sono|sei|siamo|siete|era|erano|avevo|aveva|avevano)"
+_FATTO_PRIMA = re.compile(rf"(?i)(?:\b{_AUSILIARE} (?:(?:stat[oaie]|gia|già|appena|solo|anche|non) ){{0,2}}{_PARTICIPIO}\b|(?<!essere )(?<!sar[aà] )(?<!verr[aà] )(?<!viene )(?<!saranno )(?<!verranno )(?<!vengono )"
+                          r"\b(?:consegnat|arrivat|ricevut|comprat|acquistat|ritirat|pres|spedit|pagat|iniziat|cominciat|successe?)[oaie])\b(?P<mezzo>[^.,;:?!\n]{0,40})$")
+_FATTO_DOPO = re.compile(rf"(?i)^(?: (?:mattina|pomeriggio|sera|notte))?(?: (?!(?:che|se|quando|per|non)\b)[\w'’]+){{0,4}}? {_AUSILIARE} (?:(?:stat[oaie]|gia|già|anche|non) ){{0,2}}{_PARTICIPIO}\b")
+_POI = re.compile(r"(?i)\b(?:che|per|entro|fino|dopo|prima|da|dal|dalla|appuntament\w+|visita|bigliett\w+|esame|colloquio|volo|tren[oi]|posto|incontro|riunione|prova|ferie|vacanz\w+|di [a-zà-ÿ]+[aei]r(?:e|l[oaie]|mi|ti|ci|si))\b")
+
+
+def _gia_successo(testo: str, da: int, a: int) -> bool:
+    """Il giorno della settimana sta con un verbo al passato: «me l'hanno consegnato martedì», «sabato sono caduta»."""
+    prima = _FATTO_PRIMA.search(testo[max(0, da - 90):da])
+    return bool(prima and not _POI.search(prima["mezzo"])) or bool(_FATTO_DOPO.search(testo[a:a + 80]))
+
+
 _DATA = re.compile(
     rf"(?i)\b(?P<g>\d{{1,2}}|primo|1[°º]|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|"
     rf"diciassette|diciotto|diciannove|vent\w*|trent\w*)\s+(?:di\s+)?(?P<m>{'|'.join(MESI)})\b(?:\s+(?:del\s+)?(?P<a>\d{{4}}))?|"
@@ -158,7 +175,8 @@ def _date(testo: str, oggi: date) -> list[tuple[int, int, date, str]]:
             if m["sett"]:
                 n = next(i for i, g in enumerate(GIORNI) if g[:4] == m["sett"].lower()[:4])
                 avanti = (n - oggi.weekday()) % 7 or 7
-                fuori.append((m.start(), m.end(), oggi + timedelta(days=avanti - 7 if m["quale"] and avanti < 7 else -7 if m["quale"] else avanti), "settimana"))
+                dietro = m["quale"] or _gia_successo(testo, m.start(), m.end())
+                fuori.append((m.start(), m.end(), oggi + timedelta(days=avanti - 7 if dietro and avanti < 7 else -7 if dietro else avanti), "settimana"))
                 continue
             if m["festa"]:
                 fai = next(f for chi, f in _FESTE if re.fullmatch(chi, m["festa"], re.I))

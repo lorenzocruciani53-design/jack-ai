@@ -228,7 +228,8 @@ Dopo il blocco una riga per ogni errore: «- prima → dopo (motivo in poche par
 _CHIEDE_DI_CORREGGERE = re.compile(
     r"(?i)\b(?:corregg(?:i(?!mi se)\w*|ere|ete|erlo|erla|ermi)|correzione|proofread|korrigier\w*|corriger?|corrige(?:me|lo|la)?|(?:controll|guard|ved|legg|rilegg|trov|togli)\w* .{0,25}\berrori\b|"
     r"error[ei] (?:di )?(?:grammatic\w+|ortografic\w+|ortografia|battitura|italiano)|(?:fix|correct) (?:the |my |this )?(?:\w+ )?(?:errors?|mistakes?|grammar|spelling|text|sentence))\b")
-_ANCHE_RISCRIVERE = re.compile(r"(?i)\b(?:riscriv\w+|riformul\w+|miglior\w+|rend(?:i|erl[oa]|imel[oa]|il[oa])\b|accorci\w*|allung\w+|(?:pi[uù]|meno) (?:formal|gentil|cort|brev|lung|elegant|professional|semplic|chiar|educat|cortes|calm|"
+# «Fino a quando posso renderlo?» e' un acquisto da restituire, non un messaggio da rendere piu' gentile: la scheda dei 14 giorni non arrivava (24/12/2026).
+_ANCHE_RISCRIVERE = re.compile(r"(?i)\b(?:riscriv\w+|riformul\w+|miglior\w+|rend(?:i|imel[oa]|il[oa])\b|renderl[oa]\b(?= (?:pi[uù]|meno|molto|un po|in modo|adatt|formal|gentil|professional|cort|brev|semplic|chiar|educat|cortes|simpatic|scorrevol))|accorci\w*|allung\w+|(?:pi[uù]|meno) (?:formal|gentil|cort|brev|lung|elegant|professional|semplic|chiar|educat|cortes|calm|"
                                r"arrabbiat|aggressiv|dur[oa]|fredd|cald|decis|amichevol|simpatic|scorrevol)\w*|togl\w+ le ripetizioni|dando del (?:lei|tu))")
 # Il suo testo, da rifare in un altro tono: con il modulo di chi scrive da zero restavano le minacce («altrimenti vado dall'avvocato» in un messaggio da rendere
 # gentile), e a volte arrivava un fatto in piu' (24/12/2026).
@@ -598,7 +599,8 @@ _RE_BLOCCO_VUOTO = re.compile(r"(?m)^[ \t]*```[ \t]*\n\s*(?=[ \t]*" + _BLOCCHI_C
 # Le proposte da toccare, scritte come testo sotto «Suggerimenti:» o chiuse in un riquadro da copiare: una risposta su cento (24/12/2026).
 _RE_PROPOSTA = re.compile(r"[ \t]*[-*•][ \t]+(\S[^\n]{2,108})")
 _RE_SUGGERIMENTI = re.compile(r"(?i)[ \t]*(?:#{1,6}[ \t]*)?[*_]{0,3}suggeriment[oi][*_]{0,3}[ \t]*:?[*_]{0,3}[ \t]*")
-_RE_DOMANDINA = re.compile(r"(?i)(?:come|quando|cosa|che|chi|dove|quale|quali|quant[oaie]|perch[eé]|posso|devo|voglio|vorrei|si pu[oò]|serve|dimmi|aiutami|spiegami|scrivi\w*|prepara\w*|cerca\w*)\b")
+_RE_DOMANDINA = re.compile(r"(?i)(?:come|quando|cosa|che|chi|dove|quale|quali|quant[oaie]|perch[eé]|posso|devo|voglio|vorrei|si pu[oò]|serve|dimmi|aiutami|spiegami|scrivi\w*|prepara\w*|cerca\w*|"
+                           r"vuoi|preferisci|ti va|correggi\w*|confronta\w*|calcola\w*|aggiungi\w*|riassumi\w*|traduci\w*|accorcia\w*|proponi\w*|mostrami|trovami)\b")
 
 
 def _proposte_in_fondo(testo: str) -> str:

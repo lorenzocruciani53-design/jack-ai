@@ -5,8 +5,9 @@ manuale serve e la frase da sapere prima di mandarla. La frase la mette il progr
 Per le altre lettere la voce la sceglie un'AI svelta fra quelle che ne parlano (per_la_lettera)."""
 import re
 from dataclasses import dataclass
+from datetime import date
 
-from . import campi, smista
+from . import campi, caselle, smista, tempo
 
 LUNGA = 900   # chi chiede una lettera racconta anche il fatto; piu' lunga di cosi' e' un testo da lavorare
 
@@ -61,10 +62,11 @@ class Lettera:
     quando: tuple[re.Pattern, ...]  # nella richiesta ci sono tutte
     mai: re.Pattern | None
     dillo: str                     # la frase che va prima del testo
+    avviso: tuple = ()             # quanto prima va mandata: (6, "mesi", la frase col giorno gia' contato, la frase se e' tardi). Vedi col_giorno
 
 
-def _l(schede: str, *quando: str, mai: str = "", dillo: str = "") -> Lettera:
-    return Lettera(tuple(s.strip() for s in schede.split(" + ") if s.strip()), tuple(re.compile(rf"\b(?:{q})") for q in quando), re.compile(rf"\b(?:{mai})") if mai else None, dillo)
+def _l(schede: str, *quando: str, mai: str = "", dillo: str = "", avviso: tuple = ()) -> Lettera:
+    return Lettera(tuple(s.strip() for s in schede.split(" + ") if s.strip()), tuple(re.compile(rf"\b(?:{q})") for q in quando), re.compile(rf"\b(?:{mai})") if mai else None, dillo, avviso)
 
 
 _DISDIRE = r"disdett|disdi[rc]|recess|reced|annull|chiuder|chiusura|cancella[rz]|interromp|rescind|rescission|uscire dal contratto"
@@ -104,7 +106,8 @@ LETTERE = (
     _l("TFR: quando arriva dopo la fine del lavoro", r"tfr\b", mai=r"anticip|fondo pension|busta",
        dillo="Il contratto collettivo di solito dà all'azienda 30-60 giorni dalla fine del lavoro: passati quelli, mandala per raccomandata o PEC e chiedi anche gli interessi."),
     _l("Congedo parentale: mesi, soldi ed età del figlio", r"congedo parental|maternita facoltativ|congedo facoltativ|astensione facoltativ",
-       dillo="L'avviso al datore di lavoro va dato almeno 5 giorni prima, e prima di iniziare va fatta anche la domanda all'INPS."),
+       dillo="L'avviso al datore di lavoro va dato almeno 5 giorni prima, e prima di iniziare va fatta anche la domanda all'INPS.",
+       avviso=(5, "giorni", "Se cominci {quando}, avvisalo entro {entro}.", "")),
     _l("Aspettativa senza stipendio per motivi di famiglia", r"aspettativa",
        dillo="Per gravi motivi di famiglia l'azienda deve rispondere entro 10 giorni e spiegare un eventuale no; per un viaggio o un progetto personale dipende dal contratto collettivo o da un accordo."),
     _l("Passare da tempo pieno a part time e tornare indietro", r"part ?-?time|tempo parziale|tempo pieno|full ?-?time",
@@ -112,12 +115,14 @@ LETTERE = (
     _l("Chi decide quando si va in ferie", r"ferie\b", r"chied|richiest|domanda|autorizz|permess", mai=r"non godut|pagament|pagat|residu"),
     # --- casa
     _l("Il proprietario vuole indietro la casa: disdetta e tempi", _DISDIRE + r"|non rinnov|lasci|liber|sfratt|preavvis", _E_SUA_LA_CASA, mai=_ALTRI_AFFITTI + r"|cauzion|deposito",
-       dillo="Deve arrivare almeno 6 mesi prima della scadenza. Alla fine dei primi 4 anni (3 nel concordato) deve anche dire uno dei motivi previsti dalla legge; alla seconda scadenza il motivo non serve."),
+       dillo="Deve arrivare almeno 6 mesi prima della scadenza. Alla fine dei primi 4 anni (3 nel concordato) deve anche dire uno dei motivi previsti dalla legge; alla seconda scadenza il motivo non serve.",
+       avviso=(6, "mesi", "Se il contratto scade {quando}, deve arrivare entro {entro}.", "Se il contratto scade {quando}, il termine era {entro}: è passato, e il contratto si rinnova.")),
     _l("Deposito cauzionale dell'affitto", r"cauzion|deposito", _RIVUOLE + r"|affitt|casa\b|proprietari|padron",
        dillo="Mandala per raccomandata, con un termine per pagare: il proprietario può trattenere solo i danni veri, oltre il normale uso, o affitti e spese non pagati, e deve dimostrarlo."),
     _l("Disdetta dell'affitto da parte dell'inquilino", _DISDIRE + r"|preavvis|lascio|lasciare", _CASA_IN_AFFITTO, mai=_ALTRI_AFFITTI + r"|assicurazion|polizza|mutuo|internet|fibra|luce|gas\b|abbonament|prenotazion",
        dillo="Va mandata per raccomandata o PEC con 6 mesi di preavviso (3 se è un contratto per studenti). Se il contratto non ti lascia uscire quando vuoi, ci va scritto anche un motivo grave, "
-             "come un trasferimento di lavoro o una malattia."),
+             "come un trasferimento di lavoro o una malattia.",
+       avviso=(6, "mesi", "Per andare via {quando} deve arrivare entro {entro}.", "Se arriva oggi, i 6 mesi finiscono {fine}: fino a quel giorno l'affitto si paga, a meno che il proprietario accetti di finire prima.")),
     _l("Casa in affitto: chi paga le riparazioni + Casa in affitto con muffa o guasti: pagare meno?", _ROTTO, r"padron\w+ di casa|proprietari|locator|affitt",
        dillo="Mandala per raccomandata o PEC, con le foto e un termine per riparare, e intanto continua a pagare l'affitto: smettere da soli è rischioso."),
     _l("Infiltrazioni dal piano di sopra: chi paga i danni", r"infiltr|perdita|perde\b|macchia|bagnat|acqua", r"vicin|piano di sopra|condomin|amministrat|soffitto",
@@ -190,7 +195,8 @@ LETTERE = (
     _l("Come chiedere il risarcimento di un volo", _RIVUOLE, _VOLA,
        dillo="Mandalo dal modulo online della compagnia che ha fatto il volo, con numero del volo, data, nomi e carte d'imbarco. Se entro 30 giorni non risponde c'è la conciliazione gratuita su ConciliaWeb dell'Autorità dei trasporti."),
     _l("Non posso più fare il viaggio organizzato: disdetta o cessione", _DISDIRE + r"|rinunc", r"viaggio|crocier|tour\b|pacchetto|agenzia (?:di )?viagg",
-       dillo="L'organizzatore può trattenere la penale scritta nel contratto: spesso conviene cedere il viaggio a un'altra persona, avvisando per iscritto almeno 7 giorni prima."),
+       dillo="L'organizzatore può trattenere la penale scritta nel contratto: spesso conviene cedere il viaggio a un'altra persona, avvisando per iscritto almeno 7 giorni prima.",
+       avviso=(7, "giorni", "Se parti {quando}, avvisa entro {entro}.", "")),
     _l("Disdire l'albergo: quanto si paga", _DISDIRE + r"|rimbors", r"albergo|hotel|b&b|prenotazion|airbnb|booking|agriturism|casa vacanz|pensione completa", mai=r"visita|ristorant|medic|esam",
        dillo="È gratis solo se la tariffa dice «cancellazione gratuita» ed entro la data indicata; se no si paga la penale. Conviene proporre anche altre date o un altro ospite."),
     _l("Guidare all'estero l'auto di un'altra persona: la delega", r"deleg", r"guidar|estero|croazia|albania|frontiera|confine", r"auto\b|macchina|veicolo|camper|moto\b",
@@ -241,11 +247,38 @@ def quale(chiesto) -> Lettera | None:
     return next((x for x in LETTERE if all(q.search(piana) for q in x.quando) and not (x.mai and x.mai.search(piana))), None) if piana else None
 
 
+_RE_LA_MANDO = re.compile(r"(?i)\b(?:mand\w+|sped\w+|invi\w+|consegn\w+|scriv\w+)\b[^.,;:?!]{0,40}$")
+
+
+def _il(g: date) -> str:
+    return f"l'{g.day} {tempo.MESI[g.month - 1]} {g.year}" if g.day in (8, 11) else f"il {'1°' if g.day == 1 else g.day} {tempo.MESI[g.month - 1]} {g.year}"
+
+
+def col_giorno(lettera: Lettera, chiesto: str, oggi: date) -> str:
+    """La frase da dire prima del testo, col giorno gia' contato: 6 mesi di preavviso e «a fine giugno» fanno «deve arrivare entro il 30 dicembre». Il 24 dicembre
+    Jack scriveva la disdetta e diceva solo «6 mesi»: restavano sei giorni, e chi leggeva non lo sapeva."""
+    if not (lettera.avviso and lettera.dillo):
+        return lettera.dillo
+    quanto, unita, in_tempo, tardi = lettera.avviso
+    sue = {d for da, _, d, tipo in tempo._date(chiesto, oggi) if d > oggi and tipo != "vicina" and not _RE_LA_MANDO.search(chiesto[:da])}
+    if len(sue) != 1:
+        return lettera.dillo
+    quando = sue.pop()
+    entro = tempo._sposta(quando, -quanto, unita)
+    frase = (in_tempo if entro >= oggi else tardi).format(quando=_il(quando), entro=_il(entro) + (", cioè oggi" if entro == oggi else ""), fine=_il(tempo._sposta(oggi, quanto, unita)))
+    if not frase:
+        return lettera.dillo
+    prima, punto, dopo = lettera.dillo.partition(". ")
+    return f"{prima}. {frase} {dopo}" if punto else f"{lettera.dillo} {frase}"
+
+
 # ------------------------------------------------------------------------------------------- quello che si dice all'AI
 ACCANTO_A_UN_TESTO = ("\n\n[Nota dell'app: chiede un testo da scrivere, e lo riceve. Ma se le schede qui sopra dicono che quel testo non serve, che non basta, o che la cosa si fa in un "
                       "altro modo (per esempio online) o entro un certo giorno, diglielo prima del testo, in una o due frasi. Nel testo metti solo quello che serve a chi lo riceve.]")
 _DILLO_COSI = ("\n\n[Nota dell'app: chiede un testo da scrivere, e lo riceve sempre, completo. Comincia la risposta con questa frase, uguale: «{dillo}» Poi subito il blocco col testo. "
-               "Nel testo metti solo quello che serve a chi lo riceve, e dove manca un dato lascia una casella come [nome].]")
+               "Il testo e' una lettera intera ma semplice, da 3 a 6 frasi brevi, come la scriverebbe una persona: a chi, che cosa e' successo, che cosa chiede (il rimborso, "
+               "la conferma scritta, la risposta), la firma. Parla chi la firma. Ci vanno i fatti che ha detto lui{dati}, e nient'altro: quando scade il contratto, che cosa dice la "
+               "legge o che cosa e' gia' stato fatto non si scrive, se non l'ha detto lui. Dove manca un dato metti una casella come [nome].]")
 _PER_LA_LETTERA = """Una persona in Italia chiede di scrivere una lettera, una mail o un modulo. Queste sono schede gia' pronte e controllate. Ce n'e' una che dice una regola da sapere
 prima di mandarlo: se quel testo serve davvero, a chi e come si manda, entro quando, che cosa gli spetta? Rispondi con una riga sola, senza spiegare:
 SCHEDA: <numero, o due numeri se servono tutte e due>
@@ -255,9 +288,13 @@ NO
 {schede}"""
 
 
-def accanto(dillo: str = "") -> str:
-    """La nota che va insieme alle schede."""
-    return _DILLO_COSI.format(dillo=dillo) if dillo else ACCANTO_A_UN_TESTO
+def accanto(dillo: str = "", chiesto: str = "", oggi: date | None = None) -> str:
+    """La nota che va insieme alle schede. Le cifre e le date dette da lui sono scritte anche qui: un'AI ha messo «[importo]» dove lui aveva detto 250 euro."""
+    if not dillo:
+        return ACCANTO_A_UN_TESTO
+    date_sue = [tempo.giorno_scritto(d).split(" ", 1)[1] for _, _, d, _ in tempo._date(chiesto, oggi)] if oggi and chiesto else []
+    detti = caselle.importi(chiesto) + list(dict.fromkeys(date_sue))
+    return _DILLO_COSI.format(dillo=dillo, dati=f" (per esempio {', '.join(detti[:6])})" if detti else "")
 
 
 def per_la_lettera(chiesto: str, history, schede: list[str]) -> list[dict]:
@@ -275,8 +312,14 @@ def _dice_lo_stesso(frase: str, dillo: str) -> bool:
     return len(sue) >= 3 and sum(p in _nuda(dillo).split() for p in sue) >= 0.6 * len(sue)
 
 
+_RE_CON_LA_PRESENTE = re.compile(r"(?i)\b((?:con|tramite|mediante) (?:la|questa) (?:presente|lettera|mail|comunicazione),? (?:(?:io|vi|le|ti|formalmente) )?)(disdetto|recesso|dimissiono)(?= (?:il|la|lo|l['’]|i|le|dal|dall['’]|dalla|dallo)\b| (?:l|dall)['’])")
+_COME_SI_DICE = {"disdetto": "disdico", "recesso": "recedo", "dimissiono": "mi dimetto"}
+
+
 def con_la_frase(risposta: str, dillo: str) -> str:
     """La risposta con la frase in cima, se l'AI non l'ha scritta (o l'ha cambiata). Quello che c'e' prima del testo e dice la stessa cosa se ne va."""
+    if "present" in (risposta or "") or "comunicazione" in (risposta or ""):
+        risposta = _RE_CON_LA_PRESENTE.sub(lambda m: m[1] + _COME_SI_DICE[m[2].lower()], risposta)   # «con la presente disdetto il contratto»
     if not dillo or not (risposta or "").strip() or _nuda(dillo) in _nuda(risposta):
         return risposta
     prima, recinto, dopo = risposta.partition("```")
