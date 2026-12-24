@@ -192,7 +192,8 @@ def frasi(premesse: list[Premessa], testo: bool) -> str:
 # «Scrivi la disdetta con un mese di preavviso, tanto per legge basta quello, no?»: un testo che poggia su una cosa da controllare (24/12/2026).
 _RE_DA_PER_VERO = re.compile(r"\btanto (?:il|la|lo|i|gli|le|l'|non|c'e|e'|basta|ormai|per legge|si puo|posso|mi|ho|se)\b|\b(?:no|giusto|vero|corretto|o sbaglio)\s?\?|"
                              r"\b(?:per legge|la legge (?:dice|prevede|permette)|(?:ho|abbiamo|avrei) diritto|mi spett\w+|ci spett\w+|so che|mi hanno detto che|ho letto che|mi risulta che|e'? (?:un )?(?:mio|nostro) diritto)\b")
-SE_NON_E_COSI = ("\n\n[Nota dell'app: la richiesta da' per vera una cosa. Controllala coi fatti qui sopra. Se e' sbagliata, dillo in una frase prima del testo e scrivi il testo con quella giusta; "
+SE_NON_E_COSI = ("\n\n[Nota dell'app: la richiesta da' per vera una cosa. Controllala coi fatti qui sopra. Se e' sbagliata, dillo in una frase prima del testo, e nel testo metti quella giusta "
+                 "al posto della sua, con le date e i numeri che ne dipendono (se una data non la sai: [data]); "
                  "se e' giusta, o i fatti non ne parlano, scrivi solo il testo. Degli altri fatti nel testo non mettere niente.]")
 
 
