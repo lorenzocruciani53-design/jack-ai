@@ -214,6 +214,9 @@ SBAGLIATA = "Servono 6 mesi.\n\n```testo\nLascio la casa con un mese di preavvis
 ver("l'app mette quello giusto, solo nel testo", L.col_preavviso(SBAGLIATA, "6 mesi") == "Servono 6 mesi.\n\n```testo\nLascio la casa con 6 mesi di preavviso.\nCon un preavviso di 6 mesi.\n```\n\nCon un mese di preavviso non basta.", L.col_preavviso(SBAGLIATA, "6 mesi"))
 ver("quello giusto o più lungo non si tocca", L.col_preavviso("```testo\nCon 6 mesi di preavviso, anzi 200 giorni di preavviso.\n```", "6 mesi") == "```testo\nCon 6 mesi di preavviso, anzi 200 giorni di preavviso.\n```")
 ver("senza niente da correggere resta uguale", L.col_preavviso(SBAGLIATA, "") == SBAGLIATA and L.preavviso(None, "ciao", VIGILIA) == ("", ""))
+ver("il saluto non è una casella", L.con_la_frase(f"{DILLO}\n\n```testo\n[Saluto]\n\nLe comunico…\n[Firma]\n```", DILLO) == f"{DILLO}\n\n```testo\nBuongiorno,\n\nLe comunico…\n[Firma]\n```")
+for f, quando in (("disdetta dell'affitto, scrivila: vado via il mese prossimo", "già il mese prossimo:"), ("scrivi la disdetta dell'affitto, me ne vado subito", "andare via il prima possibile:"), ("scrivi la disdetta dell'affitto, vado via tra due mesi", "già tra due mesi:")):
+    ver(f"quando vuole andarsene: «{f}»", quando in L.preavviso(L.quale(f), f, VIGILIA)[1], L.preavviso(L.quale(f), f, VIGILIA))
 ver("si disdice, non si «disdetta»", L.con_la_frase("```testo\nCon la presente disdetto il contratto.\n```", "") == "```testo\nCon la presente disdico il contratto.\n```"
     and L.con_la_frase("Con la presente recesso dal contratto. Ho disdetto il gas.", "") == "Con la presente recedo dal contratto. Ho disdetto il gas.")
 
