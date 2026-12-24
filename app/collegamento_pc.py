@@ -88,11 +88,9 @@ def vero_pc(pc_id: str) -> str:
 
 def _generazione(utente: str) -> str:
     """Sale con «Esci da tutti gli altri dispositivi»: i codici dei PC di prima smettono di valere (anche per chi
-    non ha una password, che altrimenti non cambierebbe mai)."""
-    try:
-        n = int(preferenze.interni(utente).get("_pc_gen") or 0)
-    except Exception:  # noqa: BLE001 - database irraggiungibile
-        n = 0
+    non ha una password, che altrimenti non cambierebbe mai). Se il database non risponde l'errore arriva a chi chiama: senza
+    questo numero un codice non si accetta e non si crea, e il PC riprova da solo."""
+    n = int(preferenze.interni(utente).get("_pc_gen") or 0)
     return f"|g{n}" if n else ""
 
 
@@ -169,11 +167,9 @@ def da_rinnovare(codice: str, utente: str = "", pc_id: str = "") -> bool:
 
 def codice_da_mandare(utente: str, pc_id: str, codice: str) -> str | None:
     """Il codice che quel PC deve salvare al posto di quello con cui si e' appena collegato (None = va gia' bene)."""
-    if not da_rinnovare(codice, utente, pc_id):
-        return None
     try:
-        return nuovo_codice(utente, pc_id=pc_id)
-    except ErroreCollegamento:
+        return nuovo_codice(utente, pc_id=pc_id) if da_rinnovare(codice, utente, pc_id) else None
+    except Exception:  # noqa: BLE001 - account sparito o database che non risponde: tiene il suo, si rinnova la prossima volta
         return None
 
 
