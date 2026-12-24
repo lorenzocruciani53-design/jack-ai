@@ -7,6 +7,7 @@ Gira sul server (codici) e sul PC (c_e)."""
 from __future__ import annotations
 
 import re
+import unicodedata
 
 _COSE = (r"fattur[ae]|ordine|ordini|pratic(?:a|he)|preventiv[oi]|boll[ae]|bollett[ae]|bollettin[oi]|ddt|ticket|commess[ae]|contratt[oi]|cod(?:ice|\.)|articol[oi]|client[ei]|matricol[ae]|polizz[ae]|"
          r"ricevut[ae]|protocoll[oi]|spedizion[ei]|prenotazion[ei]|camer[ae]|stanz[ae]|tavol[oi]|volo|lott[oi]|documento|cartell[ae]|reparto|conto|mandato|"
@@ -46,6 +47,31 @@ def solo_codice(nome) -> str:
     m = _SOLO.fullmatch(" ".join(str(nome or "").replace("’", "'").split()))
     c = m["codice"].strip(".-/ ") if m else ""
     return c if len(re.sub(r"\D", "", c)) >= 2 and not _ANNO.fullmatch(c) and not re.fullmatch(r"\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?", c) else ""
+
+
+# «Quanto costa il tiramisù?»: se il tiramisù non l'ha letto da nessuna parte, il prezzo non lo sa; e se nella prima pagina non c'e', sta in un'altra (24/12/2026).
+_QUANTO_COSTA = re.compile(
+    r"(?i)\b(?:quanto (?:costa|costano|viene|vengono)|prezz[oi] (?:di|del|dello|della|dell'|dei|degli|delle)|how much (?:is|are|does|do)|price of|cu[aá]nto (?:cuesta|cuestan|vale)|precio del?|"
+    r"combien co[uû]te(?:nt)?|prix (?:de|du|des)|was koste[nt]|preis (?:von|für)|quanto custam?|pre[cç]o d[aeo]s?)\b *(?P<cosa>[^?!.,;:\n]{3,60})")
+_FINO_A = re.compile(r"(?i) (?:al|allo|alla|ai|agli|alle|all'|da|dal|dallo|dalla|dai|dalle|su|sul|sulla|nel|nello|nella|in|per|con|e|at|on|from|for|with|and|cost|costs|en|chez|pour|bei|im|für|und|y|no|na)\b.*$")
+_VUOTE = frozenset("questo questa questi queste quello quella quelli quelle ogni tutto tutta tutti tutte circa this that these those eine einen unos unas esta este cette".split())
+
+
+def liscio(testo) -> str:
+    """Minuscolo e senza accenti: «Tiramisù» e «tiramisu» sono la stessa parola."""
+    return "".join(c for c in unicodedata.normalize("NFD", str(testo or "").replace("’", "'").lower()) if not unicodedata.combining(c))
+
+
+def prezzo_di(testo) -> list[str]:
+    """Le parole della cosa di cui vuole il prezzo: «quanto costa il tiramisù alla Trattoria Verdolini?» → tiramisù."""
+    m = _QUANTO_COSTA.search(testo.replace("’", "'")[:2000]) if isinstance(testo, str) else None
+    return [p for p in re.findall(r"[^\W\d_]{4,30}", _FINO_A.sub("", " " + m["cosa"]).lower()) if p not in _VUOTE][:4] if m else []
+
+
+def parola_c_e(parola: str, testo_liscio: str) -> bool:
+    """«tiramisù» in «Tiramisu' della casa», «pizza» in «le pizze»."""
+    p = liscio(parola)
+    return bool(re.search(rf"\b{re.escape(p[:max(4, len(p) - 1)])}", testo_liscio))
 
 
 # «le scarpe piu' economiche nel 43»: la taglia non e' un numero come gli altri, sta dentro la pagina dell'articolo.

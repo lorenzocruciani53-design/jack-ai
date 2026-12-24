@@ -289,6 +289,29 @@ for s, risposta, perche in ((sul_sito(QUANTO, MENU), NON_C_E, "ha gia' guardato 
                             (sul_sito("In questa pagina c'è il tiramisù? trattoria-verdolini.test"), NON_C_E, "ha chiesto solo di quella pagina"), (stato(QUANTO), NON_C_E, "non era su un sito")):
     ver(F._non_cercato(s, risposta) == "", f"qui no: {perche}", F._non_cercato(s, risposta))
 
+# --- il prezzo di una cosa mai letta: le risposte vere di un'AI piccola (24/12/2026)
+NON_SPECIFICA = "Il sito dice che la Trattoria Verdolini è **chiusa il lunedì**. Non specifica il prezzo del tiramisù, ma conferma la chiusura settimanale."
+def letto_il_sito(*altre):
+    s = sul_sito(QUANTO, *altre)
+    for t in (SITO, *altre):
+        F.letto(s, t)
+    return s
+for r in (NON_SPECIFICA, "Il sito non riporta i prezzi.", "Sul sito il prezzo non viene indicato.", "The site doesn't mention the price.", "La trattoria è chiusa il lunedì; per il prezzo conviene telefonare.", "Il tiramisù costa 5,00 €, e di lunedì sono chiusi."):
+    ver("«Menù»" in F.manca(letto_il_sito(), r), f"torna a guardare le altre pagine: {r[:60]}", F.manca(letto_il_sito(), r))
+MENU_VERO = "Browser di Jack, mano 1: «Menù» (https://trattoria-verdolini.test/menu). Per cliccare usa pc_browser_clicca con mano, numero e nome:\n1. link: Home\nNella pagina si legge: Tiramisù della casa 6,50 € | Panna cotta 5,00 €"
+ver(F.manca(letto_il_sito(MENU_VERO), "Il tiramisù costa 6,50 €, e di lunedì sono chiusi.") == "", "letto nel menu': puo' rispondere", F.manca(letto_il_sito(MENU_VERO), "Il tiramisù costa 6,50 €."))
+s = stato("Guarda nel gestionale quanto costa il filtro FLT-2040")
+F.letto(s, "1. riga: OL-10 | Olio motore | 12,50\n(Non trovo «filtro» fra le righe che si vedono.)")
+n = F.manca(s, "Il filtro costa 12,50 €.")
+ver("«filtro» non compare" in n and "cerca = «filtro»" in n, "il prezzo di un'altra riga non passa", n)
+ver("non l'ho letto da nessuna parte" in F.la_verita(s, "Il filtro costa 12,50 €."), "e se insiste chi legge lo sa", F.la_verita(s, "Il filtro costa 12,50 €."))
+F.letto(s, "7. riga: FLT-2040 | Filtri olio | 18,90")
+ver(F._prezzo(s, "Il filtro costa 18,90 €.") == "" and F.la_verita(s, "Il filtro costa 18,90 €.") == "Il filtro costa 18,90 €.", "trovato: va bene, anche se li' e' al plurale")
+s = stato("Quanto costa il filtro?")
+F.letto(s, "Ecco lo schermo.")
+s["messages"].append({"role": "assistant", "tool_calls": [{"id": "1", "function": {"name": "pc_guarda_schermo", "arguments": "{}"}}]})
+ver(F._prezzo(s, "Costa 18,90 €.") == "", "se l'ha visto in una foto qui non si puo' sapere")
+
 # --- «vuoi che proceda?», a chi l'ha gia' chiesto
 TROVA = "Su scarpe-verdolini.test trova le scarpe da corsa più economiche disponibili nel 43 e mettile nel carrello, senza comprarle."
 VUOI = "Finora ho controllato solo la prima (Vento 2). Vuoi che proceda automaticamente con questa ricerca, oppure preferisci che ti dica quale modello controllo dopo?"

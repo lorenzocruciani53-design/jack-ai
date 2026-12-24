@@ -79,6 +79,11 @@ scritte[:] = ["Livello 2"]
 ver(gesto("clicca", {"mi_aspetto": "livello 2"}, None, None, (bianca, spuntata))[1]["atteso"] is True, "atteso: letto nell'immagine")
 t, g = gesto("clicca", {"mi_aspetto": "Stampa completata"}, fin(*base), nuovo, (bianca, spuntata))
 ver(g["atteso"] is False and "NON si vede" in t and not g["a_vuoto"], "atteso: non c'e', e lo dice", t)
+righe118 = [el("2026/118 | Rossetti Srl | Da pagare", "DataItem"), el("2026/119 | Bar Centrale | Pagata", "DataItem")]
+t, g = gesto("clicca_elemento", {"nome": "2026/118", "mi_aspetto": "2026/118"}, fin(*base, *righe118), fin(*base, {**righe118[0], "s": "scelta"}, righe118[1]), (bianca, spuntata))
+ver(g["atteso"] is None and "si vedeva anche prima" in t and not g["a_vuoto"], "atteso: c'era gia' prima del clic, e non prova niente", t)
+t, g = gesto("scrivi_testo", {"testo": "Rossetti", "mi_aspetto": "Rossetti"}, fin(*base, *righe118), fin(*base, *righe118, el("Cliente", "Edit", "Rossetti")), (bianca, spuntata))
+ver(g["atteso"] is True and "come ti aspettavi" in t, "atteso: quello appena scritto vale", t)
 C._PRIMA.clear()
 ver(C.aggiungi("clicca", {}, "Fatto.") == ("Fatto.", {}), "senza il «prima» non dice niente")
 buona, C.dopo = C.dopo, lambda *_: 1 / 0

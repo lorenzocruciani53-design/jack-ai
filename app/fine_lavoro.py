@@ -29,13 +29,14 @@ MASSIMO = 3   # quante volte si rimanda indietro in una richiesta
 # Il pulsante che manda via il lavoro: premuto due volte lo fa due volte.
 _CHIUDE = re.compile(r"(?i)^(?:prenot|conferm|invi|mand|registr|salv|iscriv|ordin|richied|aggiung|procedi|book|reserv|confirm|submit|send|save|register|sign up|order|request|add|envi|guard|solicit|pedir|"
                      r"réserv|envoy|enregistr|valid|buch|bestät|absend|send|speicher|bestell|reservier)")
+_UN_PREZZO = re.compile(r"(?i)\d ?(?:€|euro\b|eur\b|\$|£)|(?:€|\$|£) ?\d|\b\d{1,6}[.,]\d\d\b")
 _INDIRIZZO = re.compile(r"\((https?://[^\s)]+)\)")
 _SI_LAMENTA = re.compile(r"(?i)obbligator|\bmancant|\bmanca(?:no)?\b|non (?:è |e' )?(?:valid|corrett)|\berrore\b|\berrat[oaie]\b|deve essere|\bdevi (?:inserire|scegliere|selezionare|compilare|accettare)|"
                          r"\brequired\b|\bmissing\b|\binvalid\b|must be|please (?:enter|select|fill|choose|accept)|\berror\b|pflichtfeld|ungültig|\bfehlt\b|obligatori|inv[aá]lid|obligatoire|manquant|obrigat[oó]ri")
 _ACCETTATO = re.compile(r"(?i)\b(?:salvat|registrat|inviat|confermat|completat|ricevut|aggiunt|prenotat|grazie|success|saved|sent|thank|received|confirmed|added|gespeichert|gesendet|guardad|enviad|enregistr|envoy|salv[ao]\b)")
 _DICE_FATTO = re.compile(r"(?i)(?<!non )\b(?:(?:è|e'|sono)\s+(?:stat[oaie]\s+)?(?:creat|salvat|registrat|inserit|aggiunt|inviat|mandat|prenotat|completat|iscritt)[oaie]\b|ho\s+(?:creat|salvat|registrat|inserit|aggiunt|inviat|"
                          r"mandat|prenotat|completat|iscritt)[oaie]\b)|^\W*fatto\b|\b(?:client|contatt|ordin|appuntament)[eio]\s+(?:creat|salvat|registrat|inserit)[oi]\b")
-_NON_LO_VEDE = re.compile(r"(?i)\bnon\b[^.!?\n]{0,60}\b(?:presente|present|trov|compar|risult|indicat|riportat|menzionat|specificat|c'[eè]|figura|disponibil|vedo|visibil)|\bnessun[ao]?\b[^.!?\n]{0,40}\b(?:informazion|prezz|indicazion|menzion)|"
+_NON_LO_VEDE = re.compile(r"(?i)\bnon\b[^.!?\n]{0,60}\b(?:presente|present|trov|compar|risult|indic|riport|menzion|specific|precis|mostr|elenc|contien|forni|c'[eè]|figur|disponibil|vedo|visibil|scritt)|\bnon (?:(?:lo|la|li|le|ne|ci|vi|si) )?(?:dic|parl|cit|legg)(?:e|a|ono|ano)\b|\bsenza (?:\w{1,20} ){0,2}(?:indic|specific|riport|menzion|precis)|\bnessun[ao]?\b[^.!?\n]{0,40}\b(?:informazion|prezz|indicazion|menzion)|"
                           r"\b(?:not|isn't|doesn't|couldn't|can't)\b[^.!?\n]{0,40}\b(?:find|found|listed|mention|show|see|available|present)")
 # Quello che ha chiesto finisce con un gesto: finche' non e' fatto, «vuoi che continui?» non si domanda.
 _DA_FINIRE = re.compile(r"(?i)\b(?:mett(?:i|ile|ili|ila|ilo|erl[aeio])|aggiung\w+|prenot\w+|compil\w+|inserisc\w+|registra\w*|riempi\w*|iscriv\w+|salva\w*|add|put|book|reserve|fill|register|enter|save|reserva|añad\w+|agreg\w+|"
@@ -127,6 +128,10 @@ def letto(stato: dict, testo: str) -> None:
     if stato.get("sul_pc"):
         voluti = stato.setdefault("numeri_chiesti", {c: False for c in quale_riga.codici(estranei.chiesto(stato))})
         taglie = stato.setdefault("taglie_chieste", {t: False for t in quale_riga.taglie(estranei.chiesto(stato))})
+        cose = stato.setdefault("prezzo_di", {p: False for p in quale_riga.prezzo_di(estranei.chiesto(stato))})
+        piatto = quale_riga.liscio(testo) if cose else ""
+        for p in cose:
+            cose[p] = cose[p] or quale_riga.parola_c_e(p, _senza_eco(piatto, quale_riga.liscio(p)))
         for t in taglie:
             taglie[t] = taglie[t] or quale_riga.taglia_c_e(t, _senza_eco(testo, t))
         for c in voluti:
@@ -189,6 +194,26 @@ def _strumento(stato: dict, risposta: str) -> str:
         return ""
     return (f"Hai scritto «{' '.join(risposta[inizio:fine].split())[:150]}», ma non e' cosi'. {nota} Fai adesso quello che manca, un passo dopo l'altro, poi di' com'e' andata. Se c'e' un motivo vero per "
             f"cui non si puo' andare avanti (un pagamento, una password, un articolo esaurito), di' quello.")
+
+
+def _mai_vista(stato: dict) -> str:
+    """La cosa di cui vuole il prezzo, se in quello che Jack ha letto non e' mai comparsa. "" = c'era, o non ha chiesto un prezzo."""
+    cose = stato.get("prezzo_di") or {}
+    return "" if not cose or any(cose.values()) else " ".join(cose)
+
+
+def _ha_una_foto(stato: dict) -> bool:
+    """Ha guardato lo schermo o la pagina come immagine: quello che c'era dentro qui non si sa."""
+    return any("guarda" in str((c.get("function") or {}).get("name")) for m in stato.get("messages") or () if isinstance(m, dict) for c in m.get("tool_calls") or ())
+
+
+def _prezzo(stato: dict, risposta: str) -> str:
+    """«Il tiramisù costa 5 €», e in quello che ha letto il tiramisù non c'era: il prezzo e' inventato, o e' di un'altra cosa."""
+    mai = _mai_vista(stato)
+    if not mai or not _UN_PREZZO.search(risposta) or _NON_C_E.search(risposta) or _NON_LO_VEDE.search(risposta) or _ha_una_foto(stato):
+        return ""
+    return (f"L'utente vuole il prezzo di «{mai}», e in quello che hai letto «{mai}» non compare: il prezzo che stai per dire non l'hai letto da nessuna parte. Cercalo (la pagina giusta del sito, o "
+            f"pc_elementi e pc_browser_leggi con cerca = «{mai}») e rispondi con quello che trovi; se non c'e', di' che non l'hai trovato.")
 
 
 def _taglia(stato: dict, risposta: str) -> str:
@@ -281,7 +306,7 @@ def _non_guardate(stato: dict) -> list[str]:
 
 def _non_cercato(stato: dict, risposta: str) -> str:
     """«Non e' presente nella pagina», e del sito ha guardato solo la prima: quello che cerca l'utente puo' stare dietro un link."""
-    if len(stato.get("pagine_viste") or ()) != 1 or not _NON_LO_VEDE.search(risposta) or re.search(r"(?i)\b(?:quest[ao]|this|esta|cette|diese\w?) (?:pagin|page|seite)", estranei.chiesto(stato)):
+    if len(stato.get("pagine_viste") or ()) != 1 or not (_NON_LO_VEDE.search(risposta) or _mai_vista(stato)) or re.search(r"(?i)\b(?:quest[ao]|this|esta|cette|diese\w?) (?:pagin|page|seite)", estranei.chiesto(stato)):
         return ""
     altre = _non_guardate(stato)
     return (f"Hai guardato solo la prima pagina del sito, e ce ne sono altre che non hai aperto: {', '.join(f'«{n}»' for n in altre[:10])}. Apri quella dove puo' stare (pc_browser_clicca col suo nome) e "
@@ -296,7 +321,7 @@ def _a_meta(stato: dict, risposta: str) -> str:
     return "Quello che stai per chiedere l'utente te l'ha gia' chiesto lui, dall'inizio alla fine: non fargli domande, vai avanti adesso coi tuoi strumenti e finisci. " + in_mano(stato)
 
 
-_CONTROLLI = {"disegno": _disegno, "file": _dei_file, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto}
+_CONTROLLI = {"disegno": _disegno, "file": _dei_file, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto}
 
 
 def manca(stato: dict, risposta) -> str:
@@ -324,6 +349,8 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + "\n\nAttenzione: i file non li ho toccati, sono rimasti com'erano."
     if "rifiutato" in detti and (rifiuto := stato.get("rifiutato")) and _DICE_FATTO.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: non è stato salvato niente. Il programma ha risposto «{rifiuto[1]}»."
+    if "prezzo" in detti and _prezzo(stato, risposta):
+        return risposta.rstrip() + f"\n\nAttenzione: il prezzo di «{_mai_vista(stato)}» non l'ho letto da nessuna parte. Controllalo prima di fidarti."
     if "numero" in detti and (mai := _mai_visti(stato)) and not _NON_C_E.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: il numero «{mai[0]}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi."
     return risposta

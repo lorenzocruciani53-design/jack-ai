@@ -395,9 +395,13 @@ def dopo(nome: str, a: dict) -> dict:
         suo = a.get("_elemento") or {}
         adesso = [e for e in (ora["dati"] or {}).get("elementi") or [] if suo.get("t") == e.get("t") and suo.get("n") == e.get("n")]
         trovato = len(adesso) == 1 and pc_pagina.com_e_adesso(atteso, adesso[0]) or _aspetta(atteso, ora["foto"], ora["dati"])
-        righe.append(f"«{atteso}» si vede, come ti aspettavi" if trovato else
+        # Cliccata la riga della fattura 118 aspettandosi «118»: quel 118 era la riga stessa, si vedeva anche prima e non dice niente (24/12/2026)
+        cera = bool(trovato) and _c_e(atteso, None, era["dati"]) and not _presente(_piano(atteso), a.get("testo"))
+        righe.append(f"«{atteso}» si vede, ma si vedeva anche prima: non prova che il gesto abbia funzionato, conta quello che e' cambiato" if cera else
+                     f"«{atteso}» si vede, come ti aspettavi" if trovato else
                      f"«{atteso}», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo, e se sei nel posto "
                      "sbagliato torna indietro (esc) e prova un'altra strada")
+        trovato = None if cera else trovato
     return {"effetto": "ignoto" if muto and effetto == "niente" else effetto, "atteso": trovato, "a_vuoto": a_vuoto, "era": era["dati"], "detto": ". ".join(righe),
             "nota": f"({SENZA_EFFETTO if a_vuoto else 'CONTROLLO'}: " + ". ".join(righe) + ".)" if righe else ""}
 
