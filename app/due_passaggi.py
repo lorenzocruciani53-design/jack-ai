@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import itertools
 import secrets
 import struct
 import time
@@ -22,6 +23,7 @@ from . import config, preferenze
 
 PASSO = 30
 RISERVE = 8
+RIPRENDE = 15 * 60  # secondi in cui lo stesso dispositivo ritrova la chiave che stava aggiungendo
 _CHIAVE = "_2fa"
 
 
@@ -75,15 +77,41 @@ def _pulisci(codice: str) -> str:
     return "".join(c for c in cifre if c.isascii() and c.isalnum())
 
 
+def acceso(interni: dict) -> bool:
+    """Come attivo(), coi dati di servizio gia' letti."""
+    return bool((interni.get(_CHIAVE) or {}).get("attivo"))
+
+
 def attivo(username: str) -> bool:
-    return bool((preferenze.interni(username).get(_CHIAVE) or {}).get("attivo"))
+    return acceso(preferenze.interni(username))
 
 
-def inizia(username: str) -> tuple[str, str]:
-    """Nuovo segreto, non ancora attivo finche' non si conferma con un codice."""
-    segreto = base64.b32encode(secrets.token_bytes(20)).decode()
-    preferenze.aggiorna_interni(username, lambda d: d.update({_CHIAVE: {"cifrato": _chiuso(segreto), "attivo": False}}))
+def inizia(username: str, sid: str = "") -> tuple[str, str]:
+    """Nuovo segreto, non ancora attivo finche' non si conferma con un codice. Chi va nell'app dei codici e torna puo' ritrovare la pagina
+    ricaricata: per un po' lo stesso dispositivo (sid) riceve la chiave di prima, se no quella gia' aggiunta non varrebbe. Mai un altro."""
+    adesso = time.time()
+    era = preferenze.interni(username).get(_CHIAVE) or {}
+    segreto = _segreto(era) if sid and era.get("sid") == sid and not era.get("attivo") and adesso - float(era.get("dal") or 0) < RIPRENDE else ""
+    if not segreto:
+        segreto = base64.b32encode(secrets.token_bytes(20)).decode()
+        preferenze.aggiorna_interni(username, lambda d: d.update({_CHIAVE: {"cifrato": _chiuso(segreto), "attivo": False, "sid": sid, "dal": int(adesso)}}))
     return segreto, f"otpauth://totp/Jack:{quote(username)}?secret={segreto}&issuer=Jack"
+
+
+def quadrato(link: str) -> dict:
+    """Il link da inquadrare col telefono (QR): quanti quadretti ha per lato, e il tracciato SVG di quelli neri. Si disegna qui, dentro Jack:
+    la chiave non passa da nessun altro."""
+    import segno  # solo quando serve
+    righe = segno.make(link, error="m", micro=False).matrix
+    tratti = []
+    for y, riga in enumerate(righe):
+        x = 0
+        for nero, gruppo in itertools.groupby(riga):
+            n = len(list(gruppo))
+            if nero:
+                tratti.append(f"M{x} {y}h{n}v1h-{n}z")
+            x += n
+    return {"lato": len(righe), "segno": "".join(tratti)}
 
 
 def conferma(username: str, codice: str) -> list[str] | None:

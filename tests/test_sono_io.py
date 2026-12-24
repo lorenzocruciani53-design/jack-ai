@@ -267,6 +267,10 @@ di_casa.cookies.set(auth.COOKIE_NAME, auth.create_session_token("reggente"))
 r, r2 = senza.get("/api/gestione/utenti"), senza.post("/api/mia-email", json={"email": "altri@prova.it"})
 ver(sessione(senza).get("n") == 1 and r.status_code == r2.status_code == 403 and "non ha un'email" in r.json()["error"] == r2.json()["error"] and not mail,
     "chi gestisce Jack senza un'email: da un dispositivo nuovo non apre, e non se la mette da li'", (r.text, r2.text))
+r = [senza.post("/api/cambia-password", json={"attuale": "password-123", "nuova": "scelta-da-altri-1"}),
+     senza.post("/api/elimina-account", json={"password": "password-123", "conferma": "ELIMINA"})]
+ver([x.status_code for x in r] == [403, 403] and users.verifica_password("reggente", "password-123") and senza.get("/api/gestione/utenti").status_code == 403,
+    "...e nemmeno cambia la password o elimina l'account: senza un codice via email, quel dispositivo resta da confermare", [x.text for x in r])
 conferme_mandate = []
 
 

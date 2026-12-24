@@ -137,7 +137,7 @@ async def tutto():
         await s.valuta(f"{VERIFICA}.querySelector('button').click()")
         await compila(PASSWORD)
         await s.finche(f"{FOGLIO}?.querySelector('.imp-chiave')", 8)
-        segreto = (await s.valuta(f"{FOGLIO}.querySelector('.imp-chiave').innerText")).replace(" ", "")
+        segreto = (await s.valuta(f"{FOGLIO}.querySelector('.imp-chiave').textContent")).replace(" ", "")
         await compila(due_passaggi._codice(segreto, int(time.time() // 30)))
         primi = await codici()
         ver(len(set(primi)) == 8 and due_passaggi.attivo("lia"), "accesa: otto codici di riserva, uno per riga", primi)

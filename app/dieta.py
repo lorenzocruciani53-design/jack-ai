@@ -313,7 +313,7 @@ def istruzioni(testo: str, parole: str, tenuti: set[str], tutti: set[str], su_ja
 
 # Una domanda e basta (un fatto, una legge, come si fa una cosa): le regole per usare gli strumenti, le novita' e i limiti di Jack la confondono e basta.
 _NON_PER_UNA_DOMANDA = ("Rispondi a domande,", "RICERCA SUL WEB", "CONTI, ORA", "LINK, MEMORIA", "COME RAGIONI", "In questa chat non comandi", "Limiti veri", "Non inventare funzioni",
-                        "COME FUNZIONA JACK", "IMPOSTAZIONI (ingranaggio", "PIANI: ", "ACCESSO E SICUREZZA", "COSE UTILI DA SAPERE", "REGOLA N.1")
+                        "COME FUNZIONA JACK", "IMPOSTAZIONI (ingranaggio", "PIANI: ", "IL CODICE PER ENTRARE", "COSE UTILI DA SAPERE", "WHATSAPP E LE ALTRE CHAT", "REGOLA N.1")
 _PER_UNA_DOMANDA = ("NON MENTIRE MAI. Se una cosa non la sai, dillo. Non dire di aver fatto, controllato, letto o cercato qualcosa se in questa risposta non l'hai fatto con uno strumento.\n\n"
                     "COME RAGIONI: capisci lo scopo vero, non solo le parole, e rispondi a tutto quello che chiede, anche alla cosa detta di passaggio. Se c'e' un pericolo (gas, corrente, farmaci, sostanze, "
                     "batterie, truffe) dillo per primo. I fatti che hai davanti (manuale, pagine lette, conti dell'app) valgono piu' di quello che ricordi. Un numero, una data o una regola di cui non sei "

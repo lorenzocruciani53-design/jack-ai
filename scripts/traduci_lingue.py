@@ -10,6 +10,7 @@ Uso:  python scripts/traduci_lingue.py            (tutte le lingue)
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import pathlib
@@ -537,6 +538,28 @@ NOTE |= {f: _RISERVA + e for f, e in {
     "Codice di riserva sbagliato o già usato.": "«Wrong or already used backup code.»",
     "Il tempo per il codice è finito: accedi di nuovo.": "The user took too long to type the six digits: «Time's up for the code: sign in again.»",
     "La verifica in due passaggi è spenta.": "It is not turned on: «Two-step verification is off.»",
+    "Un codice dal telefono": "Title of the step where the user adds Jack to the authenticator app: «A code from your phone».",
+    "Per entrare, oltre alla password, servirà un codice che leggi sul telefono. Così chi scopre la password resta fuori.":
+        "Under that title: «To sign in, besides the password, you'll need a code you read on your phone. That way, anyone who finds out the password stays out.»",
+    "Apri sul telefono un'app per i codici, per esempio Google Authenticator, e inquadra il QR qui sotto.":
+        "Read on the computer: «On your phone, open an authenticator app, for example Google Authenticator, and scan the QR code below.»",
+    "Serve un'app per i codici, per esempio Google Authenticator.": "Read on the phone: «You need an authenticator app, for example Google Authenticator.»",
+    "Aggiungi Jack all'app dei codici": "Button on the phone, it opens the authenticator app: «Add Jack to the authenticator app».",
+    "Codice QR da inquadrare col telefono": "Read aloud to blind users, it describes the picture: «QR code to scan with your phone».",
+    "Preferisci scrivere la chiave a mano?": "Instead of scanning the QR code, the user can type the setup key (letters and digits) into the authenticator app: «Would you rather type the key by hand?»",
+    "Scegli una password nuova, diversa da quelle che usi altrove. Gli altri tuoi dispositivi verranno scollegati: ci rientri con quella nuova.":
+        "«Choose a new password, different from the ones you use elsewhere. Your other devices will be signed out: you sign back in there with the new one.»",
+    "Proteggi il tuo account": "Title of a small guide that opens by itself: «Protect your account».",
+    "Codice sbagliato: controlla l'ultima email che ti abbiamo mandato.": "The code sent by email: «Wrong code: check the last email we sent you.»",
+    "Troppi codici sbagliati: chiedine uno nuovo.": "The code sent by email: «Too many wrong codes: ask for a new one.»",
+    "Aspetta {} secondi prima di chiedere un altro codice.": "The code sent by email: «Wait {0} seconds before asking for another code.»",
+    "È la prima volta che entri da questo dispositivo e il tuo account non ha un'email. Aggiungila da un dispositivo dove sei già dentro, poi riprova.":
+        "«This is the first time you sign in from this device and your account has no email. Add one from a device where you're already signed in, then try again.»",
+    "Ti abbiamo mandato un codice a {}: scrivilo qui sotto per confermare. Vale {} minuti.":
+        "This is another code, sent by email. {0} is an email address, {1} is a number: «We've sent a code to {0}: type it below to confirm. It's valid for {1} minutes.»",
+    "Il codice era scaduto. Te ne abbiamo mandato un altro a {}: scrivilo qui sotto. Vale {} minuti.":
+        "This is another code, sent by email. {0} is an email address, {1} is a number: «The code had expired. We've sent you another one at {0}: type it below. It's valid for {1} minutes.»",
+    "Fatto: ora il tuo account è più protetto.": "At the end of that guide: «Done: your account is safer now.»",
     "Oltre alla password, Jack ti chiede il codice di un'app come Google Authenticator: anche chi scopre la password non entra. La accendi in Privacy e sicurezza. Lì crei anche "
     "i codici di riserva, per entrare se perdi il telefono.": "The page «Privacy e sicurezza» is called «<<Privacy e sicurezza>>». «La accendi» = you turn on two-step verification there.",
 }.items()}
@@ -690,11 +713,13 @@ def numero_perso(testo: str, originale: str) -> str:
 
 
 def sbagliata(codice: str, testo: str, originale: str) -> str:
-    """Perche' una traduzione non va bene ("" = va bene): rimasta in italiano, lettere di un altro alfabeto o della lingua
+    """Perche' una traduzione non va bene ("" = va bene): rimasta in italiano o in inglese, lettere di un altro alfabeto o della lingua
     sorella, una parola a meta' tra due alfabeti o con un segno fuori posto, un prezzo in euro diventato un'altra moneta (22/12/2026: «da 49 €»
     era «fra 49 kr» in norvegese) o rimasto senza il suo «da», un numero cambiato, o il Lei dove Jack da' del tu."""
     if rimasta_in_italiano(codice, testo, originale):
         return "e' rimasta in italiano, o scritta con le lettere latine"
+    if codice != "en" and testo not in (originale, _numera(originale)) and len(re.findall(r"[A-Za-z]{2,}", testo)) >= 4 and testo == _inglese().get(originale):
+        return "e' rimasta in inglese"
     if strane := lettere_estranee(codice, testo, originale):
         return f"lettere di un altro alfabeto: {strane}"
     if altre := set(VIETATE.get(codice, "")) & (set(testo.lower()) - set(originale.lower())):
@@ -817,6 +842,12 @@ def _leggi(codice: str) -> dict[str, str]:
         return {}
     t = f.read_text(encoding="utf-8")
     return json.loads(t[t.index("{"): t.rindex("}") + 1])
+
+
+@functools.lru_cache(maxsize=1)
+def _inglese() -> dict[str, str]:
+    """Le frasi in inglese, lette una volta sola: il traduttore a volte risponde in inglese per un'altra lingua (24/12/2026, ungherese)."""
+    return _leggi("en")
 
 
 def _scrivi(codice: str, voci: dict[str, str]) -> None:
