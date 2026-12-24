@@ -1596,6 +1596,7 @@ def _attesa_posto() -> float | None:
 # In questa richiesta il modello riceve solo gli strumenti e le istruzioni che servono (dieta.py): lo accende
 # chat_completion per le chat normali.
 _A_DIETA: contextvars.ContextVar = contextvars.ContextVar("jack_a_dieta", default=False)
+_UNA_DOMANDA: contextvars.ContextVar = contextvars.ContextVar("jack_una_domanda", default=False)   # una domanda e basta: poche regole e quattro strumenti (dieta.py)
 _BASTA_SCRIVERE: contextvars.ContextVar = contextvars.ContextVar("jack_basta_scrivere", default=False)   # il suo testo da sistemare: niente strumenti
 
 
@@ -1616,7 +1617,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
     if tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         # Non al modello a pagamento: quello rilegge a un decimo del prezzo istruzioni e strumenti sempre uguali.
-        messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get())
+        messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get())
     messages = _con_la_forma(messages)
     try:
         return _asciutta(await _chiama_con_riserve_subito(messages, model, tools))
@@ -3327,6 +3328,8 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
+    _UNA_DOMANDA.set(bool(normale and in_chat and domanda is None and not (image_data_url or video_frames or chieste or contestato or progetto_codice or luogo_pc)
+                          and campo in (campi.DOMANDA, campi.PROCEDURA, campi.DELICATO, campi.DECISIONE, campi.CONTI, campi.IDEE, campi.CHIACCHIERA)))
     _BASTA_SCRIVERE.set((versi_e_basta or sul_suo and formato.senza_strumenti(chiesto, history) or not (app_collegate or riga_team or chieste and not campi.scrivi_a(chiesto)) and formato.basta_scriverlo(chiesto, campo, sicuro))
                         and not _ha_allegati(history, user_message))
     if (normale and in_chat and not vocale and not vicino and domanda is None and campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE)
