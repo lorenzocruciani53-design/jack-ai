@@ -245,6 +245,12 @@ for t in ("Il gatto è in Desktop/gatto.pdf", "Desktop/a.pdf, Desktop/b.pdf", "F
 chk("ma a chi chiede dov'e' una cosa si risponde col file", I.pulita(lavoro("In che file sta il menu?"), "app/main.py") == "app/main.py" and I.pulita([], "app/main.py") == "app/main.py" and I.pulita(None, "ciao") == "ciao")
 CASA = "L'obiettivo è già completato: ho aperto Paint, disegnato la casa usando `pc_disegna_testo`, e poi l'ho salvata in `Immagini › Disegni di Jack`. Il disegno compare già sotto la risposta."
 chk("toglie il nome dello strumento, non la frase", I.pulita(lavoro(), CASA) == "Ho aperto Paint, disegnato la casa, e poi l'ho salvata in `Immagini › Disegni di Jack`. Il disegno compare già sotto la risposta.", I.pulita(lavoro(), CASA))
+ECO = "Guarda nel gestionale quanto ci deve la Rossetti Srl per la fattura 118 e dimmi se l'ha già pagata."
+def chat(t): return [{"role": "user", "content": t}]
+chk("la domanda ripetuta in testa sparisce", I.pulita(chat(ECO + "\n\n(Dal computer, non dall'utente: finestre aperte)"), "**" + ECO + "**\n\nÈ da pagare: 1.240,50 €.") == "È da pagare: 1.240,50 €.",
+    I.pulita(chat(ECO), "**" + ECO + "**\n\nÈ da pagare: 1.240,50 €."))
+for d, r in ((ECO, ECO), (ECO, "La fattura 118 è da pagare.\n\nVuoi altro?"), ("Ciao, come va?", "Ciao, come va?\nBene!"), ("Ripeti: il gatto è sul tavolo di cucina", "Il gatto è sul tavolo di cucina\nEcco fatto.")):
+    chk("ma il resto non si tocca: " + r[:40], I.pulita(chat(d), r) == r, I.pulita(chat(d), r))
 chk("anche fra parentesi", I.pulita(lavoro(), "Ho letto la finestra (`pc_elementi`): mancano 12 €.") == "Ho letto la finestra: mancano 12 €.", I.pulita(lavoro(), "Ho letto la finestra (`pc_elementi`): mancano 12 €."))
 chk("a chi chiede degli strumenti si risponde", I.pulita(lavoro("Che strumenti hai? Anche pc_apri?"), "Ho `pc_apri`.\n\nAltro no.") == "Ho `pc_apri`.\n\nAltro no.")
 F = "L'utente può esportare i dati."

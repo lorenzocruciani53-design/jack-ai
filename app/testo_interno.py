@@ -104,6 +104,13 @@ _SI_DIFENDE = re.compile(r"(?i)(?:non\s+(?:ho|mi\s+sono)\s+inventat|(?:verificat
 _DEFINITIVA = re.compile(r"(?i)\brisposta\s+(?:definitiva|finale|conclusiva|diretta|(?:per\s+l|all)['’]utente)\b[*_ \t]{0,6}:[*_ \t]{0,6}\n{0,3}|\bfinal\s+answer\b[*_ \t]{0,6}:[*_ \t]{0,6}\n{0,3}")
 
 
+def senza_eco(testo: str, chiesto: str) -> str:
+    """La domanda ripetuta parola per parola in testa alla risposta: chi l'ha scritta la sa gia' (24/12/2026)."""
+    prima, _, resto = testo.strip().partition("\n")
+    mia, sua = (re.sub(r"\W+", " ", t).strip().lower() for t in (prima[:2000], chiesto.strip().partition("\n")[0][:2000]))
+    return resto.strip() if len(mia) >= 25 and mia == sua and len(resto.strip()) > 1 else testo
+
+
 def _di_adesso(messages, chiesto: str) -> list[dict]:
     """Quello che e' successo dopo l'ultima richiesta."""
     messages = messages or []
@@ -173,7 +180,7 @@ def pulita(messages, testo):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
                     and not _NOTA.match(m["content"])), "")
-    testo = senza_quaderno(senza_scuse(testo) if _dopo_un_controllo(messages) else testo, chiesto)
+    testo = senza_quaderno(senza_eco(senza_scuse(testo) if _dopo_un_controllo(messages) else testo, chiesto), chiesto)
     return del_tu(messages, senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto)
 
 
