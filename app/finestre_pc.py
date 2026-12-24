@@ -197,8 +197,21 @@ def _apri(nome: str, a: dict, gia: list[dict]) -> dict | None:
         raise _errore(f"«{nome}» non e' aperto: aprilo prima con pc_apri, poi affianca le finestre.")
     c_erano = {f["numero"] for f in gia}
     pc_schermo.apri({"cosa": nome, "comando_ok": a.get("comando_ok")})
-    tutte = _aperte()
-    return quale(nome, tutte) or next((f for f in tutte if f["numero"] not in c_erano), None)
+    return _la_nuova(nome, c_erano)
+
+
+def _la_nuova(nome: str, c_erano: set, conosciuto: float = 6.0, nuova: float = 1.5, niente: float = 4.0) -> dict | None:
+    """La finestra del programma appena aperto: quella che si chiama cosi'. Mentre si apre ne puo' comparire un'altra (un avviso, una console che si apre e si chiude da sola): su un PC
+    lento e' finita lei «a destra» al posto della calcolatrice (24/12/2026). Per questo aspetta quella giusta, e solo se non arriva prende l'altra nata adesso, se c'e' ancora."""
+    inizio, gen = time.monotonic(), programmi.genere(nome)
+    while True:
+        tutte = _aperte()
+        if f := quale(nome, tutte):
+            return f
+        nate = [f for f in tutte if f["numero"] not in c_erano and (f["ridotta"] or _riquadro(f["numero"])[2] > 0)]
+        if time.monotonic() - inizio > (conosciuto if gen else nuova if nate else niente):
+            return nate[0] if nate else None
+        time.sleep(0.15)
 
 
 def _zone(area: tuple[int, int, int, int], quante: int) -> list[tuple[int, int, int, int]]:
