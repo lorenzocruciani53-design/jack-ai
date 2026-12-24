@@ -236,7 +236,7 @@ _ANCHE_RISCRIVERE = re.compile(r"(?i)\b(?:riscriv\w+|riformul\w+|miglior\w+|rend
 # gentile), e a volte arrivava un fatto in piu' (24/12/2026).
 _RISCRITTURA = """Subito il suo testo rifatto come lo vuole lui, per intero, in un blocco che comincia con ```testo e finisce con ```. Una versione sola, niente frasi prima \
 né dopo.
-Restano chi scrive, a chi, i fatti, i numeri, le date e quello che chiede: non se ne aggiungono e non se ne tolgono. Il tu resta tu e il Lei resta Lei, se non chiede \
+Restano chi scrive, a chi, i fatti, i numeri, le date e quello che chiede: aggiungi o togli solo se lo dice lui. Il tu resta tu e il Lei resta Lei, se non chiede \
 di cambiarlo o non lo vuole formale (allora Lei, un saluto e una chiusura).
 Piu' gentile, calmo: via accuse, insulti, ironia e minacce, anche velate («vado dall'avvocato», «sarò costretto a…»); la stessa cosa si chiede con un per favore, \
 e la scadenza che c'era resta.
@@ -252,9 +252,16 @@ il conto o rimetti in fila gli orari: se torna, non metterla.
 Niente pareri su stile, prezzi o cose che mancano, se non li ha chiesti. Chiudi con una frase: che cosa chiedere o correggere per prima."""
 
 
+# «Lo mando così?», «è troppo aggressivo?» col messaggio sotto: arrivava il riassunto del suo messaggio (24/12/2026).
+_VA_BENE_COSI = """Prima riga: se va bene cosi' o no, in una frase, col motivo piu' importante («Sì, è chiaro e gentile», «Quasi: la seconda frase suona come un'accusa»).
+Solo se c'e' qualcosa da cambiare: da 1 a 3 punti «- » col suo pezzo fra virgolette, che cosa non va e come lo diresti; non cercare difetti che non ci sono. Poi il testo \
+intero sistemato, in un blocco che comincia con ```testo e finisce con ```, con chi scrive, a chi, i fatti, i numeri e le date com'erano.
+Se il messaggio l'ha ricevuto lui, invece: che cosa gli stanno dicendo, e che cosa conviene rispondere."""
+
+
 def speciale(domanda: str) -> str:
-    """La forma per due richieste che nessun campo da solo capisce. "" se non e' una di quelle."""
-    return _CHE_NON_TORNA if campi.che_non_torna(domanda) else _COME_DIRLO if campi.come_dirlo(domanda) else ""
+    """La forma per le richieste che nessun campo da solo capisce. "" se non e' una di quelle."""
+    return _VA_BENE_COSI if campi.sul_suo_testo(domanda) == "parere" else _CHE_NON_TORNA if campi.che_non_torna(domanda) else _COME_DIRLO if campi.come_dirlo(domanda) else ""
 
 
 _SUO_TESTO = re.compile(r"(?is)[:«\"“\n].{20,}|\b(?:quest[oa]|il mio|la mia|il|la) (?:test\w+|messaggi\w+|mail|email|letter\w+|fras\w+|annunci\w+|post|bio|articol\w+|discors\w+|risposta)\b")
@@ -262,6 +269,8 @@ _SUO_TESTO = re.compile(r"(?is)[:«\"“\n].{20,}|\b(?:quest[oa]|il mio|la mia|i
 
 def da_correggere(domanda: str) -> bool:
     """Vuole il suo testo com'e', senza gli errori: non una versione nuova («correggi e rendila piu' formale»)."""
+    if che := campi.sul_suo_testo(domanda):
+        return che == "correggere"
     inizio, fine = (domanda or "")[:200], (domanda or "")[-120:]
     return any(_CHIEDE_DI_CORREGGERE.search(x) for x in (inizio, fine)) and not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine))
 
@@ -274,6 +283,8 @@ _ALTRO_DI_PIU = re.compile(r"(?i)\A(?!.{0,60}\b(?:test\w+|messagg\w+|mail|email|
 def da_riscrivere(domanda: str, history: list[dict] = ()) -> bool:
     """Ha gia' il testo, o gliel'ha appena scritto Jack, e lo vuole in un altro modo: «rendilo piu' gentile: …», «accorcialo»."""
     inizio, fine = (domanda or "")[:200], (domanda or "")[-120:]
+    if che := campi.sul_suo_testo(domanda):   # «cosa rispondo?» sopra una mail che dice «piu' chiaro» non e' da rifare
+        return che == "rifare"
     if campi.in_altro_tono(domanda):
         return True
     if not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine)) or _ALTRO_DI_PIU.search(domanda or ""):
@@ -309,7 +320,8 @@ def consegna(domanda: str) -> str:
 
 def lavora_sul_suo(domanda: str, history: list[dict] = ()) -> bool:
     """Il testo c'e' gia', e va solo corretto, riscritto, tradotto o messo in elenco: per farlo non serve sapere niente (ne' web ne' manuale)."""
-    return isinstance(domanda, str) and not _da_aprire(domanda) and (da_correggere(domanda) and bool(_SUO_TESTO.search(domanda)) or da_riscrivere(domanda, history) or bool(_SOLO_QUESTO.search(domanda)))
+    return isinstance(domanda, str) and not _da_aprire(domanda) and (da_correggere(domanda) and bool(_SUO_TESTO.search(domanda)) or da_riscrivere(domanda, history) or bool(_SOLO_QUESTO.search(domanda))
+                                                                             or campi.sul_suo_testo(domanda) == "correggere" or bool(_SOLO_QUESTO.search(campi.comando_sopra(domanda))))
 
 
 # Correggere o riscrivere un testo che c'e' gia' si fa scrivendo: con gli strumenti davanti, per una mail da correggere un'AI ha creato quattro file (24/12/2026).
@@ -456,6 +468,13 @@ def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, l
             "forma, a meno che l'utente ne voglia un'altra, adesso o nelle sue istruzioni. I titoli «## » e le parole in grassetto "
             "si copiano, nella lingua della risposta; il resto sono istruzioni per te.\n" + modulo + proposte
             + _STILE.get(stile, "") + "]")
+
+
+# Le regole della voce stanno in fondo alle istruzioni, lontane dalla domanda: l'AI piu' piccola le dimenticava, e 11 risposte a voce su 48 erano scritte
+# come un foglio, con elenchi, titoli e grassetti (tre giri d'esame, 24/12/2026). Qui arrivano accanto alla domanda, come le forme della chat.
+A_VOCE = ("\n\n[Questa risposta si ascolta, non si legge (nota dell'app: seguila senza citarla). Parla come al telefono con un amico: prima la risposta, poi al "
+          "massimo tre frasi brevi con quello che serve davvero. I passi si dicono di fila: «prima… poi… alla fine…». Niente elenchi, numeri di lista, titoli, "
+          "asterischi o link. Se ha chiesto una cosa lunga (una storia, una ricetta, contare) dilla tutta, ma sempre come si parla.]")
 
 
 # ------------------------------------------------------------------------------------------------ si' o no
@@ -622,10 +641,11 @@ def _parole(frase: str) -> str:
 
 
 _RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
-_RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
+_RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _VA_BENE_COSI, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
               for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
 _RE_PRIMA_RIGA = re.compile(r"(?i)\A\s{0,20}[*_#> ]{0,6}prima riga[*_ ]{0,4}:[*_ ]{0,4}(\w)")   # «Prima riga: parlane di persona…»
-_RE_CHIUDI_CON = re.compile(r"(?i)^(\W*)chiudi con una frase\s*:\s*")
+_A_CHI = r"a chi rivolgersi, se serve(?: qualcuno)?\s*:\s*"
+_RE_CHIUDI_CON = re.compile(rf"(?i)^(\W*)(?:chiudi (?:qui |poi |infine )?con una (?:frase|domanda)(?: breve)?(?: o col passo successivo)?\s*[:.]\s*(?:{_A_CHI})?|{_A_CHI})")
 _BLOCCHI_COI_PULSANTI = r"```(?:suggeriment[oi]|suggestion[ei]|suggestions|seguito|scelt[ae]|opzioni)\b"
 _RE_ETICHETTA_SOLA = re.compile(r"(?mi)^[ \t>#*_-]*(?:(?:nessun[ao]?|niente)[ \t]+)?(?:suggeriment[oi]|proposte|scelt[ae]|opzioni|pulsanti)[ \t*_.]*:?[ \t*_]*\n\s*(?=" + _BLOCCHI_COI_PULSANTI + r"|\Z)")   # anche «Nessuna suggerimento.» (24/12/2026)
 _RE_SEGNAPOSTO = re.compile(r"(?mi)(?<=\n)[ \t]*(?:[-*?][ \t]*)?(?:la (?:tua )?domanda|domanda|una variante utile|s[iì],? ?(?:…|\.\.\.))[ \t]*:?[ \t]*\n")
@@ -725,7 +745,10 @@ def _senza_le_schede(riga: str) -> str:
         if m[0].rstrip(m[1]).endswith(", ") and not re.match(r"(?i)come|secondo|in base|stando", m[0]):   # «le schede, invece, …»: li' la virgola non chiude niente
             return m[0]
         return m[1].upper() if not riga[:m.start()].strip(" -*•>") or riga[:m.start()].rstrip()[-1:] in ".!?" else m[1]
-    return _RE_LE_SCHEDE.sub(via, riga)
+    riga = _RE_LE_SCHEDE.sub(via, riga)
+    if "manuale di jack" not in riga.lower():
+        return riga
+    return " ".join(f for f in _RE_FINE_FRASE.split(riga) if "manuale di jack" not in f.lower())   # «Ho verificato i fatti dal manuale di Jack: i passaggi sopra sono quelli indicati.»
 
 
 def senza_copiature(testo: str) -> str:

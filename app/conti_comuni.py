@@ -109,7 +109,36 @@ def _spesa(t: str, coppie: list[tuple[_Quanto, float]]) -> str:
     return "; ".join(f"{q.detto} a {detto}" for q, _, detto in (cose[k] for k in sorted(cose))) + f": in tutto {_euro(sum(p for _, p, _ in cose.values()))}"
 
 
+# «4 risme a 12,50 l'una, 2 toner a 38 euro e una cucitrice da 59,90, più IVA»: un ordine, una nota spese. Ogni numero deve avere il suo posto, se no si tace.
+_RIGA_ORDINE = re.compile(rf"(?:(?P<n>(?<![\d.,/%])\d{{1,4}}(?![\d.,/%])) ?(?:x |pz\.? |pezzi (?:di )?)?|\bun(?:[oa] |'| ))(?P<cosa>[a-z][a-z' ]{{2,45}}?) ?[,:]? ?(?:a|da|=|costa(?:no)?) (?:€ ?)?{_N} ?(?:€|euro\b)?(?: ?(?:l'un[oa]|ciascun\w+|cadaun\w+|cad\b\.?|al pezzo|a pezzo))?")
+_SENZA_IVA = re.compile(r"\b(?:senza (?:l')?iva|iva esclus\w+|al netto (?:dell')?iva|oltre (?:l')?iva|escluso iva)\b|(?:\+|\bpiu) ?(?:l')?iva\b|\baggiung\w+ (?:l')?iva\b")
+_CON_IVA = re.compile(r"\biva (?:inclus\w+|compres\w+|gia dentro)|\bcompres[oa] (?:l')?iva\b|\bivat[oi]\b")
+
+
+def _ordine(t: str) -> list[str]:
+    """La somma di un elenco di cose col loro prezzo, con l'IVA se la chiede."""
+    if not re.search(r"\btotal\w+|\bin tutto\b|\bsomm\w+|\bfammi il conto\b|\bquanto (?:fa|fanno|viene|vengono|spendo|pago|devo)\b", t) or re.search(r"\bscont\w+|\bkg\b|\bchil[oi]\b|\betto\b|\blitr[oi]\b|\bspedizion\w+|\bogni\b|\bal (?:mese|giorno|metro)\b", t):
+        return []
+    righe = [m for m in _RIGA_ORDINE.finditer(t)]
+    resto = _RIGA_ORDINE.sub(" ", t)
+    quote = [_num(m[1]) for m in re.finditer(rf"{_N} ?%", resto)]
+    if len(righe) < 2 or len(quote) > 1 or re.search(r"\d", re.sub(rf"{_N} ?%", " ", resto)):
+        return []
+    parti = [(int(m["n"] or 1), m["cosa"].strip(), _num(m[3])) for m in righe]
+    netto = sum(n * p for n, _, p in parti)
+    riga = " + ".join(f"{n} × {_euro(p)}" if n > 1 else _euro(p) for n, _, p in parti) + f" = {_euro(netto)}"
+    if "iva" not in t or _CON_IVA.search(t) and not _SENZA_IVA.search(t):
+        return [riga]
+    quota = quote[0] if quote else 22
+    if quota not in (4, 5, 10, 22) or not (_SENZA_IVA.search(t) or re.search(r"\bcon (?:l')?iva\b", t)):
+        return []
+    iva = round(netto * quota / 100, 2)
+    return [f"{riga} senza IVA; IVA al {scritto(quota)}% = {_euro(iva)}; totale con l'IVA {_euro(netto + iva)}"]
+
+
 def _prezzi(t: str) -> list[str]:
+    if ordine := _ordine(t):
+        return ordine
     note, coppie = [], _coppie(t)
     if (m := re.search(r"(?<![\d.,])([2-9]) ?(?:x|per) ?([1-8])\b(?! ?(?:cm|m\b|metri|mm))", t)) and int(m[1]) > int(m[2]) and re.search(r"\bofferta\b|\bpromo\w*|\b(?:il|col|con il|in|un|al) [2-9] ?x ?[1-8]\b", t):   # «il 3x2 su uno shampoo da 4,50»
         soldi = [_num(x[1] or x[2]) for x in _PREZZO.finditer(t)] or [_num(x[1]) for x in re.finditer(rf"\b(?:da|a|costa) {_N}(?! ?x)", t[m.end():])]
@@ -213,9 +242,14 @@ def _strada(t: str, prima: list[str]) -> list[str]:
 
 
 # ------------------------------------------------------------------------------------------------ percentuali
+_PREZZI_NETTI = re.compile(r"\b(?:prezz[oi]|import[oi]|cifr[ae]) (?:[a-z']+ ){0,2}(?:senza (?:l')?iva|iva esclus\w+|al netto)|(?:\+|\bpiu) ?(?:l')?iva\b")
+
+
 def _percentuali(t: str) -> list[str]:
     quote = [_num(m[1]) for m in re.finditer(rf"{_N}%", t)]
-    if len(quote) in (2, 3) and re.search(r"\b(?:scont\w+|sald[oi]|ribass\w+)\b", t) and re.search(r"\b(?:poi|ulterior\w+|extra|altr[oi]|in piu|aggiuntiv\w+|cassa|sopra)\b", t) and all(0 < q < 100 for q in quote):
+    if len(quote) in (2, 3) and re.search(r"\b(?:scont\w+|sald[oi]|ribass\w+|promozion\w+|(?:mi |ti )?fanno (?:gia )?(?:il|un))\b", t) and re.search(r"\b(?:poi|ulterior\w+|extra|altr[oi]|in piu|aggiuntiv\w+|cassa|sopra)\b", t) and all(0 < q < 100 for q in quote):
+        if len(quote) == 3 and quote[2] == quote[0] + quote[1]:   # «il 30% più un altro 10%: è il 40%?»: l'ultimo e' la somma che ha fatto lui, non un terzo sconto
+            quote.pop()
         soldi = [_num(m[1] or m[2]) for m in _PREZZO.finditer(t)]
         if len(soldi) == 1 and not re.search(r"\biva\b|\btass\w+|\baument\w+|\brincar\w+|\binteress\w+|\bpiu il\b|\bcommission\w+", t):
             passi, v = [], soldi[0]
@@ -233,7 +267,7 @@ def _percentuali(t: str) -> list[str]:
         return [f"il {scritto(_num(m[1]))}% di IVA su {_euro(_num(m[2]))} è {_euro(_num(m[1]) * _num(m[2]) / 100)}: in tutto {_euro(_num(m[2]) * (1 + _num(m[1]) / 100))}"]
     if re.search(r"\bsenza (?:l')?iva\b|\bscorpor\w+|\bimponibile\b|\bquant\w*'? ?(?:e |c'e )?(?:di |l')iva\b", t) and re.search(r"\biva (?:inclus\w+|compres\w+)|\bivat[oi]\b|\bcon (?:l')?iva\b|\bcompresa (?:l')?iva\b|\bscorpor\w+", t):
         soldi, quota = [_num(m[1] or m[2]) for m in _PREZZO.finditer(t)], quote[0] if len(quote) == 1 else 22
-        if len(soldi) == 1 and quota in (4, 5, 10, 22):
+        if len(soldi) == 1 and quota in (4, 5, 10, 22) and not _PREZZI_NETTI.search(t):
             return [f"{_euro(soldi[0])} con l'IVA al {scritto(quota)}% dentro: senza IVA sono {_euro(soldi[0] / (1 + quota / 100))}, l'IVA è {_euro(soldi[0] - soldi[0] / (1 + quota / 100))}"]
     return []
 
@@ -301,9 +335,26 @@ def _prestiti(t: str, prima: list[str]) -> list[str]:
     return [f"{_euro(c).replace(',00', '')} al {scritto(tasso)}% fisso, {'; '.join(fatti)}"] if fatti else []
 
 
-def _risparmi(t: str) -> list[str]:
-    if _MUTUO.search(t) or not re.search(r"\b(?:invest\w+|rend\w*|interess\w+|conto deposito|btp|buon[oi] (?:fruttifer\w+|del tesoro|postal\w+)|vincol\w+|deposit\w+)\b", t):
+_SENZA_TASSE = re.compile(r"\b(?:senza|non) (?:cont\w+|consider\w+|calcol\w+|toglier\w*|mettere) (?:anche )?(?:le )?tasse\b|\btasse esclus\w+|\blord[oiae]\b")
+
+
+def _mettendo_via(t: str, al_mese: float) -> list[str]:
+    """«200 euro al mese per 5 anni al 2%, quanto avrò?»: ogni versamento rende solo da quando c'e'."""
+    tasso, mesi = _tasso(t), _mesi_detti(t)
+    if not (tasso and mesi and al_mese and 2 <= mesi <= 720) or len(_PREZZO.findall(t)) != 1:
         return []
+    al_mese_rende = (1 + tasso / 100) ** (1 / 12) - 1
+    versati, in_tutto = al_mese * mesi, al_mese * ((1 + al_mese_rende) ** mesi - 1) / al_mese_rende
+    quanto = f"{scritto(mesi / 12)} ann{'o' if mesi == 12 else 'i'}" if mesi % 12 == 0 else f"{mesi} mesi"
+    return [f"{_euro(al_mese)} al mese per {quanto}: messi da parte {_euro(versati)}; col {scritto(tasso)}% l'anno diventano circa {_euro(round(in_tutto))}, cioe' circa {_euro(round(in_tutto - versati))} di interessi prima delle tasse"]
+
+
+def _risparmi(t: str) -> list[str]:
+    if _MUTUO.search(t) or not (re.search(r"\b(?:invest\w+|rend\w*|interess\w+|conto deposito|btp|buon[oi] (?:fruttifer\w+|del tesoro|postal\w+)|vincol\w+|deposit\w+|librett\w+)\b", t)
+                                or re.search(r"\b(?:l'anno|all'anno|annu\w+)\b", t) and re.search(r"\bnon l[iao]? ?tocc\w+|\bl[ia] lasci\w+|\bquanto (?:divent\w+|avro|avrei|mi ritrov\w+)\b", t) and not re.search(r"\binflazion\w+|\baffitt\w+|\bstipendi\w+|\baument\w+", t)):
+        return []
+    if (ogni := re.findall(rf"{_N} ?(?:€|euro) (?:al|ogni) mese\b", t)) or re.search(r"\b(?:al|ogni) mese\b", t):
+        return _mettendo_via(t, _num(ogni[0])) if len(ogni) == 1 else []
     c, tasso, mesi = _capitale(t), _tasso(t), _mesi_detti(t)
     if not (c and tasso and mesi):
         return []
@@ -311,6 +362,8 @@ def _risparmi(t: str) -> list[str]:
     semplice, composto = c * tasso / 100 * anni, c * ((1 + tasso / 100) ** anni - 1)
     quota = 12.5 if re.search(r"\bbtp|\bbuon[oi]|\btitoli di stato", t) else 26
     riga = f"{_euro(c)} al {scritto(tasso)}% l'anno per {scritto(anni)} ann{'o' if anni == 1 else 'i'}: {_euro(semplice)} di interessi lordi se vengono pagati ogni anno"
+    if _SENZA_TASSE.search(t) and anni > 1 and re.search(r"\b(?:lasci\w+|reinvest\w+|si somm\w+|compost\w+|anche gli interessi|non l[ia] tocc\w+)\b", t):
+        return [f"{_euro(c)} al {scritto(tasso)}% l'anno per {scritto(anni)} anni, con gli interessi lasciati dentro e senza contare tasse e bollo: {_euro(c + composto)}, di cui {_euro(composto)} di interessi"]
     return [riga + (f", {_euro(composto)} se restano dentro e si sommano" if anni > 1 else "") + f"; le tasse sugli interessi sono il {scritto(quota)}%, quindi netti {_euro(semplice * (1 - quota / 100))}" + (f" o {_euro(composto * (1 - quota / 100))}" if anni > 1 else "")]
 
 
@@ -589,6 +642,9 @@ def _corpo_e_cucina(t: str, prima: list[str]) -> list[str]:
     if da and a and (x := int(da[1])) and (y := int(a[1])) and x != y:
         f = y / x
         cose = [q for q in _quantita(t) if q.tipo in ("peso", "volume")]
+        uova = {int(n) for n in re.findall(r"(?<![\d.,])(\d{1,2}) (?:uov[ao]|tuorli|albumi)\b", " ".join([t, *prima]))}
+        if len(uova) == 1 and (u := uova.pop()) and re.search(r"\buov[ao]\b|\btuorli\b|\balbumi\b", t):
+            note.append(f"da {x} a {y} persone: {u} uova × {scritto(f)} = " + (f"{y * u // x}" if y * u % x == 0 else f"{scritto(u * f)}, cioè {max(1, round(u * f))}"))
         note.append(f"da {x} a {y} persone si moltiplica tutto per {scritto(f)}" + ("".join(f"; {q.detto} diventano {scritto(q.quanto * f, 0)} {'g' if q.tipo == 'peso' else 'ml'}" for q in cose[:6])))
     return note
 
@@ -668,8 +724,8 @@ def _un_po_alla_volta(t: str) -> list[str]:
             detto = " e ".join(x for x in (f"{anni} ann{'o' if anni == 1 else 'i'}" if anni else "", f"{mesi} mes{'e' if mesi == 1 else 'i'}" if mesi else "") if x)
             return [f"per arrivare a {_euro(altri[0])} con {_euro(al_mese[0])} al mese servono {n} mesi" + (f", cioè {detto}" if n > 12 else "")]
         n = _mesi_detti(t)
-        if not altri and n and not _tasso(t):
-            return [f"{_euro(al_mese[0])} al mese per {n} mesi sono {_euro(al_mese[0] * n)}, senza interessi"]
+        if not altri and n:
+            return _mettendo_via(t, al_mese[0]) if _tasso(t) else [f"{_euro(al_mese[0])} al mese per {n} mesi sono {_euro(al_mese[0] * n)}, senza interessi"]
     return []
 
 
@@ -786,8 +842,10 @@ _ALTRO = re.compile(r"\b(?:poss\w+|dev[eo](?! prendere)|spett\w+|obblig\w+|legg[
 
 def solo_il_conto(messaggio: str) -> bool:
     """La domanda e' tutta un conto, e il conto e' gia' fatto: le schede del manuale accanto («Carnevale» per il gioco dei giorni) confondono e basta."""
-    if not isinstance(messaggio, str) or len(messaggio) > 300 or messaggio.count("?") > 1 or _ALTRO.search(t := _liscia(messaggio)):
+    if not isinstance(messaggio, str) or len(messaggio) > 300 or messaggio.count("?") > 1 or _ALTRO.search(_SENZA_TASSE.sub(" ", t := _liscia(messaggio))):
         return False
+    if _SENZA_TASSE.search(t) and _risparmi(t) and not re.search(r"\bconvien\w+|\bmeglio\b|\bsicur\w+|\brisch\w+|\bbollo\b", t):   # «metto 8000 euro al 2%… senza contare le tasse»: la scheda sul bollo confonde
+        return True
     return bool(gioco_dei_giorni(messaggio) or _equazioni(messaggio) or _lavoro(t) and "ritenut" not in t or _uno_ha_preso_poco(t, messaggio) or fatti(messaggio) and (_solo_conti(t, []) or _prezzi(t)))
 
 

@@ -116,7 +116,7 @@ with tempfile.TemporaryDirectory() as cartella:
             except RuntimeError:
                 return None
             return "> **Ho ricontrollato e mi correggo:** si'.\n\nSì, certo. " + caso["chiesto"] if detto == "ERRORE" else None
-    chk("chi non ha potuto rileggere non conta", asyncio.run(grande.rileggi("riletto", SimpleNamespace(rilettura=Rilettura()), 1, 1, set())) and sum(r["riletta"] for r in grande.risposte_di("riletto")) == 3)
+    chk("chi non ha potuto rileggere non conta", asyncio.run(grande.rileggi("riletto", SimpleNamespace(rilettura=Rilettura()), 1, 1, set(), 2)) and sum(r["riletta"] for r in grande.risposte_di("riletto")) == 3)
     asyncio.run(grande.rileggi("riletto", SimpleNamespace(rilettura=Rilettura()), 1, 1, set()))
     r = {x["id"]: x for x in grande.risposte_di("riletto")}
     chk("rilanciato fa solo quella che mancava", len(giri) == 5 and all(x["riletta"] for x in r.values()), len(giri))

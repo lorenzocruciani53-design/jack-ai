@@ -125,6 +125,12 @@ for f in ("cos'è l'ISEE", "che cos'è il TFR?"):
     ok(any("ISEE" in v["nome"] or "TFR" in v["nome"] for _, v in m.scelte(f)[1]), f"«{f}»: ne parlano in tante, sceglie l'AI svelta")
 for f in ("quanto dura il periodo di prova", "ogni quanto si cambia il filtro della cappa", "come si toglie una macchia di vino rosso"):
     ok(m.scelte(f, None, True)[0] != [], f"«{f}» invece la trova, anche a voce")
+# «Qual è» e «10» non sono parole da cercare: l'ortografia si dice in chiaro, un numero da solo non porta una scheda. E i nomi non dicono di che cosa parla (24/12/2026).
+for f, nome in (("si scrive qual è o qual'è?? domani c'è il dettato", "Apostrofo"), ("è giusto scrivere un po' o un pò?", "Apostrofo"), ("si scrive sé stesso o se stesso?", "Accenti"), ("hanno o anno, quale è giusto?", "Ho o o")):
+    ok([v["nome"][:len(nome)] for v in m.scelte(f)[0]] == [nome], f"«{f}»: la scheda di grammatica")
+ok(m.scelte("domenica saremo in 12, quante uova compro?")[0] == [], "un numero e una parola non bastano: niente scheda dei vaccini")
+ok(m._senza_nomi("il cliente Officina Bianchi non paga, io sono Aldo Verdi") == "il cliente non paga, io sono", "i nomi non si cercano: " + m._senza_nomi("il cliente Officina Bianchi non paga, io sono Aldo Verdi"))
+ok(m._senza_nomi("sono Italiano e cerco casa") == "sono Italiano e cerco casa" and m._senza_nomi("il cliente non paga") == "il cliente non paga", "le altre parole restano")
 for f in ("che ore sono", "quanto fa 2+2?", "che giorno è oggi", "non funziona", "ho sonno", "scegli tu", "quanti anni hai", "la seconda"):
     ok(m.scelte(f, None, True)[0] == [] and m.scelte(f)[0] == [], f"«{f}»: nessuna voce")
 # --- Un ordine non e' una domanda, una parola sola non dice quale voce.

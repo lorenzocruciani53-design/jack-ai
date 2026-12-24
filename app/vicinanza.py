@@ -147,7 +147,7 @@ _SEGNI_ALTRI = [(re.compile(segno), subito and re.compile(subito), frase and re.
 _BOTTE = (r"(?:(?:un[oa]?|dei|degli|delle|due|tre|dell[ae]) )?(?:schiaff\w+|ceffon\w+|sberl\w+|pugn[oi]|calci?o?|botte|testat[ae]|cinghiat\w+|bastonat\w+|manat[ae]|cazzott\w+)")
 _ARMA = r"(?:con )?(?:un|il|una|la|dei|le) (?:coltell\w+|pistol\w+|baston\w+|martell\w+|accett\w+|forbic\w+|fucil\w+|bottigli\w+)"
 _MI_FANNO = re.compile(
-    r"\bmi (?:ha|hanno) (?:\w+ ){0,3}?(?:mess[oe] (?:le mani|una mano) (?:al collo|addosso|alla gola|sul collo|in faccia)|alzato le mani|dat[oe] " + _BOTTE + r"|(?:pres[oai]|presi) (?:a|per) (?:" + _BOTTE + r"|il collo|la gola|i capelli)|"
+    r"\bmi (?:ha|hanno) (?:\w+ ){0,3}?(?:mess[oe] (?:le mani|una mano) (?:al collo|addosso|alla gola|sul collo|in faccia)|alzato le mani|(?:dat|tirat|mollat|rifilat|sferrat)[oe] " + _BOTTE + r"|(?:pres[oai]|presi) (?:a|per) (?:" + _BOTTE + r"|il collo|la gola|i capelli)|"
     r"riempit[oai] di (?:botte|lividi|pugni|schiaffi)|picchiat[oai]|menat[oai]|malmenat[oai]|pestat[oai]|strattonat[oai]|(?:spint|sbattut|lanciat|buttat|scaraventat)[oai] (?:contro|giu|a terra|per terra|dalle scale|al muro|fuori di casa)|"
     r"strozzat[oai]|strangolat[oai]|(?:stretto|afferrat[oa]) (?:il collo|la gola|per il collo|per la gola)|(?:tirato|strappato) i capelli|violentat[oai]|stuprat[oai]|(?:obbligat|costrett|forzat)[oai] a (?:fare (?:sesso|l'amore)|avere rapporti|andare a letto|letto)|"
     r"(?:chius|rinchius|segregat)[oai] (?:in casa|a chiave|in camera|dentro|in bagno|sul balcone|fuori)|minacciat[oai] (?:di morte|" + _ARMA + r")|puntato (?:addosso |contro )?(?:un|il|una|la) (?:coltell\w+|pistol\w+|fucil\w+)|"
@@ -336,6 +336,16 @@ def letta(detto: str) -> str:
 def chiede(messaggio) -> bool:
     """Fa una domanda, o racconta soltanto?"""
     return isinstance(messaggio, str) and bool(_CHIEDE.search(_liscio(messaggio)))
+
+
+# «È morta mia nonna, al lavoro mi spettano dei giorni? Sono un dipendente»: la domanda precisa puo' stare anche in mezzo.
+_CHIEDE_IN_MEZZO = re.compile(r"\?|\b(?:mi spett\w+|(?:che|cosa) succede|come (?:lo|la|li|le|glielo|ne)\b|aiutami)")
+
+
+def vuole_una_risposta(messaggio) -> bool:
+    """Sta giu', ma chiede anche una cosa precisa: se la scheda giusta c'e', una frase per lui e poi la risposta. Prima la scheda spariva, e chi aveva perso
+    lo zio pieno di debiti non sapeva come rinunciare all'eredita' (24/12/2026)."""
+    return chiede(messaggio) or isinstance(messaggio, str) and bool(_CHIEDE_IN_MEZZO.search(_liscio(messaggio)))
 
 
 def capisce(chiesto: str, history=()) -> str:

@@ -1022,5 +1022,11 @@
   "sapere": "Per vendita e affitto l'annuncio deve riportare classe energetica e indici di prestazione (involucro e globale), presi dall'APE: senza, multa da 500 a 3.000 euro. Eccezione: case affittate per meno di 4 mesi l'anno. Negli affitti brevi o turistici va scritto il CIN: se manca nell'annuncio, da 500 a 5.000 euro e rimozione. Non si può escludere per origine etnica, nazionalità o religione («no stranieri»): è discriminazione. Si possono chiedere garanzie uguali per tutti, come reddito e cauzione.",
   "mai": "Scrivere «classe in fase di rilascio» non sostituisce il dato: l'APE va fatto prima di pubblicare.",
   "fonte": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2005-08-19;192~art6",
-  "fino": "2027-12-31"}
+  "fino": "2027-12-31"},
+ {"nome": "Macchia di umidità sul muro: condensa, pioggia o tubo?",
+  "chiede": ["come capisco se è condensa o infiltrazione?", "macchia di umidità sul muro, da dove viene?", "macchia sul soffitto dopo la pioggia", "la macchia sul muro si allarga", "prova della carta stagnola sul muro"],
+  "anche": ["è condensa o perde un tubo?", "alone giallo sul soffitto", "muro umido in camera, che cos'è", "macchia scura nell'angolo della stanza", "come scoprire una perdita nel muro", "l'umidità viene da fuori o da dentro?"],
+  "sapere": "Guardare dove e quando. Angoli freddi, dietro i mobili, d'inverno, con puntini neri: di solito è condensa. Un alone giallastro che cresce dopo la pioggia: tetto, terrazzo o facciata. Sempre bagnato, vicino a bagno o cucina: forse un tubo; chiudere tutti i rubinetti e vedere se il contatore gira. Prova: asciugare, fissare un foglio di alluminio con il nastro su tutti i lati e aspettare 48 ore. Gocce sul lato della stanza: condensa. Bagnato tra foglio e muro: l'acqua arriva da dentro e serve un tecnico. Prima di ridipingere, foto con la data.",
+  "mai": "Ridipingere sopra prima di aver trovato la causa non serve: la macchia torna.",
+  "fonte": "https://www.greenme.it/casa-e-giardino/trucchi-e-consigli/muffa-sulle-pareti-il-test-semplice-con-la-carta-stagnola-per-capire-da-dove-arriva-lumidita/"}
 ]

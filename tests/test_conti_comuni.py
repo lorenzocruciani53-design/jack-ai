@@ -109,6 +109,22 @@ async def ai_finta(messages, model, tools=None, **k):
 
 ai_router._chiama_con_riserve = ai_finta
 asyncio.run(ai_router.chat_completion([], "conviene il pacco da 750 g a 4,20 o quello da 1,2 kg a 6,10?", username=""))
+# Un ordine con l'IVA, lo sconto doppio con la somma che ha fatto lui, gli interessi senza tasse, le uova per piu' persone (24/12/2026).
+for frase, deve in (("ordine per il magazzino: 3 scatole di guanti a 8,50 l'una, 2 taniche a 21 euro, 5 rotoli a 3,60 e una scopa da 12,90. i prezzi sono senza iva, fammi il totale con l'iva al 22%", "= 98,40 € senza IVA; IVA al 22% = 21,65 €; totale con l'IVA 120,05 €"),
+                    ("un tavolo da 250 euro e 4 sedie a 60 l'una, più iva: totale?", "totale con l'IVA 597,80 €"), ("ho preso 3 magliette a 12 euro e un paio di jeans da 45, quanto ho speso in tutto?", "3 × 12 € + 45 € = 81 €"),
+                    ("sconto del 30% più un altro 10% alla cassa su una giacca da 120 euro, è il 40%?", "75,60 €. In tutto lo sconto è del 37%, non del 40%"),
+                    ("metto 8000 euro in un conto che rende il 2% l'anno e lascio dentro anche gli interessi. tra 5 anni quanto ho, senza contare le tasse?", "8.832,65 €"),
+                    ("la ricetta del dolce è per 6 persone con 3 uova, siamo in 10: quante uova ci vanno?", "3 uova × 1,67 = 5"),
+                    ("su una giacca da 90 euro fanno il 20% e poi un ulteriore 15%, quanto la pago?", "61,20 €. In tutto lo sconto è del 32%"),
+                    ("ho 3000 euro in un libretto al 2,5% l'anno e non li tocco, tra 8 anni quanto ho?", "655,21 € se restano dentro"),
+                    ("metto da parte 200 euro al mese per 5 anni al 2%, quanto avrò?", "messi da parte 12.000 €; col 2% l'anno diventano circa 12.604 €")):
+    ver(f"«{frase[:44]}…»", deve in " ".join(C.fatti(frase)), C.fatti(frase))
+for frase in ("ho 2 figli di 8 e 11 anni e una casa da 90 metri, quanto pago in tutto?", "2 biglietti a 15 euro e 3 a 9, più 4 euro di prenotazione: totale?", "un corso da 200 euro e uno da 150 con lo sconto del 10%, totale?"):
+    ver(f"un numero senza posto, si tace: «{frase[:40]}…»", not C._ordine(C._liscia(frase)), C._ordine(C._liscia(frase)))
+for frase in ("ho un affitto di 600 euro al mese che aumenta del 3% l'anno, tra 5 anni quanto pago?", "con l'inflazione al 2% l'anno quanto varranno 10000 euro tra 10 anni?", "guadagno 1500 euro al mese, se metto da parte il 10% quanto ho dopo 2 anni?"):
+    ver(f"non e' un risparmio che rende: «{frase[:40]}…»", not C._risparmi(C._liscia(frase)), C._risparmi(C._liscia(frase)))
+ver("senza contare le tasse: la scheda sul bollo non serve", C.solo_il_conto("metto 8000 euro in un conto che rende il 2% l'anno e lascio dentro anche gli interessi. tra 5 anni quanto ho, senza contare le tasse?")
+    and not C.solo_il_conto("metto 8000 euro in un conto che rende il 2% l'anno per 5 anni, conviene?"))
 ver("i numeri giusti sono accanto alla domanda", davanti and "5,08 € al kg" in davanti[0], davanti[:1])
 davanti.clear()
 asyncio.run(ai_router.chat_completion([], "se tre giorni fa era martedì che giorno sarà dopodomani", username=""))

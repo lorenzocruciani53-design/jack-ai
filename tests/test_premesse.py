@@ -78,6 +78,13 @@ ver("l'annuncio vietato: la frase c'e' anche se l'AI tace", r.startswith("In un 
 r = asyncio.run(ai_router.chat_completion([], "scrivi un annuncio: cerco persona con esperienza per il bar, tel. 000", username=""))["reply"]
 ver("l'annuncio che va bene resta com'e'", "discriminazione" not in r, r[:200])
 
+# I diritti che non scattano ancora: l'aereo con meno di 3 ore di ritardo, la «multa sola» per la ZTL in giorni diversi (24/12/2026).
+for frase, deve in (("il volo per Bari è arrivato con due ore di ritardo, scrivimi il reclamo per i 250 euro", "Con due ore di ritardo i 250, 400 o 600 euro non spettano"), ("il volo era in ritardo di un'ora, voglio il risarcimento", "Con un'ora di ritardo"),
+                    ("l'aereo aveva 90 minuti di ritardo, come chiedo il risarcimento?", "Con un'ora e mezza"), ("sono passato in ztl per quattro giorni di fila, pago una multa sola vero?", "una per giorno")):
+    ver(f"«{frase[:50]}…»", any(deve in x.frase for x in P.trova(frase, OGGI)), P.trova(frase, OGGI))
+for frase in ("volo in ritardo di 4 ore, mi spettano i 250 euro?", "il volo ha avuto un ritardo di tre ore, posso avere i 250 euro?", "aereo cancellato e poi due ore di ritardo, risarcimento?", "nello stesso giorno 3 passaggi in ztl, pago una sola multa?",
+              "prendo l'aereo alle 8, ho paura del ritardo", "il treno ha fatto due ore di ritardo, risarcimento?"):
+    ver(f"niente da dire: «{frase[:50]}…»", not P.trova(frase, OGGI), P.trova(frase, OGGI))
 da = time.perf_counter()
 for t in ("31 giugno " * 140, "annuncio cerco " * 100, "nozze d'oro anni " * 80, "lunedì " * 200, "1/1/" * 300, "cerco ragazza " * 100 + "per il bar"):
     P.trova(t, OGGI)

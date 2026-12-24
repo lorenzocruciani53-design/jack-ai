@@ -780,5 +780,11 @@
   "anche": ["installare raspbian e gestirlo solo dalla rete", "wifi e utente già pronti sulla scheda sd", "raspberrypi.local non risponde", "ho un lampone senza video, come entro", "login pi raspberry non funziona più", "trovare l'indirizzo ip della schedina", "abilitare l'accesso remoto prima del primo avvio", "usarlo come server senza periferiche"],
   "sapere": "Si fa tutto con Raspberry Pi Imager: scegliere modello, sistema (senza monitor va bene Raspberry Pi OS Lite) e scheda, poi in personalizzazione impostare nome dell'host, nome utente, password, Wi-Fi e attivare SSH; scrivere (la scheda viene cancellata). Inserirla, dare corrente, aspettare qualche minuto. Dal computer sulla stessa rete: ssh nomeutente@nomehost.local. Se non risponde, cercare l'indirizzo IP nell'elenco dispositivi del router e usare quello.",
   "mai": "L'utente «pi» con password «raspberry» non esiste più di suo: utente e password si scelgono quando si prepara la scheda.",
-  "fonte": "https://www.raspberrypi.com/documentation/computers/getting-started.html"}
+  "fonte": "https://www.raspberrypi.com/documentation/computers/getting-started.html"},
+ {"nome": "File cancellato da Google Drive: come si recupera",
+  "chiede": ["ho cancellato un file da Google Drive, si recupera?", "recuperare una cartella eliminata da Drive", "dov'è il cestino di Google Drive", "è sparito un file da Google Drive", "dopo quanti giorni Drive svuota il cestino?"],
+  "anche": ["ho svuotato il cestino di Drive per sbaglio", "ho eliminato un documento Google", "foglio Google sparito", "un collega ha cancellato il file condiviso su Drive", "ho cancellato una cartella da drive", "Google Documenti eliminato per errore"],
+  "sapere": "Sì, entro 30 giorni: su drive.google.com aprire il Cestino a sinistra, tasto destro sul file > Ripristina, e torna dov'era. Dopo 30 giorni, o se il cestino è stato svuotato, è perso. Può ripristinarlo solo il proprietario: se il file era di un altro, chiederlo a lui. Se nel cestino non c'è, cercarne il nome nella barra in alto: spesso è stato solo spostato. Con un account di lavoro o di scuola l'amministratore può ancora recuperarlo per 25 giorni dopo che è sparito dal cestino.",
+  "mai": "Il cestino di Drive non è quello del computer: sono due, e vanno guardati tutti e due.",
+  "fonte": "https://developers.google.com/workspace/drive/api/guides/delete?hl=it"}
 ]

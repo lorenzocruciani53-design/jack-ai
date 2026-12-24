@@ -91,6 +91,25 @@ for q, serve in GIUSTI:
     chk(f"lo strumento giusto c'è: «{q}» → {serve}", serve in n, n)
     chk("  e sono meno della metà di tutti", len(n) <= len(CON_APP) / 2, len(n))
 
+# Una domanda e basta: poche regole e quattro strumenti. Sulle stesse 80 domande 58 risposte giuste contro 55, con quasi la meta' da leggere (24/12/2026).
+def corta(testo, tools=TUTTI, prima=(), su_jack=False):
+    mm, tt = dieta.richiesta([{"role": "system", "content": SISTEMA}, *prima, {"role": "user", "content": testo}], tools, su_jack, False, True)
+    return mm[0]["content"], [t["function"]["name"] for t in tt], tt
+
+
+istr2, nomi2, tt2 = corta("ogni quanto si cambia il filtro della cappa?")
+chk("una domanda e basta: cercare, leggere una pagina, i conti, la memoria e l'elenco degli altri", set(nomi2) == {"ricerca_web", "leggi_pagina_web", "calcola", "ricorda_informazione", dieta.ALTRI}, nomi2)
+chk("  pesa molto meno", peso(istr2, tt2) < 0.65 * peso(*dieta_di("ogni quanto si cambia il filtro della cappa?")[::2]), (peso(istr2, tt2), peso(*dieta_di("ogni quanto si cambia il filtro della cappa?")[::2])))
+chk("  ma non mentire resta", "NON MENTIRE MAI" in istr2 and istr2.count("COME RAGIONI") == 1, istr2[:400])
+for q, serve in GIUSTI:
+    n = corta(q, CON_APP)[1]
+    chk(f"  lo strumento giusto c'è anche così: «{q}» → {serve}", serve in n, n)
+for q in ("che piano ho?", "mi puoi chiamare domani mattina?", "quanti messaggi mi restano oggi?", "come collego gmail?", "ricordi come mi chiamo?", "puoi usare il mio pc?", "le mie chat sono private?"):
+    chk(f"  se forse parla di Jack resta tutto: «{q}»", "crea_promemoria" in corta(q)[1], corta(q)[1])
+for q in ("mi sai dire quanto cuoce il farro?", "secondo te conviene il mutuo a tasso fisso?", "ciao, mi spieghi la fotosintesi? grazie"):
+    chk(f"  le formule di cortesia non contano: «{q}»", "crea_promemoria" not in corta(q)[1], corta(q)[1])
+chk("  un «sì» a una proposta di Jack ha i suoi strumenti", "crea_promemoria" in corta("ok", prima=domanda_di_jack)[1], corta("ok", prima=domanda_di_jack)[1])
+
 altri = next(t for t in dieta_di("spiegami la fotosintesi")[2] if t["function"]["name"] == dieta.ALTRI)
 fuori = {t["function"]["name"] for t in TUTTI} - set(dieta_di("spiegami la fotosintesi")[1])
 chk("«altri_strumenti» nomina tutti quelli rimasti fuori", all(n in altri["function"]["description"] for n in fuori), fuori)

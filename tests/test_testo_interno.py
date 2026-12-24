@@ -212,10 +212,14 @@ R._chiama_con_riserve, R._secondo_parere, R._app_collegate, R.search.web_search,
 # ---------------------------------------------------------------- il manuale lo vede solo Jack
 for prima, dopo in (("Va bene di media rigidità: nello studio citato dal manuale, chi dormiva così stava meglio.", "Va bene di media rigidità: nello studio, chi dormiva così stava meglio."),
                     ("Secondo il manuale di Jack, il limite è di 14 giorni.", "Il limite è di 14 giorni."),
-                    ("La guarnizione si cambia da soli e, come dice il manuale, costa pochi euro.", "La guarnizione si cambia da soli e costa pochi euro.")):
+                    ("La guarnizione si cambia da soli e, come dice il manuale, costa pochi euro.", "La guarnizione si cambia da soli e costa pochi euro."),
+                    ("Ecco come fare, un passo alla volta, usando le informazioni che trovi nel manuale (ma senza citarlo).", "Ecco come fare, un passo alla volta."),
+                    ("Meglio di no. Il manuale dice che **la cera** rovina il parquet.", "Meglio di no. **La cera** rovina il parquet."),
+                    ("Stendi due mani sottili.\n\nHo verificato i fatti dal manuale di Jack sulle vernici: tempi e dosi sono giusti.", "Stendi due mani sottili.")):
     chk("senza il manuale: " + prima[:40], I.pulita(prima, "che materasso compro?") == dopo, I.pulita(prima, "che materasso compro?"))
 for uguale_a_prima, domanda in (("Guarda il numero scritto nel manuale dell'auto.", "a quanto gonfio le gomme?"), ("Secondo il manuale, si preme per 5 secondi.", "cosa dice il manuale della caldaia sul reset?"),
-                                ("Controlla il manuale della lavatrice.", "come pulisco il filtro?")):
+                                ("Controlla il manuale della lavatrice.", "come pulisco il filtro?"), ("Il manuale dell'auto dice che va cambiato ogni due anni.", "ogni quanto cambio il liquido dei freni?"),
+                                ("Ho controllato nel manuale della tua lavatrice: il filtro è in basso.", "dove sta il filtro?")):
     chk("il manuale vero resta: " + uguale_a_prima[:40], I.pulita(uguale_a_prima, domanda) == uguale_a_prima, I.pulita(uguale_a_prima, domanda))
 
 chk("«Segui i passi del manuale»", I.pulita("Segui i passi del manuale e in breve ci entri:\n\n1. Scarica il programma.", "come entro nel raspberry?").startswith("Segui questi passi e in breve"))
@@ -223,5 +227,8 @@ chk("«Jack analizza: …» non si vede", I.pulita("Jack analizza: bagno che per
     == "Prima di pagare devi scrivere i difetti, uno per uno.")
 chk("se si parla di Jack resta", I.pulita("Jack risponde quando lo chiami. Così resti libero di fare altro intanto.", "come funziona Jack?").startswith("Jack risponde"))
 
+lista = "## Che cosa mettere in valigia\n- due maglioni\n- una giacca impermeabile con il cappuccio\n- un paio di scarpe comode"
+chk("la scheda sbagliata non si racconta", I.pulita("Qui sono elencate solo le regole per la spiaggia, quindi non si applicano alla tua settimana a Oslo. Le ignoro e preparo la lista.\n\n" + lista, "che metto in valigia?") == lista,
+    I.pulita("Qui sono elencate solo le regole per la spiaggia, quindi non si applicano alla tua settimana a Oslo. Le ignoro e preparo la lista.\n\n" + lista, "che metto in valigia?")[:200])
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

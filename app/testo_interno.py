@@ -205,13 +205,29 @@ _DAL_MANUALE = re.compile(r"(?i)[ ,]{1,2}(?:citat|riportat|indicat|scritt|conten
 _JACK_RAGIONA = re.compile(r"\A\s{0,20}Jack (?:analizza|ragiona|riflette|valuta|pensa|controlla|risponde|legge)\b[^\n.!?]{0,200}[.!?\n]\s{0,20}(?=[A-ZÀ-Ý*#«\d])")
 
 
+# «Qui sono elencate solo le regole per il campeggio, quindi non si applicano al tuo viaggio. Le ignoro e preparo la lista»: parla di una scheda che chi legge non vede.
+_LE_IGNORO = re.compile(r"(?i)\b(?:le|li|la|lo) ignoro\b|\bqui (?:sono|ci sono) (?:elencat\w+ |riportat\w+ )?solo\b")
+
+
+# «…, usando le informazioni che trovi nel manuale (ma senza citarlo).»: un'istruzione per lui finita nella risposta (24/12/2026).
+_USANDO_IL_MANUALE = re.compile(r"(?i)[ ,]{1,2}(?:usando|utilizzando|seguendo|in base a|basandomi su|sulla base di|partendo da)(?: \w+){1,4}? (?:che (?:trovi|trovo|ho|hai|ci sono|sono) )?(?:nel|dal|del|sul) manuale(?: di jack)?\b(?! d[ei'])(?: ?\([^()\n]{0,60}\))?")
+_IL_MANUALE_DICE = re.compile(r"(?im)(?P<prima>^[-*•> \t]*|[.!?] )il manuale(?: di jack)? (?:dice|spiega|riporta|indica|ricorda) che (?P<segni>[*_«\"]{0,3})(?P<poi>\w)")
+_HO_VERIFICATO_SUL_MANUALE = re.compile(r"(?im)(?:^|(?<=[.!?]) )(?:ho|abbiamo) (?:verificat|controllat|ricavat|pres)[oaie] [^.!?\n]{0,60}(?:nel|dal|del|sul|col|con il) manuale(?: di jack)?\b(?! d[ei'])[^.!?\n]{0,160}[.!?]?")
+
+
 def _senza_manuale(testo: str, chiesto: str) -> str:
+    inizio, _, resto = testo.partition("\n\n")
+    if len(inizio) <= 500 and re.search(r"(?i)\bignoro\b", inizio) and len(resto) >= 80 and _LE_IGNORO.search(inizio):
+        tenute = [f for f in re.split(r"(?<=[.!?…])\s+", inizio) if not _LE_IGNORO.search(f)]
+        testo = "\n\n".join(x for x in (" ".join(tenute), resto) if x)
     if testo.lstrip().startswith("Jack ") and "jack" not in chiesto.lower():
         resto = _JACK_RAGIONA.sub("", testo)
         testo = resto if len(resto) >= 40 else testo
     if "manuale" not in testo.lower() or re.search(r"(?i)manual|istruzion|libretto", chiesto):
         return testo
-    testo = re.sub(r"(?i)\b(segui) i passi del manuale\b(?! d[ei'])", r"\1 questi passi", _DAL_MANUALE.sub("", testo))
+    testo = re.sub(r"(?i)\b(segui) i passi del manuale\b(?! d[ei'])", r"\1 questi passi", _DAL_MANUALE.sub("", _USANDO_IL_MANUALE.sub("", testo)))
+    testo = _IL_MANUALE_DICE.sub(lambda m: m["prima"] + m["segni"] + m["poi"].upper(), testo)
+    testo = _HO_VERIFICATO_SUL_MANUALE.sub("", testo).strip() or testo
     return _COME_DICE_IL_MANUALE.sub(lambda m: (" " if m["dopo"] else ", ") + m["poi"] if m["prima"] else m["poi"].upper() if m[0][:1].isupper() else m["poi"], testo)
 
 

@@ -167,6 +167,10 @@ for frase_ in ("scrivilo in modo più educato: Basta con la musica alta, la pros
 for frase_ in ("vorrei un materasso più duro: quale mi consigli?", "rendi il soggiorno più luminoso: che colore metto alle pareti?", "dimmi in modo più semplice: che cos'è il TFR?", "scrivimi una mail gentile per il capo", "correggi: qual'è il problema",
                "ho preso un frullatore su internet, è arrivato sabato: fino a quando posso renderlo?", "vorrei renderla ma il negozio dice di no: come faccio a riavere i soldi?"):
     chk(f"non e' da rifare: {frase_[:45]!r}", not formato.da_riscrivere(frase_) or campi.campo(frase_)[0] != campi.TESTO, campi.campo(frase_))
+for prima_, dopo_ in (("Il cestino li tiene 30 giorni. Ho verificato i fatti dal manuale di Jack: i passaggi sono quelli indicati.", "Il cestino li tiene 30 giorni."),
+                      ("Chiudi qui con una domanda breve o col passo successivo. A chi rivolgersi, se serve qualcuno: un patronato o un avvocato.", "Un patronato o un avvocato."),
+                      ("A chi rivolgersi, se serve: il medico di famiglia.", "Il medico di famiglia."), ("chiudi la finestra con una mano e apri la porta.", "chiudi la finestra con una mano e apri la porta.")):
+    chk(f"i pezzi interni non si vedono: {prima_[:40]!r}", formato.senza_copiature(prima_) == dopo_, formato.senza_copiature(prima_))
 for prima_, dopo_ in (("Le schede dicono che la casa vuota non paga.", "La casa vuota non paga."), ("Secondo la scheda, il termine è di 30 giorni.", "Il termine è di 30 giorni."), ("Attenzione: le schede indicano che serve il modulo.", "Attenzione: serve il modulo."),
                       ("La scheda SIM si toglie così.", "La scheda SIM si toglie così."), ("La scheda tecnica dice che pesa 2 kg.", "La scheda tecnica dice che pesa 2 kg."), ("Il manuale dice che va spenta.", "Il manuale dice che va spenta.")):
     chk(f"le schede non si nominano: {prima_[:40]!r}", formato.senza_copiature(prima_) == dopo_, formato.senza_copiature(prima_))
@@ -178,6 +182,14 @@ chk("la scelta aperta dentro i suggerimenti sta per conto suo", "- Aggiungere le
 for frase_ in ("mail all'hotel: arriviamo dopo le 23, ci tengono la stanza?", "messaggio per Luca: passi tu a prendere il pane?"):
     chk(f"un testo anche con la domanda: {frase_[:35]!r}", campi.campo(frase_) == (campi.TESTO, 2), campi.campo(frase_))
 chk("«accorcialo» rifa' il testo di prima", formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "```testo\nCiao a tutti\n```"}]) and not formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "Ciao"}]))
+# Il comando sotto il testo vale come sopra (24/12/2026).
+SUO_ = "Ciao Paolo, scusa se ti rompo ancora ma non mi hai ridato i soldi della cena, sono passati due mesi e ogni volta trovi una scusa nuova. Fammi sapere quando passi"
+for comando_, pezzo_, solo_ in (("dimezzalo", "Subito il suo testo rifatto", True), ("correggi", "Subito il testo corretto", True), ("lo mando così?", "se va bene cosi' o no", False), ("cosa rispondo?", "Subito il testo pronto da copiare", False),
+                                ("riassumi", "il succo, in una frase", True), ("traduci in tedesco", "Subito la traduzione", True)):
+    for q_ in (f"{comando_}\n\n{SUO_}", f"{SUO_}\n\n{comando_}"):
+        campo_, sicuro_ = campi.campo(q_)
+        forma_ = formato.stampo(campo_, sicuro_, lungo=formato.testo_lungo(q_, []), correggere=formato.da_correggere(q_), riscrivere=formato.da_riscrivere(q_), speciale=formato.speciale(q_))
+        chk(f"la forma giusta sopra e sotto: {comando_!r}", pezzo_ in forma_ and formato.senza_strumenti(q_) == solo_, (campo_, sicuro_, forma_[230:320], formato.senza_strumenti(q_)))
 rifare = formato.stampo(campi.TESTO, 2, riscrivere=True)
 chk("il modulo toglie le minacce e tiene i fatti", "minacce" in rifare and "i fatti" in rifare and "```testo" in rifare and len(rifare) < 1150 and "Oggetto" not in rifare)
 chk("correggere vince su rifare", "Cambia solo gli errori" in formato.stampo(campi.TESTO, 2, correggere=True, riscrivere=True))

@@ -1617,6 +1617,7 @@ def _attesa_posto() -> float | None:
 # In questa richiesta il modello riceve solo gli strumenti e le istruzioni che servono (dieta.py): lo accende
 # chat_completion per le chat normali.
 _A_DIETA: contextvars.ContextVar = contextvars.ContextVar("jack_a_dieta", default=False)
+_UNA_DOMANDA: contextvars.ContextVar = contextvars.ContextVar("jack_una_domanda", default=False)   # una domanda e basta: poche regole e quattro strumenti (dieta.py)
 _BASTA_SCRIVERE: contextvars.ContextVar = contextvars.ContextVar("jack_basta_scrivere", default=False)   # il suo testo da sistemare: niente strumenti
 
 
@@ -1637,7 +1638,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
     if tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         # Non al modello a pagamento: quello rilegge a un decimo del prezzo istruzioni e strumenti sempre uguali.
-        messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get())
+        messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get())
     messages = _con_la_forma(messages)
     try:
         return _asciutta(await _chiama_con_riserve_subito(messages, model, tools))
@@ -2992,6 +2993,8 @@ async def chat_completion(
         # «Biglietto per il matrimonio di Sara»: e' un testo e basta, le schede (il Colosseo!) confondono e fanno aspettare. Restano le sicure se poggia su una cosa da controllare.
         sicure, forse = sicure if premesse.da_per_vero(chiesto) else [], []
         dal_manuale = manuale.testo(sicure) + premesse.SE_NON_E_COSI if sicure else ""
+    if vicino == vicinanza.GIU and sicure and dal_manuale and vicinanza.vuole_una_risposta(chiesto):
+        vicino = vicinanza.MAGARI   # «è morto mio zio e ha solo debiti, come faccio a non pagarli?»: la scheda resta, e la prima frase e' per lui
     detto_cosi, vicino = vicino, "" if vicino in vicinanza.IN_DUBBIO else vicino
     if vicino:
         cerca, regola, dal_manuale, forse, dillo, storte = None, "", "", [], "", []
@@ -3379,6 +3382,8 @@ async def chat_completion(
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
         if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
             _FORMA.set((messages[-1]["content"], stampo))
+    elif vocale:
+        _FORMA.set((messages[-1]["content"], formato.A_VOCE))
     stato = {
         "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale, "a_fondo": proponi,
         "nomi_attivi": {t["function"]["name"] for t in tools},
@@ -3409,6 +3414,8 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
+    _UNA_DOMANDA.set(bool(normale and in_chat and domanda is None and not (image_data_url or video_frames or chieste or contestato or progetto_codice or luogo_pc)
+                          and campo in (campi.DOMANDA, campi.PROCEDURA, campi.DELICATO, campi.DECISIONE, campi.CONTI, campi.IDEE, campi.CHIACCHIERA)))
     _BASTA_SCRIVERE.set((versi_e_basta or sul_suo and formato.senza_strumenti(chiesto, history) or not (app_collegate or riga_team or chieste and not campi.scrivi_a(chiesto)) and formato.basta_scriverlo(chiesto, campo, sicuro))
                         and not _ha_allegati(history, user_message) and not del_progetto.get("file"))
     if (normale and in_chat and not vocale and not vicino and domanda is None and campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE)
@@ -6438,6 +6445,7 @@ def _nomi_strumenti() -> set:
                     if isinstance(t, dict) and isinstance(t.get("function"), dict) and t["function"].get("name"):
                         _NOMI_STRUMENTI.add(t["function"]["name"])
         _NOMI_STRUMENTI.add(dieta.ALTRI)
+        _NOMI_STRUMENTI.update(s["function"]["name"] for lista in connettori_strumenti.STRUMENTI.values() for s in lista)
     return _NOMI_STRUMENTI
 
 
@@ -6451,6 +6459,8 @@ def senza_nomi_strumenti(testo: str) -> str:
     trovato = lambda s: any(m.group(0).strip("`") in nomi for m in _RE_NOME_STRUMENTO.finditer(s))
     if not testo or not trovato(testo):
         return testo
+    # «Vuoi usare la mail (posta_a_tanti) o il testo da copiare?»: via la parentesi, la frase resta (24/12/2026).
+    testo = re.sub(r" ?\([`*]{0,3}([a-z]+(?:_[a-z]+){1,5})[`*]{0,3}\)", lambda m: "" if m[1] in nomi else m[0], testo)
     righe = []
     codice = False  # dentro un blocco di codice non si tocca niente
     for riga in testo.split("\n"):

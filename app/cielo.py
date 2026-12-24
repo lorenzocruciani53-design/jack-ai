@@ -41,7 +41,7 @@ _FINE_SETTIMANA = re.compile(r"\b(?:week ?-?end|fine settimana|finesettimana)\b"
 _IL_NUMERO = re.compile(r"\b(?:il|per il|al) (?P<n>[12]?\d|3[01])\b(?! (?:euro|km|metri|persone|%|per cento|gradi|anni|ore|minuti))(?![:.,]\d)")
 # «Perché piove?», «che tempo faceva nel 1985», «montare a neve», «pioggia acida»: non si guarda fuori.
 _NON_E_FUORI = re.compile(r"\b(?:perche (?:piove|nevica|grandina|fa|c'e)|faceva|pioveva|nevicava|ha (?:fatto|piovuto|nevicato)|a neve|pioggia acida|come si (?:forma|dice)|significa|vuol dire|tradu\w+|in inglese|proverbio|poesia|"
-                          r"analisi|che tempo (?:verbale|e il verbo)|scrivi\w*|racconta\w*|storia|favola|serra)\b")
+                          r"analisi|che tempo (?:verbale|e il verbo)|scrivi\w*|racconta\w*|storia|favola|serra|frase|soggetto|verbo|impersonale|sinonim\w+|modo di dire|grammatica\w*|avverbi\w*|complement\w+)\b")
 
 _PREP = r"(?:a|ad|in|per|su|sul|sulla|sullo|verso|di|da|fino a|vicino a|dalle parti di|zona|provincia di)"
 _CON_LA_MAIUSCOLA = re.compile(r"(?<![\w'’])(?i:" + _PREP + r") (?P<p>[A-ZÀ-Þ][\wà-ÿ'’-]*(?: (?:(?:di|del|della|dei|delle|sul|sulla|in|al|d['’]) ?)?[A-ZÀ-Þ][\wà-ÿ'’-]*){0,3})")
