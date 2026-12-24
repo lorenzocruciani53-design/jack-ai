@@ -203,4 +203,11 @@ z = cu([[1, 360], [1, 342]], 342); chk("il limite messo anche tra le voci: resta
 chk("e se ci sta, niente", cu([[1, 342], [1, 360]], 360) is None)
 chk("per i totali la regola resta quella", cu([[1, 360], [1, 342]], 342, "!=") is None)
 chk("«probleme» al posto di «problemi»", pc._elenco({"probleme": [{"tipo": "data"}]}, "problemi") == [{"tipo": "data"}] and pc._elenco({"scuse": "x"}, "problemi") is None and pc._elenco({"voti": []}, "voti") == [])
+def dop(*voti):
+    v = {"voti": [{"n": n, "voto": x, **({"di": di} if di else {})} for n, (x, di) in enumerate(voti, 1)]}
+    return list(pc._senza_doppi(v, pc._voti(v)).values())
+chk("un doppione cade se l'altro resta, prima o dopo", dop(("si", 0), ("doppio", 1)) == ["si", "no"] and dop(("doppio", 2), ("forse", 0)) == ["no", "forse"])
+chk("se l'altro è stato scartato, decide la seconda opinione", dop(("no", 0), ("doppio", 1)) == ["no", "rivedi"])
+chk("due che si indicano a vicenda: ne resta uno", dop(("doppio", 2), ("doppio", 1)) == ["rivedi", "no"])
+chk("doppio di se stesso o di nessuno: si rivede", dop(("doppio", 1), ("doppio", 0)) == ["rivedi", "rivedi"])
 print("TUTTO OK" if ok else "CI SONO ERRORI"); sys.exit(0 if ok else 1)
