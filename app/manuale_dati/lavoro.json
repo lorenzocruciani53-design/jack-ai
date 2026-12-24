@@ -1049,5 +1049,11 @@
   "sapere": "Per i contanti allo sportello serve la delega INPS (modulo AP14), da consegnare all'INPS, con la firma autenticata: funzionario INPS, Comune, notaio o cancelliere (all'estero il consolato). Se il pensionato non può firmare, lo attesta il funzionario. Poi il delegato va allo sportello con un documento. Se la pensione va su conto corrente la delega viene revocata: per usare quei soldi serve la delega sul rapporto, in banca o in Posta. Contanti solo fino a 1.000 euro netti. Se non capisce più, serve l'amministratore di sostegno.",
   "mai": "Con la morte del pensionato la delega finisce: non si può più ritirare né prelevare per suo conto.",
   "fonte": "https://www.inps.it/content/dam/inps-site/moduli/ap14/IT/AP14_Del_Riscossione.pdf",
-  "fino": "2027-12-31"}
+  "fino": "2027-12-31"},
+ {"nome": "Turno cambiato all'ultimo momento",
+  "chiede": ["mi hanno cambiato il turno dall'oggi al domani, possono farlo", "il capo mi cambia i turni all'ultimo minuto", "quanto preavviso serve per cambiare un turno", "posso rifiutare un cambio di turno", "mi avvisano la sera prima che lavoro la mattina dopo", "cambio turno senza preavviso", "i turni ce li danno all'ultimo momento"],
+  "anche": ["spostamento del turno", "turni cambiati di continuo", "orario di lavoro modificato senza avvisare", "mi hanno spostato il riposo"],
+  "sapere": "Dipende dal contratto. Tempo pieno: i turni li decide il datore e la legge non dice quanti giorni prima deve avvisare; le condizioni per cambiarli devono però essere scritte nei documenti dell'assunzione, e il preavviso spesso è nel contratto collettivo. Part time: può cambiare l'orario solo se si è firmata una clausola elastica, con 2 giorni lavorativi di preavviso, salvo altri accordi. Se l'orario di regola non si può prevedere: senza un preavviso ragionevole si può rifiutare, e non può essere punito. Tra un turno e l'altro servono sempre 11 ore.",
+  "mai": "Non presentarsi al turno nuovo senza dire niente può costare un richiamo: si risponde subito per iscritto, spiegando il motivo.",
+  "fonte": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2022-06-27;104~art9"}
 ]

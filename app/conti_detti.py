@@ -65,7 +65,7 @@ def cifre(testo: str) -> str:
         n = _parola(p) if p.isalpha() else None
         dopo = pezzi[i + 2] if i + 2 < len(pezzi) and pezzi[i + 1].isspace() else ""
         per_cento = p == "cento" and len(fuori) >= 2 and fuori[-2] == "per"
-        if n is None or per_cento or p in _ARTICOLO and dopo not in ("per", "percento", "virgola", "più", "piu", "meno", "diviso", "fratto", "milione", "milioni"):
+        if n is None or per_cento or p in _ARTICOLO and not (p == "sei" and dopo in ("ore", "giorni", "euro", "mesi", "anni", "minuti", "persone", "settimane")) and dopo not in ("per", "percento", "virgola", "più", "piu", "meno", "diviso", "fratto", "milione", "milioni"):
             fuori.append(p)
             i += 1
             continue
@@ -112,6 +112,21 @@ _TEMPI = {"second": 1 / 60, "minut": 1, "or": 60, "giorn": 1440, "settiman": 100
 _RE_IN_TEMPO = re.compile(rf"\bquant[ie] (second|minut|or|giorn|settiman)[ie] (?:sono|fanno|ci sono in|ci stanno in|in|corrispondono a) (?:un |una |un')?{_N}? ?(second|minut|or|giorn|settiman)[ieoa]\b"
                           rf"(?: e (?:(mezz[ao]|un quarto|3 quarti)|{_N}(?: minuti)?))?")
 
+# «6 ore e 45 a 11 euro l'ora»: l'AI, con accanto la scheda sulle pause, toglieva dieci minuti (24/12/2026).
+_DI_ORE = rf"{_N} ?(?:ore|ora|h)\b(?:(?: e|,)? (?:(mezz[ao]|un quarto|3 quarti)\b|(\d{{1,2}})(?: ?(?:minuti|min)\b)?(?! ?(?:€|euro|ore)|[\d.,:]))?)?"
+_L_ORA = r" ?((?:€|euro) ?)?(?:l'ora|all'ora|ad ora|per ora|per ogni ora|orari[ae]?|[/x] ?(?:h|ora))\b"
+_RE_PAGA = (re.compile(rf"{_DI_ORE}[^\d?!.]{{0,40}}?\b(?:a|per|x|da) (?:€ ?)?{_N}{_L_ORA}"), re.compile(rf"{_N}{_L_ORA}[^\d?!]{{0,60}}?{_DI_ORE}"))
+_RE_SOLDI = re.compile(r"€|\beuro\b|\b(?:guadagn|prend|pag|dann|lavor)")
+_RE_ORE_ATTACCATE = re.compile(r"\b(\d{1,2}) ?h ?(\d{2})\b")
+_RE_SOLO_IL_CONTO = re.compile(r"\b(?:quanto|quant'e|quant[ie]|calcola\w*|conto|percentuale|somma)\b")
+_RE_NON_SOLO = re.compile(r"\b(?:poss\w+|dev\w+|spett\w+|obblig\w+|legg[ei]|legal\w+|diritt\w+|scad\w+|entro|tass[ae]|nett[oaie]|lord[oaie]|contribut\w+|conviene|giust[oa]|bast\w+|dos[ei]|medicin\w+|perche|come mai)\b")
+
+
+def solo_un_conto(messaggio: str) -> bool:
+    """La domanda chiede solo quanto fa, e il conto l'ha gia' fatto il programma: le schede del manuale accanto confondono e basta."""
+    piana = (messaggio or "").lower().translate(str.maketrans("àèéìòù", "aeeiou"))
+    return len(piana) <= 300 and bool(_RE_SOLO_IL_CONTO.search(piana)) and not _RE_NON_SOLO.search(piana) and piana.count("?") < 2 and bool(fatti(messaggio))
+
 
 def _num(t: str) -> float:
     return float(t.replace(".", "").replace(",", ".")) if "," in t or re.fullmatch(r"\d{1,3}(?:\.\d{3})+", t) else float(t)
@@ -129,6 +144,15 @@ def scritto(v: float, decimali: int = 2) -> str:
 def _circa(v: float) -> str:
     detto = scritto(v)
     return detto if abs(_num(detto.lstrip("-")) - abs(v)) < 1e-6 else f"circa {detto}"
+
+
+def _paga(ore: str, parte: str | None, minuti: str | None, euro: str) -> list[str]:
+    in_piu = {"m": 30, "u": 15, "3": 45}[parte[0]] if parte else int(minuti or 0)
+    if in_piu > 59 or not 0 < (quante := _num(ore)) <= 1000:
+        return []
+    detto = f"{scritto(quante)} ore" + (f" e {in_piu} minuti" if in_piu else "")
+    in_ore = f" ({scritto(quante + in_piu / 60, 4)} ore)" if in_piu else ""
+    return [f"{detto}{in_ore} a {scritto(_num(euro))} euro l'ora fanno {_circa((quante + in_piu / 60) * _num(euro))} euro"]
 
 
 def fatti(messaggio: str) -> list[str]:
@@ -178,6 +202,13 @@ def fatti(messaggio: str) -> list[str]:
         quanto += {"mezz": 0.5, "un quarto": 0.25, "3 quarti": 0.75}.get(m[4].rstrip("ao") if m[4] and m[4].startswith("mezz") else m[4], 0) * _TEMPI[m[3]] if m[4] else _num(m[5]) if m[5] and m[3] == "or" else 0
         if m[1] != m[3]:
             note.append(f"{re.sub(r'^quant[ie] [a-z]+ (?:sono|fanno|ci sono in|ci stanno in|in|corrispondono a) ', '', m[0])} = {_circa(quanto / _TEMPI[m[1]])} {m[1]}{'e' if m[1] in ('or', 'settiman') else 'i'}")
+    con_ore = _RE_ORE_ATTACCATE.sub(r"\1 ore e \2", t)
+    di_soldi = bool(_RE_SOLDI.search(t))   # «a 100 all'ora» da solo e' una velocita'
+    for m in _RE_PAGA[0].finditer(con_ore):
+        note += _paga(m[1], m[2], m[3], m[4]) if m[5] or di_soldi else []
+    if not any("l'ora" in n for n in note):
+        for m in _RE_PAGA[1].finditer(con_ore):
+            note += _paga(m[3], m[4], m[5], m[1]) if m[2] or di_soldi else []
     if not note and (re.search(rf"\b{_CHIEDE}\b", t) or _RE_CATENA.fullmatch(t.strip(" ?!.="))):
         for m in _RE_CATENA.finditer(t):
             passi = [(x[1], x[2]) for x in _RE_PASSO.finditer(re.sub(r"€|euro", "", m[0]))]

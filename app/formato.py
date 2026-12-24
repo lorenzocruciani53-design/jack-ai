@@ -363,6 +363,8 @@ def applica_correzioni(risposta: str, domanda: str) -> str:
         if (len(com_era.findall(domanda)) == 1 == len(com_era.findall(testo)) and not giusto.search(com_era.sub("", testo))
                 and not (com_era.search(dopo) and giusto.search(testo))):
             testo = com_era.sub(lambda _: dopo, testo)
+    if (m := re.match(r"\s*[«\"“]?([a-zà-ÿ])(?=[a-zà-ÿ' ])", testo)) and not re.match(r"\s*(?:www|http|e-?mail:)", testo):   # corretto tutto, ma cominciava ancora minuscolo
+        testo = testo[:m.start(1)] + m[1].upper() + testo[m.end(1):]
     return risposta[:blocco.start(1)] + testo + risposta[blocco.end(1):]
 
 
