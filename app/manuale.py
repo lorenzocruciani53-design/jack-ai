@@ -38,6 +38,7 @@ ABBASTANZA = 0.42   # quanto una voce deve somigliare alla domanda (0-1, vedi _p
 SICURE_PAROLE = 0.5 # quando si puo' chiedere: 59 giuste su 100, 2 sbagliate...
 FORSE_PAROLE = 0.1  # ...e per le altre quella giusta e' fra le prime otto: 95 su 100 in tutto, 97 coi racconti lunghi
 VICINE = 0.72       # le altre voci si aggiungono solo se somigliano quasi quanto la prima
+RITROVATA = 0.6     # quanto deve somigliare alle parole che un'AI manderebbe al web una voce a cui la domanda non somigliava; se somigliava gia' basta ABBASTANZA
 DISTACCO = 0.1      # se la seconda e' cosi' vicina alla prima le parole non dicono quale: per iscritto sceglie l'AI svelta, a voce si danno tutte e due
 # Con le parole e il significato (_insieme), il 23/12/2026 su 296 domande di casa:
 PESO_PAROLE = 0.3
@@ -267,6 +268,14 @@ def parole_piene(testo: str) -> list[str]:
     return _da_guardare(testo)
 
 
+def quanto_dicono(alcune: str, domanda: str) -> float:
+    """Quanta parte di una domanda sta in queste parole, da 0 a 1: quelle rare contano di piu'. 1 se non si puo' dire."""
+    if _in_lettura and _indice is None or not (sue := set(_da_guardare(domanda))):
+        return 1.0
+    ind, dette = _carica(), set(_da_guardare(alcune))
+    return sum(ind.peso(p) for p in sue & dette) / (sum(ind.peso(p) for p in sue) or 1.0)
+
+
 def _da_guardare(domanda: str) -> list[str]:
     tutte = parole(domanda)
     return tutte if len(tutte) <= AL_MASSIMO else tutte[:AL_MASSIMO // 2] + tutte[-AL_MASSIMO // 2:]
@@ -402,6 +411,17 @@ def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False
         sicure = [t for t in parole_e_basta if netta and t[0] >= SICURE_PAROLE]
         forse = [(_solo_parole(p), v) for p, _, v in _voci(pesate[:IN_FORSE_PAROLE]) if p >= FORSE_PAROLE]
     return ([v for _, _, v in sicure], []) if sicure else ([], forse)
+
+
+_ANNO = re.compile(r"(?i)\b(?:italia|20\d\d)\b")
+
+
+def ritrovate(cercate: str, forse: list[tuple[float, dict]]) -> list[dict]:
+    """Chi chiede racconta («mamma ha l'apparecchietto sul dito che dice 91»), l'AI che sceglie le parole per il motore di ricerca chiama la cosa col suo nome
+    («saturimetro valori normali»): con quelle si ritrova la voce che con le parole di lui sembrava lontana. forse: quelle che c'erano gia' (scelte)."""
+    gia = [v for _, v in forse]
+    buone = [(p, v) for p, _, v in _voci(_pesa(_ANNO.sub(" ", cercate), "")[:4]) if p >= (ABBASTANZA if any(v is g for g in gia) else RITROVATA)]
+    return [v for p, v in buone if p > buone[0][0] - DISTACCO][:A_VOCE]
 
 
 def da_sole(forse: list[tuple[float, dict]]) -> list[dict]:

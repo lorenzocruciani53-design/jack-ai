@@ -60,6 +60,13 @@ for f in NO:
 for f, vero in {"ho 74 anni, ogni quanto devo rinnovare la patente?": True, "quando si paga l'imu?": True, "come funziona il tfr?": True, "quanto preavviso devo dare?": True, "la garanzia vale anche se ho perso lo scontrino?": True,
                 "devo fare lo scontrino se vendo le mie collane?": False, "mia zia è morta, chi paga la successione?": False, "posso detrarre l'abbonamento della metro?": False}.items():
     chk(f"dice tutto: {vero}: {f}", regole.basta(f) is vero and cerca(f), cerca(f))
+# Un racconto da cui escono solo parole qualunque: meglio niente che pagine su un'altra cosa (24/12/2026).
+for f in ("mia suocera dorme sul divano da quando russo come un trattore, e di giorno sbadiglio pure al semaforo: che posso fare?", "ho visto dei puntini rossi sulla pancia di mia figlia dopo la piscina, dobbiamo preoccuparci?",
+          "le ceneri del nonno le vorremmo spargere sul lago dove pescava, che permesso serve?"):
+    chk(f"dicono troppo poco: {f[:45]}…", cerca(f) == "", cerca(f))
+chk("i nomi e gli importi non contano", cerca("Brambilla della Verdolini mi deve 1.234,50 euro: posso rifiutare gli straordinari?") != "", cerca("Brambilla della Verdolini mi deve 1.234,50 euro: posso rifiutare gli straordinari?"))
+chk("TUTTO MAIUSCOLO e' una domanda come le altre", cerca("IL CAPO MI PUO' NEGARE LE FERIE?") != "")
+chk("un posto rimasto fuori: non basta", regole.basta("per Reykjavik serve il passaporto?") is False)
 chk("un testo incollato non si cerca", not cerca("che vuol dire questa clausola?\n\n" + "Il conduttore si obbliga a versare la caparra entro trenta giorni dalla firma del contratto. " * 3))
 
 # Quello che e' di chi scrive non esce mai, nemmeno insieme a una regola.

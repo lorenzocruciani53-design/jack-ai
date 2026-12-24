@@ -19,6 +19,8 @@ from . import manuale
 
 LUNGA = 700      # caratteri: oltre e' un testo incollato
 PAROLE = 13      # quante al massimo escono
+POCHE = 0.3      # se dicono meno di cosi' della domanda non si cerca: di «russo cosi' forte che mia moglie dorme sul divano» usciva «moglie giorno semaforo»
+QUASI_TUTTO = 0.45   # se dicono almeno cosi' bastano da sole
 
 # Di che regola si parla: ne serve almeno una.
 _TEMI = r"""
@@ -109,6 +111,15 @@ def _piatto(testo: str) -> str:
     return " ".join(re.sub(r"(?<=\b[eo])'(?=\s)|(?<=\bpu[o])'(?=\s)", "", t).split())
 
 
+# Nomi, ditte, importi: non escono mai, e quindi non contano quando si guarda se le parole che escono dicono abbastanza.
+_SUOI = re.compile(r"(?<=[\w,;:'’] )[A-ZÀ-Þ][\w'’]+|(?<=['’])[A-ZÀ-Þ]\w+|\d[\d.,]*")
+
+
+def _quanto_dicono(parole, domanda: str) -> float:
+    tutte = " ".join(parole)
+    return manuale.quanto_dicono(tutte, _SUOI.sub(lambda m: m[0] if m[0] in tutte else " ", domanda) if domanda != domanda.upper() else domanda)
+
+
 def cosa_cercare(domanda, adesso: datetime | None = None) -> str:
     """Le parole della regola da cercare («patente rinnovare ogni quanto 52 anni 2026»), o ""."""
     if not isinstance(domanda, str) or not 8 <= len(domanda) <= LUNGA:
@@ -131,14 +142,18 @@ def cosa_cercare(domanda, adesso: datetime | None = None) -> str:
         temi = [p for p in fuori if _TEMA.fullmatch(p) or _DURATA.fullmatch(p)]
         altre = [p for p in fuori if p not in temi][:max(0, PAROLE - len(temi))]
         fuori = [p for p in fuori if p in temi or p in altre][:PAROLE]
+    if _quanto_dicono(fuori, domanda) < POCHE:
+        return ""
     return f"{' '.join(fuori)} {(adesso or datetime.now()).year}"
 
 
 def basta(domanda) -> bool:
-    """Le parole di cosa_cercare dicono tutto? Falso se ne esce una sola di sostanza e della domanda ne restano fuori altre: «devo fare lo scontrino se vendo i
-    miei quadri?» cercava solo lo scontrino."""
+    """Le parole di cosa_cercare dicono tutto? Falso se ne esce una sola di sostanza e della domanda ne restano fuori altre («devo fare lo scontrino se vendo i
+    miei quadri?» cercava solo lo scontrino), o se in un racconto ne escono poche."""
     piatto = _piatto(domanda)
     escono = {m[0] for m in _ESCE.finditer(piatto)} | {m[0] for m in _DURATA.finditer(piatto)}
+    if manuale.quanto_dicono(" ".join(escono), domanda) < QUASI_TUTTO:
+        return False
     if sum(not _CHI.fullmatch(p) and not _COME.fullmatch(p) for p in escono) >= 2:
         return True
     resto = " ".join(p for p in _ESCE.sub(" ", _DURATA.sub(" ", piatto)).split() if p.strip("?!.,;:'\"") not in _DICE_POCO)

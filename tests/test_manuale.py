@@ -84,6 +84,14 @@ with tempfile.TemporaryDirectory() as cartella:
     due = "rubinetto incrostato che perde"
     ok({v["nome"] for v in m.scelte(due, None, True)[0]} == {"Calcare sul rubinetto", "Rubinetto che gocciola"}, f"«{due}»: a voce tutte e due")
     ok(m.scelte(due)[0] == [] and {v["nome"] for _, v in m.scelte(due)[1]} >= {"Calcare sul rubinetto", "Rubinetto che gocciola"}, "per iscritto si sceglie dopo")
+    # Con le parole che un'AI manderebbe al web si ritrova la voce che lui racconta con altre parole.
+    nomi = lambda cercate, forse=(): [v["nome"] for v in m.ritrovate(cercate, list(forse))]
+    ok(nomi("rimuovere calcare rubinetto Italia 2026") == ["Calcare sul rubinetto"], f"dalle parole da cercare alla voce: {nomi('rimuovere calcare rubinetto Italia 2026')}")
+    ok(nomi("orari treni Lodi Milano Italia 2026") == [] and nomi("") == [] and nomi("Italia 2026") == [], "se parlano d'altro niente")
+    poco = "guarnizione della lavatrice"
+    vicina = next(v for _, v in m._indice.voci if v["nome"] == "Rubinetto che gocciola")
+    p = m._pesa(poco, "")[0][0]
+    ok((nomi(poco) == []) == (p < m.RITROVATA) and (nomi(poco, [(0.6, vicina)]) == [vicina["nome"]]) == (p >= m.ABBASTANZA), f"a una che somigliava gia' alla domanda basta meno ({p:.2f})")
     lungo = "il rubinetto e la bolletta del cane " * 3000
     da = time.perf_counter()
     m.nota(lungo)

@@ -155,6 +155,16 @@ TOPI = "ogni notte sento raschiare dentro il muro, che faccio?"
 chiedi(TOPI, (0, "SCHEDA: 1"))
 chk("sceglie una voce del manuale: va accanto alla domanda e non si cerca", len(viste) == 1 and not cercate and "Dal manuale di Jack" in accanto[-1] and accanto[-1].count("\n- ") == 1, (viste, cercate, accanto[-1][-300:]))
 chk("la forma della risposta resta in fondo, dopo la voce", accanto[-1].startswith(TOPI) and accanto[-1].index("Dal manuale") > len(TOPI))
+detto, _ = chiedi(TOPI, (0, "CERCA: topi nel muro rumori notte trappole"))
+chk("cerca, e le sue parole ritrovano la voce: tutte e due", cercate == ["topi nel muro rumori notte trappole"] and "pagine davanti" in detto and any("lana di ferro" in a for a in accanto), (cercate, detto, accanto[-1][-200:]))
+detto, _ = chiedi("il gatto mi ha graffiato il divano di pelle, come lo aggiusto?", (0, "CERCA: riparare graffi divano pelle"))
+chk("cerca un'altra cosa: niente voce", cercate == ["riparare graffi divano pelle"] and not any("manuale" in a for a in accanto), (cercate, accanto[-1][-200:]))
+# Le regole scritte a mano sanno solo un pezzo e l'AI dice che non serve: vale lei. Se dicono tutto valgono loro.
+from app import regole  # noqa: E402
+PEZZO, TUTTO = "devo fare lo scontrino se vendo le mie collane?", "quando si paga l'imu?"
+chk("(una dice un pezzo, l'altra tutto)", regole.cosa_cercare(PEZZO) and not regole.basta(PEZZO) and regole.basta(TUTTO))
+chiedi(PEZZO, (0, "NO"))
+chk("un pezzo solo, e l'AI dice NO: non si cerca", len(viste) == 1 and not cercate, (viste, cercate))
 chiedi(TOPI, (0, "NO"))
 chk("dice NO: niente voce", "manuale" not in accanto[-1] and not cercate, accanto[-1][-200:])
 chiedi(TOPI, (9, ""), (9, ""))
