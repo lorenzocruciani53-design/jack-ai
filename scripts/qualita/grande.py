@@ -411,7 +411,7 @@ def main() -> None:
     f = comandi.add_parser("fai")
     f.add_argument("nome")
     f.add_argument("--vero", action="store_true")
-    for opzione, valore in (("--argomenti", ""), ("--giri", "1"), ("--versione", ""), ("--cervello", ""), ("--parte", "1/1"), ("--senza", ""), ("--tetto", ""), ("--pausa", "")):
+    for opzione, valore in (("--argomenti", ""), ("--giri", "1"), ("--versione", ""), ("--cervello", ""), ("--parte", "1/1"), ("--senza", ""), ("--tetto", ""), ("--pausa", ""), ("--solo", "")):
         f.add_argument(opzione, default=valore)
     n = comandi.add_parser("rileggi")
     n.add_argument("nome")
@@ -443,7 +443,8 @@ def main() -> None:
         scelti = [x for x in a.argomenti.split(",") if x] or list(ARGOMENTI)
         da, _, fino = a.giri.partition("-")
         giri = {g % 10 for g in range(int(da), int(fino or da) + 1)}
-        quali = [(x, q) for x in scelti for q in leggi(x) if q["n"] % 10 in giri]
+        solo = {x for x in a.solo.split(",") if x}   # queste domande e basta, di qualunque giro: per provare una correzione su quelle che riguarda
+        quali = [(x, q) for x in scelti for q in leggi(x) if (f"{x}-{q['n']:03}" in solo if solo else q["n"] % 10 in giri)]
         random.Random(7).shuffle(quali)  # gli argomenti mescolati: se ci si ferma a meta', la meta' fatta vale per tutti
         io, quanti = (int(x) for x in a.parte.split("/"))
         quali = quali[io - 1::quanti]
