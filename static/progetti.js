@@ -121,6 +121,21 @@
     t.focus();
   }
 
+  // Solo quello che e' cambiato mentre non c'era. Letto, si chiude.
+  function rientro(box, { d }) {
+    if (!d.rientro?.length) return;
+    const s = elemento("section", "pj-ritorno"), t = elemento("div", "pj-ritorno-testa"), l = elemento("ul");
+    t.append(elemento("h2", "", "Da quando manchi"), icona(CHIUDI, "Chiudi", async () => { s.classList.add("va"); if (!(await chiama("rientro", { method: "DELETE" }))) s.classList.remove("va"); }));
+    const giorno = (x) => new Date(x + "T12:00:00").toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long" });
+    for (const x of d.rientro) {
+      const v = elemento("li");
+      v.append(elemento("span", "pj-etichetta", x.che === "nuovo" ? "Ho trovato" : x.che === "via" ? "Non risulta più" : x.che === "scaduta" ? `Scaduta il ${giorno(x.data)}` : `Scade il ${giorno(x.data)}`), scritto("p", "", x.testo));
+      l.append(v);
+    }
+    s.append(t, l);
+    box.append(s);
+  }
+
   const chiavi = (x) => aperta.perche.has(x.id);
   function avvisoDi(x) {
     const v = elemento("li", "pj-avviso" + (x.dubbio ? " dubbio" : ""));
@@ -358,6 +373,7 @@
 
   // Cosa guarda ogni pezzo: se non e' cambiato non si ridisegna.
   const PEZZI = {
+    rientro: [rientro, (a) => [a.d.rientro]],
     scheda: [scheda, (a) => [a.d.scheda, a.d.scheda ? 0 : a.d.al_lavoro]],
     trovati: [trovati, (a) => a.radice.contains(document.activeElement) && document.activeElement.closest(".pj-foglio") ? SCRIVE : [a.d.trovati, a.d.file.map((f) => f.url)]],
     servono: [servono, (a) => [a.d.servono]],

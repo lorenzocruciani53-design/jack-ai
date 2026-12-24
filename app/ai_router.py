@@ -34,6 +34,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
+from . import progetti_soli  # il progetto di cui si parla si ricontrolla da solo, dopo
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
@@ -2979,6 +2980,7 @@ async def chat_completion(
     if progetto and username:
         try:
             del_progetto = await asyncio.to_thread(progetti_vivi.per_la_chat, username, progetto["id"], progetto["nome"], str(chiesto or ""), vocale)
+            asyncio.get_running_loop().run_in_executor(None, progetti_soli.segna, username, progetto["id"])  # senza aspettarlo
         except Exception as exc:  # noqa: BLE001 - senza i file Jack risponde lo stesso
             print(f"[progetti] non letto: {exc!r}", file=sys.stderr)
             del_progetto = {"testo": f"\n\nPROGETTO «{progetto['nome']}». Questa chat sta in questo progetto dell'utente. I suoi file adesso non si leggono: se servono, dillo."}

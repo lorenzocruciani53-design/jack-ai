@@ -877,6 +877,18 @@ async def _ciclo_proattivo() -> None:
         await asyncio.sleep(20 * 60)
 
 
+async def _ciclo_progetti() -> None:
+    """Ogni dieci minuti: i progetti di cui si e' parlato, da ricontrollare anche se nessuno apre la pagina (app/progetti_soli.py)."""
+    from . import progetti_soli
+    await asyncio.sleep(240)
+    while True:
+        try:
+            await progetti_soli.giro()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[progetti] giro fallito: {exc!r}", file=sys.stderr)
+        await asyncio.sleep(600)
+
+
 async def _ciclo_siti() -> None:
     """Ogni dieci minuti: i siti vivi degli utenti (app/siti_vivi.py), cioe' visite da salvare e mesi che cominciano. Niente AI."""
     from . import siti_vivi
@@ -940,6 +952,7 @@ async def _avvia_ciclo_promemoria() -> None:
     asyncio.create_task(asyncio.to_thread(_riprendi_lavori_rimasti))  # dopo un arresto improvviso
     asyncio.create_task(_ciclo_promemoria())
     asyncio.create_task(_ciclo_proattivo())
+    asyncio.create_task(_ciclo_progetti())
     asyncio.create_task(_ciclo_resta_acceso())
     asyncio.create_task(_ciclo_backup())
     asyncio.create_task(_ciclo_siti())

@@ -197,4 +197,10 @@ TS = {"F1": pc.Fonte("F1", "Regolamento", "La tesi va caricata entro il 26 febbr
 def ts(serve): return giudica({**W, "date": {"pronta": "2027-03-12", "serve": serve}}, TS)
 z = ts("2027-02-16"); chk("data accorciata dall'AI: il ritardo si rifà con quella scritta", z and z["tipo"] == "data", z)
 chk("una data lontana da quella scritta: niente", ts("2026-11-02") is None)
+CU = {"F1": pc.Fonte("F1", "Mobilificio", "Composizione lineare 360 cm", "file"), "F2": pc.Fonte("F2", "Misure", "Parete lunga 342 cm (misurata due volte)", "file")}
+def cu(voci, contro, segno=">"): return giudica({"tipo": "conto", "titolo": "Il mobile è più largo della parete", "spiega": "", "prove": [P("F1", "Composizione lineare 360 cm"), P("F2", "Parete lunga 342 cm")], "conto": {"voci": voci, "contro": contro, "segno": segno}}, CU)
+z = cu([[1, 360], [1, 342]], 342); chk("il limite messo anche tra le voci: resta il confronto, da rileggere", z and z["conto"]["scritto"] == "360" and z["conto"]["contro"] == "342" and z["conto"]["scarto"] == "18" and z.get("debole"), z)
+chk("e se ci sta, niente", cu([[1, 342], [1, 360]], 360) is None)
+chk("per i totali la regola resta quella", cu([[1, 360], [1, 342]], 342, "!=") is None)
+chk("«probleme» al posto di «problemi»", pc._elenco({"probleme": [{"tipo": "data"}]}, "problemi") == [{"tipo": "data"}] and pc._elenco({"scuse": "x"}, "problemi") is None and pc._elenco({"voti": []}, "voti") == [])
 print("TUTTO OK" if ok else "CI SONO ERRORI"); sys.exit(0 if ok else 1)

@@ -3,7 +3,7 @@
 - Compleanni e anniversari che Jack ricorda (memoria): 3 giorni prima («ti aiuto col regalo?») e il giorno stesso.
 - «Com'e' andata?»: il giorno dopo un impegno ricordato con un promemoria (visita, esame, colloquio, partita...).
 - Sonno e umore dal diario: se negli ultimi giorni dormi molto meno o l'umore e' giu', un pensiero gentile.
-- Le scadenze dei progetti (progetti_scadenze.py): tre giorni prima e il giorno prima.
+- Le scadenze dei progetti (progetti_scadenze.py): tre giorni prima e il giorno prima. E un errore che Jack ha trovato da solo (progetti_soli.py).
 - La domenica sera: la settimana che arriva (promemoria e compleanni) in due righe.
 
 Regole: al massimo UNA al giorno, solo tra le 9 e le 21 dell'ora dell'utente, mai la stessa cosa due volte. Niente
@@ -171,6 +171,12 @@ def scegli(username: str, adesso: datetime | None = None) -> dict | None:
                       else lingue.tr(lin, "Tra {} giorni scade una cosa", s["giorni"]))
             candidati.append({"segno": s["segno"], "priorita": 0 if s["giorni"] <= 1 else 1, "titolo": titolo, "progetto": s["pid"],
                               "testo": lingue.tr(lin, "Nel progetto «{}» c'è scritto: «{}». Se vuoi la prepariamo insieme.", s["progetto"], s["testo"])})
+    if vuole("pro_progetti") and interni.get("_progetti_novita"):
+        from . import progetti_soli
+        n = progetti_soli.da_dire(username, interni, gia)
+        if n:
+            candidati.append({"segno": n["segno"], "priorita": 1, "titolo": lingue.tr(lin, "Ho trovato una cosa nel progetto"), "progetto": n["pid"],
+                              "testo": lingue.tr(lin, "Ho ricontrollato «{}»: {}. Se vuoi lo sistemiamo insieme.", n["progetto"], n["titolo"].rstrip("."))})
     if vuole("pro_eventi"):
         ieri = (oggi - timedelta(days=1)).isoformat()
         for e in interni.get("_eventi_recenti") or []:

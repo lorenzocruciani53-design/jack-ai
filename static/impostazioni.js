@@ -1571,7 +1571,7 @@
     preferenze.carica().then((d) => {
       if (!d || !viva()) return;
       const tipi = [["pro_compleanni", "Compleanni e anniversari", "3 giorni prima e il giorno stesso, per quelli che Jack ricorda."],
-        ["pro_progetti", "Le scadenze dei progetti", "Tre giorni prima e il giorno prima di una scadenza scritta nei file o nelle chat di un progetto."],
+        ["pro_progetti", "I tuoi progetti", "Jack li ricontrolla da solo dopo che ne hai parlato in una chat, e ti avvisa di un errore nuovo o di una scadenza vicina."],
         ["pro_eventi", "Com'è andata?", "Il giorno dopo un impegno: una visita, un esame, un colloquio."],
         ["pro_benessere", "Sonno e umore", "Se il diario dice che dormi poco o sei giù da qualche giorno."],
         ["pro_domenica", "La domenica sera", "La settimana che arriva: promemoria e compleanni."]];

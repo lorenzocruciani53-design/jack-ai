@@ -7,7 +7,7 @@ import contextlib
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-from . import allegati, attachments, auth, media, piani, preferenze, progetti_controllo as controllo, progetti_nascita as nascita, progetti_scadenze as scadenze, progetti_vivi as vivi, storage
+from . import allegati, attachments, auth, media, piani, preferenze, progetti_controllo as controllo, progetti_nascita as nascita, progetti_rientro as rientro, progetti_scadenze as scadenze, progetti_vivi as vivi, storage
 from .rotte_chat import _in_memoria, _riferimenti_allegati
 from .rotte_conversazioni import _ERRORE_PIN, _e_codice
 from .web_comune import _corpo_json, _require_user
@@ -32,9 +32,10 @@ async def _mio(request: Request, pid: str) -> tuple[str, dict | None, JSONRespon
     return user, p, None
 
 
-async def _vista(user: str, p: dict) -> dict:
+async def _vista(user: str, p: dict, apre: bool = False) -> dict:
+    cambiato = await asyncio.to_thread(rientro.guarda, p["id"], apre)
     nome = (await asyncio.to_thread(storage.ottieni_progetto, user, p["id"]) or p)["name"]  # puo' averlo appena scelto Jack
-    return {**await asyncio.to_thread(vivi.vista, user, p["id"]), "nome": nome, "al_lavoro": controllo.al_lavoro(p["id"]), "esito": controllo.esito(p["id"])}
+    return {**await asyncio.to_thread(vivi.vista, user, p["id"]), "nome": nome, "rientro": cambiato, "al_lavoro": controllo.al_lavoro(p["id"]), "esito": controllo.esito(p["id"])}
 
 
 def _lingua(user: str) -> str:
@@ -68,6 +69,16 @@ async def api_progetto_vivo(request: Request, pid: str, guarda: int = 0):
         dati = await asyncio.to_thread(vivi.leggi, pid)
         if await asyncio.to_thread(controllo.serve, user, p, dati) and await asyncio.to_thread(controllo.resta, user):
             controllo.avvia(user, p, await asyncio.to_thread(_lingua, user))
+    return await _vista(user, p, bool(guarda))
+
+
+@router.delete("/api/projects/{pid}/rientro")
+async def api_progetto_rientro(request: Request, pid: str):
+    """«Da quando manchi»: letto."""
+    user, p, errore = await _mio(request, pid)
+    if errore:
+        return errore
+    await asyncio.to_thread(rientro.chiudi, pid)
     return await _vista(user, p)
 
 

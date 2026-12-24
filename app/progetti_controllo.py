@@ -196,8 +196,13 @@ def _conto(c, scritti: set[float]) -> dict | None:
     """{voci: [[quantita', valore]…], contro, segno} rifatto dal codice. None se un numero non e' nelle prove o il conto non regge."""
     if not isinstance(c, dict) or not isinstance(c.get("voci"), list) or not 1 <= len(c["voci"]) <= 40:
         return None
+    voci, limite, ripulito = c["voci"], _valore(c.get("contro")), False
+    if len(voci) == 2 and c.get("segno") == ">":  # «360 e 342, contro 342»: ha messo tra le voci anche il limite. Resta il confronto, e decide chi rilegge
+        altre = [v for v in voci if not (_valore(v[1] if isinstance(v, list) and len(v) == 2 else v) == limite and (not isinstance(v, list) or v[0] in (1, "1")))]
+        if len(altre) == 1:
+            voci, ripulito = altre, True
     totale, pezzi = 0.0, []
-    for v in c["voci"]:
+    for v in voci:
         q, n = (v[0], v[1]) if isinstance(v, list) and len(v) == 2 else (1, v)
         per_cento = isinstance(q, str) and q.strip().endswith("%")
         q, n = _valore(q), _valore(n)
@@ -206,7 +211,7 @@ def _conto(c, scritti: set[float]) -> dict | None:
         totale += (q / 100 if per_cento else q) * n
         pezzi.append(("−" if q * n < 0 else "+", (f"{_soldi(abs(q))}% di " if per_cento else f"{_soldi(abs(q))} × " if abs(q) != 1 else "") + _soldi(abs(n))))
     contro = _valore(c.get("contro"))
-    if contro is None or contro not in scritti or len(pezzi) > 1 and any(abs(_valore(v[1] if isinstance(v, list) else v)) == contro for v in c["voci"]):
+    if contro is None or contro not in scritti or len(pezzi) > 1 and any(abs(_valore(v[1] if isinstance(v, list) else v)) == contro for v in voci):
         return None
     totale, scarto = round(totale, 2), round(totale - contro, 2)
     segno, girato = str(c.get("segno") or ""), False
@@ -218,7 +223,7 @@ def _conto(c, scritti: set[float]) -> dict | None:
         return None  # arrotondamenti
     scritto = "".join((f" {s} " if i or s == "−" else "") + p for i, (s, p) in enumerate(pezzi)).strip()
     return {"scritto": (f"{scritto} = {_soldi(totale)}" if len(pezzi) > 1 or "×" in scritto or "%" in scritto else scritto),
-            "totale": totale, "contro": contro, "scarto": scarto, "girato": girato, "chiave": sorted([totale, contro])}
+            "totale": totale, "contro": contro, "scarto": scarto, "girato": girato, "ripulito": ripulito, "chiave": sorted([totale, contro])}
 
 
 _OGNI = re.compile(r"(?i)\b(?:al|ogni|per|a|the|each|every|pro|par|por)\s+(mese|month|monat|mois|mes|settimana|week|woche|semaine|semana|anno|year|jahr|giorno|day|tag|jour|d[ií]a|notte|night|persona|testa|person)\b|\b(mensil|settimanal|annu|giornalier|monthly|weekly|yearly)")
@@ -368,6 +373,8 @@ def controlla_uno(x, fonti: dict[str, Fonte], oggi: date, tutti_i_testi: bool = 
         chiave = conto["chiave"]
         if conto["girato"]:
             fuori.update(dubbio=True, spiega="", debole=True)
+        if conto["ripulito"]:
+            fuori["debole"] = True
         ammessi |= {conto["totale"], abs(conto["scarto"])}
     elif tipo == "data" and _stesso_giorno(x.get("date")) and len(prove) > 1:
         tipo = fuori["tipo"] = "scontro"  # la finale alle 15 e il campo fino alle 13: il giorno e' uno solo, a non tornare e' l'orario. Decide chi rilegge
@@ -777,7 +784,17 @@ def _voti(v: dict | None) -> dict[int, str] | None:
     return None if detti is None else {int(r["n"]): str(r.get("voto") or "").strip().lower().replace("ì", "i") for r in detti if isinstance(r, dict) and str(r.get("n")).isdigit()}
 
 
-async def trova(fonti: list[Fonte], foglio: str, testa: str, tutti: bool, oggi: date, ignorati: list[str] = (), riservato: bool = False, lingua: str = "it") -> list[dict] | None:
+def ancora(prima: list[dict], fonti: list[Fonte]) -> list[dict]:
+    """Gli avvisi di ieri con le prove ancora nel materiale. Un'AI ogni volta vede cose diverse: senza, un errore vero spariva solo perche' oggi
+    non l'aveva rivisto. Tornano davanti a chi rilegge, che puo' ancora dire che non valgono piu'."""
+    per_nome: dict[tuple, list[Fonte]] = {}
+    for f in fonti:
+        per_nome.setdefault((f.che, f.nome), []).append(f)
+    return [{k: v for k, v in x.items() if k != "pronto"} for x in prima
+            if x.get("prove") and all(any(f.trova(q["testo"]) for f in per_nome.get((q["che"], q["da"]), [])) for q in x["prove"])]
+
+
+async def trova(fonti: list[Fonte], foglio: str, testa: str, tutti: bool, oggi: date, ignorati: list[str] = (), riservato: bool = False, lingua: str = "it", prima: list[dict] = ()) -> list[dict] | None:
     """Gli avvisi che hanno retto a tutte le prove. None se le AI non hanno risposto."""
     no = f"\nLa persona ha già detto che queste cose vanno bene così, non ripeterle: {'; '.join(ignorati[-20:])}." if ignorati else ""
     d, chi = await _chiedi(TROVA, f"{testa}{no}\n\n{foglio}", scelta_ai.PROGETTO, riservato=riservato, lingua=lingua)
@@ -788,6 +805,8 @@ async def trova(fonti: list[Fonte], foglio: str, testa: str, tutti: bool, oggi: 
     chi = chi or chi2
     per_sigla = {f.sigla: f for f in fonti}
     buoni: list[dict] = await asyncio.to_thread(dal_codice, fonti, lingua)
+    dal_programma = {b["id"] for b in buoni}
+    buoni += [x for x in await asyncio.to_thread(ancora, prima, fonti) if x["id"] not in dal_programma]
     for x in (x for g in giri for x in g):
         y = await asyncio.to_thread(controlla_uno, x, per_sigla, oggi, tutti)
         if y and y["id"] not in {b["id"] for b in buoni}:
@@ -879,7 +898,7 @@ async def _giro(user: str, p: dict, lingua: str, a_mano: bool) -> str:
     foglio = _foglio(fonti, ridotti)
     oggi = datetime.now(piani._fuso()).date()
     testa = f"Oggi è il {oggi:%d/%m/%Y}. Il progetto si chiama «{p['name']}». {in_lingua(lingua)}{date_passate(fonti, oggi)}"
-    trovati = await trova(fonti, foglio, testa, tutti, oggi, [x["titolo"] for x in dati.get("_ignorati") or []], riservato, lingua)
+    trovati = await trova(fonti, foglio, testa, tutti, oggi, [x["titolo"] for x in dati.get("_ignorati") or []], riservato, lingua, dati.get("_trovati") or [])
     scheda, ricordi = await racconta(fonti, foglio, testa, trovati, detto, riservato, lingua)
     sicuri = await asyncio.to_thread(dal_codice, fonti, lingua) if trovati is None else []
     if scheda is None and trovati is None:

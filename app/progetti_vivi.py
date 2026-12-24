@@ -57,7 +57,8 @@ def butta(user: str, pid: str, anche_i_file: bool = True) -> None:
     preferenze.elimina_tutto(_riga(pid))
     preferenze.elimina_tutto(f"~progetto-frasi/{pid}")
     _separa(user, pid, False)
-    from . import progetti_scadenze
+    from . import progetti_scadenze, progetti_soli
+    progetti_soli.scorda(user, pid)
     progetti_scadenze._indice(user, pid)  # la riga non c'e' piu': niente scadenze da ricordare
     if file and anche_i_file:
         try:
