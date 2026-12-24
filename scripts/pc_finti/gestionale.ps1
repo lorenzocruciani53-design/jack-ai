@@ -1,0 +1,49 @@
+# Un gestionale come quelli delle officine: 300 fatture in una tabella, la data di consegna, un menu chiuso e un vero «Salva con nome». Solo ASCII.
+# Scrive nel registro quello che succede DAVVERO: a giudicare e' lui, non Jack.
+param([string]$Titolo, [string]$Colore, [string]$Registro)
+Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);'
+[void][W.U]::SetProcessDpiAwarenessContext([IntPtr](-4))
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+[Windows.Forms.Application]::EnableVisualStyles()
+function Segna($cosa, $dati) {
+    $r = @{ cosa = $cosa } + $dati | ConvertTo-Json -Compress
+    [IO.File]::AppendAllText($Registro, $r + "`n", (New-Object Text.UTF8Encoding $false))
+}
+$clienti = 'Bianchi Costruzioni', 'Trasporti Lazzari', 'Panificio Conti', 'Rossetti Srl', 'Hotel Mirella', 'Edil Fondi', 'Bar Centrale'
+$quante = [int]$(if ($env:RIGHE) { $env:RIGHE } else { 300 })
+$f = New-Object Windows.Forms.Form
+$f.Text = $Titolo; $f.StartPosition = 'Manual'; $f.Font = New-Object Drawing.Font 'Segoe UI', 10
+$f.SetBounds([int]$env:FINESTRA_X, [int]$env:FINESTRA_Y, 860, 560)
+$menu = New-Object Windows.Forms.MenuStrip
+$archivio = New-Object Windows.Forms.ToolStripMenuItem 'Archivio'
+$esporta = New-Object Windows.Forms.ToolStripMenuItem 'Esporta elenco...'
+[void]$archivio.DropDownItems.Add($esporta); [void]$menu.Items.Add($archivio); $f.MainMenuStrip = $menu
+$alto = New-Object Windows.Forms.Panel; $alto.Dock = 'Top'; $alto.Height = 50
+$l = New-Object Windows.Forms.Label; $l.Text = 'Consegna'; $l.SetBounds(12, 14, 90, 24)
+$data = New-Object Windows.Forms.DateTimePicker; $data.Format = 'Custom'; $data.CustomFormat = 'dd/MM/yyyy'; $data.SetBounds(110, 10, 150, 28)
+$data.Add_ValueChanged({ Segna 'data' @{ v = $data.Value.ToString('yyyy-MM-dd') } })
+$alto.Controls.AddRange(@($l, $data))
+if ($env:LISTA) {
+    $tab = New-Object Windows.Forms.ListView; $tab.View = 'Details'; $tab.FullRowSelect = $true; $tab.HideSelection = $false
+    foreach ($c in 'Numero', 'Cliente', 'Data', 'Importo') { [void]$tab.Columns.Add($c, 180) }
+    for ($n = 1; $n -le $quante; $n++) {
+        $i = New-Object Windows.Forms.ListViewItem ("2026/{0:000}" -f $n)
+        [void]$i.SubItems.Add($clienti[$n % 7]); [void]$i.SubItems.Add(("{0:00}/11/2026" -f (1 + $n % 28))); [void]$i.SubItems.Add("$($n * 10),50"); [void]$tab.Items.Add($i)
+    }
+    $tab.Add_SelectedIndexChanged({ if ($tab.SelectedItems.Count) { Segna 'scelta' @{ v = $tab.SelectedItems[0].Text } } })
+} else {
+    $tab = New-Object Windows.Forms.DataGridView
+    $tab.ReadOnly = $true; $tab.AllowUserToAddRows = $false; $tab.RowHeadersVisible = $false; $tab.SelectionMode = 'FullRowSelect'; $tab.AutoSizeColumnsMode = 'Fill'
+    foreach ($c in 'Numero', 'Cliente', 'Data', 'Importo') { [void]$tab.Columns.Add($c, $c) }
+    for ($n = 1; $n -le $quante; $n++) { [void]$tab.Rows.Add(("2026/{0:000}" -f $n), $clienti[$n % 7], ("{0:00}/11/2026" -f (1 + $n % 28)), "$($n * 10),50") }
+    $tab.Add_SelectionChanged({ if ($tab.SelectedRows.Count) { Segna 'scelta' @{ v = [string]$tab.SelectedRows[0].Cells[0].Value } } })
+}
+$tab.Dock = 'Fill'
+$esporta.Add_Click({
+    Segna 'esporta' @{ v = 1 }
+    $s = New-Object Windows.Forms.SaveFileDialog; $s.Filter = 'Elenco (*.csv)|*.csv|Tutti i file (*.*)|*.*'; $s.FileName = 'elenco'; $s.InitialDirectory = [Environment]::GetFolderPath('MyDocuments')
+    if ($s.ShowDialog($f) -eq 'OK') { [IO.File]::WriteAllText($s.FileName, "Numero;Cliente`r`n2026/001;Trasporti Lazzari`r`n"); Segna 'salvato' @{ v = $s.FileName } } else { Segna 'annullato' @{ v = 1 } }
+})
+$f.Controls.Add($tab); $f.Controls.Add($alto); $f.Controls.Add($menu); $tab.BringToFront()
+$f.Add_Shown({ $f.Activate(); Segna 'pronta' @{ x = $f.Left; y = $f.Top } })
+[Windows.Forms.Application]::Run($f)

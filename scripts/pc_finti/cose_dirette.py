@@ -14,7 +14,7 @@ SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
 
 def prova(P):
-    for cosa in (finestre, file, cestino, cartelle, tema, sfondo, tempi, altre):
+    for cosa in (finestre, file, cestino, cartelle, gestionale, si_disegna, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
         inizio = time.time()
         try:
             cosa(P)
@@ -207,6 +207,144 @@ def cartelle(P):
         ver(r["ok"] and re.search(titolo, str(r2)), f"apre «{detto}»", (breve(r), breve(r2)))
     J("chiudi", cosa="Esplora file" if SU_WINDOWS else "Finder")
     J("fine")
+
+
+def _testo(r):
+    return str(r.get("elementi") or r.get("testo") or r.get("errore") or "")
+
+
+def _ultimo(f, cosa, voluto=None, secondi=5):
+    """L'ultima cosa di quel tipo che il programma dice essere successa davvero."""
+    fine = time.time() + secondi
+    while time.time() < fine:
+        e = f.eventi(cosa)
+        if e and (voluto is None or e[-1]["v"] == voluto):
+            break
+        time.sleep(0.1)
+    e = f.eventi(cosa)
+    return e[-1]["v"] if e else None
+
+
+def gestionale(P):
+    """Un gestionale come quelli delle officine: tabella lunga, campo data, menu chiuso, «Salva con nome». Con le due tabelle che usano quasi tutti i programmi di Windows."""
+    J, ver, breve = P.J, P.ver, P.breve
+    if not SU_WINDOWS:
+        return
+    for come in ("griglia", "lista"):
+        f = P.Finestra("Prova Gestionale", 60, 60, P.VERDE, "gestionale", **({"LISTA": "1"} if come == "lista" else {}))
+        J("nuova")
+        inizio = time.time()
+        r = J("elementi")
+        quanto, t = time.time() - inizio, _testo(r)
+        ver("colonne: Numero | Cliente | Data | Importo" in t and "2026/003 | Rossetti Srl | 04/11/2026 | 30,50" in t, f"{come}: ogni fattura e' una riga, con le sue colonne", breve(r))
+        ver("di 300" in t and quanto < 6, f"{come}: di 300 legge quelle in vista, subito ({quanto:.1f} s)", (quanto, breve(r)))
+        r = J("elementi", cerca="2026/287")
+        ver("2026/287 | " in _testo(r) and "2870,50" in _testo(r), f"{come}: trova una fattura che non si vede", breve(r))
+        r = J("clicca_elemento", nome="2026/287")
+        ver(r["ok"] and _ultimo(f, "scelta", "2026/287") == "2026/287", f"{come}: e la sceglie, facendo scorrere", (breve(r), f.eventi("scelta")[-2:]))
+        if come == "lista":
+            f.chiudi()
+            continue
+        r = J("scrivi_testo", nome="Consegna", testo="3 novembre 2027")
+        ver(r["ok"] and _ultimo(f, "data", "2027-11-03") == "2027-11-03", "una data detta a parole nel campo data", (breve(r), f.eventi("data")[-3:]))
+        scrivania = _vere()["desktop"]
+        scrivania.mkdir(exist_ok=True)
+        r = J("elementi", cerca="esporta")
+        ver("Archivio > Esporta elenco" in str(r), "trova un comando dentro un menu chiuso", breve(r))
+        r = J("clicca_elemento", nome="Archivio > Esporta elenco...")
+        ver(r["ok"] and _ultimo(f, "esporta") == 1, "e lo sceglie", breve(r))
+        time.sleep(1.5)
+        r = J("elementi")
+        t = _testo(r)
+        ver("«Desktop/nome del file" in t and "File name" in t, "si accorge che e' «Salva con nome» e dice come si va sul desktop", breve(r))
+        print("     dice:", t[-600:], flush=True)
+        r = J("scrivi_testo", nome="File name", testo="Desktop/fatture prova.csv", invio=True)
+        fatto = _ultimo(f, "salvato", secondi=8)
+        ver(fatto and Path(fatto) == scrivania / "fatture prova.csv" and Path(fatto).is_file(), "salva proprio sul desktop, col nome giusto", (breve(r), fatto, f.eventi("annullato")))
+        ver("SALVATO" in str(r) and "fatture prova" in str(r), "e dice di averlo visto sul disco", breve(r))
+        f.chiudi()
+    J("fine")
+
+
+def si_disegna(P):
+    """Un programma che non dice niente di se': campi e pulsanti letti guardando, e usati per nome come tutti gli altri."""
+    J, ver, breve = P.J, P.ver, P.breve
+    if not SU_WINDOWS:
+        return
+    f = P.Finestra("Prova Disegnata", 120, 120, P.VERDE, "disegnata")
+    J("nuova")
+    r = J("elementi")
+    t = _testo(r)
+    ver("campo di testo: Giocatore" in t and "campo di testo: Codice" in t and "pulsante: Nuova partita" in t, "un programma che si disegna da solo: campi e pulsanti coi loro nomi", breve(r))
+    r = J("scrivi_testo", nome="Giocatore", testo="Verdolini")
+    ver(r["ok"] and _ultimo(f, "scritto", "Verdolini") == "Verdolini", "ci scrive per nome", (breve(r), f.eventi("scritto")[-2:]))
+    r = J("scrivi_testo", nome="Codice", testo="B7")
+    ver(r["ok"] and _ultimo(f, "scritto", "B7") == "B7", "anche nell'altro campo", (breve(r), f.eventi("scritto")[-2:]))
+    t = _testo(J("elementi"))
+    ver("contiene «Verdolini»" in t and "contiene «B7»" in t, "e rilegge quello che c'e' scritto, anche due lettere sole", t[:500])
+    r = J("clicca_elemento", nome="Nuova partita")
+    ver(r["ok"] and _ultimo(f, "premuto", "Nuova partita") == "Nuova partita", "preme il pulsante giusto", (breve(r), f.eventi("premuto")[-2:]))
+    f.chiudi()
+    J("fine")
+
+
+def salva_con_nome(P):
+    """Il Blocco note di Windows: scrivere e salvare sul desktop. A giudicare e' il file."""
+    J, ver, breve = P.J, P.ver, P.breve
+    if not SU_WINDOWS:
+        return
+    scrivania = _vere()["desktop"]
+    scrivania.mkdir(exist_ok=True)
+    f = scrivania / "prova spesa.txt"
+    f.unlink(missing_ok=True)
+    J("nuova")
+    r = J("apri", cosa="blocco note")
+    ver(r["ok"], "apre il Blocco note", breve(r))
+    r = J("scrivi_testo", testo="latte, pane, uova")
+    ver(r["ok"], "ci scrive", breve(r))
+    r = J("premi_tasti", tasti="ctrl+shift+s")
+    time.sleep(1.5)
+    r = J("elementi")
+    ver("«Desktop/nome del file" in _testo(r), "riconosce la finestra dove si salva", breve(r))
+    r = J("scrivi_testo", nome="File name", testo="Desktop/prova spesa.txt")
+    print("     dice:", _testo(r)[:500], flush=True)
+    r = J("clicca_elemento", nome="Save")
+    fine = time.time() + 6
+    while not f.is_file() and time.time() < fine:
+        time.sleep(0.2)
+    ver(f.is_file() and "latte" in f.read_text("utf-8-sig", errors="replace"), "il file e' sul desktop, con dentro il testo", (breve(r), [x.name for x in scrivania.iterdir()][:20]))
+    ver("SALVATO" in str(r), "e Jack lo dice perche' l'ha visto sul disco", breve(r))
+    r = J("premi_tasti", tasti="ctrl+o")
+    time.sleep(1.5)
+    r = J("elementi", cerca="prova che non esiste")
+    ver("non c'e'" in str(r) and "Desktop" in str(r), "in «Apri» un file che non c'e' lo dice subito, con la cartella", breve(r))
+    r = J("elementi", cerca="spesa")
+    ver("prova spesa" in str(r), "e uno che c'e' lo trova", breve(r))
+    J("premi_tasti", tasti="esc")
+    J("chiudi", cosa="Blocco note", senza_salvare=True)
+    J("fine")
+
+
+def di_windows(P):
+    """Le finestre di Windows con dentro una tabella: si leggono a righe e in fretta («Servizi» ci metteva piu' di un minuto)."""
+    J, ver, breve = P.J, P.ver, P.breve
+    if not SU_WINDOWS:
+        return
+    for comando, riga, massimo in (("services.msc", r"Print Spooler \| .+ \| (?:Running|–|Automatic)", 6), ("appwiz.cpl", r"(?i)colonne: Name \| Publisher", 6), ("taskmgr.exe", r"colonne: .*CPU", 6)):
+        J("nuova")
+        os.startfile(comando)
+        time.sleep(9)
+        inizio = time.time()
+        r = J("elementi")
+        quanto = time.time() - inizio
+        if "spooler" in riga.lower():
+            ver("Tabella, colonne: Name | Description" in _testo(r), "Servizi: i nomi delle colonne", breve(r))
+            r = J("elementi", cerca="print spooler")
+        ver(re.search(riga, _testo(r)), f"{comando}: si legge a righe", breve(r))
+        ver(quanto < massimo, f"{comando}: letta in {quanto:.1f} s", quanto)
+        J("premi_tasti", tasti="alt+f4")
+        time.sleep(1)
+        J("fine")
 
 
 def _sistema(P, cosa, valore=None):
