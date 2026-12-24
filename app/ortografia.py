@@ -1,0 +1,115 @@
+"""Gli errori sicuri di un testo da correggere: li trova un programma.
+
+«Volevo sapere se c'è l'ho fatta a superare l'esame» un'AI gratuita l'ha corretto in «volevo sapere se l'ho fatta e se ho superato l'esame»: un errore solo, e la
+frase non era piu' la sua (24/12/2026). Quelli che si riconoscono senza capire la frase («c'è l'ho», «qual'è», «un pò», «ha ritirare», «non o capito») li trova il
+programma. nota() li dice all'AI prima che scriva, correggi() controlla che nel testo corretto non ce ne siano piu'.
+
+Solo i casi in cui la forma scritta e' sempre sbagliata: «se potrei», «pero» dopo un articolo o «avvolte in una coperta» restano a chi capisce la frase.
+"""
+from __future__ import annotations
+
+import re
+
+_FATTO = (r"(?:fatt[oaie]|dett[oaie]|dat[oaie]|stat[oaie]|vist[oaie]|pres[oaie]|mess[oaie]|pers[oaie]|rott[oaie]|scritt[oaie]|lett[oaie]|chiest[oaie]|rispost[oaie]|apert[oaie]|chius[oaie]|"
+          r"vint[oaie]|offert[oaie]|decis[oaie]|spes[oaie]|scelt[oaie]|mort[oaie]|rimast[oaie]|success[oaie]|corrett[oaie]|promess[oaie]|\w{2,}(?:at|ut|it)[oaie])")
+_FARE = (r"(?:fare|dire|dare|stare|andare|vedere|mangiare|bere|prendere|ritirare|comprare|pagare|chiamare|parlare|lavorare|studiare|dormire|giocare|trovare|cercare|portare|lasciare|mettere|leggere|"
+         r"scrivere|aprire|chiudere|uscire|entrare|venire|tornare|partire|arrivare|aspettare|chiedere|rispondere|pulire|cucinare|correre|guidare|aiutare|finire|iniziare|cominciare|spedire|mandare|"
+         r"inviare|consegnare|firmare|cambiare|provare|imparare|capire|sentire|ascoltare|guardare|cenare|pranzare|vivere|abitare|superare|passare|restare|rimanere|scendere|salire|preparare|"
+         r"\w{2,}(?:ar|er|ir)(?:mi|ti|ci|vi|lo|la|li|le|gli|ne|si))")
+_SOSTANTIVI_CON_UN = r"(?:altro|uomo|amico|anno|esame|albergo|aereo|ufficio|errore|appuntamento|amore|esempio|incontro|orario|ospite|animale|albero|evento|indirizzo|invito|articolo|accordo|aiuto|affare|abbonamento|annuncio|incidente|impiegato|operaio|attimo|ordine)"
+_SOSTANTIVI_CON_UNA = (r"(?:altra|amica|idea|ora|auto|email|offerta|opera|agenzia|azienda|assicurazione|occasione|esperienza|estate|isola|arancia|infermiera|operazione|informazione|emergenza|applicazione|"
+                       r"opportunità|attività|università|insalata|aranciata|uscita|entrata|iniziativa|impresa|intervista|ipotesi|immagine|influenza|etichetta|eccezione|escursione|anima|ombra|onda|aula|"
+                       r"indicazione|indagine|esigenza|automobile|analisi|alternativa|assenza|attesa)")
+_CONGIUNTIVI = {"avrei": "avessi", "avresti": "avessi", "avrebbe": "avesse", "avremmo": "avessimo", "avreste": "aveste", "avrebbero": "avessero",
+                "sarei": "fossi", "saresti": "fossi", "sarebbe": "fosse", "saremmo": "fossimo", "sareste": "foste", "sarebbero": "fossero",
+                "potrei": "potessi", "potresti": "potessi", "potrebbe": "potesse", "potremmo": "potessimo", "potreste": "poteste", "potrebbero": "potessero",
+                "vorrei": "volessi", "vorresti": "volessi", "vorrebbe": "volesse", "saprei": "sapessi", "sapresti": "sapessi", "dovrei": "dovessi", "dovresti": "dovessi", "dovrebbe": "dovesse",
+                "verrei": "venissi", "verresti": "venissi", "verrebbe": "venisse", "farei": "facessi", "faresti": "facessi", "farebbe": "facesse", "andrei": "andassi", "andresti": "andassi", "andrebbe": "andasse"}
+_PAROLE = {   # scritte cosi' sono sbagliate sempre
+    "pultroppo": "purtroppo", "purtoppo": "purtroppo", "propio": "proprio", "propia": "propria", "propri'o": "proprio", "propiamente": "propriamente", "propietario": "proprietario", "propietà": "proprietà",
+    "daccordo": "d'accordo", "sopratutto": "soprattutto", "sopprattutto": "soprattutto", "sopprattuto": "soprattutto", "aereoporto": "aeroporto", "areoporto": "aeroporto", "metereologico": "meteorologico", "metereologia": "meteorologia",
+    "metereologiche": "meteorologiche", "eccezzionale": "eccezionale", "eccezzionali": "eccezionali", "eccezzione": "eccezione", "efficente": "efficiente", "efficenti": "efficienti", "efficenza": "efficienza",
+    "sufficente": "sufficiente", "sufficenti": "sufficienti", "sufficenza": "sufficienza", "insufficente": "insufficiente", "deficente": "deficiente", "coscenza": "coscienza", "conoscienza": "conoscenza",
+    "conoscienze": "conoscenze", "scenza": "scienza", "scenze": "scienze", "ingegniere": "ingegnere", "ingegnieri": "ingegneri", "igene": "igiene", "igenico": "igienico", "esterefatto": "esterrefatto",
+    "beneficienza": "beneficenza", "entusiasto": "entusiasta", "altretanto": "altrettanto", "abastanza": "abbastanza", "arriverderci": "arrivederci", "accellerare": "accelerare", "accellera": "accelera",
+    "accelleratore": "acceleratore", "qualcun'altro": "qualcun altro", "nessun'altro": "nessun altro", "ciascun'altro": "ciascun altro", "tutt'ora": "tuttora", "dasse": "desse", "stasse": "stesse", "dassi": "dessi",
+    "stassi": "stessi", "vadi": "vada", "venghi": "venga", "venghino": "vengano", "vadino": "vadano", "possino": "possano", "abbino": "abbiano", "xké": "perché", "xkè": "perché", "xche": "perché", "xché": "perché", "xchè": "perché", "perke": "perché", "perké": "perché",
+    "nn": "non", "cmq": "comunque", "sò": "so", "stò": "sto", "stà": "sta", "fà": "fa", "và": "va", "sà": "sa", "quì": "qui", "quà": "qua", "blù": "blu", "trè": "tre", "sè": "sé", "nè": "né", "perche": "perché", "perchè": "perché",
+    "poiche": "poiché", "poichè": "poiché", "finche": "finché", "finchè": "finché", "affinche": "affinché", "affinchè": "affinché", "benche": "benché", "benchè": "benché", "anziche": "anziché", "anzichè": "anziché", "macche": "macché", "macchè": "macché", "nonche": "nonché", "nonchè": "nonché",
+    "piu": "più", "giu": "giù", "gia": "già", "puo": "può", "cio": "ciò", "cioe": "cioè", "cosi": "così", "citta": "città", "qualita": "qualità", "verita": "verità", "novita": "novità", "realta": "realtà", "societa": "società", "attivita": "attività",
+    "possibilita": "possibilità", "liberta": "libertà", "universita": "università", "difficolta": "difficoltà", "felicita": "felicità", "lunedi": "lunedì", "martedi": "martedì", "mercoledi": "mercoledì", "giovedi": "giovedì", "venerdi": "venerdì", "caffe": "caffè",
+    "bensi": "bensì", "potra": "potrà", "verra": "verrà", "andra": "andrà", "avra": "avrà", "dovra": "dovrà"}
+
+_REGOLE: list[tuple[re.Pattern, str]] = [(re.compile(r"(?i)" + r), s) for r, s in (
+    (r"\bc\s?['’]\s?[eèé]['’]?\s+l\s?['’]\s?(?=(?:ho|hai|ha|abbiamo|avete|hanno|avev\w+|avr\w+|avess\w+)\b)", "ce l'"),
+    (r"\bce lo (?=fatt[ao]\b)", "ce l'ho "),
+    (r"\bc\s?['’]\s?[eèé]['’]? (?=ne\b)", "ce "),
+    (r"\bc\s?['’]\s?[eèé]['’]? la (?=(?:faccio|fai|fa|facciamo|fate|fanno|farò|farai|farà|faremo|farete|faranno|feci|facevo|faceva|posso fare|puoi fare|può fare)\b)", "ce la "),
+    (r"\bce (?=(?:un[oa]?|un['’]\w+|il|qualcuno|qualcosa|nessuno|niente|nulla|stat[oa]|tant[oa]|molt[oa]|poc[oa]|sempre|ancora|bisogno|da)\b)", "c'è "),
+    (r"\b(qual|qualcos|dov|com|cos) ?['’] ?[eé]['’]?(?=[\s?.,;:!»\"]|$)", r"\1'è"),
+    (r"\bqual['’] ?(è|era|erano)\b", r"qual \1"),
+    (r"\bun p[oò](?![\w'’])", "un po'"),
+    (r"(?<![\w'’])e['’](?=\s)", "è"),
+    (rf"\bha (?={_FARE}\b)", "a "),
+    (r"(\b(?:and|vad|ven|torn|vien|arriv|rest|rimas|port)\w+) ha (?=(?:casa|scuola|lavoro|letto|pranzo|cena|teatro|tavola|piedi|messa)\b)", r"\1 a "),
+    (rf"(\b(?:mi|ti|ci|vi|gli|si|non|ne) )a (?={_FATTO}\b)", r"\1ha "),
+    (rf"\bl['’] ?a (?={_FATTO}\b)", "l'ha "),
+    (rf"(\b(?:mi|ti|ci|vi|gli|le|non|ne|che) )o (?={_FATTO}\b)", r"\1ho "),
+    (rf"\bl['’] ?o (?={_FATTO}\b)", "l'ho "),
+    (rf"(\b(?:mi|ti|ci|vi|gli|non|ne|si) )anno (?={_FATTO}\b)", r"\1hanno "),
+    (rf"(?<!ora )(?<!ore )(?<!volta )(?<!volte )(?<!giorni )(?<!mesi )(?<!euro )(?<!settimane )\bl['’]anno (?!passat|scors|trascors|finit|iniziat|cominciat|dedicat|appena)(?={_FATTO}\b)", "l'hanno "),
+    (r"\b(te|ve) lo (?=(?:detto|dato|fatto|mandato|scritto|portato|chiesto|spiegato|ripetuto|promesso|prestato|regalato|comprato)\b)", r"\1 l'ho "),
+    (r"\bglielo (?=(?:detto|dato|fatto|mandato|scritto|portato|chiesto|spiegato|ripetuto|promesso|prestato|regalato|comprato)\b)", "gliel'ho "),
+    (rf"\bun['’] ?(?={_SOSTANTIVI_CON_UN}\b)", "un "),
+    (rf"\bun (?={_SOSTANTIVI_CON_UNA}\b)", "un'"),
+    (r"\bd['’]avanti\b", "davanti"),
+    (r"(\b(?:tutto|sono|siamo|sei|è|siete) )apposto\b", r"\1a posto"),
+    (r"\bavvolte\b(?= (?:mi|ti|ci|vi|si|gli|le|lo|la|non|capita|succede|penso|vado|faccio|sono|è|ho|mangio|dormo)\b)", "a volte"),
+    (r"(\b(?:non|che|cosa|cosa mi|cosa ci) )centr(?=(?:a|o|i|ano|ava|avano)\b\s*(?:niente|nulla|con|molto|poco|qualcosa|proprio|assolutamente|[?.,!;»]|$))", r"\1c'entr"),
+)]
+_RE_PAROLA = re.compile(r"(?<![\w'’@./#-])(?:" + "|".join(sorted((re.escape(p).replace("'", "['’]") for p in _PAROLE), key=len, reverse=True)) + r")(?![\w'’@/]|\.\w)", re.IGNORECASE)
+_RE_PERO = re.compile(r"(?i)(?<!\bun )(?<!\bil )(?<!\bdel )(?<!\bal )(?<!\bsul )(?<!\bdal )(?<!\bdi )\bpero\b(?= )")
+_RE_SE_AVREI = re.compile(r"(?i)\bse ((?:\w+ ){0,3}?)(" + "|".join(_CONGIUNTIVI) + r")\b(?=[^.!?\n]{3,120}\b\w+(?:rei|resti|rebbe|remmo|reste|rebbero)\b)")
+_RE_CHIEDE_SE = re.compile(r"(?i)\b(?:so|sai|sa|sapere|sapevo|chied\w+|domand\w+|dimmi|dirmi|vedere|vedo|capire|capisco|anche|come|decid\w+)\s*$")
+
+
+def _come(prima: str, dopo: str) -> str:
+    """Con la maiuscola di prima."""
+    return dopo[:1].upper() + dopo[1:] if prima[:1].isupper() else dopo
+
+
+def _cambi(testo: str) -> list[tuple[int, int, str]]:
+    """(da, a, giusto), dal primo all'ultimo, senza sovrapposizioni."""
+    fuori = []
+    for regola, giusto in _REGOLE:
+        fuori += [(m.start(), m.end(), _come(m[0], m.expand(giusto))) for m in regola.finditer(testo)]
+    fuori += [(m.start(), m.end(), _come(m[0], _PAROLE[m[0].lower().replace("’", "'")])) for m in _RE_PAROLA.finditer(testo)]
+    fuori += [(m.start(), m.end(), _come(m[0], "però")) for m in _RE_PERO.finditer(testo)]
+    for m in _RE_SE_AVREI.finditer(testo):
+        if not _RE_CHIEDE_SE.search(testo[max(0, m.start() - 30):m.start()]):
+            fuori.append((m.start(2), m.end(2), _CONGIUNTIVI[m[2].lower()]))
+    tenuti, fine = [], -1
+    for da, a, giusto in sorted(fuori, key=lambda c: (c[0], -c[1])):
+        if da >= fine and testo[da:a] != giusto:
+            tenuti.append((da, a, giusto))
+            fine = a
+    return tenuti
+
+
+def correggi(testo: str) -> str:
+    """Il testo senza gli errori sicuri."""
+    for da, a, giusto in reversed(_cambi(testo[:8000])):
+        testo = testo[:da] + giusto + testo[a:]
+    return testo
+
+
+def nota(testo: str) -> str:
+    """Quelli trovati, con la parola che segue, da mettere accanto alla domanda. "" se non ce ne sono."""
+    trovati = {}
+    for da, a, giusto in _cambi((testo or "")[:8000]):
+        fine = a + re.match(r"\s*[\w'’]*" if testo[a - 1] in " '’" or a - da < 3 else r"[\w'’]*", testo[a:]).end()
+        trovati.setdefault(testo[da:fine], giusto + testo[a:fine])
+    if not trovati:
+        return ""
+    return ("\n\n[Nota dell'app, da seguire senza citarla. Errori sicuri del testo, trovati da un programma: " + "; ".join(f"«{p}» → «{d}»" for p, d in list(trovati.items())[:12])
+            + ". Correggili così, cerca gli altri, e il resto lascialo parola per parola com'è.]")

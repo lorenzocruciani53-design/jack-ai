@@ -1,0 +1,60 @@
+"""Gli errori sicuri di un testo da correggere (app/ortografia.py): trovati tutti, e nessuno dove non c'e'. Uso: python tests/test_ortografia.py"""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+RADICE = Path(__file__).resolve().parent.parent
+os.chdir(RADICE)
+sys.path.insert(0, str(RADICE))
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="k")
+sys.stdout.reconfigure(encoding="utf-8")
+
+from app import campi, formato, ortografia as o  # noqa: E402
+
+ok = True
+
+
+def chk(nome, va, extra=""):
+    global ok
+    ok = ok and bool(va)
+    print("ok  " if va else "FAIL", nome, "" if va else extra)
+
+
+for sbagliata, giusta in (
+        ("Buongiorno, volevo sapere se c'è l'ho fatta a superare l'esame e quando si può venire ha ritirare il certificato", "Buongiorno, volevo sapere se ce l'ho fatta a superare l'esame e quando si può venire a ritirare il certificato"),
+        ("Qual'è il tuo numero? Non o capito", "Qual è il tuo numero? Non ho capito"), ("Dammi un pò di pane", "Dammi un po' di pane"), ("mi a detto che non centra niente", "mi ha detto che non c'entra niente"),
+        ("gli anno rubato la bici, l'anno presa ieri", "gli hanno rubato la bici, l'hanno presa ieri"), ("Se avrei tempo verrei volentieri", "Se avessi tempo verrei volentieri"), ("te lo detto mille volte", "te l'ho detto mille volte"),
+        ("Sono andato ha casa perchè stà male", "Sono andato a casa perché sta male"), ("E' un'amico di mia sorella, un altra persona", "È un amico di mia sorella, un'altra persona"),
+        ("Non ce nessuno e non c'è ne sono altri", "Non c'è nessuno e non ce ne sono altri"), ("pultroppo il propietario non è daccordo", "purtroppo il proprietario non è d'accordo"), ("tutto apposto?", "tutto a posto?"),
+        ("avvolte mi sento solo", "a volte mi sento solo"), ("dov'e la macchina", "dov'è la macchina"), ("ho mangiato troppo pero sto bene", "ho mangiato troppo però sto bene"), ("glielo detto ieri", "gliel'ho detto ieri"),
+        ("non c'è la faccio piu", "non ce la faccio più"), ("speravo che mi dasse una mano", "speravo che mi desse una mano"), ("l'a visto ieri", "l'ha visto ieri"), ("Il corso inizia lunedi", "Il corso inizia lunedì")):
+    chk(f"si corregge: {sbagliata[:60]}", o.correggi(sbagliata) == giusta, o.correggi(sbagliata))
+    chk("  e il testo giusto resta com'è", o.correggi(giusta) == giusta, o.correggi(giusta))
+for giusta in ("non so se potrei venire domani, vorrei chiedere", "mi chiedo se sarebbe meglio aspettare, verrei dopo", "l'anno passato", "l'anno scorso ho cambiato casa", "10 ore l'anno pagate per le visite", "c'è la possibilità", "c'è lo sconto", "un pero in fiore",
+               "le foglie avvolte nella stagnola", "ha piacere di vederti", "ha potere", "non a caso", "centra il bersaglio", "non centra mai il canestro", "a dire il vero", "chi va piano va sano", "ce ne sono tre", "ce lo dice lui", "o fatto o disfatto",
+               "un'altra volta", "un altro giorno", "il loro anno preferito", "da' una mano", "di' la verità", "se avrei ragione non lo so", "scrivi a info@piu.it", "è tardi", "How can I have an idea?"):
+    chk(f"non si tocca: {giusta}", o.correggi(giusta) == giusta, o.correggi(giusta))
+
+schede = [x for f in Path("app/manuale_dati").glob("*.json") for v in json.loads(f.read_text("utf-8")) for x in (v["nome"], v["sapere"], v.get("mai") or "")]
+trovati = [(t[max(0, a - 30):b + 20], g) for t in schede for a, b, g in o._cambi(t)]
+chk(f"in {len(schede)} pezzi del manuale, scritti giusti, non trova niente", not trovati, trovati[:5])
+
+nota = o.nota("correggi: volevo sapere se c'è l'ho fatta, mi a detto che non centra. E' tardi")
+chk("la nota dice prima e dopo, con parole intere", all(x in nota for x in ("«c'è l'ho» → «ce l'ho»", "«mi a detto» → «mi ha detto»", "«non centra» → «non c'entra»", "«E' tardi» → «È tardi»")), nota)
+chk("senza errori niente nota", o.nota("correggi: ci vediamo domani") == "" == o.nota("") == o.nota(None))
+
+CHIEDE = "correggi: volevo sapere se c'è l'ho fatta a superare l'esame"
+chk("la nota arriva solo a chi vuole il testo corretto", "ce l'ho" in formato.nota(CHIEDE, campi.TESTO) and "Errori sicuri" not in formato.nota("scrivi un messaggio: c'è l'ho fatta", campi.TESTO)
+    and "Errori sicuri" not in formato.nota("qual'è la capitale della Francia?", campi.DOMANDA))
+r = "```testo\nVolevo sapere se c'è l'ho fatta a superare l'esame.\n```\n\nNessun altro errore."
+chk("se l'AI ne lascia uno lo toglie il programma", "se ce l'ho fatta a superare" in formato.applica_correzioni(r, CHIEDE), formato.applica_correzioni(r, CHIEDE))
+
+da = time.perf_counter()
+for x in ("a " * 4000, "se " * 3000 + "avrei", "non a " * 1500, "c'è " * 2000, "un " * 3000, "se avrei " * 900, "'" * 8000, "e' " * 2600):
+    o.correggi(x), o.nota(x)
+chk("veloce anche coi testi strani", time.perf_counter() - da < 1.5, round(time.perf_counter() - da, 2))
+
+print("tutto ok" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

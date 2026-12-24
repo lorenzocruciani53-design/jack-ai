@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 
-from . import campi, misura
+from . import campi, misura, ortografia
 
 ISTRUZIONI = """
 
@@ -304,7 +304,7 @@ def applica_correzioni(risposta: str, domanda: str) -> str:
 
     def cerca(cosa: str) -> re.Pattern:
         return re.compile(r"(?<!\w)" + re.sub(r"['’]", "['’]", re.escape(cosa)) + r"(?!\w)")
-    testo = blocco[1]
+    testo = ortografia.correggi(blocco[1])
     for riga in risposta[blocco.end():].split("\n"):
         if not (m := _RE_CAMBIO.match(riga)):
             continue
@@ -436,7 +436,8 @@ def con_una_misura(domanda: str, campo: str) -> bool:
 def nota(domanda: str, campo: str) -> str:
     """Quello che il programma sa gia' della risposta che serve, da mettere dopo la forma."""
     si_no = "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else si_o_no(domanda)
-    return si_no + (misura.nota(domanda) if con_una_misura(domanda, campo) else "")
+    errori = ortografia.nota(domanda) if campo == campi.TESTO and da_correggere(domanda) else ""
+    return si_no + errori + (misura.nota(domanda) if con_una_misura(domanda, campo) else "")
 
 
 # ------------------------------------------------------------------------------------------------ le istruzioni ricopiate
