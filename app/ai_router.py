@@ -4501,9 +4501,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     modo = stato.get("modo") or permessi_code.PREDEFINITO
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
-    stampa = azione == "stampa"   # la carta uscita non torna indietro: si guarda sempre prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
+    stampa = azione == "stampa"   # la carta non torna indietro (un PDF si'): si guarda prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
     if modo != "ignora" or stampa:
-        delicata = azione == "cestina" or bool(a.get("sostituisci")) or stampa and not lavoro_pc.da_stampare(estranei.chiesto(stato))
+        delicata = azione == "cestina" or bool(a.get("sostituisci"))
         libera = modo == "ignora" or not delicata and await _file_sottinteso(stato, modo, azione)
         if stampa or not libera:
             prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa else 40)
@@ -4513,8 +4513,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
                 return f"{pc['nome']}: {prova.get('testo')}"
             if stampa:
                 a["tanti"] = True
-                delicata = delicata or int(prova.get("fogli") or 0) > FOGLI_SENZA_CHIEDERE
-                libera = modo == "ignora" or libera and not delicata
+                if not prova.get("pdf") and (int(prova.get("fogli") or 0) > FOGLI_SENZA_CHIEDERE or not lavoro_pc.da_stampare(estranei.chiesto(stato))):
+                    delicata, libera = True, modo == "ignora"
             no = "" if libera else await _autorizza(stato, "cestino" if delicata else "archivio", "normale", {
                 "tipo": "file", "pc": pc["nome"], "cartella": "", "comando": str(prova.get("testo") or "")[:3000],
                 "perche": " ".join(str(argomenti.get("spiegazione") or "").split())[:300], **({"una_volta": True} if delicata else {})})

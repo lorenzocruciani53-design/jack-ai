@@ -365,7 +365,15 @@ def _quale(voluta: str, tutte: list[dict]) -> dict | None:
         raise Errore(f"Non c'e' una stampante «{voluta}». Su questo PC ci sono: {file_pc._elenco([s['nome'] for s in tutte]) or 'nessuna'}.")
     if not tutte:
         raise Errore("Su questo PC non c'e' nessuna stampante. Posso farne un PDF: «stampante» = «pdf», e in «in» dove metterlo.")
-    return next((s for s in tutte if s["sua"]), None) or next((s for s in tutte if not _FINTE.search(s["nome"])), tutte[0])
+    sua, vere = next((s for s in tutte if s["sua"]), None), [s for s in tutte if not _FINTE.search(s["nome"])]
+    if sua and sua in vere:
+        return sua
+    # La predefinita e' «Microsoft Print to PDF» (Windows ci mette l'ultima usata): chi dice «stampami le foto» vuole la carta.
+    if not vere:
+        raise Errore("Su questo PC non c'e' una stampante vera, solo quelle che fanno un file. Posso farne un PDF: «stampante» = «pdf», e in «in» dove metterlo. Dillo all'utente.")
+    if len(vere) > 1:
+        raise Errore(f"Le stampanti sono {len(vere)}: {file_pc._elenco([s['nome'] for s in vere])}. Chiedi all'utente quale, e scrivila in «stampante».")
+    return vere[0]
 
 
 def _pagine(quali: list[Path], cassetto: str) -> list[list]:
@@ -383,18 +391,16 @@ def _pagine(quali: list[Path], cassetto: str) -> list[list]:
     return out
 
 
-def _in_pdf(fogli: list[list], uscita: Path) -> None:
-    """Un PDF senza nessuna stampante: le immagini su fogli A4."""
+def _in_pdf(fogli, uscita: Path) -> None:
+    """Un PDF senza nessuna stampante: le immagini su fogli A4, uno alla volta (trecento foto insieme non stanno in memoria)."""
     from PIL import Image
-    pagine = []
-    for cose, lungo, quante in fogli:
+    for n, (cose, lungo, quante) in enumerate(fogli):
         largo, alto = (3508, 2480) if lungo else (2480, 3508)
         foglio = Image.new("RGB", (largo, alto), "white")
         for im, posto in zip(cose, posti(largo - 200, alto - 200, quante)):
             x, y, w, h = dentro(im.size, posto, PUNTI)
             foglio.paste(im.resize((w, h), Image.LANCZOS), (x + 100, y + 100))
-        pagine.append(foglio)
-    pagine[0].save(uscita, "PDF", resolution=PUNTI, save_all=True, append_images=pagine[1:])
+        foglio.save(uscita, "PDF", resolution=PUNTI, append=n > 0)
 
 
 def stampa(a: dict) -> dict:
@@ -425,7 +431,7 @@ def stampa(a: dict) -> dict:
     dove_va = f"in un PDF, {file_pc.bella(uscita)}" if uscita else f"su «{sua['nome']}»"
     conto = file_pc._quanti(fogli * copie, "foglio", "fogli") + (f" in tutto, {copie} copie" if copie > 1 else "") + (f", {per_foglio} per foglio" if per_foglio > 1 else "") + (", in bianco e nero" if grigio else "")
     if a.get("prova"):
-        return {"prova": True, "quanti": len(quali), "fogli": fogli * copie, "testo": f"Stampare {file_pc._elenco([p.name for p in quali], 20)} {dove_va}: {conto}."}
+        return {"prova": True, "pdf": bool(uscita), "quanti": len(quali), "fogli": fogli * copie, "testo": f"Stampare {file_pc._elenco([p.name for p in quali], 20)} {dove_va}: {conto}."}
     if fogli * copie > TANTI and not a.get("tanti"):
         raise Errore(f"Sono {fogli * copie} fogli: chiedi prima all'utente se li vuole davvero tutti.")
     esito = {"quanti": len(quali), "file": [p.name for p in quali], "in": sua["nome"] if sua and not in_pdf else file_pc.bella(uscita.parent) if uscita else ""}
@@ -443,7 +449,7 @@ def stampa(a: dict) -> dict:
                 cose = [_immagine(x) if isinstance(x, Path) else x for x in gruppo]
                 yield [x.convert("L").convert("RGB") for x in cose] if grigio else cose, per_lungo([x.size for x in cose], per_foglio), per_foglio
         if sua is None:
-            _in_pdf(list(composti()), uscita)
+            _in_pdf(composti(), uscita)
             resta: str | None = None
         else:
             resta = _manda(sua["nome"], quali[0].stem if len(quali) == 1 else f"{len(quali)} file", uscita, composti())

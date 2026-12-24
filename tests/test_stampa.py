@@ -118,11 +118,20 @@ ver(fai(file=["mare.jpg"], cartella="Immagini", stampante="etichette")[0]["in"] 
 ver(fai(file=["mare.jpg"], cartella="Immagini", stampante="la HP ufficio".replace("la ", ""))[0]["in"] == "HP LaserJet Ufficio", "anche con una parte del nome")
 r = fai(file=["mare.jpg"], cartella="Immagini", stampante="Canon")[0]
 ver(not r["ok"] and "Etichette" in r["errore"], "se non c'e' dice quali ci sono", r)
+stampa.stampanti = lambda: [{**PDF, "sua": True}, {**UFFICIO, "sua": False}, {**PDF, "nome": "Fax"}]
+ver(fai(file=["mare.jpg"], cartella="Immagini")[0]["in"] == "HP LaserJet Ufficio", "la predefinita e' «Print to PDF», ma lui vuole la carta: quella vera")
+stampa.stampanti = lambda: [{**PDF, "sua": True}, {**UFFICIO, "sua": False}, ETICHETTE]
+r = fai(file=["mare.jpg"], cartella="Immagini")[0]
+ver(not r["ok"] and "quale" in r["errore"] and "Etichette" in r["errore"], "due vere e nessuna predefinita: si chiede quale", r)
+stampa.stampanti = lambda: [{**PDF, "sua": True}, {**PDF, "nome": "OneNote"}]
+r = fai(file=["mare.jpg"], cartella="Immagini")[0]
+ver(not r["ok"] and "stampante vera" in r["errore"] and not USCITI and not list(SCRIVANIA.glob("mare*.pdf")), "solo stampanti finte: lo dice, e non lascia in giro un PDF che nessuno ha chiesto", r)
 stampa.stampanti = lambda: []
 r = fai(file=["mare.jpg"], cartella="Immagini")[0]
 ver(not r["ok"] and "nessuna stampante" in r["errore"] and "PDF" in r["errore"], "nessuna stampante: lo dice, e propone il PDF", r)
 r = fai(file=["mare.jpg", "torre.png"], cartella="Immagini", stampante="pdf", **{"in": "Desktop"}, nomi=["vacanze"])[0]
-ver(r["ok"] and r["pdf"] and (SCRIVANIA / "vacanze.pdf").read_bytes()[:5] == b"%PDF-" and (SCRIVANIA / "vacanze.pdf").stat().st_size > 5000, "un PDF vero anche senza stampanti", r)
+vacanze = (SCRIVANIA / "vacanze.pdf").read_bytes() if (SCRIVANIA / "vacanze.pdf").exists() else b""
+ver(r["ok"] and r["pdf"] and vacanze[:5] == b"%PDF-" and len(vacanze) > 5000 and b"/Count 2" in vacanze, "un PDF vero anche senza stampanti, con le sue due pagine", (r, len(vacanze)))
 stampa.stampanti = lambda: [UFFICIO, ETICHETTE, PDF]
 r = fai(file=["mare.jpg"], cartella="Immagini", stampante="Microsoft Print to PDF", **{"in": "Desktop/gatto.pdf"})[0]
 ver(r["ok"] and USCITI[0].uscita == SCRIVANIA / "gatto.pdf" and "FATTO, controllato sul disco" in r["testo"] and r["file"] == ["gatto.pdf"], "«Microsoft Print to PDF»: il file dove e come vuole lui, senza finestre", r)
@@ -162,12 +171,12 @@ ver(stampa.e_una_stampante("microsoft print to pdf") == PDF["nome"] and stampa.e
 
 # --- il server: quando chiede
 PC = {"id": "pc1", "nome": "PC1", "acceso": True, "versione": "17", "sistema": "Windows 11"}
-MANDATI, CHIESTI, FOGLI = [], [], [2]
+MANDATI, CHIESTI, FOGLI, IN_PDF = [], [], [2], [False]
 
 
 async def chiedi(utente, pc_id, azione, a, attesa=60):
     MANDATI.append(a)
-    return {"ok": True, "prova": True, "fogli": FOGLI[0], "quanti": 2, "testo": "Stampare «mare.jpg» su «HP»: 2 fogli."} if a.get("prova") else \
+    return {"ok": True, "prova": True, "fogli": FOGLI[0], "pdf": IN_PDF[0], "quanti": 2, "testo": "Stampare «mare.jpg» su «HP»: 2 fogli."} if a.get("prova") else \
         {"ok": True, "testo": "Mandati alla stampante", "quanti": 2, "file": ["mare.jpg", "torre.png"], "in": "HP", "no": 0}
 
 
@@ -200,7 +209,10 @@ ver(len(CHIESTI) == 1 and "2 fogli" in CHIESTI[0]["comando"] and CHIESTI[0].get(
 FOGLI[0] = 120
 testo, stato = server("stampa tutte le foto")
 ver(len(CHIESTI) == 1, "centoventi fogli: si chiede una volta", CHIESTI)
-FOGLI[0] = 2
+FOGLI[0], IN_PDF[0] = 120, True
+testo, stato = server("fammi un pdf con tutte le foto del mare", stampante="pdf")
+ver(not CHIESTI and len(MANDATI) == 2, "un PDF non consuma carta: niente domande", CHIESTI)
+FOGLI[0], IN_PDF[0] = 2, False
 testo, stato = server("stampa la foto", stampante="HP", copie=3, per_foglio=2, bianco_nero=True)
 ver({k: MANDATI[1].get(k) for k in ("stampante", "copie", "per_foglio", "bianco_nero")} == {"stampante": "HP", "copie": 3, "per_foglio": 2, "bianco_nero": True}, "stampante, copie e il resto arrivano al PC", MANDATI)
 ver("BLOCCAT" in server("stampa la foto", modo="piano")[0] and not MANDATI, "in Pianificazione non si stampa")

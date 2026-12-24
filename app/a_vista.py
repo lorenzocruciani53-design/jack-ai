@@ -138,12 +138,24 @@ def _riquadro(g, scritta: tuple) -> tuple | None:
     return x0, y0, x1, y1
 
 
-def _e_un_pulsante(z: tuple, s: tuple) -> bool:
+def _colorato(img, g, s: tuple) -> int:
+    """Dietro alla scritta c'e' un colore vero, non bianco, grigio o quasi nero? 2 = e la scritta sopra e' chiara: cosi' si fanno i pulsanti, mai i campi."""
+    if img.mode == "L":
+        return 0
+    x, y = max(0, round(s[1]) - 3), min(img.height - 1, round(s[2] + s[4] / 2))
+    p = img.getpixel((x, y))[:3]
+    if max(p) - min(p) <= 40 or max(p) < 90:
+        return 0
+    fondo, (scuro, chiaro) = g.getpixel((x, y)), g.crop(tuple(round(v) for v in (s[1], s[2], s[1] + s[3], s[2] + s[4]))).getextrema()
+    return 2 if chiaro - fondo > fondo - scuro else 1
+
+
+def _e_un_pulsante(z: tuple, s: tuple, colorato: int = 0) -> bool:
     """In un pulsante la scritta sta in mezzo, o comunque staccata dal bordo; in un campo comincia subito a sinistra (o finisce subito a destra, un numero)."""
     u, prima, dopo = max(9, s[4]), s[1] - z[0], z[2] - (s[1] + s[3])
-    if abs(prima - dopo) <= max(0.25 * max(prima, dopo), 0.5 * u):
+    if colorato == 2 or abs(prima - dopo) <= max(0.25 * max(prima, dopo), 0.5 * u):
         return True
-    return prima > 1.6 * u and dopo > 0.8 * u
+    return prima > (0.9 if colorato else 1.6) * u and dopo > 0.8 * u
 
 
 NON_SI_LEGGE = "c'e' scritto qualcosa che non si legge"
@@ -215,7 +227,7 @@ def voci(img, dx: int = 0, dy: int = 0, f: float = 1.0) -> list[dict]:
         return r
     for i, s in enumerate(scritte):
         z = _riquadro(g, s)
-        if z and _e_un_pulsante(z, s):
+        if z and _e_un_pulsante(z, s, _colorato(img, g, s)):
             pulsanti[i] = z
         elif z:
             quale_riquadro(z)["dentro"].append(i)

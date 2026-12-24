@@ -321,6 +321,34 @@ try:
         ver(viste.get("Registra carico", {}).get("t") == "Button" and viste.get("Stampa etichetta", {}).get("t") == "Button", "i pulsanti sono pulsanti", viste)
 except StopIteration:
     print("--   qui non c'e' un carattere da usare")
+
+# Pulsanti colorati con la scritta a sinistra (24/12/2026: «campo di testo: Nuova partita»), e campi colorati, che pulsanti non sono. Le scritte qui le dice la prova.
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+
+from app import pc_testo  # noqa: E402
+schermo = Image.new("RGB", (560, 420), (24, 28, 60))
+d, scritte_li = ImageDraw.Draw(schermo), []
+
+
+def scrive(testo, x, y, colore, alto=24):
+    f = ImageFont.load_default(alto)
+    d.text((x, y), testo, font=f, fill=colore)
+    a, b, c, e = d.textbbox((x, y), testo, font=f)
+    scritte_li.append((testo, a, b, c - a, e - b))
+
+
+for y, colore, nome, rientro in ((20, (70, 130, 180), "Nuova partita", 34), (90, (70, 130, 180), "Opzioni", 12), (160, (0, 110, 50), "Esci", 34)):
+    d.rectangle((120, y, 420, y + 55), fill=colore)
+    scrive(nome, 120 + rientro, y + 14, "white")
+for y, colore, nome, dentro in ((240, (255, 255, 140), "Cliente", "Verdolini"), (290, "white", "Citta", "Sabaudia")):
+    scrive(nome, 30, y + 6, "white", 16)
+    d.rectangle((150, y, 450, y + 30), fill=colore, outline=(90, 90, 90))
+    scrive(dentro, 156, y + 6, "black", 16)
+vere_righe, pc_testo.righe = pc_testo.righe, lambda *_a, **_k: list(scritte_li)
+viste = {e["n"]: e for e in a_vista.voci(schermo)}
+pc_testo.righe = vere_righe
+ver([viste.get(n, {}).get("t") for n in ("Nuova partita", "Opzioni", "Esci")] == ["Button"] * 3, "un riquadro colorato con la scritta chiara e' un pulsante, anche se la scritta sta a sinistra", viste)
+ver([(viste.get(n, {}).get("t"), viste.get(n, {}).get("v")) for n in ("Cliente", "Citta")] == [("Edit", "Verdolini"), ("Edit", "Sabaudia")], "un campo giallo resta un campo", viste)
 ver(a_vista._e_l_etichetta("scarrale", "Scaffale") and not a_vista._e_l_etichetta("B7", "Scaffale") and not a_vista._e_l_etichetta("1200", "Quantita"), "l'etichetta letta male non e' il contenuto")
 letto = {"finestra": "Magazzino", "elementi": [{"n": "Scaffale", "t": "Edit", "x": 5, "y": 5, "z": (0, 0, 9, 9), "p": False, "v": "", "c": False, "s": "", "img": True}], "a_vista": True, "hwnd": 7}
 ver("li ho letti guardando" in elementi.formatta(letto), "a Jack si dice come usare quei campi")
