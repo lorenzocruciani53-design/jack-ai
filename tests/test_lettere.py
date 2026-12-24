@@ -40,6 +40,8 @@ CASI = {
     "scrivi al comune che vorrei l'esenzione dalla tassa sui rifiuti per la casa vuota di mio nonno": "TARI, la tassa sui rifiuti", "lettera per la riduzione della TARI, in quella casa non ci abita nessuno": "TARI, la tassa sui rifiuti",
     "scrivimi una lettera di dimissioni": "Dimissioni: come si danno",
     "mi licenzio, mi prepari la lettera per il capo?": "Dimissioni: come si danno",
+    "scrivi al titolare che dal 7 gennaio non vengo più, sono ancora in prova": "Dimissioni: come si danno",
+    "mail per il capo: lascio il lavoro a fine mese": "Dimissioni: come si danno",
     "ho una bimba di un anno, scrivimi le dimissioni": "Dimissioni: come si danno e come si ritirano + Dimettersi con un figlio",
     "lettera di dimissioni per una badante": "Dimissioni: come si danno",
     "scrivimi le dimissioni, sono un'infermiera dell'ospedale": None,
@@ -199,6 +201,19 @@ for f, deve in (("mi scrivi la disdetta dell'affitto? vorrei andare via a fine g
 for f in ("scrivi la disdetta dell'affitto", "scrivimi la disdetta dell'affitto, devo mandarla entro il 10 gennaio", "disdetta dell'affitto: sono entrato il 1 marzo 2024", "scrivi le dimissioni dal 15 gennaio"):
     x = L.quale(f)
     ver(f"senza una data sicura la frase resta com'è: «{f[:50]}»", x and L.col_giorno(x, f, VIGILIA) == x.dillo, x and L.col_giorno(x, f, VIGILIA))
+for f in ("scrivi al capo che alla cena di venerdì non vengo più", "mail al responsabile: dal 7 gennaio non vado più in ufficio il venerdì", "scrivi al titolare della palestra che da lunedì non vengo più al corso"):
+    ver(f"non sono dimissioni: «{f}»", not (L.con_regole(f) and (x := L.quale(f)) and "Dimissioni" in " ".join(x.schede)))
+
+# ---------------------------------------------------------------------------------- il preavviso giusto anche dentro la lettera
+for f, corto in (("scrivi al proprietario che lascio la casa in affitto a fine mese, basta un mese di preavviso vero?", True), ("disdetta dell'affitto con preavviso di 30 giorni, scrivila tu", True),
+                 ("scrivi la disdetta dell'affitto, vado via tra due mesi", True), ("scrivi la disdetta dell'affitto con 6 mesi di preavviso", False), ("scrivi la disdetta dell'affitto", False),
+                 ("scrivi la disdetta dell'affitto: il contratto prevede un mese di preavviso", False), ("scrivi la disdetta dell'affitto della stanza, sono studente fuori sede, un mese di preavviso", False)):
+    giusto, nota = L.preavviso(L.quale(f), f, VIGILIA)
+    ver(f"{'sei mesi anche nel testo' if corto else 'il preavviso resta com' + chr(39) + 'è'}: «{f[:60]}»", (giusto == "6 mesi" and "con 6 mesi di preavviso" in nota) if corto else (giusto, nota) == ("", ""), (giusto, nota))
+SBAGLIATA = "Servono 6 mesi.\n\n```testo\nLascio la casa con un mese di preavviso.\nCon un preavviso di 30 giorni.\n```\n\nCon un mese di preavviso non basta."
+ver("l'app mette quello giusto, solo nel testo", L.col_preavviso(SBAGLIATA, "6 mesi") == "Servono 6 mesi.\n\n```testo\nLascio la casa con 6 mesi di preavviso.\nCon un preavviso di 6 mesi.\n```\n\nCon un mese di preavviso non basta.", L.col_preavviso(SBAGLIATA, "6 mesi"))
+ver("quello giusto o più lungo non si tocca", L.col_preavviso("```testo\nCon 6 mesi di preavviso, anzi 200 giorni di preavviso.\n```", "6 mesi") == "```testo\nCon 6 mesi di preavviso, anzi 200 giorni di preavviso.\n```")
+ver("senza niente da correggere resta uguale", L.col_preavviso(SBAGLIATA, "") == SBAGLIATA and L.preavviso(None, "ciao", VIGILIA) == ("", ""))
 ver("si disdice, non si «disdetta»", L.con_la_frase("```testo\nCon la presente disdetto il contratto.\n```", "") == "```testo\nCon la presente disdico il contratto.\n```"
     and L.con_la_frase("Con la presente recesso dal contratto. Ho disdetto il gas.", "") == "Con la presente recedo dal contratto. Ho disdetto il gas.")
 
