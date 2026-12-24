@@ -124,7 +124,9 @@ def _questa_sessione(paragrafo: str) -> str:
             "il mouse, non con pc_comando. Per aprirne uno davanti all'utente: pc_apri («Download», «Desktop/Fatture/luglio.pdf»).\n"
             "- Finestre una accanto all'altra, a sinistra, a destra o a tutto schermo: pc_finestre con «affianca» o «metti», in una chiamata, senza mouse. «Chiudi tutto tranne...»: pc_chiudi con "
             "«tutte le finestre» e «tranne». Tema, sfondo, volume, quando si spegne lo schermo: pc_impostazioni.\n"
-            "- Prima guarda, poi agisci, poi controlla che sia andata davvero. Se un gesto non cambia niente non ripeterlo uguale: prova un'altra strada. Metti sempre «spiegazione».\n"
+            "- Se il programma che ha nominato su quel computer non c'e', non farlo con un altro di testa tua: di' che non c'e' e proponi quello che c'e'.\n"
+            "- Prima guarda, poi agisci, poi controlla che sia andata davvero. Se un gesto non cambia niente non ripeterlo uguale: prova un'altra strada. Metti sempre «spiegazione», in poche "
+            "parole; niente riassunti tra un gesto e l'altro, l'utente sta aspettando.\n"
             "- Se uno strumento risponde FERMATO, fermati subito e dillo. Password, pagamenti e acquisti li fa l'utente.\n"
             "- L'utente puo' essere lontano dal computer: quello che ha chiesto di sapere scriviglielo nella risposta.")
 
@@ -138,6 +140,8 @@ def istruzioni(testo: str, domanda: str) -> str:
             continue
         if p.startswith(_CODE_SUL_PC):
             par = _questa_sessione(p)
+        elif p.startswith("COME RAGIONI"):   # come si scrive un programma: qui se ne usa uno
+            par = re.sub(r"\n6\. Codice:.*?(?=\n7\. )", "", par, flags=re.S)
         elif p.startswith(_I_PC) and not messaggi:
             par = "\n".join(r for r in par.split("\n") if not r.startswith(_DEI_MESSAGGI))
         restano.append(par)
@@ -163,6 +167,34 @@ def parole(chiesto) -> list[str]:
     return [*dict.fromkeys([*fuori[:14], *(("€", "eur") if _PREZZO.search(testo) else ()), *(("orari", "aperto", "chiuso") if _ORARIO.search(testo) else ())])]
 
 
+_ZIP = re.compile(r"\bzip|comprim|compatt|compress|compri[mr]|komprim|arch[ií]v|7z|\brar\b|un (?:solo|unico) file|unico file|allega|per (?:mail|email|posta|whatsapp)|\bemail\b|\bmail\b|single file|ein(?:e|er)? datei", _I)
+_ALTRO_CHE_ZIP = re.compile(r"\bspost|\bmett|\bmuov|\bcopi[ao]|\brinomin|\bordina|\bsistema|\besport|\bsalva|\bstamp|\bmove\b|\bput\b|\bcopy\b|\brename|\bsort\b|\bexport|\bsave\b|\bprint\b|\bmueve|\bmover|\bcopiar|\bguarda(?:r|lo)|"
+                            r"\bd[ée]plac|\brang|\bcopier|\benregistr|\bverschieb|\bkopier|\bspeicher", _I)
+
+
+_VECCHIO = r"(?:vecchi[aoe]?|antic[aoh]e?|meno recent[ei]|prim[aoe] scattat[aoe]|oldest|earliest|antigu[ao]s?|ancien(?:ne)?s?|ältest\w*|alt(?:en)?\b|antig[ao]s?)"
+_NUOVO = r"(?:recent[ei]|nuov[aoei]|ultim[aoe]|newest|latest|most recent|recientes?|récente?s?|neu(?:est)?\w*)"
+_ORDINI = (
+    ("recenti", re.compile(rf"(?:dal(?:la|le|l')? (?:foto |file )?(?:più |piu' )?{_NUOVO}[^.\n]{{0,40}}{_VECCHIO}|newest (?:first|to)|most recent first|latest first|del? más recientes? al? más|du plus récent)", _I)),
+    ("data", re.compile(rf"(?:dal(?:la|le|l')? (?:foto |file )?(?:più |piu' |meno )?{_VECCHIO}|\b(?:in )?ordine (?:di (?:data|tempo|scatto)|cronologico)|c[h]?ronolog|\bper data\b|\bby date\b|oldest (?:first|to)|"
+                        rf"nach (?:dem )?datum|par date|por fecha|por data|del? más antigu[ao]|du plus ancien|de (?:la|el|los|las) más antigu[ao]|(?:secondo|in base al?la) (?:la )?data|date (?:di scatto|taken))", _I)),
+    ("grandezza", re.compile(r"\bdal(?:la)? più grand[ei]|per (?:dimensione|grandezza|peso)|\bby size\b|largest first", _I)),
+    ("nome", re.compile(r"ordine alfabetico|alfabeticamente|alphabetical|alphabétique|alphabetisch|orden alfabético|\bby name\b", _I)),
+)
+
+
+def in_ordine(chiesto) -> str:
+    """L'ordine che ha chiesto l'utente per numerare dei file («dalla piu' vecchia alla piu' recente»): "data", "recenti", "grandezza", "nome", o "" se non l'ha detto. Lo mette in
+    pratica il PC, che le date le legge dai file: a un'AI piccola bastano cinque date per scambiarne due."""
+    testo = str(chiesto or "").replace("’", "'")
+    return next((nome for nome, come in _ORDINI if come.search(testo)), "")
+
+
+def niente_zip(chiesto) -> bool:
+    """Ha chiesto un'altra cosa coi suoi file, e di zip non parla. Una lingua che qui non si riconosce non dice ne' si' ne' no: allora lo zip si fa."""
+    return isinstance(chiesto, str) and bool(_ALTRO_CHE_ZIP.search(chiesto)) and not _ZIP.search(chiesto)
+
+
 _FA_NEL_SITO = re.compile(r"\b(?:prenot|compr|acquist|ordin|cerc|trov|compil|riempi|iscriv|registr|legg|confront|controll|scegli|selezion|scaric|quant|dimmi|dammi|guarda (?:se|quanto|quando|che)|mett\w* "
                           r"(?:nel|in|il|la|le|lo|i|gli|un|una)|book|buy|find|search|fill|compare|check|how much)\w*", _I)
 _NEL_SUO = re.compile(r"\b(?:chrome|edge|firefox|safari|opera|brave|vivaldi|(?:mio|suo|solito) browser|mio account|mio profilo|fammi vedere|mostra(?:mi|melo|mela)?|sullo schermo|davanti)\b", _I)
@@ -177,6 +209,15 @@ def nel_browser_di_jack(chiesto, cosa: str) -> bool:
     if not isinstance(chiesto, str) or not _INDIRIZZO.search(cosa) or _COI_SUOI_ACCESSI.search(cosa) or _NEL_SUO.search(chiesto):
         return False
     return bool(_FA_NEL_SITO.search(_INDIRIZZO.sub(" ", chiesto)))
+
+
+_APRI_NEL_BROWSER = re.compile(r"\b(?:apri(?:mi|lo|la)?|open|abre|ouvre|öffne)\b(?=[^.!?\n]{0,80}\b(?:browser|sito|pagina|site|website|page|web|wikipedia|google|https?|www|[\w-]+\.(?:it|com|org|net|eu)))", _I)
+_POI_CHIUDI = re.compile(r"\b(?:poi|dopo|alla fine|e)\s+(?:chiudi|richiudi)|\bchiudil[oa]\b|\bthen close\b", _I)
+
+
+def la_vuole_vedere(chiesto) -> bool:
+    """«Apri Wikipedia nel browser e dimmi…»: la pagina l'ha chiesta aperta, e alla fine non si chiude."""
+    return isinstance(chiesto, str) and bool(_APRI_NEL_BROWSER.search(chiesto)) and not _POI_CHIUDI.search(chiesto)
 
 
 # ---- la richiesta

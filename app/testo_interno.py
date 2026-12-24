@@ -69,9 +69,34 @@ def _dopo_un_controllo(messages) -> bool:
     return bool(sue) and sue[-1].startswith(CONTROLLO) and not _SI_LAMENTA.search(next((t for t in reversed(sue) if not t.startswith(CONTROLLO)), "")[:1000])
 
 
+_QUADERNO = re.compile(r"(?im)^[ \t]*[#*_>\-]*[ \t]*(?:riassunto|riepilogo|stato|situazione|summary)\b[^\n]{0,60}\b(?:quaderno|notebook)\b[^\n]{0,30}\n+|[ \t]*\((?:[^()\n]{0,80}\b)?quaderno(?: di lavoro)?\b[^()\n]{0,80}\)")
+_OBIETTIVO = re.compile(r"(?i)^[\W_]*(?:l['’])?obiettivo\s+(?:è\s+)?(?:stato\s+)?(?:completat[oa]|raggiunt[oa])\s*[*_]*\s*[:.!,–—-]+\s*")
+_FATTO = re.compile(r"^\W*(?:Done|Finished|Completed|All done)\s*[.!:]\s+")
+_ITALIANO = re.compile(r"(?i)\b(?:il|lo|la|gli|le|è|sono|non|del|della|che|di|una?|adesso|ora)\b")
+
+
+def senza_quaderno(testo: str, chiesto: str = "") -> str:
+    """Il quaderno di lavoro e' un foglio di Jack: «Riassunto (dal quaderno di lavoro):», «L'obiettivo è completato:» a chi legge non dicono niente (24/12/2026)."""
+    if "```" in testo or re.search(r"(?i)quaderno|obiettiv|notebook", chiesto):
+        return testo
+    fuori = _QUADERNO.sub("", testo)
+    fuori = _OBIETTIVO.sub("", fuori, count=1)
+    if (m := _FATTO.match(fuori)) and len(_ITALIANO.findall(fuori[m.end():][:200])) >= 2:
+        fuori = "Fatto. " + fuori[m.end():]
+    if fuori == testo:
+        return testo
+    fuori = fuori.strip()
+    i = next((i for i, c in enumerate(fuori) if c.isalpha()), 0)
+    return fuori[:i] + fuori[i:i + 1].upper() + fuori[i + 1:] if len(re.sub(r"\W", "", fuori)) > 5 else testo
+
+
 def pulita(messages, testo):
-    """La risposta finita, senza le scuse a un controllo di Jack."""
-    return senza_scuse(testo) if isinstance(testo, str) and _dopo_un_controllo(messages) else testo
+    """La risposta finita, senza le scuse a un controllo di Jack e senza i suoi appunti."""
+    if not isinstance(testo, str):
+        return testo
+    chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
+                    and not m["content"].startswith(CONTROLLO)), "")
+    return senza_quaderno(senza_scuse(testo) if _dopo_un_controllo(messages) else testo, chiesto)
 
 
 def _in_sospeso(testo: str) -> int:

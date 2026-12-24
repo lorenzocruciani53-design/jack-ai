@@ -218,6 +218,41 @@ _BASE_JS = r"""(() => {
   };
   const vivo = (i) => { const r = (globalThis.__jackVivi || [])[i - parte], el = r && r.deref(); return el && el.isConnected ? el : null; };
 
+  // Il prezzo sta accanto al nome, in un'altra scritta: chi legge solo i nomi dei prodotti non sa quale costa meno. Si parte da ogni prezzo e si sale fino al
+  // primo riquadro che ha un link: e' la scheda di quel prodotto. Se i link sono tanti non e' una scheda, e il prezzo resta dov'e'.
+  const SOLDI = /[€$£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[€$£]|(?:EUR|CHF|euro)\b)|\b(?:EUR|CHF)\s?\d[\d.,]*/gi;
+  const soldi = (s) => (piano(s).match(SOLDI) || []).map((x) => x.replace(/[.,]+$/, ""));
+  const barrato = (el) => { for (let x = el, i = 0; x && i < 3; x = su(x), i++) if (x.matches("del,s,strike") || /line-through/.test(getComputedStyle(x).textDecorationLine)) return true; return false; };
+  const quantoCosta = (scelti) => {
+    const costa = new Map();
+    if (!document.body) return costa;
+    const suoi = new Set(scelti.filter((e) => (e.t === "link" || e.t === "pulsante") && e.n && !soldi(e.n).length).map((e) => e.el));
+    const giro = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = giro.nextNode(), quanti = 0; n && quanti < 160; n = giro.nextNode()) {
+      if (!/[€$£]|\b(?:EUR|CHF|euro)\b/i.test(n.data) || !n.parentElement || ["SCRIPT", "STYLE", "OPTION", "NOSCRIPT", "TEMPLATE"].includes(n.parentElement.tagName)) continue;
+      let p = n.parentElement, scritto = piano(n.data), quali = soldi(scritto);
+      for (let i = 0; !quali.length && p && i < 3 && (p.innerText || "").length <= 24; i++) { quali = soldi(scritto = piano(p.innerText)); if (!quali.length) p = su(p); }
+      // «Spedizione gratuita sopra i 50 euro» non e' il prezzo di niente: attorno a un prezzo ci sono al massimo due parole («a partire da»).
+      if (!quali.length || !p || !siVede(p) || scritto.replace(SOLDI, "").replace(/[^\p{L}]/gu, "").length > 18) continue;
+      quanti++;
+      const a = p.closest("a,button");
+      if (a && !suoi.has(a) && scelti.some((e) => e.el === a)) continue;   // e' gia' scritto nel nome del link
+      for (let x = p, i = 0; x && i < 8; x = su(x), i++) {
+        const link = suoi.has(x) ? [x] : [...x.querySelectorAll(SEL)].filter((y) => suoi.has(y));
+        if (!link.length) continue;
+        if (link.length > 8 || new Set(link.map((y) => y.href || y)).size > 3 || x === document.body || x.getBoundingClientRect().height > innerHeight * 0.8) break;
+        const chi = link.filter((y) => y.href).sort((b, c) => piano(c.innerText).length - piano(b.innerText).length)[0] || link[0];
+        let c = costa.get(chi);
+        if (c && c.x !== x && c.x.contains(x)) c = null;   // questo gli e' piu' vicino: l'altro era della scheda intera (la spedizione)
+        else if (c && c.x !== x) break;
+        if (!c) costa.set(chi, c = { x, ora: [], prima: [] });
+        c[barrato(n.parentElement) ? "prima" : "ora"].push(...quali);
+        break;
+      }
+    }
+    return costa;
+  };
+
   const elementi = (o) => {
     const W = innerWidth, H = innerHeight, cerca = o.cerca ? senza(o.cerca) : "", fondo = cerca ? Infinity : H * 3, cima = cerca ? -Infinity : 0;
     const scelti = [], visti = new Set();
@@ -256,7 +291,7 @@ _BASE_JS = r"""(() => {
     const c = coperchio(W / 2, H / 2) || [...document.querySelectorAll("dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]")].find((d) => siVede(d));
     const avanti = c && (grande(c) || finestra(c)) ? c : null;
     const fuoco = avanti && (avanti.matches(DIALOGO) ? avanti : [...avanti.querySelectorAll(DIALOGO)].find((d) => siVede(d)));
-    const out = [];
+    const out = [], costa = quantoCosta(scelti);
     for (const e of lista) {
       const { el, b, r, t, n } = e, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const vista = r.top >= -2 && r.bottom <= H + 2 && r.left >= -2 && r.right <= W + 2;
@@ -269,6 +304,8 @@ _BASE_JS = r"""(() => {
         const s = scheda ? piano(scheda.innerText).replace(n, "").trim() : "";
         if (s) v.g = s.slice(0, 70);
       }
+      const c = costa.get(el);
+      if (c) v.e = [[...new Set(c.ora)].slice(0, 3).join(" / "), c.prima.length ? "prima " + c.prima[0] : ""].filter(Boolean).join(", ");
       if (el.tagName === "SELECT") v.o = [...el.options].slice(0, 40).map((x) => piano(x.label || x.text)).filter(Boolean);
       if (cerca && el.href && /^https?:/.test(el.href)) v.u = el.href.slice(0, 200);
       if (vista && !arriva(b, cx, cy)) { const c = coperchio(cx, cy); if (c && (grande(c) || finestra(c)) && !dentro(c, el)) v.sotto = 1; }
@@ -489,7 +526,7 @@ def piano(testo) -> str:
 def nome_pulito(nome) -> str:
     """Il nome come sta nell'elenco, anche se Jack ha copiato lo stato o le note che gli stanno accanto."""
     n = re.sub(r"\s*\[(password|cursore qui|nuovo)\]", "", " ".join(str(nome or "").split()))
-    n = re.sub(r"\s*\((contiene «.*?»|di: .*?|si sceglie tra: .*?)\)", "", n)
+    n = re.sub(r"\s*\((contiene «.*?»|di: .*?|costa .*?|si sceglie tra: .*?)\)", "", n)
     n = re.sub(r"\s*\((?:(?:non )?spuntata|a meta'|(?:non )?scelta|aperta?|chiuso|aperto|spento|attivo|obbligatorio|sei qui|fermo|in riproduzione|"
                r"non si scrive|da correggere|una data|data e ora|un orario|un mese|da -?[\d.]+ a -?[\d.]+)[^)]*\)\s*$", "", n)
     return n.replace("(senza nome)", "").strip()
@@ -499,6 +536,8 @@ def riga(numero: int, e: dict, nuovo: bool = False) -> str:
     r = f"{numero}. {e.get('t')}: {e.get('n') or '(senza nome)'}"
     if e.get("g"):
         r += f" (di: {e['g']})"
+    elif e.get("e"):
+        r += f" (costa {e['e']})"
     if e.get("s"):
         r += f" ({e['s']})"
     if e.get("v"):
@@ -515,6 +554,33 @@ def riga(numero: int, e: dict, nuovo: bool = False) -> str:
     if e.get("u"):
         r += f" → {e['u']}"
     return r + (" [password]" if e.get("p") else "") + (" [cursore qui]" if e.get("c") else "") + (" [nuovo]" if nuovo else "")
+
+
+def _euro(testo: str) -> float | None:
+    """«1.299,00 €», «$1,299.00», «39,90»: quanto fa. Il prezzo di adesso, non quello di prima."""
+    m = re.search(r"\d[\d.,]*", testo.split("prima ")[0])
+    if not m:
+        return None
+    n = m[0].strip(".,")
+    if len(p := re.split(r"[.,]", n)) > 1 and len(p[-1]) != 3:
+        return float("".join(p[:-1]) + "." + p[-1])
+    return float("".join(p))
+
+
+def dal_meno_caro(elementi: list[dict], quanti: int = 5) -> str:
+    """I prodotti di una pagina in ordine di prezzo, a parole. "" = non e' un elenco di prodotti."""
+    con = {e["n"]: (q, e["e"]) for e in elementi if e.get("e") and e.get("n") and (q := _euro(e["e"])) is not None}
+    if len(con) < 3:
+        return ""
+    in_fila = sorted(con.items(), key=lambda x: x[1][0])
+    return ", ".join(f"«{n[:50]}» {testo}" for n, (_q, testo) in in_fila[:quanti])
+
+
+def dentro_ogni_prodotto(elementi: list[dict]) -> str:
+    """Cercando una taglia in un elenco di prodotti non si trova niente: sta nella pagina di ognuno, e un'AI piccola non ci pensa (24/12/2026)."""
+    fila = dal_meno_caro(elementi)
+    return (f"\n(Questa pagina e' un elenco di prodotti: taglie, colori, misure e disponibilita' stanno nella pagina di ciascuno. Aprila con pc_browser_clicca e guarda li', "
+            f"poi torna indietro e prova il successivo. Dal meno caro: {fila}.)") if fila else ""
 
 
 def firma(e: dict) -> tuple:
@@ -632,7 +698,8 @@ def estratto(testo: str, elementi: list[dict], parole=(), massimo: int = ESTRATT
     """Che cosa c'e' scritto nella pagina, oltre ai pulsanti dell'elenco: prezzi, orari, la risposta a quello che l'utente vuole sapere (24/12/2026: con un'AI vera
     Jack girava fra i pulsanti di un negozio senza sapere quanto costavano le scarpe). Prima le righe che parlano di «parole» (con le vicine), poi l'inizio."""
     nomi = {piano(e.get(k)) for e in elementi for k in ("n", "v") if e.get(k)}
-    lunghi = sorted((n for n in nomi if len(n) > 2), key=len, reverse=True)[:80]
+    costi = {piano(c) for e in elementi for c in re.split(r", prima |^prima | / ", e.get("e") or "") if c}
+    lunghi = [*sorted((n for n in nomi if len(n) > 2), key=len, reverse=True)[:80], *sorted(costi, key=len, reverse=True)[:80]]
     righe, viste = [], set()
 
     def gia_detta(p: str) -> bool:

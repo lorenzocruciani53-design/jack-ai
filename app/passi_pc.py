@@ -27,10 +27,14 @@ _GESTI = {
     "tasti": ("pc_browser_tasti", "pc_premi_tasti"),
     "scorri": ("pc_browser_scorri", "pc_scorri"),
     "aspetta": ("pc_browser_aspetta", "pc_aspetta"),
+    "trascina": ("", "pc_trascina"),
 }
 _ALTRI_NOMI = {"click": "clicca", "premi": "tasti", "tasto": "tasti", "type": "scrivi", "digita": "scrivi", "riempi": "scrivi", "scegli": "scrivi",
-               "seleziona": "clicca", "spunta": "clicca", "vai": "apri", "naviga": "apri", "attendi": "aspetta", "scroll": "scorri"}
-_CHIAVI = ("numero", "nome", "testo", "invio", "sostituisci", "tasti", "direzione", "quantita", "x", "y", "doppio", "tasto", "mi_aspetto", "manda_a",
+               "seleziona": "clicca", "spunta": "clicca", "vai": "apri", "naviga": "apri", "attendi": "aspetta", "scroll": "scorri",
+               "disegna": "trascina", "drag": "trascina", "draw": "trascina", "linea": "trascina"}
+# «leggi» in mezzo a una fila: dopo ogni gesto la finestra e' gia' riletta, e in fondo arriva com'e'. Prima una parola cosi' buttava via tutta la fila.
+_GIA_LO_FA = {"leggi", "guarda", "controlla", "verifica", "elenca", "elementi", "rileggi", "read", "look", "check", "verify", "see", "list", "screenshot", "foto", "pc_elementi", "pc_leggi_schermo"}
+_CHIAVI = ("numero", "punti", "nome", "testo", "invio", "sostituisci", "tasti", "direzione", "quantita", "x", "y", "doppio", "tasto", "mi_aspetto", "manda_a",
            "browser", "profilo", "sparisce", "secondi", "file", "spiegazione")
 # «NON si vede» quello che ci si aspettava; la pagina vuole qualcosa dall'utente; un avviso chiede OK o Annulla.
 _NON_TORNA = re.compile(r"(?m)che ti aspettavi, NON si vede|TOCCA ALL'UTENTE|ha aperto una finestrella e aspetta una risposta|\(NON ANCORA:|^PAUSA|"
@@ -62,6 +66,7 @@ GESTI = {"type": "array", "minItems": 1, "maxItems": MASSIMO, "items": {"type": 
     "invio": {"type": "boolean"}, "sostituisci": {"type": "boolean", "description": "scrivi: cancella prima quello che c'e' nel campo"},
     "tasti": {"type": "string", "description": "tasti: es. invio, tab, ctrl+s"},
     "direzione": {"type": "string"}, "x": {"type": "integer"}, "y": {"type": "integer"}, "doppio": {"type": "boolean"},
+    "punti": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}}, "description": "trascina, anche per disegnare: per dove passa il mouse, [[x, y], [x, y]]"},
     "sparisce": {"type": "boolean", "description": "aspetta: che la scritta se ne vada (es. «Caricamento»)"},
     "secondi": {"type": "integer", "description": "aspetta: al massimo quanto (600)"},
     "mi_aspetto": {"type": "string", "description": "la scritta che deve comparire: se non c'e' ci si ferma li'"}}, "required": ["fai"]}}
@@ -83,7 +88,12 @@ def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
     if fai not in _GESTI:
         raise ValueError(f"non capisco «{fai or passo}»: in «fai» va una di queste parole: {', '.join(_GESTI)}")
     nome = _GESTI[fai][0 if dove == "browser" else 1]
-    a = {k: passo[k] for k in _CHIAVI if passo.get(k) not in (None, "")}
+    a = {k: passo[k] for k in _CHIAVI if passo.get(k) not in (None, "", [])}
+    if fai == "trascina":
+        if not nome:
+            raise ValueError("«trascina» si fa sullo schermo (dove = schermo), non nel browser di Jack")
+        if not isinstance(a.get("punti"), list) or len(a["punti"]) < 2:
+            raise ValueError("per trascinare o disegnare servono «punti»: almeno due, [[x, y], [x, y]]")
     if fai == "apri":
         cosa = str(passo.get("testo") or passo.get("cosa") or passo.get("url") or passo.get("nome") or "")
         if not cosa:
@@ -117,6 +127,10 @@ def _niente_da_scrivere(passo: dict) -> bool:
     return _ALTRI_NOMI.get(fai, fai) == "scrivi" and not any(passo.get(k) for k in ("testo", "invio", "sostituisci", "file"))
 
 
+def _gia_lo_fa(passo: dict) -> bool:
+    return str(passo.get("fai") or passo.get("azione") or "").strip().lower() in _GIA_LO_FA
+
+
 def _nota(testo: str) -> str:
     m = _NOTA.search(testo)
     return " ".join(m[1].split())[:200] if m else ""
@@ -131,6 +145,8 @@ def _breve(nome: str, a: dict) -> str:
                 + (" e Invio" if a.get("invio") else ""))
     if nome in ("pc_browser_tasti", "pc_premi_tasti"):
         return f"tasti {str(a.get('tasti'))[:30]}"
+    if nome == "pc_trascina":
+        return f"trascina da {a['punti'][0]} a {a['punti'][-1]}"
     if nome.endswith("scorri"):
         return f"scorri {a.get('direzione')}"
     if nome.endswith("aspetta"):
@@ -155,7 +171,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
     dove, quaderno = _dove(argomenti), stato.get("quaderno")
     # «Note: "" »: un campo che resta vuoto non e' un gesto. Prima rimandava indietro tutta la fila, coi campi giusti dentro.
-    passi = [p for p in passi if not _niente_da_scrivere(p)] or passi
+    passi = [p for p in passi if not _niente_da_scrivere(p) and not _gia_lo_fa(p)] or passi
     try:
         chiamate = [chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")) for p in passi]
     except ValueError as exc:

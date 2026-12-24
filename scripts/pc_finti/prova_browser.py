@@ -129,7 +129,7 @@ PAGINE = {
                    "<script>let n0='';n.oninput=c.oninput=e.oninput=ok.onchange=()=>{n0=[n.value,c.value,e.value,ok.checked].join(' ')}</script>",
     # un negozio: i prezzi stanno accanto ai link, le misure nella pagina di ogni modello
     "/scarpe": "<title>Scarpe da corsa</title><h1>Corsa</h1>" + "".join(f"<div><a href='/scarpe/{i}'><b>{n}</b></a><p>{c} €</p></div>" for i, n, c in (
-        ("vento", "Vento 2", "39,90"), ("passo", "Passo Leggero", "44,90"), ("falco", "Falco Pro", "129,00"))) + "<p>Spedizione gratuita sopra i 50 euro</p>",
+        ("vento", "Vento 2", "39,90"), ("passo", "Passo Leggero", "44,90"), ("falco", "Falco Pro", "129,00"), ("aria", "Aria Uno", "<s>89,90 €</s> 49,90"))) + "<p>Spedizione gratuita sopra i 50 euro</p>",
     "/scarpe/vento": "<title>Vento 2</title><h1>Vento 2</h1><p>39,90 €</p><button>41</button><button>42</button><p>Esaurita dal 43 in su</p>",
     "/scarpe/passo": "<title>Passo Leggero</title><h1>Passo Leggero</h1><p>44,90 €</p><button>42</button><button>43</button><button onclick=\"this.after('Aggiunto')\">Aggiungi al carrello</button>"
                      "<label>Dedica <input id=d></label>",
@@ -508,7 +508,12 @@ def negozio():
     """Che cosa c'e' scritto nella pagina, senza un altro passo; e una cosa che stava nella pagina di prima (24/12/2026, «le scarpe piu' economiche nel 43»)."""
     chiede = ["scarpe", "economiche", "43", "€", "eur"]
     t = detto(J("apri", url=f"http://127.0.0.1:{PORTA}/scarpe", parole=chiede))
-    ver("si legge" in t and "39,90 €" in t and "44,90 €" in t, "aperta la pagina, i prezzi si leggono gia'", t)
+    ver("Vento 2 (costa 39,90 €)" in t and "Passo Leggero (costa 44,90 €)" in t and "Falco Pro (costa 129,00 €)" in t, "aperta la pagina, ogni prodotto ha accanto il suo prezzo", t)
+    ver("Aria Uno (costa 49,90 €, prima 89,90 €)" in t, "di uno scontato si sa quale e' il prezzo di adesso", t)
+    ver("dal meno caro: «Vento 2» 39,90 €, «Passo Leggero» 44,90 €, «Aria Uno» 49,90 €" in t and "50 euro" not in t.split("dal meno caro")[1].split(")")[0], "e li mette in fila dal meno caro", t)
+    for che in ("elementi", "leggi"):
+        q = detto(J(che, cerca="43"))
+        ver("stanno nella pagina di ciascuno" in q and "«Vento 2» 39,90 €" in q, f"una taglia non sta nell'elenco dei prodotti: {che} dice dove guardare", q)
     t = detto(clicca(t, "Vento 2", parole=chiede))
     ver("Esaurita dal 43 in su" in t, "dopo un clic che apre un'altra pagina, la riga che parla di quello che serve", t)
     r = J("clicca", numero=2, nome="Passo Leggero", parole=chiede)

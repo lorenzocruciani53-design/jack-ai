@@ -246,6 +246,28 @@ def avvia(cosa: str, argomenti: list[str] | None = None) -> None:
 _APPS: dict = {"t": 0.0, "v": []}
 
 
+def _dal_menu_start() -> list[dict]:
+    """Le stesse app che elenca PowerShell (Get-StartApps), chieste a Windows direttamente: un terzo di secondo invece di uno, e su un PC lento PowerShell la prima volta ce ne metteva
+    quasi venti (24/12/2026). [] = non si puo': si passa da PowerShell."""
+    try:
+        import comtypes
+        import comtypes.client
+        comtypes.CoInitialize()
+    except Exception:  # noqa: BLE001 - manca la libreria, o il thread e' gia' impegnato in un altro modo
+        return []
+
+    def leggi() -> list[dict]:   # gli oggetti di Windows si lasciano andare qui dentro, prima di chiudere
+        voci = comtypes.client.CreateObject("Shell.Application", dynamic=True).NameSpace("shell:AppsFolder").Items()
+        coppie = [(str(x.Name or "").strip(), str(x.Path or "")) for x in (voci.Item(i) for i in range(voci.Count))]
+        return [{"nome": n, "id": i} for n, i in coppie if n and i]
+    try:
+        return leggi()
+    except Exception:  # noqa: BLE001
+        return []
+    finally:
+        comtypes.CoUninitialize()
+
+
 def app_installate(forza: bool = False) -> list[dict]:
     """Le app del menu Start (anche quelle dello Store): nome e AppID per aprirle. Si ricordano 10 minuti."""
     if not forza and _APPS["v"] and time.time() - _APPS["t"] < 600:
@@ -255,6 +277,9 @@ def app_installate(forza: bool = False) -> list[dict]:
         return _APPS["v"]
     if os.name != "nt":
         return []
+    if sue := _dal_menu_start():
+        _APPS.update(t=time.time(), v=sue)
+        return _APPS["v"]
     try:
         r = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command",

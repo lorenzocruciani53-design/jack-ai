@@ -3264,12 +3264,12 @@ async def _prosegui(stato: dict) -> dict:
                 and _azioni_riuscite(stato) > azioni_prima_del_giro):
             # Sta facendo davvero (un'azione riuscita in questo giro): altri passi, invece di fermarlo a meta'.
             stato["max_giri"] = min(MAX_GIRI_AZIONI, stato["max_giri"] + GIRI_IN_PIU)
-        usa_tools = stato["giri"] < stato["max_giri"]
-        if not usa_tools and _azioni_riuscite(stato) and not stato.get("nota_giri_finiti"):
+        usa_tools = stato["giri"] < stato["max_giri"] and not giri_a_vuoto.basta(stato)
+        if not usa_tools and (_azioni_riuscite(stato) or giri_a_vuoto.basta(stato)) and not stato.get("nota_giri_finiti"):
             stato["nota_giri_finiti"] = True
             messages.append({"role": "user", "content": NOTA_GIRI_FINITI})
         _alleggerisci(messages)
-        data = await _chiama_con_riserve(messages, stato["model"], tools=stato["tools"] if usa_tools else None)
+        data = await _chiama_con_riserve(messages, stato["model"], tools=giri_a_vuoto.per_il_passo(stato, stato["tools"]) if usa_tools else None)
         msg = data["choices"][0]["message"]
         if not msg.get("tool_calls") and _ATTENDI_SEGNALE.get() and ragionamento.e_segnale(msg.get("content")):
             # Dopo aver cercato ha capito che va pensata: stesso lavoro, ma col pensiero acceso.
@@ -3969,6 +3969,16 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     if stato.get("chi"):
         a.update(stato["chi"].argomenti)  # «annulla» vale per quello che ha fatto questa chat
     utente = stato["username"]
+    if nome == "pc_file_cambia":
+        if azione == "comprimi" and lavoro_pc.niente_zip(estranei.chiesto(stato)):
+            return ("NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. Per mettere i file in una cartella: azione «sposta» (o «copia») con «in». "
+                    "Se il file deve uscire da un programma («esporta», «salva con nome»), si fa in quel programma, non da qui.")
+        if azione == "rinomina" and (ordine := lavoro_pc.in_ordine(estranei.chiesto(stato))):
+            a["ordina"] = ordine
+        firma = json.dumps([azione, a.get("file"), a.get("cartella"), a.get("in")], ensure_ascii=False, default=str)
+        if firma not in stato.setdefault("file_riguardati", set()):  # rifatta uguale passa: ci ha pensato
+            stato["file_riguardati"].add(firma)
+            a["chiesto"] = lavoro_pc.parole(estranei.chiesto(stato))
     if nome == "pc_file_leggi":
         esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=40)
         if not esito.get("ok"):
@@ -4231,7 +4241,10 @@ async def _descrivi_foto(urls: list[str], richiesta_utente: str, colori_veri: st
         return "(non sono riuscito a guardare la foto adesso, ma la foto c'e': pc_disegna_foto la puo' usare)"
 
 
-async def _descrivi_schermo(dati: dict, domanda: str = "", pagina: str = "") -> str:
+ATTESA_OCCHI = 40   # secondi per capire una foto dello schermo: di piu' e' tempo perso, le scritte ci sono gia'
+
+
+async def _descrivi_schermo(dati: dict, domanda: str = "", pagina: str = "", stato: dict | None = None) -> str:
     """«pagina»: e' la foto di una pagina del browser di Jack (di quale mano), non dello schermo. Lo screenshot del PC lo guarda un modello che vede le immagini e lo descrive a parole, con le
     coordinate dei pulsanti: cosi' anche il modello che lavora (che spesso non vede immagini) sa dove
     cliccare. Le coordinate tornano in pixel dell'immagine, quelli che pc_clicca si aspetta."""
@@ -4256,12 +4269,16 @@ async def _descrivi_schermo(dati: dict, domanda: str = "", pagina: str = "") -> 
         )},
         {"type": "image_url", "image_url": {"url": str(dati.get("immagine") or "")}},
     ]}]
+    stato = {} if stato is None else stato
     try:
-        risposta = await _chiama_muta(richiesta, MODELLO_VISIONE, None)
+        if stato.get("immagini_ferme"):  # provato poco fa, in questa stessa risposta: altri cento secondi non cambiano niente
+            raise AIRouterError("l'ho appena provato")
+        risposta = await asyncio.wait_for(_chiama_muta(richiesta, MODELLO_VISIONE, None), ATTESA_OCCHI)
         descrizione = provider_ai.testo_risposta(risposta).strip() or "(il modello non ha descritto niente)"
-    except AIRouterError as exc:
-        descrizione = (f"(adesso le immagini non si riescono a guardare: {exc}). Il PC funziona: vai avanti con pc_elementi e pc_leggi_schermo, che non "
-                       "guardano immagini, e con le scritte qui sotto. In questa risposta non richiamare pc_guarda_schermo.")
+    except (AIRouterError, asyncio.TimeoutError) as exc:
+        stato["immagini_ferme"] = True
+        descrizione = (f"(adesso le immagini non si riescono a guardare: {exc or 'nessuno ha risposto in tempo'}). Il PC funziona: vai avanti con pc_elementi (anche con «cerca», che guarda "
+                       "pure nei menu chiusi) e pc_leggi_schermo, che non guardano immagini, e con le scritte qui sotto. In questa risposta non richiamare pc_guarda_schermo.")
     if isinstance(w, int) and isinstance(h, int):
         def in_pixel(m: re.Match) -> str:
             x, y = float(m.group(1)), float(m.group(2))
@@ -4910,7 +4927,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         davanti = next((f[2:] for f in esito.get("finestre") or [] if str(f).startswith("» ")), "")
         if davanti:
             stato["finestra_vista"] = davanti
-        descrizione = await _descrivi_schermo(esito, str(argomenti.get("domanda") or ""))
+        descrizione = await _descrivi_schermo(esito, str(argomenti.get("domanda") or ""), stato=stato)
         stato["ultimo_schermo"] = descrizione
         return descrizione
     testo = _senza_foto(str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla."))
@@ -5100,6 +5117,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         return (f"Jack su {pc['nome']} e' una versione vecchia, senza il browser di Jack: usa pc_apri e gli altri "
                 "strumenti dello schermo, e di' all'utente che riaprendo Jack per Windows si aggiorna.")
     elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
+    if nome == "pc_browser_chiudi" and lavoro_pc.la_vuole_vedere(stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")):
+        return "LASCIATA APERTA: l'utente ha chiesto di aprirla, e vuole vederla. Va bene cosi': se hai finito, rispondi."
     if nome == "pc_browser_clicca" and permessi_pc.non_paga(argomenti.get("nome"), chi=gesti_delicati.IL_BROWSER_DI_JACK):
         return (f"NON CLICCATO: «{elemento}» paga o compra, e Jack non lo fa mai. Di' all'utente che e' tutto pronto "
                 f"nella finestra della mano {argomenti.get('mano') or 1} e che il clic per pagare lo fa lui.")
@@ -5150,7 +5169,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
                       "all'utente che riaprendo Jack su quel PC si aggiorna.")
         return errore if errore.startswith("FERMATO") else f"Errore: {errore}"
     if nome == "pc_browser_guarda":
-        return await _descrivi_schermo(esito, str(argomenti.get("domanda") or ""), pagina=chi)
+        return await _descrivi_schermo(esito, str(argomenti.get("domanda") or ""), pagina=chi, stato=stato)
     testo = str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla.")
     if esito.get("pdf"):
         testo = await asyncio.to_thread(_pdf_della_pagina, str(esito["pdf"]), testo, argomenti)

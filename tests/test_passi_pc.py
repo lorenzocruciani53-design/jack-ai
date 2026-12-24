@@ -152,7 +152,7 @@ ver("piano" in piano.lower(), "in modalita' piano non si tocca niente", piano)
 call = lambda mano, **a: {"id": f"c{mano}", "function": {"name": "pc_passi", "arguments": {"dove": "browser", "mano": mano, "passi": MODULO, **a}}}
 ver(R._mano_libera(call(1)) and R._mano_libera(call(1)) != R._mano_libera(call(2)) and not R._mano_libera(call(1, dove="schermo")),
     "piu' mani del browser fanno ognuna la sua fila, insieme")
-ver("pc_passi" in R._NOMI_SCHERMO and "pc_aspetta" not in R._NOMI_SCHERMO and all(n in R._AZIONI_SCHERMO for v in passi_pc._GESTI.values() for n in v),
+ver("pc_passi" in R._NOMI_SCHERMO and "pc_aspetta" not in R._NOMI_SCHERMO and all(n in R._AZIONI_SCHERMO for v in passi_pc._GESTI.values() for n in v if n),
     "«aspetta» si chiede solo dentro una fila, e ogni gesto ha la sua azione sul PC")
 ver(R._SOLO_GUARDA.match("pc_aspetta") and R._SOLO_GUARDA.match("pc_browser_aspetta") and not verita._FA_DI_TUTTO.match("pc_aspetta"), "aspettare non vale come aver fatto")
 

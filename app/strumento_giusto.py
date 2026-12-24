@@ -62,7 +62,11 @@ def con_i_nomi_giusti(nome: str, a: dict, tools: list[dict]) -> dict:
 def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
     """(strumento vero, i suoi dati) se si capisce con certezza, se no None."""
     per_nome = {t["function"]["name"]: t for t in tools}
-    if nome in per_nome:
+    if nome in per_nome:   # «pc_elementi» con «direzione»: vuole vedere piu' giu', e rileggeva sempre le stesse righe
+        scorre = _SCORRE.get(nome)
+        if scorre in per_nome and str(a.get("direzione") or "").strip() and "direzione" not in _dati(per_nome[nome]) and not _pieno(a.get("cerca")):
+            suoi = _dati(per_nome[scorre])
+            return scorre, {k: v for k, v in a.items() if k in suoi or k in _DI_TUTTI}
         return None
     pulito = _PREFISSI.sub("", str(nome or "").strip()).replace("-", "_").replace(" ", "_").lower()
     if pulito in per_nome:
@@ -94,6 +98,8 @@ def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
     return None
 
 
+_SCORRE = {"pc_elementi": "pc_scorri", "pc_leggi_schermo": "pc_scorri", "pc_guarda_schermo": "pc_scorri", "pc_browser_elementi": "pc_browser_scorri",
+           "pc_browser_leggi": "pc_browser_scorri", "pc_browser_guarda": "pc_browser_scorri"}
 _DI_FILE = {"file", "files", "cartella", "cartelle", "documento", "documenti", "zip"}
 
 

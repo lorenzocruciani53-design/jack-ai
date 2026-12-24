@@ -10,7 +10,7 @@ import os
 import re
 import time
 
-from . import avvisi, insieme, parole_pc, pc_pagina
+from . import a_vista, avvisi, campi_data, elenchi_grandi, finestra_file, insieme, parole_pc, pc_pagina, tabelle
 from .strato import mac
 
 MASSIMO = 120
@@ -25,6 +25,10 @@ TIPI = {
 # Tipi che di solito non si cliccano: contano solo se il programma dice che si possono premere (icone e pulsanti fatti a modo suo).
 _CAMPI = ("Edit", "Document", "ComboBox")
 _SEGNI = ("ProgressBar",)  # non si cliccano: dicono solo che la pagina sta ancora caricando
+_INTESTAZIONI = ("Header", "HeaderItem")  # i nomi delle colonne di una tabella (tabelle.py)
+_PEZZI = ("ScrollBar", "TitleBar")  # quello che hanno dentro (le freccine per scorrere, i tre pulsanti in alto) non e' roba del programma
+_DI_FINESTRA = {"Minimize": "riduci", "Maximize": "ingrandisci", "Restore": "ingrandisci", "Close": "chiudi"}  # come li chiama Windows, in ogni lingua
+_TANTE = ("DataItem", "ListItem", "TreeItem", "Text", "Hyperlink")  # quando sono troppe restano fuori le ultime di queste, mai un campo o un pulsante
 _CARICA = parole_pc.CARICA
 _ultimi: list[dict] = []  # l'ultimo elenco mostrato: i numeri si riferiscono a questo
 _ultimi_di: dict[str, list[dict]] = {}  # lo stesso, per ogni chat: i numeri di una non valgono per un'altra
@@ -308,7 +312,8 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
         from . import posto
         try:
             dati = {"hwnd": finestra or posto._davanti(), **mac.interroga(limite, nascosti, **({"finestra": finestra} if finestra else {}))}
-            return {**dati, "elementi": _etichette(dati["elementi"])}
+            dati = {**dati, "elementi": _etichette(dati["elementi"])}
+            return dati if finestra or nascosti else a_vista.aggiungi(dati)
         except mac.ErroreMac as e:
             raise Errore(str(e)) from e
     from . import mano
@@ -320,9 +325,9 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
     for proprieta in (U.UIA_NamePropertyId, U.UIA_ControlTypePropertyId, U.UIA_BoundingRectanglePropertyId,
                       U.UIA_IsPasswordPropertyId, U.UIA_ValueValuePropertyId, U.UIA_HasKeyboardFocusPropertyId,
                       U.UIA_IsEnabledPropertyId, U.UIA_HelpTextPropertyId, U.UIA_AutomationIdPropertyId, U.UIA_IsOffscreenPropertyId,
-                      _SI_PREME, _PREMUTO, _SCELTO, _APERTO, _VALE, _DA, _A):
+                      U.UIA_ValueIsReadOnlyPropertyId, _SI_PREME, _PREMUTO, _SCELTO, _APERTO, _VALE, _DA, _A):
         cache.AddProperty(proprieta)
-    tutti = (*TIPI, *_SEGNI, *altri)
+    tutti = (*TIPI, *_SEGNI, *_INTESTAZIONI, *_PEZZI, *altri)
     condizione = None
     for nome in tutti:
         c = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{nome}ControlTypeId"))
@@ -332,16 +337,18 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
     visibili = auto.CreatePropertyCondition(U.UIA_IsOffscreenPropertyId, False)
     tipi = {getattr(U, f"UIA_{nome}ControlTypeId"): nome for nome in tutti}
 
-    def dentro(quale) -> list:
-        trovati = quale.FindAllBuildCache(U.TreeScope_Descendants, condizione if nascosti else auto.CreateAndCondition(condizione, visibili), cache)
-        return [trovati.GetElement(i) for i in range(min(trovati.Length, limite))]
-    trovati, sopra, in_tondo, antichi = [], 0, False, []
+    def dentro(quale: int) -> list:
+        # Gli elenchi lunghi (migliaia di righe) non si leggono tutti: al loro posto c'e' un segno, e le righe in vista le dicono loro (elenchi_grandi.py).
+        trovati = elenchi_grandi.tutti(U, auto, quale, condizione if nascosti else auto.CreateAndCondition(condizione, visibili), cache, segnaposto=True)
+        return _senza_affogare(trovati[:limite * 5], limite, lambda e: not isinstance(e, dict) and tipi.get(e.CachedControlType) in _TANTE)
+    trovati, sopra, in_tondo, antichi, colonne = [], 0, False, [], []
+    pezzi, cima = {"ScrollBar": [], "TitleBar": [], "tendina": []}, radice.CurrentBoundingRectangle.top
     if davanti and not nascosti:  # prima quello che sta sopra: e' quello che l'utente ha davanti agli occhi
         fine = time.time() + 1.0
         for maniglia, classe in _riquadri(finestra):
             in_tondo = in_tondo or classe == "ComboLBox"
             try:
-                quelli = dentro(auto.ElementFromHandle(maniglia)) if time.time() < fine else []
+                quelli = dentro(maniglia) if time.time() < fine else []
                 trovati += quelli
                 if not quelli and time.time() < fine:
                     antichi += _all_antica(maniglia)
@@ -349,20 +356,55 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
                 pass
         sopra = len(trovati)
     trovati += [e for e in _a_piani(U, auto, radice, cache) if not e.CachedIsOffscreen and (
-        e.CachedControlType in tipi or e.CachedName and e.GetCachedPropertyValue(_SI_PREME) is True)] if in_tondo else dentro(radice)
+        e.CachedControlType in tipi or e.CachedName and e.GetCachedPropertyValue(_SI_PREME) is True)] if in_tondo else dentro(finestra)
     elementi, visti = [{**e, "su": True} for e in antichi], {(e["t"], e["n"]) for e in antichi if e["t"] == "MenuItem"}
     for i, e in enumerate(trovati):
+        if isinstance(e, dict):
+            try:
+                elementi += elenchi_grandi.righe(e)
+            except Exception as exc:  # noqa: BLE001 - quell'elenco non risponde: il resto della finestra si legge lo stesso
+                print(f"[elenchi] {e['tipo']} di {e['quante']} righe non letto: {type(exc).__name__}: {exc}")
+            continue
         r = e.CachedBoundingRectangle
         if r.right - r.left < 4 or r.bottom - r.top < 4 or len(elementi) >= limite:
             continue
         # quello che si preme e non e' di un tipo solito vale come un pulsante
         tipo, password = tipi.get(e.CachedControlType, "Button"), bool(e.CachedIsPassword)
-        valore, cursore, nome, legge = "", False, e.CachedName or "", False
+        valore, cursore, nome, legge, fisso, z, segni = "", False, e.CachedName or "", False, False, (r.left, r.top, r.right, r.bottom), {}
+        chi_e = str(e.CachedAutomationId or "")
+        if tipo in _PEZZI:
+            pezzi[tipo].append(z)
+            continue
+        if tipo == "Button" and any(tabelle._dentro(z, q) for q in (*pezzi["ScrollBar"], *(pezzi["tendina"] if chi_e == "DropDown" else ()))):
+            continue  # la freccina di una barra di scorrimento o di una tendina: si scorre con pc_scorri
+        if tipo == "Button" and chi_e in _DI_FINESTRA and z[1] < cima + 90 or tipo == "MenuItem" and z[2] - z[0] <= 48 and any(
+                q[0] - 60 <= z[0] and q[1] - 6 <= z[1] <= q[3] for q in pezzi["TitleBar"]):
+            segni["cornice"] = _DI_FINESTRA.get(chi_e, "menu")  # riduci, ingrandisci, chiudi: ci sono, ma non si propongono
+        if chi_e == "UIGroupButton":   # Esplora file: la freccina di «Oggi», «Ieri»
+            continue
+        testa = tipo in _INTESTAZIONI or tipo == "SplitButton" and chi_e.startswith(("HeaderItem", "System."))
+        if testa:  # serve a sapere che colonna e'; se si puo' premere (mette in ordine) si clicca per nome
+            if nome.strip():
+                colonne.append({"n": " ".join(nome.split()).split(". ")[0], "z": z, "t": tipo})
+            if tipo != "SplitButton" and (not nome.strip() or e.GetCachedPropertyValue(_SI_PREME) is not True):
+                continue
+            tipo, segni["testa"] = "Button", True
+        if tipo in ("ComboBox", "SplitButton") or testa:
+            pezzi["tendina"].append(z)
         try:  # cosa c'e' scritto (mai nelle password) e dove sta il cursore: se non si legge, pazienza
-            if tipo in _CAMPI and not password:
+            if tipo == "DataItem":  # la casella di una tabella: il contenuto spesso sta qui, e nel nome c'e' solo «Importo Riga 3»
+                v = e.GetCachedPropertyValueEx(U.UIA_ValueValuePropertyId, True)
+                legge, valore = isinstance(v, str), " ".join(v.split()) if isinstance(v, str) else ""
+            elif tipo in _CAMPI and not password:
                 v = e.GetCachedPropertyValueEx(U.UIA_ValueValuePropertyId, True)
                 legge = isinstance(v, str)  # se no il programma non lo dice: «vuoto» e «non si sa» non sono la stessa cosa
                 valore = " ".join(v.split()) if legge else ""
+                fisso = legge and tipo == "Edit" and e.GetCachedPropertyValueEx(U.UIA_ValueIsReadOnlyPropertyId, True) is True
+                if chi_e.startswith("System."):  # Esplora file: la casella di una riga, non un campo da riempire
+                    segni["casella"] = True
+            elif tipo == "Text":  # il risultato di una calcolatrice, una casella di Gestione attivita': il nome dice che cos'e', il valore quanto fa
+                v = e.GetCachedPropertyValueEx(U.UIA_ValueValuePropertyId, True)
+                legge, valore = isinstance(v, str), " ".join(v.split()) if isinstance(v, str) else ""
             elif tipo == "Slider":
                 valore = "{:g}".format(e.GetCachedPropertyValue(_VALE))
             elif not nome and tipo in ("Button", "SplitButton", "CheckBox", "Slider", "TabItem"):
@@ -370,15 +412,74 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
             cursore = bool(e.CachedHasKeyboardFocus)
         except Exception:  # noqa: BLE001
             pass
+        if fisso and any(tabelle._dentro(z, c["z"]) for c in colonne):   # il totale dentro il nome di una colonna (Gestione attivita')
+            continue
         chi = (tipo, nome, r.left, r.top, r.right, r.bottom)
         if chi in visti or (tipo, nome) in visti:  # la voce di un menu aperto: la danno sia il menu sia la finestra sotto
             continue
         visti.add(chi)
-        elementi.append({"n": nome, "t": tipo, "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2, "z": (r.left, r.top, r.right, r.bottom),
-                         "p": password, "v": valore, "c": cursore, "s": _stato(e, tipo), **({"su": True} if i < sopra else {}),
-                         **({"l": True} if legge else {})})
+        elementi.append({"n": nome, "t": tipo, "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2, "z": z,
+                         "p": password, "v": valore, "c": cursore, "s": _stato(e, tipo), **segni, **({"su": True} if i < sopra else {}),
+                         **({"l": True} if legge else {}), **({"f": True} if fisso else {})})
     from . import dove_app
-    return {"finestra": radice.CurrentName or "", "elementi": _etichette(elementi), "hwnd": finestra, "tick": tick, "app": dove_app._exe(finestra)}
+    try:  # i campi data di Windows non dicono di essere campi: si cercano a parte
+        elementi = campi_data.al_loro_posto(elementi, campi_data.trova(finestra))
+    except Exception:  # noqa: BLE001
+        pass
+    dati = {"finestra": radice.CurrentName or "", "elementi": tabelle.componi(_etichette(_senza_doppioni(elementi)), _colonne_vere(colonne)), "hwnd": finestra,
+            "tick": tick, "app": dove_app._exe(finestra)}
+    if not davanti or nascosti:
+        return dati
+    if di_file := finestra_file.guarda(finestra):  # «Apri», «Salva con nome»: qual e' il campo del nome
+        dati["di_file"] = di_file
+        for e in dati["elementi"]:
+            if e["t"] in ("Edit", "ComboBox") and e.get("z") and tabelle._dentro(di_file["z"], e["z"], 6) and e["z"][3] - e["z"][1] < 80:
+                e["nome_file"], di_file["detto"] = di_file["campo"], e["n"]
+    return a_vista.aggiungi(_al_modo_vecchio(dati))
+
+
+def _colonne_vere(teste: list[dict]) -> list[dict]:
+    """I nomi delle colonne e basta: non il contenitore che le tiene tutte («Header Control»), ne' la freccina che una ha dentro («Split Button»)."""
+    dentro = lambda a, b: a is not b and tabelle._dentro(a["z"], b["z"]) and not tabelle._dentro(b["z"], a["z"], 0)  # noqa: E731
+    pieni = [t for t in teste if t.get("t") == "Header" and any(tabelle._dentro(x["z"], t["z"]) and x.get("t") != "Header" for x in teste)]
+    vere = [t for t in teste if not any(t is p for p in pieni)]
+    return [t for t in vere if not any(dentro(t, x) for x in vere)]
+
+
+def _area(z: tuple) -> int:
+    return max(0, z[2] - z[0]) * max(0, z[3] - z[1])
+
+
+def _senza_doppioni(elementi: list[dict]) -> list[dict]:
+    """Un campo coi numeri e le freccine («Pezzi») Windows lo dice due volte: come menu a tendina, vuoto, e come campo col suo numero. Vale il campo."""
+    campi = [e for e in elementi if e["t"] == "Edit" and e.get("z") and e.get("v")]
+    tendine = [e for e in elementi if e["t"] == "ComboBox" and e.get("z") and e.get("v")]
+    una = lambda c, e: c["n"] == e["n"] and tabelle._dentro(c["z"], e["z"], 1)  # noqa: E731
+    doppie = set()
+    for i, e in enumerate(elementi):   # le forme di Paint: «voce di elenco: Line» con dentro «pulsante: Line»
+        if e["t"] in ("ListItem", "TabItem", "RadioButton") and e.get("z") and e["n"]:
+            for d in elementi[i + 1:i + 3]:
+                if d["t"] == "Button" and d.get("z") and una(d, e) and _area(d["z"]) * 2 > _area(e["z"]):
+                    d["s"] = d.get("s") or e.get("s") or ""
+                    doppie.add(id(e))
+    elementi = [e for e in elementi if id(e) not in doppie]
+    return [e for e in elementi if not (e["t"] == "ComboBox" and e.get("z") and not e.get("v") and any(una(c, e) for c in campi))
+            # il campo dentro una tendina dove si puo' anche scrivere e' la tendina
+            and not (e["t"] == "Edit" and e.get("z") and not e.get("c") and any(una(e, t) and t["v"] == e.get("v") for t in tendine))]
+
+
+def _senza_affogare(trovati: list, limite: int, tante) -> list:
+    """Una tabella con mille caselle non deve spingere fuori la casella «Cerca» e i pulsanti che vengono dopo: di troppo ci sono solo le ultime righe."""
+    if len(trovati) <= limite:
+        return trovati
+    segni = [tante(e) for e in trovati]
+    posto, out = max(limite - segni.count(False), limite // 4), []
+    for e, una in zip(trovati, segni):
+        if una:
+            posto -= 1
+        if (posto >= 0 if una else True) and len(out) < limite:
+            out.append(e)
+    return out
 
 
 def cursore_in(tipo: str, nome: str) -> bool:
@@ -387,12 +488,10 @@ def cursore_in(tipo: str, nome: str) -> bool:
         return False
     try:
         U, auto, u = _uia()
-        trovati = auto.ElementFromHandle(u.GetForegroundWindow()).FindAll(
-            U.TreeScope_Descendants, auto.CreateAndCondition(
-                auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{tipo}ControlTypeId")),
-                auto.CreatePropertyCondition(U.UIA_IsOffscreenPropertyId, False)))
-        giusti = [e for e in (trovati.GetElement(i) for i in range(trovati.Length))
-                  if " ".join(str(e.CurrentName or "").split()) == nome]
+        trovati = elenchi_grandi.tutti(U, auto, int(u.GetForegroundWindow() or 0), auto.CreateAndCondition(
+            auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{tipo}ControlTypeId")),
+            auto.CreatePropertyCondition(U.UIA_IsOffscreenPropertyId, False)))
+        giusti = [e for e in trovati if " ".join(str(e.CurrentName or "").split()) == nome]
         if len(giusti) != 1:
             return False
         giusti[0].SetFocus()
@@ -457,6 +556,7 @@ def aspetta_cursore(secondi: float = 0.7) -> bool:
         time.sleep(0.05)
 
 
+_MUTE: set = set()   # finestre che non dicono niente nemmeno a chiederglielo due volte: si leggono guardandole (a_vista.py)
 _SOLITE: dict[int, tuple[int, int]] = {}   # com'e' una finestra strana quando e' ferma: quante cose dice (se sono poche), quante barre di avanzamento ha
 
 
@@ -485,9 +585,10 @@ def _firma(dati: dict) -> tuple:
 
 def _al_modo_vecchio(dati: dict) -> dict:
     """Un programma vecchio di Windows, se al modo di adesso non dice quasi niente, forse risponde al modo vecchio."""
-    if len(dati["elementi"]) < 3 and not mac.altrove() and dati.get("hwnd"):
-        altri = _all_antica(dati["hwnd"])
-        dati["elementi"] = altri if len(altri) > len(dati["elementi"]) else dati["elementi"]
+    suoi = [e for e in dati["elementi"] if not e.get("cornice")]
+    if len(suoi) < 3 and not mac.altrove() and dati.get("hwnd") and not dati.get("antica"):
+        altri, dati["antica"] = _all_antica(dati["hwnd"]), True
+        dati["elementi"] = [*(e for e in dati["elementi"] if e.get("cornice")), *(altri if len(altri) > len(suoi) else suoi)]
     return dati
 
 
@@ -500,9 +601,12 @@ def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
     try:
         foto, inizio = riscontro.scatto() if subito else None, time.time()
         dati = _interroga()
-        if len(dati["elementi"]) < 3 and _poco(dati):  # i browser preparano l'elenco solo alla prima richiesta
+        muta = lambda: bool(dati.get("a_vista")) and dati.get("hwnd") not in _MUTE  # noqa: E731
+        if len(dati["elementi"]) < 3 and _poco(dati) or muta():  # i browser preparano l'elenco solo alla prima richiesta
             time.sleep(0.6)
             dati = _interroga()
+            if muta():
+                _MUTE.add(dati.get("hwnd"))
         dati = _al_modo_vecchio(dati)
         if foto and not sta_caricando(dati):
             time.sleep(max(0.0, 0.15 - (time.time() - inizio)))
@@ -542,13 +646,15 @@ def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
 
 def _scegli(dati: dict, filtro: str) -> list[dict]:
     cercato = filtro.strip().lower()
-    el = [e for e in dati["elementi"] if e["t"] in TIPI and (e["n"] or e["t"] in _CAMPI) and (cercato or not e.get("b"))]
+    # Le caselle di una tabella stanno gia' nella loro riga; una vuota di un foglio («B7») si trova solo cercandola.
+    el = [e for e in dati["elementi"] if e["t"] in TIPI and (e["n"] or e["t"] in _CAMPI) and (cercato or not (e.get("b") or e.get("cornice") or e.get("testa")))
+          and (not e.get("cella") or cercato and cercato.upper() == tabelle.cella_foglio(e["n"]))]
     # Un testo che ripete il nome di un pulsante o di una riga non aggiunge niente.
-    grande = "\n".join(e["n"] for e in el if e["t"] != "Text")
+    grande = "\n".join(f"{e['n']}\n{e.get('riga') or ''}" for e in el if e["t"] != "Text")
     visti, scelti, testi = set(), [], 0
     riga_prima = ""
     for e in el:
-        if e["t"] == "DataItem":
+        if e["t"] == "DataItem" and not e.get("riga"):
             # WhatsApp & co. danno ogni chat 3-4 volte (la riga intera, di nuovo, «nome ora», «Chat fissata»):
             # basta la prima, il resto e' rumore che fa sbagliare il clic.
             nome = " ".join(e["n"].split())
@@ -563,16 +669,17 @@ def _scegli(dati: dict, filtro: str) -> list[dict]:
             testi += 1
             if testi > MASSIMO_TESTI and not cercato:
                 continue
-        if not cercato or cercato in e["n"].lower() or cercato in e.get("v", "").lower():
+        if not cercato or cercato in e["n"].lower() or cercato in e.get("v", "").lower() or e.get("riga") and tabelle.parole_in(cercato, e["riga"]):
             scelti.append(e)
     return scelti
 
 
 def _riga(i: int, e: dict) -> str:
     # Le righe (una chat con l'ultimo messaggio, una mail) piu' lunghe: a 80 lettere il messaggio arrivava tagliato.
-    return (f"{i}. {TIPI.get(e['t'], e['t'])}: {e['n'][:200 if e['t'] == 'DataItem' else 80] or '(senza nome)'}"
+    che = "testo" if e.get("f") else TIPI.get(e["t"], e["t"])   # un campo che si legge e basta non e' un campo
+    return (f"{i}. {che}: {pc_pagina.visibile(e.get('riga') or e['n'][:200 if e['t'] == 'DataItem' else 80]) or '(senza nome)'}"
             + (f" [= {e['nota']}]" if e.get("nota") else "") + (f" ({e['s']})" if e.get("s") else "")
-            + (f" (contiene «{e['v'][:60]}»)" if e.get("v") else "") + (" [password]" if e["p"] else "")
+            + (f" (contiene «{e['v'][:60]}»)" if e.get("v") and not e.get("riga") and e["v"] != e["n"] else "") + (" [password]" if e["p"] else "")
             + (" [cursore qui]" if e.get("c") else ""))
 
 
@@ -638,17 +745,34 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     massimo = MASSIMO_DOPO if dopo else MASSIMO
     if not scelti and filtro.strip():  # una ricerca a vuoto non cancella l'elenco di prima: i suoi numeri valgono ancora
         raise Errore(f"In «{dati['finestra']}» non c'e' niente con «{filtro}» (i numeri dell'ultimo elenco valgono "
-                     f"ancora): {NON_TROVATO}")
-    ultimi[:] = scelti[:massimo]
+                     f"ancora): {_dove_cercare(dati, filtro)}")
+    ultimi[:] = _senza_affogare(scelti, massimo, lambda e: e["t"] in _TANTE and not e.get("su"))
     if not ultimi:
         raise NonSiLegge(f"In «{dati['finestra']}» non trovo niente da toccare: usa pc_guarda_schermo.")
     note = note_whatsapp(dati, ultimi)
-    righe = [_riga(i, e) for i, e in enumerate(ultimi, 1)]
+    righe, colonne = [], ""
+    for i, e in enumerate(ultimi, 1):
+        if e.get("colonne") and e["colonne"] != colonne or e.get("di"):
+            colonne = e.get("colonne") or ""
+            da, a, quante = e.get("di") or (0, 0, 0)
+            quali = f"righe {da}-{a} di {quante}, le altre con «cerca»" if da else f"{quante} voci, qui quelle in vista" if quante else ""
+            righe.append(f"({'Tabella, colonne: ' + colonne if colonne else 'Elenco'}{'; ' + quali if quali and colonne else ': ' + quali if quali else ''})")
+        righe.append(_riga(i, e))
+    if dati.get("a_vista"):
+        righe.append("(Questo programma non dice i suoi campi e pulsanti: li ho letti guardando la finestra. Si usano uguale: pc_scrivi_testo con «nome» = il campo, "
+                     "pc_clicca_elemento col nome. Quello che c'e' scritto adesso nei campi e' qui sopra.)")
+    if dati.get("di_file"):
+        righe.append(finestra_file.riga(dati["di_file"], dati["di_file"].get("detto") or ""))
+    from . import pc_schermo
+    if not filtro and (foglio := pc_schermo.dove_disegnare(dati)):
+        righe.append(foglio)
     if su := sum(1 for e in ultimi if e.get("su")):
         righe.append(f"(Sopra la finestra e' aperto un menu o un riquadro: {'la voce 1' if su == 1 else f'le voci da 1 a {su}'}.)")
     righe += note
-    if len(scelti) > massimo:
-        righe.append(f"… altri {len(scelti) - massimo}: pc_elementi con «cerca» per trovarli.")
+    if len(scelti) > len(ultimi):
+        righe.append(f"… altri {len(scelti) - len(ultimi)}: pc_elementi con «cerca» per trovarli.")
+    if any(e.get("foglio") for e in dati["elementi"]):
+        righe.append("(E' un foglio di calcolo: le caselle vuote non sono in elenco. Per scriverci: pc_scrivi_testo con «nome» = la casella, es. «B7», e «invio».)")
     if len([e for e in ultimi if e["t"] in ("Edit", "ComboBox") and e["n"] and not e.get("v") and not e["p"]]) >= 3:
         righe.append("(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = schermo.)")
     in_alto = [e["n"] for e in dati["elementi"] if e.get("b")]
@@ -665,17 +789,53 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     return testa + "\n" + "\n".join(righe)
 
 
+def _dove_cercare(dati: dict, filtro: str) -> str:
+    """Che cosa fare quando quella parola non si vede: se il programma ha la sua casella «Cerca», quella, col suo nome."""
+    if d := dati.get("di_file"):
+        return finestra_file.non_c_e(d, filtro)
+    casella = next((e["n"] for e in dati["elementi"] if e["t"] in ("Edit", "ComboBox") and not e["p"] and tabelle.CERCA.search(e["n"])
+                    and not _BARRA_INDIRIZZI.search(e["n"])), "")
+    fretta = "" if dati.get("cercata_tutta", True) else "l'elenco e' molto lungo e non ho finito di guardarlo, quindi non e' detto che non ci sia; "
+    if casella:
+        return fretta + (f"il programma ha la sua ricerca: pc_scrivi_testo con «nome» = «{casella[:60]}», «testo» = «{filtro}», «sostituisci» e «invio». "
+                "Se davanti c'e' un avviso («Continua», «Chiudi», «Non ora»), prima chiudilo.")
+    barra = list(dict.fromkeys(e["n"][:30] for e in dati["elementi"] if e["t"] == "MenuItem" and e["n"].strip() and not e.get("su")))[:12]
+    if len(barra) >= 2:
+        return fretta + "se cerchi un comando del programma puo' stare in un menu: " + ", ".join(f"«{n}»" for n in barra) + ". Aprine uno con pc_clicca_elemento e guarda. Oppure " + NON_TROVATO
+    return fretta + ("cerca una parola della prima colonna (il numero, il nome), oppure " if fretta else "") + NON_TROVATO
+
+
+def _piu_giu(dati: dict, filtro: str) -> str:
+    """La parola cercata sta in una riga della tabella che adesso non si vede. "" = non c'e' nemmeno li'."""
+    if dati.get("di_file"):   # e' una cartella: si guarda sul disco, non si fa scorrere
+        return finestra_file.ci_sono(dati["di_file"], filtro)
+    if not any(e.get("riga") for e in dati["elementi"]):
+        return ""
+    righe, scorsa, dati["cercata_tutta"] = tabelle.nascoste(dati.get("hwnd") or 0, filtro)
+    if scorsa:
+        try:
+            return "(Era piu' giu' nella tabella: l'ho fatta scorrere fin li'.)\n" + formatta(_leggi_dati(), filtro)
+        except Errore:
+            return ""
+    if not righe:
+        return ""
+    colonne = next((e["colonne"] for e in dati["elementi"] if e.get("colonne")), "")
+    return (f"In «{dati['finestra']}» c'e', in una parte della tabella che adesso non si vede" + (f" (colonne: {colonne})" if colonne else "") + ":\n"
+            + "\n".join(f"- {r[:300]}" for r in righe) + "\nPer usarne una: pc_clicca_elemento con «nome» = la sua prima casella, e la tabella ci va da sola.")
+
+
 def leggi(filtro: str = "", pronto: float = 0.0, dopo: bool = False) -> tuple[str, str]:
     """Elenco numerato di quello che si puo' toccare (e leggere) nella finestra in primo piano."""
     from . import menu
     dati = _leggi_dati(pronto)
-    nei_menu = menu.scritte(menu.cerca(filtro)) if filtro.strip() else ""
+    nei_menu = menu.scritte(menu.cerca(filtro, any(e["t"] == "MenuItem" for e in dati["elementi"]))) if filtro.strip() else ""
     try:
         testo = formatta(dati, filtro, dopo)
     except Errore:
-        if not nei_menu:
+        piu_giu = _piu_giu(dati, filtro)
+        if not nei_menu and not piu_giu:
             raise
-        testo = f"In «{dati['finestra']}» non si vede niente con «{filtro}»."
+        testo = piu_giu or f"In «{dati['finestra']}» non si vede niente con «{filtro}»."
     return testo + nei_menu, f"Letti i pulsanti di «{dati['finestra'][:60]}»"
 
 
@@ -697,8 +857,8 @@ def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
         return "\n\n" + (f"Adesso. {scritte}" if scritte else
                          "Per controllare usa pc_elementi (o pc_guarda_schermo se la finestra non si lascia leggere).")
     pezzo = " ".join(scritto.split())[:20].lower()
-    if pezzo and not any(e.get("c") or pezzo in " ".join(str(e.get("v") or "").split()).lower()
-                         for e in dati["elementi"]):
+    if pezzo and not dati.get("a_vista") and not any(e.get("c") or pezzo in " ".join(str(e.get("v") or "").split()).lower()
+                                                     for e in dati["elementi"]):
         testo += ("\n(Attenzione: non vedo il cursore in nessun campo e il testo non compare: forse non e' finito in un "
                   "campo. Clicca il campo giusto, es. «Cerca» o «Scrivi un messaggio», e riscrivi con «sostituisci».)")
     return testo
@@ -738,7 +898,8 @@ def _nella_pagina(trovati: list[dict], tutti: list[dict]) -> list[dict]:
 def _per_nome(letto: dict, nome: str, fila: tuple | None, scrivere: bool) -> list[dict]:
     """Quelli che si chiamano cosi' nella finestra com'e' adesso. Fra piu' d'uno: il campo se si deve scrivere, il pulsante e non la
     scritta che gli sta accanto se si deve cliccare, e dentro una fila quello comparso adesso."""
-    trovati = pc_pagina.con_nome([e for e in letto["elementi"] if e["t"] in TIPI], nome, anche_dentro=bool(fila))
+    trovati = pc_pagina.con_nome([e for e in letto["elementi"] if e["t"] in TIPI], nome, anche_dentro=bool(fila)) or \
+        [e for e in letto["elementi"] if tabelle.si_chiama(e, nome)]
     trovati = [e for e in trovati if (e["t"] in (*_CAMPI, "Slider") if scrivere else e["t"] != "Text")] or trovati
     trovati = [e for e in trovati if not e.get("b")] or trovati  # «Aiuto» nella finestra viene prima del menu «Aiuto»
     if len(trovati) > 1 and fila:
@@ -773,9 +934,9 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
         scelto = ultimi[int(numero) - 1] if int(numero) >= 1 else None
     except (IndexError, TypeError, ValueError):
         scelto = None
-    if not scelto or piano(scelto["n"])[:80] != nome:
+    if not scelto or piano(scelto["n"])[:80] != nome and not tabelle.si_chiama(scelto, nome):
         # Numero sbagliato (o le coordinate al posto del numero) ma nome chiaro: si usa l'unico con quel nome.
-        uguali = [e for e in ultimi if nome and piano(e["n"])[:80] == nome]
+        uguali = [e for e in ultimi if nome and piano(e["n"])[:80] == nome] or [e for e in ultimi if tabelle.si_chiama(e, nome)]
         if not uguali and len(nome) >= 3:
             uguali = [e for e in ultimi if piano(e["n"]).lower().startswith(nome.lower())]
         scelto = uguali[0] if len(uguali) == 1 else None
@@ -784,7 +945,8 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
         letto = letto or _ora()
         adesso = [e for e in letto["elementi"] if e["n"] == scelto["n"] and e["t"] == scelto["t"]]
         if adesso:
-            return _acceso(min(adesso, key=lambda e: abs(e["x"] - scelto["x"]) + abs(e["y"] - scelto["y"])), letto)
+            vicino = min(adesso, key=lambda e: abs(e["x"] - scelto["x"]) + abs(e["y"] - scelto["y"]))
+            return _acceso(tabelle.casella_giusta(vicino, nome, letto["elementi"]), letto)
     trovati, fine = [], time.time() + (ATTESA_NOME if fila else 0)
     while nome:
         letto = letto or _ora()
@@ -795,12 +957,28 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
             break
         time.sleep(0.2)
         letto = None
+    if nome and not trovati and letto and letto.get("di_file"):
+        raise Errore(finestra_file.non_c_e(letto["di_file"], nome))
+    if nome and not trovati and letto and any(e.get("riga") for e in letto["elementi"]) and tabelle.porta_in_vista(letto.get("hwnd") or 0, nome):
+        letto = _ora()   # la riga c'era, piu' giu': adesso si vede
+        trovati = _per_nome(letto, nome, fila, scrivere)
+        if len(trovati) == 1:
+            return _acceso(trovati[0], letto)
     if len(trovati) > 1 and not scelto:
-        raise Tanti(f"Di «{nome}» ce n'e' piu' d'uno: chiama pc_elementi con «cerca» e di' quale col numero.")
+        raise Tanti(_quali(nome, trovati))
     if scelto:
         raise Errore("Quel comando non c'e' piu': la finestra e' cambiata, chiama di nuovo pc_elementi.")
     raise Errore("Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi e usa il numero "
                  "a sinistra e il nome dopo i due punti." + (pc_pagina.somiglianti(letto["elementi"], nome) if letto and nome else ""))
+
+
+def _quali(nome: str, trovati: list[dict]) -> str:
+    """Piu' d'uno con quel nome: subito quali sono, col numero da dire la prossima volta. Prima Jack doveva chiedere un altro elenco solo per saperlo."""
+    ultimi = _elenco()
+    ultimi[:] = trovati[:12]
+    dove = lambda e: f" — sulla stessa riga di «{e['riga'][:60]}»" if e.get("riga") else f" — nel punto {e['x']}, {e['y']}"  # noqa: E731
+    return (f"Di «{nome}» ce n'e' piu' d'uno. Eccoli, da sinistra a destra e dall'alto in basso; rifai lo stesso gesto col «numero» di quello giusto:\n"
+            + "\n".join(_riga(i, e) + dove(e) for i, e in enumerate(ultimi, 1)))
 
 
 def _fermato() -> bool:
@@ -884,15 +1062,17 @@ def _vero(e: dict) -> tuple:
     finestra, tipo = int(u.GetForegroundWindow() or 0), auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e['t']}ControlTypeId"))
     vero = e.get("vero", e["n"])
     col_nome = auto.CreateAndCondition(tipo, auto.CreatePropertyCondition(U.UIA_NamePropertyId, vero))
+    if e.get("lungo"):
+        raise Errore("Le righe di un elenco lungo si scelgono da li'.")
     dove = [h for h, _c in _riquadri(finestra)] if e.get("su") else [finestra]
 
     def lontano(x) -> int:
         r = x.CurrentBoundingRectangle
         return abs((r.left + r.right) // 2 - e["x"]) + abs((r.top + r.bottom) // 2 - e["y"])
     for condizione in (col_nome, tipo) if vero else (tipo,):
-        trovati = [t for h in dove for t in [auto.ElementFromHandle(h).FindAll(U.TreeScope_Descendants, condizione)] if t.Length]
+        trovati = [x for h in dove for x in elenchi_grandi.tutti(U, auto, h, condizione)[:300]]
         if trovati:
-            return U, auto, min((t.GetElement(i) for t in trovati for i in range(min(t.Length, 300))), key=lontano)
+            return U, auto, min(trovati, key=lontano)
     raise Errore("Quel comando non c'e' piu'.")
 
 
@@ -911,6 +1091,8 @@ def senza_clic(e: dict) -> bool:
     """Spunta, sceglie o apre chiedendolo al programma, come fa un lettore di schermo. Mai i pulsanti: premerli due volte non e' lo stesso."""
     if mac.altrove():
         return mac.senza_clic(e)
+    if e.get("lungo"):
+        return elenchi_grandi.scegli(e)
     try:
         U, _auto, chi = _vero(e)
         modo = lambda n: (p := chi.GetCurrentPattern(getattr(U, f"UIA_{n}PatternId"))) and p.QueryInterface(getattr(U, f"IUIAutomation{n}Pattern"))
@@ -947,6 +1129,13 @@ def imposta(e: dict, testo: str) -> str | None:
         return mac.imposta(e, testo)
     if os.name != "nt":
         return None
+    if e.get("data"):
+        try:
+            return campi_data.scrivi(e, testo)
+        except ValueError as exc:
+            raise Errore(str(exc)) from exc
+        except Exception:  # noqa: BLE001 - un campo fatto a modo suo: si prova coi tasti
+            return None
     try:
         U, auto, menu = _vero(e)
         if e["t"] == "Slider":
@@ -956,12 +1145,16 @@ def imposta(e: dict, testo: str) -> str | None:
         if menu.CurrentNativeWindowHandle and (fatto := _tendina_classica(int(menu.CurrentNativeWindowHandle), e, testo)):
             return fatto
         apre = menu.GetCurrentPattern(U.UIA_ExpandCollapsePatternId).QueryInterface(U.IUIAutomationExpandCollapsePattern)
+        dentro = menu.FindFirst(U.TreeScope_Children, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_EditControlTypeId)) if e["t"] == "ComboBox" else None
+        si_scrive = bool(dentro) and dentro.GetCurrentPropertyValueEx(U.UIA_ValueIsReadOnlyPropertyId, True) is not True
         apre.Expand()
         time.sleep(0.15)
         try:
             righe = menu.FindAll(U.TreeScope_Descendants, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_ListItemControlTypeId))
             voci = [{"n": righe.GetElement(i).CurrentName or "", "chi": righe.GetElement(i)} for i in range(min(righe.Length, 500))]
             if not voci:
+                return None
+            if si_scrive and len(pc_pagina.con_nome(voci, testo)) != 1:   # non e' tra le voci, ma li' si puo' anche scrivere
                 return None
             giusta = la_voce(e, voci, testo)
             giusta["chi"].GetCurrentPattern(U.UIA_SelectionItemPatternId).QueryInterface(U.IUIAutomationSelectionItemPattern).Select()

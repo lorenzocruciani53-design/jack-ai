@@ -3,7 +3,9 @@
 Provando Jack con un'AI vera: per una fattura che stava nel gestionale dell'utente ha fatto piu' di trenta ricerche sul web, tutte con le stesse cinque
 parole mescolate, cinque minuti in tutto. Un'AI piccola non si accorge di ripetersi, il codice si':
 - gia_cercata(): la terza ricerca senza nemmeno una parola nuova non parte, e all'AI si dice che i risultati li ha gia';
-- identico(): chi rilegge la stessa cosa e la trova uguale se lo sente dire, e la terza volta gli si dice di cambiare strada o di fermarsi.
+- identico(): chi rilegge la stessa cosa e la trova uguale se lo sente dire, e la terza volta gli si dice di cambiare strada o di fermarsi;
+- per_il_passo(): dirlo a un'AI piccola non basta (cercando un comando ha riletto la stessa finestra otto volte): dalla terza volta quello strumento, per un passo, non c'e';
+- basta(): se continua lo stesso, si chiude con quello che si e' visto.
 
 Vale per una risposta sola (i conti stanno in «stato»): nel messaggio dopo si ricomincia, perche' intanto le cose cambiano."""
 from __future__ import annotations
@@ -18,6 +20,7 @@ _VUOTE = frozenset("""di del della dello dei delle degli da dal dalla in nel nel
 o oppure e sono non piu the of for and in on to is are what how where de el los las en y por para le les des et pour un une du der die das und fur von zu""".split())
 _NON_CONTANO = ("spiegazione", "pensiero", "perche", "manda_a", "mi_aspetto")   # dette ogni volta con altre parole
 _ASPETTANO = re.compile(r"aspetta|data_ora|foto_schermo$")   # aspettare due volte e' normale
+TROPPE = 5   # risposte uguali per la terza volta o piu', in una risposta sola: poi si chiude
 
 
 def _parole(testo) -> frozenset[str]:
@@ -52,9 +55,23 @@ def identico(stato: dict, nome: str, argomenti: dict, esito: str) -> str:
     prima, volte = visti.get(chiave) or ("", 0)
     volte = volte + 1 if prima == impronta else 1
     visti[chiave] = (impronta, volte)
+    stato["riposa"] = nome if volte >= 3 else ""   # un'altra cosa, o la stessa che adesso risponde diverso: torna a disposizione
     if volte < 2:
         return ""
     if volte == 2:
         return "\n(Uguale a prima: l'avevi gia' chiesto con gli stessi dati e la risposta e' la stessa. Non rifarlo: vai al passo dopo, o prendi un'altra strada.)"
+    stato["sempre_uguale"] = stato.get("sempre_uguale", 0) + 1
     return (f"\n(E' la {volte}a volta, ed e' sempre uguale: cosi' non cambia. Fai una cosa DIVERSA adesso; se non ce n'e', fermati e di' all'utente in due frasi che cosa hai "
             "visto e che cosa manca.)")
+
+
+def per_il_passo(stato: dict, tools: list[dict] | None) -> list[dict] | None:
+    """Gli strumenti del passo dopo: quello che ha appena risposto tre volte la stessa cosa riposa un giro."""
+    fermo = stato.get("riposa")
+    altri = [t for t in tools or [] if t["function"]["name"] != fermo] if fermo else []
+    return altri or tools
+
+
+def basta(stato: dict) -> bool:
+    """Ha girato a vuoto troppe volte: il prossimo passo e' la risposta all'utente."""
+    return stato.get("sempre_uguale", 0) >= TROPPE

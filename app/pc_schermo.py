@@ -30,7 +30,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import avvisi, cornice, file_pc, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, posto, programmi, ricordo, riscontro, sistema, tastiera, turno_schermo
+from . import avvisi, campi_data, cornice, file_pc, finestra_file, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, posto, programmi, ricordo, riscontro, sistema, tastiera, turno_schermo
 from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
@@ -716,6 +716,25 @@ def _punto_jack(x, y) -> tuple[int, int]:
     return sx + xr, sy + yr
 
 
+def dove_disegnare(dati: dict) -> str:
+    """Un programma da disegno: dov'e' il foglio, nei punti di pc_trascina. Senza saperlo Jack tirava le linee fuori, sopra i pulsanti, e non succedeva niente. "" = non lo e'."""
+    from . import disegno
+    chi = str(dati.get("app") or "") or str(dati.get("finestra") or "").rsplit(" - ", 1)[-1]
+    if not disegno.DA_DISEGNO.search(os.path.basename(chi.replace("\\", "/"))):
+        return ""
+    try:
+        f = disegno.foglio(dati.get("hwnd") or 0, _zona_davanti())
+        if not f:
+            return ""
+        sx, sy, sw, _sh = _geometria()
+        s = _scala(sw)
+        x0, y0, x1, y1 = round((f[0] - sx) / s), round((f[1] - sy) / s), round((f[2] - sx) / s), round((f[3] - sy) / s)
+    except Exception:  # noqa: BLE001 - lo schermo non si lascia fotografare
+        return ""
+    return (f"(Il foglio va da {x0}, {y0} (in alto a sinistra) a {x1}, {y1} (in basso a destra). Si disegna li' dentro con pc_trascina: una linea passa per i suoi «punti», una forma "
+            "(rettangolo, ovale, triangolo) si fa da un angolo all'altro. Tanti pezzi in una volta: pc_passi, dove = schermo, fai = clicca (lo strumento o il colore) e trascina.)")
+
+
 def _bottone(tasto) -> str:
     return "right" if str(tasto or "").lower().startswith(("d", "r")) else "left"
 
@@ -795,6 +814,9 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
                 if not scritta:
                     raise ErroreSchermo(ACCANTO_NIENTE if poco and scrivere else str(exc)) from exc
         e.update(scritta)
+        if scrivere and (e.get("testa") or e.get("cornice")):
+            raise ErroreSchermo(f"«{e['n'][:50]}» e' il nome di una colonna della tabella, non un campo dove scrivere: cliccandolo si cambia l'ordine delle righe. Per trovare una riga usa "
+                                "pc_elementi con «cerca», o la casella di ricerca del programma.")
         _si_puo(e, elementi._nome_pulito(a.get("nome")))  # anche per scrivere si clicca: su un pulsante sarebbe premerlo
         if scrivere and e.get("p"):
             raise ErroreSchermo("Quello è un campo password: Jack non scrive password. Chiedi all'utente di scriverla lui e di dirti quando ha fatto.")
@@ -920,6 +942,19 @@ def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:
         if (adesso := _suo(e)) and _piatto(testo)[:40] in _piatto(adesso.get("v")):
             return esito
     return ""
+
+
+_CHIUDONO = ("clicca", "clicca_elemento", "premi_tasti", "scrivi_testo")   # i gesti che possono chiudere «Salva con nome»
+
+
+def _nome_e_conferma(nome: str, a: dict, salva: dict) -> tuple[str, bool]:
+    """(il nome scritto con questo gesto, ha confermato?) per finestra_file.dopo."""
+    if nome == "scrivi_testo":
+        return (_percorso_vero(str(a.get("testo") or "")) if a.get("testo") else ""), bool(a.get("invio"))
+    if nome == "premi_tasti":
+        return "", str(a.get("tasti") or "").strip().lower() in ("invio", "enter", "return")
+    e = a.get("_elemento") or {}
+    return "", bool(salva["ok"]) and _piatto(e.get("n")) == _piatto(salva["ok"])
 
 
 _POI_UN_AVVISO = ("apri", "finestre", "clicca", "clicca_elemento", "premi_tasti", "scrivi_testo")
@@ -1051,17 +1086,23 @@ def scrivi_testo(a: dict) -> str:
     if len(testo) > MAX_TESTO:
         raise ErroreSchermo("Testo troppo lungo da scrivere a mano (massimo 5000 caratteri): per i file usa scrivi_file.")
     from . import elementi
-    campo, com_erano = None, None
+    campo, com_erano, nel_nome = None, None, 0
     if a.get("numero") or str(a.get("nome") or "").strip():  # prima il clic nel campo: qui, senza un altro giro
         try:
             campo, x, y = _porta_su(a, scrivere=True)
         except ErroreSchermo as exc:
             raise ErroreSchermo(f"non ho potuto cliccare il campo «{elementi._nome_pulito(a.get('nome'))[:60]}», niente e' stato scritto: {exc}") from exc
         riscontro.prima()
+        nel_nome = campo.get("nome_file") or 0
+        testo = _percorso_vero(testo) if nel_nome else testo
         vicino = _da_vicino(campo) if campo.get("img") else None
+        if testo and campo["t"] == "Edit" and campo.get("v") and not campo.get("data"):  # «3 novembre 2026» dove c'e' «__/__/____»
+            testo, com_era = campi_data.come_nel_campo(campo["v"], testo), testo
+            sostituisci = sostituisci or testo != com_era
         pc_guardia.imposta(posto._davanti(), campo, testo, a)
         try:
-            fatto = elementi.imposta(campo, testo) if campo["t"] in ("ComboBox", "Slider") and testo and (mac.altrove() or tastiera.vera(pg)) else None
+            fatto = (elementi.imposta(campo, testo) if (campo["t"] in ("ComboBox", "Slider") or campo.get("data")) and testo and not nel_nome
+                     and (mac.altrove() or tastiera.vera(pg)) else None)
         except elementi.Errore as exc:
             raise ErroreSchermo(str(exc)) from exc
         if fatto:
@@ -1076,7 +1117,7 @@ def scrivi_testo(a: dict) -> str:
                 raise ErroreSchermo(f"ho cliccato nel riquadro accanto a «{campo['n'][:60]}», ma il cursore non è comparso: non ho scritto niente. "
                                     "Clicca il punto giusto con pc_clicca, poi scrivi con pc_scrivi_testo senza «nome».")
         elif tastiera.vera(pg) or mac.altrove():
-            if campo["t"] == "ComboBox" and testo:
+            if campo["t"] == "ComboBox" and testo and not nel_nome:
                 try:
                     fatto = _dalla_tendina(pg, campo, testo)
                 except elementi.Errore as exc:
@@ -1088,7 +1129,19 @@ def scrivi_testo(a: dict) -> str:
     posto.pronto(tastiera=True)
     davanti = posto._davanti()
     _si_lascia_usare(davanti)
-    if testo and not sostituisci and pc_guardia.da_capo(davanti):
+    if testo and not campo and tastiera.vera(pg) and (sua := campi_data.sotto_il_cursore()):  # ha cliccato un campo data e adesso ci scrive
+        riscontro.prima()
+        pc_guardia.scrivi(davanti, testo, a)
+        try:
+            fatto = campi_data.scrivi({"data": sua, "n": "data"}, testo)
+        except ValueError as exc:
+            raise ErroreSchermo(str(exc)) from exc
+        mano.mio()
+        riscontro.posa(0.35)
+        return fatto + "." + _dopo(2.0)
+    if testo and not campo and WINDOWS and not mac.altrove() and tastiera.vera(pg) and (nel_nome := finestra_file.col_cursore(davanti)):
+        testo = _percorso_vero(testo)   # la finestra «Salva con nome» si apre col cursore gia' li'
+    if testo and not sostituisci and (nel_nome or pc_guardia.da_capo(davanti)):  # nel nome del file ce n'e' gia' uno proposto
         sostituisci, a = True, {**a, "sostituisci": True}
     pc_guardia.scrivi(davanti, testo, a)
     gia_uguale = invio and testo.rstrip().endswith("=") and _calcolatrice(davanti)
@@ -1096,13 +1149,16 @@ def scrivi_testo(a: dict) -> str:
         invio = False
     if not campo:
         riscontro.prima()
-    if sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
+    messo = bool(nel_nome and testo and "\n" not in testo and finestra_file.metti(nel_nome, testo))   # tutto insieme: battendolo si apre l'elenco dei suggerimenti
+    if messo:
+        mano.mio()
+    elif sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
         pg.hotkey("ctrl", "a")  # sul Mac diventa cmd+a (vedi mac.combinazione)
         _tutto_scelto()
         if not testo:
             pg.press("backspace")
         mano.mio()
-    if testo:
+    if testo and not messo:
         # Un «a capo» battuto e' un Invio, e in una chat manda il messaggio; un Tab passa al campo dopo: quei testi si incollano.
         pezzo = 8 if mac.SU_MAC else tastiera.PEZZO
         if len(testo) <= tastiera.MASSIMO_BATTUTO and "\n" not in testo and "\t" not in testo and (not SU_LINUX or mac.si_batte(testo)):
@@ -1136,6 +1192,14 @@ def scrivi_testo(a: dict) -> str:
              + elementi.dopo_azione(1.0, scritto=testo))
     tastiera.rimetti(com_erano)
     return esito + (_nel_campo(campo, testo) if campo and testo and not invio else "")
+
+
+def _percorso_vero(testo: str) -> str:
+    """Nel nome del file: «Desktop/fatture.csv» e' il percorso intero."""
+    try:
+        return finestra_file.vero(testo)
+    except finestra_file.Errore as exc:
+        raise ErroreSchermo(f"Non ho scritto niente: {exc}") from exc
 
 
 def _calcolatrice(finestra: int) -> bool:
@@ -1397,7 +1461,8 @@ def apri(a: dict) -> str:
             sua, simili = file_pc.forse(cosa)  # «apri contratto affitto»: non e' un programma, e' un suo documento
             if sua:
                 return _apri_la_sua(sua, a)
-            raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: su questo PC non c'e' un programma, un file o una finestra aperta che si chiama cosi'.\n"
+            raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: su questo PC non c'e' un programma, un file o una finestra aperta che si chiama cosi'. Se l'utente vuole proprio quello "
+                                "fermati qui: digli che non c'e' e proponi di farlo con un programma che ha, senza usarne un altro di testa tua.\n"
                                 + (f"Tra i file dell'utente ci sono questi (se e' uno di questi, aprilo col suo percorso):\n{simili}\n" if simili else "")
                                 + _cosa_c_e(dove_app)) from exc
         if not app:
@@ -1691,6 +1756,7 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
     # («Il cursore è tuo») e nascondeva le sue frecce (prova del disegno, 21/12). Se l'utente prende davvero il
     # mouse lo dice mano.aspetta, con la pausa.
     cornice.muove(True)
+    salva = finestra_file.prima(posto._davanti()) if WINDOWS and not mac.altrove() and nome in _CHIUDONO else None
     try:
         testo = _AZIONI_JACK[nome](a)
     except Exception:
@@ -1717,6 +1783,8 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
                 cornice.muove(False)
             if altro:
                 testo, giudizio = riscontro.aggiungi(nome, a, altro)
+    if salva and not testo.startswith("PAUSA"):   # «Salva con nome» si e' chiusa: il file c'e' davvero?
+        testo += finestra_file.dopo(salva, *_nome_e_conferma(nome, a, salva))
     senza = _via_gli_avvisi(nome, a, testo)
     if senza is not testo:
         testo, davanti = senza, riscontro.ultimo_letto() or davanti

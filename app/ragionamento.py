@@ -504,8 +504,9 @@ class Quaderno:
         falliti = sum(1 for _d, ok, _x in self.passi if not ok)
         if falliti:
             righe.append(f"Tentativi falliti finora: {falliti}. Non ripetere quelli identici, se non e' l'errore stesso a dirlo.")
-        righe.append("Prima del prossimo passo chiediti: cosa manca ancora per completare l'obiettivo? "
-                     "Se hai tutto, rispondi; altrimenti fai il passo piu' utile.")
+        # Un'AI piccola rispondeva a questa nota riscrivendosi il quaderno prima di ogni gesto: dagli 8 ai 40 secondi ogni volta, con l'utente che aspetta (24/12/2026).
+        righe.append("Cosa manca ancora per l'obiettivo? Se niente, rispondi all'utente con parole tue. Se manca qualcosa chiama SUBITO lo strumento del passo piu' utile: "
+                     "non riscrivere questo quaderno, non fare riassunti della situazione, non spiegare che cosa farai.")
         return "\n".join(righe)
 
 

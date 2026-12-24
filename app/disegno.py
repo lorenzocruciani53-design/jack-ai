@@ -271,6 +271,31 @@ def _trova_tela(img, finestra: tuple | None = None) -> tuple[int, int, int, int]
     return (x * passo + margine, y * passo + margine, lw * passo - 2 * margine, lh * passo - 2 * margine)
 
 
+DA_DISEGNO = re.compile(r"(?i)paint|krita|gimp|photoshop|sketch|inkscape|\bpinta\b|\bdrawing\b|kolour|aseprite|medibang|firealpaca|clip ?studio|corel|affinity|pixelmator|whiteboard|lavagna")
+_FOGLI: dict = {}   # finestra -> (dov'era, quando, il foglio): coi primi tratti il bianco si spezza, il foglio no
+
+
+def foglio(finestra: int, zona: tuple | None) -> tuple[int, int, int, int] | None:
+    """Il foglio bianco di un programma da disegno, sullo schermo: (sinistra, alto, destra, basso). None = non se ne vede uno."""
+    from . import foto
+    if not zona or zona[2] - zona[0] < 200 or zona[3] - zona[1] < 200:
+        return None
+    era = _FOGLI.get(finestra)
+    if era and era[0] == zona and time.time() - era[1] < 20:
+        return era[2]
+    img = foto.prendi(zona[0], zona[1], zona[2] - zona[0], zona[3] - zona[1]).convert("RGB")
+    f = img.width / (zona[2] - zona[0])
+    x, y, w, h = (round(v / f) for v in _trova_tela(img))
+    trovato = (zona[0] + x, zona[1] + y, zona[0] + x + w, zona[1] + y + h)
+    if w < 100 or h < 80 or w * h < (zona[2] - zona[0]) * (zona[3] - zona[1]) * 0.06:
+        trovato = None
+    if era and era[0] == zona and era[2] and (not trovato or trovato[0] >= era[2][0] - 4 and trovato[1] >= era[2][1] - 4 and trovato[2] <= era[2][2] + 4 and trovato[3] <= era[2][3] + 4):
+        trovato = era[2]
+    _FOGLI.clear()
+    _FOGLI[finestra] = (zona, time.time(), trovato)
+    return trovato
+
+
 def _bordi_tela(img, tela: tuple) -> tuple[int, int, int, int]:
     """I bordi esatti (sinistra, alto, destra, basso, inclusi) della tela bianca, dal suo centro verso fuori."""
     px = img.load()

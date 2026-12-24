@@ -301,7 +301,7 @@ try:
         elementi.formatta(dati, filtro="Nonna")
         chk("cercare un nome che non c'e': errore", False)
     except elementi.Errore as exc:
-        chk("un nome che non c'e': cercalo con la casella «Cerca», non con la foto", "casella «Cerca»" in str(exc), str(exc))
+        chk("un nome che non c'e': cercalo con la casella di ricerca del programma, non con la foto", "«nome» = «Cerca o inizia una nuova chat»" in str(exc) and "foto" not in str(exc), str(exc))
     chk("la ricerca a vuoto non cancella l'elenco di prima (i numeri valgono ancora)",
         [e["n"] for e in elementi._ultimi][:2] == ["Cerca o inizia una nuova chat", "Babbo - Ci vediamo stasera?"],
         elementi._ultimi)
@@ -449,7 +449,7 @@ async def pc_con_foto(utente, pc, azione, dati, attesa=0):
     return {"ok": True, "testo": "SCHERMO", "finestre": []}
 vero_descrivi = ai_router._descrivi_schermo
 collegamento_pc.chiedi = pc_con_foto
-ai_router._descrivi_schermo = lambda *_: asyncio.sleep(0, "descritto")
+ai_router._descrivi_schermo = lambda *_, **__: asyncio.sleep(0, "descritto")
 try:
     st = {"username": "u", "luogo_pc": {"pc": "pc", "pc_nome": "PC1"}, "schermo_usato": True, "schermo_ok": {"pc"},
           "modo": "auto"}

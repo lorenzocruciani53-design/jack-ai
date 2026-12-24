@@ -243,7 +243,7 @@ def _cose(voci: list[dict]) -> dict[tuple, tuple]:
 
 def _campi(voci: list[dict]) -> Counter:
     """I campi con quello che c'e' scritto. Il nome esatto: in WhatsApp e' «Scrivi un messaggio per Mamma»."""
-    return Counter((e["t"], _piano(e["n"]) if e["t"] == "Document" else " ".join(str(e["n"]).split()), e.get("v") or "")
+    return Counter((e["t"], _piano(e["n"]) if e["t"] == "Document" else " ".join(str(e["n"]).split()), "" if e.get("img") else e.get("v") or "")
                    for e in voci if e.get("t") in elementi._CAMPI)
 
 

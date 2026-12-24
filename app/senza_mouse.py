@@ -11,7 +11,7 @@ import re
 import threading
 import time
 
-from . import dove_app, elementi, insieme, mano, pc_chiudi, pc_guardia, pc_pagina, posto, turno_schermo
+from . import campi_data, dove_app, elementi, elenchi_grandi, insieme, mano, pc_chiudi, pc_guardia, pc_pagina, posto, turno_schermo
 from .strato import mac
 
 ASPETTA_PRESSIONE = 4.0   # secondi: certi programmi rispondono solo quando si chiude la finestrella che hanno aperto
@@ -56,14 +56,24 @@ def _fermo_da() -> float:
 def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
     """Trova di nuovo l'elemento (stesso tipo, stesso nome, stesso posto nella finestra) e lo preme, o ci scrive. Ritorna cosa
     ha fatto. Tutto nello stesso filo: gli oggetti di Windows non si passano da un filo all'altro."""
+    if e.get("data"):
+        if testo is None:
+            raise Errore(f"«{e['n'][:50]}» e' un campo data: dagli «testo» con la data (25/12/2026).")
+        try:
+            return campi_data.scrivi(e, testo)
+        except ValueError as exc:
+            raise Errore(str(exc)) from exc
+    if e.get("lungo"):
+        if testo is None and elenchi_grandi.scegli(e):
+            return f"Scelta la riga «{(e.get('riga') or e['n'])[:80]}»."
+        raise Errore("In un elenco cosi' lungo, senza il mouse si puo' solo scegliere una riga.")
     U, auto, _u = elementi._uia()
     tipo = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e['t']}ControlTypeId"))
-    nome = auto.CreatePropertyCondition(U.UIA_NamePropertyId, e["n"])
-    trovati = auto.ElementFromHandle(hwnd).FindAll(U.TreeScope_Descendants, auto.CreateAndCondition(tipo, nome))
+    nome = auto.CreatePropertyCondition(U.UIA_NamePropertyId, e.get("vero", e["n"]))
+    trovati = elenchi_grandi.tutti(U, auto, hwnd, auto.CreateAndCondition(tipo, nome))
     ora = posto._zona(hwnd) or zona
     candidati = []
-    for i in range(min(trovati.Length, 200)):
-        x = trovati.GetElement(i)
+    for i, x in enumerate(trovati[:200]):
         r = x.CurrentBoundingRectangle
         lontano = (abs((r.left + r.right) // 2 - ora[0] - (e["x"] - zona[0])) + abs((r.top + r.bottom) // 2 - ora[1] - (e["y"] - zona[1])))
         candidati.append((lontano, i, x))
@@ -191,8 +201,9 @@ def usa(a: dict) -> str:
     testo = None if a.get("testo") is None else str(a["testo"])
     if testo is not None and scelto["p"]:
         raise Errore("Le password le scrive l'utente.")
-    if testo is not None and scelto.get("v") and not a.get("sostituisci"):
-        testo = scelto["v"] + testo
+    if testo is not None and scelto.get("v") and not scelto.get("data"):
+        nuovo = campi_data.come_nel_campo(scelto["v"], testo)
+        testo = nuovo if nuovo != testo or a.get("sostituisci") else scelto["v"] + testo
     if testo is None:  # premere una riga da qui e' come aprirla col doppio clic
         pc_guardia.premi(f["hwnd"], scelto, a, doppio=scelto["t"] in ("ListItem", "DataItem", "TreeItem"))
     else:

@@ -364,7 +364,10 @@ def _quanti(n: int, uno: str, tanti: str) -> str:
 _SALTA = {"node_modules", "__pycache__", "venv", ".venv", "site-packages", "appdata", "library", "$recycle.bin"}
 
 
-def _gira(basi, prova, solo_cartelle: bool = False, massimo: int = 400, tempo: float = TEMPO_CERCA) -> tuple[list[dict], bool]:
+_DI_JACK_CODE = "jack code"   # Documenti/Jack Code: le cartelle delle sessioni, che si chiamano come la richiesta («Apri Photoshop e schiarisci la foto»)
+
+
+def _gira(basi, prova, solo_cartelle: bool = False, massimo: int = 400, tempo: float = TEMPO_CERCA, salta: str = "") -> tuple[list[dict], bool]:
     """Tutte le cartelle dell'utente, prima quelle vicine: (trovati, finito il tempo?)."""
     fine, trovati, coda, viste = time.monotonic() + tempo, [], list(dict.fromkeys(basi)), set()
     while coda:
@@ -377,7 +380,7 @@ def _gira(basi, prova, solo_cartelle: bool = False, massimo: int = 400, tempo: f
         try:
             for x in os.scandir(d):
                 p = Path(x.path)
-                if x.name.lower() in _SALTA or _nascosto(p):
+                if x.name.lower() in _SALTA or x.name.lower() == salta or _nascosto(p):
                     continue
                 e_dir = x.is_dir(follow_symlinks=False)
                 if (e_dir or not solo_cartelle) and prova(x.name, p):
@@ -390,12 +393,8 @@ def _gira(basi, prova, solo_cartelle: bool = False, massimo: int = 400, tempo: f
     return trovati, False
 
 
-def cerca(a: dict) -> dict:
-    """Un file di cui si sa solo qualche parola, anche senza sapere dove sta: contano il nome e le cartelle in cui si trova."""
-    filtro = str(a.get("cerca") or "").strip()
-    if not filtro:
-        raise Errore("Di' che cosa cercare: qualche parola del nome (es. «contratto affitto»).")
-    basi = [cartella(a["cartella"])] if str(a.get("cartella") or "").strip() else list(cartelle().values())
+def _voto(filtro: str):
+    """La funzione che dice quanto un file somiglia a «filtro»: 1 = ha tutte le parole nel nome, 0 = nessuna."""
     jolly, (parole, tipi) = any(c in filtro for c in "*?"), _parole(filtro)
 
     def voto(n: str, p: Path) -> float:
@@ -407,6 +406,15 @@ def cerca(a: dict) -> dict:
             return 1.0
         nome, sopra = piatto(n), piatto(" ".join(p.parent.parts[-3:]))
         return sum(1.0 if w in nome or len(w) > 4 and w[:-1] in nome else 0.6 if w in sopra else 0.0 for w in parole) / len(parole)
+    return voto
+
+
+def cerca(a: dict) -> dict:
+    """Un file di cui si sa solo qualche parola, anche senza sapere dove sta: contano il nome e le cartelle in cui si trova."""
+    filtro = str(a.get("cerca") or "").strip()
+    if not filtro:
+        raise Errore("Di' che cosa cercare: qualche parola del nome (es. «contratto affitto»).")
+    basi, voto = [cartella(a["cartella"])] if str(a.get("cartella") or "").strip() else list(cartelle().values()), _voto(filtro)
     trovati, tagliato = _gira(basi, lambda n, p: voto(n, p) > 0, massimo=3000, tempo=float(a.get("tempo") or TEMPO_CERCA))
     for v in trovati:
         v["voto"] = voto(v["n"], v["p"])
@@ -564,6 +572,22 @@ def _spiega(exc: OSError, p: Path) -> str:
     return f"«{p.name}»: {exc.strerror or exc}."
 
 
+def _stona(quali: list[Path], a: dict) -> None:
+    """«Le fatture»: tre si chiamano fattura, il quarto e' il manuale della lavatrice. Prima di toccare qualcosa lo si fa notare a Jack, una volta sola (se la richiesta e' proprio
+    quella la ripete, e il server allora non manda piu' «chiesto»). Vale solo se una parola detta dall'utente sta nella maggior parte dei nomi e non in tutti."""
+    nomi = {p: piatto(p.name) for p in quali}
+    if len(nomi) < 2 or any(p.is_dir() for p in quali):
+        return
+    dette = [w for w in (piatto(x) for x in a.get("chiesto") or []) if len(w) > 4 and w.isalpha()]
+    nominati = {p for p, n in nomi.items() if any(w in n for w in dette)}   # detti proprio cosi' come si chiamano
+    for w in dette:
+        con = {p for p, n in nomi.items() if w[:-1] in n}
+        fuori = [p for p in quali if p not in con and p not in nominati]
+        if fuori and len(con) * 2 > len(quali):
+            raise Errore(f"Non ho toccato niente: l'utente ha parlato di «{w}», e {_elenco([p.name for p in fuori], 6)} non sembra{'no' if len(fuori) > 1 else ''} dello stesso tipo. Se non "
+                         "c'entra rifai senza; se non sei sicuro leggilo con pc_file_leggi; se invece va bene cosi', ripeti la stessa identica chiamata.")
+
+
 def sposta(a: dict, copia: bool = False) -> dict:
     quali = _quali(a, cambiare=not copia)
     dove = cartella(a.get("in"), creare=True)
@@ -571,6 +595,7 @@ def sposta(a: dict, copia: bool = False) -> dict:
         if p == dove or p in dove.parents:
             raise Errore(f"«{p.name}» non si puo' mettere dentro se stessa.")
     da_fare = [p for p in quali if copia or p.parent != dove]
+    _stona(da_fare, a)
     if not da_fare:
         return {"testo": f"Sono gia' in {bella(dove)}: {_elenco([p.name for p in quali])}.", "quanti": 0, "file": [p.name for p in quali], "in": bella(dove)}
     if a.get("prova"):
@@ -607,17 +632,45 @@ def _fatto(testa: str, nomi: list[str], no: list[str], note: list[str]) -> str:
     return t + (" Per tornare com'era: azione «annulla»." if nomi else "")
 
 
+def _che_ordine(a: dict, quali: list[Path]) -> str:
+    o = piatto(str(a.get("ordina") or ""))
+    return (", dal piu' recente al piu' vecchio" if re.search(r"recent|nuov|new", o) else ", dal piu' vecchio al piu' recente" if re.search(r"dat|vecch|old|time", o) else
+            ", dal piu' grande al piu' piccolo" if re.search(r"grand|dimens|peso|size|big", o) else ", in ordine alfabetico" if o else "") if len(quali) > 1 else ""
+
+
+def _serie(nomi: list[str], quali: list[Path]) -> list[str] | None:
+    """«Mare 2.jpg», «Mare 1.jpg», «Mare 3.png»: gli stessi nomi in ordine di numero, senza estensione (resta quella di ogni file). None = non e' una serie numerata."""
+    visti = []
+    for n, p in zip(nomi, quali):
+        n = n.strip()
+        if e := re.search(r"(?i)\.(?=[a-z0-9]{1,5}$)[a-z0-9]*[a-z][a-z0-9]*$", n):
+            if e[0].lower() != p.suffix.lower():
+                return None
+            n = n[:e.start()]
+        if not (m := re.fullmatch(r"(.*?)(\d+)(\D*)", n)):
+            return None
+        visti.append((int(m[2]), (m[1], m[3]), n))
+    numeri = {v[0] for v in visti}
+    if len(visti) < 2 or len({v[1] for v in visti}) > 1 or len(numeri) < len(visti) or max(numeri) - min(numeri) != len(visti) - 1:
+        return None
+    return [n for _i, _t, n in sorted(visti, key=lambda v: v[0])]
+
+
 def rinomina(a: dict) -> dict:
-    """Uno o tanti. «Sardegna {n}» = lo stesso nome coi numeri, nell'ordine detto (per data: dalla piu' vecchia)."""
+    """Uno o tanti. «Sardegna {n}» = lo stesso nome coi numeri, nell'ordine detto (per data: dalla piu' vecchia). L'ordine lo mette sempre questo codice, anche quando Jack ha
+    gia' scritto i nomi uno per uno: guardando le date cinque foto su cinque erano rinominate, e due coppie scambiate (24/12/2026)."""
     quali = _quali({**a, "solo_file": True}, cambiare=True)
     nomi = a.get("nomi")
     nomi = [nomi] if isinstance(nomi, str) else [str(x) for x in nomi or []]
-    if len(nomi) == 1 and (len(quali) > 1 or "{n}" in nomi[0]):
+    uno_per_tutti = len(nomi) == 1 and (len(quali) > 1 or "{n}" in nomi[0])
+    serie = _serie(nomi, quali) if a.get("ordina") and len(nomi) == len(quali) and not uno_per_tutti else None
+    if a.get("ordina") and a.get("file") and (serie or uno_per_tutti):
+        quali = [v["p"] for v in _in_ordine([{"p": p, "n": p.name, "d": p.is_dir(), "b": p.stat().st_size, "t": _quando(p, p.stat())} for p in quali], str(a["ordina"]))]
+    nomi = serie or nomi
+    if uno_per_tutti:
         modello = nomi[0] if "{n}" in nomi[0] else nomi[0] + " {n}"
-        if a.get("ordina") and not any("*" in str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])) and a.get("file"):
-            stat = {p: _quando(p, p.stat()) for p in quali}
-            quali = [v["p"] for v in _in_ordine([{"p": p, "n": p.name, "d": p.is_dir(), "b": p.stat().st_size, "t": stat[p]} for p in quali], str(a["ordina"]))]
         nomi = [modello.replace("{n}", str(i)) for i in range(1, len(quali) + 1)]
+    come = _che_ordine(a, quali) if serie or uno_per_tutti else ""
     if len(nomi) != len(quali):
         raise Errore(f"I file sono {len(quali)} e i nomi nuovi {len(nomi)}: devono essere uno per ognuno, oppure un nome solo con «{{n}}» al posto del numero (es. «Sardegna {{n}}»).")
     nuovi = [p.with_name(_nome_buono(n, p)) for p, n in zip(quali, nomi)]
@@ -631,6 +684,7 @@ def rinomina(a: dict) -> dict:
     coppie = [(p, q) for p, q in zip(quali, nuovi) if p.name != q.name]
     if a.get("prova"):
         return _anteprima("Rinominare", quali, altro=", ".join(f"«{p.name}» → «{q.name}»" for p, q in coppie[:20]) + (f" e altri {len(coppie) - 20}" if len(coppie) > 20 else ""))
+    quando = {p: _data(_quando(p, p.stat())) for p in quali[:30]} if "vecchi" in come else {}   # la data accanto al nome: chi legge vede che l'ordine e' giusto
     # In due tempi: cosi' «1» e «2» si possono anche scambiare.
     passati, segno = [], f"~jack{int(time.time() * 1000) % 10 ** 8}"
     try:
@@ -649,8 +703,8 @@ def rinomina(a: dict) -> dict:
         raise Errore("Non rinominati: " + _spiega(exc, p) + " Li ho lasciati tutti com'erano.") from exc
     _segna({"che": "rinomina", "coppie": [(str(p), str(q)) for p, q in coppie], "nuove": [], "detto": f"{len(coppie)} file rinominati in {bella(quali[0].parent)}"})
     ci_sono = [q.name for _, q in coppie if q.exists()]
-    mostra = ", ".join(f"«{p.name}» → «{q.name}»" for p, q in coppie[:30]) + (f" e altri {len(coppie) - 30}" if len(coppie) > 30 else "")
-    return {"testo": f"Rinominati in {bella(quali[0].parent)}: {len(ci_sono)}, controllato. {mostra}. Per tornare com'era: azione «annulla».", "quanti": len(ci_sono),
+    mostra = ", ".join(f"«{p.name}» → «{q.name}»" + (f" ({quando[p]})" if p in quando else "") for p, q in coppie[:30]) + (f" e altri {len(coppie) - 30}" if len(coppie) > 30 else "")
+    return {"testo": f"Rinominati in {bella(quali[0].parent)}{come}: {len(ci_sono)}, controllato. {mostra}. Per tornare com'era: azione «annulla».", "quanti": len(ci_sono),
             "in": bella(quali[0].parent), "file": ci_sono, "no": 0}
 
 
@@ -753,6 +807,7 @@ def _nel_cestino(p: Path) -> None:
 
 def cestina(a: dict) -> dict:
     quali = _quali(a, cambiare=True)
+    _stona(quali, a)
     if a.get("prova"):
         return _anteprima("Mettere nel cestino", quali)
     fatti, no = [], []
@@ -924,11 +979,14 @@ def forse(cosa: str) -> tuple[str, str]:
     if len(n) < 3:
         return "", ""
     try:
-        uguali = _gira(cartelle().values(), lambda x, _p: piatto(x) == n or piatto(x.rsplit(".", 1)[0]) == n, massimo=20, tempo=2.5)[0]
-        buoni = [v for v in uguali if v["d"] or gesti_delicati.documento(v["n"])]
+        voto, uguale = _voto(n), lambda x: piatto(x) == n or piatto(x.rsplit(".", 1)[0]) == n
+        visti = _gira(cartelle().values(), lambda x, p: uguale(x) or voto(x, p) >= 0.5, massimo=300, tempo=2.5, salta=_DI_JACK_CODE)[0]   # una passata sola: erano due
+        buoni = [v for v in visti if uguale(v["n"]) and (v["d"] or gesti_delicati.documento(v["n"]))]
         if len(buoni) == 1:
             return str(_si_puo(buoni[0]["p"])), ""
-        detti = "\n".join(cerca({"cerca": n, "tempo": 2.5})["testo"].split("\n")[:9]) if not buoni else "\n".join(f"- {bella(v['p'])}" for v in buoni[:8])
-        return "", "" if detti.startswith("Nessun file") else detti
+        simili = sorted(visti, key=lambda v: (-voto(v["n"], v["p"]), -v["t"]))
+        if any(voto(v["n"], v["p"]) >= 0.99 for v in simili):
+            simili = [v for v in simili if voto(v["n"], v["p"]) >= 0.99]
+        return "", "\n".join(f"- {bella(v['p'])}{'/' if v['d'] else ''}" for v in (buoni or simili)[:8])
     except Exception:  # noqa: BLE001 - era solo un tentativo in piu'
         return "", ""

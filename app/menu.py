@@ -4,14 +4,16 @@ Un programma mai visto si capisce dai suoi menu. Sul Mac stanno in cima allo sch
 proprio. Qui si leggono le voci di ogni menu, anche chiuso, con la scorciatoia e se sono spente, e se ne sceglie una per nome:
 «File > Esporta come PDF…». Dove il programma non li fa leggere (None) si apre il menu col mouse, una voce alla volta (pc_schermo).
 
-Windows: i menu classici (GetMenu), che hanno quasi tutti i programmi di una volta e i gestionali. Mac: tutti i programmi.
+Windows: i menu classici (GetMenu), che hanno quasi tutti i programmi di una volta, e quelli dei programmi .NET, che si chiedono
+come fanno i lettori di schermo. Mac: tutti i programmi.
 """
 from __future__ import annotations
 
 import os
 import re
+import time
 
-from . import pc_pagina
+from . import elenchi_grandi, pc_pagina
 from .strato import mac
 
 MASSIMO = 12          # quante voci si raccontano dopo una ricerca
@@ -74,7 +76,68 @@ def _voci_windows() -> list[dict]:
     return voci
 
 
+def _voci_net(finestra: int = 0) -> list[dict]:
+    """I menu dei programmi .NET (tanti gestionali): non sono quelli classici, ma le voci ci sono tutte anche a menu chiuso (24/12/2026: «esporta» non si trovava)."""
+    from . import elementi
+    U, auto, u = elementi._uia()
+    finestra = int(finestra or u.GetForegroundWindow() or 0)
+    che_e, voci, fine = (lambda t: auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, t)), [], time.time() + 1.5
+    cache = auto.CreateCacheRequest()
+    for p in (U.UIA_NamePropertyId, U.UIA_IsEnabledPropertyId, U.UIA_AcceleratorKeyPropertyId):
+        cache.AddProperty(p)
+
+    def figli_di(chi) -> list:
+        quelli = chi.FindAllBuildCache(U.TreeScope_Children, che_e(U.UIA_MenuItemControlTypeId), cache) if time.time() < fine else None
+        return [quelli.GetElement(i) for i in range(min(quelli.Length, 80))] if quelli else []
+
+    def scendi(chi, via: list[str]) -> bool:
+        """True = sotto c'era qualcosa."""
+        figli = figli_di(chi)
+        for f in figli:
+            nome = " ".join(str(f.CachedName or "").replace("&", "").split())
+            if not nome or len(voci) > 600 or len(via) > 3:
+                continue
+            if not scendi(f, [*via, nome]) and via:  # il primo piano senza niente sotto e' un menu che non si lascia leggere chiuso
+                voci.append({"via": [*via, nome], "tasti": str(f.CachedAcceleratorKey or ""), "s": "" if f.CachedIsEnabled else "spento", "net": finestra})
+        return bool(figli)
+    for barra in elenchi_grandi.tutti(U, auto, finestra, che_e(U.UIA_MenuBarControlTypeId))[:5]:
+        scendi(barra, [])
+    return voci
+
+
+def _premi_net(voce: dict) -> None:
+    """La si sceglie dal suo posto nel menu, senza aprirlo. In un filo a parte: se apre una finestra, il programma risponde solo quando si chiude."""
+    import threading
+    esito: dict = {}
+
+    def fai() -> None:
+        try:
+            from . import elementi
+            U, auto, _u = elementi._uia()
+            chi = None
+            for qui in elenchi_grandi.tutti(U, auto, voce["net"], auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_MenuBarControlTypeId))[:5]:
+                for pezzo in voce["via"]:
+                    figli = qui.FindAll(U.TreeScope_Children, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_MenuItemControlTypeId))
+                    qui = next((f for i in range(figli.Length) for f in [figli.GetElement(i)] if " ".join(str(f.CurrentName or "").replace("&", "").split()) == pezzo), None)
+                    if qui is None:
+                        break
+                chi = chi or qui
+            if chi is None:
+                raise Errore("quella voce non c'e' piu'")
+            chi.GetCurrentPattern(U.UIA_InvokePatternId).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+            esito["fatto"] = True
+        except Exception as exc:  # noqa: BLE001
+            esito["errore"] = exc
+    filo = threading.Thread(target=fai, daemon=True, name="jack-menu")
+    filo.start()
+    filo.join(1.5)
+    if esito.get("errore"):
+        raise Errore(f"«{' > '.join(voce['via'])}» non si lascia scegliere cosi': apri il menu «{voce['via'][0]}» con pc_clicca_elemento e clicca la voce.")
+
+
 def _premi_windows(voce: dict) -> None:
+    if voce.get("net"):
+        return _premi_net(voce)
     finestra, numero = voce["chi"]
     if not _u().PostMessageW(finestra, 0x0111, numero, 0):  # WM_COMMAND: lo stesso messaggio del clic sulla voce
         raise Errore("Windows non lascia usare i menu di questa finestra: di solito è di un programma aperto come amministratore.")
@@ -87,14 +150,24 @@ def voci() -> list[dict]:
     try:
         if mac.altrove():
             return mac.voci_menu()
-        return _voci_windows() if os.name == "nt" else []
+        return (_voci_windows() or _voci_net()) if os.name == "nt" else []
     except Exception:  # noqa: BLE001 - un programma che non risponde: si usa il mouse
         return []
 
 
-def cerca(parola: str) -> list[dict]:
+def cerca(parola: str, moderni: bool = True) -> list[dict]:
+    """«moderni» = la finestra ha un menu in vista: se no si guardano solo quelli classici, che non costano niente."""
     cercato = pc_pagina.piano(parola)
-    return [v for v in voci() if cercato and cercato in pc_pagina.piano(" ".join(v["via"]))][:MASSIMO] if len(cercato) >= 3 else []
+    if len(cercato) < 3:
+        return []
+    if not moderni and not mac.altrove() and os.name == "nt":
+        try:
+            tutte = _voci_windows()
+        except Exception:  # noqa: BLE001
+            tutte = []
+    else:
+        tutte = voci()
+    return [v for v in tutte if cercato in pc_pagina.piano(" ".join(v["via"]))][:MASSIMO]
 
 
 def scritte(trovate: list[dict]) -> str:
