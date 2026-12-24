@@ -104,6 +104,40 @@ def e_uso(testo, prima: list[str] | tuple = ()) -> bool:
     return bool(detto)
 
 
+# Quello che si fa soltanto davanti al computer, comunque lo si dica.
+_SOLO_LI = re.compile(r"\b(?:stampa(?:mi|l[aoei])?|esporta(?:mi|l[aoei])?|importa(?:mi|l[aoei])?|installa|disinstalla|compila|prenota(?:mi)?|svuota|comprimi|rinomina(?:l[aoei])?|affianca|scansiona|"
+                      r"print|export|import|install|uninstall|rename|book|imprime|imprimir|exporta|exporte|drucke|exportiere|imprima)\b", _I)
+# «Come si stampa in PDF?», «meglio Word o LibreOffice?», «dove l'hai salvato?», «grazie»: si risponde senza toccare niente.
+_BASTA_RISPONDERE = re.compile(
+    r"\b(?:come (?:si|faccio|facciamo|posso|potrei|fai|mai|funziona\w*)|perch[eé]|cos ?['’] ?[eè]|(?:cosa|che) (?:è|e'|sono|significa|vuol dire|ne pensi)|differenz\w+|spieg\w+|insegna\w*|consigl\w+|conviene|meglio|"
+    r"hai|avevi|grazie|how (?:do|can|to|does)|why|what (?:is|does)|explain|better|did you|have you|thanks?|cómo|por qué|mejor|comment|pourquoi|mieux|wie (?:kann|mache|geht)|warum|besser|hast du|"
+    r"como (?:faço|posso|se)|por que|melhor)\b", _I)
+
+
+# Chiede qualcosa, o commenta e basta («il file sul desktop è giusto»)? Con un articolo davanti («la copia sul desktop») non e' un verbo.
+_CHIEDE = re.compile(
+    r"\b(?:guarda|leggi|controlla|verifica|cerca|trova|di|fam|fai|vedi|mostra|metti|registra|inserisci|aggiungi|crea|salva|copia|sposta|cancella|elimina|togli|cambia|modifica|scrivi|scarica|carica|apri|chiudi|"
+    r"vai|entra|seleziona|scegli|ordina|filtra|calcola|somma|conta|unisci|dividi|estrai|converti|disegna|schiarisci|ritaglia|ruota|avvia|riempi|segna|annota)(?:mmi|mi|ci|(?:me|ce)?l[aoei])?\b|"
+    r"\b(?:puoi|potresti|riesci a|vorrei|voglio|mi serv(?:e|ono)|ho bisogno|devi|look|check|read|find|tell|show|open|close|put|add|enter|create|make|save|copy|move|delete|remove|change|zip|extract|convert|merge|"
+    r"write|download|upload|go to|fill|select|pick|sort|filter|count|send|can you|could you|please|i (?:want|need)|mira|lee|busca|encuentra|dime|muestra|abre|cierra|pon|añade|mueve|borra|haz|puedes|quiero|"
+    r"necesito|regarde|lis|cherche|trouve|dis-moi|montre|ouvre|ferme|mets|ajoute|crée|enregistre|copie|déplace|supprime|fais|peux-tu|je veux|schau|lies|suche|finde|sag|zeig|öffne|schließe|trag|füge|erstelle|"
+    r"speichere|kopiere|verschiebe|lösche|kannst du|bitte|ich (?:möchte|brauche)|veja|olha|leia|procura|encontra|diz|abra|fecha|põe|coloca|adiciona|cria|apaga|muda|faz|podes?|quero|preciso)\b", _I)
+_ARTICOLO = re.compile(r"(?:^|[\s'’(«])(?:il|lo|la|le|gli|i|un|una|uno|the|an?|el|los|las|les|une|der|das|eine?|os?|as|um|uma|non|not|mi[oa]|tu[oa]|quest[oa]|quell[oa]) ?$", _I)
+
+
+def _chiede(t: str) -> bool:
+    return "?" in t or any(not _ARTICOLO.search(t[max(0, m.start() - 12):m.start()]) for r in (_CHIEDE, _SOLO_LI) for m in r.finditer(t))
+
+
+def va_fatto_li(chiesto, sicuro: bool = False) -> bool:
+    """Senza guardare o usare il computer una risposta a questa richiesta non puo' essere vera: «dal gestionale esporta l'elenco», «guarda nel file dei conti quanto manca», «stampa la foto».
+    sicuro: solo se dice proprio dove (nel gestionale, sul desktop, un indirizzo) o e' una cosa che si fa soltanto li'; altrimenti basta che nomini un programma."""
+    t = " ".join(chiesto.split()) if isinstance(chiesto, str) else ""
+    if not 0 < len(t) <= 600 or _CODICE.search(t) or _BASTA_RISPONDERE.search(t[:70]) or not _chiede(t):
+        return False
+    return bool(_DA_LUI.search(t) or _INDIRIZZO.search(t) or _SOLO_LI.search(t) or (not sicuro and re.search(_PROGRAMMI, t, _I)))
+
+
 # ---- le istruzioni
 _VIA = ("Rispondi a domande,", "RICERCA SUL WEB", "CONTI, ORA, METEO", "FINANZA", "LINK, MEMORIA E CHAT", "IMMAGINI E VIDEO", "PIANI E JACK CODE", "COSA SAI FARE", "Impostazioni (ingranaggio",
         "L'app: se la chiudono", "Limiti veri", "Non inventare funzioni", "MEMORIA AUTOMATICA", "CHI TI SCRIVE")

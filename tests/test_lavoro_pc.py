@@ -15,7 +15,7 @@ for nome in ("SUPABASE_URL", "SUPABASE_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY
     os.environ[nome] = ""
 os.environ.setdefault("SECRET_KEY", "prova")
 os.environ.update(JACK_PC_DATI=tempfile.mkdtemp())
-from app import ai_router, dieta, lavoro_pc
+from app import ai_router, azioni_pc, dieta, lavoro_pc, verita
 from app.istruzioni import PROMPT_CODICE, PROMPT_PC, SYSTEM_PROMPT
 
 ok = True
@@ -217,6 +217,29 @@ pronti = lavoro_pc.salva_adesso("Esporta l'elenco e salvalo sul desktop col nome
 ver('"testo": "Desktop/fatture dicembre"' in pronti and '"nome": "File name:"' in pronti and '"nome": "Save"' in pronti, "davanti a «Salva con nome» i due gesti sono gia' pronti", pronti)
 ver(lavoro_pc.salva_adesso("Esporta sul desktop", SALVA) == "" and lavoro_pc.salva_adesso("salvalo col nome «x»", "Finestra «Gestionale».") == ""
     and lavoro_pc.salva_adesso("salvalo col nome «x»", SALVA.replace("«Salva con nome»", "per scegliere un file o dove salvarlo")) == "", "ma non davanti ad altro, o senza un nome")
+
+# --- quello che senza guardare il computer non si puo' sapere ne' fare, detto con qualunque verbo
+SI = ("Dal gestionale esporta l'elenco delle fatture e salvalo sul desktop col nome «fatture dicembre».", "Guarda nel gestionale quanto ci deve la Rossetti Srl per la fattura 118 e dimmi se l'ha già pagata.",
+      "Nel programma del magazzino registra un carico: articolo FLT-2040, quantità 36.", "Comprimi la cartella «Foto vacanze» che sta sul desktop in un file zip.", "Quanto costa il tiramisù? Il sito è trattoria-verdolini.test.",
+      "Nel gestionale quanto ci deve Rossetti?", "Quanto ho speso a novembre? Guarda nel foglio delle spese", "Rinomina le foto dell'estate", "Export the invoice list from the program to my desktop", "Exporta la lista de facturas en el escritorio",
+      "Drucke die Datei Vertrag.pdf", "Fammi un file di testo sul desktop con la lista")
+NO = ("Come si stampa in PDF?", "Meglio Word o LibreOffice?", "Dove l'hai salvato?", "Hai esportato l'elenco sul desktop?", "Grazie, il file sul desktop c'è", "Scrivimi una poesia sulla finestra", "Che cos'è un gestionale?", "Perché il gestionale è lento?",
+      "Spiegami come si esporta da Excel", "Qual è un buon monitor per lavorare?", "Word o LibreOffice, quale mi consigli?", "Crea una pagina html con le mie foto", "Perfetto, il file sul desktop è giusto", "La copia sul desktop va bene",
+      "La stampa è venuta bene", "Il file nella cartella non mi piace", "How do I print to PDF?", "", None)
+for t in SI:
+    ver(lavoro_pc.va_fatto_li(t, sicuro=True), f"va fatto li': {t[:60]}")
+for t in NO:
+    ver(not lavoro_pc.va_fatto_li(t), f"si risponde e basta: {str(t)[:60]}")
+A_VUOTO = 'Elenco finestre: 1 "Gestionale Officina Verdolini"\n\nNo, non c\'è.'   # la risposta vera di un'AI piccola, senza aver toccato niente (24/12/2026)
+def _st(chiesto, **altro):
+    return {"sul_pc": True, "chiesto": chiesto, "user_message": chiesto, "chieste_pc": azioni_pc.chiede(chiesto), "modo": "auto", "pc_utente": [{"acceso": True}], "nomi_attivi": "pc_apri pc_elementi", "messages": [], **altro}
+ver("senza usare nessuno strumento" in verita._comando_ignorato(_st(SI[0]), A_VUOTO), "una risposta inventata senza guardare torna indietro")
+ver("senza usare nessuno strumento" in verita._comando_ignorato(_st(SI[0]), A_VUOTO, di_nuovo=True), "e anche la seconda volta")
+for testo, altro, perche in (("Quale dei due gestionali aperti devo usare?", {}, "una domanda che serve"), (A_VUOTO, {"sul_pc": False}, "non e' un lavoro sul PC"), (A_VUOTO, {"modo": "piano"}, "nel piano non si tocca niente"),
+                             (A_VUOTO, {"pc_utente": [{"acceso": False}]}, "col PC spento")):
+    ver(verita._comando_ignorato(_st(SI[0], **altro), testo) == "", f"non si rimanda: {perche}")
+ver(verita._comando_ignorato(_st(SI[0]), "Purtroppo non riesco a farlo.", di_nuovo=True) == "", "se ripete che non puo' si accetta")
+ver(verita._comando_ignorato(_st("Come si stampa in PDF?"), "Scegli Microsoft Print to PDF.") == "", "una spiegazione resta com'e'")
 
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

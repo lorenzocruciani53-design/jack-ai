@@ -12,7 +12,7 @@ import unicodedata
 from . import argini, codice, strumenti
 from . import azioni_pc, citazioni
 from . import testo_in_chat
-from . import detto_fatto, fine_lavoro, pagamenti_detti
+from . import detto_fatto, fine_lavoro, lavoro_pc, pagamenti_detti
 from . import quale_fatto
 from .richieste_leggere import (
     _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
@@ -347,7 +347,10 @@ def _comando_ignorato(stato: dict, testo, di_nuovo: bool = False) -> str:
     """La nota per far agire Jack quando gli si chiede un'azione sul PC e lui risponde e basta; "" se va bene (una domanda che
     serve, un «non posso» ripetuto). Solo per le risposte senza nessuno strumento: vedi chat_completion."""
     chieste = stato.get("chieste_pc") or ()
-    if not chieste or stato.get("modo") == "piano" or not _pc_usabile(stato) or not isinstance(testo, str):
+    # «Dal gestionale esporta l'elenco», «guarda nel gestionale quanto ci deve»: non sono fra i verbi di azioni_pc, ma senza guardare li' qualunque risposta e' inventata.
+    # Un'AI piccola, a «esporta l'elenco delle fatture», ha risposto «Elenco finestre: 1 "Gestionale". No, non c'è.» e basta (24/12/2026).
+    lavoro = not chieste and bool(stato.get("sul_pc")) and lavoro_pc.va_fatto_li(_parole_sue(stato), sicuro=di_nuovo) and not _lavoro_sul_testo(stato, testo if isinstance(testo, str) else "")
+    if not (chieste or lavoro) or stato.get("modo") == "piano" or not _pc_usabile(stato) or not isinstance(testo, str):
         return ""
     if azioni_pc.domanda_vera(testo) or (di_nuovo and azioni_pc.dice_di_non_poter(testo)):
         return ""
