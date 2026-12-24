@@ -49,6 +49,8 @@ ver("si fa in quel programma" in N.invece({}, "salva il documento di Word col no
 
 # ------------------------------------------------------------------ esportare: il file lo fa il programma, non lo scrive l'AI
 FATTURE = "Dal gestionale esporta l'elenco delle fatture e salvalo sul desktop col nome «fatture dicembre». Se c'è già, sostituiscilo."
+r = N.sui_file("stampa", {"file": []}, FATTURE)
+ver("ma di esportare" in r and '"nome": "Esporta"' in r, "«esporta l'elenco» non e' una stampa: gli si danno i gesti pronti", r)
 r = N.sui_file("crea_cartella", {"nome_cartella": "Desktop/fatture dicembre"}, FATTURE)
 ver(r.startswith("NON FATTO") and '"nome": "Esporta"' in r and "«Desktop/fatture dicembre»" in r and "azione «scrivi»" not in r, "esporta: niente cartella, e la strada e' quella del programma", r)
 visto = {"elenchi_pc": {("schermo", "PC1", ""): {30: ("voce di menu", "File", "")}}}

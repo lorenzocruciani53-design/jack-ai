@@ -120,6 +120,8 @@ def sui_file(azione: str, argomenti: dict, chiesto) -> str:
     if azione == "sposta" and _RINOMINA.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _ESCE_DA_UN_PROGRAMMA.search(chiesto):
         return "NON FATTO: l'utente non ha chiesto di spostare niente. " + invece(argomenti, chiesto)
     if azione == "stampa" and not lavoro_pc.da_stampare(chiesto) and not ("pdf" in str(argomenti.get("stampante") or "").lower() and "pdf" in chiesto.lower()):
+        if _ESPORTA.search(chiesto) and not _DETTATO.search(chiesto):   # «esporta l'elenco» → «stampa» con nessun file (24/12/2026)
+            return "NON FATTO: l'utente non ha chiesto di stampare, ma di esportare. " + come_si_esporta(chiesto)
         return ("NON FATTO: l'utente non ha chiesto di stampare niente. Se quello che ha chiesto e' gia' fatto, "
                 "rispondigli adesso, con tutto quello che voleva sapere; se no vai avanti con quello.")
     if azione == "crea_cartella" and not _PARLA_DI_FILE.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
