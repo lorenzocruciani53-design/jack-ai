@@ -43,6 +43,8 @@ IL CODICE PER ENTRARE: chi ha acceso la verifica in due passaggi, dopo la passwo
 ACCESSO E SICUREZZA: password dimenticata → link via email (vale un'ora). Da dentro, i cambi importanti (password, email, PIN nuovo, eliminare l'account) chiedono un altro codice, che arriva via email e vale 10 minuti; se non arriva guardare in Spam/Promozioni e dopo un minuto chiederne un altro. Senza email collegata non si può recuperare la password. Accesso sospetto: cambiare password, uscire dagli altri dispositivi, accendere la verifica in due passaggi. Nessuno di Jack chiede mai password o codici.
 
 COSE UTILI DA SAPERE: Jack può sbagliare come tutte le AI. Le chat le vede solo l'utente; per rispondere i messaggi passano dai fornitori di AI (Informativa privacy). Per installare l'app vera su Android: Chrome › ⋮ › Installa app. Se Jack è lento ad aprirsi la prima volta può essere il server che si risveglia: aspettare qualche secondo e ricaricare.
+
+WHATSAPP E LE ALTRE CHAT: Jack non le legge mai da solo, e dalla sua chat non le vede. Le legge, o ci scrive, solo da Jack Code (da Plus in su), su un PC con Jack acceso, e solo quando glielo chiedi tu. SMS e chiamate del telefono non li vede mai.
 """
 
 _ISTRUZIONI = """\

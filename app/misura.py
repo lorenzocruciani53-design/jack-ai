@@ -118,7 +118,7 @@ _RE_TESTO = re.compile(r"(?ms)^```(?:testo|text|txt)[ \t]*\n(.*?)^```")
 _RE_OGGETTO = re.compile(r"(?i)\A(?:\s*(?:oggetto|subject)[ \t]*:.*\n+)")
 _RE_NUMERO = re.compile(r"\d+(?:[.,:/]\d+)*")
 _RE_NOME = re.compile(r"(?<=[\w,;:] )[A-ZÀ-Þ][\w'’]+")
-_RE_DIVIDI = re.compile(r"(?m)^\s*(?:={3,}|-{3,}|\*{3,})\s*$")
+_RE_DIVIDI = re.compile(r"(?m)^[^\S\n]*(?:={3,}|-{3,}|\*{3,})[^\S\n]*$")
 _RE_DAVANTI = re.compile(r"(?i)\A\s*(?:\**(?:versione|version)?\s*(?:\d+|prima|seconda|terza)\**\s*(?:\([^)\n]*\))?\s*[:.)-]\s*\**\s*)")
 
 
@@ -137,7 +137,7 @@ def dov_e(risposta: str) -> tuple[int, int] | None:
         return blocchi[0].start(1) + (oggetto.end() if oggetto else 0), blocchi[0].end(1)
     fine = risposta.find("```")
     fine = len(risposta) if fine < 0 else fine
-    if blocchi or not risposta[:fine].strip() or re.search(r"(?m)^\s*(?:#|\||\d+[.)] )|!?\[[^\[\]\n]*\]\(", risposta[:fine]):
+    if blocchi or not risposta[:fine].strip() or re.search(r"(?m)^[^\S\n]*(?:#|\||\d+[.)] )|!?\[[^\[\]\n]*\]\(", risposta[:fine]):
         return None
     return 0, fine
 
@@ -260,7 +260,7 @@ def _piu_corte(testo: str) -> list[dict]:
             "una frase intera e naturale. Tieni i nomi, i numeri e le date. Una per riga, in quest'ordine: 1A. … 1B. … 2A. … 2B. … Scrivi solo quelle righe. I saluti e le firme lasciali come sono.\n\n" + frasi}]
 
 
-_RE_CORTA = re.compile(r"(?m)^\s*(\d{1,2}) ?([AB])[.:)] *(\S.*)$")
+_RE_CORTA = re.compile(r"(?m)^[^\S\n]*(\d{1,2}) ?([AB])[.:)] *(\S.*)$")
 
 
 def _accorciato(vecchio: str, versioni: str, domanda: str, m: Misura) -> str:
@@ -382,7 +382,7 @@ def scegli(domanda: str, risposta: str, versioni: str) -> str:
         return risposta[:dove[0]] + prima + nuovo + coda + risposta[dove[1]:] if nuovo else risposta
     suoi, noti = _fatti(vecchio), _fatti(vecchio) | _fatti(domanda)
     buone, vicine = [], []
-    for v in _RE_DIVIDI.split(re.sub(r"(?m)^\s*(?:```\w*|</?testo>)\s*$", "", versioni)):
+    for v in _RE_DIVIDI.split(re.sub(r"(?m)^[^\S\n]*(?:```\w*|</?testo>)[^\S\n]*$", "", versioni)):
         v = _RE_OGGETTO.sub("", _RE_DAVANTI.sub("", pulita(v, vecchio))).strip().strip("«»\"").strip()
         n = conta(v, m.unita)
         if not v or n < m.minimo or not v[-1:].strip() or set(_RE_NUMERO.findall(v)) - {x for x in _RE_NUMERO.findall(vecchio + " " + domanda)}:

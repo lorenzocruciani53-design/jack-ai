@@ -143,9 +143,9 @@ for f in ("whatsapp", "affitto", "sono stanco"):
     ok(m.scelte(f, None, True)[0] == [] and m.scelte(f)[0] == [], f"«{f}» da sola non basta")
 # --- La guida di Jack su se' stesso solo quando si parla di Jack: «come disdico la palestra» se la portava dietro, con «usa SOLO questo» (24/12/2026).
 from app import ai_router as _r, istruzioni as _i  # noqa: E402
-for f in ("come disdico l'abbonamento?", "non mi arrivano i promemoria", "ho dimenticato la password", "voglio il rimborso", "ho pagato con la carta ma l'abbonamento non è attivo", "Jack, come disdico la palestra?", "posso pagare l'abbonamento con postepay?"):
+for f in ("come disdico l'abbonamento?", "non mi arrivano i promemoria", "ho dimenticato la password", "voglio il rimborso", "ho pagato con la carta ma l'abbonamento non è attivo", "come disdico Jack?", "posso pagare l'abbonamento con postepay?"):
     ok(_i.guida_jack(f, None, bool(m.scelte(f)[0])) != "", f"«{f}»: qui la guida di Jack serve")
-for f in ("come disdico la palestra?", "come si disdice il canone rai", "il volo è stato cancellato, mi rimborsano?", "ho sbagliato tre volte il pin della carta", "ho dimenticato la password di accesso a Windows, come entro?",
+for f in ("come disdico la palestra?", "Jack, come disdico la palestra?", "come si disdice il canone rai", "il volo è stato cancellato, mi rimborsano?", "ho sbagliato tre volte il pin della carta", "ho dimenticato la password di accesso a Windows, come entro?",
           "la società telefonica vuole una penale per la disdetta"):
     ok(_i.guida_jack(f, None, bool(m.scelte(f)[0])) == "" and not _r._su_jack(f), f"«{f}»: non si parla di Jack")
 _prima = lambda f: [{"role": "user", "content": f}, {"role": "assistant", "content": "Ecco come si fa."}]

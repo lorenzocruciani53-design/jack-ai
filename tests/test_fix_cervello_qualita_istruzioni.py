@@ -54,7 +54,7 @@ ver("{connettori}" not in assistenza.conoscenza() and "- Team:" in assistenza.co
 # ------------------------------------------------------------------ 2. In Jack Code niente «non puoi eseguirlo»
 chat = ai_router.SYSTEM_PROMPT + SEMPRE
 code = ai_router._prompt_per_code(ai_router.SYSTEM_PROMPT + ai_router.novita_per("ciao", in_code=True))
-for nome in ("_LIMITE_DISPOSITIVI", "_LIMITE_CODICE", "_LIMITE_ESEGUIRE", "_LIMITE_PROGRAMMARE"):
+for nome in ("_LIMITE_DISPOSITIVI", "_LIMITE_CODICE", "_LIMITE_MESSAGGI", "_LIMITE_ESEGUIRE", "_LIMITE_PROGRAMMARE"):
     frase = getattr(ai_router, nome)
     ver(frase in chat, f"{nome}: la frase c'e' ancora nelle istruzioni della chat (se cambia, va cambiata anche qui)")
     ver(frase not in code, f"{nome}: in Jack Code la frase non c'e'")

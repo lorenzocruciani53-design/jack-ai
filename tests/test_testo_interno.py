@@ -116,6 +116,12 @@ chk("una canzone in inglese nominata all'inizio resta", uguale("The Sound of Sil
 f = I.Filtro(MIO, None); primo = next(n for n, x in enumerate(f.metti(p) for p in "Per una torta da dodici servono 6 uova, poco più di 300 grammi.") if x)
 chk("una risposta normale non aspetta", primo <= 6, primo)
 chk("una risposta intera si pulisce allo stesso modo", I.pulita(APPUNTI, "quante uova per dodici persone?").startswith("Servono 6 uova") and I.pulita("Servono 6 uova.", "quante uova?") == "Servono 6 uova.")
+FORMA = ("- Dopo il risultato fermo: un'altra frase solo se c'è un avvertimento che cambia il conto.\n- Niente domande in fondo.\nQui però non c'è un conto: chiede quanto ci vuole.\n"
+         "Vado con il formato stretto.1. Scrivi all'assistenza dall'email del tuo account.\n2. Tieni pronto un documento.")
+chk("chi ragiona sulla forma della risposta: resta solo la risposta", uguale(FORMA, MIO)[0] == "1. Scrivi all'assistenza dall'email del tuo account.\n2. Tieni pronto un documento.", uguale(FORMA, MIO)[0])
+chk("se c'e' solo quello, tocca a un'altra AI", uguale(FORMA.split("1. Scrivi")[0], MIO)[0] == "", uguale(FORMA.split("1. Scrivi")[0], MIO)[0])
+for buona in ("Prima i passaggi: apri il menu, poi tocca Esci.", "Una frase di apertura può essere: «Cara Marta, che bello rivederti».", "Niente domande strane, promesso.", "Dopo il risultato della partita ne parliamo.", "Sì.", "- Subito il testo, poi le foto."):
+    chk(f"una risposta che comincia quasi uguale resta: «{buona}»", uguale(buona, MIO)[0] == buona, uguale(buona, MIO)[0])
 f = I.Filtro((), None, risposta=False)
 chk("e non nelle chiamate di servizio (il controllo di una risposta)", f.metti(RAGIONA) + f.fine() == RAGIONA)
 

@@ -15,7 +15,7 @@ _RE_CASELLA = re.compile(r"\[[^\[\]\n]{2,70}\](?!\()")
 _RE_VOLUTE = re.compile(r"(?i)\b(?:modell[oi]|fac[- ]?simile|template|compilar\w+|compilabil\w+|schem[ai]|format|disdett\w+|recess\w+|dimission\w+|diffid\w+|reclam\w+|messa in mora|contratt\w+|deleg\w+|autocertific\w+|"
                         r"dichiarazion\w+|curriculum|cv|verbal\w+|ricevut\w+|fattur\w+|preventiv\w+|parentesi|casell\w+|spazi|segnapost\w+|campi|standard|(?:messaggio|lettera|mail|testo|risposta) tipo|da (?:riempire|completare|personalizzare|adattare)|personalizz\w+|ri(?:usa|utilizza)\w+|l[oiae] (?:mett|aggiung|scriv)o io)\b|\[")
 _RE_SERVE = re.compile(r"(?i)numero|codice|iban|indirizzo|targa|fiscale|\biva\b|contratto|pratica|matricola|polizza|residen|nascita|telefono|citt|\bvia\b|firma|il tuo nome|tuo nome|nome e cognome|\bnumber|address|phone|signature|your (?:full )?name")
-_RE_MESSAGGIO = re.compile(r"(?im)^\s*(?:oggetto:|gentil\w+|gent\.|egregi\w+|spett|buongiorno|buonasera|salve|ciao|car[oaie]\b|dear|hi\b|hello|\[)")
+_RE_MESSAGGIO = re.compile(r"(?im)^[^\S\n]*(?:oggetto:|gentil\w+|gent\.|egregi\w+|spett|buongiorno|buonasera|salve|ciao|car[oaie]\b|dear|hi\b|hello|\[)")
 _RE_PROMESSE = re.compile(r"(?i)\b(rimbors|risarc|indennizz|scont|omaggi|gratuit|verificando|verificheremo|contattato il corriere|provvederemo a|ci impegniamo|le prometto|ti prometto|garanti)\w*")
 _RE_SALUTO = re.compile(r"(?i)^(\s*)(?:(gentil\w+|gent\.\S*|egregi\w+|spett\S*|buongiorno|buonasera|salve|ciao|car[oaie]|dear|hi|hello)\b ?((?:cliente|team|colleghi|professor\w*|dottor\w*)?) ?)?\[[^\[\]\n]{2,60}\] ?([,!:]?)\s*$")
 _RE_IN_FONDO = re.compile(r"(?i)\b(?:inseri\w+|parentesi|compil\w+|sostitui\w+|complet\w+|caselle|manca\w*|aggiung\w+)\b")

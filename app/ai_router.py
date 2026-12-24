@@ -46,6 +46,7 @@ from . import estranei  # pagine, mail e documenti sono informazioni, non ordini
 from . import sono_io  # chi e' entrato con la sola password da un dispositivo mai visto
 from . import gesti_delicati, permessi_pc  # terminali, programmi da avviare e pulsanti che pagano: prima il si' dell'utente, o mai
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
+from . import parla_di_jack  # «non riesco a entrare in Jack» parla di lui, «Jack, come si toglie la ruggine?» lo chiama e basta
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
@@ -554,7 +555,7 @@ def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = Fal
 
 def _su_jack(messaggio) -> bool:
     """La domanda e' su Jack stesso (cosa sa fare, novita', piani, impostazioni, crediti...)?"""
-    return isinstance(messaggio, str) and bool(_RE_DOMANDA_SU_JACK.search(messaggio) or _RE_PIANI_E_APP.search(messaggio) and not di_altri(messaggio))
+    return isinstance(messaggio, str) and bool(_RE_DOMANDA_SU_JACK.search(messaggio) or _RE_PIANI_E_APP.search(messaggio) and not di_altri(messaggio) or parla_di_jack.di_lui(messaggio))
 
 
 # A voce le istruzioni sono corte (i servizi rapidi non reggono le novita' intere, 45.000 caratteri): prima Jack a voce
@@ -2961,9 +2962,11 @@ async def chat_completion(
     in_italia = paese == "IT" or not paese and prefs.get("lingua_app") in (None, "", "it") and not lingua_certa(chiesto)
     # Dosi, scadenze, leggi, rimedi che non funzionano: i fatti controllati del manuale, se la domanda ne parla (23/12/2026).
     dal_manuale, sicure, forse = "", [], []
-    lettera = lettere.con_regole(chiesto) and not (sulle_chat or sul_suo)   # «scrivimi la disdetta della RC auto»: non serve, e va detto prima di scriverla
+    # «Il codice di Jack e' scaduto»: risponde la guida di Jack, non le schede dello SPID o di Google, e sul web non c'e' (parla_di_jack.py, 24/12/2026).
+    su_di_lui = isinstance(user_message, str) and not sul_suo and parla_di_jack.di_lui(chiesto)
+    lettera = lettere.con_regole(chiesto) and not (sulle_chat or sul_suo or su_di_lui)   # «scrivimi la disdetta della RC auto»: non serve, e va detto prima di scriverla
     lettera_nota, dillo, giusto = lettere.quale(chiesto) if lettera else None, "", ""   # una delle piu' chieste: scheda e frase sono gia' scelte
-    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine and not lettera or sul_suo)
+    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine and not lettera or sul_suo or su_di_lui)
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto) or conti_comuni.solo_il_conto(chiesto))):
         if lettera_nota:
             sicure, dillo = [v for s in lettera_nota.schede if (v := manuale.voce(s))], lettere.col_giorno(lettera_nota, chiesto, adesso_da_lui.date())
@@ -2982,7 +2985,7 @@ async def chat_completion(
                                                                                                                               or _IN_LAVORO.get() or _MANO.get())) else []
     # Le regole italiane chieste parlando di se' («il capo mi puo' negare le ferie?»): si cerca la regola, mai la sua frase. Se c'e' gia' nel
     # manuale basta quello (regole.py, 23/12/2026).
-    regola = regole.cosa_cercare(chiesto, adesso_da_lui) if cerca is None and puo_cercare and in_italia and not (dal_manuale or privata or ordine) else ""
+    regola = regole.cosa_cercare(chiesto, adesso_da_lui) if cerca is None and puo_cercare and in_italia and not (dal_manuale or privata or ordine or su_di_lui) else ""
     # Chi sta molto male, chi si sente solo, chi ha paura per qualcuno: prima di tutto gli si sta vicino, anche a voce (vicinanza.py, 23/12/2026).
     vicino = vicinanza.capisce(chiesto, history) if isinstance(user_message, str) and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()) else ""
     # Qualcuno soffoca, il sangue esce a fiotti, la padella brucia: i passi controllati arrivano subito, non li scrive un'AI (emergenze.py, 24/12/2026).
@@ -3009,7 +3012,7 @@ async def chat_completion(
     smistata = None
     if lettera and forse and normale and not (dal_manuale or vicino or delicata or vocale):
         smistata = asyncio.create_task(_regole_della_lettera(chiesto, history, forse))
-    elif (cerca is None and puo_cercare and normale and in_italia and (forse or not regola or not regole.basta(chiesto)) and not (dal_manuale or privata or ordine or vicino or sulle_chat or delicata)
+    elif (cerca is None and puo_cercare and normale and in_italia and (forse or not regola or not regole.basta(chiesto)) and not (dal_manuale or privata or ordine or vicino or sulle_chat or delicata or su_di_lui)
             and smista.da_chiedere(chiesto, history)):
         smistata = asyncio.create_task(_smista_e_cerca(chiesto, history, adesso_da_lui, prefs, forse, regola))
     else:
@@ -3967,6 +3970,8 @@ _LIMITE_DISPOSITIVI = ("In questa chat non comandi il computer, il telefono o al
                        "dillo con chiarezza. Se invece vuole un consiglio su un suo dispositivo (e' lento, non si accende, come si fa una cosa),\n"
                        "rispondi a quello e basta: che cosa comandi tu non c'entra, non dirlo.")
 _LIMITE_CODICE = "- non esegui codice e non vedi i file sul dispositivo (solo gli allegati);\n"
+_LIMITE_MESSAGGI = ("- WhatsApp, Telegram, SMS e chiamate da qui non li vedi, e da solo non li leggi mai. Le chat di WhatsApp e Telegram le leggi, o ci\n"
+                    "  scrivi, solo da Jack Code (dal piano Plus), su un suo PC con Jack acceso, e solo quando te lo chiede;\n")
 _IN_JACK_CODE = ("Qui sei in JACK CODE: lavori sui file, sui comandi e sui PC dell'utente con i tuoi strumenti (vedi "
                  "sotto). Usali: non dire mai che non puoi usare il computer se c'e' un PC acceso.")
 # Altre due frasi della chat normale che in Jack Code dicono il contrario del vero: il punto 6 delle istruzioni
@@ -3982,7 +3987,7 @@ _PROGRAMMARE_IN_CODE = "(in Jack Code scrivi i file\n  veri e, su un PC collegat
 
 
 def _prompt_per_code(prompt: str) -> str:
-    return (prompt.replace(_LIMITE_DISPOSITIVI, _IN_JACK_CODE).replace(_LIMITE_CODICE, "")
+    return (prompt.replace(_LIMITE_DISPOSITIVI, _IN_JACK_CODE).replace(_LIMITE_CODICE, "").replace(_LIMITE_MESSAGGI, "")
             .replace(_LIMITE_ESEGUIRE, _ESEGUIRE_IN_CODE).replace(_LIMITE_PROGRAMMARE, _PROGRAMMARE_IN_CODE))
 
 
@@ -5963,6 +5968,11 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         argomenti["query"] = smista.al_motore(argomenti.get("query"), stato.get("chiesto") or stato["user_message"], messages)
         if not argomenti["query"]:
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": smista.SOLO_L_ARGOMENTO})
+            return
+    if nome == "meteo" and argomenti.get("luogo"):   # il tempo si chiede per un posto: «da Verdolini a Bologna» e «Via dei Tigli 12, Bologna» sono Bologna
+        argomenti["luogo"] = cielo.solo_il_posto(argomenti["luogo"], stato.get("chiesto") or stato["user_message"], *(m.get("content") for m in messages[-12:] if m.get("role") == "user"))
+        if not argomenti["luogo"]:
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": cielo.SERVE_UN_POSTO})
             return
     username = stato["username"]
     prefs = stato["prefs"]

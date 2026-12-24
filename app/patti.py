@@ -160,7 +160,7 @@ def richiesta(domanda: str, risposta: str) -> list[dict]:
 def scegli(domanda: str, risposta: str, detto: str) -> str:
     """La risposta con le frasi nuove al posto di quelle con la parola vietata. Quelle che non vanno bene restano com'erano."""
     no, frasi = _da_rifare(domanda, risposta)
-    nuove = {int(m[1]): m[2].strip().strip("«»\"") for m in re.finditer(r"(?m)^\s*(\d)[.)]\s*(\S.*)$", detto or "")}
+    nuove = {int(m[1]): m[2].strip().strip("«»\"") for m in re.finditer(r"(?m)^[^\S\n]*(\d)[.)]\s*(\S.*)$", detto or "")}
     for i, vecchia in enumerate(frasi, 1):
         nuova = nuove.get(i, "")
         if nuova and not any(_c_e(p, nuova) for p in no) and 0.4 * len(vecchia) <= len(nuova) <= 1.8 * len(vecchia) + 20 and set(re.findall(r"\d+", nuova)) <= set(re.findall(r"\d+", vecchia)):
@@ -170,12 +170,13 @@ def scegli(domanda: str, risposta: str, detto: str) -> str:
 
 # ------------------------------------------------------------------------------------------------ lo stesso testo due volte
 _RIQUADRO = re.compile(r"(?ms)^```(?:testo|text)[ \t]*\n(.*?)^[ \t]*```[ \t]*$")
+_APRE = re.compile(r"(?m)^```te(?:sto|xt)\b")
 _liscia = lambda t: re.sub(r"\W+", "", t.lower())  # noqa: E731
 
 
 def una_volta_sola(risposta: str) -> str:
     """La lettera scritta e poi ripetuta uguale nel riquadro da copiare: resta quella nel riquadro."""
-    blocchi = list(_RIQUADRO.finditer(risposta or ""))
+    blocchi = list(_RIQUADRO.finditer(risposta)) if len(_APRE.findall(risposta or "")) == 1 else []
     if len(blocchi) != 1 or len(blocchi[0][1]) < 120:
         return risposta
     b = blocchi[0]

@@ -8,7 +8,8 @@ accorge. Qui:
   riprovare. Se manca il nome dello strumento si indovina solo tra quelli che guardano e basta: mai un'azione;
 - si toglie anche il ragionamento a voce alta in cima alla risposta («L'utente è vegetariano, proporrei…»);
 - e gli appunti in inglese che la riserva piu' piccola ogni tanto lascia davanti alla risposta, in una chat in italiano
-  («The son is 22, so… Let's produce final answer. Sì, è ancora…», terzo giro d'esame, 24/12/2026).
+  («The son is 22, so… Let's produce final answer. Sì, è ancora…», terzo giro d'esame, 24/12/2026);
+- e chi ragiona sulla forma da dare alla risposta con le parole delle istruzioni (formato.comincia_dal_modulo).
 
 Dentro un blocco di codice, o quando chi scrive parla proprio di queste cose, non si tocca niente."""
 from __future__ import annotations
@@ -17,6 +18,8 @@ import ast
 import json
 import re
 import secrets
+
+from . import formato
 
 # Come comincia una chiamata scritta nel testo, in tutti i formati delle AI che usa Jack (e dei loro parenti).
 INIZI = ("<tool_call>", "<|tool_call>", "<|tool_call|>", "<|tool_calls", "<tool_calls>", "<|tool_call_start|>", "<function=", "<function_call>",
@@ -87,6 +90,7 @@ class Filtro:
         self.in_testa = risposta     # ancora all'inizio: potrebbe essere il ragionamento a voce alta
         self.in_inglese = self.appunti = False   # comincia in inglese in una chat in italiano; e parla di come rispondere
         self.italiana: bool | None = None
+        self.dal_modulo: bool | None = None      # comincia ragionando sulla forma della risposta
         self.mostrato: list[str] = []
         self.coda, self.recinti = "", 0   # per sapere se si e' dentro un blocco di codice
 
@@ -117,6 +121,8 @@ class Filtro:
         resto, self.attesa = self.attesa, ""
         if self.dentro or self.in_testa and _APRE_CON_L_UTENTE.match(resto) and _FA_UN_PIANO.search(resto) and not self._parla_di_utenti():
             return ""   # solo ragionamento, senza la risposta: vale come una risposta vuota, tocca a un'altra AI
+        if self.in_testa and self.dal_modulo:
+            return self._dice(formato.dopo_il_modulo(resto))
         return self._dice(_dopo_gli_appunti(resto) if self.in_testa and self.in_inglese and _COME_RISPONDERE.search(resto) else resto)
 
     def chiamate(self) -> list[dict]:
@@ -184,6 +190,10 @@ class Filtro:
             return True
         if self._comincia_in_inglese(testa):
             return True
+        if self.dal_modulo is None:
+            self.dal_modulo = formato.comincia_dal_modulo(testa)
+        if self.dal_modulo is not False:
+            return True   # ragiona sul modulo, o ancora non si sa: la risposta vera arriva dopo
         if not _APRE_CON_L_UTENTE.match(testa) or self._parla_di_utenti():
             self.in_testa = False
             return False
