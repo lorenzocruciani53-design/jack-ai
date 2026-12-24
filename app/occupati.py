@@ -31,6 +31,7 @@ def _u():
     u.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]
     u.IsWindowVisible.argtypes = u.IsWindowEnabled.argtypes = u.IsWindow.argtypes = [wintypes.HWND]
     u.GetAncestor.argtypes, u.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    u.GetDlgCtrlID.argtypes, u.GetWindowLongW.argtypes = [wintypes.HWND], [wintypes.HWND, ctypes.c_int]
     return u
 
 
@@ -107,9 +108,19 @@ def pulsante(finestra: int, e: dict, zona: tuple) -> int:
     return trovati[0][1] if trovati and (len(trovati) == 1 or trovati[0][0] <= 60) else 0
 
 
+_SI_PREME = (0, 1, 0xC, 0xD, 0xE, 0xF)   # lo stile di un pulsante normale, predefinito, diviso in due o con la spiegazione sotto; gli altri si spuntano, e quelli vogliono il clic
+
+
 def col_messaggio(pulsante_: int, solo_net: bool = False) -> bool:
-    """Il clic dato come se lo da' Windows (BM_CLICK, senza aspettare). False = quello non e' un pulsante con una finestra sua."""
+    """Il clic dato come se lo da' Windows (BM_CLICK, senza aspettare). False = quello non e' un pulsante con una finestra sua.
+
+    In un messaggio di Windows che non e' davanti («Nessuna fattura scaduta.», OK) quel clic si puo' perdere: lo scrive Windows, e si e' visto su un PC lento (24/12/2026: «Premuto: OK»,
+    e il messaggio era ancora li'). Li' si manda direttamente quello che il clic produce."""
     from . import elenchi_grandi
     if not pulsante_ or not (_NET if solo_net else _PULSANTI).match(elenchi_grandi._classe(pulsante_)):
         return False
-    return bool(_u().PostMessageW(pulsante_, 0x00F5, 0, 0))
+    u, padre = _u(), 0
+    if elenchi_grandi._classe(pulsante_).lower() == "button" and elenchi_grandi._classe(padre := int(u.GetAncestor(pulsante_, 1) or 0)) == "#32770" \
+            and u.GetWindowLongW(pulsante_, -16) & 0xF in _SI_PREME and (numero := u.GetDlgCtrlID(pulsante_)) > 0:
+        return bool(u.PostMessageW(padre, 0x0111, numero & 0xFFFF, pulsante_))   # WM_COMMAND
+    return bool(u.PostMessageW(pulsante_, 0x00F5, 0, 0))

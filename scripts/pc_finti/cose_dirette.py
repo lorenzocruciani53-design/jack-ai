@@ -370,6 +370,7 @@ def _come_lo_schermo(im) -> bool:
     """La stessa cosa che vede un altro programma che fotografa lo schermo (un desktop vuoto e' tutto di un colore)."""
     try:
         import mss
+        from PIL import Image
         with mss.mss() as s:
             x = s.grab(s.monitors[0])
         altra = Image.frombytes("RGB", x.size, x.rgb).resize((160, 90))

@@ -109,7 +109,9 @@ class U:
     PostMessageW = staticmethod(lambda h, m, w, l: MANDATI.append((h, m)) or 1)
     IsWindowVisible = IsWindow = staticmethod(lambda h: 1)
     IsWindowEnabled = staticmethod(lambda h: h not in SPENTE)
-    GetAncestor = staticmethod(lambda h, _che: h if h < 30 else 9)   # la finestra di quel pulsante
+    GetAncestor = staticmethod(lambda h, _che: h if h < 30 else 40 if h in (37, 38) else 9)   # la finestra di quel pulsante
+    GetWindowLongW = staticmethod(lambda h, _che: {37: 0x50010001, 38: 0x50010003}.get(h, 0x50010000))   # 37 = il pulsante predefinito, 38 = una casella da spuntare
+    GetDlgCtrlID = staticmethod(lambda h: {37: 2, 38: 5}.get(h, 0))
 
 
 O._u = lambda: U
@@ -132,7 +134,7 @@ ver(not O.occupato(1) and not O._IN_CORSO, "chiusa la finestrella, torna come gl
 POSTI = {31: ("WindowsForms10.BUTTON.app.0.1", "&Si", (100, 100, 180, 130)), 32: ("Button", "No", (200, 100, 280, 130)), 33: ("Static", "Si", (0, 0, 9, 9)),
          34: ("WindowsForms10.BUTTON.app.0.1", "Apri", (0, 0, 80, 30)), 35: ("Button", "Apri", (300, 0, 380, 30)), 36: ("WindowsForms10.EDIT.app.0.1", "Apri", (0, 0, 9, 9))}
 elementi._riquadri, elenchi_grandi._figlie = lambda h: [(20, "#32770")], lambda h: [31, 32, 33] if h == 20 else [34, 35, 36]
-elenchi_grandi._classe, finestra_file._testo, elenchi_grandi._posto = lambda h: POSTI[h][0], lambda h: POSTI[h][1], lambda h: POSTI[h][2]
+elenchi_grandi._classe, finestra_file._testo, elenchi_grandi._posto = lambda h: POSTI.get(h, ("",))[0], lambda h: POSTI[h][1], lambda h: POSTI[h][2]
 SPENTE.clear()
 pul = lambda n, x, y: O.pulsante(1, {"n": n, "x": x, "y": y}, (0, 0, 400, 300))  # noqa: E731
 ver(pul("Si", 0, 0) == 31 and pul("no", 0, 0) == 32, "i pulsanti della domanda, col nome che si legge (senza la &)")
@@ -142,6 +144,8 @@ ver(pul("Apri", 42, 15) == 0 and O.dietro_a_una_domanda(34), "dietro a una doman
 SPENTE.clear()
 ver(pul("Static", 0, 0) == 0 and not O.col_messaggio(33) and not O.col_messaggio(0) and not MANDATI, "una scritta non e' un pulsante")
 ver(O.col_messaggio(31, solo_net=True) and not O.col_messaggio(32, solo_net=True) and O.col_messaggio(32) and MANDATI == [(31, 0xF5), (32, 0xF5)], "si premono col messaggio, che torna subito", MANDATI)
+MANDATI.clear(); POSTI.update({37: ("Button", "OK", (0, 0, 9, 9)), 38: ("Button", "Non chiedermelo piu'", (0, 0, 9, 9)), 40: ("#32770", "Gestionale", (0, 0, 90, 90))})
+ver(O.col_messaggio(37) and O.col_messaggio(38) and MANDATI == [(40, 0x111), (38, 0xF5)], "in un messaggio di Windows che sta dietro il clic si perde: «OK» si dice alla finestra; una casella invece si clicca", MANDATI)
 
 # --- un programma che sta lavorando non ascolta nessuno: lo si dice in pochi secondi (24/12/2026)
 import ctypes  # noqa: E402
