@@ -21,7 +21,7 @@ K = 3  # si disegna tre volte piu' grande e poi si rimpicciolisce: niente scalin
 # Le emoji, una alla volta (il tono della pelle si perde: qui conta capire).
 EMOJI = re.compile("([\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\u2300-\u23ff\u25aa-\u25fe])[\U0001f3fb-\U0001f3ff]?")
 _INTER = ("latin", "latin-ext", "vietnamese", "greek", "greek-ext", "cyrillic", "cyrillic-ext")  # il carattere dell'app, un file per gruppo di lettere
-_PESI = {"titolo": 620, "forte": 600, "testo": 430}
+_PESI = {"titolo": 620, "forte": 600, "testo": 430, "mono": 430}
 _DI_WINDOWS = {"titolo": ("seguisb.ttf", "arialbd.ttf"), "forte": ("seguisb.ttf", "arialbd.ttf"), "testo": ("segoeui.ttf", "arial.ttf"),
                "mono": ("consola.ttf", "cour.ttf"), "emoji": ("seguiemj.ttf",)}
 
@@ -57,13 +57,14 @@ class Penna:
         grande = max(1, round(misura * self.d.s * K))
         chiave = (quale, n, grande)
         if chiave not in self._font:
-            f, inter = None, _INTER if quale in _PESI else ()
+            f, suoi, inter = None, _DI_WINDOWS[quale], _INTER if quale in _PESI else ()
             try:
-                if n < len(inter):
-                    f = self.d.ImageFont.truetype(str(_cartella_font() / f"inter-{inter[n]}.woff2"), grande)
+                nome = (*suoi, *inter)[n] if quale == "mono" else (*inter, *suoi)[n]   # un comando a spazi uguali, se il PC ha quei caratteri
+                if nome in inter:
+                    f = self.d.ImageFont.truetype(str(_cartella_font() / f"inter-{nome}.woff2"), grande)
                     f.set_variation_by_axes([_PESI[quale]])
                 else:
-                    f = self.d.ImageFont.truetype(_DI_WINDOWS[quale][n - len(inter)], grande)
+                    f = self.d.ImageFont.truetype(nome, grande)
             except (OSError, ValueError, NotImplementedError):
                 f = False  # questo non c'e': si prova il prossimo
             except IndexError:

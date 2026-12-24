@@ -502,6 +502,25 @@ def apri(browser: str, cartella: pathlib.Path, numero, pagina: pathlib.Path, cod
     return esito.stdout.decode("utf-8", "replace"), esito.stderr.decode("utf-8", "replace")[-300:]
 
 
+# ------------------------------------------------------------------------------------------------ le lingue
+# «{} di {}» e' il modello di «1 di 3», ma si trova dentro quasi ogni frase: una spiegazione scritta da Jack in italiano diventava mezza
+# giapponese («sicurezza.のうちC'è una versione nuova, con le correzioni», 24/12/2026).
+LINGUE = r"""
+try {
+  document.write = () => {};                                  // il dizionario lo mette la prova
+  try { localStorage.setItem("jack-lingua-app", "ja"); } catch { /* niente */ }
+  carica(S.lingua); carica(S.ja); window.__avviaLingua();
+  const t = window.traduciTesto;
+  const DI_JACK = ["C'è una versione nuova, con le correzioni di sicurezza.", "Così la cartella di lavoro resta in ordine", "Ci vogliono 5 minuti buoni", "Le foto di Verdolini sono qui", "3 foto di 40 mega"];
+  const rotte = DI_JACK.filter((f) => t(f) !== f);
+  ok(!rotte.length, "le parole di Jack non si traducono a pezzi", rotte.map(t));
+  ok(t("1 di 3") === "3のうち1" && t("0,4 di 15 GB") === "15 GBのうち0,4 GB", "«1 di 3» sì", [t("1 di 3"), t("0,4 di 15 GB")]);
+  ok(t("5 min") !== "5 min" && t("12 messaggi") !== "12 messaggi" && t("2 h 5 min") !== "2 h 5 min", "e anche i numeri con la loro parola", [t("5 min"), t("12 messaggi"), t("2 h 5 min")]);
+  ok(t("Sempre a Verdolini") === "常にVerdolini", "un nome dentro una frase di Jack resta com'e'", t("Sempre a Verdolini"));
+  fine();
+} catch (e) { eccezione(e); fine(); }
+"""
+
 browser = None if os.environ.get("JACK_SENZA_BROWSER") else trova_browser()
 if not browser:
     print("SALTATA  nessun browser (Chrome o Edge) trovato: la prova sulla pagina vera non e' stata fatta")
@@ -528,6 +547,7 @@ try:
     altri = prepara(cartella, "altri", {"lavagna": leggi("lavagna.js"), "appnuova": leggi("app-nuova.js"), "mp3": funzione(voce, "async function mp3(testo"),
                                          "trascrivi": funzione(ascolto, "async function trascrivi("), "ritorno": funzione(imp, "async function ritornoPagamento()")},
                     '<textarea id="input-messaggio"></textarea>', ALTRI)
+    lingue = prepara(cartella, "lingue", {"lingua": leggi("lingua.js"), "ja": leggi("lingue/ja.js")}, "", LINGUE)
     # (nome della prova, paginetta, coda dell'indirizzo, millisecondi di tempo finto, quanti controlli almeno)
     PROVE = [
         ("risposte", risposte, "_caso=risposte", 5000, 20),
@@ -544,6 +564,7 @@ try:
         ("pagina aperta normalmente", notifiche, "_caso=niente", 6000, 1),
         ("lavori in sottofondo", lavori, "_caso=lavori", 1400000, 12),
         ("lavagna, pagina nuova, senza rete, rinnovo", altri, "_caso=altri", 8000, 26),
+        ("la pagina in un'altra lingua", lingue, "_caso=lingue", 4000, 4),
     ]
     with ThreadPoolExecutor(max_workers=4) as gruppo:
         esiti = list(gruppo.map(lambda p: apri(browser, cartella, p[0], p[1][1], p[1][2], p[1][3]), enumerate(PROVE)))

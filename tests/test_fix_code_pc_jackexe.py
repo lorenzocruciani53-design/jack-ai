@@ -691,7 +691,7 @@ try:
     ver("schermo_remoto" not in code and "/api/code/schermo/remoto" not in code, "la pagina non chiede piu' mouse e tastiera da lontano")
     scarica = (RADICE / "static" / "scarica.html").read_text(encoding="utf-8")
     mac_nota = scarica.split("avviso:", 1)[1].split("\n", 1)[0] if "avviso:" in scarica else ""
-    ver(all(x in mac_nota for x in ("Da sapere sul Mac", "cornice", "«Ferma»", "angolo in alto a sinistra", "Stop"))
+    ver(all(x in mac_nota for x in ("Da sapere sul Mac", "la scheda in alto a destra", "il pulsante per fermarlo", "angolo in alto a sinistra", "Stop"))
         and "[s.nota, s.avviso].filter(Boolean).map(nota)" in scarica, "/scarica dice chiaro che cosa manca ancora sul Mac", mac_nota)
     ver(not re.search(r"\b(Claude|GPT|Gemini|Grok|OpenAI|Anthropic)\b", mac_nota), "niente nomi di AI nella nota")
 

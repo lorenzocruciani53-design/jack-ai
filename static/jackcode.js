@@ -337,9 +337,9 @@
   // La domanda la scrive il server in parole semplici, mai l'AI (app/domande.py): «Aggiorno Firefox sul Portatile?». Qui, se serve, si traduce.
   const domandaDi = (p) => window.traduciModello?.(...(p.modello || [])) || p.titolo || "Posso andare avanti?";
   // Le chat da eliminare: i primi titoli e quante altre.
-  const elencoChat = (d) => `<div class="cs-messaggio" data-no-traduci>${(Array.isArray(d.titoli) ? d.titoli : []).map((t) => esc(t)).join("\n")}</div>` +
+  const elencoChat = (d) => `<div class="cs-messaggio" dir="auto" data-no-traduci>${(Array.isArray(d.titoli) ? d.titoli : []).map((t) => esc(t)).join("\n")}</div>` +
     (Number(d.altre) > 0 ? `<div class="cs-dove"><span>… e altre ${Number(d.altre)}</span></div>` : "");
-  const messaggioDi = (d) => `<div class="cs-messaggio" data-no-traduci>${esc(d.comando)}</div>`;
+  const messaggioDi = (d) => `<div class="cs-messaggio" dir="auto" data-no-traduci>${esc(d.comando)}</div>`;
   window.addEventListener("jack-consenso", (e) => {
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
@@ -352,16 +352,16 @@
       : tipo !== "schermo" ? "" : /darwin|mac/i.test(d.sistema || "") ? "Lo fermi quando vuoi con lo Stop qui."
       : "Sul PC vedi cosa fa. Lo fermi quando vuoi: con Esc sul PC, oppure con lo Stop qui.";
     // «Sempre a Ennio» c'e' solo se il server ha letto quel nome in cima alla chat (d.sempre_a): vale per quella persona, in questa chat di Jack.
-    const sempre = messaggio ? d.sempre_a && `Sempre a ${esc(String(d.sempre_a).slice(0, 24))}` : !pericoloso && !d.una_volta && "Sempre in questa chat";
+    const sempre = pericoloso || d.una_volta ? "" : messaggio ? d.sempre_a && `Sempre a ${esc(String(d.sempre_a).slice(0, 24))}` : "Sempre in questa chat";
     const riga = el("div", "riga jack riga-consenso");
     const card = el("div", "code-consenso" + (pericoloso ? " pericoloso" : ""), `
       <div class="cs-testa"><span class="cs-domanda" data-no-traduci>${esc(domandaDi(p))}</span></div>
       ${pericoloso ? `<div class="cs-rischio">${esc(p.rischio || "Comando pericoloso: può cancellare o cambiare molte cose.")}</div>` : ""}
       ${d.avviso ? `<div class="cs-perche cs-avviso">${esc(d.avviso)}</div>` : ""}
-      ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
+      ${d.perche ? `<div class="cs-perche" dir="auto">${esc(d.perche)}</div>` : ""}
       ${nota ? `<div class="cs-perche">${nota}</div>` : elimina ? elencoChat(d) : messaggio ? messaggioDi(d)
-        : p.testo ? (p.mono ? `<pre class="cs-comando"><code>${esc(p.testo)}</code></pre>` : messaggioDi({ comando: p.testo })) : ""}
-      ${p.luogo ? `<div class="cs-dove">${icona}<span data-no-traduci>${esc(p.luogo)}</span></div>` : ""}
+        : p.testo ? (p.mono ? `<pre class="cs-comando" dir="ltr"><code>${esc(p.testo)}</code></pre>` : messaggioDi({ comando: p.testo })) : ""}
+      ${p.luogo ? `<div class="cs-dove">${icona}<span dir="auto" data-no-traduci>${esc(p.luogo)}</span></div>` : ""}
       <div class="cs-azioni">
         <button type="button" class="btn-annulla" data-scelta="no">No</button>
         <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${esc(p.si || "Sì")}</button>

@@ -80,10 +80,8 @@ def per_schermo(voce: dict, lin: str = "it") -> dict | None:
     if d.get("tipo") == "elimina":
         q["testo"] = "\n".join([str(t) for t in d.get("titoli") or []] + ([tr(lin, "… e altre {}", d["altre"])] if d.get("altre") else []))
     pulsanti = [{"v": "si", "t": q["si"], "stile": "pericolo" if pericoloso else "primario"}, {"v": "no", "t": tr(lin, "No")}]
-    if messaggio and d.get("sempre_a"):
-        pulsanti.append({"v": "sempre", "t": tr(lin, "Sempre a {}", str(d["sempre_a"])[:24])})
-    elif not (pericoloso or messaggio or d.get("una_volta")):
-        pulsanti.append({"v": "sempre", "t": tr(lin, "Sempre in questa chat")})
+    if not (pericoloso or d.get("una_volta") or messaggio and not d.get("sempre_a")):
+        pulsanti.append({"v": "sempre", "t": tr(lin, "Sempre a {}", str(d["sempre_a"])[:24]) if messaggio else tr(lin, "Sempre in questa chat")})
     return {**fuori, "titolo": q["titolo"], "testo": q["testo"], "mono": q["mono"], "dove": q["luogo"], "rischio": q["rischio"], "pulsanti": pulsanti,
             "perche": _dal_codice(lin, str(d.get("perche") or "")), "avviso": _dal_codice(lin, str(d.get("avviso") or ""))}
 
