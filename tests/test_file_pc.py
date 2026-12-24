@@ -138,6 +138,10 @@ file(DOC / "Casa" / "Carte" / "contratto affitto via dei Pini.pdf", "Scade il 31
 r = fai(azione="cerca", cerca="contratto d'affitto pdf")
 ver(r["ok"] and r["testo"].splitlines()[1].startswith("- Documenti/Casa/Carte/contratto affitto via dei Pini.pdf"), "si trova anche senza sapere dove sta", r)
 ver("bolletta gas.pdf" in fai(azione="cerca", cerca="bollette casa")["testo"] and "Nessun file" in fai(azione="cerca", cerca="astronave marziana")["testo"], "anche con una parola della cartella; se non c'e' si dice")
+(DOC / "Jack Code" / "Ho salvato da qualche parte il contratto").mkdir(parents=True), file(DOC / "Jack Code" / "Il contratto nuovo" / "contratto nuovo.docx")
+r = fai(azione="cerca", cerca="contratto")
+ver("Ho salvato da qualche parte" not in r["testo"] and "Jack Code/Il contratto nuovo/contratto nuovo.docx" in r["testo"] and "via dei Pini.pdf" in r["testo"],
+    "la cartella vuota della chat non esce, quello che Jack ci ha fatto dentro si'", r)
 r = fai(azione="leggi", file="contratto affitto via dei Pini.pdf")
 ver(r["ok"] and b"2028" in base64.b64decode(r["dati"]), "e si legge", r)
 

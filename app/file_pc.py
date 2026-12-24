@@ -469,6 +469,16 @@ def _voto(filtro: str):
     return voto
 
 
+def _di_una_chat(p: Path) -> bool:
+    """La cartella vuota che Jack fa da solo per una chat di Jack Code: si chiama come la domanda, e cercando «contratto» usciva lei (24/12/2026)."""
+    if p.parent.name != "Jack Code":
+        return False
+    try:
+        return not any(True for _ in os.scandir(p))
+    except OSError:
+        return False
+
+
 def cerca(a: dict) -> dict:
     """Un file di cui si sa solo qualche parola, anche senza sapere dove sta: contano il nome e le cartelle in cui si trova."""
     filtro = str(a.get("cerca") or "").strip()
@@ -476,6 +486,7 @@ def cerca(a: dict) -> dict:
         raise Errore("Di' che cosa cercare: qualche parola del nome (es. «contratto affitto»).")
     basi, voto = [cartella(a["cartella"])] if str(a.get("cartella") or "").strip() else list(cartelle().values()), _voto(filtro)
     trovati, tagliato = _gira(basi, lambda n, p: voto(n, p) > 0, massimo=3000, tempo=float(a.get("tempo") or TEMPO_CERCA))
+    trovati = [v for v in trovati if not (v["d"] and _di_una_chat(v["p"]))]
     for v in trovati:
         v["voto"] = voto(v["n"], v["p"])
     buoni = [v for v in trovati if v["voto"] >= 0.99] or [v for v in trovati if v["voto"] >= 0.5]
