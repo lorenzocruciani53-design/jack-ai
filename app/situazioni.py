@@ -65,7 +65,7 @@ _MESE = r"(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre
 _RECENTE = re.compile(rf"\bnuov[oaie]\b|\b(?:a|ad|in|di|lo scorso|questo) {_MESE}\b|\b{_MESE} scorso\b|\b(?:il mese|l'anno|la settimana|l'inverno|l'estate) scors[oa]\b|\blo scorso (?:inverno|anno|mese|autunno)\b|\bla scorsa (?:estate|settimana|primavera)\b|\bda poco\b|\bquest'anno\b|\bappena (?:comprat|pres|acquistat)\w")
 # Vuole sapere chi paga, o ne parla gia' con chi l'ha venduto.
 _CHE_VUOLE = re.compile(r"\b(?:gratis|chi (?:l[oaie] |me l[oaie] )?(?:ripar\w+|pag\w+|aggiust\w+|deve|risponde|ci pensa)|ci pensa chi|a chi (?:mi rivolgo|devo|tocca|lo porto)|farmel[oaie]|far(?:l[oaie]) (?:ripar|cambi|aggiust|sostitu)\w+|diritto|dirit\w+|mi spett\w+|ci spett\w+|"
-                        r"negozi\w*|commess[oa]|venditore|venditrice|mobilificio|la ditta|assistenza|chi me l[' ]?(?:o |a )?(?:ha )?vendut\w|dove l[' ]?(?:o |a )?ho (?:pres|comprat)\w|rimbors\w+|sostitu\w+|cambiarl\w|cambiarmel\w|soldi indietro|tocca (?:a me|pagare)|mi tocca|"
+                        r"negozi\w*|commess[oa]|venditore|venditrice|mobilificio|la ditta|assistenza|chi me l[' ]?(?:o |a )?(?:ha )?vendut\w|dove l[' ]?(?:o |a )?ho (?:pres|comprat)\w|rimbors\w+|sostitu\w+|cambiarl\w|cambiarmel\w|soldi indietro|(?:ridar\w*|rida(?:nno|te)|riaver\w*|restituir\w*) i (?:miei )?soldi|tocca (?:a me|pagare)|mi tocca|"
                         r"(?:devo|dovrei|vogliono|vuole|far\w*|lo devo) (?:farmi )?pagar\w+|(?:vuole|vogliono|chied\w+) \w+ euro|che (?:posso|devo) fare|che faccio|cosa (?:posso|devo) fare|e tardi|casa madre|produttore|la marca|e normale|lo riporto|la riporto|un[oa]? nuov[oa]\?|pag\w+ io|pretend\w+|colpa mia|arrangiar\w+|rifiut\w+|(?:chiedere|avere|riavere) i soldi)")
 _CHI_VENDE = re.compile(r"\b(?:negozi\w*|venditore|venditrice|commess[oa]|mobilificio|assistenza|produttore|casa madre)\b")
 _NON_NE_VUOLE_SAPERE = re.compile(r"\b(?:rifiut\w+|non vuole|non vogliono|arrangiar\w+|colpa mia|produttore|casa madre|pag\w+ io|a pagamento|se ne lava|tocca a me|pretend\w+|ripar\w+)\b")
@@ -74,6 +74,11 @@ _ROTTO = (r"(?:rott\w|in frantumi|crepat\w|ammaccat\w|danneggiat\w|graffiat\w|di
           r"senza (?:un|una|il|la|le|i|gli) \w+)")
 _ARRIVATO_MALE = re.compile(rf"\b{_ARRIVATO}\b(?: \S+){{0,14}}? {_ROTTO}\b|\b{_ROTTO} (?:mi )?(?:e|sono) {_ARRIVATO}\b|\b(?:apert[oa]|apro|aprendo|scartat\w) (?:il |la )?(?:pacc\w+|scatol\w+)\b(?: \S+){{0,16}}? {_ROTTO}\b|\bnel (?:pacco|pacchetto)\b(?: \S+){{0,4}}? (?:ho trovato|c'era|c'e) (?:un|uno|una|solo|soltanto)\b|\bnel(?:la)? (?:pacc\w+|scatola|busta)\b(?: \S+){{0,12}}? {_ROTTO}\b|"
                             rf"\b(?:e|sono) {_ARRIVATO} solo\b")
+# «Il divano è arrivato con una gamba rotta»: prendeva la scheda di chi non puo' piu' partire. La cosa va detta, se no «mio zio è arrivato con una gamba rotta» (24/12/2026).
+_COSA = (r"(?:divan[oi]|poltron[ae]|tavol\w{1,5}|sedi[ae]|lett[oi]|lettin[oi]|armadi\w?|mobil[ei]|mobilett[oi]|comodin[oi]|como|cassettier[ae]|scrivani[ae]|libreri[ae]|scaffal[ei]|panc[ah]e?|sgabell[oi]|materass[oi]|lampad\w+|specchi[o]?|tappet[oi]|cucin[ae]|"
+         r"frigo\w*|lavatric[ei]|lavastovigli[ae]|asciugatric[ei]|forn[oi]|cappa|televisor[ei]|tv|stampant[ei]|computer|pc|portatile|tablet|telefon[oi]|cellular[ei]|bici\w*|monopattin[oi]|passeggin[oi]|pentol[ae]|vas[oi]|quadr[oi]|valigi[ae]|occhial[ei]|orologi[o]?|giocattol[oi])")
+_LA_COSA_E_ARRIVATA = re.compile(rf"\b{_COSA}\b(?: (?!(?:ma|quando|e)\b)\S+){{0,4}}? (?:e|sono) (?:gia |appena |stat\w )?{_ARRIVATO}\b")
+_UN_PEZZO_ROTTO = re.compile(rf"\b{_COSA}\b(?: \S+){{0,4}}? (?:ha|hanno|aveva|avevano|con) (?:un[ao']?|la|il|le|i|due|tre) ?(?:\S+ ){{1,2}}(?:rott|crepat|spaccat|spezzat|scheggiat|difettos|stort)\w\b")
 _UN_ALTRO = re.compile(rf"\bordinat\w\b.{{3,80}}?\b(?:me ne|me l[oaie]|mi|ce ne|ci|ne) (?:e|sono|hanno|ha) {_ARRIVATO} (?:un[oa]?|quell[oaie]|il|la|i|le|altr\w+) |\bpres[oaie] (?:su internet|online|sul sito)\b.{{3,80}}?\b(?:me ne|me l[oaie]|mi|ce ne|ci|ne) (?:e|sono|hanno|ha) {_ARRIVATO} un[oa]? |\b{_ARRIVATO} (?:\S+ ){{0,3}}?(?:divers\w|al posto|invece)\b")
 _NON_ARRIVA = re.compile(r"\bnon (?:(?:mi|ci|e|sono|si|l'ho) )*(?:ancora |mai |piu )?(?:arrivat\w|arriva\w*|vist\w|consegnat\w|spedit\w|ricevut\w)\b|\bmai (?:arrivat|spedit|consegnat|partit|ricevut)\w\b|\bnon l[' ]?(?:ho|abbiamo) (?:ancora |mai )?ricevut\w|\bnon (?:ho|abbiamo) (?:ancora |mai )?(?:ricevut|vist)\w|"
                          r"\b(?:e )?ancora (?:nulla|niente)\b|\bnessuna (?:spedizione|notizia|traccia)\b|\b(?:tracking|tracciamento) (?:e )?fermo\b|\baspett(?:o|iamo) da\b|\bsto aspettando\b|\bdoveva(?:no)? arrivare\b|\bsito (?:\S+ ){0,3}sparit\w\b|\bnon si (?:e|sono) (?:ancora )?vist\w\b|\bmai arrivat\w\b|\b(?:continuano|continua) a rimandare\b|\bin ritardo\b")
@@ -151,7 +156,7 @@ def schede(domanda: str) -> list[str]:
     if (sue := _un_lutto(t) or _chi_e_in_affitto(t)) or _ALTRO.search(t):
         return sue
     comprato, online, negozio = bool(_COMPRATO.search(t)), bool(_ONLINE.search(t)), bool(_NEGOZIO.search(t))
-    da_quanto, guasto, garanzia = _mesi(t), bool(_GUASTO.search(t)), bool(_GARANZIA.search(t))
+    da_quanto, guasto, garanzia = _mesi(t), bool(_GUASTO.search(t) or _UN_PEZZO_ROTTO.search(t)), bool(_GARANZIA.search(t))
     pacco, rende, non_gli_va = bool(_PACCO.search(t)), bool(_RENDERE.search(t)), bool(_NON_GLI_VA.search(t))
     # Un regalo che non va: se e' rotto, invece, vale la garanzia.
     if _REGALO.search(t) and not (guasto or garanzia) and (_CAMBIA.search(t) or rende) and "buono regalo" not in t:
@@ -167,7 +172,7 @@ def schede(domanda: str) -> list[str]:
         return [USATO] if comprato and "vinted" not in t and (guasto or garanzia or male or rende or re.search(r"\brumore\b|\bnascost\w|\bproblem\w+|\bcrepat\w|\bperfett\w", t)) else []
     if online and comprato and re.search(r"\bne manca\w*\b", t):
         return [ARRIVATO_ROTTO]
-    if male and (comprato or online or pacco or "corriere" in t or re.search(r"\b(?:mi|ci) hanno (?:consegnat|mandat|portat|spedit)\w|\bho ricevut\w (?:il|la|i|le|un|una|lo|gli)\b|\b(?:mi e|e stat\w|appena) (?:arrivat|consegnat)\w|^arrivat\w (?:il|la|i|le|un|una|lo|gli)\b", t)):
+    if male and (comprato or online or pacco or "corriere" in t or _LA_COSA_E_ARRIVATA.search(t) or re.search(r"\b(?:mi|ci) hanno (?:consegnat|mandat|portat|spedit)\w|\bho ricevut\w (?:il|la|i|le|un|una|lo|gli)\b|\b(?:mi e|e stat\w|appena) (?:arrivat|consegnat)\w|^arrivat\w (?:il|la|i|le|un|una|lo|gli)\b", t)):
         return [ARRIVATO_ROTTO]
     if _NON_ARRIVA.search(t) and (comprato or pacco or online) and (not guasto or online and not negozio and not garanzia):
         return [MOBILI, MAI_ARRIVATO] if _COSE_GROSSE.search(t) else [MAI_ARRIVATO]
