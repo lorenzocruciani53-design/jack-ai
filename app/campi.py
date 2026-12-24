@@ -600,10 +600,17 @@ _RE_CHI_SEI = re.compile(r"^(?:ma |e |scusa,? ?|jack,? ?|tu |per caso )*(?:sei|s
                          r"(?:robot|bot|uman[oa]|persona|macchina|intelligenza artificiale|computer|reale|ver[oa])(?: ver[oa]| in carne e ossa| o (?:un[ao]? )?[\w ]{2,24})? ?[?!.]*$")
 
 
+# «Bravo» a voce trovava don Abbondio e i bravi, «parli inglese?» i verbi modali (24/12/2026).
+_RE_COMPLIMENTO = re.compile(r"^(?:ma |ok,? ?|jack,? ?|che |sei |sei stato |sei proprio |molto |davvero )*(?:brav[oaie]|bravissim[oa]|ottimo|perfetto|grande|grandioso|forte|fortissimo|gentile|gentilissimo|un mito|un genio|un grande)"
+                             r"(?: davvero| lavoro| jack| come sempre)*[ !.,]*$")
+_RE_DI_LUI = re.compile(r"^(?:ma |e |jack,? ?|tu |ciao,? ?|scusa,? ?)*(?:(?:parli|capisci|sai|conosci) (?:anche |bene |l'|il |lo )*(?:italiano|inglese|francese|spagnolo|tedesco|portoghese|arabo|cinese|russo|rumeno|napoletano|siciliano|dialetto|altre lingue)"
+                        r"|come (?:va|stai|ti chiami|ti senti)(?: oggi)?|chi sei|quanti anni hai|dove (?:vivi|sei)|how are you(?: today| doing)?|who are you)[ ?!.]*(?:jack)?[ ?!.]*$")
+
+
 def e_un_saluto(messaggio: str) -> bool:
-    """Un saluto, un grazie o «sei un robot?» e basta: non serve altro per capirlo."""
+    """Un saluto, un grazie, un complimento, «sei un robot?» o «parli inglese?» e basta: non serve altro per capirlo."""
     testo = _piatto((messaggio or "")[:80]).strip()
-    return _RE_SALUTO.search(testo) is not None or _RE_CHI_SEI.search(testo) is not None
+    return any(r.search(testo) for r in (_RE_SALUTO, _RE_CHI_SEI, _RE_COMPLIMENTO, _RE_DI_LUI))
 
 
 def testo_per_il_significato(messaggio: str) -> str:

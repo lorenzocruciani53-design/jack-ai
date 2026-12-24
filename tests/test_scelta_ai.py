@@ -411,5 +411,8 @@ r._LENTE.clear(); lente.clear()
 
 ver(all(campi.e_un_saluto(f) for f in ("sei un robot?", "ma sei una persona vera?", "sei un robot o una persona", "sei umano")) and not any(campi.e_un_saluto(f) for f in (
     "sei un computer da gaming in vendita a 300 euro?", "un robot aspirapolvere conviene?")), "«sei un robot?» non cerca il robot aspirapolvere nel manuale")
+ver(all(campi.e_un_saluto(f) for f in ("bravo", "Bravo Jack!", "ottimo lavoro", "sei un genio", "parli inglese?", "sai il napoletano?", "come ti chiami", "chi sei?", "how are you", "ciao, come stai?")) and not any(campi.e_un_saluto(f) for f in (
+    "bravo, adesso fammi il riassunto", "ottimo ristorante a Roma", "sai l'inglese dei verbi modali?", "come va cotta la lonza", "grande guerra", "quanti anni hai per rinnovare la patente")),
+    "«bravo» non cerca i bravi di don Abbondio, «parli inglese?» non cerca i verbi modali")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

@@ -1,6 +1,7 @@
 """Gli errori sicuri di un testo da correggere (app/ortografia.py): trovati tutti, e nessuno dove non c'e'. Uso: python tests/test_ortografia.py"""
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -37,7 +38,8 @@ for giusta in ("non so se potrei venire domani, vorrei chiedere", "mi chiedo se 
                "un'altra volta", "un altro giorno", "il loro anno preferito", "da' una mano", "di' la verità", "se avrei ragione non lo so", "scrivi a info@piu.it", "è tardi", "How can I have an idea?"):
     chk(f"non si tocca: {giusta}", o.correggi(giusta) == giusta, o.correggi(giusta))
 
-schede = [x for f in Path("app/manuale_dati").glob("*.json") for v in json.loads(f.read_text("utf-8")) for x in (v["nome"], v["sapere"], v.get("mai") or "")]
+# nel capitolo della scuola gli errori ci sono apposta, fra virgolette: «Se avrei» è sbagliato
+schede = [re.sub("«[^«»]*»", "…", x) if f.stem == "scuola" else x for f in Path("app/manuale_dati").glob("*.json") for v in json.loads(f.read_text("utf-8")) for x in (v["nome"], v["sapere"], v.get("mai") or "")]
 trovati = [(t[max(0, a - 30):b + 20], g) for t in schede for a, b, g in o._cambi(t)]
 chk(f"in {len(schede)} pezzi del manuale, scritti giusti, non trova niente", not trovati, trovati[:5])
 
