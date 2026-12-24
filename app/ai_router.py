@@ -3415,7 +3415,7 @@ async def chat_completion(
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     _UNA_DOMANDA.set(bool(normale and in_chat and domanda is None and not (image_data_url or video_frames or chieste or contestato or progetto_codice or luogo_pc
-                                                                          or _ha_allegati(history, user_message))
+                                                                          or _ha_allegati(history, user_message) or del_progetto.get("file"))
                           and campo in (campi.DOMANDA, campi.PROCEDURA, campi.DELICATO, campi.DECISIONE, campi.CONTI, campi.IDEE, campi.CHIACCHIERA)))
     _BASTA_SCRIVERE.set((versi_e_basta or sul_suo and formato.senza_strumenti(chiesto, history) or not (app_collegate or riga_team or chieste and not campi.scrivi_a(chiesto)) and formato.basta_scriverlo(chiesto, campo, sicuro))
                         and not _ha_allegati(history, user_message) and not del_progetto.get("file"))
