@@ -3426,6 +3426,7 @@ async def _prosegui(stato: dict) -> dict:
                 motivo = quaderno.registra(nome, argomenti, esito, "")
                 if motivo:
                     problemi.append(f"{nome} non e' riuscito: {motivo}")
+        _sopra_non_si_vede(stato)
         _aggiorna_quaderno(stato, problemi)
         stato["giri"] += 1
         if (stato["giri"] >= stato["max_giri"] and stato["max_giri"] < MAX_GIRI_AZIONI and not _IN_LAVORO.get()
