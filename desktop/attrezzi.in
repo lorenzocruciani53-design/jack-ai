@@ -1,0 +1,8 @@
+# Qualche libreria (pyautogui e le sue, PyInstaller su Windows) arriva da costruire: questi sono gli attrezzi che la costruiscono, messi
+# prima e bloccati come il resto. Senza, a ogni costruzione se ne scaricherebbe «l'ultimo che c'e'». Dopo un cambio: scripts/blocca_librerie.py.
+# Se una costruzione dice che le manca un modulo (hatchling, flit_core...), quella libreria ha cambiato attrezzo: si aggiunge qui.
+-c librerie.txt
+setuptools
+wheel
+# PyInstaller
+hatchling

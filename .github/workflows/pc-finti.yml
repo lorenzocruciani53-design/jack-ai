@@ -28,11 +28,13 @@ jobs:
       matrix:
         parte: [uno, destra, sinistra, sopra, ingrandito]  # insieme, una macchina per parte
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
           python-version: "3.12"
-      # Le stesse versioni di Jack.exe (build-windows.yml)
+      # Le stesse versioni che stanno dentro Jack.exe (desktop/librerie.txt), qui e negli altri lavori
       - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 comtypes==1.5.0 websockets==15.0.1 cryptography==51.0.1
       # Il monitor finto (github.com/VirtualDrivers/Virtual-Display-Driver): versione fissata, impronta controllata
       - name: Attacca il secondo monitor
@@ -55,7 +57,7 @@ jobs:
         run: |
           mkdir -p uscita; set -o pipefail
           python -X utf8 -u scripts/pc_finti/prova.py 2>&1 | tee -a uscita/esito.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
         if: always()
         with:
           name: windows-${{ matrix.parte }}
@@ -74,11 +76,13 @@ jobs:
           - {mac: macos-15-intel, parte: uno, nome: mac-intel-uno}
           - {mac: macos-15-intel, parte: "", nome: mac-intel-tutto}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
           python-version: "3.12"
-      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Vision pyobjc-framework-Cocoa websockets==15.0.1 cryptography
+      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyobjc-framework-Quartz==13.1 pyobjc-framework-ApplicationServices==13.1 pyobjc-framework-Vision==13.1 pyobjc-framework-Cocoa==13.1 websockets==15.0.1 cryptography==${{ endsWith(matrix.mac, '-intel') && '48.0.1' || '51.0.1' }}
       # Un Chrome gia' usato, come quello di una persona: senza le domande della prima volta
       - run: |
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" || true
@@ -93,7 +97,7 @@ jobs:
         run: |
           mkdir -p uscita; set -o pipefail
           python -X utf8 -u scripts/pc_finti/prova.py 2>&1 | tee -a uscita/esito.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
         if: always()
         with:
           name: ${{ matrix.nome }}
@@ -113,11 +117,13 @@ jobs:
           - {parte: sinistra, grande: 3840x1080}
           - {parte: sopra, grande: 1920x2160}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
           python-version: "3.12"
-      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 python-xlib==0.33 jeepney==0.9.0 websockets==15.0.1 cryptography
+      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 python-xlib==0.33 jeepney==0.9.0 websockets==15.0.1 cryptography==51.0.1
       - run: |
           export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
           sudo rm -f /var/lib/man-db/auto-update; sudo -E apt-get update -qq || (sleep 8; sudo -E apt-get update -qq) || true
@@ -141,7 +147,7 @@ jobs:
           export DISPLAY=:99 LANG=it_IT.UTF-8 LANGUAGE=it XDG_CURRENT_DESKTOP=XFCE XDG_SESSION_TYPE=x11
           setxkbmap it
           dbus-run-session -- bash -c 'xfwm4 --compositor=off > /dev/null 2>&1 & sleep 2; python -X utf8 -u scripts/pc_finti/prova.py' 2>&1 | tee -a uscita/esito.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
         if: always()
         with:
           name: linux-${{ matrix.parte }}
@@ -159,11 +165,13 @@ jobs:
           - {parte: uno, schermi: 1}
           - {parte: destra, schermi: 2}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
           python-version: "3.12"
-      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 python-xlib==0.33 jeepney==0.9.0 websockets==15.0.1 cryptography
+      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 python-xlib==0.33 jeepney==0.9.0 websockets==15.0.1 cryptography==51.0.1
       - run: |
           export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
           sudo rm -f /var/lib/man-db/auto-update; sudo -E apt-get update -qq || (sleep 8; sudo -E apt-get update -qq) || true
@@ -185,7 +193,7 @@ jobs:
         run: |
           mkdir -p uscita; set -o pipefail
           bash scripts/pc_finti/gnome_wayland.sh 2>&1 | tee -a uscita/esito.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
         if: always()
         with:
           name: linux-wayland-${{ matrix.parte }}
@@ -205,8 +213,10 @@ jobs:
           - {pc: windows-11-arm, livello: basso-150}
           - {pc: windows-latest, livello: basso-768}   # Paint classico, su uno schermo piccolo
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
           python-version: "3.12"
       - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 comtypes==1.5.0 websockets==15.0.1
@@ -215,7 +225,7 @@ jobs:
         run: |
           mkdir -p uscita; set -o pipefail
           python -X utf8 -u scripts/pc_finti/prova_paint.py ${{ matrix.livello }} 2>&1 | tee uscita/esito.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
         if: always()
         with:
           name: paint-${{ matrix.pc }}-${{ matrix.livello }}
@@ -233,8 +243,10 @@ jobs:
           - {pc: windows-11-arm, come: x-125}
           - {pc: windows-latest, come: x-768}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
           python-version: "3.12"
       - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 comtypes==1.5.0 websockets==15.0.1
@@ -244,7 +256,7 @@ jobs:
         run: |
           mkdir -p uscita; set -o pipefail
           python -X utf8 -u scripts/pc_finti/prova_domanda.py ${{ matrix.come }} 2>&1 | tee uscita/esito.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
         if: always()
         with:
           name: domanda-${{ matrix.pc }}
@@ -263,21 +275,23 @@ jobs:
           - {pc: macos-15-intel, modo: --finestre}
           - {pc: ubuntu-latest, modo: ""}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
           python-version: "3.12"
-      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 websockets==15.0.1 cryptography
+      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 websockets==15.0.1 cryptography==${{ endsWith(matrix.pc, '-intel') && '48.0.1' || '51.0.1' }}
       - if: runner.os == 'Windows'
         run: python -m pip install --quiet pyautogui==0.9.54 comtypes==1.5.0
       - if: runner.os == 'macOS'
-        run: python -m pip install --quiet pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Vision pyobjc-framework-Cocoa
+        run: python -m pip install --quiet pyobjc-framework-Quartz==13.1 pyobjc-framework-ApplicationServices==13.1 pyobjc-framework-Vision==13.1 pyobjc-framework-Cocoa==13.1
       - name: Jack naviga
         shell: bash
         run: |
           mkdir -p uscita; set -o pipefail
           python -X utf8 -u scripts/pc_finti/prova_browser.py ${{ matrix.modo }} 2>&1 | tee uscita/esito.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
         if: always()
         with:
           name: browser-${{ matrix.pc }}
@@ -292,7 +306,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # v7.0.0
         with:
           path: esiti
       - env:
