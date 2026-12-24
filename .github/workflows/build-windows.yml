@@ -11,6 +11,7 @@ on:
       - "app/pc_strumenti.py"
       - "app/insieme.py"
       - "app/pc_schermo.py"
+      - "app/pc_vivo.py"
       - "app/cornice.py"
       - "app/cornice_domanda.py"
       - "app/cornice_scheda.py"
