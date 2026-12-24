@@ -437,7 +437,7 @@ chk("«usa la calcolatrice»: il risultato arriva solo dalla Calcolatrice del PC
     "pc_apri «calcolatrice»" in st_calc["messages"][0]["content"] and "7006652" not in st_calc["messages"][0]["content"]
     and "7006652" in st_calc["messages"][1]["content"], st_calc["messages"])
 from app import pc_strumenti  # noqa: E402
-RIGHE = pathlib.Path(tempfile.mkdtemp(prefix="jack_righe_"))
+RIGHE = pathlib.Path(tempfile.mkdtemp(prefix="jack_righe_")).resolve()   # sui PC di GitHub la cartella temporanea ha il nome corto («RUNNER~1»)
 (RIGHE / "dati.txt").write_text("".join(f"riga {i}\n" for i in range(1, 38)), encoding="utf-8")
 chk("un file di 37 righe (con l'a capo finale) ha 37 righe, non 38", "(37 righe;" in pc_strumenti.leggi(RIGHE, "dati.txt"))
 shutil.rmtree(RIGHE, ignore_errors=True)
