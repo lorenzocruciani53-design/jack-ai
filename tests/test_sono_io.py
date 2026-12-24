@@ -88,8 +88,12 @@ mail.clear()
 r = cartelle(ladro)
 ver(r.status_code == 400 and "prima volta" in r.json()["error"] and "ni•••@prova.it" in r.json()["error"] and not filo.arrivate, "ma al PC non arriva niente, e gli si dice cosa fare", r.text)
 ver(len(mail) == 1 and mail[0]["a"] == "nina@prova.it" and mail[0]["pulsante"] == "Sì, sono io" and "Safari su iPhone" in mail[0]["testo"], "e parte l'email al padrone", mail)
-cartelle(ladro)
-ver(len(mail) == 1, "una sola, anche se riprova")
+ora = conferme.ora_di(sono_io._PARTITE["nina", sessione(ladro)["s"]])
+ver(mail[0]["oggetto"] == f"Sei entrato tu in Jack? Safari su iPhone o iPad, {ora}" and f"ni•••@prova.it alle {ora}" in r.json()["error"],
+    "nell'oggetto il dispositivo e l'ora, la stessa che si legge in Jack: due email non si confondono", (mail[0]["oggetto"], r.text))
+sono_io._PARTITE["nina", sessione(ladro)["s"]] -= 300
+prima = cartelle(ladro).json()["error"]
+ver(len(mail) == 1 and f"alle {conferme.ora_di(sono_io._PARTITE['nina', sessione(ladro)['s']])}" in prima, "una sola, anche se riprova: e dice a che ora era partita", prima)
 ladro.get("/chat"); cartelle(ladro)
 ver(sessione(ladro).get("n") == 1 and not filo.arrivate and "jack_noto" not in ladro.cookies, "riaprire la pagina non cambia niente")
 
@@ -232,7 +236,7 @@ frasi = []
 for _ in range(sono_io.AL_GIORNO + 2):
     sono_io._PARTITE.clear()
     frasi.append(cartelle(ladro).json()["error"])
-ver(len(mail) == sono_io.AL_GIORNO and "ho mandato a" in frasi[0] and "diverse email" in frasi[-1] and "nell'ultima" in frasi[-1], "finite le email di oggi non dice di averne mandata un'altra", (len(mail), frasi[-1]))
+ver(len(mail) == sono_io.AL_GIORNO and "ho mandato a" in frasi[0] and "diverse email" in frasi[-1] and "apri l'ultima" in frasi[-1], "finite le email di oggi non dice di averne mandata un'altra", (len(mail), frasi[-1]))
 
 # ------------------------------------------------------------------ chi non viene fermato
 users.registra("piero", "piero@prova.it", "password-123", confermata=True)
@@ -242,7 +246,8 @@ conferme.serve = vera_serve
 due_passaggi.attivo, vero_attivo = (lambda u: True), due_passaggi.attivo
 due_passaggi.verifica, vera_verifica = (lambda u, c: c == "123456"), due_passaggi.verifica
 c = browser()
-c.post("/login", data={"username": "piero", "password": "password-123", "codice": "123456"})
+c.post("/login", data={"username": "piero", "password": "password-123"})
+c.post("/login/codice", data={"codice": "123456"})
 ver(sessione(c).get("u") == "piero" and not sessione(c).get("n"), "chi entra col codice dei due passaggi")
 due_passaggi.attivo, due_passaggi.verifica = vero_attivo, vera_verifica
 class Pagina:
@@ -285,7 +290,7 @@ for dove in ("conferma", "reset-password", "sono-io"):
     ver("WyJ" not in r and "entro un'ora" in r, f"ne' il link /{dove}/", r)
     r = estranei.arriva({}, "posta_leggi", f"Apri https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fjack.prova%2F{dove}%2FWyJuaW5hIl0.aUx-9_abcDEF123456&data=05")
     ver("WyJ" not in r, f"ne' riscritto da chi consegna la posta (/{dove}/)", r)
-for oggetto in ("Reimposta la tua password — Jack", "Conferma la tua nuova email — Jack", "Sei entrato tu in Jack? — Jack"):
+for oggetto in ("Reimposta la tua password — Jack", "Conferma la tua nuova email — Jack", "Sei entrato tu in Jack? — Jack", "Sei entrato tu in Jack? Chrome su Windows, 18:17 — Jack"):
     r = estranei.arriva({}, "posta_leggi", f"Oggetto: {oggetto}\n\nApri [qui](https://conta.example/cl/kJ8sK2_opaco) entro un'ora")
     ver("opaco" not in r and "entro un'ora" in r, f"ne' un link contato: «{oggetto[:24]}»", r)
 sito = "https://negozio.example/conferma/ordine-ricevuto-grazie e https://conta.example/cl/kJ8sK2_opaco. Il tuo codice per lo sconto: 482913"
