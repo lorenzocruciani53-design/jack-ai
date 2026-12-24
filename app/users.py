@@ -82,9 +82,10 @@ def bloccato_in_memoria(username: str, margine: float = 0.0) -> bool:
     return not username or time.monotonic() + margine < _BLOCCATI.get(username, (0.0, False))[0]
 
 
-def bloccato_da_poco(username: str) -> bool:
+def bloccato_da_poco(username: str, per_entrare: bool = False) -> bool:
     """A ogni richiesta: l'account e' bloccato (anche a mano nel database, senza passare da Jack)? Si rilegge al
-    massimo ogni 5 minuti per utente; se il database non risponde vale l'ultima risposta."""
+    massimo ogni 5 minuti per utente; se il database non risponde vale l'ultima risposta. Se non ce n'e' una, una pagina
+    pubblica si vede lo stesso; per un accesso (per_entrare) invece l'errore arriva a chi chiama (vedi dispositivi.revocato)."""
     if not username:
         return False
     fino, bloccato = _BLOCCATI.get(username, (0.0, False))
@@ -93,6 +94,8 @@ def bloccato_da_poco(username: str) -> bool:
     try:
         u = ottieni_utente(username)
     except Exception:  # noqa: BLE001
+        if per_entrare and username not in _BLOCCATI:
+            raise
         return bloccato
     bloccato = bool(u) and e_bloccato(u)
     if len(_BLOCCATI) > 20000:

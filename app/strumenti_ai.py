@@ -301,7 +301,8 @@ TOOLS = [
                 "La pagina online non parla con altri siti: niente fetch, moduli o immagini verso server esterni, tranne "
                 "librerie da jsdelivr, unpkg o cdnjs, caratteri di Google, foto da images.unsplash.com, mappe OpenStreetMap, "
                 "video YouTube, meteo da api.open-meteo.com, cambi da api.frankfurter.dev, criptovalute da api.coingecko.com. "
-                "I dati restano nel browser di chi la usa (localStorage). Niente campi password, carte o codici segreti, niente "
+                "I dati restano nel browser di chi la usa e li ritrova quando la riapre: localStorage, scritto a ogni modifica, solo "
+                "testo (niente foto, al massimo 500 mila caratteri). Niente campi password, carte o codici segreti, niente "
                 "pagine che imitano banche o marchi. Per correggerla ripubblica con lo stesso id."),
             "parameters": {
                 "type": "object",
@@ -711,8 +712,8 @@ TOOLS_PC = [
 _NOMI_PC = {t["function"]["name"] for t in TOOLS_PC}
 MAX_GIRI_PC = 50
 
-# Jack usa il computer come una persona: guarda lo schermo, clicca, scrive. Si vede (cornice animata
-# con i passaggi sul PC) e si ferma con «Ferma Jack», Esc o lo Stop in chat (app/pc_schermo.py).
+# Jack usa il computer come una persona: guarda lo schermo, clicca, scrive. Si vede (una scheda
+# in alto a destra sul PC) e si ferma dal suo pulsante, con Esc o con lo Stop in chat (app/pc_schermo.py).
 _SPIEGA = {"type": "string", "description": "in poche parole cosa fai e perche' (la legge l'utente sul PC)"}
 _DETTAGLIO_DISEGNO = {"type": "string", "enum": ["alto", "medio", "basso", "massimo"],
                       "description": "lascialo VUOTO, a meno che l'utente l'abbia detto con parole sue (identica = alto, veloce = "

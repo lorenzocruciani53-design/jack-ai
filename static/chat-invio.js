@@ -551,6 +551,8 @@ function codiceAperto(testo) {
 const RECUPERO_TESTO = 190; // ms: in quanto tempo quello a schermo raggiunge quello arrivato
 const AFFIORA = 420;        // ms: la dissolvenza di una parola (come in moto.css)
 const RE_FINE_PAROLA = /[\s\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/; // cinese, giapponese, coreano, thai: niente spazi
+// Fino a k ci sono solo parole intere? Un numero aspetta quello che viene dopo: «2,45 €» sta tutto sulla stessa riga (markdown.js).
+const paroleIntere = (t, k) => RE_FINE_PAROLA.test(t[k - 1]) && !(t[k - 1] === " " && /\d/.test(t[k - 2] || ""));
 // Parole che si possono aggiungere in fondo senza riformattare niente (nessun simbolo di formattazione, nessun a capo).
 const RE_TESTO_SEMPLICE = /^[\p{L}\p{N}\p{M} .,;:!?'"’‘“”()«»…%€$£°–—\/+=&-]+$/u;
 
@@ -621,9 +623,9 @@ function finoADove(vista, adesso) {
   if (mostrato >= arrivato || vista.forza || senzaMoto() || document.hidden || window.JACK_VOCE_ATTIVA) return [arrivato, false];
   const dt = Math.min(120, Math.max(8, adesso - vista.ultimo));
   let k = Math.min(arrivato, mostrato + Math.max(1, Math.ceil((arrivato - mostrato) * (1 - Math.exp(-dt / (vista.finita ? 70 : RECUPERO_TESTO))))));
-  while (k < arrivato && !RE_FINE_PAROLA.test(t[k - 1])) k++;
-  if (k < arrivato || vista.finita || RE_FINE_PAROLA.test(t[k - 1])) return [k, false];
-  while (k > mostrato && !RE_FINE_PAROLA.test(t[k - 1])) k--;
+  while (k < arrivato && !paroleIntere(t, k)) k++;
+  if (k < arrivato || vista.finita || paroleIntere(t, k)) return [k, false];
+  while (k > mostrato && !paroleIntere(t, k)) k--;
   if (k > mostrato) return [k, false];
   // Una «parola» lunghissima (un indirizzo, un codice) si mostra lo stesso.
   return arrivato - mostrato > 32 ? [arrivato, false] : [mostrato, true];
@@ -724,7 +726,7 @@ function aggiungiParole(vista, coda, adesso) {
   if (!RE_TESTO_SEMPLICE.test(nuovo) || /https?:/.test(prima.slice(prima.lastIndexOf(" ") + 1) + nuovo)) return false;
   const parola = document.createElement("span");
   parola.className = "par";
-  parola.textContent = nuovo;
+  parola.textContent = window.numeriUniti ? window.numeriUniti(nuovo, prima) : nuovo;
   vista.punta.append(parola);
   vista.codaScritta = coda;
   vista.viste += nuovo.length;
@@ -2471,7 +2473,7 @@ btnUtente.addEventListener("click", (e) => {
   const voci = [{ testo: "Impostazioni", icona: IC.impostazioni, azione: () => document.getElementById("btn-impostazioni").click() }];
   if (!btnBloccaOra.hidden) voci.push({ testo: "Richiudi le chat protette", icona: IC.blocco, azione: () => btnBloccaOra.click() });
   // Nell'app installata (o nella finestra del PC) non serve: ci sei gia'.
-  const giaApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone || window.Capacitor || ["127.0.0.1", "localhost"].includes(location.hostname);
+  const giaApp = window.dentroApp() || ["127.0.0.1", "localhost"].includes(location.hostname);
   if (!giaApp) voci.push({ testo: "Scarica l'app", icona: IC.scarica, azione: () => { location.href = "/scarica"; } });
   voci.push({ separatore: true });
   voci.push({ testo: "Esci", icona: IC.esci, azione: () => { window.svuotaCacheJack(); location.href = "/logout"; } });

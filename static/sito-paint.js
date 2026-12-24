@@ -2,9 +2,9 @@
 // Jack usa sul PC (app/disegno.py, pianifica() con dettaglio «alto»), salvato in static/sito-img/tratti-*.bin.
 // Jack passa i colori uno alla volta e per ogni colore tutte le righe: qui si vede proprio così, solo più veloce.
 //
-// Lo schermo è quello vero: Paint di Windows 11 a tutto schermo e, sopra, la cornice che Jack mostra quando usa
-// il PC (app/cornice.py): bordo colorato che gira, «Jack sta usando il tuo PC», i passaggi in alto a destra,
-// «Ferma Jack», il suo cursore col fumetto. Tutto disegnato a misura fissa e rimpicciolito: identico su ogni schermo.
+// Lo schermo è quello vero: Paint di Windows 11 a tutto schermo e, sopra, quello che Jack mostra quando usa il PC
+// (app/cornice.py e cornice_scheda.py): un filo di luce attorno, la scheda in alto a destra con cosa fa, a che punto è e
+// il pulsante per fermarlo, il contorno del cursore. Tutto a misura fissa e rimpicciolito: identico su ogni schermo.
 // Due scene: «Da una foto» (ricopia la Gioconda) e «A voce» (prima crea l'opera, poi la dipinge).
 // Gira solo quando si vede; con «riduci movimento» mostra il disegno finito.
 (() => {
@@ -14,9 +14,9 @@
   const FERMO = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const SCENE = [
     { tratti: "/static/sito-img/tratti-gioconda.bin", richiesta: "Ricopiami questa in Paint", foto: "/static/sito-img/gioconda-originale.webp",
-      passi: ["Apro Paint sul tuo PC", "La ricopio, colore per colore", "Fatto: è in Paint, sul tuo PC"], fumetto: "Ricopio la foto, colore per colore", durata: 15000 },
+      passi: ["Apro Paint sul tuo PC", "La ricopio, colore per colore", "Fatto: è in Paint, sul tuo PC"], durata: 15000 },
     { tratti: "/static/sito-img/tratti-faro.bin", richiesta: "Dipingimi in Paint un faro al tramonto, a olio", opera: "/static/sito-img/faro-klein.webp", voce: true,
-      passi: ["Creo l'opera", "La dipingo in Paint sul tuo PC", "Fatto: la trovi in Paint quando arrivi"], fumetto: "Dipingo il faro, colore per colore", durata: 16000 },
+      passi: ["Creo l'opera", "La dipingo in Paint sul tuo PC", "Fatto: la trovi in Paint quando arrivi"], durata: 16000 },
   ];
 
   // ── Il disegno: file binario con w, h, passo, strati (colore + tratti [x0, x1, y]) ──
@@ -41,8 +41,8 @@
   // ── Lo schermo, a misura fissa ──
   const pw = $(".pw"), scala = $(".pw-scala");
   const tela = $(".pw-tela"), ctx = tela.getContext("2d"), c1 = $(".pw-c1 i"), pos = $(".pw-pos b");
-  const cursore = $(".jk-cursore"), fumetto = $(".jk-fumetto"), onda = $(".jk-onda"), righe = $(".jk-righe");
-  const titolo = $(".jk-titolo"), tempo = $(".jk-tempo"), frase = $(".jk-frase");
+  const cursore = $(".jk-cursore"), onda = $(".jk-onda");
+  const titolo = $(".jk-titolo"), tempo = $(".jk-tempo"), frase = $(".jk-frase"), barra = $(".jk-barra i");
   let k = 1, foglio = null; // foglio: dove sta la tela e in che scala
   const adatta = () => {
     foglio = null;
@@ -62,12 +62,8 @@
   const scrivi = (el, t) => { if (el._detto !== t) el.textContent = el._detto = t; };
   const vai = (x, y, piano) => { cursore.classList.toggle("va", !!piano); cursore.style.transform = `translate(${x}px, ${y}px)`; };
   const clic = (x, y) => { onda.style.transform = `translate(${x}px, ${y}px)`; onda.classList.remove("via"); void onda.offsetWidth; onda.classList.add("via"); };
-  function riga(testo, fatta) {
-    righe.querySelectorAll(".jk-riga.ora").forEach((r) => r.classList.remove("ora"));
-    const r = document.createElement("div"); r.className = "jk-riga" + (fatta ? "" : " ora"); r.textContent = testo;
-    righe.append(r); while (righe.children.length > 5) righe.firstChild.remove();
-    return r;
-  }
+  // Quello che c'è scritto sulla scheda, e quanto disegno è fatto (0-1).
+  const scheda = (cosa, sotto, fatto = 0) => { scrivi(titolo, cosa); scrivi(frase, sotto); barra.style.transform = `scaleX(${fatto.toFixed(3)})`; };
 
   // ── Il telefono ──
   const schede = [...box.querySelectorAll(".pd-schede button")], chat = $(".pd-chat"), anteprima = $(".pd-anteprima");
@@ -96,14 +92,14 @@
 
   // ── La scena ──
   let giro = 0, inizio = 0, visibile = false, disegno = null, partito = false;
-  let fatto = 0, strato = 0, indice = 0, fase = "", rigaColore = null, ultimoTesto = 0;
+  let fatto = 0, strato = 0, indice = 0, fase = "", ultimoTesto = 0;
   function azzera() {
-    foglio = null; passoOpera = -1; tempo._detto = "";
+    foglio = null; passoOpera = -1;
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, tela.width, tela.height);
-    fatto = strato = indice = 0; fase = ""; rigaColore = null;
+    fatto = strato = indice = 0; fase = "";
     pw.classList.remove("aperto", "jack", "mano", "matita", "finito");
-    righe.replaceChildren(); titolo.textContent = "Jack al lavoro"; frase.textContent = "Jack sta usando il tuo PC"; tempo.textContent = "0:00";
-    fumetto.classList.remove("si"); c1.style.background = "#000"; pos.textContent = "0, 0px";
+    scheda("Apro Paint", "Per fermare Jack premi Esc"); scrivi(tempo, "0:00");
+    c1.style.background = "#000"; pos.textContent = "0, 0px";
   }
   async function avvia(i) {
     scena = i; disegno = null;
@@ -136,15 +132,10 @@
     }
     return x < 0 ? null : [x, y];
   }
-  const testoColore = () => {
-    const n = Math.min(strato + 1, disegno.strati.length);
-    return `Colore ${n} di ${disegno.strati.length} (${disegno.strati[n - 1].colore}), ${Math.floor(100 * fatto / disegno.totale)}% fatto`;
-  };
+  const colora = () => scheda("Disegno in Paint", `Colore ${Math.min(strato + 1, disegno.strati.length)} di ${disegno.strati.length}`, fatto / disegno.totale);
   function fine(subito) {
     pw.classList.add("aperto", "jack", "finito", "matita"); pw.classList.remove("mano");
-    if (subito) { riga("Apro un foglio nuovo in Paint", 1); riga("Prendo la matita", 1); rigaColore = riga("", 1); }
-    rigaColore.textContent = `Colore ${disegno.strati.length} di ${disegno.strati.length}, 100% fatto`; rigaColore.classList.remove("ora");
-    titolo.textContent = "Ho finito"; frase.textContent = "Fatto"; fumetto.classList.remove("si");
+    scheda("Fatto", `Ci ho messo ${subito ? "2:24" : tempo._detto}`, 1);
     passoTel(2);
   }
   // Tempi (ms). La scena a voce prima crea l'opera sul telefono, poi passa al PC.
@@ -157,14 +148,13 @@
     if (t < zero) passoTel(0);
     else {
       scrivi(tempo, `${Math.floor(tt / 20000)}:${String(Math.floor(tt / 1000) * 3 % 60).padStart(2, "0")}`);
-      tappa("jack", 0, () => { passoTel(s.opera ? 1 : 0); pw.classList.add("jack"); riga("Apro un foglio nuovo in Paint");
+      tappa("jack", 0, () => { passoTel(s.opera ? 1 : 0); pw.classList.add("jack");
         const [x, y] = dove(pw, 0.5, 0.55); vai(x, y); });
       tappa("apri", 500, () => pw.classList.add("aperto", "mano"));
-      tappa("verso", 1300, () => { righe.lastChild.classList.remove("ora"); riga("Prendo la matita");
+      tappa("verso", 1300, () => { scheda("Disegno in Paint", "Prendo la matita");
         const [x, y] = dove($(".pw-matita")); vai(x - 2, y - 3, true); });
       tappa("clic", 2000, () => { const [x, y] = dove($(".pw-matita")); clic(x, y); pw.classList.add("matita"); });
-      tappa("tela", 2500, () => { rigaColore = riga(testoColore()); passoTel(1);
-        const [x, y] = dove(tela, 0.25, 0.2); vai(x, y, true); fumetto.textContent = s.fumetto; fumetto.classList.add("si"); });
+      tappa("tela", 2500, () => { colora(); passoTel(1); const [x, y] = dove(tela, 0.25, 0.2); vai(x, y, true); });
       const via = 3200;
       if (tt >= via && tt < via + s.durata) {
         // all'inizio va piano (i primi tratti si vedono), poi accelera
@@ -174,9 +164,8 @@
           if (!foglio) foglio = [...dove(tela, 0, 0), tela.getBoundingClientRect().width / k / disegno.w];
           const [ox, oy, sc] = foglio;
           vai(ox + p[0] * sc, oy + p[1] * sc);
-          if (ora - ultimoTesto > 140) { ultimoTesto = ora; rigaColore.textContent = testoColore(); pos.textContent = `${p[0]}, ${p[1]}px`; }
+          if (ora - ultimoTesto > 140) { ultimoTesto = ora; colora(); pos.textContent = `${p[0]}, ${p[1]}px`; }
         }
-        if (tt - via > 2600) fumetto.classList.remove("si");
       } else if (tt >= via + s.durata) {
         tappa("fine", via + s.durata, () => { disegnaFino(disegno.totale); fine(); });
         if (tt > via + s.durata + 2400) pw.classList.remove("jack");

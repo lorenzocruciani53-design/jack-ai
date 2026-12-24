@@ -147,16 +147,15 @@
     };
     new ResizeObserver(adatta).observe(vano); adatta();
     const SVG = (d) => `<svg class="i" viewBox="0 0 24 24">${d}</svg>`;
-    const MATITA = SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>');
-    const CARTELLA = SVG('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>');
+    const BUSSA = '<svg class="cs-orbita" viewBox="0 0 22 22" aria-hidden="true"><ellipse cx="11" cy="11" rx="8.8" ry="3.5" transform="rotate(-76 11 11)"/><circle cx="11" cy="11" r="3.1"/></svg>'; // Jack ha bisogno di te
     const SPUNTA = SVG('<polyline points="20 6 9 17 4 12"/>');
     const RICHIESTA = "Fammi il preventivo del bagno di Mario Rossi col mio listino, e salvalo in Lavori";
     // la scheda del permesso, uguale a quella di Jack Code
     const consenso = () => {
       const c = el("div", "code-consenso");
-      c.innerHTML = `<div class="cs-testa"><span class="cs-icona">${MATITA}</span><span>Jack vuole creare un file su <b>PC1</b></span></div>
-        <pre class="cs-comando">Preventivo-Rossi.pdf</pre><div class="cs-dove">${CARTELLA}<span>Documenti › Lavori</span></div>
-        <div class="cs-azioni"><span class="cs-si">Consenti</span><span>Sempre in questa chat</span><span>No</span></div>`;
+      c.innerHTML = `<div class="cs-testa">${BUSSA}<span class="cs-domanda">Scrivo il file Preventivo-Rossi.pdf?</span></div>
+        <div class="cs-dove">PC1 · Documenti › Lavori</div>
+        <div class="cs-azioni"><span>No</span><span class="cs-si">Scrivi</span><span class="cs-sempre">Sempre in questa chat</span></div>`;
       return c;
     };
     const decidi = (c) => { c.classList.add("deciso"); c.querySelector(".cs-azioni").innerHTML = `<span class="cs-esito">${SPUNTA}Consentito</span>`; };

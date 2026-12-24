@@ -1,7 +1,7 @@
 """Disegno in Paint con le frecce aiutanti e «fai veloce» dalla chat (21/12). Niente mouse vero, niente PC vero.
 - quante frecce: dipende dal lavoro; le linee divise in fasce e prese a turno (ogni freccia la sua parte);
 - la cornice: il segno «veloce», la qualita' scelta a meta' e il file delle frecce; il PC risponde a «schermo_veloce» e «schermo_qualita»;
-- la chat: /api/chat/veloce accelera solo se Jack sta usando un PC. Come cambia il disegno lo prova test_pittore.py."""
+- la chat: /api/chat/veloce accelera solo se Jack sta usando un PC. Come cambia il disegno lo prova test_disegno_mano.py."""
 import asyncio, json, os, pathlib, sys, tempfile, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", GOOGLE_API_KEY="",

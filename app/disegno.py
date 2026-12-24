@@ -1,13 +1,15 @@
 """Jack ricopia una foto in Paint col mouse, come un pittore: prima l'abbozzo, poi i particolari.
 
 Il piano (quali colori, quali linee) lo fa app/pittore.py. Qui c'e' la mano, che gira SUL PC (azione «schermo_disegna», da
-app/pc_schermo.py): apre un Paint nuovo, da' al foglio le proporzioni della foto, prende la matita e
+app/pc_schermo.py): apre un Paint nuovo, ci mette un foglio con le proporzioni della foto e accanto la tavolozza dei suoi mille colori,
+prende la matita e
 1. fa l'abbozzo con la punta grossa: in una ventina di secondi il quadro c'e' gia' tutto;
-2. passa alla punta di un pixel, un colore alla volta (li imposta con «Modifica colori»), in linee lunghe senza alzarla;
-3. dopo ogni colore guarda il foglio vero: quello che non e' venuto lo ripassa subito, piu' piano;
-4. alla fine confronta tutto il foglio e ritocca.
+2. passa alla punta di un pixel, un colore alla volta (li pesca dalla tavolozza col contagocce), in linee lunghe senza alzarla;
+3. ogni pochi colori guarda il foglio vero: quello che non e' venuto lo ripassa subito, piu' piano;
+4. alla fine confronta tutto il foglio, ritocca e toglie la tavolozza.
+Se in quel Paint il contagocce non si trova, o il foglio pronto non si apre, i colori li imposta con «Modifica colori»: sono di meno (250).
 Mentre lavora la qualita' si puo' cambiare (la domanda in chat, «fai veloce»): il piano si rifa' da com'e' il foglio.
-«Ferma Jack», Esc o il mouse nell'angolo lo fermano; se l'utente prende il mouse, Jack aspetta.
+Il pulsante sulla scheda, Esc o il mouse nell'angolo lo fermano; se l'utente prende il mouse, Jack aspetta.
 
 Solo Windows (Paint). Serve Pillow (c'e' dentro Jack.exe), il resto e' libreria standard.
 """
@@ -36,6 +38,8 @@ PUNTA_ABBOZZO = 8     # pixel della matita per l'abbozzo (dai 4 in su la punta d
 PAUSA = 0.0005        # fra un punto e l'altro di una linea: a mezzo millesimo Paint li segue tutti (prova del 23/12/2026)
 PAUSA_LENTA = 0.006   # oltre non si rallenta: se i tratti non vengono nemmeno cosi', il problema e' un altro
 ALZATA = 0.011        # dopo ogni alzata: Paint chiude un tratto ogni 15 millesimi circa, piu' in fretta ne perde qualcuno
+PESCA = 0.03          # fra il clic sul contagocce e quello sul colore: 48 giusti su 48; con la meta' ogni tanto ne sbaglia uno (prove del 24/12/2026)
+INSIEME = (8, 2.0)    # ogni quanti colori, o secondi, si riguarda il foglio: dopo ognuno, con mille colori, erano due minuti in piu'
 
 
 class ErroreDisegno(Exception):
@@ -97,10 +101,13 @@ def a_turno(linee: list, zone: int, alto: int) -> list:
     return ordine
 
 
-def _a_parole(secondi: float) -> str:
-    """«meno di un minuto», «circa 4 minuti»."""
+def _quanto_manca(secondi: float) -> str:
+    """«manca meno di un minuto», «manca circa 4 minuti», nella lingua di chi usa Jack."""
+    from . import cornice
     minuti = round(secondi / 60)
-    return "meno di un minuto" if secondi < 50 else "circa un minuto" if minuti <= 1 else f"circa {minuti} minuti"
+    if secondi < 50:
+        return cornice.dice("manca meno di un minuto")
+    return cornice.dice("manca circa un minuto") if minuti <= 1 else cornice.dice("manca circa {} minuti", minuti)
 
 
 # ------------------------------------------------------------------ Paint vero (solo sul PC)
@@ -129,6 +136,11 @@ def _muovi(u, x: int, y: int, tasto: int = 0) -> None:
 _PAINT: dict = {"hwnd": 0, "processo": 0}  # la finestra di Paint su cui si disegna: mai mouse o tasti altrove
 
 
+def _angoli(x: int, y: int, w: int, h: int) -> list:
+    """Angoli, meta' dei lati e centro di un rettangolo dello schermo: un avviso di Windows, se ne copre un pezzo, copre uno di questi punti."""
+    return [(x + a, y + b) for b in (2, h // 2, h - 3) for a in (2, w // 2, w - 3)]
+
+
 def _radice(u, x: int, y: int) -> int:
     import ctypes
     from ctypes import wintypes
@@ -145,6 +157,82 @@ def _processo(u, h: int) -> int:
     pid = wintypes.DWORD()
     u.GetWindowThreadProcessId(wintypes.HWND(h), ctypes.byref(pid))
     return int(pid.value)
+
+
+AVVISO = 7.0   # secondi: un avviso di Windows di solito dopo cinque se ne va da solo
+
+
+def _sposta_avviso(u, h: int, x: int, y: int) -> bool:
+    """Un avviso di Windows resta sopra Paint in (x, y): aspetta una risposta, e l'utente non c'e'. Si preme la sua X, che lo mette nel centro
+    notifiche, dove lui lo ritrova (provato il 24/12 su quattro Windows). Solo quello che copre quel punto: possono essere tre, uno sull'altro.
+    False se quella finestra non e' un avviso, o se e' ancora li'."""
+    import ctypes
+    from ctypes import wintypes
+    from . import cornice, elementi
+    classe = ctypes.create_unicode_buffer(64)
+    u.GetClassNameW(wintypes.HWND(h), classe, 64)
+    if classe.value != "Windows.UI.Core.CoreWindow":
+        return False
+    try:
+        U, auto, _ = elementi._uia()
+        chiusura, normale, importante = (auto.CreatePropertyCondition(U.UIA_AutomationIdPropertyId, n)
+                                         for n in ("DismissButton", "NormalToastView", "PriorityToastView"))
+
+        def guarda() -> tuple | None:
+            """L'avviso piu' vicino al punto: cosa dice, la sua X e dove sta la X."""
+            trovati = auto.ElementFromHandle(h).FindAll(U.TreeScope_Descendants, auto.CreateOrCondition(normale, importante))
+            vicini = []
+            for i in range(trovati.Length):
+                q = trovati.GetElement(i).CurrentBoundingRectangle
+                vicini.append((max(q.left - x, x - q.right, q.top - y, y - q.bottom, 0), i))
+            if not vicini:
+                return None
+            avviso = trovati.GetElement(min(vicini)[1])
+            sua = avviso.FindFirst(U.TreeScope_Descendants, chiusura)
+            q = sua.CurrentBoundingRectangle
+            return avviso.CurrentName, sua, ((q.left + q.right) // 2, (q.top + q.bottom) // 2)
+
+        primo = guarda()
+        if not primo:
+            return False
+        primo[1].GetCurrentPattern(U.UIA_InvokePatternId).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+        for col_mouse in (False, True):
+            if col_mouse:   # la X di Windows 10 risponde solo al mouse
+                u.SetCursorPos(*adesso[2])
+                time.sleep(0.3)
+                adesso = guarda()   # un clic su un altro avviso, o fuori dalla X, aprirebbe la sua app
+                if adesso and adesso[0] == primo[0] and _radice(u, *adesso[2]) == h:
+                    u.SetCursorPos(*adesso[2])
+                    cornice.clicco()
+                    u.mouse_event(0x0002, 0, 0, 0, 0)
+                    u.mouse_event(0x0004, 0, 0, 0, 0)
+                _segna_mio()
+            fine = time.time() + 1.5
+            while time.time() < fine:
+                time.sleep(0.1)
+                adesso = guarda()
+                if not adesso or adesso[0] != primo[0]:
+                    _PAINT["avvisi"] = _PAINT.get("avvisi", 0) + 1
+                    return True
+    except Exception:  # noqa: BLE001 - se n'e' andato proprio adesso
+        pass
+    return False
+
+
+def _clic_sul_titolo(u, hwnd: int) -> None:
+    """Dopo un clic su un suo avviso Windows non lascia che un programma si metta davanti (24/12, sul PC di Lorenzo): si clicca la barra del titolo di
+    Paint, come farebbe una persona."""
+    import ctypes
+    from ctypes import wintypes
+    from . import cornice
+    r = wintypes.RECT()
+    u.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(r))
+    x, y = (r.left + r.right) // 2, max(0, r.top) + 12
+    if _processo(u, _radice(u, x, y)) == _PAINT["processo"]:
+        u.SetCursorPos(x, y)
+        cornice.clicco()
+        u.mouse_event(0x0002, 0, 0, 0, 0)
+        u.mouse_event(0x0004, 0, 0, 0, 0)
 
 
 def _guardia(u, x: int | None = None, y: int | None = None) -> None:
@@ -170,6 +258,7 @@ def _guardia(u, x: int | None = None, y: int | None = None) -> None:
     # Un avviso di Windows (o un'altra finestra comparsa da sola) copre Paint: si aspetta che se ne vada, rimettendo
     # davanti Paint ogni tanto, fino a un minuto. Se e' l'utente ad aver cambiato finestra ci si ferma; a disegno cominciato
     # invece si aspetta che abbia finito (23/12/2026: la domanda sulla qualita' si puo' toccare anche dal PC che disegna).
+    # Certi avvisi restano finche' qualcuno non risponde (24/12, sul PC di Lorenzo: due disegni su due fermati cosi').
     from . import cornice, pc_schermo
     da, gia = time.time(), _PAINT.get("fermo", 0.0)
     fine = da + 60
@@ -184,9 +273,14 @@ def _guardia(u, x: int | None = None, y: int | None = None) -> None:
         if cornice.fermato():
             raise _Fermato()
         if not di_paint(int(u.GetForegroundWindow() or 0)) and time.time() - rimesso > 8:
-            pc_schermo._metti_davanti(hwnd)
+            if not pc_schermo._metti_davanti(hwnd):
+                _clic_sul_titolo(u, hwnd)
             _segna_mio()
             rimesso = time.time()
+        if x is not None and time.time() > da + AVVISO:
+            sopra = _radice(u, x, y)
+            if sopra and not di_paint(sopra):
+                _sposta_avviso(u, sopra, x, y)
         time.sleep(0.5)
         if a_posto():
             time.sleep(0.2)
@@ -377,8 +471,9 @@ def _dentro(larga: int, alta: int, dove: tuple, bordo: int) -> tuple[int, int, i
     return max(0, bordo - dx), max(0, bordo - dy), min(w, larga - bordo - dx), min(h, alta - bordo - dy)
 
 
-def _spazio_tela(u) -> tuple[int, int, float]:
-    """Larghezza e altezza massime della tela perche' si veda tutta (a 100%), e la scala dello schermo."""
+def _spazio_tela(u, accanto: tuple = (0, 0)) -> tuple[int, int, float]:
+    """Larghezza e altezza massime della tela perche' si veda tutta (a 100%), e la scala dello schermo. «accanto»: quanto foglio c'e' oltre al
+    bianco, a destra e sotto (la tavolozza)."""
     try:
         scala = u.GetDpiForWindow(_PAINT["hwnd"] or u.GetForegroundWindow()) / 96
     except Exception:  # noqa: BLE001
@@ -390,7 +485,7 @@ def _spazio_tela(u) -> tuple[int, int, float]:
     l, t, r, b = _bordi_tela(img, _trova_tela(img))
     if sx + l - wl < 12:   # Paint classico: il foglio sta nell'angolo in alto a sinistra, e puo' crescere fino in fondo
         return max(200, int(wr - 44 * scala - sx - l)), max(200, int(wb - 84 * scala - sy - t)), scala
-    cx, cy = sx + (l + r) // 2, sy + (b + t) // 2
+    cx, cy = sx + (l + r + accanto[0]) // 2, sy + (b + t + accanto[1]) // 2
     # Lo spazio intorno al centro della tela: a sinistra i cursori di Paint, in alto i comandi, in basso la barra
     # (con un margine: una tela che sfiora la barra fa comparire le barre di scorrimento).
     mezza_l = min(cx - (wl + 120 * scala), (wr - 40 * scala) - cx)
@@ -478,8 +573,10 @@ def _elementi_paint() -> list[dict]:
 
 
 def _clicca(u, x: int, y: int, attesa: float = 0.35) -> None:
+    from . import cornice
     _guardia(u, x, y)
     u.SetCursorPos(x, y)
+    cornice.clicco()
     u.mouse_event(0x0002, 0, 0, 0, 0)
     u.mouse_event(0x0004, 0, 0, 0, 0)
     _segna_mio()
@@ -599,8 +696,9 @@ def _ingrandisci(u, hwnd: int) -> None:
 
 
 def _attrezzi() -> dict:
-    """La matita, «Colore 1» e «Modifica colori» in qualunque lingua e' il PC, senza guardare come si chiamano. Nel Paint di Windows 11 la matita ha
-    un nome interno, in quello classico e' il primo dei sei attrezzi; i colori sono due campioni, la tavolozza e subito dopo il pulsante che la cambia."""
+    """La matita, il contagocce, «Colore 1» e «Modifica colori» in qualunque lingua e' il PC, senza guardare come si chiamano. Gli attrezzi sono sei, la
+    matita e' il primo (nel Paint di Windows 11 ha anche un nome interno) e il contagocce il quinto; i colori sono due campioni, la tavolozza e subito
+    dopo il pulsante che la cambia."""
     from . import elementi
     U, auto, _ = elementi._uia()
     radice, tasti = auto.ElementFromHandle(_PAINT["hwnd"]), (U.UIA_ButtonControlTypeId, U.UIA_RadioButtonControlTypeId)
@@ -613,6 +711,9 @@ def _attrezzi() -> dict:
     matita = radice.FindFirst(U.TreeScope_Descendants, auto.CreatePropertyCondition(U.UIA_AutomationIdPropertyId, "PencilTool"))
     if matita:
         fuori["matita"] = voce(matita)
+
+    def attrezzi(figli: list, quali: list) -> bool:   # sei pulsanti (in Windows 11 seguiti dal nome del gruppo)
+        return all(quali[:6]) and not any(quali[6:]) and (figli[0].CurrentAutomationId == "PencilTool" if matita else len(figli) == 6)
     for tipo in (U.UIA_GroupControlTypeId, U.UIA_ToolBarControlTypeId):
         gruppi = radice.FindAll(U.TreeScope_Descendants, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, tipo))
         for i in range(gruppi.Length):
@@ -622,13 +723,14 @@ def _attrezzi() -> dict:
             if quali[:4] == [True, True, False, True]:
                 fuori.setdefault("colore1", voce(figli[0]))
                 fuori.setdefault("colori", voce(figli[3]))
-            elif len(figli) == 6 and all(quali):
+            elif len(figli) > 5 and attrezzi(figli, quali):
                 fuori.setdefault("matita", voce(figli[0]))
+                fuori.setdefault("contagocce", voce(figli[4]))
     return fuori
 
 
 def _prepara_paint(u) -> dict:
-    """Matita, spessore e dove stanno «Modifica colori» e «Colore 1»: letti UNA volta, con Paint senza finestre
+    """La matita in mano, e dove stanno lei, il contagocce, «Modifica colori» e «Colore 1»: letti UNA volta, con Paint senza finestre
     aperte sopra. (Prova sul Paint di Windows 11 del 19/12: leggere i pulsanti mentre e' aperta «Modifica colori»
     blocca Paint, quindi dopo si lavora solo con le posizioni lette qui.)"""
     altri: dict = {}
@@ -646,11 +748,15 @@ def _prepara_paint(u) -> dict:
         raise ErroreDisegno("In Paint non trovo la matita.")
     _clicca(u, matita["x"], matita["y"], 0.5)
     el = [] if altri else _elementi_paint()
-    colori = _trova(el, r"^(modifica colori|edit colou?rs)") or altri.get("colori")
-    colore1 = _trova(el, r"^(colore 1|color 1)") or altri.get("colore1")
-    if not colori:
+    posti = {"matita": matita, "colori": _trova(el, r"^(modifica colori|edit colou?rs)"), "colore1": _trova(el, r"^(colore 1|color 1)"),
+             "contagocce": _trova(el, r"^(selettore colou?r|selezione colou?r|colou?r picker|contagocce|eyedropper|pick colou?r)")}
+    if not all(posti.values()) and not altri:   # un nome che non si conosce: si guarda dove stanno
+        with contextlib.suppress(Exception):
+            altri = _attrezzi()
+    posti = {k: v or altri.get(k) for k, v in posti.items()}
+    if not posti["colori"]:
         raise ErroreDisegno("In Paint non trovo «Modifica colori».")
-    return {"colori": colori, "colore1": colore1}
+    return posti
 
 
 def _cursore_spessore(cursori: list):
@@ -689,6 +795,9 @@ def _tasto(nome: str) -> None:
         k(codici[nome[-1]], 0, 2, 0)
         k(codici["ctrl"], 0, 2, 0)
     else:
+        if nome == "esc":
+            from . import cornice
+            cornice.premo_esc()
         k(codici[nome], 0, 0, 0)
         k(codici[nome], 0, 2, 0)
     _segna_mio()
@@ -733,6 +842,103 @@ def _schermo():
     from . import pc_schermo
     img, (sx, sy, _, _) = pc_schermo._cattura()
     return img, sx, sy
+
+
+APRI, SALVA_COME = 57601, 57604   # i comandi «Apri» e «Salva con nome»: gli stessi in tutti i Paint e in tutte le lingue, i tasti no
+
+
+def _finestra_file(u, comando: int, file) -> bool:
+    """«Apri» o «Salva con nome» del nostro Paint: si scrive il file e Invio. False se la finestra non arriva."""
+    hwnd = _PAINT["hwnd"]
+    _guardia(u)
+    u.PostMessageW(hwnd, 0x0111, comando, 0)   # WM_COMMAND
+    fine = time.time() + 6
+    while time.time() < fine:
+        finestra = int(u.GetForegroundWindow() or 0)
+        if finestra not in (0, hwnd) and _processo(u, finestra) == _PAINT["processo"]:
+            break
+        time.sleep(0.03)
+    else:
+        return False
+    time.sleep(0.5)   # che la casella del nome sia pronta
+    _tasto("ctrl+a")
+    _scrivi_unicode(str(file))
+    time.sleep(0.2)
+    _tasto("invio")
+    return True
+
+
+def _togli_file(file) -> None:
+    """Via il foglio provvisorio. Se in quel momento qualcuno lo tiene fermo (OneDrive, l'antivirus) si riprova in disparte, per qualche minuto."""
+    import threading
+
+    def prova(volte: int) -> bool:
+        for n in range(volte):
+            time.sleep(2 if n else 0)
+            try:
+                file.unlink(missing_ok=True)
+                return True
+            except OSError:
+                pass
+        return False
+    if not prova(1):
+        threading.Thread(target=prova, args=(150,), daemon=True).start()
+
+
+def _apri_immagine(u, immagine) -> bool:
+    """Quell'immagine nel nostro Paint, al posto del foglio appena nato. Il file serve solo per aprirla e si toglie subito: cosi' se l'utente salva
+    da solo Paint gli chiede dove, a partire dalla sua cartella Immagini."""
+    file = None
+    for cartella in (_cartella_immagini(), _cartella_disegni()):   # la prima puo' essere protetta
+        try:
+            cartella.mkdir(parents=True, exist_ok=True)
+            file = _libero(cartella, "Jack")
+            immagine.save(file)
+            break
+        except OSError:
+            file = None
+    if not file:
+        return False
+    try:
+        if not _finestra_file(u, APRI, file):
+            return False
+        fine = time.time() + 12
+        while time.time() < fine:
+            if int(u.GetForegroundWindow() or 0) == _PAINT["hwnd"] and _misura_scritta() == immagine.size:
+                return True
+            time.sleep(0.1)
+        if int(u.GetForegroundWindow() or 0) != _PAINT["hwnd"]:
+            _tasto("esc")
+        return False
+    finally:
+        _togli_file(file)
+
+
+def _foglio_pronto(u, foto, posti: dict, tavole: list, area: int) -> dict | None:
+    """Nel nostro Paint un foglio gia' della misura giusta con accanto la tavolozza dei colori della foto (pittore.foglio_pronto): dove sta ogni
+    colore, quanto e' grande la parte bianca e quanto foglio c'e' in piu'. None se qui non si puo' (posti["aperto"]: il foglio nel frattempo e' cambiato)."""
+    from . import pittore
+    if not (tavole and posti.get("contagocce") and posti.get("colore1")):
+        return None
+    tinte, fatto, quanto = [c for t in tavole for c in t], None, 1.0
+    for _ in range(4):
+        larga, alta, _scala = _spazio_tela(u, fatto["accanto"] if fatto else (0, 0))
+        w, h, sotto = pittore.misure_foglio(foto.width / foto.height, int(larga * quanto), int(alta * quanto), len(tinte), area)
+        if fatto and w < fatto["bianco"][0] * 1.05:
+            break
+        foglio, dove = pittore.foglio_pronto(w, h, tinte, sotto)
+        posti["aperto"] = True
+        if not _apri_immagine(u, foglio):
+            return None
+        time.sleep(0.4)
+        img, _, _ = _schermo()
+        l, t, r, b = _bordi_tela(img, _trova_tela(img))
+        si_vede = min((r - l + 1) / w, (b - t + 1) / h)
+        if abs(r - l + 1 - w) > 2 or abs(b - t + 1 - h) > 2:   # non si vede tutto (uno schermo piccolo): uno che ci stia
+            fatto, quanto = None, quanto * min(0.9, 0.97 * si_vede)
+            continue
+        fatto = {"dove": dove, "bianco": (w, h), "accanto": (foglio.width - w, foglio.height - h)}
+    return fatto
 
 
 def _misura_punta(u, tela: tuple, sx: int, sy: int) -> int:
@@ -976,6 +1182,7 @@ class _Matita:
         self.qui = (0, 0)
         self.dentro = None   # dove si puo' cominciare un tratto (_dentro)
         self.mira = None     # per ogni colonna e ogni riga della foto, dove puntare il mouse (_Quadro.prendi_la_mira)
+        self.pulsante = None   # dove sta la matita fra gli attrezzi di Paint
 
     def _vai(self, x: int, y: int, tasto: int = 0) -> None:
         x0, y0, w, h = self._schermi
@@ -1021,6 +1228,8 @@ class _Matita:
         davanti = int(self.u.GetForegroundWindow() or 0)
         fuori = _PAINT["hwnd"] and davanti not in (0, _PAINT["hwnd"]) and _processo(self.u, davanti) != _PAINT.get("processo")
         _aspetta_utente(RIPOSO_FUORI if fuori else 0.0)
+        if self.pulsante:   # magari intanto ha preso un altro attrezzo
+            _clicca(self.u, self.pulsante["x"], self.pulsante["y"], 0.15)
 
     def linea(self, punti: list) -> None:
         from . import cornice, mano
@@ -1055,6 +1264,72 @@ class _Matita:
             time.sleep(self.alzata)
 
 
+class _Tavolozza:
+    """I colori della foto gia' pronti accanto al foglio: si pescano col contagocce, un decimo di secondo l'uno (da «Modifica colori» mezzo)."""
+
+    def __init__(self, u, posti: dict, occhio, matita, x: int, y: int, dove: dict):
+        """(x, y): dove comincia il foglio sullo schermo; «dove»: il punto del foglio di ogni colore."""
+        self.u, self.posti, self.occhio, self.matita = u, posti, occhio, matita
+        self.dove = {c: (x + a, y + b) for c, (a, b) in dove.items()}
+        colonne, righe = zip(*self.dove.values())
+        zona = (min(colonne) - 1, min(righe) - 1, max(colonne) - min(colonne) + 3, max(righe) - min(righe) + 3)
+        for punto in _angoli(*zona):   # che non ci sia sopra un avviso
+            _guardia(u, *punto)
+        visti = occhio.zona(*zona)
+        self.visti = {c: visti.getpixel((a - zona[0], b - zona[1])) for c, (a, b) in self.dove.items()}   # come si vedono su questo schermo
+        self.attesa, self.di_fila, self.persi = PESCA, 0, 0
+        self.voluto, self.quando = None, 0.0
+        self.su = (0, round(14 * (posti.get("scala") or 1.0)))   # nel Paint classico il campione sta sopra il centro del pulsante, dove c'e' la scritta
+
+    def _clic(self, x: int, y: int) -> None:
+        _guardia(self.u, x, y)
+        self.matita._vai(x, y)
+        self.matita._vai(x, y, 0x0002)
+        time.sleep(0.003)
+        self.matita.su()
+
+    def pesca(self, colore: str, x: int, y: int) -> None:
+        """Il contagocce, poi quel punto della tavolozza: Paint prende il colore e rimette in mano la matita. Non si aspetta di vederlo nel campione,
+        che arriva un decimo di secondo dopo: si disegna, e «giusto» lo guarda a colore finito."""
+        from . import mano
+        if mano.toccato():
+            self.matita._aspetta()
+        self._clic(self.posti["contagocce"]["x"], self.posti["contagocce"]["y"])
+        time.sleep(self.attesa)
+        self._clic(x, y)
+        self.voluto, self.quando = self.visti[colore], time.time()
+        time.sleep(self.attesa)
+
+    def giusto(self) -> bool:
+        """Il campione «Colore 1» e' del colore appena pescato? Di solito cambia dopo un decimo di secondo, a volte due."""
+        qui = self.posti["colore1"]
+        while True:
+            for su in self.su:
+                if max(abs(a - b) for a, b in zip(self.occhio.punto(qui["x"], qui["y"] - su), self.voluto)) <= 2:
+                    self.su, self.di_fila = (su,), self.di_fila + 1
+                    if self.di_fila > 40:
+                        self.attesa, self.di_fila = max(PESCA, self.attesa / 1.3), 0
+                    return True
+            if time.time() > self.quando + 0.5:
+                self.attesa, self.di_fila = min(0.15, self.attesa * 1.7), 0   # questo PC vuole piu' calma
+                return False
+            time.sleep(0.004)
+
+    def di_sicuro(self, colore: str) -> bool:
+        """Come «pesca», ma si va avanti solo quando il colore e' quello. False se non c'e' verso (la matita torna in mano, col colore di prima)."""
+        x, y = self.dove[colore]
+        for dx, dy in ((0, 0), (-1, -1), (1, 1), (-1, 1), (1, -1)):
+            # Un clic arrivato prima del contagocce ha lasciato un puntino di matita sul quadratino: si pesca di fianco.
+            if max(abs(a - b) for a, b in zip(self.occhio.punto(x + dx, y + dy), self.visti[colore])) > 2:
+                continue
+            self.pesca(colore, x + dx, y + dy)
+            if self.giusto():
+                return True
+        self.persi += 1
+        _clicca(self.u, self.posti["matita"]["x"], self.posti["matita"]["y"], 0.2)
+        return False
+
+
 class _Quadro:
     """Un disegno in corso: la foto gia' grande come nel foglio, dove sta sullo schermo e a che punto e'."""
 
@@ -1065,11 +1340,14 @@ class _Quadro:
         self.orlo = [s for s in orlo if s[0] < s[2] and s[1] < s[3]]
         self.livello, self.avanza, self.da_quando = livello, avanza, da_quando
         self.occhio, self.matita = _Occhio(), _Matita(u, ox, oy)
+        self.matita.pulsante = posti.get("matita")
         self.intero = intero     # il foglio: larghezza, altezza, dove sta la foto, e la misura scritta da Paint
         self._lontano_dal_bordo(BORDO)
-        self.velocita = 1.0      # quanto ci mette questo PC rispetto alle prove (1 = uguale, 2 = il doppio)
+        self.velocita = 1.0      # quanto ci mette questo PC a fare i tratti rispetto alle prove (1 = uguale, 2 = il doppio)
+        self.tavole, self.tavolozza = None, None   # i colori accanto al foglio e chi li pesca: senza, si usa «Modifica colori»
+        self.per_colore: list = []                 # i secondi serviti per prendere ogni colore
         self.tratti = self.colori = self.ripassati = self.puliti = 0
-        self._ultime_frecce = self._ultima_frase = 0.0
+        self._ultime_frecce = self._ultima_frase = self._accesa = 0.0
 
     def _lontano_dal_bordo(self, quanto: int) -> None:
         from . import pittore
@@ -1148,13 +1426,21 @@ class _Quadro:
     def foglio(self, voluto=None):
         """Com'e' il foglio adesso. Sull'orlo si prende per buono «voluto»; senza, un colore che non c'e', cosi' si dipinge tutto.
         (Prova vera del 23/12: un orlo quasi nero si vedeva grigio, e a disegno finito Jack diceva «Paint non prende il colore».)"""
+        with contextlib.suppress(ErroreDisegno):   # un avviso sopra il foglio finirebbe nel disegno; ma dopo un minuto si guarda lo stesso
+            for punto in _angoli(self.ox, self.oy, self.im.width, self.im.height):
+                _guardia(self.u, *punto)
         img = self.occhio.zona(self.ox, self.oy, self.im.width, self.im.height)
         for dove in self.orlo:
             img.paste(voluto.crop(dove) if voluto else NON_SI_VEDE, dove)
         return img
 
     def dillo(self, frase: str, subito: bool = True) -> None:
-        """La frase sulla cornice; quelle che cambiano di continuo al massimo una ogni due secondi."""
+        """La frase sulla scheda; quelle che cambiano di continuo al massimo una ogni due secondi. La scheda, senza azioni nuove, dopo un minuto e mezzo
+        se ne va col pulsante che ferma Jack: un disegno e' un'azione sola che dura minuti, e ogni tanto si dice che va avanti."""
+        from . import cornice
+        if time.time() - self._accesa > 30:
+            self._accesa = time.time()
+            cornice.azione("disegna")
         if subito or time.time() - self._ultima_frase > 2:
             self._ultima_frase = time.time()
             self.avanza(frase)
@@ -1165,13 +1451,27 @@ class _Quadro:
         nuova = cornice.qualita_chiesta(self.da_quando)
         return nuova if nuova in QUALITA and nuova != self.livello else ""
 
-    def strato(self, piano: dict, i: int, controlla: bool = True) -> bool:
+    def prendi(self, colore: str, di_sicuro: bool = False) -> None:
+        """Il colore in mano: dalla tavolozza accanto al foglio, o da «Modifica colori»."""
+        da = _lavorato()
+        if self.tavolozza and not di_sicuro:
+            self.tavolozza.pesca(colore, *self.tavolozza.dove[colore])
+        elif not (self.tavolozza and self.tavolozza.di_sicuro(colore)):
+            _imposta_colore(self.u, colore, self.posti, self.occhio)
+        self.per_colore.append(_lavorato() - da)
+
+    def cambio(self) -> float:
+        """Quanto ci mette questo PC a cambiare colore, di solito (il primo non conta: la finestra dei colori puo' metterci anche 14 secondi)."""
+        ultimi = self.per_colore[1:][-60:]
+        return min(3.0, max(0.05, sum(ultimi) / len(ultimi))) if len(ultimi) > 4 else 0.0
+
+    def strato(self, piano: dict, i: int, fino_in_fondo: bool = False) -> bool:
         """Il colore numero i (1, 2, ...). False se a meta' e' cambiata la qualita'."""
         from . import cornice
         s = piano["strati"][i - 1]
         if cornice.fermato():
             raise _Fermato()
-        _imposta_colore(self.u, s["colore"], self.posti, self.occhio)
+        self.prendi(s["colore"])
         zone = quante_frecce(piano["tratti"])
         punte = self.posti.setdefault("punte", {})
         for n, (zona, linea) in enumerate(a_turno(s["linee"], zone, self.im.height)):
@@ -1181,12 +1481,33 @@ class _Quadro:
                 cornice.frecce([punte[z] for z in sorted(punte) if z < zone])
             self.matita.linea(linea)
             punte[zona] = (self.ox + linea[-1][0], self.oy + linea[-1][1])
-            if n % 40 == 39 and self.cambiata():
+            if n % 40 == 39 and not fino_in_fondo and self.cambiata():
                 return False
+        if self.tavolozza and not self.tavolozza.giusto():   # era un altro: si riprende, e il colore si ripassa tutto
+            self.prendi(s["colore"], di_sicuro=True)
+            for linea in s["linee"]:
+                self.matita.linea(linea)
         self.colori += 1
-        if controlla:
-            self.ripassa(piano, i)
         return True
+
+    def strati(self, piano: dict, fatti: int = 0, controlla: bool = True, fino_in_fondo: bool = False, prima=None) -> int:
+        """I colori del piano da «fatti» in poi, riguardando il foglio ogni pochi (INSIEME); «prima»: da chiamare prima di ognuno (se dice di si' ci si
+        ferma). Ritorna quanti ne sono stati fatti: non tutti, se il piano e' da rifare (altra qualita', altro passo, tavolozza che non va piu')."""
+        visti, da, quanti, con = fatti, time.time(), len(piano["strati"]), self.tavolozza
+        while fatti < quanti:
+            if prima and prima(fatti):
+                break
+            if not self.strato(piano, fatti + 1, fino_in_fondo):
+                break
+            fatti += 1
+            if controlla and (fatti - visti >= INSIEME[0] or time.time() - da > INSIEME[1] or fatti == quanti):
+                self.ripassa(piano, visti + 1, fatti)
+                visti, da = fatti, time.time()
+            if self.tavolozza and self.tavolozza.persi >= 3:   # qui il contagocce non va: si finisce con «Modifica colori», e un piano con meno colori
+                self.tavolozza = None
+            if not fino_in_fondo and (self.cambiata() or self.tavolozza is not con):
+                break
+        return fatti
 
     def _manca(self, piano: dict, dove):
         """Quello che sul foglio non c'e' ancora. Paint disegna con un po' di ritardo rispetto al mouse: si aspetta, ma solo finche'
@@ -1215,16 +1536,17 @@ class _Quadro:
                 time.sleep(0.4)
                 return
 
-    def ripassa(self, piano: dict, i: int) -> None:
-        """Il colore appena passato c'e' davvero, dappertutto? Quello che manca si ripassa subito, piu' piano."""
+    def ripassa(self, piano: dict, primo: int, ultimo: int) -> None:
+        """I colori appena passati (dal numero «primo» all'«ultimo») ci sono davvero, dappertutto? Quello che manca si ripassa subito, piu' piano."""
+        from PIL import ImageChops
         from . import pittore
-        dove = pittore.dove_turno(piano, i)
+        dove = pittore.dove(piano, primo, ultimo)
         tutti = max(1, dove.histogram()[255])
         for volta in range(3):
             manca, quanti = self._manca(piano, dove)
             if not quanti:
                 self.puliti += not volta
-                if self.puliti >= 12 and self.matita.pausa > PAUSA:  # va tutto bene da un po': si torna svelti
+                if self.puliti >= 6 and self.matita.pausa > PAUSA:  # va tutto bene da un po': si torna svelti
                     self.matita.pausa, self.puliti = max(PAUSA, self.matita.pausa / 1.5), 0
                 return
             self.puliti = 0
@@ -1234,77 +1556,87 @@ class _Quadro:
             self.ripassati += quanti
             if quanti > tutti * 0.02:
                 self.matita.pausa = min(PAUSA_LENTA, max(PAUSA, self.matita.pausa) * 2)
-            if quanti > tutti * 0.4 and volta:  # nemmeno ripassando: il colore in mano non e' questo
-                _imposta_colore(self.u, piano["strati"][i - 1]["colore"], self.posti, self.occhio)
-            for linea in pittore.pezzi(manca):
-                self.matita.linea(linea)
+            for i in range(primo, ultimo + 1):
+                suoi = ImageChops.darker(manca, pittore.dove(piano, i, i)) if primo < ultimo else manca
+                if suoi.getbbox():
+                    self.prendi(piano["strati"][i - 1]["colore"], di_sicuro=True)
+                    for linea in pittore.pezzi(suoi):
+                        self.matita.linea(linea)
         manca, quanti = self._manca(piano, dove)
         if quanti > max(60, tutti * 0.4):
-            raise ErroreDisegno(f"Paint non prende il colore {piano['strati'][i - 1]['colore']}: il foglio non è più come l'avevo lasciato. "
+            raise ErroreDisegno(f"Paint non prende il colore {piano['strati'][ultimo - 1]['colore']}: il foglio non è più come l'avevo lasciato. "
                                 "Forse la finestra si è spostata, lo zoom è cambiato o la matita non è più in mano.")
 
     def abbozzo(self, passo: int) -> None:
-        from . import pittore
-        piano = pittore.abbozzo(self.im, passo)
-        inizio = _lavorato()
-        for i in range(1, len(piano["strati"]) + 1):
-            self.dillo("Faccio l'abbozzo", i == 1)
-            self.strato(piano, i, controlla=False)
-            if i == 1:   # il primo colore non dice com'e' questo PC: la prima volta Jack cerca le caselle, anche 14 secondi
-                inizio = _lavorato()
+        from . import cornice, pittore
+        piano = pittore.abbozzo(self.im, passo, self.tavole if self.tavolozza else None)
+        inizio = [0.0, 0]
+
+        def prima(fatti: int) -> None:
+            self.dillo(cornice.dice("Faccio l'abbozzo"), not fatti)
+            if fatti == 1:
+                inizio[:] = _lavorato(), len(self.per_colore)
+        self.strati(piano, controlla=False, fino_in_fondo=True, prima=prima)
         self.tratti += piano["tratti"]
-        # I particolari vanno un terzo piu' lenti dell'abbozzo, che ha tratti lunghi (Paint di Windows 11, 23/12: «precisa» finiva
-        # in 6 minuti e mezzo invece di 5).
-        self.velocita = min(4.0, max(0.7, 1.35 * (_lavorato() - inizio) / max(1.0, pittore.durata(piano, 1))))
+        # Il passo dell'abbozzo e' quasi quello dei particolari (sette disegni su Windows 11, 24/12: da un quarto in meno a un ottavo in piu'); se poi
+        # non torna, particolari() rifa' i conti.
+        if len(piano["strati"]) > 1:
+            a_disegnare = _lavorato() - inizio[0] - sum(self.per_colore[inizio[1]:])
+            self.velocita = min(4.0, max(0.7, a_disegnare / max(1.0, pittore.durata(piano, 1, cambio=0.0))))
 
     def particolari(self, cella: int = 1) -> dict:
-        """Tutta la foto con la punta fine, alla qualita' scelta; se la qualita' cambia si rifa' il piano da com'e' il
-        foglio in quel momento."""
-        from . import pittore
+        """Tutta la foto con la punta fine, alla qualita' scelta; se la qualita' cambia si rifa' il piano da com'e' il foglio in quel momento. Lo
+        stesso, una volta, se il PC va molto piu' svelto o piu' piano di come sembrava dall'abbozzo: cosi' si usano tutti i minuti promessi."""
+        from . import cornice, pittore
         piano: dict = {}
-        fatti = 0
+        fatti, scelta, prima, passati, ricontato = 0, "", self.livello, 0.0, False
         while True:
-            self.dillo("Guardo i particolari della foto")
+            self.dillo(cornice.dice("Guardo i particolari della foto"))
             time.sleep(0.3)
-            nuovo = pittore.piano(self.im, self.foglio(), self.livello, self.velocita, cella)
+            nuovo = pittore.piano(self.im, self.foglio(), self.livello, self.velocita, cella, self.tavole if self.tavolozza else None, self.cambio(),
+                                  (self.matita.dentro[1], self.im.height - self.matita.dentro[3]) if self.matita.dentro else (0, 0), passati)
             if piano and pittore.durata(piano, fatti, self.velocita) < pittore.durata(nuovo, 0, self.velocita) and \
                     QUALITA.index(self.livello) < QUALITA.index(prima):
                 nuovo = None  # manca meno a finire cosi': si finisce bene e basta
             if nuovo:
                 piano, fatti = nuovo, 0
-            inizio, gia = _lavorato(), fatti
-            quanti = len(piano["strati"])
-            while fatti < quanti:
-                resta = pittore.durata(piano, fatti, self.velocita)
-                self.dillo(f"Dipingo i particolari: {int(100 * fatti / max(1, quanti))}%, manca {_a_parole(resta)}", fatti == gia)
-                if not self.strato(piano, fatti + 1, controlla=cella == 1):
-                    break
-                fatti += 1
-                previsto = pittore.durata(piano, gia) - pittore.durata(piano, fatti)
+            else:
+                ricontato = True
+            inizio, gia, presi, quanti, passo, con = _lavorato(), fatti, len(self.per_colore), len(piano["strati"]), self.velocita, self.tavolozza
+            tutto = passati + max(1.0, pittore.durata(piano, gia, self.velocita))   # rifatti i conti, la percentuale va avanti da dov'era
+
+            def a_che_punto(fatti: int) -> bool:
+                previsto = pittore.durata(piano, gia, cambio=0.0) - pittore.durata(piano, fatti, cambio=0.0)
                 if previsto > 20:
-                    self.velocita = min(6.0, max(0.6, (_lavorato() - inizio) / previsto))
-                if self.cambiata():
-                    break
+                    self.velocita = min(6.0, max(0.6, (_lavorato() - inizio - sum(self.per_colore[presi:])) / previsto))
+                resta = pittore.durata(piano, fatti, self.velocita, self.cambio() or None)
+                self.dillo(f"{cornice.dice('Dipingo i particolari')}: {max(0, min(99, int(100 - 100 * resta / tutto)))}%, {_quanto_manca(resta)}", fatti == gia)
+                return not ricontato and previsto > 20 and resta > 60 and not 0.8 < self.velocita / passo < 1.25
+            fatti = self.strati(piano, fatti, controlla=cella == 1, prima=a_che_punto)
             scelta = self.cambiata()
-            if fatti >= quanti or not scelta:
+            if fatti >= quanti:
                 self.tratti += piano["tratti"]
                 return piano
-            prima, self.livello = self.livello, scelta
-            self.dillo(f"Cambio qualità: {NOMI_QUALITA[scelta]}")
+            self.tratti += piano["tratti"] * fatti // quanti
+            prima, passati = self.livello, 0.0
+            if scelta:
+                self.livello = scelta
+                self.dillo(cornice.dice("Cambio la qualità"))
+            elif self.tavolozza is con:
+                ricontato, passati = True, _lavorato() - inizio
 
     def ritocca(self, piano: dict) -> int:
         """L'ultimo sguardo a tutto il foglio: quello che non e' come nel piano si rifa'. Ritorna i pixel rimasti sbagliati.
         Il disegno ormai c'e': un ritocco che non riesce non lo butta via, a meno che il foglio non si veda proprio piu'."""
-        from . import pittore
+        from . import cornice, pittore
         guasto = None
         for _ in range(2):
             ritocchi = pittore.ritocchi(piano, self.foglio(piano["voluto"]))
             if ritocchi["sbagliati"] < 25:
                 return ritocchi["sbagliati"]
-            self.dillo("Ultimi ritocchi")
+            self.dillo(cornice.dice("Ultimi ritocchi"))
             try:
-                for i in range(1, len(ritocchi["strati"]) + 1):
-                    self.strato(ritocchi, i)
+                self.strati(ritocchi, fino_in_fondo=True)
             except ErroreDisegno as e:
                 guasto = e
                 break
@@ -1313,12 +1645,73 @@ class _Quadro:
             raise guasto
         return sbagliati
 
+    def togli_tavolozza(self, larga: int, alta: int) -> bool:
+        """A disegno finito il foglio torna largo e alto come il disegno: si trascina il suo angolo in basso a destra e Paint taglia via la tavolozza.
+        Se la misura non viene precisa si annulla e si corregge. False se resta li'."""
+        dx, dy = self.intero[2][:2]
+        storto = [0, 0]
+        for _ in range(5):
+            adesso = _misura_scritta()
+            if adesso == (larga, alta):
+                return True
+            if not adesso:
+                return False
+            img, sx, sy = _schermo()
+            x, y = self.ox - dx, self.oy - dy   # dove comincia il foglio
+            fuori = _maniglia(img, x + adesso[0] - 1 - sx, y + adesso[1] - 1 - sy, self.posti.get("scala", 1.0)) - 1
+            da, a = (x + adesso[0] + fuori, y + adesso[1] + fuori), (x + larga + storto[0], y + alta + storto[1])
+            _guardia(self.u, *da)
+            self.matita._vai(*da)
+            time.sleep(0.15)
+            self.matita._vai(*da, 0x0002)
+            time.sleep(0.1)
+            for i in range(1, 13):
+                self.matita._vai(round(da[0] + (a[0] - da[0]) * i / 12), round(da[1] + (a[1] - da[1]) * i / 12))
+                time.sleep(0.015)
+            time.sleep(0.15)
+            self.matita.su()
+            time.sleep(0.8)
+            nuova = _misura_scritta()
+            if nuova == (larga, alta):
+                return True
+            if nuova and nuova != adesso:
+                _tasto("ctrl+z")
+                time.sleep(0.5)
+                storto = [storto[0] + larga - nuova[0], storto[1] + alta - nuova[1]]
+        return False
+
+
+def _intanto(fai):
+    """«fai» in disparte, mentre Paint si apre. Ritorna la funzione che ne aspetta il risultato (None se non e' riuscito: si fa senza)."""
+    import threading
+    esito: list = []
+
+    def lavoro() -> None:
+        with contextlib.suppress(Exception):
+            esito.append(fai())
+    chi = threading.Thread(target=lavoro, daemon=True)
+    chi.start()
+
+    def aspetta():
+        chi.join(60)
+        return esito[0] if esito else None
+    return aspetta
+
+
+def _prendi_paint(u) -> dict:
+    """Un Paint nuovo a tutto schermo, con la matita in mano. Ritorna dove stanno i suoi pulsanti."""
+    _PAINT.update(hwnd=0, avvisi=0)
+    hwnd = _paint_nuovo(u)
+    _PAINT.update(hwnd=hwnd, processo=_processo(u, hwnd))
+    _ingrandisci(u, hwnd)
+    return _prepara_paint(u)
+
 
 def disegna(a: dict, avanza=None) -> str:
     """Azione «schermo_disegna»: ricopia la foto (a["immagine"], base64) nella tela di Paint."""
     if not WINDOWS:
         raise ErroreDisegno("Disegnare in Paint si può solo su un PC Windows.")
-    from . import mano
+    from . import cornice, mano, pittore
     inizio = time.time()
     avanza = avanza or (lambda frase: None)
     ULTIMA.clear()
@@ -1328,37 +1721,44 @@ def disegna(a: dict, avanza=None) -> str:
         dettaglio = PREDEFINITO
     import ctypes
     u = _user32()
+    piccola = foto.copy()
+    piccola.thumbnail((1200, 900))
+    tavole = _intanto(lambda: pittore.tavole(pittore.senza_grana(piccola)))   # i colori della foto, mentre Paint si apre
     mano.prima_di_agire()
-    avanza("Apro un foglio nuovo in Paint")
-    _PAINT["hwnd"] = 0
-    hwnd = _paint_nuovo(u)
-    _PAINT["hwnd"] = hwnd
-    _PAINT["processo"] = _processo(u, hwnd)
-    _ingrandisci(u, hwnd)
+    avanza(cornice.dice("Apro un foglio nuovo in Paint"))
     # Il PC resta sveglio (niente schermo spento o sospensione) finche' Jack disegna.
     stato_sveglio = ctypes.windll.kernel32.SetThreadExecutionState
     stato_sveglio(0x80000000 | 0x00000001 | 0x00000002)  # ES_CONTINUOUS | SYSTEM_REQUIRED | DISPLAY_REQUIRED
     try:
-        return _disegna_in_paint(u, foto, dettaglio, avanza, inizio)
+        return _disegna_in_paint(u, foto, dettaglio, avanza, inizio, _prendi_paint(u), tavole())
     finally:
         stato_sveglio(0x80000000)
         _PAINT.update(hwnd=0, disegna=False)
 
 
-def _disegna_in_paint(u, foto, dettaglio: str, avanza, inizio: float) -> str:
+def _disegna_in_paint(u, foto, dettaglio: str, avanza, inizio: float, posti: dict, tavole: list | None) -> str:
     from . import colori, cornice, pittore
-    posti = _prepara_paint(u)
-    _adatta_tela(u, foto.width / foto.height, pittore.LIVELLI[dettaglio][3])
+    avanza(cornice.dice("Guardo i particolari della foto"))
+    area = pittore.LIVELLI[dettaglio].area
+    pronto = _foglio_pronto(u, foto, posti, tavole, area)
+    if not pronto:
+        if posti.get("aperto"):   # il foglio non e' piu' quello bianco: se ne prende un altro, e il primo si chiude (e' di Jack, e non c'e' niente da salvare)
+            vecchio = _PAINT["hwnd"]
+            posti = _prendi_paint(u)
+            u.PostMessageW(vecchio, 0x0010, 0, 0)   # WM_CLOSE
+        _adatta_tela(u, foto.width / foto.height, area)
     try:
         posti["scala"] = u.GetDpiForWindow(_PAINT["hwnd"]) / 96
     except Exception:  # noqa: BLE001 - Windows vecchi
         posti["scala"] = 1.0
+    _clicca(u, posti["matita"]["x"], posti["matita"]["y"], 0.3)   # aprendo un'immagine Paint puo' cambiare attrezzo
     # La tela PRIMA dello spessore: cambiandolo, Paint mostra per un attimo la punta al centro della tela, e la
     # tela sembrava meta' (prova del 19/12).
     img, sx, sy = _schermo()
     l, t, r, b = _bordi_tela(img, _trova_tela(img))
     misura = _misura_scritta()
-    a_sinistra, sopra, a_destra, sotto = _orlo(img, l, t, r, b, misura)
+    in_piu = pronto["accanto"] if pronto else (0, 0)
+    a_sinistra, sopra, a_destra, sotto = _orlo(img, l, t, r, b, misura and (misura[0] - in_piu[0], misura[1] - in_piu[1]))
     l, t, r, b = l - a_sinistra, t - sopra, r + a_destra, b + sotto
     larga, alta = r - l + 1, b - t + 1
     orlo = [s for c_e, s in ((a_sinistra, (0, 0, 1, alta)), (sopra, (0, 0, larga, 1)), (a_destra, (larga - 1, 0, larga, alta)),
@@ -1367,10 +1767,14 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza, inizio: float) -> str:
         raise ErroreDisegno("Non trovo una tela bianca abbastanza grande in Paint: crea un foglio nuovo (ctrl+n) "
                             "o ingrandisci l'immagine, poi riprova.")
     im, (dx, dy, dw, dh) = adatta(foto, larga, alta)
+    im = pittore.senza_grana(im)
     quadro = _Quadro(u, posti, im, sx + l + dx, sy + t + dy, dettaglio, avanza, inizio,
                      [(a - dx, su - dy, c - dx, giu - dy) for a, su, c, giu in orlo],
-                     (larga, alta, (dx, dy, dw, dh), misura))
+                     (larga + in_piu[0], alta + in_piu[1], (dx, dy, dw, dh), misura))
+    if pronto:
+        quadro.tavole, quadro.tavolozza = tavole, _Tavolozza(u, posti, quadro.occhio, quadro.matita, sx + l, sy + t, pronto["dove"])
     _PAINT["disegna"] = True   # da qui, se l'utente usa il PC, si aspetta e si riprende
+    pulito = True
     try:
         _spessore(1)
         time.sleep(1.0)  # che sparisca l'anteprima della punta
@@ -1393,6 +1797,10 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza, inizio: float) -> str:
         for dove in orlo:
             tutto.paste((255, 255, 255), dove)
         tutto.paste(finito, (dx, dy))
+        if pronto:   # il disegno c'e' gia': se qui qualcosa va storto resta solo la tavolozza accanto
+            pulito = False
+            with contextlib.suppress(ErroreDisegno):
+                pulito = quadro.togli_tavolozza(larga, alta)
     finally:
         cornice.frecce(None)
         quadro.occhio.chiudi()
@@ -1400,12 +1808,14 @@ def _disegna_in_paint(u, foto, dettaglio: str, avanza, inizio: float) -> str:
     buf = io.BytesIO()
     finito.save(buf, "JPEG", quality=92)
     visti = colori.a_parole(colori.principali(foto))
-    ULTIMA.update(foto=base64.b64encode(buf.getvalue()).decode(), id=_ricorda_disegno(tutto),
+    ULTIMA.update(foto=base64.b64encode(buf.getvalue()).decode(), id=_ricorda_disegno(tutto, pulito),
                   qualita=quadro.livello, secondi=secondi, colori=visti)
     return (f"Disegno finito in Paint, qualita' {NOMI_QUALITA[quadro.livello]}: {quadro.colori} colori, {quadro.tratti} tratti "
             f"col mouse, in {secondi // 60} min {secondi % 60} s; il foglio e' {larga}x{alta} px"
             + (f", restano {sbagliati} puntini diversi dal piano" if sbagliati > 200 else "") + ". "
-            f"Colori della foto, misurati sui pixel: {visti}. Non e' ancora salvato: resta aperto in Paint.")
+            + ("Un avviso di Windows copriva il foglio: l'ho messo nel centro notifiche. " if _PAINT.get("avvisi") else "")
+            + ("" if pulito else "Nel foglio di Paint accanto al disegno e' rimasta la tavolozza dei colori: nel file salvato non c'e'. ")
+            + f"Colori della foto, misurati sui pixel: {visti}. Non e' ancora salvato: resta aperto in Paint.")
 
 
 # ------------------------------------------------------------------ salvare i disegni finiti
@@ -1426,16 +1836,16 @@ def _scrivi_elenco(elenco: list[dict]) -> None:
     (_cartella_disegni() / "elenco.json").write_text(json.dumps(elenco, ensure_ascii=False), encoding="utf-8")
 
 
-def _ricorda_disegno(foglio) -> str:
+def _ricorda_disegno(foglio, pulito: bool = True) -> str:
     """Una copia esatta del foglio finito, da parte: se l'utente chiude Paint prima di salvarlo, il disegno non e' perso.
-    Restano gli ultimi dodici. Ritorna il suo nome («» se non si riesce)."""
+    Restano gli ultimi dodici. «pulito»: in Paint c'e' solo il disegno, senza la tavolozza accanto. Ritorna il suo nome («» se non si riesce)."""
     try:
         cartella = _cartella_disegni()
         cartella.mkdir(parents=True, exist_ok=True)
         chi = f"d{int(time.time() * 10)}"
         foglio.save(cartella / f"{chi}.png")
         elenco = _elenco_disegni() + [{"id": chi, "quando": time.time(), "hwnd": _PAINT["hwnd"],
-                                       "processo": _PAINT["processo"], "salvato": ""}]
+                                       "processo": _PAINT["processo"], "salvato": "", "pulito": pulito}]
         for vecchio in elenco[:-12]:
             (cartella / f"{vecchio['id']}.png").unlink(missing_ok=True)
         _scrivi_elenco(elenco[-12:])
@@ -1485,11 +1895,11 @@ def _libero(cartella, nome: str):
 
 
 def _salva_da_paint(u, d: dict, dove) -> bool:
-    """Ctrl+S nel Paint di quel disegno, il nome nella finestra «Salva con nome» e Invio: cosi' anche Paint sa che e'
-    salvato, e chiudendolo non chiede niente. False se quel Paint non c'e' piu' o qualcosa non torna."""
+    """«Salva con nome» nel Paint di quel disegno: cosi' anche Paint sa che e' salvato, e chiudendolo non chiede niente. False se quel Paint non
+    c'e' piu', se accanto al disegno e' rimasta la tavolozza o se qualcosa non torna (allora si usa la copia)."""
     from . import pc_schermo
     hwnd = int(d.get("hwnd") or 0)
-    if not hwnd or hwnd not in _finestre_paint(u) or _processo(u, hwnd) != d.get("processo"):
+    if not hwnd or not d.get("pulito", True) or hwnd not in _finestre_paint(u) or _processo(u, hwnd) != d.get("processo"):
         return False
     _PAINT.update(hwnd=hwnd, processo=d["processo"])
     try:
@@ -1497,18 +1907,8 @@ def _salva_da_paint(u, d: dict, dove) -> bool:
             pc_schermo._metti_davanti(hwnd)
             _segna_mio()
             time.sleep(0.5)
-        _tasto("ctrl+s")
-        fine = time.time() + 6
-        while int(u.GetForegroundWindow() or 0) == hwnd and time.time() < fine:
-            time.sleep(0.05)
-        finestra = int(u.GetForegroundWindow() or 0)
-        if finestra == hwnd or _processo(u, finestra) != d["processo"]:
+        if not _finestra_file(u, SALVA_COME, dove):
             return False
-        time.sleep(0.5)
-        _tasto("ctrl+a")
-        _scrivi_unicode(str(dove))
-        time.sleep(0.2)
-        _tasto("invio")
         fine = time.time() + 12
         while time.time() < fine:
             if dove.exists() and dove.stat().st_size > 0:

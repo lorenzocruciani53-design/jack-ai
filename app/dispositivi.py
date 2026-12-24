@@ -44,6 +44,8 @@ def _impronte_eliminati() -> set:
             salvati = preferenze.interni(_ELIMINATI)  # solo le chiavi con "_" davanti si rileggono
             _eliminati[1] = set(salvati.get("_impronte") or []) | _eliminati[1]
         except Exception:  # noqa: BLE001 - database irraggiungibile: vale l'ultima risposta nota
+            if not _eliminati[0]:
+                raise  # mai letti da quando il server e' acceso (vedi revocato)
             return _eliminati[1]
         _eliminati[0] = time.monotonic() + 300
     return _eliminati[1]
@@ -101,12 +103,17 @@ def _adesso() -> datetime:
 
 
 def revocato(username: str, sid: str) -> bool:
-    scadenza, elenco = _revocati.get(username, (0, set()))
+    """Quel dispositivo e' stato scollegato? Col database irraggiungibile vale l'ultima risposta nota: chi e' dentro resta
+    dentro. Se di questo account non si sa ancora niente (server appena ripartito) l'errore arriva a chi chiama: si chiede
+    di riprovare, non si fa entrare chi forse era gia' fuori. Lo stesso in chiusa, nome_eliminato e users.bloccato_da_poco."""
+    scadenza, elenco = _revocati.get(username, (0, None))
     if time.monotonic() > scadenza:
         try:
             elenco = set(preferenze.interni(username).get("_revocati") or [])
         except Exception:
-            return sid in elenco  # database irraggiungibile: vale l'ultima risposta nota
+            if elenco is None:
+                raise
+            return sid in elenco
         if len(_revocati) > _MAX_IN_MEMORIA:  # una voce per ogni utente mai visto: la memoria non cresce all'infinito
             _revocati.clear()
         _revocati[username] = (time.monotonic() + _DURATA_CACHE, elenco)
@@ -118,12 +125,14 @@ _chiuse: dict[str, tuple[float, float, str]] = {}  # utente -> (scadenza della c
 
 def chiusa(username: str, firmata: float, sid: str | None = None) -> bool:
     """La sessione firmata a quell'ora e' stata chiusa da `chiudi_tutte` (password cambiata, sospensione)?"""
-    scadenza, fino, salva = _chiuse.get(username, (0, 0.0, ""))
+    scadenza, fino, salva = _chiuse.get(username, (0, None, ""))
     if time.monotonic() > scadenza:
         try:
             d = preferenze.interni(username)
             fino, salva = float(d.get("_sessioni_chiuse_fino") or 0), str(d.get("_sessione_salva") or "")
-        except Exception:  # noqa: BLE001 - database irraggiungibile: vale l'ultima risposta nota
+        except Exception:  # noqa: BLE001 - database irraggiungibile: come in revocato
+            if fino is None:
+                raise
             return firmata <= fino and not (sid and sid == salva)
         if len(_chiuse) > _MAX_IN_MEMORIA:
             _chiuse.clear()

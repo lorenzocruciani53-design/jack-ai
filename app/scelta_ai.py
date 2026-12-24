@@ -95,6 +95,10 @@ CLASSIFICA[SMISTA] = (("super", SPENTO), ("qwen", SPENTO))
 # Chi rilegge una risposta gia' data (rilettura.py): nessuno aspetta, quindi pensa. gpt-oss e Qwen no: hanno 100 risposte al giorno, servono a chi scrive.
 RILEGGE = "rilegge"
 CLASSIFICA[RILEGGE] = (("super", ALTO), ("ultra", MEDIO))
+# Un progetto intero da controllare (progetti_controllo.py): tanto materiale da confrontare, quindi chi ha spazio e pensa. Chi rilegge e' un'altra.
+PROGETTO, PROGETTO_RILEGGE = "progetto", "progetto_rilegge"
+CLASSIFICA[PROGETTO] = (("ultra", MEDIO), ("super", MEDIO), ("gemma", SPENTO), ("glm", MEDIO), ("oss", MEDIO))
+CLASSIFICA[PROGETTO_RILEGGE] = (("super", ALTO), ("ultra", MEDIO), ("gemma", SPENTO), ("glm", MEDIO), ("oss", MEDIO))
 # Una domanda da ragionare a fondo (ragionamento.profonda) o un lavoro lungo, qualunque sia il campo.
 A_FONDO = (("ultra", MEDIO), ("super", ALTO), ("glm", ALTO), ("oss", ALTO))
 

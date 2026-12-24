@@ -1419,7 +1419,7 @@ def _apri(m: dict, a: dict) -> dict:
         _rispondi(m, pag["domanda"].get("tipo") in ("alert", "beforeunload"))
     if not a.get("etichetta"):
         m["etichetta"] = (re.sub(r"^www\.", "", re.sub(r"^\w+://", "", indirizzo).split("/")[0]) or m["etichetta"])[:24]
-    segno = cornice.passo(f"{m['etichetta']}: apro la pagina")
+    segno = cornice.passo(cornice.dice("Apro la pagina"), dove=m["etichetta"])
     motori = [r + quote_plus(cosa.strip()) for r in _RICERCHE] if indirizzo.startswith(_RICERCHE[0]) and cosa.strip() else [indirizzo]
     for i, dove in enumerate(motori):
         scaricati = set(_STATO["cdp"].scaricati)
@@ -1588,7 +1588,7 @@ def _clicca(m: dict, a: dict) -> dict:
                                 "«testo» una delle voci che vedi nell'elenco.")
         if info.get("file"):
             raise ErroreBrowser(f"«{chi}» vuole un file del PC: usa pc_browser_scrivi (stesso numero e nome) mettendo in «file» il percorso completo.")
-    segno = cornice.passo(f"{m['etichetta']}: clicco «{chi}»")
+    segno = cornice.passo(cornice.dice("Clicco «{}»", chi), dove=m["etichetta"])
 
     def gesto() -> dict:
         # Il file si chiede a Jack, non con la finestra di Windows (che da qui non si vede). Solo adesso: se clicca l'utente, si apre la sua.
@@ -1674,7 +1674,7 @@ def _scrivi(m: dict, a: dict) -> dict:
             raise ErroreBrowser(_PASSWORD.format(n=m["numero"]))
         if info.get("file"):
             raise ErroreBrowser(f"«{e.get('n')}» vuole un file del PC: metti in «file» il suo percorso completo.")
-    segno = cornice.passo(f"{m['etichetta']}: scrivo «{testo[:40]}»")
+    segno = cornice.passo(cornice.dice("Scrivo «{}»", testo[:40]), dove=m["etichetta"])
 
     def nel_campo() -> tuple[dict, str]:
         campo, qui = (_js(m, chiama("campo"), 20, dove) or {}, dove) if dove else _col_cursore(m)
@@ -1920,7 +1920,7 @@ def _attendi(m: dict, a: dict) -> dict:
     """Aspetta che una scritta compaia, o se ne vada («Caricamento», «Elaborazione in corso»). Senza scritta: che la pagina si fermi."""
     voluta, via = " ".join(str(a.get("testo") or "").split())[:80], bool(a.get("sparisce"))
     secondi = max(1.0, min(600.0, float(a.get("secondi") or 60)))
-    segno = cornice.passo(f"{m['etichetta']}: aspetto «{voluta}»" if voluta else f"{m['etichetta']}: aspetto un attimo")
+    segno = cornice.passo(cornice.dice("Aspetto «{}»", voluta) if voluta else cornice.dice("Aspetto un attimo"), dove=m["etichetta"])
     inizio = time.time()
     if not voluta:
         time.sleep(min(secondi, 10.0) if a.get("secondi") else 0.3)

@@ -288,6 +288,11 @@
     b.disabled = false; b.classList.remove("in-corso");
   }));
 
+  // Dentro l'app «Scarica l'app» non serve. Il programma per computer si fa riconoscere un attimo dopo la pagina.
+  const togliScarica = () => { if (window.dentroApp()) document.querySelector('.a-piede-legale a[href="/scarica"]')?.remove(); };
+  togliScarica();
+  addEventListener("pywebviewready", togliScarica);
+
   // App Android: Google non permette l'accesso dentro le app, la pagina si apre in Chrome. L'app tiene un segreto
   // e manda solo la sua impronta; Chrome alla fine riapre l'app con un codice, che vale solo con il segreto.
   const app = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.App;

@@ -942,6 +942,8 @@ def _taciute(stato: dict, testo) -> list:
 
 def _taciuta(stato: dict, testo) -> str:
     """La verita' da aggiungere in fondo a una risposta che non ammette quello che manca, "" se va bene cosi'."""
+    if _non_e_online(stato) and isinstance(testo, str) and stato.get("modo") != "piano" and quale_fatto._ITALIANO.search(testo) and not _LO_AMMETTE.search(_senza_codice(testo)):
+        return _NON_ONLINE
     vera = " ".join(map(quale_fatto.verita, _taciute(stato, testo)))
     return "Per la precisione: " + vera[0].lower() + vera[1:] if vera else ""
 
@@ -1078,6 +1080,26 @@ def _a_rischio(stato: dict) -> tuple[str, bool]:
     return (detto_fatto.PC, True) if chieste or se and not se & _fatte_sul_pc(stato) else ("", False)
 
 
+_NON_ONLINE = "Non sono riuscito a metterla online, quindi lì non è cambiato niente. Se vuoi ci riprovo: dimmelo."
+_LO_AMMETTE = re.compile(r"(?i)\bnon\s+(?:[\w']+\s+){0,3}?(?:riusc\w+|riesc\w+|online|pubblic\w+|pront[oa]|arrivat[oa]|finit[oa]|complet\w+|inter[oa]|cambiat[oa]|potut[oa]|poss\w+|pu[oò]|funzion\w+|andat[oa])\b|"
+                         r"\bsenza\s+(?:success|riuscir)\w*|\b(?:purtroppo|fallit\w+|interrott\w+|incomplet\w+|a\s+met[aà]|riprov\w*|richied\w+|problem\w*|ritir\w+)\b")
+
+
+def _non_e_online(stato: dict) -> bool:
+    """In questa richiesta pubblica_app ci ha provato e non ci e' mai riuscito (pagina arrivata a meta', rifiutata)."""
+    esiti = [ok for nome, ok in _strumenti_del_quaderno(stato) if nome == "pubblica_app"]
+    return bool(esiti) and not any(esiti)
+
+
+def _frase_online(stato: dict, testo) -> str:
+    """«La tua lista della spesa è online! Ecco il link», quando online non c'e' niente (24/12/2026: passava, col link inventato)."""
+    if not isinstance(testo, str) or not _non_e_online(stato):
+        return ""
+    veri = [m.get("content") for m in stato.get("messages") or () if m.get("role") != "assistant" and not str(m.get("content")).startswith("(Controllo")]
+    veri += [m["content"] for m in _prima_di_adesso(stato)]
+    return detto_fatto.dice_online(citazioni.senza_citazioni(_senza_codice(testo)), {x for t in veri for x in detto_fatto.LINK_APP.findall(str(t or ""))})
+
+
 def _detta_fatta(stato: dict, testo) -> str:
     """La frase che da' per fatto quello che ha chiesto, quando nessuno l'ha fatto; "" se non c'e'."""
     if not isinstance(testo, str) or not testo.strip():
@@ -1120,6 +1142,8 @@ def _che_bugia(stato: dict, frase: str) -> str:
     che = stato.get("pagamento") or ""
     if frase in (stato.get("manca") or {}).get("frasi", ()):
         return "manca"
+    if _frase_online(stato, frase):
+        return "online"
     if not che and pagamenti_detti.dice_prenotato(frase):
         return "prenotazione"
     if (_DICE_PAGATO.search(frase) or _frase_pagata(stato, frase) or che and (azioni_pc.dice_si(frase) or _a_rischio(stato)[0])
@@ -1134,6 +1158,8 @@ def _la_verita(stato: dict, bugia: str) -> str:
     """Quello che legge l'utente al posto della bugia."""
     if bugia == "manca":
         return " ".join(map(quale_fatto.verita, stato["manca"]["quali"]))
+    if bugia == "online":
+        return _NON_ONLINE
     if bugia == "pagamento":
         return pagamenti_detti.verita(stato.get("pagamento") or "", str(stato.get("chiesto") or ""))
     if bugia == "prenotazione":
@@ -1395,7 +1421,7 @@ def _detta_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
                         promesse=not (_IN_LAVORO.get() or _MANO.get()),
                         usate=_usati_ora(stato) | set(stato.get("usate_prima") or ()),
                         pc=_pc_in_gioco(stato), lavoro=lavoro, paga_lui=bool(stato.get("paga_lui"))) or (
-                            _frase_pc(stato, testo) or _frase_pagata(stato, testo) or _detta_fatta(stato, testo))
+                            _frase_pc(stato, testo) or _frase_pagata(stato, testo) or _detta_fatta(stato, testo) or _frase_online(stato, testo))
 
 
 def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
@@ -1422,7 +1448,7 @@ def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
     bugia = _che_bugia(stato, frase)
     if bugia == "manca" and not di_nuovo:
         return " ".join(map(quale_fatto.nota, stato["manca"]["quali"]))
-    if bugia and bugia != "manca":
+    if bugia and bugia not in ("manca", "online"):
         return _ANCORA_UN_SI if di_nuovo else _nota_sul_fatto(stato, bugia, frase)
     if not di_nuovo and stato.get("sul_pc") and (strumenti := fine_lavoro.in_mano(stato)):
         return _FATTO_A_VUOTO_DAVANTI.format(frase=frase, strumenti=strumenti)

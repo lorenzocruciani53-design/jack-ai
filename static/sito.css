@@ -824,23 +824,23 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .jc-conv .fatto-j { color: var(--testo); }
 .jc-conv .fatto-j .chip-j { margin-top: 6px; }
 /* la scheda del permesso, come in Jack Code (stile-piani-code.css) */
-.code-consenso { width: 100%; max-width: 580px; padding: 12px 14px; border: 1px solid var(--bordo-forte); border-radius: 16px; background: var(--bg-card); transition: border-color .2s; }
-.cs-testa { display: flex; align-items: center; gap: 8px; font-size: .93em; line-height: 1.35; }
-.cs-testa b { font-weight: 650; }
-.cs-icona { flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 9px; background: color-mix(in srgb, var(--accento) 14%, transparent); color: var(--accento-chiaro); }
-.cs-icona svg { width: 14px; height: 14px; }
-.cs-comando { margin: 9px 0 7px; padding: 8px 10px; border-radius: 10px; background: var(--bg-tenue); font: .86em/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--testo); }
-.cs-dove { display: flex; align-items: center; gap: 6px; color: var(--muto); font-size: .8em; }
-.cs-dove svg { width: 12px; height: 12px; flex: none; }
-.cs-azioni { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.cs-azioni span { padding: 6px 12px; border-radius: 10px; background: var(--bg-tenue); color: var(--testo); font-size: .88em; font-weight: 600; transition: transform .12s; }
-.cs-azioni .cs-si { background: var(--accento); color: #fff; }
-.cs-azioni .cs-si.premuto { transform: scale(.94); }
+.code-consenso { width: 100%; max-width: 580px; padding: 16px 18px; border: 1px solid var(--bordo); border-radius: 20px; background: var(--bg-card); box-shadow: 0 10px 30px -14px rgba(0,0,0,.6); }
+.cs-testa { display: flex; align-items: flex-start; gap: 11px; }
+.cs-orbita { flex: none; width: 22px; height: 22px; color: #f0a13a; overflow: visible; } .cs-orbita ellipse { fill: none; stroke: currentColor; stroke-width: 1.4; opacity: .8; } .cs-orbita circle { fill: currentColor; }
+.cs-domanda { flex: 1; min-width: 0; font-size: 1.04em; font-weight: 620; line-height: 1.35; letter-spacing: -.01em; }
+.cs-perche { margin-top: 9px; color: var(--muto); font-size: .92em; line-height: 1.45; }
+.cs-messaggio { margin-top: 12px; padding: 11px 13px; border-radius: 14px; background: var(--bg-sopra); font-size: .96em; line-height: 1.45; }
+.cs-dove { margin-top: 8px; color: var(--muto); font-size: .84em; }
+.cs-azioni { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 15px; }
+.cs-azioni span:not(.cs-esito) { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--bordo-forte); border-radius: 13px; font-size: .94em; font-weight: 600; line-height: 1.25; text-align: center; transition: transform .12s; }
+.cs-azioni .cs-si:not(.cs-esito) { flex-grow: 1.6; border-color: transparent; background: var(--accento); color: #fff; }
+.cs-azioni .cs-sempre:not(.cs-esito) { flex: 1 0 100%; margin: -2px 0 -7px; padding: 4px; border: 0; color: var(--muto); font-size: .88em; font-weight: 550; }
+.cs-azioni .cs-si.premuto { transform: scale(.95); }
 .cs-esito { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-size: .86em; font-weight: 600; animation: sorge .25s var(--facile) forwards; opacity: 0; }
 .cs-esito svg { width: 14px; height: 14px; }
 .code-consenso.deciso { border-color: var(--bordo); }
-.tel .code-consenso { padding: 10px 11px; font-size: 11.5px; } .tel .cs-azioni span { padding: 5px 9px; }
-.tel .cs-comando { margin: 7px 0 5px; padding: 6px 8px; }
+.tel .code-consenso { padding: 11px 12px; border-radius: 15px; font-size: 11.5px; } .tel .cs-testa { gap: 7px; } .tel .cs-orbita { width: 16px; height: 16px; }
+.tel .cs-azioni { gap: 6px; margin-top: 10px; } .tel .cs-azioni span:not(.cs-esito) { padding: 6px 8px; border-radius: 10px; } .tel .cs-azioni .cs-sempre:not(.cs-esito) { padding: 3px; }
 /* anteprima del PDF nel pannello */
 .jc-doc { position: absolute; inset: 0; padding: 18px 16px; display: flex; flex-direction: column; gap: 6px; font-size: 10.5px; opacity: 0; transform: translateY(6px); transition: opacity .45s var(--facile), transform .45s var(--facile); }
 .jc-doc b { color: #2563eb; letter-spacing: .1em; font-size: 12px; text-transform: uppercase; } .jc-doc-sotto { color: #666; }
@@ -860,8 +860,6 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .jc-app .app-corpo { grid-template-rows: minmax(0, 1fr); min-height: 0; height: 100%; }
 .jc-app .centro, .jc-app .conv { min-height: 0; }
 .jc-app .conv { padding-bottom: 4px; }
-.cs-azioni span:not(.cs-si) { background: var(--bg-sopra); }
-.tel .cs-azioni { gap: 5px; } .tel .cs-azioni span { font-size: 10.5px; }
 
 /* ══ Paint vero (Windows 11) a tutto schermo, con la cornice di Jack. Disegnato a misura fissa e scalato. ══ */
 .pc-schermo:has(.pw) .win-barra, .pc-schermo:has(.pw) .mac-menu, .pc-schermo:has(.pw) .mac-dock { display: none; }
@@ -929,64 +927,47 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .pb-jack::after { content: ""; position: absolute; bottom: 1px; width: 6px; height: 3px; border-radius: 2px; background: #8a8a8a; }
 .pb-ora { position: absolute !important; inset-inline-end: 12px; width: auto !important; display: flex !important; flex-direction: column; align-items: flex-end; font-size: 11.5px; line-height: 1.35; color: #1b1b1b; }
 .pb-ora small { font-size: 11.5px; }
-/* la cornice di Jack (app/cornice.py): bordo colorato che gira, pillola in alto, passaggi a destra, «Ferma Jack» */
+/* la cornice di Jack (app/cornice.py, cornice_scheda.py): un filo di luce che gira, la scheda in alto a destra, il contorno del cursore */
 .jk { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .45s var(--facile); }
 .pw.jack .jk { opacity: 1; }
 .jk-bordo, .jk-alone { position: absolute; inset: 0; overflow: hidden; }
-.jk-bordo { padding: 4px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-.jk-alone { opacity: .32; -webkit-mask: linear-gradient(90deg, #000, transparent 22px, transparent calc(100% - 22px), #000), linear-gradient(#000, transparent 22px, transparent calc(100% - 22px), #000);
-  mask: linear-gradient(90deg, #000, transparent 22px, transparent calc(100% - 22px), #000), linear-gradient(#000, transparent 22px, transparent calc(100% - 22px), #000); }
+.jk-bordo { padding: 2.5px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.jk-alone { opacity: .3; -webkit-mask: linear-gradient(90deg, #000, transparent 15px, transparent calc(100% - 15px), #000), linear-gradient(#000, transparent 15px, transparent calc(100% - 15px), #000);
+  mask: linear-gradient(90deg, #000, transparent 15px, transparent calc(100% - 15px), #000), linear-gradient(#000, transparent 15px, transparent calc(100% - 15px), #000); }
 .jk-bordo i, .jk-alone i { position: absolute; left: 50%; top: 50%; width: 1320px; height: 1320px; margin: -660px 0 0 -660px;
-  background: conic-gradient(from 0deg, #3e7aff, #7b5cff, #c668ff, #40beff, #ffffff 8%, #3e7aff 14%, #7b5cff, #c668ff, #40beff, #3e7aff); animation: jk-gira 7s linear infinite; animation-play-state: paused; }
-.pw.jack.in-vista .jk-bordo i, .pw.jack.in-vista .jk-alone i { animation-play-state: running; }
+  background: conic-gradient(#2563eb 70%, #5b8bf0 90%, #bfdbfe 99%, #2563eb); animation: jk-gira 6s linear infinite; animation-play-state: paused; }
+.pw.jack.in-vista :is(.jk-bordo i, .jk-alone i, .jk-cometa) { animation-play-state: running; }
 @keyframes jk-gira { to { transform: rotate(1turn); } }
-.pw.rosso .jk-bordo i, .pw.rosso .jk-alone i { filter: hue-rotate(130deg) saturate(1.3); }
-.jk-ang { position: absolute; width: 26px; height: 26px; border: 3.5px solid rgba(190,200,255,.95); border-radius: 12px 0 0 0; border-right: 0; border-bottom: 0; }
-.jk-ang:nth-of-type(1) { left: 9px; top: 9px; } .jk-ang:nth-of-type(2) { right: 9px; top: 9px; transform: scaleX(-1); }
-.jk-ang:nth-of-type(3) { left: 9px; bottom: 9px; transform: scaleY(-1); } .jk-ang:nth-of-type(4) { right: 9px; bottom: 9px; transform: scale(-1); }
-.jk-pillola { position: absolute; left: 50%; top: 12px; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; padding-inline-start: 10px; border-radius: 99px;
-  background: rgba(14,18,34,.94); box-shadow: 0 0 0 1.5px rgba(150,160,255,.9), 0 8px 24px rgba(0,0,0,.25); color: #fff; font-weight: 600; font-size: 14px; white-space: nowrap;
-  transform: translate(-50%, -64px); transition: transform .5s var(--facile); }
-.pw.jack .jk-pillola { transform: translate(-50%, 0); }
-.jk-sfera { position: relative; width: 22px; height: 22px; } .jk-sfera::before, .jk-sfera::after { content: ""; position: absolute; inset: 0; margin: auto; border-radius: 50%; }
-.jk-sfera::before { background: rgba(110,130,255,.55); animation: jk-respiro 1.5s ease-in-out infinite; } .pw:not(.jack.in-vista) .jk-sfera::before, .pw:not(.jack.in-vista) .jk-luce, .pw:not(.jack.in-vista) .jk-riga.ora::before { animation-play-state: paused; } .jk-sfera::after { width: 10px; height: 10px; background: #fff; }
-@keyframes jk-respiro { 50% { transform: scale(.72); opacity: .6; } }
-.jk-pillola kbd { margin-inline-start: 8px; padding: 3px 8px; border-radius: 6px; background: #30374f; box-shadow: inset 0 0 0 1px #828cb4; color: #e1e6ff; font: 600 10.5px/1.2 inherit; }
-.pw.finito .jk-pillola kbd { display: none; }
-.jk-pannello { position: absolute; inset-inline-end: 16px; top: 62px; width: 262px; border-radius: 14px; background: rgba(12,16,32,.93); box-shadow: inset 0 0 0 1px rgba(122,140,255,.6); color: #fff; transform: translateX(90px); opacity: 0; transition: transform .5s var(--facile), opacity .4s; }
-.pw.jack .jk-pannello { transform: none; opacity: 1; }
-.jk-testa { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 14px; border-bottom: 1px solid rgba(255,255,255,.12); }
-.jk-testa i { width: 8px; height: 8px; border-radius: 50%; background: #6f8bff; box-shadow: 0 0 8px #6f8bff; }
-.jk-testa b { font-size: 12.5px; } .jk-testa small { margin-inline-start: auto; color: #96a0c3; font-size: 11px; font-variant-numeric: tabular-nums; }
-.jk-righe { padding: 5px 0 7px; }
-.jk-riga { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 5px 14px; color: #b0b8d6; font-size: 11.5px; line-height: 1.35; animation: jk-entra .3s var(--facile) both; }
-.jk-riga.ora { color: #fff; }
-.jk-riga::before { content: ""; flex: none; width: 15px; height: 15px; margin-top: .5px; border-radius: 50%; background: #34c77b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.2 2.2 4.8-4.8' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100%; }
-.jk-riga.ora::before { background: none; border: 2px solid rgba(255,255,255,.18); border-top-color: #8ca0ff; animation: jk-gira .75s linear infinite; box-sizing: border-box; }
-@keyframes jk-entra { from { opacity: 0; transform: translateX(30px); } }
-.jk-ferma { position: absolute; left: 50%; bottom: 74px; display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 20px; padding-inline-start: 16px; border-radius: 99px;
-  background: rgba(14,18,34,.94); box-shadow: 0 0 0 2px rgba(255,120,140,.95), 0 8px 24px rgba(0,0,0,.3); color: #fff; font-weight: 600; font-size: 14.5px;
-  transform: translate(-50%, 80px); transition: transform .5s var(--facile), opacity .3s; }
-.jk-ferma i { width: 13px; height: 13px; border-radius: 3px; background: #ff5a70; }
-.pw.jack .jk-ferma { transform: translate(-50%, 0); } .pw.finito .jk-ferma { opacity: 0; }
+.jk-scheda { position: absolute; right: 14px; top: 42px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 27px; grid-template-rows: 27px auto 1fr; align-items: center; column-gap: 9px; width: 320px; height: 88px; padding: 13px 13px 10px 8px;
+  border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px #e7e5e0, 0 7px 22px rgba(12,18,34,.28); color: #1c1b19; font-family: Inter, "Segoe UI", system-ui, sans-serif; transform: translateY(-12px) scale(.85); transform-origin: top right; opacity: 0; transition: transform .5s var(--facile), opacity .3s; }
+.pw.jack .jk-scheda { transform: scale(.85); opacity: 1; }
+.jk-orbita { width: 34px; height: 34px; overflow: visible; }
+.jk-orbita path { fill: none; stroke: #2563eb; stroke-width: 1.5; opacity: .42; } .jk-orbita circle { fill: #2563eb; stroke: none; }
+.jk-nucleo { transition: transform .5s cubic-bezier(.3,1.7,.5,1); } .jk-cometa { transform: translate(10px, 0); animation: jk-orbita 1.9s linear infinite; animation-play-state: paused; }
+@keyframes jk-orbita { 12.5% { transform: translate(7.1px, 2.9px); } 25% { transform: translate(0, 4.1px) scale(1.1); } 37.5% { transform: translate(-7.1px, 2.9px); } 50% { transform: translate(-10px, 0) scale(.85); }
+  62.5% { transform: translate(-7.1px, -2.9px) scale(.7); } 75% { transform: translate(0, -4.1px) scale(.65); } 87.5% { transform: translate(7.1px, -2.9px) scale(.7); } 100% { transform: translate(10px, 0); } }
+.jk-scheda b { min-width: 0; overflow: hidden; font-size: 13.6px; font-weight: 620; letter-spacing: -.01em; white-space: nowrap; text-overflow: ellipsis; }
+.jk-tempo { color: #8b8780; font-size: 11.2px; font-variant-numeric: tabular-nums; }
+.jk-stop { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; background: #1c1b19; transition: background .3s; } .jk-stop i { width: 9px; height: 9px; border-radius: 2.5px; background: #fff; }
+.jk-frase { grid-column: 2 / -1; overflow: hidden; color: #6d6a64; font-size: 11.6px; line-height: 1.5; white-space: nowrap; text-overflow: ellipsis; }
+.jk-barra { grid-column: 1 / -1; align-self: end; height: 3.2px; margin-inline: 8px 3px; border-radius: 2px; background: #e7e5e0; overflow: hidden; }
+.jk-barra i { display: block; height: 100%; border-radius: 2px; background: #2563eb; transform: scaleX(0); transform-origin: 0 50%; } [dir="rtl"] .jk-barra i { transform-origin: 100% 50%; }
+.pw.finito .jk-stop { background: #15803d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 27 27'%3E%3Cpath d='M8.9 13.8l3.3 3.3 6.1-6.8' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.pw.finito :is(.jk-stop i, .jk-tempo) { visibility: hidden; } .pw.finito .jk-cometa { opacity: 0; } .pw.finito .jk-nucleo { transform: scale(1.63); } .pw.finito .jk-orbita path { opacity: .9; }
 .jk-cursore { position: absolute; left: 0; top: 0; width: 20px; height: 22px; opacity: 0; transition: opacity .3s; will-change: transform; }
 .pw.mano .jk-cursore { opacity: 1; }
 .jk-cursore.va { transition: transform .62s cubic-bezier(.45,.05,.25,1), opacity .3s; }
-.jk-cursore svg { position: relative; width: 22px; height: 24px; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); }
-.jk-luce { position: absolute; left: -9px; top: -9px; width: 20px; height: 20px; border-radius: 50%; background: rgba(96,130,255,.55); animation: jk-respiro 1.2s ease-in-out infinite; }
-.jk-fumetto { position: absolute; left: 18px; top: 22px; padding: 6px 11px; border-radius: 11px; background: rgba(14,18,36,.9); box-shadow: inset 0 0 0 1.3px rgba(122,140,255,.92);
-  color: #eef1ff; font-size: 12px; font-weight: 500; white-space: nowrap; opacity: 0; transition: opacity .25s; }
-.jk-fumetto.si { opacity: 1; }
+.jk-cursore svg { position: relative; left: -3px; top: -3px; width: 26px; height: 29px; filter: drop-shadow(0 0 5px rgba(37,99,235,.6)); }
 .jk-onda { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
-.jk-onda::before, .jk-onda::after { content: ""; position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; border: 3px solid rgba(130,150,255,.9); opacity: 0; transform: scale(.1); }
+.jk-onda::before, .jk-onda::after { content: ""; position: absolute; left: -32px; top: -32px; width: 64px; height: 64px; border-radius: 50%; border: 2.5px solid rgba(37,99,235,.85); opacity: 0; transform: scale(.1); }
 .jk-onda.via::before { animation: jk-clic .6s ease-out; } .jk-onda.via::after { animation: jk-clic .6s .16s ease-out; }
 @keyframes jk-clic { 0% { opacity: 1; transform: scale(.1); } 100% { opacity: 0; transform: scale(1); } }
 /* finestra stretta (telefono): Paint mostra solo i gruppi essenziali, come fa davvero */
 .pw-stretto .pw-poco, .pw-stretto .pw-dx, .pw-stretto .pw-stato > span:nth-child(2) { display: none; }
 .pw-stretto .pw-tav { grid-template-columns: repeat(10, 15px); gap: 4px; } .pw-stretto .pw-tav i { width: 15px; height: 15px; }
 .pw-stretto .pw-zoom i { width: 60px; }
-.pw-stretto .jk-pannello { width: 236px; top: 60px; inset-inline-end: 12px; }
-@media (prefers-reduced-motion: reduce) { .jk-bordo i, .jk-alone i, .jk-sfera::before, .jk-luce { animation: none !important; } }
+.pw-stretto .jk-scheda { width: 292px; right: 10px; top: 34px; }
+@media (prefers-reduced-motion: reduce) { .jk-bordo i, .jk-alone i, .jk-cometa { animation: none !important; } }
 
 /* ══ La chiamata di Jack, rifinita ══ */
 .tel-chiamata { background: #0b0d14; overflow: hidden; padding-top: 50px; }
@@ -1297,7 +1278,6 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .mn-piatto small { grid-column: 1 / -1; color: #6d5a48; font-size: 12.5px; line-height: 1.45; }
 .sc-permesso { display: grid; gap: 14px; }
 .sc-permesso .code-consenso { max-width: none; padding: 18px; border-radius: 20px; background: var(--bg); font-size: 15px; text-align: start; }
-.sc-permesso .cs-nota { margin: 10px 0 0; color: var(--muto); font-size: 13.5px; line-height: 1.5; }
 
 .piano-breve p.cosa { margin-top: 8px; font-size: 14px; }
 @media (max-width: 760px) {
@@ -1311,7 +1291,6 @@ canvas.puntini.grande { width: min(320px, 76vw); height: min(320px, 76vw); max-w
 .banco .pd-tu > span { min-width: 0; }
 .banco .chip-j { max-width: 100%; font-size: 11px; overflow-wrap: anywhere; }
 .banco .chip-j .pdf.doc { background: #2b66c9; }
-.banco .cs-comando { font-family: inherit; }
 @media (max-width: 900px) { .vita { height: 386px; } }
 /* Una scheda non diventa mai piu' larga della sua colonna: in tamil e in malayalam le parole lunghe allargavano la pagina Piani */
 :is(.piani, .griglia, .tre, .quattro, .passi4, .fiducia-g, .profili, .voci, .memoria, .uso, .piede-mappa, .riga-f) > * { min-width: 0; }

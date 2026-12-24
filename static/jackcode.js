@@ -7,7 +7,7 @@
 // - Un account puo' avere piu' PC (anche insieme): dal telefono si sceglie su quale lavorare.
 // - Accanto alla chat, il pannello «Anteprima» mostra i siti che Jack costruisce (si aggiorna da
 //   solo) e «Modifiche» i file cambiati in questa sessione, riga per riga, con «Annulla».
-// - Quando Jack vuole eseguire un comando, in chat compare la richiesta con «Esegui» / «No».
+// - Quando a Jack serve un permesso, in chat compare la domanda in parole semplici, con il comando vero sotto.
 (function () {
   "use strict";
 
@@ -88,8 +88,13 @@
   // Dentro Jack.exe (o nell'app di Jack sul PC): la prima volta che entri con un account la pagina chiede
   // «Avviare la connessione?», qui e sui telefoni dell'account; basta un si' da una parte. Da li' in poi il PC
   // si collega da solo. Se l'hai scollegato per sempre non lo chiede piu': si rifa' da «I tuoi PC».
-  const ponte = () => (window.pywebview && window.pywebview.api && window.pywebview.api.collega_pc ? window.pywebview.api : null);
+  const ponte = () => { // in un riquadro si passa dalla pagina che lo contiene: il programma parla solo con quella
+    try { const p = (RIQUADRO ? window.parent : window).pywebview?.api; return p?.collega_pc ? p : null; } catch { return null; }
+  };
   const aspetta = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // Password cambiata o «Esci da tutti»: il server non accetta piu' il codice di questo computer. Il programma lo tiene
+  // ancora, e quindi si crede collegato, ma va ricollegato da qui. La frase e' quella di ws_pc (rotte_code.py).
+  const daRifare = (st) => !!st?.configurato && st.stato === "errore" && /non più valido/i.test(st.messaggio || "");
   const nomeSistema = (s) => (/darwin|mac/i.test(s || "") ? "Mac" : /windows/i.test(s || "") ? (/\d/.test(s) ? s : "Windows") : s || "");
   async function elencoPc() {
     try { const r = await fetch("/api/code/pc"); return r.ok ? await r.json() : null; } catch { return null; }
@@ -223,8 +228,11 @@
       let st = {};
       try { st = (await p.stato_pc()) || {}; } catch { return; }
       if (st.rifiutato || !st.pc_id) return;
-      altro = !!st.configurato;
-      if (altro && (!st.utente || st.utente === account.username)) return; // gia' collegato a questo account
+      altro = !!st.configurato && !daRifare(st);
+      if (altro && (!st.utente || st.utente === account.username)) { // gia' collegato a questo account
+        if (st.stato !== "collegato") window.jackRicollegaPc(); // o quasi: il server puo' ancora dire di no
+        return;
+      }
       idQui = st.pc_id;
       mio = { pc_id: st.pc_id, sistema: nomeSistema(st.sistema), host: st.host || "" };
     } else {
@@ -239,6 +247,24 @@
     }
     proponiQuesto(mio, altro);
   }
+  // Per due minuti guarda se il server ha detto di no a questo computer (password appena cambiata, o «Esci da tutti»: vedi
+  // impostazioni.js). Se si', la domanda torna da sola, senza dover riaprire Jack.
+  let guardo = false;
+  window.jackRicollegaPc = async () => {
+    if (guardo) return;
+    guardo = true;
+    let no = false;
+    try {
+      for (let i = 0; i < 40 && !no && ponte(); i++) {
+        await aspetta(3000);
+        no = daRifare(await ponte().stato_pc());
+      }
+    } catch { /* la finestra si sta chiudendo */ }
+    guardo = false;
+    if (!no) return;
+    collegamentoTentato = false;
+    collegaDaSolo();
+  };
   async function proponiQuesto(mio, altro) {
     let scheda = null, finito = false, giri = 0;
     const collega = async () => {
@@ -334,51 +360,42 @@
     listaMessaggi()?.appendChild(riga);
     return true;
   };
-  const TITOLI_PERMESSO = {
-    schermo: (d) => `Jack vuole usare mouse e tastiera di <b>${esc(d.pc)}</b>`,
-    file: (d) => `Jack vuole cambiare un file${d.pc && d.pc !== "Jack online" ? ` su <b>${esc(d.pc)}</b>` : ""}`,
-    sistema: (d) => `Jack vuole cambiare un'impostazione di <b>${esc(d.pc)}</b>`,
-    comando: (d) => `Jack vuole eseguire un comando su <b>${esc(d.pc)}</b>`,
-    accendi: (d) => `Jack vuole accendere <b>${esc(d.pc)}</b>`,
-    messaggio: (d) => d.a ? `Jack vuole mandare un messaggio a <b>${esc(d.a)}</b>` : `Jack vuole mandare un messaggio`,
-    connettore: (d) => `Jack vuole ${esc(d.azione || "usare un'app")} con <b>${esc(d.dove || "un'app collegata")}</b>`,
-    estraneo: (d) => `Jack vuole ${esc(d.azione || "fare una cosa")}`, // non l'hai chiesta tu: viene da un testo che ha letto
-    elimina: (d) => { const n = Number(d.quante) || 0; return `Jack vuole eliminare <b>${n}</b> ${n === 1 ? "chat" : esc(d.cosa || "chat")}`; },
-  };
+  // La domanda la scrive il server in parole semplici, mai l'AI (app/domande.py): «Aggiorno Firefox sul Portatile?». Qui, se serve, si traduce.
+  const domandaDi = (p) => window.traduciModello?.(...(p.modello || [])) || p.titolo || (window.traduciTesto || String)("Posso andare avanti?");
   // Le chat da eliminare: i primi titoli e quante altre.
-  const elencoChat = (d) => `<div class="cs-messaggio">${(Array.isArray(d.titoli) ? d.titoli : []).map((t) => esc(t)).join("\n")}${Number(d.altre) > 0 ? `\n… e altre ${Number(d.altre)}` : ""}</div>`;
-  // Un messaggio a qualcuno: si vede a chi e cosa. «Sempre a Ennio» c'e' solo se il server ha letto quel nome in cima alla
-  // chat (d.sempre_a): vale per quella persona, in questa chat di Jack.
-  const bollaMessaggio = (d) => `<div class="cs-messaggio">${esc(d.comando)}</div>
-      <div class="cs-dove">${d.via === "app" ? IC.chat : IC.pc}<span>${esc([d.pc, d.app].filter(Boolean).join(" · "))}</span></div>`;
+  const elencoChat = (d) => `<div class="cs-messaggio" dir="auto" data-no-traduci>${(Array.isArray(d.titoli) ? d.titoli : []).map((t) => esc(t)).join("\n")}</div>` +
+    (Number(d.altre) > 0 ? `<div class="cs-dove"><span>… e altre ${Number(d.altre)}</span></div>` : "");
+  const messaggioDi = (d) => `<div class="cs-messaggio" dir="auto" data-no-traduci>${esc(d.comando)}</div>`;
   window.addEventListener("jack-consenso", (e) => {
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
-    const tipo = TITOLI_PERMESSO[d.tipo] ? d.tipo : "comando";
-    const pericoloso = d.rischio === "pericoloso";
-    const messaggio = tipo === "messaggio";
-    const accendi = tipo === "accendi";
-    const elimina = tipo === "elimina";
-    const icona = { schermo: IC.mouse, file: IC.matita, sistema: IC.luce, comando: IC.terminale, messaggio: IC.chat, accendi: IC.accendi,
-      connettore: IC.browser, elimina: IC.cestino, estraneo: IC.scudo }[tipo];
+    const { tipo } = d;
+    const p = d.parole || { testo: d.comando, mono: true, luogo: d.dove || d.cartella }; // un permesso di un tipo che il server non sa ancora dire
+    const pericoloso = d.rischio === "pericoloso", messaggio = tipo === "messaggio", elimina = tipo === "elimina";
     // Le app collegate si riconoscono dalla loro icona vera (solo quelle di Jack, mai indirizzi esterni).
-    const iconaApp = !pericoloso && typeof d.icona === "string" && /^\/static\/connettori\/[\w-]+\.(svg|png)(\?v=\w+)?$/.test(d.icona);
+    const icona = typeof d.icona === "string" && /^\/static\/connettori\/[\w-]+\.(svg|png)(\?v=\w+)?$/.test(d.icona) ? `<img src="${esc(d.icona)}" alt="" width="15" height="15">` : "";
+    const nota = tipo === "accendi" ? "Il segnale lo manda un altro tuo PC acceso in casa: ci vogliono 1-2 minuti."
+      : tipo !== "schermo" ? "" : /darwin|mac/i.test(d.sistema || "") ? "Lo fermi quando vuoi con lo Stop qui."
+      : "Sul PC vedi cosa fa. Lo fermi quando vuoi: con Esc sul PC, oppure con lo Stop qui.";
+    // «Sempre a Ennio» c'e' solo se il server ha letto quel nome in cima alla chat (d.sempre_a): vale per quella persona, in questa chat di Jack.
+    const sempre = pericoloso || d.una_volta ? "" : messaggio ? d.sempre_a && `Sempre a ${esc(String(d.sempre_a).slice(0, 24))}` : "Sempre in questa chat";
     const riga = el("div", "riga jack riga-consenso");
     const card = el("div", "code-consenso" + (pericoloso ? " pericoloso" : ""), `
-      <div class="cs-testa"><span class="cs-icona${iconaApp ? " cs-icona-app" : ""}">${pericoloso ? IC.avviso : iconaApp ? `<img src="${esc(d.icona)}" alt="" width="20" height="20">` : icona}</span><span>${TITOLI_PERMESSO[tipo](d)}</span></div>
-      ${pericoloso ? `<div class="cs-rischio">${IC.avviso}<span>${tipo === "connettore" ? "Può cancellare o cambiare cose nell'app." : elimina ? "Eliminate, non si possono più recuperare." : "Comando pericoloso: può cancellare o cambiare molte cose."}</span></div>` : ""}
+      <div class="cs-testa"><span class="cs-domanda" data-no-traduci>${esc(domandaDi(p))}</span></div>
+      ${pericoloso ? `<div class="cs-rischio">${esc(p.rischio || "Comando pericoloso: può cancellare o cambiare molte cose.")}</div>` : ""}
       ${d.avviso ? `<div class="cs-perche cs-avviso">${esc(d.avviso)}</div>` : ""}
-      ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
-      ${tipo === "schermo" ? `<div class="cs-nota">${/darwin|mac/i.test(d.sistema || "") ? "Lo fermi quando vuoi con lo Stop qui." : "Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui."}</div>`
-        : messaggio ? bollaMessaggio(d) : elimina ? elencoChat(d) : accendi ? `<div class="cs-nota">Il segnale lo manda un altro tuo PC acceso in casa: ci vogliono 1-2 minuti.</div>`
-        : `<pre class="cs-comando"><code>${esc(d.comando)}</code></pre>`}
-      ${d.cartella && tipo !== "schermo" ? `<div class="cs-dove">${IC.cartella}<span>${esc(d.cartella)}</span></div>` : ""}
+      ${d.perche ? `<div class="cs-perche" dir="auto">${esc(d.perche)}</div>` : ""}
+      ${nota ? `<div class="cs-perche">${nota}</div>` : elimina ? elencoChat(d) : messaggio ? messaggioDi(d)
+        : p.testo ? (p.mono ? `<pre class="cs-comando" dir="ltr"><code>${esc(p.testo)}</code></pre>` : messaggioDi({ comando: p.testo })) : ""}
+      ${p.luogo ? `<div class="cs-dove">${icona}<span dir="auto" data-no-traduci>${esc(p.luogo)}</span></div>` : ""}
       <div class="cs-azioni">
-        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : messaggio ? "Manda" : accendi ? "Accendi" : elimina ? "Elimina" : "Consenti"}</button>
-        ${pericoloso || messaggio || d.una_volta ? "" : `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>`}
         <button type="button" class="btn-annulla" data-scelta="no">No</button>
-        ${messaggio && d.sempre_a ? `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre a ${esc(String(d.sempre_a).slice(0, 24))}</button>` : ""}
+        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${esc(p.si || "Sì")}</button>
+        ${sempre ? `<button type="button" class="cs-sempre" data-scelta="sempre">${sempre}</button>` : ""}
       </div>`);
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", domandaDi(p));
+    if (window.StatoChat) card.querySelector(".cs-testa").prepend(window.StatoChat.segno("serve"));
     riga.appendChild(card);
     if (!posaScheda(riga, d.id)) return; // c'e' gia' (arrivata anche dalla diretta)
     // Prima del «sì» si deve poter leggere tutto: se il testo non ci sta, lo si dice.
@@ -417,7 +434,8 @@
     if (d.tipo === "messaggio") {
       riga.appendChild(el("div", "code-avvertenza", `
       <div class="ca-testa">${IC.chat}<span>Messaggio mandato senza chiedere${d.a ? ` a <b>${esc(d.a)}</b>` : ""}</span></div>
-      ${bollaMessaggio(d)}
+      ${messaggioDi(d)}
+      <div class="cs-dove"><span data-no-traduci>${esc([d.pc, d.app].filter(Boolean).join(" · "))}</span></div>
       <div class="ca-nota">Modalità «Ignora autorizzazioni»</div>`));
       listaMessaggi()?.appendChild(riga);
       riga.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -443,8 +461,8 @@
       <div class="cs-nota">Scrivi il PIN o la password di Windows: va solo al PC. Jack non lo salva e non lo legge.${rimasti && rimasti < 3 ? ` Tentativi rimasti: ${rimasti}.` : ""}</div>
       <div class="cs-pin"><input type="password" maxlength="128" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="PIN o password" aria-label="PIN o password di Windows"></div>
       <div class="cs-azioni">
-        <button type="button" class="btn-confermo" data-scelta="entra">Entra</button>
         <button type="button" class="btn-annulla" data-scelta="annulla">Annulla</button>
+        <button type="button" class="btn-confermo" data-scelta="entra">Entra</button>
       </div>`);
     riga.appendChild(card);
     if (!posaScheda(riga, d.id)) return;
@@ -488,8 +506,10 @@
   }
 
   // =================================================================== da qui: l'app Jack Code
-  let pcs = [];            // [{id, nome, acceso, questo, sistema, pausa, in_linea}]
+  let pcs = [];            // [{id, nome, acceso, questo, sistema, pausa, in_linea, da_ricollegare, torna}]
   let inAttesa = [];       // computer con Jack aperto che aspettano «Avviare la connessione?»
+  let programma = null;    // dentro Jack.exe: che cosa sa di questo computer (ponte().stato_pc)
+  let rifaccio = "";       // il PC che si sta ricollegando adesso, dopo un tocco
   let locale = false;      // il server e' questo PC (app di Jack sul computer)
   let online = null;       // app sul PC: collegamento a Jack online
   let home = false;
@@ -687,26 +707,45 @@
   // se nessuno e' acceso, nel browser (i file stanno su Jack). Cosi' si scrive e si invia e basta.
   function luogoAttuale() {
     if (pcScelto === "browser") return { id: "browser" };
-    const scelto = pcs.find((p) => p.id === pcScelto && p.acceso);
-    return scelto || pcs.find((p) => p.questo) || pcs.find((p) => p.acceso) || { id: "browser" };
+    const scelto = pcs.find((p) => p.id === pcScelto && (p.acceso || p.torna)); // sta rientrando: il server lo aspetta
+    return scelto || pcs.find((p) => p.questo) || pcs.find((p) => p.acceso) || pcs.find((p) => p.id === idQui && sta(p) === "torna") || { id: "browser" };
   }
   const cartellaDi = (l) => (cartellaScelta && cartellaScelta.pc === l.id ? cartellaScelta.cartella : "");
 
   // ------------------------------------------------------------------ PC: elenco e stato
   window.addEventListener("jack-pc-collegato", () => caricaPc());
+  window.addEventListener("pywebviewready", () => caricaPc());
+  // Come sta un PC, per chi lo guarda: acceso | pausa | rifare | torna | spento.
+  // «rifare»: il suo codice non vale piu' (password cambiata, «Esci da tutti») o Jack e' aperto li' e chiede di collegarsi: puo' anche
+  // essere acceso, ma aspetta un tocco. «torna»: rientra da solo in pochi secondi. Il computer su cui sei non e' MAI spento.
+  const chiede = (p) => inAttesa.find((x) => x.id === p.id);
+  function sta(p) {
+    if (p.acceso) return "acceso";
+    if (rifaccio === p.id) return "torna";
+    const qui = p.id === idQui ? programma : null;
+    const vale = qui?.configurato && !daRifare(qui) && (!qui.utente || qui.utente === account?.username);
+    if (p.da_ricollegare || chiede(p) || (qui && !vale)) return "rifare";
+    return p.pausa ? "pausa" : p.torna || qui ? "torna" : "spento";
+  }
+  const daToccare = (p) => ["pausa", "rifare"].includes(sta(p));
+  function mostraPc() {
+    if (home) disegnaLuogo();
+    if (sessione) disegnaPill();
+    window.dispatchEvent(new CustomEvent("jack-code-pc", { detail: pcs }));
+  }
   // Con piu' riquadri aperti il giro di controllo e' uno solo per tutti: la pagina che li contiene lo chiede e lo passa.
   async function caricaPc(diGiro = false) {
     try {
-      const d = await (riquadri()?.unaVolta("/api/code/pc", diGiro === true ? 14000 : 0) ?? elencoPc());
+      const [d, st] = await Promise.all([riquadri()?.unaVolta("/api/code/pc", diGiro === true ? 14000 : 0) ?? elencoPc(),
+        ponte()?.stato_pc().catch(() => null)]);
+      if (st) { programma = st; idQui = st.pc_id || idQui; }
       if (!d) return;
       pcs = d.pc || [];
       inAttesa = d.proposte || [];
       locale = !!d.locale;
       online = d.online || null;
     } catch { return; }
-    if (home) disegnaLuogo();
-    if (sessione) disegnaPill();
-    window.dispatchEvent(new CustomEvent("jack-code-pc", { detail: pcs }));
+    mostraPc();
     const nuovo = inAttesa.find((x) => !x.rimandata);
     if (nuovo) domandaDalTelefono(nuovo);
   }
@@ -902,8 +941,8 @@
       chipPc.innerHTML = `${IC.browser}<span>Nel browser</span>${IC.giu}`;
       chipPc.dataset.tip = "I file stanno su Jack e li provi con «Avvia»";
     } else {
-      chipPc.innerHTML = `<span class="code-punto${l.acceso ? " acceso" : ""}"></span>${IC.pc}<span>${esc(l.nome)}</span>${IC.giu}`;
-      chipPc.dataset.tip = l.acceso ? `${l.nome} è collegato` : `${l.nome} è spento: accendilo con Jack aperto`;
+      chipPc.innerHTML = `${puntoPc(l)}${IC.pc}<span>${esc(l.nome)}</span>${IC.giu}`;
+      chipPc.dataset.tip = l.acceso ? `${l.nome} è collegato` : perche(l);
     }
     chipPc.addEventListener("click", () => menuPc(chipPc));
     luogoEl.appendChild(chipPc);
@@ -923,12 +962,13 @@
       });
       luogoEl.appendChild(chipC);
     }
-    const fermo = pcs.find((p) => p.pausa);
+    const fermo = pcs.find((p) => p.id !== l.id && (rifaccio ? p.id === rifaccio : daToccare(p)));
     if (fermo) {
-      const b = el("button", "code-chip code-chip-tenue", `${IC.ricarica}<span>Ricollega ${esc(fermo.nome)}</span>`);
+      const b = el("button", "code-chip code-chip-tenue", rifaccio ? `${puntoPc(fermo)}<span>Mi collego</span>` : `${IC.ricarica}<span>Ricollega ${esc(fermo.nome)}</span>`);
       b.type = "button";
-      b.dataset.tip = "Scollegato per ora: un tocco e torna";
-      b.addEventListener("click", () => { b.disabled = true; ricollega(fermo); });
+      b.disabled = !!rifaccio;
+      if (!rifaccio) b.dataset.tip = perche(fermo);
+      b.addEventListener("click", async () => { b.disabled = true; if (!(await ricollega(fermo)) && home) disegnaLuogo(); });
       luogoEl.appendChild(b);
     }
     if (!pcs.some((p) => !p.questo) && !(locale && online?.configurato)) {
@@ -942,10 +982,10 @@
   function menuPc(ancora) {
     const voci = pcs.map((p) => ({
       icona: puntoPc(p),
-      testo: p.acceso ? p.nome : p.pausa ? `Ricollega ${p.nome}` : `${p.nome} · spento`,
+      testo: daToccare(p) ? `Ricollega ${p.nome}` : sta(p) === "spento" ? `${p.nome} · spento` : p.nome,
       azione: async () => {
-        if (p.pausa) { if (await ricollega(p)) { pcScelto = p.id; salvaScelte(); disegnaLuogo(); } return; }
-        if (!p.acceso) { avviso(`${p.nome} è spento: accendilo con Jack aperto.`); return; }
+        if (daToccare(p)) { if (await ricollega(p)) { pcScelto = p.id; salvaScelte(); disegnaLuogo(); } return; }
+        if (!p.acceso) { avviso(perche(p, true)); return; }
         pcScelto = p.id; salvaScelte(); disegnaLuogo();
       },
       id: p.id,
@@ -980,7 +1020,7 @@
   }
 
   function sceltaCartella(pc) {
-    if (!pc.acceso) { avviso(`${pc.nome} è spento: accendilo e apri Jack, poi scegli la cartella.`); return; }
+    if (!pc.acceso) { avviso(sta(pc) === "spento" ? `${pc.nome} è spento: accendilo e apri Jack, poi scegli la cartella.` : perche(pc, true)); return; }
     const f = finestra("code-cartelle", `
       <h3>Lavora in una tua cartella</h3>
       <p class="code-f-sotto">Facoltativo: Jack lavorerà solo dentro questa cartella di <b>${esc(pc.nome)}</b>.</p>
@@ -1046,9 +1086,30 @@
   }
 
   // ------------------------------------------------------------------ collegare, scollegare e ricollegare un PC
-  const puntoPc = (p) => `<span class="code-punto${p.acceso ? " acceso" : p.pausa ? " pausa" : ""}"></span>`;
+  const puntoPc = (p) => `<span class="code-punto${{ acceso: " acceso", pausa: " pausa", rifare: " pausa", torna: " attesa" }[sta(p)] || ""}"></span>`;
+  // Perche' un PC adesso non si puo' usare (corto: sta accanto a un pulsante). Con avviso_ anche che cosa fare, in una frase intera.
+  function perche(p, avviso_ = false) {
+    const come = sta(p);
+    if (come === "pausa") return "Scollegato per ora: un tocco e torna";
+    if (come === "rifare") return avviso_ ? `Per sicurezza ${p.nome} va ricollegato: apri Jack su quel computer e tocca «Avvia».` : "Da ricollegare";
+    if (come === "torna") return `${p.nome} si sta ricollegando`;
+    return avviso_ ? `${p.nome} è spento: accendilo con Jack aperto.` : `${p.nome} è spento: accendilo con Jack aperto`;
+  }
+  // Il codice di quel PC non vale piu': lo rifa' solo lui. Basta un tocco se e' questo computer, o se Jack li' e' aperto e lo sta chiedendo.
+  async function rifai(p) {
+    const x = chiede(p);
+    if (p.id !== idQui && !x) { avviso(perche(p, true), 8000); return false; }
+    rifaccio = p.id;
+    mostraPc();
+    const esito = p.id === idQui ? await collegaQuesto() : await collegaDaLontano(x);
+    rifaccio = "";
+    await caricaPc();
+    avviso(esito.errore || `${esito.nome || p.nome} è di nuovo collegato.`);
+    return !esito.errore;
+  }
   // Un tocco, da qualunque dispositivo: il PC si ricorda del collegamento.
   async function ricollega(p) {
+    if (sta(p) === "rifare") return rifai(p);
     const r = await api(`/api/code/pc/${encodeURIComponent(p.id)}/pausa`, { json: { pausa: false } });
     if (!r.ok) { avviso(await erroreDa(r)); await caricaPc(); return false; }
     await caricaPc();
@@ -1110,7 +1171,7 @@
     let mioId = idQui;       // dentro Jack.exe: quale dei PC e' questo computer
     let vista = "";          // l'ultimo elenco disegnato: se non cambia niente non si ridisegna
 
-    const daDisegnare = () => JSON.stringify([pcs.map((p) => [p.id, p.nome, p.acceso, p.pausa]), inAttesa.map((x) => x.id), online?.stato, online?.pausa, online?.configurato]);
+    const daDisegnare = () => JSON.stringify([pcs.map((p) => [p.id, p.nome, sta(p)]), inAttesa.map((x) => x.id), online?.stato, online?.pausa, online?.configurato]);
     // L'elenco si aggiorna da solo (un PC che si accende, o scollegato da un altro dispositivo), ma mai
     // mentre stai scrivendo un nome o aspettando un collegamento.
     const aggiorna = () => {
@@ -1125,7 +1186,7 @@
     function disegnaElenco() {
       vista = daDisegnare();
       elencoEl.innerHTML = "";
-      const altri = inAttesa.filter((x) => x.id !== mioId); // questo computer ha gia' il suo riquadro qui sotto
+      const altri = inAttesa.filter((x) => x.id !== mioId && !pcs.some((p) => p.id === x.id)); // questo computer ha gia' il suo riquadro qui sotto, gli altri PC la loro riga
       for (const x of altri) {
         const riga = el("div", "code-riga-pc", `<span class="code-punto attesa"></span><span class="code-rp-testi"><span class="code-rp-nome">${esc(x.host || "Un computer")}</span>
           <span class="code-rp-stato">Jack è aperto lì${x.sistema ? " · " + esc(nomeSistema(x.sistema)) : ""}</span></span>`);
@@ -1144,10 +1205,11 @@
       }
       for (const p of pcs) {
         const riga = el("div", "code-riga-pc");
-        const stato = p.questo ? "sempre pronto" : p.acceso ? "collegato" : p.pausa ? "scollegato per ora" : "spento";
+        const come = sta(p);
+        const stato = p.questo ? "sempre pronto" : { acceso: "Collegato", pausa: "scollegato per ora", rifare: "Da ricollegare", torna: "Mi collego" }[come] || "Spento";
         riga.innerHTML = `${puntoPc(p)}<span class="code-rp-testi"><span class="code-rp-nome">${esc(p.nome)}</span>
-          <span class="code-rp-stato">${p.id === mioId ? "questo computer · " : ""}${stato}${p.sistema && !p.pausa ? " · " + esc(nomeSistema(p.sistema)) : ""}</span></span>`;
-        if (p.pausa && p.id !== mioId) {
+          <span class="code-rp-stato"><span>${stato}</span>${p.id === mioId ? " · <span>questo computer</span>" : ""}${p.sistema && !daToccare(p) ? ` · <span>${esc(nomeSistema(p.sistema))}</span>` : ""}</span></span>`;
+        if (daToccare(p) && p.id !== mioId) {
           const b = el("button", "code-rp-btn", "Ricollega");
           b.type = "button";
           b.addEventListener("click", async () => { b.disabled = true; await ricollega(p); disegnaElenco(); disegnaQui(); });
@@ -1167,12 +1229,12 @@
           rin.addEventListener("click", () => rinomina(riga, p));
           const via = el("button", "icona-azione", IC.x);
           via.type = "button";
-          via.dataset.tip = p.pausa ? "Togli per sempre" : "Scollega";
-          via.setAttribute("aria-label", `${p.pausa ? "Togli per sempre" : "Scollega"} ${p.nome}`);
+          via.dataset.tip = daToccare(p) ? "Togli per sempre" : "Scollega";
+          via.setAttribute("aria-label", `${daToccare(p) ? "Togli per sempre" : "Scollega"} ${p.nome}`);
           rin.setAttribute("aria-label", `Rinomina ${p.nome}`);
           via.addEventListener("click", async () => {
             const questo = p.id === mioId;
-            if (p.pausa) { // e' gia' scollegato per ora: resta solo «per sempre»
+            if (daToccare(p)) { // e' gia' scollegato: resta solo «per sempre»
               if (!(await window.chiediConferma({ titolo: `Togliere ${p.nome} per sempre?`, testo: questo ? "Sparisce dall'elenco. Per rimetterlo torni qui e tocchi «Collega»." : "Sparisce dall'elenco. Per rimetterlo apri Jack su quel computer, in «I tuoi PC».", ok: "Togli", pericolo: true }))) return;
               await togliPerSempre(p, questo);
               await caricaPc();
@@ -1221,12 +1283,13 @@
         qui.innerHTML = "";
         if (st.pc_id && st.pc_id !== mioId) { mioId = st.pc_id; disegnaElenco(); }
         const mioPc = pcs.find((x) => x.id === st.pc_id);
-        const collegato = st.configurato && (!st.utente || st.utente === account?.username);
+        const rifare = daRifare(st);
+        const collegato = st.configurato && !rifare && (!st.utente || st.utente === account?.username);
         const pausa = collegato && (mioPc ? mioPc.pausa : st.pausa);
         const box = el("div", "code-box", `<div class="code-box-titolo">${IC.pc}<span>Questo computer</span></div>
           <p>${pausa ? "Scollegato per ora: Jack se lo ricorda, basta un tocco."
             : collegato ? (mioPc?.acceso ? `Collegato come <b>${esc(mioPc.nome)}</b>: Jack lo usa anche quando gli scrivi dal telefono.` : esc(scrittaPasso(st.messaggio || "Mi collego")))
-            : st.configurato ? "Adesso è collegato a un altro account di Jack." : "Collegalo per lavorarci con Jack, anche dal telefono."}</p>
+            : st.configurato && !rifare ? "Adesso è collegato a un altro account di Jack." : "Collegalo per lavorarci con Jack, anche dal telefono."}</p>
           ${st.da_spostare ? `<p class="code-box-nota">Sposta <b>Jack</b> nella cartella <b>Applicazioni</b> e riaprilo da lì: così resta collegato quando accendi il Mac e si aggiorna da solo.</p>` : ""}`);
         const mac = st.sistema === "mac";
         const questo = mac ? "questo Mac" : "questo PC";
@@ -1264,7 +1327,7 @@
           b.className = "btn-confermo";
           b.textContent = "Ricollega questo PC";
           b.addEventListener("click", async () => { b.disabled = true; await ricollega(mioPc); disegnaElenco(); disegnaQui(); });
-        } else if (o.configurato) {
+        } else if (o.configurato && !daRifare(o)) {
           testo.innerHTML = o.stato === "collegato"
             ? `Collegato come <b>${esc(o.nome || "PC")}</b>: dal telefono lo trovi in Jack Code, anche con Jack chiuso.`
             : esc(scrittaPasso(o.messaggio || "Mi collego a Jack online"));
@@ -1400,14 +1463,14 @@
     if (!sessione) { pill.hidden = true; return; }
     const l = sessione.luogo;
     const pc = pcs.find((x) => x.id === l.pc);
-    const acceso = pc ? pc.acceso : true;
+    const acceso = pc ? pc.acceso : true, nome = pc?.nome || l.pc_nome || "PC";
     pill.hidden = false;
     const tipo = l.tipo || "cartella";
     // Senza una cartella scelta da te la cartella non si nomina: e' lo spazio di Jack per la sessione.
     const dove = tipo === "cartella" ? `<span class="code-pill-sep">·</span>${IC.cartella}<span>${esc(nomeCartella(l.cartella))}</span>`
       : tipo === "progetto" ? `<span class="code-pill-sep">·</span><span>${esc(sessione.nome || "Progetto")}</span>` : "";
-    pill.innerHTML = `${puntoPc({ acceso, pausa: pc?.pausa })}<span>${esc(pc?.nome || l.pc_nome || "PC")}</span>${dove}`;
-    pill.dataset.tip = (acceso ? "" : pc?.pausa ? "Scollegato per ora · " : "Spento · ") + (tipo === "cartella" ? l.cartella : "I file della sessione stanno sul PC, nello spazio di Jack Code");
+    pill.innerHTML = `${puntoPc(pc || { acceso })}<span>${esc(nome)}</span>${dove}`;
+    pill.dataset.tip = !acceso ? perche(pc) : tipo === "cartella" ? l.cartella : "I file della sessione stanno sul PC, nello spazio di Jack Code";
   }
   pill.addEventListener("click", () => {
     if (!sessione) return;
@@ -1416,7 +1479,7 @@
     const tipo = l.tipo || "cartella";
     const pc = pcs.find((x) => x.id === l.pc);
     mostraMenu(r.left, r.bottom + 6, [
-      ...(pc?.pausa ? [{ icona: IC.ricarica, testo: `Ricollega ${pc.nome}`, azione: () => ricollega(pc) }] : []),
+      ...(pc && daToccare(pc) ? [{ icona: IC.ricarica, testo: `Ricollega ${pc.nome}`, azione: () => ricollega(pc) }] : []),
       ...(tipo === "cartella" ? [
         { icona: IC.copia, testo: "Copia il percorso", azione: () => navigator.clipboard?.writeText(l.cartella).then(() => avviso("Percorso copiato.")) },
         { icona: IC.piu, testo: "Nuova sessione qui", azione: () => nuovaInCartella({ luogo: l }) },
@@ -1685,7 +1748,8 @@
       base = d.base; baseQuando = Date.now(); pagine = d.pagine || [];
       if (!d.acceso) {
         const nome = sessione.luogo.pc_nome || "Il PC";
-        if (pcs.find((x) => x.id === sessione.luogo.pc)?.pausa) mostraVuoto(`${nome} è scollegato per ora`, "Ricollegalo con un tocco sul suo nome, in alto, per vedere l'anteprima dei siti.");
+        const pc = pcs.find((x) => x.id === sessione.luogo.pc);
+        if (pc && daToccare(pc)) mostraVuoto(`${nome} è scollegato per ora`, "Ricollegalo con un tocco sul suo nome, in alto, per vedere l'anteprima dei siti.");
         else mostraVuoto(`${nome} non risponde`, "Accendilo con Jack aperto per vedere l'anteprima dei siti.");
         return;
       }

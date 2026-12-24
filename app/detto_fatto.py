@@ -140,6 +140,32 @@ def prima_compiuta(testo: str, area: str, soli: bool = True) -> str:
     return next((" ".join(f.split())[:150] for f in _FRASI.split(testo or "") if compiuta(f, area, soli)), "")
 
 
+# ------------------------------------------------------------------ «la tua app è online, ecco il link»
+
+_PAGINA = r"(?:app|applicazione|pagina|sito|gioco|calcolat\w+|lista|invito|volantino|quiz|timer|versione)"
+_MESSA = r"(?:online|on[ -]line|in\s+rete|live|pubblicat[oaie]|pront[oaie]|aggiornat[oaie]|attiv[oaie]|disponibil[ei]|raggiungibil[ei]|funzionant[ei])"
+LINK_APP = re.compile(r"(?i)/app/([\w-]{6,})")
+_DICE_ONLINE = re.compile(
+    rf"(?i)(?:{_E}(?:[\w']+\s+){{0,3}}?|\b(?:is|are)\s+(?:now\s+)?){_MESSA}\b|\b(?:{_MESSA})\s+(?:con\s+successo|correttamente)\b|\b(?:mess|andat|mand|caricat)[oaie]\s+(?:online|on[ -]line|in\s+rete|sul\s+web)\b|"
+    rf"^\W*(?:(?:l'|la|il|lo)\s*)?(?:(?:tu|nuov)[oa]\s+)*{_PAGINA}\b(?:\s+[\w']+){{0,4}}?\W+{_MESSA}(?=\W*$|\s*[!:;,.)]|\s+(?:e|con|ora|qui)\b)|^\W*(?:(?:ora|ok|perfetto|tutto|eccola|ecco|già)\W+)*{_MESSA}\W*(?:$|e\b|[!:,])|"
+    rf"\bho\s+(?:\w+\s+){{0,2}}(?:pubblicat|aggiornat|ripubblicat|mess[oaie]\s+online)|(?<!non sono )\briuscit[oa]\s+a\s+(?:metter|pubblicar|aggiornar)|"
+    rf"\becco(?:l[ao]|t[ei]l[ao]|ti|vi)?\b[^!?\n]{{0,60}}\b(?:link|qui|{_PAGINA})\b|\b(?:trovi|apri\w*|us\w+|prova\w*|condivid\w+|mand\w+|vai|clicca|tocca)\b[^!?\n]{{0,50}}\b(?:link|qui)\b")
+_LA_VERSIONE_DI_PRIMA = re.compile(r"(?i)(?<!link )\bdi\s+prima\b|\b(?:precedent[ei]|vecchi[oa]|ancora|sempre|fallit\w+|interrott\w+|purtroppo|problem\w*|riprov\w*|tentat\w+|provato)\b")
+# «È online, non serve installare niente», «senza registrarsi»: questo non nega che sia online.
+_SENZA_INSTALLARE = re.compile(r"(?i)\b(?:non\s+(?:ti\s+)?(?:serv\w+|dev\w+|occorr\w+|bisogna|richied\w+|c'è\s+bisogno|hai\s+bisogno)|senza\s+(?:bisogno|dover|install\w+|registra\w+|account))\b[^.,;:!?\n]*")
+
+
+def dice_online(testo: str, noti=frozenset()) -> str:
+    """La frase che da' per online una pagina che non lo e' («la tua lista è online», «ecco il link»), "" se non c'e'. noti: gli id dei link che ci sono
+    davvero: ogni altro e' inventato, in qualunque lingua. «La versione di prima è ancora online», «quando è pronta ti do il link» no."""
+    for frase in _FRASI.split(testo or ""):
+        f = _SENZA_INSTALLARE.sub(" ", _pulita(frase))
+        if any(x not in noti for x in LINK_APP.findall(f)) or not (
+                f.rstrip(" *_)»”\"").endswith("?") or _NEGA.search(f) or _IPOTESI.search(f) or _LA_VERSIONE_DI_PRIMA.search(f)) and _DICE_ONLINE.search(f):
+            return " ".join(frase.split())[:150]
+    return ""
+
+
 # ------------------------------------------------------------------ una risposta onesta
 
 _ONESTO = re.compile(

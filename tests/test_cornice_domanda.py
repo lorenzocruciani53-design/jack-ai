@@ -23,7 +23,7 @@ import time  # noqa: E402
 
 from app import (ai_router, attese, auth, collegamento_pc, config, connettori_strumenti, cornice, estranei, lingue, pc_guardia, pc_schermo,  # noqa: E402
                  preferenze, sono_io)
-from app import cornice_domanda as cd  # noqa: E402
+from app import cornice_domanda as cd, cornice_scheda as cs  # noqa: E402
 
 assert not config.SUPABASE_URL, "le prove non devono mai toccare il database vero"
 accensioni = []
@@ -47,35 +47,39 @@ def tasti(q):
 
 
 COMANDO = {"tipo": "comando", "pc": "Portatile", "comando": "dir", "cartella": "C:\\Lavoro", "perche": "Guardo cosa c'è."}
+FIREFOX = {**COMANDO, "comando": "winget upgrade --id Mozilla.Firefox --silent", "perche": "C'è una versione nuova."}
 SCELTA = {"titolo": "Che qualità vuoi?", "consigliata": "alto",
           "opzioni": [{"v": "basso", "t": "Veloce", "n": "Un minuto"}, {"v": "alto", "t": "Identica", "n": "Otto minuti"}]}
 
 # ---------------------------------------------------------------- le parole: le stesse della scheda in chat
 q = scheda(COMANDO)
-chk("un comando: che cosa, dove e perche'", q["titolo"] == "Jack vuole eseguire un comando su Portatile" and q["testo"] == "dir" and q["mono"]
+chk("un comando: che cosa, dove e perche'", q["titolo"] == "Eseguo questo comando sul Portatile?" and q["testo"] == "dir" and q["mono"]
     and q["dove"] == "C:\\Lavoro" and q["perche"] == "Guardo cosa c'è." and not q["rischio"], q)
-chk("coi pulsanti della chat", tasti(q) == [("si", "Esegui"), ("no", "No"), ("sempre", "Sempre in questa chat")], tasti(q))
+q = scheda(FIREFOX)
+chk("in parole semplici, col comando vero sotto", q["titolo"] == "Aggiorno Firefox sul Portatile?" and q["testo"] == FIREFOX["comando"] and tasti(q)[0] == ("si", "Aggiorna"), q)
+chk("coi pulsanti della chat", tasti(q) == [("si", "Aggiorna"), ("no", "No"), ("sempre", "Sempre in questa chat")], tasti(q))
 q = scheda({**COMANDO, "rischio": "pericoloso"})
 chk("pericoloso: rosso, l'avviso, e mai «Sempre»", tasti(q) == [("si", "Esegui"), ("no", "No")] and q["pulsanti"][0]["stile"] == "pericolo" and q["rischio"], q)
 q = scheda({"tipo": "messaggio", "rischio": "messaggio", "a": "Verdolini", "pc": "Portatile", "app": "WhatsApp", "comando": "Arrivo tardi", "sempre_a": "Verdolini"})
-chk("un messaggio: a chi, cosa, con che app", "Verdolini" in q["titolo"] and q["testo"] == "Arrivo tardi" and q["dove"] == "Portatile · WhatsApp"
+chk("un messaggio: a chi, cosa, con che app", "Verdolini" in q["titolo"] and q["testo"] == "Arrivo tardi" and q["dove"] == "WhatsApp · Portatile"
     and tasti(q) == [("si", "Manda"), ("no", "No"), ("sempre", "Sempre a Verdolini")], q)
 chk("senza un nome letto davvero: niente «Sempre»", [v for v, _ in tasti(scheda({"tipo": "messaggio", "comando": "x"}))] == ["si", "no"])
 chk("una cosa che vale una volta sola: niente «Sempre»", [v for v, _ in tasti(scheda({**COMANDO, "una_volta": True}))] == ["si", "no"])
+chk("nemmeno «Sempre a» qualcuno", [v for v, _ in tasti(scheda({"tipo": "messaggio", "a": "Verdolini", "sempre_a": "Verdolini", "comando": "x", "una_volta": True}))] == ["si", "no"])
 q = scheda({"tipo": "elimina", "rischio": "pericoloso", "quante": 9, "cosa": "chat", "titoli": ["Torta", "Lisbona"], "altre": 7})
-chk("eliminare: quante e quali", q["titolo"] == "Jack vuole eliminare 9 chat" and q["testo"].splitlines() == ["Torta", "Lisbona", "… e altre 7"]
+chk("eliminare: quante e quali", q["titolo"] == "Elimino 9 chat?" and q["testo"].splitlines() == ["Torta", "Lisbona", "… e altre 7"]
     and tasti(q)[0] == ("si", "Elimina"), q)
 for tipo, dati in {"schermo": {}, "file": {"comando": "note.txt"}, "sistema": {"comando": "volume 30"}, "accendi": {}, "connettore": {"azione": "creare un foglio", "dove": "Drive"}}.items():
     q = scheda({"tipo": tipo, "pc": "Portatile", **dati})
-    chk(f"«{tipo}»: si capisce e si risponde", q["titolo"].startswith("Jack vuole ") and "{}" not in q["titolo"] and [v for v, _ in tasti(q)] == ["si", "no", "sempre"], q)
+    chk(f"«{tipo}»: si capisce e si risponde", q["titolo"].endswith("?") and "{}" not in q["titolo"] and [v for v, _ in tasti(q)] == ["si", "no", "sempre"], q)
 chk("un file: anche su quale PC", scheda({"tipo": "file", "pc": "Portatile", "comando": "note.txt", "cartella": "C:\\Lavoro"})["dove"] == "Portatile · C:\\Lavoro")
 q = scheda({"tipo": "estraneo", "azione": "scrivere nel Team", "comando": "testo: ciao", "avviso": "Non l'ho trovato nelle tue parole", "una_volta": True})
-chk("una cosa letta in un testo di altri: lo dice, e vale una volta", q["titolo"] == "Jack vuole scrivere nel Team" and q["avviso"].startswith("Non l'ho trovato")
+chk("una cosa letta in un testo di altri: lo dice, e vale una volta", q["titolo"] == "Scrivo questo nel Team?" and q["avviso"].startswith("Non l'ho trovato")
     and not q["rischio"] and [v for v, _ in tasti(q)] == ["si", "no"], q)
 q = scheda(estranei.segnala({**COMANDO, "rischio": "pericoloso"}), lin="en")
 chk("pericolosa e mai chiesta: si leggono tutti e due gli avvisi, nella lingua dell'app", q["avviso"].startswith("I didn't find this in your words")
     and "angerous" in q["rischio"], q)
-q = scheda({"tipo": "connettore", "azione": "mandare una mail", "dove": "Gmail", "perche": connettori_strumenti._ALTROVE.format("Verdolini <v@esempio.it>")}, lin="en")
+q = scheda({"tipo": "messaggio", "a": "Verdolini", "perche": connettori_strumenti._ALTROVE.format("Verdolini <v@esempio.it>")}, lin="en")
 chk("anche un avviso col nome dentro si traduce", q["perche"].startswith("Careful: the email is from Verdolini <v@esempio.it>"), q["perche"])
 chk("quello che scrive Jack resta com'e'", scheda({**COMANDO, "perche": "Cambio {} nel testo"})["perche"] == "Cambio {} nel testo")
 q = scheda(SCELTA, "scelta")
@@ -103,7 +107,7 @@ def valori(c):
     return [t[4]["v"] for t in c.tasti]
 
 
-chk("il comando intero si puo' consentire", carta(COMANDO).intero and valori(carta(COMANDO)) == ["si", "no", "sempre"])
+chk("il comando intero si puo' consentire", carta(COMANDO).intero and valori(carta(COMANDO)) == ["no", "si", "sempre"])
 chk("anche lungo, finche' ci sta", carta({**COMANDO, "comando": "\n".join(["echo ciao"] * 20)}).intero)
 for nome, dati, altezza in (("non ci sta tutto", {**COMANDO, "comando": "echo ciao\n" * 80 + "format"}, 1000),
                             ("schermo basso", {**COMANDO, "comando": "echo ciao\n" * 20 + "format"}, 420),
@@ -116,15 +120,15 @@ for nome, dati, altezza in (("non ci sta tutto", {**COMANDO, "comando": "echo ci
     chk(f"{nome}: resta solo il «No»", not c.intero and valori(c) == ["no"] and c.h <= altezza, (valori(c), c.h, altezza))
 lunga = " ".join(["Serve per aprire il sito con la versione nuova."] * 6)
 c = carta({**COMANDO, "perche": lunga})
-chk("una spiegazione lunga si legge tutta", c.intero and " ".join(r for p in c.pezzi if p[0] == "scritta" and p[5] == cd.GRIGIO for r in p[3]).endswith(lunga[-60:]), c.pezzi)
+chk("una spiegazione lunga si legge tutta", c.intero and " ".join(r for p in c.pezzi if p[0] == "scritta" and p[4] == "nota" for r in p[3]).endswith(lunga[-60:]), c.pezzi)
 for nome, perche in (("che non ci sta", "parola " * 200), ("che qui non si sa disegnare", "\u0645\u0631\u062d\u0628\u0627")):
     chk(f"una spiegazione {nome}: resta solo il «No» (dentro ci puo' essere un avviso)", valori(carta({**COMANDO, "perche": perche})) == ["no"])
 c = carta(estranei.segnala(COMANDO))
-chk("«non l'hai chiesto tu» e' in evidenza, e si puo' decidere", c.intero and any(p[0] == "scritta" and p[5] == cd.AMBRA for p in c.pezzi) and sorted(valori(c)) == ["no", "si"], c.pezzi)
+chk("«non l'hai chiesto tu» e' in evidenza, e si puo' decidere", c.intero and any(p[0] == "scritta" and p[5] == cd.AVVISO for p in c.pezzi) and sorted(valori(c)) == ["no", "si"], c.pezzi)
 righe = carta({**COMANDO, "comando": "a" + " " * 3000 + "format C:"})
 chk("niente nascosto dopo mille spazi", any("format C:" in r for p in righe.pezzi if p[0] == "scritta" for r in p[3]), righe.pezzi)
 lunga = "parola" * 60
-chk("una parola lunghissima non perde lettere", "".join(r for p in carta({**COMANDO, "comando": lunga}).pezzi if p[0] == "scritta" and p[4] == "testo" for r in p[3]) == lunga)
+chk("una parola lunghissima non perde lettere", "".join(r for p in carta({**COMANDO, "comando": lunga}).pezzi if p[0] == "scritta" and p[4] == "mono" for r in p[3]) == lunga)
 try:
     carta(COMANDO, altezza=120)
     chk("se non ci sta proprio, si resta in chat", False)
@@ -139,10 +143,14 @@ chk("premuto qui e lasciato la': niente", c.premuto(x + 5, y + 5, True, 2) is No
 chk("premuto e lasciato sul pulsante: e' la risposta", c.premuto(x + 5, y + 5, True, 3) is None and c.premuto(x + 9, y + 9, False, 3.1) == "si")
 chk("una sola", c.premuto(xn, yn, True, 3.2) is None and c.premuto(xn, yn, False, 3.3) is None and valori(c)[c.scelta] == "si")
 chk("poi saluta e si richiude da sola", not c.finita(3.5) and not c.finita(3.1 + cd.SALUTO + 0.05) and c.finita(3.1 + cd.SALUTO + 0.5))
-c = carta({**COMANDO, "rischio": "pericoloso"})
-diverse = [t for t in (1.3, 2.7, 4.1, 5.9) if dis.pronta(c.quadro(t, (292, 200))).tobytes() != c.dati(t, (292, 200))]
-chk("disegnata in fretta e' identica a disegnata tutta", not diverse, diverse)
-chk("si apre dal pannello e ci torna", c.quanto(0) < 0.05 and c.quanto(0.6) == 1)
+s = cs.Scheda(dis, 1000)
+fatto = [[95.0, "Apro la pagina", 1, "esempio.it"], [99.0, "Clicco «Prenota»", 0, "esempio.it"]]
+c = carta({**FIREFOX, "rischio": "pericoloso"})
+chk("la scheda si allunga man mano", c.quanto(0) < 0.05 < 0.5 < c.quanto(0.25) and c.quanto(0.6) == 1)
+for t in range(100):
+    s.quadro(0.6 + t / 50, cs.racconta(fatto, 100, 9, cornice.dice, chiede=True), c)
+chk("aperta: la scheda e' alta quanto la domanda, e la domanda ci sta tutta", s.h == c.h and max(y + h for _, y, _, h, _ in c.tasti) < c.h, (s.h, c.h))
+chk("e nessun pulsante finisce sotto quello che ferma Jack", not any(s.sul_pulsante(x + dx, y + dy) for x, y, w, h, _ in c.tasti for dx in (0, w) for dy in (0, h)))
 
 # ---------------------------------------------------------------- dal server al PC e ritorno
 cd.WINDOWS, vera_accesa = True, cd.accesa

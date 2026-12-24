@@ -748,6 +748,7 @@
         if (!r.ok) return r.errore;
         chiudi();
         window.JackAvvisi?.riprendi?.(); // le notifiche si sono spente dappertutto: qui si riaccendono
+        window.jackRicollegaPc?.(); // e questo computer si e' staccato: tra poco Jack chiede se ricollegarlo
         avviso(r.dati.scollegati ? `Password cambiata. Per sicurezza sono usciti gli altri dispositivi (${r.dati.scollegati}).` : "Password cambiata.", 7000);
         return null;
       },
@@ -1670,8 +1671,9 @@
       if (!r.ok || !r.dati.disponibile) return promemoria.replaceWith(ui.riga("Promemoria", "Non ancora disponibili."));
       let iscritto = false;
       try {
-        const reg = await swPronto();
-        iscritto = !!(await reg.pushManager.getSubscription()) && stato === "si" && r.dati.qui !== false; // di un'altra persona: qui sono spente
+        const reg = await swPronto(), sub = await reg.pushManager.getSubscription();
+        // Di un'altra persona, o fatta con una chiave che il server non ha piu': qui sono spente.
+        iscritto = !!sub && stato === "si" && r.dati.qui !== false && A.conChiave(sub, r.dati.chiave_pubblica);
       } catch { /* resta spento */ }
       if (viva()) promemoria.replaceWith(ui.interruttore("Promemoria", spiega, iscritto, (v) => (v ? attivaPush(r.dati.chiave_pubblica) : disattivaPush())));
     };
@@ -1753,15 +1755,11 @@
     return Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(
       () => no(new Error("il servizio delle notifiche non è pronto: chiudi e riapri Jack, poi riprova")), 10000))]);
   }
-  function base64UrlABuffer(b64) {
-    const base64 = (b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
-    return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  }
   async function attivaPush(chiave) {
     try {
       if ((await Notification.requestPermission()) !== "granted") { avviso("Permesso negato: puoi cambiarlo dalle impostazioni del browser."); return false; }
       const reg = await swPronto();
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlABuffer(chiave) });
+      const sub = await window.JackAvvisi.iscrivi(reg, chiave);
       const r = await chiama("/api/push/sottoscrivi", { json: sub.toJSON() });
       if (!r.ok) { try { await sub.unsubscribe(); } catch { /* gia' annullata */ } avviso(r.errore); return false; }
       segnalaSalvato();
@@ -1777,6 +1775,7 @@
       const sub = await reg.pushManager.getSubscription();
       if (sub) { await chiama("/api/push/annulla", { json: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
     } catch { /* il server la togliera' da solo alla prima consegna fallita */ }
+    localStorage.removeItem(window.JackAvvisi.CH_VECCHIA); // spente apposta: non si rifanno da sole
     segnalaSalvato();
     return true;
   }
@@ -1900,6 +1899,7 @@
       const x = await chiama("/api/esci-ovunque", { json: {} });
       if (!x.ok) return avviso(x.errore);
       window.JackAvvisi?.riprendi?.();
+      window.jackRicollegaPc?.();
       avviso(x.dati.scollegati ? `Scollegati ${x.dati.scollegati} dispositivi.` : "Eri collegato solo qui.");
       disegna();
     }, { pericolo: true })], "Se non riconosci un dispositivo, scollegalo e cambia la password. «Esci da tutti» stacca anche i PC collegati: per ricollegarli tocca «Collega» su ognuno.");
@@ -2624,6 +2624,7 @@
       const r = await chiama("/api/esci-ovunque", { json: {} });
       if (!r.ok) return r.errore;
       window.JackAvvisi?.riprendi?.(); // si sono spente dappertutto: qui si riaccendono
+      window.jackRicollegaPc?.();
       return r.dati.scollegati ? `Fatto: ho scollegato ${r.dati.scollegati} ${r.dati.scollegati === 1 ? "dispositivo" : "dispositivi"}. Resti collegato solo qui.` : "Eri collegato solo qui: non c'era niente da scollegare.";
     };
     const esciQui = () => { window.svuotaCacheJack?.(); location.href = "/logout"; };

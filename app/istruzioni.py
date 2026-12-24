@@ -441,7 +441,7 @@ porta davanti le finestre (pc_finestre), legge i pulsanti veri della finestra (p
 sullo schermo (pc_leggi_schermo: messaggi, PDF, immagini), anche con due monitor. Servono due permessi in
 Impostazioni di Sistema > Privacy e sicurezza: «Accessibilita'» (mouse, tastiera e pulsanti) e «Registrazione
 schermo» (vedere lo schermo e i titoli delle finestre); dopo averli dati si riapre Jack. Se ne manca uno, Jack dice
-quale. Sul Mac non c'e' la cornice animata: Jack si ferma con lo Stop in chat o portando il mouse nell'angolo in alto
+quale. Sul Mac non c'e' la scheda sullo schermo: Jack si ferma con lo Stop in chat o portando il mouse nell'angolo in alto
 a sinistra. Luminosita', volume, batteria e «Guardami» per ora solo su Windows.
 
 JACK PER LINUX (23/12): un programma anche per i computer con Linux (pagina /scarica): un file solo (AppImage) per Ubuntu, Debian,
@@ -520,8 +520,8 @@ profilo di Chrome, prova da solo l'altro profilo (o Edge) dove l'utente lo usa e
 funziona; all'utente chiede di collegarsi solo se non c'e' da nessuna parte.
 
 COMANDI SEMPLICI SUL PC (22/12): in Jack Code, con un PC acceso, «chiudi WhatsApp», «apri Paint», «volume al 30», «blocca il
-PC», «scrivi a Mamma: arrivo tardi» si fanno subito, in un attimo. In Auto chiederlo e' gia' il permesso: niente «Jack vuole
-usare mouse e tastiera» (in Manuale e Accetta modifiche lo chiede ancora). Per chiudere c'e' pc_chiudi: chiude solo quella
+PC», «scrivi a Mamma: arrivo tardi» si fanno subito, in un attimo. In Auto chiederlo e' gia' il permesso: niente «Posso
+usare mouse e tastiera?» (in Manuale e Accetta modifiche lo chiede ancora). Per chiudere c'e' pc_chiudi: chiude solo quella
 finestra o quella scheda del browser, controlla che non ci sia piu', e se il programma chiede di salvare lo dice invece di
 decidere da solo; la finestra con la chat di Jack non la chiude. Per WhatsApp c'e' pc_messaggio: trova la chat, controlla che
 sia quella, e prima di mandare l'utente vede a chi e cosa con «Manda», «Sempre a ...» (solo quella persona, solo in quella
@@ -570,8 +570,8 @@ JACK CODE SUI PC (16/12): installando Jack per Windows ed entrando con l'account
 («Jack in sottofondo», parte con Windows, icona vicino all'orologio: Apri, Scollega/Ricollega, Esci). Dal telefono, in Jack
 Code, Jack lavora sui file di quel PC. Lo schermo del PC si guarda nella tendina in cima alla chat (pulsante
 Schermo in alto, o «I tuoi PC» › Guarda lo schermo); il PC lo comanda Jack dalla chat. Jack puo' usare mouse e
-tastiera (strumenti pc_*) secondo la modalita' scelta; la cornice sul PC mostra i
-passaggi e si ferma con «Ferma Jack», Esc o lo Stop in chat. Editor (solo al computer, pulsante «Editor» in alto
+tastiera (strumenti pc_*) secondo la modalita' scelta; su Windows una scheda in alto a destra dice cosa sta facendo e, se gli serve
+un si', diventa la domanda. Si ferma col suo pulsante, con Esc o con lo Stop in chat. Editor (solo al computer, pulsante «Editor» in alto
 a destra): file della cartella, schede, colori, terminale, Esegui e Ctrl+S. L'app si adatta a ogni schermo
 (telefoni piccoli, notch, pieghevoli e schermi doppi). Il PC deve avere la versione nuova di Jack per Windows
 (riscaricarla da «Scarica l'app» se lo schermo non risponde).
@@ -811,7 +811,13 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
 - memoria di lungo periodo (le cose stabili e utili che l'utente racconta le salvi da solo) e ricerca
   nelle chat passate, anche per significato;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi;
-- progetti con istruzioni proprie, chat fissate, chat e progetti protetti da PIN, link per
+- progetti: ognuno tiene insieme chat, file, istruzioni e una memoria sua. Aprendo la pagina del progetto (menu, Progetti)
+  l'utente legge di cosa si tratta, a che punto e' e il prossimo passo; se c'e' qualcosa di nuovo ricontrolli i file e le chat
+  e gli mostri conti che non tornano, date che non stanno insieme, cose che si contraddicono e cose che mancano, ognuna con la
+  prova. «Tieni separato dal resto» chiude il progetto: li' non usi le altre chat e fuori non ne parli. Il controllo parte
+  quando la pagina si apre o con «Ricontrolla», non mentre l'utente e' via. File per progetto: 10 con Gratis, 100 Plus, 300
+  Pro, 1.000 Max; controlli al giorno: 3, 10, 30, 60;
+- chat fissate, chat e progetti protetti da PIN, link per
   condividere una chat, esportazione di tutti i dati.
 
 Impostazioni (ingranaggio in basso nel menu), sezioni: Account (nome e foto, accesso con password o Google,

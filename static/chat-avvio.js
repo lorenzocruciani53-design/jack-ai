@@ -472,12 +472,7 @@ if ("serviceWorker" in navigator) {
             const stato = await (await fetch("/api/push/stato")).json();
             if (!stato.disponibile || !stato.chiave_pubblica) continue;
             await navigator.serviceWorker.ready;
-            let nuova = await reg.pushManager.getSubscription();
-            if (!nuova) {
-              const b64 = stato.chiave_pubblica + "=".repeat((4 - (stato.chiave_pubblica.length % 4)) % 4);
-              const chiave = Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-              nuova = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chiave });
-            }
+            const nuova = await window.JackAvvisi.iscrivi(reg, stato.chiave_pubblica);
             const ok = await fetch("/api/push/sottoscrivi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(nuova.toJSON()) });
             if (!ok.ok) continue;
             await fetch("/api/push/annulla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
