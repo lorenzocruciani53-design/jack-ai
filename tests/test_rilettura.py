@@ -34,11 +34,13 @@ D = ai_router._da_rileggere
 caso = D(stato(messages=[{"role": "tool", "content": "Pagina: 1-2 giorni"}]), "Dura una settimana.")
 chk("una domanda normale si'", caso and caso["chiesto"].startswith("quanto dura") and caso["prima"] == "Prima parlavamo di riso." and caso["si_cerca"] is True, caso)
 chk("con davanti quello che sapeva Jack", all(x in caso["davanti"] for x in ("due giorni", "ha un gatto", "Pagina: 1-2 giorni")), caso)
-for perche, s in (("un testo scritto per lui", {"campo": campi.TESTO}), ("una traduzione", {"campo": campi.TRADUZIONE}), ("le idee", {"campo": campi.IDEE}), ("due chiacchiere", {"campo": campi.CHIACCHIERA}),
+for perche, s in (("un testo scritto per lui", {"campo": campi.TESTO}), ("una traduzione", {"campo": campi.TRADUZIONE}), ("due chiacchiere", {"campo": campi.CHIACCHIERA, "chiesto": "che bella giornata, oggi sono andato al mare con gli amici"}),
+                  ("un saluto", {"campo": campi.CHIACCHIERA, "chiesto": "ciao, come stai?"}),
                   ("un'azione", {"campo": campi.AZIONE}), ("a voce, sul PC, in Jack Code", {"normale": False}), ("chi sta male", {"vicino": "triste"}), ("con un allegato", {"con_allegati": True}),
                   ("la chat col PIN", {"conv_protetta": True}), ("con posta e documenti", {"riservato": True}), ("con una foto creata", {"media": ["x"]}), ("con un sito in fondo", {"in_fondo": ["x"]}),
                   ("Jack in inglese", {"prefs": {"lingua_app": "en"}}), ("chi scrive in inglese", {"chiesto": "how long does leftover risotto last in the fridge?"}), ("un messaggio con dentro una foto", {"user_message": [{"type": "text"}]})):
     chk(f"non si rilegge: {perche}", D(stato(**s), "Dura una settimana.") is None)
+chk("le idee si', e anche una domanda vera finita tra le chiacchiere", D(stato(campo=campi.IDEE), "Vai al lago.") and D(stato(campo=campi.CHIACCHIERA, chiesto="ciao, volevo sapere se il risotto avanzato si puo' congelare?"), "No."))
 chk("ne' un quiz, ne' una risposta tagliata", D(stato(), "Ecco:\n```quiz\n1\n```") is None and D(stato(), "Dura\n\n" + provider_ai.AVVISO_TAGLIATA) is None)
 q = ragionamento.Quaderno("x")
 q.annota("crea_promemoria", {}, "Fatto") if hasattr(q, "annota") else None
@@ -52,6 +54,9 @@ ai_router._MODELLO_FISSO.set({"_ultimo": ("anthropic", "claude-opus-5-6")})
 chk("la risposta di un'AI piu' brava no", D(stato(), "Dura una settimana.") is None)
 ai_router._MODELLO_FISSO.set({"_ultimo": ("nvidia_nim", scelta_ai.CERVELLI["super"].dove[0][1])})
 chk("quella di una gratuita si'", D(stato(), "Dura una settimana.") is not None)
+for piccola in (("openrouter", ai_router.MODELLO_GENERICO), ("nvidia_nim", ai_router._GEMELLI_NVIDIA[ai_router.MODELLO_GENERICO])):
+    ai_router._MODELLO_FISSO.set({"_ultimo": piccola})
+    chk(f"e quella della piccola di scorta: {piccola}", D(stato(), "Dura una settimana.") is not None)
 ai_router._MODELLO_FISSO.set(None)
 chk("ricerca spenta, o cose private: si rilegge senza cercare", D(stato(prefs={"ricerca_web": False}), "Dura una settimana.")["si_cerca"] is False and D(stato(privata=True), "Dura una settimana.")["si_cerca"] is False)
 

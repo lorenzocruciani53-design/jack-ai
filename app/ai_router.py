@@ -2678,7 +2678,7 @@ def _metti_accanto(stato: dict, nota: str) -> None:
 
 # Le risposte con dei fatti dentro si rileggono con calma dopo che sono sullo schermo (rilettura.py, 23/12/2026). I testi scritti per l'utente, le idee e le
 # traduzioni no: li' «sbagliato» e' una questione di gusti, e chi rilegge cambiava cose dette da lui.
-_SI_RILEGGE = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.CONTI, campi.DECISIONE, campi.CODICE, campi.PROCEDURA, campi.DELICATO))
+_SI_RILEGGE = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.CONTI, campi.DECISIONE, campi.CODICE, campi.PROCEDURA, campi.DELICATO, campi.IDEE))
 _BASTA_LA_SCHEDA = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.DECISIONE, campi.PROCEDURA, campi.DELICATO))
 _GUARDANO_FUORI = frozenset(("ricerca_web", "leggi_pagina_web", "ricerca_approfondita", "calcola", "data_ora", "meteo", "prezzo_finanziario", "ricorda_informazione"))
 
@@ -2687,7 +2687,9 @@ def _da_rileggere(stato: dict, content: str) -> dict | None:
     """Quello che serve a chi rilegge questa risposta, o None se non va riletta: chat col PIN o con posta e documenti (chi rilegge puo' usare i testi per
     addestrare), azioni, allegati, voce, altre lingue, chi sta male, e le risposte di un'AI piu' brava di chi rileggerebbe."""
     prefs, chiesto = stato.get("prefs") or {}, stato.get("chiesto")
-    if (not stato.get("normale") or stato.get("campo") not in _SI_RILEGGE or not isinstance(chiesto, str) or not isinstance(stato.get("user_message"), str)
+    if not isinstance(chiesto, str) or not (stato.get("campo") in _SI_RILEGGE or stato.get("campo") == campi.CHIACCHIERA and "?" in chiesto and len(chiesto) >= 40):
+        return None   # una domanda vera puo' finire tra le chiacchiere: «ciao, volevo sapere se…?»
+    if (not stato.get("normale") or not isinstance(stato.get("user_message"), str)
             or stato.get("vicino") or stato.get("con_allegati") or stato.get("conv_protetta") or stato.get("riservato") or _RISERVATO.get()
             or stato["media"] or stato.get("in_fondo") or "```quiz" in content
             or content.rstrip().endswith((provider_ai.AVVISO_TAGLIATA, provider_ai.AVVISO_PASSO_TAGLIATO))):
@@ -2697,8 +2699,8 @@ def _da_rileggere(stato: dict, content: str) -> dict | None:
     if any(a.lstrip("!") not in _GUARDANO_FUORI for a in azioni_per_registro(stato)):
         return None
     ultimo = (_MODELLO_FISSO.get() or {}).get("_ultimo")
-    if ultimo and not scelta_ai.cervello_di(ultimo[1]):
-        return None
+    if ultimo and not (scelta_ai.cervello_di(ultimo[1]) or _su_openrouter(ultimo[1])):
+        return None   # la piccola di scorta non e' nella scaletta, e fino al 24/12 le sue risposte non le rileggeva nessuno
     lette = [m["content"][:4000] for m in stato["messages"] if m.get("role") == "tool" and isinstance(m.get("content"), str)]
     return {"chiesto": chiesto, "prima": stato.get("prima_in_chat") or "", "suo": stato.get("sa_di_lui") or "",
             "si_cerca": bool(prefs.get("ricerca_web", True)) and not stato.get("privata"),
