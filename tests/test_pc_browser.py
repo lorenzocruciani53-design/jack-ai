@@ -176,6 +176,13 @@ e = pc_browser.esegui("browser_scrivi", {"mano": 1, "testo": "segreta"})
 ver(not e.get("ok") and "password" in e["errore"] and not any(c[0] == "Input.insertText" for c in comandi[prima:]),
     "nelle password non scrive mai")
 pagina["password"] = False
+ELEMENTI[2]["va"] = "https://voli.example/offerte"
+pc_browser.esegui("browser_elementi", {"mano": 1})
+prima = len(comandi)
+e = pc_browser.esegui("browser_scrivi", {"mano": 1, "numero": 3, "nome": "Offerte", "testo": "Londra"})
+ver(not e.get("ok") and "è un link, non un campo" in e["errore"] and "1. «Cerca voli»" in e["errore"] and not any(c[0].startswith("Input.") for c in comandi[prima:]),
+    "un testo da scrivere in un link: non si clicca (cambierebbe pagina, e il modulo andrebbe perso) e si dicono i campi", e)
+ELEMENTI[2].pop("va")
 
 # --- leggi, cerca, tasti, scorri
 ver("39 €" in pc_browser.esegui("browser_leggi", {"mano": 1})["testo"], "legge il testo della pagina")
@@ -421,6 +428,17 @@ ver(pc_pagina.altre_pagine({"url": casa, "elementi": [L("Home", casa), L("Privac
 ver(pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, True) and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, False)
     and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "non spuntata"}, True) and not pc_browser._gia_cosi({"t": "pulsante", "n": "Salva", "s": ""}, True)
     and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, None), "una casella gia' come la si vuole non si clicca")
+
+# --- ogni cosa tiene il suo numero finche' si resta nella pagina
+B = lambda i, n, **a: {"i": i, "n": n, "t": "pulsante", "s": "", "v": "", **a}  # noqa: E731
+mia, uno_, due_, tre_ = {"elementi": []}, B(0, "Home"), B(1, "Nome", t="campo di testo"), B(2, "Salva")
+pagina_ = lambda *e, url="https://x.example/": {"url": url, "elementi": list(e)}  # noqa: E731
+ver(pc_browser._numera(mia, pagina_(uno_, due_, tre_), [uno_, due_, tre_]) == [1, 2, 3] and pc_browser._numera(mia, pagina_(uno_, due_, tre_), [due_]) == [2],
+    "in un elenco cercato «Nome» resta il numero 2")
+rifatto = [B(7, "Home"), B(8, "Nome", t="campo di testo"), B(9, "Avviso"), B(10, "Salva")]
+ver(pc_browser._numera(mia, pagina_(*rifatto), rifatto) == [1, 2, 4, 3], "il sito ridisegna tutto: ogni cosa ha il numero di prima, quella nuova ne ha uno nuovo")
+ver(pc_browser._mostrati(mia)[2]["i"] == 8 and pc_browser._mostrati(mia)[3]["n"] == "Salva", "e il numero porta alla cosa di adesso, non a quella sparita")
+ver(pc_browser._numera(mia, pagina_(tre_, url="https://x.example/altra"), [tre_]) == [1], "in un'altra pagina si ricomincia da 1")
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

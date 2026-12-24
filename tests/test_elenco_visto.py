@@ -84,6 +84,23 @@ ver(t.startswith("FATTI 3") and [a.get("nome") for _n, a in fatte] == ["Nome", "
 t = compila("Aggiungi il cliente Verdolini", {"fai": "scrivi", "nome": "Note", "testo": ""})
 ver(t.startswith("FATTI 2") and "Lasciati com'erano" in t, "un campo vuoto resta vuoto, come prima", t)
 
+# «apri Città, testo Sabaudia»: e' la tendina, non un programma (24/12/2026: cercava un programma chiamato Sabaudia, e poi ne ha fatto una cartella)
+CITTA = "Finestra «Nuovo cliente»:\n1. campo di testo: Nome\n2. menu a tendina: Città\n3. pulsante: Salva"
+
+
+def in_fila(chiesto, *passi, dove="schermo"):
+    fatte.clear()
+    st = con(CITTA, "schermo_elementi", {}, {"pc_id": "p1", "quaderno": ragionamento.Quaderno(chiesto), "messages": [], "chiesto": chiesto, "user_message": chiesto})
+    return asyncio.run(passi_pc.esegui(st, {"dove": dove, "passi": list(passi)}, uno))
+
+
+t = in_fila("cliente nuovo a Sabaudia", {"fai": "scrivi", "nome": "Nome", "testo": "Mario"}, {"fai": "apri", "nome": "Città", "testo": "Sabaudia"}, {"fai": "clicca", "nome": "Salva"})
+ver([(n, a.get("nome"), a.get("testo")) for n, a in fatte] == [("pc_scrivi_testo", "Nome", "Mario"), ("pc_scrivi_testo", "Città", "Sabaudia"), ("pc_clicca_elemento", "Salva", None)], "«apri Città, testo Sabaudia»: sceglie Sabaudia in Città", (t, fatte))
+in_fila("apri il blocco note", {"fai": "apri", "nome": "Programma", "testo": "Blocco note"})
+ver([n for n, _a in fatte] == ["pc_apri"], "se «Programma» non e' un campo che si vede, apre il programma", fatte)
+t = in_fila("guarda", {"fai": "clicca", "nome": "Salva"}, {"fai": "pc_browser_leggi", "cerca": "43"})
+ver(t.startswith("Fatto") and [n for n, _a in fatte] == ["pc_clicca_elemento"], "«pc_browser_leggi» in fondo a una fila non la butta via: la pagina arriva gia' letta", (t, fatte))
+
 # --- da solo
 i = lambda nome, a, st=None, dopo=None: V.intendi(st or con(), nome, a, dopo)  # noqa: E731
 ver(i("pc_browser_clicca", {"mano": 1, "numero": 10, "nome": "Note", "testo": "compleanno"}) == ("pc_browser_scrivi", {"mano": 1, "numero": 10, "nome": "Note", "testo": "compleanno", "sostituisci": True}),
@@ -93,6 +110,8 @@ ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}) ==
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}, dopo={"nome": "4"})[0] == "pc_browser_clicca", "se il gesto dopo clicca il 4 si lascia com'e'")
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "acceso": True, "voce": "4"}) == ("pc_browser_scrivi", {"mano": 1, "nome": "Persone", "testo": "4"}), "«scegli 4 in Persone»: la voce della tendina")
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "5. campo di testo: Nome e cognome (obbligatorio) [cursore qui]"})[1]["numero"] == 5, "ha copiato tutta la riga: il numero e' quello")
+ver(i("pc_browser_clicca", {"mano": 1, "numero": 12}) == ("pc_browser_clicca", {"mano": 1, "numero": 12, "nome": "Prenota"}) and i("pc_browser_clicca", {"mano": 1, "numero": 12, "nome": ""})[1]["nome"] == "Prenota",
+    "solo il numero: insieme va il nome che c'era scritto accanto", i("pc_browser_clicca", {"mano": 1, "numero": 12}))
 for detto in ("n. 6", "numero 6", "#6", " 6. "):
     ver(i("pc_browser_scrivi", {"mano": 1, "nome": detto, "testo": "0773"})[1].get("numero") == 6, f"«{detto}» e' il numero 6", i("pc_browser_scrivi", {"mano": 1, "nome": detto, "testo": "0773"}))
 ver(i("pc_browser_clicca", {"mano": 1, "nome": "44"}) == ("pc_browser_clicca", {"mano": 1, "nome": "44"}), "un numero che nell'elenco non c'e' resta un nome")

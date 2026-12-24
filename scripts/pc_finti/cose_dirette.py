@@ -254,6 +254,24 @@ def _ultimo(f, cosa, voluto=None, secondi=5):
     return e[-1]["v"] if e else None
 
 
+def _davanti(J):
+    """Sui Windows usa e getta la finestra di Linux si apre da sola, e ruba il posto al programma: lo si rimette davanti."""
+    J("finestre", porta_davanti="Prova Gestionale")
+    time.sleep(0.4)
+
+
+def _esporta(J):
+    """Archivio > Esporta elenco..., fino a «Salva con nome». Se nel mezzo si e' aperta un'altra finestra si rifa', una volta."""
+    for giro in range(2):
+        r = J("clicca_elemento", nome="Archivio > Esporta elenco...")
+        time.sleep(1.5)
+        if "File name" in _testo(letto := J("elementi")):
+            break
+        print("     non e' comparsa «Salva con nome»:", str(r)[:300], "|", _testo(letto)[:200], flush=True)
+        _davanti(J)
+    return r, letto
+
+
 def gestionale(P):
     """Un gestionale come quelli delle officine: tabella lunga, campo data, menu chiuso, «Salva con nome». Con le due tabelle che usano quasi tutti i programmi di Windows."""
     J, ver, breve = P.J, P.ver, P.breve
@@ -280,10 +298,9 @@ def gestionale(P):
         scrivania.mkdir(exist_ok=True)
         r = J("elementi", cerca="esporta")
         ver("Archivio > Esporta elenco" in str(r), "trova un comando dentro un menu chiuso", breve(r))
-        r = J("clicca_elemento", nome="Archivio > Esporta elenco...")
-        ver(r["ok"] and _ultimo(f, "esporta") == 1, "e lo sceglie", breve(r))
-        time.sleep(1.5)
-        r = J("elementi")
+        r, letto = _esporta(J)
+        ver(r["ok"] and _ultimo(f, "esporta"), "e lo sceglie", breve(r))
+        r = letto
         t = _testo(r)
         ver("«Desktop/nome del file" in t and "File name" in t, "si accorge che e' «Salva con nome» e dice come si va sul desktop", breve(r))
         print("     dice:", t[-600:], flush=True)
@@ -292,13 +309,11 @@ def gestionale(P):
         ver(fatto and Path(fatto) == scrivania / "fatture prova.csv" and Path(fatto).is_file(), "salva proprio sul desktop, col nome giusto", (breve(r), fatto, f.eventi("annullato")))
         ver("SALVATO" in str(r) and "fatture prova" in str(r), "e dice di averlo visto sul disco", breve(r))
         # il file adesso c'e' gia': se l'utente ha detto «sostituiscilo» si risponde Si' da soli, se no la domanda resta li' e la si dice
-        J("clicca_elemento", nome="Archivio > Esporta elenco...")
-        time.sleep(1.5)
+        _esporta(J)
         r = J("scrivi_testo", nome="File name", testo="Desktop/fatture prova.csv", invio=True, sostituiscilo="fatture prova")
         time.sleep(0.8)
         ver(len(f.eventi("salvato")) == 2 and "sostituito" in _testo(r), "«se c'e' gia', sostituiscilo»: alla domanda di Windows risponde Si' da solo", (len(f.eventi("salvato")), breve(r)))
-        J("clicca_elemento", nome="Archivio > Esporta elenco...")
-        time.sleep(1.5)
+        _esporta(J)
         r = J("scrivi_testo", nome="File name", testo="Desktop/fatture prova.csv", invio=True)
         time.sleep(0.8)
         ver(len(f.eventi("salvato")) == 2 and "sostituito" not in _testo(r) and re.search(r"(?i)replace|sostitui|esiste|exists", _testo(r)), "se non l'ha detto, la domanda resta li' e Jack la riferisce", (len(f.eventi("salvato")), breve(r)))
@@ -313,11 +328,41 @@ def gestionale(P):
         ver(_ultimo(f, "ricalcolo") == "comincia" and "non risponde" in str(r) and quanto < 12, f"il programma lavora e non ascolta: lo dice, non resta appeso ({quanto:.1f} s)", (quanto, breve(r)))
         r = J("aspetta", testo="ricalcolato", secondi=25)
         ver(_ultimo(f, "ricalcolo") == "finito" and "ricalcolato" in str(r), f"aspetta che finisca ({time.time() - inizio:.1f} s in tutto)", breve(r))
+        _davanti(J)
         r = J("elementi")
         ver("2026/" in _testo(r) and "Consegna" in _testo(r), "e poi lo legge come prima", breve(r))
+        scheda_cliente(P, f)
+        _davanti(J)
         senza_mouse(P, f)
         f.chiudi()
     J("fine")
+
+
+def scheda_cliente(P, f):
+    """Una scheda che tiene fermo il programma, una tendina che si richiude, un «Salva» rifiutato: dove un'AI vera si era persa (24/12/2026)."""
+    J, ver, breve = P.J, P.ver, P.breve
+    for _ in range(2):
+        r = J("clicca_elemento", nome="Archivio > Nuovo cliente...")
+        if _ultimo(f, "scheda", "aperta") == "aperta":
+            break
+        print("     la scheda non si e' aperta:", breve(r), flush=True)
+        _davanti(J)
+    time.sleep(0.8)
+    r = J("finestre", porta_davanti="Prova Gestionale")
+    ver("aspetta «Scheda cliente»" in _testo(r), "il programma aspetta una sua scheda: davanti ci va quella, e lo dice", breve(r))
+    r = J("clicca_elemento", nome="Salva")
+    ver(f.eventi("rifiutato") and "obbligatorio" in _testo(r), "«Salva» rifiutato: arriva la risposta del programma, con le sue parole", (len(f.eventi("rifiutato")), breve(r)))
+    J("clicca_elemento", nome="OK")
+    time.sleep(0.4)
+    r = J("clicca_elemento", nome="Paese")
+    ver("Sabaudia" in _testo(r), "aperta la tendina, si vedono le voci", breve(r))
+    J("premi_tasti", tasti="esc")
+    time.sleep(0.4)
+    r = J("clicca_elemento", nome="Sabaudia")
+    ver(r["ok"], "la tendina si era richiusa: la voce la sceglie lo stesso", breve(r))
+    J("scrivi_testo", nome="Nome", testo="Mario Verdolini")
+    r = J("clicca_elemento", nome="Salva")
+    ver(_ultimo(f, "cliente") == "Mario Verdolini|Sabaudia" and _ultimo(f, "scheda", "chiusa") == "chiusa", "salvato, col nome e il paese giusti", (f.eventi("cliente"), breve(r)))
 
 
 def senza_mouse(P, f):

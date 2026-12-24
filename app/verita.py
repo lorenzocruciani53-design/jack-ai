@@ -88,13 +88,34 @@ _CHIAMATA_NON_PARTITA = ("(Controllo automatico di Jack, non dell'utente) La chi
                          "vera, con argomenti JSON corretti (in JSON una barra \\ si scrive doppia).")
 
 
+# «Usa `pc_finestre` con `porta_davanti` per ottenere l'elenco»: l'ordine lo da' a se' stesso, e all'utente arriva una frase senza senso (24/12/2026).
+_ORDINE_A_SE = re.compile(
+    r"(?i)\b(?:us(?:a|are|ando|iamo|o)|utilizz(?:a|are|ando|o)|(?:ri)?chiam(?:a|are|ando|o)|prov(?:a|are|o)|esegu(?:i|ire|o)|lanci(?:a|are|o)|devi|devo|bisogna|serve|us(?:e|ing)|call(?:ing)?|run(?:ning)?|try|invoke)\b"
+    r"[^.!?\n]{0,60}?(?<![\w/\\.])(?P<nome>[a-z]+(?:_[a-z]+)+)\b")
+_DILLO_E_BASTA = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}»: e' un ordine per te, non una risposta, e l'utente i tuoi strumenti non li vede e non li puo' usare. "
+                  "Se ti serve ancora qualcosa chiama tu adesso {nome}; se quello che ha chiesto ce l'hai gia' davanti, diglielo con parole tue.")
+
+
+def _ordine_a_se(stato: dict, testo) -> str:
+    """Al posto della risposta c'e' scritto quale strumento usare: la nota per usarlo davvero. "" = non e' cosi'. In fondo a una risposta lunga o in una corta: nel mezzo di una spiegazione
+    il nome dello strumento lo toglie gia' chi pulisce la risposta."""
+    if not isinstance(testo, str):
+        return ""
+    nomi, chiesto = str(stato.get("nomi_attivi") or ""), str(stato.get("chiesto") or stato.get("user_message") or "")
+    for m in _ORDINE_A_SE.finditer(testo):
+        if re.search(rf"\b{m['nome']}\b", nomi) and m["nome"] not in chiesto and (len(testo) < 400 or m.start() > len(testo) - 250):
+            inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+            return _DILLO_E_BASTA.format(frase=" ".join(testo[inizio:m.end() + 60].split())[:150], nome=m["nome"])
+    return ""
+
+
 def _chiamata_rotta(stato: dict, msg: dict) -> str:
     """La nota per rifare una chiamata scritta nel testo in un modo che nemmeno testo_interno.py sa leggere: li' non e' partito
     niente, e nella risposta non si vede. Con _annuncia_e_si_ferma, al massimo due volte per richiesta."""
-    if not msg.get("chiamata_rotta") or stato.get("spinta_annuncio", 0) >= 2:
+    if stato.get("spinta_annuncio", 0) >= 2 or not (nota := _CHIAMATA_NON_PARTITA if msg.get("chiamata_rotta") else _ordine_a_se(stato, msg.get("content"))):
         return ""
     stato["spinta_annuncio"] = stato.get("spinta_annuncio", 0) + 1
-    return _CHIAMATA_NON_PARTITA
+    return nota
 
 
 def _annuncio(stato: dict, testo: str):

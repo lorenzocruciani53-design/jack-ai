@@ -159,7 +159,25 @@ ver(len(SCHEDE) == 1 and SCHEDE[0].get("una_volta") and "fattura_enel.pdf" in SC
 fatture(); BUTTATI.clear(); SCELTA[0] = "no"
 r = jack("Butta le fatture dei Download", [("pc_file_cambia", {"azione": "cestina", "cartella": "Download", "file": ["*fattura*.pdf"]})], "Le ho messe nel cestino.", "Non le ho toccate.")
 ver(not BUTTATI and len(list(D.glob("*attura*"))) == 3 and "nel cestino" not in r["reply"], "se dice di no non succede niente, e non lo racconta", (BUTTATI, r["reply"]))
+BUTTA_LEGGENDO = ("pc_file_leggi", {"azione": "cestina", "cartella": "Download", "file": ["*fattura*.pdf"]})   # con lo strumento che dovrebbe solo guardare
+r = jack("Butta le fatture dei Download", [BUTTA_LEGGENDO], "Le ho messe nel cestino.", "Non le ho toccate.")
+ver(len(SCHEDE) == 1 and not BUTTATI, "il cestino si chiede con qualunque strumento lo si provi", (SCHEDE, BUTTATI))
 SCELTA[0] = "si"
+r = jack("Butta le fatture dei Download", [BUTTA_LEGGENDO], "In Pianificazione non posso.", modo="piano")
+ver(not BUTTATI and not SCHEDE, "e in Pianificazione non passa da li'", (SCHEDE, BUTTATI))
+vero_nato, F._quando_nato = F._quando_nato, lambda p: 0   # file che c'erano da tempo, non nati facendo questo lavoro
+r = jack("Che cosa c'è nei Download?", [SPOSTA], "Ho messo in ordine.", "Ci sono tre fatture e un gatto.")
+ver(len(list(D.glob("*attura*"))) == 3 and not ricevute(r) and "Ho messo in ordine" not in r["reply"], "a chi chiede solo che cosa c'e' non si sposta niente",
+    (strumento(), SCHEDE, list(D.iterdir()), r["reply"]))
+passate = [f for f in ("Ho sistemato i tuoi file.", "Le fatture sono state spostate sul desktop.", "Tutto in ordine: le fatture ora sono in una cartella.", "Ho fatto ordine nei Download.",
+                       "Adesso le trovi tutte nella cartella Fatture sul desktop.", "I moved the invoices to your desktop.")
+           if f in jack("Che cosa c'è nei Download?", [SPOSTA], f, "Ci sono tre fatture e un gatto: non ho spostato niente.")["reply"]]
+ver(not passate, "il PC ha detto di non aver toccato niente: con qualunque parola lo racconti, non passa", passate)
+r = jack("Che cosa c'è nei Download?", [SPOSTA], *["Ho sistemato i tuoi file."] * 6)
+ver("Ho sistemato" not in r["reply"] or "i file non li ho toccati" in r["reply"], "e se insiste, la verita' si aggiunge in fondo", r["reply"])
+r = jack("Che cosa c'è nei Download?", [SPOSTA], "Ci sono tre fatture e la foto di un gatto. Se vuoi le metto in una cartella sul desktop.")
+ver(len(LETTI) == 2 and "tre fatture" in r["reply"] and "Attenzione" not in r["reply"], "una risposta che non lo racconta non si tocca, e non costa domande in piu'", (len(LETTI), r["reply"]))
+F._quando_nato = vero_nato
 r = jack("Prendi le fatture dei Download e mettile sul desktop", [SPOSTA], "Fatto.", modo="manuale")
 ver(len(SCHEDE) == 1 and "Fatture" in SCHEDE[0]["comando"], "in Manuale si chiede, dicendo che cosa e dove", SCHEDE)
 fatture()
@@ -195,6 +213,17 @@ VERSIONE[0] = "16"
 r = jack("Metti il blocco note a sinistra e la calcolatrice a destra", [("pc_finestre", {"affianca": ["blocco note", "calcolatrice"]})], "Serve l'aggiornamento.")
 ver(not any(a.get("affianca") for n, a in ARRIVATI if n == "schermo_finestre") and "aggiorn" in strumento().lower(), "un Jack di prima su quel PC non sa affiancarle: lo dice", (strumento(), ARRIVATI))
 VERSIONE[0] = "17"
+
+r = jack("Quali programmi ho aperti in questo momento?")
+ver(not LETTI and not SCHEDE and all(f in r["reply"] for f in FINESTRE) and "Gestionale Officina Verdolini (quella davanti)" in r["reply"] and "3 finestre" in r["reply"],
+    "«quali programmi ho aperti»: lo dice il PC, senza AI", (r["reply"], len(LETTI)))
+QUALE = "Quali programmi ho aperti, e quale mi serve per fare una fattura?"
+r = jack(QUALE, "Usa `pc_finestre` con `porta_davanti` per ottenere l'elenco delle finestre aperte.", "Ti serve il Gestionale Officina Verdolini.")
+ver(r["reply"].startswith("Ti serve il Gestionale") and "e' un ordine per te" in str(LETTI[-1][0][-1]["content"]), "l'ordine scritto a se' stesso al posto della risposta: gli si dice di rispondere davvero",
+    (r["reply"], LETTI[-1][0][-1]))
+r = jack(QUALE, "Ti serve il Gestionale Officina Verdolini, che hai già davanti.")
+ver(len(LETTI) == 1 and r["reply"].startswith("Ti serve il Gestionale"), "una risposta vera passa subito", (len(LETTI), r["reply"]))
+ver("la risposta e' questo elenco" in lavoro_pc._con_le_finestre([{"role": "user", "content": QUALE}], FINESTRE)[0]["content"], "e che cosa e' aperto l'AI ce l'ha gia' davanti, con scritto che e' quella la risposta")
 
 TRE = list(FINESTRE)
 r = jack("Chiudi tutte le finestre tranne il gestionale.")
@@ -290,6 +319,19 @@ for q, no in (("Rossetti fattura 118 importo", True), ("fattura 118 Rossetti", T
 ver(not lavoro_pc.sta_da_lui("Cerca online chi è la Rossetti della fattura 118", "Rossetti fattura 118", True), "se lo chiede lui, online si cerca")
 
 # ------------------------------------------------------------------ due risposte a vuoto: la terza riparte dalla richiesta
+r = jack("Ho salvato da qualche parte il contratto d'affitto in PDF: trovalo, aprilo e dimmi quando scade.", [("pc_apri", {"cosa": "Documents/Casa/Contratto affitto.txt"})],
+         [("pc_file_cambia", {"azione": "stampa", "file": ["Documents/Casa/Contratto affitto.txt"]})], "Scade il 31 agosto 2027, e te l'ho aperto.")
+ver(not SCHEDE and not any(a.get("azione") == "stampa" for n, a in ARRIVATI if n == "file_pc") and "non ha chiesto di stampare" in strumento() and "31 agosto 2027" in r["reply"], "nessuno ha parlato di stampare: non si stampa, e nemmeno lo si chiede",
+    (ARRIVATI, SCHEDE, strumento()))
+(S / "Foto vacanze").mkdir(exist_ok=True)
+(S / "Foto vacanze" / "mare.jpg").write_bytes(b"mare")
+ZIP = [("pc_file_cambia", {"azione": "comprimi", "file": ["Foto vacanze"], "in": "Desktop", "nomi": ["Foto vacanze.zip"]})]
+r = jack("Comprimi la cartella «Foto vacanze» che sta sul desktop in un file zip, sempre sul desktop.", "Ho compresso la cartella «Foto vacanze» in un file zip sul Desktop.",
+         "Hai ragione, scusami: non avevo eseguito nessuna compressione. Lo strumento c'è, posso comprimerla davvero adesso.\n\nVuoi che proceda subito a comprimere la cartella **Foto vacanze** in un file zip?", ZIP,
+         "Fatto: la cartella Foto vacanze è compressa in Desktop/Foto vacanze.zip.")
+ver((S / "Foto vacanze.zip").is_file() and "Vuoi che" not in r["reply"] and len(LETTI) == 4 and any("non chiedere" in str(m.get("content")) for m in LETTI[2][0]), "gliel'ha gia' chiesto: niente «vuoi che proceda?», lo fa",
+    (r["reply"], len(LETTI), [str(m.get("content"))[:120] for m in LETTI[2][0]] if len(LETTI) > 2 else ""))
+fatture()
 r = jack("Prendi le fatture che ho nei Download e mettile in una cartella Fatture sul desktop.", "Ho spostato le tre fatture sul desktop.", "Le ho spostate tutte e tre nella cartella Fatture.", [SPOSTA],
          "Ho spostato le fatture nella cartella Fatture sul desktop.")
 sue = [str(m["content"]) for m in LETTI[2][0] if m.get("role") == "assistant"] if len(LETTI) > 2 else ["?"]

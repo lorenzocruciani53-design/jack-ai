@@ -733,6 +733,14 @@ with (finto(S, _pg=lambda: Dito(), _porta_su=porta_su, _dopo=lambda _s: ""), fin
     SCENA["aperto"] = False    # il menu si chiude da solo
     detto = S.clicca_elemento(a := {"nome": "Stampa"})
     ver(SCENA["clic"] == ["File", "File", "Stampa"] and "Cliccato «Stampa»" in detto and a["_elemento"]["n"] == "Stampa", "«File» si era richiuso: lo riapre e clicca «Stampa»", (SCENA["clic"], detto))
+    # solo il numero, e la voce era di un menu a tendina: la si sceglie li' dentro, senza riaprirlo col mouse (24/12/2026: «Città», e «Sabaudia» non si riusciva a prendere)
+    scritti = []
+    S._APERTI["x" if S.insieme.chat_adesso() else ""] = {"da": "Città", "tendina": True, "voci": {"Sabaudia", "Roma"}, "hwnd": 7, "quando": time.time()}
+    with finto(S, scrivi_testo=lambda a: scritti.append((a.get("nome"), a.get("testo"), a.get("numero"))) or "Scelto."), finto(elementi, nome_del_numero=lambda n: {13: "Sabaudia"}.get(n, "")):
+        SCENA.update(aperto=False, clic=[])
+        detto = S.clicca_elemento({"numero": 13, "nome": ""})
+    ver(scritti == [("Città", "Sabaudia", None)] and detto == "Scelto." and SCENA["clic"] == [], "«clicca il 13», ma la tendina si era richiusa: sceglie Sabaudia in Città", (scritti, detto, SCENA["clic"]))
+    S._APERTI.clear()
     SCENA.update(aperto=False, clic=[])
     try:
         S.clicca_elemento({"nome": "Esporta"})

@@ -197,7 +197,8 @@ ver(r["ok"] and (DOC / "contratto nuovo.txt").is_file() and not (DOC / "contratt
 
 collega(S / "Lavoro", VERA)
 r = fai(azione="cestina", file=["Lavoro"], cartella="Desktop")
-ver(r["ok"] and "collegamento" in r["testo"] and not os.path.lexists(S / "Lavoro") and dentro(VERA) == {"contratto.txt": "vero"} and "Lavoro" not in [x.name for x in CESTINO.iterdir()],
+solo_lui = "collegamento" in r["testo"] and "Lavoro" not in [x.name for x in CESTINO.iterdir()] if os.name == "nt" else os.path.islink(CESTINO / "Lavoro")   # altrove nel cestino ci va il collegamento
+ver(r["ok"] and solo_lui and not os.path.lexists(S / "Lavoro") and dentro(VERA) == {"contratto.txt": "vero"},
     "«togli Lavoro dal desktop»: via il collegamento, la cartella vera resta", r)
 file(DOC / "Progetto" / "a.txt", "a")
 collega(DOC / "Progetto" / "foto", VERA)

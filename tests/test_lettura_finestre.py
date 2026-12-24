@@ -166,7 +166,7 @@ cartella = pathlib.Path(tempfile.mkdtemp()).resolve()
 (cartella / "Fatture").mkdir()
 (cartella / "vecchio elenco.csv").write_text("x")
 vere, file_pc._VERE = dict(file_pc._VERE), {"desktop": cartella}
-D = {"h": 7, "campo": 99, "z": (120, 560, 700, 580), "nome": "Senza titolo.txt", "cartella": str(cartella), "detta": "Desktop", "ok": "Salva", "apre": False, "domanda": False}
+D = {"h": 7, "campo": 99, "z": (120, 560, 700, 580), "nome": "Senza titolo.txt", "cartella": str(cartella), "detta": "Desktop", "ok": "Salva", "apre": False, "salva": True, "domanda": False}
 salva = [*CORNICE, Voce("ComboBox", "Nome file:", (110, 556, 720, 584), "FileNameControlHost", "Senza titolo.txt"), Voce("Edit", "Nome file:", (120, 560, 700, 580), "1001", "Senza titolo.txt"),
          Voce("Button", "Apri", (700, 558, 718, 582), "DropDown"), Voce("ComboBox", "Salva come:", (110, 590, 720, 614), "FileTypeControlHost", "Documenti di testo (*.txt)"),
          Voce("Button", "Salva", (900, 640, 980, 666), "1"), Voce("Button", "Annulla", (1000, 640, 1080, 666), "2")]

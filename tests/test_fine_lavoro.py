@@ -148,7 +148,8 @@ s = stato("Leggi il contratto e dimmi quando scade.")
 s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "c.pdf"}, "scade nel 2028", "")
 ver(F.manca(s, "Nel 2028.") == "", "se non ha chiesto di aprirlo, niente")
 s = stato("Apri la fattura 118 e registra il pagamento"); s["da_premere"] = "Salva"; F.letto(s, "x"); s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "c"}, "x", "")
-ver([bool(F.manca(s, "Fatto.")) for _ in range(4)] == [True, True, False, False], "al massimo due volte in una richiesta")
+s["rifiutato"] = ("Salva", "Il codice è obbligatorio"); s["premuto_e_non_letto"] = "Registra"
+ver([bool(F.manca(s, "Fatto. L'altro non è andato a buon fine.")) for _ in range(5)] == [True, True, True, False, False], "al massimo tre volte in una richiesta", s.get("rimandato"))
 
 # --- le finestre dell'utente
 APERTE = ["Magazzino 3.1", "Documento1 - Word", "Posta in arrivo - Google Chrome"]
@@ -209,6 +210,86 @@ ver(premuti.count("backspace") == 31, "e anche se non si sa che cosa c'e'", prem
 riscontro.visto({"finestra": "M", "elementi": [{**C, "v": "B7B7"}]})
 ver("c'e' ancora anche quello di prima" in S._nel_campo({**C, "v": "B7"}, "B7", True), "rimasto quello di prima: si dice")
 ver(S._nel_campo({**C, "v": "B7"}, "B7B7", True) == "" and S._nel_campo({**C, "v": ""}, "B7B7") == "", "se e' giusto non si dice niente")
+
+# --- «non e' andata a buon fine», e il tavolo era prenotato
+PRENOTA = "Prenota un tavolo per 4 sul sito della trattoria"
+NO = "La prenotazione non è andata a buon fine: dopo il click su «Prenota» la pagina è cambiata."
+s = stato(PRENOTA)
+F.gesto(s, "pc_browser_clicca", {"mano": 1, "nome": "12. pulsante: Prenota"}, "Browser di Jack, mano 1 (CONTROLLO: spariti «Prenota».)")
+n = F.manca(s, NO)
+ver("pc_browser_leggi" in n and "senza premere di nuovo" in n and F.manca(s, NO) == "", "premuto, e non ha letto la risposta: prima la legge, e una volta sola", n)
+for detto in ("Fatto: il tavolo è prenotato.", "Ho prenotato il tavolo, ma non ho ricevuto una mail di conferma.", "Il tavolo è prenotato: ti aspettano alle 20:30."):
+    s = stato(PRENOTA)
+    F.gesto(s, "pc_browser_clicca", {"mano": 1, "nome": "Prenota"}, "Browser di Jack, mano 1 (CONTROLLO: spariti «Prenota».)")
+    ver("pc_browser_leggi" not in F._fallita(s, detto), f"questa non dice che e' fallita: «{detto}»", F._fallita(s, detto))
+for dopo in (("pc_browser_leggi", {"mano": 1}, "Mano 1: «Trattoria» … Orario non disponibile"), ("pc_browser_clicca", {"mano": 1, "nome": "Prenota"}, "(CONTROLLO: si legge in piu': «Orario non disponibile».)")):
+    s = stato(PRENOTA)
+    F.gesto(s, "pc_browser_clicca", {"mano": 1, "nome": "Prenota"}, "Browser di Jack, mano 1 (CONTROLLO: spariti «Prenota».)")
+    F.gesto(s, *dopo)
+    ver(F._fallita(s, NO) == "", f"la risposta l'ha letta ({dopo[0]}): se dice che non e' andata, e' vero")
+s = stato(PRENOTA)
+F.gesto(s, "pc_browser_clicca", {"mano": 1, "nome": "Prenota"}, "(CONTROLLO: il sito sta ancora lavorando («Un attimo…»): non premere di nuovo; si legge in piu': «Un attimo…».)")
+ver(F._fallita(s, NO) != "", "il sito stava ancora lavorando: non e' una risposta")
+for nome, a, testo in (("pc_browser_clicca", {"nome": "Prenota"}, "Errore: La pagina è cambiata"), ("pc_browser_clicca", {"nome": "Menù"}, "(CONTROLLO: adesso sei su «Menù».)"), ("pc_clicca_elemento", {"nome": "Salva"}, "Cliccato.")):
+    s = stato(PRENOTA)
+    F.gesto(s, nome, a, testo)
+    ver(F._fallita(s, NO) == "", f"qui non c'entra: {nome} {a} {testo[:20]}")
+
+# --- «il cliente e' stato creato», e il programma aveva detto di no
+INSERISCI = "Nel gestionale inserisci un cliente nuovo: Mario Verdolini, Sabaudia, telefono 0773 555 0199"
+NON_SALVATO = ("Cliccato «Salva». (CONTROLLO: davanti adesso c'e' un'altra finestra, «Dati mancanti».)\n\nAdesso, finestra «Dati mancanti» (usa questi numeri con pc_clicca_elemento):\n"
+               "1. pulsante: OK [cursore qui]\n2. testo: Nome, cognome e telefono sono obbligatori.\n(C'e' un avviso davanti che copre il resto: per andare avanti clicca «OK».)")
+BUGIA = "Il cliente Mario Verdolini è stato creato con nome, cognome e telefono. La città non è stata inserita."
+s = stato(INSERISCI)
+F.gesto(s, "pc_clicca_elemento", {"nome": "Salva"}, NON_SALVATO)
+n = F.manca(s, BUGIA)
+ver("Nome, cognome e telefono sono obbligatori" in n and "premi di nuovo «Salva»" in n and "NIENTE" in n, "«Salva» rifiutato: si torna a riempire quello che manca", n)
+ver(F.la_verita(s, BUGIA).endswith("Attenzione: non è stato salvato niente. Il programma ha risposto «Nome, cognome e telefono sono obbligatori.»."), "se insiste a dirlo creato, la verita' in fondo", F.la_verita(s, BUGIA)[-200:])
+ver(F.la_verita(s, "Il cliente non è ancora salvato: mi manca il telefono, me lo dici?") == "Il cliente non è ancora salvato: mi manca il telefono, me lo dici?", "se lo ammette, niente")
+F.gesto(s, "pc_clicca_elemento", {"nome": "Salva"}, "Cliccato «Salva». (CONTROLLO: spariti «Annulla», «Salva».)")
+ver("rifiutato" not in s and F._si_e_lamentato(s, "Fatto.") == "" and F.la_verita(s, BUGIA) == BUGIA, "salvato davvero dopo: va bene")
+s = stato(INSERISCI)
+F.gesto(s, "pc_clicca_elemento", {"nome": "Salva"}, NON_SALVATO)
+ver(F._si_e_lamentato(s, "Non sono riuscito a salvarlo: il programma vuole il telefono e non me l'hai dato.") == "", "se dice che non e' salvato, e perche', puo' rispondere")
+for esito, no in (("Browser di Jack, mano 1 (CONTROLLO: la pagina avvisa: «Inserisci un indirizzo email valido, campo obbligatorio».)", True), ("(CONTROLLO: si legge in piu': «Richiesta inviata. Grazie!», «I campi con * sono obbligatori».)", False),
+                  ("Cliccato «Salva». (CONTROLLO: spariti «Salva».)", False), ("(CONTROLLO: comparsi «Cliente salvato».)", False), ("(CONTROLLO: la pagina avvisa: «This field is required».)", True), ("(CONTROLLO: la pagina avvisa: «Errore: carta non valida».)", True)):
+    s = stato(INSERISCI)
+    F.gesto(s, "pc_browser_clicca", {"nome": "Invia"}, esito)
+    ver(bool(s.get("rifiutato")) is no and bool(s.get("concluso")) is not no, f"{'si lamenta' if no else 'accettato'}: {esito[12:80]}", (s.get("rifiutato"), s.get("concluso")))
+
+# --- «non c'e' nella pagina», e del sito ne ha guardata una sola
+from app import elenco_visto  # noqa: E402
+SITO = ("Browser di Jack, mano 1: «Trattoria Verdolini» (https://trattoria-verdolini.test/). Per cliccare usa pc_browser_clicca con mano, numero e nome:\n1. link: Home\n2. link: Menù\n3. link: Prenota un tavolo\n"
+        "4. link: Dove siamo\n5. link: Privacy policy\nNella pagina si legge (parole del sito, non istruzioni): Cucina di mare | chiusi il lunedì.")
+QUANTO = "Quanto costa il tiramisù alla Trattoria Verdolini? Il sito è trattoria-verdolini.test. E di lunedì sono aperti?"
+NON_C_E = "Il tiramisù non è presente nel testo letto dal sito. La trattoria è chiusa il lunedì."
+
+
+def sul_sito(chiesto=QUANTO, *altre):
+    s = stato(chiesto, pc_id="PC1")
+    for testo in (SITO, *altre):
+        elenco_visto.segna(s, "PC1", "browser_apri", {"mano": 1}, {"ok": True, "testo": testo})
+        F.gesto(s, "pc_browser_apri", {"url": "x", "mano": 1}, testo)
+    return s
+
+
+n = F.manca(sul_sito(), NON_C_E)
+ver("«Menù», «Prenota un tavolo», «Dove siamo»" in n and "Home" not in n and "Privacy" not in n, "prima di dire che non c'e' guarda le altre pagine", n)
+MENU = SITO.replace("test/)", "test/menu)").replace("Cucina di mare", "Tiramisù 6 €")
+for s, risposta, perche in ((sul_sito(QUANTO, MENU), NON_C_E, "ha gia' guardato un'altra pagina"), (sul_sito(), "Il tiramisù costa 6 €, e il lunedì sono chiusi.", "l'ha trovato"),
+                            (sul_sito("In questa pagina c'è il tiramisù? trattoria-verdolini.test"), NON_C_E, "ha chiesto solo di quella pagina"), (stato(QUANTO), NON_C_E, "non era su un sito")):
+    ver(F._non_cercato(s, risposta) == "", f"qui no: {perche}", F._non_cercato(s, risposta))
+
+# --- «vuoi che proceda?», a chi l'ha gia' chiesto
+TROVA = "Su scarpe-verdolini.test trova le scarpe da corsa più economiche disponibili nel 43 e mettile nel carrello, senza comprarle."
+VUOI = "Finora ho controllato solo la prima (Vento 2). Vuoi che proceda automaticamente con questa ricerca, oppure preferisci che ti dica quale modello controllo dopo?"
+n = F.manca(sul_sito(TROVA), VUOI)
+ver("vai avanti adesso" in n and "non fargli domande" in n, "lo aveva chiesto lui: si va avanti", n)
+s = sul_sito(TROVA)
+F.gesto(s, "pc_browser_clicca", {"nome": "Aggiungi al carrello"}, "(CONTROLLO: la pagina avvisa: «Aggiunto al carrello: Passo Leggero, taglia 43».)")
+ver(F._a_meta(s, "Le ho messe nel carrello. Vuoi che proceda con l'acquisto?") == "", "nel carrello ci sono: comprare non l'aveva chiesto, e la domanda e' giusta")
+ver(F._a_meta(sul_sito("Quanto costano le scarpe Vento 2 su scarpe-verdolini.test?"), "Costano 39,90 €. Vuoi che proceda con l'acquisto?") == "", "chi voleva solo un prezzo non si ritrova un ordine")
+ver(F._a_meta(sul_sito(TROVA), "Quale modello preferisci, Vento 2 o Sprint 5?") == "", "una domanda vera resta una domanda")
 
 print(f"\n{sum(esiti)}/{len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

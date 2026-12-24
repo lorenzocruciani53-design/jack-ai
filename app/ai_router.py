@@ -56,6 +56,7 @@ from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa 
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
+from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import parole_pc  # «Kaufen», «Enviar», «Suchen»: i pulsanti e le caselle nelle lingue di Jack
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
@@ -3475,7 +3476,9 @@ async def chat_completion(
         nota_prima = "" if msg.get("tool_calls") else (_senza_guardare(stato, msg.get("content"), di_nuovo=True)
                                                        or _solo_a_parole(stato, msg.get("content"), di_nuovo=True)
                                                        or _azione_inventata(stato, msg.get("content"), di_nuovo=True)
-                                                       or _comando_ignorato(stato, msg.get("content"), di_nuovo=True))
+                                                       or _comando_ignorato(stato, msg.get("content"), di_nuovo=True)
+                                                       # «Hai ragione, non l'avevo fatto. Vuoi che proceda?»: l'ha gia' chiesto (24/12/2026)
+                                                       or (_mandato_a_parole(stato, msg.get("content")) if spinte < 2 else ""))
     # Dice ancora di aver fatto un'azione che non c'e': il resto della risposta puo' essere giusto (la mail riscritta, la
     # ricetta), quindi _finale toglie solo quelle frasi. Prima spariva tutto, e restava «Non l'ho fatto» (22/12/2026).
     if nota_prima and not msg.get("tool_calls") and nota_prima not in (_ANCORA_A_VUOTO, _ANCORA_PROMESSA_DOPO, _ANCORA_UN_SI):
@@ -4504,7 +4507,9 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi") else nome, argomenti, estranei.chiesto(stato)):
         return no
     if nome in _NOMI_FILE_PC:
-        return await _esegui_file(stato, nome, argomenti)
+        esito = await _esegui_file(stato, nome, argomenti)
+        fine_lavoro.file(stato, argomenti, esito)
+        return esito
     pc = _pc_scelto(stato, argomenti.get("pc"))
     if isinstance(pc, str):
         return pc
@@ -5451,11 +5456,15 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return gia
     if no := non_chiesto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole Photoshop, che qui non c'e': non se ne prova un altro
         return no
+    if no := negozio.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole il 43, e l'AI stava prendendo il 42
+        return no
     if opera := lavoro_pc.da_dipingere(stato, nome, argomenti, estranei.chiesto(stato), str(pc.get("sistema") or "")):   # «disegna una casa»: a mano non viene, la dipinge pc_disegna_testo
         if isinstance(opera, str):
             return opera
         nome, argomenti = "pc_disegna_testo", opera
     esito = await _un_gesto(stato, pc, nome, argomenti, modo)
+    esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
+    negozio.segna(stato, nome, esito)
     if nome == "pc_apri":
         non_chiesto.manca(stato, str(argomenti.get("cosa") or ""), esito, estranei.chiesto(stato))
     non_chiesto.aperto(stato, nome, argomenti, esito)

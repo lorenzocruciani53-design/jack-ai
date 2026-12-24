@@ -139,6 +139,27 @@ PAGINE = {
                                                                             for n, c, p in (("Lago 43", "Tempo libero", "59"), ("Bosco 41", "Trekking", "79"), ("Riva 40", "Tempo libero", "49"))),
     "/cliente": "<title>Nuovo cliente</title><label>Ragione sociale <input id=r></label><fieldset><legend>Tipo cliente</legend><label><input type=radio name=t checked> Privato</label><label><input type=radio name=t id=az> Azienda</label></fieldset>"
                 "<label><input type=checkbox id=nl checked> Newsletter</label><label><input type=checkbox id=pr> Privacy letta</label><button onclick=\"esito.textContent=['Salvato',r.value,az.checked,nl.checked,pr.checked].join(' ')\">Salva</button><p id=esito></p>",
+    # dopo il clic il sito lavora ancora: lo scrive, cambia il nome del pulsante, fa girare una rotellina, o va in un'altra pagina
+    "/prenota": "<title>Trattoria</title><a href='/'>Home</a><main><label>Nome <input id=n></label><button onclick=\"this.disabled=true;e.textContent='Un attimo…';fetch('/preso');setTimeout(()=>{"
+                "document.querySelector('main').innerHTML='<h1>Prenotazione ricevuta</h1><p>Ti aspettiamo! Il tuo codice è <b>4821</b>.</p>'},1400)\">Prenota</button><p id=e></p></main>",
+    "/prenota-lenta": "<title>Booking</title><a href='/'>Home</a><main><label>Name <input id=n></label><button onclick=\"this.disabled=true;this.textContent='Reservando…';setTimeout(()=>{"
+                      "document.querySelector('main').innerHTML='<h1>Mesa reservada</h1><p>Código 77</p>'},4500)\">Reservar</button></main>",
+    "/prenota-gira": "<title>Agenda</title><main><button onclick=\"this.disabled=true;g.hidden=false;setTimeout(()=>{g.hidden=true;e.textContent='Appuntamento fissato alle 9:15'},1500)\">Fissa</button>"
+                     "<div id=g role=progressbar hidden style='width:40px;height:40px;background:#ccc'></div><p id=e></p></main>",
+    "/prenota-altrove": "<title>Visite</title><main><button onclick=\"this.disabled=true;e.textContent='Invio in corso…';setTimeout(()=>{location.href='/ricevuta'},1300)\">Conferma la visita</button><p id=e></p></main>",
+    "/ricevuta": "<title>Fatto</title><h1>Visita confermata</h1><p>Porta la tessera sanitaria.</p>", "/preso": "ok",
+    "/prenota-mai": "<title>Lento</title><main><button onclick=\"this.disabled=true;e.textContent='Elaborazione in corso…'\">Richiedi</button><p id=e></p></main>",
+    "/puntini": "<title>Notizie</title><button onclick=\"e.textContent='Leggi tutto l’articolo…'\">Mostra</button><p id=e></p>",
+    # un negozio con le taglie: la meno cara non ha il 43, la seconda l'ha finito, la terza ce l'ha
+    "/taglie": "<title>Verdolini Scarpe</title><h1>Corsa</h1>" + "".join(f"<div><a href='/taglie/{i}'><b>{n}</b></a><p>{c} €</p></div>" for i, n, c in (
+        ("falco", "Falco Pro", "129,00"), ("vento", "Vento 2", "39,90"), ("sprint", "Sprint 5", "44,90"), ("passo", "Passo Leggero", "49,90"))),
+    **{f"/taglie/{i}": f"<title>{n}</title><h1>{n}</h1><p>{c} €</p>" + "".join(f"<button{' disabled title=Esaurita' if t in finite else ''} onclick=\"document.title='SCELTA {t}'\">{t}</button>" for t in taglie)
+       + "<button onclick=\"this.after(document.title+' nel carrello')\">Aggiungi al carrello</button>" for i, n, c, taglie, finite in (
+           ("vento", "Vento 2", "39,90", ("40", "41", "42"), ()), ("sprint", "Sprint 5", "44,90", ("42", "43", "44"), ("43",)), ("passo", "Passo Leggero", "49,90", ("42", "43"), ()),
+           ("falco", "Falco Pro", "129,00", ("43", "44"), ()))},
+    # un sito pieno («torna tra poco»), uno che dice di tornare fra un'ora, e una pagina in un'altra lingua
+    "/piena": "<title>Enciclopedia</title><h1>Sabaudia</h1><p>Ci sono 19 341 abitanti.</p>", "/piena-ore": "<title>Enciclopedia</title><h1>Sabaudia</h1>",
+    "/inglese": "<title>Sabaudia</title><script>document.documentElement.lang='en'</script><h1>Sabaudia</h1><a href='/inglese/storia'>History</a><p>The town has a population of 20,000 people.</p>",
     "/attesa": "<title>Documento</title><p id=p>Elaborazione in corso…</p><script>setTimeout(()=>{p.textContent='Documento pronto'},2500)</script>",
     "/uscita": "<title>Bozza</title><input aria-label=Titolo><script>onbeforeunload=(e)=>{e.preventDefault();return 'x'}</script>",
 }
@@ -157,6 +178,13 @@ class Sito(http.server.BaseHTTPRequestHandler):
         if via == "/bolletta.pdf":
             time.sleep(0.3)
             return self._dai("application/pdf", b"%PDF-1.4 prova", {"Content-Disposition": "attachment; filename=bolletta-dicembre.pdf"})
+        if via.startswith("/piena") and CHIESTI.count(via) < 2:
+            self.send_response(429)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            if via == "/piena-ore":
+                self.send_header("Retry-After", "3600")
+            self.end_headers()
+            return self.wfile.write(b"<title>Too many requests</title>Too many requests")
         if via not in PAGINE:
             self.send_response(404)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -556,6 +584,71 @@ def scelte():
     ver("Newsletter (non spuntata" in detto(r) or "non spuntata" in detto(J("elementi", cerca="Newsletter")), "per toglierla la clicca", detto(r)[:400])
 
 
+def attese():
+    """Dopo il clic il sito lavora ancora (24/12/2026: «Un attimo…», e Jack diceva che la prenotazione non era riuscita, quando il tavolo c'era)."""
+    apri("/prenota")
+    J("scrivi", nome="Nome", testo="Mario Verdolini")
+    CHIESTI.clear()
+    r = J("clicca", nome="Prenota")
+    ver(r.get("ok") and "Prenotazione ricevuta" in detto(r) and "4821" in detto(r) and "un attimo" not in detto(r).lower(), "«Un attimo…»: aspetta, e racconta com'e' andata", detto(r))
+    t = detto(J("elementi"))
+    ver("Prenotazione ricevuta" in t and "4821" in t, "anche rileggendo i pulsanti si legge la conferma", t)
+    ver("Nella pagina si legge" not in detto(J("elementi")), "ma non due volte la stessa cosa", "")
+    r = J("clicca", nome="Prenota")
+    ver(not r.get("ok") and "l'hai gia' premuto" in detto(r) and "Prenotazione ricevuta" in detto(r) and sum("/preso" in c for c in CHIESTI) == 1, "premerlo di nuovo: non si puo', e sa perche'", (detto(r), CHIESTI))
+    apri("/prenota-lenta")
+    r = J("clicca", nome="Reservar")
+    ver("Mesa reservada" in detto(r) and "77" in detto(r), "il pulsante stesso dice «Reservando…» e si spegne: aspetta in ogni lingua", detto(r))
+    apri("/prenota-gira")
+    r = J("clicca", nome="Fissa")
+    ver("Appuntamento fissato alle 9:15" in detto(r), "una rotellina senza scritte", detto(r))
+    apri("/prenota-altrove")
+    r = J("clicca", nome="Conferma la visita")
+    ver("/ricevuta" in detto(r) and "tessera sanitaria" in detto(r), "poi va in un'altra pagina: dice quale e che cosa c'e' scritto", detto(r))
+    apri("/prenota-mai")
+    inizio = time.time()
+    r = J("clicca", nome="Richiedi")
+    ver("sta ancora lavorando" in detto(r) and "non premere di nuovo" in detto(r) and time.time() - inizio < 18, "se non finisce mai lo dice, e non resta li' appeso", (round(time.time() - inizio, 1), detto(r)))
+    apri("/puntini")
+    inizio = time.time()
+    r = J("clicca", nome="Mostra")
+    ver("Leggi tutto" in detto(r) and time.time() - inizio < 2.5, "una scritta coi puntini non e' un'attesa", (round(time.time() - inizio, 1), detto(r)))
+
+
+def da_solo():
+    """Quello che una persona farebbe senza chiedere: riprovare un sito pieno, cercare nella lingua della pagina, passare al modello dopo se manca la taglia (24/12/2026)."""
+    CHIESTI.clear()
+    inizio = time.time()
+    t = apri("/piena")
+    ver("19 341 abitanti" in t and "errore" not in t and CHIESTI.count("/piena") == 2 and time.time() - inizio < 9, "il sito dice «troppe richieste»: aspetta un attimo e ricarica", (round(time.time() - inizio, 1), CHIESTI, t))
+    inizio = time.time()
+    t = apri("/piena-ore")
+    ver("errore (429)" in t and CHIESTI.count("/piena-ore") == 1 and time.time() - inizio < 6, "se dice di tornare fra un'ora non resta li' ad aspettare", (round(time.time() - inizio, 1), CHIESTI, t))
+    apri("/inglese")
+    t = detto(J("elementi", cerca="abitanti", parole=["abitanti", "sabaudia"]))
+    ver("in inglese" in t and "cerca la parola in quella lingua" in t, "«abitanti» in una pagina inglese: dice in che lingua e'", t)
+    t = detto(J("elementi", cerca="population"))
+    ver("population of 20,000 people" in t and "Nessun pulsante, link o campo" in t, "cercata fra i pulsanti, sta nel testo: la riga arriva lo stesso", t)
+    ver("History" in detto(J("elementi")), "e i numeri di prima valgono ancora", "")
+
+    import asyncio
+    from app import negozio as N
+    voglio, fatti = "Trova le scarpe da corsa più economiche disponibili nel 43 e mettile nel carrello, senza comprarle.", []
+
+    async def gesto(nome, a):
+        fatti.append((nome.removeprefix("pc_browser_"), a.get("nome") or a.get("tasti") or a.get("url")))
+        return detto(J(nome.removeprefix("pc_browser_"), **a))
+
+    stato = {}
+    N.segna(stato, "pc_browser_apri", apri("/taglie"))
+    ver([v[0] for v in (stato.get("vetrina") or {}).get("voci") or []] == ["Vento 2", "Sprint 5", "Passo Leggero", "Falco Pro"], "i modelli in fila dal meno caro", stato)
+    prima = detto(J("clicca", nome="Vento 2"))
+    t = asyncio.run(N.avanti(stato, "pc_browser_clicca", {"mano": 1, "nome": "Vento 2"}, prima, voglio, gesto))
+    ver("«Vento 2»" in t and "non ce l'ha" in t and "«Sprint 5»" in t and "l'ha esaurito" in t and "sono passato a «Passo Leggero»" in t and "/taglie/passo" in t, "scarta le prime due e si ferma su quella col 43", (fatti, t))
+    ver(N.fermo(stato, "pc_browser_clicca", {"nome": "42"}, voglio).startswith("NON FATTO") and not N.fermo(stato, "pc_browser_clicca", {"nome": "43"}, voglio), "il 42 no, il 43 si'", "")
+    ver("SCELTA 43" in detto(J("clicca", nome="43")) and "SCELTA 43 nel carrello" in detto(J("clicca", nome="Aggiungi al carrello")), "e il 43 finisce nel carrello", detto(J("leggi")))
+
+
 if __name__ == "__main__":
     servizio = Servizio(("127.0.0.1", 0), Sito)
     PORTA = servizio.server_address[1]
@@ -565,7 +658,7 @@ if __name__ == "__main__":
     chrome = None if FINESTRE else accendi()
     inizio = time.time()
     try:
-        for parte in (pagine, gesti, fila, negozio, scelte):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
+        for parte in (pagine, gesti, fila, negozio, scelte, attese, da_solo):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
             if f"--parte={parte.__name__}" in sys.argv or not any(a.startswith("--parte=") for a in sys.argv):
                 parte()
     finally:
@@ -575,7 +668,10 @@ if __name__ == "__main__":
             pass
         if chrome:
             chrome.kill()
-            chrome.wait(10)
+            try:
+                chrome.wait(20)
+            except Exception:  # noqa: BLE001 - un computer senza memoria ci mette di piu': l'esito della prova e' gia' qui
+                pass
         time.sleep(0.5)
         shutil.rmtree(DATI, ignore_errors=True)
     per = {}

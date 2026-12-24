@@ -17,7 +17,24 @@ $f.SetBounds([int]$env:FINESTRA_X, [int]$env:FINESTRA_Y, 860, 560)
 $menu = New-Object Windows.Forms.MenuStrip
 $archivio = New-Object Windows.Forms.ToolStripMenuItem 'Archivio'
 $esporta = New-Object Windows.Forms.ToolStripMenuItem 'Esporta elenco...'
-[void]$archivio.DropDownItems.Add($esporta); [void]$menu.Items.Add($archivio); $f.MainMenuStrip = $menu
+$nuovo = New-Object Windows.Forms.ToolStripMenuItem 'Nuovo cliente...'
+[void]$archivio.DropDownItems.Add($esporta); [void]$archivio.DropDownItems.Add($nuovo); [void]$menu.Items.Add($archivio); $f.MainMenuStrip = $menu
+# Una scheda che tiene fermo il programma finche' non si chiude, con una tendina e un campo che ci vuole.
+$nuovo.Add_Click({
+    $c = New-Object Windows.Forms.Form; $c.Text = 'Scheda cliente'; $c.StartPosition = 'CenterParent'; $c.Font = $f.Font; $c.ClientSize = New-Object Drawing.Size 420, 190
+    $ln = New-Object Windows.Forms.Label; $ln.Text = 'Nome'; $ln.SetBounds(16, 20, 90, 24)
+    $script:nome = New-Object Windows.Forms.TextBox; $script:nome.SetBounds(120, 16, 270, 28)
+    $lc = New-Object Windows.Forms.Label; $lc.Text = 'Paese'; $lc.SetBounds(16, 64, 90, 24)
+    $script:paese = New-Object Windows.Forms.ComboBox; $script:paese.DropDownStyle = 'DropDownList'; $script:paese.SetBounds(120, 60, 270, 28)
+    foreach ($p in 'Latina', 'Fondi', 'Sabaudia', 'Terracina') { [void]$script:paese.Items.Add($p) }
+    $salva = New-Object Windows.Forms.Button; $salva.Text = 'Salva'; $salva.SetBounds(290, 130, 100, 32)
+    $salva.Add_Click({
+        if (-not $script:nome.Text.Trim()) { Segna 'rifiutato' @{ v = 1 }; [void][Windows.Forms.MessageBox]::Show($c, 'Il nome non va lasciato vuoto: campo obbligatorio.', 'Dati mancanti') }
+        else { Segna 'cliente' @{ v = $script:nome.Text + '|' + [string]$script:paese.SelectedItem }; $c.Close() }
+    })
+    $c.Controls.AddRange(@($ln, $script:nome, $lc, $script:paese, $salva))
+    Segna 'scheda' @{ v = 'aperta' }; [void]$c.ShowDialog($f); Segna 'scheda' @{ v = 'chiusa' }
+})
 $alto = New-Object Windows.Forms.Panel; $alto.Dock = 'Top'; $alto.Height = 50
 $l = New-Object Windows.Forms.Label; $l.Text = 'Consegna'; $l.SetBounds(12, 14, 90, 24)
 $data = New-Object Windows.Forms.DateTimePicker; $data.Format = 'Custom'; $data.CustomFormat = 'dd/MM/yyyy'; $data.SetBounds(110, 10, 150, 28)

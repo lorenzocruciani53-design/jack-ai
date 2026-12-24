@@ -656,7 +656,9 @@ def _barre(dati: dict) -> int:
 
 
 def _lo_dice(dati: dict) -> bool:
-    return any(len(e["n"]) < 80 and _CARICA.search(e["n"]) for e in dati.get("elementi") or [])
+    """La finestra dice che sta lavorando: «Caricamento», «Salvataggio in corso…», «Un attimo…»."""
+    return any(len(e["n"]) < 80 and (_CARICA.search(e["n"]) or e["n"].endswith(("…", "...")) and e["t"] == "Text" and (parole_pc.LAVORA.search(e["n"]) or parole_pc.FORSE_LAVORA.match(e["n"])))
+               for e in dati.get("elementi") or [])
 
 
 def sta_caricando(dati: dict) -> bool:
@@ -673,7 +675,11 @@ def _al_modo_vecchio(dati: dict) -> dict:
     """Un programma vecchio di Windows, se al modo di adesso non dice quasi niente, forse risponde al modo vecchio."""
     suoi = [e for e in dati["elementi"] if not e.get("cornice")]
     if len(suoi) < 3 and not mac.altrove() and dati.get("hwnd") and not dati.get("antica"):
-        altri, dati["antica"] = _all_antica(dati["hwnd"]), True
+        dati["antica"] = True
+        try:
+            altri = _all_antica(dati["hwnd"])
+        except Exception:  # noqa: BLE001 - il modo vecchio e' solo un aiuto: quello che si e' gia' letto resta
+            altri = []
         dati["elementi"] = [*(e for e in dati["elementi"] if e.get("cornice")), *(altri if len(altri) > len(suoi) else suoi)]
     return dati
 
@@ -1155,6 +1161,14 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
     qui = f"«{nome[:60]}» non c'e' in questa finestra" + (f" («{str(letto['finestra'])[:60]}»)" if letto.get("finestra") else "") + ". " if letto and nome else ""
     raise Errore(qui + "Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi e usa il numero "
                  "a sinistra e il nome dopo i due punti." + (pc_pagina.somiglianti(letto["elementi"], nome) if letto and nome else ""))
+
+
+def nome_del_numero(numero) -> str:
+    """Che cosa c'era scritto accanto a quel numero nell'ultimo elenco dato a Jack. "" = non c'era."""
+    try:
+        return _nome_pulito(_elenco()[int(numero) - 1]["n"]) if int(numero) >= 1 else ""
+    except (IndexError, TypeError, ValueError):
+        return ""
 
 
 def risposte(e: dict, letto: dict | None) -> list[str]:

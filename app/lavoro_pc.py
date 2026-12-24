@@ -234,7 +234,7 @@ def l_ha_chiesto(azione: str, chiesto) -> bool:
     return isinstance(chiesto, str) and bool(_SPOSTA.search(chiesto) or azione == "rinomina" and _RINOMINA.search(chiesto))
 
 
-_STAMPA = re.compile(r"\bstamp|\bsu carta\b|\bprint|\bimprim|\bdruck|\bausdruck|\bafdruk|\bskriv(?:a|e)? ut\b|\budskriv|\butskrift|\btulost|\bdruk|\bwydruk|\btisk|\bvytis|\bnyomtat|\bkinyomtat|\btip[aă]r|\byazd[iı]r|"
+_STAMPA = re.compile(r"\bstamp|\bsu carta\b|\bcartace|\bfogli[oa]? (?:a[345]|di carta)\b|\bhard copy|\bon paper\b|\ben papel\b|\bem papel\b|\bauf papier\b|\bsur papier\b|\bprint|\bimprim|\bdruck|\bausdruck|\bafdruk|\bskriv(?:a|e)? ut\b|\budskriv|\butskrift|\btulost|\bdruk|\bwydruk|\btisk|\bvytis|\bnyomtat|\bkinyomtat|\btip[aă]r|\byazd[iı]r|"
                      r"печат|друк|εκτ[υύ]π|印刷|打印|列印|プリント|인쇄|프린트|طباع|اطبع|הדפס|छाप|प्रिंट|พิมพ์", _I)
 
 
@@ -310,13 +310,13 @@ _DISEGNA = re.compile(
 _IN_PAINT = r"(?:in|su|con|dentro|on|with|en|dans|mit|no|em|usando|using)\s+(?:(?:il|lo|the|mio|my|programma)\s+)*(?:ms\s*|microsoft\s+)?paint\b"
 _POI_ALTRO = r"(?:salva|mett|mand|invia|stamp|chiud|dimmi|fammi|mostra|conserva|apri|guarda|rinomina|save|send|print|close|show|put|gu[aá]rda|env[ií]a|imprim|enregistre|envoie|speicher|schick|druck|salve)\w*"
 _FINE_SOGGETTO = re.compile(
-    rf"[.;!?\n]|,?\s+(?:(?:e|and|und|y|et)\s+)?(?:poi|dopo|infine|alla fine|then|afterwards|despu[eé]s|luego|puis|ensuite|dann|danach|depois)\b|(?:,|,?\s+(?:e|ed|and|y|et|und))\s+{_POI_ALTRO}"
-    rf"|,?\s*{_IN_PAINT}|\s+(?:sul|nel|on)\s+(?:mio\s+|my\s+|the\s+)?(?:pc|computer|portatile|fisso|foglio|schermo|screen|laptop|desktop)\b|,?\s*\bper\s+(?:me|favore|piacere|mi[oa]|i miei|le mie|nostr[oa])\b|,?\s*\bplease\b|,?\s*\bgrazie\b", _I)
+    rf"[.;!?\n]|,?\s{{1,3}}(?:(?:e|and|und|y|et)\s+)?(?:poi|dopo|infine|alla fine|then|afterwards|despu[eé]s|luego|puis|ensuite|dann|danach|depois)\b|(?:,|,?\s{{1,3}}(?:e|ed|and|y|et|und))\s{{1,3}}{_POI_ALTRO}"
+    rf"|,?\s{{0,3}}{_IN_PAINT}|\s(?:sul|nel|on)\s{{1,3}}(?:mio\s+|my\s+|the\s+)?(?:pc|computer|portatile|fisso|foglio|schermo|screen|laptop|desktop)\b|,?\s{{0,3}}\bper\s{{1,3}}(?:me|favore|piacere|mi[oa]|i miei|le mie|nostr[oa])\b|,?\s{{0,3}}\bplease\b|,?\s{{0,3}}\bgrazie\b", _I)
 # A mano, su un altro programma, o su un disegno che c'e' gia': li' il pittore non c'entra.
 _NON_DA_PITTORE = re.compile(r"\ba mano\b|a matita|co[ln] (?:il )?mouse|by hand|with the mouse|ricopi|\baggiung|\bcomplet|\bmodific|\bcorregg|\bcancell|\bkrita|\bgimp\b|photoshop|illustrator|inkscape|\bcanva\b|figma|"
                              r"blender|autocad|\bexcel\b|\bword\b|power ?point|paint ?3d|paint\.net|whiteboard|lavagna|coordinat|\bpixel\b", _I)
 # Figure geometriche, schemi e scritte: precisi, si fanno con gli strumenti del programma.
-_NON_UN_QUADRO = re.compile(r"^(?:(?:un|uno|una|un'|il|lo|la|i|gli|le|dei|delle|a|an|the|some|due|tre|two|three|\d+|grande|piccol[oa]|semplice)\s*)*(?:cerchi|quadrat|rettangol|triangol|line[ae]\b|frecc|punt[io]\b|croc[ei]|grigli|tabell|schem|"
+_NON_UN_QUADRO = re.compile(r"^(?:un'|(?:un|uno|una|il|lo|la|i|gli|le|dei|delle|a|an|the|some|altr[oaie]|due|tre|two|three|\d{1,4}|grande|piccol[oa]|semplice)\s+){0,5}(?:cerchi|quadrat|rettangol|triangol|line[ae]\b|frecc|punt[io]\b|croc[ei]|grigli|tabell|schem|"
                             r"grafic|diagramm|mapp|piantin|planimetri|logo\b|scritt|parol|testo|nome\b|letter|numer|circle|square|rectang|triang|lines?\b|arrow|dots?\b|grid|table\b|chart|graph|diagram|maps?\b|floor|text|word|"
                             r"number)|\b(?:foto|fotografia|photo|allegat[oa])\b|\bquest[oaie]\b|\bthis\b", _I)
 _PAINT = re.compile(r"(?<![\w.])(?:ms)?paint(?:\.exe)?(?![\w.]|\s*3d)", _I)
@@ -424,7 +424,7 @@ def _con_le_finestre(messages: list[dict], aperte: list[str]) -> list[dict]:
         m = messages[i]
         if m.get("role") == "user" and isinstance(m.get("content"), str) and m["content"] and not m["content"].startswith(dieta._CONTROLLO):
             nota = (f"\n\n(Dal computer, non dall'utente: quando ha scritto erano aperte queste finestre, la prima e' quella davanti: {elenco}. Se la richiesta parla di una di queste, usa quella: "
-                    "pc_finestre con porta_davanti.)")
+                    "pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)")
             return [*messages[:i], {**m, "content": m["content"] + nota}, *messages[i + 1:]]
     return messages
 

@@ -3,6 +3,7 @@
 Provando Jack con un'AI vera, i lavori andati storti avevano quasi tutti in mezzo un gesto che nessuno aveva chiesto:
 - «rinomina le foto»: ha provato a farne uno zip, poi ha spostato la cartella dentro un'altra e non ha piu' trovato le foto;
 - «salva la lista sul desktop»: ha creato una cartella nuova e l'ha messa li' dentro;
+- «trova il contratto, aprilo e dimmi quando scade»: l'ha trovato e aperto, poi ha provato a stamparlo;
 - «apri Photoshop», che su quel PC non c'era: ha aperto altri due programmi, ha provato a stampare la foto e ha cambiato il tema del computer.
 Un'AI piccola tira a indovinare; il codice la richiesta ce l'ha davanti. Qui si riconosce il gesto che non c'entra: non si fa, e si dice qual e' quello giusto, gia' pronto.
 
@@ -34,6 +35,11 @@ _ESCE_DA_UN_PROGRAMMA = re.compile(r"\besport|\bsalva|\bexport|\bsave\b|\benregi
 _CARTELLA = re.compile(r"cartell|director|\bfolder|\bordner|\bcarpet|\bdossier|\bpastas?\b|\bverzeichnis", _I)
 _RAGGRUPPA = re.compile(r"\briordin|\bordin[ae]\b|\bin ordine|\bsistem|\borganizz|\barchivi|\braccogli|\braggrupp|\bsepar|\bdivid|\bsmist|\bpuli|\briunisc|\bsort|\borgani[sz]|\btidy|\bgroup|\bclean|"
                         r"\bgather|\borden|\bagrup|\bjunt|\brang|\btrie|\bregroup|\bräum|\bordne|\bgruppier|\barrum", _I)
+
+
+_PARLA_DI_FILE = re.compile(_CARTELLA.pattern + "|" + _RINOMINA.pattern + "|" + _COPIA.pattern + "|" + _ESCE_DA_UN_PROGRAMMA.pattern + r"|\bfile|\bdocument|\bfoto|\bphoto|\bimmagin|\bimage|\bpicture|"
+                            r"\bpdf\b|\bzip\b|download|scaric|desktop|scrivania|\bmett|\bcre[ao]|\bcreat|\bmake\b|\bnuov[ao] (?:progett|sito|app)|progett|project|\bsit[oi]\b|\bcodic|\bcode\b|datei|\bbild|fichier|"
+                            r"archivo|ficheiro|arquiv|\bimag|backup|\bdisco|chiavetta|\busb\b", _I)
 
 
 def in_serie(chiesto) -> str:
@@ -78,6 +84,12 @@ def sui_file(azione: str, argomenti: dict, chiesto) -> str:
         return ""
     if azione == "sposta" and _RINOMINA.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _ESCE_DA_UN_PROGRAMMA.search(chiesto):
         return "NON FATTO: l'utente non ha chiesto di spostare niente. " + invece(argomenti, chiesto)
+    if azione == "stampa" and not lavoro_pc.da_stampare(chiesto) and not ("pdf" in str(argomenti.get("stampante") or "").lower() and "pdf" in chiesto.lower()):
+        return ("NON FATTO: l'utente non ha chiesto di stampare niente. Se quello che ha chiesto e' gia' fatto, "
+                "rispondigli adesso, con tutto quello che voleva sapere; se no vai avanti con quello.")
+    if azione == "crea_cartella" and not _PARLA_DI_FILE.search(chiesto) and not lavoro_pc._SPOSTA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
+        return ("NON FATTO: l'utente non ha parlato di cartelle ne' di file, e questa cartella non gli serve. Quello che ha chiesto si fa nel programma o nella pagina che ha davanti: "
+                "leggila (pc_elementi, o pc_browser_elementi) e vai avanti da li'.")
     dove = lavoro_pc.cartella_chiesta(chiesto)
     if azione == "crea_cartella" and dove and not _CARTELLA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
         return (f"NON FATTO: l'utente non ha chiesto una cartella nuova, il file lo vuole in {dove}. Salvalo li': dal programma dov'e' scritto (ctrl+s, poi il nome), "

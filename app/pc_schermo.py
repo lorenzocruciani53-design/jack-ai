@@ -271,6 +271,11 @@ def _metti_davanti(hwnd: int) -> bool:
     return u.GetForegroundWindow() == hwnd
 
 
+def _aspetta_quella(titolo: str) -> str:
+    return (f"«{titolo[:90]}» e' aperta, ma aspetta «{finestra_davanti()[:90]}», che le sta davanti: finche' non la si completa o non la si chiude non ascolta. Ho messo davanti quella: "
+            "si lavora qui.")
+
+
 def finestre(a: dict) -> str:
     """Le finestre aperte e, se richiesto, quella da mettere davanti (per usare cio' che e' gia' aperto) o al suo posto (finestre_pc.py)."""
     from . import finestre_pc
@@ -295,6 +300,8 @@ def finestre(a: dict) -> str:
                     f"il browser e cerca la scheda con pc_elementi). Finestre aperte:\n{elenco}")
         w = trovate[0]
         mano.aspetta()  # se l'utente sta usando il PC; che intanto davanti ci sia altro non conta: si cambia apposta
+        if (sua := posto.bloccata_da(int(w._hWnd))) and _metti_davanti(sua):
+            return _aspetta_quella(w.title.strip()) + _dopo(3.0)
         riuscito = _metti_davanti(int(w._hWnd))
         if not riuscito:
             return (f"Ho provato a mettere davanti «{w.title.strip()[:90]}» ma Windows non me l'ha lasciato fare: "
@@ -969,15 +976,18 @@ def _segna_aperto(e: dict, prima: dict | None) -> None:
     if len(_APERTI) > 50:
         _APERTI.clear()
     if nuove and e.get("n") and not e.get("img"):
-        _APERTI[insieme.chat_adesso() or ""] = {"da": e["n"], "voci": nuove, "hwnd": ora.get("hwnd"), "quando": time.time()}
+        _APERTI[insieme.chat_adesso() or ""] = {"da": e["n"], "tendina": e.get("t") == "ComboBox", "voci": nuove, "hwnd": ora.get("hwnd"), "quando": time.time()}
 
 
 def _riapri(a: dict) -> bool:
     """La voce chiesta stava in un menu aperto un attimo fa, e il menu si e' chiuso (24/12/2026: in Paint fra «File» e «Stampa»): lo si riapre."""
     from . import elementi
-    aperto, voluto = _APERTI.get(insieme.chat_adesso() or ""), elementi._nome_pulito(a.get("nome"))
+    aperto, voluto = _APERTI.get(insieme.chat_adesso() or ""), elementi._nome_pulito(a.get("nome")) or elementi.nome_del_numero(a.get("numero"))
     if a.get("_riaperto") or not aperto or not voluto or voluto not in aperto["voci"] or time.time() - aperto["quando"] > 300 or posto._davanti() != aperto["hwnd"]:
         return False
+    a["nome"] = voluto
+    if aperto.get("tendina"):   # una voce di un menu a tendina: la si sceglie da li', senza inseguire il mouse
+        return True
     try:
         clicca_elemento({"nome": aperto["da"], "_riaperto": True, "comando_ok": a.get("comando_ok")})
     except (ErroreSchermo, pc_guardia.Vietato, pc_guardia.Permesso):
@@ -997,6 +1007,8 @@ def clicca_elemento(a: dict) -> str:
         from . import elementi
         if isinstance(exc.__cause__, (elementi.Spento, elementi.Tanti)) or not _riapri(a):   # grigia, o ce n'e' piu' d'una: il menu e' aperto
             raise
+        if (aperto := _APERTI.get(insieme.chat_adesso() or "") or {}).get("tendina"):
+            return scrivi_testo({**{k: v for k, v in a.items() if k not in ("numero", "voce", "acceso", "doppio", "tasto", "invio")}, "nome": aperto["da"], "testo": a["nome"]})
         a.update(numero=None, _riaperto=True)   # proprio questo: chi ha chiamato ci guarda dentro che cosa si e' cliccato
         e, x, y = _porta_su(a)
     from . import elementi
@@ -1651,6 +1663,8 @@ def apri(a: dict) -> str:
             raise ErroreSchermo(f"Ci sono più app con «{cosa}»: " + ", ".join(x["nome"] for x in app)
                                 + ". Usa il nome esatto, o chiedi all'utente quale.") from exc
         if not app and un_nome and (aperta := dove_app.gia_aperta(cosa)):  # il gestionale dell'ufficio non sta nel menu Start, ma e' gia' aperto
+            if (sua := posto.bloccata_da(aperta["hwnd"])) and _metti_davanti(sua):
+                return _aspetta_quella(aperta["titolo"]) + _dopo(3.0)
             if _metti_davanti(aperta["hwnd"]):
                 return f"«{aperta['titolo'][:90]}» era gia' aperta: l'ho messa davanti." + _dopo(3.0)
         if not app and un_nome:

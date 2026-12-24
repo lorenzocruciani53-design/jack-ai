@@ -13,7 +13,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(JACK_PC_DATI=tempfile.mkdtemp(prefix="jack_posto_"), JACK_SENZA_CORNICE="1")
 from PIL import Image  # noqa: E402
 
-from app import cornice, dove_app, elementi, mac, mano, pc_chiudi, pc_schermo, pc_strumenti as ps, posto, turno_schermo  # noqa: E402
+from app import cornice, dove_app, elementi, mac, mano, pc_chiudi, pc_guardia, pc_schermo, pc_strumenti as ps, posto, turno_schermo  # noqa: E402
 
 ok = True
 
@@ -26,6 +26,7 @@ def ver(c, n, extra=""):
 
 mano.WINDOWS = posto.WINDOWS = pc_schermo.WINDOWS = True
 mac.SU_MAC = False
+pc_guardia.puntato = lambda *_a, **_k: []   # sotto il cursore VERO di questo computer puo' esserci di tutto: anche il campo di una password (24/12/2026)
 mano.RIPOSO, posto.RIPOSO_ALTROVE, posto.RIPOSO_JACK, posto.PRONTA, posto.SOPRA = 0.15, 0.3, 0.1, 0.2, 0.6
 dormi = time.sleep
 

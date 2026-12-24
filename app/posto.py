@@ -124,6 +124,20 @@ def _esiste(finestra: int) -> bool:
     return bool(u.IsWindow(h)) and (bool(u.IsIconic(h)) or bool(u.IsWindowVisible(h)) and not pc_chiudi._coperta(finestra))
 
 
+def bloccata_da(finestra: int) -> int:
+    """«Nuovo cliente» aperto sul gestionale: finche' non si chiude il gestionale non ascolta. La finestrella che lo tiene fermo; 0 = nessuna."""
+    if not WINDOWS or mac.altrove() or not finestra:
+        return 0
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    if u.IsWindowEnabled(wintypes.HWND(finestra)):
+        return 0
+    u.GetWindow.restype = wintypes.HWND
+    popup = int(u.GetWindow(wintypes.HWND(finestra), 6) or 0)   # GW_ENABLEDPOPUP
+    return popup if popup and popup != finestra and u.IsWindowVisible(wintypes.HWND(popup)) else 0
+
+
 def _sua_domanda(davanti: int, finestra: int) -> int:
     """La finestrella aperta su quella della chat («Salvare le modifiche?», «Apri»): e' davanti, o la tiene bloccata. 0 = no."""
     if not WINDOWS or mac.altrove():

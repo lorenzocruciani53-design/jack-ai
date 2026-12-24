@@ -103,6 +103,8 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
     elif not numero and (m := _COL_NUMERO.match(str(a.get("nome") or ""))) and int(m[1]) in elenco:   # «5. campo di testo: Telefono», tutta la riga
         if pc_pagina.piano(elenco[int(m[1])][1]) == pc_pagina.piano(_nome(_senza_tipo(a["nome"]))):
             a["numero"] = int(m[1])
+    if numero in elenco and not str(a.get("nome") or "").strip() and elenco[numero][1]:   # solo il numero: che cos'era lo sa questo elenco, anche se intanto il menu si e' richiuso
+        a["nome"] = elenco[numero][1]
     if nome in _CLICCA and not a.get("doppio") and str(a.get("tasto") or "").lower()[:5] not in ("destr", "right"):
         _n, tipo, suo, dentro = _di_chi(elenco, a, bool(testo))
         aspetta = str(a.get("mi_aspetto") or "").strip()

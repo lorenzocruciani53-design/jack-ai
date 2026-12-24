@@ -560,6 +560,14 @@ def da_lasciare(testo) -> list[str]:
 
 _VELOCE_APRI = re.compile(rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?:apr(?:i|imi|ire|irmi)|avvia(?:mi|re)?|lancia(?:mi|re)?|vai\s+su)\s+"
                           rf"(?:l'app\s+(?:di\s+)?)?{_ART}(?P<cosa>[\w' ]{{2,30}}?){_SU_PC}{_IN_FONDO}")
+# «Quali programmi ho aperti?»: l'elenco ce l'ha il PC (24/12/2026: un'AI piccola rispondeva «usa pc_finestre»). «Che cosa ho aperto?» solo se nomina il computer.
+_FINESTRE_APERTE = r"(?:programmi|finestre|app|applicazioni)"
+_VELOCE_APERTE = re.compile(
+    rf"(?i){_PRIMA_PAROLA}(?:(?:mi\s+)?(?:dici|puoi\s+dire|sai\s+dire|dimmi|elenca(?:mi)?|mostra(?:mi)?|fammi\s+(?:vedere|sapere|un\s+elenco\s+d(?:i|ei|elle|egli)|l'\s*elenco\s+d(?:i|ei|elle|egli)))\s+)?"
+    rf"(?:(?:qual[ie]|che|quant[ie])\s+(?:sono\s+)?{_ART}{_FINESTRE_APERTE}(?:\s+(?:che\s+)?(?:ho|sono|ci\s+sono|c'ho|risultano|stanno|restano|rimangono))?(?:\s+(?:gi[aà]|di|ancora))?\s+apert[ei]|"
+    rf"{_ART}{_FINESTRE_APERTE}(?:\s+che\s+(?:ho|sono|ci\s+sono))?\s+apert[ei]|"
+    rf"(?P<cosa>(?:che\s+)?(?:che|cosa|cos')\s*(?:ho|c'[eè]'?|[eè]'?)(?:\s+(?:di|gi[aà]))?\s+aperto))"
+    rf"(?:\s+(?:in\s+questo\s+momento|adesso|ora))?{_SU_PC}(?:\s+in\s+questo\s+momento)?{_IN_FONDO}")
 _QUANTO = r"(?P<n>\d{1,3}|zero|met[aà]|massimo|minimo)\s*(?:%|per\s*cento)?"
 _VELOCE_LIVELLO = re.compile(
     rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?:(?:mett|port|impost|regol|alz|abbass|aument|diminu)\w*\s+)?{_ART}(?P<cosa>volume|luminosit[aà])"
@@ -663,6 +671,9 @@ def veloce(messaggio) -> dict | None:
     m = _VELOCE_BATTERIA.match(t)
     if m:
         return {"fa": "sistema", "cosa": "batteria", "pc": pc(m)}
+    m = _VELOCE_APERTE.match(t)
+    if m and (not m["cosa"] or m["pc"]):
+        return {"fa": "aperte", "pc": pc(m)}
     m = _VELOCE_TEMA.match(t)
     if m and (tono := _TONO.search(m["resto"])) and (dove := _NOME_DEL_PC.search(resto := m["resto"].replace(tono[0], " ", 1))) \
             and not _PAROLINE.sub("", resto.replace(dove[0], " ", 1)):   # non e' rimasto nient'altro: si e' capito tutto

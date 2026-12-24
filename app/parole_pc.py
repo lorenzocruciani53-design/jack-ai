@@ -227,3 +227,10 @@ CARICA = re.compile(r"(?i)\b(?:caricamento|loading|attendere|attendi|un momento|
                     r"vent venligst|laster inn|vennligst vent|ladataan|odota|laadimine|ielāde|įkeliama|ładowanie|proszę czekać|načítání|čekejte|načítava|nalaganje|učitavanje|учитавање|зареждане|"
                     r"загрузка|подождите|завантаження|зачекайте|φόρτωση|betöltés|yükleniyor|lütfen bekleyin|memuat|memuatkan|đang tải|inapakia)\b|"
                     r"جار[ٍي]? التحميل|در حال بارگیری|טוען|लोड हो रहा|লোড হচ্ছে|กำลังโหลด|読み込み中|お待ちください|加载中|正在加载|載入中|请稍候|請稍候|로드 중|로딩 중|잠시만 기다")
+# Un sito (o un programma) che ha preso il comando e ci sta lavorando. Si guarda solo fra le scritte comparse dopo il gesto.
+LAVORA = re.compile(CARICA.pattern + r"|\b(?:(?:invio|elaborazione|verifica|salvataggio|operazione|prenotazione|richiesta|registrazione|pagamento|conferma|aggiornamento|controllo|ricerca|creazione|accesso|"
+                    r"ordine) in corso|(?:traitement|envoi|enregistrement|vérification) en cours|wird (?:verarbeitet|gesendet|gespeichert|geprüft|übermittelt)|wordt (?:verwerkt|verzonden))\W*$")
+# Queste dicono anche altro («Hold on» e' una canzone): valgono coi puntini in fondo, o se il pulsante premuto si e' spento.
+FORSE_LAVORA = re.compile(r"(?i)\b(?:un (?:attimo|istante|instant|moment)|st(?:o|iamo) \w+ndo|just a (?:moment|second|sec|minute)|one (?:moment|second)|hold on|hang on|processing|submitting|sending|saving|verifying|"
+                          r"confirming|booking|checking|procesando|enviando|guardando|patientez|einen (?:moment|augenblick)|só um momento|processando|salvando|moment geduld|przetwarzanie|wysyłanie|ett ögonblick|"
+                          r"et øjeblik|et øyeblikk)\b")

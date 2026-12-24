@@ -76,7 +76,7 @@ def guarda(finestra: int) -> dict | None:
     cartella, detta = _dove(barra) if barra else ("", "")
     ok, no = (next((_testo(h) for h, c in figlie if c == "Button" and _numero(h) == n), "").replace("&", "") for n in (1, 2))
     return {"h": finestra, "campo": campo, "z": elenchi_grandi._posto(campo), "nome": _testo(campo), "cartella": cartella, "detta": detta, "ok": ok, "no": no,
-            "apre": _numero(campo) == 1148, "domanda": False}
+            "apre": _numero(campo) == 1148, "salva": _numero(campo) == 1001, "domanda": False}
 
 
 def il_pulsante(d: dict, nome) -> str:
@@ -154,7 +154,7 @@ def metti(campo: int, testo: str) -> bool:
 
 def riga(d: dict, campo: str) -> str:
     """Per l'elenco che legge Jack."""
-    nome, salva = campo or "Nome file", _numero(d["campo"]) == 1001
+    nome, salva = campo or "Nome file", d.get("salva")
     return (f"(E' la finestra {'«Salva con nome»' if salva else 'per scegliere un file o dove salvarlo'}" + (f": adesso mostra la cartella «{d['detta']}»" if d["detta"] else "")
             + f". {'Le cartelle e gli altri pulsanti non servono' if salva else 'Per un' + chr(39) + 'altra cartella non serve cliccare'}: "
             f"scrivi in «{nome}» anche dove, es. «Desktop/nome del file.csv», poi clicca «{d['ok'] or 'Salva'}».)")

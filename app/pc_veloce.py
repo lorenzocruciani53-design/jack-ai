@@ -351,6 +351,19 @@ def _racconta_tutte(d: dict, pc_nome: str) -> str:
     return " ".join(frasi)
 
 
+def _racconta_aperte(testo: str, pc_nome: str) -> str:
+    """L'elenco delle finestre come lo legge una persona, prima quella che ha davanti. "" = il PC non l'ha saputo dire."""
+    if not testo.startswith("Finestre aperte"):
+        return ""
+    righe = [(r[0] == "»", r[2:].strip()) for r in testo.splitlines()[1:] if r[:2] in ("» ", "- ") and r[2:].strip()]
+    if not righe:
+        return f"Su {pc_nome} adesso non c'è nessuna finestra aperta."
+    righe.sort(key=lambda r: not r[0])
+    if len(righe) == 1:
+        return f"Su {pc_nome} hai una finestra sola: «{righe[0][1]}»."
+    return f"Su {pc_nome} hai {len(righe)} finestre aperte:\n" + "\n".join(f"- {n}" + (" (quella davanti)" if davanti else "") for davanti, n in righe)
+
+
 async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, registra) -> str | None:
     """Esegue un comando semplice (azioni_pc.veloce) e ritorna la risposta per l'utente; None = ci pensa il modello.
     schermo / sistema: ai_router._esegui_schermo e _esegui_sistema; registra(nome, argomenti, esito): il quaderno dei passi."""
@@ -389,6 +402,10 @@ async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, regist
         if len(frasi) > 1 and all(e == "chiuso" for _c, _f, e in frasi):
             return f"Ho chiuso {_elenco([nome_bello(c) for c, _f, _e in frasi])} su {pc_nome}."
         return " ".join(f for _c, f, _e in frasi)
+
+    if fa == "aperte":
+        t = await usa(schermo, "pc_finestre", {"spiegazione": "Guardo che cosa c'è aperto"})
+        return "Va bene, non guardo." if t.startswith("L'utente NON ha dato") else _racconta_aperte(t, pc_nome) or None
 
     if fa == "chiudi_tutte":
         stato.pop("chiusura", None)

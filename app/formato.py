@@ -797,7 +797,20 @@ def scelta_dal_codice(testo: str) -> str:
         valori = [" ".join(v.replace('\\"', '"').replace("\\n", " ").split()) for v, due_punti in pezzi if not due_punti]
         domanda, risposte = valori[0] if valori else "", [re.sub(r"^[-*•]\s*", "", v) for v in valori[1:]]
         return "```scelta\n" + domanda + "\n" + "\n".join(f"- {r}" for r in risposte[:5] if r) + "\n```" if domanda and len(risposte) >= 2 else m.group(0)
-    return _RE_BLOCCO_JSON.sub(pulsanti, testo) if isinstance(testo, str) and '"scelta"' in testo else testo
+    if not isinstance(testo, str) or "scelta" not in testo:
+        return testo
+    if "```scelta:" in testo or "```scelta " in testo:   # tutto su una riga: «```scelta: Quale? - Sì, quella - No```» (24/12/2026)
+        testo = _RE_SCELTA_IN_RIGA.sub(_scelta_a_capo, testo)
+    return _RE_BLOCCO_JSON.sub(pulsanti, testo) if '"scelta"' in testo else testo
+
+
+_RE_SCELTA_IN_RIGA = re.compile(r"^[ \t]{0,8}(?:[-*•][ \t]{1,3})?```scelta[: \t]{1,3}([^\n`]{4,600})```[ \t]*$", re.M)
+
+
+def _scelta_a_capo(m: re.Match) -> str:
+    domanda, *risposte = [p.strip() for p in m[1].split(" - ")]
+    risposte = [r for r in risposte if r][:5]
+    return "```scelta\n" + domanda + "\n" + "\n".join(f"- {r}" for r in risposte) + "\n```" if domanda and len(risposte) >= 2 else m[0]
 
 
 # «```Oggetto: Disdetta» e «…a presto.```»: il testo comincia sulla riga delle virgolette, o ci finisce, e l'app lo prende per codice (24/12/2026).

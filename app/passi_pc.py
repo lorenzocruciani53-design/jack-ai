@@ -37,7 +37,8 @@ _ALTRI_NOMI = {"click": "clicca", "premi": "tasti", "tasto": "tasti", "type": "s
 _SCEGLIE = {"scegli", "seleziona", "spunta", "attiva", "marca", "segna", "select", "choose", "tick", "pick", "togli", "togli la spunta", "disattiva", "deseleziona", "untick", "uncheck"}
 _TOGLIE = {"togli", "togli la spunta", "disattiva", "deseleziona", "untick", "uncheck"}
 # «leggi» in mezzo a una fila: dopo ogni gesto la finestra e' gia' riletta, e in fondo arriva com'e'. Prima una parola cosi' buttava via tutta la fila.
-_GIA_LO_FA = {"leggi", "guarda", "controlla", "verifica", "elenca", "elementi", "rileggi", "read", "look", "check", "verify", "see", "list", "screenshot", "foto", "pc_elementi", "pc_leggi_schermo"}
+_GIA_LO_FA = {"leggi", "guarda", "controlla", "verifica", "elenca", "elementi", "rileggi", "read", "look", "check", "verify", "see", "list", "screenshot", "foto", "pc_elementi", "pc_leggi_schermo",
+             "pc_browser_leggi", "pc_browser_elementi", "leggi_pagina", "leggi pagina"}
 _CHIAVI = ("numero", "punti", "nome", "testo", "invio", "sostituisci", "tasti", "direzione", "quantita", "x", "y", "doppio", "tasto", "mi_aspetto", "manda_a",
            "browser", "profilo", "sparisce", "secondi", "file", "spiegazione", "acceso", "voce")
 # «NON si vede» quello che ci si aspettava; la pagina vuole qualcosa dall'utente; un avviso chiede OK o Annulla.
@@ -147,6 +148,11 @@ def _e_una_scelta(passo: dict, chiesto) -> bool:
     return _niente_da_scrivere(passo) and len(nome) >= 3 and isinstance(chiesto, str) and bool(re.search(rf"(?<!\w){re.escape(nome)}(?!\w)", pc_pagina.piano(chiesto)))
 
 
+def _apre_una_tendina(stato: dict, dove: str, mano, passo: dict) -> bool:
+    """«apri, nome: Città, testo: Sabaudia», e Città e' un campo della finestra che ha davanti: vuole Sabaudia li' dentro. Prima cercava un programma chiamato Sabaudia (24/12/2026)."""
+    return bool(_che_fa(passo)[0] == "apri" and passo.get("testo") and (passo.get("nome") or passo.get("numero")) and elenco_visto.tipo(stato, dove, mano, passo) in elenco_visto.SI_SCRIVE)
+
+
 def _niente_da_scrivere(passo: dict) -> bool:
     return _che_fa(passo)[0] == "scrivi" and not any(passo.get(k) for k in ("testo", "invio", "sostituisci", "file"))
 
@@ -194,6 +200,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     if len(passi) > MASSIMO:
         return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
     dove, quaderno = _dove(argomenti), stato.get("quaderno")
+    passi = [{**p, "fai": "scrivi"} if _apre_una_tendina(stato, dove, argomenti.get("mano"), p) else p for p in passi]
     passi = [{"fai": "spunta", "nome": p["nome"]} if _e_una_scelta(p, estranei.chiesto(stato)) else p for p in passi]
     if not any(p.get("fai") == "spunta" for p in passi):
         scelte = [str(p.get("nome") or p.get("numero"))[:40] for p in passi if _niente_da_scrivere(p) and elenco_visto.tipo(stato, dove, argomenti.get("mano"), p) == "scelta"]

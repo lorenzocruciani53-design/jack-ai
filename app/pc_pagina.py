@@ -18,7 +18,7 @@ import unicodedata
 from collections import Counter
 
 from . import avvisi, date_campo
-from .parole_pc import MANDA, PAGA, PAGA_PULSANTE  # noqa: F401
+from .parole_pc import CARICA, FORSE_LAVORA, LAVORA, MANDA, PAGA, PAGA_PULSANTE  # noqa: F401
 
 MASSIMO_ELEMENTI = 60
 MASSIMO_DOPO = 35         # dopo un'azione l'elenco e' piu' corto
@@ -352,10 +352,12 @@ _BASE_JS = r"""(() => {
   };
   const righe = () => testo().slice(0, 60000).split("\n").map(piano).filter((r) => r.length > 1);
 
+  // Il sito sta lavorando: una rotellina, o un pezzo che si dichiara occupato.
+  const gira = () => [...document.querySelectorAll('[aria-busy="true"],progress:not([value]),[role="progressbar"]:not([aria-valuenow])')].slice(0, 40).some((x) => siVede(x));
   // Un attimo prima del gesto: da qui in poi si tiene conto di ogni cambiamento, anche degli avvisi che spariscono da soli.
   const sorveglia = () => {
     if (globalThis.__jackOcchio) globalThis.__jackOcchio.disconnect();
-    const s = globalThis.__jackS = { n: 0, figli: 0, ultimo: performance.now(), testi: [], righe: new Set(righe()), y: scrollY };
+    const s = globalThis.__jackS = { n: 0, figli: 0, ultimo: performance.now(), testi: [], righe: new Set(righe()), y: scrollY, gira: gira() };
     const o = globalThis.__jackOcchio = new MutationObserver((l) => {
       for (const m of l) {
         s.n++; if (m.type === "childList") s.figli++;
@@ -394,7 +396,7 @@ _BASE_JS = r"""(() => {
     const ora = righe(), insieme = new Set(ora), nuove = [...new Set(ora.filter((r) => !s.righe.has(r)))];
     const lampo = [...new Set(s.testi.flatMap((t) => t.split("\n")).map(piano))].filter((t) => t.length > 2 && !s.righe.has(t) && !insieme.has(t) && !nuove.some((r) => r.includes(t) || t.includes(r)));
     const andate = [...s.righe].filter((r) => !insieme.has(r)).length;
-    return { cambi: s.n, righe: nuove.slice(0, 14).map((r) => r.slice(0, 160)), lampo: lampo.slice(0, 3).map((r) => r.slice(0, 160)), andate, mosso: Math.round(scrollY - s.y) };
+    return { cambi: s.n, righe: nuove.slice(0, 14).map((r) => r.slice(0, 160)), lampo: lampo.slice(0, 3).map((r) => r.slice(0, 160)), andate, gira: !s.gira && gira(), mosso: Math.round(scrollY - s.y) };
   };
 
   const vai = (i) => {
@@ -639,7 +641,7 @@ def del_gruppo(trovati: list[dict], nome) -> list[dict]:
 
 
 _NON_UNA_PAGINA = re.compile(r"(?i)\b(?:carrello|cart|basket|accedi|login|log ?in|sign ?in|registrati|privacy|cookies?|termini|condizioni|facebook|instagram|twitter|youtube|tiktok|linkedin|whatsapp|"
-                             r"italiano|english|deutsch|français|español)\b|^\W*(?:home|indietro|avanti|chiudi|x)?\W*$")
+                             r"italiano|english|deutsch|français|español|create account|crea un'utenza|donate|dona|talk|discussione|edit|modifica|view history|cronologia)\b|^\W*(?:home|indietro|avanti|chiudi|x)?\W*$")
 
 
 def altre_pagine(dati: dict, parole=(), quante: int = 8) -> str:
@@ -654,6 +656,8 @@ def altre_pagine(dati: dict, parole=(), quante: int = 8) -> str:
         if e.get("t") != "link" or not 2 <= len(nome) <= 40 or not dove or dove == qui or re.sub(r"^https?://(?:www\.)?", "", dove).split("/")[0] != casa or _NON_UNA_PAGINA.search(nome):
             continue
         voci.setdefault(dove, (not any(r in piano(nome) or r in piano(dove[len("https://") + len(casa):]) for r in radici), len(voci), nome))
+    if len(voci) > 40:   # un'enciclopedia, un giornale: di centinaia di pagine si nominano solo quelle che c'entrano
+        voci = {d: v for d, v in voci.items() if not v[0]}
     if not voci:
         return ""
     in_fila = sorted(voci.values())[:quante]
@@ -679,6 +683,20 @@ def ordina(elementi: list[dict], nuovi: set | None = None, massimo: int = MASSIM
 def _nomi(voci: list) -> str:
     unici = list(dict.fromkeys(str(v)[:60] for v in voci if str(v or "").strip()))
     return ", ".join(f"«{n}»" for n in unici[:MASSIMO_NUOVI]) + (f" e altri {len(unici) - MASSIMO_NUOVI}" if len(unici) > MASSIMO_NUOVI else "")
+
+
+_PUNTINI = re.compile(r"(?:…|\.{3})\W{0,3}$")
+
+
+def lavora(novita: dict, dati: dict, premuto: dict | None = None) -> tuple[str, float]:
+    """Dopo il gesto il sito sta ancora lavorando? (che cosa dice, quanti secondi vale la pena aspettarlo); "" = ha finito. Il pulsante premuto che si e' spento e una scritta coi
+    puntini bastano in ogni lingua."""
+    spento = bool(premuto) and any(e.get("i") == premuto.get("i") and "spento" in str(e.get("s") or "").split(", ") for e in dati.get("elementi") or [])
+    for r in novita.get("righe") or []:
+        puntini = bool(_PUNTINI.search(r))
+        if len(r) <= 80 and (LAVORA.search(r) or FORSE_LAVORA.search(r) and (spento or puntini) or spento and puntini):
+            return r, 12.0 if spento or not CARICA.search(r) else 4.0
+    return ("una rotellina che gira", 12.0 if spento else 2.0) if novita.get("gira") else ("", 0.0)
 
 
 def differenze(prima: dict | None, dopo: dict, novita: dict | None = None) -> list[str]:
