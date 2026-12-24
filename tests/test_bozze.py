@@ -46,6 +46,17 @@ def detto(*coppie):
 nuovo = bozze.applica(testo, detto(("Posrei aiutarti", "Potrei aiutarti"), ("«carta d'identiva»", "«carta d'identità»"), ("contatti il medico", "contatta il medico"), ("Vuoi aiutarti a pianificare", "Vuoi che ti aiuti a pianificare"),
                                  ("Uffizi Gallery", "Galleria degli Uffizi")))
 ver(all(x in nuovo for x in ("Potrei aiutarti a scrivere", "carta d'identità elettronica", "contatta il medico", "Vuoi che ti aiuti a pianificare", "Galleria degli Uffizi", "16,79 euro")), "le parole sbagliate cambiano, il resto no", nuovo)
+# I cambi che non vanno fatti, anche se l'AI li propone (misurati il 24/12/2026 su 98 risposte)
+for prima, a, b in (("Si parla di caparra confirmatoria se c'è un accordo.", "caparra confirmatoria", "caparra confirmativa"), ("Quello dell'isola di Andaman è azzurro.", "di Andaman", "del Andaman"),
+                    ("Capita di sentirsi così confusa dopo una lite.", "così confusa", "così confuso"), ("Ne hai scritte troppo poche per oggi.", "troppo poche", "troppe poche"),
+                    ("Il prezzo in negozio è scritto sul cartellino.", "in negozio", "in negozio in negozio"), ("Se non bastasse, chiama il tecnico domani.", "non bastasse, chiama", "non bastasse,, chiama"),
+                    ("Vuoi che te la prepari anche in inglese?", "che te la prepari", "che gliela prepari"), ("Nel loro impianto si separa la carta.", "Nel loro impianto", "Nel suo impianto"),
+                    ("Capita per un lasciato acceso di notte.", "un lasciato acceso", "un fornello lasciato acceso"), ("Sei obbligato a rispondere entro lunedì.", "obbligato a rispondere", "obbligato (corretto) a rispondere")):
+    ver(bozze.applica(prima, detto((a, b))) == prima, f"non si fa: «{a}» → «{b}»", bozze.applica(prima, detto((a, b))))
+for prima, a, b, dopo in (("Poi solleciti per iscritto la banca.", "solleciti per iscritto", "sollecita per iscritto", "Poi sollecita per iscritto la banca."),
+                          ("Chiedete sempre una ricevuta firmata.", "Chiedete sempre", "Chiedi sempre", "Chiedi sempre una ricevuta firmata."),
+                          ("Se non hai ancora ricevuta conferma, chiama.", "ricevuta conferma", "ricevuto conferma", "Se non hai ancora ricevuto conferma, chiama.")):
+    ver(bozze.applica(prima, detto((a, b))) == dopo, f"si fa: «{a}» → «{b}»", bozze.applica(prima, detto((a, b))))
 nuovo = bozze.applica(testo, detto(("chiedo un riveduta", "chiedo una revisione")))
 ver("chiedo una revisione della bolletta" in nuovo and "stampa = 'un riveduta'" in nuovo and "«un riveduta»" in nuovo, "nel testo da mandare si', nel codice e nelle parole citate no", nuovo)
 for a, b, perche in (("costa 16,79 euro", "costa 17,79 euro", "un numero"), ("vai in Comune", "non vai in Comune", "un «non»"), ("vai in Comune", "vai in Questura", "un nome"), ("Se hai dubbi", "Se per caso tu avessi mai qualche dubbio in proposito", "una frase allungata"),

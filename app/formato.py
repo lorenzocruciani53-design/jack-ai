@@ -118,7 +118,7 @@ Niente formule LaTeX. Dopo il risultato fermati: un'altra frase solo se c'e' un 
 - 1 o 2 casi in cui la risposta sarebbe un'altra
 Chiudi con una frase: la cosa da controllare prima di decidere.""",
     campi.TESTO: """Subito il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```. Una versione sola, niente prima; solo una mail comincia con «Oggetto: ...».
-Parla a chi lo riceve («Cara nonna,», «Buongiorno,»), come lo scriverebbe una persona gentile: non e' la richiesta ricopiata. Fatti, nomi, numeri e date sono solo quelli detti \
+Parla a chi lo riceve, col saluto adatto a lui, come lo scriverebbe una persona gentile: non e' la richiesta ricopiata. Fatti, nomi, numeri e date sono solo quelli detti \
 dall'utente: niente motivi, condizioni (prezzo trattabile, promesse), mesi o anni in piu'; quello che non sai lascialo fuori. In [parentesi quadre] solo un nome indispensabile. In \
 una storia o una favola i nomi li inventi tu.
 Una mail o un messaggio: saluto, il fatto chiaro, che cosa si chiede, grazie, firma; a un gruppo senza firma. Auguri: caldi, partendo da quello che ha raccontato. Un annuncio, un \
@@ -132,9 +132,10 @@ Poi da 3 a 6 punti «- **Argomento:** ...» con i numeri e le date che contano (
 o un nome che li' non c'e' non si aggiunge.
 Solo se nel testo c'e' qualcosa da fare o una scadenza, chiudi con: **Da fare:** ...""",
     campi.CODICE: """Prima riga: in una frase cosa fa il codice, o cosa non andava.
-Poi il codice intero, in un solo blocco ``` col linguaggio. I nomi di file, tabelle e colonne sono quelli scritti da lui, lettera per lettera, accenti compresi.
+Poi il codice intero, in un solo blocco ``` col linguaggio. I nomi di file, tabelle e colonne sono quelli scritti da lui, lettera per lettera, accenti compresi. \
+Se manca un dato (la lettera di un disco, un percorso, un nome) mettine uno d'esempio: il codice c'e' sempre, mai solo domande.
 ## Come usarlo
-Da 1 a 3 frasi. Niente altre versioni.""",
+Da 1 a 3 frasi: che cosa cambiare coi suoi dati e, se deve partire da solo a un'ora, come si programma. Niente altre versioni.""",
     campi.PROCEDURA: """Prima riga: in una frase come si fa e quanto ci vuole.
 ## Cosa serve
 - le cose che servono, con le quantita' (se non serve niente salta questa parte)

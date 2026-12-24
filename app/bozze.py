@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from difflib import SequenceMatcher
 
-from . import ortografia
+from . import manuale, ortografia
 
 CORTA, LUNGA = 60, 6000     # caratteri: «Prego!» non si rilegge, un'opera intera nemmeno
 TEMPO, GETTONI = 15, 450    # secondi e parole per la risposta di chi rilegge
@@ -76,7 +76,16 @@ def richiesta(testo: str) -> list[dict] | None:
 
 _COPPIA = re.compile(r"^[ \t*_-]*SBAGLIATO[ \t*_]*:[ \t*_]*(\S[^\n]*)\n\s{0,20}[*_-]{0,3}[ \t]*GIUSTO[ \t*_]*:[ \t*_]*(\S[^\n]*)", re.M)
 _NEGA = re.compile(r"\b(?:non|né|ne'|mai|senza|nessun\w*|niente|nulla|no|sì|si')(?!\w)", re.I)
-_SEGNI = re.compile(r"[*_`\[\]<>|#/\\=@{}€$%°]")
+_SEGNI = re.compile(r"[*_`\[\]<>|#/\\=@{}€$%°()]")   # le parentesi: «obbligato (corretto) a rispondere»
+_DUE_VOLTE = re.compile(r"\b(\w+(?: \w+)?)[ ,]+(?:[oe] )?\1\b", re.I)   # «in negozio in negozio», «sfogarti o sfogarti»
+_TROPPE_POCHE = re.compile(r"\b(?:tropp|molt|tant)[ie] poch[ie]\b", re.I)
+_A_TE = re.compile(r"\b(?:te|ti|tu|tuo|tua|tuoi|tue)\b", re.I)
+_DI_ALTRI = re.compile(r"\b(?:loro|suo|sua|suoi|sue)\b", re.I)
+_LA_PERSONA = re.compile(r"\b(?:sent\w+|sei|sono|stat[oa]|essere|resta\w*|rimas\w+|stare|stai|sto)\b", re.I)
+# Le parole piccole che si possono aggiungere: una parola piena in piu' («un qualcosa lasciato acceso») cambia la frase, non la corregge.
+_PICCOLE = frozenset("""a ad al allo alla ai agli alle da dal dallo dalla dai dagli dalle di del dello della dei degli delle in nel nello nella nei negli nelle su sul sullo sulla sui sugli sulle
+con per tra fra il lo la i gli le l un uno una e ed o od che chi cui se si ci ne mi ti vi lo ti me te lei lui noi voi loro io tu ho hai ha abbiamo avete hanno è sono sei siamo siete era sia siano
+essere avere fare andare dimmi fammi dammi cosa cose quando come dove più anche non""".split())
 # In inglese in mezzo a un nome italiano: «Uffizi Gallery» puo' diventare «Galleria degli Uffizi».
 _NOMI_INGLESI = frozenset("gallery gardens garden museum street square tower bridge church station park airport beach island palace castle market hill lake river mountain valley old new and the of".split())
 
@@ -89,14 +98,30 @@ def _pulito(pezzo: str) -> str:
     return pezzo
 
 
-def _sicuro(a: str, b: str) -> bool:
-    """Il cambio e' piccolo e non tocca quello che la risposta dice."""
+_ARTICOLO_E_VOCALE = re.compile(r"\b(?:il|del|al|dal|nel|sul|dello|allo|dallo|nello|sullo|della|alla|dalla|nella|sulla) \*{0,2}[aeouàèéòù]", re.I)
+
+
+def _sicuro(a: str, b: str, davanti: str = "", testo: str = "") -> bool:
+    """Il cambio e' piccolo, non tocca quello che la risposta dice e non porta errori nuovi. davanti: le parole prima, testo: la risposta intera."""
     pa, pb = re.findall(r"\w+", a), re.findall(r"\w+", b)
     if not pa or not pb or a == b or len(a) > 160 or len(pa) > 16 or not -3 <= len(pb) - len(pa) <= 3:
         return False
     if re.findall(r"\d+", a) != re.findall(r"\d+", b) or len(_NEGA.findall(a)) != len(_NEGA.findall(b)) or sorted(_SEGNI.findall(a)) != sorted(_SEGNI.findall(b)):
         return False
-    nuove = {p.lower() for p in pb}
+    if pa == pb or _DUE_VOLTE.search(b) and not _DUE_VOLTE.search(a) or _TROPPE_POCHE.search(b) or regole(b) != b or (
+            _ARTICOLO_E_VOCALE.search(b) and not _ARTICOLO_E_VOCALE.search(a)):   # solo la punteggiatura, o un errore suo: «del Andaman»
+        return False
+    vecchie, nuove = {p.lower() for p in pa}, {p.lower() for p in pb}
+    mai_viste = {p for p in nuove - vecchie if not p.isdigit() and p not in _PICCOLE} - manuale.vocabolario()
+    # «caparra confirmativa»: la parola nuova dev'essere una che si conosce, o la stessa in un'altra forma («solleciti» → «sollecita»).
+    if any(not any(v.startswith(p[:-2]) and len(p) <= len(v) for v in vecchie) for p in mai_viste - set(re.findall(r"\w+", testo.lower()))):
+        return False
+    if len(_A_TE.findall(b)) < len(_A_TE.findall(a)) or {x.lower() for x in _DI_ALTRI.findall(a)} != {x.lower() for x in _DI_ALTRI.findall(b)} and _DI_ALTRI.search(a):   # di chi si parla
+        return False
+    if len(pb) > len(pa) and sum(p.lower() not in vecchie and p.lower() not in _PICCOLE for p in pb) > sum(p.lower() not in nuove for p in pa):   # una parola piena in piu'
+        return False
+    if _LA_PERSONA.search(davanti + a) and [p[:-1] for p in pa] == [p[:-1] for p in pb]:   # «ti senti confusa»: se chi scrive e' uomo o donna lo sa la risposta
+        return False
     if any(p[0].isupper() and p.lower() not in nuove and p.lower() not in _NOMI_INGLESI for p in pa[1:]):   # un nome cambiato o sparito
         return False
     in_fila = lambda p: " ".join(sorted(x.lower() for x in p))   # «Uffizi Gallery» e «Galleria degli Uffizi»: le stesse parole in un altro ordine
@@ -110,10 +135,10 @@ def applica(testo: str, detto: str, domanda: str = "") -> str:
         return testo
     sue = " ".join((domanda or "").lower().split())
     for a, b in coppie:
-        if len(a) < 4 or not _sicuro(a, b) or " ".join(a.lower().split()) in sue:
+        if len(a) < 4 or " ".join(a.lower().split()) in sue:
             continue
         dove = [m.start() for m in re.finditer((r"(?<!\w)" if a[0].isalnum() else "") + re.escape(a) + (r"(?!\w)" if a[-1].isalnum() else ""), testo)]
-        if not dove or len(dove) > 1 and len(a.split()) < 3:   # non c'e', o non si sa quale
+        if not dove or len(dove) > 1 and len(a.split()) < 3 or not _sicuro(a, b, testo[max(0, dove[0] - 25):dove[0]], testo):   # non c'e', o non si sa quale
             continue
         fermi = [m.span() for m in _FERMO.finditer(testo)]
         for i in reversed(dove):

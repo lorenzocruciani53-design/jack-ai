@@ -541,6 +541,13 @@ def voce(nome: str) -> dict | None:
     return next((v for _, v in _carica().voci if v["nome"] == nome), None)
 
 
+@lru_cache(maxsize=1)
+def vocabolario() -> frozenset[str]:
+    """Le parole scritte giuste nelle schede, senza i nomi («Trenitalia») e senza le frasi di chi chiede, che hanno i loro errori: una correzione che ne porta
+    una mai vista non si fa (bozze.py)."""
+    return frozenset(p for _, v in _carica().voci for p in re.findall(r"(?<![\w./@-])[a-zàèéìòù]+(?![\w/@-]|\.\w)", f"{v['nome']} {v['sapere']} {v.get('mai') or ''}"))
+
+
 def messe(nota: str) -> list[dict]:
     """Le voci che stanno in una nota (testo), nell'ordine in cui ci stanno."""
     trovate = [(dove, v) for _, v in (_carica().voci if nota else []) if (dove := nota.find(f"\n- {v['nome']}: {v['sapere']}")) >= 0]
