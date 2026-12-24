@@ -187,6 +187,14 @@ class _BackendMemoria:
         msgs[posizione]["extra"] = {**(msgs[posizione].get("extra") or {}), **campi}
         return True
 
+    def correggi_risposta(self, conv_id: str, posizione: int, prima: str, dopo: str) -> bool:
+        """Cambia il testo di una risposta di Jack (rilettura.py), solo se e' ancora quella: False se intanto e' stata riscritta o tolta."""
+        msgs = self._messaggi.get(conv_id, [])
+        if not 0 <= posizione < len(msgs) or msgs[posizione]["role"] != "assistant" or msgs[posizione]["content"] != prima:
+            return False
+        msgs[posizione]["content"] = dopo
+        return True
+
     def leggi_extra(self, conv_id: str, posizione: int) -> dict:
         msgs = self._messaggi.get(conv_id, [])
         return dict(msgs[posizione].get("extra") or {}) if 0 <= posizione < len(msgs) else {}
@@ -473,6 +481,12 @@ class _BackendSupabase:
         self.client.table("messages").update({"extra": extra}).eq("id", righe[0]["id"]).execute()
         return True
 
+    def correggi_risposta(self, conv_id: str, posizione: int, prima: str, dopo: str) -> bool:
+        righe = self._righe_in_ordine(conv_id, "id, role, content", posizione, posizione) if posizione >= 0 else []
+        if not righe or righe[0]["role"] != "assistant" or righe[0]["content"] != prima:
+            return False
+        return bool(self.client.table("messages").update({"content": dopo}).eq("id", righe[0]["id"]).execute().data)  # tolta in questo istante: nessuna riga
+
     def leggi_extra(self, conv_id: str, posizione: int) -> dict:
         righe = self._righe_in_ordine(conv_id, "extra", posizione, posizione) if posizione >= 0 else []
         return (righe[0].get("extra") or {}) if righe else {}
@@ -738,6 +752,11 @@ def salva_attesa(conv_id: str, posizione: int, attesa: dict | None) -> bool:
 
 def leggi_extra(conv_id: str, posizione: int) -> dict:
     return _ottieni_backend().leggi_extra(conv_id, posizione)
+
+
+def correggi_risposta(conv_id: str, posizione: int, prima: str, dopo: str) -> bool:
+    """Una risposta di Jack riletta e corretta (rilettura.py): cambia solo il testo, e solo se e' ancora quella."""
+    return _ottieni_backend().correggi_risposta(conv_id, posizione, prima, dopo)
 
 
 _SOLO_PER_JACK = {"riassunto", "azioni", "scheda"}

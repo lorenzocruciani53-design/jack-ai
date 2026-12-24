@@ -28,6 +28,13 @@ luciana luciano lucio lucrezia luigi manuel manuela marcello marianna marika mar
 michela milena mirella miriam mirko monica nadia nicole nicoletta nicolo nina nino noemi ornella pamela paola pasquale patrizia patrizio piera piero pierluigi raffaele
 raffaella rebecca renata renato renzo rita rocco romina rosalba rosanna rosaria rosario rossella ruggero sabina sabrina salvatore samantha samuele sandra sandro sebastiano
 serena silvana silvano silvio simona sonia susanna tania teresa tiziana tiziano tonino ugo umberto valeria valerio vanessa veronica vincenzo vito vittorio viviana walter""".split())
+# I cognomi piu' comuni in Italia, soprattutto quelli che sono anche una parola: «il mio capo rossi» e «gli occhi rossi».
+COGNOMI = frozenset("""rossi russo ferrari esposito bianchi romano colombo ricci marino greco bruno gallo conti mancini costa giordano rizzo lombardi moretti barbieri
+fontana santoro mariani rinaldi caruso ferrara galli martini leone longo gentile martinelli vitale lombardo serra coppola marchetti parisi villa conte ferraro ferri
+fabbri bianco marini grasso valentini messina sala gatti pellegrini palumbo sanna farina rizzi monti cattaneo morelli amato silvestri mazza testa grassi pellegrino
+carbone giuliani benedetti barone rossetti caputo montanari guerra palmieri bernardi martino fiore ferretti bellini basile riva donati piras vitali battaglia sartori
+neri costantini milani pagano ruggiero sorrentino orlando negri verdi bruni brambilla fumagalli galimberti basso forte volpe pace valle ponte porta chiesa castelli
+palma pozzi boschi prati campi rocca torre sacchi ferro marchi cocco pepe sarti magri mori vacca zanetti zanella bruno pinna melis lai meloni murgia""".split())
 _MESTIERI = (r"(?:suocer|cognat|cugin|nipot|fratell|sorell|marit|mogli|figli|idraulic|elettricist|commercialist|avvocat|notai|dentist|dottor|medic|meccanic|geometr|"
              r"architett|murator|tecnic|corrier|postin|padron|inquilin|vicin|colleg|cap[oa]\b|prof|maestr|insegnant|segretari|badant|babysitter|baby sitter|parrucchier|"
              r"estetist|ragazz|signor)")

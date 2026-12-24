@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import NamedTuple
 from urllib.parse import unquote_plus
 
-from . import conoscenti
+from . import conoscenti, tempo
 
 
 class Ricerca(NamedTuple):
@@ -208,6 +208,12 @@ _DATA = re.compile(r"\b(?:19|20)\d\d\b|\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b|
                    r"\b(?:under|over|serie|gta|legge|modello|art\.?|articolo|numero|linea|euro) \d+\b")
 _PROBLEMA = re.compile(r"\bse\b|\bdoppio\b|\btriplo\b|\bmeta\b|\binsieme\b|\bpercentuale\b|\bogni\b|\bal giorno\b|\bal mese\b|\bciascun|\bl'uno\b|\bl'una\b|\ba testa\b|\bscont|\bin tutto\b|\btotale\b|\brimang|\brest[ao]\b|\bquanto fa\b|\d ?(?:su|x|per|diviso|\+|-|\*|/) ?\d")
 
+_UN_GIORNO = re.compile(r"\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b\d{1,2}\.\d{1,2}\.\d{2,4}\b|\b\d{1,2}(?:°|º)? (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b")
+_UN_ORA = re.compile(r"\b(?:alle|dalle|ore|verso le|per le) ?(?:\d{1,2}|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici)\b|\ball'una\b|\b\d{1,2}[:.]\d{2}\b(?![./]\d)|\bmezzogiorno\b|\bmezzanotte\b")
+# «Se parto alle sette e un quarto e ci metto un'ora e cinquanta a che ora arrivo?»: e' un conto, lo fa tempo.py. Sul web andava com'era (24/12/2026).
+_SUO_ORARIO = re.compile(r"\b(?:parto|partiamo|esco|usciamo|inizio|iniziamo|comincio|attacco|mi (?:sveglio|alzo|addormento)|inforno|metto|mettiamo|vado a (?:letto|dormire)|lavoro|dormo|ci (?:metto|mettiamo|impiego|vuole|vogliono))\b")
+_A_CHE_ORA_IO = re.compile(r"\b(?:che ora|quando|quante ore|quanto tempo)\b (?:\w+ ){0,3}?(?:arriv(?:o|iamo|ero|eremo)|finisc[eo]|finiamo|finiro|esco|torno|torniamo|smetto|stacco|devo|dovrei|dormo|lavoro|e pront[oa]|sforno|mi sveglio|parto|partiamo|riprendo)\b")
+
 # ------------------------------------------------------------------------------------------------ si capisce da sola?
 # Le parole che da sole non dicono di cosa si parla: «a che ora chiude il supermercato?» quale?
 _VUOTE = frozenset("""che chi cosa come dove quando quanto quanta quanti quante quale quali perche ora ore orario orari oggi domani dopodomani ieri adesso stasera
@@ -350,7 +356,7 @@ def non_esce(ricerca, chiesto, e_privata) -> bool:
 
 def _da_sola(testo: str, adesso: datetime) -> Ricerca | None:
     piatto = _piatto(testo)
-    if _fuori(testo, piatto):
+    if _fuori(testo, piatto) or _SUO_ORARIO.search(piatto) and _A_CHE_ORA_IO.search(piatto) and (_UN_ORA.search(piatto) or not _UN_GIORNO.search(piatto)) and tempo.fatti(testo, adesso):
         return None
     lo_chiede = bool(_CERCA_TU.search(piatto))
     tipo = _tipo(testo, piatto)

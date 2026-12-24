@@ -57,7 +57,7 @@ def peso(messages, tools):
 attesi = {
     "cancella tutte le chat di jack code": "elimina_chat",
     "fammi una foto di un gatto sulla luna": "genera_immagine",
-    "quanto fa il 22% di 1450?": "calcola",
+    "quanto fa il 22% di 1450? fammi vedere i passaggi": "calcola",
     "che tempo fa a Roma domani?": "meteo",
     "ricordami domani alle 9 di chiamare Marco": "crea_promemoria",
     "cerca le ultime notizie sulla Ferrari": "ricerca_web",
@@ -153,7 +153,7 @@ chk("dopo una ricerca puo' aprire le pagine trovate", "leggi_pagina_web" in nomi
 frase = "Scrivi una mail al padrone di casa: la caldaia perde da lunedi'"
 messages, tools = richiesta_vera(frase)
 STAMPO = "\n\n(Forma della risposta: prima i passaggi del conto, poi quanto costa. Segna le date, ricorda le scadenze, niente foto.)"
-gettone = ai_router._FORMA.set((frase, STAMPO))
+gettone = ai_router._FORMA.set((messages[-1]["content"], STAMPO))  # alla frase ci sono gia' attaccate le note del programma
 try:
     con_forma = ai_router._con_la_forma(messages)
     m2, t2 = ai_router.richiesta_per_riserve(con_forma, tools)

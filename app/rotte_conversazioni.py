@@ -231,7 +231,7 @@ def api_condivisi_pubblico(token: str):
     con i loro link di condivisione. Una chat bloccata col PIN non è mai visibile qui,
     anche se era stata condivisa prima di essere bloccata."""
     voce = condivisioni.voce_di(token)
-    if not voce:
+    if not voce or users.bloccato_da_poco(voce["username"]):  # di un account sospeso non si apre piu' niente
         return JSONResponse({"error": "Link non valido o non più attivo."}, status_code=404)
     conv = storage.ottieni_conversazione(voce["username"], voce["conv_id"])
     if not conv or storage.conversazione_bloccata(voce["username"], voce["conv_id"]):
@@ -244,7 +244,8 @@ def api_condivisi_pubblico(token: str):
 
 @router.get("/condivisi/{token}")
 def pagina_condivisa(token: str):
-    if not condivisioni.conv_id_di(token):
+    voce = condivisioni.voce_di(token)
+    if not voce or users.bloccato_da_poco(voce["username"]):
         return pagina_che_non_ce("Link non valido o non più attivo.")
     return _pagina("condiviso.html")
 

@@ -32,7 +32,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config
+from . import config, neuroni
 
 log = logging.getLogger("jack.immagini")
 
@@ -148,7 +148,7 @@ def _con_proporzioni(dati: bytes, rapporto: float) -> tuple[str, bytes]:
 def _cloudflare(prompt: str, larghezza: int, altezza: int) -> tuple[str, bytes] | None:
     """Un'immagine coi modelli gratuiti di Workers AI (MODELLI_OPERA). None se non c'e' o non risponde."""
     import base64
-    if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN):
+    if not (config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_API_TOKEN) or not neuroni.basta_per(MODELLI_OPERA[0]):
         return None
     base = f"https://api.cloudflare.com/client/v4/accounts/{config.CLOUDFLARE_ACCOUNT_ID}/ai/run/"
     intestazioni = {"Authorization": f"Bearer {config.CLOUDFLARE_API_TOKEN}"}
@@ -164,6 +164,7 @@ def _cloudflare(prompt: str, larghezza: int, altezza: int) -> tuple[str, bytes] 
             log.warning("Immagine con %s: %s", modello, exc)
             continue
         if immagine:
+            neuroni.segna_foto()
             return _con_proporzioni(base64.b64decode(immagine), larghezza / altezza)
         log.warning("Immagine con %s: risposta %s", modello, r.status_code)
     return None

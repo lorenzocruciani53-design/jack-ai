@@ -406,5 +406,11 @@ chk("con la ricerca spenta nelle impostazioni non si cerca niente", not cercate 
 R.preferenze.ottieni = vere_prefs
 R.ricerca_profonda.subito, R._chiama_con_riserve, R._secondo_parere, R._app_collegate, voce_veloce.rispondi = vere
 
+ORA = datetime(2026, 12, 24, 10, 0)
+for f in ("lavoro dal 01/03/2024, quando devo fare domanda di naspi?", "quando devo presentare la dichiarazione se lavoro dal 3 marzo 2026?"):
+    chk(f"una scadenza si cerca anche se c'e' una data: {f}", D._da_sola(f, ORA) is not None)
+for f in ("se parto alle sette e un quarto e ci metto un'ora e cinquanta a che ora arrivo?", "parto il 3 gennaio alle 8 e ci metto 5 ore, a che ora arrivo?"):
+    chk(f"un conto di orari no: {f}", D._da_sola(f, ORA) is None)
+
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

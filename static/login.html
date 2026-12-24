@@ -180,12 +180,13 @@
   </main>
 </div>
 
+<script src="/static/pulizia.js"></script>
 <script>
 (() => {
-  // Questa pagina si vede solo quando nessuno e' collegato: via le chat salvate da chi c'era prima
-  // (per esempio scollegato da lontano con «Esci da tutti»), cosi' chi entra dopo non le vede. E via anche la
-  // «tessera» con cui il sito saluta chi usa Jack (static/chat-messaggi.js).
-  try { for (const k of ["jack-cache-chat", "jack-cache-code", "jack-tessera"]) localStorage.removeItem(k); } catch {}
+  // Se non e' collegato nessuno: via tutto quello che ha lasciato chi c'era prima (per esempio scollegato da lontano con «Esci da
+  // tutti»), cosi' chi entra dopo non lo trova. Resta la richiesta scritta sul sito. Ma questa pagina la aprono anche i link delle email
+  // («Sei tu?», la password): se qui c'e' dentro qualcuno («dentro», app/rotte_accesso.py) le sue cose non si toccano.
+  if (!("dentro" in document.body.dataset)) window.pulisciDispositivo?.(["jack_primo_lavoro"]);
 
   // La richiesta scritta nella casella del sito (static/sito.js): qui si fa solo vedere, a toglierla ci pensa Jack quando
   // l'ha mostrata (static/configurazione.js, stesso controllo). Vale 7 giorni; scaduta o scritta male si butta.

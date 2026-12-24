@@ -17,20 +17,18 @@ import asyncio
 import base64
 import html
 import os
+import re
 import smtplib
 from email.message import EmailMessage
 from email.utils import parseaddr
 
 import httpx
 
-from . import config
+from . import config, email_limiti
+from .email_limiti import EmailError, TroppeEmail  # noqa: F401 - chi manda le cerca qui
 
 RESEND_URL = "https://api.resend.com/emails"
 BREVO_URL = "https://api.brevo.com/v3/smtp/email"
-
-
-class EmailError(Exception):
-    pass
 
 
 def _env(nome: str) -> str:
@@ -65,7 +63,7 @@ async def _brevo(destinatario: str, oggetto: str, corpo_html: str, allegati: lis
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(BREVO_URL, json=payload, headers={"api-key": _env("BREVO_API_KEY"), "accept": "application/json"})
     if r.status_code >= 400:
-        raise EmailError(f"Invio email fallito ({r.status_code}): {r.text[:300]}")
+        raise EmailError(f"Invio email fallito ({r.status_code}): {r.text[:300]}", r.status_code)
 
 
 def _smtp_sincrono(destinatario: str, oggetto: str, corpo_html: str, allegati: list | None = None) -> None:
@@ -99,27 +97,50 @@ async def _resend(destinatario: str, oggetto: str, corpo_html: str, allegati: li
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(RESEND_URL, json=payload, headers={"Authorization": f"Bearer {config.RESEND_API_KEY}"})
     if r.status_code >= 400:
-        raise EmailError(f"Invio email fallito ({r.status_code}): {r.text[:300]}")
+        raise EmailError(f"Invio email fallito ({r.status_code}): {r.text[:300]}", r.status_code)
 
 
 async def invia_email(destinatario: str, oggetto: str, corpo_html: str, allegati: list | None = None) -> None:
-    """allegati: [(nome_file, bytes)], facoltativi."""
+    """allegati: [(nome_file, bytes)], facoltativi. Ogni email prende un posto tra quelle del giorno: se non l'ha gia' preso chi chiama
+    (with email_limiti.posto(genere, ...)), conta come un avviso di sicurezza."""
     from . import ambiente_prova
     if not ambiente_prova.email_permessa(destinatario):  # Jack di prova: solo verso EMAIL_PROVA, le altre nei log
         ambiente_prova.scrivi_email_nei_log(destinatario, oggetto, corpo_html)
         return
     servizio = servizio_configurato()
-    if servizio == "brevo":
-        await _brevo(destinatario, oggetto, corpo_html, allegati)
-    elif servizio == "smtp":
-        await asyncio.to_thread(_smtp_sincrono, destinatario, oggetto, corpo_html, allegati)
-    elif servizio == "resend":
-        await _resend(destinatario, oggetto, corpo_html, allegati)
-    else:
+    if not servizio:
         raise EmailError(
             "L'invio delle email non è ancora attivo: serve una chiave gratuita di Brevo "
             "(BREVO_API_KEY ed EMAIL_MITTENTE nelle impostazioni del server)."
         )
+    with email_limiti.posto("avviso", destinatario):
+        try:
+            if servizio == "brevo":
+                await _brevo(destinatario, oggetto, corpo_html, allegati)
+            elif servizio == "smtp":
+                await asyncio.to_thread(_smtp_sincrono, destinatario, oggetto, corpo_html, allegati)
+            else:
+                await _resend(destinatario, oggetto, corpo_html, allegati)
+        except httpx.HTTPError as exc:  # il servizio non risponde: per chi chiama e' un'email non partita come le altre
+            _segnala_guasto(type(exc).__name__)
+            mai_partita = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
+            raise EmailError(f"Invio email fallito: {type(exc).__name__}", forse=not mai_partita) from exc
+        except EmailError as exc:
+            if exc.stato != 400:  # 400: quell'indirizzo non va bene, non e' un guasto
+                _segnala_guasto(f"il servizio ha risposto {exc.stato}" if exc.stato else "il servizio non l'ha presa")
+            raise
+
+
+def _segnala_guasto(cosa: str) -> None:
+    """Se le email smettono di partire (chiave scaduta, credito finito) nessuno si iscrive piu': chi gestisce Jack lo deve sapere."""
+    from . import sentinella
+    sentinella.segnala("email", cosa)
+
+
+def senza_link(nome: str) -> str:
+    """Un nome scelto da una persona (il suo, quello del Team) dentro un'email mandata a un'altra: se e' l'indirizzo di un sito, il
+    programma di posta non lo fa diventare un link."""
+    return re.sub(r"(?<=\w)([.:/@。．｡]+)(?=\w\w)(?!lli\b)", r"\1 ", str(nome or ""))  # «S.r.l.» e «F.lli» restano come sono
 
 
 def _pagina(titolo: str, testo: str, link: str = "", testo_link: str = "", righe: list[str] | None = None,

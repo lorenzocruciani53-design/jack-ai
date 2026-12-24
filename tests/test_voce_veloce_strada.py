@@ -203,8 +203,64 @@ async def due_turni():
     b = await voce_veloce.rispondi([], "Come stai?", "", detti.append)
     return a, b
 a, b = asyncio.run(due_turni())
-chk("il primo modello e' al limite: risponde il secondo", a == "Ciao! Tutto bene." and b == "Ciao! Tutto bene.", (a, b))
+chk("il primo modello e' al limite: risponde il prossimo", a == "Ciao! Tutto bene." and b == "Ciao! Tutto bene.", (a, b))
 chk("e al turno dopo il primo non si richiama", chiesti == ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "qwen/qwen3.8-27b"], chiesti)
+
+# Alle domande vere risponde prima chi ne sa di piu', alle chiacchiere chi parte subito; coi dati riservati mai chi addestra coi testi (23/12/2026).
+def chi_risponde(guasto="", **k):
+    provati = []
+    def finto(r):
+        corpo = __import__("json").loads(r.content)
+        provati.append((r.url.host.split(".")[1], corpo["model"].split("/")[-1][:8], corpo.get("chat_template_kwargs")))
+        if guasto == "lento" and "nvidia" in r.url.host:
+            raise httpx.ReadTimeout("in coda", request=r)
+        testo = guasto if guasto.startswith("[") else "Va bene."
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"' + testo + '"}}]}\n\ndata: [DONE]\n\n')
+    async def giro():
+        voce_veloce._client = httpx.AsyncClient(transport=httpx.MockTransport(finto))
+        return await voce_veloce.rispondi([], "Che vuol dire avere la testa fra le nuvole?", "", dette.append, **k)
+    dette = []
+    quote_ai.azzera()
+    return asyncio.run(giro()), provati, dette
+config.NVIDIA_NIM_API_KEY = "chiave-finta"
+r, provati, _ = chi_risponde()
+chk("una domanda vera va a chi ne sa di piu', senza farlo pensare", r == "Va bene." and provati == [("api", "nemotron", {"enable_thinking": False})], provati)
+chk("le chiacchiere a chi parte subito", chi_risponde(chiacchiera=True)[1][0][1] == "gpt-oss-")
+r, provati, _ = chi_risponde(guasto="lento")
+chk("se e' in coda tocca subito al prossimo", r == "Va bene." and [p[1] for p in provati] == ["nemotron", "gpt-oss-"], provati)
+chk("e per qualche minuto non lo si aspetta piu' a ogni frase", [p[1] for p in chi_risponde()[1]] == ["gpt-oss-"])
+voce_veloce.LENTE.clear()
+# L'attesa vera, col servizio che non risponde, e la pausa a meta' frase: quella si aspetta, se no la risposta restava mozza (24/12/2026).
+def lento_davvero(prima, a_meta):
+    partite = []
+    async def righe():
+        yield 'data: {"choices":[{"delta":{"content":"Sei mesi, "}}]}\n\n'.encode()
+        await asyncio.sleep(a_meta)
+        yield 'data: {"choices":[{"delta":{"content":"ma con giusta causa prima."}}]}\n\ndata: [DONE]\n\n'.encode()
+    async def finto(r):
+        partite.append(r.url.host.split(".")[1])
+        if "nvidia" not in r.url.host:
+            return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"Va bene."}}]}\n\ndata: [DONE]\n\n')
+        await asyncio.sleep(prima)
+        return httpx.Response(200, content=righe())
+    async def giro():
+        voce_veloce._client = httpx.AsyncClient(transport=httpx.MockTransport(finto))
+        return await voce_veloce.rispondi([], "Quanto preavviso serve?", "", lambda x: None)
+    quote_ai.azzera(); voce_veloce.LENTE.clear()
+    return asyncio.run(giro()), partite
+di_prima, voce_veloce._PRIMA_PAROLA = voce_veloce._PRIMA_PAROLA, {"nvidia_nim": 0.15}
+r, partite = lento_davvero(prima=3, a_meta=0)
+chk("non comincia: tocca a un altro, e resta segnato", r == "Va bene." and len(partite) == 2 and len(voce_veloce.LENTE) == 1, (r, partite))
+r, partite = lento_davvero(prima=0, a_meta=0.4)
+chk("una pausa a meta' frase si aspetta", r == "Sei mesi, ma con giusta causa prima." and len(partite) == 1 and not voce_veloce.LENTE, (r, partite))
+voce_veloce._PRIMA_PAROLA = di_prima
+voce_veloce.LENTE.clear()
+chk("«preavviso» non e' un avviso da dare", not voce_veloce.serve_strumento("Quanto preavviso devo dare?") and voce_veloce.serve_strumento("avvisami alle otto"))
+chk("coi dati riservati mai chi addestra coi testi", all(p[1] != "nemotron" for p in chi_risponde(riservati=True)[1]))
+r, provati, dette = chi_risponde(guasto="[Jewels_1]")
+chk("un segnale scritto male non si dice: si passa alla strada normale", r is None and dette == [], (r, dette))
+config.NVIDIA_NIM_API_KEY = ""
+quote_ai.azzera()
 
 # A voce Jack si ricorda anche di quello che gli si e' detto prima degli ultimi otto messaggi (22/12/2026).
 from app import riassunto_chat  # noqa: E402

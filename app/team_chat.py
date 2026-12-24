@@ -23,7 +23,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from . import media, team
+from . import media, team, team_schede
 
 MINUTI_MODIFICA = 15
 MAX_TESTO = 4000
@@ -263,6 +263,10 @@ def manda(username: str, cid: str, testo: str, file: dict | None = None, urgente
         raise ValueError("Il messaggio è vuoto.")
     if not team.attivo(t):
         raise ValueError("Il Team è fermo: chi si occupa del pagamento può farlo ripartire.")
+    if file:  # solo una foto caricata in questo Team: l'id finisce nell'indirizzo che si apre sugli schermi degli altri
+        if not team_schede.file_di(t, file.get("id")):
+            raise ValueError("Questa foto non si può mandare: caricala di nuovo.")
+        file = {"id": str(file["id"]), "nome": str(file.get("nome") or "")[:200], "tipo": "foto"}
     if urgente and team.ruolo(t, username) not in ("titolare", "socio"):
         urgente = False
     with team.serratura(t["id"]):
@@ -275,7 +279,7 @@ def manda(username: str, cid: str, testo: str, file: dict | None = None, urgente
         c["n"] += 1
         m = {"id": c["n"], "autore": autore if autore is not None else username, "testo": testo, "quando": _iso()}
         if file:
-            m["file"] = {k: str(file.get(k) or "")[:200] for k in ("id", "nome", "tipo")}
+            m["file"] = file
         menzioni = _menzioni(t, testo)
         if menzioni:
             m["menzioni"] = menzioni

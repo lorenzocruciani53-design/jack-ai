@@ -1,0 +1,4 @@
+# La finestra di Jack, per chi lo accende dal codice. Dopo un cambio: scripts/blocca_librerie.py.
+-c requirements.txt
+pywebview>=5.3
+pystray>=0.19

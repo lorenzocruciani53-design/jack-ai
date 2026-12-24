@@ -131,6 +131,14 @@ def chiusa(username: str, firmata: float, sid: str | None = None) -> bool:
     return firmata <= fino and not (sid and sid == salva)
 
 
+def accesso_chiuso(d: dict, sessione: dict) -> bool:
+    """revocato e chiusa insieme, letti da una riga gia' in mano (d): per chi scrive qualcosa a nome di un accesso, dentro la
+    stessa scrittura. Le due di sopra ricordano la risposta per un minuto: qui serve quella di adesso."""
+    sid = sessione.get("s") or ""
+    return bool(sid and sid in (d.get("_revocati") or [])) or (
+        float(sessione.get("t") or 0) <= float(d.get("_sessioni_chiuse_fino") or 0) and not (sid and sid == d.get("_sessione_salva")))
+
+
 def controlli_in_memoria(username: str, con_sid: bool, margine: float = 0.0) -> bool:
     """nome_eliminato, revocato e chiusa risponderebbero senza leggere il database (anche tra `margine` secondi)?"""
     entro = time.monotonic() + margine
@@ -143,8 +151,14 @@ def chiudi_tutte(username: str, tranne: str | None = None, era: str | None = Non
     dispositivo da cui si e' appena cambiata la password, con l'identificativo che ha da adesso in poi. `era` e' quello che
     aveva prima, e non vale piu' nemmeno lui: chi ha copiato il suo cookie ha lo stesso identificativo, e restava dentro.
     La sua voce nell'elenco passa al nuovo. Ritorna quanti altri dispositivi c'erano."""
+    from . import push
     adesso = time.time()
     altri: list[int] = []
+    try:  # le iscrizioni alle notifiche di prima, mai legate a un accesso: si spengono anche loro
+        notifiche = [s["endpoint"] for s in push.tutte(username)]
+    except Exception as exc:  # noqa: BLE001 - chiudere gli accessi viene prima
+        print(f"[dispositivi] iscrizioni alle notifiche non lette: {type(exc).__name__}", flush=True)
+        notifiche = []
 
     def suo(voci: dict) -> dict:
         voce = voci.get(era) or voci.get(tranne) if tranne else None
@@ -157,6 +171,9 @@ def chiudi_tutte(username: str, tranne: str | None = None, era: str | None = Non
         via = [k for k in dict.fromkeys([*voci, era]) if k and k != tranne]
         d["_revocati"] = ([x for x in d.get("_revocati") or [] if x not in via] + via)[-100:]
         d.update({"_sessioni_chiuse_fino": adesso, "_sessione_salva": tranne or "", "_dispositivi": suo(voci)})
+        # Anche quelle di questo dispositivo: chi ha copiato il suo cookie poteva aver acceso le proprie con lo stesso
+        # accesso. La pagina che ha chiuso gli altri le riaccende da sola col suo accesso nuovo (static/avvisi.js).
+        push.scollega(d, None, notifiche)
 
     preferenze.aggiorna_interni(username, metti)
     _chiuse.pop(username, None)
@@ -165,6 +182,8 @@ def chiudi_tutte(username: str, tranne: str | None = None, era: str | None = Non
         voce = _IN_SOSPESO.get(username)
         if voce:
             voce["dispositivi"] = suo(voce["dispositivi"])
+    if notifiche:
+        push.togli_spente(username)
     return altri[-1]
 
 
@@ -340,9 +359,14 @@ def _in_sospeso_di(username: str) -> tuple[dict, dict]:
 
 
 def rimuovi(username: str, sid: str) -> None:
+    from . import push
+    accese: list[bool] = []
+
     def aggiorna(dati: dict) -> None:
         (dati.get("_dispositivi") or {}).pop(sid, None)
         dati["_revocati"] = ([x for x in dati.get("_revocati") or [] if x != sid] + [sid])[-100:]
+        accese.append(push.qui(dati, sid))
+        push.scollega(dati, sid)  # e le sue notifiche
 
     preferenze.aggiorna_interni(username, aggiorna)
     _revocati.pop(username, None)
@@ -350,6 +374,8 @@ def rimuovi(username: str, sid: str) -> None:
         voce = _IN_SOSPESO.get(username)
         if voce:
             voce["dispositivi"].pop(sid, None)
+    if any(accese):
+        push.togli_spente(username)
 
 
 def elenco(username: str, corrente: str | None) -> list[dict]:

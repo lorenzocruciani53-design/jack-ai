@@ -1,29 +1,30 @@
 import com.android.apksig.ApkSigner;
 import com.android.apksig.ApkVerifier;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.File;
-import java.io.FileInputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
+import java.util.Base64;
 import java.util.List;
 
 /**
  * Firma l'APK di Jack con la chiave fissa, su questo PC (scripts/firma_android.py): la chiave non esce mai da qui.
- * Uso: java -cp apksig.jar FirmaApk.java entrata.apk uscita.apk chiave.p12 password.txt
+ * Uso: java -cp apksig.jar FirmaApk.java entrata.apk uscita.apk, e sull'ingresso la password (prima riga) e la chiave in base64
+ * (seconda riga): cosi' non passano dal disco ne' dall'elenco dei programmi aperti.
  * Stampa solo l'impronta (pubblica) del certificato, mai la password.
  */
 public class FirmaApk {
     public static void main(String[] a) throws Exception {
-        char[] password = Files.readString(Path.of(a[3]), StandardCharsets.UTF_8).trim().toCharArray();
+        BufferedReader ingresso = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        char[] password = ingresso.readLine().trim().toCharArray();
         KeyStore chiavi = KeyStore.getInstance("PKCS12");
-        try (FileInputStream f = new FileInputStream(a[2])) {
-            chiavi.load(f, password);
-        }
+        chiavi.load(new ByteArrayInputStream(Base64.getDecoder().decode(ingresso.readLine().trim())), password);
         String nome = chiavi.aliases().nextElement();
         PrivateKey chiave = (PrivateKey) chiavi.getKey(nome, password);
         X509Certificate certificato = (X509Certificate) chiavi.getCertificate(nome);

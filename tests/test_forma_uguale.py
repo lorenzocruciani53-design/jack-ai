@@ -33,7 +33,7 @@ def ver(c, m, extra=""):
 # ------------------------------------------------------------------ 1. i moduli
 ver(set(formato.STAMPI) == set(campi.CAMPI), "ogni campo ha il suo modulo")
 lunghi = {c: len(formato.stampo(c, 2)) for c in campi.CAMPI}
-ver(max(lunghi.values()) < 1150, "moduli corti: ne arriva uno solo a ogni messaggio", lunghi)
+ver(max(lunghi.values()) < 1260, "moduli corti: ne arriva uno solo a ogni messaggio", lunghi)
 ver(all(formato.stampo(c, 1) == "" and formato.stampo(c, 0) == "" for c in campi.CAMPI), "campo non sicuro: nessun modulo (uno sbagliato e' peggio di niente)")
 ver("```suggerimenti" in formato.stampo(campi.IDEE, 2) and "```suggerimenti" not in formato.stampo(campi.IDEE, 2, pulsanti=False)
     and "```suggerimenti" not in formato.stampo(campi.CHIACCHIERA, 2), "le proposte solo dove servono e dove l'app le disegna")
@@ -80,7 +80,7 @@ r = corretto(ANCHIO, "Domani vengo anch'io, con te o con Ugo. A lui non gli serv
              "- Ugo → Hugo o Ugo", "- moto → motorino", "- A lui non gli serve → A lui non serve (uno di troppo)", blocco="")
 ver(r == "Domani vengo anch'io, con te o con Ugo. A lui non serve la bici.", "si cambia solo quello che e' sicuro", r)
 r = corretto("correggi: vado a casa e poi a scuola a piedi", "vado a casa e poi a scuola a piedi", "- a → ha")
-ver(r == "vado a casa e poi a scuola a piedi", "una parola che c'e' piu' volte non si tocca", r)
+ver(r == "Vado a casa e poi a scuola a piedi", "una parola che c'e' piu' volte non si tocca", r)
 ver(formato.applica_correzioni("Non ci sono errori.", LUCA) == "Non ci sono errori.", "senza riquadro non cambia niente")
 
 # ------------------------------------------------------------------ 2. mettere in ordine

@@ -117,7 +117,7 @@ os.environ["EMAIL_PROVA"] = "Prova@Esempio.it"
 cercate = []
 push.disponibile = lambda: True
 notifiche_app.disponibile = lambda: False
-push.sottoscrizioni_di = lambda u: cercate.append(u) or []
+push.sottoscrizioni_di = lambda u, **k: cercate.append(u) or []
 EMAIL_DI = {"mario": "mario.rossi@gmail.com", "lorenzo": "prova@esempio.it"}
 users.ottieni_utente = lambda u: {"username": u, "email": EMAIL_DI.get(u)}
 with contextlib.redirect_stdout(io.StringIO()):

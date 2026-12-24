@@ -7,6 +7,7 @@ import contextvars
 import functools
 import re
 import sys
+import unicodedata
 
 from . import argini, codice, strumenti
 from . import azioni_pc, citazioni
@@ -589,6 +590,38 @@ def cose_chieste(messaggio) -> frozenset:
         return cose or frozenset({_QUALCOSA})
     # «Fammi un promemoria», «fai la mail a Marco»: «fai» chiede un'azione solo con la cosa da fare.
     return cose if _FAMMI.search(resto) else frozenset()
+
+
+# Gli stessi verbi stanno in tante domande: «chi paga?», «il capo non mi paga», «come si registra», «le password salvate», «dieci pagine», «in carica». Per il
+# controllo delle azioni finte non cambia niente, ma per decidere se guardare nel manuale e sul web si': 55 domande di tutti i giorni su 1.230 restavano
+# senza, prese per un ordine (24/12/2026).
+_IN_ARE = r"(?:mand|invi|inoltr|rimand|cre|salv|segn|annot|registr|prenot|programm|impost|cancell|elimin|spost|rinomin|caric|pubblic|gener|disegn|prepar|ricord|svegli|chiam|avvis|pag|ordin|compr|acquist)"
+_IN_ERE = r"(?:scriv|rispond|aggiung|mett|togl|condivid|spedisc)"
+_PRIMA_NON_ORDINA = frozenset("""chi non si mi ti ci vi lo la li le gli ne che se quanto quanta quanti quante quando come dove perche cosa cui lui lei loro il i un una uno del dello della dei degli delle al allo alla ai agli alle nel nello nella nei negli nelle
+sul sullo sulla sui sugli sulle dal dallo dalla dai dagli dalle in di da con per senza tra fra quale quali qual questo questa questi queste quel quella quei quelle quello ogni nessun nessuna qualche alcuni alcune mio mia miei mie tuo tua tuoi tue suo sua suoi sue
+nostro nostra nostri nostre vostro vostra busta buste me te ce ve io tu noi voi due tre quattro cinque sei sette otto nove dieci cento molti molte tanti tante altri altre piu""".split())
+_ORDINE = re.compile(
+    rf"\b(?:{_IN_ARE}a|{_IN_ERE}i)(?:mi|ci|gli|le|lo|la|li|ne|(?:me|te|ce|ve|glie)(?:l[oaie]|ne))\b|\b(?:ricord|segn|annot)ati\b|\b(?:mi|ci|le|lo|la|li|me l[oaie]|me ne|ce l[oaie]|glie ?l[oaie]|gli(?! (?:ordin|avvis|acquist)i\b)) (?:{_IN_ARE}|{_IN_ERE})i\b|"
+    rf"\b(?:fallo|falla|falli|fammel[oa]|faglielo|rifall[oa]|riprova|riprovaci)\b|\b(?:puoi|potresti|riesci a|devi|vorrei che|voglio che) (?:\w+ ){{0,2}}?(?:{_IN_ARE}|{_IN_ERE})\w*")
+# «Cancelli tutte le chat?», «mandi una mail a Marco?»: chiede a lui.
+_LO_FAI = re.compile(rf"(?:^|[.,;:?!] ?|\b(?:jack|ora|adesso|poi|ok|allora) )(?:(?:{_IN_ARE}|{_IN_ERE})i (?:il|lo|la|i|gli|le|un|una|uno|tutt[oaie]|quest[oaie]|quell[oaie]|due|tre) [^?]*\?|create\b)|(?:^|[.,;:?!] ?|\b(?:jack|ora|adesso|poi|ok|allora) )(?:{_IN_ARE}|{_IN_ERE})i l'[^?]*\?")
+_FALSI_ORDINI = re.compile(r"\b(?:(?<=[a-z] )segnal[oaie]|general[ei]|programma (?:per|gratis|gratuito|che)|impost[ae] (?:di|sostitutiva|municipale|comunale|regionale|sul|sulla|sui)|\w+a pubblica(?! (?:un|il|lo|la|i|gli|le|quest\w+|su|sul|sulla)\b))\b")
+_IMPERATIVO = re.compile(rf"(?:([\w']+) )?\b({_IN_ARE}a|{_IN_ERE}i)\b(?!')")
+# «L'assicurazione paga?», «il mio smartwatch segna 120»: c'e' chi lo fa, e non e' Jack.
+_CON_SOGGETTO = re.compile(rf"(?:^|[.?!,;:] ?|\b(?:e|ma|se|che|quando|perche|o|poi|ora|adesso) )(?:l'|(?:il|lo|la|un|una|uno|quest[oa]|quel|quell[oa]|ogni) )(?:\w+ ){{1,3}}(?:{_IN_ARE})a\b")
+
+
+def ordina(messaggio) -> bool:
+    """Chiede a Jack di fare una di quelle cose, o ne parla e basta?"""
+    if not cose_chieste(messaggio):
+        return False
+    piano = re.sub(r"\bsì\b", "ok", argini.estremi(messaggio).lower().replace("’", "'"))   # senza accento sarebbe «si paga»
+    piano = "".join(x for x in unicodedata.normalize("NFD", piano) if not unicodedata.combining(x))
+    piano = re.sub(r"\s+", " ", _SOLO_RISPOSTA.sub(" ", piano))
+    piano = _CON_SOGGETTO.sub(" ", _FALSI_ORDINI.sub(" ", _LA_SVEGLIA.sub(" ", piano)))
+    if _ORDINE.search(piano) or _LO_FAI.search(piano) or any((m[1] or "").rsplit("'", 1)[-1] not in _PRIMA_NON_ORDINA and not (m[1] or "").endswith("'") for m in _IMPERATIVO.finditer(piano)):
+        return True
+    return bool(_FAMMI.search(piano) and any(parole.search(piano) for parole, _s in _OGGETTI_AZIONI))
 
 
 def _cose_nominate(testo: str, inizio: int, fine: int, limite: int | None = None) -> set[int]:

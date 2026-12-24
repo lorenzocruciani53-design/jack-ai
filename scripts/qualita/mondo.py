@@ -2,7 +2,8 @@
 
 - Niente dati veri: prima di importare l'app si svuotano tutti i nomi del file .env (database, posta, pagamenti). In una prova
   vera restano accese solo le chiavi delle AI. Nessun valore viene mai stampato.
-- Rete chiusa: si esce solo verso i servizi AI. Qualunque altra cosa Jack provi a raggiungere, non risponde.
+- Rete chiusa: si esce solo verso i servizi AI. Qualunque altra cosa Jack provi a raggiungere, non risponde. L'esame grande
+  (grande.py, web_vero) la apre: le sue domande senza pagine finte cercano sul web vero, come fa Jack con chi lo usa.
 - Web e meteo finti, con la forma di quelli veri (guardati il 22/12/2026): la stessa domanda trova sempre le stesse pagine, e
   si sa qual e' la risposta giusta. Le funzioni di Jack che cercano, leggono le pagine e scelgono i passi restano le sue.
 """
@@ -99,34 +100,67 @@ def _solo_servizi_ai(vera):
     return cerca_indirizzo
 
 
-def entra(vere: bool, cartella: Path = RADICE) -> SimpleNamespace:
+def entra(vere: bool, cartella: Path = RADICE, web_vero: bool = False, senza: tuple[str, ...] = ()) -> SimpleNamespace:
     """Prepara il mondo e importa Jack. vere: con le chiavi delle AI (consuma le risposte gratuite); se no senza niente.
-    cartella: dove sta il Jack da misurare, se non e' questo (banco.py, versione_di). Le chiavi restano quelle di qui."""
+    cartella: dove sta il Jack da misurare, se non e' questo (banco.py, versione_di). Le chiavi restano quelle di qui.
+    web_vero: le domande con Mondo(vero=True) cercano e leggono pagine sul web vero (non ci sono chiavi ne' dati di nessuno).
+    senza: servizi da lasciare spenti («cloudflare», «groq»), quando le loro risposte del giorno servono al Jack vero."""
     if "app.config" in sys.modules:
         raise RuntimeError("L'app e' gia' stata importata: il mondo dell'esame va preparato prima.")
     scritte = dotenv_values(RADICE / ".env")
     nomi = set(re.findall(r'"([A-Z0-9_]*(?:KEY|SECRET|TOKEN|SUPABASE|PASSWORD)[A-Z0-9_]*)"', (cartella / "app/config.py").read_text("utf-8")))
     for nome in nomi | scritte.keys() | CHIAVI_AI:  # config.py non sovrascrive un nome che c'e' gia', nemmeno se e' vuoto
-        os.environ[nome] = (os.environ.get(nome) or scritte.get(nome) or "") if vere and nome in CHIAVI_AI else ""
+        accesa = vere and nome in CHIAVI_AI and not any(s and s.upper() in nome for s in senza)
+        os.environ[nome] = (os.environ.get(nome) or scritte.get(nome) or "") if accesa else ""
     os.environ.update(SECRET_KEY="esame", JACK_PERSONALE="")
 
     import ddgs
-    ddgs.DDGS = MotoriFinti  # prima che app/search.py lo prenda
+    motori_veri = ddgs.DDGS
+
+    def fuori() -> bool:
+        return web_vero and ADESSO.get().vero
+
+    class Motori(MotoriFinti):
+        def __init__(self, *a, **k) -> None:
+            self._come = (a, k)
+
+        def text(self, query: str, *a, **k) -> list[dict]:
+            if not fuori():
+                return super().text(query, *a, **k)
+            _usa("ricerca_web")
+            return motori_veri(*self._come[0], **self._come[1]).text(query, *a, **k)
+
+    ddgs.DDGS = Motori  # prima che app/search.py lo prenda
     sys.path.insert(0, str(cartella))
     from app import (ai_router, config, promemoria, provider_ai, quote_ai, storage, strumenti, voce_veloce, webpage)
+
+    try:
+        from app import rilettura
+    except ImportError:  # un Jack di prima del 23/12/2026
+        rilettura = None
 
     if config.SUPABASE_URL or config.SUPABASE_KEY or config.DATI_LOCALI:
         raise RuntimeError("I dati veri sono ancora collegati: non si comincia.")
 
+    host_vero, cliente_vero = webpage._host_consentito, webpage._cliente
+
     def _host(url: str) -> str:
+        if fuori():
+            return host_vero(url)
         if not _pagina(url) and not any(httpx.URL(url).host == httpx.URL(p.url).host for p in ADESSO.get().pagine):
             raise webpage.LetturaLinkError("non riesco a risolvere l'indirizzo del link: nome sconosciuto")
         return ""
 
-    webpage._host_consentito = _host
-    webpage._cliente = lambda attesa: httpx.AsyncClient(follow_redirects=False, timeout=attesa, transport=httpx.MockTransport(_sito))
+    def _cliente(attesa, *a, **k):
+        if fuori():
+            _usa("leggi_pagina_web")
+            return cliente_vero(attesa, *a, **k)
+        return httpx.AsyncClient(follow_redirects=False, timeout=attesa, transport=httpx.MockTransport(_sito))
+
+    webpage._host_consentito, webpage._cliente = _host, _cliente
     strumenti.httpx = SimpleNamespace(HTTPError=httpx.HTTPError,
                                       AsyncClient=lambda **k: httpx.AsyncClient(**k, transport=httpx.MockTransport(_meteo)))
-    socket.getaddrinfo = _solo_servizi_ai(socket.getaddrinfo)
+    if not web_vero:
+        socket.getaddrinfo = _solo_servizi_ai(socket.getaddrinfo)
     return SimpleNamespace(ai_router=ai_router, promemoria=promemoria, provider_ai=provider_ai, quote_ai=quote_ai, storage=storage,
-                           voce_veloce=voce_veloce)
+                           voce_veloce=voce_veloce, rilettura=rilettura)

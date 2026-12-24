@@ -93,7 +93,8 @@ chk("B18b: il saluto della chiamata resta nel telefono (8 al massimo), mai quell
     and "audioSaluto(frase).catch((e) => e)" in pezzo(voce, "async function parlaPrima(frase)", "\n  }\n")
     and "if (!info.riserva)" in voce and "tutti.length - 8" in voce)
 chk("B18b: uscendo dall'account i saluti tenuti si cancellano (dentro c'e' il testo dei promemoria)",
-    'caches?.delete("jack-saluti")' in pezzo(leggi("chat-messaggi.js"), "window.svuotaCacheJack = () => {", "\n};\n"))
+    'caches?.delete("jack-saluti")' in pezzo(leggi("pulizia.js"), "window.pulisciDispositivo = ", "\n  };\n")
+    and "window.pulisciDispositivo?.();" in pezzo(leggi("chat-messaggi.js"), "window.svuotaCacheJack = () => {", "\n};\n"))
 chk("§5: in chiudi() il microfono tenuto si rilascia sempre", "window.JackAscolto?.rilascia?.();" in pezzo(voce, "function chiudi() {", "\n  }\n"))
 chk("§5: chiudendo si manda «jack-voce-chiusa» e si toglie body.voce-coperta",
     'new CustomEvent("jack-voce-chiusa")' in voce and 'document.body.classList.remove("voce-coperta")' in voce)

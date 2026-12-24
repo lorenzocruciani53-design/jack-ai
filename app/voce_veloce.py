@@ -1,8 +1,9 @@
-"""Risposta a voce: deve partire subito. Un modello rapido su Groq, a pezzi, con istruzioni
+"""Risposta a voce: deve partire subito. Un modello rapido, a pezzi, con istruzioni
 brevi e senza strumenti. Se per rispondere servono strumenti (web, meteo, promemoria, PC...)
 il modello lo dice con un segnale e si passa al percorso normale di Jack."""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -10,11 +11,18 @@ from datetime import datetime
 
 import httpx
 
-from . import config, promemoria, quote_ai, voce
+from . import config, promemoria, quote_ai, scelta_ai, voce
 
-MODELLI = ("openai/gpt-oss-120b", "qwen/qwen3.8-27b")  # il primo scrive un italiano migliore
+# Chi risponde a voce (servizio, modello), dal primo. Per chiacchierare conta partire subito. Per una domanda vera conta chi ne sa di piu':
+# nell'esame del 23/12/2026 i due di Groq ne sbagliavano quasi una su due (i modi di dire, l'IMU, le ferie) e partivano solo mezzo
+# secondo prima. gpt-oss ha un centinaio di risposte al giorno, le stesse di chi ricontrolla le domande difficili.
+_OSS, _SUPER, _QWEN = ("groq", "openai/gpt-oss-120b"), ("nvidia_nim", "nvidia/nemotron-3.5-super-vl-120b-a12b"), ("groq", "qwen/qwen3.8-27b")
+PER_CHIACCHIERARE, PER_SAPERE = (_OSS, _QWEN, _SUPER), (_SUPER, _OSS, _QWEN)
+_SUBITO_DI_NUOVO = 0.4   # secondi: un attimo dopo un «troppe richieste» lo stesso modello quasi sempre risponde (misurato il 24/12/2026)
+_CHIAVE = {"groq": lambda: config.GROQ_API_KEY, "nvidia_nim": lambda: config.NVIDIA_NIM_API_KEY}
 SEGNALE = "[STRUMENTI]"
-_URL = "https://api.groq.com/openai/v1/chat/completions"
+_SEGNO_STORTO = re.compile(r"\[[^\[\]\n]{0,40}\]?\W*")  # «[Jewels_1]»: il segnale scritto male dal modello piu' piccolo, e a voce si sentiva quello (23/12/2026)
+_URL = {"groq": "https://api.groq.com/openai/v1/chat/completions", "nvidia_nim": "https://integrate.api.nvidia.com/v1/chat/completions"}
 
 # A voce le parole arrivano dalla trascrizione, che ne storpia qualcuna: Jack rispondeva alla parola sbagliata (22/12/2026).
 DETTATURA = ("Quello che dice l'utente arriva dalla trascrizione della voce, che a volte scambia una parola con una che suona "
@@ -30,7 +38,8 @@ ISTRUZIONI = (
     "senza rifiutare. Niente elenchi puntati, simboli, emoji, link o codice. I numeri scrivili in cifre («4.805 metri», «le 8:30», "
     "«28,35»): la voce li legge bene, e scritti a parole si sbagliano; i segni a parole (euro, per cento, piu', per). "
     f"{DETTATURA}"
-    "Non inventare: se non sei sicuro dillo. Non dire mai di aver fatto qualcosa: qui non fai azioni. Per l'utente "
+    "Non inventare: se non sei sicuro dillo. Non dire mai di aver fatto qualcosa: qui non fai azioni. Non annunciare niente per dopo («te lo "
+    "scrivo in chat», «ora ti preparo»): c'e' solo quello che dici adesso. Per l'utente "
     "sei solo Jack: non nominare mai i modelli o le aziende di intelligenza artificiale su cui ti basi (mai NVIDIA, "
     "Meta, OpenAI, Google, Anthropic); se ti chiede che modello sei, sei Jack e lavori con diversi modelli.\n"
     "Se per rispondere servono informazioni aggiornate o da Internet (notizie, meteo, prezzi, risultati, "
@@ -54,12 +63,25 @@ _PARLA = {"en": "[App note: the user is speaking English, so talk to them in Eng
           "pt": "[Nota da app: o utilizador fala português, responda em português.", "altra": "[App note: talk to the user in the language of their last sentence, not in Italian."}
 
 
-def nota_lingua(messaggio: str, scelta: str = "", storia: list[dict] = ()) -> str:
+# In inglese un titolo da solo («the sound of silence») non e' uno che parla: serve un verbo o una persona.
+_PARLA_LUI = re.compile(r"(?i)\b(?:i|i'm|i've|i'll|you|me|my|we|our|it|he|she|they|is|are|was|do|does|did|can|could|should|would|will|what|what's|how|when|where|why|who|which|please|tell|give|show|help|write|make)\b")
+
+
+def nota_lingua(messaggio: str, scelta: str = "", storia: list[dict] = (), scritta: bool = False) -> str:
     """Accanto alla frase, nella sua lingua: con le istruzioni e la chat in italiano, a una domanda in inglese Jack rispondeva in
-    italiano. scelta: la lingua delle risposte decisa dall'utente nelle impostazioni, che vince sempre."""
+    italiano. scelta: la lingua delle risposte decisa dall'utente nelle impostazioni, che vince sempre.
+    scritta: in chat si incollano anche testi stranieri da farsi spiegare: vale solo una frase sua, corta, in una chat che non era in italiano."""
     lingua = "" if scelta else voce.lingua_certa(messaggio)
     if not lingua:
         return ""
+    if scritta and lingua != "altra":
+        parole = re.findall(r"[^\W\d_]+(?:['’][^\W\d_]+)*", messaggio.lower())
+        sue = sum(p.replace("’", "'") in voce._SOLO_LORO[lingua] for p in set(parole))
+        prima_lui = [m["content"] for m in storia if m.get("role") == "user" and isinstance(m.get("content"), str)]
+        basta = 1 if lingua in ("en", "de") and len(parole) <= 5 or re.search(r"[¿¡ñ]", messaggio) else 2
+        if (not 4 <= len(parole) <= 40 or sue < basta or lingua == "en" and not _PARLA_LUI.search(messaggio) or "call center" in messaggio.lower()
+                or any(voce.lingua_certa(p) != lingua for p in prima_lui[-2:])):
+            return ""
     prima = next((m["content"] for m in reversed(storia) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
     if lingua != "altra" and prima.rstrip().endswith("?") and len(messaggio.split()) <= 6 and voce.lingua_certa(prima) != lingua:
         return ""  # «Che canzone vuoi?» «The sound of silence»: e' la risposta, non un cambio di lingua
@@ -79,7 +101,7 @@ _NIENTE_DAL_WEB = ("\n\n[Nota dell'app: ho appena cercato sul web e non e' uscit
 # mandavano sulla strada lenta (1,5-3 secondi in piu' prima della prima parola) una frase su due (22/12).
 # Le frasi da provare sono in tests/test_voce_veloce_strada.py: ogni azione che prima andava lenta ci va ancora.
 _SERVE_STRUMENTO = re.compile(
-    r"ricord|promemoria|avvis|svegli|appuntament|\bsegn(?:a|i|ami|ati|alo|ala|ali|amelo|atelo|are|arlo|arla|armi|arti|ato|ata)\b|"
+    r"ricord|promemoria|(?<!pre)avvis|svegli|appuntament|\bsegn(?:a|i|ami|ati|alo|ala|ali|amelo|atelo|are|arlo|arla|armi|arti|ato|ata)\b|"
     r"annota|memorizz|dimentic|\bsalv(?:a|ami|ati|alo|ala|ali|ale|amelo|atelo|are|arlo|arla|ato|ata|ataggio)\b|"
     r"\bcerc(?:a|ami|alo|ala|ali|ale|amelo|are|arlo|arla|armi|ato|ata|ando)\b|ricerc|notizi|\bultim[aeio]\b|"
     r"meteo|che tempo|piov|nevic|temperatur|prezz[oi]|quanto cost|quanto val|quotazion|bitcoin|borsa|\bazion[ie]\b|"
@@ -140,6 +162,13 @@ def _segnala(modello: str, stato: int) -> None:
 
 
 _client: httpx.AsyncClient | None = None
+# Secondi per la prima parola (di solito ne basta mezzo): se il servizio e' in coda tocca al prossimo, e per qualche minuto si parte da un altro. Una pausa
+# a meta' frase e' un'altra cosa: li' si aspetta, se no la risposta restava mozza.
+_PRIMA_PAROLA = {"nvidia_nim": 3.5}
+_PAUSA = httpx.Timeout(20, connect=3, read=8)
+LENTE: dict[tuple[str, str], float] = {}  # (servizio, modello) -> fino a quando si prova per ultimo. Ci scrive anche la gara della chat (ai_router._Gara)
+RIPOSO_LENTA = 180
+LA_REGOLA = 3.5  # secondi che a voce si aspettano le pagine su una regola (regole.py): poi si risponde con quello che si sa, dicendo se non si e' sicuri
 
 
 def _rete() -> httpx.AsyncClient:
@@ -171,6 +200,10 @@ _DA_CONTROLLARE = re.compile(
 _OGNI_FRASE = re.compile(r"\S")
 _FINE_FRASE = re.compile(r"[.!?…](?=\s)|\n")
 _TROPPO_TRATTENUTO = 400
+# «No, non si buttano nel secco»: la prima parola aspetta quello che la segue (un attimo: la voce comincia comunque da li'), perche' si possa togliere
+# se dice il contrario (formato.prima_parola, il filtro la da' come `apertura`).
+_SI_O_NO = re.compile(r"(?i)\s*(?:s[iì]|no)\s*[,.:;!]+\s+")
+_FINE_PEZZO = re.compile(r"[.!?…:;,](?=\s)|\n")
 
 
 class _Uscita:
@@ -181,8 +214,11 @@ class _Uscita:
         self.pezzo, self.filtro = pezzo, filtro
         self.letto = 0  # quanto del testo del modello e' gia' passato
         self.detto = ""
+        self.maiuscola = False  # tolta la prima parola, comincia da quella dopo
 
     def _manda(self, testo: str) -> None:
+        if self.maiuscola and testo.strip():
+            testo, self.maiuscola = testo.lstrip()[:1].upper() + testo.lstrip()[1:], False
         if testo:
             self.pezzo(testo)
             self.detto += testo
@@ -198,6 +234,14 @@ class _Uscita:
             self._manda(testo[self.letto:])
             self.letto = len(testo)
             return
+        apertura = getattr(self.filtro, "apertura", None) if not self.letto else None
+        if apertura and (prima := _SI_O_NO.match(testo)):
+            pezzo = _FINE_PEZZO.search(testo, prima.end())
+            if not (pezzo or fine or len(testo) > _TROPPO_TRATTENUTO):
+                return
+            inizio = testo[:pezzo.end() if pezzo else len(testo)]
+            if apertura(inizio) != inizio:
+                self.letto, self.maiuscola = prima.end(), True
         while self.letto < len(testo):
             resto = testo[self.letto:]
             rischio = (_OGNI_FRASE if getattr(self.filtro, "tutto", bool)() else _DA_CONTROLLARE).search(resto)
@@ -303,57 +347,71 @@ def _detto_prima(storia: list[dict], riassunto: str = "") -> str:
 
 
 async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None, filtro=None,
-                   riassunto: str = "", nota: str = "", dal_web: str | None = None) -> str | None:
+                   riassunto: str = "", nota: str = "", dal_web: str | None = None, chiacchiera: bool = False,
+                   riservati: bool = False) -> str | None:
     """La risposta (e `pezzo(testo)` man mano che arriva), oppure None se va usato il
     percorso normale. fuso = quello in cui vive l'utente (vedi adesso): senza, l'ora italiana.
     filtro(frase) -> frase: controlla le frasi a rischio prima che escano (vedi _DA_CONTROLLARE).
     riassunto: nelle chat lunghe, quello dei messaggi vecchi, che `storia` non ha.
     nota: accanto alla frase dell'utente, quello che l'app sa gia' (i conti con le date, in che lingua parla).
-    dal_web: i risultati della ricerca gia' fatta dall'app ("" se non e' uscito niente, None se non ha cercato)."""
-    if not config.GROQ_API_KEY or serve_strumento(messaggio) and not dal_web:
+    dal_web: i risultati della ricerca gia' fatta dall'app ("" se non e' uscito niente, None se non ha cercato).
+    chiacchiera: due parole tra amici, non una domanda (vedi PER_CHIACCHIERARE). riservati: ci sono dati che solo chi non addestra
+    coi testi puo' leggere."""
+    if not any(chiave() for chiave in _CHIAVE.values()) or serve_strumento(messaggio) and not dal_web:
         return None
     nota += "" if dal_web is None else _DAL_WEB + dal_web[:4500] if dal_web else _NIENTE_DAL_WEB
     messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"
                                               f"{_detto_prima(storia, riassunto)}"},
                 *_recenti(storia), {"role": "user", "content": messaggio + nota}]
-    for modello in MODELLI:
+    passeggero, di_nuovo = quote_ai.RIPOSI_PASSEGGERI[0], set()   # chi ha detto «troppe richieste» un attimo fa: si prova lo stesso, e una volta si richiede
+    coda = sorted(PER_CHIACCHIERARE if chiacchiera else PER_SAPERE, key=lambda m: LENTE.get(m, 0) > time.monotonic())
+    while coda:
+        servizio, modello = chi = coda.pop(0)
         # Un modello con la quota finita (anche per le altre risposte di Jack) non si richiama a ogni frase: si passa
         # subito al successivo invece di aspettare ogni volta il suo rifiuto.
-        if not quote_ai.disponibile("groq", modello):
+        if (not _CHIAVE[servizio]() or servizio == "nvidia_nim" and (riservati or not scelta_ai.permessa(servizio))
+                or not quote_ai.disponibile(servizio, modello) and (quote_ai.torna_tra(servizio, modello) or 99) > passeggero):
             continue
         testo, uscita = "", _Uscita(pezzo, filtro)
-        corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 1200}
-        if "gpt-oss" in modello:
-            corpo["reasoning_effort"] = "low"
+        corpo = {"model": modello, "messages": messaggi, "stream": True, "max_tokens": 1200, **scelta_ai.parametri(servizio, modello, scelta_ai.SPENTO)}
+        fretta = {"timeout": _PAUSA} if servizio == "nvidia_nim" else {}
+        limite = asyncio.timeout(_PRIMA_PAROLA.get(servizio, 6))
         try:
-            async with _rete().stream("POST", _URL, json=corpo,
-                                      headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"}) as r:
+            async with limite, _rete().stream("POST", _URL[servizio], json=corpo, headers={"Authorization": f"Bearer {_CHIAVE[servizio]()}"}, **fretta) as r:
                 if r.status_code >= 400:
                     _segnala(modello, r.status_code)
                     try:
                         grezzo = (await r.aread()).decode("utf-8", "replace")[:500]
                     except httpx.HTTPError:
                         grezzo = ""
-                    quote_ai.da_errore("groq", modello, r.status_code, grezzo, r.headers)
+                    quote_ai.da_errore(servizio, modello, r.status_code, grezzo, r.headers)
+                    if chi not in di_nuovo and (quote_ai.torna_tra(servizio, modello) or 99) <= passeggero:
+                        di_nuovo.add(chi)
+                        coda.insert(0, chi)
+                        await asyncio.sleep(_SUBITO_DI_NUOVO)
                     continue
                 async for riga in r.aiter_lines():
                     if not riga.startswith("data: {"):
                         continue
                     scelte = json.loads(riga[6:]).get("choices") or [{}]
                     testo += scelte[0].get("delta", {}).get("content") or ""
+                    if testo and limite.when() is not None:
+                        limite.reschedule(None)
                     inizio = testo.lstrip()
                     # Finche' potrebbe essere il segnale non si dice niente.
-                    if SEGNALE.startswith(inizio[: len(SEGNALE)]):
+                    if SEGNALE.startswith(inizio[: len(SEGNALE)]) or _SEGNO_STORTO.fullmatch(inizio):
                         continue
                     if "<think>" in testo:
                         break
                     uscita.avanza(testo)
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError, TimeoutError) as exc:
+            if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+                LENTE[(servizio, modello)] = time.monotonic() + RIPOSO_LENTA
             if uscita.letto:
                 uscita.avanza(testo, fine=True)
                 return uscita.detto.strip()  # gia' detto a meta': non si ricomincia
             continue
-        if SEGNALE in testo:
+        if SEGNALE in testo or testo.strip() and _SEGNO_STORTO.fullmatch(testo.strip()):
             return None
         pulito = testo.split("<think>", 1)[0]  # il ragionamento ad alta voce non si dice
         if pulito.strip() and not SEGNALE.startswith(pulito.strip()[:len(SEGNALE)]):

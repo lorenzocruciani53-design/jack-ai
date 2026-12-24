@@ -7,7 +7,7 @@ from urllib.parse import parse_qsl
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from . import a_fondo, config, credito, opere, siti_vivi
+from . import a_fondo, config, credito, opere, pubblicate, siti_vivi
 from .opere import ErroreOpera
 from .rotte_code import _riga_anteprima, _risposta_anteprima, _sul_dominio_delle_app
 from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
@@ -131,7 +131,7 @@ async def opera_pagina(id: str, request: Request, prova: str = "", stile: str = 
     if prova or stampa:
         testa, in_piu = pagina.lower().find("<head>"), _SENTINELLA if prova else _STAMPA
         pagina = pagina[:testa + 6] + in_piu + pagina[testa + 6:] if testa >= 0 else in_piu + pagina
-    return _risposta_anteprima(pagina.encode("utf-8"), "text/html; charset=utf-8")
+    return _risposta_anteprima(pagina.encode("utf-8"), "text/html; charset=utf-8", regole=pubblicate.CSP)
 
 
 # ------------------------------------------------------------------ i siti vivi

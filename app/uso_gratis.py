@@ -25,7 +25,7 @@ from datetime import datetime
 
 import httpx
 
-from . import config, email_sender, piani, preferenze, quote_ai, scelta_ai
+from . import config, email_limiti, email_sender, piani, preferenze, quote_ai, scelta_ai
 
 # Quante richieste al giorno reggono le riserve, oltre a OpenRouter (stime del 21/12/2026: Groq circa 100 al giorno
 # per modello, due modelli; Cloudflare 10.000 «neuroni», circa 100 risposte). Per sapere a che punto si e', non limiti.
@@ -179,13 +179,14 @@ async def controlla() -> bool:
         if s.get("openrouter_al_giorno") == 50:
             righe.append("OpenRouter è ancora a 50 risposte al giorno: comprando una volta 10 $ di credito si passa a "
                          "1.000 (poi su Render OPENROUTER_GRATIS_AL_GIORNO=1000).")
-        await email_sender.invia_avviso(
-            config.SUPPORTO_EMAIL, "Il Gratis si avvicina al limite", "Gratis vicino al limite",
-            "Oggi gli utenti Gratis stanno usando quasi tutte le risposte gratuite di Jack. Quando finiscono, i "
-            "messaggi aspettano e Jack risponde da solo appena si libera un posto. È il momento di decidere: un budget "
-            "per il Gratis (un modello economico a pagamento oltre le quote gratuite), oppure un tetto al giorno più basso.",
-            righe=[email_sender.sicuro(r) for r in righe],
-            nota="Lo vedi anche in Impostazioni › Gestione. Questa email arriva al massimo una volta al giorno.")
+        with email_limiti.posto("gestione", config.SUPPORTO_EMAIL):
+            await email_sender.invia_avviso(
+                config.SUPPORTO_EMAIL, "Il Gratis si avvicina al limite", "Gratis vicino al limite",
+                "Oggi gli utenti Gratis stanno usando quasi tutte le risposte gratuite di Jack. Quando finiscono, i "
+                "messaggi aspettano e Jack risponde da solo appena si libera un posto. È il momento di decidere: un budget "
+                "per il Gratis (un modello economico a pagamento oltre le quote gratuite), oppure un tetto al giorno più basso.",
+                righe=[email_sender.sicuro(r) for r in righe],
+                nota="Lo vedi anche in Impostazioni › Gestione. Questa email arriva al massimo una volta al giorno.")
         await asyncio.to_thread(preferenze.aggiorna_interni, _STATO, lambda d: d.__setitem__("_avvisato", oggi))
         return True
     except Exception as exc:  # noqa: BLE001 - si riprova al prossimo giro

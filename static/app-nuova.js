@@ -276,6 +276,8 @@
     schermoChiamate(plugin);
   }
 
+  window.notificheAppJack = notificheApp; // rientrando, o dopo aver chiuso gli altri dispositivi (avvisi.js)
+
   // Android 14+: senza questo permesso «Jack ti chiama» arriva come notifica e non a tutto schermo. Lo si chiede
   // una volta a settimana al massimo, e solo se manca davvero.
   async function schermoChiamate(plugin) {

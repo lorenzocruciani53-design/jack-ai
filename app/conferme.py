@@ -20,7 +20,7 @@ import secrets
 import time
 from datetime import datetime, timezone
 
-from . import config, dispositivi, email_sender, piani, preferenze, users
+from . import config, dispositivi, email_limiti, email_sender, piani, preferenze, users
 
 VALIDO_MINUTI = 10
 TENTATIVI = 5
@@ -69,7 +69,7 @@ def mascherata(email: str) -> str:
 
 async def manda(username: str, azione: str) -> str:
     """Crea e manda il codice. Ritorna l'email (mascherata) a cui e' andato. TroppoPresto se ne e' appena partito
-    uno; email_sender.EmailError se l'invio non riesce."""
+    uno; email_sender.EmailError se l'invio non riesce (TroppeEmail se oggi ne ha gia' chiesti tanti: l'ultimo resta buono)."""
     if azione not in AZIONI:
         raise ValueError(azione)
     email = await asyncio.to_thread(email_di, username)
@@ -89,14 +89,15 @@ async def manda(username: str, azione: str) -> str:
                          "scade": adesso + VALIDO_MINUTI * 60, "errori": 0}
         d[_CHIAVE] = tutti
 
-    await asyncio.to_thread(preferenze.aggiorna_interni, username, metti)
-    if attesa:
-        raise TroppoPresto(attesa[0])
-    try:
-        await email_sender.invia_codice(email, AZIONI[azione], codice, VALIDO_MINUTI)
-    except email_sender.EmailError:
-        await asyncio.to_thread(dimentica, username, azione)  # cosi' si puo' riprovare subito
-        raise
+    with email_limiti.posto("codice", email, username):
+        await asyncio.to_thread(preferenze.aggiorna_interni, username, metti)
+        if attesa:
+            raise TroppoPresto(attesa[0])
+        try:
+            await email_sender.invia_codice(email, AZIONI[azione], codice, VALIDO_MINUTI)
+        except email_sender.EmailError:
+            await asyncio.to_thread(dimentica, username, azione)  # cosi' si puo' riprovare subito
+            raise
     return mascherata(email)
 
 

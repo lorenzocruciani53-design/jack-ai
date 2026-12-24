@@ -201,6 +201,19 @@ _MEZZI = r"(?:traghett[oi]|tren[oi]|aere[oi]|vol[oi]|autobus|pullman|corrier[ae]
 _IO_SCELGO = (r"(?:aspett|vad|prend|compr|dic|facci|lasci|rest|port|mett|scelg|teng|cambi|accett|rifiut|pag|chiam|scriv|part|rimand|vend|affitt|prov|moll|"
               r"insist|invent|rinunci|torn|st|firm|regal|butt|cerc|chied)o")
 
+_GIA_MANDATA = r"(?!(?: (?!(?:per|perche|che|non|dove|se)\b)\w+){0,4} (?:mandat|inviat|spedit|ricevut|arrivat|scritt)[aoei]\b)"   # «mail al comune mandata ieri»: non e' da scrivere
+# «Scrivi al corriere: il pacco è arrivato rotto»: senza la parola «messaggio» tornava indietro la sua frase in due punti (24/12/2026).
+_SCRIVI_A = (r"^(?:(?:ciao|ehi|jack|ok|dai|per favore|per cortesia|puoi|potresti|riesci a|mi|allora|adesso|ora)[ ,]+){0,4}scriv(?:i|ere|iamo) (?:una cosa |subito |tu |anche |pure )?"
+             r"(?:al|allo|alla|all'|ai|agli|alle|a (?:mi|tu|su|nostr|vostr)[a-z]{1,3}|a una?) ?(?!computer|pc\b|lavagna|posto|contrario|fine\b|inizio|stess|massimo|minimo|passato|presente|futuro|femminile|"
+             r"maschile|plurale|singolare|meglio|volo\b|centro|margine|interno|infinito|indicativo|congiuntivo|condizionale|imperfetto|domand|quesit|quiz|test\b|esercizi|riga|pagina|punto|buio)[a-z]{3,}")
+_RE_SCRIVI_A = re.compile(_SCRIVI_A)
+
+
+def scrivi_a(domanda: str) -> bool:
+    """«Scrivi al corriere: …»: vuole il messaggio, anche se non dice «messaggio»."""
+    return isinstance(domanda, str) and bool(_RE_SCRIVI_A.search(_piatto(domanda[:200])))
+
+
 _REGOLE_TESTO: list[tuple[str, int, str]] = [
     # --- traduzione
     (TRADUZIONE, 9, r"\b(?:traduc\w+|traduzion\w+|tradurr\w+|translat\w+|ubersetz\w+|tradui\w+|traduisez)\b"),
@@ -252,15 +265,19 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (AZIONE, 6, r"\b(?:ricordati che|ricorda che|tieni a mente|segnati|memorizza|dimentica(?:ti)? (?:che|di quello)|remember that)\b"),
     # --- testo da scrivere
     (TESTO, 8, rf"\b(?:scriv(?:i|imi|ere|imelo|imela|ete|igli|ile)|riscriv\w+|compon\w+|redig\w+|prepara\w*|butta(?:mi)? giu|write|rewrite|draft|escribe\w*|redacta|ecri[st]|redige|schreib\w*)\b.{{0,60}}\b{_COSE_DA_SCRIVERE}\b"),
-    (TESTO, 8, r"\b(?:riscriv\w+|riformul\w+|parafras\w+|correggi\w*|correggere|correzione|rendi(?:la|lo|mela|melo|mi)?\b.{0,25}\b(?:piu|meno)|accorcia\w*|allunga\w*|migliora\w*|sistema(?:mi)? (?:questo|questa|il|la) (?:testo|frase|mail|messaggio)|rephrase|reword|proofread|corrige|corriger?|korrigier\w*)\b"),
+    (TESTO, 8, r"\b(?:riscriv\w+|riformul\w+|parafras\w+|correggi\w*|correggere|correzione|rendi(?:la|lo|mela|melo|mi)\b.{0,25}\b(?:piu|meno)|rendi (?=piu|meno|quest|(?:il|la|l') ?(?:testo|frase|messaggio|mail|email|lettera|annuncio|risposta|post|bio)).{0,40}\b(?:piu|meno)|accorcia\w*|allunga\w*|migliora\w*|sistema(?:mi)? (?:questo|questa|il|la) (?:testo|frase|mail|messaggio)|rephrase|reword|proofread|corrige|corriger?|korrigier\w*)\b"),
     (TESTO, 8, r"\b(?:rendi(?:mi|l[oa]|mel[oa])?|(?:puoi|potresti|riesci a|vorrei) render(?:e|l[oa]|mel[oa]))\b.{0,30}\b(?:(?:in)?formal\w+|professional\w+|gentil\w+|cortes\w+|educat\w+|simpatic\w+|"
                r"elegant\w+|scorrevol\w+|convincent\w+|semplice|brev\w+)\b"),
     (TESTO, 7, r"\b(?:cosa|che) (?:gli|le|gli|ti|vi)? ?(?:rispond\w+|scriv\w+|posso (?:rispondere|scrivere))\b|\bcome (?:gli |le |lo |la |glielo |gliela )?(?:rispond\w+|scriv(?:o|ere)|dico gentilmente|glielo dico|lo dico|posso (?:dire|dirlo|dirgli|dirle|rispondere|scrivere))\b"),
     (TESTO, 9, r"\bqualcosa da (?:mandare|scrivere|dire|leggere|postare|pubblicare)\b"),
+    (TESTO, 9, _SCRIVI_A),
+    (TESTO, 9, r"^(?:un[ao']? ?)?(?:e-?mail|mail|messaggio|messaggino|sms|whatsapp|lettera|letterina|pec|biglietto|bigliettino) (?:a|al|allo|alla|all'|ai|agli|alle|per) ?[^:\n?]{2,50}:"),   # «mail all'hotel: arriviamo tardi, ci tengono la stanza?»
     (TESTO, 7, r"\b(?:aiutami a (?:scriver\w+|risponder\w+|dir\w+)|aiuto a scrivere|parole giuste|due righe|qualche riga|mi serve (?:il|un|una|qualcosa da) (?:messaggio|testo|frase|mandare|scrivere|dire|mail|email|lettera|discorso))\b"),
-    (TESTO, 6, rf"^(?:un[ao']? |una |delle |dei |qualche |mi serve (?:un[ao']? )?|vorrei (?:un[ao']? )?|voglio (?:un[ao']? )?|fammi (?:un[ao']? )?|mi fai (?:un[ao']? )?|crea(?:mi)? (?:un[ao']? )?|inventa(?:mi)? (?:un[ao']? )?|a |an )?(?:bell[ao] |breve |piccol[ao] |short |simpatic[ao] )*{_COSE_DA_SCRIVERE}\b"),
+    (TESTO, 6, rf"^(?!annuncio\b.{{0,60}}\b(?:fals\w|truff\w+|sospett\w+|trovat\w|vist\w|lett\w)\b)(?:un[ao']? |una |delle |dei |qualche |mi serve (?:un[ao']? )?|vorrei (?:un[ao']? )?|voglio (?:un[ao']? )?|fammi (?:un[ao']? )?|mi fai (?:un[ao']? )?|crea(?:mi)? (?:un[ao']? )?|inventa(?:mi)? (?:un[ao']? )?|a |an )?(?:bell[ao] |breve |piccol[ao] |short |simpatic[ao] )*{_COSE_DA_SCRIVERE}\b"
+             rf"{_GIA_MANDATA}(?! a (?:tutti|piu|numeri|un numero|mano)\b)(?! (?:che (?:non|mi|dice|chiede|sembra|arriva)|non|dal|dalla|dallo|dai|dalle|della|dell|stran[oa]|sospett[oa]|arrivat[oa]|ricevut[oa]|da (?!mandare|inviare|scrivere|leggere|mettere|attaccare|appendere|dare|consegnare|spedire|postare))\b)"),
     (TESTO, 6, r"\b(?:frase|testo|messaggio|biglietto|parole|discorso|caption|didascalia|dedica|bio) (?:di |per |da |of |for )"),
-    (TESTO, 8, r"\brispondi(?:gli|le)\b|\brispondi\b.{0,20}\b(?:quest\w|sto|sta|messaggio|mail)\b|\b(?:mi|ci) aiut(?:i|eresti|ate) a (?:scriver|risponder|dir)\w*|"
+    (TESTO, 8, r"\brispondi(?:gli|le)\b|\brispondi\b.{0,20}\b(?:quest\w(?! (?:domand\w|quesit\w|quiz|test|esercizi\w*|indovinell\w))|sto|sta|messaggio|mail)\b|"
+               r"\brispondi a(?:l|lla|i|lle| un[ao']?| dei| delle| quell?[aoei]?)? ?(?:client\w|recension\w|comment[oi]|annunci\w*|candidat\w|fornitor\w|inquilin\w|ospit[ei]|reclam\w*)\b|\b(?:mi|ci) aiut(?:i|eresti|ate) a (?:scriver|risponder|dir)\w*|"
                r"\bsistemal[ao]\b|\bscritt[ao] (?:meglio|male|da un bambino)\b|\bbella copia\b|\b(?:controll|guard|ved|legg|rilegg)\w* .{0,25}\berrori\b|"
                r"\berror[ei] (?:di )?(?:grammatic\w+|ortografic\w+|ortografia|battitura|italiano)\b"),
     # --- conti
@@ -576,6 +593,18 @@ def risponde_a_jack(messaggio, risposta) -> str:
     return "si" if _RE_DICE_SI.match(r) and (_RE_SI_CHIARO.match(r) or domanda and "grazie" not in r) else ""
 
 
+_RE_VUOLE_I_DATI = re.compile(r"\b(?:mi (?:dici|dai|dica|servono|serve|servirebb\w+|racconti|scrivi)|dimmi|dammi|raccontami|scrivimi|ho bisogno di|quali? sono|come si chiama|per chi|a chi)\b")
+_RE_VUOLE_ALTRO = re.compile(r"\?|\b(?:invece|lascia (?:stare|perdere)|non (?:mi )?serve piu|cambi(?:o|amo) (?:argomento|discorso)|un'altra cosa|altra domanda)\b")
+
+
+def da_i_dati(messaggio, risposta) -> bool:
+    """«Mi dici eta', studi, esperienze?» -> «ho 22 anni, diploma…»: sono i dati per il testo che aveva chiesto, che non c'e' ancora."""
+    if not isinstance(messaggio, str) or not isinstance(risposta, str) or not 8 <= len(messaggio) <= 900 or "```testo" in risposta or len(risposta) > 1200:
+        return False
+    fine = _piatto(_RE_BLOCCO_IN_FONDO.sub("", risposta)[-400:])
+    return "?" in fine and bool(_RE_VUOLE_I_DATI.search(fine)) and not _RE_VUOLE_ALTRO.search(_piatto(messaggio))
+
+
 def nota_risposta(esito: str, risposta: str) -> str:
     """Da mettere accanto a un «sì» o a un «no»: a quale domanda risponde. Senza, un modello piccolo salutava."""
     if not esito:
@@ -592,9 +621,22 @@ def di_salute(messaggio: str) -> bool:
     return any(r.search(piatto) for r in _REGOLE_SALUTE)
 
 
+# «Sei un robot?» lo chiede a Jack: nel manuale trovava il robot aspirapolvere (24/12/2026).
+_RE_CHI_SEI = re.compile(r"^(?:ma |e |scusa,? ?|jack,? ?|tu |per caso )*(?:sei|saresti) (?:un |una |davvero |proprio |veramente |per caso )*"
+                         r"(?:robot|bot|uman[oa]|persona|macchina|intelligenza artificiale|computer|reale|ver[oa])(?: ver[oa]| in carne e ossa| o (?:un[ao]? )?[\w ]{2,24})? ?[?!.]*$")
+
+
+# «Bravo» a voce trovava don Abbondio e i bravi, «parli inglese?» i verbi modali (24/12/2026).
+_RE_COMPLIMENTO = re.compile(r"^(?:ma |ok,? ?|jack,? ?|che |sei |sei stato |sei proprio |molto |davvero )*(?:brav[oaie]|bravissim[oa]|ottimo|perfetto|grande|grandioso|forte|fortissimo|gentile|gentilissimo|un mito|un genio|un grande)"
+                             r"(?: davvero| lavoro| jack| come sempre)*[ !.,]*$")
+_RE_DI_LUI = re.compile(r"^(?:ma |e |jack,? ?|tu |ciao,? ?|scusa,? ?)*(?:(?:parli|capisci|sai|conosci) (?:anche |bene |l'|il |lo )*(?:italiano|inglese|francese|spagnolo|tedesco|portoghese|arabo|cinese|russo|rumeno|napoletano|siciliano|dialetto|altre lingue)"
+                        r"|come (?:va|stai|ti chiami|ti senti)(?: oggi)?|chi sei|quanti anni hai|dove (?:vivi|sei)|how are you(?: today| doing)?|who are you)[ ?!.]*(?:jack)?[ ?!.]*$")
+
+
 def e_un_saluto(messaggio: str) -> bool:
-    """Un saluto o un grazie e basta: non serve altro per capirlo."""
-    return _RE_SALUTO.search(_piatto((messaggio or "")[:80])) is not None
+    """Un saluto, un grazie, un complimento, «sei un robot?» o «parli inglese?» e basta: non serve altro per capirlo."""
+    testo = _piatto((messaggio or "")[:80]).strip()
+    return any(r.search(testo) for r in (_RE_SALUTO, _RE_CHI_SEI, _RE_COMPLIMENTO, _RE_DI_LUI))
 
 
 def testo_per_il_significato(messaggio: str) -> str:
@@ -607,6 +649,57 @@ def _sicurezza(p: float) -> int:
     return 2 if p >= 0.8 else 1 if p >= 0.5 else 0
 
 
+# Il suo testo in un altro tono, coi due punti prima: «scrivilo in modo piu' educato: …», «fallo suonare meno arrabbiato: …», «togli le ripetizioni: …». Quello che
+# c'e' dopo i due punti (vigili, rimborsi, riunioni) portava altrove (24/12/2026).
+_RE_RIFARE = re.compile(r"^(?:.{0,30}\b)?(?:(?:(?:ri)?scriv\w*|riformul\w*|dill[oa]|fall[oa]|rend(?:il[oa]|imel[oa]|erl[oa])|rendi(?= piu| meno| quest| (?:il|la|l') ?(?:testo|frase|messaggio|mail|email|lettera|annuncio|risposta|post|bio))|cambial[oa]|mettil[oa])\b.{0,40}\b(?:piu|meno|in modo|in tono|con un tono|dando del|dal tu)\b[^:?!.]{0,60}:"
+                        r"|togl\w+ (?:tutte )?(?:le|queste) ripetizion\w+[^:]{0,40}:)")
+
+
+# «Un sms ai clienti: chiudiamo dal 5 al 12», «descrizione per vendere un tavolo: 160x90»: i numeri lo facevano sembrare un conto, «il regalo di compleanno» un'idea
+# da trovare. Chi comincia dal genere di testo vuole il testo, se dice «scrivi», o se dopo c'e' cosa scriverci o quanto lungo (24/12/2026). «WhatsApp su un
+# tablet», «avviso bonario a rate» e «biglietto per Milano» no: quelli si cercano.
+_GENERE_DI_TESTO = (r"(?:bell\w+ |brev\w+ |piccol\w+ |cort\w+ )?(?:sms|messaggio|messaggino|whatsapp|mail|email|e-mail|pec|lettera|post|didascalia|caption|annuncio|descrizione|recensione|bio|"
+                    r"cartello|avviso|circolare|volantino|slogan|discorso|ringraziamento|auguri|invito|dedica|presentazione)\b(?: (?!che\b|dell\w\b|del\b|dal\w*\b|dai\b)\w+){0,3}? (?:a|ai|al|alla|allo|agli|alle|per)\b")
+_PRIMA_DI_CHIEDERE = r"^(?:(?:ciao|jack|scusa|senti|ok|allora|per favore|mi|puoi|potresti|riesci a)[ ,]+){0,3}"
+_RE_UN_TESTO_PER = re.compile(
+    rf"{_PRIMA_DI_CHIEDERE}(?:scriv(?:i|imi|ere|ici)|fammi|prepara(?:mi)?|crea(?:mi)?|mi serve|mi servirebbe|butta(?:mi)? giu|inventa(?:mi)?) (?:un[ao']? ?|il |la |gli |due |qualche )?{_GENERE_DI_TESTO}|"
+    rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|due |qualche )?{_GENERE_DI_TESTO}[^:]{{1,90}}(?::|\b\d+ (?:parole|caratteri|battute|righe)\b)|"
+    rf"{_PRIMA_DI_CHIEDERE}un[ao']? ?{_GENERE_DI_TESTO}[^,]{{1,60}},|"
+    # «Mail alla professoressa di matematica per chiedere un colloquio»: a qualcuno, e non una gia' mandata o che non parte.
+    rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|due |qualche )?(?:mail|email|e-mail|lettera|messaggio|messaggino|sms) (?:\w+ )?(?:a|ai|al|alla|allo|agli|alle|all')\b(?! (?:tutti|piu|numeri|un numero|chi non|mano|pagamento|tempo|comando)\b){_GIA_MANDATA}|"
+    # «Annuncio affitto bilocale, 520 euro», «candidatura per fare la commessa: …», «trasforma questi appunti in una mail: …» (24/12/2026)
+    rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|mi serve un |scrivi(?:mi)? un |fammi un |prepara(?:mi)? un )?annuncio(?= )(?!.{{0,60}}\b(?:fals\w|truff\w+|sospett\w+|trovat\w|vist\w|lett[oa] (?:su|in|sul|online|ieri|oggi|da)|rispost\w|scadut\w)\b)(?=[^?]{{14,}}(?:,|:|\d))|"
+    rf"{_PRIMA_DI_CHIEDERE}(?:mi serve |scrivi(?:mi)? |fammi |prepara(?:mi)? )?(?:una? |la |il )?(?:lettera di |mail di |email di )?(?:candidatura|autocandidatura)(?: spontanea)? (?:per|come|da|a|al|alla)\b(?!.{{0,60}}\b(?:scad\w+|entro|concors\w+|rifiutat\w|risposta)\b)|"
+    rf"{_PRIMA_DI_CHIEDERE}(?:trasform\w+|convert\w+|metti(?:li|la|lo|mi)?|riscriv\w+|sistema(?:li|la|lo|mi)?|fai(?:ne|mi)?|ricavane|da)\b.{{0,70}}\b(?:in|come|diventare) (?:un[ao']? ?|forma di )(?:bell[ao] |brev[ea] )?(?:mail|email|e-mail|messaggi\w+|lettera|post|testo|comunicat\w|annuncio|avviso|invito|discorso)\b|"
+    rf"{_PRIMA_DI_CHIEDERE}(?:.{{0,60}}[,;:.] )?fan+e (?:un[ao']? ?)(?:bell[ao] |brev[ea] )?(?:mail|email|e-mail|messaggi\w+|lettera|post|testo|comunicat\w|annuncio|avviso|invito|discorso)\b")
+
+
+# «Come lo dico ai miei che lascio l'università?»: vuole un consiglio e le parole, non una lettera da copiare. «C'è qualcosa che non torna in questo
+# programma?»: vuole gli sbagli, non un riassunto (voti del 24/12/2026). La forma la da' formato.speciale.
+_RE_COME_DIRLO = re.compile(
+    r"\b(?:come (?:(?:gli|gl|te|ce|ve)(?:e|ie)?l[oaie] (?:dico|spiego|comunico|confesso|annuncio|racconto|faccio (?:capire|sapere))|l[oa] (?:dico|spiego|comunico|confesso|annuncio) (?:a|ai|al|alla|agli|alle|all'|a mi\w+)\b|"
+    r"(?:faccio|posso|potrei|dovrei|devo|conviene) (?:a |ad )?(?:dir(?:e|gli|le|glielo)|spieg\w+|comunic\w+|confess\w+|annunci\w+|far(?:e|gli|le) capire|chied(?:ere|ergli|erle) scusa)\b|"
+    r"(?:gli |le )?(?:dico|spiego|comunico|confesso|annuncio) (?:di no )?(?:a|ai|al|alla|agli|alle|all'|che)\b|(?:gli |le )?dico di no\b|chiedo (?:scusa|un aumento|di uscire)\b)|"
+    r"non so (?:proprio )?come (?:dir|spieg|comunic|confess|chied)\w+|(?:con (?:che|quali) parole|in che modo) (?:gli|le|lo|la|glielo|gliela|dico|spiego|chiedo|posso)\b|che (?:gli|le) dico\b|cosa (?:gli|le) dico\b)")
+_RE_NON_DIRLO = re.compile(r"\b(?:in (?:inglese|francese|tedesco|spagnolo|portoghese|cinese|giapponese|arabo|russo|latino|dialetto|\w+ese)|(?:un|il|una|la) (?:messaggi\w+|mail|email|lettera|sms|whatsapp|bigliett\w+|discorso)|scriv\w+|traduc\w+|jack|a te|ti (?:dico|spiego|chiedo))\b")
+_RE_CHE_NON_TORNA = re.compile(
+    r"\b(?:c'?e'? (?:qualcosa|qualche cosa|niente|nulla) (?:che )?(?:non (?:torna|va|quadra)|di (?:strano|sbagliato))|(?:cos|cosa |che )(?:'e'?|e'?|c'e'?) (?:di sbagliato|che non (?:va|torna|quadra)) (?:in|nel|nell[ao']|con)\b|"
+    r"(?:cosa|che cosa) non (?:torna|quadra)\b|(?:trov\w+|cerc\w+|vedi|ci sono|segnal\w+) (?:\w+ ){0,3}(?:contraddizion\w|incongruenz\w|cose che non (?:tornano|quadrano|vanno))|"
+    r"(?:torna|quadra)(?:no)? (?:tutto|tutti i conti|i conti)\b)")
+
+
+def come_dirlo(messaggio: str | None) -> bool:
+    """Chiede come dire una cosa a qualcuno: serve un consiglio, e poi le parole."""
+    piana = _piatto((messaggio or "").strip()[:500])
+    return bool(_RE_COME_DIRLO.search(piana)) and not _RE_NON_DIRLO.search(piana)
+
+
+def che_non_torna(messaggio: str | None) -> bool:
+    """Ha messo un testo e chiede che cosa non torna: gli sbagli, non il riassunto."""
+    testo = (messaggio or "").strip()
+    return len(testo) > 70 and any(_RE_CHE_NON_TORNA.search(_piatto(x)) for x in (testo[:220], testo[-140:]))
+
+
 def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), allegato: bool = False,
           vettore=None) -> tuple[str, int]:
     """Il campo del messaggio e quanto e' sicuro (0, 1, 2). `prima`: i messaggi dell'utente nella stessa chat, dal piu'
@@ -616,6 +709,11 @@ def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), 
     testo = (messaggio or "").strip()
     if not testo:
         return (RIASSUNTO, 1) if allegato else (CHIACCHIERA, 0)
+    comincia = _piatto(testo[:200])
+    if len(testo) > 40 and _RE_RIFARE.match(comincia) or "?" not in testo[:160] and _RE_UN_TESTO_PER.match(comincia):
+        return TESTO, 2
+    if come_dirlo(testo) or che_non_torna(testo):
+        return DOMANDA, 2
     nome, p, punti = _giudizio(testo, vettore)
     if allegato and nome in (DOMANDA, CHIACCHIERA) and punti < 6:
         nome, p, punti = RIASSUNTO, 0.6, 6

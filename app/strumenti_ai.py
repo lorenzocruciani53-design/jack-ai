@@ -297,10 +297,12 @@ TOOLS = [
                 "Mette ONLINE una piccola app o pagina web che scrivi tu (gioco, calcolatore, invito, lista, quiz, sito "
                 "di una pagina...) e da' un link che chiunque puo' aprire dal telefono, anche senza Jack. Usala quando "
                 "l'utente vuole un'app/sito/pagina «da mandare», «online», «con un link», o dice «fammi un'app che...». "
-                "Scrivi UN SOLO file HTML completo e curato, con CSS e JavaScript dentro (niente file esterni tranne "
-                "librerie da CDN), adatto al telefono, in italiano. I dati restano nel browser di chi la usa "
-                "(localStorage): niente server, niente password (un campo password viene rifiutato: per un accesso di "
-                "prova usa un campo di testo). Per correggerla ripubblica con lo stesso id."),
+                "Scrivi UN SOLO file HTML completo e curato, con CSS e JavaScript dentro, adatto al telefono, in italiano. "
+                "La pagina online non parla con altri siti: niente fetch, moduli o immagini verso server esterni, tranne "
+                "librerie da jsdelivr, unpkg o cdnjs, caratteri di Google, foto da images.unsplash.com, mappe OpenStreetMap, "
+                "video YouTube, meteo da api.open-meteo.com, cambi da api.frankfurter.dev, criptovalute da api.coingecko.com. "
+                "I dati restano nel browser di chi la usa (localStorage). Niente campi password, carte o codici segreti, niente "
+                "pagine che imitano banche o marchi. Per correggerla ripubblica con lo stesso id."),
             "parameters": {
                 "type": "object",
                 "properties": {

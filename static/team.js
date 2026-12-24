@@ -36,9 +36,10 @@
       headers: opzioni.headers || { "Content-Type": "application/json" },
       body: opzioni.headers ? corpo : JSON.stringify(corpo),
     });
-    if (r.status === 401) { location.href = "/"; throw new Error("non autenticato"); }
+    const no = (testo) => Object.assign(new Error(testo), { stato: r.status }); // senza «stato»: il server non ha proprio risposto
+    if (r.status === 401) { location.href = "/"; throw no("non autenticato"); }
     const dati = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(dati.error || "Non è andata: riprova tra poco.");
+    if (!r.ok) throw no(dati.error || "Non è andata: riprova tra poco.");
     return dati;
   }
   function formatoData(iso, conOra = false) {

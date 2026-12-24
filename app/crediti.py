@@ -204,29 +204,108 @@ def _voce(tipo: str, claude: bool) -> str:
     return tipo if tipo in ("code", "lavoro", "squadra") else ("claude" if claude else "messaggi")
 
 
+# I conti di un piano, e il limite con cui si passano da un piano all'altro (il giorno ce l'ha solo Gratis: vale la settimana).
+_CONTI = (("batteria_usata", "batteria"), ("settimana_usati", "settimana"), ("giorno_usati", "settimana"))
+
+
+def _titolo(dati: dict) -> str:
+    """Chi paga il piano di questa persona: il suo abbonamento (col suo numero), il Team, o nessuno (prova, regalo)."""
+    ab = dati.get("_abbonamento")
+    if piani.piano_abbonamento(ab):
+        return str(ab.get("id") or "abbonamento")
+    return "team" if dati.get("_team") else ""
+
+
+def _passa_di_piano(s: dict, piano: str, titolo: str) -> None:
+    """Il piano e' cambiato: i conti passano a quello nuovo.
+    - Scendendo (fine della prova, disdetta) l'uso resta nella stessa PERCENTUALE, non negli stessi numeri: se no chi aveva
+      usato mezzo Plus si ritrovava Gratis pieno, bloccato fino a lunedi'.
+    - Salendo restano i numeri: chi sale ha davvero piu' spazio. Ma scendere e risalire non e' un modo per ricominciare:
+      quello che scendendo e' sparito dai conti («in_meno») torna, fino alla percentuale che si era gia' usata. Prima un posto
+      potenziato tolto e ridato, o un abbonamento chiuso col recesso e rifatto, facevano ripartire i limiti ogni volta.
+    - Chi dopo la prova si abbona, o passa a un abbonamento nuovo, ricomincia coi numeri che ha: ha appena pagato. Non se
+      questa settimana si e' fatto ridare i soldi di quello di prima (segna_reso)."""
+    prima, regola = s["piano"], CREDITI[piano]
+    alto = s.pop("alto", None) or {"piano": prima, "titolo": s.get("titolo") or "", "in_meno": {}}
+    sale = regola["settimana"] > CREDITI[prima]["settimana"]
+    if sale and titolo and titolo != alto["titolo"] and s.get("reso") != _settimana():
+        return
+    cima, in_meno = CREDITI[alto["piano"]], {}
+    for campo, limite in _CONTI:
+        usati = float(s.get(campo) or 0)
+        davvero = usati + float(alto["in_meno"].get(campo) or 0)
+        nuovi = max(usati * min(1, regola[limite] / CREDITI[prima][limite]), davvero * min(1, regola[limite] / cima[limite]))
+        s[campo] = nuovi if campo == "batteria_usata" else int(math.ceil(nuovi - 1e-6))
+        if davvero - s[campo] > 0:
+            in_meno[campo] = davvero - s[campo]
+    if in_meno:
+        s["alto"] = {"piano": alto["piano"] if cima["settimana"] >= regola["settimana"] else piano,
+                     "titolo": alto["titolo"] if sale else s.get("titolo") or "", "in_meno": in_meno}
+
+
+def _cambia_titolo(s: dict, piano: str, titolo: str) -> None:
+    """Il piano adesso lo paga qualcun altro (il Team, un abbonamento, nessuno). Chi torna a uno che aveva gia' lo ritrova almeno alla
+    percentuale a cui l'aveva lasciato: se no uscire dal Team coi crediti finiti, abbonarsi, recedere e rientrare li ricaricava."""
+    lasciati = {**(s.get("lasciati") or {}),
+                s["titolo"]: {campo: float(s.get(campo) or 0) / CREDITI[s["piano"]][limite] for campo, limite in _CONTI}}
+    if titolo not in ("", "team", *lasciati) and s["piano"] != "gratis" and s.get("reso") != _settimana():
+        # Un abbonamento nuovo, pagato: riparte come chi era passato da Gratis. Chi aveva finito la settimana del Team e se ne comprava
+        # uno uguale, se no, restava fermo fino a lunedi' anche con quello.
+        _passa_di_piano(s, "gratis", "")
+        s.update(piano="gratis", titolo="")
+    if s["piano"] != piano:
+        _passa_di_piano(s, piano, titolo)
+    suo = lasciati.pop(titolo, {})
+    for campo, limite in _CONTI:
+        almeno = suo.get(campo, 0) * CREDITI[piano][limite]
+        if almeno > float(s.get(campo) or 0):
+            s[campo] = almeno if campo == "batteria_usata" else int(math.ceil(almeno - 1e-6))
+    s["lasciati"] = dict(list(lasciati.items())[-6:])
+
+
+def _conto_nuovo(s: dict, campo: str) -> None:
+    """Le ore, il giorno o la settimana sono ripartiti: quello che si era usato prima col piano piu' alto non conta piu'."""
+    if s.get("lasciati"):
+        lasciati = {chi: {k: v for k, v in quote.items() if k != campo} for chi, quote in s["lasciati"].items()}
+        s["lasciati"] = {chi: quote for chi, quote in lasciati.items() if any(quote.values())}
+        if not s["lasciati"]:
+            del s["lasciati"]
+    alto = s.get("alto")
+    if alto and campo in alto["in_meno"]:
+        in_meno = {k: v for k, v in alto["in_meno"].items() if k != campo}
+        if in_meno:
+            s["alto"] = {**alto, "in_meno": in_meno}
+        else:
+            del s["alto"]
+
+
+def segna_reso(dati: dict) -> None:
+    """Abbonamento rimborsato (recesso, contestazione), sui dati gia' aperti: chi si riabbona nella stessa settimana ritrova l'uso
+    che aveva, non limiti nuovi (_passa_di_piano). Chi torna nel Team o a Gratis anche (_cambia_titolo)."""
+    dati[_CHIAVE] = {**(dati.get(_CHIAVE) or {}), "reso": _settimana()}
+
+
 def _stato(dati: dict, piano: str) -> dict:
     """Stato aggiornato ad adesso: la batteria si e' ricaricata per il tempo passato, la settimana e' nuova?"""
     regola = CREDITI[piano]
     s = dict(dati.get(_CHIAVE) or {})
     adesso = _ora()
-    prima = s.get("piano")
-    if prima in CREDITI and prima != piano and CREDITI[prima]["settimana"] > regola["settimana"]:
-        # Piano piu' basso (fine della prova, disdetta): l'uso resta nella stessa PERCENTUALE, non negli stessi
-        # numeri. Se no chi aveva usato mezzo Plus si ritrovava Gratis pieno, bloccato fino a lunedi'.
-        # Verso l'alto restano i numeri: chi sale ha davvero piu' spazio.
-        for campo, limite in (("batteria_usata", "batteria"), ("settimana_usati", "settimana")):
-            s[campo] = float(s.get(campo) or 0) * regola[limite] / CREDITI[prima][limite]
-        s["settimana_usati"] = int(math.ceil(s["settimana_usati"]))
-        s["giorno_usati"] = int(math.ceil(float(s.get("giorno_usati") or 0) * regola["settimana"] / CREDITI[prima]["settimana"]))
-    s["piano"] = piano
+    titolo = _titolo(dati)
+    if s.get("piano") in CREDITI and s.get("titolo", titolo) != titolo:
+        _cambia_titolo(s, piano, titolo)
+    elif s.get("piano") in CREDITI and s["piano"] != piano:
+        _passa_di_piano(s, piano, titolo)
+    s.update(piano=piano, titolo=titolo)
     _ore(s, regola, adesso)
     if s.get("settimana") != _settimana():
         # Lo sforamento (una risposta gia' partita che costava piu' dei crediti rimasti) passa alla settimana nuova:
         # prima il lunedi' spariva, e ogni settimana si poteva andare oltre il tetto di una risposta grossa.
         sforato = max(0, int(s.get("settimana_usati") or 0) - regola["settimana"]) if s.get("settimana") else 0
         s.update(settimana=_settimana(), settimana_usati=sforato, per_tipo={}, avviso_settimana=0)
+        _conto_nuovo(s, "settimana_usati")
     if s.get("giorno") != _oggi():
         s.update(giorno=_oggi(), giorno_usati=0, saluti=0)
+        _conto_nuovo(s, "giorno_usati")
     s["extra"] = max(0, int(s.get("extra") or 0))
     s["per_tipo"] = dict(s.get("per_tipo") or {})
     s["ultimi"] = [x for x in (s.get("ultimi") or []) if adesso - x[0] <= 3600][-60:]  # per il ritmo dell'ultima ora
@@ -241,10 +320,13 @@ def _ore(s: dict, regola: dict, adesso: float) -> None:
     fine = float(s.get("batteria_fine") or 0)
     if usata > 0 and not fine:  # i conti di prima del 23/12/2026: l'ultima volta che erano stati aggiornati
         fine = float(s.pop("batteria_ora", 0) or adesso) + ORE_BATTERIA * 3600
+    finite = usata <= 0 or fine <= adesso
     while usata > 0 and fine <= adesso:
         usata, fine = max(0.0, usata - regola["batteria"]), fine + ORE_BATTERIA * 3600
     s.pop("batteria_ora", None)
     s.update(batteria_usata=usata, batteria_fine=fine if usata > 0 else 0)
+    if finite:
+        _conto_nuovo(s, "batteria_usata")
 
 
 def _margini(s: dict, piano: str) -> float:

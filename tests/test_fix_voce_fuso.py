@@ -238,7 +238,7 @@ try:
     class ReteMezzaRotta(Rete):
         def stream(self, metodo, url, json=None, headers=None):
             mandati.append(json)
-            return FlussoRotto() if json["model"] == voce_veloce.MODELLI[0] else Flusso()
+            return FlussoRotto() if json["model"] == voce_veloce._OSS[1] else Flusso()
 
     voce_veloce._rete = lambda: ReteMezzaRotta()
     voce_veloce._SEGNALATI.clear()
@@ -248,7 +248,7 @@ try:
         seconda_volta = asyncio.run(voce_veloce.rispondi([], "Come stai?", "", detti.append))
     righe = [riga for riga in scritto.getvalue().splitlines() if riga.startswith("[voce veloce]")]
     ver(prima_volta == seconda_volta == "Sono le nove.", "se il primo modello non risponde, risponde il secondo", prima_volta, seconda_volta)
-    ver(len(righe) == 1 and voce_veloce.MODELLI[0] in righe[0] and "404" in righe[0], "e resta scritto nei log, una volta sola (non a ogni frase)", righe)
+    ver(len(righe) == 1 and voce_veloce._OSS[1] in righe[0] and "404" in righe[0], "e resta scritto nei log, una volta sola (non a ogni frase)", righe)
 finally:
     voce_veloce._rete, config.GROQ_API_KEY = rete_vera, chiave_vera
 

@@ -80,7 +80,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
     </application>
 </manifest>
 """
-def prova_android(con_firma: bool, a_casa: bool = False) -> tuple[str, str, dict, str]:
+def prova_android(con_firma: bool, a_casa: bool = False, gradle: str = "8.2.1") -> tuple[str, str, dict, str]:
     with tempfile.TemporaryDirectory() as tmp:
         tmp = _pl.Path(tmp)
         shutil.copytree(RADICE / "mobile" / "android-extra", tmp / "mobile" / "android-extra")
@@ -94,6 +94,10 @@ def prova_android(con_firma: bool, a_casa: bool = False) -> tuple[str, str, dict
             'android { namespace "x" }\n// google-services.json -> apply plugin google-services\n', encoding="utf-8")
         (tmp / "mobile" / "android" / "build.gradle").write_text("classpath 'com.google.gms:google-services:4.4.0'\n",
                                                                  encoding="utf-8")
+        scheda = tmp / "mobile" / "android" / "gradle" / "wrapper" / "gradle-wrapper.properties"
+        scheda.parent.mkdir(parents=True)
+        scheda.write_text("distributionPath=wrapper/dists\ndistributionUrl=https\\://services.gradle.org/distributions/"
+                          f"gradle-{gradle}-all.zip\nnetworkTimeout=10000\n", encoding="utf-8")
         ambiente = {**os.environ, "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567"}
         ambiente.pop("JACK_FIRMA", None)
         ambiente.pop("JACK_FIRMA_A_CASA", None)
@@ -104,6 +108,8 @@ def prova_android(con_firma: bool, a_casa: bool = False) -> tuple[str, str, dict
             ambiente.update(JACK_FIRMA=str(tmp / "k.p12"), JACK_FIRMA_PASSWORD="segreta")
         subprocess.run([sys.executable, str(tmp / "mobile" / "prepara_android.py")], check=True, env=ambiente,
                        capture_output=True)
+        chk("Gradle parte solo se e' quello ufficiale", re.search(r"(?m)^distributionUrl=\S+\ndistributionSha256Sum=[0-9a-f]{64}$", scheda.read_text(encoding="utf-8")),
+            scheda.read_text(encoding="utf-8"))
         java = main_dir / "java" / "com" / "lorenzocruciani" / "jack"
         return ((main_dir / "AndroidManifest.xml").read_text(encoding="utf-8"),
                 (tmp / "mobile" / "android" / "app" / "build.gradle").read_text(encoding="utf-8"),
@@ -127,6 +133,12 @@ try:
     _m3, gradle3, versione3, plugin3 = prova_android(False, a_casa=True)
     chk("da firmare a casa: niente chiave nel gradle, ma l'app sa di avere la firma di Jack", "signingConfigs" not in gradle3
         and versione3["firma"] == "jack" and 'FIRMA_APP = "jack"' in plugin3, versione3)
+    try:
+        prova_android(False, gradle="9.9")
+        fermato = ""
+    except subprocess.CalledProcessError as e:
+        fermato = e.stderr.decode("utf-8", "replace")
+    chk("se Capacitor vuole un altro Gradle ci si ferma e si guarda", "Capacitor vuole un altro Gradle" in fermato, fermato[-300:])
 except Exception as e:  # noqa: BLE001
     chk("prepara_android", False, repr(e))
 sorgente = (RADICE / "mobile" / "android-extra" / "IconaAppPlugin.java").read_text(encoding="utf-8")
@@ -134,10 +146,11 @@ chk("l'APK si scarica solo dalla release di Jack", f'"{main._APP_SCARICABILI["an
 chk("stessa autorita' del FileProvider", 'getPackageName() + ".aggiornamento"' in sorgente)
 chk("controlla pacchetto e firma", "getPackageArchiveInfo" in sorgente and "Arrays.equals" in sorgente)
 flusso = (RADICE / ".github" / "workflows" / "build-android.yml").read_text(encoding="utf-8")
-chk("CI: firma dai segreti e versione pubblicata", "secrets.ANDROID_FIRMA" in flusso and "mobile/versione-android.json" in flusso
-    and "mobile/Jack.apk" in flusso and "assembleRelease" in flusso)
+chk("CI: firma dai segreti e versione pubblicata", "secrets.ANDROID_FIRMA" in flusso and "arrivo/versione-android.json" in flusso
+    and "arrivo/Jack.apk" in flusso and "assembleRelease" in flusso)
 chk("CI senza segreti: non sostituisce mai Jack.apk con uno non firmato", "app-release-unsigned.apk ../Jack-da-firmare.apk" in flusso
-    and "assembleDebug" not in flusso and "if: env.JACK_FIRMA_A_CASA != '1'" in flusso)
+    and "assembleDebug" not in flusso and "if: needs.build.outputs.a_casa != '1'" in flusso
+    and re.search(r"a_casa == '1'\n\s+run: [^\n]* arrivo/Jack-da-firmare\.apk arrivo/versione-da-firmare\.json\n", flusso))
 casa = (RADICE / "scripts" / "firma_android.py").read_text(encoding="utf-8")
 controllo = (RADICE / ".github" / "workflows" / "pubblica-android-firmata.yml").read_text(encoding="utf-8")
 impronta = re.search(r'IMPRONTA = "([0-9a-f]{64})"', casa).group(1)

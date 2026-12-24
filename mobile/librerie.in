@@ -1,0 +1,2 @@
+# Le icone dell'app Android (mobile/prepara_android.py). Dopo un cambio: scripts/blocca_librerie.py.
+pillow==13.0.0

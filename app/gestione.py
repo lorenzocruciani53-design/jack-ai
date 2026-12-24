@@ -4,17 +4,19 @@
 - `numeri()`: quanti account, nuovi negli ultimi 7 giorni, segnalazioni, e il contatore del Gratis (uso_gratis.py).
 - `cerca()` / `scheda()`: trovare un utente e vederne lo stato (mai password, codici o chat).
 - `agisci()`: aiutare chi non riesce piu' a entrare (link per la password, esci dappertutto, togli i due
-  passaggi, sospendi/riattiva). Ogni azione finisce nel registro dell'utente: chi, cosa, quando.
+  passaggi, sospendi/riattiva) e togliere una pagina segnalata. Ogni azione finisce nel registro dell'utente: chi, cosa, quando.
+  Di un account sospeso si chiudono anche le pagine online e le chat condivise (users.bloccato_da_poco, dove si aprono).
 - segnalazioni lette: ricordate sull'account di chi gestisce.
 """
 from __future__ import annotations
 
 import asyncio
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
-from . import (accesso_esterno, alexa, archivio, assistenza, collegamento_pc, config, diretta, dispositivi, due_passaggi,
-               email_sender, pagamenti, piani, preferenze, push, segnalazioni, users)
+from . import (accesso_esterno, alexa, archivio, assistenza, collegamento_pc, config, diretta, dispositivi, due_passaggi, email_limiti,
+               email_sender, pagamenti, piani, preferenze, pubblicate, push, segnalazioni, siti_vivi, users)
 
 AZIONI = {
     "link-password": "Mandato il link per una nuova password",
@@ -24,7 +26,9 @@ AZIONI = {
     "riattiva": "Account riattivato",
     "regala": "Regalato un piano per 30 giorni",
     "togli-regalo": "Tolto il piano regalato",
+    "togli-pagina": "Tolta una pagina online",
 }
+_LINK = re.compile(r"/(app|s)/([\w-]{2,80})")  # il link di una pagina online: arriva con le segnalazioni
 GIORNI_REGALO = 30
 MAX_REGISTRO = 50
 
@@ -91,7 +95,28 @@ def _riga(u: dict) -> dict:
 
 
 def cerca(testo: str) -> list[dict]:
+    """Per nome, per email o incollando il link di una pagina online (di chi e'?)."""
+    if pagina := _LINK.search(testo or ""):
+        di_chi = (pubblicate if pagina[1] == "app" else siti_vivi).di_chi(pagina[2])
+        utente = users.ottieni_utente(di_chi) if di_chi else None
+        return [_riga(utente)] if utente else []
     return [_riga(u) for u in users.cerca(testo, 25)]
+
+
+def _pagine(username: str) -> list[dict]:
+    """Quello che ha online: app, pagine e siti accesi."""
+    return ([{"id": f"app/{a['id']}", "titolo": a["titolo"], "url": config.INDIRIZZO_APP + a["url"]} for a in pubblicate.elenca(username)]
+            + [{"id": s["percorso"].strip("/"), "titolo": s["nome"], "url": config.INDIRIZZO_APP + s["percorso"]}
+               for s in siti_vivi.elenco(username) if s["acceso"]])
+
+
+def _togli_pagina(username: str, pagina: str) -> str:
+    """Il link smette subito di funzionare. Ritorna cos'era."""
+    trovata = next((p for p in _pagine(username) if p["id"] == pagina), None)
+    tipo, _, nome = pagina.partition("/")
+    if not trovata or not (pubblicate.ritira if tipo == "app" else siti_vivi.togli)(username, nome):
+        raise ValueError("Questa pagina non è più online.")
+    return f"«{trovata['titolo']}» ({trovata['url']})"
 
 
 def scheda(username: str) -> dict | None:
@@ -116,6 +141,7 @@ def scheda(username: str) -> dict | None:
                         for d in dispositivi.elenco(username, None)],
         "registro": list(reversed(interni.get("_registro_gestione") or []))[:20],
         "regalo": piani.piano_regalato(interni) or "",
+        "pagine": _pagine(username),
         "segnalazioni": [{"tipo": s.get("tipo"), "testo": s.get("testo"), "quando": s.get("creata_at")}
                          for s in segnalazioni.elenco(10, username=username)],
     }
@@ -139,7 +165,7 @@ async def _esci_ovunque(username: str) -> int:
     return n + await collegamento_pc.revoca_tutti(username)
 
 
-async def agisci(chi: str, username: str, azione: str, base: str = "", piano: str = "") -> str:
+async def agisci(chi: str, username: str, azione: str, base: str = "", piano: str = "", pagina: str = "") -> str:
     """Esegue l'azione e ritorna cosa e' successo (per chi gestisce). ValueError se non si puo'."""
     profilo = users.ottieni_utente(username)
     if not profilo:
@@ -154,8 +180,9 @@ async def agisci(chi: str, username: str, azione: str, base: str = "", piano: st
             raise ValueError("L'account non ha un'email: non c'è dove mandare il link.")
         if not email_sender.servizio_configurato():
             raise ValueError("L'invio delle email non è attivo sul server (BREVO_API_KEY ed EMAIL_MITTENTE).")
-        token = users.genera_reset(username)
-        await email_sender.invia_email_reset(profilo["email"], f"{(base or config.SITE_URL).rstrip('/')}/reset-password/{token}")
+        with email_limiti.posto("gestione", profilo["email"]):  # lo chiede chi gestisce Jack: parte anche a email del giorno finite
+            token = users.genera_reset(username)
+            await email_sender.invia_email_reset(profilo["email"], f"{(base or config.SITE_URL).rstrip('/')}/reset-password/{token}")
         nota = f"a {profilo['email']}"
         esito = f"Link mandato a {profilo['email']}: vale un'ora."
     elif azione == "esci-ovunque":
@@ -183,6 +210,9 @@ async def agisci(chi: str, username: str, azione: str, base: str = "", piano: st
             raise ValueError("Non ha un piano regalato.")
         preferenze.aggiorna_interni(username, lambda d: d.pop("_piano_regalato", None))
         esito = "Piano regalato tolto."
+    elif azione == "togli-pagina":
+        nota = await asyncio.to_thread(_togli_pagina, username, pagina)
+        esito = "Pagina tolta: il link non funziona più."
     else:  # riattiva
         users.imposta_stato(username, "attivo")
         esito = "Account riattivato: può entrare di nuovo."

@@ -5,7 +5,7 @@ import asyncio
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, assistenza, config, email_sender, gestione, pagamenti, registro_ai, segnalazioni, sentinella, users
+from . import accesso_esterno, assistenza, config, email_limiti, email_sender, gestione, pagamenti, registro_ai, segnalazioni, sentinella, users
 from .web_comune import _NON_GESTORE, _corpo_json, _gestore, _require_user
 
 router = APIRouter()
@@ -28,7 +28,11 @@ async def api_segnalazione(request: Request):
         stato = await asyncio.to_thread(assistenza.riassunto_per_email, user)
         oggetto, corpo = segnalazioni.email_html(riga, profilo.get("email") or "", stato,
                                                  str(body.get("conversazione") or "")[:segnalazioni.MAX_CONVERSAZIONE])
-        email_sender.in_sottofondo(email_sender.invia_email(config.SEGNALAZIONI_EMAIL, oggetto, corpo))
+
+        async def via() -> None:
+            with email_limiti.posto("segnalazione", config.SEGNALAZIONI_EMAIL, user):
+                await email_sender.invia_email(config.SEGNALAZIONI_EMAIL, oggetto, corpo)
+        email_sender.in_sottofondo(via())
     return {"ok": True}
 
 
@@ -85,7 +89,7 @@ async def api_gestione_azione(request: Request, username: str):
     body = await _corpo_json(request)
     try:
         esito = await gestione.agisci(chi, username, str(body.get("azione") or ""), accesso_esterno.indirizzo_base(request),
-                                      piano=str(body.get("piano") or ""))
+                                      piano=str(body.get("piano") or ""), pagina=str(body.get("pagina") or "")[:100])
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     except email_sender.EmailError as exc:

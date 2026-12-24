@@ -1,0 +1,28 @@
+# Le librerie dentro Jack.exe, Jack.app e Jack per Linux (.github/workflows/build-*.yml): le versioni con cui Jack e' provato.
+# Per aggiornarne una si cambia il numero qui e si lancia scripts/blocca_librerie.py, che riscrive librerie.txt con tutte le altre.
+pywebview==6.2.1
+websockets==15.0.1
+mss==10.2.0
+pillow==13.0.0
+# Riconosce solo la firma degli aggiornamenti. Dalla 49 non c'e' piu' pronta per i Mac con Intel: costruita al momento andrebbe solo
+# dal macOS della macchina di GitHub in su, e i Mac Intel di qualche anno fa resterebbero senza aggiornamenti.
+cryptography==51.0.1; sys_platform != "darwin" or platform_machine != "x86_64"
+cryptography==48.0.1; sys_platform == "darwin" and platform_machine == "x86_64"
+pyinstaller==6.22.3
+
+# Windows e Mac: mouse e tastiera. Windows: pulsanti veri delle finestre, icona vicino all'orologio
+pyautogui==0.9.54; sys_platform != "linux"
+comtypes==1.5.0; sys_platform == "win32"
+pystray==0.19.5; sys_platform == "win32"
+
+# Mac: mouse, tastiera e finestre (Quartz), pulsanti veri (ApplicationServices), scritte sullo schermo (Vision)
+pyobjc-framework-Quartz; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices; sys_platform == "darwin"
+pyobjc-framework-Vision; sys_platform == "darwin"
+
+# Linux: la finestra con Qt, lo schermo e i pulsanti
+QtPy==2.4.3; sys_platform == "linux"
+PyQt6==6.12.2; sys_platform == "linux"
+PyQt6-WebEngine==6.140.1; sys_platform == "linux"
+python-xlib==0.33; sys_platform == "linux"
+jeepney==0.9.0; sys_platform == "linux"

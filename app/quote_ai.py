@@ -17,21 +17,33 @@ from __future__ import annotations
 import time
 from datetime import datetime, timedelta, timezone
 
+from . import neuroni
+
 RIPOSO_MINUTO = 60          # quota del minuto finita, senza indicazioni dal servizio
-RIPOSO_SERVER = 60          # errore del server (5xx)
+# Un rifiuto passeggero («troppe richieste», «servizio per un attimo non disponibile») senza un tempo scritto: misurato il 24/12/2026, un secondo dopo lo
+# stesso modello risponde. Riposando subito un minuto intero le domande seguenti finivano a un'AI che ne sbagliava piu' di meta'. Solo chi rifiuta di
+# nuovo, senza aver mai risposto in mezzo, riposa sempre di piu'. A passi piccoli: di notte NVIDIA ne accettava una decina al minuto, e un posto si
+# liberava ogni 6 secondi circa; con riposi di 30 e 60 secondi lo si lasciava passare.
+RIPOSI_PASSEGGERI = (3, 5, 8, 15, 30, RIPOSO_MINUTO)
+# NVIDIA dice di no quando e' piena in quell'istante. Nell'esame del 24/12/2026 (quattro domande al minuto) coi passi qui sopra una domanda su quattro la
+# trovava a riposo da un po', e rispondeva la piu' debole in 39 secondi: con lei i passi restano sempre piccoli.
+RIPOSI_DI = {"nvidia_nim": (3, 4, 5, 6)}
+DI_FILA = 300               # secondi: un rifiuto di mezz'ora fa non conta
 RIPOSO_GUASTO = 30 * 60     # modello guasto o sparito: si riprova tra mezz'ora
 RIPOSO_MASSIMO = 26 * 3600  # nessuna attesa piu' lunga di cosi', qualunque cosa dica il servizio
 RIPOSO_PAGAMENTO = 6 * 3600   # il servizio vuole un piano a pagamento: si riprova ogni tanto, se intanto e' stato attivato
 SERVE_PAGARE = "serve un piano a pagamento"
 RICORDA_TROPPO_GRANDE = 3600  # per un'ora le richieste grandi non vanno a quel modello
 GIORNO_FINITO = "quota del giorno finita"
-# Chi non riparte a mezzanotte UTC. Cloudflare lo scrive nelle sue regole, ma la quota torna circa 24 ore dopo averla finita
+TROPPE, ERRORE = "troppe richieste", "errore del servizio"
+# Chi non riparte a mezzanotte UTC. Cloudflare lo scrive nelle sue regole, ma la quota torna molte ore dopo averla finita, mai a quell'ora
 # (github.com/cloudflare/cloudflare-docs, segnalazione 34137; da noi il 22/12/2026 finita alle 19:14, il 23 alle 8:15 ancora
-# niente). Riprovando solo a mezzanotte si restava senza anche due giorni: si riprova ogni mezz'ora, un rifiuto e' immediato.
+# niente, tornata verso le 13). Riprovando solo a mezzanotte si restava senza anche due giorni: si riprova ogni mezz'ora, un rifiuto e' immediato.
 RIPROVA_GIORNO = {"cloudflare": 30 * 60}
 
 _riposa: dict[tuple[str, str], tuple[float, str]] = {}   # (servizio, modello o "*") -> (fino a, perche')
 _troppo_grande: dict[tuple[str, str], tuple[int, float]] = {}  # -> (dimensione rifiutata, fino a)
+_rifiuti: dict[tuple[str, str], tuple[int, float]] = {}        # -> (rifiuti passeggeri di fila, quando l'ultimo)
 _oggi: dict[str, object] = {"giorno": "", "conti": {}}
 
 # Frasi con cui i servizi dicono che il modello non c'e' o e' guasto (non che la richiesta e' sbagliata).
@@ -102,6 +114,34 @@ def riposa(servizio: str, modello: str | None, secondi: float, perche: str = "")
         _riposa[chiave] = (fino, perche)
 
 
+def _riposo_passeggero(servizio: str, modello: str | None) -> float:
+    """Quanto riposa chi ha appena detto «adesso no» senza dire per quanto. OpenRouter un minuto: li' anche i tentativi andati male consumano le
+    risposte del giorno."""
+    if servizio == "openrouter":
+        return RIPOSO_MINUTO
+    chiave, adesso = (servizio, modello or "*"), _ora()
+    quanti, quando = _rifiuti.get(chiave, (0, 0.0))
+    riposi = RIPOSI_DI.get(servizio, RIPOSI_PASSEGGERI)
+    if _riposa.get(chiave, (0.0, ""))[0] > adesso:   # erano partite insieme: vale come un rifiuto solo
+        return riposi[max(0, min(quanti, len(riposi)) - 1)]
+    quanti = quanti + 1 if adesso - quando < DI_FILA else 1
+    _rifiuti[chiave] = (quanti, adesso)
+    return riposi[min(quanti, len(riposi)) - 1]
+
+
+def rifiuti_di_fila(servizio: str, modello: str) -> int:
+    """Quante volte ha detto «adesso no» senza rispondere mai in mezzo, a chiunque."""
+    quanti, quando = _rifiuti.get((servizio, modello), (0, 0.0))
+    return quanti if _ora() - quando < DI_FILA else 0
+
+
+def torna_tra(servizio: str, modello: str) -> float | None:
+    """Tra quanti secondi si puo' richiamare chi ha rifiutato per un attimo. None se non riposa, o se riposa per altro (quota del giorno, guasto)."""
+    fino, perche = _riposa.get((servizio, modello), (0.0, ""))
+    resta = fino - _ora()
+    return resta if resta > 0 and perche in (TROPPE, ERRORE) and _riposa.get((servizio, "*"), (0.0, ""))[0] <= _ora() else None
+
+
 def disponibile(servizio: str, modello: str | None = None, dimensione: int = 0) -> bool:
     """Si puo' chiamare adesso? No se il servizio o il modello riposano, o se una richiesta grande come questa
     (in caratteri) e' gia' stata rifiutata come troppo grande."""
@@ -110,6 +150,8 @@ def disponibile(servizio: str, modello: str | None = None, dimensione: int = 0) 
         return False
     if modello is None:
         return True
+    if servizio == "cloudflare" and not neuroni.basta_per(modello):  # gli ultimi restano al confronto per significato
+        return False
     if _riposa.get((servizio, modello), (0.0, ""))[0] > adesso:
         return False
     rifiutata, fino = _troppo_grande.get((servizio, modello), (0, 0.0))
@@ -162,6 +204,7 @@ def da_risposta(servizio: str, modello: str, intestazioni) -> None:
     """Risposta riuscita: si conta e, se il servizio dice che la quota e' finita (Groq e OpenRouter lo scrivono
     nelle intestazioni), si mette a riposo SUBITO, senza aspettare il prossimo rifiuto."""
     conta(servizio)
+    _rifiuti.pop((servizio, modello), None)
     for resto, attesa, del_giorno in (
         ("x-ratelimit-remaining-requests", "x-ratelimit-reset-requests", True),
         ("x-ratelimit-remaining-tokens", "x-ratelimit-reset-tokens", False),
@@ -202,10 +245,12 @@ def da_errore(servizio: str, modello: str | None, stato: int, testo: str = "", i
     if stato == 429:
         if any(p in t for p in _DEL_GIORNO):
             # La quota del giorno e' del servizio intero (OpenRouter, Cloudflare): tutti i suoi modelli riposano.
+            if servizio == "cloudflare":
+                neuroni.finiti()
             riposa(servizio, None if servizio in ("openrouter", "cloudflare") else modello,
                    attesa if attesa and attesa > 60 else RIPROVA_GIORNO.get(servizio) or _a_mezzanotte_utc(), GIORNO_FINITO)
             return "giorno"
-        riposa(servizio, modello, attesa or RIPOSO_MINUTO, "troppe richieste")
+        riposa(servizio, modello, attesa or _riposo_passeggero(servizio, modello), TROPPE)
         return "minuto"
     if stato == 402:
         # Da dicembre 2026 le chiavi gratuite di Mistral rispondono cosi'. Senza riposo si riprovava a ogni messaggio, e la
@@ -219,7 +264,7 @@ def da_errore(servizio: str, modello: str | None, stato: int, testo: str = "", i
         riposa(servizio, modello, RIPOSO_GUASTO, "modello guasto o sparito")
         return "guasto"
     if stato >= 500:
-        riposa(servizio, modello, attesa or RIPOSO_SERVER, "errore del servizio")
+        riposa(servizio, modello, attesa or _riposo_passeggero(servizio, modello), ERRORE)
         return "server"
     return "richiesta"
 
@@ -244,4 +289,5 @@ def azzera() -> None:
     """Per i test."""
     _riposa.clear()
     _troppo_grande.clear()
+    _rifiuti.clear()
     _oggi.update(giorno="", conti={})

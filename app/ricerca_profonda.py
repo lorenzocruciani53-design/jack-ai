@@ -13,6 +13,7 @@ import asyncio
 import re
 import time
 import unicodedata
+from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 from . import preferenze, search, webpage
@@ -71,11 +72,25 @@ def passi(testo: str, domanda: str, quanti: int = 3) -> list[str]:
     return [pezzi[i] for i in scelti]
 
 
+_DI_TUTTI = {"comune", "regione", "provincia", "scuola", "liceo", "istituto", "ospedale", "museo", "hotel", "servizi", "sportello", "online"}
+_ANNO = re.compile(r"(?<!\d)20[0-4]\d(?!\d)")
+
+
 def _ufficiale(dominio: str, domanda: str) -> bool:
-    """Il sito che porta il nome di cio' che si cerca (colosseo.it per «biglietto Colosseo») e' la fonte primaria."""
-    nome = _semplice(dominio.split(".")[0])
-    parole = {_semplice(p) for p in re.findall(r"\w+", domanda) if len(p) > 3}
-    return len(nome) > 3 and any(nome[:6] == p[:6] for p in parole)
+    """Il sito che porta il nome di cio' che si cerca (colosseo.it per «biglietto Colosseo», comune.valfresca.bo.it per «la Tari a
+    Valfresca») e' la fonte primaria. «Comune» lo hanno tutti: prima un Comune valeva come un sito qualsiasi, o come quello giusto."""
+    parole = {_semplice(p)[:6] for p in re.findall(r"\w+", domanda) if len(p) > 3}
+    nomi = {_semplice(n) for n in dominio.split(".")[:-1]} - _DI_TUTTI
+    return any(len(n) > 3 and n[:6] in parole for n in nomi)
+
+
+def _vecchia(r: dict, domanda: str) -> bool:
+    """Una pagina di un anno passato («Tari 2024», /archivio/) quando non si e' chiesto di quell'anno."""
+    dove = f"{r['titolo']} {r['url']}"
+    anni = set(_ANNO.findall(dove))
+    if not anni:
+        return "/archivio" in r["url"].lower()
+    return int(max(anni)) < (datetime.now() - timedelta(days=60)).year and not anni & set(_ANNO.findall(domanda))
 
 
 def _cifre(corpo: str) -> set[str]:
@@ -83,9 +98,10 @@ def _cifre(corpo: str) -> set[str]:
 
 
 def _scegli(risultati: list[dict], domanda: str, consentiti: list[str] | None) -> list[dict]:
-    """Le pagine da leggere: una per sito (due di quello ufficiale), prima l'ufficiale e i siti autorevoli."""
+    """Le pagine da leggere: una per sito (due di quello ufficiale), prima l'ufficiale e i siti autorevoli. Le pagine degli anni
+    passati per ultime: del sito del Comune restava solo la Tari di un anno fa, e quella nuova non si leggeva (23/12/2026)."""
     scelti, per_dominio = [], {}
-    for r in risultati:
+    for r in sorted(risultati, key=lambda r: _vecchia(r, domanda)):
         dominio = (urlparse(r["url"]).hostname or "").removeprefix("www.")
         massimo = 2 if _ufficiale(dominio, domanda) else 1  # del sito ufficiale si leggono due pagine
         if per_dominio.get(dominio, 0) >= massimo or search._escluso(r["url"]) or not preferenze.dominio_consentito(dominio, consentiti or []):
@@ -93,7 +109,7 @@ def _scegli(risultati: list[dict], domanda: str, consentiti: list[str] | None) -
         per_dominio[dominio] = per_dominio.get(dominio, 0) + 1
         scelti.append(r)
     scelti.sort(key=lambda r: (not _ufficiale((urlparse(r["url"]).hostname or "").removeprefix("www."), domanda),
-                               not search._autorevole(r["url"])))
+                               not search._autorevole(r["url"]), _vecchia(r, domanda)))
     return scelti[:FONTI]
 
 
@@ -143,8 +159,10 @@ async def fonti(domanda: str, consentiti: list[str] | None = None) -> list[dict]
 
 
 _VALE_SE = ("Usa un dato solo se la pagina parla proprio di quello che chiede l'utente, in quel posto e adesso: un posto con lo stesso nome "
-            "in un'altra citta' o una pagina di un altro anno non valgono. Se il dato qui non c'e', apri con leggi_pagina_web la pagina che "
-            "puo' averlo o cerca con altre parole; se non lo trovi, dillo e di' dove si controlla.\n")
+            "in un'altra citta' o una pagina di un altro anno non valgono. Se una cosa e' stata rimandata, prorogata, sospesa o vale solo a certe condizioni, "
+            "di' com'e' adesso: la data nuova, fino a quando, chi puo' e chi no. Se il dato qui non c'e', apri con leggi_pagina_web la pagina che "
+            "puo' averlo o cerca con altre parole; se non lo trovi, dillo e di' dove si controlla. Obblighi, importi, scadenze, uffici e modi di fare una "
+            "cosa: solo quelli che leggi qui, detti come sono scritti; quelli che ti ricordi e qui non ci sono non scriverli.\n")
 _GIA_CERCATE: dict[tuple, tuple[float, str]] = {}
 
 

@@ -25,7 +25,7 @@ FASCIA_SICURA = ('''<a class="fascia-sicura entra" href="/scopri/sicurezza"><spa
 
 # Prima di disegnare: «js» (le sezioni entrano con un movimento), «mio» e «paga» (chi usa gia' Jack su questo dispositivo:
 # l'app lascia in jack-tessera solo da che giorno e con quale piano). Le due versioni dei testi le sceglie il CSS.
-TESTA_SCRIPT = ("""<script>(()=>{const h=document.documentElement;h.classList.add("js");try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");"""
+TESTA_SCRIPT = ("""<script>(()=>{const h=document.documentElement;h.classList.add("js");addEventListener("error",(e)=>{const s=e.target.src||"";if(s.includes("/sito.js"))h.classList.remove("js");if(s.includes("/sito-giornata.js"))h.classList.remove("viva")},true);try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");"""
   """if(t&&t.g){h.classList.add("mio");if(t.p&&t.dal)h.classList.add("paga")}}catch{}})()</script>""")
 # La giornata si muove solo se il dispositivo lo permette; senza, resta la versione ferma (tutta la pagina, in ordine).
 VIVA_SCRIPT = """<script>if(!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("viva")</script>"""
@@ -116,8 +116,8 @@ def pagina(titolo, descr, attiva, contenuto, casa=False, percorso="", titolo_web
 
 {'' if casa else '<script src="/static/puntini-voce.js?v=3"></script>'}
 {'<script src="/static/sito-paint.js?v=7"></script><script src="/static/sito-dispositivi.js?v=5"></script>' if attiva == 'funzioni' else ''}
-{'<script src="/static/sito-giornata.js?v=5" onerror="document.documentElement.classList.remove(&quot;viva&quot;)"></script>' if casa else ''}
-<script src="/static/sito.js?v=20" onerror="document.documentElement.classList.remove('js')"></script>
+{'<script src="/static/sito-giornata.js?v=5"></script>' if casa else ''}
+<script src="/static/sito.js?v=20"></script>
 </body>
 </html>
 '''

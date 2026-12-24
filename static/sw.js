@@ -8,6 +8,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => caches.open(CACHE)).then((c) => c.delete("/")) // la pagina di accesso non si tiene piu' (vedi primaLaRete)
       .then(() => self.clients.claim())
   );
 });
@@ -54,7 +55,8 @@ async function primaLaRete(request) {
     if (risposta.status >= 502 && risposta.status <= 504) throw risposta; // il server riparte: la copia, non la pagina grigia di chi lo ospita
     // Una risposta arrivata dopo un redirect (es. al login) non si puo' riusare per
     // una navigazione: il browser la rifiuterebbe.
-    if (risposta.ok && !risposta.redirected) cache.put(pagina, risposta.clone());
+    // La pagina di accesso («/») no: riaperta senza rete da chi e' dentro, ripuliva il dispositivo come se fosse uscito.
+    if (risposta.ok && !risposta.redirected && pagina !== "/") cache.put(pagina, risposta.clone());
     return risposta;
   } catch {
     return (await cache.match(pagina)) || new Response(SENZA_RETE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } });

@@ -215,7 +215,7 @@ chk("l'unita' detta una volta sola basta", all(map(formato.coi_numeri, ("due sta
     and not any(map(formato.coi_numeri, ("mi conviene l'iPhone 17 a 900 euro?", "compro casa nel 2027 con 30000 euro da parte?", "affitto a 600 euro, faccio bene?", ""))))
 chk("la dose di una medicina solo se la chiede", "si nomina senza dose" in formato.STAMPI[campi.DELICATO])
 chk("la regola vale anche senza modulo", "mai scriverlo prima di averlo calcolato" in formato.istruzioni(False) and formato.istruzioni(True) == "")
-chk("un testo da mandare non e' pieno di buchi", "mandare cosi' com'e'" in formato.STAMPI[campi.TESTO])
+chk("un testo da mandare non e' pieno di buchi", all(p in formato.STAMPI[campi.TESTO] for p in ("quello che non sai lascialo fuori", "solo un nome indispensabile")))
 
 # ---------------------------------------------------------------- a voce: la lingua di chi parla
 for frase, lingua in (("What's the tallest building in Europe?", "en"), ("How do Italians call a paper clip?", "en"), ("Tell me a joke", "en"), ("hello Jack", "en"), ("¿Cuántos días tiene febrero?", "es"),
@@ -233,6 +233,14 @@ chk("chi ha scelto la lingua delle risposte ha ragione lui", V.nota_lingua("What
 canzone = [{"role": "user", "content": "metti una canzone"}, {"role": "assistant", "content": "Volentieri, che canzone vuoi?"}]
 chk("un titolo in risposta a Jack non e' un cambio di lingua", V.nota_lingua("The sound of silence", "", canzone) == "" and V.nota_lingua("The sound of silence") != ""
     and V.nota_lingua("Actually, what is the best song for a rainy day like this one?", "", canzone) != "")
+W = lambda m, storia=(), scelta="": bool(V.nota_lingua(m, scelta, storia, scritta=True))
+in_italiano = [{"role": "user", "content": "ciao, mi aiuti con la dichiarazione dei redditi?"}, {"role": "assistant", "content": "Certo."}]
+in_inglese = [{"role": "user", "content": "how do I clean a cast iron pan?"}, {"role": "assistant", "content": "Wipe it."}]
+chk("in chat scritta: la lingua di chi scrive (24/12/2026)", W("my phone died again") and W("what's the weather like in Rome tomorrow?") and W("¿cómo quito una mancha de vino de la camisa?") and W("je me suis coupé en épluchant des pommes de terre")
+    and W("как вывести пятно?") and W("and what about the handle?", in_inglese))
+chk("un testo straniero incollato, un titolo, due parole: niente", not W("Your account has been limited. Click here to verify it. " * 9) and not W("the sound of silence") and not W("bloccare i call center") and not W("job on call")
+    and not W("and what about the handle?", in_italiano) and not W("what's the weather like in Rome tomorrow?", (), "it") and not W("come si dice how are you in tedesco?"))
+chk("la nota arriva anche in chat", "scritta=not vocale" in (pathlib.Path(V.__file__).with_name("ai_router.py")).read_text(encoding="utf-8"))
 chk("chi parlava gia' inglese ci resta", V.nota_lingua("The second one", "", [{"role": "assistant", "content": "Sure! Which one do you want to hear?"}]) != "")
 chk("la voce non cambia a meta' risposta per un titolo", voce.lingua_del_testo("The Final Countdown.") == "it" and voce.lingua_del_testo("Mount Everest, at 8,849 metres.") == "en"
     and voce.lingua_del_testo("Сейчас три часа.") == "altra" and voce.voce_per("Сейчас три часа.", "") == voce._MULTILINGUE["f"])
@@ -268,6 +276,12 @@ chk("e anche a voce, sulla strada veloce", mandati and "fa le 06:15 del giorno d
 chiedi("What's the tallest building in Europe?", vocale=True)
 chk("a chi parla inglese la nota arriva con la frase", mandati and "talk to them in English" in mandati[0]["messages"][-1]["content"], mandati[:1])
 R._chiama_con_riserve, R._secondo_parere, R._app_collegate, V._rete, config.GROQ_API_KEY = vere
+
+# «Quanti anni ha?»: il conto del compleanno dopo se lo inventava l'AI («mancano 86 giorni», ed erano 80).
+nato = lambda f: "; ".join(T.fatti(f, datetime(2026, 12, 24, 3, 0)))
+chk("quanti anni ha, e quando compie gli anni", "cioè 75 anni, 9 mesi e 10 giorni; ne compie 76 domenica 14 marzo 2027, tra 80 giorni" in nato("mio padre è nato il 14 marzo 1951, quanti anni ha?"), nato("mio padre è nato il 14 marzo 1951, quanti anni ha?"))
+chk("oggi e' il compleanno", "oggi ne compie 11" in nato("mia figlia è nata il 24 dicembre 2015, quanti anni ha?"), nato("mia figlia è nata il 24 dicembre 2015, quanti anni ha?"))
+chk("il 29 febbraio, e una data che non e' una nascita", "28 febbraio 2027" in nato("è nato il 29 febbraio 2000, quanti anni ha?") and "compie" not in nato("ho comprato casa il 14 marzo 2011, quanti anni sono passati?"), nato("è nato il 29 febbraio 2000, quanti anni ha?"))
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

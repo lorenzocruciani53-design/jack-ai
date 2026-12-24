@@ -11,7 +11,7 @@ from collections import Counter
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, credito, crediti, diretta, immagini, opere, pagamenti, piani, preferenze, push, riassunto_chat, riparte, sono_io, storage, users
+from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, piani, preferenze, push, riassunto_chat, rilettura, riparte, sono_io, storage, users
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
 
@@ -774,6 +774,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", reply, durata, extra)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
     diretta.fine(user, conv_id)  # salvata: gli altri dispositivi la mostrano subito, senza aspettare il titolo
+    if not (conv_protetta or ctx.get("vocale") or dopo.get("solo_riserve")):
+        rilettura.parti(user, conv_id, len(tutti) + 1, reply, esito.get("rileggi"))  # mentre l'utente legge: se c'e' un errore si corregge
 
     risposta = {"reply": reply, "conversation_id": conv_id}
     if esito.get("ricevute"):

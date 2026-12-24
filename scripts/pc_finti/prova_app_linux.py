@@ -8,6 +8,7 @@ import http.server
 import json
 import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import sys
@@ -82,7 +83,11 @@ def chiudi_finestra() -> bool:
 
 
 def main() -> int:
-    programma, casa = str(pathlib.Path(sys.argv[1]).resolve()), pathlib.Path(os.environ.get("CASA_FINTA") or tempfile.mkdtemp())
+    # Si apre una copia, in una cartella dove non si puo' scrivere: Jack trova online quello pubblicato prima, lo prende per un aggiornamento e si
+    # sostituisce con quello. Il 24/12/2026 cosi' per ARM e' uscito di nuovo il file vecchio al posto di quello appena costruito.
+    cartella = pathlib.Path(tempfile.mkdtemp())
+    programma, casa = str(shutil.copy2(sys.argv[1], cartella)), pathlib.Path(os.environ.get("CASA_FINTA") or tempfile.mkdtemp())
+    cartella.chmod(0o555)
     casa.mkdir(parents=True, exist_ok=True)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Jack)
     threading.Thread(target=server.serve_forever, daemon=True).start()

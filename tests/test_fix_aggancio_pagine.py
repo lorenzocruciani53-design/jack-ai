@@ -133,7 +133,7 @@ ver(FRASE in cm and 'r.headers.get("X-Jack-Voce") === "riserva" && !riservaAvvis
 ver("if (r.status === 429 && !finitaDetta && !chiuso)" in interp and "window.avviso?.(d.error, 7000)" in interp, "interprete: la voce finita si dice una volta")
 
 # --- uscita: anche la lavagna
-ver("window.svuotaLavagne?.();" in cm.split("window.svuotaCacheJack = () => {", 1)[1].split("};", 1)[0], "«Esci» cancella anche le lavagne salvate sul dispositivo")
+ver("window.pulisciDispositivo?.();" in cm.split("window.svuotaCacheJack = () => {", 1)[1].split("};", 1)[0], "«Esci» ripulisce tutto il dispositivo, lavagne comprese (test_pulizia_dispositivo.py)")
 
 # --- Jack Code senza rete
 jc = leggi("jackcode.js")

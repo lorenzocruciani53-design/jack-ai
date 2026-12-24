@@ -172,6 +172,24 @@ ver(cl.get(f"/api/team/chat/{g['id']}").status_code == 200 and cl.get("/api/team
 ver(cl.post("/api/team/chat", json={"azione": "cerca", "testo": "api"}).json()["trovati"], "ricerca dalle API")
 ver(TestClient(main.app).get("/api/team/chat").status_code == 401, "senza account niente")
 
+# --- foto: solo quelle caricate in questo Team (l'id finisce nell'indirizzo che si apre sugli schermi degli altri)
+import io
+from PIL import Image
+_f = io.BytesIO()
+Image.new("RGB", (40, 30), "red").save(_f, "PNG")
+mid = team_schede.salva_file("capo", _f.getvalue(), "foto")
+quanti = len(C.leggi("capo", "tutti")["messaggi"])
+m = C.manda("capo", "tutti", "", {"id": mid, "nome": "caldaia.jpg", "tipo": "foto", "altro": "x"})
+ver(m["file"] == {"id": mid, "nome": "caldaia.jpg", "tipo": "foto"}, "una foto vera parte", m)
+altro_team = "tf" + "0" * 8 + "a" * 16
+for storto in ("../../../logout", "x", "", None, mid + "/..", mid.upper() + "?a=1", altro_team, "https://altro.esempio/x.png", ["a"], {"a": 1}):
+    ver("non si può mandare" in errore(C.manda, "luca", "tutti", "guarda", {"id": storto, "nome": "f", "tipo": "foto"}), f"un indirizzo al posto della foto no: {storto!r}")
+ver(len(C.leggi("capo", "tutti")["messaggi"]) == quanti + 1, "e di quelli rifiutati non resta nessun messaggio")
+for pagina in ("team-chat.js", "team-schede.js"):
+    js = (RADICE / "static" / pagina).read_text(encoding="utf-8")
+    ver("/api/team/file/${encodeURIComponent(" in js or '"/api/team/file/" + encodeURIComponent(' in js, f"{pagina}: anche i messaggi di prima aprono solo la foto")
+    ver("/api/team/file/${m" not in js and '"/api/team/file/" + f' not in js and '"/api/team/file/" + id' not in js, f"{pagina}: nessun id messo così com'è")
+
 # --- quante volte si chiama Jack: per persona, per Team all'ora e per Team al giorno (20/12)
 C.PER_PERSONA_ORA, C.PER_TEAM_ORA, C.PER_TEAM_GIORNO = 1000, 1000, 3
 C._chiamate.clear()

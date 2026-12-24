@@ -167,7 +167,7 @@ ver(salvati.get("login") and salvati.get("registrazioni") and salvati.get("reset
 ver(not any(x in testo for x in (ANNA, BRUNO, CLOUDFLARE, RENDER)) and not re.search(r"\d{1,3}(\.\d{1,3}){3}[|']", testo),
     "nel database nessun indirizzo IP in chiaro")
 ver(all(k.startswith("ip.") for k in salvati["login"]) and all(k.startswith("ip.") for k in salvati["registrazioni"])
-    and set(salvati["reset"]) == {ia, "*"}, "solo impronte (e il conto totale dei recuperi)", list(salvati["reset"]))
+    and set(salvati["reset"]) == {ia}, "solo impronte", list(salvati["reset"]))
 
 adesso = time.time()
 dict.__setitem__(auth._FALLITI, "ip.vecchia|dino", [adesso - 16 * 60])                      # errore di 16 minuti fa
@@ -232,8 +232,8 @@ ver(all(x in sorgenti for x in ("generativelanguage.googleapis.com", "edge_tts",
 
 # ------------------------------------------------------------------ 6. il file d'esempio delle chiavi dice le cose giuste
 esempio = (RADICE / ".env.example").read_text(encoding="utf-8")
-ver('la chiave "service_role"' in esempio and 'la chiave "anon public"' not in esempio,
-    ".env.example: per Supabase serve la chiave service_role (con la «anon» Jack non legge niente)")
+ver('la "Secret key"' in esempio and 'NON la "Publishable"' in esempio and 'la chiave "anon public"' not in esempio,
+    ".env.example: per Supabase serve la chiave segreta (con quella pubblica Jack non legge niente)")
 ver("# IP_DA_INTESTAZIONE=" in esempio and "\nIP_DA_INTESTAZIONE=" not in esempio,
     ".env.example: IP_DA_INTESTAZIONE e' spiegata, ma spenta finche' non serve")
 ver(all(not riga.strip() or riga.startswith("#") or re.fullmatch(r"[A-Z][A-Z0-9_]*=.*", riga) for riga in esempio.splitlines()),

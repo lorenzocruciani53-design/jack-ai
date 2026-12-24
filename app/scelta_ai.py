@@ -15,6 +15,7 @@ Qui non si chiama nessuna AI e non si guarda se c'e' posto: lo fa ai_router, che
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 from . import campi
@@ -88,6 +89,12 @@ CLASSIFICA[APP] = (("oss", MEDIO), ("ultra", MEDIO), ("glm", MEDIO), ("super", S
 # Qwen su Groq non ce la fanno. Il piano lo fanno le BOZZE, i conti e il controllo le PAGINE.
 RICERCA = "ricerca"
 CLASSIFICA[RICERCA] = (("super", MEDIO), ("ultra", MEDIO), ("gemma", SPENTO), ("glm", MEDIO), ("oss", MEDIO))
+# Chi decide in un attimo se prima di rispondere conviene guardare sul web (smista.py): una riga sola, quindi le due piu' svelte.
+SMISTA = "smista"
+CLASSIFICA[SMISTA] = (("super", SPENTO), ("qwen", SPENTO))
+# Chi rilegge una risposta gia' data (rilettura.py): nessuno aspetta, quindi pensa. gpt-oss e Qwen no: hanno 100 risposte al giorno, servono a chi scrive.
+RILEGGE = "rilegge"
+CLASSIFICA[RILEGGE] = (("super", ALTO), ("ultra", MEDIO))
 # Una domanda da ragionare a fondo (ragionamento.profonda) o un lavoro lungo, qualunque sia il campo.
 A_FONDO = (("ultra", MEDIO), ("super", ALTO), ("glm", ALTO), ("oss", ALTO))
 
@@ -152,13 +159,19 @@ def scaletta(campo: str, a_fondo: bool = False, pensiero_minimo: str = SPENTO, r
     return fuori + seconde
 
 
+def quanto_scrivere(servizio: str, modello: str) -> dict:
+    """Su Cloudflare gpt-oss si ferma da solo dopo 256 token (pensieri compresi) se non gli si dice quanto puo' scrivere: le risposte
+    uscivano tagliate dopo un centinaio di parole (visto nell'esame del 23/12/2026). Gli altri modelli scrivono finche' serve."""
+    return {"max_tokens": 6000} if servizio == "cloudflare" and "gpt-oss" in modello else {}
+
+
 def parametri(servizio: str, modello: str, pensiero: str) -> dict:
     """Come si dice a ogni servizio quanto pensare (provato su ognuno il 22/12). {} = come fa da solo."""
     m = modello.lower()
     if servizio == "openrouter":
         return {}  # ci pensa ai_router._parametro_pensiero
     if "gpt-oss" in m:
-        return {"reasoning_effort": {SPENTO: "low", MEDIO: "medium", ALTO: "high"}.get(pensiero, "medium")}
+        return {"reasoning_effort": {SPENTO: "low", MEDIO: "medium", ALTO: "high"}.get(pensiero, "medium"), **quanto_scrivere(servizio, modello)}
     if servizio == "groq" and "qwen" in m:
         return {"reasoning_effort": "none"} if pensiero != ALTO else {}
     if servizio in ("cloudflare", "nvidia_nim") and pensiero != ALTO and ("gemma" in m or "qwen" in m or "glm" in m or "super-vl" in m):
@@ -166,6 +179,19 @@ def parametri(servizio: str, modello: str, pensiero: str) -> dict:
     if servizio == "nvidia_nim" and "nemotron" in m and pensiero == SPENTO:
         return {"chat_template_kwargs": {"enable_thinking": False}}
     return {}
+
+
+def pensa_al_massimo(servizio: str, modello: str, parole: int) -> dict:
+    """Un tetto a quanto pensa, per chi lo capisce: Super, che di suo a volte pensa due minuti (provato il 23/12/2026: con un tetto di 500
+    ha smesso a 499 e ha risposto, in 8 secondi invece di 26), e la piccola Lightning (24/12: 7 secondi invece di 78 e di 116). {} = non c'e' modo di dirglielo."""
+    return {"reasoning_budget": parole} if servizio == "nvidia_nim" and re.search("super-vl|lightning", modello.lower()) else {}
+
+
+# La piu' piccola arriva quando le altre sono piene, e chi scrive sta gia' aspettando: per una riga da mandare pensava due minuti. Un testo lo scrive di getto,
+# per il resto pensa un attimo (parole di pensiero).
+LA_PICCOLA_PENSA = 400
+LA_BRAVA_PENSA = 2000      # chi ragiona a fondo: senza tetto a volte due minuti, con questo meno di uno
+DI_GETTO = frozenset({campi.TESTO, campi.CHIACCHIERA, campi.TRADUZIONE, campi.RIASSUNTO})
 
 
 def cervello_di(modello: str) -> str:

@@ -1,7 +1,7 @@
 """I programmi Python avviati con «Avvia» (static/code.js, workerIsolato) girano in una cornice isolata: le richieste che fanno al sito di
 Jack partono senza l'accesso di chi li avvia. Provato in un browser vero contro un piccolo server qui dentro; niente rete, niente Jack.
 Serve Chrome o Edge: se non c'e' restano i controlli sul codice."""
-import http.server, json, pathlib, re, subprocess, sys, tempfile, threading
+import hashlib, http.server, json, pathlib, re, subprocess, sys, tempfile, threading
 RADICE = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RADICE / "tests"))
 import pagina_vera
@@ -17,6 +17,13 @@ def ver(c, n, extra=""):
 
 codice = (RADICE / "static" / "code.js").read_text(encoding="utf-8").replace("\r\n", "\n")
 funzione = re.search(r"  function workerIsolato\(.*?\n  \}\n", codice, re.S).group(0)
+gira = re.search(r"  const RIQUADRO = .*?\n  function faiGirare\(.*?\n  \}\n", codice, re.S).group(0)
+# La pagina vuota in cui gira (app/rotte_code.py), presa dal file: qui Jack non parte. Il numero nell'indirizzo cambia insieme a lei, se
+# no chi l'ha gia' nel browser resterebbe a quella vecchia.
+riquadro = re.search(r'_RIQUADRO = \"\"\"(.*?)\"\"\"', (RADICE / "app" / "rotte_code.py").read_text(encoding="utf-8"), re.S).group(1)
+IMPRONTE = {"1": "ffa1f27072a7"}
+ver(IMPRONTE.get(re.search(r'"/code/riquadro\?v=(\d+)"', gira)[1]) == hashlib.sha256(riquadro.encode()).hexdigest()[:12],
+    "pagina dei programmi cambiata: cambia anche il numero «?v=» in static/code.js, e scrivi qui l'impronta nuova", hashlib.sha256(riquadro.encode()).hexdigest()[:12])
 ver(codice.count("new Worker(") == 1 and "new Worker(" in funzione and 'setAttribute("sandbox", "allow-scripts")' in funzione,
     "nella pagina di Jack nessun programma parte fuori dalla cornice isolata")
 
@@ -36,10 +43,12 @@ const risposta = (w, dato) => new Promise((si) => { w.onmessage = (e) => si(e.da
   esiti.isolato = await risposta(w, { chi: "isolato" }); // mandato prima che la cornice sia pronta
   esiti.ancora = await risposta(w, { chi: "isolato" });
   esiti.rotto = await risposta(workerIsolato("questo non e' un programma ("));
-  const vero = URL.createObjectURL, crea = document.createElement.bind(document);
-  document.createElement = (che) => { const f = crea(che); if (che === "iframe") Object.defineProperty(f, "srcdoc", { set: (t) => f.setAttribute("srcdoc", t.replace("try {", "try { Worker = null;")) }); return f; };
+  const vera = faiGirare;
+  faiGirare = (cornice, html, nonArriva) => vera(cornice, html.replace("try {", "try { Worker = null;"), nonArriva);
   esiti.negato = await risposta(workerIsolato(programma)); // un browser che nella cornice non lascia partire programmi
-  document.createElement = crea;
+  faiGirare = (cornice, html, nonArriva) => { vera(cornice, html, nonArriva); cornice.src = "/niente"; };
+  esiti.senza_rete = await risposta(workerIsolato(programma)); // la pagina non arriva: al suo posto quella d'errore del browser
+  faiGirare = vera;
   // La pagina va a prendere per lui solo i pezzi di Python, e senza l'accesso.
   const portati = `const arrivati = {}, vuole = ["/pezzi/a.js", "/api/segreto?chi=porta", "/pezzi/../api/segreto?chi=porta", "/pezzi/manca.js"];
     onmessage = (e) => { if (!("pezzo" in e.data)) return vuole.forEach((d, n) => postMessage({ t: "porta", n, d: "ORIGINE" + d }));
@@ -54,7 +63,7 @@ const risposta = (w, dato) => new Promise((si) => { w.onmessage = (e) => si(e.da
   await fetch("/esito", { method: "POST", body: JSON.stringify(esiti) });
 })().catch((e) => fetch("/esito", { method: "POST", body: JSON.stringify({ errore: String(e && e.stack || e) }) }));
 """
-PAGINA = f"<!doctype html><meta charset='utf-8'><title>prova</title><body><script>\n{funzione}\n{SCENARI.replace('</script', '<\\/script')}\n</script></body>"
+PAGINA = f"<!doctype html><meta charset='utf-8'><title>prova</title><body><script>\n{gira}\n{funzione}\n{SCENARI.replace('</script', '<\\/script')}\n</script></body>"
 arrivate, esito, finito = [], {}, threading.Event()
 
 
@@ -73,6 +82,10 @@ class Server(http.server.BaseHTTPRequestHandler):
         elif self.path.startswith("/pezzi/"):
             arrivate.append(("pezzo", self.path, "jack_session" in (self.headers.get("Cookie") or "")))
             self._manda("ecco") if self.path == "/pezzi/a.js" else self.send_error(404)
+        elif self.path.startswith("/code/riquadro"):
+            self._manda(riquadro, "text/html", **{"Content-Security-Policy": "sandbox allow-scripts"})
+        elif self.path == "/niente":
+            self.send_error(503)
         else:
             self._manda(PAGINA, "text/html", **{"Set-Cookie": "jack_session=segreto; HttpOnly; SameSite=Lax; Path=/"})
 
@@ -112,7 +125,8 @@ if browser:
         ver(esito.get("portati") == {"0": "ecco", "1": None, "2": None, "3": None} and esito.get("senza_pezzi") == {"0": None, "1": None, "2": None, "3": None}
             and not [x for x in arrivate if x[0] == "porta"] and [x for x in arrivate if x[0] == "pezzo"] and not [x for x in arrivate if x[0] == "pezzo" and x[2]],
             "la pagina porta solo i pezzi di Python, e senza l'accesso", (esito, arrivate))
-        ver(esito.get("rotto") == "rotto" and esito.get("negato") == "rotto", "se il programma non si carica, o il browser non lo lascia partire, lo si sa", esito)
+        ver(esito.get("rotto") == "rotto" and esito.get("negato") == "rotto" and esito.get("senza_rete") == "rotto",
+            "se il programma non si carica, il browser non lo lascia partire o manca la rete, lo si sa", esito)
         ver(esito.get("infinito") == "gira" and esito["fermato"][1] == esito["fermato"][0] - 1, "un programma senza fine si ferma e la cornice sparisce", esito)
 else:
     print("OK   (nessun browser qui: resta il controllo sul codice)")

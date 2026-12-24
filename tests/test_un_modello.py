@@ -166,10 +166,12 @@ try:
     chk("…e risponde il prossimo (Ultra)", r[1][0] == ("openrouter", ULTRA), r[1])
 
     # 11. A voce: se ha risposto il gemello su NVIDIA, la chiamata dopo non torna su OpenRouter.
-    async def a_voce():
+    grande = ai_router._GEMELLI_NVIDIA[ai_router.MODELLO_VISIONE]
+
+    async def a_voce(*anche):
         ai_router.fissa_modello()
         ai_router._SOLO_VELOCE.set(True)
-        rotti = {(p, m) for p, ms in CATALOGO.items() if p != "nvidia_nim" for m in ms}
+        rotti = {(p, m) for p, ms in CATALOGO.items() if p != "nvidia_nim" for m in ms} | set(anche)
         guasti.update(rotti)  # la prima volta Groq e Cloudflare sono pieni: risponde il gemello su NVIDIA
         await ai_router._chiama_con_riserve([{"role": "user", "content": "a"}], LIGHTNING, None)
         guasti.difference_update(rotti)
@@ -182,10 +184,15 @@ try:
     config.GROQ_API_KEY = "finta"
     try:
         dopo = asyncio.run(a_voce())
+        prima_volta = list(chiamate)
+        da_capo()
+        dopo_piccola = asyncio.run(a_voce(("nvidia_nim", grande)))
     finally:
         config.GROQ_API_KEY = chiave_groq
     chk("a voce, col gemello NVIDIA: la seconda chiamata va al gemello, non su OpenRouter",
-        dopo == [("nvidia_nim", gemello)], dopo)
+        dopo_piccola == [("nvidia_nim", gemello)], dopo_piccola)
+    chk("a voce, finite le quote degli altri, risponde la sorella grande e non la piu' piccola",
+        dopo == [("nvidia_nim", grande)] and ("nvidia_nim", gemello) not in prima_volta, prima_volta)
 
     # 8. Il nome base: lo stesso modello su servizi diversi.
     chk("nome base: Qwen su Groq e su Cloudflare", ai_router._nome_base("@cf/qwen/qwen3.8-27b") == ai_router._nome_base("qwen/qwen3.8-27b"))

@@ -26,6 +26,7 @@ Posto potenziato
   tutto suo («plus_potenziato» in crediti.py), e non tocca la scorta.
 - Si da' solo con l'abbonamento attivo e pagato (non in prova). Salendo si paga subito la parte dei giorni che
   restano; togliendolo, i giorni non usati diventano credito sul prossimo rinnovo.
+- Un posto vale per una persona alla settimana: tolto a uno e dato a un altro, per il secondo parte da lunedi' (segna_posti).
 - Le foto top si pagano coi crediti (piani.prenota_foto): per chi ha Jack dal Team, dalla scorta.
 - A chi paga: un avviso all'80% e uno quando il monte e' finito, una volta a settimana. Mai ricariche automatiche.
 - Crediti in piu' per il Team: si comprano a pacchetti, solo con un OK esplicito, e non scadono.
@@ -48,7 +49,7 @@ FASCE_IN_VENDITA = set(TEAM_FASCE)
 MESI_ANNO = 10                                     # l'anno costa 10 mesi
 MONTE = {5: 5000, 15: 10000, 50: 20000}            # crediti a settimana del monte, per fascia
 MONTE_PROVA = 2000                                 # in prova: un assaggio
-VERSIONE_CONDIZIONI_TEAM = "2026-12-20"  # le condizioni del Team (/condizioni-team) che chi paga ha accettato
+VERSIONE_CONDIZIONI_TEAM = "2026-12-24"  # le condizioni del Team (/condizioni-team) che chi paga ha accettato
 POTENZIATO = 4900                                  # centesimi al mese per un posto potenziato (l'anno: 10 mesi)
 LIMITE_PREDEFINITO = 0.25                          # senza un limite scelto: un quarto della scorta a persona
 PACCHETTI_TEAM = (25, 50, 100)                     # euro: crediti in piu' per il Team (crediti.crediti_per_euro)
@@ -231,6 +232,7 @@ def _salva(tid: str, r: dict) -> tuple[dict, list[str]]:
                   potenziati=int(r.get("potenziati") or 0), voce_potenziati=str(r.get("voce_potenziati") or ""),
                   piano="plus", controllato=time.time())
         t["abbonamento"] = ab
+        segna_posti(t)
         if r["stato"] in STATI_VIVI:
             t["prova_fino"] = min(t.get("prova_fino") or "", datetime.now(timezone.utc).isoformat())  # la prova la gestisce Stripe
         salvato.update(ab)
@@ -408,10 +410,20 @@ async def potenzia(username: str, persona: str, si: bool) -> dict:
                 "proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"})
     except pg.ErroreStripe as exc:
         raise pg.PagamentoError("Il cambio non è riuscito: riprova tra poco.") from exc
-    await asyncio.to_thread(team.cambia, t["id"], lambda x: x.__setitem__("potenziati", scelti))
+
+    def metti(x: dict) -> None:
+        segna_posti(x)  # prima del cambio: chi ne ha avuto uno fin qui questa settimana
+        x["potenziati"] = scelti
+
+    await asyncio.to_thread(team.cambia, t["id"], metti)
     sub = await pg._stripe("GET", f"/subscriptions/{ab['id']}")
     await _registra(sub)
     quanto = pg._euro(prezzo_potenziato(ab.get("periodo") or "mese")) + (" all'anno" if ab.get("periodo") == "anno" else " al mese")
+    if si and sub.get("pending_update"):  # non ancora pagato: finche' non lo e' il posto non vale (_coi_posti)
+        return {"fatto": False, "testo": "La banca chiede una conferma: apri «Carta e fatture» per completare il pagamento. Il posto potenziato parte appena è pagato."}
+    if si and _aspetta_lunedi(await asyncio.to_thread(team.leggi, t["id"]) or {}, persona):
+        nome = await asyncio.to_thread(team.nome_di, persona)
+        return {"fatto": True, "testo": f"Fatto: posto potenziato dato, {quanto} in più. Questa settimana l'ha già usato un'altra persona: per {nome} parte da lunedì."}
     if si:
         return {"fatto": True, "testo": f"Fatto: posto potenziato dato, {quanto} in più. La parte per i giorni che restano è stata addebitata adesso."}
     return {"fatto": True, "testo": "Fatto: posto potenziato tolto. I giorni non usati vengono scalati dal prossimo rinnovo."}
@@ -441,6 +453,7 @@ async def account_eliminato(username: str) -> None:
         return
     if any(m != username for m in t.get("membri", {})):
         def esci(x: dict) -> None:
+            team._posto_di(x, username)
             x.get("membri", {}).pop(username, None)
             team._annota(x, username, "ha eliminato il suo account ed è uscito dal Team")
             team.nomina_capo_se_manca(x)  # il Team non resta senza titolare (o senza soci)
@@ -701,13 +714,39 @@ def dal_monte(username: str) -> str:
     return t["id"]
 
 
-def _ha_potenziato(t: dict, username: str) -> bool:
-    """Il posto potenziato vale per i primi «potenziati» (quanti ne paga l'abbonamento) di quelli scelti, ancora nel Team."""
+def _coi_posti(t: dict) -> list[str]:
+    """Chi ha un posto potenziato: i primi «potenziati» (quanti ne paga l'abbonamento) di quelli scelti, ancora nel Team."""
     ab = t.get("abbonamento") or {}
     if ab.get("stato") not in ("active", "past_due"):
-        return False
+        return []
     scelti = [u for u in (t.get("potenziati") or []) if u in (t.get("membri") or {})]
-    return username in scelti[:max(0, int(ab.get("potenziati") or 0))]
+    return scelti[:max(0, int(ab.get("potenziati") or 0))]
+
+
+def segna_posti(t: dict) -> None:
+    """I posti potenziati di questa settimana, sui dati gia' aperti: chi ne ha avuto uno, e quanti se ne sono pagati insieme al
+    massimo. Quando i posti pagati li hanno gia' avuti altri, chi ne riceve uno aspetta lunedi': se no lo stesso posto, spostato
+    ogni giorno da una persona all'altra, dava a tutto il Team l'uso di una settimana intera a testa."""
+    posti, adesso = t.get("posti") or {}, _coi_posti(t)
+    if not posti and not adesso:
+        return
+    if posti.get("settimana") != _settimana():
+        posti = {"settimana": _settimana(), "usati_da": [], "massimo": 0}
+    massimo, usati_da = max(posti["massimo"], len(adesso)), list(posti["usati_da"])
+    for u in adesso:
+        if u not in usati_da and len(usati_da) < massimo:
+            usati_da.append(u)
+    t["posti"] = {"settimana": posti["settimana"], "usati_da": usati_da, "massimo": massimo}
+
+
+def _aspetta_lunedi(t: dict, username: str) -> bool:
+    posti = t.get("posti") or {}
+    return username in _coi_posti(t) and posti.get("settimana") == _settimana() and username not in posti["usati_da"]
+
+
+def _ha_potenziato(t: dict, username: str) -> bool:
+    """Ha un posto potenziato che vale gia' (non da lunedi')?"""
+    return username in _coi_posti(t) and not _aspetta_lunedi(t, username)
 
 
 def potenziato(username: str) -> bool:
