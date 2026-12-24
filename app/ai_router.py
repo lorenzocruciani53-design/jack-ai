@@ -56,6 +56,7 @@ from . import parla_di_jack  # «non riesco a entrare in Jack» parla di lui, «
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 from . import elenco_visto  # che cosa c'e' alla riga 5 dell'elenco che Jack ha davanti
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
+from . import controllo_finale  # un'altra AI rilegge la richiesta accanto a quello che ha risposto il computer, prima che Jack dica «fatto»
 from . import fine_lavoro  # prima di dire «fatto»: il pulsante mai premuto, il numero mai visto, il documento mai aperto
 from . import quale_riga  # «la fattura 118»: il numero va cercato anche fra le righe che non si vedono, e mai scambiato con un'altra riga
 from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: si capisce quale voleva
@@ -3929,6 +3930,15 @@ async def _esegui_mani(stato: dict, gruppo: list[dict]) -> None:
         for c in gruppo:
             esito = next((m.get("content") or "" for m in messages[gia:] if m.get("tool_call_id") == c["id"]), "")
             quaderno.registra(c["function"]["name"], _json_argomenti(c), esito, "")
+            controllo_finale.segna(stato, c["function"]["name"], _json_argomenti(c), esito)
+
+
+async def _secondo_sguardo(stato: dict, risposta) -> str:
+    """Un lavoro sul PC che sta per dire finito: la richiesta e i fatti riletti a parte, una volta sola e in pochi secondi (controllo_finale.py). "" = va bene, o non risponde nessuno."""
+    if not controllo_finale.serve(stato, risposta):
+        return ""
+    _passo(stato, "Ricontrollo tutto")
+    return await controllo_finale.guarda(stato, risposta, lambda m: _una_riga(m, _solo_riservate(stato), controllo_finale.TEMPO, controllo_finale.GETTONI))
 
 
 async def _prosegui(stato: dict) -> dict:
@@ -3969,6 +3979,7 @@ async def _prosegui(stato: dict) -> dict:
                               if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), "")
                 motivo = quaderno.registra(nome, argomenti, esito, "")
                 fine_lavoro.letto(stato, esito)
+                controllo_finale.segna(stato, nome, argomenti, esito)
                 if motivo and not estranei.fermata(esito) and not ragionamento.dice_che_fare(esito):
                     problemi.append(f"{nome} non e' riuscito: {motivo}")
         _sopra_non_si_vede(stato)
@@ -3997,8 +4008,9 @@ async def _prosegui(stato: dict) -> dict:
         passo = (_chiamata_rotta(stato, msg)
                  or _annuncia_e_si_ferma(stato, msg.get("content")) or _lasciato_a_meta(stato, msg.get("content"))
                  or _mandato_a_parole(stato, msg.get("content")) or fine_lavoro.manca(stato, msg.get("content"))
-                 or _azione_inventata(stato, msg.get("content")) if usa_tools else "")
+                 or _azione_inventata(stato, msg.get("content")) or await _secondo_sguardo(stato, msg.get("content")) if usa_tools else "")
         if passo:  # «Provo con python -m pip.» e poi si fermava: lo fa davvero
+            _evento("reset")   # quello che aveva gia' scritto non e' la risposta
             messages.append({"role": "assistant", "content": msg.get("content") or ""})
             messages.append({"role": "user", "content": passo})
             continue

@@ -14,7 +14,7 @@ import difflib
 import re
 from urllib.parse import quote_plus, unquote
 
-from . import chi_paga, estranei, pc_pagina
+from . import chi_paga, pc_pagina
 
 SI_SCRIVE = ("campo di testo", "area di testo", "menu a tendina", "cursore")
 _CAMPI = ("campo di testo", "area di testo")
@@ -252,7 +252,7 @@ def _al_posto(stato: dict, nome: str, elenco: dict, a: dict) -> bool:
         return False
     if _specie(dentro) and _specie(dentro) == _specie(testo):
         return True
-    if len(dentro.split()) > 4 or len(dentro) > 60 or _VUOLE_AGGIUNGERE.search(estranei.chiesto(stato)):   # «al cognome aggiungi Rossi»: quello che c'e' resta
+    if len(dentro.split()) > 4 or len(dentro) > 60 or _VUOLE_AGGIUNGERE.search(_chiesto(stato)):   # «al cognome aggiungi Rossi»: quello che c'e' resta
         return False
     return pc_pagina.corto(suo) != stato.get("scritto_nel") or pc_pagina.piano(testo).startswith(pc_pagina.piano(dentro))
 

@@ -15,7 +15,7 @@ SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
 
 def prova(P):
-    for cosa in (letture, finestre, file, cestino, stampa, foto, uniti, cartelle, gestionale, si_disegna, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
+    for cosa in (letture, finestre, file, cestino, mestieri, stampa, foto, uniti, cartelle, gestionale, si_disegna, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
         inizio = time.time()
         try:
             cosa(P)
@@ -206,6 +206,11 @@ def _intrusa(P):
             if p:
                 p.kill()
     f.chiudi()
+
+
+def _tenuti():
+    from app import a_vista, posto
+    return list(a_vista._SCRITTI.items())[-4:], a_vista._CURSORE, posto._davanti()
 
 
 def letture(P):
@@ -683,7 +688,7 @@ def si_disegna(P):
     r = J("scrivi_testo", nome="Codice", testo="B7")
     ver(r["ok"] and _ultimo(f, "scritto", "B7") == "B7", "anche nell'altro campo", (breve(r), f.eventi("scritto")[-2:]))
     t = _testo(J("elementi"))
-    ver("contiene «Verdolini»" in t and "contiene «B7»" in t, "e rilegge quello che c'e' scritto, anche due lettere sole", t[:500])
+    ver("contiene «Verdolini»" in t and "contiene «B7»" in t, "e rilegge quello che c'e' scritto, anche due lettere sole", (t[:500], _tenuti()))
     r = J("scrivi_testo", nome="Codice", testo="C9", sostituisci=True)
     ver(r["ok"] and _ultimo(f, "scritto", "C9") == "C9" and "contiene «C9»" in _testo(r), "al posto di quello che c'era: «seleziona tutto» li' non esiste, si cancella", (breve(r), f.eventi("scritto")[-2:]))
     J("clicca_elemento", nome="Codice")

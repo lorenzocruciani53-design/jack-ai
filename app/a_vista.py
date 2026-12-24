@@ -50,9 +50,9 @@ def col_cursore(finestra: int) -> dict | None:
     return _CURSORE.get(finestra)
 
 
-def scritto(finestra: int, campo: dict, testo: str) -> None:
-    """Jack ha scritto in quel campo: adesso dovrebbe contenere questo."""
-    _SCRITTI[(finestra, campo["n"])] = testo
+def scritto(finestra: int, campo: dict, testo: str, adesso: str = "") -> None:
+    """Jack ha scritto in quel campo: adesso dovrebbe contenere questo. adesso: solo quello che ha battuto; se il campo sembrava pieno, ed era il cursore preso per un 1, c'e' solo quello."""
+    _SCRITTI[(finestra, campo["n"])] = tuple(dict.fromkeys((testo, adesso or testo)))
     _SCRITTI.move_to_end((finestra, campo["n"]))
     while len(_SCRITTI) > 80:
         _SCRITTI.popitem(last=False)
@@ -60,7 +60,13 @@ def scritto(finestra: int, campo: dict, testo: str) -> None:
 
 def _coi_miei(finestra: int, viste: list[dict]) -> list[dict]:
     qui = (_CURSORE.get(finestra) or {}).get("n")
-    return [{**e, "v": raddrizza(e["v"], _SCRITTI.get((finestra, e["n"]), ""), e["n"] == qui)} if e["t"] == "Edit" and e["v"] else dict(e) for e in viste]
+
+    def giusto(e: dict) -> str:
+        for suo in _SCRITTI.get((finestra, e["n"]), ()):
+            if suo and (v := raddrizza(e["v"], suo, e["n"] == qui)) == suo:
+                return v
+        return raddrizza(e["v"], "", e["n"] == qui)
+    return [{**e, "v": giusto(e)} if e["t"] == "Edit" and e["v"] else dict(e) for e in viste]
 
 
 def tace(dati: dict) -> bool:

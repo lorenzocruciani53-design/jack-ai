@@ -194,6 +194,10 @@ ver(V("361", "36", True) == "36" and V("362", "36", True) == "362", "col cursore
 C = {"n": "Scaffale", "t": "Edit", "x": 50, "y": 50, "z": (10, 40, 90, 60), "p": False, "v": "87 |", "c": False, "s": "", "img": True}
 a_vista.scritto(7, C, "B7")
 ver(a_vista._coi_miei(7, [C])[0]["v"] == "B7" and a_vista._coi_miei(8, [C])[0]["v"] == "87", "vale per quel campo di quella finestra")
+a_vista.scritto(7, C, "|B7", "B7")   # il campo era vuoto, ma il cursore sembrava una lettera: quello che si legge dopo e' solo quello che ha battuto
+ver(a_vista._coi_miei(7, [C])[0]["v"] == "B7", "anche se il campo vuoto sembrava pieno", a_vista._coi_miei(7, [C]))
+a_vista.scritto(7, C, "A1B7", "B7")
+ver(a_vista._coi_miei(7, [{**C, "v": "A187"}])[0]["v"] == "A1B7" and a_vista._coi_miei(7, [{**C, "v": "C4"}])[0]["v"] == "C4", "aggiunto in coda a quello che c'era davvero, o cambiato dopo")
 a_vista.cliccato(7, C)
 ver(a_vista.col_cursore(7) is C and a_vista.col_cursore(8) is None, "si sa in che campo si e' cliccato")
 a_vista.cliccato(7, {"n": "Registra", "t": "Button", "img": True})

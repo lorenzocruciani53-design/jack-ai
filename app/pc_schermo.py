@@ -1414,7 +1414,7 @@ def scrivi_testo(a: dict) -> str:
             com_erano = _incolla(pg, testo)
             mano.mio()
     if visto and (testo or sostituisci):
-        a_vista.scritto(davanti, visto, testo if sostituisci else str(visto.get("v") or "") + testo)
+        a_vista.scritto(davanti, visto, testo if sostituisci else str(visto.get("v") or "") + testo, testo)
     if invio:
         a_vista.cliccato(davanti, None)
         if com_erano is not None:

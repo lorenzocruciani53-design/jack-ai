@@ -22,7 +22,7 @@ def _chi_la_apre(nome: str) -> str:
         tutti = posto._albero()
         pid = next((p for p, (_padre, n) in tutti.items() if n == nome), 0)
         fila = []
-        while pid in tutti and len(fila) < 8:
+        while pid and pid in tutti and len(fila) < 8:
             fila.append(tutti[pid][1])
             pid = tutti[pid][0]
         return " < ".join(fila)
