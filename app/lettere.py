@@ -63,10 +63,10 @@ class Lettera:
     mai: re.Pattern | None
     dillo: str                     # la frase che va prima del testo
     avviso: tuple = ()             # quanto prima va mandata: (6, "mesi", la frase col giorno gia' contato, la frase se e' tardi). Vedi col_giorno
-    prima: str = ""                # che cosa chiede il testo se lui vuole andarsene prima. Vedi preavviso
+    prima: tuple = ()              # le due frasi del testo, se lui vuole andarsene prima: il preavviso vero, e la richiesta. Vedi preavviso
 
 
-def _l(schede: str, *quando: str, mai: str = "", dillo: str = "", avviso: tuple = (), prima: str = "") -> Lettera:
+def _l(schede: str, *quando: str, mai: str = "", dillo: str = "", avviso: tuple = (), prima: tuple = ()) -> Lettera:
     return Lettera(tuple(s.strip() for s in schede.split(" + ") if s.strip()), tuple(re.compile(rf"\b(?:{q})") for q in quando), re.compile(rf"\b(?:{mai})") if mai else None, dillo, avviso, prima)
 
 
@@ -135,7 +135,7 @@ LETTERE = (
        dillo="Va mandata per raccomandata o PEC con 6 mesi di preavviso (3 se è un contratto per studenti). Se il contratto non ti lascia uscire quando vuoi, ci va scritto anche un motivo grave, "
              "come un trasferimento di lavoro o una malattia.",
        avviso=(6, "mesi", "Per andare via {quando} deve arrivare entro {entro}.", "Se arriva oggi, i 6 mesi finiscono {fine}: fino a quel giorno l'affitto si paga, a meno che il proprietario accetti di finire prima."),
-       prima="chiede al proprietario se accetta di finire prima"),
+       prima=("Le comunico che lascio la casa con 6 mesi di preavviso.", "Vorrei però andare via {quando}: le chiedo se accetta di chiudere il contratto prima.")),
     _l("Casa in affitto: chi paga le riparazioni + Casa in affitto con muffa o guasti: pagare meno?", _ROTTO, r"padron\w+ di casa|proprietari|locator|affitt",
        dillo="Mandala per raccomandata o PEC, con le foto e un termine per riparare, e intanto continua a pagare l'affitto: smettere da soli è rischioso."),
     _l("Infiltrazioni dal piano di sopra: chi paga i danni", r"infiltr|perdita|perde\b|macchia|bagnat|acqua", r"vicin|piano di sopra|condomin|amministrat|soffitto",
@@ -314,8 +314,10 @@ def preavviso(lettera: Lettera | None, chiesto: str, oggi: date) -> tuple[str, s
                                                                 if oggi < d < tempo._sposta(oggi, quanto, unita) and tipo != "vicina" and not _RE_LA_MANDO.search(chiesto[:da])), "")
     if not (corto or presto):
         return "", ""
-    return f"{quanto} {unita}", (f"\n\n[Nota dell'app: nel testo il preavviso e' di {quanto} {unita}, e nessun altro numero: scrivi «con {quanto} {unita} di preavviso». Siccome vorrebbe finire prima, "
-                                 f"dopo il testo {lettera.prima}{f' ({presto})' if presto else ''}. Non scrivere che se ne va {presto or 'prima'} come se fosse gia' deciso.]")
+    vero, chiede = lettera.prima
+    # Le frasi gia' scritte, da copiare: con la spiegazione l'AI scriveva «le chiedo se accetta di chiudere il contratto con un preavviso di 6 mesi».
+    return f"{quanto} {unita}", (f"\n\n[Nota dell'app: il preavviso che ha in mente lui non basta. Nel testo ci sono queste due frasi, uguali, una dopo l'altra: «{vero}» «{chiede.format(quando=f'già {presto}' if presto[:3] in ('il ', 'l\'8', 'l\'1', 'tra', 'fra', 'a f') else 'il prima possibile')}» "
+                                 "Poi il motivo che ha detto lui. Di quando se ne va e dei mesi di preavviso il testo non dice altro.]")
 
 
 def col_preavviso(risposta: str, giusto: str) -> str:
@@ -379,6 +381,8 @@ def con_la_frase(risposta: str, dillo: str) -> str:
     """La risposta con la frase in cima, se l'AI non l'ha scritta (o l'ha cambiata). Quello che c'e' prima del testo e dice la stessa cosa se ne va."""
     if "present" in (risposta or "") or "comunicazione" in (risposta or ""):
         risposta = _RE_CON_LA_PRESENTE.sub(lambda m: m[1] + _COME_SI_DICE[m[2].lower()], risposta)   # «con la presente disdetto il contratto»
+    if dillo and "[" in (risposta or ""):   # una casella al posto del saluto: quello lo sa scrivere anche l'app
+        risposta = re.sub(r"(?im)^\[(?:saluto|saluti|formula di saluto)(?: iniziale)?\],?[ \t]*$", "Buongiorno,", risposta, count=1)
     if not dillo or not (risposta or "").strip() or _nuda(dillo) in _nuda(risposta):
         return risposta
     prima, recinto, dopo = risposta.partition("```")
