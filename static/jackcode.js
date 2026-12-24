@@ -90,6 +90,9 @@
   // si collega da solo. Se l'hai scollegato per sempre non lo chiede piu': si rifa' da «I tuoi PC».
   const ponte = () => (window.pywebview && window.pywebview.api && window.pywebview.api.collega_pc ? window.pywebview.api : null);
   const aspetta = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // Password cambiata o «Esci da tutti»: il server non accetta piu' il codice di questo computer. Il programma lo tiene
+  // ancora, e quindi si crede collegato, ma va ricollegato da qui. La frase e' quella di ws_pc (rotte_code.py).
+  const daRifare = (st) => !!st?.configurato && st.stato === "errore" && /non più valido/i.test(st.messaggio || "");
   const nomeSistema = (s) => (/darwin|mac/i.test(s || "") ? "Mac" : /windows/i.test(s || "") ? (/\d/.test(s) ? s : "Windows") : s || "");
   async function elencoPc() {
     try { const r = await fetch("/api/code/pc"); return r.ok ? await r.json() : null; } catch { return null; }
@@ -223,8 +226,11 @@
       let st = {};
       try { st = (await p.stato_pc()) || {}; } catch { return; }
       if (st.rifiutato || !st.pc_id) return;
-      altro = !!st.configurato;
-      if (altro && (!st.utente || st.utente === account.username)) return; // gia' collegato a questo account
+      altro = !!st.configurato && !daRifare(st);
+      if (altro && (!st.utente || st.utente === account.username)) { // gia' collegato a questo account
+        if (st.stato !== "collegato") window.jackRicollegaPc(); // o quasi: il server puo' ancora dire di no
+        return;
+      }
       idQui = st.pc_id;
       mio = { pc_id: st.pc_id, sistema: nomeSistema(st.sistema), host: st.host || "" };
     } else {
@@ -239,6 +245,24 @@
     }
     proponiQuesto(mio, altro);
   }
+  // Per due minuti guarda se il server ha detto di no a questo computer (password appena cambiata, o «Esci da tutti»: vedi
+  // impostazioni.js). Se si', la domanda torna da sola, senza dover riaprire Jack.
+  let guardo = false;
+  window.jackRicollegaPc = async () => {
+    if (guardo) return;
+    guardo = true;
+    let no = false;
+    try {
+      for (let i = 0; i < 40 && !no && ponte(); i++) {
+        await aspetta(3000);
+        no = daRifare(await ponte().stato_pc());
+      }
+    } catch { /* la finestra si sta chiudendo */ }
+    guardo = false;
+    if (!no) return;
+    collegamentoTentato = false;
+    collegaDaSolo();
+  };
   async function proponiQuesto(mio, altro) {
     let scheda = null, finito = false, giri = 0;
     const collega = async () => {
@@ -1213,12 +1237,13 @@
         qui.innerHTML = "";
         if (st.pc_id && st.pc_id !== mioId) { mioId = st.pc_id; disegnaElenco(); }
         const mioPc = pcs.find((x) => x.id === st.pc_id);
-        const collegato = st.configurato && (!st.utente || st.utente === account?.username);
+        const rifare = daRifare(st);
+        const collegato = st.configurato && !rifare && (!st.utente || st.utente === account?.username);
         const pausa = collegato && (mioPc ? mioPc.pausa : st.pausa);
         const box = el("div", "code-box", `<div class="code-box-titolo">${IC.pc}<span>Questo computer</span></div>
           <p>${pausa ? "Scollegato per ora: Jack se lo ricorda, basta un tocco."
             : collegato ? (mioPc?.acceso ? `Collegato come <b>${esc(mioPc.nome)}</b>: Jack lo usa anche quando gli scrivi dal telefono.` : esc(scrittaPasso(st.messaggio || "Mi collego")))
-            : st.configurato ? "Adesso è collegato a un altro account di Jack." : "Collegalo per lavorarci con Jack, anche dal telefono."}</p>
+            : st.configurato && !rifare ? "Adesso è collegato a un altro account di Jack." : "Collegalo per lavorarci con Jack, anche dal telefono."}</p>
           ${st.da_spostare ? `<p class="code-box-nota">Sposta <b>Jack</b> nella cartella <b>Applicazioni</b> e riaprilo da lì: così resta collegato quando accendi il Mac e si aggiorna da solo.</p>` : ""}`);
         const mac = st.sistema === "mac";
         const questo = mac ? "questo Mac" : "questo PC";
@@ -1256,7 +1281,7 @@
           b.className = "btn-confermo";
           b.textContent = "Ricollega questo PC";
           b.addEventListener("click", async () => { b.disabled = true; await ricollega(mioPc); disegnaElenco(); disegnaQui(); });
-        } else if (o.configurato) {
+        } else if (o.configurato && !daRifare(o)) {
           testo.innerHTML = o.stato === "collegato"
             ? `Collegato come <b>${esc(o.nome || "PC")}</b>: dal telefono lo trovi in Jack Code, anche con Jack chiuso.`
             : esc(scrittaPasso(o.messaggio || "Mi collego a Jack online"));

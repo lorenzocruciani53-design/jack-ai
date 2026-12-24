@@ -38,5 +38,39 @@ import re
 sorgente = (pathlib.Path(__file__).resolve().parents[1] / "desktop" / "jack_windows.py").read_text(encoding="utf-8")
 schema = re.search(r're\.fullmatch\(r"(jackpc[^"]+)", codice\)', sorgente)[1]
 ver(re.fullmatch(schema, codice) and re.fullmatch(schema, vecchio), "Jack.exe accetta tutti e due i formati")
+
+# Un singhiozzo del database mentre si guarda un codice: il server non decide niente, il PC riprova da solo.
+from app import preferenze
+PC, interni = "c" * 32, preferenze.interni
+prima = cp.nuovo_codice("elio", pc_id=PC)
+ver(cp.riconosci(prima, PC) == ("elio", "suo"), "il codice di quel PC vale")
+preferenze.aggiorna_interni("elio", lambda d: d.__setitem__("_pc_gen", 1))  # «Esci da tutti gli altri dispositivi»
+dopo = cp.nuovo_codice("elio", pc_id=PC)
+ver(cp.riconosci(prima, PC)[0] is None and cp.riconosci(dopo, PC) == ("elio", "suo"), "dopo «Esci da tutti» vale solo quello nuovo")
+
+
+def con_un_errore(quale, cosa):
+    """La lettura numero `quale` non riesce, le altre si'."""
+    letture = []
+
+    def zoppo(utente):
+        letture.append(utente)
+        if len(letture) == quale:
+            raise OSError("tempo scaduto")
+        return interni(utente)
+    preferenze.interni = zoppo
+    try:
+        return cosa()
+    except OSError:
+        return "riprova"
+    finally:
+        preferenze.interni = interni
+
+
+esiti = [con_un_errore(n, lambda: cp.riconosci(prima, PC)[0]) for n in (1, 2, 3)]
+ver("elio" not in esiti and esiti[0] == "riprova", "col database che non risponde un codice non vale: si riprova", esiti)
+ver(cp.codice_da_mandare("elio", PC, vecchio) == dopo, "a un PC col codice di prima si manda quello nuovo")
+esiti = [con_un_errore(n, lambda: cp.codice_da_mandare("elio", PC, vecchio)) for n in (1, 2)]
+ver(esiti == [None, None], "e se il database non risponde non gli si manda niente: tiene il suo", esiti)
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

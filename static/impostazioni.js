@@ -748,6 +748,7 @@
         if (!r.ok) return r.errore;
         chiudi();
         window.JackAvvisi?.riprendi?.(); // le notifiche si sono spente dappertutto: qui si riaccendono
+        window.jackRicollegaPc?.(); // e questo computer si e' staccato: tra poco Jack chiede se ricollegarlo
         avviso(r.dati.scollegati ? `Password cambiata. Per sicurezza sono usciti gli altri dispositivi (${r.dati.scollegati}).` : "Password cambiata.", 7000);
         return null;
       },
@@ -1898,6 +1899,7 @@
       const x = await chiama("/api/esci-ovunque", { json: {} });
       if (!x.ok) return avviso(x.errore);
       window.JackAvvisi?.riprendi?.();
+      window.jackRicollegaPc?.();
       avviso(x.dati.scollegati ? `Scollegati ${x.dati.scollegati} dispositivi.` : "Eri collegato solo qui.");
       disegna();
     }, { pericolo: true })], "Se non riconosci un dispositivo, scollegalo e cambia la password. «Esci da tutti» stacca anche i PC collegati: per ricollegarli tocca «Collega» su ognuno.");
@@ -2622,6 +2624,7 @@
       const r = await chiama("/api/esci-ovunque", { json: {} });
       if (!r.ok) return r.errore;
       window.JackAvvisi?.riprendi?.(); // si sono spente dappertutto: qui si riaccendono
+      window.jackRicollegaPc?.();
       return r.dati.scollegati ? `Fatto: ho scollegato ${r.dati.scollegati} ${r.dati.scollegati === 1 ? "dispositivo" : "dispositivi"}. Resti collegato solo qui.` : "Eri collegato solo qui: non c'era niente da scollegare.";
     };
     const esciQui = () => { window.svuotaCacheJack?.(); location.href = "/logout"; };

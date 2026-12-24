@@ -314,7 +314,7 @@ _SOLO_GUARDA = re.compile(
 # pulsante, il ricontrollo non ha trovato niente, mancava un dato. Prima «mail mandata» dopo un «No» passava.
 _ESITO_NON_FATTO = re.compile(
     r"(?i)^\W*(ATTENZIONE: .{0,60}non risult|L'utente NON|NON MANDATO|NON ESEGUITO|NON CHIUSO|NON ERA APERTO|MANDATO NO|"
-    r"Non fatto|Non registrato|"
+    r"Non fatto|Non registrato|Non ancora online|"
     r"Nessun[ao]? (\w+ )?(e' stat|è stat|creat|eliminat|mandat|aggiunt)|Nessun[ao]? da |Manca|Mancano|Niente da salvare|"
     r"Sono \d+ persone: il massimo|Mandate 0 mail|Eliminate davvero 0 |Tolte 0 )")
 

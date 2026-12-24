@@ -9,12 +9,16 @@ link che si può mandare a chiunque, anche senza account: /app/<id>.
   la barra non si può togliere dall'app stessa.
 - L'app non parla con altri siti (CSP): quello che uno ci scrive resta nel suo browser. E non può chiedere
   password o codici, né fingersi una banca o un marchio.
+- Isolata com'è non potrebbe nemmeno ricordare niente: i suoi dati li tiene la cornice (_MEMORIA qui, static/app-online.js di là), quelli
+  di ogni app per conto loro, e quando si riapre li ritrova.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import secrets
+from collections import Counter
 from datetime import datetime, timezone
 from html import unescape
 
@@ -103,6 +107,79 @@ window.open = function (x, ...altro) {
 })();"""  # «ultimo» parla dopo il codice della pagina: se lei ha gia' deciso (preventDefault) non si tocca, se ha fermato l'evento vale lo stesso
 _INIZIO = re.compile(r"(?:\s|\ufeff|<!--(?:(?!-->).)*-->)*<!doctype[^<>]*>", re.I | re.S)
 
+# In una pagina isolata il browser non da' nessuna memoria: toccare localStorage e' un errore, e l'app che salvava qualcosa si fermava li'
+# (24/12/2026). Al suo posto ne trova uno che si usa uguale. Una pagina che lo nomina parte quando la cornice le ha dato i suoi dati, un attimo
+# dopo, e ogni modifica torna subito alla cornice che la tiene; le altre partono come sempre. sessionStorage dura finche' la pagina e' aperta.
+# Scritto senza «?.» e «??»: un telefono di qualche anno fa si fermerebbe qui, e la pagina resterebbe bianca.
+_RICORDA = re.compile(r"storage|localforage|persist", re.I)
+MASSIMO_RICORDI = 500_000  # caratteri per ogni app: lo stesso numero sta in static/app-online.js
+_MEMORIA = r"""((collega, pagina) => {
+const casa = location.origin, S = Storage.prototype, dentro = new WeakMap(), oNiente = (v) => (v === undefined ? null : v);
+for (const n of ["getItem", "setItem", "removeItem", "clear", "key"]) S[n] = function (...x) { return dentro.get(this)[n](...x); };
+Object.defineProperty(S, "length", { get() { return dentro.get(this).quanti(); }, enumerable: true, configurable: true });
+const cassetto = (nome, salva) => {
+  let dati = new Map();
+  const fa = {
+    getItem: (k) => oNiente(dati.get(String(k))),
+    setItem(k, v) {
+      const nuovi = new Map(dati).set(k = String(k), v = String(v));
+      if (JSON.stringify([...nuovi]).length > MASSIMO) throw new DOMException("Non c'è più posto per i dati di questa app.", "QuotaExceededError");
+      dati = nuovi;
+      salva(k, v);
+    },
+    removeItem: (k) => { if (dati.delete(k = String(k))) salva(k, null); },
+    clear: () => { for (const k of [...dati.keys()]) fa.removeItem(k); },
+    key: (n) => oNiente([...dati.keys()][n]),
+    quanti: () => dati.size,
+  };
+  const lui = new Proxy(Object.create(S), {
+    get: (o, k, io) => (k in o ? Reflect.get(o, k, io) : dati.get(k)),
+    set: (o, k, v) => { fa.setItem(k, v); return true; },
+    has: (o, k) => k in o || dati.has(k),
+    deleteProperty: (o, k) => { fa.removeItem(k); return true; },
+    ownKeys: () => [...dati.keys()],
+    getOwnPropertyDescriptor: (o, k) => (dati.has(k) ? { value: dati.get(k), writable: true, enumerable: true, configurable: true } : undefined),
+  });
+  dentro.set(lui, fa);
+  Object.defineProperty(window, nome, { get: () => lui, enumerable: true, configurable: true });
+  return (coppie) => { const prima = dati; dati = new Map(coppie); return prima; };
+};
+let tiene = false; // la cornice ha risposto: le modifiche vanno a lei
+const riempi = cassetto("localStorage", (k, v) => { if (tiene) parent.postMessage({ ricorda: [k, v] }, casa); });
+cassetto("sessionStorage", () => {});
+if (!pagina) { collega(); document.currentScript.remove(); return; }
+// La stessa app cambiata in un'altra scheda: si aggiorna, e chi ascolta «storage» lo viene a sapere come sempre.
+const altrove = (e) => {
+  if (e.source !== parent || !e.data || !(e.data.ricordi || e.data.cambiati)) return;
+  e.stopImmediatePropagation();
+  if (!tiene || !e.data.cambiati) return;
+  const prima = riempi(e.data.cambiati), ora = new Map(e.data.cambiati);
+  for (const key of new Set([...prima.keys(), ...ora.keys()])) {
+    const oldValue = oNiente(prima.get(key)), newValue = oNiente(ora.get(key));
+    if (oldValue !== newValue) dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue, url: location.href }));
+  }
+};
+const parti = () => {
+  clearInterval(chiede);
+  clearTimeout(basta);
+  document.open(); // toglie chi ascoltava: si ricomincia da qui
+  addEventListener("message", altrove);
+  collega();
+  document.write(pagina);
+  document.close();
+};
+const chiedi = () => parent.postMessage({ ricordi: location.pathname }, casa);
+addEventListener("message", (e) => {
+  if (e.source !== parent || !e.data || !Array.isArray(e.data.ricordi)) return;
+  riempi(e.data.ricordi);
+  tiene = true;
+  parti();
+});
+// Senza una cornice che risponda (un browser vecchio, che l'ha aperta da sola) parte lo stesso, e ricorda finche' resta aperta.
+const chiede = setInterval(chiedi, 150), basta = setTimeout(parti, parent === window ? 0 : 6000);
+chiedi();
+})""".replace("MASSIMO", str(MASSIMO_RICORDI))
+
 
 def da_aprire(html: bytes, browser: str, indirizzo: str) -> tuple[bytes, dict[str, str]]:
     """(la pagina, le intestazioni in piu') per chi la apre con quel browser. indirizzo: il suo, senza https://; cosi' «Ricomincia» la ricarica."""
@@ -111,7 +188,11 @@ def da_aprire(html: bytes, browser: str, indirizzo: str) -> tuple[bytes, dict[st
     testo = html.decode("utf-8", "replace")
     inizio = _INIZIO.match(testo)
     da = inizio.end() if inizio else 0
-    pagina = f"{testo[:da]}<script>{_NON_SERVE}{_COLLEGAMENTI if chiude else ''}document.currentScript.remove()</script>{testo[da:]}".encode()
+    ricorda = bool(_RICORDA.search(testo))  # allora arriva scritta tra virgolette, e la mette in scena _MEMORIA
+    scritta = json.dumps(testo.lstrip("\ufeff \t\r\n"), ensure_ascii=False).replace("<", "\\u003c") if ricorda else '""'
+    # _NON_SERVE per conto suo: vale in ogni browser, anche in uno che non capisse il resto. E di nuovo quando la pagina va in scena da capo.
+    pagina = (f"{testo[:da]}<script>{_NON_SERVE}document.currentScript.remove()</script><script>{_MEMORIA}(() => {{{_NON_SERVE}{_COLLEGAMENTI if chiude else ''}}}, {scritta})</script>"
+              f"{'' if ricorda else testo[da:]}").encode()
     if not chiude:
         return pagina, {}
     siti = [f"https://{s}{'' if '/' in s else '/'}{'' if '/' in s and not s.endswith('/') else '*'}"
@@ -156,6 +237,41 @@ def fuori(html: str) -> list[str]:
     pagina = _LINK.sub(lambda m: "" if _che(m[0]) & _INNOCUI else m[0], _SPAZI.sub(" ", html or ""))
     trovati = {s.lower().rstrip(".") for s in _SI_COLLEGA.findall(pagina)}
     return sorted(s for s in trovati if "." in s and s not in _CONOSCIUTI and not s.endswith(".tile.openstreetmap.org"))
+
+
+# Un'AI che si interrompe mentre scrive consegna meta' pagina senza dirlo (24/12/2026: quella di riserva si ferma a mille caratteri, in mezzo agli
+# stili, e dichiara di aver finito). Si vede solo dalla pagina: qualcosa e' rimasto aperto, o manca la chiusura.
+_APRE, _FINE_TAG = re.compile(r"<(?:(!--)|(/?)([a-z][^\s/>]*))", re.I), re.compile(r"""=\s*(["'])|>""")
+_SOLO_TESTO = {n: re.compile(rf"</{n}[\s/>]", re.I) for n in ("script", "style", "textarea", "title")}
+_SCATOLE = ("div", "main", "section", "article", "header", "footer", "nav", "aside", "form", "ul", "ol", "table", "button", "select", "svg", "h1", "h2", "h3")
+
+
+def a_meta(html: str) -> str:
+    """Che cosa manca a una pagina che si ferma a meta' («la chiusura </style>»); "" se e' intera."""
+    da, visti = 0, Counter()
+    while m := _APRE.search(html, da):
+        if m[1]:
+            da = html.find("-->", m.start() + 2) + 3
+            if da < 3:
+                return "la fine di un commento"
+            continue
+        nome, da = m[3].lower(), m.end()
+        while (fine := _FINE_TAG.search(html, da)) and fine[1]:  # un «>» tra le virgolette di un attributo non chiude niente
+            da = html.find(fine[1], fine.end()) + 1
+            if not da:
+                break
+        if not fine or not da:
+            return f"la fine di <{nome[:20]}"
+        da = fine.end()
+        visti[m[2] + nome] += 1
+        if not m[2] and nome in _SOLO_TESTO:
+            chiude = _SOLO_TESTO[nome].search(html, da)
+            if not chiude:
+                return f"la chiusura </{nome}>"
+            da = chiude.start()
+    if visti["html"] or visti["body"]:
+        return "" if visti["/html"] or visti["/body"] else "la chiusura </html>"
+    return next((f"la chiusura </{n}>" for n in _SCATOLE if visti[n] > visti["/" + n]), "")  # un pezzo di pagina, senza <html>
 
 
 # Banche, enti e marchi: una pagina fatta con Jack non puo' presentarsi come loro. Nel nome di un sito vivo (siti_vivi.py), che
@@ -250,6 +366,9 @@ def _pulisci_html(html: str, titolo: str = "") -> str:
                         "finto di prova usa un campo di testo normale).")
     if _sembra_truffa(titolo, chiaro):
         raise ErroreApp("Questa pagina non si può mettere online: chiede dati di carte o codici segreti, o sembra il sito di una banca, di un ente o di un marchio famoso.")
+    if manca := a_meta(html):  # Jack se n'e' gia' accorto, e sa che cosa manca (ai_router._pagina_a_meta): questa la leggerebbe una persona
+        log.warning("App online: pagina arrivata a meta', manca %s", manca)
+        raise ErroreApp("Non è andata: riprova tra poco.")
     # «Preparati a quel sito»: solo un invito ad andare piu' veloci. Verso un sito che poi non arriverebbe non serve a niente.
     html = _LINK.sub(lambda m: "" if _che(m[0]) & _ANTICIPA and any(s.lower() not in _CONOSCIUTI for s in re.findall(r"//([\w.-]+)", m[0])) else m[0], html)
     if "<html" not in html.lower() and "<body" not in html.lower():

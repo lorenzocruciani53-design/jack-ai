@@ -28,7 +28,10 @@ router = APIRouter()
 # server gli passa le richieste (app/collegamento_pc.py). Le regole su cosa si puo' toccare le
 # controlla il PC stesso (app/pc_strumenti.py).
 
-JACK_ONLINE = os.environ.get("JACK_ONLINE", "https://jack-ai-eu.onrender.com").rstrip("/")
+# Nel .env di un PC lo stesso nome puo' essere un interruttore («JACK_ONLINE=1»): qui conta solo se e' un indirizzo.
+JACK_ONLINE = os.environ.get("JACK_ONLINE", "").strip().rstrip("/")
+if not JACK_ONLINE.startswith("http"):
+    JACK_ONLINE = "https://jack-ai-eu.onrender.com"
 _ONLINE: dict = {"fermo": None}
 
 
