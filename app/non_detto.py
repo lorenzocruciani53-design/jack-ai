@@ -40,7 +40,7 @@ _RE_FIRMA_JACK = re.compile(r"\n[ \t]*(?:- |— )?Jack[ \t]*(?=\n?[ \t]*(?:```|\
 _RE_SENZA_OGGETTO = re.compile(r"\b(?:avvis\w+|cartell\w+|bigliett\w+|annunci\w*|post|messagg\w+|sms|whatsapp|gruppo|chat|auguri|dedica|bacheca)\b")
 _RE_CON_OGGETTO = re.compile(r"\b(?:e-?mail|mail|pec|letter\w+|raccomandat\w+|oggetto|reclam\w+|disdett\w+|diffid\w+|circolare|comunicazion\w+)\b")
 _RE_OGGETTO = re.compile(r"(?i)(\A\s*(?:```testo[ \t]*\n\s*)?)oggetto:[^\n]*\n\s*")
-_RE_VIRGOLA_IN_FONDO = re.compile(r"(?i)((?:\bgrazie(?: [a-zà-ù ]{1,30})?|\b(?:cordiali|distinti) saluti|\bun (?:abbraccio|saluto)|\ba presto)),([ \t]*(?:\n\s*)?(?:```|\Z))")
+_RE_VIRGOLA_IN_FONDO = re.compile(r"(?i)((?:\bgrazie(?: [a-zà-ù ]{1,30})?|\b(?:cordiali|distinti|cari) saluti|\bun (?:caro |forte |grande )?(?:abbraccio|saluto)|\ba presto|\bcon affetto|\bbaci|\b(?:tanti |tantissimi )?auguri)),([ \t]*(?:\n\s*)?(?:```|\Z))")
 _RE_SALUTO_STRANO = re.compile(r"(?i)(\A\s*(?:```testo[ \t]*\n\s*)?(?:oggetto:[^\n]*\n\s*)?)(?:un )?salut[oi],(?=[ \t]*\n)")
 
 
@@ -75,7 +75,7 @@ def a_posto(domanda: str, testo: str, detto: str, oggi=None, di_lui: str = "") -
         testo = _RE_GENITORE.sub(genitore, testo)
     if not _RE_E_SUA.search(tutto) and not _RE_E_SUA.search(_piana(di_lui)):
         testo = _RE_PROPRIETARIO.sub(lambda m: f"{'Scrivo' if m[1][0].isupper() else 'scrivo'} per {_SENZA_DI[m[2].lower()]}", testo)
-    if "Jack" in testo and "jack" not in tutto:
+    if "Jack" in testo and "jack" not in suo:
         testo = _RE_FIRMA_JACK.sub("", testo)
     if "ggetto:" in testo and _RE_SENZA_OGGETTO.search(suo) and not _RE_CON_OGGETTO.search(tutto):
         testo = _RE_OGGETTO.sub(r"\1", testo, count=1)
@@ -142,6 +142,7 @@ _RE_TIPICI = re.compile(
     r"preventiv[oi] senza impegno|(?:interventi|servizio|lavori) (?:rapid|veloc|urgent|immediat|tempestiv|puntual|accurat|precis|garantit|pulit)\w+|(?:lavori |lavoro |interventi )?a regola d'arte|prezzi (?:onest|competitiv|imbattibil|modic|contenut|convenient)\w+|"
     r"(?:massima|grande|assoluta) (?:seriet[aà]|professionalit[aà]|puntualit[aà]|pulizia|affidabilit[aà])|(?:materiali|ingredienti|prodotti|materie prime) (?:di (?:prima |alta |ottima )?qualit[aà]|freschi\w*|genuin\w+|natural\w+|selezionat\w+|local\w+|a km ?0)|"
     r"(?:ampia|vasta|grande) scelta|tantissime (?:novit[aà]|sorprese|offerte)|prenotazion[ei] (?:consigliat|obbligatori|gradit)[aeo]|posti limitati|fino a esaurimento(?: \w+)?|ingresso (?:libero|gratuito)|musica dal vivo|"
+    r"con (?:(?:buona|provata|un(?:a|['’]) ?(?:minima|po['’] di)?|adeguata|comprovata) ?)?esperienza(?: (?:nel settore|pregressa|con i bambini|precedente))?|"
     r"per (?:motivi (?:personali|di salute|familiari|di famiglia|di lavoro)|un imprevisto|impegni improrogabili|cause di forza maggiore))\b")
 _RE_LEGAME = re.compile(r"(\s*[,;]\s+|\s+ed?\s+|\s+[–-]\s+)")
 _RE_RESTA_A_META = re.compile(r"(?i)(?:\b(?:e'|è|sono|ha|hanno|era|resta|in|a|di|da|con|per|il|la|lo|un|una|al|del|molto|non|che|o|anche)|['’:])\s*$")

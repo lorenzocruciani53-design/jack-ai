@@ -2879,6 +2879,8 @@ async def chat_completion(
     # Con una parola grave (FORSE: «ha preso tutte le pastiglie») no: prima si capisce se vuole farsi del male. MAGARI vuol dire solo che non ha fatto domande.
     if dal_manuale and vicino in ("", vicinanza.MAGARI) and (pronta := _emergenza(chiesto, dal_manuale, vocale, history)):
         return pronta
+    if (dal_manuale or forse) and not lettera and _da_scrivere(chiesto, history) and formato.basta_scriverlo(chiesto, campi.TESTO, 2):
+        dal_manuale, sicure, forse = "", [], []   # «biglietto per il matrimonio di Sara»: e' un testo e basta, le schede (il Colosseo!) confondono e fanno aspettare
     detto_cosi, vicino = vicino, "" if vicino in vicinanza.IN_DUBBIO else vicino
     if vicino:
         cerca, regola, dal_manuale, forse, dillo = None, "", "", [], ""
