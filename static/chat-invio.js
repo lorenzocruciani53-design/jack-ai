@@ -1250,10 +1250,13 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     impostaInvioOccupato(false);
   };
   fermaRisposta = () => {
-    // Stop vero: lo si dice al server (chiudere l'app invece lascia che Jack finisca)
+    // Stop vero: lo si dice al server (chiudere l'app invece lascia che Jack finisca). La fine la manda lui, nella risposta che era in corso, e dice
+    // se il messaggio e' gia' nella chat: da qui si chiude solo se non arriva. Prima si chiudeva appena lui diceva «fermato», e se la fine arrivava
+    // un attimo dopo il messaggio, gia' salvato, spariva dalla chat e tornava nella casella (24/12/2026, visto con Safari). Se invece il messaggio
+    // non e' ancora partito (gli allegati stanno salendo) si chiude subito: se no partirebbe dopo lo Stop.
     fetch("/api/chat/ferma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: idInvio, conv_id: conversazioneAttivaId }) })
-      .catch(() => {})
-      .finally(() => controllo.abort());
+      .then((r) => ricevuto && r.ok && new Promise((ok) => setTimeout(ok, 1500)), () => {})
+      .then(() => controllo.abort());
   };
   impostaInvioOccupato(true, true);
   const vista = { riga: null, div: null, testo: "", mostrato: 0, pronto: false };

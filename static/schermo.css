@@ -38,6 +38,7 @@
 .sv-apri { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 18px 18px 5px 5px; background: none; color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .sv-apri .icona { position: absolute; inset-inline-end: 9px; bottom: 9px; box-sizing: border-box; width: 28px; height: 28px; padding: 6px; border-radius: 9px; background: rgba(20, 20, 19, 0.62); }
 .sv-apri:focus-visible { outline: 3px solid var(--accento); outline-offset: 2px; }
+.sv-apri.col-dito:focus-visible, .sg-tasto.col-dito:focus-visible { outline: none; }
 
 /* --------------------------------------------------------------------------
    In grande: fondo nero, e col telefono in piedi lo schermo sta per il lungo

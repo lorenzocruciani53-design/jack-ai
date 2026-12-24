@@ -968,6 +968,48 @@ SCENARI = r'''
         "Stop: quello che era scritto resta a schermo, con «Riprendi»", `${vuota} ${riga.isConnected} ${ultima("jack") === riga} ${!!riga.querySelector(".btn-riprendi")} ${righe().slice(-2).join(" | ")}`);
     });
 
+    await scenario("stop prima che Jack scriva", async () => {
+      // Il server dice «fermato» e, un attimo dopo, nella risposta che era in corso arriva la fine, che dice dov'e' il messaggio.
+      for (const [salvato, chiesto] of [[true, "scrivi a Verdolini che arrivo"], [false, "apri il calendario"]]) {
+        let fine;
+        S.chatHandler = (corpo, signal) => S.sse([{ t: "conv", d: "A" }, { t: "stato", d: "Apro WhatsApp" }],
+          { status: 409, corpo: { error: "Risposta fermata.", fermato: true, salvato, conversation_id: "A" } }, signal, new Promise((ok) => (fine = ok)));
+        S.suFerma = () => {
+          if (salvato) S.chat.A.push(S.msg("user", chiesto), S.msg("assistant", "_(risposta interrotta)_"));
+          setTimeout(fine, 250);
+        };
+        const invio = inviaMessaggio(chiesto, []);
+        await finche(() => inviandoOra && fermaRisposta && ultima("jack")?.querySelector(".ragiona.vivo"), 4000);
+        fermaRisposta();
+        await invio;
+        const inChat = [...messaggiEl.querySelectorAll(".riga.utente")].filter((r) => testoRiga(r) === chiesto).length;
+        ver(inChat === (salvato ? 1 : 0) && inputEl.value === (salvato ? "" : chiesto) && !inviandoOra,
+          salvato ? "Stop con Jack gia' al lavoro: il messaggio sta nella chat, e non anche nella casella" : "Stop prima di cominciare: il messaggio torna nella casella, e basta", `${inChat} «${inputEl.value}» ${righe().slice(-2).join(" | ")}`);
+        inputEl.value = "";
+      }
+      S.chatHandler = (corpo, signal) => S.sse([{ t: "conv", d: "A" }, { t: "stato", d: "Apro WhatsApp" }], null, signal, new Promise(() => {}));
+      S.suFerma = null;
+      const invio = inviaMessaggio("e la fine non arriva", []), da = Date.now();
+      await finche(() => inviandoOra && fermaRisposta && ultima("jack")?.querySelector(".ragiona.vivo"), 4000);
+      fermaRisposta();
+      await invio;
+      ver(!inviandoOra && inputEl.value === "e la fine non arriva", "Stop, e la fine non arriva mai: ci si ferma lo stesso", `${Date.now() - da} «${inputEl.value}»`);
+      inputEl.value = "";
+      // Il messaggio non e' ancora arrivato al server (gli allegati salgono): lo Stop lo ferma subito, se no partirebbe dopo.
+      let parte;
+      S.chatHandler = async (corpo, signal) => {
+        await new Promise((ok, no) => { parte = ok; signal.addEventListener("abort", () => no(new DOMException("aborted", "AbortError"))); });
+        return S.rispondi("partito lo stesso")(corpo, signal);
+      };
+      const terzo = inviaMessaggio("con una foto grande", []);
+      await finche(() => inviandoOra && fermaRisposta && parte, 4000);
+      setTimeout(parte, 700);
+      fermaRisposta();
+      await terzo;
+      ver(!inviandoOra && inputEl.value === "con una foto grande" && !messaggiEl.textContent.includes("partito lo stesso"), "Stop prima che il messaggio parta: non parte piu'", `«${inputEl.value}» ${righe().slice(-2).join(" | ")}`);
+      inputEl.value = "";
+    });
+
     await scenario("chat nuova", async () => {
       let crea;
       S.attese["/api/conversations"] = new Promise((ok) => (crea = ok));
