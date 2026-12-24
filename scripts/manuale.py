@@ -14,7 +14,7 @@ from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
 DATI = RADICE / "app" / "manuale_dati"
-CAMPI = {"nome", "chiede", "sapere", "mai", "fonte", "fino"}
+CAMPI = {"nome", "chiede", "anche", "sapere", "mai", "fonte", "fino"}
 
 
 def _voce_storta(v: dict, nomi: set[str]) -> list[str]:
@@ -28,6 +28,8 @@ def _voce_storta(v: dict, nomi: set[str]) -> list[str]:
         male.append("nome gia' usato")
     if not isinstance(chiede, list) or not 4 <= len(chiede) <= 8 or not all(isinstance(c, str) and 6 <= len(c) <= 110 for c in chiede):
         male.append("«chiede»: da 4 a 8 frasi, corte")
+    if not isinstance(anche := v.get("anche", []), list) or len(anche) > 20 or not all(isinstance(c, str) and 4 <= len(c) <= 120 for c in anche):
+        male.append("«anche»: al massimo 20 frasi, corte")
     if not isinstance(sapere, str) or not 60 <= len(sapere) <= 600:
         male.append(f"«sapere»: da 60 a 600 caratteri (sono {len(sapere or '')})")
     if not isinstance(mai, str) or len(mai) > 200:

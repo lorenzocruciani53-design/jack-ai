@@ -30,15 +30,16 @@ from pathlib import Path
 
 DATI = Path(__file__).with_name("manuale_dati")
 QUANTE = 3          # voci accanto a una domanda scritta
-A_VOCE = 1          # a voce una sola: la risposta e' corta e deve partire subito
-# Le soglie sono misurate il 23/12/2026 su 296 domande di casa scritte da chi aveva visto solo i nomi delle voci, e su 200 frasi che parlano d'altro
-# usando spesso le stesse parole. «Forse»: puo' essere una di quelle, lo decide l'AI svelta (smista.py).
-# Con le sole parole (a voce, o quando il servizio del significato non risponde):
-ABBASTANZA = 0.42   # quanto una voce deve somigliare alla domanda (0-1, vedi _punti) se nessuno puo' decidere: 198 giuste, 5 sbagliate, 13 di troppo
-SICURE_PAROLE = 0.5
-FORSE_PAROLE = 0.1  # fra le prime cinque quella giusta c'era 288 volte su 296
+A_VOCE = 2          # a voce una, o due se non si sa quale: la risposta e' corta e deve partire subito
+# Le soglie sono misurate su domande scritte da chi aveva visto solo i nomi delle voci, e su 320 frasi di tutti i giorni che usano spesso le stesse
+# parole. «Forse»: puo' essere una di quelle, lo decide l'AI svelta (smista.py).
+# Con le sole parole (a voce, o quando il servizio del significato non risponde), il 24/12/2026 su nove capitoli e 1.467 domande brevi:
+ABBASTANZA = 0.42   # quanto una voce deve somigliare alla domanda (0-1, vedi _punti) se nessuno puo' decidere: 80 giuste su 100, 10 niente, 10 un'altra
+SICURE_PAROLE = 0.5 # quando si puo' chiedere: 59 giuste su 100, 2 sbagliate...
+FORSE_PAROLE = 0.1  # ...e per le altre quella giusta e' fra le prime otto: 95 su 100 in tutto, 97 coi racconti lunghi
 VICINE = 0.72       # le altre voci si aggiungono solo se somigliano quasi quanto la prima
-# Con le parole e il significato (_insieme):
+DISTACCO = 0.1      # se la seconda e' cosi' vicina alla prima le parole non dicono quale: per iscritto sceglie l'AI svelta, a voce si danno tutte e due
+# Con le parole e il significato (_insieme), il 23/12/2026 su 296 domande di casa:
 PESO_PAROLE = 0.3
 SICURA = 0.80       # 222 giuste, 3 sbagliate
 FORSE = 0.62
@@ -224,7 +225,7 @@ class _Indice:
             for v in voci:
                 self.voci.append((f.stem, v))
                 self.significati.append(significati.get(impronta(v)))
-                self.chiavi.append([k for k in (frozenset(parole(t)) for t in (v["nome"], *v["chiede"])) if k])
+                self.chiavi.append(list(dict.fromkeys(k for t in (v["nome"], *v["chiede"], *v.pop("anche", ())) if (k := frozenset(parole(t))))))
                 self.testi.append(frozenset(parole(v["sapere"] + " " + v.get("mai", ""))))
         self.dove: dict[str, list[int]] = {}
         conta: Counter = Counter()
@@ -378,15 +379,16 @@ def _solo_parole(punti: float) -> float:
 
 
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
-    """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: una o niente."""
+    """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: quelle sicure o niente."""
     if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None or e_un_comando(domanda):
         return [], []
     prima = next((m["content"] for m in reversed(history or ()) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
     pesate = _pesa(domanda, prima)
-    parole_e_basta = _bastano(pesate, domanda, A_VOCE if vocale else QUANTE)
+    parole_e_basta = _bastano(pesate, domanda, QUANTE)
     di_prima = [] if parole_e_basta else _di_prima(domanda, prima)
     if vocale:
-        return [v for _, _, v in parole_e_basta or di_prima], []
+        trovate = parole_e_basta or di_prima
+        return [v for p, _, v in trovate[:A_VOCE] if p > trovate[0][0] - DISTACCO], []
     if di_prima:  # la voce di prima e' la piu' probabile, ma non chiude la porta: lo decide l'AI svelta
         return [], [(DA_SOLA, di_prima[0][2]), *((min(DA_SOLA, _solo_parole(p)), v) for p, _, v in _voci(pesate[:IN_FORSE]) if p >= FORSE_PAROLE and v is not di_prima[0][2])][:IN_FORSE]
     if parole_e_basta and prima and _CONTINUA.match(domanda) and len(parole(domanda)) <= 4:
@@ -396,7 +398,8 @@ def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False
         sicure = _sicure(pesate, QUANTE)
         forse = [(p, v) for p, _, v in _voci(pesate[:IN_FORSE]) if p >= FORSE]
     else:
-        sicure = [t for t in parole_e_basta if t[0] >= SICURE_PAROLE]
+        netta = len(pesate) < 2 or pesate[0][0] - pesate[1][0] >= DISTACCO
+        sicure = [t for t in parole_e_basta if netta and t[0] >= SICURE_PAROLE]
         forse = [(_solo_parole(p), v) for p, _, v in _voci(pesate[:IN_FORSE_PAROLE]) if p >= FORSE_PAROLE]
     return ([v for _, _, v in sicure], []) if sicure else ([], forse)
 

@@ -17,6 +17,8 @@ Un file per argomento, un elenco di voci:
 - `nome`: di cosa parla, in poche parole. Una voce, un argomento: se servono due risposte diverse sono due voci.
 - `chiede`: da 4 a 8 modi in cui lo dice la gente, corti, con parole DIVERSE tra loro (quelle semplici, quelle sbagliate ma usate, il
   sintomo e non solo il nome della cosa). È da qui che la voce si trova: una parola che non c'è né qui né nel nome non la trova nessuno.
+- `anche` (facoltativo, al massimo 20): altri modi di chiederla, con parole ancora diverse. Servono solo alla ricerca con le parole (a voce, o quando
+  il servizio del significato non risponde): si cambiano senza rifare i significati.
 - `sapere`: al massimo 600 caratteri. La prima frase è la risposta. Poi solo quello che cambia la risposta: numeri con l'unità, condizioni
   («se è a tempo determinato…»), cosa fare per primo, quando e chi chiamare. Fatti in frasi corte, non un discorso all'utente.
 - `mai` (facoltativo, al massimo 200 caratteri): l'errore che dicono in tanti, e perché è sbagliato.

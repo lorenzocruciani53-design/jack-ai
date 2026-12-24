@@ -28,6 +28,7 @@ VOCI = {
         {"nome": "Rubinetto che gocciola", "chiede": ["il rubinetto perde", "goccia che cade di notte", "lavandino gocciola", "cambiare guarnizione"],
          "sapere": "Chiudere l'acqua, svitare la maniglia e cambiare la guarnizione o la cartuccia."},
         {"nome": "Zanzare in casa", "chiede": ["tenere lontane le zanzare", "punture di zanzara di notte", "zanzariere", "zanzare in camera"],
+         "anche": ["insetti che ronzano vicino all'orecchio", "pizzicotti pruriginosi sulle caviglie"],
          "sapere": "Zanzariere alle finestre e niente acqua ferma nei sottovasi."},
         {"nome": "Regola vecchia", "chiede": ["bollino vecchio della stufa", "bollino stufa", "stufa a pellet bollino", "controllo stufa"],
          "sapere": "Una regola che non vale più, da non usare mai più nelle risposte.", "fino": "2020-01-01"}],
@@ -50,6 +51,8 @@ with tempfile.TemporaryDirectory() as cartella:
                           ("rubinetti incrostati, rimedi?", "Calcare sul rubinetto"), ("Il cane dei vicini abbaia di notte, che posso fare?", "Cane che abbaia nel condominio"),
                           ("non mi è arrivata la bolletta, la devo pagare?", "Bolletta mai arrivata"), ("ZANZARE IN CAMERA AIUTO", "Zanzare in casa")):
         ok(primo(domanda) == voce, f"«{domanda}» -> {primo(domanda) or 'niente'}")
+    ok(primo("c'è un insetto che mi ronza nell'orecchio") == "Zanzare in casa", "anche con parole che ne' il nome ne' le domande hanno")
+    ok(all("anche" not in v for _, v in m._indice.voci), "quelle frasi servono solo a cercare: poi non occupano memoria")
     for domanda in ("quanto è alto il Monte Rosa?", "scrivi una poesia sul mare", "ciao", "", "che tempo fa domani a Lodi?", "mio cugino compra una moto nuova", "bollino della stufa a pellet"):
         ok(primo(domanda) == "", f"niente per «{domanda}»" + (f" (trovato {primo(domanda)})" if primo(domanda) else ""))
     ok(primo("e se è di marmo?", "come tolgo il calcare dal rubinetto?") == "Calcare sul rubinetto", "la domanda che segue si capisce da quella di prima")
@@ -76,7 +79,11 @@ with tempfile.TemporaryDirectory() as cartella:
     n = m.nota("come tolgo le macchie bianche dal rubinetto?")
     ok("Aceto" in n and "Errore comune: Raschiare" in n and "Zanzariere" not in n and n.startswith("\n\n[") and n.endswith("]"), "la nota porta il fatto e l'errore comune, non le altre voci")
     ok(m.nota("quanto è alto il Monte Rosa?") == "" and m.nota(None) == "", "niente nota quando non c'entra")
-    ok(m.nota("macchie bianche sul rubinetto che gocciola", vocale=True).count("\n- ") == 1, "a voce una voce sola")
+    # Due voci vicine: le parole non dicono quale. Per iscritto sceglie l'AI svelta, a voce si danno tutte e due.
+    ok(m.nota("come tolgo le macchie bianche dal rubinetto?", vocale=True).count("\n- ") == 1, "a voce una voce sola, se e' quella")
+    due = "rubinetto incrostato che perde"
+    ok({v["nome"] for v in m.scelte(due, None, True)[0]} == {"Calcare sul rubinetto", "Rubinetto che gocciola"}, f"«{due}»: a voce tutte e due")
+    ok(m.scelte(due)[0] == [] and {v["nome"] for _, v in m.scelte(due)[1]} >= {"Calcare sul rubinetto", "Rubinetto che gocciola"}, "per iscritto si sceglie dopo")
     lungo = "il rubinetto e la bolletta del cane " * 3000
     da = time.perf_counter()
     m.nota(lungo)
