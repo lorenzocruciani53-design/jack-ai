@@ -304,7 +304,10 @@ s = stato("Guarda nel gestionale quanto costa il filtro FLT-2040")
 F.letto(s, "1. riga: OL-10 | Olio motore | 12,50\n(Non trovo «filtro» fra le righe che si vedono.)")
 n = F.manca(s, "Il filtro costa 12,50 €.")
 ver("«filtro» non compare" in n and "cerca = «filtro»" in n, "il prezzo di un'altra riga non passa", n)
-ver("non l'ho letto da nessuna parte" in F.la_verita(s, "Il filtro costa 12,50 €."), "e se insiste chi legge lo sa", F.la_verita(s, "Il filtro costa 12,50 €."))
+ver(F.manca(s, "Il filtro qui si chiama «Oil filter» e costa 12,50 €.") == "" and F.la_verita(s, "Il filtro costa 12,50 €.") == "Il filtro costa 12,50 €.", "glielo dice una volta sola: puo' chiamarsi in un altro modo")
+from app import quale_riga as QR  # noqa: E402
+for t in ("Quanto costa il volo per Londra su voli-verdolini.test?", "Quanto costa la camera?", "quanto costa il biglietto del treno?", "Quanto viene la spedizione?"):
+    ver(QR.prezzo_di(t) == [], f"non e' il nome di niente di preciso: {t}", QR.prezzo_di(t))
 F.letto(s, "7. riga: FLT-2040 | Filtri olio | 18,90")
 ver(F._prezzo(s, "Il filtro costa 18,90 €.") == "" and F.la_verita(s, "Il filtro costa 18,90 €.") == "Il filtro costa 18,90 €.", "trovato: va bene, anche se li' e' al plurale")
 s = stato("Quanto costa il filtro?")

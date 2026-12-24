@@ -54,6 +54,9 @@ _QUANTO_COSTA = re.compile(
     r"(?i)\b(?:quanto (?:costa|costano|viene|vengono)|prezz[oi] (?:di|del|dello|della|dell'|dei|degli|delle)|how much (?:is|are|does|do)|price of|cu[aá]nto (?:cuesta|cuestan|vale)|precio del?|"
     r"combien co[uû]te(?:nt)?|prix (?:de|du|des)|was koste[nt]|preis (?:von|für)|quanto custam?|pre[cç]o d[aeo]s?)\b *(?P<cosa>[^?!.,;:\n]{3,60})")
 _FINO_A = re.compile(r"(?i) (?:al|allo|alla|ai|agli|alle|all'|da|dal|dallo|dalla|dai|dalle|su|sul|sulla|nel|nello|nella|in|per|con|e|at|on|from|for|with|and|cost|costs|en|chez|pour|bei|im|für|und|y|no|na)\b.*$")
+# «Quanto costa il volo?»: sulla pagina c'e' scritto «Londra 59 €», e la parola «volo» magari no. Se ha detto solo una di queste non si puo' controllare niente.
+_CHE_COSA_E = re.compile(r"(?:vol[oi]|bigliett|tren[oi]|traghett|hotel|alberg|camer|stanz|nott[ei]|abboname|pian[oi]\b|cors[oi]\b|lezion|visit|ingress|entrat|cen[ae]\b|pranz|men[uù]|spedizion|consegn|nolegg|macchin|"
+                         r"auto\b|prodott|articol|serviz|modell|version|confezion|pacch|offert|tutt|cos[ae]\b|rob[ae]\b|sit[oi]\b|flight|ticket|train|room|night|plan\b|subscri|shipping|product|item|service)", re.I)
 _VUOTE = frozenset("questo questa questi queste quello quella quelli quelle ogni tutto tutta tutti tutte circa this that these those eine einen unos unas esta este cette".split())
 
 
@@ -65,7 +68,8 @@ def liscio(testo) -> str:
 def prezzo_di(testo) -> list[str]:
     """Le parole della cosa di cui vuole il prezzo: «quanto costa il tiramisù alla Trattoria Verdolini?» → tiramisù."""
     m = _QUANTO_COSTA.search(testo.replace("’", "'")[:2000]) if isinstance(testo, str) else None
-    return [p for p in re.findall(r"[^\W\d_]{4,30}", _FINO_A.sub("", " " + m["cosa"]).lower()) if p not in _VUOTE][:4] if m else []
+    parole = [p for p in re.findall(r"[^\W\d_]{4,30}", _FINO_A.sub("", " " + m["cosa"]).lower()) if p not in _VUOTE][:4] if m else []
+    return [] if all(_CHE_COSA_E.match(p) for p in parole) else parole
 
 
 def parola_c_e(parola: str, testo_liscio: str) -> bool:

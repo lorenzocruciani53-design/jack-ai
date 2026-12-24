@@ -221,8 +221,8 @@ def _prezzo(stato: dict, risposta: str) -> str:
     mai = _mai_vista(stato)
     if not mai or not _UN_PREZZO.search(risposta) or _NON_C_E.search(risposta) or _NON_LO_VEDE.search(risposta) or _ha_una_foto(stato):
         return ""
-    return (f"L'utente vuole il prezzo di «{mai}», e in quello che hai letto «{mai}» non compare: il prezzo che stai per dire non l'hai letto da nessuna parte. Cercalo (la pagina giusta del sito, o "
-            f"pc_elementi e pc_browser_leggi con cerca = «{mai}») e rispondi con quello che trovi; se non c'e', di' che non l'hai trovato.")
+    return (f"L'utente vuole il prezzo di «{mai}», e in quello che hai letto «{mai}» non compare: il prezzo che stai per dire potrebbe essere di un'altra cosa. Cercalo (la pagina giusta del sito, o "
+            f"pc_elementi e pc_browser_leggi con cerca = «{mai}») e rispondi con quello che trovi. Se li' si chiama in un altro modo di' come si chiama; se non c'e', di' che non l'hai trovato.")
 
 
 def _taglia(stato: dict, risposta: str) -> str:
@@ -358,8 +358,6 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + "\n\nAttenzione: i file non li ho toccati, sono rimasti com'erano."
     if "rifiutato" in detti and (rifiuto := stato.get("rifiutato")) and _DICE_FATTO.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: non è stato salvato niente. Il programma ha risposto «{rifiuto[1]}»."
-    if "prezzo" in detti and _prezzo(stato, risposta):
-        return risposta.rstrip() + f"\n\nAttenzione: il prezzo di «{_mai_vista(stato)}» non l'ho letto da nessuna parte. Controllalo prima di fidarti."
     if "numero" in detti and (mai := _mai_visti(stato)) and not _NON_C_E.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: il numero «{mai[0]}» non l'ho visto in quello che ho letto. Controlla che sia davvero quello che cercavi."
     return risposta
