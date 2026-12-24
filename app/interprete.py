@@ -10,7 +10,7 @@ import time
 
 import httpx
 
-from . import provider_ai
+from . import provider_ai, quote_ai
 
 # codice: (nome in italiano, nome nella sua lingua, voce di Edge madrelingua, lingua per il riconoscimento)
 LINGUE: dict[str, tuple[str, str, str, str]] = {
@@ -87,7 +87,7 @@ async def traduci(testo: str, da: str, a: str) -> str:
     configurati = {p.id: p for p in provider_ai.provider_configurati()}
     for pid, modello in ORDINE:
         provider = configurati.get(pid)
-        if not provider:
+        if not provider or not quote_ai.disponibile(pid, modello):
             continue
         try:
             risultato = await provider_ai.chiama(provider, messaggi, modello, None, timeout=20,

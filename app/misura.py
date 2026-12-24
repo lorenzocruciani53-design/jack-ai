@@ -36,6 +36,32 @@ class Misura(NamedTuple):
     massimo: int
 
 
+# «Correggi: il tema di 200 parole lo consegno domani»: quel numero e' nel suo testo, e la frase si allungava a 200 parole (24/12/2026).
+_RE_CONTENUTO = re.compile(r"[:\n«\"“]|\bche\b(?! (?:(?:tu|mi|ci|non|me l[oa]) )*(?:scriv(?:a|iate|essi|essero|este)|riassum(?:a|iate|essi)|prepar(?:i|iate|assi)|sia(?:no)?|abbia(?:no)?|stia(?:no)?|super\w+)\b)|"
+                           r"\bper (?:dir|spiegar|avvis|inform|comunic|ricordar|chieder)\w*")
+_RE_SOLO_MISURA = re.compile(rf"^(?:(?:ma|pero|e|in|di|da|al|a|che|circa|solo|sia|siano|stia|sta|stai|stare|abbia|abbiano|non|super\w+|piu|meno|massimo|minimo|max|almeno|entro|sotto|oltre|fino|con|un|testo|limite|le|i|lung[oaeh]\w*|cort[oaeh]\w*|"
+                             rf"deve|devono|essere|avere|fallo|falla|tienil[oa]|resta) )*{N}(?: ?(?:-|–|a|e|o|/) ?{N})? {UNITA}(?: (?:al|come|massimo|max|circa|in|tutto|totale|grazie|per|favore))*$")
+_RE_COMANDO = re.compile(r"\b(?:riassum\w+|sintetizz\w+|accorci\w*|allung\w*|estend\w+|riduc\w+|taglia\w*|scriv(?:i|imi|ilo|ila|ere)|riscriv\w+|fa(?:llo|lla|mmi)|tienil[oa]|rendil[oa]|spieg\w+|descriv\w+|portal[oa]|svilupp\w+|ampli\w+|make|write|shorten|expand)\b")
+_RE_IN_FONDO = re.compile(rf"\b(?P<come>in|di|da|max|massimo|minimo|almeno|circa|entro|non piu di|meno di) (?:(?:circa|almeno|massimo|max|meno di|non piu di) )?{N} {UNITA}(?: (?:al |come )?(?:massimo|max|circa))?$")
+# «…che ho scritto un tema di 200 parole», «le chiediamo un abstract di 250 parole»: ne parla, non le vuole.
+_RE_NE_PARLA = re.compile(r"\b(?:ho|hai|ha|abbiamo|avete|hanno|avev\w+|dev\w*|dovr\w+|dovev\w+|serv\w+|vuole|vogliono|chied\w+|chiest\w+)\b")
+_RE_UN_TESTO_DI = re.compile(r"\b(?:testo|tema|riassunto|abstract|articolo|saggio|relazione|discorso|descrizione|racconto|pezzo|traduzione|documento|capitolo|tesina)\b.{0,20}$")
+_RE_SUL_TESTO = re.compile(r"\b(?:corregg\w+|correzion\w+|traduc\w+|tradur\w+|translate|rispond\w+|risposta|rend(?:i|ere|il[oa])|sistema\w*|controlla\w*|rilegg\w+)\b")
+
+
+def _solo_la_richiesta(piana: str) -> str:
+    """La domanda senza il testo che detta lui: dopo «:», «che» o «per dire» restano i pezzi che dicono una lunghezza e basta, quelli che danno un comando, e una lunghezza proprio in fondo."""
+    dove = _RE_CONTENUTO.search(piana)
+    if not dove:
+        return piana
+    prima, pezzi = piana[:dove.start()], [p for p in (x.strip(" .!?") for x in re.split(r"[,.;:\n()«»\"“”·]| - ", piana[dove.end():].replace("max.", "max"))) if p]
+    tenuti = [p for p in pezzi if _RE_SOLO_MISURA.match(p) or _RE_COMANDO.search(p)]
+    if pezzi and pezzi[-1] not in tenuti and (m := _RE_IN_FONDO.search(pezzi[-1])) and not _RE_NE_PARLA.search(pezzi[-1]):
+        if m["come"] == "in" or not _RE_SUL_TESTO.search(prima) and not (m["come"] in ("di", "da") and _RE_UN_TESTO_DI.search(pezzi[-1][:m.start()])):
+            tenuti.append(m[0])
+    return " · ".join([prima, *tenuti])
+
+
 def _numero(n: str) -> int:
     return _NUMERI_DETTI.get(n) or int(n)
 
@@ -43,7 +69,7 @@ def _numero(n: str) -> int:
 def chiesta(domanda: str) -> Misura | None:
     """La lunghezza che ha chiesto, o None."""
     # Quanto lungo lo dice all'inizio o alla fine: in mezzo c'e' il testo da accorciare, coi suoi numeri.
-    piana = campi._piatto((domanda or "")[:220] + " · " + (domanda or "")[220:][-120:])
+    piana = _solo_la_richiesta(campi._piatto((domanda or "")[:220] + " · " + (domanda or "")[220:][-120:]))
     if m := _RE_DA_A.search(piana):
         minimo, massimo, unita = _numero(m[1]), _numero(m[2]), m[3]
         if minimo >= massimo:
@@ -111,7 +137,7 @@ def dov_e(risposta: str) -> tuple[int, int] | None:
         return blocchi[0].start(1) + (oggetto.end() if oggetto else 0), blocchi[0].end(1)
     fine = risposta.find("```")
     fine = len(risposta) if fine < 0 else fine
-    if blocchi or not risposta[:fine].strip() or re.search(r"(?m)^\s*(?:#|\||\d+[.)] )|!?\[[^\]\n]*\]\(", risposta[:fine]):
+    if blocchi or not risposta[:fine].strip() or re.search(r"(?m)^\s*(?:#|\||\d+[.)] )|!?\[[^\[\]\n]*\]\(", risposta[:fine]):
         return None
     return 0, fine
 
@@ -259,7 +285,7 @@ def _accorciato(vecchio: str, versioni: str, domanda: str, m: Misura) -> str:
         if len(scelte) > 400:
             scelte = dict(sorted(scelte.items())[::2])
     ci_stanno = [q for q in scelte if m.minimo <= q <= m.massimo]
-    return scelte[max(ci_stanno)] if ci_stanno else ""
+    return scelte[max(ci_stanno, key=lambda q: (len(_fatti(scelte[q]) & _fatti(vecchio)), q))] if ci_stanno else ""
 
 
 _RE_SALUTA = re.compile(r"(?i)^\W*(?:grazie|cordiali|distinti|saluti|un (?:caro )?saluto|a presto|un abbraccio|con affetto|buona (?:giornata|serata)|in fede|in attesa|attendo|resto a|thank|kind regards|best)\b")
@@ -271,6 +297,31 @@ _RE_FRASI = re.compile(r"(?<=[.!?]) +(?=[A-ZÀ-Þ«\"])")
 
 _DAPPERTUTTO = set("sono sia siamo della delle degli dello dell nella nelle negli nello alla alle allo agli dalla dalle questo questa questi queste quello quella anche ogni solo come cosa quando mentre perche perché cosi così molto tutto tutti tutta tutte "
                    "puoi avere essere fare viene vostro vostra nostro nostra".split())
+
+
+# «Mi dispiace, non posso aiutarti con questa richiesta», «Ecco le tre versioni:», «NO»: diventavano il messaggio da mandare.
+_RE_PREMESSA = re.compile(r"(?i)^(?:[^\n]{0,90}:[ \t]*(?:\n+|$)|(?:certo|certamente|ecco|va bene|ok|okay|perfetto|sure|here)\b[^\n]{0,90}[:!.][ \t]*(?:\n+|$))")
+_RE_RIFIUTA = re.compile(r"(?i)\bnon (?:posso|riesco a|sono in grado di) (?:aiutar|soddisfar|aggiunger|riscriver|scriver|accorciar|allungar|modificar|risponder|proceder|fornir|generar|elaborar|far)\w*|\bi (?:can't|cannot|can not)\b|\bquesta richiesta\b|"
+                         r"\b(?:potresti|puoi) (?:dirmi|darmi|fornirmi) (?:qualcosa|di piu|di più|altr\w+|maggiori|piu|più|qualche)\b")
+_RE_APPESO = re.compile(r"(?i)(?:[,:;(]|\b(?:di|a|da|in|con|su|per|tra|fra|il|lo|la|i|gli|le|un|uno|una|e|ed|o|che|del|dello|della|dei|degli|delle|al|allo|alla|ai|alle|nel|nella|nei|sul|sulla|dal|dalla|mi|ti|si|ci|vi|se|ma|non|the|to|of|and))$")
+
+
+def pulita(detto: str, vecchio: str = "") -> str:
+    """Quello che ha scritto l'AI svelta, senza «Ecco il testo:» davanti."""
+    detto = (detto or "").strip()
+    for _ in range(3):   # «Certo!», poi «Ecco la versione più corta:»
+        m = _RE_PREMESSA.match(detto)
+        if not m or len((r := _radici(m[0])) & _radici(vecchio)) >= max(1, 0.5 * len(r)):   # «Ciao a tutti, ecco il programma:» e' il testo
+            break
+        detto = detto[m.end():].strip()
+    return detto
+
+
+def lo_stesso_testo(nuovo: str, vecchio: str, domanda: str) -> bool:
+    """E' il testo di prima, rifatto: non un rifiuto, un «ok» o una frase rimasta a meta'."""
+    sue, ultima = _radici(nuovo), re.split(r"[.!?…]\s+|\n", nuovo.strip())[-1]
+    a_meta = _RE_APPESO.search(nuovo.rstrip()) or ultima[-1:].isalnum() and ultima not in vecchio and (vecchio.rstrip()[-1:] in ".!?…»)" or conta(ultima, "parole") > 6 and re.search(r"[.!?…]", vecchio))
+    return bool(sue) and len(sue & _radici(vecchio + " " + domanda)) >= 0.4 * len(sue) and not a_meta and (not _RE_RIFIUTA.search(nuovo) or bool(_RE_RIFIUTA.search(vecchio)))
 
 
 def _radici(frase: str) -> set[str]:
@@ -296,7 +347,7 @@ def _allungato(vecchio: str, versioni: str, domanda: str, m: Misura) -> str:
     candidate = [re.sub(r"^\s*+(?:[-*•]|\d+[.)])\s++", "", f).strip().strip("«»\"").strip() for f in candidate]
     for f in sorted(candidate, key=lambda f: bool(_RE_INVITA.search(f))):   # gli inviti in fondo, e uno solo
         r, invita = _radici(f), bool(_RE_INVITA.search(f))
-        if (not 4 <= conta(f, "parole") <= 26 or quanto >= arrivo * 0.97 or re.search(r"\d", conti_detti.cifre(f)) or any(not x[:1].isdigit() for x in _fatti(f) - noti)
+        if (not 4 <= conta(f, "parole") <= 26 or f.rstrip(" .").endswith(":") or _RE_RIFIUTA.search(f) or quanto >= arrivo * 0.97 or re.search(r"\d", conti_detti.cifre(f)) or any(not x[:1].isdigit() for x in _fatti(f) - noti)
                 or (x := _RE_NON_LO_SA.search(f)) and x[0].lower() not in tutto.lower() or invita and (invito or any(_RE_INVITA.search(n) for n in nuove))
                 or any(len(r & altra) >= 0.6 * max(1, min(len(r), len(altra))) for altra in ci_sono)):
             continue
@@ -330,11 +381,13 @@ def scegli(domanda: str, risposta: str, versioni: str) -> str:
     suoi, noti = _fatti(vecchio), _fatti(vecchio) | _fatti(domanda)
     buone, vicine = [], []
     for v in _RE_DIVIDI.split(re.sub(r"(?m)^\s*(?:```\w*|</?testo>)\s*$", "", versioni)):
-        v = _RE_OGGETTO.sub("", _RE_DAVANTI.sub("", v.strip())).strip().strip("«»\"").strip()
+        v = _RE_OGGETTO.sub("", _RE_DAVANTI.sub("", pulita(v, vecchio))).strip().strip("«»\"").strip()
         n = conta(v, m.unita)
         if not v or n < m.minimo or not v[-1:].strip() or set(_RE_NUMERO.findall(v)) - {x for x in _RE_NUMERO.findall(vecchio + " " + domanda)}:
             continue
         nuovi = _fatti(v)
+        if n < 0.3 * min(quanto, m.massimo) or not lo_stesso_testo(v, vecchio, domanda):
+            continue
         if n <= m.massimo:
             buone.append((len(nuovi & suoi), -len({x for x in nuovi - noti if not x[:1].isdigit()}), n, v))
         elif n <= min(m.massimo * 1.25, quanto * 0.92) and len(nuovi & suoi) >= 0.7 * len(suoi):

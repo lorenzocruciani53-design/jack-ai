@@ -256,13 +256,20 @@ def da_riscrivere(domanda: str, history: list[dict] = ()) -> bool:
     return bool(_SUO_TESTO.search(domanda)) or len(domanda) < 90 and "```" in prima
 
 
-_SOLO_QUESTO = re.compile(r"(?is)\A(?:(?:ciao|jack|per favore|mi|puoi|potresti|riesci a|ora|adesso)[ ,]+){0,4}(?:traduc\w+|tradurr\w+|translate|riassum\w+|sintetizz\w+|schematizz\w+|trasform\w+|mett(?:i|imi|ere)|ordina\w*|"
-                          r"organizz\w+|elenca\w*|togli\w*|divid\w+|converti\w*)\b[^:\n]{0,80}[:\n]\s*\S.{15,}")
+_SOLO_QUESTO = re.compile(r"(?is)\A(?:(?:ciao|jack|per favore|mi|puoi|potresti|riesci a|ora|adesso)[ ,]+){0,4}(?:(?:traduc\w+|tradurr\w+|translate|riassum\w+|sintetizz\w+|schematizz\w+)\b(?![^:\n]{0,60}\b(?:notizi\w+|audio|vocal[ei]|(?:le|mie|delle|ultime|nuove) (?:e-?mail|mail|chat)|(?:i|miei|dei|ultimi|nuovi) messaggi|appuntament\w+|impegn\w+|promemoria)\b)|"
+                          r"(?:trasform\w+|mett(?:i|imi|ere)|ordina\w*|organizz\w+|elenca\w*|togli\w*|divid\w+|converti\w*)\b(?=[^:\n]{0,80}\b(?:elenc\w+|ordine|alfabetic\w+|tabella|colonn\w+|punti|paragraf\w+|maiuscol\w+|minuscol\w+|doppion\w+|"
+                          r"ripetizion\w+|frasi|parole|prosa|discorso|schema)\b))[^:\n]{0,80}[:\n]\s*\S.{15,}")
+_LINK = re.compile(r"(?i)(?:https?://|\bwww\.)\S+")
+
+
+def _da_aprire(domanda: str) -> bool:
+    """Un link e poco altro: il testo sta in fondo al link, e va letto."""
+    return bool(_LINK.search(domanda)) and len(_LINK.sub("", domanda)) < 160
 
 
 def lavora_sul_suo(domanda: str, history: list[dict] = ()) -> bool:
     """Il testo c'e' gia', e va solo corretto, riscritto, tradotto o messo in elenco: per farlo non serve sapere niente (ne' web ne' manuale)."""
-    return isinstance(domanda, str) and (da_correggere(domanda) and bool(_SUO_TESTO.search(domanda)) or da_riscrivere(domanda, history) or bool(_SOLO_QUESTO.search(domanda)))
+    return isinstance(domanda, str) and not _da_aprire(domanda) and (da_correggere(domanda) and bool(_SUO_TESTO.search(domanda)) or da_riscrivere(domanda, history) or bool(_SOLO_QUESTO.search(domanda)))
 
 
 # Correggere o riscrivere un testo che c'e' gia' si fa scrivendo: con gli strumenti davanti, per una mail da correggere un'AI ha creato quattro file (24/12/2026).
@@ -312,7 +319,7 @@ def senza_minacce(domanda: str, risposta: str) -> str:
 
 # «Risultato: 838,5 €»: il conto e' giusto, ma i soldi si scrivono con due cifre (24/12/2026, un conto su tre). Il codice non si tocca, e nemmeno «da 1,5 a 2,5 €».
 _RE_UN_DECIMALE = re.compile(r"(?<![\d.,])(\d{1,12}(?:\.\d{3}){0,3},\d)(?=\s?(?:€|euro\b))|(€\s?\d{1,12}(?:\.\d{3}){0,3},\d)(?![\d.,]|\s?(?:mil|mrd|mln|k\b))")
-_RE_FINO_A = re.compile(r"\d,\d(?:\s?€)?\s?(?:a|e|o|-|–)\s?$")
+_RE_FINO_A = re.compile(r"\d,\d\s?(?:a|e|o|-|–)\s?$")   # «da 1,5 a 2,5 €»: o tutt'e due o nessuna
 
 
 def _centesimi(testo: str) -> str:
@@ -325,7 +332,7 @@ def _centesimi(testo: str) -> str:
     return "```".join(pezzi)
 
 
-_RE_NUMERATA = re.compile(r"(?m)^(\d{1,2})[.)] (?=\S)")
+_RE_NUMERATA = re.compile(r"(?m)^(\d{1,2})[.)] (?=[^\sa-zà-ÿ])")   # «1. gennaio è festa» no
 
 
 def _un_passo_solo(testo: str) -> str:
@@ -343,6 +350,10 @@ _RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s++(?P<prima>[^→\n]{1,160}?)
 _RE_BLOCCO_INTERO = re.compile(r"(?ms)^```(?:testo|text|txt|markdown)?[ \t]*\n(.*?)^```[ \t]*$")
 
 
+_E_CODICE = re.compile(r"(?i)\b(?:codice|python|javascript|java|html|css|sql|query|script|php|json|regex|formula)\b")
+_E_CODICE_DENTRO = re.compile(r"(?m)^[ \t]*(?:def |class |import |from \w+ import|function\b|const |let |var |SELECT\b|<\w+|#include)|[{};]\s*$|=>|==|\(\)")
+
+
 def applica_correzioni(risposta: str, domanda: str) -> str:
     """Facendo l'elenco l'AI trova anche errori che nel testo sopra aveva lasciato («centra → c'entra»): li toglie il programma. Solo i
     casi sicuri: parole di almeno tre lettere che nel testo dell'utente c'erano una volta e ci sono ancora, senza quelle giuste."""
@@ -352,7 +363,7 @@ def applica_correzioni(risposta: str, domanda: str) -> str:
 
     def cerca(cosa: str) -> re.Pattern:
         return re.compile(r"(?<!\w)" + re.sub(r"['’]", "['’]", re.escape(cosa)) + r"(?!\w)")
-    testo = ortografia.correggi(blocco[1])
+    testo = blocco[1] if _E_CODICE.search(domanda) or _E_CODICE_DENTRO.search(blocco[1]) else ortografia.correggi(blocco[1])
     for riga in risposta[blocco.end():].split("\n"):
         if not (m := _RE_CAMBIO.match(riga)):
             continue
@@ -363,7 +374,7 @@ def applica_correzioni(risposta: str, domanda: str) -> str:
         if (len(com_era.findall(domanda)) == 1 == len(com_era.findall(testo)) and not giusto.search(com_era.sub("", testo))
                 and not (com_era.search(dopo) and giusto.search(testo))):
             testo = com_era.sub(lambda _: dopo, testo)
-    if (m := re.match(r"\s*[«\"“]?([a-zà-ÿ])(?=[a-zà-ÿ' ])", testo)) and not re.match(r"\s*(?:www|http|e-?mail:)", testo):   # corretto tutto, ma cominciava ancora minuscolo
+    if not (_E_CODICE.search(domanda) or _E_CODICE_DENTRO.search(testo)) and (m := re.match(r"\s*[«\"“]?([a-zà-ÿ])(?=[a-zà-ÿ' ])", testo)) and not re.match(r"\s*(?:www|http|e-?mail:)", testo):   # corretto tutto, ma cominciava ancora minuscolo
         testo = testo[:m.start(1)] + m[1].upper() + testo[m.end(1):]
     return risposta[:blocco.start(1)] + testo + risposta[blocco.end(1):]
 

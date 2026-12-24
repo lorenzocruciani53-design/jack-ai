@@ -17,7 +17,7 @@ import wave
 
 import httpx
 
-from . import attachments, config
+from . import attachments, config, neuroni
 
 # Voci tra cui scegliere (Lorenzo, 19/12): 8 voci naturali di Google (Gemini TTS), 4 donne e 4 uomini con
 # toni diversi, con nomi corti come quelle di Grok. Parlano da sole la lingua del testo. Si scelgono nella
@@ -386,6 +386,8 @@ async def _trascrivi_cloudflare(dati: bytes, lingua: str) -> tuple[str, str]:
     if not isinstance(risultato, dict):
         return "", lingua
     info = risultato.get("transcription_info") if isinstance(risultato.get("transcription_info"), dict) else {}
+    durata = info.get("duration")
+    neuroni.segna_voce(durata if isinstance(durata, (int, float)) else 10)
     return attachments._testo_parlato(risultato), str(info.get("language") or lingua).lower()
 
 

@@ -296,5 +296,10 @@ for f in ("mi manca un documento per l'isee", "sto male dopo aver mangiato le co
 for f, caso in (("my dog died yesterday", V.GIU), ("my grandmother passed away", V.GIU), ("my phone died again, repair or replace?", ""), ("my car battery died, what do I do?", "")):
     ver(f"«{f}»", V.capisce(f) == caso, V.capisce(f))
 
+for f in ("è morto il mio computer, che faccio?", "è morta la mia lavatrice", "il mio telefono è morto e non si riaccende", "la mia macchina è morta in autostrada", "è morta la mia pianta di basilico"):
+    ver(f"un oggetto non e' un lutto: {f}", V.capisce(f) in ("", V.MAGARI), V.capisce(f))
+for f in ("è morta la mia gatta", "il mio cane è morto ieri", "è mancata la mia migliore amica", "mia zia è venuta a mancare stanotte", "è morto il mio papà e non so cosa fare"):
+    ver(f"un lutto: {f}", V.capisce(f) == V.GIU, V.capisce(f))
+
 print("tutto ok" if not male else f"{len(male)} cose da sistemare")
 sys.exit(bool(male))

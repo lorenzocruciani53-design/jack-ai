@@ -92,5 +92,22 @@ for x in ("[a b] " * 900, "[" * 5000, "\n[ab]" * 900, "Gentile [ab" * 400, "scon
     caselle.richiesta("scrivi una mail", t)
 chk("veloce anche coi testi strani", time.perf_counter() - da < 1, round(time.perf_counter() - da, 2))
 
+# Quello che ha chiesto lui resta (24/12/2026)
+T = "```testo\n%s\n```"
+for d, prima, vecchio, nuovo, tiene, via in (
+        ("scrivi al negozio che il tostapane è arrivato rotto e rivoglio i soldi", "", "Buongiorno,\n\nil tostapane ordinato è arrivato rotto. Chiedo il rimborso entro [giorni].\n\nGrazie, [nome]", "Buongiorno,\n\nil tostapane che ho ordinato è arrivato rotto. Chiedo il rimborso di quello che ho pagato.\n\nGrazie", "rimborso", "["),
+        ("sì, scrivilo", "Il ristorante vuole rimborsare i clienti della serata annullata e dare uno sconto del 10%.", "Gentile cliente,\n\nla serata è stata annullata: riceverà il rimborso e uno sconto del 10% sulla prossima cena. La contatteremo il [data].\n\nCordiali saluti",
+         "Gentile cliente,\n\nla serata è stata annullata: riceverà il rimborso e uno sconto del 10% sulla prossima cena.\n\nCordiali saluti", "sconto del 10%", "["),
+        ("scrivi a Paolo che non posso venire sabato", "", "Ciao Paolo,\n\nsabato non riesco a venire, mi dispiace. Ti prometto che ci rifacciamo il [data].\n\nA presto", "Mi dispiace, ma non posso aiutarti con questa richiesta.", "sabato non riesco", "non posso aiutarti"),
+        ("scrivi al dentista per spostare l'appuntamento di martedì alle 10", "", "Buongiorno,\n\nvorrei spostare l'appuntamento di martedì alle 10 a [data].\n\nGrazie", "", "spostare", "xx")):
+    fatto = caselle.scegli(d, T % vecchio, nuovo, prima)
+    chk(f"resta quello che ha chiesto: {d}", tiene in fatto and via not in fatto, fatto)
+for d in ("fammi un messaggio di conferma appuntamento con nome, data e ora da riempire", "scrivi un modello di mail per i clienti", "messaggio standard per confermare le prenotazioni, i nomi li metto io"):
+    chk(f"le caselle le vuole: {d}", not caselle.richiesta(d, T % "Gentile [nome],\n\nle confermiamo l'appuntamento del [data] alle [ora].\n\nA presto"))
+VECCHIO = T % "Buongiorno,\n\nci scusiamo per il ritardo della consegna di giovedì 8. Le offriamo uno sconto del 10% sul prossimo ordine. Restiamo a disposizione per qualsiasi chiarimento.\n\nCordiali saluti"
+SENZA, D = "Buongiorno,\n\nci scusiamo per il ritardo della consegna di giovedì 8. Restiamo a disposizione per qualsiasi chiarimento.\n\nCordiali saluti", "scrivi un messaggio al cliente per scusarci del ritardo della consegna di giovedì 8"
+chk("lo sconto che nessuno ha promesso se ne va", "sconto" not in caselle.scegli(D, VECCHIO, SENZA))
+chk("...ma non al prezzo di perdere il giorno", caselle.scegli(D, VECCHIO, SENZA.replace(" di giovedì 8", "")) == VECCHIO)
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

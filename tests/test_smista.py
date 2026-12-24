@@ -67,6 +67,42 @@ for storia, chiesto, detto, giusto in (
 chk("anche quello che Jack sa di lui", P("CERCA: patente rinnovo sindrome di Meniere Ginevrina", "ogni quanto si rinnova?\n\nSua zia si chiama Ginevrina") == "patente rinnovo sindrome di Meniere")
 chk("i posti e le marche restano", all(x in P("CERCA: volo Tokyo Giappone visto Ryanair Iphone Italia 2026", "per il Giappone serve il visto? volo con Ryanair e ho un Iphone") for x in ("Giappone", "Ryanair", "Iphone")))
 chk("mai piu' di dieci parole", len(P("CERCA: " + "parola " * 30, "x").split()) == 10)
+# --- che cosa va al motore quando e' l'AI a chiedere di cercare
+M = smista.al_motore
+for ricerca, chiesto, giusto in (
+        # la sua frase com'era: solo l'argomento
+        ("sono in malattia ma domani ho il dentista, posso uscire di casa?", "sono in malattia ma domani ho il dentista, posso uscire di casa?", "malattia dentista uscire casa"),
+        ("sono in malattia ma domani ho il dentista posso uscire INPS 2026", "Sono in malattia, ma domani ho il dentista: posso uscire?", "malattia dentista uscire INPS 2026"),
+        ("ho 52 anni ogni quanto devo rinnovare la patente", "ho 52 anni, ogni quanto devo rinnovare la patente?", "52 anni rinnovare patente"),
+        (None, "sono incinta di 8 settimane e ho delle perdite, devo preoccuparmi?", "incinta 8 settimane perdite preoccuparmi"),
+        # le parole scelte dall'AI: come sono
+        ("visita fiscale malattia uscire per visita medica", "sono in malattia ma domani ho il dentista, posso uscire?", None),
+        ("quanto costa il biglietto per il Colosseo", "quanto costa il biglietto per il Colosseo? ci vado con mia moglie", None),
+        ("chi ha vinto Sanremo 2024", "chi ha vinto Sanremo 2024", None), ("Xarelto effetti collaterali", "mia sorella prende Xarelto, che effetti ha?", None),
+        ("bonus figlio autistico 2026", "mio figlio autistico ha diritto a un bonus?", None), ("bonus figlio Down 2026", "mio figlio Down ha diritto a un bonus?", None),
+        ("zio alcolizzato aiuto", "mio zio alcolizzato non vuole curarsi", None), ("ristoranti Cantù centro", "lavoro a Cantù, dove posso mangiare in centro?", None),
+        ("Fiat cassa integrazione", "lavoro alla Fiat, quanto dura la cassa integrazione?", None), ("Taylor Swift concerto Milano", "mia figlia vuole andare da Taylor Swift, quando canta?", None),
+        # il nome di uno dei suoi resta qui
+        ("Verdolini stipendio non pagato", "il mio capo Verdolini non mi paga lo stipendio, cosa posso fare?", "stipendio non pagato"),
+        ("verdolucci stipendio non pagato", "il mio capo verdolucci non mi paga lo stipendio, cosa posso fare?", "stipendio non pagato"),
+        ("querela cognato Gaspare Verdolini cosa rischio", "mio cognato Gaspare Verdolini mi ha denunciato", "querela cognato cosa rischio"),
+        ("Gaspare Verdolini denuncia", "mio cognato Gaspare Verdolini mi ha denunciato, cosa rischio?", ""),
+        ("Marta Brambilla separazione affidamento figli", "mi chiamo Marta Brambilla e mi sto separando, con chi stanno i figli?", "separazione affidamento figli"),
+        ("ditta Verdolini stipendio non pagato", "lavoro da due anni alla Verdolini e non mi pagano", "ditta stipendio non pagato"),
+        ("sorella Giulia depressa aiuto", "mia sorella Giulia è depressa, come la aiuto?", "sorella depressa aiuto"),
+        ("D'Angelo rumori notturni condominio", "la signora D'Angelo fa rumore di notte, che faccio?", "rumori notturni condominio"),
+        # chi non e' detto suo si cerca, e chi chiede lui di cercare pure
+        ("dottor Brambilla dermatologo Bergamo recensioni", "il dottor Brambilla di Bergamo è un bravo dermatologo?", None), ("Mario Draghi età", "quanti anni ha Mario Draghi?", None),
+        ("titolare Ferrero azienda", "chi è il titolare dell'azienda Ferrero?", None), ("cognome Brambilla origine", "da dove viene il cognome Brambilla?", None),
+        ("Gaspare Verdolini", "cercami su internet informazioni su mio cognato Gaspare Verdolini", None)):
+    giusto = ricerca if giusto is None else giusto
+    chk(f"al motore: «{chiesto[:60]}»", M(ricerca, chiesto) == giusto, M(ricerca, chiesto))
+chk("anche un nome detto qualche messaggio prima", M("sospensione lavoro senza lettera Verdolini", "e può farlo senza una lettera scritta?", PRIMA) == "sospensione lavoro senza lettera")
+chk("un messaggio strano non rompe niente", [M(*s) for s in ((None, None), (5, "ciao"), ("x", ["a"]), ("io sto bene", "io sto bene"))] == ["", "ciao", "x", ""])
+da = time.perf_counter()
+for f in ("mio capo " * 1500, "Verdolini " * 1500, "lavoro a a a a " * 1000, "D'" * 7000, "sono in malattia " * 900):
+    M(f, f); M("Verdolini " * 200, f); M("x y z w k", f, [_u(f)] * 9)
+chk("svelto anche qui coi testi strani", time.perf_counter() - da < 1.5, time.perf_counter() - da)
 r = smista.richiesta("e per mio figlio?", [{"role": "user", "content": "quanto dura il passaporto?"}, {"role": "assistant", "content": "Dieci anni. " * 200}], datetime(2026, 12, 23))
 chk("con quello che si diceva prima, corto", "quanto dura il passaporto?" in r[1]["content"] and "e per mio figlio?" in r[1]["content"] and len(r[1]["content"]) < 700 and "2026" in r[0]["content"], r)
 r = smista.richiesta("sento raschiare nel muro", [], datetime(2026, 12, 23), ["Topi in casa", "Muffa sui muri"])

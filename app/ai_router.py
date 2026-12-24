@@ -11,6 +11,7 @@ import functools
 import json
 import base64
 import io
+import random
 import re
 import secrets
 import sys
@@ -24,7 +25,7 @@ import httpx
 
 from . import argini, codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
-from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, permessi_code, piani, quote_ai
+from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, rime, whatsapp_vista
@@ -1157,6 +1158,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     inizio = time.monotonic()
     vivo = False  # e' arrivato qualcosa di vero (testo, pensiero o strumenti)
     tagliata = False  # finita per lunghezza (o per tempo): non e' la risposta intera
+    servizio, risponde, scritti, uso = "", False, 0, None
     try:
         async with asyncio.timeout(_FRETTA.get()) as limite, httpx.AsyncClient(timeout=httpx.Timeout(90, connect=20)) as client:
             async with client.stream("POST", url, json={**payload, "stream": True}, headers=headers) as r:
@@ -1168,6 +1170,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                                        quote_ai.dimensione(payload.get("messages"), payload.get("tools")))
                     raise _errore_http(r.status_code, grezzo)
                 quote_ai.da_risposta(servizio, payload.get("model"), getattr(r, "headers", None))
+                risponde = True
                 async for riga in r.aiter_lines():
                     passati = time.monotonic() - inizio
                     if not vivo and passati > ATTESA_PRIMA_PAROLA:
@@ -1187,10 +1190,12 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                         continue
                     if dati.get("error"):
                         raise AIRouterError("Il servizio AI ha interrotto la risposta: riprova tra poco.", puo_cambiare_modello=True)
+                    uso = dati.get("usage") or uso
                     for scelta in dati.get("choices") or []:
                         if scelta.get("finish_reason") == "length":
                             tagliata = True
                         delta = scelta.get("delta") or {}
+                        scritti += sum(len(str(v)) for v in delta.values() if v)
                         if type(delta.get("content")) in (int, float):  # Llama su Cloudflare manda i numeri come numeri
                             delta["content"] = str(delta["content"])
                         if not vivo and (delta.get("content") or delta.get("tool_calls") or delta.get("reasoning")
@@ -1236,6 +1241,9 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
         raise AIRouterError(
             "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
         ) from exc
+    finally:
+        if risponde and servizio == "cloudflare":  # anche se fermata a meta': li ha usati lo stesso
+            neuroni.segna(str(payload.get("model")), neuroni.token(quote_ai.dimensione(payload.get("messages"), payload.get("tools"))), neuroni.token(scritti), uso)
     resto = "" if segnale else interno.metti(filtro.fine()) + interno.fine()
     if filtro.aperto and not contenuto and not chiamate:
         # Ha pensato e basta, senza chiudere: niente da mostrare, si prova un altro modello.
@@ -1631,10 +1639,11 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
             except TempoScaduto:
                 raise
             except AIRouterError:
-                torna = quote_ai.torna_tra(scelta[0], _GEMELLI_NVIDIA.get(scelta[1], scelta[1]) if scelta[0] == "nvidia_nim" else scelta[1])
-                if torna is not None and torna <= ASPETTA_LA_BRAVA / 2:  # ha rifiutato per un attimo: ha gia' letto tutto, conviene aspettare lei
+                chi, fine = _GEMELLI_NVIDIA.get(scelta[1], scelta[1]) if scelta[0] == "nvidia_nim" else scelta[1], time.monotonic() + ASPETTA_LA_BRAVA / 2
+                # Ha rifiutato per un attimo, e ha gia' letto tutto: conviene aspettare lei.
+                while (torna := quote_ai.torna_tra(scelta[0], chi)) is not None and time.monotonic() + torna <= fine:
                     _altro_tentativo()
-                    await asyncio.sleep(torna + 0.05)
+                    await asyncio.sleep(torna + 0.05 + random.random() * SPARPAGLIA)
                     with contextlib.suppress(AIRouterError):
                         return await _chiama_libero(messages, model, tools, solo=scelta)
                 print(f"[ai] {scelta[1]} ({scelta[0]}) non risponde piu': cambio modello a meta' richiesta",
@@ -1675,21 +1684,49 @@ def _la_scaletta(messages: list[dict], model: str) -> list | None:
 
 
 # Secondi in tutto. Nel confronto del 24/12/2026 l'AI che chiude la catena ne sbagliava piu' di meta', quelle della scaletta una su cinque.
-ASPETTA_LA_BRAVA = 20
+ASPETTA_LA_BRAVA = 30
+# ...ed e' anche lenta a cominciare (39 secondi, a meta' fra tutte, nell'esame di quella mattina): dopo un po' parte di scorta mentre si richiama la brava, e
+# risponde chi comincia prima. Se la brava non risponde piu' a nessuno da mezzo minuto (TROPPI_NO), parte subito.
+LA_PICCOLA_DOPO = 8
+TROPPI_NO = 6
+SPARPAGLIA = 0.6   # chi aspetta insieme non richiama nello stesso istante: tre richieste in un secondo bastano per un rifiuto
 
 
 async def _aspetta_la_brava(messages: list[dict], model: str, tools: list[dict] | None, evita: str = "") -> dict | None:
-    """Nessuna della scaletta ha risposto, ma una ha rifiutato solo per un attimo: la si aspetta, invece di passare alle ultime della catena."""
-    fine = time.monotonic() + ASPETTA_LA_BRAVA
-    while passi := _la_scaletta(messages, model):
-        torna = [t for p in passi if _nome_base(p.modello) != evita and (t := quote_ai.torna_tra(p.servizio, p.modello)) is not None]
-        if _DI_SERVIZIO.get() or not torna or time.monotonic() + min(torna) > fine:
-            return None
-        _altro_tentativo()
-        await asyncio.sleep(min(torna) + 0.05)
-        if (risposta := await _prima_fila(messages, model, tools, evita)) is not None:
-            return risposta
-    return None
+    """Nessuna della scaletta ha risposto, ma una ha rifiutato solo per un attimo: la si richiama ogni pochi secondi, invece di passare alle ultime della catena."""
+    da, scorta = time.monotonic(), None
+    try:
+        while passi := _la_scaletta(messages, model):
+            torna = {p: t for p in passi if _nome_base(p.modello) != evita and (t := quote_ai.torna_tra(p.servizio, p.modello)) is not None}
+            passati = time.monotonic() - da
+            if _DI_SERVIZIO.get() or not torna or passati + min(torna.values()) > ASPETTA_LA_BRAVA:
+                break
+            if scorta is None and (passati >= LA_PICCOLA_DOPO or all(quote_ai.rifiuti_di_fila(p.servizio, p.modello) >= TROPPI_NO for p in torna)):
+                scorta = _la_piccola_di_scorta(messages, model, tools)
+            _altro_tentativo()
+            attesa = min(torna.values()) + 0.05 + random.random() * SPARPAGLIA
+            await (scorta.muove(attesa) if scorta else asyncio.sleep(attesa))
+            if scorta and scorta.mossa():
+                if (risposta := await scorta.risultato(None)) is not None:
+                    return risposta
+                scorta = None  # piena anche lei
+            if (risposta := await _prima_fila(messages, model, tools, evita)) is not None:
+                return risposta
+        return await scorta.risultato(None) if scorta else None
+    finally:
+        if scorta:
+            scorta.ferma()
+
+
+def _la_piccola_di_scorta(messages: list[dict], model: str, tools: list[dict] | None) -> _Gara | None:
+    """L'ultima della catena, partita di nascosto. Solo se qualcuno guarda la risposta che arriva: un lavoro o un compito a orario puo' aspettare."""
+    nim = next((p for p in _servizi_di_riserva() if p.id == "nvidia_nim"), None)
+    if not nim or not _EVENTI.get() or model == MODELLO_VISIONE or _dati_riservati(messages):
+        return None
+    gara = _Gara(_EVENTI.get())
+    gara.parte(scelta_ai.Passo("lightning", "nvidia_nim", _GEMELLI_NVIDIA[MODELLO_GENERICO], _PENSIERO.get()),
+               _chiama_gemello_nvidia(nim, messages, MODELLO_GENERICO, tools))
+    return gara
 
 
 async def _prima_fila(messages: list[dict], model: str, tools: list[dict] | None, evita: str = "") -> dict | None:
@@ -1824,6 +1861,22 @@ class _Gara:
     def _ferma(quali: list[dict]) -> None:
         for c in quali:
             c["compito"].cancel()
+
+    def ferma(self) -> None:
+        self._ferma(self.in_corsa)
+
+    def mossa(self) -> bool:
+        """Qualcuna ha cominciato a rispondere, o ha finito."""
+        return any(c["viva"].is_set() or c["compito"].done() for c in self.in_corsa)
+
+    async def muove(self, entro: float) -> None:
+        """Aspetta che una si muova, al massimo tot secondi. Non la ferma."""
+        segni = [asyncio.create_task(c["viva"].wait()) for c in self.in_corsa]
+        try:
+            await asyncio.wait([*segni, *(c["compito"] for c in self.in_corsa)], timeout=entro, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for s in segni:
+                s.cancel()
 
 
 def _segna_chi_risponde(passo) -> None:
@@ -2447,6 +2500,12 @@ _SENZA_CERCARE = ("(Controllo automatico di Jack, non dell'utente) Hai risposto 
                   "nemmeno cosi' si trova, dillo e di' dove si controlla.")
 
 
+def _solo_l_argomento(cerca: da_cercare.Ricerca | None, chiesto, history) -> da_cercare.Ricerca | None:
+    """Una ricerca fatta con le parole dell'utente: se ci racconta di se' esce solo l'argomento (smista.al_motore, 24/12/2026)."""
+    testo = smista.al_motore(cerca.testo, chiesto, history) if cerca else ""
+    return cerca._replace(testo=testo) if testo else None
+
+
 def _parti_a_cercare(cerca: da_cercare.Ricerca, prefs: dict) -> asyncio.Task:
     return asyncio.create_task(ricerca_profonda.subito(cerca.testo, prefs["siti_consentiti"], cerca.recente))
 
@@ -2510,8 +2569,13 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
             x.cancel()
 
 
-async def _coppie_di_versi(chiesto: str, riservati: bool) -> list[str]:
-    return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for _ in range(rime.INSIEME))))
+async def _coppie_di_versi(chiesto: str, riservati: bool, prima: str = "") -> list[str]:
+    return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto, prima), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for _ in range(rime.INSIEME))))
+
+
+def _solo_riservate(stato: dict) -> bool:
+    """La chat ha dati suoi (allegati, posta letta prima, PIN): anche i ritocchi li fa solo chi non addestra. "riservato" da solo vale per gli strumenti usati adesso."""
+    return bool(stato.get("riservato") or stato.get("delicata"))
 
 
 async def _poesia(stato: dict, scritta: str = "") -> str:
@@ -2520,7 +2584,7 @@ async def _poesia(stato: dict, scritta: str = "") -> str:
     coppie = rime.coppie_buone(chiesto, [*await stato["versi"], scritta])
     if not scritta and len(coppie) < rime.quante_coppie(chiesto):
         return ""
-    quali = await _una_riga(rime.quale(chiesto, coppie), bool(stato.get("riservato")), smista.TEMPO) if len(coppie) > rime.quante_coppie(chiesto) else ""
+    quali = await _una_riga(rime.quale(chiesto, coppie), _solo_riservate(stato), smista.TEMPO) if len(coppie) > rime.quante_coppie(chiesto) else ""
     versi = rime.scelte(chiesto, coppie, quali)
     return rime.al_posto(scritta, versi) if scritta else rime.intera(versi)
 
@@ -2707,13 +2771,15 @@ async def chat_completion(
     puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
-    cerca = da_cercare.cosa_cercare(chiesto, history, adesso_da_lui) if puo_cercare else None
+    cerca = _solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
     certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
     certi += _RITARDO.get() if isinstance(user_message, str) else ""
     # «Quanto fa il 20% di 135?» lo sa il programma: subito, giusto, e senza consumare un'AI (conti_detti.py, 24/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
-            and prefs.get("lingua") in (None, "", "it") and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history))):
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history))):
+        if significato:
+            significato.cancel()
         _evento("testo", fatto)
         return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
     # «Sì» alla domanda di Jack, e «chiudi/cancella le chat»: cosa vuol dire lo dice l'app, accanto al messaggio (22/12/2026).
@@ -3118,7 +3184,7 @@ async def chat_completion(
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
-        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "chiesto": chiesto,
+        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "chiesto": chiesto, "delicata": bool(delicata),
         "fatte_in_chat": fatte_in_chat, "ricordi": prompt_memoria + riassunto_chat, **sul_fatto,
         # Sul PC, in Jack Code e per un'azione sul PC no: li' i testi stanno nei file e nelle app vere.
         "solo_testo": (testo_in_chat.NO if luogo_pc or progetto_codice or chieste_pc or sul_fatto.get("pagamento") in pagamenti_detti.ORDINI else
@@ -3135,7 +3201,7 @@ async def chat_completion(
     _BASTA_SCRIVERE.set((versi_e_basta or sul_suo and formato.senza_strumenti(chiesto, history)) and not _ha_allegati(history, user_message))
     if (normale and in_chat and not vocale and not vicino and domanda is None and campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE)
             and rime.semplice(chiesto) and not _claude_veloce_per_chi_paga()):
-        stato["versi"] = asyncio.create_task(_coppie_di_versi(chiesto, bool(delicata)))
+        stato["versi"] = asyncio.create_task(_coppie_di_versi(chiesto, bool(delicata), prima_in_chat or ""))
         if versi_e_basta and (poesia := await _poesia(stato)):
             _evento("testo", poesia)
             return {**_chiudi(stato, poesia), "rileggi": None}
@@ -3163,10 +3229,10 @@ async def chat_completion(
                 return {**_chiudi(stato, da_solo), "rileggi": None}
             raise
         supporta_tool = False
-        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(chiesto) and not da_cercare.cose_sue(chiesto):
+        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(chiesto) and not da_cercare.cose_sue(chiesto) and (al_motore := smista.al_motore(chiesto, chiesto, history)):
             _passo(stato, _STATO_STRUMENTI["ricerca_web"])
             # Si cerca la domanda, non il testo dell'allegato (che non deve finire a un motore di ricerca).
-            risultati = await asyncio.to_thread(search.web_search, chiesto)  # mai il server fermo per tutti
+            risultati = await asyncio.to_thread(search.web_search, al_motore)  # mai il server fermo per tutti
             _emetti_fonti(stato, risultati)
             messages.insert(1, {"role": "system", "content": f"Risultati di una ricerca web:\n{risultati}"})
         data = await _chiama_con_riserve(messages, model, tools=None)
@@ -3180,7 +3246,7 @@ async def chat_completion(
     if (puo_cercare and normale and supporta_tool and not msg.get("tool_calls") and not stato.get("letto_web") and not ricerca
             and da_cercare.rinuncia(msg.get("content")) and da_cercare.domanda_da_cercare(chiesto, history)):
         # «Non ho informazioni», «guarda sul sito ufficiale», senza aver cercato: si cerca e si risponde di nuovo.
-        cerca = da_cercare.ricerca_di_riserva(chiesto, history, adesso_da_lui)
+        cerca = _solo_l_argomento(da_cercare.ricerca_di_riserva(chiesto, history, adesso_da_lui), chiesto, history)
         if not cerca:
             non_sa = _SENZA_CERCARE  # da sola la domanda non basta per cercare («e quanto costa?»): ci pensa l'AI
         else:
@@ -3455,9 +3521,9 @@ async def _alla_misura(stato: dict, content: str) -> str:
     if not stato.get("normale") or stato.get("vocale") or stato["media"] or not isinstance(chiesto, str):
         return content
     giusta = caselle.togli(chiesto, content)
-    if richiesta := caselle.richiesta(chiesto, giusta):
+    if richiesta := caselle.richiesta(chiesto, giusta, prima := stato.get("prima_in_chat") or ""):
         _passo(stato, "Ricontrollo la risposta")
-        giusta = caselle.scegli(chiesto, giusta, await _una_riga(richiesta, bool(stato.get("riservato")), caselle.TEMPO, caselle.GETTONI))
+        giusta = caselle.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), caselle.TEMPO, caselle.GETTONI), prima)
     if stato.get("versi") and rime.da_rifare(chiesto, content):
         _passo(stato, "Ricontrollo la risposta")
         giusta = await _poesia(stato, content)
@@ -3465,9 +3531,9 @@ async def _alla_misura(stato: dict, content: str) -> str:
         inizio, a_vuoto = time.monotonic(), 0
         while a_vuoto < 2 and time.monotonic() - inizio < misura.TEMPO and (richiesta := misura.da_sistemare(chiesto, giusta, a_vuoto > 0)):
             _passo(stato, "Ricontrollo la risposta")
-            versioni = await _una_riga(richiesta, bool(stato.get("riservato")), misura.TEMPO, misura.GETTONI)
+            versioni = await _una_riga(richiesta, _solo_riservate(stato), misura.TEMPO, misura.GETTONI)
             if not a_vuoto and (controllo := misura.da_controllare(chiesto, giusta, versioni)):   # se ne boccia troppe, al secondo giro bastano le parole vietate
-                versioni = misura.senza(versioni, await _una_riga(controllo, bool(stato.get("riservato"))))
+                versioni = misura.senza(versioni, await _una_riga(controllo, _solo_riservate(stato)))
             nuova = misura.scegli(chiesto, giusta, versioni)
             a_vuoto = 0 if nuova != giusta else a_vuoto + 1   # finche' ci si avvicina si va avanti: di solito basta un giro
             giusta = nuova
@@ -3476,6 +3542,12 @@ async def _alla_misura(stato: dict, content: str) -> str:
         _evento("reset")
         _evento("testo", giusta)
     return giusta
+
+
+def _vuole_un_file(stato: dict) -> bool:
+    """L'ha chiesto adesso, o ha detto «sì» a Jack che glielo proponeva."""
+    chiesto = str(stato.get("chiesto") or stato.get("user_message") or "file")
+    return bool(dieta.VUOLE_UN_FILE.search(chiesto) or len(chiesto) < 60 and dieta.VUOLE_UN_FILE.search((stato.get("prima_in_chat") or "")[-700:]))
 
 
 def _mano_libera(call: dict) -> str:
@@ -5584,6 +5656,11 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome in stato["nomi_attivi"] and nome not in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": fermo})
         return
+    if nome in ("ricerca_web", "ricerca_approfondita"):   # la sua frase com'era e i nomi di chi conosce restano qui (24/12/2026)
+        argomenti["query"] = smista.al_motore(argomenti.get("query"), stato.get("chiesto") or stato["user_message"], messages)
+        if not argomenti["query"]:
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": smista.SOLO_L_ARGOMENTO})
+            return
     username = stato["username"]
     prefs = stato["prefs"]
     user_message = stato["user_message"]
@@ -5913,7 +5990,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link.")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
-    elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not dieta.VUOLE_UN_FILE.search(str(stato.get("chiesto") or stato.get("user_message") or "file")):
+    elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
         try:

@@ -52,6 +52,14 @@ for f, giusta in (("gli o già detto che non vengo", "gli ho già detto che non 
 for f in ("io o Renato veniamo sabato", "ieri o sabato, non ricordo", "bisogna pensare che ai dati ci tengo", "ai amici", "dai andiamo", "la batteria del iPhone", "i collegi universitari", "manda una email a Marta",
           "Hola, el libro del amor que compré para las niñas, pero bueno", "Il avait froid et je vous dis que les amis sont là", "the cat is in the garden and it is for you, nn"):
     chk(f"non si tocca: {f}", o.correggi(f) == f, o.correggi(f))
+for f, giusta in (("l'ufficio chiude a mezzo giorno e riapre a mezza notte", "l'ufficio chiude a mezzogiorno e riapre a mezzanotte"), ("ce nè ancora? cè tempo", "ce n'è ancora? c'è tempo"), ("fin'ora tutto bene, sta sera vengo", "finora tutto bene, stasera vengo"),
+                  ("mi servono al meno due posti", "mi servono almeno due posti"), ("cera una volta un re e cera gente", "c'era una volta un re e c'era gente"), ("due chiacchere e una chiaccherata", "due chiacchiere e una chiacchierata"),
+                  ("la situazzione è probbabile, anzi possibbile", "la situazione è probbabile, anzi possibile"), ("domani mangierò e lascierò tutto", "domani mangerò e lascerò tutto"), ("ho aquistato una bottiglia d'aqua", "ho acquistato una bottiglia d'acqua"),
+                  ("una prenotazzione eccezzionale", "una prenotazione eccezionale"), ("vabbene, ogniuno porta qualcosa", "va bene, ognuno porta qualcosa")):
+    chk(f"si corregge: {f}", o.correggi(f) == giusta, o.correggi(f))
+for f in ("ho preso mezzo giorno di ferie", "è a mezzo giorno di cammino", "punta al meno peggio", "la cera una volta sciolta", "sto con la cera anche oggi", "domani scierò a Folgaria e tu scierai", "l'infermiere e il cancelliere", "l'aquila e l'aquilone", "Aqua Granda",
+          "la spazzatura", "una pizza e due pizze", "il pozzo", "Babbo Natale", "la bibbia", "sta notando", "il braciere", "i mezzi pubblici a mezza strada", "gli infermieri", "una bella fibbia", "le stazioni e le lezioni", "il ragionevole dubbio", "un appartamento a Mezzana"):
+    chk(f"non si tocca: {f}", o.correggi(f) == f, o.correggi(f))
 chk("senza errori niente nota", o.nota("correggi: ci vediamo domani") == "" == o.nota("") == o.nota(None))
 
 CHIEDE = "correggi: volevo sapere se c'è l'ho fatta a superare l'esame"
@@ -61,9 +69,17 @@ r = "```testo\nVolevo sapere se c'è l'ho fatta a superare l'esame.\n```\n\nNess
 chk("se l'AI ne lascia uno lo toglie il programma", "se ce l'ho fatta a superare" in formato.applica_correzioni(r, CHIEDE), formato.applica_correzioni(r, CHIEDE))
 
 da = time.perf_counter()
-for x in ("a " * 4000, "se " * 3000 + "avrei", "non a " * 1500, "c'è " * 2000, "un " * 3000, "se avrei " * 900, "'" * 8000, "e' " * 2600):
+for x in ("a " * 4000, "se " * 3000 + "avrei", "non a " * 1500, "c'è " * 2000, "un " * 3000, "se avrei " * 900, "a" * 8000, "abbi" * 2000, "zzion" * 1600, "cier" * 2000, "cera " * 1600, "'" * 8000, "e' " * 2600):
     o.correggi(x), o.nota(x)
 chk("veloce anche coi testi strani", time.perf_counter() - da < 1.5, round(time.perf_counter() - da, 2))
+
+# Frasi giuste che venivano rovinate (24/12/2026)
+for t in ("Mio fratello ha diversi amici a Roma", "Vorrei recuperare l'anno perso per malattia", "Vendiamo solo ad aziende, non a privati", "Mi dica se potrebbe andare bene giovedì, altrimenti dovrei spostare", "Mio figlio sta notte e giorno attaccato al telefono", "Hai proprio una bella cera anche oggi",
+          "Io abbino sempre le scarpe alla borsa", "Andra viene a cena", "Mi perro es blanco pero grande", "Lavoro a mezzo giorno alla settimana", "Fammi sapere se potresti passare, mi farebbe piacere", "la scadenza è il 30 giu 2026", "Lo studio ha esperti in ogni settore"):
+    chk(f"giusta, non si tocca: {t}", o.correggi(t) == t, o.correggi(t))
+for a, b in (("vado ha prenderlo", "vado a prenderlo"), ("mi a detto di no", "mi ha detto di no"), ("gli anno rubato la bici", "gli hanno rubato la bici"), ("me l'anno detto loro", "me l'hanno detto loro"), ("se avrei tempo verrei", "se avessi tempo verrei"), ("qual'e il problema?", "qual è il problema?"),
+             ("sta sera usciamo", "stasera usciamo"), ("ieri cera tanta gente", "ieri c'era tanta gente"), ("ci vediamo a mezzo giorno", "ci vediamo a mezzogiorno"), ("vorrei venire pero non posso", "vorrei venire però non posso")):
+    chk(f"sbagliata, si corregge: {a}", o.correggi(a) == b, o.correggi(a))
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
