@@ -7,7 +7,7 @@ app/pc_schermo.py): apre un Paint nuovo, da' al foglio le proporzioni della foto
 3. dopo ogni colore guarda il foglio vero: quello che non e' venuto lo ripassa subito, piu' piano;
 4. alla fine confronta tutto il foglio e ritocca.
 Mentre lavora la qualita' si puo' cambiare (la domanda in chat, «fai veloce»): il piano si rifa' da com'e' il foglio.
-«Ferma Jack», Esc o il mouse nell'angolo lo fermano; se l'utente prende il mouse, Jack aspetta.
+Il pulsante sulla scheda, Esc o il mouse nell'angolo lo fermano; se l'utente prende il mouse, Jack aspetta.
 
 Solo Windows (Paint). Serve Pillow (c'e' dentro Jack.exe), il resto e' libreria standard.
 """
@@ -453,8 +453,10 @@ def _elementi_paint() -> list[dict]:
 
 
 def _clicca(u, x: int, y: int, attesa: float = 0.35) -> None:
+    from . import cornice
     _guardia(u, x, y)
     u.SetCursorPos(x, y)
+    cornice.clicco()
     u.mouse_event(0x0002, 0, 0, 0, 0)
     u.mouse_event(0x0004, 0, 0, 0, 0)
     _segna_mio()
@@ -664,6 +666,9 @@ def _tasto(nome: str) -> None:
         k(codici[nome[-1]], 0, 2, 0)
         k(codici["ctrl"], 0, 2, 0)
     else:
+        if nome == "esc":
+            from . import cornice
+            cornice.premo_esc()
         k(codici[nome], 0, 0, 0)
         k(codici[nome], 0, 2, 0)
     _segna_mio()
