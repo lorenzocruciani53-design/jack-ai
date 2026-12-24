@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
 
-from . import auth, codice, collegamento_pc, condivisioni, config, diretta, piani, preferenze, quotidiano, scheda_chat, sono_io, storage, users
+from . import auth, codice, collegamento_pc, condivisioni, config, diretta, piani, preferenze, progetti_vivi, quotidiano, scheda_chat, sono_io, storage, users
 from .rotte_media import _cancella_file, _file_delle_chat
 from .web_comune import _IN_CORSO, _corpo_json, _pagina, _require_user, pagina_che_non_ce
 
@@ -459,4 +459,6 @@ def api_delete_project(request: Request, pid: str, background_tasks: BackgroundT
     background_tasks.add_task(_cancella_file, user, indirizzi)
     if _e_codice(user, p):
         codice.elimina_progetto(user, pid)  # con Supabase ci pensa gia' la cascata
+    else:
+        progetti_vivi.butta(user, pid)
     return {"ok": True}

@@ -37,12 +37,17 @@
     if (s._gira || senzaMoto()) return;
     let seme = 0;
     for (const l of String(chiave)) seme = (seme * 31 + l.charCodeAt(0)) % GIRO;
-    s._gira = [...s.querySelectorAll("i")].map((e, i) => {
+    giraSeSiVede(s, [...s.querySelectorAll("i")].map((e, i) => {
       const a = e.animate?.(COMETA[i], { duration: GIRO, iterations: Infinity });
-      if (a) a.startTime = i * 48 - seme;
+      if (a) a.startTime = a._da = i * 48 - seme;
       return a;
-    });
+    }));
   }
+  // Il menu entra scorrendo: le comete ripartono subito, non quando e' arrivato in fondo.
+  const elenco = document.getElementById("sidebar");
+  if (elenco) new MutationObserver(() => {
+    if (!elenco.classList.contains("chiusa")) elenco.querySelectorAll(".sc").forEach(riprendiGiro);
+  }).observe(elenco, { attributes: true, attributeFilter: ["class"] });
   function metti(s, stato, chiave) {
     const prima = s.dataset.stato || "";
     if (stato === prima) return;
@@ -51,8 +56,7 @@
     s.title = NOMI[stato];
     s.classList.toggle("sc-arriva", !!prima); // cambiato sotto i tuoi occhi: si vede il passaggio. Ridisegnato e basta: no
     if (stato === "lavora") return gira(s, chiave);
-    for (const a of s._gira || []) a?.cancel();
-    s._gira = null;
+    smettiDiGirare(s);
   }
 
   // In una riga del menu (la chiama nodoConv, chat-menu.js) o dove dice `prima`.

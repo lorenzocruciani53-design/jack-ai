@@ -771,14 +771,18 @@ async def _credito_attivita(user: str) -> bool:
 _RIPROVA_PER = 3600           # per la prima ora la notifica di un promemoria si ritenta a ogni giro (ogni minuto)
 _RIPROVA_POI_OGNI = 3600      # poi una volta l'ora...
 _RIPROVA_FINO_A = 24 * 3600   # ...e dopo un giorno basta: resta in attesa, lo mostra l'app alla prossima apertura
+_TROPPO_VECCHIO = 3 * 24 * 3600  # e da qui in poi nemmeno all'avvio: chi accende le notifiche riceveva insieme quelli di mesi
 _ULTIMA_PROVA: dict[str, float] = {}  # promemoria -> quando si e' provata l'ultima volta (dopo la prima ora)
+_ALLA_SUA_ORA: dict[str, str] = {}    # promemoria che si ripete e che nessuno riceve da giorni -> la sua prossima volta
 
 
 def _da_riprovare(p: dict) -> bool:
     """La notifica di un promemoria scaduto e non ancora consegnato: si prova in questo giro? Chi non ha le notifiche
     accese costava una lettura del database al minuto, per sempre. Ora: a ogni giro per la prima ora, poi una volta
     l'ora per un giorno, poi basta (resta una prova sola a ogni avvio del server, per quelli scaduti mentre era
-    spento). Intanto il promemoria resta in attesa: lo mostra l'app appena la si apre (promemoria.dovuti)."""
+    spento, se non sono troppo vecchi). Uno che si ripete si prova anche dopo, quando torna la sua ora: se no chi
+    accende le notifiche riceveva «la medicina delle 8» quando capitava, al primo riavvio del server. Intanto il
+    promemoria resta in attesa: lo mostra l'app appena la si apre (promemoria.dovuti)."""
     import time
     from datetime import datetime, timezone
     try:
@@ -791,6 +795,14 @@ def _da_riprovare(p: dict) -> bool:
     if scaduto_da <= _RIPROVA_PER:
         return True
     pid, adesso = str(p.get("id")), time.monotonic()
+    if scaduto_da > _RIPROVA_FINO_A and promemoria.ripetizione(p):
+        tocca = _ALLA_SUA_ORA.get(pid)
+        if tocca and datetime.fromisoformat(tocca) > datetime.now(timezone.utc):
+            return False
+        _ALLA_SUA_ORA[pid] = promemoria.prossima_volta(p)
+        return bool(tocca)
+    if scaduto_da > _TROPPO_VECCHIO:
+        return False
     ultima = _ULTIMA_PROVA.get(pid)
     if ultima is not None and (scaduto_da > _RIPROVA_FINO_A or adesso - ultima < _RIPROVA_POI_OGNI):
         return False
@@ -833,10 +845,11 @@ def _manda_promemoria_scaduti() -> list[dict]:
                 proattivo.segna_evento(p)  # un impegno («visita dal dentista»): domani Jack chiede com'e' andata
         except Exception as exc:  # noqa: BLE001
             print(f"[promemoria] invio di {p.get('id')} fallito: {exc!r}", file=sys.stderr)
-    if _ULTIMA_PROVA:  # via dalla memoria quelli che non aspettano piu' (consegnati, visti nell'app, eliminati)
+    if _ULTIMA_PROVA or _ALLA_SUA_ORA:  # via dalla memoria quelli che non aspettano piu' (consegnati, visti nell'app, eliminati)
         in_attesa = {str(p.get("id")) for p in scaduti}
-        for pid in [k for k in _ULTIMA_PROVA if k not in in_attesa]:
-            del _ULTIMA_PROVA[pid]
+        for memoria in (_ULTIMA_PROVA, _ALLA_SUA_ORA):
+            for pid in [k for k in memoria if k not in in_attesa]:
+                del memoria[pid]
     return attivita
 
 
@@ -1008,7 +1021,7 @@ async def _ciclo_resta_acceso() -> None:
 
 
 # Le rotte, divise per area (stesso ordine di prima: conta per i percorsi che si somigliano).
-from . import rotte_accesso, rotte_legale, rotte_scarica, rotte_connettori, rotte_alexa, rotte_promemoria, rotte_gestione, rotte_utente, rotte_memoria, rotte_voce, rotte_media, rotte_pagamenti, rotte_account, rotte_conversazioni, rotte_code, rotte_pin, rotte_chat, rotte_team, rotte_opere  # noqa: E402
+from . import rotte_accesso, rotte_legale, rotte_scarica, rotte_connettori, rotte_alexa, rotte_promemoria, rotte_gestione, rotte_utente, rotte_memoria, rotte_voce, rotte_media, rotte_pagamenti, rotte_account, rotte_conversazioni, rotte_code, rotte_pin, rotte_chat, rotte_schermo, rotte_team, rotte_opere, rotte_progetti  # noqa: E402
 
 app.include_router(rotte_accesso.router)
 app.include_router(rotte_legale.router)
@@ -1027,8 +1040,10 @@ app.include_router(rotte_conversazioni.router)
 app.include_router(rotte_code.router)
 app.include_router(rotte_pin.router)
 app.include_router(rotte_chat.router)
+app.include_router(rotte_schermo.router)
 app.include_router(rotte_team.router)
 app.include_router(rotte_opere.router)
+app.include_router(rotte_progetti.router)
 
 # Un avviso a chi gestisce Jack quando qualcosa si rompe (errori del server, AI, database, pagamenti): app/sentinella.py.
 from . import sentinella  # noqa: E402

@@ -153,6 +153,53 @@ for p in promemoria.elenca("ada"):
     promemoria.elimina("ada", p["id"])
 giri(1)
 
+
+# Chi accende le notifiche dopo mesi non riceve insieme tutti quelli vecchi, nemmeno quando il server riparte: restano nell'app.
+def server_riparte():
+    main._ULTIMA_PROVA.clear()
+    main._ALLA_SUA_ORA.clear()
+    prove.clear()
+
+
+CONSEGNATE[0] = 1
+for giorni in range(4, 34):
+    scaduto("ada", f"di {giorni} giorni fa", giorni * 24 * 60)
+scaduto("ada", "dell'altro ieri", 2 * 24 * 60)
+server_riparte()
+giri(3)
+ver([x[2] for x in prove] == ["dell'altro ieri"], "il server riparte: arriva quello di due giorni fa, non i trenta piu' vecchi", prove)
+ver(len(in_attesa("ada")) == 30, "che restano nell'app", len(in_attesa("ada")))
+for p in promemoria.elenca("ada"):
+    promemoria.elimina("ada", p["id"])
+
+# Uno che si ripete e che nessuno ha mai ricevuto suona alla sua ora, non quando riparte il server.
+vitamina = scaduto("ada", "La vitamina", 10 * 24 * 60 - 90, ripeti="giorno")
+server_riparte()
+giri(3)
+tocca = datetime.fromisoformat(main._ALLA_SUA_ORA[vitamina])
+ver(not prove and timedelta(minutes=20) < tocca - adesso() < timedelta(minutes=160), "ogni giorno, fermo da dieci: il server riparte e non suona, tocca tra un'ora e mezza", (prove, tocca))
+
+
+def viene_la_sua_ora():
+    main._ALLA_SUA_ORA[vitamina] = (adesso() - timedelta(seconds=20)).isoformat()
+
+
+CONSEGNATE[0] = 0
+viene_la_sua_ora()
+giri(5)
+ver(len(prove) == 1 and vitamina in in_attesa("ada"), "alla sua ora si prova, una volta", prove)
+CONSEGNATE[0] = 1
+giri(5)
+ver(len(prove) == 1, "e poi si aspetta la prossima", prove)
+viene_la_sua_ora()
+giri(1)
+ver(len(prove) == 2 and not interno[vitamina]["notificato"] and datetime.fromisoformat(interno[vitamina]["quando"]) > adesso(),
+    "acceso il telefono: arriva, e riparte da li' come tutti gli altri", (prove, interno[vitamina]))
+giri(1)
+ver(not main._ALLA_SUA_ORA and len(prove) == 2, "la memoria del server torna vuota", main._ALLA_SUA_ORA)
+promemoria.elimina("ada", vitamina)
+CONSEGNATE[0] = 0
+
 # ================================================================ 2. attivita' programmate: 1 credito, come un messaggio
 ADESSO = [datetime(2030, 3, 13, 9, 0, tzinfo=piani._fuso()).timestamp()]  # un mercoledi' mattina, fermo: niente ricariche a meta' prova
 crediti._ora = lambda: ADESSO[0]

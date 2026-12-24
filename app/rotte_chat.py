@@ -191,7 +191,7 @@ def _eventi(utente: str, ctx: dict):
                 segnati.append((dato, time.perf_counter()))
         if ctx.get("coda") is not None:
             ctx["coda"].put_nowait((tipo, dato))
-        if ctx.get("diretta") and tipo in ("testo", "reset", "stato"):
+        if ctx.get("diretta") and tipo in ("testo", "reset", "stato", "schermo-pc"):
             diretta.pezzo(utente, ctx["diretta"], tipo, dato)
         elif ctx.get("diretta") and tipo in _ASPETTANO:  # Jack ha bisogno dell'utente: anche sugli altri dispositivi (attese.py)
             attese.apri(utente, ctx["diretta"], tipo, dato, url=_indirizzo(ctx), privata=bool(ctx.get("protetta")))
@@ -356,9 +356,9 @@ def _salva_interrotta(ctx: dict) -> None:
         pass
 
 
-def _dove_lavora(user: str, conv_id: str, telefono: bool) -> tuple[str, str, dict | None, bool, str]:
-    """(istruzioni del progetto, progetto di codice, PC e cartella, chat col PIN, titolo): tutte letture del database."""
-    istruzioni_progetto, progetto_codice, luogo_pc = "", "", None
+def _dove_lavora(user: str, conv_id: str, telefono: bool) -> tuple[str, str, dict | None, bool, str, dict | None]:
+    """(istruzioni del progetto, progetto di codice, PC e cartella, chat col PIN, titolo, progetto con file e memoria): letture del database."""
+    istruzioni_progetto, progetto_codice, luogo_pc, progetto = "", "", None, None
     conv_dati = storage.ottieni_conversazione(user, conv_id) or {}
     if conv_dati.get("project_id"):
         pr = storage.ottieni_progetto(user, conv_dati["project_id"])
@@ -372,8 +372,10 @@ def _dove_lavora(user: str, conv_id: str, telefono: bool) -> tuple[str, str, dic
                 luogo_pc = {**luogo, "pc_nome": collegamento_pc.nome_di(user, luogo["pc"]), "telefono": telefono}
             elif _e_codice(user, pr):
                 progetto_codice = pr["id"]
+        if pr and not progetto_codice and not _e_codice(user, pr):
+            progetto = {"id": pr["id"], "nome": pr["name"]}
     return (istruzioni_progetto, progetto_codice, luogo_pc, storage.conversazione_bloccata(user, conv_id),
-            str(conv_dati.get("title") or ""))
+            str(conv_dati.get("title") or ""), progetto)
 
 
 # ------------------------------------------------------------------ i messaggi in attesa (riparte.py)
@@ -526,7 +528,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
         _IN_PREPARAZIONE[chi] -= 1
         if not _IN_PREPARAZIONE[chi]:
             del _IN_PREPARAZIONE[chi]
-        # Il segno «Jack sta rispondendo» messo presto: se la richiesta si ferma prima (errore, crediti finiti...)
+        # Il segno «Jack sta rispondendo»: se la richiesta si ferma prima della fine (errore, Stop, crediti finiti...)
         # va tolto, ma solo il proprio (un altro dispositivo puo' aver mandato nella stessa chat).
         if ctx.get("diretta"):  # gli altri dispositivi rileggono la chat (anche dopo un errore o uno Stop)
             diretta.fine(ctx["diretta_di"], ctx["diretta"])
@@ -580,7 +582,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         ctx["segno_presto"] = (user, conv_id, segno)
 
     # Istruzioni del progetto a cui appartiene la chat (se ce ne sono)
-    istruzioni_progetto, progetto_codice, luogo_pc, conv_protetta, titolo_chat = await asyncio.to_thread(
+    istruzioni_progetto, progetto_codice, luogo_pc, conv_protetta, titolo_chat, progetto = await asyncio.to_thread(
         _dove_lavora, user, conv_id, bool(ctx.get("telefono")))
     if ctx.get("da_solo"):  # in Code i messaggi non aspettano: qui ci si arriva solo se intanto la chat e' stata spostata in un progetto
         progetto_codice, luogo_pc = "", None
@@ -678,8 +680,9 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato, protetta=conv_protetta)
     ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()
-    _IN_CORSO.setdefault(user, {})[conv_id] = time.time()
+    _IN_CORSO.setdefault(user, {})[conv_id] = segno = time.time()
     _TESTI_IN_CORSO[(user, conv_id)] = messaggio_utente_salvato
+    ctx["segno_presto"] = (user, conv_id, segno)  # se qualcosa va storto lo toglie _chat_core
     # Sugli altri dispositivi con Jack aperto compaiono subito il messaggio e poi la risposta mentre arriva.
     ctx.update(diretta=conv_id, diretta_di=user)
     diretta.inizio(user, conv_id, messaggio_utente_salvato, pagina=str(ctx.get("pagina") or ""), privata=conv_protetta,
@@ -702,6 +705,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             video_transcript=video_transcript,
             username=user,
             istruzioni_progetto=istruzioni_progetto,
+            progetto=progetto,
             vocale=bool(ctx.get("vocale")),
             conv_id_corrente=conv_id,
             conv_protetta=conv_protetta,
@@ -748,9 +752,6 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
                                         f"_Non sono riuscito a rispondere: {spiegazione}_")
                 corpo_errore["salvato"] = True
         return JSONResponse(corpo_errore, status_code=500 if imprevisto else 502)
-    finally:
-        _IN_CORSO.get(user, {}).pop(conv_id, None)
-        _TESTI_IN_CORSO.pop((user, conv_id), None)
     durata = time.perf_counter() - inizio
 
     ctx["salvato"] = True
@@ -772,6 +773,10 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     if esito.get("ricevute"):  # le prove delle azioni fatte, scritte dal codice: si vedono sotto la risposta
         extra = {**(extra or {}), "ricevute": esito["ricevute"]}
     await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", reply, durata, extra)
+    # Solo adesso che e' salvata: chi chiede in questo momento se Jack risponde ancora (un telefono riaperto a meta' lavoro) rilegge la chat,
+    # e la risposta deve esserci gia'. Tolto prima, una volta ogni tanto non compariva finche' non si riapriva la chat.
+    _IN_CORSO.get(user, {}).pop(conv_id, None)
+    _TESTI_IN_CORSO.pop((user, conv_id), None)
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
     diretta.fine(user, conv_id)  # salvata: gli altri dispositivi la mostrano subito, senza aspettare il titolo
     if not (conv_protetta or ctx.get("vocale") or dopo.get("solo_riserve")):

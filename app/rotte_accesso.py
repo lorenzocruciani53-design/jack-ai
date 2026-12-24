@@ -770,7 +770,7 @@ def chat_page(request: Request):
 # pagina che contiene i riquadri. Cosi' un riquadro si apre in fretta, pesa poco e un promemoria o una novita' non
 # compaiono una volta per riquadro.
 _RE_SOLO_PAGINA = re.compile(
-    r'[ \t]*<script src="/static/(?:apertura|riassunto|fianco|app-nuova|configurazione|impostazioni|puntini-voce|voce|quotidiano|novita|uso|'
+    r'[ \t]*<script src="/static/(?:apertura|riassunto|fianco|schermo|app-nuova|configurazione|impostazioni|puntini-voce|voce|quotidiano|novita|uso|'
     r'lavori)\.js[^"]*"[^>]*></script>\r?\n?')
 _RE_SOLO_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code)\.js[^"]*"[^>]*></script>\r?\n?')
 _RE_SCRIPT_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code|jackcode)\.js[^"]*"[^>]*></script>\r?\n?')
@@ -937,7 +937,7 @@ async def _password_nuova(user: str, sid: str | None = None) -> tuple[int, str]:
     for chiave in (f"2fa-entra:{user}", f"2fa:{user}", f"pw:{user}"):
         _TENTATIVI_PIN.pop(chiave, None)
     scollegati, nuovo = await _resta_solo_questo(user, sid)
-    return scollegati + await collegamento_pc.chiudi_tutti(user), nuovo
+    return scollegati + await collegamento_pc.password_cambiata(user), nuovo
 
 
 def _cookie_nuovo(resp, user: str, sid: str, entrato: float | None = None):

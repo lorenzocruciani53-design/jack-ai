@@ -58,6 +58,14 @@ chk("uscendo dall'account spariscono nome, foto e pagine pronte (test_pulizia_di
 stili = {f: re.sub(r"/\*.*?\*/", "", leggi(f"static/{f}"), flags=re.S) for f in ("stile-chat.css", "moto.css", "stile-piani-code.css")}
 colpevoli = [r.strip()[:90] for css in stili.values() for r in re.findall(r"[^{}]*:has\([^{}]*\{", css) if re.search(r"#messaggi|\.riga|barra-inferiore|input-messaggio|\.msg", r)]
 chk("nessun :has() sui messaggi o sulla casella: ogni lettera e ogni invio ricalcolavano tutta la chat", not colpevoli, colpevoli)
+
+# --- Quello che non si vede non gira: a menu chiuso la cometa teneva il telefono al lavoro 60 volte al secondo (24/12/2026) -----------------
+da_soli = [f"{f.name}: {t[m.start() - 60:m.end()]!r}" for f in (RADICE / "static").glob("*.js") if "iterations" in (t := f.read_text(encoding="utf-8"))
+           for m in re.finditer(r"iterations:\s*Infinity", t) if "giraSeSiVede(" not in t[max(0, m.start() - 600):m.start()]]
+chk("ogni animazione senza fine del codice passa da giraSeSiVede", not da_soli, da_soli)
+moto, segni = leggi("static/moto.js"), re.sub(r"/\*.*?\*/", "", leggi("static/stato-chat.css"), flags=re.S)
+chk("che la ferma quando non si vede, o non e' piu' nella pagina", "OCCHIO_MOTO?.observe(el)" in moto and "a?.pause()" in moto and "OCCHIO_MOTO?.unobserve(el)" in moto)
+chk("a menu chiuso il segno arancione dell'elenco non bussa", ".sidebar.chiusa:not(.anteprima) .sc :is(b, u) { animation: none; }" in segni)
 moto = leggi("static/moto.js")
 chk("chi ha «riduci movimento» o un telefono debole non aspetta nessuna animazione", "prefers-reduced-motion: reduce" in moto and 'dataset.animazioni === "off"' in moto)
 chk("le parole affiorano per lo stesso tempo in moto.css e in chat-invio.js", re.search(r"const AFFIORA = (\d+)", leggi("static/chat-invio.js")).group(1) + "ms" in re.search(r"parola-affiora (\d+ms)", stili["moto.css"]).group(0))

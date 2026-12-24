@@ -23,6 +23,8 @@
   // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
   const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "schermo-pc-nella-chat", dove: "#form-invio", solo: () => !!window.SchermoVivo, // solo dal telefono: al computer lo schermo ce l'hai davanti
+      titolo: "Guarda il tuo PC mentre Jack ci lavora", testo: "Chiedi dal telefono una cosa da fare sul computer: nella chat vedi lo schermo dal vivo. Toccalo per ingrandirlo, e se qualcosa non ti va fermi tutto con Stop." },
     { id: "manuale-di-ogni-giorno", dove: "#form-invio", solo: inItaliano,
       titolo: "Chiedi a Jack le cose di ogni giorno", testo: "Documenti, bollette, lavoro, salute, casa, scuola: Jack ha un manuale controllato e ti dice regole, scadenze e a chi rivolgerti. Se vuoi una lettera, prima ti avvisa di quello che devi sapere.",
       prova: "entro quando posso restituire una cosa comprata online?" },
@@ -30,6 +32,8 @@
       titolo: "Jack si ricontrolla da solo", testo: "Dopo averti risposto, Jack rilegge con calma quello che ha scritto. Se trova un errore corregge il messaggio e te lo dice in cima." },
     { id: "emergenza-primi-passi", dove: "#form-invio", solo: inItaliano,
       titolo: "In un'emergenza, i primi passi subito", testo: "Scrivi che cosa sta succedendo: Jack ti dice all'istante che cosa fare e che numero chiamare." },
+    { id: "progetti-che-controllano", dove: "#btn-progetti", apri: apriMenu, chiudi: chiudiMenu, solo: () => !document.body.classList.contains("app-code"),
+      titolo: "Jack trova gli errori nei tuoi progetti", testo: "Racconta in una frase cosa vuoi fare e aggiungi preventivi, appunti e contratti: Jack prepara le tappe, ti dice cosa non torna e ti ricorda le scadenze. Quando serve scrivere a qualcuno, trovi il messaggio già pronto." },
     { id: "domanda-sopra-lo-schermo", dove: "#form-invio", solo: () => /Windows/.test(navigator.userAgent),
       titolo: "Rispondi a Jack senza cambiare finestra", testo: "Se mentre usa il tuo PC gli serve un sì o una scelta, la domanda compare in alto a destra sullo schermo: leggi cosa vuole fare e tocchi la risposta lì." },
     { id: "stato-chat-orbita", dove: "#elenco-conversazioni .voce-conversazione", apri: apriMenu, chiudi: chiudiMenu,
@@ -235,7 +239,7 @@
       titolo: "Menu riordinato", testo: "Sotto Cerca ora trovi subito le chat e i progetti bloccati, poi i Progetti e infine le Chat, divise per giorno." },
     { id: "logo-orbita", dove: ".logo-jack-piccolo", apri: apriMenu, chiudi: chiudiMenu,
       titolo: "Logo nuovo", testo: "Jack ha un logo nuovo: l'atomo ridotto all'essenziale, con due orbite e un elettrone. Lo trovi qui, sull'icona dell'app e nella scheda del browser." },
-    { id: "scarica-app", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu,
+    { id: "scarica-app", dove: "#btn-utente", apri: apriMenu, chiudi: chiudiMenu, solo: () => !window.dentroApp(),
       titolo: "Jack come app", testo: "Dal menu del tuo account, «Scarica l'app»: per Windows c'è un programma vero, per Android l'app da installare, e per iPhone, iPad e Mac i passi per averlo come app. La pagina capisce da sola che dispositivo usi." },
     { id: "azioni-messaggi", dove: "#messaggi",
       titolo: "Messaggi più puliti", testo: "Sotto ogni messaggio ora ci sono solo icone, con il nome che compare passandoci sopra: Copia diventa una spunta verde quando hai copiato. Anche le risposte di Jack hanno l'ora." },
@@ -357,11 +361,12 @@
   };
   // Sopra la voce, l'interprete, la fotocamera o «Grazie a te» (grazie.js) il giro non parte: aspetta che si chiudano.
   const occupato = () => !!($(".overlay-conferma:not([hidden])") || $("#imp:not([hidden])") || document.body.classList.contains("voce-attiva")
-    || $("dialog.interprete, dialog.vista, dialog.grazie, .cam, .chiamata") // .chiamata: Jack che squilla
+    || $("dialog.interprete, dialog.vista, dialog.grazie, .cam, .chiamata, .invito-notifiche") // .chiamata: Jack che squilla
     // Mentre scrivi o Jack ti risponde il giro non si mette davanti (21/12: copriva Invia e i tocchi andavano persi).
     || (typeof inviandoOra !== "undefined" && inviandoOra) || !!document.getElementById("input-messaggio")?.value.trim()
     || (daUnaNotifica && performance.now() < 8000)
     || Date.now() - ultimoTocco < 4000);
+  window.jackOccupato = () => occupato() || !!$("#novita"); // cosi' aspetta anche la domanda sulle notifiche (impostazioni.js)
   let ultimoTocco = 0;
   for (const tipo of ["pointerdown", "keydown"]) addEventListener(tipo, () => { ultimoTocco = Date.now(); }, true);
   // Toccata una notifica («/chat?c=…») prima si vede perche' Jack ti ha chiamato (attese.js), il giro dopo.

@@ -6,7 +6,7 @@
 // Le frasi con parti che cambiano («300 crediti a settimana») si riconoscono dal modello «{} crediti a settimana».
 // Il testo dei messaggi (le risposte di Jack, quello che scrive l'utente) non si tocca mai.
 (() => {
-  const VERSIONE_LINGUE = "a7f840f8c6";
+  const VERSIONE_LINGUE = "f6c0537d05";
   const LINGUE = {
     it: "Italiano", en: "English", es: "Español", fr: "Français", de: "Deutsch", pt: "Português", ro: "Română",
     uk: "Українська", ar: "العربية", zh: "中文", ja: "日本語", ko: "한국어", hi: "हिन्दी", bn: "বাংলা", ru: "Русский",

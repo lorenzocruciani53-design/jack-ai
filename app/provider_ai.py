@@ -235,8 +235,8 @@ def _per_mistral(messaggi: list[dict]) -> list[dict]:
 async def chiama(provider: Provider, messages: list[dict], model: str, tools: list[dict] | None,
                   timeout: int = 120, extra: dict | None = None) -> dict:
     """Chiamata diretta a un provider (formato OpenAI). Solleva httpx.HTTPStatusError o
-    httpx.RequestError in caso di problema: chi chiama decide come reagire (qui restiamo
-    generici, senza i messaggi italiani di errore pensati per OpenRouter in ai_router.py)."""
+    httpx.RequestError in caso di problema, TestoTagliato se in uno strumento c'e' un testo a meta': chi chiama decide
+    come reagire (qui restiamo generici, senza i messaggi italiani di errore pensati per OpenRouter in ai_router.py)."""
     payload: dict = {"model": model, "messages": [_pulito(m) for m in messages], **scelta_ai.quanto_scrivere(provider.id, model)}
     if provider.id == "mistral":
         payload["messages"] = _per_mistral(payload["messages"])
@@ -255,6 +255,7 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
         neuroni.segna(model, neuroni.token(quote_ai.dimensione(payload["messages"], tools)), neuroni.token(len(r.text)), dati.get("usage") if isinstance(dati, dict) else None)
     try:
         messaggio = dati["choices"][0]["message"]
+        controlla_testi(provider.id, model, messaggio)
         if isinstance(messaggio.get("content"), str):
             messaggio["content"] = togli_pensieri(messaggio["content"])
             testo_interno.sistema(messaggio, messages, tools,  # uno strumento chiamato scrivendolo nel testo
@@ -300,6 +301,44 @@ def con_avviso_tagliata(testo: str | None, passo_tagliato: bool = False) -> str:
     if testo.count("```") % 2:
         testo += "\n```"  # tagliata dentro un blocco di codice: si chiude, se no la riga finisce nel codice
     return f"{testo}\n\n{AVVISO_PASSO_TAGLIATO if passo_tagliato else AVVISO_TAGLIATA}"
+
+
+# Qwen su Groq ferma a 1.008 caratteri ogni testo scritto dentro uno strumento, e dichiara di aver finito: una pagina e un programma,
+# uguali al carattere (24/12/2026). Un file, una pagina o un documento uscivano a meta' e sembravano interi. Quelli piu' corti vanno
+# bene; da 1.000 in su la risposta non si usa e la da' un'altra AI: cosi' non serve sapere che cosa c'e' scritto dentro.
+_TAGLIA_I_TESTI = (("groq", "qwen", 1000),)
+
+
+class TestoTagliato(ValueError):
+    """Un'AI che taglia i testi lunghi negli strumenti (vedi _TAGLIA_I_TESTI): quella risposta non si usa."""
+
+
+def taglia_i_testi(servizio: str, modello: str) -> int:
+    """Da quanti caratteri in su questa AI taglia un testo scritto dentro uno strumento (0: non li taglia)."""
+    return next((da for s, m, da in _TAGLIA_I_TESTI if s == servizio and m in (modello or "").lower()), 0)
+
+
+def _piu_lungo(cosa) -> int:
+    """Il testo piu' lungo dentro gli argomenti di uno strumento, anche in fondo a elenchi e schede."""
+    if isinstance(cosa, str):
+        return len(cosa)
+    dentro = cosa.values() if isinstance(cosa, dict) else cosa if isinstance(cosa, list) else ()
+    return max(map(_piu_lungo, dentro), default=0)
+
+
+def controlla_testi(servizio: str, modello: str, messaggio: dict) -> None:
+    """Solleva TestoTagliato se in uno strumento c'e' un testo che questa AI ha di sicuro lasciato a meta'."""
+    if not (da := taglia_i_testi(servizio, modello)):
+        return
+    for chiamata in messaggio.get("tool_calls") or []:
+        argomenti = (chiamata.get("function") or {}).get("arguments")
+        if isinstance(argomenti, str):
+            try:
+                argomenti = json.loads(argomenti)
+            except ValueError:
+                continue  # non si legge: ci pensa chi esegue gli strumenti
+        if (lungo := _piu_lungo(argomenti)) >= da:
+            raise TestoTagliato(f"testo tagliato a {lungo} caratteri in {(chiamata.get('function') or {}).get('name')}")
 
 
 def _argomenti_interi(chiamata, ultima: bool) -> bool:

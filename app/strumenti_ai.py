@@ -301,7 +301,8 @@ TOOLS = [
                 "La pagina online non parla con altri siti: niente fetch, moduli o immagini verso server esterni, tranne "
                 "librerie da jsdelivr, unpkg o cdnjs, caratteri di Google, foto da images.unsplash.com, mappe OpenStreetMap, "
                 "video YouTube, meteo da api.open-meteo.com, cambi da api.frankfurter.dev, criptovalute da api.coingecko.com. "
-                "I dati restano nel browser di chi la usa (localStorage). Niente campi password, carte o codici segreti, niente "
+                "I dati restano nel browser di chi la usa e li ritrova quando la riapre: localStorage, scritto a ogni modifica, solo "
+                "testo (niente foto, al massimo 500 mila caratteri). Niente campi password, carte o codici segreti, niente "
                 "pagine che imitano banche o marchi. Per correggerla ripubblica con lo stesso id."),
             "parameters": {
                 "type": "object",

@@ -287,7 +287,7 @@ def avvia_finto(username, richiesta, conv_id, titolo="", gratis=False):
 
 
 lavori.avvia = avvia_finto
-config.VAPID_PRIVATE_KEY_PEM, config.VAPID_PUBLIC_KEY = "finta", "finta"  # cosi' si guarda anche chi ha le notifiche
+push.disponibile = lambda: True  # cosi' si guarda anche chi ha le notifiche
 TUTTI = ("ricorda_informazione", "elenca_informazioni_salvate", "dimentica_informazione", "cerca_nelle_conversazioni_passate",
          "avvia_lavoro_in_sottofondo", "lavori_in_sottofondo", "crea_promemoria", "elenca_promemoria", "elimina_promemoria")
 

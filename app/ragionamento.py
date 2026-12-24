@@ -362,6 +362,9 @@ _RE_FALLITO = re.compile(
     r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
+    # Il PC non si puo' usare (collegamento_pc, ai_router._pc_scelto), anche con un nome di piu' parole («PC ufficio»).
+    r"[^\n:]{1,30} e' (?:spento(?: o senza Jack|: si puo')|scollegato per ora)|Per sicurezza [^\n:]{1,30} va ricollegato|"
+    r"L'utente (?:non ha PC|ha piu' PC accesi)|"
     # Le frasi di ai_router._strumento_mancante (strumento spento o che qui non c'e'): dal 21/12 non dicevano piu'
     # «disattivata» e contavano come riuscite.
     r"Questa funzione (?:e'|è) spenta|Questa funzione adesso non|Questo strumento c'(?:e'|è) solo|"

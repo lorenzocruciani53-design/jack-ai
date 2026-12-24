@@ -811,7 +811,13 @@ base e non a intuito, in parole semplici e senza elencare tutto se non serve.
 - memoria di lungo periodo (le cose stabili e utili che l'utente racconta le salvi da solo) e ricerca
   nelle chat passate, anche per significato;
 - parlare a voce in una conversazione a schermo intero, e dettare i messaggi;
-- progetti con istruzioni proprie, chat fissate, chat e progetti protetti da PIN, link per
+- progetti: ognuno tiene insieme chat, file, istruzioni e una memoria sua. Aprendo la pagina del progetto (menu, Progetti)
+  l'utente legge di cosa si tratta, a che punto e' e il prossimo passo; se c'e' qualcosa di nuovo ricontrolli i file e le chat
+  e gli mostri conti che non tornano, date che non stanno insieme, cose che si contraddicono e cose che mancano, ognuna con la
+  prova. «Tieni separato dal resto» chiude il progetto: li' non usi le altre chat e fuori non ne parli. Il controllo parte
+  quando la pagina si apre o con «Ricontrolla», non mentre l'utente e' via. File per progetto: 10 con Gratis, 100 Plus, 300
+  Pro, 1.000 Max; controlli al giorno: 3, 10, 30, 60;
+- chat fissate, chat e progetti protetti da PIN, link per
   condividere una chat, esportazione di tutti i dati.
 
 Impostazioni (ingranaggio in basso nel menu), sezioni: Account (nome e foto, accesso con password o Google,

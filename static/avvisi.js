@@ -4,6 +4,7 @@
   const CH_RISPOSTE = "jack_notifiche";
   const CH_PROMEMORIA = "jack_promemoria_telefono";
   const CH_PROGRAMMATI = "jack_promemoria_programmati";
+  const CH_VECCHIA = "jack_push_vecchia"; // l'indirizzo da sostituire: resta finche' il server non ha preso quello nuovo
 
   const nellApp = () => !!window.Capacitor?.isNativePlatform?.();
   const plugin = () => (nellApp() && window.Capacitor.isPluginAvailable?.("LocalNotifications")
@@ -78,12 +79,49 @@
     }
   }
 
+  // Il browser si e' iscritto con la chiave che il server ha adesso? (Se non la dice, si lascia com'e'.)
+  function conChiave(sub, chiave) {
+    const sua = sub.options?.applicationServerKey;
+    if (!sua || !chiave) return true;
+    return btoa(String.fromCharCode(...new Uint8Array(sua))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "") === chiave;
+  }
+
+  // L'iscrizione di questo browser con la chiave del server. Finche' ce n'e' una fatta con un'altra chiave il browser non
+  // ne accetta una nuova: prima si toglie quella.
+  async function iscrivi(reg, chiave) {
+    const gia = await reg.pushManager.getSubscription();
+    if (gia && !conChiave(gia, chiave)) await gia.unsubscribe();
+    const lettere = atob(chiave.replaceAll("-", "+").replaceAll("_", "/"));
+    return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(lettere, (c) => c.charCodeAt(0)) });
+  }
+
+  // Le riaccende il server, ma solo se in questo browser le aveva accese chi e' dentro adesso: se no, falso.
+  async function riaccendi(sub, vecchia) {
+    const r = await fetch("/api/push/sottoscrivi", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...sub.toJSON(), riprendi: true, vecchia }),
+    });
+    if (!r.ok) throw new Error(`stato ${r.status}`);
+    return (await r.json()).ok;
+  }
+
+  // Il server ha cambiato chiave, e con l'iscrizione di prima non arriva piu' niente: si rifa' da sola, senza chiedere.
+  async function rifai(reg, chiave) {
+    const sub = await reg.pushManager.getSubscription();
+    if (sub && !conChiave(sub, chiave)) {
+      if (!(await riaccendi(sub))) return; // di un'altra persona: le ritrova lei, quando rientra
+      localStorage.setItem(CH_VECCHIA, sub.endpoint);
+    }
+    const vecchia = localStorage.getItem(CH_VECCHIA); // anche se l'altra volta ci si era fermati a meta' (Jack chiuso, niente rete)
+    if (vecchia && await riaccendi(await iscrivi(reg, chiave), vecchia)) localStorage.removeItem(CH_VECCHIA); // se no e' di chi c'era prima
+  }
+
   // Le notifiche valgono finche' vale l'accesso (app/push.py): uscendo, o chiudendo gli altri dispositivi, il server le
   // spegne. Quando qui rientra la stessa persona si riaccendono da sole; per un'altra il server dice di no.
-  async function riprendi() {
+  async function riprendi({ notifiche_qui: accese, notifiche_chiave: chiave } = { notifiche_qui: false }, alTocco = false) {
     if (document.documentElement.classList.contains("finestra")) return; // ci pensa la pagina principale
     try {
       if (nellApp()) {
+        if (accese !== false) return;
         localStorage.removeItem("jack-token-app"); // se no l'app lo rimanda solo domani (app-nuova.js)
         await window.notificheAppJack?.();
         return;
@@ -91,15 +129,18 @@
       if (!("Notification" in window) || Notification.permission !== "granted") return;
       const reg = await navigator.serviceWorker?.getRegistration();
       const sub = await reg?.pushManager?.getSubscription();
-      if (!sub) return;
-      await fetch("/api/push/sottoscrivi", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...sub.toJSON(), riprendi: true }),
-      });
-    } catch { /* si riprova alla prossima apertura */ }
+      if (reg && chiave && ((sub && !conChiave(sub, chiave)) || localStorage.getItem(CH_VECCHIA))) {
+        const vai = () => rifai(reg, chiave);
+        await (navigator.locks ? navigator.locks.request("jack-notifiche", vai) : vai()); // due schede aperte insieme: una alla volta
+      } else if (sub && accese === false) await riaccendi(sub);
+    } catch {
+      // Senza rete, o un browser che per iscriversi vuole un tocco: si riprova al primo, e poi alla prossima apertura.
+      if (!alTocco) window.addEventListener("click", () => riprendi({ notifiche_qui: accese, notifiche_chiave: chiave }, true), { once: true });
+    }
   }
-  window.addEventListener("jack-account", (e) => { if (e.detail?.notifiche_qui === false) setTimeout(riprendi, 4000); }, { once: true });
+  window.addEventListener("jack-account", (e) => setTimeout(() => riprendi(e.detail || {}), 4000), { once: true });
 
-  window.JackAvvisi = { nellApp, stato, chiedi, mostra, programma, riprendi, CH_RISPOSTE, CH_PROMEMORIA };
+  window.JackAvvisi = { nellApp, stato, chiedi, mostra, programma, riprendi, iscrivi, conChiave, CH_RISPOSTE, CH_PROMEMORIA, CH_VECCHIA };
 
   // Il service worker non c'entra con la pagina di accesso: si programma solo dentro Jack.
   if (nellApp()) {

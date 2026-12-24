@@ -113,8 +113,7 @@ RISCHI = {
     "chiudi": "Quello che non hai salvato si può perdere.", "spegni": "Quello che non hai salvato si può perdere.",
     "riavvia": "Quello che non hai salvato si può perdere.", "manda-git": "Le modifiche escono dal tuo PC.",
     "controlla-windows": "Può durare parecchi minuti.",
-    "chat": "Eliminate, non si possono più recuperare.", "chat-code": "Eliminate, non si possono più recuperare.",
-    "chat-titolo": "Eliminate, non si possono più recuperare.", "chat-una": "Eliminata, non si può più recuperare.",
+    "chat": "Non si può annullare.", "chat-code": "Non si può annullare.", "chat-titolo": "Non si può annullare.", "chat-una": "Non si può annullare.",
     "usa": "Può cancellare o cambiare cose nell'app.",
 }
 PERICOLOSO = "Comando pericoloso: può cancellare o cambiare molte cose."
@@ -226,8 +225,10 @@ _AZIONI = {"install": "installa", "add": "installa", "upgrade": "aggiorna", "upd
 
 
 def _programma(resto: list[str]) -> tuple | None:  # winget, brew
-    azione = _AZIONI.get(resto[0].lower() if resto else "")
-    if azione == "aggiorna" and "--all" in [p.lower() for p in resto]:
+    azione, basso = _AZIONI.get(resto[0].lower() if resto else ""), [p.lower() for p in resto]
+    if any(p in ("--source", "-s") and basso[k + 1:k + 2] not in (["winget"], ["msstore"]) for k, p in enumerate(basso)):
+        return None  # preso da un altro posto, «Firefox» puo' essere un'altra cosa
+    if azione == "aggiorna" and "--all" in basso:
         return ("aggiorna-tutto",) if _togli(resto[1:], _WINGET + " --all", "--source -s --scope") == [] else None
     cosa = _una(resto[1:], _WINGET, "--source -s --scope --version -v") if azione else ""
     return (azione, _PROGRAMMI.get(cosa.lower(), f"«{cosa}»")) if re.fullmatch(r"[\w.+() -]{2,80}", cosa) else None
@@ -235,7 +236,7 @@ def _programma(resto: list[str]) -> tuple | None:  # winget, brew
 
 def _pacchetti(resto: list[str], senza: str) -> tuple | None:  # npm, pip: i nomi come sono scritti
     cosa = _togli(resto, senza)
-    if cosa is None or len(cosa) > 3 or any(not re.fullmatch(r"@?[\w.-]+(?:/[\w.-]+)?(?:\[[\w,-]+\])?(?:[=@~<>]=?[\w.*]+)?", c) for c in cosa):
+    if cosa is None or len(cosa) > 3 or any(not re.fullmatch(r"@?\w[\w.-]*(?:/[\w.-]+)?(?:\[[\w,-]+\])?(?:[=@~<>]=?[\w.*]+)?", c) for c in cosa):
         return None
     return ("installa", ", ".join(cosa)) if cosa else ("installa-progetto",)
 

@@ -178,9 +178,6 @@ html[data-tema="scuro"] .conn-icona { box-shadow: none; }
   .conn-griglia { gap: 8px; }
   .conn-riquadro { padding: 11px 11px 12px; }
 }
-/* Nel permesso in chat: l'icona dell'app che Jack vuole usare */
-.cs-icona.cs-icona-app { background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
-.cs-icona.cs-icona-app img { display: block; width: 20px; height: 20px; object-fit: contain; }
 .imp-codice .imp-nota { margin: 0; color: var(--testo); }
 .imp-codice .imp-input { letter-spacing: 0.3em; font-variant-numeric: tabular-nums; font-size: 1.1em; }
 .imp-codice .imp-link { align-self: flex-start; }

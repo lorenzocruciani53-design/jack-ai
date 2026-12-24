@@ -112,7 +112,7 @@
     switch (e.t) {
       case "pronto": return suPronto(e);
       case "inizio": return suInizio(e);
-      case "testo": case "reset": case "stato": return suPezzo(e);
+      case "testo": case "reset": case "stato": case "schermo": return suPezzo(e);
       case "fine": return suFine(e);
       case "corretta": return suCorretta(e); // Jack ha riletto una sua risposta e c'era un errore
       case "elenco": return elencoPresto();
@@ -221,21 +221,14 @@
     return { riga: null, div: null, testo: "", mostrato: 0, pronto: false };
   }
 
-  function scrivi(h, pezzo) {
-    const v = h.vista;
-    if (!v.riga) iniziaRisposta(v, h.riga); // al posto di «Sto pensando» il testo che arriva, nella stessa riga
-    v.testo += pezzo;
-    continuaADisegnare(v);
-  }
-
-  function ricomincia(h) {
-    if (h.vista.riga) annullaRisposta(h.vista);
-    else riprendiPensiero(h.riga);
-  }
+  const scrivi = (h, pezzo) => arrivaTesto(h.vista, h.riga, pezzo);
+  const ricomincia = (h) => ricominciaRisposta(h.vista, h.riga);
 
   function applica(h, e) {
     if (e.t === "stato") {
       aggiungiPassoPensiero(h.riga, e.d);
+    } else if (e.t === "schermo") {
+      window.SchermoVivo?.apri(h.riga, e.d); // Jack usa un PC: sul telefono si vede dal vivo
     } else if (e.t === "reset") {
       if (e.g <= h.g) return; // gia' compreso nell'istantanea
       h.g = e.g;
@@ -274,6 +267,7 @@
       return;
     }
     if (h.vista.riga) ricomincia(h);
+    else h.vista.testo = ""; // arrivato ma non ancora mostrato: e' gia' in «parziale»
     if (!parziale) return;
     scrivi(h, parziale);
     h.vista.forza = true; // quello che era gia' scritto si vede subito tutto: a flusso esce solo il nuovo
@@ -320,6 +314,7 @@
     if (!stato.privata) {
       const fatti = contoPensiero(rigaCaricamento).passi;
       for (const p of stato.passi || []) if (!fatti.includes(p)) aggiungiPassoPensiero(rigaCaricamento, p);
+      if (stato.schermo && !rigaCaricamento._pensiero?.schermo) window.SchermoVivo?.apri(rigaCaricamento, stato.schermo);
       riparti(h, stato.parziale || "");
     }
     seguita = h;

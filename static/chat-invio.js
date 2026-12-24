@@ -575,6 +575,23 @@ function iniziaRisposta(vista, riga) {
   Object.assign(vista, { fine: 0, mostrato: 0, ultimo: 0, lettere: 0, viste: 0, nascite: [], codice: null, codaScritta: null, punta: null, completa: false });
 }
 
+// Un pezzo di testo che arriva: al posto di «Sto pensando», nella stessa riga. Se si sta guardando lo schermo del PC si aspetta un attimo
+// (schermo.js): spesso e' solo una frase tra un gesto e l'altro, che «reset» toglie subito.
+function arrivaTesto(vista, riga, pezzo) {
+  vista.testo += pezzo;
+  if (!vista.riga) {
+    if (window.SchermoVivo?.trattiene(vista, riga)) return;
+    iniziaRisposta(vista, riga);
+  }
+  continuaADisegnare(vista);
+}
+function ricominciaRisposta(vista, riga) {
+  if (vista.riga) return annullaRisposta(vista);
+  clearTimeout(vista.trattenuta);
+  Object.assign(vista, { testo: "", daQuando: 0 });
+  riprendiPensiero(riga);
+}
+
 // «reset»: quel testo non andava bene (o ha cambiato servizio), Jack ricomincia. Torna il pensiero, coi passaggi fatti.
 function annullaRisposta(vista) {
   clearTimeout(vista.attesa);
@@ -586,7 +603,7 @@ function annullaRisposta(vista) {
     riprendiPensiero(riga);
   }
   clearTimeout(vista.pausa);
-  Object.assign(vista, { riga: null, div: null, corpo: null, posto: null, stabileEl: null, codaEl: null, testo: "", mostrato: 0, forza: false, memoFormato: null });
+  Object.assign(vista, { riga: null, div: null, corpo: null, posto: null, stabileEl: null, codaEl: null, testo: "", mostrato: 0, forza: false, memoFormato: null, daQuando: 0 });
 }
 
 // Finche' le parole escono si vede da se' che Jack sta scrivendo. Se si ferma un attimo (cerca ancora, la rete e' lenta)
@@ -1274,6 +1291,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       window.dispatchEvent(new CustomEvent("jack-accesso-pc", { detail: e.d })); // la casella per il PIN di Windows
     } else if (e.t === "schermo-pc" || e.t === "avvertenza") {
       window.dispatchEvent(new CustomEvent("jack-" + e.t, { detail: e.d })); // Jack Code: schermo del PC, avvisi
+      if (e.t === "schermo-pc") window.SchermoVivo?.apri(rigaCaricamento, e.d); // sul telefono si vede dal vivo
     } else if (e.t === "fonte") {
       try {
         const f = JSON.parse(e.d);
@@ -1284,15 +1302,12 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       const d = e.d && typeof e.d === "object" ? e.d : {};
       if (d.nome) window.dispatchEvent(new CustomEvent("jack-trascrizione", { detail: { nome: String(d.nome), testo: String(d.testo || "") } }));
     } else if (e.t === "testo") {
-      if (!vista.riga) iniziaRisposta(vista, rigaCaricamento);
-      vista.testo += e.d;
       if (window.JACK_VOCE_ATTIVA) window.dispatchEvent(new CustomEvent("jack-pezzo", { detail: e.d }));
-      continuaADisegnare(vista);
+      arrivaTesto(vista, rigaCaricamento, e.d);
     } else if (e.t === "reset") {
       if (window.JACK_VOCE_ATTIVA) window.dispatchEvent(new Event("jack-pezzo-reset"));
       // I passaggi gia' fatti (ricerche, pagine lette) restano validi: si riparte solo col testo.
-      if (vista.riga) annullaRisposta(vista);
-      else riprendiPensiero(rigaCaricamento);
+      ricominciaRisposta(vista, rigaCaricamento);
     }
   };
   // Una riscrittura (Modifica, Reinvia, Rigenera) che non e' nemmeno partita: la chat torna com'era. Dal server, se
@@ -2473,7 +2488,7 @@ btnUtente.addEventListener("click", (e) => {
   const voci = [{ testo: "Impostazioni", icona: IC.impostazioni, azione: () => document.getElementById("btn-impostazioni").click() }];
   if (!btnBloccaOra.hidden) voci.push({ testo: "Richiudi le chat protette", icona: IC.blocco, azione: () => btnBloccaOra.click() });
   // Nell'app installata (o nella finestra del PC) non serve: ci sei gia'.
-  const giaApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone || window.Capacitor || ["127.0.0.1", "localhost"].includes(location.hostname);
+  const giaApp = window.dentroApp() || ["127.0.0.1", "localhost"].includes(location.hostname);
   if (!giaApp) voci.push({ testo: "Scarica l'app", icona: IC.scarica, azione: () => { location.href = "/scarica"; } });
   voci.push({ separatore: true });
   voci.push({ testo: "Esci", icona: IC.esci, azione: () => { window.svuotaCacheJack(); location.href = "/logout"; } });

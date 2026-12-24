@@ -1426,7 +1426,7 @@ def prova() -> int:
     moduli = ["webview", "websockets", "app.pc_strumenti", "app.permessi_code", "app.pc_rete", "app.pc_schermo", "app.pc_guardia", "app.pc_git"]
     if os.name == "nt":  # l'icona vicino all'orologio, lo schermo, la firma degli aggiornamenti, l'accesso da lontano
         moduli += ["pystray", "PIL.Image", "mss", "pyautogui", "cryptography.hazmat.primitives.asymmetric.ed25519",
-                   "app.pc_accesso"]
+                   "app.pc_accesso", "app.cornice", "app.cornice_scheda", "app.cornice_domanda"]
     if MAC:  # lo schermo, il mouse, i pulsanti, le scritte e la firma degli aggiornamenti
         moduli += ["PIL.Image", "mss", "Quartz", "ApplicationServices", "Vision", "app.mac", "app.pc_schermo", "app.pc_browser",
                    "cryptography.hazmat.primitives.asymmetric.ed25519"]
@@ -1438,6 +1438,12 @@ def prova() -> int:
             importlib.import_module(modulo)
         except Exception as exc:  # noqa: BLE001
             mancanti.append(f"{modulo} ({exc.__class__.__name__}: {exc})")
+    if os.name == "nt":  # la scheda sullo schermo scrive coi caratteri dell'app: senza, userebbe quelli di Windows e nessuno se ne accorgerebbe
+        try:
+            from app import cornice_scheda
+            cornice_scheda.caratteri_a_posto()
+        except Exception as exc:  # noqa: BLE001
+            mancanti.append(f"i caratteri della scheda ({exc.__class__.__name__}: {exc})")
     esito = os.environ.get("JACK_PROVA_ESITO")
     if esito:
         try:

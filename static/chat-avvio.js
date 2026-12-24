@@ -187,6 +187,7 @@ let statoAccount = {};
 // Fine della configurazione del primo accesso: si aggiornano saluto e foto
 // e si apre la chat dove Jack ha scritto il suo primo messaggio (con l'esempio scelto, se c'e').
 window.configurazioneFinita = async (idChat, esempio) => {
+  statoAccount.da_configurare = false; // adesso Jack puo' chiedere il resto (le notifiche: impostazioni.js)
   try {
     const r = await api("/api/preferenze");
     if (r.ok) {
@@ -472,12 +473,7 @@ if ("serviceWorker" in navigator) {
             const stato = await (await fetch("/api/push/stato")).json();
             if (!stato.disponibile || !stato.chiave_pubblica) continue;
             await navigator.serviceWorker.ready;
-            let nuova = await reg.pushManager.getSubscription();
-            if (!nuova) {
-              const b64 = stato.chiave_pubblica + "=".repeat((4 - (stato.chiave_pubblica.length % 4)) % 4);
-              const chiave = Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-              nuova = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chiave });
-            }
+            const nuova = await window.JackAvvisi.iscrivi(reg, stato.chiave_pubblica);
             const ok = await fetch("/api/push/sottoscrivi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(nuova.toJSON()) });
             if (!ok.ok) continue;
             await fetch("/api/push/annulla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) });
@@ -522,6 +518,7 @@ if ("serviceWorker" in navigator) {
     { aperto: () => !!document.querySelector(".lavori-scheda:not([hidden])"), chiudi: () => document.querySelector(".lavori-scheda .lavori-chiudi")?.click() },
     { aperto: () => !!perId("novita"), chiudi: () => perId("novita").chiudi() },
     { aperto: () => visibile("overlay-media"), chiudi: () => chiudiOverlayMedia() },
+    { aperto: () => !!window.SchermoVivo?.grande(), chiudi: () => window.SchermoVivo.chiudiGrande() }, // lo schermo del PC in grande
     { aperto: () => !!perId("menu-contestuale"), chiudi: () => chiudiMenu() },
     { aperto: () => visibile("menu-piu"), chiudi: () => { perId("menu-piu").hidden = true; } },
     { aperto: () => visibile("menu-permessi"), chiudi: () => { perId("menu-permessi").hidden = true; perId("btn-permessi").setAttribute("aria-expanded", "false"); } },

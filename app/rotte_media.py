@@ -8,7 +8,7 @@ import sys
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
-from . import allegati, archivio, argini, media, piani, storage
+from . import allegati, archivio, argini, media, piani, progetti_vivi, storage
 from .web_comune import _corpo_json, _require_user
 
 router = APIRouter()
@@ -144,6 +144,7 @@ def _cancella_file(user: str, indirizzi: list[str]) -> None:
     """In sottofondo, dopo aver risposto: la chat e' gia' sparita, i suoi file la seguono."""
     if indirizzi:
         try:
+            indirizzi = progetti_vivi.senza_quelli_dei_progetti(user, indirizzi)  # citati in una chat, ma di un progetto
             media.elimina_media(user, indirizzi)
         except Exception as exc:  # noqa: BLE001
             print(f"[media] non riesco a cancellare i file di una chat eliminata: {exc}", file=sys.stderr)
