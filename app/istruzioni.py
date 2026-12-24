@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import re
 
+from . import parla_di_jack
+
 
 PROMPT_PC = """
 
@@ -867,7 +869,7 @@ def _radici(testo: str) -> set[str]:
 # compatta dell'Assistenza, con la regola di non inventare.
 _RE_AIUTO_SU_JACK = re.compile(
     r"promemori|notific|non mi arriv|non arrivan|non riesco a (entrare|accedere|pagare|allegare|caricare)|"
-    r"password|\bpin\b|il mio account|accedere|abbonament|crediti|disdic|disdir|disdett|rimbors|due passaggi|dispositiv|"
+    r"password|\bpin\b|\bmio account|accedere|abbonament|crediti|disdic|disdir|disdett|rimbors|due passaggi|dispositiv|"
     r"impostazion|\bjack\b", re.I)
 
 
@@ -881,18 +883,18 @@ _RE_DI_ALTRI = re.compile(
 
 
 def di_altri(messaggio) -> bool:
-    """La frase dice di chi parla (la palestra, la compagnia aerea, il canone), e non e' Jack."""
-    return isinstance(messaggio, str) and bool(_RE_DI_ALTRI.search(messaggio)) and not re.search(r"(?i)\bjack\b", messaggio)
+    """La frase dice di chi parla (la palestra, la compagnia aerea, il canone), e non e' Jack. «Jack, come disdico la palestra?»: lo sta solo chiamando."""
+    return isinstance(messaggio, str) and bool(_RE_DI_ALTRI.search(messaggio)) and not parla_di_jack.di_lui(messaggio)
 
 
 def guida_jack(messaggio, history: list[dict] | None = None, con_scheda: bool = False) -> str:
     """La guida di Jack (impostazioni, piani, sicurezza) se la domanda chiede aiuto su Jack, se no ''.
     `con_scheda`: il manuale ha gia' la scheda di quello che chiede («ho dimenticato la password di Windows»)."""
     testi = [messaggio if isinstance(messaggio, str) else ""]
-    if con_scheda and len(testi[0].split()) >= 7 and not re.search(r"(?i)\bjack\b", testi[0]):
+    if con_scheda and len(testi[0].split()) >= 7 and not parla_di_jack.di_lui(testi[0]):
         return ""
     testi += [m["content"][:300] for m in (history or [])[-2:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
-    if not any(_RE_AIUTO_SU_JACK.search(t) and not di_altri(t) for t in testi):
+    if not any(parla_di_jack.di_lui(t) or _RE_AIUTO_SU_JACK.search(parla_di_jack.senza_chiamarlo(t)) and not di_altri(t) for t in testi):
         return ""
     from .assistenza import conoscenza  # qui: assistenza legge piani e pagamenti, niente giri di import
 
