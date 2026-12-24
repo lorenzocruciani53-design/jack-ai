@@ -52,6 +52,8 @@ chk("troppo corto: si chiedono frasi in piu', senza inventare", "mancano 100 par
 ANNUNCIO = "allunga questo annuncio fino a 60 parole: vendo tavolo in noce anni 70, 160x90, due graffi, 120 euro, consegna a mano"
 CORTO = "```testo\nVendo tavolo in noce anni 70, misura 160x90, con due graffi leggeri. Il prezzo è 120 euro con consegna a mano. Scrivimi per vederlo.\n\nGrazie\nIvana\n```\n\nVuoi un titolo?"
 r = misura.da_sistemare(ANNUNCIO, CORTO)
+chk("allungando non si aggiungono fatti: lo dice gia' la nota", "in che stato e' una cosa" in misura.nota(ANNUNCIO) and "sono cortesie" in misura.nota("allunga la mail, almeno 80 parole")
+    and "non se ne aggiungono" not in misura.nota("scrivi un tema di 200 parole") + misura.nota("allunga il racconto fino a 300 parole"), misura.nota(ANNUNCIO))
 chk("quante ne mancano le conta il programma", "mancano 34 parole" in r[1]["content"] and "Vendo tavolo" in r[1]["content"] and "Vuoi un titolo" not in r[1]["content"], r and r[1]["content"][:200])
 chk("in un annuncio non si aggiunge quello che andrebbe chiesto a chi vende", "Non aggiungere niente" in r[1]["content"] and "Non aggiungere fatti" in misura.da_sistemare("allunga la mail, almeno 80 parole", CORTO)[1]["content"])
 FRASI = "Il legno dura nel tempo.\n\nNon si accettano resi.\nLa consegna a mano è comoda."
