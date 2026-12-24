@@ -69,6 +69,28 @@ def _uscita(f, secondi=6):
     return f.p.poll() is not None
 
 
+def _avvisi(P):
+    """«Elenco esportato: 40 righe» [OK], di un altro programma: «chiudi l'avviso» lo chiude. Con «Sì» e «No» e' una domanda, e resta."""
+    import ctypes
+    J, ver, breve, u = P.J, P.ver, P.breve, ctypes.WinDLL("user32")
+    for tipo, chiama, chiuso in ((0x40, "OK", True), (0x40, "l'avviso", True), (0x24, "OK", False)):   # con la i e OK; col punto di domanda, Si' e No
+        titolo = f"Gestionale prova {tipo}"
+        p = subprocess.Popen([sys.executable, "-c", f"import ctypes; ctypes.windll.user32.MessageBoxW(None, 'Elenco esportato: 40 righe.', '{titolo}', {tipo | 0x10000})"], creationflags=0x08000000)
+        for _ in range(60):
+            time.sleep(0.1)
+            if (h := u.FindWindowW(None, titolo)) and u.GetForegroundWindow() == h:
+                break
+        r = J("chiudi", cosa=chiama)
+        try:
+            p.wait(2)
+        except subprocess.TimeoutExpired:
+            pass
+        ver((p.poll() is not None) is chiuso and (r.get("esito") == "chiuso") is chiuso and ("40 righe" in str(r)) is chiuso,
+            f"«chiudi {chiama}» con davanti {'un avviso' if chiuso else 'una domanda: non sceglie lui'}", (breve(r), h, u.GetForegroundWindow()))
+        if p.poll() is None:
+            p.kill()
+
+
 def finestre(P):
     J, ver, breve = P.J, P.ver, P.breve
     a, b = P.Finestra("Prova Sinistra", 120, 120, P.VIOLA, SI_ALLARGA="1"), P.Finestra("Prova Destra", 300, 200, P.VERDE, SI_ALLARGA="1")
@@ -125,6 +147,7 @@ def finestre(P):
         ver(r["ok"] and _vicino(s, (x, y, w // 2, h)), "blocco note a sinistra, aperto da lui", (breve(r), s, area))
         ver(r["ok"] and abs(d[0] - (x + w // 2)) < 16, "calcolatrice a destra", (breve(r), d, area))
         J("chiudi", cosa="Blocco note", senza_salvare=True), J("chiudi", cosa="Calcolatrice")
+        _avvisi(P)
     J("fine")
 
 

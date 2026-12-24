@@ -5500,7 +5500,7 @@ async def _chiudi_sul_pc(stato: dict, pc: dict, argomenti: dict) -> str:
     if esito.get("esito") == "chiuso" or esito.get("tutte") and esito.get("chiuse"):
         stato["domanda_lecita"] = bool(esito.get("restano")) or stato.get("domanda_lecita", False)
         _ricevuta(stato, f"{len(esito['chiuse'])} finestre chiuse su {pc_nome}" if esito.get("tutte") and len(esito["chiuse"]) != 1 else
-                  f"{esito['chiuse'][0]['nome'] if esito.get('tutte') else pc_veloce.nome_bello(cosa)} chiuso su {pc_nome}")
+                  f"{esito['chiuse'][0]['nome'] if esito.get('tutte') else 'Avviso' if esito.get('avviso') else pc_veloce.nome_bello(cosa)} chiuso su {pc_nome}")
     elif esito.get("esito") == "non_aperto":
         stato["non_c_era"] = True
     else:

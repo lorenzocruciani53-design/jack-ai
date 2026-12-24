@@ -2,6 +2,7 @@
 
     python tests/test_non_chiesto.py
 """
+import json
 import os
 import pathlib
 import sys
@@ -52,11 +53,17 @@ FATTURE = "Dal gestionale esporta l'elenco delle fatture e salvalo sul desktop c
 r = N.sui_file("stampa", {"file": []}, FATTURE)
 ver("ma di esportare" in r and '"nome": "Esporta"' in r, "«esporta l'elenco» non e' una stampa: gli si danno i gesti pronti", r)
 r = N.sui_file("crea_cartella", {"nome_cartella": "Desktop/fatture dicembre"}, FATTURE)
-ver(r.startswith("NON FATTO") and '"nome": "Esporta"' in r and "«Desktop/fatture dicembre»" in r and "azione «scrivi»" not in r, "esporta: niente cartella, e la strada e' quella del programma", r)
+ver(r.startswith("NON FATTO") and '"nome": "Esporta"' in r and '"nome": "Nome file", "testo": "Desktop/fatture dicembre"' in r and "azione «scrivi»" not in r, "esporta: niente cartella, e la strada e' quella del programma", r)
 visto = {"elenchi_pc": {("schermo", "PC1", ""): {30: ("voce di menu", "File", "")}}}
 stato = dict(visto)
 r = N.non_esportato(stato, {"file": ["Desktop/fatture dicembre.txt"], "testo": "Elenco fatture dicembre 2026"}, FATTURE)
-ver(r.startswith("NON SCRITTO") and '{"fai": "clicca", "nome": "Esporta"}' in r and "«Desktop/fatture dicembre»" in r, "esporta: un file col solo titolo non si scrive", r)
+ver(r.startswith("NON SCRITTO") and '{"fai": "clicca", "nome": "Esporta"}' in r and '"testo": "Desktop/fatture dicembre"' in r, "esporta: un file col solo titolo non si scrive", r)
+r = N.come_si_esporta(FATTURE)
+gesti = json.loads(r[r.index("["):r.rindex("]") + 1])
+ver([g["fai"] for g in gesti] == ["clicca", "clicca", "scrivi", "clicca"] and gesti[2] == {"fai": "scrivi", "nome": "Nome file", "testo": "Desktop/fatture dicembre", "sostituisci": True} and "Poi," not in r,
+    "col nome detto: tutti i gesti pronti in una chiamata, e la casella chiamata col suo nome", r)
+ver("il nome, e «Salva»" in N.come_si_esporta("esporta l'elenco dei clienti") and "in Desktop, e «Salva»" in N.come_si_esporta("esporta l'elenco dei clienti sul desktop"), "senza nome: si dice che cosa manca",
+    N.come_si_esporta("esporta l'elenco dei clienti sul desktop"))
 ver(N.non_esportato(stato, {"testo": "Elenco fatture dicembre 2026"}, FATTURE).startswith("NON SCRITTO"), "nemmeno se ci riprova")
 ver(not N.non_esportato(stato, {"testo": "Numero;Cliente\n118;Rossetti\n119;Marini"}, FATTURE), "se il programma non esporta, le righe vere si ricopiano")
 ver(N.non_esportato(dict(visto), {"testo": "Numero;Cliente\n118;Rossetti\n119;Marini"}, FATTURE).startswith("NON SCRITTO"), "ma prima si prova dal programma")

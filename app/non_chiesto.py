@@ -11,6 +11,7 @@ Un'AI piccola tira a indovinare; il codice la richiesta ce l'ha davanti. Qui si 
 Vale solo quando la richiesta e' in una lingua che qui si riconosce: se no «non ne ha parlato» non si puo' dire, e si fa come sempre. Solo regole, niente AI e niente PC."""
 from __future__ import annotations
 
+import json
 import re
 
 from . import lavoro_pc, quale_fatto, voce
@@ -88,13 +89,15 @@ def invece(argomenti: dict, chiesto) -> str:
 
 
 def come_si_esporta(chiesto: str, sito: bool = False) -> str:
-    """I gesti per far uscire un file dal programma, col nome e la cartella che ha detto."""
-    nome, dove = lavoro_pc.salva_come(chiesto), lavoro_pc.cartella_chiesta(chiesto)
-    poi = " Poi, nella finestra che si apre: " + (f"nome «{f'{dove}/' if dove else ''}{nome}», " if nome else f"in {dove}, " if dove else "il nome, ") + "e «Salva»."
+    """I gesti per far uscire un file dal programma, col nome e la cartella che ha detto: tutti in una chiamata, gia' scritti."""
     if sito:
         return "Il file lo fa il sito: cerca nella pagina «Esporta» o «Scarica» (pc_browser_elementi con «cerca») e cliccalo."
-    return ("Il file lo fa il programma, dal suo menu «File» o da un pulsante «Esporta»: pc_passi con dove = schermo e passi = "
-            '[{"fai": "clicca", "nome": "File"}, {"fai": "clicca", "nome": "Esporta"}].' + poi)
+    nome, dove = lavoro_pc.salva_come(chiesto), lavoro_pc.cartella_chiesta(chiesto)
+    passi = [{"fai": "clicca", "nome": "File"}, {"fai": "clicca", "nome": "Esporta"}]
+    if nome:   # detto a parole («nome «Desktop/fatture»») l'AI lo prendeva per il nome della casella (24/12/2026)
+        passi += [{"fai": "scrivi", "nome": "Nome file", "testo": f"{dove}/{nome}" if dove else nome, "sostituisci": True}, {"fai": "clicca", "nome": "Salva"}]
+    return ("Il file lo fa il programma, dal suo menu «File» o da un pulsante «Esporta»: pc_passi con dove = schermo e passi = " + json.dumps(passi, ensure_ascii=False) + "."
+            + ("" if nome else f" Poi, nella finestra che si apre: {f'in {dove}' if dove else 'il nome'}, e «Salva»."))
 
 
 def non_esportato(stato: dict, argomenti: dict, chiesto) -> str:

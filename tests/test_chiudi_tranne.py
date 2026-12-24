@@ -47,6 +47,23 @@ def prova(nome, finestre, tranne, restano, schede=None, detto=""):
     return r
 
 
+# ------------------------------------------------------------------ «chiudi l'avviso»: il messaggio col solo OK che sta davanti
+vere = C._davanti, C._classe, C.mac.altrove, C._solo_un_ok
+C.mac.altrove, C._davanti = lambda: False, lambda: 77
+C._solo_un_ok = lambda h: "Elenco esportato: 40 righe." if h == 77 and h not in CHIUSE else ""
+for detto in ("OK", "l'avviso", "il messaggio"):
+    CHIUSE.clear()
+    FIN[:] = [w(10, "Gestionale Verdolini - Clienti", "gestverdolini.exe")]
+    r = C.chiudi({"cosa": detto}, attesa=0.3)
+    ver(r["esito"] == "chiuso" and r.get("avviso") and CHIUSE == [77] and "40 righe" in r["testo"], f"«{detto}»: si chiude l'avviso, e si dice che cosa diceva", r)
+CHIUSE.clear()
+r = C.chiudi({"cosa": "Spotify"}, attesa=0.3)
+ver(r["esito"] == "non_aperto" and not CHIUSE, "un programma che non c'e' resta «non era aperto»: l'avviso davanti non c'entra", r)
+C._solo_un_ok = lambda h: ""
+r = C.chiudi({"cosa": "OK"}, attesa=0.3)
+ver(r["esito"] == "non_aperto" and not CHIUSE, "davanti c'e' una domanda con due pulsanti, o una finestra vera: non si tocca", r)
+C._davanti, C._classe, C.mac.altrove, C._solo_un_ok = vere
+
 GEST = "gestverdolini.exe"
 CALC = w(20, "Calcolatrice", "calc.exe")
 prova("la fattura che si stava compilando e' un'altra finestra dello stesso gestionale: resta", [w(12, "Nuova fattura", GEST, pid=5), w(10, "Gestionale Verdolini - Clienti", GEST, pid=5), CALC], "il gestionale", [12, 10])

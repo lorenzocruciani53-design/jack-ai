@@ -744,6 +744,41 @@ def _aperte(massimo: int = 12) -> str:
     return ("; ".join(nomi[:massimo]) + (f" e altre {len(nomi) - massimo}" if len(nomi) > massimo else "")) or "nessuna"
 
 
+_UN_AVVISO = re.compile(r"(?i)^(?:ok|avviso|messaggio|finestrella|riquadro|pop-?up|message|notice|alert)\b")
+
+
+def _solo_un_ok(hwnd: int) -> str:
+    """Un messaggio di Windows con un pulsante solo («Elenco esportato: 40 righe», OK): quello che dice. "" = non lo e'. Con due pulsanti e' una domanda, e la risposta non la sceglie Jack."""
+    if mac.altrove() or not hwnd or _classe(hwnd) != "#32770":
+        return ""
+    import ctypes
+    from ctypes import wintypes
+    from . import finestra_file
+    u, tasti, testi = ctypes.windll.user32, [], []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def uno(h, _l):
+        if h and u.IsWindowVisible(h):
+            (tasti if _classe(h) == "Button" else testi).append(" ".join(finestra_file._testo(h).split()))
+        return True
+
+    u.EnumChildWindows(hwnd, uno, 0)
+    return " ".join(t for t in testi if t)[:200] if len(tasti) == 1 else ""
+
+
+def _chiudi_avviso(nome: str, attesa: float) -> dict | None:
+    """«Chiudi l'avviso», «OK»: e' il messaggio che sta davanti, non un programma. Prima Jack rispondeva «non era aperto», e il messaggio restava li' (24/12/2026)."""
+    if not _UN_AVVISO.match(nome) or not (detto := _solo_un_ok(hwnd := 0 if mac.altrove() else _davanti())) or not _manda_chiudi(hwnd):
+        return None
+    fine = time.time() + attesa
+    while _esiste(hwnd):
+        if time.time() > fine:
+            return None
+        time.sleep(0.05)
+    return {"esito": "chiuso", "avviso": True, "testo": f"CHIUSO e controllato: l'avviso che c'era davanti («{detto}»); adesso non c'e' piu'.",
+            "chiuse": [{"nome": _breve(detto), "dove": "l'avviso"}], "restano": [], "dove": "l'avviso", "resta_jack": False}
+
+
 def _racconta(chiuse: list[dict]) -> str:
     """«una scheda di Chrome», «3 schede di Chrome», «la sua app», «2 finestre di Chrome»."""
     conti: dict[str, int] = {}
@@ -786,6 +821,8 @@ def chiudi(a: dict, attesa: float = ATTESA) -> dict:
     if come == "jack":
         return {**vuoto, "esito": "jack", "testo": (
             "NON CHIUSO: li' dentro c'e' la chat di Jack, che da qui non si chiude (l'utente la sta usando). Diglielo in una riga.")}
+    if come == "niente" and (chiuso := _chiudi_avviso(nome, attesa)):
+        return chiuso
     if come == "niente":
         return {**vuoto, "esito": "non_aperto", "testo": (
             f"NON ERA APERTO: ho guardato le finestre e le schede del browser e «{nome}» non c'e', quindi non c'era niente da "
