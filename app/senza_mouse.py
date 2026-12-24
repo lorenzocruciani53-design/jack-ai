@@ -11,7 +11,7 @@ import re
 import threading
 import time
 
-from . import campi_data, dove_app, elementi, elenchi_grandi, insieme, mano, pc_chiudi, pc_guardia, pc_pagina, posto, turno_schermo
+from . import campi_data, dove_app, elementi, elenchi_grandi, insieme, mano, occupati, pc_chiudi, pc_guardia, pc_pagina, posto, turno_schermo
 from .strato import mac
 
 ASPETTA_PRESSIONE = 4.0   # secondi: certi programmi rispondono solo quando si chiude la finestrella che hanno aperto
@@ -67,6 +67,10 @@ def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
         if testo is None and elenchi_grandi.scegli(e):
             return f"Scelta la riga «{(e.get('riga') or e['n'])[:80]}»."
         raise Errore("In un elenco cosi' lungo, senza il mouse si puo' solo scegliere una riga.")
+    if occupati.occupato(hwnd):
+        if testo is None and occupati.col_messaggio(occupati.pulsante(hwnd, e, zona)):
+            return "Premuto"
+        raise Errore(occupati.ASPETTA_LUI)
     U, auto, _u = elementi._uia()
     tipo = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e['t']}ControlTypeId"))
     nome = auto.CreatePropertyCondition(U.UIA_NamePropertyId, e.get("vero", e["n"]))
@@ -99,6 +103,8 @@ def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
             raise Errore(f"Il campo non ha preso il testo (adesso contiene «{str(v.CurrentValue or '')[:80]}»): porta davanti la "
                          "finestra (pc_finestre) e usa pc_scrivi_testo con «sostituisci».")
         return "Scritto"
+    if e["t"] == "Button" and occupati.col_messaggio(int(x.CurrentNativeWindowHandle or 0), solo_net=True):
+        return "Premuto"
     p = modo(U.UIA_InvokePatternId, U.IUIAutomationInvokePattern)
     if p:
         p.Invoke()
@@ -127,6 +133,23 @@ def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
 
 # ------------------------------------------------------------------ da usare
 
+def _padrona(hwnd: int) -> int:
+    """La finestra a cui appartiene questa: una finestrella («Vuoi salvare?») appartiene a quella che l'ha aperta. Se stessa = e' lei la principale."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32")
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    return int(u.GetAncestor(hwnd, 3) or hwnd)
+
+
+def _senza_domande(quali: list[dict]) -> list[dict]:
+    """La finestrella che un programma ha aperto ha spesso il suo stesso titolo: non sono due programmi. Vale la principale: leggendo lei si legge anche quella che ha sopra."""
+    if len(quali) < 2:
+        return quali
+    tutte = {f["hwnd"] for f in quali}
+    return [f for f in quali if (p := _padrona(f["hwnd"])) == f["hwnd"] or p not in tutte]
+
+
 def _trova(quale: str) -> dict:
     """La finestra chiesta, per titolo o nome del programma. Mai quella di Jack, mai un terminale, mai una da amministratore."""
     if mac.altrove() or not posto.WINDOWS:
@@ -139,7 +162,7 @@ def _trova(quale: str) -> dict:
     piatto = " ".join(quale.lower().split())
     voti = [(3 if " ".join(f["titolo"].lower().split()) == piatto else v or (piatto in f["titolo"].lower()), f) for v, f in voti]
     migliore = max((v for v, _ in voti), default=0)
-    buone = [f for v, f in voti if v and v == migliore]
+    buone = _senza_domande([f for v, f in voti if v and v == migliore])
     if not buone:
         raise Errore(f"Non c'e' nessuna finestra «{quale[:60]}» aperta: guarda pc_finestre, o aprila con pc_apri.")
     if len(buone) > 1:
@@ -224,6 +247,8 @@ def usa(a: dict) -> str:
             esito["errore"] = (f"Il programma non ha accettato il comando ({exc.__class__.__name__}): rileggi la finestra per vedere "
                                "se e' cambiata, prima di riprovare in un altro modo.")
     filo = threading.Thread(target=fai, daemon=True, name="jack-senza-mouse")
+    if not occupati.occupato(f["hwnd"]):
+        occupati.premendo(f["hwnd"], filo)
     filo.start()
     filo.join(ASPETTA_PRESSIONE)
     if esito.get("errore"):

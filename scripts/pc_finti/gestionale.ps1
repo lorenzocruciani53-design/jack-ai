@@ -22,7 +22,12 @@ $alto = New-Object Windows.Forms.Panel; $alto.Dock = 'Top'; $alto.Height = 50
 $l = New-Object Windows.Forms.Label; $l.Text = 'Consegna'; $l.SetBounds(12, 14, 90, 24)
 $data = New-Object Windows.Forms.DateTimePicker; $data.Format = 'Custom'; $data.CustomFormat = 'dd/MM/yyyy'; $data.SetBounds(110, 10, 150, 28)
 $data.Add_ValueChanged({ Segna 'data' @{ v = $data.Value.ToString('yyyy-MM-dd') } })
-$alto.Controls.AddRange(@($l, $data))
+# Due cose che aprono una domanda col titolo del programma: un pulsante vero, e una scritta da cliccare che non ha una finestra sua.
+$controlla = New-Object Windows.Forms.Button; $controlla.Text = '&Controlla'; $controlla.SetBounds(290, 10, 110, 28)
+$controlla.Add_Click({ Segna 'controllo' @{ v = 'aperto' }; $r = [Windows.Forms.MessageBox]::Show($f, 'Trecento fatture controllate. Le segno come viste?', $Titolo, 'YesNo'); Segna 'controllo' @{ v = [string]$r } })
+$dettagli = New-Object Windows.Forms.LinkLabel; $dettagli.Text = 'Dettagli'; $dettagli.SetBounds(420, 14, 90, 24)
+$dettagli.Add_LinkClicked({ Segna 'dettagli' @{ v = 'aperto' }; [void][Windows.Forms.MessageBox]::Show($f, 'Nessuna fattura scaduta.', $Titolo); Segna 'dettagli' @{ v = 'chiuso' } })
+$alto.Controls.AddRange(@($l, $data, $controlla, $dettagli))
 if ($env:LISTA) {
     $tab = New-Object Windows.Forms.ListView; $tab.View = 'Details'; $tab.FullRowSelect = $true; $tab.HideSelection = $false
     foreach ($c in 'Numero', 'Cliente', 'Data', 'Importo') { [void]$tab.Columns.Add($c, 180) }

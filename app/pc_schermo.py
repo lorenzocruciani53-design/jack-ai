@@ -30,7 +30,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import avvisi, campi_data, cornice, file_pc, finestra_file, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, pc_pagina, posto, programmi, ricordo, riscontro, sistema, tastiera, turno_schermo
+from . import avvisi, campi_data, cornice, file_pc, finestra_file, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, pc_pagina, posto, programmi, ricordo, riscontro, sistema, stampa, tastiera, turno_schermo
 from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
@@ -1561,6 +1561,8 @@ def apri(a: dict) -> str:
             sua, simili = file_pc.forse(cosa)  # «apri contratto affitto»: non e' un programma, e' un suo documento
             if sua:
                 return _apri_la_sua(sua, a)
+            if stampa.e_una_stampante(cosa):
+                raise ErroreSchermo(f"«{cosa}» e' una stampante, non un programma: per stampare, o per fare un PDF, usa pc_file_cambia con azione «stampa» (file, stampante, e per un PDF «in» e «nomi»).")
             raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: su questo PC non c'e' un programma, un file o una finestra aperta che si chiama cosi'. Se l'utente vuole proprio quello "
                                 "fermati qui: digli che non c'e' e proponi di farlo con un programma che ha, senza usarne un altro di testa tua.\n"
                                 + (f"Tra i file dell'utente ci sono questi (se e' uno di questi, aprilo col suo percorso):\n{simili}\n" if simili else "")

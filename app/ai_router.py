@@ -3939,7 +3939,7 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "blocca, spegni lo schermo, batteria), programmi e siti (pc_apri), schermo, mouse e tastiera "
                   "(pc_elementi, pc_clicca_elemento, pc_scrivi_testo...), finestre gia' aperte (pc_finestre), chiudere app e "
                   "siti (pc_chiudi), messaggi WhatsApp (pc_messaggio), i file e le cartelle dell'utente (pc_file_leggi per "
-                  "trovarli e leggerli, pc_file_cambia per spostarli, rinominarli, comprimerli: tutti in una chiamata), comandi "
+                  "trovarli e leggerli, pc_file_cambia per spostarli, rinominarli, comprimerli, stamparli: tutti in una chiamata), comandi "
                   "(pc_comando). Quando l'utente chiede qualcosa sul PC FALLO TU con gli strumenti, non spiegargli come "
                   "farlo e non dire che non puoi: sono i PC e gli account dell'utente stesso, usarli quando te lo chiede "
                   "e' lecito. Se ti chiede se sei collegato al PC rispondi in base a questo elenco (si', se e' acceso). "
@@ -4460,7 +4460,8 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 
 # ---- i file dell'utente sul suo PC (pc_file_leggi, pc_file_cambia: li fa app/file_pc.py sul PC)
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
-_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "testo", "sostituisci")
+_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "testo", "sostituisci", "stampante", "copie", "per_foglio", "bianco_nero")
+FOGLI_SENZA_CHIEDERE = 40
 _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put (?:it|them) back|revert|deshac|remets|rückgängig|desfa")
 
 
@@ -4500,15 +4501,21 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     modo = stato.get("modo") or permessi_code.PREDEFINITO
     if modo == "piano":
         return permessi_code.motivo_blocco(modo, "normale")
-    if modo != "ignora":
-        delicata = azione == "cestina" or bool(a.get("sostituisci"))
-        if delicata or not await _file_sottinteso(stato, modo, azione):
-            prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=40)
+    stampa = azione == "stampa"   # la carta uscita non torna indietro: si guarda sempre prima che cosa uscirebbe, e si chiede se non l'ha detto lui o se i fogli sono tanti
+    if modo != "ignora" or stampa:
+        delicata = azione == "cestina" or bool(a.get("sostituisci")) or stampa and not lavoro_pc.da_stampare(estranei.chiesto(stato))
+        libera = modo == "ignora" or not delicata and await _file_sottinteso(stato, modo, azione)
+        if stampa or not libera:
+            prova = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", {**a, "prova": True}, attesa=60 if stampa else 40)
             if not prova.get("ok"):
                 return _errore_del_pc(pc, prova)
             if not prova.get("prova"):  # non c'era niente da fare
                 return f"{pc['nome']}: {prova.get('testo')}"
-            no = await _autorizza(stato, "cestino" if delicata else "archivio", "normale", {
+            if stampa:
+                a["tanti"] = True
+                delicata = delicata or int(prova.get("fogli") or 0) > FOGLI_SENZA_CHIEDERE
+                libera = modo == "ignora" or libera and not delicata
+            no = "" if libera else await _autorizza(stato, "cestino" if delicata else "archivio", "normale", {
                 "tipo": "file", "pc": pc["nome"], "cartella": "", "comando": str(prova.get("testo") or "")[:3000],
                 "perche": " ".join(str(argomenti.get("spiegazione") or "").split())[:300], **({"una_volta": True} if delicata else {})})
             if no:
@@ -4536,10 +4543,12 @@ async def _file_sottinteso(stato: dict, modo: str, azione: str) -> bool:
 def _ricevuta_dei_file(azione: str, esito: dict) -> str:
     quanti, dove = int(esito.get("quanti") or 0), str(esito.get("in") or "")
     nomi = [str(n) for n in esito.get("file") or []] or [""]
+    if azione == "stampa" and esito.get("pdf"):
+        azione = "comprimi"   # un PDF creato, come uno zip
     cosa, fine = (f"«{nomi[0]}»", "o") if quanti == 1 else (f"{quanti} file", "i")
     return {"sposta": f"{cosa} spostat{fine} in {dove}", "copia": f"{cosa} copiat{fine} in {dove}", "cestina": f"{cosa} nel cestino",
             "rinomina": f"Rinominato in «{nomi[0]}», in {dove}" if quanti == 1 else f"{cosa} rinominati in {dove}",
-            "comprimi": f"Creato «{nomi[0]}» in {dove}", "estrai": f"{quanti} file estratti in {dove}", "scrivi": f"Scritto «{nomi[0]}» in {dove}",
+            "stampa": f"{cosa} mandat{fine} alla stampante {dove}", "comprimi": f"Creato «{nomi[0]}» in {dove}", "estrai": f"{quanti} file estratti in {dove}", "scrivi": f"Scritto «{nomi[0]}» in {dove}",
             "crea_cartella": f"Creata la cartella «{nomi[0]}» in {dove}", "annulla": "File rimessi com'erano"}.get(azione, "File sistemati")
 
 

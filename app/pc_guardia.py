@@ -14,7 +14,7 @@ import os
 import re
 import time
 
-from . import elementi, gesti_delicati, parole_pc, posto, riscontro
+from . import elementi, gesti_delicati, occupati, parole_pc, posto, riscontro
 from .strato import mac
 
 _PULSANTI = ("Button", "SplitButton", "Hyperlink", "MenuItem")
@@ -127,7 +127,9 @@ def puntato(x: int | None = None, y: int | None = None) -> list[dict]:
         if not posto.WINDOWS:
             return []
         from ctypes import wintypes
-        U, auto, _u = elementi._uia()
+        U, auto, u = elementi._uia()
+        if occupati.occupato(int(u.GetForegroundWindow() or 0)):
+            return []
         e = auto.GetFocusedElement() if x is None else auto.ElementFromPoint(wintypes.POINT(int(x), int(y)))
         tipi = {getattr(U, f"UIA_{n}ControlTypeId"): n for n in elementi.TIPI}
         trovati = []

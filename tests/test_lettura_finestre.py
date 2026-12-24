@@ -119,6 +119,18 @@ for i, riga in enumerate((("Git for Windows (6)", "0.5%", "25.6 MB"), ("Notepad"
 testo = leggi("Task Manager", attivita)[1]
 ver("colonne: Name | CPU 24% | Memory 71%" in testo and "Git for Windows (6) | 0.5% | 25.6 MB" in testo and "Notepad | 0% | 12.1 MB" in testo, "Gestione attivita': righe coi loro numeri", testo)
 ver("Cumulative" not in testo, "il totale nella colonna non e' un campo", testo)
+# da Windows 11 24H2 il numero sta nel nome, e il valore c'e' ma e' vuoto: le righe perdevano tutti i loro numeri
+nuova = [*CORNICE]
+colonne = (("Name Sorted (ascending). Press Enter to change sorting.", 188, 422, ""), ("Status. Press Enter to change sorting.", 422, 542, ""), ("CPU 24%. Press Enter to change sorting.", 542, 615, "24%"),
+           ("Memory 17%. Press Enter to change sorting.", 615, 688, "17%"))
+for n, a, b, tot in colonne:
+    nuova += [Voce("HeaderItem", n, (a, 234, b, 282)), *([Voce("Edit", tot, (b - 40, 234, b - 5, 260), "HeatMapCumulative", "", True)] if tot else [])]
+for i, riga in enumerate((("Git for Windows (6)", "", "24.2%", "85.1 MB"), ("AzureArcSysTray", "", "0%", "2.9 MB"), ("CTF Loader", "Suspended", "0%", "4.0 MB"))):
+    y = 321 + i * 28
+    nuova += [Voce("TreeItem", riga[0].replace(" (6)", ". 6 instances."), (188, y, 688, y + 28)), Voce("Text", "Name", (240, y, 354, y + 28), "TmColFriendlyName", riga[0]),
+              *(Voce("Text", v, (a, y, b - 1, y + 28), "Text", "") for v, (_n, a, b, _t) in list(zip(riga, colonne))[1:])]
+testo = leggi("Task Manager", nuova)[1]
+ver(all(r in testo for r in ("Git for Windows (6) | – | 24.2% | 85.1 MB", "AzureArcSysTray | – | 0% | 2.9 MB", "CTF Loader | Suspended | 0% | 4.0 MB")), "Gestione attivita' degli ultimi Windows: gli stessi numeri", testo)
 
 # ---- Calcolatrice: il display e' una scritta che ha il risultato nel valore
 testo = leggi("Calculator", [*CORNICE, Voce("Text", "Display is 9,716", (10, 60, 300, 110), "CalculatorResults"), Voce("Button", "Seven", (10, 200, 60, 240), "num7Button")])[1]

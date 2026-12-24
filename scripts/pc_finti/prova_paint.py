@@ -14,7 +14,6 @@ import random
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import traceback
 
@@ -23,6 +22,7 @@ os.environ["JACK_PC_DATI"] = tempfile.mkdtemp(prefix="jackprova")
 RADICE = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(RADICE))
 sys.stdout.reconfigure(encoding="utf-8")
+import sgombra  # noqa: E402
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat  # noqa: E402
 
 USCITA = pathlib.Path("uscita")
@@ -94,33 +94,6 @@ def schermo_grande():
     print("schermo", u.GetSystemMetrics(0), "x", u.GetSystemMetrics(1))
 
 
-def senza_linux():
-    """Su queste macchine si apre da sola, quando capita, una finestra che chiede di aggiornare Linux e copre Paint: si chiude."""
-    while True:
-        subprocess.run(["taskkill", "/f", "/im", "wsl.exe"], capture_output=True, creationflags=0x08000000)
-        time.sleep(1)
-
-
-def senza_benvenuto():
-    """Su un Windows appena nato la schermata «Scegli le impostazioni di privacy» copre tutto: qui si toglie (macchina usa e getta)."""
-    comando = ("New-Item 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\OOBE' -Force | Out-Null; "
-               "Set-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\OOBE' DisablePrivacyExperience 1 -Type DWord; "
-               "1..3 | ForEach-Object { Get-Process WWAHost,UserOOBEBroker,oobenetworkconnectionflow -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2 }; "
-               "if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }; Start-Sleep 6; "
-               "Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }")
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", comando], capture_output=True, text=True)
-    for _ in range(4):  # chiude il menu Start, che al primo accesso si apre da solo
-        titolo = ctypes.create_unicode_buffer(200)
-        ctypes.windll.user32.GetWindowTextW(ctypes.windll.user32.GetForegroundWindow(), titolo, 200)
-        print("davanti:", repr(titolo.value))
-        if titolo.value not in ("Search", "Start", "Ricerca"):
-            break
-        ctypes.windll.user32.keybd_event(0x1B, 0, 0, 0)
-        ctypes.windll.user32.keybd_event(0x1B, 0, 2, 0)
-        time.sleep(1.5)
-    print("finestre aperte prima:", r.stdout.strip().replace("\n", " | ") or "nessuna", r.stderr.strip()[:300])
-
-
 def foto_schermo(nome):
     try:
         import mss
@@ -137,8 +110,7 @@ def main() -> int:
                           "Get-AppxPackage *Paint* | ForEach-Object { $_.Name + ' ' + $_.Version }; (Get-Command mspaint.exe -ErrorAction SilentlyContinue).Source"],
                          capture_output=True, text=True).stdout.strip())
     schermo_grande()
-    threading.Thread(target=senza_linux, daemon=True).start()
-    senza_benvenuto()
+    sgombra.tutto()
     foto_schermo("prima.jpg")
     from app import cornice, disegno, pc_schermo, pittore  # noqa: F401
     foto = foto_inventata()

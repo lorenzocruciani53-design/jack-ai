@@ -937,7 +937,12 @@ def annulla(a: dict) -> dict:
     return {"testo": f"Tornato com'era: {u['detto']} (rimessi {rimessi})." + (f" NON riusciti {len(no)}: " + " ".join(no[:8]) if no else ""), "quanti": rimessi, "in": "", "file": [], "no": len(no)}
 
 
-AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
+def stampa(a: dict) -> dict:
+    from . import stampa as da_stampare
+    return da_stampare.stampa(a)
+
+
+AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
           "scrivi": scrivi, "crea_cartella": crea_cartella, "annulla": annulla}
 
 

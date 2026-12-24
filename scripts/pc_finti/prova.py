@@ -33,6 +33,7 @@ if sys.platform == "win32":
 import cose_dirette  # noqa: E402
 import guardia  # noqa: E402
 import segnala  # noqa: E402
+import sgombra  # noqa: E402
 from PIL import Image  # noqa: E402
 
 from app import pc_strumenti  # noqa: E402
@@ -681,6 +682,7 @@ def programmi_linux():
 
 def main():
     parte("Il PC finto")
+    sgombra.tutto()
     spia()
     print(sys.platform, "schermi:", schermi())
     r = J("stato")

@@ -157,7 +157,7 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"sottofondo|senza (?:il |usare il |toccare il )?mouse|senza disturb|mentre (?:lavoro|uso|sto)", ("pc_finestra_leggi", "pc_finestra_usa")),
     (r"\bdisegn|\bdipin|\bpaint\b|\bricopi", ("pc_disegna_foto", "pc_disegna_testo", "pc_salva_disegni")),
     (r"\bsalva(?:l[ioae]|mel[ioae]|re)?\b(?! che)|\brinomin|cambia\w* nome", ("pc_salva_disegni",)),
-    (r"\bcartell|\bfile\b|\bzip\b|\bdownload\b|\bscaricat|\bdesktop\b|scrivania|\bcestin|\brinomin|\bspost[aio]|\bdocument|\bfattur|\bcontratt|\bpdf\b", ("pc_file_leggi", "pc_file_cambia")),
+    (r"\bcartell|\bfile\b|\bzip\b|\bdownload\b|\bscaricat|\bdesktop\b|scrivania|\bcestin|\brinomin|\bspost[aio]|\bdocument|\bfattur|\bcontratt|\bpdf\b|\bstamp|\bprint", ("pc_file_leggi", "pc_file_cambia")),
     (r"\bvolume\b|luminosit|\bmuto\b|\baudio\b|batteria|\bblocca\b|tema (?:scuro|chiaro)|modalit\S+ (?:scura|chiara)|\bsfondo\b|sospension|si spegn\w+|resta\w* acces", ("pc_impostazioni",)),
     (r"\bcompil|\briempi|\bmodul[oi]\b|\biscriv(?!ere a)|\bspunt[ai]|\bpreno|\bvol[oi]\b|\btren[oi]\b|\bconfront|\bsit[oi]\b",
      ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi")),

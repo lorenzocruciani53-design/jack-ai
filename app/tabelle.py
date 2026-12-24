@@ -136,7 +136,8 @@ def componi(voci: list[dict], colonne: list[dict] = ()) -> list[dict]:
     while i < len(voci):
         e = voci[i]
         # Gestione attivita': la riga e' la voce di un albero, con dentro una scritta per colonna
-        albero = e["t"] == "TreeItem" and e.get("z") and len(voci) > i + 2 and all(p["t"] == "Text" and p.get("l") and p.get("z") and _dentro(p["z"], e["z"]) for p in voci[i + 1:i + 3])
+        dentro = voci[i + 1:i + 3] if e["t"] == "TreeItem" and e.get("z") else []
+        albero = len(dentro) == 2 and all(p["t"] == "Text" and p.get("z") and _dentro(p["z"], e["z"]) for p in dentro) and any(p.get("l") for p in dentro)
         if e["t"] not in _RIGHE and not albero or not e.get("z") or e.get("lungo"):   # quelle di un elenco lungo sono gia' a posto (elenchi_grandi.py)
             i += 1
             continue

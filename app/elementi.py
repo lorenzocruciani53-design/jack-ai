@@ -10,7 +10,7 @@ import os
 import re
 import time
 
-from . import a_vista, avvisi, campi_data, elenchi_grandi, finestra_file, insieme, parole_pc, pc_pagina, tabelle
+from . import a_vista, avvisi, campi_data, elenchi_grandi, finestra_file, insieme, occupati, parole_pc, pc_pagina, tabelle
 from .strato import mac
 
 MASSIMO = 120
@@ -320,6 +320,8 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
     U, auto, u = _uia()
     tick, davanti = mano.adesso(), not finestra  # quello che l'utente fa da adesso non si vede qui
     finestra = int(finestra or u.GetForegroundWindow() or 0)
+    if occupati.occupato(finestra):
+        return occupati.leggi(finestra, tick)
     radice = auto.ElementFromHandle(finestra)
     cache = auto.CreateCacheRequest()
     for proprieta in (U.UIA_NamePropertyId, U.UIA_ControlTypePropertyId, U.UIA_BoundingRectanglePropertyId,
@@ -409,6 +411,8 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
             elif tipo == "Text":  # il risultato di una calcolatrice, una casella di Gestione attivita': il nome dice che cos'e', il valore quanto fa
                 v = e.GetCachedPropertyValueEx(U.UIA_ValueValuePropertyId, True)
                 legge, valore = isinstance(v, str), " ".join(v.split()) if isinstance(v, str) else ""
+                if legge and not valore and nome.strip() and not any(c["n"].startswith(nome.strip()) for c in colonne):
+                    legge = False   # da Windows 11 24H2 e' il contrario: il numero e' nel nome, e il valore c'e' ma e' vuoto
             elif tipo == "Slider":
                 valore = "{:g}".format(e.GetCachedPropertyValue(_VALE))
             elif not nome and tipo in ("Button", "SplitButton", "CheckBox", "Slider", "TabItem"):
@@ -511,6 +515,8 @@ def cursore_in(tipo: str, nome: str) -> bool:
         return False
     try:
         U, auto, u = _uia()
+        if occupati.occupato(int(u.GetForegroundWindow() or 0)):
+            return False
         trovati = elenchi_grandi.tutti(U, auto, int(u.GetForegroundWindow() or 0), auto.CreateAndCondition(
             auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{tipo}ControlTypeId")),
             auto.CreatePropertyCondition(U.UIA_IsOffscreenPropertyId, False)))
@@ -528,7 +534,9 @@ def campo_col_cursore() -> dict | None:
     try:
         if mac.altrove():
             return mac.campo_col_cursore()
-        U, auto, _u = _uia()
+        U, auto, u = _uia()
+        if occupati.occupato(int(u.GetForegroundWindow() or 0)):
+            return None
         e = auto.GetFocusedElement()
         adesso = e.CurrentControlType
         tipo = next((t for t in _CAMPI if adesso == getattr(U, f"UIA_{t}ControlTypeId")), "")
@@ -1090,6 +1098,8 @@ def si_legge() -> bool:
 def _vero(e: dict) -> tuple:
     """L'elemento vero di Windows che sta dietro a quello dell'elenco: stesso tipo, stesso nome se si puo', il piu' vicino."""
     U, auto, u = _uia()
+    if occupati.occupato(int(u.GetForegroundWindow() or 0)):
+        raise Errore(occupati.ASPETTA_LUI)
     finestra, tipo = int(u.GetForegroundWindow() or 0), auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e['t']}ControlTypeId"))
     vero = e.get("vero", e["n"])
     col_nome = auto.CreateAndCondition(tipo, auto.CreatePropertyCondition(U.UIA_NamePropertyId, vero))

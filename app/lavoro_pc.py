@@ -122,6 +122,7 @@ def _questa_sessione(paragrafo: str) -> str:
             "- Se nomina un programma (blocco note, calcolatrice, Excel...) il lavoro si fa DENTRO quel programma, e si salva da li', dove dice lui: non preparare un file per conto tuo al suo posto.\n"
             "- File e cartelle dell'utente (trovare, leggere, spostare, rinominare, copiare, zip, cestino): pc_file_leggi e pc_file_cambia, tutti i file in UNA chiamata. Non con Esplora file e "
             "il mouse, non con pc_comando. Per aprirne uno davanti all'utente: pc_apri («Download», «Desktop/Fatture/luglio.pdf»).\n"
+            "- Stampare foto, PDF e testi, o farne un PDF: pc_file_cambia con «stampa», senza aprire programmi.\n"
             "- Finestre una accanto all'altra, a sinistra, a destra o a tutto schermo: pc_finestre con «affianca» o «metti», in una chiamata, senza mouse. «Chiudi tutto tranne...»: pc_chiudi con "
             "«tutte le finestre» e «tranne». Tema, sfondo, volume, quando si spegne lo schermo: pc_impostazioni.\n"
             "- Se il programma che ha nominato su quel computer non c'e', non farlo con un altro di testa tua: di' che non c'e' e proponi quello che c'e'.\n"
@@ -220,6 +221,15 @@ def di_testa_sua(azione: str, chiesto) -> bool:
     if not isinstance(chiesto, str) or azione not in ("sposta", "rinomina"):
         return False
     return bool(_ALTRO_CHE_ZIP.search(chiesto) or _USO.search(chiesto)) and not (_SPOSTA if azione == "sposta" else _RINOMINA).search(chiesto) and not (azione == "rinomina" and _SPOSTA.search(chiesto))
+
+
+_STAMPA = re.compile(r"\bstamp|\bsu carta\b|\bprint|\bimprim|\bdruck|\bausdruck|\bafdruk|\bskriv(?:a|e)? ut\b|\budskriv|\butskrift|\btulost|\bdruk|\bwydruk|\btisk|\bvytis|\bnyomtat|\bkinyomtat|\btip[aă]r|\byazd[iı]r|"
+                     r"печат|друк|εκτ[υύ]π|印刷|打印|列印|プリント|인쇄|프린트|طباع|اطبع|הדפס|छाप|प्रिंट|พิมพ์", _I)
+
+
+def da_stampare(chiesto) -> bool:
+    """Ha parlato lui di stampare? Se no si chiede: la carta uscita non torna indietro."""
+    return isinstance(chiesto, str) and bool(_STAMPA.search(chiesto))
 
 
 # Dove vuole che finisca il file che un programma sta per salvare: «salvalo sul desktop», «export it to my documents».

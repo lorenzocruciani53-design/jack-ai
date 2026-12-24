@@ -14,7 +14,7 @@ SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
 
 def prova(P):
-    for cosa in (finestre, file, cestino, cartelle, gestionale, si_disegna, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
+    for cosa in (finestre, file, cestino, stampa, cartelle, gestionale, si_disegna, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
         inizio = time.time()
         try:
             cosa(P)
@@ -196,6 +196,35 @@ def cestino(P):
     ver(quanti >= 1, "e sta davvero nel cestino, da cui si recupera", (breve(r), quanti, t))
 
 
+def stampa(P):
+    """Foto e testi in un PDF, senza aprire niente. Su Windows con la stampante «Microsoft Print to PDF», quella vera. Su carta qui non si puo': si guarda che lo dica."""
+    ver, breve = P.ver, P.breve
+    from PIL import Image
+    qui = _vere()["desktop"]
+    qui.mkdir(exist_ok=True)
+    for n, (nome, misure) in enumerate((("mare prova.jpg", (1600, 900)), ("torre prova.png", (700, 1400)))):
+        Image.new("RGB", misure, ((255, 140, 0), (0, 128, 128))[n]).save(qui / nome)
+    (qui / "nota prova.txt").write_text("\n".join(f"Riga {i} della nota" for i in range(90)), "utf-8")
+    inizio = time.time()
+    r = _file(P, "stampa", cartella="Desktop", file=["mare prova.jpg", "torre prova.png", "nota prova.txt"], stampante="pdf", nomi=["insieme prova"], **{"in": "Desktop"})
+    quanto, uscito = time.time() - inizio, qui / "insieme prova.pdf"
+    ver(r["ok"] and uscito.is_file() and uscito.read_bytes()[:5] == b"%PDF-", f"due foto e una nota in un PDF sul desktop ({quanto:.1f} s)", (breve(r), quanto))
+    if uscito.is_file():
+        dati = uscito.read_bytes()
+        fogli = len(re.findall(rb"/Type\s*/Page(?![s\w])", dati))
+        ver(fogli >= 4 or not fogli and len(dati) > 20000, f"coi suoi fogli ({fogli}, {len(dati) // 1000} KB)", (fogli, len(dati)))
+    if SU_WINDOWS:
+        r = _file(P, "stampa", cartella="Desktop", file=["mare prova.jpg"], stampante="Microsoft Print to PDF", nomi=["foto prova"], **{"in": "Desktop"})
+        ver(r["ok"] and (qui / "foto prova.pdf").is_file() and "FATTO" in str(r), "«Microsoft Print to PDF» per nome, senza la sua finestra", breve(r))
+        r = P.J("apri", cosa="Microsoft Print to PDF")
+        ver(not r["ok"] and "e' una stampante" in str(r) or r["ok"] is False, "e non la prende per un programma", breve(r))
+        print("     dice:", str(r)[:300], flush=True)
+    r = _file(P, "stampa", cartella="Desktop", file=["mare prova.jpg"], stampante="una che non esiste davvero")
+    ver(not r["ok"] and ("stampant" in str(r)), "una stampante che non c'e': lo dice, e non stampa altrove", breve(r))
+    for nome in ("mare prova.jpg", "torre prova.png", "nota prova.txt", "insieme prova.pdf", "foto prova.pdf"):
+        (qui / nome).unlink(missing_ok=True)
+
+
 def cartelle(P):
     J, ver, breve = P.J, P.ver, P.breve
     if not (SU_WINDOWS or SU_MAC):
@@ -262,8 +291,39 @@ def gestionale(P):
         fatto = _ultimo(f, "salvato", secondi=8)
         ver(fatto and Path(fatto) == scrivania / "fatture prova.csv" and Path(fatto).is_file(), "salva proprio sul desktop, col nome giusto", (breve(r), fatto, f.eventi("annullato")))
         ver("SALVATO" in str(r) and "fatture prova" in str(r), "e dice di averlo visto sul disco", breve(r))
+        senza_mouse(P, f)
         f.chiudi()
     J("fine")
+
+
+def senza_mouse(P, f):
+    """Il gestionale sta dietro e l'utente lavora in un'altra finestra: si preme da dentro, anche quello che apre una domanda (un programma .NET restava appeso, e Jack con lui)."""
+    J, ver, breve = P.J, P.ver, P.breve
+    davanti = P.Finestra("Prova Davanti", 420, 260, P.VERDE, "disegnata")
+    gia = len(davanti.eventi("premuto"))
+
+    def fai(**a):
+        inizio = time.time()
+        r = J("finestra_usa", finestra="Prova Gestionale", **a)
+        return r, time.time() - inizio
+    r = J("finestra_leggi", finestra="Prova Gestionale")
+    ver(r["ok"] and "Controlla" in _testo(r), "legge il gestionale che sta dietro", breve(r))
+    r, quanto = fai(nome="Controlla")
+    ver(r["ok"] and _ultimo(f, "controllo") == "aperto" and quanto < 5, f"preme «Controlla» da dietro ({quanto:.1f} s)", (quanto, breve(r)))
+    ver("Trecento fatture controllate" in _testo(r) and "Yes" in _testo(r), "e legge la domanda che si e' aperta", _testo(r)[:900])
+    r, quanto = fai(nome="Yes")
+    ver(r["ok"] and _ultimo(f, "controllo", "Yes") == "Yes" and quanto < 5, f"risponde alla domanda ({quanto:.1f} s)", (quanto, breve(r)))
+    r, quanto = fai(nome="Dettagli")
+    ver(_ultimo(f, "dettagli") == "aperto" and quanto < 12, f"una scritta da cliccare che apre un avviso: non resta appeso ({quanto:.1f} s)", (quanto, breve(r)))
+    ver("Nessuna fattura scaduta" in _testo(r) and "OK" in _testo(r), "e legge l'avviso mentre il programma aspetta", _testo(r)[:900])
+    r, quanto = fai(nome="OK")
+    ver(r["ok"] and _ultimo(f, "dettagli", "chiuso") == "chiuso" and quanto < 6, f"lo chiude ({quanto:.1f} s)", (quanto, breve(r)))
+    inizio = time.time()
+    r = J("finestra_leggi", finestra="Prova Gestionale", cerca="fattura")
+    r = J("finestra_leggi", finestra="Prova Gestionale")
+    ver(r["ok"] and "2026/" in _testo(r) and time.time() - inizio < 8, f"e poi il programma si legge come prima ({time.time() - inizio:.1f} s)", breve(r))
+    ver(len(davanti.eventi("premuto")) == gia, "la finestra dell'utente non e' stata toccata")
+    davanti.chiudi()
 
 
 def si_disegna(P):
@@ -340,7 +400,10 @@ def di_windows(P):
         if "spooler" in riga.lower():
             ver("Tabella, colonne: Name | Description" in _testo(r), "Servizi: i nomi delle colonne", breve(r))
             r = J("elementi", cerca="print spooler")
-        ver(re.search(riga, _testo(r)), f"{comando}: si legge a righe", breve(r))
+        buona = re.search(riga, _testo(r))
+        ver(buona, f"{comando}: si legge a righe", breve(r))
+        if not buona:
+            print("     tutto quello che legge:\n" + _testo(r)[:6000], flush=True)
         ver(quanto < massimo, f"{comando}: letta in {quanto:.1f} s", quanto)
         J("premi_tasti", tasti="alt+f4")
         time.sleep(1)

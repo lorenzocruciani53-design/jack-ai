@@ -105,39 +105,7 @@ def _voci_net(finestra: int = 0) -> list[dict]:
     return voci
 
 
-def _premi_net(voce: dict) -> None:
-    """La si sceglie dal suo posto nel menu, senza aprirlo. In un filo a parte: se apre una finestra, il programma risponde solo quando si chiude."""
-    import threading
-    esito: dict = {}
-
-    def fai() -> None:
-        try:
-            from . import elementi
-            U, auto, _u = elementi._uia()
-            chi = None
-            for qui in elenchi_grandi.tutti(U, auto, voce["net"], auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_MenuBarControlTypeId))[:5]:
-                for pezzo in voce["via"]:
-                    figli = qui.FindAll(U.TreeScope_Children, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_MenuItemControlTypeId))
-                    qui = next((f for i in range(figli.Length) for f in [figli.GetElement(i)] if " ".join(str(f.CurrentName or "").replace("&", "").split()) == pezzo), None)
-                    if qui is None:
-                        break
-                chi = chi or qui
-            if chi is None:
-                raise Errore("quella voce non c'e' piu'")
-            chi.GetCurrentPattern(U.UIA_InvokePatternId).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
-            esito["fatto"] = True
-        except Exception as exc:  # noqa: BLE001
-            esito["errore"] = exc
-    filo = threading.Thread(target=fai, daemon=True, name="jack-menu")
-    filo.start()
-    filo.join(1.5)
-    if esito.get("errore"):
-        raise Errore(f"«{' > '.join(voce['via'])}» non si lascia scegliere cosi': apri il menu «{voce['via'][0]}» con pc_clicca_elemento e clicca la voce.")
-
-
 def _premi_windows(voce: dict) -> None:
-    if voce.get("net"):
-        return _premi_net(voce)
     finestra, numero = voce["chi"]
     if not _u().PostMessageW(finestra, 0x0111, numero, 0):  # WM_COMMAND: lo stesso messaggio del clic sulla voce
         raise Errore("Windows non lascia usare i menu di questa finestra: di solito è di un programma aperto come amministratore.")
@@ -197,8 +165,12 @@ def trova(via: list[str]) -> dict | None:
 
 
 def premi(voce: dict) -> bool:
-    """La sceglie senza mouse. False = su questo computer quella voce va scelta coi suoi tasti, o aprendo il menu."""
+    """La sceglie senza mouse. False = su questo computer quella voce va scelta coi suoi tasti, o aprendo il menu.
+    I menu .NET si aprono sempre col mouse: scelti da dentro, se la voce apre una finestra («Salva con nome») il programma resta fermo a meta' finche' non
+    si chiude, e ogni lettura aspettava un minuto (misurato il 24/12/2026: 64 secondi contro 0,2)."""
     if mac.altrove():
         return mac.premi_menu(voce) is not False
+    if voce.get("net"):
+        return False
     _premi_windows(voce)
     return True

@@ -841,11 +841,12 @@ TOOLS_SISTEMA = [
                 "parte": {"type": "integer", "description": "leggi: il seguito di un testo lungo (2, 3...)"},
                 "spiegazione": _SPIEGA}, ["azione"]),
     _strumento("pc_file_cambia", "Mette a posto i FILE DELL'UTENTE sul suo PC, senza mouse e TUTTI IN UN COLPO: sposta, copia, rinomina, comprimi "
-               "(zip), estrai, cestina, scrivi (un file di testo), crea_cartella, annulla (rimette com'era l'ultima cosa fatta in questa chat). "
+               "(zip), estrai, cestina, scrivi (un file di testo), crea_cartella, stampa (foto, PDF, testi: su carta o in un PDF, senza aprire "
+               "nessuna finestra), annulla (rimette com'era l'ultima cosa fatta in questa chat). "
                "Una chiamata sola con tutti i file, mai uno per volta. Non sovrascrive niente e non cancella per sempre; risponde con quello che ha "
                "fatto davvero, gia' controllato.",
                {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["sposta", "copia", "rinomina", "comprimi", "estrai", "cestina", "scrivi",
-                                                                        "crea_cartella", "annulla"]},
+                                                                        "crea_cartella", "stampa", "annulla"]},
                 "file": {"type": "array", "items": {"type": "string"}, "description": "quali: i nomi, o un gruppo («*.pdf», «*.jpg»), o una cartella intera"},
                 "cartella": {"type": "string", "description": "dove stanno adesso (Desktop, Download, «Immagini/Mare»...)"},
                 "in": {"type": "string", "description": "dove metterli («Desktop/Fatture»): se la cartella non c'e' la crea. Per comprimi anche il nome "
@@ -855,6 +856,10 @@ TOOLS_SISTEMA = [
                 "ordina": {"type": "string", "enum": ["nome", "data", "recenti", "grandezza"], "description": "in che ordine numerarli (data = dal piu' vecchio)"},
                 "testo": {"type": "string", "description": "scrivi: il testo del file"},
                 "sostituisci": {"type": "boolean", "description": "scrivi: true solo se l'utente vuole cambiare il file che c'e' gia'"},
+                "stampante": {"type": "string", "description": "stampa: quale (vuoto = la predefinita). «pdf» = ne fa un PDF, in «in» col nome in «nomi»"},
+                "copie": {"type": "integer"},
+                "per_foglio": {"type": "integer", "description": "stampa: quante foto su un foglio (1, 2, 4, 6, 9)"},
+                "bianco_nero": {"type": "boolean"},
                 "spiegazione": _SPIEGA}, ["azione"]),
     _strumento("pc_accendi", "Accende da lontano un PC dell'utente che e' spento: i PC fissi collegati col cavo di rete "
                "(nell'elenco dei PC: «si puo' accendere da lontano»). Il segnale lo manda un altro PC acceso nella stessa "

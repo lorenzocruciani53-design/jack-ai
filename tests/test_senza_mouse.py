@@ -74,6 +74,52 @@ r = J("a", "finestra_usa", finestra="Fatture 2026", numero=1, nome="Salva")
 ver(r["ok"] and "NON rifarlo" in r["testo"] and len(fatte) == 1, "non risponde subito: non ripete e non dice «fatto»", r)
 time.sleep(0.7); stato["come"] = "bene"; fatte.clear()
 
+# --- la finestrella ha lo stesso titolo del suo programma: non sono due programmi (24/12/2026)
+F.append({"hwnd": 11, "titolo": "Fatture 2026 - Gestionale", "exe": "gest.exe"})
+M._padrona = lambda h: 1 if h == 11 else h
+r = J("a", "finestra_leggi", finestra="Fatture 2026 - Gestionale")
+ver(r["ok"], "una domanda aperta col titolo del programma: vale il programma", r)
+F[-1]["titolo"], M._padrona = "Fatture 2026 - Gestionale", lambda h: h
+ver("piu' d'una" in str(J("a", "finestra_leggi", finestra="Fatture 2026 - Gestionale")), "due programmi uguali restano due", r)
+F.pop()
+
+# --- un programma .NET che ha aperto una domanda non risponde finche' non si chiude (24/12/2026)
+import threading  # noqa: E402
+
+from app import occupati as O, elenchi_grandi, finestra_file  # noqa: E402
+aperte, libera = [(1, 77), (99, 5)], threading.Event()
+posto._processo, posto._pila = lambda h: {1: 77, 20: 77}.get(h, 5), lambda: [(h, p, 0, 0, 10, 10) for h, p in aperte]
+appeso = threading.Thread(target=libera.wait, daemon=True)
+O.premendo(1, appeso)
+appeso.start()
+aperte.insert(0, (20, 77))
+ver(not O.occupato(1), "appena premuto: un secondo glielo si da'")
+O.ATTESA = 0.0
+ver(O.occupato(1) and O.occupato(20) and not O.occupato(99), "poi e' appeso lui, con la sua finestrella, e nessun altro")
+libera.set(); appeso.join(2)
+ver(O.occupato(1), "Windows si e' arreso, ma la finestrella e' ancora aperta: e' ancora appeso")
+aperte.pop(0)
+ver(not O.occupato(1) and not O._IN_CORSO, "chiusa la finestrella, torna come gli altri")
+
+POSTI = {31: ("WindowsForms10.BUTTON.app.0.1", "&Si", (100, 100, 180, 130)), 32: ("Button", "No", (200, 100, 280, 130)), 33: ("Static", "Si", (0, 0, 9, 9)),
+         34: ("WindowsForms10.BUTTON.app.0.1", "Apri", (0, 0, 80, 30)), 35: ("Button", "Apri", (300, 0, 380, 30)), 36: ("WindowsForms10.EDIT.app.0.1", "Apri", (0, 0, 9, 9))}
+elementi._riquadri, elenchi_grandi._figlie = lambda h: [(20, "#32770")], lambda h: [31, 32, 33] if h == 20 else [34, 35, 36]
+elenchi_grandi._classe, finestra_file._testo, elenchi_grandi._posto = lambda h: POSTI[h][0], lambda h: POSTI[h][1], lambda h: POSTI[h][2]
+MANDATI = []
+
+
+class U:
+    PostMessageW = staticmethod(lambda h, m, w, l: MANDATI.append((h, m)) or 1)
+    IsWindowVisible = IsWindowEnabled = staticmethod(lambda h: 1)
+
+
+O._u = U
+pul = lambda n, x, y: O.pulsante(1, {"n": n, "x": x, "y": y}, (0, 0, 400, 300))  # noqa: E731
+ver(pul("Si", 0, 0) == 31 and pul("no", 0, 0) == 32, "i pulsanti della domanda, col nome che si legge (senza la &)")
+ver(pul("Apri", 340, 15) == 35 and pul("Apri", 42, 15) == 34 and pul("Apri", 190, 200) == 0, "due uguali: quello che sta li'; se no, nessuno")
+ver(pul("Static", 0, 0) == 0 and not O.col_messaggio(33) and not O.col_messaggio(0) and not MANDATI, "una scritta non e' un pulsante")
+ver(O.col_messaggio(31, solo_net=True) and not O.col_messaggio(32, solo_net=True) and O.col_messaggio(32) and MANDATI == [(31, 0xF5), (32, 0xF5)], "si premono col messaggio, che torna subito", MANDATI)
+
 # --- amministratore: con mouse e tastiera non si finge
 pc_schermo.WINDOWS = True
 for h, atteso in ((5, False), (1, True)):
