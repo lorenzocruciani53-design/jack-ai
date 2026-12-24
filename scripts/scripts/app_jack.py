@@ -157,8 +157,8 @@ def comando_sfondo() -> list[str] | None:
     return [str(exe), str(Path(sys.argv[0]).resolve()), "--sfondo"]
 
 
-def sottofondo() -> int:
-    """app_jack.py --sfondo (lo accende il server di Jack quando il PC si collega, e Windows all'accesso)."""
+def programma_online():
+    """Il programma di Jack online (lo stesso che c'e' dentro Jack.exe), dalla cartella del progetto."""
     import importlib.util
 
     os.chdir(RADICE)
@@ -169,7 +169,22 @@ def sottofondo() -> int:
     comando = comando_sfondo()
     jw.COMANDO_SFONDO = comando
     jw.COMANDO_APRI = comando[:2] if comando else None
-    return jw.sfondo()
+    return jw
+
+
+def sottofondo() -> int:
+    """app_jack.py --sfondo (lo accende il server di Jack quando il PC si collega, e Windows all'accesso)."""
+    return programma_online().sfondo()
+
+
+def apre_online() -> bool:
+    """JACK_ONLINE=1 nel .env: su questo PC non c'e' la chiave del database (apre i dati di tutti, sta solo sul server), quindi
+    l'icona apre Jack online, con lo stesso account e le stesse chat, invece di farne partire uno qui."""
+    try:
+        testo = (RADICE / ".env").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return bool(re.search(r"(?m)^JACK_ONLINE\s*=\s*[\"']?1\b", testo))
 
 
 def lancia_server() -> subprocess.Popen:
@@ -402,6 +417,9 @@ def main() -> int:
     if "--sfondo" in sys.argv:
         return sottofondo()
     identita_windows()
+    if apre_online():
+        programma_online().main()
+        return 0
     server = None
     in_avvio = None
     scegli_porta()

@@ -747,6 +747,7 @@
         if (codice.chiesto(r)) return null;
         if (!r.ok) return r.errore;
         chiudi();
+        window.JackAvvisi?.riprendi?.(); // le notifiche si sono spente dappertutto: qui si riaccendono
         avviso(r.dati.scollegati ? `Password cambiata. Per sicurezza sono usciti gli altri dispositivi (${r.dati.scollegati}).` : "Password cambiata.", 7000);
         return null;
       },
@@ -1670,7 +1671,7 @@
       let iscritto = false;
       try {
         const reg = await swPronto();
-        iscritto = !!(await reg.pushManager.getSubscription()) && stato === "si";
+        iscritto = !!(await reg.pushManager.getSubscription()) && stato === "si" && r.dati.qui !== false; // di un'altra persona: qui sono spente
       } catch { /* resta spento */ }
       if (viva()) promemoria.replaceWith(ui.interruttore("Promemoria", spiega, iscritto, (v) => (v ? attivaPush(r.dati.chiave_pubblica) : disattivaPush())));
     };
@@ -1898,6 +1899,7 @@
     return ui.gruppo("Dove sei collegato", [corpo, ui.tocca("Esci da tutti gli altri dispositivi", null, async () => {
       const x = await chiama("/api/esci-ovunque", { json: {} });
       if (!x.ok) return avviso(x.errore);
+      window.JackAvvisi?.riprendi?.();
       avviso(x.dati.scollegati ? `Scollegati ${x.dati.scollegati} dispositivi.` : "Eri collegato solo qui.");
       disegna();
     }, { pericolo: true })], "Se non riconosci un dispositivo, scollegalo e cambia la password. «Esci da tutti» stacca anche i PC collegati: per ricollegarli tocca «Collega» su ognuno.");
@@ -2621,6 +2623,7 @@
     const esciOvunque = async () => {
       const r = await chiama("/api/esci-ovunque", { json: {} });
       if (!r.ok) return r.errore;
+      window.JackAvvisi?.riprendi?.(); // si sono spente dappertutto: qui si riaccendono
       return r.dati.scollegati ? `Fatto: ho scollegato ${r.dati.scollegati} ${r.dati.scollegati === 1 ? "dispositivo" : "dispositivi"}. Resti collegato solo qui.` : "Eri collegato solo qui: non c'era niente da scollegare.";
     };
     const esciQui = () => { window.svuotaCacheJack?.(); location.href = "/logout"; };
@@ -3066,7 +3069,7 @@
       return;
     }
     const numeri = h("div", { class: "gest-numeri" }, ui.caricamento());
-    const campo = h("input", { class: "imp-input", type: "search", placeholder: "Cerca per nome o email", "aria-label": "Cerca un utente", autocomplete: "off" });
+    const campo = h("input", { class: "imp-input", type: "search", placeholder: "Cerca per nome, email o link di una pagina", "aria-label": "Cerca un utente", autocomplete: "off" });
     const utenti = h("div", { class: "gest-utenti" }, ui.caricamento());
     const segnalazioni = h("div", {}, ui.caricamento());
     const servizi = h("div", {}, ui.caricamento());
@@ -3196,7 +3199,7 @@
         u.sospeso
           ? ui.bottone("Riattiva l'account", () => chiediAzione(u, "riattiva", `Riattivare ${u.username}?`, "Potrà entrare di nuovo.", "Riattiva", "primario"))
           : !io && ui.bottone("Sospendi l'account", () => chiediAzione(u, "sospendi", `Sospendere ${u.username}?`,
-            "Non potrà più entrare finché non lo riattivi, ed esce subito da tutti i dispositivi. I suoi dati restano.", "Sospendi", "pericolo")),
+            "Non potrà più entrare finché non lo riattivi, ed esce subito da tutti i dispositivi. Le sue pagine e le chat che ha condiviso non si aprono più. I suoi dati restano.", "Sospendi", "pericolo")),
         u.regalo
           ? ui.bottone("Togli il piano regalato", () => chiediAzione(u, "togli-regalo", "Togliere il piano regalato?",
             "Torna al piano che aveva prima (o a quello che paga).", "Togli", "pericolo"))
@@ -3228,6 +3231,9 @@
           h("div", {}, h("b", {}, p.titolo), h("span", {}, p.testo))))) : null,
         h("ul", { class: "gest-elenco" }, u.stato.map((riga) => h("li", {}, riga.replace(/^- /, "")))),
         h("div", { class: "assist-azioni" }, azioni),
+        elenco("Pagine online", u.pagine.map((p) => h("li", {}, h("a", { href: p.url, target: "_blank", rel: "noopener" }, p.titolo), " ",
+          h("button", { type: "button", class: "imp-link", onclick: () => chiediAzione(u, "togli-pagina", `Togliere «${p.titolo}»?`,
+            "Il link smette subito di funzionare, per tutti. Non si può annullare.", "Togli", "pericolo", { pagina: p.id }) }, "Togli")))),
         elenco("Dispositivi", u.dispositivi.map((d) => h("li", {}, `${d.nome}${d.ultimo ? " · " + quando(d.ultimo) : ""}`))),
         elenco("Segnalazioni", u.segnalazioni.map((s) => h("li", {}, h("b", {}, `${NOMI_TIPO[s.tipo] || "Messaggio"} · ${quando(s.quando)}: `), s.testo))),
         elenco("Registro delle azioni", u.registro.map((v) => h("li", {}, `${quando(v.quando)} · ${v.chi}: ${v.azione}${v.nota ? " " + v.nota : ""}`)))));

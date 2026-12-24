@@ -7,11 +7,13 @@ memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import time
 import uuid
 
-from . import config, persistenza_locale
+from . import config, persistenza_locale, preferenze
 
 
 def chiave_pubblica() -> str:
@@ -32,8 +34,8 @@ def qualche_via() -> bool:
 APP = "fcm:"  # le sottoscrizioni dell'app Android: «fcm:<token di Firebase>»
 
 
-def sottoscrivi_app(username: str, token: str) -> None:
-    _ottieni_backend().salva(username, APP + token, "android", "-")
+def sottoscrivi_app(username: str, token: str, sessione: dict | None = None) -> bool:
+    return sottoscrivi(username, APP + token, "android", "-", sessione)
 
 
 class _BackendMemoria:
@@ -126,20 +128,135 @@ def chiavi_valide(p256dh, auth) -> bool:
     return all(isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9_+/=-]{1,200}", x) for x in (p256dh, auth))
 
 
-def sottoscrivi(username: str, endpoint: str, p256dh: str, auth: str) -> None:
-    dispositivi = [s["endpoint"] for s in sottoscrizioni_di(username)]
-    if endpoint not in dispositivi:
-        for vecchio in dispositivi[:max(0, len(dispositivi) + 1 - MAX_DISPOSITIVI)]:
-            annulla_sottoscrizione(vecchio)
+# --- le notifiche valgono finche' vale l'accesso ----------------------------------------------------------------------
+# L'indirizzo a cui si mandano e' del browser (o dell'app), non di chi e' entrato: uscendo, scollegando quel dispositivo
+# da lontano o cambiando la password, li' continuavano ad arrivare i promemoria e «Jack ti chiama». Ora ogni iscrizione e'
+# legata all'accesso da cui e' nata, nella riga dell'utente: «_push» = {impronta dell'indirizzo: accesso}. Chiuso l'accesso
+# (dispositivi.py) si spegne e passa in «_push_spente»: se la stessa persona rientra da li' le ritrova accese (`riprendi`),
+# chiunque altro no. Un accesso in quell'elenco e' uno a cui il browser aveva cambiato indirizzo: quello nuovo vale.
+_LEGATE_DAL = 1_798_070_400          # 24/12/2026: le iscrizioni di prima non dicono da quale accesso vengono...
+_SENZA_ACCESSO_FINO_AL = 1_801_440_000  # ...e valgono fino al 1/2/2027. Aprendo Jack la pagina le lega da sola.
+_ACCESSO_IGNOTO = "?"
+_MAX_SPENTE = 2 * MAX_DISPOSITIVI
+
+
+def _impronta(endpoint: str) -> str:
+    return hashlib.sha256(str(endpoint).encode()).hexdigest()[:24]
+
+
+def _vale(d: dict, endpoint: str) -> bool:
+    """L'accesso da cui e' nata l'iscrizione e' ancora aperto? d: la riga interna dell'utente."""
+    impronta = _impronta(endpoint)
+    accesso = (d.get("_push") or {}).get(impronta)
+    if accesso:
+        return accesso not in (d.get("_revocati") or [])
+    return (impronta not in (d.get("_push_spente") or []) and time.time() < _SENZA_ACCESSO_FINO_AL
+            and float(d.get("_sessioni_chiuse_fino") or 0) < _LEGATE_DAL)
+
+
+def sottoscrivi(username: str, endpoint: str, p256dh: str, auth: str, sessione: dict | None = None) -> bool:
+    """sessione: l'accesso che le chiede (auth.get_session). False se intanto e' stato chiuso: niente da salvare."""
+    from . import dispositivi
+    presenti = [s["endpoint"] for s in tutte(username)]
+    if endpoint not in presenti:
+        for vecchio in presenti[:max(0, len(presenti) + 1 - MAX_DISPOSITIVI)]:
+            _ottieni_backend().rimuovi(vecchio)
+            presenti.remove(vecchio)
+    vive, chi, rifiutata = {_impronta(e) for e in presenti}, _impronta(endpoint), []
+
+    def lega(d: dict) -> None:
+        rifiutata.clear()
+        if sessione is not None and (not sessione or dispositivi.accesso_chiuso(d, sessione)):  # chiuso mentre la richiesta era per strada
+            rifiutata.append(True)
+            return
+        legate = {i: a for i, a in (d.get("_push") or {}).items() if i in vive}
+        d["_push"] = {**legate, chi: (sessione or {}).get("s") or _ACCESSO_IGNOTO}
+        if spente := [x for x in d.get("_push_spente") or [] if x not in (chi, d["_push"][chi])]:
+            d["_push_spente"] = spente
+        else:
+            d.pop("_push_spente", None)
+
+    preferenze.aggiorna_interni(username, lega)
+    if rifiutata:
+        return False
     _ottieni_backend().salva(username, endpoint, p256dh, auth)
+    return True
 
 
-def annulla_sottoscrizione(endpoint: str) -> None:
+def riprendi(username: str, endpoint: str, p256dh: str, auth: str, sessione: dict) -> bool:
+    """La pagina si e' aperta in un browser che aveva le notifiche: se le aveva accese questa persona tornano accese. A chi
+    e' entrato dopo nello stesso browser no: deve volerle."""
+    d = preferenze.interni(username)
+    sue = {*(d.get("_push") or {}), *(d.get("_push_spente") or [])}
+    if (_impronta(endpoint) not in sue and sessione.get("s") not in sue
+            and all(s["endpoint"] != endpoint for s in tutte(username))):
+        return False
+    return sottoscrivi(username, endpoint, p256dh, auth, sessione)
+
+
+def qui(d: dict, accesso: str | None) -> bool:
+    """Questo accesso ha le notifiche accese? d: la riga interna dell'utente."""
+    return bool(accesso) and accesso in (d.get("_push") or {}).values()
+
+
+def scollega(d: dict, accesso: str | None, altre: list[str] = ()) -> None:
+    """Dentro la scrittura che chiude un accesso (None: tutti): le sue notifiche si spegnono nello stesso istante.
+    altre: indirizzi mai legati a un accesso, che si spengono solo chiudendo tutto."""
+    legate = d.get("_push") or {}
+    via = [i for i, a in legate.items() if accesso is None or a == accesso] + [_impronta(e) for e in altre]
+    if via:
+        d["_push"] = {i: a for i, a in legate.items() if i not in via}
+        d["_push_spente"] = ([x for x in d.get("_push_spente") or [] if x not in via] + list(dict.fromkeys(via)))[-_MAX_SPENTE:]
+
+
+def togli_spente(username: str) -> None:
+    """Dopo aver chiuso un accesso: via anche le righe. Se il database non risponde fa niente: `manda` le salta e ci riprova."""
+    try:
+        sottoscrizioni_di(username, pulisci=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[notifiche] iscrizioni spente non ancora tolte: {type(exc).__name__}", flush=True)
+
+
+def annulla_sottoscrizione(endpoint: str, username: str = "", morta: bool = False) -> None:
+    """Via un'iscrizione: spenta da chi l'aveva accesa o (morta) da un indirizzo che non risponde piu'."""
     _ottieni_backend().rimuovi(endpoint)
+    if not username:
+        return
+    chi = _impronta(endpoint)
+
+    def dimentica(d: dict) -> None:
+        legate = dict(d.get("_push") or {})
+        accesso = legate.pop(chi, None)
+        spente = [x for x in d.get("_push_spente") or [] if x not in (chi, accesso)]
+        if morta and accesso and accesso != _ACCESSO_IGNOTO:
+            spente.append(accesso)
+        for chiave, valore in (("_push", legate), ("_push_spente", spente[-_MAX_SPENTE:])):
+            if valore:
+                d[chiave] = valore
+            else:
+                d.pop(chiave, None)
+
+    preferenze.aggiorna_interni(username, dimentica)
 
 
-def sottoscrizioni_di(username: str) -> list[dict]:
+def tutte(username: str) -> list[dict]:
+    """Ogni riga dell'utente, anche quelle spente e non ancora tolte."""
     return _ottieni_backend().di(username)
+
+
+def sottoscrizioni_di(username: str, pulisci: bool = False) -> list[dict]:
+    """I dispositivi dove le notifiche arrivano adesso. pulisci: le altre righe si tolgono."""
+    righe = tutte(username)
+    if not righe:
+        return []
+    d = preferenze.interni(username)
+    buone = [s for s in righe if _vale(d, s.get("endpoint") or "")]
+    if pulisci and len(buone) < len(righe):
+        spente = [s["endpoint"] for s in righe if s not in buone]
+        preferenze.aggiorna_interni(username, lambda x: scollega(x, "", spente))  # chi rientra da li' le ritrova
+        for endpoint in spente:
+            _ottieni_backend().rimuovi(endpoint)
+    return buone
 
 
 def iscritti() -> list[str]:
@@ -160,7 +277,7 @@ def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | 
         print(f"[prova] notifica non mandata: «{titolo}»", flush=True)
         return 0
     inviate = 0
-    for s in sottoscrizioni_di(username):
+    for s in sottoscrizioni_di(username, pulisci=True):
         if str(s.get("endpoint", "")).startswith(APP):  # l'app Android: Firebase, anche ad app chiusa
             if not app:
                 continue
@@ -168,12 +285,12 @@ def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | 
             if esito == "ok":
                 inviate += 1
             elif esito == "non valido":
-                annulla_sottoscrizione(s["endpoint"])
+                annulla_sottoscrizione(s["endpoint"], username, morta=True)
             continue
         if not web:
             continue
         if not indirizzo_valido(s.get("endpoint")):  # salvato prima che il controllo fosse cosi' stretto
-            annulla_sottoscrizione(s["endpoint"])
+            annulla_sottoscrizione(s["endpoint"], username)
             continue
         from pywebpush import WebPushException, webpush
         try:
@@ -191,7 +308,7 @@ def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | 
         except WebPushException as exc:
             codice = getattr(exc.response, "status_code", None)
             if codice in (404, 410):  # sottoscrizione non piu' valida: non ha senso riprovare
-                annulla_sottoscrizione(s["endpoint"])
+                annulla_sottoscrizione(s["endpoint"], username, morta=True)
         except Exception:
             pass  # un dispositivo irraggiungibile non deve bloccare la notifica agli altri
     return inviate

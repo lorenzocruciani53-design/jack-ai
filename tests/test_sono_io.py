@@ -17,7 +17,7 @@ async def niente_rete(self, richiesta, **k):  # titoli e riassunti chiedono a un
     raise httpx.ConnectError("nelle prove la rete non c'e'", request=richiesta)
 httpx.AsyncClient.send = niente_rete
 from app import (ai_router, alexa, auth, collegamento_pc, condivisioni, conferme, config, connettori_strumenti, crediti, diretta, dispositivi, due_passaggi,
-                 email_sender, estranei, main, piani, preferenze, rotte_chat, sono_io, storage, users)
+                 email_limiti, email_sender, estranei, main, piani, preferenze, rotte_chat, sono_io, storage, users)
 
 assert not config.SUPABASE_URL
 ok = True
@@ -177,7 +177,8 @@ ver(not sessione(suo).get("n") and "jack_noto" in suo.cookies, "alla prossima pa
 suo.get("/logout"); entra("nina", suo)
 ver(not sessione(suo).get("n"), "e quando rientra non lo si chiede piu'")
 users.registra("olga", "olga@prova.it", "password-123", confermata=True)
-ver(sessione(entra("olga", suo)).get("n") == 1, "ma per un altro account quel browser e' nuovo")
+r = suo.post("/login", data={"username": "olga", "password": "password-123"})  # nina non era uscita: prima di Jack c'e' la pagina che toglie le sue cose
+ver('id="torna" href="/chat"' in r.text and sessione(suo).get("n") == 1, "ma per un altro account quel browser e' nuovo", r.text[:200])
 
 sono_io._PARTITE.clear(); mail.clear()
 cartelle(ladro)
@@ -226,7 +227,7 @@ nato_dopo, nato_prima = firmato(time.time()), firmato(time.time() - 3600)
 ver(cartelle(nato_dopo).status_code == 400 and cartelle(nato_prima).status_code == 200, "nato dopo la novita': si chiede; di prima: resta buono",
     (cartelle(nato_dopo).text, cartelle(nato_prima).text))
 sono_io.SCRITTO_DAL = vero_dal
-sono_io._PARTITE.clear(); sono_io._INVII.clear(); mail.clear()
+sono_io._PARTITE.clear(); sono_io._INVII.clear(); mail.clear(); email_limiti.azzera()  # un altro giorno
 frasi = []
 for _ in range(sono_io.AL_GIORNO + 2):
     sono_io._PARTITE.clear()

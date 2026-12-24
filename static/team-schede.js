@@ -10,6 +10,8 @@
   const stato = { modulo: null, schede: [], scheda: null, righe: [], totale: 0, etichette: {}, cerca: "" };
 
   const leggiCoda = () => { try { return JSON.parse(localStorage.getItem(CODA)) || []; } catch { return []; } };
+  // Ognuno manda solo le schede scritte da lui, e nel Team dove le ha scritte: sul telefono dell'officina entrano in tanti.
+  const mia = (x) => (!x.chi || x.chi === T.team?.io?.id) && (!x.team || x.team === T.team?.id);
   const scriviCoda = (c) => { try { localStorage.setItem(CODA, JSON.stringify(c)); } catch { avviso("Il telefono è pieno: non riesco a tenere la scheda da parte.", true); } };
 
   // ------------------------------------------------------------------ modulo: schede in alto, elenco sotto
@@ -92,7 +94,7 @@
     const conta = h("div", { class: "tm-muto tm-piccolo tm-conta", testo: contaTesto() });
     const lista = h("div", { class: "tm-righe" });
     disegnaRighe(lista);
-    const inCoda = leggiCoda().filter((x) => x.modulo === m.id && x.scheda === scheda.id);
+    const inCoda = leggiCoda().filter((x) => mia(x) && x.modulo === m.id && x.scheda === scheda.id);
     if (inCoda.length) parti.push(h("div", { class: "tm-fascia", testo: `${inCoda.length} da mandare appena torna la rete.` }));
     T.metti(m.nome, ...parti, azioni, conta, lista, T.esempi(m));
     if (matchMedia("(hover: hover)").matches) cerca.focus({ preventScroll: true });
@@ -197,6 +199,10 @@
     }
   }
 
+  // Il server l'ha letta e non la vuole: rimandarla uguale non serve. Tutto il resto passa (niente rete, che ogni browser dice a modo suo;
+  // il server che riparte; l'accesso da rifare), e la scheda si tiene: con le sue foto esiste solo qui.
+  const rifiutata = (e) => [400, 403, 404, 413].includes(e.stato);
+
   // Salva; senza rete (e nei moduli da usare fuori) la mette in coda e la manda dopo.
   async function manda(corpo, offline) {
     const { modulo: m, scheda } = stato;
@@ -205,29 +211,46 @@
       await api(`/api/team/righe/${m.id}/${scheda.id}`, corpo);
       avviso(corpo.azione === "aggiungi" ? "Aggiunta" : "Salvato");
     } catch (e) {
-      if (!offline || navigator.onLine !== false && !/fetch|network|rete/i.test(e.message)) throw e;
-      scriviCoda([...leggiCoda(), { modulo: m.id, scheda: scheda.id, corpo, quando: Date.now() }]);
+      if (!offline || rifiutata(e)) throw e;
+      scriviCoda([...leggiCoda(), { modulo: m.id, scheda: scheda.id, corpo, quando: Date.now(), chi: T.team?.io?.id, team: T.team?.id }]);
       avviso("Niente rete: la mando appena torna il segnale.");
     }
     await caricaRighe().catch(() => {});
     disegnaElenco();
   }
+  let mando = false, attese = 0, riprova = 0;
   async function svuotaCoda() {
-    const coda = leggiCoda();
-    if (!coda.length || navigator.onLine === false) return;
-    const restano = [];
-    for (const x of coda) {
+    if (mando || !leggiCoda().length || navigator.onLine === false) return;
+    if (!T.team) { // non si sa ancora chi c'e': si aspetta
+      if (++attese < 30) setTimeout(svuotaCoda, 2000);
+      return;
+    }
+    mando = true;
+    clearTimeout(riprova);
+    let partite = 0;
+    const DUE_MESI = 60 * 86400e3; // quelle di chi non e' piu' tornato non restano sul telefono per sempre
+    scriviCoda(leggiCoda().filter((x) => mia(x) || Date.now() - x.quando < DUE_MESI));
+    for (const x of leggiCoda().filter(mia)) {
+      const altre = () => leggiCoda().filter((y) => y.quando !== x.quando); // riletta: intanto puoi averne salvata un'altra
       try {
         // Le foto fatte senza rete sono rimaste nel telefono: si caricano adesso.
         await caricaRimaste(x.corpo.valori);
         await api(`/api/team/righe/${x.modulo}/${x.scheda}`, x.corpo);
+        scriviCoda(altre());
+        partite++;
       } catch (e) {
-        if (/fetch|network|rete/i.test(e.message)) restano.push(x);
-        else avviso(`Una scheda non è partita: ${e.message}`, true);
+        if (!rifiutata(e)) {
+          scriviCoda([...altre(), x]); // le foto gia' caricate non si rifanno
+          if (!e.stato) continue;
+          riprova = setTimeout(svuotaCoda, 60000); // il server c'e' ma adesso non puo': anche le altre dopo
+          break;
+        }
+        scriviCoda(altre());
+        avviso(`Una scheda non è partita: ${e.message}`, true);
       }
     }
-    scriviCoda(restano);
-    if (restano.length < coda.length) avviso(`Mandate ${coda.length - restano.length} schede salvate senza rete.`);
+    mando = false;
+    if (partite) avviso(`Mandate ${partite} schede salvate senza rete.`);
   }
   window.addEventListener("online", svuotaCoda);
   setTimeout(svuotaCoda, 1500);
@@ -291,7 +314,7 @@
     const galleria = h("div", { class: "tm-foto" });
     const disegna = () => {
       galleria.replaceChildren(...foto.map((f, i) => h("div", { class: "tm-foto-voce" },
-        h("img", { src: String(f).startsWith("data:") ? f : "/api/team/file/" + f, alt: "", loading: "lazy" }),
+        h("img", { src: String(f).startsWith("data:") ? f : "/api/team/file/" + encodeURIComponent(f), alt: "", loading: "lazy" }),
         h("button", { type: "button", class: "tm-x", "aria-label": "Togli la foto", testo: "×", onclick: () => { foto.splice(i, 1); disegna(); } }))));
       if (foto.length < 8) {
         galleria.append(h("button", { type: "button", class: "tm-foto-aggiungi", testo: "Scatta", onclick: () => scatta.click() }),
@@ -321,7 +344,7 @@
     const tela = h("canvas", { class: "tm-firma", width: "600", height: "220", "aria-label": "Firma col dito" });
     const ctx = tela.getContext("2d");
     const vista = h("img", { class: "tm-firma-vista", alt: "Firma", hidden: !id });
-    if (id) vista.src = "/api/team/file/" + id;
+    if (id) vista.src = "/api/team/file/" + encodeURIComponent(id);
     tela.hidden = !!id;
     const pulisci = () => { ctx.clearRect(0, 0, tela.width, tela.height); tracciata = false; };
     let giu = false;

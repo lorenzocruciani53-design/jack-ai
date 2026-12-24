@@ -8,7 +8,7 @@ os.environ.setdefault("SECRET_KEY", "t")
 import asyncio, io, json, pathlib, sys, time, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 from fastapi.testclient import TestClient
-from app import backup, email_sender, main, preferenze, registro, storage, users
+from app import backup, email_limiti, email_sender, main, preferenze, registro, storage, users
 
 ok = True
 def chk(n, c, extra=""):
@@ -56,6 +56,24 @@ chk("una settimana dopo, non prima", asyncio.run(backup.giro()) == 0 and len(man
 preferenze.aggiorna_interni("elena.prova", lambda d: d.update(_backup_inviato=int(time.time()) - 8 * 24 * 3600))
 chk("dopo una settimana ne parte un'altra", asyncio.run(backup.giro()) == 1 and len(mandate) == 2)
 chk("solo chi l'ha accesa", preferenze.utenti_con("backup_settimanale") == ["elena.prova"])
+
+# Finite le email del giorno: non si leggono i dati di nessuno per niente, e quando tornano partono tutte.
+users.registra("gina.prova", "gina@example.com", "password123", confermata=True)
+preferenze.imposta("gina.prova", {"backup_settimanale": True})
+preferenze.aggiorna_interni("elena.prova", lambda d: d.update(_backup_inviato=int(time.time()) - 8 * 24 * 3600))
+n, letti, guardati, vero_zip, vero_tocca = 0, [], [], backup.zip_di, backup._tocca
+backup.zip_di = lambda user: letti.append(user) or vero_zip(user)
+backup._tocca = lambda user: guardati.append(user) or vero_tocca(user)
+while email_limiti.c_e("comodo", f"altro{n}@example.com"):
+    with email_limiti.posto("comodo", f"altro{n}@example.com"):
+        n += 1
+chk("finite per tutti: nessuna copia, nessun dato letto, e ci si ferma alla prima", asyncio.run(backup.giro()) == 0 and not letti
+    and len(guardati) == 1 and len(mandate) == 2, (n, letti, guardati, len(mandate)))
+email_limiti.azzera()
+chk("quando tornano partono tutte e due", asyncio.run(backup.giro()) == 2 and sorted(letti) == ["elena.prova", "gina.prova"]
+    and sorted(m[0] for m in mandate[2:]) == ["elena@example.com", "gina@example.com"], (letti, mandate))
+preferenze.imposta("gina.prova", {"backup_settimanale": False})
+backup.zip_di, backup._tocca = vero_zip, vero_tocca
 
 c3 = TestClient(main.app)
 c3.post("/login", data={"username": "fabio.prova", "password": "password123"})

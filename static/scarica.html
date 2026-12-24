@@ -24,7 +24,7 @@
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="stylesheet" href="/static/font/inter.css">
 <link rel="stylesheet" href="/static/sito.css?v=34">
-<script>(()=>{const h=document.documentElement;h.classList.add("js");try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");if(t&&t.g){h.classList.add("mio");if(t.p&&t.dal)h.classList.add("paga")}}catch{}})()</script>
+<script>(()=>{const h=document.documentElement;h.classList.add("js");addEventListener("error",(e)=>{const s=e.target.src||"";if(s.includes("/sito.js"))h.classList.remove("js");if(s.includes("/sito-giornata.js"))h.classList.remove("viva")},true);try{const t=JSON.parse(localStorage.getItem("jack-tessera")||"null");if(t&&t.g){h.classList.add("mio");if(t.p&&t.dal)h.classList.add("paga")}}catch{}})()</script>
 <style>
   /* La scheda dell'app, come in uno store */
   .negozio { max-width: 980px; margin: 0 auto; padding: calc(120px + env(safe-area-inset-top)) clamp(16px, 4vw, 28px) 0; display: grid; grid-template-columns: auto 1fr; gap: clamp(20px, 4vw, 40px); align-items: center; }
@@ -473,6 +473,6 @@
   disegnaCarta(false);
 </script>
 <script src="/static/puntini-voce.js?v=3"></script>
-<script src="/static/sito.js?v=20" onerror="document.documentElement.classList.remove('js')"></script>
+<script src="/static/sito.js?v=20"></script>
 </body>
 </html>

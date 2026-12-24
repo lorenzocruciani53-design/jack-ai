@@ -37,7 +37,9 @@ r = web.get(f"/app/{a['id']}")
 csp = r.headers.get("content-security-policy", "")
 ok(r.status_code == 200 and "Fatta con Jack" in r.text and f'src="/app/{a["id"]}/pagina"' in r.text
    and 'sandbox="allow-scripts' in r.text and "allow-same-origin" not in r.text, "cornice di Jack con l'app in un iframe isolato, senza account")
-ok("frame-ancestors 'none'" in csp and "script-src" not in csp and "default-src 'none'" in csp, "la cornice non esegue script e non si incornicia")
+import re  # noqa: E402
+ok("frame-ancestors 'none'" in csp and "default-src 'none'" in csp and re.findall(r"<script[^>]*>[^<]*", r.text) == ['<script src="/static/app-online.js">']
+   and "script-src testserver/static/;" in csp, "la cornice esegue solo il suo script e non si incornicia")
 ok(r.headers.get("x-robots-tag") == "noindex", "non finisce sui motori di ricerca")
 r = web.get(f"/app/{a['id']}/pagina")
 ok(r.status_code == 200 and b"Tris 2" in r.content and r.headers["content-security-policy"].startswith("sandbox ")

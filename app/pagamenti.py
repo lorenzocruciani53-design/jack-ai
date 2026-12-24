@@ -48,7 +48,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import config, conferme, crediti, email_sender, piani, preferenze, users
+from . import config, conferme, crediti, email_limiti, email_sender, piani, preferenze, users
 from . import ambiente_prova  # Jack di prova: solo le chiavi di prova di Stripe
 
 API = "https://api.stripe.com/v1"
@@ -218,13 +218,15 @@ def _manda_email(username: str, oggetto: str, titolo: str, testo: str, righe: li
     async def via() -> None:
         email = a or await asyncio.to_thread(conferme.email_di, username)
         if email:
-            await email_sender.invia_avviso(email, oggetto, titolo, testo, righe, link, "Condizioni di vendita", nota)
+            with email_limiti.posto("pagamento", email, username):
+                await email_sender.invia_avviso(email, oggetto, titolo, testo, righe, link, "Condizioni di vendita", nota)
         supporto = _env("SUPPORTO_EMAIL")
         if copia_assistenza and supporto and supporto.lower() != (email or "").lower():
             extra = copia_assistenza if isinstance(copia_assistenza, str) else ""
-            await email_sender.invia_avviso(supporto, f"[Copia per l'assistenza] {oggetto}", titolo,
-                                            f"Utente: <strong>{email_sender.sicuro(username)}</strong>. {testo}", righe,
-                                            nota=extra or nota)
+            with email_limiti.posto("gestione", supporto):
+                await email_sender.invia_avviso(supporto, f"[Copia per l'assistenza] {oggetto}", titolo,
+                                                f"Utente: <strong>{email_sender.sicuro(username)}</strong>. {testo}", righe,
+                                                nota=extra or nota)
 
     email_sender.in_sottofondo(via())
 
@@ -1156,7 +1158,7 @@ def _ricarica_riuscita(username: str, pi: dict):
     if str(pi.get("currency") or "").lower() != "eur" or not crediti.cifra_giusta(importo, quanti) or not pi.get("id"):
         print(f"[pagamenti] ricarica {pi.get('id')} pagata ma non riconosciuta: controllala in Stripe")
         return
-    piano = piani.piano_di(username)
+    piano = crediti._piano(username)
 
     esito: list = []
 
@@ -1199,7 +1201,7 @@ async def ricarica(username: str, servono: int = 0) -> tuple[bool, str]:
     Ritorna (adesso ce n'e' abbastanza?, perche' no)."""
     if not attivi():
         return False, ""
-    piano = await asyncio.to_thread(piani.piano_di, username)
+    piano = await asyncio.to_thread(crediti._piano, username)
     pronto: dict = {}
 
     def riserva(d: dict) -> None:
@@ -1312,17 +1314,35 @@ async def conferma(username: str, id_sessione: str) -> dict:
     _email_crediti(esito, int(sessione.get("amount_total") or 0))
     if not esito:
         return {"tipo": "crediti", "pagato": False}
+    await asyncio.to_thread(_premia_invito, username, _pagamento(sessione))
     _, quanti, _, totale = esito
     return {"tipo": "crediti", "pagato": True, "crediti": quanti, "extra": totale}
 
 
-def _premia_invito(username: str) -> None:
-    """Chi ha pagato davvero: se era stato invitato, chi l'ha invitato riceve i suoi giorni di Plus."""
+def _pagamento(sessione: dict) -> str:
+    """Il pagamento di un acquisto di credito, come lo chiameranno poi un recesso o un rimborso."""
+    return _id(sessione.get("payment_intent")) or str(sessione.get("id") or "")
+
+
+def _premia_invito(username: str, pagamento: str = "") -> None:
+    """Chi ha pagato davvero: se era stato invitato, chi l'ha invitato riceve i suoi giorni di Plus. Una volta sola: si puo'
+    chiamare sia al ritorno dalla pagina di Stripe sia dal suo avviso (prima, se la pagina arrivava per prima, il regalo
+    non partiva)."""
     from . import inviti  # qui: inviti usa crediti, che usa i piani
     try:
-        inviti.ha_pagato(username)
+        inviti.ha_pagato(username, pagamento)
     except Exception as exc:  # noqa: BLE001 - il pagamento conta comunque
         print(f"[pagamenti] regalo dell'invito non dato a chi ha invitato {username}: {exc}")
+
+
+def _togli_premio(username: str, *pagamenti_resi: str) -> None:
+    """Un pagamento tornato indietro (almeno per meta'): il regalo dato a chi aveva invitato si riprende."""
+    from . import inviti
+    for pagamento in pagamenti_resi:
+        try:
+            inviti.rimborsato(username, pagamento)
+        except Exception as exc:  # noqa: BLE001 - il rimborso conta comunque
+            print(f"[pagamenti] regalo dell'invito non ripreso a chi ha invitato {username}: {exc}")
 
 
 async def gestisci_evento(evento: dict) -> None:
@@ -1337,8 +1357,8 @@ async def gestisci_evento(evento: dict) -> None:
         if ogg.get("mode") not in ("subscription", "setup"):
             esito = await asyncio.to_thread(accredita, ogg)
             _email_crediti(esito, int(ogg.get("amount_total") or 0))
-            if esito and esito[2]:
-                await asyncio.to_thread(_premia_invito, esito[0])
+            if esito:
+                await asyncio.to_thread(_premia_invito, esito[0], _pagamento(ogg))
             return
         nome = await _utente_di(ogg)
         if nome and ogg.get("mode") == "subscription":
@@ -1359,8 +1379,8 @@ async def gestisci_evento(evento: dict) -> None:
         if not nome:
             return
         salvato = await _registra(nome, sub) or {}
-        if tipo == "invoice.paid" and int(ogg.get("amount_paid") or 0) > 0:
-            await asyncio.to_thread(_premia_invito, nome)  # ha pagato davvero (non la prova a 0 €)
+        if tipo == "invoice.paid" and int(ogg.get("amount_paid") or 0) > 0 and sub.get("status") in STATI_VIVI:
+            await asyncio.to_thread(_premia_invito, nome, _id(ogg))  # ha pagato davvero (non la prova a 0 €)
         if tipo == "invoice.payment_failed" and ogg.get("billing_reason") == "subscription_cycle" and ogg.get("id"):
             def avvisa(d: dict) -> None:
                 ab = dict(d.get("_abbonamento") or {})
@@ -1400,7 +1420,7 @@ def _togli_rimborsati(username: str, pi: str, quota: float) -> int:
     """Rimborso o contestazione di un acquisto di crediti: si tolgono i crediti in proporzione a quanto e' tornato
     indietro (quota da 0 a 1), una volta sola anche se Stripe avvisa piu' volte. Ritorna quanti tolti adesso."""
     tolti = [0]
-    piano = piani.piano_di(username)
+    piano = crediti._piano(username)
 
     def togli(d: dict) -> None:
         voci = [a for a in (d.get("_acquisti") or []) if isinstance(a, dict)]
@@ -1435,6 +1455,7 @@ async def _chiudi_abbonamento_della(fattura_id: str, nome: str) -> None:
     if sub.get("status") not in ("canceled", "incomplete_expired"):
         sub = await _stripe("DELETE", f"/subscriptions/{id_sub}")
     await _registra(nome, sub)
+    await asyncio.to_thread(_aggiorna, nome, crediti.segna_reso)
     print(f"[pagamenti] abbonamento {id_sub} di «{nome}» chiuso: addebito rimborsato o contestato")
 
 
@@ -1451,9 +1472,10 @@ async def _rimborso_o_contestazione(tipo: str, ogg: dict) -> None:
     pi = _id(carica.get("payment_intent"))
     if pi:
         await asyncio.to_thread(_togli_rimborsati, nome, pi, quota)
-    if quota >= 0.999:
+    if quota >= 0.5:
         fattura = await _fattura_del_pagamento(carica)
-        if fattura:
+        await asyncio.to_thread(_togli_premio, nome, pi, fattura)
+        if fattura and quota >= 0.999:
             await _chiudi_abbonamento_della(fattura, nome)
 
 
@@ -1594,11 +1616,13 @@ async def _recedi_abbonamento(username: str) -> dict:
     if not ab.get("id") or ab.get("stato") not in STATI_VIVI:
         raise PagamentoError("Non hai un abbonamento attivo.")
     pagati: list[tuple[str, int, int]] = []
+    fatture_pagate: list[str] = []
     if ab.get("stato") != "trialing":  # in prova non e' stato pagato niente
         fatture = await _stripe("GET", "/invoices", [("subscription", ab["id"]), ("status", "paid"), ("limit", "20")])
         for f in fatture.get("data") or []:
             if not int(f.get("amount_paid") or 0):
                 continue
+            fatture_pagate.append(str(f["id"]))
             pagamenti_f = await _stripe("GET", "/invoice_payments", [("invoice", f["id"]), ("status", "paid"), ("limit", "10")])
             for p in pagamenti_f.get("data") or []:
                 pay = p.get("payment") or {}
@@ -1621,13 +1645,17 @@ async def _recedi_abbonamento(username: str) -> dict:
     pagati.sort(key=lambda x: x[2], reverse=True)
     rimborso = totale - usato
     rimborsato = await _rimborsa([(p, c) for p, c, _ in pagati], rimborso, f"recesso-{ab['id']}", username)
+    if rimborso > 0:
+        await asyncio.to_thread(_aggiorna, username, crediti.segna_reso)
+        if rimborso * 2 >= totale:
+            await asyncio.to_thread(_togli_premio, username, *fatture_pagate)
     return {"totale": totale, "trattenuto": usato, "rimborso": rimborso, "rimborsato": rimborsato,
             "in_prova": ab.get("stato") == "trialing"}
 
 
 async def _recedi_acquisto(username: str, id_acquisto: str) -> dict:
     """Crediti comprati: si tolgono quelli non usati e si rimborsano (quelli gia' usati sono servizio avuto)."""
-    piano = await asyncio.to_thread(piani.piano_di, username)
+    piano = await asyncio.to_thread(crediti._piano, username)
     trovato: dict = {}
 
     def togli(d: dict) -> None:
@@ -1652,6 +1680,8 @@ async def _recedi_acquisto(username: str, id_acquisto: str) -> dict:
     comprati, centesimi, resi = int(trovato.get("crediti") or 0), int(trovato.get("centesimi") or 0), int(trovato["crediti_resi"])
     rimborso = math.ceil(centesimi * resi / comprati) if comprati else 0  # arrotondato a favore di chi recede
     rimborsato = await _rimborsa([(str(trovato.get("pi") or ""), centesimi)], rimborso, f"recesso-{id_acquisto}", username)
+    if rimborso * 2 >= centesimi > 0:
+        await asyncio.to_thread(_togli_premio, username, str(trovato.get("pi") or trovato.get("id") or ""))
     return {"totale": centesimi, "trattenuto": centesimi - rimborso, "rimborso": rimborso, "rimborsato": rimborsato,
             "crediti_resi": resi, "crediti_usati": comprati - resi}
 

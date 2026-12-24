@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from pathlib import Path
 from starlette.requests import HTTPConnection
 
-from . import argini, auth, config, moduli, piani, sono_io
+from . import argini, auth, config, moduli, piani, regole_pagine, sono_io
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,10 +58,10 @@ def pagina_che_non_ce(titolo: str = "", sito: str = "", forse: bool = True) -> H
     return HTMLResponse(testo, status_code=404, headers={"Cache-Control": "no-cache", "X-Robots-Tag": "noindex"})
 
 
-def pagina_piccola(titolo: str, corpo: str, stato: int = 200, con: str = "") -> HTMLResponse:
+def pagina_piccola(titolo: str, corpo: str, stato: int = 200, con: str = "", esce: bool = False) -> HTMLResponse:
     """Una pagina di passaggio che si apre in Chrome e non nell'app (il ritorno da Google, il codice di un collegamento, Alexa), con lo
     stile di quelle di accesso (accesso.css). titolo e corpo sono HTML: quello che viene da fuori va ripulito prima. con: il segno
-    dell'app che si collega (/static/connettori/…), accanto a quello di Jack."""
+    dell'app che si collega (/static/connettori/…), accanto a quello di Jack. esce: dopo il suo modulo si va su un altro sito."""
     logo = '<img class="a-logo" src="/static/icons/jack-apple-180.png" alt="">'
     if con:
         logo = f'<div class="a-coppia"><img src="{con}" alt="">{logo}</div>'
@@ -70,7 +70,10 @@ def pagina_piccola(titolo: str, corpo: str, stato: int = 200, con: str = "") -> 
         '<title>Jack</title><meta name="robots" content="noindex"><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">'
         '<link rel="stylesheet" href="/static/font/inter.css"><link rel="stylesheet" href="/static/accesso.css"><script src="/static/aspetto.js"></script></head>'
         '<body class="pagina-accesso"><div class="a-pagina"><main class="a-colonna"><div class="a-scheda">'
-        f'{logo}<h1>{titolo}</h1>{corpo}</div></main></div></body></html>'), status_code=stato, headers=_PAGINA_PROTETTA)
+        f'{logo}<h1>{titolo}</h1>{corpo}</div></main></div></body></html>'), status_code=stato, headers={
+            "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+            # Scritte qui e non da main.py: la pagina di un errore del server non passa di la'.
+            "Content-Security-Policy": regole_pagine.pagina(cornici="'none'", moduli="" if esce else "'self'")})
 
 
 def versiona_asset(html: str) -> str:
@@ -252,11 +255,6 @@ async def scalda_sessione(conn: HTTPConnection) -> None:
     if gettone and not auth.controllo_in_memoria(gettone):  # gia' tutto in memoria (quasi sempre): niente thread
         with contextlib.suppress(Exception):  # se il database non risponde lo dira' la rotta, come prima
             await asyncio.get_running_loop().run_in_executor(_THREAD_SESSIONI, auth.read_session, gettone)
-
-
-# --- Alexa: dagli Echo si parla con Jack (app/alexa.py, docs/alexa.md) ---------------------------------------
-_PAGINA_PROTETTA = {"Cache-Control": "no-store", "X-Frame-Options": "DENY",
-                    "Content-Security-Policy": "frame-ancestors 'none'", "Referrer-Policy": "no-referrer"}
 
 
 # --- Gestione (solo per chi gestisce Jack) ---------------------------------------------

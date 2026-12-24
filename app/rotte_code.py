@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import quote
 from starlette.concurrency import run_in_threadpool
 
-from . import agente_pc, argini, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, sono_io, storage
+from . import agente_pc, argini, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, regole_pagine, sono_io, storage
 from .rotte_conversazioni import _ERRORE_PIN, _e_codice, _nome_leggibile, _segna_codice
 from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
 
@@ -358,14 +358,17 @@ _TIPI_WEB = {
 }
 
 
-def _risposta_anteprima(contenuto: bytes, tipo: str, stato: int = 200) -> Response:
+def _risposta_anteprima(contenuto: bytes, tipo: str, stato: int = 200, regole: str = "") -> Response:
     # Isolata: «sandbox» senza allow-same-origin = la pagina non e' di Jack, non vede i suoi cookie
     # e non puo' usarne l'accesso, anche se aperta da sola in una scheda.
+    # regole: per le pagine che apre chiunque, con chi possono parlare (pubblicate.CSP).
     return Response(contenuto, status_code=stato, media_type=tipo, headers={
-        "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads",
+        "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads"
+                                   + (f"; {regole}" if regole else ""),
         "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
         # La pagina isolata ha un'origine «null»: senza questo i suoi moduli JS e fetch('dati.json') non partono.
         "Access-Control-Allow-Origin": "*",
+        **({"X-DNS-Prefetch-Control": "off"} if regole else {}),
     })
 
 
@@ -377,6 +380,27 @@ def _riga_anteprima(testo: str, stato: int) -> Response:
                                "text/html; charset=utf-8", stato)
 
 
+# La pagina vuota in cui Code fa girare quello che si avvia (static/code.js, faiGirare): isolata come un'anteprima e senza le regole delle
+# pagine di Jack (regole_pagine.py), dove il codice di un utente non girerebbe. Chiede che cosa mostrare a chi la tiene in cornice, e a
+# nessun altro: aperta da sola resta vuota. Se cambia, cambia anche il numero nell'indirizzo in code.js.
+_RIQUADRO = """<!DOCTYPE html><meta charset="utf-8"><title>Jack Code</title><script>(function () {
+  if (parent === window) return;
+  addEventListener("message", function scrivi(e) {
+    if (e.source !== parent || !e.data || typeof e.data.riquadro !== "string") return;
+    removeEventListener("message", scrivi);
+    document.open(); document.write(e.data.riquadro); document.close();
+  });
+  parent.postMessage("riquadro", "*");
+})()</script>"""
+
+
+@router.get("/code/riquadro")
+def riquadro_dei_programmi():
+    risposta = _risposta_anteprima(_RIQUADRO.encode(), "text/html; charset=utf-8")
+    risposta.headers["Cache-Control"] = "public, max-age=31536000, immutable"  # il browser la tiene: si avvia anche senza rete
+    return risposta
+
+
 # --- App online (app/pubblicate.py): l'app che Jack ha scritto, aperta da chiunque abbia il link ---
 _CORNICE_APP = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>{titolo}</title><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">
@@ -386,7 +410,25 @@ _CORNICE_APP = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><me
 .barra a{{color:#555;text-decoration:none;white-space:nowrap}}.barra a:hover{{color:#111}}
 iframe{{flex:1;width:100%;border:0}}@media (prefers-color-scheme:dark){{.barra{{background:#1c1c1c;border-color:#333;color:#aaa}}.barra b{{color:#eee}}.barra a{{color:#aaa}}}}</style></head>
 <body><div class="barra"><b>{titolo}</b><a href="{segnala}" title="Pagina sospetta? Scrivici e la togliamo">Segnala</a><a href="{jack}/" target="_blank" rel="noopener" title="Pagina creata da un utente con Jack: non inserire qui le tue password">Fatta con Jack ↗</a></div>
-<iframe src="/app/{app_id}/pagina" title="{titolo}" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads" allow="fullscreen"></iframe></body></html>"""
+<iframe src="{pagina}" title="{titolo}" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads" allow="fullscreen"></iframe><script src="/static/app-online.js"></script></body></html>"""
+
+
+def _cornice(request: Request, titolo: str, pagina: str, cosa: str, indirizzo: str) -> HTMLResponse:
+    """La pagina di qualcuno, dentro la cornice di Jack: la barra dice da dove viene e come segnalarla."""
+    segnala = ("mailto:" + (config.SEGNALAZIONI_EMAIL or "") + "?subject=" + quote(f"Segnalo {cosa}")
+               + "&body=" + quote(f"{config.INDIRIZZO_APP}{indirizzo}\n\nCosa non va: "))  # il link serve a chi la deve togliere (gestione.py)
+    return HTMLResponse(_CORNICE_APP.format(titolo=html.escape(titolo), pagina=html.escape(pagina), segnala=html.escape(segnala),
+                                            jack=html.escape(config.SITE_URL)), headers={
+        "Content-Security-Policy": f"default-src 'none'; script-src {regole_pagine.di_jack(request.headers.get('host', ''))}; style-src 'unsafe-inline'; img-src 'self'; "
+                                   "frame-src 'self'; frame-ancestors 'none'",
+        # Chi apre il link da un altro sito non resta attaccato alla pagina: l'app non puo' passargli niente.
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+
+
+def _da_sola(request: Request) -> bool:
+    """Aperta come pagina intera, non dentro una cornice (lo dice il browser; i piu' vecchi non lo dicono)."""
+    return request.headers.get("sec-fetch-dest") == "document"
 
 
 def _sul_dominio_delle_app(request: Request) -> RedirectResponse | None:
@@ -405,12 +447,7 @@ async def app_pubblicata(app_id: str, request: Request):
     trovata = await asyncio.to_thread(pubblicate.leggi, app_id)
     if not trovata:
         return pagina_che_non_ce("Questa app non è più online.", config.SITE_URL if config.HOST_APP else "")
-    titolo = html.escape(trovata[0])
-    segnala = "mailto:" + (config.SEGNALAZIONI_EMAIL or "") + "?subject=" + quote(f"Segnalo l'app {app_id}")
-    return HTMLResponse(_CORNICE_APP.format(titolo=titolo, app_id=html.escape(app_id), segnala=html.escape(segnala),
-                                            jack=html.escape(config.SITE_URL)), headers={
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; frame-ancestors 'none'",
-        "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+    return _cornice(request, trovata[0], f"/app/{app_id}/pagina", f"l'app {app_id}", f"/app/{app_id}")
 
 
 @router.get("/app/{app_id}/pagina")
@@ -422,8 +459,11 @@ async def app_pubblicata_pagina(app_id: str, request: Request):
     trovata = await asyncio.to_thread(pubblicate.leggi, app_id)
     if not trovata:
         return _risposta_anteprima(b"", "text/plain", 404)
-    risposta = _risposta_anteprima(trovata[1], "text/html; charset=utf-8")
-    risposta.headers["X-Robots-Tag"] = "noindex"
+    if _da_sola(request):  # sempre con la barra di Jack: senza, sembrava una pagina di Jack
+        return RedirectResponse(f"/app/{app_id}", status_code=302)
+    pagina, chiusa = pubblicate.da_aprire(trovata[1], request.headers.get("user-agent", ""), request.headers.get("host", "") + request.url.path)
+    risposta = _risposta_anteprima(pagina, "text/html; charset=utf-8", regole=pubblicate.CSP)
+    risposta.headers.update({**chiusa, "X-Robots-Tag": "noindex"})
     return risposta
 
 
@@ -449,11 +489,16 @@ async def api_app_pubblicate_ritira(request: Request, app_id: str):
 
 @router.get("/code/anteprima/{gettone}/")
 @router.get("/code/anteprima/{gettone}/{percorso:path}")
-async def code_anteprima_file(gettone: str, percorso: str = ""):
+async def code_anteprima_file(gettone: str, request: Request, percorso: str = ""):
     trovato = collegamento_pc.leggi_anteprima(gettone)
     if not trovato:
         return _riga_anteprima("Anteprima scaduta: riaprila da Jack Code.", 403)
     user, pid = trovato
+    # Aperta da chi non e' entrato come il suo padrone (il link passato a qualcuno, o il browser del telefono fuori
+    # dall'app): con la barra di Jack, come le app online. Il suo progetto resta libero di collegarsi dove gli serve.
+    if _da_sola(request) and await asyncio.to_thread(_require_user, request) != user:
+        indirizzo = quote(request.url.path) + (f"?{request.url.query}" if request.url.query else "")
+        return _cornice(request, "Anteprima di un progetto", indirizzo, "un'anteprima", indirizzo)
     luogo = collegamento_pc.luogo(user, pid)
     if not luogo or not piani.ammette(user, "jack_code"):
         return _risposta_anteprima(b"", "text/plain", 404)

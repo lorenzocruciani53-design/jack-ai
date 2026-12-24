@@ -30,10 +30,17 @@ fi
 
 echo "== 3/5 Python 3.12 e componenti"
 export PATH="$HOME/.local/bin:$PATH"
-command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null
+# uv: versione scelta da noi e installatore controllato (e lui controlla il programma che scarica). Per aggiornarlo si cambiano le due righe.
+UV=0.14.0
+UV_IMPRONTA=1cf969be5fcc047c827961e3d01261692caa370a456a3c422cdb1e8baed247f3
+if ! command -v uv >/dev/null; then
+  curl -LsSf "https://astral.sh/uv/$UV/install.sh" -o "$HOME/uv-installa.sh"
+  echo "$UV_IMPRONTA  $HOME/uv-installa.sh" | sha256sum -c - >/dev/null || { echo "L'installatore di uv non e' quello atteso: mi fermo."; exit 1; }
+  sh "$HOME/uv-installa.sh" >/dev/null && rm -f "$HOME/uv-installa.sh"
+fi
 cd "$CARTELLA"
 [ -x .venv/bin/python ] || uv venv -q --python 3.12 .venv
-uv pip install -q --python .venv/bin/python -r requirements.txt
+uv pip install -q --python .venv/bin/python --require-hashes -r requirements.txt
 
 echo "== 4/5 Servizio sempre acceso"
 sudo tee /etc/systemd/system/jack.service >/dev/null <<EOF

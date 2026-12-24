@@ -42,7 +42,7 @@ Il Jack di prova si addormenta da solo dopo 15 minuti senza visite, e mentre dor
    principale di Jack) e premi **Run**. Crea tutte le tabelle, vuote.
 4. Apri **Project Settings** › **API** (o **Data API** e **API Keys**). Copia:
    - **Project URL**: va in `SUPABASE_URL`;
-   - la chiave **service_role** (quella segreta): va in `SUPABASE_KEY`.
+   - la **Secret key** (comincia con `sb_secret_`; la vecchia si chiama `service_role`): va in `SUPABASE_KEY`.
 
 ### 2. Il ramo «prova» su GitHub
 

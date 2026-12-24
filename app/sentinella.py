@@ -9,6 +9,8 @@ Guarda:
 - `quote`: la quota gratuita del giorno di un servizio AI finita (solo informativo: un'email al giorno, niente push).
 - `spazio`: oggi nel database sono arrivati tantissimi dati nuovi (argini.NEL_DATABASE; solo informativo).
 - `traffico`: oggi Jack ha mandato, o letto dal database, piu' del doppio della sua parte del mese (argini.IN_GIRO e RILETTO).
+- `email`: le email non partono (chiave scaduta, credito finito: nessuno si iscrive piu'); `posta`: quelle del giorno stanno per finire.
+- `librerie`: una libreria usata da Jack ha un difetto di sicurezza conosciuto (falle_note.py, una volta al giorno).
 
 Come funziona: `segnala(tipo, dettaglio)` aggiunge una riga in memoria e basta (niente rete, niente database: si puo'
 chiamare da qualunque punto, anche dal percorso di una risposta). Un ciclo in sottofondo, ogni 30 secondi, conta i
@@ -31,9 +33,11 @@ import time
 import traceback
 from collections import deque
 
+from . import falle_note
+
 # Ogni controllo: nome per la pagina, quanti problemi in quanti minuti fanno scattare l'avviso, ogni quanto al massimo
 # si ripete, dopo quanti minuti senza problemi e' «tornato a posto». «a_stato»: non conta eventi, guarda una condizione
-# (tetto, quote). «informativo»: solo email, niente push e niente «tornato a posto». «a_posto»: la frase quando e' verde.
+# (tetto, quote). «informativo»: solo email, niente push e niente «tornato a posto». «a_posto»: la frase quando e' verde (o chi la sa dire).
 CONTROLLI: dict[str, dict] = {
     "server": {"nome": "Server", "soglia": 5, "finestra": 10, "ripeti": 60, "calma": 15,
                "uno": "errore del server", "tanti": "errori del server",
@@ -47,6 +51,12 @@ CONTROLLI: dict[str, dict] = {
     "stripe": {"nome": "Pagamenti", "soglia": 2, "finestra": 60, "ripeti": 120, "calma": 60,
                "uno": "avviso di Stripe non riuscito", "tanti": "avvisi di Stripe non riusciti",
                "a_posto": "Nessun avviso di Stripe (pagamenti, abbonamenti) fallito nell'ultima ora."},
+    "email": {"nome": "Email", "soglia": 3, "finestra": 30, "ripeti": 120, "calma": 60,
+              "uno": "email non partita", "tanti": "email non partite",
+              "a_posto": "Nessuna email rimasta a terra negli ultimi 30 minuti."},
+    "posta": {"nome": "Email del giorno", "a_stato": True, "ripeti": 24 * 60,
+              "a_posto": "Le email di oggi bastano per tutti."},
+    "librerie": {"nome": "Librerie", "a_stato": True, "ripeti": falle_note.SI_RIDICE // 60, "a_posto": falle_note.a_posto},
     "tetto": {"nome": "Spesa del ragionamento a pagamento", "a_stato": True, "ripeti": 24 * 60,
               "a_posto": "La spesa del mese è sotto il tetto (CLAUDE_TETTO_MESE)."},
     "quote": {"nome": "AI gratuite", "a_stato": True, "informativo": True, "ripeti": 24 * 60,
@@ -275,9 +285,31 @@ def _controlla_traffico() -> None:
         "guarda lì quanto ne resta." + (" Chi oggi ne ha già usato tanto si ferma fino a domani." if pieno else "")))
 
 
+def _controlla_posta() -> None:
+    from . import email_limiti
+    imposta("posta", email_limiti.stanno_finendo())
+
+
+def _controlla_librerie() -> None:
+    # Solo il server pubblico, quello che poi avvisa: un Jack acceso su un PC non deve segnare come detta una cosa che non dice a nessuno.
+    if not invio_attivo() or not falle_note.guarda():
+        return
+    problema = falle_note.problema()
+    imposta("librerie", problema)
+    if not problema:
+        return
+    nuovo = falle_note.da_dire()
+    with _lock:
+        st = _stato.setdefault("librerie", _vuoto())
+        if nuovo:  # un'altra libreria: si dice subito, anche se di quella di prima si e' parlato ieri
+            st["avvisato"] = 0.0
+        elif not st["avvisi"]:  # gia' detto questa settimana, prima dell'ultimo riavvio
+            st.update(rosso=True, da=time.time(), avvisato=time.time(), avvisi=1)
+
+
 def controlli_periodici() -> None:
     """Lavoro con rete o database: sempre in un thread a parte, mai nel ciclo principale."""
-    for f in (_ping_database, _controlla_tetto, _controlla_quote, _controlla_spazio, _controlla_traffico):
+    for f in (_ping_database, _controlla_tetto, _controlla_quote, _controlla_spazio, _controlla_traffico, _controlla_posta, _controlla_librerie):
         try:
             f()
         except Exception as exc:  # noqa: BLE001
@@ -391,13 +423,14 @@ def amministratori() -> list[str]:
 
 
 async def _manda_email(oggetto: str, testo: str) -> None:
-    from . import email_sender
+    from . import email_limiti, email_sender
     dest = destinatario_email()
     if not dest or not email_sender.servizio_configurato():
         return
-    await email_sender.invia_avviso(
-        dest, oggetto, oggetto, email_sender.sicuro(testo),
-        nota="Avviso automatico della sentinella di Jack. Lo stato aggiornato è in Impostazioni › Gestione › Controlli.")
+    with email_limiti.posto("gestione", dest):
+        await email_sender.invia_avviso(
+            dest, oggetto, oggetto, email_sender.sicuro(testo),
+            nota="Avviso automatico della sentinella di Jack. Lo stato aggiornato è in Impostazioni › Gestione › Controlli.")
 
 
 def _manda_push(titolo: str, testo: str) -> int:
@@ -482,7 +515,7 @@ def riepilogo() -> dict:
             if c.get("a_stato"):
                 problema = _condizione.get(tipo, "")
                 livello = ("informativo" if c.get("informativo") else "rosso") if problema else "verde"
-                testo = problema or c["a_posto"]
+                testo = problema or (c["a_posto"]() if callable(c["a_posto"]) else c["a_posto"])
             else:
                 recenti = [e for e in _eventi[tipo] if e[0] >= adesso - c["finestra"] * 60]
                 if st["rosso"]:

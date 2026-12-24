@@ -55,18 +55,24 @@ def api_team(request: Request):
     return {"team": v} if v else {"team": None, "inviti": team.inviti_per(user)}
 
 
-def _manda_invito(request: Request, invito: dict) -> None:
-    """L'email dell'invito, senza link d'invito: chi la riceve entra in Jack con quell'indirizzo e trova l'invito."""
-    from . import accesso_esterno, email_sender
-    s = email_sender.sicuro
-    testo = (f"{s(invito['da_nome'])} ti ha invitato nel Team «{s(invito['nome_team'])}» come "
+def _manda_invito(request: Request, invito: dict, user: str) -> None:
+    """L'email dell'invito, senza link d'invito: chi la riceve entra in Jack con quell'indirizzo e trova l'invito. I nomi li sceglie chi
+    invita, e la persona puo' non conoscerlo: niente indirizzi di siti la' dentro."""
+    from . import accesso_esterno, email_limiti, email_sender
+    s, squadra = email_sender.sicuro, email_sender.senza_link(invito["nome_team"])
+    testo = (f"{s(email_sender.senza_link(invito['da_nome']))} ti ha invitato nel Team «{s(squadra)}» come "
              f"{s(team.NOMI_RUOLI[invito['ruolo']].lower())}. Per entrare, accedi a Jack (o registrati) con questo "
              "indirizzo email e apri Team: trovi l'invito da accettare.")
-    email_sender.in_sottofondo(email_sender.invia_avviso(
-        invito["email"], f"Invito nel Team «{invito['nome_team'][:40]}»", "Ti hanno invitato in un Team", testo,
-        link=f"{accesso_esterno.indirizzo_base(request)}/team", testo_link="Apri Jack",
-        nota="Non c'è un link d'invito: entra solo chi usa questo indirizzo email. Se non conosci chi ti ha invitato, "
-             f"ignora questa email: l'invito scade da solo tra {team.GIORNI_INVITO} giorni."))
+    base = accesso_esterno.indirizzo_base(request)
+
+    async def via() -> None:
+        with email_limiti.posto("invito", invito["email"], user):
+            await email_sender.invia_avviso(
+                invito["email"], f"Invito nel Team «{squadra[:40]}»", "Ti hanno invitato in un Team", testo,
+                link=f"{base}/team", testo_link="Apri Jack",
+                nota="Non c'è un link d'invito: entra solo chi usa questo indirizzo email. Se non conosci chi ti ha invitato, "
+                     f"ignora questa email: l'invito scade da solo tra {team.GIORNI_INVITO} giorni.")
+    email_sender.in_sottofondo(via())
 
 
 @router.get("/api/team/catalogo")
@@ -116,7 +122,7 @@ async def api_team_azione(request: Request):
         elif azione == "invita":
             invito = await asyncio.to_thread(team.invita, user, str(body.get("email") or ""), str(body.get("ruolo") or ""))
             if invito["manda_email"]:
-                _manda_invito(request, invito)
+                _manda_invito(request, invito, user)
         elif azione == "annulla_invito":
             await asyncio.to_thread(team.annulla_invito, user, str(body.get("id") or ""))
         elif azione == "togli":

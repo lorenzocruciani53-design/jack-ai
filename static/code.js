@@ -513,6 +513,23 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
     scriviConsole(e.data.t === "error" ? "errore" : e.data.t === "warn" ? "attenzione" : "", e.data.d);
   });
 
+  // Quello che si avvia gira in una pagina vuota del server (/code/riquadro, app/rotte_code.py), isolata e con regole sue: in una cornice
+  // scritta qui (srcdoc) avrebbe quelle delle pagine di Jack, dove gira solo il codice di Jack. E' la pagina a chiedere cosa mostrare,
+  // anche quando il programma la ricarica. nonArriva: senza rete, al suo posto c'e' la pagina d'errore del browser, che non chiede niente.
+  const RIQUADRO = "/code/riquadro?v=1";
+  function faiGirare(cornice, html, nonArriva) {
+    window.removeEventListener("message", cornice.chiede);
+    cornice.chiede = (e) => {
+      if (e.source !== cornice.contentWindow || e.data !== "riquadro") return;
+      cornice.onload = null;
+      e.source.postMessage({ riquadro: "<!DOCTYPE html>" + html }, "*");
+    };
+    window.addEventListener("message", cornice.chiede);
+    const mio = cornice.onload = () => setTimeout(() => cornice.onload === mio && nonArriva(), 1500);
+    cornice.src = RIQUADRO;
+  }
+  const anteprimaAssente = () => scriviConsole("errore", "Connessione assente: riprova tra poco.");
+
   function avvia(scelto) {
     if (!progetto) return;
     if (worker) { fermaEsecuzione(); scriviConsole("info", "Fermato."); return; }
@@ -531,12 +548,12 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
     if (ext === "html" || ext === "htm") {
       cornice.hidden = false;
       pannello.classList.remove("solo-console");
-      cornice.srcdoc = paginaWeb(p);
+      faiGirare(cornice, paginaWeb(p), anteprimaAssente);
     } else if (ext === "js") {
       cornice.hidden = true;
       pannello.classList.add("solo-console");
       scriviConsole("info", `▶ ${p}`);
-      cornice.srcdoc = `<!doctype html><meta charset="utf-8">${SPIA}<script>\n${chiudiScript(file.get(p).testo)}\n<\/script>`;
+      faiGirare(cornice, `<meta charset="utf-8">${SPIA}<script>\n${chiudiScript(file.get(p).testo)}\n<\/script>`, anteprimaAssente);
     } else if (ext === "py") {
       cornice.hidden = true;
       pannello.classList.add("solo-console");
@@ -556,7 +573,7 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
     const w = {
       coda: [], // finche' la cornice non e' pronta
       postMessage: (d, passa = []) => { if (w.coda) w.coda.push(d); else isolata.contentWindow?.postMessage(d, "*", passa); },
-      terminate: () => { window.removeEventListener("message", ascolta); isolata.remove(); },
+      terminate: () => { for (const f of [ascolta, isolata.chiede]) window.removeEventListener("message", f); isolata.remove(); },
     };
     const porta = async (numero, indirizzo) => {
       let dati = null, tipo = "";
@@ -568,7 +585,7 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
       w.postMessage({ pezzo: numero, dati, tipo }, dati ? [dati] : []);
     };
     const ascolta = (e) => {
-      if (e.source !== isolata.contentWindow || !e.data) return;
+      if (e.source !== isolata.contentWindow || !e.data || e.data === "riquadro") return;
       if (e.data.t === "cornice") { const prima = w.coda || []; w.coda = null; prima.forEach((d) => w.postMessage(d)); }
       else if (e.data.t === "porta") porta(e.data.n, e.data.d);
       else if (e.data.t === "rotto") w.onerror?.();
@@ -577,7 +594,7 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
     window.addEventListener("message", ascolta);
     isolata.setAttribute("sandbox", "allow-scripts");
     isolata.style.display = "none";
-    isolata.srcdoc = `<!doctype html><script>
+    faiGirare(isolata, `<script>
       try {
         const w = new Worker(URL.createObjectURL(new Blob([${JSON.stringify(sorgente).replace(/</g, "\\u003c")}], { type: "text/javascript" })));
         w.onmessage = (e) => parent.postMessage(e.data, "*");
@@ -585,7 +602,7 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
         onmessage = (e) => { if (e.source === parent) w.postMessage(e.data, e.data.dati ? [e.data.dati] : []); };
         parent.postMessage({ t: "cornice" }, "*");
       } catch { parent.postMessage({ t: "rotto" }, "*"); } // un browser che qui dentro non lo permette: lo si dice, invece di aspettare per sempre
-    <\/script>`;
+    <\/script>`, () => w.onerror?.());
     document.body.appendChild(isolata);
     return w;
   }

@@ -5988,13 +5988,20 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta(f"Non sono riuscito a creare il promemoria: {exc}")
     elif nome == "pubblica_app" and username:
         from . import pubblicate  # idea → app online
+        # Una pagina online non si collega ad altri siti (pubblicate.CSP): lo dice prima, una volta sola, cosi' non nasce rotta.
+        altri = pubblicate.fuori(str(argomenti.get("html") or ""))
+        if altri and not stato.get("pagina_rimandata"):
+            stato["pagina_rimandata"] = True
+            return risposta(f"Non ancora online: la pagina prende o manda qualcosa a {', '.join(altri[:5])}, e una pagina online non può. Rifalla con "
+                            f"tutto dentro il file (immagini come SVG o emoji) e richiama pubblica_app. {pubblicate.COSA_ARRIVA}")
         try:
             pubblicata = await asyncio.to_thread(pubblicate.pubblica, username, str(argomenti.get("titolo") or ""),
                                                  str(argomenti.get("html") or ""), str(argomenti.get("id") or "").strip())
             link = f"{config.INDIRIZZO_APP}{pubblicata['url']}"
             _ricevuta(stato, f"App online: «{pubblicata.get('titolo') or argomenti.get('titolo') or pubblicata['id']}»")
             risposta(f"App online (id {pubblicata['id']}): {link}\nDai all'utente il link cliccabile, di' in una riga cosa fa e "
-                     "che puo' mandarlo a chiunque; per correggerla ripubblica con lo stesso id. Non incollare il codice.")
+                     "che puo' mandarlo a chiunque; per correggerla ripubblica con lo stesso id. Non incollare il codice."
+                     + (f" Quello che prende da {', '.join(altri[:5])} online non arriva: dillo in una riga, con parole semplici." if altri else ""))
         except pubblicate.ErroreApp as exc:
             risposta(f"Non sono riuscito a metterla online: {exc}")
     elif nome == "fai_un_sito" and str(argomenti.get("azione") or "nuovo") == "nuovo" and testo_in_chat.parole_non_sito(stato.get("chiesto")):

@@ -657,7 +657,7 @@ lo accetta solo chi entra in Jack con quell'indirizzo. Ognuno nel Team ha Jack c
 Jack usa per loro si prende da una scorta in comune che riparte ogni lunedi' (di base al massimo un quarto a
 persona, il titolare lo cambia in Team > Impostazioni > Pagamento). «Posto potenziato»: 49 € al mese in piu' a persona (l'anno 10 mesi), lo da' chi paga in Team >
 Impostazioni > Pagamento quando il Team e' attivo e pagato: 2,5 volte l'uso di Plus tutto suo, che non tocca la
-scorta.
+scorta. Dato a un'altra persona nella stessa settimana, per lei parte da lunedi'.
 Abbonamento (quando i pagamenti sono accesi; prima c'e' scritto «In arrivo»): «Abbonati» apre la pagina sicura di
 Stripe; si rinnova da solo ogni mese; «Disdici» con un clic: resta attivo fino alla fine del mese pagato, poi
 Gratis, e si puo' «Riattiva»re. Cambiare piano: verso l'alto subito, pagando adesso solo la differenza per i giorni

@@ -32,7 +32,7 @@ async def _consenso(request: Request, user: str, redirect_uri: str, state: str, 
     vecchio = not auth.entrato_da_poco(request)
     rientra = await asyncio.to_thread(_rientra_con, user) if vecchio else ""
     risposta = pagina_piccola("Collegare Alexa a Jack?", alexa.modulo_consenso(user, redirect_uri, state, vecchio, sbagliata, rientra),
-                              stato, con="/static/connettori/alexa.svg")
+                              stato, con="/static/connettori/alexa.svg", esce=True)  # dopo «Consenti» si torna da Amazon
     if rientra:
         _torna_qui(risposta, urlencode({"client_id": config.ALEXA_CLIENT_ID, "redirect_uri": redirect_uri, "state": state,
                                         "response_type": "code"}))

@@ -53,10 +53,10 @@ r = c.get("/scarica/altro", follow_redirects=False)
 chk("sistema sconosciuto -> pagina", r.status_code == 302 and r.headers["location"] == "/scarica")
 chk("link nella pagina di accesso", 'href="/scarica"' in (RADICE / "static" / "login.html").read_text(encoding="utf-8"))
 flusso = (RADICE / ".github" / "workflows" / "build-windows.yml").read_text(encoding="utf-8")
-chk("GitHub compila Jack.exe", "jack_windows.py" in flusso and "tag_name: jack-windows" in flusso)
+chk("GitHub compila Jack.exe", "jack_windows.py" in flusso and "pubblica_rilascio.sh jack-windows " in flusso)
 flusso = (RADICE / ".github" / "workflows" / "build-mac.yml").read_text(encoding="utf-8")
-chk("GitHub compila Jack.app", "jack_windows.py" in flusso and "tag_name: jack-mac" in flusso
+chk("GitHub compila Jack.app", "jack_windows.py" in flusso and "pubblica_rilascio.sh jack-mac " in flusso
     and "Jack-Mac-Apple.zip" in flusso and "Jack-Mac-Intel.zip" in flusso and "macos-14" not in flusso
-    and "cp Jack-Mac-Intel.zip Jack-Mac-Apple.zip" in flusso)
+    and "cp arrivo/Jack-Mac-Intel.zip arrivo/Jack-Mac-Apple.zip" in flusso)
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

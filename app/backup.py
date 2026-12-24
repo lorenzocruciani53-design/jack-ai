@@ -19,7 +19,7 @@ import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 
-from . import email_sender, memoria, preferenze, registro, storage, users
+from . import email_limiti, email_sender, memoria, preferenze, registro, storage, users
 
 OGNI = 7 * 24 * 3600
 MAX_ZIP = 8 * 2**20  # i servizi email gratuiti accettano allegati fino a ~10 MB
@@ -140,18 +140,21 @@ async def manda(user: str) -> bool:
     email = _email_di(user)
     if not email:
         return False
+    email_limiti.controlla("comodo", email, user)  # se non puo' partire, non si leggono nemmeno tutti i suoi dati (ogni ora si riprova)
     nome, dati = await asyncio.to_thread(zip_di, user)
     if dati is None:
         corpo = email_sender._pagina(
             "La copia dei tuoi dati", "I tuoi dati sono diventati troppo grandi per un'email: scaricali da Jack, in "
             "Impostazioni › Privacy e sicurezza › «Scarica i miei dati».")
-        await email_sender.invia_email(email, "La copia settimanale dei tuoi dati di Jack", corpo)
+        dati_allegati = None
     else:
         corpo = email_sender._pagina(
             "La copia dei tuoi dati", "Ecco la copia settimanale dei tuoi dati di Jack: account, preferenze, memoria, "
             "registro, progetti e chat (quelle protette dal PIN restano fuori). Tienila al sicuro.",
             nota="La spegni in Impostazioni › Privacy e sicurezza.")
-        await email_sender.invia_email(email, "La copia settimanale dei tuoi dati di Jack", corpo, [(nome, dati)])
+        dati_allegati = [(nome, dati)]
+    with email_limiti.posto("comodo", email, user):
+        await email_sender.invia_email(email, "La copia settimanale dei tuoi dati di Jack", corpo, dati_allegati)
     return True
 
 
@@ -186,6 +189,9 @@ async def giro() -> int:
                 if await manda(user):
                     partite += 1
                 await asyncio.to_thread(_segna, user)  # anche senza email: si riprova tra una settimana, non ogni ora
+            except email_limiti.TroppeEmail as exc:
+                if exc.di_tutti:  # finite per oggi: chi resta la riceve a uno dei prossimi giri
+                    break
             except Exception as exc:  # noqa: BLE001 - un utente non deve fermare gli altri
                 print(f"[backup] {user}: {exc!r}", file=sys.stderr)
     try:
@@ -215,12 +221,13 @@ async def _avvisa_se_copia_ferma() -> None:
             return
         if adesso - float(stato.get("_avvisato") or 0) < 3 * 86400 or not (config.SUPPORTO_EMAIL and disponibile()):
             return
-        await email_sender.invia_avviso(
-            config.SUPPORTO_EMAIL, "La copia di sicurezza del database non riesce", "Copia di sicurezza ferma",
-            "Da più di due giorni Jack non riesce a fare la copia di sicurezza di tutto il database. Finché non "
-            "riparte, l'ultima copia buona resta quella di prima: conviene guardare i log del server.",
-            righe=[email_sender.sicuro(stato.get("_errore") or "errore non annotato")],
-            nota="Jack riprova da solo due volte al giorno.")
+        with email_limiti.posto("gestione", config.SUPPORTO_EMAIL):
+            await email_sender.invia_avviso(
+                config.SUPPORTO_EMAIL, "La copia di sicurezza del database non riesce", "Copia di sicurezza ferma",
+                "Da più di due giorni Jack non riesce a fare la copia di sicurezza di tutto il database. Finché non "
+                "riparte, l'ultima copia buona resta quella di prima: conviene guardare i log del server.",
+                righe=[email_sender.sicuro(stato.get("_errore") or "errore non annotato")],
+                nota="Jack riprova da solo due volte al giorno.")
         await asyncio.to_thread(preferenze.aggiorna_interni, _STATO_COPIA, lambda d: d.__setitem__("_avvisato", int(adesso)))
     except Exception as exc:  # noqa: BLE001 - si riprova al prossimo giro
         print(f"[copia-database] avviso all'assistenza non partito: {exc!r}", file=sys.stderr, flush=True)

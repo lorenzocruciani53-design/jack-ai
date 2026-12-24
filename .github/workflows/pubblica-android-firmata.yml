@@ -13,7 +13,9 @@ jobs:
   pubblica:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Firma, pacchetto e versione giusti
         run: |
@@ -26,14 +28,13 @@ jobs:
           grep -Eq '"versione": "[0-9a-f]{12}", "firma": "jack"' versione-android.json
           echo "Firma di Jack, pacchetto giusto"
 
-      # Fissata alla versione esatta, come in build-android.yml.
+      # Qui c'e' solo il ramo della firma, senza scripts/pubblica_rilascio.sh: si fa a mano, col programma di GitHub. La versione per ultima.
       - name: Pubblica APK come release scaricabile
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
-        with:
-          tag_name: jack-android
-          name: Jack per Android
-          body: APK pronto da installare sul telefono (scarica Jack.apk e aprilo). Dopo, Jack si aggiorna da solo con un tocco.
-          make_latest: true
-          files: |
-            Jack.apk
-            versione-android.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TESTO: APK pronto da installare sul telefono (scarica Jack.apk e aprilo). Dopo, Jack si aggiorna da solo con un tocco.
+        run: |
+          gh release edit jack-android --title "Jack per Android" --notes "$TESTO" --latest
+          gh release upload jack-android Jack.apk --clobber
+          gh release upload jack-android versione-android.json --clobber

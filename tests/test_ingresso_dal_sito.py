@@ -117,12 +117,13 @@ ver(con(stato="trialing")["in_prova"] is True, "abbonato ma ancora in prova: si 
 ver(con(stato="past_due", insoluto_dal=adesso.isoformat())["insoluto"] is True, "pagamento non riuscito: si distingue")
 ver(con(stato="canceled") is None, "abbonamento finito: non c'e' piu'")
 
-# --- I due appunti nel browser hanno lo stesso nome dappertutto: chi li scrive, chi li legge, chi li toglie
+# --- I due appunti nel browser hanno lo stesso nome dappertutto: chi li scrive e chi li legge. A toglierli uscendo ci pensa
+# static/pulizia.js, che lascia solo le preferenze del dispositivo (test_pulizia_dispositivo.py)
 testi = {f: (RADICE / f).read_text(encoding="utf-8") for f in ("static/sito.js", "static/login.html", "static/configurazione.js",
                                                                "static/chat-messaggi.js", "scripts/sito/genera.py")}
-ver(all("jack_primo_lavoro" in testi[f] for f in ("static/sito.js", "static/login.html", "static/configurazione.js", "static/chat-messaggi.js")),
+ver(all("jack_primo_lavoro" in testi[f] for f in ("static/sito.js", "static/login.html", "static/configurazione.js")),
     "la prima richiesta: sito, accesso e app parlano della stessa cosa")
-ver(all("jack-tessera" in testi[f] for f in ("static/login.html", "static/chat-messaggi.js", "scripts/sito/genera.py")), "la tessera: anche")
+ver(all("jack-tessera" in testi[f] for f in ("static/chat-messaggi.js", "scripts/sito/genera.py")), "la tessera: anche")
 
 # --- I testi legali: cosa resta nel browser, detto giusto
 for nome in ("note", "privacy"):

@@ -233,9 +233,10 @@ Poi compila `.env`:
    registrati gratis su [console.groq.com](https://console.groq.com), crea una chiave.
 5. **SUPABASE_URL / SUPABASE_KEY** (consigliato: senza, chat e account si perdono a ogni
    riavvio del server): crea un progetto gratuito su [supabase.com](https://supabase.com),
-   nell'SQL editor incolla ed esegui tutto `schema.sql`, poi in Project Settings → API
-   copia "Project URL" (SUPABASE_URL) e la chiave **`service_role`** (SUPABASE_KEY,
-   è segreta: non condividerla; `schema.sql` blocca l'accesso a chi ha solo la chiave `anon`).
+   nell'SQL editor incolla ed esegui tutto `schema.sql`, poi in Project Settings → API Keys
+   copia "Project URL" (SUPABASE_URL) e la **Secret key** (SUPABASE_KEY, comincia con `sb_secret_`:
+   apre i dati di tutti, sta solo sul server; `schema.sql` blocca chi ha solo la chiave `Publishable`).
+   La vecchia `service_role` funziona ancora, ma Supabase la toglie nel 2027.
 6. **RESEND_API_KEY** (opzionale, solo per il recupero password via email): registrati
    gratis su [resend.com](https://resend.com), crea una API key.
 
@@ -268,6 +269,12 @@ variabili d'ambiente chiederti, senza bisogno di configurarle a mano una per una
 In alternativa, qualsiasi altro hosting Python (es. Railway) funziona lo stesso: comando
 di build `pip install -r requirements.txt`, comando di avvio
 `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, stesse variabili d'ambiente.
+
+**Librerie bloccate.** `requirements.txt`, `desktop/librerie.txt` e gli altri elenchi pieni di impronte non si cambiano a mano: si cambia
+il file `.in` accanto e si lancia `python scripts/blocca_librerie.py` (con `--nuove` prende anche le versioni nuove di tutte le altre).
+Così sul server e dentro le app entra solo quello che è stato scelto. Se una libreria ha un difetto di sicurezza conosciuto lo dice
+Impostazioni › Gestione › Controlli. Vale anche per gli attrezzi di GitHub (`uses:` col codice esatto) e per l'app Android
+(`mobile/package-lock.json`): lo controlla `tests/test_pezzi_bloccati.py`.
 
 **Test prima del deploy.** A ogni push GitHub lancia tutti i test (`.github/workflows/test.yml`, a mano:
 `python tests/esegui_tutti.py`). Perché un push con un test rotto non arrivi agli utenti: su Render,

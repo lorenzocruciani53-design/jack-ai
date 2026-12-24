@@ -21,7 +21,7 @@ from starlette.requests import HTTPConnection
 from . import agente_pc, ai_router, argini, backup, collegamento_pc, config, crediti, lavori, moduli, proattivo, promemoria, push, quotidiano, storage
 
 # Nomi ripresi qui perche' i test li leggono (o li cambiano) da main.
-from . import neuroni, preferenze, team_tavoli, trasloco, voce  # noqa: F401
+from . import neuroni, preferenze, regole_pagine, team_tavoli, trasloco, voce  # noqa: F401
 from .rotte_accesso import _TENTATIVI_PIN, _ULTIMO_INVIO, _manda_conferma  # noqa: F401
 from .rotte_account import _elimina_tutto_di  # noqa: F401
 from .rotte_code import _aspetta_online, _avvia_online  # noqa: F401
@@ -137,6 +137,7 @@ class _LimiteCorpo:
     FERMO = 60          # secondi senza che arrivi niente
     DURATA = 15 * 60    # per una richiesta intera: 100 MB con una rete lenta
     DURATA_DA_FUORI = 30   # chi non e' entrato manda poche righe
+    A_RILENTO = 3       # chi ci mette di piu', alla fine si riguarda se e' ancora dentro
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -172,7 +173,8 @@ class _LimiteCorpo:
         conto = argini.DA_FUORI if not scrive else argini.SU_DISCO if sul_disco else argini.IN_MEMORIA
         chi = "" if metodo in ("GET", "HEAD", "OPTIONS") else scrive or f"rete:{_indirizzo_client(HTTPConnection(scope))}"
         letti, contati, arrivata, iniziata, rifiuto = 0, 0, False, False, None
-        scadenza = time.monotonic() + (self.DURATA if scrive else self.DURATA_DA_FUORI)
+        cominciata = time.monotonic()
+        scadenza = cominciata + (self.DURATA if scrive else self.DURATA_DA_FUORI)
 
         def libera():
             nonlocal contati
@@ -199,6 +201,11 @@ class _LimiteCorpo:
                 rifiuto = 503, argini.TROPPI_FILE
             elif letti > self.MASSIMO_DA_FUORI:
                 contati = letti
+            if (arrivata and not rifiuto and scrive and time.monotonic() - cominciata > self.A_RILENTO and percorso.startswith("/api/")
+                    and percorso not in self.SENZA_ACCESSO and not await asyncio.to_thread(_ancora_dentro, scope)):
+                # Le rotte guardano chi e' prima di leggere il corpo: buttato fuori con «Esci da tutti» mentre lo mandava un pezzo alla
+                # volta, uno finiva lo stesso quello che aveva cominciato, anche un quarto d'ora dopo.
+                rifiuto = 401, "non autenticato"
             if rifiuto:
                 raise _CorpoRifiutato()
             return messaggio
@@ -462,6 +469,12 @@ def _chi_firma(scope) -> str:
     return scope["jack_chi"]
 
 
+def _ancora_dentro(scope) -> bool:
+    """L'accesso della richiesta vale adesso? Puo' leggere il database."""
+    from . import auth
+    return bool(auth.read_session(HTTPConnection(scope).cookies.get(auth.COOKIE_NAME, "")))
+
+
 def _leggi_firma(scope) -> str:
     """Di chi e' il cookie di accesso della richiesta, se e' firmato da Jack e non scaduto. Solo la firma (un conto veloce, niente
     database): se l'accesso vale davvero lo controlla poi la rotta, qui serve solo a non far caricare 100 MB a chi
@@ -613,7 +626,7 @@ def _arrivo_dal_trasloco(vai: str = "/chat"):
 @app.middleware("http")
 async def _solo_app_sul_loro_dominio(request: Request, call_next):
     """Sul dominio delle app pubblicate (config.HOST_APP) ci sono solo /app/... e i siti vivi /s/...: niente accesso, chat o API di Jack."""
-    if config.HOST_APP and request.url.hostname == config.HOST_APP and not request.url.path.startswith(("/app/", "/s/", "/static/icons/")):
+    if config.HOST_APP and request.url.hostname == config.HOST_APP and not request.url.path.startswith(("/app/", "/s/", "/static/icons/", "/static/app-online.js")):
         return Response("Non trovato", status_code=404)
     return await call_next(request)
 
@@ -624,8 +637,12 @@ async def _intestazioni_sicurezza(request: Request, call_next):
     risposta.headers.setdefault("X-Content-Type-Options", "nosniff")
     risposta.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     risposta.headers.setdefault("Referrer-Policy", "same-origin")
-    # Niente plugin, niente <base> verso altri siti; le pagine con regole proprie (app pubblicate, Alexa) le tengono.
-    risposta.headers.setdefault("Content-Security-Policy", "object-src 'none'; base-uri 'self'; frame-ancestors 'self'")
+    # Nelle pagine gira solo il codice di Jack (regole_pagine.py); quelle con regole proprie (app pubblicate, anteprime) le tengono.
+    if "content-security-policy" not in risposta.headers:
+        cornici = "'none'" if risposta.headers["x-frame-options"] == "DENY" else "'self'"
+        risposta.headers["Content-Security-Policy"] = (
+            regole_pagine.pagina(request.headers.get("host", ""), cornici) if risposta.headers.get("content-type", "").startswith("text/html")
+            else f"object-src 'none'; base-uri 'self'; frame-ancestors {cornici}")
     if not _da_indicizzare(request.url.path):
         # Chat condivise, link privati, pagine dell'account: se qualcuno ne mette il link su un sito, i motori di
         # ricerca non lo mostrano nei risultati.

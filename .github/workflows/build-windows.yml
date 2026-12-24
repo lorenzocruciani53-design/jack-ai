@@ -49,8 +49,16 @@ on:
       - ".github/workflows/build-windows.yml"
   workflow_dispatch: {}
 
+# Chi costruisce puo' solo leggere: li' dentro girano i pezzi di tanti altri (le librerie, PyInstaller), e col permesso di scrivere uno di
+# loro potrebbe cambiare Jack stesso. Scrive soltanto il lavoro «pubblica», dove di altri non gira niente.
+# Gli attrezzi di GitHub (uses:) sono fissati al loro codice esatto, il numero lungo, non a un nome che si puo' spostare su un codice diverso.
 permissions:
-  contents: write
+  contents: read
+
+# Una versione piu' nuova ferma quella di prima: se no la vecchia, piu' lenta, potrebbe arrivare per ultima e prenderne il posto.
+concurrency:
+  group: jack-windows-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -59,25 +67,28 @@ jobs:
       # Un «if» non puo' leggere i segreti: qui si guarda solo se c'e' la firma Microsoft (vedi sotto).
       FIRMA_MICROSOFT: ${{ secrets.AZURE_CLIENT_ID != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
         with:
           python-version: "3.12"
 
-      # Versioni fissate (quelle con cui Jack e' provato): una libreria che cambia da sola non entra in Jack.exe
-      # senza che nessuno l'abbia guardata. Per aggiornarne una si cambia il numero qui. PyInstaller resta l'ultimo.
-      - name: Installa pywebview, websockets, schermo e mouse (mss, Pillow, pyautogui, comtypes), icona vicino all'orologio (pystray)
-        run: python -m pip install --quiet pywebview==6.2.1 websockets==15.0.1 mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 comtypes==1.5.0 pystray==0.19.5 cryptography==51.0.1
+      # Versioni e impronte di tutte le librerie, anche di quelle che si portano dietro le altre, stanno in desktop/librerie.txt (si cambiano
+      # con scripts/blocca_librerie.py): una che cambia da sola non entra in Jack.exe senza che nessuno l'abbia guardata.
+      # Qualcuna arriva da costruire: prima gli attrezzi per farlo, bloccati anche loro.
+      - name: Attrezzi per le librerie da costruire
+        run: "python -m pip install --quiet --require-hashes --only-binary :all: -r desktop/attrezzi.txt"
 
       # PyInstaller col suo lanciatore compilato qui, non quello gia' pronto: il lanciatore gia' pronto e' lo
       # stesso di tanti programmi cattivi, e gli antivirus scambiano per virus chiunque lo usi. Uno compilato
       # apposta e' diverso e viene bloccato molto meno.
-      - name: Installa PyInstaller (lanciatore compilato apposta, meno falsi allarmi degli antivirus)
+      - name: Installa le librerie e PyInstaller (lanciatore compilato apposta, meno falsi allarmi degli antivirus)
         shell: pwsh
         env:
           PYINSTALLER_COMPILE_BOOTLOADER: "1"
-        run: python -m pip install --quiet --no-binary pyinstaller pyinstaller
+        run: python -m pip install --quiet --require-hashes --no-build-isolation --no-binary pyinstaller -r desktop/librerie.txt
 
       - name: Versione (il commit) per l'aggiornamento da solo
         shell: bash
@@ -111,10 +122,9 @@ jobs:
       # «PC protetto» come se fosse un programma sconosciuto. Parte solo quando su GitHub ci sono i segreti
       # AZURE_* (li crea Lorenzo col suo account Azure): finche' mancano, Jack.exe esce come prima.
       # Va PRIMA della firma per gli aggiornamenti, perche' cambia il file e quella firma ne controlla ogni byte.
-      # L'azione e' fissata alla versione esatta (v2.0.0): per cambiarla si cambia questa riga.
       - name: Firma Microsoft di Jack.exe (toglie l'avviso «PC protetto»)
         if: ${{ env.FIRMA_MICROSOFT == 'true' }}
-        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82  # v2.0.0
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -129,34 +139,59 @@ jobs:
           description: Jack
           description-url: https://jack-ai-eu.onrender.com
 
+      - name: Passa Jack.exe a chi lo pubblica
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
+        with:
+          name: jack-windows
+          path: |
+            dist/Jack.exe
+            desktop/versione.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  pubblica:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+
+      # In una cartella a parte: messo sopra al codice appena preso, potrebbe portarsi dietro un altro dei programmi che girano qui sotto.
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # v7.0.0
+        with:
+          name: jack-windows
+          path: arrivo
+
       # Solo un Jack.exe firmato viene installato dai PC che si aggiornano da soli (desktop/firma_aggiornamento.py).
       - name: Firma Jack.exe
-        shell: bash
         env:
           JACK_FIRMA_AGGIORNAMENTI: ${{ secrets.JACK_FIRMA_AGGIORNAMENTI }}
-        run: python desktop/firma_aggiornamento.py "${{ github.sha }}" dist/Jack.exe
+        run: python3 desktop/firma_aggiornamento.py "${{ github.sha }}" arrivo/dist/Jack.exe
 
       # Senza il segreto la firma si fa dopo, sul PC di Lorenzo: scripts/firma_aggiornamenti.py.
       # Senza la firma i PC non installerebbero il pacchetto: allora non gli si dice nemmeno che c'e' una versione
       # nuova. I Jack.exe gia' in giro, vedendola, scaricano tutto il programma a ogni avvio per poi buttarlo.
       - name: Senza firma, niente versione pubblicata
-        if: ${{ hashFiles('dist/Jack.exe.firma') == '' }}
-        shell: bash
+        if: ${{ hashFiles('arrivo/dist/Jack.exe.firma') == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          rm -f desktop/versione.txt
+          rm -f arrivo/desktop/versione.txt
           gh release delete-asset jack-windows versione.txt --repo "$GITHUB_REPOSITORY" --yes || true
 
-      # L'azione che pubblica e' fissata alla versione esatta (v2.6.2): per cambiarla si cambia questa riga.
+      # La versione va per ultima: e' quella che dice ai PC «c'e' un Jack nuovo».
       - name: Pubblica Jack.exe come release scaricabile
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
-        with:
-          tag_name: jack-windows
-          name: Jack per Windows
-          body: Apri Jack.exe e Jack si apre nella sua finestra. Se Windows avvisa «PC protetto», tocca «Ulteriori informazioni» e poi «Esegui comunque».
-          make_latest: false
-          files: |
-            dist/Jack.exe
-            dist/Jack.exe.firma
-            desktop/versione.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTO: Apri Jack.exe e Jack si apre nella sua finestra. Se Windows avvisa «PC protetto», tocca «Ulteriori informazioni» e poi «Esegui comunque».
+        run: |
+          file=(arrivo/dist/Jack.exe)
+          if [ -f arrivo/dist/Jack.exe.firma ]; then file+=(arrivo/dist/Jack.exe.firma arrivo/desktop/versione.txt); fi
+          bash scripts/pubblica_rilascio.sh jack-windows "Jack per Windows" "$TESTO" false "${file[@]}"

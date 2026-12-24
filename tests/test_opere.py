@@ -446,7 +446,7 @@ async def le_rotte(web, id_paolo):
     chk("senza entrare: niente", (await web.get(f"/api/opere/{id_paolo}")).status_code == 401 and (await web.get("/api/credito")).status_code == 401 and (await web.get(f"/opere/{id_paolo}/pagina")).status_code == 404)
     entra(web, "paolo")
     r = await web.get(f"/opere/{id_paolo}/pagina?prova=1")
-    chk("la pagina da guardare e' chiusa in una cornice isolata", r.status_code == 200 and r.headers["content-security-policy"].startswith("sandbox allow-scripts") and "allow-same-origin" not in r.headers["content-security-policy"] and "jack:'errore'" in r.text)
+    chk("la pagina da guardare e' chiusa in una cornice isolata", r.status_code == 200 and r.headers["content-security-policy"].startswith("sandbox allow-scripts") and "allow-same-origin" not in r.headers["content-security-policy"] and "form-action 'none'" in r.headers["content-security-policy"] and "jack:'errore'" in r.text)
     chk("un'azione che non c'e'", (await web.post(f"/api/opere/{id_paolo}/esplodi", json={})).status_code == 404 and (await web.post("/api/opere/boh/tieni", json={})).status_code == 409)
     r = await web.post("/api/credito/massimo", json={"euro": 30})
     chk("il massimo del mese", r.status_code == 200 and r.json()["massimo"] == 30 and (await web.post("/api/credito/massimo", json={"euro": 7})).status_code == 400)

@@ -48,10 +48,11 @@ chk("fermata prima di scrivere: il tempo arriva fino a li'", 2.5 < fermata["pens
 # --- La pagina di la' gia' pronta (sw.js) ------------------------------------------------------------------------------------
 sw, passaggio = leggi("static/sw.js"), leggi("static/passaggio.js")
 for tipo in ("prepara", "usa", "dimentica"):
-    chk(f"«{tipo}»: la pagina lo chiede e sw.js lo sa fare", f'"{tipo}"' in sw and f'tipo: "{tipo}"' in passaggio + leggi("static/chat-messaggi.js"))
+    chk(f"«{tipo}»: la pagina lo chiede e sw.js lo sa fare", f'"{tipo}"' in sw and f'tipo: "{tipo}"' in passaggio + leggi("static/pulizia.js"))
 chk("la copia pronta vale solo per il passaggio, una volta e per poco", "Date.now() < daUsare.finoA" in sw and "daUsare = null" in sw and "cache.delete(PRONTA + pagina)" in sw)
 chk("aprendo o ricaricando Jack resta sempre prima la rete", "pronta ? giaPronta(req, url.pathname) : primaLaRete(req)" in sw)
-chk("uscendo dall'account spariscono nome, foto e pagine pronte", all(k in leggi("static/chat-messaggi.js") for k in ('"jack-saluto"', '"jack-foto"', '"jack-facciata-code"', '"dimentica"')))
+chk("uscendo dall'account spariscono nome, foto e pagine pronte (test_pulizia_dispositivo.py)", "window.pulisciDispositivo?.();" in leggi("static/chat-messaggi.js")
+    and not any(k in leggi("static/pulizia.js") for k in ("jack-saluto", "jack-foto", "jack-facciata-code")) and '"dimentica"' in leggi("static/pulizia.js"))
 
 # --- Quello che faceva scattare la chat ---------------------------------------------------------------------------------------
 stili = {f: re.sub(r"/\*.*?\*/", "", leggi(f"static/{f}"), flags=re.S) for f in ("stile-chat.css", "moto.css", "stile-piani-code.css")}

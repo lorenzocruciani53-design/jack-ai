@@ -102,18 +102,9 @@ window.svuotaCacheJack = () => {
   cacheInMemoria = null;
   if (scritturaInAttesa) annullaQuandoLibera(scritturaInAttesa);
   scritturaInAttesa = 0;
-  try {
-    localStorage.removeItem("jack-cache-chat");
-    localStorage.removeItem("jack-cache-code");
-    for (const k of ["jack-saluto", "jack-foto", "jack-facciata-code", "jack-misure-foto"]) localStorage.removeItem(k);
-    localStorage.removeItem("jack-tessera"); // il sito non ti saluta piu' come uno di casa
-    localStorage.removeItem("jack_primo_lavoro"); // la richiesta scritta sul sito (configurazione.js)
-    localStorage.removeItem("jack_voce_saluti"); // e i saluti delle chiamate tenuti nel telefono (voce.js): c'e' il testo dei promemoria
-    window.caches?.delete("jack-saluti")?.catch?.(() => {});
-  } catch { /* niente */ }
-  navigator.serviceWorker?.controller?.postMessage({ tipo: "dimentica" }); // e le pagine tenute pronte (sw.js)
-  // Anche i testi della lavagna salvati su questo dispositivo (static/lavagna.js), se la pagina li ha.
-  window.svuotaLavagne?.();
+  // Via tutto quello che e' di chi esce: chat, lavagne, saluti, sveglie del telefono, pagine tenute pronte. Restano le
+  // preferenze del dispositivo (static/pulizia.js). La pagina di accesso, che si apre subito dopo, lo rifa'.
+  window.pulisciDispositivo?.();
 };
 
 // La «tessera» per il sito (la legge scripts/sito/genera.py prima di disegnare la pagina): da che giorno usi Jack e, solo
