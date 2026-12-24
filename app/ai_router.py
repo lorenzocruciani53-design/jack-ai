@@ -3962,7 +3962,7 @@ async def _prosegui(stato: dict) -> dict:
         usa_tools = stato["giri"] < stato["max_giri"] and not giri_a_vuoto.basta(stato)
         if not usa_tools and (_azioni_riuscite(stato) or giri_a_vuoto.basta(stato)) and not stato.get("nota_giri_finiti"):
             stato["nota_giri_finiti"] = True
-            messages.append({"role": "user", "content": NOTA_FERMATO if stato.get("schermo_fermato") else NOTA_GIRI_FINITI})
+            messages.append({"role": "user", "content": NOTA_FERMATO if stato.get("schermo_fermato") else non_chiesto.per_chiudere(stato) or NOTA_GIRI_FINITI})
         _alleggerisci(messages)
         data = await _chiama_con_riserve(messages, stato["model"], tools=giri_a_vuoto.per_il_passo(stato, stato["tools"]) if usa_tools else None)
         msg = data["choices"][0]["message"]

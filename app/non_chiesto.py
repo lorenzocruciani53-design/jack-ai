@@ -232,6 +232,15 @@ def fermo(stato: dict, nome: str, argomenti: dict, chiesto) -> str:
             "con un programma che ha, dicendo quale. Se quello che chiede si usa anche dal sito, puoi aprire il suo sito con pc_apri.")
 
 
+def per_chiudere(stato: dict) -> str:
+    """Quello che ha chiesto non c'e' e i passi sono finiti: la risposta sono due righe. Con la nota generale («di' cosa hai fatto e cosa manca») l'AI raccontava i tentativi:
+    «Ecco cosa è stato fatto davvero finora con gli strumenti: 1. Tentativo fallito…» (24/12/2026)."""
+    if not (chi := stato.get("programma_che_manca")):
+        return ""
+    return (f"(Controllo automatico di Jack, non dell'utente) «{chi}» su questo PC non c'e', e l'utente non ha detto di usare un altro programma. Rispondigli adesso, senza strumenti, in due frasi: "
+            f"che «{chi}» sul suo computer non c'e', e la proposta di farlo con un programma che ha, dicendo quale. Niente elenchi, niente racconto di quello che hai provato.")
+
+
 def aperto(stato: dict, nome: str, argomenti: dict, esito: str) -> None:
     """Alla fine l'ha trovato (con un altro nome, o sul web): si lavora."""
     if stato.get("programma_che_manca") and nome in ("pc_apri", "pc_browser_apri") and not str(esito).startswith(("Errore", "NON ", "FERMATO", "BLOCCATO", "L'utente NON")):

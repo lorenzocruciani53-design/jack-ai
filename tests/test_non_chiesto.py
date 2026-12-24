@@ -110,6 +110,9 @@ for nome, a in (("pc_elementi", {}), ("pc_file_leggi", {"azione": "elenca", "car
 r = N.fermo(s, "pc_apri", {"cosa": "Paint"}, GATTO)
 ver(r.startswith("NON FATTO") and "«Photoshop»" in r and not s.get("rispondi_ora"), "un altro programma no, e gli si dice di rispondere", r)
 ver(N.fermo(s, "pc_impostazioni", {"cosa": "tema"}, GATTO).startswith("NON FATTO") and s.get("rispondi_ora"), "alla seconda si chiude con la risposta", s)
+nota = N.per_chiudere(s)
+ver("«Photoshop»" in nota and "due frasi" in nota and "non dell'utente" in nota, "finiti i passi, la nota chiede due frasi e non il racconto dei tentativi", nota)
+ver(N.per_chiudere({}) == "" and N.per_chiudere({"programma_che_manca": ""}) == "", "se non manca nessun programma vale la nota di sempre")
 s = {"programma_che_manca": "Photoshop"}
 N.aperto(s, "pc_apri", {"cosa": "photoshop.adobe.com"}, "Aperto https://photoshop.adobe.com.")
 ver("programma_che_manca" not in s and not N.fermo(s, "pc_clicca", {"x": 1, "y": 2}, GATTO), "trovato sul web: si lavora")
