@@ -2596,6 +2596,13 @@ async def _smista_e_cerca(chiesto: str, history: list[dict], adesso: datetime, p
     return cerca, _parti_a_cercare(cerca, prefs) if cerca else None, manuale.testo(manuale.ritrovate(sue, forse) if sue else [], in_forse)
 
 
+async def _regole_della_lettera(chiesto: str, history: list[dict], forse: list) -> tuple:
+    """Come _smista_e_cerca, per chi vuole una lettera: solo la scheda che dice qualcosa da sapere prima di mandarla. Se l'AI svelta tace, la lettera si scrive lo stesso."""
+    detto = await _una_riga(smista.per_la_lettera(chiesto, history, [v["nome"] for _, v in forse]), tempo=smista.TEMPO_CON_LE_SCHEDE)
+    voci = [forse[n][1] for n in smista.schede_scelte(detto, len(forse))]
+    return None, None, manuale.testo(voci) + smista.ACCANTO_A_UN_TESTO if voci else ""
+
+
 def _sembra_emergenza(chiesto: str, forse: list) -> list[dict]:
     """L'AI svelta non ha risposto, e la prima voce in forse e' un'emergenza che la frase racconta: vale quella."""
     prima = [v for _, v in forse[:1]]
@@ -2757,7 +2764,7 @@ async def chat_completion(
     certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
     # «Quanto fa il 20% di 135?» lo sa il programma: subito, giusto, e senza consumare un'AI (conti_detti.py, 24/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
-            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history))):
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history) or rime.pronta(chiesto, history, vocale))):
         if significato:
             significato.cancel()
         _evento("testo", fatto)
@@ -2781,11 +2788,14 @@ async def chat_completion(
     in_italia = paese == "IT" or not paese and prefs.get("lingua_app") in (None, "", "it") and not lingua_certa(chiesto)
     # Dosi, scadenze, leggi, rimedi che non funzionano: i fatti controllati del manuale, se la domanda ne parla (23/12/2026).
     dal_manuale, sicure, forse = "", [], []
-    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine or sul_suo)
+    lettera = smista.lettera_con_regole(chiesto) and not (sulle_chat or sul_suo)   # «scrivimi la disdetta della RC auto»: non serve, e va detto prima di scriverla
+    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine and not lettera or sul_suo)
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto))):
         sicure, forse = manuale.scelte(chiesto, history, vocale, None if vocale else await _se_e_arrivato(significato))
+        if lettera and not sicure:
+            sicure, forse = manuale.scelte(smista.di_cosa_parla(chiesto), history, vocale)
         sicure = emergenze.con_la_sua(chiesto, sicure, bool(history))
-        dal_manuale = manuale.testo(sicure)
+        dal_manuale = manuale.testo(sicure) + (smista.ACCANTO_A_UN_TESTO if lettera and sicure else "")
     # Le regole italiane chieste parlando di se' («il capo mi puo' negare le ferie?»): si cerca la regola, mai la sua frase. Se c'e' gia' nel
     # manuale basta quello (regole.py, 23/12/2026).
     regola = regole.cosa_cercare(chiesto, adesso_da_lui) if cerca is None and puo_cercare and in_italia and not (dal_manuale or privata or ordine) else ""
@@ -2807,13 +2817,16 @@ async def chat_completion(
     # E quando le parole non dicono niente («mi trasferisco in Belgio, a chi lo devo dire?») lo decide un'AI svelta, mentre si prepara il resto: guardare
     # sul web, o una delle voci del manuale che forse c'entrano. A voce no: li' conta la prima parola.
     smistata = None
-    if (cerca is None and puo_cercare and normale and in_italia and (forse or not regola or not regole.basta(chiesto)) and not (dal_manuale or privata or ordine or vicino or sulle_chat or delicata)
+    if lettera and forse and normale and not (dal_manuale or vicino or delicata or vocale):
+        smistata = asyncio.create_task(_regole_della_lettera(chiesto, history, forse))
+    elif (cerca is None and puo_cercare and normale and in_italia and (forse or not regola or not regole.basta(chiesto)) and not (dal_manuale or privata or ordine or vicino or sulle_chat or delicata)
             and smista.da_chiedere(chiesto, history)):
         smistata = asyncio.create_task(_smista_e_cerca(chiesto, history, adesso_da_lui, prefs, forse, regola))
     else:
-        probabili = manuale.da_sole(forse)
+        probabili = [] if lettera else manuale.da_sole(forse)
         cerca = da_cercare.Ricerca(regola, False, False) if regola and not (dal_manuale or probabili) else cerca
         dal_manuale = dal_manuale or manuale.testo(probabili, manuale.forse_anche(forse, probabili) if vicinanza.chiede(chiesto) else [])
+    dal_manuale += tempo.scadenze(chiesto, dal_manuale, adesso_da_lui) if dal_manuale else ""   # «scade il 30 giugno»: 90 giorni prima e' il 1° aprile
     certi += dal_manuale
     ricerca = _parti_a_cercare(cerca, prefs) if cerca else None
     chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
@@ -3154,7 +3167,7 @@ async def chat_completion(
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) else formato.stampo(
             campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history), formato.coi_numeri(chiesto), formato.da_correggere(chiesto),
             formato.da_riscrivere(chiesto, history))
-        if stampo := stampo + formato.nota(chiesto, campo):
+        if stampo := stampo + formato.nota(chiesto, campo, lettera):
             _FORMA.set((messages[-1]["content"], stampo))
     stato = {
         "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale, "a_fondo": proponi,
@@ -3193,7 +3206,7 @@ async def chat_completion(
         if dal_manuale:
             if not vicino and (pronta := _emergenza(chiesto, dal_manuale, vocale, history)):
                 return pronta
-            _metti_accanto(stato, dal_manuale)
+            _metti_accanto(stato, dal_manuale + tempo.scadenze(chiesto, dal_manuale, adesso_da_lui))
     if ricerca:
         await _metti_la_ricerca(stato, cerca, ricerca)
 
@@ -3521,6 +3534,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
             a_vuoto = 0 if nuova != giusta else a_vuoto + 1   # finche' ci si avvicina si va avanti: di solito basta un giro
             giusta = nuova
         giusta = misura.conti_veri(chiesto, giusta)
+    giusta = rime.completa(chiesto, giusta, stato["messages"])   # nella filastrocca dei giorni ci sono tutti e sette
     if giusta != content:
         _evento("reset")
         _evento("testo", giusta)

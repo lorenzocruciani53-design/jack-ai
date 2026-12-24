@@ -101,6 +101,50 @@ def richiesta(chiesto: str, history, adesso: datetime, schede: list[str] | None 
             {"role": "user", "content": col_filo(chiesto, history)}]
 
 
+# ------------------------------------------------------------------------------------------- le lettere che hanno delle regole
+# «Scrivimi la disdetta della RC auto»: la lettera arrivava, e la RC auto finisce da sola (24/12/2026). Per una disdetta, un reclamo, una richiesta a un ufficio le
+# schede servono come per una domanda; per gli auguri, un annuncio o due righe alla maestra no.
+_CHI_SCRIVE = re.compile(r"\b(?:mi )?(?:scriv(?:i|imi|ilo|ila|ere|ermi|iamo|eresti)?|prepar(?:a|ami|i|are|armi)|fammi|fai|fa(?:re|rmi)|serv(?:e|irebbe)|butta(?:mi)? giu|impost(?:a|ami|i|are)|stendi|redig(?:i|ere)|compil(?:a|ami|i|are)|aiut(?:a|ami|i)(?: a)?|"
+                         r"vorrei|voglio|devo|puoi|potresti|mi)\b|\b(?:una?|la|il|un|due righe di|il testo (?:di|della|per)|testo (?:di|della|per))? ?(?:letter(?:a|ina)|e-?mail|mail|pec|raccomandat[ao]|messaggi(?:o|no)|testo|modulo|bozza|modello|fac ?simile)\b(?: formale| semplice| breve| tipo)?")
+_UN_TESTO = re.compile(r"\b(?:scriv\w+|prepar\w+|redig\w+|butta(?:mi)? giu|stendi|compil\w+|letter(?:a|ina)|e-?mail|mail|pec|raccomandat[ao]|modulo|bozza|modello|fac ?simile)\b|\b(?:fammi|mi fai|mi serve|fare)\b.{0,20}\b(?:disdett\w+|deleg\w+|diffid\w+|reclam\w+|ricors\w+|"
+                      r"richiest\w+|domanda|autocertificaz\w+|autodichiaraz\w+|testo|messaggio)\b")
+_HA_DELLE_REGOLE = re.compile(r"\b(?:disdett\w+|disdir\w*|disdic\w+|recess\w+|recede\w+|recedo|dimission\w+|dimetter\w*|diffid\w+|reclam\w+|ricors\w+|contest\w+|rimbors\w+|risarcim\w+|indennizz\w+|raccomandat\w+|pec|messa in mora|sollecit\w+|deleg\w+|"
+                             r"autocertificaz\w+|autodichiaraz\w+|preavvis\w+|istanza|caparra|deposito cauzionale|cauzione|affitt\w+|inquilin\w+|padron\w+ di casa|proprietari\w+|condomini\w+|amministrator\w+|bollett\w+|assicurazion\w+|banca|inps|"
+                             r"agenzia delle entrate|comune|questura|ferie|congedo|maternita|aspettativa|part ?-?time|stipendi\w+|busta paga|tfr|garanzia|multa|verbale|cartella (?:esattoriale|di pagamento)|rateizz\w+|rate|residenza|mantenimento|eredita|"
+                             r"abbonament\w+|contratto|operatore|gestore|fornitore|volo|bagagli\w*|pacco|reso|difettos\w+)\b")
+_SENZA_REGOLE = re.compile(r"\b(?:d'amore|babbo natale|befana|augur\w+|di presentazione|motivazional\w+|candidatur\w+|curriculum|cv|annunci\w*|recension\w+|poesi\w+|discors\w+|tema|invit\w+|ringrazi\w+|condoglianz\w+|post|didascali\w+|slogan|storia|racconto|"
+                          r"avviso (?:ai|per i) client\w+|cartello)\b")
+_DA_MANDARE = re.compile(r"\b(?:manda(?:gli|le|lo|la|li|ci|mela|melo|glielo|gliela)?|mandate|invia(?:gli|le|lo|la|li|mela|melo)?|spedisci\w*|inoltra\w*|rispondi(?:gli|le)?)\b")   # e' un'azione: li' comanda l'azione
+_PER_LA_LETTERA = """Una persona in Italia chiede di scrivere una lettera, una mail o un modulo. Queste sono schede gia' pronte e controllate. Ce n'e' una che dice una regola da sapere
+prima di mandarlo: se quel testo serve davvero, a chi e come si manda, entro quando, che cosa gli spetta? Rispondi con una riga sola, senza spiegare:
+SCHEDA: <numero, o due numeri se servono tutte e due>
+   se parla proprio di quello che lui vuole ottenere con quel testo
+NO
+   se nessuna ne parla, anche se ci sono le stesse parole
+{schede}"""
+_NON_LO_CHIEDE = re.compile(r"^(?:ciao |scusa |jack )*(?:come|che|cosa|cos'e|quando|quanto|dove|perche|chi|quale?|si puo|posso|devo|e obbligatori\w+)\b|\b(?:ho ricevuto|mi (?:ha|hanno) (?:mandato|scritto|inviato)|mi e arrivat\w+|e arrivat\w+)\b(?!.*\b(?:scriv|prepar|rispond))")
+ACCANTO_A_UN_TESTO = ("\n\n[Nota dell'app: chiede un testo da scrivere, e lo riceve. Ma se le schede qui sopra dicono che quel testo non serve, che non basta, o che la cosa si fa in un "
+                      "altro modo (per esempio online) o entro un certo giorno, diglielo prima del testo, in una o due frasi. Nel testo metti solo quello che serve a chi lo riceve.]")
+
+
+def lettera_con_regole(chiesto) -> bool:
+    """Chiede di scrivere una disdetta, un reclamo, una richiesta: un testo che per la legge o per un ufficio va fatto in un certo modo."""
+    if not isinstance(chiesto, str) or not 12 <= len(chiesto) <= LUNGA:
+        return False
+    piana = _senza_accenti(chiesto)
+    return bool(_UN_TESTO.search(piana) and _HA_DELLE_REGOLE.search(piana)) and not any(r.search(piana) for r in (_SENZA_REGOLE, _NON_LO_CHIEDE, _DA_MANDARE))
+
+
+def di_cosa_parla(chiesto: str) -> str:
+    """La richiesta senza le parole che dicono solo di scriverla: «mi prepari la raccomandata per contestare la multa?» -> «per contestare la multa?»."""
+    resto = " ".join(_CHI_SCRIVE.sub(" ", _senza_accenti(chiesto)).split())
+    return resto if len(re.findall(r"[a-z]{4,}", resto)) >= 1 else chiesto
+
+
+def per_la_lettera(chiesto: str, history, schede: list[str]) -> list[dict]:
+    return [{"role": "system", "content": _PER_LA_LETTERA.format(schede="\n".join(f"{n}. {s}" for n, s in enumerate(schede, 1)))}, {"role": "user", "content": col_filo(chiesto, history)}]
+
+
 def schede_scelte(detto: str, quante: int) -> list[int]:
     """«SCHEDA: 2» -> [1]. Al massimo due; i numeri che non esistono non contano."""
     m = re.match(r"^\W*SCHED[AE]\b\W*(\d[\d ,e]*)", (detto or "").strip())

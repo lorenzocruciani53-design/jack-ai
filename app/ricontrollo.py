@@ -158,9 +158,13 @@ def _al_posto(risposta: str, togli: str, metti: str) -> str | None:
     return risposta[:inizio] + riga + risposta[a_capo:]
 
 
+# «Tutto il resto della risposta resta com'è.»: chi corregge lo dice a noi, e finiva in mezzo alla risposta (24/12/2026).
+_IL_RESTO = re.compile(r"(?im)^\W*(?:(?:tutto )?il resto|le altre (?:parti|righe)|nient['’ ]?altro)\b[^\n]{0,40}\b(?:rest\w+|riman\w+|va bene|vanno bene|cambi\w+|uguale|invariat\w+)\b[^\n]{0,40}(?:\n|\Z)")
+
+
 def applica(risposta: str, detto: str) -> str | None:
     """La risposta con i pezzi cambiati. None se uno non si trova: una correzione a meta' e' peggio dell'errore."""
-    pezzi = [(_senza_virgolette(a), _senza_virgolette(b)) for a, b in _PEZZO.findall(detto or "")]
+    pezzi = [(_senza_virgolette(a), _senza_virgolette(b if _IL_RESTO.search(risposta) else _IL_RESTO.sub("", b))) for a, b in _PEZZO.findall(detto or "")]
     if not pezzi or len(pezzi) > 12:
         return None
     for togli, metti in pezzi:
@@ -185,6 +189,8 @@ def leggi_correzione(risposta: str, detto: str) -> Corretta | None:
     if not decisioni or decisioni[-1] != "B" or not m:
         return None
     nuova, cosa = applica(risposta, detto[m.end():]), " ".join(m[1].split()).strip("*«» ")
+    if cosa.count("«") != cosa.count("»"):   # le virgolette dell'esempio, aperte prima o chiuse dopo il punto
+        cosa = cosa.replace("«", "").replace("»", "")
     # Una correzione che taglia mezza risposta, o che la lascia uguale, non e' una correzione.
     if not nuova or not 12 <= len(cosa) <= 320 or len(nuova) < min(len(risposta) * 0.4, 400) or " ".join(nuova.split()) == " ".join(risposta.split()):
         return None

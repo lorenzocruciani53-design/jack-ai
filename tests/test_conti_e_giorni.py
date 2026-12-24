@@ -93,5 +93,34 @@ for f in ("scrivi " + "il 1" * 400, "scrivi " + "lunedì " * 200, "scrivi " + "d
     m(f)
 ok(_t.perf_counter() - da < 1, "è veloce anche coi testi strani", _t.perf_counter() - da)
 
+
+# Il risultato scritto davanti al conto tra parentesi: si cambia solo se la parentesi dice la stessa unita' e quello giusto c'e' gia' (24/12/2026)
+for f, giusto in (("Farina per 9: 300 g × (9 ÷ 6) = 450 g\n\nIn tazze sono circa 380 ml (300 ml × 1,5).", "circa 450 ml (300 ml × 1,5)"), ("costa 20 € (4 × 7,50 €), quindi 30 € in tutto", "costa 30 € (4 × 7,50 €)")):
+    ok(giusto in c.arrotonda_bene(f), f"tra parentesi: {giusto}", c.arrotonda_bene(f))
+for f in ("Servono 20 piastrelle (30 × 60 cm), e 1800 altre", "3 confezioni (2 × 500 g), 1000 g in tutto", "una stanza di 12 m² (4 m × 3 m)", "costa 20 € (4 × 7,50 €)", "**560 g** (80 g × 7), 560", "in 5 giorni (2 × 3 turni) e altri 6"):
+    ok(c.arrotonda_bene(f) == f, f"tra parentesi non si tocca: {f}", c.arrotonda_bene(f))
+for f in ("Pasta per 7: 80 g × 7 = 560 g", "Totale (4 persone): 127,06 ÷ 4 = 31,77 €", "alle 7: 80 + 20 = 100"):
+    ok(c.sbagliati(f) == [], f"i due punti dopo una parola non dividono: {f}", c.sbagliati(f))
+
+# I termini scritti nelle schede, contati dalla data che ha detto lui: a mente «90 giorni prima del 30 giugno 2027» era diventato maggio 2026 (24/12/2026)
+from app import tempo as _tempo  # noqa: E402
+SCHEDE = ("\n- Permesso: il rinnovo si chiede almeno 90 giorni prima della scadenza. Si aspetta fino a 60 giorni lavorativi.\n- Sussidio: la domanda va fatta entro 68 giorni dalla fine del lavoro; "
+          "dopo i 70 anni non spetta, e per 3 anni non si ripete.")
+for f, dentro, fuori in (
+        ("il permesso scade il 30 giugno 2027, quando lo rinnovo?", ("partendo da mercoledì 30 giugno 2027", "90 giorni prima è giovedì 1 aprile 2027"), ("60 giorni", "70 anni", "3 anni")),
+        ("ho finito di lavorare il 31 marzo 2027, entro quando faccio domanda?", ("68 giorni dopo è lunedì 7 giugno 2027",), ()),
+        ("mi hanno licenziato il 10 ottobre, sono ancora in tempo?", ("partendo da sabato 10 ottobre 2026", "68 giorni dopo è giovedì 17 dicembre 2026 (già passato)"), ("2027",)),
+        ("ho smesso di lavorare due settimane fa, entro quando faccio domanda?", ("partendo da mercoledì 9 dicembre 2026", "68 giorni dopo è lunedì 15 febbraio 2027"), ()),
+        ("ho finito ieri, quanto tempo ho?", ("partendo da martedì 22 dicembre 2026",), ())):
+    r = _tempo.scadenze(f, SCHEDE, sera)
+    ok(all(x in r for x in dentro) and not any(x in r for x in fuori), f"termini contati: {f}", r)
+for f in ("quando si rinnova il permesso?", "scade il 30 giugno 2027", "ciao", "dal 3 marzo al 5 aprile e poi il 9 maggio, quando lo faccio?", ""):
+    ok(_tempo.scadenze(f, SCHEDE if f[:2] != "sc" else "", sera) == "", f"niente da contare: {f}", _tempo.scadenze(f, SCHEDE, sera))
+ok(_tempo.scadenze("il permesso scade il 30 giugno 2027, quando lo rinnovo?", "\n- Pasta: 80 grammi a testa.", sera) == "", "una scheda senza termini non aggiunge niente")
+for f, giusta in (("ho comprato i biglietti per il 12 marzo, quando parto?", "12 marzo 2027"), ("ho preso le ferie dal 10 gennaio, quando torno?", "10 gennaio 2027"), ("ho comprato il telefono il 10 gennaio, quando finisce la garanzia?", "10 gennaio 2026"),
+                  ("ho una visita fissata il 4 gennaio, quando?", "4 gennaio 2027"), ("sono stato bocciato il 12 dicembre, quando lo rifaccio?", "12 dicembre 2026"), ("mio nonno è morto il 3 dicembre, entro quando?", "3 dicembre 2026")):
+    d = [_tempo.giorno_scritto(x[2]) for x in _tempo._date(f, sera.date())]
+    ok(len(d) == 1 and d[0].endswith(" " + giusta), f"passato o futuro: {f}", d)
+
 print("\ntutto ok" if not falliti else f"\n{falliti} da guardare")
 sys.exit(1 if falliti else 0)

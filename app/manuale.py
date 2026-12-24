@@ -119,7 +119,7 @@ rifiutato; residuo=residuo residui residua residue; ricevut=ricevuta ricevute; c
 _FINALI = re.compile(r"(?:(?:ar|er|ir)(?:si|mi|ti|ci|vi|lo|la|li|le|ne|gli|melo|mela|telo|tela|selo|sela)?|(?:ar|er|ir)e|(?:at|ut|it)[oaie]|[aei]ndo|iamo|ate|ete|ite|ano|ono|"
                      r"av[oaie]|av?ano|ev[oaie]|er[oòaà]|isc[oaie]|iscono|issim[oaie]|enz[ae]|azion[ei]|ament[oi]|iment[oi])$")
 # Quanto una domanda dice da sola di cosa parla (_dice): sotto APRE continua il discorso di prima («e se non pago?»), da CAMBIA in su parla d'altro. Su 45 coppie mai viste
-# la voce giusta e' sicura 27 volte invece di 15, e una sbagliata mai invece di 8 (24/12/2026).
+# la voce giusta e' sicura 22 volte invece di 15 (altre 14 e' la prima fra le possibili, invece di 6), e una sbagliata 1 invece di 8 (24/12/2026).
 APRE, CAMBIA = 2.0, 2.5
 _UN_ALTRO = re.compile(r"^\W*(?:senti|un'?altra (?:cosa|domanda)|altra (?:cosa|domanda)|cambi\w+ (?:discorso|argomento)|tutt'altro)\b", re.I)
 _NON_DANNI = re.compile(r"\b(?:mi|ti|ci|vi|gli|le|me l[oaie]|glie ?l[oaie]|non) danno\b|\bglie ?(?:l[oaie]|l'|ne)\b", re.I)   # «non mi danno il mutuo»

@@ -55,12 +55,21 @@ chk("e nel codice gli asterischi non sono grassetti", "x: 2 ** 4\n" in (R.applic
 chk("nessun pezzo: niente", R.applica(T, "va cambiata la durata") is None and R.applica(T, "") is None and R.applica(T, None) is None)
 chk("TUTTO: la risposta nuova", R.applica(T, "TOGLI: TUTTO\nMETTI: In frigo dura due giorni.\n\nPoi va buttato.") == "In frigo dura due giorni.\n\nPoi va buttato.")
 
+# «Tutto il resto della risposta resta com'è» lo dice a noi, non a chi legge (24/12/2026)
+r = R.applica(T, "TOGLI: Prima di mangiarlo scaldalo bene.\nMETTI: Prima di mangiarlo va scaldato bene.\n\nTutto il resto della risposta resta com’è.")
+chk("la nota di chi corregge non finisce nella risposta", r == T.replace("scaldalo", "va scaldato"), r)
+D = "Il contratto finisce a marzo.\nIl resto delle clausole resta uguale."
+r = R.applica(D, "TOGLI: Il contratto finisce a marzo.\nMETTI: Il contratto finisce ad aprile.\nIl resto delle clausole resta uguale.")
+chk("ma se era gia' una frase della risposta non si tocca", r and "aprile" in r and "resta uguale" in r, r)
+
 # --- il giudizio
 def giudizio(decisione, cosa="Il risotto in frigo dura due giorni, non una settimana.", cambi=(("fino a **una settimana**", "al massimo **due giorni**"),)):
     return f"Le pagine parlano di uno o due giorni.\nDECISIONE: {decisione}\nCOSA: {cosa}\n{pezzi(*cambi)}"
 r = R.leggi_correzione(T, giudizio("B"))
 chk("confermato: la risposta cambia e si dice che cosa", r and "al massimo **due giorni**" in r.risposta and r.cosa == "il risotto in frigo dura due giorni, non una settimana.", r)
 chk("in cima c'e' scritto", R.con_l_avviso(r).startswith("> **Ho ricontrollato e mi correggo:** il risotto in frigo dura due giorni, non una settimana.\n\nIl risotto avanzato"), R.con_l_avviso(r))
+chk("una virgoletta rimasta sola sparisce", R.leggi_correzione(T, giudizio("B", "2/3 fa 8/12, non 4/12: il totale è 15/12».")).cosa == "2/3 fa 8/12, non 4/12: il totale è 15/12.")
+chk("quelle in coppia restano", "«a»" in R.leggi_correzione(T, giudizio("B", "Davanti a «a» non ci va l'acca, non il contrario.")).cosa)
 chk("un nome resta maiuscolo", R.leggi_correzione(T, giudizio("B", "Roma è più a sud di Firenze, non più a nord.")).cosa.startswith("Roma"))
 chk("e «L'uovo» diventa «l'uovo»", R.leggi_correzione(T, giudizio("B", "L'uovo sodo dura una settimana, non un mese.")).cosa.startswith("l'uovo"))
 for perche, detto in (("ha ragione la risposta", giudizio("A")), ("non si sa", giudizio("NON SI SA")), ("manca che cosa cambia", "DECISIONE: B\n" + pezzi(("tre mesi", "due mesi"))), ("niente", ""), ("niente", None),

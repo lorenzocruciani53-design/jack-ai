@@ -494,12 +494,17 @@ def con_una_misura(domanda: str, campo: str) -> bool:
         re.search(rf"\b(?:in|massimo|max\.?|non piu di) (?:circa |sole |solo |massimo |non piu di )?{misura.N} {misura.UNITA}", campi._piatto((domanda or "")[:600])))
 
 
-def nota(domanda: str, campo: str) -> str:
+# Una disdetta, un reclamo: se la scheda dice che non serve o che si fa in un altro modo, chi l'ha chiesta deve saperlo prima di mandarla (smista.lettera_con_regole).
+_PRIMA_DEL_TESTO = ("\n\n[Nota dell'app: prima del blocco col testo ci puo' stare una cosa sola, in una o due frasi, e solo se lo dicono le schede del manuale: che questo testo non serve, "
+                    "che non basta, che la cosa si fa in un altro modo (online, da un certo ufficio) o entro quando. Se non lo dicono, si comincia dal testo.]")
+
+
+def nota(domanda: str, campo: str, lettera: bool = False) -> str:
     """Quello che il programma sa gia' della risposta che serve, da mettere dopo la forma."""
     si_no = "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else si_o_no(domanda)
     errori = ortografia.nota(domanda) if campo == campi.TESTO and da_correggere(domanda) else ""
     in_rima = rime.nota(domanda) if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else ""
-    return si_no + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "")
+    return si_no + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + (_PRIMA_DEL_TESTO if lettera and campo == campi.TESTO else "")
 
 
 # ------------------------------------------------------------------------------------------------ le istruzioni ricopiate

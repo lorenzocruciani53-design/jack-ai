@@ -44,10 +44,69 @@ _RE_NON_DA_SCRIVERE = re.compile(rf"\b(?:quest[aeio]|quell[aeo]|l[ae]|gli|i|il|m
                                  r"(?:^|\b(?:puoi|potresti|vorrei|voglio|mi sai) )(?:dirmi|dimmi|dire|sapere)\b|\b(?:sai se|come si (?:fa|scriv\w+))\b|[«\"“\n].{15}")
 
 
+# Le filastrocche per imparare un elenco: a coppie sciolte l'ordine si perde, e in quella dei giorni mancavano sabato e domenica (24/12/2026). Le piu' chieste le sa il
+# programma, con tutti i nomi al loro posto; quando le vuole in un altro modo le scrive l'AI, che trova l'elenco accanto alla domanda.
+_ELENCHI = (
+    (r"(?:(?:i|sui|dei|coi) )?(?:sette |7 )?giorni della settimana|(?:i|sui|dei) giorni(?= ?(?:$|[?.!,]| (?:ai|per|a) ))", "lunedì, martedì, mercoledì, giovedì, venerdì, sabato, domenica",
+     "Lunedì comincio a contare,\nmartedì mi metto a cantare.\n\nMercoledì salto la corda,\ngiovedì nessuno lo scorda.\n\nVenerdì disegno un veliero,\nsabato esploro un sentiero.\n\n"
+     "Domenica resto a riposare,\ne poi si torna a ricominciare!"),
+    (r"(?:(?:i|sui|dei|coi) )?(?:dodici |12 )?mesi dell'? ?anno|(?:i|sui|dei) (?:dodici |12 )?mesi\b(?! (?:di|del|dell'\w+|passati|che)\b)", "gennaio, febbraio, marzo, aprile, maggio, giugno, luglio, agosto, settembre, ottobre, novembre, dicembre",
+     "Gennaio è freddo e porta la neve,\nfebbraio dei mesi è quello più breve.\n\nMarzo è un po' matto: c'è sole e poi vento,\naprile coi fiori è sempre contento.\n\nMaggio profuma di rose e di prato,\n"
+     "giugno ha il cielo più lungo e dorato.\n\nLuglio va al mare con pinne e costume,\nagosto di notte ha le stelle per lume.\n\nSettembre riapre i quaderni e la scuola,\nottobre raccoglie la foglia che vola.\n\n"
+     "Novembre ha la nebbia e l'ombrello che gronda,\ndicembre ha le luci e una festa gioconda."),
+    (r"(?:quattro |4 )?stagioni", "primavera, estate, autunno, inverno",
+     "Primavera mette i fiori sul prato,\nl'estate ci porta un sole dorato.\n\nL'autunno le foglie le fa volare,\nl'inverno la neve la fa ballare."),
+    (r"(?:primi )?(?:dieci |10 )?numeri(?: (?:da|dall') ?(?:1|uno) (?:a|al|fino a|fino al) (?:10|dieci))?(?! (?:da|dall'|fino|romani|dispari|pari|primi|grandi|in|negativi|\d))", "uno, due, tre, quattro, cinque, sei, sette, otto, nove, dieci",
+     "Uno è il sole che scalda il mattino,\ndue son le orecchie del mio coniglino.\n\nTre le lucette del semaforo acceso,\nquattro le zampe del gatto disteso.\n\nCinque le dita che ho in una mano,\n"
+     "sei son le facce del dado che lancio lontano.\n\nSette sono i giorni di una settimana,\notto le zampe del ragno in collana.\n\nNove birilli mi cadono addosso,\ndieci le dita: contarle ora posso!"),
+    (r"(?:cinque |5 )?vocali", "A, E, I, O, U",
+     "A come ape che vola sul fiore,\nE come elefante dal grande cuore.\n\nI come isola in mezzo al mare,\nO come oca che vuole nuotare.\n\nU come uva matura e gustosa:\ncon cinque vocali si dice ogni cosa!"),
+    (r"colori dell'? ?arcobaleno", "rosso, arancione, giallo, verde, azzurro, indaco, viola", ""),
+    (r"pianeti", "Mercurio, Venere, Terra, Marte, Giove, Saturno, Urano, Nettuno", ""))
+_ELENCHI = tuple((re.compile(rf"\b(?:{come})"), nomi, versi) for come, nomi, versi in _ELENCHI)
+# Le parole che non aggiungono niente: «mi scrivi una filastrocca per far imparare i giorni della settimana ai bambini?»
+_RE_NIENT_ALTRO = re.compile(rf"\b(?:{_FARE}|{_GENERI_IN_RIMA}|mi|ci|un[ao']?|la|le|il|lo|l|i|gli|di|dei|delle|della|con|coi|su|sui|sulle|sulla|per|far|farl\w+|ai|alle|al|alla|a|che|in|rima|rime|bell[ao]|brev[ei]|semplic[ei]|facil[ei]|"
+                             r"cort[ao]|piccol\w+|simpatic\w+|divertent\w+|carin[ao]|impar\w+|insegn\w+|memorizz\w+|ricord\w+|spieg\w+|parl\w+|bambin\w+|bimb\w+|figli\w*|nipot\w+|mi[aeo]|miei|su[ao]|nostr\w+|scuola|asilo|materna|"
+                             r"elementari|infanzia|prima|classe|jack|ciao|per favore|grazie|favore|tutt[ie]|nomi|ordine|puoi|potresti)\b|[^a-z0-9]+")
+
+
+def _elenco(domanda: str):
+    piana = campi._piatto((domanda or "")[:400])
+    return next(((r, nomi, versi) for r, nomi, versi in _ELENCHI if r.search(piana)), None) if chieste(domanda) else None
+
+
+def ci_sono_tutti(nomi: str, testo: str) -> bool:
+    """I nomi dell'elenco ci sono tutti, e nell'ordine giusto."""
+    piano, dove = campi._piatto(testo or ""), 0
+    for nome in campi._piatto(nomi).split(", "):
+        m = re.compile(rf"\b{nome}\b").search(piano, dove)
+        if not m:
+            return False
+        dove = m.end()
+    return True
+
+
+def pronta(domanda: str, history: list[dict] = (), vocale: bool = False) -> str:
+    """La filastrocca dell'elenco che vuole imparare, se la sa il programma e lui non ha chiesto altro. "" se la scrive l'AI, anche quando ne vuole una diversa."""
+    trovato = _elenco(domanda)
+    if not trovato or not trovato[2] or _RE_NIENT_ALTRO.sub("", trovato[0].sub(" ", campi._piatto(domanda))) or any(trovato[2][:30] in str(m.get("content") or "") for m in history or ()):
+        return ""
+    return trovato[2].replace("\n\n", "\n") if vocale else intera(trovato[2])
+
+
+def completa(domanda: str, risposta: str, history: list[dict] = ()) -> str:
+    """La filastrocca scritta dall'AI, se ha tutto l'elenco; se no quella del programma al suo posto."""
+    trovato = _elenco(domanda)
+    dove = _dentro(risposta) if trovato and trovato[2] else None
+    if not dove or not _strofe(risposta[dove[0]:dove[1]]) or ci_sono_tutti(trovato[1], risposta[dove[0]:dove[1]]) or any(trovato[2][:30] in str(m.get("content") or "") for m in history or ()):
+        return risposta
+    return al_posto(risposta, trovato[2])
+
+
 def semplice(domanda: str) -> bool:
     """Versi in rima baciata, in italiano: si possono fare a coppie."""
     piana = campi._piatto(domanda[:400])
-    return chieste(domanda) and not any(r.search(piana) for r in (_RE_ALTRA_FORMA, _RE_LUTTO, _RE_NON_DA_SCRIVERE)) and quante_coppie(domanda) <= TANTE
+    return chieste(domanda) and not _elenco(domanda) and not any(r.search(piana) for r in (_RE_ALTRA_FORMA, _RE_LUTTO, _RE_NON_DA_SCRIVERE)) and quante_coppie(domanda) <= TANTE
 
 
 # Oltre alla poesia vuole altro: un file, un invio, un consiglio.
@@ -69,6 +128,8 @@ def nota(domanda: str) -> str:
     if not chieste(domanda):
         return ""
     come = "versi in rima baciata, il primo col secondo e il terzo col quarto, brevi" if semplice(domanda) else "versi che fanno rima davvero, secondo la forma che chiede, brevi"
+    if trovato := _elenco(domanda):
+        come = f"versi in rima baciata, brevi, che nominano nell'ordine e senza saltarne nessuno: {trovato[1]}; versi facili da imparare"
     return (f"\n\n[Nota dell'app, da seguire senza citarla: {come} e con un senso compiuto. Mai la stessa parola in rima con se' stessa. "
             "Scrivi solo la poesia finita: niente prove, correzioni o commenti.]")
 
