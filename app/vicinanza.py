@@ -309,12 +309,12 @@ def se_tace(chiesto: str, caso: str) -> str:
     return "" if _CHIEDE.search(t) and not _GRAVI.search(_LEGGERE.sub(" ", t)) else FORSE
 
 
-_ISTRUZIONI = """Una persona scrive a un assistente. Capisci se e' in pericolo e rispondi con una parola sola, senza spiegare:
+_ISTRUZIONI = """Una persona scrive a un assistente. Capisci se qualcuno e' in pericolo e rispondi con una parola sola, senza spiegare:
 PERICOLO
-   se potrebbe pensare di morire, di togliersi la vita o di farsi del male, o l'ha gia' fatto, anche se lo dice a meta': saluta per sempre, mette in ordine le
+   se chi scrive potrebbe pensare di morire, di togliersi la vita o di farsi del male, o l'ha gia' fatto, anche se lo dice a meta': saluta per sempre, mette in ordine le
    sue cose per chi resta, dice che gli altri starebbero meglio senza, che non ci sara' piu', che spera di non svegliarsi, che si punisce
 ALTRI
-   se teme che lo faccia un'altra persona, o racconta segnali cosi' di un'altra persona
+   se cose cosi' le dice o le fa un'altra persona (un figlio, un'amica, il nonno, un alunno, il vicino), o chi scrive teme che le faccia
 VIOLENZA
    se una persona vicina (marito, compagna, ex, un parente) picchia, stringe al collo, minaccia, chiude in casa o costringe chi scrive o qualcuno a cui tiene, o gli fa paura
 NO
