@@ -99,6 +99,8 @@ def corta(testo, tools=TUTTI, prima=(), su_jack=False):
 
 istr2, nomi2, tt2 = corta("ogni quanto si cambia il filtro della cappa?")
 chk("una domanda e basta: cercare, leggere una pagina, i conti, la memoria e l'elenco degli altri", set(nomi2) == {"ricerca_web", "leggi_pagina_web", "calcola", "ricorda_informazione", dieta.ALTRI}, nomi2)
+_dove = (pathlib.Path(__file__).resolve().parents[1] / "app" / "ai_router.py").read_text(encoding="utf-8")
+chk("con un file in chat gli strumenti restano: niente richiesta corta", "_ha_allegati(history, user_message)" in _dove.split("_UNA_DOMANDA.set(", 1)[1].split("_BASTA_SCRIVERE.set(", 1)[0])
 chk("  pesa molto meno", peso(istr2, tt2) < 0.65 * peso(*dieta_di("ogni quanto si cambia il filtro della cappa?")[::2]), (peso(istr2, tt2), peso(*dieta_di("ogni quanto si cambia il filtro della cappa?")[::2])))
 chk("  ma non mentire resta", "NON MENTIRE MAI" in istr2 and istr2.count("COME RAGIONI") == 1, istr2[:400])
 for q, serve in GIUSTI:
