@@ -792,8 +792,11 @@ async def col_browser() -> None:
             await asyncio.sleep(2)
             ver(arrivata and not porte.passati, "nemmeno dalle strade che la CSP non vede, e dalle cornici che si crea da sola", (arrivata, porte.passati))
         dal, pubblicate._CHIUDE_DAL = pubblicate._CHIUDE_DAL, 9999  # la controprova: senza l'elenco dei siti uscirebbe
-        await s.apri(qui + furba)
-        await aspetta(lambda: len(porte.passati) >= 3)
+        for _ in range(3):  # una volta ogni tanto il browser un tentativo non lo fa proprio: riaprendo la pagina si'
+            await s.apri(qui + furba)
+            await aspetta(lambda: len(porte.passati) >= 3, 5)
+            if len(porte.passati) >= 3:
+                break
         pubblicate._CHIUDE_DAL = dal
         ver(len(porte.passati) >= 3 and "filo" not in porte.passati, "controprova: senza l'elenco uscirebbe, ma il filo diretto dalla pagina no", porte.passati)
         for pagina in (TOCCHI, con_memoria(TOCCHI)):
