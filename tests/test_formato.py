@@ -190,6 +190,13 @@ for comando_, pezzo_, solo_ in (("dimezzalo", "Subito il suo testo rifatto", Tru
         campo_, sicuro_ = campi.campo(q_)
         forma_ = formato.stampo(campo_, sicuro_, lungo=formato.testo_lungo(q_, []), correggere=formato.da_correggere(q_), riscrivere=formato.da_riscrivere(q_), speciale=formato.speciale(q_))
         chk(f"la forma giusta sopra e sotto: {comando_!r}", pezzo_ in forma_ and formato.senza_strumenti(q_) == solo_, (campo_, sicuro_, forma_[230:320], formato.senza_strumenti(q_)))
+# La sua domanda resta fuori dal testo da mandare, e la forma non da' righe da ricopiare: uscivano «Firma: …» e «Tu/lei: tu» (24/12/2026).
+for comando_ in ("è troppo duro?", "lo posso mandare al capo?"):
+    for q_ in (f"{comando_}\n\n{SUO_}", f"{SUO_}\n\n{comando_}"):
+        forma_ = formato.speciale(q_)
+        chk(f"il parere sa qual e' la domanda: {comando_!r}", f"«{comando_}»" in forma_ and "non fa parte del testo" in forma_ and "il testo non si ripete" in forma_ and "Firma:" not in forma_ and len(forma_) < 900, forma_[:200])
+chk("senza un testo sotto non c'e' niente di cui dare un parere", formato.speciale("lo posso mandare al capo?") == "" == campi.il_comando("lo posso mandare al capo?") and campi.il_comando("") == campi.il_comando(None) == "")
+chk("un pacco non e' un messaggio", campi.sul_suo_testo("lo posso spedire all'estero? Ho un pacco di 5 chili con dentro olio e vino da mandare a mia zia che abita in Germania") == "")
 rifare = formato.stampo(campi.TESTO, 2, riscrivere=True)
 chk("il modulo toglie le minacce e tiene i fatti", "minacce" in rifare and "i fatti" in rifare and "```testo" in rifare and len(rifare) < 1150 and "Oggetto" not in rifare)
 chk("correggere vince su rifare", "Cambia solo gli errori" in formato.stampo(campi.TESTO, 2, correggere=True, riscrivere=True))
