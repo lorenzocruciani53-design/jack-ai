@@ -85,6 +85,8 @@ _QUALITA = ("On a card with three buttons shown while Jack copies the user's pho
 _ATTESA = "On a card where Jack, in the middle of a job, asks the user to choose or to allow something. "
 _ERRORE = "Short message in Jack, an assistant that uses the user's computer, about something that did not work. "
 NOTE = {
+    "{} di {}": "Only ever between two numbers: «1 of 3» (step 1 of 3).",
+    "{} da {} s": "«3 × 10 s»: {0} videos, each {1} seconds long.",
     "Siti, app e giochi": "Section title on Jack's website: the things Jack can create for you — «Websites, apps and games».",
     "Gli dici cosa vuoi. Scegli fra tre bozze.": "Big title on Jack's website. «You tell him (Jack, the assistant) what you want. You choose from three drafts (of a website)».",
     "Tocca quella che ti piace.": "Under three drafts of a website: «Tap the one (the draft) you like».",
@@ -313,8 +315,9 @@ _QUANTI = ("{0} is a number, 2 or more: if the noun changes with the number in t
            "«Delete chats ({0})?».")
 _MINUTI = "{0} is a number, 2 or more: if the noun changes with the number in this language, use the abbreviation, like «min»."
 _CHIEDE = ("Title of a small card: Jack is about to do this and asks for the OK first. One short, natural question, the shortest a native app would use "
-           "here (like «Update Firefox on PC1?»), built the same way in ALL these questions. ")
-_FA = "What Jack is doing right now, the same person, tense and form as «Apro {}» = «<<Apro {}>>» and «Guardo lo schermo» = «<<Guardo lo schermo>>». "
+           "here (like «Update Firefox on PC1?»), built the same way in ALL these questions. In Swedish, Norwegian and Croatian use the infinitive "
+           "(«Uppdatera Firefox på PC1?»), never the present. ")
+_FA = "What Jack is doing right now, the same person, tense and form as «Apro {}» = «<<Apro {}>>» and «Guardo lo schermo» = «<<Guardo lo schermo>>». In German: «Ich öffne…». "
 _SI = ("Button under Jack's question: the user tells him to go ahead. One verb, the same form as the buttons «Aggiorna» = «<<Aggiorna>>» and "
        "«Elimina» = «<<Elimina>>». Here: ")
 _RISCHIO = "One line of warning under Jack's question, before the user says yes: "
@@ -711,6 +714,8 @@ def _leggi(codice: str) -> dict[str, str]:
 
 
 def _scrivi(codice: str, voci: dict[str, str]) -> None:
+    if codice == "fr":  # lo spazio prima di «? ! : ; »» in francese non va a capo: un punto di domanda da solo sotto la frase e' brutto
+        voci = {k: re.sub(r"(?<=\S) (?=[?!:;»%](?:\W|$))|(?<=«) ", "\u00a0", v) for k, v in voci.items()}
     testo = json.dumps(dict(sorted(voci.items())), ensure_ascii=False, separators=(",", ":"))
     (CARTELLA / f"{codice}.js").write_text(f"window.JACK_LINGUA={testo};\n", encoding="utf-8")
 

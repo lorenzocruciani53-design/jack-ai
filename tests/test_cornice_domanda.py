@@ -65,6 +65,7 @@ chk("un messaggio: a chi, cosa, con che app", "Verdolini" in q["titolo"] and q["
     and tasti(q) == [("si", "Manda"), ("no", "No"), ("sempre", "Sempre a Verdolini")], q)
 chk("senza un nome letto davvero: niente «Sempre»", [v for v, _ in tasti(scheda({"tipo": "messaggio", "comando": "x"}))] == ["si", "no"])
 chk("una cosa che vale una volta sola: niente «Sempre»", [v for v, _ in tasti(scheda({**COMANDO, "una_volta": True}))] == ["si", "no"])
+chk("nemmeno «Sempre a» qualcuno", [v for v, _ in tasti(scheda({"tipo": "messaggio", "a": "Verdolini", "sempre_a": "Verdolini", "comando": "x", "una_volta": True}))] == ["si", "no"])
 q = scheda({"tipo": "elimina", "rischio": "pericoloso", "quante": 9, "cosa": "chat", "titoli": ["Torta", "Lisbona"], "altre": 7})
 chk("eliminare: quante e quali", q["titolo"] == "Elimino 9 chat?" and q["testo"].splitlines() == ["Torta", "Lisbona", "… e altre 7"]
     and tasti(q)[0] == ("si", "Elimina"), q)
