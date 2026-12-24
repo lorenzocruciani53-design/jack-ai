@@ -78,6 +78,8 @@ CASI = {
     "scrivi al venditore: il pacco risulta consegnato ma non l'ho mai ricevuto": "Pacco segnato",
     "scrivi al negozio online, l'ordine è arrivato rotto": "Pacco arrivato rotto",
     "scrivi la mail di recesso, ho comprato le scarpe online": "Ripensarci dopo un acquisto",
+    "ho comprato una giacca in negozio e ci ho ripensato, scrivimi la mail per il recesso": "Garanzia, ripensamento e cambio",
+    "scrivi al negozio online che voglio fare il reso, non mi piace": "Ripensarci dopo un acquisto",
     "scrivi al negozio: il frullatore non si accende più, voglio che lo riparino": "Garanzia di legge",
     "scrivi per non pagare il canone, non ho la tv": "Canone Rai: non ho",
     "scrivi al sito di cancellare i miei dati": "Dati personali",

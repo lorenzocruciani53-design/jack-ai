@@ -6,7 +6,9 @@ accorge. Qui:
 - quel testo non si mostra mai, nemmeno mentre arriva a pezzi;
 - se si riesce a leggere, la chiamata parte davvero, come se l'AI l'avesse fatta bene; se no «rotta» e' vero, e chi chiama fa
   riprovare. Se manca il nome dello strumento si indovina solo tra quelli che guardano e basta: mai un'azione;
-- si toglie anche il ragionamento a voce alta in cima alla risposta («L'utente è vegetariano, proporrei…»).
+- si toglie anche il ragionamento a voce alta in cima alla risposta («L'utente è vegetariano, proporrei…»);
+- e gli appunti in inglese che la riserva piu' piccola ogni tanto lascia davanti alla risposta, in una chat in italiano
+  («The son is 22, so… Let's produce final answer. Sì, è ancora…», terzo giro d'esame, 24/12/2026).
 
 Dentro un blocco di codice, o quando chi scrive parla proprio di queste cose, non si tocca niente."""
 from __future__ import annotations
@@ -34,6 +36,34 @@ _APRE_CON_L_UTENTE = re.compile(r"\s*(?:L['’]utente|The user)\s")
 _FA_UN_PIANO = re.compile(r"(?i)\b(?:devo|dovrei|posso|potrei|(?:prop[oe]n|prepar|spieg|rispond|offr|us|cerc|cucin|scriv|chied|proced)(?:o|go|ho)|"
                           r"\w{2,}(?:erò|irò|arò|erei|irei|arei|rrei|rrò)|I (?:should|need|will|can|must)|I['’]ll|let me|we (?:need|should))\b")
 
+# «L'utente vuole le dosi per quattro pizze.», e poi la risposta: e' la domanda ricopiata per se'. Se pero' gli hanno chiesto un riassunto, resta.
+_L_UTENTE_VUOLE = re.compile(r"\s*(?:L['’]utente (?:vuole|vorrebbe|chiede|domanda|cerca|desidera|ha chiesto|ha bisogno|sta (?:chiedendo|cercando))|The user (?:wants|asks|asked|needs|is (?:asking|looking)))\b")
+_CHIEDE_UN_RIASSUNTO = re.compile(r"(?i)\b(?:riassu\w+|sintes\w+|sintetizz\w+|di (?:che|cosa) parla|(?:che )?cosa (?:dice|chiede|vuole)|summar\w+)\b")
+
+_INGLESE = re.compile(r"(?i)\b(?:the|is|are|and|need|user|should|of|for|that|this|we|they|he|she|answer|question|not|with|must|but|will|can|let|from|which|have|has|also|manual|says|then|explanation|maybe|provide|include)\b")
+_ITALIANO = re.compile(r"(?i)\b(?:il|lo|la|gli|le|di|che|per|con|una|un|non|si|sono|del|della|dei|nel|al|alla|come|se|più|è|e|o|ma|sì|da|ti|tuo|tua|puoi|ho|hai|ha|ecco|certo|ciao|quando|quanto)\b")
+# Parla di come rispondere: e' un appunto, non la mail in inglese che qualcuno ha chiesto.
+_COME_RISPONDERE = re.compile(r"(?i)\bthe user\b|\b(?:we|I) (?:need|have|should|must|can|will)(?: to)? (?:respond|answer|format|say|state|mention|correct|follow|produce|craft|not mention|provide|give)\b|"
+                              r"\b(?:direct|final) answer\b|\bso (?:the )?answer\b|\blet(?:'s|’s| me) (?:produce|write|answer|craft|format|think)\b|\bthe (?:manual|format|instructions?) (?:says?|also|is|are|requires?)\b|\bguidelines\b")
+_VUOLE_L_INGLESE = re.compile(r"(?i)\b(?:ingles\w*|english|tradu\w+|translat\w+|american\w*|londra|london)\b")
+
+
+def _senza_note(testo: str) -> str:
+    """Le parole di chi scrive, senza le note dell'app che seguono tra parentesi quadre."""
+    return re.split(r"\n\n\[(?=[A-ZÀ-Ý])", testo, maxsplit=1)[0]
+
+
+def _dopo_gli_appunti(testo: str) -> str:
+    """La risposta che viene dopo gli appunti in inglese: quello che c'e' dopo l'ultima frase in inglese. "" se non c'e'."""
+    frasi = re.split(r"(?<=[.!?:;])(?=\s|[A-ZÀ-Ý«*#])|(?<=\n)", testo)
+    ultima = -1
+    for n, f in enumerate(frasi):
+        e, i = len(_INGLESE.findall(f)), len(_ITALIANO.findall(f))
+        if e >= 2 and e > i or e and not i:
+            ultima = n
+    coda = "".join(frasi[ultima + 1:]).strip()
+    return coda if len(coda) >= 15 and _ITALIANO.search(coda) else ""
+
 
 def _in_sospeso(testo: str) -> int:
     """Quante lettere in fondo potrebbero essere l'inizio di una chiamata: si mostrano un attimo dopo."""
@@ -55,6 +85,8 @@ class Filtro:
         self.scritta: list[str] = []
         self.attesa = ""
         self.in_testa = risposta     # ancora all'inizio: potrebbe essere il ragionamento a voce alta
+        self.in_inglese = self.appunti = False   # comincia in inglese in una chat in italiano; e parla di come rispondere
+        self.italiana: bool | None = None
         self.mostrato: list[str] = []
         self.coda, self.recinti = "", 0   # per sapere se si e' dentro un blocco di codice
 
@@ -85,7 +117,7 @@ class Filtro:
         resto, self.attesa = self.attesa, ""
         if self.dentro or self.in_testa and _APRE_CON_L_UTENTE.match(resto) and _FA_UN_PIANO.search(resto) and not self._parla_di_utenti():
             return ""   # solo ragionamento, senza la risposta: vale come una risposta vuota, tocca a un'altra AI
-        return self._dice(resto)
+        return self._dice(_dopo_gli_appunti(resto) if self.in_testa and self.in_inglese and _COME_RISPONDERE.search(resto) else resto)
 
     def chiamate(self) -> list[dict]:
         """Le chiamate scritte nel testo, nel formato di sempre. [] se non ce n'e' o non si leggono."""
@@ -123,10 +155,34 @@ class Filtro:
     def _parla_di_utenti(self) -> bool:
         return any(re.search(r"(?i)\b(?:utent[ei]|users?)\b", t.split("(Controllo automatico", 1)[0]) for t in self._testi(("user",)))
 
+    def _chat_italiana(self) -> bool:
+        """L'ultimo che ha scritto lo ha fatto in italiano, e non vuole un testo in inglese."""
+        ultimo = _senza_note(next((t for t in reversed([*self._testi(("user",))])), ""))
+        return bool(ultimo) and len(_ITALIANO.findall(ultimo)) > len(_INGLESE.findall(ultimo)) and not _VUOLE_L_INGLESE.search(ultimo)
+
+    def _comincia_in_inglese(self, testa: str) -> bool:
+        """Vero finche' potrebbe essere un appunto in inglese: bastano poche lettere per dire di no, e non si aspetta niente."""
+        if self.italiana is None:
+            self.italiana = self._chat_italiana()
+        if not self.italiana:
+            return False
+        if self.in_inglese:
+            self.appunti = self.appunti or bool(_COME_RISPONDERE.search(testa))
+            self.in_inglese = self.appunti or len(testa) < 900
+            return self.in_inglese
+        intere = re.sub(r"\w+\Z", "", testa[:200])   # l'ultima parola puo' essere ancora a meta': «o» e' l'inizio di «of»
+        e, i = len(_INGLESE.findall(intere)), len(_ITALIANO.findall(intere))
+        if i and not e or not e and len(testa) >= 25:
+            return False
+        self.in_inglese = e >= 3 and e > 2 * i and len(testa) >= 60
+        return self.in_inglese or len(testa) < 60 or e > i and len(testa) < 160
+
     def _ragiona(self) -> bool:
         """Vero finche' non si sa se la prima frase e' un ragionamento a voce alta. Se lo e', si butta e si continua dopo."""
         testa = self.attesa.lstrip()
         if len(testa) < 10 and any(x.startswith(testa) for x in ("L'utente ", "L’utente ", "The user ")):
+            return True
+        if self._comincia_in_inglese(testa):
             return True
         if not _APRE_CON_L_UTENTE.match(testa) or self._parla_di_utenti():
             self.in_testa = False
@@ -135,9 +191,29 @@ class Filtro:
         if not a_capo and len(testa) < 1500:
             return True
         self.in_testa = False
-        if a_capo and _FA_UN_PIANO.search(prima):
+        if a_capo and (_FA_UN_PIANO.search(prima) or _L_UTENTE_VUOLE.match(prima) and not any(_CHIEDE_UN_RIASSUNTO.search(_senza_note(x)) for x in self._testi(("user",)))):
             self.attesa = dopo.lstrip()
         return False
+
+
+# «nello studio citato dal manuale», «secondo il manuale di Jack»: il manuale lo vede solo Jack.
+_COME_DICE_IL_MANUALE = re.compile(r"(?i)(?P<prima>, )?\b(?:secondo|stando al?|come (?:dice|riporta|indica|spiega)) (?:il |al )?manuale(?: di jack)?\b(?! d[ei'])(?P<dopo>[,:]?) ?(?P<poi>\w?)")
+_DAL_MANUALE = re.compile(r"(?i)[ ,]{1,2}(?:citat|riportat|indicat|scritt|contenut|spiegat)[oaie] (?:dal|nel|sul) manuale(?: di jack)?\b(?! d[ei'])")
+
+
+def _senza_manuale(testo: str, chiesto: str) -> str:
+    if "manuale" not in testo.lower() or re.search(r"(?i)manual|istruzion|libretto", chiesto):
+        return testo
+    testo = _DAL_MANUALE.sub("", testo)
+    return _COME_DICE_IL_MANUALE.sub(lambda m: (" " if m["dopo"] else ", ") + m["poi"] if m["prima"] else m["poi"].upper() if m[0][:1].isupper() else m["poi"], testo)
+
+
+def pulita(testo: str, chiesto: str) -> str:
+    """Una risposta arrivata intera, senza il ragionamento in cima. Se resterebbe vuota, com'era."""
+    f = Filtro(({"role": "user", "content": chiesto or ""},))
+    if not isinstance(testo, str) or _INIZIO.search(testo):
+        return testo
+    return _senza_manuale((f.metti(testo) + f.fine()).strip() or testo, chiesto or "")
 
 
 def sistema(messaggio: dict, messages=(), tools=None, tagliata: bool = False) -> None:

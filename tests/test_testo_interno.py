@@ -101,6 +101,21 @@ chk("il ragionamento in cima si toglie", uguale(RAGIONA)[0] == "## Risotto\n- 32
 chk("anche in inglese", uguale("The user wants a short poem. I should write it in Italian.\n\nSul mare la luna")[0] == "Sul mare la luna")
 chk("se c'e' solo quello, e' come non aver risposto", uguale("L'utente saluta. Dovrei rispondere con un saluto.") == ("", [], False))
 chk("ma non se si parla proprio di utenti", uguale(RAGIONA, [{"role": "user", "content": "come tratto un utente celiaco nel gestionale?"}])[0] == RAGIONA)
+MIO = [{"role": "user", "content": "quante uova servono per una torta da dodici persone?\n\n[COME SCRIVERE LA RISPOSTA: prima riga la risposta.]"}]
+VUOLE = "L'utente vuole una torta per dodici persone, con le uova.\n\nServono 6 uova."
+chk("la domanda ricopiata per se' si toglie", uguale(VUOLE, MIO)[0] == "Servono 6 uova.", uguale(VUOLE, MIO)[0])
+chk("ma se gli hanno chiesto un riassunto resta", uguale(VUOLE, [{"role": "user", "content": "riassumi questa conversazione"}])[0] == VUOLE)
+APPUNTI = ("of eggs. The usual ratio is one egg for two people, so we need 6 eggs.\n\nWe should respond with a direct answer. The user said «per dodici persone», quindi è chiaro.\n\n"
+           "Let's produce final answer.Servono 6 uova: una ogni due persone.\n- Le uova grandi bastano anche in 5.")
+chk("gli appunti in inglese davanti alla risposta si tolgono", uguale(APPUNTI, MIO)[0] == "Servono 6 uova: una ogni due persone.\n- Le uova grandi bastano anche in 5.", uguale(APPUNTI, MIO)[0])
+chk("solo appunti, senza la risposta: come non aver risposto", uguale(APPUNTI.split("Let's")[0].replace("«per dodici persone», quindi è chiaro.", "twelve."), MIO)[0] == "")
+chk("in una chat in inglese non si tocca niente", uguale(APPUNTI, [{"role": "user", "content": "how many eggs do I need for the cake?"}])[0] == APPUNTI)
+MAIL = "Subject: Day off\n\nHi John,\n\nI will not be in the office tomorrow because of the strike, but you can reach me on the phone and we can move the meeting.\n\nBest,\nMarta"
+chk("una mail in inglese resta com'e'", uguale(MAIL, [{"role": "user", "content": "scrivi al mio capo John, che non parla la nostra lingua, che domani non ci sono per lo sciopero"}])[0] == MAIL)
+chk("una canzone in inglese nominata all'inizio resta", uguale("The Sound of Silence è di Simon & Garfunkel, del 1964.", [{"role": "user", "content": "di chi è quella canzone sul silenzio?"}])[0].startswith("The Sound"))
+f = I.Filtro(MIO, None); primo = next(n for n, x in enumerate(f.metti(p) for p in "Per una torta da dodici servono 6 uova, poco più di 300 grammi.") if x)
+chk("una risposta normale non aspetta", primo <= 6, primo)
+chk("una risposta intera si pulisce allo stesso modo", I.pulita(APPUNTI, "quante uova per dodici persone?").startswith("Servono 6 uova") and I.pulita("Servono 6 uova.", "quante uova?") == "Servono 6 uova.")
 f = I.Filtro((), None, risposta=False)
 chk("e non nelle chiamate di servizio (il controllo di una risposta)", f.metti(RAGIONA) + f.fine() == RAGIONA)
 
@@ -193,6 +208,15 @@ chk("se non si legge, l'AI riceve la nota e riprova (anche senza un PC collegato
 risposta, restano = chiedi("Mi consigli uno spettacolo leggero?", ["<tool_call>\n<function=x>\n</function>\n</tool_call>"] * 4 + ["Ecco."] * 6)
 chk("una che sbaglia sempre non gira all'infinito, e il codice non si vede mai", len(viste_ai) <= 5 and "<" not in risposta, (len(viste_ai), risposta))
 R._chiama_con_riserve, R._secondo_parere, R._app_collegate, R.search.web_search, R.ricerca_profonda.subito = vere
+
+# ---------------------------------------------------------------- il manuale lo vede solo Jack
+for prima, dopo in (("Va bene di media rigidità: nello studio citato dal manuale, chi dormiva così stava meglio.", "Va bene di media rigidità: nello studio, chi dormiva così stava meglio."),
+                    ("Secondo il manuale di Jack, il limite è di 14 giorni.", "Il limite è di 14 giorni."),
+                    ("La guarnizione si cambia da soli e, come dice il manuale, costa pochi euro.", "La guarnizione si cambia da soli e costa pochi euro.")):
+    chk("senza il manuale: " + prima[:40], I.pulita(prima, "che materasso compro?") == dopo, I.pulita(prima, "che materasso compro?"))
+for uguale_a_prima, domanda in (("Guarda il numero scritto nel manuale dell'auto.", "a quanto gonfio le gomme?"), ("Secondo il manuale, si preme per 5 secondi.", "cosa dice il manuale della caldaia sul reset?"),
+                                ("Controlla il manuale della lavatrice.", "come pulisco il filtro?")):
+    chk("il manuale vero resta: " + uguale_a_prima[:40], I.pulita(uguale_a_prima, domanda) == uguale_a_prima, I.pulita(uguale_a_prima, domanda))
 
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

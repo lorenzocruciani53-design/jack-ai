@@ -6168,6 +6168,8 @@ def _chiudi(stato: dict, testo: str) -> dict:
             testo = coi_numeri
         voce.fine()
     content = correggi_identita(senza_nomi_strumenti(coi_numeri))
+    if stato.get("normale") and not voce:
+        content = testo_interno.pulita(content, str(stato.get("chiesto") or ""))   # gli appunti in inglese prima della risposta, «secondo il manuale»
     if isinstance(stato.get("chiesto"), str) and formato.da_correggere(stato["chiesto"]):
         content = correzioni.sistema(content, stato["chiesto"])
     if not voce:
