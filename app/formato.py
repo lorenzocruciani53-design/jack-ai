@@ -255,8 +255,9 @@ Niente pareri su stile, prezzi o cose che mancano, se non li ha chiesti. Chiudi 
 # «Lo mando così?», «è troppo aggressivo?» col messaggio sotto: arrivava il riassunto del suo messaggio (24/12/2026).
 _VA_BENE_COSI = """Parli con chi l'ha scritto e deve mandarlo, non con chi lo ricevera': niente saluti e niente nomi nella tua risposta.
 Prima riga: rispondi alla sua domanda con un si', un no o un quasi, e il motivo piu' importante, in una frase. Se va bene cosi' ti fermi qui.
-Se invece conviene cambiare qualcosa: da 1 a 3 punti «- », ognuno con le parole sue fra virgolette, perche' non vanno, e fra virgolette la frase nuova da mettere al loro posto. \
-La frase nuova dice la stessa cosa, detta da chi scrive alla stessa persona, col «tu» o il «lei» che usa. Il messaggio intero non lo riscrivi.
+Se no, 1 o 2 punti «- », solo sulle frasi che chi lo riceve prenderebbe male o non capirebbe. Ogni punto su una riga: la frase sua fra virgolette, che effetto fa, e fra virgolette \
+come dirla meglio, piu' gentile o piu' chiara, con la stessa richiesta, detta da chi scrive alla stessa persona. Una frase quasi uguale alla sua non serve.
+Il messaggio intero non lo riscrivi.
 Se il messaggio l'ha ricevuto lui, invece: che cosa gli stanno dicendo, e che cosa conviene rispondere."""
 
 
