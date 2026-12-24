@@ -938,7 +938,9 @@ def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set
              + (f" {note}" if note else ""))
     righe = []
     if dati.get("davanti"):
-        righe.append(f"(Davanti c'e' «{dati['davanti']}»: qui sotto c'e' quello che si puo' toccare adesso.)")
+        coperti = list(dict.fromkeys(str(e["n"])[:50] for e in tutti if e.get("sotto") and e.get("n") and e.get("t") in _SI_SCRIVE))[:6]
+        righe.append(f"(Davanti c'e' «{dati['davanti']}»: qui sotto c'e' quello che si puo' toccare adesso."
+                     + (f" Copre {', '.join(f'«{n}»' for n in coperti)}: se ti serve, prima chiudi il riquadro." if coperti else "") + ")")
     if not scelti and cerca.strip():
         # Prima diceva «prova pc_browser_leggi»: un'AI piccola non lo faceva, e rispondeva che nella pagina gli abitanti non c'erano (24/12/2026).
         nel_testo = pc_pagina.pezzo(_testo_pagina(m), "", cerca, 1, 1500)
@@ -1175,7 +1177,7 @@ def _com_e_andata(m: dict, nome: str, a: dict, segni: dict, altro: dict) -> dict
     if pag["http"] >= 400 and prima.get("url") != dati.get("url"):
         note.append(f"il sito risponde con un errore ({pag['http']})")
     effetto_note = [*altro.get("note", []), *note]
-    note = [*([segni["cookie"]] if segni["cookie"] else []), *effetto_note]
+    note = [*([segni["cookie"]] if segni["cookie"] else []), *([m.pop("tolto")] if m.get("tolto") else []), *effetto_note]
     effetto = "cambiato" if diverse or effetto_note or altro.get("cambiato") else "ignoto" if (
         novita["cambi"] or pag["partite"] > segni["partite"] or altro.get("ignoto") or altro.get("gia")) else "niente"
     a_vuoto, righe = False, []
@@ -1190,6 +1192,9 @@ def _com_e_andata(m: dict, nome: str, a: dict, segni: dict, altro: dict) -> dict
         righe.append("; ".join([*note, *diverse][:6]))
     elif not altro.get("gia"):
         righe.append("non vedo differenze: controlla prima di dirlo fatto")
+    if nome == "clicca" and str((a.get("_elemento") or {}).get("t")) in ("campo di testo", "area di testo") and effetto in ("ignoto", "niente") and not a_vuoto:
+        dentro = next((str(x.get("v") or "") for x in dati["elementi"] if x.get("i") == a["_elemento"].get("i")), "")
+        righe.append(f"il cursore e' in «{str(a['_elemento'].get('n') or a.get('nome') or 'questo campo')[:60]}», " + (f"che contiene «{dentro[:60]}»" if dentro else "vuoto"))
     atteso, trovato = " ".join(str(a.get("mi_aspetto") or "").split())[:80], None
     if len(atteso) >= 2 and not a_vuoto:
         suo = a.get("_elemento") or {}
@@ -1202,6 +1207,8 @@ def _com_e_andata(m: dict, nome: str, a: dict, segni: dict, altro: dict) -> dict
         righe.append(f"«{atteso}» si vede, come ti aspettavi" if trovato else
                      f"«{atteso}», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo")
     m["vista"] = dati
+    if dati.get("davanti") and _riquadro(dati) != _riquadro(prima):
+        m["aperto_da_jack"] = _riquadro(dati)
     m["sospeso"], nuovi = None, None
     altra = bool(scheda) or prima.get("url") != dati.get("url")
     if altra:
@@ -1401,6 +1408,13 @@ def _raggiungi(m: dict, e: dict, detto: str = "", confermato: bool = False, per_
             if (r["sessione"], r["id"]) == (dove["sessione"], dove["id"]):
                 info["x"], info["y"] = info["x"] + r["x"], info["y"] + r["y"]
                 break
+    if info.get("coperto") and not e.get("dove"):
+        adesso, tolto = _leggi_pagina(m), ""
+        # Quello aperto da un gesto di Jack («Scegli la taglia»), o dove c'e' gia' scritto qualcosa, non si chiude da soli: li' decide l'AI.
+        if _riquadro(adesso) != m.get("aperto_da_jack") and not any(x.get("d") and x.get("v") and x.get("t") in _SI_SCRIVE[:2] for x in adesso["elementi"]):
+            _dati, tolto = _via_il_riquadro(m, adesso, (*(m.get("parole") or ()), *str(detto or era).split()))
+        if tolto and (di_nuovo := _js(m, chiama("vai", int(e.get("i") or 0)), 20, dove)):
+            info, m["tolto"] = di_nuovo, tolto
     if info.get("coperto"):
         coperto = str(info["coperto"])
         raise ErroreBrowser(f"NON CLICCATO: «{ora[:60]}» è coperto da «{coperto}». Chiudi o rispondi prima a quello.\n" + _elenco(m, dopo=True))
@@ -1535,6 +1549,9 @@ def _apri(m: dict, a: dict) -> dict:
     if detto := _niente_cookie(m):
         note.append(detto)
         dati = _leggi_pagina(m)
+    dati, tolto = _via_il_riquadro(m, dati, a.get("parole") or ())
+    if tolto:
+        note.append(tolto)
     if pag["http"] >= 400:
         note.append(f"il sito risponde con un errore ({pag['http']}{': la pagina non esiste' if pag['http'] in (404, 410) else ''})")
     note += [f"la pagina ha detto «{t}»" for t in pag["detti"] if t]
@@ -1565,6 +1582,44 @@ def _niente_cookie(m: dict) -> str:
     except ErroreBrowser:
         pass
     return ""
+
+
+def _riquadro(dati: dict) -> str:
+    """Quale riquadro c'e' davanti: senza i numeri, che in un conto alla rovescia o in un caricamento cambiano da soli."""
+    return " ".join(re.findall(r"[^\W\d_]+", str(dati.get("davanti") or "")))[:40]
+
+
+def _via_il_riquadro(m: dict, dati: dict, parole=()) -> tuple[dict, str]:
+    """Il riquadro che il sito mette davanti appena si apre (donazioni, newsletter, «scarica l'app»), tolto da solo come farebbe una persona: vedi pc_pagina.da_chiudere. (la pagina
+    di adesso, che cosa ha tolto); se non se ne va, la pagina resta com'era e lo dice l'elenco."""
+    provati: set = set()
+    for _volta in range(2):
+        if not (e := pc_pagina.da_chiudere(dati, parole, provati)) or cornice.fermato():
+            break
+        provati.add(pc_pagina.firma(e))
+        era, coperte, indirizzo = str(dati["davanti"]), sum(bool(x.get("sotto")) for x in dati["elementi"]), dati.get("url")
+        try:
+            info = _js(m, chiama("vai", int(e.get("i") or 0)), 8, e.get("dove"))
+            if not info or info.get("coperto") or e.get("dove"):
+                continue
+            with m["fermo"]:
+                _clic(m, info["x"], info["y"])
+            fine = time.time() + 1.6
+            while time.time() < fine:
+                time.sleep(0.12)
+                adesso = _leggi_pagina(m)
+                if adesso.get("url") != indirizzo:   # non chiudeva: portava altrove
+                    _cdp("Page.navigate", {"url": indirizzo}, m["sessione"], 40)
+                    _pagina_pronta(m)
+                    return _leggi_pagina(m), ""
+                if not any(x.get("sotto") for x in adesso["elementi"]) or adesso.get("davanti") != era and sum(bool(x.get("sotto")) for x in adesso["elementi"]) < coperte:
+                    return adesso, f"ho chiuso il riquadro «{era[:60]}» che copriva la pagina"
+            dati = adesso
+        except Domanda:
+            raise
+        except ErroreBrowser:
+            break
+    return dati, ""
 
 
 def _cookie_via(m: dict, r: dict, secondi: float = 3.5) -> bool:
@@ -2096,6 +2151,7 @@ def esegui(azione: str, a: dict) -> dict:
         _in_fila(m, a.get("serie"))
         # Da qui a fine azione gli avvisi della pagina li chiude Jack; dopo, se li apre l'utente, sono suoi.
         m["al_lavoro"] = [m["sessione"]]
+        m["parole"] = a.get("parole") or m.get("parole") or ()
         _STATO["cdp"].pagina(m["sessione"])["al_lavoro"] += 1
         try:
             r = _apri(m, a) if nome == "apri" else _azione(nome, m, a)

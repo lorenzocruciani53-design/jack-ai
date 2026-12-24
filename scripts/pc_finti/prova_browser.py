@@ -31,6 +31,15 @@ for flusso in (sys.stdout, sys.stderr):
     flusso.reconfigure(encoding="utf-8", errors="replace")
 
 STILE = "<style>body{font:16px sans-serif;margin:20px}button,a,input,select{margin:6px;padding:6px}</style>"
+
+
+def _COPERTA(titolo, frase, pulsanti, fra=0):  # noqa: N802
+    """Un'enciclopedia con davanti a tutto un riquadro, subito o dopo «fra» millesimi."""
+    return ("<title>Enciclopedia</title><h1>Enciclopedia</h1><input placeholder='Cerca nell&#39;enciclopedia' onkeydown=\"if(event.key=='Enter')document.title='CERCATO '+value\"><button onclick=\"document.title='CLICCATO SOTTO'\">Vai</button>"
+            f"<div id=cop style='position:fixed;inset:0;background:#fff;z-index:9;display:{'none' if fra else 'block'}'><h2>{titolo}</h2><p>{frase}</p>{pulsanti}</div>"
+            + (f"<script>setTimeout(()=>cop.style.display='block',{fra})</script>" if fra else ""))
+
+
 PAGINE = {
     "/": "<title>Inizio</title><h1>Inizio</h1><a href='/dettagli'>Dettagli</a> <a href='/dettagli' target='_blank'>Apri in una scheda</a>"
          "<button onclick=\"window.open('/dettagli')\">Apri con un pulsante</button>",
@@ -160,6 +169,13 @@ PAGINE = {
     # un sito pieno («torna tra poco»), uno che dice di tornare fra un'ora, e una pagina in un'altra lingua
     "/piena": "<title>Enciclopedia</title><h1>Sabaudia</h1><p>Ci sono 19 341 abitanti.</p>", "/piena-ore": "<title>Enciclopedia</title><h1>Sabaudia</h1>",
     "/inglese": "<title>Sabaudia</title><script>document.documentElement.lang='en'</script><h1>Sabaudia</h1><a href='/inglese/storia'>History</a><p>The town has a population of 20,000 people.</p>",
+    # il riquadro che un sito mette davanti appena si apre, o un attimo dopo; e quello che ha aperto un gesto di Jack
+    "/donazioni": _COPERTA("Donate now", "The internet is changing. Please donate.", "<button onclick=\"cop.style.height='40px';cop.querySelector('p').remove()\">minimize</button><a href='/inglese'>I already donated</a>"),
+    "/novita": _COPERTA("Iscriviti alla newsletter", "Il 10% di sconto per te.", "<input placeholder='La tua email'><button onclick='cop.remove()'>No, grazie</button><button>Iscriviti</button>"),
+    "/muro": _COPERTA("Condizioni", "Per entrare serve accettare.", "<button onclick='cop.remove()'>Accetta e continua</button>"),
+    "/dopo": _COPERTA("Scarica la nostra app", "Meglio nell'app.", "<button onclick='cop.remove()'>Non ora</button>", 900),
+    "/taglia": "<title>Scarpa</title><h1>Scarpa</h1><button onclick='cop.hidden=0'>Scegli la taglia</button><button>Aggiungi ai preferiti</button><div id=cop hidden role=dialog aria-label='Scegli la taglia'"
+               " style='position:fixed;inset:0;background:#fff'><button>42</button><button onclick='cop.hidden=1'>Chiudi</button></div>",
     "/attesa": "<title>Documento</title><p id=p>Elaborazione in corso…</p><script>setTimeout(()=>{p.textContent='Documento pronto'},2500)</script>",
     "/uscita": "<title>Bozza</title><input aria-label=Titolo><script>onbeforeunload=(e)=>{e.preventDefault();return 'x'}</script>",
 }
@@ -367,12 +383,16 @@ def pagine():
     ver(m["scala"] == 1, "allargata la finestra, la pagina torna grande", m["scala"])
 
     t = apri("/coperto")
-    ver("Iscriviti alla newsletter" in t, "dice che cosa c'e' davanti", t)
-    r = J("clicca", numero=numero(t, "Continua l'ordine")[0] or 99, nome="Continua l'ordine")
-    ver("CLICCATO SOTTO" not in detto(J("elementi")), "non crede di aver cliccato una cosa coperta", detto(r))
-    r = clicca(t, "No, grazie")
-    r = clicca(detto(r), "Continua l'ordine")
-    ver("CLICCATO SOTTO" in detto(r), "tolto l'avviso, clicca quello che c'era sotto", detto(r))
+    ver("ho chiuso il riquadro «Iscriviti alla newsletter»" in t and "Davanti c'e'" not in t, "quello che sta davanti alla pagina appena aperta lo toglie, con «No, grazie»", t)
+    r = clicca(t, "Continua l'ordine")
+    ver("CLICCATO SOTTO" in detto(r), "e clicca quello che c'era sotto", detto(r))
+    t = apri("/muro")
+    ver("Davanti c'e' «Condizioni»" in t, "se si puo' solo accettare lo lascia, e dice che cosa c'e' davanti", t)
+    r = J("clicca", numero=99, nome="Vai")
+    ver(not r.get("ok") and "CLICCATO SOTTO" not in detto(J("elementi")), "non crede di aver cliccato una cosa coperta", detto(r))
+    r = clicca(t, "Accetta e continua")
+    r = clicca(detto(r), "Vai")
+    ver("CLICCATO SOTTO" in detto(r), "tolto il riquadro, clicca quello che c'era sotto", detto(r))
 
 
 def gesti():
@@ -630,6 +650,30 @@ def da_solo():
     t = detto(J("elementi", cerca="population"))
     ver("population of 20,000 people" in t and "Nessun pulsante, link o campo" in t, "cercata fra i pulsanti, sta nel testo: la riga arriva lo stesso", t)
     ver("History" in detto(J("elementi")), "e i numeri di prima valgono ancora", "")
+
+    # quello che sta davanti alla pagina appena aperta
+    t = apri("/donazioni")
+    ver("ho chiuso il riquadro «Donate now»" in t and "campo di testo: Cerca nell'enciclopedia" in t and "Davanti c'e'" not in t, "le donazioni che coprono tutto si tolgono da sole, e sotto c'e' la ricerca", t)
+    ver("ho chiuso il riquadro" in apri("/novita") and "Davanti c'e' «Iscriviti alla newsletter»" in detto(J("apri", url=f"http://127.0.0.1:{PORTA}/novita", parole=["iscrivimi", "newsletter"])),
+        "la newsletter si toglie, ma non a chi vuole iscriversi", detto(J("elementi")))
+    t = apri("/muro")
+    ver("Davanti c'e' «Condizioni»" in t and "Accetta e continua" in t and "Copre «Cerca nell'enciclopedia»" in t, "«Accetta» non si preme mai da soli: dice che cosa copre", t)
+    apri("/dopo")
+    time.sleep(1.2)
+    t = detto(J("scrivi", nome="Cerca nell'enciclopedia", testo="Sabaudia", invio=True))
+    ver("ho chiuso il riquadro «Scarica la nostra app»" in t and "CERCATO Sabaudia" in t, "comparso dopo, sopra la casella: lo toglie e ci scrive", t)
+    apri("/taglia")
+    J("clicca", nome="Scegli la taglia")
+    t = detto(J("clicca", nome="Aggiungi ai preferiti"))
+    ver("NON CLICCATO" in t and "42" in t, "quello aperto da un suo gesto resta: decide l'AI", t)
+    t = detto(J("clicca", nome="Chiudi"))
+    apri("/inglese")
+    ver("si parla di «20000»" in detto(J("leggi", cerca="20000")) and "20,000 people" in detto(J("elementi", cerca="20.000")), "un numero si trova comunque sia scritto", detto(J("leggi", cerca="20000")))
+    apri("/novita")
+    t = detto(J("clicca", nome="Cerca nell'enciclopedia"))
+    ver("il cursore e' in «Cerca nell'enciclopedia», vuoto" in t, "dopo il clic in un campo dice che il cursore e' li'", t)
+    t = detto(J("clicca", nome="Cerca nell'enciclopedia", testo="Sabaudia"))
+    ver("contiene «Sabaudia»" in t, "e un clic che dice gia' che cosa scrivere, scrive", t)
 
     import asyncio
     from app import negozio as N

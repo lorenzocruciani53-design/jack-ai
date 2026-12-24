@@ -18,7 +18,7 @@ import unicodedata
 from collections import Counter
 
 from . import avvisi, date_campo
-from .parole_pc import CARICA, FORSE_LAVORA, LAVORA, MANDA, PAGA, PAGA_PULSANTE  # noqa: F401
+from .parole_pc import CARICA, CHIUDE, FORSE_LAVORA, LAVORA, MANDA, PAGA, PAGA_PULSANTE  # noqa: F401
 
 MASSIMO_ELEMENTI = 60
 MASSIMO_DOPO = 35         # dopo un'azione l'elenco e' piu' corto
@@ -71,7 +71,11 @@ _BASE_JS = r"""(() => {
     if (!h || dentro(el, h) || dentro(h, el)) return true;
     for (const l of el.labels || []) if (dentro(l, h)) return true;
     const p = su(el);
-    return !!(p && dentro(p, h) && !(h.closest && h.closest(SEL) && !dentro(h.closest(SEL), el)));
+    if (!p || !dentro(p, h)) return false;
+    // Il segnaposto sopra la casella lascia passare il clic; un riquadro davanti a tutto, messo nello stesso posto della pagina, no.
+    const c = coperchio(x, y);
+    if (c && !dentro(c, el) && (grande(c) || finestra(c))) return false;
+    return !(h.closest && h.closest(SEL) && !dentro(h.closest(SEL), el));
   };
   // Che cosa copre quel punto: il blocco piu' esterno che galleggia sopra la pagina.
   const coperchio = (x, y) => {
@@ -665,6 +669,38 @@ def altre_pagine(dati: dict, parole=(), quante: int = 8) -> str:
             f"{'«' + in_fila[0][2] + '»' if not in_fila[0][0] else 'quella dove puo\' stare'} con pc_browser_clicca e guarda li'.)")
 
 
+# Di che cosa parla un riquadro che non ha chiesto nessuno: donazioni, newsletter, sconti, l'app, le notifiche, un sondaggio.
+_NON_RICHIESTO = re.compile(r"(?i)newsletter|iscri[vz]|abbonat|subscri|sign ?up|abonn|suscr[ií]|assine|inscrev|inscri[tr]|anmeld|подпис|підпис|"
+                            r"\bdon(?:a|at\w*|azion\w*|e|er|ez|ner|ar|aci[oó]n\w*|eer|eren)\b|spende|пожертв|寄付|捐|"
+                            r"scont[oi]|coupon|offert[ae] (?:special|esclusiv|lampo|per te|riservat|limitat|di benvenuto|del giorno)|promo|discount|\bsale\b|\bdeals?\b|rabatt|r[ée]duction|descuento|desconto|oferta (?:especial|exclusiva|limitada|del d[ií]a|do dia)|korting|zniżk|скидк|indirim|割引|折扣|[-−–] ?\d{1,2} ?%|\d ?% ?off|(?:get|save|ottieni|risparmia|sparen?|profitez|ahorra|economize)\b.{0,20}\d ?%|"
+                            r"scaric\w* (?:la |l['’]|la nostra |l['’]a)?app|\b(?:our|the|nostra|unsere|notre|nuestra|nosso) app\b|\bapp\b.{0,30}(?:gratis|free|download|scaric|install)|(?:download|get|install)\b.{0,20}\bapp\b|"
+                            r"notific|benachrichtig|уведомл|bildirim|powiadom|通知|sondaggi|survey|umfrage|enqu[êe]te|encuesta|pesquisa|feedback|anket|опрос|"
+                            r"pubblicit|advert|sponsor|werbung|publicit|anuncio|реклам|reklam|free trial|prova gratuita|gratis testen|essai gratuit")
+_TOGLIE_DI_MEZZO = re.compile(r"(?i)^(?:[x×✕✖⨯✗✘]|minimi[sz]e|minimizza|riduci|collapse|comprimi|nascondi|hide|dismiss|ausblenden|masquer|réduire|ocultar|minimizar|recolher)$")
+
+
+def da_chiudere(dati: dict, parole=(), gia=()) -> dict | None:
+    """Il pulsante che toglie di mezzo il riquadro che un sito mette davanti appena si apre: donazioni, newsletter, «scarica l'app», sconti. Una persona lo chiude senza pensarci; un'AI
+    vera davanti alle donazioni di Wikipedia ha cliccato sei volte una casella che nell'elenco non c'era piu', perche' il riquadro la copriva (24/12/2026). «Non ora» e «No, grazie»
+    valgono sempre; «Chiudi» e la X solo se il riquadro parla di cose cosi': una scheda di Trello o una foto si aprono davanti alla pagina, con la X, e sono quello che si cercava. Mai «OK»
+    o «Accetta». None = niente da togliere: non copre niente, chiede una password, o parla proprio di quello che vuole l'utente (parole)."""
+    tutti = dati.get("elementi") or []
+    suoi = [e for e in tutti if e.get("d")]
+    if not dati.get("davanti") or not suoi or not any(e.get("sotto") for e in tutti) or any(e.get("p") for e in suoi):
+        return None
+    detto = piano(" ".join([str(dati["davanti"]), *(str(e.get("n") or "") for e in suoi)]))
+    if any(len(p) > 3 and re.search(rf"(?<!\w){re.escape(piano(p)[:6])}", detto) for p in map(str, parole or ())):
+        return None
+    premono = [e for e in suoi if e.get("t") in ("pulsante", "link") and "spento" not in str(e.get("s") or "") and firma(e) not in gia]
+    si_puo = [lambda n: avvisi.NO.match(n)]
+    if _NON_RICHIESTO.search(detto):
+        si_puo += [lambda n: len(n) <= 40 and CHIUDE.search(n), lambda n: _TOGLIE_DI_MEZZO.match(n)]
+    for va in si_puo:
+        if e := next((e for e in premono if va(str(e.get("n") or "").strip())), None):
+            return e
+    return None
+
+
 def ordina(elementi: list[dict], nuovi: set | None = None, massimo: int = MASSIMO_ELEMENTI) -> tuple[list[dict], int]:
     """Quelli da mostrare, dall'alto in basso: prima la finestrella che sta davanti, poi cio' che si vede, poi piu' giu' nella pagina. Cio' che sta sotto una finestrella
     si lascia fuori; cio' che e' appena comparso c'e' sempre. Ritorna (elenco, quanti ne restano fuori)."""
@@ -752,15 +788,26 @@ def differenze(prima: dict | None, dopo: dict, novita: dict | None = None) -> li
     return out
 
 
+_UN_NUMERO = re.compile(r"\d(?:[\d.,'’\s]{0,24}\d)?")
+_NUMERI = re.compile(r"\d[\d.,'’\u00a0\u202f\u2009 ]{0,24}")
+
+
+def _righe_con(righe: list[str], cercato: str) -> list[int]:
+    """Le righe che parlano di quello che si cerca. Un numero vale comunque sia scritto: «20613» trova «20,613» e «20.613», e prima no (24/12/2026)."""
+    cifre = re.sub(r"\D", "", cercato) if _UN_NUMERO.fullmatch(cercato) else ""
+    if len(cifre) >= 4 and (lui := [i for i, r in enumerate(righe) for n in _NUMERI.findall(r)
+                                    if cifre in (re.sub(r"\D", "", n), re.sub(r"\D", "", re.sub(r"[.,]\d{1,2}\D*$", "", n)))]):   # anche coi centesimi: «1250» e' «1.250,00»
+        return list(dict.fromkeys(lui))
+    return [i for i, r in enumerate(righe) if cercato in piano(r)] or [i for i, r in enumerate(righe) if all(p in piano(r) for p in cercato.split())]
+
+
 def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> str:
     """Il testo di una pagina (o di un PDF) come lo legge Jack: con «cerca» solo i punti che ne parlano, in tutto il testo; con
     «parte» il seguito di una pagina lunga."""
     cercato = piano(cerca)
     if cercato:
         righe = [r for r in testo.split("\n") if r.strip()]
-        colpite = [i for i, r in enumerate(righe) if cercato in piano(r)] or [
-            i for i, r in enumerate(righe) if all(p in piano(r) for p in cercato.split())]
-        if not colpite:
+        if not (colpite := _righe_con(righe, cercato)):
             return f"{testa}\nIn tutta la pagina non c'è scritto «{cerca}»."
         tenute, pezzi, lungo = sorted({j for i in colpite for j in range(max(0, i - 2), min(len(righe), i + 4))}), [], 0
         for n, j in enumerate(tenute):

@@ -18,7 +18,7 @@ for nome in ("SUPABASE_URL", "SUPABASE_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY
     os.environ[nome] = ""
 os.environ.setdefault("SECRET_KEY", "prova")
 os.environ.update(JACK_PC_DATI=tempfile.mkdtemp(), JACK_SENZA_CORNICE="1")
-from app import ai_router as R, azioni_pc, formato, lavoro_pc, passo_dopo, pc_pagina, pc_veloce, programmi, quote_ai, ragionamento, verita, webpage
+from app import ai_router as R, azioni_pc, formato, lavoro_pc, passo_dopo, pc_browser, pc_pagina, pc_veloce, programmi, quote_ai, ragionamento, verita, webpage
 
 ok = True
 
@@ -100,6 +100,33 @@ for chiesto, cosa, jack in (("Vai su trattoria-verdolini.it e prenota un tavolo 
                             ("Fammi vedere sullo schermo quanto costa su scarpe-verdolini.it", "scarpe-verdolini.it", False)):
     ver(lavoro_pc.nel_browser_di_jack(chiesto, cosa) == jack, f"{'nel browser di Jack' if jack else 'davanti all utente'}: {chiesto}")
 PAGINA = "Trattoria Verdolini\nMenu\nPrenota\nAntipasti\nBruschetta 4,00 €\nDolci\nTiramisù della casa 6,50 €\nOrari\nLunedì chiuso\nMartedì 12-15"
+
+
+# Il riquadro delle donazioni copriva «Search Wikipedia»: sei clic su una casella che nell'elenco non c'era piu'.
+def _box(davanti, *nomi, altro=()):
+    return {"davanti": davanti, "elementi": [*({"t": "pulsante", "n": n, "d": 1} for n in nomi), *altro, {"t": "campo di testo", "n": "Cerca", "sotto": 1}]}
+
+
+for riquadro, parole, atteso in (
+        (_box("Donate now | The internet is changing", "Donate now", "minimize"), ("sabaudia", "abitanti"), "minimize"), (_box("Iscriviti alla newsletter", "Iscriviti", "×", "No, grazie"), (), "No, grazie"),
+        (_box("Iscriviti alla newsletter", "Iscriviti", "×"), ("iscrivimi", "newsletter"), None), (_box("Scarica la nostra app", "Scarica", "Continua sul sito", "Chiudi"), (), "Chiudi"),
+        (_box("Bitte spenden", "Jetzt spenden", "Schließen"), (), "Schließen"), (_box("Faire un don", "Donner", "Fermer"), (), "Fermer"), (_box("Benvenuto! Fai il giro", "Inizia", "Salta"), (), "Salta"),
+        # quello che si cercava, o una scelta che non e' di Jack
+        (_box("Preventivo Verdolini | Descrizione | Commenti", "Chiudi", "Salva"), (), None), (_box("Offerta di lavoro: cuoco", "Candidati", "Chiudi"), (), None), (_box("Foto di Mario", "Chiudi", "Successiva"), (), None),
+        (_box("Caricamento 45%", "×"), (), None), (_box("Hai più di 18 anni?", "Sì", "No"), (), None), (_box("Condizioni", "Accetta e continua"), (), None), (_box("Il tuo sconto", "OK", "Continua"), (), None),
+        (_box("Accedi per lo sconto", "Accedi", "Chiudi", altro=({"t": "campo di testo", "n": "Password", "p": 1, "d": 1},)), (), None),
+        ({"davanti": "Newsletter", "elementi": [{"t": "pulsante", "n": "Chiudi", "d": 1}, {"t": "campo di testo", "n": "Cerca"}]}, (), None), ({"davanti": "", "elementi": []}, (), None)):
+    trovato = (pc_pagina.da_chiudere(riquadro, parole) or {}).get("n")
+    ver(trovato == atteso, f"riquadro «{riquadro['davanti']}»: {'si chiude con «' + atteso + '»' if atteso else 'resta'}", trovato)
+gia = {pc_pagina.firma({"t": "pulsante", "n": "No, grazie"})}
+ver(pc_pagina.da_chiudere(_box("Iscriviti alla newsletter", "×", "No, grazie"), (), gia)["n"] == "×", "se il primo pulsante non e' bastato, prova l'altro")
+ver(pc_browser._riquadro({"davanti": "Caricamento 45% di 3 file"}) == pc_browser._riquadro({"davanti": "Caricamento 46% di 3 file"}) != "", "lo stesso riquadro anche se il numero cambia da solo")
+
+# «20613» cercato quattro volte in una pagina che dice «20,613».
+CITTA = "Population (31 July 2017)\n Total\n 20,613\n Density\n 143/km2\nCodice 1206135 e telefono 0773 20 613\nTotale 1.250,00 €"
+for cerca, quante in (("20613", 1), ("20.613", 1), ("20 613", 1), ("20,613", 1), ("143", 1), ("999999", 0), ("206", 1), ("total density", 0), ("1250", 1), ("1.250", 1), ("06135", 1)):
+    ver(len(pc_pagina._righe_con(CITTA.split("\n"), pc_pagina.piano(cerca))) == quante, f"«{cerca}» si trova {quante} volte", pc_pagina._righe_con(CITTA.split("\n"), pc_pagina.piano(cerca)))
+
 righe = pc_pagina.estratto(PAGINA, [{"n": "Menu"}, {"n": "Prenota"}], ["tiramisù", "lunedì"], 90)
 ver("Tiramisù della casa 6,50 €" in righe and "Lunedì chiuso" in righe and "Bruschetta" not in righe, "della pagina si leggono prima le righe che servono", righe)
 
