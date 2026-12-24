@@ -236,7 +236,7 @@ def _programma(resto: list[str]) -> tuple | None:  # winget, brew
 
 def _pacchetti(resto: list[str], senza: str) -> tuple | None:  # npm, pip: i nomi come sono scritti
     cosa = _togli(resto, senza)
-    if cosa is None or len(cosa) > 3 or any(not re.fullmatch(r"@?[\w.-]+(?:/[\w.-]+)?(?:\[[\w,-]+\])?(?:[=@~<>]=?[\w.*]+)?", c) for c in cosa):
+    if cosa is None or len(cosa) > 3 or any(not re.fullmatch(r"@?\w[\w.-]*(?:/[\w.-]+)?(?:\[[\w,-]+\])?(?:[=@~<>]=?[\w.*]+)?", c) for c in cosa):
         return None
     return ("installa", ", ".join(cosa)) if cosa else ("installa-progetto",)
 

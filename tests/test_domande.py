@@ -91,6 +91,8 @@ winget upgrade --id Mozilla.Firefox --silent & del x
 winget upgrade --id Mozilla.Firefox --override "/x"
 winget upgrade --id Mozilla.Firefox --source http://altro.example
 winget upgrade --all -s altro
+pip install .
+pip install ./cosa
 powershell -Command "Remove-Item 'C:\a'; Remove-Item 'C:\b'"
 powershell -Command "Remove-Item C:\a, C:\b"
 mkdir %x%
