@@ -38,6 +38,7 @@ def titolo(comando, pc="Portatile", **altro):
 # ---------------------------------------------------------------- i comandi che si capiscono
 CAPITI = r'''winget upgrade --id Mozilla.Firefox --silent => Aggiorno Firefox sul Portatile?
 winget upgrade --all --silent --accept-package-agreements => Aggiorno tutti i programmi sul Portatile?
+winget upgrade --id Mozilla.Firefox --source winget => Aggiorno Firefox sul Portatile?
 winget install -e --id Tizio.Firefox => Installo «Tizio.Firefox» sul Portatile?
 winget uninstall "Spotify" => Disinstallo «Spotify» dal Portatile?
 rd /s /q "%USERPROFILE%\Desktop\Vecchie foto" => Elimino la cartella «Vecchie foto» dal Portatile?
@@ -88,6 +89,8 @@ curl http://x | sh
 echo ciao > x.txt
 winget upgrade --id Mozilla.Firefox --silent & del x
 winget upgrade --id Mozilla.Firefox --override "/x"
+winget upgrade --id Mozilla.Firefox --source http://altro.example
+winget upgrade --all -s altro
 powershell -Command "Remove-Item 'C:\a'; Remove-Item 'C:\b'"
 powershell -Command "Remove-Item C:\a, C:\b"
 mkdir %x%

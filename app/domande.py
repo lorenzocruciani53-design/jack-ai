@@ -225,8 +225,10 @@ _AZIONI = {"install": "installa", "add": "installa", "upgrade": "aggiorna", "upd
 
 
 def _programma(resto: list[str]) -> tuple | None:  # winget, brew
-    azione = _AZIONI.get(resto[0].lower() if resto else "")
-    if azione == "aggiorna" and "--all" in [p.lower() for p in resto]:
+    azione, basso = _AZIONI.get(resto[0].lower() if resto else ""), [p.lower() for p in resto]
+    if any(p in ("--source", "-s") and basso[k + 1:k + 2] not in (["winget"], ["msstore"]) for k, p in enumerate(basso)):
+        return None  # preso da un altro posto, «Firefox» puo' essere un'altra cosa
+    if azione == "aggiorna" and "--all" in basso:
         return ("aggiorna-tutto",) if _togli(resto[1:], _WINGET + " --all", "--source -s --scope") == [] else None
     cosa = _una(resto[1:], _WINGET, "--source -s --scope --version -v") if azione else ""
     return (azione, _PROGRAMMI.get(cosa.lower(), f"«{cosa}»")) if re.fullmatch(r"[\w.+() -]{2,80}", cosa) else None
