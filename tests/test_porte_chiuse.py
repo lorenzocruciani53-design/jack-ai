@@ -123,20 +123,24 @@ buono = lambda: due_passaggi._codice(segreto, passo())  # noqa: E731
 
 
 def prova_codice(codice: str, password: str = "password-123"):
-    return browser().post("/login", data={"username": "dora", "password": password, "codice": codice})
+    """Un browser nuovo ogni volta: la password, e poi (se era giusta) il codice nella sua pagina. Senza codice si ferma li'."""
+    b = browser()
+    r = b.post("/login", data={"username": "dora", "password": password})
+    return b.post("/login/codice", data={"codice": codice}) if codice else r
 
 
 for _ in range(8):
     prova_codice("", "sbagliata")
+    prova_codice("000000", "sbagliata")
 ver(not avvisi or avvisi[-1][1] != "codici-sbagliati", "chi non sa la password non arriva ai codici: nessuna pausa per il padrone")
 avvisi.clear()
-ver([prova_codice("").status_code for _ in range(7)] == [401] * 7, "la password giusta senza codice non conta come errore")
+ver([prova_codice("").headers.get("location") for _ in range(7)] == ["/?modo=codice"] * 7, "la password giusta senza codice non conta come errore")
 falso = "000000" if buono() != "000000" else "111111"
 esiti = [prova_codice(falso).status_code for _ in range(7)]
 ver(esiti == [401] * 5 + [429] * 2, "cinque codici sbagliati, ognuno da una rete diversa: poi l'account aspetta", esiti)
 ver(prova_codice(buono()).status_code == 429, "in pausa non passa nemmeno il codice giusto")
 ver(avvisi == [("dora", "codici-sbagliati", "")], "il padrone lo sa per email, una volta: qualcuno ha la sua password", avvisi)
-# Con Google o col link: stessa pausa sulla pagina del codice.
+# Una password sola e tanti codici, senza riscriverla: la pausa e' la stessa (e anche con Google o col link).
 meta = browser()
 rotte_accesso._aspetta(type("R", (), {"set_cookie": lambda s, nome, valore, **k: meta.cookies.set(nome, valore)})(), rotte_accesso._ATTESA_CODICE, "dora")
 ver(meta.post("/login/codice", data={"codice": buono()}).status_code == 429, "la stessa pausa vale sulla pagina del codice")

@@ -25,7 +25,7 @@ ver(590 <= ra._pin_in_pausa("anna") <= 600, "10 errori: la pausa raddoppia")
 for _ in range(50):
     ra._pin_errato("anna")
 ver(ra._pin_in_pausa("anna") <= 86400 and ra._pin_in_pausa("anna") > 80000, "pausa al massimo un giorno")
-ver(ra.tra_quanto(86400) == "tra 24 ore" and ra.tra_quanto(30) == "tra un minuto", "testo dell'attesa")
+ver([ra.troppi(s) for s in (86400, 7200, 300, 30, 0)] == ["Troppi tentativi: riprova tra " + q for q in ("24 ore.", "2 ore.", "6 minuti.", "un minuto.", "un minuto.")], "testo dell'attesa")
 rete = web_comune.impronta_indirizzo("1.2.3.4")  # nel database mai l'indirizzo in chiaro: solo la sua impronta
 ver(rete.startswith("ip.") and "1.2.3.4" not in rete and rete == web_comune.impronta_indirizzo("1.2.3.4")
     and rete != web_comune.impronta_indirizzo("1.2.3.5"), "l'impronta dell'indirizzo: sempre uguale, senza l'indirizzo dentro")

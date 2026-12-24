@@ -64,11 +64,13 @@
       <h1 class="a-centrato" data-per="sei-tu-cambio" hidden>Vuoi usare questa email per Jack?</h1>
       <p class="a-sotto a-centrato" data-per="sei-tu-cambio" hidden>Un account di Jack ha chiesto di usare questa email. Conferma solo se quell'account è tuo.</p>
       <p class="a-sotto a-centrato" data-per="sei-tu-cambio" data-no-traduci hidden><strong>{{EMAIL}}</strong></p>
-      <div class="a-icona-grande" data-per="codice" hidden>
+      <!-- Dopo la password (o Google, Apple, il link) di chi ha i due passaggi accesi: qui solo il codice (rotte_accesso, login_codice). -->
+      <div class="a-icona-grande" data-per="codice riserva" hidden>
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
       </div>
-      <h1 class="a-centrato" data-per="codice" hidden>Verifica in due passaggi</h1>
-      <p class="a-sotto a-centrato" data-per="codice" hidden>Scrivi il codice dell'app di autenticazione, o un codice di riserva.</p>
+      <h1 class="a-centrato" data-per="codice riserva" hidden>Verifica in due passaggi</h1>
+      <p class="a-sotto a-centrato" data-per="codice" hidden>Scrivi le sei cifre che vedi nell'app di autenticazione.</p>
+      <p class="a-sotto a-centrato" data-per="riserva" hidden>Scrivi uno dei codici di riserva che hai salvato.</p>
       <h1 data-per="dimenticata" hidden>Password dimenticata</h1>
       <p class="a-sotto" data-per="dimenticata" hidden>Scrivi la tua email: ti mandiamo un link per scegliere una password nuova.</p>
       <h1 data-per="nuova-password" hidden>Scegli una nuova password</h1>
@@ -106,7 +108,6 @@
             <button type="button" class="a-occhio" aria-label="Mostra la password" aria-pressed="false"></button>
           </span>
         </label>
-        <!--CODICE-->
         <button type="submit" class="a-primario">Accedi</button>
       </form>
 
@@ -150,12 +151,16 @@
       </form>
       <p class="a-link-centrato" data-per="inviata confermare" hidden><a href="/">Torna all'accesso</a> · <a href="/?modo=registrati">Usa un'altra email</a></p>
       <form class="a-modulo" method="post" action="/login/codice" data-per="codice" hidden>
-        <label class="a-campo a-codice"><span>Codice dell'app o di riserva</span>
-          <input type="text" name="codice" placeholder="000000" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required autofocus />
-        </label>
+        <input type="text" name="codice" class="a-cifre" aria-label="Codice a sei cifre" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required />
         <button type="submit" class="a-primario">Entra</button>
       </form>
-      <p class="a-link-centrato" data-per="codice" hidden><a href="/">Annulla</a></p>
+      <form class="a-modulo" method="post" action="/login/codice" data-per="riserva" hidden>
+        <input type="hidden" name="riserva" value="1" />
+        <input type="text" name="codice" class="a-cifre" aria-label="Codice di riserva" autocomplete="off" autocapitalize="off" spellcheck="false" required />
+        <button type="submit" class="a-primario">Entra</button>
+      </form>
+      <p class="a-link-centrato" data-per="codice" hidden><button type="button" data-scheda="riserva">Usa un codice di riserva</button> · <a href="/?modo=accedi">Torna all'accesso</a></p>
+      <p class="a-link-centrato" data-per="riserva" hidden><button type="button" data-scheda="codice">Usa il codice dell'app</button> · <a href="/?modo=accedi">Torna all'accesso</a></p>
       <form class="a-modulo" method="post" action="/password-dimenticata" data-per="dimenticata" hidden>
         <label class="a-campo"><span>Email</span>
           <input type="email" name="email" value="{{EMAIL}}" placeholder="nome@esempio.it" autocomplete="email" autocapitalize="off" spellcheck="false" required />
@@ -227,6 +232,38 @@
     document.querySelector(`form[data-per="${b.dataset.scheda}"] input:not([type=hidden])`)?.focus();
   }));
   mostra(document.body.dataset.modo || "accedi");
+
+  // La pagina del codice: si scrive senza toccare la casella, e alla sesta cifra si entra da soli.
+  const perCodice = document.querySelector('form[data-per="codice"]');
+  const perRiserva = document.querySelector('form[data-per="riserva"]');
+  const casella = (modulo) => modulo.querySelector("input:not([type=hidden])");
+  const cifre = () => casella(perCodice).value.replace(/\P{Nd}/gu, ""); // anche quelle delle tastiere arabe, hindi…
+  if (["codice", "riserva"].includes(document.body.dataset.modo)) casella(document.body.dataset.modo === "codice" ? perCodice : perRiserva).focus();
+  casella(perCodice).addEventListener("input", () => {
+    const scritto = casella(perCodice).value.trim();
+    if (/^[0-9a-f]{5}-?[0-9a-f]{5}$/i.test(scritto)) { // ha incollato qui un codice di riserva
+      casella(perCodice).value = "";
+      casella(perRiserva).value = scritto;
+      return document.querySelector('[data-scheda="riserva"]').click();
+    }
+    const solo = [...cifre()].slice(0, 6);
+    if (solo.join("") !== casella(perCodice).value) casella(perCodice).value = solo.join("");
+    if (solo.length === 6) perCodice.querySelector("button[type=submit]").click();
+  });
+  perCodice.addEventListener("submit", (e) => {
+    if ([...cifre()].length === 6) return;
+    e.preventDefault(); // a meta' non si manda: conterebbe come un codice sbagliato
+    e.stopImmediatePropagation();
+    let avviso = document.querySelector(".a-avviso");
+    if (!avviso) {
+      avviso = document.createElement("p");
+      avviso.className = "a-avviso";
+      avviso.setAttribute("role", "alert");
+      document.querySelector(".a-schede").after(avviso);
+    }
+    avviso.textContent = "Il codice ha sei cifre.";
+    casella(perCodice).focus();
+  });
 
   // L'occhio: mostra o nasconde la password.
   document.querySelectorAll(".a-occhio").forEach((b) => {
