@@ -6,7 +6,7 @@ gli passa le azioni che iniziano per «schermo_». Due usi:
 - Jack usa il computer (strumenti pc_* in Jack Code): guarda lo schermo, clicca, scrive, preme
   tasti, scorre, legge i pulsanti veri della finestra (accessibilita' di Windows o del Mac) e apre programmi.
   Sul Mac mouse, tastiera, finestre e pulsanti passano da app/mac.py (Quartz e accessibilita' del Mac).
-  Mentre lo fa si vede la cornice animata con i passaggi (app/cornice.py); «Ferma Jack» o Esc lo
+  Mentre lo fa si vedono il bordo e la scheda in alto a destra (app/cornice.py); il suo pulsante o Esc lo
   fermano e per un minuto non puo' piu' toccare niente. Se l'utente prende il mouse, Jack aspetta
   (app/mano.py).
 - Il telefono guarda e usa lo schermo (Jack Code › Schermo), come AnyDesk: un fotogramma alla

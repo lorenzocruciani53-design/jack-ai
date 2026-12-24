@@ -249,8 +249,7 @@ def _pulisci_html(html: str, titolo: str = "") -> str:
         raise ErroreApp("Le app pubblicate non possono chiedere password: togli il campo password (per un accesso "
                         "finto di prova usa un campo di testo normale).")
     if _sembra_truffa(titolo, chiaro):
-        raise ErroreApp("Questa pagina non si può mettere online: chiede dati di carte o codici segreti, o sembra il sito di una "
-                        "banca, di un ente o di un marchio famoso.")
+        raise ErroreApp("Questa pagina non si può mettere online: chiede dati di carte o codici segreti, o sembra il sito di una banca, di un ente o di un marchio famoso.")
     # «Preparati a quel sito»: solo un invito ad andare piu' veloci. Verso un sito che poi non arriverebbe non serve a niente.
     html = _LINK.sub(lambda m: "" if _che(m[0]) & _ANTICIPA and any(s.lower() not in _CONOSCIUTI for s in re.findall(r"//([\w.-]+)", m[0])) else m[0], html)
     if "<html" not in html.lower() and "<body" not in html.lower():
