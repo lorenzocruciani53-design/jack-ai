@@ -176,7 +176,8 @@ _RE_MESSAGGIO = re.compile(r"(?i)\b(?:(?:e-?)?mail|messaggi\w*|letter[ae]|sms|wh
 _RE_PENSIERI = re.compile(r"(?i)\b(?:tem[ai]|raccont\w+|stori[ae]|favol\w+|fiab\w+|augur\w+|discors\w+|dedic\w+|pensier\w+|ricord\w+|diario|descriv\w+|lettera d'amore|didascali\w+)\b")
 _IN_PIU = {
     "pensieri": "Sono pensieri, esempi di tutti i giorni, quello che si vede, si sente e si prova, legati a quello che c'e' gia' scritto. Niente inviti e niente frasi rivolte a chi legge.",
-    "messaggio": "Sono cortesie, tutte diverse: dispiacere per il disagio, comprensione, disponibilita' a sentirsi, un grazie, la richiesta di una conferma. Non aggiungere fatti: niente motivi, orari, permessi, promesse o cose gia' fatte.",
+    "messaggio": "Le dice chi manda il messaggio a chi lo riceve, mai il contrario, e danno del tu o del Lei come il testo. Se segnala o chiede qualcosa: perche' conta, un invito gentile a occuparsene, la richiesta di sapere quando. Se si scusa o "
+                 "rinuncia: dispiacere e comprensione. Poi disponibilita' a sentirsi e un grazie. Non aggiungere fatti: niente motivi, orari, permessi, promesse o cose gia' fatte.",
     "annuncio": "Ogni frase riprende una cosa gia' scritta nel testo e dice che cosa cambia in pratica per chi legge, o a chi puo' andare bene; le ultime due invitano a scrivere o a passare. Non aggiungere niente che chi l'ha scritto dovrebbe "
                 "confermare: regole, condizioni, costi, stanze, servizi, orari, com'e' fatta o in che stato e' una cosa."}
 
@@ -195,7 +196,8 @@ def _frasi_in_piu(domanda: str, testo: str, mancano: int) -> list[dict]:
     """Allungando tutto da capo si ripeteva, o inventava («arredata, vicina ai mezzi»). Frase per frase, a mettere insieme quelle che servono e' il programma."""
     quante = min(18, -(-mancano // 9) + 3)
     return [_CHI_SISTEMA, {"role": "user", "content": f"A questo testo mancano {mancano} parole. Scrivi {quante} frasi nuove da aggiungere in fondo, una per riga, senza numeri davanti. Ogni frase ha almeno 12 parole, dice una cosa che "
-            f"le altre non dicono e continua il discorso nell'ordine giusto. Non cominciarle tutte allo stesso modo.\n{_IN_PIU[_che_testo(domanda, testo)]}\nScrivi solo le frasi.\n\n<testo>\n{testo}\n</testo>"}]
+            f"le altre non dicono e continua il discorso nell'ordine giusto. Non cominciarle tutte allo stesso modo.\n{_IN_PIU[_che_testo(domanda, testo)]}\nScrivi solo le frasi.\n\n"
+            f"Che cosa aveva chiesto: «{' '.join(domanda.split())[:300]}»\n\n<testo>\n{testo}\n</testo>"}]
 
 
 def da_controllare(domanda: str, risposta: str, versioni: str) -> list[dict]:
