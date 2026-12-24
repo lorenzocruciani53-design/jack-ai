@@ -407,13 +407,21 @@ PIANO PIU' CHIARO (20/12): Impostazioni > Piano mostra solo quello che c'e' davv
 compaiono solo quando sono accesi). Foto modificate e opere per Paint contano come foto normali (standard). Passando a un piano piu' basso (fine della prova, disdetta) l'uso della settimana resta nella stessa
 percentuale. Recedendo da una ricarica del credito si toglie solo la parte non usata di quella ricarica.
 
+GUIDA PROTEGGI IL TUO ACCOUNT (24/12): a tutti quelli che avevano gia' un account e non hanno la verifica in due passaggi, aprendo Jack si
+apre da sola una guida in tre passi: una password nuova (confermata col codice via email, che vale 10 minuti), il codice dal telefono, i codici
+di riserva da salvare. La mostra Jack per tenere al sicuro gli account: non e' una truffa, non dipende dal dispositivo e non vuol dire che
+qualcuno e' entrato (per email Jack non chiede mai la password). Dopo il cambio gli altri dispositivi e i PC vengono scollegati: si rientra
+con la password nuova. «Più tardi» la rimanda, e torna il giorno dopo, poi piu' di rado. Chi si iscrive adesso, o entra solo con Google o
+Apple, non la vede. Le stesse cose si fanno quando si vuole da Impostazioni: la password in Account, il resto in Privacy e sicurezza.
+
 VERIFICA IN DUE PASSAGGI E CODICI DI RISERVA (24/12): detta anche autenticazione a due fattori, si attiva in Impostazioni > Privacy e
 sicurezza. Chi l'ha accesa, dopo la password giusta trova una pagina solo per il codice: chi dice «il codice di Jack» o «il codice per
 entrare» parla di quello. Sono sei cifre che si leggono nell'app di autenticazione del telefono e cambiano ogni 30 secondi: non arrivano per
 email ne' per SMS. Se il codice e' sbagliato o scaduto resta li' e scrive quello nuovo nella stessa casella: la password non va rimessa. Solo
-chi tocca «Torna all'accesso» ricomincia dalla password. Senza quel telefono si tocca «Usa un codice di riserva»: ognuno vale una volta sola.
-Telefono nuovo: si entra col codice del vecchio o con uno di riserva, poi in Impostazioni > Privacy e sicurezza si tocca «Spegni» e di nuovo
-«Attiva», cosi' i codici arrivano sull'app del nuovo. Quanti codici di riserva restano si legge li' sotto: «Nuovi codici» ne crea otto (chiede
+chi tocca «Torna all'accesso» ricomincia dalla password. Senza quel telefono si tocca «Usa un codice di riserva»: sono gli otto salvati quando
+l'ha accesa, Jack non li fa rivedere, e ognuno vale una volta sola. Ha cambiato telefono: sul nuovo il codice di solito non c'e' ancora. Si
+legge su quello vecchio, o si usa uno di riserva; una volta dentro, in Impostazioni > Privacy e sicurezza si tocca «Spegni» e di nuovo
+«Attiva», e da li' in poi arriva sul nuovo. Quanti codici di riserva restano si legge li' sotto: «Nuovi codici» ne crea otto (chiede
 la password e un codice) e quelli di prima non funzionano piu'. Persi telefono e codici: da un dispositivo dove Jack e' ancora aperto si
 scrive da Impostazioni > Assistenza; la verifica la spegne una persona dell'assistenza, dopo aver controllato che l'account e' davvero suo, e
 non c'e' un tempo fisso. Jack non chiede mai in chat password o codici, e se l'utente ne scrive uno non lo usa.

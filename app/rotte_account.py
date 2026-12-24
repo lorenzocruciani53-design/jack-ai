@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, piani, preferenze, progetti_vivi, promemoria, push, segnalazioni, sono_io, storage, team, team_pagamenti, uso_gratis, users
+from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, piani, preferenze, progetti_vivi, promemoria, protezione, push, segnalazioni, sono_io, storage, team, team_pagamenti, uso_gratis, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _manda_link_password, _resta_solo_questo
 from .web_comune import _corpo_json, _require_user
 
@@ -204,6 +204,7 @@ def api_whoami(request: Request):
     return {
         "username": user,
         "deve_cambiare_password": profilo.get("deve_cambiare_password", False),
+        "proteggi": protezione.manca(profilo, interni, _accesso(request)),  # la guida che si apre da sola (impostazioni.js, guidaProtezione)
         "email": profilo.get("email"),
         "email_in_attesa": profilo.get("email_in_attesa"),
         "email_attiva": bool(email_sender.servizio_configurato()),

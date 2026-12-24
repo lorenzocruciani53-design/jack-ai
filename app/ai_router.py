@@ -37,6 +37,7 @@ from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import pronti_file  # cambiare una parola dentro a un file, i doppioni, una cartella per ogni anno: le chiamate gia' pronte
 from . import disegno_a_forme  # quando il generatore di immagini non risponde, il disegno da dipingere lo compone Jack
+from . import ultime_novita  # «cosa c'e' di nuovo in Jack?»: le novita' vere, dal giro guidato dell'app
 from . import progetti_soli  # il progetto di cui si parla si ricontrolla da solo, dopo
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
@@ -94,7 +95,7 @@ from .strumenti_ai import (  # noqa: F401
 )
 from .istruzioni import (  # noqa: F401
     NOVITA_E_LIMITI, PROMPT_CODICE, PROMPT_PC, PROMPT_VOCALE, SYSTEM_PROMPT, _PAROLE_VUOTE, _RE_AIUTO_SU_JACK,
-    _RE_DOMANDA_SU_JACK, _RE_PAROLA_NOVITA, _RE_PAROLE_PC, _RE_PIANI_E_APP, _RE_TITOLO_NOVITA, _RE_TITOLO_PC, _radici,
+    _RE_PAROLA_NOVITA, _RE_PAROLE_PC, _RE_PIANI_E_APP, _RE_TITOLO_NOVITA, _RE_TITOLO_PC, _radici,
     di_altri, guida_jack,
 )
 from .richieste_leggere import (  # noqa: F401
@@ -581,7 +582,7 @@ def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = Fal
             if isinstance(m.get("content"), str):
                 testi.append(m["content"][:600])
             break
-    if _RE_DOMANDA_SU_JACK.search(testi[0]):
+    if ultime_novita.di_jack(testi[0]):
         testo = NOVITA_E_LIMITI
     else:
         domanda = set().union(*(_radici(t) for t in testi))
@@ -595,7 +596,7 @@ def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = Fal
 
 def _su_jack(messaggio) -> bool:
     """La domanda e' su Jack stesso (cosa sa fare, novita', piani, impostazioni, crediti...)?"""
-    return isinstance(messaggio, str) and bool(_RE_DOMANDA_SU_JACK.search(messaggio) or _RE_PIANI_E_APP.search(messaggio) and not di_altri(messaggio) or parla_di_jack.di_lui(messaggio))
+    return isinstance(messaggio, str) and bool(ultime_novita.di_jack(messaggio) or _RE_PIANI_E_APP.search(messaggio) and not di_altri(messaggio) or parla_di_jack.di_lui(messaggio))
 
 
 # A voce le istruzioni sono corte (i servizi rapidi non reggono le novita' intere, 45.000 caratteri): prima Jack a voce
@@ -3023,6 +3024,10 @@ async def chat_completion(
     privata = da_cercare.privata(chiesto, history)
     if privata and isinstance(user_message, str) and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
         certi += conoscenti.DOVE_SI_GUARDA
+    # «Cosa c'e' di nuovo in Jack?»: le novita' vere, dalla piu' recente. Nelle istruzioni sono troppe, e alla domanda non ne arrivava nessuna (ultime_novita.py, 24/12/2026).
+    novita_chieste = ultime_novita.chiede(chiesto, history) if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or privata or ordine or sul_suo)
+                                                                and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())) else ""
+    certi += ultime_novita.accanto(novita_chieste, prefs.get("lingua_app") in (None, "", "it") and not lingua_certa(chiesto), vocale)
     # Il manuale, le regole e le parole scelte dall'AI svelta parlano delle leggi, degli uffici e dei numeri italiani: chi vive altrove (o scrive in un'altra
     # lingua, e dove vive non si sa) riceveva quelli (24/12/2026).
     paese = str(prefs.get("paese") or "").upper()
@@ -3030,7 +3035,7 @@ async def chat_completion(
     # Dosi, scadenze, leggi, rimedi che non funzionano: i fatti controllati del manuale, se la domanda ne parla (23/12/2026).
     dal_manuale, sicure, forse = "", [], []
     # «Il codice di Jack e' scaduto»: risponde la guida di Jack, non le schede dello SPID o di Google, e sul web non c'e' (parla_di_jack.py, 24/12/2026).
-    su_di_lui = isinstance(user_message, str) and not sul_suo and parla_di_jack.di_lui(chiesto)
+    su_di_lui = isinstance(user_message, str) and not sul_suo and (parla_di_jack.di_lui(chiesto) or novita_chieste in ("jack", "forse"))
     lettera = lettere.con_regole(chiesto) and not (sulle_chat or sul_suo or su_di_lui)   # «scrivimi la disdetta della RC auto»: non serve, e va detto prima di scriverla
     lettera_nota, dillo, giusto = lettere.quale(chiesto) if lettera else None, "", ""   # una delle piu' chieste: scheda e frase sono gia' scelte
     if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine and not lettera or sul_suo or su_di_lui)
@@ -3243,8 +3248,9 @@ async def chat_completion(
     model = scegli_modello(chiesto)
     # In chat solo le novita' della domanda; su un PC e in Jack Code anche quelle sui PC e su Code (le regole per
     # usarli), non piu' tutte: erano 44.000 caratteri riletti a ogni giro di strumenti.
-    novita = novita_per(chiesto, history, in_code=bool(luogo_pc or progetto_codice))
-    prompt_sistema = (SYSTEM_PROMPT + novita + guida_jack(chiesto, history, bool(sicure)) + prompt_memoria + oggi_per_jack()
+    solo_novita = bool(novita_chieste) and ultime_novita.e_basta(chiesto)   # l'elenco e' accanto alla domanda: tutto quello che Jack sa di se', e la sua guida, non servono
+    novita = novita_per("" if solo_novita else chiesto, history, in_code=bool(luogo_pc or progetto_codice))
+    prompt_sistema = (SYSTEM_PROMPT + novita + ("" if solo_novita else guida_jack(chiesto, history, bool(sicure))) + prompt_memoria + oggi_per_jack()
                       + situazione_per_jack())
     if luogo_pc and not vocale:
         prompt_sistema += await _prompt_pc(username, luogo_pc, chi)
@@ -3309,7 +3315,7 @@ async def chat_completion(
         if ricerca:
             _passo(visto, _etichetta_passo("ricerca_web", {"query": cerca.testo}))
             dal_web = await (_entro(ricerca, voce_veloce.LA_REGOLA) if regola else ricerca)
-        detto = None if (contestato or _su_jack(chiesto) or (dal_web and ordine)) else await voce_veloce.rispondi(
+        detto = None if (contestato or _su_jack(chiesto) and not solo_novita or (dal_web and ordine)) else await voce_veloce.rispondi(
             history, user_message, prompt_memoria + situazione_per_jack(), lambda t: _evento("testo", t),
             fuso=promemoria.fuso_da_preferenze(prefs), nota=certi + formato.si_o_no(chiesto), dal_web=dal_web,
             filtro=_filtro_voce(un_testo=testo_in_chat.vuole_un_testo(chiesto, history), stato={
@@ -5496,7 +5502,7 @@ async def _lavoro_sul_pc(stato: dict, history: list[dict]) -> dict | None:
     """Se la richiesta si fa coi programmi, coi siti o con le impostazioni di un PC acceso: che cosa dare all'AI (lavoro_pc.py). Le finestre gia' aperte si
     chiedono subito, prima che l'AI cominci, quando il permesso c'e' gia' (in Auto chiederlo e' il permesso): «il gestionale» e' quasi sempre una di quelle."""
     chiesto = stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
-    if not isinstance(chiesto, str) or _RE_DOMANDA_SU_JACK.search(chiesto):
+    if not isinstance(chiesto, str) or ultime_novita.di_jack(chiesto):
         return None
     if not lavoro_pc.e_uso(chiesto, [str(m["content"]) for m in history[-8:] if m.get("role") == "user" and isinstance(m.get("content"), str)]):
         return None

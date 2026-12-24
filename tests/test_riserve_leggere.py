@@ -97,6 +97,22 @@ chk("…ma le istruzioni stanno nel tetto", len(m2[0]["content"]) <= ai_router._
     len(m2[0]["content"]))
 chk("…e prima erano molto di piu'", len(messages[0]["content"]) > ai_router._ISTRUZIONI_MAX_RISERVE)
 
+# Le domande su Jack: il pezzo della guida che risponde arriva anche alle riserve (fino al 24/12/2026 la guida, che sta in fondo, andava via per
+# prima: a «Jack vuole la password, e' una truffa?» rispondevano senza averne letto niente).
+for frase, serve in {
+    "Ho aperto Jack e mi è uscita una schermata che dice Proteggi il tuo account e vuole la password. È una truffa?": "La mostra Jack: non è una truffa",
+    "Jack mi chiede di cambiare la password, è vero o è una truffa?": "La mostra Jack: non è una truffa",
+    "Ho cambiato telefono e Jack mi chiede il codice": "sul nuovo il codice di solito non c'è ancora",
+    "Mi hanno rubato il cellulare, come rientro in Jack?": "Persi telefono e codici",
+    "Come disdico l'abbonamento di Jack?": "Disdetta senza penali",
+    "Jack legge i miei messaggi di WhatsApp?": "WHATSAPP E LE ALTRE CHAT",
+    "Jack è lento ad aprirsi, perché?": "può essere il server che si risveglia",
+}.items():
+    messages, tools = richiesta_vera(frase)
+    s2 = ai_router.richiesta_per_riserve(messages, tools)[0][0]["content"]
+    chk(f"«{frase}»: la guida che risponde arriva anche alle riserve", serve in messages[0]["content"] and serve in s2, (serve in messages[0]["content"], len(s2)))
+    chk("…nel tetto, con la regola di non mentire", len(s2) <= ai_router._ISTRUZIONI_MAX_RISERVE + 700 and "NON MENTIRE MAI" in s2, len(s2))
+
 # 3. Gli strumenti gia' usati restano, la chat si accorcia senza spezzare le coppie chiamata/risultato --------------
 def chiamata(nome, i):
     return {"role": "assistant", "content": None,

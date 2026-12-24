@@ -84,6 +84,9 @@ if (RADICE / "scripts" / "traduci_lingue.py").exists():
     ver(traduci_lingue.sbagliata("he", frase, frase) and traduci_lingue.sbagliata("fr", frase, frase) and not traduci_lingue.sbagliata("es", "Chat con Jack", "Chat con Jack")
         and not traduci_lingue.sbagliata("ru", "Toque no microfone e fale", "Toque no microfone e fale") and not traduci_lingue.sbagliata("he", "Jack Team", "Jack Team"),
         "una frase rimasta in italiano si riconosce, i nomi e le frasi gia' in un'altra lingua no")
+    frase, inglese = next((f, x) for f, x in traduci_lingue._leggi("en").items() if x != f and len(x.split()) > 6 and x.isascii() and "Jack" not in x and "{" not in f)
+    ver("inglese" in traduci_lingue.sbagliata("hu", inglese, frase) and "inglese" not in traduci_lingue.sbagliata("en", inglese, frase),
+        "...e nemmeno una rimasta in inglese (24/12/2026: dieci in ungherese)")
     ver(traduci_lingue._salva_il_salvabile('{"0": "uno", "1": "due \\"sì\\"", "2": "tre" rotto", "3": "quattro {0}", "4": "cin') == {"0": "uno", "1": 'due "sì"', "3": "quattro {0}"},
         "di una risposta rotta a meta' si tengono le frasi intere")
     ver(traduci_lingue.sbagliata("no", "Fra 49 kr per måned.", "Da 49 € al mese.") and not traduci_lingue.sbagliata("ja", "月額49ユーロから", "Da 49 € al mese.")

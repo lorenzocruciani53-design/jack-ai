@@ -36,11 +36,14 @@ AZIONI = {
 }
 
 
+TROPPO_PRESTO = "Aspetta {} secondi prima di chiedere un altro codice."  # tradotta in tutte le lingue, come MESSAGGI (scripts/estrai_frasi.py)
+
+
 class TroppoPresto(Exception):
     """Un codice e' appena partito: aspettare prima di chiederne un altro."""
 
     def __init__(self, secondi: int):
-        super().__init__(f"Aspetta {secondi} secondi prima di chiedere un altro codice.")
+        super().__init__(TROPPO_PRESTO.format(secondi))
         self.secondi = secondi
 
 
@@ -140,7 +143,6 @@ def dimentica(username: str, azione: str) -> None:
 
 MESSAGGI = {
     "sbagliato": "Codice sbagliato: controlla l'ultima email che ti abbiamo mandato.",
-    "scaduto": "Il codice è scaduto: te ne mandiamo uno nuovo.",
     "troppi": "Troppi codici sbagliati: chiedine uno nuovo.",
 }
 

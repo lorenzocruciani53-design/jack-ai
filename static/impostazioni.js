@@ -393,35 +393,42 @@
   const accountPronto = () => (account.username ? account : statoAccount.username ? statoAccount : null);
 
   // Finestrella sopra le impostazioni. Ritorna la funzione che la chiude.
-  function foglio(titolo, ...contenuto) {
+  // titolo, o { titolo, fermo: true }: fermo si chiude solo dai suoi pulsanti (con un tocco fuori si perderebbero i codici di riserva).
+  function foglio(opz, ...contenuto) {
+    const { titolo, fermo } = typeof opz === "string" ? { titolo: opz } : opz;
     const chiudi = () => el.remove();
     const el = h("div", { class: "imp-foglio", role: "dialog", "aria-label": titolo },
       h("div", { class: "imp-foglio-pannello" },
         h("div", { class: "imp-foglio-testa" }, h("strong", null, titolo),
-          h("button", { type: "button", class: "imp-icona-btn", "aria-label": "Chiudi", html: IC.chiudi, onclick: chiudi })),
+          !fermo && h("button", { type: "button", class: "imp-icona-btn", "aria-label": "Chiudi", html: IC.chiudi, onclick: chiudi })),
         h("div", { class: "imp-foglio-corpo" }, contenuto)));
-    el.addEventListener("mousedown", (e) => { if (e.target === el) chiudi(); });
-    el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); chiudi(); } });
+    el.addEventListener("mousedown", (e) => { if (!fermo && e.target === el) chiudi(); });
+    el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); if (!fermo) chiudi(); } });
     document.body.append(el);
     setTimeout(() => el.querySelector("input")?.focus(), 30);
     return chiudi;
   }
 
   // Modulo breve in un foglio: campi, errore sotto, Annulla + azione.
-  function modulo(titolo, { nota, campi = [], testo, variante = "primario", invia }) {
-    const errore = h("p", { class: "imp-errore", hidden: true });
-    const chiudi = foglio(titolo,
+  function modulo(titolo, opz) {
+    const chiudi = foglio(titolo, dentroModulo(opz, () => chiudi()));
+    return chiudi;
+  }
+  // Quello che sta dentro un modulo: nota, campi, errore e i due pulsanti. chiudi: quello che fa «Annulla».
+  function dentroModulo({ nota, campi = [], testo, variante = "primario", annulla = "Annulla", sbaglio, invia }, chiudi) {
+    const errore = h("p", { class: "imp-errore", hidden: !sbaglio }, sbaglio);
+    for (const c of campi) c.input?.addEventListener("keydown", (e) => { if (e.key === "Enter") c.closest(".imp-foglio-corpo").querySelector(".imp-azioni .imp-btn:last-child").click(); });
+    return [
       nota && h("p", { class: "imp-nota" }, nota),
       campi, errore,
       h("div", { class: "imp-azioni" },
-        ui.bottone("Annulla", () => chiudi(), "testo"),
+        ui.bottone(annulla, () => chiudi(), "testo"),
         ui.bottone(testo, async () => {
           errore.hidden = true;
           const err = await invia(chiudi);
           if (err) { errore.textContent = err; errore.hidden = false; }
-        }, variante)));
-    for (const c of campi) c.input?.addEventListener("keydown", (e) => { if (e.key === "Enter") c.closest(".imp-foglio-corpo").querySelector(".imp-azioni .imp-btn:last-child").click(); });
-    return chiudi;
+        }, variante)),
+    ];
   }
 
   // Le modifiche importanti (password, email, eliminare l'account) chiedono un codice mandato all'email: il campo
@@ -450,7 +457,8 @@
         if (b) b.textContent = "Conferma";
       }
       if (r.ok) campo.input.value = "";
-      setTimeout(() => campo.input.focus(), 0);
+      // Su un telefono piccolo il foglio diventa piu' alto dello schermo: si scorre fin dove si vede anche «Conferma».
+      setTimeout(() => { campo.input.focus(); bottone()?.scrollIntoView({ block: "nearest" }); }, 0);
       return r.ok;
     };
     rimanda.onclick = () => { nuovo = true; bottone()?.click(); };
@@ -754,21 +762,33 @@
     });
   }
 
-  function cambiaPassword() {
+  // I campi per cambiarla. salva() -> { chiesto } se e' appena partito il codice via email, { errore }, o { nuova, scollegati } a cose fatte.
+  function campiPassword() {
     const attuale = ui.campo({ tipo: "password", etichetta: "Password attuale", autocomplete: "current-password" });
     const nuova = ui.campo({ tipo: "password", etichetta: "Nuova password", segnaposto: "Almeno 8 caratteri", autocomplete: "new-password" });
     const codice = campoCodice();
-    modulo("Cambia password", {
+    return {
       campi: [attuale, nuova, codice, h("a", { class: "imp-nota", href: "/password-dimenticata" }, "Non ricordi quella attuale?")],
-      testo: "Cambia",
-      invia: async (chiudi) => {
+      salva: async () => {
         const r = await chiama("/api/cambia-password", { json: { attuale: attuale.input.value, nuova: nuova.input.value, ...codice.dati() } });
-        if (codice.chiesto(r)) return null;
-        if (!r.ok) return r.errore;
-        chiudi();
+        if (codice.chiesto(r)) return { chiesto: true };
+        if (!r.ok) return { errore: r.errore };
         window.JackAvvisi?.riprendi?.(); // le notifiche si sono spente dappertutto: qui si riaccendono
-        window.jackRicollegaPc?.(); // e questo computer si e' staccato: tra poco Jack chiede se ricollegarlo
-        avviso(r.dati.scollegati ? `Password cambiata. Per sicurezza sono usciti gli altri dispositivi (${r.dati.scollegati}).` : "Password cambiata.", 7000);
+        if (statoAccount.proteggi) statoAccount.proteggi = { password: false }; // la guida che aspettava non la chiede di nuovo
+        return { nuova: nuova.input.value, scollegati: r.dati.scollegati };
+      },
+    };
+  }
+  function cambiaPassword() {
+    const { campi, salva } = campiPassword();
+    modulo("Cambia password", {
+      campi, testo: "Cambia",
+      invia: async (chiudi) => {
+        const r = await salva();
+        if (r.chiesto || r.errore) return r.errore;
+        chiudi();
+        window.jackRicollegaPc?.(); // questo computer si e' staccato: tra poco Jack chiede se ricollegarlo
+        avviso(r.scollegati ? `Password cambiata. Per sicurezza sono usciti gli altri dispositivi (${r.scollegati}).` : "Password cambiata.", 7000);
         return null;
       },
     });
@@ -1837,6 +1857,44 @@
     caricaAccount().then((x) => { if (x && x !== a) a.ha_password = x.ha_password; });
   }
 
+  // Mettere Jack nell'app dei codici: col computer si inquadra, dal telefono si tocca (che cosa si vede lo decide lo stile). In fondo il campo
+  // per il codice che si legge li'. Il quadrato arriva gia' disegnato dal server: la chiave non passa da nessun altro.
+  function campiApp(d) {
+    const [svg, neri] = ["svg", "path"].map((x) => document.createElementNS("http://www.w3.org/2000/svg", x));
+    svg.setAttribute("viewBox", `-4 -4 ${d.qr.lato + 8} ${d.qr.lato + 8}`); // quattro quadretti bianchi intorno: senza, il telefono non lo legge
+    neri.setAttribute("d", d.qr.segno);
+    svg.append(neri);
+    const negozio = /iPhone|iPad|iPod/.test(navigator.userAgent) ? "https://apps.apple.com/app/google-authenticator/id388497605"
+      : "https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2";
+    const codice = ui.campo({ etichetta: "Codice a sei cifre", autocomplete: "one-time-code" });
+    codice.input.inputMode = "numeric";
+    return [
+      h("div", { class: "imp-app-pc" },
+        h("p", { class: "imp-nota" }, "Apri sul telefono un'app per i codici, per esempio Google Authenticator, e inquadra il QR qui sotto."),
+        h("div", { class: "imp-qr", role: "img", "aria-label": "Codice QR da inquadrare col telefono" }, svg)),
+      h("div", { class: "imp-app-telefono" },
+        h("a", { class: "imp-btn", href: d.link }, "Aggiungi Jack all'app dei codici"),
+        h("p", { class: "imp-nota" }, h("span", {}, "Serve un'app per i codici, per esempio Google Authenticator."), " ",
+          h("a", { href: negozio, target: "_blank", rel: "noopener" }, "Scarica l'app"))),
+      h("details", { class: "imp-a-mano" }, h("summary", {}, "Preferisci scrivere la chiave a mano?"),
+        h("p", { class: "imp-chiave", dir: "ltr", "data-no-traduci": true }, d.segreto.match(/.{1,4}/g).join(" "))),
+      codice,
+    ];
+  }
+
+  // I codici di riserva si leggono solo adesso: il server ne tiene l'impronta. fine: quello che fa «Li ho salvati».
+  function elencoRiserve(codici, fine) {
+    const elenco = h("ul", { class: "imp-riserve", dir: "ltr", "data-no-traduci": true }, codici.map((c) => h("li", {}, c)));
+    const copia = ui.bottone("Copia", async () => {
+      try { await navigator.clipboard.writeText(codici.join("\n")); copia.textContent = "Copiato"; } catch { getSelection().selectAllChildren(elenco); }
+    });
+    return [
+      h("p", { class: "imp-nota" }, "Salvali in un posto sicuro: servono se perdi il telefono. Ognuno vale una volta e non li rivedrai."),
+      elenco,
+      h("div", { class: "imp-azioni" }, copia, ui.bottone("Li ho salvati", () => fine(), "primario")),
+    ];
+  }
+
   // Verifica in due passaggi: oltre alla password, il codice di un'app come Google Authenticator.
   function duePassaggi(a) {
     const DOVE = "/api/due-passaggi";
@@ -1846,6 +1904,7 @@
     let acceso = false;
     const segna = (si, restano) => {
       acceso = si;
+      if (si) statoAccount.proteggi = null; // accesa da qui: la guida non serve piu'
       tasto.textContent = si ? "Spegni" : "Attiva";
       riserva.hidden = !si;
       riserva.querySelector(".imp-descr").textContent = !restano ? "Li hai usati tutti: senza, se perdi il telefono resti fuori."
@@ -1857,18 +1916,11 @@
     async function inizia(password) {
       const r = await chiama("/api/due-passaggi/inizia", { json: { password } });
       if (!r.ok) return r.errore;
-      const codice = ui.campo({ etichetta: "Codice a sei cifre", autocomplete: "one-time-code" });
-      codice.input.inputMode = "numeric";
+      const campi = campiApp(r.dati);
       setTimeout(() => modulo("Verifica in due passaggi", {
-        campi: [
-          h("p", { class: "imp-nota" }, "Nell'app dei codici (Google Authenticator, Microsoft Authenticator…) aggiungi un account con questa chiave:"),
-          h("p", { class: "imp-chiave" }, r.dati.segreto.match(/.{1,4}/g).join(" ")),
-          h("a", { class: "imp-nota", href: r.dati.link }, "Sei sul telefono? Tocca qui per aggiungerla da sola"),
-          codice,
-        ],
-        testo: "Conferma",
+        campi, testo: "Conferma",
         invia: async (chiudi) => {
-          const x = await chiama("/api/due-passaggi/conferma", { json: { codice: codice.input.value } });
+          const x = await chiama("/api/due-passaggi/conferma", { json: { codice: campi.at(-1).input.value } });
           if (!x.ok) return x.errore;
           chiudi();
           mostraRiserve(x.dati.recuperi);
@@ -1878,18 +1930,10 @@
       return null;
     }
 
-    // I codici di riserva si leggono solo adesso: il server ne tiene l'impronta.
     function mostraRiserve(codici) {
       segna(true, codici.length);
       rileggi(DOVE);
-      const elenco = h("ul", { class: "imp-riserve", dir: "ltr", "data-no-traduci": true }, codici.map((c) => h("li", {}, c)));
-      const copia = ui.bottone("Copia", async () => {
-        try { await navigator.clipboard.writeText(codici.join("\n")); copia.textContent = "Copiato"; } catch { getSelection().selectAllChildren(elenco); }
-      });
-      const fine = foglio("Codici di riserva",
-        h("p", { class: "imp-nota" }, "Salvali in un posto sicuro: servono se perdi il telefono. Ognuno vale una volta e non li rivedrai."),
-        elenco,
-        h("div", { class: "imp-azioni" }, copia, ui.bottone("Li ho salvati", () => fine(), "primario")));
+      const fine = foglio({ titolo: "Codici di riserva", fermo: true }, elencoRiserve(codici, () => fine()));
     }
 
     function rifai() {
@@ -1937,6 +1981,74 @@
     });
     return [ui.riga("Verifica in due passaggi", "All'accesso chiede anche un codice dal telefono.", tasto), riserva];
   }
+
+  // La guida che protegge l'account (app/protezione.py): chi ha un account da prima, aprendo Jack, mette una password nuova e accende il codice
+  // dal telefono, un passo dopo l'altro. Mai mentre scrivi, parli o Jack risponde. «Più tardi»: quando torna lo decide il server.
+  function guidaProtezione() {
+    const manca = statoAccount.proteggi;
+    if (!manca) return;
+    if (window.jackOccupato?.()) return void setTimeout(guidaProtezione, 1500);
+    statoAccount.proteggi = null;
+    const TELEFONO = "Un codice dal telefono";
+    const PERCHE = "Per entrare, oltre alla password, servirà un codice che leggi sul telefono. Così chi scopre la password resta fuori.";
+    let password = "", staccato = false, fatti = 0;
+    const titolo = h("strong", { id: "imp-guida-titolo" }), passi = Array.from({ length: manca.password ? 3 : 2 }, () => h("i"));
+    let corpo = h("div");
+    const el = h("div", { class: "imp-foglio imp-guida", role: "dialog", "aria-modal": "true", "aria-labelledby": "imp-guida-titolo" },
+      h("div", { class: "imp-foglio-pannello" }, h("div", { class: "imp-guida-passi", "aria-hidden": "true" }, passi), h("div", { class: "imp-foglio-testa" }, titolo), corpo));
+    const chiudi = () => {
+      el.remove();
+      if (staccato) window.jackRicollegaPc?.(); // con la password nuova questo computer si e' staccato: tra poco Jack chiede se ricollegarlo
+    };
+    const piuTardi = () => { chiudi(); chiama("/api/protezione/dopo", { method: "POST" }); };
+    const mostra = (nome, dentro) => {
+      titolo.textContent = nome;
+      passi.forEach((p, i) => p.classList.toggle("fatto", i <= fatti));
+      corpo.replaceWith(corpo = h("div", { class: "imp-foglio-corpo" }, dentro));
+      if (!matchMedia("(pointer: coarse)").matches) corpo.querySelector("input")?.focus(); // sul telefono la tastiera coprirebbe tutto
+    };
+
+    // La chiave per l'app dei codici: null se e' andata (si passa a inquadrare), se no perche' no.
+    async function prendiChiave() {
+      const r = await chiama("/api/due-passaggi/inizia", { json: { password } });
+      if (!r.ok) return r.errore;
+      const campi = campiApp(r.dati);
+      mostra(TELEFONO, dentroModulo({ nota: PERCHE, campi, testo: "Conferma", annulla: "Più tardi",
+        invia: async () => {
+          const x = await chiama("/api/due-passaggi/conferma", { json: { codice: campi.at(-1).input.value } });
+          if (!x.ok) return x.errore;
+          fatti++;
+          mostra("Codici di riserva", elencoRiserve(x.dati.recuperi, () => { chiudi(); avviso("Fatto: ora il tuo account è più protetto.", 6000); }));
+          return null;
+        } }, piuTardi));
+      return null;
+    }
+    // Appena cambiata, la password si sa gia'. Se no (l'aveva cambiata un'altra volta), o se il server dice di no, si scrive qui.
+    async function codiceDalTelefono() {
+      const sbaglio = password ? await prendiChiave() : "";
+      if (sbaglio === null) return;
+      const pw = ui.campo({ tipo: "password", etichetta: "La tua password", autocomplete: "current-password", valore: password });
+      mostra(TELEFONO, dentroModulo({ nota: PERCHE, campi: [pw], testo: "Continua", annulla: "Più tardi", sbaglio,
+        invia: () => { password = pw.input.value; return prendiChiave(); } }, piuTardi));
+    }
+
+    document.body.append(el);
+    if (manca.password) {
+      const { campi, salva } = campiPassword();
+      mostra("Proteggi il tuo account", dentroModulo({ campi, testo: "Continua", annulla: "Più tardi",
+        nota: "Scegli una password nuova, diversa da quelle che usi altrove. Gli altri tuoi dispositivi verranno scollegati: ci rientri con quella nuova.",
+        invia: async () => {
+          const r = await salva();
+          if (r.chiesto || r.errore) return r.errore;
+          password = r.nuova;
+          staccato = true;
+          fatti++;
+          await codiceDalTelefono();
+          return null;
+        } }, piuTardi));
+    } else codiceDalTelefono();
+  }
+  window.addEventListener("jack-account", () => setTimeout(guidaProtezione, 700), { once: true });
 
   function gruppoDispositivi(viva) {
     const corpo = h("div", {}, ui.caricamento());

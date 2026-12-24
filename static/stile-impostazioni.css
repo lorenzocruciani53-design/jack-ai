@@ -388,7 +388,7 @@ html[data-animazioni="off"] .chi-avatar::after { transform: scale(1.2); opacity:
 .gest-segn-azioni { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 @media (max-width: 760px) { .gest-numeri { grid-template-columns: 1fr 1fr; } }
 @keyframes assist-entra { from { opacity: 0; transform: translateY(4px); } }
-@media (prefers-reduced-motion: reduce) { .assist-msg, .imp-codice, .assist-puntini i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .assist-msg, .imp-codice, .assist-puntini i, .imp-guida .imp-foglio-corpo { animation: none; } }
 /* Recesso: il contratto da cui si recede */
 .imp-recesso-contratto { display: flex; flex-direction: column; gap: 2px; }
 .imp-recesso-scelta { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: none; }
@@ -491,6 +491,23 @@ html[data-animazioni="off"] .chi-avatar::after { transform: scale(1.2); opacity:
 .imp-chiave { font-family: var(--font-codice); letter-spacing: 0.04em; user-select: all; word-break: break-word; }
 .imp-riserve { display: grid; grid-template-columns: repeat(auto-fill, minmax(8em, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; font-family: var(--font-codice); }
 .imp-riserve li { padding: 10px 6px; border-radius: 10px; background: var(--bg-tenue); text-align: center; letter-spacing: 0.03em; user-select: all; }
+/* Jack nell'app dei codici: dal computer si inquadra, dal telefono si tocca; sulle tavolette tutti e due */
+.imp-qr { width: 208px; margin: 10px auto 2px; border-radius: 16px; background: #fff; overflow: hidden; }
+.imp-qr svg { display: block; width: 100%; shape-rendering: crispEdges; }
+.imp-qr path { fill: #000; }
+.imp-app-telefono { display: none; }
+.imp-app-telefono .imp-btn { display: block; text-align: center; white-space: normal; }
+.imp-app-telefono .imp-nota a { color: inherit; }
+.imp-a-mano { font-size: 0.85em; color: var(--muto); }
+.imp-a-mano summary { cursor: pointer; }
+.imp-a-mano .imp-chiave { margin: 8px 0 0; color: var(--testo); font-size: 1.12em; }
+@media (pointer: coarse) { .imp-app-telefono { display: block; } }
+@media (pointer: coarse) and (max-width: 760px) { .imp-app-pc { display: none; } }
+/* La guida che si apre da sola: lo stesso foglio, un passo dopo l'altro */
+.imp-guida-passi { display: flex; gap: 6px; padding: 16px 20px 0; }
+.imp-guida-passi i { flex: 1; height: 3px; border-radius: 2px; background: var(--bordo); transition: background 0.25s; }
+.imp-guida-passi i.fatto { background: var(--accento); }
+.imp-guida .imp-foglio-corpo { animation: imp-codice-entra 0.18s ease-out; }
 .imp-sotto { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
 .imp-domanda summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; list-style: none; cursor: pointer; font-weight: 500; }
 .imp-domanda summary::-webkit-details-marker { display: none; }
@@ -532,7 +549,7 @@ html[data-animazioni="off"] .chi-avatar::after { transform: scale(1.2); opacity:
   border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande);
   animation: imp-entra 0.18s ease-out;
 }
-.imp-foglio-testa { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 4px 20px; font-size: 1.08em; }
+.imp-foglio-testa { display: flex; align-items: center; justify-content: space-between; padding-block: 16px 4px; padding-inline: 20px 14px; font-size: 1.08em; }
 .imp-foglio-corpo { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: 10px 20px 20px; }
 
 /* Telefono */

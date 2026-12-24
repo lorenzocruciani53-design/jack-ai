@@ -245,8 +245,8 @@ def frasi() -> list[str]:
     for s in [*_tabella("rotte_accesso.py", "_MESSAGGI_ACCESSO").values(), *_tabella("rotte_accesso.py", "_AVVISI_OK").values(),
               *_tabella("rotte_accesso.py", "_TROPPI"), _tabella("email_temporanee.py", "MESSAGGIO"), *_accesso((RADICE / "app/rotte_accesso.py").read_text(encoding="utf-8"))]:
         aggiungi(s)
-    # Chi deve ancora toccare «Sì, sono io» nell'email (sono_io.py).
-    for s in _tabella("sono_io.py", "FRASI").values():
+    # Chi deve ancora toccare «Sì, sono io» nell'email (sono_io.py), e il codice via email per i cambi importanti (conferme.py).
+    for s in [*_tabella("sono_io.py", "FRASI").values(), *_tabella("conferme.py", "MESSAGGI").values(), _tabella("conferme.py", "TROPPO_PRESTO")]:
         aggiungi(s)
     # I nomi delle due chat che ogni Team ha da subito: li scrive il server (app/team_chat.py).
     for s in ("Tutto il Team", "Bacheca"):

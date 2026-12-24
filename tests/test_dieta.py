@@ -20,7 +20,7 @@ os.environ.update({k: "" for k in (
 os.environ.update(SECRET_KEY="t", OPENROUTER_API_KEY="finta", JACK_SENZA_CORNICE="1", JACK_DIETA="1")
 sys.path.insert(0, str(RADICE))
 
-from app import ai_router, connettori_strumenti, dieta, quotidiano, squadra, storage, team_jack  # noqa: E402
+from app import ai_router, connettori_strumenti, dieta, istruzioni, quotidiano, squadra, storage, team_jack  # noqa: E402
 
 ok = True
 
@@ -103,6 +103,9 @@ _dove = (pathlib.Path(__file__).resolve().parents[1] / "app" / "ai_router.py").r
 chk("con un file in chat gli strumenti restano: niente richiesta corta", "_ha_allegati(history, user_message)" in _dove.split("_UNA_DOMANDA.set(", 1)[1].split("_BASTA_SCRIVERE.set(", 1)[0])
 chk("  pesa molto meno", peso(istr2, tt2) < 0.65 * peso(*dieta_di("ogni quanto si cambia il filtro della cappa?")[::2]), (peso(istr2, tt2), peso(*dieta_di("ogni quanto si cambia il filtro della cappa?")[::2])))
 chk("  ma non mentire resta", "NON MENTIRE MAI" in istr2 and istr2.count("COME RAGIONI") == 1, istr2[:400])
+_guida = [p.strip() for p in istruzioni.guida_jack("non riesco a entrare in Jack").split("\n\n") if p.strip()]
+_resta = [p[:40] for p in _guida if not p.startswith(dieta._NON_PER_UNA_DOMANDA)]
+chk("  la guida di Jack, rimasta da una domanda di prima, va via tutta (un paragrafo nuovo si aggiunge in dieta._NON_PER_UNA_DOMANDA)", len(_guida) > 4 and not _resta, _resta)
 for q, serve in GIUSTI:
     n = corta(q, CON_APP)[1]
     chk(f"  lo strumento giusto c'è anche così: «{q}» → {serve}", serve in n, n)

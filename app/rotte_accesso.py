@@ -15,7 +15,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.background import BackgroundTask
 
-from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_limiti, email_sender, email_temporanee, inviti, piani, preferenze, sono_io, team, tentativi, users
+from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_limiti, email_sender, email_temporanee, inviti, piani, preferenze, protezione, sono_io, team, tentativi, users
 from .rotte_legale import VERSIONE_LEGALE
 from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, pagina_piccola, versiona_asset
 
@@ -837,6 +837,7 @@ async def api_imposta_password(request: Request):
     if not (await asyncio.to_thread(users.ottieni_utente, user) or {}).get("deve_cambiare_password"):
         return JSONResponse({"error": "Per cambiare la password serve quella attuale."}, status_code=403)
     await asyncio.to_thread(users.imposta_password, user, password)  # il calcolo e' lento apposta: in un thread
+    await asyncio.to_thread(protezione.password_nuova, user)
     return {"ok": True}
 
 
@@ -893,9 +894,11 @@ def _controlla_password(user: str, password: str, request: Request | None = None
 
 async def _codice_email(user: str, azione: str, codice: str) -> JSONResponse | None:
     """Il codice di conferma via email (vedi conferme.py). None: si puo' procedere. Altrimenti la risposta da dare:
-    202 {"serve_codice"} quando il codice e' appena partito, 400 se e' sbagliato."""
+    202 {"serve_codice"} quando il codice e' appena partito, 400 se e' sbagliato. Senza un'email il codice non c'e', e allora un dispositivo
+    mai visto resta da confermare (sono_io.py)."""
     if not await asyncio.to_thread(conferme.serve, user):
-        return None
+        no = await sono_io.manca()
+        return JSONResponse({"error": no}, status_code=403) if no else None
     codice = str(codice or "").strip()
     if codice:
         esito = await asyncio.to_thread(conferme.verifica, user, azione, codice)
@@ -911,10 +914,10 @@ async def _codice_email(user: str, azione: str, codice: str) -> JSONResponse | N
         return JSONResponse({"error": troppi(exc.tra), "serve_codice": True}, status_code=429)
     except email_sender.EmailError:
         return JSONResponse({"error": "Non riesco a mandarti il codice in questo momento: riprova tra poco."}, status_code=503)
-    testo = f"Ti abbiamo mandato un codice a {dove}: scrivilo qui sotto per confermare. Vale {conferme.VALIDO_MINUTI} minuti."
+    # Scritte per intero dentro la risposta: cosi' scripts/estrai_frasi.py le trova, e si leggono in tutte le lingue.
     if codice:
-        testo = "Il codice era scaduto: " + testo[0].lower() + testo[1:]
-    return JSONResponse({"serve_codice": True, "messaggio": testo}, status_code=202)
+        return JSONResponse({"serve_codice": True, "messaggio": f"Il codice era scaduto. Te ne abbiamo mandato un altro a {dove}: scrivilo qui sotto. Vale {conferme.VALIDO_MINUTI} minuti."}, status_code=202)
+    return JSONResponse({"serve_codice": True, "messaggio": f"Ti abbiamo mandato un codice a {dove}: scrivilo qui sotto per confermare. Vale {conferme.VALIDO_MINUTI} minuti."}, status_code=202)
 
 
 async def _resta_solo_questo(user: str, sid: str | None = None) -> tuple[int, str]:
@@ -935,6 +938,7 @@ async def _password_nuova(user: str, sid: str | None = None) -> tuple[int, str]:
     aveva la password di prima, e il padrone non deve aspettare per colpa sua."""
     for chiave in (f"2fa-entra:{user}", f"2fa:{user}", f"pw:{user}"):
         _TENTATIVI_PIN.pop(chiave, None)
+    await asyncio.to_thread(protezione.password_nuova, user)
     scollegati, nuovo = await _resta_solo_questo(user, sid)
     return scollegati + await collegamento_pc.password_cambiata(user), nuovo
 
@@ -990,8 +994,8 @@ async def api_due_passaggi_azione(azione: str, request: Request):
             return JSONResponse({"error": "È già acceso."}, status_code=400)
         if no := await sono_io.manca():  # chiuderebbe fuori il padrone
             return JSONResponse({"error": no}, status_code=403)
-        segreto, link = await asyncio.to_thread(due_passaggi.inizia, user)
-        return {"segreto": segreto, "link": link}
+        segreto, link = await asyncio.to_thread(due_passaggi.inizia, user, str((auth.get_session(request) or {}).get("s") or ""))
+        return {"segreto": segreto, "link": link, "qr": await asyncio.to_thread(due_passaggi.quadrato, link)}
     errore = await asyncio.to_thread(_controlla_codice, user, codice)
     if errore:
         return errore
@@ -1003,6 +1007,18 @@ async def api_due_passaggi_azione(azione: str, request: Request):
         return {"ok": True, "recuperi": recuperi}
     await asyncio.to_thread(due_passaggi.spegni, user)
     conferme.avvisa(user, "due-passaggi-spento", accesso_esterno.indirizzo_base(request))
+    return {"ok": True}
+
+
+@router.post("/api/protezione/dopo")
+def api_protezione_dopo(request: Request):
+    """«Più tardi» nella guida che protegge l'account (protezione.py). Da un dispositivo ancora da confermare vale solo per quella volta: la
+    guida deve comparire al padrone, sui suoi."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if not sono_io.aspetta(auth.get_session(request)):
+        protezione.rimanda(user)
     return {"ok": True}
 
 

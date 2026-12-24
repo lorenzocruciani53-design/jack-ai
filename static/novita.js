@@ -361,7 +361,7 @@
   };
   // Sopra la voce, l'interprete, la fotocamera o «Grazie a te» (grazie.js) il giro non parte: aspetta che si chiudano.
   const occupato = () => !!($(".overlay-conferma:not([hidden])") || $("#imp:not([hidden])") || document.body.classList.contains("voce-attiva")
-    || $("dialog.interprete, dialog.vista, dialog.grazie, .cam, .chiamata, .invito-notifiche") // .chiamata: Jack che squilla
+    || $("dialog.interprete, dialog.vista, dialog.grazie, .cam, .chiamata, .invito-notifiche, .imp-foglio") // .chiamata: Jack che squilla
     // Mentre scrivi o Jack ti risponde il giro non si mette davanti (21/12: copriva Invia e i tocchi andavano persi).
     || (typeof inviandoOra !== "undefined" && inviandoOra) || !!document.getElementById("input-messaggio")?.value.trim()
     || (daUnaNotifica && performance.now() < 8000)

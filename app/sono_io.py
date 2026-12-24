@@ -143,6 +143,7 @@ def segna_pc(dati: dict, pc_id: str) -> None:
 # In una tabella, perche' la pagina le traduca nella lingua di chi legge (scripts/estrai_frasi.py).
 FRASI = {"mandata": "È la prima volta che entri da questo dispositivo. Per sicurezza apri l'email che ti ho mandato a {} alle {} e tocca il pulsante, poi riprova.",
          "troppe": "È la prima volta che entri da questo dispositivo e devo sapere che sei tu. Oggi ti ho già mandato diverse email a {}: apri l'ultima e tocca il pulsante, o riprova domani.",
+         "senza_email": "È la prima volta che entri da questo dispositivo e il tuo account non ha un'email. Aggiungila da un dispositivo dove sei già dentro, poi riprova.",
          "non_parte": "È la prima volta che entri da questo dispositivo e devo sapere che sei tu, ma adesso non riesco a mandarti l'email. Riprova tra poco."}
 
 
@@ -169,7 +170,7 @@ async def manca(pc: str = "", sul_pc: bool = True) -> str:
     try:
         dati, frase = await _manda(username, sid)
     except SenzaEmail:
-        return "È la prima volta che entri da questo dispositivo e il tuo account non ha un'email. Aggiungila da un dispositivo dove sei già dentro, poi riprova."
+        return FRASI["senza_email"]
     except Exception as exc:  # noqa: BLE001 - l'email non parte, o il database non risponde: si dice e basta
         print(f"[sono io] email non mandata: {type(exc).__name__}", flush=True)
         return FRASI["non_parte"]
