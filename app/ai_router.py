@@ -87,7 +87,7 @@ from .richieste_leggere import (  # noqa: F401
     _SOMIGLIANZA_MINIMA, _STRUMENTI_LAVORI, _TITOLI_DA_TENERE, _TROPPO_PER_RISERVE, _accorcia_per_riserve,
     _alleggerisci, _argomenti_leggibili, _azioni_riuscite, _istruzioni_per_riserve, _json_argomenti, _nome_del_passo,
     _radici_brevi, _senza_la_forma, _strumenti_del_quaderno, _strumenti_per_riserve, _testo_utente,
-    richiesta_per_riserve,
+    in_jack_code, richiesta_per_riserve,
 )
 from .verita import (  # noqa: F401
     _ANCORA_A_VUOTO, _ANCORA_PROMESSA_DOPO, _ANCORA_PROMESSE, _ANCORA_SENZA_FARE, _ANCORA_UN_SI, _ANNUNCIA_E_SI_FERMA,
@@ -803,6 +803,17 @@ def _ha_risposto(servizio: str, modello: str) -> None:
         lista.append((servizio, modello))
 
 
+def _ha_tagliato(servizio: str, modello: str) -> None:
+    """Ha lasciato a meta' un testo lungo dentro uno strumento (provider_ai.TestoTagliato): finche' non risponde un'altra non la
+    si richiama. Taglierebbe di nuovo, e ogni volta e' una delle sue poche risposte del giorno."""
+    if (fisso := _MODELLO_FISSO.get()) is not None:
+        fisso.setdefault("_tagliano", set()).add((servizio, modello))
+
+
+def _taglierebbe(servizio: str, modello: str, tools: list[dict] | None) -> bool:
+    return bool(tools) and (servizio, modello) in ((_MODELLO_FISSO.get() or {}).get("_tagliano") or ())
+
+
 def fissa_modello() -> dict:
     """All'inizio di ogni richiesta dell'utente: da qui in poi le chiamate tengono il modello che risponde per primo."""
     fisso: dict = {}
@@ -1268,6 +1279,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
         msg["tool_calls"] = [chiamate[i] for i in sorted(chiamate)]
         for n, c in enumerate(msg["tool_calls"]):
             c["id"] = c["id"] or f"call_{n}"
+        provider_ai.controlla_testi(servizio, str(payload.get("model") or ""), msg)  # un testo a meta': tocca a un'altra AI
     testo_interno.aggiungi(msg, interno, tagliata)  # uno strumento chiamato scrivendolo nel testo parte lo stesso
     if tagliata:
         # Gli strumenti chiamati a meta' non si eseguono; per l'utente, in fondo, la riga che dice che non e' finita
@@ -1698,6 +1710,7 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
         _RISPOSTO_DA.reset(segno)
         if risposto:
             fisso[model] = fisso["_ultimo"] = risposto[-1]
+            fisso.pop("_tagliano", None)
 
 
 def _su_openrouter(modello: str) -> str:
@@ -1786,8 +1799,8 @@ async def _prima_fila(messages: list[dict], model: str, tools: list[dict] | None
     passi = sorted(passi, key=lambda p: _LENTE.get((p.servizio, p.modello), 0) > time.monotonic())  # chi e' lento adesso, dopo
     gara = _Gara(_EVENTI.get()) if _EVENTI.get() else None
     for passo in passi:
-        if evita and _nome_base(passo.modello) == evita:
-            continue  # appena provato ovunque
+        if evita and _nome_base(passo.modello) == evita or _taglierebbe(passo.servizio, passo.modello, tools):
+            continue  # appena provato ovunque, o ha appena lasciato a meta' un testo
         if passo.servizio == "openrouter":
             if (not config.OPENROUTER_API_KEY or openrouter_in_pausa() or _RISPARMIA_OPENROUTER.get()
                     or not _entra(passo.modello, messages, tools)):
@@ -1985,6 +1998,8 @@ async def _prova_passo(passo, provider, messages: list[dict], tools: list[dict] 
         risultato = None
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
         registro_ai.segna(passo.servizio, passo.modello, inizio, exc)  # rete, o una risposta fatta male
+        if isinstance(exc, provider_ai.TestoTagliato):
+            _ha_tagliato(passo.servizio, passo.modello)
         risultato = None
     finally:
         _FRETTA.reset(fretta)
@@ -2106,6 +2121,9 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
             candidati = [m for m in candidati if _nome_base(m) != evita]
         if tls and _SOLO_VELOCE.get():  # con gli strumenti gpt-oss sbaglia meno
             candidati = sorted(candidati, key=lambda m: "gpt-oss" not in m)
+        elif in_jack_code(tls):  # qui si scrivono file interi: per ultima chi li lascerebbe a meta'
+            candidati = sorted(candidati, key=lambda m: bool(provider_ai.taglia_i_testi(provider.id, m)))
+        candidati = [m for m in candidati if not _taglierebbe(provider.id, m, tls)]
         # Quelli che si sa gia' pieni, guasti o troppo piccoli per questa richiesta (quote_ai) non si chiamano:
         # prima si chiamavano lo stesso e ogni risposta perdeva tentativi (Groq 413, Cloudflare 429, NVIDIA guasto).
         grandezza = quote_ai.dimensione(msgs, tls)
@@ -2146,6 +2164,9 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
                 raise
             except Exception as exc:  # noqa: BLE001 - rete, tempo scaduto...: si prova il prossimo, ma resta nei log
                 registro_ai.segna(provider.id, scelto, inizio, exc)
+                if isinstance(exc, provider_ai.TestoTagliato):
+                    _ha_tagliato(provider.id, scelto)
+                    pieni.add(scelto)  # senza strumenti il file non lo scriverebbe: lo fa un'altra
                 if a_pezzi:
                     _evento("reset")  # aveva gia' scritto qualcosa: il prossimo riparte da capo
                 continue

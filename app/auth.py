@@ -128,7 +128,7 @@ def read_session(token: str) -> dict | None:
         return None
     if dispositivi.chiusa(sessione.get("u", ""), float(sessione.get("t") or firmata.timestamp()), sessione.get("s")):  # password cambiata, sospeso o scollegato
         return None
-    if users.bloccato_da_poco(sessione.get("u", "")):  # bloccato anche a mano nel database: fuori da ogni dispositivo
+    if users.bloccato_da_poco(sessione.get("u", ""), per_entrare=True):  # bloccato anche a mano nel database: fuori da ogni dispositivo
         return None
     return {"t": firmata.timestamp(), **sessione}  # i piu' vecchi non avevano l'ora scritta dentro: vale quella della firma
 

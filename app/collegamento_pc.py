@@ -428,28 +428,34 @@ async def riammetti(utente: str, pc_id: str) -> None:
 # Un PC acceso il cui codice non vale piu' (password cambiata, «Esci da tutti», codice scaduto) non e' «spento»: chi ci sta
 # davanti legge «PC1 spento» e non capisce. Resta segnato finche' non lo si ricollega da li', con un tocco su «Avvia».
 
+def _da_rifare(dati: dict, pc_id: str = "") -> None:
+    for chi, voce in (dati.get("_pc_code") or {}).items():
+        if (not pc_id or chi == pc_id) and isinstance(voce, dict):
+            voce["rifare"] = True
+
+
 def segna_da_rifare(utente: str, pc_id: str = "") -> None:
     """Il codice di quel PC (o di tutti, senza pc_id) non vale piu'. Solo i PC che l'account conosce, e si scrive una volta."""
-    def aggiorna(dati: dict) -> None:
-        for chi, voce in (dati.get("_pc_code") or {}).items():
-            if (not pc_id or chi == pc_id) and isinstance(voce, dict):
-                voce["rifare"] = True
-
-    preferenze.aggiorna_interni(utente, aggiorna)
+    preferenze.aggiorna_interni(utente, lambda dati: _da_rifare(dati, pc_id))
 
 
 def codice_rifiutato(codice: str, pc_id: str) -> None:
     """Un PC ha bussato con un codice che non vale: se e' uno dell'account che dice, lo si segna da ricollegare. Il nome sta
-    scritto nel codice, che puo' essere inventato: conta solo se quell'account ha gia' un PC con quell'identita'."""
+    scritto nel codice, che puo' essere inventato o una copia vecchia: conta solo se quell'account ha gia' un PC con
+    quell'identita', e se da quando e' entrato l'ultima volta il codice di quel PC puo' davvero essere finito."""
     parti = str(codice or "").strip().split(".")
-    if len(parti) not in (3, 4) or parti[0] != "jackpc" or not pc_id:
+    if len(parti) not in (3, 4) or parti[0] != "jackpc" or not pc_id or not _ESADECIMALE.fullmatch(parti[2]):
         return
     try:
         utente = base64.urlsafe_b64decode(parti[1] + "=" * (-len(parti[1]) % 4)).decode()
     except (ValueError, UnicodeDecodeError):
         return
-    voce = _conosciuti(utente).get(pc_id)
-    if isinstance(voce, dict) and not voce.get("rifare") and pc_id not in _AGENTI.get(utente, {}):
+    dati = preferenze.interni(utente)
+    voce = (dati.get("_pc_code") or {}).get(pc_id)
+    if not isinstance(voce, dict) or voce.get("rifare") or pc_id in _AGENTI.get(utente, {}):
+        return
+    finito = max(float(dati.get("_sessioni_chiuse_fino") or 0), time.time() - PERIODO_CODICE)  # password cambiata, «Esci da tutti», scaduto
+    if float(voce.get("visto") or 0) <= finito:
         segna_da_rifare(utente, pc_id)
 
 
@@ -473,9 +479,10 @@ def _chiudi_intanto(ws) -> None:
 
 async def password_cambiata(utente: str) -> int:
     """I PC si staccano, e anche quelli spenti andranno ricollegati: chi guarda l'elenco lo legge."""
-    with contextlib.suppress(Exception):  # la password e' gia' cambiata: un database lento non deve far sembrare il contrario
+    staccati = await chiudi_tutti(utente)  # per prima cosa: un database lento non deve tenerli attaccati...
+    with contextlib.suppress(Exception):  # ...ne' far sembrare che la password non sia cambiata
         await asyncio.to_thread(segna_da_rifare, utente)
-    return await chiudi_tutti(utente)
+    return staccati
 
 
 async def chiudi_tutti(utente: str, motivo: str = "La password e' cambiata: ricollega il PC.") -> int:
@@ -497,10 +504,11 @@ async def chiudi_tutti(utente: str, motivo: str = "La password e' cambiata: rico
 async def revoca_tutti(utente: str) -> int:
     """«Esci da tutti gli altri dispositivi»: anche i PC si staccano e il loro codice smette di valere (con una
     sessione rubata si potevano comandare). Per ricollegarli basta toccare «Collega» su ognuno."""
-    await asyncio.to_thread(preferenze.aggiorna_interni, utente,
-                            lambda d: d.__setitem__("_pc_gen", int(d.get("_pc_gen") or 0) + 1))
-    with contextlib.suppress(Exception):
-        await asyncio.to_thread(segna_da_rifare, utente)
+    def metti(dati: dict) -> None:
+        dati["_pc_gen"] = int(dati.get("_pc_gen") or 0) + 1
+        _da_rifare(dati)
+
+    await asyncio.to_thread(preferenze.aggiorna_interni, utente, metti)
     return await chiudi_tutti(utente, "Sei uscito da tutti i dispositivi: ricollega il PC.")
 
 
