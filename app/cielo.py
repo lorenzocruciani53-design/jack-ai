@@ -90,7 +90,7 @@ _QUANDO_E_TEMPO = (r"(?:domani|dopodomani|oggi|stasera|stanotte|stamattina|stama
                    r"met(?:eo|o|io)|tempo|previsioni|temperatur\w+|pio(?:ve|ver|gg)\w*|nevic\w*|neve|sole|vento|nebbia|gradi|fa (?:freddo|caldo|bello|brutto)|fara)")
 _DAVANTI_A_UN_POSTO = re.compile(r"(?:^|[\s(«\"])(?:a|ad|in|da|di|del|dello|della|dei|degli|delle|dell'|d'|verso|su|per|zona|al|allo|alla|ai|agli|alle|all'|nel|nello|nella|nei|negli|nelle|nell'|sul|sullo|sulla|sui|sugli|sulle|sull'|tra|fra|lungo|sopra|sotto|"
                                  r"vicino|oltre|citta|paese|comune|localita|frazione|destinazione|partenza|arrivo|tappa|\d{1,5}(?:/?[a-z])?)$")
-_DA_SOLO_PRIMA = re.compile(rf"(?:^|^(?:(?:allora|scusa\w*|ma|ed?|o|invece|quindi|ciao|ehi|senti|jack|ok|poi|salve|buongiorno|buonasera)[ ,]*){{1,3}}|[.,;:!?\n(«\"-]\s*|(?:^|\s){_QUANDO_E_TEMPO}(?: (?:e|o|ma|e a))?)$")
+_DA_SOLO_PRIMA = re.compile(rf"(?:^|^(?:(?:allora|scusa(?:mi|te|temi)?|ma|ed?|o|invece|quindi|ciao|ehi|senti|jack|ok|poi|salve|buongiorno|buonasera)[ ,]*){{1,3}}|[.,;:!?\n(«\"-]\s*|(?:^|\s){_QUANDO_E_TEMPO}(?: (?:e|o|ma|e a))?)$")
 # Un indirizzo non e' un posto di cui si chiede il tempo: la via e il numero non servono e restano qui.
 _UNA_VIA = re.compile(r"(?:bar|ristorante|trattoria|pizzeria|hotel|albergo|agriturismo|campeggio|studio|palestra|parrocchia|scuola|ospedale|stadio|ufficio|officina|via|viale|vicolo|piazza(?! (?:armerina|brembana|al serchio))|piazzale|piazzetta|largo|corso|contrada|localita|loc|frazione|fraz|strada(?! (?:in |san zeno))|traversa|salita|calle|rione|quartiere|"
                       r"condominio|residence|lungomare|lungolago|lungarno|lungotevere|v\.le|p\.zza|p\.le|c\.so|c\.da)\.? \S")
