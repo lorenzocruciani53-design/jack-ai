@@ -214,6 +214,13 @@ for nome in ("ricerca_web", "ricerca_approfondita"):
         and not e["fonti"] and not any("web" in p for p in e["passi"]) and not any("web" in str(d) for t, d in eventi if t == "stato"), (uscite, viste[-1][-1], e, eventi))
 e = chiedi("cosa vuole da me Brambilla?", {"content": "", "tool_calls": [{"id": "c0", "type": "function", "function": {"name": "ricerca_web", "arguments": "{}"}}]}, "Non lo so.")
 chk("se l'AI non dice cosa cercare non parte la frase dell'utente", not uscite and viste[1][-1]["content"] == C.NON_SI_CERCA, (uscite, viste[-1][-1]))
+# L'AI che cerca la frase dell'utente com'e', o il nome di uno dei suoi: esce solo l'argomento (app/smista.py, 24/12/2026).
+SUA = "sono in malattia ma domani ho il dentista, posso uscire di casa?"
+for nome in ("ricerca_web", "ricerca_approfondita"):
+    e = chiedi(SUA, cerca(SUA, nome), "Sì, per la visita.")
+    chk(f"la sua frase non esce com'era ({nome})", "malattia dentista uscire casa" in uscite and not any("ho il dentista" in u for u in uscite), uscite)
+e = chiedi("mio cognato Gaspare Verdolini mi ha denunciato, cosa rischio?", cerca("Gaspare Verdolini denuncia"), "Dipende dal reato.")
+chk("col solo nome di uno dei suoi non si cerca niente", not any("Verdolini" in u for u in uscite) and viste[1][-1]["content"] == R.smista.SOLO_L_ARGOMENTO, (uscite, viste[-1][-1]))
 aperte = []
 async def leggi_pagina(url): aperte.append(url); return "La pagina."
 R.webpage.leggi_pagina = leggi_pagina
@@ -227,6 +234,8 @@ e = chiedi("chi mi ha scritto oggi?", "Non lo so.", senza_strumenti=True)
 chk("se l'AI non puo' usare gli strumenti la frase non esce lo stesso", not uscite and e["reply"] == "Non lo so.", (uscite, e["reply"]))
 e = chiedi("quali sono le ultime notizie sullo sciopero dei treni di oggi?", "Eccole.", senza_strumenti=True)
 chk("... e una domanda sul mondo si'", len(uscite) >= 1, uscite)
+e = chiedi("ho un nodulo dietro l'orecchio e sto male, che notizie ci sono oggi sulle cure?", "Eccole.", senza_strumenti=True)
+chk("... senza i fatti suoi com'erano", len(uscite) >= 1 and not any("ho un nodulo" in u or "sto male" in u for u in uscite), uscite)
 e = chiedi("e ieri?", "Non lo so.", prima=PRIMA)
 chk("«e ieri?»: niente ricerca, e la nota c'e'", not uscite and NOTA in ultimo() and e["reply"] == "Non lo so.", (uscite, ultimo()[-200:]))
 e = chiedi("qual è il piatto tipico di Montelupo?", "Non ho informazioni su questo.", "Il pane.")

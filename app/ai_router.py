@@ -2428,6 +2428,12 @@ _SENZA_CERCARE = ("(Controllo automatico di Jack, non dell'utente) Hai risposto 
                   "nemmeno cosi' si trova, dillo e di' dove si controlla.")
 
 
+def _solo_l_argomento(cerca: da_cercare.Ricerca | None, chiesto, history) -> da_cercare.Ricerca | None:
+    """Una ricerca fatta con le parole dell'utente: se ci racconta di se' esce solo l'argomento (smista.al_motore, 24/12/2026)."""
+    testo = smista.al_motore(cerca.testo, chiesto, history) if cerca else ""
+    return cerca._replace(testo=testo) if testo else None
+
+
 def _parti_a_cercare(cerca: da_cercare.Ricerca, prefs: dict) -> asyncio.Task:
     return asyncio.create_task(ricerca_profonda.subito(cerca.testo, prefs["siti_consentiti"], cerca.recente))
 
@@ -2687,7 +2693,7 @@ async def chat_completion(
     puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
-    cerca = da_cercare.cosa_cercare(chiesto, history, adesso_da_lui) if puo_cercare else None
+    cerca = _solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
     certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
     # «Quanto fa il 20% di 135?» lo sa il programma: subito, giusto, e senza consumare un'AI (conti_detti.py, 24/12/2026).
@@ -3141,10 +3147,10 @@ async def chat_completion(
                 return {**_chiudi(stato, da_solo), "rileggi": None}
             raise
         supporta_tool = False
-        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(chiesto) and not da_cercare.cose_sue(chiesto):
+        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(chiesto) and not da_cercare.cose_sue(chiesto) and (al_motore := smista.al_motore(chiesto, chiesto, history)):
             _passo(stato, _STATO_STRUMENTI["ricerca_web"])
             # Si cerca la domanda, non il testo dell'allegato (che non deve finire a un motore di ricerca).
-            risultati = await asyncio.to_thread(search.web_search, chiesto)  # mai il server fermo per tutti
+            risultati = await asyncio.to_thread(search.web_search, al_motore)  # mai il server fermo per tutti
             _emetti_fonti(stato, risultati)
             messages.insert(1, {"role": "system", "content": f"Risultati di una ricerca web:\n{risultati}"})
         data = await _chiama_con_riserve(messages, model, tools=None)
@@ -3158,7 +3164,7 @@ async def chat_completion(
     if (puo_cercare and normale and supporta_tool and not msg.get("tool_calls") and not stato.get("letto_web") and not ricerca
             and da_cercare.rinuncia(msg.get("content")) and da_cercare.domanda_da_cercare(chiesto, history)):
         # «Non ho informazioni», «guarda sul sito ufficiale», senza aver cercato: si cerca e si risponde di nuovo.
-        cerca = da_cercare.ricerca_di_riserva(chiesto, history, adesso_da_lui)
+        cerca = _solo_l_argomento(da_cercare.ricerca_di_riserva(chiesto, history, adesso_da_lui), chiesto, history)
         if not cerca:
             non_sa = _SENZA_CERCARE  # da sola la domanda non basta per cercare («e quanto costa?»): ci pensa l'AI
         else:
@@ -5500,6 +5506,11 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             argomenti.get("query") or argomenti.get("url"), stato.get("chiesto"), stato.get("privata")):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": conoscenti.NON_SI_CERCA})
         return
+    if nome in ("ricerca_web", "ricerca_approfondita"):   # la sua frase com'era e i nomi di chi conosce restano qui (24/12/2026)
+        argomenti["query"] = smista.al_motore(argomenti.get("query"), stato.get("chiesto") or stato["user_message"], messages)
+        if not argomenti["query"]:
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": smista.SOLO_L_ARGOMENTO})
+            return
     username = stato["username"]
     prefs = stato["prefs"]
     user_message = stato["user_message"]

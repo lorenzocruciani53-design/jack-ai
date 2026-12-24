@@ -125,6 +125,7 @@ stato comune regione provincia ministero agenzia entrate poste polizia carabinie
 imu tari tasi irpef irap iva tfr tfm naspi dis coll rol ccnl rsu cud cu unico anf auu adi sfl ape ires ztl gpl rc abs esp adas usb hdmi ssd hdd ram cpu gpu vpn dns ip ssh pdf jpg png csv xml html css sql
 json led lcd oled wifi bluetooth nfc sim esim sms mms gps qr pin puk imei otp atm pos iban bic swift sepa btp bot cct etf taeg tan tasso isin haccp scia cila ape epc pvc abs hiv hpv psa tsh ves pcr
 tac rmn ecg dsa adhd bes pei pdp dop igp bio fans tso nhs esta eta etias ehic team ape iso din cee ce uni ice bmi imc
+down asperger alzheimer parkinson crohn covid tourette basedow hashimoto erasmus
 gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre lunedi martedi mercoledi giovedi venerdi sabato domenica natale pasqua pasquetta capodanno
 ferragosto epifania befana carnevale halloween immacolata santo stefano quaresima avvento
 iphone ipad ipod macbook imac airpods apple watch android samsung galaxy xiaomi redmi poco huawei honor motorola oppo realme oneplus nothing pixel google nokia sony xperia lg asus acer lenovo
@@ -145,11 +146,12 @@ novalgina efferalgan nurofen aulin xanax lexotan tavor eutirox cortisone bentela
 _DI_CASA = frozenset("mamma papa nonna nonno zia zio babbo".split())                      # non dicono chi e'
 _NON_E_UN_NOME = {"aurora": "boreal", "franco": "svizzer", "franchi": "svizzer", "rosa": ""}  # «aurora boreale», «cambio franco svizzero»
 # Dopo una di queste viene spesso il nome di una persona o di una ditta.
+_CHI_E = (r"dott?|dottor(?:e|essa|i)?|dottssa|prof|profssa|professor(?:e|essa|i)?|ing|ingegner[ei]?|avv|avvocat[oa]|geom|geometra|rag|ragionier[ea]|maestr[oa]|capo|"
+          r"titolare|responsabile|direttor[ei]|direttrice|colleg(?:a|hi|he)|amic(?:o|a|i|he)|vicin[oaie]|padron[ea]|padrone di casa|inquilin[oaie]|coinquilin[oaie]|zi[oa]|cugin[oaie]|cognat[oaie]|nipot[ei]|"
+          r"suocer[oaie]|figli[oa]|fratell[oi]|sorell[ae]|marito|moglie|compagn[oa]|fidanzat[oa]|ragazz[oa]|nonn[oa]|mamma|papa|madre|padre|famiglia|ditta|azienda|societa|impresa|studio|negozio|"
+          r"ristorante|pizzeria|bar|officina|hotel|albergo|clinica|cooperativa|agenzia")
 _PRIMA_DI_UN_NOME = re.compile(
-    r"\b(?:signor[aei]?|sig|sigra|dott?|dottor(?:e|essa|i)?|dottssa|prof|profssa|professor(?:e|essa|i)?|ing|ingegner[ei]?|avv|avvocat[oa]|geom|geometra|rag|ragionier[ea]|maestr[oa]|capo|"
-    r"titolare|responsabile|direttor[ei]|direttrice|colleg(?:a|hi|he)|amic(?:o|a|i|he)|vicin[oaie]|padron[ea]|padrone di casa|inquilin[oaie]|coinquilin[oaie]|zi[oa]|cugin[oaie]|cognat[oaie]|nipot[ei]|"
-    r"suocer[oaie]|figli[oa]|fratell[oi]|sorell[ae]|marito|moglie|compagn[oa]|fidanzat[oa]|ragazz[oa]|nonn[oa]|mamma|papa|madre|padre|famiglia|ditta|azienda|societa|impresa|studio|negozio|"
-    r"ristorante|pizzeria|bar|officina|hotel|albergo|clinica|cooperativa|agenzia|di nome|si chiama|mi chiamo|chiamat[oa]|cognome|(?:lavor\w+|assunt[oa]|stage|colloquio|licenziat[oa]|contratto) "
+    r"\b(?:signor[aei]?|sig|sigra|" + _CHI_E + r"|di nome|si chiama|mi chiamo|chiamat[oa]|cognome|(?:lavor\w+|assunt[oa]|stage|colloquio|licenziat[oa]|contratto) "
     r"(?:a|al|alla|da|dal|dalla|in|per|per la|presso|con))\W*$")
 _UNA_PAROLA = re.compile(r"[^\W\d_]+")
 _GRIDA = 0.6        # tante maiuscole cosi' in una riga: scrive tutto maiuscolo, e non vogliono dire niente
@@ -206,3 +208,78 @@ def pulisci(detto: str, letto: str) -> str:
     tenute = [p for p, dopo in zip(parole, [*parole[1:], ""]) if _puo_uscire(p, dopo, lette)]
     parole = " ".join(tenute[:PAROLE])
     return parole if len(tenute) >= 2 and len(parole) >= 8 and not da_cercare._DATI_PERSONALI.search(parole) else ""
+
+
+# L'app che cerca da sola, e a volte l'AI, mandavano al motore la frase dell'utente com'era («sono in malattia ma domani ho il dentista, posso uscire?»), o il nome
+# di uno dei suoi (24/12/2026): di «mio cognato Gaspare Verdolini mi ha denunciato» basta la denuncia. Un nome detto senza dire che e' dei suoi si cerca.
+_DEI_SUOI = re.compile(r"(?:\b(?:mi[oae]|miei|nostr[oaie]) (?:ex |nuov[oa] |vecchi[oa] |futur[oa] )?(?:ex|" + _CHI_E + r")(?: di (?:lavoro|casa|banco|classe|sopra|sotto))?(?: si chiama)?|"
+                       r"\b(?:signor[aei]?|sig|sigra)|\bmi chiamo|\bmio nome e'?|\blavor(?:o|avo|iamo)(?: \w+){0,4}? (?:alla|da|dalla|presso|per|per la))\W*$")
+_DI_SE = re.compile(r"\b(?:io|mi|me|mi[oae]|miei|ho|sto|avevo|ero|lavoro|abito|vivo|prendo|guadagno|noi|abbiamo|siamo|nostr[oaie])\b|(?:^|\b(?:e|ma|se|io|perche|siccome|non) )sono\b")
+_DI_FILA = 5        # tante parole di seguito uguali alle sue: e' la sua frase
+# Al posto dei risultati, quando tolte le cose sue non resta niente da cercare.
+SOLO_L_ARGOMENTO = ("NON CERCATO: a un motore di ricerca non si mandano frasi dell'utente su di se' ne' nomi di chi conosce. Se serve ancora, richiama lo strumento con 4-9 "
+                    "parole solo sull'argomento, senza fatti suoi; se no rispondi con quello che sai, senza dire di aver cercato sul web.")
+
+
+def al_motore(ricerca, chiesto, history=()) -> str:
+    """Quello che va al motore, chiunque cerchi (l'app da sola o l'AI): le parole com'erano, o solo quelle che contano se ripetono una frase in cui l'utente
+    parla di se'. "" se non resta niente da cercare. Senza ricerca vale il messaggio dell'utente."""
+    chiesto = chiesto if isinstance(chiesto, str) else ""
+    ricerca = (ricerca if isinstance(ricerca, str) and ricerca.strip() else chiesto)[:2000]
+    if da_cercare._CERCA_TU.search(_senza_accenti(chiesto[:2000])):   # «cercami su internet…»: lo vuole lui, con le sue parole
+        return ricerca
+    if _e_la_sua(ricerca, chiesto):
+        parole = _PAROLA_INTERA.findall(da_cercare._pulita(ricerca))
+        dicono = [p for i, p in enumerate(parole) if p.isdigit() or manuale.parole_piene(p) or _senza_accenti(p) in ("non", "senza") and _nega(parole[i + 1:i + 5])]
+        return pulisci("CERCA " + " ".join(dicono), ha_letto(chiesto, history))
+    if not (nomi := _nomi_dei_suoi("\n".join([chiesto, *(m["content"][:1500] for m in list(history or ())[-8:] if m.get("role") == "user" and isinstance(m.get("content"), str))]))):
+        return ricerca
+    resta = " ".join(p for p in ricerca.split() if not nomi & {_senza_accenti(x) for x in _UNA_PAROLA.findall(p)})
+    return ricerca if resta == " ".join(ricerca.split()) else resta if len(resta.split()) > 1 else ""
+
+
+_PAROLA_INTERA = re.compile(r"[^\W_]+")
+_IN_MEZZO = frozenset("mi ti ci vi si lo la li le gli ne me te ce ve se l un una il i ho hai ha abbiamo hanno avevo aveva e sono era ero stato stata ancora".split())
+
+
+def _nega(dopo: list[str]) -> bool:
+    """«Non pagato», «non mi paga», «non ho ancora pagato»: il «non» resta se la prima parola che conta viene subito."""
+    prima = next((p for p in dopo if _senza_accenti(p) not in _IN_MEZZO), "")
+    return bool(prima) and bool(manuale.parole_piene(prima))
+
+
+def _e_la_sua(ricerca: str, chiesto: str) -> bool:
+    """Le parole da cercare sono una frase dell'utente, in cui parla di se'?"""
+    q, sue = (_PAROLA_INTERA.findall(_senza_accenti(t)) for t in (ricerca, chiesto[:2000]))
+    n = min(_DI_FILA, len(q))
+    if n < 3 or not _DI_SE.search(" ".join(q)):
+        return False
+    pezzi = {tuple(sue[i:i + n]) for i in range(len(sue) - n + 1)}
+    return any(tuple(q[i:i + n]) in pezzi for i in range(len(q) - n + 1))
+
+
+_PARTICELLA = re.compile(r"\b(?:D|De|Di|Del|Della|Dello|Dal|Dalla|Lo|La|Li)['’ ]$")   # «la signora D'Angelo», «mio cognato De Verdolini»
+
+
+def _nomi_dei_suoi(letto: str) -> set[str]:
+    """Il nome suo e di chi conosce: «mi chiamo…», «il mio capo…», «mia sorella…», «la signora…», «lavoro alla…», col cognome che segue."""
+    fuori: set[str] = set()
+    for riga in letto[:20000].splitlines():
+        lettere, fine = sum(map(str.isalpha, riga)), -1
+        grida = lettere > 3 and sum(map(str.isupper, riga)) > _GRIDA * lettere
+        for m in _UNA_PAROLA.finditer(riga):
+            n, grande = _senza_accenti(m[0]), m[0][0].isupper() and not grida
+            if len(n) < 3:   # la «D» di D'Angelo non stacca
+                continue
+            nome = n in conoscenti.NOMI and n not in _DI_CASA or n in conoscenti.COGNOMI
+            if grande and fine >= 0 and not riga[fine:m.start()].strip(" '’-") and (nome or n not in _SI_PUO):
+                eccolo = True   # il cognome, dopo il nome
+            elif _DEI_SUOI.search(_senza_accenti(_PARTICELLA.sub("", riga[max(0, m.start() - 60):m.start()])).replace(".", "")):
+                # In minuscolo solo se non e' una parola come le altre: «mio zio alcolizzato» no, «il mio capo verdolucci» si'.
+                eccolo = nome or n not in _SI_PUO and (grande or n.endswith("i") and len(n) > 4 and not _conosciuta(n) and bool(manuale.parole_piene(n)))
+            else:
+                eccolo = False
+            fine = m.end() if eccolo else -1
+            if eccolo:
+                fuori.add(n)
+    return fuori
