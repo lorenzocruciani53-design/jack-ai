@@ -233,6 +233,14 @@ chk("chi ha scelto la lingua delle risposte ha ragione lui", V.nota_lingua("What
 canzone = [{"role": "user", "content": "metti una canzone"}, {"role": "assistant", "content": "Volentieri, che canzone vuoi?"}]
 chk("un titolo in risposta a Jack non e' un cambio di lingua", V.nota_lingua("The sound of silence", "", canzone) == "" and V.nota_lingua("The sound of silence") != ""
     and V.nota_lingua("Actually, what is the best song for a rainy day like this one?", "", canzone) != "")
+W = lambda m, storia=(), scelta="": bool(V.nota_lingua(m, scelta, storia, scritta=True))
+in_italiano = [{"role": "user", "content": "ciao, mi aiuti con la dichiarazione dei redditi?"}, {"role": "assistant", "content": "Certo."}]
+in_inglese = [{"role": "user", "content": "how do I clean a cast iron pan?"}, {"role": "assistant", "content": "Wipe it."}]
+chk("in chat scritta: la lingua di chi scrive (24/12/2026)", W("my phone died again") and W("what's the weather like in Rome tomorrow?") and W("¿cómo quito una mancha de vino de la camisa?") and W("je me suis coupé en épluchant des pommes de terre")
+    and W("как вывести пятно?") and W("and what about the handle?", in_inglese))
+chk("un testo straniero incollato, un titolo, due parole: niente", not W("Your account has been limited. Click here to verify it. " * 9) and not W("the sound of silence") and not W("bloccare i call center") and not W("job on call")
+    and not W("and what about the handle?", in_italiano) and not W("what's the weather like in Rome tomorrow?", (), "it") and not W("come si dice how are you in tedesco?"))
+chk("la nota arriva anche in chat", "scritta=not vocale" in (pathlib.Path(V.__file__).with_name("ai_router.py")).read_text(encoding="utf-8"))
 chk("chi parlava gia' inglese ci resta", V.nota_lingua("The second one", "", [{"role": "assistant", "content": "Sure! Which one do you want to hear?"}]) != "")
 chk("la voce non cambia a meta' risposta per un titolo", voce.lingua_del_testo("The Final Countdown.") == "it" and voce.lingua_del_testo("Mount Everest, at 8,849 metres.") == "en"
     and voce.lingua_del_testo("Сейчас три часа.") == "altra" and voce.voce_per("Сейчас три часа.", "") == voce._MULTILINGUE["f"])

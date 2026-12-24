@@ -288,8 +288,10 @@ def fatti_certi(messaggio: str, adesso: datetime | None = None) -> str:
         fuori += ("\n\n[Nota dell'app, conti esatti con date e ore fatti da un programma: " + "; ".join(con_date)
                   + ". Usa questi, non rifarli a mente. Se l'utente intendeva un altro giorno o un'altra ora, rifalli con calcola.]")
     elif a_meta := tempo.giorni_a_meta(testo, adesso or datetime.now()):
+        suo = re.search(r"(?i)\b(?:riassu|corregg|traduc|accorcia)", testo)  # il testo c'e' gia': «dal 3 al 28» non diventa «da domenica 3» (24/12/2026)
         fuori += ("\n\n[Nota dell'app, i giorni detti a metà: " + "; ".join(a_meta) + ". Scegli dal senso se è quello che viene o quello passato. Nel testo lascia i "
-                  "giorni come li ha detti l'utente: mese, anno o giorno della settimana aggiungili solo se servono, e allora questi.]")
+                  "giorni come li ha detti l'utente" + (", senza aggiungere mese, anno o giorno della settimana.]" if suo else
+                                                        ": mese, anno o giorno della settimana aggiungili solo se servono, e allora questi.]"))
     return fuori
 
 

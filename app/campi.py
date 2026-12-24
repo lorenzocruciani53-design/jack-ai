@@ -252,7 +252,7 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (AZIONE, 6, r"\b(?:ricordati che|ricorda che|tieni a mente|segnati|memorizza|dimentica(?:ti)? (?:che|di quello)|remember that)\b"),
     # --- testo da scrivere
     (TESTO, 8, rf"\b(?:scriv(?:i|imi|ere|imelo|imela|ete|igli|ile)|riscriv\w+|compon\w+|redig\w+|prepara\w*|butta(?:mi)? giu|write|rewrite|draft|escribe\w*|redacta|ecri[st]|redige|schreib\w*)\b.{{0,60}}\b{_COSE_DA_SCRIVERE}\b"),
-    (TESTO, 8, r"\b(?:riscriv\w+|riformul\w+|parafras\w+|correggi\w*|correggere|correzione|rendi(?:la|lo|mela|melo|mi)?\b.{0,25}\b(?:piu|meno)|accorcia\w*|allunga\w*|migliora\w*|sistema(?:mi)? (?:questo|questa|il|la) (?:testo|frase|mail|messaggio)|rephrase|reword|proofread|corrige|corriger?|korrigier\w*)\b"),
+    (TESTO, 8, r"\b(?:riscriv\w+|riformul\w+|parafras\w+|correggi\w*|correggere|correzione|rendi(?:la|lo|mela|melo|mi)\b.{0,25}\b(?:piu|meno)|rendi (?=piu|meno|quest|(?:il|la|l') ?(?:testo|frase|messaggio|mail|email|lettera|annuncio|risposta|post|bio)).{0,40}\b(?:piu|meno)|accorcia\w*|allunga\w*|migliora\w*|sistema(?:mi)? (?:questo|questa|il|la) (?:testo|frase|mail|messaggio)|rephrase|reword|proofread|corrige|corriger?|korrigier\w*)\b"),
     (TESTO, 8, r"\b(?:rendi(?:mi|l[oa]|mel[oa])?|(?:puoi|potresti|riesci a|vorrei) render(?:e|l[oa]|mel[oa]))\b.{0,30}\b(?:(?:in)?formal\w+|professional\w+|gentil\w+|cortes\w+|educat\w+|simpatic\w+|"
                r"elegant\w+|scorrevol\w+|convincent\w+|semplice|brev\w+)\b"),
     (TESTO, 7, r"\b(?:cosa|che) (?:gli|le|gli|ti|vi)? ?(?:rispond\w+|scriv\w+|posso (?:rispondere|scrivere))\b|\bcome (?:gli |le |lo |la |glielo |gliela )?(?:rispond\w+|scriv(?:o|ere)|dico gentilmente|glielo dico|lo dico|posso (?:dire|dirlo|dirgli|dirle|rispondere|scrivere))\b"),
@@ -607,6 +607,24 @@ def _sicurezza(p: float) -> int:
     return 2 if p >= 0.8 else 1 if p >= 0.5 else 0
 
 
+# Il suo testo in un altro tono, coi due punti prima: «scrivilo in modo piu' educato: …», «fallo suonare meno arrabbiato: …», «togli le ripetizioni: …». Quello che
+# c'e' dopo i due punti (vigili, rimborsi, riunioni) portava altrove (24/12/2026).
+_RE_RIFARE = re.compile(r"^(?:.{0,30}\b)?(?:(?:(?:ri)?scriv\w*|riformul\w*|dill[oa]|fall[oa]|rend(?:il[oa]|imel[oa]|erl[oa])|rendi(?= piu| meno| quest| (?:il|la|l') ?(?:testo|frase|messaggio|mail|email|lettera|annuncio|risposta|post|bio))|cambial[oa]|mettil[oa])\b.{0,40}\b(?:piu|meno|in modo|in tono|con un tono|dando del|dal tu)\b[^:?!.]{0,60}:"
+                        r"|togl\w+ (?:tutte )?(?:le|queste) ripetizion\w+[^:]{0,40}:)")
+
+
+# «Un sms ai clienti: chiudiamo dal 5 al 12», «descrizione per vendere un tavolo: 160x90»: i numeri lo facevano sembrare un conto, «il regalo di compleanno» un'idea
+# da trovare. Chi comincia dal genere di testo vuole il testo, se dice «scrivi», o se dopo c'e' cosa scriverci o quanto lungo (24/12/2026). «WhatsApp su un
+# tablet», «avviso bonario a rate» e «biglietto per Milano» no: quelli si cercano.
+_GENERE_DI_TESTO = (r"(?:bell\w+ |brev\w+ |piccol\w+ |cort\w+ )?(?:sms|messaggio|messaggino|whatsapp|mail|email|e-mail|pec|lettera|post|didascalia|caption|annuncio|descrizione|recensione|bio|"
+                    r"cartello|avviso|circolare|volantino|slogan|discorso|ringraziamento|auguri|invito|dedica|presentazione)\b(?: (?!che\b|dell\w\b|del\b|dal\w*\b|dai\b)\w+){0,3}? (?:a|ai|al|alla|allo|agli|alle|per)\b")
+_PRIMA_DI_CHIEDERE = r"^(?:(?:ciao|jack|scusa|senti|ok|allora|per favore|mi|puoi|potresti|riesci a)[ ,]+){0,3}"
+_RE_UN_TESTO_PER = re.compile(
+    rf"{_PRIMA_DI_CHIEDERE}(?:scriv(?:i|imi|ere|ici)|fammi|prepara(?:mi)?|crea(?:mi)?|mi serve|mi servirebbe|butta(?:mi)? giu|inventa(?:mi)?) (?:un[ao']? ?|il |la |gli |due |qualche )?{_GENERE_DI_TESTO}|"
+    rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|due |qualche )?{_GENERE_DI_TESTO}[^:]{{1,90}}(?::|\b\d+ (?:parole|caratteri|battute|righe)\b)|"
+    rf"{_PRIMA_DI_CHIEDERE}un[ao']? ?{_GENERE_DI_TESTO}[^,]{{1,60}},")
+
+
 def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), allegato: bool = False,
           vettore=None) -> tuple[str, int]:
     """Il campo del messaggio e quanto e' sicuro (0, 1, 2). `prima`: i messaggi dell'utente nella stessa chat, dal piu'
@@ -616,6 +634,9 @@ def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), 
     testo = (messaggio or "").strip()
     if not testo:
         return (RIASSUNTO, 1) if allegato else (CHIACCHIERA, 0)
+    comincia = _piatto(testo[:200])
+    if len(testo) > 40 and _RE_RIFARE.match(comincia) or "?" not in testo[:160] and _RE_UN_TESTO_PER.match(comincia):
+        return TESTO, 2
     nome, p, punti = _giudizio(testo, vettore)
     if allegato and nome in (DOMANDA, CHIACCHIERA) and punti < 6:
         nome, p, punti = RIASSUNTO, 0.6, 6

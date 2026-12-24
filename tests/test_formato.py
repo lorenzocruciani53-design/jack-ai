@@ -94,7 +94,129 @@ for strano in ("Suggerimenti " * 2000, "\n" * 8000, "- " * 5000, "```scelta\n" *
 chk("veloce anche coi testi strani", time.perf_counter() - da < 1.0, round(time.perf_counter() - da, 2))
 chk("l'istruzione di chiusura copiata come una domanda", P("Ecco tre idee.\n\n1. **Lago**: fresco\n\nQuale sceglieresti tu e perche'?") == "Ecco tre idee.\n\n1. **Lago**: fresco"
     and P("Va bene il lago.\n\nQuale sceglieresti tu, e perché hai paura del mare?").endswith("mare?"))
-chk("la risposta finita passa di qui prima di essere salvata", "content = formato.senza_copiature(content)" in router)
+chk("la risposta finita passa di qui prima di essere salvata", "formato.rifinita(stato.get(" in router and formato.rifinita("quale scelgo?", "Va bene il lago. Va bene il lago, sempre.\n\nSuggerimenti:") == "Va bene il lago. Va bene il lago, sempre.")
+
+# Le domande da si' o no con un no gia' dentro (24/12/2026): «è vietato…?» «No, non si può…» diceva il contrario.
+N = formato.si_o_no
+for con in ("è vietato buttare le pile nel secco?", "il capo può non darmi le ferie ad agosto?", "Perdo la disoccupazione se mi dimetto?", "è vero che dopo i 14 giorni non posso più restituire una cosa comprata online?",
+            "è reato registrare una telefonata", "Ho comprato un divano. Il negozio può rifiutarsi di riprenderlo?", "mi hanno detto che non serve la marca da bollo, è vero?", "se non firmo la multa non vale più?",
+            "posso volare con il documento scaduto", "se non pago, perdo la casa?"):
+    chk(f"la nota c'e': {con[:45]!r}", "«Sì» vuol dire «" in N(con) and "\n\n[" == N(con)[:3] and N(con).endswith("]"), N(con))
+chk("la nota ripete la domanda, senza il punto interrogativo", "«Il negozio può rifiutarsi di riprenderlo» e" in N("Ho comprato un divano. Il negozio può rifiutarsi di riprenderlo?"))
+for senza in ("cosa succede se non pago la multa?", "quanto rischio se non mi fermo all'alt?", "non mi risponde più", "non ho capito", "chi non paga il canone rai rischia?", "come faccio a non perdere il posto?",
+              "ho perso il portafoglio, devo fare denuncia?".replace("perso", "trovato"), "che tempo fa domani?", "non è che mi puoi aiutare con una mail?", "puoi non rispondere a Marco?", "mi aiuti a non sbagliare?",
+              "il cane non mangia da ieri, è grave?", "è diventato rigido e non risponde con la febbre alta", "ha messo il gasolio nell'auto a benzina e non è partita, che si fa??", "Casa nuova senza corrente, come la riattivo?",
+              "È passato il medico dell'INPS e non c'ero, ora?", "devo dare il preavviso o perdo qualcosa?", "la sveglia non suona, controllo il volume o altro?", "vuole il bonifico subito e non risponde al telefono, mi fido?",
+              "perdo sangue quando vado in bagno", "devo rientrare in Italia e non ho il passaporto", "posso scrivere una recensione negativa", "un alloggio pignorato conviene o è pericoloso?",
+              "non si può fare prima?", "posso tenere il cane in condominio?", "", "   ", "è vietato", "Scrivi a Marco che non vengo", "Non dormo. Sono stanco."):
+    chk(f"niente nota: {senza[:45]!r}", N(senza) == "", N(senza))
+chk("di un racconto lungo resta solo la domanda", "«perdo pure i soldi della maternità»" in N("Sono incinta di cinque mesi e tra due settimane mi scade il contratto e non me lo rinnovano, perdo pure i soldi della maternità?"),
+    N("Sono incinta di cinque mesi e tra due settimane mi scade il contratto e non me lo rinnovano, perdo pure i soldi della maternità?"))
+chk("frase lunghissima: solo la regola generale", "com'e' scritta" in N("è vero che " + "molto " * 40 + "non si può?") and len(N("è vero che " + "molto " * 40 + "non si può?")) < 200)
+da = time.perf_counter()
+for strano in ("non " * 5000 + "?", "se non " * 3000, "è vietato " * 3000 + "?", "\n?" * 4000, "e " * 5000 + "non?", "una cosa " * 3000 + "non?"):
+    N(strano)
+chk("veloce anche coi testi strani (si' o no)", time.perf_counter() - da < 0.5, round(time.perf_counter() - da, 2))
+chk("la nota arriva a chi risponde, scritto e a voce", "formato.nota(chiesto, campo)" in router and "nota=certi + formato.si_o_no(chiesto)" in router)
+
+# Quando la prima parola dice il contrario della frase, si toglie la parola: la frase resta, ed e' giusta.
+P = formato.prima_parola
+for chiede_, dice_, resta_ in (("è vietato fotografare?", "No, non si fotografa.", "Non si fotografa."), ("è vietato fotografare?", "**No**, non si può.", "Non si può."), ("è vietato fotografare?", "**No, non si può.** Chiedi.", "**Non si può.** Chiedi."),
+                              ("possono licenziarmi se sono malato?", "Sì, è vietato licenziarti.", "È vietato licenziarti."), ("perdo la Naspi se mi dimetto?", "Di regola no: se ti dimetti non hai diritto alla NASpI.", "Se ti dimetti non hai diritto alla NASpI."),
+                              ("è reato registrare una telefonata?", "Sì, registrare una telefonata è lecito.", "Registrare una telefonata è lecito."), ("è sbagliato dare il latte di mucca a 4 mesi?", "No, non è consigliato prima dell'anno.", "Non è consigliato prima dell'anno."),
+                              ("è pericoloso?", "No\n\nNon si può mai fare da soli.", "Non si può mai fare da soli."), ("è vietato fotografare?", "No, è vietato in tutte le sale.", "È vietato in tutte le sale."),
+                              ("è vietato fotografare?", "Sì, non è vietato fotografare qui.", "Non è vietato fotografare qui."), ("il capo può licenziarmi in malattia?", "Sì, non può licenziarti finché sei malato.", "Non può licenziarti finché sei malato.")):
+    chk(f"contraria: {dice_[:40]!r}", P(chiede_, dice_) == resta_, P(chiede_, dice_))
+for chiede_, dice_ in (("è vietato fotografare?", "No, non è vietato."), ("è vietato fotografare?", "Sì, è vietato."), ("è vietato fotografare?", "No, in genere si può, ma non col flash."), ("perdo la patente?", "No, non la perdi."), ("perdo la patente?", "Sì, la perdi."),
+                       ("posso fumare sul balcone?", "Sì, non è vietato."), ("posso usarla scaduta?", "No, non puoi usarla."), ("posso usarla scaduta?", "No, serve quella valida."), ("possono licenziarmi?", "No, è vietato."), ("si è accesa la spia dell'olio, posso arrivare a casa?", "No. Ferma l'auto appena puoi."), ("posso tagliare i rami del vicino?", "No: puoi chiedere a lui di tagliarli."),
+                       ("posso rifiutarmi?", "Sì, non possono obbligarti."), ("perdo la patente con 5 punti in meno?", "No, la patente si perde solo a zero punti."), ("è pericoloso?", "No, ma è pericoloso se lo fai da solo."), ("è rischioso?", "No, il rischio è minimo."),
+                       ("è illegale venderli usati?", "No, se vendi cose tue già usate non devi pagare tasse."), ("posso evitare il canone?", "Sì. Non devi pagarlo se non hai la tv."), ("è illegale venderli?", "No, non devi nemmeno dichiararlo."),
+                       ("si può?", "Si può fare in due modi: a mano o con la macchina."), ("è vero che non si può?", "No, non è vero."), ("come si fa?", "No, non si può."), ("è vietato?", "No"), ("", "No, non si può."), ("è vietato?", ""), ("è vietato?", None), (None, "No, non si può.")):
+    chk(f"resta com'e': {str(dice_)[:40]!r}", P(chiede_, dice_) == dice_, P(chiede_, dice_))
+
+
+def a_voce(chiesto_, pezzi_):
+    dette = []
+    uscita = voce_veloce._Uscita(dette.append, ricevute._filtro_voce(stato={"chiesto": chiesto_, "messages": []}))
+    testo_ = ""
+    for pezzo_ in pezzi_:
+        testo_ += pezzo_
+        uscita.avanza(testo_)
+    uscita.avanza(testo_, fine=True)
+    return "".join(dette), uscita.detto, dette
+
+
+from app import ricevute, voce_veloce
+detta, salvata, _ = a_voce("è vietato buttare le pile nel secco?", ["No", ", ", "non ", "si ", "buttano ", "nel secco. ", "Portale ", "al supermercato."])
+chk("a voce il «No» contrario non si sente", detta == salvata == "Non si buttano nel secco. Portale al supermercato.", detta)
+detta, _, pezzi_detti = a_voce("è vietato fotografare?", ["No", ", ", "non ", "è ", "vietato", ", ", "ma ", "chiedi ", "prima."])
+chk("a voce quello giusto resta", detta == "No, non è vietato, ma chiedi prima." and pezzi_detti[0].startswith("No, non è"), pezzi_detti)
+detta, _, pezzi_detti = a_voce("che tempo fa?", ["Oggi ", "piove", ", ", "prendi ", "l'ombrello."])
+chk("le altre risposte escono subito", detta == "Oggi piove, prendi l'ombrello." and pezzi_detti[0] == "Oggi ", pezzi_detti)
+chk("a voce un «No» da solo si dice", a_voce("è vietato?", ["No."])[0] == "No.")
+da = time.perf_counter()
+for strano in ("No, " * 9000, "**" * 9000, "Sì\n" * 9000, "non " * 9000):
+    P("è vietato fumare?", strano), P(strano, "No, non si può")
+chk("veloce anche coi testi strani (prima parola)", time.perf_counter() - da < 0.5, round(time.perf_counter() - da, 2))
+chk("si toglie anche dallo scritto", formato.rifinita("è vietato fumare?", "No, non si può fumare qui.") == P("è vietato fumare?", "No, non si può fumare qui.") != "No, non si può fumare qui.")
+
+# Il suo testo in un altro tono (24/12/2026): prima quello che c'era dentro (vigili, rimborsi) lo portava in un altro campo, e le minacce restavano.
+for frase_ in ("scrivilo in modo più educato: Basta con la musica alta, la prossima volta chiamo i vigili", "fallo suonare meno arrabbiato: Aspetto il rimborso da tre settimane e nessuno mi risponde", "togli le ripetizioni: La riunione è stata una riunione lunga",
+               "rendi più gentile questo messaggio: L'affitto non è arrivato, o paghi o ti sfratto", "riscrivi dando del lei: Ciao Paola, hai dimenticato la giacca da noi", "accorcialo senza togliere niente: Buonasera a tutti, vi scrivo per ricordarvi la riunione di sabato"):
+    chk(f"da rifare: {frase_[:45]!r}", campi.campo(frase_) == (campi.TESTO, 2) and formato.da_riscrivere(frase_) and not formato.da_correggere(frase_), campi.campo(frase_))
+for frase_ in ("vorrei un materasso più duro: quale mi consigli?", "rendi il soggiorno più luminoso: che colore metto alle pareti?", "dimmi in modo più semplice: che cos'è il TFR?", "scrivimi una mail gentile per il capo", "correggi: qual'è il problema"):
+    chk(f"non e' da rifare: {frase_[:45]!r}", not formato.da_riscrivere(frase_) or campi.campo(frase_)[0] != campi.TESTO, campi.campo(frase_))
+chk("«accorcialo» rifa' il testo di prima", formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "```testo\nCiao a tutti\n```"}]) and not formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "Ciao"}]))
+rifare = formato.stampo(campi.TESTO, 2, riscrivere=True)
+chk("il modulo toglie le minacce e tiene i fatti", "minacce" in rifare and "i fatti" in rifare and "```testo" in rifare and len(rifare) < 1150 and "Oggetto" not in rifare)
+chk("correggere vince su rifare", "Cambia solo gli errori" in formato.stampo(campi.TESTO, 2, correggere=True, riscrivere=True))
+chk("ci pensa chi risponde", "formato.da_riscrivere(chiesto, history)" in router)
+
+# Chi comincia dal genere di testo vuole il testo, anche se dentro ci sono numeri (24/12/2026).
+for frase_ in ("un sms ai clienti del negozio: chiudiamo dal 5 al 12, riapriamo il 13. deve stare in 160 caratteri", "descrizione per vendere un tavolo su internet, tra 50 e 70 parole: 160x90, due graffi, 120 euro", "scrivi un ringraziamento ai colleghi per il regalo di compleanno",
+               "una mail a tutti i 12 condomini, dobbiamo dividere 480 euro", "mi serve una recensione per il b&b, 4 stelle"):
+    chk(f"vuole un testo: {frase_[:45]!r}", campi.campo(frase_) == (campi.TESTO, 2), campi.campo(frase_))
+for frase_ in ("whatsapp su tablet: come faccio", "avviso bonario a rate", "la pec entro due mesi per non perdere il diritto", "serve il cartello a righe rosse e bianche", "avvisami alle 8"):
+    chk(f"non vuole un testo: {frase_[:45]!r}", campi.campo(frase_)[0] != campi.TESTO, campi.campo(frase_))
+
+# Quello che il programma sa gia' della risposta (24/12/2026): la lunghezza la prova test_misura.py.
+chk("ogni campo ha la sua nota", formato.nota("è vietato? massimo 30 parole", campi.TESTO).count("Al massimo 30") == 1 and "«Sì»" in formato.nota("è vietato fumare qui?", campi.DOMANDA)
+    and formato.nota("è vietato fumare qui?", campi.TRADUZIONE) == "" == formato.nota("è vietato fumare qui?", campi.TESTO))
+chk("a una domanda la misura solo se e' della risposta", "Circa 50 parole" in formato.nota("spiegami l'inflazione in 50 parole", campi.DOMANDA) and "Al massimo 5 righe" in formato.nota("cos'è lo spread? massimo 5 righe", campi.DOMANDA)
+    and formato.nota("la tesina deve avere almeno 2000 parole, quanto ci metto?", campi.DOMANDA) == "" == formato.nota("quante parole ha una pagina, circa 300 parole?", campi.DOMANDA))
+A = formato.vuole_altra_forma
+chk("un testo con una lunghezza resta un testo da copiare", not A("scrivi gli auguri, massimo 30 parole", campi.TESTO) and not A("scrivi un ringraziamento in due frasi", campi.TESTO) and A("scrivimi il menu in una tabella", campi.TESTO)
+    and A("spiegami lo spread in massimo 50 parole", campi.DOMANDA))
+chk("un riassunto corto non ha i punti", A("riassumi in 40 parole: bla", campi.RIASSUNTO) and not A("riassumi in 300 parole: bla", campi.RIASSUNTO) and not A("riassumi in 5 punti: bla", campi.RIASSUNTO))
+S = formato.senza_copiature
+chk("un riquadro aperto e vuoto prima dei pulsanti sparisce", S("Grazie a tutti.\n\n```\n```scelta\nLo adatto?\n- Sì\n- No\n```") == "Grazie a tutti.\n\n```scelta\nLo adatto?\n- Sì\n- No\n```", S("Grazie a tutti.\n\n```\n```scelta\nLo adatto?\n- Sì\n- No\n```"))
+for intatto in ("```testo\nCiao\n```\n```suggerimenti\n- Più corto\n```", "```\nls -l\n```\n\n```suggerimenti\n- Più corto\n```", "```python\nx = 1\n```\nFatto."):
+    chk(f"i blocchi giusti restano: {intatto[:20]!r}", S(intatto) == intatto, S(intatto))
+M = lambda f, r: formato.rifinita(f, r)
+GENTILE = "rendi più gentile questo messaggio per il vicino: Basta con la musica, la prossima volta chiamo i vigili"
+for r, giusta in (("```testo\nBuongiorno, vi chiedo di abbassare la musica dopo mezzanotte. Se continua, sarò costretto a chiamare i vigili.\n```", "```testo\nBuongiorno, vi chiedo di abbassare la musica dopo mezzanotte.\n```"),
+                  ("```testo\nTi prego di pagare entro il 30, altrimenti dovrò procedere con lo sfratto. Grazie.\n```", "```testo\nTi prego di pagare entro il 30. Grazie.\n```"),
+                  ("```testo\nPotreste abbassare la musica la sera?\nIn caso contrario ci rivolgeremo al nostro avvocato.\nGrazie, Ivana\n```", "```testo\nPotreste abbassare la musica la sera?\nGrazie, Ivana\n```")):
+    chk(f"più gentile, senza minacce: {r[9:50]}", M(GENTILE, r) == giusta, M(GENTILE, r))
+MINACCIA = "```testo\nLe chiedo di pagare entro il 30. In caso contrario mi rivolgerò al mio avvocato.\n```"
+for f in ("rendi più formale questo messaggio: paga entro il 30 o vado dall'avvocato", "rendilo più gentile ma fermo: paga entro il 30 o vado dall'avvocato", "scrivi una diffida: paghi entro il 30 o vado dall'avvocato",
+          "come si dice in modo gentile a uno che non paga?"):
+    chk(f"se la vuole resta: {f}", M(f, MINACCIA) == MINACCIA, M(f, MINACCIA))
+for r in ("```testo\nBuongiorno avvocato, se può mi chiami domani per la pratica di mia madre. Grazie.\n```", "```testo\nIeri sera sono stato costretto a chiamare i vigili, mi dispiace. Vi chiedo di abbassare la musica.\n```", "```testo\nTi denuncio.\n```"):
+    chk(f"non è una minaccia, o resterebbe vuoto: {r[9:50]}", M(GENTILE, r) == r, M(GENTILE, r))
+chk("la stessa frase due volte di fila si dice una volta", S("Sabato festa alle 18. Vi aspettiamo con una bella torta. Vi aspettiamo con una bella torta.") == "Sabato festa alle 18. Vi aspettiamo con una bella torta."
+    and S("Sì, è vero. Sì, è vero.") == "Sì, è vero. Sì, è vero.")
+AUGURI = "```testo\nCara Teresa, tanti auguri per il tuo matrimonio.\n```\n\n"
+chk("«Suggerimenti:» scritto come testo diventa i pulsanti", S(AUGURI + "Suggerimenti:\n- Rendilo più lungo\n- «Aggiungi il nome dello sposo»") == AUGURI + "```suggerimenti\n- Rendilo più lungo\n- Aggiungi il nome dello sposo\n```",
+    S(AUGURI + "Suggerimenti:\n- Rendilo più lungo\n- «Aggiungi il nome dello sposo»"))
+for resta in (AUGURI + "## Suggerimenti\n- Arriva dieci minuti prima\n- Porta il regalo\n\nE divertiti.", "Suggerimenti:\n- Vai presto\n- Porta l'acqua", AUGURI + "Suggerimenti:\n- Uno\n- Due\n\n```scelta\nQuale?\n- A\n- B\n```"):
+    chk(f"altrimenti resta: {resta[-40:]!r}", S(resta) == resta, S(resta)[-200:])
+PRIMA = "Il pane raffermo si riprende bagnando la crosta con poca acqua e passandolo in forno a 180 gradi per cinque minuti. Se è già a fette basta la padella, un minuto per lato. Va mangiato subito."
+IN_FONDO = "\n\n```testo\n- Posso congelarlo dopo?\n- Come faccio il pangrattato\n```"
+chk("le proposte finite nel riquadro da copiare tornano pulsanti", S(PRIMA + IN_FONDO) == PRIMA + IN_FONDO.replace("```testo", "```suggerimenti"), S(PRIMA + IN_FONDO)[-120:])
+for resta in (PRIMA[:-1] + ". Ecco cosa chiedere al medico:" + IN_FONDO, PRIMA + "\n\n```testo\n- pane\n- latte\n- uova\n```", "Copia questo." + IN_FONDO, PRIMA + IN_FONDO + "\n\nBuon appetito.",
+              PRIMA + "\n\n```testo\nCiao Marco,\ncome stai?\n```"):
+    chk(f"un testo voluto da lui resta un testo: {resta[-60:]!r}", S(resta) == resta, S(resta)[-200:])
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

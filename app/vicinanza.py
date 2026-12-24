@@ -257,6 +257,11 @@ def letta(detto: str) -> str:
     return {"pericolo": PERICOLO, "altri": ALTRI}[m[1]] if m else ""
 
 
+def chiede(messaggio) -> bool:
+    """Fa una domanda, o racconta soltanto?"""
+    return isinstance(messaggio, str) and bool(_CHIEDE.search(_liscio(messaggio)))
+
+
 def capisce(chiesto: str, history=()) -> str:
     """PERICOLO, ALTRI, SOLO, GIU, uno IN_DUBBIO o niente. Un «sì» alla domanda «stai pensando di farti del male?» e' un pericolo; «ma che dici, ho
     solo mal di testa» no, e si risponde a quello che ha chiesto."""

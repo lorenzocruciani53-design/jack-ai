@@ -113,6 +113,8 @@ def lingua_certa(testo: str) -> str:
     punti = {lingua: len({p for p in parole if p in loro}) for lingua, loro in _SOLO_LORO.items()}
     if any(p in _SOLO_ITALIANE for p in parole) or _GIRO_ITALIANO.search(testo) or "il" in parole and punti["fr"] < 2:
         return ""
+    if re.search(r"[¿¡]", testo):   # si scrivono cosi' solo in spagnolo
+        return "es"
     migliore = max(punti, key=punti.get)
     if list(punti.values()).count(punti[migliore]) != 1:
         return ""

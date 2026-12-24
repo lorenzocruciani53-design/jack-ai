@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from . import codice, voce_veloce
+from . import codice, formato, voce_veloce
 from . import testo_in_chat
 from . import tempo
 from . import voce
@@ -366,7 +366,12 @@ def _filtro_voce(fatte_prima=frozenset(), chieste=frozenset(), usate_prima=froze
             return "" if (vera := _taciuta(st, detto_finora)) in gia else vera
         detta_la_verita = True
         return _la_verita(st, "pagamento")
-    filtro.tutto, filtro.in_fondo = tutto, in_fondo
+
+    def apertura(inizio: str) -> str:
+        """Le prime parole, senza il «Sì» o il «No» che direbbe il contrario di quello che segue."""
+        st = stato() if callable(stato) else stato
+        return formato.prima_parola(str(st.get("chiesto") or ""), inizio) if isinstance(st, dict) else inizio
+    filtro.tutto, filtro.in_fondo, filtro.apertura = tutto, in_fondo, apertura
     return filtro
 
 

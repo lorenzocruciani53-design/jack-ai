@@ -63,12 +63,25 @@ _PARLA = {"en": "[App note: the user is speaking English, so talk to them in Eng
           "pt": "[Nota da app: o utilizador fala português, responda em português.", "altra": "[App note: talk to the user in the language of their last sentence, not in Italian."}
 
 
-def nota_lingua(messaggio: str, scelta: str = "", storia: list[dict] = ()) -> str:
+# In inglese un titolo da solo («the sound of silence») non e' uno che parla: serve un verbo o una persona.
+_PARLA_LUI = re.compile(r"(?i)\b(?:i|i'm|i've|i'll|you|me|my|we|our|it|he|she|they|is|are|was|do|does|did|can|could|should|would|will|what|what's|how|when|where|why|who|which|please|tell|give|show|help|write|make)\b")
+
+
+def nota_lingua(messaggio: str, scelta: str = "", storia: list[dict] = (), scritta: bool = False) -> str:
     """Accanto alla frase, nella sua lingua: con le istruzioni e la chat in italiano, a una domanda in inglese Jack rispondeva in
-    italiano. scelta: la lingua delle risposte decisa dall'utente nelle impostazioni, che vince sempre."""
+    italiano. scelta: la lingua delle risposte decisa dall'utente nelle impostazioni, che vince sempre.
+    scritta: in chat si incollano anche testi stranieri da farsi spiegare: vale solo una frase sua, corta, in una chat che non era in italiano."""
     lingua = "" if scelta else voce.lingua_certa(messaggio)
     if not lingua:
         return ""
+    if scritta and lingua != "altra":
+        parole = re.findall(r"[^\W\d_]+(?:['’][^\W\d_]+)*", messaggio.lower())
+        sue = sum(p.replace("’", "'") in voce._SOLO_LORO[lingua] for p in set(parole))
+        prima_lui = [m["content"] for m in storia if m.get("role") == "user" and isinstance(m.get("content"), str)]
+        basta = 1 if lingua in ("en", "de") and len(parole) <= 5 or re.search(r"[¿¡ñ]", messaggio) else 2
+        if (not 4 <= len(parole) <= 40 or sue < basta or lingua == "en" and not _PARLA_LUI.search(messaggio) or "call center" in messaggio.lower()
+                or any(voce.lingua_certa(p) != lingua for p in prima_lui[-2:])):
+            return ""
     prima = next((m["content"] for m in reversed(storia) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
     if lingua != "altra" and prima.rstrip().endswith("?") and len(messaggio.split()) <= 6 and voce.lingua_certa(prima) != lingua:
         return ""  # «Che canzone vuoi?» «The sound of silence»: e' la risposta, non un cambio di lingua
@@ -187,6 +200,10 @@ _DA_CONTROLLARE = re.compile(
 _OGNI_FRASE = re.compile(r"\S")
 _FINE_FRASE = re.compile(r"[.!?…](?=\s)|\n")
 _TROPPO_TRATTENUTO = 400
+# «No, non si buttano nel secco»: la prima parola aspetta quello che la segue (un attimo: la voce comincia comunque da li'), perche' si possa togliere
+# se dice il contrario (formato.prima_parola, il filtro la da' come `apertura`).
+_SI_O_NO = re.compile(r"(?i)\s*(?:s[iì]|no)\s*[,.:;!]+\s+")
+_FINE_PEZZO = re.compile(r"[.!?…:;,](?=\s)|\n")
 
 
 class _Uscita:
@@ -197,8 +214,11 @@ class _Uscita:
         self.pezzo, self.filtro = pezzo, filtro
         self.letto = 0  # quanto del testo del modello e' gia' passato
         self.detto = ""
+        self.maiuscola = False  # tolta la prima parola, comincia da quella dopo
 
     def _manda(self, testo: str) -> None:
+        if self.maiuscola and testo.strip():
+            testo, self.maiuscola = testo.lstrip()[:1].upper() + testo.lstrip()[1:], False
         if testo:
             self.pezzo(testo)
             self.detto += testo
@@ -214,6 +234,14 @@ class _Uscita:
             self._manda(testo[self.letto:])
             self.letto = len(testo)
             return
+        apertura = getattr(self.filtro, "apertura", None) if not self.letto else None
+        if apertura and (prima := _SI_O_NO.match(testo)):
+            pezzo = _FINE_PEZZO.search(testo, prima.end())
+            if not (pezzo or fine or len(testo) > _TROPPO_TRATTENUTO):
+                return
+            inizio = testo[:pezzo.end() if pezzo else len(testo)]
+            if apertura(inizio) != inizio:
+                self.letto, self.maiuscola = prima.end(), True
         while self.letto < len(testo):
             resto = testo[self.letto:]
             rischio = (_OGNI_FRASE if getattr(self.filtro, "tutto", bool)() else _DA_CONTROLLARE).search(resto)

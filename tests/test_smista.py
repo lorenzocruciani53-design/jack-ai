@@ -169,6 +169,15 @@ chiedi(TOPI, (0, "NO"))
 chk("dice NO: niente voce", "manuale" not in accanto[-1] and not cercate, accanto[-1][-200:])
 chiedi(TOPI, (9, ""), (9, ""))
 chk("se non risponde nessuno, la voce va accanto solo se somiglia abbastanza", "manuale" not in accanto[-1] and not cercate, accanto[-1][-200:])
+# Se tace, a una domanda vanno accanto anche le prime due, come «forse»: chi risponde lo sa, e se non c'e' nessuna AI Jack non le dice «di sicuro» (24/12/2026).
+prime = [{"nome": n, "sapere": f"si fa {n}."} for n in "abc"]
+chk("le prime due, se somigliano un po'", manuale.forse_anche([(0.70, prime[0]), (0.63, prime[1]), (0.62, prime[2])], []) == prime[:2] and manuale.forse_anche([(0.80, prime[0]), (0.63, prime[1])], prime[:1]) == prime[1:2]
+    and manuale.forse_anche([(0.66, prime[0]), (0.65, prime[1])], []) == [] == manuale.forse_anche([], []))
+chk("e da sole solo quelle che somigliano davvero", manuale.da_sole([(0.70, prime[0]), (0.69, prime[1])]) == [] and manuale.da_sole([(0.80, prime[0]), (0.70, prime[1])]) == prime[:1] and manuale.da_sole([]) == [])
+nota = manuale.testo(prime[:1], prime[1:2])
+chk("la nota dice quali sono in forse", nota.index("- a:") < nota.index("Forse queste non c'entrano") < nota.index("- b:") and "Forse" not in manuale.testo(prime[:1]) and manuale.testo([], []) == "" and "- b:" in manuale.testo([], prime[1:2]), nota)
+vere = [v for _, v in manuale._carica().voci[:2]]
+chk("senza AI le schede in forse non si dicono", vere[0]["sapere"] in manuale.per_lui(manuale.testo(vere[:1], vere[1:])) and vere[1]["sapere"] not in manuale.per_lui(manuale.testo(vere[:1], vere[1:])) and manuale.per_lui(manuale.testo([], vere)) == "")
 chiedi("ho visto un topo in cucina, come lo prendo?", (0, "CERCA: non deve servire"))
 chk("la voce sicura non aspetta nessuno", not viste and not cercate and "lana di ferro" in accanto[-1], (viste, cercate))
 # Nessuna AI libera per rispondere: se c'e' una scheda risponde lei, se no si dice come prima che e' tutto pieno.

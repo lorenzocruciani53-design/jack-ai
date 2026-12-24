@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 
-from . import campi
+from . import campi, misura
 
 ISTRUZIONI = """
 
@@ -197,8 +197,14 @@ _ALTRA_FORMA = re.compile(
     r"schema\b|mappa concettuale|quiz|interrogami|in one (?:word|sentence)|yes or no|as a table)")
 
 
-def vuole_altra_forma(domanda: str) -> bool:
-    return bool(_ALTRA_FORMA.search((domanda or "")[:600]))
+# Un testo da scrivere resta un blocco da copiare anche «in massimo 50 parole» o «in due frasi»: la forma cambia solo se vuole una tabella o dei dati.
+_ALTRA_FORMA_DI_UN_TESTO = re.compile(r"(?i)\b(?:(?:in|con) (?:una |forma di )?tabella|(?:come|formato|in) (?:json|csv|xml|markdown|yaml)|schema\b|mappa concettuale|quiz|as a table)")
+
+
+def vuole_altra_forma(domanda: str, campo: str = "") -> bool:
+    if campo == campi.TESTO:
+        return bool(_ALTRA_FORMA_DI_UN_TESTO.search((domanda or "")[:220] + "\n" + (domanda or "")[220:][-120:]))
+    return bool(_ALTRA_FORMA.search((domanda or "")[:600])) or campo == campi.RIASSUNTO and bool((m := misura.chiesta(domanda)) and m.parole < 90)
 
 
 # Dove viene naturale chiedere altro, le proposte ci sono sempre, con qualunque AI (prima una le metteva e l'altra no).
@@ -220,13 +226,69 @@ Dopo il blocco una riga per ogni errore: «- prima → dopo (motivo in poche par
 _CHIEDE_DI_CORREGGERE = re.compile(
     r"(?i)\b(?:corregg(?:i(?!mi se)\w*|ere|ete|erlo|erla|ermi)|correzione|proofread|korrigier\w*|corriger?|corrige(?:me|lo|la)?|(?:controll|guard|ved|legg|rilegg|trov|togli)\w* .{0,25}\berrori\b|"
     r"error[ei] (?:di )?(?:grammatic\w+|ortografic\w+|ortografia|battitura|italiano)|(?:fix|correct) (?:the |my |this )?(?:\w+ )?(?:errors?|mistakes?|grammar|spelling|text|sentence))\b")
-_ANCHE_RISCRIVERE = re.compile(r"(?i)\b(?:riscriv\w+|riformul\w+|miglior\w+|rend(?:i|erl[oa]|imel[oa]|il[oa])\b|accorci\w+|allung\w+|pi[uù] (?:formal|gentil|cort|brev|elegant|professional|semplic|chiar)\w*)")
+_ANCHE_RISCRIVERE = re.compile(r"(?i)\b(?:riscriv\w+|riformul\w+|miglior\w+|rend(?:i|erl[oa]|imel[oa]|il[oa])\b|accorci\w*|allung\w+|(?:pi[uù]|meno) (?:formal|gentil|cort|brev|lung|elegant|professional|semplic|chiar|educat|cortes|calm|"
+                               r"arrabbiat|aggressiv|dur[oa]|fredd|cald|decis|amichevol|simpatic|scorrevol)\w*|togl\w+ le ripetizioni|dando del (?:lei|tu))")
+# Il suo testo, da rifare in un altro tono: con il modulo di chi scrive da zero restavano le minacce («altrimenti vado dall'avvocato» in un messaggio da rendere
+# gentile), e a volte arrivava un fatto in piu' (24/12/2026).
+_RISCRITTURA = """Subito il suo testo rifatto come lo vuole lui, per intero, in un blocco che comincia con ```testo e finisce con ```. Una versione sola, niente frasi prima \
+e niente dopo.
+Restano chi scrive, a chi, i fatti, i numeri, le date e quello che chiede: non se ne aggiungono e non se ne tolgono. Il tu resta tu e il Lei resta Lei, a meno che chieda \
+di cambiarlo o lo voglia formale (allora Lei, un saluto e una chiusura).
+Piu' gentile, educato, calmo: via accuse, insulti, ironia e minacce, anche velate («vado dall'avvocato», «chiamo i vigili», «sarò costretto a…»); la stessa cosa si chiede \
+con un per favore, e la scadenza che c'era resta.
+Piu' corto: via i giri di parole, non i fatti. Piu' semplice: parole di tutti i giorni, frasi brevi."""
+_SUO_TESTO = re.compile(r"(?is)[:«\"“\n].{20,}|\b(?:quest[oa]|il mio|la mia|il|la) (?:test\w+|messaggi\w+|mail|email|letter\w+|fras\w+|annunci\w+|post|bio|articol\w+|discors\w+|risposta)\b")
 
 
 def da_correggere(domanda: str) -> bool:
     """Vuole il suo testo com'e', senza gli errori: non una versione nuova («correggi e rendila piu' formale»)."""
     inizio, fine = (domanda or "")[:200], (domanda or "")[-120:]
     return any(_CHIEDE_DI_CORREGGERE.search(x) for x in (inizio, fine)) and not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine))
+
+
+def da_riscrivere(domanda: str, history: list[dict] = ()) -> bool:
+    """Ha gia' il testo, o gliel'ha appena scritto Jack, e lo vuole in un altro modo: «rendilo piu' gentile: …», «accorcialo»."""
+    inizio, fine = (domanda or "")[:200], (domanda or "")[-120:]
+    if not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine)):
+        return False
+    prima = next((m["content"] for m in reversed(list(history or ())) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
+    return bool(_SUO_TESTO.search(domanda)) or len(domanda) < 90 and "```" in prima
+
+
+# «Rendilo piu' gentile»: le minacce restavano anche dicendo all'AI di toglierle («se continua, saro' costretto a chiamare i vigili», 24/12/2026).
+_RE_PIU_GENTILE = re.compile(r"\b(?:piu (?:gentil|educat|cortes|calm|pacat|tranquill|diplomatic|morbid|dolc|affettuos)\w+|meno (?:arrabbiat|aggressiv|dur|brusc|secc|cattiv|minaccios)\w+)")
+_RE_MA_DECISO = re.compile(r"\bma (?:\w+ ){0,3}(?:ferm|decis|seri|chiar|risolut|dett)\w+|\b(?:lascia|tieni|mantieni|senza togliere)\b.{0,40}\b(?:avviso|minacc\w+|avvocato|conseguenz\w+)")
+_RE_MINACCIA = re.compile(
+    r"(?i)(?<!stato )(?<!stata )(?<!stati )(?<!state )\b(?:(?:costrett|dovr[oòe]|sar[oòe]|chiam(?:o\b|er|iamo\b)|rivolg|proced(?:o\b|er|iamo\b)|and(?:r[oòe]|iamo\b)|vado\b|pass(?:o\b|er|iamo\b)|agir|prender)[^.!?\n]{0,70}?"
+    r"\b(?:vigili|avvocat\w+|legal\w+|carabinier\w+|polizia|sfratt\w*|denunc\w+|querel\w+|giudice|tribunale|provvediment\w+|autorit[aà])|(?:sfratt|denunc|querel)(?:o|io|er[oòe]\w*)\b)")
+_RE_ALTRIMENTI = re.compile(r"(?i)[,;]? *(?:altrimenti|oppure|in caso contrario|se no|sennò|o|e poi)\b(?=[^,;]*$)")
+
+
+def senza_minacce(domanda: str, risposta: str) -> str:
+    """Un messaggio voluto piu' gentile, senza le frasi con cui minaccia. Se le vuole tenere («ma deciso») o non resterebbe quasi niente, com'era."""
+    piana = campi._piatto((domanda or "")[:160] + " " + (domanda or "")[-80:]) if isinstance(domanda, str) else ""
+    if not _RE_PIU_GENTILE.search(piana) or _RE_MA_DECISO.search(piana) or not _RE_MINACCIA.search(risposta) or not da_riscrivere(domanda):
+        return risposta
+    fuori = []
+    for riga in risposta.split("\n"):
+        frasi = []
+        for frase in _RE_FINE_FRASE.split(riga):
+            if m := _RE_MINACCIA.search(frase):
+                da = max(0, m.start() - 160)
+                taglio = next((da + a.start() for a in reversed(list(_RE_ALTRIMENTI.finditer(frase[da:m.start()]))) if frase[:da + a.start()].count(" ") >= 3), 0)
+                if not taglio:
+                    continue
+                frase = frase[:taglio].rstrip(" ,;") + "."
+            frasi.append(frase)
+        if frasi or not riga.strip():
+            fuori.append(" ".join(frasi))
+    nuova = re.sub(r"\n{3,}", "\n\n", "\n".join(fuori))
+    return nuova if len(re.sub(r"```\w*", "", nuova).split()) >= 6 else risposta
+
+
+def rifinita(domanda: str, risposta: str) -> str:
+    """La risposta finita, senza quello che l'AI ci ha lasciato e non doveva: i pezzi del modulo, le minacce, il «No» davanti a un si'."""
+    return prima_parola(domanda, senza_minacce(domanda, senza_copiature(risposta)))
 
 
 _RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s++(?P<prima>[^→\n]{1,160}?)\s*+(?:→|[-=]>)\s*+(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")
@@ -265,19 +327,116 @@ def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
 
 
 def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, lungo: bool = False, numeri: bool = False,
-           correggere: bool = False) -> str:
+           correggere: bool = False, riscrivere: bool = False) -> str:
     """La forma da dare alla risposta, da mettere in fondo al messaggio dell'utente (li' anche un modello piccolo la segue; in
     fondo a istruzioni lunghe no). Solo se il campo e' sicuro: una forma sbagliata e' peggio di nessuna forma.
-    lungo: da tradurre c'e' piu' di una frase. numeri: nella decisione ci sono quantita' da confrontare. correggere: il testo c'e' gia'."""
+    lungo: da tradurre c'e' piu' di una frase. numeri: nella decisione ci sono quantita' da confrontare. correggere, riscrivere: il testo c'e' gia'."""
     if sicurezza < 2 or campo not in STAMPI:
         return ""
     proposte = _PROPOSTE if pulsanti and campo in _CON_PROPOSTE and stile != "breve" else ""
     modulo = (_TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
-              else _CORREZIONE if campo == campi.TESTO and correggere else STAMPI[campo])
+              else _CORREZIONE if campo == campi.TESTO and correggere else _RISCRITTURA if campo == campi.TESTO and riscrivere else STAMPI[campo])
     return ("\n\n[COME SCRIVERE LA RISPOSTA alla domanda qui sopra (nota dell'app: seguila senza citarla). Usa esattamente questa "
             "forma, a meno che l'utente ne voglia un'altra, adesso o nelle sue istruzioni. I titoli «## » e le parole in grassetto "
             "si copiano, nella lingua della risposta; il resto sono istruzioni per te.\n" + modulo + proposte
             + _STILE.get(stile, "") + "]")
+
+
+# ------------------------------------------------------------------------------------------------ si' o no
+# «E' vietato buttare le pile nel secco?» «No, non si buttano nel secco»: il fatto e' giusto, la prima parola dice il contrario (24/12/2026: 5 domande
+# su 16). Succede quando la domanda ha gia' un no dentro («non», «vietato», «perdo», «rifiutarsi»): allora all'AI si scrive che cosa vorrebbe dire
+# ognuna delle due parole, con la frase dell'utente.
+_RE_GIA_UN_NO = re.compile(
+    r"\b(?:non|senza|mai|viet\w+|proib\w+|sbagliat\w+|pericolos\w+|rischios\w+|illegal\w+|illecit\w+|reato|nociv\w+|tossic\w+|velenos\w+|dannos\w+|"
+    r"(?:fa|fanno) male|rischi\w*|rifiut\w+|evitar\w*|inutil\w+|impossibil\w+|imped\w+|perd(?:o|e|iamo|ono|ere)|decad\w+|scad(?:e|ono|uto|uta)|falso|"
+    r"smett\w+|annull\w+|nega(?:re|rmi|rci|rgli|to|ta|no)?|esclus\w+|contro la legge)\b")
+# «che cosa», «quanto», «a chi», «entro quando»… non sono domande da si' o no; «una cosa», «qualche cosa» invece non chiedono niente.
+_RE_CHIEDE_ALTRO = re.compile(
+    r"^(?:(?:e|ma|allora|scusa|scusi|senti|ciao|ok|a|di|da|in|con|su|per|entro|fino|verso|dopo)\W+){0,3}(?:che|quando|dove|dov|come|com)\b|"
+    r"\b(?:chi|quale|quali|qual|quant[oaie]|quant|perche|come mai|che (?:si fa|succede|faccio|fare|devo|posso|dico|scrivo|metto|vuol dire|significa))\b|"
+    r"[,:;] (?:e |ma )?(?:come|dove|quando|che)\b|\b(?:ora|adesso|allora|quindi|e poi)$|,[^,]* o(?:ppure)? [^,]*$| oppure | o (?:no|altro|e'?|non|devo|posso|perdo|rischio|conviene|meglio|va|vale|serve|basta|resto|pago|mi|ci|si|lo|la)\b|"
+    r"(?<!una )(?<!qualche )(?<!altra )(?<!stessa )(?<!nessuna )(?<!ogni )\bcosa?\b")
+# Senza punto interrogativo si riconosce da come comincia: «è diventato rigido e non risponde» e' un racconto.
+_RE_CHIEDE_LO_STESSO = re.compile(r"(?:e'? (?:viet|proib|reato|illegal|illecit|pericolos|sbagliat|rischios|vero|obbligator|normale|grave|possibile|impossibile|inutile|legale|lecito|nociv|tossic|velenos)|"
+                                  r"(?:posso|puo|possono|rischio|si puo|si possono|fa male|fanno male|vale)\b)")
+_RE_E_VERO = re.compile(r"\W*(?:e |ma )?(?:e'? )?(?:vero|giusto|sbagliato|cosi|corretto|possibile|normale)(?: o no)?\W*")
+# «Non e' che mi aiuti?», «non si puo' fare prima?», «puoi non rispondere a Marco?»: chi chiede cosi' vuole una mano, e «si'» e «no» si confondono.
+_RE_A_JACK = re.compile(r"(?:(?:e|ma|allora|scusa|scusi|senti|ciao|ok|jack)\W+){0,3}(?:non|(?:me l[aoe]|mi|ci|ti|lo|la)? ?(?:puoi|potresti|riesci|sai|vuoi|dici|aiuti|spieghi|cerchi|trovi|fai))\b")
+
+
+def si_o_no(domanda: str) -> str:
+    """Da mettere in fondo alla domanda, dopo la forma: solo per una domanda da si' o no che ha gia' un no dentro. Se no, niente."""
+    frasi = [f.strip(" \t\"'«»()") for f in re.split(r"(?<=[?!.])\s+|\n+", (domanda or "").strip()[:600]) if f.strip()]
+    if not frasi or (len(frasi) > 1 and not any(f.endswith("?") for f in frasi)):
+        return ""
+    frase = next((f for f in reversed(frasi) if f.endswith("?")), frasi[-1]).rstrip("?!. ")
+    piana = campi._piatto(frase)
+    if len(piana.split()) < 3 or _RE_CHIEDE_ALTRO.search(piana) or _RE_A_JACK.match(piana):
+        return ""
+    # Il no conta se sta nella domanda, non nel racconto di prima («non risponde alle videochiamate, mi fido?»); «…, è vero?» chiede di tutta la frase.
+    if "," in piana and not _RE_E_VERO.fullmatch(ultima := piana.rsplit(",", 1)[1]) and (len(frase) > 90 or not _RE_GIA_UN_NO.search(ultima)):
+        frase, piana = frase.rsplit(",", 1)[-1].strip(), ultima.strip()
+    if not _RE_GIA_UN_NO.search(piana) or not (domanda or "").rstrip().endswith("?") and not _RE_CHIEDE_LO_STESSO.match(piana):
+        return ""
+    if len(frase) > 140 or re.match(r"(?:e |ma )?se\b", piana) and "," not in frase and len(piana.split()) < 7:
+        return "\n\n[Nota dell'app, da seguire senza citarla: se cominci con «Sì» o con «No», la parola deve valere per la domanda com'e' scritta.]"
+    return (f"\n\n[Nota dell'app, da seguire senza citarla: qui «Sì» vuol dire «{frase}» e «No» vuol dire che non e' vero. "
+            "Se cominci con una delle due, usa quella giusta: il resto della risposta deve dire la stessa cosa.]")
+
+
+# Con la nota sbaglia ancora una volta su quindici: «Possono licenziarmi se sono incinta?» «Sì, è vietato licenziarti». La frase e' giusta, la parola no:
+# si toglie la parola. Se ci si sbaglia non si perde niente, perche' la frase dice gia' tutto.
+_RE_PRIMA_PAROLA = re.compile(r"^(?P<apre>\s*(?:\*\*|__)?)(?:(?:di regola|in genere|di solito|in generale|purtroppo|certo|assolutamente|no|s[iì])\s+)?(?P<parola>s[iì]|no)(?P<chiude>\*\*|__)?"
+                              r"(?:\s*[,.:;!–—-]+(?:\*\*|__)?\s*|\s*\n\s*)", re.I)
+_VIETATO = r"(?:viet|proib|reato|illegal|illecit|impossibil|contro la legge)"
+_RE_PREDICATO_BRUTTO = re.compile(rf"\b(?:{_VIETATO}|pericolos|rischi|sbagliat|nociv|tossic|velenos|dannos|inutil|fa male|fanno male|perd(?=o\b|e\b|iamo\b|ono\b|ere\b)|decad)")
+_RE_CHIEDE_SE_PUO = re.compile(r"\b(?:(?P<io>posso|possiamo|potrei|si puo|si possono|e'? possibile|e'? legale|e'? lecito|e'? permesso|e'? consentito|ho diritto)|possono|puo)\b")
+_RE_VIETATO_A_LUI = re.compile(rf"^(?:\w+ ){{0,3}}?(?:(?<!non )(?:e'?|sono|resta) {_VIETATO}|non (?:puoi|potete|si puo|si possono|e'? (?:possibile|legale|lecit|permess|consentit)|hai diritto))")
+_RE_VIETATO_A_LORO = re.compile(rf"^(?:\w+ ){{0,3}}?(?:(?<!non )(?:e'?|sono|resta) {_VIETATO}|non (?:puo|possono|e'? (?:possibile|legale|lecit|permess|consentit))\b)")
+_RE_NON_SI_FA = re.compile(r"\bnon (?:puoi|puo|possono|potete|si (?!risch|perd)\w+|hai|ha|hanno|spetta\w*|va|vanno|conviene|e'? (?:possibile|legale|lecit|permess|consentit|consigliat|il caso|una buona idea)|sono (?:permess|consentit|consigliat))")
+_RE_SI_FA = re.compile(r"\b(?<!non )(?:e'?|sono) (?:lecit|legal|permess|consentit|possibil)|^(?:\w+ ){0,2}?(?<!non )(?:puoi|si puo|si possono)\b")
+_RE_QUASI = re.compile(r"\b(?:solo|soltanto|solamente|quasi|minim\w|poc\w|raro|rarament\w|nessun\w*|piuttosto|meno)\b")
+
+
+def prima_parola(domanda: str, risposta: str) -> str:
+    """La risposta senza il «Sì» o il «No» con cui comincia, quando dice il contrario della frase che segue. Se no, com'era."""
+    if not isinstance(risposta, str) or not isinstance(domanda, str) or not (m := _RE_PRIMA_PAROLA.match(risposta)):
+        return risposta
+    frasi = [f for f in re.split(r"(?<=[?!.])\s+|\n+", domanda.strip()[:600]) if f.strip()]
+    chiede = campi._piatto(next((f for f in reversed(frasi) if f.rstrip().endswith("?")), frasi[-1] if frasi else ""))
+    resto = risposta[m.end():]
+    # Conta quello che dice subito dopo, prima dei «ma», «però», «tranne».
+    dice = campi._piatto(re.split(r"[.:;!?\n]|(?:^|,? )(?:ma|però|anzi|tranne|salvo|a meno che|se non|solo se)\b", re.sub(r"[*_`]", "", resto[:400]).strip(), maxsplit=1)[0]).strip(" ,")
+    if len(dice.split()) < 3 or "vero" in chiede.split() or re.search(r"\bnon\b", chiede.split(",")[-1][:25]) or _RE_QUASI.search(dice):
+        return risposta
+    si = campi._piatto(m["parola"]) == "si"
+    if se_puo := _RE_CHIEDE_SE_PUO.search(chiede):     # «Possono licenziarmi?» «Sì, è vietato»
+        contrario = si and (_RE_VIETATO_A_LUI if se_puo["io"] else _RE_VIETATO_A_LORO).search(dice)
+    elif brutto := _RE_PREDICATO_BRUTTO.search(chiede):
+        # «È vietato?» «No, non si buttano»; «è reato?» «Sì, è lecito». Ma «No, non è vietato» e «No, non la perdi» vanno bene.
+        radice = re.escape(brutto[0])
+        nega = re.search(rf"\bnon\b(?:\W+\w+){{0,4}}?\W+{radice}", dice)
+        stesso = re.search(rf"\b{radice}", dice)
+        contrario = (nega or not stesso and _RE_SI_FA.search(dice)) if si else (stesso and not nega or not stesso and _RE_NON_SI_FA.search(dice) and not _RE_SI_FA.search(dice))
+    else:
+        return risposta
+    if not contrario:
+        return risposta
+    apre = m["apre"] if not m["chiude"] and "**" not in risposta[m.end("parola"):m.end()] else ""
+    return apre.lstrip() + re.sub(r"[^\W\d_]", lambda x: x[0].upper(), resto, count=1)
+
+
+# ------------------------------------------------------------------------------------------------ quello che si sa gia' della risposta
+def con_una_misura(domanda: str, campo: str) -> bool:
+    """La lunghezza che ha detto e' quella della risposta? In un testo si'. Altrove «almeno 2000 parole» e' il suo compito: conta solo «spiegamelo in 50 parole»."""
+    return campo in (campi.TESTO, campi.RIASSUNTO) or campo not in (campi.TRADUZIONE, campi.CODICE) and bool(
+        re.search(rf"\b(?:in|massimo|max\.?|non piu di) (?:circa |sole |solo |massimo |non piu di )?{misura.N} {misura.UNITA}", campi._piatto((domanda or "")[:600])))
+
+
+def nota(domanda: str, campo: str) -> str:
+    """Quello che il programma sa gia' della risposta che serve, da mettere dopo la forma."""
+    si_no = "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else si_o_no(domanda)
+    return si_no + (misura.nota(domanda) if con_una_misura(domanda, campo) else "")
 
 
 # ------------------------------------------------------------------------------------------------ le istruzioni ricopiate
@@ -288,13 +447,44 @@ def _parole(frase: str) -> str:
 
 
 _RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
-_RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
+_RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
               for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
 _RE_CHIUDI_CON = re.compile(r"(?i)^(\W*)chiudi con una frase\s*:\s*")
 _BLOCCHI_COI_PULSANTI = r"```(?:suggeriment[oi]|suggestion[ei]|suggestions|seguito|scelt[ae]|opzioni)\b"
 _RE_ETICHETTA_SOLA = re.compile(r"(?mi)^[ \t>#*_-]*(?:suggeriment[oi]|proposte|scelt[ae]|opzioni|pulsanti)[ \t*_]*:?[ \t*_]*\n\s*(?=" + _BLOCCHI_COI_PULSANTI + r"|\Z)")
 _RE_SEGNAPOSTO = re.compile(r"(?mi)(?<=\n)[ \t]*(?:[-*?][ \t]*)?(?:la (?:tua )?domanda|domanda|una variante utile|s[iì],? ?(?:…|\.\.\.))[ \t]*:?[ \t]*\n")
 _RE_SCELTA = re.compile(r"(?ms)^```(?:scelt[ae]|opzioni)[ \t]*\n.*?^```")
+_RE_BLOCCO_VUOTO = re.compile(r"(?m)^[ \t]*```[ \t]*\n\s*(?=[ \t]*" + _BLOCCHI_COI_PULSANTI + ")")
+
+
+# Le proposte da toccare, scritte come testo sotto «Suggerimenti:» o chiuse in un riquadro da copiare: una risposta su cento (24/12/2026).
+_RE_PROPOSTA = re.compile(r"[ \t]*[-*•][ \t]+(\S[^\n]{2,108})")
+_RE_SUGGERIMENTI = re.compile(r"(?i)[ \t]*(?:#{1,6}[ \t]*)?[*_]{0,3}suggeriment[oi][*_]{0,3}[ \t]*:?[*_]{0,3}[ \t]*")
+_RE_DOMANDINA = re.compile(r"(?i)(?:come|quando|cosa|che|chi|dove|quale|quali|quant[oaie]|perch[eé]|posso|devo|voglio|vorrei|si pu[oò]|serve|dimmi|aiutami|spiegami|scrivi\w*|prepara\w*|cerca\w*)\b")
+
+
+def _proposte_in_fondo(testo: str) -> str:
+    """Le ultime righe, se sono proposte da toccare, nel loro blocco. Nel riquadro da copiare solo se sono domandine, e mai dopo i due punti: li' le domande
+    le ha volute lui («ecco cosa chiedere al medico:»)."""
+    righe = testo.rstrip().split("\n")
+    chiuso = righe[-1].strip() == "```"
+    fine = da = len(righe) - chiuso
+    while da and fine - da < 5 and _RE_PROPOSTA.fullmatch(righe[da - 1]):
+        da -= 1
+    voci = [_RE_PROPOSTA.fullmatch(r)[1].strip() for r in righe[da:fine]]
+    testa = da - 1
+    while testa > 0 and not righe[testa].strip():
+        testa -= 1
+    sopra = "\n".join(righe[:max(testa, 0)]).rstrip()
+    if not 1 <= len(voci) <= 4 or len(sopra) < 30:
+        return testo
+    if chiuso:
+        va = len(voci) > 1 and righe[testa].strip().lower() in ("```", "```testo") and len(sopra) >= 150 and sopra[-1] in ".!?»)*" and "```" not in sopra and all(map(_RE_DOMANDINA.match, voci))
+    else:
+        va = _RE_SUGGERIMENTI.fullmatch(righe[testa]) and sopra.count("```") % 2 == 0 and not re.search(_BLOCCHI_COI_PULSANTI, sopra)
+    if not va:
+        return testo
+    return f"{sopra}\n\n```suggerimenti\n" + "".join(f"- {v.strip('«»“”*') if v[0] in '«“*' and v[-1] in '»”*' else v}\n" for v in voci) + "```\n"
 
 
 def senza_copiature(testo: str) -> str:
@@ -309,13 +499,17 @@ def senza_copiature(testo: str) -> str:
             if _parole(riga) in _RICOPIATE:
                 continue
             frasi = _RE_FINE_FRASE.split(riga)
-            tenute = [f for f in frasi if _parole(f) not in _RICOPIATE] if len(frasi) > 1 else frasi
+            tenute = [f for f, prima in zip(frasi, ["", *frasi]) if _parole(f) not in _RICOPIATE and (f != prima or f.count(" ") < 4)] if len(frasi) > 1 else frasi   # e la stessa frase due volte di fila
             if len(tenute) < len(frasi):
                 riga = " ".join(tenute)
             if m := _RE_CHIUDI_CON.match(riga):
                 riga = m[1] + riga[m.end():m.end() + 1].upper() + riga[m.end() + 1:]
         righe.append(riga)
     pulito = _RE_SCELTA.sub(lambda m: _RE_SEGNAPOSTO.sub("", m[0]), "\n".join(righe))
+    if vuoto := _RE_BLOCCO_VUOTO.search(pulito):   # aperto e mai riempito, coi pulsanti subito sotto: diventava tutto un riquadro di codice
+        if pulito[:vuoto.start()].count("```") % 2 == 0:
+            pulito = pulito[:vuoto.start()] + pulito[vuoto.end():]
+    pulito = _proposte_in_fondo(pulito) if pulito.strip() else pulito
     pulito = _RE_ETICHETTA_SOLA.sub("", pulito + ("" if pulito.endswith("\n") else "\n"))
     return testo if pulito.strip() == testo.strip() else re.sub(r"\n{3,}", "\n\n", pulito).strip()
 

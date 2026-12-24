@@ -579,32 +579,48 @@ _A_META = re.compile(
 _SI_SCRIVE = re.compile(r"(?i)\b(?:scriv|riscriv|sistem|riordin|prepar|avvis|cartell|messagg|e?-?mail\b|letter|reclam|comunic|calendari|programm|scadenz|list[ae]\b|elenc|agenda|invit|post\b|annunc|corregg|migliora|volantin|verbale|riassu|rispond)")
 
 
+_SOLO_UN_LEGAME = re.compile(r"(?i)\s*(?:,|e|o|oppure|, ?(?:e|o|poi)|fino)?\s*")
+
+
 def giorni_a_meta(messaggio: str, adesso: datetime) -> list[str]:
-    """I giorni detti senza mese o senza anno in un testo da scrivere o da sistemare: il prossimo, e quello gia' passato."""
+    """I giorni detti senza mese o senza anno in un testo da scrivere o da sistemare: il prossimo, e quello gia' passato.
+    «Dal 3 al 28 febbraio», «il 3 e il 10 marzo»: il mese si dice una volta sola, in fondo, e vale anche per quelli prima."""
     testo = " ".join((messaggio or "")[:1500].split())
     if not _SI_SCRIVE.search(testo):
         return []
-    oggi, fuori = adesso.date(), {}
-    for m in _A_META.finditer(testo):
-        n, mese = int(m["n"]), MESI.index(m["mese"].lower()) + 1 if m["mese"] else int(m["m"] or 0)
-        sett = next((i for i, g in enumerate(GIORNI) if m["sett"] and g[:3] == m["sett"].lower()[:3]), None)
+    oggi, fuori, trovati = adesso.date(), {}, list(_A_META.finditer(testo))
+    mesi = [MESI.index(m["mese"].lower()) + 1 if m["mese"] else int(m["m"] or 0) for m in trovati]
+    legati = [bool(_SOLO_UN_LEGAME.fullmatch(testo[a.end():b.start()])) for a, b in zip(trovati, trovati[1:])]
+    for k in range(len(legati) - 1, -1, -1):
+        if legati[k] and not mesi[k] and mesi[k + 1]:  # «dal 28 al 3 gennaio»: il 28 e' di dicembre
+            mesi[k] = mesi[k + 1] if int(trovati[k]["n"]) < int(trovati[k + 1]["n"]) else (mesi[k + 1] - 2) % 12 + 1
 
-        def cerca(passo: int):
-            g = oggi if passo > 0 else oggi - timedelta(days=1)
-            for _ in range(370 if sett is None else 1100):
-                if g.day == n and mese in (0, g.month) and sett in (None, g.weekday()):
-                    return g
-                g += timedelta(days=passo)
-            return None
-        dopo, prima, detto = cerca(1), cerca(-1), re.sub(r"(?i)^(?:entro|per|fino|prima)\s+", "", m[0].strip())
+    def cerca(k: int, da: date, passo: int):
+        m = trovati[k]
+        sett = next((i for i, g in enumerate(GIORNI) if m["sett"] and g[:3] == m["sett"].lower()[:3]), None)
+        for _ in range(370 if sett is None else 1100):
+            if da.day == int(m["n"]) and mesi[k] in (0, da.month) and sett in (None, da.weekday()):
+                return da
+            da += timedelta(days=passo)
+        return None
+    k = -1
+    while (k := k + 1) < len(trovati) and len(fuori) < 5:
+        m, dopo, prima = trovati[k], cerca(k, oggi, 1), cerca(k, oggi - timedelta(days=1), -1)
+        inizia, finisce = (m["prima"] or "").lower().startswith("dal"), k < len(legati) and legati[k] and (trovati[k + 1]["prima"] or "").lower().startswith("al")
+        if inizia and finisce:  # un periodo: la fine si conta dall'inizio, se no «dal 20 al 28» finisce prima di cominciare
+            detto, k = testo[m.start():trovati[k + 1].end()].strip(), k + 1
+            stesso_mese = int(m["n"]) < int(trovati[k]["n"])
+            va = ["" if not a or not (b := cerca(k, a, 1)) or stesso_mese and b.month != a.month else f"da {giorno_scritto(a)} a {giorno_scritto(b)}" for a in (dopo, prima)]
+            if va[0]:
+                fuori.setdefault(detto.lower(), f"«{detto}»: il prossimo va {va[0]}" + (f", quello prima andava {va[1]}" if va[1] else ""))
+            continue
+        detto = re.sub(r"(?i)^(?:entro|per|fino|prima)\s+", "", m[0].strip())
         if not dopo or detto.lower() in fuori:
             continue
-        if sett is not None and (dopo - oggi).days <= 62:  # «lunedì 4»: ce n'e' uno solo vicino
+        if m["sett"] and (dopo - oggi).days <= 62:  # «lunedì 4»: ce n'e' uno solo vicino
             fuori[detto.lower()] = f"«{detto}» è {giorno_scritto(dopo)}"
         else:
             fuori[detto.lower()] = f"«{detto}»: il prossimo è {giorno_scritto(dopo)}" + (f", quello passato era {giorno_scritto(prima)}" if prima else "")
-        if len(fuori) == 5:
-            break
     return list(fuori.values())
 
 

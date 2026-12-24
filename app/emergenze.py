@@ -1,0 +1,115 @@
+"""Quando sta succedendo adesso qualcosa che uccide in pochi minuti (un boccone di traverso, un arresto cardiaco, il sangue a fiotti, l'olio in fiamme) la
+risposta non la scrive un'AI: Jack da' subito i passi controllati del manuale. Un'AI ci metteva da 5 a 15 secondi, e ogni tanto aggiungeva un dettaglio
+sbagliato («colpi fra le scapole (davanti, tra le spalle)», 24/12/2026).
+
+Servono due chiavi insieme: la voce giusta, trovata dal manuale o scelta dall'AI svelta, e nella frase i segni che sta succedendo. Chi racconta di ieri, chi
+studia, chi chiede che cos'e' l'infarto o chi muore dal ridere riceve la risposta di sempre."""
+from __future__ import annotations
+
+import re
+
+from . import campi, manuale
+
+_ANTIVELENI = "Centri antiveleni, giorno e notte: Milano 02 66101029, Pavia 0382 24444, Roma 06 68593726."
+_NEONATO, _BAMBINO, _ADULTO = "Neonato sotto l'anno che soffoca", "Bambino sopra l'anno che soffoca", "Adulto che soffoca con un boccone"
+_SOFFOCA = (r"soffoc\w+|strozz\w+|di traverso|(?:in gola|la gola|il collo)|\b(?:blu|viol\w+|cianotic\w+)\b|incastrat\w+|non (?:riesce|riesco|riusciva|ce la fa|puo)\b.{0,25}\b(?:respir\w+|toss\w+|parlar\w*|fiat\w+)|non (?:respira|tossisce|parla|piange)\b")
+_FUOCO = r"^(?!.*\b(?:ustion\w+|scottatur\w+|vescic\w+|arrosto|torta|bruciat[oa] (?:il|la|l'))\b).*(?:\bfuoco\b|\bfiamm\w+|\bbruci(?:a|ano|ando)\b|\bincendi\w*|\bfumo\b)"
+_INGHIOTTITO = r"\b(?:bevut\w+|bevendo|ingoiat\w+|inghiottit\w+|ingerit\w+|mangiat\w+|assaggiat\w+|leccat\w+|masticat\w+|succhiat\w+|mandat\w+ giu|(?:messo|messa|in|dalla|nella) bocca|pres[oa]|dato|data|scolat\w+)\b"
+# voce del manuale: (la prima riga, i segni che devono esserci, la riga in fondo)
+_ADESSO: dict[str, tuple[str, str, str]] = {
+    _NEONATO: ("Subito, senza aspettare. Se c'è un'altra persona, chiama lei il 112 in vivavoce.", _SOFFOCA, ""),
+    _BAMBINO: ("Subito, senza aspettare. Se c'è un'altra persona, chiama lei il 112 in vivavoce.", _SOFFOCA, ""),
+    _ADULTO: ("Subito, senza aspettare. Se c'è un'altra persona, chiama lei il 112 in vivavoce.", _SOFFOCA, ""),
+    "Arresto cardiaco: massaggio cardiaco e defibrillatore": ("Subito il 112 in vivavoce, e intanto il massaggio cardiaco.",
+        r"non (?:respira|sta respirando|ha (?:il )?(?:polso|battito)|sento (?:il )?(?:polso|battito|respiro)|gli batte|le batte)|(?:non risponde|incoscient\w+|svenut\w+|priv\w di sensi|a terra|crollat\w+|accasciat\w+).{0,80}(?:non respira|respir\w+ (?:stran|a scatti|ogni tanto|male)|rantol\w+|boccheggi\w+)", ""),
+    "Massaggio cardiaco a un bambino o a un neonato": ("Subito il 112 in vivavoce, e intanto il massaggio cardiaco.",
+        r"non (?:respira|sta respirando|ha (?:il )?(?:polso|battito)|sento (?:il )?(?:polso|battito|respiro))|(?:non risponde|incoscient\w+|svenut\w+).{0,80}(?:non respira|respir\w+ (?:stran|a scatti|ogni tanto|male)|boccheggi\w+)", ""),
+    "Persona che non risponde ma respira: metterla su un fianco": ("Subito il 112 in vivavoce.",
+        r"(?:non (?:mi )?risponde|non si svegli\w+|incoscient\w+|svenut\w+|priv\w di sensi|perso (?:i sensi|conoscenza)).{0,80}respira|respira.{0,60}(?:non (?:mi )?risponde|non si svegli\w+|incoscient\w+)", ""),
+    "Infarto: come riconoscerlo e cosa fare": ("Subito il 112.",
+        r"(?=.*\b(?:petto|torace|sterno)\b)(?=.*(?:\bpeso\b|stringe|stretta|strett\w|oppress\w+|schiacci\w+|morsa|macigno|braccio|mandibola|schiena|sud(?:a|o|at\w+|ore)\b|fiato|affann\w+|nausea|vomit\w+|pallid\w+|forte|fortissim\w+))", ""),
+    "Ictus: i segnali e cosa fare": ("Subito il 112.",
+        r"^(?!.*\b(?:cadut\w+|botta|tirat\w+|strattone|gesso|dentist\w+|anestesi\w+)\b).*(?:bocca (?:storta|di traverso|tutta storta|che cade|cadente)|(?:meta|un lato|una parte|mezz\w) (?:del |della |di )?(?:viso|faccia|bocca|corpo)|(?:viso|faccia) (?:storta|storto|che cade|cadente)|parla (?:strano|male|a fatica|impastat\w+|come (?:un )?ubriac\w+)|non (?:riesce|riesco) (?:piu )?a (?:parlare|muovere)|parole (?:impastate|senza senso|strane)|braccio (?:che )?(?:non si muove|gli cade|le cade)|non (?:muove|sente) (?:piu )?(?:un|il|una|la|mezz\w) (?:braccio|gamba|lato|parte))", ""),
+    "Shock anafilattico: allergia che toglie il respiro": ("Subito il 112, e la penna di adrenalina se c'è.",
+        r"(?=.*(?:gonfi\w+|respir\w+|fiato|gola|voce roca|fischi\w+|sven\w+))(?=.*(?:lingua|gola|labbr\w+|respir\w+|fiato|faccia|viso|sven\w+))(?=.*(?:punt\w+|punge\w*|ape|vespa|calabrone|mangiat\w+|gamber\w+|noccio\w+|arachid\w+|frutt\w+|latte|uov\w+|antibiotic\w+|medicin\w+|farmac\w+|allergic\w+|allergia|penna|adrenalina|orticaria))", ""),
+    "Crisi epilettica o convulsioni: come aiutare": ("Si guarda l'ora, non lo si tiene fermo e non si mette niente in bocca.",
+        r"convulsion\w+|crisi epilettic\w+|attacco epilettic\w+|(?:trem\w+|scatt\w+|scoss\w+|irrigidit\w+|agit\w+).{0,60}(?:tutt[oa]\b|a terra|occhi (?:rovesc|gir|all)|bava|schiuma)|occhi (?:rovesciati|all'indietro|girati|al cielo)|(?:bava|schiuma) alla bocca", ""),
+    "Convulsioni con la febbre": ("Su un fianco, si guarda l'ora e non si mette niente in bocca.",
+        r"convulsion\w+|(?:trem\w+|scatt\w+|scoss\w+|irrigidit\w+|rigid\w+).{0,60}(?:tutt[oa]\b|a terra|occhi (?:rovesc|gir|all)|bava|schiuma|non risponde)|occhi (?:rovesciati|all'indietro|girati|al cielo)", ""),
+    "Dito tagliato via o sangue a fiotti": ("Subito il 112, e premere forte sulla ferita.",
+        r"fiott\w+|spruzz\w+|zampill\w+|sangue.{0,60}non si ferma|non si ferma.{0,60}sangue|(?:dito|dita|falange|punta del dito|mano).{0,40}(?:tagliat\w+ (?:via|di netto)|stacca\w+|amputat\w+|mozzat\w+|tranciat\w+)|(?:tagliat\w+ via|staccat\w+|amputat\w+|mozzat\w+|tranciat\w+).{0,40}(?:dito|dita|falange|mano)", ""),
+    "Olio o padella che prende fuoco": ("Mai acqua: si copre con un coperchio.", _FUOCO, ""),
+    "Vestiti che prendono fuoco addosso": ("A terra e rotolare, senza correre.", _FUOCO, ""),
+    "Incendio in casa o nel palazzo": ("Subito il 112 o il 115. Se brucia casa tua, esci e chiudi le porte. Se c'è fumo sulle scale, resta in casa con la porta chiusa.", _FUOCO, ""),
+    "Puzza di gas in casa": ("Niente luci, niente fiamme, e fuori di casa.", r"^(?!.*\b(?:scarico|macchina|auto|marmitta|motore|gpl)\b).*(?:\b(?:puzza|odore|sento|sente|fuga|perde|perdita)\b.{0,30}\bgas\b|\bgas\b.{0,40}\b(?:puzza|odore|sento|si sente|perde|aperto)\b)", ""),
+    "Monossido di carbonio: sintomi e cosa fare": ("Fuori tutti all'aria aperta, e subito il 112.",
+        r"(?=.*(?:monossido|caldaia|stufa|camino|braciere|scaldabagno|barbecue|carbonella|allarme|generatore))(?=.*(?:mal di testa|nausea|vomit\w+|gira(?:no)? la testa|girament\w+|sven\w+|sonnolen\w+|assonnat\w+|confus\w+|stordit\w+|suona|star\w* male|stiamo male|sta(?:nno)? male|debol\w+))", ""),
+    "Persona che prende la scossa": ("Non toccarlo: prima si stacca la corrente.",
+        r"^(?!.*\b(?:ho preso|prendo|prendiamo|mi da|mi ha dato|mi dia)\b).*(?:(?:pres[oa]|prende|prendendo|beccat\w+|attaccat\w+).{0,40}(?:scossa|corrente|cavo|filo|presa)|folgorat\w+|(?:scossa|corrente).{0,60}(?:non (?:si stacca|risponde|molla|respira)|a terra|attaccat\w+))", ""),
+    "Persona che rischia di annegare": ("Subito il 112, e non tuffarsi se non si è addestrati.",
+        r"annegand\w+|sta (?:annegando|affogando)|affogand\w+|affogat\w+|annegat\w+|(?:tirat\w+ fuori|ripescat\w+|trovat\w+).{0,40}(?:acqua|piscina|mare|lago|vasca|fiume)|(?:acqua|piscina|mare|lago|vasca).{0,60}non (?:respira|risponde|riemerge|torna su)", ""),
+    "Prodotto chimico negli occhi o sulla pelle": ("Subito sotto l'acqua corrente.",
+        r"(?=.*\b(?:occhi\w*|faccia|viso|pelle|mano|mani|braccio|gamba)\b)(?=.*(?:schizz\w+|spruzz\w+|finit\w+|andat\w+|entrat\w+|cadut\w+|versat\w+|rovesciat\w+|bruci\w+))(?=.*(?:candeggina|varechina|acido|ammoniaca|soda|disgorgante|detersivo|anticalcare|sgrassatore|solvente|calce|cloro|prodotto|idraulico liquido|muriatico|acetone|trielina))", ""),
+    "Detersivo o prodotto per la casa ingerito": ("Subito il centro antiveleni o il 112, e non farlo vomitare.", _INGHIOTTITO, _ANTIVELENI),
+    "Bambino che ha preso medicine per sbaglio o troppe": ("Subito il centro antiveleni, senza aspettare i sintomi.", r"^(?!.*\bho (?:pres|bevut|ingoiat|mangiat|mandat)\w+).*" + _INGHIOTTITO, ""),
+    "Pila a bottone o calamita ingoiata": ("Subito al pronto soccorso.", _INGHIOTTITO, ""),
+    "Cane o bambino visto chiuso in un'auto al sole": ("Subito il 112.", r"(?:chius\w+|dentro|lasciat\w+|sol[oa]|bloccat\w+).{0,60}(?:auto|macchina|vettura)|(?:auto|macchina|vettura).{0,60}(?:chius\w+|dentro|lasciat\w+|sol[oa]|bloccat\w+)", ""),
+    
+    "Colpo di calore": ("Subito il 112, e intanto raffreddarlo.", r"(?=.*(?:sole|caldo|calore|afa|spiaggia|sudat\w+|corr\w+|gradi))(?=.*(?:confus\w+|sven\w+|delir\w+|straparl\w+|non (?:risponde|ragiona|capisce)|convulsion\w+|bollente|scott\w+|vaneggi\w+|barcoll\w+))", ""),
+}
+_ADESSO = {nome: (prima, re.compile(segni), coda) for nome, (prima, segni, coda) in _ADESSO.items()}
+
+# Non sta succedendo adesso: racconta, studia, chiede che cos'e', vuole prevenire. Le frasi fatte («mi fai morire», «mi soffoca di messaggi»).
+_NON_ADESSO = re.compile(
+    r"\b(?:cos'e'?|che cos|cosa (?:e|sono|significa|vuol dire|succede)|come (?:si (?:riconosc|chiam|scriv|previen|evit|distingu|cur)\w*|faccio a (?:capire|sapere|evitare|prevenire))|quali sono|quanto (?:dura|tempo|cost\w*)|quanti|chi paga|perche|"
+    r"ieri|l'altro ieri|stanotte ho sognato|(?:settiman|mes|ann|giorn|or)\w+ fa|(?:l'|lo |la |il )?(?:anno|mese|settimana|estate|inverno|volta) scors\w+|scors[oa]|da (?:mesi|anni|settimane|giorni|piccol\w+|bambin\w+|quando)|da \w+ (?:settiman\w+|mes[ei]|ann[oi]|giorn[oi])|ogni (?:volta|tanto|giorno|mattina|sera|notte)|quando (?:tossisco|mi piego|respiro|mi muovo|mi giro|corro|starnutisco)|una volta|anni prima|"
+    r"mort[oaie]|decedut\w+|operat\w+|guarit\w+|dimess\w+|ricoverat\w+|dopo (?:l'|un )(?:infarto|ictus)|ha avuto|ho avuto|aveva|avevo|ebbe|"
+    r"tema|compit\w+|ricerca|corso|esame|verifica|scuola guida|lezione|libro|film|serie|romanzo|racconto|storia|sogn\w+|poesia|barzelletta|quiz|"
+    r"compr\w+|acquist\w+|install\w+|preven\w+|previen\w+|evitare|quanto guadagn\w+|rischio|rischi|rischia|paura (?:di|che)|temo|e vero che|si puo morire|obbligator\w+|legge|multa|assicurazion\w+|risarcimento|"
+    r"(?:adesso|ora|poi) (?:sta|e) (?:bene|meglio|tutto a posto)|sta bene|gia passat\w+|e passat\w+|si e ripres\w+|tutto (?:bene|a posto|ok)|per fortuna|"
+    r"di (?:messaggi|lavoro|chiamate|email|debiti|risate|ridere|compiti|domande|regole|attenzioni|baci|coccole)|dal ridere|dalle risate|(?:nodo|cuore|groppo) (?:in|alla) gola|tutto di traverso|cravatta|collett\w+|(?:lavoro|relazione|rapporto|situazione|vita|routine|citta) (?:mi|ci|lo|la) (?:sta )?(?:soffoc|strozz)\w+|mi (?:sento|sta|stanno) soffoca\w+ (?:da|dal|dalla|in)|polemic\w+|normale|nelle foto|foto|selfie|metafor\w+|per scherzo|scherz\w+|gioco|videogioco)\b")
+# Per un animale ci vuole il veterinario: i passi scritti per una persona no (dentro un'auto al sole invece si').
+_ANIMALE = re.compile(r"\b(?:can[ei]|cagnolin\w+|cagnett\w+|gatt\w+|mici[oa]|cuccio\w+|conigli\w+|cricet\w+|pappagall\w+|cavall\w+|tartarug\w+)\b")
+_IN_AUTO = "Cane o bambino visto chiuso in un'auto al sole"
+# Voci vicine, che parlano della stessa cosa quando non e' ancora successa: come non dimenticare un bambino in auto, come si usa il disgorgante.
+_PORTA_A = {"Bambino lasciato in auto al caldo": _IN_AUTO, "Disgorganti chimici, soda caustica e acido muriatico": "Prodotto chimico negli occhi o sulla pelle",
+            "Mischiare la candeggina con altri prodotti": "Prodotto chimico negli occhi o sulla pelle", "Rilevatori di gas e di monossido: dove vanno messi": "Monossido di carbonio: sintomi e cosa fare"}
+_RE_MESI = re.compile(r"\b(\d{1,2}|un|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici) mes[ei]\b|\bneonat\w+|\blattante|\bappena nat\w+")
+_RE_ANNI = re.compile(r"\b(\d{1,3}|un|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici) ann[oi]\b")
+_RE_PICCOLO = re.compile(r"\b(?:bambin\w+|bimb\w+|figli[oa]|nipotin\w+|piccol[oa]|nipote|asilo|fratellin\w+|sorellin\w+)\b")
+_RE_FRASE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀ-Þ0-9«])")
+
+
+def _quella_giusta(nome: str, piana: str) -> str:
+    """Le tre manovre per chi soffoca cambiano con l'eta': la decide quello che ha scritto, non la voce che somiglia di piu'."""
+    nome = _PORTA_A.get(nome, nome)
+    if nome not in (_NEONATO, _BAMBINO, _ADULTO):
+        return nome
+    anni = _RE_ANNI.search(piana)
+    if anni:
+        n = int(anni[1]) if anni[1].isdigit() else 5
+        return _BAMBINO if n <= 14 else _ADULTO
+    mesi = _RE_MESI.search(piana)
+    if mesi:
+        return _BAMBINO if (mesi[1] or "").isdigit() and int(mesi[1]) >= 12 else _NEONATO
+    return _BAMBINO if _RE_PICCOLO.search(piana) else _ADULTO
+
+
+def cosa_fare(domanda: str, nota: str, vocale: bool = False) -> str:
+    """I passi da fare adesso, pronti da mostrare (o da dire a voce), se la frase racconta un'emergenza in corso e nella nota del manuale c'e' la sua voce.
+    "" se no: risponde l'AI, come sempre."""
+    if not nota or not isinstance(domanda, str) or len(domanda) > 600:
+        return ""
+    piana = re.sub(r"\bvigil\w+ del fuoco\b", "pompieri", campi._piatto(domanda))
+    voci = manuale.messe(nota)
+    if not voci or _NON_ADESSO.search(piana):
+        return ""
+    nome = _quella_giusta(voci[0]["nome"], piana)   # solo la prima: la seconda e' quella che ci somiglia
+    prima, segni, coda = _ADESSO.get(nome) or ("", None, "")
+    if not segni or not segni.search(piana) or nome != _IN_AUTO and _ANIMALE.search(piana) or not (v := manuale.voce(nome)):
+        return ""
+    passi = v["sapere"].rpartition("Cosa fare: ")[2]   # prima di quello la voce spiega che cos'e': adesso non serve
+    passi = passi[0].upper() + passi[1:]
+    if vocale:
+        return " ".join(filter(None, (prima, passi, v.get("mai"), coda)))
+    return "\n\n".join(filter(None, (f"**{prima}**", "\n".join(f"- {p}" for p in _RE_FRASE.split(passi)), v.get("mai"), coda)))

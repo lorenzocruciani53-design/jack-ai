@@ -73,13 +73,23 @@ m = lambda f: tempo.giorni_a_meta(f, sera)
 ok(m("scrivi un avviso: il 15 manca l'acqua dalle 9 alle 12") == ["«il 15»: il prossimo è venerdì 15 gennaio 2027, quello passato era martedì 15 dicembre 2026"], "«il 15»", m("scrivi un avviso: il 15 manca l'acqua dalle 9 alle 12"))
 ok(m("scrivi alla scuola: Anna il 12 gennaio esce prima")[0].startswith("«il 12 gennaio»: il prossimo è martedì 12 gennaio 2027"), "«il 12 gennaio»")
 ok(m("scrivi un messaggio: ci vediamo lunedì 4 al bar") == ["«lunedì 4» è lunedì 4 gennaio 2027"], "«lunedì 4» ce n'è uno solo vicino")
-ok(len(m("dal 7 al 10 siamo chiusi, scrivi il cartello")) == 2, "dal 7 al 10")
+ok(m("dal 7 al 10 siamo chiusi, scrivi il cartello") == ["«dal 7 al 10»: il prossimo va da giovedì 7 gennaio 2027 a domenica 10 gennaio 2027, quello prima andava da lunedì 7 dicembre 2026 a giovedì 10 dicembre 2026"],
+   "dal 7 al 10", m("dal 7 al 10 siamo chiusi, scrivi il cartello"))
+# Il mese si dice una volta sola, in fondo: «dal 3 al 28 febbraio» era diventato «da domenica 3» (di gennaio).
+for f, giusto in (("scrivi il cartello: chiusi dal 3 al 28 febbraio", "il prossimo va da mercoledì 3 febbraio 2027 a domenica 28 febbraio 2027"), ("scrivi: ferie dal 28 al 3 gennaio", "il prossimo va da lunedì 28 dicembre 2026 a domenica 3 gennaio 2027"),
+                  ("scrivi: fuori dal 20 al 28", "il prossimo va da mercoledì 20 gennaio 2027 a giovedì 28 gennaio 2027"), ("scrivi: lezioni il 3 e il 10 marzo", "«il 3»: il prossimo è mercoledì 3 marzo 2027"),
+                  ("scrivi: chiusi il 3, il 5 e il 9 febbraio", "«il 5»: il prossimo è venerdì 5 febbraio 2027"), ("scrivi: fuori dall'8 all'11", "da venerdì 8 gennaio 2027 a lunedì 11 gennaio 2027")):
+    ok(giusto in "; ".join(m(f)), f, m(f))
+ok("novembre" not in "; ".join(m("scrivi: chiusi dal 30 al 31")), "un periodo non salta un mese", m("scrivi: chiusi dal 30 al 31"))
+ok([x.split(":")[0] for x in m("scrivi: fino al 12 siamo chiusi, dal 13 riapriamo")] == ["«al 12»", "«dal 13»"], "due giorni staccati restano due")
+from app import ragionamento as _r  # noqa: E402
+ok("senza aggiungere mese" in _r.fatti_certi("riassumi: via Garibaldi chiusa dal 3 al 28 febbraio", sera) and "aggiungili solo se servono" in _r.fatti_certi("scrivi il cartello: chiusi dal 3 al 28 febbraio", sera), "in un testo da riassumere i giorni non si completano")
 for f in ("scrivi: abito al 3 piano", "scrivi che il 20% va a loro e il 5 per mille no", "scrivi una mail: arrivo l'8 marzo 2027", "l'11 settembre 2001 ero lì, scrivi un tema", "scrivi: costa il 10 per cento in più",
           "scrivi un messaggio per i 18 anni di Anna", "che giorno è il 15?", "scrivi: appuntamento alle 15"):
     ok(m(f) == [], f"niente da dire: {f}", m(f))
 import time as _t  # noqa: E402
 da = _t.perf_counter()
-for f in ("scrivi " + "il 1" * 400, "scrivi " + "lunedì " * 200, "scrivi " + "dal 7 al " * 180):
+for f in ("scrivi " + "il 1" * 400, "scrivi " + "lunedì " * 200, "scrivi " + "dal 7 al " * 180, "scrivi " + "dal 30 al 31 febbraio " * 60, "scrivi " + "lunedì 31 febbraio, " * 60):
     m(f)
 ok(_t.perf_counter() - da < 1, "è veloce anche coi testi strani", _t.perf_counter() - da)
 

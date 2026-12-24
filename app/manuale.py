@@ -45,6 +45,7 @@ PESO_PAROLE = 0.3
 SICURA = 0.80       # 222 giuste, 3 sbagliate
 FORSE = 0.62
 DA_SOLA = 0.73      # se nessuno puo' decidere: 270 giuste, 5 sbagliate
+SE_CHIEDE = 0.68    # ...e se la frase chiede qualcosa vanno accanto le prime due, come «forse»: la giusta arriva 69 volte su 100 invece di 58 (24/12/2026)
 ACCANTO = 0.05      # un'altra voce si aggiunge solo se somiglia quasi quanto la prima
 UNA_SOLA = 0.7      # una parola sola in comune su tante dice poco: «vado a dormire che sono cotto» non e' «Dove non usare l'aceto» (marmo cotto)
 COMUNE = 0.4        # quanto prova una parola di tutti i giorni («casa», «ore», «prendere») in confronto a una che dice di cosa si parla («caldaia»)
@@ -430,25 +431,46 @@ def da_sole(forse: list[tuple[float, dict]]) -> list[dict]:
     return [v for p, v in forse[:QUANTE] if p >= max(DA_SOLA, forse[0][0] - ACCANTO)]
 
 
-def testo(voci: list[dict]) -> str:
+def forse_anche(forse: list[tuple[float, dict]], gia: list[dict]) -> list[dict]:
+    """Quelle da mettere accanto come «forse» a una domanda, quando nessuno puo' decidere: le prime due, meno quelle che ci sono gia'."""
+    return [v for _, v in forse[:2] if v not in gia] if forse and forse[0][0] >= SE_CHIEDE else []
+
+
+_FORSE_NO = "Forse queste non c'entrano, usale solo se parlano proprio di quello che chiede:"
+
+
+def testo(voci: list[dict], in_forse: list[dict] = ()) -> str:
     """Da mettere in fondo al messaggio per l'AI (non all'utente). "" se non ce n'e' nessuna."""
-    if not voci:
+    if not voci and not in_forse:
         return ""
-    righe = "\n".join(f"- {v['nome']}: {v['sapere']}" + (f" Errore comune: {v['mai']}" if v.get("mai") else "") for v in voci)
+    def riga(v: dict) -> str:
+        return f"- {v['nome']}: {v['sapere']}" + (f" Errore comune: {v['mai']}" if v.get("mai") else "")
+    righe = "\n".join([*map(riga, voci), *([_FORSE_NO] if in_forse else []), *map(riga, in_forse)])
     return ("\n\n[Dal manuale di Jack: fatti controllati per l'Italia. Se riguardano la domanda, la risposta dev'essere d'accordo con questi anche se tu "
             "ricordavi altro, e deve dire quello che qui e' importante (cosa fare per primo, i numeri, i pericoli). Dilli con parole tue, solo quelli "
             f"che servono, senza nominare il manuale. Se parlano d'altro, ignorali.\n{righe}]")
 
 
+def voce(nome: str) -> dict | None:
+    """La voce con questo titolo, se c'e' (e non e' scaduta)."""
+    return next((v for _, v in _carica().voci if v["nome"] == nome), None)
+
+
+def messe(nota: str) -> list[dict]:
+    """Le voci che stanno in una nota (testo), nell'ordine in cui ci stanno."""
+    trovate = [(dove, v) for _, v in (_carica().voci if nota else []) if (dove := nota.find(f"\n- {v['nome']}: {v['sapere']}")) >= 0]
+    return [v for _, v in sorted(trovate, key=lambda x: x[0])]
+
+
 def per_lui(nota: str, vocale: bool = False) -> str:
     """Le voci di una nota (testo) scritte per chi ha chiesto: quando nessuna AI risponde, quello che Jack sa di sicuro e' meglio di «riprova tra qualche
     minuto». "" se non ce ne sono."""
-    messe = sorted((dove, v["nome"], v) for _, v in (_carica().voci if nota else []) if (dove := nota.find(f"\n- {v['nome']}: {v['sapere']}")) >= 0)
-    if not messe:
+    voci = messe(nota.partition(_FORSE_NO)[0])   # quelle in forse no: le dice «di sicuro»
+    if not voci:
         return ""
     if vocale:
-        return "Ti dico quello che so di sicuro. " + " ".join(" ".join(filter(None, (v["sapere"], v.get("mai")))) for *_, v in messe)
-    return ("Ti dico intanto quello che so di sicuro.\n\n" + "\n\n".join("\n\n".join(filter(None, (f"## {v['nome']}", v["sapere"], v.get("mai")))) for *_, v in messe)
+        return "Ti dico quello che so di sicuro. " + " ".join(" ".join(filter(None, (v["sapere"], v.get("mai")))) for v in voci)
+    return ("Ti dico intanto quello che so di sicuro.\n\n" + "\n\n".join("\n\n".join(filter(None, (f"## {v['nome']}", v["sapere"], v.get("mai")))) for v in voci)
             + "\n\nSe mi riscrivi tra qualche minuto guardo meglio il tuo caso.")
 
 
