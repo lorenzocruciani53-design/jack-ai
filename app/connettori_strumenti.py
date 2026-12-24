@@ -629,7 +629,7 @@ _ALTROVE = "Attenzione: la mail è di {}, ma la risposta va a un altro indirizzo
 
 
 def _conferma_mail(voce: dict, titolo: str, a, cc, oggetto: str, testo: str, orig: dict | None = None) -> dict:
-    """La scheda «Jack vuole mandare un messaggio a...»: tutti gli indirizzi, l'oggetto e il testo intero. L'avviso (perche') lo
+    """La scheda «Mando questo a...?»: tutti gli indirizzi, l'oggetto e il testo intero. L'avviso (perche') lo
     scrive il codice, mai il modello: chi risponde a una mail puo' finire a scrivere a un altro."""
     di = {e.lower() for _, e in (orig or {}).get("di") or []}
     altrove = bool(orig) and not di & {e.lower() for _, e in a}

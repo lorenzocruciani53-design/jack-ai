@@ -711,8 +711,8 @@ TOOLS_PC = [
 _NOMI_PC = {t["function"]["name"] for t in TOOLS_PC}
 MAX_GIRI_PC = 50
 
-# Jack usa il computer come una persona: guarda lo schermo, clicca, scrive. Si vede (cornice animata
-# con i passaggi sul PC) e si ferma con «Ferma Jack», Esc o lo Stop in chat (app/pc_schermo.py).
+# Jack usa il computer come una persona: guarda lo schermo, clicca, scrive. Si vede (una scheda
+# in alto a destra sul PC) e si ferma dal suo pulsante, con Esc o con lo Stop in chat (app/pc_schermo.py).
 _SPIEGA = {"type": "string", "description": "in poche parole cosa fai e perche' (la legge l'utente sul PC)"}
 _DETTAGLIO_DISEGNO = {"type": "string", "enum": ["alto", "medio", "basso", "massimo"],
                       "description": "lascialo VUOTO, a meno che l'utente l'abbia detto con parole sue (identica = alto, veloce = "

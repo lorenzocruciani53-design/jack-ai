@@ -97,10 +97,13 @@ def a_turno(linee: list, zone: int, alto: int) -> list:
     return ordine
 
 
-def _a_parole(secondi: float) -> str:
-    """«meno di un minuto», «circa 4 minuti»."""
+def _quanto_manca(secondi: float) -> str:
+    """«manca meno di un minuto», «manca circa 4 minuti», nella lingua di chi usa Jack."""
+    from . import cornice
     minuti = round(secondi / 60)
-    return "meno di un minuto" if secondi < 50 else "circa un minuto" if minuti <= 1 else f"circa {minuti} minuti"
+    if secondi < 50:
+        return cornice.dice("manca meno di un minuto")
+    return cornice.dice("manca circa un minuto") if minuti <= 1 else cornice.dice("manca circa {} minuti", minuti)
 
 
 # ------------------------------------------------------------------ Paint vero (solo sul PC)
@@ -1224,11 +1227,11 @@ class _Quadro:
                                 "Forse la finestra si è spostata, lo zoom è cambiato o la matita non è più in mano.")
 
     def abbozzo(self, passo: int) -> None:
-        from . import pittore
+        from . import cornice, pittore
         piano = pittore.abbozzo(self.im, passo)
         inizio = _lavorato()
         for i in range(1, len(piano["strati"]) + 1):
-            self.dillo("Faccio l'abbozzo", i == 1)
+            self.dillo(cornice.dice("Faccio l'abbozzo"), i == 1)
             self.strato(piano, i, controlla=False)
             if i == 1:   # il primo colore non dice com'e' questo PC: la prima volta Jack cerca le caselle, anche 14 secondi
                 inizio = _lavorato()
@@ -1240,11 +1243,11 @@ class _Quadro:
     def particolari(self, cella: int = 1) -> dict:
         """Tutta la foto con la punta fine, alla qualita' scelta; se la qualita' cambia si rifa' il piano da com'e' il
         foglio in quel momento."""
-        from . import pittore
+        from . import cornice, pittore
         piano: dict = {}
         fatti = 0
         while True:
-            self.dillo("Guardo i particolari della foto")
+            self.dillo(cornice.dice("Guardo i particolari della foto"))
             time.sleep(0.3)
             nuovo = pittore.piano(self.im, self.foglio(), self.livello, self.velocita, cella)
             if piano and pittore.durata(piano, fatti, self.velocita) < pittore.durata(nuovo, 0, self.velocita) and \
@@ -1256,7 +1259,7 @@ class _Quadro:
             quanti = len(piano["strati"])
             while fatti < quanti:
                 resta = pittore.durata(piano, fatti, self.velocita)
-                self.dillo(f"Dipingo i particolari: {int(100 * fatti / max(1, quanti))}%, manca {_a_parole(resta)}", fatti == gia)
+                self.dillo(f"{cornice.dice('Dipingo i particolari')}: {int(100 * fatti / max(1, quanti))}%, {_quanto_manca(resta)}", fatti == gia)
                 if not self.strato(piano, fatti + 1, controlla=cella == 1):
                     break
                 fatti += 1
@@ -1270,18 +1273,18 @@ class _Quadro:
                 self.tratti += piano["tratti"]
                 return piano
             prima, self.livello = self.livello, scelta
-            self.dillo(f"Cambio qualità: {NOMI_QUALITA[scelta]}")
+            self.dillo(cornice.dice("Cambio la qualità"))
 
     def ritocca(self, piano: dict) -> int:
         """L'ultimo sguardo a tutto il foglio: quello che non e' come nel piano si rifa'. Ritorna i pixel rimasti sbagliati.
         Il disegno ormai c'e': un ritocco che non riesce non lo butta via, a meno che il foglio non si veda proprio piu'."""
-        from . import pittore
+        from . import cornice, pittore
         guasto = None
         for _ in range(2):
             ritocchi = pittore.ritocchi(piano, self.foglio(piano["voluto"]))
             if ritocchi["sbagliati"] < 25:
                 return ritocchi["sbagliati"]
-            self.dillo("Ultimi ritocchi")
+            self.dillo(cornice.dice("Ultimi ritocchi"))
             try:
                 for i in range(1, len(ritocchi["strati"]) + 1):
                     self.strato(ritocchi, i)
@@ -1298,7 +1301,7 @@ def disegna(a: dict, avanza=None) -> str:
     """Azione «schermo_disegna»: ricopia la foto (a["immagine"], base64) nella tela di Paint."""
     if not WINDOWS:
         raise ErroreDisegno("Disegnare in Paint si può solo su un PC Windows.")
-    from . import mano
+    from . import cornice, mano
     inizio = time.time()
     avanza = avanza or (lambda frase: None)
     ULTIMA.clear()
@@ -1309,7 +1312,7 @@ def disegna(a: dict, avanza=None) -> str:
     import ctypes
     u = _user32()
     mano.prima_di_agire()
-    avanza("Apro un foglio nuovo in Paint")
+    avanza(cornice.dice("Apro un foglio nuovo in Paint"))
     _PAINT["hwnd"] = 0
     hwnd = _paint_nuovo(u)
     _PAINT["hwnd"] = hwnd

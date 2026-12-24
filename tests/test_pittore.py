@@ -385,7 +385,7 @@ try:
             scelte.append(p_.colori)
             cornice.qualita("basso")
     p, q, piano, sbagliati, frasi = dipingi("alto", durante=cambia)
-    ver(q.livello == "basso" and scelte and any(f.startswith("Cambio qualit") for f in frasi) and sbagliati < 25,
+    ver(q.livello == "basso" and scelte and "Cambio la qualità" in frasi and sbagliati < 25,
         "qualita' scelta mentre disegna: il piano si rifa' da li'", (q.livello, sbagliati, frasi[-4:]))
     ver(scarto(im, p.tela, 1) < 3, "e il risultato resta nitido", scarto(im, p.tela, 1))
     time_ora = time.time()

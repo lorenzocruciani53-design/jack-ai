@@ -34,10 +34,11 @@ _SELETTORE = re.compile(r"^(?:[>+~,*]|[.#]?[a-zA-Z][\w-]*(?:[.#:][\w()-]+|\[[^\]
 _ELEMENTI = re.compile(r"^(?:a|b|i|p|td|th|tr|li|ul|ol|pre|div|img|svg|span|code|video|audio|input|button|textarea|iframe|blockquote|h[1-6])$")
 _ATTR = re.compile(r'(?:placeholder|aria-label|title|alt|data-tip)\s*=\s*"([^"]*)"')
 # Altri pezzi di codice con gli spazi, come una frase: «(min-height: 480px)», «margin:0 2px;color:red», «b span+span», «Europe/Rome».
-_ALTRO_CODICE = re.compile(r"^\((?:min|max|prefers|hover|pointer|any)[\w-]*: |^[a-z-]+:[^\s/][^;]*;[a-z-]+:|^[a-z0-9 ]+[+>~][a-z0-9 +>~]+$|^Europe/")
+_ALTRO_CODICE = re.compile(r"^\((?:min|max|prefers|hover|pointer|any)[\w-]*: |^[a-z-]+:[^\s/][^;]*;[a-z-]+:|^[a-z0-9 ]+[+>~][a-z0-9 +>~]+$|^Europe/|^<!DOCTYPE")
 # Le risposte del PC che legge solo il modello («Non l'ho riscritto: ... rifai con modifica_file») o solo il server: non si traducono.
 _AL_MODELLO = re.compile(r"^Non (l'ho (riscritto|scritto|eliminato)|ho annullato niente):|^\{\}: se uno di questi|^NON FATTO:|"
-                         r"^NON CARICATO: quel file|^ho cliccato nel riquadro|^Nel browser di Jack si aprono solo siti|^Quella cartella e' su un computer|^troppi pezzi$|^troppo profondo$")
+                         r"^NON CARICATO: quel file|^ho cliccato nel riquadro|^Nel browser di Jack si aprono solo siti|^Quella cartella e' su un computer|^troppi pezzi$|^troppo profondo$|"
+                         r"^nessun elenco di librerie$|^risposta a meta'$")
 
 
 def stringhe_js(src: str) -> list[tuple[str, str]]:

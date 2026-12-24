@@ -5001,7 +5001,7 @@ _PARLA_DEL_PC = re.compile(
 
 def _schermo_sottinteso(stato: dict, modo: str) -> bool:
     """In Auto chi chiede una cosa sul PC («chiudi WhatsApp», «ha risposto Mamma?») ha gia' detto di si' a farla: niente
-    «Jack vuole usare mouse e tastiera» a ogni messaggio (22/12/2026: «per un'azione semplice servono un sacco di
+    «Posso usare mouse e tastiera?» a ogni messaggio (22/12/2026: «per un'azione semplice servono un sacco di
     autorizzazioni»). Da li' vale per tutta la chat. Restano da confermare i messaggi, i comandi e le cose pericolose; la
     cornice e il modo di fermarlo ci sono sempre."""
     # La domanda scritta dall'utente, mai il testo di un allegato: quello non da' permessi.

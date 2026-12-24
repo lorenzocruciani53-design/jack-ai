@@ -153,6 +153,8 @@ FRASI = (
     "Diretta finita", "Lo schermo non si vede più", "Apro la pagina", "Clicco «{}»", "Scrivo «{}»", "Aspetto «{}»", "Aspetto un attimo", "Premo {}",
     "Scorro in su", "Scorro in giù", "Apro {}", "Chiudo {}", "Porto davanti {}", "Guardo le finestre aperte", "Clicco {}", "Clicco",
     "Guardo lo schermo", "Leggo i pulsanti", "Leggo lo schermo", "Disegno in Paint", "Salvo i disegni", "Trascino il mouse", "Lavoro sul PC",
+    "Apro un foglio nuovo in Paint", "Faccio l'abbozzo", "Guardo i particolari della foto", "Dipingo i particolari", "manca meno di un minuto",
+    "manca circa un minuto", "manca circa {} minuti", "Cambio la qualità", "Ultimi ritocchi",
 )
 
 
