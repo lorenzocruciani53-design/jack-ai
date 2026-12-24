@@ -437,6 +437,15 @@ for che, comandi in (("rifare", ("dimezzalo", "riducilo a metà", "taglialo un p
         esce = [campi.sul_suo_testo(q) for corpo in (A_PAOLO, TAVOLO) for q in (f"{f}\n\n{corpo}", f"{corpo}\n\n{f}", f"{f}: {corpo}")]
         ver(set(esce) == {che}, f"da solo, sopra o sotto: {f!r} -> {che or 'niente'}", esce)
 ver(campi.sul_suo_testo(f"{A_PAOLO}\n\nva bene così?") == "parere" and campi.campo(f"{A_PAOLO}\n\nva bene così?") == (campi.DOMANDA, 2), "«va bene così?» sotto un messaggio a qualcuno: vuole un parere")
+# Un messaggio senza «ciao» ne' «saluti»: lo dicono la firma, o una parola per chiamare e il «tu» (24/12/2026).
+for corpo in ("Senti, è un mese che ti cerco e non rispondi mai. Se hai cambiato idea dimmelo e basta, non mi offendo. Paolo", "La rata di condominio la paghiamo tutti, la paghi anche lei. Non lo ripeto più.\nFranco Verdolini",
+              "Ascolta, ieri mi hai lasciato al ristorante come uno stupido e non hai nemmeno chiamato, non farlo mai più"):
+    for f in ("è troppo duro?", "sono troppo secco?", "va bene così?", "è troppo lungo?"):
+        for q in (f"{corpo}\n\n{f}", f"{f}\n\n{corpo}"):
+            ver(campi.sul_suo_testo(q) == "parere", f"un messaggio a qualcuno: {f} / {corpo[:30]!r}", campi.sul_suo_testo(q))
+for q in ("Senti Jack, ho dimenticato il pane fuori tutta la notte e adesso sembra un sasso, puoi dirmi se si recupera\n\nè troppo duro?", "ho cotto l'arrosto per due ore a 180 gradi e quando lo taglio si sbriciola tutto\n\nè troppo secco?",
+          "Ho scelto il materasso più rigido del negozio perché ho mal di schiena e dormo di lato\n\nè troppo duro?"):
+    ver(campi.sul_suo_testo(q) == "", f"qui è la cosa, non il messaggio: {q[:40]!r}", campi.sul_suo_testo(q))
 for f in ("ho un divano in pelle bianca che si è macchiato di vino rosso, ho provato con il sapone e non va via. come lo sistemo", "ho una tenda troppo lunga, è due metri e ottanta e a me serve di due metri e mezzo perché tocca per terra\npiù corta",
           "troppo freddo\nla caldaia parte e si spegne dopo due minuti, i termosifoni restano tiepidi e in casa ci sono 16 gradi", "Ho comprato una giacca online, è arrivata piccola e il venditore dice che non fa cambi. va bene così?",
           "mia figlia ha 38 di febbre da ieri sera, le ho dato la tachipirina e adesso dorme tranquilla. va bene?", "aggiungi latte e uova alla lista della spesa\ne ricordami di passare in farmacia a prendere lo sciroppo per la bambina prima delle sette",
