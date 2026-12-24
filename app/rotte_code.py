@@ -814,6 +814,9 @@ async def ws_pc(ws: WebSocket):
             await ws.send_text(json.dumps({"ok": False, "errore": "Jack online non risponde: riprovo…"}))
             return
         if not utente:
+            if pc_buono:  # e' acceso, solo da ricollegare: l'elenco dei PC non deve dire «spento». Prima del «no»: poi il PC chiude il filo
+                with contextlib.suppress(Exception):
+                    await asyncio.to_thread(collegamento_pc.codice_rifiutato, codice_pc, pc_id)
             await ws.send_text(json.dumps({"ok": False, "definitivo": True, "errore": "Codice di collegamento non più "
                                            "valido: collega di nuovo il PC da Jack Code."}))
             return

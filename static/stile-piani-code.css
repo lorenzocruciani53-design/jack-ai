@@ -390,6 +390,8 @@ body.colonna-strettissima .code-pill .code-pill-sep, body.colonna-strettissima .
 .code-rp-testi { display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; }
 .code-rp-nome { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .code-rp-stato { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muto); font-size: 0.85em; }
+.code-rp-stato > span:first-child { display: inline-block; }
+.code-rp-stato > span:first-child::first-letter { text-transform: uppercase; }
 @media (max-width: 560px) {
   .code-rp-testi { flex-direction: column; align-items: stretch; gap: 0; }
   .code-rp-stato { flex: none; white-space: normal; line-height: 1.3; }

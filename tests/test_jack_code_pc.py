@@ -1,6 +1,7 @@
 """Jack Code sui PC: operazioni sui file chiuse nella cartella, copie e ripristino, codice di
 collegamento, un PC finto che si collega a /ws/pc e lavora davvero, sessioni, permesso dei comandi."""
 import pathlib as _pl
+import time
 RADICE = _pl.Path(__file__).resolve().parent.parent
 import os; os.environ.update(OPENROUTER_API_KEY="", DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="", VAPID_PRIVATE_KEY_PEM="", VAPID_PUBLIC_KEY="", VAPID_CONTACT_EMAIL="", BREVO_API_KEY="", RESEND_API_KEY="", JACK_PERSONALE="", PIANI_ASSEGNATI="", AMMINISTRATORI="")
 import sys
@@ -126,7 +127,9 @@ try:
             ws.send_text(json.dumps({"codice": codice_api, "pc_id": pc_id, "sistema": "Windows 11", "host": "prova"}))
             ciao = json.loads(ws.receive_text())
             chk("PC accolto col nome PC1", ciao.get("ok") and ciao.get("nome") == "PC1", ciao)
-            elenco = c.get("/api/code/pc").json()["pc"]
+            fine = time.time() + 5  # «accolto» arriva un istante prima che il server lo metta tra gli accesi
+            while not ((elenco := c.get("/api/code/pc").json()["pc"]) and elenco[0]["acceso"]) and time.time() < fine:
+                time.sleep(0.02)
             chk("PC acceso nell'elenco", elenco and elenco[0]["id"] == pc_id and elenco[0]["acceso"], elenco)
 
             def chiamata(dove, metodo, url, corpo):

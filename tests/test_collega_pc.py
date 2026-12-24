@@ -117,7 +117,8 @@ try:
     agente_pc.ferma_thread()   # cade la linea: la pausa resta
     agente_pc._thread["codice"] = ""
     chk("cade la linea", finche(lambda: not riga()["in_linea"]), riga())
-    chk("e ritorna, ancora in pausa", finche(lambda: riga()["in_linea"], 45) and riga()["pausa"] and not riga()["acceso"], riga())
+    # riprova dopo 30 secondi, piu' quello che ci mette PowerShell a finire: su un computer lento passa i 45
+    chk("e ritorna, ancora in pausa", finche(lambda: riga()["in_linea"], 90) and riga()["pausa"] and not riga()["acceso"], riga())
 
     # ---------------------------------------------------------------- ricollegare con un tocco
     tel.post(f"/api/code/pc/{MIO}/pausa", json={"pausa": False})

@@ -467,7 +467,9 @@
   });
 
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInstalla = e; disegnaCarta(false); disegnaPrendi(); });
-  if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) document.getElementById("gia").style.display = "block";
+  const segnaGia = () => { if (matchMedia("(display-mode: standalone)").matches || navigator.standalone || window.Capacitor || window.pywebview) document.getElementById("gia").style.display = "block"; };
+  segnaGia();
+  addEventListener("pywebviewready", segnaGia);
   disegnaPrendi();
   disegnaScelte();
   disegnaCarta(false);

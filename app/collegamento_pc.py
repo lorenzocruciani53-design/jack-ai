@@ -42,6 +42,7 @@ ATTESA = 150          # secondi per una risposta del PC (un comando arriva a 120
 # (la richiesta non parte da sola ore dopo: chi e' davanti al PC non se l'aspetterebbe).
 RITORNO_BREVE = 180
 ATTESA_RITORNO = 15
+RITORNO_VISTO = 45  # nell'elenco: per tanto cosi' un PC uscito adesso «si sta ricollegando», poi e' spento
 VALIDITA_RICHIESTA_SOSPESA = 12 * 3600
 # Il server e' appena ripartito (succede a ogni pubblicazione): l'elenco dei PC accesi sta in memoria ed e' vuoto, ma
 # i PC rientrano da soli in pochi secondi. Per il primo minuto e mezzo un PC dell'account che manca lo si aspetta un
@@ -343,6 +344,7 @@ def accogli(utente: str, pc_id: str, sistema: str, pausa: bool | None = None, *,
             voce["sua"] = True
         if versione:
             voce["versione"] = versione[:20]  # quella che il PC dichiara: si vede quali sono rimasti indietro
+        voce.pop("rifare", None)  # e' entrato: il suo codice vale (vedi segna_da_rifare)
         pcs[pc_id] = voce
         dati["_pc_code"] = pcs
         risultato.update(nome=voce["nome"], pausa=bool(voce.get("pausa")), tolto=False)
@@ -423,6 +425,38 @@ async def riammetti(utente: str, pc_id: str) -> None:
         await metti_pausa(utente, pc_id, False)
 
 
+# Un PC acceso il cui codice non vale piu' (password cambiata, «Esci da tutti», codice scaduto) non e' «spento»: chi ci sta
+# davanti legge «PC1 spento» e non capisce. Resta segnato finche' non lo si ricollega da li', con un tocco su «Avvia».
+
+def segna_da_rifare(utente: str, pc_id: str = "") -> None:
+    """Il codice di quel PC (o di tutti, senza pc_id) non vale piu'. Solo i PC che l'account conosce, e si scrive una volta."""
+    def aggiorna(dati: dict) -> None:
+        for chi, voce in (dati.get("_pc_code") or {}).items():
+            if (not pc_id or chi == pc_id) and isinstance(voce, dict):
+                voce["rifare"] = True
+
+    preferenze.aggiorna_interni(utente, aggiorna)
+
+
+def codice_rifiutato(codice: str, pc_id: str) -> None:
+    """Un PC ha bussato con un codice che non vale: se e' uno dell'account che dice, lo si segna da ricollegare. Il nome sta
+    scritto nel codice, che puo' essere inventato: conta solo se quell'account ha gia' un PC con quell'identita'."""
+    parti = str(codice or "").strip().split(".")
+    if len(parti) not in (3, 4) or parti[0] != "jackpc" or not pc_id:
+        return
+    try:
+        utente = base64.urlsafe_b64decode(parti[1] + "=" * (-len(parti[1]) % 4)).decode()
+    except (ValueError, UnicodeDecodeError):
+        return
+    voce = _conosciuti(utente).get(pc_id)
+    if isinstance(voce, dict) and not voce.get("rifare") and pc_id not in _AGENTI.get(utente, {}):
+        segna_da_rifare(utente, pc_id)
+
+
+def da_ricollegare(nome: str) -> str:
+    return f"Per sicurezza {nome} va ricollegato: apri Jack su quel computer e tocca «Avvia»."
+
+
 _IN_CHIUSURA: set[asyncio.Task] = set()   # se no Python li butta via a meta'
 
 
@@ -435,6 +469,13 @@ def _chiudi_intanto(ws) -> None:
     compito = asyncio.get_running_loop().create_task(fai())
     _IN_CHIUSURA.add(compito)
     compito.add_done_callback(_IN_CHIUSURA.discard)
+
+
+async def password_cambiata(utente: str) -> int:
+    """I PC si staccano, e anche quelli spenti andranno ricollegati: chi guarda l'elenco lo legge."""
+    with contextlib.suppress(Exception):  # la password e' gia' cambiata: un database lento non deve far sembrare il contrario
+        await asyncio.to_thread(segna_da_rifare, utente)
+    return await chiudi_tutti(utente)
 
 
 async def chiudi_tutti(utente: str, motivo: str = "La password e' cambiata: ricollega il PC.") -> int:
@@ -458,6 +499,8 @@ async def revoca_tutti(utente: str) -> int:
     sessione rubata si potevano comandare). Per ricollegarli basta toccare «Collega» su ognuno."""
     await asyncio.to_thread(preferenze.aggiorna_interni, utente,
                             lambda d: d.__setitem__("_pc_gen", int(d.get("_pc_gen") or 0) + 1))
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(segna_da_rifare, utente)
     return await chiudi_tutti(utente, "Sei uscito da tutti i dispositivi: ricollega il PC.")
 
 
@@ -661,6 +704,14 @@ def ricevuto(agente: Agente, dati: dict) -> None:
         f.set_result(dati.get("esito") if isinstance(dati.get("esito"), dict) else {"ok": False, "errore": "Risposta non valida."})
 
 
+def _sta_tornando(utente: str, pc_id: str, visto) -> bool:
+    """Non c'e', ma rientra da solo in pochi secondi, e dire «spento» sarebbe sbagliato: il suo filo e' caduto adesso (Wi-Fi,
+    aggiornamento), o il server e' appena ripartito e quel PC si era collegato negli ultimi due giorni."""
+    adesso = time.time()
+    return adesso - _USCITI.get((utente, pc_id), 0) < RITORNO_VISTO or (
+        _appena_ripartito() and adesso - float(visto or 0) < 2 * 86400)
+
+
 def elenco(utente: str, dati: dict | None = None) -> list[dict]:
     accesi = _AGENTI.get(utente, {})
     voci = []
@@ -680,9 +731,11 @@ def elenco(utente: str, dati: dict | None = None) -> list[dict]:
         if pc_id == mio:
             continue  # e' questo computer: c'e' gia' «Questo PC», sempre acceso
         # «acceso» = Jack ci puo' lavorare adesso. In pausa no, anche se il PC risponde (in_linea).
-        pausa = bool(v.get("pausa"))
+        rifare = bool(v.get("rifare")) and pc_id not in accesi  # vince sulla pausa: prima va ricollegato da li'
+        pausa = bool(v.get("pausa")) and not rifare
         voci.append({"id": pc_id, "nome": v.get("nome") or "PC", "acceso": pc_id in accesi and not pausa, "questo": False,
-                     "pausa": pausa, "in_linea": pc_id in accesi,
+                     "pausa": pausa, "in_linea": pc_id in accesi, "da_ricollegare": rifare,
+                     "torna": pc_id not in accesi and not (rifare or pausa) and _sta_tornando(utente, pc_id, v.get("visto")),
                      "sistema": v.get("sistema") or "", "visto": v.get("visto"), "versione": v.get("versione") or "",
                      # col cavo di rete: da spento si puo' accendere da lontano (sveglia)
                      "accendibile": bool(pc_rete.con_cavo(v.get("rete"))),
@@ -729,6 +782,8 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
     if not agente:
         voce = (await asyncio.to_thread(_conosciuti, utente)).get(pc_id)
         agente = _AGENTI.get(utente, {}).get(pc_id)  # puo' essere rientrato proprio adesso
+    if not agente and (voce or {}).get("rifare"):  # non torna da solo: inutile aspettarlo, e «ti avviso quando si accende» e' falso
+        return {"ok": False, "da_ricollegare": True, "errore": da_ricollegare(nome_di(utente, pc_id))}
     if agente.pausa if agente else (voce or {}).get("pausa"):
         return {"ok": False, "pausa": True, "errore": in_pausa(nome_di(utente, pc_id))}
     if not agente and azione not in _SENZA_AVVISO and (
@@ -832,6 +887,8 @@ async def sveglia(utente: str, pc_id: str, attesa: float = ATTESA_SVEGLIA, avanz
     voce = conosciuti.get(pc_id)
     if not voce:
         return {"ok": False, "errore": "Non conosco questo PC."}
+    if voce.get("rifare"):  # anche acceso non si collegherebbe
+        return {"ok": False, "errore": da_ricollegare(nome)}
     if voce.get("pausa"):
         return {"ok": False, "errore": in_pausa(nome)}
     rete = voce.get("rete") or {}

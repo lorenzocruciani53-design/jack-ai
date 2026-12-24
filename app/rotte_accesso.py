@@ -937,7 +937,7 @@ async def _password_nuova(user: str, sid: str | None = None) -> tuple[int, str]:
     for chiave in (f"2fa-entra:{user}", f"2fa:{user}", f"pw:{user}"):
         _TENTATIVI_PIN.pop(chiave, None)
     scollegati, nuovo = await _resta_solo_questo(user, sid)
-    return scollegati + await collegamento_pc.chiudi_tutti(user), nuovo
+    return scollegati + await collegamento_pc.password_cambiata(user), nuovo
 
 
 def _cookie_nuovo(resp, user: str, sid: str, entrato: float | None = None):

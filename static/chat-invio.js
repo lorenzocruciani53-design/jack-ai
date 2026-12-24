@@ -2473,7 +2473,7 @@ btnUtente.addEventListener("click", (e) => {
   const voci = [{ testo: "Impostazioni", icona: IC.impostazioni, azione: () => document.getElementById("btn-impostazioni").click() }];
   if (!btnBloccaOra.hidden) voci.push({ testo: "Richiudi le chat protette", icona: IC.blocco, azione: () => btnBloccaOra.click() });
   // Nell'app installata (o nella finestra del PC) non serve: ci sei gia'.
-  const giaApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone || window.Capacitor || ["127.0.0.1", "localhost"].includes(location.hostname);
+  const giaApp = window.dentroApp() || ["127.0.0.1", "localhost"].includes(location.hostname);
   if (!giaApp) voci.push({ testo: "Scarica l'app", icona: IC.scarica, azione: () => { location.href = "/scarica"; } });
   voci.push({ separatore: true });
   voci.push({ testo: "Esci", icona: IC.esci, azione: () => { window.svuotaCacheJack(); location.href = "/logout"; } });

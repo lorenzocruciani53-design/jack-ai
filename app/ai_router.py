@@ -3917,9 +3917,12 @@ def _vuole_lavoro(messaggio) -> bool:
 
 def _pc_dell_utente(utente: str) -> list[dict]:
     try:
-        return collegamento_pc.elenco(utente)
+        pcs = collegamento_pc.elenco(utente)
     except Exception:  # noqa: BLE001 - senza elenco si lavora come prima
         return []
+    # Uno che sta rientrando da solo (Jack appena aggiornato, Wi-Fi caduto un attimo) si puo' gia' usare: chi gli chiede una cosa lo
+    # aspetta (collegamento_pc.chiedi). Prima, in quei secondi, Jack rispondeva «e' spento» a chi ci stava lavorando.
+    return [{**p, "acceso": True} if p.get("torna") else p for p in pcs]
 
 
 def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
@@ -3932,8 +3935,12 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
     for p in pcs:
         nome = p["nome"] + (f" (detto anche {p['alias']})" if p.get("alias") else "")
         sistema = f" ({p['sistema']})" if p.get("sistema") else ""
-        stato_pc = ("acceso" if p.get("acceso") else "scollegato per ora dall'utente: non lo puoi usare finche' non tocca "
+        stato_pc = ("si sta ricollegando da solo (pochi secondi): usalo, gli strumenti lo aspettano; se poi non risponde e' "
+                    "spento" if p.get("torna") else
+                    "acceso" if p.get("acceso") else "scollegato per ora dall'utente: non lo puoi usare finche' non tocca "
                     "«Ricollega» in Jack Code (I tuoi PC)" if p.get("pausa") else
+                    "da ricollegare (la password dell'account e' cambiata, o l'utente e' uscito da tutti i dispositivi): non lo "
+                    "puoi usare finche' non apre Jack su quel computer e tocca «Avvia»" if p.get("da_ricollegare") else
                     "acceso, alla schermata di accesso di Windows (per entrare: pc_accedi)" if p.get("accesso") else
                     "spento o senza Jack aperto"
                     + ("; si puo' accendere da lontano (pc_accendi)" if p.get("accendibile") else ""))
@@ -4029,7 +4036,7 @@ def _prompt_pc_utente(pcs: list[dict], modo: str) -> str:
                   "- dopo l'azione che conta RICONTROLLA nell'elenco che ti torna (es. «Tu: ...» accanto alla chat) e di' "
                   "«fatto» solo se l'hai visto; se qualcosa non riesce dillo chiaramente. Mai dire che e' andata se non "
                   "l'hai controllato.\n")
-    elif pcs:
+    elif any(not p.get("da_ricollegare") for p in pcs):
         testa += "Nessuno e' acceso adesso: per comandarli devono essere accesi con Jack aperto (Windows, Mac o Linux).\n"
     return testa + permessi_code.PROMPT[permessi_code.valido(modo)] + "\n"
 
@@ -4068,6 +4075,8 @@ def _pc_scelto(stato: dict, richiesto) -> dict | str:
                     "«Avvia» quando chiede di collegarlo.")
     if p.get("pausa"):
         return collegamento_pc.in_pausa(p["nome"])
+    if p.get("da_ricollegare"):
+        return collegamento_pc.da_ricollegare(p["nome"])
     if not p.get("acceso"):
         if p.get("accesso"):
             return (f"{p['nome']} e' acceso ma alla schermata di accesso di Windows: entra con pc_accedi (l'utente "
@@ -4077,6 +4086,11 @@ def _pc_scelto(stato: dict, richiesto) -> dict | str:
                     "riprova questo passo.")
         return f"{p['nome']} e' spento o senza Jack aperto: per comandarlo deve essere acceso con Jack aperto."
     return p
+
+
+def _da_ricollegare(pcs: list[dict]) -> str:
+    """Il primo PC il cui codice non vale piu' (password cambiata…): accenderlo o sbloccarlo da lontano non servirebbe. "" = nessuno."""
+    return next((collegamento_pc.da_ricollegare(x["nome"]) for x in pcs if x.get("da_ricollegare")), "")
 
 
 async def _accendi_pc(stato: dict, argomenti: dict) -> str:
@@ -4090,17 +4104,20 @@ async def _accendi_pc(stato: dict, argomenti: dict) -> str:
             nomi = ", ".join(x["nome"] for x in pcs) or "nessuno"
             return f"Non trovo il PC «{argomenti.get('pc')}». I PC dell'utente: {nomi}."
     else:
-        spenti = [x for x in pcs if not x.get("acceso") and not x.get("questo") and not x.get("pausa")]
+        spenti = [x for x in pcs if x.get("torna")
+                  or not (x.get("acceso") or x.get("questo") or x.get("pausa") or x.get("da_ricollegare"))]
         candidati = [x for x in spenti if x.get("accendibile")] or spenti
         if len(candidati) != 1:
             if not candidati:
-                return "L'utente non ha PC spenti da accendere."
+                return _da_ricollegare(pcs) or "L'utente non ha PC spenti da accendere."
             return "Quale PC accendo? Spenti: " + ", ".join(x["nome"] for x in candidati) + ". Chiediglielo."
         p = candidati[0]
-    if p.get("acceso") or p.get("questo"):
+    if (p.get("acceso") and not p.get("torna")) or p.get("questo"):
         return f"{p['nome']} e' gia' acceso e collegato: puoi usarlo."
     if p.get("pausa"):
         return collegamento_pc.in_pausa(p["nome"])
+    if p.get("da_ricollegare"):
+        return collegamento_pc.da_ricollegare(p["nome"])
     no = await _autorizza(stato, "sistema", "normale", {
         "tipo": "accendi", "pc": p["nome"], "cartella": "", "comando": f"Accendi {p['nome']}",
         "perche": str(argomenti.get("spiegazione") or "")[:300]})
@@ -4135,14 +4152,16 @@ async def _accedi_pc(stato: dict, argomenti: dict) -> str:
         fermi = [x for x in pcs if x.get("accesso") and not x.get("acceso")] or [x for x in pcs if x.get("accesso")]
         if len(fermi) != 1:
             if not fermi:
-                return ("Nessun PC dell'utente ha l'accesso da lontano collegato. Si accende sul PC, dal menu di Jack "
+                return _da_ricollegare(pcs) or (
+                        "Nessun PC dell'utente ha l'accesso da lontano collegato. Si accende sul PC, dal menu di Jack "
                         "vicino all'orologio › «Accesso da lontano» (solo Windows); senza, il PIN va scritto davanti al PC.")
             return "Su quale PC entro? " + ", ".join(x["nome"] for x in fermi) + ". Chiediglielo."
         p = fermi[0]
     if p.get("pausa"):
         return collegamento_pc.in_pausa(p["nome"])
     if not p.get("accesso"):
-        return (f"Su {p['nome']} l'accesso da lontano non e' collegato (o il PC e' spento). Si accende su quel PC, dal "
+        return _da_ricollegare([p]) or (
+                f"Su {p['nome']} l'accesso da lontano non e' collegato (o il PC e' spento). Si accende su quel PC, dal "
                 "menu di Jack vicino all'orologio › «Accesso da lontano» (solo Windows).")
     stato_schermo = await collegamento_pc.chiedi_accesso(utente, p["id"], "accesso_stato", attesa=20)
     if not stato_schermo.get("ok"):
