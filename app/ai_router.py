@@ -5754,6 +5754,11 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         if not argomenti["query"]:
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": smista.SOLO_L_ARGOMENTO})
             return
+    if nome == "meteo" and argomenti.get("luogo"):   # il tempo si chiede per un posto: «da Verdolini a Bologna» e' Bologna
+        argomenti["luogo"] = cielo.solo_il_posto(argomenti["luogo"], stato.get("chiesto") or stato["user_message"], *(m.get("content") for m in messages[-12:] if m.get("role") == "user"))
+        if not argomenti["luogo"]:
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": cielo.UNA_PERSONA})
+            return
     username = stato["username"]
     prefs = stato["prefs"]
     user_message = stato["user_message"]

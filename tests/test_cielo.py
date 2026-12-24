@@ -1,6 +1,7 @@
 """Che tempo fara' (cielo.py, 24/12/2026): le previsioni vere si chiedono prima dell'AI, solo quando servono, e al servizio va solo il nome del posto.
 Frasi inventate, niente rete. Uso: python tests/test_cielo.py"""
 import asyncio
+import json
 import os
 import sys
 import time
@@ -38,6 +39,24 @@ for frase in ("perché piove?", "come si montano gli albumi a neve?", "a che tem
               "quanto costa il traghetto per Capri domani?", "ieri a Bari ha piovuto?", "che tempo verbale è «andavo»?", "ho freddo", "fa freddo in casa, che faccio?", "quando si semina il prato a marzo?", "", None, 7):
     ver(f"non si guarda: {frase}", cielo.cosa_guardare(frase, ADESSO) is None, cielo.cosa_guardare(frase, ADESSO))
 
+# ---------------------------------------------------------------- un posto, non una persona: lo dicono le parole prima
+for frase, luogo in (
+        ("Sabato siamo da Brambilla a Bologna, che tempo fa?", "Bologna"), ("Sabato siamo da Verdolini a Vallerosa, che tempo fa?", "Vallerosa"), ("Sabato grigliata da Verdolini: piove?", ""), ("Domani vado da Brambilla per la grigliata, che tempo fa?", ""),
+        ("la grigliata di Verdolini è sabato, che tempo fa?", ""), ("festa per Verdolini in giardino sabato, piove?", ""), ("sabato pranzo a casa di Verdolini in giardino, piove?", ""), ("domani picnic con Verdolini, che tempo fa?", ""),
+        ("scrivo a Verdolini che domani c'è la grigliata, piove?", ""), ("porto il vino a Verdolini domani, piove?", ""), ("ho detto a Verdolini che domani piove, è vero?", ""), ("sabato gita a Vallerosa insieme a Verdolini, piove?", "Vallerosa"),
+        ("parto da Bologna per Vallerosa domani, che tempo fa?", "Vallerosa"), ("parto da Vallerosa domani mattina, che tempo fa?", "Vallerosa"), ("domenica vado in bici da Vallerosa a Borgoalto, che tempo fa?", "Borgoalto"), ("domenica porto i bambini a Vallerosa, che tempo fa?", "Vallerosa"),
+        ("sabato gita sul lago di Vallerosa, che tempo fa?", "Vallerosa"), ("sabato mercatini di Natale di Vallerosa, piove?", "Vallerosa"), ("che tempo danno per Vallerosa domenica?", "Vallerosa"), ("piove su Vallerosa domani?", "Vallerosa"),
+        ("il 27 dicembre a Vallerosa piove?", "Vallerosa"), ("domani mattina presto a Vallerosa piove?", "Vallerosa"), ("domani col treno diretto a Vallerosa, piove?", "Vallerosa"), ("presto l'ombrello a Verdolini domani, piove?", ""),
+        ("sabato c'è la comunione di Verdolini in giardino, piove?", ""), ("domani col marito di Verdolini in bici, che tempo fa?", ""), ("sabato passeggiata nel centro di Vallerosa, che tempo fa?", "Vallerosa"),
+        ("domenica gita a Torre del Greco, piove?", "Torre del Greco"), ("domani a Villa San Giovanni piove?", "Villa San Giovanni"), ("che dici si può fare la grigliata a Vallerosa domenica?", "Vallerosa"), ("domenica giro in Vespa, piove?", "")):
+    ver(f"il posto di: {frase}", cielo.dove(frase) == luogo, repr(cielo.dove(frase)))
+for scelto, detto, luogo in (
+        ("Verdolini", "Sabato grigliata da Verdolini: piove?", ""), ("casa di Verdolini, Bologna", "Sabato siamo a casa di Verdolini a Bologna, piove?", "Bologna"), ("Brambilla", "Brambilla ci ospita sabato per la grigliata, piove?", ""),
+        ("Vallerosa", "sono di Vallerosa, domani piove?", "Vallerosa"), ("Vallerosa", "parto da Vallerosa domani, piove?", "Vallerosa"), ("Vallerosa", "domani piove?", "Vallerosa"), ("Martina Franca", "domani vado a Martina Franca, piove?", "Martina Franca"),
+        ("Vallerosa", "sabato giro al castello di Vallerosa e nel centro di Vallerosa, piove?", "Vallerosa"), ("Santa Marinella", "in bici da Santa Marinella a Roma, piove?", "Santa Marinella"), ("Bologna", "sabato da Bologna a Rimini, piove?", "Bologna"), ("", "piove?", ""), (None, "piove?", None)):
+    ver(f"il posto scelto dall'AI, «{scelto}», in: {detto}", cielo.solo_il_posto(scelto, detto) == luogo, repr(cielo.solo_il_posto(scelto, detto)))
+ver("si guarda anche nei messaggi di prima, senza le note", cielo.solo_il_posto("Verdolini", "e domenica?", "Sabato grigliata da Verdolini: piove?\n\n[Nota: a Verdolini]") == "")
+
 # ---------------------------------------------------------------- la nota: il giorno giusto in cima, e niente previsioni inventate
 TROVATO = ("Meteo per Pisa, Toscana, Italia. Adesso: coperto, 9°C (percepiti 7°C), umidità 80%, vento 12 km/h.\n- giovedì 24 dicembre: coperto, min 5°C, max 10°C, pioggia 20%\n- venerdì 25 dicembre: sereno, min 3°C, max 11°C, pioggia 5%\n"
            "- sabato 26 dicembre: pioggia debole, min 6°C, max 12°C, pioggia 45%\n- domenica 27 dicembre: temporale, min 7°C, max 11°C, pioggia 90%")
@@ -72,6 +91,17 @@ async def lento(luogo, giorni=3):
 strumenti.meteo, cielo.ASPETTA = lento, 0.2
 ver("se tace non si aspetta per sempre", "non risponde" in guarda("che tempo fa domani a Pisa?"))
 strumenti.meteo, cielo.ASPETTA = finto, 6.0
+
+# ---------------------------------------------------------------- lo strumento chiamato dall'AI: anche li' va un posto
+def chiama(luogo, detto):
+    chiesti.clear()
+    stato = {"messages": [{"role": "user", "content": detto}], "username": "", "prefs": {}, "user_message": detto, "chiesto": detto, "passi": [], "nomi_attivi": {"meteo"}}
+    asyncio.run(ai_router._esegui_chiamata(stato, {"id": "m1", "function": {"name": "meteo", "arguments": json.dumps({"luogo": luogo})}}))
+    return [c[0] for c in chiesti], stato["messages"][-1]["content"]
+
+ver("col nome di una persona non si guarda, e si chiede la citta'", (r := chiama("Verdolini", "Sabato grigliata da Verdolini: piove?"))[0] == [] and "Chiedi" in r[1], r)
+ver("con la persona e la citta' si guarda la citta'", (r := chiama("casa di Verdolini, Bologna", "Sabato siamo a casa di Verdolini a Bologna, piove?"))[0] == ["Bologna"], r)
+ver("con la citta' si guarda come sempre", (r := chiama("Vallerosa", "domani a Vallerosa piove?"))[0] == ["Vallerosa"], r)
 
 # ---------------------------------------------------------------- nella risposta intera
 davanti = []
