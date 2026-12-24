@@ -86,6 +86,29 @@ ver(campi.campo("spiegami meglio la seconda", ["idee per una cena veloce"]) == (
 for frase in ("ho comprato un vestito online, è arrivato martedì: quanti giorni ho per renderlo?", "mi è arrivata la raccomandata il 10 dicembre, quanti giorni ho per ritirarla", "entro quando va pagata l'imu",
               "quanto tempo c'è per cambiare idea su un prestito"):
     ver(campi.campo(frase) == (campi.DELICATO, 2), f"quanto tempo c'e' non e' un conto e basta: «{frase}»", campi.campo(frase))
+
+# «Codice» e' un programma solo se lo dice il resto, e senza numeri non c'e' un conto (24/12/2026). Il significato delle parole non deve poterlo cambiare: per questo anche coi vettori a caso.
+import random  # noqa: E402
+caso = random.Random(7)
+a_caso = [[caso.gauss(0, 1) for _ in range(campi._pesi()["significato"]["dim"])] for _ in range(6)]
+def mai(frase, campo, prima=(), **k):
+    return campo not in {campi.campo(frase, list(prima), vettore=v, **k)[0] for v in (None, *a_caso)}
+for frase in ("Il codice mi è scaduto mentre lo scrivevo, che faccio?", "ho perso sia il telefono sia i codici di riserva", "non mi arriva il codice a sei cifre", "quale codice metto sul modulo per non pagare la visita?",
+              "il codice che mi avete mandato non è valido", "Il corriere vuole il codice per lasciarmi il pacco", "che cos'è il codice etico che mi fanno firmare in ditta?", "mia zia ha cambiato il codice del suo telefono e non lo sa più",
+              "genera un codice sconto per i clienti della mia pizzeria", "mi serve il codice iban di Brambilla", "la cassaforte della stanza non si apre col codice che ho messo io", "codice di sblocco della scheda, dove lo trovo?"):
+    ver(mai(frase, campi.CODICE), f"un codice che non e' un programma: «{frase}»", campi.campo(frase))
+for frase in ("scrivimi il codice per rinominare tutte le foto di una cartella", "Potresti aggiungere dei commenti al codice?", "cosa fa questo codice?", "il codice python mi dà errore alla riga 4", "ottimizza questo codice, è troppo lento",
+              "mi scrivi il codice html di una pagina con due foto?"):
+    ver(campi.campo(frase) == (campi.CODICE, 2), f"un programma: «{frase}»", campi.campo(frase))
+ver(campi.campo("e adesso il codice non parte più", ["scrivimi una funzione python che ordina una lista"])[0] == campi.CODICE, "se si parlava di un programma, il codice resta quello")
+for frase in ("quanto ci vuole per rientrare nel mio account?", "quanto ci mettono i ceci secchi a cuocere?", "in quanto tempo guarisce una caviglia storta?", "ho 45 anni e parto tra 12 giorni, quanto ci vuole per il passaporto?",
+              "salito in autobus senza biglietto, quanto pago?", "quanti metri quadri servono per un soppalco?", "quanto resta fermo il pacco in posta?"):
+    ver(mai(frase, campi.CONTI), f"senza numeri non e' un conto: «{frase}»", campi.campo(frase))
+for frase in ("quanto ci vuole a finire 300 pagine se ne leggo 20 al giorno?", "quanto ci metto a fare 120 km a 80 all'ora?", "ho undici finestre e per ognuna servono quindici minuti, quanto ci metto a pulirle tutte?",
+              "quanto fa il venti per cento di ottanta euro?", "il mio turno va dalle 22:30 alle 6:15, quante ore sono?"):
+    ver(campi.campo(frase)[0] == campi.CONTI, f"con i numeri invece si': «{frase}»", campi.campo(frase))
+ver(campi.campo("e in tutto quanto spendo?", ["compro 3 magliette da 12 euro e un cappello da 9"])[0] == campi.CONTI and campi.campo("quanto spendo in tutto?", allegato=True)[0] == campi.CONTI and mai("quanto spendo in tutto?", campi.CONTI),
+    "i numeri possono essere nel messaggio di prima o in una foto")
 for frase, giusto in (("quanti giorni mancano a pasqua", campi.CONTI), ("quanti giorni ho di ferie se lavoro da 4 mesi", campi.CONTI), ("scrivimi un messaggio al fornitore per chiedere entro quando consegna", campi.TESTO)):
     ver(campi.campo(frase)[0] == giusto, f"qui no: «{frase}» -> {giusto}", campi.campo(frase))
 ver(campi.campo("") == (campi.CHIACCHIERA, 0) and campi.campo(None, allegato=True)[0] == campi.RIASSUNTO, "messaggio vuoto e solo allegato: nessun errore")

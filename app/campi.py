@@ -28,6 +28,8 @@ from functools import lru_cache
 from operator import mul
 from pathlib import Path
 
+from .conti_detti import cifre
+
 CHIACCHIERA, DOMANDA, ATTUALITA, CONTI, DECISIONE = "chiacchiera", "domanda", "attualita", "conti", "decisione"
 TESTO, TRADUZIONE, RIASSUNTO, CODICE = "testo", "traduzione", "riassunto", "codice"
 PROCEDURA, IDEE, DELICATO, AZIONE = "procedura", "idee", "delicato", "azione"
@@ -241,7 +243,7 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (CODICE, 7, r"\b(?:formula|formule|funzione) (?:di |su |in |per )?(?:excel|google sheets|fogli google|sheets)\b|\b(?:excel|sheets)\b.{0,30}\bformul[ae]\b|\bcerca\.?vert\b|#(?:valore|rif|nome|n/d|div/0)\b"),
     (CODICE, 7, r"\bcolonn[ae] [a-z]\b|\bcell[ae] [a-z]{1,2}\d+\b|\b\w*(?:Error|Exception)\b|\b(?:segmentation fault|null ?pointer|undefined|syntax error|errore di sintassi|indentation|"
                 r"(?:errore|error) (?:404|500|502|503|403)|loop infinito|ciclo (?:for|while)|for i in|while ?\(|console\.log|print\()"),
-    (CODICE, 6, r"\b(?:uno?|lo|il|mio|questo) (?:script|algoritmo|bot|plugin|componente|programma (?:in|che))\b|\b(?:script|codice) (?:che|per|di|in)\b|\bfile \.?\w*\.(?:py|js|ts|php|java|c|cpp|cs|html|css|sh|bat|json|sql)\b|\.(?:py|js|ts|php|java|cpp|cs|sh|bat)\b"),
+    (CODICE, 6, r"\b(?:uno?|lo|il|mio|questo) (?:script|algoritmo|bot|plugin|componente|programma (?:in|che))\b|\bscript (?:che|per|di|in)\b|\bfile \.?\w*\.(?:py|js|ts|php|java|c|cpp|cs|html|css|sh|bat|json|sql)\b|\.(?:py|js|ts|php|java|cpp|cs|sh|bat)\b"),
     (CODICE, 5, r"\b(?:funzione ricorsiva|variabil[ei] (?:globale|locale|d'ambiente)|array|stringa|stringhe|query|database|debugg\w+|"
                 r"compila(?:re|tore|zione)|refactor\w*|programmare|programmazione|sviluppator\w+|deploy|repository|repo|commit|merge|"
                 r"sito web|pagina web|landing page|app (?:in|con) )\b"),
@@ -353,6 +355,55 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (DOMANDA, 5, r"\b(?:da dove (?:viene|vengono|nasce|deriva|arriva)|era (?:davvero|veramente)|e davvero|mi (?:e venut\w|viene) un dubbio|mi sono sempre chiest\w|per curiosita|chissa (?:perche|come))\b"),
     (DOMANDA, 9, r"\bquant[ie] (?:giorni|ore|mesi|settimane|ferie)\b(?: \S+){0,4}? (?:spett\w+|tocc(?:a|ano)|diritto)\b"),   # «lunedì dovrei lavorare, quanti giorni mi spettano?»: un fatto, non una scelta
 ]
+# «Il codice mi è scaduto mentre lo scrivevo, che faccio?» riceveva un programma, e «quanto ci vuole per rientrare?» un conto con numeri inventati (24/12/2026).
+# «Codice» da solo quasi sempre serve a entrare, a pagare o a farsi riconoscere: e' un programma se lo dice il resto della frase.
+_RE_PAROLA_CODICE = re.compile(r"\bcodic[ei]\b")
+_RE_ALTRO_CODICE = re.compile(
+    r"\bcodic[ei] (?:(?:di|del|della|dello|dei|delle|per la|per il|a|da) |dell'|d'|(?:segret|numeric)\w+ (?:del(?:la|lo)? |di )?)?(?:fiscal|postal|civil|penal|strad|consum|navigazion|sconto|promo|coupon|regal|invit|amic|"
+    r"sblocc|migrazion|iban|bic\b|client|utent|univoc|destinatar|ateco|tribut|barr[ae]\b|qr\b|serial|articol|prodott|prenotazion|pnr\b|tracciament|tracking|spedizion|otp\b|pin\b|puk\b|cv[vc]\b|segret|"
+    r"sicurezz|verific|conferm|access|attivazion|recuper|riserv|backup|abbinament|cancell|port[ao]|citofon|cassafort|cart[ae]\b|bancar|esenzion|cin\b|cir\b|identificativ|aziend|temporane|casual|ricett|fattur|"
+    r"bigliett|abbonament|garanzi|assegn|causal|catastal|comun)\w*")
+_RE_SUL_PROGRAMMA = re.compile(
+    r"\b(?:(?:ri)?scriv(?:i|imi|er(?:e|mi|lo|esti|ebbe)|iamo)|fammi|mi fai|genera(?:mi|re)?|crea(?:mi|re)?|mostrami|spieg\w+|comment\w*|ottimizz\w+|corregg\w+|sistem\w+|aggiust\w+|trasform\w+|convert\w+|"
+    r"traduc\w+|tradur\w+|riordin\w+|ripul\w+|pulisc\w+|pulire|miglior\w+|semplific\w+|modific\w+|complet\w+|accorci\w+|velocizz\w+|rend(?:i|ere|imi)|analizz\w+|test(?:are|a|ami)|esegu\w+|lanci\w+|"
+    r"compil\w+|rivedere|rivedi|aggiung\w+|cambia(?:re|mi|ndo)?|cap(?:ire|isco)|togli\w*|riduc\w+|ridurre|divid\w+|separ\w+|provo|provato|copiato|incoll\w+|trovat\w+)\b(?: [^\s.?!]+){0,6}? codic[ei]\b|"
+    r"\bcodic[ei]\b(?: [^\s.?!]+){0,6}? (?:va in \w+|non (?:compila|gira|si avvia|stampa|restituisce)|compila|gira|crash\w*|stampa|restituisc\w+|e (?:troppo )?(?:lento|lungo|brutto|disordinato|ripetitivo|illeggibile))\b|"
+    r"\b(?:cosa|che) (?:cosa )?fa(?:ccia)? (?:di preciso )?(?:quest[oi]|sto|il|quel) (?:pezzo di )?codic[ei]\b|\bversion[ei] del(?: mio)? codice\b|\b(?:error[ei]|bug|baco|difett[oi]) (?:nel|del|sul)(?: mio)? codice\b|"
+    r"\b(?:nel|al|del|sul|sto) (?:mio |tuo |suo )?codice\b(?! (?:che|di|per)\b)|\bcodice sorgente\b|\b(?:righe?|pezz[oi]|blocc(?:o|hi)|parte|esempi[oo]?|linguaggi[oo]?) di codice\b")
+_RE_CODICE_DA_USARE = re.compile(
+    r"\b(?:scad(?:e|uto|uti|ono)|arriv\w+|ricev\w+|mandat\w+|inviat\w+|sms|messaggino|whatsapp|telegram|digit\w+|(?:inser\w+|mett\w+|messo|scritto|scrivo|scriver(?:e|lo)|dett\w+|dat[oa]|dare|dai|chied\w+|chiest\w+|vuole|"
+    r"vogliono|serve|servono|pers[oi]|perdut\w+|smarrit\w+|richiest\w+)(?: \S+){0,3}? codic[ei]|dimentic\w+|scordat\w+|ricord\w+|screenshot|scansion\w+|inquadr\w+|riaccend\w+|entrar\w+|acced\w+|access\w+|login|(?:\d|due|tre|quattro|cinque|sei|sette|otto|dieci|undici|sedici) (?:cifre|numeri|lettere)|"
+    r"sblocc\w+|cancello|portone|porta|citofono|cassaforte|lucchetto|valigia|carta|banc\w+|bonific\w+|pacc[oh]\w*|spedizion\w+|corriere|postino|scont\w+|offerta|"
+    r"cassa|negozio|lavatrice|caldaia|lavastoviglie|forno|condizionatore|frigorifero|garanzia|tessera|farmacia|ticket|ricetta|esenzione|medico|albergo|hotel|stanza|sim|gestore|operatore|assicurazione|targa|multa|"
+    r"parcheggio|treno|volo|biglietto|prenotazion\w+|abbonamento|spid|cie|inps|agenzia|comune|valido|truff\w+|sconosciut\w+|allarme|autoradio|profilo|account|password|registr\w+|iscriv\w+)\b")
+_RE_INDOVINELLO = re.compile(r"\b(?:indovinell\w+|rompicap\w+|enigm\w+|trabocchett\w+|quesit\w+|logic[ao]|problema di)\b")
+_RE_NUMERO = re.compile(r"\d+(?:[.,]\d+)*|\bmezz[oa]\b|\b(?:doppio|triplo|meta)\b")
+_RE_QUANTO_TEMPO = re.compile(
+    r"\bquant[oiea] (?:\w+ )?(?:ci (?:si )?(?:vuol\w*|vogliono|vorr\w+|mett\w+|impieg\w+|sta\b|stanno)|tempo|dur\w+)\b|\bin quanto\b|\bquant[ie] (?:giorni|mesi|ore|minuti|settimane|anni) (?:ci|di|servono|bisogna|devo\w*|prima|dopo)\b")
+_RE_COL_CALENDARIO = re.compile(r"\bquant[ie] (?:giorni|settimane|mesi|anni|ore) (?:mancan\w+|mancher\w+|passan\w+|sono passat\w+|ci sono)\b")   # «quanti giorni mancano a Pasqua»: li conta il calendario
+_RE_ETA_E_DATE = re.compile(
+    r"\b(?:ho|ha|hanno|avevo|aveva|di|da|compi\w+) \d{1,3} (?:anni|mesi)\b|\b\d{1,2}(?:enne| (?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))\b|\b(?:19|20)\d\d\b")
+
+
+def _sul_codice(r: str) -> bool:
+    """«Aggiungi i commenti al codice», «cosa fa questo codice»: la parola «codice» e' quella dei programmi per computer."""
+    return bool(_RE_PAROLA_CODICE.search(r)) and bool(_RE_SUL_PROGRAMMA.search(_RE_ALTRO_CODICE.sub(" ", r))) and not _RE_CODICE_DA_USARE.search(r)
+
+
+def _non_puo_essere(r: str, grezzo: bool, numeri_prima: bool) -> set[str]:
+    """I campi che una parola sola farebbe scegliere per sbaglio: il codice che non e' un programma, il conto senza numeri."""
+    fuori = set()
+    if not grezzo and _RE_PAROLA_CODICE.search(r) and not _sul_codice(r):
+        senza = _RE_ALTRO_CODICE.sub(" ", r)
+        if not any(regola.search(senza) for c, _, regola in _REGOLE if c == CODICE):
+            fuori.add(CODICE)
+    if not numeri_prima and not _RE_INDOVINELLO.search(r) and not _RE_COL_CALENDARIO.search(r):
+        numeri = cifre(r)
+        if not _RE_NUMERO.search(numeri) or _RE_QUANTO_TEMPO.search(r) and len(_RE_NUMERO.findall(_RE_ETA_E_DATE.sub(" ", numeri))) < 2:
+            fuori.add(CONTI)
+    return fuori
+
+
 _PRECEDENZA = (TRADUZIONE, CODICE, RIASSUNTO, AZIONE, TESTO, CONTI, DELICATO, DECISIONE, IDEE, ATTUALITA, PROCEDURA,
                CHIACCHIERA, DOMANDA)
 _REGOLE = [(c, p, re.compile(r)) for c, p, r in _REGOLE_TESTO]
@@ -449,9 +500,12 @@ def _punti(messaggio: str) -> tuple[dict[str, int], str, str]:
         punti[CODICE] = punti.get(CODICE, 0) + 6
     elif incollato and len(_RE_CODICE_GREZZO.findall(incollato)) >= 2:
         punti[CODICE] = punti.get(CODICE, 0) + 6
-    if _RE_CALCOLO.search(_RE_NON_CONTI.sub("", r)) and len(r) < 200:
+    if _sul_codice(r):
+        punti[CODICE] = max(punti.get(CODICE, 0), 7)
+    in_cifre = cifre(r) if len(r) < 600 else r   # «ottanta euro, il venti per cento in meno»
+    if _RE_CALCOLO.search(_RE_NON_CONTI.sub("", in_cifre)) and len(r) < 200:
         punti[CONTI] = punti.get(CONTI, 0) + 5
-    elif len(re.findall(r"\d+(?:[.,]\d+)?", r)) >= 3 and _RE_QUANTO.search(chiesto):
+    elif len(re.findall(r"\d+(?:[.,]\d+)?", in_cifre)) >= 3 and _RE_QUANTO.search(chiesto):
         punti[CONTI] = punti.get(CONTI, 0) + 4
     if not incollato and racconto and not chiesto:
         punti[CHIACCHIERA] = punti.get(CHIACCHIERA, 0) + 4  # racconta e basta
@@ -544,9 +598,12 @@ def _logprob(voti: list[float]) -> list[float]:
     return [v - massimo - totale for v in voti]
 
 
-def _giudizio(messaggio: str, vettore=None) -> tuple[str, float, int]:
-    """(campo, quanto e' probabile da 0 a 1, punti delle regole per quel campo) guardando solo questo messaggio."""
-    punti, r, _ = _punti(messaggio)
+def _giudizio(messaggio: str, vettore=None, numeri_altrove: bool = False, di_programmi: bool = False) -> tuple[str, float, int]:
+    """(campo, quanto e' probabile da 0 a 1, punti delle regole per quel campo) guardando solo questo messaggio. numeri_altrove: i numeri
+    del conto possono essere in un allegato o in quello che ha scritto prima; di_programmi: si stava gia' parlando di un programma."""
+    punti, r, incollato = _punti(messaggio)
+    fuori = _non_puo_essere(_piatto(messaggio[:_MASSIMO]) if incollato else r, di_programmi or bool(_RE_CODICE_GREZZO.search(messaggio)), numeri_altrove)
+    punti = {c: p for c, p in punti.items() if c not in fuori}
     pesi = _pesi()
     if not pesi:  # solo regole
         if not punti:
@@ -564,7 +621,7 @@ def _giudizio(messaggio: str, vettore=None) -> tuple[str, float, int]:
         m, peso = pesi["parole"], _PESO_REGOLE_PAROLE
         v = posti(messaggio, m["dim"])
         voti = [b + sum(riga[i] * x for i, x in v.items()) for b, riga in zip(m["base"], m["righe"])]
-    insieme = _logprob([v + peso * punti.get(c, 0) for c, v in zip(CAMPI, _logprob(voti))])
+    insieme = _logprob([v + peso * punti.get(c, 0) if c not in fuori else -1e3 for c, v in zip(CAMPI, _logprob(voti))])
     i = max(range(len(CAMPI)), key=insieme.__getitem__)
     return CAMPI[i], math.exp(insieme[i]), punti.get(CAMPI[i], 0)
 
@@ -866,12 +923,13 @@ def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), 
         return DOMANDA, 2
     if len(testo) <= 400 and not allegato and _RE_ENTRO_QUANDO.search(piatto := _piatto(testo)) and not _RE_FAI.search(piatto):
         return DELICATO, 2
-    nome, p, punti = _giudizio(testo, vettore)
+    precedenti = [prima] if isinstance(prima, str) and prima else [x for x in prima if x]
+    nome, p, punti = _giudizio(testo, vettore, allegato or any(_RE_CIFRE.search(x) for x in precedenti[-6:]),
+                               bool(precedenti) and bool(_RE_PAROLA_CODICE.search(comincia)) and _del_filo(precedenti) == CODICE)
     if nome == RIASSUNTO and punti < 7 and not allegato:   # c'e' un testo, e una richiesta che non conosce: la forma del riassunto sarebbe tirata a indovinare
         p = min(p, 0.7)
     if allegato and nome in (DOMANDA, CHIACCHIERA) and punti < 6:
         nome, p, punti = RIASSUNTO, 0.6, 6
-    precedenti = [prima] if isinstance(prima, str) and prima else [x for x in prima if x]
     if not precedenti or len(testo) > 160 or nome == CHIACCHIERA and punti >= 7:
         return nome, _sicurezza(p)
     r = _piatto(testo)
