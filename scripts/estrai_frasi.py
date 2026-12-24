@@ -224,8 +224,15 @@ def frasi() -> list[str]:
     for s in [*_tabella("opere.py", "DICE").values(), *_tabella("credito.py", "GRUPPI").values(),
               *_tabella("credito.py", "NOTE").values(), _tabella("credito.py", "SITI"), *(v[0] for v in _tabella("siti.py", "STILI").values())]:
         aggiungi(s)
-    # Le schede «Jack vuole…»: cosa sta per fare con un'app collegata, e quello che nessuno gli ha chiesto (estranei.py).
-    for s in [*_vuole(), _tabella("estranei.py", "PERCHE"), _tabella("connettori_strumenti.py", "_ALTROVE"), _tabella("permessi_pc.py", "_FUORI")]:
+    # Le domande di Jack prima di fare una cosa («Aggiorno {} su {}?») coi loro pulsanti, le stesse dette mentre la fa e che cosa si rischia.
+    for s in [*(p for v in _tabella("domande.py", "FRASI").values() for p in v), *_tabella("domande.py", "BREVI").values(),
+              *_tabella("domande.py", "RISCHI").values(), _tabella("domande.py", "PERICOLOSO")]:
+        aggiungi(s)
+    # Quello che si legge sullo schermo del PC mentre Jack lo usa (app/cornice.py).
+    for s in _tabella("cornice.py", "FRASI"):
+        aggiungi(s)
+    # Gli avvisi scritti sulle schede dal codice.
+    for s in [_tabella("estranei.py", "PERCHE"), _tabella("connettori_strumenti.py", "_ALTROVE"), _tabella("permessi_pc.py", "_FUORI")]:
         aggiungi(s)
     # Chi deve ancora toccare «Sì, sono io» nell'email (sono_io.py).
     for s in _tabella("sono_io.py", "FRASI").values():
@@ -235,17 +242,6 @@ def frasi() -> list[str]:
         aggiungi(s)
     # Le risposte del PC che nominano uno strumento («usa pc_finestre») le legge solo il modello, mai l'utente.
     return sorted(s for s in trovate if not re.search(r"\bpc_[a-z]+|\besegui_comando\b", s))
-
-
-def _vuole() -> set[str]:
-    """I titoli delle schede che chiedono il permesso, interi: «Jack vuole scrivere nel Team», «Jack vuole creare un documento con» (poi
-    c'e' il nome dell'app). A pezzi, nelle altre lingue uscivano sgrammaticati."""
-    import ast
-    codice = (RADICE / "app/connettori_strumenti.py").read_text(encoding="utf-8")
-    voci = [v for n in ast.walk(ast.parse(codice)) if isinstance(n, ast.Dict) for k, v in zip(n.keys, n.values)
-            if isinstance(k, ast.Constant) and k.value == "azione"]
-    return {f"Jack vuole {x.value} con" for v in voci for x in ([v.body, v.orelse] if isinstance(v, ast.IfExp) else [v])
-            if isinstance(x, ast.Constant) and isinstance(x.value, str)} | {f"Jack vuole {x}" for x in _tabella("estranei.py", "_COSA").values()}
 
 
 def _domande(codice: str) -> set[str]:

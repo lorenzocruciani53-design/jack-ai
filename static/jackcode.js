@@ -344,7 +344,7 @@
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
     const { tipo } = d;
-    const p = d.parole || { testo: d.comando, mono: true };
+    const p = d.parole || { testo: d.comando, mono: true, luogo: d.dove || d.cartella }; // un permesso di un tipo che il server non sa ancora dire
     const pericoloso = d.rischio === "pericoloso", messaggio = tipo === "messaggio", elimina = tipo === "elimina";
     // Le app collegate si riconoscono dalla loro icona vera (solo quelle di Jack, mai indirizzi esterni).
     const icona = typeof d.icona === "string" && /^\/static\/connettori\/[\w-]+\.(svg|png)(\?v=\w+)?$/.test(d.icona) ? `<img src="${esc(d.icona)}" alt="" width="15" height="15">` : "";

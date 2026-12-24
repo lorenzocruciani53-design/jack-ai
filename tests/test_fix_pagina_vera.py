@@ -67,6 +67,17 @@ try {
   const md = accendi(S.markdown);
   const ancora = (t) => pezzo(md, t).querySelector("a");
 
+  // --- un prezzo non si spezza andando a capo: fra il numero e l'unita' c'e' uno spazio che non si divide
+  const senza = (t) => pezzo(md, t).textContent.replace(/\u00a0/g, "_");
+  const UNITI = { "Costa 2,45 € a tratta": "Costa 2,45_€ a tratta", "Costa **2,45** €.": "Costa 2,45_€.", "- a 120 km/h, il 20 % in più": "a 120_km/h, il 20_% in più",
+    "€ 20 a testa": "€_20 a testa", "circa 10 min e 5 kg": "circa 10_min e 5_kg", "| Treno |\n|---|\n| 12 € |": "Treno12_€" };
+  let divisi = Object.entries(UNITI).filter(([t, atteso]) => senza(t) !== atteso).map(([t]) => senza(t));
+  ok(!divisi.length, "il numero e la sua unita' restano insieme, anche in grassetto e nelle tabelle", divisi);
+  const COMUNI = ["Nel 2026 si parte", "Ne ho 3 l'altro 2", "dalle 3 a sera", "il 5 gennaio", "2 mele", "3 minuti", "`2 €`"];
+  divisi = COMUNI.filter((t) => senza(t).includes("_"));
+  ok(!divisi.length, "il resto, e il codice, restano com'erano", divisi);
+  ok(window.numeriUniti(" € a tratta", "costa 2,45") === "\u00a0€ a tratta" && window.numeriUniti(" € a tratta", "costa") === " € a tratta", "anche quando il numero e' gia' a schermo");
+
   // --- i link alle pagine di Jack
   const PERMESSI = ["/media/abc.png", "/app/xyz", "/p/tok", "/p/tok/pdf", "/code", "/scarica", "/privacy", "/termini", "/chat", "/chat/", "/chat?c=123", "/code?c=9",
     "/team", "/team#impostazioni", "/condivisi/tok", "/?modo=registrati&invito=ABC", "/media/x.png?v=2", "/scopri/piani"];
