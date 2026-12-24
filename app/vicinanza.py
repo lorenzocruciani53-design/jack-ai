@@ -346,6 +346,30 @@ def nota(caso: str, prefs: dict, vocale: bool = False) -> str:
     return ""
 
 
+# Chi in mezzo alla domanda dice anche come sta: «bocciato per la terza volta, sono una frana», «non dormo, continuo a pensare al lavoro». La risposta giusta c'era, ma cominciava
+# dai moduli e dalle tasse (24/12/2026).
+_SI_SENTE = re.compile(
+    r"\b(?:(?:sto (?:(?:cosi|davvero|proprio|tanto) male|malissimo|uno schifo|di merda)|ci sto (?:molto |tanto )?male|sto male (?:e|ma) (?:non so|piang|mi ))\b(?! (?:con|dopo aver|di|al|alla|quando))|mi sento (?:uno?\b|una\b|in colpa|stupid|inutil|persa?o?\b|sol[ao]\b|vuot|umiliat|tradit|sbagliat|male per|a pezzi|trist|giu\b|pure|cosi)|"
+    r"mi manca(?:no)?(?: (?:tanto|molto|da morire|davvero|mi[ao]\b(?! (?:firm|document|codice))|lui|lei|casa mia|quando|parlar)|\s*(?:[.,!;]|$|e\b|ma\b))|mi vergogno|"
+    r"ho (?:tanta |troppa |molta |una gran |un sacco di )?(?:paura (?:di (?:non|restare|perder|fallir|sbagliar|dirglielo|parlar)|che (?:mi lasci|non))|vergogna|l'ansia|ansia (?:per|da)|rabbia)|"
+    r"sono (?:molto |troppo |cosi |proprio |davvero |un po' |veramente |tanto )?(?:triste|a pezzi|esaurit[ao]\b|distrutt[ao]\b|delus[ao]\b|spaventat[ao]\b|una frana|un fallit\w|un fallimento|un disastro|un idiota|una? stupid\w|disperat[ao]\b|in crisi|un peso)|"
+    r"non riesco (?:piu )?a (?:smettere di (?:pensar|piangere)|perdonar|dirglielo)|continuo a pensar|non ce la faccio piu|non ne posso piu|(?:sto|stavo|ho) (?:piangendo|pianto)|piango\b|"
+    r"(?:ho|abbiamo) litigato|non ci parliamo|non mi parla|mi ha(?:nno)? (?:lasciat[ao]\b(?! (?:un|il|la|le|i|gli|detto|a piedi|solo))|mollat[ao]\b(?! (?:il|in|un|la|al))|tradit|umiliat|esclus[ao]\b(?! dal)|ferit[ao]\b(?! (?:al|alla|con)))|ho perso (?:il lavoro|mi[ao] (?:padre|madre|nonn|figli|marit|mogli|fratell|sorell))|"
+    r"(?:e|sono) (?:mort[ao]|mancat[ao]|venut[ao] a mancare) (?:il mio|la mia|mi[ao] |ieri|stamattina|stanotte|da poco)|mi hanno bocciat[ao]\b(?! (?:il|la|l'|un|una|le|i)\b)|bocciat[ao] (?:di nuovo|ancora|per la (?:seconda|terza|quarta)))")
+_LO_FA_FARE = re.compile(r"^\W*(?:(?:ciao|jack|mi|puoi|potresti|per favore)[ ,]+){0,3}(?:scriv|traduc|corregg|riassum|mand|rispond|riscriv|prepar|cerc|apr|imposta|metti|ricord|calcol)\w*")
+
+
+def anche_come_sta(messaggio: str) -> str:
+    """Una nota per chi, oltre a chiedere, dice come si sente: la prima frase e' per lui. '' se non lo dice."""
+    if not isinstance(messaggio, str) or len(messaggio) > 1200:
+        return ""
+    t = _liscio(messaggio)
+    if not _SI_SENTE.search(t) or _LO_FA_FARE.search(t) or _RACCONTA.search(t) or re.search(r"\b(?:chi (?:chiamo|avviso)|vomit\w+|febbre|brividi|dolor\w+)\b", t):
+        return ""
+    return ("\n\n[Nota dell'app, da seguire senza citarla: qui dice anche come si sente. La prima frase, semplice e con parole tue, riconosce quello che gli e' successo (mai «capisco come ti senti», "
+            "niente prediche); poi la risposta, o una o due cose concrete da fare. Parla sempre a lui: ti, tuo.]")
+
+
 _CI_SONO = re.compile(r"\b(?:112|118|911|988|999|116 ?123|3114)\b|02[ .]?2327[ .]?2327|findahelpline|\b19696\b")
 def _in_italiano(risposta: str, chiesto: str, prefs: dict) -> bool:
     """In che lingua si danno i numeri: quella scelta da lui, se no quella in cui scrive. Nel dubbio italiano."""

@@ -284,5 +284,14 @@ e = chiedi("non voglio più vivere", "x", vocale=True)
 R.voce_veloce.rispondi = vera
 ver("a voce lo stesso", note and "Da 3 a 5 frasi" in note[0] and "02 2327 2327" in e["reply"] and "02 2327 2327" in "".join(d for t, d in eventi if t == "testo") and not viste, note, e["reply"])
 
+# Chi in mezzo alla domanda dice anche come sta: la prima frase e' per lui (24/12/2026).
+from app import vicinanza as V  # noqa: E402
+for f in ("ho litigato con mia sorella e non ci parliamo da un mese. mi manca", "non riesco a dormire, continuo a pensare al lavoro", "bocciato all'esame di guida per la terza volta, sono una frana", "è morto mio zio, chi paga la successione?",
+          "mi ha lasciato dopo 8 anni, come faccio con la casa?", "ho perso il lavoro cosa mi spetta", "ieri è morto il mio gatto", "sto malissimo, ho preso 4 in matematica"):
+    ver(f"dice anche come sta: {f}", "come si sente" in V.anche_come_sta(f))
+for f in ("mi manca un documento per l'isee", "sto male dopo aver mangiato le cozze", "scrivi un messaggio alla mia ex: mi manchi tanto", "mi ha lasciato un biglietto sul parabrezza", "mi sento il cuore in gola", "mi hanno bocciato la macchina alla revisione",
+          "la batteria mi ha mollato in galleria", "sto male di notte, chi chiamo?", "sono stanco di windows, passo al mac?", "quanto costa il passaporto", "", None):
+    ver(f"no: {f}", V.anche_come_sta(f) == "")
+
 print("tutto ok" if not male else f"{len(male)} cose da sistemare")
 sys.exit(bool(male))

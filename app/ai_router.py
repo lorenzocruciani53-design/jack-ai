@@ -2892,6 +2892,8 @@ async def chat_completion(
             certi, dal_manuale, cerca, smistata, ricerca = certi.replace(dal_manuale, "") if dal_manuale else certi, "", None, None, None
     if vicino:
         certi += vicinanza.nota(vicino, prefs, vocale)
+    elif isinstance(user_message, str) and not (sul_suo or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
+        certi += vicinanza.anche_come_sta(chiesto)
     if vocale:
         prompt_sistema += PROMPT_VOCALE
         # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
