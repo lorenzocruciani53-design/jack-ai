@@ -174,8 +174,10 @@
   }
 
   // Una risposta gia' a schermo riletta e corretta (app/rilettura.py): cambia solo lei, e quello che stai leggendo resta fermo.
+  // e.zitta: solo qualche parola scritta meglio (app/bozze.py), poco dopo la fine: si aspetta che la pagina abbia finito con quella risposta, e non si dice niente.
   async function suCorretta(e) {
     if (e.c !== conversazioneAttivaId) return;
+    if (e.zitta && (inviandoOra || chatSeguita === e.c)) { setTimeout(() => suCorretta(e), 1500); return; }
     const r = await api(`/api/conversations/${e.c}/messages`);
     const msgs = (r.ok && (await r.json()).messages) || [];
     const m = msgs[e.i];
@@ -199,7 +201,7 @@
     cambia();
     messaggiEl.scrollTop = messaggiEl.scrollHeight - sotto;
     Fondo.qui();
-    avviso("Ho ricontrollato e corretto una risposta: in cima c'è scritto che cosa è cambiato.", 7000);
+    if (!e.zitta) avviso("Ho ricontrollato e corretto una risposta: in cima c'è scritto che cosa è cambiato.", 7000);
   }
 
   // La chat mostrata qui non e' piu' quella salvata (sono arrivati messaggi mentre la pagina non ascoltava).

@@ -27,7 +27,7 @@ from . import argini, codice, config, documenti, immagini, media, modifica_foto,
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
-from . import caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
+from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -2704,6 +2704,20 @@ def _da_rileggere(stato: dict, content: str) -> dict | None:
             "si_cerca": bool(prefs.get("ricerca_web", True)) and not stato.get("privata"),
             "davanti": "\n---\n".join(x for x in (stato.get("sa_di_lui") or "", stato.get("accanto") or "", *lette) if x.strip()),
             "adesso": datetime.now(promemoria.fuso_da_preferenze(prefs))}
+
+
+_FA_ERRORI = re.compile(r"nemotron|gpt-oss|qwen")   # sulle 390 risposte dell'esame: Super 18 su 100 con un errore d'italiano, la piccola 36, Gemma 5
+
+
+def _con_le_bozze(stato: dict, content: str) -> str:
+    """La domanda, se dopo un'AI svelta deve cercare gli errori d'italiano nella risposta (bozze.py); "" se non serve o se e' una chat riservata."""
+    prefs, chiesto = stato.get("prefs") or {}, stato.get("chiesto")
+    ultimo = (_MODELLO_FISSO.get() or {}).get("_ultimo")
+    if (not stato.get("normale") or not isinstance(chiesto, str) or not (ultimo and _FA_ERRORI.search(ultimo[1])) or stato.get("conv_protetta") or _solo_riservate(stato) or _RISERVATO.get()
+            or stato["media"] or stato.get("in_fondo") or stato.get("versi") or formato.da_correggere(chiesto) or bozze.richiesta(content) is None
+            or any(prefs.get(k) not in (None, "", "it") for k in ("lingua", "lingua_app")) or lingua_certa(chiesto)):
+        return ""
+    return chiesto or " "
 
 
 async def _metti_la_ricerca(stato: dict, cerca: da_cercare.Ricerca, compito: asyncio.Task) -> bool:
@@ -6157,6 +6171,8 @@ def _chiudi(stato: dict, testo: str) -> dict:
         content = lettere.con_la_frase(formato.rifinita(stato.get("chiesto"), content), stato.get("dillo") or "")
     if stato.get("normale") and not voce:
         # «= 26,7» quando fa 26,8, «venerdì 26» quando il 26 e' sabato: li rifa' un programma (23/12/2026). A voce sono gia' stati detti.
+        if not (lingua_certa(str(stato.get("chiesto") or "")) or any((stato.get("prefs") or {}).get(k) not in (None, "", "it") for k in ("lingua", "lingua_app"))):
+            content = bozze.regole(content)   # «i obiettivi», «dal inizio»: quelli sicuri, subito
         content = tempo.giorni_giusti(conti_giusti.arrotonda_bene(content, str(stato.get("chiesto") or "")), str(stato.get("chiesto") or ""),
                                       datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})), vecchi)
     if content.strip() != (testo or "").strip() and not voce:
@@ -6183,6 +6199,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     allegati_pronti += "".join(f"\n\n{b}" for b in stato.get("in_fondo") or [])
     content = risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti)))
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])), "rileggi": None if voce else _da_rileggere(stato, content),
+            "bozze": "" if voce else _con_le_bozze(stato, content),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),
             **({"riservato": True} if stato.get("riservato") else {})}
 
