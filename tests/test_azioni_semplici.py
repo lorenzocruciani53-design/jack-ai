@@ -657,5 +657,28 @@ chk("le istruzioni: farlo subito, niente «vuoi che»", "FALLO SUBITO" in prompt
 chk("Jack sa di questa funzione", "COMANDI SEMPLICI SUL PC" in R.NOVITA_E_LIMITI)
 chk("«NON CHIUSO» conta come non riuscito", bool(ragionamento.fallito("pc_chiudi", "NON CHIUSO: «x» e' ANCORA APERTO: chiede se salvare")) and not ragionamento.fallito("pc_chiudi", "CHIUSO e controllato: una scheda di Chrome."))
 
+# «Quanto spazio libero ho sul disco C?» (24/12/2026): Jack rispondeva «apri Esplora file e guarda». Lo sa il computer, senza AI.
+from app import azioni_pc, impostazioni_pc, lavoro_pc, pc_strumenti  # noqa: E402
+VUOLE = lambda f: (r := azioni_pc.veloce(f)) and (r["fa"], r["cosa"], r.get("valore"), r["pc"])  # noqa: E731
+for detto, cosa, valore in (("Quanto spazio libero ho sul disco C?", "disco", "C"), ("quanto spazio libero c'è sul pc?", "disco", ""), ("quanti giga liberi ho?", "disco", ""), ("Jack, dimmi quanto spazio mi resta sul computer", "disco", ""),
+                            ("quanto spazio mi è rimasto sul disco D:?", "disco", "D"), ("quanta RAM ho?", "computer", "ram"), ("quanta memoria ram ha il computer", "computer", "ram"), ("che processore ho?", "computer", "processore"),
+                            ("che scheda video ho", "computer", "video"), ("che versione di Windows ho?", "computer", "sistema"), ("da quanto è acceso il pc?", "computer", "acceso"), ("che computer è questo?", "computer", ""),
+                            ("le caratteristiche del mio pc", "computer", "")):
+    chk(f"«{detto}»: lo dice il PC", VUOLE(detto) == ("sistema", cosa, valore, ""), VUOLE(detto))
+chk("«quanti GB di spazio ho ancora sul PC2»: quel PC", VUOLE("quanti GB di spazio ho ancora sul PC2") == ("sistema", "disco", "", "PC2"), VUOLE("quanti GB di spazio ho ancora sul PC2"))
+for detto in ("quanto spazio libero ho su Google Drive?", "quanto spazio ho sul telefono?", "quanto spazio c'è tra il divano e il muro?", "che computer mi consigli?", "quanta ram serve per i giochi?", "che processore ha l'iPhone 15?", "che pc compro?",
+              "quanto spazio occupa Photoshop?", "libera spazio sul disco", "quanto spazio libero ho nella valigia?", "che windows è meglio?", "da quanto?", "quanto spazio c'è?"):
+    chk(f"«{detto}»: ci pensa l'AI", not azioni_pc.veloce(detto), VUOLE(detto))
+chk("e se passa dall'AI, ha gli strumenti del computer", all(map(lavoro_pc.e_uso, ("Quanto spazio libero c'è sul disco C del mio computer nuovo?", "How much free disk space is left?", "Che processore monta?"))) and not lavoro_pc.e_uso("Un disco di Battisti"))
+for cosa, valore, dentro in (("disco", "", "liberi su"), ("computer", "ram", "Memoria (RAM): "), ("computer", "processore", "Processore: "), ("computer", "sistema", "Sistema: "), ("computer", "acceso", "Acceso da "), ("computer", "", "Processore: ")):
+    r = pc_strumenti.sistema(cosa, valore)
+    chk(f"davvero, su questo computer: {cosa} {valore}".rstrip(), dentro in r["testo"], r)
+import shutil as _sh  # noqa: E402
+liberi = _sh.disk_usage(impostazioni_pc._dischi()[0][1])
+chk("lo spazio e' quello vero", abs(pc_strumenti.sistema("disco")["dischi"][0]["tutti"] - liberi.total) < 1e6 and pc_strumenti.sistema("disco")["dischi"][0]["liberi"] >= liberi.free * 0.98)
+quanto = impostazioni_pc._byte
+chk("i numeri come li scrive il sistema", quanto(120.6 * 1024 ** 3) == "121 GB" and quanto(1.5 * 1024 ** 4) == "1,50 TB" if impostazioni_pc.WINDOWS else quanto(120.6e9) == "121 GB" and quanto(8e9) == "8 GB", quanto(120.6e9))
+chk("«ram», «cpu», «spazio» detti dall'AI", R._LETTURE["ram"] == ("computer", "ram") and R._LETTURE["spazio_libero"] == ("disco", "") and R._LETTURE["cpu"] == ("computer", "processore"))
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

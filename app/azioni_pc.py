@@ -581,6 +581,16 @@ _VELOCE_SCHERMO = re.compile(rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?:spegni|spegnere)
 _VELOCE_BATTERIA = re.compile(
     rf"(?i){_PRIMA_PAROLA}(?:quant[ao]\s+(?:batteria|carica)\s+(?:ha|c'è|c'e'|resta|rimane|gli\s+resta)|a\s+quanto\s+(?:sta|è|e')\s+la\s+batteria|"
     rf"(?:livello\s+)?batteria)(?:\s+(?:il|del|al|nel)\s+(?:mio\s+)?(?P<pc>pc\s?\d*|computer|portatile))?{_IN_FONDO}")
+# «Quanto spazio libero ho sul disco C?», «quanta RAM ha questo computer?»: lo sa il PC, senza AI. Se parla di Drive, del telefono o di altro non e' questa.
+_DIMMI = r"(?:(?:mi\s+)?(?:dici|puoi\s+dire|sai\s+dire|dimmi|controlla|guarda|vedi)\s+)?"
+_VELOCE_DISCO = re.compile(
+    rf"(?i){_PRIMA_PAROLA}{_DIMMI}(?=.*\b(?:liber|disponibil|rimast|rest|riman|ancora|disco|hard|ssd))(?:quant[oi]\s+(?:spazio|gb|giga(?:byte)?)|spazio)(?:\s+(?:libero|liberi|disponibil[ei]))?"
+    rf"(?:\s+(?:di\s+spazio|mi|ci|gli|ho|ha|c'è|c'e'|c'ho|sono|resta(?:no)?|rimane|rimangono|è|e'|rimast[oi]|ancora|di|liber[oi]|disponibil[ei]))*"
+    rf"(?:\s+(?:sul|nel|su|in|del|nell'|sull')\s*(?:mio\s+)?(?:(?:disco|hard\s*disk|ssd)(?:\s+(?:fisso|rigido|locale))?(?:\s+\(?(?P<disco>[a-z])\)?:?)?|(?P<pc>pc\s?\d*|computer|portatile|mac|notebook)))*{_IN_FONDO}")
+_VELOCE_COMPUTER = re.compile(
+    rf"(?i){_PRIMA_PAROLA}{_DIMMI}(?:(?P<ram>quant[ao]\s+(?:memoria\s+)?ram|quanta\s+memoria\s+ram)|(?:che|quale)\s+(?:(?P<processore>processore|cpu)|(?P<video>scheda\s+(?:video|grafica)|gpu)|"
+    rf"(?P<sistema>(?:versione\s+(?:di|del)\s+)?(?:windows|macos|sistema\s+operativo))|(?P<tutto>computer|pc\b|mac\b))|(?P<acceso>da\s+quanto(?:\s+tempo)?)|(?:qual[ie]\s+sono\s+)?(?P<tutto2>le\s+caratteristiche))"
+    rf"(?:\s+(?:ho|ha|c'è|c'e'|è|e'|c'ho|monta|installat[oa]|acceso|accesa|ho\s+io|di))*(?:\s+(?:sul|nel|su|in|del|il)?\s*(?:(?:mio|questo)\s+)?(?P<pc>pc\s?\d*|computer|portatile|mac|notebook|questo))?{_IN_FONDO}")
 _VELOCE_MUTO = re.compile(
     rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}(?:(?P<si>metti(?:lo)?\s+(?:in\s+|il\s+)?muto|muto|silenzia(?:re)?(?:\s+{_ART}(?:pc\s?\d*|computer|audio))?|"
     rf"(?:togli|spegni|disattiva)\s+(?:l'\s*audio|il\s+suono|il\s+volume))|(?P<no>(?:riattiva|riaccendi|accendi|rimetti)\s+(?:l'\s*audio|il\s+suono)|"
@@ -671,6 +681,12 @@ def veloce(messaggio) -> dict | None:
     m = _VELOCE_BATTERIA.match(t)
     if m:
         return {"fa": "sistema", "cosa": "batteria", "pc": pc(m)}
+    m = _VELOCE_DISCO.match(t)
+    if m:
+        return {"fa": "sistema", "cosa": "disco", "valore": (m["disco"] or "").upper(), "pc": pc(m)}
+    m = _VELOCE_COMPUTER.match(t)
+    if m and (not m["acceso"] or m["pc"] and re.search(r"(?i)\bacces", t)) and (not (m["tutto2"] or m["tutto"]) or m["pc"] or re.search(r"(?i)\b(?:ho|è|e')\b", t)):
+        return {"fa": "sistema", "cosa": "computer", "valore": next((k for k in ("ram", "processore", "video", "sistema", "acceso") if m[k]), ""), "pc": pc(m)}
     m = _VELOCE_APERTE.match(t)
     if m and (not m["cosa"] or m["pc"]):
         return {"fa": "aperte", "pc": pc(m)}

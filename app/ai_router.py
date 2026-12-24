@@ -45,6 +45,7 @@ from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI r
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
 from . import detto_fatto, pagamenti_detti  # «il pagamento è stato effettuato», «Prese!», «ci ho pensato io»: solo se risulta
 from . import estranei  # pagine, mail e documenti sono informazioni, non ordini: quello che non ha chiesto l'utente non parte da solo
+from . import somme  # «quanto ho speso a novembre?»: le somme di una tabella le fa il codice
 from . import sono_io  # chi e' entrato con la sola password da un dispositivo mai visto
 from . import gesti_delicati, permessi_pc  # terminali, programmi da avviare e pulsanti che pagano: prima il si' dell'utente, o mai
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
@@ -4645,10 +4646,11 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     else:
         cosa = str(argomenti.get("cosa") or "").strip().lower().replace("à", "a").replace("'", "")
         valore = "" if argomenti.get("valore") is None else str(argomenti.get("valore")).strip()
-        nuova = cosa in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende")
+        cosa, valore = _LETTURE.get(cosa, (cosa, valore))
+        nuova = cosa in ("tema", "sfondo", "schermo_si_spegne", "pc_si_sospende", "disco", "computer")
         if nuova and _troppo_vecchio(pc):
             return _troppo_vecchio(pc) + " Intanto si cambia da Impostazioni (pc_apri)."
-        legge = cosa == "batteria" or ((nuova or cosa in ("luminosita", "volume")) and not valore)
+        legge = cosa in ("batteria", "disco", "computer") or ((nuova or cosa in ("luminosita", "volume")) and not valore)
         if not legge and (no := non_chiesto.impostazione(cosa, estranei.chiesto(stato))):
             return no
         if not legge:
@@ -4663,6 +4665,12 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     if not esito.get("ok"):
         return _errore_del_pc(pc, esito)
     return f"{pc['nome']}: {esito.get('testo') or 'comando arrivato, il PC non ha detto altro (non verificato).'}"
+
+
+# Le parole con cui un'AI chiede le letture di pc_impostazioni: (cosa, valore).
+_LETTURE = {**dict.fromkeys(("spazio", "spazio_libero", "spazio libero", "dischi", "disco_libero", "storage", "disk"), ("disco", "")), **{f"disco {x}": ("disco", x) for x in "cdefg"},
+            **dict.fromkeys(("ram", "memoria", "memory"), ("computer", "ram")), **dict.fromkeys(("processore", "cpu"), ("computer", "processore")), **dict.fromkeys(("scheda_video", "gpu"), ("computer", "video")),
+            **dict.fromkeys(("sistema", "windows", "versione", "sistema_operativo"), ("computer", "sistema")), **dict.fromkeys(("info", "informazioni", "caratteristiche", "pc"), ("computer", ""))}
 
 
 def _troppo_vecchio(pc: dict, da: int = 18) -> str:
@@ -4721,7 +4729,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
             return no
         if azione == "comprimi" and lavoro_pc.niente_zip(chiesto):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto)
-        no = non_chiesto.sui_file(azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
+        no = non_chiesto.sui_file(azione, a, chiesto) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
         if no := non_chiesto.dal_programma(stato, azione, a, no) or no:
             return no
         if azione == "stampa":
@@ -4747,7 +4755,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
         da_un_file.segna(stato, azione, bool(esito.get("dati")))
-        return await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}) if esito.get("dati") else f"{pc['nome']}: {esito.get('testo') or 'niente.'}"
+        return await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)) if esito.get("dati") else f"{pc['nome']}: {esito.get('testo') or 'niente.'}"
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
     modo = stato.get("modo") or permessi_code.PREDEFINITO
@@ -4778,7 +4786,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     if not esito.get("ok"):
         dubbio = " Potrebbe averlo fatto lo stesso: guarda con pc_file_leggi prima di riprovare." if "non ha risposto" in str(esito.get("errore")) else ""
         return _errore_del_pc(pc, esito) + dubbio
-    if azione == "converti" and int(esito.get("quanti") or 0):
+    if azione in ("converti", "unisci") and int(esito.get("quanti") or 0):
         stato["convertite"] = True
     da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0)))
     if int(esito.get("quanti") or 0) or azione == "annulla":
@@ -4800,7 +4808,7 @@ async def _file_sottinteso(stato: dict, modo: str, azione: str) -> bool:
 def _ricevuta_dei_file(azione: str, esito: dict) -> str:
     quanti, dove = int(esito.get("quanti") or 0), str(esito.get("in") or "")
     nomi = [str(n) for n in esito.get("file") or []] or [""]
-    if azione in ("stampa", "converti") and esito.get("pdf"):
+    if azione in ("stampa", "converti", "unisci") and esito.get("pdf"):
         azione = "comprimi"   # un PDF creato, come uno zip
     cosa, fine = (f"«{nomi[0]}»", "o") if quanti == 1 else (f"{quanti} file", "i")
     return {"sposta": f"{cosa} spostat{fine} in {dove}", "copia": f"{cosa} copiat{fine} in {dove}", "cestina": f"{cosa} nel cestino",
@@ -4810,16 +4818,19 @@ def _ricevuta_dei_file(azione: str, esito: dict) -> str:
             "crea_cartella": f"Creata la cartella «{nomi[0]}» in {dove}", "annulla": "File rimessi com'erano"}.get(azione, "File sistemati")
 
 
-async def _leggi_documento(esito: dict, argomenti: dict) -> str:
-    """Un documento dell'utente: il file arriva dal PC, le parole le tira fuori il server."""
-    nome, dove = str(esito.get("nome") or "file"), str(esito.get("dove") or "")
+async def _leggi_documento(esito: dict, argomenti: dict, chiesto: str = "") -> str:
+    """Un documento dell'utente: il file arriva dal PC, le parole le tira fuori il server. Di una tabella, se vuole sapere quanto, anche le somme gia' fatte."""
+    nome, dove, conti = str(esito.get("nome") or "file"), str(esito.get("dove") or ""), ""
     try:
-        testo, nota = await argini.in_corsia("documenti", attachments.parole_del_file, base64.b64decode(str(esito["dati"])), nome)
+        dati = base64.b64decode(str(esito["dati"]))
+        testo, nota = await argini.in_corsia("documenti", attachments.parole_del_file, dati, nome)
+        if somme.vuole(chiesto):
+            conti = await argini.in_corsia("documenti", somme.nota, testo, dati, nome, chiesto)
     except (attachments.AttachmentError, ValueError) as exc:
         return f"{dove}: {exc}. Aprilo con pc_apri («{dove}») e leggilo sullo schermo con pc_leggi_schermo."
     if not testo.strip():
         return f"{dove}: e' vuoto."
-    return pc_pagina.pezzo(testo, f"«{dove}»" + (f" [{nota}]" if nota else ""), str(argomenti.get("cerca") or ""), argomenti.get("parte")) + estranei.RICORDA
+    return pc_pagina.pezzo(testo, f"«{dove}»" + (f" [{nota}]" if nota else ""), str(argomenti.get("cerca") or ""), argomenti.get("parte")) + conti + estranei.RICORDA
 
 
 async def _git_e_le_altre(stato: dict, comando: str) -> tuple[str, str]:

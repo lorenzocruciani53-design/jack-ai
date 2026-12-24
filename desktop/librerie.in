@@ -9,6 +9,8 @@ pillow==13.0.0
 cryptography==51.0.1; sys_platform != "darwin" or platform_machine != "x86_64"
 cryptography==48.0.1; sys_platform == "darwin" and platform_machine == "x86_64"
 pyinstaller==6.22.3
+# Piu' PDF in uno solo, sul computer dell'utente: i suoi documenti non escono (app/converti.py). La stessa del server.
+pypdf==7.4.2
 
 # Windows e Mac: mouse e tastiera. Windows: pulsanti veri delle finestre, icona vicino all'orologio
 pyautogui==0.9.54; sys_platform != "linux"

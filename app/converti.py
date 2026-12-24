@@ -6,7 +6,10 @@ e' un giro di finestre per ogni foto; qui si fanno tutte in un colpo:
 - dritta come si vede, coi suoi colori e la data dello scatto; dove il formato non ha il trasparente il fondo e' bianco;
 - le HEIC dell'iPhone e le RAW le apre il sistema (Windows e il Mac le sanno leggere): qui non si porta dietro niente.
 
-Gira sul PC, da file_pc (azione «converti»). Il permesso lo chiede il server, prima (ai_router._esegui_file)."""
+«Uniscili in un solo PDF» (unisci, qui in fondo) finiva in uno zip, con dentro i due PDF di prima: chi non sa farlo li carica su un sito sconosciuto, referti medici compresi.
+Qui si fa sul computer, e i documenti non escono.
+
+Gira sul PC, da file_pc (azioni «converti» e «unisci»). Il permesso lo chiede il server, prima (ai_router._esegui_file)."""
 from __future__ import annotations
 
 import os
@@ -292,3 +295,77 @@ def _tutte(giri: list[tuple[Path, str, Path]], lato: int, li: Path, formato: str
     if resta:
         testo += f" NON ANCORA FATTE {len(resta)}, il tempo e' finito: ripeti la chiamata con {file_pc._elenco(resta, 30)}."
     return {"testo": testo + (" " + gia_detto if gia_detto else ""), "quanti": len(fatte), "in": file_pc.bella(li), "file": [q.name for _p, q, _e in fatte], "no": len(no) + len(resta)}
+
+
+# ------------------------------------------------------------------ piu' PDF in uno
+
+PESO_PDF = 400 * 1024 * 1024   # tutti insieme: di piu' riempirebbe la memoria del computer
+
+
+def _pagine(p: Path, cassetto: Path):
+    """Il PDF da leggere: lui, o la foto messa su una pagina."""
+    from pypdf import PdfReader
+    if p.suffix.lower() != ".pdf":
+        im = _pronta(_apri(p, cassetto), "jpg")
+        im.thumbnail((3508, 3508))
+        q = cassetto / f"{abs(hash(str(p)))}.pdf"
+        larga, alta = (8.27, 11.69) if im.height >= im.width else (11.69, 8.27)   # al massimo un A4, per il verso della foto
+        im.save(q, "PDF", resolution=max(im.width / larga, im.height / alta), quality=92)
+        p = q
+    letto = PdfReader(p)
+    if letto.is_encrypted and not letto.decrypt(""):
+        raise Errore(f"«{p.name}» e' protetto da una password: va aperto e salvato senza, dal suo programma. La password non chiederla.")
+    return letto
+
+
+def unisci(a: dict) -> dict:
+    """Piu' PDF (e foto) in un PDF solo, nell'ordine in cui sono detti. Le pagine restano com'erano: il testo si cerca e si copia ancora."""
+    quali = [q for p in file_pc._quali(a, massimo=MASSIME) for q in (sorted((x for x in p.iterdir() if x.suffix.lower() == ".pdf"), key=lambda x: x.name.lower()) if p.is_dir() else [p])]
+    if altri := [p.name for p in quali if p.suffix.lower() != ".pdf" and p.suffix.lower() not in IMMAGINI]:
+        raise Errore(f"{file_pc._elenco(altri, 5)}: non e' un PDF ne' una foto. Prima va salvato in PDF dal suo programma («File», «Esporta» o «Salva con nome»), poi si unisce.")
+    if len(quali) < 2:
+        raise Errore("Per unire ci vogliono almeno due file: dilli in «file», nell'ordine giusto.")
+    if (peso := sum(p.stat().st_size for p in quali)) > PESO_PDF:
+        raise Errore(f"Sono {file_pc._peso(peso)}: troppi da unire in una volta sola.")
+    detto, nomi = str(a.get("in") or "").strip().strip("\"'«»"), file_pc._elenco_di(a.get("nomi"))
+    pezzi = re.split(r"[\\/](?=[^\\/]*$)", detto)
+    if pezzi[-1].lower().endswith(".pdf"):
+        dove, nome = (pezzi[0] if len(pezzi) > 1 else ""), pezzi[-1]
+    else:
+        dove, nome = detto, nomi[0] if nomi else f"{quali[0].stem} e altri {len(quali) - 1}" if len(quali) > 2 else f"{quali[0].stem} e {quali[1].stem}"
+    li = file_pc.cartella(dove, creare=True) if dove else quali[0].parent
+    q = file_pc._libero(li / (file_pc._nome_buono(re.sub(r"(?i)\.pdf$", "", nome)) + ".pdf"))
+    if a.get("prova"):
+        return file_pc._anteprima(f"Unire in «{q.name}»", quali, li, not li.is_dir())
+    from pypdf import PdfReader, PdfWriter
+    nuove, provvisorio, dentro = file_pc._crea(li), q.with_name(q.name + ".jack"), []
+    try:
+        with tempfile.TemporaryDirectory(prefix="jack-unisci-", ignore_cleanup_errors=True) as cassetto:
+            insieme = PdfWriter()
+            for p in quali:
+                try:
+                    letto = _pagine(p, Path(cassetto))
+                    quante = len(letto.pages)
+                    insieme.append(letto)
+                except (Errore, MemoryError):
+                    raise
+                except Exception as exc:  # noqa: BLE001 - un PDF rovinato: si dice quale
+                    raise Errore(f"«{p.name}» non si lascia leggere ({type(exc).__name__}): forse e' rovinato. Non ho unito niente.") from exc
+                dentro.append((p.name, quante))
+            insieme.write(provvisorio)
+        venute, volute = len(PdfReader(provvisorio).pages), sum(n for _p, n in dentro)
+        if venute != volute:
+            raise Errore(f"E' venuto con {venute} pagine invece di {volute}: non l'ho tenuto.")
+        q = mani_file.sposta(provvisorio, q)[0]
+    except OSError as exc:
+        raise Errore("Non unito: " + file_pc._spiega(exc, q)) from exc
+    except MemoryError as exc:
+        raise Errore("Sono troppo grandi per la memoria di questo computer: uniscine meno per volta.") from exc
+    finally:
+        provvisorio.unlink(missing_ok=True)
+        if not q.is_file():
+            file_pc._togli_vuote(nuove)
+    file_pc._segna({"che": "copia", "coppie": [("", str(q))], "nuove": [str(x) for x in nuove], "detto": f"creato {file_pc.bella(q)}"})
+    conta = lambda n: "1 pagina" if n == 1 else f"{n} pagine"  # noqa: E731
+    return {"testo": f"FATTO, controllato sul disco: {file_pc.bella(q)}, {conta(volute)}, {file_pc._peso(q.stat().st_size)}. Dentro, in quest'ordine: " + ", ".join(f"{p} ({conta(n)})" for p, n in dentro[:30])
+            + (f" e altri {len(dentro) - 30}" if len(dentro) > 30 else "") + ". Gli originali sono ancora al loro posto.", "quanti": 1, "pdf": True, "file": [q.name], "in": file_pc.bella(q.parent), "no": 0}

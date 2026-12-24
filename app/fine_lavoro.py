@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, quale_riga, quando_detto
+from . import azioni_pc, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, quale_riga, quando_detto, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -376,7 +376,12 @@ def _mai_nato(stato: dict, risposta: str) -> str:
     return f"Hai scritto che c'e' «{nome}», ma quel file non l'hai mai creato, e sul PC non c'e'. Se l'utente l'ha chiesto fallo adesso, davvero; se no non nominarlo." if nome else ""
 
 
-_CONTROLLI = {"mai aperto": _mai_aperto, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto}
+def _a_mente(stato: dict, risposta: str) -> str:
+    """«In tutto 341,35 €», e la somma fa 396,35."""
+    return somme.a_mente(stato, estranei.chiesto(stato), risposta)
+
+
+_CONTROLLI = {"mai aperto": _mai_aperto, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente}
 
 
 def manca(stato: dict, risposta) -> str:
@@ -396,6 +401,8 @@ def la_verita(stato: dict, risposta: str) -> str:
     detti = stato.get("rimandato") or ()
     if not isinstance(risposta, str) or stato.get("schermo_fermato"):
         return risposta
+    if stato.get("sul_pc"):
+        risposta = somme.corretta(stato, risposta)
     if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not _AMMETTE.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: «{resta}» non l'ho premuto, quindi il lavoro non è completo."
     if "disegno" in detti and _niente_disegno(stato, risposta):

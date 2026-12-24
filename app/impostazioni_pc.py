@@ -537,10 +537,188 @@ def spegni_schermo() -> dict:
     raise _errore("Lo schermo di questo computer non si lascia spegnere da qui.")
 
 
+# ------------------------------------------------------------------ che computer e' (si legge e basta)
+# «Quanto spazio libero ho sul disco C?»: Jack non lo sapeva leggere, e rispondeva «apri Esplora file e guarda» (24/12/2026, con un'AI vera).
+
+def _byte(n: float) -> str:
+    """Come lo scrive il sistema: per Windows un GB sono 1024 x 1024 x 1024 byte, per Mac e Linux un miliardo."""
+    base, misure = 1024 if WINDOWS else 1000, ["byte", "KB", "MB", "GB", "TB", "PB"]
+    while n >= base and len(misure) > 1:
+        n, misure = n / base, misure[1:]
+    decimali = 2 if misure[0] in ("TB", "PB") else 0 if n >= 100 or misure[0] == "byte" else 1
+    return f"{n:.{decimali}f}".replace(".", ",").removesuffix(",0") + f" {misure[0]}"
+
+
+def _dischi() -> list[tuple[str, str]]:
+    """(come si chiama, dove): quelli del computer e quelli attaccati, non quelli di rete (se non rispondono si resta appesi)."""
+    if WINDOWS:
+        import ctypes
+        k, lettere = ctypes.windll.kernel32, []
+        presenti = k.GetLogicalDrives()
+        for i in range(26):
+            radice = f"{chr(65 + i)}:\\"
+            if presenti >> i & 1 and k.GetDriveTypeW(radice) in (2, 3):
+                nome = ctypes.create_unicode_buffer(64)
+                k.GetVolumeInformationW(radice, nome, 64, None, None, None, None, 0)
+                lettere.append((f"Disco {chr(65 + i)}" + (f" ({nome.value})" if nome.value else ""), radice))
+        return lettere
+    fuori, visti = [("Disco del computer", "/")], {os.stat("/").st_dev}
+    for p in [Path.home(), *(x for g in ("/Volumes/*", f"/media/{os.environ.get('USER') or '*'}/*", f"/run/media/{os.environ.get('USER') or '*'}/*", "/mnt/*") for x in sorted(Path("/").glob(g[1:])))]:
+        try:
+            dove = os.stat(p).st_dev
+        except OSError:
+            continue
+        if dove not in visti and p.is_dir():
+            visti.add(dove)
+            fuori.append((f"Disco «{p.name}»", str(p)))
+    return fuori
+
+
+def _liberi(dove: str) -> tuple[int, int]:
+    """(liberi, in tutto). Sul Mac i liberi sono quelli che dice il Finder: conta anche lo spazio che il sistema svuota da solo quando serve."""
+    u = shutil.disk_usage(dove)
+    if SU_MAC:
+        try:
+            from Foundation import NSURL
+            chiave = "NSURLVolumeAvailableCapacityForImportantUsageKey"
+            valori, _ = NSURL.fileURLWithPath_(dove).resourceValuesForKeys_error_([chiave], None)
+            if int(valori[chiave]) > 0:
+                return int(valori[chiave]), u.total
+        except Exception:  # noqa: BLE001 - vale il conto di prima
+            pass
+    return u.free, u.total
+
+
+def disco(quale=None) -> dict:
+    """Quanto spazio c'e' ancora, disco per disco. quale: «C», «D:»; vuoto = tutti."""
+    lettera, righe, dischi = re.fullmatch(r"(?i)(?:disco )?([a-z]):?[\\/]?", str(quale or "").strip()), [], []
+    for nome, dove in _dischi():
+        if lettera and WINDOWS and dove[0].upper() != lettera[1].upper():
+            continue
+        try:
+            liberi, tutti = _liberi(dove)
+        except OSError:   # un lettore di schede vuoto
+            continue
+        if tutti:
+            dischi.append({"nome": nome, "liberi": liberi, "tutti": tutti})
+            righe.append(f"{nome}: {_byte(liberi)} liberi su {_byte(tutti)}" + (", quasi pieno" if liberi < 0.1 * tutti else "") + ".")
+    if not righe:
+        raise _errore(f"Il disco {lettera[1].upper()} su questo computer non c'e'." if lettera else "Non riesco a leggere quanto spazio c'e'.")
+    return {"testo": " ".join(righe), "dischi": dischi}
+
+
+def _dal_registro(chiave: str, *nomi: str) -> str:
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, chiave) as k:
+            valori = []
+            for n in nomi:
+                try:
+                    valori.append(" ".join(str(winreg.QueryValueEx(k, n)[0]).split()))
+                except OSError:
+                    pass
+            return " ".join(dict.fromkeys(v for v in valori if v and not re.search(r"(?i)to be filled|system (?:manufacturer|product)|default string", v)))
+    except OSError:
+        return ""
+
+
+def _memoria() -> tuple[int, int]:
+    """(in tutto, libera adesso; 0 = non si sa)"""
+    if WINDOWS:
+        import ctypes
+
+        class Stato(ctypes.Structure):
+            _fields_ = [("lunga", ctypes.c_ulong), ("carico", ctypes.c_ulong), *((n, ctypes.c_ulonglong) for n in ("tutta", "libera", "a", "b", "c", "d", "e"))]
+        s, montata = Stato(), ctypes.c_ulonglong()
+        s.lunga = ctypes.sizeof(s)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s))
+        ha = ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(montata))   # 8 GB, e non i 7,7 che restano a Windows
+        return (montata.value * 1024 if ha and montata.value else s.tutta), s.libera
+    if SU_MAC:
+        return int(_comando("sysctl", "-n", "hw.memsize")[1].strip() or 0), 0
+    righe = dict(re.findall(r"(?m)^(MemTotal|MemAvailable):\s+(\d+)", Path("/proc/meminfo").read_text()))
+    return int(righe.get("MemTotal", 0)) * 1024, int(righe.get("MemAvailable", 0)) * 1024
+
+
+def _acceso_da() -> str:
+    if WINDOWS:
+        import ctypes
+        ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+        secondi = ctypes.windll.kernel32.GetTickCount64() / 1000
+    elif SU_MAC:
+        m = re.search(r"sec = (\d+)", _comando("sysctl", "-n", "kern.boottime")[1])
+        secondi = time.time() - int(m[1]) if m else 0
+    else:
+        secondi = float(Path("/proc/uptime").read_text().split()[0])
+    giorni, ore, minuti = int(secondi // 86400), int(secondi % 86400 // 3600), int(secondi % 3600 // 60)
+    parti = [f"{n} {uno if n == 1 else tanti}" for n, uno, tanti in ((giorni, "giorno", "giorni"), (ore, "ora", "ore"), (0 if giorni else minuti, "minuto", "minuti")) if n]
+    return " e ".join(parti[:2]) or "meno di un minuto"
+
+
+def _processore() -> str:
+    if WINDOWS:
+        nome = _dal_registro(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")
+    elif SU_MAC:
+        nome = _comando("sysctl", "-n", "machdep.cpu.brand_string")[1].strip()
+    else:
+        m = re.search(r"(?m)^(?:model name|Model)\s*:\s*(.+)$", Path("/proc/cpuinfo").read_text(errors="replace"))
+        nome = m[1].strip() if m else ""
+    return re.sub(r"\s*(?:\((?:R|TM)\)|CPU\b|@.*)", "", nome) or "?"
+
+
+def _video() -> str:
+    if WINDOWS:
+        base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+        nomi = [_dal_registro(rf"{base}\{i:04d}", "DriverDesc") for i in range(4)]
+    elif SU_MAC:
+        nomi = re.findall(r"Chipset Model: (.+)", _comando("system_profiler", "SPDisplaysDataType")[1])
+    else:
+        nomi = re.findall(r"(?m)(?:VGA compatible controller|3D controller|Display controller): (.+)$", _comando("lspci")[1])
+    return ", ".join(dict.fromkeys(re.sub(r"\((?:R|TM)\)", "", n).strip() for n in nomi if n and "Basic" not in n))
+
+
+def _marca() -> str:
+    if WINDOWS:
+        return _dal_registro(r"HARDWARE\DESCRIPTION\System\BIOS", "SystemManufacturer", "SystemProductName")
+    if SU_MAC:
+        return "Apple " + _comando("sysctl", "-n", "hw.model")[1].strip()
+    try:
+        return " ".join((Path("/sys/class/dmi/id") / n).read_text().strip() for n in ("sys_vendor", "product_name"))
+    except OSError:
+        return ""
+
+
+def computer(che=None) -> dict:
+    """Che computer e': sistema, processore, memoria, scheda video, dischi, da quanto e' acceso. che: solo quella cosa."""
+    def memoria() -> str:
+        tutta, libera = _memoria()
+        return f"Memoria (RAM): {_byte(tutta)}" + (f", {_byte(libera)} liberi adesso" if libera else "")
+
+    def sistema_() -> str:
+        from . import sistema
+        return "Sistema: " + sistema.descrivi()
+    pezzi = {"modello": lambda: _marca() and f"Computer: {_marca()}", "sistema": sistema_, "processore": lambda: f"Processore: {_processore()}", "ram": memoria,
+             "video": lambda: (v := _video()) and f"Scheda video: {v}", "disco": lambda: disco()["testo"].rstrip("."), "acceso": lambda: f"Acceso da {_acceso_da()}"}
+    righe = []
+    for nome, leggi in pezzi.items():
+        if str(che or "") not in pezzi or che == nome:
+            try:
+                righe.append(leggi())
+            except Exception:  # noqa: BLE001 - quello che non si legge si salta
+                pass
+    if not any(righe):
+        raise _errore("Questo da qui non riesco a leggerlo.")
+    return {"testo": ". ".join(r for r in righe if r) + "."}
+
+
 # ------------------------------------------------------------------ smistamento
 
 def nuova(cosa: str, valore=None) -> dict | None:
     """Le impostazioni che valgono su ogni computer. None = non e' una di queste."""
+    if cosa == "disco":
+        return disco(valore)
+    if cosa == "computer":
+        return computer(valore)
     if cosa == "tema":
         return tema(valore)
     if cosa == "sfondo":

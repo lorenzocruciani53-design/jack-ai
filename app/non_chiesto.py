@@ -176,6 +176,22 @@ def come_si_converte(argomenti: dict, chiesto) -> str:
     return "Foto e immagini le converte (e le rimpicciolisce) l'azione «converti», tutte in una chiamata: " + json.dumps(a, ensure_ascii=False) + ". L'originale resta dov'e'."
 
 
+_UNISCE = re.compile(r"\b(?:unis(?:ci|co)\w*|unir\w{0,4}|accorpa\w*|fond(?:i|er)\w{0,4}|(?:mett|raggrupp)\w* (?:\w+ ){0,3}insieme|in un(?:ico| solo)? (?:unico |solo )?(?:file )?pdf(?: solo| unico)?|(?:a|one) single pdf|(?:into|in) one pdf|"
+                     r"merge|combine|zusammenf\w+|verbinde\w*|fusion\w+|junta\w*|combin\w+|in ein(?:e|er|em)? pdf|en un (?:solo )?pdf|(?:em|num) (?:um )?(?:só |único )?pdf)\b", _I)
+
+
+def da_unire(stato: dict, azione: str, argomenti: dict, chiesto) -> str:
+    """«Uniscili in un solo PDF»: con un'AI vera ne veniva uno zip coi due PDF dentro, e poi una cartella che si chiamava «referti.pdf» (24/12/2026). "" = si puo' fare."""
+    file = argomenti.get("file")
+    file = [file] if isinstance(file, str) else [str(x) for x in file or ()]
+    if azione not in ("comprimi", "copia", "sposta", "scrivi", "stampa") or stato.get("convertite") or not isinstance(chiesto, str) or not _UNISCE.search(chiesto) or not re.search(r"\bpdfs?\b", chiesto, _I) \
+            or re.search(r"\bzip\b", chiesto, _I) or azione != "scrivi" and not any(f.lower().rstrip("*").endswith(".pdf") for f in file):
+        return ""
+    dove = str(argomenti.get("cartella") or "").strip()
+    a = {"azione": "unisci", "file": file if azione != "scrivi" else ["primo.pdf", "secondo.pdf"], **({"cartella": dove} if dove else {}), "in": f"{lavoro_pc.cartella_chiesta(chiesto) or 'Desktop'}/{re.sub(r'(?i)[.]pdf$', '', lavoro_pc.salva_come(chiesto)) or 'nome'}.pdf"}
+    return "NON FATTO: l'utente vuole UN PDF solo con dentro le pagine degli altri. Lo fa l'azione «unisci», in una chiamata, coi file nell'ordine giusto: " + json.dumps(a, ensure_ascii=False) + "."
+
+
 def da_convertire(stato: dict, azione: str, argomenti: dict, chiesto) -> str:
     """«Convertila in PNG e mettila sul desktop»: l'originale non si sposta e non si copia, si converte. Dopo aver convertito, il resto e' libero. "" = si puo' fare."""
     if azione not in ("sposta", "copia", "rinomina", "estrai") or stato.get("convertite") or not in_che_formato(chiesto) or not _FORMATO.search(" ".join(map(str, argomenti.get("file") or ()))):

@@ -33,7 +33,8 @@ _USO = re.compile(
     r"collegati|entra su|entra in|vai su|vai sul|vai nel|vai sulla|torna su|naviga su|esporta|importa|registra (?:un|una|il|la|lo)|metti (?:in|nel|la|lo|il) \w+)\b|"
     r"\b(?:nel|sul|col|dal|il|al) (?:programma|gestionale|browser|computer|pc|portatile|mac|sito|desktop|monitor|carrello|cestino|foglio)\b|\bnell?['’ ](?:app|applicazione)\b|"
     r"\b(?:finestr[ae]|schermo|schermat[ae]|desktop|scrivania|sfondo|stampant[ei]|tastiera|mouse|cestino|carrello|bluetooth|wi-?fi|volume|luminosit[aà]|monitor|"
-    r"programmi|applicazioni|(?:ho|c['’]è|è|sono|sta) apert[oaie]|modalit[aà] (?:scura|chiara|notte)|tema (?:scuro|chiaro)|risoluzione|screenshot|programm[ai] (?:aperti|aperto|in esecuzione)|cartella|download|documenti|\.zip|\bzip\b)\b|"
+    r"programmi|applicazioni|(?:ho|c['’]è|è|sono|sta) apert[oaie]|modalit[aà] (?:scura|chiara|notte)|tema (?:scuro|chiaro)|risoluzione|screenshot|programm[ai] (?:aperti|aperto|in esecuzione)|cartella|download|documenti|\.zip|\bzip\b|spazio (?:libero|(?:su|ne)l disco)|disco (?:[c-h]|fisso|rigido|pieno)|hard ?disk|memoria ram|\bram|processore|scheda video|"
+    r"disk space|free space|hard drive|speicherplatz|festplatte|espacio libre|disco duro|espace (?:libre|disque)|disque dur|espaço livre)\b|"
     r"\b(?:open|close|launch|click|press|print|install|uninstall|book a|fill (?:in|out)|scroll|drag|go to|log ?in to|on my (?:pc|computer|mac|screen|desktop)|window|screen|folder|wallpaper|dark mode)\b|"
     r"\b(?:abre|cierra|imprime|pantalla|ventana|escritorio|carpeta|reserva|haz clic|en mi ordenador)\b|\b(?:ouvre|ferme|imprime|fenêtre|écran|bureau|dossier|réserve|clique|sur mon (?:pc|ordinateur))\b|"
     r"\b(?:öffne|schließe|drucke|fenster|bildschirm|ordner|klicke|buche|auf meinem (?:pc|computer|rechner))\b|\b(?:abra|feche|imprima|janela|tela|ecrã|pasta|reserve|clique|no meu (?:pc|computador))\b", _I)

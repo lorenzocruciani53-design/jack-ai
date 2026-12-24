@@ -210,6 +210,52 @@ no = N.da_convertire({}, "sposta", {"file": ["gatto.jpg"], "cartella": "Download
 ver('"azione": "converti"' in no and '"formato": "png"' in no and '"in": "Desktop"' in no, "spostare l'originale no: la chiamata giusta e' gia' pronta", no)
 ver(not N.da_convertire({"convertite": True}, "sposta", {"file": ["gatto.jpg"]}, CHIESTO) and not N.da_convertire({}, "sposta", {"file": ["gatto.jpg"]}, "Sposta le foto jpg sul desktop"), "dopo aver convertito, o se non l'ha chiesto, si sposta")
 ver(lavoro_pc.niente_zip(CHIESTO) and '"converti"' in N.invece({"file": ["gatto.jpg"], "cartella": "Download"}, CHIESTO), "al posto dello zip", N.invece({"file": ["gatto.jpg"]}, CHIESTO))
+
+# ---- piu' PDF in uno solo
+from pypdf import PdfReader, PdfWriter  # noqa: E402
+
+
+def pdf(p, misure, parola=""):
+    w = PdfWriter()
+    for m in misure:
+        w.add_blank_page(*m)
+    if parola:
+        w.encrypt(parola)
+    w.write(p)
+    return p
+
+
+unisci = lambda **a: F.esegui({"azione": "unisci", **a})  # noqa: E731
+misure = lambda p: [tuple(round(float(x)) for x in g.mediabox[2:]) for g in PdfReader(p).pages]  # noqa: E731
+pdf(D / "referto sangue.pdf", [(300, 400), (301, 400)]), pdf(D / "referto lastra.pdf", [(200, 200)])
+r = unisci(file=["referto sangue.pdf", "referto lastra.pdf"], cartella="Download", **{"in": "Desktop/referti.pdf"})
+ver(r["ok"] and r["pdf"] and r["file"] == ["referti.pdf"] and misure(S / "referti.pdf") == [(300, 400), (301, 400), (200, 200)] and "3 pagine" in r["testo"] and "referto sangue.pdf (2 pagine), referto lastra.pdf (1 pagina)" in r["testo"],
+    "due PDF in uno, nell'ordine detto", r)
+ver((D / "referto sangue.pdf").is_file() and (D / "referto lastra.pdf").is_file(), "e gli originali restano")
+r = unisci(file=["referto lastra.pdf", "referto sangue.pdf"], cartella="Download", nomi=["referti"], **{"in": "Desktop"})
+ver(r["ok"] and r["file"] == ["referti (2).pdf"] and misure(S / "referti (2).pdf")[0] == (200, 200), "il nome in «nomi»; quello che c'era gia' non si tocca", r)
+foto(D / "scontrino.jpg", (1200, 600))
+r = unisci(file=["scontrino.jpg", "referto lastra.pdf"], cartella="Download", **{"in": "Documenti"})
+nuovo = CASA["documenti"] / "scontrino e referto lastra.pdf"
+ver(r["ok"] and nuovo.is_file() and misure(nuovo)[1] == (200, 200) and misure(nuovo)[0][0] > misure(nuovo)[0][1] and misure(nuovo)[0][0] <= 842, "una foto diventa una pagina, per il suo verso", (r, nuovo.is_file() and misure(nuovo)))
+ver(F.esegui({"azione": "annulla"})["ok"] and not nuovo.exists(), "e «annulla» toglie quello nuovo")
+pdf(D / "chiuso.pdf", [(100, 100)], "segreta"), (D / "rotto.pdf").write_bytes(b"%PDF-1.4 niente"), (D / "note.docx").write_bytes(b"x")
+for altro, detto in (("chiuso.pdf", "password"), ("rotto.pdf", "rovinato"), ("note.docx", "non e' un PDF")):
+    r = unisci(file=["referto lastra.pdf", altro], cartella="Download", **{"in": "Desktop/x.pdf"})
+    ver(not r["ok"] and detto in r["errore"] and altro in r["errore"] and not (S / "x.pdf").exists() and not list(S.glob("*.jack")), f"«{altro}»: dice perche', e non lascia pezzi in giro", r)
+ver(not unisci(file=["referto lastra.pdf"], cartella="Download")["ok"], "con uno solo non c'e' niente da unire")
+r = unisci(file=["referto sangue.pdf", "referto lastra.pdf"], cartella="Download", prova=True, **{"in": "Desktop/y.pdf"})
+ver(r["ok"] and r["prova"] and "«y.pdf»" in r["testo"] and not (S / "y.pdf").exists(), "la domanda all'utente: dice che cosa farebbe, senza farlo", r)
+r = F.esegui({"azione": "comprimi", "file": ["referto sangue.pdf", "referto lastra.pdf"], "cartella": "Download", "in": "Desktop/tutti.pdf"})
+ver(not r["ok"] and "unisci" in r["errore"] and not (S / "tutti.pdf").exists(), "lo zip non si chiama «tutti.pdf»: faceva una cartella con quel nome", r)
+UNISCI = "Nei Download ci sono referto sangue.pdf e referto lastra.pdf: uniscili in un solo PDF sul desktop, chiamalo referti."
+no = N.da_unire({}, "comprimi", {"file": ["referto sangue.pdf", "referto lastra.pdf"], "cartella": "Download"}, UNISCI)
+ver('"azione": "unisci"' in no and '"in": "Desktop/referti.pdf"' in no and "sangue" in no, "al posto dello zip la chiamata giusta, gia' scritta", no)
+for detto, azione, quali in (("Merge these two PDFs into one", "comprimi", ["a.pdf", "b.pdf"]), ("Metti insieme i pdf delle bollette in un unico pdf", "copia", ["*.pdf"]), ("Füge die PDFs zusammen: zusammenfügen", "comprimi", ["a.pdf"])):
+    ver(N.da_unire({}, azione, {"file": quali}, detto), f"«{detto}»")
+for detto, azione, quali in (("Metti i due pdf in uno zip", "comprimi", ["a.pdf"]), ("Sposta i pdf in Documenti", "sposta", ["*.pdf"]), ("Comprimi le fatture in pdf e mandale per mail", "comprimi", ["*.pdf"]), ("Unisci le due liste nel file spesa.txt", "scrivi", ["spesa.txt"])):
+    ver(not N.da_unire({}, azione, {"file": quali}, detto), f"«{detto}»: questo si fa com'e' detto", N.da_unire({}, azione, {"file": quali}, detto))
+ver(not N.da_unire({"convertite": True}, "sposta", {"file": ["referti.pdf"]}, UNISCI), "dopo averli uniti il resto e' libero")
 shutil.rmtree(BASE, ignore_errors=True)
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)

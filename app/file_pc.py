@@ -968,6 +968,8 @@ def comprimi(a: dict) -> dict:
     elif detto.lower().endswith(".zip"):
         p = _percorso(detto)
         z = p if p is not None else primo.parent / _nome_buono(detto)
+    elif (est := re.search(r"(?i)\.(pdf|docx?|xlsx?|txt|jpe?g|png|rar|7z)$", detto)) and not ((p := _percorso(detto)) and p.is_dir()):   # faceva una cartella che si chiamava «referti.pdf»
+        raise Errore(f"«comprimi» fa solo zip, non un file {est[0].lower()}." + (" Per unire piu' PDF in uno solo: azione «unisci», con «in» = il PDF nuovo." if est[1].lower() == "pdf" else ""))
     else:
         z = cartella(detto, creare=True) / f"{nome if len(quali) == 1 else primo.parent.name}.zip"
     _si_puo(z)
@@ -1380,7 +1382,12 @@ def converti(a: dict) -> dict:
     return da_convertire.converti(a)
 
 
-AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "converti": converti, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
+def unisci(a: dict) -> dict:
+    from . import converti as da_unire
+    return da_unire.unisci(a)
+
+
+AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "converti": converti, "unisci": unisci, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
           "scrivi": scrivi, "crea_cartella": crea_cartella, "annulla": annulla}
 
 
