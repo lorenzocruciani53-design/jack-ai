@@ -102,12 +102,15 @@ _FESTE = (
     (r"capodanno", lambda a: date(a, 1, 1)), (r"san silvestro|ultimo dell['’]anno", lambda a: date(a, 12, 31)),
     (r"befana|epifania", lambda a: date(a, 1, 6)), (r"san valentino", lambda a: date(a, 2, 14)), (r"ferragosto", lambda a: date(a, 8, 15)),
     (r"halloween", lambda a: date(a, 10, 31)), (r"ognissanti", lambda a: date(a, 11, 1)), (r"immacolata", lambda a: date(a, 12, 8)))
-_PASSATO = re.compile(r"(?i)\b(?:scors[oaie]|passat[oaie]|trascors[oaie]|da quando|fa|nat[oaie]|ho (?:preso|iniziato|cominciato|pagato|comprato|ricevuto)|"
+_PASSATO = re.compile(r"(?i)\b(?:scors[oaie]|passat[oaie]|trascors[oaie]|"
+                      r"da quando(?!\s+(?:\w+\s+){0,3}(?:pu[oò]|poss\w+|potr\w+|potete|dev\w+|dovr\w+|vale|valgono|parte|partono|decorr\w+|conta|contano|inizia|comincia|scatta|scattano|sar[aà])\b)|"
+                      r"fa|nat[oaie]|ho (?:preso|iniziato|cominciato|pagato|comprato|ricevuto)|"
                       r"[eè] (?:arrivat|partit|scadut|iniziat|cominciat)[oa]|"
                       r"(?:ho|hai|ha|abbiamo|avete|hanno|[eè]|sono|sei|siamo) (?:[\w']+ ){0,2}?(?:mort|bocciat|licenziat|cadut|pers|smarrit|rubat|notificat|consegnat|firmat|sposat|separat|"
                       r"divorziat|laureat|assunt|spedit|mandat|inviat|smess|operat|rott|disdett|denunciat|pagat|comprat|ricevut|partorit|entrat|vendut|registrat|versat|fatt|chiest)[oaie])\b")
-# «Ho comprato i biglietti per il 12 marzo», «ho preso le ferie dal 10 gennaio»: il verbo e' passato, il giorno no.
-_ANCORA_DEVE = re.compile(r"(?i)(?:\bper (?:il |l['’])?|\b(?:ferie|vacanz\w+|appuntament\w+|prenotat\w+|fissat\w+|bigliett\w+|visita|volo)\b[^.,;?!]{0,25}?)$")
+# «Ho comprato i biglietti per il 12 marzo», «ho preso le ferie dal 10 gennaio», «ho pagato, ma scade il 18 aprile»: il verbo e' passato, il giorno no.
+_ANCORA_DEVE = re.compile(r"(?i)(?:\bper (?:il |l['’])?|\b(?:scad(?:e|ono|r[aà]|ranno)|finisc(?:e|ono)|finir[aà]|termina|terminer[aà]|cominc(?:ia|iano|er[aà])|inizi(?:a|ano|er[aà])|part(?:e|ono|ir[aà]|iamo)|"
+                          r"comp(?:io|ie|ir[aà])|arriv(?:a|ano|er[aà])|torn(?:o|a|iamo|er[aà])|entro|ferie|vacanz\w+|appuntament\w+|prenotat\w+|fissat\w+|bigliett\w+|visita|volo)\b[^.,;?!]{0,25}?)$")
 _DATA = re.compile(
     rf"(?i)\b(?P<g>\d{{1,2}}|primo|1[°º]|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|"
     rf"diciassette|diciotto|diciannove|vent\w*|trent\w*)\s+(?:di\s+)?(?P<m>{'|'.join(MESI)})\b(?:\s+(?:del\s+)?(?P<a>\d{{4}}))?|"
@@ -115,6 +118,8 @@ _DATA = re.compile(
     rf"\b(?P<festa>{'|'.join(f for f, _ in _FESTE)})\b(?:\s+(?:del\s+)?(?P<af>\d{{4}}))?|"
     rf"\b(?P<vicino>oggi|stasera|stamattina|stanotte|adesso|domani|domattina|dopodomani|ieri|l['’]altro ieri|avantieri)\b|"
     rf"\b(?P<sett>luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)\b(?!\s+\d)(?P<quale>\s+(?:scors[oa]|passat[oa]))?")
+# «A fine giugno», «a meta' marzo»: l'ultimo del mese, il 15, il primo.
+_A_FINE_MESE = re.compile(rf"(?i)\b(?P<quando>fine|met[aà]|inizio|inizi)\s+(?:di\s+|del mese di\s+)?(?P<m>{'|'.join(MESI)})\b(?:\s+(?:del\s+)?(?P<a>\d{{4}}))?|\bfine (?P<questo>mese|anno)\b")
 _VICINI = {"oggi": 0, "stasera": 0, "stamattina": 0, "stanotte": 0, "adesso": 0, "domani": 1, "domattina": 1, "dopodomani": 2, "ieri": -1,
            "avantieri": -2}
 
@@ -126,6 +131,22 @@ def _date(testo: str, oggi: date) -> list[tuple[int, int, date, str]]:
     """(dove comincia, dove finisce, la data, di che tipo: precisa, senza anno, vicina o di settimana) per ogni data detta."""
     fuori = []
     passato = bool(_PASSATO.search(testo))
+
+    def senza_anno(fai, dove: int) -> date:
+        quest = fai(oggi.year)
+        indietro = passato and not _ANCORA_DEVE.search(testo[max(0, dove - 60):dove])
+        return fai(oggi.year - 1) if indietro and quest > oggi else fai(oggi.year + 1) if not indietro and quest < oggi else quest
+
+    for m in _A_FINE_MESE.finditer(testo):
+        if m["questo"]:
+            mese = 12 if m["questo"].lower() == "anno" else oggi.month
+            fuori.append((m.start(), m.end(), date(oggi.year, mese, monthrange(oggi.year, mese)[1]), "senza anno"))
+            continue
+        mese, quando = MESI.index(m["m"].lower()) + 1, m["quando"].lower()
+
+        def di_quel_mese(a: int, mese: int = mese, quando: str = quando) -> date:
+            return date(a, mese, 1 if quando[0] == "i" else 15 if quando[0] == "m" else monthrange(a, mese)[1])
+        fuori.append((m.start(), m.end(), di_quel_mese(int(m["a"])) if m["a"] else senza_anno(di_quel_mese, m.start()), "precisa" if m["a"] else "senza anno"))
     for m in _DATA.finditer(testo):
         try:
             if m["iso"]:
@@ -154,16 +175,10 @@ def _date(testo: str, oggi: date) -> list[tuple[int, int, date, str]]:
                 a = int(anno)
                 fuori.append((m.start(), m.end(), fai(a + (2000 if a < 50 else 1900) if a < 100 else a), "precisa"))
                 continue
-            quest = fai(oggi.year)
-            indietro = passato and not _ANCORA_DEVE.search(testo[max(0, m.start() - 60):m.start()])
-            if indietro and quest > oggi:
-                quest = fai(oggi.year - 1)
-            elif not indietro and quest < oggi:
-                quest = fai(oggi.year + 1)
-            fuori.append((m.start(), m.end(), quest, "senza anno"))
+            fuori.append((m.start(), m.end(), senza_anno(fai, m.start()), "senza anno"))
         except (ValueError, KeyError, StopIteration):
             continue  # «il 31 febbraio», «3/45»: non e' una data
-    return fuori
+    return sorted(fuori)
 
 
 # -------------------------------------------------------------------------------------------------- ore dette nella frase
@@ -377,7 +392,7 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
     """I conti con date e ore utili per rispondere a questa domanda ([] se non ce ne sono). Ogni riga dice anche da dove parte
     il conto: se l'utente intendeva un'altra cosa, l'AI se ne accorge."""
     testo = _DAL_AL.sub(r"\1 \2 \5 \3 \4 \5", " ".join((messaggio or "").split()))
-    if not 8 <= len(testo) <= 600 or not re.search(r"(?i)\d|\bmezz(?:anotte|ogiorno)\b", testo) and not _DATA.search(testo) and not _LUNGA.search(testo) and not _DURATA.search(testo):
+    if not 8 <= len(testo) <= 600 or not re.search(r"(?i)\d|\bmezz(?:anotte|ogiorno)\b", testo) and not _DATA.search(testo) and not _A_FINE_MESE.search(testo) and not _LUNGA.search(testo) and not _DURATA.search(testo):
         return []
     if ogni := _ogni_tanto(testo, adesso):
         return [ogni]

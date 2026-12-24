@@ -117,7 +117,7 @@ da = time.perf_counter()
 for strano in ("non " * 5000 + "?", "se non " * 3000, "è vietato " * 3000 + "?", "\n?" * 4000, "e " * 5000 + "non?", "una cosa " * 3000 + "non?"):
     N(strano)
 chk("veloce anche coi testi strani (si' o no)", time.perf_counter() - da < 0.5, round(time.perf_counter() - da, 2))
-chk("la nota arriva a chi risponde, scritto e a voce", "formato.nota(chiesto, campo, lettera)" in router and "nota=certi + formato.si_o_no(chiesto)" in router)
+chk("la nota arriva a chi risponde, scritto e a voce", "formato.nota(chiesto, campo, lettera and not dillo)" in router and "nota=certi + formato.si_o_no(chiesto)" in router)
 
 # Quando la prima parola dice il contrario della frase, si toglie la parola: la frase resta, ed e' giusta.
 P = formato.prima_parola

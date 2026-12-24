@@ -356,7 +356,7 @@ _E_CODICE_DENTRO = re.compile(r"(?m)^[ \t]*(?:def |class |import |from \w+ impor
 
 def applica_correzioni(risposta: str, domanda: str) -> str:
     """Facendo l'elenco l'AI trova anche errori che nel testo sopra aveva lasciato («centra → c'entra»): li toglie il programma. Solo i
-    casi sicuri: parole di almeno tre lettere che nel testo dell'utente c'erano una volta e ci sono ancora, senza quelle giuste."""
+    casi sicuri: parole di almeno due lettere che nel testo dell'utente c'erano una volta e ci sono ancora, senza quelle giuste."""
     blocco = _RE_BLOCCO_INTERO.search(risposta or "")
     if not blocco:
         return risposta
@@ -368,7 +368,7 @@ def applica_correzioni(risposta: str, domanda: str) -> str:
         if not (m := _RE_CAMBIO.match(riga)):
             continue
         prima, dopo = (re.sub(r"[*_`«»\"“”]", "", m[x]).strip(" .,") for x in ("prima", "dopo"))
-        if len(prima) < 3 or not dopo or prima == dopo or dopo[0] == "(" or re.search(r"/|…|\.\.\.|\boppure\b", dopo) or " o " in dopo and " o " not in prima:
+        if len(prima) < 2 or not dopo or prima == dopo or dopo[0] == "(" or re.search(r"/|…|\.\.\.|\boppure\b", dopo) or " o " in dopo and " o " not in prima:
             continue
         com_era, giusto = cerca(prima), cerca(dopo)
         if (len(com_era.findall(domanda)) == 1 == len(com_era.findall(testo)) and not giusto.search(com_era.sub("", testo))
@@ -494,7 +494,7 @@ def con_una_misura(domanda: str, campo: str) -> bool:
         re.search(rf"\b(?:in|massimo|max\.?|non piu di) (?:circa |sole |solo |massimo |non piu di )?{misura.N} {misura.UNITA}", campi._piatto((domanda or "")[:600])))
 
 
-# Una disdetta, un reclamo: se la scheda dice che non serve o che si fa in un altro modo, chi l'ha chiesta deve saperlo prima di mandarla (smista.lettera_con_regole).
+# Una disdetta, un reclamo: se la scheda dice che non serve o che si fa in un altro modo, chi l'ha chiesta deve saperlo prima di mandarla (lettere.con_regole).
 _PRIMA_DEL_TESTO = ("\n\n[Nota dell'app: prima del blocco col testo ci puo' stare una cosa sola, in una o due frasi, e solo se lo dicono le schede del manuale: che questo testo non serve, "
                     "che non basta, che la cosa si fa in un altro modo (online, da un certo ufficio) o entro quando. Se non lo dicono, si comincia dal testo.]")
 

@@ -117,6 +117,15 @@ for f, dentro, fuori in (
 for f in ("quando si rinnova il permesso?", "scade il 30 giugno 2027", "ciao", "dal 3 marzo al 5 aprile e poi il 9 maggio, quando lo faccio?", ""):
     ok(_tempo.scadenze(f, SCHEDE if f[:2] != "sc" else "", sera) == "", f"niente da contare: {f}", _tempo.scadenze(f, SCHEDE, sera))
 ok(_tempo.scadenze("il permesso scade il 30 giugno 2027, quando lo rinnovo?", "\n- Pasta: 80 grammi a testa.", sera) == "", "una scheda senza termini non aggiunge niente")
+# L'anno giusto quando non lo dice: «scade il 18 aprile, da quando la puo' rinnovare?» diventava il 2026 (24/12/2026). E «a fine giugno» e' una data.
+for f, giusta in (("la carta d'identità di mio padre scade il 18 aprile, da quando la può rinnovare?", "2027-04-18"), ("ho pagato 200 euro per il volo che parte il 3 febbraio, quando faccio il check-in?", "2027-02-03"),
+                  ("da quando sono arrivato il 3 ottobre non dormo, quanti giorni sono?", "2026-10-03"), ("il contratto d'affitto finisce a fine giugno, quando mando la disdetta?", "2027-06-30"),
+                  ("sono stato licenziato a metà novembre, entro quando chiedo il sussidio?", "2026-11-15"), ("ho firmato a inizio marzo 2025, quando scade?", "2025-03-01"), ("quanto manca a fine mese?", "2026-12-31"),
+                  ("sono stato operato il 5 gennaio, quando posso guidare?", "2026-01-05")):
+    dette = [d[2].isoformat() for d in _tempo._date(f, sera.date())]
+    ok(dette == [giusta], f"l'anno giusto: {f}", dette)
+r = _tempo.scadenze("il contratto finisce a fine giugno, quando mando la disdetta?", "\n- Affitto: la disdetta va mandata almeno 6 mesi prima.", sera)
+ok("mercoledì 30 dicembre 2026" in r, "sei mesi prima di fine giugno", r)
 for f, giusta in (("ho comprato i biglietti per il 12 marzo, quando parto?", "12 marzo 2027"), ("ho preso le ferie dal 10 gennaio, quando torno?", "10 gennaio 2027"), ("ho comprato il telefono il 10 gennaio, quando finisce la garanzia?", "10 gennaio 2026"),
                   ("ho una visita fissata il 4 gennaio, quando?", "4 gennaio 2027"), ("sono stato bocciato il 12 dicembre, quando lo rifaccio?", "12 dicembre 2026"), ("mio nonno è morto il 3 dicembre, entro quando?", "3 dicembre 2026")):
     d = [_tempo.giorno_scritto(x[2]) for x in _tempo._date(f, sera.date())]

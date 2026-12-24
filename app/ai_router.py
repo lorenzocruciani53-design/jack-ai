@@ -45,6 +45,8 @@ from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migl
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
 from . import da_cercare  # i fatti che a memoria si sbagliano: li cerca l'app, prima che l'AI risponda
 from . import smista  # quando le parole non bastano, un'AI svelta dice se prima di rispondere conviene guardare sul web
+from . import lettere  # disdette, reclami, deleghe: la voce del manuale che serve e la frase da sapere prima di mandarle
+from . import correzioni  # «correggi questo testo»: che cosa e' cambiato lo dice il programma, che ha davanti le due versioni
 from . import regole  # le regole italiane chieste parlando di se': si cerca la regola, mai la frase dell'utente
 from . import manuale  # i fatti gia' controllati (dosi, scadenze, leggi, rimedi che non funzionano), accanto alla domanda
 from . import vicinanza  # chi sta male, chi e' solo, chi ha paura per qualcuno: come stargli vicino, e i numeri da chiamare
@@ -615,9 +617,10 @@ MESSAGGIO_TUTTI_PIENI = ("In questo momento i servizi che fanno rispondere Jack 
 class AIRouterError(Exception):
     def __init__(
         self, messaggio: str, puo_ripiegare_senza_tool: bool = False, puo_cambiare_modello: bool = False,
-        puo_cambiare_servizio: bool = False, per_oggi: bool = False,
+        puo_cambiare_servizio: bool = False, per_oggi: bool = False, muta: bool = False,
     ):
         super().__init__(messaggio)
+        self.muta = muta  # ha accettato la chiamata e non ha dato nemmeno un segno di vita
         # Il limite del GIORNO di OpenRouter (si azzera a mezzanotte UTC): inutile riprovarlo prima.
         self.per_oggi = per_oggi
         # True per un rate limit "al minuto" o un errore del server: un altro modello gratuito
@@ -1154,7 +1157,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
     tagliata = False  # finita per lunghezza (o per tempo): non e' la risposta intera
     servizio, risponde, scritti, uso = "", False, 0, None
     try:
-        async with asyncio.timeout(_FRETTA.get()) as limite, httpx.AsyncClient(timeout=httpx.Timeout(90, connect=20)) as client:
+        async with asyncio.timeout(_FRETTA.get() or ATTESA_PRIMA_PAROLA) as limite, httpx.AsyncClient(timeout=httpx.Timeout(90, connect=20)) as client:
             async with client.stream("POST", url, json={**payload, "stream": True}, headers=headers) as r:
                 servizio = ("openrouter" if "openrouter" in url else "nvidia_nim" if "nvidia" in url
                             else "groq" if "groq" in url else "cloudflare" if "cloudflare" in url else "altro")
@@ -1166,10 +1169,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                 quote_ai.da_risposta(servizio, payload.get("model"), getattr(r, "headers", None))
                 risponde = True
                 async for riga in r.aiter_lines():
-                    passati = time.monotonic() - inizio
-                    if not vivo and passati > ATTESA_PRIMA_PAROLA:
-                        raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True)
-                    if passati > DURATA_MASSIMA and (contenuto or chiamate or interno.dentro):
+                    if time.monotonic() - inizio > DURATA_MASSIMA and (contenuto or chiamate or interno.dentro):
                         print(f"[ai] {payload.get('model')}: oltre {DURATA_MASSIMA}s, tengo quello che ha scritto", file=sys.stderr)
                         tagliata = True
                         break
@@ -1230,7 +1230,7 @@ async def _chiama_openrouter_stream(payload: dict, headers: dict, url: str = OPE
                     if segnale or interno.finita:
                         break  # chiudere subito fa risparmiare il resto della risposta inutile
     except (httpx.TimeoutException, TimeoutError) as exc:  # un modello appeso: un altro puo' rispondere subito
-        raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True) from exc
+        raise AIRouterError("Il servizio AI è lento in questo momento: riprova tra poco.", puo_cambiare_modello=True, muta=not vivo) from exc
     except httpx.RequestError as exc:
         raise AIRouterError(
             "Non riesco a contattare il servizio AI in questo momento (problema di rete): riprova tra poco."
@@ -1447,9 +1447,15 @@ async def _chiama_gemello_nvidia(provider, messages: list[dict], model: str, too
             if _EVENTI.get():
                 risultato = await _chiama_openrouter_stream(payload, headers, url=url)
                 registro_ai.segna("nvidia_nim", gemello, inizio)
+                _MUTE.pop(gemello, None)
                 return risultato
-            async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=10)) as client:
-                r = await client.post(url, json=payload, headers=headers)
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(90, connect=10)) as client:
+                    r = await client.post(url, json=payload, headers=headers)
+            except httpx.RequestError as exc:  # usciva di qui come un errore nostro, e il lavoro in sottofondo si fermava
+                raise AIRouterError("Il servizio AI non risponde in questo momento: riprova tra poco.", puo_cambiare_modello=True,
+                                    muta=isinstance(exc, httpx.TimeoutException)) from exc
+            _MUTE.pop(gemello, None)
             if r.status_code >= 400:
                 quote_ai.da_errore("nvidia_nim", gemello, r.status_code, r.text, getattr(r, "headers", None), quote_ai.dimensione(messages, tools))
                 raise _errore_http(r.status_code, r.text)
@@ -1461,6 +1467,12 @@ async def _chiama_gemello_nvidia(provider, messages: list[dict], model: str, too
             registro_ai.segna("nvidia_nim", gemello, inizio, exc)
             _evento("reset")
             torna = quote_ai.torna_tra("nvidia_nim", gemello)
+            if exc.muta and model != MODELLO_GENERICO:
+                _MUTE[gemello] = _MUTE.get(gemello, 0) + 1
+                if _MUTE[gemello] < MUTA_DAVVERO:
+                    if ultima or _VIVA.get():  # in gara la richiama gia' _prima_fila
+                        return None
+                    continue
             if torna is None and (exc.puo_cambiare_modello or exc.puo_cambiare_servizio):
                 _RIPOSA[("nvidia_nim", gemello)] = time.monotonic() + RIPOSO_MODELLO
             if ultima or torna is None or torna > quote_ai.RIPOSI_PASSEGGERI[0]:
@@ -1470,6 +1482,10 @@ async def _chiama_gemello_nvidia(provider, messages: list[dict], model: str, too
 
 
 RIPOSO_MODELLO = 90
+# Una chiamata che si incanta non vuol dire che l'AI e' ferma: la stessa domanda, rimasta sui puntini per quattro minuti, rifatta ha avuto la risposta in sette
+# secondi (24/12/2026). Si richiama subito, e l'AI riposa solo se tace di nuovo.
+MUTA_DAVVERO = 2
+_MUTE: dict[str, int] = {}   # quante volte di fila non ha dato segni di vita
 SUBITO_DI_NUOVO = 0.8   # secondi: a chi dice «troppe richieste» o «non disponibile» per un attimo si richiede una volta (quote_ai.RIPOSI_PASSEGGERI)
 
 
@@ -1683,17 +1699,23 @@ ASPETTA_LA_BRAVA = 30
 # risponde chi comincia prima. Se la brava non risponde piu' a nessuno da mezzo minuto (TROPPI_NO), parte subito.
 LA_PICCOLA_DOPO = 8
 TROPPI_NO = 6
+NESSUNO_RISPONDE = 75   # secondi: finche' nemmeno la piccola ha cominciato, la brava si continua a richiamare
+TACE_TROPPO = 10   # secondi senza un segno di vita da nessuna di quelle chiamate: la prima si richiama, e con lei la piccola
 SPARPAGLIA = 0.6   # chi aspetta insieme non richiama nello stesso istante: tre richieste in un secondo bastano per un rifiuto
 
 
 async def _aspetta_la_brava(messages: list[dict], model: str, tools: list[dict] | None, evita: str = "") -> dict | None:
     """Nessuna della scaletta ha risposto, ma una ha rifiutato solo per un attimo: la si richiama ogni pochi secondi, invece di passare alle ultime della catena."""
-    da, scorta = time.monotonic(), None
+    da, scorta, taceva = time.monotonic(), None, False
     try:
         while passi := _la_scaletta(messages, model):
             torna = {p: t for p in passi if _nome_base(p.modello) != evita and (t := quote_ai.torna_tra(p.servizio, p.modello)) is not None}
             passati = time.monotonic() - da
-            if _DI_SERVIZIO.get() or not torna or passati + min(torna.values()) > ASPETTA_LA_BRAVA:
+            if not torna and not taceva:  # nessun rifiuto, ma una e' caduta senza un segno di vita: si richiama una volta, e con lei la piccola
+                torna = {p: 0 for p in passi if _nome_base(p.modello) != evita and _MUTE.get(p.modello) and _RIPOSA.get((p.servizio, p.modello), 0) <= time.monotonic()}
+                if taceva := bool(torna) and not _DI_SERVIZIO.get():
+                    scorta = _la_piccola_di_scorta(messages, model, tools)
+            if _DI_SERVIZIO.get() or not torna or passati + min(torna.values()) > (NESSUNO_RISPONDE if scorta else ASPETTA_LA_BRAVA):
                 break
             if scorta is None and (passati >= LA_PICCOLA_DOPO or all(quote_ai.rifiuti_di_fila(p.servizio, p.modello) >= TROPPI_NO for p in torna)):
                 scorta = _la_piccola_di_scorta(messages, model, tools)
@@ -1712,12 +1734,13 @@ async def _aspetta_la_brava(messages: list[dict], model: str, tools: list[dict] 
             scorta.ferma()
 
 
-def _la_piccola_di_scorta(messages: list[dict], model: str, tools: list[dict] | None) -> _Gara | None:
-    """L'ultima della catena, partita di nascosto. Solo se qualcuno guarda la risposta che arriva: un lavoro o un compito a orario puo' aspettare."""
+def _la_piccola_di_scorta(messages: list[dict], model: str, tools: list[dict] | None, gara: _Gara | None = None) -> _Gara | None:
+    """L'ultima della catena, partita di nascosto (in quella gara, o in una sua). Solo se qualcuno guarda la risposta che arriva: un lavoro o un compito a
+    orario puo' aspettare."""
     nim = next((p for p in _servizi_di_riserva() if p.id == "nvidia_nim"), None)
     if not nim or not _EVENTI.get() or model == MODELLO_VISIONE or _dati_riservati(messages):
         return None
-    gara = _Gara(_EVENTI.get())
+    gara = gara or _Gara(_EVENTI.get())
     gara.parte(scelta_ai.Passo("lightning", "nvidia_nim", _GEMELLI_NVIDIA[MODELLO_GENERICO], _PENSIERO.get()),
                _chiama_gemello_nvidia(nim, messages, MODELLO_GENERICO, tools))
     return gara
@@ -1758,7 +1781,16 @@ async def _prima_fila(messages: list[dict], model: str, tools: list[dict] | None
             risultato = await gara.risultato(passo.pazienza)
         if risultato is not None:
             return risultato
-    return await gara.risultato(None) if gara else None
+    if gara is None:
+        return None
+    # Chi legge una richiesta lunga ci mette un po' prima di dare un segno: un secondo in piu' ogni ventimila caratteri.
+    if (risultato := await gara.risultato(TACE_TROPPO + quote_ai.dimensione(messages, tools) / 20_000)) is not None or not gara.in_corsa:
+        return risultato
+    passo = gara.in_corsa[0]["passo"]
+    msgs, tls = leggera if leggera and passo.servizio in _RISERVE_LEGGERE else (messages, tools)
+    gara.parte(passo, _prova_passo(passo, servizi.get(passo.servizio), msgs, tls))
+    _la_piccola_di_scorta(messages, model, tools, gara)
+    return await gara.risultato(None)
 
 
 class _Gara:
@@ -1827,8 +1859,8 @@ class _Gara:
         altre = [x for x in self.in_corsa if x is not c]
         self._ferma(altre)
         for x in altre:
-            if x["da"] < c["da"]:  # era partita prima e non si e' mossa: per qualche minuto va in fondo
-                chi = (x["passo"].servizio, x["passo"].modello)
+            chi = (x["passo"].servizio, x["passo"].modello)
+            if x["da"] < c["da"] and chi != (c["passo"].servizio, c["passo"].modello):  # era partita prima e non si e' mossa: per qualche minuto va in fondo
                 _LENTE[chi] = voce_veloce.LENTE[chi] = time.monotonic() + RIPOSO_LENTA
                 registro_ai.segna(x["passo"].servizio, x["passo"].modello, x["da"], "lenta a partire")
         self.in_corsa = [c]
@@ -2598,9 +2630,9 @@ async def _smista_e_cerca(chiesto: str, history: list[dict], adesso: datetime, p
 
 async def _regole_della_lettera(chiesto: str, history: list[dict], forse: list) -> tuple:
     """Come _smista_e_cerca, per chi vuole una lettera: solo la scheda che dice qualcosa da sapere prima di mandarla. Se l'AI svelta tace, la lettera si scrive lo stesso."""
-    detto = await _una_riga(smista.per_la_lettera(chiesto, history, [v["nome"] for _, v in forse]), tempo=smista.TEMPO_CON_LE_SCHEDE)
+    detto = await _una_riga(lettere.per_la_lettera(chiesto, history, [v["nome"] for _, v in forse]), tempo=smista.TEMPO_CON_LE_SCHEDE)
     voci = [forse[n][1] for n in smista.schede_scelte(detto, len(forse))]
-    return None, None, manuale.testo(voci) + smista.ACCANTO_A_UN_TESTO if voci else ""
+    return None, None, manuale.testo(voci) + lettere.accanto() if voci else ""
 
 
 def _sembra_emergenza(chiesto: str, forse: list) -> list[dict]:
@@ -2788,14 +2820,18 @@ async def chat_completion(
     in_italia = paese == "IT" or not paese and prefs.get("lingua_app") in (None, "", "it") and not lingua_certa(chiesto)
     # Dosi, scadenze, leggi, rimedi che non funzionano: i fatti controllati del manuale, se la domanda ne parla (23/12/2026).
     dal_manuale, sicure, forse = "", [], []
-    lettera = smista.lettera_con_regole(chiesto) and not (sulle_chat or sul_suo)   # «scrivimi la disdetta della RC auto»: non serve, e va detto prima di scriverla
+    lettera = lettere.con_regole(chiesto) and not (sulle_chat or sul_suo)   # «scrivimi la disdetta della RC auto»: non serve, e va detto prima di scriverla
+    lettera_nota, dillo = lettere.quale(chiesto) if lettera else None, ""   # una delle piu' chieste: scheda e frase sono gia' scelte
     if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine and not lettera or sul_suo)
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto))):
-        sicure, forse = manuale.scelte(chiesto, history, vocale, None if vocale else await _se_e_arrivato(significato))
-        if lettera and not sicure:
-            sicure, forse = manuale.scelte(smista.di_cosa_parla(chiesto), history, vocale)
-        sicure = emergenze.con_la_sua(chiesto, sicure, bool(history))
-        dal_manuale = manuale.testo(sicure) + (smista.ACCANTO_A_UN_TESTO if lettera and sicure else "")
+        if lettera_nota:
+            sicure, dillo = [v for s in lettera_nota.schede if (v := manuale.voce(s))], lettera_nota.dillo
+        else:
+            sicure, forse = manuale.scelte(chiesto, history, vocale, None if vocale else await _se_e_arrivato(significato))
+            if lettera and not sicure:
+                sicure, forse = manuale.scelte(lettere.di_cosa_parla(chiesto), history, vocale)
+            sicure = emergenze.con_la_sua(chiesto, sicure, bool(history))
+        dal_manuale = manuale.testo(sicure) + (lettere.accanto(dillo if vocale else "") if lettera and sicure and (vocale or not dillo) else "")
     # Le regole italiane chieste parlando di se' («il capo mi puo' negare le ferie?»): si cerca la regola, mai la sua frase. Se c'e' gia' nel
     # manuale basta quello (regole.py, 23/12/2026).
     regola = regole.cosa_cercare(chiesto, adesso_da_lui) if cerca is None and puo_cercare and in_italia and not (dal_manuale or privata or ordine) else ""
@@ -2807,7 +2843,7 @@ async def chat_completion(
         return pronta
     detto_cosi, vicino = vicino, "" if vicino in vicinanza.IN_DUBBIO else vicino
     if vicino:
-        cerca, regola, dal_manuale, forse = None, "", "", []
+        cerca, regola, dal_manuale, forse, dillo = None, "", "", [], ""
     # Una chat col PIN o con un documento dentro: qui non la legge nessuna AI in piu', e a voce solo chi non addestra coi testi.
     delicata = conv_protetta or domanda is not None or _ha_allegati(history, user_message) or _dati_riservati(history)
     # Se le parole non bastano a capire quanto sta male lo dice un'AI svelta, mentre si prepara il resto: con una parola grave sempre, se no dove non si perde tempo.
@@ -3081,7 +3117,7 @@ async def chat_completion(
     # serve se della scaletta non risponde nessuna, e a chi paga (sotto).
     campo, sicuro = campi.DOMANDA, 0
     if normale:
-        campo, sicuro = await _capisci_campo(chiesto, history, domanda is not None, significato)
+        campo, sicuro = (campi.TESTO, 2) if lettera and not vicino else await _capisci_campo(chiesto, history, domanda is not None, significato)
         if cerca and cerca.cambia and campo in (campi.DOMANDA, campi.CHIACCHIERA):
             campo, sicuro = campi.ATTUALITA, max(sicuro, 1)
     if normale or _IN_LAVORO.get():
@@ -3167,7 +3203,7 @@ async def chat_completion(
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) else formato.stampo(
             campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history), formato.coi_numeri(chiesto), formato.da_correggere(chiesto),
             formato.da_riscrivere(chiesto, history))
-        if stampo := stampo + formato.nota(chiesto, campo, lettera):
+        if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + (lettere.accanto(dillo) if dillo and not vocale else ""):
             _FORMA.set((messages[-1]["content"], stampo))
     stato = {
         "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale, "a_fondo": proponi,
@@ -3175,7 +3211,7 @@ async def chat_completion(
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
-        "campo": campo, "accanto": certi, "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
+        "campo": campo, "dillo": dillo, "accanto": certi, "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
         "conv_protetta": conv_protetta, "privata": privata,
         "vocale": vocale,
         "progetto_codice": progetto_codice,
@@ -6084,9 +6120,9 @@ def _chiudi(stato: dict, testo: str) -> dict:
         voce.fine()
     content = correggi_identita(senza_nomi_strumenti(coi_numeri))
     if isinstance(stato.get("chiesto"), str) and formato.da_correggere(stato["chiesto"]):
-        content = formato.applica_correzioni(content, stato["chiesto"])
+        content = correzioni.sistema(content, stato["chiesto"])
     if not voce:
-        content = formato.rifinita(stato.get("chiesto"), content)
+        content = lettere.con_la_frase(formato.rifinita(stato.get("chiesto"), content), stato.get("dillo") or "")
     if stato.get("normale") and not voce:
         # «= 26,7» quando fa 26,8, «venerdì 26» quando il 26 e' sabato: li rifa' un programma (23/12/2026). A voce sono gia' stati detti.
         content = tempo.giorni_giusti(conti_giusti.arrotonda_bene(content, str(stato.get("chiesto") or "")), str(stato.get("chiesto") or ""),

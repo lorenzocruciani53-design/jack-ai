@@ -214,6 +214,56 @@ resta = asyncio.run(scena(99, 30, ferma_dopo=2.6))[2]
 chk("Stop ferma anche quella di scorta", PICCOLA in DATI["chiesti"] and not resta, resta)
 
 
+# Accetta la chiamata e tace: di solito e' quella chiamata che si e' incantata (24/12/2026: quattro minuti di puntini, e la stessa domanda rifatta ha avuto la
+# risposta in sette secondi). Dopo un po' si richiama, e parte anche la piccola.
+FERMA = {"brave": 0, "piccole": 0}
+
+
+async def si_incanta(richiesta):
+    chi = json.loads(richiesta.content)["model"]
+    DATI["chiesti"].append(chi)
+    quale = "piccole" if chi == PICCOLA else "brave"
+    if FERMA[quale] > 0:
+        FERMA[quale] -= 1
+        await asyncio.sleep(60)
+    return await due(richiesta)
+
+
+class SiIncanta(vero):
+    def __init__(self, *a, **k):
+        super().__init__(transport=httpx.MockTransport(si_incanta))
+
+
+veri_tempi = scelta_ai.ATTESA, scelta_ai.PAZIENZA, r.ATTESA_PRIMA_PAROLA
+r.httpx.AsyncClient, r.TACE_TROPPO = SiIncanta, 0.6
+scelta_ai.ATTESA, scelta_ai.PAZIENZA = dict.fromkeys(veri_tempi[0], 4), dict.fromkeys(veri_tempi[1], 0.3)
+FERMA.update(brave=1, piccole=1)
+detto, sullo_schermo, tempo = asyncio.run(scena(0, 0))
+chk("una chiamata incantata: si richiama lei e risponde", detto == sullo_schermo == "Trenta giorni." and tempo < 2 and not r._RIPOSA and not r._LENTE, (detto, sullo_schermo, tempo, DATI, r._RIPOSA, r._LENTE))
+FERMA.update(brave=9, piccole=0)
+detto, sullo_schermo, tempo = asyncio.run(scena(0, 0))
+chk("se tace anche la seconda volta risponde la piccola", detto == sullo_schermo == "Sessanta giorni, credo." and tempo < 2, (detto, sullo_schermo, tempo, DATI))
+r._LENTE.clear(), r._RIPOSA.clear(), r._MUTE.clear()
+scelta_ai.ATTESA, r.TACE_TROPPO = dict.fromkeys(veri_tempi[0], 1), 9
+FERMA.update(brave=1, piccole=9)
+detto, sullo_schermo, tempo = asyncio.run(scena(0, 0))
+chk("caduta prima di essere richiamata: si richiama lo stesso", detto == sullo_schermo == "Trenta giorni." and tempo < 3 and not r._RIPOSA and not r._MUTE, (detto, sullo_schermo, tempo, DATI, r._RIPOSA, r._MUTE))
+r._LENTE.clear(), r._RIPOSA.clear(), r._MUTE.clear()
+r.ATTESA_PRIMA_PAROLA = 1
+FERMA.update(brave=1, piccole=0)
+detto, sullo_schermo, tempo = asyncio.run(scena(0, 0, solo=(NIM, su_openrouter)))
+chk("a meta' richiesta si richiama una volta, e non va a riposo", detto == "Trenta giorni." and tempo < 2 and not r._RIPOSA and not r._MUTE, (detto, tempo, DATI, r._RIPOSA, r._MUTE))
+FERMA.update(brave=2, piccole=0)
+try:
+    asyncio.run(scena(0, 0, solo=(NIM, su_openrouter)))
+    chk("se tace due volte di fila riposa", False)
+except r.AIRouterError:
+    chk("se tace due volte di fila riposa", list(r._RIPOSA) == [(NIM, SUPER)], r._RIPOSA)
+FERMA.update(brave=0, piccole=0)
+r._LENTE.clear(), r._RIPOSA.clear(), r._MUTE.clear()
+(scelta_ai.ATTESA, scelta_ai.PAZIENZA, r.ATTESA_PRIMA_PAROLA), r.TACE_TROPPO, r.httpx.AsyncClient = veri_tempi, 10, Due
+
+
 async def a_meta(brava_dopo):
     riparti(0)
     SCENA.update(brava_dopo=brava_dopo, piccola_ci_mette=0, da=time.monotonic(), piccole_finite=0)
