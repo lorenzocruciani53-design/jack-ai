@@ -30,6 +30,8 @@ VOCI = {
         {"nome": "Zanzare in casa", "chiede": ["tenere lontane le zanzare", "punture di zanzara di notte", "zanzariere", "zanzare in camera"],
          "anche": ["insetti che ronzano vicino all'orecchio", "pizzicotti pruriginosi sulle caviglie"],
          "sapere": "Zanzariere alle finestre e niente acqua ferma nei sottovasi."},
+        {"nome": "Scossa dal rubinetto", "vuole": ["scossa", "corrente", "formicolio"], "chiede": ["prendo la scossa dal rubinetto", "formicolio toccando il rubinetto", "corrente nel rubinetto", "scossa sotto la doccia dal rubinetto"],
+         "sapere": "Staccare la corrente dal quadro e chiamare un elettricista: la massa a terra non funziona."},
         {"nome": "Regola vecchia", "chiede": ["bollino vecchio della stufa", "bollino stufa", "stufa a pellet bollino", "controllo stufa"],
          "sapere": "Una regola che non vale più, da non usare mai più nelle risposte.", "fino": "2020-01-01"},
         {"nome": "Avere le mani bucate", "detto": True, "chiede": ["che significa avere le mani bucate", "mani bucate modo di dire", "perché si dice mani bucate", "da dove viene mani bucate"],
@@ -55,6 +57,8 @@ with tempfile.TemporaryDirectory() as cartella:
         ok(primo(domanda) == voce, f"«{domanda}» -> {primo(domanda) or 'niente'}")
     ok(primo("c'è un insetto che mi ronza nell'orecchio") == "Zanzare in casa", "anche con parole che ne' il nome ne' le domande hanno")
     ok(all("anche" not in v for _, v in m._indice.voci), "quelle frasi servono solo a cercare: poi non occupano memoria")
+    ok(primo("dal rubinetto prendo una leggera scossa") == "Scossa dal rubinetto" and all("Scossa dal rubinetto" not in [v["nome"] for _, _, v in m.trova(d, "", 9, tutte=True)] for d in ("rubinetto", "toccando il rubinetto resta sporco", "il rubinetto della doccia")),
+       "«vuole»: la voce esce solo con una di quelle parole")
     for domanda in ("quanto è alto il Monte Rosa?", "scrivi una poesia sul mare", "ciao", "", "che tempo fa domani a Lodi?", "mio cugino compra una moto nuova", "bollino della stufa a pellet"):
         ok(primo(domanda) == "", f"niente per «{domanda}»" + (f" (trovato {primo(domanda)})" if primo(domanda) else ""))
     ok(primo("e se è di marmo?", "come tolgo il calcare dal rubinetto?") == "Calcare sul rubinetto", "la domanda che segue si capisce da quella di prima")

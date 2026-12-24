@@ -226,6 +226,7 @@ class _Indice:
         self.testi: list[frozenset] = []
         self.significati: list[tuple[float, array] | None] = []
         self.detti: set[str] = set()   # i modi di dire scritti e basta
+        self.vuole: dict[int, frozenset] = {}   # voci che escono solo se la domanda ha almeno una di queste parole
         for f in sorted(cartella.glob("*.json")):
             try:
                 voci = json.loads(f.read_text("utf-8"))
@@ -235,6 +236,8 @@ class _Indice:
             significati = leggi_significati(f.with_suffix(".significati"))
             for v in voci:
                 self.voci.append((f.stem, v))
+                if vuole := v.pop("vuole", ()):
+                    self.vuole[len(self.voci) - 1] = frozenset(r for x in vuole for r in parole(x))
                 if v.get("detto"):
                     self.detti.update(_senza_accenti(x).strip(" ?!.") for x in (v["nome"], *v["chiede"]))
                 self.significati.append(significati.get(impronta(v)))
@@ -349,6 +352,8 @@ def _conta(sue, di_prima, detti: bool = True) -> list[tuple[float, int]]:
         for n in ind.dove.get(p, ()):
             candidate[n] = candidate.get(n, 0.0) + peso
     oggi = date.today().isoformat()
+    for n in [n for n in ind.vuole.keys() & candidate.keys() if not ind.vuole[n] & chieste.keys()]:
+        del candidate[n]
     return sorted(((_punti(ind, n, chieste, somma), n) for n in heapq.nlargest(DA_CONTARE, candidate, key=candidate.get)
                    if ind.voci[n][1].get("fino", "9999") >= oggi and (detti or not ind.voci[n][1].get("detto"))), reverse=True)
 

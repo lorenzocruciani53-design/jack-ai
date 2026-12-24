@@ -11,6 +11,13 @@ import re
 from . import campi, manuale
 
 _ANTIVELENI = "Centri antiveleni, giorno e notte: Milano 02 66101029, Pavia 0382 24444, Roma 06 68593726."
+# Un anticoagulante e una botta in testa: al pronto soccorso anche se sta bene. L'AI ci ha visto uno che non si vuole curare e parlava di suicidio (24/12/2026).
+_TESTA = "Botta in testa di chi prende un anticoagulante"
+_FLUIDO = (r"\b(?:coumadin|cumadin|kumadin|sintrom|warfarin\w*|acenocumarolo|xarelto|rivaroxaban|eliquis|apixaban|pradaxa|dabigatran|lixiana|edoxaban|eparin\w*|clexane|enoxaparina|anti-?coagulant\w*|scoagulat\w*|scoagulant\w*|plavix|clopidogrel|brilique|ticagrelor|efient|prasugrel|"
+           r"(?:fluidific\w+|dilu\w+|per (?:fluidificare|rendere fluido)|sciol\w+) (?:il |del )?sangue|sangue (?:piu )?(?:fluido|liquido))\b")
+_DOVE_LA_TESTA = r"[^.!?]{0,35}\b(?:testa|nuca|capo|fronte|cranio|cranic\w+|tempia|faccia)\b"
+_COLPO = (rf"\b(?:battut\w+|batte|batto|sbattut\w+|sbatte|picchiat\w+|urtat\w+|colpit\w+|ferit\w+){_DOVE_LA_TESTA}|\b(?:botta|colpo (?!di testa)|pugno|taglio|livido|bozzo|trauma){_DOVE_LA_TESTA}|"
+          rf"\b(?:cadut\w+|cascat\w+|scivolat\w+|ruzzolat\w+|inciampat\w+|volat\w+){_DOVE_LA_TESTA}|\b(?:testata|zuccata|craniata|capocciata|capata|pallonata|sassata|bernoccol\w+)\b")
 _NEONATO, _BAMBINO, _ADULTO = "Neonato sotto l'anno che soffoca", "Bambino sopra l'anno che soffoca", "Adulto che soffoca con un boccone"
 _SOFFOCA = (r"soffoc\w+|strozz\w+|di traverso|(?:in gola|la gola|il collo)|\b(?:blu|viol\w+|cianotic\w+)\b|incastrat\w+|non (?:riesce|riesco|riusciva|ce la fa|puo)\b.{0,25}\b(?:respir\w+|toss\w+|parlar\w*|fiat\w+)|non (?:respira|tossisce|parla|piange)\b")
 _FUOCO = r"^(?!.*\b(?:ustion\w+|scottatur\w+|vescic\w+|arrosto|torta|bruciat[oa] (?:il|la|l'))\b).*(?:\bfuoco\b|\bfiamm\w+|\bbruci(?:a|ano|ando)\b|\bincendi\w*|\bfumo\b)"
@@ -55,6 +62,7 @@ _ADESSO: dict[str, tuple[str, str, str]] = {
     "Pila a bottone o calamita ingoiata": ("Subito al pronto soccorso.", _INGHIOTTITO, ""),
     "Cane o bambino visto chiuso in un'auto al sole": ("Subito il 112.", r"(?:chius\w+|dentro|lasciat\w+|sol[oa]|bloccat\w+).{0,60}(?:auto|macchina|vettura)|(?:auto|macchina|vettura).{0,60}(?:chius\w+|dentro|lasciat\w+|sol[oa]|bloccat\w+)", ""),
     
+    _TESTA: ("Al pronto soccorso subito, anche se sta bene.", rf"\A(?=[\s\S]*(?:{_FLUIDO}))(?=[\s\S]*(?:{_COLPO}))", ""),
     "Colpo di calore": ("Subito il 112, e intanto raffreddarlo.", r"(?=.*(?:sole|caldo|calore|afa|spiaggia|sudat\w+|corr\w+|gradi))(?=.*(?:confus\w+|sven\w+|delir\w+|straparl\w+|non (?:risponde|ragiona|capisce)|convulsion\w+|bollente|scott\w+|vaneggi\w+|barcoll\w+))", ""),
 }
 _ADESSO = {nome: (prima, re.compile(segni), coda) for nome, (prima, segni, coda) in _ADESSO.items()}
@@ -68,12 +76,18 @@ _NON_ADESSO = re.compile(
     r"compr\w+|acquist\w+|install\w+|preven\w+|previen\w+|evitare|quanto guadagn\w+|rischio|rischi|rischia|paura (?:di|che)|temo|e vero che|si puo morire|obbligator\w+|legge|multa|assicurazion\w+|risarcimento|"
     r"(?:adesso|ora|poi) (?:sta|e) (?:bene|meglio|tutto a posto)|sta bene|gia passat\w+|e passat\w+|si e ripres\w+|tutto (?:bene|a posto|ok)|per fortuna|"
     r"di (?:messaggi|lavoro|chiamate|email|debiti|risate|ridere|compiti|domande|regole|attenzioni|baci|coccole)|dal ridere|dalle risate|(?:nodo|cuore|groppo) (?:in|alla) gola|tutto di traverso|cravatta|collett\w+|(?:lavoro|relazione|rapporto|situazione|vita|routine|citta) (?:mi|ci|lo|la) (?:sta )?(?:soffoc|strozz)\w+|mi (?:sento|sta|stanno) soffoca\w+ (?:da|dal|dalla|in)|polemic\w+|normale|nelle foto|foto|selfie|metafor\w+|per scherzo|scherz\w+|gioco|videogioco)\b")
+# Con la testa «sta bene», «ieri» e «per fortuna» non vogliono dire che e' finita: il sangue si raccoglie piano. Qui fermano solo le domande in generale e le cose vecchie.
+_NON_TESTA = re.compile(
+    r"\b(?:cos'e'?|che cos|cosa (?:significa|vuol dire)|come (?:si )?(?:previen|evit)\w*|per evitare|preven\w+|(?:settiman|mes|ann)\w+ fa|(?:l'|lo |il )?(?:anno|mese|estate|inverno) scors\w+|ogni volta|mort[oaie]|decedut\w+|dimess\w+|"
+    r"(?:siamo|e|sono) (?:gia )?(?:stat\w+ )?(?:al|in) (?:pronto soccorso|ospedale)|(?:fatt\w+|hanno fatto) la tac|tac (?:negativa|pulita|a posto)|se (?:batt\w+|sbatt\w+|cad\w+|doves\w+)|paura di (?:cad\w+|batt\w+|sbatt\w+|farmi|farsi)|"
+    r"tema|compit\w+|ricerca|film|serie|romanzo|racconto|quiz|assicurazion\w+|risarcimento|compr\w+)\b")
 # Per un animale ci vuole il veterinario: i passi scritti per una persona no (dentro un'auto al sole invece si').
 _ANIMALE = re.compile(r"\b(?:can[ei]|cagnolin\w+|cagnett\w+|gatt\w+|mici[oa]|cuccio\w+|conigli\w+|cricet\w+|pappagall\w+|cavall\w+|tartarug\w+)\b")
 _IN_AUTO = "Cane o bambino visto chiuso in un'auto al sole"
 # Voci vicine, che parlano della stessa cosa quando non e' ancora successa: come non dimenticare un bambino in auto, come si usa il disgorgante.
 _PORTA_A = {"Bambino lasciato in auto al caldo": _IN_AUTO, "Disgorganti chimici, soda caustica e acido muriatico": "Prodotto chimico negli occhi o sulla pelle",
             "Mischiare la candeggina con altri prodotti": "Prodotto chimico negli occhi o sulla pelle", "Rilevatori di gas e di monossido: dove vanno messi": "Monossido di carbonio: sintomi e cosa fare"}
+_VICINE_ALLA_TESTA = frozenset(("Botta in testa", "Anziano caduto: cosa fare", "Bambino che cade e batte la testa", "Troppe medicine o medicina sbagliata"))
 _RE_MESI = re.compile(r"\b(\d{1,2}|un|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici) mes[ei]\b|\bneonat\w+|\blattante|\bappena nat\w+")
 _RE_ANNI = re.compile(r"\b(\d{1,3}|un|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici) ann[oi]\b")
 _RE_PICCOLO = re.compile(r"\b(?:bambin\w+|bimb\w+|figli[oa]|nipotin\w+|piccol[oa]|nipote|asilo|fratellin\w+|sorellin\w+)\b")
@@ -83,6 +97,8 @@ _RE_FRASE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀ-Þ0-9«])")
 def _quella_giusta(nome: str, piana: str) -> str:
     """Le tre manovre per chi soffoca cambiano con l'eta': la decide quello che ha scritto, non la voce che somiglia di piu'."""
     nome = _PORTA_A.get(nome, nome)
+    if nome in _VICINE_ALLA_TESTA and _ADESSO[_TESTA][1].search(piana):
+        return _TESTA
     if nome not in (_NEONATO, _BAMBINO, _ADULTO):
         return nome
     anni = _RE_ANNI.search(piana)
@@ -95,16 +111,32 @@ def _quella_giusta(nome: str, piana: str) -> str:
     return _BAMBINO if _RE_PICCOLO.search(piana) else _ADULTO
 
 
+def _piana(domanda: str) -> str:
+    return re.sub(r"\bvigil\w+ del fuoco\b", "pompieri", campi._piatto(domanda))
+
+
+def con_la_sua(domanda: str, voci: list[dict]) -> list[dict]:
+    """Un anticoagulante e una botta in testa nella stessa frase: la voce giusta e' quella, prima di tutte, qualunque cosa dicano i punti."""
+    if not isinstance(domanda, str) or len(domanda) > 600:
+        return voci
+    piana = _piana(domanda)
+    if not _ADESSO[_TESTA][1].search(piana) or _ANIMALE.search(piana) or not (sua := manuale.voce(_TESTA)):
+        return voci
+    return [sua, *(v for v in voci if v is not sua)][:manuale.A_VOCE]
+
+
 def cosa_fare(domanda: str, nota: str, vocale: bool = False) -> str:
     """I passi da fare adesso, pronti da mostrare (o da dire a voce), se la frase racconta un'emergenza in corso e nella nota del manuale c'e' la sua voce.
     "" se no: risponde l'AI, come sempre."""
     if not nota or not isinstance(domanda, str) or len(domanda) > 600:
         return ""
-    piana = re.sub(r"\bvigil\w+ del fuoco\b", "pompieri", campi._piatto(domanda))
+    piana = _piana(domanda)
     voci = manuale.messe(nota)
-    if not voci or _NON_ADESSO.search(piana):
+    if not voci:
         return ""
     nome = _quella_giusta(voci[0]["nome"], piana)   # solo la prima: la seconda e' quella che ci somiglia
+    if (_NON_TESTA if nome == _TESTA else _NON_ADESSO).search(piana):
+        return ""
     prima, segni, coda = _ADESSO.get(nome) or ("", None, "")
     if not segni or not segni.search(piana) or nome != _IN_AUTO and _ANIMALE.search(piana) or not (v := manuale.voce(nome)):
         return ""

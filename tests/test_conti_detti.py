@@ -75,5 +75,37 @@ for f, no, si in (("quanto fa -5 + 3", "8", ""), ("quanto fa 100:4+5", "= 9", ""
     n = " ; ".join(c.fatti(f))
     chk(f"la nota all'AI: {f}", no not in n and si in n, n)
 
+# Le frazioni: «2/3 = 4/12» l'ha scritto un'AI, e il risultato era sbagliato (24/12/2026)
+for f, scritta in (("2/3 + 3/4 - 1/6 quanto fa", "2/3 + 3/4 − 1/6 = **5/4 (cioè 1,25)**\n\nSi porta tutto allo stesso denominatore, 12: 8/12 + 9/12 − 2/12 = 15/12, che si semplifica in 5/4."),
+                   ("quanto fa 5/6 - 1/4?", "5/6 − 1/4 = **7/12 (circa 0,5833)**\n\nSi porta tutto allo stesso denominatore, 12: 10/12 − 3/12 = 7/12."),
+                   ("3/4 x 2/5", "3/4 × 2/5 = **3/10 (cioè 0,3)**\n\nSi moltiplicano i numeri sopra tra loro e quelli sotto tra loro: 6/20, che si semplifica in 3/10."),
+                   ("3/4 : 1/8 quanto fa", "3/4 : 1/8 = **6**\n\nPer dividere si moltiplica per la frazione capovolta."), ("7/8 - 7/8 quanto fa", "7/8 − 7/8 = **0**\n\nSi porta tutto allo stesso denominatore, 8: 7/8 − 7/8 = 0/8, cioè 0.")):
+    chk(f"frazioni: {f}", c.risposta(f) == scritta, c.risposta(f))
+    chk(f"frazioni a voce: le dice l'AI col conto accanto: {f}", c.risposta(f, True) == "" and (not c.fatti(f) or "**" not in c.fatti(f)[0]), c.risposta(f, True))
+for f, atteso in (("quanto fa 3/4 di 120?", "3/4 di 120 è 90"), ("mi aiuti con l'espressione 1/2 + 3/4 x 2/3", "1/2 + 3/4 × 2/3 = 1; prima le moltiplicazioni"), ("mi spieghi 5/6 + 1/9", "5/6 + 1/9 = 17/18")):
+    chk(f"frazioni nella nota: {f}", len(c.fatti(f)) == 1 and c.fatti(f)[0].startswith(atteso), c.fatti(f))
+for f in ("24/12 - 26/12", "1/2", "chiuso dal 24/12 al 6/1", "il 5/6 parto e torno il 12/6", "1/0 + 2/3", "ho preso 7/8 al compito e 6/7 a quello dopo"):
+    chk(f"non sono frazioni da calcolare: {f}", c.risposta(f) == "" and c.fatti(f) == [], (c.risposta(f), c.fatti(f)))
+# Le spese da dividere: i conti di ognuno erano giusti ma i soldi andavano alla persona sbagliata (24/12/2026)
+for f, atteso in (("io marta e luca in vacanza: marta ha pagato 90 di benzina, luca 30 di spesa, io niente. come pareggiamo? siamo in 3", "spese: Marta 90, Luca 30, tu 0; in tutto 120 euro, 40 a testa in 3; per pareggiare: tu dai 40 euro a Marta, Luca dà 10 euro a Marta, e nessun altro passaggio"),
+                  ("ho pagato 84 euro di cena, Giulia ha pagato 36 di taxi. siamo in 2, quanto mi deve?", "spese: tu 84, Giulia 36; in tutto 120 euro, 60 a testa in 2; per pareggiare: Giulia ti dà 24 euro, e nessun altro passaggio"),
+                  ("alla grigliata Carlo ha messo 45 euro, Anna 30, Piero 15 e io niente, come facciamo i conti", "spese: Carlo 45, Anna 30, Piero 15, tu 0; in tutto 90 euro, 22,5 a testa in 4; per pareggiare: tu dai 22,5 euro a Carlo, Piero dà 7,5 euro ad Anna, e nessun altro passaggio"),
+                  ("Io ho speso 200 per l'hotel e 50 per la benzina, Dario ha speso 90 per le cene. siamo in 2, come pareggiamo?", "spese: tu 250, Dario 90; in tutto 340 euro, 170 a testa in 2; per pareggiare: Dario ti dà 80 euro, e nessun altro passaggio"),
+                  ("Dario ha speso 90 euro per le cene e 12 di parcheggio, io 40. come pareggiamo?", "spese: Dario 102, tu 40; in tutto 142 euro, 71 a testa in 2; per pareggiare: tu dai 31 euro a Dario, e nessun altro passaggio"),
+                  ("abbiamo speso 300 euro in 4, Leo ha pagato 180 e io 120: come pareggiamo?", "spese: Leo 180, tu 120; in tutto 300 euro, 75 a testa in 4; per pareggiare: la 1ª persona che non ha pagato dà 75 euro a Leo, la 2ª persona che non ha pagato ti dà 45 euro, la 2ª persona che non ha pagato dà 30 euro a Leo, e nessun altro passaggio")):
+    chk(f"spese: {f[:60]}", c.fatti(f) == [atteso], c.fatti(f))
+for f in ("come divido le spese di casa con mio marito", "Marta ha pagato 90 euro il treno e Luca 30 l'autobus", "ho pagato 50 euro la visita, quanto mi rimborsano?", "abbiamo speso 300 euro in 4, Leo ha pagato 180 e io 100: come pareggiamo?", "Leo ha pagato 80, io 20 e poi c'erano 15 euro di mancia. come pareggiamo?"):
+    chk(f"niente da dividere: {f}", c.fatti(f) == [], c.fatti(f))
+# Ore, materiali e IVA: a voce l'AI ha detto 500 euro invece di 475,80 (24/12/2026)
+for f, atteso in (("faccio 6 ore di lavoro a 35 euro l'ora più 180 di materiali sono in regime ordinario con iva 22 quant'è il totale", "senza IVA 210 + 180 = 390 euro; IVA al 22% 85,8 euro; totale 475,8 euro"),
+                  ("4 ore a 28 euro l'ora più 60 euro di materiale, quanto chiedo?", "lavoro e materiale: 112 + 60 = 172 euro"), ("8 ore a 25 euro l'ora più iva al 10%", "senza IVA 200 euro; IVA al 10% 20 euro; totale 220 euro"),
+                  ("5 ore a 40 euro all'ora più 30 di trasferta, sono forfettario, totale?", "lavoro e trasferta: 200 + 30 = 230 euro")):
+    chk(f"preventivo: {f[:60]}", len(c.fatti(f)) == 2 and c.fatti(f)[1] == atteso, c.fatti(f))
+chk("un'ora di lavoro e basta resta com'era", c.fatti("ho lavorato 6 ore e 45 a 11 euro l'ora") == [PAGA])
+da = time.perf_counter()
+for x in ("1/2 + " * 100, "3/4 di " * 90, "marta ha pagato 90 " * 32 + "come pareggiamo", "ha pagato " * 60, "più 180 di materiali " * 28, "iva 22 " * 90, "6 ore a 35 euro l'ora più " * 24, "a " * 340 + "pareggiamo"):
+    c.fatti(x[:690]); c.risposta(x[:690])
+chk("veloce anche con queste", time.perf_counter() - da < 1.5, round(time.perf_counter() - da, 2))
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
