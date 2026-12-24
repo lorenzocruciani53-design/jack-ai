@@ -72,6 +72,7 @@ def _l(schede: str, *quando: str, mai: str = "", dillo: str = "", avviso: tuple 
 _DISDIRE = r"disdett|disdi[rc]|recess|reced|annull|chiuder|chiusura|cancella[rz]|interromp|rescind|rescission|uscire dal contratto"
 _RIVUOLE = r"rimbors|risarc|indennizz|compensazion|reclam|sollecit|contest|protest|soldi|riaver|restitu|ridar"
 _ROTTO = r"rott|guast|difett|non (?:si |mi |ci )?(?:funzion|accend|va\b|part|scald|raffredd|caric)|smesso di|ripar|perd(?:e|ita)\b|infiltr|muffa|umidita|allag"
+_IN_NEGOZIO = r"(?:in|dal|al|nel) (?:un |quel |questo |vostro |suo )?negozio\b(?! online)"
 _LASCIA = r"dimission|dimett|mi licenzio|licenziarmi"
 _NON_E_UN_LAVORO = (r"associazion|president|consiglier|allenator|squadra|volontar|soci[oa]\b|rappresentant|coro\b|parrocchi|comitato|direttivo|carica\b|amministrator|sindac[oa]\b|assessor|club\b|pro ?loco|"
                     r"gia (?:dat|mandat|inviat|fatt|presentat)\w* .{0,12}online|online le ho gia|salutar|saluto|collegh")
@@ -157,7 +158,11 @@ LETTERE = (
        dillo="Scrivi al venditore, non al corriere: finché il pacco non è nelle tue mani il rischio è suo, e ti spettano un nuovo invio o i soldi."),
     _l("Pacco arrivato rotto o prodotto sbagliato", r"pacco|ordine|ordinat|articolo|consegn", r"rott|dannegg|sbagliat|divers|incomplet|manca", mai=r"bollett|padron|affitt",
        dillo="Paga il venditore, anche se il danno è successo nel viaggio: allega le foto dell'oggetto e dell'etichetta."),
-    _l("Ripensarci dopo un acquisto online: 14 giorni", _DISDIRE + r"|reso\b|rendere|restitu|ripens|diritto di recesso", r"online|internet|amazon|zalando|shein|temu\b|sito|acquist|comprat|ordine", mai=r"vinted|subito\b|wallapop|difett|rott|guast|dati\b|privacy|gdpr|account|" + _VOLA,
+    # Comprato in negozio: i 14 giorni non ci sono, e la lettera puo' solo chiedere una cortesia (nell'esame scriveva il recesso lo stesso, 24/12/2026).
+    _l("Garanzia, ripensamento e cambio merce: tre cose diverse", _DISDIRE + r"|reso\b|render|restitu|riport|ripens|cambi(?:o|ar\w*)\b|non mi (?:piac|va\b|sta\b)", _IN_NEGOZIO + r"|scontrino|alla cassa|di persona",
+       mai=r"online|internet|sito\b|amazon|zalando|shein|temu\b|vinted|caparra|acconto|ordinat|su misura|contratto|preventivo|finanziament|a rate|" + _ROTTO,
+       dillo="In negozio non ci sono 14 giorni per ripensarci: per legge valgono solo per gli acquisti online, al telefono o a domicilio. Il negozio può però accettare un cambio o un buono per cortesia, e questo testo glielo chiede."),
+    _l("Ripensarci dopo un acquisto online: 14 giorni", _DISDIRE + r"|reso\b|rendere|restitu|ripens|diritto di recesso", r"online|internet|amazon|zalando|shein|temu\b|sito|acquist|comprat|ordine", mai=_IN_NEGOZIO + r"|vinted|subito\b|wallapop|difett|rott|guast|dati\b|privacy|gdpr|account|" + _VOLA,
        dillo="Per un acquisto online hai 14 giorni dalla consegna per dirlo, senza dare motivi, e poi altri 14 per rispedire."),
     _l("Garanzia di legge: due anni, e risponde il negozio", r"garanzi|" + _ROTTO, r"negozi|venditor|mediaworld|unieuro|euronics|expert\b|amazon|comprat|acquistat|garanzi", mai=r"meccanic|officin|padron|affitt|condomin",
        dillo="Risponde il negozio, non la marca, per due anni dalla consegna: allega lo scontrino o un'altra prova dell'acquisto."),

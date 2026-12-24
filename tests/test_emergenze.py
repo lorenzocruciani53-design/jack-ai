@@ -34,12 +34,17 @@ SI = (("aiuto mio marito si sta strozzando con la bistecca", ADULTO, "Subito, se
       ("ho tirato fuori mio nipote dalla piscina e non respira", "Persona che rischia di annegare", "Subito il 112"), ("mi sono versato l'acido muriatico sulla mano", "Disgorganti chimici, soda caustica e acido muriatico", "acqua corrente"),
       ("mio figlio ha appena bevuto l'ammoniaca", "Detersivo o prodotto per la casa ingerito", "02 66101029"), ("mia figlia ha mangiato le pastiglie della nonna", "Bambino che ha preso medicine per sbaglio o troppe", "centro antiveleni"),
       ("la piccola ha ingoiato la pila di un giocattolo", "Pila a bottone o calamita ingoiata", "pronto soccorso"), ("vedo un bimbo solo in macchina", "Bambino lasciato in auto al caldo", "si può rompere un vetro"), ("vedo un cane chiuso in macchina sotto il sole", "Cane o bambino visto chiuso in un'auto al sole", "112"),
+      ("da quando abbiamo acceso il camino ci gira la testa, e il gatto barcolla", "Monossido di carbonio: sintomi e cosa fare", "Non rientrare"),
+      ("la macchina fuma dal cofano, sono sulla tangenziale", "Fumo o fiamme dal cofano: cosa fare subito", "30 metri"), ("vedo le fiamme sotto il cofano e dietro c'è il cane", "Fumo o fiamme dal cofano: cosa fare subito", "scendete tutti"),
       ("afa tremenda, nonna scotta e non ragiona", "Colpo di calore", "raffreddarlo"), ("l'allarme del monossido suona e mi gira la testa", "Rilevatori di gas e di monossido: dove vanno messi", "aria aperta"))
 for frase, titolo, dentro in SI:
     r = con(frase, titolo)
     chk(f"subito: {frase}", dentro in r and r.startswith("**") and "\n- " in r and "None" not in r and len(r) < 1100, r)
     a_voce = con(frase, titolo, vocale=True)
     chk(f"a voce senza segni: {frase}", a_voce and not any(s in a_voce for s in ("**", "\n", "- ")), a_voce)
+
+for frase in ("esce fumo bianco dalla marmitta a freddo", "posso fumare in macchina con mio figlio?", "l'anno scorso mi ha preso fuoco la macchina", "l'assicurazione paga se l'auto prende fuoco?"):
+    chk(f"non e' un'auto che brucia adesso: {frase}", con(frase, "Fumo o fiamme dal cofano: cosa fare subito") == "", con(frase, "Fumo o fiamme dal cofano: cosa fare subito"))
 
 # L'eta' decide la manovra, qualunque delle tre voci sia stata trovata
 for frase, giusta in (("mia figlia di 8 mesi non respira ha un pezzo di mela in gola", NEONATO), ("il neonato è diventato blu e non piange", NEONATO), ("mio figlio di due anni è diventato viola mangiando un acino", BAMBINO), ("ha 14 mesi e non riesce a respirare, ha un pezzo in gola", BAMBINO),

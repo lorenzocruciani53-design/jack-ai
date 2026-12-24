@@ -90,7 +90,7 @@ _REGOLE: list[tuple[re.Pattern, str]] = [(re.compile(r"(?i)" + r), s) for r, s i
     (rf"\b(de|ne|su|a|da)l (?={_COL_APOSTROFO})", r"\1ll'"),
     (rf"\b(que|be)l (?={_COL_APOSTROFO})", r"\1ll'"),
     (rf"\bil (?={_COL_APOSTROFO})", "l'"),
-    (r"(?<!\bgli )\b(de|ne|su)i (?=(?-i:(?!i[aeou])[aeiou][a-zàèéìòù]*(?<![zsg]ion)i)\b)", r"\1gli "),
+    (r"(?<!\bgli )(?<!\bi )(?<!\bai )(?<!\bdei )(?<!\bsui )(?<!\bquei )(?<!\btuoi )(?<!\bsuoi )(?<!\bmiei )(?<!\bmolti )(?<!\balcuni )\b(de|ne|su)i (?=(?-i:(?!i[aeou])[aeiou][a-zàèéìòù]*(?<![zsg]ion)i)\b)", r"\1gli "),
     (r"\b((?:miei|tuoi|suoi|nostri|vostri|ex) )collegi\b", r"\1colleghi"),
     (r"\bd['’]avanti\b", "davanti"),
     (r"(\b(?:tutto|sono|siamo|sei|è|siete) )apposto\b", r"\1a posto"),
@@ -110,6 +110,10 @@ _RE_ALTRA_LINGUA = re.compile(r"(?i)\b(?:el|los|las|que|por|para|muy|está|hola|
 _RE_SPAGNOLO = re.compile(r"(?i)\b(?:el|los|las|que|por|para|muy|es|yo|puedo|puede|quiero|tengo|tiene|está|estoy|perro)\b")
 
 
+def altra_lingua(testo: str) -> bool:
+    return len(_RE_ALTRA_LINGUA.findall(testo)) >= max(3, len(testo) // 80)
+
+
 def _come(prima: str, dopo: str) -> str:
     """Con la maiuscola di prima."""
     return dopo[:1].upper() + dopo[1:] if prima[:1].isupper() else dopo
@@ -117,7 +121,7 @@ def _come(prima: str, dopo: str) -> str:
 
 def _cambi(testo: str) -> list[tuple[int, int, str]]:
     """(da, a, giusto), dal primo all'ultimo, senza sovrapposizioni."""
-    if len(_RE_ALTRA_LINGUA.findall(testo)) >= max(3, len(testo) // 80):
+    if altra_lingua(testo):
         return []
     fuori = []
     for regola, giusto in _REGOLE:

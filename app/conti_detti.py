@@ -262,10 +262,15 @@ _RE_E_ANCHE = re.compile(rf"(?: (?:per|di|in|a) (?:(?:il|lo|la|i|gli|le|un|una) 
 _RE_ALTRI_NUMERI = re.compile(rf"{_N}(?! ?(?:%|person\w+|giorn\w+|nott\w+|settiman\w+|mes[ei]\b|ann\w+|or[ae]\b|amic\w+|ragazz\w+|km\b|di noi|volt\w+))")
 
 
+# «ha anticipato tutto Franco, 150 euro», «ho pagato io 120 euro»: il nome viene dopo.
+_RE_POI_IL_NOME = re.compile(rf"\b(h[ao] (?:gia )?(?:pagato|anticipato|messo|speso|sborsato))(?: tutt[oa])?(?: lui| lei)? ([a-z]{{2,20}}),? (?=(?:€ ?)?{_N}{_EURO})")
+
+
 def _pareggio(t: str) -> list[str]:
     """Chi ha speso quanto, quanto tocca a testa e chi deve dare a chi, con meno passaggi possibile."""
     if not _RE_PAREGGIA.search(t):
         return []
+    t = _RE_POI_IL_NOME.sub(lambda m: f"{m[2]} {m[1]} " if m[2] in NOMI or m[2] == "io" else m[0], t)
     spese: dict[str, float] = {}
     visti, fine, insieme = 0, 0, None
     while m := _RE_HA_PAGATO.search(t, fine):
@@ -285,8 +290,12 @@ def _pareggio(t: str) -> list[str]:
     if visti != len(_RE_ALTRI_NUMERI.findall(_RE_QUANTI_SIAMO.sub(" ", t))):   # una cifra che non si sa di chi e': il conto sarebbe sbagliato
         return []
     n = int(quanti[1]) if quanti else len(spese)
-    if len(spese) < 2 or not len(spese) <= n <= 20 or not sum(spese.values()):
+    if not spese or not max(2, len(spese)) <= n <= 20 or not sum(spese.values()):
         return []
+    if len(spese) == 1:   # ha pagato tutto uno
+        (uno, totale), = spese.items()
+        a_chi = "a te" if uno == "tu" else f"{'ad' if uno[0] == 'a' else 'a'} {uno.capitalize()}"
+        return [f"{scritto(totale)} euro in {n} fanno {_circa(totale / n)} euro a testa: chi non ha pagato{', cioè anche tu,' if uno != 'tu' else ''} deve darli {a_chi}, che in tutto {'ricevi' if uno == 'tu' else 'riceve'} {_circa(totale - totale / n)} euro"]
     if n > len(spese) and "tu" not in spese:
         spese["tu"] = 0.0
     altri = n - len(spese)

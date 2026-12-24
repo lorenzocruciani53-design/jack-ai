@@ -8,7 +8,9 @@ mettere e in che ordine (`quale`, `scelte`). Chi chiede la poesia e basta (`sola
 rima (`da_rifare`) le coppie buone prendono il posto dei versi stonati."""
 from __future__ import annotations
 
+import itertools
 import re
+import zlib
 
 from . import campi, misura
 
@@ -18,7 +20,10 @@ _FARE = r"(?:scriv\w+|invent\w+|compon\w+|crea\w*|fammi|fai|fare|mi fai|prepar\w
 _RE_IN_RIMA = re.compile(r"\b(?:in rima|con (?:le )?rim[ae]|rimat[aoe]|che (?:fa|faccia|fanno) rima|a rima|rime (?:baciate|alternate)|in versi rimati|rhyming|that rhymes?)\b")
 _RE_CHIEDE = re.compile(rf"\b{_FARE}\b.{{0,40}}\b{_SEMPRE_IN_RIMA}\b|^(?:una? |un' ?|mi serve una? |breve |bella )*{_SEMPRE_IN_RIMA}\b|"
                         rf"(?:\b{_FARE}\b.{{0,30}}|^(?:una |breve |bella |piccola |mi serve una )*)\bpoesi(?:a|e|na)\b.{{0,25}} (?:per|al|alla|allo|ai|alle|a) (?!scuola\b|memoria\b|voce\b|piacere\b|tema\b|l[ao] scuola\b)")
-_RE_NO = re.compile(r"\b(?:senza (?:le )?rim\w+|non (?:in|deve fare|deve essere in|serve la) rima|versi (?:liberi|sciolti)|haiku|limerick|parafras\w+|analis\w+|analizz\w+|commento|commenta\w*|spiega\w*|significat\w+|riassu\w+|figure retoriche|metric[ao]|autore|"
+# «Non voglio rime sole amore», «niente rime scontate»: con i versi liberi non si sbaglia (24/12/2026).
+_NIENTE_RIME = (r"(?:(?:senza|no|niente|nessuna) (?:le |delle |fare )?rim\w+|non (?:in|deve fare|deve essere in|serve la) rima|non (?:voglio|vorrei|mi servono|mi piacciono|usare|mettere|metterci|fare|farci|servono) (?:le |delle |troppe )?rim\w+|"
+                r"versi (?:liberi|sciolti)|haiku)")
+_RE_NO = re.compile(rf"\b(?:{_NIENTE_RIME}|limerick|parafras\w+|analis\w+|analizz\w+|commento|commenta\w*|spiega\w*|significat\w+|riassu\w+|figure retoriche|metric[ao]|autore|"
                     r"chi ha scritto|di (?:leopardi|manzoni|parini|tasso|ariosto|catullo|trilussa|gozzano|palazzeschi|baudelaire|shakespeare|pascoli|ungaretti|montale|dante|petrarca|carducci|foscolo|d'annunzio|quasimodo|saba|neruda|prevert|rodari|alda merini|merini)|traduc\w+|traduzion\w+|corregg\w+|"
                     r"impar\w+ a memoria|cosa fa rima|(?:parol[ae]|cosa) che (?:fa|fanno|facci\w+) rima|rima con)\b")
 
@@ -124,9 +129,10 @@ _RE_RIMANDA = re.compile(r"\b(?:lei|lui|loro|quest[oaie]|quell[oaie]|su[oaei]|su
 
 
 def nota(domanda: str) -> str:
-    """In fondo alla domanda, per chi scrive. "" se non vuole versi in rima."""
+    """In fondo alla domanda, per chi scrive. "" se non vuole una poesia."""
     if not chieste(domanda):
-        return ""
+        return (f"\n\n[Nota dell'app, da seguire senza citarla: e' una poesia, non una lettera: {_quanti_versi(domanda)}, a meno che ne voglia un altro numero; niente rime, se non le ha chieste. "
+                "Immagini concrete e parole semplici, coi nomi e i fatti che ha dato lui, senza inventarne altri. Scrivi solo la poesia finita: niente commenti.]") if in_versi(domanda) else ""
     come = "versi in rima baciata, il primo col secondo e il terzo col quarto, brevi" if semplice(domanda) else "versi che fanno rima davvero, secondo la forma che chiede, brevi"
     if trovato := _elenco(domanda):
         come = f"versi in rima baciata, brevi, che nominano nell'ordine e senza saltarne nessuno: {trovato[1]}; versi facili da imparare"
@@ -134,15 +140,90 @@ def nota(domanda: str) -> str:
             "Scrivi solo la poesia finita: niente prove, correzioni o commenti.]")
 
 
-def richiesta(domanda: str, prima: str = "") -> list[dict]:
-    """Tante coppie di versi in una chiamata sola. Le due parole in rima si scrivono prima dei versi, cosi' chi scrive sa dove deve arrivare."""
+# ------------------------------------------------------------------------------------------------ senza rime: versi lo stesso
+# «Una poesia per i nostri vent'anni insieme, senza rime»: arrivava un biglietto in prosa, una frase sotto l'altra (24/12/2026).
+_RE_POESIA = re.compile(rf"\b{_FARE}\b.{{0,40}}\b(?:poesi(?:a|e|na|ola)|haiku|in versi|(?:dei|due|quattro|sei|otto|dieci|dodici) versi)\b|^(?:mi serve |ci serve )?(?:una? |un' ?)(?:breve |bella |piccola )*(?:poesi(?:a|na|ola)|haiku)\b")
+_RE_LA_STUDIA = re.compile(r"\b(?:limerick|parafras\w+|analis\w+|analizz\w+|commento|commenta\w*|spiega\w*|significat\w+|riassu\w+|figure retoriche|metric[ao]|autore|chi ha scritto|traduc\w+|traduzion\w+|corregg\w+|impar\w+ a memoria|cosa fa rima|"
+                           r"(?:parol[ae]|cosa) che (?:fa|fanno|facci\w+) rima|rima con|(?:dammi|trov\w+|consigli\w+|cerc\w+) (?:una |delle |qualche )?poesi\w+|come si scriv\w+)\b")
+
+
+def in_versi(domanda: str) -> bool:
+    """Vuole una poesia nuova, in rima o no: si scrive a versi, mai come una lettera."""
+    piana = campi._piatto((domanda or "")[:400])
+    return chieste(domanda) or bool(_RE_POESIA.search(piana)) and not (_RE_LA_STUDIA.search(piana) or _RE_NON_DA_SCRIVERE.search(piana))
+
+
+def _quanti_versi(domanda: str) -> str:
+    piana = campi._piatto((domanda or "")[:400])
+    if "haiku" in piana:
+        return "tre versi in tutto, di 5, 7 e 5 sillabe, su tre righe"
+    n = 2 * quante_coppie(domanda)
+    detti = _RE_QUANTE_STROFE.search(piana) or _RE_QUANTI_VERSI.search(piana)
+    quanti = f"{n}" if detti else {2: "2", 4: "6-8", 8: "10-12", 12: "16-20"}.get(n, f"{n}")
+    return f"{quanti} versi brevi, uno per riga{', divisi in strofe da una riga vuota' if n > 2 else ''}"
+
+
+def in_prosa(domanda: str, risposta: str) -> bool:
+    """Doveva essere una poesia ed e' un biglietto: poche righe, e lunghe."""
+    dove = _dentro(risposta) if in_versi(domanda) else None
+    if not dove:
+        return False
+    righe = [r.strip() for r in risposta[dove[0]:dove[1]].split("\n") if r.strip() and not re.match(r"\s*(?:#|```|\*\*[^*]+\*\*\s*$|(?:oggetto|titolo)\s*:)", r, re.I)]
+    pochi = 2 if quante_coppie(domanda) == 1 else 3 if re.search(r"\bhaiku\b", campi._piatto(domanda[:400])) else 4
+    return bool(righe) and (len(righe) < pochi or max(len(r) for r in righe) > 90 or sum(len(r) for r in righe) / len(righe) > 55)
+
+
+def da_mettere_in_versi(domanda: str, risposta: str) -> list[dict]:
+    """La stessa cosa, a versi."""
+    dove = _dentro(risposta)
+    return [{"role": "system", "content": "Scrivi poesie in italiano corretto e naturale: versi brevi, parole semplici, immagini concrete."},
+            {"role": "user", "content": f"Mi hanno chiesto: {domanda.strip()[:500]}\n\nHo scritto questo, ma e' prosa, non una poesia:\n{risposta[dove[0]:dove[1]].strip()[:1500]}\n\nRiscrivilo come una poesia: "
+             f"{_quanti_versi(domanda)}. Ogni verso ha al massimo 45 caratteri. Restano i nomi e i fatti, senza aggiungerne altri; niente «Caro…» all'inizio, niente saluti e firma in fondo. "
+             f"{'Le rime solo se vengono naturali.' if chieste(domanda) else 'Senza rime.'} Scrivi solo la poesia: niente titolo, niente commenti."}]
+
+
+def messa_in_versi(domanda: str, risposta: str, detto: str) -> str:
+    """La risposta con la poesia al posto della prosa. Se non e' ancora a versi, quella di prima."""
+    versi = _versi(re.sub(r"```\w*", "", detto or ""))
+    dove = _dentro(risposta) if versi else None
+    if not dove or in_prosa(domanda, f"```testo\n{versi}\n```"):
+        return risposta
+    if dove[0] == 0:
+        return f"{intera(versi)}\n\n{risposta[dove[1]:].lstrip()}".rstrip()
+    vecchia = risposta[dove[0]:dove[1]]
+    return risposta[:dove[0]] + vecchia[:len(vecchia) - len(vecchia.lstrip())] + versi + vecchia[len(vecchia.rstrip()):] + risposta[dove[1]:]
+
+
+# La fine di ogni verso la scrive il programma, e l'AI ci mette il resto: quando le rime le sceglieva lei, sette coppie su dieci non ne facevano («Marta» e «dinosauri»);
+# con le parole da scegliere in un elenco ne metteva una in mezzo al verso. Cosi' ne riescono sette su dieci (24/12/2026, tre richieste, sei modi di chiederlo).
+_PAIA = """cuore/amore giorno/ritorno festa/resta sorriso/viso cammino/vicino vento/sentimento stelle/belle canto/accanto sera/primavera vita/infinita viaggio/coraggio mano/lontano allegria/compagnia storia/memoria
+fiore/calore amici/felici domani/mani tesoro/oro sole/parole insieme/seme giorno/intorno momento/sentimento mare/cantare cuore/valore destino/mattino risate/estate anni/affanni tanto/incanto futuro/sicuro brindare/cantare
+torta/porta cena/serena pazienza/esperienza colore/cuore vita/fiorita affetto/petto impegno/segno mente/gente abbraccio/laccio riposo/prezioso""".split()
+_PAIA_DA_BAMBINI = """festa/testa torta/porta gatto/matto luna/fortuna stella/bella salto/alto prato/gelato mattino/giardino cappello/bello giocare/saltare farfalla/gialla orsetto/letto canto/accanto vento/momento sorriso/viso
+allegria/compagnia giorno/intorno mare/nuotare sole/parole palla/spalla trenino/vicino colore/cuore biscotto/cotto ballare/cantare mano/piano sera/primavera tutti/frutti viaggio/coraggio cuscino/vicino passo/sasso""".split()
+_RE_DA_BAMBINI = re.compile(r"\b(?:filastrocc\w+|ninna ?nann\w+|canzoncin\w+|bambin\w+|bimb\w+|asilo|nido|materna|dentin\w+|elementari|[1-9] anni)\b")
+
+
+def _paia(domanda: str, giro: int) -> list[str]:
+    """Dieci paia di parole in rima, diverse a ogni giro; da quale si comincia dipende dalla richiesta, cosi' due poesie non hanno le stesse."""
+    tutte = _PAIA_DA_BAMBINI if _RE_DA_BAMBINI.search(campi._piatto(domanda[:400])) else _PAIA
+    da = zlib.crc32(domanda.encode("utf-8", "ignore")) % len(tutte) + 10 * giro
+    return [tutte[(da + n) % len(tutte)] for n in range(10)]
+
+
+def richiesta(domanda: str, prima: str = "", giro: int = 0) -> list[dict]:
+    """Dieci coppie di versi da completare, in una chiamata sola: la rima e quello che la coppia deve nominare ci sono gia'."""
+    cose = itertools.cycle(tutte[giro % len(tutte):] + tutte[:giro % len(tutte)]) if (tutte := list(_fatti(domanda))) else None
+    # Due coppie su tre dicono una cosa che ha raccontato lui; le altre sono libere, per aprire e per chiudere.
+    righe = [(f"(con «{next(cose)}») " if cose and n % 3 else "") + "… {},\n… {}.".format(*paio.split("/")) for n, paio in enumerate(_paia(domanda, giro), 1)]
     return [{"role": "system", "content": "Scrivi versi in rima baciata per biglietti, auguri e filastrocche, in italiano corretto e naturale: parole semplici, frasi che hanno senso."},
-            {"role": "user", "content": f"{_IN_CHAT.format(prima[-900:]) if prima and _RE_RIMANDA.search(campi._piatto(domanda)) else ''}{domanda.strip()[:400]}\n\nPreparami 10 coppie di versi tra cui scegliere. Per ogni coppia scrivi prima, tra parentesi quadre, due parole diverse che fanno rima e che c'entrano con la richiesta; poi i due versi, "
-             "che finiscono proprio con quelle due parole. Così:\n[mattino / vicino]\nIl sole si alza di buon mattino,\ne il gallo canta nel campo vicino.\n\nOgni coppia ha una rima diversa e un senso da sola. Versi di 8-11 sillabe. Le prime 3 coppie "
-             "aprono (a chi si parla, che cosa succede), le ultime 2 chiudono. Metti i nomi e i fatti della richiesta, senza inventarne altri. Niente titoli, numeri o commenti."}]
+            {"role": "user", "content": f"{_IN_CHAT.format(prima[-900:]) if prima and _RE_RIMANDA.search(campi._piatto(domanda)) else ''}{domanda.strip()[:400]}\n\nCompleta questi versi. Al posto dei puntini scrivi il resto del verso "
+             "(6-9 parole in tutto) e lascia in fondo la parola che c'è: è lei che fa la rima. Ogni coppia di versi è una frase sola, che ha senso da sola e parla di questa richiesta."
+             + (" Dove c'è scritto (con «…»), quelle parole stanno in uno dei due versi, non in fondo." if cose else "") + "\n\n" + "\n\n".join(righe) +
+             "\n\nPer esempio, per una nonna che fa ottant'anni, «(con «ottant'anni») … mattino, / … vicino.» diventa:\nOttant'anni compiuti questo mattino,\ne tutta la famiglia le sta vicino.\n\n"
+             "Racconta quello che è successo e fai gli auguri, senza inventare altri fatti. Niente titoli, numeri o commenti: rispondi solo coi versi completi, due per volta, con una riga vuota in mezzo."}]
 
 
-# ------------------------------------------------------------------------------------------------ dopo: si guarda la fine dei versi
 _RE_ULTIMA = re.compile(r"([a-zàèéìíòóùú'’]+)[^a-zàèéìíòóùú]*$")
 _ACCENTATE = str.maketrans("àèéìíòóùú", "aeeiioouu")
 
@@ -179,13 +260,23 @@ def _coda(verso: str) -> tuple[str, str] | None:
     return parola, m[0] if m else piana
 
 
+# «Allegrìa» e «compagnìa» fanno rima, «coràggio» e «matrimònio» no, e l'accento non si scrive: si riconosce da come finisce la parola (24/12/2026).
+_RE_I_ACCENTATA = re.compile(r"(?:^(?:[zmdvsptr]|tr|sc|add|pend|str|rinv|avv|inv|mormor|brus|frusc|ronz|obl|legg|mar|teor|bal)|pazz|foll|garanz|profez|abbaz|poliz|farmac|eufor|archi?|anomal|ferrov)i[aoe]$")
+_RE_I_SENZA_ACCENTO = re.compile(r"(?:gg|cc|gl|bb|pp|mp|mb|ch|gh|ss|st|sc|[aeiou]nz|z|[ao]r|[aeiou]r(?=io)|n(?=io)|c|g(?=io)|d(?=io)|(?:me|ge|ar|se)d(?=ia)|[aiuo]l|p|b)i[aoe]$")
+
+
+def _sulla_i(parola: str) -> bool:
+    return bool(_RE_I_ACCENTATA.search(parola)) or not _RE_I_SENZA_ACCENTO.search(parola)
+
+
 def _rima(a: tuple[str, str] | None, b: tuple[str, str] | None) -> bool:
     if not a or not b or a[0] == b[0]:
         return False
     if a[1] == b[1]:
         return True
     x, y = a[0].translate(_ACCENTATE), b[0].translate(_ACCENTATE)
-    # «allegria» e «poesia»: l'accento sulla i non si scrive; «gloria» e «storia» sono gia' uguali
+    if x[-2:] in ("ia", "io", "ie") and not (_sulla_i(x) and _sulla_i(y)):   # «gloria» e «storia» sono gia' uguali
+        return False
     return x[-2:] == y[-2:] and x[-2:] in ("ia", "io", "ie", "ii", "ea", "eo", "ei", "ai", "oi", "ui", "uo") and x[-3:-2] not in "aeiou" and y[-3:-2] not in "aeiou"
 
 
@@ -216,6 +307,8 @@ def quanta(testo: str) -> float:
 
 
 BASTA, TEMPO, GETTONI, CALDO, INSIEME = 0.75, 14, 800, 0.7, 3
+TEMPO_VERSI = 9
+TEMPO_SCELTA = 6   # per dire quali coppie: una poesia ne vale la pena
 QUANTE_DA_SCEGLIERE = 14
 TANTE = 10   # coppie: un poema intero a coppie non si fa
 _RE_CONTORNO = re.compile(r"(?i)^\W*(?:versione|opzione|variante|coppi[ae]|nota|ecco|titolo|```)\b.*$|^\s*```\w*\s*$|^\s*\d*[.)]?\s*\[[^\]]*\]\s*$|^\s*(?:={3,}|-{3,}|\*{3,})\s*$")
@@ -248,6 +341,46 @@ def _nomi(domanda: str) -> set[str]:
     return {n.casefold() for n in _RE_NOME.findall(domanda or "")}
 
 
+# «Per i 40 anni di matrimonio dei miei, si sono conosciuti a una sagra»: una poesia che non dice quarant'anni e' quella di un altro (24/12/2026).
+_UNITA = "zero uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici sedici diciassette diciotto diciannove".split()
+_DECINE = "venti trenta quaranta cinquanta sessanta settanta ottanta novanta".split()
+_NON_FATTI = frozenset("""scrivi scrivimi scrivermi scrivere scriva poesia poesie poesiola filastrocca filastrocche verso versi strofa strofe strofetta strofette fammi facciamo vorrei voglio vogliamo puoi potresti breve corta corto
+lunga lungo simpatica simpatico divertente allegra allegro carina carino dolce bella bello regalare dedicare dedicata dedicato leggere mettere quando sono siamo stati stato insieme sempre anche tanto molto tanti molti prossimo prossima domani stasera
+oggi ieri compie compiono festa auguri biglietto matrimonio compleanno anniversario grazie perche siccome questa questo quella quello nostra nostro nostri suoi loro casa cosa cose bambini persone parole semplici senza baciata baciate dopo prima mentre
+nonno nonna mamma babbo padre madre marito moglie figlia figlio sorella fratello nipote amico amica collega maestra maestro conosciuti conosciute conosciuto conosciuta incontrati incontrate incontrata piace
+piacciono adora anno anni della delle dello degli dalla dalle dallo dagli nella nelle nello negli alla alle allo agli sulla sulle sullo sugli miei suoi tuoi ogni fare dire dare ecco solo sola rima rime fatto fatta fatti quale deve devo vuoi cosi pero tutti
+tutto tutta poco bene male dove come perde ultimo ultima nuovo nuova grande piccolo piccola tipo circa sono dopo loro sulle vuole parla parli tema titolo riga righe rimata rimate zia zio zii nonni sposi genitori figli bimbo bimba cugino cugina""".split())
+
+
+def _a_parole(n: int) -> str:
+    decine, unita = divmod(n, 10)
+    return _UNITA[n] if n < 20 else "cento" if n == 100 else (_DECINE[decine - 2][:-1] if unita in (1, 8) else _DECINE[decine - 2]) + (_UNITA[unita] if unita else "")
+
+
+def _gli_anni(n: int) -> tuple[str, re.Pattern]:
+    """40 -> «quarant'anni», e come lo si trova nei versi: «quaranta primavere» va bene, «sei una stella» non sono i sei anni."""
+    parola = _a_parole(n)
+    detti = f"{parola[:-1]}'anni" if n >= 20 and n % 10 == 0 else f"{parola[:-1]} anni" if n > 20 and n % 10 == 1 else f"{parola} anni"
+    return detti, re.compile(rf"\b(?:{n}|{parola[:-1]})" if n >= 20 else rf"\b(?:{n}|{parola}|{parola[:-1]}')\s{{0,3}}(?:ann|candelin|primaver|estat|volt|soff)")
+
+
+def _fatti(domanda: str) -> dict[str, re.Pattern]:
+    """Quello che la poesia deve nominare, come lo si dice e come si cerca nei versi: gli anni, i nomi, le cose che ha raccontato."""
+    piana, nomi = campi._piatto((domanda or "")[:400]), {campi._piatto(n) for n in _nomi(domanda)}
+    anni = dict(_gli_anni(int(n)) for n in re.findall(r"\b([1-9]\d?|100)(?=\s+ann[io]\b)", piana))
+    cose = {p: re.compile(rf"\b{p[:-1]}(?:[aeiou]|{'[a-z]{0,3}' if len(p) > 6 else ''})\b") for p in re.findall(r"\b[a-z]{4,}\b", piana) if p not in _NON_FATTI and p not in nomi}   # «treno» non e' in «trent'anni»
+    return anni | {n.capitalize(): re.compile(rf"\b{re.escape(n)}\b") for n in sorted(nomi)} | dict(list(cose.items())[:5])
+
+
+def _quanti_fatti(coppia: str, fatti: dict[str, re.Pattern]) -> int:
+    piana = campi._piatto(coppia)
+    return sum(bool(come.search(piana)) for come in fatti.values())
+
+
+def _finali(coppia: str) -> set[str]:
+    return {coda[0] for verso in coppia.split("\n") if (coda := _coda(verso))}
+
+
 def _frase(uno: str, due: str) -> str:
     """Una coppia che sta in piedi da sola: comincia con la maiuscola e finisce col punto."""
     due = re.sub(r"[\s,;:–-]+$", "", due)
@@ -255,25 +388,31 @@ def _frase(uno: str, due: str) -> str:
 
 
 def coppie_buone(domanda: str, proposte: list[str]) -> list[str]:
-    """Le coppie di versi di fila che fanno rima, con due parole diverse in fondo. Quelle col nome della persona per prime."""
-    nomi, fuori, viste = _nomi(domanda), [], set()
+    """Le coppie di versi di fila che fanno rima, con due parole diverse in fondo. Davanti una per ogni cosa che ha raccontato (il nome, gli anni, il treno), poi un'altra per ognuna, poi le altre."""
+    fatti, fuori, viste = _fatti(domanda), [], set()
     for testo in proposte:
         for strofa in _strofe(_versi(testo)):
             for uno, due in zip(strofa[::2], strofa[1::2]):
                 a, b = _coda(uno), _coda(due)
-                if (not _rima(a, b) or not 12 <= min(len(uno), len(due)) or max(len(uno), len(due)) > 70 or abs(len(uno) - len(due)) > 22
+                if (not _rima(a, b) or not 16 <= min(len(uno), len(due)) or max(len(uno), len(due)) > 70 or abs(len(uno) - len(due)) > 22
                         or _RE_A_VOCE_ALTA.search(f"{uno}\n{due}") or frozenset((a[0], b[0])) in viste):
                     continue
                 viste.add(frozenset((a[0], b[0])))
                 fuori.append(_frase(uno, due))
-    return sorted(fuori, key=lambda x: not any(n in x.casefold() for n in nomi))[:QUANTE_DA_SCEGLIERE]
+    fuori.sort(key=lambda x: -_quanti_fatti(x, fatti))
+    prime, nomi = [], _nomi(domanda)
+    for _ in range(3):
+        for cosa in sorted(fatti, key=lambda k: k.casefold() not in nomi):   # il nome per primo: apre la poesia
+            prime += [x for x in fuori if x not in prime and fatti[cosa].search(campi._piatto(x))][:1]
+    return [*prime, *(x for x in fuori if x not in prime)][:QUANTE_DA_SCEGLIERE]
 
 
 def quale(domanda: str, coppie: list[str]) -> list[dict]:
     """La domanda all'AI: quali coppie di versi, e in che ordine."""
     n = min(quante_coppie(domanda), len(coppie))
     elenco = "\n\n".join(f"{i}.\n{s}" for i, s in enumerate(coppie, 1))
-    ordine = "" if n == 1 else (f" Le {n} coppie, lette una dopo l'altra, devono fare una poesia sola: prima quella che apre (a chi si parla, che cosa si festeggia), in fondo quella che chiude. Niente cose ripetute.")
+    ordine = "" if n == 1 else (f" Le {n} coppie, lette una dopo l'altra, devono fare una poesia sola: prima quella che apre (a chi si parla, che cosa si festeggia), in fondo quella che chiude. Niente cose ripetute."
+                                 + (f" Tra tutte devono nominare {', '.join(f'«{x}»' for x in cose)}." if (cose := list(_fatti(domanda))[:n]) else ""))
     return [{"role": "system", "content": "Componi biglietti e filastrocche scegliendo tra coppie di versi gia' scritte. Rispondi solo coi numeri, separati da virgole."},
             {"role": "user", "content": f"La richiesta: {domanda.strip()[:400]}\n\nCoppie di versi:\n{elenco}\n\nScegli {'la coppia migliore' if n == 1 else f'le {n} coppie migliori'}: che hanno senso, in lingua corretta, adatte alla richiesta, senza cose sbagliate o "
              f"strane.{ordine} Solo {'il numero' if n == 1 else f'{n} numeri diversi, in ordine'}."}]
@@ -287,7 +426,7 @@ _RE_A_META = re.compile(r"(?i)^(?:ma|e|ed|poi|così|allora|però|anche|né|quind
 
 def _dedica(domanda: str) -> str:
     """«…di mia nipote Sara che ha preso la patente» -> «Per mia nipote Sara»."""
-    trovata = next((m[1] for m in _RE_DEDICA.finditer(domanda or "") if _nomi(" " + m[1]) & _nomi(domanda)), "")
+    trovata = next((m[1] for m in _RE_DEDICA.finditer(domanda or "") if _nomi("per " + m[1]) & _nomi(domanda)), "")
     return f"Per {trovata}" if trovata else ""
 
 
@@ -300,8 +439,22 @@ def scelte(domanda: str, coppie: list[str], detto: str) -> str:
     if not n:
         return ""
     numeri = list(dict.fromkeys(int(x) for x in re.findall(r"\d+", (detto or "")[:60]) if 1 <= int(x) <= len(coppie)))
-    prese = [coppie[i - 1] for i in numeri][:n]
-    prese += [s for s in coppie if s not in prese][:n - len(prese)]
+    prese, usate = [], set()
+    for giro in (True, False):   # la stessa parola in fondo a due coppie («con amore… con tanto amore») solo se non ce ne sono altre
+        for s in [*(coppie[i - 1] for i in numeri), *coppie]:
+            if len(prese) < n and s not in prese and not (giro and usate & _finali(s)):
+                prese.append(s)
+                usate |= _finali(s)
+    fatti = _fatti(domanda)
+    for come in fatti.values():   # quello che ha raccontato, se una coppia lo dice, c'e': al posto di una che non dice niente di suo
+        if any(come.search(campi._piatto(s)) for s in prese):
+            continue
+        dice = next((s for s in coppie if s not in prese and come.search(campi._piatto(s))), None)
+        # Una che non serve: quello che dice lo dicono gia' le altre (quattro strofe su quattro con «Marta», e niente dinosauri).
+        serve = lambda i: any(x.search(campi._piatto(prese[i])) and not any(x.search(campi._piatto(s)) for j, s in enumerate(prese) if j != i) for x in fatti.values())
+        di_troppo = next((i for i in range(n - 1, -1, -1) if not serve(i)), None)
+        if dice and di_troppo is not None:
+            prese[di_troppo] = dice
     nomi = _nomi(domanda)
     if nomi and not any(x in s.casefold() for s in prese for x in nomi) and any(x in coppie[0].casefold() for x in nomi):
         prese = [coppie[0], *prese[:n - 1]]
@@ -328,7 +481,7 @@ def da_rifare(domanda: str, risposta: str) -> bool:
     if not dove:
         return False
     testo = risposta[dove[0]:dove[1]].strip()
-    return bool(_RE_A_VOCE_ALTA.search(testo)) or stonati(testo)[1] >= 2 and quanta(testo) < BASTA
+    return bool(_RE_A_VOCE_ALTA.search(testo)) or stonati(testo)[1] >= 2 and quanta(testo) < BASTA or in_prosa(domanda, risposta)
 
 
 def al_posto(risposta: str, versi: str) -> str:

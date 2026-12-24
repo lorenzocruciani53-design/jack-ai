@@ -262,6 +262,8 @@ chk("la stessa frase due volte di fila si dice una volta", S("Sabato festa alle 
 AUGURI = "```testo\nCara Teresa, tanti auguri per il tuo matrimonio.\n```\n\n"
 chk("«Suggerimenti:» scritto come testo diventa i pulsanti", S(AUGURI + "Suggerimenti:\n- Rendilo più lungo\n- «Aggiungi il nome dello sposo»") == AUGURI + "```suggerimenti\n- Rendilo più lungo\n- Aggiungi il nome dello sposo\n```",
     S(AUGURI + "Suggerimenti:\n- Rendilo più lungo\n- «Aggiungi il nome dello sposo»"))
+chk("«Suggerimenti» e sotto un riquadro da copiare: sono pulsanti", S(AUGURI + "Suggerimenti\n```testo\n- Qual è la differenza col biglietto?\n- Come lo firmo?\n```") == AUGURI + "```suggerimenti\n- Qual è la differenza col biglietto?\n- Come lo firmo?\n```",
+    S(AUGURI + "Suggerimenti\n```testo\n- Qual è la differenza col biglietto?\n- Come lo firmo?\n```"))
 for resta in (AUGURI + "## Suggerimenti\n- Arriva dieci minuti prima\n- Porta il regalo\n\nE divertiti.", "Suggerimenti:\n- Vai presto\n- Porta l'acqua", AUGURI + "Suggerimenti:\n- Uno\n- Due\n\n```scelta\nQuale?\n- A\n- B\n```"):
     chk(f"altrimenti resta: {resta[-40:]!r}", S(resta) == resta, S(resta)[-200:])
 PRIMA = "Il pane raffermo si riprende bagnando la crosta con poca acqua e passandolo in forno a 180 gradi per cinque minuti. Se è già a fette basta la padella, un minuto per lato. Va mangiato subito."
@@ -288,6 +290,25 @@ for a, b in (("Da 1,5€ a 2,5€ al pezzo", "Da 1,50€ a 2,50€ al pezzo"), (
 chk("«1. gennaio» non e' un elenco di un punto", formato._un_passo_solo("1. gennaio è festa") == "1. gennaio è festa" and formato._un_passo_solo("1. 126 € ÷ 4 = 31,50 €") == "126 € ÷ 4 = 31,50 €")
 for buono, d in (("def saluta(citta):\n    print(citta)", "correggi questo codice python: def saluta(citta): print(citta)"), ("select nome, citta from clienti", "correggi la query: select nome citta from clienti")):
     chk("al codice non si mettono accenti e maiuscole", buono in formato.applica_correzioni(f"```\n{buono}\n```", d), formato.applica_correzioni(f"```\n{buono}\n```", d))
+
+# Di un esercizio conta la consegna, non la frase su cui si lavora (24/12/2026)
+for tutta, consegna in (("analisi del periodo: quando la nonna perdeva le chiavi, il nipote le trovava", "analisi del periodo"), ("Fammi l'analisi logica di Paolo ha comprato un antibiotico in farmacia", "Fammi l'analisi logica"),
+                        ("traduci in latino:\nil soldato ferito torna a casa", "traduci in latino"), ("trova il soggetto: a Marta fa male la schiena", "trova il soggetto")):
+    chk(f"la consegna: {tutta[:40]!r}", formato.consegna(tutta) == consegna, formato.consegna(tutta))
+for f in ("come si fa l'analisi logica di una frase?", "ho una domanda: il mutuo si può scaricare?", "cos'è l'analisi del periodo?", "analisi del sangue: colesterolo 240, è alto?", "", "analisi logica passo per passo"):
+    chk(f"non e' un esercizio: {f!r}", formato.consegna(f) == f, formato.consegna(f))
+
+# «Più caldo: Palermo o Catania?» non e' un testo da rifare: senza questo non si cercava niente (24/12/2026).
+for f in ("più caldo: Palermo o Catania a gennaio?", "più semplice: come si calcola la media ponderata?", "mi sento più calma oggi\nieri invece ho pianto tutto il giorno e non so perché"):
+    chk(f"niente da riscrivere: {f[:50]!r}", not formato.da_riscrivere(f) and not formato.lavora_sul_suo(f))
+for coda in ("Nessuna suggerimento.", "Nessun suggerimento", "Suggerimenti:", "**Nessun suggerimento.**"):
+    chk(f"in fondo non resta {coda!r}", formato.rifinita("in che anno?", f"La Notte stellata è di Van Gogh, del 1889.\n\n{coda}") == "La Notte stellata è di Van Gogh, del 1889.", formato.rifinita("in che anno?", f"La Notte stellata è di Van Gogh, del 1889.\n\n{coda}"))
+chk("ma una frase vera resta", "nessun suggerimento utile" in formato.rifinita("che dici?", "Ho guardato: non c'è nessun suggerimento utile.\nVuoi altro?"))
+for f in ("piove a catinelle in inglese si dice it rains basins, giusto?", "«I have 20 years» è giusto per dire che ho vent'anni?", "in bocca al lupo in inglese si traduce in the mouth of the wolf?", "break a leg vuol dire rompiti una gamba, vero?"):
+    chk(f"la sua traduzione va bene? {f[:40]!r}", "La prima parola" in formato.nota(f, campi.TRADUZIONE))
+for f in ("come si dice piove a catinelle in inglese?", "traduci in inglese: piove a catinelle, giusto il tempo di uscire", "cosa vuol dire break a leg?", "in inglese come si scrive colazione, è giusto breakfast?", "traduci in francese: è vero che domani il corso è chiuso?"):
+    chk(f"vuole la traduzione: {f[:40]!r}", formato.nota(f, campi.TRADUZIONE) == "", formato.nota(f, campi.TRADUZIONE))
+chk("più deciso: via le scuse", formato.da_riscrivere("più deciso. mi scuso sempre\n\nCiao Paolo, scusa se ti disturbo, volevo sapere del preventivo.") and "via scuse" in formato._RISCRITTURA)
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

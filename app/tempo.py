@@ -104,7 +104,7 @@ _FESTE = (
     (r"halloween", lambda a: date(a, 10, 31)), (r"ognissanti", lambda a: date(a, 11, 1)), (r"immacolata", lambda a: date(a, 12, 8)))
 _PASSATO = re.compile(r"(?i)\b(?:scors[oaie]|passat[oaie]|trascors[oaie]|"
                       r"da quando(?!\s+(?:\w+\s+){0,3}(?:pu[oò]|poss\w+|potr\w+|potete|dev\w+|dovr\w+|vale|valgono|parte|partono|decorr\w+|conta|contano|inizia|comincia|scatta|scattano|sar[aà])\b)|"
-                      r"fa|nat[oaie]|ho (?:preso|iniziato|cominciato|pagato|comprato|ricevuto)|"
+                      r"(?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi]|or[ae]|minut[oi]|secol[oi]|decenni?o?|weekend|poco|po['’]?|(?<!che )tempo) fa|nat[oaie]|ho (?:preso|iniziato|cominciato|pagato|comprato|ricevuto)|"
                       r"[eè] (?:arrivat|partit|scadut|iniziat|cominciat)[oa]|"
                       r"(?:ho|hai|ha|abbiamo|avete|hanno|[eè]|sono|sei|siamo) (?:[\w']+ ){0,2}?(?:mort|bocciat|licenziat|cadut|pers|smarrit|rubat|notificat|consegnat|firmat|sposat|separat|"
                       r"divorziat|laureat|assunt|spedit|mandat|inviat|smess|operat|rott|disdett|denunciat|pagat|comprat|ricevut|partorit|entrat|vendut|registrat|versat|fatt|chiest)[oaie])\b")
@@ -475,6 +475,8 @@ _TERMINE_DETTO = re.compile(
 _FA = re.compile(rf"(?i)(?<![\w:.,/-])(?P<n>{_N})\s+(?P<u>giorn[oi]|settiman[ae]|mes[ei]|ann[oi])\s+fa\b")
 _SCADE = re.compile(r"(?i)\b(?:scad\w+|termin\w+|finisc\w+|entro|in tempo|tardi|perde\w*|perso|prescri\w+|decad\w+)\b")
 
+_PIU_DI = re.compile(r"(?i)\b(?:pi[uù] di|pi[uù] vecchi\w* di|oltre)\s*$")
+
 
 def scadenze(messaggio: str, schede: str, adesso: datetime) -> str:
     """I termini scritti nelle schede contati dalla data che ha detto lui: «il permesso scade il 30 giugno 2027, quando chiedo il rinnovo?» e la scheda dice
@@ -486,10 +488,13 @@ def scadenze(messaggio: str, schede: str, adesso: datetime) -> str:
     date_sue = list(dict.fromkeys([d[2] for d in _date(testo, oggi)] + [_sposta(oggi, -_numero(m["n"]), m["u"]) for m in _FA.finditer(testo)]))
     if not 1 <= len(date_sue) <= 2:
         return ""
-    termini = {}
+    termini, soglie = {}, {}
     for m in _TERMINE_DETTO.finditer(schede):
         n, u, dietro = _numero(m["n"]), m["u"].lower(), (m["dietro"] or "").lower()
         if m["lavorativi"] or not (m["davanti"] or dietro) or n != int(n) or not 0 < n <= (10 if u[0] == "a" else 400):
+            continue
+        if dietro == "prima" and _PIU_DI.search(schede[max(0, m.start() - 15):m.start()]):
+            soglie[n, u[0]] = (int(n), u)   # «i consumi di piu' di 2 anni prima»: non e' un termine da contare, e' quanto e' vecchio
             continue
         termini.setdefault((n, u[0], -1 if dietro == "prima" else 1), (int(n), u))
     righe = []
@@ -503,6 +508,8 @@ def scadenze(messaggio: str, schede: str, adesso: datetime) -> str:
             conti.append(f"{quanti} {u} {'prima' if verso < 0 else 'dopo'} è {giorno_scritto(quando)}" + (" (già passato)" if quando < oggi else ", cioè oggi" if quando == oggi else ""))
         if conti:
             righe.append(f"partendo da {giorno_scritto(g)}: " + "; ".join(conti))
+        if g < oggi:
+            righe += [f"{giorno_scritto(g)} è {'più' if _sposta(oggi, -n, u) > g else 'meno'} di {quanti} {u} fa" for (n, _), (quanti, u) in list(soglie.items())[:2]]
     return ("\n\n[Nota dell'app, i termini di qui sopra contati da un programma sul calendario, " + ". E ".join(righe) + ". Se la data da cui partono è quella detta "
             "dall'utente, scrivi il giorno preciso preso da qui, senza rifare il conto; quelli che non c'entrano lasciali perdere.]") if righe else ""
 

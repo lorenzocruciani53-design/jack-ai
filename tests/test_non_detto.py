@@ -49,8 +49,17 @@ for chiesto, scritto, atteso in (
         ("mail al capo: domani entro alle 11", "```testo\nOggetto: Domani\n\nBuongiorno,\n\nentro alle 11.\n\nCordiali saluti,\n```", "```testo\nOggetto: Domani\n\nBuongiorno,\n\nentro alle 11.\n\nCordiali saluti\n```"),
         ("biglietto per le nozze di Sara e Davide", "```testo\nCari Sara e Davide,\n\nvi auguriamo una vita felice.\n\nAuguri,\n```", "```testo\nCari Sara e Davide,\n\nvi auguriamo una vita felice.\n\nAuguri\n```"),
         ("scrivi a Jack: ci vediamo alle 9", "Ciao Jack,\nci vediamo alle 9.\nJack", "Ciao Jack,\nci vediamo alle 9.\nJack"),
-        ("scrivi al vicino che cade acqua", "```testo\nCiao,\n\ncade acqua.\n\nUn saluto,\nLia\n```", "```testo\nCiao,\n\ncade acqua.\n\nUn saluto,\nLia\n```")):
+        ("scrivi al vicino che cade acqua, sono Lia", "```testo\nCiao,\n\ncade acqua.\n\nUn saluto,\nLia\n```", "```testo\nCiao,\n\ncade acqua.\n\nUn saluto,\nLia\n```"),
+        # i nomi che nessuno ha detto: mandato cosi', il vicino leggerebbe il nome di un altro
+        ("due frasi di auguri al vicino del piano di sopra", "```testo\nCaro Mario,\ntanti auguri di buon Natale.\nA presto,\nLaura\n```", "```testo\nCaro vicino,\ntanti auguri di buon Natale.\nA presto\n```"),
+        ("lettera alla maestra per l'assenza di Marco", "```testo\nGentile Maria,\nMarco era malato.\nCordiali saluti\n```", "```testo\nGentile maestra,\nMarco era malato.\nCordiali saluti\n```"),
+        ("messaggio al meccanico: la macchina fa rumore", "```testo\nBuongiorno Luca,\nla macchina fa rumore.\nGrazie,\nAnna Rossi\n```", "```testo\nBuongiorno,\nla macchina fa rumore.\nGrazie.\n```"),
+        ("rispondi a Paola che va bene giovedì", "```testo\nCiao Paola,\nva bene giovedì.\nA presto\n```", "```testo\nCiao Paola,\nva bene giovedì.\nA presto\n```"),
+        ("scrivi a mamma che arrivo tardi", "```testo\nCiao Mamma,\narrivo tardi.\n```", "```testo\nCiao Mamma,\narrivo tardi.\n```"),
+        ("fammi un esempio di mail di benvenuto", "```testo\nCiao Luca,\nbenvenuto!\nA presto,\nSara\n```", "```testo\nCiao Luca,\nbenvenuto!\nA presto,\nSara\n```")):
     ver(f"a posto: {chiesto[:40]}", N.a_posto(chiesto, scritto, "", OGGI) == atteso, N.a_posto(chiesto, scritto, "", OGGI))
+
+ver("il suo nome, che Jack conosce, resta nella firma", N.a_posto("scrivi al vicino che cade acqua", "Ciao,\ncade acqua.\nUn saluto,\nLia", "", OGGI, "", "Lia Verdolini") == "Ciao,\ncade acqua.\nUn saluto,\nLia")
 
 # ---------------------------------------------------------------------------------- le aggiunte tipiche: le toglie il programma
 for chiesto, scritto, atteso in (

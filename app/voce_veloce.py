@@ -100,6 +100,7 @@ _NIENTE_DAL_WEB = ("\n\n[Nota dell'app: ho appena cercato sul web e non e' uscit
 # generale», «ultimamente», «creativo», «filetto», «reazione», «domanda», «risposta», «giornalista» o «aprile»
 # mandavano sulla strada lenta (1,5-3 secondi in piu' prima della prima parola) una frase su due (22/12).
 # Le frasi da provare sono in tests/test_voce_veloce_strada.py: ogni azione che prima andava lenta ci va ancora.
+_DEL_TEMPO = re.compile(r"(?i)meteo|che tempo|piov\w*|nevic\w*|temperatur\w*")   # con le previsioni gia' accanto alla domanda (cielo.py) lo strumento non serve
 _SERVE_STRUMENTO = re.compile(
     r"ricord|promemoria|(?<!pre)avvis|svegli|appuntament|\bsegn(?:a|i|ami|ati|alo|ala|ali|amelo|atelo|are|arlo|arla|armi|arti|ato|ata)\b|"
     r"annota|memorizz|dimentic|\bsalv(?:a|ami|ati|alo|ala|ali|ale|amelo|atelo|are|arlo|arla|ato|ata|ataggio)\b|"
@@ -347,7 +348,7 @@ def _detto_prima(storia: list[dict], riassunto: str = "") -> str:
 
 
 async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fuso=None, filtro=None,
-                   riassunto: str = "", nota: str = "", dal_web: str | None = None, chiacchiera: bool = False,
+                   riassunto: str = "", nota: str = "", dal_web: str | None = None, chiacchiera: bool = False, cielo_visto: bool = False,
                    riservati: bool = False) -> str | None:
     """La risposta (e `pezzo(testo)` man mano che arriva), oppure None se va usato il
     percorso normale. fuso = quello in cui vive l'utente (vedi adesso): senza, l'ora italiana.
@@ -357,7 +358,7 @@ async def rispondi(storia: list[dict], messaggio: str, contesto: str, pezzo, fus
     dal_web: i risultati della ricerca gia' fatta dall'app ("" se non e' uscito niente, None se non ha cercato).
     chiacchiera: due parole tra amici, non una domanda (vedi PER_CHIACCHIERARE). riservati: ci sono dati che solo chi non addestra
     coi testi puo' leggere."""
-    if not any(chiave() for chiave in _CHIAVE.values()) or serve_strumento(messaggio) and not dal_web:
+    if not any(chiave() for chiave in _CHIAVE.values()) or serve_strumento(_DEL_TEMPO.sub(" ", messaggio) if cielo_visto else messaggio) and not dal_web:
         return None
     nota += "" if dal_web is None else _DAL_WEB + dal_web[:4500] if dal_web else _NIENTE_DAL_WEB
     messaggi = [{"role": "system", "content": f"{ISTRUZIONI}\n{adesso(fuso)}{_contesto_per_voce(contesto)}"

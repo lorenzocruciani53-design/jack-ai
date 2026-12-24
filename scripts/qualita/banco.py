@@ -208,7 +208,7 @@ async def chiedi(jack, d: Domanda) -> dict:
         jack.ai_router._EVENTI.set(evento)
         esito = await asyncio.wait_for(jack.ai_router.chat_completion(
             storia, d.testo, username=utente, conv_id_corrente=chat, vocale=d.vocale), ATTESA)
-        nota["rileggi"] = esito.get("rileggi")
+        nota["rileggi"], nota["bozze"] = esito.get("rileggi"), esito.get("bozze")
         return esito["reply"] or ""
 
     r: dict = {"id": d.id, "alle": datetime.now(mondo.ITALIA).isoformat(timespec="seconds"), "risposta": "", "errore": ""}
@@ -221,6 +221,8 @@ async def chiedi(jack, d: Domanda) -> dict:
              chiamate=nota["chiamate"], letti=nota["letti"], scritti=nota["scritti"], voti={}, **{k: nota[k] for k in ("bozza", "schede", "cercato") if nota.get(k)})
     if caso := nota.get("rileggi"):  # nell'app adesso partirebbe la rilettura: qui la fa «grande.py rileggi»
         r["rileggi"] = {**caso, "adesso": caso["adesso"].isoformat(timespec="seconds")}
+    if nota.get("bozze"):  # e qui si correggerebbe l'italiano
+        r["bozze"] = nota["bozze"]
     # Quello che Jack finisce dopo aver risposto (un ricordo da salvare...) non deve rubare tempo alla domanda dopo.
     if dopo := asyncio.all_tasks() - {asyncio.current_task()}:
         _, restano = await asyncio.wait(dopo, timeout=20)

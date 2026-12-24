@@ -90,13 +90,15 @@ def _caso(chiesto: str, prima: str, risposta: str, davanti: str = "") -> str:
 
 
 _CERCA = re.compile(r"^[ \t*_]*CERCA\b[ \t*_]*:?(.*)$", re.M)
+# «ERRORE (sicuro 9 su 10): …», ma anche «ERRORE (9 su 10): …» e «ERRORE 9/10: …»: una volta su due la parola «sicuro» manca, e il voto non si leggeva.
+_ERRORE = re.compile(r"\bERRORE\b\W{0,4}(?:\(?\s*(?:sicur\w{1,5}\W{0,3}(?:al\s{1,3})?)?(\d{1,2})\s*(?:/|su)\s*10\s*(?=[):.,;*\-–])\)?)?[\s*:.,;\-–]*(.+)", re.S | re.I)
 
 
 def leggi_verdetto(testo: str) -> Errore | None:
     """«ERRORE (sicuro 9 su 10): …» e «CERCA: …» -> (9, «…», «…»). None se va bene o se non si capisce."""
     testo = testo or ""
     cerca = _CERCA.search(testo)
-    m = re.search(r"\bERRORE\b\W{0,4}(?:\(?\s*sicur[oa]\s*(\d{1,2})\s*(?:/|su)\s*10\s*\)?)?\s*[:.\-–]*\s*(.+)", testo[:cerca.start()] if cerca else testo, re.S | re.I)
+    m = _ERRORE.search(testo[:cerca.start()] if cerca else testo)
     if not m or re.match(r"^\W*OK\b", testo):
         return None
     cosa, parole = " ".join(m[2].split()), " ".join(cerca[1].split()).strip("«»\"'* .") if cerca else ""

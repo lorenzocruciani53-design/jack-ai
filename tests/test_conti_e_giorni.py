@@ -124,6 +124,11 @@ for f, giusta in (("la carta d'identità di mio padre scade il 18 aprile, da qua
                   ("sono stato operato il 5 gennaio, quando posso guidare?", "2026-01-05")):
     dette = [d[2].isoformat() for d in _tempo._date(f, sera.date())]
     ok(dette == [giusta], f"l'anno giusto: {f}", dette)
+BOLLETTE = "\n- Bollette vecchie: per luce e gas i consumi di più di 2 anni prima sono prescritti."
+r = _tempo.scadenze("mi chiedono dei consumi di luce di tre anni fa, devo pagarli?", BOLLETTE, sera)
+ok("è più di 2 anni fa" in r and "2 anni prima" not in r and "2021" not in r, "quanto è vecchio, non una data ancora più indietro", r)
+r = _tempo.scadenze("mi chiedono dei consumi di luce di 14 mesi fa, devo pagarli?", BOLLETTE, sera)
+ok("è meno di 2 anni fa" in r, "e se è più giovane lo dice", r)
 r = _tempo.scadenze("il contratto finisce a fine giugno, quando mando la disdetta?", "\n- Affitto: la disdetta va mandata almeno 6 mesi prima.", sera)
 ok("mercoledì 30 dicembre 2026" in r, "sei mesi prima di fine giugno", r)
 for f, giusta in (("ho comprato i biglietti per il 12 marzo, quando parto?", "12 marzo 2027"), ("ho preso le ferie dal 10 gennaio, quando torno?", "10 gennaio 2027"), ("ho comprato il telefono il 10 gennaio, quando finisce la garanzia?", "10 gennaio 2026"),

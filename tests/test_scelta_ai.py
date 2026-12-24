@@ -415,5 +415,12 @@ ver(all(campi.e_un_saluto(f) for f in ("sei un robot?", "ma sei una persona vera
 ver(all(campi.e_un_saluto(f) for f in ("bravo", "Bravo Jack!", "ottimo lavoro", "sei un genio", "parli inglese?", "sai il napoletano?", "come ti chiami", "chi sei?", "how are you", "ciao, come stai?")) and not any(campi.e_un_saluto(f) for f in (
     "bravo, adesso fammi il riassunto", "ottimo ristorante a Roma", "sai l'inglese dei verbi modali?", "come va cotta la lonza", "grande guerra", "quanti anni hai per rinnovare la patente")),
     "«bravo» non cerca i bravi di don Abbondio, «parli inglese?» non cerca i verbi modali")
+# «Più deciso. mi scuso sempre» e sotto il messaggio: e' un testo da rifare, non una chiacchiera (24/12/2026).
+for f in ("più gentile: Marco, mandami i documenti entro oggi", "più deciso. mi scuso sempre\n\nCiao Paolo, scusa se ti disturbo, volevo sapere se hai visto il preventivo.", "troppo lungo, accorcialo: Gentile signora Brambilla, le scrivo per il corso.",
+          "meno formale\nBuongiorno Marta, con la presente le comunico che domani non potrò venire.", "lo vorrei più fermo\n\nBuonasera, se riuscisse a passare per la perdita del bagno mi farebbe un favore", "puoi renderlo meno freddo? \nBuongiorno, il corso è annullato. Saluti"):
+    ver(campi.campo(f) == (campi.TESTO, 2) and campi.in_altro_tono(f), f"da rifare in un altro tono: {f[:50]!r}", campi.campo(f))
+for f in ("più semplice: come si calcola la media ponderata?", "più caldo: Palermo o Catania a gennaio?", "troppo caldo in casa: come abbasso il riscaldamento?", "sistemo il giardino\nche piante metto al sole pieno e quali all'ombra?", "troppo freddo in camera\nla caldaia parte e si spegne dopo due minuti",
+          "Sistema solare: caratteristiche dei pianeti dal più vicino al più lontano", "mi sento più calma oggi\nieri invece ho pianto tutto il giorno e non so perché", "", None):
+    ver(not campi.in_altro_tono(f), f"parla d'altro: {str(f)[:50]!r}")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

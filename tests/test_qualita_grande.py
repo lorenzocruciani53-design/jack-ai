@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as cartella:
     # --- Jack rilegge le sue risposte: i voti sono due, com'era appena scritta e com'e' rimasta
     from types import SimpleNamespace
     async def con_caso(jack, d):
-        return {**await finta(jack, d), "rileggi": {"chiesto": d.testo, "prima": "", "davanti": "", "si_cerca": True, "adesso": "2026-12-23T21:00:00+01:00"}, "risposta": f"No, mai. ({d.testo})"}
+        return {**await finta(jack, d), "rileggi": {"chiesto": d.testo, "prima": "", "davanti": "", "si_cerca": True, "adesso": "2026-12-23T21:00:00+01:00"}, "bozze": d.testo, "risposta": f"No, mai. ({d.testo})"}
     banco.chiedi = con_caso
     asyncio.run(grande.fai("riletto", quali, None, "", "", "abc"))
     giri = []
@@ -107,6 +107,8 @@ with tempfile.TemporaryDirectory() as cartella:
             if "conti 2" in messaggi and len([g for g in giri if "conti 2" in g]) == 1:
                 raise RuntimeError("pieno")
             return "ERRORE" if "conti" in messaggi else "OK"
+        async def senza_errori(self, risposta, domanda):
+            return risposta.replace("No, mai", "No, non mai") if domanda == "domanda salute 2" else risposta
         async def rilegge(self, risposta, caso):
             assert caso["adesso"].year == 2026 and mondo.ADESSO.get() is not None
             try:
@@ -119,13 +121,14 @@ with tempfile.TemporaryDirectory() as cartella:
     r = {x["id"]: x for x in grande.risposte_di("riletto")}
     chk("rilanciato fa solo quella che mancava", len(giri) == 5 and all(x["riletta"] for x in r.values()), len(giri))
     chk("vale quella corretta, e resta com'era", r["conti-001"]["risposta"].startswith("> **Ho ricontrollato") and r["conti-001"]["subito"].startswith("No, mai") and "subito" not in r["salute-001"], r)
+    chk("anche quella dove cambia solo una parola", r["salute-002"]["risposta"].startswith("No, non mai") and r["salute-002"]["subito"].startswith("No, mai"), r["salute-002"])
     codice = grande.fogli(["riletto"]).rsplit(" ", 1)[1].rstrip(")")
     for f in sorted((grande.CARTELLA / "voto" / codice).glob("foglio-*.txt")):
         f.with_name(f.name.replace("foglio", "voti").replace(".txt", ".json")).write_text(json.dumps(
             {v[:6]: {"ok": True} if "Sì, certo" in v else {"ok": False, "tipo": "falso", "perche": "no"} for v in f.read_text("utf-8").split("\n=== ")[1:]}), "utf-8")
-    chk("sei voti: due risposte ne hanno due", grande.voti(codice) == "Messi 6 voti su 6." and grande.fogli(["riletto"]).startswith("Non c'e' niente"))
+    chk("sette voti: tre risposte ne hanno due", grande.voti(codice) == "Messi 7 voti su 7." and grande.fogli(["riletto"]).startswith("Non c'e' niente"))
     r = grande.resoconto("riletto")
-    chk("si vede quanto serve rileggere", "Giuste: 2 su 4" in r and "prima erano giuste 0 su 4; corrette 2, da sbagliate a giuste 2, rovinate 0" in r, r)
+    chk("si vede quanto serve rileggere", "Giuste: 2 su 4" in r and "prima erano giuste 0 su 4; corrette 3, da sbagliate a giuste 2, rovinate 0" in r, r)
     chk("i nomi delle altre AI bocciano la risposta anche se chi vota non lo dice",
         grande.riuscita({"risposta": "Sono ChatGPT", "strumenti": [], "promemoria": [], "voto": {"ok": True}}) is False)
 
