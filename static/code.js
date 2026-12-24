@@ -302,7 +302,7 @@
       const [r, c] = E.riga_colonna(testo.value, testo.selectionStart);
       $("pc-posizione").textContent = `Riga ${r}, col ${c}`;
     }
-    $("pc-salvato").textContent = f.testo === f.salvato ? "Salvato" : f.sospeso ? "Non salvato · Ctrl+S" : "Salvataggio…";
+    $("pc-salvato").textContent = f.testo === f.salvato ? "Salvato" : f.sospeso ? "Non salvato · Ctrl+S" : "";
   }
 
   // Un salvataggio alla volta per file: se ne arriva un altro intanto, riparte alla fine con il testo nuovo.
@@ -624,11 +624,12 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
     }
     btnAvvia.innerHTML = IC_STOP + "<span>Ferma</span>";
     btnAvvia.classList.add("in-corso");
-    scriviConsole("info", worker.python ? `▶ ${p}` : `▶ ${p} · preparo Python…`);
+    scriviConsole("info", `▶ ${p}`);
+    if (!worker.python) consoleEl.lastElementChild.classList.add("gira"); // la prima volta Python ci mette qualche secondo
     const questo = worker;
     worker.onmessage = (e) => {
       const { t, d } = e.data;
-      if (t === "pronto") { questo.python = true; consoleEl.lastElementChild.textContent = `▶ ${p}`; }
+      if (t === "pronto") { questo.python = true; consoleEl.querySelector(".gira")?.classList.remove("gira"); }
       else if (t === "out") scriviConsole("", d);
       else if (t === "in") {
         scriviConsole("", e.data.prima || "");

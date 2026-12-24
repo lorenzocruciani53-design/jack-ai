@@ -41,15 +41,6 @@
     if (!r.ok) throw new Error(dati.error || "Non è andata: riprova tra poco.");
     return dati;
   }
-  let timerAvviso = 0;
-  function avviso(testo, errore = false) {
-    const el = $("tm-avviso");
-    el.textContent = testo;
-    el.classList.toggle("errore", errore);
-    el.hidden = false;
-    clearTimeout(timerAvviso);
-    timerAvviso = setTimeout(() => { el.hidden = true; }, errore ? 5000 : 2600);
-  }
   function formatoData(iso, conOra = false) {
     if (!iso) return "";
     const d = new Date(iso);
@@ -268,7 +259,7 @@
       }
       if (p.si_toglie) {
         riga.append(h("button", { type: "button", class: "tm-bottone-leggero", testo: "Togli", "aria-label": `Togli ${p.nome} dal Team`, onclick: async () => {
-          if (!confirm(`Togliere ${p.nome} dal Team? Non vedrà più niente del Team; quello che ha scritto resta.`)) return;
+          if (!await chiediConferma({ frase: `Togliere ${p.nome} dal Team? Non vedrà più niente del Team; quello che ha scritto resta.`, ok: "Togli", pericolo: true })) return;
           try { aggiornaDa(await api("/api/team", { azione: "togli", persona: p.id })); avviso("Fatto"); } catch (e) { avviso(e.message, true); }
         } }));
       }
@@ -289,7 +280,7 @@
         profilo, h("div", { class: "tm-azioni" }, salvaProfilo)),
       team.io.ruolo !== "titolare" ? h("div", { class: "tm-azioni" }, h("button", { type: "button", class: "tm-bottone-leggero tm-rosso", testo: "Esci dal Team",
         onclick: async () => {
-          if (!confirm(`Uscire dal Team «${team.nome}»? Per rientrare servirà un nuovo invito.`)) return;
+          if (!await chiediConferma({ frase: `Uscire dal Team «${team.nome}»? Per rientrare servirà un nuovo invito.`, ok: "Esci dal Team", pericolo: true })) return;
           try { aggiornaDa(await api("/api/team", { azione: "esci" })); avviso("Sei uscito dal Team"); }
           catch (e) { avviso(e.message, true); }
         } })) : null]).filter(Boolean));

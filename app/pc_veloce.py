@@ -376,6 +376,8 @@ async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, regist
         t = await usa(schermo, "pc_apri", {"cosa": comando["cosa"], "spiegazione": f"Apro {nome}"})
         if t.startswith("L'utente NON ha dato"):
             return "Va bene, non tocco niente."
+        if t.startswith("NON APERTO"):  # il browser e' partito ma non si vede: aprirlo di nuovo farebbe due pagine
+            return f"Ho avviato {nome} su {pc_nome}, ma non vedo ancora la sua finestra davanti: magari ci sta mettendo un po'."
         if _storto(t) or t.startswith("FERMATO"):
             return in_uso(t) or None
         if _SENZA_ACCESSO.search(t.split("\n\n", 1)[0]):

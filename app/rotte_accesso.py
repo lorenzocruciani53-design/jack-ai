@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, dispositivi, due_passaggi, email_sender, email_temporanee, inviti, piani, preferenze, team, tentativi, users
 from .rotte_legale import VERSIONE_LEGALE
-from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, versiona_asset
+from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, pagina_piccola, versiona_asset
 
 router = APIRouter()
 
@@ -360,19 +360,10 @@ def _pagina_torna_app(codice: str) -> HTMLResponse:
     from urllib.parse import quote
     apri = (f"intent://entra?entra={codice}#Intent;scheme=com.lorenzocruciani.jack;"
             f"S.browser_fallback_url={quote(config.SITE_URL + '/', safe='')};end")
-    corpo = ('<h1>Ci sei quasi</h1><p>Torna nell\'app di Jack per entrare.</p>'
-             f'<p><a class="btn" id="torna" href="{html.escape(apri, quote=True)}">Apri Jack</a></p>'
-             '<p class="nota">Il collegamento vale 3 minuti. Se non hai chiesto tu di entrare in Jack, chiudi questa pagina.</p>'
-             f'<script>setTimeout(function(){{location.href={apri!r};}},300)</script>')
-    pagina = ('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,'
-              'initial-scale=1"><title>Jack</title><meta name="robots" content="noindex"><style>'
-              'body{font-family:system-ui,sans-serif;background:#f7f7f8;color:#1f2328;margin:0;display:grid;place-items:center;'
-              'min-height:100vh;padding:24px;box-sizing:border-box}main{max-width:380px;text-align:center}'
-              'h1{font-size:22px;margin:0 0 12px}p{line-height:1.5;color:#4b5058}.btn{display:inline-block;background:#1f2328;'
-              'color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600}.nota{font-size:13px;'
-              'margin-top:22px}@media(prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}p{color:#a9adb5}'
-              '.btn{background:#eceef1;color:#16171a}}</style></head><body><main>' + corpo + '</main></body></html>')
-    return HTMLResponse(pagina, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+    return pagina_piccola("Ci sei quasi", '<p class="a-sotto">Torna nell\'app di Jack per entrare.</p>'
+                          f'<a class="a-primario" id="torna" href="{html.escape(apri, quote=True)}">Apri Jack</a>'
+                          '<p class="a-nota">Il collegamento vale 3 minuti. Se non hai chiesto tu di entrare in Jack, chiudi questa pagina.</p>'
+                          f'<script>setTimeout(function(){{location.href={apri!r};}},300)</script>')
 
 
 @router.get("/auth/app-entra")

@@ -273,7 +273,7 @@ def con_pc_chiudi(pc, a):
             pc.finestre.remove(f)
         return True
 
-    def risposta(hwnd, quale):
+    def risposta(hwnd):
         pc.salva = False
         return manda_chiudi(hwnd)
 

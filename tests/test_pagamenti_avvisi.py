@@ -61,22 +61,23 @@ chk("si riarma dopo che la batteria e' scesa sotto il 40%", len(crediti.avvisi("
 metti("ugo", batteria_usata=0, ultimi=[], avviso_batteria=False)
 asyncio.run(claude("ugo", 0.170))
 a = crediti.avvisi("ugo")
-chk("170 crediti in pochi minuti: «finiscono tra circa 27 minuti»", len(a) == 1 and "57%" in a[0]["testo"] and "tra circa 27 minuti" in a[0]["testo"], a)
+chk("170 crediti in pochi minuti: «tra circa 23 minuti», e quando riparte", len(a) == 1 and "57%" in a[0]["testo"] and "tra circa 23 minuti" in a[0]["testo"]
+    and "alle 19:00" in a[0]["testo"], a)
 metti("ugo", batteria_usata=0, ultimi=[], avviso_batteria=False)
-asyncio.run(claude("ugo", 0.160))
-chk("160 crediti: si ricarica abbastanza, nessun avviso", crediti.avvisi("ugo") == [])
+asyncio.run(claude("ugo", 0.140))
+chk("140 crediti, meno di meta': nessun avviso", crediti.avvisi("ugo") == [])
 
 # --- Settimana: previsione del giorno in cui finiscono.
 metti("ugo", batteria_usata=0, ultimi=[], settimana_usati=750, avviso_settimana=0)
 a = crediti.avvisi("ugo")
-chk("50% a meta' settimana: a questo ritmo finiscono sabato", len(a) == 1 and "50%" in a[0]["testo"] and "sabato" in a[0]["testo"] and "un po' più semplici" in a[0]["testo"], a)
+chk("50% a meta' settimana: a questo ritmo finiscono sabato", len(a) == 1 and "50%" in a[0]["testo"] and "sabato" in a[0]["testo"] and "semplic" not in a[0]["testo"], a)
 chk("il 50% non si ripete", crediti.avvisi("ugo") == [])
 metti("ugo", settimana_usati=1125)
 a = crediti.avvisi("ugo")
 chk("75%: finiscono domani", len(a) == 1 and "75%" in a[0]["testo"] and "domani" in a[0]["testo"], a)
 metti("ugo", settimana_usati=1360)
 a = crediti.avvisi("ugo")
-chk("90%: avviso, e dice che poi si continua", len(a) == 1 and "90%" in a[0]["testo"] and "un po' più semplici" in a[0]["testo"], a)
+chk("90%: avviso, e non promette che poi si continua", len(a) == 1 and "90%" in a[0]["testo"] and "semplic" not in a[0]["testo"], a)
 chk("stato: la previsione si vede anche nella pagina Piano", "A questo ritmo finisce" in crediti.stato("ugo")["previsione"], crediti.stato("ugo"))
 metti("rita", settimana_usati=400, avviso_settimana=0)
 chk("al 26% a meta' settimana nessun avviso", crediti.avvisi("rita") == [])
@@ -199,7 +200,7 @@ async def finta_chat(history, msg, **k):
     return {"reply": "ok"}
 ai_router.chat_completion = finta_chat
 metti("ugo", settimana_usati=1124, avviso_settimana=50, batteria_usata=0, ultimi=[])
-r = c.post("/api/chat", data={"message": "ciao"})
+r = c.post("/api/chat", data={"message": "dimmi una cosa"})
 avvisi = r.json().get("avvisi") or []
 chk("la risposta porta l'avviso del 75%", r.status_code == 200 and any("75%" in a["testo"] for a in avvisi), r.text[:400])
 r = c.post("/api/chat", data={"message": "ancora"})

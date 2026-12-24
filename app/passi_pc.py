@@ -1,0 +1,190 @@
+"""Piu' gesti di fila in una chiamata sola: un modulo, un menu e la sua voce, cerca e apri (23/12/2026).
+
+Prima ogni gesto era un giro dell'AI: compilare otto campi voleva dire otto risposte da aspettare (e da pagare), con dentro ogni
+volta tutto l'elenco dei pulsanti. Adesso Jack dice i gesti che sa gia' di dover fare e il PC li fa uno dietro l'altro. Non e' un modo
+per correre alla cieca: ogni gesto passa dagli stessi permessi e dallo stesso controllo di quando e' da solo, e al primo che non
+riesce, che non cambia niente o dove non si vede quello che ci si aspettava ci si ferma, e Jack sa quali ha fatto e quali no.
+
+Quello che manda qualcosa a qualcuno qui dentro non parte mai: li' l'utente conferma, e il controllo prima dell'invio deve poter
+leggere la finestra com'e' in quel momento.
+"""
+from __future__ import annotations
+
+import json
+import re
+import secrets
+
+from . import ragionamento
+
+NOME = "pc_passi"
+MASSIMO = 20
+FERMO = "FERMO AL GESTO"
+_GESTI = {
+    # che cosa fa: (nel browser di Jack, sullo schermo)
+    "apri": ("pc_browser_apri", "pc_apri"),
+    "clicca": ("pc_browser_clicca", "pc_clicca_elemento"),
+    "scrivi": ("pc_browser_scrivi", "pc_scrivi_testo"),
+    "tasti": ("pc_browser_tasti", "pc_premi_tasti"),
+    "scorri": ("pc_browser_scorri", "pc_scorri"),
+    "aspetta": ("pc_browser_aspetta", "pc_aspetta"),
+}
+_ALTRI_NOMI = {"click": "clicca", "premi": "tasti", "tasto": "tasti", "type": "scrivi", "digita": "scrivi", "riempi": "scrivi", "scegli": "scrivi",
+               "seleziona": "clicca", "spunta": "clicca", "vai": "apri", "naviga": "apri", "attendi": "aspetta", "scroll": "scorri"}
+_CHIAVI = ("numero", "nome", "testo", "invio", "sostituisci", "tasti", "direzione", "quantita", "x", "y", "doppio", "tasto", "mi_aspetto", "manda_a",
+           "browser", "profilo", "sparisce", "secondi", "file", "spiegazione")
+# «NON si vede» quello che ci si aspettava; la pagina vuole qualcosa dall'utente; un avviso chiede OK o Annulla.
+_NON_TORNA = re.compile(r"(?m)che ti aspettavi, NON si vede|TOCCA ALL'UTENTE|ha aperto una finestrella e aspetta una risposta|\(NON ANCORA:|^PAUSA|"
+                        r"ATTENZIONE: il campo|forse non e' finito in un campo")
+_NO_DELL_UTENTE = re.compile(r"^\s*L'utente NON\b")
+_NOTA = re.compile(r"\((?:CONTROLLO|SENZA EFFETTO): (.*?)\.\)(?:\s|$|\.)", re.S)
+
+_RICORDO = re.compile(r"\n\nRICORDO: [\s\S]*$")   # lo mette ricordo.racconta, in fondo
+
+DA_SOLO = ("NON MANDATO: questo gesto manda qualcosa a qualcuno (o gli da' un file) e in una fila di gesti non si fa. Rifallo da solo, col suo strumento "
+           "e con «manda_a»: l'app chiede la conferma all'utente. Per un messaggio WhatsApp usa pc_messaggio.")
+ATTESA_MASSIMA = 600   # secondi: un'installazione, uno scaricamento, un video da esportare
+
+
+def secondi(a: dict) -> int:
+    """Quanto si aspetta al massimo che una scritta compaia o se ne vada."""
+    try:
+        return max(1, min(ATTESA_MASSIMA, int(float(a.get("secondi") or 60))))
+    except (TypeError, ValueError):
+        return 60
+
+
+GESTI = {"type": "array", "minItems": 1, "maxItems": MASSIMO, "items": {"type": "object", "properties": {
+    "fai": {"type": "string", "enum": list(_GESTI)},
+    "nome": {"type": "string", "description": "clicca e scrivi: il nome del pulsante o del campo, come si legge (anche se compare solo dopo il gesto prima); nei "
+                                               "menu di un programma tutta la strada: «File > Salva con nome»"},
+    "numero": {"type": "integer", "description": "facoltativo: il suo numero nell'ultimo elenco"},
+    "testo": {"type": "string", "description": "scrivi: che cosa (nei menu a tendina la voce da scegliere, nei cursori il numero). apri: il sito o l'app. aspetta: la scritta da aspettare"},
+    "invio": {"type": "boolean"}, "sostituisci": {"type": "boolean", "description": "scrivi: cancella prima quello che c'e' nel campo"},
+    "tasti": {"type": "string", "description": "tasti: es. invio, tab, ctrl+s"},
+    "direzione": {"type": "string"}, "x": {"type": "integer"}, "y": {"type": "integer"}, "doppio": {"type": "boolean"},
+    "sparisce": {"type": "boolean", "description": "aspetta: che la scritta se ne vada (es. «Caricamento»)"},
+    "secondi": {"type": "integer", "description": "aspetta: al massimo quanto (600)"},
+    "mi_aspetto": {"type": "string", "description": "la scritta che deve comparire: se non c'e' ci si ferma li'"}}, "required": ["fai"]}}
+
+
+def _dove(argomenti: dict) -> str:
+    dove = str(argomenti.get("dove") or "").lower()
+    if dove.startswith(("b", "si", "w", "pag")):  # browser, sito, web, pagina
+        return "browser"
+    if dove or not argomenti.get("mano"):
+        return "schermo"
+    return "browser"
+
+
+def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
+    """(lo strumento vero, i suoi argomenti) di un gesto. ValueError se non si capisce che cosa fare."""
+    fai = str(passo.get("fai") or passo.get("azione") or "").strip().lower()
+    fai = _ALTRI_NOMI.get(fai, fai)
+    if fai not in _GESTI:
+        raise ValueError(f"non capisco «{fai or passo}»: in «fai» va una di queste parole: {', '.join(_GESTI)}")
+    nome = _GESTI[fai][0 if dove == "browser" else 1]
+    a = {k: passo[k] for k in _CHIAVI if passo.get(k) not in (None, "")}
+    if fai == "apri":
+        cosa = str(passo.get("testo") or passo.get("cosa") or passo.get("url") or passo.get("nome") or "")
+        if not cosa:
+            raise ValueError("per aprire serve in «testo» il sito o l'app")
+        a = {k: v for k, v in a.items() if k not in ("testo", "nome", "numero")}
+        a["url" if dove == "browser" else "cosa"] = cosa
+    elif fai == "scrivi":
+        a.setdefault("testo", "")
+        if not (a["testo"] or a.get("invio") or a.get("sostituisci") or a.get("file")):
+            raise ValueError("per scrivere serve «testo»")
+    elif fai == "clicca":
+        if dove != "browser" and a.get("x") is not None and a.get("y") is not None and not a.get("nome"):
+            nome = "pc_clicca"
+        elif not (a.get("nome") or a.get("numero") or a.get("x") is not None):
+            raise ValueError("per cliccare serve «nome» (come si legge sul pulsante)")
+    elif fai == "tasti" and not a.get("tasti"):
+        a["tasti"] = str(a.pop("testo", "") or a.pop("nome", ""))
+    elif fai == "scorri":
+        a.setdefault("direzione", "giu")
+    elif fai == "aspetta":
+        a.setdefault("testo", str(a.pop("mi_aspetto", "") or a.pop("nome", "")))
+    if dove == "browser":
+        a["mano"] = mano or 1
+    if pc:
+        a["pc"] = pc
+    return nome, a
+
+
+def _nota(testo: str) -> str:
+    m = _NOTA.search(testo)
+    return " ".join(m[1].split())[:200] if m else ""
+
+
+def _breve(nome: str, a: dict) -> str:
+    """Il gesto in poche parole, per l'elenco di quello che e' stato fatto."""
+    if nome.endswith("_apri"):
+        return f"apri {str(a.get('url') or a.get('cosa'))[:60]}"
+    if nome in ("pc_browser_scrivi", "pc_scrivi_testo"):
+        return (f"scrivi «{str(a.get('testo') or '')[:40]}»" + (f" in «{str(a['nome'])[:40]}»" if a.get("nome") else "")
+                + (" e Invio" if a.get("invio") else ""))
+    if nome in ("pc_browser_tasti", "pc_premi_tasti"):
+        return f"tasti {str(a.get('tasti'))[:30]}"
+    if nome.endswith("scorri"):
+        return f"scorri {a.get('direzione')}"
+    if nome.endswith("aspetta"):
+        return f"aspetta che {'sparisca' if a.get('sparisce') else 'compaia'} «{str(a.get('testo') or '')[:40]}»"
+    return "clicca " + (f"«{str(a['nome'])[:50]}»" if a.get("nome") else f"il numero {a['numero']}" if a.get("numero") else f"il punto {a.get('x')}, {a.get('y')}")
+
+
+async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
+    """Fa i gesti in ordine. uno(stato, strumento, argomenti) = ai_router._esegui_schermo, con i permessi e i controlli di sempre;
+    etichetta(strumento, argomenti) dice all'utente che cosa sta facendo adesso. Ogni gesto finisce nel quaderno col suo nome."""
+    passi = argomenti.get("passi")
+    if isinstance(passi, str):  # certi modelli mettono l'elenco dentro un testo
+        try:
+            passi = json.loads(passi)
+        except ValueError:
+            pass
+    if isinstance(passi, dict):
+        passi = [passi]
+    if not isinstance(passi, list) or not passi or not all(isinstance(p, dict) for p in passi):
+        return "Errore: in «passi» serve l'elenco dei gesti, es. [{\"fai\": \"scrivi\", \"nome\": \"Nome\", \"testo\": \"Mario\"}, {\"fai\": \"clicca\", \"nome\": \"Avanti\"}]."
+    if len(passi) > MASSIMO:
+        return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
+    dove, quaderno = _dove(argomenti), stato.get("quaderno")
+    try:
+        chiamate = [chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")) for p in passi]
+    except ValueError as exc:
+        return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
+    serie, fatti, ultimo, perche, ricordi = secrets.token_hex(4), [], "", "", []
+    for i, (nome, a) in enumerate(chiamate, 1):
+        if quaderno and quaderno.gia_fallito(nome, a):
+            perche = ragionamento.NON_RIPETERE
+            break
+        if etichetta:
+            etichetta(nome, a)
+        # «serie»: i numeri sono quelli dell'elenco che Jack aveva davanti quando ha deciso, anche se dopo il primo gesto e' cambiato.
+        testo = await uno(stato, nome, {**a, "serie": serie})
+        if testo == DA_SOLO:  # non e' un tentativo andato male: da solo, con la conferma, e' proprio quello giusto
+            perche = testo
+            break
+        motivo = quaderno.registra(nome, a, testo, "") if quaderno else ragionamento.fallito(nome, testo)
+        if stato.get("schermo_fermato"):
+            return testo
+        if i < len(chiamate):  # quello che il PC si ricorda del programma arriva una volta sola: non va perso con gli elenchi di mezzo
+            ricordi += _RICORDO.findall(testo)
+        ultimo = testo
+        if motivo or _NO_DELL_UTENTE.match(testo) or (_NON_TORNA.search(testo) and i < len(chiamate)):
+            perche = testo
+            break
+        fatti.append(f"{i}. ✓ {_breve(nome, a)}" + (f": {n}" if (n := _nota(testo)) else ""))
+    elenco = "\n".join(fatti)
+    coda = "".join(r for r in ricordi if r not in (perche or ultimo))
+    if perche:
+        i = len(fatti) + 1
+        restano = len(chiamate) - i
+        testa = (f"{FERMO} {i} DI {len(chiamate)} ({_breve(*chiamate[i - 1])})" + (f": i {restano} dopo NON li ho fatti" if restano > 1 else
+                 ": quello dopo NON l'ho fatto" if restano else "") + ". Riparti da qui, non rifare quelli gia' fatti.")
+        return testa + (f"\nFatti:\n{elenco}" if elenco else "") + f"\nCom'e' andato il gesto {i}: {perche}{coda}"
+    if len(chiamate) < 2:
+        return ultimo
+    testa = f"FATTI {len(chiamate)} GESTI SU {len(chiamate)}" + (
+        ", MA DOPO L'ULTIMO QUALCOSA NON TORNA: guarda qui sotto prima di dirlo fatto." if _NON_TORNA.search(ultimo) else ".")
+    return f"{testa}\n{elenco}\n\nAdesso: {ultimo}{coda}"

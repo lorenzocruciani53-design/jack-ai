@@ -261,7 +261,7 @@ async function caricaNellArchivio(files, riga, segnale) {
   } catch (e) {
     fetch("/api/allegati/annulla", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: d.file.map((x) => x.url) }) }).catch(() => {});
     if (e.name === "AbortError") throw e;
-    const errore = new Error(`Caricamento non riuscito (${e.message}): riprova.`);
+    const errore = new Error("Non riesco a caricare gli allegati: riprova.");
     errore.limiteAllegati = true;
     throw errore;
   } finally {
@@ -273,6 +273,7 @@ async function caricaNellArchivio(files, riga, segnale) {
 // Jack si mette al lavoro: la sua riga compare in fondo alla chat, con l'atomo che gira, il tempo e i passaggi (moto.js).
 // E' la stessa riga in cui poi scrive la risposta.
 function mostraCaricamento(giaPassati = 0) {
+  window.JackLimite.togliRigaInAttesa();
   const riga = creaPensiero(giaPassati);
   messaggiEl.appendChild(riga);
   accendiAtomo(riga.querySelector(".atomo"));
@@ -1205,6 +1206,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
   }
   const idInvio = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   corpo.append("id_invio", idInvio);
+  if (!riscrittura) corpo.append("aspetta", window.JackLimite.aspetta()); // finito il limite, o AI tutte piene: il messaggio aspetta (limite.js)
   if (window.JACK_PAGINA) corpo.append("pagina", window.JACK_PAGINA); // gli altri dispositivi la vedono in diretta
   let riaggancia = false;
   let riuscito = false; // Jack ha risposto davvero (serve alla fine, per sapere se la chat va ricaricata)
@@ -1326,9 +1328,18 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     } else {
       // Una pagina d'errore del server (non JSON) non deve diventare «errore di rete»
       dati = await r.json().catch(() => ({ error: r.status >= 500 ? "Jack ha avuto un problema: riprova tra poco." : "Risposta non valida: riprova." }));
-      if (esito < 400 && dati.reply === undefined) esito = 502;
+      if (esito < 400 && dati.reply === undefined && !dati.in_attesa) esito = 502;
     }
     if (lasciata) return;
+    if (dati?.in_attesa) {
+      // Il messaggio resta nella chat e Jack risponde da solo appena puo': si rilegge la chat, che lo mostra cosi'.
+      rigaCaricamento.remove();
+      conversazioneAttivaId = dati.conversation_id;
+      await apriConversazione(conversazioneAttivaId, true);
+      conCalma(() => ricaricaElenco());
+      window.JackUso?.presto();
+      return;
+    }
     if (esito < 400) {
       // A voce l'ultima frase parte adesso: non aspetta che le ultime parole finiscano di comparire ne' la bolla
       // definitiva (conv-l6). Piu' sotto l'evento non si ripete.
@@ -1368,19 +1379,15 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
         // Stop premuto da un altro dispositivo prima che il messaggio fosse salvato: torna nella casella, non si perde.
         rimettiNellaCasella(riscrittura, testo, lista);
         if (riscrittura) await tornaComEra();
-      } else if (dati.crediti_finiti) {
-        // Crediti finiti: non e' un errore. Il messaggio torna nella casella, da mandare quando si ricaricano.
-        if (!riscrittura) {
-          const righe = messaggiEl.querySelectorAll(".riga.utente");
-          if (righe.length) righe[righe.length - 1].remove();
-          if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
-        }
-        mostraAvvisoCrediti({ tipo: "crediti", testo: dati.error });
-      } else if (dati.limite_allegati) {
-        rimettiNellaCasella(riscrittura, testo, lista);
-        avviso(dati.error, 8000);
       } else {
-        aggiungiMessaggio("errore", dati.error || "Errore sconosciuto");
+        // Il messaggio torna nella casella, con i suoi allegati. Finito il limite lo dice la scheda sopra la casella, con
+        // «Rispondimi appena riparte»; se no un avviso col motivo.
+        rimettiNellaCasella(riscrittura, testo, lista);
+        if (dati.crediti_finiti && dati.riparte_ts) window.JackLimite.mostra(dati);
+        else {
+          frasiDiErrore.add(dati.error);
+          avviso(dati.error || "Non è andata: riprova.", 8000);
+        }
       }
       if (r.status === 423) chiediPin();
       return;
@@ -1478,7 +1485,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
     const vicinoAlFondo = !sottoLaVoce() && messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight < 120;
     if (vicinoAlFondo && !window.matchMedia("(pointer: coarse)").matches) inputEl.focus();
     // Avevi scritto mentre la chat si stava ancora aprendo (server lento): l'apertura non l'ha disegnata per non
-    // coprire il tuo messaggio, e «Caricamento…» restava in cima per sempre, senza i messaggi di prima. Ora che
+    // coprire il tuo messaggio, e la sagoma restava in cima per sempre, senza i messaggi di prima. Ora che
     // Jack ha risposto la chat si carica per intero.
     if (riuscito && conversazioneAttivaId && messaggiEl.querySelector(".caricamento-conversazione")) {
       const idChat = conversazioneAttivaId;
@@ -1486,7 +1493,7 @@ async function inviaMessaggio(testo, files, troncaDa, testoOriginale, righeTolte
       // ricarica tornano al loro posto.
       const avvisi = [];
       for (let x = rigaUtente?.nextElementSibling; x; x = x.nextElementSibling) {
-        if (x.classList.contains("crediti")) avvisi.push(x);
+        if (x.classList.contains("riga-nota")) avvisi.push(x);
       }
       apriConversazione(idChat).then(() => {
         const persi = avvisi.filter((a) => !a.isConnected);
@@ -1546,8 +1553,13 @@ function rimettiNellaCasella(riscrittura, testo, lista) {
   const righe = messaggiEl.querySelectorAll(".riga.utente");
   if (righe.length) righe[righe.length - 1].remove();
   if (!inputEl.value.trim()) { inputEl.value = testo; ridimensionaInputMessaggio(); }
-  const files = lista.filter((f) => f instanceof Blob);
-  if (files.length && !fileInAttesa.length) aggiungiFiles(files);
+  if (lista.length && !fileInAttesa.length) rimettiAllegati(lista);
+}
+
+// Nella casella tornano i file scelti e, col loro indirizzo e senza riscaricarli, quelli gia' sul server ({nome, url}).
+function rimettiAllegati(lista) {
+  for (const a of lista) if (!(a instanceof Blob)) fileInAttesa.push({ file: { ...a, name: a.nome }, tipo: tipoAllegato(a), anteprimaUrl: a.url });
+  aggiungiFiles(lista.filter((f) => f instanceof Blob));
 }
 
 // Jack sta rispondendo senza che questa pagina riceva il testo (app chiusa e riaperta, rete caduta, messaggio scritto
@@ -1577,6 +1589,7 @@ async function seguiRispostaInCorso(convId, testoInviato, conFile, statoNoto, ri
     if (stato.in_corso && conversazioneAttivaId === convId && !inviandoOra) {
       inviandoOra = true;
       chatInAttesa = convId;
+      window.JackLimite.togliRigaInAttesa(); // aspettava il limite: adesso Jack risponde
       if (stato.testo && !messaggiEl.querySelector(".riga.utente:last-of-type .msg")?.textContent.includes(stato.testo.slice(0, 40))) {
         aggiungiMessaggio("user", stato.testo, numMessaggi);
       }
@@ -1808,8 +1821,8 @@ inputEl.addEventListener("keydown", (e) => {
 });
 
 // Microfono: detta nella casella. La barra ha tre stati (data-stato): «prepara» finche' il microfono non registra
-// davvero (punto grigio fermo, «Un istante…»), «ascolto» da li' (bip, punto rosso che batte, «Ti ascolto…», il Filo
-// che segue la voce), «trascrive» mentre il server scrive quello che hai detto («Scrivo…»).
+// davvero (punto grigio fermo), «ascolto» da li' (bip, punto rosso che batte, «Ti ascolto», il Filo
+// che segue la voce), «trascrive» mentre il server scrive quello che hai detto («Scrivo»).
 let dettatura = null;
 const barraDettatura = document.createElement("div");
 barraDettatura.className = "barra-dettatura";
@@ -1819,7 +1832,7 @@ barraDettatura.hidden = true;
 const ondeDettatura = window.JackAscolto.onde();
 const testoDettatura = document.createElement("div");
 testoDettatura.className = "dettatura-testo";
-// Il lettore di schermo dice lo stato («Ti ascolto…», «Scrivo…»), non ogni parola provvisoria: prima il testo dal vivo
+// Il lettore di schermo dice lo stato («Ti ascolto», «Scrivo»), non ogni parola provvisoria: prima il testo dal vivo
 // era aria-live e ripeteva tutto a ogni parola (dettatura-e11). Il testo finale si legge nella casella.
 const annuncioDettatura = document.createElement("span");
 annuncioDettatura.className = "dettatura-annuncio";
@@ -1900,7 +1913,7 @@ function avviaDettatura() {
     ridimensionaInputMessaggio(); // con la casella di nuovo visibile
     if (!TASTIERA_TOUCH) inputEl.focus(); // sul computer si continua a scrivere, o Invio lo manda (dettatura-e4)
   };
-  statoDettatura("prepara", "Un istante…");
+  statoDettatura("prepara", "");
   formEl.classList.add("in-dettatura");
   barraDettatura.hidden = false;
   btnMic.classList.add("attivo");
@@ -1914,12 +1927,12 @@ function avviaDettatura() {
     attesa: premuto ? 300000 : 9000,
     dispositivo: sceltaVoce.dispositivo,
     lingua: sceltaVoce.lingua,
-    // Il bip e «Ti ascolto…» quando il microfono registra davvero: prima suonavano subito, e col microfono lento le
+    // Il bip e «Ti ascolto» quando il microfono registra davvero: prima suonavano subito, e col microfono lento le
     // prime parole dette dopo il bip si perdevano (B1).
     pronto() {
       if (chiusa) return;
       window.JackAscolto.suono(true);
-      statoDettatura("ascolto", "Ti ascolto…");
+      statoDettatura("ascolto", "Ti ascolto");
       partenza = Date.now();
       scriviTempo();
       orologio = setInterval(scriviTempo, 500);
@@ -1929,7 +1942,7 @@ function avviaDettatura() {
     // Microfono chiuso, il server scrive: il bip di fine adesso, non dopo la trascrizione (dettatura-b8).
     chiuso: () => {
       clearInterval(orologio);
-      statoDettatura("trascrive", "Scrivo…");
+      statoDettatura("trascrive", "Scrivo");
       suonaFine();
     },
     fine(testo) {
@@ -2388,7 +2401,7 @@ function chiediEmail() {
 // Nome completo e soprannome si compilano da soli, una volta.
 async function compilaProfilo() {
   // Una volta per account su questo dispositivo: se il nome non si trova, prima lo si richiedeva all'AI a ogni
-  // apertura (secondi di attesa e la striscia «Sto svegliando Jack»). Dopo, il nome si mette in Impostazioni.
+  // apertura (secondi di attesa). Dopo, il nome si mette in Impostazioni.
   const chiave = `jack_profilo_provato_${statoAccount?.username || ""}`;
   try { if (localStorage.getItem(chiave)) return; } catch { /* senza memoria locale: si prova */ }
   try {

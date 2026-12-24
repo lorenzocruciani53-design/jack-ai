@@ -309,7 +309,7 @@ window.addEventListener("load", async () => {
     sw.dispatchEvent(new MessageEvent("message", { data: { tipo: "chiamata", testo: "Sveglia!" } }));
     document.querySelector(".chiamata:not(.via) .chi-rifiuta").click();
     await aspetta(() => CONTA.notifiche === 2 && AVVISI.length === 1, 1000);
-    ok("b10: rifiutando, la notifica si chiude e resta il messaggio", CONTA.notifiche === 2 && AVVISI[0] === "📞 Jack: Sveglia!", [CONTA.notifiche, AVVISI]);
+    ok("b10: rifiutando, la notifica si chiude e resta il messaggio", CONTA.notifiche === 2 && AVVISI[0] === "Jack: Sveglia!", [CONTA.notifiche, AVVISI]);
     await attesa(300);
     // 4. Il motore a riposo (sospeso): lo squillo lo riprende e suona, un giro solo
     await motore.suspend();
@@ -344,7 +344,7 @@ FASE_D = r"""
 window.addEventListener("load", async () => {
   try {
     await aspetta(() => AVVISI.length === 1, 2000);
-    ok("sul computer la notifica toccata lascia solo il messaggio", AVVISI[0] === "📞 Jack: Prendi la medicina" && !document.querySelector(".chiamata") && APERTE.length === 0, AVVISI);
+    ok("sul computer la notifica toccata lascia solo il messaggio", AVVISI[0] === "Jack: Prendi la medicina" && !document.querySelector(".chiamata") && APERTE.length === 0, AVVISI);
     ok("...con una richiesta sola", verifiche().length === 1, verifiche().length);
   } catch (e) { ok("la prova arriva in fondo", false, e && e.stack); }
   fine("/e.html");

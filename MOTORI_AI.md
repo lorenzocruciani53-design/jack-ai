@@ -276,8 +276,8 @@ I numeri veri stanno in `app/crediti.py`. Si vedono in Impostazioni › Piano, c
 - **1 credito = un messaggio semplice** coi modelli gratuiti. Quando ragiona **Claude Opus 5.5** (da Plus in su: domande
   impegnative, lavori lunghi, problemi ostici) si aggiunge quello che costa davvero: **1 credito ogni 0,001 $**,
   letto dalla risposta di Anthropic. Così il costo ha sempre un tetto, qualunque modello si usi.
-- **Due barre insieme**, diverse da Claude (che ha una finestra di 5 ore che si azzera tutta insieme):
-  - **batteria**: si ricarica da sola, un po' alla volta, ed è piena in **6 ore**;
+- **Due barre insieme**, da Plus in su:
+  - **batteria**: dura **6 ore** dal primo messaggio, poi riparte da zero;
   - **settimana**: riparte il **lunedì a mezzanotte** (ora italiana), come i video.
 - **Gratis non usa mai Claude**: i suoi crediti sono messaggi coi modelli gratuiti, che non costano niente.
 - **Gratis dal 23/12/2026** (il 21/12 era 300 al giorno e 1.000 a settimana): fino a **50 messaggi al giorno**, che
@@ -292,6 +292,12 @@ I numeri veri stanno in `app/crediti.py`. Si vedono in Impostazioni › Piano, c
   Quando ne restano 10 Jack lo dice sotto la risposta, una volta al giorno.
 - **Il cerchietto dell'uso** (23/12/2026, `static/uso.js`): in fondo al menu, accanto al nome. Segna il limite a cui si
   è più vicini e, toccandolo, mostra solo i limiti che contano per quel piano. Legge `/api/uso` dopo ogni risposta.
+- **Limite finito = fermi, con qualunque piano** (23/12/2026, `app/riparte.py`, `static/limite.js`): sopra la casella compare
+  una scheda con quando riparte; chi ha già scritto può toccare «Rispondimi appena riparte» e Jack risponde da solo, con una
+  notifica (mai di notte: alle 8). Una risposta già cominciata arriva in fondo; un lavoro lungo va in pausa e riprende. Lo stesso
+  quando le AI gratuite sono tutte piene: il messaggio aspetta e Jack riprova. Non contano i saluti, i grazie e il primo
+  «Rigenera» di ogni risposta. Chi ha credito può ordinare un lavoro a prezzo fisso anche col limite finito.
+- **Quante risposte gratuite restano a tutto Jack oggi**: chi amministra lo vede nella sua orbita (`app/uso_gratis.py`).
 - **Le foto** hanno i loro limiti al giorno e non usano crediti.
 - **Amministratori e sviluppatori**: senza limiti.
 
@@ -408,7 +414,7 @@ Codice in `app/credito.py` (soldi), `app/opere.py` (lavori), `app/siti.py` (il m
 - **Quando si paga davvero:** solo coi pagamenti accesi *e* il cervello a pagamento (`credito.si_vende()`). Finché manca uno
   dei due è tutto gratis e la pagina lo dice; quando ci sono entrambi i prezzi compaiono da soli, senza toccare il codice.
 - **Provarlo senza soldi:** chi amministra ha in Impostazioni › Credito «Vedi Jack come un cliente», con soldi finti.
-- **Piano finito:** da Plus in su Jack continua con risposte più semplici (modelli gratuiti) finché il limite riparte.
+- **Piano finito:** Jack si ferma finché il limite riparte, ma un lavoro a prezzo fisso si può ordinare lo stesso col credito.
 - **Sito vivo** (`/s/<nome>`): prenotazioni, iscrizioni o messaggi arrivano con una notifica. Mai un debito: senza credito si
   spegne da solo. Non può fingersi una banca, un ente o un marchio, né chiedere password.
 

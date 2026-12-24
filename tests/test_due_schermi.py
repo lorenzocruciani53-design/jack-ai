@@ -33,7 +33,7 @@ class Finto:
     def __exit__(self, *_): return False
     def grab(self, m):
         prese.append(m)
-        class G: size, bgra = (m["width"], m["height"]), bytes(m["width"] * m["height"] * 4)
+        class G: size, bgra = (m["width"], m["height"]), bytes([90]) * (m["width"] * m["height"] * 4)
         return G
 sys.modules["mss"] = types.SimpleNamespace(mss=Finto)  # su GitHub (Linux) quello vero non c'e'
 zona = {"v": (-1900, 10, -200, 900)}

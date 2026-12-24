@@ -5,11 +5,11 @@ import asyncio
 import contextvars
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, BackgroundTasks, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import JSONResponse
 
 from . import auth, codice, collegamento_pc, condivisioni, config, diretta, piani, preferenze, quotidiano, scheda_chat, storage, users
 from .rotte_media import _cancella_file, _file_delle_chat
-from .web_comune import _IN_CORSO, _corpo_json, _pagina, _require_user
+from .web_comune import _IN_CORSO, _corpo_json, _pagina, _require_user, pagina_che_non_ce
 
 router = APIRouter()
 
@@ -239,7 +239,7 @@ def api_condivisi_pubblico(token: str):
 @router.get("/condivisi/{token}")
 def pagina_condivisa(token: str):
     if not condivisioni.conv_id_di(token):
-        return HTMLResponse("<h1>Link non valido o non più attivo.</h1>", status_code=404)
+        return pagina_che_non_ce("Link non valido o non più attivo.")
     return _pagina("condiviso.html")
 
 

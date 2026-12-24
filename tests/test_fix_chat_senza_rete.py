@@ -267,7 +267,7 @@ ver(ordine(rimanda, "if (navigator.onLine === false) {", f'avviso("{SENZA_RETE}"
     "Reinvia/Modifica/Rigenera senza rete: non si toglie niente dallo schermo")
 ver("e.message" not in rimanda, "l'avviso sugli allegati e' una frase intera (niente testo dell'errore del browser in coda)")
 modifica = blocco("chat-messaggi.js", "function avviaModificaMessaggio(") or ""
-ver(ordine(modifica, "await rimandaMessaggio(riga, testo, lista);", 'if (riga.isConnected) { invia.textContent = "Invia"; aggiornaStatoInvia(); }', "else anteprime.forEach((u) => URL.revokeObjectURL(u));"),
+ver(ordine(modifica, "await rimandaMessaggio(riga, testo, lista);", "if (riga.isConnected) { inCorso(invia, false); aggiornaStatoInvia(); }", "else anteprime.forEach((u) => URL.revokeObjectURL(u));"),
     "Modifica non partita: la casella resta com'era, con le anteprime e il tasto «Invia» attivo")
 
 # --- Cambio password al primo accesso ---
@@ -314,15 +314,18 @@ if raccolte is not None:
     attese = ["Niente rete: il messaggio non è partito ed è di nuovo nella casella.", "Il messaggio non è arrivato a Jack: è di nuovo nella casella, rimandalo.",
               "Quello del computer", "Annulla (Esc)", "Ho finito: invia", "Ho finito: lascia il testo nella casella", "Non ti ho sentito: controlla il microfono e riprova.",
               "Ancora niente qui. Premi “Nuova chat” per iniziarne una protetta.", "Non riesco a caricare questa chat: controlla la connessione.", "Riprova",
-              SENZA_RETE, "Connessione assente: riprova.", "Non riesco a caricare gli allegati: riprova.", "Togli {}", "Errore sconosciuto",
+              SENZA_RETE, "Connessione assente: riprova.", "Non riesco a caricare gli allegati: riprova.", "Togli {}",
               "Il testo è molto lungo: leggo solo la prima parte."]
     mancanti = [a for a in attese if a not in raccolte]
     ver(not mancanti, "la raccolta delle frasi trova quelle della chat (rete, dettatura, area protetta)", mancanti)
+    # «Caricamento» da solo resta: lo sente chi usa il lettore di schermo, sulle righe chiare che si muovono.
+    brutte = [f for f in raccolte - {"Caricamento"} if f.startswith(("Errore", "Caricament", "Un istante", "Sto svegliando", "Invio…"))]
+    ver(not brutte, "niente «Errore», «Caricamento» e «Sto svegliando Jack» fra le frasi di Jack", brutte)
 ver(ordine(SRC["chat-base.js"], "function traduciFrase(frase) {", 'return typeof window.traduciTesto === "function" ? window.traduciTesto(frase) : frase;'),
     "traduciFrase(): la frase nella lingua dell'app (in italiano resta com'e')")
 messaggio = blocco("chat-messaggi.js", "function aggiungiMessaggio(") or ""
-ver(ordine(messaggio, 'const tipo = ruolo === "user"', 'if (tipo === "errore") testoMostrato = traduciFrase(testoMostrato);', "aggiungiContenutoTesto(div, testoMostrato"),
-    "avvisi ed errori dentro la chat passano dalla traduzione (i messaggi veri no)")
+ver(ordine(messaggio, 'const tipo = ruolo === "user" ? "utente" : "jack";', 'const nonRiuscita = ruolo === "assistant" && window.JackLimite.nonRiuscita(testo);', "if (nonRiuscita) {", "return div;"),
+    "una risposta non riuscita e' una scheda di Jack, non un messaggio d'errore")
 ver('inviaMessaggio(traduciFrase("Continua la tua risposta precedente esattamente da dove ti sei interrotto, senza ripetere quello che hai già scritto."), null);'
     in SRC["chat-messaggi.js"], "«riprendi» manda la frase nella lingua dell'app")
 ver("traduciFrase(g).toLowerCase()" in SRC["chat-menu.js"], "«oggi» e «ieri» nella pagina dei progetti passano dalla traduzione")

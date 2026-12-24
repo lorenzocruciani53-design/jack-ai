@@ -336,13 +336,14 @@
     },
 
     // Mentre i dati arrivano: tre righe chiare al posto del testo, cosi' la pagina ha gia' la sua forma.
-    caricamento() { return h("div", { class: "imp-caricamento imp-scheletro", role: "status", "aria-label": "Un attimo…" }, h("i"), h("i"), h("i")); },
+    caricamento() { return h("div", { class: "imp-caricamento imp-scheletro", role: "status", "aria-label": "Caricamento" }, h("i"), h("i"), h("i")); },
     errore(testo, riprova) {
-      return h("div", { class: "imp-caricamento" }, h("p", {}, testo), riprova && ui.bottone("Riprova", riprova));
+      const { scheda, tasto } = window.JackLimite;
+      return scheda(segno("attento"), "", perBene(testo), riprova ? tasto("Riprova", (b) => { inCorso(b); riprova(); }) : "");
     },
   };
 
-  // Mostra "Un attimo…" solo se i dati tardano, poi disegna (se la sezione e' ancora aperta).
+  // Le righe chiare (caricamento) solo se i dati tardano, poi si disegna (se la sezione e' ancora aperta).
   async function conDati(el, viva, carica, disegna) {
     const attesa = h("div", {}, [0, 1, 2].map(() => h("section", { class: "imp-gruppo" }, h("div", { class: "imp-scheda" }, ui.caricamento()))));
     const timer = setTimeout(() => el.append(attesa), 150);
@@ -1292,13 +1293,11 @@
 
   // «Collega»: la pagina del servizio (nell'app Android si apre in Chrome). Il bottone dice cosa sta succedendo.
   async function collegaConnettore(servizio, extra = {}, bottone = null) {
-    const testo = bottone?.textContent;
-    const ripristina = () => { if (bottone) { bottone.classList.remove("in-corso"); bottone.textContent = testo; } };
-    if (bottone) { bottone.classList.add("in-corso"); bottone.textContent = "Un attimo…"; }
+    const ripristina = () => inCorso(bottone, false);
+    inCorso(bottone);
     const r = await chiama("/api/connettori/inizia", { json: { servizio, ...extra } });
     if (!r.ok) { ripristina(); avviso(r.errore, 6000); return false; }
     if (r.dati.fatto) { ripristina(); return true; }
-    if (bottone) bottone.textContent = "Apro la pagina…";
     window.addEventListener("pageshow", ripristina, { once: true }); // tornando indietro il bottone torna normale
     window.location.href = r.dati.vai;
     return false;
@@ -1779,7 +1778,7 @@
     secondiAttivi += secondi;
     if (secondiAttivi >= minuti * 60) {
       secondiAttivi = 0;
-      avviso("Stai usando Jack da un po': fai una pausa, stiracchiati e bevi un bicchiere d'acqua. 🙂", 14000);
+      avviso("Stai usando Jack da un po': fai una pausa, stiracchiati e bevi un bicchiere d'acqua.", 14000);
     }
   };
   setInterval(() => { if (!document.hidden) window.contaPausaSecondi(30); }, 30000);
@@ -2197,8 +2196,6 @@
         const r = await chiama("/api/pagamenti/recesso", { json: { contratto: scelto, nome: nome.input.value.trim(), email: email.input.value.trim() } });
         if (!r.ok) return r.errore;
         chiudi();
-        // Tornando a Gratis non serve anche l'avviso «la prova è finita»: coprirebbe la conferma del recesso.
-        if (account.prova?.fino) { try { localStorage.setItem(`jack-prova-finita:${account.username}:${account.prova.fino}`, "1"); } catch {} }
         avviso(r.dati.testo, 14000);
         await aggiornaPiano();
         return null;
@@ -2353,7 +2350,8 @@
     return g <= 1 ? "ultimo giorno" : `mancano ${g} giorni`;
   }
 
-  // Ultimo giorno e fine della prova: un avviso solo, una volta per account (ricordato su questo dispositivo).
+  // L'ultimo giorno di prova si sceglie, una volta per account (ricordato su questo dispositivo). Quando finisce non si dice
+  // niente: Jack va avanti con Gratis, e il piano si vede dove si sceglie.
   window.addEventListener("jack-account", (e) => {
     const a = e.detail || {};
     if (!a.prova || a.amministratore || a.da_configurare || !a.username) return;
@@ -2361,14 +2359,9 @@
     // sei su Gratis» non sarebbe vero.
     if (a.pagamenti?.abbonamento || appenaAbbonato) return;
     const resta = new Date(a.prova.fino) - Date.now();
-    const momento = resta <= 0 ? (a.piano === "gratis" ? "finita" : null) : resta < 86400000 ? "ultimo" : null;
-    if (!momento) return;
-    const chiave = `jack-prova-${momento}:${a.username}:${a.prova.fino}`;
+    if (resta <= 0 || resta >= 86400000) return;
+    const chiave = `jack-prova-ultimo:${a.username}:${a.prova.fino}`;
     try { if (localStorage.getItem(chiave)) return; localStorage.setItem(chiave, "1"); } catch { return; }
-    if (momento === "finita") {
-      setTimeout(() => avviso("La prova di Plus è finita: ora sei su Gratis. Chat e progetti restano; Jack Code torna quando ti abboni.", 9000), 1200);
-      return;
-    }
     // Ultimo giorno: si sceglie, restare su Plus (abbonandosi) o tornare a Gratis.
     setTimeout(() => {
       const chiudi = foglio("Ultimo giorno di Plus gratis",
@@ -2458,10 +2451,6 @@
         testa = h("div", { class: "piani-testa piani-invito" }, h("span", { class: "piani-etichetta" }, "Gratis per " + giorni + " giorni"),
           h("strong", {}, "Prova Plus, senza carta"), h("p", {}, "Jack Code e tutto quello che arriva con Plus. Alla fine torni a Gratis da solo."),
           ui.bottone("Inizia la prova gratuita", iniziaProva, "primario"));
-      } else if (piano === "gratis" && a.prova) {
-        testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Prova finita"),
-          h("strong", {}, "Ora sei su Gratis"),
-          h("p", {}, "Chat, memoria e progetti restano tutti. Jack Code e il resto di Plus tornano quando ti abboni."));
       } else {
         testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
           h("strong", {}, nome), h("p", {}, piano !== "gratis" ? "Te l'ha dato chi gestisce Jack: non paghi niente."
@@ -2581,9 +2570,9 @@
             + "fa più lavori in sottofondo insieme (5 con Pro, 8 con Max) e la sua squadra ha più mani (10 con Pro, 20 con Max)."],
           ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Se hai già Plus, Pro o Max lo tieni e continui a pagarlo a parte; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.`],
           ["Come funzionano i limiti d'uso?", "Plus, Pro e Max hanno due limiti: uno di poche ore, che si ricarica da solo, e uno della settimana, che riparte lunedì; il Gratis ha solo quello del giorno, che riparte a mezzanotte. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
-          ["Cosa succede quando raggiungo il limite?", "Da Plus in su Jack continua a risponderti, in modo più semplice, finché il limite riparte: quello di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Con Gratis i messaggi ripartono a mezzanotte."],
+          ["Cosa succede quando raggiungo il limite?", "Jack si ferma finché il limite riparte: quello di queste ore dopo 6 ore, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli."],
           ["Cosa succede quando finisco le foto?", a.media?.foto_qualita_attive
-            ? "Da Plus in su le foto sono top, col modello migliore, e usano l'uso del piano come il ragionamento profondo: non c'è un numero fisso. Quando l'uso finisce (o durante la prova) Jack continua in qualità standard, fino al limite di foto del giorno, che riparte a mezzanotte. Con un piano più alto hai più uso, quindi più foto top."
+            ? "Da Plus in su le foto sono top, col modello migliore, e usano l'uso del piano come il ragionamento profondo: non c'è un numero fisso. Durante la prova sono in qualità standard, fino al limite di foto del giorno, che riparte a mezzanotte. Con un piano più alto hai più uso, quindi più foto top."
             : "Raggiunto il limite del giorno, le foto ripartono a mezzanotte. Con un piano più alto ne hai di più."],
           ...(a.allegati ? [["Quanto posso allegare?", quantoAllegare(a.allegati)]] : []),
           ...(pag.attivi ? [
@@ -2687,7 +2676,7 @@
         risposta: "Succede se la carta è scaduta o non ha fondi. Stripe riprova per qualche giorno e il piano resta attivo per 7 giorni: basta aggiornare la carta in «Carta e fatture».",
         azioni: pag.cliente ? [["Carta e fatture", apriPortale, "primario"]] : [["Scrivici", () => segnalaProblema("Il pagamento non va: ")]] },
       { id: "crediti", domanda: "Ho raggiunto il limite", parole: ["limite", "finit", "esaurit", "messaggi rimasti", "non posso scrivere", "peggio", "semplice"],
-        risposta: "Da Plus in su Jack continua a risponderti, in modo più semplice, finché il limite riparte: quello di queste ore si ricarica da solo in 6 ore, quello della settimana riparte lunedì. Con Gratis i messaggi ripartono a mezzanotte.",
+        risposta: "Jack si ferma finché il limite riparte: quello di queste ore dopo 6 ore, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli.",
         azioni: [["Vedi il mio uso", apri("abbonamento"), "primario"]], poi: ["piano", "credito"] },
       { id: "credito", domanda: "Il credito e i prezzi dei lavori", parole: ["credit", "ricaric", "listino", "saldo", "extra", "quanto costa un sito", "quanto costa un app"],
         risposta: "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito.",
@@ -2808,7 +2797,7 @@
     const chip = (etichetta, fai, extra = "") => h("button", { type: "button", class: `assist-chip ${extra}`.trim(), onclick: fai }, etichetta);
     const scelte = (...chips) => proposte.replaceChildren(...chips.filter(Boolean));
     const chipArgomento = (id) => perId[id] && chip(perId[id].domanda, () => scegli(perId[id]));
-    const chipAltro = () => chip("Altro…", apriScrittura, "assist-chip-altro");
+    const chipAltro = () => chip("Altro", apriScrittura, "assist-chip-altro");
     const chipInizio = () => chip("‹ Torna all'inizio", inizio, "assist-chip-muto");
     const bottoniDi = (x) => x.azioni.map(([etichetta, fai, variante]) => ui.bottone(etichetta, async () => {
       const esito = await fai();
@@ -3136,7 +3125,7 @@
       const FRASI = {
         ok: "Le AI gratuite bastano: il Gratis non ti costa niente.",
         attenzione: "Ti stai avvicinando al limite delle AI gratuite: è il momento di decidere un budget per il Gratis, o un tetto al giorno più basso.",
-        pieno: "Oggi le AI gratuite sono finite: Jack usa le riserve più lente e poi chiede di riprovare più tardi.",
+        pieno: "Oggi le AI gratuite sono finite: i messaggi aspettano, e Jack risponde da solo appena si libera un posto.",
       };
       const righe = g.servizi.map((s) => h("div", { class: "piani-uso-voce" },
         h("div", { class: "piani-uso-riga" }, h("span", {}, s.nome || s.servizio), h("b", {}, s.finito ? "finita per oggi" : `${numero(s.usate)} su circa ${numero(s.al_giorno)}`)),
@@ -3145,7 +3134,7 @@
         h("div", { class: "imp-riga imp-colonna" },
           ui.testo(g.livello === "ok" ? "Tutto bene" : g.livello === "attenzione" ? "Vicino al limite" : "Limite raggiunto", FRASI[g.livello])),
         h("div", { class: "piani-uso" }, ...righe),
-      ], `${g.nota ? g.nota + " " : ""}Le richieste si contano da quando il server è ripartito. Oltre ${numero(g.soglia)} persone attive al giorno ti arriva un'email, al massimo una al giorno.`);
+      ], `${g.nota ? g.nota + " " : ""}Oltre ${numero(g.soglia)} persone attive al giorno ti arriva un'email, al massimo una al giorno.`);
     }
 
     // ---- utenti

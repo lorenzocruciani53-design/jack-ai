@@ -198,10 +198,38 @@ def main() -> int:
     disegno._Quadro.__init__ = nuovo
     prepara, imposta, tempi = disegno._prepara_paint, disegno._imposta_colore, []
 
+    storti = []
+
     def preparato(u):
-        posti = prepara(u)
-        print("pulsanti:", {k: (v or {}).get("n") and (v["n"], v["t"], v["x"], v["y"]) for k, v in posti.items()}, flush=True)
+        """Prima come su un PC in un'altra lingua, coi nomi nascosti: i punti trovati devono essere gli stessi. Poi il disegno va avanti con quelli."""
+        coi_nomi, trova = prepara(u), disegno._trova
+        disegno._trova = lambda *_a: None
+        try:
+            posti = prepara(u)
+        finally:
+            disegno._trova = trova
+        print("pulsanti:", {k: (v or {}).get("n") and (v["n"], v["t"], v["x"], v["y"]) for k, v in coi_nomi.items()}, flush=True)
+        storti.extend(k for k in ("colori", "colore1") if (posti[k]["x"], posti[k]["y"]) != (coi_nomi[k]["x"], coi_nomi[k]["y"]))
+        print("senza guardare i nomi:", {k: (v["n"], v["x"], v["y"]) for k, v in posti.items()}, "DIVERSI " + str(storti) if storti else "gli stessi", flush=True)
         return posti
+
+    scelto = disegno._cursore_spessore
+
+    def cursore(cursori):
+        class Muto:
+            """Lo stesso cursore, senza dire come si chiama."""
+            def __init__(self, c):
+                self.c, self.CurrentName = c, ""
+
+            def __getattr__(self, nome):
+                return getattr(self.c, nome)
+        giusto, muto = scelto(cursori), scelto([Muto(c) for c in cursori])
+        if (muto.c.CurrentName if muto else None) != (giusto.CurrentName if giusto else None):
+            storti.append("spessore")
+            print("cursore dello spessore DIVERSO:", muto and muto.c.CurrentName, giusto and giusto.CurrentName, flush=True)
+        return giusto
+
+    disegno._cursore_spessore = cursore
 
     def impostato(*a):
         t = time.time()
@@ -236,8 +264,8 @@ def main() -> int:
     f = Image.open(r["file"][0]).convert("RGB")
     copia = Image.open(disegno._cartella_disegni() / (disegno.ULTIMA["id"] + ".png")).convert("RGB")
     print("file", f.size, "copia", copia.size, "diversi in", ImageChops.difference(f, copia).getbbox() if f.size == copia.size else "misura diversa")
-    ok = max(diff.mean) < 12
-    print("TUTTO BENE" if ok else "NON SOMIGLIA")
+    ok = max(diff.mean) < 12 and not storti
+    print("TUTTO BENE" if ok else f"SENZA I NOMI NON TROVA {storti}" if storti else "NON SOMIGLIA")
     return 0 if ok else 1
 
 

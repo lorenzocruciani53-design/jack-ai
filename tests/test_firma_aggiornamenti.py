@@ -62,15 +62,33 @@ def applicazione(versione: str) -> bytes:
 
 def pubblicato(nome: str, dati: bytes, chi: str = "github-actions[bot]", impronta: str = "") -> dict:
     rete["https://finto/" + nome] = dati
-    return {"name": nome, "uploader": {"login": chi}, "browser_download_url": "https://finto/" + nome,
+    return {"name": nome, "size": len(dati), "uploader": {"login": chi}, "browser_download_url": "https://finto/" + nome,
             "digest": "sha256:" + (impronta or hashlib.sha256(dati).hexdigest())}
 
 
-def giro(windows: list[dict], mac: list[dict]) -> tuple[int, list[str]]:
+def appimage(versione: str, prima: bytes = b"") -> bytes:
+    """Un Jack per Linux finto: un file grosso con la versione scritta in fondo."""
+    return b"\x7fELF" + prima + bytes(20_000_000) + (f"JACK-VERSIONE:{versione}\n".encode() if versione else b"")
+
+
+def linux_pubblicati(versione: str = BUONA, firmati: bool = True) -> list[dict]:
+    """I due pacchetti per Linux; di solito gia' firmati, che agli altri controlli non interessano."""
+    fuori = []
+    for nome, prima in (("Jack-Linux.AppImage", b""), ("Jack-Linux-ARM.AppImage", b"ARM")):
+        dati = appimage(versione, prima)
+        fuori += [pubblicato(nome, dati), pubblicato(f"versione-{nome}.txt", BUONA.encode())]
+        if firmati:
+            firma = chiave.sign(f"jack-aggiornamento|{BUONA}|{hashlib.sha256(dati).hexdigest()}".encode())
+            fuori.append(pubblicato(nome + ".firma", base64.b64encode(firma)))
+    return fuori
+
+
+def giro(windows: list[dict], mac: list[dict], linux: list[dict] | None = None) -> tuple[int, list[str]]:
     """Lancia il programma con questi pacchetti pubblicati. Ritorna l'esito e cosa ha scaricato."""
     api = f"https://api.github.com/repos/{fa.DEPOSITO}/releases/tags/"
     rete[api + "jack-windows"] = json.dumps({"assets": windows}).encode()
     rete[api + "jack-mac"] = json.dumps({"assets": mac}).encode()
+    rete[api + "jack-linux"] = json.dumps({"assets": linux_pubblicati() if linux is None else linux}).encode()
     spinti.clear()
     scaricati.clear()
     return fa.main(), [x.removeprefix("https://finto/") for x in scaricati if "finto" in x]
@@ -101,6 +119,7 @@ def spingi(ramo, files, _testo, _cartella) -> str:
 
 
 fa.scarica, fa.git, fa.spingi, fa.chiave_dei_pc = scarica, git, spingi, lambda: pubblica
+fa.coda = lambda scheda: rete[scheda["browser_download_url"]][-200:]
 jw.CHIAVE_AGGIORNAMENTI = pubblica
 exe, apple, intel = programma(BUONA), applicazione(BUONA), applicazione(BUONA)
 
@@ -156,6 +175,20 @@ for perche, w, m, manca in (
 esito, _ = giro([pubblicato("Jack.exe", exe)], mac_pubblicati(VECCHIA))
 ver(esito == 1 and set(spinti) == {"ramo", fa.FLUSSO, "Jack.exe.firma", "versione.txt"},
     "Mac: la versione scritta accanto non e' quella del pacchetto (GitHub sta pubblicando): si aspetta", set(spinti))
+# ------------------------------------------------------------------ Linux: file da quasi 200 MB, si firmano senza prenderli
+tutti = ([pubblicato("Jack.exe", exe), pubblicato("Jack.exe.firma", firme["Jack.exe.firma"]), pubblicato("versione.txt", BUONA.encode())],
+         mac_pubblicati() + [pubblicato(n, v) for n, v in firme.items() if "Mac" in n])
+esito, presi = giro(*tutti, linux_pubblicati(firmati=False))
+ver(esito == 0 and set(spinti) == {"ramo", fa.FLUSSO, "Jack-Linux.AppImage.firma", "versione-Jack-Linux.AppImage.txt", "Jack-Linux-ARM.AppImage.firma",
+                                   "versione-Jack-Linux-ARM.AppImage.txt"} and not any(x.endswith(".AppImage") for x in presi),
+    "i due pacchetti per Linux: due firme, senza scaricarli", esito, set(spinti), presi)
+ver(accetta("Jack-Linux.AppImage", appimage(BUONA)) and accetta("Jack-Linux-ARM.AppImage", appimage(BUONA, b"ARM"))
+    and not accetta("Jack-Linux.AppImage", appimage(BUONA, b"ARM")) and not accetta("Jack-Linux.AppImage", appimage(BUONA), VECCHIA),
+    "i Jack su Linux le accettano, ognuno la sua")
+for perche, linux in (("senza la versione in fondo", linux_pubblicati("", False)), ("compilato da un codice che non e' in main", linux_pubblicati(ESTRANEA, False)),
+                      ("con un'altra versione scritta accanto", linux_pubblicati(VECCHIA, False)), ("mai pubblicato", [])):
+    esito, _ = giro(*tutti, linux)
+    ver(esito == 1 and not spinti, f"Linux, {perche}: niente firma", esito, set(spinti))
 sys.argv.append("--prova")
 esito, _ = giro([pubblicato("Jack.exe", exe)], mac_pubblicati())
 sys.argv.remove("--prova")
@@ -173,7 +206,7 @@ flussi = RADICE / ".github" / "workflows"
 controllo = (RADICE / fa.FLUSSO).read_text(encoding="utf-8")
 der = base64.b64encode(bytes.fromhex("302a300506032b6570032100") + base64.b64decode(vera_dei_pc)).decode()
 ver(f"'{der}'" in controllo and f"branches: [{fa.RAMO}]" in controllo, "GitHub controlla con la chiave pubblica dei Jack installati")
-ver(all(f"controlla {r} {n} {v}" in controllo for r, n, v in fa.PACCHETTI), "...tutti e tre i pacchetti")
+ver(all(f"controlla {r} {n} {v}" in controllo for r, n, v in fa.PACCHETTI), "...tutti i pacchetti")
 ver(controllo.index("openssl pkeyutl -verify") < controllo.index("gh release upload")
     and controllo.index("upload jack-windows Jack.exe.firma") < controllo.index("upload jack-windows versione.txt"),
     "prima il controllo, poi le firme, e per ultima la versione che fa aggiornare i PC")

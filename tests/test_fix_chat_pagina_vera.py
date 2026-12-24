@@ -127,6 +127,7 @@ FINTO_SERVER = r'''
       return json(x ? { in_corso: true, testo: x.testo } : { in_corso: false });
     }
     if (percorso === "/api/chat/ferma") { if (S.suFerma) S.suFerma(); return json({}); }
+    if (percorso === "/api/chat/annulla-attesa") { const u = S.chat[JSON.parse(init.body).conv_id].pop(); return json({ tolto: true, testo: u.content, allegati: [], chat_tolta: false }); }
     if (percorso === "/api/chat" && metodo === "POST") return S.chatHandler(init.body, init.signal);
     // «Leggi ad alta voce»: risponde solo se lo scenario prepara la voce (S.voce); se no 404, come prima
     if (percorso === "/api/voce/parla" && metodo === "POST" && S.voce) return S.voce(JSON.parse(init.body || "{}"));
@@ -150,7 +151,7 @@ SCENARI = r'''
   const S = window.SERVER;
   const SENZA_RETE = "Connessione assente: riprova tra poco.";
   const tipoRiga = (r) => (r.classList.contains("utente") ? "U" : r.classList.contains("jack") ? "J" : "E");
-  const testoRiga = (r) => (r.querySelector(".testo-msg")?.textContent || r.querySelector(".msg")?.textContent || "").trim().slice(0, 44);
+  const testoRiga = (r) => (r.querySelector(".testo-msg")?.textContent || (r.querySelector(".msg") || r.querySelector(".scheda-testo"))?.textContent || "").trim().slice(0, 44);
   const righe = () => Array.from(messaggiEl.querySelectorAll(".riga")).map((r) => `${tipoRiga(r)}:${testoRiga(r)}`);
   const testoAvviso = () => { const a = document.getElementById("avviso"); return a.hidden ? "" : a.textContent; };
   const caricamento = () => messaggiEl.querySelector(".caricamento-conversazione");
@@ -365,8 +366,8 @@ SCENARI = r'''
       const riga = Array.from(messaggiEl.querySelectorAll(".riga.utente")).pop();
       await rimandaMessaggio(riga, "altra versione", []);
       const r = righe();
-      ver(r.length === 9 && r[6] === "U:testo corretto" && r[7] === "J:risposta alla domanda corretta" && r[8].startsWith("E:Jack ha avuto un problema") && !inviandoOra,
-        "riscrittura rifiutata dal server: la chat torna com'era, con l'errore sotto", r.join(" | "));
+      ver(r.length === 8 && r[6] === "U:testo corretto" && r[7] === "J:risposta alla domanda corretta" && testoAvviso() === "Jack ha avuto un problema: riprova tra poco." && !inviandoOra,
+        "riscrittura rifiutata dal server: la chat torna com'era, e un avviso dice perche'", `${testoAvviso()} ${r.join(" | ")}`);
     });
 
     await scenario("scrivi mentre la chat si apre", async () => {
@@ -404,7 +405,7 @@ SCENARI = r'''
       const r = righe();
       ver(!caricamento() && r.slice(0, 4).join(" | ") === "U:domanda C | J:risposta C | U:scrivo subito | J:risposta mentre caricava" && numMessaggi === 4,
         "a risposta finita la chat si carica per intero (prima «Caricamento…» restava per sempre)", r.join(" | ") + ` n=${numMessaggi}`);
-      ver(r.length === 5 && r[4].startsWith("E:Stai finendo i crediti") && messaggiEl.lastElementChild.classList.contains("crediti"),
+      ver(r.length === 5 && r[4].startsWith("E:Stai finendo i crediti") && messaggiEl.lastElementChild.classList.contains("riga-nota"),
         "l'avviso sui crediti resta sotto la risposta anche dopo la ricarica", r.join(" | "));
     });
 
@@ -499,9 +500,8 @@ SCENARI = r'''
         ver(quandoAggiornato(new Date().toISOString()) === "[t]oggi", "«oggi» nella pagina dei progetti passa dalla traduzione", quandoAggiornato(new Date().toISOString()));
         await apriConversazione("D");
         await finche(libero);
-        const div = aggiungiMessaggio("errore", "Errore sconosciuto");
-        ver(div.textContent.startsWith("[T]Errore sconosciuto"), "gli avvisi dentro la chat passano dalla traduzione", div.textContent);
-        div.parentElement.remove();
+        avviso("Copiato.");
+        ver(testoAvviso() === "[T]Copiato.", "gli avvisi passano dalla traduzione", testoAvviso());
         const mio = aggiungiMessaggio("user", "il mio testo", numMessaggi);
         ver(!mio.textContent.includes("[T]"), "i messaggi veri non si traducono mai", mio.textContent);
         mio.parentElement.remove();
@@ -633,11 +633,16 @@ SCENARI = r'''
       const lette = letture();
       for (let i = 0; i < 3; i++) dispatchEvent(new CustomEvent("jack-risposta", { detail: "ok" }));
       ver(await finche(() => pieno() === 24, 4000) && b.title === "24% usato" && letture() === lette + 1, "dopo una risposta si muove da sola; tre risposte di fila, una lettura", `${pieno()} ${letture() - lette}`);
+      const quantoManca = () => {
+        const minuti = Math.ceil((alle(0, 0, 1) - Date.now()) / 60000);
+        return new Intl.RelativeTimeFormat("it-IT").format(minuti < 60 ? minuti : Math.round(minuti / 60), minuti < 60 ? "minute" : "hour");
+      };
+      const tra = [quantoManca()]; // prima e dopo averlo aperto: nell'ultima ora del giorno puo' scattare un minuto nel mezzo
       b.click();
       await pausa(80);
+      tra.push(quantoManca());
       const t = riquadro()?.textContent || "";
-      const ore = Math.ceil((alle(0, 0, 1) - Date.now()) / 60000), tra = new Intl.RelativeTimeFormat("it-IT").format(ore < 60 ? ore : Math.round(ore / 60), ore < 60 ? "minute" : "hour");
-      ver(JSON.stringify(righe()) === JSON.stringify([`Oggi | 24% | Riparte a mezzanotte | ${tra}`, `Foto di oggi | 15% | Riparte a mezzanotte | ${tra}`]) && t.includes("Piano Gratis"),
+      ver(tra.some((x) => JSON.stringify(righe()) === JSON.stringify([`Oggi | 24% | Riparte a mezzanotte | ${x}`, `Foto di oggi | 15% | Riparte a mezzanotte | ${x}`])) && t.includes("Piano Gratis"),
         "riquadro di Gratis: oggi e le foto, in percentuale, quando ripartono e tra quanto", righe().join(" // "));
       ver(!/messagg|settimana|ultime ore|\d di \d/i.test(t) && riquadro().querySelectorAll(".uso-orbita").length === 2, "mai quanti messaggi; un'orbita per ogni limite", t);
       ver(b.getAttribute("aria-expanded") === "true" && riquadro().contains(document.activeElement), "il riquadro prende la tastiera");
@@ -699,12 +704,14 @@ SCENARI = r'''
       suona?.();
       ver(sveglie.length === 1 && quando > 7200000 - 5000 && quando < 7200000 + 25000 && await finche(() => pieno() === 0, 4000), "quando il limite riparte l'orbita torna a zero da sola", `${sveglie.length} ${quando} ${pieno()}`);
 
-      S.uso = { piano: "plus", media: media("plus", 100, 100), crediti: { senza_limiti: false, conta_ore: true, conta_settimana: true, ore_batteria: 6, batteria_piena_ts: alle(18, 40) / 1000,
+      const riparte = new Date(Date.now() + 70 * 60000), domani = riparte.getDate() === new Date().getDate() ? "" : "domani ";
+      const ora = `${String(riparte.getHours()).padStart(2, "0")}:${String(riparte.getMinutes()).padStart(2, "0")}`;
+      S.uso = { piano: "plus", media: media("plus", 100, 100), crediti: { senza_limiti: false, conta_ore: true, conta_settimana: true, ore_batteria: 6, batteria_piena_ts: riparte / 1000,
         giorno_riparte: iso(alle(0, 0, 1)), settimana_riparte: iso(alle(0, 0, 4)), regola: { batteria: 300, settimana: 1500 }, batteria_rimasti: 225, settimana_rimasti: 900, settimana_basta: true } };
       b.click();
       await finche(() => riquadro()?.textContent.includes("Piano Plus"), 4000);
       const p = righe();
-      ver(p.length === 3 && p[0] === "Questa settimana | 40% | Riparte lunedì | tra 4 giorni" && p[1].startsWith("Ultime ore | 25% | Torna a zero alle 18:40 | ") && p[2].startsWith("Foto di oggi | 100% | Riparte a mezzanotte | ") && riquadro().querySelectorAll(".uso-orbita").length === 3,
+      ver(p.length === 3 && p[0] === "Questa settimana | 40% | Riparte lunedì | tra 4 giorni" && p[1].startsWith(`Ultime ore | 25% | Torna a zero ${domani}alle ${ora} | tra 1 or`) && p[2].startsWith("Foto di oggi | 100% | Riparte a mezzanotte | ") && riquadro().querySelectorAll(".uso-orbita").length === 3,
         "da Plus in su: tre orbite, settimana, ultime ore e foto", p.join(" // "));
       ver(pieno() === 40 && b.dataset.uso === "", "l'orbita segna il limite piu' vicino; le foto finite non la muovono", pieno());
       const vera = window.apriImpostazioni;
@@ -724,6 +731,81 @@ SCENARI = r'''
       chiudiMenu();
       S.online = true;
       S.uso = null;
+    });
+
+    await scenario("il limite finito", async () => {
+      const scheda = () => document.querySelector(".barra-inferiore .limite");
+      const attesa = () => document.querySelector("#messaggi .riga-attesa");
+      const visibile = (el, classe) => !!el?.querySelector(classe)?.checkVisibility();
+      const scrivi = (t) => { inputEl.value = t; inputEl.dispatchEvent(new Event("input", { bubbles: true })); };
+      const mezzanotte = new Date(); mezzanotte.setHours(24, 0, 0, 0);
+      const uso = (usati) => ({ piano: "gratis", crediti: { senza_limiti: false, conta_ore: false, conta_settimana: false, giorno_riparte: mezzanotte.toISOString(),
+        regola: { batteria: 300, settimana: 350, giorno: 50 }, batteria_rimasti: 250, settimana_rimasti: 300, giorno_rimasti: 50 - usati,
+        fermo: usati < 50 ? null : { quale: "giorno", riparte_ts: mezzanotte / 1000 } } });
+      await apriConversazione("D");
+      await finche(libero);
+      const prima = S.chat.D.length;
+      S.uso = uso(50);
+      JackUso.presto(0);
+      ver(await finche(scheda, 4000) && scheda().textContent.startsWith("Hai finito l'uso di oggiRiparte a mezzanotte") && visibile(scheda(), ".limite-piani") && !visibile(scheda(), ".limite-aspetta"),
+        "limite finito: una scheda sopra la casella dice quando riparte, e fa vedere i piani", scheda()?.textContent);
+      scrivi("e domani?");
+      ver(visibile(scheda(), ".limite-aspetta") && !visibile(scheda(), ".limite-piani"), "con qualcosa di scritto: «Rispondimi appena riparte»", scheda()?.textContent);
+      let aspetta = "";
+      S.chatHandler = (corpo, signal) => {
+        aspetta = corpo.get("aspetta");
+        const attende = { perche: aspetta, ts: mezzanotte / 1000 };
+        S.chat.D.push({ ...S.msg("user", corpo.get("message")), extra: { attesa: attende } });
+        return S.sse([{ t: "conv", d: "D" }], { status: 200, corpo: { in_attesa: attende, conversation_id: "D" } }, signal);
+      };
+      scheda().querySelector(".limite-aspetta").click();
+      ver(await finche(attesa, 6000) && aspetta === "limite" && attesa().textContent === "Ti rispondo appena riparteRiparte a mezzanotteAnnulla" && inputEl.value === "" && !scheda().checkVisibility(),
+        "il messaggio resta in chat e aspetta; con la casella vuota la scheda si fa da parte", `${aspetta} ${attesa()?.textContent} ${inputEl.value}`);
+      attesa().querySelector("button").click();
+      ver(await finche(() => !attesa() && inputEl.value === "e domani?", 6000) && S.chat.D.length === prima, "«Annulla»: il messaggio torna nella casella", `${inputEl.value} ${righe().join(" | ")}`);
+      scrivi("");
+      S.uso = uso(3);
+      JackUso.presto(0);
+      ver(await finche(() => !scheda(), 4000), "ripartito il limite la scheda se ne va");
+      S.uso = null;
+    });
+
+    await scenario("come parla Jack", async () => {
+      const segnoDiRiga = (div) => div.querySelector(".testo-msg .segno")?.className || "";
+      await apriConversazione("D");
+      await finche(libero);
+      const lavoro = aggiungiMessaggio("assistant", "⏸ **Lavoro in pausa: Preventivo**\n\nRiprendo da solo lunedì."), compito = aggiungiMessaggio("user", "⏰ Leggimi le notizie");
+      ver(segnoDiRiga(lavoro) === "segno segno-jack" && segnoDiRiga(compito) === "segno segno-sveglia" && !/[⏸⏰]/.test(lavoro.textContent + compito.textContent),
+        "lavori e compiti: il segno dell'app al posto dell'emoji", `${segnoDiRiga(lavoro)} ${segnoDiRiga(compito)}`);
+      const fallita = aggiungiMessaggio("assistant", "_Non sono riuscito a rispondere: il servizio non ha risposto in tempo._");
+      ver(!!fallita.querySelector(".scheda-jack .segno-attento") && fallita.textContent.includes("Il servizio non ha risposto in tempo"), "risposta non riuscita: una scheda, col motivo", fallita.textContent);
+      [lavoro, compito, fallita].forEach((x) => x.parentElement.remove());
+      // Stretti come su un telefono: l'avviso lungo resta in riga con la casella, e col tasto «Riprova» la chat aperta arriva lo stesso in fondo.
+      const stretti = [document.querySelector(".barra-inferiore"), messaggiEl];
+      stretti.forEach((x) => { x.style.width = "390px"; });
+      avviso("Il messaggio non è arrivato a Jack: è di nuovo nella casella, rimandalo.", 60000);
+      // offsetWidth, non il rettangolo a schermo: mentre entra, l'avviso e' un po' rimpicciolito e sembrerebbe piu' stretto.
+      const largo = document.getElementById("avviso").offsetWidth, casella = document.getElementById("form-invio").offsetWidth;
+      ver(largo > 300 && largo <= casella, "un avviso lungo sta in riga con la casella, mai da bordo a bordo", `avviso ${largo}, casella ${casella}`);
+      togliAvviso();
+      S.chat.D.push(...Array.from({ length: 12 }, (_, i) => S.msg(i % 2 ? "assistant" : "user", "Una riga lunga abbastanza da riempire lo schermo di un telefono. ".repeat(3))),
+        S.msg("user", "e la porta?"), S.msg("assistant", "_Non sono riuscito a rispondere: il servizio non ha risposto in tempo. Riprova tra un minuto._"));
+      await apriConversazione("C");
+      await apriConversazione("D");
+      await finche(() => messaggiEl.querySelector(".scheda-jack .btn-rigenera"), 6000);
+      await pausa(400);
+      const manca = messaggiEl.scrollHeight - messaggiEl.scrollTop - messaggiEl.clientHeight;
+      ver(messaggiEl.scrollTop > 100 && manca <= 2, "una chat che finisce con una risposta non riuscita si apre proprio in fondo", `mancano ${manca} px`);
+      S.chat.D.splice(-14);
+      stretti.forEach((x) => { x.style.width = ""; });
+      const finestra = () => document.querySelector("dialog.finestra-app[open]");
+      let risposta = chiediConferma({ titolo: "Eliminare questa chat?", testo: "Non si può recuperare.", ok: "Elimina", pericolo: true });
+      ver(!!finestra() && finestra().textContent.includes("Eliminare questa chat?"), "«sei sicuro?» e' una finestra di Jack, non del sistema");
+      [...finestra().querySelectorAll("button")].find((b) => b.textContent === "Elimina").click();
+      ver((await risposta) === true && !finestra(), "«Elimina»: si'");
+      risposta = chiediConferma({ titolo: "Eliminare questa chat?", ok: "Elimina" });
+      finestra().querySelector(".btn-annulla").click();
+      ver((await risposta) === false, "«Annulla»: no");
     });
   }
 
@@ -955,9 +1037,9 @@ SCENARI = r'''
 })();
 '''
 
-MIEI = ("chat-base.js", "moto.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "passaggio.js", "chat-avvio.js", "uso.js")
+MIEI = ("chat-base.js", "moto.js", "chat-menu.js", "chat-messaggi.js", "chat-invio.js", "passaggio.js", "chat-avvio.js", "uso.js", "sistema.js", "limite.js")
 # (nome della prova, coda dell'indirizzo, quanti controlli almeno ci si aspetta)
-PROVE = [("tutto", "", 76), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
+PROVE = [("tutto", "", 88), ("avvio-con-copia", "", 4), ("avvio-senza-copia", "", 3), ("movimento", "", 25), ("parametro", "&testo=" + "a" * 550, 3)]
 
 
 def trova_browser():

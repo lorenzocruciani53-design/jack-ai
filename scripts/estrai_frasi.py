@@ -211,10 +211,10 @@ def frasi() -> list[str]:
     for s in _domande((RADICE / "app/disegni_chat.py").read_text(encoding="utf-8")):
         aggiungi(s)
     # Cosa legge chi ha Gratis quando il limite si avvicina o finisce: lo scrive il server, lo traduce la pagina.
-    for s in _tabella("crediti.py", "FRASI_GRATIS").values():
+    for s in [*_tabella("crediti.py", "FRASI_GRATIS").values(), *_tabella("crediti.py", "FRASI_FINITI").values()]:
         aggiungi(s)
     # I lavori (siti, app e giochi) e il credito: cosa risponde Jack nella chat, i nomi degli stili e dei gruppi di spesa.
-    for s in [*_tabella("crediti.py", "FRASI_SEMPLICI").values(), *_tabella("opere.py", "DICE").values(), *_tabella("credito.py", "GRUPPI").values(),
+    for s in [*_tabella("opere.py", "DICE").values(), *_tabella("credito.py", "GRUPPI").values(),
               *_tabella("credito.py", "NOTE").values(), _tabella("credito.py", "SITI"), *(v[0] for v in _tabella("siti.py", "STILI").values())]:
         aggiungi(s)
     # I nomi delle due chat che ogni Team ha da subito: li scrive il server (app/team_chat.py).

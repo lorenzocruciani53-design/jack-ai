@@ -177,6 +177,11 @@ def istantanea(utente: str, chat: str) -> dict | None:
     return {"parziale": "".join(r["pezzi"]), "g": r["g"], "n": len(r["pezzi"]), "passi": list(r["passi"])}
 
 
+def guarda(utente: str) -> bool:
+    """Ha una pagina di Jack aperta da qualche parte?"""
+    return bool(_PAGINE.get(utente))
+
+
 def in_corso(utente: str) -> list[str]:
     return [c for (u, c) in list(_RISPOSTE) if u == utente]
 

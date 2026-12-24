@@ -155,7 +155,9 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bdisegn|\bdipin|\bpaint\b|\bricopi", ("pc_disegna_foto", "pc_disegna_testo", "pc_salva_disegni")),
     (r"\bsalva(?:l[ioae]|mel[ioae]|re)?\b(?! che)|\brinomin|cambia\w* nome", ("pc_salva_disegni",)),
     (r"\bvolume\b|luminosit|\bmuto\b|\baudio\b|batteria|\bblocca\b", ("pc_impostazioni",)),
-    (r"\bclicc|\bprem[ie]|\bschermo\b|finestr|\bschermata", ("pc_elementi", "pc_clicca_elemento", "pc_scrivi_testo",
+    (r"\bcompil|\briempi|\bmodul[oi]\b|\biscriv(?!ere a)|\bspunt[ai]|\bpreno|\bvol[oi]\b|\btren[oi]\b|\bconfront|\bsit[oi]\b",
+     ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi")),
+    (r"\bclicc|\bprem[ie]|\bschermo\b|finestr|\bschermata", ("pc_passi", "pc_elementi", "pc_clicca_elemento", "pc_scrivi_testo",
                                                             "pc_premi_tasti", "pc_foto_schermo", "pc_leggi_schermo")),
 )]
 # Quanto deve somigliare la spiegazione di uno strumento alle parole dell'utente per mandarlo (una parola che c'e' in
@@ -302,7 +304,7 @@ def _argomenti_leggibili(call: dict) -> bool:
 # Strumenti che guardano soltanto: dopo questi, «ho mandato», «ho creato», «ho salvato» sono falsi.
 _SOLO_GUARDA = re.compile(
     r"^(ricerca_\w+|leggi_\w+|cerca_\w+|elenca_\w+|calcola|data_ora|meteo|prezzo_finanziario|lavori_in_sottofondo|"
-    r"pc_elementi|pc_finestre|pc_foto_schermo|pc_guarda_schermo|pc_leggi_schermo|pc_finestra_leggi|pc_scorri|pc_browser_(elementi|leggi|scorri)|"
+    r"pc_elementi|pc_finestre|pc_foto_schermo|pc_guarda_schermo|pc_leggi_schermo|pc_finestra_leggi|pc_scorri|pc_browser_(elementi|leggi|scorri|guarda|aspetta)|pc_aspetta|"
     r"\w+_(cerca|leggi|elenca|lista)|contatti_cerca|team_scadenze|mostra_\w+|piano|"
     # Guardano soltanto anche questi (21/12): prima contavano come azioni, e un «ho aggiunto l'evento» dopo aver solo
     # guardato il calendario passava per vero.

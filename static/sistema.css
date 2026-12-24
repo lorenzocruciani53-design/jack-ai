@@ -1,0 +1,151 @@
+/* Come Jack parla di se' (sistema.js, limite.js), uguale in Chat, Code e Team: avvisi, domande, errori, limiti, attese.
+   Tutti la stessa scheda chiara: fondo --bg-card, bordo sottile, un segno tondo davanti, il testo e al massimo un pulsante. */
+
+/* ---- il segno: fatto, attento, o l'orbita di Jack */
+.segno { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--segno-fondo, var(--accento-tenue)); color: var(--segno-colore, var(--accento)); }
+.segno .icona { width: 17px; height: 17px; stroke-width: 2.1; }
+.segno-fatto { --segno-colore: var(--ok); --segno-fondo: color-mix(in srgb, var(--ok) 13%, transparent); }
+.segno-attento { --segno-colore: #c96a00; --segno-fondo: color-mix(in srgb, #e57c00 14%, transparent); }
+html[data-tema="scuro"] .segno-attento { --segno-colore: #fbab3c; }
+:is(.testo-msg, .testo-msg > :first-child) > .segno { display: inline-grid; width: 24px; height: 24px; margin-inline-end: 9px; vertical-align: -6px; } /* i lavori in sottofondo, in chat */
+:is(.testo-msg, .testo-msg > :first-child) > .segno .icona { width: 15px; height: 15px; }
+.segno-rete { --segno-colore: var(--muto); --segno-fondo: var(--bg-tenue); }
+
+/* ---- l'avviso che compare un momento */
+.avviso {
+  position: fixed; inset: auto; left: 50%; bottom: var(--sopra, calc(24px + env(safe-area-inset-bottom))); transform: translateX(-50%); z-index: 1300; margin: 0;
+  display: flex; align-items: center; gap: 11px; width: max-content; max-width: min(440px, calc(100vw - 32px)); padding: 9px 17px 9px 10px;
+  border: 1px solid var(--bordo); border-radius: 18px; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande);
+  font-size: 0.92em; line-height: 1.4; overflow-wrap: anywhere; cursor: pointer;
+  animation: avviso-entra 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.avviso[hidden] { display: none; }
+.avviso.esce { animation: avviso-esce 0.18s ease-in forwards; }
+@keyframes avviso-entra { from { opacity: 0; transform: translate(-50%, 14px) scale(0.96); } }
+@keyframes avviso-esce { to { opacity: 0; transform: translate(-50%, 8px) scale(0.98); } }
+body:has(> .voce-schermo:not([hidden])) .avviso { bottom: calc(196px + env(safe-area-inset-bottom)); } /* sopra i pulsanti della voce, non addosso */
+
+/* ---- senza rete: la pillola in alto */
+.senza-rete {
+  position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 90;
+  display: flex; align-items: center; gap: 9px; width: max-content; max-width: calc(100vw - 24px); padding: 5px 15px 5px 6px;
+  border: 1px solid var(--bordo); border-radius: 999px; background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra);
+  font-size: 0.86em; line-height: 1.35; pointer-events: none;
+}
+.senza-rete[hidden] { display: none; }
+.senza-rete .segno { width: 26px; height: 26px; }
+
+/* ---- un pulsante che sta lavorando: la sua scritta, e l'anello che gira */
+.gira { pointer-events: none; }
+.gira::before {
+  content: ""; display: inline-block; flex: none; width: 0.95em; height: 0.95em; margin-inline-end: 8px; vertical-align: -0.13em;
+  border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; opacity: 0.85; animation: gira 0.75s linear infinite;
+}
+@keyframes gira { to { transform: rotate(360deg); } }
+
+/* ---- nella chat e sopra la casella: la risposta non riuscita, il limite finito, il messaggio che aspetta */
+.scheda-jack {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 13px; /* se una parola e' troppo lunga il pulsante va sotto */
+  width: 100%; max-width: 560px; padding: 12px 12px 12px 14px; border: 1px solid var(--bordo); border-radius: 18px;
+  background: var(--bg-card); color: var(--testo); line-height: 1.4; white-space: normal;
+}
+.scheda-jack > :first-child { flex: none; }
+.scheda-testo { flex: 1 1 108px; display: grid; gap: 2px; font-size: 0.93em; }
+.imp-scheda > .scheda-jack { max-width: none; border: 0; border-radius: 0; background: none; } /* e' gia' dentro una scheda */
+.scheda-jack strong { font-size: 1.02em; font-weight: 600; text-wrap: balance; }
+.scheda-jack small { color: var(--muto); font-size: 0.925em; }
+.scheda-jack small i { font-style: normal; }
+.scheda-tasto {
+  margin-inline-start: auto; min-height: 36px; padding: 7px 15px; border: 1px solid var(--bordo); border-radius: 12px;
+  background: none; color: var(--testo); font: inherit; font-size: 0.88em; font-weight: 550; cursor: pointer;
+}
+.scheda-tasto:hover { background: var(--bg-tenue); }
+.scheda-tasto.pieno { border-color: transparent; background: var(--accento); color: var(--accento-testo); }
+.scheda-tasto.pieno:hover { background: var(--accento); opacity: 0.92; }
+.scheda-orbita { width: 40px; height: 28px; overflow: visible; }
+
+/* Il limite finito, sopra la casella. Con qualcosa di scritto il pulsante e' «Rispondimi appena riparte», se no «Vedi i piani».
+   Con un messaggio che aspetta e la casella vuota non c'e': lo dice gia' la riga del messaggio. */
+.limite { margin: 0 auto 10px; max-width: calc(var(--larghezza-chat) - 2 * var(--spazio-laterale)); } /* quanto la casella */
+.limite.entra { animation: limite-entra 0.26s ease-out; }
+@keyframes limite-entra { from { opacity: 0; transform: translateY(8px); } }
+#messaggi:has(> .riga-attesa[data-perche="limite"]) ~ .barra-inferiore:has(#input-messaggio:placeholder-shown):not(:has(#allegato-anteprima:not([hidden]))) .limite { display: none; }
+.limite .uso-piccola { width: 46px; overflow: visible; }
+.limite .scheda-orbita { width: 46px; height: 32px; color: var(--pericolo); } /* nelle chat affiancate */
+.limite .scheda-orbita path { stroke: currentColor; }
+.limite .limite-aspetta, .barra-inferiore:has(#input-messaggio:not(:placeholder-shown), #allegato-anteprima:not([hidden])) .limite:has(.limite-aspetta) .limite-piani { display: none; }
+.barra-inferiore:has(#input-messaggio:not(:placeholder-shown), #allegato-anteprima:not([hidden])) .limite .limite-aspetta { display: block; }
+
+/* Il messaggio che aspetta: l'orbita respira piano finche' Jack non risponde. */
+.riga-attesa .scheda-orbita { color: var(--accento); }
+.scheda-orbita path { fill: none; stroke: color-mix(in srgb, var(--testo) 22%, transparent); stroke-width: 1.5; }
+.scheda-orbita circle { fill: var(--testo); }
+.scheda-orbita circle + circle { fill: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-animazioni="off"]) .riga-attesa .scheda-orbita { animation: respira 1.5s ease-in-out infinite alternate; }
+}
+@keyframes respira { from { opacity: 0.5; } to { opacity: 1; } }
+
+@media (max-width: 560px) {
+  /* Sul telefono una riga per scritta; il pulsante lungo va sotto, largo quanto la scheda */
+  .limite { column-gap: 11px; }
+  .limite .uso-piccola { width: 40px; }
+  .limite .limite-tra { display: none; }
+  .limite .limite-piani { padding-inline: 12px; }
+  .limite .limite-aspetta { flex: 1 0 100%; min-height: 44px; }
+}
+
+/* ---- le finestre dell'app: conferme, password, PIN, progetto… */
+.overlay-conferma { position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--velo); }
+.overlay-conferma[hidden] { display: none; }
+dialog.overlay-conferma { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: inherit; }
+dialog.overlay-conferma::backdrop { background: none; }
+.pannello-conferma {
+  width: 100%; max-width: 380px; padding: 22px; border: 1px solid var(--bordo); border-radius: 22px;
+  background: var(--bg-card); color: var(--testo); box-shadow: var(--ombra-grande);
+}
+.pannello-conferma.pannello-largo { max-width: 470px; }
+.pannello-conferma h3 { margin: 0 0 6px; font-size: 1.1em; font-weight: 650; }
+.pannello-conferma h3:has(+ .pannello-conferma-azioni) { margin-bottom: 16px; }
+.pannello-conferma p { margin: 0 0 16px; color: var(--muto); font-size: 0.92em; line-height: 1.5; text-wrap: pretty; }
+.pannello-conferma input, .pannello-conferma textarea, .campo-pieno {
+  width: 100%; margin-bottom: 10px; padding: 11px 13px; border: 1px solid var(--bordo-forte); border-radius: 12px;
+  background: var(--bg); color: var(--testo); font: inherit; font-size: 0.95em; outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.pannello-conferma textarea { resize: vertical; }
+.pannello-conferma input:focus, .pannello-conferma textarea:focus, .campo-pieno:focus { border-color: var(--accento); box-shadow: 0 0 0 3px var(--accento-tenue); }
+.pannello-conferma .errore-conferma { margin: -4px 0 10px; color: var(--pericolo); font-size: 0.84em; }
+.pannello-conferma-azioni { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.pannello-conferma-azioni button { padding: 10px 18px; border: none; border-radius: 12px; font: inherit; font-size: 0.92em; font-weight: 600; cursor: pointer; transition: transform 0.12s, filter 0.15s, background 0.15s; }
+.pannello-conferma-azioni button:active { transform: scale(0.96); }
+.btn-annulla { background: var(--bg-tenue); color: var(--testo); }
+.btn-annulla:hover { background: var(--bg-sopra); }
+.btn-confermo { background: var(--accento); color: var(--accento-testo); }
+.btn-confermo:hover { opacity: 0.9; }
+.btn-confermo.btn-pericolo { background: #d92d20; color: #fff; }
+.finestra-app-form input, .finestra-app-form textarea { margin-bottom: 10px; }
+.finestra-app-icona { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; margin-bottom: 12px; border-radius: 50%; }
+.finestra-app-icona .icona { width: 21px; height: 21px; }
+.finestra-app-icona.pericolo { background: color-mix(in srgb, var(--pericolo) 13%, transparent); color: var(--pericolo); }
+.overlay-conferma:not([hidden]) { animation: velo-entra 0.18s ease-out; }
+.overlay-conferma:not([hidden]) > .pannello-conferma { animation: finestra-entra 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+.finestra-app.esce { animation: velo-esce 0.16s ease-in forwards; }
+.finestra-app.esce > .pannello-conferma { animation: finestra-esce 0.16s ease-in forwards; }
+@keyframes velo-entra { from { opacity: 0; } }
+@keyframes velo-esce { to { opacity: 0; } }
+@keyframes finestra-entra { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
+@keyframes finestra-esce { to { opacity: 0; transform: translateY(6px) scale(0.97); } }
+.scuoti { animation: scuoti 0.32s; }
+@keyframes scuoti { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+@media (max-width: 560px) {
+  /* Sul telefono i due pulsanti si dividono la riga, alti quanto un dito */
+  .pannello-conferma-azioni { flex-wrap: wrap-reverse; margin-top: 8px; }
+  .pannello-conferma-azioni button { flex: 1 1 auto; min-height: 46px; font-size: 0.96em; white-space: nowrap; }
+}
+@media (pointer: coarse) { .pannello-conferma textarea { resize: none; } }
+
+html[data-animazioni="off"] :is(.avviso, .limite, .overlay-conferma, .pannello-conferma) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .avviso, .limite, .overlay-conferma, .overlay-conferma > .pannello-conferma { animation: none !important; }
+  .gira::before { animation-duration: 2.4s; }
+}

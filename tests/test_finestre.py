@@ -85,6 +85,11 @@ chk("un riquadro non chiude l'area protetta della pagina", 'if (!RIQUADRO) fetch
 chk("un riquadro vuoto non lascia chat vuote nell'elenco", "const senzaCrearla = RIQUADRO &&" in messaggi)
 chk("«Ehi Jack» ascolta solo nella pagina principale", '!document.documentElement.classList.contains("finestra") && localStorage.getItem(CH_CHIAMA)' in leggi("static/voce.js"))
 chk("un Jack nuovo non ricarica la pagina mentre si scrive in un riquadro", "window.JackFinestre?.liberi() === false" in leggi("static/app-nuova.js"))
+# Finito il limite, accanto uso.js non c'e': senza la scheda il messaggio tornerebbe nella casella senza dire perche' (23/12/2026).
+limite, uso = leggi("static/limite.js"), leggi("static/uso.js")
+chk("finito il limite, la scheda c'e' anche nel riquadro accanto", {"limite", "sistema"} <= s_chat_r & s_code_r and "fermo && window.JackUso" not in limite
+    and re.search(r'classList\.contains\("finestra"\)\) addEventListener\("jack-account", \(e\) => aggiorna\(', limite))
+chk("...e i conti nuovi li passa la pagina principale", "window.JackFinestre?.limite(d.crediti, d.piano)" in uso and ".JackLimite?.aggiorna(crediti, piano)" in offre)
 chk("una connessione sola per tutti", "madre.figli.add(io)" in leggi("static/diretta.js"))
 chk("una pagina lasciata non tiene occupata la connessione", 'addEventListener("pagehide", chiudi)' in leggi("static/diretta.js"))
 chk("ricaricando, la pagina riapre la chat che aveva e non la piu' recente", "if (tornando && !s.id) return;" in fin

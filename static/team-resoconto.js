@@ -58,9 +58,7 @@
   // «Esporta tutto»: si scarica dalla pagina, cosi' un errore diventa un messaggio (non un file di errore scaricato).
   async function esportaTutto(ev) {
     const bottone = ev.currentTarget;
-    bottone.disabled = true;
-    const prima = bottone.textContent;
-    bottone.textContent = "Preparo l'archivio…";
+    inCorso(bottone);
     try {
       const r = await fetch("/api/team/esporta");
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Non è andata: riprova tra poco.");
@@ -72,7 +70,7 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e) { T.avviso(e.message, true); }
-    finally { bottone.disabled = false; bottone.textContent = prima; }
+    finally { inCorso(bottone, false); }
   }
 
   // In Impostazioni: «Esporta tutto»

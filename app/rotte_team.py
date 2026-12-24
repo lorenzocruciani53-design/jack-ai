@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import argini, team, team_catalogo, team_chat, team_fatture, team_pagamenti, team_resoconto, team_schede, team_tavoli
-from .web_comune import _corpo_json, _pagina, _require_user
+from .web_comune import _corpo_json, _pagina, _require_user, pagina_che_non_ce
 
 router = APIRouter()
 
@@ -395,16 +395,19 @@ async def api_storico(request: Request, nome: str = ""):
 # --- la pagina del preventivo per il cliente (senza account) ------------------------------------------------
 _TESTATA_PUBBLICA = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer",
                      "X-Frame-Options": "DENY"}
-_NON_TROVATO = ("<!DOCTYPE html><html lang=it><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-                "<title>Non trovato</title><body style='font:16px system-ui;padding:40px;text-align:center;color:#555'>"
-                "Questo link non è valido o non esiste più.</body></html>")
+
+
+def _non_trovato() -> HTMLResponse:
+    pagina = pagina_che_non_ce("Questo link non è valido o non esiste più.")
+    pagina.headers.update(_TESTATA_PUBBLICA)
+    return pagina
 
 
 @router.get("/p/{token}", response_class=HTMLResponse)
 async def pagina_preventivo(token: str):
     pagina = await asyncio.to_thread(team_fatture.pagina_pubblica, token)
     if pagina is None:
-        return HTMLResponse(_NON_TROVATO, status_code=404, headers=_TESTATA_PUBBLICA)
+        return _non_trovato()
     return HTMLResponse(pagina, headers=_TESTATA_PUBBLICA)
 
 
@@ -412,7 +415,7 @@ async def pagina_preventivo(token: str):
 async def pdf_preventivo(token: str):
     trovato = await asyncio.to_thread(team_fatture._da_token, token)
     if not trovato:
-        return HTMLResponse(_NON_TROVATO, status_code=404, headers=_TESTATA_PUBBLICA)
+        return _non_trovato()
     t, doc = trovato
     dati = await asyncio.to_thread(team_fatture.crea_pdf, t, doc)
     return Response(dati, media_type="application/pdf", headers={**_TESTATA_PUBBLICA, "Content-Disposition":
@@ -435,7 +438,7 @@ async def accetta_preventivo(request: Request, token: str):
             from html import escape
             pagina = pagina.replace("<form", f"<p class=no>{escape(str(exc))}</p><form", 1)
     if pagina is None:
-        return HTMLResponse(_NON_TROVATO, status_code=404, headers=_TESTATA_PUBBLICA)
+        return _non_trovato()
     return HTMLResponse(pagina, headers=_TESTATA_PUBBLICA)
 
 

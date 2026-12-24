@@ -19,7 +19,8 @@
     if (testo != null) e.textContent = testo;
     return e;
   };
-  const NOMI = { in_corso: "In corso", fatto: "Finito", fallito: "Non riuscito", fermato: "Fermato", interrotto: "Riparte a breve", attesa: "In attesa" };
+  const NOMI = { in_corso: "In corso", fatto: "Finito", fallito: "Non riuscito", fermato: "Fermato", interrotto: "Riparte a breve", attesa: "In attesa", pausa: "In pausa" };
+  const gira = (l) => l.stato === "in_corso" || l.stato === "interrotto";
   // Lo stato sta in una riga con la durata («Finito · 3 min»): il traduttore della pagina non la riconosce
   // intera, quindi il nome dello stato si traduce qui (in italiano resta com'e').
   const tr = (frase) => (window.traduciTesto ? window.traduciTesto(frase) : frase);
@@ -51,14 +52,16 @@
 
   function disegnaPillola() {
     centra();
-    const inCorso = lavori.filter((l) => l.stato === "in_corso" || l.stato === "interrotto");
-    const nuoviFiniti = lavori.filter((l) => l.stato !== "in_corso" && l.stato !== "interrotto" && !visti.has(l.id));
-    pillola.hidden = !inCorso.length && !nuoviFiniti.length && !aperto;
+    const inCorso = lavori.filter(gira);
+    const nuovi = lavori.filter((l) => !gira(l) && !visti.has(l.id));
+    const nuoviFiniti = nuovi.filter((l) => l.stato !== "pausa");
+    pillola.hidden = !inCorso.length && !nuovi.length && !aperto;
     pillola.classList.toggle("gira", inCorso.length > 0);
     pillola.classList.toggle("pronto", !inCorso.length && nuoviFiniti.length > 0);
     pillola.querySelector(".lavori-pillola-testo").textContent = inCorso.length
       ? (inCorso.length === 1 ? "Jack sta lavorando" : `Jack sta facendo ${inCorso.length} lavori`)
-      : nuoviFiniti.length ? (nuoviFiniti.length === 1 ? "Lavoro finito" : `${nuoviFiniti.length} lavori finiti`) : "Lavori";
+      : nuoviFiniti.length ? (nuoviFiniti.length === 1 ? "Lavoro finito" : `${nuoviFiniti.length} lavori finiti`)
+      : nuovi.length ? "Lavoro in pausa" : "Lavori";
   }
 
   function disegnaScheda() {
@@ -86,22 +89,22 @@
         for (const p of l.parti) parti.append(el("span", `lavoro-parte parte-${p.stato}`, p.titolo));
         card.append(parti);
       }
-      if (l.stato === "in_corso" && l.passi.length) {
+      if ((l.stato === "in_corso" || l.stato === "pausa") && l.passi.length) {
         const passi = el("ul", "lavoro-passi");
-        l.passi.slice(-3).forEach((p, i, a) => passi.append(el("li", i === a.length - 1 ? "ultimo" : "", p)));
+        l.passi.slice(l.stato === "pausa" ? -1 : -3).forEach((p, i, a) => passi.append(el("li", i === a.length - 1 ? "ultimo" : "", p)));
         card.append(passi);
       } else if (l.anteprima) {
         card.append(el("p", "lavoro-anteprima", l.anteprima + "…"));
       }
       const azioni = el("div", "lavoro-azioni");
-      const vai = el("button", "lavoro-btn", l.stato === "in_corso" ? "Apri la chat" : "Leggi il risultato");
+      const vai = el("button", "lavoro-btn", l.stato === "in_corso" || l.stato === "pausa" ? "Apri la chat" : "Leggi il risultato");
       vai.type = "button";
       vai.onclick = () => {
         visti.add(l.id); salvaVisti(); apri(false);
         if (typeof apriDaElenco === "function") apriDaElenco(conversazioni.find((c) => c.id === l.conv_id) || { id: l.conv_id });
       };
       azioni.append(vai);
-      if (l.stato === "in_corso") {
+      if (l.stato === "in_corso" || l.stato === "pausa") {
         const ferma = el("button", "lavoro-btn ferma", "Ferma");
         ferma.type = "button";
         ferma.onclick = async () => {
@@ -164,16 +167,15 @@
         lavori = (await r.json()).lavori || [];
         for (const l of lavori) {
           const prima = statiPrima.get(l.id);
-          if (prima === "in_corso" && l.stato === "fatto") appenaFinito(l);
+          if (prima === "in_corso" && (l.stato === "fatto" || l.stato === "pausa")) appenaFinito(l);
           statiPrima.set(l.id, l.stato);
         }
         disegnaPillola();
         if (aperto) disegnaScheda();
       }
     } catch {}
-    const gira = lavori.some((l) => l.stato === "in_corso" || l.stato === "interrotto");
     // Spesso solo se un lavoro e' davvero in corso; se no un giro ogni 2 minuti (prima ogni 30 secondi, anche a vuoto).
-    timer = setTimeout(aggiorna, gira ? (aperto ? 3000 : 6000) : 120000);
+    timer = setTimeout(aggiorna, lavori.some(gira) ? (aperto ? 3000 : 6000) : 120000);
   }
 
   // Dopo un messaggio Jack puo' aver appena avviato un lavoro: si guarda una volta mentre risponde e appena

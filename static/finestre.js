@@ -407,7 +407,6 @@
       document.body.style.paddingInlineEnd = `${daDestra() ? r.x : innerWidth - r.x - r.l}px`;
       const sopra = { marginTop: `${r.y}px`, marginBottom: `${innerHeight - r.y - r.a}px` };
       Object.assign(area.style, sopra);
-      if (TEAM) perId("tm-avviso").style.left = `${r.x + r.l / 2}px`;
       const voce = document.querySelector("body > .voce-schermo");
       if (voce) for (const k in r) voce.style.setProperty(`--rq-${k}`, `${r[k]}px`);
       for (const el of pannelli()) {
@@ -435,7 +434,6 @@
         radice.classList.remove("rq-attiva", "rq-grande", "rq-sola", "rq-menu", "rq-media", "rq-stretta", "rq-avviso", "rq-senza-qui", "rq-qui-nascosta");
         davantiAQui.style.width = document.body.style.paddingInlineEnd = "";
         for (const el of [area, ...pannelli()]) for (const k of LIBERI) el.style[k] = "";
-        if (TEAM) perId("tm-avviso").style.left = "";
         qui.posto = null;
         comandi(qui)?.grande(false);
         dispatchEvent(new Event("jack-riquadro"));
@@ -1003,6 +1001,8 @@
         for (const p of tutti()) if (p !== di(w)) comandi(p)?.zitta();
       },
       suona(w) { for (const p of tutti()) if (p !== di(w)) comandi(p)?.inPausa(); }, // una sola voce di Jack alla volta
+      // I conti dell'uso li legge la pagina principale (uso.js): un limite finito, o ripartito, si vede in ogni riquadro (limite.js).
+      limite(crediti, piano) { for (const p of tutti()) if (!p.qui && p.pronta) p.telaio.contentWindow.JackLimite?.aggiorna(crediti, piano); },
       microfono: (usato) => dispatchEvent(new CustomEvent("jack-microfono", { detail: usato })),
       menu: () => (TEAM ? perId("tm-apri-menu")?.click() : apriSidebar()),
       impostazioni: (...a) => { if (window.apriImpostazioni) window.apriImpostazioni(...a); else location.href = `/chat?impostazioni=${a[0] || ""}`; },

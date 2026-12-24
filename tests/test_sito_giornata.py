@@ -130,11 +130,19 @@ DOPO = r'''
   }).map((b) => b.textContent);
   const lavoro = async (ms) => { const [f, t] = [window.__fotogrammi, window.__timer]; await aspetta(ms); return [window.__fotogrammi - f, window.__timer - t - 1]; }; // quanto lavora lo script in quel tempo (tolto il mio)
   try {
-    await aspetta(2200);
+    // Le misure della scena arrivano col primo fotogramma, che col tempo finto e una macchina lenta puo' tardare: lo si aspetta davvero, a orologio finto fermo
+    let disegnato = false; new ResizeObserver(() => { disegnato = true; }).observe($(".g-arco"));
+    for (let k = 0, x = 0; k < 20000 && !disegnato; k++) { for (let i = 0; i < 2e5; i++) x += i % 7; window.__x = x; await new Promise((f) => { const c = new MessageChannel(); c.port1.onmessage = f; c.port2.postMessage(0); }); }
+    await aspetta(60); const salita = $(".g-sole").getAnimations().find((x) => x.effect.getKeyframes()[0]?.transform);
+    await aspetta(2140);
     ver([...document.fonts].some((f) => f.status === "loaded"), "il carattere e' quello del sito", [...document.fonts].map((f) => f.family + " " + f.status));
     ver(radice.scrollWidth <= innerWidth, "niente esce di lato", [radice.scrollWidth, innerWidth]);
     ver($$(".g-carta > * > *").length > 9 && $$(".g-carta > * > *").every((e) => e.matches(window.__pezzi)), "ogni pezzo dell'anteprima ha il suo nome negli stili", $$(".g-carta > * > *").filter((e) => !e.matches(window.__pezzi)).map((e) => e.outerHTML.slice(0, 60)));
-    if (prova !== "ferma") ver(fuoriArco() < .02, "il sole sta sull'arco disegnato", fuoriArco());
+    if (prova !== "ferma") {
+      ver(fuoriArco() < .02, "il sole sta sull'arco disegnato", fuoriArco());
+      const a = arco(), v = $(".g-volta").getBoundingClientRect(), fuori = salita?.effect.getKeyframes().map((t) => { const [x, y] = t.transform.match(/-?[\d.]+(?=px)/g).map(Number); return Math.hypot((v.x + x - a.x) / a.rx, (v.y + y - a.y) / a.ry) - 1; }).filter((x) => Math.abs(x) > .02);
+      ver(fuori && !fuori.length, "e ci sta anche mentre sale, dall'alba alla tua ora", fuori || "nessun viaggio");
+    }
     if (innerWidth <= 900) ver($$(".g-tu b").length === 5 && !coperti().length, "a nessuna ora il sole passa sopra il titolo", coperti());
     if (prova === "finestra") { // una finestra a meta' schermo, o un tablet girato
       const primo = $(".g-fisso .bottone.primo.solo-nuovi").getBoundingClientRect(), ore = $(".g-ore").getBoundingClientRect();
@@ -229,8 +237,8 @@ DOPO = r'''
 '''
 TESSERA = json.dumps({"g": "2026-12-16", "p": "pro", "dal": "2026-12-19"})
 # (prova, ora, chi guarda, misura della finestra, opzioni in piu', quanti controlli almeno)
-PROVE = [("computer", "10:30", "", "1440,900", [], 40), ("telefono", "10:30", "", "520,900", [], 34), ("finestra", "12:00", "", "860,780", [], 7), ("giri", "10:30", "", "1280,800", [], 8),
-         ("chi-paga", "22:00", TESSERA, "520,900", [], 11), ("ferma", "13:00", "", "1280,900", ["--force-prefers-reduced-motion"], 9)]
+PROVE = [("computer", "10:30", "", "1440,900", [], 41), ("telefono", "10:30", "", "520,900", [], 35), ("finestra", "12:00", "", "860,780", [], 8), ("giri", "10:30", "", "1280,800", [], 9),
+         ("chi-paga", "22:00", TESSERA, "520,900", [], 12), ("ferma", "13:00", "", "1280,900", ["--force-prefers-reduced-motion"], 9)]
 
 
 def trova_browser():

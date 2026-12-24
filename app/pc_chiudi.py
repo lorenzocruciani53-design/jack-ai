@@ -20,7 +20,8 @@ import os
 import re
 import time
 
-from . import dove_app, elementi, mac, mano
+from . import dove_app, elementi, mano, parole_pc
+from .strato import mac
 from . import pc_schermo as ps
 
 ATTESA = 4.0      # secondi per vederla sparire
@@ -29,7 +30,7 @@ MASSIMO = 15      # quante finestre o schede al massimo in una volta
 # Come li chiama l'utente -> il nome usato qui sotto.
 ALIAS = {
     "google chrome": "chrome", "microsoft edge": "edge", "msedge": "edge", "mozilla firefox": "firefox",
-    "mozilla": "firefox", "microsoft word": "word", "microsoft excel": "excel", "microsoft powerpoint": "powerpoint",
+    "mozilla": "firefox", "chromium": "chrome", "microsoft word": "word", "microsoft excel": "excel", "microsoft powerpoint": "powerpoint",
     "power point": "powerpoint", "notepad": "blocco note", "blocco appunti": "blocco note", "blocco notes": "blocco note",
     "esplora risorse": "esplora file", "esplora": "esplora file", "file explorer": "esplora file", "calc": "calcolatrice",
     "calculator": "calcolatrice", "visual studio code": "vs code", "vscode": "vs code", "task manager": "gestione attivita",
@@ -42,15 +43,15 @@ PROGRAMMI = {
     "brave": ("brave.exe",), "word": ("winword.exe",), "excel": ("excel.exe",), "powerpoint": ("powerpnt.exe",),
     "paint": ("mspaint.exe",), "blocco note": ("notepad.exe",), "esplora file": ("explorer.exe",),
     "vs code": ("code.exe",), "gestione attivita": ("taskmgr.exe",), "vlc": ("vlc.exe",), "zoom": ("zoom.exe",),
-    "steam": ("steam.exe", "steamwebhelper.exe"), "obs": ("obs64.exe", "obs32.exe"), "acrobat": ("acrobat.exe", "acrord32.exe"),
+    "vivaldi": ("vivaldi.exe",), "safari": ("safari.exe",), "steam": ("steam.exe", "steamwebhelper.exe"), "obs": ("obs64.exe", "obs32.exe"), "acrobat": ("acrobat.exe", "acrord32.exe"),
     "photoshop": ("photoshop.exe",), "terminale": ("windowsterminal.exe",),
 }
 # Le app che si chiamano in un altro modo se Windows e' in inglese.
 TITOLI = {"calcolatrice": ("calcolatrice", "calculator"), "impostazioni": ("impostazioni", "settings"),
           "blocco note": ("blocco note", "notepad"), "foto": ("foto", "photos"), "orologio": ("orologio", "clock")}
-BROWSER = {"chrome": "Chrome", "edge": "Edge", "firefox": "Firefox", "opera": "Opera", "brave": "Brave"}
+BROWSER = {"chrome": "Chrome", "edge": "Edge", "firefox": "Firefox", "opera": "Opera", "brave": "Brave", "vivaldi": "Vivaldi", "safari": "Safari"}
 _NOMI_BROWSER = {PROGRAMMI[k][0]: v for k, v in BROWSER.items()}
-_CODA_BROWSER = re.compile(r"(?i)\s*[-–—]\s*(google chrome|microsoft\s*edge|mozilla firefox|opera|brave)(?:\s*[-–—]\s*[^-–—]{1,40})?$")
+_CODA_BROWSER = re.compile(r"(?i)\s*[-–—]\s*(google chrome|chromium|microsoft\s*edge|mozilla firefox|opera|brave|vivaldi)(?:\s*[-–—]\s*[^-–—]{1,40})?$")
 # Editor e terminali: il nome di un file nel titolo («server.py - Visual Studio Code») non basta per chiuderli, dentro c'e' del
 # lavoro in corso o un programma che gira. Si chiudono solo se l'utente dice proprio loro.
 _DELICATI = re.compile(r"^(?:code|devenv|idea64|pycharm64|sublime_text|notepad\+\+|windowsterminal|cmd|powershell|pwsh|wt|conhost|py(?:thonw?)?[\d.]*)\.exe$")
@@ -66,7 +67,9 @@ _SCELTE = re.compile(r"(?i)^(salva( con nome)?|non salvare( le modifiche)?|annul
                      r"cancel|leave|stay|ok|continua|esci comunque|chiudi comunque|termina adesso|chiudi tutte le schede|"
                      r"chiudi scheda corrente)$")
 # Sul Mac a un documento mai salvato si risponde «Elimina» (o «Delete»), e i pulsanti possono finire coi puntini («Salva…»).
-_NON_SALVARE_MAC = re.compile(r"(?i)^(non salvare|don['’]?t save|elimina|delete|annulla le modifiche|revert changes)$")
+# Su Linux ogni scrivania ha le sue parole: «Chiudi senza salvare», «Scarta».
+_NON_SALVARE_MAC = re.compile(r"(?i)^(non salvare|don['’]?t save|elimina|delete|annulla le modifiche|revert changes|(?:chiudi|esci) senza salvare|"
+                              r"(?:close|quit) without saving|scarta(?: (?:tutto|le modifiche))?|discard(?: (?:all|changes))?|abbandona(?: le modifiche)?)$")
 
 
 # ------------------------------------------------------------------ Windows (le prove li sostituiscono)
@@ -75,8 +78,9 @@ def _finestre() -> list[dict]:
     """Le finestre che si vedono davvero: quelle «coperte» (un'app dello Store sospesa) per Windows sono aperte, ma
     l'utente non le vede. {"hwnd", "titolo", "exe"}"""
     tutte = dove_app.finestre()
-    if os.name != "nt" or mac.SU_MAC:
-        return tutte
+    if os.name != "nt" or mac.altrove():
+        domande = {f["numero"] for f in mac.finestre() if f.get("di")} if mac.altrove() else ()  # su Linux si sa: se ne vanno con la loro finestra
+        return [f for f in tutte if f["hwnd"] not in domande] or tutte
     return [f for f in tutte if not _coperta(f["hwnd"]) and _classe(f["hwnd"]).lower() not in _NON_FINESTRE]
 
 
@@ -148,7 +152,7 @@ def _x_della_scheda(U, auto, scheda):
                               auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_ButtonControlTypeId))
     for i in range(pulsanti.Length):
         p = pulsanti.GetElement(i)
-        if re.match(r"(?i)\s*(chiudi|close)\b", p.CurrentName or ""):
+        if parole_pc.CHIUDE.search(p.CurrentName or ""):
             return p
     return None
 
@@ -156,7 +160,7 @@ def _x_della_scheda(U, auto, scheda):
 def _schede(hwnd: int) -> list[dict]:
     """Le schede di una finestra del browser: [{"id", "nome"}]. Vuoto = non si leggono (una finestra del browser aperta ne
     ha sempre almeno una)."""
-    if mac.SU_MAC:
+    if mac.altrove():
         return []
     try:
         U, auto, _u = elementi._uia()
@@ -213,7 +217,7 @@ def _chiudi_scheda(hwnd: int, scheda: dict) -> bool:
 def mostra_scheda(hwnd: int, titolo: str, quale: int = 0) -> bool:
     """Mette davanti, dentro la sua finestra, la scheda con quel titolo (la «quale»-esima, se ce n'e' piu' d'una), senza mouse.
     False = non c'e'."""
-    if mac.SU_MAC:
+    if mac.altrove():
         return False
     try:
         U, auto, _u = elementi._uia()
@@ -240,8 +244,8 @@ def _con_la_tastiera(b: dict) -> bool:
             return False
     pg = ps._pg()
     mano.prima_di_agire(tastiera=True)
-    if mac.SU_MAC and b["tipo"] == "finestra" and b["dove"] in BROWSER.values():
-        pg.hotkey("cmd", "shift", "w")  # tutta la finestra del browser: cmd+w chiuderebbe solo la scheda davanti
+    if mac.altrove() and b["tipo"] == "finestra" and b["dove"] in BROWSER.values():
+        pg.hotkey("cmd" if mac.SU_MAC else "ctrl", "shift", "w")  # tutta la finestra del browser: cmd+w chiuderebbe solo la scheda davanti
     else:
         pg.hotkey("ctrl", "w")  # sul Mac diventa cmd+w
     mano.mio()
@@ -250,29 +254,83 @@ def _con_la_tastiera(b: dict) -> bool:
 
 def _scelta(nome: str) -> bool:
     """E' il pulsante di una domanda («Salva», «Annulla»)?"""
-    n = nome.strip().rstrip("….").strip() if mac.SU_MAC else nome.strip()
-    return bool(_SCELTE.match(n) or mac.SU_MAC and _NON_SALVARE_MAC.match(n))
+    n = nome.strip().rstrip("….").strip() if mac.altrove() else nome.strip()
+    return bool(_SCELTE.match(n) or parole_pc.RISPOSTE.match(n) or mac.altrove() and _senza_salvare(n))
+
+
+def _senza_salvare(nome: str) -> bool:
+    """E' il pulsante che chiude senza salvare?"""
+    n = nome.strip()
+    if parole_pc.NON_SALVARE.match(n):
+        return True
+    return bool(_NON_SALVARE_MAC.match(n) or parole_pc.ELIMINA.match(n)) if mac.altrove() else bool(_NON_SALVARE.match(n))
+
+
+# Nelle domande di Windows i tre pulsanti hanno un nome interno uguale in ogni lingua: nelle finestre di sempre 6 = si', 7 = no, 2 = annulla; in quelle nuove
+# Primary, Secondary e Close. Con tutti e tre insieme la domanda e' «vuoi salvare?»; con due soli puo' essere qualunque cosa.
+_INTERNI = {"6": "si", "commandbutton_6": "si", "primarybutton": "si", "7": "no", "commandbutton_7": "no", "secondarybutton": "no",
+            "2": "annulla", "commandbutton_2": "annulla", "closebutton": "annulla"}
+
+
+def _tre_risposte(hwnd: int) -> dict:
+    """I pulsanti «Salva», «Non salvare» e «Annulla» trovati dal nome interno, in qualunque lingua. {} = quella domanda non c'e'."""
+    if mac.altrove():
+        return {}
+    try:
+        U, auto, _u = elementi._uia()
+        trovati = auto.ElementFromHandle(hwnd).FindAll(
+            U.TreeScope_Descendants, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_ButtonControlTypeId))
+        tre = {}
+        for i in range(trovati.Length):
+            b = trovati.GetElement(i)
+            quale = _INTERNI.get((b.CurrentAutomationId or "").lower())
+            if quale:
+                tre.setdefault(quale, b)
+        return tre if len(tre) == 3 else {}
+    except Exception:  # noqa: BLE001 - finestra chiusa intanto, componente che manca
+        return {}
+
+
+def _chiede_lei(hwnd: int) -> bool:
+    """Sul Mac e su Linux la domanda e' una finestra a parte dello stesso programma: se e' davanti si legge quella."""
+    if not mac.altrove():
+        return False
+    try:
+        tutte = mac.finestre()
+        sua = next((w for w in tutte if w["numero"] == hwnd), None)
+        return sua is None or tutte[0]["pid"] == sua["pid"] and tutte[0].get("di", 0) in (0, hwnd)  # la domanda di un altro documento non e' la sua
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _dentro(hwnd: int) -> list[dict]:
+    sua = mac.sua_domanda(hwnd) if mac.altrove() and not mac.SU_MAC else hwnd  # su Linux la domanda dice di chi e', anche se davanti c'e' altro
+    return elementi._interroga(finestra=sua if sua != hwnd or not _chiede_lei(hwnd) else None)["elementi"]
 
 
 def _domanda(hwnd: int) -> tuple[str, list[str]]:
     """Cosa chiede la finestra che non si e' chiusa («Salvare le modifiche?») e i pulsanti per rispondere."""
     try:
-        el = elementi._interroga(finestra=hwnd)["elementi"]
+        el = _dentro(hwnd)
     except Exception:  # noqa: BLE001
         return "", []
     scelte = list(dict.fromkeys(e["n"].strip() for e in el if e["t"] == "Button" and _scelta(e["n"])))
+    if not any(_senza_salvare(n) for n in scelte):
+        scelte = list(dict.fromkeys([(b.CurrentName or "").strip() for b in _tre_risposte(hwnd).values()] + scelte))
     testi = [" ".join(e["n"].split()) for e in el if e["t"] == "Text" and 6 < len(e["n"]) < 240]
     frase = next((t for t in testi if "?" in t), "") or next(
         (t for t in testi if re.search(r"(?i)salva|save|modific|uscire|chiud", t)), "")
     return (frase, scelte) if scelte else ("", [])
 
 
-def _premi_risposta(hwnd: int, quale: re.Pattern) -> bool:
+def _premi_risposta(hwnd: int) -> bool:
     """Preme il pulsante della domanda («Non salvare») senza mouse (sul Mac col mouse)."""
-    if mac.SU_MAC:
+    if mac.altrove():
         try:
-            suoi = [e for e in elementi._interroga()["elementi"] if e["t"] == "Button" and _scelta(e["n"])]
-            scelto = next((e for e in suoi if _NON_SALVARE_MAC.match(e["n"].strip())), None)
+            if not _chiede_lei(hwnd):  # davanti c'e' un altro programma, che puo' avere una domanda uguale
+                dove_app.davanti(hwnd)
+            suoi = [e for e in _dentro(hwnd) if e["t"] == "Button" and _scelta(e["n"])]
+            scelto = next((e for e in suoi if _senza_salvare(e["n"])), None)
             if scelto is None or len(suoi) < 2:  # un «Elimina» da solo non e' la risposta a «vuoi salvare?»
                 return False
             dove_app.clicca(scelto["x"], scelto["y"])
@@ -283,13 +341,12 @@ def _premi_risposta(hwnd: int, quale: re.Pattern) -> bool:
         U, auto, _u = elementi._uia()
         trovati = auto.ElementFromHandle(hwnd).FindAll(
             U.TreeScope_Descendants, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_ButtonControlTypeId))
-        for i in range(trovati.Length):
-            b = trovati.GetElement(i)
-            if quale.match((b.CurrentName or "").strip()):
-                p = b.GetCurrentPattern(U.UIA_InvokePatternId)
-                if p:
-                    p.QueryInterface(U.IUIAutomationInvokePattern).Invoke()
-                    return True
+        tutti = [trovati.GetElement(i) for i in range(trovati.Length)]
+        for b in [b for b in tutti if _senza_salvare(b.CurrentName or "")] or [b for b in [_tre_risposte(hwnd).get("no")] if b]:
+            p = b.GetCurrentPattern(U.UIA_InvokePatternId)
+            if p:
+                p.QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+                return True
     except Exception:  # noqa: BLE001
         pass
     return False
@@ -328,7 +385,7 @@ def _e_programma(nome: str, exe: str) -> bool:
     l'utente puo' chiamare in italiano."""
     if exe in PROGRAMMI.get(nome, (nome.replace(" ", "") + ".exe",)):
         return True
-    return mac.SU_MAC and dove_app._piatto(exe) in {dove_app._piatto(nome), dove_app._piatto(mac.APP_ITALIANE.get(nome, nome))}
+    return mac.altrove() and dove_app._piatto(exe) in {dove_app._piatto(nome), dove_app._piatto(mac.APP_ITALIANE.get(nome, nome))}
 
 
 def _somiglia(nome: str, titolo: str) -> int:
@@ -351,7 +408,7 @@ def e_jack(titolo: str, exe: str = "") -> bool:
 
 def _browser(f: dict) -> str:
     """«Chrome», «Edge»... se la finestra e' di un browser, se no ""."""
-    if mac.SU_MAC:
+    if mac.altrove():
         return BROWSER.get(dove_app._browser_di(f), "")
     if not _CODA_BROWSER.search(f["titolo"].replace("​", "")):
         return ""  # un sito installato come app («WhatsApp Web» in una finestra sua, senza schede): e' una finestra
@@ -386,7 +443,7 @@ def trova(cosa: str) -> tuple[str, list[dict]]:
         return "jack", []
     tutte = _finestre()
     if nome in _DAVANTI:
-        f = (tutte[0] if tutte else None) if mac.SU_MAC else next((x for x in tutte if x["hwnd"] == _davanti()), None)
+        f = next(iter(dove_app.finestre()), None) if mac.altrove() else next((x for x in tutte if x["hwnd"] == _davanti()), None)
         if not f:
             return "niente", []
         if e_jack(f["titolo"], f["exe"]):
@@ -453,7 +510,7 @@ def _breve(nome: str, n: int = 60) -> str:
 
 def _c_e_ancora(b: dict) -> bool:
     """La scheda o la finestra c'e' ancora? Se non si riesce a guardare vale si': «chiuso» si dice solo se si e' visto."""
-    if mac.SU_MAC:
+    if mac.altrove():
         try:
             sua = next((f for f in mac.finestre() if f["numero"] == b["hwnd"]), None)
         except Exception:  # noqa: BLE001
@@ -474,18 +531,25 @@ def _c_e_ancora(b: dict) -> bool:
 
 def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
     """Chiude una scheda o una finestra e aspetta di non vederla piu'. None = chiusa; se no {"nome", "perche", "scelte"}."""
-    if b["tipo"] == "scheda" or mac.SU_MAC:
-        if mac.SU_MAC and not _c_e_ancora(b):  # se n'e' andata con quella di prima (la domanda «vuoi salvare?» e' una finestra)
+    risposto = False
+    if b["tipo"] == "scheda" or mac.altrove():
+        if mac.altrove() and not _c_e_ancora(b):  # se n'e' andata con quella di prima (la domanda «vuoi salvare?» e' una finestra)
             return None
-        if not ((not mac.SU_MAC and _chiudi_scheda(b["hwnd"], b)) or _con_la_tastiera(b)):
+        if mac.altrove() and b["tipo"] == "finestra" and senza_salvare and _domanda(b["hwnd"])[1]:  # lo sta gia' chiedendo: si risponde
+            risposto = _premi_risposta(b["hwnd"])
+    if risposto:
+        pass
+    elif b["tipo"] == "scheda" or mac.altrove():
+        if b["tipo"] == "finestra" and not mac.SU_MAC and mac.altrove():  # su Linux una finestra si chiude come con la sua X
+            mac.chiudi(b["hwnd"])
+        elif not ((not mac.altrove() and _chiudi_scheda(b["hwnd"], b)) or _con_la_tastiera(b)):
             time.sleep(0.5)
-            if mac.SU_MAC and not _c_e_ancora(b):  # stava sparendo proprio adesso
+            if mac.altrove() and not _c_e_ancora(b):  # stava sparendo proprio adesso
                 return None
             return {"nome": _breve(b["nome"]), "perche": "non sono riuscito a portarla davanti per chiuderla", "scelte": []}
     elif not _manda_chiudi(b["hwnd"]):
         return {"nome": _breve(b["nome"]), "perche": "Windows non me lo lascia chiudere (e' un programma avviato come "
                                                      "amministratore): puo' chiuderlo solo l'utente", "scelte": []}
-    risposto = False
     inizio = time.time()
     fine, guarda = inizio + attesa, inizio + min(0.8, attesa / 2)
     while True:
@@ -498,7 +562,7 @@ def _chiudi_uno(b: dict, senza_salvare: bool, attesa: float) -> dict | None:
             if _domanda(b["hwnd"])[1]:
                 if not senza_salvare:
                     break
-                risposto = _premi_risposta(b["hwnd"], _NON_SALVARE)  # l'utente ha detto «senza salvare»
+                risposto = _premi_risposta(b["hwnd"])  # l'utente ha detto «senza salvare»
                 fine = max(fine, adesso + 2.0)
         if adesso >= fine:
             break

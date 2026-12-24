@@ -33,7 +33,8 @@ ok(compiti.leggi("Cerca le notizie")[0] == "", "le attività normali restano com
 ok("]" not in compiti.leggi(compiti.componi("x", "prezzo [promo] sotto 5"))[1], "la condizione non rompe il formato")
 ok(compiti.esito("Il volo costa 72 €.\nESITO: SÌ") == (True, "Il volo costa 72 €."), "ESITO: SÌ")
 ok(compiti.esito("Costa ancora 95 €.\nESITO: NO")[0] is False and compiti.esito("Non trovo il volo")[0] is False, "NO o senza esito: tace")
-ok(compiti.scaduta(date.today() - timedelta(days=1)) and not compiti.scaduta(date.today()), "scadenza dei 30 giorni")
+oggi = datetime.now(compiti.FUSO).date()  # il giorno in Italia: dopo mezzanotte una macchina in un altro fuso e' ancora a ieri
+ok(compiti.scaduta(oggi - timedelta(days=1)) and not compiti.scaduta(oggi), "scadenza dei 30 giorni")
 
 # --- Lo strumento di Jack
 proprieta = next(s for s in ai_router.TOOLS if s["function"]["name"] == "crea_promemoria")["function"]["parameters"]["properties"]

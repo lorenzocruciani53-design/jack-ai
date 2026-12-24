@@ -150,6 +150,8 @@ function salvaAspetto(a) {
 
 const sistemaScuro = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
 const eScuro = (a) => a.tema === "scuro" || (a.tema === "auto" && !!sistemaScuro?.matches);
+let coloraFinestra = () => {}; // la finestra del programma per PC: si puo' colorare solo da quando il ponte e' pronto
+addEventListener("pywebviewready", () => coloraFinestra());
 
 function applicaAspetto(a) {
   const radice = document.documentElement;
@@ -192,6 +194,9 @@ function applicaAspetto(a) {
     } catch { /* non e' l'app */ }
   };
   barra();
+  // Sul PC lo stesso per la barra della finestra, che la prossima volta si apre gia' in questo tema (desktop/sigla.py).
+  coloraFinestra = () => window.pywebview?.api?.barre?.({ scuro, auto: a.tema === "auto", accento })?.catch?.(() => {});
+  coloraFinestra();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", barra, { once: true });
 }
 

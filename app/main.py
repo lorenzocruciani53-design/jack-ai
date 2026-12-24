@@ -663,20 +663,24 @@ async def _esegui_attivita(p: dict) -> None:
     user, richiesta = p["username"], promemoria.da_eseguire(p)
     ripresa = lavori.da_riprendere(richiesta)
     if ripresa:  # un lavoro in sottofondo interrotto da un riavvio del server: riparte
-        conv_id, testo = ripresa
         try:
-            if not await asyncio.to_thread(storage.ottieni_conversazione, user, conv_id):
-                conv_id = (await asyncio.to_thread(storage.crea_conversazione, user, None))["id"]
-            lavori.avvia(user, testo, conv_id, gratis=await asyncio.to_thread(lavori.e_gratis, user))
-            await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant",
-                                    "🔄 Jack si era riavviato a metà lavoro: lo riprendo da dove ero rimasto, ti avviso quando ho finito.")
+            await lavori.riprendi(user, *ripresa)
         except Exception as exc:  # noqa: BLE001
             print(f"[lavori] ripresa fallita: {exc!r}", file=sys.stderr)
+        return
+    from . import riparte
+    try:
+        if await riparte.esegui(p):  # un messaggio che aspettava il limite, o una notifica rimandata a stamattina
+            return
+    except Exception as exc:  # noqa: BLE001 - la riga e' ancora li': si riprova tra dieci minuti
+        print(f"[riparte] {p.get('id')}: {exc!r}", file=sys.stderr)
         return
     # Compiti di notte (app/compiti.py): «avvisami se…» tace finché la condizione non è vera; il buongiorno resta pronto per Alexa
     tipo, condizione, compito, scadenza = compiti.leggi(richiesta)
     if tipo == "sorveglia" and compiti.scaduta(scadenza):
         await asyncio.to_thread(promemoria.elimina, user, p["id"])
+        return
+    if await riparte.rimanda(user, p, compito, tipo == "sorveglia"):  # limite finito: si fa quando riparte
         return
     pagato = await _credito_attivita(user)
     try:
@@ -723,7 +727,7 @@ async def _credito_attivita(user: str) -> bool:
     """Un'attivita' programmata costa 1 credito, come un messaggio, a chi ha un piano: e' il credito «gia' pagato»
     che crediti.inizia conta a ogni risposta (copre la prima parte del modello a pagamento). Prima qui non lo
     toglieva nessuno: ogni esecuzione regalava un pezzetto di modello a pagamento. Su Gratis niente (li' il modello a
-    pagamento non lavora mai) e nemmeno a crediti finiti: l'attivita' si fa lo stesso, con i modelli gratuiti.
+    pagamento non lavora mai). A limite finito l'attivita' aspetta che riparta (riparte.rimanda, prima di qui).
     True = tolto (se poi l'attivita' fallisce, torna indietro)."""
     try:
         if await asyncio.to_thread(lavori.e_gratis, user):
@@ -931,6 +935,11 @@ def _salva_lavori_a_meta() -> None:
         dispositivi.salva_in_sospeso()  # i minuti di utilizzo contati in memoria e non ancora salvati
     except Exception as exc:  # noqa: BLE001
         print(f"[dispositivi] salvataggio dei battiti fallito: {exc!r}", file=sys.stderr)
+    try:
+        from . import uso_gratis
+        uso_gratis.segna()  # le risposte gratuite di oggi: il conto non riparte da zero
+    except Exception as exc:  # noqa: BLE001
+        print(f"[uso-gratis] conti non salvati: {exc!r}", file=sys.stderr)
 
 
 # Render gratuito spegne il server dopo 15 minuti senza visite: con lui si fermerebbero i lavori in

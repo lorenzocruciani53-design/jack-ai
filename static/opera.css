@@ -21,11 +21,11 @@
 .opera-invito p small { display: block; margin-top: 1px; color: var(--muto); font-size: 0.9em; font-weight: 400; }
 .opera-invito .opera-b { flex: none; max-width: 42%; min-height: 46px; padding: 6px 17px; }
 
-/* Il palco. L'anello e' in due meta': una dietro al telefonino, una davanti. */
+/* Il palco. L'anello e' in due meta': una dietro al telefonino, una davanti. Mai chiamarla «gira»: e' dei pulsanti (sistema.css), ci mette la rotellina e blocca il tocco. */
 .opera-scena { position: relative; height: 240px; margin: 5px -16px 0; overflow: hidden; touch-action: pan-y; --passo: min(112px, calc(50vw - 92px)); }
 .markdown .opera-anello { position: absolute; left: 50%; top: 116px; width: 344px; max-width: none; height: 200px; margin: -70px 0 0 -172px; overflow: visible; opacity: 0; pointer-events: none; transition: opacity 0.5s 0.15s; }
 .opera-anello.davanti { z-index: 3; }
-.gira > .opera-anello { opacity: 1 !important; }
+.in-orbita > .opera-anello { opacity: 1 !important; }
 .cammina .uso-orbita path { transition: stroke-dasharray 1.5s linear, stroke-dashoffset 1.5s linear; }
 .subito .uso-orbita path { transition: none; }
 .chiusa .uso-fatta { animation: opera-chiude 0.8s; }
@@ -35,7 +35,7 @@ html[data-tema="scuro"] .opera-bozza { box-shadow: 0 0 0 4px #4b4a45, 0 8px 12px
 .opera-bozza[data-p="0"] { z-index: 2; }
 .opera-bozza[data-p="1"] { transform: translateX(var(--passo)) scale(0.76); }
 .opera-bozza[data-p="2"] { transform: translateX(calc(var(--passo) * -1)) scale(0.76); }
-.opera-bozza[data-p="3"], .gira .opera-bozza:not([data-p="0"]) { transform: scale(0.6); opacity: 0; pointer-events: none; }
+.opera-bozza[data-p="3"], .in-orbita .opera-bozza:not([data-p="0"]) { transform: scale(0.6); opacity: 0; pointer-events: none; }
 .opera-dentro { width: 300px; min-height: 459px; transform: scale(0.46667) translateY(calc(var(--su, 0) * -1px)); transform-origin: 0 0; transition: transform 0.8s cubic-bezier(0.3, 0.7, 0.2, 1); pointer-events: none; }
 .markdown .opera-vera { position: absolute; top: 0; left: 0; width: 300px; max-width: none; height: 459px; border: 0; background: #fff; transform: scale(0.46667); transform-origin: 0 0; pointer-events: none; transition: opacity 0.3s; }
 .opera-stile { color: var(--muto); font-size: 0.88em; text-align: center; }

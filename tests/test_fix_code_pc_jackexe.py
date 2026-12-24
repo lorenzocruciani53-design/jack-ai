@@ -660,11 +660,11 @@ try:
     ver(not re.search(r"\b(Claude|GPT|Gemini|Grok|OpenAI|Anthropic)\b", mac_nota), "niente nomi di AI nella nota")
 
     # ------------------------------------------------------------------ le build
-    flussi = {n: (RADICE / ".github" / "workflows" / f"build-{n}.yml").read_text(encoding="utf-8") for n in ("windows", "mac", "android")}
+    flussi = {n: (RADICE / ".github" / "workflows" / f"build-{n}.yml").read_text(encoding="utf-8") for n in ("windows", "mac", "linux", "android")}
     for nome, testo in flussi.items():
         ver(re.search(r"uses: softprops/action-gh-release@[0-9a-f]{40}\s", testo) and "action-gh-release@v" not in testo,
             f"build {nome}: l'azione che pubblica e' fissata a una versione esatta")
-    w, m, a = flussi["windows"], flussi["mac"], flussi["android"]
+    w, m, l, a = flussi["windows"], flussi["mac"], flussi["linux"], flussi["android"]
     ver(w.index("Compila Jack.exe") < w.index('-ArgumentList "--prova"') < w.index("Firma Jack.exe") < w.index("softprops/action-gh-release@")
         and "throw" in w and "JACK_PROVA_ESITO" in w, "build Windows: Jack.exe si prova prima di firmarlo e pubblicarlo")
     ver(all(re.search(rf"\b{p}==\d", w) for p in ("pywebview", "websockets", "mss", "pillow", "pyautogui", "comtypes", "pystray", "cryptography")),
@@ -677,8 +677,16 @@ try:
     ver(m.index("codesign --verify") < m.index("Contents/MacOS/Jack --prova") < m.index("name: Comprimi") < m.index("softprops/action-gh-release@")
         and "exit 1" in m, "build Mac: Jack.app si prova prima di comprimerlo e pubblicarlo")
     ver(all(re.search(rf"\b{p}==\d", m) for p in ("pywebview", "websockets", "mss", "pillow", "pyautogui"))
-        and "cryptography==" not in m and "pyobjc-framework-Quartz==" not in m,
-        "build Mac: versioni fissate dove si puo' (non quelle che dipendono dal tipo di Mac)")
+        and "cryptography==${{ matrix.nome == 'Intel' && '48.0.1' || '51.0.1' }}" in m and "--only-binary cryptography,pillow" in m and "pyobjc-framework-Quartz==" not in m,
+        "build Mac: versioni fissate, e per i Mac con Intel l'ultima cryptography che gira ancora li'")
+    ver("--exclude-module mss.linux" in m and m.index("Gira anche sui Mac di qualche anno fa") < m.index("softprops/action-gh-release@"),
+        "build Mac: non si pubblica se dentro c'e' qualcosa che vuole un macOS troppo nuovo")
+    ver(l.index("--prova") < l.index("prova_app_linux.py \"./") < l.index("name: Firma il pacchetto") < l.index("softprops/action-gh-release@") and "exit 1" in l,
+        "build Linux: Jack si prova, finestra compresa, prima di firmarlo e pubblicarlo")
+    ver(all(re.search(rf"\b{p}==\d", l) for p in ("pywebview", "PyQt6", "PyQt6-WebEngine", "websockets", "mss", "pillow", "python-xlib", "jeepney", "cryptography", "pyinstaller"))
+        and "sha256sum -c -" in l, "build Linux: versioni fissate, e il motore dell'AppImage controllato")
+    ver("tag_name: jack-linux" in l and "JACK-VERSIONE:%s" in l and l.index("JACK-VERSIONE:%s") < l.index("--prova") and "versione-${{ matrix.nome }}.txt" in l
+        and "gh release delete-asset jack-linux" in l, "build Linux: la versione sta in fondo al file, e la firma di quello di prima si toglie")
     ver("tag_name: jack-mac" in m and "cp Jack-Mac-Intel.zip Jack-Mac-Apple.zip" in m and "macos-14" not in m.replace("La 14 GitHub", "")
         and "versione-${{ matrix.nome }}.txt" in m, "build Mac: il resto e' com'era")
     ver(a.index("name: Compila APK") < a.index("with zipfile.ZipFile(nome) as z:") < a.index("softprops/action-gh-release@")
@@ -689,12 +697,14 @@ try:
         yaml = None
     if yaml:
         for nome, testo in flussi.items():
-            passi = yaml.safe_load(testo)["jobs"]["build"]["steps"]
-            nomi = [str(p.get("name") or p.get("uses")) for p in passi]
-            prova_i = next(i for i, n in enumerate(nomi) if n.startswith("Prova minima"))
-            pubblica_i = next(i for i, p in enumerate(passi) if "action-gh-release" in str(p.get("uses")))
-            ver(prova_i < pubblica_i and passi[prova_i].get("run") and "if" not in passi[prova_i] and all(isinstance(p, dict) for p in passi),
-                f"build {nome}: il file si legge e la prova viene prima della pubblicazione", nomi)
+            lavori = yaml.safe_load(testo)["jobs"]
+            for lavoro in lavori.values():   # il Mac ne ha uno per tipo, e chi riprova se GitHub non trova la macchina
+                passi = lavoro["steps"]
+                nomi = [str(p.get("name") or p.get("uses")) for p in passi]
+                prova_i = next(i for i, n in enumerate(nomi) if n.startswith("Prova minima"))
+                pubblica_i = next(i for i, p in enumerate(passi) if "action-gh-release" in str(p.get("uses")))
+                ver(prova_i < pubblica_i and passi[prova_i].get("run") and "if" not in passi[prova_i] and all(isinstance(p, dict) for p in passi),
+                    f"build {nome}: il file si legge e la prova viene prima della pubblicazione", nomi)
 finally:
     agente_pc.avvia_in_thread, agente_pc.ferma_thread = avvia_vero, ferma_vero
     shutil.rmtree(PROVA, ignore_errors=True)

@@ -1,4 +1,4 @@
-"""Crediti: batteria che si ricarica in 6 ore, settimana che riparte lunedi', il credito comprato che non si
+"""Crediti: le sei ore che ripartono tutte insieme, settimana che riparte lunedi', il credito comprato che non si
 consuma da solo, Claude solo da Plus in su e pagato coi crediti, nessun limite per gli amministratori, e la chat che si ferma con un messaggio chiaro."""
 import pathlib as _pl
 RADICE = _pl.Path(__file__).resolve().parent.parent
@@ -43,17 +43,16 @@ def manda(nome, n):
 chk("gina e' su Gratis", piani.piano_di("gina") == "gratis")
 fatti, errore = manda("gina", 40)
 chk("Gratis: 30 messaggi di fila", fatti == 30, fatti)
-chk("Gratis: il 31esimo no, dice tra quanto e propone Plus",
-    errore and "tra 12 minuti" in errore and "Plus" in errore and "ragionamento" in errore and "Opus" not in errore, errore)
-ADESSO[0] += 3 * 3600  # meta' del tempo di ricarica: torna meta' batteria
+chk("Gratis: il 31esimo no, e dice quando riparte", errore == "Hai finito l'uso di queste ore: riparte alle 15:00.", errore)
+ADESSO[0] += 3 * 3600  # le sei ore cominciano col primo messaggio e ripartono tutte insieme: a meta' non torna niente
 fatti, _ = manda("gina", 40)
-chk("dopo 3 ore la batteria e' tornata a meta' (15)", fatti == 15, fatti)
+chk("dopo 3 ore si e' ancora fermi, non un messaggio ogni tanto", fatti == 0, fatti)
 s = crediti.stato("gina")
-chk("stato: batteria vuota, 45 usati in settimana, piena alle 6 ore dopo", s["batteria_rimasti"] == 0 and s["settimana_rimasti"] == 155
-    and s["batteria_piena"] == crediti._quando(ADESSO[0] + 6 * 3600), s)
-ADESSO[0] += 6 * 3600
+chk("stato: fermo sulle ore, riparte sei ore dopo il primo messaggio", s["batteria_rimasti"] == 0 and s["settimana_rimasti"] == 170
+    and s["batteria_piena"] == "alle 15:00" and s["fermo"] == {"quale": "ore", "riparte_ts": int(ADESSO[0] + 3 * 3600)}, s)
+ADESSO[0] += 3 * 3600
 s = crediti.stato("gina")
-chk("dopo 6 ore la batteria e' piena", s["batteria_rimasti"] == 30 and s["batteria_piena"] == "", s)
+chk("dopo 6 ore si riparte da zero", s["batteria_rimasti"] == 30 and s["batteria_piena"] == "" and s["fermo"] is None, s)
 preferenze.aggiorna_interni("gina", lambda d: d["_crediti"].__setitem__("settimana_usati", 195))
 fatti, errore = manda("gina", 30)
 chk("la settimana finisce a 200 anche con la batteria piena, e lo dice", fatti == 5 and "settimana" in errore and "lunedì" in errore, (fatti, errore))
@@ -126,21 +125,57 @@ async def lavoro_lungo():
     return crediti.claude_permesso()
 chk("crediti finiti a meta': Claude si spegne", asyncio.run(lavoro_lungo()) is False)
 crediti.aggiungi_extra("paolo", 2000)
-dopo = crediti.prenota_messaggio("paolo")
-chk("Plus finito: si continua, con le risposte semplici", dopo["solo_riserve"] is True and asyncio.run(claude_per("paolo")) is False, dopo)
+fatti, errore = manda("paolo", 1)
+chk("Plus finito: ci si ferma finche' riparte, niente risposte piu' semplici", fatti == 0 and errore == "Hai finito l'uso di questa settimana: riparte lunedì."
+    and asyncio.run(claude_per("paolo")) is False, (fatti, errore))
 chk("e il credito comprato non si tocca", crediti.stato("paolo")["extra"] == 2000, crediti.stato("paolo"))
-a = crediti.avvisi("paolo")
-chk("lo si dice una volta sola", sum("un po' più semplici" in x["testo"] for x in a) == 1 and not any("semplici" in x["testo"] for x in crediti.avvisi("paolo")), a)
-crediti.restituisci_messaggio("paolo")
-chk("Jack non risponde: la risposta semplice torna", preferenze.interni("paolo")["_crediti"]["semplici"] == 0)
-fatti, errore = manda("paolo", 60)
-chk("cinquanta al giorno, come con Gratis; poi si aspetta (e si propone Pro)", fatti == 50 and "Pro" in errore and "uso extra" not in errore and "credit" not in errore, (fatti, errore))
+chk("settimana finita: niente «a questo ritmo»", crediti.stato("paolo")["previsione"] == "" and not crediti.stato("paolo")["settimana_finisce_ts"], crediti.stato("paolo"))
+chk("a limite finito nessun avviso in piu': lo dice la scheda", not [a for a in crediti.avvisi("paolo") if a["tipo"] == "crediti"], crediti.avvisi("paolo"))
 ADESSO[0] += 24 * 3600
-chk("il giorno dopo le barre delle ore sono di nuovo piene", manda("paolo", 1)[0] == 1 and crediti.stato("paolo")["extra"] == 2000)
+chk("il giorno dopo e' ancora ferma la settimana", manda("paolo", 1)[0] == 0 and crediti.stato("paolo")["fermo"]["quale"] == "settimana")
 ADESSO[0] -= 24 * 3600
+preferenze.aggiorna_interni("paolo", lambda d: d["_crediti"].update(settimana_usati=100, batteria_usata=299, batteria_fine=ADESSO[0] + 3600))
+chk("finite le ore: riparte quando finiscono le sei ore", manda("paolo", 5)[0] == 1 and crediti.fermo("paolo") == ("ore", ADESSO[0] + 3600), crediti.fermo("paolo"))
+async def chi_e(nome):
+    await crediti.inizia(nome)
+    return crediti.chi_scrive()
+chi = asyncio.run(chi_e("paolo"))
+chk("a limite appena finito la risposta gia' cominciata arriva in fondo", chi["fermo"] and chi["claude"] and chi["disponibili"] == 0 and 0 < chi["in_fondo"] <= 45, chi)
+ADESSO[0] += 3601
+chk("alla fine delle sei ore si scrive di nuovo", manda("paolo", 1)[0] == 1 and crediti.fermo("paolo") is None and crediti.stato("paolo")["batteria_rimasti"] == 299)
+ADESSO[0] -= 3601
+
+# I messaggi che non contano: saluti (non all'infinito) e il primo «Rigenera» di ogni risposta. A limite finito ci si ferma lo stesso.
+prima = settimana_usati("pietro")
+for _ in range(crediti.SALUTI_AL_GIORNO):
+    crediti.prenota_messaggio("pietro", regalo="saluto")
+chk("i saluti non contano", settimana_usati("pietro") == prima, settimana_usati("pietro") - prima)
+crediti.prenota_messaggio("pietro", regalo="saluto")
+chk("ma non all'infinito: dopo venti al giorno contano", settimana_usati("pietro") == prima + 1)
+crediti.prenota_messaggio("pietro", regalo="rigenera:chat1:2")
+chk("il primo «Rigenera» non conta", settimana_usati("pietro") == prima + 1)
+crediti.restituisci_messaggio("pietro")
+chk("Jack non risponde: torna il regalo, non un credito", settimana_usati("pietro") == prima + 1)
+crediti.prenota_messaggio("pietro", regalo="rigenera:chat1:2")
+crediti.prenota_messaggio("pietro", regalo="rigenera:chat1:2")
+chk("il secondo della stessa risposta si'", settimana_usati("pietro") == prima + 2, settimana_usati("pietro") - prima)
+crediti.prenota_messaggio("pietro", regalo="rigenera:chat1:4")
+chk("quello di un'altra risposta no", settimana_usati("pietro") == prima + 2)
+ADESSO[0] += 26 * 3600  # un altro giorno: i saluti ricominciano
+crediti.prenota_messaggio("pietro", regalo="saluto")
+crediti.restituisci_messaggio("pietro")
+dati = preferenze.interni("pietro")["_crediti"]
+chk("un saluto a cui Jack non risponde torna, e i «Rigenera» gia' usati restano usati", dati["saluti"] == 0 and dati["rigenerate"] == ["rigenera:chat1:2", "rigenera:chat1:4"], dati)
+ADESSO[0] -= 26 * 3600
+preferenze.aggiorna_interni("pietro", lambda d: d["_crediti"].update(batteria_usata=crediti.CREDITI["pro"]["batteria"], batteria_fine=ADESSO[0] + 60))
+try:
+    crediti.prenota_messaggio("pietro", regalo="saluto"); chk("a limite finito nemmeno i saluti", False)
+except crediti.Esauriti as exc:
+    chk("a limite finito nemmeno i saluti", exc.quale == "ore" and exc.per_la_pagina()["riparte_ts"] == int(ADESSO[0] + 60), exc.per_la_pagina())
+preferenze.aggiorna_interni("pietro", lambda d: d["_crediti"].update(batteria_usata=0, batteria_fine=0))
 
 # Max: niente piano sopra da proporre.
-preferenze.aggiorna_interni("mara", lambda d: d.__setitem__("_crediti", {"settimana": crediti._settimana(), "settimana_usati": 10000, "batteria_usata": 0, "batteria_ora": ADESSO[0], "giorno": crediti._oggi(), "semplici": 50}))
+preferenze.aggiorna_interni("mara", lambda d: d.__setitem__("_crediti", {"settimana": crediti._settimana(), "settimana_usati": 10000, "batteria_usata": 0, "batteria_ora": ADESSO[0], "giorno": crediti._oggi()}))
 fatti, errore = manda("mara", 1)
 chk("Max finito: si dice solo quando riparte", fatti == 0 and "lunedì" in errore and "passare" not in errore and "uso extra" not in errore, errore)
 chk("Max: 2000 nella batteria, 10000 a settimana", crediti.CREDITI["max"] == {"batteria": 2000, "settimana": 10000})
@@ -180,7 +215,8 @@ r = c.post("/api/chat", data={"message": "rompi"})
 chk("Jack non risponde: credito restituito", r.status_code == 502 and settimana_usati("pietro") == prima, (r.status_code, settimana_usati("pietro"), prima))
 preferenze.aggiorna_interni("pietro", lambda d: d["_crediti"].update(settimana_usati=5500, semplici=50))
 r = c.post("/api/chat", data={"message": "ancora"})
-chk("crediti finiti: 429 col messaggio e il segnale per la chat", r.status_code == 429 and r.json().get("crediti_finiti") and "lunedì" in r.json()["error"] and "Max" in r.json()["error"], r.text[:300])
+chk("crediti finiti: 429 col messaggio e il segnale per la chat", r.status_code == 429 and r.json().get("crediti_finiti") and "lunedì" in r.json()["error"]
+    and r.json()["quale"] == "settimana" and r.json()["riparte_ts"] > 0, r.text[:300])
 chk("crediti finiti: Jack non viene nemmeno chiamato", risposte.count("ancora") == 0)
 a = c.get("/api/whoami").json()
 cr = a.get("crediti", {})

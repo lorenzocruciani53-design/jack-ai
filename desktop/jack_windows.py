@@ -1,14 +1,17 @@
-"""Jack per Windows e per Mac: una finestra tutta sua che apre Jack (il sito pubblico), senza barre
-del browser. Si compila con PyInstaller: un solo Jack.exe su Windows (.github/workflows/build-windows.yml)
-e Jack.app sul Mac (.github/workflows/build-mac.yml). Chi lo scarica dalla pagina /scarica lo apre e
-basta, senza installare Python.
+"""Jack per Windows, per Mac e per Linux: una finestra tutta sua che apre Jack (il sito pubblico), senza barre
+del browser. Si compila con PyInstaller: un solo Jack.exe su Windows (.github/workflows/build-windows.yml),
+Jack.app sul Mac (build-mac.yml) e un file solo, Jack-Linux.AppImage, che gira su ogni Linux (build-linux.yml).
+Chi lo scarica dalla pagina /scarica lo apre e basta, senza installare Python.
+
+Su Linux: i dati stanno in ~/.jack; «Jack in sottofondo» parte all'accesso (~/.config/autostart), come sul Mac
+senza icona; la prima volta Jack si mette da solo nel menu dei programmi; l'aggiornamento prende il posto del file.
 
 Sul Mac: i dati stanno in ~/Library/Application Support/Jack; «Jack in sottofondo» parte all'accesso
 (LaunchAgent) senza icona; l'aggiornamento si scarica mentre usi Jack e si applica alla riapertura.
 
 - L'accesso e le scelte restano salvati in %LOCALAPPDATA%\\Jack (come in un browser).
-- Mentre il server si sveglia (il piano gratuito di Render dorme dopo un po') si vede un
-  caricamento con il logo invece di una pagina bianca.
+- Aprendo si vede il logo di Jack, nel tema scelto, e da li' continua la pagina (desktop/sigla.py): mai una scritta
+  d'attesa. Senza rete Jack si apre lo stesso, con quello che e' rimasto nel computer.
 - I link esterni si aprono nel browser vero; i file esportati si possono scaricare.
 - Serve WebView2, gia' presente in Windows 10 e 11 aggiornati.
 - Jack Code: la prima volta che entri con un account che ha Jack Code la pagina chiede «Avviare la
@@ -23,12 +26,13 @@ Sul Mac: i dati stanno in ~/Library/Application Support/Jack; «Jack in sottofon
   sottofondo e lo mette al posto di questo; dalla volta dopo si apre quello (logo compreso). Su Windows lo
   guarda anche «Jack in sottofondo», ogni qualche ora, e quando il programma e' cambiato riparte da solo
   appena Jack non sta lavorando: cosi' non resta acceso per giorni quello vecchio.
-- La prima volta che questo computer viene collegato a un account lo chiede una finestrella del programma
+- La prima volta che questo computer viene collegato a un account lo chiede una finestra del programma
   (non della pagina), col nome dell'account: una pagina non puo' collegarlo di nascosto a un estraneo.
 - Jack.exe --prova controlla che il programma compilato abbia tutti i suoi pezzi (lo usano le build).
 """
 from __future__ import annotations
 
+import html
 import os
 import re
 import shutil
@@ -37,19 +41,29 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
+import webbrowser
 from pathlib import Path
 
 INDIRIZZO = os.environ.get("JACK_INDIRIZZO", "https://jack-ai-eu.onrender.com").rstrip("/")
-MAC = sys.platform == "darwin"
-DATI = (Path.home() / "Library" / "Application Support" / "Jack") if MAC else \
+MAC, LINUX = sys.platform == "darwin", sys.platform.startswith("linux")
+DATI = (Path.home() / "Library" / "Application Support" / "Jack") if MAC else (Path.home() / ".jack") if LINUX else \
     Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Jack"
 COMPILATO = bool(getattr(sys, "frozen", False))  # dentro Jack.exe (non nelle prove dal codice)
+
+
+def programma() -> Path:
+    """Il file di Jack che l'utente ha sul suo computer. Su Linux e' un file solo che si apre al volo (AppImage): conta quello,
+    non la copia aperta da cui gira."""
+    return Path((os.environ.get("APPIMAGE") if LINUX else "") or sys.executable)
+
+
 PORTA_SFONDO = 8795  # ne gira uno solo
 # Come si accende Jack in sottofondo e come si riapre la finestra. Dentro Jack.exe e' Jack.exe stesso;
 # l'app di Jack del progetto (scripts/app_jack.py) li cambia con i suoi. None = niente sottofondo.
-COMANDO_SFONDO: list[str] | None = [sys.executable, "--sfondo"] if COMPILATO else None
-COMANDO_APRI: list[str] | None = [sys.executable] if COMPILATO else None
+COMANDO_SFONDO: list[str] | None = [str(programma()), "--sfondo"] if COMPILATO else None
+COMANDO_APRI: list[str] | None = [str(programma())] if COMPILATO else None
 # Chi ha acceso questo Jack.exe puo' avergli chiesto di partire «per conto suo» (vedi ambiente_nuovo): vale solo
 # per lui, non per i programmi che accende lui (la cornice deve continuare a usare i suoi stessi file).
 os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
@@ -57,13 +71,17 @@ os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
 # Gli aggiornamenti: la CI pubblica qui Jack.exe e versione.txt (il commit da cui e' compilato).
 RILASCIO = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-windows"
 RILASCIO_MAC = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-mac"
+RILASCIO_LINUX = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-linux"
 # Chiave pubblica degli aggiornamenti (Ed25519): un pacchetto nuovo si installa solo se la sua firma .firma e' buona
 # con questa. La privata sta solo nel segreto JACK_FIRMA_AGGIORNAMENTI di GitHub (vedi desktop/firma_aggiornamento.py).
 CHIAVE_AGGIORNAMENTI = "CjwVpI0neuKPVYscwdFv6RTodTo4yizDZ/aG1zIubvc="
 AGENTE_MAC = Path.home() / "Library" / "LaunchAgents" / "com.lorenzocruciani.jack.sfondo.plist"
+AVVIO_LINUX = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "autostart" / "jack.desktop"
+MENU_LINUX = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "applications" / "jack.desktop"
 
 # Il collegamento del PC per Jack Code (nel progetto: app/agente_pc.py; dentro Jack.exe e' incluso).
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
+import sigla  # noqa: E402 - l'apertura e la domanda, nello stile dell'app (sta qui accanto)
 try:
     from app import agente_pc
 except Exception:  # noqa: BLE001 - senza, Jack si apre lo stesso (solo Jack Code non collega il PC)
@@ -142,10 +160,86 @@ def _chiedi_mac(testo: str) -> bool | None:
     return (r.stdout or "").strip() == "Collega"
 
 
+def _chiedi_linux(testo: str) -> bool | None:
+    """La finestrella la fa la finestra di Jack (Qt), non la pagina; se non c'e', gli strumenti della scrivania."""
+    finestra = _FINESTRA["f"]
+    if finestra is not None:
+        try:
+            return bool(finestra.create_confirmation_dialog("Jack", testo))
+        except Exception:  # noqa: BLE001
+            pass
+    for comando in (["zenity", "--question", "--title=Jack", "--no-markup", "--default-cancel", f"--timeout={ATTESA_CONFERMA}", f"--text={testo}"],
+                    ["kdialog", "--title", "Jack", "--warningyesno", testo]):
+        if shutil.which(comando[0]):
+            try:
+                return subprocess.run(comando, stdin=subprocess.DEVNULL, capture_output=True, timeout=ATTESA_CONFERMA + 30).returncode == 0
+            except subprocess.TimeoutExpired:
+                return False
+            except OSError:
+                pass
+    return None
+
+
+class Scelta:
+    """Il ponte della finestra con la domanda. E' un'altra finestra: la pagina di Jack non la vede e non ci puo' rispondere."""
+
+    def __init__(self) -> None:
+        self._si = False
+        self._data = threading.Event()
+
+    def rispondi(self, si) -> None:
+        self._si = si is True and not self._data.is_set()  # vale la prima
+        self._data.set()
+
+
+def _chiedi_jack(nome: str) -> bool | None:
+    """La stessa domanda in una finestra con lo stile dell'app, davanti a quella di Jack. Chiusa o senza risposta in tempo = no.
+    None = non si e' aperta: la fa la finestrella di sistema."""
+    madre = _FINESTRA["f"]
+    if os.name != "nt" or madre is None:
+        return None
+    try:
+        import webview
+        if webview.renderer != "edgechromium" or not madre.events.shown.is_set():
+            return None
+        c, scelta, larga, alta = sigla.colori(profilo()), Scelta(), 420, 232 + 24 * (len(nome) // 24)  # un nome lungo va a capo
+        no = lambda: scelta._data.set()  # noqa: E731
+        try:
+            posto = {"x": int(madre.x + (madre.width - larga) / 2), "y": int(madre.y + (madre.height - alta) / 2)}
+        except Exception:  # noqa: BLE001 - in mezzo allo schermo
+            posto = {}
+        f = webview.create_window("Jack", js_api=scelta, width=larga, height=alta, min_size=(larga, alta), resizable=False,
+                                  frameless=True, on_top=True, background_color=c["scheda"], **posto, html=sigla.domanda(
+                                      c, "Collegare questo computer?",
+                                      [f"Chi usa l'account <b>{html.escape(nome)}</b> potrà far lavorare Jack qui: file, comandi e schermo.",
+                                       "Se non l'hai chiesto tu, annulla."], "Collega"))
+        f.events.closed += no
+        madre.events.closed += no
+        if not f.events.loaded.wait(15):
+            f.destroy()
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        sigla.arrotonda(f)
+        scelta._data.wait(ATTESA_CONFERMA)
+        return scelta._si
+    finally:
+        madre.events.closed -= no
+        f.events.closed -= no
+        try:
+            f.destroy()
+        except Exception:  # noqa: BLE001 - l'ha gia' chiusa lui
+            pass
+
+
 def chiedi_sul_pc(utente: str) -> bool | None:
     """La domanda del programma (non della pagina) a chi e' davanti al computer: collegarlo a quell'account?
     True = si'; False = no, o nessuna risposta in tempo; None = qui non si riesce a chiedere."""
-    nome = "".join(c for c in utente if c.isprintable())[:80]
+    nome = "".join(c for c in utente if c.isprintable() and not (LINUX and c in "<>&"))[:80]  # li' la finestrella legge i segni come una pagina web
+    risposta = _chiedi_jack(nome)
+    if risposta is not None:
+        return risposta
     testo = (f"Collegare questo computer all'account «{nome}» di Jack?\n\n"
              "Da quel momento chi usa quell'account può far lavorare Jack su questo computer: file, comandi e schermo.\n\n"
              "Se non l'hai chiesto tu, rispondi No.")
@@ -153,7 +247,7 @@ def chiedi_sul_pc(utente: str) -> bool | None:
         return _chiedi_windows(testo)
     if MAC:
         return _chiedi_mac(testo)
-    return None
+    return _chiedi_linux(testo) if LINUX else None
 
 
 def consenso_qui(utente: str) -> bool:
@@ -168,7 +262,7 @@ def consenso_qui(utente: str) -> bool:
         if agente_pc.confermato(utente):
             return True
         risposta = chiedi_sul_pc(utente)
-        if risposta is False:
+        if risposta is False or (risposta is None and LINUX and COMPILATO):  # il programma per Linux la finestrella ce l'ha sempre
             return False
         if risposta:
             agente_pc.segna_confermato(utente)
@@ -215,6 +309,12 @@ class Ponte:
         else:
             agente_pc.avvia_in_thread(INDIRIZZO, codice)
         return self.stato_pc()
+
+    def barre(self, aspetto: dict) -> None:
+        """Il tema scelto in Jack (static/aspetto.js): la barra della finestra prende il colore della pagina, e la prossima volta
+        ci si apre gia' cosi'. Di quello che arriva si tengono solo due si'/no e un colore."""
+        if not pagina_estranea():
+            sigla.barra(_FINESTRA["f"], sigla.ricorda(profilo(), aspetto, INDIRIZZO))
 
     def versione_app(self) -> dict:
         """C'e' (app nuova, che si aggiorna da sola) o manca (app vecchia): cosi' la pagina sa se
@@ -393,6 +493,41 @@ def scarica_aggiornamento_mac() -> None:
     AGGIORNAMENTO["pronto"] = True
 
 
+# ---- Linux: Jack e' un file solo. Il nuovo prende il posto del vecchio anche mentre gira: chi lo sta usando va avanti con quello
+# che ha aperto, dalla volta dopo si apre il nuovo.
+
+def nome_linux() -> str:
+    import platform
+    return "Jack-Linux-ARM.AppImage" if platform.machine().lower() in ("aarch64", "arm64") else "Jack-Linux.AppImage"
+
+
+def scarica_aggiornamento_linux() -> None:
+    mia, qui, nome = versione_mia(), programma(), nome_linux()
+    if not mia or not os.environ.get("APPIMAGE") or not os.access(qui.parent, os.W_OK) or impronta_programma() != _ALL_AVVIO:
+        return  # dal codice, una cartella che non e' dell'utente, o gia' aggiornato da un altro Jack acceso
+    ultima = _ultima_versione(RILASCIO_LINUX, f"versione-{nome}.txt")
+    if not ultima or ultima == mia:
+        return
+    firma = scarica_firma(f"{RILASCIO_LINUX}/{nome}.firma")
+    if firma is None:
+        return  # pacchetto non firmato: non lo si installerebbe, quindi non lo si scarica
+    nuovo = qui.with_name(f".{qui.name}.nuovo")
+    try:
+        with urllib.request.urlopen(f"{RILASCIO_LINUX}/{nome}", timeout=60) as r, open(nuovo, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        with open(nuovo, "rb") as f:
+            if f.read(4) != b"\x7fELF" or nuovo.stat().st_size < 20_000_000:
+                raise ValueError("non e' un programma")
+        if not firma_buona(nuovo, ultima, f"{RILASCIO_LINUX}/{nome}.firma", firma):
+            raise ValueError("firma mancante o sbagliata")
+        nuovo.chmod(0o755)
+        nuovo.replace(qui)
+    except Exception:  # noqa: BLE001 - qualunque intoppo: resta quello di prima, si riprova la prossima volta
+        nuovo.unlink(missing_ok=True)
+        return
+    AGGIORNAMENTO["pronto"] = True
+
+
 def aggiorna_da_solo() -> None:
     """Scarica il Jack.exe nuovo, se c'e', e lo mette al posto di questo. Windows lascia rinominare
     un .exe aperto: questo diventa Jack-vecchio.exe (si cancella all'avvio dopo) e il nuovo prende il
@@ -400,6 +535,9 @@ def aggiorna_da_solo() -> None:
     Qualunque intoppo (niente rete, cartella protetta, file strano) lascia tutto com'era."""
     if MAC:
         scarica_aggiornamento_mac()
+        return
+    if LINUX:
+        scarica_aggiornamento_linux()
         return
     mia = versione_mia()
     if not mia or os.name != "nt":
@@ -457,6 +595,9 @@ def avvio_automatico(si: bool) -> bool:
         return False
     if MAC:
         _avvio_mac(si)
+        return False
+    if LINUX:
+        _avvio_linux(si)
         return False
     if not _su_windows():
         return False
@@ -776,6 +917,45 @@ def _avvio_mac(si: bool) -> None:
         pass
 
 
+def _riga_exec(comando: list[str]) -> str:
+    """Il comando come lo vuole una scheda .desktop: ogni pezzo fra virgolette, coi segni speciali protetti."""
+    return " ".join('"' + re.sub(r'(["`$\\\\])', r"\\\1", p).replace("%", "%%") + '"' for p in comando)
+
+
+def _scheda_linux(dove: Path, comando: list[str], in_piu: str) -> None:
+    testo = ("[Desktop Entry]\nType=Application\nName=Jack\nIcon=jack\nTerminal=false\n"
+             f"Exec={_riga_exec(comando)}\n{in_piu}")
+    if not dove.exists() or dove.read_text(encoding="utf-8") != testo:
+        dove.parent.mkdir(parents=True, exist_ok=True)
+        dove.write_text(testo, encoding="utf-8")
+
+
+def _avvio_linux(si: bool) -> None:
+    """«Jack in sottofondo» all'accesso: una scheda in ~/.config/autostart, che ogni scrivania legge."""
+    try:
+        if si:
+            _scheda_linux(AVVIO_LINUX, list(COMANDO_SFONDO), "NoDisplay=true\nX-GNOME-Autostart-enabled=true\n")
+        else:
+            AVVIO_LINUX.unlink(missing_ok=True)
+    except (OSError, UnicodeDecodeError):
+        pass
+
+
+def nel_menu_linux() -> None:
+    """Un file scaricato non compare fra i programmi: Jack ci si mette da solo, col suo logo. Se il file viene spostato, si corregge all'apertura."""
+    if not (LINUX and COMPILATO and os.environ.get("APPIMAGE")):
+        return
+    try:
+        logo = MENU_LINUX.parent.parent / "icons" / "hicolor" / "512x512" / "apps" / "jack.png"
+        mio = Path(getattr(sys, "_MEIPASS", "")) / "jack.png"
+        if mio.is_file() and (not logo.exists() or logo.stat().st_size != mio.stat().st_size):
+            logo.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(mio, logo)
+        _scheda_linux(MENU_LINUX, list(COMANDO_APRI), "Categories=Utility;Office;\nStartupWMClass=Jack\n")
+    except (OSError, UnicodeDecodeError):
+        pass
+
+
 def disinstalla() -> bool:
     """«Disinstalla Jack» (menu vicino all'orologio): niente piu' avvio all'accesso, PC scollegato per sempre e, appena
     Jack si chiude, via Jack.exe e i suoi dati (accesso salvato, cache). Tutto dell'utente: niente amministratore.
@@ -828,6 +1008,11 @@ def ambiente_nuovo() -> dict:
     ambiente = dict(os.environ)
     ambiente.pop("_MEIPASS2", None)
     ambiente["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    if LINUX:  # le librerie di quello di adesso non sono quelle del nuovo
+        prima = ambiente.pop("LD_LIBRARY_PATH_ORIG", None)
+        ambiente.pop("LD_LIBRARY_PATH", None)
+        if prima:
+            ambiente["LD_LIBRARY_PATH"] = prima
     return ambiente
 
 
@@ -870,10 +1055,13 @@ ATTESA_CAMBIO = 40           # secondi che il sottofondo nuovo aspetta che quell
 def impronta_programma() -> tuple[int, int] | None:
     """Il file del programma com'e' adesso sul disco (None nell'attimo in cui viene cambiato)."""
     try:
-        s = os.stat(sys.executable)
+        s = os.stat(programma())
     except OSError:
         return None
     return s.st_size, s.st_mtime_ns
+
+
+_ALL_AVVIO = impronta_programma()   # il file com'era quando questo Jack si e' aperto
 
 
 def da_far_ripartire(partenza: tuple[int, int] | None, cambiato_da: float | None, adesso: float) -> bool:
@@ -953,11 +1141,12 @@ def sfondo(dopo: bool = False) -> int:
         return 0
     fermo = threading.Event()
     threading.Thread(target=agente_pc.servizio, args=(INDIRIZZO, fermo), daemon=True, name="jack-sottofondo").start()
-    if COMPILATO and os.name == "nt":
+    if COMPILATO and (os.name == "nt" or LINUX):
         threading.Thread(target=sorveglia_aggiornamenti, args=(fermo,), daemon=True, name="jack-aggiornamenti").start()
-    if MAC:
+    if MAC or LINUX:
         # Sul Mac niente icona nella barra: un processo con l'icona conterebbe come Jack aperto e il clic
-        # sull'app non aprirebbe la finestra. Si scollega dalla finestra di Jack (Jack Code > I tuoi PC).
+        # sull'app non aprirebbe la finestra. Su Linux molte scrivanie un'icona li' non la mostrano piu'.
+        # Si scollega dalla finestra di Jack (Jack Code > I tuoi PC).
         while not fermo.is_set():
             fermo.wait(3600)
         return 0
@@ -979,16 +1168,16 @@ def _guardato() -> bool:
 def _testo_stato() -> str:
     s = agente_pc.STATO
     if _guardato():
-        return "Lo schermo e' guardato da un altro dispositivo"
+        return "Un altro dispositivo guarda lo schermo"
     if not agente_pc.leggi_config():
-        return "Questo PC non e' collegato"
+        return "Questo PC non è collegato"
     if agente_pc.in_pausa():
         return "Scollegato per ora"
     if s.get("stato") == "collegato":
         return f"Collegato come {s.get('nome') or 'PC'}"
     if s.get("stato") == "altrove":
         return "Collegato da un'altra app di Jack"
-    return s.get("messaggio") or "Mi collego a Jack…"
+    return (s.get("messaggio") or "Mi collego").rstrip(" .…")
 
 
 def vassoio(fermo: threading.Event) -> None:
@@ -1030,21 +1219,21 @@ def vassoio(fermo: threading.Event) -> None:
         disinstalla()
         esci(icon)
 
+    in_corso = threading.Event()
+
     def accesso(icon, item=None):
-        attivo = accesso_attivo()
-        domanda = ("Spegnere l'accesso da lontano?\n\nDal telefono Jack non potrà più scrivere il PIN alla schermata di "
-                   "accesso. Windows chiederà il permesso." if attivo else
-                   "Accendere l'accesso da lontano?\n\nQuando il PC è alla schermata di accesso (o bloccato), dal telefono "
-                   "scrivi il PIN o la password di Windows in una casella di Jack e Jack lo scrive qui. Il PIN non viene "
-                   "salvato e non lo legge nessuno.\n\nWindows chiederà il permesso dell'amministratore (per «Windows "
-                   "PowerShell»): serve per installare la parte che scrive nella schermata di accesso.")
-        if _chiedi_windows(domanda) is not True:
+        if in_corso.is_set():
             return
+        in_corso.set()
 
         def fai():
-            esito = accesso_da_lontano(not attivo)
-            _chiedi_windows(esito + "\n\n(Sì o No chiudono questo messaggio.)")
             try:
+                esito = accesso_da_lontano(not accesso_attivo())
+            except Exception:  # noqa: BLE001
+                esito = "Accesso da lontano: non ci sono riuscito. Riprova."
+            in_corso.clear()
+            try:
+                icon.notify(esito[:250], "Jack")  # la notifica del computer, col logo di Jack
                 icon.update_menu()
             except Exception:  # noqa: BLE001
                 pass
@@ -1069,8 +1258,13 @@ def vassoio(fermo: threading.Event) -> None:
         pystray.MenuItem("Ricollega questo PC", pausa(False), visible=lambda item: collegato() and agente_pc.in_pausa()),
         pystray.MenuItem("Scollega per ora", pausa(True), visible=lambda item: collegato() and not agente_pc.in_pausa()),
         pystray.MenuItem("Scollega per sempre", scollega, visible=collegato),
-        pystray.MenuItem("Accesso da lontano", accesso, checked=lambda item: accesso_attivo(),
-                         visible=lambda item: os.name == "nt" and collegato()),
+        # A che serve si legge qui, prima di accenderlo: nessuna finestra in piu', il permesso lo chiede gia' Windows.
+        pystray.MenuItem(lambda item: "Accesso da lontano: acceso" if accesso_attivo() else "Accesso da lontano", pystray.Menu(
+            pystray.MenuItem("A PC bloccato scrivi il PIN dal telefono e Jack lo scrive qui", None, enabled=False),
+            pystray.MenuItem("Il PIN non si salva. Windows chiede il permesso (PowerShell)", None, enabled=False),
+            pystray.MenuItem(lambda item: "Aspetto Windows" if in_corso.is_set() else "Spegni" if accesso_attivo() else "Accendi",
+                             accesso, enabled=lambda item: not in_corso.is_set()),
+        ), visible=lambda item: os.name == "nt" and collegato()),
         pystray.MenuItem("Esci da Jack", esci),
         pystray.Menu.SEPARATOR,
         # Un passo in piu' (il sottomenu) al posto di una finestra «Sei sicuro?».
@@ -1113,71 +1307,61 @@ def ricollega_pc() -> None:
     if cfg and cfg.get("server", "").rstrip("/") == INDIRIZZO:
         agente_pc.avvia_in_thread(INDIRIZZO, cfg["codice"])
 
-CARICAMENTO = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
-<style>
-  html, body { height: 100%; margin: 0; background: #1b1b1b; color: #ececec; font: 15px "Segoe UI", system-ui, sans-serif; }
-  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
-  svg { width: 84px; height: 84px; animation: entra .5s ease-out, respira 2.4s ease-in-out .5s infinite; }
-  p { margin: 0; color: #9a9a9a; animation: entra .6s ease-out .15s both; }
-  @keyframes entra { from { opacity: 0; transform: translateY(6px) scale(.97); } }
-  @keyframes respira { 50% { opacity: .55; } }
-</style></head><body>
-<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6">
-  <ellipse cx="50" cy="50" rx="41" ry="14.5" transform="rotate(32 50 50)"/>
-  <ellipse cx="50" cy="50" rx="41" ry="14.5" transform="rotate(-32 50 50)"/>
-  <circle cx="50" cy="50" r="10.5" fill="currentColor" stroke="none"/>
-  <circle cx="84.8" cy="28.3" r="10.5" fill="#1b1b1b" stroke="none"/>
-  <circle cx="84.8" cy="28.3" r="6.8" fill="currentColor" stroke="none"/>
-</svg>
-<p>__TESTO__</p>
-</body></html>"""
+
+def profilo() -> Path:
+    """Dove la finestra tiene l'accesso, le scelte e la copia di Jack per quando manca la rete."""
+    return DATI / "profilo"
 
 
-def pagina(testo: str) -> str:
-    return CARICAMENTO.replace("__TESTO__", testo)
+class Bussata:
+    """Jack risponde? Si comincia a chiederlo mentre la finestra si prepara: quando e' pronta di solito si sa gia'."""
 
+    def __init__(self) -> None:
+        self.risposto = threading.Event()
+        self.manca_rete = False  # l'ultima volta non si e' trovato nessuno (diverso da: ci mette tanto)
+        threading.Thread(target=self._bussa, daemon=True, name="jack-bussa").start()
 
-def server_sveglio(attesa: float = 75) -> bool:
-    """Bussa a /salute finche' risponde (al massimo `attesa` secondi)."""
-    fine = time.time() + attesa
-    while time.time() < fine:
-        try:
-            with urllib.request.urlopen(f"{INDIRIZZO}/salute", timeout=20) as r:
-                if r.status < 500:
-                    return True
-        except Exception:
-            time.sleep(2)
-    return False
-
-
-def scurisci_barra(finestra) -> None:
-    """Barra del titolo scura come Jack (Windows 11), invece di quella chiara di sistema."""
-    if os.name != "nt":
-        return
-    try:
-        import ctypes
-
-        hwnd = 0
-        nativa = getattr(finestra, "native", None)
-        if nativa is not None:
+    def _bussa(self) -> None:
+        while True:
             try:
-                hwnd = int(nativa.Handle.ToInt64())
-            except Exception:
-                hwnd = 0
-        hwnd = hwnd or ctypes.windll.user32.FindWindowW(None, "Jack")
-        if not hwnd:
+                with urllib.request.urlopen(f"{INDIRIZZO}/salute", timeout=20):
+                    self.risposto.set()
+                    return
+            except (TimeoutError, urllib.error.HTTPError):
+                self.manca_rete = False
+            except Exception:  # noqa: BLE001
+                self.manca_rete = True
+            time.sleep(2)
+
+
+def gia_aperto() -> bool:
+    """Jack si e' gia' aperto in questa finestra? Allora la sua pagina e' rimasta nel computer (static/sw.js) e si apre anche
+    senza rete, coi messaggi che aspettano. Sul Mac la finestra non la tiene; su Linux non e' provato."""
+    return os.name == "nt" and sigla.vista(profilo()) == INDIRIZZO and \
+        (profilo() / "EBWebView" / "Default" / "Service Worker" / "CacheStorage").is_dir()
+
+
+def apri_jack(finestra, bussata: Bussata, subito: float = 3, poi: float = 60) -> None:
+    """Dal logo alla pagina vera. Se Jack non risponde, chi lo ha gia' aperto qui dopo un momento entra lo stesso; chi lo apre per
+    la prima volta legge che manca la connessione, e la pagina va avanti da sola appena torna (sigla.senza_rete)."""
+    # Il logo a schermo: la pagina vera lo ritrova li'. La prima volta il motore della finestra si prepara con calma, e
+    # chiedergli la pagina prima non la fa arrivare prima: si vedrebbe solo una finestra vuota.
+    finestra.events.loaded.wait(15)
+    inizio = time.monotonic()
+    while not bussata.risposto.wait(0.25):
+        passati = time.monotonic() - inizio
+        if passati > subito and gia_aperto():
+            break
+        if passati > (subito if bussata.manca_rete else poi):
+            finestra.evaluate_js(sigla.senza_rete(INDIRIZZO))
             return
-        for attributo, valore in ((20, 1), (19, 1), (35, 0x001B1B1B), (34, 0x002A2A2A), (36, 0x00ECECEC)):
-            v = ctypes.c_int(valore)
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), attributo, ctypes.byref(v), ctypes.sizeof(v))
-    except Exception:
-        pass
+    sigla.avanti(finestra, INDIRIZZO)
 
 
 def icona() -> str | None:
     # Dentro Jack.exe i file aggiunti con --add-data stanno in sys._MEIPASS.
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
-    for p in (base / "jack.ico", base / "static" / "icons" / "jack.ico"):
+    for p in ((base / "jack.png",) if LINUX else ()) + (base / "jack.ico", base / "static" / "icons" / "jack.ico"):
         if p.exists():
             return str(p)
     return None
@@ -1189,7 +1373,7 @@ def prova() -> int:
     scrive in quel file che cosa manca (un programma senza console non puo' stamparlo)."""
     import importlib
     mancanti = []
-    if COMPILATO and os.name == "nt" and not re.fullmatch(r"[0-9a-f]{40}", versione_mia()):
+    if COMPILATO and (os.name == "nt" or LINUX) and not re.fullmatch(r"[0-9a-f]{40}", versione_mia()):
         mancanti.append("versione.txt")  # senza, Jack.exe non saprebbe mai di essere vecchio
     if agente_pc is None:
         mancanti.append("app.agente_pc")
@@ -1197,6 +1381,12 @@ def prova() -> int:
     if os.name == "nt":  # l'icona vicino all'orologio, lo schermo, la firma degli aggiornamenti, l'accesso da lontano
         moduli += ["pystray", "PIL.Image", "mss", "pyautogui", "cryptography.hazmat.primitives.asymmetric.ed25519",
                    "app.pc_accesso"]
+    if MAC:  # lo schermo, il mouse, i pulsanti, le scritte e la firma degli aggiornamenti
+        moduli += ["PIL.Image", "mss", "Quartz", "ApplicationServices", "Vision", "app.mac", "app.pc_schermo", "app.pc_browser",
+                   "cryptography.hazmat.primitives.asymmetric.ed25519"]
+    if LINUX:  # la finestra, lo schermo, il mouse, i pulsanti e la firma degli aggiornamenti
+        moduli += ["PyQt6.QtWebEngineWidgets", "webview.platforms.qt", "PIL.Image", "mss", "Xlib.display", "Xlib.ext.xtest", "Xlib.ext.randr", "jeepney.io.blocking",
+                   "app.linux", "app.linux_gnome", "app.pc_schermo", "app.pc_browser", "cryptography.hazmat.primitives.asymmetric.ed25519"]
     for modulo in moduli:
         try:
             importlib.import_module(modulo)
@@ -1211,8 +1401,24 @@ def prova() -> int:
     return 1 if mancanti else 0
 
 
+def prepara_linux() -> None:
+    """Prima di aprire la finestra su Linux: le pagine girano in un recinto (la «sandbox» di Chromium), che certe distribuzioni non lasciano fare ai
+    programmi scaricati. Li' la finestra non si aprirebbe: si va senza, e dentro ci si apre solo Jack (i link esterni vanno nel browser)."""
+    os.environ.setdefault("QT_API", "pyqt6")
+    try:
+        recinto = subprocess.run(["unshare", "--user", "--map-root-user", "true"], stdin=subprocess.DEVNULL, capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        recinto = False
+    if not recinto:
+        os.environ["QTWEBENGINE_DISABLE_SANDBOX"] = "1"
+    nel_menu_linux()
+
+
 def main() -> None:
     applica_aggiornamento_mac()
+    bussata = Bussata()
+    if LINUX:
+        prepara_linux()
     import webview
 
     try:
@@ -1220,8 +1426,10 @@ def main() -> None:
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
     except Exception:
         pass
-    finestra = webview.create_window("Jack", html=pagina("Sto aprendo Jack…"), width=1200, height=820,
-                                     min_size=(420, 560), background_color="#1B1B1B", js_api=Ponte())
+    c = sigla.colori(profilo())
+    logo = sigla.apertura(c)
+    finestra = webview.create_window("Jack", html=logo, width=1200, height=820,
+                                     min_size=(420, 560), background_color=c["fondo"], js_api=Ponte())
     _FINESTRA["f"] = finestra
     if agente_pc is not None:
         agente_pc.riprova_subito()  # hai aperto Jack: se il sottofondo stava aspettando dopo un rifiuto, riprova adesso
@@ -1229,27 +1437,37 @@ def main() -> None:
     if COMPILATO:
         threading.Thread(target=aggiorna_da_solo, daemon=True).start()
     try:
-        finestra.events.shown += lambda: scurisci_barra(finestra)
+        finestra.events.before_show += lambda: (sigla.barra(finestra, c), sigla.di_casa(finestra, logo, INDIRIZZO))
     except Exception:
         pass
 
     def apri():
-        if server_sveglio():
-            finestra.load_url(f"{INDIRIZZO}/chat")
+        if os.name == "nt" and webview.renderer != "edgechromium":
+            # Un Windows vecchio senza WebView2: qui dentro si aprirebbe Internet Explorer. Jack si apre nel browser.
+            webbrowser.open(f"{INDIRIZZO}/chat")
+            finestra.destroy()
             return
-        finestra.load_html(pagina("Jack non risponde: controlla la connessione a Internet e riapri l'app."))
+        apri_jack(finestra, bussata)
 
-    DATI.mkdir(parents=True, exist_ok=True)
-    opzioni = {"private_mode": False, "storage_path": str(DATI / "profilo")}
+    profilo().mkdir(parents=True, exist_ok=True)
+    opzioni = {"private_mode": False, "storage_path": str(profilo())}
     if os.name == "nt":
         opzioni["gui"] = "edgechromium"
+    elif LINUX:
+        opzioni["gui"] = "qt"
     if icona():
         opzioni["icon"] = icona()
+    parti = lambda: threading.Thread(target=apri, daemon=True).start()  # noqa: E731
     try:
-        webview.start(lambda: threading.Thread(target=apri, daemon=True).start(), **opzioni)
-    except TypeError:  # pywebview vecchio, senza l'opzione icon
-        opzioni.pop("icon", None)
-        webview.start(lambda: threading.Thread(target=apri, daemon=True).start(), **opzioni)
+        try:
+            webview.start(parti, **opzioni)
+        except TypeError:  # pywebview vecchio, senza l'opzione icon
+            opzioni.pop("icon", None)
+            webview.start(parti, **opzioni)
+    except Exception:  # noqa: BLE001 - la finestra non si apre proprio: Jack nel browser, non un errore di Windows
+        if finestra.events.shown.is_set():
+            raise
+        webbrowser.open(f"{INDIRIZZO}/chat")
 
 
 if __name__ == "__main__":

@@ -745,6 +745,11 @@ def metti_scheda(conv_id: str, posizione: int, scheda: dict) -> bool:
     return _ottieni_backend().metti_extra(conv_id, posizione, {"scheda": scheda})
 
 
+def salva_attesa(conv_id: str, posizione: int, attesa: dict | None) -> bool:
+    """Un messaggio gia' in chat che aspetta la risposta di Jack (riparte.py); None: non aspetta piu'."""
+    return _ottieni_backend().metti_extra(conv_id, posizione, {"attesa": attesa})
+
+
 def leggi_extra(conv_id: str, posizione: int) -> dict:
     return _ottieni_backend().leggi_extra(conv_id, posizione)
 

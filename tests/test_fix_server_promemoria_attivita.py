@@ -3,7 +3,7 @@
    sempre: una lettura del database al minuto per ogni promemoria. Ora: a ogni giro per la prima ora, poi una volta
    l'ora per un giorno, poi basta. Intanto resta in attesa: lo mostra l'app.
 2) Un'attivita' programmata toglie 1 credito, come un messaggio, a chi ha un piano (prima il credito «gia' pagato»
-   era regalato a ogni esecuzione); se fallisce torna indietro; su Gratis e a crediti finiti niente.
+   era regalato a ogni esecuzione); se fallisce torna indietro; su Gratis niente. A limite finito aspetta che riparta.
 3) Allo spegnimento il server salva i minuti di utilizzo ancora in memoria.
 4) Un solo ciclo tiene sveglio il server (prima erano due uguali), e solo se il server ha almeno un'AI: uno dimenticato,
    senza, consumava le ore gratuite di tutto l'account.
@@ -210,25 +210,34 @@ ver(usati("gianni") == (0, 0) and len(domande) == n + 1, "su Gratis: nessun cred
 
 def svuota(dati):
     s = crediti._stato(dati, "plus")
-    s["batteria_usata"] = float(crediti.CREDITI["plus"]["batteria"])
+    s.update(batteria_usata=float(crediti.CREDITI["plus"]["batteria"]), batteria_fine=ADESSO[0] + 3600)
     dati[crediti._CHIAVE] = s
 
 
 preferenze.aggiorna_interni("enzo", svuota)
 
 
-def finiti(nome):  # dal 23/12/2026 finito il piano Jack risponde lo stesso, coi modelli gratuiti: si guarda il conto
-    return not crediti._puo(crediti._stato(preferenze.interni(nome), "plus"), "plus")
+def finiti(nome):
+    return crediti.fermo(nome) is not None
 
 
 ver(finiti("enzo") and not finiti("paola"), "enzo ha finito i crediti, paola no")
 prima, n = usati("enzo"), len(domande)
+riparte_alle = crediti.fermo("enzo")[1]
+prove.clear()
 esegui("enzo", "riassumi le notizie")
-ver(usati("enzo") == prima and len(domande) == n + 1, "a crediti finiti l'attivita' parte lo stesso (coi modelli gratuiti), senza crediti tolti", usati("enzo"))
-RISPOSTA["errore"] = RuntimeError("AI giu'")
-esegui("enzo", "riassumi ancora")
-ver(usati("enzo") == prima and finiti("enzo"), "e se fallisce non gli torna un credito che non aveva pagato", usati("enzo"))
-RISPOSTA["errore"] = None
+dopo = [p for p in promemoria.elenca("enzo") if promemoria.da_eseguire(p) == "riassumi le notizie"]
+ver(usati("enzo") == prima and len(domande) == n, "a limite finito l'attivita' non la fanno i modelli gratuiti", usati("enzo"))
+ver(len(dopo) == 1 and 0 < datetime.fromisoformat(dopo[0]["quando"]).timestamp() - riparte_alle < 120, "si rimanda a quando il limite riparte", (dopo, riparte_alle))
+ver(len(prove) == 1 and "appena riparte" in prove[0][2], "e lo si dice, una volta", prove)
+esegui("enzo", compiti.componi("Controlla il prezzo del volo", "scende sotto 80 €"), ripeti="ore")
+ver(len(domande) == n and len(prove) == 1, "un «avvisami se» salta il giro senza dire niente: ricontrolla dopo", prove)
+esegui("enzo", "le notizie di ogni ora", ripeti="ore")
+ver(len(domande) == n and not [p for p in promemoria.elenca("enzo") if promemoria.da_eseguire(p) == "le notizie di ogni ora" and not promemoria.ripetizione(p)],
+    "e chi si ripete prima che il limite riparta non si accumula", [p["testo"] for p in promemoria.elenca("enzo")])
+ADESSO[0] = riparte_alle + 60
+asyncio.run(main._esegui_attivita(dopo[0]))
+ver(len(domande) == n + 1 and usati("enzo") == (1, 1), "ripartito il limite si fa, e conta come le altre", usati("enzo"))
 
 vera_prenota, n, prima = crediti.prenota_messaggio, len(domande), usati("paola")
 

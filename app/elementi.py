@@ -10,7 +10,8 @@ import os
 import re
 import time
 
-from . import insieme, mac
+from . import insieme, parole_pc, pc_pagina
+from .strato import mac
 
 MASSIMO = 120
 MASSIMO_DOPO = 70   # dopo un'azione l'elenco aggiornato arriva da solo: piu' corto
@@ -19,14 +20,19 @@ TIPI = {
     "Button": "pulsante", "SplitButton": "pulsante", "Edit": "campo di testo", "Document": "area di testo",
     "Hyperlink": "link", "ListItem": "voce di elenco", "TreeItem": "voce", "MenuItem": "voce di menu",
     "TabItem": "scheda", "CheckBox": "casella", "RadioButton": "scelta", "ComboBox": "menu a tendina",
-    "DataItem": "riga", "Text": "testo",
+    "DataItem": "riga", "Slider": "cursore", "Text": "testo",
 }
+# Tipi che di solito non si cliccano: contano solo se il programma dice che si possono premere (icone e pulsanti fatti a modo suo).
 _CAMPI = ("Edit", "Document", "ComboBox")
 _SEGNI = ("ProgressBar",)  # non si cliccano: dicono solo che la pagina sta ancora caricando
-_CARICA = re.compile(r"(?i)\b(caricamento|loading|attendere|attendi|un momento|sto caricando|connessione in corso|"
-                     r"connecting|please wait)\b")
+_CARICA = parole_pc.CARICA
 _ultimi: list[dict] = []  # l'ultimo elenco mostrato: i numeri si riferiscono a questo
 _ultimi_di: dict[str, list[dict]] = {}  # lo stesso, per ogni chat: i numeri di una non valgono per un'altra
+# Per ogni chat, la fila di gesti in corso (pc_passi): quale, l'elenco che Jack aveva davanti quando l'ha decisa, tutto quello che c'era.
+_FILE: dict[str, tuple[str, list[dict], dict | None]] = {}
+ATTESA_NOME = 3.0  # secondi: dentro una fila, per la voce che compare solo dopo il gesto prima (un menu, la finestra dopo)
+# Come sta un elemento (proprieta' di Windows): premuto o spuntato, scelto, aperto. Le parole sono le stesse del browser di Jack.
+_PREMUTO, _SCELTO, _APERTO, _SI_PREME, _VALE, _DA, _A = 30086, 30079, 30070, 30031, 30047, 30049, 30050
 NON_TROVATO = ("se c'e' un avviso davanti (pulsante «Continua», «Chiudi», «Non ora») chiudilo prima; se e' un contatto, "
                "una chat, una mail o un file, scrivilo nella casella «Cerca» del programma (non nella barra degli "
                "indirizzi del browser); senza «cerca» vedi tutto l'elenco. pc_guarda_schermo solo se la finestra non "
@@ -35,6 +41,14 @@ NON_TROVATO = ("se c'e' un avviso davanti (pulsante «Continua», «Chiudi», «
 
 class Errore(Exception):
     pass
+
+
+class Tanti(Errore):
+    """Con quel nome ce n'e' piu' d'uno: scegliere tocca a Jack."""
+
+
+class Spento(Errore):
+    """C'e', ma adesso e' grigio: cliccarlo per un'altra strada non cambierebbe niente."""
 
 
 def _elenco() -> list[dict]:
@@ -47,13 +61,23 @@ def _elenco() -> list[dict]:
     return _ultimi_di.setdefault(chat, [])
 
 
+def in_fila(serie) -> None:
+    """Comincia una fila di gesti: i numeri che usera' sono quelli dell'elenco che Jack ha davanti adesso."""
+    from . import riscontro
+    chat = insieme.chat_adesso() or ""
+    if serie and (_FILE.get(chat) or ("",))[0] != str(serie):
+        while len(_FILE) > 50:
+            _FILE.pop(next(iter(_FILE)))
+        _FILE[chat] = (str(serie), list(_elenco()), riscontro.ultimo_letto())
+
+
 class NonSiLegge(Errore):
     """Una finestra senza pulsanti leggibili (un gioco, un disegno): il resto lo si legge dall'immagine."""
 
 
 def _uia():
     if os.name != "nt":
-        raise Errore("Funziona solo su Windows e sul Mac: usa pc_guarda_schermo.")
+        raise Errore("Qui non c'e' uno schermo da leggere.")
     import ctypes
     from ctypes import wintypes
     try:
@@ -69,55 +93,297 @@ def _uia():
     return U, comtypes.client.CreateObject(U.CUIAutomation, interface=U.IUIAutomation), u
 
 
+def _stato(e, tipo: str) -> str:
+    """Spuntata o no, scelta, aperta, spento: quello che una persona vede guardando il pulsante."""
+    def vale(proprieta: int):
+        v = e.GetCachedPropertyValueEx(proprieta, True)
+        return v if isinstance(v, (int, bool)) else None  # se il programma non lo dice torna un'altra cosa
+    s = []
+    try:
+        if tipo in ("CheckBox", "Button", "SplitButton", "MenuItem") and (v := vale(_PREMUTO)) is not None:
+            s += [("non spuntata", "spuntata", "a meta'")[v]] if tipo == "CheckBox" and 0 <= v <= 2 else ["attivo"] if v == 1 else []
+        elif tipo in ("RadioButton", "TabItem", "ListItem", "DataItem", "TreeItem") and (v := vale(_SCELTO)) is not None:
+            s += ["scelta" if v else "non scelta"] if tipo == "RadioButton" else (["aperta"] if tipo == "TabItem" else ["scelta"]) if v else []
+        if tipo in ("ComboBox", "MenuItem", "SplitButton", "Button") and vale(_APERTO) == 1:
+            s.append("aperto")
+        if tipo == "Slider":
+            s.append("da {:g} a {:g}".format(e.GetCachedPropertyValue(_DA), e.GetCachedPropertyValue(_A)))
+        if tipo != "Text" and not e.CachedIsEnabled:
+            s.append("spento")
+    except Exception:  # noqa: BLE001 - certi programmi non rispondono: si resta senza
+        pass
+    return ", ".join(s)
+
+
+def _nome_nascosto(aiuto, codice) -> str:
+    """Un pulsante fatto solo di un'icona: come lo chiama la spiegazione che compare col mouse, o il programma («btnSalvaTutto»)."""
+    if str(aiuto or "").strip():
+        return " ".join(str(aiuto).split())[:80]
+    nome = re.sub(r"(?i)^(btn|button|cmd|tool|img|ico|icon)_?(?=[A-Z_])|_?(btn|button|icon|btn\d+)$", "", str(codice or "").rsplit(".", 1)[-1])
+    nome = " ".join(re.sub(r"(?<=[a-z])(?=[A-Z])|[_\-]+", " ", nome).split())
+    return nome[:60] if len(re.findall(r"[^\W\d_]", nome)) >= 3 and not re.search(r"\d{3}", nome) else ""
+
+
+# Quello che sta sopra una finestra ma non si usa: suggerimenti, ombre, bordi, la barra di Windows.
+_NON_RIQUADRI = re.compile(r"(?i)tooltip|shadow|glow|bordereffect|^ime$|msctfime|ghost|_\w*traywnd$|^progman$|^workerw$")
+_CONTENITORI = ("Window", "Pane", "Group", "Tab", "TabItem", "ToolBar", "MenuBar", "Menu", "Custom", "TitleBar", "StatusBar", "Document", "List", "Tree",
+                "DataGrid", "Table", "DataItem", "TreeItem", "Header")
+
+
+def _riquadri(finestra: int) -> list[tuple[int, str]]:
+    """Menu, tendine e riquadri che il programma ha aperto in una finestrella a parte, sopra la sua: (maniglia, classe), dal piu' in alto.
+    Chi guarda solo la finestra davanti non li vede, o ne vede un pezzo."""
+    import ctypes
+    from ctypes import wintypes
+    u, dwm = ctypes.WinDLL("user32"), ctypes.WinDLL("dwmapi")
+    u.GetWindow.argtypes, u.GetWindow.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+    u.GetWindowLongW.argtypes, u.IsWindowVisible.argtypes = [wintypes.HWND, ctypes.c_int], [wintypes.HWND]
+    u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    dwm.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+    suo, pid, nome, r, coperta = wintypes.DWORD(), wintypes.DWORD(), ctypes.create_unicode_buffer(200), wintypes.RECT(), wintypes.DWORD()
+    u.GetWindowThreadProcessId(finestra, ctypes.byref(suo))
+    fuori, h = [], u.GetWindow(finestra, 3)  # quella subito sopra, e cosi' via
+    for _ in range(500):
+        if not h:
+            break
+        if u.IsWindowVisible(h) and not u.GetWindowLongW(h, -20) & 0x20:  # 0x20: i clic ci passano attraverso (una cornice, un effetto)
+            u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            u.GetClassNameW(h, nome, 200)
+            u.GetWindowRect(h, ctypes.byref(r))
+            if ((pid.value == suo.value or nome.value == "#32768" or u.GetAncestor(h, 3) == finestra)
+                    and r.right - r.left > 12 and r.bottom - r.top > 12 and not _NON_RIQUADRI.search(nome.value)
+                    and not (dwm.DwmGetWindowAttribute(h, 14, ctypes.byref(coperta), 4) == 0 and coperta.value)):
+                fuori.append((int(h), nome.value))
+        h = u.GetWindow(h, 3)
+    return fuori[::-1][:12]
+
+
+# I tipi com'erano prima di quelli di adesso (MSAA), e i segni che dicono come sta un elemento.
+_TIPI_ANTICHI = {12: "MenuItem", 28: "DataItem", 29: "DataItem", 30: "Hyperlink", 34: "ListItem", 36: "TreeItem", 37: "TabItem", 41: "Text", 42: "Edit",
+                 43: "Button", 44: "CheckBox", 45: "RadioButton", 46: "ComboBox", 47: "ComboBox", 51: "Slider", 56: "SplitButton", 57: "SplitButton",
+                 62: "SplitButton"}
+
+
+def _stato_antico(tipo: str, segni: int) -> str:
+    s = []
+    if tipo in ("CheckBox", "RadioButton"):
+        fatto = "a meta'" if segni & 0x20 else "spuntata" if segni & 0x10 else "non spuntata"
+        s.append(fatto if tipo == "CheckBox" else "scelta" if segni & 0x10 else "non scelta")
+    elif tipo == "MenuItem" and segni & 0x10:
+        s.append("attivo")
+    elif tipo in ("TabItem", "ListItem", "DataItem", "TreeItem") and segni & 0x2:
+        s.append("aperta" if tipo == "TabItem" else "scelta")
+    if segni & 0x1 and tipo != "Text":
+        s.append("spento")
+    return ", ".join(s)
+
+
+def _all_antica(finestra: int, limite: int = 300, secondi: float = 0.6) -> list[dict]:
+    """Le stesse cose chieste come si faceva una volta (MSAA). Certi menu e programmi, al modo nuovo, rispondono che dentro non hanno niente, e
+    invece le voci ci sono tutte: nome, posto, spente o no."""
+    import ctypes
+    from ctypes import wintypes
+
+    import comtypes.client
+    from comtypes.automation import VARIANT
+    risposta = ctypes.c_size_t()
+    if not ctypes.windll.user32.SendMessageTimeoutW(wintypes.HWND(finestra), 0, 0, 0, 2, 300, ctypes.byref(risposta)):
+        return []  # e' bloccato: aspetterebbe anche Jack
+    A = comtypes.client.GetModule("oleacc.dll")
+    libreria, radice = ctypes.WinDLL("oleacc"), ctypes.POINTER(A.IAccessible)()
+    if libreria.AccessibleObjectFromWindow(wintypes.HWND(finestra), 0xFFFFFFFC, ctypes.byref(A.IAccessible._iid_), ctypes.byref(radice)):
+        return []
+    fuori, fine = [], time.time() + secondi
+
+    def uno(chi, quale: int) -> bool:
+        """Lo mette nell'elenco; True = si vede, e si puo' guardare dentro."""
+        try:
+            segni = int(chi.accState(quale) or 0)
+            if segni & 0x18000 and segni & 0x8000:  # invisibile
+                return False
+            tipo = _TIPI_ANTICHI.get(chi.accRole(quale))
+            if tipo and not segni & 0x10000:
+                x, y, w, h = chi.accLocation(quale)
+                password, nome = bool(segni & 0x20000000), " ".join(str(chi.accName(quale) or "").split())
+                legge = tipo in _CAMPI and not password
+                valore = " ".join(str(chi.accValue(quale) or "").split()) if legge else ""
+                if w >= 4 and h >= 4 and (nome or tipo in _CAMPI):
+                    fuori.append({"n": nome, "t": "Text" if tipo == "Edit" and segni & 0x40 else tipo, "x": x + w // 2, "y": y + h // 2, "p": password,
+                                  "v": valore, "c": bool(segni & 0x4), "s": _stato_antico(tipo, segni)})
+        except Exception:  # noqa: BLE001 - questo non risponde: gli altri si'
+            pass
+        return True
+
+    def scendi(chi, profondo: int) -> None:
+        quanti, presi = min(int(chi.accChildCount or 0), 500), ctypes.c_long()
+        if not quanti:
+            return
+        figli = (VARIANT * quanti)()
+        if libreria.AccessibleChildren(chi, 0, quanti, figli, ctypes.byref(presi)) not in (0, 1):
+            return
+        for v in figli[:presi.value]:
+            if len(fuori) >= limite or time.time() > fine:
+                return
+            try:
+                v = v.value
+                if isinstance(v, int):
+                    uno(chi, v)
+                    continue
+                sotto = v.QueryInterface(A.IAccessible)
+            except Exception:  # noqa: BLE001
+                continue
+            if uno(sotto, 0) and profondo < 12:
+                try:
+                    scendi(sotto, profondo + 1)
+                except Exception:  # noqa: BLE001
+                    pass
+    scendi(radice, 0)
+    return fuori
+
+
+def _a_piani(U, auto, radice, cache, secondi: float = 1.5) -> list:
+    """La finestra un piano alla volta, senza entrare nei menu a tendina: con una tendina classica aperta (ComboLBox) Windows crede che accanto
+    alla lista ci siano la barra e tutte le finestre del PC, e chi chiede «tutto quello che c'e' dentro» gira in tondo."""
+    apre = {getattr(U, f"UIA_{n}ControlTypeId") for n in _CONTENITORI}
+    qualunque, fine, fuori = auto.CreateTrueCondition(), time.time() + secondi, []
+
+    def scendi(dentro) -> None:
+        figli = dentro.FindAllBuildCache(U.TreeScope_Children, qualunque, cache)
+        for i in range(figli.Length):
+            e = figli.GetElement(i)
+            fuori.append(e)
+            if e.CachedControlType in apre and time.time() < fine:
+                scendi(e)
+    scendi(radice)
+    return fuori
+
+
+def _in_mezzo(z: tuple, una: tuple, altra: tuple) -> bool:
+    """Il centro di «z» sta fra la scritta e il campo? Allora quella scritta non e' la sua."""
+    centri = [((q[0] + q[2]) / 2, (q[1] + q[3]) / 2) for q in (una, altra)]
+    x, y = (z[0] + z[2]) / 2, (z[1] + z[3]) / 2
+    dentro = lambda grande, piccolo: grande[0] <= piccolo[0] and grande[1] <= piccolo[1] and grande[2] >= piccolo[2] and grande[3] >= piccolo[3]
+    return not dentro(z, altra) and not dentro(altra, z) and min(c[0] for c in centri) - 6 <= x <= max(c[0] for c in centri) + 6 and \
+        min(c[1] for c in centri) - 6 <= y <= max(c[1] for c in centri) + 6
+
+
+def _etichette(voci: list[dict]) -> list[dict]:
+    """Un campo o una casella che il programma lascia senza nome prende la scritta che gli sta accanto, come la capisce una persona: per un campo quella a
+    sinistra sulla stessa riga, o appena sopra; per una casella quella a destra. «vero» = il nome che gli da' il programma, per ritrovarlo."""
+    scritte = [e for e in voci if e["t"] == "Text" and e.get("z") and len(e["n"].strip()) <= 60 and re.search(r"[^\W\d_]", e["n"])]
+    altri = [e for e in voci if e["t"] != "Text" and e.get("z")]
+    for c in altri if scritte else ():
+        if c["n"].strip() or c["t"] not in (*_CAMPI, "Slider", "CheckBox", "RadioButton"):
+            continue
+        a, b, d, f = c["z"]
+        if c["t"] == "Document" and f - b > 300 or any(x["t"] == "ComboBox" and x is not c and x["z"][0] <= a and x["z"][1] <= b and x["z"][2] >= d and x["z"][3] >= f
+                                                       for x in altri):
+            continue  # la pagina di un programma non e' un campo da riempire; la casella dentro una tendina e' la tendina
+        u, trovate = min(max(f - b, 18), 60), []   # quanto e' alta una riga: su uno schermo ingrandito le distanze crescono con lei
+        for s in scritte:
+            sa, sb, sd, sf = s["z"]
+            in_riga = b - 3 <= (sb + sf) / 2 <= f + 3
+            if c["t"] in ("CheckBox", "RadioButton"):
+                lontano = sa - d if in_riga and -4 <= sa - d <= 2.5 * u else None
+            elif in_riga and -6 <= a - sd <= 10 * u:
+                lontano = a - sd
+            else:
+                lontano = 1000 + b - sf if -4 <= b - sf <= 1.1 * u and abs(sa - a) <= 1.2 * u else None
+            if lontano is not None:
+                trovate.append((lontano, s))
+        sua = min(trovate, key=lambda t: t[0])[1] if trovate else None
+        nome = re.sub(r"\s+", " ", sua["n"]).strip(" :*") if sua and not any(x is not c and _in_mezzo(x["z"], sua["z"], c["z"]) for x in altri) else ""
+        if nome:
+            c["vero"], c["n"] = c["n"], nome
+    return voci
+
+
 def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False) -> dict:
     """Separata per le prove: qui si parla davvero con Windows. «finestra» = una finestra precisa (hwnd),
     se no quella in primo piano; «nascosti» = anche cio' che non si vede (le schede di un browser ridotto a icona)."""
-    if mac.SU_MAC:  # sul Mac: sempre la finestra davanti
+    if mac.altrove():
         from . import posto
         try:
-            return {"hwnd": posto._davanti(), **mac.interroga(limite, nascosti)}
+            dati = {"hwnd": finestra or posto._davanti(), **mac.interroga(limite, nascosti, **({"finestra": finestra} if finestra else {}))}
+            return {**dati, "elementi": _etichette(dati["elementi"])}
         except mac.ErroreMac as e:
             raise Errore(str(e)) from e
     from . import mano
     U, auto, u = _uia()
-    tick, finestra = mano.adesso(), int(finestra or u.GetForegroundWindow() or 0)  # quello che l'utente fa da adesso non si vede qui
+    tick, davanti = mano.adesso(), not finestra  # quello che l'utente fa da adesso non si vede qui
+    finestra = int(finestra or u.GetForegroundWindow() or 0)
     radice = auto.ElementFromHandle(finestra)
     cache = auto.CreateCacheRequest()
     for proprieta in (U.UIA_NamePropertyId, U.UIA_ControlTypePropertyId, U.UIA_BoundingRectanglePropertyId,
-                      U.UIA_IsPasswordPropertyId, U.UIA_ValueValuePropertyId, U.UIA_HasKeyboardFocusPropertyId):
+                      U.UIA_IsPasswordPropertyId, U.UIA_ValueValuePropertyId, U.UIA_HasKeyboardFocusPropertyId,
+                      U.UIA_IsEnabledPropertyId, U.UIA_HelpTextPropertyId, U.UIA_AutomationIdPropertyId, U.UIA_IsOffscreenPropertyId,
+                      _SI_PREME, _PREMUTO, _SCELTO, _APERTO, _VALE, _DA, _A):
         cache.AddProperty(proprieta)
     tutti = (*TIPI, *_SEGNI, *altri)
     condizione = None
     for nome in tutti:
         c = auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{nome}ControlTypeId"))
         condizione = c if condizione is None else auto.CreateOrCondition(condizione, c)
+    condizione = auto.CreateOrCondition(condizione, auto.CreateAndCondition(auto.CreatePropertyCondition(_SI_PREME, True), auto.CreateNotCondition(
+        auto.CreatePropertyCondition(U.UIA_NamePropertyId, ""))))
     visibili = auto.CreatePropertyCondition(U.UIA_IsOffscreenPropertyId, False)
-    trovati = radice.FindAllBuildCache(U.TreeScope_Descendants,
-                                       condizione if nascosti else auto.CreateAndCondition(condizione, visibili), cache)
     tipi = {getattr(U, f"UIA_{nome}ControlTypeId"): nome for nome in tutti}
-    elementi = []
-    for i in range(min(trovati.Length, limite)):
-        e = trovati.GetElement(i)
+
+    def dentro(quale) -> list:
+        trovati = quale.FindAllBuildCache(U.TreeScope_Descendants, condizione if nascosti else auto.CreateAndCondition(condizione, visibili), cache)
+        return [trovati.GetElement(i) for i in range(min(trovati.Length, limite))]
+    trovati, sopra, in_tondo, antichi = [], 0, False, []
+    if davanti and not nascosti:  # prima quello che sta sopra: e' quello che l'utente ha davanti agli occhi
+        fine = time.time() + 1.0
+        for maniglia, classe in _riquadri(finestra):
+            in_tondo = in_tondo or classe == "ComboLBox"
+            try:
+                quelli = dentro(auto.ElementFromHandle(maniglia)) if time.time() < fine else []
+                trovati += quelli
+                if not quelli and time.time() < fine:
+                    antichi += _all_antica(maniglia)
+            except Exception:  # noqa: BLE001 - si e' chiuso proprio adesso
+                pass
+        sopra = len(trovati)
+    trovati += [e for e in _a_piani(U, auto, radice, cache) if not e.CachedIsOffscreen and (
+        e.CachedControlType in tipi or e.CachedName and e.GetCachedPropertyValue(_SI_PREME) is True)] if in_tondo else dentro(radice)
+    elementi, visti = [{**e, "su": True} for e in antichi], {(e["t"], e["n"]) for e in antichi if e["t"] == "MenuItem"}
+    for i, e in enumerate(trovati):
         r = e.CachedBoundingRectangle
-        if r.right - r.left < 4 or r.bottom - r.top < 4:
+        if r.right - r.left < 4 or r.bottom - r.top < 4 or len(elementi) >= limite:
             continue
-        tipo, password = tipi.get(e.CachedControlType, "?"), bool(e.CachedIsPassword)
-        valore, cursore = "", False
+        # quello che si preme e non e' di un tipo solito vale come un pulsante
+        tipo, password = tipi.get(e.CachedControlType, "Button"), bool(e.CachedIsPassword)
+        valore, cursore, nome, legge = "", False, e.CachedName or "", False
         try:  # cosa c'e' scritto (mai nelle password) e dove sta il cursore: se non si legge, pazienza
             if tipo in _CAMPI and not password:
-                v = e.GetCachedPropertyValue(U.UIA_ValueValuePropertyId)
-                valore = " ".join(v.split()) if isinstance(v, str) else ""
+                v = e.GetCachedPropertyValueEx(U.UIA_ValueValuePropertyId, True)
+                legge = isinstance(v, str)  # se no il programma non lo dice: «vuoto» e «non si sa» non sono la stessa cosa
+                valore = " ".join(v.split()) if legge else ""
+            elif tipo == "Slider":
+                valore = "{:g}".format(e.GetCachedPropertyValue(_VALE))
+            elif not nome and tipo in ("Button", "SplitButton", "CheckBox", "Slider", "TabItem"):
+                nome = _nome_nascosto(e.CachedHelpText, e.CachedAutomationId)
             cursore = bool(e.CachedHasKeyboardFocus)
         except Exception:  # noqa: BLE001
             pass
-        elementi.append({"n": e.CachedName or "", "t": tipo, "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2,
-                         "p": password, "v": valore, "c": cursore})
-    return {"finestra": radice.CurrentName or "", "elementi": elementi, "hwnd": finestra, "tick": tick}
+        chi = (tipo, nome, r.left, r.top, r.right, r.bottom)
+        if chi in visti or (tipo, nome) in visti:  # la voce di un menu aperto: la danno sia il menu sia la finestra sotto
+            continue
+        visti.add(chi)
+        elementi.append({"n": nome, "t": tipo, "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2, "z": (r.left, r.top, r.right, r.bottom),
+                         "p": password, "v": valore, "c": cursore, "s": _stato(e, tipo), **({"su": True} if i < sopra else {}),
+                         **({"l": True} if legge else {})})
+    from . import dove_app
+    return {"finestra": radice.CurrentName or "", "elementi": _etichette(elementi), "hwnd": finestra, "tick": tick, "app": dove_app._exe(finestra)}
 
 
 def cursore_in(tipo: str, nome: str) -> bool:
     """Rimette il cursore in un campo della finestra davanti, senza mouse (posto.py). False = non si puo'."""
-    if mac.SU_MAC or os.name != "nt":
+    if mac.altrove() or os.name != "nt":
         return False
     try:
         U, auto, u = _uia()
@@ -135,35 +401,137 @@ def cursore_in(tipo: str, nome: str) -> bool:
         return False
 
 
-def sta_caricando(dati: dict) -> bool:
-    """La pagina non e' ancora pronta: barra di avanzamento, «Caricamento…», o quasi niente da leggere."""
-    el = dati.get("elementi") or []
-    if len(el) < 4 or any(e["t"] in _SEGNI for e in el):
+def campo_col_cursore() -> dict | None:
+    """Il campo dove sta il cursore adesso: tipo, nome e zona. None = non e' in un campo, o il programma non lo dice."""
+    try:
+        if mac.altrove():
+            return mac.campo_col_cursore()
+        U, auto, _u = _uia()
+        e = auto.GetFocusedElement()
+        adesso = e.CurrentControlType
+        tipo = next((t for t in _CAMPI if adesso == getattr(U, f"UIA_{t}ControlTypeId")), "")
+        if not tipo:
+            return None
+        r = e.CurrentBoundingRectangle
+        return {"t": tipo, "n": e.CurrentName or "", "zona": (r.left, r.top, r.right, r.bottom)}
+    except Exception:  # noqa: BLE001 - il programma e' occupato, o non lo dice
+        return None
+
+
+def altro_campo(campo: dict, x: int, y: int) -> str:
+    """Dopo il clic in un campo: il cursore e' rimasto in un ALTRO campo, che c'era gia'? Il suo nome; "" = no, o non si sa. Una tendina
+    aperta si mangia il primo clic fuori, e quello che si scrive finirebbe li' dentro."""
+    from . import riscontro
+    c = campo_col_cursore()
+    if not c or (c["t"], c["n"]) == (campo["t"], campo["n"]):
+        return ""
+    a, b, d, e_ = c["zona"]
+    if a - 4 <= x <= d + 4 and b - 4 <= y <= e_ + 4:
+        return ""
+    c_era = next((e for e in (riscontro.ultimo_letto() or {}).get("elementi") or [] if e["t"] == c["t"] and e.get("vero", e["n"]) == c["n"]
+                  and a <= e["x"] <= d and b <= e["y"] <= e_), None)
+    return (c_era["n"] or "un altro campo") if c_era else ""
+
+
+def dai_il_cursore(campo: dict) -> bool:
+    """Il cursore in quel campo chiedendolo al programma, senza mouse."""
+    if mac.altrove():
+        return mac.dai_il_cursore(campo)
+    try:
+        _vero(campo)[2].SetFocus()
         return True
-    return any(len(e["n"]) < 80 and _CARICA.search(e["n"]) for e in el)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def aspetta_cursore(secondi: float = 0.7) -> bool:
+    """Dopo il clic in un campo: il cursore c'e'? Certe caselle di ricerca si aprono solo dopo il clic, e le prime lettere finivano nel
+    vuoto. Se il programma non lo dice si va avanti lo stesso."""
+    fine = time.time() + secondi
+    time.sleep(0.06)
+    while True:
+        if campo_col_cursore():
+            return True
+        if time.time() >= fine:
+            return False
+        time.sleep(0.05)
+
+
+_SOLITE: dict[int, tuple[int, int]] = {}   # com'e' una finestra strana quando e' ferma: quante cose dice (se sono poche), quante barre di avanzamento ha
+
+
+def _poco(dati: dict) -> bool:
+    """Quasi niente da leggere, e non si sa ancora se e' perche' si sta aprendo o perche' e' fatta cosi'."""
+    return len(dati.get("elementi") or []) < _SOLITE.get(dati.get("hwnd") or 0, (4, 0))[0]
+
+
+def _barre(dati: dict) -> int:
+    return sum(e["t"] in _SEGNI for e in dati.get("elementi") or [])
+
+
+def _lo_dice(dati: dict) -> bool:
+    return any(len(e["n"]) < 80 and _CARICA.search(e["n"]) for e in dati.get("elementi") or [])
+
+
+def sta_caricando(dati: dict) -> bool:
+    """La pagina non e' ancora pronta: barra di avanzamento, «Caricamento…», o quasi niente da leggere. Le barre che ci sono sempre (lo spazio
+    dei dischi) non contano."""
+    return _poco(dati) or _barre(dati) > _SOLITE.get(dati.get("hwnd") or 0, (4, 0))[1] or _lo_dice(dati)
 
 
 def _firma(dati: dict) -> tuple:
-    return tuple((e["t"], e["n"], e.get("v", "")) for e in dati.get("elementi") or [])
+    return tuple((e["t"], e["n"], e.get("v", ""), e.get("s", "")) for e in dati.get("elementi") or [])
 
 
-def _leggi_dati(pronto: float = 0.0) -> dict:
+def _al_modo_vecchio(dati: dict) -> dict:
+    """Un programma vecchio di Windows, se al modo di adesso non dice quasi niente, forse risponde al modo vecchio."""
+    if len(dati["elementi"]) < 3 and not mac.altrove() and dati.get("hwnd"):
+        altri = _all_antica(dati["hwnd"])
+        dati["elementi"] = altri if len(altri) > len(dati["elementi"]) else dati["elementi"]
+    return dati
+
+
+def _leggi_dati(pronto: float = 0.0, subito: bool = False) -> dict:
     """Legge la finestra; con «pronto» aspetta (al massimo quei secondi) che abbia finito di caricare e
-    di cambiare, come una persona che aspetta che la pagina si apra prima di guardarla."""
+    di cambiare, come una persona che aspetta che la pagina si apra prima di guardarla. «subito»: dopo un gesto, se si vede gia'
+    che cosa e' cambiato e lo schermo e' fermo, una lettura basta. Una finestra con poche cose dentro, o con una barra che non si muove, non si
+    aspetta fino in fondo: se resta ferma un po' e' fatta cosi', e la volta dopo si sa gia'."""
+    from . import riscontro
     try:
+        foto, inizio = riscontro.scatto() if subito else None, time.time()
         dati = _interroga()
-        if len(dati["elementi"]) < 3:  # i browser preparano l'elenco solo alla prima richiesta
+        if len(dati["elementi"]) < 3 and _poco(dati):  # i browser preparano l'elenco solo alla prima richiesta
             time.sleep(0.6)
             dati = _interroga()
-        fine = time.time() + pronto
+        dati = _al_modo_vecchio(dati)
+        if foto and not sta_caricando(dati):
+            time.sleep(max(0.0, 0.15 - (time.time() - inizio)))
+            if riscontro.basta_cosi(dati, foto):
+                return {**dati, "caricando": False}
+        ferma, strana, e_cosi = time.time(), lambda: len(dati["elementi"]) < 4 or _barre(dati) > 0, False
+        fine = ferma + pronto
+        foto = riscontro.scatto() if pronto and strana() else None
         while time.time() < fine:
             caricando = sta_caricando(dati)
             time.sleep(0.5 if caricando else 0.3)
-            nuovi = _interroga()
+            nuovi = _al_modo_vecchio(_interroga())
             stabile = _firma(nuovi) == _firma(dati)
             dati = nuovi
-            if stabile and not sta_caricando(dati):
+            ora = riscontro.scatto() if strana() else None
+            if not stabile or ora and riscontro.cambiata(foto, ora):  # se dice poco si guarda anche se si muove
+                ferma, foto = time.time(), ora
+                continue
+            foto = ora
+            e_cosi = strana() and not _lo_dice(dati) and time.time() - ferma > 0.3 * pronto and not riscontro.vuota(ora)
+            if e_cosi or not sta_caricando(dati):
                 break
+        if pronto and dati.get("hwnd"):
+            if len(_SOLITE) > 300:
+                _SOLITE.clear()
+            if e_cosi or len(dati["elementi"]) < 4 and not _barre(dati):
+                _SOLITE[dati["hwnd"]] = min(4, len(dati["elementi"])), _barre(dati)
+            elif not strana():
+                _SOLITE.pop(dati["hwnd"], None)
         dati["caricando"] = sta_caricando(dati) if pronto else False
         return dati
     except Errore:
@@ -174,7 +542,7 @@ def _leggi_dati(pronto: float = 0.0) -> dict:
 
 def _scegli(dati: dict, filtro: str) -> list[dict]:
     cercato = filtro.strip().lower()
-    el = [e for e in dati["elementi"] if e["t"] in TIPI and (e["n"] or e["t"] in _CAMPI)]
+    el = [e for e in dati["elementi"] if e["t"] in TIPI and (e["n"] or e["t"] in _CAMPI) and (cercato or not e.get("b"))]
     # Un testo che ripete il nome di un pulsante o di una riga non aggiunge niente.
     grande = "\n".join(e["n"] for e in el if e["t"] != "Text")
     visti, scelti, testi = set(), [], 0
@@ -189,7 +557,7 @@ def _scegli(dati: dict, filtro: str) -> list[dict]:
             riga_prima = nome
         if e["t"] == "Text":
             nome = e["n"].strip()
-            if len(nome) < 2 or nome in visti or nome in grande:
+            if len(nome) < (3 if e.get("su") else 2) or nome in visti or nome in grande:  # in un menu «V», «W1» sono i tasti da premere
                 continue
             visti.add(nome)
             testi += 1
@@ -203,14 +571,9 @@ def _scegli(dati: dict, filtro: str) -> list[dict]:
 def _riga(i: int, e: dict) -> str:
     # Le righe (una chat con l'ultimo messaggio, una mail) piu' lunghe: a 80 lettere il messaggio arrivava tagliato.
     return (f"{i}. {TIPI.get(e['t'], e['t'])}: {e['n'][:200 if e['t'] == 'DataItem' else 80] or '(senza nome)'}"
-            + (f" [= {e['nota']}]" if e.get("nota") else "")
+            + (f" [= {e['nota']}]" if e.get("nota") else "") + (f" ({e['s']})" if e.get("s") else "")
             + (f" (contiene «{e['v'][:60]}»)" if e.get("v") else "") + (" [password]" if e["p"] else "")
             + (" [cursore qui]" if e.get("c") else ""))
-
-
-# Non «Chiudi»: e' anche il pulsante della barra del titolo di ogni finestra (chiuderebbe il programma).
-_CHIUDE_AVVISO = re.compile(r"(?i)^(continua|ok|ho capito|non ora|pi(u'|ù) tardi|salta|no,? grazie|got it|not now|"
-                           r"continue|skip|dismiss)$")
 
 
 def _avviso_davanti(elementi: list[dict]) -> dict | None:
@@ -219,7 +582,7 @@ def _avviso_davanti(elementi: list[dict]) -> dict | None:
     propri = [e for e in elementi if e["t"] not in ("TabItem",)]
     if len(propri) > 12 or any(e["t"] in ("ListItem", "DataItem", "TreeItem") for e in propri):
         return None
-    return next((e for e in propri if e["t"] == "Button" and _CHIUDE_AVVISO.match(e["n"].strip())), None)
+    return next((e for e in propri if e["t"] == "Button" and parole_pc.AVVISO.match(e["n"].strip())), None)
 
 
 _WA_CERCA = re.compile(r"(?i)^cerca o (avvia|inizia) una nuova chat")
@@ -280,9 +643,17 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
         raise NonSiLegge(f"In «{dati['finestra']}» non trovo niente da toccare: usa pc_guarda_schermo.")
     note = note_whatsapp(dati, ultimi)
     righe = [_riga(i, e) for i, e in enumerate(ultimi, 1)]
+    if su := sum(1 for e in ultimi if e.get("su")):
+        righe.append(f"(Sopra la finestra e' aperto un menu o un riquadro: {'la voce 1' if su == 1 else f'le voci da 1 a {su}'}.)")
     righe += note
     if len(scelti) > massimo:
         righe.append(f"… altri {len(scelti) - massimo}: pc_elementi con «cerca» per trovarli.")
+    if len([e for e in ultimi if e["t"] in ("Edit", "ComboBox") and e["n"] and not e.get("v") and not e["p"]]) >= 3:
+        righe.append("(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = schermo.)")
+    in_alto = [e["n"] for e in dati["elementi"] if e.get("b")]
+    if in_alto and not filtro:
+        righe.append("Menu in alto: " + ", ".join(in_alto) + ". Una voce si sceglie con pc_clicca_elemento, solo «nome» («" + in_alto[min(1, len(in_alto) - 1)]
+                     + " > …»); per trovare un comando, pc_elementi con «cerca».")
     if dati.get("caricando"):
         righe.append("(sta ancora caricando: se manca qualcosa, rileggi tra poco con pc_elementi)")
     avviso = _avviso_davanti(scelti)
@@ -295,8 +666,16 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
 
 def leggi(filtro: str = "", pronto: float = 0.0, dopo: bool = False) -> tuple[str, str]:
     """Elenco numerato di quello che si puo' toccare (e leggere) nella finestra in primo piano."""
+    from . import menu
     dati = _leggi_dati(pronto)
-    return formatta(dati, filtro, dopo), f"Letti i pulsanti di «{dati['finestra'][:60]}»"
+    nei_menu = menu.scritte(menu.cerca(filtro)) if filtro.strip() else ""
+    try:
+        testo = formatta(dati, filtro, dopo)
+    except Errore:
+        if not nei_menu:
+            raise
+        testo = f"In «{dati['finestra']}» non si vede niente con «{filtro}»."
+    return testo + nei_menu, f"Letti i pulsanti di «{dati['finestra'][:60]}»"
 
 
 def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
@@ -305,7 +684,7 @@ def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
     «scritto»: il testo appena battuto, per accorgersi se e' finito nel vuoto (nessun campo col cursore)."""
     dati = None
     try:
-        dati = _leggi_dati(pronto)
+        dati = _leggi_dati(pronto, subito=True)
         testo = "\n\n" + formatta(dati, dopo=True)
     except Exception:  # noqa: BLE001
         if dati is None:
@@ -329,17 +708,66 @@ def _nome_pulito(nome) -> str:
     («3. pulsante: Invia», «Cerca (contiene «x») [cursore qui]»)."""
     n = re.sub(r"\s*\[=[^\]]*\]", "", str(nome or ""))
     n = n.replace("(senza nome)", "").replace("[password]", "").replace("[cursore qui]", "")
-    n = re.sub(r"\s*\(contiene «.*»\)\s*$", "", n.strip())
+    n = pc_pagina.nome_pulito(re.sub(r"\s*\(contiene «.*»\)\s*$", "", n.strip()))
     tipi = "|".join(sorted({re.escape(t) for t in TIPI.values()}, key=len, reverse=True))
     return re.sub(rf"(?i)^\s*(?:\d+\.\s*)?(?:{tipi})\s*:\s*", "", n).strip()
 
 
-def elemento(numero, nome: str, dati: dict | None = None) -> dict:
+def _ora() -> dict:
+    try:
+        return _interroga()
+    except Errore:
+        raise
+    except Exception as e:
+        raise Errore("La finestra e' cambiata: chiama di nuovo pc_elementi.") from e
+
+
+_BARRA_INDIRIZZI = re.compile(r"(?i)indirizz|adress|address|adres\b|adresu|direcciones|endere[cç]o|\burl\b|cerca o digita|search or enter|адрес")
+
+
+def _nella_pagina(trovati: list[dict], tutti: list[dict]) -> list[dict]:
+    """«Avanti» in un modulo e «Avanti» del browser, che sta sulla riga dell'indirizzo: chi lo dice pensa alla pagina."""
+    barra = next((e for e in tutti if e["t"] == "Edit" and _BARRA_INDIRIZZI.search(e["n"])), None)
+    if not barra:
+        return trovati
+    z = barra.get("z") or (0, barra["y"] - 16, 0, barra["y"] + 16)
+    return [e for e in trovati if e["y"] > z[3] + 2] or trovati
+
+
+def _per_nome(letto: dict, nome: str, fila: tuple | None, scrivere: bool) -> list[dict]:
+    """Quelli che si chiamano cosi' nella finestra com'e' adesso. Fra piu' d'uno: il campo se si deve scrivere, il pulsante e non la
+    scritta che gli sta accanto se si deve cliccare, e dentro una fila quello comparso adesso."""
+    trovati = pc_pagina.con_nome([e for e in letto["elementi"] if e["t"] in TIPI], nome, anche_dentro=bool(fila))
+    trovati = [e for e in trovati if (e["t"] in (*_CAMPI, "Slider") if scrivere else e["t"] != "Text")] or trovati
+    trovati = [e for e in trovati if not e.get("b")] or trovati  # «Aiuto» nella finestra viene prima del menu «Aiuto»
+    if len(trovati) > 1 and fila:
+        c_erano = {(e["t"], e["n"], e["x"], e["y"]) for e in (fila[2] or {}).get("elementi") or []}
+        nuovi = [e for e in trovati if (e["t"], e["n"], e["x"], e["y"]) not in c_erano]
+        trovati = nuovi if len(nuovi) == 1 else trovati
+    if len(trovati) > 1 and all(abs(e["x"] - trovati[0]["x"]) + abs(e["y"] - trovati[0]["y"]) < 12 for e in trovati):
+        return trovati[:1]  # lo stesso punto, detto due volte dal programma
+    if len(trovati) > 1:
+        trovati = _nella_pagina(trovati, letto["elementi"])
+    accesi = [e for e in trovati if "spento" not in str(e.get("s") or "").split(", ")]
+    return accesi if len(accesi) == 1 else trovati
+
+
+def _acceso(e: dict, letto: dict) -> dict:
+    if "spento" not in str(e.get("s") or "").split(", "):
+        return e
+    vuoti = [f"«{x['n'][:40]}»" for x in letto["elementi"] if x["t"] == "Edit" and x["n"] and not x.get("v") and not x["p"]][:5]
+    raise Spento(f"NON CLICCATO: «{e['n'][:50]}» adesso e' spento (grigio), e non risponde. Di solito prima manca qualcosa"
+                 + (f": sono vuoti {', '.join(vuoti)}." if vuoti else ": un campo da riempire, una scelta da fare, una cosa da selezionare."))
+
+
+def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scrivere: bool = False) -> dict:
     """L'elemento scelto, riletto adesso (o in «dati», se la finestra e' appena stata riletta): se e' cambiata non si clicca
-    alla cieca."""
+    alla cieca. Dentro una fila di gesti («serie») basta il nome, e quello che non c'e' ancora si aspetta un attimo."""
     # spazi «strani» (WhatsApp mette «Tu :\xa0 ciao») e a capo: Jack li ricopia come spazi normali
     piano = lambda t: " ".join(str(t).split())
-    nome, ultimi = piano(_nome_pulito(nome))[:80], _elenco()
+    fila = _FILE.get(insieme.chat_adesso() or "") if serie else None
+    fila = fila if fila and fila[0] == str(serie) else None
+    nome, ultimi = piano(_nome_pulito(nome))[:80], fila[1] if fila else _elenco()
     try:
         scelto = ultimi[int(numero) - 1] if int(numero) >= 1 else None
     except (IndexError, TypeError, ValueError):
@@ -350,23 +778,204 @@ def elemento(numero, nome: str, dati: dict | None = None) -> dict:
         if not uguali and len(nome) >= 3:
             uguali = [e for e in ultimi if piano(e["n"]).lower().startswith(nome.lower())]
         scelto = uguali[0] if len(uguali) == 1 else None
-    if not scelto:
-        raise Errore("Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi e usa il numero "
-                     "a sinistra e il nome dopo i due punti.")
+    letto = dati
+    if scelto:
+        letto = letto or _ora()
+        adesso = [e for e in letto["elementi"] if e["n"] == scelto["n"] and e["t"] == scelto["t"]]
+        if adesso:
+            return _acceso(min(adesso, key=lambda e: abs(e["x"] - scelto["x"]) + abs(e["y"] - scelto["y"])), letto)
+    trovati, fine = [], time.time() + (ATTESA_NOME if fila else 0)
+    while nome:
+        letto = letto or _ora()
+        trovati = _per_nome(letto, nome, fila, scrivere)
+        if len(trovati) == 1:
+            return _acceso(trovati[0], letto)
+        if time.time() >= fine or _fermato():
+            break
+        time.sleep(0.2)
+        letto = None
+    if len(trovati) > 1 and not scelto:
+        raise Tanti(f"Di «{nome}» ce n'e' piu' d'uno: chiama pc_elementi con «cerca» e di' quale col numero.")
+    if scelto:
+        raise Errore("Quel comando non c'e' piu': la finestra e' cambiata, chiama di nuovo pc_elementi.")
+    raise Errore("Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi e usa il numero "
+                 "a sinistra e il nome dopo i due punti." + (pc_pagina.somiglianti(letto["elementi"], nome) if letto and nome else ""))
+
+
+def _fermato() -> bool:
+    from . import cornice
+    return cornice.fermato()
+
+
+def la_voce(e: dict, voci: list[dict], voce: str) -> dict:
+    """Quella giusta fra le voci di un menu a tendina; se non c'e', dice quali ci sono."""
+    giuste = pc_pagina.con_nome(voci, voce)
+    if len(giuste) != 1:
+        raise Errore(f"Nel menu «{e['n'][:50]}» " + ("ce n'e' piu' d'una cosi'" if giuste else f"non c'e' «{voce[:60]}»") + ". Si sceglie tra: "
+                     + ", ".join(f"«{v['n'][:50]}»" for v in (giuste or voci)[:30] if v["n"]) + ".")
+    return giuste[0]
+
+
+def quanto(e: dict, testo: str) -> float:
+    """«60», «60%», «al massimo»: il valore da dare a un cursore."""
+    da, a = (float(x) for x in re.search(r"da (\S+) a (\S+?)(?:,|$)", e.get("s") or "da 0 a 100").groups())
+    if re.search(r"(?i)massim|max", testo):
+        return a
+    if re.search(r"(?i)minim|\bmin\b", testo):
+        return da
+    n = re.search(r"-?\d+(?:[.,]\d+)?", testo)
+    if not n:
+        raise Errore(f"«{e['n'][:50]}» e' un cursore da {da:g} a {a:g}: scrivi un numero.")
+    v = float(n[0].replace(",", "."))
+    return max(da, min(a, da + (a - da) * v / 100 if "%" in testo else v))
+
+
+def _tendina_classica(finestra: int, e: dict, testo: str) -> str | None:
+    """I menu a tendina dei programmi di sempre (WinForms, Delphi, le finestre di Windows): le voci si chiedono al menu, e scelta quella
+    giusta si avvisa il programma come dopo un clic. None = non e' uno di quelli, o e' un campo dove si puo' scrivere altro."""
+    import ctypes
+    from ctypes import wintypes
+    u, classe = ctypes.WinDLL("user32", use_last_error=True), ctypes.create_unicode_buffer(200)
+    u.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t, wintypes.UINT, wintypes.UINT, ctypes.c_void_p]
+    u.GetClassNameW.argtypes, u.GetParent.argtypes, u.GetParent.restype = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int], [wintypes.HWND], wintypes.HWND
+    u.GetDlgCtrlID.argtypes, u.GetWindowLongW.argtypes = [wintypes.HWND], [wintypes.HWND, ctypes.c_int]
+    u.GetClassNameW(finestra, classe, 200)
+    if "combo" not in classe.value.lower():
+        return None
+
+    def chiedi(cosa: int, w: int = 0, l: int = 0, chi: int = 0) -> int:
+        esito = ctypes.c_ssize_t(-1)
+        return esito.value if u.SendMessageTimeoutW(chi or finestra, cosa, w, l, 2, 800, ctypes.byref(esito)) else -1
+    voci = []
+    for i in range(min(chiedi(0x0146), 3000)):  # CB_GETCOUNT, poi il testo di ogni voce
+        lungo = chiedi(0x0149, i)
+        if 0 < lungo < 2000:
+            nome = ctypes.create_unicode_buffer(lungo + 1)
+            chiedi(0x0148, i, ctypes.addressof(nome))
+            voci.append({"n": nome.value, "i": i})
+    if not voci:
+        return None
     try:
-        adesso = [e for e in (dati or _interroga())["elementi"] if e["n"] == scelto["n"] and e["t"] == scelto["t"]]
+        giusta = la_voce(e, voci, testo)
+    except Errore:
+        if u.GetWindowLongW(finestra, -16) & 3 == 3:  # si puo' solo scegliere
+            raise
+        return None
+    if chiedi(0x014E, giusta["i"]) != giusta["i"]:  # CB_SETCURSEL
+        return None
+    padre, numero = u.GetParent(finestra), u.GetDlgCtrlID(finestra) & 0xFFFF
+    for avviso in (9, 1):  # CBN_SELENDOK, CBN_SELCHANGE
+        chiedi(0x0111, avviso << 16 | numero, finestra, padre)
+    return f"Scelto «{giusta['n'][:60]}» in «{e['n'][:50]}»"
+
+
+def si_legge() -> bool:
+    """Su questo computer le finestre dicono i loro pulsanti? Si chiede al sistema, senza guardarne una in particolare."""
+    if mac.altrove():
+        return mac.si_legge()
+    U, auto, _u = _uia()
+    return auto.GetRootElement().FindAll(U.TreeScope_Children, auto.CreateTrueCondition()).Length > 0
+
+
+def _vero(e: dict) -> tuple:
+    """L'elemento vero di Windows che sta dietro a quello dell'elenco: stesso tipo, stesso nome se si puo', il piu' vicino."""
+    U, auto, u = _uia()
+    finestra, tipo = int(u.GetForegroundWindow() or 0), auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, getattr(U, f"UIA_{e['t']}ControlTypeId"))
+    vero = e.get("vero", e["n"])
+    col_nome = auto.CreateAndCondition(tipo, auto.CreatePropertyCondition(U.UIA_NamePropertyId, vero))
+    dove = [h for h, _c in _riquadri(finestra)] if e.get("su") else [finestra]
+
+    def lontano(x) -> int:
+        r = x.CurrentBoundingRectangle
+        return abs((r.left + r.right) // 2 - e["x"]) + abs((r.top + r.bottom) // 2 - e["y"])
+    for condizione in (col_nome, tipo) if vero else (tipo,):
+        trovati = [t for h in dove for t in [auto.ElementFromHandle(h).FindAll(U.TreeScope_Descendants, condizione)] if t.Length]
+        if trovati:
+            return U, auto, min((t.GetElement(i) for t in trovati for i in range(min(t.Length, 300))), key=lontano)
+    raise Errore("Quel comando non c'e' piu'.")
+
+
+def come_prima(e: dict, ora: dict, niente: bool) -> bool:
+    """Il clic non e' arrivato? Una casella e una scelta lo dicono da sole; una scheda, una voce, un menu solo se («niente») sullo schermo
+    non e' cambiato niente."""
+    stato = ora.get("s") or ""
+    if ora["t"] == "CheckBox":
+        return stato == (e.get("s") or "") and "spuntata" in stato and "spento" not in stato
+    if ora["t"] == "RadioButton":
+        return "non scelta" in stato and "spento" not in stato
+    return niente and ora["t"] in ("TabItem", "ListItem", "TreeItem", "DataItem", "MenuItem", "ComboBox", "SplitButton") and not re.search("scelta|apert|spento", stato)
+
+
+def senza_clic(e: dict) -> bool:
+    """Spunta, sceglie o apre chiedendolo al programma, come fa un lettore di schermo. Mai i pulsanti: premerli due volte non e' lo stesso."""
+    if mac.altrove():
+        return mac.senza_clic(e)
+    try:
+        U, _auto, chi = _vero(e)
+        modo = lambda n: (p := chi.GetCurrentPattern(getattr(U, f"UIA_{n}PatternId"))) and p.QueryInterface(getattr(U, f"IUIAutomation{n}Pattern"))
+        if e["t"] == "CheckBox":
+            modo("Toggle").Toggle()
+        elif e["t"] in ("MenuItem", "ComboBox", "SplitButton"):
+            modo("ExpandCollapse").Expand()
+        else:
+            modo("SelectionItem").Select()
+        return True
+    except Exception:  # noqa: BLE001 - il programma non lo permette
+        return False
+
+
+def metti(e: dict, testo: str) -> bool:
+    """Il testo dritto nel campo, senza tastiera (sostituisce quello che c'era)."""
+    if mac.altrove():
+        return mac.metti(e, testo)
+    try:
+        U, _auto, chi = _vero(e)
+        campo = chi.GetCurrentPattern(U.UIA_ValuePatternId).QueryInterface(U.IUIAutomationValuePattern)
+        if campo.CurrentIsReadOnly:
+            return False
+        campo.SetValue(testo)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def imposta(e: dict, testo: str) -> str | None:
+    """Menu a tendina e cursori si regolano come fanno i lettori di schermo: niente elenco da aprire e scorrere, niente trascinamenti.
+    Ritorna cosa ha fatto; None = qui non si puo', e allora si usano mouse e tastiera."""
+    if mac.altrove():
+        return mac.imposta(e, testo)
+    if os.name != "nt":
+        return None
+    try:
+        U, auto, menu = _vero(e)
+        if e["t"] == "Slider":
+            cursore = menu.GetCurrentPattern(U.UIA_RangeValuePatternId).QueryInterface(U.IUIAutomationRangeValuePattern)
+            cursore.SetValue(quanto(e, testo))
+            return f"Messo «{e['n'][:50]}» a {cursore.CurrentValue:g}"
+        if menu.CurrentNativeWindowHandle and (fatto := _tendina_classica(int(menu.CurrentNativeWindowHandle), e, testo)):
+            return fatto
+        apre = menu.GetCurrentPattern(U.UIA_ExpandCollapsePatternId).QueryInterface(U.IUIAutomationExpandCollapsePattern)
+        apre.Expand()
+        time.sleep(0.15)
+        try:
+            righe = menu.FindAll(U.TreeScope_Descendants, auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_ListItemControlTypeId))
+            voci = [{"n": righe.GetElement(i).CurrentName or "", "chi": righe.GetElement(i)} for i in range(min(righe.Length, 500))]
+            if not voci:
+                return None
+            giusta = la_voce(e, voci, testo)
+            giusta["chi"].GetCurrentPattern(U.UIA_SelectionItemPatternId).QueryInterface(U.IUIAutomationSelectionItemPattern).Select()
+        finally:
+            apre.Collapse()
+        return f"Scelto «{giusta['n'][:60]}» in «{e['n'][:50]}»"
     except Errore:
         raise
-    except Exception as e:
-        raise Errore("La finestra e' cambiata: chiama di nuovo pc_elementi.") from e
-    if not adesso:
-        raise Errore("Quel comando non c'e' piu': la finestra e' cambiata, chiama di nuovo pc_elementi.")
-    return min(adesso, key=lambda e: abs(e["x"] - scelto["x"]) + abs(e["y"] - scelto["y"]))
+    except Exception:  # noqa: BLE001 - un menu fatto a modo suo
+        return None
 
 
 def schede(finestra: int) -> list[dict]:
     """Le schede di una finestra del browser (anche se non e' davanti): nome e centro, per cliccarla."""
-    if mac.SU_MAC:  # sul Mac si leggono solo le finestre davanti: le schede dietro non si cercano
+    if mac.altrove():  # sul Mac si leggono solo le finestre davanti: le schede dietro non si cercano
         return []
     try:
         return [e for e in _interroga(finestra=finestra, nascosti=True)["elementi"] if e["t"] == "TabItem"]

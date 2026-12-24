@@ -2,16 +2,17 @@
 - apri: una finestra per mano, la pagina, l'elenco numerato nello stesso formato degli elementi dello schermo;
 - clicca: controlla numero e nome e clicca DENTRO la pagina (Input.dispatchMouseEvent), mai col cursore vero;
 - scrivi: clicca il campo, sostituisce, preme Invio; mai nelle password;
+- dopo ogni gesto dice se ha funzionato (23/12): il giudizio vero, su pagine vere, sta in scripts/pc_finti/prova_browser.py;
 - piu' mani: finestre affiancate e una freccia col suo colore e il suo nome per ognuna;
 - «Ferma» ferma; una verifica «non sono un robot» la fa l'utente; azioni sconosciute e mani chiuse: errori chiari;
 - due chat insieme (22/12): ognuna le sue mani, chi finisce chiude solo le sue finestre, il browser si spegne quando e'
   rimasto senza finestre, chiunque le abbia chiuse; una finestra nuova non copre il lavoro in corso di un'altra chat."""
-import asyncio, itertools, json, os, pathlib, sys, tempfile, threading, time
+import asyncio, base64, itertools, json, os, pathlib, re, sys, tempfile, threading, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(JACK_PC_DATI=tempfile.mkdtemp())
 os.environ.pop("JACK_SENZA_CORNICE", None)
 import websockets
-from app import cornice, mano, pc_browser, pc_strumenti, turno_schermo
+from app import cornice, mano, pc_browser, pc_pagina, pc_strumenti, turno_schermo
 
 ok = True
 
@@ -27,10 +28,38 @@ comandi = []
 aperte = {}   # le pagine aperte nel browser finto: bersaglio -> chi l'ha aperta
 collegati = set()
 numeri = itertools.count(1)
-pagina = {"verifica": False, "password": False}
-ELEMENTI = [{"t": "campo di testo", "n": "Cerca voli", "v": "", "p": False, "c": False, "x": 300, "y": 120, "vista": True},
-            {"t": "pulsante", "n": "Cerca", "v": "", "p": False, "c": False, "x": 520, "y": 120, "vista": True},
-            {"t": "link", "n": "Offerte", "v": "", "p": False, "c": False, "x": 100, "y": 1500, "vista": False}]
+pagina = {"verifica": 0, "password": False, "attivo": None, "cambi": 1, "nomi": {}}
+ELEMENTI = [{"i": 0, "t": "campo di testo", "n": "Cerca voli", "v": "", "s": "", "p": False, "c": False, "x": 300, "y": 120, "w": 200, "h": 30, "vista": True},
+            {"i": 1, "t": "pulsante", "n": "Cerca", "v": "", "s": "", "p": False, "c": False, "x": 520, "y": 120, "w": 80, "h": 30, "vista": True},
+            {"i": 2, "t": "link", "n": "Offerte", "v": "", "s": "", "p": False, "c": False, "x": 100, "y": 1500, "w": 80, "h": 20, "vista": False}]
+
+
+def nella_pagina(e):
+    """Le funzioni di pc_pagina._BASE_JS, come le farebbe una pagina con un campo e un pulsante."""
+    che, dentro = re.match(r"/\*jack:(\w+)\*/", e)[1], re.search(r"return J\.\w+\((.*)\); \}\)\(\)$", e, re.S)
+    a = json.loads(f"[{dentro[1]}]") if dentro else []
+    qui = ELEMENTI[pagina["attivo"]] if pagina["attivo"] is not None else None
+    if che == "elementi":
+        cerca = a[0].get("cerca", "").lower()
+        return {"titolo": "Voli economici", "url": "https://voli.example/", "caricando": False, "verifica": pagina["verifica"], "H": 600, "W": 800,
+                "elementi": [{**x, "c": x is qui} for x in ELEMENTI if cerca in x["n"].lower()]}
+    if che == "vai":
+        x = ELEMENTI[a[0]]
+        pagina["attivo"] = a[0] if x["t"] == "campo di testo" else None
+        return {"x": x["x"], "y": min(x["y"], 500), "p": False, "t": x["t"], "n": pagina["nomi"].get(a[0], x["n"]), "s": x["s"]}
+    if che == "campo":
+        return {"c": True, "p": pagina["password"], "t": qui["t"], "n": qui["n"], "v": qui["v"]} if qui else {"c": pagina["password"], "p": pagina["password"]}
+    if che == "password":
+        return pagina["password"]
+    if che == "seleziona" and qui:
+        qui["v"] = ""
+    if che == "scorso":
+        pagina["scorso"] = pagina.get("scorso", 0) + 50
+        return {"s": min(pagina["scorso"], 500), "fondo": False, "parte": 60}
+    return {"finestra": {"sx": 100, "sy": 50, "ow": 816, "oh": 700, "iw": 800, "ih": 600, "dpr": 1.25}, "misure": {"w": 800, "h": 600},
+            "schermo": {"l": 0, "t": 0, "w": 1536, "h": 824}, "quiete": {"cambi": 1, "pronta": True}, "punto": {"l": 900, "d": 900, "n": 3, "t": 300}, "sorveglia": True, "cambi": pagina["cambi"],
+            "novita": {"cambi": pagina["cambi"], "righe": [], "lampo": [], "andate": 0, "mosso": 0}, "seleziona": True, "infondo": True,
+            "leggi": {"titolo": "Voli economici", "url": "https://voli.example/"}, "testo": "Roma-Londra 39 €", "cookie": "", "pdf": False}.get(che)
 
 
 def risposta(m):
@@ -47,25 +76,13 @@ def risposta(m):
     if metodo == "Browser.getWindowForTarget":
         return {"windowId": int(p["targetId"][1:]), "bounds": {}}
     if metodo == "Runtime.evaluate":
-        e = p["expression"]
-        if "jack:elementi" in e:
-            return {"result": {"value": {"titolo": "Voli economici", "url": "https://voli.example/", "caricando": False,
-                                         "verifica": pagina["verifica"], "elementi": ELEMENTI}}}
-        if "jack:centro" in e:
-            return {"result": {"value": {"x": 300, "y": 120, "p": False}}}
-        if "jack:finestra" in e:
-            return {"result": {"value": {"sx": 100, "sy": 50, "ow": 816, "oh": 700, "iw": 800, "ih": 600, "dpr": 1.25}}}
-        if "jack:schermo" in e:
-            return {"result": {"value": {"l": 0, "t": 0, "w": 1536, "h": 824}}}
-        if "jack:password" in e:
-            return {"result": {"value": pagina["password"]}}
-        if "jack:pronta" in e:
-            return {"result": {"value": "complete"}}
-        if "jack:leggi" in e:
-            return {"result": {"value": {"titolo": "Voli economici", "url": "https://voli.example/", "testo": "Roma-Londra 39 €"}}}
-        if "jack:misure" in e:
-            return {"result": {"value": {"w": 800, "h": 600}}}
-        return {"result": {"value": None}}
+        return {"result": {"value": nella_pagina(p["expression"])}}
+    if metodo == "Page.createIsolatedWorld":
+        return {"executionContextId": 7}
+    if metodo == "Input.insertText" and pagina["attivo"] is not None:
+        ELEMENTI[pagina["attivo"]]["v"] += p["text"]
+    if metodo == "Page.captureScreenshot":
+        return {"data": base64.b64encode(b"\xff\xd8foto").decode()}
     return {}
 
 
@@ -126,10 +143,24 @@ prima = len(comandi)
 e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"})
 mouse = [c for c in comandi[prima:] if c[0] == "Input.dispatchMouseEvent"]
 ver(e.get("ok") and [c[1]["type"] for c in mouse] == ["mouseMoved", "mousePressed", "mouseReleased"]
-    and mouse[1][1]["x"] == 300, "il clic arriva alla pagina", mouse)
+    and mouse[1][1]["x"] == 520, "il clic arriva alla pagina", (e, mouse))
 ver(not cursore_toccato, "il cursore vero non si muove")
+prima = len(comandi)
+e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Hotel"})
+ver(not e.get("ok") and "è «Cerca», non «Hotel»" in e["errore"] and not any(c[0] == "Input.dispatchMouseEvent" for c in comandi[prima:]),
+    "numero e nome che non tornano: niente clic", e)
 e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Offerte"})
-ver(not e.get("ok") and "è «Cerca», non «Offerte»" in e["errore"], "numero e nome che non tornano: niente clic", e)
+ver(e.get("ok") and [c[1]["x"] for c in comandi[prima:] if c[0] == "Input.dispatchMouseEvent"][-1:] == [100],
+    "numero sbagliato ma il nome e' uno solo nell'elenco: vale il nome", e)
+prima = len(comandi)
+pagina["nomi"][1] = "Conferma e paga"
+e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"})
+pagina["nomi"].clear()
+ver(not e.get("ok") and not any(c[0] == "Input.dispatchMouseEvent" for c in comandi[prima:]), "il pulsante intanto e' diventato un altro: niente clic", e)
+pagina["cambi"] = 0
+e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"})
+ver(e["riscontro"]["a_vuoto"] and "SENZA EFFETTO" in e["testo"], "nella pagina non si muove niente: il clic e' andato a vuoto", e)
+pagina["cambi"] = 1
 
 # --- scrivi
 prima = len(comandi)
@@ -151,14 +182,20 @@ ver("39 €" in pc_browser.esegui("browser_leggi", {"mano": 1})["testo"], "legge
 e = pc_browser.esegui("browser_elementi", {"mano": 1, "cerca": "offerte"})
 ver("1. link: Offerte" in e["testo"], "cerca tra gli elementi", e)
 ver(pc_browser.esegui("browser_tasti", {"mano": 1, "tasti": "esc"}).get("ok"), "tasti")
-ver(not pc_browser.esegui("browser_tasti", {"mano": 1, "tasti": "ctrl+alt+canc"}).get("ok"), "tasto strano: errore chiaro")
+e = pc_browser.esegui("browser_tasti", {"mano": 1, "tasti": "ctrl+boh"})
+ver(not e.get("ok") and "non previsto" in e["errore"], "tasto strano: errore chiaro", e)
+e = pc_browser.esegui("browser_guarda", {"mano": 1})
+ver(e.get("immagine", "").startswith("data:image/jpeg") and (e["larghezza"], e["altezza"]) == (800, 600), "la foto della pagina, con le misure per cliccarci")
 ver(pc_browser.esegui("browser_scorri", {"mano": 1, "direzione": "giu"}).get("ok")
     and any(c[0] == "Input.dispatchMouseEvent" and c[1]["type"] == "mouseWheel" for c in comandi), "scorre")
 
 # --- verifica «non sono un robot»
-pagina["verifica"] = True
+pagina["verifica"] = 2
 ver("TOCCA ALL'UTENTE" in pc_browser.esegui("browser_elementi", {"mano": 1})["testo"], "la verifica la fa l'utente")
-pagina["verifica"] = False
+pagina["verifica"] = 1
+e = pc_browser.esegui("browser_elementi", {"mano": 1})["testo"]
+ver("TOCCA ALL'UTENTE" not in e and "la spunta l'utente" in e, "una casella in un modulo non ferma il resto", e)
+pagina["verifica"] = 0
 
 # --- piu' mani: finestre affiancate, una freccia colorata ciascuna
 for n in (2, 3, 4):
@@ -268,18 +305,31 @@ chat("a", "fine")
 chat("b", "fine")
 ver(quanti("Browser.close") == 1 and not aperte and not cornice._leggi_frecce(), "finite tutte e due, il browser si spegne")
 
+# --- l'utente usa il suo mouse: la mano si ferma solo se sta usando proprio la finestra di Jack
+mano.WINDOWS, vere = True, (mano._utente_al_lavoro, mano._finche_non_lascia)
+ferme = []
+mano._utente_al_lavoro, mano._finche_non_lascia = lambda: True, lambda riposo, ancora: ferme.append(ancora())
+mano.aspetta_squadra(lambda: False)
+ver(not ferme, "l'utente lavora in un altro programma: le mani vanno avanti")
+mano.aspetta_squadra(lambda: True)
+ver(ferme == [True], "l'utente sta usando la finestra di Jack: le mani aspettano")
+mano.WINDOWS, (mano._utente_al_lavoro, mano._finche_non_lascia) = False, vere
+
 # --- il PC e il server sanno del browser
-ver(int(pc_strumenti.VERSIONE) >= 8, "versione del PC 8 o piu' (col browser)")
-yml = (pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows" / "build-windows.yml").read_text(encoding="utf-8")
-ver("app.pc_browser" in yml, "il browser di Jack e' dentro Jack.exe")
+ver(int(pc_strumenti.VERSIONE) >= 15, "versione del PC 15 o piu' (il browser che si accorge di tutto)")
+for app in ("windows", "mac"):
+    yml = (pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows" / f"build-{app}.yml").read_text(encoding="utf-8")
+    ver(all(f"--hidden-import app.{m} " in yml and f'"app/{m}.py"' in yml for m in ("pc_browser", "pc_pagina")), f"il browser di Jack e' dentro Jack per {app}")
 
 # --- il server: niente clic che paga, conferma prima di mandare, versione vecchia
 os.environ.setdefault("SECRET_KEY", "t")
 from app import ai_router, collegamento_pc
-chieste, consensi = [], []
+ver((pc_pagina.PAGA.pattern, pc_pagina.MANDA.pattern) == (ai_router._PULSANTE_PAGA.pattern, ai_router._PULSANTE_INVIO.pattern),
+    "server e PC riconoscono gli stessi pulsanti che pagano e che mandano")
+chieste, consensi, dal_pc = [], [], {}
 async def chiedi_finto(utente, pc_id, azione, a, attesa=0):
     chieste.append((azione, a))
-    return {"ok": True, "testo": "elenco"}
+    return {"ok": True, "testo": "elenco", **dal_pc}
 risposta_consenso = {"si": False}
 async def consenso_finto(utente, chiave, manda, dettagli):
     consensi.append(dettagli)
@@ -302,7 +352,28 @@ ver(consensi and consensi[-1]["comando"] == "Ciao Marco" and consensi[-1]["a"] =
     and chieste[-1][0] != "browser_clicca", "prima di mandare chiede, con il testo scritto; se dice no non manda", r)
 risposta_consenso["si"] = True
 r = srv("pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "Invia", "manda_a": "Marco"})
-ver(r.startswith("MANDATO") and chieste[-1][0] == "browser_clicca", "se dice sì manda e Jack controlla", r)
+ver(r.startswith("MANDATO") and chieste[-1][0] == "browser_clicca" and chieste[-1][1]["confermato"] is True, "se dice sì manda e Jack controlla", r)
+srv("pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "Avanti", "confermato": True})
+ver("confermato" not in chieste[-1][1], "che l'utente ha confermato lo dice solo il codice, mai l'AI", chieste[-1])
+dal_pc.update(testo="Browser di Jack, mano 1: «Lavora con noi» (https://www.negozio.example/lavoro). 1. campo file: Curriculum")
+srv("pc_browser_elementi", {"mano": 1})
+r, risposta_consenso["si"] = None, False
+r = srv("pc_browser_scrivi", {"mano": 1, "numero": 1, "nome": "Curriculum", "testo": "", "file": "C:\\Documenti\\cv.pdf"})
+ver("NON vuole" in r and chieste[-1][0] == "browser_elementi" and consensi[-1]["a"] == "negozio.example" and "cv.pdf" in consensi[-1]["comando"],
+    "un file del PC a un sito: l'utente vede quale e a chi, e puo' dire no", (r, consensi[-1]))
+risposta_consenso["si"], stato["mandato_davvero"] = True, False
+r = srv("pc_browser_scrivi", {"mano": 1, "numero": 1, "nome": "Curriculum", "testo": "", "file": "C:\\Documenti\\cv.pdf"})
+ver(chieste[-1][1]["file"].endswith("cv.pdf") and chieste[-1][1]["confermato"] and not stato["mandato_davvero"] and "MANDATO" not in r,
+    "se dice sì lo carica, e non passa per un messaggio mandato", r)
+dal_pc["riscontro"] = {"effetto": "niente", "atteso": None, "a_vuoto": True}
+r = srv("pc_browser_clicca", {"mano": 1, "numero": 2, "nome": "Avanti", "mi_aspetto": "Fatto"})
+ver(r.startswith("SENZA EFFETTO") and chieste[-1][1]["mi_aspetto"] == "Fatto", "un clic a vuoto non conta come fatto", r)
+dal_pc.pop("riscontro")
+from app import documenti
+dal_pc.update(testo="Mano 1: «Bolletta» (https://luce.example/b.pdf)", pdf=base64.b64encode(documenti._pdf("Bolletta", [{"titolo": "Totale", "testo": "Importo 48,20 euro"}], None)).decode())
+r = srv("pc_browser_leggi", {"mano": 1, "cerca": "importo"})
+ver("48,20" in r and "«importo»" in r, "un PDF aperto nel browser si legge", r)
+dal_pc.pop("pdf")
 n_prima = len(chieste)
 r = srv("pc_browser_apri", {"url": "example.com"}, pc={"id": "pc1", "nome": "PC vecchio", "versione": "7"})
 ver("versione vecchia" in r and len(chieste) == n_prima, "PC con la versione di prima: lo dice, senza provarci")
@@ -329,7 +400,8 @@ ver(time.time() - inizio < 0.6 and [m["tool_call_id"] for m in st["messages"]] =
     "lavorano insieme e i risultati restano in ordine", round(time.time() - inizio, 2))
 ver(ai_router._mano_libera(chiamata(5, "pc_browser_clicca", mano=4, numero=1, nome="pulsante: Invia")) == ""
     and ai_router._mano_libera(chiamata(6, "pc_browser_scrivi", mano=4, testo="x", manda_a="Marco")) == ""
-    and ai_router._mano_libera(chiamata(7, "pc_clicca", x=1, y=1)) == "", "invii e mouse vero: uno alla volta")
+    and ai_router._mano_libera(chiamata(8, "pc_browser_scrivi", mano=4, testo="", file="C:/cv.pdf")) == ""
+    and ai_router._mano_libera(chiamata(7, "pc_clicca", x=1, y=1)) == "", "invii, file e mouse vero: uno alla volta")
 ai_router._esegui_chiamata = vera
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")

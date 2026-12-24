@@ -53,7 +53,7 @@ quando = lambda s: (s["batteria_piena_ts"], s["settimana_finisce_ts"], s["settim
 chk("mai usato: nessuna ora e nessuna previsione", quando(p["crediti"]) == (0, 0, False), p["crediti"])
 crediti.prenota_messaggio("piero")
 s = crediti.stato("piero")
-chk("appena usato: l'ora in cui torna a zero, e arriva a lunedi'", 0 < s["batteria_piena_ts"] - crediti._ora() < 3600 and quando(s)[1:] == (0, True) and s["previsione"], quando(s))
+chk("appena usato: l'ora in cui torna a zero, e arriva a lunedi'", s["batteria_piena_ts"] - crediti._ora() == 6 * 3600 and quando(s)[1:] == (0, True) and s["previsione"], quando(s))
 preferenze.aggiorna_interni("piero", lambda d: d["_crediti"].__setitem__("settimana_usati", s["regola"]["settimana"] * 0.8))
 s = crediti.stato("piero")
 chk("usato tanto: il giorno in cui finisce, prima di lunedi'", crediti._ora() < s["settimana_finisce_ts"] < crediti._lunedi_prossimo().timestamp() and not s["settimana_basta"], quando(s))
@@ -63,6 +63,7 @@ crediti._piano = prima
 chk("posto potenziato del Team: la sua regola, non quella di Plus", s["regola"] == crediti.CREDITI["plus_potenziato"] and s["batteria_rimasti"] <= s["regola"]["batteria"], s["regola"])
 a = entra("capo").get("/api/uso").json()
 chk("un amministratore non ha limiti", a["amministratore"] and a["crediti"]["senza_limiti"] and a["media"]["senza_limiti"], a)
+chk("e vede quante risposte gratuite restano oggi a tutti", set(a["gratis"]) == {"percento", "restano", "riparte_ts"} and "gratis" not in p, a.get("gratis"))
 
 # --- la pagina
 script = lambda t: re.findall(r'<script src="/static/([\w-]+)\.js', t)
@@ -77,7 +78,7 @@ chk("un riquadro avvisa la pagina quando Jack ha risposto", 'addEventListener("j
 import estrai_frasi
 CARTELLA = RADICE / "static" / "lingue"
 elenco = set(json.loads((CARTELLA / "_frasi.json").read_text(encoding="utf-8")))
-frasi = set(crediti.FRASI_GRATIS.values())
+frasi = {*crediti.FRASI_GRATIS.values(), *crediti.FRASI_FINITI.values()}
 chk("gli avvisi del limite sono tra le frasi da tradurre", frasi <= elenco and frasi <= set(estrai_frasi.frasi()), frasi - elenco)
 manca = {}
 for f in sorted(CARTELLA.glob("*.js")):
@@ -87,10 +88,13 @@ for f in sorted(CARTELLA.glob("*.js")):
         manca[f.stem] = male
 chk("e ci sono in tutte le lingue, col loro numero", not manca, manca)
 # Ogni frase del riquadro, una per una: quelle con un'ora o un giorno restavano in italiano a meta' («alle 11:37»).
-del_riquadro = {f for f in elenco if f in {estrai_frasi._pulita(x) for _, s in estrai_frasi.stringhe_js((RADICE / "static/uso.js").read_text(encoding="utf-8")) for x in estrai_frasi._pezzi(s)}}
-chk("le frasi del riquadro sono tra quelle da tradurre", {"Il tuo uso", "Questa settimana", "Riparte lunedì", "Riparte a mezzanotte", "A questo ritmo finisce {}.", "Torna a zero alle {}"} <= del_riquadro and len(del_riquadro) >= 20, sorted(del_riquadro))
+del_riquadro = {f for f in elenco if f in {estrai_frasi._pulita(x) for nome in ("uso", "limite")
+                for _, s in estrai_frasi.stringhe_js((RADICE / f"static/{nome}.js").read_text(encoding="utf-8")) for x in estrai_frasi._pezzi(s)}}
+chk("le frasi del riquadro sono tra quelle da tradurre", {"Il tuo uso", "Questa settimana", "Riparte lunedì", "Riparte a mezzanotte", "A questo ritmo finisce {}.", "Torna a zero alle {}",
+    "Hai finito l'uso di oggi", "Rispondimi appena riparte", "Ti rispondo appena riparte"} <= del_riquadro and len(del_riquadro) >= 20, sorted(del_riquadro))
 chk("quello che il server scrive e' proprio una di quelle frasi", crediti.AVVISO_RISERVE == crediti.FRASI_GRATIS["riserve"].format(40)
-    and crediti._messaggio_finiti({"settimana_usati": 0, "giorno_usati": 50, "batteria_usata": 0}, "gratis") == crediti.FRASI_GRATIS["finiti"])
+    and crediti._messaggio_finiti("giorno", 0) == crediti.FRASI_GRATIS["finiti"]
+    and crediti._messaggio_finiti("ore", 1766516400) == crediti.FRASI_FINITI["ore"].format("20:00"))
 chk("sempre in percentuale, mai quanti messaggi", not [x for x in frasi | del_riquadro if "messagg" in x.lower()], [x for x in frasi | del_riquadro if "messagg" in x.lower()])
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")

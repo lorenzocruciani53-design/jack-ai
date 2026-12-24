@@ -78,5 +78,41 @@ ver(con_mistral - uso_gratis.stato()["richieste_al_giorno"] == uso_gratis.RISERV
 quote_ai.azzera()
 config.MISTRAL_API_KEY = ""
 
+# --- il conto non riparte da zero a ogni riavvio del server
+os.environ["OPENROUTER_GRATIS_AL_GIORNO"] = ""
+for _ in range(10):
+    quote_ai.conta("groq")
+uso_gratis.segna()
+quote_ai.azzera()             # il server riparte: la memoria e' vuota
+uso_gratis._PRIMA.update(giorno="", conti={})
+quote_ai.conta("groq")
+voce = lambda nome: next(v for v in uso_gratis.stato()["servizi"] if v["servizio"] == nome)
+ver(voce("groq")["usate"] == 11, "dopo un riavvio si contano anche le risposte di prima", voce("groq"))
+o = uso_gratis.oggi()
+ver(o["percento"] == round(100 * 11 / 250) and o["restano"] == 239 // 2 and 0 < o["riparte_ts"] - __import__("time").time() <= 86401, "l'orbita di chi gestisce Jack: quante ne restano a tutti", o)
+
+# --- quelle di OpenRouter le dice OpenRouter
+import httpx
+class Risposta:
+    status_code = 200
+    def __init__(self, dati): self.dati = dati
+    def json(self): return self.dati
+chieste = []
+def openrouter_finto(url, headers=None, timeout=None):
+    chieste.append(url)
+    return Risposta({"data": {"free_model_daily_requests": {"used": 50, "limit": 50, "remaining": 0}}})
+vero_get, httpx.get, config.OPENROUTER_API_KEY = httpx.get, openrouter_finto, "sk-or-finta"
+v = voce("openrouter")
+ver(v["usate"] == 50 and v["al_giorno"] == 50 and v["finito"] and uso_gratis.stato()["livello"] == "pieno" and len(chieste) == 1, "il numero vero, chiesto una volta ogni due minuti", v, )
+ver(uso_gratis.oggi()["restano"] == 189 // 2, "finite quelle, restano le riserve", uso_gratis.oggi())
+def openrouter_rotto(*a, **k):
+    raise httpx.ConnectError("giu'")
+httpx.get = openrouter_rotto
+uso_gratis._VERO.update(ts=0.0)
+ver(voce("openrouter")["usate"] == 0 and not voce("openrouter")["finito"], "se non risponde vale il conto di Jack", voce("openrouter"))
+httpx.get = vero_get
+config.OPENROUTER_API_KEY = config.GROQ_API_KEY = ""
+ver(uso_gratis.stato()["livello"] == "pieno" and uso_gratis.oggi()["percento"] == 100, "nessuna AI accesa non e' «tutto bene»", uso_gratis.stato())
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

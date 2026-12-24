@@ -4,9 +4,11 @@ Le risposte del Gratis vengono da quote in comune per tutto Jack (OpenRouter, Gr
 Con pochi utenti bastano; oltre un certo numero di persone attive al giorno finiscono e il Gratis rallenta. Qui:
 
 - quanti con Gratis hanno scritto oggi (dal database: crediti.py segna il giorno a ogni messaggio);
-- quante richieste hanno fatto oggi i servizi gratuiti (in memoria, da quando il server e' ripartito) e chi e' a
-  riposo, per esempio OpenRouter con la quota del giorno finita;
+- quante richieste hanno fatto oggi i servizi gratuiti e chi e' a riposo. Quelle di OpenRouter le dice OpenRouter (il numero
+  vero, e chiederlo non ne consuma); le altre le conta Jack, e le segna nel database cosi' un riavvio non riparte da zero;
 - una stima di quante richieste al giorno reggono le quote gratuite, e quindi a che punto si e'.
+
+Chi gestisce Jack non ha limiti: la sua orbita, accanto al nome, mostra invece quante risposte gratuite restano oggi a tutti (oggi()).
 
 Quando ci si avvicina al limite (persone attive oltre la soglia, o la quota del giorno di OpenRouter finita) parte
 un'email all'assistenza, al massimo una al giorno: e' il momento di decidere il budget per il Gratis.
@@ -18,7 +20,10 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from datetime import datetime
+
+import httpx
 
 from . import config, email_sender, piani, preferenze, quote_ai, scelta_ai
 
@@ -32,7 +37,9 @@ RICHIESTE_PER_MESSAGGIO = 2
 # agire (la nota sui 10 $ e «Stato del server», con le chiavi da mettere su Render).
 NOMI = {"openrouter": "Cervello principale", "mistral": "Riserva grande", "nvidia_nim": "Riserva gemella",
         "groq": "Riserva veloce", "cloudflare": "Riserva di scorta"}
-_STATO = "_uso_gratis"  # riga interna: {"_avvisato": "2026-12-21"}
+_STATO = "_uso_gratis"  # riga interna: {"_avvisato": "2026-12-21", "_conti": {"giorno", "conti"}}
+_VERO: dict = {"ts": 0.0, "dati": None}      # l'ultima risposta di OpenRouter
+_PRIMA: dict = {"giorno": "", "conti": {}}   # le richieste di oggi fatte prima dell'ultimo riavvio
 
 
 def _numero(nome: str, predefinito: int) -> int:
@@ -63,6 +70,62 @@ def _oggi() -> str:
     return datetime.now(piani._fuso()).strftime("%Y-%m-%d")
 
 
+def _openrouter_vero() -> dict | None:
+    """Le risposte gratuite di oggi come le conta OpenRouter, comprese le prove fatte da fuori: {"usate", "limite"}. Al massimo una
+    lettura ogni due minuti. None se non risponde: vale il conto di Jack."""
+    if not config.OPENROUTER_API_KEY.startswith("sk-or-"):
+        return None
+    if time.time() - _VERO["ts"] > 120:
+        _VERO.update(ts=time.time(), dati=None)
+        try:
+            r = httpx.get("https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {config.OPENROUTER_API_KEY}"}, timeout=4)
+            conto = r.json()["data"]["free_model_daily_requests"]
+            _VERO["dati"] = {"usate": int(conto["used"]), "limite": int(conto["limit"])}
+        except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
+            print(f"[uso-gratis] conto di OpenRouter non letto: {type(exc).__name__}", file=sys.stderr)
+    return _VERO["dati"]
+
+
+def _conti() -> dict[str, int]:
+    """Le richieste di oggi per servizio, comprese quelle di prima dell'ultimo riavvio."""
+    giorno = quote_ai._giorno()
+    if _PRIMA["giorno"] != giorno:
+        try:
+            salvati = preferenze.interni(_STATO).get("_conti") or {}
+        except Exception as exc:  # noqa: BLE001 - database irraggiungibile: si riprova alla prossima lettura
+            print(f"[uso-gratis] conti di prima non letti: {exc!r}", file=sys.stderr)
+            return {s: quote_ai.usati_oggi(s) for s in NOMI}
+        _PRIMA.update(giorno=giorno, conti=salvati.get("conti") or {} if salvati.get("giorno") == giorno else {})
+    return {s: int(_PRIMA["conti"].get(s) or 0) + quote_ai.usati_oggi(s) for s in NOMI}
+
+
+def segna() -> None:
+    """Le richieste di oggi nel database: ogni ora, e quando il server si spegne."""
+    if any(quote_ai.usati_oggi(s) for s in NOMI):
+        voce = {"giorno": quote_ai._giorno(), "conti": _conti()}
+        preferenze.aggiorna_interni(_STATO, lambda d: d.__setitem__("_conti", voce))
+
+
+def _servizi() -> list[dict]:
+    quote, conti = capacita(), _conti()
+    voci = []
+    for s, al_giorno in quote.items():
+        vero = _openrouter_vero() if s == "openrouter" else None
+        usate, al_giorno = (vero["usate"], vero["limite"]) if vero else (conti[s], al_giorno)
+        voci.append({"servizio": s, "nome": NOMI.get(s, s), "usate": usate, "al_giorno": al_giorno,
+                     "finito": quote_ai.a_riposo(s) == quote_ai.GIORNO_FINITO or bool(vero) and usate >= al_giorno})
+    return voci
+
+
+def oggi() -> dict:
+    """Quante risposte gratuite restano oggi a tutto Jack, circa: per l'orbita di chi lo gestisce (static/uso.js)."""
+    voci = _servizi()
+    totale = sum(v["al_giorno"] for v in voci)
+    restano = sum(0 if v["finito"] else max(0, v["al_giorno"] - v["usate"]) for v in voci)
+    return {"percento": round(100 * (totale - restano) / totale) if totale else 100, "restano": restano // RICHIESTE_PER_MESSAGGIO,
+            "riparte_ts": int(time.time() + quote_ai._a_mezzanotte_utc())}
+
+
 def stato() -> dict:
     """Per la Gestione. «livello»: ok, attenzione (vicino al limite) o pieno (quote del giorno finite)."""
     try:
@@ -71,13 +134,12 @@ def stato() -> dict:
         print(f"[uso-gratis] conto degli attivi non riuscito: {exc!r}", file=sys.stderr)
         attivi = None
     soglia = _numero("GRATIS_SOGLIA_ATTIVI", 80)
-    quote = capacita()
+    servizi = _servizi()
+    quote = {v["servizio"]: v["al_giorno"] for v in servizi}
     totale = sum(quote.values())
-    usate = {s: quote_ai.usati_oggi(s) for s in quote}
-    finiti = [s for s in quote if quote_ai.a_riposo(s) == "quota del giorno finita"]
     # Quante persone reggono le quote, se ognuno scrive una decina di messaggi.
     persone = totale // (10 * RICHIESTE_PER_MESSAGGIO) if totale else 0
-    if "openrouter" in finiti or (totale and sum(usate.values()) >= totale):
+    if any(v["finito"] and v["servizio"] == "openrouter" for v in servizi) or sum(v["usate"] for v in servizi) >= totale:
         livello = "pieno"
     elif attivi is not None and (attivi >= soglia or (persone and attivi >= persone * 0.8)):
         livello = "attenzione"
@@ -86,7 +148,7 @@ def stato() -> dict:
     return {
         "attivi_oggi": attivi, "soglia": soglia, "livello": livello,
         "richieste_al_giorno": totale, "persone_che_reggono": persone,
-        "servizi": [{"servizio": s, "nome": NOMI.get(s, s), "usate": usate[s], "al_giorno": quote[s], "finito": s in finiti} for s in quote],
+        "servizi": servizi,
         "openrouter_al_giorno": quote.get("openrouter"),
         # Solo in Gestione (chi gestisce Jack): qui il nome del servizio serve, come in «Stato del server».
         "nota": ("OpenRouter dà 50 risposte gratuite al giorno: comprando una volta 10 $ di credito diventano 1.000 "
@@ -100,8 +162,9 @@ async def controlla() -> bool:
     True se l'ha mandata."""
     import asyncio
 
+    await asyncio.to_thread(segna)
     s = await asyncio.to_thread(stato)
-    if s["livello"] == "ok" or not (config.SUPPORTO_EMAIL and email_sender.servizio_configurato()):
+    if s["livello"] == "ok" or not s["servizi"] or not (config.SUPPORTO_EMAIL and email_sender.servizio_configurato()):
         return False
     oggi = _oggi()
     try:
@@ -118,8 +181,8 @@ async def controlla() -> bool:
                          "1.000 (poi su Render OPENROUTER_GRATIS_AL_GIORNO=1000).")
         await email_sender.invia_avviso(
             config.SUPPORTO_EMAIL, "Il Gratis si avvicina al limite", "Gratis vicino al limite",
-            "Oggi gli utenti Gratis stanno usando quasi tutte le risposte gratuite di Jack. Quando finiscono, Jack "
-            "passa alle riserve più lente e poi chiede di riprovare più tardi. È il momento di decidere: un budget "
+            "Oggi gli utenti Gratis stanno usando quasi tutte le risposte gratuite di Jack. Quando finiscono, i "
+            "messaggi aspettano e Jack risponde da solo appena si libera un posto. È il momento di decidere: un budget "
             "per il Gratis (un modello economico a pagamento oltre le quote gratuite), oppure un tetto al giorno più basso.",
             righe=[email_sender.sicuro(r) for r in righe],
             nota="Lo vedi anche in Impostazioni › Gestione. Questa email arriva al massimo una volta al giorno.")

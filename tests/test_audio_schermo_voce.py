@@ -7,7 +7,7 @@
 - La frase arrivata mentre ne suona un'altra si chiede subito (L1); i pezzi fatti solo di un link o di una foto non
   diventano voce (conv-b15); la foto chiesta a voce si vede (conv-e1); l'errore si legge sullo schermo (conv-e2).
 - Karaoke nei sottotitoli (conv-e7), «Tocca per mandare subito» (conv-e8), schermo tenuto acceso (piattaforme-b1).
-- In chiamata: «Collegamento…», saluto preparato mentre squilla (B18), niente bip nel silenzio (B2, conv-b6), «Muto»
+- In chiamata: niente scritte finche' Jack non parla, saluto preparato mentre squilla (B18), niente bip nel silenzio (B2, conv-b6), «Muto»
   che spegne la traccia del microfono tenuto (piattaforme-b14), Riaggancia che chiude tutto.
 - Il saluto della chiamata resta nel telefono: la volta dopo nessuna richiesta di voce (B18b). Parlando sopra a Jack fuori
   dalla chiamata il microfono che ti ha sentito passa all'ascolto con l'inizio della frase: niente microfono nuovo,
@@ -372,7 +372,7 @@ window.inviaMessaggioJack = async (testo, opzioni) => {
     ok("B18: il saluto si chiede mentre squilla", PROVA.parla.filter((p) => p.testo === saluto).length === 1);
     JackVoce.apri({ dice: saluto, verifica: { testo: "cena" } });
     ok("in chiamata lo schermo c'e' subito, senza dissolvenza (sopra svanisce lo squillo)", !el.hidden && el.getAnimations().length === 0);
-    ok("«Collegamento…» finche' Jack non parla", statoEl.textContent === "Collegamento…", statoEl.textContent);
+    ok("niente scritte finche' Jack non parla", statoEl.textContent === "", statoEl.textContent);
     ok("B23: scena scura anche nel tema chiaro", el.classList.contains("in-chiamata") && getComputedStyle(el).backgroundImage.includes("radial-gradient"), getComputedStyle(el).backgroundImage);
     ok("«Muto» al posto di «Pausa», «Riaggancia» al posto di «Termina»",
        el.querySelector('[data-etichetta="muto"]').textContent === "Muto" && el.querySelector('[data-etichetta="chiudi"]').textContent === "Riaggancia");

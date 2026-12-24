@@ -4,13 +4,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 import sys
 import time
 from collections import Counter
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, argini, attachments, attese, auth, collegamento_pc, crediti, diretta, immagini, opere, pagamenti, piani, push, riassunto_chat, rilettura, storage, users
+from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, piani, preferenze, push, riassunto_chat, rilettura, riparte, storage, users
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
 
@@ -75,8 +76,11 @@ async def api_chat(
     modo: str = Form(""),
     allegati_caricati: str = Form("", alias="allegati"),
     pagina: str = Form(""),
+    aspetta: str = Form(""),
     file: list[UploadFile] | None = File(None),
 ):
+    # aspetta: «pieno» = se le AI sono tutte piene la pagina sa mostrare un messaggio in attesa; «limite» = ha toccato «Rispondimi
+    # appena riparte», quindi si aspetta anche il limite (riparte.py). Le pagine di prima non lo mandano, e ricevono l'errore.
     # Accetta uno o piu' allegati nello stesso campo "file": puo' essere sia una lista (piu'
     # file nella stessa richiesta, nuovo frontend multi-chip) sia un singolo UploadFile
     # (vecchi client / ripristino conversazione / test con un file solo).
@@ -97,45 +101,28 @@ async def api_chat(
     if not stream:
         return await _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files,
                                 {"vocale": bool(vocale), "guida": vocale == "guida", "tronca_testo": tronca_testo, "app": app_code,
-                                 "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti})
+                                 "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti, "aspetta": aspetta})
 
     # Risposta in streaming (SSE): testo a pezzi, stato degli strumenti, poi l'esito finale
     # identico a quello della modalita' normale. Se la connessione cade (app chiusa, telefono in
     # tasca) il lavoro va avanti e la risposta si salva; lo ferma solo il pulsante Stop.
     coda: asyncio.Queue = asyncio.Queue()
     ctx: dict = {"parziale": [], "vocale": bool(vocale), "guida": vocale == "guida", "tronca_testo": tronca_testo, "app": app_code,
-                 "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti}
+                 "telefono": dispositivo == "telefono", "modo": modo, "allegati": riferimenti, "aspetta": aspetta}
     bt = BackgroundTasks()
     ctx["coda"] = coda  # per «Stop» premuto da un altro dispositivo: chi aspetta qui deve ricevere la fine
     ctx["pagina"] = pagina[:40]  # la pagina che scrive: gli altri dispositivi vedono la risposta in diretta (diretta.py)
     ctx["arrivo"] = time.perf_counter()
 
-    def evento(tipo: str, dato: str = "") -> None:
-        if tipo == "testo":
-            ctx["parziale"].append(dato)
-            ctx.setdefault("prima_parola", time.perf_counter())
-        elif tipo == "reset":
-            ctx["parziale"].clear()
-            ctx.pop("prima_parola", None)
-        elif tipo == "stato":
-            segnati = ctx.setdefault("passi_visti", [])
-            if (not segnati or segnati[-1][0] != dato) and len(segnati) < 200:
-                segnati.append((dato, time.perf_counter()))
-        coda.put_nowait((tipo, dato))
-        if ctx.get("diretta") and tipo in ("testo", "reset", "stato"):
-            diretta.pezzo(utente, ctx["diretta"], tipo, dato)
-        elif ctx.get("diretta") and tipo in _ASPETTANO:  # Jack ha bisogno dell'utente: anche sugli altri dispositivi (attese.py)
-            attese.apri(utente, ctx["diretta"], tipo, dato, url=_indirizzo(ctx), privata=bool(ctx.get("protetta")))
-
     async def lavoro():
-        ai_router._EVENTI.set(evento)
+        ai_router._EVENTI.set(_eventi(utente, ctx))
         try:
             esito = await _chat_core(request, bt, conversation_id, message, project_id, tronca_da, files, ctx)
             if isinstance(esito, JSONResponse):
                 coda.put_nowait(("fine", {"status": esito.status_code, "corpo": json.loads(esito.body)}))
             else:
                 coda.put_nowait(("fine", {"status": 200, "corpo": esito}))
-                if ctx.get("chiusa") and utente:  # ha chiuso l'app mentre scrivevo: lo avviso
+                if ctx.get("chiusa") and utente and "in_attesa" not in esito:  # ha chiuso l'app mentre scrivevo: lo avviso
                     with contextlib.suppress(Exception):
                         # Senza il testo: la chat puo' essere bloccata col PIN.
                         await asyncio.to_thread(push.manda, utente, "Jack", _pronta(esito), _indirizzo(ctx))
@@ -187,6 +174,28 @@ async def api_chat(
 
 
 _ASPETTANO = ("consenso", "accesso-pc", "scelta")  # gli eventi con cui Jack chiede qualcosa e aspetta (attese.py)
+
+
+def _eventi(utente: str, ctx: dict):
+    """Cosa succede mentre Jack risponde: alla pagina che ha scritto (ctx["coda"], se c'e') e a tutti gli altri dispositivi."""
+    def evento(tipo: str, dato: str = "") -> None:
+        if tipo == "testo":
+            ctx["parziale"].append(dato)
+            ctx.setdefault("prima_parola", time.perf_counter())
+        elif tipo == "reset":
+            ctx["parziale"].clear()
+            ctx.pop("prima_parola", None)
+        elif tipo == "stato":
+            segnati = ctx.setdefault("passi_visti", [])
+            if (not segnati or segnati[-1][0] != dato) and len(segnati) < 200:
+                segnati.append((dato, time.perf_counter()))
+        if ctx.get("coda") is not None:
+            ctx["coda"].put_nowait((tipo, dato))
+        if ctx.get("diretta") and tipo in ("testo", "reset", "stato"):
+            diretta.pezzo(utente, ctx["diretta"], tipo, dato)
+        elif ctx.get("diretta") and tipo in _ASPETTANO:  # Jack ha bisogno dell'utente: anche sugli altri dispositivi (attese.py)
+            attese.apri(utente, ctx["diretta"], tipo, dato, url=_indirizzo(ctx), privata=bool(ctx.get("protetta")))
+    return evento
 
 
 def _indirizzo(ctx: dict) -> str:
@@ -358,12 +367,142 @@ def _dove_lavora(user: str, conv_id: str, telefono: bool) -> tuple[str, str, dic
             str(conv_dati.get("title") or ""))
 
 
+# ------------------------------------------------------------------ i messaggi in attesa (riparte.py)
+
+def sta_rispondendo(user: str, conv_id: str) -> bool:
+    return conv_id in _IN_CORSO.get(user, {})
+
+
+async def rispondi_da_solo(user: str, conv_id: str, posizione: int, attesa: dict, prove: int):
+    """La risposta a un messaggio rimasto in attesa: la stessa strada di quando si scrive, senza nessuna pagina che aspetta.
+    Il messaggio e' gia' nella chat: si riscrive come con «Rigenera», quindi se non va la chat resta com'era."""
+    ctx = {"da_solo": user, "prove": prove, "aspetta": "limite", "attesa": attesa, "parziale": [], "vocale": False, "app": str(attesa.get("app") or ""),
+           "telefono": bool(attesa.get("telefono")), "modo": str(attesa.get("modo") or ""), "arrivo": time.perf_counter(),
+           "allegati": _riferimenti_allegati(json.dumps(attesa.get("allegati") or []))}
+    bt = BackgroundTasks()
+    ai_router._EVENTI.set(_eventi(user, ctx))
+    chiave = f"da-solo:{conv_id}"
+    _INVII[chiave] = (user, asyncio.current_task(), ctx)  # «Stop» vale anche per queste
+    try:
+        esito = await _chat_core(None, bt, conv_id, str(attesa.get("testo") or ""), "", str(posizione), await _in_memoria(user, []), ctx)
+    finally:
+        _INVII.pop(chiave, None)
+        attese.fine(user, conv_id)
+    await bt()
+    return esito
+
+
+_RE_ALLEGATO = re.compile(r"!\[([^\]]*)\]\((/media/[^)\s]+)\)")
+
+
+async def _in_attesa(user: str, conv_id: str, ctx: dict, perche: str, quando: float, testo: str, marcatori: list[str], posizione: int | None, nuova: bool):
+    """Il messaggio resta nella chat e Jack risponde da solo al momento `quando`. perche: «limite» o «pieno» (le AI). posizione: dov'e'
+    gia' salvato, se lo e'."""
+    if await asyncio.to_thread(riparte.piena, user, conv_id):
+        if nuova and posizione is None:
+            await asyncio.to_thread(storage.elimina_conversazione, user, conv_id)
+        return JSONResponse({"error": f"Ho già {riparte.MASSIMO} messaggi in attesa: rimandami questo quando il limite riparte."}, status_code=429)
+    prima = ctx.get("attesa") or {}
+    attesa = {"perche": perche, "ts": int(quando), "scritto": int(prima.get("scritto") or time.time()), "testo": testo,
+              "allegati": [{"nome": n, "url": u} for n, u in _RE_ALLEGATO.findall(" ".join(marcatori))],
+              "app": ctx.get("app") or "", "modo": ctx.get("modo") or "", "telefono": bool(ctx.get("telefono"))}
+    ctx["salvato"] = True
+    if posizione is not None:
+        await asyncio.to_thread(storage.salva_attesa, conv_id, posizione, attesa)
+    else:
+        await asyncio.to_thread(storage.salva_messaggio, conv_id, "user", " ".join([*marcatori, testo]).strip(), None, {"attesa": attesa})
+        if nuova and testo:  # il titolo vero arriva con la risposta
+            await asyncio.to_thread(storage.aggiorna_titolo_automatico, conv_id, " ".join(testo.split())[:48])
+    await asyncio.to_thread(riparte.metti, user, conv_id, quando, int(ctx.get("prove") or 0) + (perche == "pieno"))
+    if not ctx.get("diretta"):  # se no lo dice _chat_core alla fine
+        diretta.cambiata(user, conv_id)
+    if nuova:
+        diretta.elenco(user)
+    return {"in_attesa": {"perche": perche, "ts": int(quando)}, "conversation_id": conv_id}
+
+
+@router.post("/api/chat/annulla-attesa")
+async def api_annulla_attesa(request: Request):
+    """«Annulla» sotto un messaggio in attesa: torna nella casella di chi l'ha scritto."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    conv_id = str((await _corpo_json(request)).get("conv_id") or "")
+    if not await asyncio.to_thread(storage.ottieni_conversazione, user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    if await asyncio.to_thread(_bloccata_e_chiusa, request, user, conv_id):
+        return JSONResponse(_ERRORE_PIN, status_code=423)
+    if sta_rispondendo(user, conv_id):  # e' ripartito proprio adesso: la risposta sta arrivando
+        return {"tolto": False}
+    esito = await asyncio.to_thread(riparte.annulla, user, conv_id)
+    if esito["tolto"]:
+        if not esito["chat_tolta"]:
+            diretta.cambiata(user, conv_id)
+        diretta.elenco(user)
+    return esito
+
+
+@router.post("/api/chat/riparti")
+async def api_riparti(request: Request):
+    """La pagina ha davanti un messaggio in attesa e il limite e' ripartito (o e' cambiato il piano): si risponde subito."""
+    user = _require_user(request)
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    conv_id = str((await _corpo_json(request)).get("conv_id") or "")
+    if not await asyncio.to_thread(storage.ottieni_conversazione, user, conv_id):
+        return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
+    return {"ok": sta_rispondendo(user, conv_id) or await riparte.adesso(user, conv_id)}
+
+
+def _regalo(message: str, solo_testo: bool, tutti: list[dict], indice: int | None, conv_id: str) -> str:
+    """I messaggi che non contano nell'uso (crediti._regalato): un saluto o un grazie e basta, e il primo «Rigenera» di una risposta."""
+    if indice is None:
+        return "saluto" if solo_testo and campi.e_un_saluto(message) else ""
+    prima = str(tutti[indice].get("content") or "") if indice < len(tutti) else ""
+    return f"rigenera:{conv_id}:{indice}" if _RE_ALLEGATO.sub("", prima).strip() == message.strip() else ""
+
+
+def _ordina_col_credito(user: str, message: str, history: list[dict], ctx: dict) -> bool:
+    """Un lavoro a prezzo fisso («fammi il sito della trattoria», «mi piace la seconda») non passa dall'uso del piano: chi ha
+    abbastanza credito lo ordina anche a limite finito. Le bozze sono gratis, e si paga solo quello che si tiene."""
+    if ctx.get("vocale") or ctx.get("app") == "code":
+        return False
+    tipo = opere.riconosci(message)
+    if not tipo:
+        scheda = opere.ultima_scheda(history)
+        o = opere.leggi(user, scheda) if scheda else None
+        if not o:
+            return False
+        if o["stato"] == "pronto" or o["stato"] == "tenuto" and not o.get("cambi"):  # si cambia senza pagare altro
+            return o.get("come") == "paga"
+        tipo = "modifica" if o["stato"] == "tenuto" else o["tipo"]
+    offerta = credito.offerta(user, tipo)
+    return offerta["come"] == "paga" and offerta["saldo"] >= offerta["prezzo"]
+
+
+async def _lavoro_col_credito(history: list[dict], message: str, user: str, conv_id: str) -> dict:
+    """La risposta con la scheda del lavoro (opere.py), e nient'altro: a limite finito Jack non fa conversazione."""
+    await crediti.inizia(user)
+    pronta = await ai_router._un_lavoro(message, history, user, conv_id, await asyncio.to_thread(preferenze.ottieni, user))
+    if pronta is None and opere.riconosci(message):
+        raise ai_router.AIRouterError("non sono riuscito a preparare le bozze: riprova tra un minuto.")
+    if pronta is None:
+        fermo = await asyncio.to_thread(crediti.fermo, user)
+        raise crediti.Esauriti(crediti.dice(user), *(fermo or ("", 0)))
+    return pronta
+
+
 RISPOSTE_INSIEME = 12  # della stessa persona. Ognuna tiene in memoria la sua chat e i suoi file, anche a pagina chiusa
 _IN_PREPARAZIONE: Counter = Counter()
 
 
+def _di_chi(request, ctx: dict) -> str | None:
+    """Chi scrive. Una risposta fatta da sola non ha nessuna richiesta: dice lei di chi e' (rispondi_da_solo)."""
+    return ctx.get("da_solo") or _require_user(request)
+
+
 async def _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files, ctx):
-    chi = _require_user(request) or ""
+    chi = _di_chi(request, ctx) or ""
     if _IN_PREPARAZIONE[chi] >= RISPOSTE_INSIEME:
         return JSONResponse({"error": f"Sto già preparando {RISPOSTE_INSIEME} risposte: aspetta che ne finisca una e rimandami il "
                                       "messaggio.", "limite_allegati": True}, status_code=429)
@@ -386,7 +525,7 @@ async def _chat_core(request, background_tasks, conversation_id, message, projec
 
 
 async def _chat_core_interno(request, background_tasks, conversation_id, message, project_id, tronca_da, files, ctx):
-    user = _require_user(request)
+    user = _di_chi(request, ctx)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
 
@@ -408,7 +547,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     if conversation_id:
         if not await asyncio.to_thread(storage.ottieni_conversazione, user, conversation_id):
             return JSONResponse({"error": "conversazione non trovata"}, status_code=404)
-        if await asyncio.to_thread(_bloccata_e_chiusa, request, user, conversation_id):
+        if not ctx.get("da_solo") and await asyncio.to_thread(_bloccata_e_chiusa, request, user, conversation_id):
             return JSONResponse(_ERRORE_PIN, status_code=423)
         conv_id = conversation_id
     else:
@@ -441,14 +580,17 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     # (riassunto_chat.py) e Jack rilegge per intero solo quelli recenti.
     async with argini.turno_di_testo(user):
         tutti = await asyncio.to_thread(storage.messaggi_per_ai, conv_id)
+    regalo = "" if tronca_da.strip() and not ctx.get("da_solo") else _regalo(message, not files and not riferimenti, tutti, None, conv_id)
     if tronca_da.strip():
         try:
             indice_troncamento = int(tronca_da)
         except ValueError:
             return JSONResponse({"error": "posizione del messaggio non valida"}, status_code=400)
         indice_troncamento = _posizione_da_riscrivere(tutti, indice_troncamento, str(ctx.get("tronca_testo") or "").strip())
-        if (message or "").strip() and [str(m.get("content") or "").strip() for m in tutti[indice_troncamento:][:1]] == [message.strip()]:
-            ai_router.rifai_con_un_altra(conv_id)  # la stessa domanda («Rigenera»): risponde un'altra AI, non la stessa
+        if indice_troncamento is not None and (message or "").strip() and not ctx.get("da_solo"):
+            regalo = _regalo(message, True, tutti, indice_troncamento, conv_id)
+            if regalo:
+                ai_router.rifai_con_un_altra(conv_id)  # la stessa domanda («Rigenera»): risponde un'altra AI, non la stessa
         tutti = tutti[:indice_troncamento]
     try:
         posto_chat = argini.carico_chat(tutti, user)  # noqa: F841 - si tiene fino in fondo alla risposta, poi si libera da solo
@@ -492,14 +634,33 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     messaggio_utente_salvato = f"{nota_allegato}{message}".strip() or nota_allegato.strip()
     tipo_crediti = "code" if (progetto_codice or luogo_pc) else "chat"
     crediti.TIPO.set(tipo_crediti)  # per dire, in Impostazioni › Piano, cosa consuma di piu'
+    # Un messaggio che puo' restare in attesa (riparte.py): non a voce, ne' in Jack Code (il PC potrebbe essere spento, o usato da
+    # qualcun altro), ne' una modifica a meta' chat.
+    puo_aspettare = bool(ctx.get("aspetta")) and tipo_crediti == "chat" and not ctx.get("vocale") and (indice_troncamento is None or bool(ctx.get("da_solo")))
+
+    async def a_limite_finito(finiti: crediti.Esauriti):
+        """Ci si ferma: il messaggio resta in attesa, se l'ha chiesto, o torna nella casella di chi l'ha scritto."""
+        if puo_aspettare and ctx["aspetta"] == "limite" and finiti.riparte:
+            return await _in_attesa(user, conv_id, ctx, "limite", finiti.riparte, message, note_allegato, indice_troncamento,
+                                    e_primo_messaggio)
+        if not conversation_id and not tutti:  # chat appena nata per questo messaggio: non resta vuota
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(storage.elimina_conversazione, user, conv_id)
+        return JSONResponse(finiti.per_la_pagina(), status_code=429)
+
+    col_credito = False
     try:
-        dopo = await asyncio.to_thread(crediti.prenota_messaggio, user, tipo_crediti)  # 1 credito; finiti: si dice quando tornano
+        dopo = await asyncio.to_thread(crediti.prenota_messaggio, user, tipo_crediti, 1, regalo)  # 1 credito; finiti: si dice quando tornano
     except crediti.Esauriti as finiti:
-        return JSONResponse({"error": str(finiti), "crediti_finiti": True}, status_code=429)
+        dopo = {}
+        col_credito = (indice_troncamento is None and not note_allegato and not conv_protetta
+                       and await asyncio.to_thread(_ordina_col_credito, user, message, history, ctx))
+        if not col_credito:
+            return await a_limite_finito(finiti)
     if dopo.get("abbonamento"):
         background_tasks.add_task(pagamenti.dopo_il_messaggio, user, dopo)  # dopo la risposta: nessuno aspetta
     if dopo.get("solo_riserve"):
-        ai_router.solo_riserve()  # Gratis oltre i primi messaggi del giorno, o piano finito: prima le riserve (crediti.py)
+        ai_router.solo_riserve()  # Gratis oltre i primi messaggi del giorno: prima le riserve (crediti.py)
     ctx.update(conv_id=conv_id, trunc=indice_troncamento, testo_utente=messaggio_utente_salvato, protetta=conv_protetta)
     ai_router._evento("conv", conv_id)
     inizio = time.perf_counter()
@@ -516,8 +677,10 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         await asyncio.to_thread(storage.salva_messaggio, conv_id, "user", messaggio_utente_salvato)
         ctx["utente_salvato"] = True
         _TESTI_IN_CORSO[(user, conv_id)] = ""  # e' gia' nella chat: non va ridisegnato
+    if ctx.get("da_solo"):
+        ai_router.nota_del_ritardo(int((ctx.get("attesa") or {}).get("scritto") or 0))
     try:
-        esito = await ai_router.chat_completion(
+        esito = await _lavoro_col_credito(history, message, user, conv_id) if col_credito else await ai_router.chat_completion(
             history,
             testo_per_ai,
             image_data_url=image_data_url,
@@ -538,15 +701,30 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             # Posta, Drive o Team gia' letti in questa chat (anche se ormai nel riassunto): solo chi non conserva i dati.
             riservata=riassunto_chat.riservata(tutti),
         )
+    except crediti.Esauriti as finiti:  # voleva un lavoro col credito, ma parlava d'altro: vale il limite
+        return await a_limite_finito(finiti)
     except Exception as exc:  # noqa: BLE001 - anche un errore nostro: il credito torna e il messaggio resta
         imprevisto = not isinstance(exc, ai_router.AIRouterError)
         if imprevisto:
             print(f"[chat] risposta fallita: {exc!r}", file=sys.stderr)  # il dettaglio nel registro, non all'utente
         spiegazione = "qualcosa non ha funzionato da parte nostra, riprova tra poco." if imprevisto else str(exc)
         with contextlib.suppress(Exception):
-            await asyncio.to_thread(crediti.restituisci_messaggio, user, tipo_crediti)  # nessuna risposta: il credito torna
+            if not col_credito:
+                await asyncio.to_thread(crediti.restituisci_messaggio, user, tipo_crediti)  # nessuna risposta: il credito torna
+        prove = int(ctx.get("prove") or 0)
+        if not imprevisto and puo_aspettare and not col_credito and prove < riparte.PROVE and "non è ancora pronto" not in str(exc):
+            # Le AI sono tutte piene: niente errore, Jack riprova da solo tra un minuto e poi sempre piu' di rado.
+            in_attesa = await _in_attesa(user, conv_id, ctx, "pieno", time.time() + riparte.tra_quanto(prove), message, note_allegato,
+                                         indice_troncamento if indice_troncamento is not None else len(tutti) if gia_salvato else None,
+                                         e_primo_messaggio)
+            if isinstance(in_attesa, dict):
+                return in_attesa
         corpo_errore = {"error": spiegazione[:1].upper() + spiegazione[1:], "conversation_id": conv_id}
-        if indice_troncamento is None:
+        if ctx.get("da_solo"):  # riprovato per ore: si dice, col messaggio ancora li' da rimandare
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(storage.salva_attesa, conv_id, indice_troncamento, None)
+                await asyncio.to_thread(storage.salva_messaggio, conv_id, "assistant", f"_Non sono riuscito a rispondere: {spiegazione}_")
+        elif indice_troncamento is None:
             # il messaggio resta nella chat (si puo' rimandare), non sparisce
             ctx["salvato"] = True
             with contextlib.suppress(Exception):

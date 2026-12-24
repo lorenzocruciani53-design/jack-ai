@@ -241,20 +241,11 @@ async function scartaVuotaAttiva(dopoId) {
 
 // La chat non si e' potuta caricare (rete assente): un messaggio chiaro e il tasto «Riprova».
 function mostraRiprovaCaricamento(el, riprova) {
-  el.textContent = "";
   el.classList.remove("sagoma");
   el.classList.add("non-riuscito");
-  const testo = document.createElement("span");
-  testo.textContent = "Non riesco a caricare questa chat: controlla la connessione.";
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "btn-messaggi-precedenti";
-  btn.textContent = "Riprova";
-  btn.addEventListener("click", () => {
-    btn.disabled = true;
-    riprova();
-  });
-  el.append(testo, btn);
+  el.removeAttribute("aria-label");
+  el.replaceChildren(window.JackLimite.scheda(segno("rete"), "", "Non riesco a caricare questa chat: controlla la connessione.",
+    window.JackLimite.tasto("Riprova", (b) => { inCorso(b); riprova(); })));
 }
 
 // Svuota la chat e ci mette quello che disegna «metti», in dissolvenza (cambiaVista in moto.js). Se nel mezzo hai gia'
@@ -1112,28 +1103,23 @@ function creaBloccoRicevute(ricevute) {
   return cont;
 }
 
-// Avvisi di servizio (crediti quasi finiti, chat lunga): una riga sotto la risposta, non salvata nella chat.
+// Avvisi di servizio (chat lunga, rinnovo non pagato): una scheda sotto la risposta, non salvata nella chat.
 function mostraAvvisoCrediti(a) {
-  const div = aggiungiMessaggio("errore", a.testo);
-  div.parentElement.classList.add("crediti");
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "vedi-crediti";
-  if (a.tipo === "chat_lunga") {
-    b.textContent = "Nuova chat";
-    b.onclick = () => nuovaConversazione(null);
-  } else {
-    b.textContent = a.tipo === "pagamenti" ? "Vedi il piano" : "Vedi il tuo uso"; // ricarica automatica, rinnovo non pagato
-    b.onclick = () => window.apriImpostazioni && window.apriImpostazioni("abbonamento");
-  }
-  div.append(" ", b);
+  const { scheda, tasto } = window.JackLimite;
+  const nuova = a.tipo === "chat_lunga";
+  const riga = document.createElement("div");
+  riga.className = "riga riga-nota";
+  riga.append(scheda(segno(a.tipo === "pagamenti" ? "attento" : "jack"), "", a.testo, tasto(nuova ? "Nuova chat" : a.tipo === "pagamenti" ? "Vedi il piano" : "Vedi il tuo uso",
+    () => (nuova ? nuovaConversazione(null) : window.apriImpostazioni?.("abbonamento")))));
+  messaggiEl.appendChild(riga);
+  Fondo.accompagna();
 }
 
 // tempi e secondi: quanto e' durato ogni passaggio e tutto il ragionamento (solo nelle risposte dal 22/12/2026).
 // viva: la risposta che Jack ha appena finito di scrivere a schermo: diventa lei il messaggio, senza rifare niente.
 // posto: una riga gia' a schermo da sostituire (la risposta fermata, quando il server ne ha salvata qualche parola in piu').
 function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricevute, { tempi, secondi, viva, posto } = {}) {
-  const tipo = ruolo === "user" ? "utente" : ruolo === "assistant" ? "jack" : "errore";
+  const tipo = ruolo === "user" ? "utente" : "jack";
   const riga = viva?.riga || document.createElement("div");
   // I messaggi di una chat che si apre sono «fermi»: solo quelli nuovi entrano con la loro animazione.
   if (!viva) riga.className = "riga " + tipo + (bloccoMessaggi || posto ? " ferma" : "");
@@ -1141,15 +1127,30 @@ function aggiungiMessaggio(ruolo, testo, indice, passi, fonti, quando, ai, ricev
   const div = viva?.div || document.createElement("div");
   div.className = "msg";
   if (viva) div.style.minHeight = "";
+  // Jack non e' riuscito a rispondere: una scheda col motivo, e «Riprova» finche' e' l'ultima (aggiornaPulsantiRigenera).
+  const nonRiuscita = ruolo === "assistant" && window.JackLimite.nonRiuscita(testo);
+  if (nonRiuscita) {
+    div.replaceChildren(nonRiuscita);
+    if (posto) posto.replaceWith(riga);
+    if (!viva) { riga.append(div); if (!posto) (bloccoMessaggi || messaggiEl).append(riga); }
+    if (!bloccoMessaggi) Fondo.accompagna();
+    return div;
+  }
   if (ruolo === "assistant" && passiDaMostrare(passi).length && !div.querySelector(":scope > .ragiona")) div.prepend(creaTracciaRagionamento(passi, tempi, secondi));
   let testoMostrato = testo || "";
-  // Avvisi ed errori di Jack (non i messaggi veri): qui dentro la traduzione automatica dello schermo non arriva.
-  if (tipo === "errore") testoMostrato = traduciFrase(testoMostrato);
   const interrotta = ruolo === "assistant" && testoMostrato.endsWith(MARCATORE_INTERROTTA);
   if (interrotta) testoMostrato = testoMostrato.slice(0, -MARCATORE_INTERROTTA.length);
+  // I messaggi dei lavori in sottofondo (lavori.py) e dei compiti programmati (main.py) cominciano con un simbolo: al suo posto il
+  // segno degli avvisi.
+  const simbolo = (ruolo === "assistant" ? /^(✅|⚠️|⏸|⏹|🔄) (?=\*\*Lavoro |Ho fermato il lavoro |Jack si era riavviato )/ : /^(⏰|🔔|☀️) (?=\S)/).exec(testoMostrato);
+  if (simbolo) testoMostrato = testoMostrato.slice(simbolo[0].length);
   if (!viva || !testoDefinitivo(viva, testoMostrato)) {
     viva?.corpo?.remove();
     aggiungiContenutoTesto(div, testoMostrato, ruolo === "assistant");
+  }
+  if (simbolo) {
+    const scritto = div.querySelector(".testo-msg");
+    (ruolo === "user" ? scritto : scritto?.firstElementChild)?.prepend(segno(ruolo === "user" ? "sveglia" : { "✅": "fatto", "⚠️": "attento" }[simbolo[1]] || "jack"));
   }
   if (ruolo === "user") {
     // Le mie foto stanno senza bolla attorno, affiancate se sono piu' d'una (stile-chat.css).
@@ -1259,6 +1260,8 @@ function disegnaMessaggiInBlocco(messaggi, tutti = false, primo = 0) {
   if (da > 0) bloccoMessaggi.appendChild(pulsantePrecedenti(messaggi, da, primo));
   try {
     messaggi.forEach((m, i) => { if (i >= da) aggiungiMessaggio(m.role, m.content, primo + i, m.extra?.passi, m.extra?.fonti, m.created_at, m.extra?.ai, m.extra?.ricevute, { tempi: m.extra?.tempi, secondi: m.extra?.pensato }); });
+    const ultimo = messaggi[messaggi.length - 1]; // finito il limite: aspetta la risposta (limite.js)
+    if (ultimo?.role === "user" && ultimo.extra?.attesa) bloccoMessaggi.appendChild(window.JackLimite.rigaInAttesa(conversazioneAttivaId, ultimo.extra.attesa));
   } finally {
     const blocco = bloccoMessaggi;
     bloccoMessaggi = null;
@@ -1270,11 +1273,17 @@ function disegnaMessaggiInBlocco(messaggi, tutti = false, primo = 0) {
 // Il pulsante "rigenera" compare solo sull'ultima risposta di Jack.
 function aggiornaPulsantiRigenera() {
   messaggiEl.querySelectorAll(".btn-rigenera").forEach((b) => b.remove());
-  const righe = Array.from(messaggiEl.querySelectorAll(".riga"));
+  const righe = Array.from(messaggiEl.querySelectorAll(".riga:not(.riga-nota)"));
   const ultima = righe[righe.length - 1];
   if (!ultima || !ultima.classList.contains("jack")) return;
   const precedente = righe[righe.length - 2];
   if (!precedente || precedente.dataset.testo === undefined) return;
+  const nonRiuscita = ultima.querySelector(".scheda-jack");
+  if (nonRiuscita) {
+    nonRiuscita.append(window.JackLimite.tasto("Riprova", () => rigeneraRisposta(precedente), "btn-rigenera"));
+    if (Fondo.segue()) Fondo.salta(); // col tasto il testo va a capo e la scheda cresce: chi era in fondo ci resta
+    return;
+  }
   let azioni = ultima.querySelector(".azioni-risposta");
   if (!azioni) {
     azioni = document.createElement("div");
@@ -1354,13 +1363,7 @@ async function rimandaMessaggio(riga, testo, allegati) {
   return inviaMessaggio(testo.trim(), files, indice, comEra.trim(), tolte);
 }
 
-function mostraAvvisoBreve(testo) {
-  const a = document.createElement("div");
-  a.className = "avviso-breve";
-  a.textContent = testo;
-  document.body.appendChild(a);
-  setTimeout(() => a.remove(), 2600);
-}
+const mostraAvvisoBreve = (testo) => avviso(testo, 3000);
 
 // Sotto ogni mio messaggio: quando l'ho scritto, e Modifica, Copia, Reinvia.
 const col_dito = window.matchMedia("(hover: none)");
@@ -1544,14 +1547,13 @@ function avviaModificaMessaggio(riga) {
   area.addEventListener("input", aggiornaStatoInvia);
   const conferma = async () => {
     if (invia.disabled) return;
-    invia.disabled = true;
-    invia.textContent = "Invio…";
+    inCorso(invia);
     const testo = area.value;
     const lista = allegati.slice();
     await rimandaMessaggio(riga, testo, lista);
     // La riga e' ancora (o di nuovo) a schermo: il messaggio non e' partito, per esempio senza rete. La casella di
     // modifica resta com'era, col tasto di nuovo attivo; le anteprime si liberano solo quando non servono piu'.
-    if (riga.isConnected) { invia.textContent = "Invia"; aggiornaStatoInvia(); }
+    if (riga.isConnected) { inCorso(invia, false); aggiornaStatoInvia(); }
     else anteprime.forEach((u) => URL.revokeObjectURL(u));
   };
   invia.addEventListener("click", conferma);

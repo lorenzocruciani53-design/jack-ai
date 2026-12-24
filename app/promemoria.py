@@ -136,6 +136,13 @@ def _ottieni_backend():
 _PREFISSI = {"ore": "[ogni 3 ore] ", "giorno": "[ogni giorno] ", "settimana": "[ogni settimana] ", "lavorativi": "[dal lunedì al venerdì] ", "mese": "[ogni mese] "}
 _DA_FARE = "[da fare] "
 MAX_ATTIVITA = 10
+# Cose che Jack segna per se' nella stessa tabella: un lavoro da riprendere (lavori.py), un messaggio a cui rispondere appena
+# riparte il limite e una notifica da mandare domattina (riparte.py). L'utente non le ha chieste: negli elenchi non ci sono.
+_DI_JACK = ("[lavoro:", "[aspetta:", "[avviso:")
+# Le risposte in attesa non si segnano come fatte quando partono: si spostano di dieci minuti, e si tolgono a risposta salvata.
+# Se intanto il server si riavvia non si perdono; e due server insieme non rispondono due volte.
+_SI_TOLGONO_DOPO = ("[aspetta:", "[avviso:")
+RIPROVA_DOPO = timedelta(minutes=10)
 
 
 def ripetizione(p: dict) -> str:
@@ -190,6 +197,10 @@ def fuso_di(username: str) -> ZoneInfo:
     return fuso
 
 
+def di_jack(p: dict) -> bool:
+    return da_eseguire(p).startswith(_DI_JACK)
+
+
 def _prossima(quando_iso: str, ogni: str, fuso: ZoneInfo = FUSO) -> str:
     """La prossima volta, alla stessa ora del posto in cui vive l'utente (anche attraverso il cambio dell'ora
     legale): senza altre indicazioni, l'ora italiana."""
@@ -208,11 +219,23 @@ def _prossima(quando_iso: str, ogni: str, fuso: ZoneInfo = FUSO) -> str:
             return q.astimezone(timezone.utc).isoformat()
 
 
+def prossima_volta(p: dict) -> str:
+    """Quando suona di nuovo un promemoria che si ripete («» se non si ripete)."""
+    ogni = ripetizione(p)
+    return _prossima(p["quando"], ogni, fuso_di(str(p.get("username") or ""))) if ogni else ""
+
+
 def completa(p: dict) -> bool:
     """Segna un promemoria come fatto (o lo sposta alla volta dopo). False se l'ha gia' preso qualcun altro."""
-    ogni = ripetizione(p)
-    prossima = _prossima(p["quando"], ogni, fuso_di(str(p.get("username") or ""))) if ogni else None
+    prossima = prossima_volta(p) or None
+    if da_eseguire(p).startswith(_SI_TOLGONO_DOPO):
+        prossima = (datetime.now(timezone.utc) + RIPROVA_DOPO).isoformat()
     return _ottieni_backend().prenota(p["id"], p["quando"], prossima)
+
+
+def crea_di_jack(username: str, testo: str, quando: float) -> dict:
+    """Una cosa di Jack (_DI_JACK) da fare al momento `quando` (secondi): non conta tra i promemoria dell'utente."""
+    return _ottieni_backend().crea(username, _DA_FARE + testo, datetime.fromtimestamp(quando, timezone.utc).isoformat())
 
 
 def crea(username: str, testo: str, quando_iso: str, ripeti: str = "", esegui: bool = False,
@@ -233,16 +256,16 @@ def crea(username: str, testo: str, quando_iso: str, ripeti: str = "", esegui: b
     quando = quando.astimezone(timezone.utc)
     if quando <= datetime.now(timezone.utc):
         raise ValueError("La data/ora deve essere nel futuro.")
-    if len(_ottieni_backend().elenca(username)) >= MAX_PROMEMORIA_PER_UTENTE:
+    if len(elenca(username)) >= MAX_PROMEMORIA_PER_UTENTE:
         raise ValueError(f"Hai già {MAX_PROMEMORIA_PER_UTENTE} promemoria in attesa: elimina qualcuno prima di aggiungerne altri.")
-    if esegui and sum(1 for x in _ottieni_backend().elenca(username) if da_eseguire(x)) >= MAX_ATTIVITA:
+    if esegui and not testo.startswith(_DI_JACK) and sum(1 for x in elenca(username) if da_eseguire(x)) >= MAX_ATTIVITA:
         raise ValueError(f"Hai già {MAX_ATTIVITA} attività programmate: elimina qualcuna prima.")
     testo = _PREFISSI.get(ripeti, "") + (_DA_FARE if esegui else "") + testo
     return _ottieni_backend().crea(username, testo, quando.isoformat())
 
 
-def elenca(username: str, solo_da_fare: bool = True) -> list[dict]:
-    return _ottieni_backend().elenca(username, solo_da_fare)
+def elenca(username: str, solo_da_fare: bool = True, anche_di_jack: bool = False) -> list[dict]:
+    return [p for p in _ottieni_backend().elenca(username, solo_da_fare) if anche_di_jack or not di_jack(p)]
 
 
 def elimina(username: str, pid: str) -> bool:
