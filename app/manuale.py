@@ -7,7 +7,7 @@ capire il campo: niente attese in piu'). «Sento raschiare nel muro» trova i to
 
 - scelte(domanda, history, vettore): le voci da mettere accanto alla domanda, e quelle che forse c'entrano (lo decide smista.py);
 - testo(voci): come si scrivono accanto alla domanda;
-- trova(domanda, prima, vettore): le voci che parlano della stessa cosa, coi punti.
+- trova(domanda, vettore): le voci che parlano della stessa cosa, coi punti.
 
 I significati delle voci stanno in <argomento>.significati: li rifa' `python scripts/manuale.py significati`. A una voce cambiata dopo si arriva
 con le parole, finche' non si rifanno."""
@@ -46,11 +46,14 @@ SICURA = 0.80       # 222 giuste, 3 sbagliate
 FORSE = 0.62
 DA_SOLA = 0.73      # se nessuno puo' decidere: 270 giuste, 5 sbagliate
 SE_CHIEDE = 0.68    # ...e se la frase chiede qualcosa vanno accanto le prime due, come «forse»: la giusta arriva 69 volte su 100 invece di 58 (24/12/2026)
+LE_PRECISE, LE_SUE = 0.05, 0.1   # quanto perde una voce del discorso gia' aperto se non ha le parole nuove (quelle precise, tutte)
+IN_DISCORSO = 0.3    # la voce del discorso gia' aperto, quando la domanda dopo da sola non dice di cosa parla
 ACCANTO = 0.05      # un'altra voce si aggiunge solo se somiglia quasi quanto la prima
 UNA_SOLA = 0.7      # una parola sola in comune su tante dice poco: «vado a dormire che sono cotto» non e' «Dove non usare l'aceto» (marmo cotto)
 COMUNE = 0.4        # quanto prova una parola di tutti i giorni («casa», «ore», «prendere») in confronto a una che dice di cosa si parla («caldaia»)
 PROVE = 2.0         # con meno di due parole che dicono di cosa si parla i punti scendono: «che ore sono» prendeva la voce degli straordinari
 TROPPE_VOCI = 8     # una parola sola che sta in piu' voci di cosi' («whatsapp», «affitto») non dice quale: come una di tutti i giorni («ho sonno»)
+NEL_TITOLO = 0.08   # la domanda ha tutto il titolo di una voce: «ho la cistite» prendeva prima il gatto che non fa pipi' (23 sicure giuste in piu' su 3.200)
 DA_CONTARE = 80     # le voci con piu' parole della domanda: solo di queste si fanno i punti...
 DA_PESARE = 30      # ...e solo delle prime si confronta il significato: piu' capitoli non vogliono dire piu' attesa
 IN_FORSE = 5
@@ -93,6 +96,12 @@ esempio risposta domanda punto parte fine inizio colore misura pezzo metà lato 
 notizia bello brutto buono cattivo grande piccolo nuovo vecchio giovane lungo corto alto basso largo stretto caldo freddo veloce lento facile difficile importante vero falso sicuro certo uguale diverso
 semplice strano stanco triste felice arrabbiato preoccupato libero pieno vuoto pronto primo prima seconda terzo ultimo unico bianco nero rosso verde giallo blu male mal presto tardi subito spesso insieme
 lontano dentro fuori davanti dietro gratis meglio peggio avanti indietro attorno intorno circa quasi assolutamente veramente purtroppo finalmente opzione opinione mezzo mezza
+gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre lunedì martedì mercoledì giovedì venerdì sabato domenica
+"""
+# In una domanda che continua il discorso anche queste valgono poco: si possono chiedere di qualunque cosa («a cosa devo stare attento?», «cosa rischio?»).
+_DI_OGNI_COSA = """
+attento attenta attenti stare evitare rischio rischi rischiare rischia documento documenti foglio fogli sintomo sintomi costo costi spesa spese durare dura reclamare modulo moduli obbligo obbligatorio
+obbligatoria pericolo pericoloso pericolosa garanzia rimborso rimborsano ridanno differenza scadenza scade forza peggiora migliora riprovare bruciare brucia tranquillo grave gravi
 """
 # A tagliarle diventano uguali e non c'entrano niente: «testa», «testo» e «testamento», «ferie» e «ferite», «salute» e «sale».
 _DIVERSE = {p: chi for riga in """
@@ -109,6 +118,15 @@ rifiutato; residuo=residuo residui residua residue; ricevut=ricevuta ricevute; c
 """.replace("\n", " ").split(";") for chi, elenco in [riga.strip().split("=")] for p in elenco.split()}
 _FINALI = re.compile(r"(?:(?:ar|er|ir)(?:si|mi|ti|ci|vi|lo|la|li|le|ne|gli|melo|mela|telo|tela|selo|sela)?|(?:ar|er|ir)e|(?:at|ut|it)[oaie]|[aei]ndo|iamo|ate|ete|ite|ano|ono|"
                      r"av[oaie]|av?ano|ev[oaie]|er[oòaà]|isc[oaie]|iscono|issim[oaie]|enz[ae]|azion[ei]|ament[oi]|iment[oi])$")
+# Quanto una domanda dice da sola di cosa parla (_dice): sotto APRE continua il discorso di prima («e se non pago?»), da CAMBIA in su parla d'altro. Su 45 coppie mai viste
+# la voce giusta e' sicura 27 volte invece di 15, e una sbagliata mai invece di 8 (24/12/2026).
+APRE, CAMBIA = 2.0, 2.5
+_UN_ALTRO = re.compile(r"^\W*(?:senti|un'?altra (?:cosa|domanda)|altra (?:cosa|domanda)|cambi\w+ (?:discorso|argomento)|tutt'altro)\b", re.I)
+_NON_DANNI = re.compile(r"\b(?:mi|ti|ci|vi|gli|le|me l[oaie]|glie ?l[oaie]|non) danno\b|\bglie ?(?:l[oaie]|l'|ne)\b", re.I)   # «non mi danno il mutuo»
+# «L'ho gia' pagato», «lo butto o lo tengo?»: non dice cosa.
+_NON_DICE_COSA = re.compile(r"^\W*(?:(?:lo|la|li|le|ne|ci|me l[oaie]|glie ?l[oaie]|gliene) |l')(?:ho|hai|ha|abbiamo|hanno|devo|dobbiamo|deve|devono|posso|possiamo|pu[oò]'?|voglio|faccio|metto|prendo|butto|tengo|"
+                            r"lascio|mando|porto|uso|compro|lavo|pago|mette|vuole|tolgo|chiudo|apro|firmo|spedisco)\b", re.I)
+_SALUTA = re.compile(r"\b(?:grazie|perfett\w+|ottim\w+|capito|chiar\w+|va bene|a posto|ciao|notte|sei (?:un genio|grande|forte|brav\w+)|gentil\w+)\b", re.I)
 # «e se è di marmo?», «ma quello vecchio?»: si capisce solo con la domanda di prima.
 _CONTINUA = re.compile(r"^\W*(?:e|ed|ma|per[oò]|se|anche|pure|quindi|allora|invece|oppure|o|mentre)\b", re.I)
 # «Apri whatsapp», «mi leggi le mail?», «ricordami di pagare il bollo»: vuole che Jack lo faccia, e un fatto del manuale accanto lo distrae soltanto.
@@ -178,6 +196,7 @@ def parole(testo: str) -> list[str]:
 
 
 _COMUNI = frozenset(map(radice, _senza_accenti(_COMUNI_SCRITTE).split()))
+_GENERICHE = _COMUNI | frozenset(map(radice, _DI_OGNI_COSA.split()))
 
 
 def _prova(p: str, nelle_chiavi: bool) -> float:
@@ -255,6 +274,12 @@ class _Indice:
         self.mai_vista = math.log(1 + quante)
         self.tutte = [frozenset().union(*chiavi) for chiavi in self.chiavi]
         self.pesi = [[sum(map(self.peso, sorted(k))) for k in chiavi] for chiavi in self.chiavi]
+        self.titoli = [self._titolo(v["nome"]) for _, v in self.voci]
+
+    def _titolo(self, nome: str) -> list[frozenset]:
+        """Di cosa parla la voce secondo il suo titolo: «Scheggia o spina: come toglierla» parla di schegge e di spine. Una parola sola conta se non e' di tutti i giorni."""
+        pezzi = (frozenset(parole(x)) for x in re.split(r",| o | e | oppure ", re.split(r"[:(]", nome)[0]))
+        return [x for x in pezzi if len(x) > 1 or x and not x & _COMUNI and len(self.dove.get(next(iter(x)), ())) <= TROPPE_VOCI]
 
     def peso(self, p: str) -> float:
         return self.raro.get(p, self.mai_vista)
@@ -312,7 +337,8 @@ def _punti(ind: _Indice, n: int, chieste: dict[str, float], somma: float) -> flo
         quanto = min(quanto, 0.4 + 0.5 * prove / PROVE)
     if len(trovate) == 1 and (trovate[0] in _COMUNI or len(ind.dove.get(trovate[0], ())) > TROPPE_VOCI):
         quanto = min(quanto, 0.4)
-    return quanto * (0.5 * nella_voce / somma + 0.5 * min(1.0, migliore))
+    nel_titolo = NEL_TITOLO if any(x <= chieste.keys() for x in ind.titoli[n]) else 0.0
+    return min(1.0, quanto * (0.5 * nella_voce / somma + 0.5 * min(1.0, migliore)) + nel_titolo)
 
 
 def _insieme(ind: _Indice, n: int, parole_uguali: float, vettore) -> float:
@@ -322,15 +348,9 @@ def _insieme(ind: _Indice, n: int, parole_uguali: float, vettore) -> float:
     return sum(map(mul, vettore, suo[1])) / suo[0] + PESO_PAROLE * parole_uguali
 
 
-def _pesa(domanda: str, prima: str) -> list[tuple[float, int]]:
-    """Le voci che hanno parole in comune con la domanda, coi punti delle sole parole, dalla piu' vicina. Quelle del messaggio di prima contano solo se la
-    domanda da sola non basta («e quello al limone?»), e mai per un «grazie mille»."""
-    sue = _da_guardare(domanda or "")
-    detti = _un_detto(domanda or "")
-    if not prima or not (sue or "?" in domanda or _CONTINUA.match(domanda)):
-        return _conta(sue, (), detti)
-    da_sola = _conta(sue, (), detti) if len(set(sue)) > 1 else ()
-    return da_sola if da_sola and da_sola[0][0] >= ABBASTANZA else _conta(sue, _da_guardare(prima) if len(set(sue)) <= 6 else (), detti)
+def _pesa(domanda: str) -> list[tuple[float, int]]:
+    """Le voci che hanno parole in comune con la domanda, coi punti delle sole parole, dalla piu' vicina."""
+    return _conta(_da_guardare(domanda or ""), (), _un_detto(domanda or ""))
 
 
 def _un_detto(domanda: str) -> bool:
@@ -379,31 +399,19 @@ def _bastano(pesate: list[tuple[float, int]], domanda: str, quante: int) -> list
     return _voci(t for t in pesate[:quante] if t[0] >= max(ABBASTANZA, VICINE * pesate[0][0]) and _ne_parla(t[1], domanda))
 
 
-def _di_prima(domanda: str, prima: str) -> list[tuple[float, str, dict]]:
-    """«E se è di marmo?»: chi continua il discorso con due parole parla ancora della stessa cosa, la voce della domanda di prima. Se porta parole che
-    li' non ci sono («e per rinnovare la patente che devo fare?») ha cambiato discorso."""
-    nuove = set(parole(domanda))
-    if prima and len(nuove) <= 4 and (_CONTINUA.match(domanda) or not nuove and "?" in domanda):
-        for punti, n in _pesa(prima, "")[:1]:
-            if punti >= ABBASTANZA and len(nuove - _carica().tutte[n] - _carica().testi[n]) <= 1:
-                return _voci([(punti, n)])
-    return []
-
-
 def _sicure(pesate: list[tuple[float, int]], quante: int) -> list[tuple[float, str, dict]]:
     """Con le parole e il significato."""
     return _voci(t for t in pesate[:quante] if t[0] >= SICURA and t[0] >= pesate[0][0] - ACCANTO)
 
 
-def trova(domanda: str, prima: str = "", quante: int = QUANTE, tutte: bool = False, vettore=None) -> list[tuple[float, str, dict]]:
-    """[(punti, argomento, voce)] dalla piu' vicina. prima: il messaggio di prima dell'utente, che conta meno ma fa capire «e quello al
-    limone?». tutte: anche quelle che non bastano (per guardarle a mano). vettore: il significato della domanda (memoria_semantica), se c'e'; i punti
-    allora sono quelli di _insieme."""
-    pesate = _pesa(domanda, prima)
+def trova(domanda: str, quante: int = QUANTE, tutte: bool = False, vettore=None) -> list[tuple[float, str, dict]]:
+    """[(punti, argomento, voce)] dalla piu' vicina. tutte: anche quelle che non bastano (per guardarle a mano). vettore: il significato della domanda
+    (memoria_semantica), se c'e'; i punti allora sono quelli di _insieme."""
+    pesate = _pesa(domanda)
     if vettore is not None and len(vettore) == NUMERI:
         pesate = _col_significato(pesate, vettore)
         return _voci(pesate[:quante]) if tutte else _sicure(pesate, quante)
-    return _voci(pesate[:quante]) if tutte else _bastano(pesate, domanda, quante) or _di_prima(domanda, prima)
+    return _voci(pesate[:quante]) if tutte else _bastano(pesate, domanda, quante)
 
 
 def _solo_parole(punti: float) -> float:
@@ -411,21 +419,76 @@ def _solo_parole(punti: float) -> float:
     return 0.5 + 0.6 * punti
 
 
+def _sue(domanda: str) -> list[str]:
+    return list(dict.fromkeys(_da_guardare(_NON_DANNI.sub(" ", domanda))))
+
+
+def _dice(domanda: str) -> tuple[float, list[tuple[float, int]], list[str]]:
+    """Quanto dice da sola di cosa parla: 1 per ogni parola precisa, meno per quelle che si possono dire di tutto, uno in meno se comincia con «e», «ma», «lo»; di piu' se
+    trova bene una voce, lontana dalle altre. Con le voci che trova da sola e le sue parole precise."""
+    ind, sue = _carica(), _sue(domanda)
+    continua = bool(_CONTINUA.match(domanda))
+    precise = [p for p in sue if p not in _GENERICHE and not p[0].isdigit()]
+    quanto = sum(0.25 if p[0].isdigit() else COMUNE if p in _GENERICHE else 1.0 for p in sue) - (1.0 if continua or _NON_DICE_COSA.match(domanda) else 0.0)
+    da_sola = _conta(sue, (), _un_detto(domanda))
+    if (precise or len(sue) > 3) and da_sola and da_sola[0][0] >= ABBASTANZA:
+        quanto += 2 * max(0.0, da_sola[0][0] - 0.5) + 2 * (da_sola[0][0] - da_sola[1][0] if len(da_sola) > 1 else 0.5)
+        if not continua and any(x <= set(sue) for x in ind.titoli[da_sola[0][1]]):
+            quanto += 1.5
+    return quanto, da_sola, precise
+
+
+def _il_discorso(history) -> list[str]:
+    """I messaggi dell'utente da quello che ha aperto il discorso: «e se non pago?» dopo «e quelli al piano terra?» parla ancora dell'ascensore."""
+    suoi = [m["content"] for m in history or () if m.get("role") == "user" and isinstance(m.get("content"), str)][-4:]
+    return next((suoi[i:] for i in range(len(suoi) - 1, 0, -1) if _dice(suoi[i])[0] >= APRE), suoi)
+
+
+def _quanto_ne_dice(ind: _Indice, n: int, sue: list[str]) -> float:
+    pesi = {p: ind.peso(p) for p in sue}
+    return sum(peso for p, peso in pesi.items() if p in ind.tutte[n] or p in ind.testi[n]) / sum(pesi.values()) if pesi else 1.0
+
+
+def _continuando(domanda: str, history, vocale: bool) -> tuple[list[dict], list[tuple[float, dict]]] | None:
+    """Le voci per chi continua il discorso di prima. None se la domanda si capisce da sola: allora conta solo quella."""
+    filo = [] if _UN_ALTRO.match(domanda) else _il_discorso(history)
+    if not filo or not (_da_guardare(domanda) or "?" in domanda or _CONTINUA.match(domanda)):
+        return None
+    ind, sue = _carica(), _sue(domanda)
+    quanto, da_sola, precise = _dice(domanda)
+    if (precise or len(sue) > 3) and quanto >= CAMBIA:
+        return None
+    if _SALUTA.search(domanda) and "?" not in domanda:
+        return [], []
+    punti = lambda p, n: p - LE_PRECISE * (1 - _quanto_ne_dice(ind, n, precise)) - LE_SUE * (1 - _quanto_ne_dice(ind, n, sue))
+    aperto = sorted(((punti(p, n), n) for p, n in _conta(_da_guardare(filo[0]), [p for f in filo[1:] for p in _da_guardare(f)], _un_detto(filo[0]))[:12]), reverse=True)
+    prima = [x for x in aperto if x[0] >= IN_DISCORSO][:QUANTE]
+    ora = [x for x in da_sola[:2] if x[0] >= ABBASTANZA and any(p in ind.tutte[x[1]] for p in precise)]
+    if not prima:
+        return None if quanto >= APRE else ([], [] if vocale else [(max(FORSE, SE_CHIEDE - 0.02 * i), v) for i, (_, _, v) in enumerate(_voci(da_sola[:IN_FORSE])) if da_sola[i][0] >= FORSE_PAROLE])
+    davanti = quanto >= APRE
+    due = [n for _, n in (ora[:1] + prima[:1] if davanti else prima[:1] + ora[:1])]
+    netta = len(prima) < 2 or prima[0][0] - prima[1][0] >= DISTACCO
+    ne_dice = _quanto_ne_dice(ind, prima[0][1], precise) >= 0.5   # o non c'e' niente di preciso: «quando mi devo preoccupare?»
+    if vocale and sum(p not in ind.tutte[prima[0][1]] and p not in ind.testi[prima[0][1]] for p in precise) > 1:   # «e per rinnovare la patente?»
+        due = [n for _, n in ora[:1]]
+    if vocale or netta and prima[0][0] >= ABBASTANZA and ne_dice:
+        return [ind.voci[n][1] for n in dict.fromkeys(due)], []
+    forse = [n for _, n in (ora + prima if davanti else prima[:2] + ora + prima[2:])] + [n for p, n in da_sola[:3] if p >= FORSE_PAROLE]
+    # Se nessuno puo' decidere, la voce di prima vale solo quando le parole nuove ci stanno: «ma chi ha vinto ieri il Lecce?» parla d'altro.
+    return [], [(max(FORSE, (DA_SOLA if ne_dice or davanti and ora else SE_CHIEDE) - 0.02 * i), ind.voci[n][1]) for i, n in enumerate(dict.fromkeys(forse))][:IN_FORSE_PAROLE]
+
+
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
     """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: quelle sicure o niente."""
     if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None or e_un_comando(domanda):
         return [], []
-    prima = next((m["content"] for m in reversed(history or ()) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
-    pesate = _pesa(domanda, prima)
+    if (continua := _continuando(domanda, history, vocale)) is not None:
+        return continua
+    pesate = _pesa(domanda)
     parole_e_basta = _bastano(pesate, domanda, QUANTE)
-    di_prima = [] if parole_e_basta else _di_prima(domanda, prima)
     if vocale:
-        trovate = parole_e_basta or di_prima
-        return [v for p, _, v in trovate[:A_VOCE] if p > trovate[0][0] - DISTACCO], []
-    if di_prima:  # la voce di prima e' la piu' probabile, ma non chiude la porta: lo decide l'AI svelta
-        return [], [(DA_SOLA, di_prima[0][2]), *((min(DA_SOLA, _solo_parole(p)), v) for p, _, v in _voci(pesate[:IN_FORSE]) if p >= FORSE_PAROLE and v is not di_prima[0][2])][:IN_FORSE]
-    if parole_e_basta and prima and _CONTINUA.match(domanda) and len(parole(domanda)) <= 4:
-        return [v for _, _, v in parole_e_basta], []
+        return [v for p, _, v in parole_e_basta[:A_VOCE] if p > parole_e_basta[0][0] - DISTACCO], []
     if vettore is not None and len(vettore) == NUMERI:
         pesate = _col_significato(pesate, vettore)
         sicure = _sicure(pesate, QUANTE)
@@ -444,7 +507,7 @@ def ritrovate(cercate: str, forse: list[tuple[float, dict]]) -> list[dict]:
     """Chi chiede racconta («mamma ha l'apparecchietto sul dito che dice 91»), l'AI che sceglie le parole per il motore di ricerca chiama la cosa col suo nome
     («saturimetro valori normali»): con quelle si ritrova la voce che con le parole di lui sembrava lontana. forse: quelle che c'erano gia' (scelte)."""
     gia = [v for _, v in forse]
-    buone = [(p, v) for p, _, v in _voci(_pesa(_ANNO.sub(" ", cercate), "")[:4]) if p >= (ABBASTANZA if any(v is g for g in gia) else RITROVATA)]
+    buone = [(p, v) for p, _, v in _voci(_pesa(_ANNO.sub(" ", cercate))[:4]) if p >= (ABBASTANZA if any(v is g for g in gia) else RITROVATA)]
     return [v for p, v in buone if p > buone[0][0] - DISTACCO][:A_VOCE]
 
 

@@ -47,6 +47,18 @@ for frase, giusta in (("mia figlia di 8 mesi non respira ha un pezzo di mela in 
     for titolo in (NEONATO, BAMBINO, ADULTO):
         chk(f"manovra per l'eta': {frase}", manuale.voce(giusta)["sapere"][:40] in con(frase, titolo).replace("\n- ", " "), (titolo, con(frase, titolo)[:200]))
 
+# In mezzo a un altro discorso e' lo stesso; e dopo, chi chiede «e se vomita?» non riceve lo stesso elenco un'altra volta (24/12/2026)
+for prima in ("vorrei fare il mutuo per comprare casa, quanto posso avere?", "come si cuoce una bistecca?", "quanto costa portare il cane in aereo?"):
+    storia = [{"role": "user", "content": prima}, {"role": "assistant", "content": "Dipende."}]
+    for frase, *_ in SI:
+        da_sola = emergenze.cosa_fare(frase, manuale.testo(emergenze.con_la_sua(frase, manuale.scelte(frase)[0])))
+        ora = emergenze.cosa_fare(frase, manuale.testo(emergenze.con_la_sua(frase, manuale.scelte(frase, storia)[0], True)))
+        chk(f"dopo «{prima[:25]}…»: {frase}", ora or not da_sola, da_sola[:80])
+for frase, *_ in SI:
+    storia = [{"role": "user", "content": frase}, {"role": "assistant", "content": "**Chiama il 112.**"}]
+    for poi in ("e se vomita?", "quanto devo aspettare?", "e poi?", "ora sta meglio, che faccio?", "sono arrivati, grazie", "ok"):
+        chk(f"non si ripete: {frase} / {poi}", emergenze.cosa_fare(poi, manuale.testo(emergenze.con_la_sua(poi, manuale.scelte(poi, storia)[0], True))) == "")
+
 # Una botta in testa e un farmaco che fluidifica il sangue: al pronto soccorso anche se sta bene, qualunque scheda somigli di piu' (24/12/2026)
 TESTA = emergenze._TESTA
 for frase in ("mia nonna è scivolata in bagno e ha battuto la nuca, prende l'Eliquis, dice che è tutto a posto", "sono inciampata e ho dato una testata al comodino, faccio l'eparina", "ho battuto la testa e prendo il coumadin", "mio nonno prende lo xarelto da anni, ieri è caduto in cortile e ha un bozzo sulla fronte ma cammina",

@@ -48,8 +48,8 @@ with tempfile.TemporaryDirectory() as cartella:
     (Path(cartella) / "rotto.json").write_text("[{", "utf-8")
     vero, m._indice = m._indice, m._Indice(Path(cartella))
 
-    def primo(domanda, prima=""):
-        return next((v["nome"] for _, _, v in m.trova(domanda, prima)), "")
+    def primo(domanda):
+        return next((v["nome"] for _, _, v in m.trova(domanda)), "")
 
     for domanda, voce in (("come tolgo le macchie bianche dal rubinetto?", "Calcare sul rubinetto"), ("il rubinetto della cucina gocciola tutta la notte", "Rubinetto che gocciola"),
                           ("rubinetti incrostati, rimedi?", "Calcare sul rubinetto"), ("Il cane dei vicini abbaia di notte, che posso fare?", "Cane che abbaia nel condominio"),
@@ -57,23 +57,26 @@ with tempfile.TemporaryDirectory() as cartella:
         ok(primo(domanda) == voce, f"«{domanda}» -> {primo(domanda) or 'niente'}")
     ok(primo("c'è un insetto che mi ronza nell'orecchio") == "Zanzare in casa", "anche con parole che ne' il nome ne' le domande hanno")
     ok(all("anche" not in v for _, v in m._indice.voci), "quelle frasi servono solo a cercare: poi non occupano memoria")
-    ok(primo("dal rubinetto prendo una leggera scossa") == "Scossa dal rubinetto" and all("Scossa dal rubinetto" not in [v["nome"] for _, _, v in m.trova(d, "", 9, tutte=True)] for d in ("rubinetto", "toccando il rubinetto resta sporco", "il rubinetto della doccia")),
+    ok(primo("dal rubinetto prendo una leggera scossa") == "Scossa dal rubinetto" and all("Scossa dal rubinetto" not in [v["nome"] for _, _, v in m.trova(d, 9, tutte=True)] for d in ("rubinetto", "toccando il rubinetto resta sporco", "il rubinetto della doccia")),
        "«vuole»: la voce esce solo con una di quelle parole")
     for domanda in ("quanto è alto il Monte Rosa?", "scrivi una poesia sul mare", "ciao", "", "che tempo fa domani a Lodi?", "mio cugino compra una moto nuova", "bollino della stufa a pellet"):
         ok(primo(domanda) == "", f"niente per «{domanda}»" + (f" (trovato {primo(domanda)})" if primo(domanda) else ""))
-    ok(primo("e se è di marmo?", "come tolgo il calcare dal rubinetto?") == "Calcare sul rubinetto", "la domanda che segue si capisce da quella di prima")
-    ok(primo("grazie mille", "come tolgo il calcare dal rubinetto?") == "" and primo("scrivi una poesia sul mare", "come tolgo il calcare dal rubinetto?") == "", "chi cambia discorso non si porta dietro la voce di prima")
-    # Chi continua il discorso e chi lo cambia: la voce di prima resta la piu' probabile, ma non chiude la porta alle altre ne' al web.
+    # Chi continua il discorso e chi lo cambia: conta la voce di prima se le parole nuove ci stanno, se no resta possibile e non chiude la porta al web.
     PRIMA = [{"role": "user", "content": "come tolgo il calcare dal rubinetto?"}, {"role": "assistant", "content": "Con l'aceto."}]
     def quali(domanda, vocale=False):
         sicure, forse = m.scelte(domanda, PRIMA, vocale)
         return [v["nome"] for v in sicure], [v["nome"] for v in m.da_sole(forse)]
-    ok(quali("e se è di marmo?") == ([], ["Calcare sul rubinetto"]) and quali("e se è di marmo?", True) == (["Calcare sul rubinetto"], []), "«e se è di marmo?»: probabile la voce di prima")
-    ok(quali("perché?", True) == (["Calcare sul rubinetto"], []) and quali("ah sì, davvero?")[1] == ["Calcare sul rubinetto"], "«perché?» parla ancora di quella")
-    for domanda in ("e per rinnovare la patente che devo fare?", "ma le vacanze me le possono negare?", "allora dimmi la capitale del Perù", "ma chi ha vinto ieri il Lecce?"):
-        ok(quali(domanda) == ([], []) and quali(domanda, True) == ([], []), f"cambia discorso: «{domanda}» {quali(domanda)}")
+    for f in ("e se è di marmo?", "perché?", "ah sì, davvero?", "quanto tempo ci devo lasciare?", "e poi lo devo risciacquare?"):
+        ok(quali(f) == (["Calcare sul rubinetto"], []) == quali(f, True), f"parla ancora di quella: «{f}» {quali(f)} {quali(f, True)}")
+    for f in ("e per rinnovare la patente che devo fare?", "ma le vacanze me le possono negare?", "allora dimmi la capitale del Perù", "un'altra cosa: quanto costa una stufa?"):
+        ok(quali(f) == ([], []) == quali(f, True), f"cambia discorso: «{f}» {quali(f)} {quali(f, True)}")
+    ok(quali("ma chi ha vinto ieri il Lecce?") == ([], []), "e una parola nuova che li' non c'e' non la rende sicura")
+    LUNGO = [*PRIMA, {"role": "user", "content": "e se è di marmo?"}, {"role": "assistant", "content": "Allora niente aceto."}, {"role": "user", "content": "davvero?"}, {"role": "assistant", "content": "Sì."}]
+    ok([v["nome"] for v in m.scelte("e quanto lo lascio?", LUNGO)[0]] == ["Calcare sul rubinetto"], "anche tre messaggi dopo")
+    ok(m.scelte("e quanto lo lascio?", [*PRIMA, {"role": "user", "content": "ho le zanzare in casa di notte"}, {"role": "assistant", "content": "Zanzariere."}])[0][0]["nome"] == "Zanzare in casa", "vale l'ultimo discorso aperto")
     ok(quali("e la bolletta che non è arrivata la pago?") == (["Bolletta mai arrivata"], []), "e se la cosa nuova e' nel manuale si trova quella")
-    ok(quali("grazie mille!") == ([], []) and quali("grazie mille!", True) == ([], []), "«grazie mille» non e' una domanda")
+    for f in ("grazie mille!", "perfetto, ho capito", "ok allora faccio così, ciao", "va bene"):
+        ok(quali(f) == ([], []) == quali(f, True) and not m.scelte(f, PRIMA)[1], f"non e' una domanda: «{f}» {quali(f)}")
     # Una parola sola in comune su tante non basta a dire che si parla di quello.
     ok(m.scelte("le zanzare hanno il cuore?", None, True)[0] == [] and primo("in vacanza ho perso un cane di peluche") == "", "una parola sola in comune non basta")
     # Le parole di tutti i giorni e i numeri, da soli, non dicono di che si parla: «che ore sono» prendeva gli straordinari (24/12/2026).
@@ -100,7 +103,7 @@ with tempfile.TemporaryDirectory() as cartella:
     ok(nomi("orari treni Lodi Milano Italia 2026") == [] and nomi("") == [] and nomi("Italia 2026") == [], "se parlano d'altro niente")
     poco = "guarnizione della lavatrice"
     vicina = next(v for _, v in m._indice.voci if v["nome"] == "Rubinetto che gocciola")
-    p = m._pesa(poco, "")[0][0]
+    p = m._pesa(poco)[0][0]
     ok((nomi(poco) == []) == (p < m.RITROVATA) and (nomi(poco, [(0.6, vicina)]) == [vicina["nome"]]) == (p >= m.ABBASTANZA), f"a una che somigliava gia' alla domanda basta meno ({p:.2f})")
     lungo = "il rubinetto e la bolletta del cane " * 3000
     da = time.perf_counter()

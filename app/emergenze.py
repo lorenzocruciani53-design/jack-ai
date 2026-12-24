@@ -115,13 +115,15 @@ def _piana(domanda: str) -> str:
     return re.sub(r"\bvigil\w+ del fuoco\b", "pompieri", campi._piatto(domanda))
 
 
-def con_la_sua(domanda: str, voci: list[dict]) -> list[dict]:
-    """Un anticoagulante e una botta in testa nella stessa frase: la voce giusta e' quella, prima di tutte, qualunque cosa dicano i punti."""
+def con_la_sua(domanda: str, voci: list[dict], in_mezzo: bool = False) -> list[dict]:
+    """Un anticoagulante e una botta in testa nella stessa frase: la voce giusta e' quella, prima di tutte, qualunque cosa dicano i punti.
+    in_mezzo a un altro discorso davanti c'e' la voce di quello: se succede qualcosa adesso passa davanti la sua («si sta strozzando!» dopo il mutuo)."""
     if not isinstance(domanda, str) or len(domanda) > 600:
         return voci
     piana = _piana(domanda)
     if not _ADESSO[_TESTA][1].search(piana) or _ANIMALE.search(piana) or not (sua := manuale.voce(_TESTA)):
-        return voci
+        urgente = next((v for v in voci if cosa_fare(domanda, manuale.testo([v]))), None) if in_mezzo and len(voci) > 1 else None
+        return [urgente, *(v for v in voci if v is not urgente)] if urgente else voci
     return [sua, *(v for v in voci if v is not sua)][:manuale.A_VOCE]
 
 
