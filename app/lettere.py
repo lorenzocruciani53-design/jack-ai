@@ -114,6 +114,8 @@ LETTERE = (
        mai=r"contratt\w* di lavoro nuovo|cerco|candid", dillo="Serve un accordo scritto con l'azienda, che di regola può dire di no: per questo conviene spiegare bene il motivo."),
     _l("Chi decide quando si va in ferie", r"ferie\b", r"chied|richiest|domanda|autorizz|permess", mai=r"non godut|pagament|pagat|residu"),
     # --- casa
+    _l("TARI, la tassa sui rifiuti: chi la paga", r"tari\b|tassa (?:sui |dei |per i |della )?(?:rifiuti|spazzatura|immondizia)", r"esen[zt]|riduzion|scont|vuot|disabitat|non (?:ci )?(?:abit|viv)|chiuder|cessazion|disdett|disdir|cancell",
+       dillo="Una casa vuota di solito non paga solo se è senza mobili e senza luce, gas e acqua attivi. La richiesta va al Comune: guarda sul suo sito se c'è il modulo per la TARI."),
     _l("Il proprietario vuole indietro la casa: disdetta e tempi", _DISDIRE + r"|non rinnov|lasci|liber|sfratt|preavvis", _E_SUA_LA_CASA, mai=_ALTRI_AFFITTI + r"|cauzion|deposito",
        dillo="Deve arrivare almeno 6 mesi prima della scadenza. Alla fine dei primi 4 anni (3 nel concordato) deve anche dire uno dei motivi previsti dalla legge; alla seconda scadenza il motivo non serve.",
        avviso=(6, "mesi", "Se il contratto scade {quando}, deve arrivare entro {entro}.", "Se il contratto scade {quando}, il termine era {entro}: è passato, e il contratto si rinnova.")),

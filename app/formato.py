@@ -117,12 +117,12 @@ Niente formule LaTeX. Dopo il risultato fermati: un'altra frase solo se c'e' un 
 ## Quando cambia
 - 1 o 2 casi in cui la risposta sarebbe un'altra
 Chiudi con una frase: la cosa da controllare prima di decidere.""",
-    campi.TESTO: """Subito il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```.
-Una versione sola, niente frasi prima del blocco. Se e' una mail la prima riga e' «Oggetto: ...».
-Usa solo quello che ha detto l'utente, senza aggiungere nomi, motivi, condizioni (prezzo trattabile, promesse), mesi, anni o giorni, e scrivilo in modo che si possa mandare cosi' \
-com'e': quello che non sai lascialo fuori. Tra [parentesi quadre] solo un dato senza cui il testo non sta in piedi: un nome, un importo, una data. In una storia o in una \
-favola invece i nomi li inventi tu: mai parentesi.
-Il tono mettilo tu: un post o un annuncio comincia con una frase che invoglia e chiude con un invito («Vi aspettiamo!»), una mail ha saluto e firma.
+    campi.TESTO: """Subito il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```. Una versione sola, niente prima; solo una mail comincia con «Oggetto: ...».
+Parla a chi lo riceve («Cara nonna,», «Buongiorno,»), come lo scriverebbe una persona gentile: non e' la richiesta ricopiata. Fatti, nomi, numeri e date sono solo quelli detti \
+dall'utente: niente motivi, condizioni (prezzo trattabile, promesse), mesi o anni in piu'; quello che non sai lascialo fuori. In [parentesi quadre] solo un nome indispensabile. In \
+una storia o una favola i nomi li inventi tu.
+Una mail o un messaggio: saluto, il fatto chiaro, che cosa si chiede, grazie, firma; a un gruppo senza firma. Auguri: caldi, partendo da quello che ha raccontato. Un annuncio o un \
+post: niente saluto ne' firma, una frase che invoglia e alla fine un invito («Vi aspettiamo!»).
 Dopo il blocco niente altro, a meno che manchi un dato importante: allora una frase.""",
     campi.TRADUZIONE: """Prima riga: solo la traduzione, la piu' naturale, tutta in grassetto.
 Poi niente altro: niente sinonimi, varianti o consigli di stile. Una riga in piu' solo se l'ha chiesta (come si pronuncia, quando si usa, che cosa si risponde) \
@@ -630,6 +630,9 @@ def _proposte_in_fondo(testo: str) -> str:
 _RE_APRE_COL_TESTO = re.compile(r"[ \t]*```(?:testo|text)?[ \t]*(?=[A-ZÀ-Þ][\w'’]*[ ,:!][^`\n]{5,}(?:```)?[ \t]*$)")
 
 
+_RE_APRE_COI_PULSANTI = re.compile(r"[ \t]*(```(?:scelta|suggerimenti))\b[ \t]*:?(.*)$")
+
+
 def _riquadri_a_capo(testo: str) -> str:
     """«```Oggetto: disdetta», «Grazie.```»: col segno attaccato al testo restava un riquadro di codice senza la prima riga (24/12/2026)."""
     fuori, dentro = [], False
@@ -638,6 +641,9 @@ def _riquadri_a_capo(testo: str) -> str:
             fuori.append("```testo")
             riga, dentro = riga[m.end():], True
         elif riga.lstrip().startswith("```"):
+            if dentro and (m := _RE_APRE_COI_PULSANTI.match(riga)):   # «```scelta: Vuoi altro?» coi suggerimenti ancora aperti
+                fuori += ["```", "", m[1]] + ([m[2].strip()] if m[2].strip() else [])
+                continue
             dentro = dentro != (riga.count("```") == 1)
             fuori.append(riga)
             continue
@@ -668,6 +674,19 @@ def _senza_riquadri_vuoti(testo: str) -> str:
     return "\n".join(fuori)
 
 
+# «Le schede dicono che l'esenzione vale solo se…»: le schede le vede lui, chi legge no (24/12/2026).
+_RE_LE_SCHEDE = re.compile(r"(?i)\b(?:(?:come (?:dicono|indicano) |secondo |in base a |stando a )?(?:le |alle |queste )?schede(?: (?:qui sopra|di jack|del manuale))?|(?:secondo )?(?:la|questa) scheda(?: di jack| qui sopra)?|"
+                           r"(?:secondo )?il manuale di jack)(?: (?:dic|indic|spieg|riport|precis|conferm|avvis)[a-z]{1,4} che |, )(\w)")
+
+
+def _senza_le_schede(riga: str) -> str:
+    def via(m: re.Match) -> str:
+        if m[0].rstrip(m[1]).endswith(", ") and not re.match(r"(?i)come|secondo|in base|stando", m[0]):   # «le schede, invece, …»: li' la virgola non chiude niente
+            return m[0]
+        return m[1].upper() if not riga[:m.start()].strip(" -*•>") or riga[:m.start()].rstrip()[-1:] in ".!?" else m[1]
+    return _RE_LE_SCHEDE.sub(via, riga)
+
+
 def senza_copiature(testo: str) -> str:
     """La risposta senza i pezzi del modulo che l'AI ha ricopiato invece di seguirli. Il codice e i testi da copiare restano come sono."""
     if not isinstance(testo, str) or not testo.strip():
@@ -684,6 +703,8 @@ def senza_copiature(testo: str) -> str:
             tenute = [f for f, prima in zip(frasi, ["", *frasi]) if _parole(f) not in _RICOPIATE and (f != prima or f.count(" ") < 4)] if len(frasi) > 1 else frasi   # e la stessa frase due volte di fila
             if len(tenute) < len(frasi):
                 riga = " ".join(tenute)
+            if "sched" in riga.lower() or "manuale di" in riga:
+                riga = _senza_le_schede(riga)
             if m := _RE_CHIUDI_CON.match(riga):
                 riga = m[1] + riga[m.end():m.end() + 1].upper() + riga[m.end() + 1:]
         righe.append(riga)

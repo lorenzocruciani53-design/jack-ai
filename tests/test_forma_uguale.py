@@ -33,7 +33,7 @@ def ver(c, m, extra=""):
 # ------------------------------------------------------------------ 1. i moduli
 ver(set(formato.STAMPI) == set(campi.CAMPI), "ogni campo ha il suo modulo")
 lunghi = {c: len(formato.stampo(c, 2)) for c in campi.CAMPI}
-ver(max(lunghi.values()) < 1150, "moduli corti: ne arriva uno solo a ogni messaggio", lunghi)
+ver(max(lunghi.values()) < 1250, "moduli corti: ne arriva uno solo a ogni messaggio", lunghi)
 ver(all(formato.stampo(c, 1) == "" and formato.stampo(c, 0) == "" for c in campi.CAMPI), "campo non sicuro: nessun modulo (uno sbagliato e' peggio di niente)")
 ver("```suggerimenti" in formato.stampo(campi.IDEE, 2) and "```suggerimenti" not in formato.stampo(campi.IDEE, 2, pulsanti=False)
     and "```suggerimenti" not in formato.stampo(campi.CHIACCHIERA, 2), "le proposte solo dove servono e dove l'app le disegna")

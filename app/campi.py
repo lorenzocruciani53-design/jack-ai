@@ -202,6 +202,18 @@ _IO_SCELGO = (r"(?:aspett|vad|prend|compr|dic|facci|lasci|rest|port|mett|scelg|t
               r"insist|invent|rinunci|torn|st|firm|regal|butt|cerc|chied)o")
 
 _GIA_MANDATA = r"(?!(?: (?!(?:per|perche|che|non|dove|se)\b)\w+){0,4} (?:mandat|inviat|spedit|ricevut|arrivat|scritt)[aoei]\b)"   # «mail al comune mandata ieri»: non e' da scrivere
+# «Scrivi al corriere: il pacco è arrivato rotto»: senza la parola «messaggio» tornava indietro la sua frase in due punti (24/12/2026).
+_SCRIVI_A = (r"^(?:(?:ciao|ehi|jack|ok|dai|per favore|per cortesia|puoi|potresti|riesci a|mi|allora|adesso|ora)[ ,]+){0,4}scriv(?:i|ere|iamo) (?:una cosa |subito |tu |anche |pure )?"
+             r"(?:al|allo|alla|all'|ai|agli|alle|a (?:mi|tu|su|nostr|vostr)[a-z]{1,3}|a una?) ?(?!computer|pc\b|lavagna|posto|contrario|fine\b|inizio|stess|massimo|minimo|passato|presente|futuro|femminile|"
+             r"maschile|plurale|singolare|meglio|volo\b|centro|margine|interno|infinito|indicativo|congiuntivo|condizionale|imperfetto|domand|quesit|quiz|test\b|esercizi|riga|pagina|punto|buio)[a-z]{3,}")
+_RE_SCRIVI_A = re.compile(_SCRIVI_A)
+
+
+def scrivi_a(domanda: str) -> bool:
+    """«Scrivi al corriere: …»: vuole il messaggio, anche se non dice «messaggio»."""
+    return isinstance(domanda, str) and bool(_RE_SCRIVI_A.search(_piatto(domanda[:200])))
+
+
 _REGOLE_TESTO: list[tuple[str, int, str]] = [
     # --- traduzione
     (TRADUZIONE, 9, r"\b(?:traduc\w+|traduzion\w+|tradurr\w+|translat\w+|ubersetz\w+|tradui\w+|traduisez)\b"),
@@ -258,6 +270,8 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
                r"elegant\w+|scorrevol\w+|convincent\w+|semplice|brev\w+)\b"),
     (TESTO, 7, r"\b(?:cosa|che) (?:gli|le|gli|ti|vi)? ?(?:rispond\w+|scriv\w+|posso (?:rispondere|scrivere))\b|\bcome (?:gli |le |lo |la |glielo |gliela )?(?:rispond\w+|scriv(?:o|ere)|dico gentilmente|glielo dico|lo dico|posso (?:dire|dirlo|dirgli|dirle|rispondere|scrivere))\b"),
     (TESTO, 9, r"\bqualcosa da (?:mandare|scrivere|dire|leggere|postare|pubblicare)\b"),
+    (TESTO, 9, _SCRIVI_A),
+    (TESTO, 9, r"^(?:un[ao']? ?)?(?:e-?mail|mail|messaggio|messaggino|sms|whatsapp|lettera|letterina|pec|biglietto|bigliettino) (?:a|al|allo|alla|all'|ai|agli|alle|per) ?[^:\n?]{2,50}:"),   # «mail all'hotel: arriviamo tardi, ci tengono la stanza?»
     (TESTO, 7, r"\b(?:aiutami a (?:scriver\w+|risponder\w+|dir\w+)|aiuto a scrivere|parole giuste|due righe|qualche riga|mi serve (?:il|un|una|qualcosa da) (?:messaggio|testo|frase|mandare|scrivere|dire|mail|email|lettera|discorso))\b"),
     (TESTO, 6, rf"^(?!annuncio\b.{{0,60}}\b(?:fals\w|truff\w+|sospett\w+|trovat\w|vist\w|lett\w)\b)(?:un[ao']? |una |delle |dei |qualche |mi serve (?:un[ao']? )?|vorrei (?:un[ao']? )?|voglio (?:un[ao']? )?|fammi (?:un[ao']? )?|mi fai (?:un[ao']? )?|crea(?:mi)? (?:un[ao']? )?|inventa(?:mi)? (?:un[ao']? )?|a |an )?(?:bell[ao] |breve |piccol[ao] |short |simpatic[ao] )*{_COSE_DA_SCRIVERE}\b"
              rf"{_GIA_MANDATA}(?! a (?:tutti|piu|numeri|un numero|mano)\b)(?! (?:che (?:non|mi|dice|chiede|sembra|arriva)|non|dal|dalla|dallo|dai|dalle|della|dell|stran[oa]|sospett[oa]|arrivat[oa]|ricevut[oa]|da (?!mandare|inviare|scrivere|leggere|mettere|attaccare|appendere|dare|consegnare|spedire|postare))\b)"),
