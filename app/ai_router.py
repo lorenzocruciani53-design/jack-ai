@@ -4616,7 +4616,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         chiesto = estranei.chiesto(stato)
         if azione == "comprimi" and lavoro_pc.niente_zip(chiesto):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto)
-        if no := non_chiesto.sui_file(azione, a, chiesto) or (non_chiesto.non_esportato(stato, a, chiesto) if azione == "scrivi" else ""):
+        no = non_chiesto.sui_file(azione, a, chiesto) or (non_chiesto.non_esportato(stato, a, chiesto) if azione == "scrivi" else "")
+        if no := non_chiesto.dal_programma(stato, azione, a, no) or no:
             return no
         if azione == "stampa":
             a.update(lavoro_pc.in_pdf(chiesto, a))

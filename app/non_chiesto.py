@@ -136,6 +136,17 @@ def sui_file(azione: str, argomenti: dict, chiesto) -> str:
     return ""
 
 
+def dal_programma(stato: dict, azione: str, argomenti: dict, no: str) -> str:
+    """«Apri il Blocco note, scrivi la lista e salvala»: la lista era gia' scritta li', e l'AI faceva il file da un'altra parte. Il file c'era, ma il Blocco note restava aperto con
+    la lista non salvata (24/12/2026). Una volta sola: se da li' non si salva, la seconda passa. "" = non e' questo il caso."""
+    li = " ".join(str(stato.get("scritto_li") or "").split())
+    if not li or stato.get("salvalo_da_li") or not (no if azione == "crea_cartella" else azione == "scrivi" and " ".join(str(argomenti.get("testo") or "").split()) == li):
+        return ""
+    stato["salvalo_da_li"] = True
+    return (f"NON FATTO: {'una cartella nuova non serve, e ' if azione == 'crea_cartella' else ''}il testo e' gia' scritto nel programma che l'utente ha davanti, e li' resterebbe non salvato. Salvalo "
+            "da li': pc_premi_tasti con tasti = «ctrl+s» (sul Mac «cmd+s»). Se si apre «Salva con nome», nome e cartella te li dico io.")
+
+
 def al_suo_posto(argomenti: dict, chiesto) -> str:
     """«Salvala sul desktop», e l'AI lo stava scrivendo in Desktop/spesa/spesa.txt: il percorso giusto. "" = va bene com'e'."""
     dove = lavoro_pc.cartella_chiesta(chiesto) if isinstance(chiesto, str) and not _CARTELLA.search(chiesto) else ""

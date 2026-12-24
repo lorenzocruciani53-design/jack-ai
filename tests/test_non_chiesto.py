@@ -128,5 +128,32 @@ s = {}
 N.manca(s, "Photoshop", "Errore: Ci sono più app con «Photoshop»: Photoshop 2023, Photoshop 2024.", GATTO)
 ver("programma_che_manca" not in s, "due versioni: si sceglie, non manca")
 
+# --- la lista scritta nel Blocco note si salva dal Blocco note
+from app import fine_lavoro as FL  # noqa: E402
+SPESA = "Apri il blocco note, scrivi la lista della spesa: latte, pane, uova e caffè, una cosa per riga, e salvala sul desktop col nome spesa."
+LISTA = "latte\npane\nuova\ncaffè"
+FILE = {"azione": "scrivi", "file": ["Desktop/spesa.txt"], "testo": LISTA}
+
+
+def scritta(*gesti):
+    s = {}
+    for g in (("pc_scrivi_testo", {"testo": LISTA}, "Scritto (21 caratteri)."), *gesti):
+        FL.gesto(s, *g)
+    return s
+
+
+s = scritta()
+no = N.dal_programma(s, "scrivi", FILE, "")
+ver("ctrl+s" in no and "non salvato" in no and N.dal_programma(s, "scrivi", FILE, "") == "", "la lista e' gia' nel Blocco note: si salva da li', e se insiste la seconda volta passa", no)
+no = N.dal_programma(scritta(), "crea_cartella", {"azione": "crea_cartella"}, N.sui_file("crea_cartella", {"azione": "crea_cartella"}, SPESA))
+ver("cartella nuova non serve" in no and "ctrl+s" in no, "al posto della cartella: lo stesso consiglio", no)
+for s, a, che in ((scritta(("pc_premi_tasti", {"tasti": "ctrl+s"}, "Premuto.")), FILE, "l'ha gia' salvata coi tasti"), (scritta(("pc_clicca_elemento", {"nome": "File > Salva"}, "Cliccato.")), FILE, "l'ha gia' salvata dal menu"),
+                  (scritta(), {**FILE, "testo": "Rossetti Srl, fattura 118"}, "e' un altro testo"), ({}, FILE, "non aveva scritto niente in un programma")):
+    ver(N.dal_programma(s, "scrivi", a, "") == "", f"qui no: {che}", N.dal_programma(s, "scrivi", a, ""))
+ver(N.dal_programma(scritta(), "crea_cartella", {"azione": "crea_cartella"}, "") == "", "una cartella chiesta si crea")
+s = {}
+FL.gesto(s, "pc_scrivi_testo", {"testo": LISTA}, "Errore: non c'e' un campo.")
+ver(not s.get("scritto_li"), "se non e' riuscito a scriverla non c'e' niente da salvare")
+
 print("TUTTO OK" if tutto else "QUALCOSA NON VA")
 sys.exit(0 if tutto else 1)

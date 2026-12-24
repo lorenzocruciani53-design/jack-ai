@@ -70,10 +70,19 @@ def comincia_fila(stato: dict, chiamate: list[tuple[str, dict]]) -> None:
         stato["da_premere"] = voluto
 
 
+_TASTI_SALVA = re.compile(r"(?i)\b(?:ctrl|cmd|control|command|meta)\s?\+\s?(?:(?:shift|maiusc)\s?\+\s?)?s\b")
+_VOCE_SALVA = re.compile(r"(?i)\b(?:salva|save|speicher|enregistrer|guardar|salvar)")
+
+
 def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
     """Un gesto riuscito: se era il pulsante rimasto indietro, non e' piu' indietro. Vale anche un clic su un punto o un Invio, che nei moduli fa la stessa cosa."""
     if nome == "pc_trascina" and not testo.startswith(_NON_ANDATA):
         stato["tratti"] = stato.get("tratti", 0) + 1
+    if not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo:   # quello che ha scritto in un programma, finche' non lo salva (non_chiesto.dal_programma)
+        if nome == "pc_scrivi_testo" and len(str(a.get("testo") or "").strip()) >= 8:
+            stato["scritto_li"] = str(a["testo"])[:20000]
+        elif nome == "pc_premi_tasti" and _TASTI_SALVA.search(str(a.get("tasti") or "")) or nome in _CLICCA and _VOCE_SALVA.search(str(a.get("nome") or "")):
+            stato.pop("scritto_li", None)
     if nome == "pc_browser_leggi" or _RISPONDE.search(testo) and "sta ancora lavorando" not in testo:
         stato.pop("premuto_e_non_letto", None)
     elif nome == "pc_browser_clicca" and not testo.startswith(_NON_ANDATA) and "SENZA EFFETTO" not in testo and _CHIUDE.search(voluto := pc_pagina.nome_pulito(_COL_NUMERO.sub("", str(a.get("nome") or "")))):
