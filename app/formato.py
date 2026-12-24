@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 
-from . import campi, misura, ortografia
+from . import campi, misura, ortografia, rime
 
 ISTRUZIONI = """
 
@@ -255,6 +255,15 @@ def da_riscrivere(domanda: str, history: list[dict] = ()) -> bool:
     return bool(_SUO_TESTO.search(domanda)) or len(domanda) < 90 and "```" in prima
 
 
+_SOLO_QUESTO = re.compile(r"(?is)\A(?:(?:ciao|jack|per favore|mi|puoi|potresti|riesci a|ora|adesso)[ ,]+){0,4}(?:traduc\w+|tradurr\w+|translate|riassum\w+|sintetizz\w+|schematizz\w+|trasform\w+|mett(?:i|imi|ere)|ordina\w*|"
+                          r"organizz\w+|elenca\w*|togli\w*|divid\w+|converti\w*)\b[^:\n]{0,80}[:\n]\s*\S.{15,}")
+
+
+def lavora_sul_suo(domanda: str, history: list[dict] = ()) -> bool:
+    """Il testo c'e' gia', e va solo corretto, riscritto, tradotto o messo in elenco: per farlo non serve sapere niente (ne' web ne' manuale)."""
+    return isinstance(domanda, str) and (da_correggere(domanda) and bool(_SUO_TESTO.search(domanda)) or da_riscrivere(domanda, history) or bool(_SOLO_QUESTO.search(domanda)))
+
+
 # «Rendilo piu' gentile»: le minacce restavano anche dicendo all'AI di toglierle («se continua, saro' costretto a chiamare i vigili», 24/12/2026).
 _RE_PIU_GENTILE = re.compile(r"\b(?:piu (?:gentil|educat|cortes|calm|pacat|tranquill|diplomatic|morbid|dolc|affettuos)\w+|meno (?:arrabbiat|aggressiv|dur|brusc|secc|cattiv|minaccios)\w+)")
 _RE_MA_DECISO = re.compile(r"\bma (?:\w+ ){0,3}(?:ferm|decis|seri|chiar|risolut|dett)\w+|\b(?:lascia|tieni|mantieni|senza togliere)\b.{0,40}\b(?:avviso|minacc\w+|avvocato|conseguenz\w+)")
@@ -437,7 +446,8 @@ def nota(domanda: str, campo: str) -> str:
     """Quello che il programma sa gia' della risposta che serve, da mettere dopo la forma."""
     si_no = "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else si_o_no(domanda)
     errori = ortografia.nota(domanda) if campo == campi.TESTO and da_correggere(domanda) else ""
-    return si_no + errori + (misura.nota(domanda) if con_una_misura(domanda, campo) else "")
+    in_rima = rime.nota(domanda) if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else ""
+    return si_no + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "")
 
 
 # ------------------------------------------------------------------------------------------------ le istruzioni ricopiate

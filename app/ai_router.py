@@ -27,7 +27,7 @@ from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_
 from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import paesi, quotidiano, registro_ai, squadra, team_jack
-from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, whatsapp_vista
+from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
@@ -2642,7 +2642,10 @@ async def chat_completion(
     gia_proposta = risposta_a_fondo.da_poco(history)
     history = [{**m, "content": opere.per_il_modello(m["content"])} if isinstance(m.get("content"), str) and "```opera" in m["content"] else m for m in history]
     # Orari, prezzi, scadenze…: si comincia a cercare da qui, intanto che si prepara il resto (vedi _metti_la_ricerca).
-    puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato)
+    # «Correggi: …», «riscrivi in modo formale: …»: il testo c'e' gia' e per rifarlo non serve sapere niente. Le schede sul Messico, accanto a «domani non ce la faccio a
+    # venire», lo confondevano (24/12/2026).
+    sul_suo = isinstance(chiesto, str) and formato.lavora_sul_suo(chiesto, history)
+    puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
     cerca = da_cercare.cosa_cercare(chiesto, history, adesso_da_lui) if puo_cercare else None
@@ -2667,7 +2670,7 @@ async def chat_completion(
     in_italia = paese == "IT" or not paese and prefs.get("lingua_app") in (None, "", "it") and not lingua_certa(chiesto)
     # Dosi, scadenze, leggi, rimedi che non funzionano: i fatti controllati del manuale, se la domanda ne parla (23/12/2026).
     dal_manuale, forse = "", []
-    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or chieste)
+    if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or chieste or sul_suo)
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto))):
         sicure, forse = manuale.scelte(chiesto, history, vocale, None if vocale else await _se_e_arrivato(significato))
         dal_manuale = manuale.testo(sicure)
@@ -3370,17 +3373,20 @@ async def _secondo_parere(stato: dict, content: str) -> str:
 
 
 async def _alla_misura(stato: dict, content: str) -> str:
-    """Il testo che ha chiesto di una certa lunghezza: un'AI non sa contare, il programma si'. Se e' fuori misura lo fa sistemare una volta (misura.py);
-    se nessuno risponde, o le versioni nuove non ci stanno, resta quello di prima."""
-    chiesto = stato.get("chiesto")
-    if (not stato.get("normale") or stato.get("vocale") or stato["media"] or not isinstance(chiesto, str)
-            or not formato.con_una_misura(chiesto, stato.get("campo") or "")):
+    """Il testo che ha chiesto di una certa lunghezza, o in rima: un'AI non sa contare ne' rileggersi, il programma si'. Se non va lo fa sistemare una
+    volta (misura.py, rime.py); se nessuno risponde, o il testo nuovo non e' meglio, resta quello di prima."""
+    chiesto, campo = stato.get("chiesto"), stato.get("campo") or ""
+    if not stato.get("normale") or stato.get("vocale") or stato["media"] or not isinstance(chiesto, str):
         return content
     giusta = content
-    if richiesta := misura.da_sistemare(chiesto, content):
+    if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) and (richiesta := rime.da_rifare(chiesto, content)):
         _passo(stato, "Ricontrollo la risposta")
-        giusta = misura.scegli(chiesto, content, await _una_riga(richiesta, bool(stato.get("riservato")), misura.TEMPO, misura.GETTONI))
-    giusta = misura.conti_veri(chiesto, giusta)
+        giusta = rime.scegli(chiesto, content, await _una_riga(richiesta, bool(stato.get("riservato")), rime.TEMPO, rime.GETTONI))
+    elif formato.con_una_misura(chiesto, campo):
+        if richiesta := misura.da_sistemare(chiesto, content):
+            _passo(stato, "Ricontrollo la risposta")
+            giusta = misura.scegli(chiesto, content, await _una_riga(richiesta, bool(stato.get("riservato")), misura.TEMPO, misura.GETTONI))
+        giusta = misura.conti_veri(chiesto, giusta)
     if giusta != content:
         _evento("reset")
         _evento("testo", giusta)

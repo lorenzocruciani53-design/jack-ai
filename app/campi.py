@@ -262,7 +262,8 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (TESTO, 6, rf"^(?:un[ao']? |una |delle |dei |qualche |mi serve (?:un[ao']? )?|vorrei (?:un[ao']? )?|voglio (?:un[ao']? )?|fammi (?:un[ao']? )?|mi fai (?:un[ao']? )?|crea(?:mi)? (?:un[ao']? )?|inventa(?:mi)? (?:un[ao']? )?|a |an )?(?:bell[ao] |breve |piccol[ao] |short |simpatic[ao] )*{_COSE_DA_SCRIVERE}\b"
              rf"{_GIA_MANDATA}(?! a (?:tutti|piu|numeri|un numero|mano)\b)(?! (?:che (?:non|mi|dice|chiede|sembra|arriva)|non|dal|dalla|dallo|dai|dalle|della|dell|stran[oa]|sospett[oa]|arrivat[oa]|ricevut[oa]|da (?!mandare|inviare|scrivere|leggere|mettere|attaccare|appendere|dare|consegnare|spedire|postare))\b)"),
     (TESTO, 6, r"\b(?:frase|testo|messaggio|biglietto|parole|discorso|caption|didascalia|dedica|bio) (?:di |per |da |of |for )"),
-    (TESTO, 8, r"\brispondi(?:gli|le)\b|\brispondi\b.{0,20}\b(?:quest\w|sto|sta|messaggio|mail)\b|\b(?:mi|ci) aiut(?:i|eresti|ate) a (?:scriver|risponder|dir)\w*|"
+    (TESTO, 8, r"\brispondi(?:gli|le)\b|\brispondi\b.{0,20}\b(?:quest\w(?! (?:domand\w|quesit\w|quiz|test|esercizi\w*|indovinell\w))|sto|sta|messaggio|mail)\b|"
+               r"\brispondi a(?:l|lla|i|lle| un[ao']?| dei| delle| quell?[aoei]?)? ?(?:client\w|recension\w|comment[oi]|annunci\w*|candidat\w|fornitor\w|inquilin\w|ospit[ei]|reclam\w*)\b|\b(?:mi|ci) aiut(?:i|eresti|ate) a (?:scriver|risponder|dir)\w*|"
                r"\bsistemal[ao]\b|\bscritt[ao] (?:meglio|male|da un bambino)\b|\bbella copia\b|\b(?:controll|guard|ved|legg|rilegg)\w* .{0,25}\berrori\b|"
                r"\berror[ei] (?:di )?(?:grammatic\w+|ortografic\w+|ortografia|battitura|italiano)\b"),
     # --- conti

@@ -207,6 +207,14 @@ for r in ("```testo\nBuongiorno avvocato, se può mi chiami domani per la pratic
 for f in ("mail alla professoressa di matematica di mia figlia per chiedere un colloquio la prossima settimana", "email al capo: non ho tempo per il turno di sabato", "messaggio a un cliente che non paga", "lettera al condominio per il rumore", "mail al corriere: il pacco non è arrivato",
           "una mail per chiedere perché non mi è arrivato il rimborso"):
     chk(f"una mail a qualcuno si scrive: {f}", campi.campo(f, []) == (campi.TESTO, 2), campi.campo(f, []))
+for f in ("rispondi a un cliente arrabbiato perché il pacco è in ritardo. arriva venerdì", "rispondi alla recensione negativa di un cliente", "rispondi a questo messaggio"):
+    chk(f"anche una risposta a un cliente: {f}", campi.campo(f, []) == (campi.TESTO, 2), campi.campo(f, []))
+chk("«rispondi a questa domanda» no", campi.campo("rispondi a questa domanda: chi era Garibaldi", [])[1] < 2)
+for f in ("riscrivi in modo formale: ciao, ti volevo dire che domani non ce la faccio a venire", "trasforma in un elenco: per la gita servono scarpe comode, un k-way", "metti in ordine alfabetico: zucchine, aglio, pomodori",
+          "traduci in inglese per un cliente: La merce partirà lunedì", "correggi: Buongiorno, volevo sapere se", "accorcia questo messaggio: ciao mamma, ti volevo dire"):
+    chk(f"il testo c'è già, non serve sapere niente: {f}", formato.lavora_sul_suo(f))
+for f in ("come correggere il 730 già inviato", "come si corregge un errore in una fattura", "traduci", "quando si paga il bollo?", "ho sbagliato il modello F24, come lo correggo?", "riassumi la legge 104", "come tolgo la muffa dal muro?", None):
+    chk(f"qui serve: {f}", not formato.lavora_sul_suo(f))
 for f in ("mail al comune mandata ieri, non rispondono", "messaggio a un numero che non ho in rubrica", "sms dal corriere: paga 2 euro", "mail che non arrivano su outlook", "lettera a mano o al computer?"):
     chk(f"questa no: {f}", campi.campo(f, [])[1] < 2 or campi.campo(f, [])[0] != campi.TESTO, campi.campo(f, []))
 for r, giusta in (("```Oggetto: Richiesta disdetta\n\nBuongiorno,\nvorrei disdire.\n\nGrazie.```", "```testo\nOggetto: Richiesta disdetta\n\nBuongiorno,\nvorrei disdire.\n\nGrazie.\n```"), ("```testo Ciao Marco, ci vediamo alle 8.```", "```testo\nCiao Marco, ci vediamo alle 8.\n```"),
