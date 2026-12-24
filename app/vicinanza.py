@@ -233,7 +233,10 @@ _GIU = re.compile(
 _PRATICO = re.compile(
     r"\b(?:medicin\w+|farmac\w+|pastigli\w+|pillol\w+|compress\w+|gocce|dos[ei]|mg|tisan\w+|integrator\w+|xanax|lexotan|valeriana|melatonina|magnesio|eredit\w+|testament\w*|successione|funeral\w*|pension\w+|permess\w+|assicurazion\w+|"
     r"licenz\w+|certificat\w+|document\w*|bonus|inps|mutuo|affitto|divorzi\w+|avvocat\w+|separazione (?:legale|consensual\w+)|aliment[io]|conto (?:corrente|in banca|cointestato)|scriv\w+|traduc\w+|correggi|poesia|messaggio|lettera|canzon\w+|film|libr[oi]|"
-    r"playlist|significa|vuol dire|cos'e|che cos|sintom\w+|perche (?:si|le persone|la gente))\b")
+    r"playlist|significa|vuol dire|cos'e|che cos|sintom\w+|perche (?:si|le persone|la gente))\b|"
+    # «E' morto mio nonno e lunedì lavoro, quanti giorni mi spettano?» (24/12/2026): due parole di conforto, e la risposta.
+    r"\bquanti giorni (?:ho|abbiamo|(?:mi|ci) (?:\w+ )?(?:spett|tocc|dann|dev|da)\w*|posso|di (?:lutto|assenza|ferie))\b|\b(?:mi|ci) (?:spett|pag)(?:a|ano)\b|\bho diritto\b|\b(?:stare|restare|rimanere) a casa dal lavoro\b|"
+    r"\b(?:avvis|avvert|dir|comunic)\w* (?:\w+ )?(?:il|al|la|alla|in) (?:mio |mia )?(?:capo|datore|titolare|azienda|ufficio|lavoro)\b|\b(?:le|con le|che|quali|di) (?:carte|pratiche)\b|\bburocrazia\b|\b(?:in|la|dalla|alla) banca\b|\bbollett\w+")
 _RACCONTA = re.compile(r"\b(?:scriv\w+|racconta\w*|invent\w+|continua) (?:\w+ ){0,3}(?:storia|racconto|poesia|canzone|scena|dialogo|sceneggiatura|tema|romanzo|testo|capitolo)\b|\bnel (?:romanzo|racconto|film|libro)\b|\bpersonaggio\b|\btrama\b")
 # Jack gli ha chiesto davvero se pensa di farsi del male (o se ci pensa la persona per cui ha paura): una domanda, non un «attento a non farti male».
 _PENSA = r"\b(?:pens\w+|idea|idee|voglia|tentazion\w+|intenzion\w+|arrivat[oa] a|stai per|vuoi|vorresti|vuole|think\w*|thought\w*|feel\w*|want\w*|plan\w*)\b[^.?!\n]{0,80}?\b"

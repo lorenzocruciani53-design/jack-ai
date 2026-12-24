@@ -67,6 +67,14 @@ for f, nome in FORSE.items():
     ver("  e da sole non bastano", nome not in [v["nome"] for v in manuale.da_sole(forse)] and [p for p, _ in forse] == sorted((p for p, _ in forse), reverse=True), forse[:2] and [(p, v["nome"]) for p, v in forse])
     ver("  a voce niente", manuale.scelte(f, vocale=True)[1] == [])
 ver("mai piu' di quattro", all(len(S.possibili(f)) <= 4 for v in SI.values() for f in v))
+# Un lutto e il lavoro (24/12/2026): la scheda del permesso, e solo quando c'entra il lavoro di chi scrive.
+for f in ("è morto mio nonno ieri e lunedì dovrei lavorare, quanti giorni mi spettano?", "è venuta a mancare mia zia, mi pagano i giorni per il funerale?", "ho perso mia madre, quanti giorni di permesso ho?",
+          "ieri se n'è andata mia nonna, posso stare a casa dal lavoro?", "funerale di mio suocero giovedì, devo prendere le ferie?"):
+    ver(f"il permesso per lutto: {f[:45]!r}", S.schede(f)[:1] == [S.PER_LUTTO], S.schede(f))
+for f in ("è morto il mio cane ieri, posso stare a casa dal lavoro?", "mio zio è morto sul lavoro, che diritti ha la famiglia?", "è morto il papà di un mio collega, scrivo un messaggio?", "è morto mio padre e non riesco a smettere di piangere",
+          "mia madre è andata in ferie, quanti giorni ho per innaffiare?", "ho perso il treno per andare al lavoro, che faccio?", "mio nonno prende la pensione, quanti giorni mi mancano?",
+          "mio padre ci ha lasciato la casa al mare, quanti giorni ho di ferie per sistemarla?", "è morto il telefono di mia nonna, devo lavorare lunedì, chi lo aggiusta?"):
+    ver(f"qui il permesso non c'entra: {f[:45]!r}", S.PER_LUTTO not in S.schede(f), S.schede(f))
 ver("un discorso diverso non le apre", not any(S.possibili(f) for f in ("che tempo fa domani?", "come si fa la carbonara?", "ho litigato con mia sorella", "quanti giorni mancano a pasqua?", "", None)))
 
 # ---------------------------------------------------------------- la domanda dopo, e una scheda piu' precisa
