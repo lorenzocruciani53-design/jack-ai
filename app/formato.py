@@ -340,6 +340,23 @@ def _un_grassetto(riga: str) -> str:
     return re.sub(r"`[^`]*`|\*\*", tieni, riga)
 
 
+_RE_BLOCCO_JSON = re.compile(r"^[ \t]*```[ \t]*(?:json5?|javascript|js)?[ \t]*\n[ \t]*\{(?P<dentro>(?:(?!```).)*)\}[ \t]*\n[ \t]*```[ \t]*$", re.S | re.M)
+
+
+def scelta_dal_codice(testo: str) -> str:
+    """I pulsanti scritti come codice ({"scelta": "Quale?", "- Quello di Roma", …}) tornano pulsanti: all'utente arrivava il codice (24/12/2026). Solo se dentro c'e' «scelta», una
+    domanda e le risposte: un JSON chiesto dall'utente resta com'e'."""
+    def pulsanti(m: re.Match) -> str:
+        pezzi = re.findall(r'"((?:[^"\\]|\\.)*)"(\s*:)?', m["dentro"])
+        chiavi = [t for t, due_punti in pezzi if due_punti]
+        if not chiavi or chiavi[0].lower() != "scelta" or {k.lower() for k in chiavi} - {"scelta", "opzioni", "scelte", "risposte"} or re.search(r"\{|:\s*(?:\d|true|false|null)", re.sub(r'"(?:[^"\\]|\\.)*"', '""', m["dentro"])):
+            return m.group(0)
+        valori = [" ".join(v.replace('\\"', '"').replace("\\n", " ").split()) for v, due_punti in pezzi if not due_punti]
+        domanda, risposte = valori[0] if valori else "", [re.sub(r"^[-*•]\s*", "", v) for v in valori[1:]]
+        return "```scelta\n" + domanda + "\n" + "\n".join(f"- {r}" for r in risposte[:5] if r) + "\n```" if domanda and len(risposte) >= 2 else m.group(0)
+    return _RE_BLOCCO_JSON.sub(pulsanti, testo) if isinstance(testo, str) and '"scelta"' in testo else testo
+
+
 def uniforma(testo: str) -> str:
     """La risposta finita, messa in ordine: due livelli di titolo, elenchi con «-» e «1.», niente separatori ne' frasi di
     circostanza, un grassetto per riga, formule leggibili, i testi da copiare in blocchi ```testo. Il codice resta com'e'."""

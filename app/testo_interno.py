@@ -6,7 +6,8 @@ accorge. Qui:
 - quel testo non si mostra mai, nemmeno mentre arriva a pezzi;
 - se si riesce a leggere, la chiamata parte davvero, come se l'AI l'avesse fatta bene; se no «rotta» e' vero, e chi chiama fa
   riprovare. Se manca il nome dello strumento si indovina solo tra quelli che guardano e basta: mai un'azione;
-- si toglie anche il ragionamento a voce alta in cima alla risposta («L'utente è vegetariano, proporrei…»).
+- si toglie anche il ragionamento a voce alta in cima alla risposta («L'utente è vegetariano, proporrei…»);
+- e le scuse a un controllo di Jack, che l'utente non ha mai visto («Hai ragione, mi scuso. Ho solo scritto…», 24/12/2026).
 
 Dentro un blocco di codice, o quando chi scrive parla proprio di queste cose, non si tocca niente."""
 from __future__ import annotations
@@ -35,6 +36,44 @@ _FA_UN_PIANO = re.compile(r"(?i)\b(?:devo|dovrei|posso|potrei|(?:prop[oe]n|prepa
                           r"\w{2,}(?:erò|irò|arò|erei|irei|arei|rrei|rrò)|I (?:should|need|will|can|must)|I['’]ll|let me|we (?:need|should))\b")
 
 
+# ---- le scuse a chi non ha detto niente
+CONTROLLO = "(Controllo automatico di Jack"
+_SCUSE = re.compile(r"(?i)^[\W_]*(?:(?:hai|ha)\s+(?:\w+mente\s+)?ragione|(?:ti\s+|vi\s+)?chiedo\s+scusa|mi\s+scuso|scusa(?:mi|te|temi)?(?=\s*[,.!:;]|\s+(?:per|se)\b)|"
+                    r"mi\s+dispiace(?=\s+(?:per|di\s+(?:aver|non\s+aver))\b)|errore\s+mio|(?:è\s+(?:stato\s+)?un\s+)?mio\s+errore|grazie\s+per\s+(?:la\s+(?:correzione|segnalazione|precisazione)|avermel[oa]\s+\w+)|"
+                    r"you(?:['’]re|\s+are)\s+(?:\w+ly\s+)?right|(?:my\s+)?apologies|i\s+apologi[sz]e|i['’]m\s+sorry(?=\s+for\b)|sorry(?=\s*[,.!]|\s+for\b))"
+                    r"(?:\s+(?:per|di|se|for|about)\b[^.!?,:;\n]*)?\s*[,.!:;–—-]*\s*(?:e\s+(?=(?:mi|ti|chiedo)\b))?")
+_SI_CORREGGE = re.compile(r"(?i)\b(?:ho\s+(?:solo|soltanto)\s+(?:scritto|detto|risposto)|non\s+(?:ho\s+(?:usato|chiamato)\s+(?:gli\s+|nessuno\s+|alcuno?\s+)?strument\w*|invento\b)|come\s+avrei\s+dovuto|avrei\s+dovuto|"
+                          r"(?:risposta|messaggio|frase)\s+(?:precedente|di\s+prima)|ho\s+sbagliato|nessuno\s+strumento)|^\W*ecco\s+(?:la\s+verit\w*|la\s+situazione(?:\s+(?:reale|vera))?|come\s+stanno\s+le\s+cose)\W*$")
+_SI_LAMENTA = re.compile(r"(?i)\b(?:non\s+(?:hai|l['’]hai|li\s+hai|le\s+hai|mi\s+hai|è|e'|va|funziona|era|erano|c['’]\w+|ho\s+chiesto|vedo|sembra)|sbagliat\w*|errat\w*|errore|ti\s+(?:avevo|ho)\s+(?:detto|chiesto)|"
+                         r"avevo\s+(?:detto|chiesto)|bugi\w*|falso|ment\w*|ma\s+(?:cosa|che)|perch[eé]|didn['’]?t|wrong|not\s+(?:true|what|right))\b")
+
+
+def senza_scuse(testo: str) -> str:
+    """Via «Hai ragione, mi scuso. Non ho usato strumenti, ho solo scritto. Ecco la verità:»: resta quello che serve a chi legge. Solo in testa, e mai tutto."""
+    if not isinstance(testo, str) or not _SCUSE.match(testo):
+        return testo
+    prima, a_capo, dopo = testo.strip().partition("\n\n")
+    while (m := _SCUSE.match(prima)) and m.end():
+        prima = prima[m.end():]
+    frasi = [f for f in re.split(r"(?<=[.!?:…])\s+", prima) if f.strip()]
+    while frasi and _SI_CORREGGE.search(frasi[0]):
+        frasi.pop(0)
+    prima = " ".join(frasi).strip()
+    resto = "\n\n".join(x for x in (prima[:1].upper() + prima[1:], dopo.strip() if a_capo else "") if x)
+    return resto if len(re.sub(r"\W", "", resto)) > 5 else testo
+
+
+def _dopo_un_controllo(messages) -> bool:
+    """L'ultima parola prima di questa risposta l'ha detta un controllo di Jack, e l'utente non si era lamentato di niente («non l'hai chiuso!»: li' «hai ragione» ci sta)."""
+    sue = [m["content"] for m in messages or () if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)]
+    return bool(sue) and sue[-1].startswith(CONTROLLO) and not _SI_LAMENTA.search(next((t for t in reversed(sue) if not t.startswith(CONTROLLO)), "")[:1000])
+
+
+def pulita(messages, testo):
+    """La risposta finita, senza le scuse a un controllo di Jack."""
+    return senza_scuse(testo) if isinstance(testo, str) and _dopo_un_controllo(messages) else testo
+
+
 def _in_sospeso(testo: str) -> int:
     """Quante lettere in fondo potrebbero essere l'inizio di una chiamata: si mostrano un attimo dopo."""
     for n in range(min(len(testo), _PIU_LUNGO - 1), 0, -1):
@@ -55,6 +94,7 @@ class Filtro:
         self.scritta: list[str] = []
         self.attesa = ""
         self.in_testa = risposta     # ancora all'inizio: potrebbe essere il ragionamento a voce alta
+        self.scuse = risposta and _dopo_un_controllo(self.messages)   # o le scuse a un controllo, che l'utente non ha visto
         self.mostrato: list[str] = []
         self.coda, self.recinti = "", 0   # per sapere se si e' dentro un blocco di codice
 
@@ -83,6 +123,8 @@ class Filtro:
 
     def fine(self) -> str:
         resto, self.attesa = self.attesa, ""
+        if self.scuse and self.in_testa:
+            resto = senza_scuse(resto)
         if self.dentro or self.in_testa and _APRE_CON_L_UTENTE.match(resto) and _FA_UN_PIANO.search(resto) and not self._parla_di_utenti():
             return ""   # solo ragionamento, senza la risposta: vale come una risposta vuota, tocca a un'altra AI
         return self._dice(resto)
@@ -126,6 +168,11 @@ class Filtro:
     def _ragiona(self) -> bool:
         """Vero finche' non si sa se la prima frase e' un ragionamento a voce alta. Se lo e', si butta e si continua dopo."""
         testa = self.attesa.lstrip()
+        if self.scuse:   # «Hai ragione, mi scuso…»: si aspetta che cominci il capoverso dopo, e si mostra solo il resto
+            if len(testa) < 900 and (len(testa) < 40 or _SCUSE.match(testa)) and len(re.sub(r"\W", "", testa.partition("\n\n")[2])) < 8:
+                return True
+            self.scuse, self.attesa = False, senza_scuse(self.attesa)
+            testa = self.attesa.lstrip()
         if len(testa) < 10 and any(x.startswith(testa) for x in ("L'utente ", "L’utente ", "The user ")):
             return True
         if not _APRE_CON_L_UTENTE.match(testa) or self._parla_di_utenti():

@@ -166,6 +166,24 @@ m = R._ripulita({"choices": [{"message": {"content": FORMATI["in JSON"][0]}}]}, 
 chk("e anche dal servizio principale", m["tool_calls"][0]["function"]["name"] == "ricerca_web" and not m["content"], m)
 chk("una risposta fatta male non fa cadere niente", R._ripulita({"error": "x"}, [], None) == {"error": "x"} and R._ripulita(None, [], None) is None)
 
+# ---------------------------------------------------------------- le scuse a un controllo che l'utente non ha visto (24/12/2026)
+CONTROLLO = {"role": "user", "content": "(Controllo automatico di Jack, non dell'utente) Hai scritto «Fatto!», ma nessuno strumento ha fatto questa cosa."}
+CHIESTO, SI_LAMENTA = {"role": "user", "content": "Metti il blocco note a sinistra."}, {"role": "user", "content": "Non hai spostato niente!"}
+for scritto, resta in {
+    "Hai ragione. Non invento esiti che non ci sono.\n\n**Cosa ho fatto finora:**\n- Ho guardato la cartella: è vuota.": "**Cosa ho fatto finora:**\n- Ho guardato la cartella: è vuota.",
+    "Hai ragione, mi scuso. Non ho usato strumenti, ho solo scritto. Ecco la verità:\n\nNon ho spostato nessuna finestra.": "Non ho spostato nessuna finestra.",
+    "Hai ragione, scusami. Non ho controllato il PC come avrei dovuto.\n\nLa cartella è vuota.": "La cartella è vuota.",
+    "Hai ragione, non ho aperto il file: la cartella non c'è.": "Non ho aperto il file: la cartella non c'è.",
+    "Hai perfettamente ragione e mi scuso. Il tema scuro non è stato messo.": "Il tema scuro non è stato messo.",
+    "Chiedo scusa per la confusione: il contratto scade il 31 agosto 2028.": "Il contratto scade il 31 agosto 2028.",
+    "You're right, I apologize. The file was not moved.": "The file was not moved.",
+    "Mi dispiace, non posso pagare io.": "Mi dispiace, non posso pagare io.",                                      # non e' una scusa al controllo
+    "Il contratto scade il 31 agosto. Hai ragione, conviene disdirlo.": "Il contratto scade il 31 agosto. Hai ragione, conviene disdirlo.",
+    "Hai ragione, mi scuso.": "Hai ragione, mi scuso.",                                                            # non si toglie tutto
+}.items():
+    chk(f"via le scuse al controllo: «{scritto[:42]}…»", uguale(scritto, [CHIESTO, CONTROLLO])[0] == resta == I.pulita([CHIESTO, CONTROLLO], scritto), uguale(scritto, [CHIESTO, CONTROLLO]))
+    chk("  …ma a chi si lamenta «hai ragione» si dice", uguale(scritto, [SI_LAMENTA, CONTROLLO])[0] == scritto and uguale(scritto, [CHIESTO])[0] == scritto)
+
 # ---------------------------------------------------------------- dentro la risposta di Jack
 async def nessun_parere(stato, testo): return testo
 fatte, viste_ai = [], []

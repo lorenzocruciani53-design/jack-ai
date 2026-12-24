@@ -22,6 +22,8 @@ import json
 import os
 import re
 
+from . import testo_interno
+
 ACCESA = os.environ.get("JACK_DIETA", "1").strip() != "0"
 ALTRI = "altri_strumenti"
 QUANTI = 14                  # quanti strumenti al massimo aggiunge la somiglianza (gli intenti chiari passano comunque)
@@ -117,7 +119,7 @@ _NON_AL_SALUTO = ("RICERCA SUL WEB", "CONTI, ORA", "LINK, MEMORIA", "COME RAGION
 _NOVITA_CON_DATA = re.compile(r"^[A-ZÀ-Ý][^\n:.]{3,60}\(\d{1,2}/\d{1,2}[^)]*\)")   # «IDEA → APP ONLINE (18/12): ...»
 _NOME_STRUMENTO = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
 
-_CONTROLLO = "(Controllo automatico di Jack"
+_CONTROLLO = testo_interno.CONTROLLO
 _SALUTO = re.compile(
     r"(?i)^[\W_]*(?:(?:ciao|ehi|hey|ehil[aà]|salve|buon ?giorno|buona ?sera|buona ?notte|buon pomeriggio|come (?:stai|va|butta)|tutto bene|"
     r"che fai|grazie(?: mille| tante| infinite)?|ti ringrazio|ok|okay|va bene|perfetto|ottimo|bene|bravo|grande|capito|a (?:dopo|domani|presto)|"
