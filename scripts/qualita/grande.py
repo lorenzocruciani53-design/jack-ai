@@ -216,7 +216,7 @@ async def fai(nome: str, quali: list[tuple[str, dict]], jack, parte: str, cervel
 
 
 async def rileggi(nome: str, jack, io: int, quanti: int, solo: set[str]) -> bool:
-    """La seconda lettura (app/rilettura.py) di quelle che nell'app verrebbero rilette. Rilanciato, riparte da quelle che mancano."""
+    """La seconda lettura (app/rilettura.py) di quelle che nell'app verrebbero rilette: prima l'italiano, poi i fatti. Rilanciato, riparte da quelle che mancano."""
     file = CARTELLA / nome / f"rilette-{io}.jsonl"
     vera, detti, guasti = jack.rilettura._chiama, [], []
 
@@ -229,7 +229,7 @@ async def rileggi(nome: str, jack, io: int, quanti: int, solo: set[str]) -> bool
         return detti[-1]
     jack.rilettura._chiama = chiama
     fatte = _rilette(nome)
-    mancano = [r for r in risposte_di(nome) if r.get("rileggi") and _chi(r) not in fatte and (not solo or r["id"] in solo)][io - 1::quanti]
+    mancano = [r for r in risposte_di(nome) if (r.get("rileggi") or r.get("bozze")) and _chi(r) not in fatte and (not solo or r["id"] in solo)][io - 1::quanti]
     a_vuoto = 0
     for n, r in enumerate(mancano, 1):
         if banco.di_notte(datetime.now(mondo.ITALIA)):
@@ -240,16 +240,18 @@ async def rileggi(nome: str, jack, io: int, quanti: int, solo: set[str]) -> bool
         detti.clear()
         guasti.clear()
 
-        async def una() -> str | None:
+        async def una() -> tuple[str, str | None]:
             mondo.ADESSO.set(d.mondo)
-            return await jack.rilettura.rilegge(r["risposta"], {**r["rileggi"], "adesso": datetime.fromisoformat(r["rileggi"]["adesso"])})
+            testo = await jack.rilettura.senza_errori(r["risposta"], r["bozze"]) if r.get("bozze") else r["risposta"]
+            return testo, await jack.rilettura.rilegge(testo, {**r["rileggi"], "adesso": datetime.fromisoformat(r["rileggi"]["adesso"])}) if r.get("rileggi") else None
         inizio = time.perf_counter()
-        nuova = await asyncio.create_task(una())
-        guasto = guasti[0] if guasti and not nuova else ""
-        riga = {"chi": _chi(r), "nuova": nuova, "secondi": round(time.perf_counter() - inizio, 1), "guasto": guasto, "detti": list(detti)}
+        testo, corretta = await asyncio.create_task(una())
+        guasto, italiano = guasti[0] if guasti and not corretta else "", testo != r["risposta"]
+        nuova = corretta or (testo if italiano else None)
+        riga = {"chi": _chi(r), "nuova": nuova, "secondi": round(time.perf_counter() - inizio, 1), "guasto": guasto, "italiano": italiano, "detti": list(detti)}
         with file.open("a", encoding="utf-8") as f:
             f.write(json.dumps(riga, ensure_ascii=False) + "\n")
-        print(f"{n:>4}/{len(mancano)}  {r['id']}  {riga['secondi']:5.1f} s  " + (guasto or ("CORRETTA" if nuova else "va bene" if len(detti) == 1 else "dubbio, resta com'e'")), flush=True)
+        print(f"{n:>4}/{len(mancano)}  {r['id']}  {riga['secondi']:5.1f} s  " + ("italiano, " if italiano else "") + (guasto or ("CORRETTA" if corretta else "va bene" if len(detti) < 2 else "dubbio, resta com'e'")), flush=True)
         a_vuoto = a_vuoto + 1 if guasto else 0
         if a_vuoto >= banco.FERMATI_DOPO:
             print("I servizi non rispondono: mi fermo. Lo stesso comando, piu' tardi, riparte da quelle che mancano.")
