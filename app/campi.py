@@ -699,7 +699,7 @@ _RE_LO_CORREGGI = re.compile(
     r"(?:dai|dacci|daresti|dare) un'occhiata|ci sono (?:\w+ )?errori|(?:togli|leva|trova)\w* (?:gli|tutti gli|eventuali) errori|errori\?|senza errori\W*$|(?:e )?scritt[oa] (?:giust[oa]|corrett\w+|in italiano))")
 _RE_VA_BENE_COSI = re.compile(
     _PRIMA_DEL_COMANDO + r"(?:(?:e )?(?:un po'? )?(?:troppo|poco|abbastanza) (?:formal|informal|elegant|professional|semplic|educat|cortes|scortes|aggressiv|decis|dirett|seri[oaie]\b|amichevol|affettuos|sdolcinat|melens|convincent|incisiv|sfacciat|insistent|arrogant|brusc|polemic|cattiv)\w*\?|"
-    r"(?P<forse>(?:va|andrebbe|vada|andra) bene\b(?! (?:se|che|quando|per il \d|domani|oggi|alle)\b)|(?:puo|potrebbe) andare\b|ci sta\?|e (?:ok\b|chiar[oa]\b|adatt[oa]\b|giust[oa]\b|corrett[oa]\b|(?:troppo|abbastanza|poco) \w+|esagerat)|(?:troppo|poco) \w+\?|(?:sembro|risulto|suono|sono(?: stat[oa])?) (?:troppo|un po'?|abbastanza) \w+\?)|"
+    r"(?P<forse>(?:va|andrebbe|vada|andra) bene\b(?! (?:se|che|quando|per il \d|domani|oggi|alle)\b)|l[oa] posso (?:mandare|inviare|spedire|pubblicare)\b(?! (?:indietro|in|per)\b)|(?:puo|potrebbe) andare\b|ci sta\?|e (?:ok\b|chiar[oa]\b|adatt[oa]\b|giust[oa]\b|corrett[oa]\b|(?:troppo|abbastanza|poco) \w+|esagerat)|(?:troppo|poco) \w+\?|(?:sembro|risulto|suono|sono(?: stat[oa])?) (?:troppo|un po'?|abbastanza) \w+\?)|"
     r"(?:come|ti) suona\b|suona (?:bene|male|strano|meglio)|si capisce\b|e (?:scritt[oa] bene|comprensibil|educat|maleducat|offensiv|aggressiv)|(?:mando|invio|spedisco|pubblico) cosi\b|(?:mando|invio|spedisco|pubblico)\?|"
     r"posso (?:mandar|inviar|spedir|pubblicar)l[oa]\b(?! (?:indietro|in|per)\b)|(?:che |cosa |che cosa )?(?:cambieresti|miglioreresti|toglieresti|aggiungeresti|correggeresti|modificheresti)\b)")
 _RE_MIO_TESTO = re.compile(r"\b(?:quest[oa]|sto|sta|il mio|la mia) " + _SUL_TESTO)
@@ -767,6 +767,14 @@ def sul_suo_testo(messaggio: str | None) -> str:
             return "correggere"
         if (_RE_RIFALLO.match(r) or _RE_LO_PUOI.match(r)) and (a_qualcuno or not corpo[:1].islower()) or _RE_ALTRO_TONO.search(r) and not re.search(r"\btroppo \w+\?$", r) and not _nudo_e_forse_altro(r, corpo, a_qualcuno, staccato):
             return "rifare"
+    return ""
+
+
+def il_comando(messaggio: str | None) -> str:
+    """Le parole con cui chiede un parere sul suo testo («è troppo duro?»), senza il testo. "" se non ce ne sono."""
+    for comando, _corpo, _staccato in _comando_e_testo((messaggio or "").strip()):
+        if _RE_VA_BENE_COSI.match(_piatto(comando)):
+            return " ".join(comando.split()).strip(" :«»\"")[:_COMANDO_CORTO]
     return ""
 
 
