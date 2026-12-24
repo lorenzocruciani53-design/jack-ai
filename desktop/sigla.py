@@ -92,8 +92,11 @@ def barra(finestra, c: dict) -> None:
         import ctypes
         maniglia = int(finestra.native.Handle.ToInt64())
         bgr = lambda x: int(x[5:7] + x[3:5] + x[1:3], 16)  # noqa: E731 - Windows vuole prima il blu
+        # Finche' la finestra non e' comparsa Windows la riempie col colore del bordo: si parte da quello dello sfondo, se no c'e' un
+        # lampo piu' chiaro. Il bordo vero lo mette la pagina, che appena arriva dice i suoi colori (static/aspetto.js).
+        bordo = c["bordo" if finestra.events.shown.is_set() else "fondo"]
         # 20/19 tema scuro, 35 sfondo, 34 bordo, 36 titolo
-        for attributo, valore in ((20, int(c["scuro"])), (19, int(c["scuro"])), (35, bgr(c["fondo"])), (34, bgr(c["bordo"])), (36, bgr(c["testo"]))):
+        for attributo, valore in ((20, int(c["scuro"])), (19, int(c["scuro"])), (35, bgr(c["fondo"])), (34, bgr(bordo)), (36, bgr(c["testo"]))):
             v = ctypes.c_int(valore)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(maniglia), attributo, ctypes.byref(v), ctypes.sizeof(v))
     except Exception:  # noqa: BLE001 - al peggio resta la barra di sistema

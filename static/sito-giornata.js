@@ -85,12 +85,15 @@
     const h = (((m / 60) % 24) + 24) % 24, a = ((h - 6) / 24) * Math.PI * 2, x = (larga / 2 - rx * Math.cos(a)).toFixed(1), chiaro = limita(Math.min((h - 6) / 2.5, (18.6 - h) / 2.2));
     return { sole: `translate3d(${x}px,${(alta - ry * Math.sin(a)).toFixed(1)}px,0)`, brace: `translate3d(${x}px,0,0)`, caldo: Math.min(1, campana(h, 6.8, 1.5) + campana(h, 18.2, 1.6)).toFixed(3), chiaro: chiaro.toFixed(3), stelle: limita(Math.max((5.6 - h) / 1.4, (h - 18.8) / 1.4)).toFixed(3) };
   }
-  let mostrata = ore(6), verso = N, scritta = "", giro = 0;
+  let mostrata = ore(6), verso = N, scritta = "", giro = 0, raddrizza = null;
   function scrivi(m) { mostrata = m; const c = cifre(m); if (c !== scritta) oraEl.textContent = oraTel.textContent = scritta = c; }
   function viaggia(a, ms) {
-    verso = a; const da = mostrata, c = cielo(a), n = Math.max(6, Math.min(16, Math.round(Math.abs(a - da) / 40))), passi = Array.from({ length: n + 1 }, (_, i) => cielo(da + (a - da) * dolce(i / n))); clearTimeout(giro);
-    const porta = (e, prop, v) => { e.style[prop] = v(c); if (ms && !calmo.matches && e.animate) e.animate(passi.map((p) => ({ [prop]: v(p) })), { duration: ms }); };
-    porta(sole, "transform", (p) => p.sole); porta(pezzi.caldo[1], "transform", (p) => p.brace); pezzi.caldo.forEach((e) => porta(e, "opacity", (p) => p.caldo));
+    verso = a; const da = mostrata, c = cielo(a), n = Math.max(6, Math.min(16, Math.round(Math.abs(a - da) / 40))), tappe = () => Array.from({ length: n + 1 }, (_, i) => cielo(da + (a - da) * dolce(i / n))), passi = tappe(); clearTimeout(giro);
+    const porta = (e, prop, v) => { e.style[prop] = v(c); return ms && !calmo.matches && e.animate ? e.animate(passi.map((p) => ({ [prop]: v(p) })), { duration: ms }) : null; };
+    const strade = [[porta(sole, "transform", (p) => p.sole), "sole"], [porta(pezzi.caldo[1], "transform", (p) => p.brace), "brace"]];
+    // Le misure dello schermo arrivano (o cambiano) a viaggio cominciato: va avanti da dov'e', ma sulla strada giusta
+    raddrizza = () => { for (const [v, chi] of strade) if (v?.playState === "running") v.effect.setKeyframes(tappe().map((p) => ({ transform: p[chi] }))); };
+    pezzi.caldo.forEach((e) => porta(e, "opacity", (p) => p.caldo));
     porta(pezzi.di, "opacity", (p) => p.chiaro); porta(pezzi.luce, "opacity", (p) => 1 - p.chiaro); porta(pezzi.stelle, "opacity", (p) => p.stelle);
     if (!ms || calmo.matches) { scrivi(a); return; }
     // l'orologio cambia venti volte al secondo: all'occhio corre uguale, al telefono costa un terzo
@@ -163,7 +166,7 @@
   // Il sole sta sull'arco disegnato: le misure sono quelle del foglio di stile, che le cambia da solo con lo schermo e con la lingua
   const arco = q(".g-arco"), volta = new ResizeObserver((v) => {
     for (const { target, contentRect: { width: w, height: h } } of v) { if (!w) return; if (target === arco) { rx = w / 2 + 1; ry = h / 2 + 1; } else { larga = w; alta = h; } }
-    const p = cielo(verso); sole.style.transform = p.sole; pezzi.caldo[1].style.transform = p.brace;
+    const p = cielo(verso); sole.style.transform = p.sole; pezzi.caldo[1].style.transform = p.brace; raddrizza?.();
   });
   volta.observe(q(".g-volta")); volta.observe(arco);
   for (const f of [...G.map((g) => () => sorge(g)), posa]) quandoPuoi(f);

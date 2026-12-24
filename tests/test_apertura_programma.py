@@ -102,7 +102,7 @@ for nome, risponde, senza_rete, gia, atteso in (
 class Os:  # le finestre di Jack per la domanda ci sono solo su Windows: qui si prova la decisione, ovunque girino le prove
     name = "nt"
     def __getattr__(self, n): return getattr(os, n)
-jw.os, vero_os = Os(), jw.os
+jw.os, vero_os, vero_linux, jw.LINUX = Os(), jw.os, jw.LINUX, False
 sigla.arrotonda = lambda f: None
 aperte = []
 def crea(titolo, js_api=None, html="", **k):
@@ -123,7 +123,21 @@ chk("il nome di un account non diventa codice della pagina", "<img" not in apert
 chk("la domanda sta davanti e non e' una pagina di Jack", aperte[-1].opzioni.get("on_top") and "url" not in aperte[-1].opzioni and "__" not in re.sub(r"<script>.*?</script>", "", aperte[-1].html, flags=re.S))
 sys.modules["webview"].renderer = "mshtml"; n = len(aperte)
 chk("senza il motore giusto la fa il computer, e senza si' non si collega", jw.chiedi_sul_pc("mario.verdolini") is False and len(aperte) == n and len(native) == 1 and "mario.verdolini" in native[0], native)
-jw.os = vero_os
+jw.LINUX = True; jw._chiedi_jack = lambda nome: None; jw._chiedi_linux = lambda testo: native.append(testo) or False; jw.os = types.SimpleNamespace(name="posix")
+chk("su Linux, dove la finestrella legge i segni come una pagina, dal nome si tolgono", jw.chiedi_sul_pc('<b>luca</b> & "co"') is False and "«bluca/b  \"co\"»" in native[-1] and not set("<>&") & set(native[-1]), native[-1])
+jw.os, jw.LINUX = vero_os, vero_linux
+
+# ---- la barra: Windows riempie la finestra ancora vuota col colore del bordo, che all'inizio e' quello dello sfondo
+import ctypes  # noqa: E402
+presi, vere = {}, getattr(ctypes, "windll", None)
+ctypes.windll = types.SimpleNamespace(dwmapi=types.SimpleNamespace(DwmSetWindowAttribute=lambda h, a, v, n: presi.update({a: v._obj.value})))
+sigla.os, f, coppie = Os(), Finestra(), []; f.native = types.SimpleNamespace(Handle=types.SimpleNamespace(ToInt64=lambda: 7))
+for comparsa in (False, True):
+    f.events.shown.is_set = lambda si=comparsa: si; presi.clear(); sigla.barra(f, SCURO); coppie.append((presi.get(35), presi.get(34)))
+chk("il bordo prende il suo colore solo quando la finestra e' comparsa (prima ci sarebbe un lampo)", coppie[0][0] == coppie[0][1] == coppie[1][0] == 0x191A1A and coppie[1][1] == 0x2A2D2E, coppie)
+sigla.os = os
+if vere is None: del ctypes.windll
+else: ctypes.windll = vere
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
