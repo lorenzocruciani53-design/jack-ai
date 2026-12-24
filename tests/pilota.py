@@ -107,7 +107,7 @@ class Browser:
         self._cartella = pathlib.Path(tempfile.mkdtemp(prefix="jack-pilota-"))
         self._processo = subprocess.Popen([
             pagina_vera.trova_browser(), "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
-            "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--mute-audio", "--lang=it-IT",
+            "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--mute-audio", "--lang=it-IT", "--accept-lang=it-IT",
             "--remote-debugging-port=0", "--window-size=1280,900",
             # un computer col mouse anche dove il mouse non c'e' (GitHub): Jack certe cose le mostra solo li' (static/aspetto.js)
             "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2",
