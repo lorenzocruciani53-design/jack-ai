@@ -1,28 +1,50 @@
 """Notifiche push al telefono/browser (standard Web Push), usate dai promemoria per
-"svegliare" l'utente anche se non ha Jack aperto. Le chiavi VAPID (vedi config.py) sono
-una coppia autofirmata generata una volta, non legata a nessun account esterno.
+"svegliare" l'utente anche se non ha Jack aperto. La chiave VAPID (vedi config.py) e'
+autofirmata, generata una volta e non legata a nessun account esterno.
 
 Stesso schema a doppio backend delle altre tabelle: Supabase se configurato, altrimenti
 memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 """
 from __future__ import annotations
 
+import base64
+import functools
 import hashlib
 import json
 import re
 import time
 import uuid
+from urllib.parse import urlsplit
 
 from . import config, persistenza_locale, preferenze
 
 
+@functools.lru_cache(maxsize=4)
+def _apri(scritta: str) -> tuple:
+    """(la chiave del server pronta per firmare, quella pubblica da dare ai browser), o (None, "") se manca o non si legge.
+    Va bene comunque sia stata incollata: il file .pem intero, anche su una riga sola, o solo le sue lettere. (La libreria
+    un .pem intero non lo legge: ogni notifica falliva li', in silenzio.) La pubblica si ricava: due che non vanno insieme
+    non possono piu' capitare."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    from py_vapid import Vapid
+    try:
+        chiave = Vapid.from_string(re.sub(r"-----[^-]*-----|\\n|[\s\"']", "", scritta))
+        if not isinstance(chiave.private_key.curve, ec.SECP256R1):
+            return None, ""
+        punto = chiave.public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+        return chiave, base64.urlsafe_b64encode(punto).rstrip(b"=").decode()
+    except Exception:  # noqa: BLE001 - non e' una chiave (controllo_avvio.py lo scrive nei log)
+        return None, ""
+
+
 def chiave_pubblica() -> str:
-    return config.VAPID_PUBLIC_KEY
+    return _apri(config.VAPID_PRIVATE_KEY_PEM)[1]
 
 
 def disponibile() -> bool:
-    """Notifiche del browser (Web Push): servono le chiavi VAPID."""
-    return bool(config.VAPID_PRIVATE_KEY_PEM and config.VAPID_PUBLIC_KEY)
+    """Notifiche del browser (Web Push): serve la chiave VAPID."""
+    return bool(chiave_pubblica())
 
 
 def qualche_via() -> bool:
@@ -183,15 +205,20 @@ def sottoscrivi(username: str, endpoint: str, p256dh: str, auth: str, sessione: 
     return True
 
 
-def riprendi(username: str, endpoint: str, p256dh: str, auth: str, sessione: dict) -> bool:
+def riprendi(username: str, endpoint: str, p256dh: str, auth: str, sessione: dict, vecchia: str = "") -> bool:
     """La pagina si e' aperta in un browser che aveva le notifiche: se le aveva accese questa persona tornano accese. A chi
-    e' entrato dopo nello stesso browser no: deve volerle."""
+    e' entrato dopo nello stesso browser no: deve volerle.
+    vecchia: l'indirizzo che il browser ha appena lasciato per questo (la chiave del server e' cambiata): qui si toglie."""
     d = preferenze.interni(username)
     sue = {*(d.get("_push") or {}), *(d.get("_push_spente") or [])}
-    if (_impronta(endpoint) not in sue and sessione.get("s") not in sue
-            and all(s["endpoint"] != endpoint for s in tutte(username))):
+    if (sue.isdisjoint((_impronta(endpoint), _impronta(vecchia), sessione.get("s")))
+            and all(s["endpoint"] not in (endpoint, vecchia) for s in tutte(username))):
         return False
-    return sottoscrivi(username, endpoint, p256dh, auth, sessione)
+    if not sottoscrivi(username, endpoint, p256dh, auth, sessione):
+        return False
+    if vecchia and vecchia != endpoint and any(s["endpoint"] == vecchia for s in tutte(username)):  # solo una sua
+        annulla_sottoscrizione(vecchia, username)
+    return True
 
 
 def qui(d: dict, accesso: str | None) -> bool:
@@ -218,7 +245,8 @@ def togli_spente(username: str) -> None:
 
 
 def annulla_sottoscrizione(endpoint: str, username: str = "", morta: bool = False) -> None:
-    """Via un'iscrizione: spenta da chi l'aveva accesa o (morta) da un indirizzo che non risponde piu'."""
+    """Via un'iscrizione: spenta da chi l'aveva accesa o (morta) da un indirizzo che non risponde piu': allora ci si ricorda
+    da quale accesso veniva (o, se non si sa, quale indirizzo era), e aprendo Jack da li' tornano accese."""
     _ottieni_backend().rimuovi(endpoint)
     if not username:
         return
@@ -228,8 +256,8 @@ def annulla_sottoscrizione(endpoint: str, username: str = "", morta: bool = Fals
         legate = dict(d.get("_push") or {})
         accesso = legate.pop(chi, None)
         spente = [x for x in d.get("_push_spente") or [] if x not in (chi, accesso)]
-        if morta and accesso and accesso != _ACCESSO_IGNOTO:
-            spente.append(accesso)
+        if morta:
+            spente.append(accesso if accesso and accesso != _ACCESSO_IGNOTO else chi)
         for chiave, valore in (("_push", legate), ("_push_spente", spente[-_MAX_SPENTE:])):
             if valore:
                 d[chiave] = valore
@@ -264,6 +292,62 @@ def iscritti() -> list[str]:
     return _ottieni_backend().iscritti()
 
 
+_ATTESA = 24 * 3600     # quanto aspetta una notifica un telefono spento o senza rete. Senza dirlo e' zero, e Apple la rifiuta
+_ATTESA_CHIAMATA = 60   # «Jack ti chiama» (come notifiche_app.py): o squilla adesso, o non serve piu'
+_firme: dict[tuple, tuple[float, dict]] = {}
+_dette: dict[str, float] = {}
+
+
+def _firma(servizio: str) -> dict:
+    """L'intestazione con cui il servizio di notifiche riconosce il server. Vale 12 ore e si riusa per 6: Apple chiede di
+    non rifarla a ogni notifica."""
+    chiave, pubblica = _apri(config.VAPID_PRIVATE_KEY_PEM)
+    fino, firma = _firme.get((pubblica, servizio), (0, {}))
+    if time.time() > fino:
+        sito = urlsplit(config.SITE_URL)  # chi manda: un indirizzo vero, se no Apple rifiuta tutto
+        chi = (f"mailto:{config.VAPID_CONTACT_EMAIL}" if config.VAPID_CONTACT_EMAIL
+               else f"https://{sito.hostname}" if sito.scheme == "https" else "mailto:jack@localhost")
+        firma = chiave.sign({"sub": chi, "aud": f"https://{servizio}", "exp": int(time.time()) + 12 * 3600})
+        if len(_firme) > 200:
+            _firme.clear()
+        _firme[pubblica, servizio] = (time.time() + 6 * 3600, firma)
+    return firma
+
+
+def _nel_diario(cosa: str) -> None:
+    """Una consegna andata male si legge nei log del server (mai indirizzi o nomi): prima falliva tutto in silenzio. La
+    stessa riga al massimo una volta l'ora, perche' un promemoria si riprova ogni minuto."""
+    if time.time() - _dette.get(cosa, 0) > 3600:
+        if len(_dette) > 200:
+            _dette.clear()
+        _dette[cosa] = time.time()
+        print(f"[notifiche] {cosa}", flush=True)
+
+
+def _al_browser(s: dict, titolo: str, corpo: str, url: str, extra: dict | None) -> str:
+    """Come notifiche_app.manda: «ok», «non valido» (quell'indirizzo non serve piu') o «» (non e' andata, si riprova)."""
+    from pywebpush import WebPushException, webpush
+    servizio = _INDIRIZZO_PUSH.fullmatch(s["endpoint"])[1]
+    try:
+        webpush(subscription_info={"endpoint": s["endpoint"], "keys": {"p256dh": s["p256dh"], "auth": s["auth"]}},
+                data=json.dumps({"titolo": titolo, "corpo": corpo, "url": url, **(extra or {})}),
+                headers={**_firma(servizio), "Urgency": "high"},
+                ttl=_ATTESA_CHIAMATA if (extra or {}).get("chiamata") else _ATTESA,
+                timeout=10)  # un servizio che non risponde non deve fermare i promemoria di tutti
+        return "ok"
+    except WebPushException as exc:
+        codice, detto = getattr(exc.response, "status_code", None), str(getattr(exc.response, "text", None) or exc.message)
+        if codice in (404, 410):
+            return "non valido"
+        # Anche un'iscrizione nata con un'altra chiave finisce qui, e non si toglie: la sostituisce la pagina quando Jack si
+        # riapre (static/avvisi.js). Toglierla da qui sarebbe pericoloso: un secondo server sullo stesso database, con una
+        # chiave sua, spegnerebbe le notifiche a tutti.
+        _nel_diario(f"{servizio}: {codice or 'non spedita'}, {' '.join(detto.split())[:120]}")
+    except Exception as exc:  # noqa: BLE001 - un dispositivo irraggiungibile non deve bloccare la notifica agli altri
+        _nel_diario(f"{servizio}: {type(exc).__name__}")
+    return ""
+
+
 def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | None = None) -> int:
     """Manda la notifica a tutti i dispositivi con cui l'utente si e' sottoscritto.
     Ritorna quante sono state mandate con successo. Una sottoscrizione scaduta/non
@@ -282,33 +366,15 @@ def manda(username: str, titolo: str, corpo: str, url: str = "/", extra: dict | 
             if not app:
                 continue
             esito = notifiche_app.manda(s["endpoint"][len(APP):], titolo, corpo, url, extra)
-            if esito == "ok":
-                inviate += 1
-            elif esito == "non valido":
-                annulla_sottoscrizione(s["endpoint"], username, morta=True)
+        elif not web:
             continue
-        if not web:
-            continue
-        if not indirizzo_valido(s.get("endpoint")):  # salvato prima che il controllo fosse cosi' stretto
+        elif not indirizzo_valido(s.get("endpoint")):  # salvato prima che il controllo fosse cosi' stretto
             annulla_sottoscrizione(s["endpoint"], username)
             continue
-        from pywebpush import WebPushException, webpush
-        try:
-            webpush(
-                subscription_info={
-                    "endpoint": s["endpoint"],
-                    "keys": {"p256dh": s["p256dh"], "auth": s["auth"]},
-                },
-                data=json.dumps({"titolo": titolo, "corpo": corpo, "url": url, **(extra or {})}),
-                vapid_private_key=config.VAPID_PRIVATE_KEY_PEM,
-                vapid_claims={"sub": f"mailto:{config.VAPID_CONTACT_EMAIL}" if config.VAPID_CONTACT_EMAIL else "mailto:jack@localhost"},
-                timeout=10,  # un servizio che non risponde non deve fermare i promemoria di tutti
-            )
+        else:
+            esito = _al_browser(s, titolo, corpo, url, extra)
+        if esito == "ok":
             inviate += 1
-        except WebPushException as exc:
-            codice = getattr(exc.response, "status_code", None)
-            if codice in (404, 410):  # sottoscrizione non piu' valida: non ha senso riprovare
-                annulla_sottoscrizione(s["endpoint"], username, morta=True)
-        except Exception:
-            pass  # un dispositivo irraggiungibile non deve bloccare la notifica agli altri
+        elif esito == "non valido":
+            annulla_sottoscrizione(s["endpoint"], username, morta=True)
     return inviate

@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import sys
 
-from . import config
+from . import config, push
 
 
 def _c(nome: str) -> str:
@@ -38,8 +38,10 @@ def avvisi() -> list[str]:
         fuori.append("CLAUDE_TETTO_MESE non impostato: il ragionamento profondo si ferma a 15 $ al mese per tutto il server.")
     if not (config.R2_ACCESS_KEY_ID and config.R2_SECRET_ACCESS_KEY):
         fuori.append("Archivio R2 non configurato: gli allegati finiscono nel database (spazio poco) e i limiti per piano restano bassi.")
-    if not (config.VAPID_PUBLIC_KEY and config.VAPID_PRIVATE_KEY_PEM):
+    if not config.VAPID_PRIVATE_KEY_PEM.strip():
         fuori.append("Chiavi VAPID mancanti: niente notifiche (promemoria compresi).")
+    elif not push.disponibile():
+        fuori.append("VAPID_PRIVATE_KEY_PEM non e' una chiave leggibile: niente notifiche (promemoria compresi).")
     if config.GOOGLE_API_KEY and not config.GOOGLE_A_PAGAMENTO:
         fuori.append("GOOGLE_API_KEY senza GOOGLE_A_PAGAMENTO: le condizioni di Google non ammettono il livello gratuito "
                      "per utenti europei. Gemini non fa piu' da riserva; voci e suoni lo usano ancora: accendi la "

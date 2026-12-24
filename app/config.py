@@ -162,11 +162,10 @@ POLLINATIONS_VIDEO_MODEL = os.environ.get("POLLINATIONS_VIDEO_MODEL", "")
 POLLINATIONS_VIDEO_URL = os.environ.get("POLLINATIONS_VIDEO_URL", "https://gen.pollinations.ai/video/")
 VIDEO_DURATA_SECONDI = int(os.environ.get("VIDEO_DURATA_SECONDI", "5"))
 
-# Notifiche push per i promemoria (standard Web Push/VAPID): coppia di chiavi
-# autofirmata generata da Jack stesso, non legata a nessun account esterno. Senza
-# queste due, i promemoria si salvano comunque ma non arriva nessuna notifica.
-VAPID_PRIVATE_KEY_PEM = os.environ.get("VAPID_PRIVATE_KEY_PEM", "").replace("\\n", "\n")
-VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+# Notifiche push per i promemoria (standard Web Push/VAPID): una chiave autofirmata,
+# non legata a nessun account esterno. Quella pubblica si ricava da questa (app/push.py).
+# Senza, i promemoria si salvano comunque ma non arriva nessuna notifica.
+VAPID_PRIVATE_KEY_PEM = os.environ.get("VAPID_PRIVATE_KEY_PEM", "")
 # Notifiche all'app Android anche ad app chiusa, e «Jack ti chiama» come una chiamata vera (app/notifiche_app.py):
 # il JSON dell'account di servizio del progetto Firebase di Jack, incollato intero.
 FIREBASE_SERVICE_ACCOUNT = os.environ.get("FIREBASE_SERVICE_ACCOUNT", "")

@@ -1670,8 +1670,9 @@
       if (!r.ok || !r.dati.disponibile) return promemoria.replaceWith(ui.riga("Promemoria", "Non ancora disponibili."));
       let iscritto = false;
       try {
-        const reg = await swPronto();
-        iscritto = !!(await reg.pushManager.getSubscription()) && stato === "si" && r.dati.qui !== false; // di un'altra persona: qui sono spente
+        const reg = await swPronto(), sub = await reg.pushManager.getSubscription();
+        // Di un'altra persona, o fatta con una chiave che il server non ha piu': qui sono spente.
+        iscritto = !!sub && stato === "si" && r.dati.qui !== false && A.conChiave(sub, r.dati.chiave_pubblica);
       } catch { /* resta spento */ }
       if (viva()) promemoria.replaceWith(ui.interruttore("Promemoria", spiega, iscritto, (v) => (v ? attivaPush(r.dati.chiave_pubblica) : disattivaPush())));
     };
@@ -1753,15 +1754,11 @@
     return Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(
       () => no(new Error("il servizio delle notifiche non è pronto: chiudi e riapri Jack, poi riprova")), 10000))]);
   }
-  function base64UrlABuffer(b64) {
-    const base64 = (b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
-    return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  }
   async function attivaPush(chiave) {
     try {
       if ((await Notification.requestPermission()) !== "granted") { avviso("Permesso negato: puoi cambiarlo dalle impostazioni del browser."); return false; }
       const reg = await swPronto();
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlABuffer(chiave) });
+      const sub = await window.JackAvvisi.iscrivi(reg, chiave);
       const r = await chiama("/api/push/sottoscrivi", { json: sub.toJSON() });
       if (!r.ok) { try { await sub.unsubscribe(); } catch { /* gia' annullata */ } avviso(r.errore); return false; }
       segnalaSalvato();
@@ -1777,6 +1774,7 @@
       const sub = await reg.pushManager.getSubscription();
       if (sub) { await chiama("/api/push/annulla", { json: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
     } catch { /* il server la togliera' da solo alla prima consegna fallita */ }
+    localStorage.removeItem(window.JackAvvisi.CH_VECCHIA); // spente apposta: non si rifanno da sole
     segnalaSalvato();
     return true;
   }

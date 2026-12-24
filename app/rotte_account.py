@@ -107,7 +107,7 @@ def api_push_stato(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"disponibile": push.disponibile(), "chiave_pubblica": push.chiave_pubblica() if push.disponibile() else "",
+    return {"disponibile": push.disponibile(), "chiave_pubblica": push.chiave_pubblica(),
             "qui": push.qui(preferenze.interni(user), _accesso(request).get("s"))}
 
 
@@ -118,7 +118,8 @@ def _accesso(request: Request) -> dict:
 @router.post("/api/push/sottoscrivi")
 async def api_push_sottoscrivi(request: Request):
     """Accende le notifiche su questo browser. Con `riprendi` (lo manda la pagina da sola quando si apre, static/avvisi.js)
-    solo se qui le aveva gia' accese questa stessa persona: uscendo si spengono, rientrando si ritrovano."""
+    solo se qui le aveva gia' accese questa stessa persona: uscendo si spengono, rientrando si ritrovano. `vecchia`:
+    l'indirizzo di prima, che questo sostituisce."""
     sessione = _accesso(request)  # una volta sola, prima di aspettare il resto: push.sottoscrivi guarda se intanto e' stata chiusa
     if not sessione:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
@@ -131,8 +132,11 @@ async def api_push_sottoscrivi(request: Request):
     # Solo i servizi di notifica veri, non un indirizzo qualsiasi.
     if not push.indirizzo_valido(endpoint) or not push.chiavi_valide(p256dh, segreto):
         return JSONResponse({"error": "sottoscrizione non valida"}, status_code=400)
-    accendi = push.riprendi if dati.get("riprendi") else push.sottoscrivi
-    fatto = await asyncio.to_thread(accendi, sessione["u"], endpoint, p256dh, segreto, sessione)
+    iscrizione = (sessione["u"], endpoint, p256dh, segreto, sessione)
+    if dati.get("riprendi"):
+        fatto = await asyncio.to_thread(push.riprendi, *iscrizione, str(dati.get("vecchia") or ""))
+    else:
+        fatto = await asyncio.to_thread(push.sottoscrivi, *iscrizione)
     if not fatto and not dati.get("riprendi"):  # l'accesso e' stato chiuso proprio adesso
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     return {"ok": fatto}
@@ -227,6 +231,7 @@ def api_whoami(request: Request):
         "creato": profilo.get("created_at"),
         "da_configurare": bool(interni.get("_da_configurare")),
         "notifiche_qui": push.qui(interni, _accesso(request).get("s")),  # se no la pagina prova a riprenderle (static/avvisi.js)
+        "notifiche_chiave": push.chiave_pubblica(),  # se quella del browser e' un'altra, la pagina rifa' l'iscrizione da sola
         "supporto_email": config.SUPPORTO_EMAIL,
     }
 
