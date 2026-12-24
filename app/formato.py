@@ -110,7 +110,7 @@ Poi, solo se servono, da 2 a 4 punti «- » con i dettagli, una frase l'uno.
 Le fonti le mostra gia' l'app: non elencarle.""",
     campi.CONTI: """Prima i passaggi numerati, uno per riga, con i numeri veri: «1. Sconto: 120 × 0,30 = 36 €». Al massimo 6; se ne basta uno, una riga sola.
 **Risultato:** il numero con l'unita' di misura, preso dall'ultimo passaggio.
-Niente formule LaTeX. Se c'e' qualcosa da sapere, chiudi con una frase.""",
+Niente formule LaTeX. Dopo il risultato fermati: un'altra frase solo se c'e' un avvertimento che cambia il conto. Niente domande in fondo.""",
     campi.DECISIONE: """Prima riga: la scelta che faresti e il motivo principale, in una frase; in grassetto solo la scelta.
 ## Perché
 - da 1 a 3 motivi, una frase l'uno
@@ -325,9 +325,18 @@ def _centesimi(testo: str) -> str:
     return "```".join(pezzi)
 
 
+_RE_NUMERATA = re.compile(r"(?m)^(\d{1,2})[.)] (?=\S)")
+
+
+def _un_passo_solo(testo: str) -> str:
+    """«1. 126 € ÷ 4 = 31,50 €» e poi nessun 2: non e' un elenco, il numero davanti si toglie."""
+    trovati = _RE_NUMERATA.findall(testo)
+    return _RE_NUMERATA.sub("", testo) if trovati == ["1"] and "```" not in testo else testo
+
+
 def rifinita(domanda: str, risposta: str) -> str:
     """La risposta finita, senza quello che l'AI ci ha lasciato e non doveva: i pezzi del modulo, le minacce, il «No» davanti a un si', «838,5 €»."""
-    return _centesimi(prima_parola(domanda, senza_minacce(domanda, senza_copiature(risposta))))
+    return _un_passo_solo(_centesimi(prima_parola(domanda, senza_minacce(domanda, senza_copiature(risposta)))))
 
 
 _RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s++(?P<prima>[^→\n]{1,160}?)\s*+(?:→|[-=]>)\s*+(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")

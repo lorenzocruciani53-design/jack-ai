@@ -169,7 +169,8 @@ _GIU = re.compile(
     r"nonn[oa]|marito|moglie|figli[oa]|fratello|sorella|cane|gatto|migliore amic[oa]|bambin[oa]|compagn[oa])\b|\bin lutto\b|"
     r"\bho (?:tanta |molta |troppa |sempre |l'|un'|una )?(?:ansia|angoscia)\b(?! da prestazione (?:cos|che))|\b(?:ho|sto avendo|mi e venuto|mi viene|mi sta venendo) (?:un |spesso |degli |gli )?attacc\w+ d[i'] ?(?:panico|ansia)\b|\bl'ansia (?:mi|non mi)\b|"
     r"\b(?:piango|sto piangendo|mi viene da piangere|ho pianto|scoppio a piangere)\b(?! (?:dal ridere|dalle risate|con le cipolle))|\bnon ce la faccio (?:piu|proprio)(?=[.,!?…]|$| (?:e|con (?:lui|lei|tutto|questa vita|mi|la mia|il mio)|a (?:casa|lavoro)))|\bnon ho (?:piu )?voglia di (?:fare )?(?:niente|nulla|alzarmi)\b|"
-    r"\bho (?:tanta |molta |troppa )?paura (?:di (?:tutto|non farcela|restare sol|perder)|del futuro|e non so)|\bi(?:'m| am) (?:so |very |really )?(?:sad|depressed|heartbroken|devastated)\b|\bmy (?:\w+ )?(?:died|passed away)\b")
+    r"\bho (?:tanta |molta |troppa )?paura (?:di (?:tutto|non farcela|restare sol|perder)|del futuro|e non so)|\bi(?:'m| am) (?:so |very |really )?(?:sad|depressed|heartbroken|devastated)\b|\bmy (?!(?:\w+ )?(?:phone|iphone|cell\w*|battery|laptop|computer|pc|mac\w*|tablet|ipad|car|engine|tv|screen|router|modem|wifi|internet|charger|headphones|earbuds|console|xbox|printer|fridge|washing machine|app)\b)"
+    r"(?:\w+ )?(?:died|passed away)\b")
 # Con queste parole vuole un'informazione, non due parole di conforto: risponde la strada di sempre.
 _PRATICO = re.compile(
     r"\b(?:medicin\w+|farmac\w+|pastigli\w+|pillol\w+|compress\w+|gocce|dos[ei]|mg|tisan\w+|integrator\w+|xanax|lexotan|valeriana|melatonina|magnesio|eredit\w+|testament\w*|successione|funeral\w*|pension\w+|permess\w+|assicurazion\w+|"

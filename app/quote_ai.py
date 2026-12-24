@@ -20,8 +20,9 @@ from datetime import datetime, timedelta, timezone
 RIPOSO_MINUTO = 60          # quota del minuto finita, senza indicazioni dal servizio
 # Un rifiuto passeggero («troppe richieste», «servizio per un attimo non disponibile») senza un tempo scritto: misurato il 24/12/2026, un secondo dopo lo
 # stesso modello risponde. Riposando subito un minuto intero le domande seguenti finivano a un'AI che ne sbagliava piu' di meta'. Solo chi rifiuta di
-# nuovo, senza aver mai risposto in mezzo, riposa sempre di piu'.
-RIPOSI_PASSEGGERI = (3, 10, 30, RIPOSO_MINUTO)
+# nuovo, senza aver mai risposto in mezzo, riposa sempre di piu'. A passi piccoli: di notte NVIDIA ne accettava una decina al minuto, e un posto si
+# liberava ogni 6 secondi circa; con riposi di 30 e 60 secondi lo si lasciava passare.
+RIPOSI_PASSEGGERI = (3, 5, 8, 15, 30, RIPOSO_MINUTO)
 DI_FILA = 300               # secondi: un rifiuto di mezz'ora fa non conta
 RIPOSO_GUASTO = 30 * 60     # modello guasto o sparito: si riprova tra mezz'ora
 RIPOSO_MASSIMO = 26 * 3600  # nessuna attesa piu' lunga di cosi', qualunque cosa dica il servizio
