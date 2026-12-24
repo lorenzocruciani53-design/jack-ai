@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextvars
 import json
 import random
 import re
@@ -215,47 +216,64 @@ async def fai(nome: str, quali: list[tuple[str, dict]], jack, parte: str, cervel
     return True
 
 
-async def rileggi(nome: str, jack, io: int, quanti: int, solo: set[str]) -> bool:
-    """La seconda lettura (app/rilettura.py) di quelle che nell'app verrebbero rilette. Rilanciato, riparte da quelle che mancano."""
+async def rileggi(nome: str, jack, io: int, quanti: int, solo: set[str], insieme: int = 1) -> bool:
+    """La seconda lettura (app/rilettura.py) di quelle che nell'app verrebbero rilette: prima l'italiano, poi i fatti. Rilanciato, riparte da quelle che mancano.
+    insieme: quante per volta, nello stesso processo (l'app ne fa due)."""
     file = CARTELLA / nome / f"rilette-{io}.jsonl"
-    vera, detti, guasti = jack.rilettura._chiama, [], []
+    vera, suoi = jack.rilettura._chiama, contextvars.ContextVar("suoi")   # quello che ha detto l'AI, e i guasti, di una risposta sola
 
-    async def chiama(messaggi: list[dict], pensa: bool) -> str:
+    async def chiama(messaggi: list[dict], pensa: bool, *quanto) -> str:   # quanto: il tempo e i gettoni di chi corregge solo l'italiano
+        detti, guasti = suoi.get()
         try:
-            detti.append(await vera(messaggi, pensa))
+            detti.append(await vera(messaggi, pensa, *quanto))
         except Exception as exc:  # noqa: BLE001 - non ha risposto: non vuol dire che la risposta va bene
             guasti.append(f"{type(exc).__name__}: {exc}"[:200])
             raise
         return detti[-1]
     jack.rilettura._chiama = chiama
     fatte = _rilette(nome)
-    mancano = [r for r in risposte_di(nome) if r.get("rileggi") and _chi(r) not in fatte and (not solo or r["id"] in solo)][io - 1::quanti]
-    a_vuoto = 0
-    for n, r in enumerate(mancano, 1):
-        if banco.di_notte(datetime.now(mondo.ITALIA)):
-            print(banco.NOTTE)
-            return False
+    mancano = [r for r in risposte_di(nome) if (r.get("rileggi") or r.get("bozze")) and _chi(r) not in fatte and (not solo or r["id"] in solo)][io - 1::quanti]
+    a_vuoto, basta = 0, ""
+
+    async def di_questa(n: int, r: dict) -> None:
+        nonlocal a_vuoto, basta
         argomento, numero = r["id"].rsplit("-", 1)
         d, _ = compila(argomento, next(q for q in leggi(argomento) if q["n"] == int(numero)), datetime.fromisoformat(r["alle"]))
-        detti.clear()
-        guasti.clear()
+        detti, guasti = [], []
 
-        async def una() -> str | None:
+        async def una() -> tuple[str, str | None]:
             mondo.ADESSO.set(d.mondo)
-            return await jack.rilettura.rilegge(r["risposta"], {**r["rileggi"], "adesso": datetime.fromisoformat(r["rileggi"]["adesso"])})
+            suoi.set((detti, guasti))
+            testo = await jack.rilettura.senza_errori(r["risposta"], r["bozze"]) if r.get("bozze") else r["risposta"]
+            detti.clear()   # quello che ha detto chi corregge l'italiano non e' una seconda lettura dei fatti
+            return testo, await jack.rilettura.rilegge(testo, {**r["rileggi"], "adesso": datetime.fromisoformat(r["rileggi"]["adesso"])}) if r.get("rileggi") else None
         inizio = time.perf_counter()
-        nuova = await asyncio.create_task(una())
-        guasto = guasti[0] if guasti and not nuova else ""
-        riga = {"chi": _chi(r), "nuova": nuova, "secondi": round(time.perf_counter() - inizio, 1), "guasto": guasto, "detti": list(detti)}
+        testo, corretta = await asyncio.create_task(una())
+        guasto, italiano = guasti[0] if guasti and not corretta else "", testo != r["risposta"]
+        nuova = corretta or (testo if italiano else None)
+        riga = {"chi": _chi(r), "nuova": nuova, "secondi": round(time.perf_counter() - inizio, 1), "guasto": guasto, "italiano": italiano, "detti": list(detti)}
         with file.open("a", encoding="utf-8") as f:
             f.write(json.dumps(riga, ensure_ascii=False) + "\n")
-        print(f"{n:>4}/{len(mancano)}  {r['id']}  {riga['secondi']:5.1f} s  " + (guasto or ("CORRETTA" if nuova else "va bene" if len(detti) == 1 else "dubbio, resta com'e'")), flush=True)
+        print(f"{n:>4}/{len(mancano)}  {r['id']}  {riga['secondi']:5.1f} s  " + ("italiano, " if italiano else "") + (guasto or ("CORRETTA" if corretta else "va bene" if len(detti) < 2 else "dubbio, resta com'e'")), flush=True)
         a_vuoto = a_vuoto + 1 if guasto else 0
         if a_vuoto >= banco.FERMATI_DOPO:
-            print("I servizi non rispondono: mi fermo. Lo stesso comando, piu' tardi, riparte da quelle che mancano.")
-            return False
-        if n < len(mancano):
-            await asyncio.sleep(banco.PAUSA)
+            basta = "I servizi non rispondono: mi fermo. Lo stesso comando, piu' tardi, riparte da quelle che mancano."
+
+    fila = list(enumerate(mancano, 1))
+
+    async def una_dopo_l_altra() -> None:
+        nonlocal basta
+        while fila and not basta:
+            if banco.di_notte(datetime.now(mondo.ITALIA)):
+                basta = banco.NOTTE
+                return
+            await di_questa(*fila.pop(0))
+            if fila and not basta:
+                await asyncio.sleep(banco.PAUSA)
+    await asyncio.gather(*(una_dopo_l_altra() for _ in range(insieme)))
+    if basta:
+        print(basta)
+        return False
     return True
 
 
@@ -409,13 +427,14 @@ def main() -> None:
     f = comandi.add_parser("fai")
     f.add_argument("nome")
     f.add_argument("--vero", action="store_true")
-    for opzione, valore in (("--argomenti", ""), ("--giri", "1"), ("--versione", ""), ("--cervello", ""), ("--parte", "1/1"), ("--senza", ""), ("--tetto", ""), ("--pausa", "")):
+    for opzione, valore in (("--argomenti", ""), ("--giri", "1"), ("--versione", ""), ("--cervello", ""), ("--parte", "1/1"), ("--senza", ""), ("--tetto", ""), ("--pausa", ""), ("--solo", "")):
         f.add_argument(opzione, default=valore)
     n = comandi.add_parser("rileggi")
     n.add_argument("nome")
     n.add_argument("--vero", action="store_true")
     for opzione, valore in (("--versione", ""), ("--parte", "1/1"), ("--senza", ""), ("--solo", ""), ("--pausa", "")):
         n.add_argument(opzione, default=valore)
+    n.add_argument("--insieme", type=int, default=1)
     g = comandi.add_parser("fogli")
     g.add_argument("nomi", nargs="+")
     g.add_argument("--argomenti", default="")
@@ -441,7 +460,8 @@ def main() -> None:
         scelti = [x for x in a.argomenti.split(",") if x] or list(ARGOMENTI)
         da, _, fino = a.giri.partition("-")
         giri = {g % 10 for g in range(int(da), int(fino or da) + 1)}
-        quali = [(x, q) for x in scelti for q in leggi(x) if q["n"] % 10 in giri]
+        solo = {x for x in a.solo.split(",") if x}   # queste domande e basta, di qualunque giro: per provare una correzione su quelle che riguarda
+        quali = [(x, q) for x in scelti for q in leggi(x) if (f"{x}-{q['n']:03}" in solo if solo else q["n"] % 10 in giri)]
         random.Random(7).shuffle(quali)  # gli argomenti mescolati: se ci si ferma a meta', la meta' fatta vale per tutti
         io, quanti = (int(x) for x in a.parte.split("/"))
         quali = quali[io - 1::quanti]
@@ -464,7 +484,7 @@ def main() -> None:
             if a.versione:
                 banco.versione_di(a.versione, cartella)
             jack = mondo.entra(vere=True, cartella=Path(cartella) if a.versione else mondo.RADICE, web_vero=True, senza=tuple(a.senza.split(",")))
-            intero = asyncio.run(rileggi(a.nome, jack, io, quanti, {x for x in a.solo.split(",") if x}))
+            intero = asyncio.run(rileggi(a.nome, jack, io, quanti, {x for x in a.solo.split(",") if x}, a.insieme))
         sys.exit(not intero)
     elif a.comando == "fogli":
         print(fogli(a.nomi, [x for x in a.argomenti.split(",") if x]))

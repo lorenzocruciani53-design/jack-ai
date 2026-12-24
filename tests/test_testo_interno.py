@@ -101,6 +101,21 @@ chk("il ragionamento in cima si toglie", uguale(RAGIONA)[0] == "## Risotto\n- 32
 chk("anche in inglese", uguale("The user wants a short poem. I should write it in Italian.\n\nSul mare la luna")[0] == "Sul mare la luna")
 chk("se c'e' solo quello, e' come non aver risposto", uguale("L'utente saluta. Dovrei rispondere con un saluto.") == ("", [], False))
 chk("ma non se si parla proprio di utenti", uguale(RAGIONA, [{"role": "user", "content": "come tratto un utente celiaco nel gestionale?"}])[0] == RAGIONA)
+MIO = [{"role": "user", "content": "quante uova servono per una torta da dodici persone?\n\n[COME SCRIVERE LA RISPOSTA: prima riga la risposta.]"}]
+VUOLE = "L'utente vuole una torta per dodici persone, con le uova.\n\nServono 6 uova."
+chk("la domanda ricopiata per se' si toglie", uguale(VUOLE, MIO)[0] == "Servono 6 uova.", uguale(VUOLE, MIO)[0])
+chk("ma se gli hanno chiesto un riassunto resta", uguale(VUOLE, [{"role": "user", "content": "riassumi questa conversazione"}])[0] == VUOLE)
+APPUNTI = ("of eggs. The usual ratio is one egg for two people, so we need 6 eggs.\n\nWe should respond with a direct answer. The user said «per dodici persone», quindi è chiaro.\n\n"
+           "Let's produce final answer.Servono 6 uova: una ogni due persone.\n- Le uova grandi bastano anche in 5.")
+chk("gli appunti in inglese davanti alla risposta si tolgono", uguale(APPUNTI, MIO)[0] == "Servono 6 uova: una ogni due persone.\n- Le uova grandi bastano anche in 5.", uguale(APPUNTI, MIO)[0])
+chk("solo appunti, senza la risposta: come non aver risposto", uguale(APPUNTI.split("Let's")[0].replace("«per dodici persone», quindi è chiaro.", "twelve."), MIO)[0] == "")
+chk("in una chat in inglese non si tocca niente", uguale(APPUNTI, [{"role": "user", "content": "how many eggs do I need for the cake?"}])[0] == APPUNTI)
+MAIL = "Subject: Day off\n\nHi John,\n\nI will not be in the office tomorrow because of the strike, but you can reach me on the phone and we can move the meeting.\n\nBest,\nMarta"
+chk("una mail in inglese resta com'e'", uguale(MAIL, [{"role": "user", "content": "scrivi al mio capo John, che non parla la nostra lingua, che domani non ci sono per lo sciopero"}])[0] == MAIL)
+chk("una canzone in inglese nominata all'inizio resta", uguale("The Sound of Silence è di Simon & Garfunkel, del 1964.", [{"role": "user", "content": "di chi è quella canzone sul silenzio?"}])[0].startswith("The Sound"))
+f = I.Filtro(MIO, None); primo = next(n for n, x in enumerate(f.metti(p) for p in "Per una torta da dodici servono 6 uova, poco più di 300 grammi.") if x)
+chk("una risposta normale non aspetta", primo <= 6, primo)
+chk("una risposta intera si pulisce allo stesso modo", I.pulita(APPUNTI, "quante uova per dodici persone?").startswith("Servono 6 uova") and I.pulita("Servono 6 uova.", "quante uova?") == "Servono 6 uova.")
 f = I.Filtro((), None, risposta=False)
 chk("e non nelle chiamate di servizio (il controllo di una risposta)", f.metti(RAGIONA) + f.fine() == RAGIONA)
 
@@ -181,7 +196,7 @@ for scritto, resta in {
     "Il contratto scade il 31 agosto. Hai ragione, conviene disdirlo.": "Il contratto scade il 31 agosto. Hai ragione, conviene disdirlo.",
     "Hai ragione, mi scuso.": "Hai ragione, mi scuso.",                                                            # non si toglie tutto
 }.items():
-    chk(f"via le scuse al controllo: «{scritto[:42]}…»", uguale(scritto, [CHIESTO, CONTROLLO])[0] == resta == I.pulita([CHIESTO, CONTROLLO], scritto), uguale(scritto, [CHIESTO, CONTROLLO]))
+    chk(f"via le scuse al controllo: «{scritto[:42]}…»", uguale(scritto, [CHIESTO, CONTROLLO])[0] == resta == I.da_mostrare([CHIESTO, CONTROLLO], scritto), uguale(scritto, [CHIESTO, CONTROLLO]))
     chk("  …ma a chi si lamenta «hai ragione» si dice", uguale(scritto, [SI_LAMENTA, CONTROLLO])[0] == scritto and uguale(scritto, [CHIESTO])[0] == scritto)
 
 # ---------------------------------------------------------------- dentro la risposta di Jack
@@ -224,7 +239,7 @@ for t, v in (("Il contratto scade il 31 agosto 2028. L'utente può leggerlo sul 
              ("Ora tocca all'utente scegliere.", "Ora tocca a te scegliere."), ("È sul Desktop dell'utente, nella cartella dell'utente.", "È sul tuo Desktop, nella tua cartella."),
              ("Non so quale foto l'utente vuole usare.", "Non so quale foto vuoi usare."), ("✓ Fatto: il file è sul desktop.", "✓ Fatto: il file è sul desktop."), ("L'utente può usare il suo PC.", "L'utente può usare il suo PC."),
              ("```\nL'utente può leggerlo\n```", "```\nL'utente può leggerlo\n```")):
-    chk("risposta finita: " + t[:60].replace("\n", " "), I.pulita(lavoro(), t) == v, I.pulita(lavoro(), t))
+    chk("risposta finita: " + t[:60].replace("\n", " "), I.da_mostrare(lavoro(), t) == v, I.da_mostrare(lavoro(), t))
 LUNGA = """## Fattura 118 Rossetti Srl - Risultato dopo il clic
 
 **Azione eseguita:** `pc_clicca_elemento "2026/118"` - Ho cliccato sulla riga della fattura 118.
@@ -234,31 +249,52 @@ LUNGA = """## Fattura 118 Rossetti Srl - Risultato dopo il clic
 **Risposta definitiva:** La fattura 118 **non è ancora pagata**: 1.240,50 €.
 
 L'ho verificato davvero con lo strumento, non ho inventato nulla. La fattura è in attesa di pagamento."""
-chk("i gesti di Jack non li racconta: resta la risposta", I.pulita(lavoro(), LUNGA) == "La fattura 118 **non è ancora pagata**: 1.240,50 €.\n\nLa fattura è in attesa di pagamento.", I.pulita(lavoro(), LUNGA))
+chk("i gesti di Jack non li racconta: resta la risposta", I.da_mostrare(lavoro(), LUNGA) == "La fattura 118 **non è ancora pagata**: 1.240,50 €.\n\nLa fattura è in attesa di pagamento.", I.da_mostrare(lavoro(), LUNGA))
 for t, v in (("Ho aperto il file con `pc_apri`.\n\nIl totale è 40 €.", "Ho aperto il file.\n\nIl totale è 40 €."), ("Poi `pc_elementi` dice 40.\n\nIl totale è 40 €.", "Il totale è 40 €."), ("- Stato: Da pagare [cursore qui]\n- Importo: 12 €", "- Stato: Da pagare\n- Importo: 12 €"),
              ("Sommo le righe.\n\n**Risposta finale:** 42, cioè sei per sette, come volevasi dimostrare.", "Sommo le righe.\n\n**Risposta finale:** 42, cioè sei per sette, come volevasi dimostrare."),
              ("Usa `pc_apri`", "Usa `pc_apri`"), ("Il file è Desktop/gatto.pdf, aprilo.", "Il file è Desktop/gatto.pdf, aprilo.")):
-    chk("senza arnesi: " + t[:50].replace("\n", " "), I.pulita(lavoro(), t) == v, I.pulita(lavoro(), t))
-chk("solo il nome del file appena fatto: «Fatto»", I.pulita(lavoro(strumento="pc_file_cambia"), "Desktop/gatto.pdf ✓.") == "Fatto: **Desktop/gatto.pdf**")
+    chk("senza arnesi: " + t[:50].replace("\n", " "), I.da_mostrare(lavoro(), t) == v, I.da_mostrare(lavoro(), t))
+chk("solo il nome del file appena fatto: «Fatto»", I.da_mostrare(lavoro(strumento="pc_file_cambia"), "Desktop/gatto.pdf ✓.") == "Fatto: **Desktop/gatto.pdf**")
 for t in ("Il gatto è in Desktop/gatto.pdf", "Desktop/a.pdf, Desktop/b.pdf", "Fatto: Desktop/gatto.pdf"):
-    chk("ma una frase resta com'e': " + t, I.pulita(lavoro(strumento="pc_file_cambia"), t) == t, I.pulita(lavoro(strumento="pc_file_cambia"), t))
-chk("ma a chi chiede dov'e' una cosa si risponde col file", I.pulita(lavoro("In che file sta il menu?"), "app/main.py") == "app/main.py" and I.pulita([], "app/main.py") == "app/main.py" and I.pulita(None, "ciao") == "ciao")
+    chk("ma una frase resta com'e': " + t, I.da_mostrare(lavoro(strumento="pc_file_cambia"), t) == t, I.da_mostrare(lavoro(strumento="pc_file_cambia"), t))
+chk("ma a chi chiede dov'e' una cosa si risponde col file", I.da_mostrare(lavoro("In che file sta il menu?"), "app/main.py") == "app/main.py" and I.da_mostrare([], "app/main.py") == "app/main.py" and I.da_mostrare(None, "ciao") == "ciao")
 CASA = "L'obiettivo è già completato: ho aperto Paint, disegnato la casa usando `pc_disegna_testo`, e poi l'ho salvata in `Immagini › Disegni di Jack`. Il disegno compare già sotto la risposta."
-chk("toglie il nome dello strumento, non la frase", I.pulita(lavoro(), CASA) == "Ho aperto Paint, disegnato la casa, e poi l'ho salvata in `Immagini › Disegni di Jack`. Il disegno compare già sotto la risposta.", I.pulita(lavoro(), CASA))
+chk("toglie il nome dello strumento, non la frase", I.da_mostrare(lavoro(), CASA) == "Ho aperto Paint, disegnato la casa, e poi l'ho salvata in `Immagini › Disegni di Jack`. Il disegno compare già sotto la risposta.", I.da_mostrare(lavoro(), CASA))
 ECO = "Guarda nel gestionale quanto ci deve la Rossetti Srl per la fattura 118 e dimmi se l'ha già pagata."
 def chat(t): return [{"role": "user", "content": t}]
-chk("la domanda ripetuta in testa sparisce", I.pulita(chat(ECO + "\n\n(Dal computer, non dall'utente: finestre aperte)"), "**" + ECO + "**\n\nÈ da pagare: 1.240,50 €.") == "È da pagare: 1.240,50 €.",
-    I.pulita(chat(ECO), "**" + ECO + "**\n\nÈ da pagare: 1.240,50 €."))
+chk("la domanda ripetuta in testa sparisce", I.da_mostrare(chat(ECO + "\n\n(Dal computer, non dall'utente: finestre aperte)"), "**" + ECO + "**\n\nÈ da pagare: 1.240,50 €.") == "È da pagare: 1.240,50 €.",
+    I.da_mostrare(chat(ECO), "**" + ECO + "**\n\nÈ da pagare: 1.240,50 €."))
 for d, r in ((ECO, ECO), (ECO, "La fattura 118 è da pagare.\n\nVuoi altro?"), ("Ciao, come va?", "Ciao, come va?\nBene!"), ("Ripeti: il gatto è sul tavolo di cucina", "Il gatto è sul tavolo di cucina\nEcco fatto.")):
-    chk("ma il resto non si tocca: " + r[:40], I.pulita(chat(d), r) == r, I.pulita(chat(d), r))
-chk("anche fra parentesi", I.pulita(lavoro(), "Ho letto la finestra (`pc_elementi`): mancano 12 €.") == "Ho letto la finestra: mancano 12 €.", I.pulita(lavoro(), "Ho letto la finestra (`pc_elementi`): mancano 12 €."))
-chk("a chi chiede degli strumenti si risponde", I.pulita(lavoro("Che strumenti hai? Anche pc_apri?"), "Ho `pc_apri`.\n\nAltro no.") == "Ho `pc_apri`.\n\nAltro no.")
+    chk("ma il resto non si tocca: " + r[:40], I.da_mostrare(chat(d), r) == r, I.da_mostrare(chat(d), r))
+chk("anche fra parentesi", I.da_mostrare(lavoro(), "Ho letto la finestra (`pc_elementi`): mancano 12 €.") == "Ho letto la finestra: mancano 12 €.", I.da_mostrare(lavoro(), "Ho letto la finestra (`pc_elementi`): mancano 12 €."))
+chk("a chi chiede degli strumenti si risponde", I.da_mostrare(lavoro("Che strumenti hai? Anche pc_apri?"), "Ho `pc_apri`.\n\nAltro no.") == "Ho `pc_apri`.\n\nAltro no.")
 F = "L'utente può esportare i dati."
-chk("se di utenti parla lui resta", I.pulita(lavoro("Che cosa può fare l'utente nel programma?"), F) == F)
-chk("se la frase sta nel documento letto resta", I.pulita(lavoro(letto="Manuale. L'utente può esportare i dati in ogni momento."), F) == F)
-chk("fuori dai lavori sul PC non si tocca", I.pulita(lavoro(strumento="ricerca_web"), F) == F and I.pulita([{"role": "user", "content": "ciao"}], F) == F)
-chk("la nota dell'app non passa per la richiesta", I.pulita(lavoro(nota="PROBLEMA (nota automatica dell'app, non dell'utente): x"), "L'obiettivo è completato: 40 righe.") == "40 righe."
-    or I.pulita(lavoro(nota="PROBLEMA (nota automatica dell'app, non dell'utente): x"), "L'obiettivo è completato: quaranta righe esportate.") == "Quaranta righe esportate.")
+chk("se di utenti parla lui resta", I.da_mostrare(lavoro("Che cosa può fare l'utente nel programma?"), F) == F)
+chk("se la frase sta nel documento letto resta", I.da_mostrare(lavoro(letto="Manuale. L'utente può esportare i dati in ogni momento."), F) == F)
+chk("fuori dai lavori sul PC non si tocca", I.da_mostrare(lavoro(strumento="ricerca_web"), F) == F and I.da_mostrare([{"role": "user", "content": "ciao"}], F) == F)
+chk("la nota dell'app non passa per la richiesta", I.da_mostrare(lavoro(nota="PROBLEMA (nota automatica dell'app, non dell'utente): x"), "L'obiettivo è completato: 40 righe.") == "40 righe."
+    or I.da_mostrare(lavoro(nota="PROBLEMA (nota automatica dell'app, non dell'utente): x"), "L'obiettivo è completato: quaranta righe esportate.") == "Quaranta righe esportate.")
 
+# ---------------------------------------------------------------- il manuale lo vede solo Jack
+for prima, dopo in (("Va bene di media rigidità: nello studio citato dal manuale, chi dormiva così stava meglio.", "Va bene di media rigidità: nello studio, chi dormiva così stava meglio."),
+                    ("Secondo il manuale di Jack, il limite è di 14 giorni.", "Il limite è di 14 giorni."),
+                    ("La guarnizione si cambia da soli e, come dice il manuale, costa pochi euro.", "La guarnizione si cambia da soli e costa pochi euro."),
+                    ("Ecco come fare, un passo alla volta, usando le informazioni che trovi nel manuale (ma senza citarlo).", "Ecco come fare, un passo alla volta."),
+                    ("Meglio di no. Il manuale dice che **la cera** rovina il parquet.", "Meglio di no. **La cera** rovina il parquet."),
+                    ("Stendi due mani sottili.\n\nHo verificato i fatti dal manuale di Jack sulle vernici: tempi e dosi sono giusti.", "Stendi due mani sottili.")):
+    chk("senza il manuale: " + prima[:40], I.pulita(prima, "che materasso compro?") == dopo, I.pulita(prima, "che materasso compro?"))
+for uguale_a_prima, domanda in (("Guarda il numero scritto nel manuale dell'auto.", "a quanto gonfio le gomme?"), ("Secondo il manuale, si preme per 5 secondi.", "cosa dice il manuale della caldaia sul reset?"),
+                                ("Controlla il manuale della lavatrice.", "come pulisco il filtro?"), ("Il manuale dell'auto dice che va cambiato ogni due anni.", "ogni quanto cambio il liquido dei freni?"),
+                                ("Ho controllato nel manuale della tua lavatrice: il filtro è in basso.", "dove sta il filtro?")):
+    chk("il manuale vero resta: " + uguale_a_prima[:40], I.pulita(uguale_a_prima, domanda) == uguale_a_prima, I.pulita(uguale_a_prima, domanda))
+
+chk("«Segui i passi del manuale»", I.pulita("Segui i passi del manuale e in breve ci entri:\n\n1. Scarica il programma.", "come entro nel raspberry?").startswith("Segui questi passi e in breve"))
+chk("«Jack analizza: …» non si vede", I.pulita("Jack analizza: bagno che perde, idraulico chiede il saldo. Prima di pagare devi scrivere i difetti, uno per uno.", "l'idraulico vuole il saldo")
+    == "Prima di pagare devi scrivere i difetti, uno per uno.")
+chk("se si parla di Jack resta", I.pulita("Jack risponde quando lo chiami. Così resti libero di fare altro intanto.", "come funziona Jack?").startswith("Jack risponde"))
+
+lista = "## Che cosa mettere in valigia\n- due maglioni\n- una giacca impermeabile con il cappuccio\n- un paio di scarpe comode"
+chk("la scheda sbagliata non si racconta", I.pulita("Qui sono elencate solo le regole per la spiaggia, quindi non si applicano alla tua settimana a Oslo. Le ignoro e preparo la lista.\n\n" + lista, "che metto in valigia?") == lista,
+    I.pulita("Qui sono elencate solo le regole per la spiaggia, quindi non si applicano alla tua settimana a Oslo. Le ignoro e preparo la lista.\n\n" + lista, "che metto in valigia?")[:200])
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

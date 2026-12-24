@@ -83,6 +83,11 @@ for frase in ("come faccio a migliorare le foto col telefono?", "quale app mi co
     ver(campi.campo(frase)[0] != campi.AZIONE, f"chiede come si fa, non di farlo: «{frase}»", campi.campo(frase))
 ver(campi.campo("spiegami meglio la seconda", ["idee per una cena veloce"]) == (campi.IDEE, 1) and campi.campo("rendila più corta", ["scrivi una mail al capo"])[1] == 2,
     "una spiegazione resta nel campo ma senza il suo modulo")
+for frase in ("ho comprato un vestito online, è arrivato martedì: quanti giorni ho per renderlo?", "mi è arrivata la raccomandata il 10 dicembre, quanti giorni ho per ritirarla", "entro quando va pagata l'imu",
+              "quanto tempo c'è per cambiare idea su un prestito"):
+    ver(campi.campo(frase) == (campi.DELICATO, 2), f"quanto tempo c'e' non e' un conto e basta: «{frase}»", campi.campo(frase))
+for frase, giusto in (("quanti giorni mancano a pasqua", campi.CONTI), ("quanti giorni ho di ferie se lavoro da 4 mesi", campi.CONTI), ("scrivimi un messaggio al fornitore per chiedere entro quando consegna", campi.TESTO)):
+    ver(campi.campo(frase)[0] == giusto, f"qui no: «{frase}» -> {giusto}", campi.campo(frase))
 ver(campi.campo("") == (campi.CHIACCHIERA, 0) and campi.campo(None, allegato=True)[0] == campi.RIASSUNTO, "messaggio vuoto e solo allegato: nessun errore")
 inizio = time.perf_counter()
 for x in tenuta["singoli"]:
@@ -415,5 +420,44 @@ ver(all(campi.e_un_saluto(f) for f in ("sei un robot?", "ma sei una persona vera
 ver(all(campi.e_un_saluto(f) for f in ("bravo", "Bravo Jack!", "ottimo lavoro", "sei un genio", "parli inglese?", "sai il napoletano?", "come ti chiami", "chi sei?", "how are you", "ciao, come stai?")) and not any(campi.e_un_saluto(f) for f in (
     "bravo, adesso fammi il riassunto", "ottimo ristorante a Roma", "sai l'inglese dei verbi modali?", "come va cotta la lonza", "grande guerra", "quanti anni hai per rinnovare la patente")),
     "«bravo» non cerca i bravi di don Abbondio, «parli inglese?» non cerca i verbi modali")
+# «Più deciso. mi scuso sempre» e sotto il messaggio: e' un testo da rifare, non una chiacchiera (24/12/2026).
+for f in ("più gentile: Marco, mandami i documenti entro oggi", "più deciso. mi scuso sempre\n\nCiao Paolo, scusa se ti disturbo, volevo sapere se hai visto il preventivo.", "troppo lungo, accorcialo: Gentile signora Brambilla, le scrivo per il corso.",
+          "meno formale\nBuongiorno Marta, con la presente le comunico che domani non potrò venire.", "lo vorrei più fermo\n\nBuonasera, se riuscisse a passare per la perdita del bagno mi farebbe un favore", "puoi renderlo meno freddo? \nBuongiorno, il corso è annullato. Saluti"):
+    ver(campi.campo(f) == (campi.TESTO, 2) and campi.in_altro_tono(f), f"da rifare in un altro tono: {f[:50]!r}", campi.campo(f))
+for f in ("più semplice: come si calcola la media ponderata?", "più caldo: Palermo o Catania a gennaio?", "troppo caldo in casa: come abbasso il riscaldamento?", "sistemo il giardino\nche piante metto al sole pieno e quali all'ombra?", "troppo freddo in camera\nla caldaia parte e si spegne dopo due minuti",
+          "Sistema solare: caratteristiche dei pianeti dal più vicino al più lontano", "mi sento più calma oggi\nieri invece ho pianto tutto il giorno e non so perché", "", None):
+    ver(not campi.in_altro_tono(f), f"parla d'altro: {str(f)[:50]!r}")
+# Il comando da solo, sopra o sotto il testo: «dimezzalo» faceva un riassunto, «lo mando così?» pure (24/12/2026).
+A_PAOLO = "Ciao Paolo, scusa se ti rompo ancora ma non mi hai ridato i soldi della cena, sono passati due mesi e ogni volta trovi una scusa nuova. Fammi sapere quando passi"
+TAVOLO = "Vendo tavolo in legno di noce, sei posti, usato poco e tenuto benissimo. Ha un piccolo graffio su una gamba che si vede appena. Ritiro a mano in zona stazione, prezzo 180 euro"
+for che, comandi in (("rifare", ("dimezzalo", "riducilo a metà", "taglialo un po'", "mettilo in bella", "toglimi le ripetizioni", "versione corta", "lo puoi accorciare?", "togli la parte sul graffio", "aggiungi che possono chiamarmi la sera", "in terza persona")),
+                     ("correggere", ("correggi", "me lo correggi?", "ci sono errori?", "me lo controlli?", "è scritto giusto?")), ("parere", ("come suona?", "lo mando così?", "è troppo aggressivo?", "posso mandarlo?", "cambieresti qualcosa?")),
+                     ("rispondere", ("cosa rispondo?", "come gli rispondo?", "aiutami a rispondere", "mi prepari una risposta?")), ("", ("riassumi", "traduci in inglese", "in tre righe", "di che parla?", "è una truffa?", "mettilo in una tabella"))):
+    for f in comandi:
+        esce = [campi.sul_suo_testo(q) for corpo in (A_PAOLO, TAVOLO) for q in (f"{f}\n\n{corpo}", f"{corpo}\n\n{f}", f"{f}: {corpo}")]
+        ver(set(esce) == {che}, f"da solo, sopra o sotto: {f!r} -> {che or 'niente'}", esce)
+ver(campi.sul_suo_testo(f"{A_PAOLO}\n\nva bene così?") == "parere" and campi.campo(f"{A_PAOLO}\n\nva bene così?") == (campi.DOMANDA, 2), "«va bene così?» sotto un messaggio a qualcuno: vuole un parere")
+# Un messaggio senza «ciao» ne' «saluti»: lo dicono la firma, o una parola per chiamare e il «tu» (24/12/2026).
+for corpo in ("Senti, è un mese che ti cerco e non rispondi mai. Se hai cambiato idea dimmelo e basta, non mi offendo. Paolo", "La rata di condominio la paghiamo tutti, la paghi anche lei. Non lo ripeto più.\nFranco Verdolini",
+              "Ascolta, ieri mi hai lasciato al ristorante come uno stupido e non hai nemmeno chiamato, non farlo mai più"):
+    for f in ("è troppo duro?", "sono troppo secco?", "va bene così?", "è troppo lungo?"):
+        for q in (f"{corpo}\n\n{f}", f"{f}\n\n{corpo}"):
+            ver(campi.sul_suo_testo(q) == "parere", f"un messaggio a qualcuno: {f} / {corpo[:30]!r}", campi.sul_suo_testo(q))
+for q in ("Senti Jack, ho dimenticato il pane fuori tutta la notte e adesso sembra un sasso, puoi dirmi se si recupera\n\nè troppo duro?", "ho cotto l'arrosto per due ore a 180 gradi e quando lo taglio si sbriciola tutto\n\nè troppo secco?",
+          "Ho scelto il materasso più rigido del negozio perché ho mal di schiena e dormo di lato\n\nè troppo duro?",
+          "Senti, puoi aiutarmi? Ho fatto il pane in casa e la crosta sembra un sasso, dimmi che cosa ho sbagliato\n\nè troppo duro?", "Senti, ti ricordi il materasso che ti dicevo ieri, l'ho provato stanotte e mi fa male la schiena\n\nè troppo duro?",
+          "Ho cotto l'arrosto due ore come diceva la ricetta e quando lo taglio si sbriciola tutto. Aiuto\n\nè troppo secco?"):
+    ver(campi.sul_suo_testo(q) == "", f"qui è la cosa, non il messaggio: {q[:40]!r}", campi.sul_suo_testo(q))
+for f in ("ho un divano in pelle bianca che si è macchiato di vino rosso, ho provato con il sapone e non va via. come lo sistemo", "ho una tenda troppo lunga, è due metri e ottanta e a me serve di due metri e mezzo perché tocca per terra\npiù corta",
+          "troppo freddo\nla caldaia parte e si spegne dopo due minuti, i termosifoni restano tiepidi e in casa ci sono 16 gradi", "Ho comprato una giacca online, è arrivata piccola e il venditore dice che non fa cambi. va bene così?",
+          "mia figlia ha 38 di febbre da ieri sera, le ho dato la tachipirina e adesso dorme tranquilla. va bene?", "aggiungi latte e uova alla lista della spesa\ne ricordami di passare in farmacia a prendere lo sciroppo per la bambina prima delle sette",
+          "correggi il tiro: ieri mi hai detto che il museo era aperto e invece era chiuso, adesso trovane uno aperto per domani mattina", "ho fatto 12 x 14 e mi viene 168, poi ho diviso per 3 e mi viene 56, alla fine ho aggiunto 9. è giusto?",
+          "posso mandarlo indietro?\nho preso un frullatore su internet tre giorni fa, l'ho provato una volta e fa troppo rumore", "scrivi la risposta giusta: quale di questi pianeti è il più grande tra Marte, Giove, Venere e Saturno", "accorcialo", "", None):
+    ver(campi.sul_suo_testo(f) == "", f"non e' un comando su un testo: {str(f)[:50]!r}", campi.sul_suo_testo(f))
+ver(campi.campo(f"guarda qua\n\n{TAVOLO}")[1] < 2, "un testo con una richiesta che non conosce: niente forma tirata a indovinare", campi.campo(f"guarda qua\n\n{TAVOLO}"))
+inizio = time.perf_counter()
+for f in ("più corto " * 3000, "a: " * 5000, ("ciao a tutti. " * 1500) + "\naccorcialo", "\n" * 9000 + "va bene?", "me lo puoi " * 2000):
+    campi.sul_suo_testo(f), campi.campo(f)
+ver(time.perf_counter() - inizio < 1.5, "veloce anche coi testi strani (comandi)", round(time.perf_counter() - inizio, 2))
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

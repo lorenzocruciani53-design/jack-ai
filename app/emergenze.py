@@ -51,6 +51,8 @@ _ADESSO: dict[str, tuple[str, str, str]] = {
     "Puzza di gas in casa": ("Niente luci, niente fiamme, e fuori di casa.", r"^(?!.*\b(?:scarico|macchina|auto|marmitta|motore|gpl)\b).*(?:\b(?:puzza|odore|sento|sente|fuga|perde|perdita)\b.{0,30}\bgas\b|\bgas\b.{0,40}\b(?:puzza|odore|sento|si sente|perde|aperto)\b)", ""),
     "Monossido di carbonio: sintomi e cosa fare": ("Fuori tutti all'aria aperta, e subito il 112.",
         r"(?=.*(?:monossido|caldaia|stufa|camino|braciere|scaldabagno|barbecue|carbonella|allarme|generatore))(?=.*(?:mal di testa|nausea|vomit\w+|gira(?:no)? la testa|girament\w+|sven\w+|sonnolen\w+|assonnat\w+|confus\w+|stordit\w+|suona|star\w* male|stiamo male|sta(?:nno)? male|debol\w+))", ""),
+    "Fumo o fiamme dal cofano: cosa fare subito": ("Accosta, spegni il motore e scendete tutti.",
+        r"^(?!.*\b(?:scarico|marmitta|sigarett\w+|fumare|fumatore)\b)(?=.*\b(?:cofano|motore|macchina|auto|automobile|cruscotto|abitacolo|furgone|camper|camion)\b)(?=.*\b(?:fumo|fuma|fumano|fiamm\w+|fuoco|brucia|bruciando|incendi\w*)\b)", ""),
     "Persona che prende la scossa": ("Non toccarlo: prima si stacca la corrente.",
         r"^(?!.*\b(?:ho preso|prendo|prendiamo|mi da|mi ha dato|mi dia)\b).*(?:(?:pres[oa]|prende|prendendo|beccat\w+|attaccat\w+).{0,40}(?:scossa|corrente|cavo|filo|presa)|folgorat\w+|(?:scossa|corrente).{0,60}(?:non (?:si stacca|risponde|molla|respira)|a terra|attaccat\w+))", ""),
     "Persona che rischia di annegare": ("Subito il 112, e non tuffarsi se non si è addestrati.",
@@ -84,6 +86,9 @@ _NON_TESTA = re.compile(
 # Per un animale ci vuole il veterinario: i passi scritti per una persona no (dentro un'auto al sole invece si').
 _ANIMALE = re.compile(r"\b(?:can[ei]|cagnolin\w+|cagnett\w+|gatt\w+|mici[oa]|cuccio\w+|conigli\w+|cricet\w+|pappagall\w+|cavall\w+|tartarug\w+)\b")
 _IN_AUTO = "Cane o bambino visto chiuso in un'auto al sole"
+# Quello che e' pericoloso per tutti quelli che sono li', cane compreso; e «da quando e' accesa la caldaia» vuol dire adesso (24/12/2026).
+_PER_TUTTI = frozenset((_IN_AUTO, "Monossido di carbonio: sintomi e cosa fare", "Puzza di gas in casa", "Incendio in casa o nel palazzo", "Fumo o fiamme dal cofano: cosa fare subito"))
+_DA_QUANDO_E_ACCESA = re.compile(r"\bda quando (?:\w+ |c'e ){0,3}?(?:acces\w+|accend\w+|funziona|va|parte|partit\w+|riscald\w+)\b")
 # Voci vicine, che parlano della stessa cosa quando non e' ancora successa: come non dimenticare un bambino in auto, come si usa il disgorgante.
 _PORTA_A = {"Bambino lasciato in auto al caldo": _IN_AUTO, "Disgorganti chimici, soda caustica e acido muriatico": "Prodotto chimico negli occhi o sulla pelle",
             "Mischiare la candeggina con altri prodotti": "Prodotto chimico negli occhi o sulla pelle", "Rilevatori di gas e di monossido: dove vanno messi": "Monossido di carbonio: sintomi e cosa fare"}
@@ -137,10 +142,10 @@ def cosa_fare(domanda: str, nota: str, vocale: bool = False) -> str:
     if not voci:
         return ""
     nome = _quella_giusta(voci[0]["nome"], piana)   # solo la prima: la seconda e' quella che ci somiglia
-    if (_NON_TESTA if nome == _TESTA else _NON_ADESSO).search(piana):
+    if (_NON_TESTA if nome == _TESTA else _NON_ADESSO).search(_DA_QUANDO_E_ACCESA.sub(" ", piana) if nome in _PER_TUTTI else piana):
         return ""
     prima, segni, coda = _ADESSO.get(nome) or ("", None, "")
-    if not segni or not segni.search(piana) or nome != _IN_AUTO and _ANIMALE.search(piana) or not (v := manuale.voce(nome)):
+    if not segni or not segni.search(piana) or nome not in _PER_TUTTI and _ANIMALE.search(piana) or not (v := manuale.voce(nome)):
         return ""
     passi = v["sapere"].rpartition("Cosa fare: ")[2]   # prima di quello la voce spiega che cos'e': adesso non serve
     passi = passi[0].upper() + passi[1:]

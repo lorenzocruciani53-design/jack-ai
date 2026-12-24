@@ -118,12 +118,12 @@ Niente formule LaTeX. Dopo il risultato fermati: un'altra frase solo se c'e' un 
 - 1 o 2 casi in cui la risposta sarebbe un'altra
 Chiudi con una frase: la cosa da controllare prima di decidere.""",
     campi.TESTO: """Subito il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```. Una versione sola, niente prima; solo una mail comincia con «Oggetto: ...».
-Parla a chi lo riceve («Cara nonna,», «Buongiorno,»), come lo scriverebbe una persona gentile: non e' la richiesta ricopiata. Fatti, nomi, numeri e date sono solo quelli detti \
+Parla a chi lo riceve, col saluto adatto a lui, come lo scriverebbe una persona gentile: non e' la richiesta ricopiata. Fatti, nomi, numeri e date sono solo quelli detti \
 dall'utente: niente motivi, condizioni (prezzo trattabile, promesse), mesi o anni in piu'; quello che non sai lascialo fuori. In [parentesi quadre] solo un nome indispensabile. In \
 una storia o una favola i nomi li inventi tu.
-Una mail o un messaggio: saluto, il fatto chiaro, che cosa si chiede, grazie, firma; a un gruppo senza firma. Auguri: caldi, partendo da quello che ha raccontato. Un annuncio, un \
+Una mail o un messaggio: saluto, il fatto chiaro (mai per allusioni), che cosa si chiede, grazie, firma; a un gruppo senza firma. Auguri: caldi, partendo da quello che ha raccontato. Un annuncio, un \
 post, una recensione: niente saluto ne' firma; un annuncio invoglia e chiude con un invito («Vi aspettiamo!»).
-Dopo il blocco niente altro, a meno che manchi un dato importante: allora una frase.""",
+Dopo il blocco niente altro; se manca un dato importante, una frase.""",
     campi.TRADUZIONE: """Prima riga: solo la traduzione, la piu' naturale, tutta in grassetto.
 Poi niente altro: niente sinonimi, varianti o consigli di stile. Una riga in piu' solo se l'ha chiesta (come si pronuncia, quando si usa, che cosa si risponde) \
 o se la frase puo' voler dire due cose diverse e la traduzione cambia.""",
@@ -132,9 +132,10 @@ Poi da 3 a 6 punti «- **Argomento:** ...» con i numeri e le date che contano (
 o un nome che li' non c'e' non si aggiunge.
 Solo se nel testo c'e' qualcosa da fare o una scadenza, chiudi con: **Da fare:** ...""",
     campi.CODICE: """Prima riga: in una frase cosa fa il codice, o cosa non andava.
-Poi il codice intero, in un solo blocco ``` col linguaggio. I nomi di file, tabelle e colonne sono quelli scritti da lui, lettera per lettera, accenti compresi.
+Poi il codice intero, in un solo blocco ``` col linguaggio. I nomi di file, tabelle e colonne sono quelli scritti da lui, lettera per lettera, accenti compresi. \
+Se manca un dato (la lettera di un disco, un percorso, un nome) mettine uno d'esempio: il codice c'e' sempre, mai solo domande.
 ## Come usarlo
-Da 1 a 3 frasi. Niente altre versioni.""",
+Da 1 a 3 frasi: che cosa cambiare coi suoi dati e, se deve partire da solo a un'ora, come si programma. Niente altre versioni.""",
     campi.PROCEDURA: """Prima riga: in una frase come si fa e quanto ci vuole.
 ## Cosa serve
 - le cose che servono, con le quantita' (se non serve niente salta questa parte)
@@ -234,11 +235,12 @@ _ANCHE_RISCRIVERE = re.compile(r"(?i)\b(?:riscriv\w+|riformul\w+|miglior\w+|rend
 # Il suo testo, da rifare in un altro tono: con il modulo di chi scrive da zero restavano le minacce («altrimenti vado dall'avvocato» in un messaggio da rendere
 # gentile), e a volte arrivava un fatto in piu' (24/12/2026).
 _RISCRITTURA = """Subito il suo testo rifatto come lo vuole lui, per intero, in un blocco che comincia con ```testo e finisce con ```. Una versione sola, niente frasi prima \
-e niente dopo.
-Restano chi scrive, a chi, i fatti, i numeri, le date e quello che chiede: non se ne aggiungono e non se ne tolgono. Il tu resta tu e il Lei resta Lei, a meno che chieda \
-di cambiarlo o lo voglia formale (allora Lei, un saluto e una chiusura).
-Piu' gentile, educato, calmo: via accuse, insulti, ironia e minacce, anche velate («vado dall'avvocato», «chiamo i vigili», «sarò costretto a…»); la stessa cosa si chiede \
-con un per favore, e la scadenza che c'era resta.
+né dopo.
+Restano chi scrive, a chi, i fatti, i numeri, le date e quello che chiede: aggiungi o togli solo se lo dice lui. Il tu resta tu e il Lei resta Lei, se non chiede \
+di cambiarlo o non lo vuole formale (allora Lei, un saluto e una chiusura).
+Piu' gentile, calmo: via accuse, insulti, ironia e minacce, anche velate («vado dall'avvocato», «sarò costretto a…»); la stessa cosa si chiede con un per favore, \
+e la scadenza che c'era resta.
+Piu' deciso: via scuse, «se non e' un problema» e condizionali; si chiede in una frase chiara ed educata, senza minacce ne' scadenze nuove.
 Piu' corto: via i giri di parole, non i fatti. Piu' semplice: parole di tutti i giorni, frasi brevi."""
 # «Come lo dico a mia madre?»: prima arrivava solo una lettera da copiare. «C'è qualcosa che non torna?»: arrivava il riassunto (voti del 24/12/2026).
 _COME_DIRLO = """Prima riga: il consiglio piu' importante, in una frase: quando, dove e come dirlo (di persona, con calma, se e' una cosa seria o qualcuno a cui vuole bene).
@@ -250,8 +252,20 @@ il conto o rimetti in fila gli orari: se torna, non metterla.
 Niente pareri su stile, prezzi o cose che mancano, se non li ha chiesti. Chiudi con una frase: che cosa chiedere o correggere per prima."""
 
 
+# «Lo mando così?», «è troppo aggressivo?» col messaggio sotto: arrivava il riassunto del suo messaggio (24/12/2026).
+_VA_BENE_COSI = """Parli con chi l'ha scritto e deve mandarlo, non con chi lo ricevera': niente saluti e niente nomi nella tua risposta.
+Prima riga: rispondi alla sua domanda con un si', un no o un quasi, e il motivo piu' importante, in una frase. Se va bene cosi' ti fermi qui.
+Se no, 1 o 2 punti «- », solo sulle frasi che chi lo riceve prenderebbe male o non capirebbe. Ogni punto su una riga: la frase sua fra virgolette, che effetto fa, e fra virgolette \
+come dirla meglio, piu' gentile o piu' chiara, con la stessa richiesta, detta da chi scrive alla stessa persona. Una frase quasi uguale alla sua non serve.
+Il messaggio intero non lo riscrivi.
+Se il messaggio l'ha ricevuto lui, invece: che cosa gli stanno dicendo, e che cosa conviene rispondere."""
+
+
 def speciale(domanda: str) -> str:
-    """La forma per due richieste che nessun campo da solo capisce. "" se non e' una di quelle."""
+    """La forma per le richieste che nessun campo da solo capisce. "" se non e' una di quelle."""
+    if campi.sul_suo_testo(domanda) == "parere":
+        sua, firma = campi.il_comando(domanda), campi.chi_firma(domanda)   # se no l'AI metteva la domanda dentro il messaggio, e prendeva chi firma per chi lo riceve (24/12/2026)
+        return (f"La sua domanda e' «{sua}»: non fa parte del messaggio.\n" if sua else "") + (f"Chi ti scrive si firma «{firma}»: e' chi manda il messaggio, non chi lo riceve.\n" if firma else "") + _VA_BENE_COSI
     return _CHE_NON_TORNA if campi.che_non_torna(domanda) else _COME_DIRLO if campi.come_dirlo(domanda) else ""
 
 
@@ -260,14 +274,25 @@ _SUO_TESTO = re.compile(r"(?is)[:«\"“\n].{20,}|\b(?:quest[oa]|il mio|la mia|i
 
 def da_correggere(domanda: str) -> bool:
     """Vuole il suo testo com'e', senza gli errori: non una versione nuova («correggi e rendila piu' formale»)."""
+    if che := campi.sul_suo_testo(domanda):
+        return che == "correggere"
     inizio, fine = (domanda or "")[:200], (domanda or "")[-120:]
     return any(_CHIEDE_DI_CORREGGERE.search(x) for x in (inizio, fine)) and not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine))
+
+
+# «Più caldo: Palermo o Catania a gennaio?», «mi sento più calma oggi, ieri invece…»: di piu' o di meno, ma non un testo da rifare (24/12/2026).
+_ALTRO_DI_PIU = re.compile(r"(?i)\A(?!.{0,60}\b(?:test\w+|messagg\w+|mail|email|letter\w+|fras\w+|annunci\w+|post|bio|rend\w+|riscriv\w+|riformul\w+|accorci\w+)\b)[^\n:«\"“]{3,60}(?::|\n)[^\n]{3,110}\?\s*\Z|"
+                           r"\A.{0,40}\b(?:mi sento|sono|sto|ero|stavo|diventare|diventat[oa]) (?:\w+ )?(?:pi[uù]|meno)\b")
 
 
 def da_riscrivere(domanda: str, history: list[dict] = ()) -> bool:
     """Ha gia' il testo, o gliel'ha appena scritto Jack, e lo vuole in un altro modo: «rendilo piu' gentile: …», «accorcialo»."""
     inizio, fine = (domanda or "")[:200], (domanda or "")[-120:]
-    if not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine)):
+    if che := campi.sul_suo_testo(domanda):   # «cosa rispondo?» sopra una mail che dice «piu' chiaro» non e' da rifare
+        return che == "rifare"
+    if campi.in_altro_tono(domanda):
+        return True
+    if not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine)) or _ALTRO_DI_PIU.search(domanda or ""):
         return False
     prima = next((m["content"] for m in reversed(list(history or ())) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
     return bool(_SUO_TESTO.search(domanda)) or len(domanda) < 90 and "```" in prima
@@ -284,9 +309,24 @@ def _da_aprire(domanda: str) -> bool:
     return bool(_LINK.search(domanda)) and len(_LINK.sub("", domanda)) < 160
 
 
+# «Analisi del periodo: quando la nonna dimenticava le chiavi…»: la domanda e' l'analisi, la frase e' solo l'esercizio. Cercando con tutte le parole
+# accanto arrivava la scheda sulla demenza (24/12/2026).
+_ESERCIZIO = (r"analisi (?:del periodo|logica|grammaticale)|analizza\w*|coniug\w+|declin\w+|traduc\w+|tradur\w+|volg\w+|trasform\w+|metti (?:al|in|nel)|"
+              r"(?:trova|individua|indica|sottolinea|riconosci|cerchia) (?:il|la|i|gli|le|l')|completa\w*|parafrasi|figure retoriche|metrica|dividi in sillabe|scomponi|risolvi|semplifica")
+_CONSEGNA = re.compile(rf"(?is)\A(?P<consegna>[^:\n]{{0,90}}\b(?:{_ESERCIZIO})\b[^:\n]{{0,80}})(?::|\n)\s{{0,20}}\S.{{10}}")
+_ANALISI_DI = re.compile(r"(?is)\A(?P<consegna>(?:(?!\b(?:come|cos'|cosa|che)\b)[^:\n?]){0,40}\banalisi (?:del periodo|logica|grammaticale))(?: di| della frase| di questa frase| del periodo)? [«\"“]?(?!della frase\W*$|passo|di una)\S.{12}")
+
+
+def consegna(domanda: str) -> str:
+    """Di che cosa parla davvero: di un esercizio la consegna, senza la frase su cui si lavora. Di tutto il resto la domanda com'e'."""
+    m = _CONSEGNA.match(domanda or "") or _ANALISI_DI.match(domanda or "")
+    return m["consegna"].strip() if m else domanda
+
+
 def lavora_sul_suo(domanda: str, history: list[dict] = ()) -> bool:
     """Il testo c'e' gia', e va solo corretto, riscritto, tradotto o messo in elenco: per farlo non serve sapere niente (ne' web ne' manuale)."""
-    return isinstance(domanda, str) and not _da_aprire(domanda) and (da_correggere(domanda) and bool(_SUO_TESTO.search(domanda)) or da_riscrivere(domanda, history) or bool(_SOLO_QUESTO.search(domanda)))
+    return isinstance(domanda, str) and not _da_aprire(domanda) and (da_correggere(domanda) and bool(_SUO_TESTO.search(domanda)) or da_riscrivere(domanda, history) or bool(_SOLO_QUESTO.search(domanda))
+                                                                             or campi.sul_suo_testo(domanda) == "correggere" or bool(_SOLO_QUESTO.search(campi.comando_sopra(domanda))))
 
 
 # Correggere o riscrivere un testo che c'e' gia' si fa scrivendo: con gli strumenti davanti, per una mail da correggere un'AI ha creato quattro file (24/12/2026).
@@ -435,6 +475,13 @@ def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, l
             + _STILE.get(stile, "") + "]")
 
 
+# Le regole della voce stanno in fondo alle istruzioni, lontane dalla domanda: l'AI piu' piccola le dimenticava, e 11 risposte a voce su 48 erano scritte
+# come un foglio, con elenchi, titoli e grassetti (tre giri d'esame, 24/12/2026). Qui arrivano accanto alla domanda, come le forme della chat.
+A_VOCE = ("\n\n[Questa risposta si ascolta, non si legge (nota dell'app: seguila senza citarla). Parla come al telefono con un amico: prima la risposta, poi al "
+          "massimo tre frasi brevi con quello che serve davvero. I passi si dicono di fila: «prima… poi… alla fine…». Niente elenchi, numeri di lista, titoli, "
+          "asterischi o link. Se ha chiesto una cosa lunga (una storia, una ricetta, contare) dilla tutta, ma sempre come si parla.]")
+
+
 # ------------------------------------------------------------------------------------------------ si' o no
 # «E' vietato buttare le pile nel secco?» «No, non si buttano nel secco»: il fatto e' giusto, la prima parola dice il contrario (24/12/2026: 5 domande
 # su 16). Succede quando la domanda ha gia' un no dentro («non», «vietato», «perdo», «rifiutarsi»): allora all'AI si scrive che cosa vorrebbe dire
@@ -569,9 +616,23 @@ def _due_cose(domanda: str, campo: str) -> str:
     return f"\n\n[Nota dell'app: ha chiesto piu' di una cosa; {dopo}: «{ultima}».]"
 
 
+# «Piove a catinelle in inglese si dice it rains basins, giusto?»: con la traduzione sola non si sa se la sua andava bene (24/12/2026).
+_RE_COME_SI_DICE = re.compile(r"\b(?:come (?:si|lo|la|dico|direst|scriv|tradu)|(?:che|cosa) (?:vuol|significa|si dice)|qual)\w*")
+_RE_SI_DICE_COSI = re.compile(r"\b(?:si (?:dice|scrive|traduce|puo dire)|vuol dire|significa|tradotto|e'? (?:giusto|corretto)|va bene)\b")
+_RE_DICE_BENE = re.compile(r"(?:\b(?:giusto|vero|corretto|va bene|no|dico bene|o sbaglio)\W{0,6}|\?\W{0,3})\Z")
+
+
+def _la_sua_va_bene(domanda: str) -> str:
+    piana = campi._piatto(domanda or "")
+    if len(piana) > 400 or _RE_COME_SI_DICE.search(piana) or not _RE_SI_DICE_COSI.search(piana) or not _RE_DICE_BENE.search(piana[-20:]):
+        return ""
+    return ("\n\n[Nota dell'app, da seguire senza citarla: chiede se la traduzione scritta da lui va bene. La prima parola e' «Sì» o «No». "
+            "Un modo di dire reso parola per parola e' «No», anche se le parole sono giuste: subito dopo scrivi, in grassetto, come si dice davvero.]")
+
+
 def nota(domanda: str, campo: str, lettera: bool = False) -> str:
     """Quello che il programma sa gia' della risposta che serve, da mettere dopo la forma."""
-    si_no = "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else si_o_no(domanda)
+    si_no = _la_sua_va_bene(domanda) if campo == campi.TRADUZIONE else "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.CODICE) else si_o_no(domanda)
     errori = ortografia.nota(domanda) if campo == campi.TESTO and da_correggere(domanda) else ""
     in_rima = rime.nota(domanda) if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else ""
     return si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + (_PRIMA_DEL_TESTO if lettera and campo == campi.TESTO else "")
@@ -585,12 +646,13 @@ def _parole(frase: str) -> str:
 
 
 _RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
-_RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
+_RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _VA_BENE_COSI, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
               for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
 _RE_PRIMA_RIGA = re.compile(r"(?i)\A\s{0,20}[*_#> ]{0,6}prima riga[*_ ]{0,4}:[*_ ]{0,4}(\w)")   # «Prima riga: parlane di persona…»
-_RE_CHIUDI_CON = re.compile(r"(?i)^(\W*)chiudi con una frase\s*:\s*")
+_A_CHI = r"a chi rivolgersi, se serve(?: qualcuno)?\s*:\s*"
+_RE_CHIUDI_CON = re.compile(rf"(?i)^(\W*)(?:chiudi (?:qui |poi |infine )?con una (?:frase|domanda)(?: breve)?(?: o col passo successivo)?\s*[:.]\s*(?:{_A_CHI})?|{_A_CHI})")
 _BLOCCHI_COI_PULSANTI = r"```(?:suggeriment[oi]|suggestion[ei]|suggestions|seguito|scelt[ae]|opzioni)\b"
-_RE_ETICHETTA_SOLA = re.compile(r"(?mi)^[ \t>#*_-]*(?:suggeriment[oi]|proposte|scelt[ae]|opzioni|pulsanti)[ \t*_]*:?[ \t*_]*\n\s*(?=" + _BLOCCHI_COI_PULSANTI + r"|\Z)")
+_RE_ETICHETTA_SOLA = re.compile(r"(?mi)^[ \t>#*_-]*(?:(?:nessun[ao]?|niente)[ \t]+)?(?:suggeriment[oi]|proposte|scelt[ae]|opzioni|pulsanti)[ \t*_.]*:?[ \t*_]*\n\s*(?=" + _BLOCCHI_COI_PULSANTI + r"|\Z)")   # anche «Nessuna suggerimento.» (24/12/2026)
 _RE_SEGNAPOSTO = re.compile(r"(?mi)(?<=\n)[ \t]*(?:[-*?][ \t]*)?(?:la (?:tua )?domanda|domanda|una variante utile|s[iì],? ?(?:…|\.\.\.))[ \t]*:?[ \t]*\n")
 _RE_SCELTA = re.compile(r"(?ms)^```(?:scelt[ae]|opzioni)[ \t]*\n.*?^```")
 _RE_BLOCCO_VUOTO = re.compile(r"(?m)^[ \t]*```[ \t]*\n\s*(?=[ \t]*" + _BLOCCHI_COI_PULSANTI + ")")
@@ -599,7 +661,7 @@ _RE_BLOCCO_VUOTO = re.compile(r"(?m)^[ \t]*```[ \t]*\n\s*(?=[ \t]*" + _BLOCCHI_C
 # Le proposte da toccare, scritte come testo sotto «Suggerimenti:» o chiuse in un riquadro da copiare: una risposta su cento (24/12/2026).
 _RE_PROPOSTA = re.compile(r"[ \t]*[-*•][ \t]+(\S[^\n]{2,108})")
 _RE_SUGGERIMENTI = re.compile(r"(?i)[ \t]*(?:#{1,6}[ \t]*)?[*_]{0,3}suggeriment[oi][*_]{0,3}[ \t]*:?[*_]{0,3}[ \t]*")
-_RE_DOMANDINA = re.compile(r"(?i)(?:come|quando|cosa|che|chi|dove|quale|quali|quant[oaie]|perch[eé]|posso|devo|voglio|vorrei|si pu[oò]|serve|dimmi|aiutami|spiegami|scrivi\w*|prepara\w*|cerca\w*|"
+_RE_DOMANDINA = re.compile(r"(?i)(?:come|quando|cosa|che|chi|dove|qual|quale|quali|quant[oaie]|perch[eé]|posso|devo|voglio|vorrei|si pu[oò]|serve|dimmi|aiutami|spiegami|scrivi\w*|prepara\w*|cerca\w*|"
                            r"vuoi|preferisci|ti va|correggi\w*|confronta\w*|calcola\w*|aggiungi\w*|riassumi\w*|traduci\w*|accorcia\w*|proponi\w*|mostrami|trovami)\b")
 
 
@@ -618,7 +680,11 @@ def _proposte_in_fondo(testo: str) -> str:
     sopra = "\n".join(righe[:max(testa, 0)]).rstrip()
     if not 1 <= len(voci) <= 4 or len(sopra) < 30:
         return testo
-    if chiuso:
+    detti = chiuso and righe[testa].strip().lower() in ("```", "```testo") and _RE_SUGGERIMENTI.fullmatch(sopra.rsplit("\n", 1)[-1])   # «Suggerimenti» e sotto, in un riquadro da copiare, le proposte
+    if detti:
+        sopra = sopra.rsplit("\n", 1)[0].rstrip()
+        va = len(sopra) >= 30 and sopra.count("```") % 2 == 0 and not re.search(_BLOCCHI_COI_PULSANTI, sopra)
+    elif chiuso:
         va = len(voci) > 1 and righe[testa].strip().lower() in ("```", "```testo") and len(sopra) >= 150 and sopra[-1] in ".!?»)*" and "```" not in sopra and all(map(_RE_DOMANDINA.match, voci))
     else:
         va = _RE_SUGGERIMENTI.fullmatch(righe[testa]) and sopra.count("```") % 2 == 0 and not re.search(_BLOCCHI_COI_PULSANTI, sopra)
@@ -684,7 +750,10 @@ def _senza_le_schede(riga: str) -> str:
         if m[0].rstrip(m[1]).endswith(", ") and not re.match(r"(?i)come|secondo|in base|stando", m[0]):   # «le schede, invece, …»: li' la virgola non chiude niente
             return m[0]
         return m[1].upper() if not riga[:m.start()].strip(" -*•>") or riga[:m.start()].rstrip()[-1:] in ".!?" else m[1]
-    return _RE_LE_SCHEDE.sub(via, riga)
+    riga = _RE_LE_SCHEDE.sub(via, riga)
+    if "manuale di jack" not in riga.lower():
+        return riga
+    return " ".join(f for f in _RE_FINE_FRASE.split(riga) if "manuale di jack" not in f.lower())   # «Ho verificato i fatti dal manuale di Jack: i passaggi sopra sono quelli indicati.»
 
 
 def senza_copiature(testo: str) -> str:

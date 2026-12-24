@@ -329,6 +329,11 @@ for _ in range(400):
         rotte.append((d, t, u, repr(e)))
 chk("parole a caso: nessun controllo si rompe, e nessuno si ferma a pensare", not rotte and not saltati.getvalue() and lento < 1.5, rotte[:1] or saltati.getvalue()[:300] or lento)
 from app import quale_fatto
+# «E al plurale?» dopo una declinazione non e' una persona a cui scrivere (24/12/2026); «e a Marta?» dopo un messaggio mandato davvero si'.
+ROSA = "Rosae, rosarum, rosis, rosas, rosae, rosis."
+chk("«e al plurale?» non e' un messaggio da mandare", not quale_fatto.taciute(ROSA, quale_fatto.cosa_manca([], "e al plurale?", "", False, False), "e al plurale?"))
+chk("«e al forno?» nemmeno", not quale_fatto.taciute("Al forno 40 minuti.", quale_fatto.cosa_manca([], "e al forno?", "", False, False), "e al forno?"))
+chk("«e a Marta?» dopo aver scritto a Paolo si'", [m.che for m in quale_fatto.taciute("Fatto.", quale_fatto.cosa_manca([], "e a Marta?", "Ho scritto a Paolo: arrivo alle 8.", False, False), "e a Marta?")] == ["scrivi"])
 with contextlib.redirect_stderr(io.StringIO()) as registro:
     vero, quale_fatto.cosa_manca = quale_fatto.cosa_manca, lambda *_a: 1 / 0
     e = letta("chiudi word ed excel", "Word è chiuso, parola d'ordine segreta.", dove="code", usati=chiuso("Word"))

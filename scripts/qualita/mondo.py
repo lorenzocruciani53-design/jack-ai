@@ -159,7 +159,8 @@ def entra(vere: bool, cartella: Path = RADICE, web_vero: bool = False, senza: tu
 
     webpage._host_consentito, webpage._cliente = _host, _cliente
     strumenti.httpx = SimpleNamespace(HTTPError=httpx.HTTPError,
-                                      AsyncClient=lambda **k: httpx.AsyncClient(**k, transport=httpx.MockTransport(_meteo)))
+                                      # Il meteo vero non vuole chiavi: col web vero risponde lui (fino al 24/12 nell'esame grande era sempre «non raggiungibile»).
+                                      AsyncClient=lambda **k: httpx.AsyncClient(**k) if fuori() else httpx.AsyncClient(**k, transport=httpx.MockTransport(_meteo)))
     if not web_vero:
         socket.getaddrinfo = _solo_servizi_ai(socket.getaddrinfo)
     return SimpleNamespace(ai_router=ai_router, promemoria=promemoria, provider_ai=provider_ai, quote_ai=quote_ai, storage=storage,

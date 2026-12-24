@@ -82,11 +82,25 @@ S.finisci("In freezer tre mesi.");
 ver(await finche(() => !inviandoOra && righe().length === 2 && righe()[1].textContent.includes("In freezer tre mesi.")), "e quella arriva intera", uno("#messaggi").textContent);
 ver(righe()[0].textContent.includes("mi correggo") && tutti("#messaggi .riga.utente").length === 2, "senza rovinare niente", uno("#messaggi").textContent);
 
+// 5b. Solo una parola scritta meglio (app/bozze.py), subito dopo la fine: aspetta che la pagina abbia finito, e non dice niente
+uno("#avviso").hidden = true;
+inputEl.value = "e fuori dal frigo?"; formEl.requestSubmit();
+await finche(() => S.manda && inviandoOra);
+S.manda({ t: "testo", d: "Fuori dal frigo durano due ore, se i avanzi sono caldi." });
+await pausa(300);
+S.chat[qui].push(m("user", "e fuori dal frigo?"), m("assistant", "Fuori dal frigo durano due ore, se gli avanzi sono caldi."));
+S.arriva({ t: "corretta", c: qui, i: S.chat[qui].length - 1, zitta: true });
+await pausa(300);
+S.finisci("Fuori dal frigo durano due ore, se i avanzi sono caldi.");
+await finche(() => !inviandoOra);
+ver(await finche(() => righe().at(-1).textContent.includes("gli avanzi sono caldi"), 5000), "la parola giusta arriva dopo la fine, e resta", righe().at(-1).textContent);
+ver(!uno("#messaggi").textContent.includes("se i avanzi") && !avvisoVisibile(), "senza avvisi", uno("#avviso").textContent);
+
 // 6. Messaggi che non ci sono piu', o che sono tuoi
 S.arriva({ t: "corretta", c: qui, i: 0 });
 S.arriva({ t: "corretta", c: qui, i: 77 });
 await pausa(200);
-ver(righe().length === 2 && tutti("#messaggi .riga.utente").length === 2, "se quel messaggio non c'e' piu' non succede niente");
+ver(righe().length === 3 && tutti("#messaggi .riga.utente").length === 3, "se quel messaggio non c'e' piu' non succede niente");
 '''
 
 righe = pagina_vera.prova(SCENARI, miei=("diretta.js", "chat-invio.js", "chat-messaggi.js", "moto.js"))

@@ -45,7 +45,7 @@ def con_regole(chiesto) -> bool:
     piana = _piana(chiesto)
     if _SENZA_REGOLE.search(piana) or _DA_MANDARE.search(piana) or _NON_LO_CHIEDE.search(piana) and not _LO_CHIEDE.search(piana):
         return False
-    return bool(_UN_TESTO.search(piana) and _HA_DELLE_REGOLE.search(piana) or _LO_CHIEDE.search(piana) and _HA_DELLE_REGOLE.search(piana) and re.search(r"\b(?:disdett|deleg|diffid|reclam|ricors)", piana)
+    return bool(_UN_TESTO.search(piana) and (_HA_DELLE_REGOLE.search(piana) or _RE_SE_NE_VA.search(piana)) or _LO_CHIEDE.search(piana) and _HA_DELLE_REGOLE.search(piana) and re.search(r"\b(?:disdett|deleg|diffid|reclam|ricors)", piana)
                 or _A_CHI.search(piana) and _E_UN_PROBLEMA.search(piana) or len(piana) <= 160 and "?" not in piana and _COMINCIA_COSI.match(piana) and not _DOMANDE.search(piana))
 
 
@@ -63,16 +63,26 @@ class Lettera:
     mai: re.Pattern | None
     dillo: str                     # la frase che va prima del testo
     avviso: tuple = ()             # quanto prima va mandata: (6, "mesi", la frase col giorno gia' contato, la frase se e' tardi). Vedi col_giorno
+    prima: tuple = ()              # le due frasi del testo, se lui vuole andarsene prima: il preavviso vero, e la richiesta. Vedi preavviso
 
 
-def _l(schede: str, *quando: str, mai: str = "", dillo: str = "", avviso: tuple = ()) -> Lettera:
-    return Lettera(tuple(s.strip() for s in schede.split(" + ") if s.strip()), tuple(re.compile(rf"\b(?:{q})") for q in quando), re.compile(rf"\b(?:{mai})") if mai else None, dillo, avviso)
+def _l(schede: str, *quando: str, mai: str = "", dillo: str = "", avviso: tuple = (), prima: tuple = ()) -> Lettera:
+    return Lettera(tuple(s.strip() for s in schede.split(" + ") if s.strip()), tuple(re.compile(rf"\b(?:{q})") for q in quando), re.compile(rf"\b(?:{mai})") if mai else None, dillo, avviso, prima)
 
 
 _DISDIRE = r"disdett|disdi[rc]|recess|reced|annull|chiuder|chiusura|cancella[rz]|interromp|rescind|rescission|uscire dal contratto"
 _RIVUOLE = r"rimbors|risarc|indennizz|compensazion|reclam|sollecit|contest|protest|soldi|riaver|restitu|ridar"
 _ROTTO = r"rott|guast|difett|non (?:si |mi |ci )?(?:funzion|accend|va\b|part|scald|raffredd|caric)|smesso di|ripar|perd(?:e|ita)\b|infiltr|muffa|umidita|allag"
+_IN_NEGOZIO = r"(?:in|dal|al|nel) (?:un |quel |questo |vostro |suo )?negozio\b(?! online)"
 _LASCIA = r"dimission|dimett|mi licenzio|licenziarmi"
+# «Da lunedi' non vengo piu'», «lascio il lavoro»: sono dimissioni anche senza dirlo, e una mail non basta nemmeno in prova (24/12/2026).
+_DAL_GIORNO = r"da(?:l|ll'|lla)? ?(?:\d|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|domani|oggi|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|prossim|settimana|mese)\w*"
+_NON_CI_VA_PIU = r"non (?:ci )?(?:vengo|verro|torno|tornero|vado|andro) piu"
+_CHI_COMANDA = r"(?:capo|titolare|datore|principale|azienda|ditta|responsabile|direttor\w+)"
+_SE_NE_VA = (rf"(?:lasci(?:o|are|ero)|mollo|mollare|mollero) (?:il |questo |quel )?(?:mio )?(?:lavoro|posto di lavoro)\b|{_NON_CI_VA_PIU} (?:a lavorare|al lavoro) {_DAL_GIORNO}|"
+             rf"{_CHI_COMANDA}\b.{{0,60}}\b{_DAL_GIORNO}.{{0,20}}\b{_NON_CI_VA_PIU}(?= (?:a lavorare|al lavoro)\b|[,.;:!?)]|$| (?:sono|perche|e|ma)\b)")
+_LASCIA += "|" + _SE_NE_VA
+_RE_SE_NE_VA = re.compile(rf"\b(?:{_SE_NE_VA})")
 _NON_E_UN_LAVORO = (r"associazion|president|consiglier|allenator|squadra|volontar|soci[oa]\b|rappresentant|coro\b|parrocchi|comitato|direttivo|carica\b|amministrator|sindac[oa]\b|assessor|club\b|pro ?loco|"
                     r"gia (?:dat|mandat|inviat|fatt|presentat)\w* .{0,12}online|online le ho gia|salutar|saluto|collegh")
 _LUCE_E_GAS = r"luce|gas\b|energia|elettric|acqua|enel\b|eni\b|plenitude|a2a\b|hera\b|iren\b|sorgenia|edison"
@@ -90,7 +100,7 @@ LETTERE = (
     _l("Dimissioni: come si danno e come si ritirano + Dimettersi con un figlio piccolo o in gravidanza", _LASCIA, r"figli|bambin|bimb|neonat|incint|gravidanz|maternit|partorit|parto\b",
        dillo="La lettera da sola non basta: le dimissioni valgono solo se le dai online su servizi.lavoro.gov.it, con SPID o CIE, oppure gratis con un patronato o un sindacato. "
              "In gravidanza, e fino ai 3 anni del figlio, vanno anche confermate all'Ispettorato del lavoro."),
-    _l("Dimissioni: come si danno e come si ritirano", _LASCIA, mai=r"scuola|comune\b|ospedal|asl\b|minister|carabinier|polizi|militar|esercito|insegnant|docent|maestr|collaborazion|partita iva|stage\b|tirocin",
+    _l("Dimissioni: come si danno e come si ritirano", _LASCIA, mai=r"padron\w+ di casa|affitt|appartament|cena\b|corso\b|riunion|scuola|comune\b|ospedal|asl\b|minister|carabinier|polizi|militar|esercito|insegnant|docent|maestr|collaborazion|partita iva|stage\b|tirocin",
        dillo="La lettera da sola non basta: le dimissioni valgono solo se le dai online su servizi.lavoro.gov.it, con SPID o CIE, oppure gratis con un patronato o un sindacato."),
     _l("Licenziare la badante o la colf: preavviso", r"licenzi|mandar\w* via|preavvis", r"colf\b|badant|domestic|baby ?sitter|donna delle pulizie|signora delle pulizie",
        dillo="Va dato anche il preavviso: sotto le 25 ore a settimana 8 giorni fino a 2 anni di lavoro e 15 oltre, da 25 ore in su 15 giorni fino a 5 anni e 30 oltre."),
@@ -124,7 +134,8 @@ LETTERE = (
     _l("Disdetta dell'affitto da parte dell'inquilino", _DISDIRE + r"|preavvis|lascio|lasciare", _CASA_IN_AFFITTO, mai=_ALTRI_AFFITTI + r"|assicurazion|polizza|mutuo|internet|fibra|luce|gas\b|abbonament|prenotazion",
        dillo="Va mandata per raccomandata o PEC con 6 mesi di preavviso (3 se è un contratto per studenti). Se il contratto non ti lascia uscire quando vuoi, ci va scritto anche un motivo grave, "
              "come un trasferimento di lavoro o una malattia.",
-       avviso=(6, "mesi", "Per andare via {quando} deve arrivare entro {entro}.", "Se arriva oggi, i 6 mesi finiscono {fine}: fino a quel giorno l'affitto si paga, a meno che il proprietario accetti di finire prima.")),
+       avviso=(6, "mesi", "Per andare via {quando} deve arrivare entro {entro}.", "Se arriva oggi, i 6 mesi finiscono {fine}: fino a quel giorno l'affitto si paga, a meno che il proprietario accetti di finire prima."),
+       prima=("Le comunico che lascio la casa con 6 mesi di preavviso.", "Vorrei però andare via {quando}: le chiedo se accetta di chiudere il contratto prima.")),
     _l("Casa in affitto: chi paga le riparazioni + Casa in affitto con muffa o guasti: pagare meno?", _ROTTO, r"padron\w+ di casa|proprietari|locator|affitt",
        dillo="Mandala per raccomandata o PEC, con le foto e un termine per riparare, e intanto continua a pagare l'affitto: smettere da soli è rischioso."),
     _l("Infiltrazioni dal piano di sopra: chi paga i danni", r"infiltr|perdita|perde\b|macchia|bagnat|acqua", r"vicin|piano di sopra|condomin|amministrat|soffitto",
@@ -157,7 +168,11 @@ LETTERE = (
        dillo="Scrivi al venditore, non al corriere: finché il pacco non è nelle tue mani il rischio è suo, e ti spettano un nuovo invio o i soldi."),
     _l("Pacco arrivato rotto o prodotto sbagliato", r"pacco|ordine|ordinat|articolo|consegn", r"rott|dannegg|sbagliat|divers|incomplet|manca", mai=r"bollett|padron|affitt",
        dillo="Paga il venditore, anche se il danno è successo nel viaggio: allega le foto dell'oggetto e dell'etichetta."),
-    _l("Ripensarci dopo un acquisto online: 14 giorni", _DISDIRE + r"|reso\b|rendere|restitu|ripens|diritto di recesso", r"online|internet|amazon|zalando|shein|temu\b|sito|acquist|comprat|ordine", mai=r"vinted|subito\b|wallapop|difett|rott|guast|dati\b|privacy|gdpr|account|" + _VOLA,
+    # Comprato in negozio: i 14 giorni non ci sono, e la lettera puo' solo chiedere una cortesia (nell'esame scriveva il recesso lo stesso, 24/12/2026).
+    _l("Garanzia, ripensamento e cambio merce: tre cose diverse", _DISDIRE + r"|reso\b|render|restitu|riport|ripens|cambi(?:o|ar\w*)\b|non mi (?:piac|va\b|sta\b)", _IN_NEGOZIO + r"|scontrino|alla cassa|di persona",
+       mai=r"online|internet|sito\b|amazon|zalando|shein|temu\b|vinted|caparra|acconto|ordinat|su misura|contratto|preventivo|finanziament|a rate|" + _ROTTO,
+       dillo="In negozio non ci sono 14 giorni per ripensarci: per legge valgono solo per gli acquisti online, al telefono o a domicilio. Il negozio può però accettare un cambio o un buono per cortesia, e questo testo glielo chiede."),
+    _l("Ripensarci dopo un acquisto online: 14 giorni", _DISDIRE + r"|reso\b|rendere|restitu|ripens|diritto di recesso", r"online|internet|amazon|zalando|shein|temu\b|sito|acquist|comprat|ordine", mai=_IN_NEGOZIO + r"|vinted|subito\b|wallapop|difett|rott|guast|dati\b|privacy|gdpr|account|" + _VOLA,
        dillo="Per un acquisto online hai 14 giorni dalla consegna per dirlo, senza dare motivi, e poi altri 14 per rispedire."),
     _l("Garanzia di legge: due anni, e risponde il negozio", r"garanzi|" + _ROTTO, r"negozi|venditor|mediaworld|unieuro|euronics|expert\b|amazon|comprat|acquistat|garanzi", mai=r"meccanic|officin|padron|affitt|condomin",
        dillo="Risponde il negozio, non la marca, per due anni dalla consegna: allega lo scontrino o un'altra prova dell'acquisto."),
@@ -274,6 +289,50 @@ def col_giorno(lettera: Lettera, chiesto: str, oggi: date) -> str:
     return f"{prima}. {frase} {dopo}" if punto else f"{lettera.dillo} {frase}"
 
 
+_NUMERI = {"un": 1, "uno": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5}
+_N = r"(un[oa]?|due|tre|quattro|cinque|\d{1,3}) (giorn[oi]|settiman[ae]|mes[ei])"
+_RE_PREAVVISO = re.compile(rf"(?i)\b{_N}( di preavviso)\b|\b(preavviso (?:di|pari a) ){_N}\b")
+_RE_PRESTO = re.compile(r"\b(?:(?:il|dal) mese prossimo|(?:la|dalla) settimana prossima|(?:a|per) fine mese|(?:tra|fra) (?:un|due|tre|1|2|3) mes[ei]|(?:tra|fra) (?:una|due|tre|qualche|\d) settiman[ae]|subito|(?:il prima|al piu presto) possibile|al piu presto)\b")
+_E_LO_SA = re.compile(r"\bcontratto\b.{0,40}\b(?:dice|prevede|c'e scritto|parla di|student|transitori)|\b(?:student\w+|transitori\w+|d'accordo|si e accordat\w+|gia parlat\w+)\b")
+
+
+def _giorni(n: str, unita: str) -> int:
+    return (_NUMERI.get(n.lower()) or int(n)) * {"g": 1, "s": 7, "m": 30}[unita[0].lower()]
+
+
+def preavviso(lettera: Lettera | None, chiesto: str, oggi: date) -> tuple[str, str]:
+    """(quanto preavviso ci vuole davvero, la nota per l'AI), se lui ne ha in mente uno piu' corto o vuole andarsene prima; se no ("", ""). «Lascio l'appartamento
+    il mese prossimo, tanto basta un mese di preavviso»: la frase in cima diceva sei mesi, e la lettera sotto uno (24/12/2026)."""
+    if not (lettera and lettera.prima):
+        return "", ""
+    piana, (quanto, unita) = _piana(chiesto), lettera.avviso[:2]
+    if _E_LO_SA.search(piana):
+        return "", ""
+    basta = quanto * {"giorni": 1, "mesi": 30}[unita]
+    corto = any(_giorni(m[1] or m[5], m[2] or m[6]) < basta for m in _RE_PREAVVISO.finditer(piana))
+    presto = m[0] if (m := _RE_PRESTO.search(piana)) else next((_il(d) for da, _, d, tipo in tempo._date(chiesto, oggi)
+                                                                if oggi < d < tempo._sposta(oggi, quanto, unita) and tipo != "vicina" and not _RE_LA_MANDO.search(chiesto[:da])), "")
+    if not (corto or presto):
+        return "", ""
+    vero, chiede = lettera.prima
+    # Le frasi gia' scritte, da copiare: con la spiegazione l'AI scriveva «le chiedo se accetta di chiudere il contratto con un preavviso di 6 mesi».
+    return f"{quanto} {unita}", (f"\n\n[Nota dell'app: il preavviso che ha in mente lui non basta. Nel testo ci sono queste due frasi, uguali, una dopo l'altra: «{vero}» «{chiede.format(quando=f'già {presto}' if presto[:3] in ('il ', 'l\'8', 'l\'1', 'tra', 'fra', 'a f') else 'il prima possibile')}» "
+                                 "Poi il motivo che ha detto lui. Di quando se ne va e dei mesi di preavviso il testo non dice altro.]")
+
+
+def col_preavviso(risposta: str, giusto: str) -> str:
+    """Nel testo da copiare il preavviso e' quello vero, se l'AI ne ha scritto uno piu' corto."""
+    if not giusto or "```" not in (risposta or ""):
+        return risposta
+    basta = _giorni(*giusto.split())
+
+    def metti(m: re.Match) -> str:
+        if _giorni(m[1] or m[5], m[2] or m[6]) >= basta:
+            return m[0]
+        return giusto + m[3] if m[1] else m[4] + giusto
+    return re.sub(r"```.*?```", lambda b: _RE_PREAVVISO.sub(metti, b[0]), risposta, flags=re.S)
+
+
 # ------------------------------------------------------------------------------------------- quello che si dice all'AI
 ACCANTO_A_UN_TESTO = ("\n\n[Nota dell'app: chiede un testo da scrivere, e lo riceve. Ma se le schede qui sopra dicono che quel testo non serve, che non basta, o che la cosa si fa in un "
                       "altro modo (per esempio online) o entro un certo giorno, diglielo prima del testo, in una o due frasi. Nel testo metti solo quello che serve a chi lo riceve.]")
@@ -322,6 +381,8 @@ def con_la_frase(risposta: str, dillo: str) -> str:
     """La risposta con la frase in cima, se l'AI non l'ha scritta (o l'ha cambiata). Quello che c'e' prima del testo e dice la stessa cosa se ne va."""
     if "present" in (risposta or "") or "comunicazione" in (risposta or ""):
         risposta = _RE_CON_LA_PRESENTE.sub(lambda m: m[1] + _COME_SI_DICE[m[2].lower()], risposta)   # «con la presente disdetto il contratto»
+    if dillo and "[" in (risposta or ""):   # una casella al posto del saluto: quello lo sa scrivere anche l'app
+        risposta = re.sub(r"(?im)^\[(?:saluto|saluti|formula di saluto)(?: iniziale)?\],?[ \t]*$", "Buongiorno,", risposta, count=1)
     if not dillo or not (risposta or "").strip() or _nuda(dillo) in _nuda(risposta):
         return risposta
     prima, recinto, dopo = risposta.partition("```")

@@ -116,6 +116,10 @@ for f, dentro, fuori in (
     ok(all(x in r for x in dentro) and not any(x in r for x in fuori), f"termini contati: {f}", r)
 for f in ("quando si rinnova il permesso?", "scade il 30 giugno 2027", "ciao", "dal 3 marzo al 5 aprile e poi il 9 maggio, quando lo faccio?", ""):
     ok(_tempo.scadenze(f, SCHEDE if f[:2] != "sc" else "", sera) == "", f"niente da contare: {f}", _tempo.scadenze(f, SCHEDE, sera))
+AVVISO = "\n- Avviso di una raccomandata in cassetta: Si ritira gratis all'ufficio postale. C'è tempo 30 giorni (15 per una Raccomandata 1, 6 mesi per multe e atti giudiziari), poi torna a chi l'ha mandata."
+for f in ("ho trovato in cassetta l'avviso di una raccomandata del 9 dicembre, quanto tempo ho?", "il postino mi ha lasciato l'avviso di una raccomandata il 9 dicembre, fino a quando la ritiro?"):
+    r = _tempo.scadenze(f, AVVISO, sera)
+    ok("30 giorni dopo è venerdì 8 gennaio 2027" in r, f"l'avviso della raccomandata, col giorno preciso: {f[:40]}", r)
 ok(_tempo.scadenze("il permesso scade il 30 giugno 2027, quando lo rinnovo?", "\n- Pasta: 80 grammi a testa.", sera) == "", "una scheda senza termini non aggiunge niente")
 # L'anno giusto quando non lo dice: «scade il 18 aprile, da quando la puo' rinnovare?» diventava il 2026 (24/12/2026). E «a fine giugno» e' una data.
 for f, giusta in (("la carta d'identità di mio padre scade il 18 aprile, da quando la può rinnovare?", "2027-04-18"), ("ho pagato 200 euro per il volo che parte il 3 febbraio, quando faccio il check-in?", "2027-02-03"),
@@ -124,6 +128,21 @@ for f, giusta in (("la carta d'identità di mio padre scade il 18 aprile, da qua
                   ("sono stato operato il 5 gennaio, quando posso guidare?", "2026-01-05")):
     dette = [d[2].isoformat() for d in _tempo._date(f, sera.date())]
     ok(dette == [giusta], f"l'anno giusto: {f}", dette)
+BOLLETTE = "\n- Bollette vecchie: per luce e gas i consumi di più di 2 anni prima sono prescritti."
+r = _tempo.scadenze("mi chiedono dei consumi di luce di tre anni fa, devo pagarli?", BOLLETTE, sera)
+ok("«tre anni fa» è più dei 2 anni detti qui sopra" in r and "2 anni prima" not in r and "2021" not in r and "2023" not in r, "quanto è vecchio, non una data ancora più indietro", r)
+r = _tempo.scadenze("mi chiedono dei consumi di luce di 14 mesi fa, devo pagarli?", BOLLETTE, sera)
+ok("«14 mesi fa» è meno dei 2 anni detti qui sopra" in r, "e se è più giovane lo dice", r)
+# «Un anno fa» non e' un giorno: con la data piena la risposta diceva «dal 24 dicembre» come se lo avesse detto lui (24/12/2026).
+GARANZIA = "\n- Garanzia: il venditore risponde entro 2 anni dalla consegna; si scrive entro 60 giorni dalla scoperta del difetto."
+for f, dentro, mai in (
+        ("ho comprato la lavatrice un anno fa e si è rotta, è in garanzia?", ("«un anno fa» è circa dicembre 2025", "2 anni dopo è circa dicembre 2027 (non ancora)", "mai una data piena"), ("23 dicembre", "partendo da")),
+        ("ho comprato il telefono due anni fa e si è rotto, è in garanzia?", ("2 anni dopo è circa dicembre 2026 (proprio adesso: conta il giorno preciso)",), ("23 dicembre",)),
+        ("ho comprato il forno sei anni fa e si è rotto, è in garanzia?", ("tutti i termini di qui sopra sono già passati",), ("circa dicembre 2022", "23 dicembre")),
+        ("ho comprato la lavatrice due settimane fa e si è rotta, è in garanzia?", ("partendo da mercoledì 9 dicembre 2026", "scrivi il giorno preciso"), ("circa",)),
+        ("sono nato 70 anni fa, sono ancora in garanzia?", (), ("Nota",))):
+    r = _tempo.scadenze(f, GARANZIA, sera)
+    ok(all(x in r for x in dentro) and not any(x in r for x in mai), f"quando la data è all'incirca: {f}", r)
 r = _tempo.scadenze("il contratto finisce a fine giugno, quando mando la disdetta?", "\n- Affitto: la disdetta va mandata almeno 6 mesi prima.", sera)
 ok("mercoledì 30 dicembre 2026" in r, "sei mesi prima di fine giugno", r)
 for f, giusta in (("ho comprato i biglietti per il 12 marzo, quando parto?", "12 marzo 2027"), ("ho preso le ferie dal 10 gennaio, quando torno?", "10 gennaio 2027"), ("ho comprato il telefono il 10 gennaio, quando finisce la garanzia?", "10 gennaio 2026"),

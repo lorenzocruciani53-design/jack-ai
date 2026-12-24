@@ -565,6 +565,9 @@ def _come_si_chiama(nome: str) -> str:
     return r"\b(?:" + "|".join(dict.fromkeys(x for x in (r"\s+".join(parole), prima) if x)) + r")\b"
 
 
+_HA_SCRITTO = re.compile(r"(?i)\b(?:scritt|mandat|inviat|rispost|avvisat|girat|inoltrat|messagg)")
+
+
 def _persone(passi: list, chiesto: str, prima: str, agito: bool) -> Manca | None:
     chiesti = _chiesti(chiesto)
     provati = {_piatto(r) for p, _ok, _e in passi for k in _MANDANO.get(p.split("(")[0], ()) for r in re.split(r"\s*[,;\n]\s*", _arg(p, k))}
@@ -598,7 +601,8 @@ def _persone(passi: list, chiesto: str, prima: str, agito: bool) -> Manca | None
         chiesti = {c: d or c not in sicuri for c, d in chiesti.items()}
     da_solo = not passi and _E_LUI.match(chiesto.replace("’", "'"))   # «e a Ennio?», senza fare niente
     if da_solo:
-        chiesti = {da_solo.group("e"): False}
+        # Se in questa chat non ha ancora scritto a nessuno e' un dubbio: «e al plurale?» dopo una declinazione non e' una persona (24/12/2026).
+        chiesti = {da_solo.group("e"): not _HA_SCRITTO.search(prima)}
     # «Di' a Marco, Paola e Gigi che si gioca, siamo tutti nel gruppo Mare»: scritto li', le persone dette prima lo sanno.
     scritti_li = [(da, a) for da, g, a in gruppi if any(_stessa(g, r) for r in scritti)]
     li = chiesto[:max((da for da, _a in scritti_li), default=0)] + " ".join(_FINE_NOMI.split(" " + m.group("e"))[0] for _da, a in scritti_li if (m := _LI_A.match(chiesto, a)))

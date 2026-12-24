@@ -26,6 +26,7 @@ ver("mettiti SUBITO al lavoro" in ai_router.SYSTEM_PROMPT_BASE if hasattr(ai_rou
 
 # --- i nomi degli strumenti non arrivano all'utente
 s = ai_router.senza_nomi_strumenti
+assert s("Vuoi usare la mail (posta_a_tanti) o il testo da copiare?") == "Vuoi usare la mail o il testo da copiare?", s("Vuoi usare la mail (posta_a_tanti) o il testo da copiare?")
 ver(s("Ho chiuso Paint. Uso il comando `pc_premi_tasti` per chiudere.") == "Ho chiuso Paint.", "frase col comando tolta")
 ver(s("Sto usando genera_immagine e poi te la mostro. Ecco la foto!") == "Ecco la foto!", "anche senza apici")
 codice = "Ecco:\n```python\ndef genera_immagine():\n    pass\n```\nFatto."

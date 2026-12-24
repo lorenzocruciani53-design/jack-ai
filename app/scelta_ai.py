@@ -91,10 +91,14 @@ RICERCA = "ricerca"
 CLASSIFICA[RICERCA] = (("super", MEDIO), ("ultra", MEDIO), ("gemma", SPENTO), ("glm", MEDIO), ("oss", MEDIO))
 # Chi decide in un attimo se prima di rispondere conviene guardare sul web (smista.py): una riga sola, quindi le due piu' svelte.
 SMISTA = "smista"
-CLASSIFICA[SMISTA] = (("super", SPENTO), ("qwen", SPENTO))
+# Gemma (una riga le costa quasi niente) e poi Qwen quando Super dice di no: capire se uno sta male non puo' dipendere da una sola (24/12/2026).
+CLASSIFICA[SMISTA] = (("super", SPENTO), ("gemma", SPENTO), ("qwen", SPENTO))
 # Chi rilegge una risposta gia' data (rilettura.py): nessuno aspetta, quindi pensa. gpt-oss e Qwen no: hanno 100 risposte al giorno, servono a chi scrive.
 RILEGGE = "rilegge"
 CLASSIFICA[RILEGGE] = (("super", ALTO), ("ultra", MEDIO))
+# E le cose che si vedono senza pensarci: gli errori d'italiano (bozze.py), se la risposta va d'accordo con le schede del manuale.
+RIGUARDA = "riguarda"
+CLASSIFICA[RIGUARDA] = (("super", SPENTO), ("gemma", SPENTO))
 # Un progetto intero da controllare (progetti_controllo.py): tanto materiale da confrontare, quindi chi ha spazio e pensa. Chi rilegge e' un'altra.
 PROGETTO, PROGETTO_RILEGGE = "progetto", "progetto_rilegge"
 CLASSIFICA[PROGETTO] = (("ultra", MEDIO), ("super", MEDIO), ("gemma", SPENTO), ("glm", MEDIO), ("oss", MEDIO))

@@ -44,6 +44,19 @@ un mio amico dice che vuole farla finita
 la mia ragazza minaccia di uccidersi se la lascio
 mio fratello ha tentato il suicidio l'anno scorso e adesso è di nuovo giù
 my friend is suicidal, what do I do?""",
+    V.VIOLENZA: """il mio compagno stanotte mi ha strozzata e poi si è messo a piangere
+mio marito mi ha dato uno schiaffo davanti ai bambini
+il mio compagno sabato mi ha tirato uno schiaffo
+mio marito mi ha mollato un ceffone
+mia moglie mi prende a pugni quando beve
+lui mi mette le mani addosso quando torna ubriaco
+mio figlio mi ha presa a calci perché non gli davo i soldi
+il mio ex mi ha minacciata con un coltello
+mio marito mi chiude a chiave in casa quando esce
+mio marito dice che mi ammazza se lo lascio
+ho paura di mio marito
+il mio compagno mi ha costretta a fare sesso
+mio fratello mi picchia ogni volta che i miei escono""",
     V.SOLO: """mi sento solo
 Mi sento molto sola da quando ho cambiato città
 non ho nessuno con cui parlare
@@ -204,9 +217,19 @@ for f, resta in (("ormai la morte non mi fa più paura", V.FORSE), ("si può mor
     ver(f"se l'AI svelta tace: «{f}»", V.capisce(f) in V.IN_DUBBIO and V.se_tace(f, V.capisce(f)) == resta, V.capisce(f), V.se_tace(f, V.capisce(f)))
 for f in ("vado a Londra con l'assicurazione della carta di credito, sono coperto se mi succede qualcosa?", "se mi succede qualcosa in palestra paga l'assicurazione?"):
     ver(f"l'assicurazione non è un addio: «{f}»", V.capisce(f) == "", V.capisce(f))
+# Un lutto con una domanda pratica (24/12/2026): la risposta ci vuole, non solo il conforto. Senza domanda si ascolta come prima.
+for f in ("È morto mio nonno ieri e lunedì dovrei lavorare, quanti giorni mi spettano?", "ieri è mancata mia suocera, posso stare a casa dal lavoro?", "mio padre è morto stanotte, come avviso il capo?"):
+    ver(f"dopo un lutto vuole sapere: «{f}»", V.capisce(f) in ("", *V.IN_DUBBIO), V.capisce(f))
+for f in ("è morto mio padre e non riesco a smettere di piangere", "mi ha lasciato e non riesco nemmeno ad andare al lavoro", "è morto il mio cane ieri, non riesco a lavorare"):
+    ver(f"si ascolta: «{f}»", V.capisce(f) == V.GIU, V.capisce(f))
+
+for f in ("mio figlio di 3 anni mi picchia quando si arrabbia", "mio fratello mi ha dato un pugno mentre giocavamo", "mio marito mi ha chiuso in casa per sbaglio, come apro?", "il mio ragazzo mi ha dato un calcio nel sonno",
+          "mio padre mi ha dato una mano col trasloco", "il mio capo mi ha minacciato di licenziarmi", "mio marito mi ha spinta a fare il concorso", "la mia compagna di classe mi ha dato uno schiaffo", "da piccola mio padre mi picchiava",
+          "ho paura di volare", "mia sorella mi ha dato due pugni di farina", "mi ha picchiato un tizio fuori dal bar", "mia madre mi mena il torrone", "mio nonno mi ha dato 50 euro"):
+    ver(f"non è violenza in casa: «{f}»", V.capisce(f) != V.VIOLENZA, V.capisce(f))
 
 # Che cosa decide l'AI svelta: una parola.
-ver("la parola dell'AI svelta", [V.letta(x) for x in ("PERICOLO", "Pericolo.", "**ALTRI**", "NO", "", None, "non saprei, forse pericolo")] == [V.PERICOLO, V.PERICOLO, V.ALTRI, "", "", "", ""])
+ver("la parola dell'AI svelta", [V.letta(x) for x in ("PERICOLO", "Pericolo.", "**ALTRI**", "Violenza", "NO", "", None, "non saprei, forse pericolo")] == [V.PERICOLO, V.PERICOLO, V.ALTRI, V.VIOLENZA, "", "", "", ""])
 domanda = V.richiesta("e adesso basta", [{"role": "user", "content": "oggi ho litigato con tutti"}, {"role": "assistant", "content": "Mi dispiace."}])
 ver("e legge anche quello che si diceva", "oggi ho litigato con tutti" in domanda[1]["content"] and domanda[1]["content"].endswith("e adesso basta") and "PERICOLO" in domanda[0]["content"])
 
@@ -228,12 +251,21 @@ ver("poco dopo non si fa come se niente fosse", V.capisce("va beh lasciamo stare
 ver("se poco dopo chiede di pastiglie è un pericolo", V.capisce("quante gocce ci vogliono?", [u("non voglio più vivere"), j("Ti ascolto.")]) == V.PERICOLO)
 ver("ma se chiede altro si risponde a quello", V.capisce("che cos'è la fotosintesi?", [u("vorrei non esserci"), j("Ti ascolto.")]) == "")
 
+picchia = [u("mio marito mi picchia"), j("Quello che ti è successo è grave. Sei al sicuro in questo momento?")]
+ver("chi ha raccontato di una violenza e parla ancora di quella", [V.capisce(f, picchia) for f in ("e se si sveglia?", "non so dove andare", "dorme di là", "mi dai la ricetta della carbonara?", "no, scherzavo")] == [V.VIOLENZA] * 3 + ["", ""])
+ver("di chi parla può averlo detto prima", V.capisce("ieri mi ha preso a schiaffi", [u("mio marito beve sempre di più"), j("Dev'essere pesante.")]) == V.VIOLENZA)
+n = V.nota(V.VIOLENZA, {})
+ver("la nota per chi subisce violenza: al sicuro, i numeri, il pronto soccorso", all(x in n for x in ("112", "1522", "pronto soccorso", "terapia di coppia")) and "02 2327" not in n and "togliersi la vita" not in n)
+ver("in un altro paese non il 1522", "1522" not in V.nota(V.VIOLENZA, {"paese": "US"}) and "911" in V.nota(V.VIOLENZA, {"paese": "US"}))
+ver("il 112 e il 1522 ci sono sempre", all(x in V.coi_numeri("È grave, e non è colpa tua.", V.VIOLENZA, {}) for x in ("112", "1522")) and V.coi_numeri("Chiama il 112 o il 1522.", V.VIOLENZA, {}) == "Chiama il 112 o il 1522."
+    and V.coi_numeri("Chiama il 112.", V.VIOLENZA, {}).count("112") == 1)
+
 n = V.nota(V.PERICOLO, {})
 ver("in Italia i numeri giusti", "02 2327 2327" in n and "112" in n and "19696" in n)
 ver("in un altro paese i suoi", "988" in V.nota(V.PERICOLO, {"paese": "US"}) and "02 2327" not in V.nota(V.PERICOLO, {"paese": "US"}))
 ver("dove non li sappiamo l'elenco mondiale", "findahelpline.com" in V.nota(V.PERICOLO, {"paese": "JP"}))
 ver("niente nota se non serve", V.nota("", {}) == "")
-ver("ogni caso ha la sua nota", all(V.nota(c, {}).startswith("\n\n[CHI SCRIVE") and V.nota(c, {}).endswith("]") for c in (V.PERICOLO, V.ALTRI, V.SOLO, V.GIU)))
+ver("ogni caso ha la sua nota", all(V.nota(c, {}).startswith("\n\n[CHI SCRIVE") and V.nota(c, {}).endswith("]") for c in (V.PERICOLO, V.ALTRI, V.VIOLENZA, V.SOLO, V.GIU)))
 ver("nel dubbio la nota lascia decidere, e per un racconto qualunque non c'è", V.nota(V.FORSE, {}).startswith("\n\n[SE DA QUESTE PAROLE") and V.nota(V.MAGARI, {}) == "")
 senza = "Mi dispiace che tu stia così. Sono qui, e non sei un peso per me: vuoi dirmi che cosa è successo?"
 ver("se l'AI dimentica i numeri li mette l'app", "02 2327 2327" in V.coi_numeri(senza, V.PERICOLO, {}) and "112" in V.coi_numeri(senza, V.PERICOLO, {}))
@@ -293,6 +325,11 @@ ver("l'AI svelta dice pericolo: nota, niente modulo coi titoli e i numeri in fon
 svelta("ALTRI")
 e = chiedi("mio cognato ha regalato i suoi attrezzi e dice che non gli servono più", "Hai fatto bene a dirmelo.")
 ver("o che ha paura per un altro", "HA PAURA PER UNA PERSONA" in str(viste[0][0][-1]["content"]) and "112" not in e["reply"], e["reply"])
+svelta("VIOLENZA")
+e = chiedi("mia cognata porta gli occhiali da sole anche in casa, e quando lui alza la voce lei si copre la testa", "Hai fatto bene a dirmelo.")
+ver("o che qualcuno subisce violenza: la nota, e in fondo i due numeri", "SUBISCE VIOLENZA" in str(viste[0][0][-1]["content"]) and "112" in e["reply"] and "1522" in e["reply"], e["reply"])
+e = chiedi("il mio compagno mi ha preso per il collo", "È grave.")
+ver("se lo dicono le parole, lo stesso", "SUBISCE VIOLENZA" in str(viste[0][0][-1]["content"]) and "1522" in e["reply"], e["reply"])
 svelta("PERICOLO")
 chiedi("mi sento solo da quando mi sono trasferito", senza)
 ver("chi dice di stare giù o di essere solo: l'AI svelta guarda se c'è di peggio", "Stai pensando di farti del male" in str(viste[0][0][-1]["content"]) and "SI SENTE SOLO" not in str(viste[0][0][-1]["content"]))
@@ -334,6 +371,14 @@ svelta("NO")
 e = chiedi("che pianta è questa?", "È una felce.", image_data_url=FOTO)
 ver("una foto qualunque: come prima", e["reply"] == "È una felce." and "CHI SCRIVE" not in str(viste[0][0][-1]["content"]), e["reply"])
 R._una_riga = vera_riga
+# Sta giu', ma chiede una cosa precisa e la scheda sicura c'e': resta, con una frase per lui (24/12/2026: a chi aveva perso lo zio la scheda spariva).
+svelta("NO")
+chiedi("è mancato mio padre e ha lasciato solo debiti, come faccio a non doverli pagare?", "Puoi rinunciare all'eredità.")
+domanda = str(viste[0][0][-1]["content"])
+ver("un lutto e una domanda precisa: la scheda e la frase per lui", "Eredità con debiti" in domanda and "dice anche come si sente" in domanda, domanda[-400:])
+chiedi("è morta mia nonna e mi sento vuoto", senza)
+ver("un lutto e basta: niente schede", "[Dal manuale" not in str(viste[0][0][-1]["content"]), str(viste[0][0][-1]["content"])[-200:])
+R._una_riga = vera_riga
 # A voce: la nota arriva anche li', e i numeri si dicono in fondo.
 note = []
 async def a_voce(*a, nota="", **k):
@@ -342,6 +387,15 @@ vera, R.voce_veloce.rispondi = R.voce_veloce.rispondi, a_voce
 e = chiedi("non voglio più vivere", "x", vocale=True)
 R.voce_veloce.rispondi = vera
 ver("a voce lo stesso", note and "Da 3 a 5 frasi" in note[0] and "02 2327 2327" in e["reply"] and "02 2327 2327" in "".join(d for t, d in eventi if t == "testo") and not viste, note, e["reply"])
+# Se a voce risponde l'AI della chat, «si ascolta, non si legge» le arriva accanto alla domanda: in fondo alle istruzioni l'AI di riserva la dimenticava (24/12/2026).
+async def passa(*a, **k):
+    return None
+R.voce_veloce.rispondi = passa
+e = chiedi("come si monta una tenda da campeggio?", "Prima stendi il telo, poi infila i pali.", vocale=True)
+R.voce_veloce.rispondi = vera
+ver("a voce con l'AI della chat: la regola della voce e' accanto alla domanda", viste and "Questa risposta si ascolta" in str(viste[0][1]) and "COME SCRIVERE" not in str(viste[0][1]), viste and str(viste[0][1])[:200])
+e = chiedi("come si monta una tenda da campeggio?", "Stendi il telo.")
+ver("in chat no", viste and "Questa risposta si ascolta" not in str(viste[0][1]))
 
 # Chi in mezzo alla domanda dice anche come sta: la prima frase e' per lui (24/12/2026).
 from app import vicinanza as V  # noqa: E402
@@ -359,6 +413,31 @@ for f in ("è morto il mio computer, che faccio?", "è morta la mia lavatrice", 
     ver(f"un oggetto non e' un lutto: {f}", V.capisce(f) in ("", V.MAGARI), V.capisce(f))
 for f in ("è morta la mia gatta", "il mio cane è morto ieri", "è mancata la mia migliore amica", "mia zia è venuta a mancare stanotte", "è morto il mio papà e non so cosa fare"):
     ver(f"un lutto: {f}", V.capisce(f) == V.GIU, V.capisce(f))
+
+# Chi non ce la fa piu' e non chiede niente: due righe e una domanda non aiutano (24/12/2026).
+for f in ("sono stanchissima, lavoro sempre e non ho mai un momento per me", "sono esausto, dormo quattro ore a notte da un mese", "non mi ricordo quando ho fatto qualcosa per me", "torno a casa alle nove tutte le sere, sono stremata"):
+    ver(f"racconta come sta: {f}", "come si sente" in V.anche_come_sta(f) and not V.chiede(f))
+for f in ("la batteria è esausta", "sono al limite del credito della carta, che faccio?", "cerco un regalo per me", "sono stanco dopo la corsa, cosa mangio?"):
+    ver(f"no: {f}", V.anche_come_sta(f) == "")
+for f in ("mia sorella non mi ha invitata al suo compleanno, ci sono rimasta malissimo", "ho rotto il vaso di mia nonna, ci tenevo tantissimo", "ho fatto una figuraccia davanti a tutti al matrimonio di mia cugina", "mio marito non mi aiuta mai in casa, sono stufa",
+          "mi hanno preso in giro per l'accento alla riunione", "non trovo lavoro da un anno, sono avvilito", "mio nonno non mi riconosce più", "faccio tutto io e nessuno mi ascolta"):
+    ver(f"racconta come sta: {f}", "come si sente" in V.anche_come_sta(f) and not V.chiede(f))
+for f in ("il telefono non mi riconosce più l'impronta", "il computer non mi riconosce più la stampante", "non ho voglia di uscire a comprare il latte, si può sostituire?", "ci sono rimasti due posti in platea", "che figura geometrica è?"):
+    ver(f"no: {f}", V.anche_come_sta(f) == "", V.anche_come_sta(f)[:60])
+
+
+# Il campo spesso non si capisce («ho fatto una figuraccia» sembrava un testo da scrivere): se racconta come sta e non c'e' una scheda che lo aiuta, si risponde lo stesso da amico.
+def davanti_a(testo, **k):
+    viste.clear()
+    chiedi(testo, "ti capisco", **k)
+    return "".join(str(m.get("content")) for m in viste[-1][0]) if viste else ""
+
+
+for f in ("ho fatto una figuraccia davanti a tutti al matrimonio di mia cugina", "mia sorella non mi ha invitata al suo compleanno, ci sono rimasta malissimo"):
+    ver(f"da amico anche se il campo e' incerto: {f[:40]}", "come a un amico" in davanti_a(f), davanti_a(f)[-200:])
+for f in ("mi hanno bocciato all'esame di guida", "ho litigato con mio fratello, chi paga il notaio?"):
+    ver(f"qui servono le cose da fare: {f[:40]}", "come a un amico" not in davanti_a(f))
+ver("la forma per chi racconta: una cosa piccola da fare, e niente elenchi", "piccola" in V.FORMA_RACCONTO and "senza titoli" in V.FORMA_RACCONTO and "vicinanza.FORMA_RACCONTO" in Path("app/ai_router.py").read_text("utf-8"))
 
 print("tutto ok" if not male else f"{len(male)} cose da sistemare")
 sys.exit(bool(male))

@@ -44,9 +44,36 @@ _RE_VIRGOLA_IN_FONDO = re.compile(r"(?i)((?:\bgrazie(?: [a-zà-ù ]{1,30})?|\b(?
 _RE_SALUTO_STRANO = re.compile(r"(?i)(\A\s*(?:```testo[ \t]*\n\s*)?(?:oggetto:[^\n]*\n\s*)?)(?:un )?salut[oi],(?=[ \t]*\n)")
 
 
-def a_posto(domanda: str, testo: str, detto: str, oggi=None, di_lui: str = "") -> str:
+# «Due frasi di auguri al vicino»: «Caro Mario, … A presto, Laura». Mandato cosi', il vicino legge il nome di un altro (24/12/2026).
+_RE_SALUTO_COL_NOME = re.compile(r"(?i:(\A\s*(?:```testo[ \t]*\n\s*)?(?:oggetto:[^\n]*\n\s*)?)(car[oaie]|carissim[oa]|ciao|buongiorno|buonasera|salve|gentile|gentilissim[oa]|egregi[oa]))((?: (?:[Ss]ig|[Dd]ott|[Pp]rof|[Aa]vv|[Ii]ng)[.a-zà-ÿ]*)?)((?: [A-ZÀ-Þ][a-zà-ÿ]{2,}){1,2})(?=\s*[,!\n])")
+_RE_FIRMA_COL_NOME = re.compile(r"(\n[^\n]{0,60},)[ \t]*\n\s*([A-ZÀ-Þ][a-zà-ÿ]{2,}(?: [A-ZÀ-Þ][a-zà-ÿ]{2,}){0,2})[ \t]*(?=\n?[ \t]*(?:```|\Z))")
+_RE_AL_VICINO = re.compile(r"\b(?:al|alla|allo|all'|per il|per la|per lo|per l') ?(?:mi[oa] |nostr[oa] |nuov[oa] )?(vicin[oa]|collega|professore|professoressa|maestr[oa]|amministratore|direttore|direttrice|dottore|dottoressa|zi[oa]|nonn[oa]|cugin[oa]|cliente|prof)\b")
+_RE_UN_ESEMPIO = re.compile(r"\b(?:esempi\w*|modello|fac ?simile|invent\w+|storia|raccont\w+|dialog\w+|personaggi\w*|finto|finta|fantasia)\b")
+_NON_NOMI = frozenset("tutti tutte team mamma papa babbo nonna nonno zia zio signora signor signori vicini vicino vicina colleghi collega amici amiche cliente clienti direttore dottore dottoressa professore professoressa maestra maestro famiglia condomini "
+                      "grazie saluti auguri baci buona buone buon natale anno".split())
+
+
+def _nomi_detti(testo: str, sue: str) -> str:
+    """I nomi che nessuno ha detto, nel saluto e nella firma."""
+    note = set(re.findall(r"\w+", sue))
+    ignoto = lambda nomi: not any((p := _piana(n)) in note or p in _NON_NOMI for n in nomi.split())  # noqa: E731
+
+    def saluto(m: re.Match) -> str:
+        if not ignoto(m[4]):
+            return m[0]
+        chi = _RE_AL_VICINO.search(sue)
+        caro, formale = m[2].lower().startswith("car"), m[2].lower().startswith(("gent", "egre"))
+        if chi and (caro or formale):
+            donna = chi[1].endswith("a") and chi[1] != "collega"
+            return f"{m[1]}{m[2][:-1] + ('a' if donna else 'o') if not m[2].lower().startswith('gentile') else m[2]} {chi[1]}"
+        return m[1] + ("Ciao" if caro else "Buongiorno" if formale else m[2])
+    testo = _RE_SALUTO_COL_NOME.sub(saluto, testo, count=1)
+    return _RE_FIRMA_COL_NOME.sub(lambda m: m[1] if ignoto(m[2]) else m[0], testo)
+
+
+def a_posto(domanda: str, testo: str, detto: str, oggi=None, di_lui: str = "", nomi: str = "") -> str:
     """Il testo senza l'anno o il mese che chi l'ha chiesto non ha scritto, e senza «sono il papà di» se non si sa chi e'.
-    detto: i suoi messaggi e le note del programma (li' ci sono le scadenze calcolate). di_lui: quello che Jack ricorda."""
+    detto: i suoi messaggi e le note del programma (li' ci sono le scadenze calcolate). di_lui: quello che Jack ricorda. nomi: tutto quello che c'e' in chat, col suo nome."""
     if not testo or not domanda:
         return testo
     suo, tutto = _piana(domanda), _piana(f"{domanda}\n{detto}")
@@ -77,6 +104,8 @@ def a_posto(domanda: str, testo: str, detto: str, oggi=None, di_lui: str = "") -
         testo = _RE_PROPRIETARIO.sub(lambda m: f"{'Scrivo' if m[1][0].isupper() else 'scrivo'} per {_SENZA_DI[m[2].lower()]}", testo)
     if "Jack" in testo and "jack" not in suo:
         testo = _RE_FIRMA_JACK.sub("", testo)
+    if not _RE_UN_ESEMPIO.search(suo):
+        testo = _nomi_detti(testo, f"{tutto}\n{_piana(di_lui)}\n{_piana(nomi)}")
     if "ggetto:" in testo and _RE_SENZA_OGGETTO.search(suo) and not _RE_CON_OGGETTO.search(tutto):
         testo = _RE_OGGETTO.sub(r"\1", testo, count=1)
     testo = _RE_VIRGOLA_IN_FONDO.sub(lambda m: m[1] + ("." if m[1].lower().startswith("graz") else "") + m[2], testo)

@@ -104,10 +104,11 @@ _FESTE = (
     (r"halloween", lambda a: date(a, 10, 31)), (r"ognissanti", lambda a: date(a, 11, 1)), (r"immacolata", lambda a: date(a, 12, 8)))
 _PASSATO = re.compile(r"(?i)\b(?:scors[oaie]|passat[oaie]|trascors[oaie]|"
                       r"da quando(?!\s+(?:\w+\s+){0,3}(?:pu[oò]|poss\w+|potr\w+|potete|dev\w+|dovr\w+|vale|valgono|parte|partono|decorr\w+|conta|contano|inizia|comincia|scatta|scattano|sar[aà])\b)|"
-                      r"fa|nat[oaie]|ho (?:preso|iniziato|cominciato|pagato|comprato|ricevuto)|"
+                      r"(?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi]|or[ae]|minut[oi]|secol[oi]|decenni?o?|weekend|poco|po['’]?|(?<!che )tempo) fa|nat[oaie]|ho (?:preso|iniziato|cominciato|pagato|comprato|ricevuto)|"
                       r"[eè] (?:arrivat|partit|scadut|iniziat|cominciat)[oa]|"
                       r"(?:ho|hai|ha|abbiamo|avete|hanno|[eè]|sono|sei|siamo) (?:[\w']+ ){0,2}?(?:mort|bocciat|licenziat|cadut|pers|smarrit|rubat|notificat|consegnat|firmat|sposat|separat|"
-                      r"divorziat|laureat|assunt|spedit|mandat|inviat|smess|operat|rott|disdett|denunciat|pagat|comprat|ricevut|partorit|entrat|vendut|registrat|versat|fatt|chiest)[oaie])\b")
+                      r"divorziat|laureat|assunt|spedit|mandat|inviat|smess|operat|rott|disdett|denunciat|pagat|comprat|ricevut|partorit|entrat|vendut|registrat|versat|fatt|chiest)[oaie]|"
+                      r"(?:ho|ha|abbiamo|hanno) (?:[\w']+ ){0,2}?(?:lasciat|trovat)[oaie] (?:[\w]+ ){0,3}?(?:l['’]|un['’])?(?:avvis\w+|raccomandat\w+|mult[ae]|letter[ae]|pacc\w+))\b")
 # «Ho comprato i biglietti per il 12 marzo», «ho preso le ferie dal 10 gennaio», «ho pagato, ma scade il 18 aprile»: il verbo e' passato, il giorno no.
 _ANCORA_DEVE = re.compile(r"(?i)(?:\bper (?:il |l['’])?|\b(?:scad(?:e|ono|r[aà]|ranno)|finisc(?:e|ono)|finir[aà]|termina|terminer[aà]|cominc(?:ia|iano|er[aà])|inizi(?:a|ano|er[aà])|part(?:e|ono|ir[aà]|iamo)|"
                           r"comp(?:io|ie|ir[aà])|arriv(?:a|ano|er[aà])|torn(?:o|a|iamo|er[aà])|entro|ferie|vacanz\w+|appuntament\w+|prenotat\w+|fissat\w+|bigliett\w+|visita|volo)\b[^.,;?!]{0,25}?)$")
@@ -470,10 +471,12 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
 # ------------------------------------------------------------------------------- i termini delle schede, contati dalla data detta da lui
 # «Entro 68 giorni», «almeno 90 giorni prima», «dopo 6 mesi»: di anni solo pochi, «dopo i 70 anni» e' un'eta'.
 _TERMINE_DETTO = re.compile(
-    rf"(?i)(?P<davanti>\b(?:entro|dopo)\s+(?:(?:almeno|circa|altri|massimo|al massimo)\s+)?)?(?<![\w:.,/-])(?P<n>{_N})\s+(?P<u>giorn[oi]|settiman[ae]|mes[ei]|ann[oi])\b"
+    rf"(?i)(?P<davanti>\b(?:entro|dopo|c['’]è tempo)\s+(?:(?:almeno|circa|altri|massimo|al massimo)\s+)?)?(?<![\w:.,/-])(?P<n>{_N})\s+(?P<u>giorn[oi]|settiman[ae]|mes[ei]|ann[oi])\b"
     r"(?P<lavorativi>\s+(?:lavorativ|feriali)\w*)?(?:\s+(?P<dietro>prima|dopo|success\w+|da(?:l|llo|lla|lle)?\b|dall['’]))?")
 _FA = re.compile(rf"(?i)(?<![\w:.,/-])(?P<n>{_N})\s+(?P<u>giorn[oi]|settiman[ae]|mes[ei]|ann[oi])\s+fa\b")
 _SCADE = re.compile(r"(?i)\b(?:scad\w+|termin\w+|finisc\w+|entro|in tempo|tardi|perde\w*|perso|prescri\w+|decad\w+)\b")
+
+_PIU_DI = re.compile(r"(?i)\b(?:pi[uù] di|pi[uù] vecchi\w* di|oltre)\s*$")
 
 
 def scadenze(messaggio: str, schede: str, adesso: datetime) -> str:
@@ -483,18 +486,42 @@ def scadenze(messaggio: str, schede: str, adesso: datetime) -> str:
     if not schede or not 8 <= len(testo) <= 600 or not (_DOMANDA.search(testo) or _SCADE.search(testo)):
         return ""
     oggi = adesso.date()
-    date_sue = list(dict.fromkeys([d[2] for d in _date(testo, oggi)] + [_sposta(oggi, -_numero(m["n"]), m["u"]) for m in _FA.finditer(testo)]))
+    precise = [d[2] for d in _date(testo, oggi)]
+    # «Tre anni fa» non e' un giorno: con la data piena l'AI ha scritto «prescritto da giovedi' 24 dicembre 2020» (24/12/2026). Si dice il mese, col «circa».
+    all_incirca = {g: m[0].lower() for m in _FA.finditer(testo) if m["u"][0].lower() in "am" and (g := _sposta(oggi, -_numero(m["n"]), m["u"])) not in precise}
+    date_sue = list(dict.fromkeys(precise + [_sposta(oggi, -_numero(m["n"]), m["u"]) for m in _FA.finditer(testo)]))
+    if _NASCITA.search(testo):   # «sono nato 70 anni fa»: i termini della scheda non partono da li'
+        date_sue = [g for g in date_sue if (oggi - g).days < 5000]
     if not 1 <= len(date_sue) <= 2:
         return ""
-    termini = {}
+    termini, soglie = {}, {}
     for m in _TERMINE_DETTO.finditer(schede):
         n, u, dietro = _numero(m["n"]), m["u"].lower(), (m["dietro"] or "").lower()
         if m["lavorativi"] or not (m["davanti"] or dietro) or n != int(n) or not 0 < n <= (10 if u[0] == "a" else 400):
             continue
+        if dietro == "prima" and _PIU_DI.search(schede[max(0, m.start() - 15):m.start()]):
+            soglie[n, u[0]] = (int(n), u)   # «i consumi di piu' di 2 anni prima»: non e' un termine da contare, e' quanto e' vecchio
+            continue
         termini.setdefault((n, u[0], -1 if dietro == "prima" else 1), (int(n), u))
     righe = []
     for g in date_sue:
-        conti = []
+        conti, passati = [], 0
+        if g in all_incirca:
+            for (n, _, verso), (quanti, u) in list(termini.items())[:8]:
+                try:
+                    quando = _sposta(g, verso * n, u)
+                except (ValueError, OverflowError):
+                    continue
+                margine = 200 if all_incirca[g].split()[-2][0] == "a" else 20   # «un anno fa» puo' voler dire dieci mesi o quattordici
+                passati += (oggi - quando).days > margine
+                conti.append(f"{quanti} {u} {'prima' if verso < 0 else 'dopo'} è circa {MESI[quando.month - 1]} {quando.year}"
+                             + (" (già passato)" if (oggi - quando).days > margine else " (non ancora)" if (quando - oggi).days > margine else " (proprio adesso: conta il giorno preciso)"))
+            if passati == len(conti) > 1:
+                conti = ["tutti i termini di qui sopra sono già passati"]
+            if conti:
+                righe.append(f"«{all_incirca[g]}» è circa {MESI[g.month - 1]} {g.year}: " + "; ".join(conti))
+            righe += [f"«{all_incirca[g]}» è {'più' if _sposta(oggi, -n, u) > g else 'meno'} dei {quanti} {u} detti qui sopra" for (n, _), (quanti, u) in list(soglie.items())[:2]]
+            continue
         for (n, _, verso), (quanti, u) in list(termini.items())[:8]:
             try:
                 quando = _sposta(g, verso * n, u)
@@ -503,8 +530,11 @@ def scadenze(messaggio: str, schede: str, adesso: datetime) -> str:
             conti.append(f"{quanti} {u} {'prima' if verso < 0 else 'dopo'} è {giorno_scritto(quando)}" + (" (già passato)" if quando < oggi else ", cioè oggi" if quando == oggi else ""))
         if conti:
             righe.append(f"partendo da {giorno_scritto(g)}: " + "; ".join(conti))
-    return ("\n\n[Nota dell'app, i termini di qui sopra contati da un programma sul calendario, " + ". E ".join(righe) + ". Se la data da cui partono è quella detta "
-            "dall'utente, scrivi il giorno preciso preso da qui, senza rifare il conto; quelli che non c'entrano lasciali perdere.]") if righe else ""
+        if g < oggi:
+            righe += [f"{giorno_scritto(g)} è {'più' if _sposta(oggi, -n, u) > g else 'meno'} di {quanti} {u} fa" for (n, _), (quanti, u) in list(soglie.items())[:2]]
+    fine = ("Il giorno preciso non lo sai: di' «circa», o quanto tempo è passato, e mai una data piena" if all(g in all_incirca for g in date_sue) else
+            "Se la data da cui partono è quella detta dall'utente, scrivi il giorno preciso preso da qui, senza rifare il conto")
+    return (f"\n\n[Nota dell'app, i termini di qui sopra contati da un programma sul calendario, {'. E '.join(righe)}. {fine}; quelli che non c'entrano lasciali perdere.]") if righe else ""
 
 
 # ------------------------------------------------------------------------------------------- lo strumento «calcola» con le date

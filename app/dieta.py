@@ -311,11 +311,53 @@ def istruzioni(testo: str, parole: str, tenuti: set[str], tutti: set[str], su_ja
     return "\n\n".join(restano)
 
 
-def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = False, senza: bool = False) -> tuple[list[dict], list[dict] | None]:
+# Una domanda e basta (un fatto, una legge, come si fa una cosa): le regole per usare gli strumenti, le novita' e i limiti di Jack la confondono e basta.
+_NON_PER_UNA_DOMANDA = ("Rispondi a domande,", "RICERCA SUL WEB", "CONTI, ORA", "LINK, MEMORIA", "COME RAGIONI", "In questa chat non comandi", "Limiti veri", "Non inventare funzioni",
+                        "COME FUNZIONA JACK", "IMPOSTAZIONI (ingranaggio", "PIANI: ", "ACCESSO E SICUREZZA", "COSE UTILI DA SAPERE", "REGOLA N.1")
+_PER_UNA_DOMANDA = ("NON MENTIRE MAI. Se una cosa non la sai, dillo. Non dire di aver fatto, controllato, letto o cercato qualcosa se in questa risposta non l'hai fatto con uno strumento.\n\n"
+                    "COME RAGIONI: capisci lo scopo vero, non solo le parole, e rispondi a tutto quello che chiede, anche alla cosa detta di passaggio. Se c'e' un pericolo (gas, corrente, farmaci, sostanze, "
+                    "batterie, truffe) dillo per primo. I fatti che hai davanti (manuale, pagine lette, conti dell'app) valgono piu' di quello che ricordi. Un numero, una data o una regola di cui non sei "
+                    "certo e che non hai davanti si cerca con ricerca_web, o si dice che va controllata e dove. I conti si fanno con calcola. Fai una domanda solo se senza non si puo' rispondere.")
+_PER_RISPONDERE = frozenset({"ricerca_web", "leggi_pagina_web", "calcola", "ricorda_informazione"})
+
+
+# «Che piano ho?», «mi puoi chiamare domani?», «come ti collego la posta?»: forse parla di Jack, e allora le cose dette qui sopra servono. Le formule di cortesia non contano.
+_CORTESIA = re.compile(r"(?i)\b(?:mi |ci )?(?:puoi|potresti|sai|sapresti|riesci a|riusciresti a|sei capace di) (?:mica )?(?:dir|spiegar|aiutar|consigliar|dar|fare? un|elencar|riassumer|calcolar|suggerir|indicar|come|cosa|se|quant\w+|qual\w*|quando|dove|perch[eé])\w*|"
+                       r"\bsecondo te\b|\b(?:cosa|che) ne pensi\b|\bmi (?:dici|spieghi|aiuti|consigli|dai)\b|\bti (?:chiedo|ringrazio|spiego|prego|dico)\b|\bhai (?:qualche|un) (?:consiglio|idea|suggerimento)\w*|\bgrazie\b|\bciao\b")
+_FORSE_SU_JACK = re.compile(r"(?i)\b(?:tu|ti|te|tuo|tua|tuoi|tue|sei|hai|puoi|sai|riesci|potresti|jack|app|abbonament\w+|pian[oi]|plus|pro|max|gratis|gratuit\w+|credit[oi]|messagg\w+|limit[ei]|impostazion\w+|notific\w+|account|"
+                            r"profilo|chat|voc[ei]|vocal\w+|microfono|sfondo|tema|widget|colleg\w+|connett\w+|memoria|ricord\w+|dimentic\w+|privacy|squadra|team|telegram|alexa|promemoria|sveglia|agenda|calendario|impegn[io]|appuntament\w+|"
+                            r"chiam\w+|telefonat\w+|mail|email|posta|whatsapp|schermo|computer|pc|file|cartell\w+|disegn\w*|immagin[ei]|foto|video|music\w+|canzon\w+|accend\w+|spegn\w+|apri\w*|manda\w*|invia\w*)\b")
+
+
+def _una_domanda(messages: list[dict], tools: list[dict]) -> tuple[list[dict], list[dict]]:
+    """La richiesta per una domanda e basta: quattro strumenti (e l'elenco degli altri), poche regole."""
+    testo, tutti = domanda(messages), {_nome(t) for t in tools}
+    tenuti = (tutti & _PER_RISPONDERE) | (tutti & gia_in_uso(messages)) | per_la_domanda(testo, tutti)
+    fuori = [_nome(t) for t in tools if _nome(t) not in tenuti]
+    scelti = [t for t in tools if _nome(t) in tenuti] + ([_altri(fuori)] if fuori else [])
+    restano, messa = [], False
+    for par in messages[0]["content"].split("\n\n"):
+        p = par.strip()
+        if p.startswith(_NON_PER_UNA_DOMANDA) or _NOVITA_CON_DATA.match(p) or p.startswith(_SU_JACK):
+            if not messa:
+                restano.append(_PER_UNA_DOMANDA)
+                messa = True
+            continue
+        tema = next(((r, nomi) for titolo, r, nomi in _A_TEMA if p.startswith(titolo)), None)
+        if tema and not tema[0].search(testo):
+            continue
+        restano.append(par)
+    return [{**messages[0], "content": "\n\n".join(restano)}, *messages[1:]], scelti
+
+
+def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = False, senza: bool = False, una_domanda: bool = False) -> tuple[list[dict], list[dict] | None]:
     """La stessa richiesta, a dieta. I messaggi e gli strumenti dati non si toccano: torna una copia leggera. senza: basta scrivere (formato.senza_strumenti)."""
     if not tools or not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str):
         return messages, tools
     saluto = e_un_saluto(messages)
+    if (una_domanda and not (su_jack or senza or saluto or _rimandato(messages)) and len(tools) > _MINIMO_PER_TAGLIARE
+            and not _FORSE_SU_JACK.search(_CORTESIA.sub(" ", " ".join(t[:1500] for t in _di_utente(messages)[-2:])))):
+        return _una_domanda(messages, tools)
     scelti = [] if saluto or senza and not _rimandato(messages) else scegli(messages, tools)
     tutti, tenuti, parole = {_nome(t) for t in tools}, {_nome(t) for t in scelti}, domanda(messages)
     testo = istruzioni(messages[0]["content"], parole, tenuti, tutti, su_jack, saluto,

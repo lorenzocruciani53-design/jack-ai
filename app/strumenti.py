@@ -85,13 +85,25 @@ def _sconto_o_aumento(testo: str) -> str:
     return f"({_sconto_o_aumento(m.group(1))})*(1{m.group(2)}{m.group(3)}/100)"
 
 
+def _come_si_scrive(testo: str) -> str:
+    """Il conto scritto all'italiana: «20% di 135», «1/3 di 90», «la metà di 45», «12 x 13», «1.250,50 € + 30 euro», «1.250.000 / 4»."""
+    testo = re.sub(r"\s*(?:€|\b(?:euro|eur)\b)|€\s*", " ", testo, flags=re.I).strip(" =?")
+    testo = re.sub(r"(?<![\d.,])\d{1,3}(?:\.\d{3}){1,4},\d{1,12}(?![\d.,])", lambda m: m[0].replace(".", "").replace(",", "."), testo)
+    testo = re.sub(r"(?<![\d.,])\d{1,3}(?:\.\d{3}){2,5}(?![\d.,])", lambda m: m[0].replace(".", ""), testo)   # «1.250» da solo resta com'e': puo' essere 1,25
+    testo = re.sub(r"\b(?:il |l')?(\d{1,12}(?:[.,]\d{1,12})?) ?% (?:di|del|dei|degli|della|su|of) (?=[\d(])", r"(\1/100)*", testo, flags=re.I)
+    testo = re.sub(r"\b(\d{1,12}) ?/ ?(\d{1,12}) (?:di|dei|of) (?=[\d(])", r"(\1/\2)*", testo, flags=re.I)
+    testo = re.sub(r"\b(?:la )?met[aà] di (?=[\d(])", "0.5*", testo, flags=re.I)
+    testo = re.sub(r"\b(?:il )?(doppio|triplo) di (?=[\d(])", lambda m: "2*" if m[1].lower() == "doppio" else "3*", testo, flags=re.I)
+    return re.sub(r"(?<!\b0)(?<=[\d)]) ?[xX] ?(?=[\d(])", "*", testo)
+
+
 def calcola(espressione: str, adesso: datetime | None = None) -> str:
     """Un conto esatto, anche con date e ore (tempo.py). adesso: nel fuso dell'utente, per «oggi» e «domani»."""
     if len(espressione or "") > 1000:   # prima di tutto: le ricerche qui sotto su migliaia di cifre fermerebbero Jack
         return "Espressione vuota o troppo lunga."
     if (con_date := tempo.calcola(espressione, adesso)) is not None:
         return con_date
-    testo = (espressione or "").strip().replace("^", "**").replace("×", "*").replace("÷", "/")
+    testo = _come_si_scrive((espressione or "").strip().replace("^", "**").replace("×", "*").replace("÷", "/"))
     # La virgola e' decimale (2,5), tranne dentro min/max/round dove serve come separatore
     # di argomenti (es. min(2,5) = minimo tra 2 e 5, non 2.5).
     if not re.search(r"\b(min|max|round)\s*\(", testo, re.I):

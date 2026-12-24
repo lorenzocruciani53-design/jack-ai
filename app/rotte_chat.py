@@ -780,7 +780,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     ai_router._EVENTI.set(None)  # da qui in poi (titolo, ecc.) niente streaming verso l'utente
     diretta.fine(user, conv_id)  # salvata: gli altri dispositivi la mostrano subito, senza aspettare il titolo
     if not (conv_protetta or ctx.get("vocale") or dopo.get("solo_riserve")):
-        rilettura.parti(user, conv_id, len(tutti) + 1, reply, esito.get("rileggi"))  # mentre l'utente legge: se c'e' un errore si corregge
+        rilettura.parti(user, conv_id, len(tutti) + 1, reply, esito.get("rileggi"), esito.get("bozze") or "")  # mentre l'utente legge: se c'e' un errore si corregge
 
     risposta = {"reply": reply, "conversation_id": conv_id}
     if esito.get("ricevute"):

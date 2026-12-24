@@ -167,6 +167,10 @@ for frase_ in ("scrivilo in modo più educato: Basta con la musica alta, la pros
 for frase_ in ("vorrei un materasso più duro: quale mi consigli?", "rendi il soggiorno più luminoso: che colore metto alle pareti?", "dimmi in modo più semplice: che cos'è il TFR?", "scrivimi una mail gentile per il capo", "correggi: qual'è il problema",
                "ho preso un frullatore su internet, è arrivato sabato: fino a quando posso renderlo?", "vorrei renderla ma il negozio dice di no: come faccio a riavere i soldi?"):
     chk(f"non e' da rifare: {frase_[:45]!r}", not formato.da_riscrivere(frase_) or campi.campo(frase_)[0] != campi.TESTO, campi.campo(frase_))
+for prima_, dopo_ in (("Il cestino li tiene 30 giorni. Ho verificato i fatti dal manuale di Jack: i passaggi sono quelli indicati.", "Il cestino li tiene 30 giorni."),
+                      ("Chiudi qui con una domanda breve o col passo successivo. A chi rivolgersi, se serve qualcuno: un patronato o un avvocato.", "Un patronato o un avvocato."),
+                      ("A chi rivolgersi, se serve: il medico di famiglia.", "Il medico di famiglia."), ("chiudi la finestra con una mano e apri la porta.", "chiudi la finestra con una mano e apri la porta.")):
+    chk(f"i pezzi interni non si vedono: {prima_[:40]!r}", formato.senza_copiature(prima_) == dopo_, formato.senza_copiature(prima_))
 for prima_, dopo_ in (("Le schede dicono che la casa vuota non paga.", "La casa vuota non paga."), ("Secondo la scheda, il termine è di 30 giorni.", "Il termine è di 30 giorni."), ("Attenzione: le schede indicano che serve il modulo.", "Attenzione: serve il modulo."),
                       ("La scheda SIM si toglie così.", "La scheda SIM si toglie così."), ("La scheda tecnica dice che pesa 2 kg.", "La scheda tecnica dice che pesa 2 kg."), ("Il manuale dice che va spenta.", "Il manuale dice che va spenta.")):
     chk(f"le schede non si nominano: {prima_[:40]!r}", formato.senza_copiature(prima_) == dopo_, formato.senza_copiature(prima_))
@@ -178,6 +182,27 @@ chk("la scelta aperta dentro i suggerimenti sta per conto suo", "- Aggiungere le
 for frase_ in ("mail all'hotel: arriviamo dopo le 23, ci tengono la stanza?", "messaggio per Luca: passi tu a prendere il pane?"):
     chk(f"un testo anche con la domanda: {frase_[:35]!r}", campi.campo(frase_) == (campi.TESTO, 2), campi.campo(frase_))
 chk("«accorcialo» rifa' il testo di prima", formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "```testo\nCiao a tutti\n```"}]) and not formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "Ciao"}]))
+# Il comando sotto il testo vale come sopra (24/12/2026).
+SUO_ = "Ciao Paolo, scusa se ti rompo ancora ma non mi hai ridato i soldi della cena, sono passati due mesi e ogni volta trovi una scusa nuova. Fammi sapere quando passi"
+for comando_, pezzo_, solo_ in (("dimezzalo", "Subito il suo testo rifatto", True), ("correggi", "Subito il testo corretto", True), ("lo mando così?", "Parli con chi l'ha scritto", False), ("cosa rispondo?", "Subito il testo pronto da copiare", False),
+                                ("riassumi", "il succo, in una frase", True), ("traduci in tedesco", "Subito la traduzione", True)):
+    for q_ in (f"{comando_}\n\n{SUO_}", f"{SUO_}\n\n{comando_}"):
+        campo_, sicuro_ = campi.campo(q_)
+        forma_ = formato.stampo(campo_, sicuro_, lungo=formato.testo_lungo(q_, []), correggere=formato.da_correggere(q_), riscrivere=formato.da_riscrivere(q_), speciale=formato.speciale(q_))
+        chk(f"la forma giusta sopra e sotto: {comando_!r}", pezzo_ in forma_ and formato.senza_strumenti(q_) == solo_, (campo_, sicuro_, forma_[230:320], formato.senza_strumenti(q_)))
+# La sua domanda resta fuori dal testo da mandare, e la forma non da' righe da ricopiare: uscivano «Firma: …» e «Tu/lei: tu» (24/12/2026).
+for comando_ in ("è troppo duro?", "lo posso mandare al capo?"):
+    for q_ in (f"{comando_}\n\n{SUO_}", f"{SUO_}\n\n{comando_}"):
+        forma_ = formato.speciale(q_)
+        chk(f"il parere sa qual e' la domanda: {comando_!r}", f"«{comando_}»" in forma_ and "non fa parte del messaggio" in forma_ and "Il messaggio intero non lo riscrivi" in forma_ and "```" not in forma_ and "si firma" not in forma_ and len(forma_) < 950, forma_[:200])
+for corpo_, nome_ in (("Sabato mi hai fatto fare una figura pessima davanti a tutti. Così non va. Elena", "Elena"), ("Buongiorno, le confermo che la settimana prossima sarò in ferie. Grazie, Marta", "Marta"),
+                      ("Il tuo cane ha abbaiato tutta la notte anche ieri, non si può andare avanti.\nAldo del secondo piano", "Aldo del secondo piano"), ("Il preventivo è oltre quello che possiamo spendere, ci fermiamo qui.\n\nMarta Brambilla", "Marta Brambilla"),
+                      ("Ciao Paolo, la cena la facciamo da noi, porta solo il vino e la fame.\nMarco e Franco", "Marco e Franco"), (SUO_, ""), ("Ciao Paolo, per la gita di classe servono ancora venti euro a testa. Grazie", ""),
+                      ("Ciao Paolo, per la gita di classe servono ancora venti euro a testa, li raccolgo io.\nSaluti", ""), ("Ciao Paolo, non ho capito se la gita è confermata oppure no. Ci vediamo sabato, Domenica", ""), ("Ciao Paolo, non ho capito se la gita è confermata oppure no\nFammi sapere quando puoi", "")):
+    for q_ in (f"{corpo_}\n\nlo mando così?", f"lo mando così?\n\n{corpo_}"):
+        chk(f"chi firma: {nome_ or 'nessuno'!r}", campi.chi_firma(q_) == nome_ and (f"si firma «{nome_}»" in formato.speciale(q_)) == bool(nome_), (campi.chi_firma(q_), corpo_[-40:]))
+chk("senza un testo sotto non c'e' niente di cui dare un parere", formato.speciale("lo posso mandare al capo?") == "" == campi.il_comando("lo posso mandare al capo?") and campi.il_comando("") == campi.il_comando(None) == "")
+chk("un pacco non e' un messaggio", campi.sul_suo_testo("lo posso spedire all'estero? Ho un pacco di 5 chili con dentro olio e vino da mandare a mia zia che abita in Germania") == "")
 rifare = formato.stampo(campi.TESTO, 2, riscrivere=True)
 chk("il modulo toglie le minacce e tiene i fatti", "minacce" in rifare and "i fatti" in rifare and "```testo" in rifare and len(rifare) < 1150 and "Oggetto" not in rifare)
 chk("correggere vince su rifare", "Cambia solo gli errori" in formato.stampo(campi.TESTO, 2, correggere=True, riscrivere=True))
@@ -262,6 +287,8 @@ chk("la stessa frase due volte di fila si dice una volta", S("Sabato festa alle 
 AUGURI = "```testo\nCara Teresa, tanti auguri per il tuo matrimonio.\n```\n\n"
 chk("«Suggerimenti:» scritto come testo diventa i pulsanti", S(AUGURI + "Suggerimenti:\n- Rendilo più lungo\n- «Aggiungi il nome dello sposo»") == AUGURI + "```suggerimenti\n- Rendilo più lungo\n- Aggiungi il nome dello sposo\n```",
     S(AUGURI + "Suggerimenti:\n- Rendilo più lungo\n- «Aggiungi il nome dello sposo»"))
+chk("«Suggerimenti» e sotto un riquadro da copiare: sono pulsanti", S(AUGURI + "Suggerimenti\n```testo\n- Qual è la differenza col biglietto?\n- Come lo firmo?\n```") == AUGURI + "```suggerimenti\n- Qual è la differenza col biglietto?\n- Come lo firmo?\n```",
+    S(AUGURI + "Suggerimenti\n```testo\n- Qual è la differenza col biglietto?\n- Come lo firmo?\n```"))
 for resta in (AUGURI + "## Suggerimenti\n- Arriva dieci minuti prima\n- Porta il regalo\n\nE divertiti.", "Suggerimenti:\n- Vai presto\n- Porta l'acqua", AUGURI + "Suggerimenti:\n- Uno\n- Due\n\n```scelta\nQuale?\n- A\n- B\n```"):
     chk(f"altrimenti resta: {resta[-40:]!r}", S(resta) == resta, S(resta)[-200:])
 PRIMA = "Il pane raffermo si riprende bagnando la crosta con poca acqua e passandolo in forno a 180 gradi per cinque minuti. Se è già a fette basta la padella, un minuto per lato. Va mangiato subito."
@@ -288,6 +315,25 @@ for a, b in (("Da 1,5€ a 2,5€ al pezzo", "Da 1,50€ a 2,50€ al pezzo"), (
 chk("«1. gennaio» non e' un elenco di un punto", formato._un_passo_solo("1. gennaio è festa") == "1. gennaio è festa" and formato._un_passo_solo("1. 126 € ÷ 4 = 31,50 €") == "126 € ÷ 4 = 31,50 €")
 for buono, d in (("def saluta(citta):\n    print(citta)", "correggi questo codice python: def saluta(citta): print(citta)"), ("select nome, citta from clienti", "correggi la query: select nome citta from clienti")):
     chk("al codice non si mettono accenti e maiuscole", buono in formato.applica_correzioni(f"```\n{buono}\n```", d), formato.applica_correzioni(f"```\n{buono}\n```", d))
+
+# Di un esercizio conta la consegna, non la frase su cui si lavora (24/12/2026)
+for tutta, consegna in (("analisi del periodo: quando la nonna perdeva le chiavi, il nipote le trovava", "analisi del periodo"), ("Fammi l'analisi logica di Paolo ha comprato un antibiotico in farmacia", "Fammi l'analisi logica"),
+                        ("traduci in latino:\nil soldato ferito torna a casa", "traduci in latino"), ("trova il soggetto: a Marta fa male la schiena", "trova il soggetto")):
+    chk(f"la consegna: {tutta[:40]!r}", formato.consegna(tutta) == consegna, formato.consegna(tutta))
+for f in ("come si fa l'analisi logica di una frase?", "ho una domanda: il mutuo si può scaricare?", "cos'è l'analisi del periodo?", "analisi del sangue: colesterolo 240, è alto?", "", "analisi logica passo per passo"):
+    chk(f"non e' un esercizio: {f!r}", formato.consegna(f) == f, formato.consegna(f))
+
+# «Più caldo: Palermo o Catania?» non e' un testo da rifare: senza questo non si cercava niente (24/12/2026).
+for f in ("più caldo: Palermo o Catania a gennaio?", "più semplice: come si calcola la media ponderata?", "mi sento più calma oggi\nieri invece ho pianto tutto il giorno e non so perché"):
+    chk(f"niente da riscrivere: {f[:50]!r}", not formato.da_riscrivere(f) and not formato.lavora_sul_suo(f))
+for coda in ("Nessuna suggerimento.", "Nessun suggerimento", "Suggerimenti:", "**Nessun suggerimento.**"):
+    chk(f"in fondo non resta {coda!r}", formato.rifinita("in che anno?", f"La Notte stellata è di Van Gogh, del 1889.\n\n{coda}") == "La Notte stellata è di Van Gogh, del 1889.", formato.rifinita("in che anno?", f"La Notte stellata è di Van Gogh, del 1889.\n\n{coda}"))
+chk("ma una frase vera resta", "nessun suggerimento utile" in formato.rifinita("che dici?", "Ho guardato: non c'è nessun suggerimento utile.\nVuoi altro?"))
+for f in ("piove a catinelle in inglese si dice it rains basins, giusto?", "«I have 20 years» è giusto per dire che ho vent'anni?", "in bocca al lupo in inglese si traduce in the mouth of the wolf?", "break a leg vuol dire rompiti una gamba, vero?"):
+    chk(f"la sua traduzione va bene? {f[:40]!r}", "La prima parola" in formato.nota(f, campi.TRADUZIONE))
+for f in ("come si dice piove a catinelle in inglese?", "traduci in inglese: piove a catinelle, giusto il tempo di uscire", "cosa vuol dire break a leg?", "in inglese come si scrive colazione, è giusto breakfast?", "traduci in francese: è vero che domani il corso è chiuso?"):
+    chk(f"vuole la traduzione: {f[:40]!r}", formato.nota(f, campi.TRADUZIONE) == "", formato.nota(f, campi.TRADUZIONE))
+chk("più deciso: via le scuse", formato.da_riscrivere("più deciso. mi scuso sempre\n\nCiao Paolo, scusa se ti disturbo, volevo sapere del preventivo.") and "via scuse" in formato._RISCRITTURA)
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

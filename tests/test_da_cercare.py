@@ -412,5 +412,14 @@ for f in ("lavoro dal 01/03/2024, quando devo fare domanda di naspi?", "quando d
 for f in ("se parto alle sette e un quarto e ci metto un'ora e cinquanta a che ora arrivo?", "parto il 3 gennaio alle 8 e ci metto 5 ore, a che ora arrivo?"):
     chk(f"un conto di orari no: {f}", D._da_sola(f, ORA) is None)
 
+# Le regole che decide il comune: si guarda sul web, se ha detto quale (24/12/2026)
+for f, in_piu in (("che dice l'ordinanza sui botti a Vallerosa?", ""), ("ad Arezzo si può accendere il barbecue in terrazzo?", " ordinanza comune"), ("posso portare il cane in spiaggia a Riccione?", " ordinanza comune"),
+                  ("a Borgoalto si può circolare con un diesel euro 4?", " ordinanza comune"), ("che giorno passa l'umido a Vallerosa?", " calendario raccolta rifiuti")):
+    r = D.cosa_cercare(f, [], ORA)
+    chk(f"la regola di un comune si cerca: {f}", r is not None and r.testo == f.rstrip("?") + in_piu, r)
+for f in ("si può fare il barbecue in balcone?", "a casa si può tenere la stufa a pellet?", "a Natale si possono sparare i botti?", "domani voglio fare la grigliata a Pisa, che dici si può?", "da Marco si può fare il barbecue?",
+          "mio zio può accendere il camino a legna a Vallerosa?"):
+    chk(f"senza un comune, o se parla dei suoi, no: {f}", D.cosa_cercare(f, [], ORA) is None, D.cosa_cercare(f, [], ORA))
+
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

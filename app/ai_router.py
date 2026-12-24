@@ -27,7 +27,7 @@ from . import argini, codice, config, documenti, immagini, media, modifica_foto,
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
-from . import caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
+from . import bozze, caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -72,6 +72,10 @@ from . import manuale  # i fatti gia' controllati (dosi, scadenze, leggi, rimedi
 from . import vicinanza  # chi sta male, chi e' solo, chi ha paura per qualcuno: come stargli vicino, e i numeri da chiamare
 from . import conti_giusti  # l'ultima cifra dei conti scritti nelle risposte, rifatta da un programma
 from .voce import lingua_certa
+from . import conti_comuni  # il prezzo al chilo, la benzina, il mutuo, i voti, le equazioni: gia' fatti accanto alla domanda
+from . import premesse  # il 31 giugno, le nozze d'argento dopo 50 anni, l'annuncio che la legge vieta: si dice prima di scrivere
+from . import cielo  # le previsioni del tempo chieste prima dell'AI, che se no le inventa
+from . import patti  # «in due frasi», «senza scrivere mi dispiace»: quello che ha chiesto e l'AI si dimentica
 from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
 
 # I pezzi grandi stanno in file loro (22/12/2026): qui si importano, cosi' chi usa ai_router.X li trova come prima.
@@ -85,7 +89,7 @@ from .strumenti_ai import (  # noqa: F401
 from .istruzioni import (  # noqa: F401
     NOVITA_E_LIMITI, PROMPT_CODICE, PROMPT_PC, PROMPT_VOCALE, SYSTEM_PROMPT, _PAROLE_VUOTE, _RE_AIUTO_SU_JACK,
     _RE_DOMANDA_SU_JACK, _RE_PAROLA_NOVITA, _RE_PAROLE_PC, _RE_PIANI_E_APP, _RE_TITOLO_NOVITA, _RE_TITOLO_PC, _radici,
-    guida_jack,
+    di_altri, guida_jack,
 )
 from .richieste_leggere import (  # noqa: F401
     ARGOMENTI_NON_LEGGIBILI, GIRI_IN_PIU, MAX_GIRI_AZIONI, NOTA_FERMATO, NOTA_GIRI_FINITI, RISULTATI_INTERI, RISULTATO_ACCORCIATO,
@@ -584,7 +588,7 @@ def novita_per(messaggio, history: list[dict] | None = None, in_code: bool = Fal
 
 def _su_jack(messaggio) -> bool:
     """La domanda e' su Jack stesso (cosa sa fare, novita', piani, impostazioni, crediti...)?"""
-    return isinstance(messaggio, str) and bool(_RE_DOMANDA_SU_JACK.search(messaggio) or _RE_PIANI_E_APP.search(messaggio))
+    return isinstance(messaggio, str) and bool(_RE_DOMANDA_SU_JACK.search(messaggio) or _RE_PIANI_E_APP.search(messaggio) and not di_altri(messaggio))
 
 
 # A voce le istruzioni sono corte (i servizi rapidi non reggono le novita' intere, 45.000 caratteri): prima Jack a voce
@@ -1665,6 +1669,7 @@ def _attesa_posto() -> float | None:
 _A_DIETA: contextvars.ContextVar = contextvars.ContextVar("jack_a_dieta", default=False)
 # La richiesta e' un lavoro da fare coi programmi del computer (lavoro_pc.py): {"finestre": quelle gia' aperte, "cartella_sua": bool}. None = no.
 _LAVORO_PC: contextvars.ContextVar = contextvars.ContextVar("jack_lavoro_pc", default=None)
+_UNA_DOMANDA: contextvars.ContextVar = contextvars.ContextVar("jack_una_domanda", default=False)   # una domanda e basta: poche regole e quattro strumenti (dieta.py)
 _BASTA_SCRIVERE: contextvars.ContextVar = contextvars.ContextVar("jack_basta_scrivere", default=False)   # il suo testo da sistemare: niente strumenti
 
 
@@ -1688,7 +1693,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
         messages, tools = lavoro_pc.richiesta(messages, tools, lavoro["finestre"], lavoro["cartella_sua"])
     elif tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         # Non al modello a pagamento: quello rilegge a un decimo del prezzo istruzioni e strumenti sempre uguali.
-        messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get())
+        messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get(), _UNA_DOMANDA.get())
     messages = _con_la_forma(messages)
     try:
         return _asciutta(await _chiama_con_riserve_subito(messages, model, tools))
@@ -2678,6 +2683,14 @@ async def _entro(compito: asyncio.Task, secondi: float) -> str:
     return ""
 
 
+async def _entro_o_niente(attesa, secondi: float) -> None:
+    """Aspetta che succeda, ma al massimo cosi' tanto."""
+    try:
+        await asyncio.wait_for(attesa, secondi)
+    except asyncio.TimeoutError:
+        pass
+
+
 async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float = smista.TEMPO, gettoni: int = 80, calore: float = 0) -> str:
     """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in `tempo`.
     riservati: solo chi non addestra coi testi. gettoni: quanto puo' scrivere (misura.py le chiede un testo intero). calore: 0 la risposta piu' probabile, 1 ogni volta diversa."""
@@ -2693,9 +2706,20 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
     passi = [p for p in scelta_ai.scaletta(scelta_ai.SMISTA, riservati=riservati) if libera(p)]
 
     dopo = _SECONDA_SVELTA if gettoni <= 80 else tempo * 0.6   # un testo intero ci mette di piu': la seconda parte solo se la prima tace davvero
+    # Se quella prima dice di no la prossima parte subito, senza aspettare il suo turno: il 24/12/2026 la prima rifiutava una richiesta su due, e chi stava male restava senza chi lo capisse.
+    dice_no = [asyncio.Event() for _ in passi]
 
     async def chiedi(n: int, p) -> str:
-        await asyncio.sleep(dopo * n)
+        detto = await _prova(n, p)
+        if not detto:
+            dice_no[n].set()
+        return detto
+
+    async def _prova(n: int, p) -> str:
+        if n:
+            await _entro_o_niente(dice_no[n - 1].wait(), dopo * n)
+            if time.monotonic() + 0.6 > fine:   # chi partirebbe alla fine non parte
+                return ""
         if con_calma and (torna := quote_ai.torna_tra(p.servizio, p.modello) or 0) > subito:
             await asyncio.sleep(torna)
         for prova in range(4 if con_calma else 2):
@@ -2705,6 +2729,8 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
                 return provider_ai.testo_risposta(detto).strip()
             except httpx.HTTPStatusError as exc:
                 quote_ai.da_errore(p.servizio, p.modello, exc.response.status_code, exc.response.text, exc.response.headers, quote_ai.dimensione(messages))
+                if not con_calma:
+                    dice_no[n].set()
                 torna = quote_ai.torna_tra(p.servizio, p.modello) or 99
                 attesa = torna if prova else SUBITO_DI_NUOVO / 2
                 if torna > (tra_poco if con_calma else subito) or prova and not con_calma or time.monotonic() + attesa > fine - (2 if con_calma else 0):
@@ -2714,7 +2740,7 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
             await asyncio.sleep(attesa)
         return ""
 
-    corsa = {asyncio.create_task(chiedi(n, p)) for n, p in enumerate(passi) if dopo * n + 0.6 < tempo}  # chi partirebbe alla fine non parte
+    corsa = {asyncio.create_task(chiedi(n, p)) for n, p in enumerate(passi)}
     try:
         while corsa and (resta := fine - time.monotonic()) > 0:
             pronti, corsa = await asyncio.wait(corsa, timeout=resta, return_when=asyncio.FIRST_COMPLETED)
@@ -2727,7 +2753,7 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
 
 
 async def _coppie_di_versi(chiesto: str, riservati: bool, prima: str = "") -> list[str]:
-    return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto, prima), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for _ in range(rime.INSIEME))))
+    return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto, prima, n), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for n in range(rime.INSIEME))))
 
 
 def _solo_riservate(stato: dict) -> bool:
@@ -2741,7 +2767,7 @@ async def _poesia(stato: dict, scritta: str = "") -> str:
     coppie = rime.coppie_buone(chiesto, [*await stato["versi"], scritta])
     if not scritta and len(coppie) < rime.quante_coppie(chiesto):
         return ""
-    quali = await _una_riga(rime.quale(chiesto, coppie), _solo_riservate(stato), smista.TEMPO) if len(coppie) > rime.quante_coppie(chiesto) else ""
+    quali = await _una_riga(rime.quale(chiesto, coppie), _solo_riservate(stato), rime.TEMPO_SCELTA, 90) if len(coppie) > rime.quante_coppie(chiesto) else ""
     versi = rime.scelte(chiesto, coppie, quali)
     return rime.al_posto(scritta, versi) if scritta else rime.intera(versi)
 
@@ -2805,7 +2831,7 @@ def _metti_accanto(stato: dict, nota: str) -> None:
 
 # Le risposte con dei fatti dentro si rileggono con calma dopo che sono sullo schermo (rilettura.py, 23/12/2026). I testi scritti per l'utente, le idee e le
 # traduzioni no: li' «sbagliato» e' una questione di gusti, e chi rilegge cambiava cose dette da lui.
-_SI_RILEGGE = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.CONTI, campi.DECISIONE, campi.CODICE, campi.PROCEDURA, campi.DELICATO))
+_SI_RILEGGE = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.CONTI, campi.DECISIONE, campi.CODICE, campi.PROCEDURA, campi.DELICATO, campi.IDEE))
 _BASTA_LA_SCHEDA = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.DECISIONE, campi.PROCEDURA, campi.DELICATO))
 _GUARDANO_FUORI = frozenset(("ricerca_web", "leggi_pagina_web", "ricerca_approfondita", "calcola", "data_ora", "meteo", "prezzo_finanziario", "ricorda_informazione"))
 
@@ -2814,7 +2840,11 @@ def _da_rileggere(stato: dict, content: str) -> dict | None:
     """Quello che serve a chi rilegge questa risposta, o None se non va riletta: chat col PIN o con posta e documenti (chi rilegge puo' usare i testi per
     addestrare), azioni, allegati, voce, altre lingue, chi sta male, e le risposte di un'AI piu' brava di chi rileggerebbe."""
     prefs, chiesto = stato.get("prefs") or {}, stato.get("chiesto")
-    if (not stato.get("normale") or stato.get("campo") not in _SI_RILEGGE or not isinstance(chiesto, str) or not isinstance(stato.get("user_message"), str)
+    # Una domanda vera puo' finire tra le chiacchiere («ciao, volevo sapere se…?») o tra i testi, quando il campo e' solo un'ipotesi (sicuro 0: «che documenti devo avere in macchina»).
+    if not isinstance(chiesto, str) or not (stato.get("campo") in _SI_RILEGGE or stato.get("campo") == campi.CHIACCHIERA and "?" in chiesto and len(chiesto) >= 40
+                                            or stato.get("campo") in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE) and stato.get("campo_sicuro") == 0):
+        return None
+    if (not stato.get("normale") or not isinstance(stato.get("user_message"), str)
             or stato.get("vicino") or stato.get("con_allegati") or stato.get("conv_protetta") or stato.get("riservato") or _RISERVATO.get()
             or stato["media"] or stato.get("in_fondo") or "```quiz" in content
             or content.rstrip().endswith((provider_ai.AVVISO_TAGLIATA, provider_ai.AVVISO_PASSO_TAGLIATO))):
@@ -2824,13 +2854,27 @@ def _da_rileggere(stato: dict, content: str) -> dict | None:
     if any(a.lstrip("!") not in _GUARDANO_FUORI for a in azioni_per_registro(stato)):
         return None
     ultimo = (_MODELLO_FISSO.get() or {}).get("_ultimo")
-    if ultimo and not scelta_ai.cervello_di(ultimo[1]):
-        return None
+    if ultimo and not (scelta_ai.cervello_di(ultimo[1]) or _su_openrouter(ultimo[1])):
+        return None   # la piccola di scorta non e' nella scaletta, e fino al 24/12 le sue risposte non le rileggeva nessuno
     lette = [m["content"][:4000] for m in stato["messages"] if m.get("role") == "tool" and isinstance(m.get("content"), str)]
     return {"chiesto": chiesto, "prima": stato.get("prima_in_chat") or "", "suo": stato.get("sa_di_lui") or "",
             "si_cerca": bool(prefs.get("ricerca_web", True)) and not stato.get("privata"),
             "davanti": "\n---\n".join(x for x in (stato.get("sa_di_lui") or "", stato.get("accanto") or "", *lette) if x.strip()),
             "adesso": datetime.now(promemoria.fuso_da_preferenze(prefs))}
+
+
+_FA_ERRORI = re.compile(r"nemotron|gpt-oss|qwen")   # sulle 390 risposte dell'esame: Super 18 su 100 con un errore d'italiano, la piccola 36, Gemma 5
+
+
+def _con_le_bozze(stato: dict, content: str) -> str:
+    """La domanda, se dopo un'AI svelta deve cercare gli errori d'italiano nella risposta (bozze.py); "" se non serve o se e' una chat riservata."""
+    prefs, chiesto = stato.get("prefs") or {}, stato.get("chiesto")
+    ultimo = (_MODELLO_FISSO.get() or {}).get("_ultimo")
+    if (not stato.get("normale") or not isinstance(chiesto, str) or not (ultimo and _FA_ERRORI.search(ultimo[1])) or stato.get("conv_protetta") or _solo_riservate(stato) or _RISERVATO.get()
+            or stato["media"] or stato.get("in_fondo") or stato.get("versi") or formato.da_correggere(chiesto) or bozze.richiesta(content) is None
+            or any(prefs.get(k) not in (None, "", "it") for k in ("lingua", "lingua_app")) or lingua_certa(chiesto)):
+        return ""
+    return chiesto or " "
 
 
 async def _metti_la_ricerca(stato: dict, cerca: da_cercare.Ricerca, compito: asyncio.Task) -> bool:
@@ -2939,9 +2983,15 @@ async def chat_completion(
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
     cerca = _solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None
+    # «Domenica grigliata a Pisa, si puo'?»: le previsioni si chiedono da qui. Al servizio va solo il nome del posto (cielo.py, 24/12/2026).
+    guarda = cielo.cosa_guardare(chiesto, adesso_da_lui) if puo_cercare and isinstance(user_message, str) else None
+    previsioni, cielo_visto = asyncio.create_task(cielo.guarda(guarda, adesso_da_lui.date())) if guarda else None, ""
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
-    certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
+    certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) and not conti_comuni.gioco_dei_giorni(chiesto) else ""
     certi += _RITARDO.get() if isinstance(user_message, str) else ""
+    # Il prezzo al chilo, la benzina, la rata del mutuo, i voti, le equazioni: li fa il programma, l'AI li spiega (conti_comuni.py, 24/12/2026).
+    if isinstance(user_message, str) and domanda is None and not (sul_suo or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
+        certi += conti_comuni.accanto(chiesto, history)
     # «Quanto fa il 20% di 135?» lo sa il programma: subito, giusto, e senza consumare un'AI (conti_detti.py, 24/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
             and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history) or rime.pronta(chiesto, history, vocale))):
@@ -2969,17 +3019,24 @@ async def chat_completion(
     # Dosi, scadenze, leggi, rimedi che non funzionano: i fatti controllati del manuale, se la domanda ne parla (23/12/2026).
     dal_manuale, sicure, forse = "", [], []
     lettera = lettere.con_regole(chiesto) and not (sulle_chat or sul_suo)   # «scrivimi la disdetta della RC auto»: non serve, e va detto prima di scriverla
-    lettera_nota, dillo = lettere.quale(chiesto) if lettera else None, ""   # una delle piu' chieste: scheda e frase sono gia' scelte
+    lettera_nota, dillo, giusto = lettere.quale(chiesto) if lettera else None, "", ""   # una delle piu' chieste: scheda e frase sono gia' scelte
     if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine and not lettera or sul_suo)
-            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto))):
+            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto) or conti_comuni.solo_il_conto(chiesto))):
         if lettera_nota:
             sicure, dillo = [v for s in lettera_nota.schede if (v := manuale.voce(s))], lettere.col_giorno(lettera_nota, chiesto, adesso_da_lui.date())
         else:
-            sicure, forse = manuale.scelte(chiesto, history, vocale, None if vocale else await _se_e_arrivato(significato))
+            consegna = formato.consegna(chiesto)   # di un esercizio conta che cosa si deve fare, non la frase su cui si fa
+            sicure, forse = manuale.scelte(consegna, history, vocale, None if vocale or consegna != chiesto else await _se_e_arrivato(significato))
             if lettera and not sicure:
                 sicure, forse = manuale.scelte(lettere.di_cosa_parla(chiesto), history, vocale)
             sicure = emergenze.con_la_sua(chiesto, sicure, bool(history))
         dal_manuale = manuale.testo(sicure) + (lettere.accanto(dillo if vocale else "") if lettera and sicure and (vocale or not dillo) else "")
+        giusto, nel_testo = lettere.preavviso(lettera_nota, chiesto, adesso_da_lui.date())   # «con un mese di preavviso, tanto basta, no?»: anche nella lettera sono sei mesi
+        if lettera and sicure and (nel_testo or premesse.da_per_vero(chiesto)):
+            dal_manuale += nel_testo or premesse.SE_NON_E_COSI
+    # «Un invito per il 31 giugno», «cerco una ragazza sotto i 30 anni per il bar»: quello che non torna si dice prima (premesse.py, 24/12/2026).
+    storte = premesse.trova(chiesto, adesso_da_lui.date()) if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or sul_suo or luogo_pc or progetto_codice
+                                                                                                                              or _IN_LAVORO.get() or _MANO.get())) else []
     # Le regole italiane chieste parlando di se' («il capo mi puo' negare le ferie?»): si cerca la regola, mai la sua frase. Se c'e' gia' nel
     # manuale basta quello (regole.py, 23/12/2026).
     regola = regole.cosa_cercare(chiesto, adesso_da_lui) if cerca is None and puo_cercare and in_italia and not (dal_manuale or privata or ordine) else ""
@@ -2990,15 +3047,19 @@ async def chat_completion(
     if dal_manuale and vicino in ("", vicinanza.MAGARI) and (pronta := _emergenza(chiesto, dal_manuale, vocale, history)):
         return pronta
     if (dal_manuale or forse) and not lettera and _da_scrivere(chiesto, history) and formato.basta_scriverlo(chiesto, campi.TESTO, 2):
-        dal_manuale, sicure, forse = "", [], []   # «biglietto per il matrimonio di Sara»: e' un testo e basta, le schede (il Colosseo!) confondono e fanno aspettare
+        # «Biglietto per il matrimonio di Sara»: e' un testo e basta, le schede (il Colosseo!) confondono e fanno aspettare. Restano le sicure se poggia su una cosa da controllare.
+        sicure, forse = sicure if premesse.da_per_vero(chiesto) else [], []
+        dal_manuale = manuale.testo(sicure) + premesse.SE_NON_E_COSI if sicure else ""
+    if vicino == vicinanza.GIU and sicure and dal_manuale and vicinanza.vuole_una_risposta(chiesto):
+        vicino = vicinanza.MAGARI   # «è morto mio zio e ha solo debiti, come faccio a non pagarli?»: la scheda resta, e la prima frase e' per lui
     detto_cosi, vicino = vicino, "" if vicino in vicinanza.IN_DUBBIO else vicino
     if vicino:
-        cerca, regola, dal_manuale, forse, dillo = None, "", "", [], ""
+        cerca, regola, dal_manuale, forse, dillo, storte = None, "", "", [], "", []
     # Una chat col PIN o con un documento dentro: qui non la legge nessuna AI in piu', e a voce solo chi non addestra coi testi.
     delicata = conv_protetta or domanda is not None or _ha_allegati(history, user_message) or _dati_riservati(history)
     # Se le parole non bastano a capire quanto sta male lo dice un'AI svelta, mentre si prepara il resto: con una parola grave sempre, se no dove non si perde tempo.
     sta_male = None
-    if detto_cosi == vicinanza.FORSE or (detto_cosi not in ("", vicinanza.PERICOLO, vicinanza.ALTRI) and normale and not (vocale or delicata or ordine or sulle_chat or lettera or _da_scrivere(chiesto, history))):
+    if detto_cosi == vicinanza.FORSE or (detto_cosi not in ("", *vicinanza.CONTA_SOLO_LUI) and normale and not (vocale or delicata or ordine or sulle_chat or lettera or _da_scrivere(chiesto, history))):
         sta_male = asyncio.create_task(_una_riga(vicinanza.richiesta(chiesto, history), delicata))
     # E quando le parole non dicono niente («mi trasferisco in Belgio, a chi lo devo dire?») lo decide un'AI svelta, mentre si prepara il resto: guardare
     # sul web, o una delle voci del manuale che forse c'entrano. A voce no: li' conta la prima parola.
@@ -3014,6 +3075,13 @@ async def chat_completion(
         dal_manuale = dal_manuale or manuale.testo(probabili, manuale.forse_anche(forse, probabili) if vicinanza.chiede(chiesto) else [])
     dal_manuale += tempo.scadenze(chiesto, dal_manuale, adesso_da_lui) if dal_manuale else ""   # «scade il 30 giugno»: 90 giorni prima e' il 1° aprile
     certi += dal_manuale
+    if previsioni and not vicino:
+        if guarda.luogo:
+            _evento("stato", _etichetta_passo("meteo", {"luogo": guarda.luogo}))
+        cielo_visto = await previsioni
+        certi += cielo_visto
+    elif previsioni:
+        previsioni.cancel()
     ricerca = _parti_a_cercare(cerca, prefs) if cerca else None
     chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
@@ -3163,7 +3231,7 @@ async def chat_completion(
     # In chat solo le novita' della domanda; su un PC e in Jack Code anche quelle sui PC e su Code (le regole per
     # usarli), non piu' tutte: erano 44.000 caratteri riletti a ogni giro di strumenti.
     novita = novita_per(chiesto, history, in_code=bool(luogo_pc or progetto_codice))
-    prompt_sistema = (SYSTEM_PROMPT + novita + guida_jack(chiesto, history) + prompt_memoria + oggi_per_jack()
+    prompt_sistema = (SYSTEM_PROMPT + novita + guida_jack(chiesto, history, bool(sicure)) + prompt_memoria + oggi_per_jack()
                       + situazione_per_jack())
     if luogo_pc and not vocale:
         prompt_sistema += await _prompt_pc(username, luogo_pc, chi)
@@ -3206,7 +3274,7 @@ async def chat_completion(
         prompt_sistema += _CREDIGLI_SEMPRE
     if sta_male:
         vicino = await _quanto_sta_male(sta_male, vicinanza.se_tace(chiesto, detto_cosi), vicino)
-        if vicino in (vicinanza.PERICOLO, vicinanza.ALTRI):  # adesso conta solo lui: niente pagine e niente voci del manuale
+        if vicino in vicinanza.CONTA_SOLO_LUI:  # adesso conta solo lui: niente pagine e niente voci del manuale
             for compito in (smistata, ricerca):
                 if compito:
                     compito.cancel()
@@ -3219,6 +3287,7 @@ async def chat_completion(
     elif isinstance(user_message, str) and not (sul_suo or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
         certi += vicinanza.anche_come_sta(chiesto)
     if vocale:
+        certi += premesse.accanto(storte, False)   # «ricordami la visita il 31 aprile»: si dice anche a voce
         prompt_sistema += PROMPT_VOCALE
         # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
         # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole). Per le
@@ -3233,7 +3302,8 @@ async def chat_completion(
             filtro=_filtro_voce(un_testo=testo_in_chat.vuole_un_testo(chiesto, history), stato={
                 "chiesto": chiesto, "messages": [*history, {"role": "user", "content": user_message}], "chieste": chieste, "fatte_prima": fatte_prima,
                 "usate_prima": usate_prima, "fatte_in_chat": fatte_in_chat, "ricordi": prompt_memoria + riassunto_chat, **sul_fatto}),
-            riassunto=riassunto_chat, chiacchiera=(await _capisci_campo(chiesto, history, False, None))[0] == campi.CHIACCHIERA, riservati=delicata)
+            riassunto=riassunto_chat, chiacchiera=(await _capisci_campo(chiesto, history, False, None))[0] == campi.CHIACCHIERA, riservati=delicata,
+            cielo_visto=cielo.guardato(cielo_visto))
         if detto:
             if (coi_numeri := vicinanza.coi_numeri(detto, vicino, prefs, chiesto)) != detto:
                 _evento("testo", coi_numeri[len(detto.rstrip()):])
@@ -3363,15 +3433,21 @@ async def chat_completion(
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) else formato.stampo(
             campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history), formato.coi_numeri(chiesto), formato.da_correggere(chiesto),
             formato.da_riscrivere(chiesto, history), formato.speciale(chiesto))
-        if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
+        if (campo == campi.CHIACCHIERA or sicuro < 2 and not sicure) and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
+            stampo = vicinanza.FORMA_RACCONTO
+        if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
+            dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
+        if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
             _FORMA.set((messages[-1]["content"], stampo))
+    elif vocale:
+        _FORMA.set((messages[-1]["content"], formato.A_VOCE))
     stato = {
         "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale, "a_fondo": proponi,
         "nomi_attivi": {t["function"]["name"] for t in tools},
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
-        "campo": campo, "dillo": dillo, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
+        "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
         "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
         "conv_protetta": conv_protetta, "privata": privata, "comincia": time.time(),
         "vocale": vocale,
@@ -3388,12 +3464,18 @@ async def chat_completion(
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
     estranei.inizio(stato, immagini=bool(image_data_url or video_frames or del_progetto.get("dai_file")), lavoro=bool(_IN_LAVORO.get() or _MANO.get()))
+    if cielo.guardato(cielo_visto):   # guardato davvero: tra i passi si vede, e «ho controllato le previsioni» e' vero
+        stato["passi"] = [_etichetta_passo("meteo", {"luogo": guarda.luogo})]
+        stato["quaderno"].registra("meteo", {"luogo": guarda.luogo}, cielo_visto, "")
     if voce := _voce_filtrata():
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     _LAVORO_PC.set(await _lavoro_sul_pc(stato, history) if dieta.ACCESA and (luogo_pc or progetto_codice) and not (vocale or _IN_LAVORO.get() or _MANO.get()) else None)
     stato["sul_pc"] = _LAVORO_PC.get() is not None
+    _UNA_DOMANDA.set(bool(normale and in_chat and domanda is None and not (image_data_url or video_frames or chieste or contestato or progetto_codice or luogo_pc
+                                                                          or _ha_allegati(history, user_message) or del_progetto.get("file"))
+                          and campo in (campi.DOMANDA, campi.PROCEDURA, campi.DELICATO, campi.DECISIONE, campi.CONTI, campi.IDEE, campi.CHIACCHIERA)))
     _BASTA_SCRIVERE.set((versi_e_basta or sul_suo and formato.senza_strumenti(chiesto, history) or not (app_collegate or riga_team or chieste and not campi.scrivi_a(chiesto)) and formato.basta_scriverlo(chiesto, campo, sicuro))
                         and not _ha_allegati(history, user_message) and not del_progetto.get("file"))
     if (normale and in_chat and not vocale and not vicino and domanda is None and campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE)
@@ -3724,7 +3806,9 @@ async def _alla_misura(stato: dict, content: str) -> str:
         return content
     giusta, prima, di_lui = caselle.togli(chiesto, caselle.riempi(chiesto, formato.blocchi_a_capo(content))), stato.get("prima_in_chat") or "", str(stato.get("sa_di_lui") or "")
     if campo in (campi.TESTO, campi.RIASSUNTO):
-        giusta = non_detto.a_posto(chiesto, giusta, f"{prima}\n{stato.get('accanto') or ''}", datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})).date(), di_lui)
+        nomi = "\n".join([*(str((stato.get("prefs") or {}).get(k) or "") for k in ("nome_preferito", "nome_completo")),
+                          *(str(m.get("content") or "")[:20000] for m in stato.get("messages") or [] if m.get("role") != "system")])
+        giusta = non_detto.a_posto(chiesto, giusta, f"{prima}\n{stato.get('accanto') or ''}", datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})).date(), di_lui, nomi)
     if campo == campi.TESTO and not (stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto)):
         giusta = non_detto.senza_aggiunte(chiesto, giusta, prima, di_lui)
     gia_riletto = False
@@ -3735,7 +3819,10 @@ async def _alla_misura(stato: dict, content: str) -> str:
     if stato.get("versi") and rime.da_rifare(chiesto, content):
         _passo(stato, "Ricontrollo la risposta")
         giusta = await _poesia(stato, content)
-    elif formato.con_una_misura(chiesto, campo):
+    if stato.get("vicino") in (None, "") and rime.in_prosa(chiesto, giusta):   # una poesia arrivata come un biglietto, una frase sotto l'altra
+        _passo(stato, "Ricontrollo la risposta")
+        giusta = rime.messa_in_versi(chiesto, giusta, await _una_riga(rime.da_mettere_in_versi(chiesto, giusta), _solo_riservate(stato), rime.TEMPO_VERSI, rime.GETTONI))
+    elif not stato.get("versi") and formato.con_una_misura(chiesto, campo):
         inizio, a_vuoto = time.monotonic(), 0
         while a_vuoto < 2 and time.monotonic() - inizio < misura.TEMPO and (richiesta := misura.da_sistemare(chiesto, giusta, a_vuoto > 0)):
             _passo(stato, "Ricontrollo la risposta")
@@ -3750,6 +3837,10 @@ async def _alla_misura(stato: dict, content: str) -> str:
             and (richiesta := non_detto.richiesta(chiesto, giusta, prima, di_lui))):
         _passo(stato, "Ricontrollo la risposta")
         giusta = non_detto.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), non_detto.TEMPO, non_detto.GETTONI), prima, di_lui)
+    giusta = patti.a_posto(chiesto, patti.una_volta_sola(giusta))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
+    if campo != campi.CODICE and not stato.get("versi") and (richiesta := patti.richiesta(chiesto, giusta)):   # «senza scrivere mi dispiace» e l'ha scritto
+        _passo(stato, "Ricontrollo la risposta")
+        giusta = patti.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), patti.TEMPO, patti.GETTONI))
     giusta = await indirizzi.veri(giusta, "\n".join(m["content"] for m in stato.get("messages") or [] if isinstance(m.get("content"), str)))
     giusta = rime.completa(chiesto, giusta, stato.get("messages") or [])   # nella filastrocca dei giorni ci sono tutti e sette
     if giusta != content:
@@ -6715,6 +6806,7 @@ def _nomi_strumenti() -> set:
                     if isinstance(t, dict) and isinstance(t.get("function"), dict) and t["function"].get("name"):
                         _NOMI_STRUMENTI.add(t["function"]["name"])
         _NOMI_STRUMENTI.add(dieta.ALTRI)
+        _NOMI_STRUMENTI.update(s["function"]["name"] for lista in connettori_strumenti.STRUMENTI.values() for s in lista)
     return _NOMI_STRUMENTI
 
 
@@ -6728,6 +6820,8 @@ def senza_nomi_strumenti(testo: str) -> str:
     trovato = lambda s: any(m.group(0).strip("`") in nomi for m in _RE_NOME_STRUMENTO.finditer(s))
     if not testo or not trovato(testo):
         return testo
+    # «Vuoi usare la mail (posta_a_tanti) o il testo da copiare?»: via la parentesi, la frase resta (24/12/2026).
+    testo = re.sub(r" ?\([`*]{0,3}([a-z]+(?:_[a-z]+){1,5})[`*]{0,3}\)", lambda m: "" if m[1] in nomi else m[0], testo)
     righe = []
     codice = False  # dentro un blocco di codice non si tocca niente
     for riga in testo.split("\n"):
@@ -6758,13 +6852,18 @@ def _chiudi(stato: dict, testo: str) -> dict:
             testo = coi_numeri
         voce.fine()
     content = correggi_identita(senza_nomi_strumenti(coi_numeri))
+    if stato.get("normale") and not voce:
+        content = testo_interno.pulita(content, str(stato.get("chiesto") or ""))   # gli appunti in inglese prima della risposta, «secondo il manuale»
     if isinstance(stato.get("chiesto"), str) and formato.da_correggere(stato["chiesto"]):
         content = correzioni.sistema(content, stato["chiesto"])
     if not voce:
         content = pagamenti_detti.fuori_posto(stato.get("chiesto"), content)
-        content = lettere.con_la_frase(formato.rifinita(stato.get("chiesto"), content), stato.get("dillo") or "")
+        content = lettere.col_preavviso(lettere.con_la_frase(formato.rifinita(stato.get("chiesto"), content), stato.get("dillo") or ""), stato.get("preavviso") or "")
+        content = premesse.con_la_frase(content, stato.get("storte") or [], stato.get("campo") == campi.TESTO)
     if stato.get("normale") and not voce:
         # «= 26,7» quando fa 26,8, «venerdì 26» quando il 26 e' sabato: li rifa' un programma (23/12/2026). A voce sono gia' stati detti.
+        if not (lingua_certa(str(stato.get("chiesto") or "")) or any((stato.get("prefs") or {}).get(k) not in (None, "", "it") for k in ("lingua", "lingua_app"))):
+            content = bozze.regole(content)   # «i obiettivi», «dal inizio»: quelli sicuri, subito
         content = tempo.giorni_giusti(conti_giusti.arrotonda_bene(content, str(stato.get("chiesto") or "")), str(stato.get("chiesto") or ""),
                                       datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})), vecchi)
     if content.strip() != (testo or "").strip() and not voce:
@@ -6791,6 +6890,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     allegati_pronti += "".join(f"\n\n{b}" for b in stato.get("in_fondo") or [])
     content = risposta_a_fondo.aggiungi(stato, passo_dopo.aggiungi(stato, passo_dopo.con_i_media(content, allegati_pronti)))
     return {"reply": content, "passi": list(stato.get("passi", [])), "fonti": list(stato.get("fonti", [])), "rileggi": None if voce else _da_rileggere(stato, content),
+            "bozze": "" if voce else _con_le_bozze(stato, content),
             "azioni": azioni_per_registro(stato), "ricevute": ricevute_della_risposta(stato),
             **({"riservato": True} if stato.get("riservato") else {})}
 
@@ -6846,7 +6946,7 @@ async def _finale(stato: dict, msg: dict) -> dict:
         content = await _alla_misura(stato, await _secondo_parere(stato, content))
         # Ultima difesa: «inviato», «creato», «salvato» che nessuno strumento ha fatto non arrivano all'utente. Prima via le scuse a un controllo che
         # l'utente non ha visto, e i pulsanti scritti come codice tornano pulsanti.
-        onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.pulita(messages, content))))
+        onesta = fine_lavoro.la_verita(stato, _togli_azioni_finte(stato, formato.scelta_dal_codice(testo_interno.da_mostrare(messages, content))))
         if onesta != content:
             if not _voce_filtrata():  # a voce il filtro l'ha gia' cambiata mentre si diceva
                 _evento("reset")

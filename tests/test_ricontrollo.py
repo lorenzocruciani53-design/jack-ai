@@ -21,6 +21,12 @@ e = R.leggi_verdetto("ERRORE (sicuro 9 su 10): la pasta fresca all'uovo dura due
 chk("un errore, quanto e' sicura, che cosa cercare", e == R.Errore(9, "la pasta fresca all'uovo dura due giorni in frigo, non una settimana.", "pasta fresca uovo conservazione frigorifero giorni"), e)
 e = R.leggi_verdetto("**ERRORE** (sicura 10/10) – il totale è 84, non 94.\n**CERCA:** NIENTE")
 chk("con gli asterischi, e niente da cercare", e and e.sicura == 10 and e.cosa.startswith("il totale è 84") and e.cerca == "", e)
+for detto in ("ERRORE (9 su 10): il totale è 84, non 94.", "ERRORE 9/10: il totale è 84, non 94.", "**ERRORE (9 su 10):** il totale è 84, non 94.", "ERRORE (sicuro al 9 su 10) il totale è 84, non 94.",
+              "ERRORE (sicurezza: 9/10) - il totale è 84, non 94."):
+    e = R.leggi_verdetto(detto)
+    chk(f"il voto anche senza «sicuro»: {detto}", e == R.Errore(9, "il totale è 84, non 94.", ""), e)
+e = R.leggi_verdetto("ERRORE: 9 su 10 dentisti non lo dicono, è una pubblicità inventata.")
+chk("un numero che non e' il voto", e and e.sicura == 7 and e.cosa.startswith("9 su 10 dentisti"), e)
 e = R.leggi_verdetto("ERRORE: manca la cosa piu' importante, cioè chiudere l'acqua.")
 chk("senza il voto: non abbastanza sicura", e and e.sicura < R.ABBASTANZA_SICURA, e)
 chk("troppo corto per essere un errore", R.leggi_verdetto("ERRORE (sicuro 9 su 10): boh") is None)

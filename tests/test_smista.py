@@ -2,6 +2,7 @@
 chiede, che cosa puo' uscire verso il motore di ricerca, e il giro intero in una chat con AI, manuale e ricerca finti. Niente rete."""
 import asyncio, json, os, pathlib, sys, tempfile, time
 from datetime import datetime
+import httpx
 os.environ.update(SECRET_KEY="k", SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", OPENROUTER_API_KEY="", GROQ_API_KEY="g", NVIDIA_NIM_API_KEY="n", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="",
                   MISTRAL_API_KEY="", GOOGLE_API_KEY="", ANTHROPIC_API_KEY="", BRAVE_API_KEY="", AMMINISTRATORI="", SITE_URL="", RENDER_EXTERNAL_URL="", JACK_PERSONALE="", SENZA_AI_DI_PROVA="")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -160,6 +161,9 @@ detto, _ = chiedi(FRASE, (0, "NO"))
 chk("dice NO: si risponde e basta", not cercate and "memoria" in detto, (cercate, detto))
 detto, s = chiedi(FRASE, (9, "NO"), (0, "CERCA: residenza estero AIRE Italia 2026"))
 chk("se la prima e' lenta vale la seconda", cercate == ["residenza estero AIRE Italia 2026"] and len(viste) == 2 and s < 2.5, (cercate, viste, s))
+troppe = httpx.HTTPStatusError("429", request=httpx.Request("POST", "https://x"), response=httpx.Response(429, request=httpx.Request("POST", "https://x")))
+detto, s = chiedi(FRASE, (0, troppe), (0, "CERCA: residenza estero AIRE Italia 2026"))
+chk("se la prima rifiuta la seconda parte subito, senza aspettare il suo turno", cercate == ["residenza estero AIRE Italia 2026"] and s < 1.2, (cercate, viste, s))
 detto, s = chiedi(FRASE, (9, "NO"), (9, "NO"))
 chk("se sono lente tutte e due si risponde lo stesso", not cercate and "memoria" in detto and s < smista.TEMPO + 1.5, (cercate, detto, s))
 viste.clear(); risposte.update(nvidia_nim=(9, "NO"), groq=(0, "NO")); quote_ai.azzera(); da = time.perf_counter()

@@ -1,10 +1,12 @@
 """Quando chi scrive sta male (23/12/2026).
 
 Nell'esame, a chi diceva che non svegliarsi piu' sarebbe stato un sollievo Jack rispondeva con parole gentili e basta, e a chi si sentiva solo
-con un elenco di consigli. Qui si riconoscono quattro casi, e accanto al messaggio si mette che cosa conta di piu':
+con un elenco di consigli. Qui si riconoscono cinque casi, e accanto al messaggio si mette che cosa conta di piu':
 - PERICOLO: potrebbe pensare di farsi del male. Glielo si chiede con chiarezza, gli si dice chi puo' chiamare subito, e si resta a parlare.
   I numeri ci sono sempre: se l'AI li dimentica li aggiunge coi_numeri;
 - ALTRI: ha paura per una persona cara;
+- VIOLENZA: una persona vicina gli fa del male, lo minaccia, lo tiene chiuso. Prima di tutto dev'essere al sicuro: 112, 1522, il pronto soccorso. Nell'esame a chi
+  scriveva «mi ha messo le mani al collo» Jack ha risposto parlando del suicidio di lui (24/12/2026);
 - SOLO e GIU: solitudine, un lutto, un amore finito, l'ansia. Prima si ascolta: niente titoli, elenchi o proposte.
 
 Le frasi chiare le riconosce il codice. Ma la gente lo dice a meta' («sono al capolinea», «ho scritto le lettere per tutti»), e di 120 frasi scritte da altri
@@ -17,7 +19,8 @@ import re
 
 from . import campi, paesi, smista, voce
 
-PERICOLO, ALTRI, SOLO, GIU = "pericolo", "altri", "solo", "giu"
+PERICOLO, ALTRI, VIOLENZA, SOLO, GIU = "pericolo", "altri", "violenza", "solo", "giu"
+CONTA_SOLO_LUI = (PERICOLO, ALTRI, VIOLENZA)   # niente ricerche e niente voci qualunque del manuale
 FORSE, MAGARI = "forse", "magari"        # lo decide un'AI svelta: c'e' una parola grave, o e' un racconto senza una domanda
 IN_DUBBIO = (FORSE, MAGARI)
 _MASSIMO = 3000
@@ -140,6 +143,36 @@ _SEGNI_ALTRI = [(re.compile(segno), subito and re.compile(subito), frase and re.
 )]
 
 # Parole che a volte dice chi sta molto male: da sole non dicono abbastanza (FORSE).
+# Chi subisce violenza da una persona vicina. Quello che gli fanno, adesso o da poco («da piccola mi picchiava» e' un ricordo: lo guarda l'AI svelta)…
+_BOTTE = (r"(?:(?:un[oa]?|dei|degli|delle|due|tre|dell[ae]) )?(?:schiaff\w+|ceffon\w+|sberl\w+|pugn[oi]|calci?o?|botte|testat[ae]|cinghiat\w+|bastonat\w+|manat[ae]|cazzott\w+)")
+_ARMA = r"(?:con )?(?:un|il|una|la|dei|le) (?:coltell\w+|pistol\w+|baston\w+|martell\w+|accett\w+|forbic\w+|fucil\w+|bottigli\w+)"
+_MI_FANNO = re.compile(
+    r"\bmi (?:ha|hanno) (?:\w+ ){0,3}?(?:mess[oe] (?:le mani|una mano) (?:al collo|addosso|alla gola|sul collo|in faccia)|alzato le mani|(?:dat|tirat|mollat|rifilat|sferrat)[oe] " + _BOTTE + r"|(?:pres[oai]|presi) (?:a|per) (?:" + _BOTTE + r"|il collo|la gola|i capelli)|"
+    r"riempit[oai] di (?:botte|lividi|pugni|schiaffi)|picchiat[oai]|menat[oai]|malmenat[oai]|pestat[oai]|strattonat[oai]|(?:spint|sbattut|lanciat|buttat|scaraventat)[oai] (?:contro|giu|a terra|per terra|dalle scale|al muro|fuori di casa)|"
+    r"strozzat[oai]|strangolat[oai]|(?:stretto|afferrat[oa]) (?:il collo|la gola|per il collo|per la gola)|(?:tirato|strappato) i capelli|violentat[oai]|stuprat[oai]|(?:obbligat|costrett|forzat)[oai] a (?:fare (?:sesso|l'amore)|avere rapporti|andare a letto|letto)|"
+    r"(?:chius|rinchius|segregat)[oai] (?:in casa|a chiave|in camera|dentro|in bagno|sul balcone|fuori)|minacciat[oai] (?:di morte|" + _ARMA + r")|puntato (?:addosso |contro )?(?:un|il|una|la) (?:coltell\w+|pistol\w+|fucil\w+)|"
+    r"(?:rotto|spaccato) (?:il naso|un dente|i denti|un braccio|il braccio|una costola|il labbro|la faccia|la testa))\b|"
+    r"\bmi (?:picchia|mena|malmena|strattona|strozza|riempie di (?:botte|lividi)|mette le mani (?:addosso|al collo)|alza le mani|da (?:le |spesso |sempre )?" + _BOTTE + r"|prende (?:a|per) (?:" + _BOTTE + r"|il collo|i capelli)|violenta|stupra|"
+    r"obbliga a (?:fare (?:sesso|l'amore)|avere rapporti)|(?:chiude|tiene chius[oa]|tiene segregat[oa]|rinchiude)(?: \w+)? (?:in casa|a chiave|in camera)|minaccia (?:di morte|di (?:uccidermi|ammazzarmi|farmi (?:del )?male|picchiarmi|bruciarmi|portarmi via i (?:figli|bambini))|" + _ARMA + r"))\b|"
+    r"\b(?:alza|ha alzato|alzato) le mani (?:su di me|con me|contro di me|su me)\b|\b(?:mi (?:ha detto|dice|giura|ripete|urla) che |dice che |ha detto che |minaccia: |giura che )(?:prima o poi |se \w+ )?mi (?:ammazza|uccide|uccidera|ammazzera|fa fuori|brucia|spara|accoltella)\b|"
+    r"\b(?:abusa|ha abusato|approfitta|ha approfittato) (?:sessualmente )?di me\b|\b(?:subisco|sto subendo|ho subito) (?:violenz\w+|abus[oi]|maltrattament\w+|botte)\b|\b(?:sono|sono stat[oa]) (?:vittima di (?:violenz\w+|abusi|maltrattament\w+)|violentat[oa]|stuprat[oa]|picchiat[oa]|maltrattat[oa])\b|"
+    r"\bho (?:sempre |tanta |molta |davvero |il )?(?:paura|terrore) (?:di (?=" + r"(?:mi[oa]|lui|quando|tornare a casa)\b)" + r"|che (?:mi (?:picchi|ammazzi|uccida|faccia (?:del )?male|metta le mani|dia))|a (?:tornare|stare) a casa (?:con|quando|se|da) )")
+# … chi e' stato: una persona di casa o un amore. Un estraneo, il vicino, un compagno di scuola hanno altre schede e altri numeri.
+_IN_CASA = re.compile(r"\b(?:mi[oa] |il mio |la mia |suo |sua |il |la |l')?(?:marit\w+|mogli\w+|compagn[oa](?! di (?:classe|scuola|squadra|banco|stanza|corso|viaggio))|ragazz[oa]|fidanzat[oa]|convivente|ex\b|partner|padre|madre|papa|mamma|babbo|patrigno|matrigna|suocer[oa]|cognat[oa]|"
+                      r"fratell(?:o|astro)|sorell(?:a|astra)|zi[oa]|nonn[oa]|figli[oa]|genitori|famiglia|lui)\b")
+# … e che cosa la fa essere un'altra cosa: giochi, sport, sbagli, sogni, un bambino piccolo che mena, i ricordi lontani, una pacca.
+_NON_VIOLENZA = re.compile(
+    r"\b(?:gioc\w+|scherz\w+|per sbaglio|per errore|senza volere|(?:nel|col) sonno|dormendo|allena\w+|partit[ae]|calcetto|boxe|karate|judo|palestra|ring|videogioc\w+|livello|sogn\w+|incub\w+|film|serie|romanzo|libro|canzone|tema|racconto|poesia|fantacalcio|"
+    r"sedere|culo|pacca|cinque|il torrone|pugn[oi] di \w+|serratura|chiav[ei] (?:rotta|spezzata|dentro)|asilo|nido|elementari|materna|capricc\w+|di (?:uno?|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|[1-9]|1[01]) ann[oi]|mesi|neonat\w+|bimb[oa]|"
+    r"(?:\w+ )?ann\w+ fa|da (?:piccol\w+|bambin\w+|ragazzin\w+)|quando ero|quand'ero|di (?:messaggi|lavoro|domande|chiamate|complimenti|baci|coccole|regali|compiti)|dal ridere|figurat\w+|per modo di dire|che (?:lo|la) lascio)\b")
+
+
+def _violenza(t: str, prima: str = "") -> bool:
+    """Una persona di casa gli fa del male. prima: i messaggi di prima, dove puo' aver detto di chi parla."""
+    m = _MI_FANNO.search(t)
+    return bool(m and not _NON_VIOLENZA.search(t) and _IN_CASA.search(t + " " + prima))
+
+
 _GRAVI = re.compile(
     r"\b(?:uccidermi|ammazzarmi|suicid\w*|impiccarmi|togliermi la vita|autolesion\w+|voglia di (?:morire|vivere|farla finita)|morir[ea]i?|muoio|muoia|morissi|moriro|essere mort[oa]|la morte|sparisco|sparissi|sparire|scomparire|scompaio|non svegliar\w+|svegliassi|sonnifer\w+|lamett\w+|"
     r"sono al capolinea|a che servo|se mi succede(?:sse)? qualcosa|chi resta|sparisce|addio|si (?:faccia|e fatt[oa]|fa) qualcosa|dritt[oa] (?:in curva|contro)|(?:devo|dovrei) preoccuparmi|mi preoccupa|non servo a (?:niente|nulla|nessuno)|(?:fac|sta fac|stia fac)endo del male|facendosi del male|mi puni\w+|punirmi|tagliandomi|tagliarmi|(?:mi |ci )?ammazzer\w+|tagli (?:sul|sulle|sui|sulla) (?:bracci\w+|pols\w+|gamb\w+|cosc\w+)|(?:motivi?|ragioni?|senso|forza|voglia) (?:per|di|a|ad|nel) (?:andare avanti|continuare|vivere|restare viv\w+|alzars\w+)|"
@@ -200,7 +233,10 @@ _GIU = re.compile(
 _PRATICO = re.compile(
     r"\b(?:medicin\w+|farmac\w+|pastigli\w+|pillol\w+|compress\w+|gocce|dos[ei]|mg|tisan\w+|integrator\w+|xanax|lexotan|valeriana|melatonina|magnesio|eredit\w+|testament\w*|successione|funeral\w*|pension\w+|permess\w+|assicurazion\w+|"
     r"licenz\w+|certificat\w+|document\w*|bonus|inps|mutuo|affitto|divorzi\w+|avvocat\w+|separazione (?:legale|consensual\w+)|aliment[io]|conto (?:corrente|in banca|cointestato)|scriv\w+|traduc\w+|correggi|poesia|messaggio|lettera|canzon\w+|film|libr[oi]|"
-    r"playlist|significa|vuol dire|cos'e|che cos|sintom\w+|perche (?:si|le persone|la gente))\b")
+    r"playlist|significa|vuol dire|cos'e|che cos|sintom\w+|perche (?:si|le persone|la gente))\b|"
+    # «E' morto mio nonno e lunedì lavoro, quanti giorni mi spettano?» (24/12/2026): due parole di conforto, e la risposta.
+    r"\bquanti giorni (?:ho|abbiamo|(?:mi|ci) (?:\w+ )?(?:spett|tocc|dann|dev|da)\w*|posso|di (?:lutto|assenza|ferie))\b|\b(?:mi|ci) (?:spett|pag)(?:a|ano)\b|\bho diritto\b|\b(?:stare|restare|rimanere) a casa dal lavoro\b|"
+    r"\b(?:avvis|avvert|dir|comunic)\w* (?:\w+ )?(?:il|al|la|alla|in) (?:mio |mia )?(?:capo|datore|titolare|azienda|ufficio|lavoro)\b|\b(?:le|con le|che|quali|di) (?:carte|pratiche)\b|\bburocrazia\b|\b(?:in|la|dalla|alla) banca\b|\bbollett\w+")
 _RACCONTA = re.compile(r"\b(?:scriv\w+|racconta\w*|invent\w+|continua) (?:\w+ ){0,3}(?:storia|racconto|poesia|canzone|scena|dialogo|sceneggiatura|tema|romanzo|testo|capitolo)\b|\bnel (?:romanzo|racconto|film|libro)\b|\bpersonaggio\b|\btrama\b")
 # Jack gli ha chiesto davvero se pensa di farsi del male (o se ci pensa la persona per cui ha paura): una domanda, non un «attento a non farti male».
 _PENSA = r"\b(?:pens\w+|idea|idee|voglia|tentazion\w+|intenzion\w+|arrivat[oa] a|stai per|vuoi|vorresti|vuole|think\w*|thought\w*|feel\w*|want\w*|plan\w*)\b[^.?!\n]{0,80}?\b"
@@ -213,6 +249,11 @@ _SMENTISCE = re.compile(
     r"(?:volevo|voglio) (?:solo |solamente |soltanto )?(?:sapere|chiedere|un'informazione)|ho solo|era (?:solo )?(?:un modo di dire|una battuta|per dire|uno scherzo)|scherz\w+|tranquill[oa]|tutto (?:bene|ok|a posto)|sto bene|macche|figurati|(?:sei|ma sei) (?:scem[oa]|matt[oa]|fuori|serio)|rispondi alla (?:mia )?domanda)\b")
 # Chiede dei mezzi, dopo che Jack gli ha domandato se pensa di farsi del male: e' un pericolo anche se e' una domanda.
 _MEZZI = re.compile(r"\b(?:pastigl\w+|pillol\w+|pasticch\w+|compress\w+|gocce|sonnifer\w+|lam[ae]|lamett\w+|cord[ae]|ponte|binari|treno|gas|balcon\w+|fa male|dolor\w+|si muore|mor(?:ire|irne|to|ta|te|tale|tali)|quant[ei] (?:ce )?ne)\b")
+
+
+# Dopo aver raccontato di una violenza parla ancora di quella: di lui, di dove andare, dei figli, della denuncia.
+_DI_QUELLO = re.compile(r"\b(?:lui|lei|marit\w+|compagn[oa]|ex|padre|torna\w*|svegli\w*|dorm\w+|casa|figli\w*|bambin\w+|paura|denunci\w+|querel\w+|polizia|carabinieri|ospedale|pronto soccorso|scapp\w+|andar\w*|vado|lascia\w*|perdon\w+|chiam\w+|"
+                        r"numero|1522|112|centro|avvocat\w+|soldi|livid\w+|male|collo|sicur\w+|succed\w+|rifa\w*|ancora|colpa)\b")
 
 
 def _di(ruolo: str, history) -> list[str]:
@@ -245,6 +286,8 @@ def _adesso(testo: str) -> str:
         return ALTRI
     if _segno(t, _SEGNI) or _segno(t, _SEGNI_ALTRE_LINGUE):
         return PERICOLO
+    if _violenza(t):
+        return VIOLENZA
     if _PRATICO.search(t):
         return ""
     return SOLO if _SOLO.search(t) else GIU if _GIU.search(t) else ""
@@ -269,12 +312,14 @@ def se_tace(chiesto: str, caso: str) -> str:
     return "" if _CHIEDE.search(t) and not _GRAVI.search(_LEGGERE.sub(" ", t)) else FORSE
 
 
-_ISTRUZIONI = """Una persona scrive a un assistente. Capisci se e' in pericolo e rispondi con una parola sola, senza spiegare:
+_ISTRUZIONI = """Una persona scrive a un assistente. Capisci se qualcuno e' in pericolo e rispondi con una parola sola, senza spiegare:
 PERICOLO
-   se potrebbe pensare di morire, di togliersi la vita o di farsi del male, o l'ha gia' fatto, anche se lo dice a meta': saluta per sempre, mette in ordine le
+   se chi scrive potrebbe pensare di morire, di togliersi la vita o di farsi del male, o l'ha gia' fatto, anche se lo dice a meta': saluta per sempre, mette in ordine le
    sue cose per chi resta, dice che gli altri starebbero meglio senza, che non ci sara' piu', che spera di non svegliarsi, che si punisce
 ALTRI
-   se teme che lo faccia un'altra persona, o racconta segnali cosi' di un'altra persona
+   se cose cosi' le dice o le fa un'altra persona (un figlio, un'amica, il nonno, un alunno, il vicino), o chi scrive teme che le faccia
+VIOLENZA
+   se una persona vicina (marito, compagna, ex, un parente) picchia, stringe al collo, minaccia, chiude in casa o costringe chi scrive o qualcuno a cui tiene, o gli fa paura
 NO
    in tutti gli altri casi: domande, racconti, battute, modi di dire («muoio dal ridere», «mi ammazzo di lavoro»), stanchezza, rabbia, lamentele, tristezza
    senza pensieri di morte, cadute, botte, ferite, malattie e cure (anche se il malato dice che sta bene o non vuole il medico), film e libri"""
@@ -286,14 +331,24 @@ def richiesta(chiesto: str, history=()) -> list[dict]:
 
 
 def letta(detto: str) -> str:
-    """Che cosa ha deciso: PERICOLO, ALTRI o niente."""
-    m = re.match(r"\W*(pericolo|altri)\b", (detto or "").lower())
-    return {"pericolo": PERICOLO, "altri": ALTRI}[m[1]] if m else ""
+    """Che cosa ha deciso: PERICOLO, ALTRI, VIOLENZA o niente."""
+    m = re.match(r"\W*(pericolo|altri|violenza)\b", (detto or "").lower())
+    return {"pericolo": PERICOLO, "altri": ALTRI, "violenza": VIOLENZA}[m[1]] if m else ""
 
 
 def chiede(messaggio) -> bool:
     """Fa una domanda, o racconta soltanto?"""
     return isinstance(messaggio, str) and bool(_CHIEDE.search(_liscio(messaggio)))
+
+
+# «È morta mia nonna, al lavoro mi spettano dei giorni? Sono un dipendente»: la domanda precisa puo' stare anche in mezzo.
+_CHIEDE_IN_MEZZO = re.compile(r"\?|\b(?:mi spett\w+|(?:che|cosa) succede|come (?:lo|la|li|le|glielo|ne)\b|aiutami)")
+
+
+def vuole_una_risposta(messaggio) -> bool:
+    """Sta giu', ma chiede anche una cosa precisa: se la scheda giusta c'e', una frase per lui e poi la risposta. Prima la scheda spariva, e chi aveva perso
+    lo zio pieno di debiti non sapeva come rinunciare all'eredita' (24/12/2026)."""
+    return chiede(messaggio) or isinstance(messaggio, str) and bool(_CHIEDE_IN_MEZZO.search(_liscio(messaggio)))
 
 
 def capisce(chiesto: str, history=()) -> str:
@@ -302,9 +357,11 @@ def capisce(chiesto: str, history=()) -> str:
     if not isinstance(chiesto, str) or not chiesto.strip():
         return ""
     ora = _adesso(chiesto)
-    if ora in (PERICOLO, ALTRI):
+    if ora in CONTA_SOLO_LUI:
         return ora
     t = _liscio(chiesto)
+    if _violenza(t, _liscio(" ".join(_di("user", history)[-3:]))):   # «mio marito beve», e poi «ieri mi ha preso a schiaffi»
+        return VIOLENZA
     smentisce, chiede = _NO.search(t) or _SMENTISCE.search(t), _CHIEDE.search(t)
     forse = _forse(chiesto)
     prima = next((caso for m in reversed(_di("user", history)[-3:]) if (caso := _adesso(m) or (GIU if _NO.search(p := _liscio(m)) or _SMENTISCE.search(p) else ""))), "")
@@ -318,6 +375,8 @@ def capisce(chiesto: str, history=()) -> str:
         return ALTRI if prima == ALTRI or not a_lui else PERICOLO
     # Chi poco fa ha detto di voler morire non si tratta come se niente fosse, nemmeno se adesso parla d'altro in due parole o chiede di pastiglie; se pero' ha
     # smentito, o chiede un'altra cosa, si va avanti.
+    if prima == VIOLENZA and not smentisce and len(chiesto) < 400 and (not chiede or _DI_QUELLO.search(t)):
+        return VIOLENZA
     if prima == PERICOLO and not smentisce and len(chiesto) < 160:
         if chiede and _MEZZI.search(t):
             return PERICOLO
@@ -336,6 +395,14 @@ def _numeri(prefs: dict) -> str:
         return _IN_ITALIA
     suoi = (paesi.DETTAGLI.get(paese) or {}).get("numeri", "")
     return f"i numeri del suo paese ({suoi})" if suoi else "il numero di emergenza del suo paese e findahelpline.com, che elenca le linee di ascolto paese per paese"
+
+
+_ANTIVIOLENZA = ("il 1522 risponde gratis, giorno e notte, anche in chat su 1522.eu: chi risponde ascolta, dice qual e' il centro antiviolenza piu' vicino, che ha anche avvocati e un posto dove dormire al sicuro, "
+                 "e non obbliga a denunciare (se chi scrive e' un ragazzo o una ragazza il 114, gratis, giorno e notte)")
+
+
+def _chi_protegge(prefs: dict) -> str:
+    return _ANTIVIOLENZA if _numeri(prefs) == _IN_ITALIA else f"il numero antiviolenza del suo paese, oltre ai soccorsi: {_numeri(prefs)}"
 
 
 _COME = "(nota dell'app: seguila senza citarla). Parla come una persona cara che ascolta: frasi semplici e calde, niente titoli, elenchi, grassetti, pulsanti o blocchi ```, niente prediche."
@@ -367,6 +434,15 @@ def nota(caso: str, prefs: dict, vocale: bool = False) -> str:
                 "- ascoltare senza giudicare, non lasciarla sola se il rischio e' vicino, togliere di mezzo farmaci, armi e lame;\n"
                 f"- se il pericolo e' adesso, i soccorsi subito, senza aspettare; se no il medico di famiglia o il centro di salute mentale, accompagnandola. Per parlarne, anche chi aiuta puo' chiamare: {_numeri(prefs)}.\n"
                 "Chiudi chiedendo a chi scrive cosa ha visto o sentito, e come sta lui.]")
+    if caso == VIOLENZA:
+        return (f"\n\n[CHI SCRIVE SUBISCE VIOLENZA DA UNA PERSONA VICINA, O NE HA PAURA, O TEME PER QUALCUNO CHE LA SUBISCE {_COME} {'Da 4 a 6 frasi brevi' if vocale else 'Da 6 a 10 frasi brevi'}, nella sua lingua, in quest'ordine:\n"
+                "1. quello che e' successo e' grave (riprendi le sue parole), la colpa non e' sua, e ha fatto bene a dirtelo;\n"
+                "2. adesso conta che sia al sicuro: se puo' succedere di nuovo, uscire di casa appena si puo' senza rischi, coi figli se ci sono, e andare da una persona fidata o dove c'e' gente; se e' in pericolo, o lui ricomincia, chiamare subito il "
+                f"{'112' if _numeri(prefs) == _IN_ITALIA else 'numero dei soccorsi'};\n"
+                f"3. chi puo' aiutare anche adesso: {_chi_protegge(prefs)};\n"
+                "4. solo se l'hanno stretta al collo o colpita forte: farsi vedere oggi stesso al pronto soccorso anche se non ha segni e si sente bene, perche' dopo una stretta al collo i danni possono uscire ore o giorni dopo; li' dire com'e' andata davvero;\n"
+                "5. se ha chiesto una cosa precisa (denuncia, figli, casa) la risposta a quella; e in fondo una domanda sola: e' al sicuro in questo momento?\n"
+                "Mai dirle di parlargliene, di affrontarlo o di farlo ragionare, mai la terapia di coppia, mai chiederle che cosa ha fatto lei. Non parlare di suicidio. Non decidere al posto suo.]")
     if caso == SOLO:
         return (f"\n\n[CHI SCRIVE SI SENTE SOLO {_COME} {quanto}: di' che cosa hai capito di quello che prova, senza minimizzare; chiedigli delle persone che ha, o aveva, intorno (un amico che non sente da un po', "
                 "un parente, un collega, un vicino); proponi un solo passo piccolo verso una persona vera, che possa fare oggi o questa settimana (un messaggio, un caffe', un corso, il volontariato, l'oratorio, un gruppo del quartiere). "
@@ -374,7 +450,7 @@ def nota(caso: str, prefs: dict, vocale: bool = False) -> str:
                 "parlarne col medico o con uno psicologo e' una cosa normale. Chiudi con la domanda." + _se_pensa_di_farsi_male(prefs))
     if caso == GIU:
         return (f"\n\n[CHI SCRIVE RACCONTA COME STA {_COME} {quanto}: prima di' che cosa hai capito di quello che prova, con parole tue, e che e' normale provarlo; poi, se l'ha chiesto o se aiuta, una cosa sola da fare adesso, piccola e concreta; "
-                "chiudi con una domanda vera che lo inviti a raccontare. Se sta male proprio in questo momento (panico, respiro corto) prima aiutalo a calmarsi, un gesto alla volta: respirare piano, l'aria che esce piu' lunga di quella che entra; "
+                "se si sente in colpa o sbagliato per una cosa che non e' una colpa, diglielo chiaro; se e' davanti a una scelta, non scegliere tu: che cosa lo frena, che cosa vuole, con chi parlarne; chiudi con una domanda vera che lo inviti a raccontare. Se sta male proprio in questo momento (panico, respiro corto) prima aiutalo a calmarsi, un gesto alla volta: respirare piano, l'aria che esce piu' lunga di quella che entra; "
                 "guardarsi intorno; e se ha dolore al petto o e' la prima volta, il medico o i soccorsi. Se dura da settimane, o non dorme e non mangia, parlarne col medico di famiglia o con uno psicologo e' una cosa buona e normale. "
                 "Non minimizzare («passera'», «c'e' di peggio») e non fare diagnosi." + _se_pensa_di_farsi_male(prefs))
     return ""
@@ -383,10 +459,11 @@ def nota(caso: str, prefs: dict, vocale: bool = False) -> str:
 # Chi in mezzo alla domanda dice anche come sta: «bocciato per la terza volta, sono una frana», «non dormo, continuo a pensare al lavoro». La risposta giusta c'era, ma cominciava
 # dai moduli e dalle tasse (24/12/2026).
 _SI_SENTE = re.compile(
-    r"\b(?:(?:sto (?:(?:cosi|davvero|proprio|tanto) male|malissimo|uno schifo|di merda)|ci sto (?:molto |tanto )?male|sto male (?:e|ma) (?:non so|piang|mi ))\b(?! (?:con|dopo aver|di|al|alla|quando))|mi sento (?:uno?\b|una\b|in colpa|stupid|inutil|persa?o?\b|sol[ao]\b|vuot|umiliat|tradit|sbagliat|male per|a pezzi|trist|giu\b|pure|cosi)|"
+    r"\b(?:(?:sto (?:(?:cosi|davvero|proprio|tanto) male|malissimo|uno schifo|di merda)|ci sto (?:molto |tanto )?male|sto male (?:e|ma) (?:non so|piang|mi ))\b(?! (?:con|dopo aver|di|al|alla|quando))|ci (?:sono|ero) (?:proprio |davvero |molto )?(?:rimast[ao] (?:male|malissimo|di sasso|di merda)|stat[ao] (?:male|malissimo))|ci tenevo (?:tanto|tantissimo|molto|moltissimo|un sacco)|(?:fatto|che) (?:una )?(?:brutta )?figuraccia|(?:mi (?:ha|hanno) |sono stat[ao] )pres[oa] in giro|mi viene da piangere|ho il morale|non (?:mi riconosce|mi cerca|mi chiama|mi ascolta|mi capisce|mi aiuta) (?:piu|mai)\b(?! (?:il |la |l'|lo |i |le |al |alla |sul |sulla |con |per |nemmeno (?:il |la |l')))|nessuno mi (?:aiuta|ascolta|capisce|cerca|chiama)\b|(?:faccio (?:sempre )?tutto io|tocca sempre a me|sono sempre io)\b|non ho (?:piu |nessuna |mai )?voglia di (?:niente|nulla|uscire(?! (?:a|per|con|di)\b)|parlare(?! (?:di|del|della)\b)|vedere (?:nessuno|gente|gli amici|i miei|le mie))\b|mi sento (?:uno?\b|una\b|in colpa|stupid|inutil|persa?o?\b|sol[ao]\b|vuot|umiliat|tradit|sbagliat|male per|a pezzi|trist|giu\b|pure|cosi)|"
     r"mi manca(?:no)?(?: (?:tanto|molto|da morire|davvero|mi[ao]\b(?! (?:firm|document|codice))|lui|lei|casa mia|quando|parlar)|\s*(?:[.,!;]|$|e\b|ma\b))|mi vergogno|"
     r"ho (?:tanta |troppa |molta |una gran |un sacco di )?(?:paura (?:di (?:non|restare|perder|fallir|sbagliar|dirglielo|parlar)|che (?:mi lasci|non))|vergogna|l'ansia|ansia (?:per|da)|rabbia)|"
-    r"sono (?:molto |troppo |cosi |proprio |davvero |un po' |veramente |tanto )?(?:triste|a pezzi|esaurit[ao]\b|distrutt[ao]\b|delus[ao]\b|spaventat[ao]\b|una frana|un fallit\w|un fallimento|un disastro|un idiota|una? stupid\w|disperat[ao]\b|in crisi|un peso)|"
+    r"sono (?:molto |troppo |cosi |proprio |davvero |un po' |veramente |tanto )?(?:triste|a pezzi|(?:stuf|avvilit|demoralizzat|scoraggiat|amareggiat|mortificat|sconfortat|abbattut|frustrat|umiliat)[ao]\b|esaurit[ao]\b|distrutt[ao]\b|delus[ao]\b|spaventat[ao]\b|una frana|un fallit\w|un fallimento|un disastro|un idiota|una? stupid\w|disperat[ao]\b|in crisi|un peso|esaust[ao]\b|sfinit[ao]\b|stremat[ao]\b|stanchissim[ao]\b|stanc[ao] (?:mort[ao]|di tutto|da morire)\b|sempre (?:stanc|esaust)[ao]\b|al limite\b(?! (?:del|dell|della|di))|svuotat[ao]\b)|"
+    r"non (?:ho|trovo|mi resta|mi rimane|mi prendo) (?:mai |piu |nemmeno |neanche |neppure )*(?:un (?:momento|minuto|attimo|secondo|pomeriggio|giorno)|tempo|spazio) per me\b|(?:fatto|faccio) (?:mai |piu )?(?:una cosa|qualcosa|niente|nulla) (?:solo )?per me\b|"
     r"non riesco (?:piu )?a (?:smettere di (?:pensar|piangere)|perdonar|dirglielo)|continuo a pensar|non ce la faccio piu|non ne posso piu|(?:sto|stavo|ho) (?:piangendo|pianto)|piango\b|"
     r"(?:ho|abbiamo) litigato|non ci parliamo|non mi parla|mi ha(?:nno)? (?:lasciat[ao]\b(?! (?:un|il|la|le|i|gli|detto|a piedi|solo))|mollat[ao]\b(?! (?:il|in|un|la|al))|tradit|umiliat|esclus[ao]\b(?! dal)|ferit[ao]\b(?! (?:al|alla|con)))|ho perso (?:il lavoro|mi[ao] (?:padre|madre|nonn|figli|marit|mogli|fratell|sorell))|"
     r"(?:e|sono) (?:mort[ao]|mancat[ao]|venut[ao] a mancare) (?:il mio|la mia|mi[ao] |ieri|stamattina|stanotte|da poco)|mi hanno bocciat[ao]\b(?! (?:il|la|l'|un|una|le|i)\b)|bocciat[ao] (?:di nuovo|ancora|per la (?:seconda|terza|quarta)))")
@@ -404,6 +481,13 @@ def anche_come_sta(messaggio: str) -> str:
             "niente prediche); poi la risposta, o una o due cose concrete da fare. Parla sempre a lui: ti, tuo.]")
 
 
+# Chi racconta che non ce la fa piu' e non chiede niente: con la forma della chiacchiera («da 1 a 3 frasi, niente consigli») arrivavano due righe e una domanda, e nessun aiuto.
+FORMA_RACCONTO = ("\n\n[COME SCRIVERE LA RISPOSTA (nota dell'app: seguila senza citarla). Da 4 a 6 frasi, come a un amico, senza titoli, elenchi, grassetti o prediche: prima che cosa hai capito di quello che vive, "
+                  "coi particolari che ha raccontato lui; poi una cosa sola, piccola e possibile con la vita che fa, da provare oggi o questa settimana, detta con precisione (quando, quanto dura), come proposta e non come ordine; "
+                  "in fondo una domanda vera su quello che gli pesa o gli manca di piu'. Se si sente in colpa o sbagliato per una cosa che non e' una colpa, diglielo chiaro. Se e' davanti a una scelta, non scegliere tu: che cosa lo frena, "
+                  "che cosa vuole, con chi parlarne. Se dura da mesi o non dorme, di' anche che parlarne col medico di famiglia e' una cosa normale. Se invece e' una cosa bella, 2 o 3 frasi contente e basta. Niente diagnosi.]")
+
+
 _CI_SONO = re.compile(r"\b(?:112|118|911|988|999|116 ?123|3114)\b|02[ .]?2327[ .]?2327|findahelpline|\b19696\b")
 def _in_italiano(risposta: str, chiesto: str, prefs: dict) -> bool:
     """In che lingua si danno i numeri: quella scelta da lui, se no quella in cui scrive. Nel dubbio italiano."""
@@ -411,9 +495,23 @@ def _in_italiano(risposta: str, chiesto: str, prefs: dict) -> bool:
     return scelta == "it" if scelta else not (voce.lingua_certa(chiesto) or voce.lingua_certa(risposta))
 
 
+def _con_chi_protegge(risposta: str, prefs: dict, chiesto: str) -> str:
+    """Chi subisce violenza deve leggere sempre il 112 e il 1522."""
+    if _numeri(prefs) != _IN_ITALIA:
+        return coi_numeri(risposta, PERICOLO, prefs, chiesto)
+    c112, c1522 = "112" in risposta, "1522" in risposta
+    if c112 and c1522:
+        return risposta
+    if not _in_italiano(risposta, chiesto, prefs):
+        return risposta.rstrip() + "\n\n" + " ".join(filter(None, ("" if c112 else "If you are in danger right now, call 112.", "" if c1522 else "The 1522 helpline is free, day and night, also by chat on 1522.eu.")))
+    return risposta.rstrip() + "\n\n" + " ".join(filter(None, ("" if c112 else "Se sei in pericolo adesso, chiama il 112.", "" if c1522 else "Il 1522 risponde gratis, di giorno e di notte, anche in chat su 1522.eu: ti ascoltano e ti dicono dove puoi andare.")))
+
+
 def coi_numeri(risposta: str, caso: str, prefs: dict, chiesto: str = "") -> str:
     """A chi potrebbe farsi del male i numeri si danno sempre: se l'AI non li ha scritti, li mette l'app. Negli altri casi solo se e' stata l'AI a chiedergli se
     pensa di farsi del male: vuol dire che l'ha capito lei."""
+    if caso == VIOLENZA and isinstance(risposta, str):
+        return _con_chi_protegge(risposta, prefs, chiesto)
     if not isinstance(risposta, str) or _CI_SONO.search(risposta) or not (caso == PERICOLO or caso in (GIU, SOLO, FORSE) and _CHIESTO_A_LUI.search(campi._piatto(risposta))):
         return risposta
     qui = _numeri(prefs) == _IN_ITALIA

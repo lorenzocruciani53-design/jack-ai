@@ -289,6 +289,29 @@ def _anno(piatto: str, adesso: datetime) -> int:
     return adesso.year + dopo
 
 
+# Le regole che ogni comune decide per conto suo: stanno solo sul suo sito, e una scheda che vale per tutta Italia non basta (24/12/2026).
+_ORDINANZA = re.compile(r"\bordinanz[ae]\b|\bregolament[oi] (?:comunal[ei]|di polizia (?:urbana|municipale|locale)|edilizi[oi]|del verde|sui rifiuti)\b")
+_LO_DECIDE_IL_COMUNE = re.compile(
+    r"\b(?:barbecue|grigliat\w+|bott[io]|petard[io]|fuochi d'artificio|(?:bruciare|dare fuoco a\w*) (?:\w+ )?(?:sterpagli\w+|potatur\w+|ram[io]|fogli\w+|erba)|"
+    r"(?:accend\w+|spegn\w+|accension\w+) (?:\w+ ){0,2}?(?:riscaldament\w+|termosifon\w+|calorifer\w+|caminett\w+|camin[oi]|stuf[ae])|(?:caminett\w+|stuf[ae]) (?:a )?(?:legna|pellet)|"
+    r"ztl|area [bc]\b|(?:diesel|benzina|moto) euro \d|circolare|domenic\w+ ecologic\w+|can[ei] (?:\w+ ){0,2}?(?:in spiaggia|al parco|al mare)|(?:dare|dar) da mangiare|piccion[ei]|"
+    r"(?:in|a)naffiare|riempire la piscina|bere (?:\w+ ){0,2}?(?:in strada|per strada|in piazza|all'aperto)|fumare (?:\w+ ){0,2}?(?:all'aperto|in spiaggia|al parco|alla fermata|per strada)|monopattin\w+|"
+    r"camper|in tenda|giocare a (?:pallone|palla)|pallone in piazza|spray al peperoncino|"
+    r"(?:pass\w+|ritir\w+|raccol\w+|mett\w+ fuori) (?:\w+ ){0,3}?(?:l')?(?:umido|carta|plastica|vetro|indifferenziat\w+|secco|ingombrant\w+|organico|verde))\b")
+_RIFIUTI = re.compile(r"\b(?:umido|carta|plastica|vetro|indifferenziat\w+|secco|ingombrant\w+|organico|verde)\b")
+_CHIEDE_LA_REGOLA = re.compile(r"\b(?:si puo|si possono|posso|possiamo|e vietat[oa]|sono vietat[ie]|viet\w+|e permess[oa]|sono permess[ie]|consentit\w+|divieto|mult[ae]|quando|che giorn[oi]|fino a (?:quando|che ora)|da quando|limit[ei]|orar[io]|regol[ae]|obbligatori\w+)\b")
+
+
+def _del_comune(testo: str, piatto: str) -> bool:
+    """Una regola che decide il comune, e ha detto quale: «ad Arezzo si puo' fare il barbecue in terrazzo?», «l'ordinanza sui botti a Vallerosa»."""
+    if not (_ORDINANZA.search(piatto) or _LO_DECIDE_IL_COMUNE.search(piatto) and _CHIEDE_LA_REGOLA.search(piatto)):
+        return False
+    if re.search(r"\b(?:barbecue|grigliat\w+)\b", piatto) and re.search(r"\b(?:oggi|stasera|domani|dopodomani|week ?-?end|sabato|domenica|fine settimana)\b", piatto):
+        return False   # «domenica grigliata a Pisa, si puo'?»: conta il tempo che fara' (cielo.py)
+    from . import cielo   # sa riconoscere un posto in una frase
+    return bool(cielo.dove(testo))
+
+
 def _tipo(testo: str, piatto: str) -> _Tipo | None:
     chiede = "?" in testo
     return next((t for t in _TIPI if (chiede or not t.chiede) and t.regola.search(piatto)), None)
@@ -359,6 +382,9 @@ def _da_sola(testo: str, adesso: datetime) -> Ricerca | None:
     if _fuori(testo, piatto) or _SUO_ORARIO.search(piatto) and _A_CHE_ORA_IO.search(piatto) and (_UN_ORA.search(piatto) or not _UN_GIORNO.search(piatto)) and tempo.fatti(testo, adesso):
         return None
     lo_chiede = bool(_CERCA_TU.search(piatto))
+    if _del_comune(testo, piatto):
+        in_piu = "" if _ORDINANZA.search(piatto) else " calendario raccolta rifiuti" if _RIFIUTI.search(piatto) else " ordinanza comune"
+        return Ricerca(_pulita(testo)[:_QUERY - 25] + in_piu, False, True)
     tipo = _tipo(testo, piatto)
     if not (tipo or lo_chiede) or not (_si_capisce(piatto) or tipo and tipo.basta):
         return None
