@@ -104,7 +104,7 @@ _FESTE = (
     (r"halloween", lambda a: date(a, 10, 31)), (r"ognissanti", lambda a: date(a, 11, 1)), (r"immacolata", lambda a: date(a, 12, 8)))
 _PASSATO = re.compile(r"(?i)\b(?:scors[oaie]|passat[oaie]|trascors[oaie]|"
                       r"da quando(?!\s+(?:\w+\s+){0,3}(?:pu[oò]|poss\w+|potr\w+|potete|dev\w+|dovr\w+|vale|valgono|parte|partono|decorr\w+|conta|contano|inizia|comincia|scatta|scattano|sar[aà])\b)|"
-                      r"fa|nat[oaie]|ho (?:preso|iniziato|cominciato|pagato|comprato|ricevuto)|"
+                      r"(?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi]|or[ae]|minut[oi]|secol[oi]|decenni?o?|weekend|poco|po['’]?|(?<!che )tempo) fa|nat[oaie]|ho (?:preso|iniziato|cominciato|pagato|comprato|ricevuto)|"
                       r"[eè] (?:arrivat|partit|scadut|iniziat|cominciat)[oa]|"
                       r"(?:ho|hai|ha|abbiamo|avete|hanno|[eè]|sono|sei|siamo) (?:[\w']+ ){0,2}?(?:mort|bocciat|licenziat|cadut|pers|smarrit|rubat|notificat|consegnat|firmat|sposat|separat|"
                       r"divorziat|laureat|assunt|spedit|mandat|inviat|smess|operat|rott|disdett|denunciat|pagat|comprat|ricevut|partorit|entrat|vendut|registrat|versat|fatt|chiest)[oaie])\b")

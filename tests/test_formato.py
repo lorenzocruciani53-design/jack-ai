@@ -289,5 +289,12 @@ chk("«1. gennaio» non e' un elenco di un punto", formato._un_passo_solo("1. ge
 for buono, d in (("def saluta(citta):\n    print(citta)", "correggi questo codice python: def saluta(citta): print(citta)"), ("select nome, citta from clienti", "correggi la query: select nome citta from clienti")):
     chk("al codice non si mettono accenti e maiuscole", buono in formato.applica_correzioni(f"```\n{buono}\n```", d), formato.applica_correzioni(f"```\n{buono}\n```", d))
 
+# Di un esercizio conta la consegna, non la frase su cui si lavora (24/12/2026)
+for tutta, consegna in (("analisi del periodo: quando la nonna perdeva le chiavi, il nipote le trovava", "analisi del periodo"), ("Fammi l'analisi logica di Paolo ha comprato un antibiotico in farmacia", "Fammi l'analisi logica"),
+                        ("traduci in latino:\nil soldato ferito torna a casa", "traduci in latino"), ("trova il soggetto: a Marta fa male la schiena", "trova il soggetto")):
+    chk(f"la consegna: {tutta[:40]!r}", formato.consegna(tutta) == consegna, formato.consegna(tutta))
+for f in ("come si fa l'analisi logica di una frase?", "ho una domanda: il mutuo si può scaricare?", "cos'è l'analisi del periodo?", "analisi del sangue: colesterolo 240, è alto?", "", "analisi logica passo per passo"):
+    chk(f"non e' un esercizio: {f!r}", formato.consegna(f) == f, formato.consegna(f))
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

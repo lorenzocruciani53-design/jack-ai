@@ -53,6 +53,8 @@ from . import manuale  # i fatti gia' controllati (dosi, scadenze, leggi, rimedi
 from . import vicinanza  # chi sta male, chi e' solo, chi ha paura per qualcuno: come stargli vicino, e i numeri da chiamare
 from . import conti_giusti  # l'ultima cifra dei conti scritti nelle risposte, rifatta da un programma
 from .voce import lingua_certa
+from . import conti_comuni  # il prezzo al chilo, la benzina, il mutuo, i voti, le equazioni: gia' fatti accanto alla domanda
+from . import cielo  # le previsioni del tempo chieste prima dell'AI, che se no le inventa
 from . import patti  # «in due frasi», «senza scrivere mi dispiace»: quello che ha chiesto e l'AI si dimentica
 from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
 
@@ -2828,8 +2830,14 @@ async def chat_completion(
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
     cerca = _solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None
+    # «Domenica grigliata a Pisa, si puo'?»: le previsioni si chiedono da qui. Al servizio va solo il nome del posto (cielo.py, 24/12/2026).
+    guarda = cielo.cosa_guardare(chiesto, adesso_da_lui) if puo_cercare and isinstance(user_message, str) else None
+    previsioni, cielo_visto = asyncio.create_task(cielo.guarda(guarda, adesso_da_lui.date())) if guarda else None, ""
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
-    certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
+    certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) and not conti_comuni.gioco_dei_giorni(chiesto) else ""
+    # Il prezzo al chilo, la benzina, la rata del mutuo, i voti, le equazioni: li fa il programma, l'AI li spiega (conti_comuni.py, 24/12/2026).
+    if isinstance(user_message, str) and domanda is None and not (sul_suo or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
+        certi += conti_comuni.accanto(chiesto, history)
     # «Quanto fa il 20% di 135?» lo sa il programma: subito, giusto, e senza consumare un'AI (conti_detti.py, 24/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
             and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history) or rime.pronta(chiesto, history, vocale))):
@@ -2859,11 +2867,12 @@ async def chat_completion(
     lettera = lettere.con_regole(chiesto) and not (sulle_chat or sul_suo)   # «scrivimi la disdetta della RC auto»: non serve, e va detto prima di scriverla
     lettera_nota, dillo = lettere.quale(chiesto) if lettera else None, ""   # una delle piu' chieste: scheda e frase sono gia' scelte
     if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine and not lettera or sul_suo)
-            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto))):
+            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto) or conti_comuni.solo_il_conto(chiesto))):
         if lettera_nota:
             sicure, dillo = [v for s in lettera_nota.schede if (v := manuale.voce(s))], lettere.col_giorno(lettera_nota, chiesto, adesso_da_lui.date())
         else:
-            sicure, forse = manuale.scelte(chiesto, history, vocale, None if vocale else await _se_e_arrivato(significato))
+            consegna = formato.consegna(chiesto)   # di un esercizio conta che cosa si deve fare, non la frase su cui si fa
+            sicure, forse = manuale.scelte(consegna, history, vocale, None if vocale or consegna != chiesto else await _se_e_arrivato(significato))
             if lettera and not sicure:
                 sicure, forse = manuale.scelte(lettere.di_cosa_parla(chiesto), history, vocale)
             sicure = emergenze.con_la_sua(chiesto, sicure, bool(history))
@@ -2902,6 +2911,11 @@ async def chat_completion(
         dal_manuale = dal_manuale or manuale.testo(probabili, manuale.forse_anche(forse, probabili) if vicinanza.chiede(chiesto) else [])
     dal_manuale += tempo.scadenze(chiesto, dal_manuale, adesso_da_lui) if dal_manuale else ""   # «scade il 30 giugno»: 90 giorni prima e' il 1° aprile
     certi += dal_manuale
+    if previsioni and not vicino:
+        if guarda.luogo:
+            _evento("stato", _etichetta_passo("meteo", {"luogo": guarda.luogo}))
+        cielo_visto = await previsioni
+        certi += cielo_visto
     ricerca = _parti_a_cercare(cerca, prefs) if cerca else None
     chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
@@ -3111,7 +3125,8 @@ async def chat_completion(
             filtro=_filtro_voce(un_testo=testo_in_chat.vuole_un_testo(chiesto, history), stato={
                 "chiesto": chiesto, "messages": [*history, {"role": "user", "content": user_message}], "chieste": chieste, "fatte_prima": fatte_prima,
                 "usate_prima": usate_prima, "fatte_in_chat": fatte_in_chat, "ricordi": prompt_memoria + riassunto_chat, **sul_fatto}),
-            riassunto=riassunto_chat, chiacchiera=(await _capisci_campo(chiesto, history, False, None))[0] == campi.CHIACCHIERA, riservati=delicata)
+            riassunto=riassunto_chat, chiacchiera=(await _capisci_campo(chiesto, history, False, None))[0] == campi.CHIACCHIERA, riservati=delicata,
+            cielo_visto=cielo.guardato(cielo_visto))
         if detto:
             if (coi_numeri := vicinanza.coi_numeri(detto, vicino, prefs, chiesto)) != detto:
                 _evento("testo", coi_numeri[len(detto.rstrip()):])
@@ -3264,6 +3279,9 @@ async def chat_completion(
         "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
+    if cielo.guardato(cielo_visto):   # guardato davvero: tra i passi si vede, e «ho controllato le previsioni» e' vero
+        stato["passi"] = [_etichetta_passo("meteo", {"luogo": guarda.luogo})]
+        stato["quaderno"].registra("meteo", {"luogo": guarda.luogo}, cielo_visto, "")
     if voce := _voce_filtrata():
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.

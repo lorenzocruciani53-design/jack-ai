@@ -285,6 +285,20 @@ def _da_aprire(domanda: str) -> bool:
     return bool(_LINK.search(domanda)) and len(_LINK.sub("", domanda)) < 160
 
 
+# «Analisi del periodo: quando la nonna dimenticava le chiavi…»: la domanda e' l'analisi, la frase e' solo l'esercizio. Cercando con tutte le parole
+# accanto arrivava la scheda sulla demenza (24/12/2026).
+_ESERCIZIO = (r"analisi (?:del periodo|logica|grammaticale)|analizza\w*|coniug\w+|declin\w+|traduc\w+|tradur\w+|volg\w+|trasform\w+|metti (?:al|in|nel)|"
+              r"(?:trova|individua|indica|sottolinea|riconosci|cerchia) (?:il|la|i|gli|le|l')|completa\w*|parafrasi|figure retoriche|metrica|dividi in sillabe|scomponi|risolvi|semplifica")
+_CONSEGNA = re.compile(rf"(?is)\A(?P<consegna>[^:\n]{{0,90}}\b(?:{_ESERCIZIO})\b[^:\n]{{0,80}})(?::|\n)\s{{0,20}}\S.{{10}}")
+_ANALISI_DI = re.compile(r"(?is)\A(?P<consegna>(?:(?!\b(?:come|cos'|cosa|che)\b)[^:\n?]){0,40}\banalisi (?:del periodo|logica|grammaticale))(?: di| della frase| di questa frase| del periodo)? [«\"“]?(?!della frase\W*$|passo|di una)\S.{12}")
+
+
+def consegna(domanda: str) -> str:
+    """Di che cosa parla davvero: di un esercizio la consegna, senza la frase su cui si lavora. Di tutto il resto la domanda com'e'."""
+    m = _CONSEGNA.match(domanda or "") or _ANALISI_DI.match(domanda or "")
+    return m["consegna"].strip() if m else domanda
+
+
 def lavora_sul_suo(domanda: str, history: list[dict] = ()) -> bool:
     """Il testo c'e' gia', e va solo corretto, riscritto, tradotto o messo in elenco: per farlo non serve sapere niente (ne' web ne' manuale)."""
     return isinstance(domanda, str) and not _da_aprire(domanda) and (da_correggere(domanda) and bool(_SUO_TESTO.search(domanda)) or da_riscrivere(domanda, history) or bool(_SOLO_QUESTO.search(domanda)))
