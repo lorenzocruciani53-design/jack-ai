@@ -149,8 +149,8 @@ async def dentro_jack():
         for e in (d.buona, *d.cattive):
             ORA.update(esempio=e, domanda=d, offerti=True, letto="")
             r = await banco.chiedi(jack, d)
-            if e.boccia == "ha cercato davvero":
-                r["strumenti"] = []  # dal 22/12 cerca l'app prima dell'AI (da_cercare.py): chi risponde a memoria qui si finge
+            if e.boccia in ("ha cercato davvero", "ha guardato le previsioni"):
+                r["strumenti"] = []  # dal 22/12 cerca l'app prima dell'AI (da_cercare.py), dal 24/12 guarda anche il tempo (cielo.py): chi risponde a memoria qui si finge
             esito = banco.valuta(r, d)
             if not ORA["offerti"]:
                 senza_strumento.append(d.id)

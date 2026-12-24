@@ -54,6 +54,7 @@ from . import vicinanza  # chi sta male, chi e' solo, chi ha paura per qualcuno:
 from . import conti_giusti  # l'ultima cifra dei conti scritti nelle risposte, rifatta da un programma
 from .voce import lingua_certa
 from . import conti_comuni  # il prezzo al chilo, la benzina, il mutuo, i voti, le equazioni: gia' fatti accanto alla domanda
+from . import premesse  # il 31 giugno, le nozze d'argento dopo 50 anni, l'annuncio che la legge vieta: si dice prima di scrivere
 from . import cielo  # le previsioni del tempo chieste prima dell'AI, che se no le inventa
 from . import patti  # «in due frasi», «senza scrivere mi dispiace»: quello che ha chiesto e l'AI si dimentica
 from . import testo_interno  # strumenti chiamati nel testo e ragionamenti a voce alta: mai sotto gli occhi dell'utente
@@ -2877,6 +2878,9 @@ async def chat_completion(
                 sicure, forse = manuale.scelte(lettere.di_cosa_parla(chiesto), history, vocale)
             sicure = emergenze.con_la_sua(chiesto, sicure, bool(history))
         dal_manuale = manuale.testo(sicure) + (lettere.accanto(dillo if vocale else "") if lettera and sicure and (vocale or not dillo) else "")
+    # «Un invito per il 31 giugno», «cerco una ragazza sotto i 30 anni per il bar»: quello che non torna si dice prima (premesse.py, 24/12/2026).
+    storte = premesse.trova(chiesto, adesso_da_lui.date()) if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or sul_suo or luogo_pc or progetto_codice
+                                                                                                                              or _IN_LAVORO.get() or _MANO.get())) else []
     # Le regole italiane chieste parlando di se' («il capo mi puo' negare le ferie?»): si cerca la regola, mai la sua frase. Se c'e' gia' nel
     # manuale basta quello (regole.py, 23/12/2026).
     regola = regole.cosa_cercare(chiesto, adesso_da_lui) if cerca is None and puo_cercare and in_italia and not (dal_manuale or privata or ordine) else ""
@@ -2890,7 +2894,7 @@ async def chat_completion(
         dal_manuale, sicure, forse = "", [], []   # «biglietto per il matrimonio di Sara»: e' un testo e basta, le schede (il Colosseo!) confondono e fanno aspettare
     detto_cosi, vicino = vicino, "" if vicino in vicinanza.IN_DUBBIO else vicino
     if vicino:
-        cerca, regola, dal_manuale, forse, dillo = None, "", "", [], ""
+        cerca, regola, dal_manuale, forse, dillo, storte = None, "", "", [], "", []
     # Una chat col PIN o con un documento dentro: qui non la legge nessuna AI in piu', e a voce solo chi non addestra coi testi.
     delicata = conv_protetta or domanda is not None or _ha_allegati(history, user_message) or _dati_riservati(history)
     # Se le parole non bastano a capire quanto sta male lo dice un'AI svelta, mentre si prepara il resto: con una parola grave sempre, se no dove non si perde tempo.
@@ -3256,7 +3260,9 @@ async def chat_completion(
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) else formato.stampo(
             campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history), formato.coi_numeri(chiesto), formato.da_correggere(chiesto),
             formato.da_riscrivere(chiesto, history), formato.speciale(chiesto))
-        if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
+        if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
+            dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
+        if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
             _FORMA.set((messages[-1]["content"], stampo))
     stato = {
         "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale, "a_fondo": proponi,
@@ -3264,7 +3270,7 @@ async def chat_completion(
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
-        "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "accanto": certi, "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
+        "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "storte": storte, "accanto": certi, "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
         "conv_protetta": conv_protetta, "privata": privata,
         "vocale": vocale,
         "progetto_codice": progetto_codice,
@@ -6198,6 +6204,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
     if not voce:
         content = pagamenti_detti.fuori_posto(stato.get("chiesto"), content)
         content = lettere.con_la_frase(formato.rifinita(stato.get("chiesto"), content), stato.get("dillo") or "")
+        content = premesse.con_la_frase(content, stato.get("storte") or [], stato.get("campo") == campi.TESTO)
     if stato.get("normale") and not voce:
         # «= 26,7» quando fa 26,8, «venerdì 26» quando il 26 e' sabato: li rifa' un programma (23/12/2026). A voce sono gia' stati detti.
         if not (lingua_certa(str(stato.get("chiesto") or "")) or any((stato.get("prefs") or {}).get(k) not in (None, "", "it") for k in ("lingua", "lingua_app"))):
