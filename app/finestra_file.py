@@ -20,6 +20,7 @@ from . import elenchi_grandi
 
 _IL_NOME = (1001, 1148, 1152)   # il campo del nome: in «Salva con nome», in «Apri», in «Scegli una cartella» e nelle finestre di una volta
 _DENTRO = ("DUIViewWndClassName", "SHELLDLL_DefView")
+_DELLA_STAMPA = (1056, 1058)    # «Tutto» e «Pagine»: anche «Stampa» ha un elenco (di stampanti) e un campo 1152 (quali pagine), e sembrava una finestra dei file (24/12/2026)
 # Come si dicono «vai avanti» e «lascia stare» in quelle finestre: Jack usa la lingua dell'utente, il pulsante quella del computer.
 _AVANTI = re.compile(r"(?i)^\W*(?:salva|save|speichern|sichern|enregistrer|guardar|salvar|desa|gem|spara|lagre|opslaan|tallenna|zapisz|uložit|uložiť|shrani|spremi|mentés|salvează|salvare|kaydet|сохранить|зберегти|"
                      r"αποθήκευση|保存|저장|apri|open|öffnen|ouvrir|abrir|obre|åbn|öppna|åpne|openen|avaa|otwórz|otevřít|otvoriť|megnyitás|deschide(?:re)?|aç|открыть|відкрити|άνοιγμα|打开|開く|열기|"
@@ -69,7 +70,7 @@ def guarda(finestra: int) -> dict | None:
     if not any(c in _DENTRO for _h, c in figlie):
         return None
     campo = next((h for h, c in figlie if c == "Edit" and _numero(h) in _IL_NOME and _si_vede(h)), 0)
-    if not campo:
+    if not campo or any(c == "Button" and _numero(h) in _DELLA_STAMPA for h, c in figlie):
         return None
     barra = next((t for h, c in figlie if c == "ToolbarWindow32" and _numero(h) == 1001 and (t := _testo(h))), "")
     cartella, detta = _dove(barra) if barra else ("", "")
@@ -153,8 +154,9 @@ def metti(campo: int, testo: str) -> bool:
 
 def riga(d: dict, campo: str) -> str:
     """Per l'elenco che legge Jack."""
-    nome = campo or "Nome file"
-    return (f"(E' la finestra per scegliere un file o dove salvarlo" + (f": adesso mostra la cartella «{d['detta']}»" if d["detta"] else "") + f". Per un'altra cartella non serve cliccare: "
+    nome, salva = campo or "Nome file", _numero(d["campo"]) == 1001
+    return (f"(E' la finestra {'«Salva con nome»' if salva else 'per scegliere un file o dove salvarlo'}" + (f": adesso mostra la cartella «{d['detta']}»" if d["detta"] else "")
+            + f". {'Le cartelle e gli altri pulsanti non servono' if salva else 'Per un' + chr(39) + 'altra cartella non serve cliccare'}: "
             f"scrivi in «{nome}» anche dove, es. «Desktop/nome del file.csv», poi clicca «{d['ok'] or 'Salva'}».)")
 
 
@@ -224,6 +226,39 @@ def _il_file(d: dict) -> Path | None:
             return None
         p = Path(d["cartella"]) / nome
     return p
+
+
+_SI = 6   # il pulsante «Si'» nelle domande di Windows, in ogni lingua
+
+
+def _stesso_nome(p: Path, chiesto: str) -> bool:
+    """Il file che si sta per sostituire e' proprio quello che ha nominato l'utente?"""
+    piatto = lambda t: re.sub(r"[\W_]+", " ", str(t).casefold()).strip()  # noqa: E731
+    voluto = re.split(r"[\\/]", str(chiesto).strip())[-1]
+    return bool(piatto(voluto)) and piatto(voluto) in (piatto(p.name), piatto(p.stem))
+
+
+def rispondi_si(era: dict | None, davanti: int, chiesto: str, scritto: str = "") -> bool:
+    """Ha premuto «Salva», e Windows chiede se sostituire il file che c'e' gia'. L'utente l'ha gia' detto nella richiesta («se c'e' gia', sostituiscilo»), e il file e' quello che ha
+    nominato lui: si risponde «Si'» senza un altro passaggio. Un'AI piccola qui premeva «No», o la domanda stessa (24/12/2026)."""
+    if not era or not chiesto or not davanti or davanti == era["h"]:
+        return False
+    domanda = prima(davanti)
+    p = _il_file({**era, "nome": scritto or (domanda or {}).get("nome") or era["nome"]})
+    if not domanda or not domanda.get("domanda") or domanda["h"] != era["h"] or not p or not (_stesso_nome(p, chiesto) or any(_stesso_nome(q, chiesto) for q in _con_l_estensione(p))):
+        return False
+    u = ctypes.windll.user32
+    pulsante = u.GetDlgItem(ctypes.c_void_p(davanti), _SI)
+    if pulsante:
+        u.PostMessageW(ctypes.c_void_p(davanti), 0x0111, _SI, ctypes.c_void_p(pulsante))   # WM_COMMAND
+    else:
+        u.PostMessageW(ctypes.c_void_p(davanti), 0x0466, _SI, ctypes.c_void_p(0))   # TDM_CLICK_BUTTON: le domande di oggi non hanno pulsanti veri
+    fine = time.time() + 2.0
+    while time.time() < fine:
+        if not _si_vede(davanti):
+            return True
+        time.sleep(0.05)
+    return False
 
 
 def dopo(era: dict | None, scritto: str = "", confermato: bool = False) -> str:

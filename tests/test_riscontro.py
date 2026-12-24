@@ -52,6 +52,12 @@ ver("«Nome» ora contiene «ciao bello»" in t, "dice cosa c'e' adesso nel camp
 for nome, a in (("clicca_elemento", {"nome": "Nome"}), ("clicca_elemento", {"nome": "Pagina"}), ("scrivi_testo", {"testo": "ciao"})):
     t, g = gesto(nome, a, fin(*base), fin(*base))
     ver(not g["a_vuoto"] and "gia' cosi'" in t, f"gia' cosi' non e' un errore: {a}", t)
+# «Matita» era gia' in mano: in Paint la fila si fermava li' come per un clic a vuoto, e l'AI ha girato in tondo per dieci minuti (24/12/2026)
+paint = [{**el("Matita"), "s": "attivo"}, {**el("Gomma"), "s": ""}, el("Matita", "Text")]
+t, g = gesto("clicca_elemento", {"nome": "Matita"}, fin(*paint), fin(*paint))
+ver(not g["a_vuoto"] and "«Matita» era gia' attivo: va bene cosi', vai avanti" in t, "lo strumento gia' in mano non e' un clic a vuoto", t)
+ver(gesto("clicca_elemento", {"nome": "Gomma"}, fin(*paint), fin(*paint))[1]["a_vuoto"], "un altro pulsante che non fa niente si'")
+ver(gesto("clicca_elemento", {"nome": "Matita", "doppio": True}, fin(*paint), fin(*paint))[1]["a_vuoto"], "un doppio clic voleva aprire qualcosa")
 t, g = gesto("scrivi_testo", {"testo": "bello"}, fin(*base), fin(*base))
 ver(g["a_vuoto"] and "numero" in t, "scritto nel vuoto", t)
 t, g = gesto("scorri", {}, fin(*base), fin(*base))

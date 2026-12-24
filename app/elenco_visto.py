@@ -46,6 +46,7 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
     if not nuovo:
         return
     tutti, chi = stato.setdefault("elenchi_pc", {}), _chiave(azione, pc, a)
+    stato["elenco_davanti"] = chi
     prima = tutti.get(chi) or {}
     a_meta = bool((a or {}).get("cerca")) or not esito.get("ok")
     tutti[chi] = {**prima, **nuovo} if a_meta and all(prima[n][1] == v[1] for n, v in nuovo.items() if n in prima) else nuovo

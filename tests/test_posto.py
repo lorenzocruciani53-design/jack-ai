@@ -545,6 +545,106 @@ ver(r["ok"] and "Nuova scheda" in r["testo"] and "era «(2) WhatsApp" in r["test
 S.fin.pop(8, None)
 S.davanti = 1
 
+# ------------------------------------------------------------------ una finestra che si apre e se ne va, una domanda, un pulsante spento (24/12/2026, con un'AI vera)
+WSL = "C:\\Windows\\system32\\wsl.exe"
+
+
+def passa_wsl():
+    """Il clic e' appena partito, e intanto si apre da sola la finestra di un aggiornamento."""
+    S.apri(8, WSL, [voce("Button", b, 40 + i * 40, 10) for i, b in enumerate(("Nuova scheda", "Chiudi", "Riduci", "Menu"))], "wsl.exe", 5)
+
+
+prova("una finestra di passaggio in mezzo a una fila di gesti")
+da_capo("a")
+A("elementi")
+clic = Pg.click
+Pg.click = lambda self, x, y, **k: (clic(self, x, y, **k), passa_wsl())
+r = A("clicca_elemento", nome="Cerca o avvia una nuova chat", serie="f1")
+Pg.click = clic
+ver(r["ok"] and S.davanti == 8, "si e' aperta sopra", r)
+S.fin.pop(8)
+S.davanti = 1
+r = A("clicca_elemento", nome="Invia", serie="f1")
+ver(r["ok"] and S.fatti[-1][:3] == ("clic", 1, "(2) WhatsApp - Google Chrome"), "se n'e' andata da sola: la fila continua dov'era", (r, S.fatti))
+da_capo("a")
+A("elementi")
+passa_wsl()
+A("elementi")
+S.fin.pop(8)
+S.davanti = 1
+fatti = len(S.fatti)
+r = A("premi_tasti", tasti="ctrl+a")
+ver(not r["ok"] and "Non ho toccato niente" in r["errore"] and len(S.fatti) == fatti, "i tasti senza un nome invece no: il cursore puo' essere altrove", r)
+da_capo("a")
+A("elementi")
+passa_wsl()
+A("elementi")
+S.davanti = 1
+r = A("clicca_elemento", nome="Invia")
+ver(not r["ok"] and "Non ho toccato niente" in r["errore"], "e se quella finestra c'e' ancora, decide Jack", r)
+
+prova("quello che cerca sta nella finestra di prima")
+da_capo("a")
+S.davanti = 3
+r = A("elementi")
+r = A("clicca_elemento", nome="Matita")
+S.apri(9, "Stampa", [voce("Text", "Quale stampante?", 40, 30), voce("Button", "Stampa", 40, 90), voce("Button", "Annulla", 140, 90), voce("Edit", "Pagine", 40, 60, "")], "mspaint.exe", 200, di=3)
+A("elementi")
+r = A("clicca_elemento", nome="Gomma")
+ver(not r["ok"] and "Gomma" in r["errore"], "in «Stampa» la gomma non c'e'", r)
+da_capo("a")
+S.davanti = 3
+A("elementi")
+S.apri(9, "Stampa", [voce("Text", "Quale stampante?", 40, 30), voce("Button", "Stampa", 40, 90), voce("Button", "Annulla", 140, 90), voce("Edit", "Pagine", 40, 60, "")], "mspaint.exe", 200, di=3)
+posto._POSTI["a"].finestra = 9   # l'ha aperta un suo tasto, e non l'ha ancora letta
+r = A("clicca_elemento", nome="Gomma")
+ver(not r["ok"] and "davanti adesso c'e' «Stampa», non piu' «Paint»" in r["errore"] and "«esc»" in r["errore"] and "pulsante: Annulla" in r["errore"], "dice quale c'e' davanti, come togliersela, e che cosa c'e' dentro", r)
+
+prova("la domanda non e' un pulsante")
+da_capo("a")
+DOMANDA = "fatture dicembre.csv esiste già.\nSostituirlo?"
+S.apri(9, "Conferma salvataggio", [voce("Text", DOMANDA, 200, 200), voce("Button", "Sì", 200, 300), voce("Button", "No", 300, 300, c=True)], "gestionale.exe", 90)
+A("elementi")
+fatti = len(S.fatti)
+r = A("clicca_elemento", numero=1, nome=DOMANDA)
+ver(not r["ok"] and "e' la domanda" in r["errore"] and "«Sì» o «No»" in r["errore"] and len(S.fatti) == fatti, "si risponde con «Sì» o «No»", r)
+r = A("clicca_elemento", nome="Sì")
+ver(r["ok"] and S.fatti[-1][0] == "clic", "e «Sì» si preme", (r, S.fatti[-1:]))
+da_capo("a")
+S.apri(9, "Avviso", [voce("Text", "Leggi tutti i dettagli dell'offerta", 200, 200), voce("Button", "OK", 200, 300), voce("Edit", "Nome", 200, 250, "")], "programma.exe", 90)
+A("elementi")
+r = A("clicca_elemento", nome="Leggi tutti i dettagli dell'offerta")
+ver(r["ok"], "una scritta in una finestra con altro dentro si clicca come prima", r)
+
+prova("i punti fuori dal foglio")
+da_capo("a")
+import app.disegno as disegno  # noqa: E402
+S.apri(9, "Senza titolo - Paint", [voce("Button", b, 230 + i * 30, 90) for i, b in enumerate(("Matita", "Gomma", "Riempi", "Testo", "Lente"))], "mspaint.exe", 230, zona=(200, 80, 1100, 700))
+vero_foglio, disegno.foglio = disegno.foglio, lambda h, z: (257, 191, 1021, 613)
+r = A("elementi")
+ver("Il foglio va da 257, 191" in r["testo"], "dice dov'e' il foglio", r)
+giu = []
+Pg.mouseDown, Pg.moveTo, Pg.mouseUp = (lambda self, x, y, **k: giu.append((x, y))), (lambda self, x, y, **k: None), (lambda self, **k: None)
+r = A("trascina", punti=[[100, 100], [250, 100], [250, 200], [100, 200], [100, 100]])
+ver(not r["ok"] and "NON DISEGNATO" in r["errore"] and "[[357,291],[507,291],[507,391],[357,391],[357,291]]" in r["errore"] and not giu, "dal desktop non si disegna: dice dov'e' il foglio, coi punti gia' spostati", (r, giu))
+r = A("trascina", punti=[[357, 291], [507, 291], [507, 391]])
+ver(r["ok"] and giu == [(357, 291)], "dentro si'", (r, giu))
+r = A("trascina", punti=[[230, 300], [230, 250]])
+ver(r["ok"] and len(giu) == 2, "e anche il cursore di lato, che sta fuori dal foglio", (r, giu))
+r = A("trascina", punti=[[50, 300], [50, 250]])
+ver(not r["ok"] and len(giu) == 2, "ma non due punti sul desktop", (r, giu))
+disegno.foglio = vero_foglio
+
+prova("spento, ma ce n'e' un altro acceso con lo stesso nome")
+da_capo("a")
+S.apri(9, "Senza titolo - Disegno", [voce("Button", "Matita", 30, 40), voce("Button", "Gomma", 60, 40), {**voce("Button", "Dimensione", 90, 40), "s": "spento"}, voce("Button", "Lente", 120, 40),
+                                     voce("Slider", "Dimensione", 30, 300, "2")], "disegno.exe", 90)
+A("elementi")
+r = A("scrivi_testo", numero=1, testo="30", sostituisci=True)
+ver(not r["ok"] and "e' pulsante, non un campo" in r["errore"] and "«Dimensione»" in r["errore"] and not S.fatti, "in un pulsante non si scrive: non lo preme, e dice quali campi ci sono", (r, S.fatti))
+r = A("clicca_elemento", numero=3, nome="Dimensione")
+ver(not r["ok"] and "Ce n'e' un altro acceso: cursore, numero 5, adesso «2»" in r["errore"] and "pc_scrivi_testo" in r["errore"], "dice qual e' quello giusto e come si cambia", r)
+
 # ------------------------------------------------------------------ Stop, Ferma, tempi
 prova("fermare una chat non ferma le altre")
 da_capo("a", "b")

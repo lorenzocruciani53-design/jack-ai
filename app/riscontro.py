@@ -320,6 +320,16 @@ def _aspetta(atteso: str, foto: tuple | None, dati: dict | None) -> bool:
     return _scritte(atteso)
 
 
+def _era_gia(a: dict, prima_: dict | None, ora: dict | None) -> str:
+    """Ha cliccato «Matita», che era gia' in mano: «attivo» com'era. Non e' un gesto andato a vuoto (24/12/2026: in Paint la fila si fermava li', e l'AI girava in tondo). "" = no."""
+    voluto = _piano(a.get("nome"))
+    suo = lambda dati: [str(e.get("s") or "") for e in (dati or {}).get("elementi") or [] if voluto and _piano(e.get("n")) in (voluto, voluto[:80]) and e.get("t") != "Text"]  # noqa: E731
+    era, e_ora = suo(prima_), suo(ora)
+    if len(era) != 1 or era != e_ora:
+        return ""
+    return next((s for s in e_ora[0].split(", ") if s in ("attivo", "scelta", "aperta")), "")
+
+
 def _gia_cosi(nome: str, a: dict, dati: dict | None) -> bool:
     """Gesti che possono essere riusciti senza cambiare niente: il cursore in un campo dov'era gia', la scheda gia' aperta, il testo
     che nel campo c'era gia'."""
@@ -364,6 +374,8 @@ def dopo(nome: str, a: dict) -> dict:
         if nome == "scorri":
             righe.append("non si e' mosso niente: sei gia' in fondo (o in cima), oppure questa parte non scorre. Non continuare a "
                          "scorrere da questo lato: usa «cerca», o scorri sopra un altro punto con x e y")
+        elif nome == "clicca_elemento" and not a.get("doppio") and not str(a.get("tasto") or "").lower().startswith("destr") and (com_e := _era_gia(a, era["dati"], ora["dati"])):
+            righe.append(f"«{str(a.get('nome'))[:50]}» era gia' {com_e}: va bene cosi', vai avanti")
         elif nome in _STRADE and not _gia_cosi(nome, a, ora["dati"]):
             a_vuoto = True
             righe.append("sullo schermo non e' cambiato niente: quasi sempre vuol dire che il gesto e' andato a vuoto. Se puo' aver "

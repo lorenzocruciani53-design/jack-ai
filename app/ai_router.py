@@ -34,6 +34,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
+from . import disegno_a_forme  # quando il generatore di immagini non risponde, il disegno da dipingere lo compone Jack
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
 from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con i pulsanti
@@ -392,10 +393,24 @@ def _foto_da_disegnare(stato: dict, quale=None) -> str:
     except Exception:  # noqa: BLE001 - foto rovinata
         return ""
 
+async def _opera_a_forme(stato: dict, argomenti: dict, formato: str) -> tuple[str, bytes]:
+    """L'opera fatta di forme (app/disegno_a_forme.py), per quando il generatore di immagini non risponde."""
+    _evento("stato", "Compongo il disegno…")
+    soggetto = lavoro_pc.disegno_chiesto(estranei.chiesto(stato)) or str(argomenti.get("titolo") or "")
+
+    async def chiedi(m: list[dict]) -> str:
+        return (await testo_in_gara(m, scelta_ai.PAGINE))[0]
+    tipo, dati, manca = await disegno_a_forme.fai(str(argomenti.get("descrizione") or ""), formato, soggetto, chiedi)
+    stato["opera_nota"] = (" Adesso le opere dipinte non si possono creare, quindi il disegno l'hai composto tu a forme semplici: dillo all'utente in mezza frase, e che piu' tardi puoi rifarlo come un quadro."
+                           + (f" Di quello che ha chiesto questo non c'e', o non si vede bene: «{manca}». Diglielo." if manca else ""))
+    return tipo, dati
+
+
 async def _opera_da_dipingere(stato: dict, argomenti: dict) -> str:
     """pc_disegna_testo: crea l'opera (conta come una foto del piano), la mostra in chat, la ricorda per la chat
     («rifalla piu' grande») e ritorna la foto per il PC (base64 JPEG); se non si puo', il motivo per il modello."""
     username = stato.get("username") or ""
+    stato["opera_tentata"] = True
     try:  # l'opera si fa sempre col generatore gratuito: conta come foto standard
         scelta = await asyncio.to_thread(piani.prenota_foto, username, True)
     except piani.Limite as exc:
@@ -407,8 +422,11 @@ async def _opera_da_dipingere(stato: dict, argomenti: dict) -> str:
         tipo, dati = await asyncio.to_thread(generatore.genera_opera, prompt, formato)
     except generatore.ImmagineError as exc:
         await asyncio.to_thread(piani.restituisci_foto, username, scelta)
-        return (f"Non sono riuscito a creare l'opera da dipingere: {str(exc).rstrip('. ')}. Se e' un disegno semplice (una casa, un sole, un fiore) fallo tu a mano: pc_apri «Paint», che ti dice dov'e' il "
-                "foglio, poi pc_trascina, una forma per volta, grande e con tanti punti; alla fine guarda com'e' venuto con pc_guarda_schermo. Se no di' all'utente che adesso non riesce.")
+        try:   # adesso le opere non si possono creare: la compone Jack con le forme che sa disegnare, e non conta nel piano
+            tipo, dati = await _opera_a_forme(stato, argomenti, formato)
+        except disegno_a_forme.Errore:
+            return (f"Non sono riuscito a creare l'opera da dipingere: {str(exc).rstrip('. ')}. Se e' un disegno semplice (una casa, un sole, un fiore) fallo tu a mano: pc_apri «Paint», che ti dice dov'e' il "
+                    "foglio, poi pc_trascina, una forma per volta, grande e con tanti punti; alla fine guarda com'e' venuto con pc_guarda_schermo. Se no di' all'utente che adesso non riesce.")
     stato.setdefault("media", []).append(await asyncio.to_thread(media.salva_media, username or "anonimo", tipo, dati))
     chiave = (username, stato.get("conv_id") or "")
     prima = _FOTO_CHAT.get(chiave)
@@ -5330,19 +5348,25 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
     if nome == passi_pc.NOME:
-        return await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
+        fila = await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
+        return fila + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila)
     if not argomenti.get("serie"):   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
     if gia := elenco_visto.gia_li(stato, nome, argomenti):
         return gia
     if no := non_chiesto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole Photoshop, che qui non c'e': non se ne prova un altro
         return no
+    if opera := lavoro_pc.da_dipingere(stato, nome, argomenti, estranei.chiesto(stato), str(pc.get("sistema") or "")):   # «disegna una casa»: a mano non viene, la dipinge pc_disegna_testo
+        if isinstance(opera, str):
+            return opera
+        nome, argomenti = "pc_disegna_testo", opera
     esito = await _un_gesto(stato, pc, nome, argomenti, modo)
     if nome == "pc_apri":
         non_chiesto.manca(stato, str(argomenti.get("cosa") or ""), esito, estranei.chiesto(stato))
     non_chiesto.aperto(stato, nome, argomenti, esito)
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
+        esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
     return esito + elenco_visto.nota(stato, nome, argomenti, esito)
 
 
@@ -5390,6 +5414,8 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         a["comando_ok"] = True  # l'utente ha gia' detto di si' a questo gesto: il PC non si ferma a richiederlo
     if nome in ("pc_scrivi_testo", "pc_clicca_elemento", "pc_premi_tasti") and (dove := lavoro_pc.cartella_chiesta(estranei.chiesto(stato))):
         a["cartella"] = dove   # se davanti c'e' «Salva con nome», il file va li'
+    if nome in ("pc_scrivi_testo", "pc_clicca_elemento", "pc_premi_tasti") and (da_sostituire := lavoro_pc.da_sostituire(estranei.chiesto(stato))):
+        a["sostituiscilo"] = da_sostituire   # «se c'e' gia', sostituiscilo»: la risposta alla domanda di Windows l'ha gia' data
     if numeri := quale_riga.codici(estranei.chiesto(stato)):
         a["cercati"] = numeri   # «la fattura 118»: se non e' fra le righe in vista, il PC la cerca anche fra le altre
     attesa = ATTESA_SCHERMO if nome != "pc_aspetta" else passi_pc.secondi(argomenti) + 40
@@ -5516,7 +5542,7 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         stato.setdefault("media", []).append(await asyncio.to_thread(
             media.salva_media, utente or "anonimo", "image/jpeg", base64.b64decode(str(esito["foto"]))))
         testo += (" La foto del disegno finito e' gia' in chat sotto la tua risposta: l'utente la vede anche da "
-                  "lontano. Non dirgli di salvarla, trascinarla o fotografarla, e non rifare il disegno per mandarlo.")
+                  "lontano. Non dirgli di salvarla, trascinarla o fotografarla, e non rifare il disegno per mandarlo.") + str(stato.pop("opera_nota", ""))
         if isinstance(esito.get("disegno"), dict):
             stato.setdefault("disegni_fatti", []).append(
                 disegni_chat.ricorda(utente, chat, pc["id"], esito["disegno"], argomenti.get("titolo")))

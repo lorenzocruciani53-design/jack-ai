@@ -46,6 +46,7 @@ class Posto:
         self.foto: tuple | None = None   # (foto rimpicciolita, che pezzo di schermo e')
         self.pila: list[tuple] = []      # le finestre in vista quando ha guardato, dall'alto in basso (_pila)
         self.n = -1                      # quanti gesti c'erano stati in tutto quando questa chat ha finito il suo ultimo
+        self.prima = 0                   # la finestra in cui la chat lavorava prima di questa
 
     @property
     def nome(self) -> str:
@@ -361,6 +362,8 @@ def _segna(p: Posto) -> None:
     else:  # il numero giusto lo mette finisci()
         gesto["altri"] = ""
     with _BLOCCO:
+        if vecchio := _POSTI.get(insieme.chat_adesso()):
+            p.prima = vecchio.finestra if vecchio.finestra != p.finestra else vecchio.prima
         _POSTI[insieme.chat_adesso()] = p
         _POSTI.move_to_end(insieme.chat_adesso())
         while len(_POSTI) > MASSIMO:
@@ -551,6 +554,11 @@ def pronto(tastiera: bool = False, punto: tuple | None = None, preso: bool = Fal
         davanti = _davanti()
         if davanti in (0, p.finestra) or mac.altrove():  # sul Mac davanti possono risultare anche menu e finestrelle
             return None
+        if punto is None and not tastiera and davanti == p.prima and not _esiste(p.finestra):
+            # Una finestra di passaggio (un aggiornamento, un terminale) si e' aperta sopra al programma e se n'e' gia' andata: davanti c'e' di nuovo quella di prima. Si rilegge e si continua.
+            dati = _rileggi()
+            letto(dati)
+            return dati
         raise _cambiato(f"davanti adesso c'e' «{_titolo(davanti)[:70]}», non piu' {p.nome} (si e' aperta da sola)")
     if toccato:
         _aspetta_utente(p)

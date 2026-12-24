@@ -3,6 +3,7 @@
 Sul Windows di prova si e' guardato com'e' fatto dentro ogni programma di tutti i giorni (Esplora file, Servizi, Programmi e funzionalita', Gestione attivita', «Salva con nome», Paint): ognuno
 da' le sue righe a modo suo. Qui quelle strutture, com'erano, e l'elenco che ne deve uscire. Piu' gli elenchi lunghi, le date, i programmi che si disegnano da soli e il file salvato davvero."""
 import datetime
+import ctypes
 import os
 import pathlib
 import sys
@@ -219,6 +220,38 @@ ver(finestra_file.al_suo_posto({**SU_DOC, "cartella": str(cartella)}, "fatture",
 ver(finestra_file.al_suo_posto({**SU_DOC, "cartella": str(cartella / "Fatture")}, "fatture", "Desktop") == ("fatture", ""), "o una cartella li' dentro, dove Jack e' andato apposta")
 ver(finestra_file.al_suo_posto(SU_DOC, "Desktop/Fatture/x.csv", "Documenti") == (str(cartella / "Fatture" / "x.csv"), ""), "quello che scrive intero Jack vale di piu'")
 ver(finestra_file.al_suo_posto(SU_DOC, "fatture", "") == ("fatture", "") and finestra_file.al_suo_posto({**SU_DOC, "apre": True}, "fatture", "Desktop") == ("fatture", ""), "se non l'ha detto, o si apre invece di salvare: com'e'")
+# «Il file c'e' gia': sostituirlo?», e l'utente l'ha gia' detto nella richiesta: si risponde «Si'», ma solo se e' proprio quel file (24/12/2026)
+if os.name == "nt":
+    class _U:
+        chiusa, mandati, pulsante = True, [], 0
+        GetDlgItem = staticmethod(lambda h, n: _U.pulsante)
+        PostMessageW = staticmethod(lambda h, m, w, l: _U.mandati.append((h.value, m, w)))
+
+    class _W:
+        user32 = _U
+    di_prima = finestra_file.prima, finestra_file._si_vede, finestra_file.ctypes
+    finestra_file.ctypes = type("C", (), {"windll": _W, "c_void_p": ctypes.c_void_p})
+    era = {**SU_DOC, "h": 5, "nome": str(cartella / "fatture dicembre.csv"), "domanda": False}
+    finestra_file.prima, finestra_file._si_vede = (lambda h: {**era, "domanda": h == 6}), (lambda h: not _U.chiusa)
+    ver(finestra_file.rispondi_si(era, 6, "fatture dicembre") and _U.mandati == [(6, 0x0466, 6)], "l'utente ha detto «sostituiscilo»: risponde «Si'» da solo", _U.mandati)
+    _U.pulsante, _U.mandati[:] = 77, []
+    ver(finestra_file.rispondi_si(era, 6, "Fatture_dicembre.csv") and _U.mandati == [(6, 0x0111, 6)], "anche con le finestre di una volta", _U.mandati)
+    _U.mandati.clear()
+    ver(not finestra_file.rispondi_si(era, 6, "elenco clienti") and not finestra_file.rispondi_si(era, 6, "") and not finestra_file.rispondi_si(era, 5, "fatture dicembre")
+        and not finestra_file.rispondi_si(era, 8, "fatture dicembre") and not _U.mandati, "un altro file, nessun permesso, nessuna domanda: non tocca niente", _U.mandati)
+    finestra_file.prima, finestra_file._si_vede, finestra_file.ctypes = di_prima
+# «Stampa» ha un elenco di stampanti e un campo per le pagine: non e' una finestra dei file (Paint, 24/12/2026)
+di_prima = finestra_file._numero, finestra_file._si_vede, finestra_file._testo, elenchi_grandi._classe, elenchi_grandi._figlie, elenchi_grandi._posto, finestra_file.os
+finestra_file.os = type("O", (), {"name": "nt", "path": os.path, "scandir": os.scandir})
+FIGLIE = {1: ("#32770", 0, "Stampa"), 2: ("SHELLDLL_DefView", 0, ""), 3: ("Edit", 1152, "1-3"), 4: ("Button", 1056, "Tutto"), 5: ("Button", 1, "Stampa"), 6: ("Button", 2, "Annulla")}
+finestra_file._numero, finestra_file._si_vede, finestra_file._testo = (lambda h: FIGLIE[h][1]), (lambda h: True), (lambda h: FIGLIE[h][2])
+elenchi_grandi._classe, elenchi_grandi._figlie, elenchi_grandi._posto = (lambda h: FIGLIE[h][0]), (lambda h: [k for k in FIGLIE if k != 1]), (lambda h: (0, 0, 10, 10))
+ver(finestra_file.guarda(1) is None, "«Stampa» non e' una finestra dei file")
+FIGLIE[4] = ("Button", 1040, "Sola lettura")
+ver((finestra_file.guarda(1) or {}).get("campo") == 3, "una vecchia «Apri» si'")
+FIGLIE[3] = ("Edit", 1001, "elenco")
+ver("«Salva con nome»" in finestra_file.riga(finestra_file.guarda(1), "Nome file") and "non servono" in finestra_file.riga(finestra_file.guarda(1), "Nome file"), "«Salva con nome» si chiama col suo nome", finestra_file.riga(finestra_file.guarda(1), ""))
+finestra_file._numero, finestra_file._si_vede, finestra_file._testo, elenchi_grandi._classe, elenchi_grandi._figlie, elenchi_grandi._posto, finestra_file.os = di_prima
 guarda, metti, messi = finestra_file.guarda, finestra_file.metti, []
 finestra_file.guarda, finestra_file.metti = (lambda h: dict(SU_DOC)), (lambda campo, t: messi.append((campo, t)) or True)
 ver(finestra_file.dove_chiesto(7, "Desktop")[0] == str(cartella / "elenco.csv") and messi == [(99, str(cartella / "elenco.csv"))], "anche confermando il nome proposto dal programma", messi)

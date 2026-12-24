@@ -721,6 +721,13 @@ def _punto_jack(x, y) -> tuple[int, int]:
     return mano.mai_in_angolo(sx + xr, sy + yr)
 
 
+def _nei_punti_di_jack(zona: tuple) -> tuple[int, int, int, int]:
+    """Un riquadro dello schermo nei punti che usa Jack (pc_clicca, pc_trascina): il contrario di _punto_jack."""
+    sx, sy, sw, _sh = _FOTO_DI.get(insieme.chat_adesso()) or _geometria()
+    s = _scala(sw)
+    return round((zona[0] - sx) / s), round((zona[1] - sy) / s), round((zona[2] - sx) / s), round((zona[3] - sy) / s)
+
+
 def dove_disegnare(dati: dict) -> str:
     """Un programma da disegno: dov'e' il foglio, nei punti di pc_trascina. Senza saperlo Jack tirava le linee fuori, sopra i pulsanti, e non succedeva niente. "" = non lo e'."""
     from . import disegno
@@ -731,9 +738,7 @@ def dove_disegnare(dati: dict) -> str:
         f = disegno.foglio(dati.get("hwnd") or 0, _zona_davanti())
         if not f:
             return ""
-        sx, sy, sw, _sh = _geometria()
-        s = _scala(sw)
-        x0, y0, x1, y1 = round((f[0] - sx) / s), round((f[1] - sy) / s), round((f[2] - sx) / s), round((f[3] - sy) / s)
+        x0, y0, x1, y1 = _nei_punti_di_jack(f)
     except Exception:  # noqa: BLE001 - lo schermo non si lascia fotografare
         return ""
     return (f"(Il foglio va da {x0}, {y0} (in alto a sinistra) a {x1}, {y1} (in basso a destra). Si disegna li' dentro con pc_trascina: una linea passa per i suoi «punti», una forma "
@@ -839,6 +844,20 @@ def _coperto_da_una_tendina(e: dict, x: int, y: int) -> bool:
     return sotto not in (0, davanti) and sotto in [h for h, _classe in elementi._riquadri(davanti)]
 
 
+def _dove_si_scrive(e: dict, letti: list[dict]) -> dict:
+    """Scrivere «30» nel numero 49, che e' il pulsante «Size»: Jack lo premeva, e poi batteva i tasti nel foglio (24/12/2026: ctrl+a, e il disegno era tutto selezionato). Se c'e' un campo
+    o un cursore con quel nome vuole quello; se no si dice, senza premere niente. Restano i «Cerca», che premuti aprono la casella col cursore gia' dentro."""
+    from . import elementi, tabelle
+    if e["t"] not in ("Button", "SplitButton", "MenuItem", "Hyperlink", "TabItem") or e.get("img") or parole_pc.NON_MESSAGGIO.match(e["n"]):
+        return e
+    campi = [x for x in letti if x["t"] in (*elementi._CAMPI, "Slider") and x["n"] and "spento" not in str(x.get("s") or "").split(", ")]
+    suoi = [x for x in campi if tabelle.piatto(x["n"]) == tabelle.piatto(e["n"])]
+    if len(suoi) == 1:
+        return dict(suoi[0])
+    raise ErroreSchermo(f"«{e['n'][:50]}» e' {elementi.TIPI[e['t']]}, non un campo dove scrivere: non l'ho premuto. "
+                        + (f"I campi di questa finestra: {', '.join(chr(171) + x['n'][:40] + chr(187) for x in campi[:6])}." if campi else "In questa finestra non vedo campi."))
+
+
 def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[dict, int, int]:
     """Il cursore sull'elemento detto per numero e nome (dentro una fila di gesti basta il nome): (elemento, x, y)."""
     from . import elementi
@@ -856,8 +875,9 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
                     raise _GiaCosi(gia) from exc
                 scritta = None if poco or isinstance(exc, (elementi.Tanti, elementi.Spento)) else _scritta(a.get("nome"), scrivere)
                 if not scritta or _di_un_altro(scritta, a.get("nome"), letti):
-                    raise ErroreSchermo(ACCANTO_NIENTE if poco and scrivere else str(exc)) from exc
-        e.update(scritta)
+                    adesso = elementi.dopo_azione(0.5) if isinstance(exc, elementi.Altrove) else ""   # con l'elenco di quella che c'e' davanti, decide subito
+                    raise ErroreSchermo(ACCANTO_NIENTE if poco and scrivere and not adesso else str(exc) + adesso) from exc
+        e.update(_dove_si_scrive(scritta, letti) if scrivere and not (scritta.get("testa") or scritta.get("cornice")) else scritta)
         if scrivere and (e.get("testa") or e.get("cornice")):
             raise ErroreSchermo(f"«{e['n'][:50]}» e' il nome di una colonna della tabella, non un campo dove scrivere: cliccandolo si cambia l'ordine delle righe. Per trovare una riga usa "
                                 "pc_elementi con «cerca», o la casella di ricerca del programma.")
@@ -967,6 +987,9 @@ def clicca_elemento(a: dict) -> str:
             raise
         a.update(numero=None, _riaperto=True)   # proprio questo: chi ha chiamato ci guarda dentro che cosa si e' cliccato
         e, x, y = _porta_su(a)
+    from . import elementi
+    if e["t"] == "Text" and (tasti := elementi.risposte(e, riscontro.ultimo_letto())):
+        raise ErroreSchermo(f"NON CLICCATO: «{' '.join(e['n'].split())[:120]}» e' la domanda, non un pulsante. Si risponde con pc_clicca_elemento su " + " o ".join(f"«{t[:40]}»" for t in tasti) + ".")
     detto = str(a.get("voce") or a.get("testo") or "" if e["t"] == "ComboBox" else a.get("testo") or "" if e["t"] in ("Edit", "Document", "Slider") else "").strip()
     if detto and _piatto(detto) != _piatto(e["n"]):
         # «clicca Persone, testo 4», «scegli No in Consenso privacy»: su un campo o una tendina vuol dire scriverci. Senza Invio: se manda qualcosa lo controlla il server.
@@ -1949,7 +1972,13 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
             if altro:
                 testo, giudizio = riscontro.aggiungi(nome, a, altro)
     if salva and not testo.startswith("PAUSA"):   # «Salva con nome» si e' chiusa: il file c'e' davvero?
-        testo += finestra_file.dopo(salva, *_nome_e_conferma(nome, a, salva))
+        scritto, confermato = _nome_e_conferma(nome, a, salva)
+        if confermato and a.get("sostituiscilo") and finestra_file.rispondi_si(salva, posto._davanti(), str(a["sostituiscilo"]), scritto):
+            mano.mio()
+            riscontro.posa(0.4)
+            testo = testo.partition("\n\nAdesso")[0].partition(" (CONTROLLO:")[0] + " (C'era gia' un file con quel nome: come ha chiesto l'utente, l'ho sostituito.)" + _dopo(4.0)
+            davanti = riscontro.ultimo_letto()
+        testo += finestra_file.dopo(salva, scritto, confermato)
     senza = _via_gli_avvisi(nome, a, testo)
     if senza is not testo:
         testo, davanti = senza, riscontro.ultimo_letto() or davanti

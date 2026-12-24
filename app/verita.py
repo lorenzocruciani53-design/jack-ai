@@ -12,7 +12,7 @@ import unicodedata
 from . import argini, codice, strumenti
 from . import azioni_pc, citazioni
 from . import testo_in_chat
-from . import detto_fatto, pagamenti_detti
+from . import detto_fatto, fine_lavoro, pagamenti_detti
 from . import quale_fatto
 from .richieste_leggere import (
     _ESITO_NON_FATTO, _SOLO_GUARDA, _nome_del_passo, _strumenti_del_quaderno,
@@ -456,6 +456,9 @@ _FATTO_A_VUOTO = ("(Controllo automatico di Jack, non dell'utente) Hai scritto �
                   "strumento puo', di' chiaramente che non l'hai fatto, perche', e cosa puo' fare l'utente. Se invece "
                   "l'utente voleva solo un testo scritto qui (una mail, un elenco, una correzione), ridagli il testo "
                   "intero, cominciando da quello, senza dire di averlo creato o salvato altrove.")
+# La pagina o il programma e' li' davanti: «se nessuno strumento puo'» faceva rispondere «non ho uno strumento per metterle nel carrello» (24/12/2026).
+_FATTO_A_VUOTO_DAVANTI = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma nessuno strumento ha fatto questa cosa in questa richiesta: non e' successa. "
+                          "E' falso, non puoi dirlo. {strumenti} Falla adesso, un passo dopo l'altro, poi racconta solo quello che hai fatto davvero.")
 _ANCORA_A_VUOTO = ("(Controllo automatico di Jack, non dell'utente) Ancora: dici di averlo fatto ma nessuno strumento "
                    "l'ha fatto. O chiami adesso lo strumento giusto, o scrivi la verita': non l'hai fatto.")
 _PROMESSA_DOPO = ("(Controllo automatico di Jack, non dell'utente) Hai scritto «{frase}», ma piu' tardi non ti farai vivo "
@@ -1421,6 +1424,8 @@ def _azione_inventata(stato: dict, testo, di_nuovo: bool = False) -> str:
         return " ".join(map(quale_fatto.nota, stato["manca"]["quali"]))
     if bugia and bugia != "manca":
         return _ANCORA_UN_SI if di_nuovo else _nota_sul_fatto(stato, bugia, frase)
+    if not di_nuovo and stato.get("sul_pc") and (strumenti := fine_lavoro.in_mano(stato)):
+        return _FATTO_A_VUOTO_DAVANTI.format(frase=frase, strumenti=strumenti)
     return _ANCORA_A_VUOTO if di_nuovo else _FATTO_A_VUOTO.format(frase=frase)
 
 

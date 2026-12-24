@@ -100,6 +100,39 @@ ver(F.manca(s, "890 €") == "", "letto: niente")
 s = stato("Che importo ha la fattura più vecchia?"); F.letto(s, "righe")
 ver(F.manca(s, "È del 3 marzo, 45 €.") == "", "nessun numero chiesto: niente")
 
+# --- la taglia chiesta, e «non ho uno strumento per farlo»
+from app import elenco_visto, quale_riga  # noqa: E402
+SCARPE = "Su scarpe.test trova le scarpe da corsa più economiche disponibili nel 43 e mettile nel carrello."
+for detto, t in ((SCARPE, ["43"]), ("una giacca taglia M", ["M"]), ("i jeans in 46", ["46"]), ("stivali taglia 38,5", ["38.5"]), ("chaussures de course en 42", ["42"]), ("scarpe a 45 euro", []), ("scarpe entro il 24 dicembre", []),
+                 ("scarpe del 20% in meno", []), ("la fattura 118", []), ("l'impero romano nel 43", [])):
+    ver(quale_riga.taglie(detto) == t, f"taglia in «{detto[:50]}»: {t}", quale_riga.taglie(detto))
+for t, letto, c_e in (("43", "3. pulsante: 43", True), ("43", "43 (esaurita)", True), ("43", "costa 43,00 €", False), ("43", "43 €", False), ("M", "S M L XL", True), ("38.5", "38,5", True)):
+    ver(quale_riga.taglia_c_e(t, letto) == c_e, f"«{letto}» {'e' if c_e else 'non e'} la taglia {t}")
+PAGINA = {"ok": True, "testo": "1. link: Vento 2 (costa 39,90 €)\n2. link: Sprint 5 (costa 43,00 €)"}
+
+
+def in_negozio(chiesto=SCARPE):
+    st = stato(chiesto, nomi_attivi={"pc_browser_clicca", "pc_browser_scrivi"})
+    elenco_visto.segna(st, "p", "browser_apri", {"mano": 1}, PAGINA); F.letto(st, PAGINA["testo"])
+    return st
+
+
+s = in_negozio()
+n = F.manca(s, "Vento 2, 39,90 €, disponibile nel 43.")
+ver("la taglia 43 non compare" in n and "Apri l'articolo" in n and "pc_browser_clicca (mano 1)" in n, "la 43 non l'ha mai vista: si rimanda a guardare le taglie", n)
+F.letto(s, "3. pulsante: 43")
+ver(F.manca({**s, "rimandato": []}, "Vento 2, 39,90 €, disponibile nel 43.") == "", "vista: va bene")
+ver(F.manca(in_negozio(), "Nel 43 non ce n'è nessuna.") == "", "se dice che non c'e', va bene")
+for r, spinge in (("Non ho uno strumento che aggiunge articoli al carrello.", True), ("I miei strumenti leggono le pagine ma non includono i carrelli.", True), ("Non posso cliccare sui pulsanti.", True),
+                  ("Non posso completare l'acquisto: tocca a te.", False), ("Non posso inserire la password.", False), ("Non c'è modo di pagare con PayPal.", False), ("Ecco i prezzi.", False)):
+    ver(bool(F._strumento(in_negozio("Metti le Vento 2 nel carrello"), r)) == spinge, f"«{r}»: {'lo strumento ce l ha' if spinge else 'niente'}")
+s = in_negozio("Metti le Vento 2 nel carrello")
+for i in range(2):
+    s["quaderno"].registra("pc_browser_clicca", {"nome": f"Aggiungi {i}"}, "Errore: e' spento", "")
+ver(F._strumento(s, "Non riesco a cliccare «Aggiungi al carrello».") == "", "provato due volte davvero: e' la verita'")
+ver(F._strumento({**in_negozio("x"), "programma_che_manca": "photoshop"}, "Non ho uno strumento per farlo.") == "", "col programma che manca no")
+ver(F.in_mano(stato("x", nomi_attivi={"pc_browser_clicca"})) == "", "senza niente davanti non si dice di averlo")
+
 # --- «trovalo, aprilo e dimmi»
 s = stato("Ho salvato da qualche parte il contratto d'affitto in PDF: trovalo, aprilo e dimmi quando scade.")
 s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "Documenti/contratto.pdf"}, "«contratto.pdf»\nscade il 31 agosto 2028", "")

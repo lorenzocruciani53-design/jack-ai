@@ -13,6 +13,7 @@ Quando la richiesta e' da fare coi programmi, coi siti o con le impostazioni del
 Le richieste sul codice e sui file della sessione restano come prima. Solo parole: niente da chiamare, niente che tocchi il computer."""
 from __future__ import annotations
 
+import json
 import re
 
 from . import dieta, programmi
@@ -258,6 +259,98 @@ def cartella_chiesta(chiesto) -> str:
         return ""
     dette = {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _SALVA_LI.finditer(chiesto[:3000])}
     return dette.pop() if len(dette) == 1 else ""
+
+
+# «…salvalo sul desktop col nome «fatture dicembre». Se c'e' gia', sostituiscilo.»: il nome e il permesso stanno gia' nella richiesta. Davanti a «Salva con nome» un'AI piccola
+# girava fra le cartelle, e alla domanda «lo sostituisco?» rispondeva di no (24/12/2026).
+_FRA_VIRGOLETTE = r"(?:«(?P<{0}a>[^»\n]{{1,120}})»|\"(?P<{0}b>[^\"\n]{{1,120}})\"|“(?P<{0}c>[^”\n]{{1,120}})”|„(?P<{0}d>[^“\n]{{1,120}})“)"
+_NUDO = r"(?P<{0}e>(?!(?:e|ed|o|and|und|et|y)\b)[^\s,;:!?«»\"“”]+(?:\s+(?!(?:e|ed|poi|se|sul|sulla|nel|nella|nei|in|su|dentro|and|then|if|on|to|und|dann|wenn|auf|im|et|puis|si|sur|dans|y|luego|en|depois|em|no|na)\b)[^\s,;:!?«»\"“”]+){{0,5}})"
+_COL_NOME = re.compile(r"\b(?:(?:col|con il|con|dandogli il|dagli il|d[aà]gli come|with the|with|mit dem|mit|unter dem|sous le|avec le|avec|con el|com o|com)\s+(?:nome|titolo|name|filename|title|namen|dateinamen|nom|nombre|t[íi]tulo)\b"
+                       r"(?:\s+(?:di|del|do|de|of)\s+(?:file|arquivo|archivo|fichier))?|chiama(?:lo|la)|intitola(?:lo|la)|(?:call|name) it|save it as|nenn\w*\s+(?:es|sie|ihn)|appelle-l[ea]|ll[áa]mal[oa]|chama-[oa])"
+                       r"\s*:?\s*(?:" + _FRA_VIRGOLETTE.format("x") + "|" + _NUDO.format("x") + ")", _I)
+_SOSTITUISCI = re.compile(r"(?<!non )(?<!not )(?<!don't )\b(?:sostituisci(?:l[oa])?|sovrascrivi(?:l[oa])?|rimpiazza(?:l[oa])?|overwrite|replace (?:it|the (?:old|existing)|that)|[üu]berschreib\w*|ersetz\w*|"
+                          r"remplace(?:-l[ea])?|[ée]crase(?:-l[ea])?|reempl[áa]zal[oa]|sobrescr[íi]b\w*|substitu[ai]\w*)\b", _I)
+
+
+def salva_come(chiesto) -> str:
+    """Il nome che l'utente vuole dare al file da salvare. "" = non l'ha detto, o ne ha detti due."""
+    if not isinstance(chiesto, str):
+        return ""
+    nomi = {next(v for v in m.groups() if v).strip(" .'") for m in _COL_NOME.finditer(chiesto[:3000].replace("’", "'"))}
+    nome = nomi.pop() if len(nomi) == 1 else ""
+    return "" if re.search(r'[\\/:*?"<>|]', nome) else nome
+
+
+def da_sostituire(chiesto) -> str:
+    """Il nome del file che, se c'e' gia', l'utente ha detto di sostituire."""
+    return salva_come(chiesto) if isinstance(chiesto, str) and _SOSTITUISCI.search(chiesto.replace("’", "'")) else ""
+
+
+_FINESTRA_SALVA = re.compile(r"scrivi in «(?P<campo>[^»\n]+)» anche dove, [^\n]*?, poi clicca «(?P<ok>[^»\n]+)»")
+
+
+def salva_adesso(chiesto, testo: str) -> str:
+    """Davanti c'e' «Salva con nome»: i due gesti che mancano, gia' scritti col nome e la cartella della richiesta. "" = non e' lei, o il nome non l'ha detto."""
+    m = _FINESTRA_SALVA.search(testo) if "«Salva con nome»: adesso" in testo or "«Salva con nome»)" in testo or "E' la finestra «Salva con nome»" in testo else None
+    nome = salva_come(chiesto) if m else ""
+    if not nome:
+        return ""
+    dove = cartella_chiesta(chiesto)
+    passi = [{"fai": "scrivi", "nome": m["campo"], "testo": f"{dove}/{nome}" if dove else nome, "sostituisci": True}, {"fai": "clicca", "nome": m["ok"]}]
+    return (f"\nL'utente lo vuole{f' in «{dove}»,' if dove else ''} col nome «{nome}». Fai adesso questi due gesti insieme: pc_passi con dove = schermo e passi = {json.dumps(passi, ensure_ascii=False)}")
+
+
+# ---- i disegni inventati a parole: «apri Paint e disegna una casa con un albero»
+
+_DISEGNA = re.compile(
+    r"\b(?:disegna(?:mi|rmi|re|melo|mela)?|disegni|dipingi(?:mi|melo)?|dipinger(?:e|mi)|draw(?: me)?|paint(?: me)?(?= (?:a|an|the|some|two|three)\b)|dib[uú]ja(?:me|r)?|dessine(?:r|[- ]moi)?|peins(?:[- ]moi)?|"
+    r"zeichne(?: mir)?|male? mir|desenh[ae]r?(?:[- ]me)?)\b"
+    r"|\b(?:fa(?:mmi|i|rmi|re|ccia)|crea(?:mi)?|voglio|vorrei|realizza(?:mi)?|make(?: me)?|hazme|fais(?:[- ]moi)?|mach mir|faz(?:[- ]me)?)\s+(?:un[oa]?|a|une|ein(?:e|en)?|um)?\s*(?:bel(?:lo|lissimo)? |nice |beautiful )?"
+    r"(?:disegn(?:o|ino)|quadr(?:o|etto)|dipinto|drawing|painting|dibujo|dessin|zeichnung|desenho)\s+(?:di|con|d(?=')|of|with|de|von|mit|com)\b", _I)
+_IN_PAINT = r"(?:in|su|con|dentro|on|with|en|dans|mit|no|em|usando|using)\s+(?:(?:il|lo|the|mio|my|programma)\s+)*(?:ms\s*|microsoft\s+)?paint\b"
+_POI_ALTRO = r"(?:salva|mett|mand|invia|stamp|chiud|dimmi|fammi|mostra|conserva|apri|guarda|rinomina|save|send|print|close|show|put|gu[aá]rda|env[ií]a|imprim|enregistre|envoie|speicher|schick|druck|salve)\w*"
+_FINE_SOGGETTO = re.compile(
+    rf"[.;!?\n]|,?\s+(?:(?:e|and|und|y|et)\s+)?(?:poi|dopo|infine|alla fine|then|afterwards|despu[eé]s|luego|puis|ensuite|dann|danach|depois)\b|(?:,|,?\s+(?:e|ed|and|y|et|und))\s+{_POI_ALTRO}"
+    rf"|,?\s*{_IN_PAINT}|\s+(?:sul|nel|on)\s+(?:mio\s+|my\s+|the\s+)?(?:pc|computer|portatile|fisso|foglio|schermo|screen|laptop|desktop)\b|,?\s*\bper\s+(?:me|favore|piacere|mi[oa]|i miei|le mie|nostr[oa])\b|,?\s*\bplease\b|,?\s*\bgrazie\b", _I)
+# A mano, su un altro programma, o su un disegno che c'e' gia': li' il pittore non c'entra.
+_NON_DA_PITTORE = re.compile(r"\ba mano\b|a matita|co[ln] (?:il )?mouse|by hand|with the mouse|ricopi|\baggiung|\bcomplet|\bmodific|\bcorregg|\bcancell|\bkrita|\bgimp\b|photoshop|illustrator|inkscape|\bcanva\b|figma|"
+                             r"blender|autocad|\bexcel\b|\bword\b|power ?point|paint ?3d|paint\.net|whiteboard|lavagna|coordinat|\bpixel\b", _I)
+# Figure geometriche, schemi e scritte: precisi, si fanno con gli strumenti del programma.
+_NON_UN_QUADRO = re.compile(r"^(?:(?:un|uno|una|un'|il|lo|la|i|gli|le|dei|delle|a|an|the|some|due|tre|two|three|\d+|grande|piccol[oa]|semplice)\s*)*(?:cerchi|quadrat|rettangol|triangol|line[ae]\b|frecc|punt[io]\b|croc[ei]|grigli|tabell|schem|"
+                            r"grafic|diagramm|mapp|piantin|planimetri|logo\b|scritt|parol|testo|nome\b|letter|numer|circle|square|rectang|triang|lines?\b|arrow|dots?\b|grid|table\b|chart|graph|diagram|maps?\b|floor|text|word|"
+                            r"number)|\b(?:foto|fotografia|photo|allegat[oa])\b|\bquest[oaie]\b|\bthis\b", _I)
+_PAINT = re.compile(r"(?<![\w.])(?:ms)?paint(?:\.exe)?(?![\w.]|\s*3d)", _I)
+
+
+def disegno_chiesto(chiesto) -> str:
+    """Il soggetto di un disegno da inventare: «una casa con un albero e il sole». "" = non lo chiede, o non e' da dipingere (una foto da ricopiare, un cerchio, un altro programma)."""
+    chiesto = " ".join(str(chiesto or "").replace("’", "'").split(" "))
+    m = _DISEGNA.search(chiesto)
+    if not m or _NON_DA_PITTORE.search(chiesto):
+        return ""
+    resto = re.sub(rf"^[\s,:«\"“']*(?:{_IN_PAINT})?[\s,:«\"“]*", "", chiesto[m.end():], flags=_I)
+    cosa = " ".join(_FINE_SOGGETTO.split(resto, 1)[0].split()).strip(" ,:»\"”'")[:300]
+    return "" if len(cosa) < 3 or _NON_UN_QUADRO.search(cosa) else cosa
+
+
+def da_dipingere(stato: dict, nome: str, a: dict, chiesto, sistema: str):
+    """Il disegno chiesto a parole lo dipinge pc_disegna_testo: a matita, coi trascinamenti, un'AI ci ha messo dodici minuti e il foglio e' rimasto vuoto (24/12/2026).
+    Ritorna che cosa dire a Jack, oppure (la seconda volta) gli argomenti con cui dipingerlo subito. "" = vai avanti."""
+    cosa = disegno_chiesto(chiesto) if str(sistema or "win").lower().startswith("win") else ""
+    nel_paint = nome == "pc_apri" and _PAINT.search(str(a.get("cosa") or "")) or nome in ("pc_trascina", "pc_clicca", "pc_clicca_elemento", "pc_premi_tasti") and _PAINT.search(str(stato.get("finestra_vista") or ""))
+    if not cosa or not nel_paint:
+        return ""
+    if stato.get("disegni_fatti"):
+        return ("NON FATTO: il disegno e' gia' dipinto e finito, e un tratto in piu' lo rovina. Se l'utente ha chiesto altro (salvarlo, stamparlo, mandarlo) fai quello; se no rispondi."
+                if nome == "pc_trascina" else "")
+    volte = stato["opera_ricordata"] = stato.get("opera_ricordata", 0) + 1
+    if stato.get("opera_tentata") or volte > 3:
+        return ""
+    titolo = re.sub(r"[\\/:*?\"<>|]", "", cosa)[:60]
+    if volte > 1 and not a.get("serie"):   # gliel'ho gia' detto: lo dipingo e basta
+        return {"descrizione": cosa, "titolo": titolo, "formato": "orizzontale", "spiegazione": str(a.get("spiegazione") or "")}
+    return (f"NON FATTO: «{cosa}» lo dipinge Jack da solo: apre lui Paint, prende un foglio nuovo e lo riempie, senza matita ne' trascinamenti. Chiama ADESSO pc_disegna_testo con "
+            f"{{\"descrizione\": \"<che cosa si vede, in inglese, coi particolari, i colori e la luce>\", \"titolo\": \"{titolo}\", \"formato\": \"orizzontale\"}}.")
 
 
 _FA_NEL_SITO = re.compile(r"\b(?:prenot|compr|acquist|ordin|cerc|trov|compil|riempi|iscriv|registr|legg|confront|controll|scegli|selezion|scaric|quant|dimmi|dammi|guarda (?:se|quanto|quando|che)|mett\w* "

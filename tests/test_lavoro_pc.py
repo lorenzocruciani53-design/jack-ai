@@ -171,7 +171,7 @@ for s, v in (("scarpe-verdolini.shop", True), ("trattoria.pizza/menu", True), ("
 
 
 async def alla_cieca():
-    """«Apri Paint e disegna una casa»: il primo gesto non puo' essere un trascinamento da 0,0."""
+    """«Apri Paint e disegna un triangolo»: il primo gesto non puo' essere un trascinamento da 0,0. (Una casa la dipinge Jack: tests/test_disegno_a_forme.py.)"""
     arrivati = []
 
     async def chiedi(_u, _p, azione, a, attesa=0):
@@ -181,7 +181,7 @@ async def alla_cieca():
     ev, ai_router._evento = ai_router._evento, lambda *a, **k: None
     from app import ragionamento
     st = {"quaderno": ragionamento.Quaderno("x"), "messages": [], "username": "prova", "conv_id": "c1", "modo": "automatico", "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "17"}],
-          "schermo_ok": {"pc1"}, "user_message": "Apri Paint e disegna una casa", "chiesto": "Apri Paint e disegna una casa", "nomi_attivi": ai_router._NOMI_PC_TUTTI, "comincia": 1.0}
+          "schermo_ok": {"pc1"}, "user_message": "Apri Paint e disegna un triangolo", "chiesto": "Apri Paint e disegna un triangolo", "nomi_attivi": ai_router._NOMI_PC_TUTTI, "comincia": 1.0}
     casa = {"punti": [[100, 300], [200, 300], [200, 400]]}
     prima = await ai_router._esegui_schermo(st, "pc_trascina", dict(casa))
     niente = [a for a, _d in arrivati if a == "schermo_trascina"]
@@ -200,6 +200,19 @@ asyncio.run(alla_cieca())
 prezzi = pc_pagina.dal_meno_caro([{"n": n, "e": e} for n, e in (("Corsa Pro", "€ 1.089,90"), ("Corsa Zero", "39,50 €"), ("Corsa Uno", "€ 54"), ("Contatti", ""))])
 ver(prezzi == "«Corsa Zero» 39,50 €, «Corsa Uno» € 54, «Corsa Pro» € 1.089,90", "dal meno caro al piu' caro", prezzi)
 ver(pc_pagina.dal_meno_caro([{"n": "Corsa Zero", "e": "39,50 €"}]) == "", "con un prezzo solo non e' un elenco di prodotti")
+
+# --- «Salva con nome»: il nome, la cartella e «sostituiscilo» stanno gia' nella richiesta (24/12/2026)
+for detto, nome, sopra in (("Dal gestionale esporta l'elenco delle fatture e salvalo sul desktop col nome «fatture dicembre». Se c'è già, sostituiscilo.", "fatture dicembre", "fatture dicembre"),
+                           ("Salvalo nei documenti con il nome elenco clienti.", "elenco clienti", ""), ("Salvalo e chiamalo «Lista della spesa»", "Lista della spesa", ""), ("esporta col nome report 2026 sul desktop", "report 2026", ""),
+                           ('Save it on the desktop with the name "march report" and overwrite it if it exists', "march report", "march report"), ("salvalo col nome «a» e poi un'altra copia col nome «b»", "", ""),
+                           ("Esporta l'elenco sul desktop", "", ""), ("se c'è già non sostituirlo, chiamalo «x»", "x", ""), ("Speichere es auf dem Desktop unter dem Namen «Rechnungen» und überschreibe es", "Rechnungen", "Rechnungen"),
+                           ("con nome e cognome di tutti i clienti", "", ""), ("salvalo col nome di file fatture.csv sul desktop", "fatture.csv", ""), ("salvalo col nome «../../avvio»", "", "")):
+    ver((lavoro_pc.salva_come(detto), lavoro_pc.da_sostituire(detto)) == (nome, sopra), f"il nome del file in «{detto[:60]}»", (lavoro_pc.salva_come(detto), lavoro_pc.da_sostituire(detto)))
+SALVA = "(E' la finestra «Salva con nome»: adesso mostra la cartella «Documenti». Le cartelle e gli altri pulsanti non servono: scrivi in «File name:» anche dove, es. «Desktop/nome del file.csv», poi clicca «Save».)"
+pronti = lavoro_pc.salva_adesso("Esporta l'elenco e salvalo sul desktop col nome «fatture dicembre».", "1. pulsante: Save\n" + SALVA)
+ver('"testo": "Desktop/fatture dicembre"' in pronti and '"nome": "File name:"' in pronti and '"nome": "Save"' in pronti, "davanti a «Salva con nome» i due gesti sono gia' pronti", pronti)
+ver(lavoro_pc.salva_adesso("Esporta sul desktop", SALVA) == "" and lavoro_pc.salva_adesso("salvalo col nome «x»", "Finestra «Gestionale».") == ""
+    and lavoro_pc.salva_adesso("salvalo col nome «x»", SALVA.replace("«Salva con nome»", "per scegliere un file o dove salvarlo")) == "", "ma non davanti ad altro, o senza un nome")
 
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

@@ -48,6 +48,26 @@ def solo_codice(nome) -> str:
     return c if len(re.sub(r"\D", "", c)) >= 2 and not _ANNO.fullmatch(c) and not re.fullmatch(r"\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?", c) else ""
 
 
+# «le scarpe piu' economiche nel 43»: la taglia non e' un numero come gli altri, sta dentro la pagina dell'articolo.
+_TAGLIA = re.compile(r"(?i)\b(?:tagli[ae]|misur[ae]|tg\.?|size|gr[oö](?:ß|ss)e|taille|pointure|talla|tamanho)\s*(?:(?:numero|n\.?|la|il|eu|it)\s+)?(?P<t>\d{2}(?:[.,]5)?|x{0,4}[sl]|m)(?![\w%€])")
+_NEL = re.compile(r"(?i)\b(?:nel|del|il|col|in|en|em|im|a)\s+(?P<t>(?:1[5-9]|[2-5]\d)(?:[.,]5)?)(?![\w%€]|[.,]\d)(?!\s*(?:euro|eur\b|min|or[ae]\b|giorn|cm\b|mm\b|kg\b|anni|per\s*cento|"
+                  r"gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre))")
+_SI_INDOSSA = re.compile(r"(?i)\b(?:scarp|sneaker|stival|sandal|ciabatt|pantalon|jeans|camici|gonn|vestit|giacc|giubb|cappott|shoe|boot|trouser|jacket|zapat|chauss|schuh|stiefel|sapat)")
+
+
+def taglie(testo) -> list[str]:
+    """La taglia chiesta («taglia M», «scarpe nel 43»)."""
+    if not isinstance(testo, str):
+        return []
+    trovate = [m["t"] for m in _TAGLIA.finditer(testo)] + ([m["t"] for m in _NEL.finditer(testo)] if _SI_INDOSSA.search(testo) else [])
+    return list(dict.fromkeys(t.upper().replace(",", ".") for t in trovate))[:MASSIMO]
+
+
+def taglia_c_e(taglia: str, testo) -> bool:
+    detta = re.escape(taglia).replace(r"\.", "[.,]")
+    return re.search(rf"(?<![\w.,]){detta}(?![\w€%]|[.,]\d|\s*€)", str(testo or "")) is not None
+
+
 def _pezzo(codice: str) -> str:
     """«2026/118» puo' essere scritto «118/2026» o «FT118»: quello che conta e' il numero che non e' un anno."""
     numeri = [n for n in re.findall(r"\d+", codice) if not _ANNO.fullmatch(n)]

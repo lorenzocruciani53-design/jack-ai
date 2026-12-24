@@ -51,6 +51,10 @@ class Impegnato(Errore):
     """Il programma sta lavorando e non risponde a nessuno."""
 
 
+class Altrove(Errore):
+    """Quello che Jack cerca stava nella finestra di prima, o davanti c'e' una finestra dei file: insieme all'errore gli serve l'elenco di quella che c'e' adesso."""
+
+
 class Tanti(Errore):
     """Con quel nome ce n'e' piu' d'uno: scegliere tocca a Jack."""
 
@@ -77,6 +81,24 @@ def in_fila(serie) -> None:
         while len(_FILE) > 50:
             _FILE.pop(next(iter(_FILE)))
         _FILE[chat] = (str(serie), list(_elenco()), riscontro.ultimo_letto())
+
+
+_DA_DOVE: dict[str, tuple[int, str]] = {}   # per ogni chat, di che finestra era l'ultimo elenco
+
+
+def _segna_da_dove(dati: dict) -> None:
+    while len(_DA_DOVE) > 50:
+        _DA_DOVE.pop(next(iter(_DA_DOVE)))
+    _DA_DOVE[insieme.chat_adesso() or ""] = (int(dati.get("hwnd") or 0), str(dati.get("finestra") or ""))
+
+
+def _un_altra(letto: dict, nome: str) -> str:
+    """«Pencil», e davanti intanto si e' aperta «Stampa»: l'errore di prima («chiama di nuovo pc_elementi») non lo diceva, e l'AI riprovava uguale (24/12/2026)."""
+    prima = _DA_DOVE.get(insieme.chat_adesso() or "")
+    if not prima or not prima[0] or not letto.get("hwnd") or prima[0] == letto["hwnd"] or not letto.get("finestra"):
+        return ""
+    return (f"«{nome[:60]}» non c'e' qui: davanti adesso c'e' «{str(letto['finestra'])[:60]}», non piu' «{prima[1][:60]}». Se questa finestra ti serve usa quello che c'e' dentro; "
+            "se no chiudila (pc_premi_tasti con «esc») e poi rifai il gesto di prima.")
 
 
 _CERCATI: dict[str, tuple] = {}   # per ogni chat, i numeri con cui l'utente chiama la cosa che vuole: «la fattura 118»
@@ -817,6 +839,7 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     # In un elenco cercato ogni cosa tiene il numero che ha in quello intero: se no l'1 di adesso e l'1 del gesto dopo sono due cose diverse, e un'AI piccola li scambia.
     interi = in_breve(_scegli(dati, ""), MASSIMO) if filtro.strip() else mostrati
     ultimi[:] = interi + [e for e in mostrati if not any(e is x for x in interi)]
+    _segna_da_dove(dati)
     numero = {id(e): i for i, e in enumerate(ultimi, 1)}
     note = note_whatsapp(dati, mostrati)
     righe, colonne = [], ""
@@ -1059,6 +1082,12 @@ def _acceso(e: dict, letto: dict) -> dict:
     if "spento" not in str(e.get("s") or "").split(", "):
         return e
     vuoti = [f"«{x['n'][:40]}»" for x in letto["elementi"] if x["t"] == "Edit" and x["n"] and not x.get("v") and not x["p"]][:5]
+    altro = next((x for x in letto["elementi"] if x["n"] == e["n"] and x["t"] in TIPI and x["t"] not in ("Text", e["t"]) and "spento" not in str(x.get("s") or "").split(", ")), None)
+    if altro:   # in Paint «Size» e' un pulsante spento e, di lato, il cursore vero (24/12/2026)
+        numero = next((i for i, x in enumerate(_elenco(), 1) if x["n"] == altro["n"] and x["t"] == altro["t"]), 0)
+        come = "si cambia con pc_scrivi_testo e il valore in «testo»" if altro["t"] in (*_CAMPI, "Slider", "ComboBox") else "usa quello"
+        raise Spento(f"NON CLICCATO: questo «{e['n'][:50]}» e' spento (grigio). Ce n'e' un altro acceso: {TIPI[altro['t']]}{f', numero {numero}' if numero else ''}"
+                     + (f", adesso «{str(altro['v'])[:20]}»" if altro.get("v") else "") + f": {come}.")
     raise Spento(f"NON CLICCATO: «{e['n'][:50]}» adesso e' spento (grigio), e non risponde. Di solito prima manca qualcosa"
                  + (f": sono vuoti {', '.join(vuoti)}." if vuoti else ": un campo da riempire, una scelta da fare, una cosa da selezionare."))
 
@@ -1109,7 +1138,7 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
     if len(trovati) == 1 and letto:
         return _acceso(trovati[0], letto)
     if nome and not trovati and letto and letto.get("di_file"):
-        raise Errore(finestra_file.non_c_e(letto["di_file"], nome))
+        raise Altrove(finestra_file.non_c_e(letto["di_file"], nome))
     if nome and not trovati and letto and any(e.get("riga") for e in letto["elementi"]) and tabelle.porta_in_vista(letto.get("hwnd") or 0, nome):
         letto = _ora()   # la riga c'era, piu' giu': adesso si vede
         trovati = _per_nome(letto, nome, fila, scrivere)
@@ -1119,10 +1148,22 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
         return _acceso(quella, letto)
     if len(trovati) > 1 and (not scelto or scelto.get("riga")):
         raise Tanti(_quali(nome, trovati))
+    if nome and not trovati and letto and (altra := _un_altra(letto, nome)):
+        raise Altrove(altra)
     if scelto:
         raise Errore("Quel comando non c'e' piu': la finestra e' cambiata, chiama di nuovo pc_elementi.")
-    raise Errore("Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi e usa il numero "
+    qui = f"«{nome[:60]}» non c'e' in questa finestra" + (f" («{str(letto['finestra'])[:60]}»)" if letto.get("finestra") else "") + ". " if letto and nome else ""
+    raise Errore(qui + "Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi e usa il numero "
                  "a sinistra e il nome dopo i due punti." + (pc_pagina.somiglianti(letto["elementi"], nome) if letto and nome else ""))
+
+
+def risposte(e: dict, letto: dict | None) -> list[str]:
+    """«Il file c'e' gia'. Sostituirlo?» [Si'] [No], e Jack clicca la domanda: i pulsanti con cui si risponde. [] = non e' una domanda."""
+    voci = (letto or {}).get("elementi") or []
+    if e.get("t") != "Text" or len(e.get("n") or "") < 12 or any(x["t"] in (*_CAMPI, "CheckBox", "RadioButton", "ListItem", "DataItem", "TabItem", "Hyperlink") for x in voci):
+        return []
+    tasti = [x["n"] for x in voci if x["t"] == "Button" and x["n"] and not x.get("cornice") and "spento" not in str(x.get("s") or "").split(", ")]
+    return tasti if 1 <= len(tasti) <= 4 and ("?" in e["n"] or len(e["n"]) >= 25) else []
 
 
 def _la_stessa_riga(scelta: dict, adesso: list[dict], ultimi: list[dict]) -> list[dict]:
