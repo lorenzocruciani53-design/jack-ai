@@ -5783,7 +5783,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link.")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
-    elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not dieta.VUOLE_UN_FILE.search(str(stato.get("chiesto") or "")):
+    elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not dieta.VUOLE_UN_FILE.search(str(stato.get("chiesto") or stato.get("user_message") or "file")):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
         try:

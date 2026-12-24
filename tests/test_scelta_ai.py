@@ -409,5 +409,7 @@ asyncio.run(guardata("perché il mare è salato?", durata=0.9))
 ver(set(fermate) == {ULTRA, SUPER}, "«Stop» ferma tutte quelle in gara", fermate)
 r._LENTE.clear(); lente.clear()
 
+ver(all(campi.e_un_saluto(f) for f in ("sei un robot?", "ma sei una persona vera?", "sei un robot o una persona", "sei umano")) and not any(campi.e_un_saluto(f) for f in (
+    "sei un computer da gaming in vendita a 300 euro?", "un robot aspirapolvere conviene?")), "«sei un robot?» non cerca il robot aspirapolvere nel manuale")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

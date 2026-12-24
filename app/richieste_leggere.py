@@ -116,7 +116,7 @@ def _testo_utente(messages: list[dict], quanti: int = 2) -> str:
         if isinstance(c, list):  # messaggi con foto: le parti di testo
             c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
         if isinstance(c, str):
-            testi.append(c[:1500])
+            testi.append(dieta.solo_sue(c)[:1500])
     return " ".join(testi[-quanti:])
 
 
