@@ -194,7 +194,13 @@ for comando_, pezzo_, solo_ in (("dimezzalo", "Subito il suo testo rifatto", Tru
 for comando_ in ("è troppo duro?", "lo posso mandare al capo?"):
     for q_ in (f"{comando_}\n\n{SUO_}", f"{SUO_}\n\n{comando_}"):
         forma_ = formato.speciale(q_)
-        chk(f"il parere sa qual e' la domanda: {comando_!r}", f"«{comando_}»" in forma_ and "non fa parte del testo" in forma_ and "il testo non si ripete" in forma_ and "Firma:" not in forma_ and len(forma_) < 900, forma_[:200])
+        chk(f"il parere sa qual e' la domanda: {comando_!r}", f"«{comando_}»" in forma_ and "non fa parte del messaggio" in forma_ and "Il messaggio intero non lo riscrivi" in forma_ and "```" not in forma_ and "si firma" not in forma_ and len(forma_) < 950, forma_[:200])
+for corpo_, nome_ in (("Sabato mi hai fatto fare una figura pessima davanti a tutti. Così non va. Elena", "Elena"), ("Buongiorno, le confermo che la settimana prossima sarò in ferie. Grazie, Marta", "Marta"),
+                      ("Il tuo cane ha abbaiato tutta la notte anche ieri, non si può andare avanti.\nAldo del secondo piano", "Aldo del secondo piano"), ("Il preventivo è oltre quello che possiamo spendere, ci fermiamo qui.\n\nMarta Brambilla", "Marta Brambilla"),
+                      ("Ciao Paolo, la cena la facciamo da noi, porta solo il vino e la fame.\nMarco e Franco", "Marco e Franco"), (SUO_, ""), ("Ciao Paolo, per la gita di classe servono ancora venti euro a testa. Grazie", ""),
+                      ("Ciao Paolo, per la gita di classe servono ancora venti euro a testa, li raccolgo io.\nSaluti", ""), ("Ciao Paolo, non ho capito se la gita è confermata oppure no. Ci vediamo sabato, Domenica", ""), ("Ciao Paolo, non ho capito se la gita è confermata oppure no\nFammi sapere quando puoi", "")):
+    for q_ in (f"{corpo_}\n\nlo mando così?", f"lo mando così?\n\n{corpo_}"):
+        chk(f"chi firma: {nome_ or 'nessuno'!r}", campi.chi_firma(q_) == nome_ and (f"si firma «{nome_}»" in formato.speciale(q_)) == bool(nome_), (campi.chi_firma(q_), corpo_[-40:]))
 chk("senza un testo sotto non c'e' niente di cui dare un parere", formato.speciale("lo posso mandare al capo?") == "" == campi.il_comando("lo posso mandare al capo?") and campi.il_comando("") == campi.il_comando(None) == "")
 chk("un pacco non e' un messaggio", campi.sul_suo_testo("lo posso spedire all'estero? Ho un pacco di 5 chili con dentro olio e vino da mandare a mia zia che abita in Germania") == "")
 rifare = formato.stampo(campi.TESTO, 2, riscrivere=True)

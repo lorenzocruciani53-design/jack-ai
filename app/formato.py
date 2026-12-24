@@ -254,17 +254,17 @@ Niente pareri su stile, prezzi o cose che mancano, se non li ha chiesti. Chiudi 
 
 # «Lo mando così?», «è troppo aggressivo?» col messaggio sotto: arrivava il riassunto del suo messaggio (24/12/2026).
 _VA_BENE_COSI = """Parli con chi l'ha scritto e deve mandarlo, non con chi lo ricevera': niente saluti e niente nomi nella tua risposta.
-Prima riga: rispondi alla sua domanda con un si', un no o un quasi, e il motivo piu' importante, in una frase. Se va bene cosi' ti fermi qui: il testo non si ripete.
-Se invece conviene cambiare qualcosa: da 1 a 3 punti «- » con un pezzo del suo testo fra virgolette, che cosa non va e come lo diresti. Poi il testo intero sistemato, in un \
-blocco che comincia con ```testo e finisce con ```: stessi fatti, stessa firma, stesso modo di dare del tu o del lei. Che cosa hai tenuto non si spiega.
+Prima riga: rispondi alla sua domanda con un si', un no o un quasi, e il motivo piu' importante, in una frase. Se va bene cosi' ti fermi qui.
+Se invece conviene cambiare qualcosa: da 1 a 3 punti «- », ognuno con le parole sue fra virgolette, perche' non vanno, e fra virgolette la frase nuova da mettere al loro posto. \
+La frase nuova dice la stessa cosa, detta da chi scrive alla stessa persona, col «tu» o il «lei» che usa. Il messaggio intero non lo riscrivi.
 Se il messaggio l'ha ricevuto lui, invece: che cosa gli stanno dicendo, e che cosa conviene rispondere."""
 
 
 def speciale(domanda: str) -> str:
     """La forma per le richieste che nessun campo da solo capisce. "" se non e' una di quelle."""
     if campi.sul_suo_testo(domanda) == "parere":
-        sua = campi.il_comando(domanda)   # se no l'AI la metteva dentro il testo sistemato (24/12/2026)
-        return (f"La sua domanda e' «{sua}»: non fa parte del testo da mandare.\n" if sua else "") + _VA_BENE_COSI
+        sua, firma = campi.il_comando(domanda), campi.chi_firma(domanda)   # se no l'AI metteva la domanda dentro il messaggio, e prendeva chi firma per chi lo riceve (24/12/2026)
+        return (f"La sua domanda e' «{sua}»: non fa parte del messaggio.\n" if sua else "") + (f"Chi ti scrive si firma «{firma}»: e' chi manda il messaggio, non chi lo riceve.\n" if firma else "") + _VA_BENE_COSI
     return _CHE_NON_TORNA if campi.che_non_torna(domanda) else _COME_DIRLO if campi.come_dirlo(domanda) else ""
 
 
