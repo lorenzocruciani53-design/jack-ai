@@ -74,6 +74,7 @@ giusto normale conviene bisogna possibile new spiegami spiega spiegare consigli 
 domani dopodomani ieri stasera stamattina stanotte periodo mille ah eh oh uh mah ok okay
 caso casi capisco capisci capisce capire capito entro fino potere potuto poteva potevo potrò potrà potro potra potranno volere voluto vogliono vogliamo fosse fossero sarà sara sarò saro
 sarebbe sarei avrò avro avrà avra avrei avrebbe farlo farla farli farle averlo averla esserci tramite presso proprie propri propria ognuno
+all dell nell sull dall coll quest quell altr dov com anch quant tutt qualcos qualcun ciascun neanch nient quand perch senz agl degl dagl negl sugl davver
 """.split())
 # Parole di tutti i giorni: dicono poco di cosa si parla. Due insieme valgono quasi una parola precisa («lavorare in nero»), una da sola niente.
 _COMUNI_SCRITTE = """
