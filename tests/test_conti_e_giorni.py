@@ -116,6 +116,10 @@ for f, dentro, fuori in (
     ok(all(x in r for x in dentro) and not any(x in r for x in fuori), f"termini contati: {f}", r)
 for f in ("quando si rinnova il permesso?", "scade il 30 giugno 2027", "ciao", "dal 3 marzo al 5 aprile e poi il 9 maggio, quando lo faccio?", ""):
     ok(_tempo.scadenze(f, SCHEDE if f[:2] != "sc" else "", sera) == "", f"niente da contare: {f}", _tempo.scadenze(f, SCHEDE, sera))
+AVVISO = "\n- Avviso di una raccomandata in cassetta: Si ritira gratis all'ufficio postale. C'è tempo 30 giorni (15 per una Raccomandata 1, 6 mesi per multe e atti giudiziari), poi torna a chi l'ha mandata."
+for f in ("ho trovato in cassetta l'avviso di una raccomandata del 9 dicembre, quanto tempo ho?", "il postino mi ha lasciato l'avviso di una raccomandata il 9 dicembre, fino a quando la ritiro?"):
+    r = _tempo.scadenze(f, AVVISO, sera)
+    ok("30 giorni dopo è venerdì 8 gennaio 2027" in r, f"l'avviso della raccomandata, col giorno preciso: {f[:40]}", r)
 ok(_tempo.scadenze("il permesso scade il 30 giugno 2027, quando lo rinnovo?", "\n- Pasta: 80 grammi a testa.", sera) == "", "una scheda senza termini non aggiunge niente")
 # L'anno giusto quando non lo dice: «scade il 18 aprile, da quando la puo' rinnovare?» diventava il 2026 (24/12/2026). E «a fine giugno» e' una data.
 for f, giusta in (("la carta d'identità di mio padre scade il 18 aprile, da quando la può rinnovare?", "2027-04-18"), ("ho pagato 200 euro per il volo che parte il 3 febbraio, quando faccio il check-in?", "2027-02-03"),

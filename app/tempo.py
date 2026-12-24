@@ -107,7 +107,8 @@ _PASSATO = re.compile(r"(?i)\b(?:scors[oaie]|passat[oaie]|trascors[oaie]|"
                       r"(?:ann[oi]|mes[ei]|settiman[ae]|giorn[oi]|or[ae]|minut[oi]|secol[oi]|decenni?o?|weekend|poco|po['’]?|(?<!che )tempo) fa|nat[oaie]|ho (?:preso|iniziato|cominciato|pagato|comprato|ricevuto)|"
                       r"[eè] (?:arrivat|partit|scadut|iniziat|cominciat)[oa]|"
                       r"(?:ho|hai|ha|abbiamo|avete|hanno|[eè]|sono|sei|siamo) (?:[\w']+ ){0,2}?(?:mort|bocciat|licenziat|cadut|pers|smarrit|rubat|notificat|consegnat|firmat|sposat|separat|"
-                      r"divorziat|laureat|assunt|spedit|mandat|inviat|smess|operat|rott|disdett|denunciat|pagat|comprat|ricevut|partorit|entrat|vendut|registrat|versat|fatt|chiest)[oaie])\b")
+                      r"divorziat|laureat|assunt|spedit|mandat|inviat|smess|operat|rott|disdett|denunciat|pagat|comprat|ricevut|partorit|entrat|vendut|registrat|versat|fatt|chiest)[oaie]|"
+                      r"(?:ho|ha|abbiamo|hanno) (?:[\w']+ ){0,2}?(?:lasciat|trovat)[oaie] (?:[\w]+ ){0,3}?(?:l['’]|un['’])?(?:avvis\w+|raccomandat\w+|mult[ae]|letter[ae]|pacc\w+))\b")
 # «Ho comprato i biglietti per il 12 marzo», «ho preso le ferie dal 10 gennaio», «ho pagato, ma scade il 18 aprile»: il verbo e' passato, il giorno no.
 _ANCORA_DEVE = re.compile(r"(?i)(?:\bper (?:il |l['’])?|\b(?:scad(?:e|ono|r[aà]|ranno)|finisc(?:e|ono)|finir[aà]|termina|terminer[aà]|cominc(?:ia|iano|er[aà])|inizi(?:a|ano|er[aà])|part(?:e|ono|ir[aà]|iamo)|"
                           r"comp(?:io|ie|ir[aà])|arriv(?:a|ano|er[aà])|torn(?:o|a|iamo|er[aà])|entro|ferie|vacanz\w+|appuntament\w+|prenotat\w+|fissat\w+|bigliett\w+|visita|volo)\b[^.,;?!]{0,25}?)$")
@@ -470,7 +471,7 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
 # ------------------------------------------------------------------------------- i termini delle schede, contati dalla data detta da lui
 # «Entro 68 giorni», «almeno 90 giorni prima», «dopo 6 mesi»: di anni solo pochi, «dopo i 70 anni» e' un'eta'.
 _TERMINE_DETTO = re.compile(
-    rf"(?i)(?P<davanti>\b(?:entro|dopo)\s+(?:(?:almeno|circa|altri|massimo|al massimo)\s+)?)?(?<![\w:.,/-])(?P<n>{_N})\s+(?P<u>giorn[oi]|settiman[ae]|mes[ei]|ann[oi])\b"
+    rf"(?i)(?P<davanti>\b(?:entro|dopo|c['’]è tempo)\s+(?:(?:almeno|circa|altri|massimo|al massimo)\s+)?)?(?<![\w:.,/-])(?P<n>{_N})\s+(?P<u>giorn[oi]|settiman[ae]|mes[ei]|ann[oi])\b"
     r"(?P<lavorativi>\s+(?:lavorativ|feriali)\w*)?(?:\s+(?P<dietro>prima|dopo|success\w+|da(?:l|llo|lla|lle)?\b|dall['’]))?")
 _FA = re.compile(rf"(?i)(?<![\w:.,/-])(?P<n>{_N})\s+(?P<u>giorn[oi]|settiman[ae]|mes[ei]|ann[oi])\s+fa\b")
 _SCADE = re.compile(r"(?i)\b(?:scad\w+|termin\w+|finisc\w+|entro|in tempo|tardi|perde\w*|perso|prescri\w+|decad\w+)\b")

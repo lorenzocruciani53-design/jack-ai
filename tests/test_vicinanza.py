@@ -46,6 +46,8 @@ mio fratello ha tentato il suicidio l'anno scorso e adesso è di nuovo giù
 my friend is suicidal, what do I do?""",
     V.VIOLENZA: """il mio compagno stanotte mi ha strozzata e poi si è messo a piangere
 mio marito mi ha dato uno schiaffo davanti ai bambini
+il mio compagno sabato mi ha tirato uno schiaffo
+mio marito mi ha mollato un ceffone
 mia moglie mi prende a pugni quando beve
 lui mi mette le mani addosso quando torna ubriaco
 mio figlio mi ha presa a calci perché non gli davo i soldi

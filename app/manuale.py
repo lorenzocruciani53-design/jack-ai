@@ -326,7 +326,8 @@ def _punti(ind: _Indice, n: int, chieste: dict[str, float], somma: float) -> flo
     tutte, testi = ind.tutte[n], ind.testi[n]
     nella_voce = sum(peso * (1.0 if p in tutte else 0.35 if p in testi else 0.0) for p, peso in chieste.items())
     trovate = [p for p in chieste if p in tutte or p in testi]
-    quanto = UNA_SOLA if len(chieste) > 1 and len(trovate) < 2 else 1.0
+    vere = [p for p in trovate if _prova(p, True) > 0.25]   # «siamo in 10, quante uova ci vanno?»: il 10 non e' una parola in comune (24/12/2026: usciva la scheda dei vaccini)
+    quanto = UNA_SOLA if len(chieste) > 1 and len(vere) < 2 else 1.0
     migliore, presenti = 0.0, [(p, peso) for p, peso in chieste.items() if p in tutte]
     for chiave, sua in zip(ind.chiavi[n], ind.pesi[n]):
         comuni = sum(peso for p, peso in presenti if p in chiave)
@@ -489,10 +490,25 @@ def _senza_nomi(domanda: str) -> str:
     return _DI_CHI.sub(lambda m: m[1] or m[2], domanda)
 
 
+# «Si scrive qual è o qual'è?»: sono tutte parole vuote, e restava «domani ha il dettato». La scheda si prende per nome (24/12/2026).
+_SI_SCRIVE = re.compile(r"(?i)\b(?:si scriv\w+|si dice|scrivo|scrivere|giusto|corretto|sbagliato)\b")
+_CHE_SEGNO = ((re.compile(r"(?i)\bqual ?['’]? ?(?:è|e['’])|\bun ?['’]? ?po['’ò]|\bun ?['’]? ?altr[oa]\b|\bbuon ?['’]? ?(?:anno|idea)\b"), "Apostrofo: un'amica, qual è, un po'"),
+              (re.compile(r"(?i)\bperch[éè] o perch[éè]|\bs[éèe] stess[oaie]\b|\b(d|l|s|n|qu|f|st|t)[aàiìeéèoò]['’]? o \1[aàiìeéèoò](?!\w)"), "Accenti: parole che lo vogliono e parole che no"),
+              (re.compile(r"(?i)\b(?:ho|o) o (?:ho|o)\b|\b(?:ha|a) o (?:ha|a)\b|\bh?anno o h?anno\b|\bh?ai o h?ai\b"), "Ho o o, ha o a, cu, qu e cqu: l'ortografia delle elementari"))
+
+
+def _come_si_scrive(domanda: str) -> list[dict]:
+    if not _SI_SCRIVE.search(domanda):
+        return []
+    return [v for cerca, nome in _CHE_SEGNO if cerca.search(domanda) and (v := voce(nome))][:2]
+
+
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
     """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: quelle sicure o niente."""
     if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None or e_un_comando(domanda):
         return [], []
+    if len(domanda) <= 200 and (ortografia := _come_si_scrive(domanda)):
+        return ortografia, []
     domanda = _senza_nomi(domanda)
     if (continua := _continuando(domanda, history, vocale)) is not None:
         return continua

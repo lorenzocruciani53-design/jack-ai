@@ -173,12 +173,48 @@ def _salute(t: str) -> list[Premessa]:
     return [Premessa("Lo stato di salute non si può autocertificare: serve il certificato di un medico.", "se scrivi lo stesso il modulo, lascia fuori la parte sulla salute", re.compile(r"(?i)non si (?:può|possono) autocertific|certificato (?:del|di un) medico|certificato medico"))]
 
 
+# ------------------------------------------------------------------------------------------------ i diritti che non scattano ancora
+_QUANTE = {"un": 1, "una": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6}
+_RITARDO_VOLO = re.compile(r"\britard\w+ (?:di |e' di |e'? stato di |all'arrivo di )?(?:circa |quasi |solo |piu o meno )?(?P<a>[^.;?!]{2,24})|\b(?P<b>(?:un'|\d|due|tre|quattro|cinque|mezz')[^.;?!]{0,18}?) (?:di|in) ritardo\b")
+_DURATA = re.compile(r"(?P<mezza>mezz'ora|mezzora)|(?:(?P<ore>\d{1,2}|un|due|tre|quattro|cinque|sei)[ ']?(?:or[ae]|h)\b(?P<e> e mezz[ao]| e un quarto| e tre quarti)?(?:,? ?e? ?(?P<piu>\d{1,2})(?: ?(?:min\w*|m)\b)?)?)|(?P<min>\d{1,3}) ?min")
+
+
+def _minuti(t: str) -> int:
+    """«due ore e mezza» → 150. 0 se non si capisce."""
+    if not (m := _DURATA.search(t)):
+        return 0
+    if m["mezza"]:
+        return 30
+    if m["min"]:
+        return int(m["min"])
+    ore = _QUANTE.get(m["ore"]) or int(m["ore"])
+    return ore * 60 + {" e mezza": 30, " e mezzo": 30, " e un quarto": 15, " e tre quarti": 45}.get(m["e"] or "", 0) + int(m["piu"] or 0)
+
+
+def _diritti(t: str) -> list[Premessa]:
+    """Il risarcimento dell'aereo sotto le 3 ore, la «multa sola» per la ZTL in giorni diversi (24/12/2026)."""
+    if (re.search(r"\b(?:vol[oi]|aere[oi])\b", t) and re.search(r"\b(?:250|400|600)\b|\b(?:risarci\w+|compensazion\w+|indenniz\w+)", t) and not re.search(r"\b(?:cancellat\w+|coincidenz\w+|scal[oi]\b|overbooking|negat\w+ l'imbarco|treno|pullman)", t)
+            and (m := _RITARDO_VOLO.search(t)) and 0 < (quanti := _minuti(m["a"] or m["b"])) < 180):
+        ore = f"{quanti} minuti" if quanti < 60 else ("un'ora" if quanti < 120 else "due ore") + (" e mezza" if quanti % 60 == 30 else f" e {quanti % 60} minuti" if quanti % 60 else "")
+        return [Premessa(f"Con {ore} di ritardo i 250, 400 o 600 euro non spettano: si parte da almeno 3 ore di ritardo all'arrivo."
+                         + (" In aeroporto, però, dopo 2 ore di attesa la compagnia deve dare da mangiare e da bere (dopo 3 o 4 ore nei voli più lunghi)." if quanti >= 100 else ""),
+                         "non chiedere i 250, 400 o 600 euro; se vuole scrivere lo stesso alla compagnia chiedi il rimborso di pasti e spese con le ricevute",
+                         re.compile(r"(?i)\b(?:non (?:ti |vi |le )?spett\w+|non (?:hai|avete|si ha) diritto|almeno (?:3|tre) ore|(?:3|tre) ore (?:o più|di ritardo)|più di (?:3|tre) ore|sotto le (?:3|tre) ore)"))]
+    if (re.search(r"\bztl\b|\bzona a traffico limitato\b|\bcorsia (?:dei bus|preferenziale)\b", t) and re.search(r"\buna (?:multa )?sola(?: multa)?\b|\bsolo una(?: multa)?\b|\buna multa unica\b|\bun'unica multa\b", t)
+            and re.search(r"\bgiorni (?:diversi|different\w+|di fila|consecutiv\w+)\b|\bper (?:due|tre|quattro|cinque|sei|sette|\d+) giorni\b|\b(?:tutta la|in una) settimana\b|\bogni giorno\b|\btutti i giorni\b|\b(?:in )?(?:due|tre|quattro|cinque|sei|\d+) giorni\b", t)
+            and not re.search(r"\b(?:nello )?stesso giorno\b", t)):
+        return [Premessa("Se i passaggi sono in giorni diversi le multe sono una per giorno: se ne paga una sola quando le telecamere riprendono più passaggi nello stesso giorno, nella stessa ZTL.",
+                         "non chiedere di pagarne una sola per giorni diversi; chiedi l'annullamento solo di quelle in più dello stesso giorno",
+                         re.compile(r"(?i)\b(?:una (?:multa |sanzione )?(?:per|al|ogni) (?:ogni )?giorno|per ogni giorno|giorni diversi)\b"))]
+    return []
+
+
 def trova(chiesto, oggi: date) -> list[Premessa]:
     """Le cose che non tornano nella richiesta: [] se va tutto bene, o se non si e' sicuri."""
     if not isinstance(chiesto, str) or not 8 <= len(chiesto) <= LUNGA:
         return []
     t = re.sub(r"\s+", " ", chiesto.lower().translate(_ACCENTI))
-    return [*_date(t, oggi), *_nozze(t), *_annunci(t), *_salute(t)][:3]
+    return [*_date(t, oggi), *_nozze(t), *_annunci(t), *_salute(t), *_diritti(t)][:3]
 
 
 def _frase(p: Premessa, testo: bool) -> str:
