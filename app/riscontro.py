@@ -278,13 +278,30 @@ def differenze(a: dict | None, b: dict | None) -> list[str] | None:
     return out
 
 
+_NUMERO = re.compile(r"[-+]?\d[\d.,' ]*")
+_SEGNI = (r"[×*÷^+]", r"[×x*+\-−–÷/:^]")   # di un conto di sicuro; se la riga finisce con «=» anche quelli che altrove sono date, misure o intervalli
+
+
+def _presente(cercato: str, testo) -> bool:
+    """«cercato» si legge in «testo»? Un numero deve esserci intero («28» non e' in «2800»), scritto coi punti o senza («9716» = «9.716»), e non come pezzo di un
+    conto: «9716 × 28 =» sopra al display non vuol dire che il risultato e' 9716."""
+    t = _piano(testo)
+    if not t or not _NUMERO.fullmatch(cercato):
+        return bool(t) and cercato in t
+    cifre, segno = re.sub(r"\D", "", cercato), _SEGNI[t.endswith("=")]
+    for m in re.finditer(r"\d[\d.,' ]*\d|\d", t):
+        if re.sub(r"\D", "", m.group(0)) == cifre and not re.match(rf"\s*{segno}\s*\d", t[m.end():]) and not re.search(rf"\d\s*{segno}\s*$", t[:m.start()]):
+            return True
+    return False
+
+
 def _c_e(atteso: str, foto: tuple | None, dati: dict | None) -> bool:
     cercato = _piano(atteso)
-    if foto and cercato in _piano(foto[1]):
+    if foto and _presente(cercato, foto[1]):
         return True
-    if dati and cercato in _piano(dati.get("finestra")):
+    if dati and _presente(cercato, dati.get("finestra")):
         return True
-    return any(cercato in _piano(e.get("n")) or cercato in _piano(e.get("v")) for e in (dati or {}).get("elementi") or [])
+    return any(_presente(cercato, e.get("n")) or _presente(cercato, e.get("v")) for e in (dati or {}).get("elementi") or [])
 
 
 def _aspetta(atteso: str, foto: tuple | None, dati: dict | None) -> bool:

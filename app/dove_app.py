@@ -21,7 +21,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import cornice, elementi, mano
+from . import cornice, elementi, mano, programmi
 from .strato import mac
 from . import pc_schermo as ps
 
@@ -303,6 +303,10 @@ def trova_app(cercato, esatta: bool = False):
             return uguali[0]
     if esatta:
         return None
+    # «Calcolatrice» su un Windows in inglese: nel menu Start c'e' «Calculator», ma l'identita' che le da' Windows e' la stessa ovunque.
+    gen = programmi.genere(nomi[0])
+    if gen and (sue := [a for a in apps if programmi.e_lei(gen, a["id"])]):
+        return sue[0]
     c = _piatto(nomi[0])
     if len(c) < 3:
         return None
@@ -317,6 +321,30 @@ def trova_app(cercato, esatta: bool = False):
 
 def apri_app(app: dict) -> None:
     avvia(app["id"] if mac.altrove() else "shell:AppsFolder\\" + app["id"])
+
+
+def installati(massimo: int = 2200) -> str:
+    """I programmi che questo computer ha, da far leggere a Jack quando un nome non si trova: spesso c'e' con un altro nome, o in un'altra lingua."""
+    nomi = sorted({a["nome"] for a in app_installate() if not _NON_PROGRAMMI.search(a["nome"])}, key=str.casefold)
+    fuori, lungo = [], 0
+    for n in nomi:
+        lungo += len(n) + 2
+        if lungo > massimo:
+            fuori.append(f"e altri {len(nomi) - len(fuori)}")
+            break
+        fuori.append(n)
+    return ", ".join(fuori)
+
+
+def gia_aperta(nome: str) -> dict | None:
+    """La finestra gia' aperta che si chiama cosi' («gestionale» = «Gestionale Verdolini - Clienti»). None se non c'e' o se non si capisce quale. Le schede
+    dei browser no: il titolo di una pagina puo' dire qualunque cosa."""
+    cerca = _piatto(nome).removesuffix(".exe").split()
+    if not cerca or len("".join(cerca)) < 3:
+        return None
+    sue = [f for f in finestre() if not _browser_di(f) and (all(p in _piatto(f["titolo"]).split() for p in cerca)
+                                                           or _piatto(f["exe"]).removesuffix(".exe") == "".join(cerca))]
+    return sue[0] if len({f["exe"] for f in sue}) == 1 else None
 
 
 # ------------------------------------------------------------------ profili del browser

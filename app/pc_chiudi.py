@@ -20,7 +20,7 @@ import os
 import re
 import time
 
-from . import dove_app, elementi, mano, parole_pc
+from . import dove_app, elementi, mano, parole_pc, programmi
 from .strato import mac
 from . import pc_schermo as ps
 
@@ -364,7 +364,7 @@ def pulisci(cosa: str) -> str:
                r"il\s+sito|sito)\s+(?:di\s+|del\s+|della\s+|dell'|con\s+|dove\s+c'e'\s+|web\s+di\s+)?", "", c)
     c = re.sub(r"^(?:il|lo|la|i|gli|le|un|uno|una)\s+|^l'", "", c).strip()
     piano = dove_app._piatto(c)
-    return ALIAS.get(piano, piano or c)
+    return ALIAS.get(piano) or programmi.genere(c) or piano or c
 
 
 def _pezzi(titolo: str) -> list[str]:
@@ -393,6 +393,8 @@ def _somiglia(nome: str, titolo: str) -> int:
     pezzi = _pezzi(titolo)
     if any(n in pezzi for n in TITOLI.get(nome, (nome,))):
         return 2
+    if nome in programmi.WINDOWS and programmi.genere(re.split(r"\s+[-–—|·•]\s+", str(titolo or ""))[-1]) == nome:
+        return 2  # «Rechner», «電卓»: il programma, in fondo al titolo, nella lingua di questo computer
     return 1 if nome and f" {nome} " in f" {' '.join(pezzi)} " else 0
 
 

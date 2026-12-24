@@ -29,7 +29,7 @@ import sys
 import time
 import unicodedata
 
-from . import cornice, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, posto, ricordo, riscontro, sistema, tastiera, turno_schermo
+from . import cornice, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, posto, programmi, ricordo, riscontro, sistema, tastiera, turno_schermo
 from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
@@ -1056,6 +1056,9 @@ def scrivi_testo(a: dict) -> str:
     if testo and not sostituisci and pc_guardia.da_capo(davanti):
         sostituisci, a = True, {**a, "sostituisci": True}
     pc_guardia.scrivi(davanti, testo, a)
+    gia_uguale = invio and testo.rstrip().endswith("=") and _calcolatrice(davanti)
+    if gia_uguale:  # l'«=» ha gia' fatto il conto: con l'Invio lo rifa' sul risultato (347*28= e Invio dava 272.048)
+        invio = False
     if not campo:
         riscontro.prima()
     if sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
@@ -1094,9 +1097,18 @@ def scrivi_testo(a: dict) -> str:
         mano.mio()
     riscontro.posa(0.35)
     esito = (f"Scritto ({len(testo)} caratteri) e premuto Invio." + _dopo(3.0) if invio else
-             f"Scritto ({len(testo)} caratteri)." + elementi.dopo_azione(1.0, scritto=testo))
+             f"Scritto ({len(testo)} caratteri)." + (" L'Invio non l'ho premuto: l'«=» ha gia' fatto il conto." if gia_uguale else "")
+             + elementi.dopo_azione(1.0, scritto=testo))
     tastiera.rimetti(com_erano)
     return esito + (_nel_campo(campo, testo) if campo and testo and not invio else "")
+
+
+def _calcolatrice(finestra: int) -> bool:
+    from . import dove_app
+    try:
+        return programmi.e_una_calcolatrice(posto._titolo(finestra).rsplit(" — ", 1)[-1], dove_app._percorso(finestra))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _dalla_tendina(pg, campo: dict, testo: str) -> str:
@@ -1244,6 +1256,38 @@ def _aspetta_davanti(prima: str, secondi: float = 6.0) -> None:
         time.sleep(0.25)
 
 
+LENTO = 12.0     # secondi: un programma pesante, o aperto per la prima volta, ci mette anche dieci secondi a farsi vedere
+
+
+def _finestre_di_adesso() -> dict[int, str]:
+    from . import dove_app
+    return {f["hwnd"]: f["titolo"] for f in dove_app.finestre()}
+
+
+def _aspetta_la_sua(cosa: str, c_erano: dict[int, str], era: tuple[int, str]) -> None:
+    """Aspetta la finestra del programma appena aperto. Windows a volte la lascia dietro alle altre (il primo piano se lo tiene chi ce l'ha): allora la
+    porta davanti Jack. Prima si guardava solo il titolo di quella davanti, per sei secondi: una calcolatrice lenta a partire non si vedeva ancora, si
+    leggeva un'altra finestra e il gesto dopo veniva rifiutato («si e' aperta da sola»)."""
+    from . import dove_app
+    inizio, comparsa = time.time(), 0.0
+    parola = programmi.piatto(re.split(r"[\\/]", cosa)[-1]).removesuffix(".exe").removesuffix(".lnk")
+    while (passati := time.time() - inizio) < LENTO:
+        ora = (posto._davanti(), finestra_davanti())
+        if ora[1] and ora[0] != era[0] and not posto._di_start(ora[0]) and not posto._di_jack(ora[0]):
+            return
+        if nuove := [h for h, t in _finestre_di_adesso().items() if h not in c_erano and t and not posto._di_start(h) and not posto._di_jack(h)]:
+            comparsa = comparsa or time.time()
+            if time.time() - comparsa > 0.7:  # c'e' da un po' e davanti non ci viene da sola
+                _metti_davanti(nuove[0])
+                return
+        if passati > 1.0 and ora[1] and parola and (parola in programmi.piatto(ora[1]) or parola == dove_app._exe(ora[0]).removesuffix(".exe")
+                                                    or programmi.genere(cosa) and programmi.genere(cosa) == programmi.genere(ora[1])):
+            return  # era gia' aperto e davanti: non cambia niente, o cambia solo il titolo
+        if passati > 3.0 and ora[1] and ora != era:
+            return
+        time.sleep(0.15)
+
+
 def _aspetta_il_sito(cosa: str, browser: str, prima: str) -> str:
     """Aspetta il browser col sito appena aperto. Se non si vede lo dice: «aperto» vale solo per quello che si e' visto."""
     from . import dove_app
@@ -1290,36 +1334,55 @@ def apri(a: dict) -> str:
         else:
             _aspetta_davanti(prima)
         return fatto + _dopo(6.0)
-    da_start = ""
+    da_start, un_nome = "", not SITO.search(cosa) and "\\" not in cosa and "/" not in cosa
+    genere = programmi.genere(cosa) if un_nome else ""   # «Calcolatrice» si apre anche se questo Windows la chiama «Rechner»
+    c_erano, era = {} if SITO.search(cosa) else _finestre_di_adesso(), (posto._davanti(), prima)
     try:
         if SITO.search(cosa):
             url = cosa if cosa.lower().startswith("http") else "https://" + cosa
             exe = _eseguibile_browser(quale_browser(browser)) if quale_browser(browser) else ""
             subprocess.Popen([exe, url], close_fds=True) if exe else os.startfile(url)  # noqa: S603,S606
+        elif genere and not programmi.comando(genere):
+            raise FileNotFoundError(2, "non trovato")   # un'app dello Store: solo dall'elenco delle installate
         else:
-            os.startfile(os.path.expandvars(cosa))  # noqa: S606 - es. notepad, calc, excel, un percorso
+            os.startfile(programmi.comando(genere) or os.path.expandvars(cosa))  # noqa: S606 - es. notepad, calc, excel, un percorso
     except OSError as exc:
         # Le app dello Store (WhatsApp, Spotify...) e i nomi del menu Start («Blocco note») per nome non si
         # trovano: si cercano tra le app del menu Start, come farebbe l'utente.
-        app = None if SITO.search(cosa) or "\\" in cosa or "/" in cosa else dove_app.trova_app(cosa)
+        app = dove_app.trova_app(cosa) if un_nome else None
         if isinstance(app, list):
             raise ErroreSchermo(f"Ci sono più app con «{cosa}»: " + ", ".join(x["nome"] for x in app)
                                 + ". Usa il nome esatto, o chiedi all'utente quale.") from exc
+        if not app and un_nome and (aperta := dove_app.gia_aperta(cosa)):  # il gestionale dell'ufficio non sta nel menu Start, ma e' gia' aperto
+            if _metti_davanti(aperta["hwnd"]):
+                return f"«{aperta['titolo'][:90]}» era gia' aperta: l'ho messa davanti." + _dopo(3.0)
+        if not app and un_nome:
+            raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: su questo PC non c'e' un programma, un file o una finestra aperta che si chiama cosi'.\n"
+                                f"{_cosa_c_e(dove_app)}") from exc
         if not app:
-            raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: {exc.strerror or 'non trovato'} (e non è tra le "
-                                "app del menu Start).") from exc
-        _non_un_terminale(app["nome"], bool(a.get("comando_ok")))
+            raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: {exc.strerror or 'non trovato'}.") from exc
+        _non_un_terminale(app["nome"], bool(a.get("comando_ok")), app["id"])
         dove_app.apri_app(app)
         da_start = app["nome"]
     if SITO.search(cosa):
         return (_aspetta_il_sito(cosa, browser, prima) or f"Aperto {cosa}.") + _dopo(6.0)
-    _aspetta_davanti(prima)
+    _aspetta_la_sua(da_start or cosa, c_erano, era)
     return (f"Aperto «{da_start}» (dal menu Start)." if da_start else f"Aperto {cosa}.") + _dopo(6.0)
 
 
-def _non_un_terminale(nome: str, comando_ok: bool) -> None:
-    """Il server l'ha chiesto col nome che gli ha dato Jack; qui si sa quale app e' davvero («prompt» = «Prompt dei comandi»)."""
-    if not comando_ok and gesti_delicati.apre_terminale(nome):
+def _cosa_c_e(dove_app) -> str:
+    """Quando un nome non si trova: le finestre aperte e i programmi che ci sono, cosi' Jack sceglie quello giusto invece di arrendersi o tirare a indovinare."""
+    aperte = "; ".join(f"«{t[:60]}»" for t in dict.fromkeys(f["titolo"] for f in dove_app.finestre()))[:900]
+    installati = dove_app.installati()
+    return ((f"Finestre aperte (per metterne una davanti: pc_finestre con porta_davanti): {aperte}.\n" if aperte else "")
+            + (f"Programmi installati: {installati}.\n" if installati else "")
+            + "Se quello giusto c'e' con un altro nome, o in un'altra lingua, apri quello con pc_apri; se non c'e' dillo all'utente, senza installare niente da solo.")
+
+
+def _non_un_terminale(nome: str, comando_ok: bool, identita: str = "") -> None:
+    """Il server l'ha chiesto col nome che gli ha dato Jack; qui si sa quale app e' davvero («prompt» = «Prompt dei comandi»). «identita»: quella che le da'
+    Windows, uguale in tutte le lingue."""
+    if not comando_ok and (gesti_delicati.apre_terminale(nome) or gesti_delicati.apre_terminale(identita) or programmi.terminale(identita)):
         raise pc_guardia.Permesso(nome, "apri")
 
 
@@ -1629,7 +1692,7 @@ def esegui(azione: str, a: dict) -> dict:
             from . import dove_app
             dove_app.prepara()
             sistema.prepara(insieme.chat_adesso() or "")
-            return {"ok": True}
+            return {"ok": True, "finestre": finestre_aperte()[:16]}
         if nome.startswith("guardami_"):  # «Guardami e rifallo»: foto a ogni clic e Invio (pc_guardami.py)
             from . import pc_guardami
             return pc_guardami.esegui(nome)

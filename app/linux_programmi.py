@@ -15,6 +15,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import programmi
 from .mac import ErroreMac
 
 _VISTI: dict = {"t": 0.0, "v": []}
@@ -261,7 +262,7 @@ def trova(nome: str) -> dict | None:
         for p in visibili:
             if _pulito(dove(p)) == cerca:
                 return p
-    genere = GENERI.get(" ".join(nome.lower().split()))
+    genere = GENERI.get(" ".join(nome.lower().split())) or GENERI.get(programmi.genere(nome))
     if not genere:
         return None
     suoi = [p for p in visibili if genere in p["generi"]]
@@ -381,7 +382,7 @@ class _NomeDelGenere(dict):
     """Per pc_chiudi: «calcolatrice» -> come si chiama la calcolatrice di questo Linux."""
 
     def get(self, nome, altro=None):
-        p = trova(nome) if nome in GENERI else None
+        p = trova(nome) if nome in GENERI or programmi.genere(nome) else None
         return p["nome"] if p else altro
 
 

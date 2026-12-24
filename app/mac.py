@@ -25,6 +25,8 @@ import sys
 import time
 import urllib.parse
 
+from . import programmi
+
 SU_MAC = sys.platform == "darwin"   # le prove lo mettono a True per far finta di essere su un Mac
 
 PERMESSO_ACCESSIBILITA = (
@@ -663,7 +665,8 @@ APP_ITALIANE = {
     "registratore": "Voice Memos", "memo vocali": "Voice Memos", "posta": "Mail", "chrome": "Google Chrome",
     "edge": "Microsoft Edge", "word": "Microsoft Word", "excel": "Microsoft Excel", "powerpoint": "Microsoft PowerPoint",
     "cmd": "Terminal", "prompt dei comandi": "Terminal", "powershell": "Terminal", "notepad": "TextEdit",
-    "calc": "Calculator", "paint": "Preview",
+    "calc": "Calculator", "paint": "Preview", "microsoft store": "App Store", "pannello di controllo": "System Settings", "strumento di cattura": "Screenshot",
+    "fotocamera": "Photo Booth", "note adesive": "Stickies", "lettore multimediale": "QuickTime Player",
 }
 CARTELLE_APP = ("/Applications", "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities",
                 "~/Applications")
@@ -696,7 +699,7 @@ def _apri(argomenti: list[str]) -> tuple[bool, str]:
 def apri_app(nome: str) -> str | None:
     """Apre un'app per nome («Safari», «calcolatrice»): ritorna il nome usato, o None se non c'e'."""
     nome = " ".join(str(nome).split()).removesuffix(".app")
-    for prova in dict.fromkeys([nome, APP_ITALIANE.get(nome.lower(), nome)]):
+    for prova in dict.fromkeys([nome, APP_ITALIANE.get(nome.lower()) or APP_ITALIANE.get(programmi.genere(nome)) or nome]):
         ok, _ = _apri(["-a", prova])
         if ok:
             return prova
