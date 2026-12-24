@@ -69,7 +69,7 @@ chk("chi sceglie vede la richiesta e le coppie", AUGURI in rime.quale(AUGURI, bu
 chk("dentro il riquadro da copiare si cambia solo il testo", rime.al_posto(f"```testo\n{BRUTTA}\n```\n\nVuoi che la accorci?", versi) == f"```testo\n{versi}\n```\n\nVuoi che la accorci?")
 chk("se il riquadro non c'era lo si mette", rime.al_posto(f"{BRUTTA}\n\n```suggerimenti\n- Falla più corta\n```", versi) == f"```testo\n{versi}\n```\n\n```suggerimenti\n- Falla più corta\n```", rime.al_posto(f"{BRUTTA}\n\n```suggerimenti\n- Falla più corta\n```", versi))
 chk("senza versi nuovi resta quella di prima", rime.al_posto(BRUTTA, "") == BRUTTA)
-for f, n in (("due versi in rima per la maestra", 1), ("poesia in rima di 12 versi per Marco", 6), ("una poesia in rima di tre strofe", 6), ("breve poesia in rima per papà", 2), (AUGURI, 4), ("filastrocca di 40 versi", 8)):
+for f, n in (("due versi in rima per la maestra", 1), ("poesia in rima di 12 versi per Marco", 6), ("una poesia in rima di tre strofe", 6), ("breve poesia in rima per papà", 2), (AUGURI, 4), ("filastrocca di 40 versi", 20)):
     chk(f"{f}: {n} coppie", rime.quante_coppie(f) == n, rime.quante_coppie(f))
 for f in ("un acrostico in rima su LUCA", "un sonetto per mia moglie", "poesia in rima alternata per la nonna", "scrivi una canzone in rima per mia figlia", "scrivi una poesia in rima in inglese per la mia ragazza", "filastrocca in napoletano per mio nipote"):
     chk(f"a coppie non si fa: {f}", rime.chieste(f) and not rime.semplice(f) and "baciata" not in rime.nota(f), (rime.chieste(f), rime.semplice(f)))
@@ -103,6 +103,24 @@ da = time.perf_counter()
 for x in ("a" * 9000, "in rima " * 1000, "poesia per " * 900, "scrivi " * 1300 + "poesia", "a\n" * 4000, "io ia " * 1500 + "\n" + "ia " * 2000):
     rime.chieste(x), rime.quanta(x), rime.da_rifare("poesia in rima", x), rime.coppie_buone(x, [x]), rime.quante_coppie(x)
 chk("veloce anche coi testi strani", time.perf_counter() - da < 1.5, round(time.perf_counter() - da, 2))
+
+# Domande sulle poesie prese per poesie da scrivere (24/12/2026)
+for f in ("vorrei regalare un libro di poesie per il compleanno di mia madre, quale prendo?", "come si scrive una poesia per bambini?", "vorrei un quartino di vino rosso, quanto costa di solito?", "vorrei leggere una poesia al funerale di mio nonno, quale scelgo?", "mi consigli un libro di poesie d'amore?",
+          "quale poesia posso mettere sul biglietto di matrimonio?", "la maestra ha dato una poesia da imparare, come faccio?", "ho scritto una poesia, me la correggi?", "come finisce la filastrocca Ambarabà ciccì coccò?"):
+    chk(f"non e' una poesia da scrivere: {f}", not rime.sola(f))
+for f in ("Mi scrivi una poesia per il compleanno di mia mamma che si chiama Rosa?", "voglio una poesia in rima per San Valentino", "poesia per mio marito che compie 50 anni", "inventa una filastrocca con i nomi Leo e Gaia", "vorrei dedicare una poesia a mia moglie: me la scrivi?",
+          "scrivi una poesia per una bimba che perde il primo dentino", "una poesia per quando arriva la primavera", "scrivi una poesia per il nonno, che era un falegname", "una filastrocca per il mio bambino che ha paura del buio", "scrivi una poesia di 20 versi per il compleanno di mia madre"):
+    chk(f"una poesia da scrivere: {f}", rime.semplice(f))
+for f in ("scrivi una poesia per il funerale di mia nonna", "una poesia per ricordare mio padre che è morto un mese fa", "scrivi una poesia per il mio cane che non c'è più"):
+    chk(f"per un lutto niente filastrocche: {f}", not rime.chieste(f) and not rime.semplice(f))
+chk("quanti versi vuole lui", rime.quante_coppie("scrivi una poesia di 20 versi per la mamma") == 10 and not rime.semplice("scrivi una poesia di 60 versi per la mamma") and not rime.semplice("scrivi una poesia di 8 strofe per la nonna"))
+for a, b, si in (("tavola", "favola", True), ("tavola", "parola", False), ("bellissimo", "primo", False), ("sabato", "prato", False), ("albero", "vero", False), ("cantano", "lontano", False), ("musica", "amica", False), ("Angela", "candela", False), ("mattino", "vicino", True),
+                 ("magia", "allegria", True), ("Rosa", "preziosa", True), ("città", "felicità", True), ("piccolo", "volo", False)):
+    chk(f"{a} / {b}: {'rima' if si else 'non rima'}", rime._rima(rime._coda(a), rime._coda(b)) == si)
+chk("la poesia sa di chi si parla", "nonna Ada" in rime.richiesta("scrivi una poesia per lei", "Mia nonna Ada compie 80 anni e ha tre gatti.")[1]["content"] and "nonna Ada" not in rime.richiesta("scrivi una poesia per la zia", "Mia nonna Ada compie 80 anni e ha tre gatti.")[1]["content"])
+COL_CONSIGLIO = "Ecco la poesia:\n\nCara nonna Rosa, oggi è la tua festa\nti porto un fiore giallo sul tavolo\n\nTi voglio bene ogni giorno di più\nsei la luce della nostra casa\n\nCome regalo ti consiglio una cornice con le foto dei nipoti, che le scalda il cuore ogni volta che la guarda."
+rifatta = rime.al_posto(COL_CONSIGLIO, "Nonna Rosa, che bella festa,\ncon un fiore sulla testa.")
+chk("rifacendo i versi il consiglio chiesto insieme resta", "cornice con le foto" in rifatta and "tavolo" not in rifatta and "sulla testa" in rifatta, rifatta)
 
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

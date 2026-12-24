@@ -2550,8 +2550,13 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
             x.cancel()
 
 
-async def _coppie_di_versi(chiesto: str, riservati: bool) -> list[str]:
-    return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for _ in range(rime.INSIEME))))
+async def _coppie_di_versi(chiesto: str, riservati: bool, prima: str = "") -> list[str]:
+    return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto, prima), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for _ in range(rime.INSIEME))))
+
+
+def _solo_riservate(stato: dict) -> bool:
+    """La chat ha dati suoi (allegati, posta letta prima, PIN): anche i ritocchi li fa solo chi non addestra. "riservato" da solo vale per gli strumenti usati adesso."""
+    return bool(stato.get("riservato") or stato.get("delicata"))
 
 
 async def _poesia(stato: dict, scritta: str = "") -> str:
@@ -2560,7 +2565,7 @@ async def _poesia(stato: dict, scritta: str = "") -> str:
     coppie = rime.coppie_buone(chiesto, [*await stato["versi"], scritta])
     if not scritta and len(coppie) < rime.quante_coppie(chiesto):
         return ""
-    quali = await _una_riga(rime.quale(chiesto, coppie), bool(stato.get("riservato")), smista.TEMPO) if len(coppie) > rime.quante_coppie(chiesto) else ""
+    quali = await _una_riga(rime.quale(chiesto, coppie), _solo_riservate(stato), smista.TEMPO) if len(coppie) > rime.quante_coppie(chiesto) else ""
     versi = rime.scelte(chiesto, coppie, quali)
     return rime.al_posto(scritta, versi) if scritta else rime.intera(versi)
 
@@ -2751,7 +2756,9 @@ async def chat_completion(
     certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
     # «Quanto fa il 20% di 135?» lo sa il programma: subito, giusto, e senza consumare un'AI (conti_detti.py, 24/12/2026).
     if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
-            and prefs.get("lingua") in (None, "", "it") and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history))):
+            and all(prefs.get(k) in (None, "", "it") for k in ("lingua", "lingua_app")) and not lingua_certa(chiesto) and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history))):
+        if significato:
+            significato.cancel()
         _evento("testo", fatto)
         return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
     # «Sì» alla domanda di Jack, e «chiudi/cancella le chat»: cosa vuol dire lo dice l'app, accanto al messaggio (22/12/2026).
@@ -3156,7 +3163,7 @@ async def chat_completion(
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
         "modo": permessi_code.valido(modo_code), "pc_utente": pc_utente,
-        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "chiesto": chiesto,
+        "fatte_prima": fatte_prima, "chieste": chieste, "usate_prima": usate_prima, "chieste_pc": chieste_pc, "chiesto": chiesto, "delicata": bool(delicata),
         "fatte_in_chat": fatte_in_chat, "ricordi": prompt_memoria + riassunto_chat, **sul_fatto,
         # Sul PC, in Jack Code e per un'azione sul PC no: li' i testi stanno nei file e nelle app vere.
         "solo_testo": (testo_in_chat.NO if luogo_pc or progetto_codice or chieste_pc or sul_fatto.get("pagamento") in pagamenti_detti.ORDINI else
@@ -3172,7 +3179,7 @@ async def chat_completion(
     _BASTA_SCRIVERE.set((versi_e_basta or sul_suo and formato.senza_strumenti(chiesto, history)) and not _ha_allegati(history, user_message))
     if (normale and in_chat and not vocale and not vicino and domanda is None and campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE)
             and rime.semplice(chiesto) and not _claude_veloce_per_chi_paga()):
-        stato["versi"] = asyncio.create_task(_coppie_di_versi(chiesto, bool(delicata)))
+        stato["versi"] = asyncio.create_task(_coppie_di_versi(chiesto, bool(delicata), prima_in_chat or ""))
         if versi_e_basta and (poesia := await _poesia(stato)):
             _evento("testo", poesia)
             return {**_chiudi(stato, poesia), "rileggi": None}
@@ -3492,9 +3499,9 @@ async def _alla_misura(stato: dict, content: str) -> str:
     if not stato.get("normale") or stato.get("vocale") or stato["media"] or not isinstance(chiesto, str):
         return content
     giusta = caselle.togli(chiesto, content)
-    if richiesta := caselle.richiesta(chiesto, giusta):
+    if richiesta := caselle.richiesta(chiesto, giusta, prima := stato.get("prima_in_chat") or ""):
         _passo(stato, "Ricontrollo la risposta")
-        giusta = caselle.scegli(chiesto, giusta, await _una_riga(richiesta, bool(stato.get("riservato")), caselle.TEMPO, caselle.GETTONI))
+        giusta = caselle.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), caselle.TEMPO, caselle.GETTONI), prima)
     if stato.get("versi") and rime.da_rifare(chiesto, content):
         _passo(stato, "Ricontrollo la risposta")
         giusta = await _poesia(stato, content)
@@ -3502,9 +3509,9 @@ async def _alla_misura(stato: dict, content: str) -> str:
         inizio, a_vuoto = time.monotonic(), 0
         while a_vuoto < 2 and time.monotonic() - inizio < misura.TEMPO and (richiesta := misura.da_sistemare(chiesto, giusta, a_vuoto > 0)):
             _passo(stato, "Ricontrollo la risposta")
-            versioni = await _una_riga(richiesta, bool(stato.get("riservato")), misura.TEMPO, misura.GETTONI)
+            versioni = await _una_riga(richiesta, _solo_riservate(stato), misura.TEMPO, misura.GETTONI)
             if not a_vuoto and (controllo := misura.da_controllare(chiesto, giusta, versioni)):   # se ne boccia troppe, al secondo giro bastano le parole vietate
-                versioni = misura.senza(versioni, await _una_riga(controllo, bool(stato.get("riservato"))))
+                versioni = misura.senza(versioni, await _una_riga(controllo, _solo_riservate(stato)))
             nuova = misura.scegli(chiesto, giusta, versioni)
             a_vuoto = 0 if nuova != giusta else a_vuoto + 1   # finche' ci si avvicina si va avanti: di solito basta un giro
             giusta = nuova
@@ -3513,6 +3520,12 @@ async def _alla_misura(stato: dict, content: str) -> str:
         _evento("reset")
         _evento("testo", giusta)
     return giusta
+
+
+def _vuole_un_file(stato: dict) -> bool:
+    """L'ha chiesto adesso, o ha detto «sì» a Jack che glielo proponeva."""
+    chiesto = str(stato.get("chiesto") or stato.get("user_message") or "file")
+    return bool(dieta.VUOLE_UN_FILE.search(chiesto) or len(chiesto) < 60 and dieta.VUOLE_UN_FILE.search((stato.get("prima_in_chat") or "")[-700:]))
 
 
 def _mano_libera(call: dict) -> str:
@@ -5882,7 +5895,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link.")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
-    elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not dieta.VUOLE_UN_FILE.search(str(stato.get("chiesto") or stato.get("user_message") or "file")):
+    elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not _vuole_un_file(stato):
         risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
         try:

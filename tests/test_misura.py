@@ -119,5 +119,28 @@ for strano in ("10 " * 9000, "max 10 " * 5000, "parole " * 9000, "tra 50 e " * 4
 chk("veloce anche coi testi strani (misura)", time.perf_counter() - da < 0.5, round(time.perf_counter() - da, 2))
 
 
+# Un numero nel testo che detta lui non e' la lunghezza che vuole (24/12/2026: «il tema di 200 parole lo consegno domani» veniva allungato a 200 parole)
+for f in ("correggi questo messaggio: ciao prof, il testo di 300 parole è pronto", "traduci in inglese: il riassunto deve essere di massimo 100 parole", "scrivi alla prof che il mio tema è di 180 parole invece di 200",
+          "rispondi a questa mail: Buongiorno, le chiediamo un abstract di 250 parole entro venerdì", "rendi più gentile: ti avevo chiesto 10 righe, non 30", "scrivi un messaggio per dire al cliente che il testo di 500 parole costa 40 euro",
+          "la prof ha detto che il tema deve essere di 200 parole, come lo comincio?", "scrivi alla prof che ho scritto un tema di 200 parole", "che differenza c'è tra 200 parole e 1000 battute?"):
+    chk(f"non chiede una lunghezza: {f}", misura.chiesta(f) is None, misura.chiesta(f))
+for f, quante in (("scrivi un post: apertura nuova pizzeria a Bari, massimo 40 parole", 40), ("scrivi una mail al capo che spieghi perché domani non vengo, massimo 60 parole", 60), ("vorrei che mi scrivessi un testo di 100 parole sul mare", 100),
+                  ("ho bisogno che tu scriva un testo di 150 parole sulla gentilezza", 150), ("Marta, fotografa a Lecce: bio instagram max 150 caratteri", 150), ("fai un riassunto che sia di 100 parole del libro", 100), ("scrivi un racconto che parli di un gatto di 300 parole", 300),
+                  ("Scrivi un racconto: una bambina trova un gatto. 120 parole", 120), ("scrivi un messaggio per dire a Paolo che la cena è spostata, 15 parole", 15), ("fammi una presentazione di me: ho 30 anni, faccio l'idraulico. In 80 parole", 80)):
+    m = misura.chiesta(f)
+    chk(f"la lunghezza chiesta: {f}", m and (m.meta == quante or m.massimo == quante), m)
+AVVISO = "```testo\nSi avvisano i condomini che l'acqua sarà chiusa martedì 14 dalle 8 alle 12 per lavori alle tubature. Vi chiediamo di fare scorta e ci scusiamo per il disagio che questo può creare.\n```"
+D = "scrivi un avviso per il condominio, al massimo 20 parole: martedì 14 dalle 8 alle 12 niente acqua per lavori"
+D1 = "scrivi un messaggio di massimo 25 parole alla prof Bianchi: Leo ha la febbre, lunedì 12 non viene al compito"
+UNA = "```testo\nGentile prof Bianchi, le scrivo perché mio figlio Leo ha la febbre da ieri sera e questa mattina non riesce ad alzarsi dal letto, quindi lunedì 12 non potrà venire a scuola per il compito in classe\n```"
+for v in ("Mi dispiace, ma non posso aiutarti con questa richiesta.", "Ok", "Ecco le tre versioni:", "Gentile prof Bianchi, Leo ha la febbre e lunedì 12 non verrà a", "Vuoi che tenga il nome della prof?"):
+    chk(f"un rifiuto o una frase a metà non diventa il messaggio: {v}", misura.scegli(D1, UNA, v) == UNA, misura.scegli(D1, UNA, v))
+BUONA = "Gentile prof Bianchi, Leo ha la febbre: lunedì 12 non verrà a scuola per il compito in classe."
+for v in (f"Ecco le tre versioni:\n===\n{BUONA}", f"Certo!\n\n{BUONA}", BUONA):
+    chk(f"la premessa si toglie, il messaggio resta: {v[:24]!r}", misura.scegli(D1, UNA, v) == f"```testo\n{BUONA}\n```", misura.scegli(D1, UNA, v))
+chk("un saluto vero non e' una premessa", misura.pulita("Ciao a tutti, il programma:\n- 9:00 ritrovo", "Ciao a tutti, ecco il programma:\n- 9:00 ritrovo davanti alla scuola").startswith("Ciao"))
+chk("anche i ritocchi li fa solo chi non addestra, se la chat ha dati suoi", ai_router._solo_riservate({"delicata": True}) and ai_router._solo_riservate({"riservato": True}) and not ai_router._solo_riservate({}))
+chk("un file detto con un si'", ai_router._vuole_un_file({"chiesto": "sì", "prima_in_chat": "Vuoi che ti prepari un file di testo da scaricare?"}) and not ai_router._vuole_un_file({"chiesto": "scrivi la lista della spesa", "prima_in_chat": "Ciao!"}))
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

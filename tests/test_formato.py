@@ -250,5 +250,18 @@ for resta in (PRIMA[:-1] + ". Ecco cosa chiedere al medico:" + IN_FONDO, PRIMA +
               PRIMA + "\n\n```testo\nCiao Marco,\ncome stai?\n```"):
     chk(f"un testo voluto da lui resta un testo: {resta[-60:]!r}", S(resta) == resta, S(resta)[-200:])
 
+# Con un link il testo sta in fondo al link: senza strumenti non lo si poteva leggere (24/12/2026)
+for f, solo in (("riassumi questo articolo https://www.esempio.it/2026/12/20/un-articolo/", False), ("traduci questa pagina: www.esempio.com/en/about-us", False), ("riscrivi questo articolo https://www.esempio.it/articolo in modo più semplice", False),
+                ("Metti nella lista della spesa: latte, pane, uova e burro", False), ("Mettimi la sveglia: domani mattina alle 7 e un quarto", False), ("Elenca le mie email di oggi: quelle con allegati importanti", False), ("riassumi i messaggi di Paolo: quelli di ieri sera e stamattina", False),
+                ("Riassumi le ultime notizie: economia, politica e sport di oggi", False), ("Converti in euro: 250 dollari e 300 sterline", False), ("Trasforma in audio: Ciao Marta, ci vediamo domani alle 8", False),
+                ("Traduci in inglese: ci vediamo domani alle otto davanti alla stazione", True), ("riassumi i miei appunti: la cellula è formata da nucleo, citoplasma e membrana", True), ("riassumi questa mail: Gentile cliente, la informiamo che il servizio sarà sospeso", True),
+                ("metti in ordine alfabetico: Marta, Luca, Anna, Giovanni, Bea", True), ("metti in tabella: Marta 30, Luca 25, Anna 41, Gino 18", True), ("dividi in paragrafi: ieri siamo andati al mare poi è piovuto e siamo tornati a casa", True)):
+    chk(f"{'lavora sul suo testo' if solo else 'servono gli strumenti'}: {f}", formato.senza_strumenti(f, []) == solo)
+for a, b in (("Da 1,5€ a 2,5€ al pezzo", "Da 1,50€ a 2,50€ al pezzo"), ("da 1,5 a 2,5 € al pezzo", "da 1,5 a 2,5 € al pezzo")):
+    chk(f"i centesimi di un prezzo che va da a: {a}", formato._centesimi(a) == b, formato._centesimi(a))
+chk("«1. gennaio» non e' un elenco di un punto", formato._un_passo_solo("1. gennaio è festa") == "1. gennaio è festa" and formato._un_passo_solo("1. 126 € ÷ 4 = 31,50 €") == "126 € ÷ 4 = 31,50 €")
+for buono, d in (("def saluta(citta):\n    print(citta)", "correggi questo codice python: def saluta(citta): print(citta)"), ("select nome, citta from clienti", "correggi la query: select nome citta from clienti")):
+    chk("al codice non si mettono accenti e maiuscole", buono in formato.applica_correzioni(f"```\n{buono}\n```", d), formato.applica_correzioni(f"```\n{buono}\n```", d))
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

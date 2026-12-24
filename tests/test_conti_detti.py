@@ -65,5 +65,15 @@ for x in ("9" * 600, "1 per " * 100, "6 ore e " * 80, "11 euro l'ora " * 45, "6 
     c.fatti(x)
 chk("veloce anche coi testi strani", time.perf_counter() - da < 1, round(time.perf_counter() - da, 2))
 
+# Conti sbagliati trovati rileggendo il codice (24/12/2026)
+for f, atteso in (("quant'è l'8 per mille?", ""), ("quanto fa 5 meno 5", "5 − 5 = **0**."), ("quanto fa 0.125 x 8", "0,125 × 8 = **1**."), ("4-4-2", ""), ("quanto fa meno 5 più 3", ""), ("il 20% di 150mila euro", "Il 20% di 150.000 è **30.000** euro."),
+                  ("quanto è il 4% di 2 milioni", "Il 4% di 2.000.000 è **80.000**."), ("quanto fa 1.250 x 4", "1.250 × 4 = **5.000**."), ("quanto fa 1 diviso 1000000", "1 : 1.000.000 = **0,000001**.")):
+    chk(f"risponde da solo: {f}", c.risposta(f) == atteso, c.risposta(f))
+for f, no, si in (("quanto fa -5 + 3", "8", ""), ("quanto fa 100:4+5", "= 9", ""), ("quanto fa 8:2x4", "= 8", ""), ("quanto fa (10-2)*3+1", "= ", ""), ("quante ore sono 2 giorni e 5 ore", "48", ""), ("lavoro 6 ore, 5 giorni a settimana, a 8 euro l'ora: quanto guadagno?", "48,67", ""),
+                  ("ho pagato 80 euro un maglione scontato del 20%, quanto costava prima?", "64", ""), ("sconto del 20% e poi del 10% su 100 euro", "fa 80", ""), ("5 per mille di 20000", "5.000", ""), ("babysitter 3 ore e 2 bambini a 10 euro l'ora", "30,33", ""),
+                  ("lavoro 6 ore e 45 a 11 euro l'ora quanto prendo", "xx", "74,25"), ("500 euro + iva al 10%", "xx", "550"), ("maglione da 80 euro scontato del 20%", "xx", "64"), ("sconto del 10% su 20 mila euro", "18 ", "18.000"), ("quante ore sono 3 giorni", "xx", "72")):
+    n = " ; ".join(c.fatti(f))
+    chk(f"la nota all'AI: {f}", no not in n and si in n, n)
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

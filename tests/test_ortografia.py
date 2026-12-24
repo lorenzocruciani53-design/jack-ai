@@ -73,5 +73,13 @@ for x in ("a " * 4000, "se " * 3000 + "avrei", "non a " * 1500, "c'è " * 2000, 
     o.correggi(x), o.nota(x)
 chk("veloce anche coi testi strani", time.perf_counter() - da < 1.5, round(time.perf_counter() - da, 2))
 
+# Frasi giuste che venivano rovinate (24/12/2026)
+for t in ("Mio fratello ha diversi amici a Roma", "Vorrei recuperare l'anno perso per malattia", "Vendiamo solo ad aziende, non a privati", "Mi dica se potrebbe andare bene giovedì, altrimenti dovrei spostare", "Mio figlio sta notte e giorno attaccato al telefono", "Hai proprio una bella cera anche oggi",
+          "Io abbino sempre le scarpe alla borsa", "Andra viene a cena", "Mi perro es blanco pero grande", "Lavoro a mezzo giorno alla settimana", "Fammi sapere se potresti passare, mi farebbe piacere", "la scadenza è il 30 giu 2026", "Lo studio ha esperti in ogni settore"):
+    chk(f"giusta, non si tocca: {t}", o.correggi(t) == t, o.correggi(t))
+for a, b in (("vado ha prenderlo", "vado a prenderlo"), ("mi a detto di no", "mi ha detto di no"), ("gli anno rubato la bici", "gli hanno rubato la bici"), ("me l'anno detto loro", "me l'hanno detto loro"), ("se avrei tempo verrei", "se avessi tempo verrei"), ("qual'e il problema?", "qual è il problema?"),
+             ("sta sera usciamo", "stasera usciamo"), ("ieri cera tanta gente", "ieri c'era tanta gente"), ("ci vediamo a mezzo giorno", "ci vediamo a mezzogiorno"), ("vorrei venire pero non posso", "vorrei venire però non posso")):
+    chk(f"sbagliata, si corregge: {a}", o.correggi(a) == b, o.correggi(a))
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
