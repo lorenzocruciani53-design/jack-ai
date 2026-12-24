@@ -48,12 +48,27 @@ for frase, luogo in (
         ("sabato gita sul lago di Vallerosa, che tempo fa?", "Vallerosa"), ("sabato mercatini di Natale di Vallerosa, piove?", "Vallerosa"), ("che tempo danno per Vallerosa domenica?", "Vallerosa"), ("piove su Vallerosa domani?", "Vallerosa"),
         ("il 27 dicembre a Vallerosa piove?", "Vallerosa"), ("domani mattina presto a Vallerosa piove?", "Vallerosa"), ("domani col treno diretto a Vallerosa, piove?", "Vallerosa"), ("presto l'ombrello a Verdolini domani, piove?", ""),
         ("sabato c'è la comunione di Verdolini in giardino, piove?", ""), ("domani col marito di Verdolini in bici, che tempo fa?", ""), ("sabato passeggiata nel centro di Vallerosa, che tempo fa?", "Vallerosa"),
-        ("domenica gita a Torre del Greco, piove?", "Torre del Greco"), ("domani a Villa San Giovanni piove?", "Villa San Giovanni"), ("che dici si può fare la grigliata a Vallerosa domenica?", "Vallerosa"), ("domenica giro in Vespa, piove?", "")):
+        ("domenica gita a Torre del Greco, piove?", "Torre del Greco"), ("domani a Villa San Giovanni piove?", "Villa San Giovanni"), ("che dici si può fare la grigliata a Vallerosa domenica?", "Vallerosa"), ("domenica giro in Vespa, piove?", ""),
+        ("domani grigliata in Via dei Tigli a Bologna, che tempo fa?", "Bologna"), ("sabato festa in Viale Roma 12, piove?", ""), ("sabato siamo in Largo dei Pini a Vallerosa, piove?", "Vallerosa"), ("sabato grigliata in Contrada Pozzo, piove?", ""),
+        ("domani a Strada in Chianti piove?", "Strada in Chianti"), ("in provincia di Cuneo a Vallerosa domani piove?", "Vallerosa"), ("alla laurea di Ginevra Verdolini brindiamo fuori sabato, piove?", ""), ("domenica passeggiata sul Lungomare di Vallerosa, piove?", "Vallerosa")):
     ver(f"il posto di: {frase}", cielo.dove(frase) == luogo, repr(cielo.dove(frase)))
 for scelto, detto, luogo in (
         ("Verdolini", "Sabato grigliata da Verdolini: piove?", ""), ("casa di Verdolini, Bologna", "Sabato siamo a casa di Verdolini a Bologna, piove?", "Bologna"), ("Brambilla", "Brambilla ci ospita sabato per la grigliata, piove?", ""),
         ("Vallerosa", "sono di Vallerosa, domani piove?", "Vallerosa"), ("Vallerosa", "parto da Vallerosa domani, piove?", "Vallerosa"), ("Vallerosa", "domani piove?", "Vallerosa"), ("Martina Franca", "domani vado a Martina Franca, piove?", "Martina Franca"),
-        ("Vallerosa", "sabato giro al castello di Vallerosa e nel centro di Vallerosa, piove?", "Vallerosa"), ("Santa Marinella", "in bici da Santa Marinella a Roma, piove?", "Santa Marinella"), ("Bologna", "sabato da Bologna a Rimini, piove?", "Bologna"), ("", "piove?", ""), (None, "piove?", None)):
+        ("Vallerosa", "sabato giro al castello di Vallerosa e nel centro di Vallerosa, piove?", "Vallerosa"), ("Santa Marinella", "in bici da Santa Marinella a Roma, piove?", "Santa Marinella"), ("Bologna", "sabato da Bologna a Rimini, piove?", "Bologna"), ("", "piove?", ""), (None, "piove?", None),
+        # La via, il numero e chi ci abita restano qui: al servizio basta la città, e con l'indirizzo intero non troverebbe niente.
+        ("Via dei Tigli 12, Bologna", "domani in via dei Tigli 12 a Bologna piove?", "Bologna"), ("via dei Tigli 12 Vallerosa", "domani in via dei Tigli 12 a Vallerosa piove?", "Vallerosa"), ("viale dei Tigli, Vallerosa", "piove?", "Vallerosa"),
+        ("40121 Vallerosa", "piove?", "Vallerosa"), ("Vallerosa 27 dicembre", "piove a Vallerosa il 27 dicembre?", "Vallerosa"), ("333 1234567", "chiama il 333 1234567 e dimmi se domani piove", ""), ("marta@example.com", "piove?", ""),
+        ("44.4949, 11.3426", "piove qui? 44.4949, 11.3426", ""), ("Via dei Tigli", "piove in Via dei Tigli?", ""), ("casa di Verdolini, Vallerosa", "sabato a casa di Verdolini a Vallerosa, piove?", "Vallerosa"),
+        ("Verdolini", "sabato andiamo a trovare Verdolini, piove?", ""), ("Verdolini", "sabato pranzo a casa Verdolini, piove?", ""), ("Verdolini", "Verdolini mi ha invitato per sabato in giardino, piove?", ""),
+        ("Verdolini", "aiuto Verdolini a traslocare giovedì, piove?", ""), ("Verdolini", "Verdolini inaugura il negozio sabato, piove?", ""), ("Verdolini", "sabato si sposa la piccola Verdolini, piove?", ""), ("Verdolini", "vado dagli Verdolini a piedi, piove?", ""),
+        ("Ginevra Verdolini", "alla laurea di Ginevra Verdolini brindiamo fuori, piove?", ""), ("Brambilla Lodi", "il battesimo di casa Brambilla Lodi è all'aperto, piove?", ""), ("Ginevra", "domani piove a Ginevra?", "Ginevra"),
+        ("Vallerosa", "Vallerosa si scia domenica?", "Vallerosa"), ("Vallerosa", "previsioni Vallerosa per dopodomani", "Vallerosa"), ("Vallerosa", "su Vallerosa arrivano temporali nel pomeriggio?", "Vallerosa"), ("Vallerosa", "allora Vallerosa nevicherà?", "Vallerosa"),
+        ("Vallerosa", "ciao\nVallerosa domani?", "Vallerosa"), ("Vallerosa", "porto i bambini a Vallerosa, piove?", "Vallerosa"), ("Vallerosa", "mio cognato sta a Vallerosa, lì piove?", "Vallerosa"),
+        ("Via Roma 12", "domani in Via Roma 12 piove?", ""), ("Via Roma, 15 - 40121 Vallerosa (BO)", "piove?", "Vallerosa"), ("Campeggio Il Gabbiano, lungomare Sud, Vallerosa, Umbria", "piove?", "Vallerosa, Umbria"), ("Bar Centrale di piazza Roma", "piove?", ""),
+        ("Sabato grigliata da mia cugina a Vallerosa per il compleanno", "Sabato grigliata da mia cugina a Vallerosa per il compleanno, piove?", "Vallerosa"),
+        *((p, f"domani a {p} piove?", p) for p in ("Bologna, Italia", "Parigi, Francia", "Piazza Armerina", "Piazza al Serchio", "Strada in Chianti", "Viale", "Vico Equense", "Città di Castello", "Casalecchio di Reno", "Sant'Angelo in Vado",
+                                                   "Reggio nell'Emilia", "Bolzano/Bozen", "San Benedetto del Tronto", "Trentino-Alto Adige", "Isola d'Elba", "Los Angeles, California", "Presicce-Acquarica"))):
     ver(f"il posto scelto dall'AI, «{scelto}», in: {detto}", cielo.solo_il_posto(scelto, detto) == luogo, repr(cielo.solo_il_posto(scelto, detto)))
 ver("si guarda anche nei messaggi di prima, senza le note", cielo.solo_il_posto("Verdolini", "e domenica?", "Sabato grigliata da Verdolini: piove?\n\n[Nota: a Verdolini]") == "")
 
@@ -99,8 +114,10 @@ def chiama(luogo, detto):
     asyncio.run(ai_router._esegui_chiamata(stato, {"id": "m1", "function": {"name": "meteo", "arguments": json.dumps({"luogo": luogo})}}))
     return [c[0] for c in chiesti], stato["messages"][-1]["content"]
 
-ver("col nome di una persona non si guarda, e si chiede la citta'", (r := chiama("Verdolini", "Sabato grigliata da Verdolini: piove?"))[0] == [] and "Chiedi" in r[1], r)
+ver("col nome di una persona non si guarda, e si chiede la citta'", (r := chiama("Verdolini", "Sabato grigliata da Verdolini: piove?"))[0] == [] and "in che citta'" in r[1], r)
 ver("con la persona e la citta' si guarda la citta'", (r := chiama("casa di Verdolini, Bologna", "Sabato siamo a casa di Verdolini a Bologna, piove?"))[0] == ["Bologna"], r)
+ver("con un numero di telefono non si guarda, e si chiede la citta'", (r := chiama("333 1234567", "chiama il 333 1234567, domani piove?"))[0] == [] and "in che citta'" in r[1], r)
+ver("con l'indirizzo si guarda la citta'", (r := chiama("Via dei Tigli 12, Bologna", "domani in via dei Tigli 12 a Bologna piove?"))[0] == ["Bologna"], r)
 ver("con la citta' si guarda come sempre", (r := chiama("Vallerosa", "domani a Vallerosa piove?"))[0] == ["Vallerosa"], r)
 
 # ---------------------------------------------------------------- nella risposta intera
