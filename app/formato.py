@@ -647,6 +647,25 @@ def _riquadri_a_capo(testo: str) -> str:
     return "\n".join(fuori)
 
 
+def _senza_riquadri_vuoti(testo: str) -> str:
+    """Via i riquadri aperti e chiusi senza niente dentro."""
+    if testo.count("```") < 2:
+        return testo
+    fuori, aperto = [], -1   # aperto: dove comincia, in `fuori`, il riquadro in cui siamo
+    for riga in testo.split("\n"):
+        if riga.lstrip().startswith("```"):
+            if aperto < 0:
+                aperto = len(fuori)
+            elif riga.strip() == "```" and fuori[aperto].strip() in ("```", "```testo", "```text") and not any(r.strip() for r in fuori[aperto + 1:]):
+                del fuori[aperto:]
+                aperto = -1
+                continue
+            else:
+                aperto = -1
+        fuori.append(riga)
+    return "\n".join(fuori)
+
+
 def senza_copiature(testo: str) -> str:
     """La risposta senza i pezzi del modulo che l'AI ha ricopiato invece di seguirli. Il codice e i testi da copiare restano come sono."""
     if not isinstance(testo, str) or not testo.strip():
@@ -667,6 +686,7 @@ def senza_copiature(testo: str) -> str:
                 riga = m[1] + riga[m.end():m.end() + 1].upper() + riga[m.end() + 1:]
         righe.append(riga)
     pulito = _RE_SCELTA.sub(lambda m: _RE_SEGNAPOSTO.sub("", m[0]), "\n".join(righe))
+    pulito = _senza_riquadri_vuoti(pulito)
     if vuoto := _RE_BLOCCO_VUOTO.search(pulito):   # aperto e mai riempito, coi pulsanti subito sotto: diventava tutto un riquadro di codice
         if pulito[:vuoto.start()].count("```") % 2 == 0:
             pulito = pulito[:vuoto.start()] + pulito[vuoto.end():]
