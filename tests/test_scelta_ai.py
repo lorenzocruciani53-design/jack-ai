@@ -86,6 +86,36 @@ ver(campi.campo("spiegami meglio la seconda", ["idee per una cena veloce"]) == (
 for frase in ("ho comprato un vestito online, è arrivato martedì: quanti giorni ho per renderlo?", "mi è arrivata la raccomandata il 10 dicembre, quanti giorni ho per ritirarla", "entro quando va pagata l'imu",
               "quanto tempo c'è per cambiare idea su un prestito"):
     ver(campi.campo(frase) == (campi.DELICATO, 2), f"quanto tempo c'e' non e' un conto e basta: «{frase}»", campi.campo(frase))
+
+# «Codice» e' un programma solo se lo dice il resto, e senza numeri non c'e' un conto (24/12/2026). Il significato delle parole non deve poterlo cambiare: per questo anche coi vettori a caso.
+import random  # noqa: E402
+caso = random.Random(7)
+a_caso = [[caso.gauss(0, 1) for _ in range(campi._pesi()["significato"]["dim"])] for _ in range(6)]
+def mai(frase, campo, prima=(), **k):
+    return campo not in {campi.campo(frase, list(prima), vettore=v, **k)[0] for v in (None, *a_caso)}
+for frase in ("Il codice mi è scaduto mentre lo scrivevo, che faccio?", "ho perso sia il telefono sia i codici di riserva", "non mi arriva il codice a sei cifre", "quale codice metto sul modulo per non pagare la visita?",
+              "il codice che mi avete mandato non è valido", "Il corriere vuole il codice per lasciarmi il pacco", "che cos'è il codice etico che mi fanno firmare in ditta?", "mia zia ha cambiato il codice del suo telefono e non lo sa più",
+              "genera un codice sconto per i clienti della mia pizzeria", "mi serve il codice iban di Brambilla", "la cassaforte della stanza non si apre col codice che ho messo io", "codice di sblocco della scheda, dove lo trovo?",
+              "gli ho letto il codice del programma di controllo a distanza", "genera i codici per i biglietti della lotteria del circolo", "spiegami il codice sull'etichetta del frigo", "cambia sul cartello il codice del garage da 1234 a 9087",
+              "crea un codice sconto per il mio sito", "c'è un errore nel codice della prenotazione dell'albergo", "scrivimi una mail con il codice che ho perso", "codice rosso al pronto soccorso che vuol dire?",
+              "mi serve il codice swift della banca", "lo swift per ricevere soldi dalla Svizzera qual è?"):
+    ver(mai(frase, campi.CODICE), f"un codice che non e' un programma: «{frase}»", campi.campo(frase))
+for frase in ("scrivimi il codice per rinominare tutte le foto di una cartella", "Potresti aggiungere dei commenti al codice?", "cosa fa questo codice?", "il codice python mi dà errore alla riga 4", "ottimizza questo codice, è troppo lento",
+              "mi scrivi il codice html di una pagina con due foto?", "mi serve il codice in swift per una app che conta i soldi",
+              # Le parole di chi entra, paga o ritira ci sono anche nei programmi: conta che cosa chiede di fare (la prima versione della regola ne perdeva due su tre).
+              "scrivimi il codice per controllare se una password è sicura", "fammi il codice per un bot telegram che manda le offerte", "scrivi il codice che genera una password a caso", "mi fai il codice di un negozio online con il carrello?",
+              "scrivi il codice per il login con email e password", "aggiungi al codice la conferma della prenotazione", "il mio codice manda la stessa email dieci volte, sistemalo", "voglio il codice di un calcolatore di sconti",
+              "puoi migliorare il codice che ordina le spedizioni?", "scusa, il codice che mi hai scritto ieri per la farmacia non parte", "c'è un errore nel codice, il cancello si apre da solo", "cambia il codice dell'abbonamento così avvisa prima della scadenza"):
+    ver(campi.campo(frase) == (campi.CODICE, 2), f"un programma: «{frase}»", campi.campo(frase))
+ver(campi.campo("e adesso il codice non parte più", ["scrivimi una funzione python che ordina una lista"])[0] == campi.CODICE, "se si parlava di un programma, il codice resta quello")
+for frase in ("quanto ci vuole per rientrare nel mio account?", "quanto ci mettono i ceci secchi a cuocere?", "in quanto tempo guarisce una caviglia storta?", "ho 45 anni e parto tra 12 giorni, quanto ci vuole per il passaporto?",
+              "salito in autobus senza biglietto, quanto pago?", "quanti metri quadri servono per un soppalco?", "quanto resta fermo il pacco in posta?"):
+    ver(mai(frase, campi.CONTI), f"senza numeri non e' un conto: «{frase}»", campi.campo(frase))
+for frase in ("quanto ci vuole a finire 300 pagine se ne leggo 20 al giorno?", "quanto ci metto a fare 120 km a 80 all'ora?", "ho undici finestre e per ognuna servono quindici minuti, quanto ci metto a pulirle tutte?",
+              "quanto fa il venti per cento di ottanta euro?", "il mio turno va dalle 22:30 alle 6:15, quante ore sono?"):
+    ver(campi.campo(frase)[0] == campi.CONTI, f"con i numeri invece si': «{frase}»", campi.campo(frase))
+ver(campi.campo("e in tutto quanto spendo?", ["compro 3 magliette da 12 euro e un cappello da 9"])[0] == campi.CONTI and campi.campo("quanto spendo in tutto?", allegato=True)[0] == campi.CONTI and mai("quanto spendo in tutto?", campi.CONTI),
+    "i numeri possono essere nel messaggio di prima o in una foto")
 for frase, giusto in (("quanti giorni mancano a pasqua", campi.CONTI), ("quanti giorni ho di ferie se lavoro da 4 mesi", campi.CONTI), ("scrivimi un messaggio al fornitore per chiedere entro quando consegna", campi.TESTO)):
     ver(campi.campo(frase)[0] == giusto, f"qui no: «{frase}» -> {giusto}", campi.campo(frase))
 ver(campi.campo("") == (campi.CHIACCHIERA, 0) and campi.campo(None, allegato=True)[0] == campi.RIASSUNTO, "messaggio vuoto e solo allegato: nessun errore")
@@ -459,5 +489,12 @@ inizio = time.perf_counter()
 for f in ("più corto " * 3000, "a: " * 5000, ("ciao a tutti. " * 1500) + "\naccorcialo", "\n" * 9000 + "va bene?", "me lo puoi " * 2000):
     campi.sul_suo_testo(f), campi.campo(f)
 ver(time.perf_counter() - inizio < 1.5, "veloce anche coi testi strani (comandi)", round(time.perf_counter() - inizio, 2))
+# «Che gli scrivo?» vuole un testo; «quello che scrivo», «il commerciale che risponde» no: usciva una lettera da copiare (24/12/2026).
+for f in ("chi può leggere quello che scrivo a Jack?", "i messaggi che ti scrivo li conservi?", "le parole che scrivo escono tutte maiuscole", "il commerciale che risponde al telefono è maleducato",
+          "ho trovato nel diario di mia sorella che scrive di volersi fare del male", "ogni cosa che scrivo sul telefono sparisce", "posso ritirare l'offerta prima che rispondano?"):
+    ver(campi.campo(f) not in ((campi.TESTO, 1), (campi.TESTO, 2)), f"non chiede un testo: «{f}»", campi.campo(f))
+for f in ("che gli rispondo?", "ma che scrivo a mia suocera?", "non so che scrivere sul biglietto", "mi ha chiesto scusa, che le rispondo", "aiuto che gli scrivo", "cosa scrivo nel biglietto di auguri?",
+          "che cosa rispondo a chi mi chiede uno sconto?", "e adesso che ti rispondo a uno così?", "che posso scrivere a un amico che sta male?"):
+    ver(campi.campo(f)[0] == campi.TESTO and campi.campo(f)[1] >= 1, f"chiede un testo: «{f}»", campi.campo(f))
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

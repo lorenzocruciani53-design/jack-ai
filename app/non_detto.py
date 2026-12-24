@@ -131,7 +131,7 @@ def _dov_e(risposta: str) -> tuple[int, int] | None:
     """Il testo da mandare: il blocco da copiare, o tutto quello che c'e' prima dei pulsanti."""
     if dove := misura.dov_e(risposta):
         return dove
-    if "```testo" in risposta or "|" in risposta or re.search(r"(?m)^\s*\d+[.)] |!?\[[^\[\]\n]*\]\(", risposta):
+    if "```testo" in risposta or "|" in risposta or re.search(r"(?m)^[^\S\n]*\d+[.)] |!?\[[^\[\]\n]*\]\(", risposta):
         return None
     fine = risposta.find("```")
     return (0, fine if fine >= 0 else len(risposta)) if risposta[:fine if fine >= 0 else None].strip() else None
@@ -270,7 +270,7 @@ def richiesta(domanda: str, risposta: str, prima: str = "", di_lui: str = "") ->
              "Se vanno bene tutte scrivi 0."}]
 
 
-_RE_RIGA = re.compile(r"(?m)^\W*(\d{1,2})\W?\s*[:.)-]+\s*(\S.*)$")
+_RE_RIGA = re.compile(r"(?m)^[^\w\n]*+(\d{1,2})[^\w\n]?[^\S\n]*[:.)-]+\s*(\S.*)$")
 
 
 def _solo_piu_corta(nuova: str, vecchia: str) -> bool:

@@ -66,19 +66,19 @@ with tempfile.TemporaryDirectory() as cartella:
                 "secondi": 1.0, "primo_testo": 0.5, "chi": ["finto/a"], "strumenti": [], "chiamate": 1, "letti": 1, "scritti": 1, "promemoria": []}
     banco.chiedi, banco.di_notte = finta, lambda _: False
     quali = [(a, q) for a in ("salute", "conti") for q in grande.leggi(a)]
-    asyncio.run(grande.fai("prima", quali, None, "", "", "abc"))
+    asyncio.run(grande.fai("prima", quali, None, "", "", "versione-finta"))
     chk("chi non ha risposto non conta", {r["id"] for r in grande.risposte_di("prima")} == {"salute-001", "salute-002", "conti-001"})
     guasta.clear()
-    asyncio.run(grande.fai("prima", quali, None, "-2", "", "abc"))
+    asyncio.run(grande.fai("prima", quali, None, "-2", "", "versione-finta"))
     chk("rilanciato, fa solo quella che manca", len(grande.risposte_di("prima")) == 4
         and len((grande.CARTELLA / "prima" / "risposte-2.jsonl").read_text("utf-8").splitlines()) == 1)
     parla = "No."
-    asyncio.run(grande.fai("dopo", quali, None, "", "", "abc"))
+    asyncio.run(grande.fai("dopo", quali, None, "", "", "versione-finta"))
     detto = grande.fogli(["prima", "dopo"])
     codice = detto.rsplit(" ", 1)[1].rstrip(")")
     fogli = sorted((grande.CARTELLA / "voto" / codice).glob("foglio-*.txt"))
     testi = [f.read_text("utf-8") for f in fogli]
-    chk("otto risposte in quattro fogli, e non c'e' scritto di chi sono", len(fogli) == 4 and "finto" not in "".join(testi) and "abc" not in "".join(testi), detto)
+    chk("otto risposte in quattro fogli, e non c'e' scritto di chi sono", len(fogli) == 4 and "finto" not in "".join(testi) and "versione-finta" not in "".join(testi), detto)
     for f, testo in zip(fogli, testi):
         voti = {v[:6]: {"ok": True, "italiano": 1} if "RISPOSTA:\nSì" in v else {"ok": False, "tipo": "falso", "perche": "dice di no"}
                 for v in testo.split("\n=== ")[1:]}
@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as cartella:
     async def con_caso(jack, d):
         return {**await finta(jack, d), "rileggi": {"chiesto": d.testo, "prima": "", "davanti": "", "si_cerca": True, "adesso": "2026-12-23T21:00:00+01:00"}, "bozze": d.testo, "risposta": f"No, mai. ({d.testo})"}
     banco.chiedi = con_caso
-    asyncio.run(grande.fai("riletto", quali, None, "", "", "abc"))
+    asyncio.run(grande.fai("riletto", quali, None, "", "", "versione-finta"))
     giri = []
     class Rilettura:
         async def _chiama(self, messaggi, pensa):
