@@ -15,6 +15,7 @@ Qui non si chiama nessuna AI e non si guarda se c'e' posto: lo fa ai_router, che
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 from . import campi
@@ -182,8 +183,14 @@ def parametri(servizio: str, modello: str, pensiero: str) -> dict:
 
 def pensa_al_massimo(servizio: str, modello: str, parole: int) -> dict:
     """Un tetto a quanto pensa, per chi lo capisce: Super, che di suo a volte pensa due minuti (provato il 23/12/2026: con un tetto di 500
-    ha smesso a 499 e ha risposto, in 8 secondi invece di 26). {} = non c'e' modo di dirglielo."""
-    return {"reasoning_budget": parole} if servizio == "nvidia_nim" and "super-vl" in modello.lower() else {}
+    ha smesso a 499 e ha risposto, in 8 secondi invece di 26), e la piccola Lightning (24/12: 7 secondi invece di 78 e di 116). {} = non c'e' modo di dirglielo."""
+    return {"reasoning_budget": parole} if servizio == "nvidia_nim" and re.search("super-vl|lightning", modello.lower()) else {}
+
+
+# La piu' piccola arriva quando le altre sono piene, e chi scrive sta gia' aspettando: per una riga da mandare pensava due minuti. Un testo lo scrive di getto,
+# per il resto pensa un attimo (parole di pensiero).
+LA_PICCOLA_PENSA = 400
+DI_GETTO = frozenset({campi.TESTO, campi.CHIACCHIERA, campi.TRADUZIONE, campi.RIASSUNTO})
 
 
 def cervello_di(modello: str) -> str:

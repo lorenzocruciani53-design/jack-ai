@@ -259,6 +259,10 @@ for f, solo in (("riassumi questo articolo https://www.esempio.it/2026/12/20/un-
                 ("Traduci in inglese: ci vediamo domani alle otto davanti alla stazione", True), ("riassumi i miei appunti: la cellula è formata da nucleo, citoplasma e membrana", True), ("riassumi questa mail: Gentile cliente, la informiamo che il servizio sarà sospeso", True),
                 ("metti in ordine alfabetico: Marta, Luca, Anna, Giovanni, Bea", True), ("metti in tabella: Marta 30, Luca 25, Anna 41, Gino 18", True), ("dividi in paragrafi: ieri siamo andati al mare poi è piovuto e siamo tornati a casa", True)):
     chk(f"{'lavora sul suo testo' if solo else 'servono gli strumenti'}: {f}", formato.senza_strumenti(f, []) == solo)
+for a, b in (("```Oggetto: Disdetta\n\nCiao, sabato non vengo.```", "```testo\nOggetto: Disdetta\n\nCiao, sabato non vengo.\n```"), ("```testo Ciao, non vengo.```\n\nVa bene?", "```testo\nCiao, non vengo.\n```\n\nVa bene?"),
+             ("```testo\nCiao\nA presto```", "```testo\nCiao\nA presto\n```"), ("```python\nprint(1)\n```", "```python\nprint(1)\n```"), ("```sql SELECT 1```", "```sql SELECT 1```"), ("Usa ```testo``` cosi'", "Usa ```testo``` cosi'"),
+             ("```\nUna riga\n```\nCiao ```", "```\nUna riga\n```\nCiao ```")):
+    chk(f"le virgolette del blocco sulla loro riga: {a[:30]!r}", formato.blocchi_a_capo(a) == b, formato.blocchi_a_capo(a))
 for a, b in (("Da 1,5€ a 2,5€ al pezzo", "Da 1,50€ a 2,50€ al pezzo"), ("da 1,5 a 2,5 € al pezzo", "da 1,5 a 2,5 € al pezzo")):
     chk(f"i centesimi di un prezzo che va da a: {a}", formato._centesimi(a) == b, formato._centesimi(a))
 chk("«1. gennaio» non e' un elenco di un punto", formato._un_passo_solo("1. gennaio è festa") == "1. gennaio è festa" and formato._un_passo_solo("1. 126 € ÷ 4 = 31,50 €") == "126 € ÷ 4 = 31,50 €")

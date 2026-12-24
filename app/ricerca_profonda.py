@@ -159,7 +159,8 @@ async def fonti(domanda: str, consentiti: list[str] | None = None) -> list[dict]
 
 
 _VALE_SE = ("Usa un dato solo se la pagina parla proprio di quello che chiede l'utente, in quel posto e adesso: un posto con lo stesso nome "
-            "in un'altra citta' o una pagina di un altro anno non valgono. Se il dato qui non c'e', apri con leggi_pagina_web la pagina che "
+            "in un'altra citta' o una pagina di un altro anno non valgono. Se una cosa e' stata rimandata, prorogata, sospesa o vale solo a certe condizioni, "
+            "di' com'e' adesso: la data nuova, fino a quando, chi puo' e chi no. Se il dato qui non c'e', apri con leggi_pagina_web la pagina che "
             "puo' averlo o cerca con altre parole; se non lo trovi, dillo e di' dove si controlla. Obblighi, importi, scadenze, uffici e modi di fare una "
             "cosa: solo quelli che leggi qui, detti come sono scritti; quelli che ti ricordi e qui non ci sono non scriverli.\n")
 _GIA_CERCATE: dict[tuple, tuple[float, str]] = {}
