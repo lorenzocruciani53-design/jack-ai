@@ -82,8 +82,9 @@ def nota(domanda: str) -> str:
     quante = f"{frasi} frasi da {round(m.parole / frasi)} parole" if frasi > 1 else f"una frase di {m.parole} parole"
     if m.parole >= 60:   # il numero delle frasi lo rispettava, la lunghezza no: ne scriveva dodici di sei parole
         quante = f"{frasi} frasi lunghe, ognuna di {round(m.parole / frasi)} parole: unisci due idee nella stessa frase («perché», «mentre», «così», «dove»), senza ripeterti"
+    solo = _NIENTE_FATTI.get(_che_testo(domanda, ""), "") if _RE_ALLUNGA.search(campi._piatto(domanda[:200])) else ""
     return (f"\n\n[Nota dell'app, da seguire senza citarla: {m.detto} {m.unita}{', spazi compresi' if m.unita == 'caratteri' else ''}{' (oggetto escluso)' if 'mail' in domanda.lower() else ''}. "
-            f"Scrivi {quante}{f', circa {m.meta} caratteri' if m.unita == 'caratteri' else ''}.]")
+            f"Scrivi {quante}{f', circa {m.meta} caratteri' if m.unita == 'caratteri' else ''}.{solo}]")
 
 
 # ------------------------------------------------------------------------------------------------ dopo: si conta
@@ -178,6 +179,11 @@ _IN_PIU = {
     "messaggio": "Sono cortesie, tutte diverse: dispiacere per il disagio, comprensione, disponibilita' a sentirsi, un grazie, la richiesta di una conferma. Non aggiungere fatti: niente motivi, orari, permessi, promesse o cose gia' fatte.",
     "annuncio": "Ogni frase riprende una cosa gia' scritta nel testo e dice che cosa cambia in pratica per chi legge, o a chi puo' andare bene; le ultime due invitano a scrivere o a passare. Non aggiungere niente che chi l'ha scritto dovrebbe "
                 "confermare: regole, condizioni, costi, stanze, servizi, orari, com'e' fatta o in che stato e' una cosa."}
+
+
+# «Regalo divano, ha una macchia»: per arrivare a 90 parole diceva anche dove abita e che il divano era in buone condizioni.
+_NIENTE_FATTI = {"annuncio": " Restano tutti i fatti che ha scritto lui e non se ne aggiungono: dove abita, in che stato e' una cosa, costi, orari e motivi li sa solo lui. Le frasi in piu' dicono che cosa cambia per chi legge e a chi puo' andare bene.",
+                 "messaggio": " Restano tutti i fatti che ha scritto lui e non se ne aggiungono: le frasi in piu' sono cortesie."}
 
 
 def _che_testo(domanda: str, testo: str) -> str:
