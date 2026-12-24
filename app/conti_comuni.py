@@ -602,6 +602,25 @@ def _insieme(t: str) -> list[str]:
     return [f"{m[1]} per {m[2]} {m[3]} fanno {int(m[1]) * int(m[2])} {m[3]} di lavoro: in {m[4]} ci mettono {_ore(tempo) if m[3] == 'ore' else f'{scritto(tempo)} {m[3]}'}"]
 
 
+_SIAMO = re.compile(r"\b(?:siamo|eravamo|saremo|siamo stati|siamo andati|cena|pranzo|pizza|tavolo) (?:tutti )?(?:in |per )?(\d{1,2})\b(?! ?(?:euro|€|ore\b|giorni|anni|%|mesi|minuti|[.,]\d))|\b(?:in|tra|fra) (\d{1,2}) (?:persone|amici|amiche|colleghi)\b")
+_SOLO_QUELLO = re.compile(rf"\b(?:(?P<io>(?:io )?(?:ho|avevo))|(?P<chi>[a-z]{{3,}}) (?:ha|aveva)) (?:preso|mangiato|bevuto|ordinato|consumato|speso) (?:solo|soltanto|solamente|appena|giusto)\b[^\d?!.;]{{0,60}}?(?:€ ?)?{_N} ?(?:€|euro)")
+
+
+def _uno_ha_preso_poco(t: str, scritta: str) -> list[str]:
+    """«In 4 a cena, 126 euro, ma Marco ha preso solo un antipasto da 12»: lui paga il suo, il resto si divide tra gli altri (24/12/2026: «non si puo' calcolare»)."""
+    quanti, lui = _SIAMO.search(t), _SOLO_QUELLO.search(t)
+    soldi = [_num(m[1] or m[2]) for m in _PREZZO.finditer(t)]
+    if not (quanti and lui and len(soldi) == 2 and re.search(r"\bquant\w+|\bcome (?:ci )?(?:dividiamo|si divide)|\bdivid\w+", t)) or len(_SOLO_QUELLO.findall(t)) > 1:
+        return []
+    n, suo = int(quanti[1] or quanti[2]), _num(lui[lui.lastindex])
+    totale = max(soldi)
+    if not (3 <= n <= 30 and suo in soldi and 0 < suo < totale / 2):
+        return []
+    nome = next((p for p in re.findall(r"[^\W\d_]+", scritta) if _liscia(p) == lui["chi"]), "") if lui["chi"] else ""
+    chi = "tu paghi i tuoi" if lui["io"] else f"{nome[:1].upper()}{nome[1:]} paga i suoi"
+    return [f"{chi} {_euro(suo)}; restano {_euro(totale - suo)}, che diviso gli altri {n - 1} fanno {_euro((totale - suo) / (n - 1))} a testa"]
+
+
 def _corrente(t: str) -> list[str]:
     w = re.search(rf"{_N} ?(kw|kilowatt|w|watt)\b(?! ?h)", t)
     ore = re.search(rf"{_N} ?(?:ore|h)\b(?: (?:al|ogni) giorno)?|(?P<una>\bun'ora) (?:al|ogni) giorno", t)
@@ -678,6 +697,8 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
     if note := _equazioni(messaggio):
         return note
     vecchie = [_liscia(p) for p in list(prima)[:4] if isinstance(p, str) and len(p) <= LUNGA]
+    if note := _uno_ha_preso_poco(t, messaggio):
+        return note
     note = [*_prestiti(t, vecchie), *_risparmi(t), *_tfr(t), *_rete(t), *_corpo_e_cucina(t, vecchie), *_corrente(t), *_un_po_alla_volta(t), *_solo_conti(t, vecchie)]
     return list(dict.fromkeys(note or _prezzi(t)))[:4]
 
@@ -693,14 +714,14 @@ def solo_il_conto(messaggio: str) -> bool:
     """La domanda e' tutta un conto, e il conto e' gia' fatto: le schede del manuale accanto («Carnevale» per il gioco dei giorni) confondono e basta."""
     if not isinstance(messaggio, str) or len(messaggio) > 300 or messaggio.count("?") > 1 or _ALTRO.search(t := _liscia(messaggio)):
         return False
-    return bool(gioco_dei_giorni(messaggio) or _equazioni(messaggio) or fatti(messaggio) and (_solo_conti(t, []) or _prezzi(t)))
+    return bool(gioco_dei_giorni(messaggio) or _equazioni(messaggio) or _uno_ha_preso_poco(t, messaggio) or fatti(messaggio) and (_solo_conti(t, []) or _prezzi(t)))
 
 
 def accanto(messaggio: str, history: list[dict] = ()) -> str:
     """La nota da mettere accanto alla domanda, "" se non c'e' niente da contare."""
     prima = [m["content"] for m in reversed(list(history or ())) if m.get("role") == "user" and isinstance(m.get("content"), str)][:4]
     note = fatti(messaggio, prima)
-    return f"\n\n[Nota dell'app, conti esatti fatti da un programma: {'. '.join(note)}. Se rispondono a quello che chiede usa questi numeri e queste conclusioni, senza rifarli e senza dirne altri.]" if note else ""
+    return f"\n\n[Nota dell'app, conti esatti fatti da un programma: {'. '.join(note)}. Se rispondono a quello che chiede usa questi numeri e queste conclusioni, senza rifarli e senza dirne altri: niente esempi, ipotesi o tassi che non ha chiesto.]" if note else ""
 
 
 def gioco_dei_giorni(messaggio: str) -> bool:

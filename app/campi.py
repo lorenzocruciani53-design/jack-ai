@@ -667,11 +667,11 @@ _RE_ALTRO_TONO = re.compile(
 def in_altro_tono(messaggio: str | None) -> bool:
     """Comincia da come lo vuole («più gentile», «troppo lungo, accorcialo»), e sotto o dopo c'e' il testo da rifare."""
     testo = (messaggio or "").strip()
-    m = re.match(r"([^\n:«\"“]{3,170}?)\s*(\n|:|«|\"|“)\s*(.{25,})", testo, re.S)
-    if not m or not _RE_ALTRO_TONO.search(_piatto(m[1])):
+    m = re.search(r"[\n:«\"“]", testo[:172])
+    corpo = testo[m.end():].strip() if m else ""
+    if not m or m.start() < 3 or len(corpo) < 25 or not _RE_ALTRO_TONO.search(_piatto(testo[:m.start()])):
         return False
-    corpo = m[3].strip()
-    return m[2] != ":" or not (corpo.endswith("?") and len(corpo) < 110 and "," not in corpo[:40])   # «piu' semplice: come si calcola la media?» chiede altro
+    return m[0] != ":" or not (corpo.endswith("?") and len(corpo) < 110 and "," not in corpo[:40])   # «piu' semplice: come si calcola la media?» chiede altro
 
 
 # «Un sms ai clienti: chiudiamo dal 5 al 12», «descrizione per vendere un tavolo: 160x90»: i numeri lo facevano sembrare un conto, «il regalo di compleanno» un'idea

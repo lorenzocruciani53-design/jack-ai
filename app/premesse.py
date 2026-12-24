@@ -53,9 +53,15 @@ def _date(t: str, oggi: date) -> list[Premessa]:
         ultimo = 29 if mese == 2 and not detto_anno else monthrange(detto_anno or oggi.year, mese)[1]
         if n > ultimo and 1 <= n <= 31:
             dell_anno = f" {detto_anno}" if detto_anno and mese == 2 and n == 29 else ""
+            quale_anno = detto_anno or oggi.year + ((mese, 28) < (oggi.month, oggi.day))
+            fine, quando = date(quale_anno, mese, monthrange(quale_anno, mese)[1]), f"{28 if mese == 2 else ultimo} {nome}"
+            if giorno:   # «sabato 30 febbraio»: l'ultimo sabato del mese
+                fine = date.fromordinal(fine.toordinal() - (fine.weekday() - [g.replace("ì", "i") for g in _GIORNI].index(giorno)) % 7)
+                quando = f"{fine.day} {nome}"
+            col_giorno = f"{_GIORNI[fine.weekday()]} {quando}" if giorno else quando
             fuori.append(Premessa(f"Il {n} {nome}{dell_anno} non esiste: {nome}{dell_anno} ha {'28 giorni, o 29 negli anni bisestili' if mese == 2 and not dell_anno else f'{ultimo} giorni'}.",
-                                  f"al posto di quella data scrivi {28 if mese == 2 else ultimo} {nome}", re.compile(rf"(?i)non esist|non c'è|ha (?:solo |soltanto )?(?:{ultimo}|28|29|30) giorni|finisce il {ultimo}"),
-                                  f"Nel testo ho messo il {28 if mese == 2 else ultimo} {nome}: cambialo se la data giusta è un'altra.", f"{n} {nome}", f"{28 if mese == 2 else ultimo} {nome}"))
+                                  f"al posto di quella data scrivi {col_giorno}", re.compile(rf"(?i)non esist|non c'è|ha (?:solo |soltanto )?(?:{ultimo}|28|29|30) giorni|finisce il {ultimo}"),
+                                  f"Nel testo ho messo {'' if giorno else 'il '}{col_giorno}: cambialo se la data giusta è un'altra.", f"{n} {nome}", quando))
             continue
         if mese == 2 and n == 29 and not detto_anno:
             prossimo = oggi.year + (1 if (oggi.month, oggi.day) > (2, 29) else 0)

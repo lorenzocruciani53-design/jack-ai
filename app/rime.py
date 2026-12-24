@@ -197,7 +197,8 @@ def richiesta(domanda: str, prima: str = "") -> list[dict]:
     return [{"role": "system", "content": "Scrivi versi in rima baciata per biglietti, auguri e filastrocche, in italiano corretto e naturale: parole semplici, frasi che hanno senso."},
             {"role": "user", "content": f"{_IN_CHAT.format(prima[-900:]) if prima and _RE_RIMANDA.search(campi._piatto(domanda)) else ''}{domanda.strip()[:400]}\n\nPreparami 10 coppie di versi tra cui scegliere. Per ogni coppia scrivi prima, tra parentesi quadre, due parole diverse che fanno rima e che c'entrano con la richiesta; poi i due versi, "
              "che finiscono proprio con quelle due parole. Così:\n[mattino / vicino]\nIl sole si alza di buon mattino,\ne il gallo canta nel campo vicino.\n\nOgni coppia ha una rima diversa e un senso da sola. Versi di 8-11 sillabe. Le prime 3 coppie "
-             "aprono (a chi si parla, che cosa succede), le ultime 2 chiudono. Metti i nomi e i fatti della richiesta, senza inventarne altri. Niente titoli, numeri o commenti."}]
+             "aprono (a chi si parla, che cosa succede), le ultime 2 chiudono. Metti i nomi e i fatti della richiesta, senza inventarne altri"
+             f"{': queste cose compaiono almeno una volta, ' + ', '.join(cose) if (cose := list(_fatti(domanda))) else ''}. Niente titoli, numeri o commenti."}]
 
 
 # ------------------------------------------------------------------------------------------------ dopo: si guarda la fine dei versi
@@ -307,6 +308,37 @@ def _nomi(domanda: str) -> set[str]:
     return {n.casefold() for n in _RE_NOME.findall(domanda or "")}
 
 
+# «Per i 40 anni di matrimonio dei miei, si sono conosciuti a una sagra»: una poesia che non dice quarant'anni e' quella di un altro (24/12/2026).
+_UNITA = "zero uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici sedici diciassette diciotto diciannove".split()
+_DECINE = "venti trenta quaranta cinquanta sessanta settanta ottanta novanta".split()
+_NON_FATTI = frozenset("""scrivi scrivimi scrivermi scrivere scriva poesia poesie poesiola filastrocca filastrocche verso versi strofa strofe strofetta strofette fammi facciamo vorrei voglio vogliamo puoi potresti breve corta corto
+lunga lungo simpatica simpatico divertente allegra allegro carina carino dolce bella bello regalare dedicare dedicata dedicato leggere mettere quando sono siamo stati stato insieme sempre anche tanto molto tanti molti prossimo prossima domani stasera
+oggi ieri compie compiono festa auguri biglietto matrimonio compleanno anniversario grazie perche siccome questa questo quella quello nostra nostro nostri suoi loro casa cosa cose bambini persone parole semplici senza baciata baciate dopo prima mentre
+nonno nonna mamma babbo padre madre marito moglie figlia figlio sorella fratello nipote amico amica collega maestra maestro""".split())
+
+
+def _a_parole(n: int) -> str:
+    decine, unita = divmod(n, 10)
+    return _UNITA[n] if n < 20 else "cento" if n == 100 else (_DECINE[decine - 2][:-1] if unita in (1, 8) else _DECINE[decine - 2]) + (_UNITA[unita] if unita else "")
+
+
+def _fatti(domanda: str) -> dict[str, re.Pattern]:
+    """Quello che la poesia deve nominare, come lo si dice e come si cerca nei versi: gli anni, i nomi, le cose che ha raccontato."""
+    piana, nomi = campi._piatto((domanda or "")[:400]), {campi._piatto(n) for n in _nomi(domanda)}
+    anni = {f"{_a_parole(int(n))} anni": re.compile(rf"\b(?:{n}|{_a_parole(int(n))[:-1]})") for n in re.findall(r"\b([1-9]\d?|100)(?=\s+ann[io]\b)", piana)}
+    cose = {p: re.compile(rf"\b{p[:-1]}") for p in re.findall(r"\b[a-z]{5,}\b", piana) if p not in _NON_FATTI and p not in nomi}
+    return anni | {n: re.compile(rf"\b{re.escape(n)}\b") for n in sorted(nomi)} | dict(list(cose.items())[:6])
+
+
+def _quanti_fatti(coppia: str, fatti: dict[str, re.Pattern]) -> int:
+    piana = campi._piatto(coppia)
+    return sum(bool(come.search(piana)) for come in fatti.values())
+
+
+def _finali(coppia: str) -> set[str]:
+    return {coda[0] for verso in coppia.split("\n") if (coda := _coda(verso))}
+
+
 def _frase(uno: str, due: str) -> str:
     """Una coppia che sta in piedi da sola: comincia con la maiuscola e finisce col punto."""
     due = re.sub(r"[\s,;:–-]+$", "", due)
@@ -314,8 +346,8 @@ def _frase(uno: str, due: str) -> str:
 
 
 def coppie_buone(domanda: str, proposte: list[str]) -> list[str]:
-    """Le coppie di versi di fila che fanno rima, con due parole diverse in fondo. Quelle col nome della persona per prime."""
-    nomi, fuori, viste = _nomi(domanda), [], set()
+    """Le coppie di versi di fila che fanno rima, con due parole diverse in fondo. Per prime quelle col nome della persona, poi quelle coi fatti suoi."""
+    nomi, fatti, fuori, viste = _nomi(domanda), _fatti(domanda), [], set()
     for testo in proposte:
         for strofa in _strofe(_versi(testo)):
             for uno, due in zip(strofa[::2], strofa[1::2]):
@@ -325,7 +357,7 @@ def coppie_buone(domanda: str, proposte: list[str]) -> list[str]:
                     continue
                 viste.add(frozenset((a[0], b[0])))
                 fuori.append(_frase(uno, due))
-    return sorted(fuori, key=lambda x: not any(n in x.casefold() for n in nomi))[:QUANTE_DA_SCEGLIERE]
+    return sorted(fuori, key=lambda x: (not any(n in x.casefold() for n in nomi), -_quanti_fatti(x, fatti)))[:QUANTE_DA_SCEGLIERE]
 
 
 def quale(domanda: str, coppie: list[str]) -> list[dict]:
@@ -359,8 +391,20 @@ def scelte(domanda: str, coppie: list[str], detto: str) -> str:
     if not n:
         return ""
     numeri = list(dict.fromkeys(int(x) for x in re.findall(r"\d+", (detto or "")[:60]) if 1 <= int(x) <= len(coppie)))
-    prese = [coppie[i - 1] for i in numeri][:n]
-    prese += [s for s in coppie if s not in prese][:n - len(prese)]
+    prese, usate = [], set()
+    for giro in (True, False):   # la stessa parola in fondo a due coppie («con amore… con tanto amore») solo se non ce ne sono altre
+        for s in [*(coppie[i - 1] for i in numeri), *coppie]:
+            if len(prese) < n and s not in prese and not (giro and usate & _finali(s)):
+                prese.append(s)
+                usate |= _finali(s)
+    fatti = _fatti(domanda)
+    for come in fatti.values():   # quello che ha raccontato, se una coppia lo dice, c'e': al posto di una che non dice niente di suo
+        if any(come.search(campi._piatto(s)) for s in prese):
+            continue
+        dice = next((s for s in coppie if s not in prese and come.search(campi._piatto(s))), None)
+        vuota = next((i for i in range(n - 1, 0, -1) if not _quanti_fatti(prese[i], fatti)), None)
+        if dice and vuota is not None:
+            prese[vuota] = dice
     nomi = _nomi(domanda)
     if nomi and not any(x in s.casefold() for s in prese for x in nomi) and any(x in coppie[0].casefold() for x in nomi):
         prese = [coppie[0], *prese[:n - 1]]

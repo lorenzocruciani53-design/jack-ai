@@ -152,5 +152,15 @@ chk("la poesia prende il posto della prosa", VERSI in rime.messa_in_versi(SENZA,
 chk("se non sono versi nemmeno quelli, resta com'era", rime.messa_in_versi(SENZA, PROSA, "Caro Dario, che bello.") == PROSA and rime.messa_in_versi(SENZA, PROSA, "") == PROSA)
 chk("collegata alla risposta", "rime.in_prosa(chiesto, giusta)" in sorgente and "rime.messa_in_versi(chiesto, giusta" in sorgente)
 
+
+# Una poesia per i quarant'anni di matrimonio non diceva «quarant'anni», e chiudeva tre volte con «amore» (24/12/2026).
+NOZZE = "scrivi una poesia per i 40 anni di matrimonio dei miei, si sono conosciuti a una sagra"
+COPPIE = ["Feste di nozze con il cuore,\nche batte forte con amore.", "Il cuore batte con amore,\nin questo giorno di splendore.", "Alla sagra vi siete incontrati,\nalla sagra vi siete amati.", "Quarant'anni di vita insieme,\ncome la terra tiene il seme.",
+          "La vostra vita non è finita,\nè una lunga strada fiorita.", "Oggi si brinda in allegria,\ncon tutta quanta la compagnia."]
+chk("cosa deve dire la poesia", {"quaranta anni", "sagra"} <= set(rime._fatti(NOZZE)) and "sagra" in rime.richiesta(NOZZE)[1]["content"] and "quaranta anni" in rime.richiesta(NOZZE)[1]["content"], list(rime._fatti(NOZZE)))
+poesia = rime.scelte(NOZZE, COPPIE, "1, 2, 5, 6")
+chk("i quarant'anni e la sagra ci sono anche se chi sceglie se li dimentica", "Quarant'anni" in poesia and "sagra" in poesia, poesia)
+chk("due coppie non finiscono con la stessa parola", len(rime.re.findall(r"\bamore[.,]?$", poesia, rime.re.M)) <= 1, poesia)
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

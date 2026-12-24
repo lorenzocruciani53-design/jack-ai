@@ -32,10 +32,16 @@ _NON_E_UNA_PAROLA = re.compile(r"(?i)^(?:che|cose?|troppo|troppe|troppi|niente|n
                                r"[\w'’]+(?:arl[oaei]|erl[oaei]|irl[oaei]))\b")
 
 
-def vietate(domanda: str) -> list[str]:
-    """Le parole che nel testo non ci devono essere, come le ha scritte: «senza scrivere mi dispiace» → ["mi dispiace"]."""
+_LA_PAROLA = re.compile(r"(?i)\bsenza (?:mai )?(?:la |le )?parol[ae] ")
+
+
+def vietate(domanda: str, solo_dette: bool = False) -> list[str]:
+    """Le parole che nel testo non ci devono essere, come le ha scritte: «senza scrivere mi dispiace» → ["mi dispiace"].
+    solo_dette: quelle chiamate parole, o tra virgolette («senza usare il forno» in una ricetta non e' una parola da non scrivere)."""
     fuori = []
-    for m in _VIETA.finditer((domanda or "")[:700]):
+    for m in _VIETA.finditer(_LA_PAROLA.sub("senza usare la parola ", (domanda or "")[:700])):
+        if solo_dette and not (m["la"] or m["a"]):
+            continue
         detta = m["a"] or ""
         if not detta:
             detta = _FINE.sub("", " " + m["b"]).strip()
@@ -86,7 +92,7 @@ def nota(domanda: str, campo: str = "", history=(), allegato: bool = False) -> s
     detti = []
     if n := frasi_chieste(domanda):
         detti.append("una frase sola, con un punto solo" if n == 1 else f"{n} frasi, cioè {n} punti in tutto: se servono altre cose uniscile con la virgola")
-    if campo == campi.TESTO and (no := vietate(domanda)):
+    if campo != campi.CODICE and (no := vietate(domanda, campo != campi.TESTO)):
         detti.append("non deve comparire mai " + ", ".join(f"«{p}»" for p in no) + ", nemmeno in un'altra forma o per dire che non lo scrivi")
     fuori = f"\n\n[Nota dell'app, da seguire senza citarla: nel testo {'; '.join(detti)}.]" if detti else ""
     piana = campi._piatto(domanda[:400])
@@ -129,7 +135,7 @@ def a_posto(domanda: str, risposta: str) -> str:
 
 
 def _da_rifare(domanda: str, risposta: str) -> tuple[list[str], list[str]]:
-    no = vietate(domanda)
+    no = vietate(domanda, "```testo" not in risposta)
     dove = misura.dov_e(risposta) if no else None
     if not dove:
         return [], []

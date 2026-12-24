@@ -67,6 +67,15 @@ for f in ("scrivi un discorso per il funerale di mio nonno", "mi aiuti con due r
 for f in ("scrivi un messaggio per il compleanno di mio nonno", "a che ora è il funerale?", "racconta il funerale di Garibaldi"):
     ver(f"non serve: {f}", "persona cara" not in P.nota(f, campi.TESTO), P.nota(f, campi.TESTO))
 
+# ---------------------------------------------------------------- la parola vietata anche in una spiegazione
+SPIEGA = "in tre frasi spiegami cos'è l'inflazione, senza la parola prezzi"
+DETTA = "L'inflazione è l'aumento del costo delle cose. In Italia i prezzi erano saliti del 5,4%. Con gli stessi soldi compri meno."
+ver("«senza la parola prezzi»: si riconosce", P.vietate(SPIEGA) == ["prezzi"] == P.vietate(SPIEGA, True) and "«prezzi»" in P.nota(SPIEGA, campi.DOMANDA), P.vietate(SPIEGA))
+ver("si rifa' solo la frase che ce l'ha", "In Italia i prezzi" in P.richiesta(SPIEGA, DETTA)[1]["content"] and "stessi soldi" not in P.richiesta(SPIEGA, DETTA)[1]["content"], P.richiesta(SPIEGA, DETTA))
+ver("e prende il posto della vecchia", "prezzi" not in P.scegli(SPIEGA, DETTA, "1. In Italia il costo della spesa era salito del 5,4%.") and "stessi soldi" in P.scegli(SPIEGA, DETTA, "1. In Italia il costo della spesa era salito del 5,4%."))
+for f in ("senza usare il forno come cucino il pollo?", "come tolgo la ruggine senza usare acido?"):
+    ver(f"in una ricetta non e' una parola vietata: {f}", P.vietate(f, True) == [] and "comparire" not in P.nota(f, campi.PROCEDURA), P.vietate(f, True))
+
 # ---------------------------------------------------------------- lo stesso testo due volte
 LETTERA = "Caro Pietro,\n\nsono contento che tu sia arrivato fin qui. Ci siamo visti poco, e il tempo perso non torna, ma da adesso ci sono.\n\nUn abbraccio,\nil tuo vecchio zio"
 ver("scritta due volte, resta nel riquadro", P.una_volta_sola(LETTERA + "\n\n```testo\n" + LETTERA + "\n```") == "```testo\n" + LETTERA + "\n```")

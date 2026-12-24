@@ -262,6 +262,8 @@ chk("la stessa frase due volte di fila si dice una volta", S("Sabato festa alle 
 AUGURI = "```testo\nCara Teresa, tanti auguri per il tuo matrimonio.\n```\n\n"
 chk("«Suggerimenti:» scritto come testo diventa i pulsanti", S(AUGURI + "Suggerimenti:\n- Rendilo più lungo\n- «Aggiungi il nome dello sposo»") == AUGURI + "```suggerimenti\n- Rendilo più lungo\n- Aggiungi il nome dello sposo\n```",
     S(AUGURI + "Suggerimenti:\n- Rendilo più lungo\n- «Aggiungi il nome dello sposo»"))
+chk("«Suggerimenti» e sotto un riquadro da copiare: sono pulsanti", S(AUGURI + "Suggerimenti\n```testo\n- Qual è la differenza col biglietto?\n- Come lo firmo?\n```") == AUGURI + "```suggerimenti\n- Qual è la differenza col biglietto?\n- Come lo firmo?\n```",
+    S(AUGURI + "Suggerimenti\n```testo\n- Qual è la differenza col biglietto?\n- Come lo firmo?\n```"))
 for resta in (AUGURI + "## Suggerimenti\n- Arriva dieci minuti prima\n- Porta il regalo\n\nE divertiti.", "Suggerimenti:\n- Vai presto\n- Porta l'acqua", AUGURI + "Suggerimenti:\n- Uno\n- Due\n\n```scelta\nQuale?\n- A\n- B\n```"):
     chk(f"altrimenti resta: {resta[-40:]!r}", S(resta) == resta, S(resta)[-200:])
 PRIMA = "Il pane raffermo si riprende bagnando la crosta con poca acqua e passandolo in forno a 180 gradi per cinque minuti. Se è già a fette basta la padella, un minuto per lato. Va mangiato subito."

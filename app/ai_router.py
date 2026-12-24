@@ -3619,7 +3619,9 @@ async def _alla_misura(stato: dict, content: str) -> str:
         return content
     giusta, prima, di_lui = caselle.togli(chiesto, caselle.riempi(chiesto, formato.blocchi_a_capo(content))), stato.get("prima_in_chat") or "", str(stato.get("sa_di_lui") or "")
     if campo in (campi.TESTO, campi.RIASSUNTO):
-        giusta = non_detto.a_posto(chiesto, giusta, f"{prima}\n{stato.get('accanto') or ''}", datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})).date(), di_lui)
+        nomi = "\n".join([*(str((stato.get("prefs") or {}).get(k) or "") for k in ("nome_preferito", "nome_completo")),
+                          *(str(m.get("content") or "")[:20000] for m in stato.get("messages") or [] if m.get("role") != "system")])
+        giusta = non_detto.a_posto(chiesto, giusta, f"{prima}\n{stato.get('accanto') or ''}", datetime.now(promemoria.fuso_da_preferenze(stato.get("prefs") or {})).date(), di_lui, nomi)
     if campo == campi.TESTO and not (stato.get("versi") or stato.get("dillo") or stato.get("vicino") or misura.chiesta(chiesto) or formato.da_correggere(chiesto)):
         giusta = non_detto.senza_aggiunte(chiesto, giusta, prima, di_lui)
     gia_riletto = False
@@ -3633,9 +3635,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
     if stato.get("vicino") in (None, "") and rime.in_prosa(chiesto, giusta):   # una poesia arrivata come un biglietto, una frase sotto l'altra
         _passo(stato, "Ricontrollo la risposta")
         giusta = rime.messa_in_versi(chiesto, giusta, await _una_riga(rime.da_mettere_in_versi(chiesto, giusta), _solo_riservate(stato), rime.TEMPO_VERSI, rime.GETTONI))
-    elif stato.get("versi"):
-        pass
-    elif formato.con_una_misura(chiesto, campo):
+    elif not stato.get("versi") and formato.con_una_misura(chiesto, campo):
         inizio, a_vuoto = time.monotonic(), 0
         while a_vuoto < 2 and time.monotonic() - inizio < misura.TEMPO and (richiesta := misura.da_sistemare(chiesto, giusta, a_vuoto > 0)):
             _passo(stato, "Ricontrollo la risposta")
@@ -3651,7 +3651,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
         _passo(stato, "Ricontrollo la risposta")
         giusta = non_detto.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), non_detto.TEMPO, non_detto.GETTONI), prima, di_lui)
     giusta = patti.a_posto(chiesto, patti.una_volta_sola(giusta))   # «in due frasi» e ne ha scritte tre; la lettera scritta due volte
-    if campo == campi.TESTO and not stato.get("versi") and (richiesta := patti.richiesta(chiesto, giusta)):   # «senza scrivere mi dispiace» e l'ha scritto
+    if campo != campi.CODICE and not stato.get("versi") and (richiesta := patti.richiesta(chiesto, giusta)):   # «senza scrivere mi dispiace» e l'ha scritto
         _passo(stato, "Ricontrollo la risposta")
         giusta = patti.scegli(chiesto, giusta, await _una_riga(richiesta, _solo_riservate(stato), patti.TEMPO, patti.GETTONI))
     giusta = await indirizzi.veri(giusta, "\n".join(m["content"] for m in stato.get("messages") or [] if isinstance(m.get("content"), str)))

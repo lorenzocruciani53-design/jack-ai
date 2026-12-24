@@ -201,10 +201,17 @@ _COME_DICE_IL_MANUALE = re.compile(r"(?i)(?P<prima>, )?\b(?:secondo|stando al?|c
 _DAL_MANUALE = re.compile(r"(?i)[ ,]{1,2}(?:citat|riportat|indicat|scritt|contenut|spiegat)[oaie] (?:dal|nel|sul) manuale(?: di jack)?\b(?! d[ei'])")
 
 
+# «Jack analizza: bagno che perde, idraulico chiede saldo. Prima di pagare…»: parla di se' a voce alta (24/12/2026).
+_JACK_RAGIONA = re.compile(r"\A\s{0,20}Jack (?:analizza|ragiona|riflette|valuta|pensa|controlla|risponde|legge)\b[^\n.!?]{0,200}[.!?\n]\s{0,20}(?=[A-ZÀ-Ý*#«\d])")
+
+
 def _senza_manuale(testo: str, chiesto: str) -> str:
+    if testo.lstrip().startswith("Jack ") and "jack" not in chiesto.lower():
+        resto = _JACK_RAGIONA.sub("", testo)
+        testo = resto if len(resto) >= 40 else testo
     if "manuale" not in testo.lower() or re.search(r"(?i)manual|istruzion|libretto", chiesto):
         return testo
-    testo = _DAL_MANUALE.sub("", testo)
+    testo = re.sub(r"(?i)\b(segui) i passi del manuale\b(?! d[ei'])", r"\1 questi passi", _DAL_MANUALE.sub("", testo))
     return _COME_DICE_IL_MANUALE.sub(lambda m: (" " if m["dopo"] else ", ") + m["poi"] if m["prima"] else m["poi"].upper() if m[0][:1].isupper() else m["poi"], testo)
 
 

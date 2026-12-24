@@ -218,5 +218,10 @@ for uguale_a_prima, domanda in (("Guarda il numero scritto nel manuale dell'auto
                                 ("Controlla il manuale della lavatrice.", "come pulisco il filtro?")):
     chk("il manuale vero resta: " + uguale_a_prima[:40], I.pulita(uguale_a_prima, domanda) == uguale_a_prima, I.pulita(uguale_a_prima, domanda))
 
+chk("«Segui i passi del manuale»", I.pulita("Segui i passi del manuale e in breve ci entri:\n\n1. Scarica il programma.", "come entro nel raspberry?").startswith("Segui questi passi e in breve"))
+chk("«Jack analizza: …» non si vede", I.pulita("Jack analizza: bagno che perde, idraulico chiede il saldo. Prima di pagare devi scrivere i difetti, uno per uno.", "l'idraulico vuole il saldo")
+    == "Prima di pagare devi scrivere i difetti, uno per uno.")
+chk("se si parla di Jack resta", I.pulita("Jack risponde quando lo chiami. Così resti libero di fare altro intanto.", "come funziona Jack?").startswith("Jack risponde"))
+
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

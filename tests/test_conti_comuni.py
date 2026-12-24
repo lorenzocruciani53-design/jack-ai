@@ -80,6 +80,13 @@ for f in ("se tre giorni fa era martedì che giorno sarà dopodomani", "risolvi 
 for f in ("mutuo di 120000 euro a 25 anni al 3,5%, quanto pago al mese?", "quanto tfr matura in un anno con 24000 euro lordi?", "peso 82 kg e sono alto 1,78, qual è il mio bmi?", "340 euro iva inclusa, quanto è senza iva? e posso scaricarla?", "ho 3 figli, che bonus mi spettano?", "", None):
     ver(f"qui servono: {f}", not C.solo_il_conto(f))
 
+# ---------------------------------------------------------------- uno a cena ha preso solo un antipasto
+for f, atteso in (("siamo in 4 a cena, 126 euro in tutto ma Marco ha preso solo un antipasto da 12 euro. quanto paga ognuno?", "Marco paga i suoi 12 €; restano 114 €, che diviso gli altri 3 fanno 38 € a testa"),
+                  ("in 5 amici abbiamo speso 87,50 euro ma io ho preso solo una birra da 5 euro, come ci dividiamo?", "tu paghi i tuoi 5 €; restano 82,50 €, che diviso gli altri 4 fanno 20,62 € a testa")):
+    ver(f"chi ha preso poco paga il suo: {f[:40]}", C.fatti(f) == [atteso] and C.solo_il_conto(f), C.fatti(f))
+for f in ("siamo in 3, conto 60 euro, quanto a testa?", "Marco ha preso solo un caffè da 1 euro, era buono", "siamo in 4 e Marco ha speso solo 12 euro di benzina, 45 il casello e 126 l'albergo, quanto a testa?"):
+    ver(f"qui no: {f[:40]}", not any("restano" in r for r in C.fatti(f)), C.fatti(f))
+
 # ---------------------------------------------------------------- nella risposta intera
 davanti = []
 

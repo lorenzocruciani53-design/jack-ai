@@ -68,6 +68,10 @@ async def ai_finta(messages, model, tools=None, **k):
     davanti.append(ai_router._con_la_forma(messages)[-1]["content"] if hasattr(ai_router, "_con_la_forma") else messages[-1]["content"])
     return {"choices": [{"message": {"role": "assistant", "content": "```annuncio\nCerchiamo una persona per il bar.\n```"}}]}
 
+p = P.trova("scrivi l'invito per sabato 30 febbraio alle 16", OGGI)
+ver("«sabato 30 febbraio» diventa l'ultimo sabato, non un 28 che e' domenica", len(p) == 1 and p[0].metti == "27 febbraio" and "sabato 27 febbraio" in p[0].nel_testo, p)
+p = P.trova("ci vediamo il 31 aprile", OGGI)
+ver("senza il giorno della settimana resta l'ultimo del mese", len(p) == 1 and p[0].metti == "30 aprile" and "Nel testo ho messo il 30 aprile" in p[0].fatto, p)
 ai_router._chiama_con_riserve = ai_finta
 r = asyncio.run(ai_router.chat_completion([], "scrivi un annuncio: cerco ragazza sotto i 30 anni per il bar, tel. 000", username=""))["reply"]
 ver("l'annuncio vietato: la frase c'e' anche se l'AI tace", r.startswith("In un annuncio di lavoro non si può chiedere un sesso o un'età"), r[:200])
