@@ -548,6 +548,27 @@ def _ritrova(p: Posto, gesto: dict, tastiera: bool, punto: tuple | None) -> dict
     return dati
 
 
+_NERE = {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"}   # cmd, PowerShell e il Terminale di Windows
+
+
+def _intrusa(davanti: int, p: Posto) -> bool:
+    """Una finestra nera comparsa da sola davanti al lavoro (una manutenzione di Windows, un programma pianificato): quando la chat ha guardato non c'era."""
+    if not WINDOWS or mac.altrove() or not davanti or not p.finestra or davanti == p.finestra or not p.pila or davanti in {h for h, *_ in p.pila}:
+        return False
+    from . import pc_chiudi
+    return pc_chiudi._classe(davanti) in _NERE and pc_chiudi._classe(p.finestra) not in _NERE and _esiste(p.finestra)
+
+
+def scosta_intrusa() -> str:
+    """La si lascia lavorare dietro e davanti torna la finestra della chat: Jack nei terminali non lavora mai, e quella finestra gli rubava il clic a meta' (24/12/2026).
+    Ritorna come si chiama; "" = non c'era niente da scostare."""
+    p = mio()
+    if p is None or not _intrusa(davanti := _davanti(), p) or not _porta_davanti(p.finestra):
+        return ""
+    mano.mio()
+    return _titolo(davanti)[:60] or "una finestra nera"
+
+
 def pronto(tastiera: bool = False, punto: tuple | None = None, preso: bool = False, ovunque: bool = False) -> dict | None:
     """Prima di un clic, dei tasti o della rotella: davanti c'e' la finestra che la chat ha visto, com'era? Se no la si rimette;
     se non e' piu' la stessa, mano.Cambiato e non si tocca niente. «punto»: si agisce a coordinate prese da una foto;
@@ -573,6 +594,8 @@ def pronto(tastiera: bool = False, punto: tuple | None = None, preso: bool = Fal
             dati = _rileggi()
             letto(dati)
             return dati
+        if intrusa := scosta_intrusa():
+            return _ritrova(p, {"altri": f"si era aperta da sola la finestra «{intrusa}»"}, tastiera, punto)
         raise _cambiato(f"davanti adesso c'e' «{_titolo(davanti)[:70]}», non piu' {p.nome} (si e' aperta da sola)")
     if toccato:
         _aspetta_utente(p)

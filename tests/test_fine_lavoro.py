@@ -145,10 +145,11 @@ ver(F.manca(s, "Su questo PC Photoshop non è installato. Vuoi che apra la foto 
 # --- «trovalo, aprilo e dimmi»
 s = stato("Ho salvato da qualche parte il contratto d'affitto in PDF: trovalo, aprilo e dimmi quando scade.")
 s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "Documenti/contratto.pdf"}, "«contratto.pdf»\nscade il 31 agosto 2028", "")
+F.letto(s, "«contratto.pdf»\nscade il 31 agosto 2028")
 ver("APRIRLO" in F.manca(s, "Scade il 31 agosto 2028."), "letto ma mai aperto: si rimanda ad aprirlo")
 ver(F.manca(s, "Scade il 31 agosto 2028.") == "", "una volta sola")
 s = stato("Apri il contratto e dimmi quando scade.")
-s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "c.pdf"}, "scade nel 2028", ""); s["quaderno"].registra("pc_apri", {"cosa": "c.pdf"}, "Ho aperto c.pdf", "")
+F.letto(s, "scade nel 2028"); s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "c.pdf"}, "scade nel 2028", ""); s["quaderno"].registra("pc_apri", {"cosa": "c.pdf"}, "Ho aperto c.pdf", "")
 ver(F.manca(s, "Scade nel 2028.") == "", "aperto davvero: niente")
 s = stato("Apri il gestionale e dimmi quante fatture ci sono.")
 s["quaderno"].registra("pc_clicca_elemento", {"nome": "Fatture"}, "Cliccato «Fatture».", "")

@@ -648,9 +648,40 @@ _NON_UNA_PAGINA = re.compile(r"(?i)\b(?:carrello|cart|basket|accedi|login|log ?i
                              r"italiano|english|deutsch|français|español|create account|crea un'utenza|donate|dona|talk|discussione|edit|modifica|view history|cronologia)\b|^\W*(?:home|indietro|avanti|chiudi|x)?\W*$")
 
 
-def altre_pagine(dati: dict, parole=(), quante: int = 8) -> str:
+_CERCA_QUI = re.compile(r"(?i)\b(?:cerca|ricerca|trova|search|find|suche|suchen|recherche|rechercher|chercher|buscar|busca|búsqueda|pesquis\w*|procurar|zoek\w*|sök|søg|søk|hae|szukaj|hledat|hľadať|keres\w*|"
+                        r"c[aă]ut\w*|ara|αναζήτηση|поиск|найти|пошук)\b|検索|搜索|搜尋|검색|بحث|חיפוש|खोज|ค้นหา")
+# L'indirizzo di una pagina di risultati: «?q=la+luna», «/search/scarpe». Le etichette della pubblicita' (utm_term) no.
+RISULTATI = re.compile(r"(?i)[?&](?!utm_)[\w\[\].-]{0,30}?(?:q|k|s|kw|nkw|query|search\w{0,8}|cerca\w{0,3}|ricerca|keywords?|term|testo?|text|titolo|title|parol[ae]|such\w{0,8}|busc\w{0,5}|recherche)(?:%5B\w{0,20}%5D|\[\w{0,20}\])?=[^&#]{2,}|"
+                       r"/(?:search|cerca|ricerca|suche|recherche|buscar|busca)/[^/?#]{2,}")
+
+
+def casella_cerca(dati: dict) -> tuple[str, str]:
+    """La casella di ricerca del sito e il suo pulsante: («Titolo, autore o argomento», «Cerca»). La dice il nome, o il pulsante che ha accanto. ("", "") = non c'e'."""
+    voci = dati.get("elementi") or []
+    for i, e in enumerate(voci):
+        nome = " ".join(str(e.get("n") or "").split())
+        if e.get("t") not in ("campo di testo", "area di testo") or e.get("p") or not nome or re.search(r"spento|non si scrive|una data|un orario|un mese", str(e.get("s") or "")):
+            continue
+        accanto = next((" ".join(str(x.get("n") or "").split()) for x in voci[i + 1:i + 3] if x.get("t") in ("pulsante", "link")), "")
+        tasto = accanto if len(accanto) <= 30 and _CERCA_QUI.search(accanto) else ""
+        if tasto or len(nome) <= 60 and _CERCA_QUI.search(nome):
+            return nome, tasto
+    return "", ""
+
+
+def cercalo_li(dati: dict) -> str:
+    """La cosa che vuole non e' in questa pagina, ma il sito ha la sua ricerca: prima quella. Un'AI vera cercava «prenota» nella pagina iniziale di una biblioteca, e il titolo del
+    libro nella casella non l'ha piu' scritto (24/12/2026)."""
+    if RISULTATI.search(str(dati.get("url") or "")):
+        return ""
+    casella, tasto = casella_cerca(dati)
+    return (f"\n(Questo sito ha la sua ricerca: scrivi nella casella «{casella}» il nome della cosa che vuole l'utente (il titolo, il prodotto), con pc_browser_scrivi e invio = true"
+            + (f", o poi «{tasto}»" if tasto else "") + ". Quello che ci vuoi fare, come prenotarla o comprarla, sta nella pagina di quella cosa.)") if casella else ""
+
+
+def altre_pagine(dati: dict, parole=(), quante: int = 8, giuste: bool = False) -> str:
     """Una cosa cercata in una pagina e non trovata puo' stare in un'altra dello stesso sito: si dice quali ci sono, prima quelle che c'entrano. Un'AI piccola
-    guardava solo la prima pagina, e rispondeva che il sito non ha le scarpe da corsa con «Corsa» li' davanti (24/12/2026)."""
+    guardava solo la prima pagina, e rispondeva che il sito non ha le scarpe da corsa con «Corsa» li' davanti (24/12/2026). «giuste»: solo quelle che c'entrano."""
     qui = str(dati.get("url") or "").split("#")[0].rstrip("/")
     casa = re.sub(r"^https?://(?:www\.)?", "", qui).split("/")[0]
     radici = [piano(p)[:max(4, len(p) - 2)] for p in parole if len(str(p)) > 3]
@@ -660,7 +691,7 @@ def altre_pagine(dati: dict, parole=(), quante: int = 8) -> str:
         if e.get("t") != "link" or not 2 <= len(nome) <= 40 or not dove or dove == qui or re.sub(r"^https?://(?:www\.)?", "", dove).split("/")[0] != casa or _NON_UNA_PAGINA.search(nome):
             continue
         voci.setdefault(dove, (not any(r in piano(nome) or r in piano(dove[len("https://") + len(casa):]) for r in radici), len(voci), nome))
-    if len(voci) > 40:   # un'enciclopedia, un giornale: di centinaia di pagine si nominano solo quelle che c'entrano
+    if giuste or len(voci) > 40:   # un'enciclopedia, un giornale: di centinaia di pagine si nominano solo quelle che c'entrano
         voci = {d: v for d, v in voci.items() if not v[0]}
     if not voci:
         return ""

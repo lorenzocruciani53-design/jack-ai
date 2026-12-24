@@ -831,23 +831,24 @@ TOOLS_SISTEMA = [
                 "secondi": {"type": "integer", "description": "tempo massimo (predefinito 60)"}}, ["comando"]),
     # I file dell'utente (app/file_pc.py sul PC, ai_router._esegui_file qui)
     _strumento("pc_file_leggi", "Guarda tra i FILE DELL'UTENTE sul suo PC, senza mouse: elenca una cartella, cerca un file sapendo solo qualche "
-               "parola del nome, leggi che cosa c'e' scritto (anche PDF, Word, Excel, PowerPoint). Le cartelle si dicono per nome: Desktop, "
+               "parola del nome o di quello che c'e' scritto dentro, leggi che cosa c'e' scritto (anche PDF, Word, Excel, PowerPoint). Le cartelle si dicono per nome: Desktop, "
                "Download, Documenti, Immagini, Musica, Video, o «Desktop/Fatture». Usalo al posto di Esplora file e dei comandi.",
                {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["elenca", "cerca", "leggi"]},
                 "cartella": {"type": "string", "description": "dove guardare; per «cerca» si puo' lasciare vuota: guarda dappertutto"},
-                "cerca": {"type": "string", "description": "cerca: parole del nome («contratto affitto») o «*.pdf»; elenca: solo quelli cosi'; "
+                "cerca": {"type": "string", "description": "cerca: parole del nome («contratto affitto»), o scritte dentro («garanzia caldaia»), o «*.pdf»; elenca: solo quelli cosi'; "
                           "leggi: solo i punti del testo che ne parlano"},
                 "file": {"type": "string", "description": "leggi: il nome o il percorso del file"},
                 "ordina": {"type": "string", "enum": ["nome", "recenti", "data", "grandezza"]},
                 "parte": {"type": "integer", "description": "leggi: il seguito di un testo lungo (2, 3...)"},
                 "spiegazione": _SPIEGA}, ["azione"]),
     _strumento("pc_file_cambia", "Mette a posto i FILE DELL'UTENTE sul suo PC, senza mouse e TUTTI IN UN COLPO: sposta, copia, rinomina, comprimi "
-               "(zip), estrai, cestina, scrivi (un file di testo), crea_cartella, stampa (foto, PDF, testi: su carta o in un PDF, senza aprire "
-               "nessuna finestra), annulla (rimette com'era l'ultima cosa fatta in questa chat). "
+               "(zip), estrai, cestina, scrivi (un file di testo, nuovo o con «in_fondo» in uno che c'e' gia'), crea_cartella, stampa (foto, PDF, testi: su carta o in un PDF, senza aprire "
+               "nessuna finestra), converti (foto e immagini in un altro formato, anche le HEIC dell'iPhone, o piu' piccole con «lato»: l'originale resta), "
+               "annulla (rimette com'era l'ultima cosa fatta in questa chat). "
                "Una chiamata sola con tutti i file, mai uno per volta. Non sovrascrive niente e non cancella per sempre; risponde con quello che ha "
                "fatto davvero, gia' controllato.",
                {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["sposta", "copia", "rinomina", "comprimi", "estrai", "cestina", "scrivi",
-                                                                        "crea_cartella", "stampa", "annulla"]},
+                                                                        "crea_cartella", "stampa", "converti", "annulla"]},
                 "file": {"type": "array", "items": {"type": "string"}, "description": "quali: i nomi, o un gruppo («*.pdf», «*.jpg»), o una cartella intera"},
                 "cartella": {"type": "string", "description": "dove stanno adesso (Desktop, Download, «Immagini/Mare»...)"},
                 "in": {"type": "string", "description": "dove metterli («Desktop/Fatture»): se la cartella non c'e' la crea. Per comprimi anche il nome "
@@ -856,7 +857,10 @@ TOOLS_SISTEMA = [
                          "solo con {n} per numerarli tutti («Sardegna {n}»)"},
                 "ordina": {"type": "string", "enum": ["nome", "data", "recenti", "grandezza"], "description": "in che ordine numerarli (data = dal piu' vecchio)"},
                 "testo": {"type": "string", "description": "scrivi: il testo del file"},
+                "in_fondo": {"type": "boolean", "description": "scrivi: true per aggiungere «testo» in fondo a un file che c'e' gia'; il resto non si tocca"},
                 "sostituisci": {"type": "boolean", "description": "scrivi: true solo se l'utente vuole cambiare il file che c'e' gia'"},
+                "formato": {"type": "string", "description": "converti: jpg, png, webp, gif, bmp, tiff, ico o pdf"},
+                "lato": {"type": "integer", "description": "converti: il lato piu' lungo in pixel, per rimpicciolire (per una mail 1600)"},
                 "stampante": {"type": "string", "description": "stampa: quale (vuoto = la predefinita). «pdf» = ne fa un PDF, in «in» col nome in «nomi»"},
                 "copie": {"type": "integer"},
                 "per_foglio": {"type": "integer", "description": "stampa: quante foto su un foglio (1, 2, 4, 6, 9)"},

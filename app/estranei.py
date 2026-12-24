@@ -195,6 +195,13 @@ def chiesto(stato: dict) -> str:
     return detto
 
 
+def chiesto_da_lui(stato: dict) -> str:
+    """Come «chiesto», ma con le sole parole sue. In un «sì, procedi» conta la sua richiesta di prima: «il sito non mostra il campo», che l'aveva scritto Jack, sembrava un «mostramelo
+    nel mio browser» (24/12/2026)."""
+    detto, sue = _richiesta(stato), [testo for chi, testo in stato.get("detti_prima") or [] if chi == "user"]
+    return f"{detto}\n{sue[-1][-1500:]}" if sue and len(detto) < 90 and (_SEGUITO.match(detto) or len(detto.split()) <= 6) and not _VA_A_LEGGERE.search(detto) else detto
+
+
 def non_chiesta(stato: dict, nome: str, argomenti: dict | None = None) -> bool:
     """Un'azione che lascia il segno, decisa dopo aver letto testi di altri, che nelle parole dell'utente non c'e'."""
     if not _letti_prima(stato):

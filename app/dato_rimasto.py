@@ -10,10 +10,9 @@ l'ha accettato, e il cliente e' rimasto senza citta'. Il campo vuoto si vede, e 
 Ferma una volta sola: se lo si ripreme parte, perche' puo' aver ragione lei. Solo regole, niente AI. Sta sul server: vale per ogni computer e per ogni programma."""
 from __future__ import annotations
 
-import datetime
 import re
 
-from . import date_campo, elenco_visto, fine_lavoro, pc_pagina
+from . import elenco_visto, fine_lavoro, pc_pagina, quando_detto
 
 PRIMA = "NON PREMUTO: prima controlla."   # ragionamento.Quaderno: la seconda volta lo stesso gesto e' quello giusto
 _PREME = ("pc_browser_clicca", "pc_clicca_elemento")
@@ -58,13 +57,8 @@ def dati(chiesto) -> list[str]:
     return [d for d in dict.fromkeys(fuori) if not (d.lower() in _NON_UN_DATO or re.fullmatch(r"[\d\s]{1,2}|(?:19|20)\d\d", d))]
 
 
-_DATA_DETTA = re.compile(r"\b\d{1,2}(?:°|º|st|nd|rd|th|er|\.)?\s+(?:di |de |of )?[^\W\d_]{3,12}(?:\s+(?:di |de |del )?\d{4})?\b|\b\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})\b|\b\d{4}-\d{2}-\d{2}\b")
+_DATA_DETTA, _giorni = quando_detto.DATA_DETTA, quando_detto.giorni_di
 _UNA_DATA = re.compile(r"\s*(?:\d{1,2}[/. -]\d{1,2}[/. -]\d{2,4}|\d{4}[/. -]\d{1,2}[/. -]\d{1,2})\s*(?:\d{1,2}[:.]\d{2}(?:[:.]\d{2})?)?\s*")
-
-
-def _giorni(testo) -> set[tuple[int, int]]:
-    """I giorni (mese, giorno) che quel testo puo' dire, scritto in un modo o nell'altro."""
-    return {(m, g) for _anno, m, g in date_campo._giorni(str(testo or "")[:60], datetime.date.today()) if 1 <= m <= 12 and 1 <= g <= 31}
 
 
 def _date(chiesto) -> list[str]:

@@ -770,5 +770,42 @@ turno_schermo._scrivi({**turno_schermo._vuoto(), "chat": "x9", "nome": "Riordina
 r = A("clicca_elemento", nome="Invia", attesa_turno=0.3)
 ver(r["ok"], "un Jack morto a meta' di un gesto non blocca lo schermo", r)
 
+# --- una finestra nera (una manutenzione di Windows) si apre da sola mentre Jack clicca: non e' il suo programma, e non glielo ruba (24/12/2026)
+turno_schermo._scrivi(turno_schermo._vuoto())
+da_capo("a")
+PALESTRA = [{**voce("TabItem", "Iscritti", 60, 40), "si": True}, voce("TabItem", "Corsi", 160, 40), voce("TabItem", "Cassa", 260, 40), voce("Edit", "Cognome", 200, 90, ""), voce("Button", "Filtra", 400, 90)]
+S.apri(7, "FitLago - Gestione palestra", PALESTRA, "fitlago.exe")
+classe_vera = pc_chiudi._classe
+nere = {}
+pc_chiudi._classe = lambda h: nere.get(h) or "WindowsForms10"
+r = A("elementi")
+ver("Corsi" in (r.get("testo") or ""), "(legge il programma della palestra)", r)
+
+
+def si_apre_da_sola(titolo="C:\\Windows\\system32\\wsl.exe", classe="CASCADIA_HOSTING_WINDOW_CLASS", numero=8):
+    nere[numero] = classe
+    S.apri(numero, titolo, [voce("TabItem", titolo, 60, 20), voce("Button", "Close Tab", 100, 20)], "terminale.exe")
+
+
+clic_vero = Pg.click
+Pg.click = lambda self, x, y, **k: si_apre_da_sola()   # il clic si perde: davanti adesso c'e' lei
+r = A("clicca_elemento", nome="Corsi")
+Pg.click = clic_vero
+ver(r["ok"] and S.davanti == 7 and "lasciata dietro" in r["testo"] and "Close Tab" not in r["testo"], "la finestra nera resta dietro, e si legge il suo programma", (S.davanti, r))
+si_apre_da_sola(numero=9)
+r = A("clicca_elemento", nome="Filtra")
+ver(r["ok"] and S.fatti[-1][1] == 7, "se si apre fra un gesto e l'altro, il clic va lo stesso nel suo programma", (S.fatti[-1:], r))
+S.apri(10, "Conferma", [voce("Text", "Vuoi salvare?", 300, 200), voce("Button", "Sì", 300, 260)], "fitlago.exe")
+r = A("elementi")
+ver("Vuoi salvare?" in (r.get("testo") or "") and S.davanti == 10, "una finestra che non e' nera resta davanti: puo' essere una domanda del programma", r)
+
+# --- «apri Corsi»: non e' un programma, e' una scheda della finestra che ha davanti
+del S.fin[10]
+S.davanti = 7
+A("elementi")
+r = A("apri", cosa="Corsi")
+ver(r["ok"] and S.fatti[-1][0] == "clic" and abs(S.fatti[-1][3] - 160) <= 25, "«apri Corsi» clicca la scheda Corsi", (S.fatti[-1:], r))
+pc_chiudi._classe = classe_vera
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

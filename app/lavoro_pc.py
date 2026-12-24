@@ -228,9 +228,22 @@ def in_ordine(chiesto) -> str:
     return next((nome for nome, come in _ORDINI if come.search(testo)), "")
 
 
+_AGGIUNGE = re.compile(r"\b(?:aggiung\w{1,6}|annota\w{0,4}|appunta\w{0,4}|segna\w{0,4}|accoda\w{0,2}|add|append|hinzuf[üu]g\w{0,3}|f[üu]ge?|ajout\w{1,3}|a[ñn]ad\w{1,4}|agreg\w{1,4}|adicion\w{1,4}|acrescent\w{1,4})\b", _I)
+_A_UN_FILE = re.compile(r"\bfile\b|\bin fondo\b|\b(?:una|la|le|due|tre|nuov[ae]|altra) (?:nuova )?rig(?:a|he)\b|\b\w{1,60}\.(?:txt|md|csv|log)\b|\bat the (?:end|bottom)\b|\b(?:a|new) line\b|\bam ende\b|\bzeile\b|\bà la fin\b|"
+                        r"\bligne\b|\bal final\b|\blínea\b|\bno final\b|\blinha\b|\b(?:diario|elenco|lista|appunti|note)\b", _I)
+_ALTRO_DAL_FILE = re.compile(r"\bin cima\b|\ball'inizio\b|\bat the (?:top|beginning|start)\b|\bam anfang\b|\bau début\b|\bal principio\b|\bno início\b|\bcarrello\b|\bcart\b|\bcalendari\w|\bagenda\b|\bcalendar\b|\bpreferiti\b|\bcarrito\b|\bpanier\b|\bwarenkorb\b|\bcarrinho\b", _I)
+
+
+def da_aggiungere(chiesto) -> bool:
+    """«Nel diario.txt aggiungi in fondo la riga…»: il file c'e' gia', e quello che c'e' scritto resta."""
+    if not isinstance(chiesto, str):
+        return False
+    return any(_AGGIUNGE.search(f) and _A_UN_FILE.search(f) and not _ALTRO_DAL_FILE.search(f) for f in re.split(r"(?<=[.!?;])\s+|\n", chiesto[:4000]))
+
+
 def niente_zip(chiesto) -> bool:
     """Ha chiesto un'altra cosa coi suoi file, e di zip non parla. Una lingua che qui non si riconosce non dice ne' si' ne' no: allora lo zip si fa."""
-    return isinstance(chiesto, str) and bool(_ALTRO_CHE_ZIP.search(chiesto)) and not _ZIP.search(chiesto)
+    return isinstance(chiesto, str) and bool(_ALTRO_CHE_ZIP.search(chiesto) or da_aggiungere(chiesto)) and not _ZIP.search(chiesto)
 
 
 # Un gesto in un punto dello schermo che Jack non ha ancora visto (24/12/2026: «Apri Paint e disegna una casa», e il primo gesto era un trascinamento da 0,0, con Paint chiuso).
@@ -272,6 +285,15 @@ _STAMPA = re.compile(r"\bstamp|\bsu carta\b|\bcartace|\bfogli[oa]? (?:a[345]|di 
                      r"печат|друк|εκτ[υύ]π|印刷|打印|列印|プリント|인쇄|프린트|طباع|اطبع|הדפס|छाप|प्रिंट|พิมพ์", _I)
 
 
+_C_E_SCRITTO = re.compile(r"\bscritt|\bdentro\b|\bparla(?:va|no)? (?:di|del|dell[aeo']|dei|degli)\b|\bcontien|\bcontenga|\bc'[eè] (?:la|una) frase\b|\bwritten\b|\bsays\b|\bmentions?\b|\bcontain|\bgeschrieben|\bsteht\b|"
+                          r"\bescrit[oa]|\bmenciona|\bcontiene|\bécrit|\bcontient|\bparle de\b", _I)
+
+
+def c_e_scritto(chiesto) -> bool:
+    """Cerca un documento per quello che c'e' scritto dentro, non per come si chiama."""
+    return isinstance(chiesto, str) and bool(_C_E_SCRITTO.search(chiesto[:4000]))
+
+
 def da_stampare(chiesto) -> bool:
     """Ha parlato lui di stampare? Se no si chiede: la carta uscita non torna indietro."""
     return isinstance(chiesto, str) and bool(_STAMPA.search(chiesto))
@@ -304,6 +326,22 @@ _COL_NOME = re.compile(r"\b(?:(?:col|con il|con|dandogli il|dagli il|d[aà]gli c
                        r"\s*:?\s*(?:" + _FRA_VIRGOLETTE.format("x") + "|" + _NUDO.format("x") + ")", _I)
 _SOSTITUISCI = re.compile(r"(?<!non )(?<!not )(?<!don't )\b(?:sostituisci(?:l[oa])?|sovrascrivi(?:l[oa])?|rimpiazza(?:l[oa])?|overwrite|replace (?:it|the (?:old|existing)|that)|[üu]berschreib\w*|ersetz\w*|"
                           r"remplace(?:-l[ea])?|[ée]crase(?:-l[ea])?|reempl[áa]zal[oa]|sobrescr[íi]b\w*|substitu[ai]\w*)\b", _I)
+
+
+# «Fammi una foto dello schermo e salvala sul desktop»: la foto arrivava in chat, il file non lo faceva nessuno (24/12/2026).
+_FOTO_SCHERMO = r"(?:foto (?:dello|del mio|di questo) schermo|foto (?:allo|a questo) schermo|screenshots?|screen ?shots?|schermat[ae]|cattura(?: dello| di)? schermo|print ?screen|screen capture|bildschirmfotos?|captura(?: de)? pantalla|capture d['’][ée]cran|captura de (?:tela|ecr[ãa]))"
+_SALVARE = r"(?:salv|mett|registr|sav(?:e|ing)|store\b|put\b|gu[aá]rd(?:a|e)|speicher|enregistr|sauvegard)\w*"
+_SALVA_FOTO = re.compile(rf"\b{_FOTO_SCHERMO}\b[^.!?\n]{{0,60}}\b{_SALVARE}|\b{_SALVARE}\s+(?:(?:un|uno|una|la|lo|il|questa|questo|a|the|this|einen?|das|una|un|une|la|um|uma)\s+)?{_FOTO_SCHERMO}\b|"
+                         rf"\b{_FOTO_SCHERMO}\s+(?:sul|nel|nei|nelle|on|to|auf|sur|en)\b", _I)
+
+
+def foto_da_salvare(chiesto, salva_in="") -> dict | None:
+    """Dove va il file della foto dello schermo, e con che nome. None = la vuole solo vedere, in chat. «in» vuoto = ha nominato una cartella sua: la scrive l'AI."""
+    if not isinstance(chiesto, str) or not (_SALVA_FOTO.search(chiesto) or salva_in and re.search(rf"\b{_SALVARE}", chiesto, _I)):
+        return None
+    dette = {next(n for n, come in _CARTELLE if re.fullmatch(come, m[0], _I)) for m in re.finditer(r"\b(?:" + "|".join(come for _n, come in _CARTELLE) + r")\b", chiesto, _I)}
+    sua = _ALTRA_CARTELLA.search(chiesto)
+    return {"in": cartella_chiesta(chiesto) or str(salva_in or "").strip() or ("" if sua else dette.pop() if len(dette) == 1 else "Immagini"), "nome": salva_come(chiesto)}
 
 
 def salva_come(chiesto) -> str:
@@ -352,7 +390,7 @@ def salva_adesso(chiesto, testo: str) -> str:
 _DISEGNA = re.compile(
     r"\b(?:disegna(?:mi|rmi|re|melo|mela)?|disegni|dipingi(?:mi|melo)?|dipinger(?:e|mi)|draw(?: me)?|paint(?: me)?(?= (?:a|an|the|some|two|three)\b)|dib[uú]ja(?:me|r)?|dessine(?:r|[- ]moi)?|peins(?:[- ]moi)?|"
     r"zeichne(?: mir)?|male? mir|desenh[ae]r?(?:[- ]me)?)\b"
-    r"|\b(?:fa(?:mmi|i|rmi|re|ccia)|crea(?:mi)?|voglio|vorrei|realizza(?:mi)?|make(?: me)?|hazme|fais(?:[- ]moi)?|mach mir|faz(?:[- ]me)?)\s+(?:un[oa]?|a|une|ein(?:e|en)?|um)?\s*(?:bel(?:lo|lissimo)? |nice |beautiful )?"
+    r"|\b(?:fa(?:mmi|i|rmi|re|ccia)|crea(?:mi)?|voglio|vorrei|realizza(?:mi)?|make(?: me)?|hazme|fais(?:[- ]moi)?|mach mir|faz(?:[- ]me)?)\s+(?:(?:un[oa]?|a|une|ein(?:e|en)?|um)\s+)?(?:bel(?:lo|lissimo)? |nice |beautiful )?"
     r"(?:disegn(?:o|ino)|quadr(?:o|etto)|dipinto|drawing|painting|dibujo|dessin|zeichnung|desenho)\s+(?:di|con|d(?=')|of|with|de|von|mit|com)\b", _I)
 _IN_PAINT = r"(?:in|su|con|dentro|on|with|en|dans|mit|no|em|usando|using)\s+(?:(?:il|lo|the|mio|my|programma)\s+)*(?:ms\s*|microsoft\s+)?paint\b"
 _POI_ALTRO = r"(?:salva|mett|mand|invia|stamp|chiud|dimmi|fammi|mostra|conserva|apri|guarda|rinomina|save|send|print|close|show|put|gu[aá]rda|env[ií]a|imprim|enregistre|envoie|speicher|schick|druck|salve)\w*"
@@ -408,10 +446,10 @@ _COI_SUOI_ACCESSI = re.compile(r"whatsapp|telegram|gmail|mail\.|outlook|office|o
                                r"youtube|discord|slack|notion|bank|banca|poste|inps|agenziaentrate|spid|fatture|aruba|localhost|127\.0|192\.168|:\d{2,5}(?:/|$)", _I)
 
 
-def nel_browser_di_jack(chiesto, cosa: str) -> bool:
+def nel_browser_di_jack(chiesto, cosa: str, da_lui: str = "") -> bool:
     """pc_apri con un sito, quando dentro il sito c'e' un lavoro da fare («vai su trattoria.it e prenota»): nel browser dell'utente ci sono benvenuti, traduzioni e un mouse da
-    muovere; in quello di Jack si fa piu' in fretta e senza disturbare. «Apri il sito della trattoria» resta com'e': vuole vederlo."""
-    if not isinstance(chiesto, str) or not _INDIRIZZO.search(cosa) or _COI_SUOI_ACCESSI.search(cosa) or _NEL_SUO.search(chiesto):
+    muovere; in quello di Jack si fa piu' in fretta e senza disturbare. «Apri il sito della trattoria» resta com'e': vuole vederlo. «da_lui»: le sole parole dell'utente."""
+    if not isinstance(chiesto, str) or not _INDIRIZZO.search(cosa) or _COI_SUOI_ACCESSI.search(cosa) or _NEL_SUO.search(da_lui or chiesto):
         return False
     return bool(_FA_NEL_SITO.search(_INDIRIZZO.sub(" ", chiesto)))
 
@@ -425,11 +463,24 @@ def la_vuole_vedere(chiesto) -> bool:
     return isinstance(chiesto, str) and bool(_APRI_NEL_BROWSER.search(chiesto)) and not _POI_CHIUDI.search(chiesto)
 
 
+def sito_detto(chiesto, query) -> str:
+    """«Su biblioteca.it prenota…», e Jack cercava «biblioteca.it prenotazione libro» in un motore di ricerca: tre ricerche e una pagina che non c'entrava, prima di aprirlo (24/12/2026)."""
+    casa = lambda x: re.sub(r"(?i)^(?:https?://)?(?:www\.)?", "", x).split("/")[0].rstrip(".,;:").lower()  # noqa: E731
+    siti = {casa(m[0]) for m in _INDIRIZZO.finditer(chiesto if isinstance(chiesto, str) else "")}
+    cercati = {casa(m[0]) for m in _INDIRIZZO.finditer(str(query or ""))}
+    if not (detto := sorted(siti & cercati)):
+        return ""
+    return (f"NON CERCATO: il sito l'utente te l'ha gia' detto, e' {detto[0]}. Aprilo con pc_apri («cosa» = «{detto[0]}») e lavora li' dentro con pc_browser_clicca, pc_browser_scrivi e pc_passi; "
+            "se e' gia' aperto, rileggilo con pc_browser_leggi.")
+
+
 # ---- la richiesta
 def sta_da_lui(chiesto, query, sul_pc: bool) -> str:
     """Quello che si risponde invece di cercare sul web, quando il dato sta in un suo programma o in un suo file: il web non ce l'ha, e i nomi e i numeri dei suoi clienti non
     devono uscire da Jack. "" = si cerca. Vale se nella ricerca ci sono due cose prese dalla richiesta (il nome e il numero), o una con accanto fatture, telefoni, contratti:
     «durata volo Lisbona» si cerca anche se il biglietto sta in una cartella."""
+    if sul_pc and (sito := sito_detto(chiesto, query)):
+        return sito
     if not sul_pc or not isinstance(chiesto, str) or not _DA_LUI.search(chiesto) or _NELLA_RETE.search(chiesto) or re.search(_SITI, chiesto, _I) or _INDIRIZZO.search(chiesto):
         return ""
     suoi = {p.lower() for p in re.findall(r"(?<![.!?…] )(?<!^)\b[A-ZÀ-Þ][\w'’-]{2,}", chiesto)} | set(re.findall(r"\b\d{2,}\b", chiesto))

@@ -261,6 +261,35 @@ def rispondi_si(era: dict | None, davanti: int, chiesto: str, scritto: str = "")
     return False
 
 
+_DEL_MESSAGGIO = {1, 2, 3, 4, 5, 6, 7, 8, 10, 11}   # OK, Annulla, Interrompi, Riprova, Ignora, Si', No, Chiudi, Riprova, Continua: in un messaggio di Windows ognuno di questi lo chiude
+
+
+def nel_messaggio(davanti: int, nome: str) -> int:
+    """Il pulsante con quel nome in un messaggio di Windows (scritte e i suoi pulsanti, nient'altro), se e' ancora li' e si puo' premere. 0 = no, o non e' un messaggio."""
+    if os.name != "nt" or not davanti or elenchi_grandi._classe(davanti) != "#32770" or not _si_vede(davanti):
+        return 0
+    figlie = [(h, elenchi_grandi._classe(h)) for h in elenchi_grandi._figlie(davanti) if _si_vede(h)]
+    if any(c not in ("Button", "Static") or c == "Button" and _numero(h) not in _DEL_MESSAGGIO for h, c in figlie):
+        return 0
+    pulito = lambda t: " ".join(str(t or "").replace("&", "").split()).casefold()
+    suoi = [h for h, c in figlie if c == "Button" and pulito(nome) and pulito(_testo(h)) == pulito(nome)]
+    return suoi[0] if len(suoi) == 1 and ctypes.windll.user32.IsWindowEnabled(ctypes.c_void_p(suoi[0])) else 0
+
+
+def premi_nel_messaggio(davanti: int, nome: str) -> bool:
+    """Un messaggio di Windows si chiude con qualunque suo pulsante: se dopo il clic e' ancora li', il clic non e' arrivato (su un PC lento succede, 24/12/2026). Si preme da
+    dentro, e due volte non puo' succedere: la prima lo chiude. True = adesso non c'e' piu'."""
+    if not (h := nel_messaggio(davanti, nome)):
+        return False
+    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(davanti), 0x0111, _numero(h) & 0xFFFF, ctypes.c_void_p(h))   # WM_COMMAND
+    fine = time.time() + 2.0
+    while time.time() < fine:
+        if not _si_vede(davanti):
+            return True
+        time.sleep(0.05)
+    return False
+
+
 def dopo(era: dict | None, scritto: str = "", confermato: bool = False) -> str:
     """Se la finestra si e' chiusa: il file e' nato (o cambiato) adesso? «scritto» = il nome messo con quest'ultimo gesto. "" = non c'e' niente da dire."""
     if not era or _si_vede(era["h"]):

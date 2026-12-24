@@ -685,13 +685,19 @@ def _solo_un_pezzo(img, zona) -> tuple:
     return x, y, w, h
 
 
-def guarda(numero=None, zona=None) -> dict:
+def guarda(numero=None, zona=None, salva=None) -> dict:
     """Screenshot dello schermo per Jack, rimpicciolito a 1280 di larghezza: le coordinate che usa
-    poi (clicca, scorri) sono quelle di questa immagine."""
+    poi (clicca, scorri) sono quelle di questa immagine. «salva» ({"in", "nome"}): anche in un file, grande com'e'."""
     tick = mano.adesso()
     img, geo = _cattura(numero)
     nota = posto.fotografato(img, geo, tick)
     _FOTO_DI[insieme.chat_adesso()] = geo
+    file = {}
+    if isinstance(salva, dict):
+        try:
+            file = file_pc.salva_foto(img, str(salva.get("in") or ""), str(salva.get("nome") or ""))
+        except (file_pc.Errore, OSError) as exc:
+            file = {"non_salvata": str(exc)}
     if _GEO["quanti"] > 1:
         nota = (f"Questo PC ha {_GEO['quanti']} schermi: questa e' la foto dello schermo {_GEO['quale'] + 1}"
                 + ("" if numero else ", dove c'e' la finestra in primo piano")
@@ -723,7 +729,7 @@ def guarda(numero=None, zona=None) -> dict:
     if not zona and (img.width, img.height) != (largo, alto):
         from PIL import Image
         img = img.resize((largo, alto), Image.LANCZOS)
-    return {"larghezza": largo, "altezza": alto, "finestre": finestre_aperte(), **({"nota": nota} if nota else {}),
+    return {"larghezza": largo, "altezza": alto, "finestre": finestre_aperte(), **({"nota": nota} if nota else {}), **file,
             **({"scritte": scritte} if scritte else {}), **pezzo,
             "immagine": "data:image/jpeg;base64," + base64.b64encode(_jpeg(img, 62)).decode()}
 
@@ -1079,10 +1085,11 @@ def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:
         return ""
     if nome == "clicca_elemento":
         niente = giudizio.get("effetto") == "niente"
-        if a.get("doppio") or _bottone(a.get("tasto")) == "right" or not elementi.come_prima(e, ora, niente) or not niente and _domanda(era):
+        nel_messaggio = e["t"] == "Button" and (era or {}).get("hwnd") == davanti and not mac.altrove() and bool(finestra_file.nel_messaggio(davanti, e["n"]))
+        if a.get("doppio") or _bottone(a.get("tasto")) != "left" or not nel_messaggio and (not elementi.come_prima(e, ora, niente) or not niente and _domanda(era)):
             return ""
         riscontro.prima()
-        if not elementi.senza_clic(ora):
+        if not (finestra_file.premi_nel_messaggio(davanti, e["n"]) if nel_messaggio else elementi.senza_clic(ora)):
             return ""
         mano.mio()
         riscontro.posa(0.4)
@@ -1670,6 +1677,8 @@ def apri(a: dict) -> str:
             if _metti_davanti(aperta["hwnd"]):
                 return f"«{aperta['titolo'][:90]}» era gia' aperta: l'ho messa davanti." + _dopo(3.0)
         if not app and un_nome:
+            if voce := _voce_davanti(cosa):   # «apri Corsi»: e' una scheda (o un pulsante) del programma che ha davanti (24/12/2026)
+                return clicca_elemento({"nome": voce})
             sua, simili = file_pc.forse(cosa)  # «apri contratto affitto»: non e' un programma, e' un suo documento
             if sua:
                 return _apri_la_sua(sua, a)
@@ -1688,6 +1697,16 @@ def apri(a: dict) -> str:
         return (_aspetta_il_sito(cosa, browser, prima) or f"Aperto {cosa}.") + _dopo(6.0)
     _aspetta_la_sua(da_start or cosa, c_erano, era)
     return (f"Aperto «{da_start}» (dal menu Start)." if da_start else f"Aperto {cosa}.") + _dopo(6.0)
+
+
+def _voce_davanti(cosa: str) -> str:
+    """Nella finestra che ha appena letto, ed e' ancora davanti, c'e' una cosa sola che si chiama proprio cosi' e si apre con un clic? "" = no."""
+    from . import tabelle
+    letto, voluto = riscontro.ultimo_letto() or {}, tabelle.piatto(cosa)
+    if not voluto or not letto.get("hwnd") or letto["hwnd"] != posto._davanti():
+        return ""
+    sue = [e for e in letto.get("elementi") or [] if e["t"] in ("TabItem", "Button", "SplitButton", "MenuItem", "Hyperlink", "TreeItem", "ListItem") and tabelle.piatto(e["n"]) == voluto]
+    return sue[0]["n"] if len(sue) == 1 else ""
 
 
 def _cosa_sua(cosa: str) -> str:
@@ -1933,15 +1952,15 @@ def _attendi(a: dict) -> dict:
 
 def _foto(a: dict) -> dict:
     if not posto.da_rimettere():
-        return guarda(a.get("schermo"), a.get("zona"))
+        return guarda(a.get("schermo"), a.get("zona"), a.get("salva"))
 
     def fai() -> dict:  # davanti c'e' rimasta la finestra di un'altra chat che ha finito: prima si rimette quella di questa
         posto.rimetti()
-        return guarda(a.get("schermo"), a.get("zona"))
+        return guarda(a.get("schermo"), a.get("zona"), a.get("salva"))
     try:
         return _col_turno("guarda", "Guardo lo schermo", {"attesa_turno": 3}, fai)
     except Occupato:
-        return guarda(a.get("schermo"), a.get("zona"))
+        return guarda(a.get("schermo"), a.get("zona"), a.get("salva"))
 
 
 def _jack(nome: str, a: dict) -> dict:

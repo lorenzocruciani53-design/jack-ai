@@ -131,6 +131,9 @@ _ARNESE = re.compile(r"\bpc_[a-z]{3,20}(?:_[a-z]{2,20}){0,3}\b")
 _COL_SUO_ARNESE = re.compile(r"(?i)\s{0,3}(?:,\s?)?\b(?:usando|utilizzando|con|tramite|attraverso|mediante|using|with|via)\s(?:(?:lo|il|the)\s)?(?:(?:strumento|comando|funzione|tool)\s)?[*`«]{0,3}pc_[a-z_]{3,40}[*`»]{0,3}|"
                              r"\s{0,3}\([*`]{0,3}pc_[a-z_]{3,40}[*`]{0,3}\)")
 _SI_DIFENDE = re.compile(r"(?i)(?:non\s+(?:ho|mi\s+sono)\s+inventat|(?:verificat|controllat)\w{0,3}\s+(?:davvero\s+|veramente\s+)?(?:con|tramite|usando)\s+(?:lo|gli|uno|il\s+mio|i\s+miei)\s+strument)")
+# «Noi strumenti hanno sovrascritto il file (con `azione=scrivi` e `sostituisci=true`)»: i dati della chiamata, e chi l'ha fatta (24/12/2026)
+_COI_SUOI_DATI = re.compile(r"(?i)\s{0,3}\((?:con|usando|with|using)?\s{0,2}[`*«]{0,2}(?:azione|sostituisci|in_fondo|salva_in|mi_aspetto|porta_davanti|spiegazione)\s?[=:]\s?[^()\n]{1,120}\)")
+_GLI_STRUMENTI = re.compile(r"(?i)\b(?:gli|noi|i\s+(?:miei|nostri))\s+strumenti\s+(?:hanno|ho|abbiamo)\s")
 _DEFINITIVA = re.compile(r"(?i)\brisposta\s+(?:definitiva|finale|conclusiva|diretta|(?:per\s+l|all)['’]utente)\b[*_ \t]{0,6}:[*_ \t]{0,6}\n{0,3}|\bfinal\s+answer\b[*_ \t]{0,6}:[*_ \t]{0,6}\n{0,3}")
 
 
@@ -161,7 +164,9 @@ def senza_arnesi(testo: str, chiesto: str = "", usati=()) -> str:
     if (m := _DEFINITIVA.search(fuori)) and _ARNESE.search(fuori[:m.start()]) and len(re.sub(r"\W", "", fuori[m.end():])) > 20:
         fuori = fuori[m.end():]
     righe = [r for r in _COL_SUO_ARNESE.sub("", fuori).split("\n") if not _ARNESE.search(r)]
-    righe = ["".join(f for f in re.split(r"(?<=[.!?])(?=\s)", r) if not _SI_DIFENDE.search(f)).lstrip(" ") if _SI_DIFENDE.search(r) else r for r in righe]
+    sul_pc = any(str(u).startswith("pc_") for u in usati)
+    via = lambda f: _SI_DIFENDE.search(f) or sul_pc and _GLI_STRUMENTI.search(f)  # noqa: E731
+    righe = ["".join(f for f in re.split(r"(?<=[.!?])(?=\s)", r) if not via(f)).lstrip(" ") if via(r) else r for r in (_COI_SUOI_DATI.sub("", r) if sul_pc else r for r in righe)]
     fuori = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
     return fuori if len(re.sub(r"\W", "", fuori)) > 5 else testo
 

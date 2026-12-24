@@ -81,11 +81,25 @@ def invece(argomenti: dict, chiesto) -> str:
         strade.append("Per mettere i file in una cartella: azione «sposta» (o «copia») con «in».")
     if lavoro_pc.da_stampare(testo):
         strade.append("Per stamparli: azione «stampa».")
+    if lavoro_pc.da_aggiungere(testo):
+        strade.append(come_si_aggiunge(argomenti))
+    if in_che_formato(testo) or _PIU_PICCOLE.search(testo):
+        strade.append(come_si_converte(argomenti, testo))
     if _ESPORTA.search(testo):
         strade.append(come_si_esporta(testo))
     elif _ESCE_DA_UN_PROGRAMMA.search(testo):
         strade.append("Se il file deve uscire da un programma («esporta», «salva con nome»), si fa in quel programma, non da qui.")
     return " ".join(strade)
+
+
+def come_si_aggiunge(argomenti: dict) -> str:
+    """Una riga in fondo a un file di testo: la chiamata gia' pronta. Un'AI vera ne faceva uno zip «per poterlo modificare», cinque volte di fila (24/12/2026)."""
+    file = argomenti.get("file")
+    file = [file] if isinstance(file, str) else [str(x) for x in file or []]
+    dove = str(argomenti.get("cartella") or "").strip().rstrip("/\\")
+    quale = "" if len(file) != 1 else file[0] if not dove or re.search(r"[\\/]", file[0]) else f"{dove}/{file[0]}"
+    return (f"Per aggiungere qualcosa in fondo a un file di testo che c'e' gia': azione «scrivi», «file»: [{json.dumps(quale or 'Documenti/nome.txt', ensure_ascii=False)}], «in_fondo»: true, «testo» = "
+            "soltanto le righe nuove. Il resto del file non si tocca.")
 
 
 def come_si_esporta(chiesto: str, sito: bool = False) -> str:
@@ -139,6 +153,36 @@ def sui_file(azione: str, argomenti: dict, chiesto) -> str:
     return ""
 
 
+# Un altro formato, o piu' piccole: «convertila in PNG», «le foto in jpg», «rimpicciolisci le foto per la mail».
+_FORMATO = re.compile(r"\b(png|jpe?g|webp|gif|bmp|tiff?|ico|heic|avif)\b", _I)
+_CONVERTE = re.compile(r"\bconvert|\btrasform|\bcambia\w* (?:il |di )?formato|\bin formato\b|\bsalva\w* (?:come|in)\b|\bturn (?:it|them|this|these|the)\b|\bchange (?:the |its |their )?format|\bkonvertier|\bumwandel|\bwandle|"
+                       r"\bconviert|\bconvertis|\bpasa(?:r|l[ao]s?)? a\b", _I)
+_PIU_PICCOLE = re.compile(r"\b(?:rimpicciol|ridimension|riduc|ridur|alleggeri|resiz|shrink|verkleiner|redimension|r[ée]dui[st]|compress|comprim)\w*[^.!?\n]{0,60}\b(?:foto|immagin|photo|picture|image|bild|imagen|imagem)", _I)
+
+
+def in_che_formato(chiesto) -> str:
+    """Il formato in cui vuole la foto: l'ultimo nominato («da HEIC a JPG»). "" = non chiede di convertire un'immagine."""
+    trovati = _FORMATO.findall(chiesto) if isinstance(chiesto, str) and _CONVERTE.search(chiesto) else []
+    return trovati[-1].lower().replace("jpeg", "jpg") if trovati else ""
+
+
+def come_si_converte(argomenti: dict, chiesto) -> str:
+    """La chiamata gia' pronta: un'AI vera provava a farne uno zip, a spostarla, a disegnarne un'altra (24/12/2026)."""
+    file, dove = argomenti.get("file"), str(argomenti.get("cartella") or "").strip()
+    a = {"azione": "converti", "file": [file] if isinstance(file, str) else list(file or ["foto.jpg"]), **({"cartella": dove} if dove else {}),
+         **({"formato": f} if (f := in_che_formato(chiesto)) else {"lato": 1600})}
+    if meta := lavoro_pc.cartella_chiesta(chiesto):
+        a["in"] = meta
+    return "Foto e immagini le converte (e le rimpicciolisce) l'azione «converti», tutte in una chiamata: " + json.dumps(a, ensure_ascii=False) + ". L'originale resta dov'e'."
+
+
+def da_convertire(stato: dict, azione: str, argomenti: dict, chiesto) -> str:
+    """«Convertila in PNG e mettila sul desktop»: l'originale non si sposta e non si copia, si converte. Dopo aver convertito, il resto e' libero. "" = si puo' fare."""
+    if azione not in ("sposta", "copia", "rinomina", "estrai") or stato.get("convertite") or not in_che_formato(chiesto) or not _FORMATO.search(" ".join(map(str, argomenti.get("file") or ()))):
+        return ""
+    return "NON FATTO: prima si converte. " + come_si_converte(argomenti, chiesto)
+
+
 def dal_programma(stato: dict, azione: str, argomenti: dict, no: str) -> str:
     """«Apri il Blocco note, scrivi la lista e salvala»: la lista era gia' scritta li', e l'AI faceva il file da un'altra parte. Il file c'era, ma il Blocco note restava aperto con
     la lista non salvata (24/12/2026). Una volta sola: se da li' non si salva, la seconda passa. "" = non e' questo il caso."""
@@ -148,6 +192,28 @@ def dal_programma(stato: dict, azione: str, argomenti: dict, no: str) -> str:
     stato["salvalo_da_li"] = True
     return (f"NON FATTO: {'una cartella nuova non serve, e ' if azione == 'crea_cartella' else ''}il testo e' gia' scritto nel programma che l'utente ha davanti, e li' resterebbe non salvato. Salvalo "
             "da li': pc_premi_tasti con tasti = «ctrl+s» (sul Mac «cmd+s»). Se si apre «Salva con nome», nome e cartella te li dico io.")
+
+
+_DA_CAMBIARE = (
+    (re.compile(r"\btradu(?:c|zion|rr)|\btranslat|\b[üu]e?bersetz|\btraduir|\btraduis|\btraduz|\bvertaal|\böversätt", _I), "non e' tradotto", "Traducilo tutto"),
+    (re.compile(r"\briassu|\bsintetizz|\bsummar|\bzusammenfass|\brésum|\bresum[aei]", _I), "non e' riassunto", "Riassumilo"),
+)
+
+
+def ancora_uguale(stato: dict, argomenti: dict, chiesto) -> str:
+    """«Traducilo e salvalo sul desktop»: quello che sta per scrivere e' parola per parola il testo che ha appena letto (24/12/2026: il file «tradotto» era ancora in inglese).
+    Si dice due volte, poi si scrive: puo' aver ragione lei. "" = va bene."""
+    cambiare = next(((com_e, fai) for come, com_e, fai in _DA_CAMBIARE if come.search(chiesto if isinstance(chiesto, str) else "")), None)
+    if not cambiare or stato.get("ancora_uguale", 0) >= 2:
+        return ""
+    liscio = lambda t: " ".join(re.findall(r"\w+", str(t or "").lower()))  # noqa: E731
+    righe = [r for r in map(liscio, re.split(r"\n|(?<=[.!?])\s", str(argomenti.get("testo") or "")[:60_000])) if r.count(" ") >= 2]
+    letto = " ".join(liscio(m["content"][:200_000]) for m in stato.get("messages") or () if isinstance(m, dict) and m.get("role") == "tool" and isinstance(m.get("content"), str)) if righe else ""
+    if not letto or sum(len(r) for r in righe if f" {r} " in f" {letto} ") < 0.75 * sum(map(len, righe)):
+        return ""
+    stato["ancora_uguale"] = stato.get("ancora_uguale", 0) + 1
+    return (f"NON SCRITTO: questo testo {cambiare[0]}, e' ancora quello di prima, parola per parola. {cambiare[1]} tu, adesso, nella lingua che ha chiesto l'utente, e rifai la stessa chiamata con «testo» = "
+            "il testo nuovo.")
 
 
 def al_suo_posto(argomenti: dict, chiesto) -> str:

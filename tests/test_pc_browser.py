@@ -425,6 +425,17 @@ sito = {"url": casa, "elementi": [L("Home", casa), L("Trekking", casa + "trekkin
 r = pc_pagina.altre_pagine(sito, ["scarpe", "corsa"])
 ver("Le altre: «Corsa», «Trekking»." in r and "apri «Corsa»" in r, "le altre pagine del sito, prima quella che c'entra", r)
 ver(pc_pagina.altre_pagine({"url": casa, "elementi": [L("Home", casa), L("Privacy", casa + "privacy")]}, ["corsa"]) == "", "se non ce ne sono non dice niente")
+ver(pc_pagina.altre_pagine(sito, ["prenota"], giuste=True) == "" and "«Corsa»" in pc_pagina.altre_pagine(sito, ["corsa"], giuste=True) and "Trekking" not in pc_pagina.altre_pagine(sito, ["corsa"], giuste=True),
+    "quando il sito ha la sua ricerca si nominano solo le pagine che c'entrano")
+C, T = (lambda n, s="", **a: {"n": n, "t": "campo di testo", "s": s, **a}), (lambda n: {"n": n, "t": "pulsante", "s": ""})  # noqa: E731
+for nome, voci, atteso in (("il nome lo dice", [L("Home", casa), C("Cerca prodotti")], ("Cerca prodotti", "")), ("lo dice il pulsante accanto", [C("Titolo, autore o argomento"), T("Cerca")], ("Titolo, autore o argomento", "Cerca")),
+                           ("in un'altra lingua", [C("Search Amazon.it"), T("Go")], ("Search Amazon.it", "")), ("in giapponese", [C("商品を検索")], ("商品を検索", "")), ("un modulo non e' una ricerca", [C("Nome"), C("Email"), T("Invia")], ("", "")),
+                           ("una data no", [C("Quando", "una data"), T("Cerca")], ("", "")), ("spenta no", [C("Cerca", "spento")], ("", "")), ("«ricercatore» no", [C("Nome del ricercatore")], ("", ""))):
+    ver(pc_pagina.casella_cerca({"elementi": voci}) == atteso, f"la casella di ricerca: {nome}", pc_pagina.casella_cerca({"elementi": voci}))
+for url, si in (("https://x.example/?q=la+luna", True), ("https://x.example/s?k=scarpe&ref=nb", True), ("https://x.example/search/scarpe", True), ("https://x.example/cerca?titolo=La%20luna", True), ("https://x.example/ricerca?testo=gatti", True),
+                ("https://x.example/", False), ("https://x.example/?utm_term=scarpe", False), ("https://x.example/libro?id=12", False), ("https://x.example/?q=", False), ("https://x.example/search", False), ("https://x.example/ordine?task=3", False)):
+    ver(bool(pc_pagina.RISULTATI.search(url)) == si, f"{'una' if si else 'non e una'} pagina di risultati: {url}")
+ver(pc_pagina.cercalo_li({"url": "https://x.example/?q=la+luna", "elementi": [C("Cerca")]}) == "", "nei risultati non si dice di cercare un'altra volta")
 ver(pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, True) and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, False)
     and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "non spuntata"}, True) and not pc_browser._gia_cosi({"t": "pulsante", "n": "Salva", "s": ""}, True)
     and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, None), "una casella gia' come la si vuole non si clicca")

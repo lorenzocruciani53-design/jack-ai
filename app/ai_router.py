@@ -58,6 +58,7 @@ from . import programmi  # «notepad» scritto come comando e' il Blocco note: s
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
+from . import mai_detto  # nome, telefono, tessera: ci va solo quello che ha detto lui, mai un «Mario Rossi» inventato
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import parole_pc  # «Kaufen», «Enviar», «Suchen»: i pulsanti e le caselle nelle lingue di Jack
@@ -359,8 +360,9 @@ TOOLS_SCHERMO = [
     _strumento("pc_foto_schermo", "MANDA all'utente, in chat, la foto dello schermo del PC com'e' adesso (istantaneo): "
                "quando vuole VEDERE qualcosa che sta sul PC («mandamelo», «fammelo vedere», «mostrami il disegno», "
                "«com'e' venuto?», «fammi vedere lo schermo»), anche se e' fuori casa. Non dirgli mai di trascinare, "
-               "salvare o fotografare lui, e non rifare il lavoro per mostrarlo: usa questo.",
-               {"schermo": _QUALE_SCHERMO, "spiegazione": _SPIEGA}, []),
+               "salvare o fotografare lui, e non rifare il lavoro per mostrarlo: usa questo. Se vuole anche il FILE («salvala sul desktop»), «salva_in».",
+               {"schermo": _QUALE_SCHERMO, "salva_in": {"type": "string", "description": "solo se vuole il file sul PC: la cartella (Desktop, Immagini, «Desktop/Lavoro»)"},
+                "spiegazione": _SPIEGA}, []),
 ]
 TOOLS_SCHERMO += TOOLS_BROWSER + TOOLS_PASSI
 _NOMI_SCHERMO = {t["function"]["name"] for t in TOOLS_SCHERMO}
@@ -4679,7 +4681,7 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 
 # ---- i file dell'utente sul suo PC (pc_file_leggi, pc_file_cambia: li fa app/file_pc.py sul PC)
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
-_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "testo", "sostituisci", "stampante", "copie", "per_foglio", "bianco_nero")
+_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "testo", "sostituisci", "in_fondo", "formato", "lato", "stampante", "copie", "per_foglio", "bianco_nero")
 _FILE_AZIONI = [v for t in TOOLS_SISTEMA if t["function"]["name"] in _NOMI_FILE_PC for v in t["function"]["parameters"]["properties"]["azione"]["enum"]]
 FOGLI_SENZA_CHIEDERE = 40
 _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put (?:it|them) back|revert|deshac|remets|rückgängig|desfa")
@@ -4707,7 +4709,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         chiesto = estranei.chiesto(stato)
         if azione == "comprimi" and lavoro_pc.niente_zip(chiesto):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto)
-        no = non_chiesto.sui_file(azione, a, chiesto) or (non_chiesto.non_esportato(stato, a, chiesto) if azione == "scrivi" else "")
+        no = non_chiesto.sui_file(azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
         if no := non_chiesto.dal_programma(stato, azione, a, no) or no:
             return no
         if azione == "stampa":
@@ -4715,6 +4717,9 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         if azione == "scrivi" and (li := non_chiesto.al_suo_posto(a, chiesto)):   # «salvala sul desktop», e lo scriveva in una cartella sua
             a["file"] = [li]
             a.pop("cartella", None)
+        if azione == "scrivi" and lavoro_pc.da_aggiungere(chiesto):   # «aggiungi in fondo la riga…»: anche se riscrive tutto, il PC ci mette solo quello che manca
+            a["in_fondo"] = True
+            a.pop("sostituisci", None)
         if lavoro_pc.di_testa_sua(azione, estranei.chiesto(stato)):   # solo i file nati facendo questo lavoro: quelli dell'utente restano dove sono
             a["nati_da"] = round(time.time() - stato["comincia"] + 3) if stato.get("comincia") else 60
         if azione == "rinomina" and (ordine := lavoro_pc.in_ordine(estranei.chiesto(stato))):
@@ -4724,6 +4729,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
             stato["file_riguardati"].add(firma)
             a["chiesto"] = lavoro_pc.parole(estranei.chiesto(stato))
     if nome == "pc_file_leggi":
+        if azione == "cerca" and lavoro_pc.c_e_scritto(estranei.chiesto(stato)):   # «in quale documento c'è scritto…»: si cerca anche dentro
+            a["dentro"] = True
         esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=40)
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
@@ -4758,6 +4765,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     if not esito.get("ok"):
         dubbio = " Potrebbe averlo fatto lo stesso: guarda con pc_file_leggi prima di riprovare." if "non ha risposto" in str(esito.get("errore")) else ""
         return _errore_del_pc(pc, esito) + dubbio
+    if azione == "converti" and int(esito.get("quanti") or 0):
+        stato["convertite"] = True
     if int(esito.get("quanti") or 0) or azione == "annulla":
         _ricevuta(stato, _ricevuta_dei_file(azione, esito) + f" ({pc['nome']})", visto=not esito.get("no"))
     return f"{pc['nome']}: {esito.get('testo')}"
@@ -4777,11 +4786,12 @@ async def _file_sottinteso(stato: dict, modo: str, azione: str) -> bool:
 def _ricevuta_dei_file(azione: str, esito: dict) -> str:
     quanti, dove = int(esito.get("quanti") or 0), str(esito.get("in") or "")
     nomi = [str(n) for n in esito.get("file") or []] or [""]
-    if azione == "stampa" and esito.get("pdf"):
+    if azione in ("stampa", "converti") and esito.get("pdf"):
         azione = "comprimi"   # un PDF creato, come uno zip
     cosa, fine = (f"«{nomi[0]}»", "o") if quanti == 1 else (f"{quanti} file", "i")
     return {"sposta": f"{cosa} spostat{fine} in {dove}", "copia": f"{cosa} copiat{fine} in {dove}", "cestina": f"{cosa} nel cestino",
             "rinomina": f"Rinominato in «{nomi[0]}», in {dove}" if quanti == 1 else f"{cosa} rinominati in {dove}",
+            "converti": f"Creato «{nomi[0]}» in {dove}" if quanti == 1 else f"{quanti} foto convertite in {dove}",
             "stampa": f"{cosa} mandat{fine} alla stampante {dove}", "comprimi": f"Creato «{nomi[0]}» in {dove}", "estrai": f"{quanti} file estratti in {dove}", "scrivi": f"Scritto «{nomi[0]}» in {dove}",
             "crea_cartella": f"Creata la cartella «{nomi[0]}» in {dove}", "annulla": "File rimessi com'erano"}.get(azione, "File sistemati")
 
@@ -5561,6 +5571,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return no
     if no := negozio.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole il 43, e l'AI stava prendendo il 42
         return no
+    if no := mai_detto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # «Mario Rossi» e una tessera inventata, in un modulo che nessuno ha chiesto
+        return no
     if no := dato_rimasto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # sta per premere «Salva», e «Città» e' ancora vuoto
         return no
     if opera := lavoro_pc.da_dipingere(stato, nome, argomenti, estranei.chiesto(stato), str(pc.get("sistema") or "")):   # «disegna una casa»: a mano non viene, la dipinge pc_disegna_testo
@@ -5602,7 +5614,7 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     sito = bool(_SITO.search(cosa))  # web.whatsapp.com non e' un programma «.com»
     versione = str(pc.get("versione") or "")
     if nome == "pc_apri" and sito and not (versione.isdigit() and int(versione) < 8) and lavoro_pc.nel_browser_di_jack(
-            estranei.chiesto(stato), cosa):   # dopo un «si', procedi» conta quello che aveva chiesto prima
+            estranei.chiesto(stato), cosa, estranei.chiesto_da_lui(stato)):   # dopo un «si', procedi» conta quello che aveva chiesto prima
         aperto = await _esegui_browser(stato, pc, "pc_browser_apri", {"url": cosa, "mano": 1, "spiegazione": argomenti.get("spiegazione") or ""}, modo)
         return aperto if aperto.startswith(("Errore", "FERMATO")) else ("Aperto nel browser di Jack, dove si lavora dentro la pagina senza mouse: vai avanti con pc_browser_clicca, "
                                                                         "pc_browser_scrivi e pc_passi (dove = browser).\n" + aperto)
@@ -5717,6 +5729,11 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
     if nome == "pc_scrivi_testo" and not (da_solo and nel_campo and a.get("nome")):
         a.pop("numero", None)
         a.pop("nome", None)
+    file_foto = lavoro_pc.foto_da_salvare(estranei.chiesto(stato), str(argomenti.get("salva_in") or "")) if nome == "pc_foto_schermo" else None
+    if file_foto and not file_foto["in"]:
+        return "NON FATTO: l'utente vuole il file in una cartella sua. Rifai pc_foto_schermo con «salva_in» = quella cartella, scritta intera (per esempio «Desktop/Lavoro»)."
+    if file_foto and modo != "piano":
+        a["salva"] = file_foto
     chiusura = nome == "pc_premi_tasti" and _TASTI_CHIUDI.fullmatch(tasti)
     # Per controllare dopo se la finestra si e' chiusa davvero.
     da_chiudere = await _chiedi_schermo(stato, pc["id"], "schermo_finestra", attesa=15) if chiusura else {}
@@ -5738,8 +5755,13 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
             return "Errore: la foto dello schermo non e' arrivata dal PC."
         stato.setdefault("media", []).append(await asyncio.to_thread(
             media.salva_media, utente or "anonimo", "image/jpeg", base64.b64decode(dati.split(",", 1)[-1])))
+        if esito.get("salvata"):
+            _ricevuta(stato, f"Creato «{str(esito['salvata']).rsplit('/', 1)[-1]}» in {esito.get('in') or 'Immagini'} ({pc_nome})", visto=True)
+            return (f"FATTO, controllato sul disco: il file e' {esito['salvata']}. La foto e' anche in chat sotto la tua risposta: l'utente la vede. Digli in una riga dov'e' il file e cosa mostra, e basta.")
         return ("La foto dello schermo e' gia' in chat sotto la tua risposta: l'utente la vede. Digli solo, in una "
-                "riga, cosa mostra; non dirgli di salvarla, trascinarla o fotografarla.")
+                "riga, cosa mostra; non dirgli di salvarla, trascinarla o fotografarla."
+                + (" Il FILE pero' non c'e': " + (str(esito.get("non_salvata")) if esito.get("non_salvata") else "in Pianificazione non si crea niente" if modo == "piano" else
+                                                  f"Jack su {pc_nome} e' una versione che non lo sa ancora fare") + ". Dillo all'utente." if file_foto else ""))
     if nome == "pc_guarda_schermo":
         davanti = next((f[2:] for f in esito.get("finestre") or [] if str(f).startswith("» ")), "")
         if davanti:

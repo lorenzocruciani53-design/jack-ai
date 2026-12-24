@@ -14,7 +14,7 @@ SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
 
 def prova(P):
-    for cosa in (finestre, file, cestino, stampa, cartelle, gestionale, si_disegna, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
+    for cosa in (finestre, file, cestino, stampa, foto, cartelle, gestionale, si_disegna, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
         inizio = time.time()
         try:
             cosa(P)
@@ -91,6 +91,86 @@ def _avvisi(P):
             p.kill()
 
 
+def _clic_perso(P):
+    """Il clic su «OK» non arriva (il mouse si perde): il messaggio e' ancora li', e Jack lo preme da dentro. Un pulsante qualunque, invece, non lo ripreme mai."""
+    import ctypes
+    from app import pc_schermo
+    J, ver, breve, u, vero = P.J, P.ver, P.breve, ctypes.WinDLL("user32"), pc_schermo._pg
+    p = subprocess.Popen([sys.executable, "-c", "import ctypes, sys; sys.exit(ctypes.windll.user32.MessageBoxW(None, 'Vuoi continuare?', 'Clic perso', 0x10024))"], creationflags=0x08000000)
+    for _ in range(60):
+        time.sleep(0.1)
+        if (h := u.FindWindowW(None, "Clic perso")) and u.GetForegroundWindow() == h:
+            break
+    persi = []
+
+    def senza(*a, **k):
+        mano = vero(*a, **k)
+
+        class Sordo:
+            def __getattr__(self, n):
+                return (lambda *b, **c: persi.append(n)) if n == "click" else getattr(mano, n)
+        return Sordo()
+
+    r = J("elementi")
+    si = re.search(r"pulsante[^«\n]{0,3}: ?(\S+)", str(r.get("testo") or ""))
+    pc_schermo._pg = senza
+    try:
+        r = J("clicca_elemento", nome=si.group(1) if si else "Yes")
+        try:
+            p.wait(3)
+        except subprocess.TimeoutExpired:
+            pass
+        ver(p.poll() == 6 and len(persi) == 1 and r["ok"] and "fatto senza" in str(r), "il clic su un messaggio si perde: lo preme da dentro, una volta", (p.poll(), persi, breve(r)))
+        f = P.Finestra("Prova Sordo", 420, 260, P.VERDE, "gestionale")
+        gia = len(f.eventi("esporta")) + len(f.eventi("scheda"))
+        J("nuova")
+        r = J("clicca_elemento", nome="Ricalcola tutto")
+        time.sleep(0.5)
+        ver(not f.eventi("ricalcolo") and len(persi) == 2 and len(f.eventi("esporta")) + len(f.eventi("scheda")) == gia, "un pulsante qualunque non lo ripreme: potrebbe fare la cosa due volte", breve(r))
+        f.chiudi()
+    finally:
+        pc_schermo._pg = vero
+        if p.poll() is None:
+            p.kill()
+
+
+def _intrusa(P):
+    """Proprio mentre Jack clicca si apre da sola una finestra nera (una manutenzione di Windows): gli rubava il primo piano, il clic si perdeva e leggeva quella."""
+    from app import pc_schermo
+    J, ver, breve, vero, aperte = P.J, P.ver, P.breve, pc_schermo._pg, []
+    f = P.Finestra("Prova Intrusa", 300, 200, P.VERDE, "gestionale")
+    J("nuova")
+    r = J("elementi")
+    ver("2026/" in _testo(r), "legge il gestionale", breve(r))
+
+    def con_l_intrusa(*a, **k):
+        mano = vero(*a, **k)
+
+        class Disturbato:
+            def __getattr__(self, n):
+                if n != "click" or aperte:
+                    return getattr(mano, n)
+
+                def click(*b, **c):
+                    aperte.append(subprocess.Popen(["cmd.exe", "/c", "title Manutenzione & ping -n 9 127.0.0.1 >nul"], creationflags=0x10))   # una finestra sua
+                    time.sleep(1.2)   # il clic si perde: davanti c'e' lei
+                return click
+        return Disturbato()
+
+    pc_schermo._pg = con_l_intrusa
+    try:
+        r = J("clicca_elemento", nome="2026/003")
+        ver(r["ok"] and "2026/" in _testo(r) and "lasciata dietro" in _testo(r), "una finestra nera si apre a meta' del clic: torna al programma, e lo dice", breve(r))
+        r = J("clicca_elemento", nome="Archivio > Nuovo cliente...")
+        ver(r["ok"] and _ultimo(f, "scheda", "aperta") == "aperta", "e il lavoro va avanti", breve(r))
+        J("premi_tasti", tasti="esc")
+    finally:
+        pc_schermo._pg = vero
+        for p in aperte:
+            p.kill()
+    f.chiudi()
+
+
 def finestre(P):
     J, ver, breve = P.J, P.ver, P.breve
     a, b = P.Finestra("Prova Sinistra", 120, 120, P.VIOLA, SI_ALLARGA="1"), P.Finestra("Prova Destra", 300, 200, P.VERDE, SI_ALLARGA="1")
@@ -148,6 +228,8 @@ def finestre(P):
         ver(r["ok"] and abs(d[0] - (x + w // 2)) < 16, "calcolatrice a destra", (breve(r), d, area))
         J("chiudi", cosa="Blocco note", senza_salvare=True), J("chiudi", cosa="Calcolatrice")
         _avvisi(P)
+        _clic_perso(P)
+        _intrusa(P)
     J("fine")
 
 
@@ -245,6 +327,41 @@ def stampa(P):
     r = _file(P, "stampa", cartella="Desktop", file=["mare prova.jpg"], stampante="una che non esiste davvero")
     ver(not r["ok"] and ("stampant" in str(r)), "una stampante che non c'e': lo dice, e non stampa altrove", breve(r))
     for nome in ("mare prova.jpg", "torre prova.png", "nota prova.txt", "insieme prova.pdf", "foto prova.pdf"):
+        (qui / nome).unlink(missing_ok=True)
+
+
+def foto(P):
+    """Una foto in un altro formato, piu' piccola, dall'iPhone; e la foto dello schermo salvata in un file («fammi una foto dello schermo e salvala sul desktop», 24/12/2026)."""
+    ver, breve, qui = P.ver, P.breve, _vere()["desktop"]
+    from PIL import Image
+    qui.mkdir(exist_ok=True)
+    Image.effect_noise((2400, 1600), 60).convert("RGB").save(qui / "gatto prova.jpg", quality=92)
+    r = _file(P, "converti", cartella="Desktop", file=["gatto prova.jpg"], formato="png")
+    with Image.open(qui / "gatto prova.png") as im:
+        ver(r["ok"] and (im.format, im.size) == ("PNG", (2400, 1600)) and (qui / "gatto prova.jpg").is_file(), "una foto in PNG, e l'originale resta", breve(r))
+    r = _file(P, "converti", cartella="Desktop", file=["gatto prova.jpg"], lato=1200, **{"in": "Desktop/Da mandare prova"})
+    with Image.open(qui / "Da mandare prova" / "gatto prova.jpg") as im:
+        ver(r["ok"] and im.size == (1200, 800), "rimpicciolita per la mail", breve(r))
+    r = _file(P, "annulla")
+    ver(r["ok"] and not (qui / "Da mandare prova").exists(), "e si annulla", breve(r))
+    (qui / "iphone prova.heic").write_bytes(Path(__file__).with_name("foto_iphone.heic").read_bytes())   # girata come le fa un telefono: rossa in alto a destra
+    r, q = _file(P, "converti", cartella="Desktop", file=["iphone prova.heic"], formato="jpg"), qui / "iphone prova.jpg"
+    if q.is_file():
+        with Image.open(q) as im:
+            im.load()
+            ver(im.size == (120, 160) and im.convert("RGB").getpixel((112, 6))[0] > 180 and im.getexif().get_ifd(0x8769).get(0x9003) == "2025:08:14 18:30:00", "una foto dell'iPhone: dritta, con la data dello scatto",
+                (im.size, im.convert("RGB").getpixel((112, 6)), dict(im.getexif().get_ifd(0x8769))))
+    else:
+        ver("non sa aprire le foto HEIC" in str(r) and not SU_MAC, "una foto dell'iPhone che questo computer non sa aprire: lo dice", breve(r))
+    print("     dall'iPhone:", breve(r)[:260], flush=True)
+    r = P.J("guarda", salva={"in": "Desktop", "nome": "schermo prova"})
+    if r["ok"]:
+        with Image.open(qui / "schermo prova.png") as im:
+            im.load()
+            ver(r.get("salvata") and im.width >= r["larghezza"] and len(im.convert("L").getcolors(256) or range(300)) > 3, "la foto dello schermo sul desktop, grande com'e'", (im.size, r.get("salvata"), r.get("non_salvata")))
+    else:
+        print("     qui lo schermo non si fotografa:", breve(r)[:200], flush=True)
+    for nome in ("gatto prova.jpg", "gatto prova.png", "iphone prova.heic", "iphone prova.jpg", "schermo prova.png"):
         (qui / nome).unlink(missing_ok=True)
 
 

@@ -709,8 +709,20 @@ _E_POI_COM_E = re.compile(r"(?i)\W*fatto\s*[!.,:]+\s*(?:(?:e|ora|adesso|poi)\s+)
                          r"c'è|c'e'|ci\s+sono|resta|restano|rimane|rimangono|non\s+(?:hai|c'è|ci\s+sono))")
 
 
+# «Qual è il file più grande?» «Fatto: video.mp4 è il più grande»: risponde, non dice di aver fatto qualcosa. Rimandata indietro, un'AI piccola la riscriveva peggio (24/12/2026).
+_FATTO_E_COM_E = re.compile(r"(?i)\W*fatto\s*[!.,:]+\s*[^!?\n]{0,160}?(?<![\w'’])(?:è|e'|sono|occupa|pesa|misura|costa|dura|scade|vale|si\s+trova|si\s+chiama|comincia|inizia|finisce|parte|arriva)(?!\w)"
+                            r"(?!\s+(?:(?:già|gia'|appena|ora|adesso|tutto|tutti|tutte)\s+)?(?:stat[oaie]\b|pront[oaie]\b|a\s+posto\b|" + _FATTO_FUORI + r"|creat|salvat|aggiunt|mess[oaie]\b|scritt|fatt[oaie]\b))")
+_VUOLE_SAPERE = re.compile(r"(?i)^\W*(?:(?:jack|ciao|senti|scusa|dimmi|e|ma|mi\s+(?:dici|sai\s+dire)|sai(?:\s+dirmi)?|vorrei\s+sapere)\W+){0,3}(?:in\s+|a\s+|da\s+|di\s+|con\s+|per\s+)?"
+                           r"(?:(?:qual|qual[ei]|quant[oaie]|dove|quando|chi|che|cosa|come)(?!\w)|(?:dov|cos|quant|com)['’])")
+
+
+def solo_una_domanda(messaggio) -> bool:
+    """Vuole sapere una cosa com'e' («qual è il file più grande?»), e non chiede di farne nessuna."""
+    return isinstance(messaggio, str) and bool(_VUOLE_SAPERE.match(messaggio)) and not ordina(messaggio)
+
+
 def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=frozenset(),
-                 promesse: bool = True, usate=None, pc: bool = False, lavoro=None, paga_lui: bool = False) -> str:
+                 promesse: bool = True, usate=None, pc: bool = False, lavoro=None, paga_lui: bool = False, domanda: bool = False) -> str:
     """La frase in cui Jack dice di aver fatto un'azione fuori dalla chat («Ho mandato il messaggio a Marco», «ho
     scritto a Giulia», «ho pagato la bolletta») o promette di farsi vivo piu' tardi («ti avviso domani»), e nessuno
     strumento riuscito la copre; "" se non c'e'.
@@ -722,6 +734,7 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
     pc=True: c'e' un PC in gioco, «ho chiuso» e «ho spento» li controlla azioni_pc.frase_falsa (sa quale tasto chiude).
     lavoro: l'utente voleva un testo e nella risposta c'e' (testo_in_chat.consegna): «ho modificato la mail cosi'» e' vero.
     paga_lui: ha pagato l'utente e l'ha detto lui: «ho pagato la cena» e' il messaggio per Marco (pagamenti_detti.lo_dice_lui).
+    domanda: l'utente vuole solo sapere una cosa, e uno strumento ha guardato: «fatto: è il più grande» e' la risposta.
     Non contano le negazioni («non l'ho mandato»), le offerte («se vuoi, appena l'ho salvato...»), le domande e il
     codice."""
     if not isinstance(testo, str):
@@ -740,6 +753,8 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
     for n, (m, tipo) in enumerate(trovate):
         prima = testo[max(0, m.start() - 60):m.start()]
         if pc and tipo == "fatto" and _FATTO_PC.search(m.group(0)):
+            continue
+        if domanda and tipo == "fatto" and _FATTO_E_COM_E.match(testo, m.start()):
             continue
         if tipo == "promessa":
             if _OFFRE_DI_FARE.search(prima) or re.search(r"\bTu\s*:\s*$", prima):   # «Mare 01:30 Tu: ti chiamo dopo»: e' la riga della chat, non Jack
@@ -1451,7 +1466,8 @@ def _detta_a_vuoto(stato: dict, testo, lavoro=_DA_CAPIRE) -> str:
     return _frase_fatta(testo, _azioni_fatte(stato), stato.get("fatte_prima") or (), chieste,
                         promesse=not (_IN_LAVORO.get() or _MANO.get()),
                         usate=_usati_ora(stato) | set(stato.get("usate_prima") or ()),
-                        pc=_pc_in_gioco(stato), lavoro=lavoro, paga_lui=bool(stato.get("paga_lui"))) or (
+                        pc=_pc_in_gioco(stato), lavoro=lavoro, paga_lui=bool(stato.get("paga_lui")),
+                        domanda=bool(_usati_ora(stato)) and solo_una_domanda(_parole_sue(stato))) or (
                             _frase_pc(stato, testo) or _frase_pagata(stato, testo) or _detta_fatta(stato, testo) or _frase_online(stato, testo))
 
 

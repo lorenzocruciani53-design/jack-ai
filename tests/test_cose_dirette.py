@@ -7,6 +7,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import time
 
 RADICE = pathlib.Path(__file__).resolve().parents[1]
 os.environ.update({r.split("=", 1)[0].strip(): "" for r in (RADICE / ".env.example").read_text("utf-8").splitlines()
@@ -19,7 +20,9 @@ sys.path.insert(0, str(RADICE))
 import asyncio  # noqa: E402
 import json  # noqa: E402
 
-from app import ai_router as R, collegamento_pc, file_pc as F, giri_a_vuoto, lavoro_pc, pc_strumenti, ragionamento  # noqa: E402
+from PIL import Image  # noqa: E402
+
+from app import ai_router as R, collegamento_pc, file_pc as F, giri_a_vuoto, insieme, lavoro_pc, pc_strumenti, ragionamento  # noqa: E402
 
 esiti = []
 
@@ -40,7 +43,7 @@ pc_strumenti.Path.home = F.Path.home
 pc_strumenti._di_sistema = lambda p: "Windows" in p.parts and BASE not in p.parents
 F._VERE.update(desktop=S, download=D, documenti=DOC, immagini=IMM)
 BUTTATI = []
-F._nel_cestino = lambda p: (BUTTATI.append(p.name), p.rename(BASE / f"buttato_{len(BUTTATI)}"))[0]
+F._nel_cestino = lambda p: (BUTTATI.append(p.name), p.rename(BASE / f"buttato_{time.time_ns()}"))[0]
 VERSIONE, FINESTRE = ["18"], ["Gestionale Officina Verdolini", "Calcolatrice", "Senza titolo - Blocco note"]
 ARRIVATI, SCHEDE, SCELTA = [], [], ["si"]
 
@@ -69,6 +72,14 @@ async def chiedi(utente, pc, azione, a=None, attesa=0):
         return {"ok": True, "esito": "chiuso", "testo": "CHIUSO e controllato: la sua finestra; adesso non c'e' piu'.", "chiuse": [{"nome": f, "dove": ""}], "restano": [], "dove": ""}
     if azione == "schermo_apri" and "photoshop" in str(a.get("cosa")).lower():
         return {"ok": False, "errore": "Non riesco ad aprire «Photoshop»: su questo PC non c'e' un programma, un file o una finestra aperta che si chiama cosi'."}
+    if azione == "schermo_apri" and "Contratto affitto" in str(a.get("cosa")):
+        return {"ok": True, "testo": "Aperto. Finestra «Contratto affitto.txt - Blocco note»:\nContratto di locazione. Scade il 31 agosto 2027."}
+    if azione == "schermo_guarda":   # dalla versione 18 la foto la sa anche salvare
+        segno = insieme.ADESSO.set(insieme.chi_da(a))   # come sul PC: «annulla» vale nella chat che l'ha fatta
+        try:
+            return {"ok": True, "immagine": "data:image/jpeg;base64,/9j/", **(F.salva_foto(Image.new("RGB", (64, 40), "navy"), a["salva"]["in"], a["salva"]["nome"]) if a.get("salva") and VERSIONE[0] >= "18" else {})}
+        finally:
+            insieme.ADESSO.reset(segno)
     if azione == "schermo_premi_tasti" and "invo" in str(a.get("tasti")):
         return {"ok": False, "errore": "Tasto sconosciuto: invo."}
     if azione.startswith("browser_"):
@@ -400,6 +411,25 @@ r = asyncio.run(senza_risposta({"finestre": [], "cartella_sua": False}))
 ver(len(r) >= 2 and all(x is True for x in r), "sul PC gli strumenti restano a ogni tentativo", r)
 r = asyncio.run(senza_risposta(None))
 ver(r[:1] == [True] and False in r, "in una chat normale si prova anche senza, come prima", r)
+
+# ------------------------------------------------------------------ «fammi una foto dello schermo e salvala sul desktop»: in chat c'era, il file no (24/12/2026)
+R.media.salva_media = lambda *_a: "/media/schermo.jpg"
+r = jack("Fammi una foto dello schermo e salvala sul desktop.", [("pc_foto_schermo", {"spiegazione": "foto"})], "La foto dello schermo è sul desktop: si vede il gestionale.")
+nate = sorted(S.glob("Screenshot *.png"))
+ver(len(nate) == 1 and "FATTO, controllato" in strumento() and "Desktop/Screenshot" in strumento() and "sul desktop" in r["reply"] and any("Creato «Screenshot" in x for x in ricevute(r)), "una chiamata sola: la foto in chat e il file sul desktop",
+    (nate, strumento(), r["reply"], ricevute(r)))
+r = jack("Annulla", [("pc_file_cambia", {"azione": "annulla"})], "Tolta.")
+ver(not nate[0].exists(), "e si annulla come ogni file", (strumento(), r["reply"]))
+r = jack("Fai una schermata e salvala nella cartella Assistenza sul desktop col nome «errore stampante».", [("pc_foto_schermo", {})], [("pc_foto_schermo", {"salva_in": "Desktop/Assistenza"})], "Fatto: è in Desktop/Assistenza.")
+ver((S / "Assistenza" / "errore stampante.png").is_file() and "salva_in" in strumento(0) and sum(n == "schermo_guarda" for n, _a in ARRIVATI) == 1, "una cartella sua: la scrive l'AI, e il nome e' quello detto", (strumento(0), ARRIVATI))
+r = jack("Fammi vedere lo schermo", [("pc_foto_schermo", {"salva_in": "Desktop"})], "Eccolo.")
+ver(not any(a.get("salva") for _n, a in ARRIVATI) and "non dirgli di salvarla" in strumento(), "la vuole solo vedere: nessun file", ARRIVATI)
+r = jack("Fammi una foto dello schermo e salvala sul desktop.", [("pc_foto_schermo", {})], "La vedi qui sotto; sul desktop non posso metterla.", modo="piano")
+ver(not any(a.get("salva") for _n, a in ARRIVATI) and not list(S.glob("Screenshot *.png")), "in Pianificazione non si crea niente", ARRIVATI)
+VERSIONE[0] = "17"
+r = jack("Fammi una foto dello schermo e salvala sul desktop.", [("pc_foto_schermo", {})], "La vedi qui sotto.")
+ver("Il FILE pero' non c'e'" in strumento() and "versione" in strumento(), "un Jack di prima non lo sa fare: lo dice, non lo da' per fatto", strumento())
+VERSIONE[0] = "18"
 
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)

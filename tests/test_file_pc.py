@@ -157,6 +157,50 @@ ver(r["ok"] and (S / "da incassare (2).txt").read_text() == "nuovo" and "Rossett
 r = fai(azione="scrivi", file="Desktop/da incassare.txt", testo="nuovo", sostituisci=True)
 ver(r["ok"] and (S / "da incassare.txt").read_text() == "nuovo" and cestino == ["da incassare.txt"], "se si vuole sostituirlo, il vecchio va nel cestino", (r, cestino))
 ver(not fai(azione="scrivi", file="Desktop/x.bat", testo="del *")["ok"] and not fai(azione="scrivi", file="Desktop/x.docx", testo="a")["ok"], "programmi e documenti di Word no")
+
+# «Nel diario aggiungi in fondo la riga…»: il resto del file resta byte per byte com'era, con le sue lettere e i suoi a capo
+def aggiunge(nome, prima: bytes, testo, dopo: bytes | None, che, **altro):
+    p = DOC / nome
+    p.write_bytes(prima)
+    r = fai(azione="scrivi", file=altro.pop("file", f"Documenti/{nome}"), testo=testo, in_fondo=True, **altro)
+    ver((p.read_bytes() == dopo and r["ok"]) if dopo is not None else (not r["ok"] and p.read_bytes() == prima), che, (r, p.read_bytes()[-120:]))
+    return r
+
+
+DIARIO = "20 dicembre: l'auto dal meccanico\n22 dicembre: è rimasta contenta\n"
+RIGA = "24 dicembre: chiamato l'idraulico"
+r = aggiunge("diario.txt", DIARIO.encode(), RIGA, (DIARIO + RIGA + "\n").encode(), "una riga in fondo")
+ver("1 riga" in r["testo"] and RIGA in r["testo"], "e dice come finisce adesso", r)
+r = fai(azione="scrivi", file="Documenti/diario.txt", testo=RIGA, in_fondo=True)
+ver(r["quanti"] == 0 and (DOC / "diario.txt").read_text(encoding="utf-8").count(RIGA) == 1, "ripetuta subito dopo, non la mette due volte", r)
+r = fai(azione="annulla")
+ver(r["ok"] and (DOC / "diario.txt").read_bytes() == DIARIO.encode() and "diario.txt" not in cestino, "annulla toglie solo quella riga, e il file resta al suo posto", (r, cestino))
+aggiunge("diario.txt", DIARIO.replace("\n", "\r\n").encode("cp1252"), RIGA, (DIARIO + RIGA + "\n").replace("\n", "\r\n").encode("cp1252"), "un file di Windows di una volta: le sue lettere e i suoi a capo")
+aggiunge("diario.txt", "uno\ndue".encode(), "tre\nquattro", "uno\ndue\ntre\nquattro".encode(), "senza l'a capo alla fine, non lo si aggiunge")
+aggiunge("diario.txt", b"\xff\xfe" + "uno\r\n".encode("utf-16-le"), "è", b"\xff\xfe" + "uno\r\nè\r\n".encode("utf-16-le"), "un file in UTF-16")
+aggiunge("diario.txt", b"\xef\xbb\xbfuno\n", "due", b"\xef\xbb\xbfuno\ndue\n", "un file col segno all'inizio (BOM)")
+aggiunge("diario.txt", "caffè\r\n".encode("cp1252"), "→ latte", "caffè\r\n→ latte\r\n".encode(), "una lettera che il suo alfabeto non ha: stesse parole, in UTF-8")
+aggiunge("diario.txt", DIARIO.encode(), DIARIO + RIGA, (DIARIO + RIGA + "\n").encode(), "se riscrive tutto con la riga in fondo, si prende solo la riga")
+aggiunge("diario.txt", (DIARIO + "\n\n").encode(), DIARIO.strip() + "\n" + RIGA, (DIARIO + "\n\n" + RIGA + "\n").encode(), "anche se le righe vuote le ha perse per strada")
+r = aggiunge("diario.txt", DIARIO.encode(), DIARIO, DIARIO.encode(), "se riscrive quello che c'e' gia' non cambia niente")
+ver(r["quanti"] == 0, "e lo dice", r)
+aggiunge("vuoto.txt", b"", "prima riga", ("prima riga" + ("\r\n" if F.WINDOWS else "\n")).encode(), "in un file vuoto")
+aggiunge("pagina.html", b"<html></html>", "ciao", None, "in fondo a una pagina web no: la romperebbe")
+aggiunge("foto.txt", b"a\x00b\x00\x01", "ciao", None, "un file che non e' di testo non si tocca")
+r = aggiunge("diario.txt", DIARIO.encode(), RIGA, None, "sul Desktop non c'e': dice dove sta, e non ne fa un altro", file="Desktop/diario.txt")
+ver("Documenti/diario.txt" in r["errore"], "col percorso giusto", r)
+r = fai(azione="scrivi", file="diario.txt", testo=RIGA, in_fondo=True)
+ver(r["ok"] and (DOC / "diario.txt").read_bytes().endswith((RIGA + "\n").encode()), "senza dire dove, lo trova", r)
+(DOC / "diario.txt").write_bytes((DOC / "diario.txt").read_bytes() + b"scritto da me\n")
+r = fai(azione="annulla")
+ver(not r["ok"] and (DOC / "diario.txt").read_bytes().endswith(b"scritto da me\n"), "se intanto ci ha scritto l'utente, annulla non tocca niente", r)
+r = fai(azione="scrivi", file="Desktop/lista nuova.txt", testo="pane", in_fondo=True)
+ver(r["ok"] and (S / "lista nuova.txt").read_text(encoding="utf-8").strip() == "pane", "se non c'e' da nessuna parte lo fa nuovo", r)
+r = fai(azione="scrivi", file="Documenti/diario.txt", testo="altro", in_fondo=True, prova=True)
+ver(r.get("prova") and "altro" in r["testo"] and b"altro" not in (DOC / "diario.txt").read_bytes(), "la prova non scrive", r)
+for n in ("diario.txt", "vuoto.txt", "pagina.html", "foto.txt"):
+    (DOC / n).unlink()
+(S / "lista nuova.txt").unlink()
 r = fai(azione="cestina", file=["da incassare (2).txt"], cartella="Desktop")
 ver(r["ok"] and not (S / "da incassare (2).txt").exists() and "Ripristina" in r["testo"], "si butta solo nel cestino", r)
 ver(not fai(azione="annulla")["ok"], "e quello lo si riprende da li'")

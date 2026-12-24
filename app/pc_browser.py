@@ -558,22 +558,31 @@ LARGA, ALTA = 1200, 750   # la misura di una pagina da computer: in una finestra
 def _a_misura(m: dict) -> None:
     """Quattro finestre affiancate sono piccole, e i siti ci metterebbero la versione da telefono, con mezzo avviso fuori vista. La
     pagina si crede in una finestra da computer e si vede rimpicciolita. Se l'utente la allarga (deve entrare, pagare) torna
-    normale: si riguarda a ogni gesto e ogni secondo."""
+    normale: si riguarda a ogni gesto e ogni secondo.
+
+    Quale scheda e' rimpicciolita si ricorda scheda per scheda: tornando a quella di prima Jack la credeva grande, e ogni clic cadeva di fianco (24/12/2026)."""
     try:
         f = _cdp("Browser.getWindowForTarget", {"targetId": m["target"]}, attesa=10).get("bounds") or {}
         misura = (f.get("width"), f.get("height"), m["sessione"])
         if not f.get("width") or misura == m.get("misura"):
             return
-        if m["scala"] != 1:
+        piccole = m.setdefault("piccole", set())
+        if m["sessione"] in piccole or m["scala"] != 1:
             _cdp("Emulation.clearDeviceMetricsOverride", {}, m["sessione"], 10)
-            m["scala"] = 1
-        g = _js(m, "/*jack:misure*/({w: innerWidth, h: innerHeight})") or {}
-        w, h = g.get("w") or 0, g.get("h") or 0
+            piccole.discard(m["sessione"])
+        m["scala"] = 1
+        for _ in range(8):   # la pagina ci mette un attimo a tornare com'e' la finestra: finche' si crede piu' larga di lei, quella misura non vale
+            g = _js(m, "/*jack:misure*/({w: innerWidth, h: innerHeight})") or {}
+            w, h = g.get("w") or 0, g.get("h") or 0
+            if w <= f["width"] + 20:
+                break
+            time.sleep(0.05)
         if w and h and (w < 900 or h < 560):
             scala = min(w / LARGA, h / ALTA, 1)
             _cdp("Emulation.setDeviceMetricsOverride", {"width": round(w / scala), "height": round(h / scala), "deviceScaleFactor": 0,
                                                         "mobile": False, "scale": scala}, m["sessione"], 10)
             m["scala"] = scala
+            piccole.add(m["sessione"])
         m["misura"] = misura
     except Domanda:
         raise
@@ -886,8 +895,10 @@ def _da_ricordare(m: dict, prima: dict | None, adesso) -> None:
 
 
 def _dove_puo_stare(m: dict, dati: dict, parole=()) -> str:
-    """Cercata e non trovata: nella pagina di ogni prodotto, o in un'altra pagina di questo sito."""
-    return pc_pagina.dentro_ogni_prodotto(_vista(m)) or pc_pagina.altre_pagine({**(m.get("vista") or {}), "url": dati.get("url") or (m.get("vista") or {}).get("url")}, parole)
+    """Cercata e non trovata: nella pagina di ogni prodotto, coi risultati della ricerca del sito, o in un'altra pagina di questo sito."""
+    qui = {**(m.get("vista") or {}), "url": dati.get("url") or (m.get("vista") or {}).get("url")}
+    casella = pc_pagina.cercalo_li(qui)
+    return pc_pagina.dentro_ogni_prodotto(_vista(m)) or casella + pc_pagina.altre_pagine(qui, parole, giuste=bool(casella))
 
 
 _LINGUE = {"en": "inglese", "fr": "francese", "de": "tedesco", "es": "spagnolo", "pt": "portoghese", "nl": "olandese", "pl": "polacco", "ru": "russo", "ar": "arabo", "zh": "cinese", "ja": "giapponese",
@@ -1338,8 +1349,9 @@ def _trova(m: dict, numero, nome: str, elenco: dict | None = None) -> dict:
     if not trovati and _premuto_adesso(m, nome):
         raise _non_c_e_piu(m, nome, "")
     if not trovati:
+        tutta = _leggi_pagina(m)
         raise ErroreBrowser(f"Nella pagina non c'è «{nome}»: rileggi con pc_browser_elementi."
-                            + pc_pagina.somiglianti(_leggi_pagina(m)["elementi"], voluto))
+                            + (pc_pagina.somiglianti(tutta["elementi"], voluto) or pc_pagina.cercalo_li(tutta)))
     raise ErroreBrowser(f"Di «{nome}» ce n'è più d'uno: di' quale col numero.\n" + _mostra(m, {**dati, "elementi": trovati}, dopo=True))
 
 
@@ -1690,6 +1702,25 @@ def _gia_cosi(e: dict, voluto) -> str:
     return f"«{str(e.get('n') or '')[:50]}» era gia' cosi' ({str(e['s']).split(',')[0]}): non l'ho toccata"
 
 
+def _torna_ai_risultati(m: dict, nome: str) -> None:
+    """Aveva cercato «La luna e i falò», e un clic di troppo («Catalogo», il logo) l'ha riportato alla pagina di partenza: quello che vuole adesso li' non c'e', e i risultati li ha persi
+    senza accorgersene. Un'AI vera non si e' piu' ritrovata: venti passi e niente prenotazione (24/12/2026). Ci si torna una volta, e si dice."""
+    adesso, viste = m.get("vista") or {}, m.get("viste") or []
+    qui = next((i for i, p in enumerate(viste) if p["url"] == str(adesso.get("url") or "")), None)
+    dove = next((p for p in reversed(viste[qui + 1:]) if pc_pagina.RISULTATI.search(p["url"])), None) if qui is not None else None
+    if not dove or dove["url"] in m.setdefault("gia_tornato", set()) or _premuto_adesso(m, nome):
+        return
+    if any(e.get("v") and not e.get("p") and e.get("t") in ("campo di testo", "area di testo") for e in adesso.get("elementi") or []):
+        return   # qui ha gia' ricominciato a scrivere
+    m["gia_tornato"].add(dove["url"])
+    if _cdp("Page.navigate", {"url": dove["url"]}, m["sessione"], 40).get("errorText"):
+        return
+    _pagina_pronta(m)
+    _niente_cookie(m)
+    raise ErroreBrowser(f"Nella pagina non c'era «{nome}» (pc_browser_clicca): un clic ti aveva riportato alla pagina di partenza, e i risultati di quello che avevi cercato non c'erano piu'. "
+                        "Ci sono tornato. Scegli da qui quello che vuole l'utente: il resto si fa nella pagina di quella cosa.\n" + _elenco(m, dopo=True) + _si_legge(m, m["vista"], {}))
+
+
 def _solo_clic(a: dict, nome: str, voluto: bool) -> dict:
     return {**{k: v for k, v in a.items() if k not in ("numero", "testo", "sostituisci", "invio")}, "nome": nome, "acceso": voluto}
 
@@ -1729,6 +1760,7 @@ def _clicca(m: dict, a: dict) -> dict:
         except ErroreBrowser:
             e = _torna_dove_era(m, a)
             if e is None:
+                _torna_ai_risultati(m, str(a.get("nome") or ""))
                 raise
         if (detto := _da_scriverci(e, a)):
             return _scrivi(m, detto)
@@ -1806,6 +1838,7 @@ def _scrivi(m: dict, a: dict) -> dict:
         e = _quale(m, a) if a.get("numero") or str(a.get("nome") or "").strip() else None
     except ErroreBrowser:
         if a.get("file") or not (voce := _scelta_detta(m, testo)):
+            _torna_ai_risultati(m, str(a.get("nome") or ""))
             raise
         return _clicca(m, _solo_clic(a, voce["n"], True))
     if e and e.get("t") in ("casella", "scelta") and testo.strip() and not a.get("file"):   # «si'» in una casella vuol dire spuntarla

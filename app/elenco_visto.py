@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from urllib.parse import quote_plus, unquote
 
-from . import pc_pagina
+from . import chi_paga, pc_pagina
 
 SI_SCRIVE = ("campo di testo", "area di testo", "menu a tendina", "cursore")
 _CAMPI = ("campo di testo", "area di testo")
@@ -21,6 +21,7 @@ _SI_SPUNTA = ("casella", "scelta")
 _RIGA = re.compile(r"(?m)^[ \t]*(\d{1,4})\. (pulsante|campo di testo|area di testo|campo file|link|voce di elenco|voce di menu|voce|scheda|casella|scelta|menu a tendina|cursore|riga|testo): (.*)$")
 _CONTIENE = re.compile(r" \(contiene «(.*?)»\)")
 _COM_E = re.compile(r"\(((?:non )?(?:spuntata|scelta)|a meta')\)")
+_APERTA = re.compile(r"\((aperta)\)")
 _TITOLO = re.compile(r"(?:Adesso, finestra|Finestra|Browser di Jack, mano \d{1,3}:|Mano \d{1,3}:) «(?P<t>[^»\n]{0,300})»(?: \((?P<u>https?://[^\s)]{1,600})\))?")
 _SOLO_NUMERO = re.compile(r"(?i)^\s*(?:n(?:umero|\.|°)?\s*|#\s*)?(\d{1,4})\s*[.):]?\s*$")
 _COL_NUMERO = re.compile(r"^\s*(\d{1,4})\.\s+\S")
@@ -44,7 +45,7 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         return
     testo, nuovo = str(esito.get("testo") or esito.get("errore") or ""), {}
     for m in _RIGA.finditer(testo):
-        dentro = _CONTIENE.search(m[3]) or (_COM_E.search(m[3]) if m[2] in _SI_SPUNTA else None)
+        dentro = _CONTIENE.search(m[3]) or (_COM_E.search(m[3]) if m[2] in _SI_SPUNTA else _APERTA.search(m[3]) if m[2] == "scheda" else None)
         nuovo.setdefault(int(m[1]), (m[2], _nome(m[3]), dentro[1] if dentro else ""))
     if titolo := _TITOLO.match(testo[testo.rfind("\n\nAdesso, finestra «") + 1:].lstrip() if "\n\nAdesso, finestra «" in testo else testo):
         chi = _chiave(azione, pc, a)
@@ -52,11 +53,25 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         stato.setdefault("dove_pc", {})[chi] = titolo["u"] or ""
     if not nuovo:
         return
+    stato.setdefault("schede_viste", set()).update(v[1] for v in nuovo.values() if v[0] == "scheda" and v[2])
     tutti, chi = stato.setdefault("elenchi_pc", {}), _chiave(azione, pc, a)
     stato["elenco_davanti"] = chi
     prima = tutti.get(chi) or {}
     a_meta = bool((a or {}).get("cerca")) or not esito.get("ok")
     tutti[chi] = {**prima, **nuovo} if a_meta and all(prima[n][1] == v[1] for n, v in nuovo.items() if n in prima) else nuovo
+
+
+# Le schede in alto di Word o di Excel sono pulsanti, non pagine: dietro «Inserisci» non c'e' niente da leggere.
+_NASTRO = re.compile(r"(?i)(?:home|inserisci|insert|disegno|draw|layout(?: di pagina)?|page layout|visualizza|view|revisione|review|formule|formulas|einfügen|ansicht|insertion|affichage|insertar|vista|inserir|exibir)")
+
+
+def schede_chiuse(stato: dict) -> list[str]:
+    """Le schede della finestra che ha davanti e che non ha mai aperto: quello che cerca puo' stare li' («Iscritti», «Corsi», «Cassa»). Quelle di un browser sono altre pagine: no."""
+    chi = stato.get("elenco_davanti") or ("", "", "")
+    schede = [v[1] for v in ((stato.get("elenchi_pc") or {}).get(chi) or {}).values() if v[0] == "scheda" and 1 < len(v[1]) <= 40] if chi[0] == "schermo" else []
+    if not 1 < len(schede) <= 15 or sum(bool(_NASTRO.fullmatch(s)) for s in schede) > 1 or chi_paga._TITOLO_DI_BROWSER.search(str((stato.get("titoli_pc") or [""])[-1])):
+        return []
+    return [s for s in dict.fromkeys(schede) if s not in (stato.get("schede_viste") or ())]
 
 
 def _elenco(stato: dict, nome: str, a: dict) -> dict:

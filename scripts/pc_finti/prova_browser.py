@@ -6,6 +6,7 @@ cookie, finestrelle «OK / Annulla», schede nuove, scaricamenti, menu a tendina
 
     python scripts/pc_finti/prova_browser.py                 su questo computer, senza aprire finestre
     python scripts/pc_finti/prova_browser.py --finestre      col browser acceso da Jack, come a casa dell'utente (PC finti)
+    python scripts/pc_finti/prova_browser.py --piccola       in una finestra piccola, dove Jack rimpicciolisce la pagina
     JACK_APP=<cartella> python scripts/pc_finti/prova_browser.py    un'altra versione di Jack, per confrontare
 """
 from __future__ import annotations
@@ -166,6 +167,11 @@ PAGINE = {
        + "<button onclick=\"this.after(document.title+' nel carrello')\">Aggiungi al carrello</button>" for i, n, c, taglie, finite in (
            ("vento", "Vento 2", "39,90", ("40", "41", "42"), ()), ("sprint", "Sprint 5", "44,90", ("42", "43", "44"), ("43",)), ("passo", "Passo Leggero", "49,90", ("42", "43"), ()),
            ("falco", "Falco Pro", "129,00", ("43", "44"), ()))},
+    # una biblioteca: si cerca il titolo, e si prenota nella pagina del libro
+    "/biblio": "<title>Biblioteca</title><nav><a href='/biblio'>Catalogo</a> <a href='/biblio/tessera'>La tua tessera</a></nav><h1>Cerca nel catalogo</h1><form action='/biblio/cerca'><input name=q "
+               "placeholder='Titolo, autore o argomento'><button>Cerca</button></form><p>Più letti questo mese</p>",
+    "/biblio/cerca": "<title>Risultati</title><nav><a href='/biblio'>Catalogo</a></nav><h1>2 risultati</h1><p><a href='/biblio/1'>La luna e i falò</a> Pavese</p><p><a href='/biblio/2'>La casa in collina</a> Pavese</p>",
+    "/biblio/tessera": "<title>Tessera</title><h1>La tua tessera</h1>", "/biblio/1": "<title>La luna e i falò</title><h1>La luna e i falò</h1><button onclick=\"this.after(' Prenotato')\">Prenota questo libro</button>",
     # un sito pieno («torna tra poco»), uno che dice di tornare fra un'ora, e una pagina in un'altra lingua
     "/piena": "<title>Enciclopedia</title><h1>Sabaudia</h1><p>Ci sono 19 341 abitanti.</p>", "/piena-ore": "<title>Enciclopedia</title><h1>Sabaudia</h1>",
     "/inglese": "<title>Sabaudia</title><script>document.documentElement.lang='en'</script><h1>Sabaudia</h1><a href='/inglese/storia'>History</a><p>The town has a population of 20,000 people.</p>",
@@ -276,7 +282,7 @@ def accendi():
         print("Qui non c'è un browser: prova saltata.")
         sys.exit(0)
     profilo = DATI / "profilo"
-    p = subprocess.Popen([exe, "--headless=new", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--window-size=1100,800",
+    p = subprocess.Popen([exe, "--headless=new", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", f"--window-size={'980,633' if '--piccola' in sys.argv else '1100,800'}",
                           "--no-default-browser-check", "--disable-gpu", "--allow-pre-commit-input", *(["--no-sandbox"] if sys.platform.startswith("linux") else []), "about:blank"],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     fine = time.time() + 30
@@ -377,7 +383,11 @@ def pagine():
     r = scrivi(detto(r), "Nome nel riquadro", "piccolo")
     r = clicca(detto(r), "Conferma nel riquadro")
     ver("Ricevuto piccolo" in detto(r), "anche dentro un riquadro", detto(r))
-    pc_browser._cdp("Browser.setWindowBounds", {"windowId": w, "bounds": {"width": prima["width"], "height": prima["height"]}})
+    clicca(apri("/"), "Apri in una scheda")
+    J("tasti", tasti="indietro")
+    r = clicca(apri("/grande"), "Pulsante lontano")
+    ver("LONTANO" in detto(r), "anche dopo aver aperto una scheda ed essere tornato", detto(r))   # ogni clic cadeva di fianco (24/12/2026)
+    pc_browser._cdp("Browser.setWindowBounds", {"windowId": w, "bounds": {"width": max(prima["width"], 1100), "height": max(prima["height"], 800)}})
     time.sleep(0.3)
     J("elementi")
     ver(m["scala"] == 1, "allargata la finestra, la pagina torna grande", m["scala"])
@@ -581,6 +591,33 @@ def negozio():
     ver(not r.get("ok") and "/scarpe)" in detto(r) and "Auguri" in detto(J("elementi")), "con un modulo a meta' non lascia la pagina: dice dov'era", detto(r))
 
 
+def biblioteca():
+    """Un sito con la sua ricerca: ci si scrive il nome della cosa, e un clic di troppo non fa perdere i risultati (24/12/2026, «prenota La luna e i falò»)."""
+    casella = "Titolo, autore o argomento"
+    apri("/biblio")
+    for che in ("elementi", "leggi"):
+        q = detto(J(che, cerca="prenotare"))
+        ver(f"scrivi nella casella «{casella}»" in q and "«Cerca»" in q and "La tua tessera" not in q.split("ha la sua ricerca")[-1], f"non c'e' in questa pagina: {che} dice di usare la ricerca del sito", q)
+    ver("La tua tessera" in detto(J("leggi", cerca="tessera")), "una pagina che ha quel nome si dice", detto(J("leggi", cerca="tessera")))
+    r = J("scrivi", nome=casella, testo="La luna e i falò", invio=True)
+    ver(r.get("ok") and "2 risultati" in detto(r) + detto(J("leggi")), "cercato", detto(r))
+    J("clicca", nome="Catalogo")
+    r = J("clicca", serie="z", nome="Prenota questo libro")
+    ver(not r.get("ok") and "Ci sono tornato" in detto(r) and "La luna e i falò" in detto(r) and "/biblio/cerca?q=" in detto(r) + detto(J("elementi")), "un clic di troppo l'aveva riportato all'inizio: torna ai risultati, e lo dice", detto(r))
+    r = J("clicca", nome="La luna e i falò")
+    ver(r.get("ok") and "Prenota questo libro" in detto(r), "e da li' si arriva al libro", detto(r))
+    J("apri", url=f"http://127.0.0.1:{PORTA}/biblio")
+    r = J("clicca", nome="Prenota un libro qualsiasi")
+    ver(not r.get("ok") and "Ci sono tornato" not in detto(r), "una volta sola: poi decide lui", detto(r))
+    J("fine")
+    apri("/biblio")
+    J("scrivi", nome=casella, testo="Pavese", invio=True)
+    J("clicca", nome="Catalogo")
+    J("scrivi", nome=casella, testo="Calvino")
+    r = J("clicca", nome="Prenota questo libro")
+    ver(not r.get("ok") and "Ci sono tornato" not in detto(r) and "Calvino" in detto(J("elementi")), "se sta gia' scrivendo un'altra ricerca non gliela porta via", detto(r))
+
+
 def scelte():
     """Link uguali, scelte e caselle, altre pagine del sito (24/12/2026: «trova le scarpe da corsa», e un cliente «azienda» salvato come privato)."""
     t = apri("/sito")
@@ -702,7 +739,7 @@ if __name__ == "__main__":
     chrome = None if FINESTRE else accendi()
     inizio = time.time()
     try:
-        for parte in (pagine, gesti, fila, negozio, scelte, attese, da_solo):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
+        for parte in (pagine, gesti, fila, negozio, biblioteca, scelte, attese, da_solo):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
             if f"--parte={parte.__name__}" in sys.argv or not any(a.startswith("--parte=") for a in sys.argv):
                 parte()
     finally:

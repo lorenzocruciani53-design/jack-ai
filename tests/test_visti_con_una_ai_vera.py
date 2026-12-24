@@ -18,7 +18,7 @@ for nome in ("SUPABASE_URL", "SUPABASE_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY
     os.environ[nome] = ""
 os.environ.setdefault("SECRET_KEY", "prova")
 os.environ.update(JACK_PC_DATI=tempfile.mkdtemp(), JACK_SENZA_CORNICE="1")
-from app import ai_router as R, azioni_pc, formato, lavoro_pc, passo_dopo, pc_browser, pc_pagina, pc_veloce, programmi, quote_ai, ragionamento, verita, webpage
+from app import ai_router as R, azioni_pc, estranei, formato, lavoro_pc, passo_dopo, pc_browser, pc_pagina, pc_veloce, programmi, quote_ai, ragionamento, verita, webpage
 
 ok = True
 
@@ -99,6 +99,12 @@ for chiesto, cosa, jack in (("Vai su trattoria-verdolini.it e prenota un tavolo 
                             ("Apri subito.it in Chrome e cerca una bici", "https://subito.it", False), ("Apri gmail.com e cerca la mail di Conti", "https://mail.google.com", False), ("Apri il blocco note e scrivi latte", "blocco note", False),
                             ("Fammi vedere sullo schermo quanto costa su scarpe-verdolini.it", "scarpe-verdolini.it", False)):
     ver(lavoro_pc.nel_browser_di_jack(chiesto, cosa) == jack, f"{'nel browser di Jack' if jack else 'davanti all utente'}: {chiesto}")
+# «Sì, procedi»: la richiesta e' quella di prima, ma le parole di Jack («il sito non mostra…») non sono sue
+SITO = "Vai su biblioteca-latina.test e prenota «La luna e i falò» a nome Mario Verdolini"
+for detto, prima, jack in (("Sì, procedi.", SITO, True), ("ok", SITO, True), ("Sì, procedi.", SITO + ", e mostramelo", False), ("Sì, fammelo vedere sullo schermo", SITO, False)):
+    st = {"user_message": detto, "detti_prima": [("user", prima), ("assistant", "Il sito non mostra un campo per la tessera, te lo faccio vedere nel tuo browser? Vuoi che proceda?")]}
+    ver(lavoro_pc.nel_browser_di_jack(estranei.chiesto(st), "biblioteca-latina.test", estranei.chiesto_da_lui(st)) == jack, f"{'nel browser di Jack' if jack else 'davanti all utente'}: {prima[-24:]} / {detto}",
+        (estranei.chiesto_da_lui(st),))
 PAGINA = "Trattoria Verdolini\nMenu\nPrenota\nAntipasti\nBruschetta 4,00 €\nDolci\nTiramisù della casa 6,50 €\nOrari\nLunedì chiuso\nMartedì 12-15"
 
 

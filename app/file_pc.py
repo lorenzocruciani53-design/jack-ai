@@ -12,7 +12,9 @@ Gira sul PC, dentro Jack (azione «file_pc» di pc_strumenti.esegui), su Windows
 from __future__ import annotations
 
 import base64
+import codecs
 import contextlib
+import difflib
 import errno
 import fnmatch
 import io
@@ -29,7 +31,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path
 
-from . import gesti_delicati, insieme, mani_file
+from . import gesti_delicati, insieme, mani_file, parole_dentro
 from .programmi import piatto
 
 WINDOWS, SU_MAC = os.name == "nt", sys.platform == "darwin"
@@ -396,6 +398,9 @@ def elenca(a: dict) -> dict:
     righe = [f"- {v['n']}/{_quanti_dentro(v['p'], fine)}" if v["d"] else f"- {v['n']} — {_peso(v['b'])}, {_data(v['t'])}" for v in voci[:MOSTRATI]]
     if len(voci) > MOSTRATI:
         righe.append(f"… altri {len(voci) - MOSTRATI}: restringi con «cerca».")
+    if len(file) > 2:   # «qual è il più grande?», «l'ultimo che ho scaricato?», «quanto occupano?»: si chiede ogni giorno, e il conto lo fa il codice
+        grande, ultimo = max(file, key=lambda v: v["b"]), max(file, key=lambda v: v["t"])
+        righe.append(f"Il piu' grande: {grande['n']} ({_peso(grande['b'])}). Il piu' recente: {ultimo['n']} ({_data(ultimo['t'])}). In tutto {_peso(sum(v['b'] for v in file))}.")
     if len(sotto) == 1 and not file and not filtro and not a.get("dentro") and os.path.isdir(sotto[0]["p"]):   # c'e' solo quella: quello che cerca sta li'
         with contextlib.suppress(Errore):
             righe += ["", "Dentro c'e': " + elenca({"cartella": str(sotto[0]["p"]), "ordina": a.get("ordina"), "dentro": True})["testo"]]
@@ -494,13 +499,31 @@ def cerca(a: dict) -> dict:
     buoni = [v for v in trovati if v["voto"] >= 0.99] or [v for v in trovati if v["voto"] >= 0.5]
     buoni.sort(key=lambda v: (-v["voto"], -v["t"]))
     dove = ", ".join(bella(b) for b in basi)
-    if not buoni:
-        return {"testo": f"Nessun file con «{filtro}» nel nome in {dove}" + (" (non ho fatto in tempo a guardare tutto)" if tagliato else "") + ". Prova con meno parole, o con un'altra parola del nome."}
-    esatti = buoni[0]["voto"] >= 0.99
+    esatti = bool(buoni) and buoni[0]["voto"] >= 0.99
+    dentro, a_meta = ([], False) if esatti and not a.get("dentro") else _scritto_dentro(basi, filtro, float(a.get("tempo") or parole_dentro.TEMPO))
+    if not buoni and not dentro:
+        return {"testo": f"Nessun file con «{filtro}» nel nome in {dove}" + ("" if any(c in filtro for c in "*?") else ", e nemmeno scritto dentro ai documenti")
+                         + (" (non ho fatto in tempo a guardare tutto)" if tagliato or a_meta else "") + ". Prova con meno parole, o con un'altra parola."}
+    if dentro:
+        tutte = dentro[0]["voto"] >= 0.99
+        trovati_dentro = [f"C'E' SCRITTO DENTRO {'questo documento' if len(dentro) == 1 else 'questi documenti'}" + ("" if tutte else f" (non tutte le parole di «{filtro}»)") + (", ma non ho fatto in tempo a guardarli tutti" if a_meta else "") + ":",
+                          *(f"- {bella(v['p'])}, {_data(v['t'])}" + (f" — «{v['riga']}»" if v["riga"] else "") for v in dentro[:12]), *([f"… altri {len(dentro) - 12}: aggiungi una parola."] if len(dentro) > 12 else []),
+                          "Se la risposta e' gia' in quelle righe, dalla; per leggerne uno per intero: azione «leggi»."]
+        if not buoni or tutte and not esatti:
+            return {"testo": "\n".join([f"Nel nome di nessun file c'e' «{filtro}».", *trovati_dentro])}
     righe = [f"- {bella(v['p'])}{'/' if v['d'] else ''}" + ("" if v["d"] else f" — {_peso(v['b'])}, {_data(v['t'])}") for v in buoni[:TROVATI]]
     return {"testo": "\n".join([f"Trovati {len(buoni)} con «{filtro}» in {dove}:" if esatti else f"Con tutte le parole di «{filtro}» niente; con alcune:", *righe]
                                + ([f"… altri {len(buoni) - TROVATI}: aggiungi una parola."] if len(buoni) > TROVATI else [])
-                               + ["Per aprirne uno: pc_apri con quel percorso. Per sapere che cosa c'e' scritto: azione «leggi»."])}
+                               + ["Per aprirne uno: pc_apri con quel percorso. Per sapere che cosa c'e' scritto: azione «leggi»."] + (["", *trovati_dentro] if dentro else []))}
+
+
+def _scritto_dentro(basi: list[Path], filtro: str, tempo: float) -> tuple[list[dict], bool]:
+    """«In quale documento c'è scritto della garanzia?»: le parole cercate dentro i file, e non nel nome."""
+    parole, tipi = _parole(filtro)
+    if any(c in filtro for c in "*?") or not parole:
+        return [], False
+    file, _tagliato = _gira(basi, lambda n, p: p.suffix.lower().lstrip(".") in parole_dentro.LEGGIBILI, massimo=6000, tempo=tempo / 2)
+    return parole_dentro.cerca(basi, parole, tipi, file, tempo)
 
 
 def leggi(a: dict) -> dict:
@@ -1102,6 +1125,76 @@ def cestina(a: dict) -> dict:
             + "".join(f" {c}" for c in collegati[:8]) + (f" NON riusciti {len(no)}: " + " ".join(no[:8]) if no else ""), "quanti": len(fatti), "in": "Cestino", "file": fatti, "no": len(no)}
 
 
+_A_RIGHE = (".txt", ".md", ".csv", ".tsv", ".log", ".ini", ".yaml", ".yml", ".srt")   # in fondo a un .html o a un .json una riga in piu' lo rompe
+_SI = ("true", "si", "sì", "1")
+
+
+def _a_cui_aggiungere(a: dict, t: str) -> Path | None:
+    """Il file di testo che c'e' gia': dove ha detto Jack, o dove sta davvero. None = non c'e' da nessuna parte, e si fa nuovo."""
+    nome = [x for x in re.split(r"[\\/]+", t) if x][-1]
+    try:
+        return next((p for p in _quali({"file": [t], "cartella": a.get("cartella")}, cambiare=True, massimo=1) if p.is_file()), None)
+    except Errore as exc:
+        if "piu' posti" in str(exc) or "Ho trovato" in str(exc):
+            raise
+    ceppo = piatto(nome.rsplit(".", 1)[0] if _CON_TIPO.search(nome) else nome)
+    altri, _t = _gira(cartelle().values(), lambda n, p: not p.is_dir() and difflib.SequenceMatcher(None, piatto(n.rsplit(".", 1)[0]), ceppo).ratio() >= 0.85, tempo=2.0)
+    if altri:   # «diario.txt» sul Desktop non c'e': sta nei Documenti, o e' un Word. Farne uno nuovo sarebbe un doppione
+        raise Errore(f"«{t}» non c'e'. C'e' {', '.join(bella(v['p']) for v in altri[:5])}: se e' quello, ripeti con quel percorso in «file».")
+    return None
+
+
+def _aggiungi(p: Path, testo: str, a: dict) -> dict:
+    """In fondo a un file di testo, senza toccare il resto: le lettere accentate, gli a capo e tutto quello che c'era restano byte per byte. Se Jack ha riscritto tutto il file con
+    la riga nuova alla fine, si prende solo quello che mancava."""
+    from . import pc_strumenti
+    if p.suffix.lower() not in _A_RIGHE:
+        raise Errore(f"In fondo a un file {p.suffix or 'cosi'} non si aggiungono righe: se e' un documento aprilo col suo programma.")
+    if p.stat().st_size > 50 * 1024 ** 2:
+        raise Errore(f"{bella(p)} e' troppo grande ({_peso(p.stat().st_size)}): aprilo col suo programma.")
+    prima = p.read_bytes()
+    if prima[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
+        come = "utf-16-le" if prima[:2] == codecs.BOM_UTF16_LE else "utf-16-be"
+        vecchio = prima[2:].decode(come, "replace")
+    else:
+        vecchio, come = pc_strumenti._testo_e_forma(prima, p.name)
+        come = "utf-8" if come == "utf-8-sig" else come
+    capo = "\r\n" if "\r\n" in vecchio else "\n" if "\n" in vecchio or not WINDOWS else "\r\n"
+    nuovo = testo.replace("\r\n", "\n").replace("\r", "\n").strip("\n")
+    lisce = lambda t: [" ".join(r.split()) for r in t.splitlines() if r.strip()]  # noqa: E731
+    gia, tutte = lisce(vecchio), lisce(nuovo)
+    if gia and tutte[:len(gia)] == gia:   # l'ha riscritto dall'inizio
+        quante, righe = 0, nuovo.split("\n")
+        while quante < len(gia):
+            quante += bool(righe.pop(0).strip())
+        nuovo = "\n".join(righe).strip("\n")
+        if not nuovo.strip():
+            return {"testo": f"In {bella(p)} c'e' gia' tutto questo, e non ho cambiato niente. Se manca una riga, ripeti con «testo» = solo quella.", "quanti": 0, "in": bella(p.parent), "file": [], "no": 0}
+    ultimo = (_FATTI.get(insieme.chat_adesso() or "") or [{}])[-1]
+    if ultimo.get("aggiunto") == [str(p), nuovo] and time.time() - (ultimo.get("quando") or 0) < 900 and lisce(vecchio)[-len(lisce(nuovo)):] == lisce(nuovo):
+        return {"testo": f"E' gia' in fondo a {bella(p)}: l'hai aggiunto un momento fa, e non lo ripeto.", "quanti": 0, "in": bella(p.parent), "file": [], "no": 0}
+    if a.get("prova"):
+        return _anteprima("Aggiungere", [p], altro=f"in fondo a «{p.name}» in {bella(p.parent)}: «{nuovo[:400]}»")
+    finisce = vecchio.endswith(("\n", "\r"))
+    coda = ("" if finisce or not vecchio else capo) + nuovo.replace("\n", capo) + (capo if finisce or not vecchio else "")
+    try:
+        dopo = prima + coda.encode(come)
+    except UnicodeEncodeError:   # un file vecchio, e una lettera che il suo alfabeto non ha: diventa UTF-8, con le stesse parole
+        dopo = (vecchio + coda).encode("utf-8")
+    try:
+        with open(p, "ab" if dopo.startswith(prima) else "wb") as f:
+            f.write(dopo[len(prima):] if dopo.startswith(prima) else dopo)
+    except OSError as exc:
+        raise Errore(f"«{p.name}» non si lascia cambiare: forse e' aperto in un altro programma. Non ho scritto niente.") from exc
+    if p.read_bytes() != dopo:
+        raise Errore(f"Ho scritto in {bella(p)}, ma rileggendolo non torna: aprilo e guarda com'e'.")
+    _segna({"che": "aggiunta", "coppie": [], "nuove": [], "detto": f"aggiunto in fondo a {bella(p)}", "aggiunto": [str(p), nuovo], "coda": base64.b64encode(coda.encode(come if dopo.startswith(prima) else "utf-8")).decode()})
+    fine = [r for r in (vecchio + coda).splitlines() if r.strip()][-3:]
+    quante = len(lisce(nuovo))
+    return {"testo": f"Aggiunt{'a 1 riga' if quante == 1 else f'e {quante} righe'} in fondo a {bella(p)}, controllato: il resto e' rimasto com'era. Adesso finisce cosi':\n" + "\n".join(r[:200] for r in fine),
+            "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
+
+
 def scrivi(a: dict) -> dict:
     """Un file di testo nuovo, dove vuole l'utente. Se c'e' gia' non si tocca: quello nuovo si chiama «nome (2)», o il vecchio va nel cestino se l'utente vuole sostituirlo."""
     detto = [a["file"]] if isinstance(a.get("file"), str) else list(a.get("file") or [])
@@ -1110,6 +1203,8 @@ def scrivi(a: dict) -> dict:
     t, testo = str(detto[0]).strip().strip("\"'«»"), str(a.get("testo") or "")
     if not testo.strip():
         raise Errore("Manca il testo da scrivere.")
+    if str(a.get("in_fondo")).lower() in _SI and (li := _a_cui_aggiungere(a, t)):
+        return _aggiungi(li, testo, a)
     p = _percorso(t)
     if p is None:
         p = cartella(a.get("cartella") or "Desktop") / t
@@ -1121,7 +1216,7 @@ def scrivi(a: dict) -> dict:
     _si_puo(p)
     if not p.parent.is_dir() and not p.parent.parent.is_dir():
         raise Errore(f"{bella(p.parent)} non c'e'.")
-    c_era, sostituisci = p.exists(), str(a.get("sostituisci")).lower() in ("true", "si", "sì", "1")
+    c_era, sostituisci = p.exists(), str(a.get("sostituisci")).lower() in _SI
     if a.get("prova"):
         return _anteprima("Scrivere", [p], altro=f"«{p.name}» in {bella(p.parent)}" + (" al posto di quello che c'e' (va nel cestino)" if c_era and sostituisci else ""))
     nuove = _crea(p.parent)
@@ -1143,6 +1238,16 @@ def scrivi(a: dict) -> dict:
     _segna({"che": "copia", "coppie": [("", str(q))], "nuove": [str(x) for x in nuove], "detto": f"scritto {bella(q)}", **({"vecchio": vecchio, "sostituito": str(p)} if c_era and sostituisci else {})})
     return {"testo": f"Scritto {bella(q)} ({len(testo)} caratteri), controllato." + (f" «{p.name}» c'era gia' e non l'ho toccato: il nuovo si chiama «{q.name}»." if q != p else " Quello di prima e' nel cestino." if c_era else ""),
             "quanti": 1, "in": bella(q.parent), "file": [q.name], "no": 0}
+
+
+def salva_foto(img, dove: str, nome: str = "") -> dict:
+    """La foto dello schermo in un file, dove l'ha chiesta l'utente («salvala sul desktop»): un PNG in piu', che «annulla» toglie."""
+    d = cartella(dove or "Immagini", creare=True)
+    nuove = _crea(d)
+    q = _libero(d / ((re.sub(r"(?i)\.(?:png|jpe?g)$", "", _nome_buono(nome)) if nome else time.strftime("Screenshot %Y-%m-%d %H.%M.%S")) + ".png"))
+    img.convert("RGB").save(q, "PNG", compress_level=4)
+    _segna({"che": "copia", "coppie": [("", str(q))], "nuove": [str(x) for x in nuove], "detto": f"creato {bella(q)}"})
+    return {"salvata": bella(q), "file": [q.name], "in": bella(d)}
 
 
 def crea_cartella(a: dict) -> dict:
@@ -1210,6 +1315,21 @@ def _rimetti(u: dict) -> tuple[list[tuple[Path, Path]], list, list[str]]:
     return tornati, restano, no
 
 
+def _togli_aggiunta(u: dict) -> dict:
+    """Le righe messe in fondo si tolgono; se intanto l'utente ci ha scritto dell'altro, il file resta com'e'."""
+    p, coda = Path(u["aggiunto"][0]), base64.b64decode(u["coda"])
+    if not p.is_file():
+        raise Errore(f"{bella(p)} non c'e' piu': non ho niente da togliere.")
+    if not coda or not p.read_bytes().endswith(coda):
+        raise Errore(f"Dopo la mia aggiunta {bella(p)} e' cambiato: non lo tocco. Per togliere quelle righe aprilo, o di' che cosa ci deve restare.")
+    try:
+        with open(p, "r+b") as f:
+            f.truncate(p.stat().st_size - len(coda))
+    except OSError as exc:
+        raise Errore(_spiega(exc, p)) from exc
+    return {"testo": f"Tornato com'era: ho tolto da {bella(p)} quello che avevo aggiunto in fondo.", "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
+
+
 def annulla(a: dict) -> dict:
     """L'ultima cosa fatta in questa chat torna com'era: i file al loro posto e col loro nome; quello che Jack aveva creato va nel cestino. Quelli che non ci riescono (uno e'
     aperto) restano da rimettere: ripetendo «annulla» si riprova con loro, non con il lavoro di prima."""
@@ -1222,6 +1342,11 @@ def annulla(a: dict) -> dict:
         raise Errore("L'ultima cosa e' stata mettere dei file nel cestino: per riprenderli apri il Cestino (pc_apri «Cestino») e scegli «Ripristina».")
     if a.get("prova"):
         return {"prova": True, "quanti": len(u["coppie"]) or 1, "testo": f"Tornare indietro: {u['detto']}"}
+    if u["che"] == "aggiunta":
+        esito = _togli_aggiunta(u)
+        fatti.pop()
+        _salva()
+        return esito
     tornati, restano, no = (_rimetti_nomi if u["che"] == "rinomina" else _rimetti)(u)
     note = [f"«{p.name}» adesso si chiama «{q.name}», perche' il suo nome nel frattempo l'ha preso un altro file" for p, q in tornati if p.name != q.name]
     if u.get("sostituito") and not restano:
@@ -1247,7 +1372,12 @@ def stampa(a: dict) -> dict:
     return da_stampare.stampa(a)
 
 
-AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
+def converti(a: dict) -> dict:
+    from . import converti as da_convertire
+    return da_convertire.converti(a)
+
+
+AZIONI = {"elenca": elenca, "cerca": cerca, "leggi": leggi, "stampa": stampa, "converti": converti, "sposta": sposta, "copia": lambda a: sposta(a, copia=True), "rinomina": rinomina, "comprimi": comprimi, "estrai": estrai, "cestina": cestina,
           "scrivi": scrivi, "crea_cartella": crea_cartella, "annulla": annulla}
 
 

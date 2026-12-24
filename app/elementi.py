@@ -1010,14 +1010,17 @@ def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
     """Dopo un'azione: cosa c'e' adesso nella finestra davanti (aspettando che carichi), cosi' Jack non
     deve chiederlo con un passaggio in piu'. Se non si legge, niente: lo dira' pc_elementi.
     «scritto»: il testo appena battuto, per accorgersi se e' finito nel vuoto (nessun campo col cursore)."""
-    dati = None
+    from . import posto
+    dati, intrusa = None, posto.scosta_intrusa()
     try:
         dati = _leggi_dati(pronto, subito=True)
         dati, chiesta = _quella_chiesta(dati)
         testo = "\n\n" + _in_cima(formatta(dati, dopo=True), chiesta)
+        if intrusa:
+            testo += f"\n(Intanto si era aperta da sola la finestra «{intrusa}»: non c'entra col lavoro, l'ho lasciata dietro.)"
     except Exception as exc:  # noqa: BLE001
         if dati is None:
-            from . import posto, riscontro
+            from . import riscontro
             riscontro.visto(None)
             posto.illeggibile()
         if isinstance(exc, Impegnato):

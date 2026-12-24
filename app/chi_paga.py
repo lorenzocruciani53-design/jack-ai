@@ -174,11 +174,22 @@ def _questa_paga(nome: str, finestra: str, tipo: str, chi: str | None) -> bool:
                 or _muove_soldi(nome, finestra, chi))
 
 
+# «Rinnova abbonamento…» nel programma di una palestra: i puntini vogliono dire «apre una finestra» dappertutto (Windows, Mac e Linux), e li' il rinnovo lo si registra (24/12/2026).
+_APRE_SOLO = re.compile(r"(?i)^\W*rinnova\b[^.…]{0,60}(?:\.{3}|…)\W*$")
+
+
+def _registra_un_rinnovo(nome: str, finestra: str, chi: str | None) -> bool:
+    """Solo in un programma del computer, che si sa quale e': mai in un browser, in un negozio di app o dove si muovono soldi."""
+    if not finestra.strip() or not _APRE_SOLO.match(nome) or _NEGOZIO_DI_APP.search(finestra) or _TITOLO_DI_BROWSER.search(finestra):
+        return False
+    return not (chi and (e_un_browser(chi) or _APP_DI_SOLDI.match(chi))) and not any(d.search(finestra) for d, _v in _DOVE)
+
+
 def paga(etichetta: str, finestra: str = "", tipo: str = "", chi: str | None = None) -> bool:
     """Il pulsante con questo nome paga, compra o sposta soldi? «finestra»: il titolo, per i siti di banche e di trading. «tipo»: che cos'e'
     (pulsante, link, riga...): una chat dove si parla di un pagamento non e' un pulsante. «chi»: il programma, se si sa."""
     tipo = str(tipo or "").strip().lower()
-    if tipo in _NON_SI_PREME:
+    if tipo in _NON_SI_PREME or _registra_un_rinnovo(str(etichetta or ""), str(finestra or ""), chi or None):
         return False
     return any(_questa_paga(n, str(finestra or ""), tipo, chi or None) for n in _letture(etichetta))
 
