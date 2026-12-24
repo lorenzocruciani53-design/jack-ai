@@ -532,6 +532,16 @@ def _con_le_possibili(domanda: str, forse: list[tuple[float, dict]]) -> list[tup
     return sorted([*forse[:IN_FORSE_PAROLE - len(nuove)], *((SE_CHIEDE - 0.01, v) for v in nuove)], key=lambda x: -x[0]) if nuove else forse
 
 
+# Una scheda che c'entra solo se nella domanda c'e' una di queste parole: «il letto ha una gamba rotta, rivoglio i soldi» portava il biglietto aereo di chi si e' rotto la gamba (24/12/2026).
+_SOLO_SE = {"Non posso più partire: soldi del biglietto aereo":
+            re.compile(r"(?i)\b(?:vol[oi]|volar\w+|aere[oi]\w*|bigliett\w*|part(?:ire|enza|o|iamo|ivo|ivamo|iva)|viagg\w+|imbarc\w+|decoll\w+|vacanz\w+|aeroport\w+|ryanair|easyjet|wizz\w*|compagnia|check-?in|ticket|low ?cost)\b")}
+
+
+def _c_entra(n: int, domanda: str) -> bool:
+    serve = _SOLO_SE.get(_carica().voci[n][1]["nome"])
+    return serve is None or bool(serve.search(domanda))
+
+
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
     """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: quelle sicure o niente."""
     if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None or e_un_comando(domanda):
@@ -543,7 +553,7 @@ def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False
     intera, domanda = domanda, _senza_nomi(domanda)
     if (continua := _continuando(domanda, history, vocale)) is not None:
         return continua
-    pesate = _pesa(domanda)
+    pesate = [x for x in _pesa(domanda) if _c_entra(x[1], domanda)]
     parole_e_basta = _bastano(pesate, domanda, QUANTE)
     if vocale:
         return [v for p, _, v in parole_e_basta[:A_VOCE] if p > parole_e_basta[0][0] - DISTACCO], []

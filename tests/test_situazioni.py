@@ -29,10 +29,12 @@ SI = {
                    "ho preso una sciarpa in negozio, mai usata, posso riavere i soldi?"],
     S.GARANZIA: ["la lavastoviglie si è rotta dopo un anno e mezzo, chi la ripara?", "le cuffie bluetooth non si caricano più dopo 10 mesi, il negozio mi dice di scrivere alla marca", "il materasso dopo un anno ha fatto la fossa, vale la garanzia?",
                  "il forno nuovo non scalda bene, il negozio dice che devo pagare io il tecnico", "ho preso un orologio su amazon, dopo 8 mesi si è fermato e non funziona più. a chi mi rivolgo?", "la garanzia del frigo copre anche la guarnizione?",
-                 "la planetaria comprata a maggio fa le bizze e il negozio dice di arrangiarmi con la marca"],
+                 "la planetaria comprata a maggio fa le bizze e il negozio dice di arrangiarmi con la marca",
+                 "il letto nuovo ha una gamba rotta, posso farmi ridare i soldi?"],
     S.SENZA_SCONTRINO: ["ho perso lo scontrino del ferro da stiro, la garanzia vale lo stesso?"],
     S.DOPO_RIPARAZIONE: ["il frigo è già stato riparato una volta in garanzia, riparte da capo?"],
-    S.ARRIVATO_ROTTO: ["mi è arrivato lo specchio rotto dal corriere, che faccio?", "ho ordinato un tappeto blu e me ne hanno mandato uno rosso", "il lettino ordinato su un sito è arrivato senza le viti", "ho ricevuto il tavolo che avevo ordinato e una gamba è spezzata"],
+    S.ARRIVATO_ROTTO: ["mi è arrivato lo specchio rotto dal corriere, che faccio?", "ho ordinato un tappeto blu e me ne hanno mandato uno rosso", "il lettino ordinato su un sito è arrivato senza le viti", "ho ricevuto il tavolo che avevo ordinato e una gamba è spezzata",
+                       "il divano è arrivato con una gamba rotta, voglio i soldi indietro", "le sedie nuove sono arrivate con lo schienale scheggiato"],
     S.MAI_ARRIVATO: ["ho ordinato un passeggino tre settimane fa e non è ancora arrivato", "non mi è ancora arrivato il pacco ordinato il mese scorso, cosa posso fare?"],
     S.MOBILI: ["la cucina ordinata a settembre non è ancora arrivata, posso annullare?"],
     S.SEGNATO_CONSEGNATO: ["il pacco con le scarpe risulta consegnato ma io non ho niente", "il corriere dice che ha consegnato il pacco ma in casa non c'è nessun pacco"],
@@ -55,9 +57,17 @@ NO = ["il telefono non si accende più, cosa faccio?", "la lavatrice non scarica
       "posso restituire la caparra all'inquilino?", "il treno era in ritardo, ho diritto al rimborso?", "mi è arrivata una bolletta sbagliata", "ho preso la medicina e non funziona, ne prendo un'altra?", "dopo 6 anni la lavastoviglie si è rotta, conviene ripararla?",
       "scrivi un messaggio per rimandare la cena", "ho cambiato idea, scrivimelo più corto", "come faccio a riavere i soldi prestati a un amico?", "il mio capo non mi rimborsa le trasferte", "vendo un armadio online, come scrivo l'annuncio?",
       "un cliente vuole indietro i soldi, che gli scrivo?", "ho rotto lo schermo del telefono, quanto costa ripararlo?", "quale regalo faccio a mia suocera?", "mi sono rotto il polso dopo due mesi di palestra", "si è rotta la relazione con mio fratello, che faccio?",
-      "ho preso un cane e non mi trovo, posso ridarlo?", "quanto preavviso devo dare per lasciare la casa in affitto?", "il proprietario può entrare in casa senza avvisare?", "affitto con cedolare secca: conviene?", "ciao", "", None]
+      "ho preso un cane e non mi trovo, posso ridarlo?", "quanto preavviso devo dare per lasciare la casa in affitto?", "il proprietario può entrare in casa senza avvisare?", "affitto con cedolare secca: conviene?", "ciao", "", None,
+      "mio zio è arrivato al pronto soccorso con una gamba rotta, quanto aspetta?", "mio padre ha una gamba rotta, che devo fare col lavoro nuovo?", "la sedia ha una gamba rotta, come la incollo?", "mi sono rotto una gamba cadendo dal letto nuovo, chi mi paga?"]
 for f in NO:
     ver(f"non c'entra: {f}", S.schede(f) == [], S.schede(f))
+
+# «Gamba rotta» e «soldi indietro» portavano il biglietto aereo di chi si e' fatto male: serve una parola di viaggio (24/12/2026).
+AEREO = "Non posso più partire: soldi del biglietto aereo"
+for f, si in (("il letto ha una gamba rotta, rivoglio i miei soldi", False), ("mi sono rotto una gamba, chi mi ridà i soldi della palestra?", False), ("la poltrona ha una gamba rotta e non mi ridanno i soldi", False),
+              ("mi sono rotto una gamba e ho il volo venerdì, riavrò i soldi?", True), ("ho la febbre alta e domani dovevo partire in aereo, mi ridanno i soldi?", True)):
+    sicure, forse = manuale.scelte(f)
+    ver(f"il biglietto aereo {'c entra' if si else 'non c entra'}: {f}", (AEREO in [v["nome"] for v in sicure] + [v["nome"] for _, v in forse]) == si, [v["nome"] for v in sicure], [v["nome"] for _, v in forse])
 
 # ---------------------------------------------------------------- quando non si capisce che cosa e' successo sceglie l'AI svelta, fra poche
 FORSE = {"la giostrina per il lettino che avevo ordinato fa un ronzio che non mi convince": S.GARANZIA, "comprato online un giradischi, il braccio balla e i soldi non me li danno": S.ARRIVATO_ROTTO}
