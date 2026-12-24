@@ -412,13 +412,13 @@ def _mondo(m: dict, sessione: str, quadro: str) -> int | None:
     return m["mondi"][(sessione, quadro)]
 
 
-def _js(m: dict, codice: str, attesa: float = 20, dove: dict | None = None):
+def _js(m: dict, codice: str, attesa: float = 20, dove: dict | None = None, gesto: bool = False):
     """Esegue codice nella pagina (o nel riquadro «dove»). Se la pagina e' cambiata proprio adesso si riprova in quella nuova."""
     for volta in range(3):
         sessione, quadro = (dove["sessione"], dove["id"]) if dove else (m["sessione"], m["quadro"])
         try:
             mondo = _mondo(m, sessione, quadro)
-            r = _cdp("Runtime.evaluate", {"expression": codice, "returnByValue": True, "awaitPromise": True,
+            r = _cdp("Runtime.evaluate", {"expression": codice, "returnByValue": True, "awaitPromise": True, **({"userGesture": True} if gesto else {}),
                                           **({"contextId": mondo} if mondo else {})}, sessione, attesa)
         except Domanda:
             raise
@@ -990,7 +990,7 @@ def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set
     if dati.get("avvisi") and not dopo:
         righe.append("(La pagina avvisa: " + "; ".join(f"«{a}»" for a in dati["avvisi"]) + ".)")
     if dati.get("pdf"):
-        righe.append("(E' un PDF: il testo si legge con pc_browser_leggi.)")
+        righe.append("(E' un PDF: il testo si legge con pc_browser_leggi. Per averlo sul computer clicca «Download»: finisce nella cartella Download, e da li' si sposta.)")
     elif dati.get("tela"):
         righe.append("(Una parte della pagina e' un disegno, una mappa o un video: non si legge da qui. pc_browser_guarda la descrive e "
                      "ti da' i punti da cliccare con x e y.)")
@@ -1064,7 +1064,9 @@ def _detto_scarico(s: dict) -> str:
     if s["stato"] == "canceled":
         s["detto"] = True
         return f"lo scaricamento di «{s['nome']}» si e' INTERROTTO"
-    return f"sta scaricando «{s['nome']}»" + (f" ({s['parte']}%)" if s["parte"] else "") + ": finito, lo trovi in Download"
+    if s["parte"] >= 100:   # c'e' tutto, e non e' finito: il browser ha chiesto dove metterlo, e nessuno ha risposto (24/12/2026)
+        return f"«{s['nome']}» NON e' ancora salvato: il browser aspetta una risposta nella finestra «Salva con nome» (guardala con pc_elementi e rispondi), e fino ad allora in Download non c'e'"
+    return f"sta ancora scaricando «{s['nome']}»" + (f" (e' al {s['parte']}%)" if s["parte"] else "") + ": NON e' finito, quando lo sara' lo troverai in Download"
 
 
 def _segue_scheda(m: dict, gia: int) -> str:
@@ -1836,7 +1838,8 @@ def _clicca(m: dict, a: dict) -> dict:
             pass
         with m["fermo"]:
             _punta(m, info["x"], info["y"])
-            _clic(m, info["x"], info["y"], doppio, destro)
+            if not (_SCARICALO.match(chi) and not doppio and not destro and _js(m, chiama("pdf")) is True and _scarica_pdf(m)):
+                _clic(m, info["x"], info["y"], doppio, destro)
         return {"ignoto": bool(info.get("tela")), "gia": info.get("t") in ("campo di testo", "area di testo") or "aperta" in str(info.get("s") or "")
                 or info.get("s") == "scelta"}
     try:
@@ -1851,6 +1854,21 @@ def _clicca(m: dict, a: dict) -> dict:
     if info.get("t") == "pulsante" and info.get("n") and esito["riscontro"]["effetto"] == "cambiato":
         m.setdefault("premuti", {})[pc_pagina.corto(info["n"])] = time.time()
     return esito
+
+
+_SCARICALO = re.compile(r"(?i)^(?:download|scaric|salva\b|save(?! to)|herunterlad|speicher|t[ée]l[ée]charg|enregistr|descarg|guardar\b|baixar|transferir|下载|下載|ダウンロード|保存|다운로드|저장|скачать|завантаж|pobierz|indir|تنزيل|הורד|डाउनलोड|ดาวน์โหลด|tải)")
+
+
+def _scarica_pdf(m: dict) -> bool:
+    """Il «Download» di un PDF aperto nel browser fa comparire la finestra «Salva con nome», che da qui non si vede: il file restava a meta' e Jack lo diceva salvato (24/12/2026).
+    Si scarica dal suo indirizzo, come un file qualunque. False = non e' partito niente."""
+    gia = set(_STATO["cdp"].scaricati)
+    _js(m, "/*jack:scarica*/(() => { const a = document.createElement('a'); a.href = location.href; a.download = ''; (document.body || document.documentElement).append(a); a.click(); a.remove(); return true; })()",
+        gesto=True)
+    fine = time.time() + 5
+    while time.time() < fine and not set(_STATO["cdp"].scaricati) - gia:
+        time.sleep(0.05)
+    return bool(set(_STATO["cdp"].scaricati) - gia)
 
 
 def _carica_file(m: dict, a: dict, e: dict | None) -> dict:

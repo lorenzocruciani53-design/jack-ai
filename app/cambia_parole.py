@@ -1,0 +1,368 @@
+"""Cambia una parola, un importo o una frase dentro a un file dell'utente, e tutto il resto resta com'e' (24/12/2026).
+
+«Nella lettera cambia 480 euro in 510 euro e lascia il resto com'e'»: un'AI vera ne ha fatto due zip, poi ha riscritto tutto il testo in un file nuovo sul Desktop, e quello giusto
+e' rimasto com'era. E di un Word il testo non si puo' riscrivere senza perderne l'aspetto. Qui si cambiano solo quelle lettere: nei file di testo gli altri byte restano identici;
+in Word, PowerPoint, LibreOffice ed Excel si toccano solo i pezzi che le contengono, coi loro caratteri e colori.
+
+Gira sul PC, da file_pc. Niente librerie in piu'. Errore = (perche', com'e' scritto li' vicino); non e' stato toccato niente."""
+from __future__ import annotations
+
+import io
+import re
+import unicodedata
+import zipfile
+from functools import lru_cache
+
+MASSIMO = 80 * 1024 ** 2          # un documento piu' grande si apre col suo programma
+_PEZZO_MASSIMO = 60 * 1024 ** 2   # un pezzo dentro al documento
+TESTI = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".xml", ".html", ".htm", ".srt", ".ics", ".vcf", ".tex", ".ini", ".yaml", ".yml")
+_WORD, _PAGINE, _FOGLI, _LIBRE = (".docx", ".docm", ".dotx", ".dotm"), (".pptx", ".pptm", ".potx"), (".xlsx", ".xlsm"), (".odt", ".ott", ".odp")
+TIPI = (*TESTI, *_WORD, *_PAGINE, *_FOGLI, *_LIBRE)
+
+
+class Errore(Exception):
+    pass
+
+
+# ------------------------------------------------------------------ trovare le parole com'e' che stanno scritte
+
+@lru_cache(maxsize=4096)
+def _base(c: str) -> str:
+    """La lettera senza accento e minuscola, se resta una sola: cosi' i posti non si spostano."""
+    b = "".join(x for x in unicodedata.normalize("NFKD", c) if not unicodedata.combining(x)).lower()
+    return b if len(b) == 1 else c.lower() if len(c.lower()) == 1 else c
+
+
+def _liscio(t: str) -> str:
+    return "".join(map(_base, t))
+
+
+_UGUALI = {"'": "['’‘ʼ`´]", '"': '["“”„«»]', "-": "[-‐‑‒–—]"}
+for _segni in list(_UGUALI.values()):
+    for _c in _segni[1:-1]:
+        _UGUALI[_c] = _segni
+
+
+def _come(cerca: str) -> re.Pattern:
+    """Quelle parole, con gli spazi, le virgolette e gli apostrofi come capita, e intere: «480» non e' quello di «1480» ne' di «480,50», «Rossi» non e' quello di «Rossini»."""
+    parole = ["".join(_UGUALI.get(c, re.escape(c)) for c in w) for w in cerca.split()]
+    prima = (r"(?<![^\W_])" + (r"(?<!\d[.,])" if cerca[0].isdigit() else "")) if cerca[0].isalnum() else ""
+    dopo = (r"(?![^\W_])" + (r"(?![.,]\d)" if cerca[-1].isdigit() else "")) if cerca[-1].isalnum() else ""
+    return re.compile(prima + r"\s+".join(parole) + dopo)
+
+
+_NUMERO = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:\.\d{3}){1,4}(?:,\d{1,4})?|\d{1,12}(?:[.,]\d{1,4})?)(?![\d]|[.,]\d)")
+_MONETA = re.compile(r"(?i)\s*(?:€|\$|£|\beuro?s?\b|\bdollar[oi]s?\b)\s*")
+
+
+def _quanto(n: str) -> float:
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?", n) or "," in n:
+        n = n.replace(".", "").replace(",", ".")
+    return float(n)
+
+
+def _solo_un_importo(t: str) -> str:
+    """«480 euro», «€ 480», «480»: il numero. "" = c'e' anche altro."""
+    n = _MONETA.sub("", t.strip())
+    return n if _NUMERO.fullmatch(n) else ""
+
+
+def _stessa_moneta(cerca: str, nuovo: str) -> str:
+    """«480 euro» in «510»: il nuovo e' «510 euro», se no l'euro spariva. «1.200» in «1.350 euro»: il nuovo e' «1.350», l'euro nel testo c'e' gia'."""
+    da, a = _solo_un_importo(cerca), _solo_un_importo(nuovo)
+    if not da or not a or bool(_MONETA.search(cerca)) == bool(_MONETA.search(nuovo)):
+        return nuovo
+    return cerca.replace(da, a, 1) if _MONETA.search(cerca) else a
+
+
+def _scritto_come(vecchio: str, nuovo: str) -> str:
+    """Il numero nuovo scritto come il vecchio: «480,00» diventa «510,00», «1.200» diventa «1.350»."""
+    v, decimali = _quanto(nuovo), len(m[1]) if (m := re.search(r",(\d+)$|(?<=\d)\.(?!\d{3}$)(\d+)$", vecchio)) and m[1] else len(m[2]) if m else 0
+    if m := re.search(r",(\d+)$", nuovo):
+        decimali = max(decimali, len(m[1]))
+    intero, _p, resto = f"{v:.{decimali}f}".partition(".")
+    if "." in re.sub(r"[.,]\d{1,2}$", "", vecchio) or "." in re.sub(r"[.,]\d{1,2}$", "", nuovo) or (len(vecchio.split(",")[0]) < 4 <= len(intero) and "," in vecchio):
+        intero = f"{int(intero):,}".replace(",", ".")
+    return intero + (("." if re.search(r"\.\d{1,2}$", vecchio) and "," not in vecchio else ",") + resto if resto else "")
+
+
+def _con_le_maiuscole(trovato: str, cerca: str, nuovo: str) -> str:
+    """Trovato «ROSSI» cercando «Rossi»: anche il nuovo va in maiuscolo. «Il canone» per «il canone»: la prima lettera grande."""
+    if len([c for c in trovato if c.isalpha()]) > 1 and trovato.isupper() and not cerca.isupper():
+        return nuovo.upper()
+    if trovato[:1].isupper() and cerca[:1].islower() and nuovo[:1].islower():
+        return nuovo[:1].upper() + nuovo[1:]
+    return nuovo
+
+
+def _come_cercare(gruppi: list[str], cerca: str, nuovo: str):
+    """-> (come trovarle in un pezzo di testo) : prima scritte cosi', poi con altre maiuscole o accenti, poi, se e' un importo, il numero scritto in un altro modo («€ 480,00»)."""
+    esatto, elastico = _come(cerca), _come(_liscio(cerca))
+    if any(esatto.search(g) for g in gruppi):
+        return lambda g: [(m.start(), m.end(), nuovo) for m in esatto.finditer(g)]
+    if any(elastico.search(_liscio(g)) for g in gruppi):
+        return lambda g: [(m.start(), m.end(), _con_le_maiuscole(g[m.start():m.end()], cerca, nuovo)) for m in elastico.finditer(_liscio(g))]
+    da, a = _solo_un_importo(cerca), _solo_un_importo(nuovo)
+    if not da or not a:
+        return None
+    moneta = bool(_MONETA.search(cerca))
+
+    def importi(g: str) -> list[tuple[int, int, str]]:
+        fuori = []
+        for m in _NUMERO.finditer(g):
+            accanto = g[max(0, m.start() - 6):m.start()] + " " + g[m.end():m.end() + 7]
+            if abs(_quanto(m[0]) - _quanto(da)) < 1e-9 and (not moneta or _MONETA.search(accanto) or not re.search(r"[A-Za-z%°/]", accanto)):
+                fuori.append((m.start(), m.end(), _scritto_come(m[0], a)))
+        return fuori
+    return importi if any(importi(g) for g in gruppi) else None
+
+
+def _vicine(gruppi: list[str], cerca: str, quante: int = 4) -> str:
+    """Le righe che ne parlano, com'e' scritto davvero: chi ha sbagliato una parola la seconda volta la scrive giusta."""
+    parole = {w for w in re.findall(r"\w{2,}", _liscio(cerca)) if len(w) > 3 or w.isdigit()} or set(re.findall(r"\w+", _liscio(cerca)))
+    voti = []
+    for g in gruppi:
+        for r in g.split("\n"):
+            if r.strip():
+                n = sum(1 for w in parole if w in _liscio(r))
+                if n:
+                    voti.append((-n, len(voti), " ".join(r.split())[:200]))
+    return "\n".join(f"- {r}" for _n, _i, r in sorted(voti)[:quante])
+
+
+# ------------------------------------------------------------------ dentro ai documenti
+
+_SEGNO = re.compile(r"&(#x[0-9A-Fa-f]{1,6}|#\d{1,7}|amp|lt|gt|quot|apos);")
+_LETTERA = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'"}
+
+
+def _apri(x: str) -> str:
+    def una(m: re.Match) -> str:
+        if m[1] in _LETTERA:
+            return _LETTERA[m[1]]
+        n = int(m[1][2:], 16) if m[1][1] == "x" else int(m[1][1:])
+        return chr(n) if 0 < n < 0x110000 else m[0]
+    return _SEGNO.sub(una, x) if "&" in x else x
+
+
+def _chiudi(t: str) -> str:
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+# Per ogni famiglia: (quali pezzi del documento, come si scorre: una parola «<w:t>…</w:t>», o un confine fra un paragrafo e l'altro).
+_DOVE = {
+    "word": (re.compile(r"word/(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml"),
+             re.compile(r"(<w:t(?:\s[^<>]*)?>)([^<]*)</w:t>|<(/?)(mc:Fallback|w:p|w:tab|w:br|w:cr|w:noBreakHyphen|w:sym|w:fldChar)\b[^<>]*>")),
+    "pagine": (re.compile(r"ppt/(?:slides|notesSlides)/[^/]+\.xml"), re.compile(r"(<a:t(?:\s[^<>]*)?>)([^<]*)</a:t>|<(/?)(mc:Fallback|a:p|a:br|a:fld)\b[^<>]*>")),
+    "fogli": (re.compile(r"xl/sharedStrings\.xml|xl/worksheets/[^/]+\.xml"), re.compile(r"(<t(?:\s[^<>]*)?>)([^<]*)</t>|<(/?)(mc:Fallback|si|is|rPh)\b[^<>]*>")),
+    "libre": (re.compile(r"(?:content|styles)\.xml"), re.compile(r"()(?<=>)([^<>]+)(?=<)|<(/?)(mc:Fallback|text:p|text:h|text:s|text:tab|text:line-break|office:annotation)\b[^<>]*>")),
+}
+
+
+class _Nodo:
+    __slots__ = ("inizio", "fine", "segno", "testo", "cambi")
+
+    def __init__(self, inizio: int, fine: int, segno: str, testo: str):
+        self.inizio, self.fine, self.segno, self.testo, self.cambi = inizio, fine, segno, testo, []
+
+
+def _gruppi(x: str, passo: re.Pattern) -> list[tuple[list[_Nodo], bool]]:
+    """I paragrafi: ognuno e' l'elenco dei pezzi di testo che lo compongono (Word spezza «480 euro» in tre quando una lettera e' stata corretta), e se e' la copia di riserva."""
+    fuori, adesso, riserva, libre, dentro = [], [], 0, "text:p" in passo.pattern, 0
+
+    def chiudi():
+        nonlocal adesso
+        if adesso:
+            fuori.append((adesso, riserva > 0))
+        adesso = []
+    for m in passo.finditer(x):
+        if m[2] is not None:
+            if not libre or dentro:
+                adesso.append(_Nodo(m.start(2), m.end(2), m[1], _apri(m[2])))
+            continue
+        chiudi()
+        if m[4] == "mc:Fallback":
+            riserva += -1 if m[3] else 1
+        elif m[4] in ("text:p", "text:h") and not m[0].endswith("/>"):
+            dentro = max(0, dentro + (-1 if m[3] else 1))
+    chiudi()
+    return fuori
+
+
+def _segna(nodi: list[_Nodo], cambi: list[tuple[int, int, str]]) -> None:
+    da = 0
+    for n in nodi:
+        a = da + len(n.testo)
+        for x, y, nuovo in cambi:
+            if x < a and y > da:   # il testo nuovo va nel pezzo dove cominciava il vecchio, col suo carattere
+                n.cambi.append((max(x, da) - da, min(y, a) - da, nuovo if x >= da else ""))
+        da = a
+
+
+def _riscritto(x: str, gruppi, capo: str) -> str:
+    pezzi, da = [], 0
+    for n in (n for nodi, _r in gruppi for n in nodi if n.cambi):
+        t = n.testo
+        for a, b, nuovo in sorted(n.cambi, reverse=True):
+            t = t[:a] + nuovo + t[b:]
+        segno = n.segno
+        if segno and t != t.strip() and "xml:space" not in segno:
+            segno = segno[:-1] + ' xml:space="preserve">'
+        nuovo = _chiudi(t).replace("\n", capo)
+        pezzi += [x[da:n.inizio - len(n.segno)], segno, nuovo]
+        da = n.fine
+    return "".join([*pezzi, x[da:]])
+
+
+def _leggi_xml(b: bytes) -> tuple[str, str]:
+    come = "utf-16" if b[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig" if b[:3] == b"\xef\xbb\xbf" else "utf-8"
+    return b.decode(come), come
+
+
+def _documento(dati: bytes, famiglia: str, cerca: str, nuovo: str):
+    try:
+        z = zipfile.ZipFile(io.BytesIO(dati))
+    except zipfile.BadZipFile as exc:
+        raise Errore("e' protetto da una password, o e' rovinato: aprilo col suo programma") from exc
+    quali, passo = _DOVE[famiglia]
+    with z:
+        voci = z.infolist()
+        if any(v.filename.startswith("_xmlsignatures/") or v.filename == "META-INF/documentsignatures.xml" for v in voci):
+            raise Errore("ha una firma digitale: cambiandolo la firma non varrebbe piu'. Serve l'originale, senza firma")
+        if any(v.flag_bits & 1 for v in voci) or b"manifest:encryption-data" in (z.read("META-INF/manifest.xml") if "META-INF/manifest.xml" in z.namelist() else b""):
+            raise Errore("e' protetto da una password: aprilo col suo programma")
+        pezzi = {}
+        for v in voci:
+            if quali.fullmatch(v.filename) and v.file_size <= _PEZZO_MASSIMO:
+                x, come = _leggi_xml(z.read(v))
+                pezzi[v.filename] = (x, come, _gruppi(x, passo))
+        testi = ["".join(n.testo for n in nodi) for _x, _c, gg in pezzi.values() for nodi, _r in gg]
+        trova = _come_cercare(testi, cerca, nuovo)
+        celle = _celle(pezzi, cerca, nuovo) if famiglia == "fogli" else None
+        if trova is None and not celle:
+            raise Errore("NON C'E'\n" + _vicine(testi, cerca))
+        punti, righe = 0, []
+        for nome, (_x, _c, gg) in pezzi.items():
+            for nodi, riserva in gg:
+                t = "".join(n.testo for n in nodi)
+                if trova and (cambi := trova(t)):
+                    _segna(nodi, cambi)
+                    if not riserva:
+                        punti += len(cambi)
+                        righe += _prima_e_dopo(t, cambi) if len(righe) < RIGHE else []
+        capo = {"word": '</w:t><w:br/><w:t xml:space="preserve">', "fogli": "\n", "libre": "<text:line-break/>"}.get(famiglia, " ")
+        fatti = {nome: _riscritto(x, gg, capo).encode(come) for nome, (x, come, gg) in pezzi.items() if any(n.cambi for nodi, _r in gg for n in nodi)}
+        if celle:
+            nome, a, b, valore, riga = celle
+            x, come = _leggi_xml(fatti[nome]) if nome in fatti else pezzi[nome][:2]
+            if nome in fatti:   # le parole sono cambiate, i posti si sono spostati
+                raise Errore("quel numero c'e' sia in una casella sia dentro a delle parole: aprilo col suo programma e cambia quello giusto")
+            fatti[nome] = (x[:a] + valore + x[b:]).encode(come)
+            punti, righe = punti + 1, [*righe, riga]
+        fuori = io.BytesIO()
+        with zipfile.ZipFile(fuori, "w") as w:   # tutto il resto cosi' com'e', nello stesso ordine
+            for v in voci:
+                w.writestr(v, fatti.get(v.filename, z.read(v)), compress_type=v.compress_type)
+    return fuori.getvalue(), punti, righe
+
+
+def _celle(pezzi: dict, cerca: str, nuovo: str):
+    """Un importo in una casella di Excel: li' e' un numero, non una parola. Solo se e' uno solo, e se il foglio non ha conti da rifare."""
+    da, a = _solo_un_importo(cerca), _solo_un_importo(nuovo)
+    if not da or not a:
+        return None
+    trovate = []
+    for nome, (x, _c, _g) in pezzi.items():
+        for m in re.finditer(r"<c\b([^<>]*)>(<f\b[^<>]*(?:/>|>[^<]*</f>))?<v>([^<]*)</v></c>", x):
+            if re.search(r'\bt="(?!n")', m[1]) or m[2] or not re.fullmatch(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", m[3]):
+                continue
+            if abs(float(m[3]) - _quanto(da)) < 1e-9:
+                trovate.append((nome, m.start(3), m.end(3), f"{_quanto(a):.10g}", re.search(r'\br="([A-Z]+\d+)"', m[1])))
+    dove = ", ".join(t[4][1] for t in trovate[:8] if t[4])
+    if len(trovate) > 1:
+        raise Errore(f"{da} c'e' in {len(trovate)} caselle ({dove}), e non so quale cambiare: aprilo col suo programma e cambia quella giusta")
+    if trovate and any("<f" in x and re.search(r"<f\b", x) for x, _c, _g in pezzi.values()):
+        raise Errore(f"{da} sta nella casella {dove}, e nel foglio ci sono dei conti che dipendono dai numeri: aprilo col suo programma e cambialo li', cosi' i totali si rifanno")
+    if not trovate:
+        return None
+    nome, i, f, valore, _r = trovate[0]
+    return nome, i, f, valore, (f"casella {dove}: {da}", f"casella {dove}: {a}")
+
+
+# ------------------------------------------------------------------ un file qualunque
+
+RIGHE = 8   # quante righe si fanno vedere: di sessantamila bastano le prime
+
+
+def _prima_e_dopo(t: str, cambi: list[tuple[int, int, str]]) -> list[tuple[str, str]]:
+    """Le prime righe com'erano e come sono adesso, corte: e' quello che si dice all'utente."""
+    fuori, k = [], 0
+    while k < len(cambi) and len(fuori) < RIGHE:
+        a, b, _n = cambi[k]
+        i, f = t.rfind("\n", 0, a) + 1, t.find("\n", b)
+        f, qui = len(t) if f < 0 else f, []
+        while k < len(cambi) and cambi[k][1] <= f and len(qui) < 200:
+            qui.append((cambi[k][0] - i, cambi[k][1] - i, cambi[k][2]))
+            k += 1
+        prima = dopo = t[i:f]
+        for x, y, n in sorted(qui, reverse=True):
+            dopo = dopo[:x] + n + dopo[y:]
+        x = max(0, a - i - 70)
+        corta = lambda r: ("…" if x else "") + " ".join(r[x:x + 190].split()) + ("…" if len(r) > x + 190 else "")  # noqa: E731, B023
+        fuori.append((corta(prima), corta(dopo)))
+    return fuori
+
+
+def cambia(dati: bytes, nome: str, cerca: str, nuovo: str) -> tuple[bytes, int, list[tuple[str, str]]]:
+    """-> (il file nuovo, in quanti punti, [(com'era la riga, com'e' adesso)]). «nuovo» vuoto = tolta e basta."""
+    tipo = ("." + nome.rsplit(".", 1)[-1].lower()) if "." in nome else ""
+    cerca, nuovo = _spoglia(cerca), _spoglia(nuovo)
+    if not cerca:
+        raise Errore("manca che cosa cambiare")
+    nuovo = _stessa_moneta(cerca, nuovo)
+    if len(dati) > MASSIMO:
+        raise Errore("e' troppo grande: aprilo col suo programma")
+    for famiglia, tipi in (("word", _WORD), ("pagine", _PAGINE), ("fogli", _FOGLI), ("libre", _LIBRE)):
+        if tipo in tipi:
+            return _documento(dati, famiglia, cerca, nuovo)
+    if tipo not in TESTI:
+        raise Errore("un PDF non si cambia cosi': serve il documento da cui e' nato (un Word, di solito)" if tipo == ".pdf" else "e' un documento di un formato vecchio: aprilo col suo programma e usa «trova e sostituisci» (ctrl+h)"
+                     if tipo in (".doc", ".xls", ".ppt", ".rtf", ".ods", ".pages", ".numbers", ".wps") else f"dentro a un file {tipo or 'cosi'} non si cambiano parole")
+    prima, come = _di_testo(dati, nome)
+    capo = "\r\n" if "\r\n" in prima else "\n"
+    trova = _come_cercare([prima], cerca, nuovo.replace("\r\n", "\n").replace("\n", capo))
+    if trova is None:
+        raise Errore("NON C'E'\n" + _vicine([prima], cerca))
+    cambi, dopo, da = trova(prima), [], 0
+    if not nuovo:   # tolta una parola in mezzo restavano due spazi
+        cambi = [(a, b + 1 if (a == 0 or prima[a - 1] in " \n") and prima[b:b + 1] == " " else b, "") for a, b, _n in cambi]
+    for a, b, n in cambi:
+        dopo += [prima[da:a], n]
+        da = b
+    testo = "".join([*dopo, prima[da:]])
+    try:
+        fuori = testo.encode(come)
+    except UnicodeEncodeError:   # un file vecchio, e una lettera che il suo alfabeto non ha
+        fuori = testo.encode("utf-8")
+    return fuori, len(cambi), _prima_e_dopo(prima, cambi)
+
+
+def _spoglia(t: str) -> str:
+    """Senza le virgolette intorno: «480 euro» e' 480 euro."""
+    t = str(t or "").strip("\r\n")
+    m = re.fullmatch(r"\s*[«\"“„]([^«»\"“”„]*)[»\"”“]\s*", t)
+    return m[1].strip() if m else t.strip(" ")
+
+
+def _di_testo(dati: bytes, nome: str) -> tuple[str, str]:
+    if dati[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        come = "utf-16-le" if dati[:2] == b"\xff\xfe" else "utf-16-be"
+        return dati.decode(come, "surrogatepass"), come   # col suo segno davanti, che resta
+    if b"\x00" in dati[:8000]:
+        raise Errore(f"{nome} non e' un file di testo")
+    for come in ("utf-8-sig" if dati.startswith(b"\xef\xbb\xbf") else "utf-8", "cp1252"):
+        try:
+            return dati.decode(come), come
+        except UnicodeDecodeError:
+            continue
+    return dati.decode("latin-1"), "latin-1"

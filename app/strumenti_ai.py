@@ -843,22 +843,26 @@ TOOLS_SISTEMA = [
                 "parte": {"type": "integer", "description": "leggi: il seguito di un testo lungo (2, 3...)"},
                 "spiegazione": _SPIEGA}, ["azione"]),
     _strumento("pc_file_cambia", "Mette a posto i FILE DELL'UTENTE sul suo PC, senza mouse e TUTTI IN UN COLPO: sposta, copia, rinomina, comprimi "
-               "(zip), estrai, cestina, scrivi (un file di testo, nuovo o con «in_fondo» in uno che c'e' gia'), crea_cartella, stampa (foto, PDF, testi: su carta o in un PDF, senza aprire "
+               "(zip), estrai, cestina, scrivi (un file di testo, nuovo o con «in_fondo» in uno che c'e' gia'), cambia_testo (dentro a un file che c'e' gia', anche Word, Excel, PowerPoint: «cerca» = le parole com'e' "
+               "scritto adesso, «testo» = come devono diventare; il resto del file non si tocca), crea_cartella, stampa (foto, PDF, testi: su carta o in un PDF, senza aprire "
                "nessuna finestra), converti (foto e immagini in un altro formato, anche le HEIC dell'iPhone, o piu' piccole con «lato»: l'originale resta), "
                "unisci (piu' PDF, o foto e PDF, in un PDF solo, nell'ordine di «file»; «in» = «Desktop/nome.pdf»), "
-               "annulla (rimette com'era l'ultima cosa fatta in questa chat). "
+               "annulla (rimette com'era l'ultima cosa fatta in questa chat). Per dividere i file in una cartella per ogni anno, mese o tipo: sposta con «per». Per buttare i doppioni: cestina con «file»: [\"doppioni\"]. "
                "Una chiamata sola con tutti i file, mai uno per volta. Non sovrascrive niente e non cancella per sempre; risponde con quello che ha "
                "fatto davvero, gia' controllato.",
-               {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["sposta", "copia", "rinomina", "comprimi", "estrai", "cestina", "scrivi",
+               {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["sposta", "copia", "rinomina", "comprimi", "estrai", "cestina", "scrivi", "cambia_testo",
                                                                         "crea_cartella", "stampa", "converti", "unisci", "annulla"]},
                 "file": {"type": "array", "items": {"type": "string"}, "description": "quali: i nomi, o un gruppo («*.pdf», «*.jpg»), o una cartella intera"},
                 "cartella": {"type": "string", "description": "dove stanno adesso (Desktop, Download, «Immagini/Mare»...)"},
                 "in": {"type": "string", "description": "dove metterli («Desktop/Fatture»): se la cartella non c'e' la crea. Per comprimi anche il nome "
                        "dello zip («Desktop/foto.zip»)"},
+                "per": {"type": "string", "enum": ["anno", "mese", "giorno", "tipo", "formato", "iniziale"], "description": "sposta o copia: una cartella per ogni anno, mese, tipo…: le crea e le riempie da solo"},
+                "cerca": {"type": "string", "description": "cambia_testo: le parole da cambiare, come sono scritte adesso nel file"},
                 "nomi": {"type": "array", "items": {"type": "string"}, "description": "rinomina: i nomi nuovi nello stesso ordine di «file», oppure uno "
                          "solo con {n} per numerarli tutti («Sardegna {n}»)"},
                 "ordina": {"type": "string", "enum": ["nome", "data", "recenti", "grandezza"], "description": "in che ordine numerarli (data = dal piu' vecchio)"},
-                "testo": {"type": "string", "description": "scrivi: il testo del file"},
+                "testo": {"type": "string", "description": "scrivi: il testo del file; cambia_testo: come devono diventare quelle parole"},
+                "togli": {"type": "boolean", "description": "cambia_testo: true per togliere quelle parole e basta"},
                 "in_fondo": {"type": "boolean", "description": "scrivi: true per aggiungere «testo» in fondo a un file che c'e' gia'; il resto non si tocca"},
                 "sostituisci": {"type": "boolean", "description": "scrivi: true solo se l'utente vuole cambiare il file che c'e' gia'"},
                 "formato": {"type": "string", "description": "converti: jpg, png, webp, gif, bmp, tiff, ico o pdf"},

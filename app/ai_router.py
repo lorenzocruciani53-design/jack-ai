@@ -35,6 +35,7 @@ _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fa
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
+from . import pronti_file  # cambiare una parola dentro a un file, i doppioni, una cartella per ogni anno: le chiamate gia' pronte
 from . import disegno_a_forme  # quando il generatore di immagini non risponde, il disegno da dipingere lo compone Jack
 from . import progetti_soli  # il progetto di cui si parla si ricontrolla da solo, dopo
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
@@ -4713,7 +4714,7 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 
 # ---- i file dell'utente sul suo PC (pc_file_leggi, pc_file_cambia: li fa app/file_pc.py sul PC)
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
-_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "testo", "sostituisci", "in_fondo", "formato", "lato", "stampante", "copie", "per_foglio", "bianco_nero")
+_FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "per", "testo", "togli", "sostituisci", "in_fondo", "formato", "lato", "stampante", "copie", "per_foglio", "bianco_nero")
 _FILE_AZIONI = [v for t in TOOLS_SISTEMA if t["function"]["name"] in _NOMI_FILE_PC for v in t["function"]["parameters"]["properties"]["azione"]["enum"]]
 FOGLI_SENZA_CHIEDERE = 40
 _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put (?:it|them) back|revert|deshac|remets|rückgängig|desfa")
@@ -4739,8 +4740,10 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     utente = stato["username"]
     if nome == "pc_file_cambia":
         chiesto = estranei.chiesto(stato)
-        if no := da_un_file.prima_questo(stato, azione, chiesto):
+        if no := pronti_file.sistema(stato, azione, a, chiesto) or da_un_file.prima_questo(stato, azione, chiesto):
             return no
+        if azione == "scrivi":   # «lettera affitto.txt», letta nei Documenti: senza cartella il testo nuovo finiva sul Desktop, e la lettera restava com'era (24/12/2026)
+            da_un_file.dov_era(stato, a)
         if azione == "comprimi" and lavoro_pc.niente_zip(chiesto):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto)
         no = non_chiesto.sui_file(azione, a, chiesto) or non_chiesto.da_unire(stato, azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
@@ -4768,7 +4771,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=40)
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
-        da_un_file.segna(stato, azione, bool(esito.get("dati")))
+        da_un_file.segna(stato, azione, bool(esito.get("dati")), str(esito.get("dove") or ""))
         return await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}, estranei.chiesto(stato)) if esito.get("dati") else f"{pc['nome']}: {esito.get('testo') or 'niente.'}"
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
@@ -4784,6 +4787,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
             if not prova.get("ok"):
                 return _errore_del_pc(pc, prova)
             if not prova.get("prova"):  # non c'era niente da fare
+                da_un_file.segna(stato, azione, pronti_file.a_posto(a))
                 return f"{pc['nome']}: {prova.get('testo')}"
             if prova.get("come_prova"):   # si fa su quei file, quelli che l'utente vede nella domanda: non su quelli arrivati mentre decideva
                 a["come_prova"] = prova["come_prova"]
@@ -4802,7 +4806,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         return _errore_del_pc(pc, esito) + dubbio
     if azione in ("converti", "unisci") and int(esito.get("quanti") or 0):
         stato["convertite"] = True
-    da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0)))
+    da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0)) or pronti_file.a_posto(a))
     if int(esito.get("quanti") or 0) or azione == "annulla":
         _ricevuta(stato, _ricevuta_dei_file(azione, esito) + f" ({pc['nome']})", visto=not esito.get("no"))
     return f"{pc['nome']}: {esito.get('testo')}"
@@ -4829,6 +4833,7 @@ def _ricevuta_dei_file(azione: str, esito: dict) -> str:
             "rinomina": f"Rinominato in «{nomi[0]}», in {dove}" if quanti == 1 else f"{cosa} rinominati in {dove}",
             "converti": f"Creato «{nomi[0]}» in {dove}" if quanti == 1 else f"{quanti} foto convertite in {dove}",
             "stampa": f"{cosa} mandat{fine} alla stampante {dove}", "comprimi": f"Creato «{nomi[0]}» in {dove}", "estrai": f"{quanti} file estratti in {dove}", "scrivi": f"Scritto «{nomi[0]}» in {dove}",
+            "cambia_testo": f"Cambiato «{nomi[0]}», in {dove}" if quanti == 1 else f"{quanti} file cambiati in {dove}",
             "crea_cartella": f"Creata la cartella «{nomi[0]}» in {dove}", "annulla": "File rimessi com'erano"}.get(azione, "File sistemati")
 
 

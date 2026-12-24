@@ -1530,6 +1530,8 @@ def _nel_campo(campo: dict, testo: str, al_posto: bool = False) -> str:
     ora = [e for e in (riscontro.ultimo_letto() or {}).get("elementi") or [] if e["t"] == campo["t"] and e["n"] == campo["n"] and e.get("v")]
     if al_posto and voluto and len(ora) == 1 and solo(campo.get("v")) and solo(ora[0]["v"]) == solo(campo["v"]) + solo(testo):
         return f"\n(ATTENZIONE: in «{campo['n'][:40]}» c'e' ancora anche quello di prima: adesso contiene «{ora[0]['v'][:80]}». Va cancellato.)"
+    if not al_posto and voluto and len(ora) == 1 and 0 < len(solo(campo.get("v"))) <= 40 and solo(ora[0]["v"]) == solo(campo["v"]) + solo(testo) and not re.match(r"[\s,;.:/-]", testo):
+        return f"\n(ATTENZIONE: in «{campo['n'][:40]}» c'era gia' «{str(campo['v'])[:60]}», e adesso c'e' scritto tutto attaccato «{ora[0]['v'][:80]}». Se volevi cambiarlo, riscrivilo con «sostituisci».)"
     if not voluto or not ora or any(voluto in solo(e["v"]) or solo(e["v"]) in solo(testo) for e in ora):
         return ""
     vicino = min(ora, key=lambda e: abs(e["x"] - campo["x"]) + abs(e["y"] - campo["y"]))

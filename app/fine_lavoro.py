@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, quale_riga, quando_detto, requisiti, somme
+from . import azioni_pc, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, pronti_file, quale_riga, quando_detto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -275,13 +275,18 @@ _DICE_DEI_FILE = re.compile(
     r"|\bi(?:['’]ve|\s+have)?\s+(?:\w+\s+)?(?:moved|tidied|organi[sz]ed|sorted|renamed|deleted|created|put|copied|saved|cleaned|zipped|removed)\b")
 
 
+def _a_mano(stato: dict) -> bool:
+    """Coi file puo' averlo fatto in un altro modo: dentro al programma, o con un comando. Un clic in un sito no: quello che scarica finisce in Download (24/12/2026)."""
+    return any(ok and not d.startswith("pc_browser_") and azioni_pc.famiglie(d) & {"libero", "clicca", "scrivi"} for d, ok, _det in (stato["quaderno"].passi if stato.get("quaderno") else []))
+
+
 def _detto_dei_file(stato: dict, risposta: str) -> str:
     """La frase che racconta un lavoro sui file mai avvenuto. "" = non la dice, o qualcosa e' cambiato davvero."""
     provati = stato.get("file_provati") or ()
     if not provati or any(riuscito for riuscito, _t in provati):
         return ""
-    if any(ok and azioni_pc.famiglie(d) & {"libero", "clicca", "scrivi"} for d, ok, _det in (stato["quaderno"].passi if stato.get("quaderno") else [])):
-        return ""   # puo' averlo fatto in un altro modo: a mano, o con un comando
+    if _a_mano(stato):
+        return ""
     for frase in re.split(r"(?<=[.!?])\s+|\n", risposta):
         if _DICE_DEI_FILE.search(frase) and not re.search(r"(?i)\b(?:non|nessun\w*|niente|senza|vuoi|posso|se|not|n't|didn't|nothing)\b", frase):
             return " ".join(frase.split())[:150]
@@ -370,6 +375,11 @@ def _mai_aperto(stato: dict, risposta: str) -> str:
     return da_un_file.manca(stato, risposta, estranei.chiesto(stato))
 
 
+def _non_cambiato(stato: dict, risposta: str) -> str:
+    """«La lettera adesso dice 510 euro», e dentro al file non ha cambiato niente nessuno."""
+    return "" if _NON_C_E.search(risposta) or _a_mano(stato) else pronti_file.manca(stato, estranei.chiesto(stato))
+
+
 def _mai_nato(stato: dict, risposta: str) -> str:
     """«L'ho creato sul desktop col nome benvenuto.txt», e quel file non l'ha fatto nessuno."""
     nome = da_un_file.mai_nato(stato, risposta, estranei.chiesto(stato))
@@ -388,7 +398,7 @@ def _bastano(stato: dict, risposta: str) -> str:
     return f"Hai risposto il contrario di quello che dicono i numeri. Il confronto esatto e': «{frase}» Rispondi quello, nella lingua dell'utente."
 
 
-_CONTROLLI = {"mai aperto": _mai_aperto, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"mai aperto": _mai_aperto, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
 
 
 def manca(stato: dict, risposta) -> str:
@@ -418,6 +428,8 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + "\n\nAttenzione: i file non li ho toccati, sono rimasti com'erano."
     if "mai nato" in detti and (nome := da_un_file.mai_nato(stato, risposta, estranei.chiesto(stato))):
         return risposta.rstrip() + f"\n\nAttenzione: «{nome}» non l'ho creato, sul computer non c'è."
+    if "non cambiato" in detti and _non_cambiato(stato, risposta):
+        return risposta.rstrip() + "\n\nAttenzione: quello che avevi chiesto di fare coi file non è ancora fatto, sono rimasti com'erano."
     if "mai aperto" in detti and (q := da_un_file.quale(estranei.chiesto(stato))) and da_un_file.manca(stato, risposta, estranei.chiesto(stato)):
         return risposta.rstrip() + (f"\n\nAttenzione: «{q['nome']}» non l'ho aperto, quindi quello che ho scritto non viene da lì." if not da_un_file._aperto(stato, q)
                                     else "\n\nAttenzione: il file nuovo non l'ho ancora salvato.")

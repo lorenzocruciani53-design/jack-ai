@@ -10,10 +10,11 @@ codice lo sa:
 Sta sul server: vale per ogni computer, anche con un Jack di prima. I permessi, le conferme e «mai pagare» vengono dopo, sul gesto gia' tradotto."""
 from __future__ import annotations
 
+import difflib
 import re
 from urllib.parse import quote_plus, unquote
 
-from . import chi_paga, pc_pagina
+from . import chi_paga, estranei, pc_pagina
 
 SI_SCRIVE = ("campo di testo", "area di testo", "menu a tendina", "cursore")
 _CAMPI = ("campo di testo", "area di testo")
@@ -44,6 +45,10 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
     """L'elenco arrivato dal PC, con un gesto o da solo. Un elenco cercato aggiunge le sue righe a quello intero, se i numeri sono gli stessi."""
     if not azione.startswith(("browser_", "schermo_")):
         return
+    if azione.endswith(("_scrivi", "_scrivi_testo")):   # interrotto a meta', il resto va in coda a quello che ha gia' scritto
+        stato["scrittura_a_meta"] = str(esito.get("testo") or "").startswith("PAUSA")
+        if esito.get("ok"):
+            stato["scritto_nel"] = pc_pagina.corto(_nome(str((a or {}).get("nome") or "")))
     testo, nuovo, scelte = str(esito.get("testo") or esito.get("errore") or ""), {}, {}
     for m in _RIGA.finditer(testo):
         if m[2] == "menu a tendina" and (tra := _SI_SCEGLIE.search(m[3])):
@@ -165,9 +170,31 @@ _CERCA_LI = re.compile(r"\b[Cc]erca(?:mi|ci)?\s+(?:su wikipedia\s+)?(?:la (?:voc
 _ITALIANO = re.compile(r"(?i)\b(?:di|il|lo|la|gli|che|nel|nella|sul|per|con|una|dimmi|cerca|apri|vai|quanti|quante|quanto|qual[ei]?|cos'?e?|perch[eé]|come)\b")
 
 
+_UN_SITO = re.compile(r"(?i)^(\s*(?:https?://)?(?:www\.)?)([a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+)(?=$|[/?#:\s])")
+_SITI_DETTI = re.compile(r"(?i)(?<![@\w.-])(?:https?://)?(?:www\.)?((?!\d+\.\d)[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,12})(?![\w@-])")
+_SITI_NOTI = frozenset("facebook instagram whatsapp telegram google gmail youtube amazon ebay netflix spotify twitter linkedin tiktok pinterest wikipedia outlook microsoft apple paypal booking airbnb trenitalia italotreno "
+                       "ryanair easyjet zalando ikea subito idealista immobiliare mediaworld unieuro decathlon repubblica corriere gazzetta ansa meteo ilmeteo poste agenziaentrate inps comune github dropbox".split())
+
+
+def _come_l_ha_scritto(cosa: str, chiesto) -> str:
+    """«corsi-verdolini.test», e l'AI ha aperto «cors-verdolini.test»: non esiste, e a chi l'aveva chiesto ha risposto che il sito non c'e' (24/12/2026). L'indirizzo copiato male torna
+    quello scritto dall'utente; se l'utente ha sbagliato un nome famoso («facebok.com») vale quello corretto dall'AI."""
+    m = _UN_SITO.match(cosa)
+    if not m or not isinstance(chiesto, str):
+        return cosa
+    suo, detti = m[2].lower(), {x[1].lower() for x in _SITI_DETTI.finditer(chiesto[:4000]) if x[1].rsplit(".", 1)[-1].lower() not in _NON_SITI}
+    if not detti or suo.split(".")[-2 if suo.count(".") else 0] in _SITI_NOTI or any(suo == d or suo.endswith("." + d) or d.endswith("." + suo) for d in detti):
+        return cosa
+    vicini = [d for d in detti if difflib.SequenceMatcher(None, suo, d, autojunk=False).ratio() >= 0.88]
+    return cosa[:m.start(2)] + vicini[0] + cosa[m.end(2):] if len(vicini) == 1 else cosa
+
+
+_NON_SITI = frozenset("txt pdf doc docx xls xlsx ppt pptx csv jpg jpeg png gif zip rar exe msi mp3 mp4 mov html htm md log json xml odt rtf py js".split())
+
+
 def indirizzo(cosa, chiesto) -> str:
     """L'indirizzo da aprire. «wikipedia.org» e' la pagina delle lingue: chi scrive in italiano vuole quella italiana, e se ha detto che cosa cercare ci si va diretti."""
-    cosa = str(cosa or "")
+    cosa = _come_l_ha_scritto(str(cosa or ""), chiesto)
     if not _WIKIPEDIA.fullmatch(cosa.strip()) or not isinstance(chiesto, str) or len(_ITALIANO.findall(chiesto)) < min(2, len(chiesto.split()) // 2):
         return cosa
     voce = _CERCA_LI.search(chiesto)
@@ -194,6 +221,42 @@ def _guarda_il_sito(stato: dict, a: dict) -> tuple[str, dict] | None:
     return "pc_browser_elementi", {**{k: a[k] for k in ("pc", "spiegazione") if a.get(k)}, "mano": _intero(davanti[2]) or 1}
 
 
+# Dove si va avanti a scrivere, o dove stanno piu' cose insieme: li' quello che c'e' resta.
+_SI_CONTINUA = re.compile(r"(?i)\bnot[ae]\b|\bnotes?\b|notiz|descri|beschreib|messag|nachricht|mensaje|mensagem|comment|komment|testo|\btext|editor|appunt|osserv|bemerk|memo|document|\bbody\b|corpo|chat|\bpost\b|"
+                          r"^(?:a|to|an|cc|bcc|ccn|para|à)$|destinatar|recipient|empf[äa]nger|\btags?\b|etichett|keyword|parole chiave|hashtag|formula|riga di comando|command")
+_AGGIUNTA = re.compile(r"^[\s,;.:/\\|+&)\]–-](?!\d)|^\s")
+_VUOLE_AGGIUNGERE = re.compile(r"(?i)\b(?:aggiung|aggiunt|accanto a|in coda|dopo il|in piu'|anche il|oltre a|add\b|append|also\b|hinzuf|erg[äa]nz|ajout|a[ñn]ad|agreg|acrescent|adicion)")
+
+
+def _specie(t: str) -> str:
+    """Un numero, una mail, una data: due cose della stessa specie nello stesso campo non ci stanno."""
+    t = " ".join(str(t).split())
+    if re.fullmatch(r"\S+@\S+", t):
+        return "mail"
+    return "numero" if re.fullmatch(r"[+(€$£]?[\d\s.,:/()€$£%+-]{1,40}", t) and re.search(r"\d", t) else ""
+
+
+def _al_posto(stato: dict, nome: str, elenco: dict, a: dict) -> bool:
+    """«cambia il numero di Anna: adesso e' 333 5550142»: nel campo c'era gia' quello vecchio, e con «scrivi» e' diventato «333 5550101333 5550142», salvato e detto fatto (24/12/2026).
+    In un campo di una riga che ha gia' un valore, scrivere vuol dire metterci questo al suo posto."""
+    testo = str(a.get("testo") or "")
+    if a.get("sostituisci") or a.get("file") or not testo.strip() or "\n" in testo or _AGGIUNTA.match(testo) or stato.get("scrittura_a_meta"):
+        return False
+    if a.get("numero") or str(a.get("nome") or "").strip():
+        _n, tipo, suo, dentro = _di_chi(elenco, a, True)
+    else:   # senza dire dove: il cursore e' nel campo appena cliccato
+        qui = next((x[2] for x in [stato.get("clic_nel_campo") or ()] if len(x) > 2 and _CLICCA.get(x[0]) == nome), "")
+        suoi = [v for v in elenco.values() if qui and v[0] == "campo di testo" and pc_pagina.corto(v[1]) == qui]
+        tipo, suo, dentro = suoi[0] if len(suoi) == 1 else ("", "", "")
+    if tipo != "campo di testo" or not dentro.strip() or _SI_CONTINUA.search(suo):
+        return False
+    if _specie(dentro) and _specie(dentro) == _specie(testo):
+        return True
+    if len(dentro.split()) > 4 or len(dentro) > 60 or _VUOLE_AGGIUNGERE.search(estranei.chiesto(stato)):   # «al cognome aggiungi Rossi»: quello che c'e' resta
+        return False
+    return pc_pagina.corto(suo) != stato.get("scritto_nel") or pc_pagina.piano(testo).startswith(pc_pagina.piano(dentro))
+
+
 def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -> tuple[str, dict]:
     """(lo strumento, i suoi dati) come li intendeva l'AI. «dopo»: i dati del gesto seguente, dentro una fila."""
     if nome == "pc_elementi" and isinstance(argomenti, dict):
@@ -211,6 +274,8 @@ def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -
     elenco, a = _elenco(stato, nome, argomenti), dict(argomenti)
     if not elenco:
         return nome, argomenti
+    if nome in _CLICCA.values() and _al_posto(stato, nome, elenco, a):
+        a["sostituisci"] = True
     testo, numero = str(a.get("testo") or "").strip(), _intero(a.get("numero"))
     if m := _SOLO_NUMERO.match(str(a.get("nome") or "")):
         detto = int(m[1])

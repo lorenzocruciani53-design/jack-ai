@@ -14,9 +14,29 @@ def _via(*nomi):
     subprocess.run(["taskkill", "/f", *(p for n in nomi for p in ("/im", n))], capture_output=True, creationflags=ZITTO)
 
 
+def _chi_la_apre(nome: str) -> str:
+    """La fila di programmi che l'hanno fatta partire, dal piu' vicino: serve a capire se Jack puo' riconoscerla come una finestra di nessuno."""
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+        from app import posto
+        tutti = posto._albero()
+        pid = next((p for p, (_padre, n) in tutti.items() if n == nome), 0)
+        fila = []
+        while pid in tutti and len(fila) < 8:
+            fila.append(tutti[pid][1])
+            pid = tutti[pid][0]
+        return " < ".join(fila)
+    except Exception as exc:  # noqa: BLE001 - e' solo una curiosita'
+        return type(exc).__name__
+
+
 def _linux():
     """Quella di Linux si apre da sola, quando capita: si resta a guardia."""
+    gia = ""
     while True:
+        if (chi := _chi_la_apre("wsl.exe")) and chi != gia:
+            gia = chi
+            print("si e' aperta da sola:", chi, flush=True)
         _via("wsl.exe", "SystemPropertiesPerformance.exe", "SystemPropertiesAdvanced.exe")
         time.sleep(1.5)
 

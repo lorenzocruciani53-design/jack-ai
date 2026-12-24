@@ -189,6 +189,21 @@ PAGINE = {
 PORTA, CHIESTI = 0, []
 
 
+def un_pdf(frase: str) -> bytes:
+    """Un PDF vero, di una pagina: il browser lo apre nel suo lettore invece di scaricarlo."""
+    testo = f"BT /F1 24 Tf 60 700 Td ({frase}) Tj ET".encode("latin-1")
+    pezzi = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+             b"<< /Length %d >>\nstream\n" % len(testo) + testo + b"\nendstream", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    fuori, dove = b"%PDF-1.4\n", []
+    for i, p in enumerate(pezzi, 1):
+        dove.append(len(fuori))
+        fuori += b"%d 0 obj\n" % i + p + b"\nendobj\n"
+    inizio = len(fuori)
+    fuori += b"xref\n0 %d\n0000000000 65535 f \n" % (len(pezzi) + 1) + b"".join(b"%010d 00000 n \n" % d for d in dove)
+    return fuori + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % (len(pezzi) + 1, inizio)
+
+
 class Sito(http.server.BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         via = self.path.split("?")[0]
@@ -201,6 +216,8 @@ class Sito(http.server.BaseHTTPRequestHandler):
         if via == "/bolletta.pdf":
             time.sleep(0.3)
             return self._dai("application/pdf", b"%PDF-1.4 prova", {"Content-Disposition": "attachment; filename=bolletta-dicembre.pdf"})
+        if via == "/moduli/m-035.pdf":   # si apre nel lettore del browser, come i moduli di un comune
+            return self._dai("application/pdf", un_pdf("Domanda di iscrizione"))
         if via.startswith("/piena") and CHIESTI.count(via) < 2:
             self.send_response(429)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -433,6 +450,15 @@ def gesti():
     ver("Roma Ciampino" in detto(r), "aspetta i suggerimenti", detto(r))
     r = clicca(apri("/scarica"), "Scarica la bolletta")
     ver("bolletta-dicembre.pdf" in detto(r) and "caricat" in detto(r), "si accorge dello scaricamento, e dice dov'e' il file", detto(r))
+    t = apri("/moduli/m-035.pdf")
+    tasto = re.search(r"(?m)^\d+\. pulsante: (Download|Scarica|Télécharger|Descargar|Herunterladen)\b", t)
+    ver("PDF" in t and "Download" in t, "un PDF aperto nel browser: dice come si salva", t)
+    if tasto:   # senza finestre certi Chrome non mostrano il lettore
+        r = clicca(t, tasto[1])
+        from app import pc_browser
+        suoi = [s for s in pc_browser._STATO["cdp"].scaricati.values() if s["nome"].startswith("m-035")]
+        ver("scaricato «m-035" in detto(r) and "adesso e' in" in detto(r) and [s["stato"] for s in suoi] == ["completed"], "il «Download» del lettore di PDF lo scarica davvero, senza la finestra «Salva con nome»", (detto(r), suoi))
+        ver(len(suoi) == 1 and pathlib.Path(suoi[0]["file"]).read_bytes().startswith(b"%PDF"), "e il file c'e', intero", suoi)
     t = apri("/lunga")
     r = J("elementi", cerca="in fondo")
     ver("Pulsante in fondo" in detto(r), "«cerca» guarda in tutta la pagina", detto(r))
@@ -770,6 +796,11 @@ if __name__ == "__main__":
             if f"--parte={parte.__name__}" in sys.argv or not any(a.startswith("--parte=") for a in sys.argv):
                 parte()
     finally:
+        from app import pc_browser
+        for s in list((pc_browser._STATO.get("cdp") and pc_browser._STATO["cdp"].scaricati or {}).values()):   # i due PDF finti restavano nei Download di chi lancia la prova
+            f = pathlib.Path(s.get("file") or "")
+            if f.is_file() and f.name.startswith(("bolletta-dicembre", "m-035")) and (f.read_bytes() == b"%PDF-1.4 prova" or b"(Domanda di iscrizione) Tj" in f.read_bytes()):
+                f.unlink()
         try:
             J("fine")
         except Exception:  # noqa: BLE001

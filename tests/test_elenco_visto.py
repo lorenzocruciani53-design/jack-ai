@@ -196,6 +196,49 @@ ver(pc_pagina.com_e_adesso("spuntata", {"s": "spuntata"}) is True and pc_pagina.
     "«spuntata» si guarda nella casella")
 ver(pc_pagina.com_e_adesso("Riepilogo", {"s": "spuntata"}) is None and pc_pagina.com_e_adesso("spuntata", {"s": ""}) is None and pc_pagina.com_e_adesso("spuntata", None) is None, "il resto si cerca nella pagina, come sempre")
 
+# --- un campo gia' pieno: scriverci vuol dire metterci questo al suo posto (24/12/2026: «333 5550101333 5550142», salvato e detto fatto)
+RUBRICA = """Adesso, finestra «Scheda di Anna Verdolini» (cambiata). Usa questi numeri con pc_clicca_elemento:
+1. campo di testo: Nome (contiene «Anna»)
+2. campo di testo: Telefono (contiene «333 5550101»)
+3. campo di testo: Email (contiene «anna@posta.test»)
+4. campo di testo: Note (contiene «chiamare la sera»)
+5. campo di testo: Indirizzo
+6. area di testo: Messaggio (contiene «ciao»)
+7. pulsante: Salva"""
+
+
+def scheda(chiesto="Nella rubrica cambia il numero di Anna Verdolini: adesso e' 333 5550142"):
+    return con(RUBRICA, "schermo_clicca", {}, {"pc_id": "p1", "quaderno": ragionamento.Quaderno(chiesto), "messages": [], "user_message": chiesto})
+
+
+def al_posto(a, s=None):
+    return V.intendi(s or scheda(), "pc_scrivi_testo", a)[1].get("sostituisci") is True
+
+
+ver(al_posto({"numero": 2, "nome": "Telefono", "testo": "333 5550142"}) and al_posto({"nome": "Telefono", "testo": "333 5550142", "sostituisci": False}), "il numero nuovo va al posto del vecchio")
+ver(al_posto({"numero": 3, "testo": "a.verdolini@posta.test"}) and al_posto({"numero": 1, "testo": "Annamaria"}), "anche una mail, o un nome")
+ver(not al_posto({"numero": 5, "testo": "via dei Tigli 9"}), "in un campo vuoto si scrive e basta")
+ver(not al_posto({"numero": 4, "testo": "o il sabato"}) and not al_posto({"numero": 6, "testo": "come stai?"}), "nelle note e nei messaggi quello che c'e' resta")
+ver(not al_posto({"numero": 1, "testo": " Maria"}) and not al_posto({"numero": 1, "testo": ", detta Nina"}), "uno spazio o una virgola davanti: va in coda")
+ver(al_posto({"numero": 2, "testo": "+39 333 5550142"}), "«+39…» e' un numero, non un'aggiunta")
+ver(not al_posto({"numero": 1, "testo": "Maria"}, scheda("al nome di Anna aggiungi Maria")) and al_posto({"numero": 2, "testo": "333 5550142"}, scheda("aggiungi il numero nuovo di Anna, 333 5550142")), "«aggiungi»: un nome si allunga, un numero no")
+s = scheda()
+V.segna(s, "p1", "schermo_scrivi_testo", {"nome": "Nome"}, {"ok": True, "testo": "PAUSA: l'utente ha mosso il mouse. Hai scritto solo «An».\n\n" + RUBRICA})
+ver(not al_posto({"numero": 1, "testo": "namaria"}, s), "interrotto a meta': il resto va in coda")
+s = scheda()
+V.intendi(s, "pc_clicca_elemento", {"numero": 2, "nome": "Telefono"})
+s["clic_nel_campo"] = ("pc_clicca_elemento", "1", pc_pagina.corto("Telefono"))
+ver(al_posto({"testo": "333 5550142"}, s), "senza dire dove: nel campo appena cliccato", s.get("clic_nel_campo"))
+
+# --- l'indirizzo e' quello scritto dall'utente, anche se l'AI lo copia male
+C = "Sul sito corsi-verdolini.test guarda quando comincia il corso di ceramica"
+for scritto, giusto in (("cors-verdolini.test", "corsi-verdolini.test"), ("https://cors-verdolini.test/corsi", "https://corsi-verdolini.test/corsi"), ("www.corsi-verdollini.test", "www.corsi-verdolini.test"),
+                        ("corsi-verdolini.test", "corsi-verdolini.test"), ("https://www.corsi-verdolini.test/ceramica", "https://www.corsi-verdolini.test/ceramica"), ("prenota.corsi-verdolini.test", "prenota.corsi-verdolini.test"),
+                        ("https://altrosito.test/", "https://altrosito.test/")):
+    ver(V.indirizzo(scritto, C) == giusto, f"«{scritto}» → «{giusto}»", V.indirizzo(scritto, C))
+ver(V.indirizzo("facebook.com", "apri facebok.com") == "facebook.com", "se ha sbagliato l'utente un nome famoso, vale quello giusto", V.indirizzo("facebook.com", "apri facebok.com"))
+ver(V.indirizzo("https://posta.test", "manda una mail a mario@poste.test") == "https://posta.test", "una mail non e' un sito")
+
 # --- i numeri degli elenchi dei programmi
 S = lambda n, t="Button", x=10, y=10, **k: {"n": n, "t": t, "x": x, "y": y, "p": False, "v": "", "s": "", **k}  # noqa: E731
 finestra = {"finestra": "Clienti", "hwnd": 0, "elementi": [S("Nuovo"), S("Salva", x=60), S("Nome", "Edit", y=40), S("Telefono", "Edit", y=70), S("Salva", x=200)]}

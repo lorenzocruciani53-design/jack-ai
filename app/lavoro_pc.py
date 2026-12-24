@@ -223,7 +223,8 @@ def cosa_vuole(chiesto) -> str:
 
 _ZIP = re.compile(r"\bzip|comprim|compatt|compress|compri[mr]|komprim|arch[ií]v|7z|\brar\b|un (?:solo|unico) file|unico file|allega|per (?:mail|email|posta|whatsapp)|\bemail\b|\bmail\b|single file|ein(?:e|er)? datei", _I)
 _ALTRO_CHE_ZIP = re.compile(r"\bspost|\bmett|\bmuov|\bcopi[ao]|\brinomin|\bordina|\bsistema|\besport|\bsalva|\bstamp|\bmove\b|\bput\b|\bcopy\b|\brename|\bsort\b|\bexport|\bsave\b|\bprint\b|\bmueve|\bmover|\bcopiar|\bguarda(?:r|lo)|"
-                            r"\bd[ée]plac|\brang|\bcopier|\benregistr|\bverschieb|\bkopier|\bspeicher", _I)
+                            r"\bd[ée]plac|\brang|\bcopier|\benregistr|\bverschieb|\bkopier|\bspeicher|"
+                            r"\bcambia|\bmodific|\bcorregg|\bsostitui|\bdivid|\bchange\b|\breplace\b|\b[äa]nder(?:e|n)\b|\bersetz|\bremplac|\breemplaz|\bmodifi(?:er|e)\b|\bcorrig", _I)
 
 
 _VECCHIO = r"(?:vecchi[aoe]?|antic[aoh]e?|meno recent[ei]|prim[aoe] scattat[aoe]|oldest|earliest|antigu[ao]s?|ancien(?:ne)?s?|ältest\w*|alt(?:en)?\b|antig[ao]s?)"
@@ -291,9 +292,15 @@ def di_testa_sua(azione: str, chiesto) -> bool:
     return bool(_ALTRO_CHE_ZIP.search(chiesto) or _USO.search(chiesto)) and not (_SPOSTA if azione == "sposta" else _RINOMINA).search(chiesto) and not (azione == "rinomina" and _SPOSTA.search(chiesto))
 
 
+_CAMBIARE = re.compile(r"\b(?:cambi|modific|corregg|sostitu|rimpiazz|aggiorn|al posto di|invece di|togli|metti|port[ai]\b|aument|abbass|change|correct|updat|replac|instead of|fix\b|[äa]nder|ersetz|korrig|aktualis|modif|corrig|remplac|"
+                       r"reemplaz|sustitu|substitu|troc|mud[ae]|alter|actualiz|atualiz|mets\b|pon\b)", _I)
+
+
 def l_ha_chiesto(azione: str, chiesto) -> bool:
     """Spostare e rinominare senza domande si fa solo se di quello ha parlato lui: con «il mio computer e' lento, che posso fare?» si chiede (e anche in una lingua che qui non si
     riconosce). Il resto (copiare, comprimere, una cartella nuova) non toglie niente dal suo posto."""
+    if azione == "cambia_testo":
+        return isinstance(chiesto, str) and bool(_CAMBIARE.search(chiesto))
     if azione not in ("sposta", "rinomina"):
         return True
     return isinstance(chiesto, str) and bool(_SPOSTA.search(chiesto) or azione == "rinomina" and _RINOMINA.search(chiesto))
@@ -537,14 +544,14 @@ def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool 
 
 def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = False) -> list[dict]:
     """In fondo alla domanda (nella copia che parte): le finestre gia' aperte e, per un lavoro sulle parole di un file, le chiamate gia' scritte. Li' anche un modello piccolo le legge."""
-    from . import da_un_file
+    from . import da_un_file, pronti_file
     elenco = "; ".join(f"«{f}»" for f in aperte)
     for i in range(len(messages) - 1, -1, -1):
         m = messages[i]
         if m.get("role") == "user" and isinstance(m.get("content"), str) and m["content"] and not m["content"].startswith(dieta._CONTROLLO):
             nota = (f"\n\n(Dal computer, non dall'utente: quando ha scritto erano aperte queste finestre, la prima e' quella davanti: {elenco}. Se la richiesta parla di una di queste, usa quella: "
                     "pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)") if aperte else ""
-            if coi_file and (pronte := da_un_file.pronte(dieta.solo_sue(m["content"]))):
+            if coi_file and (pronte := pronti_file.pronte(sue := dieta.solo_sue(m["content"])) or da_un_file.pronte(sue)):
                 nota += f"\n\n(Dall'app, non dall'utente: {pronte})"
             return [*messages[:i], {**m, "content": m["content"] + nota}, *messages[i + 1:]] if nota else messages
     return messages

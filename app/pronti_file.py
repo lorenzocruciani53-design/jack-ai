@@ -1,0 +1,265 @@
+"""Tre lavori sui file che un'AI piccola sbaglia, e che il computer fa da solo in una chiamata (24/12/2026, lavori mai visti prima, con un'AI vera):
+
+- «In lettera affitto.txt cambia 480 euro in 510»: ne ha fatto due zip, poi ha riscritto la lettera sul Desktop, e quella nei Documenti e' rimasta com'era. → «cambia_testo»
+- «metti nel cestino i doppioni»: ha guardato i nomi, e ha buttato anche una foto unica che si chiamava «… (1)». → «cestina» con «doppioni»
+- «una cartella per ogni anno»: ha messo le foto di tre anni nella stessa cartella, e ha detto fatto. → «sposta» con «per»
+
+Qui, sul server, si riconosce la richiesta: pronte() da' la chiamata gia' scritta insieme alla domanda, sistema() la rimette giusta quando l'AI ne fa un'altra, manca() se ne accorge
+quando sta per dire «fatto». Quello che non e' chiaro si lascia all'AI: qui non si indovina."""
+from __future__ import annotations
+
+import json
+import re
+
+from . import da_un_file, lavoro_pc
+
+_I = re.IGNORECASE
+
+
+def _detto(chi: str) -> str:
+    """Una delle due cose: fra virgolette, o fino alla parola che chiude."""
+    return "(?:" + lavoro_pc._FRA_VIRGOLETTE.format(chi) + rf"|(?P<{chi}e>[^\s,;:!?«»\"“”„](?:[^,;:!?«»\"“”„\n]|(?<=\d)[,:](?=\d)){{0,80}}?))"
+
+
+# ------------------------------------------------------------------ una parola dentro a un file
+_NEL = r"(?:(?:in|nel|nello|nella|nell'|dal|del|dans|en|im|em|no|na|from|of)\s+(?:(?:the|il|lo|la|file|documento|mio|mia|my|dem|der|le|el|o|a)\s+){0,3}·\s*,?\s*(?:(?:che|which)\s[^,·]{0,40},\s*)?)"   # «·» = il nome del file
+_STOP = (r"(?=\s*(?:[;!?\n]|[,:](?!\d)|\.(?:\s|$)|$|\s(?:e|ed|ma|poi|senza|lascia\w*|nel|nella|nello|nei|dentro|and|but|then|without|leav\w+|in the|und|aber|dann|ohne|im|et|mais|puis|sans|dans|y|pero|luego|sin|mas|"
+         r"depois|sem|no|na)\b|\s?" + _NEL + "))")
+_LA_PAROLA = r"(?:(?:la parola|il numero|l'importo|la frase|la scritta|the word|the number|the text)\s+)?"
+# «cambia A in B», «sostituisci A con B», «al posto di A metti B», «da A a B». Il verbo dice quale parolina sta in mezzo.
+_CAMBIA_IN = re.compile(r"\b(?:cambia(?:mi)?|modifica(?:mi)?|correggi(?:mi)?|trasforma|aggiorna|change|correct|update|[äa]nd(?:e?r|re)e?|modifie|corrige|muda|altera)\s+" + _NEL + "?" + _LA_PAROLA
+                        + _detto("x") + r"\s+(?:in|con|a|to|into|with|zu|en|par|por|para|em)\s+" + _detto("y") + _STOP, _I)
+_SOSTITUISCI_CON = re.compile(r"\b(?:sostituisci|rimpiazza|scambia|replace|substitute|ersetze?|tausche|remplace|reemplaza|sustituye|substitui|substitua|troca|troque)\s+" + _NEL + "?" + _LA_PAROLA
+                              + _detto("x") + r"\s+(?:con|with|by|durch|gegen|par|por|pelo|pela)\s+" + _detto("y") + _STOP, _I)
+_AL_POSTO = re.compile(r"\b(?:al posto di|invece di|dove (?:c['’]\s?[eè]|dice)(?: scritto)?|instead of|where it says|statt|anstelle von|[àa] la place de|au lieu de|en lugar de|em vez de)\s+" + _detto("x")
+                       + r",?\s+(?:metti(?:ci)?|scrivi(?:ci)?|ci va|put|write|setze?|schreibe?|mets|[ée]cris|pon|escribe|p[õo]e|escreve)\s+" + _detto("y") + _STOP, _I)
+_DA_A = re.compile(r"\b(?:da|from|von|de)\s+(?P<xe>[€$£]?\s?\d[\w.,€$£%/:-]{0,20}(?: (?:euro|eur|dollari|€))?)\s+(?:a|to|auf|à|para)\s+(?P<ye>[€$£]?\s?\d[\w.,€$£%/:-]{0,20}?(?: (?:euro|eur|dollari|€))?)" + _STOP, _I)
+_VERBO = re.compile(r"\b(?:cambi|modific|corregg|sostitu|rimpiazz|scambi|trasform|aggiorn|port[ai]\b|aument|abbass|change|correct|updat|replac|substitut|rais|lower|[äa]nder|ersetz|tausch|modif|corrig|remplac|reemplaz|sustitu|substitu|troc|troq|"
+                    r"mud[ae]|alter)\w{0,10}", _I)
+_IN_FILA = re.compile(r"\b(?:righ[ea]|pagin[ea]|numeri|colonn[ea]|cell[ea]|punti|capitoli|giorni|articoli|voci|rows?|lines?|pages?|columns?|cells?|numbers?|zeilen?|seiten?|spalten?|zahlen|lignes?|colonnes?|filas?|p[áa]ginas?|columnas?|linhas?|"
+                      r"colunas?)\s*$", _I)   # «le righe da 1 a 10»
+# Il nome, il formato, il colore, lo stile di un documento non sono parole scritte dentro.
+_NON_DENTRO = re.compile(r"\b(?:nom[ei]|formato|estensione|cartella|color[ei]|carattere|caratteri|font|dimension\w+|grandezza|sfond[oi]|tema|layout|orientamento|margin[ei]|stile|grassetto|corsivo|sottolineat\w+|maiuscol\w+|minuscol\w+|rinomin\w+|"
+                         r"lingua|names?|format|folder|colou?rs?|size|background|theme|style|bold|italics?|uppercase|lowercase|language|dateiname\w*|ordner|farbe|hintergrund|fett|sprache|nombres?|carpeta|idioma|fondo|estilo|noms?|dossier|"
+                         r"couleur|fond|langue|pasta|cor|fundo)\b", _I)
+_UNA_LINGUA_O_UN_TIPO = re.compile(r"(?:pdf|docx?|xlsx?|pptx?|txt|png|jpe?g|odt|csv|word|excel|(?:italian|ingles|frances|spagnol|tedesc|portoghes|cines|giappones|russ|arab)[oie]|english|italian|french|spanish|german|portuguese|chinese|japanese|"
+                                   r"englisch|deutsch|italienisch|anglais|fran[cç]ais|italien|allemand|ingl[ée]s|espa[nñ]ol|italiano|alem[áa]n|portugu[êe]s)", _I)
+# «Cambia la data in 15 gennaio»: «la data» e' come la chiama lui, nel file c'e' scritto altro.
+_DESCRITTA = re.compile(r"(?:(?:il|lo|la|i|gli|le|un|uno|una|the|an?|der|die|das|den|dem|eine?|el|los|las|les|une?|os?|as|mi[oa]|su[oa]|my|his|her|quest[oaei]|quell[oaei]|ogni|tutt[ieoa]|all|every)\s|l['’])", _I)
+_UNA_COPIA = re.compile(r"\b(?:salva\w*|esporta\w*|crea\w*|(?:una?|fa\w*|come) copia|save|export|copy|speicher\w*|kopie\w*|enregistr\w*|copie|gu[áa]rda\w*|c[óo]pia)\b", _I)
+_TIPI = ("txt", "text", "md", "csv", "tsv", "log", "srt", "htm", "html", "docx", "pptx", "xlsx", "odt", "odp")
+
+# ------------------------------------------------------------------ i doppioni, e una cartella per ogni anno
+_FOTO, _VIDEO, _MUSICA = r"foto|fotografie|immagini|photos?|pictures|images|bilder|fotos|imágenes|imagens", r"video|filmati|videos|vídeos", r"musica|canzoni|brani|songs|music|musik|lieder|canciones|chansons|músicas"
+_TUTTI = r"files?|documenti|documents?|dokumente|dateien|documentos|fichiers|archivos|arquivos|ficheiros|downloads?|scaricati|descargas|t[ée]l[ée]chargements|roba|contenuto"
+_COSE = re.compile(rf"\b(?:(?P<foto>{_FOTO})|(?P<video>{_VIDEO})|(?P<musica>{_MUSICA})|(?P<pdf>pdf)|(?P<tutti>{_TUTTI}))\b", _I)
+_DOPPI = re.compile(rf"\b(?:doppion[ei]|duplicat[oiae]|(?:{_FOTO}|{_VIDEO}|{_MUSICA}|{_TUTTI}|pdf|quell[ei])\s+(?:che (?:sono|ci sono)\s+)?(?:doppi[eo]?|uguali|identic(?:i|he)|ripetut[ei])|copie (?:identiche|uguali|doppie|in pi[uù])|"
+                    r"duplicates?|duplicated|identical (?:files|photos|pictures)|doppelte\w{0,2}|duplikate|doublons?|en double|duplicad[oa]s?|repetid[ao]s?)\b", _I)
+_BUTTA = re.compile(r"(?<!\w)(?P<no>(?:non|senza|mai|don['’]t|do not|not|without|nicht|ohne|sans|pas|sin|sem|no|não)\s+(?:\w+\s+)?)?(?:butt|cestin|elimin|cancell|togli|toglier|rimuov|lev[ai]|svuot|pulisci|pulir|puliz|delet|remov|trash|clean|l[öo]sch|"
+                    r"entfern|supprim|efface|jet(?:te|er)|borr|quita|apag|remov|limp)\w{0,8}", _I)
+_NON_FILE = re.compile(r"\b(?:righ[ea]|elenco|lista|tabella|foglio|contatt[oi]|rubrica|colonn[ea]|cell[ea]|event[oi]|calendario|playlist|mail|email|messagg[io]\w?|sched[ae]|rows?|lines?|list|table|sheet|contacts?|columns?|cells?|events?|calendar|"
+                       r"messages?|tabs?|zeilen?|liste|tabelle|kontakte?|spalten?|lignes?|filas?|contactos?|tabla|linhas?|contatos?|tabela)\b", _I)
+
+_CHE_PER = (r"(?P<per>ann[oi]|mes[ei]|giorn[oi]|tip[oi]|format[oi]|estension[ei]|iniziale|years?|months?|days?|types?|kinds?|formats?|extensions?|jahr|monat|tag|typ|dateityp|ann[ée]es?|mois|jours?|a[ñn]os?|mes(?:es)?|d[íi]as?|tipos?|m[êe]s|"
+            r"meses)")
+_UNA_PER = re.compile(r"\b(?:una (?:cartella|sottocartella)(?: diversa| separata| nuova)?|cartelle(?: diverse| separate)?|(?:a|an|one|separate|different) (?:sub)?folders?|folders|(?:ein(?:en)? |je )?ordner|un dossier|dossiers|una carpeta|carpetas|"
+                      r"uma pasta|pastas)\s+(?:per|for|by|pro|f[üu]r|nach|par|pour|por|para)\s+(?:ogni|ciascun\w*|each|every|jede[sn]?|chaque|cada)?\s*" + _CHE_PER + r"\b", _I)
+_DIVIDI = re.compile(r"\b(?:divid|separ|smist|raggrupp|riordin|organizz|sistem|suddivid|catalog|split|group|organi[sz]|sort|auf?teil|teil|sortier|ordne|tri[ea]|class|regroup|agrup|organiz|orden)(?!\w{0,6}(?:at[aeio]|is[aeio]|it[aeio])\b)\w{0,8}\b"
+                     r"(?P<cosa>[^.;:!?\n]{0,80}?)\b(?:per|by|nach|par|por)\s+" + _CHE_PER + r"\b", _I)
+_IN_CARTELLE = re.compile(r"\bcartell|\bsottocartell|\bfolder|\bordner\b|\bdossier|\bcarpeta|\bpastas?\b", _I)
+_METTE = re.compile(r"\b(?:mett|spost|divid|separ|smist|raggrupp|riordin|ordin|organizz|sistem|suddivid|catalog|raccogli|archivi|move|put|split|group|organi[sz]|sort|tidy|verschieb|sortier|teil|ordne|leg(?:e|en)?\b|mets|mettre|d[ée]plac|tri[ea]|class|"
+                    r"rang|regroup|muev|mover|pon|agrup|orden|coloc|separ|mov[ae]|arrum)\w{0,8}", _I)
+_DA_CREARE_VUOTE = re.compile(r"\bdell['’]anno|\bof the year\b|\bdes jahres\b|\bde l['’]ann[ée]e\b|\bdel a[ñn]o\b|\bdo ano\b|\bvuot[aeo]|\bempty\b|\bleere|\bvides?\b|\bvac[íi]a|\bvazia|\b(?:da|dal|from|von|de|depuis|desde)\s+(?:gennaio|january|januar|"
+                              r"janvier|enero|janeiro|(?:19|20)\d\d)\s+(?:a|al|to|bis|[àa]|até|hasta)\b", _I)
+_A_MODO_SUO = re.compile(r":\s*[^.!?\n]{0,200}\b(?:in|nel|nella|nei|nelle|su|sul|into|to|on|nach|dans|en|em)\s", _I)   # «per tipo: i PDF nei Documenti e le foto in Immagini»
+_PER = {"ann": "anno", "yea": "anno", "jah": "anno", "año": "anno", "ano": "anno", "mes": "mese", "mês": "mese", "mon": "mese", "moi": "mese", "gio": "giorno", "day": "giorno", "tag": "giorno", "jou": "giorno", "día": "giorno",
+        "dia": "giorno", "tip": "tipo", "typ": "tipo", "dat": "tipo", "kin": "tipo", "for": "formato", "est": "formato", "ext": "formato", "ini": "iniziale"}
+
+
+def _testo(chiesto) -> str:
+    return " ".join(chiesto[:3000].split()) if isinstance(chiesto, str) else ""
+
+
+def _uno(m: re.Match, chi: str) -> tuple[str, bool]:
+    """-> (le parole, erano fra virgolette?)"""
+    return next(((m.group(chi + c).strip(" .'’"), c != "e") for c in "abcde" if chi + c in m.re.groupindex and m.group(chi + c)), ("", False))
+
+
+def cambio(chiesto) -> dict | None:
+    """{"file": dove, "nome", "cerca": com'e' adesso, "testo": come deve diventare, "resto": che altro ha chiesto}. «cerca» e «testo» vuoti = il file si sa, le parole le trova l'AI. None = non e' questo."""
+    testo = _testo(chiesto)
+    if not testo or lavoro_pc.da_aggiungere(testo) or lavoro_pc._INDIRIZZO.search(testo):
+        return None
+    detti = {x[0].lower(): x for x in da_un_file.nomi(testo)}
+    if len(detti) != 1:
+        return None
+    nome, sicuro, inizio, fine = next(iter(detti.values()))
+    if nome.rsplit(".", 1)[-1].lower() not in _TIPI:
+        return None
+    senza = testo[:inizio] + "·" + testo[fine:]   # «cambia in lettera.txt 480 in 510»: il nome del file non e' una delle due cose
+    trovato = _AL_POSTO.search(senza)
+    if not trovato and _VERBO.search(senza):
+        trovato = _SOSTITUISCI_CON.search(senza) or _CAMBIA_IN.search(senza)
+        if numeri := _DA_A.search(senza):   # «cambia il canone da 480 a 510 euro»: i due numeri dicono di piu' di «il canone»
+            prima = re.split(r"[.!?;,]\s", senza[:numeri.start()])[-1]
+            trovato = None if _IN_FILA.search(prima) or _NON_DENTRO.search(prima) else numeri
+    if not trovato:
+        return None
+    (cerca, fra), (nuovo, _f) = _uno(trovato, "x"), _uno(trovato, "y")
+    if not nuovo or "·" in nuovo or _UNA_LINGUA_O_UN_TIPO.fullmatch(nuovo) or not fra and _NON_DENTRO.search(trovato[0]):
+        return None
+    resto = senza[:trovato.start()] + " " + senza[trovato.end():]
+    if _UNA_COPIA.search(resto):   # «… e salvala sul desktop»: ne vuole un'altra, questa resta com'e'
+        return None
+    if not cerca or "·" in cerca or not fra and _DESCRITTA.match(cerca):
+        cerca = ""
+    dove = "" if re.search(r"[\\/]", nome) else da_un_file._dove_sta(testo, inizio, fine)
+    return {"file": (f"{dove}/{nome}" if dove else nome) if sicuro else (f"{dove}/*{nome}" if dove else f"*{nome}"), "nome": re.split(r"[\\/]", nome)[-1], "cerca": cerca, "testo": nuovo if cerca else "", "resto": resto}
+
+
+_NOME = r"(?:«([^»\n]{1,60})»|\"([^\"\n]{1,60})\"|“([^”\n]{1,60})”|([A-ZÀ-Þ0-9][\w'’-]*(?:\s+(?:[a-zà-ÿ]{2,14}(?=\s+(?:de[il]|dell[aeo]|ne[il]|nell[aeo]|su[il]|in|e|ci|c['’]))|[A-ZÀ-Þ0-9][\w'’-]*)){0,3}))"
+_CARTELLA_DETTA = re.compile(r"\b(?i:cartella|sottocartella|folder|ordner|carpeta|dossier|pasta)\s+(?:(?i:chiamata|di nome|called|named)\s+)?" + _NOME)
+_CARTELLA_PRIMA = re.compile(r"\b((?:[A-Z][\w'’-]*\s+){1,4})(?i:folder|ordner)\b")   # «my Vacation folder»
+_CARTELLA_MINUSCOLA = re.compile(r"\b(?i:cartella|sottocartella|carpeta|dossier|pasta)\s+(?!(?:per|di|de[il]?|dell\w*|da|dal\w*|in|su|sul\w*|nel\w*|con|che|e|o|ed|dove|nuova|diversa|separata|unica|sola|c['’]|ci|qui|para|por|pour|par|del|en|sur|dans|na|no|em)\b)"
+                                 r"([a-zà-ÿ]\w*)|\b(?!(?:the|my|a|an|this|that|each|every|one|new|same|separate|different|sub)\b)([a-z]\w*)\s+(?i:folder)\b")
+
+
+def _cartella(chiesto: str) -> str:
+    """La cartella di cui parla, se e' una sola: «nella cartella Vacanze delle Immagini» → «Immagini/Vacanze». "" = non e' chiaro: la scrive l'AI."""
+    sua = _CARTELLA_DETTA.search(chiesto) or _CARTELLA_PRIMA.search(chiesto)
+    fuori = chiesto if not sua else chiesto[:sua.start()] + " · " + chiesto[sua.end():]
+    note = {n for n, come in lavoro_pc._CARTELLE if re.search(rf"\b(?:{come})\b", fuori, _I)}
+    nome = next((g for g in sua.groups() if g), "").strip() if sua else ""
+    if nome and (conosciuta := next((n for n, come in lavoro_pc._CARTELLE if re.fullmatch(come, nome, _I)), "")):
+        return conosciuta
+    if len(note) > 1 or not nome and (m := _CARTELLA_MINUSCOLA.search(fuori)) and not any(re.fullmatch(come, m[1] or m[2], _I) for _n, come in lavoro_pc._CARTELLE):
+        return ""
+    return "/".join(x for x in (next(iter(note), ""), nome) if x)
+
+
+def _quali(testo: str) -> list[str] | None:
+    """Di che file parla: ["foto"], [] = tutti quelli che ci sono, None = non lo dice."""
+    detti = {next(k for k, v in m.groupdict().items() if v) for m in _COSE.finditer(re.sub(r"\b(?i:dell[ae]|nell[ae]|sull[ae]|in|the|my|cartella)\s+(?:Immagini|Pictures|Musica|Music|Video|Videos)\b", " · ", testo))}
+    precisi = detti - {"tutti"}
+    return sorted(precisi) if len(precisi) == 1 else [] if detti else None
+
+
+def gruppi(chiesto) -> dict | None:
+    """{"per": "anno", "cartella": "Immagini/Da ordinare", "file": ["foto"]}: ogni file nella cartella del suo anno. None = non l'ha chiesto, o vuole altro (dodici cartelle vuote, una tabella divisa per mese)."""
+    testo = _testo(chiesto)
+    quali = _quali(testo)
+    m = _UNA_PER.search(testo)
+    if m and not (_METTE.search(testo) and (quali is not None or re.search(r"(?i)\b(?:mett|spost|divid|smist|separ)i?l[ei]\b", testo)) and not _DA_CREARE_VUOTE.search(testo)):
+        m = None
+    if not m and (m := _DIVIDI.search(testo)) and not (_IN_CARTELLE.search(testo) or _COSE.search(m["cosa"])):
+        m = None
+    if not m or lavoro_pc._RINOMINA.search(testo) or lavoro_pc._ZIP.search(testo) or da_un_file.nomi(testo) or _A_MODO_SUO.search(testo, m.end()) or not (per := _PER.get(m["per"].lower()[:3])):
+        return None
+    return {"per": per, "cartella": _cartella(testo), "file": quali}
+
+
+def doppi(chiesto) -> dict | None:
+    """{"cartella": …}: vuole buttare i file doppi. None = no, o vuole solo sapere quali sono, o sono le righe di una tabella."""
+    testo = _testo(chiesto)
+    if not _DOPPI.search(testo) or not any(not m["no"] for m in _BUTTA.finditer(testo)) or _NON_FILE.search(testo) or da_un_file.nomi(testo) or not (_COSE.search(testo) or _IN_CARTELLE.search(testo)):
+        return None
+    return {"cartella": _cartella(testo)}
+
+
+# ------------------------------------------------------------------ la chiamata gia' scritta
+def _json(d: dict) -> str:
+    return json.dumps({k: v for k, v in d.items() if v not in ("", None, [])}, ensure_ascii=False)
+
+
+def _chiama_cambio(c: dict) -> str:
+    return "pc_file_cambia con " + _json({"azione": "cambia_testo", "file": [c["file"]], "cerca": c["cerca"] or "…", "testo": c["testo"] or "…"}) + (
+        "" if c["cerca"] else " («cerca» = le parole come sono scritte adesso, le trovi con pc_file_leggi; «testo» = come devono diventare)")
+
+
+def _chiama_gruppi(g: dict) -> str:
+    note = [x for x in ("" if g["cartella"] else "«cartella» = dove stanno adesso", "" if g["file"] is not None else "«file» = quali: i nomi, o un pezzo di nome fra asterischi") if x]
+    return "pc_file_cambia con " + _json({"azione": "sposta", "cartella": g["cartella"] or "…", "file": ["…"] if g["file"] is None else g["file"], "per": g["per"]}) + (f" ({'; '.join(note)})" if note else "")
+
+
+def _chiama_doppi(d: dict) -> str:
+    return "pc_file_cambia con " + _json({"azione": "cestina", "cartella": d["cartella"] or "…", "file": ["doppioni"]}) + ("" if d["cartella"] else " («cartella» = dove stanno)")
+
+
+def pronte(chiesto) -> str:
+    """La chiamata gia' scritta, da dare insieme alla richiesta. "" = non e' uno di questi."""
+    if c := cambio(chiesto):
+        return f"si fa con una chiamata: {_chiama_cambio(c)}. Cambia solo quelle parole dentro al file, li' dove sta: niente copie, niente zip, il resto non si tocca."
+    if g := gruppi(chiesto):
+        return f"si fa con una chiamata: {_chiama_gruppi(g)}. Crea lui una cartella per ogni {g['per']}, con le date e i tipi veri dei file: non creare tu altre cartelle."
+    if d := doppi(chiesto):
+        return f"si fa con una chiamata: {_chiama_doppi(d)}. Quali sono doppi lo decide il contenuto, non il nome: di ogni gruppo ne resta uno, e quelli diversi non si toccano."
+    return ""
+
+
+# ------------------------------------------------------------------ quando l'AI ne fa un'altra
+_UN_GRUPPO = re.compile(r"(?:19|20)\d\d(?:[-_. ]?\d\d){0,2}|(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december)\b.{0,6}|"
+                        r"foto|video|musica|pdf|word|excel|powerpoint|zip|testi|programmi|altro|documenti|immagini|photos?|videos?|music|documents|images|[a-z0-9]{2,5}", _I)
+_FERMA = ("scrivi", "sposta", "copia", "comprimi", "estrai", "rinomina", "converti", "stampa", "cestina", "crea_cartella", "unisci")
+
+
+def _metti_per(a: dict, g: dict, testo: str) -> None:
+    """La divisione la fa il PC, che le date le legge: «in» resta solo se quella cartella l'ha nominata l'utente. «2023», scelta dall'AI, e «Anni», inventata, no: le cartelle nascono li' dove sono i file."""
+    a["per"] = g["per"]
+    a.pop("nomi", None)
+    if g["file"] and not a.get("file"):
+        a["file"] = list(g["file"])
+    pezzi = [x for x in re.split(r"[\\/]", str(a.get("in") or "")) if x.strip()]
+    while pezzi and _UN_GRUPPO.fullmatch(pezzi[-1].strip()) and not any(re.fullmatch(come, pezzi[-1].strip(), _I) for _n, come in lavoro_pc._CARTELLE):
+        pezzi.pop()
+    dove, sta = "/".join(pezzi).lower(), "/".join(x for x in re.split(r"[\\/]", str(a.get("cartella") or g["cartella"])) if x.strip()).lower()
+    if pezzi and not (sta + "/").startswith(dove + "/") and re.search(rf"(?<!\w){re.escape(pezzi[-1].strip().lower())}(?!\w)", testo.lower()):
+        a["in"] = "/".join(pezzi) if not str(a["in"]).startswith("/") else "/" + "/".join(pezzi)
+    else:
+        a.pop("in", None)
+
+
+def sistema(stato: dict, azione: str, a: dict, chiesto) -> str:
+    """La chiamata sbagliata per uno di questi tre lavori: quello che si risponde. "" = va bene, e «a» puo' essere stato completato."""
+    if not da_un_file.sul_computer(stato):
+        return ""
+    fatti, volte = stato.get("fatto_ai_file") or (), stato.setdefault("pronti_file", [])
+    if azione == "cestina" and (d := doppi(chiesto)):
+        file = [str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+        if dove := str(a.get("cartella") or "") or d["cartella"] or next((re.split(r"[\\/](?=[^\\/]*$)", x)[0] for x in file if re.search(r"[\\/]", x)), ""):
+            a.update(cartella=dove, file=["doppioni"])   # l'elenco fatto guardando i nomi non conta
+        return ""
+    g = gruppi(chiesto)
+    if g and azione in ("sposta", "copia"):
+        if not a.get("per"):
+            _metti_per(a, g, _testo(chiesto))
+        return ""
+    no = ""
+    if g and azione == "crea_cartella" and not {"sposta", "copia"} & set(fatti):
+        no = f"NON FATTO: le cartelle le crea da solo il comando che divide i file, una per ogni {g['per']}. Adesso: {_chiama_gruppi(g)}."
+    elif azione in _FERMA and "cambia_testo" not in fatti and (c := cambio(chiesto)):
+        if azione == "scrivi" and azione in volte or azione in ("sposta", "copia") and lavoro_pc._SPOSTA.search(c["resto"]) or azione == "rinomina" and lavoro_pc._RINOMINA.search(c["resto"]):
+            return ""   # l'ha chiesto anche quello; o ci riprova, e allora si chiede all'utente come sempre
+        no = f"NON FATTO: l'utente vuole prima di tutto che dentro «{c['nome']}» cambino solo quelle parole, e che il file resti dov'e'. Adesso: {_chiama_cambio(c)}."
+    if not no or len(volte) >= 3:
+        return ""
+    volte.append(azione)
+    return no
+
+
+def a_posto(a: dict) -> bool:
+    """Divisi lo erano gia', o di doppioni non ce n'erano: guardato, e non c'era niente da fare."""
+    return bool(a.get("per")) or a.get("file") == ["doppioni"]
+
+
+def manca(stato: dict, chiesto) -> str:
+    """Sta per rispondere, e il cambio dentro al file (o la divisione, o i doppioni) non l'ha fatto nessuno. "" = fatto, o non e' questo."""
+    fatti = set(stato.get("fatto_ai_file") or ())
+    if not da_un_file.sul_computer(stato) or "annulla" in fatti:
+        return ""
+    if not {"cambia_testo", "scrivi"} & fatti and (c := cambio(chiesto)):
+        return f"Dentro «{c['nome']}» non e' ancora cambiato niente. Adesso: {_chiama_cambio(c)}."
+    if not {"sposta", "copia"} & fatti and (g := gruppi(chiesto)):
+        return f"I file non sono ancora divisi per {g['per']}. Adesso: {_chiama_gruppi(g)}."
+    if "cestina" not in fatti and (d := doppi(chiesto)):
+        return f"I doppioni sono ancora li'. Adesso: {_chiama_doppi(d)}."
+    return ""

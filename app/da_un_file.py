@@ -59,7 +59,7 @@ def nomi(testo) -> list[tuple[str, bool, int, int]]:
         parole = prima.split()
         while parole and not re.search(r"[\\/]", pezzo) and re.match(r"[A-ZÀ-Þ0-9]", parole[-1]) and parole[-1].lower() not in _DAVANTI and (len(parole) > 1 or not prima[:1].strip()):
             pezzo = f"{parole.pop()} {pezzo}"
-        if parole and parole[-1].lower().strip("'’") not in _DAVANTI and not re.search(r"['’]$", parole[-1]) and not re.search(r"[\\/]", pezzo) and not _VERBO.match(parole[-1]):
+        if parole and (parole[-1].lower().strip("'’") not in _DAVANTI or parole[-1].lower() == "lettera") and not re.search(r"['’]$", parole[-1]) and not re.search(r"[\\/]", pezzo) and not _VERBO.match(parole[-1]):
             sicuro = False
         fuori.append((pezzo, sicuro, inizio, fine))
     return sorted(fuori, key=lambda x: x[2])
@@ -67,7 +67,8 @@ def nomi(testo) -> list[tuple[str, bool, int, int]]:
 
 def _dove_sta(chiesto: str, inizio: int, fine: int) -> str:
     """«Nei Download c'e' un file, welcome.txt: salvami la traduzione sul desktop»: sta in Download. "" = non l'ha detto."""
-    vicino = re.split(r"[.!?;\n]\s|:\s", chiesto[:inizio])[-1] + " · " + re.split(r"[.!?;:,\n]|\s(?:e|ed|and|und|et|y|poi|then)\s", chiesto[fine:])[0]
+    dopo = re.sub(r"^[»\"”]?\s*,\s*(?=(?:che|quello|which|that|der|die|das|qui|que|sta|si trova|nei|nel|nella|sul|on|in)\b)", " ", chiesto[fine:])   # «lettera affitto.txt, che sta nei Documenti, …»
+    vicino = re.split(r"[.!?;\n]\s|:\s", chiesto[:inizio])[-1] + " · " + re.split(r"[.!?;:,\n]|\s(?:e|ed|and|und|et|y|poi|then)\s", dopo)[0]
     trovate = {n for n, come in lavoro_pc._CARTELLE if re.search(rf"\b(?:{come})\b", vicino, re.I)}
     if len(trovate) != 1:
         return ""
@@ -135,10 +136,19 @@ def sul_computer(stato: dict) -> bool:
     return not stato.get("progetto_codice") and (stato.get("luogo_pc") or {}).get("tipo") in (None, "", "sessione")
 
 
-def segna(stato: dict, azione: str, riuscito: bool) -> None:
-    """Che cosa e' riuscito davvero coi suoi file: «leggi», «scrivi»… (il quaderno scrive la chiamata com'era, non com'e' stata corretta)."""
+def segna(stato: dict, azione: str, riuscito: bool, dove: str = "") -> None:
+    """Che cosa e' riuscito davvero coi suoi file: «leggi», «scrivi»… (il quaderno scrive la chiamata com'era, non com'e' stata corretta), e dove sta quello che ha letto."""
     if riuscito:
         stato.setdefault("fatto_ai_file", set()).add(azione)
+        if dove:
+            stato.setdefault("letti_dove", {})[re.split(r"[\\/]", dove)[-1].lower()] = dove
+
+
+def dov_era(stato: dict, a: dict) -> None:
+    """«scrivi» col solo nome di un file che ha appena letto: e' quello, dove stava. Il permesso di cambiarlo si chiede come sempre."""
+    file = [str(x) for x in ([a["file"]] if isinstance(a.get("file"), str) else a.get("file") or [])]
+    if len(file) == 1 and not a.get("cartella") and not re.search(r"[\\/]", file[0]) and (li := (stato.get("letti_dove") or {}).get(file[0].strip().lower())):
+        a["file"] = [li]
 
 
 def _leggilo(q: dict) -> str:

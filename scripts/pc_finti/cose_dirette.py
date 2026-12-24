@@ -192,7 +192,7 @@ def _intrusa(P):
         ver(r["ok"] and "2026/" in _testo(r) and "lasciata dietro" in _testo(r), "una finestra nera si apre a meta' del clic: torna al programma, e lo dice", breve(r))
         r = J("clicca_elemento", nome="Archivio > Nuovo cliente...")
         ver(r["ok"] and _ultimo(f, "scheda", "aperta") == "aperta", "e il lavoro va avanti", breve(r))
-        J("premi_tasti", tasti="esc")
+        J("premi_tasti", tasti="alt+f4")   # la scheda del cliente: con Esc non si chiude, e copriva il gestionale
         J("elementi")
         chi[0] = "jack"
         aperte.clear()
@@ -366,6 +366,46 @@ def cestino(P):
     quanti, t = _nel_cestino(p.name)
     ver(r["ok"] and not p.exists(), "lo toglie dal desktop", breve(r))
     ver(quanti >= 1, "e sta davvero nel cestino, da cui si recupera", (breve(r), quanti, t))
+
+
+def mestieri(P):
+    """Una parola cambiata dentro a un documento, i doppioni veri nel cestino, una cartella per ogni anno (24/12/2026)."""
+    ver, breve, vere = P.ver, P.breve, _vere()
+    doc = vere["documenti"] / "Prova mestieri"
+    doc.mkdir(parents=True, exist_ok=True)
+    lettera, prima = doc / "lettera affitto.txt", "Il canone è di 480 euro, il deposito di 1.480 euro.\r\n".encode()
+    lettera.write_bytes(prima)
+    r = _file(P, "cambia_testo", file=["Documenti/Prova mestieri/lettera affitto.txt"], cerca="480 euro", testo="510 euro")
+    ver(r["ok"] and lettera.read_bytes() == prima.replace(b"di 480", b"di 510"), "cambia un importo dentro a una lettera, e il resto resta byte per byte", (breve(r), lettera.read_bytes()))
+    r = _file(P, "annulla")
+    ver(r["ok"] and lettera.read_bytes() == prima, "e la rimette com'era", breve(r))
+    W = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Affitto: 48</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>0 euro al mese</w:t></w:r></w:p></w:body></w:document>'
+    with zipfile.ZipFile(doc / "contratto.docx", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>')
+        z.writestr("word/document.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + W)
+    r = _file(P, "cambia_testo", file=["contratto.docx"], cartella="Documenti/Prova mestieri", cerca="480 euro", testo="510 euro")
+    dentro = re.sub(r"<[^>]+>", "", zipfile.ZipFile(doc / "contratto.docx").read("word/document.xml").decode("utf-8"))
+    ver(r["ok"] and dentro.endswith("Affitto: 510 euro al mese"), "anche dentro a un documento Word", (breve(r), dentro))
+    foto = vere["immagini"] / "Prova doppie"
+    foto.mkdir(parents=True, exist_ok=True)
+    for n, che in (("lago.jpg", b"L" * 5000), ("lago (1).jpg", b"L" * 5000), ("monte (1).jpg", b"M" * 5000), ("mare.jpg", b"A" * 5000), ("tramonto.jpg", b"A" * 5000)):
+        (foto / n).write_bytes(che)
+        time.sleep(0.02)
+    r = _file(P, "cestina", cartella="Immagini/Prova doppie", file=["doppioni"])
+    ver(r["ok"] and sorted(p.name for p in foto.iterdir()) == ["lago.jpg", "mare.jpg", "monte (1).jpg"], "nel cestino vanno i doppioni veri, non i nomi che somigliano", (breve(r), sorted(p.name for p in foto.iterdir())))
+    anni = vere["immagini"] / "Prova anni"
+    anni.mkdir(parents=True, exist_ok=True)
+    for n, anno in (("a.png", 2023), ("b.png", 2024), ("c.png", 2024), ("IMG-20250811-WA0003.jpg", 2026)):
+        (anni / n).write_bytes(n.encode())
+        t = time.mktime((anno, 5, 4, 12, 0, 0, 0, 0, -1))
+        os.utime(anni / n, (t, t))
+    r = _file(P, "sposta", cartella="Immagini/Prova anni", per="anno")
+    messe = sorted(p.relative_to(anni).as_posix() for p in anni.rglob("*") if p.is_file())
+    ver(r["ok"] and messe == ["2023/a.png", "2024/b.png", "2024/c.png", "2025/IMG-20250811-WA0003.jpg"], "una cartella per ogni anno, con la data vera della foto", (breve(r), messe))
+    r = _file(P, "annulla")
+    ver(r["ok"] and sorted(p.name for p in anni.iterdir()) == ["IMG-20250811-WA0003.jpg", "a.png", "b.png", "c.png"], "e si torna indietro in un colpo", (breve(r), sorted(p.name for p in anni.iterdir())))
+    for d in (doc, foto, anni):
+        shutil.rmtree(d, ignore_errors=True)
 
 
 def stampa(P):
