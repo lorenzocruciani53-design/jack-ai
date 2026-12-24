@@ -1,0 +1,96 @@
+"""Prova dei testi pronti da mandare: niente caselle vuote, niente promesse inventate (app/caselle.py). Uso: .venv/Scripts/python.exe tests/test_caselle.py"""
+import asyncio
+import os
+import sys
+import time
+from pathlib import Path
+
+RADICE = Path(__file__).resolve().parent.parent
+os.chdir(RADICE)
+sys.path.insert(0, str(RADICE))
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="k")
+sys.stdout.reconfigure(encoding="utf-8")
+
+from app import ai_router as r, campi, caselle  # noqa: E402
+
+ok = True
+
+
+def chk(nome, va, extra=""):
+    global ok
+    ok = ok and bool(va)
+    print("ok  " if va else "FAIL", nome, "" if va else extra)
+
+
+CHIESTO = "come rispondo a un cliente arrabbiato perché il divano è arrivato con due settimane di ritardo?"
+BRUTTA = """```testo
+Oggetto: Ritardo nella consegna
+
+[Nome del cliente],
+
+ci scusiamo per le due settimane di ritardo. Il divano doveva arrivare il [data prevista].
+
+[Riferimento dell'ordine]
+
+Le faremo avere un rimborso di una parte della spesa.
+
+Cordiali saluti
+[Il tuo nome]
+```
+
+Inserisci il nome del cliente e la data prima di inviare."""
+pulita = caselle.togli(CHIESTO, BRUTTA)
+chk("il saluto senza nome diventa Buongiorno", "\n\nBuongiorno,\n\nci scusiamo" in pulita, pulita)
+chk("la riga con la sola casella sparisce, la firma resta", "Riferimento" not in pulita and "[Il tuo nome]\n```" in pulita, pulita)
+chk("finche' restano caselle la nota in fondo resta", pulita.endswith("prima di inviare."), pulita)
+chiede = caselle.richiesta(CHIESTO, pulita)
+chk("il resto lo rifa' un'AI svelta", chiede and "due settimane" in chiede[1]["content"] and "[data prevista]" in chiede[1]["content"] and "Oggetto" not in chiede[1]["content"], chiede)
+BUONA = "Buongiorno,\n\nci scusiamo per le due settimane di ritardo del divano e capiamo il disagio che le ha creato. Se vuole parlarne siamo a sua disposizione.\n\nCordiali saluti\n[Il tuo nome]"
+giusta = caselle.scegli(CHIESTO, pulita, BUONA)
+chk("arriva il testo rifatto, con l'oggetto di prima", giusta.startswith("```testo\nOggetto: Ritardo nella consegna\n\nBuongiorno,") and "disposizione" in giusta and "data prevista" not in giusta, giusta)
+chk("quello rifatto non si tocca piu'", caselle.richiesta(CHIESTO, giusta) == [], caselle.richiesta(CHIESTO, giusta))
+CON_UNA = BUONA.replace("Se vuole", "La consegna era prevista il [data prevista]. Se vuole")
+chk("se all'AI ne scappa una il programma toglie quella frase", caselle.scegli(CHIESTO, pulita, CON_UNA) == giusta, caselle.scegli(CHIESTO, pulita, CON_UNA))
+MUTA = "```testo\nBuongiorno,\n\nci scusiamo per le due settimane di ritardo. Doveva arrivare il [data prevista]. Siamo a sua disposizione per qualsiasi cosa.\n```\n\nInserisci la data."
+chk("se l'AI tace si toglie almeno la frase con la casella", caselle.scegli(CHIESTO, MUTA, "") == "```testo\nBuongiorno,\n\nci scusiamo per le due settimane di ritardo. Siamo a sua disposizione per qualsiasi cosa.\n```", caselle.scegli(CHIESTO, MUTA, ""))
+for nome, nuovo in (("ha ancora caselle", "Buongiorno,\n\nci scusiamo per [il motivo] e le due settimane di ritardo."), ("promette ancora", BUONA + " Avrà uno sconto."), ("inventa un numero", BUONA.replace("due settimane", "15 giorni")), ("e' vuoto", ""), ("e' troppo corto", "Ci scusiamo."),
+                    ("e' troppo lungo", BUONA + " Grazie davvero." * 60)):
+    chk(f"non vale se {nome}: resta com'era", caselle.scegli(CHIESTO, pulita, nuovo) == pulita)
+SOLO_NOME = "```testo\nOggetto: riunione\n\nGentile [Nome],\n\nconfermo la riunione di martedì alle 10.\n\nCordiali saluti\n```\n\nMetti il nome al posto delle parentesi."
+chk("se bastava il saluto non si chiede niente a nessuno", caselle.togli("conferma la riunione di martedì alle 10", SOLO_NOME) == "```testo\nOggetto: riunione\n\nBuongiorno,\n\nconfermo la riunione di martedì alle 10.\n\nCordiali saluti\n```"
+    and not caselle.richiesta("conferma la riunione di martedì alle 10", caselle.togli("conferma la riunione di martedì alle 10", SOLO_NOME)), caselle.togli("conferma la riunione di martedì alle 10", SOLO_NOME))
+for saluto, atteso in (("Ciao [Nome],", "Ciao,"), ("Cara [nome della maestra],", "Ciao,"), ("Dear [Name],", "Hello,"), ("Gentile cliente [Nome],", "Gentile cliente,"), ("Buonasera [Nome]", "Buonasera,"), ("Gentile Marta,", "Gentile Marta,")):
+    x = caselle.togli("scrivi due righe per avvisare del ritardo", f"```testo\n{saluto}\n\narrivo con [quanto] di ritardo.\n```")
+    chk(f"{saluto} -> {atteso}", f"```testo\n{atteso}\n" in x, x)
+for f in ("scrivimi un modello di mail per i clienti in ritardo", "scrivi la disdetta della palestra", "lettera di dimissioni da commessa", "fammi una delega per ritirare un pacco", "completa questa mail: «Gentile [Nome], …»"):
+    chk(f"le caselle qui servono: {f}", caselle.togli(f, BRUTTA) == BRUTTA and not caselle.richiesta(f, BRUTTA))
+chk("quello che ha detto lui non e' una promessa inventata", not caselle.richiesta("scrivi al cliente che gli facciamo uno sconto e il rimborso della spedizione", "```testo\nBuongiorno,\n\nle facciamo uno sconto e il rimborso della spedizione.\n```"))
+for f, risposta in (("scrivi una favola", "```testo\nC'era una volta un re che prometteva sconti a tutti.\n```"), ("che cos'è un array?", "Una lista: `a[0]`, come [questo](https://esempio.it)."), ("codice", "```python\nx = [Nome]\n```"), ("ciao", ""), ("ciao", None)):
+    chk(f"non tocca il resto: {str(risposta)[:30]}", caselle.togli(f, risposta) == risposta and caselle.richiesta(f, risposta) == [])
+
+chieste, eventi = [], []
+
+
+async def scrive(richiesta, *a, **k):
+    chieste.append(richiesta)
+    return BUONA
+
+
+def prova(testo, **altro):
+    chieste.clear()
+    eventi.clear()
+    r._una_riga, r._evento, r._passo = scrive, lambda tipo, dato=None: eventi.append((tipo, dato)), lambda *a, **k: None
+    return asyncio.run(r._alla_misura({"chiesto": CHIESTO, "campo": campi.TESTO, "normale": True, "vocale": False, "media": [], **altro}, testo))
+
+
+chk("dentro Jack: arriva il testo pulito al posto di quello con le caselle", prova(BRUTTA) == giusta and len(chieste) == 1 and [e[0] for e in eventi] == ["reset", "testo"], (chieste, eventi))
+chk("a voce no", prova(BRUTTA, vocale=True) == BRUTTA and not chieste)
+da = time.perf_counter()
+for x in ("[a b] " * 900, "[" * 5000, "\n[ab]" * 900, "Gentile [ab" * 400, "sconto " * 800, "\n\n" * 2500):
+    t = f"```testo\nBuongiorno,\n{x}\n```\n{x[:500]}"
+    caselle.scegli("scrivi una mail", caselle.togli("scrivi una mail", t), x)
+    caselle.richiesta("scrivi una mail", t)
+chk("veloce anche coi testi strani", time.perf_counter() - da < 1, round(time.perf_counter() - da, 2))
+
+print("tutto ok" if ok else "QUALCOSA NON VA")
+sys.exit(0 if ok else 1)

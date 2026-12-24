@@ -36,6 +36,17 @@ for f, atteso in (("quanto fa il venti per cento di centotrentacinque", "il 20% 
 for f in ("ho 3 mele e ne mangio 2, quante ne restano?", "sei sicuro?", "ci vediamo alle 7:15", "il 12/05 sono libero", "chiamami al 333 1234567", "vorrei una pizza per due", "la partita è finita 2-1", "3-4 giorni di ferie", "quanto fa il 730 precompilato", "taglia 42 o 44?", "la legge 104 per 2 persone",
           "il 50% di sconto", "il treno delle 7 per Milano", "quanto fa 100 diviso 0", "", None, "x" * 700):
     chk(f"nessun conto: {(f or '')[:40]}", c.fatti(f) == [], c.fatti(f))
+PAGA = "6 ore e 45 minuti (6,75 ore) a 11 euro l'ora fanno 74,25 euro"
+for f, atteso in (("ho lavorato 6 ore e 45 a 11 euro l'ora, quanto prendo?", PAGA), ("se prendo 11 euro l'ora e ho fatto 6 ore e 45 quanto mi viene", PAGA), ("6h45 a 11€/h", PAGA), ("sei ore e tre quarti a undici euro all'ora", PAGA),
+                  ("quanto fa 6 ore e 45 minuti di pulizie a 11 euro all'ora?", PAGA), ("quanto guadagno con 7 ore e mezza a 9,50 l'ora", "7 ore e 30 minuti (7,5 ore) a 9,5 euro l'ora fanno 71,25 euro"),
+                  ("20 ore a 8 euro l'ora", "20 ore a 8 euro l'ora fanno 160 euro"), ("mi danno 10 euro l'ora per 7,5 ore, quanto fa", "7,5 ore a 10 euro l'ora fanno 75 euro")):
+    chk(f, c.fatti(f) == [atteso], c.fatti(f))
+for f in ("quanto dura un volo di 6 ore", "lavoro 6 ore a 10 km da casa", "parto alle 6 e in 3 ore sono a 100 all'ora in autostrada", "il parcheggio costa 2 euro l'ora", "il corso dura 3 ore e costa 45 euro"):
+    chk(f"nessun conto: {f}", c.fatti(f) == [], c.fatti(f))
+chk("quando chiede solo quanto fa non servono le schede", c.solo_un_conto("ho lavorato 6 ore e 45 a 11 euro l'ora, quanto mi devono dare?") is False and c.solo_un_conto("ho lavorato 6 ore e 45 a 11 euro l'ora, quanto prendo?")
+    and c.solo_un_conto("quanto fa il 22% di 350?"))
+for f in ("quanto prendo netti con 6 ore a 11 euro l'ora?", "quanto prendo con 6 ore a 5 euro l'ora? è legale?", "quanto dura il latte aperto?", "se guadagno 1200 euro il quinto di 1200 me lo possono pignorare?", ""):
+    chk(f"qui le schede servono: {f}", not c.solo_un_conto(f))
 ora = datetime(2026, 12, 24, 10, 0)
 chk("arriva accanto alla domanda", "il 20% di 135 è 27" in ragionamento.fatti_certi("quanto fa il venti per cento di centotrentacinque", ora))
 chk("anche l'ora tra un'ora e mezza", "04:50" in ragionamento.fatti_certi("sono le tre e venti, tra un'ora e mezza che ore sono?", ora))
@@ -44,7 +55,7 @@ for f in ("se parto alle sette e un quarto e ci metto un'ora e cinquanta a che o
 chk("un orario vero invece sì", da_cercare.cosa_cercare("a che ora parte il primo treno per Roma domani da Firenze?", adesso=ora) is not None)
 
 da = time.perf_counter()
-for x in ("9" * 600, "1 per " * 100, "20% " * 150, "uno due " * 75, "1.000." * 100, "sconto del 1% " * 40, "1,1 " * 150, "mille " * 100, "quanto fa " + "1+" * 290, "mila" * 150, "un quarto di " * 45):
+for x in ("9" * 600, "1 per " * 100, "6 ore e " * 80, "11 euro l'ora " * 45, "6 ore a " * 80, "6h45" * 150, "20% " * 150, "uno due " * 75, "1.000." * 100, "sconto del 1% " * 40, "1,1 " * 150, "mille " * 100, "quanto fa " + "1+" * 290, "mila" * 150, "un quarto di " * 45):
     c.fatti(x)
 chk("veloce anche coi testi strani", time.perf_counter() - da < 1, round(time.perf_counter() - da, 2))
 

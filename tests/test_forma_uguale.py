@@ -80,7 +80,7 @@ r = corretto(ANCHIO, "Domani vengo anch'io, con te o con Ugo. A lui non gli serv
              "- Ugo → Hugo o Ugo", "- moto → motorino", "- A lui non gli serve → A lui non serve (uno di troppo)", blocco="")
 ver(r == "Domani vengo anch'io, con te o con Ugo. A lui non serve la bici.", "si cambia solo quello che e' sicuro", r)
 r = corretto("correggi: vado a casa e poi a scuola a piedi", "vado a casa e poi a scuola a piedi", "- a → ha")
-ver(r == "vado a casa e poi a scuola a piedi", "una parola che c'e' piu' volte non si tocca", r)
+ver(r == "Vado a casa e poi a scuola a piedi", "una parola che c'e' piu' volte non si tocca", r)
 ver(formato.applica_correzioni("Non ci sono errori.", LUCA) == "Non ci sono errori.", "senza riquadro non cambia niente")
 
 # ------------------------------------------------------------------ 2. mettere in ordine

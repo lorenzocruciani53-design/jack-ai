@@ -26,7 +26,7 @@ from . import argini, codice, config, documenti, immagini, media, modifica_foto,
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
 from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
-from . import paesi, quotidiano, registro_ai, squadra, team_jack
+from . import caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, rime, whatsapp_vista
 
 # «Chiamami», «svegliami»...: l'utente vuole che il telefono squilli (vedi crea_promemoria).
@@ -2462,25 +2462,32 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
     """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in `tempo`.
     riservati: solo chi non addestra coi testi. gettoni: quanto puo' scrivere (misura.py le chiede un testo intero). calore: 0 la risposta piu' probabile, 1 ogni volta diversa."""
     servizi = {p.id: p for p in _servizi_di_riserva()}
+    fine, con_calma = time.monotonic() + tempo, gettoni > 80   # un testo intero ha piu' tempo: chi e' pieno si libera in qualche secondo, e lo si aspetta
+    subito, tra_poco = quote_ai.RIPOSI_PASSEGGERI[0], min(quote_ai.RIPOSI_PASSEGGERI[2], tempo - 2)
+
     def libera(p) -> bool:
         if p.servizio not in servizi or _RIPOSA.get((p.servizio, p.modello), 0) > time.monotonic():
             return False
         # Chi ha rifiutato un attimo fa si prova lo stesso: la richiesta e' piccola, e di solito risponde.
-        return quote_ai.disponibile(p.servizio, p.modello, quote_ai.dimensione(messages)) or (quote_ai.torna_tra(p.servizio, p.modello) or 99) <= quote_ai.RIPOSI_PASSEGGERI[0]
+        return quote_ai.disponibile(p.servizio, p.modello, quote_ai.dimensione(messages)) or (quote_ai.torna_tra(p.servizio, p.modello) or 99) <= (tra_poco if con_calma else subito)
     passi = [p for p in scelta_ai.scaletta(scelta_ai.SMISTA, riservati=riservati) if libera(p)]
 
     dopo = _SECONDA_SVELTA if gettoni <= 80 else tempo * 0.6   # un testo intero ci mette di piu': la seconda parte solo se la prima tace davvero
 
     async def chiedi(n: int, p) -> str:
         await asyncio.sleep(dopo * n)
-        for attesa in (SUBITO_DI_NUOVO / 2, 0):
+        if con_calma and (torna := quote_ai.torna_tra(p.servizio, p.modello) or 0) > subito:
+            await asyncio.sleep(torna)
+        for prova in range(4 if con_calma else 2):
             try:
                 detto = await provider_ai.chiama(servizi[p.servizio], messages, p.modello, None, timeout=max(6, tempo),
                                                  extra={"max_tokens": gettoni, "temperature": calore, **scelta_ai.parametri(p.servizio, p.modello, "spento")})
                 return provider_ai.testo_risposta(detto).strip()
             except httpx.HTTPStatusError as exc:
                 quote_ai.da_errore(p.servizio, p.modello, exc.response.status_code, exc.response.text, exc.response.headers, quote_ai.dimensione(messages))
-                if not attesa or (quote_ai.torna_tra(p.servizio, p.modello) or 99) > quote_ai.RIPOSI_PASSEGGERI[0]:
+                torna = quote_ai.torna_tra(p.servizio, p.modello) or 99
+                attesa = torna if prova else SUBITO_DI_NUOVO / 2
+                if torna > (tra_poco if con_calma else subito) or prova and not con_calma or time.monotonic() + attesa > fine - (2 if con_calma else 0):
                     return ""
             except Exception:  # noqa: BLE001 - e' solo un aiuto: si risponde lo stesso
                 return ""
@@ -2488,7 +2495,6 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
         return ""
 
     corsa = {asyncio.create_task(chiedi(n, p)) for n, p in enumerate(passi) if dopo * n + 0.6 < tempo}  # chi partirebbe alla fine non parte
-    fine = time.monotonic() + tempo
     try:
         while corsa and (resta := fine - time.monotonic()) > 0:
             pronti, corsa = await asyncio.wait(corsa, timeout=resta, return_when=asyncio.FIRST_COMPLETED)
@@ -2720,7 +2726,7 @@ async def chat_completion(
     # Dosi, scadenze, leggi, rimedi che non funzionano: i fatti controllati del manuale, se la domanda ne parla (23/12/2026).
     dal_manuale, forse = "", []
     if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or chieste or sul_suo)
-            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto))):
+            and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto))):
         sicure, forse = manuale.scelte(chiesto, history, vocale, None if vocale else await _se_e_arrivato(significato))
         dal_manuale = manuale.testo(sicure)
     # Le regole italiane chieste parlando di se' («il capo mi puo' negare le ferie?»): si cerca la regola, mai la sua frase. Se c'e' gia' nel
@@ -3437,14 +3443,23 @@ async def _alla_misura(stato: dict, content: str) -> str:
     chiesto, campo = stato.get("chiesto"), stato.get("campo") or ""
     if not stato.get("normale") or stato.get("vocale") or stato["media"] or not isinstance(chiesto, str):
         return content
-    giusta = content
+    giusta = caselle.togli(chiesto, content)
+    if richiesta := caselle.richiesta(chiesto, giusta):
+        _passo(stato, "Ricontrollo la risposta")
+        giusta = caselle.scegli(chiesto, giusta, await _una_riga(richiesta, bool(stato.get("riservato")), caselle.TEMPO, caselle.GETTONI))
     if stato.get("versi") and rime.da_rifare(chiesto, content):
         _passo(stato, "Ricontrollo la risposta")
         giusta = await _poesia(stato, content)
     elif formato.con_una_misura(chiesto, campo):
-        if richiesta := misura.da_sistemare(chiesto, content):
+        inizio, a_vuoto = time.monotonic(), 0
+        while a_vuoto < 2 and time.monotonic() - inizio < misura.TEMPO and (richiesta := misura.da_sistemare(chiesto, giusta, a_vuoto > 0)):
             _passo(stato, "Ricontrollo la risposta")
-            giusta = misura.scegli(chiesto, content, await _una_riga(richiesta, bool(stato.get("riservato")), misura.TEMPO, misura.GETTONI))
+            versioni = await _una_riga(richiesta, bool(stato.get("riservato")), misura.TEMPO, misura.GETTONI)
+            if not a_vuoto and (controllo := misura.da_controllare(chiesto, giusta, versioni)):   # se ne boccia troppe, al secondo giro bastano le parole vietate
+                versioni = misura.senza(versioni, await _una_riga(controllo, bool(stato.get("riservato"))))
+            nuova = misura.scegli(chiesto, giusta, versioni)
+            a_vuoto = 0 if nuova != giusta else a_vuoto + 1   # finche' ci si avvicina si va avanti: di solito basta un giro
+            giusta = nuova
         giusta = misura.conti_veri(chiesto, giusta)
     if giusta != content:
         _evento("reset")
