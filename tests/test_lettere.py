@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 os.environ.update(SECRET_KEY="k", SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", OPENROUTER_API_KEY="", GROQ_API_KEY="g", NVIDIA_NIM_API_KEY="n", CLOUDFLARE_ACCOUNT_ID="", CLOUDFLARE_API_TOKEN="",
@@ -180,6 +181,25 @@ for f, scheda, chiede in (("scrivi una mail al padrone di casa: la caldaia è ro
     detto, x = str(viste[0][-1]["content"]) if viste else "", L.quale(f)
     ver(f"in chat: «{f[:60]}»", (scheda in detto and "chiede un testo da scrivere" in detto if scheda else "Dal manuale di Jack" not in detto) and any("scrivere una lettera" in y for y in chieste) == chiede, detto[-500:])
     ver(f"la frase in cima alla risposta: «{f[:40]}»", r["reply"].startswith(x.dillo) if x else r["reply"].startswith("```testo"), r["reply"][:200])
+
+
+# Il giorno gia' contato (24/12/2026): Jack diceva «6 mesi» a chi voleva andarsene a fine giugno, e restavano sei giorni.
+VIGILIA = date(2026, 12, 24)
+for f, deve in (("mi scrivi la disdetta dell'affitto? vorrei andare via a fine giugno", "Per andare via il 30 giugno 2027 deve arrivare entro il 30 dicembre 2026."),
+                ("scrivimi la disdetta dell'affitto, lascio casa il 31 marzo", "Se arriva oggi, i 6 mesi finiscono il 24 giugno 2027"),
+                ("scrivi la disdetta all'inquilino, il contratto scade il 31 agosto", "deve arrivare entro il 28 febbraio 2027."),
+                ("disdetta al mio inquilino, il contratto scade il 1 aprile 2027", "il termine era il 1° ottobre 2026: è passato"),
+                ("lettera per avvisare il datore del congedo parentale dal 1 febbraio", "avvisalo entro il 27 gennaio 2027."),
+                ("lettera di rinuncia al viaggio organizzato, si parte il 31 dicembre", "avvisa entro il 24 dicembre 2026, cioè oggi.")):
+    x = L.quale(f)
+    ver(f"il giorno: «{f[:50]}»", x and deve in L.col_giorno(x, f, VIGILIA) and L.col_giorno(x, f, VIGILIA).startswith(x.dillo.split(". ")[0]), x and L.col_giorno(x, f, VIGILIA))
+for f in ("scrivi la disdetta dell'affitto", "scrivimi la disdetta dell'affitto, devo mandarla entro il 10 gennaio", "disdetta dell'affitto: sono entrato il 1 marzo 2024", "scrivi le dimissioni dal 15 gennaio"):
+    x = L.quale(f)
+    ver(f"senza una data sicura la frase resta com'è: «{f[:50]}»", x and L.col_giorno(x, f, VIGILIA) == x.dillo, x and L.col_giorno(x, f, VIGILIA))
+ver("si disdice, non si «disdetta»", L.con_la_frase("```testo\nCon la presente disdetto il contratto.\n```", "") == "```testo\nCon la presente disdico il contratto.\n```"
+    and L.con_la_frase("Con la presente recesso dal contratto. Ho disdetto il gas.", "") == "Con la presente recedo dal contratto. Ho disdetto il gas.")
+
+
 async def tace(*a, **k):
     return ""
 

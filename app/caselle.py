@@ -53,6 +53,42 @@ def _da_togliere(domanda: str, testo: str) -> bool:
     return any(not _RE_SERVE.search(x) for x in _RE_CASELLA.findall(testo)) or any(not _l_ha_detto(m[1], domanda) for m in _RE_PROMESSE.finditer(testo))
 
 
+# «C'è un addebito di 89 euro che non riconosco, scrivi alla banca» → «contesto l'addebito di [importo] euro»: la cifra l'aveva detta lui (24/12/2026).
+_RE_IMPORTO = re.compile(r"(?i)\[(?:l['’])?(?:importo|cifra|somma)\b[^\[\]\n]{0,30}\](?: ?(?:euro\b|€))?")
+_RE_EURO_DETTI = re.compile(r"(?i)(?:€ ?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)|\b(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?) ?(?:€|euro\b))")
+
+
+_GRUPPI = (r"addebit|preliev|pagament|spes[ae]\b|operazion|moviment|transazion|acquist|ordin[ei]\b", r"bollett|fattur|conguagli|ricevut", r"mult[ae]\b|verbal|sanzion", r"caparr|deposit|cauzion|accont|anticip",
+                r"prestit|debit[oi]\b|soldi\b|somma\b|cifra\b|importo\b", r"abbonament|canone|rata\b|rate\b|quota|mensilit|rinnov", r"affitt|pigion|locazion")
+
+
+def _di_che_cosa(testo: str) -> set[str]:
+    """Le parole di cinque lettere, e il gruppo di quelle che vogliono dire la stessa cosa: il «prelievo» nella lettera alla banca diventa «addebito»."""
+    parole = re.findall(r"[a-zà-ù]{4,}", testo.lower())
+    return {p for p in parole if len(p) > 4} | {g for g in _GRUPPI if any(re.match(g, p) for p in parole)}
+
+
+def riempi(domanda: str, risposta: str) -> str:
+    """La casella dell'importo col numero che ha detto lui: solo se di importi ne ha detto uno, e se e' l'importo della stessa cosa («addebito», «bolletta»)."""
+    if not isinstance(domanda, str) or not _RE_IMPORTO.search(risposta):
+        return risposta
+    detti = list(_RE_EURO_DETTI.finditer(domanda[:4000]))
+    if len(detti) != 1:
+        return risposta
+    di = re.match(r"(?i) ?(?:di|per|del|dell[ao]|dell['’]|d['’]) ?(?:il |la |una? |l['’])?[a-zà-ù]+", domanda[detti[0].end():])   # «60 euro di multa»; «1400 euro e vorrei un aumento» no
+    sue = _di_che_cosa(domanda[max(0, detti[0].start() - 45):detti[0].end()] + (di[0] if di else ""))
+
+    def metti(m: re.Match) -> str:
+        vicine = re.findall(r"[a-zà-ù]{4,}", risposta[max(0, m.start() - 35):m.start()].lower())
+        return f"{detti[0][1] or detti[0][2]} euro" if vicine and _di_che_cosa(vicine[-1]) & sue else m[0]
+    return _RE_IMPORTO.sub(metti, risposta)
+
+
+def importi(domanda: str) -> list[str]:
+    """Le cifre in euro che ha detto lui, scritte come si scrivono."""
+    return list(dict.fromkeys(f"{m[1] or m[2]} euro" for m in _RE_EURO_DETTI.finditer((domanda or "")[:4000])))
+
+
 def togli(domanda: str, risposta: str) -> str:
     """Il saluto senza nome diventa «Buongiorno,», le righe fatte solo di una casella spariscono (la firma no), e con loro la nota che diceva di riempirle."""
     dove = _testo(domanda, risposta)

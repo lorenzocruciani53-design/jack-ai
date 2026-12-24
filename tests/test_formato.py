@@ -164,7 +164,8 @@ chk("si toglie anche dallo scritto", formato.rifinita("è vietato fumare?", "No,
 for frase_ in ("scrivilo in modo più educato: Basta con la musica alta, la prossima volta chiamo i vigili", "fallo suonare meno arrabbiato: Aspetto il rimborso da tre settimane e nessuno mi risponde", "togli le ripetizioni: La riunione è stata una riunione lunga",
                "rendi più gentile questo messaggio: L'affitto non è arrivato, o paghi o ti sfratto", "riscrivi dando del lei: Ciao Paola, hai dimenticato la giacca da noi", "accorcialo senza togliere niente: Buonasera a tutti, vi scrivo per ricordarvi la riunione di sabato"):
     chk(f"da rifare: {frase_[:45]!r}", campi.campo(frase_) == (campi.TESTO, 2) and formato.da_riscrivere(frase_) and not formato.da_correggere(frase_), campi.campo(frase_))
-for frase_ in ("vorrei un materasso più duro: quale mi consigli?", "rendi il soggiorno più luminoso: che colore metto alle pareti?", "dimmi in modo più semplice: che cos'è il TFR?", "scrivimi una mail gentile per il capo", "correggi: qual'è il problema"):
+for frase_ in ("vorrei un materasso più duro: quale mi consigli?", "rendi il soggiorno più luminoso: che colore metto alle pareti?", "dimmi in modo più semplice: che cos'è il TFR?", "scrivimi una mail gentile per il capo", "correggi: qual'è il problema",
+               "ho preso un frullatore su internet, è arrivato sabato: fino a quando posso renderlo?", "vorrei renderla ma il negozio dice di no: come faccio a riavere i soldi?"):
     chk(f"non e' da rifare: {frase_[:45]!r}", not formato.da_riscrivere(frase_) or campi.campo(frase_)[0] != campi.TESTO, campi.campo(frase_))
 chk("«accorcialo» rifa' il testo di prima", formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "```testo\nCiao a tutti\n```"}]) and not formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "Ciao"}]))
 rifare = formato.stampo(campi.TESTO, 2, riscrivere=True)
@@ -194,6 +195,9 @@ S = formato.senza_copiature
 chk("via «Prima riga:» ricopiato dal modulo", S("Prima riga: parlane di persona, con calma.\n\n- Uno") == "Parlane di persona, con calma.\n\n- Uno" and S("**Prima riga:** parlane con calma e senza fretta.") == "Parlane con calma e senza fretta."
     and S("Prima riga del testo: va bene così.") == "Prima riga del testo: va bene così.", S("Prima riga: parlane di persona, con calma.\n\n- Uno"))
 chk("un riquadro aperto e vuoto prima dei pulsanti sparisce", S("Grazie a tutti.\n\n```\n```scelta\nLo adatto?\n- Sì\n- No\n```") == "Grazie a tutti.\n\n```scelta\nLo adatto?\n- Sì\n- No\n```", S("Grazie a tutti.\n\n```\n```scelta\nLo adatto?\n- Sì\n- No\n```"))
+SOPRA = "Una cosa non torna: il totale non è la somma delle voci, che fanno 750 euro e non 850.\n\nChiedi di correggere il totale, oppure di spiegare da dove vengono i 100 euro in più."
+chk("i pulsanti in un riquadro senza nome", S(SOPRA + "\n\n```\n- Correggi il totale del preventivo\n- Confronta due preventivi\n```") == SOPRA + "\n\n```suggerimenti\n- Correggi il totale del preventivo\n- Confronta due preventivi\n```"
+    and S(SOPRA + "\n\n```\n- Controlla l'olio\n- Cambia il filtro\n```").endswith("```\n- Controlla l'olio\n- Cambia il filtro\n```"), S(SOPRA + "\n\n```\n- Correggi il totale del preventivo\n- Confronta due preventivi\n```"))
 chk("un riquadro aperto e chiuso senza niente dentro sparisce", S("Tutto torna.\n\n```\n```\n\n```suggerimenti\n- Un altro\n```") == "Tutto torna.\n\n```suggerimenti\n- Un altro\n```" and S("Fatto.\n\n```testo\n\n```") == "Fatto."
     and S("```testo\nCiao\n```\n\n```\n```") == "```testo\nCiao\n```" and S("```python\nx = 1\n```\n\n```testo\nCiao\n```") == "```python\nx = 1\n```\n\n```testo\nCiao\n```",
     (S("Tutto torna.\n\n```\n```\n\n```suggerimenti\n- Un altro\n```"), S("Fatto.\n\n```testo\n\n```")))
