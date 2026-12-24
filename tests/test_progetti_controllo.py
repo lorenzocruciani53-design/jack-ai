@@ -72,11 +72,13 @@ S = {"tipo": "data", "titolo": "Il pagamento è scaduto", "spiega": "", "prove":
 chk("una scadenza passata", giudica(S) is not None)
 chk("una scadenza che deve ancora venire: niente", pc.controlla_uno(S, fonti(), date(2026, 12, 1)) is None)
 
-M = {"tipo": "manca", "titolo": "Manca chi fa l'impianto elettrico", "spiega": "", "prove": [P("F1", "Impianto idraulico € 3.100")], "cerca": ["elettricista", "impianto elettrico"]}
-chk("manca davvero", giudica(M) is not None)
-chk("c'è già in un file: non manca", giudica(M, fonti(F4=pc.Fonte("F4", "Note", "sentito l'elettricista martedì", "file"))) is None)
-chk("se non ha letto tutto non dice che manca", giudica(M, tutti=False) is None)
-chk("manca senza parole da cercare: niente", giudica({**M, "cerca": []}) is None)
+chk("«manca» senza una frase che dica che serve: è un consiglio, via", giudica({"tipo": "manca", "titolo": "Manca chi fa l'impianto elettrico", "spiega": "", "prove": [P("F1", "Impianto idraulico € 3.100")], "cerca": ["elettricista", "impianto elettrico"]}) is None)
+SENZA = fonti(F1=pc.Fonte("F1", "Preventivo.pdf", PREV + "Impianto elettrico escluso\n", "file"))
+M = {"tipo": "manca", "titolo": "Manca chi fa l'impianto elettrico", "spiega": "", "prove": [P("F1", "Impianto elettrico escluso")], "cerca": ["elettricista", "impianto elettrico"]}
+chk("manca davvero", giudica(M, SENZA) is not None)
+chk("c'è già in un file: non manca", giudica(M, {**SENZA, "F4": pc.Fonte("F4", "Note", "sentito l'elettricista martedì", "file")}) is None)
+chk("se non ha letto tutto non dice che manca", giudica(M, SENZA, tutti=False) is None)
+chk("manca senza parole da cercare: niente", giudica({**M, "cerca": []}, SENZA) is None)
 C = {"tipo": "scontro", "titolo": "Due totali diversi per lo stesso lavoro", "spiega": "", "prove": [P("F1", "TOTALE 7.600 €")]}
 chk("uno scontro vuole due frasi", giudica(C) is None)
 R = {"tipo": "rischio", "titolo": "Nessuna data di fine lavori", "spiega": "", "prove": [P("F1", "Inizio lavori: 11 gennaio 2027")]}
@@ -90,7 +92,8 @@ for storto in (None, "x", {}, {"tipo": "boh", "titolo": "ciao ciao"}, {**R, "tit
 D = lambda a, b, frasi=2: {"tipo": "data", "titolo": "Due giorni diversi", "spiega": "", "prove": [P("F1", "Inizio lavori: 11 gennaio 2027"), P("F2", "Consegna: 27 gennaio 2027")][:frasi], "date": {"pronta": a, "serve": b}}
 F2 = pc.Fonte("F2", "Ordine.txt", "Consegna: 27 gennaio 2027", "file")
 z = giudica(D("2027-01-11", "2027-01-27"), fonti(F2=F2)); chk("due date al contrario: un dubbio", z and z["dubbio"] is True, z)
-chk("lo stesso giorno: niente", giudica(D("2027-01-11", "2027-01-11"), fonti(F2=F2)) is None)
+z = giudica(D("2027-01-11", "2027-01-11"), fonti(F2=F2))
+chk("lo stesso giorno: non è un ritardo, può essere un orario; decide chi rilegge", z and z["tipo"] == "scontro", z)
 chk("date al contrario con una prova sola: niente", giudica(D("2027-01-11", "2027-01-27", 1), fonti(F2=F2)) is None)
 g = pc._conto({"voci": [100, 50], "contro": 120, "segno": "<"}, {100.0, 50.0, 120.0}); chk("segno al contrario: vale il conto", g and g["girato"] and g["scarto"] == 30, g)
 chk("sotto al limite ma detto sopra: niente", pc._conto({"voci": [50, 50], "contro": 120, "segno": ">"}, {50.0, 120.0}) is None)
@@ -130,8 +133,8 @@ sc = {"tipo": "conto", "titolo": "Iscrizioni chiuse", "spiega": "", "prove": [P(
 z = giudica(sc, fonti(F3=F3)); chk("scadenza passata scritta come conto, citata dal file sbagliato", z and z["tipo"] == "data" and z["prove"][0]["da"] == "Programma.txt", z)
 M = {"tipo": "manca", "titolo": "Il capitolo 19 non è nel piano", "spiega": "", "prove": [P("F3", "Obbligatorio il capitolo 19")], "cerca": ["capitolo"]}
 z = giudica(M, fonti(F3=F3)); chk("«manca» ma se ne parla: rischio da confermare", z and z["tipo"] == "rischio" and z["dubbio"], z)
-def voto(v):
-    risposte = iter(({"problemi": [M]}, {"problemi": []}, {"voti": [{"n": 1, "voto": v}]}))
+def voto(v, poi="no"):
+    risposte = iter(({"problemi": [M]}, {"problemi": []}, {"voti": [{"n": 1, "voto": v}]}, {"voti": [{"n": 1, "voto": poi}]}))
     async def finta(*a, **k): return next(risposte), "super"
     vero, pc._chiedi = pc._chiedi, finta
     try: return asyncio.run(pc.trova([F3], "", "", True, date(2026, 12, 24)))
@@ -154,4 +157,44 @@ T = pc.Fonte("T", "Hotels.txt", "Tokyo hotel: check-in March 3, 2027, $620\nIscr
 chk("citazione coi puntini: la riga vera", pc._coi_puntini(T, "Tokyo hotel: ... $620") == "Tokyo hotel: check-in March 3, 2027, $620" and pc._coi_puntini(T, "$620 ... Tokyo hotel") == "" and pc._coi_puntini(T, "Kyoto hotel ... $620") == "")
 chk("date già passate dette dal codice", "18/12/2026" in pc.date_passate([T], date(2026, 12, 24)) and "2027" not in pc.date_passate([T], date(2026, 12, 24)))
 chk("un conto col risultato tra le voci non vale", pc._conto({"voci": [24, 18], "contro": 24, "segno": "!="}, {24.0, 18.0}) is None)
+print([voto("forse"), voto("forse", "si")])
+chk("un «forse» non provato: seconda opinione, e resta «da verificare»", voto("forse") == [] and len(voto("forse", "si")) == 1 and voto("forse", "si")[0]["dubbio"])
+T1, T2 = pc.Fonte("F1", "Campo.txt", "Prenotazione campo: 8 maggio 2027, dalle 9 alle 13\nCosto 50 € l'ora, 4 ore: 250 €", "file"), pc.Fonte("F2", "Volantino.txt", "Torneo, 8 maggio 2027\nfinale ore 15", "file")
+z = giudica({"tipo": "data", "titolo": "La finale è dopo la fine della prenotazione", "spiega": "Il campo è libero fino alle 13.", "prove": [{"fonte": "F1", "frase": "dalle 9 alle 13"}, {"fonte": "F2", "frase": "finale ore 15"}],
+             "date": {"pronta": "2027-05-08", "serve": "2027-05-08"}}, {"F1": T1, "F2": T2})
+chk("torneo: l'orario non si butta", z and z["tipo"] == "scontro" and len(z["prove"]) == 2, z)
+# --- i lavori gia' pronti: niente numeri, date o indirizzi inventati, niente da riempire, nessun impegno preso
+from app import progetti_pronti as pp
+A = {"id": "a1", "titolo": "Il totale non torna", "spiega": "", "tipo": "conto", "dubbio": False, "conto": {"scritto": "1.200 + 2.300 = 3.500", "contro": "3.800", "scarto": "300"}, "prove": []}
+FF = [pc.Fonte("F1", "Preventivo.pdf", "Edil Verdolini\nDemolizione 1.200 €\nPiastrelle 2.300 €\nTotale 3.800 €\nInizio 11 gennaio 2027\ninfo@verdolini.example", "file")]
+def B(testo, **k): return pp.pulisci({"n": 1, "genere": "messaggio", "a": "Edil Verdolini", "oggetto": "Totale del preventivo", "testo": testo, **k}, A, FF)
+BUONO = "Buongiorno, nel preventivo le voci sommate fanno 3.500 €, ma il totale indicato è 3.800 €. Potete verificare e mandarmi il preventivo corretto?\n\nGrazie, cordiali saluti"
+chk("bozza buona: passa, con destinatario", B(BUONO) and B(BUONO)["a"] == "Edil Verdolini" and B(BUONO)["testo"].replace("\u00a0", " ") == BUONO, B(BUONO))
+for che, t in {"una cifra inventata": BUONO.replace("3.500", "3.450"), "una data inventata": BUONO + " Rispondete entro il 15 gennaio 2027.", "spazi da riempire": BUONO + " [Il tuo nome]", "righe da riempire": BUONO + " Nome: ____",
+               "un impegno preso": BUONO + " Ho già pagato l'acconto.", "un allegato che non c'è": BUONO + " In allegato trovate la copia.", "un indirizzo inventato": BUONO + " Scrivete a lia@altro.example", "troppo corta": "Ciao."}.items():
+    chk(f"bozza con {che}: no", B(t) is None, B(t))
+chk("indirizzo e data che ci sono: sì", B(BUONO + " Ho scritto a info@verdolini.example. I lavori iniziano l'11 gennaio 2027.") is not None)
+chk("destinatario che non c'è: resta senza nome", B(BUONO, a="Geom. Bianchi")["a"] == "" and B(BUONO, genere="fax") is None)
+# --- l'AI sbaglia il nome di una casella, non il problema
+TT = {"F1": pc.Fonte("F1", "Regolamento", "La tesi va caricata entro il 26 febbraio 2027.", "file"), "F2": pc.Fonte("F2", "Scaletta", "Cap 4 conclusioni, consegna 12 marzo 2027", "file")}
+W = {"tipo": "data", "titolo": "Le conclusioni arrivano dopo il caricamento", "spiega": "", "prove": [{"fonte": "F2", "frase": "consegna 12 marzo 2027"}, {"fonte": "F1", "frase": "caricata entro il 26 febbraio 2027"}]}
+z = giudica({**W, "dates": {"pronta": "2027-03-12", "serve": "2027-02-26"}}, TT); chk("«dates» al posto di «date»: vale", z and z["tipo"] == "data" and not z["dubbio"], z)
+z = giudica(W, TT); chk("date dimenticate: resta da verificare, non si butta", z and z["tipo"] == "rischio" and z["dubbio"], z)
+C1 = pc.Fonte("C1", "Chat", "Ho 900 euro e affitto 400 euro, stampe 360 euro, siamo in 30", "chat")
+K = {"tipo": "conto", "titolo": "Si supera il budget", "spiega": "", "prove": [{"fonte": "C1", "frase": x} for x in ("Ho 900 euro", "affitto 400 euro", "stampe 360 euro")]}
+chk("il conto dice il contrario: via", giudica({**K, "conto": {"voci": [[1, 400], [1, 360]], "contro": 900, "segno": ">"}}, {"C1": C1}) is None)
+chk("un conto che il codice non può rifare: via", giudica({**K, "conto": {"voci": [[1, 400], [1, 777]], "contro": 900, "segno": ">"}}, {"C1": C1}) is None)
+c = pc.calendario([pc.Fonte("F1", "Noleggio", "Riconsegna venerdì 20 agosto 2027 ore 17", "file"), pc.Fonte("F2", "Traghetto", "Ritorno 20 agosto 2027 ore 18.00", "file")])
+chk("due orari nello stesso giorno: la giornata si ricostruisce", "Giorni con più cose" in c and c.count("[F2]") == 2, c)
+PA = {"F1": pc.Fonte("F1", "Listino", "Abbonamento 3 mesi 135 €\nAbbonamento 65 € al mese", "file"), "C1": pc.Fonte("C1", "Chat", "al massimo 50 euro al mese", "chat")}
+def ab(frase, n): return {"tipo": "conto", "titolo": "L'abbonamento supera il limite", "spiega": "", "prove": [P("C1", "al massimo 50 euro al mese"), P("F1", frase)], "conto": {"voci": [[1, n]], "contro": 50, "segno": ">"}}
+chk("tre mesi contro un mese: non si confrontano", giudica(ab("Abbonamento 3 mesi 135 €", 135), PA) is None)
+chk("al mese contro al mese: sì", giudica(ab("Abbonamento 65 € al mese", 65), PA) is not None)
+CL = {"F1": pc.Fonte("F1", "Ospedale", "Intervento il 22 marzo 2027. Esami del sangue: non più vecchi di 30 giorni", "file"), "F2": pc.Fonte("F2", "Prenotazioni", "Esami del sangue prenotati per il 4 febbraio 2027", "file")}
+z = giudica({"tipo": "data", "titolo": "Gli esami del sangue rischiano di essere troppo vecchi", "spiega": "", "prove": [P("F1", "non più vecchi di 30 giorni"), P("F2", "prenotati per il 4 febbraio 2027")], "date": {"pronta": "2027-03-06", "serve": "2027-02-20"}}, CL)
+chk("date calcolate dall'AI: solo un rischio da verificare", z and z["tipo"] == "rischio" and z["dubbio"], z)
+TS = {"F1": pc.Fonte("F1", "Regolamento", "La tesi va caricata entro il 26 febbraio 2027.", "file"), "F2": pc.Fonte("F2", "Scaletta", "Cap 4 conclusioni, consegna 12 marzo 2027", "file")}
+def ts(serve): return giudica({**W, "date": {"pronta": "2027-03-12", "serve": serve}}, TS)
+z = ts("2027-02-16"); chk("data accorciata dall'AI: il ritardo si rifà con quella scritta", z and z["tipo"] == "data", z)
+chk("una data lontana da quella scritta: niente", ts("2026-11-02") is None)
 print("TUTTO OK" if ok else "CI SONO ERRORI"); sys.exit(0 if ok else 1)

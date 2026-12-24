@@ -8,7 +8,7 @@ os.environ.setdefault("SECRET_KEY", "t")
 import json
 import asyncio, json, time
 from fastapi.testclient import TestClient
-from app import ai_router, main, media, piani, preferenze, progetti_controllo as pc, progetti_vivi as vivi, storage, users
+from app import ai_router, main, media, piani, preferenze, progetti_controllo as pc, progetti_pronti as pp, progetti_vivi as vivi, storage, users
 
 ok = True
 def chk(n, c, extra=""):
@@ -21,9 +21,9 @@ SCHEDA = {"cosa": "Rifai il bagno: hai il preventivo di Verdolini.", "tappe": [{
 SBAGLIO = {"tipo": "conto", "titolo": "Il preventivo supera la spesa massima", "spiega": "Costa più del limite.", "prove": [{"fonte": "F1", "frase": x} for x in ("Demolizione 1.200 €", "Piastrelle 2.300 €", "Spesa massima 3.000 €")],
            "conto": {"voci": [1200, 2300], "contro": 3000, "segno": ">"}}
 async def finta(messaggi, campo, evita=()):
-    tutto = messaggi[0]["content"]; cosa = "trova" if tutto == pc.TROVA else "rileggi" if tutto == pc.RILEGGI else "scheda" if tutto == pc.SCHEDA else "riduci"
+    tutto = messaggi[0]["content"]; cosa = "trova" if tutto == pc.TROVA else "rileggi" if tutto == pc.RILEGGI else "scheda" if tutto == pc.SCHEDA else "pronti" if tutto == pp.PREPARA else "riduci"
     chiamate.append((cosa, messaggi[1]["content"], evita, ai_router._RISERVATO.get()))
-    r = DICE.get(cosa, {"trova": {"problemi": [SBAGLIO]}, "rileggi": {"voti": [{"n": 1, "voto": "si"}]}, "scheda": SCHEDA, "riduci": {"frasi": []}}[cosa])
+    r = DICE.get(cosa, {"trova": {"problemi": [SBAGLIO]}, "rileggi": {"voti": [{"n": 1, "voto": "si"}]}, "scheda": SCHEDA, "riduci": {"frasi": []}, "pronti": {"bozze": [{"n": 1, "genere": "messaggio", "a": "Edil Verdolini", "oggetto": "Preventivo", "testo": "Buongiorno, il preventivo arriva a 3.500 € e la spesa massima è 3.000 €. Si può ridurre qualcosa? Grazie."}]}}[cosa])
     if isinstance(r, Exception): raise r
     return json.dumps(r, ensure_ascii=False), "super" if cosa == "rileggi" else "ultra"
 ai_router.testo_in_gara = finta
@@ -58,6 +58,13 @@ with TestClient(main.app) as c, TestClient(main.app) as altro:
     chk("di cosa si tratta e ricordo dalla chat", d["scheda"]["cosa"].startswith("Rifai il bagno") and [m["testo"] for m in d["memoria"]] == ["Limite di 5.000 euro"], d)
     chk("chi rilegge è un'altra AI", [x[2] for x in chiamate if x[0] == "rileggi"] == [("ultra",)], [x[2] for x in chiamate])
     chk("le parole di Jack non stanno tra le prove", "9.999" not in next(x[1] for x in chiamate if x[0] == "trova"))
+    x = d["trovati"][0]
+    chk("il messaggio è già pronto", x.get("pronto", {}).get("a") == "Edil Verdolini", x)
+    chk("un altro non corregge la bozza", altro.patch(f"{U}/trovati/{x['id']}/pronto", json={"testo": "ciao"}).status_code == 404)
+    c.patch(f"{U}/trovati/{x['id']}/pronto", json={"testo": "Corretto da me, con calma."}); quante = sum(k[0] == "pronti" for k in chiamate)
+    c.post(U + "/controlla"); d = aspetta()
+    chk("la bozza corretta a mano resta e non si riscrive", d["trovati"][0]["pronto"]["testo"] == "Corretto da me, con calma." and sum(k[0] == "pronti" for k in chiamate) == quante, d["trovati"])
+    preferenze.aggiorna_interni("lia", lambda z: z.pop("_controlli", None))
     prima = len(chiamate); c.get(U + "/vivo?guarda=1"); aspetta()
     chk("niente di nuovo: non si ricontrolla", len(chiamate) == prima)
     xid = d["trovati"][0]["id"]

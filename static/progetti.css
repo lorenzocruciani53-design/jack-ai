@@ -64,6 +64,20 @@
 .pj-fonte q { quotes: "«" "»"; overflow-wrap: anywhere; }
 .pj-da { display: flex; flex-wrap: wrap; gap: 0 8px; width: fit-content; max-width: 100%; color: var(--muto); font-size: 0.92em; text-decoration: none; overflow-wrap: anywhere; }
 a.pj-da:hover { color: var(--testo); text-decoration: underline; }
+.pj-servono li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--bordo); }
+.pj-servono li > span { min-width: 0; overflow-wrap: anywhere; }
+.pj-scadenze { margin-bottom: 8px !important; }
+.pj-scadenze li { display: flex; align-items: flex-start; gap: 6px; padding: 7px 0; transition: opacity .15s; }
+.pj-scadenze li > div { flex: 1; min-width: 0; }
+.pj-scadenze b { display: block; font-size: 0.92em; font-weight: 600; }
+.pj-scadenze li span { display: block; margin-top: 1px; color: var(--muto); font-size: 0.88em; line-height: 1.45; overflow-wrap: anywhere; }
+.pj-pronto { max-width: 62ch; margin-top: 12px; border: 1px solid var(--bordo); border-radius: 12px; }
+.pj-pronto-testa { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 12px; background: none; color: var(--testo); font: inherit; font-size: 0.92em; text-align: start; cursor: pointer; }
+.pj-pronto-testa:hover { background: var(--bg-tenue); }
+.pj-pronto-detto { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pj-pronto-apri { flex: none; color: var(--muto); font-weight: 550; }
+.pj-foglio { padding: 2px 12px 12px; }
+.pj-foglio textarea { display: block; box-sizing: border-box; width: 100%; min-height: 120px; max-height: 420px; margin-bottom: 8px; padding: 12px 14px; border: 0; border-radius: 10px; background: var(--bg-tenue); color: var(--testo); font: inherit; font-size: 0.94em; line-height: 1.55; resize: none; }
 .pj-stato { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 34px; color: var(--muto); font-size: 0.88em; }
 .pj-stato.lavora { gap: 10px; }
 .pj-stato i, .pj-gira { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accento); animation: pj-respira 1.4s ease-in-out infinite; }
@@ -102,6 +116,8 @@ li:hover > .pj-togli, .pj-togli:focus-visible { opacity: 1; }
   .pj-lato { padding-top: 26px; border-top: 1px solid var(--bordo); }
 }
 @container progetti (max-width: 520px) {
+  .pj .pp-testa { flex-wrap: wrap; }
+  .pj .pp-titolo { flex: 1 1 100%; }
   .pj-prossimo { flex-direction: column; align-items: stretch; gap: 12px; }
   .pj-prossimo .pj-tasto { justify-content: center; min-height: 42px; }
   .pj-tappe { flex-direction: column; gap: 0; }
