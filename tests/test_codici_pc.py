@@ -72,5 +72,45 @@ ver("elio" not in esiti and esiti[0] == "riprova", "col database che non rispond
 ver(cp.codice_da_mandare("elio", PC, vecchio) == dopo, "a un PC col codice di prima si manda quello nuovo")
 esiti = [con_un_errore(n, lambda: cp.codice_da_mandare("elio", PC, vecchio)) for n in (1, 2)]
 ver(esiti == [None, None], "e se il database non risponde non gli si manda niente: tiene il suo", esiti)
+
+# Una copia vecchia del codice non dice niente del PC vero, se intanto quello e' rientrato col suo.
+import asyncio
+segnato = lambda: bool(preferenze.interni("elio")["_pc_code"][PC].get("rifare"))
+cp.accogli("elio", PC, "Windows 11", suo=True)
+cp.codice_rifiutato(prima, PC)
+ver(not segnato(), "il PC e' rientrato col codice nuovo: una copia di quello vecchio non lo segna da ricollegare")
+preferenze.aggiorna_interni("elio", lambda d: d.__setitem__("_sessioni_chiuse_fino", vero() + 1))  # poi la password cambia
+cp.codice_rifiutato("jackpc.ZWxpbw.zzz", PC)
+ver(not segnato(), "un codice scritto a caso non conta mai")
+cp.codice_rifiutato(dopo, PC)
+ver(segnato(), "password cambiata dopo: il suo codice non vale piu', va ricollegato")
+preferenze.aggiorna_interni("elio", lambda d: (d["_pc_code"][PC].update(visto=int(vero()) - cp.PERIODO_CODICE - 60, rifare=False), d.pop("_sessioni_chiuse_fino")))
+cp.codice_rifiutato(dopo, PC)
+ver(segnato(), "tre mesi senza collegarsi: il codice puo' essere scaduto, va ricollegato")
+
+# Prima si staccano i PC, poi si scrive: un database lento non li tiene attaccati.
+cp.accogli("elio", PC, "Windows 11", suo=True)
+ordine, scritte = [], []
+vere = cp.chiudi_tutti, cp.segna_da_rifare, preferenze.aggiorna_interni
+
+
+async def stacca(utente, *motivo):
+    ordine.append("stacca")
+    return 3
+
+
+def lento(utente, pc_id=""):
+    ordine.append("segna")
+    raise OSError("tempo scaduto")
+
+
+cp.chiudi_tutti, cp.segna_da_rifare = stacca, lento
+esito = asyncio.run(cp.password_cambiata("elio"))
+ver(esito == 3 and ordine == ["stacca", "segna"], "password cambiata: prima si staccano i PC, e il resto non la fa sembrare fallita", (esito, ordine))
+cp.segna_da_rifare, giro = vere[1], int(preferenze.interni("elio").get("_pc_gen") or 0)
+preferenze.aggiorna_interni = lambda u, f: (scritte.append(u), vere[2](u, f))
+asyncio.run(cp.revoca_tutti("elio"))
+cp.chiudi_tutti, _, preferenze.aggiorna_interni = vere
+ver(segnato() and len(scritte) == 1 and preferenze.interni("elio")["_pc_gen"] == giro + 1, "«Esci da tutti»: codici annullati e PC segnati con una scrittura sola", scritte)
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
