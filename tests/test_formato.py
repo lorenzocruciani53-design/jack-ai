@@ -182,6 +182,14 @@ chk("la scelta aperta dentro i suggerimenti sta per conto suo", "- Aggiungere le
 for frase_ in ("mail all'hotel: arriviamo dopo le 23, ci tengono la stanza?", "messaggio per Luca: passi tu a prendere il pane?"):
     chk(f"un testo anche con la domanda: {frase_[:35]!r}", campi.campo(frase_) == (campi.TESTO, 2), campi.campo(frase_))
 chk("«accorcialo» rifa' il testo di prima", formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "```testo\nCiao a tutti\n```"}]) and not formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "Ciao"}]))
+# Il comando sotto il testo vale come sopra (24/12/2026).
+SUO_ = "Ciao Paolo, scusa se ti rompo ancora ma non mi hai ridato i soldi della cena, sono passati due mesi e ogni volta trovi una scusa nuova. Fammi sapere quando passi"
+for comando_, pezzo_, solo_ in (("dimezzalo", "Subito il suo testo rifatto", True), ("correggi", "Subito il testo corretto", True), ("lo mando così?", "se va bene cosi' o no", False), ("cosa rispondo?", "Subito il testo pronto da copiare", False),
+                                ("riassumi", "il succo, in una frase", True), ("traduci in tedesco", "Subito la traduzione", True)):
+    for q_ in (f"{comando_}\n\n{SUO_}", f"{SUO_}\n\n{comando_}"):
+        campo_, sicuro_ = campi.campo(q_)
+        forma_ = formato.stampo(campo_, sicuro_, lungo=formato.testo_lungo(q_, []), correggere=formato.da_correggere(q_), riscrivere=formato.da_riscrivere(q_), speciale=formato.speciale(q_))
+        chk(f"la forma giusta sopra e sotto: {comando_!r}", pezzo_ in forma_ and formato.senza_strumenti(q_) == solo_, (campo_, sicuro_, forma_[230:320], formato.senza_strumenti(q_)))
 rifare = formato.stampo(campi.TESTO, 2, riscrivere=True)
 chk("il modulo toglie le minacce e tiene i fatti", "minacce" in rifare and "i fatti" in rifare and "```testo" in rifare and len(rifare) < 1150 and "Oggetto" not in rifare)
 chk("correggere vince su rifare", "Cambia solo gli errori" in formato.stampo(campi.TESTO, 2, correggere=True, riscrivere=True))
