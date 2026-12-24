@@ -133,6 +133,15 @@ ver(F._strumento(s, "Non riesco a cliccare «Aggiungi al carrello».") == "", "p
 ver(F._strumento({**in_negozio("x"), "programma_che_manca": "photoshop"}, "Non ho uno strumento per farlo.") == "", "col programma che manca no")
 ver(F.in_mano(stato("x", nomi_attivi={"pc_browser_clicca"})) == "", "senza niente davanti non si dice di averlo")
 
+# --- «guarda» in italiano non e' «salva»: chi voleva solo sapere ha gia' la risposta, anche se in fondo Jack si offre di fare altro
+s = stato("Guarda nel gestionale quanto ci deve la Rossetti Srl per la fattura 118 e dimmi se l'ha già pagata.", elenco_davanti=("schermo", "1", ""), numeri_chiesti={"118": True})
+ver(F._a_meta(s, "No, la fattura 118 non è ancora pagata: 1.240,50 €. Vuoi che apra la riga per vedere i dettagli?") == "", "voleva solo saperlo: la risposta va bene")
+for t, spinge in (("Guarda esto en el escritorio", True), ("Guárdalo en documentos", True), ("Mettile nel carrello", True), ("Guarda quanto costa", False)):
+    ver(bool(F._DA_FINIRE.search(t)) == spinge, f"da finire: «{t}»")
+s = stato("Apri Photoshop e schiarisci la foto del gatto che sta nei Download.", programma_che_manca="Photoshop", elenco_davanti=("schermo", "1", ""))
+s["quaderno"].registra("pc_file_leggi", {"azione": "elenca", "cartella": "Download"}, "gatto.jpg", "")
+ver(F.manca(s, "Su questo PC Photoshop non è installato. Vuoi che apra la foto con Paint?") == "", "il programma che ha chiesto non c'e': proporne un altro e' la risposta giusta", F.manca(s, "Vuoi che apra la foto con Paint?"))
+
 # --- «trovalo, aprilo e dimmi»
 s = stato("Ho salvato da qualche parte il contratto d'affitto in PDF: trovalo, aprilo e dimmi quando scade.")
 s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "Documenti/contratto.pdf"}, "«contratto.pdf»\nscade il 31 agosto 2028", "")

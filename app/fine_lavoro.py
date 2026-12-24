@@ -39,7 +39,7 @@ _NON_LO_VEDE = re.compile(r"(?i)\bnon\b[^.!?\n]{0,60}\b(?:presente|present|trov|
                           r"\b(?:not|isn't|doesn't|couldn't|can't)\b[^.!?\n]{0,40}\b(?:find|found|listed|mention|show|see|available|present)")
 # Quello che ha chiesto finisce con un gesto: finche' non e' fatto, «vuoi che continui?» non si domanda.
 _DA_FINIRE = re.compile(r"(?i)\b(?:mett(?:i|ile|ili|ila|ilo|erl[aeio])|aggiung\w+|prenot\w+|compil\w+|inserisc\w+|registra\w*|riempi\w*|iscriv\w+|salva\w*|add|put|book|reserve|fill|register|enter|save|reserva|añad\w+|agreg\w+|"
-                        r"rellena|guarda|ajout\w+|réserv\w+|rempli\w*|buch\w+|reservier\w*|trag\w*|adicion\w+|preench\w+)\b")
+                        r"rellena|gu[áa]rdal[oa]|guarda(?=[^.!?\n;]{0,140}?\ben )|ajout\w+|réserv\w+|rempli\w*|buch\w+|reservier\w*|trag\w*|adicion\w+|preench\w+)\b")
 # Quello che c'e' in ogni pagina di ogni sito: non e' li' che sta la risposta.
 _CONTORNO = re.compile(r"(?i)^(?:home(?:page)?|inizio|start|carrello.*|cart.*|accedi.*|login|log in|sign in|registrati|iscriviti.*|privacy.*|cookie.*|facebook|instagram|twitter|x|youtube|tiktok|linkedin|whatsapp|"
                        r"termini.*|condizioni.*|note legali|terms.*|legal.*|impressum|datenschutz.*|salta .*|skip .*|italiano|english|français|deutsch|español|it|en|fr|de|es|\W*)$")
@@ -200,7 +200,7 @@ def _taglia(stato: dict, risposta: str) -> str:
 
 
 def _aperto(stato: dict, risposta: str) -> str:
-    if "apri" not in (stato.get("chieste_pc") or ()) or azioni_pc.dice_di_non_poter(risposta) or _NON_C_E.search(risposta):
+    if "apri" not in (stato.get("chieste_pc") or ()) or stato.get("programma_che_manca") or azioni_pc.dice_di_non_poter(risposta) or _NON_C_E.search(risposta):
         return ""
     riusciti = [d for d, ok, _det in (stato["quaderno"].passi if stato.get("quaderno") else []) if ok]
     fatte = frozenset().union(*map(azioni_pc.famiglie, riusciti))
@@ -291,7 +291,7 @@ def _non_cercato(stato: dict, risposta: str) -> str:
 def _a_meta(stato: dict, risposta: str) -> str:
     """«Vuoi che proceda con la ricerca?», a chi ha chiesto di trovarle e metterle nel carrello: glielo ha gia' detto lui (24/12/2026)."""
     chiesto = estranei.chiesto(stato)
-    if stato.get("concluso") or stato.get("domanda_lecita") or not stato.get("elenco_davanti") or not azioni_pc.chiede_permesso(risposta) or not _DA_FINIRE.search(chiesto):
+    if stato.get("concluso") or stato.get("domanda_lecita") or stato.get("programma_che_manca") or not stato.get("elenco_davanti") or not azioni_pc.chiede_permesso(risposta) or not _DA_FINIRE.search(chiesto):
         return ""
     return "Quello che stai per chiedere l'utente te l'ha gia' chiesto lui, dall'inizio alla fine: non fargli domande, vai avanti adesso coi tuoi strumenti e finisci. " + in_mano(stato)
 

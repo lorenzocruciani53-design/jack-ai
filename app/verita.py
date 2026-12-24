@@ -178,6 +178,11 @@ def _mandato_a_parole(stato: dict, testo) -> str:
     return nota
 
 
+def _puo_chiedere(stato: dict) -> bool:
+    """«Quale delle due?», «Photoshop non c'è: vuoi che lo faccia con Paint?»: qui la domanda e' la risposta giusta, non un modo per non fare."""
+    return bool(stato.get("domanda_lecita") or stato.get("programma_che_manca"))
+
+
 def _mandato_o_chiede(stato: dict, testo: str) -> str:
     testo = citazioni.senza_citazioni(testo)  # «ti ho mandato il file» scritto da Verdolini non l'ha detto Jack
     if _lavoro_sul_testo(stato, testo):
@@ -189,12 +194,12 @@ def _mandato_o_chiede(stato: dict, testo: str) -> str:
         for m in _DICE_MANDATO.finditer(testo):
             if not _PRIMA_NEGA.search(testo[max(0, m.start() - 40):m.start()]):
                 return _NON_HAI_MANDATO
-    if not stato.get("schermo_usato") and _CHIEDE_SE_FARE.search(testo.strip()) and not _voleva_solo_saperlo(stato):
+    if not stato.get("schermo_usato") and not stato.get("programma_che_manca") and _CHIEDE_SE_FARE.search(testo.strip()) and not _voleva_solo_saperlo(stato):
         return _FALLO_E_BASTA
     # Lo stesso con parole diverse («Procedo?», «Vuoi che lo chiuda?», «Dimmi tu») e anche a meta' lavoro: finche' quello
     # che ha chiesto non e' fatto e l'utente non ha detto «No» a una conferma, il permesso c'e' gia' (22/12/2026).
     chieste = stato.get("chieste_pc") or frozenset()
-    if (chieste and stato.get("modo") != "piano" and not stato.get("detto_no") and not stato.get("domanda_lecita")
+    if (chieste and stato.get("modo") != "piano" and not stato.get("detto_no") and not _puo_chiedere(stato)
             and azioni_pc.chiede_permesso_per(testo, chieste)):
         fatte = _famiglie_ora(stato)[0] | ({"manda"} if stato.get("mandato_davvero") else set())
         if not chieste <= fatte:
