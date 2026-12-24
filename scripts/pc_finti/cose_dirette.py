@@ -262,14 +262,16 @@ def _davanti(J):
 
 def _esporta(J):
     """Archivio > Esporta elenco..., fino a «Salva con nome». Se nel mezzo si e' aperta un'altra finestra si rifa', una volta."""
+    riuscita = None
     for giro in range(2):
         r = J("clicca_elemento", nome="Archivio > Esporta elenco...")
+        riuscita = riuscita or (r if r.get("ok") else None)   # se «Salva con nome» era gia' aperta e davanti c'era altro, la seconda volta il menu non si vede: giusto cosi'
         time.sleep(1.5)
         if "File name" in _testo(letto := J("elementi")):
             break
         print("     non e' comparsa «Salva con nome»:", str(r)[:300], "|", _testo(letto)[:200], flush=True)
         _davanti(J)
-    return r, letto
+    return riuscita or r, letto
 
 
 def gestionale(P):
