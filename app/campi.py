@@ -770,6 +770,22 @@ def sul_suo_testo(messaggio: str | None) -> str:
     return ""
 
 
+# «… Così non va. Elena», «Grazie, Marta», o l'ultima riga «Aldo del secondo piano».
+_RE_LA_FIRMA = re.compile(r"(?:\n\s{0,3}(?P<riga>[A-ZÀ-Ý][a-zà-ÿ']{2,14}(?: (?:[A-ZÀ-Ý][\wà-ÿ'.]{0,14}|e|del|della|dell'\w+|dal|di|al|il|la|\d{1,3}|(?:prim|second|terz|quart|quint|ultim)o|piano|scala|interno|condominio)\b){0,4})|"
+                          r"[.!?…,]\s{1,3}(?P<fine>[A-ZÀ-Ý][a-zà-ÿ']{2,14}(?: (?:e )?[A-ZÀ-Ý][a-zà-ÿ']{2,14})?))\W*$")
+_NON_E_UNA_FIRMA = re.compile(r"(?i)(?:grazie|salut|ciao|buon|cordial|distint|attend|resto|fammi|fatemi|dimmi|rispond|bac[io]|auguri|cosi\b|così|basta|scus|addio|amen|natale|pasqua|ferragosto|(?:lune|marte|mercole|giove|vener)d|sabato|domenica)")
+
+
+def chi_firma(messaggio: str | None) -> str:
+    """Il nome con cui finisce il messaggio di cui chiede un parere. "" se non c'e'."""
+    for comando, corpo, _staccato in _comando_e_testo((messaggio or "").strip()):
+        if _RE_VA_BENE_COSI.match(_piatto(comando)):
+            m = _RE_LA_FIRMA.search(corpo[-90:])
+            nome = (m["riga"] or m["fine"]).strip() if m else ""
+            return "" if _NON_E_UNA_FIRMA.match(nome) else nome
+    return ""
+
+
 def il_comando(messaggio: str | None) -> str:
     """Le parole con cui chiede un parere sul suo testo («è troppo duro?»), senza il testo. "" se non ce ne sono."""
     for comando, _corpo, _staccato in _comando_e_testo((messaggio or "").strip()):
