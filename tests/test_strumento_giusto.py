@@ -34,7 +34,8 @@ for nome, dati, atteso in (
     chk(f"{nome} {json.dumps(dati, ensure_ascii=False)[:60]}: {atteso[0] if atteso else 'non si indovina'}", avuto == atteso, avuto)
 chk("i dati col nome sbagliato vanno al posto giusto", s.argomenti(per_nome["pc_finestre"], {"finestra": "Gestionale"}) == {"porta_davanti": "Gestionale"}
     and s.argomenti(per_nome["pc_apri"], {"nome": "calc", "spiegazione": "x"}) == {"cosa": "calc", "spiegazione": "x"})
-chk("se i posti sono piu' d'uno non si tocca niente", s.argomenti(per_nome["pc_scrivi_testo"], {"testo": "a", "campo": "Nome"}) == {"testo": "a", "campo": "Nome"})
+chk("«campo» e' il nome del campo", s.argomenti(per_nome["pc_scrivi_testo"], {"testo": "a", "campo": "Nome"}) == {"testo": "a", "nome": "Nome"})
+chk("un dato che li' non c'entra non si tocca", s.argomenti(per_nome["pc_scrivi_testo"], {"testo": "a", "finestra": "Gestionale"}) == {"testo": "a", "finestra": "Gestionale"})
 chk("dati giusti: restano com'erano", s.argomenti(per_nome["pc_clicca"], {"x": 3, "y": 4}) == {"x": 3, "y": 4})
 chk("un numero non diventa un testo a caso", s.argomenti(per_nome["pc_clicca"], {"x": 3, "riga": "boh"}) == {"x": 3, "riga": "boh"})
 

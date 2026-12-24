@@ -24,7 +24,7 @@ _PROGRAMMI = (r"gestional\w*|\bexcel\b|\bword\b|power ?point|\boutlook\b|\bteams
               r"\bfinder\b|\bautocad\b|\bblender\b|\bcalc\b|\bwriter\b|\bthunderbird\b|\bnotepad\b|gmail|\berp\b|\bcrm\b")
 _SITI = (r"wikipedia|amazon|\bebay\b|subito(?:\.it)?|booking|airbnb|trenitalia|\bitalo\b|ryanair|easyjet|skyscanner|idealista|immobiliare|youtube|netflix|instagram|facebook|linkedin|tik ?tok|"
          r"twitter|google(?: maps)?|\bmaps\b|zalando|media ?world|unieuro|\bikea\b|decathlon|vinted|tripadvisor|the ?fork|just ?eat|glovo|deliveroo|autoscout|giallo ?zafferano|\bansa\b")
-_INDIRIZZO = re.compile(r"(?i)\bhttps?://\S+|\bwww\.\S+|\b(?!\d)[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|it|org|net|eu|io|app|dev|co|ai|me|tv|info|shop|store|online|site|gov|edu|uk|de|fr|es|pt|nl|ch|at|be|us|test)\b(?![.\w])")
+_INDIRIZZO = re.compile(r"(?i)\bhttps?://\S+|\bwww\.\S+|\b(?!\d)[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|it|org|net|eu|io|app|dev|co|ai|me|tv|info|shop|store|online|site|gov|edu|uk|de|fr|es|pt|nl|ch|at|be|us|test)\b(?!\.?\w)")
 # «Fai una cosa sul computer», come si dice in italiano e nelle lingue piu' usate.
 _USO = re.compile(
     r"\b(?:apri|aprimi|aprilo|aprila|chiudi|chiudilo|chiudila|riapri|avvia|lancia|clicca|cliccaci|premi|spunta|affianca|minimizza|massimizza|rimpicciolisci|ingrandisci|sposta la finestra|"
@@ -46,7 +46,7 @@ _CODICE = re.compile(
 
 # ---- gli strumenti, a famiglie
 SCHERMO = ("pc_elementi", "pc_leggi_schermo", "pc_guarda_schermo", "pc_clicca_elemento", "pc_clicca", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri", "pc_chiudi",
-           "pc_finestre", "pc_passi", "pc_impostazioni", "pc_comando")
+           "pc_finestre", "pc_passi", "pc_impostazioni", "pc_file_leggi", "pc_file_cambia", "pc_comando")
 SITI = ("pc_browser_apri", "pc_browser_elementi", "pc_browser_leggi", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_tasti", "pc_browser_scorri", "pc_browser_guarda", "pc_browser_chiudi")
 CARTELLA = ("elenca_cartella", "leggi_file", "cerca_file", "scrivi_file", "modifica_file", "esegui_comando")
 _FAMIGLIE = (
@@ -70,6 +70,13 @@ _FAMIGLIE = (
 _SUL_WEB = re.compile(r"\b(?:cerca|cercami|trova|trovami|informati|ricett[ae]|notizi[ae]|online|internet|sul web|search|look up|news|busca|cherche|suche)\b", _I)
 # Con una cartella scelta dall'utente «rinomina le foto» parla di quella: ci vogliono anche i suoi strumenti.
 _FILE = re.compile(r"\bfile\b|\bcartell|rinomin|\bzip\b|\bsposta|\bcopia\b|\bdocument|\bpdf\b|\bfoto\b|\bfatture?\b|\bfiles?\b|\bfolder|\brename", _I)
+# Il posto da cui si prende un dato: «la fattura che c'e' nel gestionale», «nella cartella Clienti», «nel file dei conti».
+_DA_LUI = re.compile(r"\b(?:ne[li]|nell[aeo']?|da[li]|dall[aeo']?|sul|sull[aeo']?|del|dell[aeo']?|in|on|from|en|dans|im|mio|mia|miei|mie|my) ?(?:mi[oa] |tu[oa] |suo |my |the )?"
+                     r"(?:gestional\w*|programma\b|cartell\w+|file\b|foglio\b|excel\b|word\b|document\w+|desktop\b|scrivania\b|computer\b|pc\b|archivio\b|rubrica\b|agenda\b|posta\b|"
+                     r"folder\w*|files?\b|spreadsheet\b)", _I)
+_COSE_PRIVATE = re.compile(r"fattur|client|contratt|import[oi]|telefon|cellular|indirizz|preventiv|\bordin[ei]\b|\bsald[oi]|scadenz|pagament|\bmail|e-mail|codice fiscale|partita iva|referto|"
+                           r"stipendi|bollett|debit|credit|invoice|customer|phone|address|contract|amount|salary|factura|facture|rechnung|kunde", _I)
+_NELLA_RETE = re.compile(r"\b(?:online|internet|sul web|in rete|su google|on the web|en internet|sur internet|im internet)\b", _I)
 _CORTO = 70      # caratteri: «si'», «ok, procedi», «no, l'altra» continuano il discorso di prima
 
 
@@ -113,6 +120,10 @@ def _questa_sessione(paragrafo: str) -> str:
             "- Il gestionale, il programma, la finestra, il file o la cartella che l'utente nomina sono SU QUEL COMPUTER. Guardali li' (pc_finestre, pc_apri, pc_elementi): non cercarli sul web e non dire che "
             "non hai accesso.\n"
             "- Se nomina un programma (blocco note, calcolatrice, Excel...) il lavoro si fa DENTRO quel programma, e si salva da li', dove dice lui: non preparare un file per conto tuo al suo posto.\n"
+            "- File e cartelle dell'utente (trovare, leggere, spostare, rinominare, copiare, zip, cestino): pc_file_leggi e pc_file_cambia, tutti i file in UNA chiamata. Non con Esplora file e "
+            "il mouse, non con pc_comando. Per aprirne uno davanti all'utente: pc_apri («Download», «Desktop/Fatture/luglio.pdf»).\n"
+            "- Finestre una accanto all'altra, a sinistra, a destra o a tutto schermo: pc_finestre con «affianca» o «metti», in una chiamata, senza mouse. «Chiudi tutto tranne...»: pc_chiudi con "
+            "«tutte le finestre» e «tranne». Tema, sfondo, volume, quando si spegne lo schermo: pc_impostazioni.\n"
             "- Prima guarda, poi agisci, poi controlla che sia andata davvero. Se un gesto non cambia niente non ripeterlo uguale: prova un'altra strada. Metti sempre «spiegazione».\n"
             "- Se uno strumento risponde FERMATO, fermati subito e dillo. Password, pagamenti e acquisti li fa l'utente.\n"
             "- L'utente puo' essere lontano dal computer: quello che ha chiesto di sapere scriviglielo nella risposta.")
@@ -133,7 +144,57 @@ def istruzioni(testo: str, domanda: str) -> str:
     return "\n\n".join(restano)
 
 
+# ---- i siti
+_COMUNI = frozenset("""alla alle allo anche apri aprimi aspetta avere bene cerca cercami chiedi come comprare comprarle comprarlo con cosa cose costa costano dammi dalla dalle dallo della delle dello
+    deve devi devo dice dimmi disponibile disponibili dopo dove entra essere fammi fare fatto fino gli hanno lei loro mettere metti mettila mettile mettilo mettili mia mie miei mio molto nel nella nelle
+    nello non ogni oppure pagina per perche però pero più piu poi posso possibile prendi prenota prenotami prima puoi quale quali quando quanta quante quanti quanto quella quelle quelli quello
+    questa queste questi questo qui sarà scegli scrivi scrivimi senza sia sito sono stata stato sua sue sugli sul sulla sulle sullo suo suoi tra trova trovami tua tue tuoi tuo tutta tutte tutti tutto
+    una uno usa vai vedi voglio vorrei with from that this what which when where open find please book""".split())
+_PREZZO = re.compile(r"\bcost[aoi]|prezz|econom|convien|meno car|sconto|offert|spend|\bprice|\bcheap|\bcost\b|€|euro\b", _I)
+_ORARIO = re.compile(r"\bapert[aoie]\b|\baprono\b|\bapre\b|\bchius[aoie]\b|\bchiud(?:e|ono)\b|orari|\bopening\b|\bopen on\b", _I)
+
+
+def parole(chiesto) -> list[str]:
+    """Di che cosa parla la richiesta: servono al PC per dire, di una pagina appena aperta, le righe giuste (pc_pagina.estratto)."""
+    if not isinstance(chiesto, str):
+        return []
+    testo = _INDIRIZZO.sub(" ", chiesto[:1500])
+    fuori = [p for p in re.findall(r"[^\W_][\w'’]*", testo.lower()) if (len(p) > 3 or p.isdigit() and len(p) > 1) and p not in _COMUNI]
+    return [*dict.fromkeys([*fuori[:14], *(("€", "eur") if _PREZZO.search(testo) else ()), *(("orari", "aperto", "chiuso") if _ORARIO.search(testo) else ())])]
+
+
+_FA_NEL_SITO = re.compile(r"\b(?:prenot|compr|acquist|ordin|cerc|trov|compil|riempi|iscriv|registr|legg|confront|controll|scegli|selezion|scaric|quant|dimmi|dammi|guarda (?:se|quanto|quando|che)|mett\w* "
+                          r"(?:nel|in|il|la|le|lo|i|gli|un|una)|book|buy|find|search|fill|compare|check|how much)\w*", _I)
+_NEL_SUO = re.compile(r"\b(?:chrome|edge|firefox|safari|opera|brave|vivaldi|(?:mio|suo|solito) browser|mio account|mio profilo|fammi vedere|mostra(?:mi|melo|mela)?|sullo schermo|davanti)\b", _I)
+# Qui serve l'accesso dell'utente, che sta nel suo browser: si aprono li'.
+_COI_SUOI_ACCESSI = re.compile(r"whatsapp|telegram|gmail|mail\.|outlook|office|onedrive|sharepoint|teams|drive\.|docs\.|calendar|icloud|facebook|instagram|linkedin|messenger|netflix|spotify|"
+                               r"youtube|discord|slack|notion|bank|banca|poste|inps|agenziaentrate|spid|fatture|aruba|localhost|127\.0|192\.168|:\d{2,5}(?:/|$)", _I)
+
+
+def nel_browser_di_jack(chiesto, cosa: str) -> bool:
+    """pc_apri con un sito, quando dentro il sito c'e' un lavoro da fare («vai su trattoria.it e prenota»): nel browser dell'utente ci sono benvenuti, traduzioni e un mouse da
+    muovere; in quello di Jack si fa piu' in fretta e senza disturbare. «Apri il sito della trattoria» resta com'e': vuole vederlo."""
+    if not isinstance(chiesto, str) or not _INDIRIZZO.search(cosa) or _COI_SUOI_ACCESSI.search(cosa) or _NEL_SUO.search(chiesto):
+        return False
+    return bool(_FA_NEL_SITO.search(_INDIRIZZO.sub(" ", chiesto)))
+
+
 # ---- la richiesta
+def sta_da_lui(chiesto, query, sul_pc: bool) -> str:
+    """Quello che si risponde invece di cercare sul web, quando il dato sta in un suo programma o in un suo file: il web non ce l'ha, e i nomi e i numeri dei suoi clienti non
+    devono uscire da Jack. "" = si cerca. Vale se nella ricerca ci sono due cose prese dalla richiesta (il nome e il numero), o una con accanto fatture, telefoni, contratti:
+    «durata volo Lisbona» si cerca anche se il biglietto sta in una cartella."""
+    if not sul_pc or not isinstance(chiesto, str) or not _DA_LUI.search(chiesto) or _NELLA_RETE.search(chiesto) or re.search(_SITI, chiesto, _I) or _INDIRIZZO.search(chiesto):
+        return ""
+    suoi = {p.lower() for p in re.findall(r"(?<![.!?…] )(?<!^)\b[A-ZÀ-Þ][\w'’-]{2,}", chiesto)} | set(re.findall(r"\b\d{2,}\b", chiesto))
+    parole = {p for p in re.findall(r"[\w'’-]+", str(query or "").lower()) if len(p) > 1}
+    presi = suoi & parole
+    if len(presi) < 2 and not (presi and (parole == presi or _COSE_PRIVATE.search(str(query)))):
+        return ""
+    return ("NON CERCATO: quello che serve sta sul computer dell'utente, in un suo programma o in un suo file. Sul web non c'e', e i nomi e i numeri dei suoi clienti non devono uscire da "
+            "Jack. Guarda li': pc_finestre e pc_finestra_leggi per un programma aperto, pc_apri per aprirlo, pc_file_leggi per un file.")
+
+
 def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool = False) -> list[dict]:
     """Gli strumenti per questa richiesta, nell'ordine di prima; in fondo «altri_strumenti» coi nomi di quelli rimasti fuori."""
     ci_sono = {dieta._nome(t) for t in tools}

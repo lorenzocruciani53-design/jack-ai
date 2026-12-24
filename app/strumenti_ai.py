@@ -807,22 +807,53 @@ _MANDA_A = {"type": "string", "description": "SOLO se questa azione MANDA un mes
 
 # Pieno controllo dei PC dell'utente da Jack Code: impostazioni e comandi, su qualunque PC acceso.
 TOOLS_SISTEMA = [
-    _strumento("pc_impostazioni", "Cambia o legge un'impostazione di un PC dell'utente: luminosita' dello schermo, "
-               "volume, audio muto, blocca il PC, spegni lo schermo, batteria (per ora solo sui PC Windows: sul Mac "
-               "usa pc_comando, es. osascript -e 'set volume output volume 30'). «Abbassa la luminosita'» = valore -20; "
-               "«alzala un po'» = +10; oppure un numero da 0 a 100.",
+    _strumento("pc_impostazioni", "Cambia o legge un'impostazione di un PC dell'utente, direttamente e in un attimo, senza aprire le Impostazioni: "
+               "luminosita', volume, muto, batteria; tema (chiaro o scuro di tutto il computer); sfondo del desktop; schermo_si_spegne (dopo "
+               "quanto lo schermo si spegne DA SOLO, o mai); pc_si_sospende (dopo quanto il computer va in sospensione da solo, o mai); blocca (adesso); "
+               "spegni_schermo (lo spegne ADESSO: non serve a non farlo spegnere). Risponde con quello che ha riletto dopo.",
                {"pc": _PC_SCELTA,
-                "cosa": {"type": "string", "enum": ["luminosita", "volume", "muto", "blocca", "spegni_schermo", "batteria"]},
-                "valore": {"type": "string", "description": "luminosita'/volume: 0-100 oppure +10 / -10; vuoto = leggi. muto: "
-                           "«si» (predefinito) silenzia, «no» riaccende l'audio"},
+                "cosa": {"type": "string", "enum": ["luminosita", "volume", "muto", "batteria", "tema", "sfondo", "schermo_si_spegne", "pc_si_sospende",
+                                                    "blocca", "spegni_schermo"]},
+                "valore": {"type": "string", "description": "vuoto = leggi com'e' adesso. luminosita'/volume: 0-100 oppure +10 / -10 («un po'»). muto: «si» "
+                           "(predefinito) silenzia, «no» riaccende. tema: «scuro» o «chiaro». sfondo: la foto, col nome o il percorso («Immagini/mare.jpg»). "
+                           "schermo_si_spegne e pc_si_sospende: «mai», «10 minuti», e se serve «in carica» o «a batteria» («mai in carica»)"},
                 "spiegazione": _SPIEGA}, ["cosa"]),
     _strumento("pc_comando", "Esegue un comando su un PC dell'utente partendo dalla sua cartella utente (non da una "
-               "cartella di progetto): per gestire il computer (programmi, processi, rete, file fuori dal progetto). "
+               "cartella di progetto): per gestire il computer (programmi, processi, rete). Per i file e le cartelle dell'utente "
+               "usa pc_file_leggi e pc_file_cambia: piu' veloci e senza domande. "
                "Su Windows gira in cmd.exe (per PowerShell: powershell -Command \"...\"). Per i comandi nella cartella "
                "della sessione usa esegui_comando, se c'e'.",
                {"pc": _PC_SCELTA, "comando": {"type": "string"},
                 "perche": {"type": "string", "description": "in poche parole a cosa serve (lo legge l'utente)"},
                 "secondi": {"type": "integer", "description": "tempo massimo (predefinito 60)"}}, ["comando"]),
+    # I file dell'utente (app/file_pc.py sul PC, ai_router._esegui_file qui)
+    _strumento("pc_file_leggi", "Guarda tra i FILE DELL'UTENTE sul suo PC, senza mouse: elenca una cartella, cerca un file sapendo solo qualche "
+               "parola del nome, leggi che cosa c'e' scritto (anche PDF, Word, Excel, PowerPoint). Le cartelle si dicono per nome: Desktop, "
+               "Download, Documenti, Immagini, Musica, Video, o «Desktop/Fatture». Usalo al posto di Esplora file e dei comandi.",
+               {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["elenca", "cerca", "leggi"]},
+                "cartella": {"type": "string", "description": "dove guardare; per «cerca» si puo' lasciare vuota: guarda dappertutto"},
+                "cerca": {"type": "string", "description": "cerca: parole del nome («contratto affitto») o «*.pdf»; elenca: solo quelli cosi'; "
+                          "leggi: solo i punti del testo che ne parlano"},
+                "file": {"type": "string", "description": "leggi: il nome o il percorso del file"},
+                "ordina": {"type": "string", "enum": ["nome", "recenti", "data", "grandezza"]},
+                "parte": {"type": "integer", "description": "leggi: il seguito di un testo lungo (2, 3...)"},
+                "spiegazione": _SPIEGA}, ["azione"]),
+    _strumento("pc_file_cambia", "Mette a posto i FILE DELL'UTENTE sul suo PC, senza mouse e TUTTI IN UN COLPO: sposta, copia, rinomina, comprimi "
+               "(zip), estrai, cestina, scrivi (un file di testo), crea_cartella, annulla (rimette com'era l'ultima cosa fatta in questa chat). "
+               "Una chiamata sola con tutti i file, mai uno per volta. Non sovrascrive niente e non cancella per sempre; risponde con quello che ha "
+               "fatto davvero, gia' controllato.",
+               {"pc": _PC_SCELTA, "azione": {"type": "string", "enum": ["sposta", "copia", "rinomina", "comprimi", "estrai", "cestina", "scrivi",
+                                                                        "crea_cartella", "annulla"]},
+                "file": {"type": "array", "items": {"type": "string"}, "description": "quali: i nomi, o un gruppo («*.pdf», «*.jpg»), o una cartella intera"},
+                "cartella": {"type": "string", "description": "dove stanno adesso (Desktop, Download, «Immagini/Mare»...)"},
+                "in": {"type": "string", "description": "dove metterli («Desktop/Fatture»): se la cartella non c'e' la crea. Per comprimi anche il nome "
+                       "dello zip («Desktop/foto.zip»)"},
+                "nomi": {"type": "array", "items": {"type": "string"}, "description": "rinomina: i nomi nuovi nello stesso ordine di «file», oppure uno "
+                         "solo con {n} per numerarli tutti («Sardegna {n}»)"},
+                "ordina": {"type": "string", "enum": ["nome", "data", "recenti", "grandezza"], "description": "in che ordine numerarli (data = dal piu' vecchio)"},
+                "testo": {"type": "string", "description": "scrivi: il testo del file"},
+                "sostituisci": {"type": "boolean", "description": "scrivi: true solo se l'utente vuole cambiare il file che c'e' gia'"},
+                "spiegazione": _SPIEGA}, ["azione"]),
     _strumento("pc_accendi", "Accende da lontano un PC dell'utente che e' spento: i PC fissi collegati col cavo di rete "
                "(nell'elenco dei PC: «si puo' accendere da lontano»). Il segnale lo manda un altro PC acceso nella stessa "
                "casa; poi aspetta fino a 3 minuti che il PC si accenda e si colleghi, e tu continui il lavoro che l'utente "
@@ -857,7 +888,8 @@ _SCRIVONO_CODICE = {"scrivi_file_progetto": "Crea o riscrive", "modifica_file_pr
 _SCHERMO_LEGGE = {"pc_guarda_schermo", "pc_leggi_schermo", "pc_finestra_leggi", "pc_elementi", "pc_finestre", "pc_foto_schermo", "pc_browser_elementi",
                   "pc_browser_leggi", "pc_browser_guarda", "pc_aspetta", "pc_browser_aspetta"}
 _COSE_SISTEMA = {"luminosita": "Luminosità", "volume": "Volume", "muto": "Audio muto", "blocca": "Blocca il PC",
-                 "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria"}
+                 "spegni_schermo": "Spegni lo schermo", "batteria": "Batteria", "tema": "Tema", "sfondo": "Sfondo",
+                 "schermo_si_spegne": "Spegnimento dello schermo", "pc_si_sospende": "Sospensione"}
 # Gli schermi che Jack sta usando adesso: utente -> chat -> {pc: come dire al PC di che chat si tratta}. A fine risposta o
 # con Stop il PC lo sa, e lo Stop di una chat non ferma le altre.
 SCHERMI_IN_USO: dict[str, dict[str, dict[str, dict]]] = {}

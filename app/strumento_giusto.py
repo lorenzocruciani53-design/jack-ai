@@ -25,6 +25,16 @@ def _pieno(v) -> bool:
     return v not in (None, "", [], {})
 
 
+def _ci_sta(dato: dict, valore) -> bool:
+    """Quel valore puo' stare in quel posto? Un titolo non e' un elenco, ne' una scelta tra quelle fissate, ne' un numero."""
+    vuole = dato.get("type")
+    if dato.get("enum"):
+        return str(valore) in map(str, dato["enum"])
+    if vuole in ("integer", "number"):
+        return bool(re.fullmatch(r"-?\d+(?:\.\d+)?", str(valore)))
+    return isinstance(valore, list) if vuole == "array" else vuole == "string" and isinstance(valore, (str, int, float)) and not isinstance(valore, bool)
+
+
 def argomenti(t: dict, a: dict) -> dict:
     """Gli stessi dati, con i nomi che lo strumento conosce: «nome» invece di «cosa» in pc_apri, «finestra» invece di «porta_davanti». Si tocca solo quando
     c'e' un dato solo che lo strumento non conosce e un posto solo dove puo' andare."""
@@ -35,14 +45,13 @@ def argomenti(t: dict, a: dict) -> dict:
     if len(estranei) != 1:
         return a
     mancano = [k for k in _obbligatori(t) if not _pieno(a.get(k))]
-    posti = mancano or [k for k in suoi if k not in _DI_TUTTI and not _pieno(a.get(k))]
+    valore = a[estranei[0]]
+    # Un dato che non e' obbligatorio si indovina solo se la sua spiegazione parla di quello: «campo» e' «nome» («il nome del campo»), «finestra» li' no.
+    c_entra = lambda k: estranei[0].lower()[:7] in f"{k} {suoi[k].get('description') or ''}".lower()  # noqa: E731
+    posti = [k for k in mancano or [k for k in suoi if k not in _DI_TUTTI and not _pieno(a.get(k)) and c_entra(k)] if _ci_sta(suoi[k], valore)]
     if len(posti) != 1:
         return a
-    valore, vuole = a[estranei[0]], suoi[posti[0]].get("type")
-    if vuole == "string" and not isinstance(valore, (str, int, float)) or vuole in ("integer", "number") and not re.fullmatch(r"-?\d+(?:\.\d+)?", str(valore)) \
-            or vuole in ("array", "object", "boolean"):
-        return a
-    return {**{k: v for k, v in a.items() if k != estranei[0]}, posti[0]: str(valore) if vuole == "string" else valore}
+    return {**{k: v for k, v in a.items() if k != estranei[0]}, posti[0]: str(valore) if suoi[posti[0]].get("type") == "string" else valore}
 
 
 def con_i_nomi_giusti(nome: str, a: dict, tools: list[dict]) -> dict:
@@ -70,13 +79,37 @@ def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
         if _pieno(a.get(resto)) or len(valori) == 1:
             comuni = {k: v for k, v in a.items() if k in _DI_TUTTI and k in _dati(t) or k in _dati(t)}
             return con_quel_dato[0], {**comuni, resto: a.get(resto) or valori[0]}
-    vicini = _vicini(pulito, famiglia or per_nome)
+    vicini = _vicini(pulito, famiglia) if famiglia else []
+    if detta := _azione(pulito, famiglia, solo=not vicini):
+        t = per_nome[detta[0]]
+        dati = argomenti(t, {**a, "azione": detta[1]})
+        if all(k in _dati(t) or k in _DI_TUTTI for k in dati) and any(_pieno(v) for k, v in dati.items() if k != "azione" and k not in _DI_TUTTI):
+            return detta[0], dati
+    vicini = vicini or _vicini(pulito, per_nome)   # «cerca_web» e' «ricerca_web»: un'altra famiglia, quasi lo stesso nome
     if len(vicini) == 1:
         t = per_nome[vicini[0]]
         dati = argomenti(t, a)
         if all(_pieno(dati.get(k)) for k in _obbligatori(t)) and all(k in _dati(t) or k in _DI_TUTTI for k in dati):
             return vicini[0], dati
     return None
+
+
+_DI_FILE = {"file", "files", "cartella", "cartelle", "documento", "documenti", "zip"}
+
+
+def _azione(nome: str, famiglia: dict, solo: bool) -> tuple[str, str] | None:
+    """Il nome dice l'azione di uno strumento: «pc_sposta_file» e' pc_file_cambia con azione «sposta». Con l'azione da sola («pc_comprimi») vale se niente ha un nome vicino («solo»)."""
+    pezzi = set(nome.split("_")[1:])
+    trovati = []
+    for n, t in famiglia.items():
+        for v in _dati(t).get("azione", {}).get("enum") or []:
+            suoi = set(str(v).split("_"))
+            if suoi <= pezzi:
+                resto, del_nome = pezzi - suoi, set(n.split("_"))
+                if len(suoi) > 1 or resto & (del_nome | _DI_FILE) or solo and not resto:
+                    trovati.append((len(suoi) * 2 + len(resto & del_nome) + bool(resto & _DI_FILE and "file" in del_nome), n, v))
+    trovati.sort(reverse=True)
+    return trovati[0][1:] if trovati and (len(trovati) == 1 or trovati[0][0] > trovati[1][0]) else None
 
 
 def _vicini(nome: str, tra) -> list[str]:
@@ -92,7 +125,7 @@ def simili(nome: str, tools: list[dict], quanti: int = 3) -> str:
     per_nome = {t["function"]["name"]: t for t in tools}
     pulito = _PREFISSI.sub("", str(nome or "")).replace("-", "_").lower()
     testa, _, resto = pulito.partition("_")
-    famiglia = [n for n in per_nome if n.startswith(testa + "_")]
+    famiglia = [n for n in per_nome if n.startswith(testa + "_")] or list(per_nome)
     pezzi = {p[:5] for p in resto.split("_") if len(p) > 3}
     voti = []
     for i, n in enumerate(famiglia):

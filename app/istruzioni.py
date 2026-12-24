@@ -380,7 +380,7 @@ Jack.exe e Jack.app si installano solo se firmati da Jack.
 
 PICCOLE COSE (20/12): l'app non accumula piu' sul telefono le versioni vecchie dei suoi file; le app pubblicate
 hanno l'icona di Jack; il pulsante «Continua con Google» c'e' solo se l'accesso con Google e' attivo. Paint,
-«Guardami e rifallo», la luminosita' e la cornice con Esc ci sono solo sui PC Windows (su Mac e Linux no).
+«Guardami e rifallo» e la cornice con Esc ci sono solo sui PC Windows (su Mac e Linux no).
 
 DATI PIU' PROTETTI (20/12): quello che leggi dalle app collegate (posta, Drive...) e i dati del Team vanno solo a
 servizi che non li conservano ne' li usano per addestrarsi, anche nei messaggi dopo della stessa chat. «Scarica i miei

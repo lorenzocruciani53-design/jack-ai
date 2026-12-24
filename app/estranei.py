@@ -41,7 +41,7 @@ _TESTI = {"ricerca_web", "ricerca_approfondita", "leggi_pagina_web", "leggi_alle
 _ALTRI = {"contatti_cerca", "team_schede", "team_documenti", "team_scadenze", "squadra_avvia"}
 _DEL_PC = re.compile(r"pc_|esegui_comando|(?:leggi|cerca|elenca)_(?:file|cartella|nel_codice)")
 # File e comandi dell'utente: Jack li deve leggere come sono, se no poi non ritrova la riga da cambiare.
-_FILE_SUOI = re.compile(r"esegui_comando|pc_comando|(?:leggi|cerca|elenca)_(?:file|cartella|nel_codice)")
+_FILE_SUOI = re.compile(r"esegui_comando|pc_comando|pc_file_|(?:leggi|cerca|elenca)_(?:file|cartella|nel_codice)")
 _POSTA = {"posta_cerca", "posta_leggi", "connettore_usa"}
 # Quello che chiunque puo' leggere. Il resto (posta, file, schermo) e' dell'utente: in un indirizzo composto al momento non ci va.
 _PUBBLICI = {"ricerca_web", "ricerca_approfondita", "leggi_pagina_web", "youtube", "squadra_avvia"}

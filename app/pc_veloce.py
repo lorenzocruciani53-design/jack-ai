@@ -63,7 +63,7 @@ _TITOLI = re.compile(r"(?m)^(?:»|-)\s+(.+?)\s*$")
 async def chiudi(chiedi, argomenti: dict) -> dict:
     """Chiude «cosa» sul PC e ritorna l'esito vero: {"ok", "esito", "testo", ...} (vedi pc_chiudi.chiudi).
     chiedi(azione, argomenti, attesa): parla col PC."""
-    a = {k: argomenti[k] for k in ("cosa", "senza_salvare", "spiegazione", "pensiero") if argomenti.get(k)}
+    a = {k: argomenti[k] for k in ("cosa", "tranne", "senza_salvare", "spiegazione", "pensiero") if argomenti.get(k)}
     esito = await chiedi("schermo_chiudi", a, 90)
     if esito.get("ok") or "sconosciut" not in str(esito.get("errore") or "").lower():
         return esito
@@ -331,6 +331,24 @@ def _racconta_chiusura(cosa: str, d: dict, pc_nome: str) -> str:
     return ""
 
 
+def _racconta_tutte(d: dict, pc_nome: str) -> str:
+    """«Chiudi tutte le finestre tranne il gestionale»: quali ha chiuso, quali ha lasciato, chi chiede di salvare."""
+    if not d.get("tutte"):
+        return ""  # un Jack di prima, o quella da tenere non si trova: ci pensa il modello
+    nomi, restano, ferme = [f"«{c['nome']}»" for c in d.get("chiuse") or []], d.get("restano") or [], d.get("ferme") or []
+    frasi = [f"Ho chiuso {len(nomi)} finestre su {pc_nome}: {_elenco(nomi[:12])}{' e altre' if len(nomi) > 12 else ''}." if len(nomi) > 1 else
+             f"Ho chiuso {nomi[0]} su {pc_nome}." if nomi else f"Su {pc_nome} non c'era altro da chiudere." if not restano and not ferme else f"Su {pc_nome} non ho chiuso niente."]
+    if d.get("lasciate"):
+        frasi.append(f"{'È rimasta aperta' if len(d['lasciate']) == 1 else 'Sono rimaste aperte'} {_elenco([f'«{x}»' for x in d['lasciate']])}, come volevi.")
+    if ferme:
+        frasi.append(f"Non ho toccato {_elenco([f'«{x}»' for x in ferme[:5]])}: lì dentro può esserci un lavoro che gira. Se vuoi chiudo anche {'quella' if len(ferme) == 1 else 'quelle'}.")
+    for r in restano[:3]:
+        domanda = re.search(r"«(.+)»", str(r.get("perche") or ""))
+        frasi.append(f"«{r['nome']}» " + ((f"chiede «{domanda.group(1)}» " if domanda else "aspetta una risposta ") + f"({_elenco(r['scelte'])}): cosa scelgo?" if r.get("scelte")
+                                         else f"è ancora aperta: {_accenti(str(r.get('perche') or 'non si è chiusa'))}."))
+    return " ".join(frasi)
+
+
 async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, registra) -> str | None:
     """Esegue un comando semplice (azioni_pc.veloce) e ritorna la risposta per l'utente; None = ci pensa il modello.
     schermo / sistema: ai_router._esegui_schermo e _esegui_sistema; registra(nome, argomenti, esito): il quaderno dei passi."""
@@ -370,6 +388,15 @@ async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, regist
             return f"Ho chiuso {_elenco([nome_bello(c) for c, _f, _e in frasi])} su {pc_nome}."
         return " ".join(f for _c, f, _e in frasi)
 
+    if fa == "chiudi_tutte":
+        stato.pop("chiusura", None)
+        t = await usa(schermo, "pc_chiudi", {"cosa": "tutte le finestre", "spiegazione": "Chiudo le finestre", **({"tranne": comando["tranne"]} if comando["tranne"] else {})})
+        if t.startswith("L'utente NON ha dato"):
+            return "Va bene, non tocco niente."
+        if t.startswith("FERMATO"):
+            return "Mi hai fermato dal PC: il resto l'ho lasciato com'era."
+        return _racconta_tutte(stato.get("chiusura") or {}, pc_nome) or in_uso(t) or None
+
     if fa == "apri":
         from . import pc_chiudi
         nome = nome_bello(comando["cosa"])
@@ -398,6 +425,10 @@ async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, regist
             return None
         dove, detto = t.split(": ", 1)
         detto = _accenti(detto.strip())
+        if comando["cosa"] == "tema":
+            if "già" in detto:
+                return f"Il tema di {dove} era già {comando['valore']}."
+            return f"Ho messo il tema {comando['valore']} su {dove}. Le finestre aperte cambiano da sole; qualche programma vecchio quando lo riapri." if "riletto" in detto else None
         # Un Jack per Windows di prima cambia il volume coi tasti e non lo rilegge: non si dice un numero come se si fosse visto.
         if "o riattivato, se era" in detto:
             return f"Ho premuto il tasto muto su {dove}: se l'audio era acceso ora è muto, se era già muto ora è acceso."

@@ -401,8 +401,9 @@ _FATTO_FUORI = (r"inviat|mandat|spedit|inoltrat|pubblicat|prenotat|cancellat|eli
 # Queste solo con una cosa fuori dalla chat vicino («ho creato il documento»; «ho creato per te questa lista:» no).
 # «Messo in ordine / in tabella / in grassetto» e' lavoro sul testo dentro la chat, non un'azione fuori (21/12/2026).
 _FATTO_SU = (r"creat|salvat|aggiunt|modificat|aggiornat|mess[oaie](?!\s+(?:in|a)\s+(?:ordine|fila|colonna|colonne|elenco|"
-             r"evidenza|grassetto|corsivo|tabella|lista|punti|chiaro|risalto|bella|pulito))|segnat|annotat|registrat")
-_COSA_FUORI = (r"file|document|cartell|event|calendari|agenda|promemoria|svegli|nota|note\b|appunt|registro|memoria|"
+             r"evidenza|grassetto|corsivo|tabella|lista|punti|chiaro|risalto|bella|pulito))|segnat|annotat|registrat|compress[oaie]|zippat")
+# «Blocco note» e' un programma, non una nota: «ho messo il blocco note a sinistra» spariva anche se era vero (24/12/2026).
+_COSA_FUORI = (r"file|document|cartell|cestino|\.?zip\b|event|calendari|agenda|promemoria|svegli|nota|(?<!blocco\s)note\b|appunt|registro|memoria|"
                r"immagin|foto|disegn|presentazion|pdf|word|excel|foglio|drive|progett|bozz|mail|messaggi|contatt|"
                r"attivit|playlist|lista della spesa|da fare|notion|todoist|dropbox|onenote|evernote|app\b|sito|pagina")
 _DICE_FATTO = re.compile(
@@ -417,7 +418,9 @@ _DICE_FATTO = re.compile(
     + r"|creat|salvat|aggiunt|mess|effettuat)[oaie]?\b|"
     r"(?m:^[^\w\n]{0,40}fatto\s*(?:[!.,:]|$))|"
     # «Ok, ho salvato tutto.»
-    + _IO_HO + r"salvat[oaie]\s+tutto\b")
+    + _IO_HO + r"salvat[oaie]\s+tutto\b|"
+    # «Ho scritto il file sul desktop»: scrivere un testo in chat no, metterlo in una cartella si'.
+    + _IO_HO + r"scritt[oaie]\b[^.!?\n]{0,60}\b(?:sul\s+(?:tuo\s+)?desktop|sulla\s+(?:tua\s+)?scrivania|nei\s+(?:tuoi\s+)?(?:download|documenti)|nella\s+cartella)\b")
 # Contatti con altre persone (21/12/2026): «ho scritto a Marco», «ho risposto a Giulia su WhatsApp», «ho chiamato il
 # dottore», «ho avvisato il gruppo». Solo con qualcuno dopo: «ho scritto una poesia», «ho chiamato la funzione» restano.
 _A_QUALCUNO = (r"(?:[Aa]nche\s+)?(?:(?:a|ad|al|alla|allo|ai|agli|alle|il|la|lo|l'|l’|i|gli|le|tuo|tua|tuoi|tue)\s+)*"
@@ -515,22 +518,24 @@ _OGGETTI_AZIONI = [(re.compile(r"(?i)\b(?:" + parole + r")\b"), re.compile(r"^(?
     (r"evento|eventi|calendario|agenda|appuntamento|appuntamenti", r"calendario_crea"),
     (r"file|documento|documenti|pdf|word|excel|foglio|fogli|presentazione|presentazioni|powerpoint|slide",
      r"crea_file|crea_presentazione|documento_crea|(?:scrivi|modifica|elimina|ripristina)_file(?:_progetto)?|"
-     r"team_documenti|team_schede|pc_salva_disegni|_media"),
+     r"team_documenti|team_schede|pc_salva_disegni|pc_file_cambia|_media"),
     # «Ricordo» conta solo come cosa («il ricordo»), non come verbo: «Fatto, ti ricordo di chiamare...» dopo un
     # promemoria vero era «falso» (sembrava un ricordo salvato in memoria).
     (r"memoria|(?:il|un|i|dei|del|nei|ai|tuoi|miei|suoi|tuo|mio|suo|questo|quel|quei|nuovo|nuovi)\s+ricord[oi]",
      r"ricorda_informazione|dimentica_informazione|ricorda_cosa|dimentica_cosa"),
     (r"registro", r"registra_nel_registro|elimina_dal_registro"),
-    (r"nota|note|appunti|appunto|diario|onenote",
+    (r"nota|(?<!blocco\s)note|appunti|appunto|diario|onenote",
      r"note_crea|scrivi_diario|programma_diario|ricorda_informazione|ricorda_cosa|registra_nel_registro"),
     (r"attivit[aà]|cose da fare|to-?do", r"attivita_aggiungi|attivita_fatta"),
     (r"immagine|immagini|foto|disegno|disegni|video",
      r"genera_immagine|modifica_immagine|genera_video|ricorda_cosa|registra_nel_registro|crea_file|"
-     r"crea_presentazione|documento_crea|pc_disegna_foto|pc_disegna_testo|pc_salva_disegni|_media"),
+     r"crea_presentazione|documento_crea|pc_disegna_foto|pc_disegna_testo|pc_salva_disegni|pc_file_cambia|pc_impostazioni|_media"),
     (r"chat", r"elimina_chat|archivia_chat|team_scrivi"),
     (r"app|sito", r"fai_un_sito|pubblica_app|app_online|(?:scrivi|modifica)_file(?:_progetto)?"),
     (r"playlist|brano|brani|canzone|canzoni|musica", r"musica"),
     (r"schede|scheda|mazzo|mazzi", r"crea_schede|esito_scheda|ripasso_elimina"),
+    # «Ho creato la cartella Fatture», «li ho messi nel cestino»: sul PC dell'utente lo fa pc_file_cambia, nei progetti i loro strumenti.
+    (r"cartell[ae]|\.?zip|cestino", r"pc_file_cambia|(?:scrivi|modifica|elimina|ripristina)_file(?:_progetto)?|crea_file|pc_salva_disegni|posta_\w+|_media"),
     # Pagare e comprare: nessuno strumento lo fa, neanche il PC (arrivato al pagamento il clic lo fa l'utente). Non
     # «ordine» ne' «ordinare»: «ho messo in ordine i tuoi appunti» e' lavoro vero dentro la chat (21/12/2026).
     (r"paga|pagare|pagato|pagamento|pagamenti|bonifico|bolletta|bollette|compra|comprare|comprato|acquisto|acquisti|"
@@ -547,7 +552,7 @@ _PROMEMORIA = 2  # la riga dei promemoria qui sopra: anche le promesse di farsi 
 # (21/12/2026: in Jack Code quasi ogni risposta ne ha uno, e il controllo per oggetto era spento proprio li'). La
 # squadra non c'e' piu': le sue mani guardano soltanto.
 _FA_DI_TUTTO = re.compile(r"^(?:pc_(?!(?:apri|accendi|accedi|impostazioni|browser_apri|guardami|chiudi|browser_chiudi|"
-                          r"messaggio|salva_disegni|aspetta|browser_aspetta)$)\w+|esegui_comando|connettore_usa)$")
+                          r"messaggio|salva_disegni|aspetta|browser_aspetta|file_leggi|file_cambia)$)\w+|esegui_comando|connettore_usa)$")
 # Per «mail mandata» e «messaggio inviato» no: scrivere il testo nella casella non e' mandarlo. Il 22/12/2026 Jack ha
 # scritto a Ennio su WhatsApp senza premere Invio e ha detto «inviato»: il clic nella casella copriva la frase. Dal PC
 # conta solo l'invio vero, confermato e partito (_mandato), o un Invio premuto che non si e' capito a chi andava.
@@ -789,9 +794,21 @@ def _altro_lavoro(stato: dict) -> bool:
     return any(ok and not d.startswith("pc_") for d, ok, _det in passi)
 
 
+_VUOLE_NEL_CARRELLO = re.compile(r"(?i)\b(?:mett|aggiung|inseri)\w*\b[^.!?\n]{0,120}\bcarrell|\bcompra|\bacquist")
+
+
+def _frase_carrello(stato: dict, testo) -> str:
+    """«Le ho aggiunte al carrello», quando il sito non ha mai fatto vedere niente nel carrello."""
+    if not (frase := azioni_pc.dice_nel_carrello(testo)) or not (_famiglie_ora(stato)[1] or _VUOLE_NEL_CARRELLO.search(str(stato.get("chiesto") or ""))):
+        return ""
+    return "" if azioni_pc.carrello_pieno(_testi_letti(stato)) else frase
+
+
 def _frase_pc(stato: dict, testo) -> str:
     """«WhatsApp è chiuso», «ho aperto Paint», «cliccato» detti senza lo strumento che fa proprio quello (azioni_pc)."""
     in_gioco, domandate = _pc_in_gioco(stato), stato.get("chieste_se") or frozenset()
+    if in_gioco and (frase := _frase_carrello(stato, testo)):
+        return frase
     chieste = _chieste_del_pc(stato)
     if in_gioco:  # «WhatsApp è chiuso?»: senza un PC puo' parlare del servizio, e li' lo sa
         domandate |= stato.get("chieste_com_e") or frozenset()

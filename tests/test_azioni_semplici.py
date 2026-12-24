@@ -323,7 +323,40 @@ chk("…a meno che dica proprio lui", r["esito"] == "chiuso" and len(pc.finestre
 pc = PC(wa=""); pc.finestre += [{"titolo": "WhatsApp Web", "exe": "chrome.exe"}, {"titolo": "Jack", "exe": "chrome.exe"}]
 r = con_pc_chiudi(pc, {"cosa": "whatsapp"})
 chk("WhatsApp installato come app (finestra senza schede): si chiude, Jack no", r["esito"] == "chiuso" and [f["titolo"] for f in pc.finestre if f["exe"] == "chrome.exe"].count("Jack") == 2, (r, pc.elenco()))
-chk("«tutto» non chiude alla cieca", con_pc_chiudi(PC(), {"cosa": "tutto"})["esito"] == "quale")
+
+# «Chiudi tutte le finestre tranne…» (24/12/2026: una per volta, l'AI aveva chiuso proprio il gestionale da tenere)
+def tanti():
+    pc = PC(wa="")
+    pc.finestre += [{"titolo": "Gestionale Officina Verdolini", "exe": "gestionale.exe"}, {"titolo": "Calcolatrice", "exe": "calculatorapp.exe"}, {"titolo": "server - cmd", "exe": "cmd.exe"},
+                    {"titolo": "Jack", "exe": "jack.exe"}]
+    return pc
+
+
+resta = lambda pc: sorted(pc.titolo(f) for f in pc.finestre)  # noqa: E731
+pc = tanti(); r = con_pc_chiudi(pc, {"cosa": "tutte le finestre", "tranne": ["il gestionale"]})
+chk("«tutte tranne il gestionale»: restano lui, il terminale e Jack", r["esito"] == "chiuso" and r["tutte"] and [t for t in resta(pc) if "Jack" not in t] == ["Gestionale Officina Verdolini", "server - cmd"], (r, resta(pc)))
+chk("…e dice quali ha chiuso, quale ha lasciato e che il terminale non l'ha toccato", "CHIUSE" in r["testo"] and "Calcolatrice" in r["testo"] and "LASCIATE APERTE" in r["testo"] and "server - cmd" in r["ferme"], r)
+pc = tanti(); prima = resta(pc); r = con_pc_chiudi(pc, {"cosa": "tutto", "tranne": ["Photoshop"]})
+chk("se quella da tenere non si trova non chiude niente", r["esito"] == "quale" and resta(pc) == prima and "Photoshop" in r["testo"], (r, resta(pc)))
+pc = tanti(); r = con_pc_chiudi(pc, {"cosa": "tutto"})
+chk("«tutto»: tutto meno Jack e i terminali", r["esito"] == "chiuso" and [t for t in resta(pc) if "Jack" not in t] == ["server - cmd"], (r, resta(pc)))
+pc = tanti(); pc.salva = True; r = con_pc_chiudi(pc, {"cosa": "tutto", "tranne": ["il gestionale"]})
+chk("chi chiede di salvare resta aperto, il resto si chiude", r["esito"] == "aperto" and len(r["restano"]) == 1 and r["restano"][0]["scelte"] and "Calcolatrice" not in resta(pc) and "Salvare le modifiche" in r["testo"], (r, resta(pc)))
+detto = V._racconta_tutte(r, "PC1")
+chk("…e all'utente lo si dice con la sua domanda", "Ho chiuso" in detto and "cosa scelgo?" in detto and "come volevi" in detto and "server - cmd" in detto, detto)
+pc = PC(wa=""); pc.finestre += [{"titolo": "Relazione.docx - Word", "exe": "winword.exe"}, {"titolo": "Lettera.docx - Word", "exe": "winword.exe"}]
+r = con_pc_chiudi(pc, {"cosa": "word", "tranne": ["la relazione"]})
+chk("«chiudi Word tranne la relazione»: chiude l'altro documento", r["esito"] == "chiuso" and "Relazione.docx - Word" in resta(pc) and "Lettera.docx - Word" not in resta(pc), (r, resta(pc)))
+for frase, tranne in (("chiudi tutte le finestre tranne il gestionale", ["il gestionale"]), ("Chiudi tutto tranne Chrome e la calcolatrice, grazie", ["Chrome", "la calcolatrice"]),
+                      ("chiudi tutti i programmi aperti", []), ("puoi chiudere tutte le finestre a parte quella che sto usando?", ["questa finestra"]),
+                      ("chiudimi tutte le altre finestre sul pc2 tranne Word", ["Word"])):
+    v = A.veloce(frase)
+    chk(f"subito, senza AI: «{frase}»", v and v["fa"] == "chiudi_tutte" and v["tranne"] == tranne, v)
+for frase in ("chiudi tutto", "chiudi tutte le chat", "chiudi tutte le schede di Chrome", "chiudi tutto tranne Word e apri la posta", "chiudi tutte le finestre che non uso da ieri"):
+    chk(f"questo no, ci pensa l'AI: «{frase}»", (A.veloce(frase) or {}).get("fa") != "chiudi_tutte", A.veloce(frase))
+for frase, attesi in (("Chiudi tutte le finestre tranne il gestionale.", ["il gestionale"]), ("chiudi Word ed Excel ma lascia aperto Chrome", ["Chrome"]), ("chiudi il browser, non chiudere Spotify", ["Spotify"]),
+                      ("chiudi tutto tranne Word e poi apri la posta", ["Word"]), ("chiudi WhatsApp", []), ("non chiudere niente", ["niente"]), ("lascia aperto Chrome", [])):
+    chk(f"da lasciare aperti: «{frase}»", A.da_lasciare(frase) == attesi, A.da_lasciare(frase))
 for cosa, atteso in (("la finestra di Paint", "paint"), ("l'app Spotify", "spotify"), ("Google Chrome sul pc1", "chrome"), ("il Blocco Note.", "blocco note"), ("la scheda di WhatsApp", "whatsapp")):
     chk(f"nome capito: {cosa}", C.pulisci(cosa) == atteso, C.pulisci(cosa))
 # Il volume si legge, si cambia e si rilegge (app/pc_audio.py); senza l'audio di Windows si ripiega sui tasti.

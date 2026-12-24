@@ -1078,7 +1078,8 @@ def rischio_con_registro(chat: str, comando: str, in_casa: bool = False) -> str:
 # ------------------------------------------------------------------ la decisione
 
 def decidi(modo: str, tipo: str, rischio: str = "normale") -> str:
-    """Per un'azione di tipo «lettura», «file», «comando», «schermo» o «sistema»: «esegui», «chiedi» o «blocca»."""
+    """Per un'azione di tipo «lettura», «file», «comando», «schermo», «sistema», «archivio» (i file dell'utente fuori dalla sessione) o «cestino»: «esegui»,
+    «chiedi» o «blocca»."""
     modo = valido(modo)
     if rischio == "vietato":
         return "blocca"
@@ -1091,7 +1092,7 @@ def decidi(modo: str, tipo: str, rischio: str = "normale") -> str:
     if modo == "auto":
         if tipo == "comando":  # solo cio' che conosce come sicuro; il resto si chiede
             return "esegui" if rischio == "sicuro" else "chiedi"
-        if tipo == "schermo":  # se non l'ha chiesto l'utente (ai_router._schermo_sottinteso): una volta per chat
+        if tipo in ("schermo", "archivio", "cestino"):  # se non l'ha chiesto l'utente (ai_router._schermo_sottinteso): una volta per chat
             return "chiedi"
         return "chiedi" if rischio == "pericoloso" else "esegui"
     if modo == "accetta":
