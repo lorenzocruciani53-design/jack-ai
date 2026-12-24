@@ -100,6 +100,10 @@ for testo, atteso in (("Vai sul Portale (portale.inventato.gov.it) e cerca la ta
                       ("Il modulo è [qui](https://sito-che-non-ce.it/modulo).", "Il modulo è qui."), ("Vai su inps.it.", "Vai su inps.it."), ("Vai su solocolwww.it.", "Vai su www.solocolwww.it."), ("Vai su lento.it.", "Vai su lento.it."),
                       ("Scrivi a info@sito-che-non-ce.it.", "Scrivi a info@sito-che-non-ce.it."), ("```python\nu = 'https://sito-che-non-ce.it'\n```", "```python\nu = 'https://sito-che-non-ce.it'\n```"), ("Usa node.js.", "Usa node.js.")):
     ver(f"i siti: «{testo[:50]}»", asyncio.run(prova(testo)) == atteso, asyncio.run(prova(testo)))
+for testo, atteso in (("Prenoti sul sito ufficiale **a.it**, alla pagina dei biglietti.", "Prenoti sul sito ufficiale, alla pagina dei biglietti."), ("Vai sul sito ufficiale del Parco: a.it. Poi scegli.", "Vai sul sito ufficiale del Parco. Poi scegli."),
+                      ("Il sito ufficiale è a.it.", "Cerca il sito ufficiale su internet."), ("Il sito è a.it, gratis.", "Cerca il sito ufficiale su internet, gratis."), ("Vai su a.it, che è il sito ufficiale.", "Vai sul sito ufficiale."),
+                      ("Apri il sito ufficiale. Il sito ufficiale è in inglese.", "Apri il sito ufficiale. Il sito ufficiale è in inglese.")):
+    ver(f"tolto il sito la frase sta in piedi: «{testo}»", I.togli(testo, ["a.it"]) == atteso, I.togli(testo, ["a.it"]))
 cercati.clear()
 ver("quelli che ha scritto lui, o letti sul web, non si toccano", asyncio.run(prova("Vai su nuovo-sito-mai-visto.it.", "ho visto nuovo-sito-mai-visto.it")) == "Vai su nuovo-sito-mai-visto.it." and not cercati, cercati)
 

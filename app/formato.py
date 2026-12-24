@@ -120,7 +120,7 @@ Chiudi con una frase: la cosa da controllare prima di decidere.""",
     campi.TESTO: """Subito il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```.
 Una versione sola, niente frasi prima del blocco. Se e' una mail la prima riga e' «Oggetto: ...».
 Usa solo quello che ha detto l'utente, senza aggiungere nomi, motivi, condizioni (prezzo trattabile, promesse), mesi, anni o giorni, e scrivilo in modo che si possa mandare cosi' \
-com'e': quello che non sai si gira («al più presto»). Tra [parentesi quadre] solo un dato senza cui il testo non sta in piedi: un nome, un importo, una data. In una storia o in una \
+com'e': quello che non sai lascialo fuori. Tra [parentesi quadre] solo un dato senza cui il testo non sta in piedi: un nome, un importo, una data. In una storia o in una \
 favola invece i nomi li inventi tu: mai parentesi.
 Il tono mettilo tu: un post o un annuncio comincia con una frase che invoglia e chiude con un invito («Vi aspettiamo!»), una mail ha saluto e firma.
 Dopo il blocco niente altro, a meno che manchi un dato importante: allora una frase.""",
@@ -586,6 +586,7 @@ def _parole(frase: str) -> str:
 _RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
 _RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
               for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
+_RE_PRIMA_RIGA = re.compile(r"(?i)\A\s{0,20}[*_#> ]{0,6}prima riga[*_ ]{0,4}:[*_ ]{0,4}(\w)")   # «Prima riga: parlane di persona…»
 _RE_CHIUDI_CON = re.compile(r"(?i)^(\W*)chiudi con una frase\s*:\s*")
 _BLOCCHI_COI_PULSANTI = r"```(?:suggeriment[oi]|suggestion[ei]|suggestions|seguito|scelt[ae]|opzioni)\b"
 _RE_ETICHETTA_SOLA = re.compile(r"(?mi)^[ \t>#*_-]*(?:suggeriment[oi]|proposte|scelt[ae]|opzioni|pulsanti)[ \t*_]*:?[ \t*_]*\n\s*(?=" + _BLOCCHI_COI_PULSANTI + r"|\Z)")
@@ -651,6 +652,7 @@ def senza_copiature(testo: str) -> str:
     if not isinstance(testo, str) or not testo.strip():
         return testo
     testo, righe, blocco = _riquadri_a_capo(testo) if "```" in testo else testo, [], False
+    testo = _RE_PRIMA_RIGA.sub(lambda m: m[1].upper(), testo, count=1)
     for riga in testo.split("\n"):
         if riga.lstrip().startswith("```"):
             blocco = not blocco
@@ -753,6 +755,10 @@ def blocchi_a_capo(testo: str) -> str:
             fuori.append(m[1] + "```testo")
             dentro, riga = "testo", m[2]
         elif re.match(r"[ \t]*```", riga):
+            if dentro == "testo" and re.match(r"[ \t]*```(?:suggeriment|scelt|opzioni|seguito)", riga):   # il testo non chiuso prima dei pulsanti
+                fuori += ["```", "", riga]
+                dentro = "codice"
+                continue
             dentro = "" if dentro else "testo" if re.match(r"[ \t]*```(?:testo|text|txt)?[ \t]*$", riga) else "codice"
             fuori.append(riga)
             continue

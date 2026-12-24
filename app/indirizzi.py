@@ -60,11 +60,15 @@ def togli(risposta: str, inventati: list[str]) -> str:
     def a_posto(testo: str) -> str:
         for sito in inventati:
             qui = rf"(?:https?://)?{re.escape(sito)}(?![\w-]|\.\w)(?:/[^\s)>\]\"'«»]{{0,300}})?"
+            testo = re.sub(rf"(?i)\b(il sito|l['’]indirizzo|il portale)((?: (?:web|internet|ufficiale|giusto|corretto)){{0,3}}) (?:è|e'|:) ?[*_«\"]{{0,3}}{qui}[*_»\"]{{0,3}}",
+                           lambda m: ("Cerca" if m[1][0].isupper() else "cerca") + " il sito ufficiale su internet", testo)
             testo = re.sub(rf"(?i)\[([^\[\]\n]{{1,200}})\]\({qui}\)", lambda m: "sito ufficiale" if sito in m[1].lower() else m[1], testo)
             testo = re.sub(rf"(?i) ?\((?:il sito (?:e|è) |sito:? |su |vai su |link:? )?{qui}\)", "", testo)
             testo = re.sub(rf"(?i)\b(sul|dal|nel|al|del|il) sito:? {qui}", r"\1 sito ufficiale", testo)
             testo = re.sub(rf"(?i)\b(su|da|in|a|di) {qui}", lambda m: {"su": "sul", "da": "dal", "in": "nel", "a": "al", "di": "del"}[m[1].lower()] + " sito ufficiale", testo)
             testo = re.sub(rf"(?i)(?<![\w@/.-]){qui}", "il sito ufficiale", testo)
+        # «sul sito ufficiale **il sito ufficiale**»: il nome che si dava dopo «sito ufficiale» non si ripete.
+        testo = re.sub(r"(?i)\b(sito (?:web )?ufficiale)((?: (?!(?:è|e|sono)\b)[\w'’]+){0,4}?)(?:, (?:che )?è|,| :|:| -| –)? ?[(*_«\"]{0,3}(?:(?:il|sul|del|dal|al|nel) )?sito ufficiale[)*_»\"]{0,3}", r"\1\2", testo)
         return testo
     for m in _RE_CODICE.finditer(risposta):
         pezzi += [a_posto(risposta[fino:m.start()]), m[0]]

@@ -322,6 +322,27 @@ def _paga(ore: str, parte: str | None, minuti: str | None, euro: str) -> list[st
     return [f"{detto}{in_ore} a {scritto(_num(euro))} euro l'ora fanno {_circa((quante + in_piu / 60) * _num(euro))} euro"]
 
 
+# «18 euro l'ora per 26 ore: se ne metto via un quinto quanto mi resta?»: la seconda meta' del conto (24/12/2026).
+_RE_NE_VIA = re.compile(rf"\bne (?!teng|tien|conserv)(?:[a-z]+ ){{1,3}}?(?:(un|[1-9]) ({'|'.join(_DI_QUANTI)})[oi]\b|(?:la )?(meta)\b|(?:il |l')?{_N}%)")
+_RE_QUANTO_RESTA = re.compile(r"\b(?:quant[oi]|cosa|quanti soldi)\b[^?.!\d]{0,30}?\b(?:rest|riman|avanz)(?:a|e|ano|ono|erebbe|erebbero|era|eranno|rebbe|ra)\b")
+
+
+def _quanto_resta(t: str, note: list[str]) -> list[str]:
+    """Quello che resta di una cifra tolta la parte che ha detto. La cifra e' il conto appena fatto, o l'unica in euro della domanda."""
+    parti = _RE_NE_VIA.findall(t)
+    fatte = [m[1] for n in note if (m := re.search(r"fanno ([\d.]+(?:,\d+)?) euro$", n))]
+    dette = re.findall(rf"(?:€ ?{_N}|{_N} ?(?:€|euro\b))", t)
+    if len(parti) != 1 or not _RE_QUANTO_RESTA.search(t) or not (len(fatte) == 1 or not note and len(dette) == 1):
+        return []
+    quanti, di_quanti, meta, percento = parti[0]
+    parte = 0.5 if meta else _num(percento) / 100 if percento else (1 if quanti == "un" else int(quanti)) / _DI_QUANTI[di_quanti]
+    totale = _num(fatte[0] if fatte else dette[0][0] or dette[0][1])
+    if not 0 < parte < 1:
+        return []
+    nome = "la metà" if meta else f"il {scritto(_num(percento))}%" if percento else f"{quanti} {di_quanti}{'o' if quanti == 'un' else 'i'}"
+    return [f"{nome} di {scritto(totale)} euro {'sono' if quanti not in ('', 'un') else 'è'} {_circa(totale * parte)} euro: ne restano {_circa(totale * (1 - parte))}"]
+
+
 # «6 ore a 35 euro l'ora più 180 di materiali, IVA 22»: a voce l'AI ha detto 500 euro e 20 invece di 475,80 (24/12/2026).
 _RE_E_POI = re.compile(rf"(?:\bpiu\b|\+|,| e) ?(?:altri |circa )?(?:€ ?)?{_N}{_EURO} (?:euro )?(?:di|per|del|della|dei) (?:il |la |i |l')?(material\w+|pezz\w+|ricamb\w+|trasfert\w+|chiamat\w+|uscit\w+|viaggi\w*|trasport\w+|attrezz\w+|vernic\w+|spes[ae]|noleggi\w*|prodott\w+)\b")
 _RE_CON_IVA = re.compile(rf"\biva\b(?: ?(?:ordinaria|agevolata|ridotta))?(?: ?(?:al|del|a|=|:))? ?{_N} ?%?|{_N} ?% (?:di )?iva\b")
@@ -412,6 +433,7 @@ def fatti(messaggio: str) -> list[str]:
     if not any("l'ora" in n for n in note):
         for m in _RE_PAGA[1].finditer(con_ore):
             note += _paga(m[3], m[4], m[5], m[1]) if m[2] or di_soldi else []
+    note += _quanto_resta(t, note)
     note += _preventivo(t, note)
     note += _pareggio(t)
     for m in _RE_FRAZIONE_DI.finditer(t):
