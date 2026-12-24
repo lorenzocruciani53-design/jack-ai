@@ -121,8 +121,8 @@ Chiudi con una frase: la cosa da controllare prima di decidere.""",
 Parla a chi lo riceve («Cara nonna,», «Buongiorno,»), come lo scriverebbe una persona gentile: non e' la richiesta ricopiata. Fatti, nomi, numeri e date sono solo quelli detti \
 dall'utente: niente motivi, condizioni (prezzo trattabile, promesse), mesi o anni in piu'; quello che non sai lascialo fuori. In [parentesi quadre] solo un nome indispensabile. In \
 una storia o una favola i nomi li inventi tu.
-Una mail o un messaggio: saluto, il fatto chiaro, che cosa si chiede, grazie, firma; a un gruppo senza firma. Auguri: caldi, partendo da quello che ha raccontato. Un annuncio o un \
-post: niente saluto ne' firma, una frase che invoglia e alla fine un invito («Vi aspettiamo!»).
+Una mail o un messaggio: saluto, il fatto chiaro, che cosa si chiede, grazie, firma; a un gruppo senza firma. Auguri: caldi, partendo da quello che ha raccontato. Un annuncio, un \
+post, una recensione: niente saluto ne' firma; un annuncio invoglia e chiude con un invito («Vi aspettiamo!»).
 Dopo il blocco niente altro, a meno che manchi un dato importante: allora una frase.""",
     campi.TRADUZIONE: """Prima riga: solo la traduzione, la piu' naturale, tutta in grassetto.
 Poi niente altro: niente sinonimi, varianti o consigli di stile. Una riga in piu' solo se l'ha chiesta (come si pronuncia, quando si usa, che cosa si risponde) \

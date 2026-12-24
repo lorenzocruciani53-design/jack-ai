@@ -47,6 +47,7 @@ for chiesto, scritto, atteso in (
         ("scrivi al vicino che cade acqua", "```testo\nOggetto: Acqua\n\nSaluto,\n\ncade acqua dal balcone.\n```", "```testo\nOggetto: Acqua\n\nBuongiorno,\n\ncade acqua dal balcone.\n```"),
         ("messaggio per il gruppo del calcetto: giovedì alle 21, chi viene?", "```testo\nOggetto: Calcetto\n\nCiao a tutti, giovedì alle 21, chi viene?\n\nGrazie,\nJack\n```", "```testo\nCiao a tutti, giovedì alle 21, chi viene?\n\nGrazie.\n```"),
         ("mail al capo: domani entro alle 11", "```testo\nOggetto: Domani\n\nBuongiorno,\n\nentro alle 11.\n\nCordiali saluti,\n```", "```testo\nOggetto: Domani\n\nBuongiorno,\n\nentro alle 11.\n\nCordiali saluti\n```"),
+        ("biglietto per le nozze di Sara e Davide", "```testo\nCari Sara e Davide,\n\nvi auguriamo una vita felice.\n\nAuguri,\n```", "```testo\nCari Sara e Davide,\n\nvi auguriamo una vita felice.\n\nAuguri\n```"),
         ("scrivi a Jack: ci vediamo alle 9", "Ciao Jack,\nci vediamo alle 9.\nJack", "Ciao Jack,\nci vediamo alle 9.\nJack"),
         ("scrivi al vicino che cade acqua", "```testo\nCiao,\n\ncade acqua.\n\nUn saluto,\nLia\n```", "```testo\nCiao,\n\ncade acqua.\n\nUn saluto,\nLia\n```")):
     ver(f"a posto: {chiesto[:40]}", N.a_posto(chiesto, scritto, "", OGGI) == atteso, N.a_posto(chiesto, scritto, "", OGGI))

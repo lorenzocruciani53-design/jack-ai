@@ -215,7 +215,7 @@ chk("l'unita' detta una volta sola basta", all(map(formato.coi_numeri, ("due sta
     and not any(map(formato.coi_numeri, ("mi conviene l'iPhone 17 a 900 euro?", "compro casa nel 2027 con 30000 euro da parte?", "affitto a 600 euro, faccio bene?", ""))))
 chk("la dose di una medicina solo se la chiede", "si nomina senza dose" in formato.STAMPI[campi.DELICATO])
 chk("la regola vale anche senza modulo", "mai scriverlo prima di averlo calcolato" in formato.istruzioni(False) and formato.istruzioni(True) == "")
-chk("un testo da mandare non e' pieno di buchi", "mandare cosi' com'e'" in formato.STAMPI[campi.TESTO])
+chk("un testo da mandare non e' pieno di buchi", all(p in formato.STAMPI[campi.TESTO] for p in ("quello che non sai lascialo fuori", "solo un nome indispensabile")))
 
 # ---------------------------------------------------------------- a voce: la lingua di chi parla
 for frase, lingua in (("What's the tallest building in Europe?", "en"), ("How do Italians call a paper clip?", "en"), ("Tell me a joke", "en"), ("hello Jack", "en"), ("¿Cuántos días tiene febrero?", "es"),
