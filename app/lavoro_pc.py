@@ -286,6 +286,19 @@ def da_sostituire(chiesto) -> str:
     return salva_come(chiesto) if isinstance(chiesto, str) and _SOSTITUISCI.search(chiesto.replace("’", "'")) else ""
 
 
+# «Stampa il contratto in pdf» puo' voler dire quello che e' gia' un PDF, sulla carta: li' decide l'AI.
+_STAMPA_IN_PDF = re.compile(r"\bprint to pdf\b|\b(?:stamp|print|imprim|druck)\w*\s+(?:in|su|to|as|en|als|em)\s+(?:(?:un|a|an|ein|formato|file)\s+){0,2}pdf\b|"
+                            r"\b(?:stamp|print|imprim|druck)\w*\b[^.!?\n]{0,140}?(?<!non )\b(?:in un|su un|su|come|as an?|to an?|to|como|als)\s+(?:(?:formato|file)\s+){0,2}pdf\b", _I)
+
+
+def in_pdf(chiesto, a: dict) -> dict:
+    """«Stampa la foto con Microsoft Print to PDF, e salva il PDF sul desktop col nome gatto»: stampante, cartella e nome li ha detti lui. Quello che manca nella chiamata."""
+    if not isinstance(chiesto, str) or not _STAMPA_IN_PDF.search(chiesto) and "pdf" not in str(a.get("stampante") or "").lower():
+        return {}
+    dove, nome = cartella_chiesta(chiesto), salva_come(chiesto)
+    return {k: v for k, v in (("stampante", "pdf"), ("in", dove), ("nomi", [nome] if nome else None)) if v and not a.get(k)}
+
+
 _FINESTRA_SALVA = re.compile(r"scrivi in «(?P<campo>[^»\n]+)» anche dove, [^\n]*?, poi clicca «(?P<ok>[^»\n]+)»")
 
 

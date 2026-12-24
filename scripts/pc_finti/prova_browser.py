@@ -277,7 +277,7 @@ def accendi():
         sys.exit(0)
     profilo = DATI / "profilo"
     p = subprocess.Popen([exe, "--headless=new", f"--user-data-dir={profilo}", "--remote-debugging-port=0", "--no-first-run", "--window-size=1100,800",
-                          "--no-default-browser-check", "--disable-gpu", *(["--no-sandbox"] if sys.platform.startswith("linux") else []), "about:blank"],
+                          "--no-default-browser-check", "--disable-gpu", "--allow-pre-commit-input", *(["--no-sandbox"] if sys.platform.startswith("linux") else []), "about:blank"],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     fine = time.time() + 30
     while time.time() < fine:

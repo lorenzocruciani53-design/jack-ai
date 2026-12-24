@@ -71,7 +71,7 @@ def _dopo_un_controllo(messages) -> bool:
 
 
 _QUADERNO = re.compile(r"(?im)^[ \t]*[#*_>\-]*[ \t]*(?:riassunto|riepilogo|stato|situazione|summary)\b[^\n]{0,60}\b(?:quaderno|notebook)\b[^\n]{0,30}\n+|[ \t]*\((?:[^()\n]{0,80}\b)?quaderno(?: di lavoro)?\b[^()\n]{0,80}\)")
-_OBIETTIVO = re.compile(r"(?i)^[\W_]*(?:l['’])?obiettivo\s+(?:è\s+)?(?:stato\s+)?(?:completat[oa]|raggiunt[oa])\s*[*_]*\s*[:.!,–—-]+\s*")
+_OBIETTIVO = re.compile(r"(?i)^[\W_]*(?:l['’])?obiettivo\s+(?:è\s+)?(?:gi[àa]\s+)?(?:stato\s+)?(?:completat[oa]|raggiunt[oa])\s*[*_]*\s*[:.!,–—-]+\s*")
 # «✓ hai già letto il prezzo: costa 6,50 €»: risponde al suo quaderno, che le cose fatte le segna cosi', e non a chi ha chiesto.
 _GIA_FATTO = re.compile(r"(?i)[✓✔☑✅][*_ \t]*(?:l['’])?(?:hai|ho|abbiamo)\s+gi[àa]\s+\w+(?:\s+[^\s:.,;!?]+){0,6}\s*:\s*")
 _SPUNTA = re.compile(r"(?m)(?:^|(?<=[.!?»\"”)]\s))[✓✔☑✅]\s*(?P<lettera>\w?)")
@@ -96,6 +96,39 @@ def senza_quaderno(testo: str, chiesto: str = "") -> str:
     return fuori[:i] + fuori[i:i + 1].upper() + fuori[i + 1:] if len(re.sub(r"\W", "", fuori)) > 5 else testo
 
 
+# «**Azione eseguita:** `pc_clicca_elemento "2026/118"`», «L'ho verificato davvero con lo strumento, non ho inventato nulla», «Da pagare [cursore qui]»: come lavora Jack a chi legge non serve.
+_ARNESE = re.compile(r"\bpc_[a-z]{3,20}(?:_[a-z]{2,20}){0,3}\b")
+_COL_SUO_ARNESE = re.compile(r"(?i)\s{0,3}(?:,\s?)?\b(?:usando|utilizzando|con|tramite|attraverso|mediante|using|with|via)\s(?:(?:lo|il|the)\s)?(?:(?:strumento|comando|funzione|tool)\s)?[*`«]{0,3}pc_[a-z_]{3,40}[*`»]{0,3}|"
+                             r"\s{0,3}\([*`]{0,3}pc_[a-z_]{3,40}[*`]{0,3}\)")
+_SI_DIFENDE = re.compile(r"(?i)(?:non\s+(?:ho|mi\s+sono)\s+inventat|(?:verificat|controllat)\w{0,3}\s+(?:davvero\s+|veramente\s+)?(?:con|tramite|usando)\s+(?:lo|gli|uno|il\s+mio|i\s+miei)\s+strument)")
+_DEFINITIVA = re.compile(r"(?i)\brisposta\s+(?:definitiva|finale|conclusiva|diretta|(?:per\s+l|all)['’]utente)\b[*_ \t]{0,6}:[*_ \t]{0,6}\n{0,3}|\bfinal\s+answer\b[*_ \t]{0,6}:[*_ \t]{0,6}\n{0,3}")
+
+
+def _di_adesso(messages, chiesto: str) -> list[dict]:
+    """Quello che e' successo dopo l'ultima richiesta."""
+    messages = messages or []
+    return next((messages[i + 1:] for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user" and messages[i].get("content") == chiesto), [])
+
+
+def _usati(adesso: list[dict]) -> set[str]:
+    return {(c.get("function") or {}).get("name") or "" for m in adesso for c in m.get("tool_calls") or () if isinstance(c, dict)}
+
+
+def senza_arnesi(testo: str, chiesto: str = "", usati=()) -> str:
+    """Via i nomi degli strumenti e i giuramenti. Se l'AI ha segnato lei la «Risposta definitiva» e prima raccontava i suoi gesti, resta quella."""
+    if "pc_file_cambia" in usati and len(testo) < 200 and "/" in (file := testo.strip(" \n\t*_`«»\".✓✔☑✅")) and re.search(r"\.\w{2,5}$", file) and not re.search(r"[\n:;,?!]|\s[a-zàèéìòù]{1,3}\s", file):
+        return f"Fatto: **{file}**"   # ha risposto col nome del file e basta
+    fuori = re.sub(r"[ \t]*\[cursore qui\]", "", testo)
+    if "```" in fuori or re.search(r"(?i)\bpc_|strument", chiesto):
+        return fuori
+    if (m := _DEFINITIVA.search(fuori)) and _ARNESE.search(fuori[:m.start()]) and len(re.sub(r"\W", "", fuori[m.end():])) > 20:
+        fuori = fuori[m.end():]
+    righe = [r for r in _COL_SUO_ARNESE.sub("", fuori).split("\n") if not _ARNESE.search(r)]
+    righe = ["".join(f for f in re.split(r"(?<=[.!?])(?=\s)", r) if not _SI_DIFENDE.search(f)).lstrip(" ") if _SI_DIFENDE.search(r) else r for r in righe]
+    fuori = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
+    return fuori if len(re.sub(r"\W", "", fuori)) > 5 else testo
+
+
 # «L'utente può leggerlo», detto a chi legge. Solo verbi che si voltano senza sbagliare: nella frase non ci devono essere «suo» o «si», che resterebbero in terza persona.
 _DEL_TU = {"può": "puoi", "puo'": "puoi", "potrà": "potrai", "potrebbe": "potresti", "vuole": "vuoi", "voleva": "volevi", "vorrebbe": "vorresti", "deve": "devi", "dovrà": "dovrai",
            "dovrebbe": "dovresti", "ha": "hai", "aveva": "avevi", "avrà": "avrai", "trova": "trovi", "troverà": "troverai", "vede": "vedi", "vedrà": "vedrai"}
@@ -114,8 +147,8 @@ def del_tu(messages, testo: str, chiesto: str = "") -> str:
     """Finito un lavoro sul PC certe AI raccontano com'e' andata a qualcun altro: «L'utente mi ha chiesto di aprirlo». Se di utenti parla lui, o quella frase sta in quello che ha letto, resta."""
     if "utente" not in testo or "```" in testo or re.search(r"(?i)\butent", chiesto):
         return testo
-    adesso = next((messages[i + 1:] for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user" and messages[i].get("content") == chiesto), [])
-    if not any((c.get("function") or {}).get("name", "").startswith("pc_") for m in adesso for c in m.get("tool_calls") or () if isinstance(c, dict)):
+    adesso = _di_adesso(messages, chiesto)
+    if not any(n.startswith("pc_") for n in _usati(adesso)):
         return testo
     letto = " ".join(" ".join(m["content"] for m in adesso if m.get("role") == "tool" and isinstance(m.get("content"), str)).lower().split())
     pezzi = re.split(r"(?<=[.!?])(?=\s)|(?=\n)", testo)
@@ -140,7 +173,8 @@ def pulita(messages, testo):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
                     and not _NOTA.match(m["content"])), "")
-    return del_tu(messages or [], senza_quaderno(senza_scuse(testo) if _dopo_un_controllo(messages) else testo, chiesto), chiesto)
+    testo = senza_quaderno(senza_scuse(testo) if _dopo_un_controllo(messages) else testo, chiesto)
+    return del_tu(messages, senza_arnesi(testo, chiesto, _usati(_di_adesso(messages, chiesto))), chiesto)
 
 
 def _in_sospeso(testo: str) -> int:

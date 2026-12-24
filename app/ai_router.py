@@ -4618,6 +4618,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto)
         if no := non_chiesto.sui_file(azione, a, chiesto) or (non_chiesto.non_esportato(stato, a, chiesto) if azione == "scrivi" else ""):
             return no
+        if azione == "stampa":
+            a.update(lavoro_pc.in_pdf(chiesto, a))
         if azione == "scrivi" and (li := non_chiesto.al_suo_posto(a, chiesto)):   # «salvala sul desktop», e lo scriveva in una cartella sua
             a["file"] = [li]
             a.pop("cartella", None)

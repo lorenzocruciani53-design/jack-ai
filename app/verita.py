@@ -105,6 +105,8 @@ def _ordine_a_se(stato: dict, testo) -> str:
     for m in _ORDINE_A_SE.finditer(testo):
         if re.search(rf"\b{m['nome']}\b", nomi) and m["nome"] not in chiesto and (len(testo) < 400 or m.start() > len(testo) - 250):
             inizio = max(testo.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+            if re.search(r"(?i)\b(?:ho|abbiamo|i have|i['’]ve)\s+\w{2,}", testo[inizio:m.start()]):
+                continue   # «ho aperto Paint e disegnato la casa usando pc_disegna_testo» racconta una cosa fatta: il nome lo toglie chi pulisce la risposta
             return _DILLO_E_BASTA.format(frase=" ".join(testo[inizio:m.end() + 60].split())[:150], nome=m["nome"])
     return ""
 

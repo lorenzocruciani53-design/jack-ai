@@ -208,6 +208,10 @@ for detto, nome, sopra in (("Dal gestionale esporta l'elenco delle fatture e sal
                            ("Esporta l'elenco sul desktop", "", ""), ("se c'è già non sostituirlo, chiamalo «x»", "x", ""), ("Speichere es auf dem Desktop unter dem Namen «Rechnungen» und überschreibe es", "Rechnungen", "Rechnungen"),
                            ("con nome e cognome di tutti i clienti", "", ""), ("salvalo col nome di file fatture.csv sul desktop", "fatture.csv", ""), ("salvalo col nome «../../avvio»", "", "")):
     ver((lavoro_pc.salva_come(detto), lavoro_pc.da_sostituire(detto)) == (nome, sopra), f"il nome del file in «{detto[:60]}»", (lavoro_pc.salva_come(detto), lavoro_pc.da_sostituire(detto)))
+for detto, a, v in (("Stampa la foto del gatto che sta nei Download con la stampante Microsoft Print to PDF, e salva il PDF sul desktop col nome gatto.", {"file": ["Download/gatto.jpg"]}, {"stampante": "pdf", "in": "Desktop", "nomi": ["gatto"]}),
+                    ("Stampa in PDF la lettera e mettila nei Documenti", {"stampante": "pdf", "in": "Desktop"}, {}), ("Stampa la lettera come PDF", {}, {"stampante": "pdf"}), ("print the letter as a PDF", {}, {"stampante": "pdf"}),
+                    ("Stampa il contratto in pdf", {}, {}), ("Stampa tutti i pdf della cartella", {}, {}), ("stampa due copie del pdf sul tavolo", {}, {}), ("Stampami le foto, ma su carta e non su pdf", {}, {}), (None, {}, {})):
+    ver(lavoro_pc.in_pdf(detto, a) == v, f"stampare in PDF: {str(detto)[:60]}", lavoro_pc.in_pdf(detto, a))
 SALVA = "(E' la finestra «Salva con nome»: adesso mostra la cartella «Documenti». Le cartelle e gli altri pulsanti non servono: scrivi in «File name:» anche dove, es. «Desktop/nome del file.csv», poi clicca «Save».)"
 pronti = lavoro_pc.salva_adesso("Esporta l'elenco e salvalo sul desktop col nome «fatture dicembre».", "1. pulsante: Save\n" + SALVA)
 ver('"testo": "Desktop/fatture dicembre"' in pronti and '"nome": "File name:"' in pronti and '"nome": "Save"' in pronti, "davanti a «Salva con nome» i due gesti sono gia' pronti", pronti)

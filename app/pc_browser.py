@@ -378,6 +378,8 @@ def _accendi(profilo: Path) -> str:
              "--disable-features=Translate",  # niente fumetto «Tradurre la pagina?» sopra la pagina
              "--hide-crash-restore-bubble",   # ne' «Ripristinare le pagine?» dopo che il PC si e' spento di colpo
              "--deny-permission-prompts",     # ne' «Vuole inviarti notifiche»: Jack non lo vedrebbe, e la risposta e' no
+             # Chrome butta via i clic su una pagina che non ha ancora disegnato. Con lo schermo spento non disegna mai, e Jack cliccava a vuoto (24/12/2026).
+             "--allow-pre-commit-input",
              inizio],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         fine = time.time() + 20

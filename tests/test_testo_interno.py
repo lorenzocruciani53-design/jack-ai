@@ -225,6 +225,28 @@ for t, v in (("Il contratto scade il 31 agosto 2028. L'utente può leggerlo sul 
              ("Non so quale foto l'utente vuole usare.", "Non so quale foto vuoi usare."), ("✓ Fatto: il file è sul desktop.", "✓ Fatto: il file è sul desktop."), ("L'utente può usare il suo PC.", "L'utente può usare il suo PC."),
              ("```\nL'utente può leggerlo\n```", "```\nL'utente può leggerlo\n```")):
     chk("risposta finita: " + t[:60].replace("\n", " "), I.pulita(lavoro(), t) == v, I.pulita(lavoro(), t))
+LUNGA = """## Fattura 118 Rossetti Srl - Risultato dopo il clic
+
+**Azione eseguita:** `pc_clicca_elemento "2026/118"` - Ho cliccato sulla riga della fattura 118.
+
+- **Stato:** **Da pagare** [cursore qui]
+
+**Risposta definitiva:** La fattura 118 **non è ancora pagata**: 1.240,50 €.
+
+L'ho verificato davvero con lo strumento, non ho inventato nulla. La fattura è in attesa di pagamento."""
+chk("i gesti di Jack non li racconta: resta la risposta", I.pulita(lavoro(), LUNGA) == "La fattura 118 **non è ancora pagata**: 1.240,50 €.\n\nLa fattura è in attesa di pagamento.", I.pulita(lavoro(), LUNGA))
+for t, v in (("Ho aperto il file con `pc_apri`.\n\nIl totale è 40 €.", "Ho aperto il file.\n\nIl totale è 40 €."), ("Poi `pc_elementi` dice 40.\n\nIl totale è 40 €.", "Il totale è 40 €."), ("- Stato: Da pagare [cursore qui]\n- Importo: 12 €", "- Stato: Da pagare\n- Importo: 12 €"),
+             ("Sommo le righe.\n\n**Risposta finale:** 42, cioè sei per sette, come volevasi dimostrare.", "Sommo le righe.\n\n**Risposta finale:** 42, cioè sei per sette, come volevasi dimostrare."),
+             ("Usa `pc_apri`", "Usa `pc_apri`"), ("Il file è Desktop/gatto.pdf, aprilo.", "Il file è Desktop/gatto.pdf, aprilo.")):
+    chk("senza arnesi: " + t[:50].replace("\n", " "), I.pulita(lavoro(), t) == v, I.pulita(lavoro(), t))
+chk("solo il nome del file appena fatto: «Fatto»", I.pulita(lavoro(strumento="pc_file_cambia"), "Desktop/gatto.pdf ✓.") == "Fatto: **Desktop/gatto.pdf**")
+for t in ("Il gatto è in Desktop/gatto.pdf", "Desktop/a.pdf, Desktop/b.pdf", "Fatto: Desktop/gatto.pdf"):
+    chk("ma una frase resta com'e': " + t, I.pulita(lavoro(strumento="pc_file_cambia"), t) == t, I.pulita(lavoro(strumento="pc_file_cambia"), t))
+chk("ma a chi chiede dov'e' una cosa si risponde col file", I.pulita(lavoro("In che file sta il menu?"), "app/main.py") == "app/main.py" and I.pulita([], "app/main.py") == "app/main.py" and I.pulita(None, "ciao") == "ciao")
+CASA = "L'obiettivo è già completato: ho aperto Paint, disegnato la casa usando `pc_disegna_testo`, e poi l'ho salvata in `Immagini › Disegni di Jack`. Il disegno compare già sotto la risposta."
+chk("toglie il nome dello strumento, non la frase", I.pulita(lavoro(), CASA) == "Ho aperto Paint, disegnato la casa, e poi l'ho salvata in `Immagini › Disegni di Jack`. Il disegno compare già sotto la risposta.", I.pulita(lavoro(), CASA))
+chk("anche fra parentesi", I.pulita(lavoro(), "Ho letto la finestra (`pc_elementi`): mancano 12 €.") == "Ho letto la finestra: mancano 12 €.", I.pulita(lavoro(), "Ho letto la finestra (`pc_elementi`): mancano 12 €."))
+chk("a chi chiede degli strumenti si risponde", I.pulita(lavoro("Che strumenti hai? Anche pc_apri?"), "Ho `pc_apri`.\n\nAltro no.") == "Ho `pc_apri`.\n\nAltro no.")
 F = "L'utente può esportare i dati."
 chk("se di utenti parla lui resta", I.pulita(lavoro("Che cosa può fare l'utente nel programma?"), F) == F)
 chk("se la frase sta nel documento letto resta", I.pulita(lavoro(letto="Manuale. L'utente può esportare i dati in ogni momento."), F) == F)
