@@ -148,6 +148,7 @@ def giro(scrive, dice, code=True, id="", occupate=lambda model, esiti: SANA in m
         if occupate(model, esiti):
             raise httpx.HTTPStatusError("429", request=httpx.Request("POST", "http://finto.invalid"), response=httpx.Response(429, text="rate limit"))
         chi.append(model)
+        quote_ai.azzera(); ai_router._RIPOSA.clear()   # intanto la sana si e' liberata
         saputo[:] = esiti
         html = None if not tools or esiti and "App online" in esiti[-1] else scrive(model, len(esiti))
         if html is None:

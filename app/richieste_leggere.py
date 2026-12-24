@@ -93,6 +93,7 @@ _NOTA_ALTRI_STRUMENTI = (
     "\n\nIN QUESTO MOMENTO vedi solo alcuni dei tuoi strumenti: quelli che sembrano servire a questa richiesta. Se te ne "
     f"serve un altro chiedilo con «{dieta.ALTRI}», coi nomi del suo elenco, e poi usalo: non fingere mai di averlo fatto.")
 _RE_PAROLA_STRUMENTO = re.compile(r"[a-zà-ÿ0-9]{3,}")
+_NOME_STRUMENTO = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
 _PAROLE_CORTE_VUOTE = {
     "che", "per", "una", "uno", "del", "dei", "della", "delle", "con", "non", "come", "anche", "alla", "alle", "sul",
     "sulla", "nel", "nella", "gli", "lei", "lui", "suo", "sua", "mio", "mia", "tuo", "tua", "poi", "fai", "fare", "puo",
@@ -160,6 +161,50 @@ _INTENTI_STRUMENTI = [(re.compile(r, re.I), nomi) for r, nomi in (
     (r"\bclicc|\bprem[ie]|\bschermo\b|finestr|\bschermata", ("pc_passi", "pc_elementi", "pc_clicca_elemento", "pc_scrivi_testo",
                                                             "pc_premi_tasti", "pc_foto_schermo", "pc_leggi_schermo")),
 )]
+# In Jack Code scrivere i file e' il mestiere: questi strumenti ci sono sempre, qualunque parola usi chi chiede. Scelti a somiglianza
+# di parole mancavano 76 volte su 80 («Fammi un gioco del tris»): con le AI principali finite Jack Code non creava piu' niente. E con
+# loro sparivano le istruzioni di Jack Code e l'elenco dei file, mentre restavano le novita' dell'app (24/12/2026).
+SEMPRE_IN_CODE = frozenset({"leggi_file_progetto", "scrivi_file_progetto", "modifica_file_progetto", "elimina_file_progetto",
+                            "elenca_file_progetto", "leggi_file", "scrivi_file", "modifica_file", "esegui_comando",
+                            "mostra_nell_editor", "mostra_anteprima", "leggi_allegato"})
+_SCRIVONO = frozenset({"scrivi_file_progetto", "scrivi_file"})   # solo in Jack Code
+_BROWSER = ("pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi", "pc_browser_leggi", "pc_passi")
+# Questi solo se la richiesta li chiama (sul PC sono tanti e pesano: il posto serve al contenuto dei file).
+_INTENTI_IN_CODE = [(re.compile(r, re.I), nomi) for r, nomi in (
+    (r"\b(?:cancell|elimin|rimuov)|\btogli\b", ("elimina_file",)),
+    (r"\bripristin|\bannull|\bcom'? ?era|\bindietro\b|\bdi prima\b|version\w* (?:vecchi|precedent)", ("ripristina_file",)),
+    (r"\bcerca|\btrov[ao]|\bdov['’]?[eè]?\b|\bqual[ei]?\b", ("cerca_file", "cerca_nel_codice")),
+    (r"\bcartell|\b(?:che|quali|quanti) file\b|\belenc", ("elenca_cartella",)),
+    (r"\bpubblic|\bonline\b|\binternet\b|\bcondivid|\britir|\b(?:un|il) link d[ai]\b|\b(?:dammi|voglio|vorrei|serve) (?:un|il) link\b",
+     ("pubblica_app", "app_online")),
+    (r"\b(?:vai|entra|accedi|naviga|apri|cerca|guarda)\b[^.,;:\n]{0,20}\bsit[oi]\b", _BROWSER),
+)]
+_ISTRUZIONI_DI_CODE = ("JACK CODE. Questa chat", "JACK CODE SUL PC. Questa sessione")
+# Qui queste parole parlano del programma da scrivere, non degli strumenti delle chat normali: «aggiungi un pulsante» portava il
+# registro delle spese, «un gioco in HTML» l'app da mettere online. «Mandami una mail», «ricordami», «un PDF» valgono ancora.
+_PAROLE_DEI_PROGRAMMI = re.compile(r"(?i)\b(?:" + "|".join((
+    r"aggiung\w*|metti|salv(?:a(?! che\b)|are|ano|i)|rinomin\w*|registra\w*|scaric\w*|stamp\w*",
+    r"scriv(?:i|ere)(?! (?:a|al|allo|alla|ai|agli|alle)\b)",
+    r"files?|csv|fogli[oa]?|modul[oi]|list[ae]|passi|corso|spes[ae]|contatt[oi]|rubrica|compiti|task|to-?do|event[oi]",
+    r"app|sit[oi]|pagin[ae]|gioc\w*|quiz|html|landing|men[uù]|calcolatric\w*",
+    r"messagg\w*|schermat\w+ (?:inizial|principal|di|del)\w*",
+    r"(?:tutto|pieno) schermo|schermo intero|titolo della finestra|confront\w*(?=[^.,;:\n]{0,30}\b(?:file|version|codic|funzion))",
+    r"(?:quando|se|appena|dopo|ogni volta)\b[^.,;:\n]{0,40}?\b(?:clicc|prem[eio])\w*",
+    r"(?:avvi|lanci|apr)\w*(?=[^.,;:\n]{0,20}\b(?:files?|script|test|server|gioco|progetto|anteprima)\b)",
+)) + r")\b")
+# Tranne quando un messaggio lo vuole mandare o leggere davvero.
+_UN_MESSAGGIO_VERO = re.compile(r"(?i)\b(?:mand|invi|rispond|legg)\w*\b[^.,;:\n]{0,25}\bmessagg|\bmessagg\w+ (?:a|al|alla|ai) \w|\bwhatsapp\b")
+# Le note che Jack si scrive da solo («leggi_file non e' riuscito: ...»): le loro parole non sono una richiesta. Dopo un passo andato
+# male portavano nove strumenti in piu', e la richiesta diventava troppo grande proprio quando serviva riprovare.
+_NOTA_AUTOMATICA = re.compile(r"(?i)^\W*(?:controllo automatico|[\w' ]{0,30}\(nota automatica)")
+_DELLE_NOVITA = re.compile(r"^([A-ZÀ-Ý][^\n.]{3,90}?)\s*\(\d{1,2}/\d{1,2}[^)]*\)|^(PIANI E JACK CODE)\b")
+
+
+def in_jack_code(tools: list[dict] | None) -> bool:
+    """Tra questi strumenti ci sono quelli per scrivere i file di un progetto o di una cartella?"""
+    return any(t["function"]["name"] in _SCRIVONO for t in tools or [])
+
+
 # Quanto deve somigliare la spiegazione di uno strumento alle parole dell'utente per mandarlo (una parola che c'e' in
 # due strumenti soli vale 0,5): sotto, sono parole comuni («domani», «tutte») e lo strumento non serve.
 _SOMIGLIANZA_MINIMA = 0.5
@@ -169,8 +214,8 @@ def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
                            quanti: int = STRUMENTI_PER_RISERVE) -> list[dict] | None:
     """Gli strumenti che servono a questa domanda: quelli gia' usati in questa richiesta o chiesti con «altri_strumenti»,
     quelli delle richieste comuni (_INTENTI_STRUMENTI), poi i piu' vicini alle parole dell'utente (le parole rare contano
-    di piu': «mail» pesa piu' di «tutte»). Cercare sul web c'e' sempre. Nello stesso ordine di prima. Una chiacchiera non
-    ne riceve nessuno."""
+    di piu': «mail» pesa piu' di «tutte»). Cercare sul web c'e' sempre, e in Jack Code quelli dei file. Nello stesso ordine di
+    prima. Una chiacchiera non ne riceve nessuno."""
     if not tools or len(tools) <= quanti:
         return tools
     # Quelli chiesti contano: Jack rispondeva «adesso li hai» e qui si toglievano di nuovo. L'AI li richiedeva fino all'ultimo
@@ -181,9 +226,13 @@ def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
     elif not dieta.e_un_saluto(messages):
         usati.add("ricerca_web")
     domanda = _testo_utente(messages)
-    usati |= {n for r, nomi in _INTENTI_STRUMENTI if r.search(domanda) for n in nomi}
+    code = in_jack_code(tools) and not dieta.e_un_saluto(messages)
+    chiama = _PAROLE_DEI_PROGRAMMI.sub(" ", domanda) if code and not _UN_MESSAGGIO_VERO.search(domanda) else domanda
+    usati |= {n for r, nomi in _INTENTI_STRUMENTI if r.search(chiama) for n in nomi}
     ci_sono = {t["function"]["name"] for t in tools}
-    usati |= dieta.per_la_domanda(domanda, ci_sono) | ({dieta.ALTRI} & ci_sono)
+    usati |= dieta.per_la_domanda(chiama, ci_sono) | ({dieta.ALTRI} & ci_sono)
+    if code:
+        usati |= (SEMPRE_IN_CODE & ci_sono) | {n for r, nomi in _INTENTI_IN_CODE if r.search(domanda) for n in nomi}
     cercate = _radici_brevi(domanda)
     radici = [_radici_brevi(t["function"]["name"].replace("_", " ") + " " + (t["function"].get("description") or ""))
               for t in tools]
@@ -194,27 +243,53 @@ def _strumenti_per_riserve(messages: list[dict], tools: list[dict] | None,
     punti = [(sum(1 / quante[r] for r in rs & cercate), i) for i, rs in enumerate(radici)]
     scelti = {i for i, t in enumerate(tools) if t["function"]["name"] in usati}
     for p, i in sorted(punti, key=lambda x: (-x[0], x[1])):
-        if len(scelti) >= quanti or p < _SOMIGLIANZA_MINIMA:
+        if code or len(scelti) >= quanti or p < _SOMIGLIANZA_MINIMA:   # in Jack Code le somiglianze ingannano: «progetto», «codice»
             break
         scelti.add(i)
     tolti = [t["function"]["name"] for i, t in enumerate(tools) if i not in scelti]
     return [dieta.con_anche(t, tolti) if t["function"]["name"] == dieta.ALTRI else t for i, t in enumerate(tools) if i in scelti] or None
 
 
+def _solo_per_code(testo: str, tenuti: set[str], tutti: set[str], domanda: str, su_jack: bool) -> str:
+    """Le istruzioni di una chat di Jack Code senza quello che questa domanda non tocca: i temi (finanza, immagini), le novita'
+    dell'app (restano se la domanda ne dice il titolo, «accendi il PC», o se spiegano uno strumento chiamato da questa domanda) e,
+    delle regole di Jack Code, i punti che spiegano solo strumenti che questa volta non ci sono."""
+    chiamati, parole = tenuti - SEMPRE_IN_CODE - {"ricerca_web"}, _radici_brevi(domanda)
+    restano = []
+    for par in dieta.istruzioni(testo, domanda, tenuti, tutti, su_jack, richiamati=chiamati).split("\n\n"):
+        pulito = par.strip()
+        novita = _DELLE_NOVITA.match(pulito)
+        if (novita and not su_jack and not any(t in novita.group(0) for t in _TITOLI_DA_TENERE)
+                and not _radici_brevi(novita.group(1) or "") & parole and not chiamati & set(_NOME_STRUMENTO.findall(pulito))):
+            continue
+        if pulito.startswith(_ISTRUZIONI_DI_CODE):
+            punti = par.split("\n- ")   # l'ultimo si porta dietro l'elenco dei file: non si tocca
+            par = "\n- ".join(p for i, p in enumerate(punti) if i in (0, len(punti) - 1) or not (nomi := set(_NOME_STRUMENTO.findall(p)) & tutti)
+                              or nomi & tenuti)
+        restano.append(par)
+    return "\n\n".join(restano)
+
+
 def _istruzioni_per_riserve(testo: str, tenuti: set[str], tutti: set[str], domanda: str) -> str:
     """Le istruzioni senza le parti che qui non servono: la guida su cosa sa fare Jack e sulle impostazioni (solo se
-    la domanda e' su Jack), e i paragrafi delle funzioni i cui strumenti questa volta non ci sono."""
+    la domanda e' su Jack), e i paragrafi delle funzioni i cui strumenti questa volta non ci sono. In Jack Code anche le novita'
+    e la finanza che non c'entrano: il posto serve ai file."""
     su_jack = bool(_RE_DOMANDA_SU_JACK.search(domanda) or _RE_PIANI_E_APP.search(domanda))
     via = tutti - tenuti
+    if _SCRIVONO & tenuti:
+        testo = _solo_per_code(testo, tenuti, tutti, domanda, su_jack)
     tenuti_par = []
     for par in testo.split("\n\n"):
         pulito = par.strip()
         titolo = _RE_TITOLO_NOVITA.match(pulito)
         if not su_jack and _PARAGRAFI_ACCESSORI.match(pulito):
             continue
+        if pulito.startswith(_ISTRUZIONI_DI_CODE):
+            tenuti_par.append(par)
+            continue
         if (titolo and not any(t in titolo.group(1) for t in _TITOLI_DA_TENERE) and len(pulito) <= 3000
                 and not (su_jack and titolo.group(1).startswith("COSA SAI FARE"))):
-            nomi = set(re.findall(r"\b[a-z]+(?:_[a-z0-9]+)+\b", pulito))
+            nomi = set(_NOME_STRUMENTO.findall(pulito))
             if nomi & via and not nomi & tenuti:
                 continue
         tenuti_par.append(par)
@@ -223,6 +298,7 @@ def _istruzioni_per_riserve(testo: str, tenuti: set[str], tutti: set[str], doman
     while sum(len(x) + 2 for x in tenuti_par) > _ISTRUZIONI_MAX_RISERVE:
         via_ora = next((i for i in range(len(tenuti_par) - 1, -1, -1)
                         if (t := _RE_TITOLO_NOVITA.match(tenuti_par[i].strip()))
+                        and not tenuti_par[i].strip().startswith(_ISTRUZIONI_DI_CODE)
                         and not any(x in t.group(1) for x in (*_TITOLI_DA_TENERE, "COSA SAI FARE"))), None)
         if via_ora is None:
             break
@@ -247,6 +323,8 @@ def _istruzioni_per_riserve(testo: str, tenuti: set[str], tutti: set[str], doman
 def richiesta_per_riserve(messages: list[dict], tools: list[dict] | None) -> tuple[list[dict], list[dict] | None]:
     """La stessa richiesta, alleggerita per le riserve piccole (vedi sopra). I messaggi veri non si toccano."""
     di_lui = _senza_la_forma(messages)
+    if in_jack_code(tools):
+        di_lui = [m for m in di_lui if not (m.get("role") == "user" and isinstance(m.get("content"), str) and _NOTA_AUTOMATICA.match(m["content"]))]
     scelti = _strumenti_per_riserve(di_lui, tools)
     sistema = messages[0] if messages and messages[0].get("role") == "system" else None
     resto = messages[1:] if sistema else list(messages)
