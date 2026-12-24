@@ -100,4 +100,90 @@ ok(fuori.get(f"/app/{g['id']}").status_code == 200 and fuori.get("/chat").status
    "sul dominio delle app c'è solo l'app, niente Jack")
 ok("https://app.esempio.it/app/" in strumento("pubblica_app", titolo="X", html="<p>x</p>"), "Jack dà il link sul dominio delle app")
 config.INDIRIZZO_APP, config.HOST_APP = config.SITE_URL, ""
+
+# --- Una pagina arrivata a meta' (24/12: l'AI di riserva si ferma a mille caratteri e dice di aver finito): online non va niente
+pubblicate.ritira_tutte("lia")
+SPESA = ('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Spesa</title><style>body{margin:0}h1>b{color:red}</style></head><body><!-- la lista --><h1 title="a > b">La spesa</h1>'
+         "<ul id=l><li>pane<li>latte</ul><textarea>note</textarea><button onclick=\"if (2 > 1) x('</p>')\">Via</button><script>const l = '<div>'; if (1 < 2) alert(l)</script></body></html>")
+FRASI = (pathlib.Path(__file__).resolve().parents[1] / "static" / "lingue" / "_frasi.json").read_text(encoding="utf-8")  # quelle che ci sono in tutte le lingue
+tagli = range(SPESA.index("<html") + 5, SPESA.index("</body"))
+ok(not [i for i in tagli if not pubblicate.a_meta(SPESA[:i])] and not pubblicate.a_meta(SPESA), f"tagliata in uno qualsiasi dei {len(tagli)} punti si riconosce, intera va bene")
+for intera in ("<p>x</p>", "<h1>Gatti</h1>🐈", "<h1>Tris</h1><script>1</script>", "solo testo", "<ul><li>uno<li>due</ul>", "<table><tr><td>1<td>2</table>", "<html><body><p>uno<p>due</body>", "<HTML><BODY>x</BODY></HTML>",
+               "<!--[if IE]><p>x</p><![endif]--><p>y</p>", "<html><style>a>b{content:'<'}</style><body title='a>b' data-x = \"c>d\">3 < 5</body></html>", "<html><body><script src='a.js'></script ></body></html>", "<svg viewBox='0 0 1 1'><path d='M0 0'/></svg>"):
+    ok(not pubblicate.a_meta(intera), f"intera, anche se scritta alla buona: {intera[:40]}")
+buona = pubblicate.pubblica("lia", "Spesa", SPESA)
+for monca in (SPESA[:SPESA.index("}h1")], SPESA[:SPESA.index("alert")], SPESA[:SPESA.index("</body")], SPESA[:SPESA.index("latte") - 3], "```html\n" + SPESA[:300] + "\n```", "<div><p>Un pezzo</p>"):
+    for id in ("", buona["id"]):
+        try:
+            pubblicate.pubblica("lia", "Spesa", monca, id); ok(False, f"a meta' non doveva andare online: {monca[-40:]}")
+        except pubblicate.ErroreApp as exc:
+            ok(str(exc) == "Non è andata: riprova tra poco." and f'"{exc}"' in FRASI and len(pubblicate.elenca("lia")) == 1 and pubblicate.leggi(buona["id"])[1] == SPESA.encode(), f"a metà non va online, e quella buona resta: {exc}")
+
+# Jack la fa rifare a un'altra AI; se nemmeno lei la finisce lo dice, e non racconta che e' online
+import httpx  # noqa: E402
+from app import detto_fatto, provider_ai, quote_ai, storage, verita  # noqa: E402
+os.environ["PIANI_ASSEGNATI"] = "lia:plus"
+MONCA = SPESA[:SPESA.index("}h1")]
+TAGLIA, SANA = "qwen/qwen3.8-27b", "openai/gpt-oss-120b"   # quella che taglia, e una che la scrive intera
+progetto = storage.crea_progetto("lia", "Prova", "", "codice")["id"]
+
+
+async def _occupata(*a, **k): raise ai_router.AIRouterError("troppe richieste al minuto", puo_cambiare_modello=True)
+async def _nessuna(*a, **k): return None
+async def _uguale(stato, testo): return testo
+async def _modelli(p): return [TAGLIA, SANA]
+ai_router._chiama_openrouter, ai_router._chiama_gemello_nvidia, ai_router._secondo_parere = _occupata, _nessuna, _uguale
+ai_router._servizi_di_riserva = lambda: [provider_ai.Provider(id="groq", nome="groq", base_url="http://finto.invalid", chiave=lambda: "x")]
+provider_ai.modelli_disponibili = _modelli
+
+
+def giro(scrive, dice, code=True, id="", occupate=lambda model, esiti: SANA in model and not esiti):
+    """Una risposta intera con AI finte. scrive(model, quante volte ci ha gia' provato): la pagina, o None se smette e parla; dice(esiti): che cosa racconta.
+    All'inizio la sana e' occupata. Ritorna la risposta, chi ha parlato e che cosa ha saputo Jack dallo strumento."""
+    quote_ai.azzera(); ai_router._RIPOSA.clear(); ai_router._LENTE.clear()
+    chi, saputo = [], []
+
+    async def chiama(p, messages, model, tools, *a, **k):
+        esiti = [m["content"] for m in messages if m.get("role") == "tool"]
+        if occupate(model, esiti):
+            raise httpx.HTTPStatusError("429", request=httpx.Request("POST", "http://finto.invalid"), response=httpx.Response(429, text="rate limit"))
+        chi.append(model)
+        saputo[:] = esiti
+        html = None if not tools or esiti and "App online" in esiti[-1] else scrive(model, len(esiti))
+        if html is None:
+            return {"choices": [{"message": {"role": "assistant", "content": dice(esiti)}}]}
+        argomenti = html if html.startswith("{") else json.dumps({"titolo": "Spesa", "html": html, **({"id": id} if id else {})})
+        return {"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [{"id": f"c{len(chi)}", "type": "function", "function": {"name": "pubblica_app", "arguments": argomenti}}]}}]}
+    provider_ai.chiama = chiama
+    e = asyncio.run(ai_router.chat_completion([], "fammi un'app per la lista della spesa e mettila online", username="lia", **({"progetto_codice": progetto} if code else {})))
+    return e, chi, saputo
+
+
+il_link = lambda esiti: "Ecco la tua lista della spesa: " + re.search(r"https?://\S+", esiti[-1])[0] if esiti and "App online" in esiti[-1] else "Questa volta non sono riuscito a finire la pagina: me la richiedi tra qualche minuto?"
+NUOVA = SPESA.replace("La spesa", "La spesa nuova")
+for nome, code, taglia in (("in Code", True, MONCA), ("in chat", False, MONCA), ("in Code, con la richiesta tagliata", True, json.dumps({"titolo": "Spesa", "html": NUOVA})[:-60])):
+    pubblicate.ritira_tutte("lia")
+    e, chi, saputo = giro(lambda model, n: taglia if model == TAGLIA else NUOVA, il_link, code)
+    tutte = pubblicate.elenca("lia")
+    ok(len(tutte) == 1 and b"nuova" in pubblicate.leggi(tutte[0]["id"])[1] and tutte[0]["url"] in e["reply"] and "non è arrivata intera" in saputo[0], f"{nome}: chi la taglia passa la mano, e online va quella intera ({e['reply'][:60]!r})")
+    ok(chi[0] == TAGLIA and TAGLIA not in chi[1:], f"{nome}: chi l'ha tagliata non la riscrive ({chi})")
+buona = pubblicate.pubblica("lia", "Spesa", SPESA)
+prima = {a["id"] for a in pubblicate.elenca("lia")}
+SEMPRE = lambda model, n: MONCA + " " * n if n < 2 else None  # noqa: E731
+e, chi, saputo = giro(SEMPRE, il_link, id=buona["id"])
+ok(e["reply"] == il_link([]) and not e["ricevute"] and "fermati qui" in saputo[-1] and "id" not in saputo[-1][:20], f"due volte a metà: Jack si ferma e lo dice ({e['reply']!r})")
+e, chi, _ = giro(SEMPRE, il_link, occupate=lambda model, esiti: SANA in model)
+ok(e["reply"] == il_link([]) and set(chi) == {TAGLIA}, "se non risponde nessun'altra, almeno lei dice com'è andata")
+for bugia in ("Fatto! La tua app è online: https://jack.example/app/abc12345", "La tua lista della spesa è online! Ecco il link: https://jack.example/app/abc12345", "Ecco la tua app: https://jack.example/app/abc12345",
+              "✅ App pubblicata! Puoi mandarla a chi vuoi.", "L'app è pronta e la trovi al link di prima."):
+    e, _, _ = giro(SEMPRE, lambda esiti: bugia, id=buona["id"])
+    ok(e["reply"] == verita._NON_ONLINE and not e["ricevute"], f"non è online, e l'AI non può raccontarlo: «{bugia[:44]}…» ({e['reply'][:50]!r})")
+e, _, _ = giro(SEMPRE, lambda esiti: "Questa lista ti fa aggiungere gli articoli e spuntarli mentre fai la spesa.", id=buona["id"])
+ok(e["reply"].endswith(verita._NON_ONLINE), "se tace, la verità si aggiunge in fondo")
+ok({a["id"] for a in pubblicate.elenca("lia")} == prima and pubblicate.leggi(buona["id"])[1] == SPESA.encode(), "e dopo tutti questi giri online c'è ancora solo la versione buona")
+VERE = ["Non sono riuscito a metterla online.", "La versione di prima è ancora online.", "Appena è pronta ti do il link.", "Vuoi che riprovi a metterla online?", "Ho provato due volte a metterla online senza riuscirci.", "Quando è online ti mando il link.",
+        "Hai già 20 app online: per pubblicarne un'altra ritirane una.", "Una pagina online può usare solo certe librerie.", "La tua app di prima è sempre qui: https://x.it/app/vera1234", "Se vuoi la rifaccio più corta e la pubblico.", "Ti spiego cosa farà: aggiungi gli articoli e li spunti."]
+FALSE = ["L'app è ora online e pronta all'uso.", "App pubblicata con successo.", "Puoi aprirla qui: https://x.it/app/abc12345", "La trovi qui.", "Tutto pronto! Condividi il link con chi vuoi.", "Fatto! Eccola qui.", "Your app is live: https://x.it/app/abc12345",
+         "La tua lista della spesa è online, non serve installare niente!", "Sono riuscito a metterla online.", "Lista della spesa online ✅", "Ho aggiornato la tua app.", "Vuoi mandarla? Il link è https://x.it/app/abc12345"]
+ok(not [f for f in VERE if detto_fatto.dice_online(f, {"vera1234"})] and all(detto_fatto.dice_online(f, {"vera1234"}) for f in FALSE), "le frasi oneste restano, quelle che la danno per online no")
 print("tutto ok")

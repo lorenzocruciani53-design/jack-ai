@@ -1653,7 +1653,9 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
     fisso = _MODELLO_FISSO.get()
     if fisso is None or _DI_SERVIZIO.get() or model in (MODELLO_VISIONE, MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         return await _chiama_libero(messages, model, tools)
-    scelta = fisso.get(model)
+    scelta, evita = fisso.get(model), fisso.pop("_evita", "")
+    if evita and scelta and _nome_base(scelta[1]) == evita:
+        scelta = None
     risposto: list = []
     segno = _RISPOSTO_DA.set(risposto)
     try:
@@ -1679,6 +1681,13 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
             finally:
                 if fretta is not None:
                     _FRETTA.reset(fretta)
+        if evita:
+            try:
+                return await _chiama_libero(messages, model, tools, evita=evita)
+            except TempoScaduto:
+                raise
+            except AIRouterError:
+                _altro_tentativo()  # non c'e' nessun'altra: almeno lei puo' dire com'e' andata
         return await _chiama_libero(messages, model, tools)
     finally:
         _RISPOSTO_DA.reset(segno)
@@ -5725,15 +5734,37 @@ def _strumento_mancante(nome: str, stato: dict) -> str:
     return ("Questo strumento non c'e' in questa risposta: non inventare il motivo e non dire di aver fatto quello che "
             "doveva fare. Di' all'utente che da qui non puoi farlo.")
 
+
+async def _pagina_a_meta(stato: dict, call: dict, argomenti: dict) -> str:
+    """Un'app da mettere online arrivata a meta' (pubblicate.a_meta): online non va niente e la rifa' un'altra AI, perche' la stessa si fermerebbe allo
+    stesso punto. "" se la pagina e' intera; se no, che cosa dire a Jack: la seconda volta, di fermarsi e dire com'e' andata."""
+    from . import pubblicate
+    manca = await asyncio.to_thread(pubblicate.a_meta, str(argomenti.get("html") or "")) if _argomenti_leggibili(call) else "la fine"
+    if not manca:
+        return ""
+    print(f"[app online] pagina arrivata a meta' da {((_MODELLO_FISSO.get() or {}).get('_ultimo') or ('', '?'))[1]}: manca {manca}", file=sys.stderr)
+    _tocca_a_un_altra(stato, mai_lei=True)
+    stato["pagine_a_meta"] = stato.get("pagine_a_meta", 0) + 1
+    esito = (f"Non sono riuscito a metterla online: la pagina non è arrivata intera (manca {manca}). Online non è cambiato niente: se c'era una versione di "
+             "prima, è ancora quella. ")
+    if stato["pagine_a_meta"] > 1:
+        return esito + ("È la seconda volta: fermati qui. Di' all'utente, con parole tue, che questa volta non sei riuscito a finire la pagina e che può "
+                        "richiedertela tra qualche minuto. Non dire che è pronta o online e non dare link nuovi.")
+    return esito + "Riscrivila tutta, da <!DOCTYPE html> a </html>, e richiama pubblica_app: se è lunga accorcia stili e testi, ma deve finire."
+
+
 async def _esegui_chiamata(stato: dict, call: dict) -> None:
     """Esegue una chiamata di strumento e aggiunge il risultato ai messaggi."""
     messages = stato["messages"]
     nome = call["function"]["name"]
+    argomenti = _json_argomenti(call)
+    if nome == "pubblica_app" and nome in stato["nomi_attivi"] and (manca := await _pagina_a_meta(stato, call, argomenti)):
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": manca})
+        return
     if not _argomenti_leggibili(call):
         # Argomenti rotti (JSON tagliato o sbagliato): non si esegue niente, si chiede al modello di rifarlo.
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": ARGOMENTI_NON_LEGGIBILI})
         return
-    argomenti = _json_argomenti(call)
     if nome == dieta.ALTRI:  # chiede strumenti che a questo messaggio non erano arrivati: al passo dopo ci sono
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dieta.dai_altri(argomenti, stato["tools"])})
         return
@@ -6291,13 +6322,16 @@ def _chiudi(stato: dict, testo: str) -> dict:
             **({"riservato": True} if stato.get("riservato") else {})}
 
 
-def _tocca_a_un_altra(stato: dict) -> None:
+def _tocca_a_un_altra(stato: dict, mai_lei: bool = False) -> None:
     """L'AI che stava rispondendo non ha scritto niente: il prossimo tentativo lo fa un'altra. Prima lo si richiedeva a lei,
-    che di solito taceva di nuovo, e arrivava «Non sono riuscito a formulare una risposta»."""
+    che di solito taceva di nuovo, e arrivava «Non sono riuscito a formulare una risposta».
+    mai_lei: il prossimo passo non lo fa lei finche' ne risponde un'altra, anche dove la scaletta non c'e' (Jack Code)."""
     fisso, scelta = _MODELLO_FISSO.get(), _SCELTA.get()
     ultimo = fisso.pop(stato["model"], None) if fisso else None
     if ultimo and scelta is not None:
         scelta.evita = scelta_ai.cervello_di(ultimo[1])
+    if mai_lei and (ultimo := ultimo or (fisso or {}).get("_ultimo")):
+        fisso["_evita"] = _nome_base(ultimo[1])
 
 
 async def _finale(stato: dict, msg: dict) -> dict:

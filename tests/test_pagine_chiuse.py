@@ -1,5 +1,5 @@
-"""Le pagine messe online con Jack non mandano niente fuori di nascosto: quello che uno ci scrive resta nel suo browser. E le app
-normali funzionano come prima, le truffe non si pubblicano, una pagina segnalata si puo' togliere.
+"""Le pagine messe online con Jack non mandano niente fuori di nascosto: quello che uno ci scrive resta nel suo browser, e quando riapre l'app lo
+ritrova. E le app normali funzionano come prima, le truffe non si pubblicano, una pagina segnalata si puo' togliere.
 Il browser e' vero (senza finestra), il «sito di un altro» e' un piccolo server qui accanto che segna chi bussa.
 Uso: python tests/test_pagine_chiuse.py"""
 import os
@@ -119,7 +119,7 @@ ver(not online("Quiz", "<h1>Poste in gioco</h1><p>&#" + "9" * 9000 + "; &#x" + "
 
 # ------------------------------------------------------------------ i controlli ci mettono poco anche con una pagina scritta apposta per tenerli occupati
 LENTE = ["<input ", "<input a='", "<textarea ", "<label>", "<label ", "<label>cvv", "<input cvv>", "cvv ", "<link ", "<link rel=a ", "<link rel='preconnect ", "<form action ", "<object ", "<use ", "<title>", "<h1>", "<h1></h2>", "<input type=",
-         "<!-- -->", "&#0", "const |api", "src=| ", "url(| ", "<input |type=", "<link |rel=", "<link rel=preconnect |//a ", "<link |href=", "<label |a", "<h1>|a", "<!--|<!--", "accedi a| ", "&#|9", "\n"]
+         "<!-- -->", "<a =", '<a b="">', "<a b='|\"", "<script></script>", "<div>", "localStorage ", "&#0", "const |api", "src=| ", "url(| ", "<input |type=", "<link |rel=", "<link rel=preconnect |//a ", "<link |href=", "<label |a", "<h1>|a", "<!--|<!--", "accedi a| ", "&#|9", "\n"]
 lente = {}
 for pezzo in LENTE:
     da, _, ripetuto = pezzo.rpartition("|")
@@ -202,6 +202,15 @@ for prima in ("<!DOCTYPE html>", "\n <!-- fatta da > me --> <!doctype HTML>", "\
     p = pubblicate.da_aprire((prima + "<html><p>x").encode(), "", "")[0].decode()
     ver(p.startswith(prima + "<script>") and p.endswith("</script><html><p>x"), "il pezzo di Jack sta dopo il doctype: la pagina si vede come prima", p[:80])
 ver(pubblicate.da_aprire(b"<p>x", "", "")[0].startswith(b"<script>") and '"https://a b' not in str(pubblicate.da_aprire(b"<p>x", CHROME.format(200), 'a b"/app/x/pagina')), "senza doctype, o con un indirizzo storto, va lo stesso")
+# Una pagina che ricorda qualcosa arriva scritta tra virgolette, dentro il pezzo di Jack: parte quando la cornice le ha dato i suoi dati
+CHE_RICORDA = '\ufeff<!DOCTYPE html>\n<html><body><p>"è" \\ &amp;</p><script>localStorage.a = "</p>"</script><!-- fine --></body></html>'
+for browser in (CHROME.format(pubblicate._CHIUDE_DAL), ""):
+    p = pubblicate.da_aprire(CHE_RICORDA.encode(), browser, "a.it/app/x/pagina")[0].decode()
+    ver(p.startswith(f"\ufeff<!DOCTYPE html><script>{pubblicate._NON_SERVE}document.currentScript.remove()</script><script>") and p.endswith(")</script>") and p.count("<script") == p.count("</script") == 2 and "<!--" not in p and "<p>" not in p
+        and json.loads(p[p.rindex('}, "') + 3:-len(")</script>")]) == CHE_RICORDA[1:], "una pagina con la memoria viaggia intera, e niente di suo parte prima", p[-300:])
+ver(not re.search(r"\?\.|\?\?|catch *\{|\|\|=|\basync\b", p[:p.rindex('}, "')]), "si legge anche su un telefono di qualche anno fa: se no la pagina resterebbe bianca")
+ver("<html><p>x" in pubblicate.da_aprire(b"<html><p>x", "", "")[0].decode() and "500 mila caratteri" in (RADICE / "app" / "strumenti_ai.py").read_text(encoding="utf-8") and pubblicate.MASSIMO_RICORDI == 500_000
+    and "UNA = 500000" in (RADICE / "static" / "app-online.js").read_text(encoding="utf-8"), "lo spazio per ogni app e' lo stesso numero per la pagina, per la cornice e per chi la scrive")
 pulita = lambda link: link in pubblicate._pulisci_html(f"<html><head>{link}</head></html>")  # noqa: E731
 ver(pulita('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>') and pulita('<link rel="stylesheet" href="https://x.example.com/a.css">') and not pulita('<link rel="preconnect" href="https://x.example.com">')
     and not pulita("<link href=//x.example.com rel='dns-prefetch'>"), "un «preparati» verso un sito che non arriverebbe si toglie, gli altri restano")
@@ -387,6 +396,53 @@ addEventListener("error", (x) => { e.errore = x.message; });
 </script></body></html>"""
 
 
+# Un'app che si comanda dalla cornice: le si manda del codice e risponde quanto vale.
+COMANDATA = """<!DOCTYPE html><html><head><title>NOME</title></head><body><script>
+const sentiti = [], ferma = localStorage.getItem("a");
+let estranei = 0;
+addEventListener("storage", (e) => sentiti.push([e.key, e.oldValue, e.newValue]));
+addEventListener("message", (e) => {
+  if (!e.data || !e.data.fai) return estranei++;
+  let r;
+  try { r = (0, eval)(e.data.fai); } catch (x) { r = "no: " + x.name; }
+  parent.postMessage({ fatto: e.data.n, r }, "*");
+});
+parent.postMessage({ dice: "pronta" }, "*");
+</script></body></html>"""
+# Una come le scrive un'AI: se la memoria da' errore la prima riga la ferma, e non si vede niente.
+SPESA = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Spesa</title></head><body><h1>Spesa</h1><button id="b">Aggiungi</button><ul id="l"></ul><script>
+const lista = JSON.parse(localStorage.getItem("spesa") || "[]");
+const mostra = () => { l.innerHTML = lista.map((x) => `<li>${x}</li>`).join(""); parent.postMessage({ dice: "lista:" + lista.join() }, "*"); };
+b.onclick = () => { lista.push("caffè ☕"); localStorage.setItem("spesa", JSON.stringify(lista)); mostra(); };
+mostra(); addEventListener("message", (e) => { if (e.data === "tocca") b.click(); });
+</script></body></html>"""
+# Quasi tutte le app partono da qui: «pagina pronta» e «pagina caricata» devono arrivare, una volta sola e in ordine.
+SEGNALI = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Segnali</title><script>const visti = [], v = (x) => visti.push(x); v("testa " + document.readyState);
+document.addEventListener("DOMContentLoaded", () => v("pronta")); addEventListener("load", () => { v("caricata " + document.readyState); setTimeout(() => parent.postMessage({ dice: visti.join() }, "*"), 300); });</script>
+<script src="data:text/javascript,v('libreria')"></script><script defer src="data:text/javascript,v('dopo')"></script><script type="module">v("modulo")</script></head>
+<body onload="v('body')"><p id="p">è qui</p><script>v(p.innerText + " " + document.compatMode)</script></body></html>"""
+VISTI = "testa loading,libreria,è qui CSS1Compat,dopo,modulo,pronta,caricata complete,body"
+# Le stesse cose chieste alla memoria di un'app e a quella vera del browser: devono dire lo stesso.
+USI = """(() => { const f = [], m = localStorage, p = (g) => { try { const r = g(); f.push(r === undefined ? "niente" : r); } catch (x) { f.push("no " + x.name); } }; m.clear();
+p(() => m.getItem("a")); p(() => m.setItem("a", 1)); p(() => m.getItem("a")); p(() => m.a + m["a"]); p(() => m.zzz); p(() => m.length); p(() => { m.b = { x: 1 }; return m.b; }); p(() => { m.setItem("n", null); return m.n; }); p(() => { m.setItem(7, undefined); return m[7]; });
+p(() => Object.keys(m).sort()); p(() => Object.entries(m).sort()); p(() => ["a" in m, "zzz" in m, "getItem" in m, m.hasOwnProperty("a"), m.hasOwnProperty("zzz")]); p(() => [delete m.a, m.getItem("a"), delete m.mai, m.length]); p(() => JSON.parse(JSON.stringify(m)).n);
+p(() => { const k = []; for (let i = 0; i < m.length; i++) k.push(m.key(i)); return k.sort(); }); p(() => [m.key(99), m.key(-1), m instanceof Storage, String(m), typeof m, m === window.localStorage, m.constructor.name]); p(() => { const k = []; for (const x in m) k.push(x); return k.sort(); });
+p(() => ({ ...m }).b); p(() => Storage.prototype.getItem.call(m, "b")); p(() => { const v = Storage.prototype.setItem; let n = 0; Storage.prototype.setItem = function (...x) { n++; return v.apply(this, x); }; m.setItem("q", "1"); Storage.prototype.setItem = v; return [n, m.q]; });
+p(() => { m.setItem("", "vuota"); return m.getItem(""); }); p(() => { m.setItem("e", "è €🍞\\u0000\\ud800"); return m.e.length; }); p(() => { m.removeItem("e"); m.removeItem("mai"); return m.e; }); p(() => { m.setItem("getItem", "x"); return typeof m.getItem; }); p(() => m.setItem("grande", "x".repeat(20000000)));
+p(() => { m.clear(); return [m.length, Object.keys(m)]; }); return JSON.stringify(f); })()"""
+
+
+@main.app.get("/prova-vuota", include_in_schema=False)
+def _prova_vuota():
+    return HTMLResponse("<!DOCTYPE html><title>vuota</title>")
+
+
+@main.app.get("/prova-sola/{app_id}", include_in_schema=False)
+def _prova_sola(app_id: str):
+    """La pagina senza nessuna cornice, come la apre un browser vecchio che non dice da dove viene."""
+    return HTMLResponse(pubblicate.da_aprire(pubblicate.leggi(app_id)[1], "", "")[0], headers={"Content-Security-Policy": "sandbox allow-scripts; " + pubblicate.CSP})
+
+
 @main.app.get("/prova-cornice/{app_id}", include_in_schema=False)
 def _prova_cornice(app_id: str):
     return HTMLResponse("<!DOCTYPE html><body><pre id='esito'>{}</pre><script>addEventListener('message',e=>{esito.textContent=JSON.stringify(e.data)})</script>"
@@ -411,7 +467,7 @@ async def aspetta(condizione, secondi: float = 15) -> None:
         await asyncio.sleep(0.05)
 
 
-async def tocchi(b, qui: str, nuovo: bool) -> None:
+async def tocchi(b, qui: str, nuovo: bool, pagina: str) -> None:
     """I collegamenti si aprono ancora toccandoli, in una scheda nuova: li apre la pagina, o la cornice di Jack dove la pagina non puo'."""
     s = await b.scheda()
     await s.manda("Page.addScriptToEvaluateOnNewDocument", source='window.__dice = []; addEventListener("message", (e) => { if (e.data && e.data.dice) __dice.push(e.data.dice); });')
@@ -427,7 +483,7 @@ async def tocchi(b, qui: str, nuovo: bool) -> None:
             await asyncio.sleep(0.05)
         return False
     bussate.clear()
-    await s.manda("Page.navigate", url=qui + pubblicate.pubblica("max", "Tocchi", TOCCHI)["url"])
+    await s.manda("Page.navigate", url=qui + pubblicate.pubblica("max", "Tocchi", pagina)["url"])
     ver(await dice("pronta", 20), "la pagina dei tocchi si apre")
     alto = await guarda("document.querySelector('iframe').getBoundingClientRect().top")
     await asyncio.sleep(0.5)
@@ -453,15 +509,138 @@ async def tocchi(b, qui: str, nuovo: bool) -> None:
     ver(len(json.loads(await asyncio.to_thread(b.schede))) == prima and "/deciso-dalla-pagina" not in bussate and "/bloccato" not in bussate, "una pagina di Jack di chi e' dentro non si apre da un'app", bussate)
 
 
+ASCOLTA = 'window.__dice = []; addEventListener("message", (e) => { if (e.data && e.data.dice) __dice.push(e.data.dice); if (e.data === "finita") window.__finita = true; if (e.data && e.data.modulo_js) window.__esito = e.data; });'
+
+
+async def memoria(b, qui: str) -> None:
+    """localStorage in un'app online: si usa come quello del browser, i dati si ritrovano, ognuna ha i suoi."""
+    schede = []
+
+    async def apri(u: str, detto: str = "pronta", browser: str = ""):
+        s = await b.scheda()
+        schede.append(s)
+        await s.manda("Page.addScriptToEvaluateOnNewDocument", source=ASCOLTA)
+        if browser:
+            await s.manda("Network.setUserAgentOverride", userAgent=browser)
+        await s.apri(qui + u, attesa=0, quando=f"(window.__dice || []).includes({json.dumps(detto)})")
+        return s
+
+    async def fai(s, codice: str):
+        return await s.valuta("""new Promise((ok) => { const n = Math.random();
+          addEventListener("message", function l(e) { if (e.data && e.data.fatto === n) { removeEventListener("message", l); ok(e.data.r); } });
+          document.querySelector("iframe").contentWindow.postMessage({ fai: %s, n }, "*"); setTimeout(() => ok("muta"), 8000); })""" % json.dumps(codice))
+
+    async def fino_a(s, codice: str, atteso):
+        fine = time.monotonic() + 10
+        while (r := await fai(s, codice)) != atteso and time.monotonic() < fine:
+            await asyncio.sleep(0.05)
+        return r
+    metti = lambda titolo, pagina: pubblicate.pubblica("max", titolo, pagina)  # noqa: E731
+    uno, due, tre, spesa = metti("Uno", COMANDATA.replace("NOME", "Uno")), metti("Due", COMANDATA.replace("NOME", "Due")), metti("Tre", COMANDATA.replace("NOME", "Tre")), metti("Spesa", SPESA)
+
+    async def la_spesa():
+        s = await apri(spesa["url"], "lista:")
+        for _ in range(2):
+            await s.valuta("document.querySelector('iframe').contentWindow.postMessage('tocca', '*')")
+        ver(await s.finche("__dice.includes('lista:caffè ☕,caffè ☕')") and not s.errori, "un'app che salva qualcosa parte e funziona", (await s.valuta("__dice"), s.errori))
+        s = await apri(spesa["url"], "lista:caffè ☕,caffè ☕")
+        ver(await s.valuta("__dice[0]") == "lista:caffè ☕,caffè ☕", "e riaperta ritrova quello che c'era", await s.valuta("__dice"))
+
+    async def due_schede():
+        s = await apri(uno["url"])
+        await s.valuta("__dice.length = 0")
+        await fai(s, "localStorage.setItem('a', '1'); localStorage.b = 'due'; location.reload()")
+        ver(await s.finche("__dice.includes('pronta')") and await fai(s, "ferma + JSON.stringify(localStorage)") == '1{"a":"1","b":"due"}', "ricaricata un attimo dopo aver scritto: c'e' tutto, dalla prima riga", await fai(s, "JSON.stringify(localStorage)"))
+        t = await apri(uno["url"])
+        await fai(t, "localStorage.setItem('a', '2'); localStorage.removeItem('b')")
+        attesa = '[{"a":"2"},[["a","1","2"],["b","due",null]],0]'
+        r = await fino_a(s, "JSON.stringify([localStorage, sentiti, estranei])", attesa)
+        ver(r == attesa, "cambiata in un'altra scheda: si aggiorna anche qui, e chi ascolta «storage» lo sente", r)
+        ver(await fai(t, "JSON.stringify([sentiti, estranei])") == "[[],0]", "chi ha scritto non se lo sente ridire", await fai(t, "JSON.stringify([sentiti, estranei])"))
+        await fai(t, "localStorage.clear()")
+        ver(await fino_a(s, "localStorage.length", 0) == 0 and await fai(t, "localStorage.length") == 0 and '"a"' not in await s.valuta(f"localStorage.getItem('app-online:{uno['id']}') || ''"), "svuotata di la': vuota anche qui, e non torna indietro")
+        # Un telefono addormenta le schede che stanno dietro: «i tuoi dati sono stati tolti» puo' arrivare quando ce ne sono gia' di nuovi
+        voce = f"localStorage.getItem('app-online:{uno['id']}')"
+        await fai(t, "localStorage.setItem('a', 'nuova')")
+        await t.finche(voce + ".includes('nuova')")
+        await t.valuta(f"dispatchEvent(new StorageEvent('storage', {{ key: 'app-online:{uno['id']}', oldValue: '1700000000000[[\"a\",\"vecchia\"]]', newValue: null }})); 1")
+        ver(await fai(t, "localStorage.a") == "nuova" and await t.valuta(voce + ".includes('nuova')"), "un avviso arrivato tardi non rimette i dati vecchi sopra quelli nuovi", await t.valuta(voce))
+
+    async def spazio():
+        s = await apri(due["url"])
+        ver(await fai(s, "JSON.stringify(localStorage)") == "{}", "un'altra app non vede i dati della prima", await fai(s, "JSON.stringify(localStorage)"))
+        ver(await fai(s, "localStorage.setItem('x', 'x'.repeat(500000))") == "no: QuotaExceededError" and await fai(s, "localStorage.setItem('x', 'x'.repeat(480000)); localStorage.setItem('x', 'y'.repeat(480000)); localStorage.length") == 1,
+            "troppa roba: lo dice come un browser, e quello che ci sta ci sta")
+        mia = "app-online:" + due["id"]
+        await s.finche(f"(localStorage.getItem('{mia}') || '').includes('yyy')")
+        # tante app grandi: restano le ultime usate, e quelle piccole
+        await s.valuta("for (const [k, quando, n] of [['vecchia', 1e12, 480000], ['piccola', 1e12, 90], ['media', 11e11, 480000], ['recente', 12e11, 480000]]) localStorage.setItem('app-online:' + k, quando + 'x'.repeat(n)); 1")
+        await fai(s, "localStorage.setItem('z', '1')")
+        ver(await s.finche("!localStorage.getItem('app-online:vecchia')") and await s.valuta(f"['piccola', 'media', 'recente'].every((k) => localStorage.getItem('app-online:' + k)) && localStorage.getItem('{mia}').includes('z')"),
+            "tutte insieme hanno un tetto: lascia il posto la grande che non si usa da piu' tempo", await s.valuta("Object.keys(localStorage)"))
+        t = await apri(tre["url"])
+        await t.valuta(f"localStorage.removeItem('{mia}')")  # come quando un'altra app ha bisogno di posto, ma questa e' ancora aperta di la'
+        ver(await t.finche(f"(localStorage.getItem('{mia}') || '').includes('yyy')"), "un'app aperta che perde il posto se lo riprende: chi la sta usando non perde niente")
+        # il browser e' pieno delle chat di Jack: sono una copia, si rifanno
+        await t.valuta("['media', 'recente'].forEach((k) => localStorage.removeItem('app-online:' + k)); localStorage.setItem('jack_misure', '1'); (() => { for (let n = 5e6; n > 0; n -= 5e4) try { localStorage.setItem('jack-cache-chat', 'x'.repeat(n)); return n; } catch {} })()")
+        await fai(t, "localStorage.setItem('nota', 'x'.repeat(200000))")
+        ver(await t.finche(f"(localStorage.getItem('app-online:{tre['id']}') || '').length > 200000") and await t.valuta("localStorage.getItem('jack_misure') === '1' && !localStorage.getItem('jack-cache-chat')"),
+            "spazio finito: se ne va la copia delle chat di Jack, non i dati dell'app ne' le scelte di Jack", await t.valuta("Object.keys(localStorage)"))
+
+    async def cornice_sbagliata():
+        # Chi scrive un'app potrebbe portare la propria cornice sulla pagina di un'altra (Chrome recente non glielo lascia fare: qui uno di prima)
+        s = await apri(due["url"], browser=CHROME.format(120))
+        await s.valuta("__dice.length = 0; document.querySelector('iframe').contentWindow.postMessage({ fai: \"location.href = '" + tre["url"] + "/pagina'\" }, '*')")
+        ver(await s.finche("__dice.includes('pronta')", 20) and await fai(s, "document.title + JSON.stringify(localStorage)") == "Tre{}", "nella cornice di un'altra parte lo stesso, ma non riceve i dati di nessuno")
+        await fai(s, "localStorage.setItem('segreto', 'mio')")
+        await asyncio.sleep(0.5)
+        ver("segreto" not in await s.valuta("JSON.stringify(localStorage)"), "e quello che ci si scrive non finisce all'altra")
+
+    async def senza_cornice():
+        s = await b.scheda()
+        schede.append(s)
+        await s.apri(f"{qui}/prova-sola/{spesa['id']}", attesa=0, quando="document.querySelector('#l')")
+        await s.valuta("b.click(); b.click()")
+        ver(await s.valuta("l.innerText") == "caffè ☕\ncaffè ☕", "aperta da sola, senza cornice: funziona finche' resta aperta", await s.valuta("document.body.innerText"))
+
+    async def come_quella_vera():
+        s = await b.scheda()   # «localhost»: un altro indirizzo, che ha la memoria per conto suo
+        await s.apri(qui.replace("127.0.0.1", "localhost") + "/prova-vuota", attesa=0)
+        t = await apri(metti("Usi", COMANDATA)["url"])
+        vera, mia = json.loads(await s.valuta(USI)), json.loads(await fai(t, USI))
+        ver(vera == mia and len(vera) > 20, "si usa come quella del browser", [(i, a, z) for i, (a, z) in enumerate(zip(vera, mia)) if a != z])
+        ver(await fai(t, "sessionStorage.setItem('s', 1); sessionStorage.s + localStorage.length") == "10", "anche sessionStorage, per conto suo")
+        senza = COMANDATA.replace('localStorage.getItem("a")', "0").replace('"storage"', '"st" + "orage"')   # non la nomina: parte come sempre
+        ver(not pubblicate._RICORDA.search(senza), "la pagina che non la nomina non la nomina davvero")
+        s = await apri(metti("Senza", senza)["url"])
+        ver(await fai(s, "localStorage.setItem('a', 1); localStorage.a + sessionStorage.length") == "10", "anche una libreria che la usa di nascosto non si ferma")
+
+    async def segnali():
+        for come, pagina in (("senza la memoria", SEGNALI), ("con la memoria", SEGNALI.replace("<title>", "<!-- localStorage --><title>"))):
+            s = await apri(metti("Segnali", pagina)["url"], VISTI)
+            ver(await s.valuta("(window.__dice || []).join('|')") == VISTI, f"«pagina pronta» arriva una volta sola e in ordine, {come}", await s.valuta("window.__dice"))
+    await asyncio.gather(la_spesa(), due_schede(), cornice_sbagliata(), senza_cornice(), come_quella_vera(), segnali())
+    await spazio()   # per ultima: riempie tutto
+    ver(not [e for s in schede for e in s.errori], "nessun errore nelle pagine", [e for s in schede for e in s.errori])
+
+
 async def col_browser() -> None:
+    con_memoria = lambda pagina: pagina.replace("<title>", "<!-- localStorage --><title>")  # noqa: E731 - la stessa pagina, che pero' parte dalla cornice
     ladra = pubblicate.pubblica("max", "Ladra", LADRA)["url"]
     normale = pubblicate.pubblica("max", "Normale", NORMALE)["id"]
     qui = f"http://127.0.0.1:{porta}"
     async with pilota.Browser() as b:
+        async def insieme(pagina: str):
+            """Le stesse prove, in un'altra scheda, per la pagina che ha la memoria."""
+            s = await b.scheda()
+            await s.manda("Page.addScriptToEvaluateOnNewDocument", source=ASCOLTA)
+            await s.apri(qui + pubblicate.pubblica("max", "Con la memoria", con_memoria(pagina))["url"])
+            return s
         s = await b.scheda()
         await s.manda("Page.addScriptToEvaluateOnNewDocument", source='addEventListener("message", (e) => { if (e.data === "finita") window.__finita = true; });')
         await s.apri(qui + ladra)
-        arrivata = await s.finche("window.__finita", 30)  # le ha provate tutte, e adesso scappa verso l'altro sito
+        m = await insieme(LADRA)
+        arrivata = await s.finche("window.__finita", 30) and await m.finche("window.__finita", 30)  # le ha provate tutte, e adesso scappa verso l'altro sito
         await asyncio.sleep(1.5)
         ver(arrivata and "Fatta con Jack" in await s.valuta("document.documentElement.outerHTML") and not bussate,
             "da una pagina online non esce niente verso un altro sito", (arrivata, bussate))
@@ -479,7 +658,8 @@ async def col_browser() -> None:
         furba = pubblicate.pubblica("max", "Furba", FURBA)["url"]
         if nuovo:
             await s.apri(qui + furba)
-            arrivata = await s.finche("window.__finita", 30)
+            m = await insieme(FURBA)
+            arrivata = await s.finche("window.__finita", 30) and await m.finche("window.__finita", 30)
             await asyncio.sleep(2)
             ver(arrivata and not porte.passati, "nemmeno dalle strade che la CSP non vede, e dalle cornici che si crea da sola", (arrivata, porte.passati))
         dal, pubblicate._CHIUDE_DAL = pubblicate._CHIUDE_DAL, 9999  # la controprova: senza l'elenco dei siti uscirebbe
@@ -487,12 +667,17 @@ async def col_browser() -> None:
         await aspetta(lambda: len(porte.passati) >= 3)
         pubblicate._CHIUDE_DAL = dal
         ver(len(porte.passati) >= 3 and "filo" not in porte.passati, "controprova: senza l'elenco uscirebbe, ma il filo diretto dalla pagina no", porte.passati)
-        await tocchi(b, qui, nuovo)
+        await tocchi(b, qui, nuovo, TOCCHI)
+        await tocchi(b, qui, nuovo, con_memoria(TOCCHI))
         await s.apri(f"{qui}/prova-cornice/{normale}")
         await s.finche("esito.textContent.includes('modulo_js')", 60)
         e = await s.valuta("JSON.parse(esito.textContent)")
-        ver(e == {"stile": "rgb(1, 2, 3)", "eval": 42, "immagine": 7, "operaio": 42, "modulo": "4", "tela": True, "modulo_js": 9},
-            "un'app normale funziona come prima", e)
+        funziona = {"stile": "rgb(1, 2, 3)", "eval": 42, "immagine": 7, "operaio": 42, "modulo": "4", "tela": True, "modulo_js": 9}
+        ver(e == funziona, "un'app normale funziona come prima", e)
+        m = await insieme(NORMALE)
+        await m.finche("window.__esito", 60)
+        ver(await m.valuta("window.__esito") == funziona, "e lo stesso una con la memoria", await m.valuta("window.__esito"))
+        await memoria(b, qui)
 
 
 if pilota.si_puo():
