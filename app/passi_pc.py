@@ -14,7 +14,7 @@ import json
 import re
 import secrets
 
-from . import elenco_visto, estranei, fine_lavoro, pc_pagina, ragionamento
+from . import elenco_visto, estranei, fine_lavoro, pc_pagina, ragionamento, strumento_giusto
 
 NOME = "pc_passi"
 MASSIMO = 20
@@ -41,6 +41,10 @@ _GIA_LO_FA = {"leggi", "guarda", "controlla", "verifica", "elenca", "elementi", 
              "pc_browser_leggi", "pc_browser_elementi", "leggi_pagina", "leggi pagina"}
 _CHIAVI = ("numero", "punti", "nome", "testo", "invio", "sostituisci", "tasti", "direzione", "quantita", "x", "y", "doppio", "tasto", "mi_aspetto", "manda_a",
            "browser", "profilo", "sparisce", "secondi", "file", "spiegazione", "acceso", "voce")
+_ALTRE_CHIAVI = {"text": "testo", "valore": "testo", "value": "testo", "contenuto": "testo", "content": "testo", "name": "nome", "campo": "nome", "field": "nome", "label": "nome",
+                 "etichetta": "nome", "elemento": "nome", "element": "nome", "number": "numero", "keys": "tasti", "key": "tasti", "action": "fai", "gesto": "fai", "enter": "invio",
+                 "submit": "invio"}
+_NOTE = dict.fromkeys((*_CHIAVI, "fai", "azione", "cosa", "url"))
 # «NON si vede» quello che ci si aspettava; la pagina vuole qualcosa dall'utente; un avviso chiede OK o Annulla.
 _NON_TORNA = re.compile(r"(?m)che ti aspettavi, NON si vede|TOCCA ALL'UTENTE|ha aperto una finestrella e aspetta una risposta|\(NON ANCORA:|^PAUSA|"
                         r"ATTENZIONE: il campo|forse non e' finito in un campo")
@@ -141,6 +145,12 @@ def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
     return nome, a
 
 
+def _chiavi(passo: dict) -> dict:
+    """I dati di un gesto coi nomi di Jack: «text» e «testro» sono «testo»."""
+    passo = {(_ALTRE_CHIAVI[k] if k in _ALTRE_CHIAVI and passo.get(_ALTRE_CHIAVI[k]) in (None, "", []) else k): v for k, v in passo.items()}
+    return passo if all(k in _NOTE for k in passo) else strumento_giusto.chiavi(passo, _NOTE)
+
+
 def _e_una_scelta(passo: dict, chiesto) -> bool:
     """«scrivi, nome: Azienda», senza testo: se di «azienda» ha parlato l'utente e' un pallino da scegliere, non un campo da lasciare vuoto. Saltandolo, un cliente e' stato salvato
     come privato (24/12/2026). Se invece e' proprio un campo di testo, un clic non cambia niente."""
@@ -199,9 +209,10 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         return "Errore: in «passi» serve l'elenco dei gesti, es. [{\"fai\": \"scrivi\", \"nome\": \"Nome\", \"testo\": \"Mario\"}, {\"fai\": \"clicca\", \"nome\": \"Avanti\"}]."
     if len(passi) > MASSIMO:
         return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
-    dove, quaderno = _dove(argomenti), stato.get("quaderno")
+    dove, quaderno, passi = _dove(argomenti), stato.get("quaderno"), [_chiavi(p) for p in passi]
     passi = [{**p, "fai": "scrivi"} if _apre_una_tendina(stato, dove, argomenti.get("mano"), p) else p for p in passi]
-    passi = [{"fai": "spunta", "nome": p["nome"]} if _e_una_scelta(p, estranei.chiesto(stato)) else p for p in passi]
+    passi = [{"fai": "spunta", "nome": p["nome"]} if _e_una_scelta(p, estranei.chiesto(stato)) and elenco_visto.tipo(stato, dove, argomenti.get("mano"), p) not in elenco_visto.SI_SCRIVE else p
+             for p in passi]
     if not any(p.get("fai") == "spunta" for p in passi):
         scelte = [str(p.get("nome") or p.get("numero"))[:40] for p in passi if _niente_da_scrivere(p) and elenco_visto.tipo(stato, dove, argomenti.get("mano"), p) == "scelta"]
         if scelte:   # saltandola, il cliente finiva salvato col tipo sbagliato

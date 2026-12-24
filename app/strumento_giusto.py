@@ -35,12 +35,26 @@ def _ci_sta(dato: dict, valore) -> bool:
     return isinstance(valore, list) if vuole == "array" else vuole == "string" and isinstance(valore, (str, int, float)) and not isinstance(valore, bool)
 
 
+def chiavi(a: dict, note) -> dict:
+    """«testro» e' «testo»: il nome di un dato scritto male torna quello giusto, se quel posto e' vuoto. Una scheda cliente e' rimasta senza niente dentro per una lettera di troppo, e il
+    programma ha risposto che mancavano nome e telefono (24/12/2026)."""
+    fuori = dict(a)
+    for k in [k for k in a if k not in note]:
+        liberi = [n for n in note if not _pieno(fuori.get(n))]
+        chiave = str(k).strip().lower()
+        if giusta := chiave if chiave in liberi else next(iter(difflib.get_close_matches(chiave, liberi, 1, 0.8)), ""):
+            fuori[giusta] = fuori.pop(k)
+    return fuori
+
+
 def argomenti(t: dict, a: dict) -> dict:
     """Gli stessi dati, con i nomi che lo strumento conosce: «nome» invece di «cosa» in pc_apri, «finestra» invece di «porta_davanti». Si tocca solo quando
     c'e' un dato solo che lo strumento non conosce e un posto solo dove puo' andare."""
     suoi = _dati(t)
     if not isinstance(a, dict) or not suoi:
         return a
+    if any(k not in suoi and k not in _DI_TUTTI for k in a):
+        a = chiavi(a, {**suoi, **dict.fromkeys(_DI_TUTTI)})
     estranei = [k for k, v in a.items() if k not in suoi and k not in _DI_TUTTI and _pieno(v)]
     if len(estranei) != 1:
         return a

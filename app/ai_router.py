@@ -57,6 +57,7 @@ from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa 
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
 from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
+from . import dato_rimasto  # prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra?
 from . import negozio  # «le scarpe piu' economiche che hanno il 43»: la taglia sta nella pagina di ogni prodotto, e si guarda in fila
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import parole_pc  # «Kaufen», «Enviar», «Suchen»: i pulsanti e le caselle nelle lingue di Jack
@@ -5458,13 +5459,15 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if nome == passi_pc.NOME:
         fila = await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
         return fila + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila)
-    if not argomenti.get("serie"):   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
+    if not argomenti.get("serie") or nome == "pc_browser_apri":   # dentro una fila l'ha gia' fatto passi_pc, con l'elenco che c'era all'inizio
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
     if gia := elenco_visto.gia_li(stato, nome, argomenti):
         return gia
     if no := non_chiesto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole Photoshop, che qui non c'e': non se ne prova un altro
         return no
     if no := negozio.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole il 43, e l'AI stava prendendo il 42
+        return no
+    if no := dato_rimasto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # sta per premere «Salva», e «Città» e' ancora vuoto
         return no
     if opera := lavoro_pc.da_dipingere(stato, nome, argomenti, estranei.chiesto(stato), str(pc.get("sistema") or "")):   # «disegna una casa»: a mano non viene, la dipinge pc_disegna_testo
         if isinstance(opera, str):
@@ -5473,6 +5476,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     esito = await _un_gesto(stato, pc, nome, argomenti, modo)
     esito = await negozio.avanti(stato, nome, argomenti, esito, estranei.chiesto(stato), lambda n, a: _un_gesto(stato, pc, n, a, modo))
     negozio.segna(stato, nome, esito)
+    dato_rimasto.segna(stato, nome, argomenti, esito)
     if nome == "pc_apri":
         non_chiesto.manca(stato, str(argomenti.get("cosa") or ""), esito, estranei.chiesto(stato))
     non_chiesto.aperto(stato, nome, argomenti, esito)
@@ -5838,6 +5842,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         return (f"Jack su {pc['nome']} e' una versione vecchia, senza il browser di Jack: usa pc_apri e gli altri "
                 "strumenti dello schermo, e di' all'utente che riaprendo Jack per Windows si aggiorna.")
     elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
+    if nome == "pc_browser_apri":
+        argomenti = {**argomenti, "url": elenco_visto.indirizzo(argomenti.get("url") or argomenti.get("cosa"), estranei.chiesto(stato))}
     if nome == "pc_browser_chiudi" and lavoro_pc.la_vuole_vedere(stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")):
         return "LASCIATA APERTA: l'utente ha chiesto di aprirla, e vuole vederla. Va bene cosi': se hai finito, rispondi."
     if nome == "pc_browser_clicca" and permessi_pc.non_paga(argomenti.get("nome"), chi=gesti_delicati.IL_BROWSER_DI_JACK):

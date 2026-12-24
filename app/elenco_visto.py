@@ -11,6 +11,7 @@ Sta sul server: vale per ogni computer, anche con un Jack di prima. I permessi, 
 from __future__ import annotations
 
 import re
+from urllib.parse import quote_plus, unquote
 
 from . import pc_pagina
 
@@ -19,6 +20,8 @@ _CAMPI = ("campo di testo", "area di testo")
 _SI_SPUNTA = ("casella", "scelta")
 _RIGA = re.compile(r"(?m)^[ \t]*(\d{1,4})\. (pulsante|campo di testo|area di testo|campo file|link|voce di elenco|voce di menu|voce|scheda|casella|scelta|menu a tendina|cursore|riga|testo): (.*)$")
 _CONTIENE = re.compile(r" \(contiene «(.*?)»\)")
+_COM_E = re.compile(r"\(((?:non )?(?:spuntata|scelta)|a meta')\)")
+_TITOLO = re.compile(r"(?:Adesso, finestra|Finestra|Browser di Jack, mano \d{1,3}:|Mano \d{1,3}:) «(?P<t>[^»\n]{0,300})»(?: \((?P<u>https?://[^\s)]{1,600})\))?")
 _SOLO_NUMERO = re.compile(r"(?i)^\s*(?:n(?:umero|\.|°)?\s*|#\s*)?(\d{1,4})\s*[.):]?\s*$")
 _COL_NUMERO = re.compile(r"^\s*(\d{1,4})\.\s+\S")
 _CLICCA = {"pc_browser_clicca": "pc_browser_scrivi", "pc_clicca_elemento": "pc_scrivi_testo"}
@@ -41,8 +44,12 @@ def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> Non
         return
     testo, nuovo = str(esito.get("testo") or esito.get("errore") or ""), {}
     for m in _RIGA.finditer(testo):
-        dentro = _CONTIENE.search(m[3])
+        dentro = _CONTIENE.search(m[3]) or (_COM_E.search(m[3]) if m[2] in _SI_SPUNTA else None)
         nuovo.setdefault(int(m[1]), (m[2], _nome(m[3]), dentro[1] if dentro else ""))
+    if titolo := _TITOLO.match(testo[testo.rfind("\n\nAdesso, finestra «") + 1:].lstrip() if "\n\nAdesso, finestra «" in testo else testo):
+        chi = _chiave(azione, pc, a)
+        stato["titoli_pc"] = [*(stato.get("titoli_pc") or [])[-5:], (titolo["t"] or "")[:200]]
+        stato.setdefault("dove_pc", {})[chi] = titolo["u"] or ""
     if not nuovo:
         return
     tutti, chi = stato.setdefault("elenchi_pc", {}), _chiave(azione, pc, a)
@@ -88,10 +95,94 @@ def _senza_tipo(nome) -> str:
     return m[3] if m else str(nome or "")
 
 
+def _casa(indirizzo: str) -> str:
+    return re.sub(r"^www\.", "", re.sub(r"(?i)^https?://", "", str(indirizzo or "")).split("/")[0].lower())
+
+
+def _un_link_della_pagina(stato: dict, a: dict) -> tuple[str, dict] | None:
+    """«apri Corsa», e «Corsa» e' un link del sito che ha davanti: si clicca. Prima lo si cercava su internet, e si usciva dal sito; un'altra volta l'AI ha inventato l'indirizzo
+    «…/Corsa», e la pagina non esisteva (24/12/2026)."""
+    cosa, elenco = " ".join(str(a.get("url") or a.get("cosa") or "").split()), _elenco(stato, "pc_browser_apri", a)
+    if not elenco or not 2 < len(cosa) <= 200:
+        return None
+    if re.match(r"(?i)https?://|www\.", cosa) or " " not in cosa and re.search(r"\.[a-z]{2,}(?:[:/]|$)", cosa, re.I):
+        m = re.fullmatch(r"(?i)(?:https?://)?([^/\s]+)/([^/?#\s]+)/?", cosa)
+        if not m or _casa(m[1]) != _casa((stato.get("dove_pc") or {}).get(_chiave("pc_browser_apri", str(stato.get("pc_id") or ""), a))):
+            return None
+        cosa = re.sub(r"(?i)\.(?:html?|php|aspx?)$", "", unquote(m[2])).replace("-", " ").replace("_", " ")
+    suoi = [(n, v[1]) for n, v in elenco.items() if v[0] == "link" and pc_pagina.corto(v[1]) == pc_pagina.corto(cosa)]
+    if not suoi:
+        return None
+    return "pc_browser_clicca", {**{k: v for k, v in a.items() if k in ("mano", "pc", "spiegazione", "mi_aspetto", "serie")}, "mano": a.get("mano") or 1, "numero": suoi[0][0], "nome": suoi[0][1]}
+
+
+_SCRIVO = re.compile(r"(?i)\b(?:scriv(?:o|ere|erci|iamo)|digit(?:o|are)|inserisco|inserire|cerc(?:o|are)|typ(?:e|ing)|writ(?:e|ing)|enter(?:ing)?|search(?:ing)? for|escrib(?:o|ir)|busc(?:o|ar)|"
+                     r"écrire|j'écris|taper|cherch(?:e|er)|schreiben?|eingeben|suchen?|escrev(?:o|er))\b\s*(?:(?:il |la |lo |l'|the |le |el |das |den |o |a )?"
+                     r"(?:parola|testo|nome|termine|indirizzo|frase|citt[aà]|word|text|name|term|mot|texte|nom|palabra|texto|nombre|wort|begriff)\s+)?(.{1,160})")
+_FRA_VIRGOLETTE = re.compile(r"[\"“«]([^\"”»\n]{1,120})[\"”»]|'([^'\n]{2,120})'(?!\w)")
+_FIN_QUI = re.compile(r"[.,;:()\n]|\s(?:nel|nella|nello|nell'|in|sul|sulla|su|e|poi|per|come|and|into|on|to|for|en|dans|et|pour|y|para|im|und|no|na)\s")
+
+
+def da_scrivere(spiegazione, chiesto) -> str:
+    """«Clicco sulla casella di ricerca per scrivere "Sabaudia"»: che cosa ci va lo dice gia' la spiegazione. Un'AI vera ha cliccato sei volte la stessa casella, spiegando ogni volta che
+    ci avrebbe scritto Sabaudia (24/12/2026). Senza virgolette vale solo se quelle parole le ha dette l'utente. "" = non lo dice."""
+    m = _SCRIVO.search(" ".join(str(spiegazione or "").split())[:400])
+    if not m:
+        return ""
+    if q := _FRA_VIRGOLETTE.match(m[1]):
+        return (q[1] or q[2]).strip()
+    detto = _FIN_QUI.split(m[1], maxsplit=1)[0].strip()
+    return detto if len(detto) > 1 and re.search(r"[A-ZÀ-Þ0-9@]", detto) and re.search(rf"(?<!\w){re.escape(pc_pagina.piano(detto))}(?!\w)", pc_pagina.piano(chiesto)) else ""
+
+
+_WIKIPEDIA = re.compile(r"(?i)(?:https?://)?(?:www\.)?wikipedia(?:\.(?:org|com|it))?/?")
+_CERCA_LI = re.compile(r"\b[Cc]erca(?:mi|ci)?\s+(?:su wikipedia\s+)?(?:la (?:voce|pagina)\s+(?:di |su )?)?[«\"“]?([A-ZÀ-Þ][\w'’.-]*(?:\s+(?:di|del|della|dei|da|de|d'|[A-ZÀ-Þ][\w'’.-]*)){0,5})")
+_ITALIANO = re.compile(r"(?i)\b(?:di|il|lo|la|gli|che|nel|nella|sul|per|con|una|dimmi|cerca|apri|vai|quanti|quante|quanto|qual[ei]?|cos'?e?|perch[eé]|come)\b")
+
+
+def indirizzo(cosa, chiesto) -> str:
+    """L'indirizzo da aprire. «wikipedia.org» e' la pagina delle lingue: chi scrive in italiano vuole quella italiana, e se ha detto che cosa cercare ci si va diretti."""
+    cosa = str(cosa or "")
+    if not _WIKIPEDIA.fullmatch(cosa.strip()) or not isinstance(chiesto, str) or len(_ITALIANO.findall(chiesto)) < min(2, len(chiesto.split()) // 2):
+        return cosa
+    voce = _CERCA_LI.search(chiesto)
+    voce = re.sub(r"(?:\s+(?:di|del|della|dei|da|de|d'))+$", "", voce[1]) if voce else ""
+    return "https://it.wikipedia.org/" + (f"w/index.php?search={quote_plus(voce)}" if voce and pc_pagina.piano(voce) != "wikipedia" else "")
+
+
+_PROGRAMMA = re.compile(r"(?i)gestional|programm|\bexcel\b|\bword\b|blocco note|notepad|calcolatric|\bpaint\b|whatsapp|\bfinestr|\bdesktop\b|cartell|schermo")
+
+
+def _chiesto(stato: dict) -> str:
+    from . import estranei   # solo qui: negozio.py si prova anche coi pochi pezzi che ci sono sul PC
+
+    return estranei.chiesto(stato) or ""
+
+
+def _guarda_il_sito(stato: dict, a: dict) -> tuple[str, dict] | None:
+    """«pc_elementi», e l'ultima cosa toccata e' una pagina nel browser di Jack: vuole rivedere quella. Dalla finestra arrivavano i pulsanti di Chrome, coi numeri di un altro elenco
+    (24/12/2026). Se lo richiede subito, o se nella richiesta c'e' anche un programma, si guarda lo schermo."""
+    davanti = stato.get("elenco_davanti") or ("",)
+    if davanti[0] != "browser" or any(a.get(k) for k in ("cerca", "finestra")) or stato.get("gia_nel_sito") or _PROGRAMMA.search(_chiesto(stato)):
+        return None
+    stato["gia_nel_sito"] = True
+    return "pc_browser_elementi", {**{k: a[k] for k in ("pc", "spiegazione") if a.get(k)}, "mano": _intero(davanti[2]) or 1}
+
+
 def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -> tuple[str, dict]:
     """(lo strumento, i suoi dati) come li intendeva l'AI. «dopo»: i dati del gesto seguente, dentro una fila."""
+    if nome == "pc_elementi" and isinstance(argomenti, dict):
+        return _guarda_il_sito(stato, argomenti) or (nome, argomenti)
+    if nome != "pc_browser_elementi":
+        stato.pop("gia_nel_sito", None)
+    if nome == "pc_browser_apri" and isinstance(argomenti, dict):
+        return _un_link_della_pagina(stato, argomenti) or (nome, argomenti)
     if nome not in _CLICCA and nome not in _CLICCA.values() or not isinstance(argomenti, dict):
         return nome, argomenti
+    if nome in _CLICCA and not any(argomenti.get(k) for k in ("testo", "voce", "doppio", "x", "mi_aspetto")) and _di_chi(_elenco(stato, nome, argomenti), argomenti, True)[1] in (*_CAMPI, ""):
+        # Se quello che clicca non e' nell'elenco (lo copre un riquadro) il testo va avanti lo stesso: il PC lo usa solo se e' un campo.
+        if (detto := da_scrivere(argomenti.get("spiegazione"), _chiesto(stato))) and pc_pagina.corto(detto) != pc_pagina.corto(_senza_tipo(argomenti.get("nome"))):
+            argomenti = {**argomenti, "testo": detto}
     elenco, a = _elenco(stato, nome, argomenti), dict(argomenti)
     if not elenco:
         return nome, argomenti
@@ -127,8 +218,11 @@ def tipo(stato: dict, dove: str, mano, a: dict) -> str:
     return _di_chi(_elenco(stato, nome, {"mano": mano}), a, False)[1]
 
 
-def _come(nome: str, a: dict, numero: int) -> str:
-    chi = f"numero {numero} e «testo»"
+_CURSORE_LI = re.compile(r"il cursore e' in «")   # lo dice pc_browser dopo il clic in un campo
+
+
+def _come(nome: str, a: dict, numero: int, suo: str = "") -> str:
+    chi = f"numero {numero} e «testo»" if numero else f"nome «{suo[:60]}» e «testo»"
     return (f"pc_browser_scrivi con mano {a.get('mano') or 1}, {chi}" if nome == "pc_browser_clicca" else f"pc_scrivi_testo con {chi}") + "; piu' campi insieme: pc_passi, uno «scrivi» per campo"
 
 
@@ -137,9 +231,10 @@ def gia_li(stato: dict, nome: str, a: dict) -> str:
     if nome not in _CLICCA or a.get("doppio") or a.get("serie") or str(a.get("tasto") or "").lower()[:5] in ("destr", "right"):
         return ""
     numero, tipo, suo, _dentro = _di_chi(_elenco(stato, nome, a), a, True)
-    if tipo not in _CAMPI or stato.get("clic_nel_campo") != (nome, str(a.get("mano") or 1), suo):
+    suo = suo or " ".join(str(a.get("nome") or "").split())
+    if tipo not in (*_CAMPI, "") or not suo or stato.get("clic_nel_campo") != (nome, str(a.get("mano") or 1), pc_pagina.corto(suo)) or a.get("testo"):
         return ""
-    return f"NON RIFATTO: il cursore e' gia' in «{suo[:60]}», un altro clic non cambia niente. Adesso scrivici: {_come(nome, a, numero)}."
+    return f"NON RIFATTO: il cursore e' gia' in «{suo[:60]}», un altro clic non cambia niente. Adesso scrivici: {_come(nome, a, numero, suo)}."
 
 
 def nota(stato: dict, nome: str, a: dict, testo: str) -> str:
@@ -148,7 +243,9 @@ def nota(stato: dict, nome: str, a: dict, testo: str) -> str:
     if nome not in _CLICCA or testo.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "SENZA EFFETTO")):
         return ""
     numero, tipo, suo, _dentro = _di_chi(_elenco(stato, nome, a), a, True)
-    if tipo not in _CAMPI or a.get("doppio"):
+    if not tipo and a.get("nome") and _CURSORE_LI.search(testo[:1500]):   # sta sotto un riquadro: nell'elenco non c'e', ma il PC dice che e' un campo
+        numero, tipo, suo = 0, _CAMPI[0], " ".join(str(a["nome"]).split())
+    if tipo not in _CAMPI or a.get("doppio") or a.get("testo"):
         return ""
-    stato["clic_nel_campo"] = (nome, str(a.get("mano") or 1), suo)
-    return "" if a.get("serie") else f"\n(Il cursore e' in «{suo[:60]}». Per scriverci: {_come(nome, a, numero)}. Il clic prima non serve.)"
+    stato["clic_nel_campo"] = (nome, str(a.get("mano") or 1), pc_pagina.corto(suo))
+    return "" if a.get("serie") else f"\n(Il cursore e' in «{suo[:60]}». Per scriverci: {_come(nome, a, numero, suo)}. Il clic prima non serve.)"

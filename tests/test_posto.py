@@ -179,6 +179,7 @@ posto._titolo = lambda n: S.titolo(n)
 posto._zona = lambda n: S.fin[n]["zona"] if n in S.fin else None
 posto._esiste = lambda n: n in S.fin
 posto._sua_domanda = lambda davanti, n: next((k for k, f in S.fin.items() if f["di"] == n), 0)
+posto.bloccata_da = lambda n: posto._sua_domanda(0, n)   # quella vera chiede a Windows, e su Linux Windows non c'e'
 posto._programma = lambda n: S.fin[n]["exe"] if n in S.fin else ""
 posto._mostra_scheda = mostra_scheda
 posto._scatta = lambda geo: posto._piccola(_foto_finta())
