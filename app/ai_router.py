@@ -2899,6 +2899,8 @@ async def chat_completion(
                 sicure, forse = manuale.scelte(lettere.di_cosa_parla(chiesto), history, vocale)
             sicure = emergenze.con_la_sua(chiesto, sicure, bool(history))
         dal_manuale = manuale.testo(sicure) + (lettere.accanto(dillo if vocale else "") if lettera and sicure and (vocale or not dillo) else "")
+        if lettera and sicure and premesse.da_per_vero(chiesto):   # «con un mese di preavviso, tanto basta, no?»: la frase in cima diceva sei mesi, e la lettera uno
+            dal_manuale += premesse.SE_NON_E_COSI
     # «Un invito per il 31 giugno», «cerco una ragazza sotto i 30 anni per il bar»: quello che non torna si dice prima (premesse.py, 24/12/2026).
     storte = premesse.trova(chiesto, adesso_da_lui.date()) if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or sul_suo or luogo_pc or progetto_codice
                                                                                                                               or _IN_LAVORO.get() or _MANO.get())) else []
