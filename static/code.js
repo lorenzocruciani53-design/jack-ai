@@ -516,13 +516,16 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
   // Quello che si avvia gira in una pagina vuota del server (/code/riquadro, app/rotte_code.py), isolata e con regole sue: in una cornice
   // scritta qui (srcdoc) avrebbe quelle delle pagine di Jack, dove gira solo il codice di Jack. E' la pagina a chiedere cosa mostrare,
   // anche quando il programma la ricarica. nonArriva: senza rete, al suo posto c'e' la pagina d'errore del browser, che non chiede niente.
-  const RIQUADRO = "/code/riquadro?v=1";
-  function faiGirare(cornice, html, nonArriva) {
+  // di: il progetto. Se quello che si avvia usa localStorage aspetta i suoi dati, un attimo, e li ritrova al prossimo «Avvia» (tieniRicordi, jackcode.js).
+  const RIQUADRO = "/code/riquadro?v=2";
+  function faiGirare(cornice, html, nonArriva, di) {
     window.removeEventListener("message", cornice.chiede);
+    const ricorda = !!di && /storage|localforage|persist/i.test(html);
     cornice.chiede = (e) => {
       if (e.source !== cornice.contentWindow || e.data !== "riquadro") return;
       cornice.onload = null;
-      e.source.postMessage({ riquadro: "<!DOCTYPE html>" + html }, "*");
+      if (di) (cornice.ricordi = cornice.ricordi || window.tieniRicordi(cornice))(di, "/code/riquadro");
+      e.source.postMessage({ riquadro: "<!DOCTYPE html>" + html, ricorda }, "*");
     };
     window.addEventListener("message", cornice.chiede);
     const mio = cornice.onload = () => setTimeout(() => cornice.onload === mio && nonArriva(), 1500);
@@ -548,12 +551,12 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
     if (ext === "html" || ext === "htm") {
       cornice.hidden = false;
       pannello.classList.remove("solo-console");
-      faiGirare(cornice, paginaWeb(p), anteprimaAssente);
+      faiGirare(cornice, paginaWeb(p), anteprimaAssente, progetto.id);
     } else if (ext === "js") {
       cornice.hidden = true;
       pannello.classList.add("solo-console");
       scriviConsole("info", `▶ ${p}`);
-      faiGirare(cornice, `<meta charset="utf-8">${SPIA}<script>\n${chiudiScript(file.get(p).testo)}\n<\/script>`, anteprimaAssente);
+      faiGirare(cornice, `<meta charset="utf-8">${SPIA}<script>\n${chiudiScript(file.get(p).testo)}\n<\/script>`, anteprimaAssente, progetto.id);
     } else if (ext === "py") {
       cornice.hidden = true;
       pannello.classList.add("solo-console");

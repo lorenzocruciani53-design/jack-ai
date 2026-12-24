@@ -592,15 +592,16 @@ CONFRONTA = """
 Questa volta fai un lavoro preciso, un passo alla volta: prendi ogni data, orario, durata, quantità, numero di persone, capienza, prezzo e limite del materiale, e confrontalo con quello che dicono gli ALTRI file e la persona sulla stessa cosa. Segnala solo i punti in cui due di questi non possono stare insieme, un limite è superato, un periodo resta scoperto o un compito non ce l'ha nessuno."""
 
 RILEGGI = """Un controllore ha trovato questi problemi nel progetto di una persona. Prima di dirglielo, decidi per ognuno se è vero. Sii severo: un falso allarme le fa perdere fiducia.
-Di' "no" se: le frasi citate parlano di cose diverse; sono due offerte tra cui scegliere; le voci sommate non vanno sommate (una è già compresa nell'altra, sono alternative, una è IVA inclusa e l'altra no); una frase più recente ha già risolto; la data non è davvero un problema; la cosa che «manca» non è indispensabile, è ovvia o è un consiglio generico; è solo un pregio o un difetto di una delle offerte da confrontare; è un costo già scritto chiaro che resta dentro il limite; il limite è rispettato, anche per poco (54 posti per 52 persone bastano); si supera solo prendendo la più cara tra due possibilità dello stesso documento (200 copie o 300 copie), e con l'altra ci si sta; il titolo dice più di quello che dicono le frasi, o dice lui stesso che è tutto a posto; è lo stesso problema di uno prima nell'elenco.
+Di' "no" se: le frasi citate parlano di cose diverse; sono due offerte tra cui scegliere; le voci sommate non vanno sommate (una è già compresa nell'altra, sono alternative, una è IVA inclusa e l'altra no); una frase più recente ha già risolto; la data non è davvero un problema; la cosa che «manca» non è indispensabile, è ovvia o è un consiglio generico; è solo un pregio o un difetto di una delle offerte da confrontare; è un costo già scritto chiaro che resta dentro il limite; il limite è rispettato, anche per poco (54 posti per 52 persone bastano); si supera solo prendendo la più cara tra due possibilità dello stesso documento (200 copie o 300 copie), e con l'altra ci si sta; il titolo dice più di quello che dicono le frasi, o dice lui stesso che è tutto a posto.
+Di' "doppio" se è lo stesso problema di un altro dell'elenco, e in "di" scrivi il numero dell'altro: succede spesso. Tieni quello scritto meglio e giudicalo per quello che è, come se l'altro non ci fosse; mai "no" solo perché si ripete.
 Di' "forse" se può essere vero ma dalle frasi non si capisce del tutto. Di' "si" solo se è chiaro.
 """ + _REGOLE + """
 Per ognuno ragiona prima in "perche", rifacendo il confronto con le frasi davanti (stessa cosa? stesso periodo? stesse persone?), e solo dopo scrivi il "voto", che deve dire la stessa cosa del ragionamento: se scrivi che non è un problema o che dipende da qualcosa che non sai, il voto non è "si".
-Rispondi SOLO con {"voti": [{"n": 1, "perche": "...", "voto": "si"}, ...]}, uno per ogni problema."""
+Rispondi SOLO con {"voti": [{"n": 1, "perche": "...", "voto": "si"}, {"n": 2, "perche": "...", "voto": "doppio", "di": 1}, ...]}, uno per ogni problema."""
 
 DUBBI = """Un controllore ha dei dubbi su questi problemi, trovati nel progetto di una persona. Decidi tu, guardando solo le frasi citate.
 Di' "si" se le frasi, lette insieme, mostrano un fatto preciso che non va d'accordo: due quantità diverse per la stessa cosa (30 oggetti da esporre e 20 ordinati), un orario impossibile, un posto troppo piccolo, un impegno che nessuno ha preso, una cosa obbligatoria saltata. Basta che la persona farebbe bene a controllare: non serve essere certi che non ci sia una spiegazione.
-Di' "no" se è solo una possibilità («potrebbe non farcela»), se il problema nasce da un'informazione che manca o che nessuno ha chiesto, se è una scelta della persona, se è un consiglio o se è lo stesso problema di uno prima.
+Di' "no" se è solo una possibilità («potrebbe non farcela»), se il problema nasce da un'informazione che manca o che nessuno ha chiesto, se è una scelta della persona, o se è un consiglio. Se due sono lo stesso problema, giudica il primo per quello che è e di' "no" solo al secondo.
 """ + _REGOLE + """
 Per ognuno ragiona prima in "perche", rifacendo il confronto con le frasi davanti (stessa cosa? stesso periodo? stesse persone?), e solo dopo scrivi il "voto", che deve dire la stessa cosa del ragionamento: se scrivi che non è un problema o che dipende da qualcosa che non sai, il voto non è "si".
 Rispondi SOLO con {"voti": [{"n": 1, "perche": "...", "voto": "si"}, ...]}, uno per ogni problema."""
@@ -784,6 +785,15 @@ def _voti(v: dict | None) -> dict[int, str] | None:
     return None if detti is None else {int(r["n"]): str(r.get("voto") or "").strip().lower().replace("ì", "i") for r in detti if isinstance(r, dict) and str(r.get("n")).isdigit()}
 
 
+def _senza_doppi(v: dict | None, voti: dict[int, str]) -> dict[int, str]:
+    """Un doppione cade solo se l'altro e' rimasto. Il 24/12 un'iscrizione scaduta, trovata due volte, era sparita: ognuna scartata perche' c'era l'altra."""
+    di = {int(r["n"]): int(r["di"]) for r in _elenco(v, "voti") or [] if isinstance(r, dict) and str(r.get("n")).isdigit() and str(r.get("di")).isdigit()}
+    fuori = dict(voti)
+    for n in sorted(n for n, voto in voti.items() if voto.startswith("dopp")):
+        fuori[n] = "no" if fuori.get(di.get(n, 0)) in ("si", "yes", "forse", "rivedi") and di.get(n) != n else "rivedi"
+    return fuori
+
+
 def ancora(prima: list[dict], fonti: list[Fonte]) -> list[dict]:
     """Gli avvisi di ieri con le prove ancora nel materiale. Un'AI ogni volta vede cose diverse: senza, un errore vero spariva solo perche' oggi
     non l'aveva rivisto. Tornano davanti a chi rilegge, che puo' ancora dire che non valgono piu'."""
@@ -819,6 +829,7 @@ async def trova(fonti: list[Fonte], foglio: str, testa: str, tutti: bool, oggi: 
     voti = _voti(v)
     if voti is None:
         return None  # nessuno ha potuto rileggere: meglio niente che un allarme non controllato
+    voti = _senza_doppi(v, voti)
     fuori, incerti = [], []
     for n, b in enumerate(buoni, 1):
         voto = voti.get(n, "no")
@@ -829,7 +840,7 @@ async def trova(fonti: list[Fonte], foglio: str, testa: str, tutti: bool, oggi: 
         if voto in ("si", "yes") or (voto == "forse" and provato):
             b["dubbio"] = b["dubbio"] or voto == "forse"
             fuori.append(b)
-        elif voto == "forse":
+        elif voto in ("forse", "rivedi"):
             incerti.append(b)
     if incerti:  # tra questi ci sono errori veri (30 foto da esporre, 20 stampate): una seconda opinione, con una domanda piu' precisa
         v, _ = await _chiedi(DUBBI, f"{testa}\n\nI problemi:\n{_in_elenco(incerti)}", scelta_ai.PROGETTO_RILEGGE, evita=(rilegge,) if rilegge else (), riservato=riservato)

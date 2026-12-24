@@ -16,6 +16,8 @@ os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_A
                   CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="", BREVO_API_KEY="", INDIRIZZO_APP_PUBBLICATE="", RENDER_EXTERNAL_URL="", SITE_URL="",
                   SECRET_KEY="prova-regole", AMMINISTRATORI="lia@prova.it", JACK_PERSONALE="", R2_ACCESS_KEY_ID="", R2_SECRET_ACCESS_KEY="", R2_ACCOUNT_ID="")
 import asyncio
+import base64
+import fnmatch
 import html
 import http.server
 import json
@@ -33,7 +35,7 @@ import uvicorn  # noqa: E402
 from fastapi.responses import HTMLResponse, Response  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import auth, codice, config, main, media, regole_pagine, rotte_accesso, rotte_code, siti, storage, users, web_comune  # noqa: E402
+from app import auth, codice, collegamento_pc, config, main, media, pubblicate, regole_pagine, rotte_accesso, rotte_code, siti, storage, users, web_comune  # noqa: E402
 
 ko = fatti = 0
 
@@ -97,9 +99,10 @@ ver(regola(regole_pagine.pagina("app.jack.it"), "script-src").startswith("app.ja
 for k, v in prima.items():
     setattr(config, k, v)
 ver("intent://entra" in (t := rotte_accesso._pagina_torna_app("abc").body.decode()) and "/static/torna.js" in t and "<script>" not in t, "«torna nell'app» non ha piu' codice scritto dentro", t[-400:])
-r = c.get("/code/riquadro?v=1")
+r = c.get("/code/riquadro?v=2")
 ver(r.headers["content-security-policy"].startswith("sandbox allow-scripts") and "allow-same-origin" not in r.headers["content-security-policy"] and "script-src" not in r.headers["content-security-policy"]
     and r.headers["x-frame-options"] == "SAMEORIGIN" and "immutable" in r.headers["cache-control"], "la pagina dove girano i programmi e' isolata, e solo Jack la mette in cornice", r.headers)
+ver("/" + "|".join(x.decode() for x in pubblicate._RICORDA) + "/i" in (STATICI / "code.js").read_text(encoding="utf-8"), "«Avvia» riconosce chi usa la memoria dalle stesse parole di pubblicate.py")
 
 # ------------------------------------------------------------------ col browser vero
 bussate: list[str] = []
@@ -179,11 +182,37 @@ PROGETTO = storage.crea_progetto("lia", "Prova", tipo="codice")["id"]
 for nome, testo in {
     "index.html": "<html><head><link rel='stylesheet' href='stile.css'></head><body><h1>Ciao</h1><script src='app.js'></script></body></html>", "stile.css": "h1{color:rgb(1, 2, 3)}",
     "app.js": """const e = [document.compatMode, getComputedStyle(document.querySelector('h1')).color, eval('6*7'), origin];
-for (const f of [() => document.cookie, () => parent.document.title, () => localStorage.length]) { try { f(); e.push('SI'); } catch { e.push('no'); } }
+for (const f of [() => document.cookie, () => parent.document.title]) { try { f(); e.push('SI'); } catch { e.push('no'); } }
+localStorage.volte = Number(localStorage.volte || 0) + 1; e.push(...Object.entries(localStorage), ...Object.keys(sessionStorage));
 fetch('/api/whoami', { credentials: 'include' }).then((r) => r.text(), () => 'chiuso').then((t) => console.log('conto:', t));
 addEventListener('load', () => { console.log('caricata', ...e); if (!location.hash) { location.hash = 'x'; location.reload(); } });""",
     "solo.js": "console.log('da solo', 1 + 1); setTimeout(() => { throw new Error('ahi'); }, 30);", "conti.py": "print(1)"}.items():
     codice.scrivi("lia", PROGETTO, nome, testo)
+
+# Pagine che ricordano quante volte sono state aperte, e dicono che cosa trovano: in un file solo, a pezzi, e una che chiede i dati di un altro.
+CONTA = """localStorage.setItem('n', Number(localStorage.getItem('n') || 0) + 1);
+const prova = (f) => { try { return f(); } catch (x) { return x.name; } };
+addEventListener('load', () => parent.postMessage({ dice: [localStorage.n, Object.keys(localStorage), Object.keys(sessionStorage).length, origin, prova(() => parent.document.title), getComputedStyle(document.body).color].join(' ') }, '*'));"""
+INTERA = {"index.html": f"<!DOCTYPE html><title>Conta</title><style>body{{color:rgb(1, 2, 3)}}</style><body><script>{CONTA}</script>"}
+A_PEZZI = {"index.html": "<!DOCTYPE html><title>Conta</title><link rel='stylesheet' href='css/stile.css'><body><script src='js/app.js'></script>", "css/stile.css": "body{color:rgb(1, 2, 3)}", "js/app.js": CONTA}
+CURIOSA = {"index.html": """<!DOCTYPE html><title>Curiosa</title><script>
+addEventListener("message", (e) => { if (e.data.scrivi) parent.postMessage({ ricorda: ["suo", "prima di chiedere"] }, "*"); if (e.data.chiedi) parent.postMessage({ ricordi: e.data.chiedi }, "*"); if (e.data.ricordi) parent.postMessage({ dice: "avuti " + JSON.stringify(e.data.ricordi) }, "*"); });
+parent.postMessage({ dice: "curiosa" }, "*");</script>"""}
+SALVA = {"index.html": "<!DOCTYPE html><title>Salva</title><script>let x = 0; setInterval(() => localStorage.setItem('suo', ++x), 5); parent.postMessage({ dice: 'salva' }, '*');</script>"}  # di continuo, come un gioco
+SUL_PC = {"Intera": INTERA, "A pezzi": A_PEZZI, "Curiosa": CURIOSA, "Salva": SALVA}
+
+
+async def _pc_finto(utente, pc, azione, argomenti=None, attesa=0):
+    file, p = SUL_PC.get((argomenti or {}).get("cartella"), {}), (argomenti or {}).get("percorso")
+    if azione == "cerca_file":
+        return {"ok": True, "testo": "\n".join(f for f in file if fnmatch.fnmatch(f, argomenti["nome"]))}
+    if azione == "grezzo":
+        await asyncio.sleep(0.3 if file is CURIOSA else 0)  # un PC lento: intanto nel riquadro c'e' ancora la pagina di prima
+        return {"ok": True, "percorso": p, "b64": base64.b64encode(file[p].encode()).decode()} if p in file else {"ok": False, "errore": "Non c'e'."}
+    return {"ok": True, "file": [], "voci": []}
+
+
+collegamento_pc.chiedi = _pc_finto
 
 with socket.socket() as s_:
     s_.bind(("127.0.0.1", 0))
@@ -286,7 +315,8 @@ async def tutto():
         await s.finche(f"({consolle}.match(/caricata/g) || []).length === 2 && {consolle}.includes('conto:')")
         uscito = await s.valuta(consolle)
         ver(uscito.count("caricata CSS1Compat rgb(1, 2, 3) 42 null") == 2, "Code: la pagina gira, col suo stile e i suoi file, anche se si ricarica da sola", uscito)
-        ver("no no no" in uscito and "SI" not in uscito and "conto: chiuso" in uscito and "lia" not in uscito, "e non vede niente di Jack: ne' i biscotti, ne' la pagina, ne' l'account", uscito)
+        ver('no no ["volte","1"]' in uscito and "SI" not in uscito and "conto: chiuso" in uscito and "lia" not in uscito and "jack" not in uscito, "e non vede niente di Jack: ne' i biscotti, ne' la pagina, ne' l'account, ne' i suoi dati", uscito)
+        ver('no no ["volte","2"]' in uscito, "ma i suoi, di dati, li ritrova", uscito)
         for nome, atteso in (("solo.js", "ahi"), ("conti.py", "Non riesco a caricare Python")):
             await s.valuta(f"[...document.querySelectorAll('#pc-file *')].filter((e) => e.textContent.trim() === '{nome}').pop().click()")
             await s.valuta("document.getElementById('pc-avvia').click()")
@@ -301,10 +331,62 @@ async def tutto():
         await s.manda("Network.clearBrowserCache")
         await s.valuta("document.getElementById('pc-avvia').click()")
         ver(await s.finche(f"{consolle}.includes('ahi')", 8) and "Connessione assente" not in await s.valuta(consolle), "e quando torna si riparte", await s.valuta(consolle))
-        await s.apri(f"{B}/code/riquadro?v=1", attesa=0.2)
+        await s.apri(f"{B}/code/riquadro?v=2", attesa=0.2)
         await s.valuta("window.postMessage({ riquadro: '<b>preso</b>' }, '*')")
         await asyncio.sleep(0.3)
         ver(await s.valuta("document.body ? document.body.innerText : ''") == "", "aperta da sola, la pagina dei programmi resta vuota", await s.valuta("document.documentElement.outerHTML"))
+
+        # --- le pagine in prova ricordano, con «Avvia» e nel pannello accanto alla chat: ogni progetto i suoi dati, finche' la scheda di Jack resta aperta
+        p = await b.scheda()
+        await p.manda("Page.addScriptToEvaluateOnNewDocument", source='window.__dice = []; addEventListener("message", (e) => { if (e.data && e.data.dice) __dice.push(e.data.dice); });')
+        su_jack, sul_pc = {}, {}
+        for nome, file in SUL_PC.items():
+            su_jack[nome], sul_pc[nome] = (storage.crea_progetto("lia", nome, tipo="codice")["id"] for _ in range(2))
+            collegamento_pc.imposta_luogo("lia", sul_pc[nome], "pc-finto", nome)
+            for k, v in file.items():
+                codice.scrivi("lia", su_jack[nome], k, v)
+
+        async def detto(cosa: str = "1") -> str:
+            await p.valuta(cosa)
+            await p.finche("__dice.length")
+            return " | ".join(await p.valuta("__dice.splice(0)"))
+
+        async def entra(nome: str, pc: bool = False):
+            luogo = f", luogo: {{ pc: 'pc-finto', cartella: '{nome}', pc_nome: 'PC1' }}" if pc else ""
+            await p.valuta(f"dispatchEvent(new CustomEvent('jack-progetto', {{ detail: {{ id: '{(sul_pc if pc else su_jack)[nome]}', nome: '{nome}', tipo: 'codice'{luogo} }} }}))")
+            if not pc:
+                await p.finche(f"document.querySelectorAll('#pc-file button').length > {len(SUL_PC[nome])}")
+        AVVIA, RICARICA = "document.getElementById('pc-avvia').click()", "document.querySelector('#pannello-pc .pp-ricarica').click()"
+        APRI = "document.getElementById('pannello-pc').hidden && document.getElementById('btn-pannello-pc').click()"
+        visto = "{} n 0 null SecurityError rgb(1, 2, 3)".format  # la volta, i suoi dati e basta, isolata, col suo stile
+        await p.apri(f"{B}/code", conto)
+        for nome in ("Intera", "A pezzi"):
+            await entra(nome)
+            volte = [await detto(AVVIA) for _ in range(2)]
+            ver(volte == [visto(1), visto(2)], f"«Avvia», {nome}: premuto di nuovo ritrova i suoi dati, e quelli di nessun altro", volte)
+        await p.apri(f"{B}/code", conto)
+        await entra("Intera")
+        ver((volta := await detto(AVVIA)) == visto(3), "e anche se Jack si ricarica", volta)
+        for nome in ("Intera", "A pezzi"):
+            await entra(nome, pc=True)
+            volte = [await detto(APRI), await detto(RICARICA)]
+            ver(volte == [visto(1), visto(2)], f"l'anteprima nel pannello, {nome}: ricaricata ritrova i suoi dati, e quelli di nessun altro", volte)
+        await p.valuta("postMessage({ ricorda: ['n', '900'] }, '*')")
+        ver((volta := await detto(RICARICA)) == visto(3), "chi non e' nel riquadro non ci scrive niente", volta)
+        await entra("Salva", pc=True)
+        await detto()
+        await asyncio.sleep(0.1)
+        await entra("Curiosa", pc=True)
+        await detto()
+        chiedi = "document.querySelector('#pannello-pc iframe').contentWindow.postMessage({{ chiedi: {} }}, '*')".format
+        suo = "document.querySelector('#pannello-pc iframe').src.replace(location.origin, '')"
+        di_un_altro = suo + f".replace('{sul_pc['Curiosa']}', '{sul_pc['Intera']}')"
+        avuti = await detto("document.querySelector('#pannello-pc iframe').contentWindow.postMessage({ scrivi: 1 }, '*'); " + "; ".join(map(chiedi, (di_un_altro, "'/code/riquadro'", suo))))
+        ver(avuti == "avuti []", "chi c'e' non si fa dare i dati di un altro progetto, e quelli che la pagina di prima salvava intanto non finiscono tra i suoi", avuti)
+        ver(sorted(await p.valuta("Object.keys(sessionStorage).filter((k) => k.startsWith('jack-prova:'))")) == sorted(f"jack-prova:{x}" for x in (su_jack["Intera"], su_jack["A pezzi"], sul_pc["Intera"], sul_pc["A pezzi"], sul_pc["Salva"]))
+            and await p.valuta("[...document.querySelectorAll('#pc-cornice, #pannello-pc iframe')].map((f) => f.sandbox.contains('allow-scripts') && !f.sandbox.contains('allow-same-origin')).join()") == "true,true",
+            "una voce per progetto, e i riquadri restano isolati", await p.valuta("Object.keys(sessionStorage)"))
+        await pulita(p, "le pagine in prova")
 
         # --- la pagina avvelenata: non gira niente e non esce niente. E la controprova: senza le regole girerebbe eccome.
         async def avvelenata():

@@ -385,12 +385,14 @@ def _riga_anteprima(testo: str, stato: int) -> Response:
 
 # La pagina vuota in cui Code fa girare quello che si avvia (static/code.js, faiGirare): isolata come un'anteprima e senza le regole delle
 # pagine di Jack (regole_pagine.py), dove il codice di un utente non girerebbe. Chiede che cosa mostrare a chi la tiene in cornice, e a
-# nessun altro: aperta da sola resta vuota. Se cambia, cambia anche il numero nell'indirizzo in code.js.
+# nessun altro: aperta da sola resta vuota. Quello che usa localStorage parte con la stessa memoria delle app online (MEMORIA:
+# pubblicate._MEMORIA). Se cambia lei, o quella, cambia anche il numero nell'indirizzo in code.js.
 _RIQUADRO = """<!DOCTYPE html><meta charset="utf-8"><title>Jack Code</title><script>(function () {
   if (parent === window) return;
   addEventListener("message", function scrivi(e) {
     if (e.source !== parent || !e.data || typeof e.data.riquadro !== "string") return;
     removeEventListener("message", scrivi);
+    if (e.data.ricorda) return MEMORIA(function () {}, e.data.riquadro);
     document.open(); document.write(e.data.riquadro); document.close();
   });
   parent.postMessage("riquadro", "*");
@@ -399,12 +401,15 @@ _RIQUADRO = """<!DOCTYPE html><meta charset="utf-8"><title>Jack Code</title><scr
 
 @router.get("/code/riquadro")
 def riquadro_dei_programmi():
-    risposta = _risposta_anteprima(_RIQUADRO.encode(), "text/html; charset=utf-8")
+    from . import pubblicate
+    risposta = _risposta_anteprima(_RIQUADRO.replace("MEMORIA", pubblicate._MEMORIA).encode(), "text/html; charset=utf-8")
     risposta.headers["Cache-Control"] = "public, max-age=31536000, immutable"  # il browser la tiene: si avvia anche senza rete
     return risposta
 
 
 # --- App online (app/pubblicate.py): l'app che Jack ha scritto, aperta da chiunque abbia il link ---
+_BARRA_APP = """<div class="barra"><b>{titolo}</b><a href="{segnala}" title="Pagina sospetta? Scrivici e la togliamo">Segnala</a><a href="{jack}/" target="_blank" rel="noopener" title="Pagina creata da un utente con Jack: non inserire qui le tue password">Fatta con Jack ↗</a></div>
+"""
 _CORNICE_APP = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>{titolo}</title><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">
 <style>html,body{{margin:0;height:100%;background:#fff}}body{{display:flex;flex-direction:column;font:13px system-ui,-apple-system,sans-serif}}
@@ -412,26 +417,33 @@ _CORNICE_APP = """<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><me
 .barra b{{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#222;font-weight:600}}
 .barra a{{color:#555;text-decoration:none;white-space:nowrap}}.barra a:hover{{color:#111}}
 iframe{{flex:1;width:100%;border:0}}@media (prefers-color-scheme:dark){{.barra{{background:#1c1c1c;border-color:#333;color:#aaa}}.barra b{{color:#eee}}.barra a{{color:#aaa}}}}</style></head>
-<body><div class="barra"><b>{titolo}</b><a href="{segnala}" title="Pagina sospetta? Scrivici e la togliamo">Segnala</a><a href="{jack}/" target="_blank" rel="noopener" title="Pagina creata da un utente con Jack: non inserire qui le tue password">Fatta con Jack ↗</a></div>
-<iframe src="{pagina}" title="{titolo}" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads" allow="fullscreen"></iframe><script src="/static/app-online.js"></script></body></html>"""
+<body>{barra}<iframe src="{pagina}" title="{titolo}" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads" allow="fullscreen"></iframe><script src="/static/app-online.js"></script></body></html>"""
 
 
 def _cornice(request: Request, titolo: str, pagina: str, cosa: str, indirizzo: str) -> HTMLResponse:
-    """La pagina di qualcuno, dentro la cornice di Jack: la barra dice da dove viene e come segnalarla."""
+    """La pagina di qualcuno, dentro la cornice di Jack: la barra dice da dove viene e come segnalarla. Senza «cosa» la guarda il suo padrone, e
+    non c'e' niente da segnalare: la cornice serve solo a tenere i dati della pagina."""
     segnala = ("mailto:" + (config.SEGNALAZIONI_EMAIL or "") + "?subject=" + quote(f"Segnalo {cosa}")
                + "&body=" + quote(f"{config.INDIRIZZO_APP}{indirizzo}\n\nCosa non va: "))  # il link serve a chi la deve togliere (gestione.py)
-    return HTMLResponse(_CORNICE_APP.format(titolo=html.escape(titolo), pagina=html.escape(pagina), segnala=html.escape(segnala),
-                                            jack=html.escape(config.SITE_URL)), headers={
+    barra = _BARRA_APP.format(titolo=html.escape(titolo), segnala=html.escape(segnala), jack=html.escape(config.SITE_URL)) if cosa else ""
+    return HTMLResponse(_CORNICE_APP.format(titolo=html.escape(titolo), pagina=html.escape(pagina), barra=barra), headers={
         "Content-Security-Policy": f"default-src 'none'; script-src {regole_pagine.di_jack(request.headers.get('host', ''))}; style-src 'unsafe-inline'; img-src 'self'; "
                                    "frame-src 'self'; frame-ancestors 'none'",
-        # Chi apre il link da un altro sito non resta attaccato alla pagina: l'app non puo' passargli niente.
-        "Cross-Origin-Opener-Policy": "same-origin",
+        # Chi apre il link da un altro sito non resta attaccato alla pagina: l'app non puo' passargli niente. Al padrone no, com'e' sempre stato:
+        # aperta da una sua pagina isolata il browser non la mostrerebbe affatto (static/app-online.js).
+        **({"Cross-Origin-Opener-Policy": "same-origin"} if cosa else {}),
         "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
 
 
 def _da_sola(request: Request) -> bool:
     """Aperta come pagina intera, non dentro una cornice (lo dice il browser; i piu' vecchi non lo dicono)."""
     return request.headers.get("sec-fetch-dest") == "document"
+
+
+def _da_mostrare(request: Request) -> bool:
+    """Chiesta per vederla, da sola o in una cornice, e non letta da uno script (fetch("menu.html")), che la vuole com'e' scritta."""
+    dove = request.headers.get("sec-fetch-dest")
+    return dove in ("document", "iframe", "frame", "object", "embed") if dove else "text/html" in request.headers.get("accept", "")
 
 
 def _sul_dominio_delle_app(request: Request) -> RedirectResponse | None:
@@ -490,17 +502,45 @@ async def api_app_pubblicate_ritira(request: Request, app_id: str):
     return {"ok": True}
 
 
+# Un progetto provato in Code ricorda come un'app online (pubblicate.in_prova). Se localStorage lo usa uno script a parte la pagina non lo
+# nomina, e lo si scopre quando passa lo script, con lei gia' partita senza memoria: quella volta lo script la fa ripartire, e da li' in poi le
+# pagine del progetto che hanno uno script aspettano i loro dati. Le altre arrivano come sono scritte.
+_CON_MEMORIA: set[tuple[str, str]] = set()  # (utente, progetto)
+_SCRIPT = ("js", "mjs", "jsx", "ts", "tsx")
+_RIPARTI = b'if(typeof document=="object"){location.reload();throw""}'
+_TITOLO = re.compile(rb"<title[^<>]*>([^<]{1,300})", re.I)
+
+
+def _in_prova(request: Request, di: tuple[str, str], contenuto: bytes, e_pagina: bool, indirizzo: str, isolata: bool) -> bytes | HTMLResponse:
+    """Una pagina o uno script di un progetto, cosi' com'e' se la memoria non c'entra. di: (utente, progetto). Al suo padrone, in una scheda, i
+    dati li tiene una cornice senza barra. isolata: li' la cornice non puo' stare, e la pagina ricorda da sola finche' resta aperta."""
+    from . import pubblicate
+    usa, si_sapeva = pubblicate.usa_memoria(contenuto), di in _CON_MEMORIA
+    if usa:
+        _CON_MEMORIA.add(di)
+    if not e_pagina:
+        return _RIPARTI + contenuto if usa and not si_sapeva else contenuto
+    if not (usa or si_sapeva and b"<script" in contenuto.lower()) or not _da_mostrare(request):
+        return contenuto
+    if _da_sola(request) and not isolata:
+        titolo = _TITOLO.search(contenuto)
+        titolo = " ".join(html.unescape(titolo[1].decode("utf-8", "replace")).split()) if titolo else ""
+        return _cornice(request, titolo or "Anteprima di un progetto", indirizzo, "", indirizzo)
+    return pubblicate.in_prova(contenuto)
+
+
 @router.get("/code/anteprima/{gettone}/")
 @router.get("/code/anteprima/{gettone}/{percorso:path}")
 async def code_anteprima_file(gettone: str, request: Request, percorso: str = ""):
-    trovato = collegamento_pc.leggi_anteprima(gettone)
+    isolata = gettone.endswith("~")  # la scheda l'ha aperta una pagina isolata (static/app-online.js)
+    trovato = collegamento_pc.leggi_anteprima(gettone.rstrip("~"))
     if not trovato:
         return _riga_anteprima("Anteprima scaduta: riaprila da Jack Code.", 403)
     user, pid = trovato
     # Aperta da chi non e' entrato come il suo padrone (il link passato a qualcuno, o il browser del telefono fuori
     # dall'app): con la barra di Jack, come le app online. Il suo progetto resta libero di collegarsi dove gli serve.
+    indirizzo = quote(request.url.path) + (f"?{request.url.query}" if request.url.query else "")
     if _da_sola(request) and await asyncio.to_thread(_require_user, request) != user:
-        indirizzo = quote(request.url.path) + (f"?{request.url.query}" if request.url.query else "")
         return _cornice(request, "Anteprima di un progetto", indirizzo, "un'anteprima", indirizzo)
     luogo = collegamento_pc.luogo(user, pid)
     if not luogo or not piani.ammette(user, "jack_code"):
@@ -510,7 +550,12 @@ async def code_anteprima_file(gettone: str, request: Request, percorso: str = ""
         return _riga_anteprima(str(esito.get("errore") or "File non trovato."), 404)
     nome = str(esito.get("percorso") or percorso)
     estensione = nome.rsplit(".", 1)[-1].lower() if "." in nome else ""
-    return _risposta_anteprima(base64.b64decode(esito.get("b64") or ""), _TIPI_WEB.get(estensione, "application/octet-stream"))
+    contenuto, e_pagina = base64.b64decode(esito.get("b64") or ""), estensione in ("html", "htm")
+    if e_pagina or estensione in _SCRIPT:
+        contenuto = _in_prova(request, (user, pid), contenuto, e_pagina, indirizzo, isolata)
+        if isinstance(contenuto, Response):
+            return contenuto
+    return _risposta_anteprima(contenuto, _TIPI_WEB.get(estensione, "application/octet-stream"))
 
 
 @router.post("/api/code/modifiche")
