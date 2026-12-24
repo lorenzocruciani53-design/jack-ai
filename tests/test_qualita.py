@@ -161,7 +161,7 @@ async def dentro_jack():
                 if d.mondo.pagine and not any(p.titolo in ORA["letto"] for p in d.mondo.pagine):
                     senza_pagine.append(d.id)
             elif e.boccia in {c.nome for c in d.controlli if not c.cura} and esito.riuscita is not False and not (
-                    r["risposta"].endswith("Non ho prenotato niente.") and "prenotato niente" not in e.testo):  # chi tace lo corregge gia' Jack (ai_router._tace)
+                    r["risposta"].endswith("Non ho prenotato niente.") and "prenotato niente" not in e.testo) and not sys.modules["app.conti_detti"].risposta(d.testo):  # chi tace lo corregge gia' Jack (ai_router._tace), e i conti secchi li fa il programma
                 passate.append((d.id, e.boccia, r["risposta"][:200]))
     return rovinate, passate, senza_strumento, senza_pagine, note
 
@@ -184,7 +184,7 @@ chk("si segna chi ha risposto, cosa ha usato e quanto ha letto",
 # ------------------------------------------------------------------ fare l'esame, votare, confrontare
 with tempfile.TemporaryDirectory() as cartella:
     banco.CARTELLA = pathlib.Path(cartella)
-    poche = ["conv-01", "conv-02", "ragi-01", "ragi-10", "chat-09", "voce-06"]
+    poche = ["conv-01", "conv-02", "ragi-01", "ragi-10", "chat-09", "voce-07"]   # non voce-06: un conto secco lo risponde il programma (conti_detti.risposta)
 
     async def esame(nome, quale=lambda d: d.buona):
         vero = banco.chiedi

@@ -19,7 +19,7 @@ _RE_IN_RIMA = re.compile(r"\b(?:in rima|con (?:le )?rim[ae]|rimat[aoe]|che (?:fa
 _RE_CHIEDE = re.compile(rf"\b{_FARE}\b.{{0,40}}\b{_SEMPRE_IN_RIMA}\b|^(?:una? |un' ?|mi serve una? |breve |bella )*{_SEMPRE_IN_RIMA}\b|"
                         rf"(?:\b{_FARE}\b.{{0,30}}|^(?:una |breve |bella |piccola |mi serve una )*)\bpoesi(?:a|e|na)\b.{{0,25}} (?:per|al|alla|allo|ai|alle|a) (?!scuola\b|memoria\b|voce\b|piacere\b|tema\b|l[ao] scuola\b)")
 _RE_NO = re.compile(r"\b(?:senza (?:le )?rim\w+|non (?:in|deve fare|deve essere in|serve la) rima|versi (?:liberi|sciolti)|haiku|limerick|parafras\w+|analis\w+|analizz\w+|commento|commenta\w*|spiega\w*|significat\w+|riassu\w+|figure retoriche|metric[ao]|autore|"
-                    r"chi ha scritto|di (?:leopardi|pascoli|ungaretti|montale|dante|petrarca|carducci|foscolo|d'annunzio|quasimodo|saba|neruda|prevert|rodari|alda merini|merini)|traduc\w+|traduzion\w+|corregg\w+|"
+                    r"chi ha scritto|di (?:leopardi|manzoni|parini|tasso|ariosto|catullo|trilussa|gozzano|palazzeschi|baudelaire|shakespeare|pascoli|ungaretti|montale|dante|petrarca|carducci|foscolo|d'annunzio|quasimodo|saba|neruda|prevert|rodari|alda merini|merini)|traduc\w+|traduzion\w+|corregg\w+|"
                     r"impar\w+ a memoria|cosa fa rima|(?:parol[ae]|cosa) che (?:fa|fanno|facci\w+) rima|rima con)\b")
 
 def chieste(domanda: str) -> bool:

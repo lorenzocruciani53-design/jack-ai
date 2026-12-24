@@ -1917,7 +1917,7 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
         if risposta is not None:
             return risposta
     # A voce conta la prontezza: prima i servizi rapidi, OpenRouter solo se non rispondono.
-    veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY)
+    veloce = _SOLO_VELOCE.get() and bool(config.GROQ_API_KEY or config.NVIDIA_NIM_API_KEY)
     risparmia = _RISPARMIA_OPENROUTER.get()
     # Col modello fisso OpenRouter si prova per primo solo se e' li' che ha risposto l'ultima volta: se aveva risposto il
     # gemello su NVIDIA o un'altra riserva non ci si torna (consuma le 50 risposte gratuite del giorno, in comune per tutti).
@@ -1959,12 +1959,16 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
     categoria = _categoria_per_modello(model)
     leggera = richiesta_per_riserve(messages, tools) if any(p.id in _RISERVE_LEGGERE for p in altri) else None
     for provider in altri:
-        if provider.id == "nvidia_nim" and veloce and not solo and _nome_base(model) != evita:
-            _altro_tentativo()
-            risultato = await _chiama_gemello_nvidia(provider, messages, model, tools)
-            if risultato is not None:
-                _ha_risposto("nvidia_nim", model)
-                return risultato
+        if provider.id == "nvidia_nim" and veloce and not solo:
+            # A voce, finite le quote degli altri, rispondeva la piu' piccola, che ne sbaglia piu' di meta': prima la sorella grande, pronta quasi quanto lei.
+            for quale in dict.fromkeys((MODELLO_VISIONE, model)):
+                if _nome_base(quale) == evita:
+                    continue
+                _altro_tentativo()
+                risultato = await _chiama_gemello_nvidia(provider, messages, quale, tools)
+                if risultato is not None:
+                    _ha_risposto("nvidia_nim", quale)
+                    return risultato
         # Groq, Cloudflare e Gemini ricevono la richiesta su misura (vedi richiesta_per_riserve); NVIDIA, che regge un
         # milione di token come OpenRouter, quella intera.
         msgs, tls = leggera if leggera and provider.id in _RISERVE_LEGGERE else (messages, tools)
@@ -2555,6 +2559,7 @@ def _metti_accanto(stato: dict, nota: str) -> None:
 # Le risposte con dei fatti dentro si rileggono con calma dopo che sono sullo schermo (rilettura.py, 23/12/2026). I testi scritti per l'utente, le idee e le
 # traduzioni no: li' «sbagliato» e' una questione di gusti, e chi rilegge cambiava cose dette da lui.
 _SI_RILEGGE = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.CONTI, campi.DECISIONE, campi.CODICE, campi.PROCEDURA, campi.DELICATO))
+_BASTA_LA_SCHEDA = frozenset((campi.DOMANDA, campi.ATTUALITA, campi.DECISIONE, campi.PROCEDURA, campi.DELICATO))
 _GUARDANO_FUORI = frozenset(("ricerca_web", "leggi_pagina_web", "ricerca_approfondita", "calcola", "data_ora", "meteo", "prezzo_finanziario", "ricorda_informazione"))
 
 
@@ -2685,6 +2690,11 @@ async def chat_completion(
     cerca = da_cercare.cosa_cercare(chiesto, history, adesso_da_lui) if puo_cercare else None
     # I conti gia' fatti (lettere di una parola, date e ore) vanno accanto alla domanda: in fondo a istruzioni lunghe si ignoravano.
     certi = ragionamento.fatti_certi(chiesto, adesso_da_lui) if isinstance(user_message, str) and isinstance(chiesto, str) else ""
+    # «Quanto fa il 20% di 135?» lo sa il programma: subito, giusto, e senza consumare un'AI (conti_detti.py, 24/12/2026).
+    if (isinstance(user_message, str) and domanda is None and not (image_data_url or video_frames or contestato or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get())
+            and prefs.get("lingua") in (None, "", "it") and (fatto := conti_detti.risposta(chiesto, vocale, primo=not history))):
+        _evento("testo", fatto)
+        return {"reply": fatto, "passi": [], "fonti": [], "azioni": []}
     # «Sì» alla domanda di Jack, e «chiudi/cancella le chat»: cosa vuol dire lo dice l'app, accanto al messaggio (22/12/2026).
     sulle_chat = elimina_chat.cosa_vuole(chiesto) if conv_id_corrente and not vocale else ""
     if isinstance(user_message, str) and modo_code != "piano" and not (_IN_LAVORO.get() or _MANO.get()):
@@ -3124,7 +3134,8 @@ async def chat_completion(
         # calling. Per rate limit, chiave non valida, rete o errori server
         # propago il messaggio chiaro invece di sprecare un'altra richiesta.
         if not exc.puo_ripiegare_senza_tool:
-            if da_solo := manuale.per_lui(stato["dal_manuale"], vocale):  # nessuna AI libera, ma i fatti controllati ci sono
+            # Nessuna AI libera, ma i fatti controllati ci sono. A un indovinello coi numeri o a un'idea da trovare una scheda non risponde.
+            if campo in _BASTA_LA_SCHEDA and (da_solo := manuale.per_lui(stato["dal_manuale"], vocale)):
                 _evento("reset")
                 _evento("testo", da_solo)
                 return {**_chiudi(stato, da_solo), "rileggi": None}
