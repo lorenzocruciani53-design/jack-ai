@@ -1733,12 +1733,14 @@
     return true;
   }
 
-  // App installata (o app del telefono): alla prima apertura Jack chiede se mandare le notifiche.
+  // App installata (o app del telefono): alla prima apertura Jack chiede se mandare le notifiche. Al primo accesso dopo la
+  // configurazione (davanti, copriva «Salta» e «Avanti»), e mai mentre scrivi o Jack risponde.
   async function invitoNotifiche() {
     const A = window.JackAvvisi;
     if (!A || localStorage.getItem("jack_notifiche_chieste")) return;
     const installata = A.nellApp() || window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     if (!installata || (await A.stato()) !== "chiedi") return;
+    if (statoAccount.da_configurare || window.jackOccupato?.()) return void setTimeout(invitoNotifiche, 1500);
     localStorage.setItem("jack_notifiche_chieste", "1");
     const chiudiInvito = () => { scheda.classList.add("via"); setTimeout(() => scheda.remove(), 220); };
     const scheda = h("div", { class: "invito-notifiche", role: "dialog", "aria-label": "Notifiche di Jack" },
@@ -1749,7 +1751,7 @@
         h("button", { type: "button", class: "imp-btn imp-btn-primario", onclick: async () => { chiudiInvito(); avviso((await attivaTutto()) ? "Notifiche attive." : "Va bene: puoi attivarle quando vuoi da Impostazioni › Notifiche."); } }, "Attiva")));
     document.body.append(scheda);
   }
-  setTimeout(invitoNotifiche, 5000);
+  window.addEventListener("jack-account", () => setTimeout(invitoNotifiche, 4000), { once: true });
 
   // serviceWorker.ready non finisce mai se nessun service worker copre la pagina: meglio un errore chiaro.
   function swPronto() {

@@ -187,6 +187,7 @@ let statoAccount = {};
 // Fine della configurazione del primo accesso: si aggiornano saluto e foto
 // e si apre la chat dove Jack ha scritto il suo primo messaggio (con l'esempio scelto, se c'e').
 window.configurazioneFinita = async (idChat, esempio) => {
+  statoAccount.da_configurare = false; // adesso Jack puo' chiedere il resto (le notifiche: impostazioni.js)
   try {
     const r = await api("/api/preferenze");
     if (r.ok) {
