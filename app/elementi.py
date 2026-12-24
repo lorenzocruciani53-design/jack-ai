@@ -47,6 +47,10 @@ class Errore(Exception):
     pass
 
 
+class Impegnato(Errore):
+    """Il programma sta lavorando e non risponde a nessuno."""
+
+
 class Tanti(Errore):
     """Con quel nome ce n'e' piu' d'uno: scegliere tocca a Jack."""
 
@@ -305,6 +309,20 @@ def _etichette(voci: list[dict]) -> list[dict]:
     return voci
 
 
+def _ascolta(finestra: int, secondi: float = 5.0) -> bool:
+    """Il programma risponde? Mentre apre un file grande o ricalcola non ascolta nessuno, e le domande qui sotto resterebbero appese una per una, anche per un minuto. Gli si
+    manda un messaggio vuoto: chi e' libero risponde in un attimo, chi ci sta mettendo un po' lo si aspetta qualche secondo."""
+    import ctypes
+    fine = time.time() + secondi
+    while elenchi_grandi._manda(finestra, 0) is None:
+        if ctypes.get_last_error() in (5, 1400):   # e' di un amministratore, o si e' chiusa adesso: lo dira' chi la legge
+            return True
+        if time.time() >= fine:
+            return False
+        time.sleep(0.2)
+    return True
+
+
 def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None, nascosti: bool = False) -> dict:
     """Separata per le prove: qui si parla davvero con Windows. «finestra» = una finestra precisa (hwnd),
     se no quella in primo piano; «nascosti» = anche cio' che non si vede (le schede di un browser ridotto a icona)."""
@@ -320,6 +338,10 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
     U, auto, u = _uia()
     tick, davanti = mano.adesso(), not finestra  # quello che l'utente fa da adesso non si vede qui
     finestra = int(finestra or u.GetForegroundWindow() or 0)
+    if finestra and not _ascolta(finestra):
+        from . import posto
+        raise Impegnato(f"«{posto._titolo(finestra)[:80]}» adesso non risponde: sta lavorando (o si e' bloccato). Aspetta con pc_aspetta quello che deve comparire, poi riguarda. "
+                        "Se resta cosi' dillo all'utente, senza chiuderlo: potrebbe perdere il lavoro.")
     if occupati.occupato(finestra):
         return occupati.leggi(finestra, tick)
     radice = auto.ElementFromHandle(finestra)
@@ -878,11 +900,13 @@ def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
     try:
         dati = _leggi_dati(pronto, subito=True)
         testo = "\n\n" + formatta(dati, dopo=True)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         if dati is None:
             from . import posto, riscontro
             riscontro.visto(None)
             posto.illeggibile()
+        if isinstance(exc, Impegnato):
+            return f"\n\n{exc}"
         from . import pc_schermo
         scritte = pc_schermo.al_posto_dell_elenco()
         return "\n\n" + (f"Adesso. {scritte}" if scritte else

@@ -120,6 +120,33 @@ ver(pul("Apri", 340, 15) == 35 and pul("Apri", 42, 15) == 34 and pul("Apri", 190
 ver(pul("Static", 0, 0) == 0 and not O.col_messaggio(33) and not O.col_messaggio(0) and not MANDATI, "una scritta non e' un pulsante")
 ver(O.col_messaggio(31, solo_net=True) and not O.col_messaggio(32, solo_net=True) and O.col_messaggio(32) and MANDATI == [(31, 0xF5), (32, 0xF5)], "si premono col messaggio, che torna subito", MANDATI)
 
+# --- un programma che sta lavorando non ascolta nessuno: lo si dice in pochi secondi (24/12/2026)
+import ctypes  # noqa: E402
+risposte = []
+elenchi_grandi._manda = lambda h, m, *a, **k: risposte.pop(0) if risposte else None
+codice, ctypes.get_last_error = getattr(ctypes, "get_last_error", None), lambda: 1460
+risposte[:] = [None, None, 0]
+ver(elementi._ascolta(9, 2.0) and not risposte, "ci ha messo un attimo: lo si aspetta")
+prima = time.time()
+ver(not elementi._ascolta(9, 0.5) and time.time() - prima < 2, "non risponde: dopo poco si smette di chiedere")
+ctypes.get_last_error = lambda: 5
+ver(elementi._ascolta(9, 0.5), "di un amministratore non si sa: lo dira' chi la legge")
+if codice:
+    ctypes.get_last_error = codice
+
+
+def impegnato(**k):
+    raise elementi.Impegnato("«Fatture» adesso non risponde: sta lavorando (o si e' bloccato).")
+
+
+solito, elementi._interroga, stato["come"] = elementi._interroga, impegnato, "bene"
+r = J("a", "finestra_leggi", finestra="Fatture 2026")
+ver(not r["ok"] and "non risponde" in r["errore"], "anche senza mouse lo dice in chiaro", r)
+r = J("a", "finestra_usa", finestra="Fatture 2026", numero=1, nome="Salva")
+ver(r["ok"] and "Premuto" in r["testo"] and "non risponde" in r["testo"] and "si e' chiusa" not in r["testo"], "ha premuto, e il programma si e' messo a lavorare: non si dice che si e' chiuso", r)
+elementi._interroga = solito
+fatte.clear()
+
 # --- amministratore: con mouse e tastiera non si finge
 pc_schermo.WINDOWS = True
 for h, atteso in ((5, False), (1, True)):

@@ -478,6 +478,19 @@ with finto(S, time=o, _c_e_scritto=lambda _v, con_foto: foto_chieste.append((con
     r = S._attendi({"testo": "Fatto!", "secondi": 60})
 ver("si vede" in r["testo"] and len(prestiti) == 1 and prestiti[0] < 1000.5, "mentre aspetta una scritta lo schermo lo usano le altre chat, da subito", (r, prestiti))
 ver(all(n for con, n in foto_chieste if con), "e l'immagine si legge solo dopo averlo prestato", foto_chieste[:4])
+o = Orologio()   # «aspetta che sparisca Installazione in corso», e il programma intanto non risponde: non e' sparita, non si sa (24/12/2026)
+with finto(S, time=o, _c_e_scritto=lambda _v, _c: None if o.ora < 1008 else "elenco" if o.ora < 1015 else "", _jack=lambda *_a: {"testo": "ecco"}), \
+        finto(turno_schermo, presta=lambda: None), finto(cornice, passo=lambda _t: 1, esito=lambda *_a: None, fermato=lambda: False):
+    r = S._attendi({"testo": "Installazione in corso", "secondi": 60, "sparisce": True})
+ver("non c'e' piu'" in r["testo"] and o.ora >= 1015, "un programma che non risponde non vuol dire che la scritta e' sparita", (r, o.ora))
+
+
+def sordo(**_k):
+    raise elementi.Impegnato("non risponde")
+
+
+with finto(elementi, _interroga=sordo), finto(posto, mio=lambda: None, _davanti=lambda: 5), finto(riscontro, _scritte=lambda _v: False):
+    ver(S._c_e_scritto("Finito", False) is None, "e chi guarda lo dice: non si sa")
 
 # ------------------------------------------------------------------ che cosa si ricorda, e di chi
 ver(ricordo._OSPITE.match("ApplicationFrameHost.exe") and ricordo._OSPITE.match("python3.12") and ricordo._OSPITE.match("soffice.bin") and not ricordo._OSPITE.match("excel.exe"),

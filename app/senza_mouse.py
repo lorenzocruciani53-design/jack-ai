@@ -260,5 +260,7 @@ def usa(a: dict) -> str:
     time.sleep(0.5)
     try:
         return f"{detto}\nAdesso in «{f['titolo'][:90]}»:\n" + _elenco(f)
+    except elementi.Impegnato as exc:
+        return f"{detto} {exc}"
     except Exception:  # noqa: BLE001 - la finestra si e' chiusa o e' cambiata: normale dopo un «OK»
         return detto + " La finestra adesso non si legge (forse si e' chiusa): controlla con pc_finestre."

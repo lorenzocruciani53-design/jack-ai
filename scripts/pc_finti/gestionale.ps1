@@ -27,7 +27,10 @@ $controlla = New-Object Windows.Forms.Button; $controlla.Text = '&Controlla'; $c
 $controlla.Add_Click({ Segna 'controllo' @{ v = 'aperto' }; $r = [Windows.Forms.MessageBox]::Show($f, 'Trecento fatture controllate. Le segno come viste?', $Titolo, 'YesNo'); Segna 'controllo' @{ v = [string]$r } })
 $dettagli = New-Object Windows.Forms.LinkLabel; $dettagli.Text = 'Dettagli'; $dettagli.SetBounds(420, 14, 90, 24)
 $dettagli.Add_LinkClicked({ Segna 'dettagli' @{ v = 'aperto' }; [void][Windows.Forms.MessageBox]::Show($f, 'Nessuna fattura scaduta.', $Titolo); Segna 'dettagli' @{ v = 'chiuso' } })
-$alto.Controls.AddRange(@($l, $data, $controlla, $dettagli))
+# Uno che lavora per un po' senza ascoltare nessuno.
+$ricalcola = New-Object Windows.Forms.Button; $ricalcola.Text = 'Ricalcola tutto'; $ricalcola.SetBounds(520, 10, 150, 28)
+$ricalcola.Add_Click({ Segna 'ricalcolo' @{ v = 'comincia' }; [Threading.Thread]::Sleep(14000); Segna 'ricalcolo' @{ v = 'finito' }; $f.Text = $Titolo + ' - ricalcolato' })
+$alto.Controls.AddRange(@($l, $data, $controlla, $dettagli, $ricalcola))
 if ($env:LISTA) {
     $tab = New-Object Windows.Forms.ListView; $tab.View = 'Details'; $tab.FullRowSelect = $true; $tab.HideSelection = $false
     foreach ($c in 'Numero', 'Cliente', 'Data', 'Importo') { [void]$tab.Columns.Add($c, 180) }

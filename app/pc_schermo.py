@@ -1764,19 +1764,21 @@ def _col_turno(nome: str, frase: str, a: dict, fai):
         posto.finisci(turno_schermo.lascia(*mano.ultimo_tocco(), agito=not solo_letto or posto.ha_mosso()))
 
 
-def _c_e_scritto(voluta: str, con_foto: bool) -> str:
-    """Quella scritta c'e' nella finestra di questa chat, o in quella che le si e' aperta davanti? "" = no; se no, dove si e' letta."""
+def _c_e_scritto(voluta: str, con_foto: bool) -> str | None:
+    """Quella scritta c'e' nella finestra di questa chat, o in quella che le si e' aperta davanti? "" = no; None = non si sa, il programma non risponde; se no, dove si e' letta."""
     from . import elementi
     p = posto.mio()
     sua = int(getattr(p, "finestra", 0) or 0)
-    altrui = bool(sua and insieme.chat_adesso() and turno_schermo.un_altro() and posto._davanti() != sua)  # davanti adesso c'e' il lavoro di un'altra chat
+    altrui, sordo = bool(sua and insieme.chat_adesso() and turno_schermo.un_altro() and posto._davanti() != sua), False  # davanti adesso c'e' il lavoro di un'altra chat
     for finestra in dict.fromkeys((sua, sua if altrui else 0)):  # 0 = quella davanti
         try:
             if riscontro._c_e(voluta, None, elementi._interroga(**({"finestra": finestra} if finestra else {}))):
                 return "elenco"
+        except elementi.Impegnato:
+            sordo = True
         except Exception:  # noqa: BLE001 - si e' chiusa, o non si lascia leggere
             continue
-    return "foto" if con_foto and not altrui and riscontro._scritte(voluta) else ""
+    return "foto" if con_foto and not altrui and riscontro._scritte(voluta) else None if sordo else ""
 
 
 def _attendi(a: dict) -> dict:
@@ -1796,7 +1798,7 @@ def _attendi(a: dict) -> dict:
         if prestato and passati >= foto_dopo:  # leggere le scritte dall'immagine costa: non a ogni giro
             foto_dopo = passati + 5
         come = dove or come
-        if bool(dove) != via and (not via or come != "foto" or passati >= foto_dopo - 5):
+        if dove is not None and bool(dove) != via and (not via or come != "foto" or passati >= foto_dopo - 5):   # se non risponde non vuol dire che la scritta e' sparita
             break
         if passati > secondi:
             nota = f"(NON ANCORA: dopo {round(secondi)} secondi «{voluta}» " + ("c'e' ancora" if via else "non e' comparso") + \
@@ -1957,10 +1959,10 @@ def esegui(azione: str, a: dict) -> dict:
         if nome in ("finestra_leggi", "finestra_usa"):  # senza mouse ne' tastiera: niente turno, niente cornice
             if cornice.fermato():
                 raise _Fermato()
-            from . import senza_mouse
+            from . import elementi, senza_mouse
             try:
                 return {"ok": True, "testo": senza_mouse.leggi(a) if nome == "finestra_leggi" else senza_mouse.usa(a)}
-            except senza_mouse.Errore as exc:
+            except (senza_mouse.Errore, elementi.Errore) as exc:
                 raise ErroreSchermo(str(exc)) from exc
         from . import elementi
         elementi.in_fila(a.get("serie"))
