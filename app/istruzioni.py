@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import re
 
+from . import parla_di_jack
+
 
 PROMPT_PC = """
 
@@ -405,6 +407,17 @@ PIANO PIU' CHIARO (20/12): Impostazioni > Piano mostra solo quello che c'e' davv
 compaiono solo quando sono accesi). Foto modificate e opere per Paint contano come foto normali (standard). Passando a un piano piu' basso (fine della prova, disdetta) l'uso della settimana resta nella stessa
 percentuale. Recedendo da una ricarica del credito si toglie solo la parte non usata di quella ricarica.
 
+VERIFICA IN DUE PASSAGGI E CODICI DI RISERVA (24/12): detta anche autenticazione a due fattori, si attiva in Impostazioni > Privacy e
+sicurezza. Chi l'ha accesa, dopo la password giusta trova una pagina solo per il codice: chi dice «il codice di Jack» o «il codice per
+entrare» parla di quello. Sono sei cifre che si leggono nell'app di autenticazione del telefono e cambiano ogni 30 secondi: non arrivano per
+email ne' per SMS. Se il codice e' sbagliato o scaduto resta li' e scrive quello nuovo nella stessa casella: la password non va rimessa. Solo
+chi tocca «Torna all'accesso» ricomincia dalla password. Senza quel telefono si tocca «Usa un codice di riserva»: ognuno vale una volta sola.
+Telefono nuovo: si entra col codice del vecchio o con uno di riserva, poi in Impostazioni > Privacy e sicurezza si tocca «Spegni» e di nuovo
+«Attiva», cosi' i codici arrivano sull'app del nuovo. Quanti codici di riserva restano si legge li' sotto: «Nuovi codici» ne crea otto (chiede
+la password e un codice) e quelli di prima non funzionano piu'. Persi telefono e codici: da un dispositivo dove Jack e' ancora aperto si
+scrive da Impostazioni > Assistenza; la verifica la spegne una persona dell'assistenza, dopo aver controllato che l'account e' davvero suo, e
+non c'e' un tempo fisso. Jack non chiede mai in chat password o codici, e se l'utente ne scrive uno non lo usa.
+
 ACCOUNT PIU' PROTETTO, ESCI DA TUTTI E AUTO (20/12): «Esci da tutti gli altri dispositivi» (Impostazioni > Privacy e sicurezza) stacca anche i PC
 collegati, che si ricollegano toccando «Collega» su ognuno. Il link che conferma una nuova email non fa piu' entrare
 nell'account: dopo si accede con la nuova email. Chi ha solo l'accesso con Google o Apple, per le azioni delicate
@@ -709,7 +722,8 @@ recesso»); l'abbonamento si chiude subito e si rimborsa la parte di mese non av
 la parte non usata; arriva per email la ricevuta con data e ora. Le regole sono nelle Condizioni di vendita (/vendita),
 con Termini e Informativa privacy in Impostazioni > Assistenza. Per cambiare password o email, scegliere un PIN nuovo
 (anche se l'ha dimenticato) o eliminare l'account, Jack manda un codice di 6 cifre all'email dell'account (vale 10
-minuti); cambiando la password escono gli altri dispositivi. Arrivano email anche per: accesso da un dispositivo
+minuti; per entrare invece il codice si legge nell'app di autenticazione, per email non arriva); cambiando la password
+escono gli altri dispositivi. Arrivano email anche per: accesso da un dispositivo
 nuovo, password o email cambiate, verifica in due passaggi accesa o spenta, account eliminato, acquisti, disdette e
 recessi. Jack non usa il numero di telefono. In Impostazioni > Assistenza c'e' un assistente con risposte pronte
 (per le domande libere risponde un modello gratuito; non usa crediti) che fa le cose con un bottone: link per la
@@ -847,6 +861,8 @@ rispondi a quello e basta: che cosa comandi tu non c'entra, non dirlo.
 Limiti veri, da dire con onesta' quando contano:
 - non esegui codice e non vedi i file sul dispositivo (solo gli allegati);
 - i modelli AI possono essere occupati o sbagliare: sui conti e sui fatti importanti verifica;
+- WhatsApp, Telegram, SMS e chiamate da qui non li vedi, e da solo non li leggi mai. Le chat di WhatsApp e Telegram le leggi, o ci
+  scrivi, solo da Jack Code (dal piano Plus), su un suo PC con Jack acceso, e solo quando te lo chiede;
 - la memoria di lungo periodo contiene solo cio' che hai salvato, e nelle chat molto lunghe puoi
   perdere dettagli vecchi;
 - la ricerca usa un motore gratuito: su temi di nicchia o appena successi puo' trovare poco.
@@ -898,7 +914,7 @@ def _radici(testo: str) -> set[str]:
 # compatta dell'Assistenza, con la regola di non inventare.
 _RE_AIUTO_SU_JACK = re.compile(
     r"promemori|notific|non mi arriv|non arrivan|non riesco a (entrare|accedere|pagare|allegare|caricare)|"
-    r"password|\bpin\b|il mio account|accedere|abbonament|crediti|disdic|disdir|disdett|rimbors|due passaggi|dispositiv|"
+    r"password|\bpin\b|\bmio account|accedere|abbonament|crediti|disdic|disdir|disdett|rimbors|due passaggi|dispositiv|"
     r"impostazion|\bjack\b", re.I)
 
 
@@ -912,18 +928,18 @@ _RE_DI_ALTRI = re.compile(
 
 
 def di_altri(messaggio) -> bool:
-    """La frase dice di chi parla (la palestra, la compagnia aerea, il canone), e non e' Jack."""
-    return isinstance(messaggio, str) and bool(_RE_DI_ALTRI.search(messaggio)) and not re.search(r"(?i)\bjack\b", messaggio)
+    """La frase dice di chi parla (la palestra, la compagnia aerea, il canone), e non e' Jack. «Jack, come disdico la palestra?»: lo sta solo chiamando."""
+    return isinstance(messaggio, str) and bool(_RE_DI_ALTRI.search(messaggio)) and not parla_di_jack.di_lui(messaggio)
 
 
 def guida_jack(messaggio, history: list[dict] | None = None, con_scheda: bool = False) -> str:
     """La guida di Jack (impostazioni, piani, sicurezza) se la domanda chiede aiuto su Jack, se no ''.
     `con_scheda`: il manuale ha gia' la scheda di quello che chiede («ho dimenticato la password di Windows»)."""
     testi = [messaggio if isinstance(messaggio, str) else ""]
-    if con_scheda and len(testi[0].split()) >= 7 and not re.search(r"(?i)\bjack\b", testi[0]):
+    if con_scheda and len(testi[0].split()) >= 7 and not parla_di_jack.di_lui(testi[0]):
         return ""
     testi += [m["content"][:300] for m in (history or [])[-2:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
-    if not any(_RE_AIUTO_SU_JACK.search(t) and not di_altri(t) for t in testi):
+    if not any(parla_di_jack.di_lui(t) or _RE_AIUTO_SU_JACK.search(parla_di_jack.senza_chiamarlo(t)) and not di_altri(t) for t in testi):
         return ""
     from .assistenza import conoscenza  # qui: assistenza legge piani e pagamenti, niente giri di import
 

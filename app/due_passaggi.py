@@ -13,6 +13,7 @@ import hmac
 import secrets
 import struct
 import time
+import unicodedata
 from urllib.parse import quote
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -20,6 +21,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from . import config, preferenze
 
 PASSO = 30
+RISERVE = 8
 _CHIAVE = "_2fa"
 
 
@@ -60,9 +62,17 @@ def _impronta(recupero: str) -> str:
     return hashlib.sha256(recupero.encode()).hexdigest()
 
 
+def _nuovi_recuperi() -> tuple[list[str], list[str]]:
+    """(da far leggere, da salvare): i codici di riserva si vedono solo quando nascono, qui restano le impronte."""
+    recuperi = [secrets.token_hex(5) for _ in range(RISERVE)]
+    return [f"{r[:5]}-{r[5:]}" for r in recuperi], [_impronta(r) for r in recuperi]
+
+
 def _pulisci(codice: str) -> str:
-    # Solo lettere e cifre semplici: «é» o «²» facevano cadere il confronto (errore 500).
-    return "".join(c for c in str(codice or "").lower() if c.isascii() and c.isalnum())
+    """Solo lettere e cifre semplici: «é» o «²» facevano cadere il confronto (errore 500). Le cifre delle altre tastiere (arabe, hindi…)
+    valgono come le nostre."""
+    cifre = (str(unicodedata.decimal(c, c)) for c in str(codice or "").lower()[:64])
+    return "".join(c for c in cifre if c.isascii() and c.isalnum())
 
 
 def attivo(username: str) -> bool:
@@ -82,10 +92,29 @@ def conferma(username: str, codice: str) -> list[str] | None:
     segreto = _segreto(dati)
     if not segreto or dati.get("attivo") or _contatore_giusto(segreto, _pulisci(codice)) is None:
         return None
-    recuperi = [secrets.token_hex(5) for _ in range(8)]
-    preferenze.aggiorna_interni(username, lambda d: d.update(
-        {_CHIAVE: {"cifrato": _chiuso(segreto), "attivo": True, "recuperi": [_impronta(r) for r in recuperi]}}))
-    return [f"{r[:5]}-{r[5:]}" for r in recuperi]
+    recuperi, impronte = _nuovi_recuperi()
+    preferenze.aggiorna_interni(username, lambda d: d.update({_CHIAVE: {"cifrato": _chiuso(segreto), "attivo": True, "recuperi": impronte}}))
+    return recuperi
+
+
+def riserve(username: str) -> int:
+    """Quanti codici di riserva gli restano (0 anche con i due passaggi spenti)."""
+    dati = preferenze.interni(username).get(_CHIAVE) or {}
+    return len(dati.get("recuperi") or []) if dati.get("attivo") else 0
+
+
+def rifai_riserve(username: str) -> list[str] | None:
+    """Codici di riserva nuovi, al posto di tutti quelli di prima. None se i due passaggi non sono accesi. Chi chiama ha gia' controllato
+    password e codice: da qui in poi con uno di questi si entra."""
+    recuperi, impronte = _nuovi_recuperi()
+    fatto = []
+
+    def aggiorna(d: dict) -> None:
+        if (d.get(_CHIAVE) or {}).get("attivo"):
+            d[_CHIAVE]["recuperi"] = impronte
+            fatto.append(True)
+    preferenze.aggiorna_interni(username, aggiorna)
+    return recuperi if fatto else None
 
 
 def verifica(username: str, codice: str, consuma: bool = True) -> bool:
@@ -98,25 +127,28 @@ def verifica(username: str, codice: str, consuma: bool = True) -> bool:
         return False
     segreto = _segreto(dati)
     quale = _contatore_giusto(segreto, codice) if len(codice) == 6 and segreto else None
-    if quale is not None:
-        if not consuma:
-            return True
-        if quale <= dati.get("ultimo", 0):  # un codice gia' usato non vale una seconda volta
-            return False
-
-        def aggiorna(d: dict) -> None:
-            d[_CHIAVE]["ultimo"] = quale
-            if d[_CHIAVE].get("segreto"):  # acceso prima del 20/12: da qui in poi resta solo cifrato
-                d[_CHIAVE]["cifrato"] = _chiuso(d[_CHIAVE].pop("segreto"))
-
-        preferenze.aggiorna_interni(username, aggiorna)
-        return True
     impronta = _impronta(codice)
-    if consuma and impronta in dati.get("recuperi", []):
-        preferenze.aggiorna_interni(username, lambda d: d[_CHIAVE].update(
-            {"recuperi": [r for r in d[_CHIAVE]["recuperi"] if r != impronta]}))
+    if quale is None and (not consuma or impronta not in dati.get("recuperi", [])):
+        return False
+    if not consuma:
         return True
-    return False
+    buono = []
+
+    def usa(d: dict) -> None:
+        """Un codice gia' usato non vale una seconda volta. Si guarda qui, uno alla volta: nemmeno se arriva due volte nello stesso istante."""
+        ora = d.get(_CHIAVE) or {}
+        if quale is None and impronta in ora.get("recuperi", []):
+            ora["recuperi"] = [r for r in ora["recuperi"] if r != impronta]
+        elif quale is not None and quale > ora.get("ultimo", 0):
+            ora["ultimo"] = quale
+            if ora.get("segreto"):  # acceso prima del 20/12: da qui in poi resta solo cifrato
+                ora["cifrato"] = _chiuso(ora.pop("segreto"))
+        else:
+            return
+        buono.append(True)
+
+    preferenze.aggiorna_interni(username, usa)
+    return bool(buono)
 
 
 def spegni(username: str) -> None:

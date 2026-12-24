@@ -418,6 +418,7 @@ def rifinita(domanda: str, risposta: str) -> str:
 
 
 _RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s++(?P<prima>[^→\n]{1,160}?)\s*+(?:→|[-=]>)\s*+(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")
+_RE_CHIUDE = re.compile(r"(?m)^```[ \t]*$")
 _RE_BLOCCO_INTERO = re.compile(r"(?ms)^```(?:testo|text|txt|markdown)?[ \t]*\n(.*?)^```[ \t]*$")
 
 
@@ -425,10 +426,18 @@ _E_CODICE = re.compile(r"(?i)\b(?:codice|python|javascript|java|html|css|sql|que
 _E_CODICE_DENTRO = re.compile(r"(?m)^[ \t]*(?:def |class |import |from \w+ import|function\b|const |let |var |SELECT\b|<\w+|#include)|[{};]\s*$|=>|==|\(\)")
 
 
+def si_chiude(risposta) -> int:
+    """Dove finisce l'ultimo riquadro: dopo non ce n'e' altri da cercare."""
+    fine = 0
+    for m in _RE_CHIUDE.finditer(risposta or ""):
+        fine = m.end()
+    return fine
+
+
 def applica_correzioni(risposta: str, domanda: str) -> str:
     """Facendo l'elenco l'AI trova anche errori che nel testo sopra aveva lasciato («centra → c'entra»): li toglie il programma. Solo i
     casi sicuri: parole di almeno due lettere che nel testo dell'utente c'erano una volta e ci sono ancora, senza quelle giuste."""
-    blocco = _RE_BLOCCO_INTERO.search(risposta or "")
+    blocco = _RE_BLOCCO_INTERO.search(risposta or "", 0, si_chiude(risposta))
     if not blocco:
         return risposta
 
@@ -646,8 +655,45 @@ def _parole(frase: str) -> str:
 
 
 _RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
-_RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _VA_BENE_COSI, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
-              for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
+_RIGHE_DEI_MODULI = [riga for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _VA_BENE_COSI, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")]
+_RICOPIATE = {p for riga in _RIGHE_DEI_MODULI for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
+
+# Qualcuna, prima di rispondere, ragiona a voce alta sul modulo: «- Dopo il risultato fermo: un'altra frase solo se… Vado con il formato stretto.1. Chiedi…» (24/12/2026).
+# Contano le istruzioni, non quello che nella risposta ci va davvero: grassetti, frasi tra virgolette, la frase finale.
+_ISTRUZIONI = [pezzo for riga in _RIGHE_DEI_MODULI for pezzo in re.split(r"«[^»]*»|\*\*[^*\n]+\*\*", re.sub(r"(?i)(chiudi con una frase\s*:)[^\n.]*", r"\1", riga))]
+_CINQUE_DI_FILA = frozenset(" ".join(p[i:i + 5]) for pezzo in _ISTRUZIONI for p in (_parole(pezzo).split(),) for i in range(len(p) - 4))
+_COMINCIANO = tuple({" ".join(p[:3]) for pezzo in _ISTRUZIONI for frase in re.split(r"(?<=[.:;!?])\s+", pezzo) for p in (_parole(frase).split(),) if len(p) > 3})
+_RE_SULLA_FORMA = re.compile(
+    r"(?i)\b(?:vado|procedo|parto|resto|rispondo|scrivo|seguo|uso|tengo|rispetto|applico)\b[^.!?\n]{0,40}\b(?:format[oi]|forma|struttura|modulo|istruzion[ei]|nota dell['’]app)\b|"
+    r"\b(?:il|la|col|nel|secondo il|secondo la) (?:formato|nota|forma|struttura|modulo) (?:strett[oa]|richiest[oa]|chiest[oa]|dell['’]app|dice|chiede|vuole|prevede)\b|\bniente (?:titoli|elenchi|domande in fondo|formule)\b|"
+    r"\bl['’]utente (?:vuole|chiede|ha chiesto|non ha|dice)\b|\bla risposta (?:deve|dovrebbe|va)\b|\b(?:devo|dovrei|dobbiamo) (?:rispondere|scrivere|dare|chiudere|usare|mettere|evitare|seguire)\b")
+_RE_TRA_LE_FRASI = re.compile(r"(?<=[.!?…])\s+|\n+|(?<=[a-zà-ÿ][.!?])(?=\d{1,2}\.\s|[A-ZÀ-Þ#*])")   # anche attaccate: «…stretto.1. Chiedi»
+
+
+def comincia_dal_modulo(testa: str) -> bool | None:
+    """La risposta comincia ragionando sul modulo. None: ancora non si sa, ma potrebbe. Alle risposte normali bastano poche lettere."""
+    testa = testa.lstrip("-*•># \t\n")
+    prime = _parole(testa[:60])
+    if not any(c.startswith(prime) or prime.startswith(c) for c in _COMINCIANO):
+        return False
+    p = _parole(testa[:240]).split()
+    if any(" ".join(p[i:i + 5]) in _CINQUE_DI_FILA for i in range(len(p) - 4)):
+        return True
+    return False if len(testa) >= 240 or _RE_TRA_LE_FRASI.search(testa) else None
+
+
+def dopo_il_modulo(testo: str) -> str:
+    """La risposta che viene dopo quel ragionamento; "" se non c'e'."""
+    ultima = 0
+    da = 0
+    for m in [*_RE_TRA_LE_FRASI.finditer(testo), None]:
+        frase = testo[da:m.start() if m else len(testo)]
+        p = _parole(frase).split()
+        if _RE_SULLA_FORMA.search(frase) or any(" ".join(p[i:i + 5]) in _CINQUE_DI_FILA for i in range(len(p) - 4)):
+            ultima = m.end() if m else len(testo)
+        da = m.end() if m else da
+    coda = testo[ultima:].strip()
+    return coda if len(coda) >= 15 else ""
 _RE_PRIMA_RIGA = re.compile(r"(?i)\A\s{0,20}[*_#> ]{0,6}prima riga[*_ ]{0,4}:[*_ ]{0,4}(\w)")   # «Prima riga: parlane di persona…»
 _A_CHI = r"a chi rivolgersi, se serve(?: qualcuno)?\s*:\s*"
 _RE_CHIUDI_CON = re.compile(rf"(?i)^(\W*)(?:chiudi (?:qui |poi |infine )?con una (?:frase|domanda)(?: breve)?(?: o col passo successivo)?\s*[:.]\s*(?:{_A_CHI})?|{_A_CHI})")

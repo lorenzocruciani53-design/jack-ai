@@ -54,7 +54,8 @@ altro = TestClient(main.app, base_url="https://testserver")  # un altro disposit
 altro.post("/login", data={"username": "rita", "password": "segreta123"}, follow_redirects=False)
 ver(altro.get("/api/whoami").status_code == 200, "rita entra anche da un altro dispositivo")
 ver(conferme.serve("rita") and not conferme.serve("ugo"), "il codice serve solo con un'email confermata")
-ver(conferme.mascherata("mario.rossi@gmail.com") == "ma•••@gmail.com", "email mascherata")
+ver(conferme.mascherata("mario.rossi@gmail.com") == "ma•••si@gmail.com", "email mascherata, ma si capisce quale (chi ne ha due quasi uguali)")
+ver([conferme.mascherata(e) for e in ("anna@prova.it", "luigia@prova.it", "a@b.it", "senza")] == ["an•••@prova.it", "lu•••@prova.it", "a•••@b.it", "senza"], "di un nome corto solo l'inizio")
 
 # --- cambiare la password: password giusta, poi il codice
 r = c.post("/api/cambia-password", json={"attuale": "sbagliata", "nuova": "nuova-12345"})

@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import auth, conferme, users
-from .rotte_accesso import _TENTATIVI_PIN, _codice_email, _controlla_password, _prova_limitata, tra_quanto
+from .rotte_accesso import _TENTATIVI_PIN, _codice_email, _controlla_password, _prova_limitata, troppi
 from .rotte_conversazioni import _elenco_chat
 from .web_comune import _corpo_json, _require_user
 
@@ -31,7 +31,7 @@ async def api_pin_imposta(request: Request):
         attuale = str(body.get("attuale") or "")
         riuscita, attesa = await run_in_threadpool(_prova_limitata, user, lambda: users.verifica_pin(user, attuale))
         if attesa:
-            return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
+            return JSONResponse({"error": troppi(attesa)}, status_code=429)
         if not riuscita:
             return JSONResponse({"error": "PIN attuale errato."}, status_code=401)
     await run_in_threadpool(users.imposta_pin, user, nuovo)
@@ -82,7 +82,7 @@ async def api_pin_sblocca(request: Request):
     # l'errore» in un passo solo (_prova_limitata): con tante richieste mandate insieme non passano tutte.
     riuscita, attesa = await run_in_threadpool(_prova_limitata, user, lambda: users.verifica_pin(user, pin))
     if attesa:
-        return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
+        return JSONResponse({"error": troppi(attesa)}, status_code=429)
     if not riuscita:
         return JSONResponse({"error": "PIN errato."}, status_code=401)
     # L'elenco sbloccato viaggia già nella risposta: il telefono non deve fare un altro giro.

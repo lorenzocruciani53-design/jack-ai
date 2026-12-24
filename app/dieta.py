@@ -22,7 +22,7 @@ import json
 import os
 import re
 
-from . import testo_interno
+from . import parla_di_jack, testo_interno
 
 ACCESA = os.environ.get("JACK_DIETA", "1").strip() != "0"
 ALTRI = "altri_strumenti"
@@ -356,7 +356,7 @@ def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = Fa
         return messages, tools
     saluto = e_un_saluto(messages)
     if (una_domanda and not (su_jack or senza or saluto or _rimandato(messages)) and len(tools) > _MINIMO_PER_TAGLIARE
-            and not _FORSE_SU_JACK.search(_CORTESIA.sub(" ", " ".join(t[:1500] for t in _di_utente(messages)[-2:])))):
+            and not _FORSE_SU_JACK.search(_CORTESIA.sub(" ", " ".join(parla_di_jack.senza_chiamarlo(t[:1500]) for t in _di_utente(messages)[-2:])))):
         return _una_domanda(messages, tools)
     scelti = [] if saluto or senza and not _rimandato(messages) else scegli(messages, tools)
     tutti, tenuti, parole = {_nome(t) for t in tools}, {_nome(t) for t in scelti}, domanda(messages)

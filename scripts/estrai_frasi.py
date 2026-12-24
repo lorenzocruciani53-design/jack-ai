@@ -41,7 +41,7 @@ _AL_MODELLO = re.compile(r"^Non (l'ho (riscritto|scritto|eliminato)|ho annullato
                          r"^Non aperto: |^NON CLICCATO: sopra |^e' una foto, non un testo$|^«\{\}» non e' in questa pagina: |"
                          r"^nessun elenco di librerie$|^risposta a meta'$|^In un elenco cosi' lungo|^Le righe di un elenco lungo|^per trascinare o disegnare servono|^stato \{\}$|^\{\}: questo lo |^«trascina» si fa|"
                          r"^«\{\}» (?:adesso e' spento|e' il nome di una colonna|e' un campo data|e' \{\}, non un campo|non ha preso \{\}|vuole \{\}|è un link)|^Non ho scritto niente: |^l'ho appena provato$|"
-                         r"^Non riesco ad aprire «\{\}»: su questo PC")
+                         r"^Non riesco ad aprire «\{\}»: su questo PC|^La casella «\{\}» era vuota: ")
 
 
 def stringhe_js(src: str) -> list[tuple[str, str]]:
@@ -241,6 +241,10 @@ def frasi() -> list[str]:
     # «Tema: scuro» in una scheda di permesso: intera, se no il valore restava in italiano.
     for s in ("Tema: scuro", "Tema: chiaro", "Spegnimento dello schermo: mai", "Sospensione: mai"):
         aggiungi(s)
+    # Gli errori e gli avvisi della pagina d'accesso: fino al 24/12/2026 restavano in italiano in tutte le lingue.
+    for s in [*_tabella("rotte_accesso.py", "_MESSAGGI_ACCESSO").values(), *_tabella("rotte_accesso.py", "_AVVISI_OK").values(),
+              *_tabella("rotte_accesso.py", "_TROPPI"), _tabella("email_temporanee.py", "MESSAGGIO"), *_accesso((RADICE / "app/rotte_accesso.py").read_text(encoding="utf-8"))]:
+        aggiungi(s)
     # Chi deve ancora toccare «Sì, sono io» nell'email (sono_io.py).
     for s in _tabella("sono_io.py", "FRASI").values():
         aggiungi(s)
@@ -249,6 +253,21 @@ def frasi() -> list[str]:
         aggiungi(s)
     # Le risposte del PC che nominano uno strumento («usa pc_finestre») le legge solo il modello, mai l'utente.
     return sorted(s for s in trovate if not re.search(r"\bpc_[a-z]+|\besegui_comando\b", s))
+
+
+def _accesso(codice: str) -> set[str]:
+    """Le frasi scritte dentro _pagina_accesso(modo, "errore", ..., ok="avviso"), anche quando ne sceglie una tra due."""
+    import ast
+    fuori: set[str] = set()
+    for n in ast.walk(ast.parse(codice)):
+        if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_pagina_accesso":
+            for a in [*n.args[1:], *(k.value for k in n.keywords if k.arg in ("errore", "ok"))]:
+                for v in (a.body, a.orelse) if isinstance(a, ast.IfExp) else (a,):
+                    if isinstance(v, ast.JoinedStr):
+                        fuori.add("".join(x.value if isinstance(x, ast.Constant) else "{}" for x in v.values))
+                    elif isinstance(v, ast.Constant) and isinstance(v.value, str):
+                        fuori.add(v.value)
+    return fuori
 
 
 def _domande(codice: str) -> set[str]:

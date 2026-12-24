@@ -8,7 +8,7 @@
 .imp-contenuto > :nth-child(4) { animation-delay: 0.09s; }
 .imp-contenuto > :nth-child(n+5) { animation-delay: 0.12s; }
 @keyframes imp-sez-entra { from { opacity: 0; transform: translateY(8px); } }
-.imp-contenuto.senza-entrata > *, .imp-contenuto.senza-entrata .piani-carta { animation: none; }
+.imp-contenuto.senza-entrata > *, .imp-contenuto.senza-entrata .piani-carta, .senza-entrata .imp-col-barra i { animation: none; }
 .imp-voce { position: relative; transition: background-color 0.15s, color 0.15s; }
 .imp-riga.imp-tocca { transition: background-color 0.15s; }
 .imp-riga.imp-tocca:active { background: var(--bg-tenue); }

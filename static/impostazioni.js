@@ -88,13 +88,28 @@
   const ultime = new Map();
   function leggi(url) {
     if (!inCorso.has(url)) {
-      inCorso.set(url, chiama(url).then((r) => { if (r.ok) ultime.set(url, r); return r; }).finally(() => inCorso.delete(url)));
+      const questa = chiama(url).then((r) => {
+        if (inCorso.get(url) === questa) { inCorso.delete(url); if (r.ok) ultime.set(url, r); }
+        return r;
+      });
+      inCorso.set(url, questa);
     }
     return inCorso.get(url);
+  }
+  // Dopo aver cambiato qualcosa: una richiesta nuova, mai la risposta di una partita prima del cambio.
+  function rileggi(url) {
+    inCorso.delete(url);
+    return leggi(url);
   }
   function leggiSubito(url) {
     if (ultime.has(url)) { leggi(url); return Promise.resolve(ultime.get(url)); }
     return leggi(url);
+  }
+  // Subito la risposta dell'altra volta, se c'e' (riaprendo non si vedono le righe grigie), e un attimo dopo quella di adesso, se e' cambiata.
+  function leggiEMostra(url, mostra) {
+    const prima = ultime.get(url);
+    if (prima) mostra(prima);
+    return leggi(url).then((r) => { if (!prima || (r.ok && JSON.stringify(r.dati) !== JSON.stringify(prima.dati))) mostra(r); });
   }
 
   const preferenze = {
@@ -546,7 +561,7 @@
     let periodo = 7;
     let dati = null;
     let scelto = null;
-    const scelta = ui.segmenti([["7", "7 giorni"], ["30", "30 giorni"]], "7", (v) => { periodo = Number(v); if (dati) disegna(); }, "Periodo");
+    const scelta = ui.segmenti([["7", "7 giorni"], ["30", "30 giorni"]], "7", (v) => { periodo = Number(v); corpo.classList.remove("senza-entrata"); if (dati) disegna(); }, "Periodo");
     const giornoLungo = (d) => {
       const t = new Date(d + "T12:00").toLocaleDateString(window.LOCALE_APP || "it-IT", { weekday: "long", day: "numeric", month: "long" });
       return t.charAt(0).toUpperCase() + t.slice(1);
@@ -598,9 +613,10 @@
       mostraInfo(giorni.find((g) => g.data === scelto));
     }
 
-    leggi("/api/mio-utilizzo").then((r) => {
+    leggiEMostra("/api/mio-utilizzo", (r) => {
       if (!viva()) return;
       if (!r.ok) return corpo.replaceChildren(ui.riga("Non disponibile al momento"));
+      corpo.classList.toggle("senza-entrata", !!dati); // le stesse colonne coi numeri di adesso: non ricrescono da capo
       dati = r.dati;
       disegna();
     });
@@ -1587,10 +1603,10 @@
 
     const RIPETI = { giorno: "ogni giorno", settimana: "ogni settimana", lavorativi: "dal lunedì al venerdì" };
     const quandoProm = (iso) => new Date(iso).toLocaleString(window.LOCALE_APP || "it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    const disegnaProgrammati = async () => {
-      const r = await chiama("/api/promemoria");
+    const rileggiProgrammati = () => rileggi("/api/promemoria").then(disegnaProgrammati);
+    const disegnaProgrammati = (r) => {
       if (!viva()) return;
-      if (!r.ok) return programmati.replaceChildren(ui.errore(r.errore, disegnaProgrammati));
+      if (!r.ok) return programmati.replaceChildren(ui.errore(r.errore, rileggiProgrammati));
       const elenco = r.dati.promemoria;
       programmati.replaceChildren(elenco.length
         ? h("ul", { class: "imp-elenco" }, elenco.map((p) => h("li", {},
@@ -1603,13 +1619,13 @@
               li.style.opacity = "0.4";
               const x = await chiama(`/api/promemoria/${encodeURIComponent(p.id)}`, { method: "DELETE" });
               if (!x.ok) { li.style.opacity = ""; return avviso(x.errore); }
-              disegnaProgrammati();
+              rileggiProgrammati();
               window.JackAvvisi?.programma?.();
             },
           }))))
         : h("p", { class: "imp-vuoto" }, "Nessun promemoria. Chiedi a Jack di ricordarti qualcosa e lo vedrai qui."));
     };
-    disegnaProgrammati();
+    leggiEMostra("/api/promemoria", disegnaProgrammati);
 
     const disegna = async () => {
       const stato = await A.stato();
@@ -1820,16 +1836,26 @@
 
   // Verifica in due passaggi: oltre alla password, il codice di un'app come Google Authenticator.
   function duePassaggi(a) {
+    const DOVE = "/api/due-passaggi";
     const tasto = ui.bottone("…", () => {});
+    const riserva = ui.riga("Codici di riserva", "…", ui.bottone("Nuovi codici", () => rifai()));
+    riserva.hidden = true;
     let acceso = false;
-    const segna = (si) => { acceso = si; tasto.textContent = si ? "Spegni" : "Attiva"; };
-    leggi("/api/due-passaggi").then((r) => segna(!!(r.ok && r.dati.attivo)));
+    const segna = (si, restano) => {
+      acceso = si;
+      tasto.textContent = si ? "Spegni" : "Attiva";
+      riserva.hidden = !si;
+      riserva.querySelector(".imp-descr").textContent = !restano ? "Li hai usati tutti: senza, se perdi il telefono resti fuori."
+        : restano === 1 ? "Te ne resta 1: serve per entrare se perdi il telefono." : `Te ne restano ${restano}: servono per entrare se perdi il telefono.`;
+    };
+    leggiEMostra(DOVE, (r) => segna(!!r.dati?.attivo, r.dati?.riserve));
     const passwordCampo = () => (a.ha_password ? [ui.campo({ tipo: "password", etichetta: "La tua password", autocomplete: "current-password" })] : []);
 
     async function inizia(password) {
       const r = await chiama("/api/due-passaggi/inizia", { json: { password } });
       if (!r.ok) return r.errore;
       const codice = ui.campo({ etichetta: "Codice a sei cifre", autocomplete: "one-time-code" });
+      codice.input.inputMode = "numeric";
       setTimeout(() => modulo("Verifica in due passaggi", {
         campi: [
           h("p", { class: "imp-nota" }, "Nell'app dei codici (Google Authenticator, Microsoft Authenticator…) aggiungi un account con questa chiave:"),
@@ -1842,15 +1868,41 @@
           const x = await chiama("/api/due-passaggi/conferma", { json: { codice: codice.input.value } });
           if (!x.ok) return x.errore;
           chiudi();
-          segna(true);
-          const fine = foglio("Codici di riserva",
-            h("p", { class: "imp-nota" }, "Salvali in un posto sicuro: servono se perdi il telefono. Ognuno vale una volta e non li rivedrai."),
-            h("p", { class: "imp-chiave" }, x.dati.recuperi.join("   ")),
-            h("div", { class: "imp-azioni" }, ui.bottone("Li ho salvati", () => fine(), "primario")));
+          mostraRiserve(x.dati.recuperi);
           return null;
         },
       }), 0);
       return null;
+    }
+
+    // I codici di riserva si leggono solo adesso: il server ne tiene l'impronta.
+    function mostraRiserve(codici) {
+      segna(true, codici.length);
+      rileggi(DOVE);
+      const elenco = h("ul", { class: "imp-riserve", dir: "ltr", "data-no-traduci": true }, codici.map((c) => h("li", {}, c)));
+      const copia = ui.bottone("Copia", async () => {
+        try { await navigator.clipboard.writeText(codici.join("\n")); copia.textContent = "Copiato"; } catch { getSelection().selectAllChildren(elenco); }
+      });
+      const fine = foglio("Codici di riserva",
+        h("p", { class: "imp-nota" }, "Salvali in un posto sicuro: servono se perdi il telefono. Ognuno vale una volta e non li rivedrai."),
+        elenco,
+        h("div", { class: "imp-azioni" }, copia, ui.bottone("Li ho salvati", () => fine(), "primario")));
+    }
+
+    function rifai() {
+      const pw = passwordCampo();
+      const codice = ui.campo({ etichetta: "Codice dall'app", autocomplete: "one-time-code" });
+      modulo("Nuovi codici di riserva", {
+        nota: "Quelli di prima smettono di funzionare.",
+        campi: [...pw, codice], testo: "Crea",
+        invia: async (chiudi) => {
+          const r = await chiama("/api/due-passaggi/riserve", { json: { password: pw[0] ? pw[0].input.value : "", codice: codice.input.value } });
+          if (!r.ok) return r.errore;
+          chiudi();
+          mostraRiserve(r.dati.recuperi);
+          return null;
+        },
+      });
     }
 
     tasto.addEventListener("click", () => {
@@ -1864,6 +1916,7 @@
             if (!r.ok) return r.errore;
             chiudi();
             segna(false);
+            rileggi(DOVE);
             avviso("Verifica in due passaggi spenta.");
             return null;
           },
@@ -1879,32 +1932,38 @@
         inizia("").then((err) => err && avviso(err));
       }
     });
-    return ui.riga("Verifica in due passaggi", "All'accesso chiede anche un codice dal telefono.", tasto);
+    return [ui.riga("Verifica in due passaggi", "All'accesso chiede anche un codice dal telefono.", tasto), riserva];
   }
 
   function gruppoDispositivi(viva) {
     const corpo = h("div", {}, ui.caricamento());
     const quando = (iso) => new Date(iso).toLocaleString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-    const disegna = async () => {
-      const r = await leggi("/api/dispositivi");
-      if (!viva()) return;
+    const DOVE = "/api/dispositivi";
+    const disegna = (r) => {
       if (!r.ok) return corpo.replaceChildren(ui.riga("Elenco non disponibile al momento"));
       corpo.replaceChildren(...r.dati.dispositivi.map((d) => ui.riga(d.nome,
         d.questo ? "Questo dispositivo" : "Ultimo uso: " + quando(d.ultimo),
         d.questo ? null : ui.bottone("Scollega", async () => {
-          const x = await chiama("/api/dispositivi/" + encodeURIComponent(d.id), { method: "DELETE" });
+          const x = await chiama(`${DOVE}/${encodeURIComponent(d.id)}`, { method: "DELETE" });
           if (!x.ok) return avviso(x.errore);
-          disegna();
+          await aggiorna(rileggi);
         }))));
     };
-    disegna();
+    let chieste = 0; // conta solo l'ultima richiesta: una partita prima di «Scollega» rimetterebbe quello appena tolto
+    const aggiorna = async (chiedi) => {
+      const mia = ++chieste;
+      const r = await chiedi(DOVE);
+      if (mia === chieste && viva()) disegna(r);
+    };
+    if (ultime.has(DOVE)) disegna(ultime.get(DOVE));
+    aggiorna(leggi);
     return ui.gruppo("Dove sei collegato", [corpo, ui.tocca("Esci da tutti gli altri dispositivi", null, async () => {
       const x = await chiama("/api/esci-ovunque", { json: {} });
       if (!x.ok) return avviso(x.errore);
       window.JackAvvisi?.riprendi?.();
       window.jackRicollegaPc?.();
       avviso(x.dati.scollegati ? `Scollegati ${x.dati.scollegati} dispositivi.` : "Eri collegato solo qui.");
-      disegna();
+      await aggiorna(rileggi);
     }, { pericolo: true })], "Se non riconosci un dispositivo, scollegalo e cambia la password. «Esci da tutti» stacca anche i PC collegati: per ricollegarli tocca «Collega» su ognuno.");
   }
 
@@ -2404,7 +2463,7 @@
   // Invita un amico: il link personale. Quando l'amico si registra con quel link e paga, 7 giorni di Plus in piu'.
   function invitaUnAmico(viva) {
     const corpo = h("div", { class: "imp-riga imp-colonna" }, ui.caricamento());
-    chiama("/api/invito").then((r) => {
+    leggiEMostra("/api/invito", (r) => {
       if (!viva()) return;
       if (!r.ok) return corpo.replaceChildren(h("p", { class: "imp-nota" }, r.errore));
       const d = r.dati;
@@ -2665,8 +2724,8 @@
       { id: "esci", domanda: "Uscire dai dispositivi", parole: ["esci", "uscire", "disconnett", "scolleg", "dispositiv", "logout", "telefono vecchio", "perso il telefono", "rubato il telefono", "telefono rubato", "computer"],
         risposta: "Posso farti uscire da tutti gli altri dispositivi (questo resta collegato), oppure da questo. Se hai perso un telefono o un computer, esci dagli altri e poi cambia la password.",
         azioni: [["Esci dagli altri dispositivi", esciOvunque, "pericolo"], ["Esci da qui", esciQui], ["Vedi i dispositivi", apri("privacy")]] },
-      { id: "due-passaggi", domanda: "Verifica in due passaggi", parole: ["due passaggi", "2fa", "autenticator", "doppia", "verifica", "sicurezza"],
-        risposta: "Oltre alla password, Jack ti chiede il codice di un'app come Google Authenticator: anche chi scopre la password non entra. La accendi in Privacy e sicurezza.",
+      { id: "due-passaggi", domanda: "Verifica in due passaggi", parole: ["due passaggi", "2fa", "autenticator", "doppia", "verifica", "sicurezza", "codici di riserva", "codice di riserva"],
+        risposta: "Oltre alla password, Jack ti chiede il codice di un'app come Google Authenticator: anche chi scopre la password non entra. La accendi in Privacy e sicurezza. Lì crei anche i codici di riserva, per entrare se perdi il telefono.",
         azioni: [["Apri Privacy e sicurezza", apri("privacy"), "primario"]], poi: ["accesso-strano"] },
       { id: "pin", domanda: "Ho dimenticato il PIN", parole: ["pin", "il pin", "dimenticato il pin", "non ricordo il pin", "cambiare il pin", "codice pin"],
         risposta: statoPin.impostato ? "Scegline uno nuovo: ti chiedo la password dell'account e un codice per email. Le chat bloccate restano bloccate, col PIN nuovo."
@@ -3095,6 +3154,8 @@
     // ---- numeri e stato del server
     chiama("/api/gestione/panoramica").then((r) => {
       if (!viva()) return;
+      // Da un dispositivo nuovo serve prima il «Sì, sono io» dell'email: si legge una volta sola, non in ogni riquadro.
+      if (r.stato === 403) return el.replaceChildren(nota(r.errore), ui.bottone("Riprova", () => { el.replaceChildren(); sezioneGestione(el, viva); }));
       if (!r.ok) { numeri.replaceChildren(nota(r.errore)); servizi.replaceChildren(); return; }
       const n = r.dati.numeri;
       const cifra = (v, t) => h("div", { class: "gest-cifra" }, h("b", {}, v ?? "—"), h("span", {}, t));
@@ -3297,6 +3358,8 @@
   const mobile = window.matchMedia("(max-width: 760px)");
   let attuale = null;
   let giro = 0;
+  let scritto = false; // in questa pagina ha scritto qualcosa: se chiude e riapre lo ritrova
+  contenuto.addEventListener("input", (e) => { if (e.target.matches("textarea, input:not([type=checkbox]):not([type=radio]):not([type=range])")) scritto = true; });
   let livelliStoria = 0;
   let chiusuraInCorso = false;
 
@@ -3362,6 +3425,7 @@
     const mio = ++giro;
     const viva = () => mio === giro && !radice.hidden;
     sincronizzaAspetto = () => {};
+    scritto = false;
     contenuto.replaceChildren();
     contenuto.scrollTop = 0;
     sez.disegna(contenuto, viva);
@@ -3384,10 +3448,13 @@
     spingiStoria();
     if (mobile.matches && !sezione) {
       attuale = null;
+      giro++;
       contenuto.replaceChildren();
       for (const v of vociNav) v.classList.remove("attiva");
     } else {
-      mostra(sezione || attuale || "account", false);
+      // La stessa pagina di prima si ridisegna: coi dati di allora un dispositivo appena scollegato restava nell'elenco. Resta com'era solo se
+      // ci stava scrivendo, o parlando con l'assistenza.
+      mostra(sezione || attuale || "account", false, !scritto && attuale !== "assistenza");
       if (mobile.matches) { radice.classList.add("in-pagina"); spingiStoria(); }
     }
     // Il fuoco va sulla finestra (non su una voce, che resterebbe col contorno acceso).
@@ -3403,7 +3470,6 @@
     radice.hidden = true;
     document.body.classList.remove("imp-aperte");
     radice.classList.remove("in-pagina");
-    giro++;
     livelliStoria = 0;
     chiusuraInCorso = false;
   }

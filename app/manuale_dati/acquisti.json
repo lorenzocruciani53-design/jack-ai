@@ -757,5 +757,11 @@
   "anche": ["vinted la giacca arrivata ha un buco che non c'era nelle foto", "vinted riavere i soldi", "scarpe false comprate su vinted", "vinted ho un problema con l'ordine", "la taglia arrivata non è quella dell'annuncio vinted", "venditore vinted mi ha mandato un'altra cosa", "vinted rimborso articolo non conforme"],
   "sapere": "Non toccare il pulsante che dice che è tutto a posto: paga chi vende e chiude l'ordine, poi non si può più segnalare. Entro 2 giorni dalla consegna si apre la chat dell'ordine e si tocca «Ho un problema», con le foto del difetto, dell'etichetta e del pacco: i soldi restano fermi finché non si decide. Di solito si rispedisce l'articolo entro 5 giorni lavorativi e si riceve il rimborso; la spedizione del reso la paga chi compra, salvo accordi. Se è un falso, scriverlo con le prove (cuciture, etichette, scontrino che manca) e seguire le istruzioni di Vinted su dove mandarlo.",
   "mai": "Passati i 2 giorni l'ordine si chiude da solo, anche se nessuno ha toccato niente.",
-  "fonte": "https://www.vinted.it/help/1349/1356"}
+  "fonte": "https://www.vinted.it/help/1349/1356"},
+ {"nome": "Il corriere chiede un codice per lasciare il pacco",
+  "chiede": ["il corriere vuole un codice per darmi il pacco", "dove trovo il codice per la consegna del pacco", "codice otp del pacco", "non mi è arrivato il codice da dare al corriere", "pin per ritirare il pacco dall'armadietto", "posso dire il codice del pacco al telefono"],
+  "anche": ["password monouso alla consegna", "il fattorino mi chiede sei numeri", "il locker vuole un pin che non ho", "non sono in casa, chi dà il codice al corriere?", "ho cancellato l'email con il codice di ritiro", "senza codice non mi lascia la spedizione"],
+  "sapere": "È normale per i pacchi di valore: senza codice il corriere non può lasciarli. Con Amazon sono 6 cifre: arrivano il giorno della consegna per email, SMS o WhatsApp, si vedono anche nell'app o sul sito, in «I miei ordini», accanto al pacco, e valgono fino a fine giornata. Il codice si dice al corriere solo di persona, col pacco davanti; se non si è in casa lo si dà a una persona di fiducia, che riceve il pacco. Con gli altri corrieri e negli armadietti arriva di solito per email o SMS, al contatto scritto nell'ordine. Se manca: guardare nello spam, poi chiederlo al venditore o al corriere.",
+  "mai": "Mai dirlo a chi telefona o al citofono, e mai dare i dati della carta per ricevere un pacco: un corriere vero non li chiede.",
+  "fonte": "https://www.amazon.it/gp/help/customer/display.html?nodeId=GXHYX22CS752PLE3"}
 ]

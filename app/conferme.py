@@ -62,9 +62,10 @@ def serve(username: str) -> bool:
 
 
 def mascherata(email: str) -> str:
-    """mario.rossi@gmail.com -> ma•••@gmail.com (per dire dove e' arrivato il codice senza mostrarla tutta)."""
+    """mario.rossi@gmail.com -> ma•••si@gmail.com (per dire dove e' arrivato il codice senza mostrarla tutta). Anche la fine, se il nome
+    e' lungo: chi ha due indirizzi quasi uguali deve capire quale aprire."""
     nome, _, dominio = email.partition("@")
-    return f"{nome[:2]}•••@{dominio}" if dominio else email
+    return f"{nome[:2]}•••{nome[-2:] if len(nome) >= 7 else ''}@{dominio}" if dominio else email
 
 
 async def manda(username: str, azione: str) -> str:
@@ -154,6 +155,11 @@ def quando(momento: datetime | None = None) -> str:
     return f"{m.day} {mesi[m.month - 1]} {m.year} alle {m.strftime('%H:%M')}"
 
 
+def ora_di(momento: float) -> str:
+    """«10:32», la stessa ora scritta nell'email."""
+    return datetime.fromtimestamp(momento, piani._fuso()).strftime("%H:%M")
+
+
 def cosa_fare(base: str) -> str:
     supporto = config.SUPPORTO_EMAIL
     scrivi = f" e scrivici a {email_sender.sicuro(supporto)}" if supporto else ""
@@ -163,7 +169,7 @@ def cosa_fare(base: str) -> str:
 
 def avvisa(username: str, tipo: str, base: str = "", dettaglio: str = "", a: str = "") -> None:
     """Manda in sottofondo l'avviso di sicurezza. tipo: password, email-cambiata (a: la vecchia email),
-    due-passaggi-acceso, due-passaggi-spento, accesso (dettaglio: il dispositivo), eliminato (a: l'email), codici-sbagliati,
+    due-passaggi-acceso, due-passaggi-spento, riserve-nuove, accesso (dettaglio: il dispositivo), eliminato (a: l'email), codici-sbagliati,
     collegato (dettaglio: Google, Apple o Alexa)."""
     if not email_sender.servizio_configurato():
         return
@@ -185,6 +191,8 @@ def avvisa(username: str, tipo: str, base: str = "", dettaglio: str = "", a: str
                                 "dell'app. Tieni al sicuro i codici di riserva.", se_no),
         "due-passaggi-spento": ("Verifica in due passaggi spenta", "Verifica in due passaggi spenta",
                                 f"Il {ora} la verifica in due passaggi del tuo account è stata spenta.", se_no),
+        "riserve-nuove": ("Codici di riserva nuovi", "Codici di riserva nuovi",
+                          f"Il {ora} hai creato dei codici di riserva nuovi: quelli di prima non funzionano più. Tienili al sicuro.", se_no),
         "accesso": ("Nuovo accesso al tuo account", "Nuovo accesso",
                     f"Il {ora} qualcuno è entrato nel tuo account Jack da <strong>{s(dettaglio or 'un dispositivo')}"
                     "</strong>. Se eri tu, non devi fare niente.",

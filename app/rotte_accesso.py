@@ -49,12 +49,12 @@ _REGISTRAZIONI = tentativi.Registro("registrazioni", tenuta=3600)
 ISCRIZIONI_PER_RETE = 5  # in un'ora dalla stessa rete
 INVITATI_PER_RETE = 40   # ...e oltre quelle, chi e' stato invitato in un Team (vedi _invitato_in_un_team)
 _ULTIMO_INVIO: dict[str, float] = {}  # email -> ultimo link mandato (uno al minuto)
-_MODI_ACCESSO = ("accedi", "registrati", "codice", "inviata", "confermare", "sei-tu", "sei-tu-cambio", "sei-tu-pc", "sei-tu-pc-si", "sei-tu-pc-no",
+_MODI_ACCESSO = ("accedi", "registrati", "codice", "riserva", "inviata", "confermare", "sei-tu", "sei-tu-cambio", "sei-tu-pc", "sei-tu-pc-si", "sei-tu-pc-no",
                  "dimenticata", "nuova-password")
 
 
-def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", codice: str = "",
-                    ok: str = "", token: str = "", stato: int = 200, da: str = "") -> HTMLResponse:
+def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", ok: str = "", token: str = "", stato: int = 200,
+                    da: str = "") -> HTMLResponse:
     testo = (STATIC / "login.html").read_text(encoding="utf-8")
     # Prima si toglie quello che non serve, poi entra quello che ha scritto chi accede: cosi' queste ricerche leggono solo la
     # nostra pagina, mai un testo lungo quanto vuole lui.
@@ -79,8 +79,6 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
         testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso" role="alert">{html.escape(errore)}</p>')
     elif ok:
         testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso ok" role="status">{html.escape(ok)}</p>')
-    if codice:
-        testo = testo.replace("<!--CODICE-->", codice)
     return HTMLResponse(versiona_asset(testo), status_code=stato)  # lingua.js e gli stili sempre aggiornati
 
 
@@ -206,12 +204,17 @@ async def _manda_link_password(request: Request, username: str, email: str) -> N
 
 
 @router.get("/", response_class=HTMLResponse)
-def index(request: Request, modo: str = "accedi", errore: str = "", ok: str = ""):
-    if _require_user(request):
+def index(request: Request, modo: str = "", errore: str = "", ok: str = ""):
+    # Chi ha gia' scritto la password ritrova la pagina del codice anche riaprendo Jack: sul telefono si passa all'app dei codici, e tornando
+    # la pagina puo' essere ripartita da capo. «Torna all'accesso» (modo=accedi) lascia perdere.
+    meta = bool(request.cookies.get(_ATTESA_CODICE)) and modo in ("", "codice") and not (errore or ok) and bool(_in_attesa(request, _ATTESA_CODICE))
+    if _require_user(request) and not (meta and modo):  # con modo: sta entrando un altro, al posto di chi c'e' in questo browser
         return RedirectResponse("/chat")
-    if modo not in ("accedi", "registrati", "codice") or (modo == "codice" and not request.cookies.get(_ATTESA_CODICE)):
-        modo = "accedi"
+    lascia = modo == "accedi" and request.cookies.get(_ATTESA_CODICE)
+    modo = "codice" if meta else modo if modo == "registrati" else "accedi"
     resp = _pagina_accesso(modo, _MESSAGGI_ACCESSO.get(errore, ""), ok=_AVVISI_OK.get(ok, ""))
+    if lascia:
+        resp.delete_cookie(_ATTESA_CODICE)
     invito = request.query_params.get("invito", "")
     if invito and len(invito) < 300:  # arrivato col link di un amico: lo si ricorda fino alla registrazione
         resp.set_cookie(inviti.COOKIE, invito, max_age=30 * 86400, httponly=True, samesite="lax")
@@ -255,25 +258,22 @@ async def _uno_alla_volta(rete: str):
 
 
 @router.post("/login")
-async def login_submit(request: Request, username: str = Form(...), password: str = Form(...),
-                       codice: str = Form("")):
+async def login_submit(request: Request, username: str = Form(...), password: str = Form(...)):
     if _da_un_altro_sito(request):
         return RedirectResponse("/", status_code=303)
     try:
-        return await _login(request, username, password, codice)
+        return await _login(request, username, password)
     except Exception as exc:  # noqa: BLE001 - il database non risponde: una frase chiara, non la pagina bianca d'errore
         print(f"[accesso] login non riuscito per un errore del server: {exc!r}", flush=True)
         return _pagina_accesso("accedi", "Jack ha un problema momentaneo: riprova tra un minuto.", username.strip(), stato=503)
 
 
-def _codice_di_accesso(user: str, codice: str) -> tuple[bool, int]:
+def _codice_di_accesso(user: str, codice: str) -> tuple[bool | None, int]:
     """Il secondo passaggio, quando si entra: (giusto, secondi di pausa). Gli errori si contano per account, da qualunque rete
     arrivino: contati solo per rete, chi aveva la password provava cinque codici da ognuna, finche' non lo trovava. Qui
     arriva solo chi ha gia' passato il primo passaggio: un estraneo non puo' chiudere fuori nessuno. In un thread."""
     if not due_passaggi.attivo(user):
-        return True, 0
-    if not codice.strip():
-        return False, 0
+        return None, 0  # spenti in questi minuti: si ricomincia dalla password, coi controlli di chi entra solo con quella
     return _prova_limitata(f"2fa-entra:{user}", lambda: due_passaggi.verifica(user, codice))
 
 
@@ -283,21 +283,20 @@ def _avvisa_codici(request: Request, user: str) -> None:
         conferme.avvisa(user, "codici-sbagliati", accesso_esterno.indirizzo_base(request))
 
 
-async def _login(request: Request, username: str, password: str, codice: str):
+async def _login(request: Request, username: str, password: str):
     # Le letture del database e il controllo della password (lento apposta) vanno in un thread: fatte qui dentro
     # fermavano per un attimo tutto Jack, comprese le risposte che stavano arrivando agli altri.
     ip = _indirizzo_client(request)
     scritto = username.strip()
     if _fila_piena(ip):
-        return _pagina_accesso("accedi", "Troppi tentativi sbagliati: riprova tra un minuto.", scritto, stato=429)
+        return _pagina_accesso("accedi", troppi(0), scritto, stato=429)
     async with _uno_alla_volta(ip):
         attesa = auth.rete_bloccata(ip)  # rete gia' ferma: si risponde senza nemmeno cercare l'account
         if not attesa:
             username = await asyncio.to_thread(_nome_da_campo, scritto)
             attesa = auth.secondi_di_blocco(ip, username)
         if attesa:
-            return _pagina_accesso("accedi", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.",
-                                   scritto, stato=429)
+            return _pagina_accesso("accedi", troppi(attesa), scritto, stato=429)
         try:
             await asyncio.to_thread(auth.verifica_login, username, password)
         except auth.LoginError as exc:
@@ -306,18 +305,10 @@ async def _login(request: Request, username: str, password: str, codice: str):
             return _pagina_accesso("accedi", messaggio, scritto, stato=401)
         profilo = await asyncio.to_thread(users.ottieni_utente, username) or {}
         confermata = users.email_confermata(profilo)
-        giusto, attesa = await asyncio.to_thread(_codice_di_accesso, username, codice) if confermata else (True, 0)
-        if attesa:
-            return _pagina_accesso("accedi", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.", scritto, stato=429)
-        if not giusto:
-            if codice:
-                auth.registra_fallimento(ip, username)
-                _avvisa_codici(request, username)
-            messaggio = ("Codice sbagliato o già usato: aspetta quello nuovo." if codice
-                         else "Serve anche il codice a sei cifre: riscrivi la password e aggiungi il codice.")
-            campo = ('<label class="a-campo a-codice"><span>Codice a sei cifre</span><input type="text" name="codice" '
-                     'placeholder="000000" inputmode="numeric" autocomplete="one-time-code" autofocus required /></label>')
-            return _pagina_accesso("accedi", messaggio, scritto, codice=campo, stato=401)
+        # Password giusta e due passaggi accesi: il codice ha la sua pagina. Se e' sbagliato o scaduto se ne scrive un altro li', senza rimettere la
+        # password (24/12/2026). Gli errori contati finora restano: si azzerano solo entrando.
+        if confermata and await asyncio.to_thread(due_passaggi.attivo, username):
+            return _aspetta(RedirectResponse("/?modo=codice", status_code=303), _ATTESA_CODICE, username)
         auth.azzera_fallimenti(ip, username)
     if not confermata:
         # Password giusta ma email mai confermata: niente accesso, solo il link (nuovo se serve).
@@ -709,24 +700,32 @@ async def accesso_apple_fine(request: Request, code: str = Form(""), state: str 
 
 
 @router.post("/login/codice")
-async def login_codice(request: Request, codice: str = Form(...)):
+async def login_codice(request: Request, codice: str = Form(""), riserva: str = Form("")):
     username = "" if _da_un_altro_sito(request) else await asyncio.to_thread(_in_attesa, request, _ATTESA_CODICE)
     if not username:
         return RedirectResponse("/?errore=codice-scaduto", status_code=303)
+    if not codice.strip():
+        return RedirectResponse("/?modo=codice", status_code=303)
+    modo = "riserva" if riserva else "codice"  # si resta dov'era: li' se ne scrive un altro
     ip = _indirizzo_client(request)
     if _fila_piena(ip):
-        return _pagina_accesso("codice", "Troppi tentativi sbagliati: riprova tra un minuto.", stato=429)
+        return _pagina_accesso(modo, troppi(0), stato=429)
     async with _uno_alla_volta(ip):  # come al login: il controllo (in un thread) e il conto degli errori, uno alla volta
         attesa = auth.secondi_di_blocco(ip, username)
         giusto = False
         if not attesa:
             giusto, attesa = await asyncio.to_thread(_codice_di_accesso, username, codice)
         if attesa:
-            return _pagina_accesso("codice", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.", stato=429)
+            return _pagina_accesso(modo, troppi(attesa), stato=429)
+        if giusto is None:
+            resp = RedirectResponse("/?errore=codice-scaduto", status_code=303)
+            resp.delete_cookie(_ATTESA_CODICE)
+            return resp
         if not giusto:
             auth.registra_fallimento(ip, username)
             _avvisa_codici(request, username)
-            return _pagina_accesso("codice", "Codice sbagliato o già usato: aspetta quello nuovo.", stato=401)
+            return _pagina_accesso(modo, "Codice di riserva sbagliato o già usato." if riserva
+                                   else "Codice sbagliato, scaduto o già usato: scrivi quello nuovo.", stato=401)
         auth.azzera_fallimenti(ip, username)
     _avvisa_accesso(request, username)
     return _entra(username)
@@ -876,7 +875,7 @@ def _controlla_password(user: str, password: str, request: Request | None = None
     with _serratura_tentativi(chiave):
         attesa = _pin_in_pausa(chiave)
         if attesa:
-            return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
+            return JSONResponse({"error": troppi(attesa)}, status_code=429)
         profilo = users.ottieni_utente(user) or {}
         if not users.ha_password(profilo):
             # Entra solo con Google o Apple: niente password da chiedere, ma con una sessione rubata (vecchia) non si
@@ -909,7 +908,7 @@ async def _codice_email(user: str, azione: str, codice: str) -> JSONResponse | N
     except conferme.TroppoPresto as exc:
         return JSONResponse({"error": str(exc), "serve_codice": True}, status_code=429)
     except email_sender.TroppeEmail as exc:  # l'ultimo codice mandato vale ancora, se non sono passati dieci minuti
-        return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(exc.tra)}.", "serve_codice": True}, status_code=429)
+        return JSONResponse({"error": troppi(exc.tra), "serve_codice": True}, status_code=429)
     except email_sender.EmailError:
         return JSONResponse({"error": "Non riesco a mandarti il codice in questo momento: riprova tra poco."}, status_code=503)
     testo = f"Ti abbiamo mandato un codice a {dove}: scrivilo qui sotto per confermare. Vale {conferme.VALIDO_MINUTI} minuti."
@@ -953,18 +952,17 @@ def api_due_passaggi(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"attivo": due_passaggi.attivo(user)}
+    return {"attivo": due_passaggi.attivo(user), "riserve": due_passaggi.riserve(user)}
 
 
-def _spegni_due_passaggi(user: str, codice: str) -> JSONResponse | None:
-    """Spegne i due passaggi se il codice e' giusto (None), altrimenti la risposta d'errore. Come per PIN e
-    password: dopo 5 codici sbagliati una pausa, se no si provano tutti. Da chiamare in un thread."""
+def _controlla_codice(user: str, codice: str) -> JSONResponse | None:
+    """None se il codice dei due passaggi e' giusto, altrimenti la risposta d'errore. Come per PIN e password: dopo 5 codici
+    sbagliati una pausa, se no si provano tutti. Da chiamare in un thread."""
     riuscita, attesa = _prova_limitata(f"2fa:{user}", lambda: due_passaggi.verifica(user, codice))
     if attesa:
-        return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(attesa)}."}, status_code=429)
+        return JSONResponse({"error": troppi(attesa)}, status_code=429)
     if not riuscita:
         return JSONResponse({"error": "Codice sbagliato o già usato."}, status_code=400)
-    due_passaggi.spegni(user)
     return None
 
 
@@ -982,7 +980,7 @@ async def api_due_passaggi_azione(azione: str, request: Request):
             return JSONResponse({"error": "Codice sbagliato: controlla che l'ora del telefono sia giusta."}, status_code=400)
         conferme.avvisa(user, "due-passaggi-acceso", accesso_esterno.indirizzo_base(request))
         return {"ok": True, "recuperi": recuperi}
-    if azione not in ("inizia", "spegni"):
+    if azione not in ("inizia", "spegni", "riserve"):
         return JSONResponse({"error": "azione sconosciuta"}, status_code=404)
     errore = await asyncio.to_thread(_controlla_password, user, str(body.get("password") or ""), request)
     if errore:
@@ -994,9 +992,16 @@ async def api_due_passaggi_azione(azione: str, request: Request):
             return JSONResponse({"error": no}, status_code=403)
         segreto, link = await asyncio.to_thread(due_passaggi.inizia, user)
         return {"segreto": segreto, "link": link}
-    errore = await asyncio.to_thread(_spegni_due_passaggi, user, codice)
+    errore = await asyncio.to_thread(_controlla_codice, user, codice)
     if errore:
         return errore
+    if azione == "riserve":
+        recuperi = await asyncio.to_thread(due_passaggi.rifai_riserve, user)
+        if recuperi is None:
+            return JSONResponse({"error": "La verifica in due passaggi è spenta."}, status_code=400)
+        conferme.avvisa(user, "riserve-nuove", accesso_esterno.indirizzo_base(request))
+        return {"ok": True, "recuperi": recuperi}
+    await asyncio.to_thread(due_passaggi.spegni, user)
     conferme.avvisa(user, "due-passaggi-spento", accesso_esterno.indirizzo_base(request))
     return {"ok": True}
 
@@ -1200,9 +1205,13 @@ def _pin_errato(user: str) -> None:
         _TENTATIVI_PIN[user] = (errori, fino, adesso)
 
 
-def tra_quanto(secondi: int) -> str:
-    """«tra 3 minuti», «tra 2 ore»."""
+# Frasi intere: con «riprova {}», nelle altre lingue «tra 3 minuti» restava in italiano (static/lingua.js).
+_TROPPI = ("Troppi tentativi: riprova tra un minuto.", "Troppi tentativi: riprova tra {} minuti.", "Troppi tentativi: riprova tra {} ore.")
+
+
+def troppi(secondi: int) -> str:
+    """Che cosa si legge dopo troppe password, codici o PIN sbagliati, e fra quanto si puo' riprovare."""
+    minuti = int(secondi) // 60 + 1
     if secondi >= 5400:
-        return f"tra {round(secondi / 3600)} ore"
-    minuti = secondi // 60 + 1
-    return "tra un minuto" if minuti == 1 else f"tra {minuti} minuti"
+        return _TROPPI[2].format(round(secondi / 3600))
+    return _TROPPI[1].format(minuti) if minuti > 1 else _TROPPI[0]

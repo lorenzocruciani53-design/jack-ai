@@ -11,7 +11,7 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pathlib import Path
 from starlette.requests import HTTPConnection
 
@@ -259,12 +259,14 @@ async def scalda_sessione(conn: HTTPConnection) -> None:
 
 # --- Gestione (solo per chi gestisce Jack) ---------------------------------------------
 
-def _gestore(request: Request) -> str | None:
+async def _gestore(request: Request) -> tuple[str, JSONResponse | None]:
+    """(chi gestisce Jack, None), o ("", la risposta da dare). Come per i PC e le app collegate, da un dispositivo nuovo prima il «Sì, sono io»."""
     user = _require_user(request)
-    return user if user and piani.amministratore(user) else None
-
-
-_NON_GESTORE = {"error": "Solo per chi gestisce Jack."}
+    if not user or not piani.amministratore(user):
+        return "", JSONResponse({"error": "Solo per chi gestisce Jack."}, status_code=403)
+    if no := await sono_io.manca(sul_pc=False):
+        return "", JSONResponse({"error": no}, status_code=403)
+    return user, None
 
 
 # Risposte in preparazione, per utente: {conv_id: inizio}. Il lavoro continua sul server anche

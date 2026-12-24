@@ -157,7 +157,8 @@ body.pagina-accesso {
 }
 .a-modulo input::placeholder { color: color-mix(in srgb, var(--a-muto) 75%, transparent); }
 .a-modulo input:focus { outline: none; border-color: var(--accento, #2563eb); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accento, #2563eb) 18%, transparent); }
-.a-codice input { text-align: center; letter-spacing: 0.35em; font-size: 1.25em; font-variant-numeric: tabular-nums; }
+.a-modulo .a-cifre { height: 58px; font-size: 1.5em; font-weight: 600; text-align: center; letter-spacing: 0.24em; text-indent: 0.24em; font-variant-numeric: tabular-nums; }
+.a-modulo .a-cifre::placeholder { font-weight: 400; }
 
 .a-password { position: relative; }
 .a-password input { padding-right: 50px; }
@@ -229,6 +230,9 @@ body.pagina-accesso {
 .a-scheda a.a-primario { display: grid; place-items: center; }
 .a-codice { text-align: center; font-size: 2.5em; line-height: 1.2; font-weight: 700; letter-spacing: 0.1em; font-variant-numeric: tabular-nums; }
 .a-link-centrato { text-align: center; font-size: 0.9em; }
+.a-link-centrato :is(a, button) { display: inline-block; } /* dove non ci stanno tutti e due, va a capo uno intero */
+.a-link-centrato button { border: none; background: none; padding: 0; font: inherit; color: var(--accento, #2563eb); cursor: pointer; }
+.a-link-centrato button:hover { text-decoration: underline; }
 /* Un'altra app che si collega (Alexa): il suo segno e quello di Jack, uniti da un filo; sotto, che cosa si consente. */
 .a-coppia { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 4px; }
 .a-coppia img { width: 52px; height: 52px; margin: 0; }
