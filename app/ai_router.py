@@ -3882,7 +3882,7 @@ _LIMITE_DISPOSITIVI = ("In questa chat non comandi il computer, il telefono o al
                        "rispondi a quello e basta: che cosa comandi tu non c'entra, non dirlo.")
 _LIMITE_CODICE = "- non esegui codice e non vedi i file sul dispositivo (solo gli allegati);\n"
 _LIMITE_MESSAGGI = ("- WhatsApp, Telegram, SMS e chiamate da qui non li vedi, e da solo non li leggi mai. Le chat di WhatsApp e Telegram le leggi, o ci\n"
-                    "  scrivi, solo da Jack Code (dal piano Plus), su un PC dell'utente con Jack acceso, e solo quando te lo chiede;\n")
+                    "  scrivi, solo da Jack Code (dal piano Plus), su un suo PC con Jack acceso, e solo quando te lo chiede;\n")
 _IN_JACK_CODE = ("Qui sei in JACK CODE: lavori sui file, sui comandi e sui PC dell'utente con i tuoi strumenti (vedi "
                  "sotto). Usali: non dire mai che non puoi usare il computer se c'e' un PC acceso.")
 # Altre due frasi della chat normale che in Jack Code dicono il contrario del vero: il punto 6 delle istruzioni

@@ -489,5 +489,12 @@ inizio = time.perf_counter()
 for f in ("più corto " * 3000, "a: " * 5000, ("ciao a tutti. " * 1500) + "\naccorcialo", "\n" * 9000 + "va bene?", "me lo puoi " * 2000):
     campi.sul_suo_testo(f), campi.campo(f)
 ver(time.perf_counter() - inizio < 1.5, "veloce anche coi testi strani (comandi)", round(time.perf_counter() - inizio, 2))
+# «Che gli scrivo?» vuole un testo; «quello che scrivo», «il commerciale che risponde» no: usciva una lettera da copiare (24/12/2026).
+for f in ("chi può leggere quello che scrivo a Jack?", "i messaggi che ti scrivo li conservi?", "le parole che scrivo escono tutte maiuscole", "il commerciale che risponde al telefono è maleducato",
+          "ho trovato nel diario di mia sorella che scrive di volersi fare del male", "ogni cosa che scrivo sul telefono sparisce", "posso ritirare l'offerta prima che rispondano?"):
+    ver(campi.campo(f) not in ((campi.TESTO, 1), (campi.TESTO, 2)), f"non chiede un testo: «{f}»", campi.campo(f))
+for f in ("che gli rispondo?", "ma che scrivo a mia suocera?", "non so che scrivere sul biglietto", "mi ha chiesto scusa, che le rispondo", "aiuto che gli scrivo", "cosa scrivo nel biglietto di auguri?",
+          "che cosa rispondo a chi mi chiede uno sconto?", "e adesso che ti rispondo a uno così?", "che posso scrivere a un amico che sta male?"):
+    ver(campi.campo(f)[0] == campi.TESTO and campi.campo(f)[1] >= 1, f"chiede un testo: «{f}»", campi.campo(f))
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

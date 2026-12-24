@@ -204,6 +204,12 @@ _IO_SCELGO = (r"(?:aspett|vad|prend|compr|dic|facci|lasci|rest|port|mett|scelg|t
               r"insist|invent|rinunci|torn|st|firm|regal|butt|cerc|chied)o")
 
 _GIA_MANDATA = r"(?!(?: (?!(?:per|perche|che|non|dove|se)\b)\w+){0,4} (?:mandat|inviat|spedit|ricevut|arrivat|scritt)[aoei]\b)"   # «mail al comune mandata ieri»: non e' da scrivere
+# «Che gli scrivo?» vuole un testo. «Chi può leggere quello che ti scrivo?», «il messaggio che scrivo non parte» e «il commerciale che risponde al telefono»
+# no: li' «che» parla della parola di prima, e Jack rispondeva con una lettera da copiare (24/12/2026).
+_CHE_SCRIVO = (r"\bcosa (?:gli|le|ti|vi)? ?(?:rispond\w+|scriv\w+|posso (?:rispondere|scrivere))\b|"
+               + "".join(rf"(?<!\b{p} )" for p in ("quello", "quella", "quelli", "quelle", "quel", "cio", "cosa", "cose", "tutto", "tutti", "roba", "messaggio", "messaggi", "parola", "parole",
+                                                   "testo", "testi", "frase", "frasi", "mail", "email", "lettera", "lettere", "chat", "nota", "note", "numero", "numeri", "nome", "nomi", "riga", "righe", "codice"))
+               + r"\bche (?:gli|le|ti|vi)? ?(?:rispond(?:o|ere|iamo|erl\w+|ergl\w+)|scriv(?:o|ere|iamo|erl\w+|ergl\w+)|posso (?:rispondere|scrivere))\b")
 # «Scrivi al corriere: il pacco è arrivato rotto»: senza la parola «messaggio» tornava indietro la sua frase in due punti (24/12/2026).
 _SCRIVI_A = (r"^(?:(?:ciao|ehi|jack|ok|dai|per favore|per cortesia|puoi|potresti|riesci a|mi|allora|adesso|ora)[ ,]+){0,4}scriv(?:i|ere|iamo) (?:una cosa |subito |tu |anche |pure )?"
              r"(?:al|allo|alla|all'|ai|agli|alle|a (?:mi|tu|su|nostr|vostr)[a-z]{1,3}|a una?) ?(?!computer|pc\b|lavagna|posto|contrario|fine\b|inizio|stess|massimo|minimo|passato|presente|futuro|femminile|"
@@ -270,7 +276,7 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (TESTO, 8, r"\b(?:riscriv\w+|riformul\w+|parafras\w+|correggi\w*|correggere|correzione|rendi(?:la|lo|mela|melo|mi)\b.{0,25}\b(?:piu|meno)|rendi (?=piu|meno|quest|(?:il|la|l') ?(?:testo|frase|messaggio|mail|email|lettera|annuncio|risposta|post|bio)).{0,40}\b(?:piu|meno)|accorcia\w*|allunga\w*|migliora\w*|sistema(?:mi)? (?:questo|questa|il|la) (?:testo|frase|mail|messaggio)|rephrase|reword|proofread|corrige|corriger?|korrigier\w*)\b"),
     (TESTO, 8, r"\b(?:rendi(?:mi|l[oa]|mel[oa])?|(?:puoi|potresti|riesci a|vorrei) render(?:e|l[oa]|mel[oa]))\b.{0,30}\b(?:(?:in)?formal\w+|professional\w+|gentil\w+|cortes\w+|educat\w+|simpatic\w+|"
                r"elegant\w+|scorrevol\w+|convincent\w+|semplice|brev\w+)\b"),
-    (TESTO, 7, r"\b(?:cosa|che) (?:gli|le|gli|ti|vi)? ?(?:rispond\w+|scriv\w+|posso (?:rispondere|scrivere))\b|\bcome (?:gli |le |lo |la |glielo |gliela )?(?:rispond\w+|scriv(?:o|ere)|dico gentilmente|glielo dico|lo dico|posso (?:dire|dirlo|dirgli|dirle|rispondere|scrivere))\b"),
+    (TESTO, 7, rf"{_CHE_SCRIVO}|\bcome (?:gli |le |lo |la |glielo |gliela )?(?:rispond\w+|scriv(?:o|ere)|dico gentilmente|glielo dico|lo dico|posso (?:dire|dirlo|dirgli|dirle|rispondere|scrivere))\b"),
     (TESTO, 9, r"\bqualcosa da (?:mandare|scrivere|dire|leggere|postare|pubblicare)\b"),
     (TESTO, 9, _SCRIVI_A),
     (TESTO, 9, r"^(?:un[ao']? ?)?(?:e-?mail|mail|messaggio|messaggino|sms|whatsapp|lettera|letterina|pec|biglietto|bigliettino) (?:a|al|allo|alla|all'|ai|agli|alle|per) ?[^:\n?]{2,50}:"),   # «mail all'hotel: arriviamo tardi, ci tengono la stanza?»
