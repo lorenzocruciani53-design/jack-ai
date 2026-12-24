@@ -215,6 +215,12 @@ for f in ("riscrivi in modo formale: ciao, ti volevo dire che domani non ce la f
     chk(f"il testo c'è già, non serve sapere niente: {f}", formato.lavora_sul_suo(f))
 for f in ("come correggere il 730 già inviato", "come si corregge un errore in una fattura", "traduci", "quando si paga il bollo?", "ho sbagliato il modello F24, come lo correggo?", "riassumi la legge 104", "come tolgo la muffa dal muro?", None):
     chk(f"qui serve: {f}", not formato.lavora_sul_suo(f))
+for f in ("correggi: Ciao Paola, non o ancora ricevuto il pacco che mi ai spedito", "traduci in inglese: Buongiorno, confermo la prenotazione per due persone", "rendi più gentile: Il tuo cane mi ha rovinato il giardino",
+          "riassumi questo testo:\nLa riunione di ieri ha deciso che il negozio chiude il lunedì e apre la domenica mattina, da marzo."):
+    chk(f"per sistemare un testo gli strumenti non servono: {f}", formato.senza_strumenti(f))
+for f in ("correggi questa mail e mandala a Marco: ciao non o capito quando arrivi domani", "traduci in inglese e fammi un pdf: Buongiorno, confermo la prenotazione per due persone", "correggi: ciao Marco non o capito quando arrivi domani, poi inviala",
+          "correggi e salvalo negli appunti: ciao non o capito a che ora vieni", "scrivi una mail al capo", "che tempo fa domani"):
+    chk(f"qui sì: {f}", not formato.senza_strumenti(f))
 for f in ("mail al comune mandata ieri, non rispondono", "messaggio a un numero che non ho in rubrica", "sms dal corriere: paga 2 euro", "mail che non arrivano su outlook", "lettera a mano o al computer?"):
     chk(f"questa no: {f}", campi.campo(f, [])[1] < 2 or campi.campo(f, [])[0] != campi.TESTO, campi.campo(f, []))
 for r, giusta in (("```Oggetto: Richiesta disdetta\n\nBuongiorno,\nvorrei disdire.\n\nGrazie.```", "```testo\nOggetto: Richiesta disdetta\n\nBuongiorno,\nvorrei disdire.\n\nGrazie.\n```"), ("```testo Ciao Marco, ci vediamo alle 8.```", "```testo\nCiao Marco, ci vediamo alle 8.\n```"),

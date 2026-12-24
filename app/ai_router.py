@@ -1560,6 +1560,7 @@ def _attesa_posto() -> float | None:
 # In questa richiesta il modello riceve solo gli strumenti e le istruzioni che servono (dieta.py): lo accende
 # chat_completion per le chat normali.
 _A_DIETA: contextvars.ContextVar = contextvars.ContextVar("jack_a_dieta", default=False)
+_BASTA_SCRIVERE: contextvars.ContextVar = contextvars.ContextVar("jack_basta_scrivere", default=False)   # il suo testo da sistemare: niente strumenti
 
 
 def _con_la_forma(messages: list[dict]) -> list[dict]:
@@ -1579,7 +1580,7 @@ async def _chiama_con_riserve(messages: list[dict], model: str, tools: list[dict
     """_chiama_con_riserve_subito, e se tutti i servizi sono pieni solo per questo minuto: aspetta un posto e riprova."""
     if tools and _A_DIETA.get() and model not in (MODELLO_CLAUDE, MODELLO_CLAUDE_VELOCE):
         # Non al modello a pagamento: quello rilegge a un decimo del prezzo istruzioni e strumenti sempre uguali.
-        messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)))
+        messages, tools = dieta.richiesta(messages, tools, _su_jack(_testo_utente(messages, 1)), _BASTA_SCRIVERE.get())
     messages = _con_la_forma(messages)
     try:
         return _asciutta(await _chiama_con_riserve_subito(messages, model, tools))
@@ -2429,9 +2430,9 @@ async def _entro(compito: asyncio.Task, secondi: float) -> str:
     return ""
 
 
-async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float = smista.TEMPO, gettoni: int = 80) -> str:
+async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float = smista.TEMPO, gettoni: int = 80, calore: float = 0) -> str:
     """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in `tempo`.
-    riservati: solo chi non addestra coi testi. gettoni: quanto puo' scrivere (misura.py le chiede un testo intero)."""
+    riservati: solo chi non addestra coi testi. gettoni: quanto puo' scrivere (misura.py le chiede un testo intero). calore: 0 la risposta piu' probabile, 1 ogni volta diversa."""
     servizi = {p.id: p for p in _servizi_di_riserva()}
     def libera(p) -> bool:
         if p.servizio not in servizi or _RIPOSA.get((p.servizio, p.modello), 0) > time.monotonic():
@@ -2440,12 +2441,14 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
         return quote_ai.disponibile(p.servizio, p.modello, quote_ai.dimensione(messages)) or (quote_ai.torna_tra(p.servizio, p.modello) or 99) <= quote_ai.RIPOSI_PASSEGGERI[0]
     passi = [p for p in scelta_ai.scaletta(scelta_ai.SMISTA, riservati=riservati) if libera(p)]
 
+    dopo = _SECONDA_SVELTA if gettoni <= 80 else tempo * 0.6   # un testo intero ci mette di piu': la seconda parte solo se la prima tace davvero
+
     async def chiedi(n: int, p) -> str:
-        await asyncio.sleep(_SECONDA_SVELTA * n)
+        await asyncio.sleep(dopo * n)
         for attesa in (SUBITO_DI_NUOVO / 2, 0):
             try:
                 detto = await provider_ai.chiama(servizi[p.servizio], messages, p.modello, None, timeout=max(6, tempo),
-                                                 extra={"max_tokens": gettoni, "temperature": 0, **scelta_ai.parametri(p.servizio, p.modello, "spento")})
+                                                 extra={"max_tokens": gettoni, "temperature": calore, **scelta_ai.parametri(p.servizio, p.modello, "spento")})
                 return provider_ai.testo_risposta(detto).strip()
             except httpx.HTTPStatusError as exc:
                 quote_ai.da_errore(p.servizio, p.modello, exc.response.status_code, exc.response.text, exc.response.headers, quote_ai.dimensione(messages))
@@ -2456,7 +2459,7 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
             await asyncio.sleep(attesa)
         return ""
 
-    corsa = {asyncio.create_task(chiedi(n, p)) for n, p in enumerate(passi) if _SECONDA_SVELTA * n + 0.6 < tempo}  # chi partirebbe alla fine non parte
+    corsa = {asyncio.create_task(chiedi(n, p)) for n, p in enumerate(passi) if dopo * n + 0.6 < tempo}  # chi partirebbe alla fine non parte
     fine = time.monotonic() + tempo
     try:
         while corsa and (resta := fine - time.monotonic()) > 0:
@@ -2467,6 +2470,10 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
     finally:
         for x in corsa:
             x.cancel()
+
+
+async def _coppie_di_versi(chiesto: str, riservati: bool) -> list[str]:
+    return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for _ in range(rime.INSIEME))))
 
 
 async def _quanto_sta_male(sta_male: asyncio.Task, dalle_parole: str, vicino: str) -> str:
@@ -3066,6 +3073,10 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
+    _BASTA_SCRIVERE.set(sul_suo and formato.senza_strumenti(chiesto, history) and not _ha_allegati(history, user_message))
+    if (normale and in_chat and not vocale and not vicino and domanda is None and campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE)
+            and rime.semplice(chiesto) and not _claude_veloce_per_chi_paga()):
+        stato["versi"] = asyncio.create_task(_coppie_di_versi(chiesto, bool(delicata)))
     if smistata:
         cerca, ricerca, dal_manuale = await smistata
         if dal_manuale:
@@ -3381,9 +3392,11 @@ async def _alla_misura(stato: dict, content: str) -> str:
     if not stato.get("normale") or stato.get("vocale") or stato["media"] or not isinstance(chiesto, str):
         return content
     giusta = content
-    if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) and (richiesta := rime.da_rifare(chiesto, content)):
+    if stato.get("versi") and rime.da_rifare(chiesto, content):
         _passo(stato, "Ricontrollo la risposta")
-        giusta = rime.scegli(chiesto, content, await _una_riga(richiesta, bool(stato.get("riservato")), rime.TEMPO, rime.GETTONI))
+        coppie = rime.coppie_buone(chiesto, [*await stato["versi"], content])
+        quali = await _una_riga(rime.quale(chiesto, coppie), bool(stato.get("riservato")), smista.TEMPO) if len(coppie) > rime.quante_coppie(chiesto) else ""
+        giusta = rime.al_posto(content, rime.scelte(chiesto, coppie, quali))
     elif formato.con_una_misura(chiesto, campo):
         if richiesta := misura.da_sistemare(chiesto, content):
             _passo(stato, "Ricontrollo la risposta")
@@ -5757,6 +5770,8 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             risposta("Presentazione creata: il pulsante per scaricarla compare sotto la tua risposta. Non scrivere link.")
         except ValueError as exc:
             risposta(f"Non sono riuscito a creare la presentazione: {exc}")
+    elif nome == "crea_file" and str(argomenti.get("formato") or "").strip().lower() in ("testo", "txt", "text") and not dieta.VUOLE_UN_FILE.search(str(stato.get("chiesto") or "")):
+        risposta("Non ha chiesto un file: scrivi il testo nella risposta, dentro un riquadro da copiare.")
     elif nome == "crea_file":
         try:
             tipo, dati, descrizione = await asyncio.to_thread(

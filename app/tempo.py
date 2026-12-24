@@ -238,7 +238,7 @@ def _sposta(t, n: float, unita: str):
 # --------------------------------------------------------------------------------------------- i conti che servono per rispondere
 _CHIEDE_TEMPO = re.compile(
     r"(?i)\b(?:che giorno|che data|quando|a che or[ae]|quant[io] (?:giorn|mes[ei]|ann[io]|minut|manc)|quante (?:or[ae]|settiman|nott|volte)|quanto (?:manca|tempo|dura|ci "
-    r"(?:mett|vuole))|che or[ae] sar\w+|manca(?:no)?\b|cade\b|scad\w+|ultim[ao]\b|finisc\w+|termin\w+|arriv\w+|part(?:o|ire|iamo|enza)\b|svegli\w+|puntare la sveglia|conto alla rovescia|"
+    r"(?:mett|vuole))|che or[ae] (?:sar\w+|sono|è|fa)\b|manca(?:no)?\b|cade\b|scad\w+|ultim[ao]\b|finisc\w+|termin\w+|arriv\w+|part(?:o|ire|iamo|enza)\b|svegli\w+|puntare la sveglia|conto alla rovescia|"
     r"giorno della settimana|quanti anni)")
 _OGNI = re.compile(rf"(?i)\bogni\s+(?:(?P<n>{_N})\s*)?(?P<u>or[ae]\b|minut[oi]\b|giorn[oi]\b|h\b)")
 _QUANTE = re.compile(

@@ -12,6 +12,10 @@ import re
 
 _FATTO = (r"(?:fatt[oaie]|dett[oaie]|dat[oaie]|stat[oaie]|vist[oaie]|pres[oaie]|mess[oaie]|pers[oaie]|rott[oaie]|scritt[oaie]|lett[oaie]|chiest[oaie]|rispost[oaie]|apert[oaie]|chius[oaie]|"
           r"vint[oaie]|offert[oaie]|decis[oaie]|spes[oaie]|scelt[oaie]|mort[oaie]|rimast[oaie]|success[oaie]|corrett[oaie]|promess[oaie]|\w{2,}(?:at|ut|it)[oaie])")
+_FATTO_O = _FATTO.replace("[oaie]", "o")   # «che ai dati» e' giusto, «che ai dato» no
+_PICCOLO = r"(?-i:(?!sabato)(?=[a-zà-ù]))"   # «io o Renato» no
+_GIA = r"(?:(?:già|gia'?|mai|ancora|sempre|appena|anche|solo|proprio|quasi|pure|subito|poi|tutto|più|piu'?) )?"   # «gli o già detto»
+_COL_APOSTROFO = r"(?-i:(?!i[aeou])[aeiouàèéìòù][a-zàèéìòù]{2,}|h(?:otel|obby|amburger|andicap)\b)"
 _FARE = (r"(?:fare|dire|dare|stare|andare|vedere|mangiare|bere|prendere|ritirare|comprare|pagare|chiamare|parlare|lavorare|studiare|dormire|giocare|trovare|cercare|portare|lasciare|mettere|leggere|"
          r"scrivere|aprire|chiudere|uscire|entrare|venire|tornare|partire|arrivare|aspettare|chiedere|rispondere|pulire|cucinare|correre|guidare|aiutare|finire|iniziare|cominciare|spedire|mandare|"
          r"inviare|consegnare|firmare|cambiare|provare|imparare|capire|sentire|ascoltare|guardare|cenare|pranzare|vivere|abitare|superare|passare|restare|rimanere|scendere|salire|preparare|"
@@ -52,16 +56,23 @@ _REGOLE: list[tuple[re.Pattern, str]] = [(re.compile(r"(?i)" + r), s) for r, s i
     (r"(?<![\w'’])e['’](?=\s)", "è"),
     (rf"\bha (?={_FARE}\b)", "a "),
     (r"(\b(?:and|vad|ven|torn|vien|arriv|rest|rimas|port)\w+) ha (?=(?:casa|scuola|lavoro|letto|pranzo|cena|teatro|tavola|piedi|messa)\b)", r"\1 a "),
-    (rf"(\b(?:mi|ti|ci|vi|gli|si|non|ne) )a (?={_FATTO}\b)", r"\1ha "),
+    (rf"(\b(?:mi|ti|ci|vi|gli|si|non|ne) )a (?={_GIA}{_PICCOLO}{_FATTO}\b)", r"\1ha "),
+    (rf"(\b(?:mi|ci|gli|non|ne|tu|che) )ai (?={_GIA}{_PICCOLO}{_FATTO_O}\b)", r"\1hai "),
     (rf"\bl['’] ?a (?={_FATTO}\b)", "l'ha "),
-    (rf"(\b(?:mi|ti|ci|vi|gli|le|non|ne|che) )o (?={_FATTO}\b)", r"\1ho "),
+    (rf"(\b(?:mi|ti|ci|vi|gli|le|non|ne|che|io) )o (?={_GIA}{_PICCOLO}{_FATTO}\b)", r"\1ho "),
+    (rf"(\b(?:e|ma|poi|quando|se|perch[eéè]|cosa|quindi|allora|dove|ieri|oggi|stamattina|stasera) )o (?={_GIA}{_PICCOLO}{_FATTO_O}\b)", r"\1ho "),
     (rf"\bl['’] ?o (?={_FATTO}\b)", "l'ho "),
-    (rf"(\b(?:mi|ti|ci|vi|gli|non|ne|si) )anno (?={_FATTO}\b)", r"\1hanno "),
+    (rf"(\b(?:mi|ti|ci|vi|gli|non|ne|si) )anno (?={_GIA}{_PICCOLO}{_FATTO}\b)", r"\1hanno "),
     (rf"(?<!ora )(?<!ore )(?<!volta )(?<!volte )(?<!giorni )(?<!mesi )(?<!euro )(?<!settimane )\bl['’]anno (?!passat|scors|trascors|finit|iniziat|cominciat|dedicat|appena)(?={_FATTO}\b)", "l'hanno "),
     (r"\b(te|ve) lo (?=(?:detto|dato|fatto|mandato|scritto|portato|chiesto|spiegato|ripetuto|promesso|prestato|regalato|comprato)\b)", r"\1 l'ho "),
     (r"\bglielo (?=(?:detto|dato|fatto|mandato|scritto|portato|chiesto|spiegato|ripetuto|promesso|prestato|regalato|comprato)\b)", "gliel'ho "),
     (rf"\bun['’] ?(?={_SOSTANTIVI_CON_UN}\b)", "un "),
-    (rf"\bun (?={_SOSTANTIVI_CON_UNA}\b)", "un'"),
+    (rf"\bun (?={_SOSTANTIVI_CON_UNA}\b)|\buna (?!email){_PICCOLO}(?={_SOSTANTIVI_CON_UNA}\b)", "un'"),
+    (rf"\b(de|ne|su|a|da)l (?={_COL_APOSTROFO})", r"\1ll'"),
+    (rf"\b(que|be)l (?={_COL_APOSTROFO})", r"\1ll'"),
+    (rf"\bil (?={_COL_APOSTROFO})", "l'"),
+    (r"\b(de|ne|su)i (?=(?-i:(?!i[aeou])[aeiou][a-zàèéìòù]*(?<![zsg]ion)i)\b)", r"\1gli "),
+    (r"\b((?:miei|tuoi|suoi|nostri|vostri|ex) )collegi\b", r"\1colleghi"),
     (r"\bd['’]avanti\b", "davanti"),
     (r"(\b(?:tutto|sono|siamo|sei|è|siete) )apposto\b", r"\1a posto"),
     (r"\bavvolte\b(?= (?:mi|ti|ci|vi|si|gli|le|lo|la|non|capita|succede|penso|vado|faccio|sono|è|ho|mangio|dormo)\b)", "a volte"),
@@ -73,6 +84,10 @@ _RE_SE_AVREI = re.compile(r"(?i)\bse ((?:\w+ ){0,3}?)(" + "|".join(_CONGIUNTIVI)
 _RE_CHIEDE_SE = re.compile(r"(?i)\b(?:so|sai|sa|sapere|sapevo|chied\w+|domand\w+|dimmi|dirmi|vedere|vedo|capire|capisco|anche|come|decid\w+)\s*$")
 
 
+# In spagnolo «del amor» e «pero» sono giusti, in francese «il avait».
+_RE_ALTRA_LINGUA = re.compile(r"(?i)\b(?:el|los|las|que|por|para|muy|está|hola|gracias|est|et|les|des|une|pas|je|vous|nous|dans|pour|avec|the|and|is|you|for|with|this|that|um|uma|não|você|und|der|die|das|ist|nicht)\b")
+
+
 def _come(prima: str, dopo: str) -> str:
     """Con la maiuscola di prima."""
     return dopo[:1].upper() + dopo[1:] if prima[:1].isupper() else dopo
@@ -80,6 +95,8 @@ def _come(prima: str, dopo: str) -> str:
 
 def _cambi(testo: str) -> list[tuple[int, int, str]]:
     """(da, a, giusto), dal primo all'ultimo, senza sovrapposizioni."""
+    if len(_RE_ALTRA_LINGUA.findall(testo)) >= max(3, len(testo) // 80):
+        return []
     fuori = []
     for regola, giusto in _REGOLE:
         fuori += [(m.start(), m.end(), _come(m[0], m.expand(giusto))) for m in regola.finditer(testo)]

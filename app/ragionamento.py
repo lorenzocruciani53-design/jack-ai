@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import tempo
+from . import conti_detti, tempo
 
 # ---------------------------------------------------------------- 1. smistamento
 
@@ -284,6 +284,8 @@ def fatti_certi(messaggio: str, adesso: datetime | None = None) -> str:
     if note:
         fuori = ("\n\n[Nota dell'app, conto esatto fatto da un programma: " + "; ".join(dict.fromkeys(note))
                  + ". Usa questo numero, non ricontare a mente.]")
+    if conti := conti_detti.fatti(testo):
+        fuori += "\n\n[Nota dell'app, conti esatti fatti da un programma: " + "; ".join(conti) + ". Se servono alla risposta usa questi numeri, non rifarli a mente.]"
     if con_date := tempo.fatti(testo, adesso or datetime.now()):
         fuori += ("\n\n[Nota dell'app, conti esatti con date e ore fatti da un programma: " + "; ".join(con_date)
                   + ". Usa questi, non rifarli a mente. Se l'utente intendeva un altro giorno o un'altra ora, rifalli con calcola.]")

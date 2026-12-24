@@ -264,6 +264,20 @@ def lavora_sul_suo(domanda: str, history: list[dict] = ()) -> bool:
     return isinstance(domanda, str) and (da_correggere(domanda) and bool(_SUO_TESTO.search(domanda)) or da_riscrivere(domanda, history) or bool(_SOLO_QUESTO.search(domanda)))
 
 
+# Correggere o riscrivere un testo che c'e' gia' si fa scrivendo: con gli strumenti davanti, per una mail da correggere un'AI ha creato quattro file (24/12/2026).
+_ANCHE_ALTRO = re.compile(r"\b(?:mand|invi|sped|salv|file\b|pdf\b|word\b|excel|power ?point|scaric|stamp|allegat|ricord|promemori|calendar|agenda|immagin|foto|disegn|cerc|online|registr|memorizz|segna|"
+                          r"whatsapp|telegram|sms\b|presentazion|document|link|sito|apri|aggiung|chiama)")
+_POI_FAI = re.compile(r"\b(?:mand|invi|spedisci|salv|stamp|scaric)\w*l[aoie]\b|\bfammi\w* (?:anche |poi )?(?:un |il )?(?:file|pdf|word|documento)\b|\b(?:in|come) (?:un )?(?:pdf|word|file|documento)\b")
+
+
+def senza_strumenti(domanda: str, history: list[dict] = ()) -> bool:
+    """Vuole solo il suo testo sistemato: niente file, ricerche o promemoria. «Correggi questa mail e mandala a Marco» invece li vuole."""
+    if not lavora_sul_suo(domanda, history):
+        return False
+    comando = campi._piatto(re.split(r"[:\n«\"“]", domanda, maxsplit=1)[0][:300])
+    return not _ANCHE_ALTRO.search(comando) and not _POI_FAI.search(campi._piatto(domanda[-200:]))
+
+
 # «Rendilo piu' gentile»: le minacce restavano anche dicendo all'AI di toglierle («se continua, saro' costretto a chiamare i vigili», 24/12/2026).
 _RE_PIU_GENTILE = re.compile(r"\b(?:piu (?:gentil|educat|cortes|calm|pacat|tranquill|diplomatic|morbid|dolc|affettuos)\w+|meno (?:arrabbiat|aggressiv|dur|brusc|secc|cattiv|minaccios)\w+)")
 _RE_MA_DECISO = re.compile(r"\bma (?:\w+ ){0,3}(?:ferm|decis|seri|chiar|risolut|dett)\w+|\b(?:lascia|tieni|mantieni|senza togliere)\b.{0,40}\b(?:avviso|minacc\w+|avvocato|conseguenz\w+)")
