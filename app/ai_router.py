@@ -2555,6 +2555,14 @@ async def _entro(compito: asyncio.Task, secondi: float) -> str:
     return ""
 
 
+async def _entro_o_niente(attesa, secondi: float) -> None:
+    """Aspetta che succeda, ma al massimo cosi' tanto."""
+    try:
+        await asyncio.wait_for(attesa, secondi)
+    except asyncio.TimeoutError:
+        pass
+
+
 async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float = smista.TEMPO, gettoni: int = 80, calore: float = 0) -> str:
     """Una riga da un'AI svelta, mentre si prepara il resto: vale la prima che risponde. "" se non fanno in `tempo`.
     riservati: solo chi non addestra coi testi. gettoni: quanto puo' scrivere (misura.py le chiede un testo intero). calore: 0 la risposta piu' probabile, 1 ogni volta diversa."""
@@ -2570,9 +2578,20 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
     passi = [p for p in scelta_ai.scaletta(scelta_ai.SMISTA, riservati=riservati) if libera(p)]
 
     dopo = _SECONDA_SVELTA if gettoni <= 80 else tempo * 0.6   # un testo intero ci mette di piu': la seconda parte solo se la prima tace davvero
+    # Se quella prima dice di no la prossima parte subito, senza aspettare il suo turno: il 24/12/2026 la prima rifiutava una richiesta su due, e chi stava male restava senza chi lo capisse.
+    dice_no = [asyncio.Event() for _ in passi]
 
     async def chiedi(n: int, p) -> str:
-        await asyncio.sleep(dopo * n)
+        detto = await _prova(n, p)
+        if not detto:
+            dice_no[n].set()
+        return detto
+
+    async def _prova(n: int, p) -> str:
+        if n:
+            await _entro_o_niente(dice_no[n - 1].wait(), dopo * n)
+            if time.monotonic() + 0.6 > fine:   # chi partirebbe alla fine non parte
+                return ""
         if con_calma and (torna := quote_ai.torna_tra(p.servizio, p.modello) or 0) > subito:
             await asyncio.sleep(torna)
         for prova in range(4 if con_calma else 2):
@@ -2582,6 +2601,8 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
                 return provider_ai.testo_risposta(detto).strip()
             except httpx.HTTPStatusError as exc:
                 quote_ai.da_errore(p.servizio, p.modello, exc.response.status_code, exc.response.text, exc.response.headers, quote_ai.dimensione(messages))
+                if not con_calma:
+                    dice_no[n].set()
                 torna = quote_ai.torna_tra(p.servizio, p.modello) or 99
                 attesa = torna if prova else SUBITO_DI_NUOVO / 2
                 if torna > (tra_poco if con_calma else subito) or prova and not con_calma or time.monotonic() + attesa > fine - (2 if con_calma else 0):
@@ -2591,7 +2612,7 @@ async def _una_riga(messages: list[dict], riservati: bool = False, tempo: float 
             await asyncio.sleep(attesa)
         return ""
 
-    corsa = {asyncio.create_task(chiedi(n, p)) for n, p in enumerate(passi) if dopo * n + 0.6 < tempo}  # chi partirebbe alla fine non parte
+    corsa = {asyncio.create_task(chiedi(n, p)) for n, p in enumerate(passi)}
     try:
         while corsa and (resta := fine - time.monotonic()) > 0:
             pronti, corsa = await asyncio.wait(corsa, timeout=resta, return_when=asyncio.FIRST_COMPLETED)
