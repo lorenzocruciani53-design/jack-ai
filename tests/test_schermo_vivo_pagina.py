@@ -107,6 +107,12 @@ ver(await finche(() => history.state?.jackRiquadro), "Indietro adesso chiude lei
 history.back();
 ver(await finche(() => !uno(".schermo-grande")) && scena()?.parentNode === scheda() && !uno(".sg-cosa"), "Indietro: lo schermo torna nella chat");
 ver(document.activeElement === uno(".sv-apri"), "e chi si muove coi tasti resta dov'era", document.activeElement?.className);
+const contorno = () => getComputedStyle(document.activeElement).outlineStyle;
+ver(contorno() === "none", "ma col dito niente contorno attorno allo schermo (Safari lo metteva)", contorno());
+dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+uno(".sv-apri").blur(); uno(".sv-apri").focus();
+ver(contorno() === "solid", "e coi tasti si vede, anche sullo stesso pulsante di prima", contorno());
+dispatchEvent(new Event("pointerdown"));
 ver(await finche(() => VISTE.length === 3) && VISTE[1].chiusa && ora().corpo.largo === prima.corpo.largo, "della misura di prima", ora().corpo);
 ora().manda("vivo", intero(9, "#0000ff"));
 ver(await finche(() => punto(10, 10) === "blu"), "e va avanti");

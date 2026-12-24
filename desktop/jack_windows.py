@@ -1444,6 +1444,13 @@ def prova() -> int:
             cornice_scheda.caratteri_a_posto()
         except Exception as exc:  # noqa: BLE001
             mancanti.append(f"i caratteri della scheda ({exc.__class__.__name__}: {exc})")
+    try:  # lo schermo dal vivo sul telefono: senza WebP ogni immagine peserebbe il doppio, e nessuno se ne accorgerebbe
+        from PIL import Image
+        from app import pc_vivo
+        if not pc_vivo._scrivi(Image.new("RGB", (64, 48), (36, 99, 235)), 50).startswith("UklGR"):  # «RIFF» in base64
+            mancanti.append("le immagini leggere dello schermo dal vivo (WebP)")
+    except Exception as exc:  # noqa: BLE001
+        mancanti.append(f"lo schermo dal vivo ({exc.__class__.__name__}: {exc})")
     esito = os.environ.get("JACK_PROVA_ESITO")
     if esito:
         try:

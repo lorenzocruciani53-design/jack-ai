@@ -283,6 +283,15 @@
     if (senzaMoto() || !c.height || c.bottom < chat.top || c.top > chat.bottom || !scena.offsetHeight) return [null, arrivo];
     return [posa(c.left + c.width / 2 - f.left - f.width / 2, c.top + c.height / 2 - f.top - f.height / 2, "0deg", c.height / scena.offsetHeight), arrivo];
   }
+  // Il fuoco va dove serve a chi usa i tasti o ascolta lo schermo. Il contorno pero' e' per chi usa i tasti: Safari lo metteva anche dopo un dito.
+  let coiTasti = false;
+  addEventListener("keydown", () => { coiTasti = true; }, true);
+  addEventListener("pointerdown", () => { coiTasti = false; }, true);
+  function portaFuoco(el) {
+    el.classList.toggle("col-dito", !coiTasti);
+    el.addEventListener("blur", () => el.classList.remove("col-dito"), { once: true });
+    el.focus({ preventScroll: true });
+  }
   function apriGrande(io) {
     if (grande || !io.aperta) return;
     document.activeElement?.blur?.(); // la tastiera, se e' aperta
@@ -309,7 +318,7 @@
     });
     chiudi.addEventListener("click", tornaPiccolo);
     stop.addEventListener("click", () => { chiudiGrande(); window.fermaRispostaJack?.(); });
-    chiudi.focus({ preventScroll: true });
+    portaFuoco(chiudi);
     scritte(g);
     const [da, a] = voli(g);
     if (da) {
@@ -324,7 +333,7 @@
   function tornaPiccolo() {
     const { io } = grande;
     chiudiGrande();
-    io.scatola.lastElementChild.focus({ preventScroll: true }); // chi si muove coi tasti o ascolta lo schermo resta dov'era
+    portaFuoco(io.scatola.lastElementChild);
   }
   // Il nome del PC e il passaggio si leggono, poi lasciano libero lo schermo: tornano quando il passaggio cambia, o con un tocco.
   function scritte(g) {

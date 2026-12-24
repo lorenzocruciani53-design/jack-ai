@@ -542,6 +542,13 @@ try:
             ver(jw.prova() == 1 and "agente_pc" in esito.read_text(encoding="utf-8"), "--prova: senza il collegamento del PC non passa")
         finally:
             jw.agente_pc = agente_vero
+        from app import pc_vivo
+        scrive_vero = pc_vivo._scrivi
+        pc_vivo._scrivi = lambda img, qualita: "/9j/4AAQ"  # un JPEG: la libreria delle immagini e' senza WebP
+        try:
+            ver(jw.prova() == 1 and "schermo dal vivo" in esito.read_text(encoding="utf-8"), "--prova: senza immagini leggere per lo schermo dal vivo non passa", esito.read_text(encoding="utf-8"))
+        finally:
+            pc_vivo._scrivi = scrive_vero
     finally:
         importlib.import_module = import_vero
     esito.unlink(missing_ok=True)

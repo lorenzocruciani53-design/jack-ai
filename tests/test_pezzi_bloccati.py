@@ -4,7 +4,7 @@
 - chi costruisce Jack puo' solo leggere il progetto; chi pubblica puo' scrivere, ma li' di altri non gira niente.
 
 Se fallisce dopo aver cambiato una libreria: si cambia il file .in (non il .txt) e si lancia scripts/blocca_librerie.py."""
-import json, os, pathlib, re, shutil, subprocess, sys, tempfile
+import fnmatch, json, os, pathlib, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 RADICE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RADICE / "scripts"))
@@ -238,6 +238,15 @@ esac
         ver(giri[nome][0] == 0 and giri[nome][3] == DOPO, f"{perche} non lascia un buco", giri[nome])
 else:
     print("--  bash non c'e': pubblica_rilascio.sh si prova altrove")
+
+# ================================================================== un pezzo che cambia arriva ai PC
+# app/pc_vivo.py stava dentro i programmi ma non fra i file che li fanno ricostruire: una correzione solo li' sarebbe rimasta su GitHub (24/12/2026).
+for w in ("windows", "mac", "linux"):
+    testo = leggi(f".github/workflows/build-{w}.yml")
+    percorsi = re.findall(r'(?m)^      - "([^"]+)"', testo.split("workflow_dispatch")[0])
+    dentro = re.findall(r"--hidden-import app\.(\w+)", testo)
+    soli = [m for m in dentro if not any(fnmatch.fnmatch(f"app/{m}.py", p) for p in percorsi)]
+    ver(len(dentro) > 20 and not soli, f"{w}: chi cambia un pezzo del programma lo fa ricostruire", soli)
 
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
