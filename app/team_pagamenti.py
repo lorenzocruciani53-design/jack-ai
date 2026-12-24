@@ -4,6 +4,9 @@ Pagamento
 - Fasce: fino a 5, 15 o 50 persone (TEAM_FASCE, in centesimi al mese, IVA inclusa). L'anno costa 10 mesi.
 - Un Team ha un suo cliente su Stripe, separato da quello delle persone: chi paga puo' cambiare, chi elimina il
   proprio account non ferma il Team, e l'abbonamento personale non si confonde mai con quello del Team.
+- Due abbonamenti insieme no (Lorenzo, 24/12): chi paga il Team non paga anche Plus, Pro o Max. Se ne ha uno, prima di
+  aprire Stripe gli si dice che non si rinnovera' piu' (lascia_piano), e si disdice solo a Team pagato; finche' il Team
+  si rinnova non ne puo' prendere un altro (paga_team). Vale per chi paga: chi e' invitato non ha un secondo abbonamento.
 - I primi GIORNI_PROVA giorni (team.py) sono gratis: chi si abbona durante la prova paga quando finisce.
 - Si raccolgono la partita IVA e l'indirizzo per la fattura (pagina di Stripe).
 - Cambio di fascia: salendo si paga subito la differenza dei giorni che restano; scendendo, dal rinnovo dopo.
@@ -182,6 +185,7 @@ def _riassunto(sub: dict) -> dict:
     fascia = _fascia_del_prezzo(voce.get("price") or {})
     return {"potenziati": int(pot.get("quantity") or 0), "voce_potenziati": str(pot.get("id") or ""),"id": str(sub.get("id") or ""), "team": str((sub.get("metadata") or {}).get("team") or ""),
             "persone": fascia[0] if fascia else 0, "periodo": fascia[1] if fascia else "",
+            "chi": str((sub.get("metadata") or {}).get("chi") or ""),
             "stato": str(sub.get("status") or ""), "voce": str(voce.get("id") or ""),
             "fine": _iso(sub.get("current_period_end") or voce.get("current_period_end")),
             "disdetto": bool(sub.get("cancel_at_period_end") or sub.get("cancel_at")),
@@ -229,7 +233,7 @@ def _salva(tid: str, r: dict) -> tuple[dict, list[str]]:
         else:
             ab.pop("insoluto_dal", None)
         ab.update({k: r[k] for k in ("id", "persone", "periodo", "stato", "voce", "fine", "disdetto", "prova_fino", "prezzo", "creato")},
-                  potenziati=int(r.get("potenziati") or 0), voce_potenziati=str(r.get("voce_potenziati") or ""),
+                  chi=r.get("chi") or "", potenziati=int(r.get("potenziati") or 0), voce_potenziati=str(r.get("voce_potenziati") or ""),
                   piano="plus", controllato=time.time())
         t["abbonamento"] = ab
         segna_posti(t)
@@ -254,7 +258,26 @@ async def _registra(sub: dict) -> dict | None:
             print(f"[team_pagamenti] il Team {r['team']} aveva due abbonamenti: chiuso {vecchio}")
         except _pg().PagamentoError:
             print(f"[team_pagamenti] il Team {r['team']} ha due abbonamenti e {vecchio} non si chiude: chiudilo in Stripe")
+    chi = salvato.get("chi") or ""
+    if chi and await asyncio.to_thread(paga_team, chi):
+        try:
+            await _pg().lascia_per_team(chi)
+        except _pg().PagamentoError:  # si riprova al prossimo avviso di Stripe
+            print(f"[team_pagamenti] «{chi}» paga il Team {r['team']} e il suo piano personale non si disdice: controllalo in Stripe")
     return salvato
+
+
+def paga_team(username: str) -> bool:
+    """Ha un abbonamento al Team che si rinnova, pagato da lui (e nel Team c'e' ancora)?"""
+    ab = ((team.di(username) if username else None) or {}).get("abbonamento") or {}
+    return bool(ab.get("chi") == username and ab.get("stato") in STATI_VIVI and not ab.get("disdetto"))
+
+
+async def _senza_doppio(t: dict) -> None:
+    """Prima di far ripartire un Team disdetto: chi lo paga puo' aver preso intanto un piano suo."""
+    chi = (t.get("abbonamento") or {}).get("chi") or ""
+    if chi and await _pg().piano_che_si_rinnova(chi):
+        raise _pg().PagamentoError("Chi paga il Team ha già un piano suo, e due abbonamenti insieme non si possono avere: prima va disdetto in Impostazioni › Piano.")
 
 
 async def _abbonamento_gia_vivo(t: dict) -> dict | None:
@@ -286,7 +309,8 @@ def _controlla(username: str) -> dict:
 
 
 # --- scegliere, cambiare, disdire --------------------------------------------------------------------------------
-async def scegli(username: str, persone: int, periodo: str, base: str = "", accetto: bool = False) -> dict:
+async def scegli(username: str, persone: int, periodo: str, base: str = "", accetto: bool = False,
+                 lascia_piano: bool = False) -> dict:
     """Abbonarsi (pagina di Stripe) o cambiare fascia/periodo. {"url": ...} oppure {"fatto": True, "testo": ...}."""
     pg = _pg()
     t = await asyncio.to_thread(_controlla, username)
@@ -304,6 +328,8 @@ async def scegli(username: str, persone: int, periodo: str, base: str = "", acce
     pg._controlla_vendita()
     if not accetto:
         raise pg.PagamentoError("Per continuare accetta le condizioni del Team.")
+    if not lascia_piano and await pg.piano_che_si_rinnova(username):
+        raise pg.PagamentoError("Hai già un piano tuo, e due abbonamenti insieme non si possono avere: per pagare il Team conferma che il tuo piano non si rinnova più.")
     sito = pg._indirizzo(base)
 
     def segna(x: dict) -> None:
@@ -435,6 +461,8 @@ async def disdici(username: str, riattiva: bool = False) -> dict:
     ab = t.get("abbonamento") or {}
     if not ab.get("id") or ab.get("stato") not in STATI_VIVI:
         raise pg.PagamentoError("Il Team non ha un abbonamento attivo.")
+    if riattiva:
+        await _senza_doppio(t)
     sub = await pg._stripe("POST", f"/subscriptions/{ab['id']}", {"cancel_at_period_end": "false" if riattiva else "true"})
     salvato = await _registra(sub) or {}
     if riattiva:
@@ -853,6 +881,11 @@ def stato(username: str) -> dict:
         out["potenziato"].update(pagati=int(ab.get("potenziati") or 0), scelti=scelti,
                                  membri=[{"username": u, "nome": team.nome_di(u)}
                                          for u in t["membri"]])
+        # Ha un piano suo che si rinnova: pagando il Team non si rinnovera' piu', e glielo si chiede prima.
+        suo = _pg().stato(username).get("abbonamento")
+        if suo and not suo["disdetto"]:
+            from . import piani
+            out["piano_suo"] = {"nome": piani.NOMI[suo["piano_ora"]], "fino": suo["rinnovo"]}
     return out
 
 

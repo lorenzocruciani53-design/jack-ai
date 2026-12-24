@@ -9,6 +9,9 @@ riservati, per chi «usa» un modulo, non arrivano proprio. Le chat private degl
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
+from datetime import date
 
 from . import team, team_catalogo, team_chat, team_fatture, team_schede
 
@@ -34,7 +37,7 @@ STRUMENTI = [
         "parameters": {"type": "object", "properties": {
             "azione": {"type": "string", "enum": ["elenco", "da_incassare", "crea", "leggi"]},
             "tipo": {"type": "string", "enum": ["preventivo", "fattura"]},
-            "stato": {"type": "string"}, "testo": {"type": "string"}, "id": {"type": "string"},
+            "stato": {"type": "string", "enum": list(team_fatture.NOMI_STATI)}, "testo": {"type": "string"}, "id": {"type": "string"},
             "cliente": {"type": "string", "description": "nome del cliente come nella scheda Clienti"},
             "oggetto": {"type": "string"},
             "righe": {"type": "array", "items": {"type": "object", "properties": {
@@ -59,6 +62,48 @@ STRUMENTI = [
 ]
 NOMI = {t["function"]["name"] for t in STRUMENTI}
 
+# --- i conti dell'azienda non si cercano sul web (24/12/2026) ---------------------------------------------------
+# «Come siamo messi coi soldi?» partiva con una ricerca su internet, e «che prezzo faccio a Olmi?» ci mandava il nome del cliente.
+_CONTI = re.compile(r"\bchi (?:mi|ci) (?:deve|devono)\b|\bchi (?:non )?(?:mi |ci )?ha(?:nno)? (?:ancora )?(?:non )?pagato\b|\bchi (?:\w+ ){0,2}sollecit\w+"
+                    r"|\b(?:quanto|cosa) (?:\w+ )?(?:abbiamo|ho|dobbiamo|devo) (?:\w+ )?(?:da )?(?:incass|fattur)\w+"
+                    r"|\b(?:siamo|sono|stiamo|sto) (?:messi|messo|messa|andando) (?:\w+ ){0,2}(?:soldi|conti|incassi|fatture|pagamenti)\b"
+                    r"|\b(?:mi[eo]i?|nostr[aeio]) (?:\w+ )?(?:fattur[ae]|preventiv[oi]|incassi|clienti|fatturato|azienda|ditta|attivita)\b")
+_AFFARE = re.compile(r"\b(?:preventiv|fattur|sollecit)\w+|\b(?:prezzo|prezzi|sconto|offerta)\b.{0,20}\b(?:facci\w+|fare|farei|fai|propon\w+|chied\w+)\b"
+                     r"|\b(?:facci\w+|fare|farei|fai|fammi|propon\w+|chied\w+)\b.{0,20}\b(?:prezzo|prezzi|sconto|offerta)\b")
+_NOMI_COMUNI = {"condominio", "studio", "officina", "ristorante", "pizzeria", "albergo", "hotel", "negozio", "farmacia", "scuola", "comune",
+                "impresa", "ditta", "societa", "azienda", "impianti", "servizi", "casa", "della", "delle", "degli", "dello", "srls", "snc", "soc", "coop"}
+NON_SUL_WEB = ("Riguarda l'azienda dell'utente: sul web non c'è, e i nomi dei clienti non si mandano a un motore di ricerca. Leggi i dati con "
+               "team_documenti, team_schede o team_scadenze. Se serve un dato generale, per esempio un prezzo di mercato, cercalo senza nomi.")
+
+
+def _piatto(testo) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", str(testo or "").lower()) if not unicodedata.combining(c))
+
+
+def _parole(testo) -> set[str]:
+    return set(re.findall(r"[a-z0-9]{4,}", _piatto(testo)))
+
+
+def cose_dell_azienda(domanda, username: str) -> tuple[bool, set[str]]:
+    """(chiede dei conti della sua azienda, parole dei nomi dei clienti di cui chiede). Fuori da un Team: (False, vuoto)."""
+    if not username or not isinstance(domanda, str) or len(domanda) > 1000:
+        return False, set()
+    piatto = _piatto(domanda)
+    conti, affare = bool(_CONTI.search(piatto)), bool(_AFFARE.search(piatto))
+    if not (conti or affare) or not team.per_jack(username):   # quasi sempre ci si ferma qui, senza leggere niente
+        return False, set()
+    try:
+        clienti = team_schede.scelte_rif(username, "clienti.clienti")
+    except Exception:  # noqa: BLE001 - senza il modulo Clienti, o senza permesso, i nomi non li ha nemmeno Jack
+        clienti = []
+    return conti, _parole(domanda) & {p for c in clienti for p in _parole(c["nome"])} - _NOMI_COMUNI
+
+
+def non_sul_web(ricerca, azienda) -> bool:
+    """Una ricerca dell'AI dentro una domanda sull'azienda: no se chiede dei conti, o se porta fuori il nome di un cliente."""
+    conti, nomi = azienda or (False, set())
+    return bool(conti or nomi and (not ricerca or nomi & _parole(ricerca)))
+
 
 def per_jack(username: str) -> str:
     """Le istruzioni sul Team (team.per_jack) piu' l'elenco di schede e campi che la persona puo' usare."""
@@ -78,6 +123,10 @@ def per_jack(username: str) -> str:
         testo += ("Schede del Team (strumento team_schede; modulo.scheda: campi):\n" + "\n".join(schede[:40]) + "\n")
     testo += ("Per preventivi e fatture usa team_documenti; per le scadenze team_scadenze; per scrivere ai colleghi "
               "team_scrivi, solo se l'utente lo chiede.\n")
+    if schede:
+        testo += ("Se chiede un consiglio sull'attività (come va, chi sollecitare, che prezzo fare, cosa conviene) prima leggi i "
+                  "numeri veri con questi strumenti e non sul web, poi di' che cosa conviene fare e perché, citando quei numeri. Se un dato "
+                  "manca dillo e di' dove metterlo: mai cifre inventate. Su tasse e obblighi l'ultima parola è del commercialista.\n")
     return testo
 
 
@@ -100,6 +149,29 @@ def _cliente(t: dict, username: str, nome: str) -> str:
     raise ValueError("Più clienti possibili: " + ", ".join(c["nome"] for c in simili[:8]) + ". Quale?")
 
 
+def _ritardo(d: dict) -> dict:
+    """Da quanti giorni è scaduta: il conto non si lascia all'AI."""
+    try:
+        giorni = (team_schede.oggi_in_italia() - date.fromisoformat(d["scadenza"])).days if d["stato"] == "scaduta" else 0
+    except (TypeError, ValueError):
+        giorni = 0
+    return {"giorni_di_ritardo": giorni} if giorni > 0 else {}
+
+
+def _documenti(username: str, tipo: str, stato: str, testo: str) -> dict:
+    """L'elenco per l'AI. Un filtro che non trova niente non deve sembrare «non c'è niente»: il 24/12/2026, con 5.490 € scaduti,
+    Jack rispose «situazione perfetta» perché aveva chiesto uno stato che non esiste. Il riassunto è sempre quello di tutti i documenti."""
+    tutti = team_fatture.elenco(username)
+    r = team_fatture.elenco(username, tipo if tipo in ("preventivo", "fattura") else "", stato if stato in team_fatture.NOMI_STATI else "", testo)
+    uscita = {"documenti": r["documenti"][:40], "totale": r["totale"], "riassunto_di_tutti": tutti["riassunto"]}
+    if stato and stato not in team_fatture.NOMI_STATI:
+        uscita["attenzione"] = f"Lo stato «{stato}» non esiste: ci sono tutti gli stati. Per i soldi da ricevere usa azione da_incassare."
+    if not r["totale"] and tutti["totale"]:
+        uscita |= {"attenzione": "Con questi filtri non trovo niente, ma i documenti ci sono: eccoli tutti.",
+                   "documenti": tutti["documenti"][:40], "totale": tutti["totale"]}
+    return uscita
+
+
 def esegui(nome: str, a: dict, username: str) -> str:
     t = team.di(username)
     if not t:
@@ -115,6 +187,9 @@ def esegui(nome: str, a: dict, username: str) -> str:
             valori = a.get("valori") if isinstance(a.get("valori"), dict) else {}
             if azione == "cerca":
                 r = team_schede.elenca(username, modulo, scheda, str(a.get("testo") or ""), limite=30)
+                if not r["totale"] and a.get("testo") and (tutte := team_schede.elenca(username, modulo, scheda, "", limite=30))["totale"]:
+                    return _corto({"attenzione": f"Con «{a['testo']}» non trovo niente, ma la scheda non è vuota: queste sono le righe.",
+                                   "nella_scheda": tutte["totale"], "righe": tutte["righe"], "nomi": tutte.get("etichette", {})})
                 return _corto({"trovate": r["totale"], "righe": r["righe"], "nomi": r.get("etichette", {})})
             if azione == "leggi":
                 return _corto(team_schede.leggi_riga(username, modulo, scheda, str(a.get("id") or "")))
@@ -127,13 +202,14 @@ def esegui(nome: str, a: dict, username: str) -> str:
         if nome == "team_documenti":
             azione = a.get("azione") or "elenco"
             if azione == "elenco":
-                r = team_fatture.elenco(username, str(a.get("tipo") or ""), str(a.get("stato") or ""), str(a.get("testo") or ""))
-                return _corto({"documenti": r["documenti"][:40], "totale": r["totale"], "riassunto": r["riassunto"]})
+                return _corto(_documenti(username, str(a.get("tipo") or ""), str(a.get("stato") or ""), str(a.get("testo") or "")))
             if azione == "da_incassare":
                 r = team_fatture.elenco(username, "fattura")
                 aperte = [d for d in r["documenti"] if d["resta"] > 0 and d["stato"] in ("emessa", "in parte", "scaduta")]
-                return _corto({"totale_da_incassare": r["riassunto"].get("da_incassare", 0),
-                               "fatture": [{k: d[k] for k in ("numero_leggibile", "cliente", "resta", "scadenza", "nome_stato")} for d in aperte[:40]]})
+                aperte.sort(key=lambda d: d["scadenza"] or "9999")   # da sollecitare per prima: la più vecchia
+                return _corto({"totale_da_incassare": r["riassunto"].get("da_incassare", 0), "di_cui_scadute": r["riassunto"].get("scadute", 0),
+                               "fatture": [{**{k: d[k] for k in ("numero_leggibile", "cliente", "resta", "scadenza", "nome_stato")},
+                                            **_ritardo(d)} for d in aperte[:40]]})
             if azione == "leggi":
                 d = team_fatture.leggi(username, str(a.get("id") or ""))
                 return _corto({k: d[k] for k in ("numero_leggibile", "tipo", "nome_stato", "data", "cliente", "righe", "totali", "link_cliente") if k in d})

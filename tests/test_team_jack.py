@@ -61,6 +61,38 @@ ver(J.esegui("team_scrivi", {"dove": "Luca", "testo": "Passa da me"}, "capo") ==
 ver("Non trovo" in J.esegui("team_scrivi", {"dove": "Gino", "testo": "x"}, "capo"), "persona che non c'è")
 ver(J.esegui("team_schede", {}, "solo") == "L'utente non è in un Team.", "fuori dal Team")
 
+# --- un filtro sbagliato non deve sembrare «non c'è niente»
+from datetime import date, timedelta
+from app import team_fatture as F
+team.modifica_azienda("capo", {"ragione_sociale": "Rossi Impianti Srl", "piva": "12345678903", "indirizzo": "Via Roma 1", "cap": "20100", "comune": "Milano", "provincia": "MI"}) if hasattr(team, "modifica_azienda") else None
+tid = team.di("capo")["id"]
+f = F.crea("capo", "fattura", {"cliente_id": J._cliente(team.di("capo"), "capo", "officina bianchi"), "righe": [{"descrizione": "Caldaia", "quantita": 1, "prezzo": 1000, "iva": 22}]})
+dati = F._leggi(tid)
+for d in dati["documenti"]:
+    if d["id"] == f["id"]:
+        d.update(stato="emessa", scadenza=(date.today() - timedelta(days=30)).isoformat())
+F._scrivi(tid, dati)
+def doc(**a): return json.loads(J.esegui("team_documenti", a, "capo"))
+r = doc(azione="da_incassare")
+ver(r["di_cui_scadute"] == 1220 and r["fatture"][0]["giorni_di_ritardo"] in (29, 30, 31), "da incassare: scaduto e giorni di ritardo", r)
+for filtro in ({"stato": "non pagata"}, {"testo": "sospeso"}, {"stato": "pagata"}, {"stato": "aperta", "tipo": "fattura"}):
+    r = doc(azione="elenco", **filtro)
+    ver("attenzione" in r and r["totale"] and r["riassunto_di_tutti"]["scadute"] == 1220, f"filtro che non trova: lo dice e li mostra {filtro}", r)
+ver("attenzione" not in doc(azione="elenco", stato="scaduta") and doc(azione="elenco", stato="scaduta")["totale"] == 1, "il filtro giusto resta un filtro")
+r = json.loads(J.esegui("team_schede", {"azione": "cerca", "modulo": "clienti", "testo": "zzz"}, "capo"))
+ver("attenzione" in r and r["nella_scheda"] >= 2, "schede: la ricerca vuota dice che le righe ci sono", r)
+
+# --- le domande sull'azienda restano nel Team, e i nomi dei clienti non vanno sul web
+for d in ("Come siamo messi coi soldi? Chi dovrei sollecitare per primo?", "Chi mi deve pagare?", "Come vanno le nostre fatture?", "Chi non ha ancora pagato?"):
+    ver(J.cose_dell_azienda(d, "capo")[0], "sono i suoi conti: " + d)
+    ver(J.cose_dell_azienda(d, "solo") == (False, set()), "fuori dal Team non cambia niente: " + d)
+a = J.cose_dell_azienda("Che prezzo faccio a Bianchi per la manutenzione?", "capo")
+ver(a == (False, {"bianchi"}), "chiede di un suo cliente", a)
+ver(J.non_sul_web("Officina Bianchi prezzo manutenzione", a) and not J.non_sul_web("prezzo medio manutenzione caldaia", a), "il nome non esce, il prezzo di mercato si cerca")
+for d in ("Quanto costa un hotel a Roma?", "Chi ha vinto ieri?", "A che ora parte il treno per Bianchi?", "Quando scade la fattura elettronica dei forfettari?", "x" * 5000, None):
+    ver(not any(J.cose_dell_azienda(d, "capo")), "si cerca come sempre: " + str(d)[:50])
+ver(not J.non_sul_web("qualcosa", None), "senza Team la ricerca è libera")
+
 # --- nel giro di Jack
 from app import ai_router
 ver(J.NOMI <= {t_["function"]["name"] for t_ in J.STRUMENTI}, "nomi degli strumenti")

@@ -570,6 +570,7 @@
     return h("div", {}, h("h2", { class: "tm-avvio-titolo", testo: "Come si chiama il Team?" }), nome,
       h("h2", { class: "tm-avvio-titolo", testo: "Chi siete?" }), tipi,
       h("p", { class: "tm-muto tm-piccolo", testo: `${catalogo.giorni_prova} giorni di prova gratuita, senza carta.` }),
+      h("p", { class: "tm-muto tm-piccolo", testo: "Jack Team è un abbonamento a parte: Plus, Pro e Max non lo comprendono." }),
       h("div", { class: "tm-azioni" }, vai_));
   }
 

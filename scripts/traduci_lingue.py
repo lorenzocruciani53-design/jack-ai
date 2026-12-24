@@ -741,6 +741,20 @@ def _salva_il_salvabile(testo: str) -> dict[str, str]:
     return buone
 
 
+_TEAM = "Jack Team is the paid plan for companies; Plus, Pro and Max are the plans for one person (never translate these names). «piano» is a subscription plan. "
+NOTE |= {f: _TEAM + e for f, e in {
+    "Passa a Jack Team": "Button that confirms: «Switch to Jack Team».",
+    "Jack per tutta la tua azienda": "Title: «Jack for your whole company».",
+    "Jack legge i vostri numeri e vi consiglia: chi sollecitare, cosa scade, cosa conviene": "To a company: «Jack reads your numbers and advises you: who to chase for payment, what's coming due, what's the best move».",
+    "Chat del Team con Jack, e Tavoli per decidere insieme": "«Tavoli» is a feature name, a round table where the colleagues' assistants discuss a decision: use the name already used in the app.",
+    "Paghi un abbonamento solo, quello del Team: dentro ci sono anche le funzioni di Plus.": "«You pay for a single subscription, the Team one: it also includes the Plus features.»",
+    "Hai le funzioni di Plus perché sei in un Team: non paghi niente.": "«You have the Plus features because you're in a Team: you pay nothing.»",
+    "Hai già {}, e due abbonamenti insieme non si possono avere. Se paghi il Team, {} non si rinnova più: resta attivo fino al {}, poi finisce.":
+        "Shown BEFORE paying, nothing has happened yet. {0} and {1} are the name of a plan (Plus), {2} is a date: «You already have {0}, and you can't have two subscriptions at once. If you pay for the Team, {1} won't renew any more: it stays active until {2}, then it ends.»",
+    "Sei passato a Jack Team: {} non si rinnova più e resta attivo fino al {}.": "{0} is the name of a plan (Plus), {1} a date: «You've switched to Jack Team: {0} won't renew any more and stays active until {1}.»",
+    "{} ti ha invitato nel Team «{}»: non paghi niente.": "{0} is a person, {1} the name of the Team: «{0} invited you to the Team «{1}»: you pay nothing.»"}.items()}
+
+
 def _chiedi(lingua: str, pezzo: dict[str, str], note: dict[str, str], tono: str = "") -> dict[str, str]:
     istruzioni = ISTRUZIONI.format(lingua=lingua, tono=f": «{tono}», in every sentence, never the other form" if tono else "")
     if note:

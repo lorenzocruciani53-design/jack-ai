@@ -208,6 +208,9 @@
 .piani-team-fasce li { flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 12px; }
 .piani-team-fasce li span, .piani-team-fasce li small { color: var(--muto); font-size: 0.9em; }
 .piani-team-fasce li b { font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.piani-carta ul.piani-team-cosa { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 7px 14px; }
+.piani-team-invito { margin: 0; font-size: 0.9em; font-weight: 600; line-height: 1.45; }
+.piani-team footer { flex-wrap: wrap; gap: 8px 14px; }
 .piani-team-nota { margin: 0; color: var(--muto); font-size: 0.86em; line-height: 1.45; }
 .piani-team footer .imp-btn { width: auto; }
 @media (max-width: 560px) { .piani-carta ul.piani-team-fasce { grid-template-columns: 1fr; } }
