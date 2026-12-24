@@ -194,6 +194,9 @@ S = formato.senza_copiature
 chk("via «Prima riga:» ricopiato dal modulo", S("Prima riga: parlane di persona, con calma.\n\n- Uno") == "Parlane di persona, con calma.\n\n- Uno" and S("**Prima riga:** parlane con calma e senza fretta.") == "Parlane con calma e senza fretta."
     and S("Prima riga del testo: va bene così.") == "Prima riga del testo: va bene così.", S("Prima riga: parlane di persona, con calma.\n\n- Uno"))
 chk("un riquadro aperto e vuoto prima dei pulsanti sparisce", S("Grazie a tutti.\n\n```\n```scelta\nLo adatto?\n- Sì\n- No\n```") == "Grazie a tutti.\n\n```scelta\nLo adatto?\n- Sì\n- No\n```", S("Grazie a tutti.\n\n```\n```scelta\nLo adatto?\n- Sì\n- No\n```"))
+chk("un riquadro aperto e chiuso senza niente dentro sparisce", S("Tutto torna.\n\n```\n```\n\n```suggerimenti\n- Un altro\n```") == "Tutto torna.\n\n```suggerimenti\n- Un altro\n```" and S("Fatto.\n\n```testo\n\n```") == "Fatto."
+    and S("```testo\nCiao\n```\n\n```\n```") == "```testo\nCiao\n```" and S("```python\nx = 1\n```\n\n```testo\nCiao\n```") == "```python\nx = 1\n```\n\n```testo\nCiao\n```",
+    (S("Tutto torna.\n\n```\n```\n\n```suggerimenti\n- Un altro\n```"), S("Fatto.\n\n```testo\n\n```")))
 for intatto in ("```testo\nCiao\n```\n```suggerimenti\n- Più corto\n```", "```\nls -l\n```\n\n```suggerimenti\n- Più corto\n```", "```python\nx = 1\n```\nFatto."):
     chk(f"i blocchi giusti restano: {intatto[:20]!r}", S(intatto) == intatto, S(intatto))
 E = lambda r: formato.rifinita("quanto lo pago?", r)

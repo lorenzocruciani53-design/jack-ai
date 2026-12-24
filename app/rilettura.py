@@ -61,7 +61,7 @@ async def _chiama(messaggi: list[dict], pensa: bool) -> str:
                 await asyncio.sleep(DI_NUOVO)
             except httpx.HTTPError:
                 break
-    raise RuntimeError("nessuna AI libera")
+    raise RuntimeError   # nessuna AI libera
 
 
 async def rilegge(risposta: str, caso: dict) -> str | None:

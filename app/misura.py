@@ -202,7 +202,8 @@ _RE_MESSAGGIO = re.compile(r"(?i)\b(?:(?:e-?)?mail|messaggi\w*|letter[ae]|sms|wh
 _RE_PENSIERI = re.compile(r"(?i)\b(?:tem[ai]|raccont\w+|stori[ae]|favol\w+|fiab\w+|augur\w+|discors\w+|dedic\w+|pensier\w+|ricord\w+|diario|descriv\w+|lettera d'amore|didascali\w+)\b")
 _IN_PIU = {
     "pensieri": "Sono pensieri, esempi di tutti i giorni, quello che si vede, si sente e si prova, legati a quello che c'e' gia' scritto. Niente inviti e niente frasi rivolte a chi legge.",
-    "messaggio": "Le dice chi manda il messaggio a chi lo riceve, mai il contrario, e danno del tu o del Lei come il testo. Se segnala o chiede qualcosa: perche' conta, un invito gentile a occuparsene, la richiesta di sapere quando. Se si scusa o "
+    "messaggio":   # a capo: scripts/estrai_frasi.py altrimenti la prende per una scritta dell'app
+                 "Le dice chi manda il messaggio a chi lo riceve, mai il contrario, e danno del tu o del Lei come il testo. Se segnala o chiede qualcosa: perche' conta, un invito gentile a occuparsene, la richiesta di sapere quando. Se si scusa o "
                  "rinuncia: dispiacere e comprensione. Poi disponibilita' a sentirsi e un grazie. Non aggiungere fatti: niente motivi, orari, permessi, promesse o cose gia' fatte.",
     "annuncio": "Ogni frase riprende una cosa gia' scritta nel testo e dice che cosa cambia in pratica per chi legge, o a chi puo' andare bene; le ultime due invitano a scrivere o a passare. Non aggiungere niente che chi l'ha scritto dovrebbe "
                 "confermare: regole, condizioni, costi, stanze, servizi, orari, com'e' fatta o in che stato e' una cosa."}
@@ -210,7 +211,8 @@ _IN_PIU = {
 
 # «Regalo divano, ha una macchia»: per arrivare a 90 parole diceva anche dove abita e che il divano era in buone condizioni.
 _NIENTE_FATTI = {"annuncio": " Restano tutti i fatti che ha scritto lui e non se ne aggiungono: dove abita, in che stato e' una cosa, costi, orari e motivi li sa solo lui. Le frasi in piu' dicono che cosa cambia per chi legge e a chi puo' andare bene.",
-                 "messaggio": " Restano tutti i fatti che ha scritto lui e non se ne aggiungono: le frasi in piu' sono cortesie."}
+                 "messaggio":   # idem
+                 " Restano tutti i fatti che ha scritto lui e non se ne aggiungono: le frasi in piu' sono cortesie."}
 
 
 def _che_testo(domanda: str, testo: str) -> str:

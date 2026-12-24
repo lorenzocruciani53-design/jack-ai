@@ -52,7 +52,7 @@ def _valuta(nodo) -> float:
         return -_valuta(nodo.operand)
     if isinstance(nodo, ast.Constant) and isinstance(nodo.value, (int, float)):
         return float(nodo.value)
-    raise ValueError("non e' un conto")
+    raise ValueError   # non e' un conto
 
 
 def _rifai(conto: str) -> float:
