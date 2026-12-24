@@ -18,7 +18,10 @@ _FARE = r"(?:scriv\w+|invent\w+|compon\w+|crea\w*|fammi|fai|fare|mi fai|prepar\w
 _RE_IN_RIMA = re.compile(r"\b(?:in rima|con (?:le )?rim[ae]|rimat[aoe]|che (?:fa|faccia|fanno) rima|a rima|rime (?:baciate|alternate)|in versi rimati|rhyming|that rhymes?)\b")
 _RE_CHIEDE = re.compile(rf"\b{_FARE}\b.{{0,40}}\b{_SEMPRE_IN_RIMA}\b|^(?:una? |un' ?|mi serve una? |breve |bella )*{_SEMPRE_IN_RIMA}\b|"
                         rf"(?:\b{_FARE}\b.{{0,30}}|^(?:una |breve |bella |piccola |mi serve una )*)\bpoesi(?:a|e|na)\b.{{0,25}} (?:per|al|alla|allo|ai|alle|a) (?!scuola\b|memoria\b|voce\b|piacere\b|tema\b|l[ao] scuola\b)")
-_RE_NO = re.compile(r"\b(?:senza (?:le )?rim\w+|non (?:in|deve fare|deve essere in|serve la) rima|versi (?:liberi|sciolti)|haiku|limerick|parafras\w+|analis\w+|analizz\w+|commento|commenta\w*|spiega\w*|significat\w+|riassu\w+|figure retoriche|metric[ao]|autore|"
+# «Non voglio rime sole amore», «niente rime scontate»: con i versi liberi non si sbaglia (24/12/2026).
+_NIENTE_RIME = (r"(?:(?:senza|no|niente|nessuna) (?:le |delle |fare )?rim\w+|non (?:in|deve fare|deve essere in|serve la) rima|non (?:voglio|vorrei|mi servono|mi piacciono|usare|mettere|metterci|fare|farci|servono) (?:le |delle |troppe )?rim\w+|"
+                r"versi (?:liberi|sciolti)|haiku)")
+_RE_NO = re.compile(rf"\b(?:{_NIENTE_RIME}|limerick|parafras\w+|analis\w+|analizz\w+|commento|commenta\w*|spiega\w*|significat\w+|riassu\w+|figure retoriche|metric[ao]|autore|"
                     r"chi ha scritto|di (?:leopardi|manzoni|parini|tasso|ariosto|catullo|trilussa|gozzano|palazzeschi|baudelaire|shakespeare|pascoli|ungaretti|montale|dante|petrarca|carducci|foscolo|d'annunzio|quasimodo|saba|neruda|prevert|rodari|alda merini|merini)|traduc\w+|traduzion\w+|corregg\w+|"
                     r"impar\w+ a memoria|cosa fa rima|(?:parol[ae]|cosa) che (?:fa|fanno|facci\w+) rima|rima con)\b")
 
@@ -124,14 +127,69 @@ _RE_RIMANDA = re.compile(r"\b(?:lei|lui|loro|quest[oaie]|quell[oaie]|su[oaei]|su
 
 
 def nota(domanda: str) -> str:
-    """In fondo alla domanda, per chi scrive. "" se non vuole versi in rima."""
+    """In fondo alla domanda, per chi scrive. "" se non vuole una poesia."""
     if not chieste(domanda):
-        return ""
+        return (f"\n\n[Nota dell'app, da seguire senza citarla: e' una poesia, non una lettera: {_quanti_versi(domanda)}, a meno che ne voglia un altro numero; niente rime, se non le ha chieste. "
+                "Immagini concrete e parole semplici, coi nomi e i fatti che ha dato lui, senza inventarne altri. Scrivi solo la poesia finita: niente commenti.]") if in_versi(domanda) else ""
     come = "versi in rima baciata, il primo col secondo e il terzo col quarto, brevi" if semplice(domanda) else "versi che fanno rima davvero, secondo la forma che chiede, brevi"
     if trovato := _elenco(domanda):
         come = f"versi in rima baciata, brevi, che nominano nell'ordine e senza saltarne nessuno: {trovato[1]}; versi facili da imparare"
     return (f"\n\n[Nota dell'app, da seguire senza citarla: {come} e con un senso compiuto. Mai la stessa parola in rima con se' stessa. "
             "Scrivi solo la poesia finita: niente prove, correzioni o commenti.]")
+
+
+# ------------------------------------------------------------------------------------------------ senza rime: versi lo stesso
+# «Una poesia per i nostri vent'anni insieme, senza rime»: arrivava un biglietto in prosa, una frase sotto l'altra (24/12/2026).
+_RE_POESIA = re.compile(rf"\b{_FARE}\b.{{0,40}}\b(?:poesi(?:a|e|na|ola)|haiku|in versi|(?:dei|due|quattro|sei|otto|dieci|dodici) versi)\b|^(?:mi serve |ci serve )?(?:una? |un' ?)(?:breve |bella |piccola )*(?:poesi(?:a|na|ola)|haiku)\b")
+_RE_LA_STUDIA = re.compile(r"\b(?:limerick|parafras\w+|analis\w+|analizz\w+|commento|commenta\w*|spiega\w*|significat\w+|riassu\w+|figure retoriche|metric[ao]|autore|chi ha scritto|traduc\w+|traduzion\w+|corregg\w+|impar\w+ a memoria|cosa fa rima|"
+                           r"(?:parol[ae]|cosa) che (?:fa|fanno|facci\w+) rima|rima con|(?:dammi|trov\w+|consigli\w+|cerc\w+) (?:una |delle |qualche )?poesi\w+|come si scriv\w+)\b")
+
+
+def in_versi(domanda: str) -> bool:
+    """Vuole una poesia nuova, in rima o no: si scrive a versi, mai come una lettera."""
+    piana = campi._piatto((domanda or "")[:400])
+    return chieste(domanda) or bool(_RE_POESIA.search(piana)) and not (_RE_LA_STUDIA.search(piana) or _RE_NON_DA_SCRIVERE.search(piana))
+
+
+def _quanti_versi(domanda: str) -> str:
+    piana = campi._piatto((domanda or "")[:400])
+    if "haiku" in piana:
+        return "tre versi in tutto, di 5, 7 e 5 sillabe, su tre righe"
+    n = 2 * quante_coppie(domanda)
+    detti = _RE_QUANTE_STROFE.search(piana) or _RE_QUANTI_VERSI.search(piana)
+    quanti = f"{n}" if detti else {2: "2", 4: "6-8", 8: "10-12", 12: "16-20"}.get(n, f"{n}")
+    return f"{quanti} versi brevi, uno per riga{', divisi in strofe da una riga vuota' if n > 2 else ''}"
+
+
+def in_prosa(domanda: str, risposta: str) -> bool:
+    """Doveva essere una poesia ed e' un biglietto: poche righe, e lunghe."""
+    dove = _dentro(risposta) if in_versi(domanda) else None
+    if not dove:
+        return False
+    righe = [r.strip() for r in risposta[dove[0]:dove[1]].split("\n") if r.strip() and not re.match(r"\s*(?:#|```|\*\*[^*]+\*\*\s*$|(?:oggetto|titolo)\s*:)", r, re.I)]
+    pochi = 2 if quante_coppie(domanda) == 1 else 3 if re.search(r"\bhaiku\b", campi._piatto(domanda[:400])) else 4
+    return bool(righe) and (len(righe) < pochi or max(len(r) for r in righe) > 90 or sum(len(r) for r in righe) / len(righe) > 55)
+
+
+def da_mettere_in_versi(domanda: str, risposta: str) -> list[dict]:
+    """La stessa cosa, a versi."""
+    dove = _dentro(risposta)
+    return [{"role": "system", "content": "Scrivi poesie in italiano corretto e naturale: versi brevi, parole semplici, immagini concrete."},
+            {"role": "user", "content": f"Mi hanno chiesto: {domanda.strip()[:500]}\n\nHo scritto questo, ma e' prosa, non una poesia:\n{risposta[dove[0]:dove[1]].strip()[:1500]}\n\nRiscrivilo come una poesia: "
+             f"{_quanti_versi(domanda)}. Ogni verso ha al massimo 45 caratteri. Restano i nomi e i fatti, senza aggiungerne altri; niente «Caro…» all'inizio, niente saluti e firma in fondo. "
+             f"{'Le rime solo se vengono naturali.' if chieste(domanda) else 'Senza rime.'} Scrivi solo la poesia: niente titolo, niente commenti."}]
+
+
+def messa_in_versi(domanda: str, risposta: str, detto: str) -> str:
+    """La risposta con la poesia al posto della prosa. Se non e' ancora a versi, quella di prima."""
+    versi = _versi(re.sub(r"```\w*", "", detto or ""))
+    dove = _dentro(risposta) if versi else None
+    if not dove or in_prosa(domanda, f"```testo\n{versi}\n```"):
+        return risposta
+    if dove[0] == 0:
+        return f"{intera(versi)}\n\n{risposta[dove[1]:].lstrip()}".rstrip()
+    vecchia = risposta[dove[0]:dove[1]]
+    return risposta[:dove[0]] + vecchia[:len(vecchia) - len(vecchia.lstrip())] + versi + vecchia[len(vecchia.rstrip()):] + risposta[dove[1]:]
 
 
 def richiesta(domanda: str, prima: str = "") -> list[dict]:
@@ -216,6 +274,7 @@ def quanta(testo: str) -> float:
 
 
 BASTA, TEMPO, GETTONI, CALDO, INSIEME = 0.75, 14, 800, 0.7, 3
+TEMPO_VERSI = 9
 QUANTE_DA_SCEGLIERE = 14
 TANTE = 10   # coppie: un poema intero a coppie non si fa
 _RE_CONTORNO = re.compile(r"(?i)^\W*(?:versione|opzione|variante|coppi[ae]|nota|ecco|titolo|```)\b.*$|^\s*```\w*\s*$|^\s*\d*[.)]?\s*\[[^\]]*\]\s*$|^\s*(?:={3,}|-{3,}|\*{3,})\s*$")
@@ -328,7 +387,7 @@ def da_rifare(domanda: str, risposta: str) -> bool:
     if not dove:
         return False
     testo = risposta[dove[0]:dove[1]].strip()
-    return bool(_RE_A_VOCE_ALTA.search(testo)) or stonati(testo)[1] >= 2 and quanta(testo) < BASTA
+    return bool(_RE_A_VOCE_ALTA.search(testo)) or stonati(testo)[1] >= 2 and quanta(testo) < BASTA or in_prosa(domanda, risposta)
 
 
 def al_posto(risposta: str, versi: str) -> str:

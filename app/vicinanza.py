@@ -449,7 +449,8 @@ _SI_SENTE = re.compile(
     r"\b(?:(?:sto (?:(?:cosi|davvero|proprio|tanto) male|malissimo|uno schifo|di merda)|ci sto (?:molto |tanto )?male|sto male (?:e|ma) (?:non so|piang|mi ))\b(?! (?:con|dopo aver|di|al|alla|quando))|mi sento (?:uno?\b|una\b|in colpa|stupid|inutil|persa?o?\b|sol[ao]\b|vuot|umiliat|tradit|sbagliat|male per|a pezzi|trist|giu\b|pure|cosi)|"
     r"mi manca(?:no)?(?: (?:tanto|molto|da morire|davvero|mi[ao]\b(?! (?:firm|document|codice))|lui|lei|casa mia|quando|parlar)|\s*(?:[.,!;]|$|e\b|ma\b))|mi vergogno|"
     r"ho (?:tanta |troppa |molta |una gran |un sacco di )?(?:paura (?:di (?:non|restare|perder|fallir|sbagliar|dirglielo|parlar)|che (?:mi lasci|non))|vergogna|l'ansia|ansia (?:per|da)|rabbia)|"
-    r"sono (?:molto |troppo |cosi |proprio |davvero |un po' |veramente |tanto )?(?:triste|a pezzi|esaurit[ao]\b|distrutt[ao]\b|delus[ao]\b|spaventat[ao]\b|una frana|un fallit\w|un fallimento|un disastro|un idiota|una? stupid\w|disperat[ao]\b|in crisi|un peso)|"
+    r"sono (?:molto |troppo |cosi |proprio |davvero |un po' |veramente |tanto )?(?:triste|a pezzi|esaurit[ao]\b|distrutt[ao]\b|delus[ao]\b|spaventat[ao]\b|una frana|un fallit\w|un fallimento|un disastro|un idiota|una? stupid\w|disperat[ao]\b|in crisi|un peso|esaust[ao]\b|sfinit[ao]\b|stremat[ao]\b|stanchissim[ao]\b|stanc[ao] (?:mort[ao]|di tutto|da morire)\b|sempre (?:stanc|esaust)[ao]\b|al limite\b(?! (?:del|dell|della|di))|svuotat[ao]\b)|"
+    r"non (?:ho|trovo|mi resta|mi rimane|mi prendo) (?:mai |piu |nemmeno |neanche |neppure )*(?:un (?:momento|minuto|attimo|secondo|pomeriggio|giorno)|tempo|spazio) per me\b|(?:fatto|faccio) (?:mai |piu )?(?:una cosa|qualcosa|niente|nulla) (?:solo )?per me\b|"
     r"non riesco (?:piu )?a (?:smettere di (?:pensar|piangere)|perdonar|dirglielo)|continuo a pensar|non ce la faccio piu|non ne posso piu|(?:sto|stavo|ho) (?:piangendo|pianto)|piango\b|"
     r"(?:ho|abbiamo) litigato|non ci parliamo|non mi parla|mi ha(?:nno)? (?:lasciat[ao]\b(?! (?:un|il|la|le|i|gli|detto|a piedi|solo))|mollat[ao]\b(?! (?:il|in|un|la|al))|tradit|umiliat|esclus[ao]\b(?! dal)|ferit[ao]\b(?! (?:al|alla|con)))|ho perso (?:il lavoro|mi[ao] (?:padre|madre|nonn|figli|marit|mogli|fratell|sorell))|"
     r"(?:e|sono) (?:mort[ao]|mancat[ao]|venut[ao] a mancare) (?:il mio|la mia|mi[ao] |ieri|stamattina|stanotte|da poco)|mi hanno bocciat[ao]\b(?! (?:il|la|l'|un|una|le|i)\b)|bocciat[ao] (?:di nuovo|ancora|per la (?:seconda|terza|quarta)))")
@@ -465,6 +466,12 @@ def anche_come_sta(messaggio: str) -> str:
         return ""
     return ("\n\n[Nota dell'app, da seguire senza citarla: qui dice anche come si sente. La prima frase, semplice e con parole tue, riconosce quello che gli e' successo (mai «capisco come ti senti», "
             "niente prediche); poi la risposta, o una o due cose concrete da fare. Parla sempre a lui: ti, tuo.]")
+
+
+# Chi racconta che non ce la fa piu' e non chiede niente: con la forma della chiacchiera («da 1 a 3 frasi, niente consigli») arrivavano due righe e una domanda, e nessun aiuto.
+FORMA_RACCONTO = ("\n\n[COME SCRIVERE LA RISPOSTA (nota dell'app: seguila senza citarla). Da 4 a 6 frasi, come a un amico, senza titoli, elenchi, grassetti o prediche: prima che cosa hai capito di quello che vive, "
+                  "coi particolari che ha raccontato lui; poi una cosa sola, piccola e possibile con la vita che fa, da provare oggi o questa settimana, detta con precisione (quando, quanto dura), come proposta e non come ordine; "
+                  "in fondo una domanda vera su quello che gli pesa o gli manca di piu'. Se dura da mesi o non dorme, di' anche che parlarne col medico di famiglia e' una cosa normale. Niente diagnosi.]")
 
 
 _CI_SONO = re.compile(r"\b(?:112|118|911|988|999|116 ?123|3114)\b|02[ .]?2327[ .]?2327|findahelpline|\b19696\b")

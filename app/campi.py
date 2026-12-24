@@ -653,6 +653,25 @@ def _sicurezza(p: float) -> int:
 # c'e' dopo i due punti (vigili, rimborsi, riunioni) portava altrove (24/12/2026).
 _RE_RIFARE = re.compile(r"^(?:.{0,30}\b)?(?:(?:(?:ri)?scriv\w*|riformul\w*|dill[oa]|fall[oa]|rend(?:il[oa]|imel[oa]|erl[oa])|rendi(?= piu| meno| quest| (?:il|la|l') ?(?:testo|frase|messaggio|mail|email|lettera|annuncio|risposta|post|bio))|cambial[oa]|mettil[oa])\b.{0,40}\b(?:piu|meno|in modo|in tono|con un tono|dando del|dal tu)\b[^:?!.]{0,60}:"
                         r"|togl\w+ (?:tutte )?(?:le|queste) ripetizion\w+[^:]{0,40}:)")
+# «Più deciso. mi scuso sempre e non mi pagano», e sotto il messaggio: sembrava una chiacchiera, e Jack parlava della fattura invece di riscriverlo (24/12/2026).
+_RE_ALTRO_TONO = re.compile(
+    r"^\W*(?:(?:ciao|jack|ok|no|ma|pero|e|puoi|potresti|mi|me|l[oa]|farl[oa]|fall[oa]|rendil[oa]|renderl[oa]|rendere|vorrei|vorrei che fosse|voglio|fammel[oa]|scrivil[oa]|riscrivil[oa]|scrivimel[oa]|dimmel[oa]|un po'?|un pochino|molto|ancora|"
+    r"questo|questa|messaggio|testo|mail|email|va|reso|resa|e'?|sia|cosi)[ ,.:;]+){0,6}"
+    r"(?:(?:piu|meno|troppo) (?:formal|gentil|elegant|professional|semplic|educat|cortes|calm|pacat|arrabbiat|aggressiv|decis|ferm[aoie]\b|dirett|serio|seri[ae]\b|amichevol|affettuos|simpatic|scorrevol|umil|sdolcinat|melens|convincent|incisiv)\w*\b(?! (?:di me|in me)\b)|"
+    # «Troppo freddo in camera» e «piu' lungo il Po» parlano d'altro: qui dopo l'aggettivo la richiesta e' finita
+    r"(?:piu|meno|troppo) (?:cort|brev|lung|chiar|dur|fredd|cald|sicur|secc)\w*(?=\W*$|\s*[.,;!?(]| (?:e|ma|per favore|possibile|grazie|se puoi|che puoi)\b)|"
+    r"(?:accorcia|allunga|riscrivi|riformula|migliora)(?:mi|me)?(?:l[oaie])?\b(?! (?:il|la|i|le|un|una) (?!testo|messaggio|mail|email|frase|frasi|lettera|annuncio|risposta|post|bio|discorso))|"
+    r"sistema(?:(?:mi|me)?l[oaie]\b|(?:mi)? (?:quest[oa]|il|la|l[ae] mi[ao]|il mio) (?:testo|messaggio|mail|email|frase|lettera|annuncio|risposta|post|bio|discorso)\b))")
+
+
+def in_altro_tono(messaggio: str | None) -> bool:
+    """Comincia da come lo vuole («più gentile», «troppo lungo, accorcialo»), e sotto o dopo c'e' il testo da rifare."""
+    testo = (messaggio or "").strip()
+    m = re.match(r"([^\n:«\"“]{3,170}?)\s*(\n|:|«|\"|“)\s*(.{25,})", testo, re.S)
+    if not m or not _RE_ALTRO_TONO.search(_piatto(m[1])):
+        return False
+    corpo = m[3].strip()
+    return m[2] != ":" or not (corpo.endswith("?") and len(corpo) < 110 and "," not in corpo[:40])   # «piu' semplice: come si calcola la media?» chiede altro
 
 
 # «Un sms ai clienti: chiudiamo dal 5 al 12», «descrizione per vendere un tavolo: 160x90»: i numeri lo facevano sembrare un conto, «il regalo di compleanno» un'idea
@@ -710,7 +729,7 @@ def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), 
     if not testo:
         return (RIASSUNTO, 1) if allegato else (CHIACCHIERA, 0)
     comincia = _piatto(testo[:200])
-    if len(testo) > 40 and _RE_RIFARE.match(comincia) or "?" not in testo[:160] and _RE_UN_TESTO_PER.match(comincia):
+    if len(testo) > 40 and (_RE_RIFARE.match(comincia) or in_altro_tono(testo)) or "?" not in testo[:160] and _RE_UN_TESTO_PER.match(comincia):
         return TESTO, 2
     if come_dirlo(testo) or che_non_torna(testo):
         return DOMANDA, 2

@@ -139,5 +139,18 @@ chk("se ne manca uno arriva quella completa, e il resto resta", rime.ci_sono_tut
 INTERA = MONCA.replace("poi arriva venerdì.", "e poi venerdì.\n\nSabato gioco in cortile,\ndomenica dormo nel fienile.")
 chk("se ci sono tutti non si tocca", rime.completa(giorni, INTERA) == INTERA and rime.completa("filastrocca sul gatto", MONCA) == MONCA and rime.completa(giorni, "Come la vuoi, lunga o corta?") == "Come la vuoi, lunga o corta?")
 
+# Una poesia e' fatta di versi anche senza rime: per «i nostri vent'anni insieme» era arrivato un biglietto in prosa (24/12/2026).
+SENZA = "una poesia per mio marito Dario per i 20 anni di matrimonio. ci siamo conosciuti in campeggio. non voglio rime sole amore"
+PROSA = "```testo\nCaro Dario,\n\nVent'anni insieme, iniziati in un campeggio con la tua tenda bucata e noi già vicini. Quella notte è diventata il giorno in cui tutto è iniziato.\n\nBuon anniversario, amore mio.\n```\n\n```suggerimenti\n- Falla più breve\n```"
+VERSI = "Vent'anni fa la tenda era bucata\ne tu ridevi sotto l'acqua.\n\nIo ti ho prestato un telo,\ntu mi hai prestato la vita."
+for f in (SENZA, "scrivimi una poesia per la nonna che compie 80 anni, senza rime", "scrivi una poesia per il funerale di mio zio Franco", "scrivi una poesia sul mare d'inverno", "fammi un haiku sulla neve", "niente rime, scrivi una poesia per mamma"):
+    chk(f"a versi, senza rime: {f}", rime.in_versi(f) and not rime.chieste(f) and "non una lettera" in rime.nota(f) and "baciata" not in rime.nota(f), rime.nota(f))
+for f in ("mi spieghi la poesia san martino di carducci", "parafrasi della poesia l'infinito", "come si scrive una poesia?", "correggi la mia poesia", "scrivi una mail al capo", "poesia su Napoleone", "accorcia la poesia che mi hai scritto", "dammi una poesia di neruda sull'amore"):
+    chk(f"niente versi nuovi: {f}", not rime.in_versi(f) and rime.nota(f) == "", rime.nota(f))
+chk("la prosa si riconosce, i versi no", rime.in_prosa(SENZA, PROSA) and not rime.in_prosa(SENZA, f"```testo\n{VERSI}\n```") and not rime.in_prosa("scrivi una mail al capo", PROSA) and rime.da_rifare(CHIEDE, PROSA))
+chk("la poesia prende il posto della prosa", VERSI in rime.messa_in_versi(SENZA, PROSA, VERSI) and "suggerimenti" in rime.messa_in_versi(SENZA, PROSA, VERSI) and "Caro Dario" not in rime.messa_in_versi(SENZA, PROSA, VERSI))
+chk("se non sono versi nemmeno quelli, resta com'era", rime.messa_in_versi(SENZA, PROSA, "Caro Dario, che bello.") == PROSA and rime.messa_in_versi(SENZA, PROSA, "") == PROSA)
+chk("collegata alla risposta", "rime.in_prosa(chiesto, giusta)" in sorgente and "rime.messa_in_versi(chiesto, giusta" in sorgente)
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

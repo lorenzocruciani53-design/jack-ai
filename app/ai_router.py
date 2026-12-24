@@ -3260,6 +3260,8 @@ async def chat_completion(
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) else formato.stampo(
             campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history), formato.coi_numeri(chiesto), formato.da_correggere(chiesto),
             formato.da_riscrivere(chiesto, history), formato.speciale(chiesto))
+        if campo == campi.CHIACCHIERA and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
+            stampo = vicinanza.FORMA_RACCONTO
         if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
         if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
@@ -3628,6 +3630,11 @@ async def _alla_misura(stato: dict, content: str) -> str:
     if stato.get("versi") and rime.da_rifare(chiesto, content):
         _passo(stato, "Ricontrollo la risposta")
         giusta = await _poesia(stato, content)
+    if stato.get("vicino") in (None, "") and rime.in_prosa(chiesto, giusta):   # una poesia arrivata come un biglietto, una frase sotto l'altra
+        _passo(stato, "Ricontrollo la risposta")
+        giusta = rime.messa_in_versi(chiesto, giusta, await _una_riga(rime.da_mettere_in_versi(chiesto, giusta), _solo_riservate(stato), rime.TEMPO_VERSI, rime.GETTONI))
+    elif stato.get("versi"):
+        pass
     elif formato.con_una_misura(chiesto, campo):
         inizio, a_vuoto = time.monotonic(), 0
         while a_vuoto < 2 and time.monotonic() - inizio < misura.TEMPO and (richiesta := misura.da_sistemare(chiesto, giusta, a_vuoto > 0)):

@@ -1028,5 +1028,15 @@
   "chiede": ["un billion in italiano quanto è", "differenza tra miliardo e bilione", "quanti zeri ha un miliardo", "trillion in italiano", "un bilione quanti miliardi sono"],
   "sapere": "Il «billion» inglese è il nostro miliardo, non un bilione. Un miliardo è mille milioni (nove zeri); un bilione in italiano è mille miliardi (dodici zeri), e in inglese si dice «trillion». Quindi «two billion dollars» sono due miliardi di dollari.",
   "mai": "Tradurre «billion» con bilione moltiplica la cifra per mille.",
-  "fonte": "https://www.treccani.it/vocabolario/bilione/"}
+  "fonte": "https://www.treccani.it/vocabolario/bilione/"},
+ {"nome": "Quanto è grande l'Italia rispetto ad altri Paesi",
+  "chiede": ["quanti chilometri quadrati ha l'italia", "quante volte l'italia sta negli stati uniti", "è più grande l'italia o la germania", "superficie dell'italia a confronto con la francia", "quante italie ci stanno nella cina"],
+  "anche": ["estensione del nostro paese in kmq", "la russia è quanto più vasta di noi", "spagna e italia quale ha più territorio", "dimensioni italiane paragonate alla svizzera", "area dello stivale", "quante volte siamo contenuti negli usa", "rapporto tra il territorio italiano e quello cinese", "italia paese piccolo o grande sulla cartina"],
+  "sapere": "L'Italia è di circa 302.000 km². La Francia europea (circa 544.000, senza oltremare) è 1,8 volte tanto, la Spagna (505.000) 1,7, la Germania (357.000) quasi 1,2. Stati Uniti (9,8 milioni) e Cina (9,6) sono circa 32-33 volte l'Italia, la Russia (17,1 milioni) circa 57 volte. La Svizzera (41.000) ci sta 7 volte nell'Italia.",
+  "fonte": "https://it.wikipedia.org/wiki/Stati_per_superficie"},
+ {"nome": "Elogio funebre: quanto dura, cosa dire, come leggerlo",
+  "chiede": ["quanto deve durare un elogio funebre", "devo parlare al funerale di mio padre, cosa dico", "come leggo il discorso al funerale senza piangere", "scrivere un ricordo per la nonna da leggere in chiesa", "come si fa un discorso funebre"],
+  "anche": ["due parole per salutare un amico morto alle esequie", "commemorazione al cimitero, scaletta", "ho paura di bloccarmi davanti alla bara", "orazione per il collega scomparso", "che aneddoti metto nell'ultimo saluto", "lunghezza del pensiero da leggere a messa per il nonno", "mi trema la voce, devo ricordare mamma", "cosa evitare parlando del defunto"],
+  "sapere": "Di solito 3-5 minuti, circa 350-600 parole. Prima chiedere a chi celebra o alle pompe funebri se si può, quando e per quanto: in chiesa spesso c'è poco tempo. Dire chi si è e che legame c'era, uno o due episodi che mostrano com'era la persona, cosa lascia, un saluto breve. Evitare liti di famiglia e particolari sulla malattia. Stampare in grande, provare ad alta voce, andare piano; se manca la voce, fermarsi e respirare è normale. Tenere acqua e fazzoletto e una persona pronta a finire di leggere.",
+  "fonte": "https://www.funeralpartners.co.uk/?p=12346"}
 ]

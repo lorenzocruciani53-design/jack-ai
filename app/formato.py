@@ -236,10 +236,11 @@ _ANCHE_RISCRIVERE = re.compile(r"(?i)\b(?:riscriv\w+|riformul\w+|miglior\w+|rend
 # gentile), e a volte arrivava un fatto in piu' (24/12/2026).
 _RISCRITTURA = """Subito il suo testo rifatto come lo vuole lui, per intero, in un blocco che comincia con ```testo e finisce con ```. Una versione sola, niente frasi prima \
 e niente dopo.
-Restano chi scrive, a chi, i fatti, i numeri, le date e quello che chiede: non se ne aggiungono e non se ne tolgono. Il tu resta tu e il Lei resta Lei, a meno che chieda \
-di cambiarlo o lo voglia formale (allora Lei, un saluto e una chiusura).
-Piu' gentile, educato, calmo: via accuse, insulti, ironia e minacce, anche velate («vado dall'avvocato», «chiamo i vigili», «sarò costretto a…»); la stessa cosa si chiede \
-con un per favore, e la scadenza che c'era resta.
+Restano chi scrive, a chi, i fatti, i numeri, le date e quello che chiede: non se ne aggiungono e non se ne tolgono. Il tu resta tu e il Lei resta Lei, se non chiede \
+di cambiarlo o non lo vuole formale (allora Lei, un saluto e una chiusura).
+Piu' gentile, calmo: via accuse, insulti, ironia e minacce, anche velate («vado dall'avvocato», «sarò costretto a…»); la stessa cosa si chiede con un per favore, \
+e la scadenza che c'era resta.
+Piu' deciso: via scuse, «se non e' un problema» e condizionali; si chiede in una frase chiara ed educata, senza minacce.
 Piu' corto: via i giri di parole, non i fatti. Piu' semplice: parole di tutti i giorni, frasi brevi."""
 # «Come lo dico a mia madre?»: prima arrivava solo una lettera da copiare. «C'è qualcosa che non torna?»: arrivava il riassunto (voti del 24/12/2026).
 _COME_DIRLO = """Prima riga: il consiglio piu' importante, in una frase: quando, dove e come dirlo (di persona, con calma, se e' una cosa seria o qualcuno a cui vuole bene).
@@ -265,10 +266,17 @@ def da_correggere(domanda: str) -> bool:
     return any(_CHIEDE_DI_CORREGGERE.search(x) for x in (inizio, fine)) and not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine))
 
 
+# «Più caldo: Palermo o Catania a gennaio?», «mi sento più calma oggi, ieri invece…»: di piu' o di meno, ma non un testo da rifare (24/12/2026).
+_ALTRO_DI_PIU = re.compile(r"(?i)\A(?!.{0,60}\b(?:test\w+|messagg\w+|mail|email|letter\w+|fras\w+|annunci\w+|post|bio|rend\w+|riscriv\w+|riformul\w+|accorci\w+)\b)[^\n:«\"“]{3,60}(?::|\n)[^\n]{3,110}\?\s*\Z|"
+                           r"\A.{0,40}\b(?:mi sento|sono|sto|ero|stavo|diventare|diventat[oa]) (?:\w+ )?(?:pi[uù]|meno)\b")
+
+
 def da_riscrivere(domanda: str, history: list[dict] = ()) -> bool:
     """Ha gia' il testo, o gliel'ha appena scritto Jack, e lo vuole in un altro modo: «rendilo piu' gentile: …», «accorcialo»."""
     inizio, fine = (domanda or "")[:200], (domanda or "")[-120:]
-    if not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine)):
+    if campi.in_altro_tono(domanda):
+        return True
+    if not any(_ANCHE_RISCRIVERE.search(x) for x in (inizio, fine)) or _ALTRO_DI_PIU.search(domanda or ""):
         return False
     prima = next((m["content"] for m in reversed(list(history or ())) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
     return bool(_SUO_TESTO.search(domanda)) or len(domanda) < 90 and "```" in prima
@@ -584,9 +592,23 @@ def _due_cose(domanda: str, campo: str) -> str:
     return f"\n\n[Nota dell'app: ha chiesto piu' di una cosa; {dopo}: «{ultima}».]"
 
 
+# «Piove a catinelle in inglese si dice it rains basins, giusto?»: con la traduzione sola non si sa se la sua andava bene (24/12/2026).
+_RE_COME_SI_DICE = re.compile(r"\b(?:come (?:si|lo|la|dico|direst|scriv|tradu)|(?:che|cosa) (?:vuol|significa|si dice)|qual)\w*")
+_RE_SI_DICE_COSI = re.compile(r"\b(?:si (?:dice|scrive|traduce|puo dire)|vuol dire|significa|tradotto|e'? (?:giusto|corretto)|va bene)\b")
+_RE_DICE_BENE = re.compile(r"(?:\b(?:giusto|vero|corretto|va bene|no|dico bene|o sbaglio)\W{0,6}|\?\W{0,3})\Z")
+
+
+def _la_sua_va_bene(domanda: str) -> str:
+    piana = campi._piatto(domanda or "")
+    if len(piana) > 400 or _RE_COME_SI_DICE.search(piana) or not _RE_SI_DICE_COSI.search(piana) or not _RE_DICE_BENE.search(piana[-20:]):
+        return ""
+    return ("\n\n[Nota dell'app, da seguire senza citarla: chiede se la traduzione scritta da lui va bene. La prima parola e' «Sì» o «No». "
+            "Un modo di dire reso parola per parola e' «No», anche se le parole sono giuste: subito dopo scrivi, in grassetto, come si dice davvero.]")
+
+
 def nota(domanda: str, campo: str, lettera: bool = False) -> str:
     """Quello che il programma sa gia' della risposta che serve, da mettere dopo la forma."""
-    si_no = "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else si_o_no(domanda)
+    si_no = _la_sua_va_bene(domanda) if campo == campi.TRADUZIONE else "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.CODICE) else si_o_no(domanda)
     errori = ortografia.nota(domanda) if campo == campi.TESTO and da_correggere(domanda) else ""
     in_rima = rime.nota(domanda) if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else ""
     return si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + (_PRIMA_DEL_TESTO if lettera and campo == campi.TESTO else "")
@@ -605,7 +627,7 @@ _RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZI
 _RE_PRIMA_RIGA = re.compile(r"(?i)\A\s{0,20}[*_#> ]{0,6}prima riga[*_ ]{0,4}:[*_ ]{0,4}(\w)")   # «Prima riga: parlane di persona…»
 _RE_CHIUDI_CON = re.compile(r"(?i)^(\W*)chiudi con una frase\s*:\s*")
 _BLOCCHI_COI_PULSANTI = r"```(?:suggeriment[oi]|suggestion[ei]|suggestions|seguito|scelt[ae]|opzioni)\b"
-_RE_ETICHETTA_SOLA = re.compile(r"(?mi)^[ \t>#*_-]*(?:suggeriment[oi]|proposte|scelt[ae]|opzioni|pulsanti)[ \t*_]*:?[ \t*_]*\n\s*(?=" + _BLOCCHI_COI_PULSANTI + r"|\Z)")
+_RE_ETICHETTA_SOLA = re.compile(r"(?mi)^[ \t>#*_-]*(?:(?:nessun[ao]?|niente)[ \t]+)?(?:suggeriment[oi]|proposte|scelt[ae]|opzioni|pulsanti)[ \t*_.]*:?[ \t*_]*\n\s*(?=" + _BLOCCHI_COI_PULSANTI + r"|\Z)")   # anche «Nessuna suggerimento.» (24/12/2026)
 _RE_SEGNAPOSTO = re.compile(r"(?mi)(?<=\n)[ \t]*(?:[-*?][ \t]*)?(?:la (?:tua )?domanda|domanda|una variante utile|s[iì],? ?(?:…|\.\.\.))[ \t]*:?[ \t]*\n")
 _RE_SCELTA = re.compile(r"(?ms)^```(?:scelt[ae]|opzioni)[ \t]*\n.*?^```")
 _RE_BLOCCO_VUOTO = re.compile(r"(?m)^[ \t]*```[ \t]*\n\s*(?=[ \t]*" + _BLOCCHI_COI_PULSANTI + ")")

@@ -390,5 +390,12 @@ for f in ("è morto il mio computer, che faccio?", "è morta la mia lavatrice", 
 for f in ("è morta la mia gatta", "il mio cane è morto ieri", "è mancata la mia migliore amica", "mia zia è venuta a mancare stanotte", "è morto il mio papà e non so cosa fare"):
     ver(f"un lutto: {f}", V.capisce(f) == V.GIU, V.capisce(f))
 
+# Chi non ce la fa piu' e non chiede niente: due righe e una domanda non aiutano (24/12/2026).
+for f in ("sono stanchissima, lavoro sempre e non ho mai un momento per me", "sono esausto, dormo quattro ore a notte da un mese", "non mi ricordo quando ho fatto qualcosa per me", "torno a casa alle nove tutte le sere, sono stremata"):
+    ver(f"racconta come sta: {f}", "come si sente" in V.anche_come_sta(f) and not V.chiede(f))
+for f in ("la batteria è esausta", "sono al limite del credito della carta, che faccio?", "cerco un regalo per me", "sono stanco dopo la corsa, cosa mangio?"):
+    ver(f"no: {f}", V.anche_come_sta(f) == "")
+ver("la forma per chi racconta: una cosa piccola da fare, e niente elenchi", "piccola" in V.FORMA_RACCONTO and "senza titoli" in V.FORMA_RACCONTO and "vicinanza.FORMA_RACCONTO" in Path("app/ai_router.py").read_text("utf-8"))
+
 print("tutto ok" if not male else f"{len(male)} cose da sistemare")
 sys.exit(bool(male))

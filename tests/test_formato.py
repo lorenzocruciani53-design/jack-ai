@@ -296,5 +296,17 @@ for tutta, consegna in (("analisi del periodo: quando la nonna perdeva le chiavi
 for f in ("come si fa l'analisi logica di una frase?", "ho una domanda: il mutuo si può scaricare?", "cos'è l'analisi del periodo?", "analisi del sangue: colesterolo 240, è alto?", "", "analisi logica passo per passo"):
     chk(f"non e' un esercizio: {f!r}", formato.consegna(f) == f, formato.consegna(f))
 
+# «Più caldo: Palermo o Catania?» non e' un testo da rifare: senza questo non si cercava niente (24/12/2026).
+for f in ("più caldo: Palermo o Catania a gennaio?", "più semplice: come si calcola la media ponderata?", "mi sento più calma oggi\nieri invece ho pianto tutto il giorno e non so perché"):
+    chk(f"niente da riscrivere: {f[:50]!r}", not formato.da_riscrivere(f) and not formato.lavora_sul_suo(f))
+for coda in ("Nessuna suggerimento.", "Nessun suggerimento", "Suggerimenti:", "**Nessun suggerimento.**"):
+    chk(f"in fondo non resta {coda!r}", formato.rifinita("in che anno?", f"La Notte stellata è di Van Gogh, del 1889.\n\n{coda}") == "La Notte stellata è di Van Gogh, del 1889.", formato.rifinita("in che anno?", f"La Notte stellata è di Van Gogh, del 1889.\n\n{coda}"))
+chk("ma una frase vera resta", "nessun suggerimento utile" in formato.rifinita("che dici?", "Ho guardato: non c'è nessun suggerimento utile.\nVuoi altro?"))
+for f in ("piove a catinelle in inglese si dice it rains basins, giusto?", "«I have 20 years» è giusto per dire che ho vent'anni?", "in bocca al lupo in inglese si traduce in the mouth of the wolf?", "break a leg vuol dire rompiti una gamba, vero?"):
+    chk(f"la sua traduzione va bene? {f[:40]!r}", "La prima parola" in formato.nota(f, campi.TRADUZIONE))
+for f in ("come si dice piove a catinelle in inglese?", "traduci in inglese: piove a catinelle, giusto il tempo di uscire", "cosa vuol dire break a leg?", "in inglese come si scrive colazione, è giusto breakfast?", "traduci in francese: è vero che domani il corso è chiuso?"):
+    chk(f"vuole la traduzione: {f[:40]!r}", formato.nota(f, campi.TRADUZIONE) == "", formato.nota(f, campi.TRADUZIONE))
+chk("più deciso: via le scuse", formato.da_riscrivere("più deciso. mi scuso sempre\n\nCiao Paolo, scusa se ti disturbo, volevo sapere del preventivo.") and "via scuse" in formato._RISCRITTURA)
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)
