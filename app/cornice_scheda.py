@@ -474,7 +474,7 @@ class Scheda:
         """Tutto quello che non gira in continuazione: (l'immagine, la sagoma)."""
         px, q = self.d.px, carta.quanto(t) if carta else 0.0
         im, sagoma = self._piastra(self.h)
-        vede = max(0.0, 1 - q * 2.8) if carta else 1.0
+        vede = max(0.0, 1 - q * (4.6 if carta.chiude else 2.8)) if carta else 1.0
         if vede > 0:
             if cosa["tempo"]:
                 self.scrivi(im, cosa["tempo"], px(FERMA[0] - FERMA[2] - 10), px(27), 11.2, "testo", TENUE, vede, da_destra=True, cifre_ferme=True)

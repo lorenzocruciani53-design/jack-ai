@@ -383,7 +383,7 @@ class Carta:
     def disegna(self, s, im, adesso: float) -> None:
         """La domanda sulla scheda che si allunga: prima il titolo, poi il resto, un pezzo dopo l'altro."""
         t, px = adesso - self.nata, self.d.px
-        via = max(0.0, 1 - (adesso - self.chiude) / 0.17) if self.chiude else 1.0
+        via = max(0.0, 1 - (adesso - self.chiude) / 0.13) if self.chiude else 1.0   # sparita prima che tornino le scritte della scheda
 
         def vede(tarda: float) -> float:
             return via if self.chiude or self.scelta is not None else cs.morbido((t - tarda) / 0.26)
