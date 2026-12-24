@@ -693,7 +693,7 @@
  {"nome": "Fiume più lungo e lago più grande d'Italia",
   "chiede": ["qual è il fiume più lungo d'italia", "il lago più grande d'italia", "quanto è lungo il po", "lago più profondo d'italia", "il lago maggiore è il più grande?"],
   "anche": ["lunghezza del po", "quanto è grande il lago di garda", "fiumi più lunghi d'italia"],
-  "sapere": "Il fiume più lungo è il Po, 652 chilometri, dal Monviso all'Adriatico; poi l'Adige (410) e il Tevere (405). Il lago più grande è il Garda, 370 chilometri quadrati; poi il Maggiore (212) e quello di Como (145), che è il più profondo, 410 metri.",
+  "sapere": "Il fiume più lungo è il Po, 652 chilometri, dal Monviso all'Adriatico; poi l'Adige (410) e il Tevere (405). Il lago più grande è il Garda, 370 chilometri quadrati; poi il Maggiore (212) e quello di Como (146), che è il più profondo, 410 metri.",
   "mai": "Il lago Maggiore, nonostante il nome, è solo il secondo.",
   "fonte": "https://www.treccani.it/enciclopedia/po/"},
  {"nome": "Montagna più alta: Italia, Appennini, mondo",
