@@ -111,6 +111,23 @@ def comando(gen: str) -> str:
     return WINDOWS.get(gen, ("", ""))[0]
 
 
+# Come si chiamano da un terminale i programmi con una finestra: il comando aspetterebbe che l'utente la chiuda («notepad», 15 secondi persi e il programma ucciso, 24/12/2026).
+_DAL_TERMINALE = {"winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint", "outlook": "Outlook", "msedge": "Microsoft Edge", "chrome": "Google Chrome", "firefox": "Firefox", "wordpad": "WordPad",
+                  "write": "WordPad", "vlc": "VLC", "gimp": "GIMP", "brave": "Brave", "opera": "Opera", "spotify": "Spotify", "photoshop": "Photoshop", "acrobat": "Acrobat",
+                  **{c.rstrip(":"): g for g, (c, _id) in WINDOWS.items() if c}}
+_LANCIA = re.compile(r"""^\s*(?:start\s+(?:"[^"]*"\s+)?|cmd\s+/c\s+)?(?:"(?P<tra>[^"]+)"|(?P<nome>[^\s"&|<>]+))(?P<resto>(?:\s+[^&|<>\n]*)?)$""", re.I)
+
+
+def da_comando(comando) -> tuple[str, str]:
+    """(il programma, il resto) quando il comando apre soltanto un programma con la sua finestra: «notepad», «start mspaint», «notepad C:\\conti.txt». ("", "") = e' un comando vero."""
+    m = _LANCIA.match(str(comando or ""))
+    if not m:
+        return "", ""
+    chi = re.split(r"[\\/]", (m["tra"] or m["nome"]).strip())[-1].lower()
+    nome = _DAL_TERMINALE.get(re.sub(r"\.exe$", "", chi).rstrip(":"), "")
+    return (nome, m["resto"].strip()) if nome and not re.search(r"(?:^|\s)(?:/\?|--?(?:headless|version|help|print\S*)\b)", m["resto"]) else ("", "")
+
+
 def e_lei(gen: str, id_app: str) -> bool:
     """L'app installata con questa identita' e' di questo genere?"""
     regola = WINDOWS.get(gen, ("", ""))[1]

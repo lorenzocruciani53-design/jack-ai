@@ -30,6 +30,7 @@ SU_MAC, SU_LINUX = sys.platform == "darwin", sys.platform.startswith("linux")
 SU_WAYLAND = SU_LINUX and os.environ.get("XDG_SESSION_TYPE") == "wayland"   # li' le finestre le mette la scrivania, dove sta il mouse
 if sys.platform == "win32":
     import schermi_win
+import cose_dirette  # noqa: E402
 import guardia  # noqa: E402
 import segnala  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -144,7 +145,7 @@ class Finestra:
                    [str(programma()), "-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(QUI / f"{quale}.ps1"), titolo,
                     colore, str(self.registro)])
         self.p = subprocess.Popen(comando, env={**os.environ, "FINESTRA_X": str(x), "FINESTRA_Y": str(y), **ambiente}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        fine = time.time() + 40
+        fine = time.time() + 90   # la prima volta su Windows 11 ARM ci mette piu' di quaranta secondi
         while not self.eventi("pronta") and time.time() < fine:
             time.sleep(0.2)
         if not self.eventi("pronta"):
@@ -697,6 +698,9 @@ def main():
     if QUALE == "guardia":  # solo quella: si sa in tre minuti
         parte("La guardia: pagamenti, password, terminali e programmi")
         return guardia.prova(sys.modules[__name__])
+    if QUALE == "dirette":
+        parte("Senza mouse: finestre, file, impostazioni")
+        return cose_dirette.prova(sys.modules[__name__])
     s2 = Secondo()
     if SU_LINUX and QUALE not in ("", "uno"):  # li' lo schermo e' gia' grande: i due monitor ci sono dall'inizio
         s2.metti(*{"destra": (1920, 0), "sinistra": (-1920, 0), "sopra": (0, -1080)}[QUALE], 1920, 1080)
@@ -724,6 +728,8 @@ def main():
         attese(a)
         parte("La guardia: pagamenti, password, terminali e programmi")
         guardia.prova(sys.modules[__name__])
+        parte("Senza mouse: finestre, file, impostazioni")
+        cose_dirette.prova(sys.modules[__name__])
 
     primo = next(s for s in schermi() if s[:2] == (0, 0))
     posti = [("a destra", primo[2], 0, 1920, 1080, 100), ("a sinistra", -1920, 0, 1920, 1080, 100),

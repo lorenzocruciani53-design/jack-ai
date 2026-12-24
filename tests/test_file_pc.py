@@ -1,0 +1,173 @@
+"""I file dell'utente (24/12/2026): trovarli, spostarli, rinominarli, comprimerli, e tornare indietro. In una casa finta: quella vera non si tocca.
+
+    python tests/test_file_pc.py
+"""
+import base64
+import os
+import pathlib
+import sys
+import tempfile
+import time
+import zipfile
+
+RADICE = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RADICE))
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1", JACK_PC_DATI=tempfile.mkdtemp())
+BASE = pathlib.Path(tempfile.mkdtemp(prefix="casa_finta_")).resolve()
+
+from app import file_pc as F, insieme, pc_strumenti  # noqa: E402
+
+esiti = []
+
+
+def ver(c, nome, extra=""):
+    esiti.append(bool(c))
+    print(("OK   " if c else "FAIL ") + nome + ("" if c else f"   -> {str(extra)[:700]}"))
+
+
+CASA = BASE / "Mario"
+for d in ("Escritorio", "Descargas", "Documentos/Casa/Carte", "Immagini", ".ssh", "AppData/Roaming/Startup"):
+    (CASA / d).mkdir(parents=True)
+F.Path.home = staticmethod(lambda: CASA)
+pc_strumenti.Path.home = F.Path.home
+vere_di_sistema, pc_strumenti._di_sistema = pc_strumenti._di_sistema, lambda p: "Windows" in p.parts and BASE not in p.parents
+F._VERE.update(desktop=CASA / "Escritorio", download=CASA / "Descargas", documenti=CASA / "Documentos", immagini=CASA / "Immagini")
+cestino = []
+
+
+def nel_cestino(p):
+    cestino.append(p.name)
+    p.rename(BASE / f"cestino_{len(cestino)}_{p.name}")
+
+
+F._nel_cestino = nel_cestino
+
+
+def fai(**a):
+    return F.esegui(a)
+
+
+def file(p, testo="x", quando=None):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(testo, encoding="utf-8")
+    if quando:
+        os.utime(p, (quando, quando))
+    return p
+
+
+D, S, DOC, IMM = CASA / "Descargas", CASA / "Escritorio", CASA / "Documentos", CASA / "Immagini"
+FATTURE = ("Fattura 118 Rossetti.pdf", "fattura-acqua-4-trim.pdf", "fattura_enel_novembre.pdf")
+for n in (*FATTURE, "gatto.jpg", "ricetta pane.pdf", "setup.exe", "desktop.ini"):
+    file(D / n)
+
+# ---- le cartelle, in ogni lingua
+for detto, chiave in (("Download", "download"), ("Scaricati", "download"), ("la cartella Download", "download"), ("Téléchargements", "download"), ("ダウンロード", "download"), ("Scrivania", "desktop"),
+                      ("Schreibtisch", "desktop"), ("Área de Trabalho", "desktop"), ("I miei documenti", "documenti"), ("Immagini", "immagini"), ("Загрузки", "download"), ("المستندات", "documenti")):
+    ver(F.nota(detto) == chiave, f"«{detto}» e' {chiave}", F.nota(detto))
+ver(not F.nota("Fatture") and not F.nota("") and not F.nota("la cartella"), "una cartella qualunque non e' una di quelle")
+for detto, p in (("Desktop/Fatture", S / "Fatture"), ("Fatture sul desktop", S / "Fatture"), ("la cartella «Fatture» che sta sul desktop", S / "Fatture"), ("Download", D), ("gatto.jpg nei Download", D / "gatto.jpg"),
+                 (str(DOC / "Casa"), DOC / "Casa"), ("Documenti\\Casa\\Carte", DOC / "Casa" / "Carte")):
+    ver(F._percorso(detto) == p, f"«{detto}»", F._percorso(detto))
+r = fai(azione="elenca", cartella="Download")
+ver(r["ok"] and all(n in r["testo"] for n in FATTURE) and "desktop.ini" not in r["testo"] and "6 file" in r["testo"], "si vede che cosa c'e' in una cartella", r)
+r = fai(azione="elenca", cartella="Download", cerca="fattura pdf")
+ver(r["ok"] and "3 file" in r["testo"] and "gatto" not in r["testo"], "o solo quello che si cerca", r)
+r = fai(azione="elenca", cartella="Fotografie")
+ver(not r["ok"] and "Desktop" in r["errore"], "una cartella che non c'e' si dice", r)
+
+# ---- spostare
+prova = fai(azione="sposta", file=list(FATTURE), cartella="Download", **{"in": "Desktop/Fatture"}, prova=True)
+ver(prova["ok"] and prova["quanti"] == 3 and "cartella nuova" in prova["testo"] and not (S / "Fatture").exists(), "prima si puo' sapere che cosa succederebbe", prova)
+r = fai(azione="sposta", file=list(FATTURE), cartella="Download", **{"in": "Desktop/Fatture"})
+ver(r["ok"] and r["quanti"] == 3 and sorted(x.name for x in (S / "Fatture").iterdir()) == sorted(FATTURE) and not (D / FATTURE[0]).exists() and (D / "gatto.jpg").exists(), "tre file in una cartella nuova, in una volta", r)
+ver("Desktop/Fatture" in r["testo"] and "controllato" in r["testo"], "e lo dice come una persona", r["testo"])
+r = fai(azione="annulla")
+ver(r["ok"] and all((D / n).exists() for n in FATTURE) and not (S / "Fatture").exists(), "si torna com'era, anche la cartella nuova sparisce", r)
+r = fai(azione="sposta", file=["*fattura*"], cartella="Download", **{"in": "la cartella Fatture sul desktop"})
+ver(r["ok"] and r["quanti"] == 3, "anche dicendo solo «*fattura*»", r)
+file(D / "gatto.jpg", "nuovo"), file(S / "gatto.jpg", "vecchio")
+r = fai(azione="copia", file="gatto.jpg", cartella="Download", **{"in": "Desktop"})
+ver(r["ok"] and (S / "gatto.jpg").read_text() == "vecchio" and (S / "gatto (2).jpg").read_text() == "nuovo" and "c'era gia'" in r["testo"], "niente si sovrascrive", r)
+r = fai(azione="sposta", file=["non c'e'.pdf", "gatto.jpg"], cartella="Download", **{"in": "Desktop"})
+ver(not r["ok"] and (D / "gatto.jpg").exists() and "ricetta pane.pdf" in r["errore"], "se un file non c'e' non si comincia nemmeno, e si dice che cosa c'e'", r)
+r = fai(azione="sposta", file=["Fattura 118 rossetti"], cartella="Desktop/Fatture", **{"in": "Documenti"})
+ver(r["ok"] and (DOC / FATTURE[0]).exists(), "il nome va bene anche senza estensione e con altre maiuscole", r)
+
+# ---- dove non si va
+for a in ({"azione": "sposta", "file": "Desktop", "in": "Documenti"}, {"azione": "elenca", "cartella": str(CASA / ".ssh")}, {"azione": "sposta", "file": ["setup.exe"], "cartella": "Download", "in": str(CASA / "AppData/Roaming/Startup")},
+          {"azione": "elenca", "cartella": "Desktop/../../altro"}, {"azione": "cestina", "file": str(CASA)}, {"azione": "elenca", "cartella": "C:\\Windows" if os.name == "nt" else "/etc"},
+          {"azione": "elenca", "cartella": "\\\\185.12.33.4\\dati"}, {"azione": "sposta", "file": [str(S)], "in": str(S / "Fatture")}, {"azione": "boh"}, {"azione": "elenca"}):
+    r = fai(**a)
+    ver(not r["ok"] and r["errore"], f"no: {a}", r)
+file(DOC / ".env", "CHIAVE=1"), file(DOC / "secrets.json", "{}")
+ver(not fai(azione="leggi", file=str(DOC / "secrets.json"))["ok"] and not fai(azione="sposta", file=str(DOC / ".env"), **{"in": "Desktop"})["ok"], "i file con le chiavi non si leggono e non si spostano")
+
+# ---- rinominare
+V = S / "Foto vacanze"
+ORDINE = [("IMG_4471.jpg", 3), ("DSC0098.jpg", 1), ("foto spiaggia.jpg", 5), ("IMG_4390.jpg", 2), ("cena.jpg", 4)]
+for n, g in ORDINE:
+    file(V / n, n, 1_780_000_000 + g * 86400)
+giusti = {f"Sardegna {g}.jpg": n for n, g in ORDINE}
+r = fai(azione="rinomina", cartella="Foto vacanze sul desktop", file=["*.jpg"], nomi=["Sardegna {n}"], ordina="data")
+ver(r["ok"] and {x.name: x.read_text() for x in V.iterdir()} == giusti, "tutte le foto con un nome solo e i numeri, dalla piu' vecchia", r)
+r = fai(azione="annulla")
+ver(r["ok"] and sorted(x.name for x in V.iterdir()) == sorted(n for n, _ in ORDINE), "e si torna ai nomi di prima", r)
+r = fai(azione="rinomina", cartella="Desktop/Foto vacanze", nomi="Sardegna", ordina="dalla più vecchia")
+ver(r["ok"] and {x.name: x.read_text() for x in V.iterdir()} == giusti, "anche detto alla buona", r)
+r = fai(azione="rinomina", cartella="Desktop/Foto vacanze", file=["Sardegna 1.jpg", "Sardegna 2.jpg"], nomi=["Sardegna 2", "Sardegna 1.jpg"])
+ver(r["ok"] and (V / "Sardegna 2.jpg").read_text() == "DSC0098.jpg" and (V / "Sardegna 1.jpg").read_text() == "IMG_4390.jpg", "due nomi si possono scambiare", r)
+r = fai(azione="rinomina", cartella="Desktop/Foto vacanze", file=["Sardegna 1.jpg"], nomi=["Sardegna 5"])
+ver(not r["ok"] and (V / "Sardegna 1.jpg").exists(), "un nome gia' preso no", r)
+ver(not fai(azione="rinomina", cartella="Desktop/Foto vacanze", file=["Sardegna 1.jpg", "Sardegna 2.jpg"], nomi=["a", "a"])["ok"] and not fai(azione="rinomina", cartella="Desktop/Foto vacanze", file=["Sardegna 1.jpg"], nomi=["a", "b"])["ok"],
+    "nomi doppi o in numero sbagliato no")
+ver(F._nome_buono('a/b:c*?"d', None) == "a b c d" and F._nome_buono("con") == "_con", "un nome che il computer accetta")
+
+# ---- zip
+r = fai(azione="comprimi", file="Desktop/Foto vacanze")
+z = S / "Foto vacanze.zip"
+ver(r["ok"] and z.exists() and sorted(zipfile.ZipFile(z).namelist()) == sorted(f"Foto vacanze/{n}" for n in giusti) and len(list(V.iterdir())) == 5, "una cartella in uno zip, accanto", r)
+r = fai(azione="estrai", file="Desktop/Foto vacanze.zip")
+ver(r["ok"] and len(list((S / "Foto vacanze (2)" / "Foto vacanze").iterdir())) == 5, "e si riapre in una cartella nuova", r)
+with zipfile.ZipFile(D / "cattivo.zip", "w") as f:
+    f.writestr("../../fuori.txt", "x"), f.writestr("dentro.txt", "x")
+r = fai(azione="estrai", file="Download/cattivo.zip")
+ver(not r["ok"] and not (CASA / "fuori.txt").exists() and not (D / "cattivo").exists(), "uno zip che vuole scrivere fuori non si apre", r)
+
+# ---- trovare e leggere
+file(DOC / "Casa" / "Carte" / "contratto affitto via dei Pini.pdf", "Scade il 31 agosto 2028"), file(DOC / "Casa" / "Carte" / "bolletta gas.pdf")
+r = fai(azione="cerca", cerca="contratto d'affitto pdf")
+ver(r["ok"] and r["testo"].splitlines()[1].startswith("- Documenti/Casa/Carte/contratto affitto via dei Pini.pdf"), "si trova anche senza sapere dove sta", r)
+ver("bolletta gas.pdf" in fai(azione="cerca", cerca="bollette casa")["testo"] and "Nessun file" in fai(azione="cerca", cerca="astronave marziana")["testo"], "anche con una parola della cartella; se non c'e' si dice")
+r = fai(azione="leggi", file="contratto affitto via dei Pini.pdf")
+ver(r["ok"] and b"2028" in base64.b64decode(r["dati"]), "e si legge", r)
+
+# ---- scrivere e buttare
+r = fai(azione="scrivi", file="Desktop/da incassare", testo="Rossetti Srl\nfattura 118\n1.250,00 euro")
+ver(r["ok"] and (S / "da incassare.txt").read_bytes().count(b"\r\n" if os.name == "nt" else b"\n") == 2, "un file di testo sul desktop", r)
+r = fai(azione="scrivi", file="Desktop/da incassare.txt", testo="nuovo")
+ver(r["ok"] and (S / "da incassare (2).txt").read_text() == "nuovo" and "Rossetti" in (S / "da incassare.txt").read_text(), "quello che c'era non si tocca", r)
+r = fai(azione="scrivi", file="Desktop/da incassare.txt", testo="nuovo", sostituisci=True)
+ver(r["ok"] and (S / "da incassare.txt").read_text() == "nuovo" and cestino == ["da incassare.txt"], "se si vuole sostituirlo, il vecchio va nel cestino", (r, cestino))
+ver(not fai(azione="scrivi", file="Desktop/x.bat", testo="del *")["ok"] and not fai(azione="scrivi", file="Desktop/x.docx", testo="a")["ok"], "programmi e documenti di Word no")
+r = fai(azione="cestina", file=["da incassare (2).txt"], cartella="Desktop")
+ver(r["ok"] and not (S / "da incassare (2).txt").exists() and "Ripristina" in r["testo"], "si butta solo nel cestino", r)
+ver(not fai(azione="annulla")["ok"], "e quello lo si riprende da li'")
+r = fai(azione="crea_cartella", **{"in": "Desktop/Lavoro/2026"})
+ver(r["ok"] and (S / "Lavoro" / "2026").is_dir(), "una cartella nuova, anche due una dentro l'altra", r)
+
+# ---- per pc_apri
+for detto, p in (("Download", D), ("cartella Immagini", IMM), ("la cartella Foto vacanze", V), ("Fatture sul desktop", S / "Fatture"), ("gatto.jpg nei Download", D / "gatto.jpg")):
+    ver(F.da_aprire(detto) == str(p), f"«{detto}» si apre", F.da_aprire(detto))
+ver(not F.da_aprire("calcolatrice") and not F.da_aprire("foto di Mario") and not F.da_aprire("C:\\Windows\\System32\\cmd.exe") and not F.da_aprire(""), "un programma non e' una cartella")
+chat = insieme.ADESSO.set(insieme.Chi("altra"))
+ver(not fai(azione="annulla")["ok"], "un'altra chat non disfa le cose di questa")
+insieme.ADESSO.reset(chat)
+inizio = time.time()
+for i in range(1500):
+    file(DOC / "tanti" / f"d{i % 30}" / f"nota {i}.txt")
+inizio = time.time()
+ver("nota 1499" in fai(azione="cerca", cerca="nota 1499")["testo"] and time.time() - inizio < 3, "in mezzo a 1.500 file ci mette poco", time.time() - inizio)
+import shutil  # noqa: E402
+shutil.rmtree(BASE, ignore_errors=True)
+print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
+sys.exit(0 if all(esiti) else 1)

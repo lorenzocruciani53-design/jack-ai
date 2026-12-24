@@ -1,0 +1,294 @@
+"""Quello che Jack fa senza mouse, sul computer vero: finestre affiancate (app/finestre_pc.py), file e cestino (app/file_pc.py), tema, sfondo e tempi dello schermo
+(app/impostazioni_pc.py), cartelle aperte per nome. La chiama prova.py, sulle macchine usa e getta di GitHub; da sola con PARTE=dirette.
+A giudicare non e' mai Jack: le misure delle finestre, i file sul disco e le impostazioni si rileggono qui, per un'altra strada."""
+import os
+import re
+import subprocess
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+SU_WINDOWS, SU_MAC = sys.platform == "win32", sys.platform == "darwin"
+SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
+
+
+def prova(P):
+    for cosa in (finestre, file, cestino, cartelle, tema, sfondo, tempi, altre):
+        inizio = time.time()
+        try:
+            cosa(P)
+        except Exception as e:  # noqa: BLE001 - una prova rotta non ferma le altre
+            import traceback
+            P.ver(False, f"la prova «{cosa.__name__}» arriva in fondo", traceback.format_exc()[-700:] or repr(e))
+        print(f"     ({cosa.__name__}: {time.time() - inizio:.1f} s)", flush=True)
+    P.J("fine")
+
+
+def _riga(*c):
+    try:
+        r = subprocess.run(c, capture_output=True, text=True, timeout=20)
+        return (r.stdout or r.stderr).strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        return repr(e)
+
+
+def _dove(titolo):
+    """Dov'e' la parte che si vede di quella finestra, e l'area libera dello schermo: (x, y, w, h), (x, y, w, h)."""
+    if SU_WINDOWS:
+        import ctypes
+        from ctypes import wintypes as W
+        u, d = ctypes.WinDLL("user32"), ctypes.WinDLL("dwmapi")
+        trovate = []
+
+        def una(h, _l):
+            t = ctypes.create_unicode_buffer(300)
+            u.GetWindowTextW(W.HWND(h), t, 300)
+            if titolo in t.value and u.IsWindowVisible(W.HWND(h)):
+                trovate.append(h)
+            return True
+        u.EnumWindows(ctypes.WINFUNCTYPE(W.BOOL, ctypes.c_void_p, W.LPARAM)(una), 0)
+        r, a = W.RECT(), W.RECT()
+        d.DwmGetWindowAttribute(W.HWND(trovate[0]), 9, ctypes.byref(r), ctypes.sizeof(r))
+        u.SystemParametersInfoW(48, 0, ctypes.byref(a), 0)
+        return (r.left, r.top, r.right - r.left, r.bottom - r.top), (a.left, a.top, a.right - a.left, a.bottom - a.top)
+    from app.strato import mac
+    f = next(f for f in mac.finestre() if titolo in f["titolo"])
+    return tuple(round(f[k]) for k in "xywh"), tuple(mac.area(f["numero"]))
+
+
+def _vicino(a, b, tanto=16):
+    return all(abs(x - y) <= tanto for x, y in zip(a, b))
+
+
+def _uscita(f, secondi=6):
+    """Il programma di quella finestra e' finito davvero."""
+    fine = time.time() + secondi
+    while f.p.poll() is None and time.time() < fine:
+        time.sleep(0.1)
+    return f.p.poll() is not None
+
+
+def finestre(P):
+    J, ver, breve = P.J, P.ver, P.breve
+    a, b = P.Finestra("Prova Sinistra", 120, 120, P.VIOLA, SI_ALLARGA="1"), P.Finestra("Prova Destra", 300, 200, P.VERDE, SI_ALLARGA="1")
+    J("nuova")
+    r = J("finestre", affianca=["Prova Sinistra", "Prova Destra"])
+    ver(r["ok"], "affianca due finestre in un colpo solo", breve(r))
+    time.sleep(0.5)
+    (s, area), (d, _) = _dove("Prova Sinistra"), _dove("Prova Destra")
+    x, y, w, h = area
+    print("     area:", area, "sinistra:", s, "destra:", d, "\n     dice:", r.get("testo") or r.get("errore"), flush=True)
+    ver(_vicino(s, (x, y, w // 2, h)), "quella detta per prima occupa la meta' sinistra", (s, area))
+    ver(_vicino(d, (x + w // 2, y, w - w // 2, h)), "l'altra la meta' destra", (d, area))
+    ver(r["ok"] and r["testo"].startswith("Fatto"), "e lo dice dopo averlo riletto", breve(r))
+    r = J("finestre", porta_davanti="Prova Destra", metti="alto_sinistra")
+    time.sleep(0.4)
+    ver(r["ok"] and _vicino(_dove("Prova Destra")[0], (x, y, w // 2, h // 2)), "una finestra sola in un angolo", (breve(r), _dove("Prova Destra")))
+    r = J("finestre", porta_davanti="Prova Destra", metti="schermo_intero")
+    time.sleep(0.6)
+    larga = _dove("Prova Destra")[0]
+    ver(r["ok"] and larga[2] >= w * 0.95 and larga[3] >= h * 0.9, "a tutto schermo", (breve(r), larga))
+    r = J("finestre", affianca=["Prova Destra", "Prova Sinistra"])   # quella a tutto schermo deve prima tornare normale
+    time.sleep(0.5)
+    ver(r["ok"] and _vicino(_dove("Prova Destra")[0], (x, y, w // 2, h)), "anche una che era a tutto schermo", (breve(r), _dove("Prova Destra")))
+    r = J("finestre", porta_davanti="Prova Sinistra", metti="icona")
+    time.sleep(0.6)
+    r2 = J("finestre")
+    ver(r["ok"] and "Prova Sinistra" in str(r2), "ridotta a icona, e nell'elenco c'e' ancora", (breve(r), breve(r2)))
+    r = J("finestre", affianca=["Prova Sinistra", "Prova Destra"])
+    time.sleep(0.5)
+    ver(r["ok"] and _vicino(_dove("Prova Sinistra")[0], (x, y, w // 2, h)), "una ridotta a icona torna fuori e va al suo posto", (breve(r), _dove("Prova Sinistra")))
+    c = P.Finestra("Prova Terza", 400, 260, P.VIOLA)
+    J("finestre", porta_davanti="Prova Terza", metti="icona")
+    time.sleep(0.6)
+    r = J("chiudi", cosa="Prova Terza")
+    ver(r["ok"] and r["esito"] == "chiuso" and _uscita(c), "chiude per nome anche una finestra ridotta a icona", (breve(r), c.p.poll()))
+    c.chiudi()
+    J("finestre", porta_davanti="Prova Sinistra", metti="icona")
+    c = P.Finestra("Prova Quarta", 400, 260, P.VIOLA)   # «chiudi tutte le finestre tranne…», una in vista e una ridotta
+    r = J("chiudi", cosa="tutte le finestre", tranne=["prova destra"])
+    time.sleep(0.6)
+    r2 = J("finestre")
+    ver(r["ok"] and r["esito"] == "chiuso" and "Prova Destra" in str(r2) and _uscita(a) and _uscita(c) and b.p.poll() is None, "chiude tutte le finestre tranne quella detta, anche ridotte",
+        (breve(r), breve(r2), a.p.poll(), b.p.poll(), c.p.poll()))
+    print("     dice:", r.get("testo") or r.get("errore"), flush=True)
+    a.chiudi(), b.chiudi(), c.chiudi()
+    if SU_WINDOWS:   # due programmi chiusi: li apre lui, anche se questo Windows e' in inglese
+        r = J("finestre", affianca=["Blocco note", "Calcolatrice"])
+        time.sleep(0.6)
+        print("     dice:", r.get("testo") or r.get("errore"), flush=True)
+        try:
+            s, d = _dove("Notepad")[0], _dove("Calculator")[0]
+        except IndexError:
+            s = d = (0, 0, 0, 0)
+        ver(r["ok"] and _vicino(s, (x, y, w // 2, h)), "blocco note a sinistra, aperto da lui", (breve(r), s, area))
+        ver(r["ok"] and abs(d[0] - (x + w // 2)) < 16, "calcolatrice a destra", (breve(r), d, area))
+        J("chiudi", cosa="Blocco note", senza_salvare=True), J("chiudi", cosa="Calcolatrice")
+    J("fine")
+
+
+def _file(P, azione, **a):
+    from app import pc_strumenti
+    inizio = time.time()
+    r = pc_strumenti.esegui("file_pc", {"azione": azione, "chat": "uno", "titolo": "Chat uno", **a})
+    P.TEMPI.setdefault(f"file {azione}", []).append(time.time() - inizio)
+    return r
+
+
+def _vere():
+    from app import file_pc
+    if not SU_WINDOWS:   # Linux e i Mac Intel qui sono dei server: le cartelle di una persona non le hanno
+        for n in ("Desktop", "Downloads", "Documents", "Pictures"):
+            (Path.home() / n).mkdir(exist_ok=True)
+    return {k: Path(v) for k, v in file_pc.cartelle().items()}
+
+
+def file(P):
+    ver, breve, vere = P.ver, P.breve, _vere()
+    print("     cartelle:", {k: str(v) for k, v in vere.items()}, flush=True)
+    scarico, scrivania = vere["download"], vere["desktop"]
+    for d in (scarico, scrivania):
+        d.mkdir(parents=True, exist_ok=True)
+    for n in ("Prova fattura luglio.pdf", "Prova fattura agosto.pdf", "Prova fattura settembre.pdf"):
+        (scarico / n).write_bytes(b"%PDF-1.4 prova " + n.encode())
+    r = _file(P, "elenca", cartella="Download", cerca="Prova fattura*")
+    ver(r["ok"] and r["testo"].count("Prova fattura") >= 3, "elenca i Download", breve(r))
+    r = _file(P, "sposta", cartella="Download", file=["Prova fattura*.pdf"], **{"in": "Desktop/Prova Fatture"})
+    nuovi = sorted(p.name for p in (scrivania / "Prova Fatture").glob("*"))
+    ver(r["ok"] and len(nuovi) == 3 and not list(scarico.glob("Prova fattura*")), "sposta tre file in una cartella nuova sul desktop", (breve(r), nuovi))
+    r = _file(P, "rinomina", cartella="Desktop/Prova Fatture", file=["*.pdf"], nomi=["Ricevuta {n}"], ordina="nome")
+    nuovi = sorted(p.name for p in (scrivania / "Prova Fatture").glob("*"))
+    ver(r["ok"] and nuovi == ["Ricevuta 1.pdf", "Ricevuta 2.pdf", "Ricevuta 3.pdf"], "li rinomina numerati", (breve(r), nuovi))
+    r = _file(P, "comprimi", file=["Desktop/Prova Fatture"], **{"in": "Desktop/prova.zip"})
+    z = scrivania / "prova.zip"
+    ver(r["ok"] and z.is_file() and len([n for n in zipfile.ZipFile(z).namelist() if n.endswith(".pdf")]) == 3, "li comprime", breve(r))
+    r = _file(P, "cerca", cerca="ricevuta 2")
+    ver(r["ok"] and "Ricevuta 2.pdf" in r["testo"], "ritrova un file da due parole del nome", breve(r))
+    r = _file(P, "annulla"), _file(P, "annulla")
+    nuovi = sorted(p.name for p in (scrivania / "Prova Fatture").glob("*"))
+    ver(nuovi and "Prova fattura agosto.pdf" in nuovi, "e torna indietro", ([breve(x) for x in r], nuovi))
+    r = _file(P, "scrivi", file=["Desktop/prova appunti.txt"], testo="Verdolini, 118, 1.250,00 €")
+    ver(r["ok"] and (scrivania / "prova appunti.txt").read_text(encoding="utf-8-sig").startswith("Verdolini"), "scrive un file di testo", breve(r))
+
+
+def _nel_cestino(nome):
+    """Quante cose con quel nome ci sono nel cestino vero, chiesto al sistema."""
+    if SU_WINDOWS:
+        t = _riga("powershell", "-NoProfile", "-Command", "(New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object { $_.Name + '|' + $_.Path }")
+        return sum(Path(nome).stem in r for r in t.splitlines()), t[:300]
+    if SU_MAC:
+        t = _riga("osascript", "-e", 'tell application "Finder" to get name of every item of trash')
+        return t.count(Path(nome).stem), t[:300]
+    d = Path.home() / ".local/share/Trash/files"
+    return len(list(d.glob(Path(nome).stem + "*"))) if d.is_dir() else 0, str(d)
+
+
+def cestino(P):
+    ver, breve, scrivania = P.ver, P.breve, _vere()["desktop"]
+    p = scrivania / "prova da buttare.txt"
+    p.write_text("ciao", encoding="utf-8")
+    r = _file(P, "cestina", file=["Desktop/prova da buttare.txt"], prova=True)
+    ver(r["ok"] and r.get("prova") and p.exists(), "prima di buttare fa vedere che cosa", breve(r))
+    r = _file(P, "cestina", file=["Desktop/prova da buttare.txt"])
+    quanti, t = _nel_cestino(p.name)
+    ver(r["ok"] and not p.exists(), "lo toglie dal desktop", breve(r))
+    ver(quanti >= 1, "e sta davvero nel cestino, da cui si recupera", (breve(r), quanti, t))
+
+
+def cartelle(P):
+    J, ver, breve = P.J, P.ver, P.breve
+    if not (SU_WINDOWS or SU_MAC):
+        return   # qui non c'e' sempre un gestore di file: lo provano le altre prove
+    J("nuova")
+    for detto, titolo in (("la cartella Download", r"(?i)download"), ("il cestino", r"(?i)recycle bin|cestino|trash|bin")):
+        r = J("apri", cosa=detto)
+        r2 = J("finestre")
+        ver(r["ok"] and re.search(titolo, str(r2)), f"apre «{detto}»", (breve(r), breve(r2)))
+    J("chiudi", cosa="Esplora file" if SU_WINDOWS else "Finder")
+    J("fine")
+
+
+def _sistema(P, cosa, valore=None):
+    from app import pc_strumenti
+    inizio = time.time()
+    r = pc_strumenti.esegui("sistema", {"cosa": cosa, "valore": valore})
+    P.TEMPI.setdefault(f"impostazione {cosa}", []).append(time.time() - inizio)
+    print(f"     {cosa} {valore or '(legge)'}: {r.get('testo') or r.get('errore')}", flush=True)
+    return r
+
+
+def _scuro():
+    if SU_WINDOWS:
+        t = _riga("reg", "query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        return len(re.findall(r"(?:Apps|System)UsesLightTheme\s+REG_DWORD\s+0x0\b|(?:Apps|System)UseLightTheme\s+REG_DWORD\s+0x0\b", t)) == 2, t[-300:]
+    if SU_MAC:
+        t = _riga("defaults", "read", "-g", "AppleInterfaceStyle")
+        return "Dark" in t, t
+    t = _riga("gsettings", "get", "org.gnome.desktop.interface", "color-scheme")
+    return "dark" in t, t
+
+
+def tema(P):
+    ver, breve = P.ver, P.breve
+    if not (SU_WINDOWS or SU_MAC or SU_WAYLAND):
+        return print("     (Xfce senza i suoi temi: qui non si prova)")
+    r = _sistema(P, "tema", "scuro")
+    ver(r["ok"] and _scuro()[0], "mette il tema scuro", (breve(r), _scuro()))
+    ver("gia'" in str(_sistema(P, "tema", "scuro")), "e se c'e' gia' lo dice")
+    r = _sistema(P, "tema", "chiaro")
+    ver(r["ok"] and not _scuro()[0], "e lo toglie", (breve(r), _scuro()))
+
+
+def sfondo(P):
+    ver, breve, foto = P.ver, P.breve, _vere()["immagini"]
+    if not (SU_WINDOWS or SU_MAC or SU_WAYLAND):
+        return
+    foto.mkdir(parents=True, exist_ok=True)
+    from PIL import Image
+    Image.new("RGB", (1600, 900), (20, 90, 160)).save(foto / "prova mare.jpg")
+    r = _sistema(P, "sfondo", "prova mare.jpg")
+    if SU_WINDOWS:
+        t = _riga("reg", "query", r"HKCU\Control Panel\Desktop", "/v", "WallPaper")
+    elif SU_MAC:
+        t = _riga("osascript", "-e", 'tell application "Finder" to get POSIX path of (desktop picture as alias)')
+    else:
+        t = _riga("gsettings", "get", "org.gnome.desktop.background", "picture-uri")
+    ver(r["ok"] and re.search(r"prova(?: |%20)mare", t), "mette una foto come sfondo, detta per nome", (breve(r), t))
+    r = _sistema(P, "sfondo", "una foto che non esiste.jpg")
+    ver(not r["ok"], "se la foto non c'e' lo dice", breve(r))
+
+
+def tempi(P):
+    ver, breve = P.ver, P.breve
+    if SU_WINDOWS:
+        r = _sistema(P, "schermo_si_spegne", "mai in carica")
+        t = _riga("powercfg", "/query", "SCHEME_CURRENT", "SUB_VIDEO", "VIDEOIDLE")
+        ver(r["ok"] and t.rstrip().splitlines()[-2].endswith("0x00000000"), "lo schermo non si spegne mai in carica", (breve(r), t[-200:]))
+        r = _sistema(P, "pc_si_sospende", "2 ore")
+        t = _riga("powercfg", "/query", "SCHEME_CURRENT", "SUB_SLEEP", "STANDBYIDLE")
+        ver(r["ok"] and t.count("0x00001c20") == 2, "il PC si sospende dopo due ore", (breve(r), t[-200:]))
+    elif SU_MAC:
+        r = _sistema(P, "schermo_si_spegne", "mai")
+        t = _riga("pmset", "-g", "assertions")
+        ver(r["ok"] and "caffeinate" in t and "finche' Jack resta aperto" in r["testo"], "lo schermo non si spegne finche' Jack e' aperto", (breve(r), t[-500:]))
+        r = _sistema(P, "schermo_si_spegne", "10 minuti")
+        ver(not r["ok"] and "Impostazioni di Sistema" in str(r), "un tempo preciso sul Mac lo cambia solo l'utente: lo dice", breve(r))
+    elif SU_WAYLAND:
+        r = _sistema(P, "schermo_si_spegne", "15 minuti")
+        t = _riga("gsettings", "get", "org.gnome.desktop.session", "idle-delay")
+        ver(r["ok"] and t.endswith("900"), "lo schermo si spegne dopo un quarto d'ora", (breve(r), t))
+        r = _sistema(P, "schermo_si_spegne", "mai")
+        ver(r["ok"] and _riga("gsettings", "get", "org.gnome.desktop.session", "idle-delay").endswith(" 0"), "mai", breve(r))
+
+
+def altre(P):
+    """Quelle che dipendono da come e' fatto il computer: basta che rispondano subito e che non dicano «fatto» per niente."""
+    for cosa, valore in (("batteria", None), ("volume", None), ("luminosita", None)):
+        r = _sistema(P, cosa, valore)
+        P.ver(r["ok"] or r.get("errore"), f"«{cosa}» risponde", P.breve(r))
+    if SU_MAC:
+        r = _sistema(P, "volume", "30")
+        t = _riga("osascript", "-e", "output volume of (get volume settings)")
+        P.ver(not r["ok"] or t.isdigit() and abs(int(t) - 30) <= 4, "il volume che dice e' quello vero", (P.breve(r), t))
+    P.ver("sconosciuta" in str(_sistema(P, "caffe")), "un'impostazione che non esiste non passa per fatta")

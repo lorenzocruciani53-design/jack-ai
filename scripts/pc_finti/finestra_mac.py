@@ -48,7 +48,7 @@ class Capo(NSObject):
     def applicationDidFinishLaunching_(self, _n):
         self.clic, self.testo, self.cima = 0, "", 0
         alto = NSScreen.screens()[0].frame().size.height
-        w = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(NSMakeRect(0, 0, 620, 440), 7, NSBackingStoreBuffered, False)
+        w = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(NSMakeRect(0, 0, 620, 440), 15 if os.environ.get("SI_ALLARGA") else 7, NSBackingStoreBuffered, False)
         w.setTitle_(titolo)
         w.setFrameTopLeftPoint_((x, alto - y))
         dentro = w.contentView()
@@ -82,6 +82,9 @@ class Capo(NSObject):
         NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(0.1, self, "guarda:", None, True)
         f = w.frame()
         segna("pronta", x=round(f.origin.x), y=round(alto - f.origin.y - f.size.height), dpi=w.backingScaleFactor())
+
+    def applicationShouldTerminateAfterLastWindowClosed_(self, _app):  # chiusa la finestra il programma finisce, come le altre finestre di prova
+        return True
 
     def conta_(self, _s):
         self.clic += 1

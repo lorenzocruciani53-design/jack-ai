@@ -85,7 +85,7 @@ def finestra(quale: int) -> tuple[str, str, str]:
             if quale == _SCRIVANIA:
                 return "finder" if mac.SU_MAC else "", "" if mac.SU_MAC else _FILE, ""
             tutte = mac.finestre()
-            f = next((w for w in tutte if w.get("numero") == quale), None) or (tutte or [{}])[0]
+            f = next((w for w in tutte if w.get("numero") == quale), None) or next((w for w in mac.finestre(ridotte=True) if w.get("numero") == quale), None) or (tutte or [{}])[0]
             app = f.get("app") or ""
             if mac.SU_MAC and not gesti_delicati.e_un_terminale(app):  # quello che si vede cambia con la lingua: «ターミナル» e' il Terminale
                 app = mac.nome_vero(f.get("pid") or 0) or app

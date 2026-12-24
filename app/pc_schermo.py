@@ -28,8 +28,9 @@ import subprocess
 import sys
 import time
 import unicodedata
+from pathlib import Path
 
-from . import avvisi, cornice, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, posto, programmi, ricordo, riscontro, sistema, tastiera, turno_schermo
+from . import avvisi, cornice, file_pc, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, posto, programmi, ricordo, riscontro, sistema, tastiera, turno_schermo
 from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
@@ -189,10 +190,11 @@ def _cursore() -> tuple[int, int] | None:
 def finestre_aperte() -> list[str]:
     if mac.altrove():
         try:
-            nomi = [mac.nome_finestra(w) for w in mac.finestre()]
+            tutte = mac.finestre(ridotte=True)
         except Exception:  # noqa: BLE001
             return []
-        return [("» " if i == 0 else "") + n for i, n in enumerate(dict.fromkeys(nomi))][:25]
+        nomi = [mac.nome_finestra(w) for w in tutte]
+        return [("» " if i == 0 and not tutte[0].get("ridotta") else "") + n for i, n in enumerate(dict.fromkeys(nomi))][:25]
     try:
         import pygetwindow
         titoli = [t.strip() for t in pygetwindow.getAllTitles() if t and t.strip()]
@@ -253,7 +255,10 @@ def _metti_davanti(hwnd: int) -> bool:
 
 
 def finestre(a: dict) -> str:
-    """Le finestre aperte e, se richiesto, quella da mettere davanti (per usare cio' che e' gia' aperto)."""
+    """Le finestre aperte e, se richiesto, quella da mettere davanti (per usare cio' che e' gia' aperto) o al suo posto (finestre_pc.py)."""
+    from . import finestre_pc
+    if (messe := finestre_pc.esegui(a)) is not None:
+        return messe
     cerca = " ".join(str(a.get("porta_davanti") or "").split()).lower()
     if mac.altrove():
         return _finestre_mac(cerca)
@@ -286,10 +291,9 @@ def finestre(a: dict) -> str:
 
 def _finestre_mac(cerca: str) -> str:
     """Come finestre(), sul Mac: i nomi sono «Titolo — App» (senza «Registrazione schermo» solo l'app)."""
-    tutte = [(w, mac.nome_finestra(w)) for w in mac.finestre()]
+    tutte = [(w, mac.nome_finestra(w)) for w in mac.finestre(ridotte=True)]
     if not tutte:
-        return ("Sul Mac non vedo finestre aperte (forse sono tutte ridotte nel Dock): aprila con pc_apri." if mac.SU_MAC else
-                "Non vedo finestre aperte (forse sono tutte ridotte a icona): aprila con pc_apri.")
+        return "Non vedo finestre aperte: apri quella che ti serve con pc_apri."
     if cerca:
         trovate = [(w, n) for w, n in tutte if cerca in n.lower()]
         if not trovate:
@@ -305,7 +309,7 @@ def _finestre_mac(cerca: str) -> str:
                     f"{'nel Dock' if mac.SU_MAC else 'nella barra dei programmi'} (pc_guarda_schermo per trovarla).")
         altre = f" (ce ne sono altre {len(trovate) - 1} simili)" if len(trovate) > 1 else ""
         return f"Ora e' davanti «{n[:90]}»{altre}." + _dopo(3.0)
-    righe = [("» " if i == 0 else "- ") + n[:90] for i, (_, n) in enumerate(tutte[:30])]
+    righe = [("» " if i == 0 and not w.get("ridotta") else "- ") + n[:90] + (" (ridotta a icona)" if w.get("ridotta") else "") for i, (w, n) in enumerate(tutte[:30])]
     nota = ("" if not mac.SU_MAC or any(w["titolo"] for w, _ in tutte) else "\n(Il Mac non dice i titoli delle finestre senza il permesso "
             "«Registrazione schermo»: qui ci sono solo le app.)")
     return "Finestre aperte (» = quella davanti):\n" + "\n".join(righe) + nota
@@ -1347,6 +1351,8 @@ def apri(a: dict) -> str:
         return _apri_col_profilo("edge" if "edge" in browser else cosa, "?")
     if posto.mio() is not None:  # a meta' di un lavoro: se intanto l'utente sta usando il PC, si aspetta che si fermi
         mano.aspetta()
+    if not (profilo or browser or SITO.search(cosa)) and (sua := _cosa_sua(cosa)):  # «Download», «la cartella Fatture», «gatto.jpg nei Download», «il cestino»
+        return _apri_la_sua(sua, a)
     via = dove_app.vai(cosa, browser, profilo)
     if via is not None:
         return via
@@ -1356,8 +1362,8 @@ def apri(a: dict) -> str:
     prima = finestra_davanti()
     mano.mio()
     percorso = os.path.expandvars(os.path.expanduser(cosa))
-    if not a.get("comando_ok") and not SITO.search(cosa) and gesti_delicati.rete_sconosciuta(percorso):
-        raise pc_guardia.Permesso(percorso, "rete")
+    if not SITO.search(cosa):
+        _si_apre_senza_chiedere(cosa, percorso, bool(a.get("comando_ok")))
     if mac.altrove():
         fatto = _apri_mac(cosa, browser, bool(a.get("comando_ok")))
         if SITO.search(cosa):
@@ -1388,8 +1394,12 @@ def apri(a: dict) -> str:
             if _metti_davanti(aperta["hwnd"]):
                 return f"«{aperta['titolo'][:90]}» era gia' aperta: l'ho messa davanti." + _dopo(3.0)
         if not app and un_nome:
+            sua, simili = file_pc.forse(cosa)  # «apri contratto affitto»: non e' un programma, e' un suo documento
+            if sua:
+                return _apri_la_sua(sua, a)
             raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: su questo PC non c'e' un programma, un file o una finestra aperta che si chiama cosi'.\n"
-                                f"{_cosa_c_e(dove_app)}") from exc
+                                + (f"Tra i file dell'utente ci sono questi (se e' uno di questi, aprilo col suo percorso):\n{simili}\n" if simili else "")
+                                + _cosa_c_e(dove_app)) from exc
         if not app:
             raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: {exc.strerror or 'non trovato'}.") from exc
         _non_un_terminale(app["nome"], bool(a.get("comando_ok")), app["id"])
@@ -1399,6 +1409,45 @@ def apri(a: dict) -> str:
         return (_aspetta_il_sito(cosa, browser, prima) or f"Aperto {cosa}.") + _dopo(6.0)
     _aspetta_la_sua(da_start or cosa, c_erano, era)
     return (f"Aperto «{da_start}» (dal menu Start)." if da_start else f"Aperto {cosa}.") + _dopo(6.0)
+
+
+def _cosa_sua(cosa: str) -> str:
+    """Il percorso vero, se quello da aprire e' una cartella o un file dell'utente detto con parole sue. "" = e' altro."""
+    try:
+        return file_pc.da_aprire(cosa)
+    except file_pc.Errore as exc:
+        raise ErroreSchermo(f"Non aperto: {exc}") from exc
+
+
+def _si_apre_senza_chiedere(cosa: str, percorso: str, comando_ok: bool) -> None:
+    """Il server lascia aprire senza domande un documento o una cartella dell'utente: qui si sa che cos'e' davvero. Un programma detto col percorso chiede il permesso."""
+    if comando_ok:
+        return
+    if gesti_delicati.rete_sconosciuta(percorso):
+        raise pc_guardia.Permesso(percorso, "rete")
+    if not re.search(r"[\\/]", percorso) or gesti_delicati.indirizzo_tranquillo(cosa) or not os.path.lexists(percorso):
+        return
+    da_avviare = percorso.lower().rstrip("\\/").endswith((*gesti_delicati.PROGRAMMI, *gesti_delicati.CON_MACRO))
+    if da_avviare or not (os.path.isdir(percorso) or gesti_delicati.documento(percorso)):
+        raise pc_guardia.Permesso(percorso, "programma")
+
+
+def _apri_la_sua(percorso: str, a: dict) -> str:
+    """Una cartella o un file dell'utente, il cestino, «Questo PC»: si apre e si aspetta la sua finestra."""
+    _si_apre_senza_chiedere(percorso, percorso, bool(a.get("comando_ok")))
+    prima, c_erano, davanti = finestra_davanti(), _finestre_di_adesso(), posto._davanti()
+    mano.mio()
+    try:
+        if mac.altrove():
+            mac.apri(percorso)
+            _aspetta_davanti(prima)
+        else:
+            os.startfile(percorso)  # noqa: S606
+            _aspetta_la_sua(percorso, c_erano, (davanti, prima))
+    except OSError as exc:
+        raise ErroreSchermo(f"Non riesco ad aprire «{percorso}»: {exc.strerror or 'non si apre'}.") from exc
+    e_un_posto = percorso.startswith(("shell:", "trash:"))
+    return f"Aperto {'quello che hai chiesto' if e_un_posto else file_pc.bella(Path(percorso)) + f' ({percorso})'}." + _dopo(6.0)
 
 
 def _cosa_c_e(dove_app) -> str:
@@ -1428,7 +1477,7 @@ def _apri_mac(cosa: str, browser: str, comando_ok: bool = False) -> str:
         return f"Aperto {cosa}."
     percorso = os.path.expanduser(os.path.expandvars(cosa))
     if "/" in cosa or cosa.startswith("~"):  # un percorso (un nome da solo e' un'app)
-        if not os.path.exists(percorso):
+        if not os.path.exists(percorso) and not gesti_delicati.indirizzo_tranquillo(cosa):
             raise ErroreSchermo(f"Non trovo «{cosa}» su {qui}.")
         mac.apri(percorso)
         return f"Aperto {cosa}."
@@ -1444,7 +1493,12 @@ def _apri_mac(cosa: str, browser: str, comando_ok: bool = False) -> str:
         raise ErroreSchermo(f"Ci sono più app con «{cosa}»: " + ", ".join(x["nome"] for x in app)
                             + ". Usa il nome esatto, o chiedi all'utente quale.")
     if not app:
-        raise ErroreSchermo(f"Non trovo l'app «{cosa}» su {qui} (ne' tra {'le Applicazioni' if mac.SU_MAC else 'i programmi del menu'}).")
+        sua, simili = file_pc.forse(cosa)
+        if sua:
+            mac.apri(sua)
+            return f"Aperto {file_pc.bella(Path(sua))} ({sua})."
+        raise ErroreSchermo(f"Non trovo l'app «{cosa}» su {qui} (ne' tra {'le Applicazioni' if mac.SU_MAC else 'i programmi del menu'})."
+                            + (f"\nTra i file dell'utente ci sono questi (se e' uno di questi, aprilo col suo percorso):\n{simili}" if simili else ""))
     _non_un_terminale(app["nome"], comando_ok)
     dove_app.apri_app(app)
     return f"Aperta l'app «{app['nome']}» ({'dalle Applicazioni' if mac.SU_MAC else 'dal menu dei programmi'})."

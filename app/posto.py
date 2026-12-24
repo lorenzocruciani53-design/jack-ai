@@ -110,7 +110,7 @@ def _esiste(finestra: int) -> bool:
     """La finestra c'e' ancora (anche ridotta a icona)? Non se e' su un altro desktop di Windows."""
     if mac.altrove():
         try:
-            return any(w["numero"] == finestra for w in mac.finestre())
+            return any(w["numero"] == finestra for w in mac.finestre(ridotte=True))
         except Exception:  # noqa: BLE001
             return False
     if not WINDOWS:

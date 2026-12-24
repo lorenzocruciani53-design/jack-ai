@@ -54,6 +54,7 @@ def _fa(nome: str):
 
 chiudi, fermo_da, incolla, leggi_appunti, metti_davanti, mouse_premuto, posizione, riquadri, schermi, scrivi_appunti, sua_domanda, foto_della_scrivania = map(_fa, (
     "chiudi", "fermo_da", "incolla", "leggi_appunti", "metti_davanti", "mouse_premuto", "posizione", "riquadri", "schermi", "scrivi_appunti", "sua_domanda", "foto"))
+area, disponi, stato_finestra = map(_fa, ("area", "disponi", "stato_finestra"))   # le finestre al loro posto (finestre_pc.py)
 
 
 def schermo_permesso() -> bool:
@@ -81,8 +82,8 @@ def sposta(x: int, y: int) -> None:
 
 # ------------------------------------------------------------------ finestre
 
-def finestre() -> list[dict]:
-    return _schermo().finestre()
+def finestre(ridotte: bool = False) -> list[dict]:
+    return _schermo().finestre(ridotte=True) if ridotte else _schermo().finestre()
 
 
 def nome_finestra(f: dict) -> str:

@@ -61,7 +61,9 @@ VERSIONE = "17"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                     un progetto fa partire da git (pc_git.py: «git_avvia»)
 #                 17: i programmi di ogni PC in qualunque lingua (programmi.py), si aspetta la finestra che si sta aprendo e si
 #                     riusa quella gia' aperta; all'inizio di un lavoro il PC dice quali finestre ci sono;
-#                     benvenuti e cookie tolti da soli (avvisi.py), date dette a parole nei campi di un sito (date_campo.py)
+#                     benvenuti e cookie tolti da soli (avvisi.py), date dette a parole nei campi di un sito (date_campo.py);
+#                     file e cartelle dell'utente (file_pc.py), tema, sfondo e tempi dello schermo (impostazioni_pc.py), finestre
+#                     affiancate (finestre_pc.py), «chiudi tutte tranne...» (pc_chiudi.py)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -1333,27 +1335,36 @@ def batteria() -> dict:
     return {"testo": f"Batteria al {s.percento & 0xFF}%, {rete}.", "valore": s.percento & 0xFF}
 
 
+_QUALI_IMPOSTAZIONI = "Impostazione sconosciuta: luminosita, volume, muto, blocca, spegni_schermo, batteria, tema, sfondo, schermo_si_spegne o pc_si_sospende."
+
+
 def sistema(cosa: str, valore=None) -> dict:
-    """Le impostazioni del PC che Jack cambia su richiesta: luminosita', volume, muto, blocca, schermo, batteria."""
+    """Le impostazioni del PC che Jack cambia su richiesta: luminosita', volume, muto, blocca, schermo, batteria; tema, sfondo e tempi (impostazioni_pc.py)."""
+    from . import impostazioni_pc
     cosa = str(cosa or "").strip().lower().replace("à", "a").replace("'", "")
-    if cosa in ("luminosita", "luce"):
+    cosa = {"luce": "luminosita", "silenzia": "muto", "audio": "muto", "blocca_pc": "blocca", "schermo_spento": "spegni_schermo"}.get(cosa, cosa)
+    muto = str(valore or "").strip().lower() not in _NO if cosa == "muto" else None
+    fatta = impostazioni_pc.nuova(cosa, valore)
+    if fatta is None and not _windows():
+        fatta = impostazioni_pc.altrove("volume" if cosa == "muto" else cosa, valore, muto)
+    if fatta is not None:
+        return fatta
+    if not _windows():
+        raise ErrorePC(_QUALI_IMPOSTAZIONI)
+    if cosa == "luminosita":
         return luminosita(valore)
-    if cosa == "volume":
-        return volume(valore)
-    if cosa in ("muto", "silenzia", "audio"):
-        return volume(muto=str(valore or "").strip().lower() not in _NO)
+    if cosa in ("volume", "muto"):
+        return volume(valore if cosa == "volume" else None, muto)
     if cosa == "batteria":
         return batteria()
-    if not _windows():
-        raise ErrorePC("Per ora questa impostazione si cambia solo sui PC Windows.")
     import ctypes
-    if cosa in ("blocca", "blocca_pc"):
+    if cosa == "blocca":
         ctypes.windll.user32.LockWorkStation()
         return {"testo": "PC bloccato: per riaprirlo serve il PIN o la password di Windows."}
-    if cosa in ("spegni_schermo", "schermo_spento"):
+    if cosa == "spegni_schermo":
         ctypes.windll.user32.PostMessageW(0xFFFF, 0x0112, 0xF170, 2)
-        return {"testo": "Schermo spento: si riaccende muovendo il mouse o premendo un tasto."}
-    raise ErrorePC("Impostazione sconosciuta: luminosita, volume, muto, blocca, spegni_schermo o batteria.")
+        return {"testo": "Schermo spento adesso: si riaccende muovendo il mouse o premendo un tasto. Dopo quanto si spegne da solo non e' cambiato (quello e' schermo_si_spegne)."}
+    raise ErrorePC(_QUALI_IMPOSTAZIONI)
 
 
 # ------------------------------------------------------------------ smistamento
@@ -1378,6 +1389,9 @@ def _esegui(azione: str, a: dict, chi: insieme.Chi | None) -> dict:
             return {"ok": True, **spazio(str(a.get("nome") or ""))}
         if azione == "sistema":
             return {"ok": True, **sistema(str(a.get("cosa") or ""), a.get("valore"))}
+        if azione == "file_pc":
+            from . import file_pc  # le cartelle dell'utente: Desktop, Download, Documenti...
+            return file_pc.esegui(a)
         if azione == "ferma_comandi":
             return {"ok": True, "fermati": ferma_comandi(str(a.get("segno") or ""))}
         if azione in ("sveglia", "rete"):

@@ -548,9 +548,9 @@ _SALTA = {"Window Server", "Dock", "SystemUIServer", "Control Center", "Centro d
           "Centro Notifiche", "Spotlight", "WindowManager", "Screenshot", "Istantanea schermo"}
 
 
-def finestre() -> list[dict]:
-    """Le finestre aperte, dalla piu' davanti: {"numero", "app", "titolo", "pid", "x", "y", "w", "h"}.
-    Il titolo arriva solo col permesso «Registrazione schermo»: senza, c'e' solo il nome dell'app."""
+def finestre(ridotte: bool = False) -> list[dict]:
+    """Le finestre aperte, dalla piu' davanti: {"numero", "app", "titolo", "pid", "x", "y", "w", "h"}. «ridotte»: anche quelle ridotte
+    nel Dock o di un programma nascosto, in fondo. Il titolo arriva solo col permesso «Registrazione schermo»: senza, c'e' solo il nome dell'app."""
     Q = _quartz()
     if Q is None:
         return _finestre_osascript()
@@ -559,22 +559,56 @@ def finestre() -> list[dict]:
                                               Q.kCGNullWindowID) or []
     except Exception as exc:  # noqa: BLE001
         raise ErroreMac("Non riesco a leggere le finestre aperte del Mac.") from exc
-    out = []
-    for w in elenco:
-        try:
-            if int(w.get("kCGWindowLayer", 0)) != 0:
-                continue  # barra dei menu, Dock, icone in alto: non sono finestre da usare
-            app = str(w.get("kCGWindowOwnerName") or "").strip()
-            b = w.get("kCGWindowBounds") or {}
-            larga, alta = float(b.get("Width", 0)), float(b.get("Height", 0))
-            if not app or app in _SALTA or larga < 60 or alta < 40:
-                continue
-            out.append({"numero": int(w.get("kCGWindowNumber", 0)), "app": app,
-                        "titolo": str(w.get("kCGWindowName") or "").strip(), "pid": int(w.get("kCGWindowOwnerPID", 0)),
-                        "x": float(b.get("X", 0)), "y": float(b.get("Y", 0)), "w": larga, "h": alta})
-        except (TypeError, ValueError):
+    out = [f for w in elenco if (f := _una_finestra(w))]
+    return out + _nel_dock(Q, {f["numero"] for f in out}) if ridotte else out
+
+
+def _una_finestra(w) -> dict | None:
+    """Una voce dell'elenco del Mac. None = la barra dei menu, il Dock, le icone in alto: non sono finestre da usare."""
+    try:
+        app, b = str(w.get("kCGWindowOwnerName") or "").strip(), w.get("kCGWindowBounds") or {}
+        larga, alta = float(b.get("Width", 0)), float(b.get("Height", 0))
+        if int(w.get("kCGWindowLayer", 0)) != 0 or not app or app in _SALTA or larga < 60 or alta < 40:
+            return None
+        return {"numero": int(w.get("kCGWindowNumber", 0)), "app": app, "titolo": str(w.get("kCGWindowName") or "").strip(),
+                "pid": int(w.get("kCGWindowOwnerPID", 0)), "x": float(b.get("X", 0)), "y": float(b.get("Y", 0)), "w": larga, "h": alta}
+    except (TypeError, ValueError):
+        return None
+
+
+def _nel_dock(Q, viste: set[int]) -> list[dict]:
+    """Le finestre ridotte a icona e quelle dei programmi nascosti: aperte, ma l'elenco di quelle in vista non le ha, e «chiudi Word» rispondeva «non
+    era aperto». Nell'elenco completo ce ne sono tante che non si vedono mai: valgono solo quelle che il programma stesso dice di avere cosi'."""
+    AS, loro, out = _ax(), {}, []
+    try:
+        tutte = Q.CGWindowListCopyWindowInfo(Q.kCGWindowListExcludeDesktopElements, Q.kCGNullWindowID) if AS is not None else None
+    except Exception:  # noqa: BLE001
+        return []
+    for w in tutte or []:
+        f = _una_finestra(w)
+        if not f or f["numero"] in viste:
             continue
+        sue = loro[f["pid"]] if f["pid"] in loro else loro.setdefault(f["pid"], _sue_ridotte(AS, f["pid"]))
+
+        def lontana(s) -> float:
+            return abs(s[1] - f["w"]) + abs(s[2] - f["h"])
+        lei = min((s for s in sue if (s[0] == _testo(f["titolo"]) if f["titolo"] else lontana(s) < 8)), key=lontana, default=None)
+        if lei:
+            sue.remove(lei)
+            out.append({**f, "titolo": f["titolo"] or lei[0], "ridotta": True})
     return out
+
+
+def _sue_ridotte(AS, pid: int) -> list[tuple[str, float, float]]:
+    """(titolo, larghezza, altezza) delle finestre di quel programma che adesso non si vedono."""
+    app = AS.AXUIElementCreateApplication(pid)
+    try:
+        AS.AXUIElementSetMessagingTimeout(app, 0.4)  # un programma piantato non deve fermare gli altri
+    except Exception:  # noqa: BLE001
+        pass
+    nascosto = bool(_attributo(AS, app, "AXHidden"))
+    return [(_testo(_attributo(AS, w, "AXTitle")), *(_coppia(AS, _attributo(AS, w, "AXSize"), "misura") or (0.0, 0.0)))
+            for w in _attributo(AS, app, "AXWindows") or [] if nascosto or _attributo(AS, w, "AXMinimized")]
 
 
 def _finestre_osascript() -> list[dict]:
@@ -619,6 +653,8 @@ def _alza(f: dict) -> bool:
             return _testo(_attributo(AS, w, "AXTitle")) != _testo(f["titolo"]), abs(p[0] - f["x"]) + abs(p[1] - f["y"])
         sue = sorted(_attributo(AS, app, "AXWindows") or [], key=lontana)
         if sue:
+            if f.get("ridotta"):  # prima esce dal Dock
+                AS.AXUIElementSetAttributeValue(sue[0], "AXMinimized", False)
             AS.AXUIElementSetAttributeValue(sue[0], "AXMain", True)
             AS.AXUIElementPerformAction(sue[0], "AXRaise")
         if AS.AXUIElementSetAttributeValue(app, "AXFrontmost", True) != 0:
@@ -637,8 +673,8 @@ def _alza(f: dict) -> bool:
 
 
 def metti_davanti(numero: int) -> bool:
-    """Porta davanti l'app della finestra e, se si puo', proprio quella finestra (AXRaise)."""
-    f = next((w for w in finestre() if w["numero"] == int(numero)), None)
+    """Porta davanti l'app della finestra e, se si puo', proprio quella finestra (AXRaise), anche se era ridotta nel Dock."""
+    f = next((w for w in finestre(ridotte=True) if w["numero"] == int(numero)), None)
     if not f:
         return False
     if _alza(f):
@@ -651,6 +687,93 @@ def metti_davanti(numero: int) -> bool:
     time.sleep(0.3)
     davanti = finestre()
     return bool(davanti) and davanti[0]["pid"] == f["pid"]
+
+
+# ---- le finestre al loro posto (finestre_pc.py)
+
+def _sua_ax(AS, f: dict):
+    """La finestra dell'accessibilita' che e' proprio quella: stesso titolo, e la piu' vicina a dove sta."""
+    app = AS.AXUIElementCreateApplication(f["pid"])
+
+    def lontana(w) -> tuple:
+        p = _coppia(AS, _attributo(AS, w, "AXPosition"), "punto") or (1e6, 1e6)
+        return _testo(_attributo(AS, w, "AXTitle")) != _testo(f["titolo"]), abs(p[0] - f["x"]) + abs(p[1] - f["y"])
+    return next(iter(sorted(_attributo(AS, app, "AXWindows") or [], key=lontana)), None)
+
+
+def chiudi(numero: int) -> bool:
+    """Preme il pulsante rosso della finestra, senza portarla davanti e senza tasti: ⌘W in certi programmi non c'e'. False = non ha un pulsante da premere."""
+    f, AS = next((w for w in finestre(ridotte=True) if w["numero"] == int(numero)), None), _ax()
+    try:
+        rosso = _attributo(AS, sua, "AXCloseButton") if f and AS is not None and (sua := _sua_ax(AS, f)) is not None else None
+        # -25204: non ha ancora risposto, di solito perche' sta chiedendo se salvare. Il pulsante l'ha preso: si guarda dopo.
+        return rosso is not None and AS.AXUIElementPerformAction(rosso, "AXPress") in (0, -25204)
+    except Exception:  # noqa: BLE001 - allora si chiude coi tasti
+        return False
+
+
+def area(numero: int, schermo: int = 0) -> tuple[int, int, int, int]:
+    """La parte libera dello schermo dove sta la finestra, senza la barra dei menu e il Dock: (x, y, larghezza, altezza)."""
+    zone = schermi()
+    f = next((w for w in finestre() if w["numero"] == int(numero)), None)
+    dentro = [z for z in zone if f and z[0] <= f["x"] + f["w"] / 2 < z[0] + z[2] and z[1] <= f["y"] + f["h"] / 2 < z[1] + z[3]]
+    x, y, w, h = zone[schermo - 1] if 0 < schermo <= len(zone) else (dentro or zone)[0]
+    try:
+        from AppKit import NSScreen
+        tutti = NSScreen.screens()
+        alto = tutti[0].frame().size.height   # qui le misure partono dal basso, e dallo schermo principale
+        for s in tutti:
+            t, v = s.frame(), s.visibleFrame()
+            if abs(t.origin.x - x) < 2 and abs(alto - t.origin.y - t.size.height - y) < 2:
+                return round(v.origin.x), round(alto - v.origin.y - v.size.height), round(v.size.width), round(v.size.height)
+    except Exception:  # noqa: BLE001 - senza AppKit si toglie almeno la barra dei menu
+        pass
+    return x, y + 38, w, h - 38
+
+
+def disponi(numero: int, zona: tuple[int, int, int, int]) -> None:
+    """Mette la finestra in quel rettangolo. Due volte: la prima misura a volte la limita il posto dov'era."""
+    f = next((w for w in finestre() if w["numero"] == int(numero)), None)
+    if not f:
+        raise ErroreMac("Quella finestra non c'e' piu'.")
+    x, y, w, h = zona
+    AS = _ax()
+    try:
+        sua = _sua_ax(AS, f) if AS is not None else None
+        if sua is not None:
+            AS.AXUIElementSetAttributeValue(sua, "AXFullScreen", False)
+            for _volta in (1, 2):
+                messa = AS.AXUIElementSetAttributeValue(sua, "AXPosition", AS.AXValueCreate(AS.kAXValueCGPointType, (float(x), float(y))))
+                larga = AS.AXUIElementSetAttributeValue(sua, "AXSize", AS.AXValueCreate(AS.kAXValueCGSizeType, (float(w), float(h))))
+                time.sleep(0.1)
+            if messa == 0 and larga == 0:
+                return
+    except ErroreMac:
+        raise
+    except Exception:  # noqa: BLE001 - si prova con osascript
+        pass
+    quale = f"(first window whose name is {_stringa_as(f['titolo'])})" if f["titolo"] else "window 1"
+    _osascript(f'tell application "System Events" to tell (first application process whose unix id is {f["pid"]})\n    set position of {quale} to {{{x}, {y}}}\n'
+               f'    set size of {quale} to {{{w}, {h}}}\n    set position of {quale} to {{{x}, {y}}}\nend tell')
+
+
+def stato_finestra(numero: int, che: str) -> bool:
+    """«icona», «schermo_intero» (tutta l'area libera: il tutto schermo del Mac la porterebbe su un'altra scrivania), «normale»."""
+    if che == "schermo_intero":
+        zona = area(numero)
+        disponi(numero, zona)
+        f = next((w for w in finestre() if w["numero"] == int(numero)), None)
+        return bool(f) and f["w"] >= zona[2] * 0.9 and f["h"] >= zona[3] * 0.85
+    f, AS = next((w for w in finestre(ridotte=True) if w["numero"] == int(numero)), None), _ax()
+    if not f or AS is None or (sua := _sua_ax(AS, f)) is None:
+        return False
+    AS.AXUIElementSetAttributeValue(sua, "AXMinimized", che == "icona")
+    fine = time.time() + 2
+    while time.time() < fine:
+        if any(w["numero"] == int(numero) for w in finestre()) == (che != "icona"):
+            return True
+        time.sleep(0.1)
+    return False
 
 
 # Come si chiamano in italiano le app di sistema (sul disco hanno il nome inglese).

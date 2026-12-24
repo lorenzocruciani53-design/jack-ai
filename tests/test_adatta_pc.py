@@ -216,7 +216,7 @@ def un_linux(tutte, dentro):
     """«dentro»: che cosa si legge in ogni finestra; un clic su «Don't Save» la chiude con la sua domanda."""
     chieste.clear(); cliccati.clear(); davanti.clear()
     m = SU_LINUX
-    m.finestre = lambda: [f for f in tutte if not f["ridotta"]]
+    m.finestre = lambda ridotte=False: [f for f in tutte if ridotte or not f["ridotta"]]
     m.sua_domanda = lambda n: linux_x11._con_la_domanda(n, tutte)
 
     def premi(x, _y):
@@ -229,8 +229,8 @@ def un_linux(tutte, dentro):
     interroga = lambda finestra=None, **_k: {"elementi": [dict(e) for e in dentro.get(finestra or tutte[0]["numero"], [])]}
     o = Orologio()
     with finto(C, mac=m, time=o), finto(elementi, _interroga=interroga), \
-            finto(dove_app, mac=m, davanti=lambda n: davanti.append(n), clicca=premi, finestre=lambda: [
-                {"hwnd": f["numero"], "titolo": f["titolo"], "exe": f["app"]} for f in tutte]):
+            finto(dove_app, mac=m, davanti=lambda n: davanti.append(n), clicca=premi, finestre=lambda ridotte=False: [
+                {"hwnd": f["numero"], "titolo": f["titolo"], "exe": f["app"]} for f in tutte if ridotte or not f["ridotta"]]):
         yield
 
 

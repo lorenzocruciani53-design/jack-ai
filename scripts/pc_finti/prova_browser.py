@@ -127,6 +127,12 @@ PAGINE = {
                    "<button onclick=\"setTimeout(()=>{uno.remove();due.hidden=false},700)\">Avanti</button></div><div id=due hidden><h2>Passo due</h2><label>Città <input id=l></label>"
                    "<button onclick=\"esito.textContent='Iscrizione completata: '+[n0,l.value].join(' ')\">Conferma iscrizione</button></div><p id=esito></p>"
                    "<script>let n0='';n.oninput=c.oninput=e.oninput=ok.onchange=()=>{n0=[n.value,c.value,e.value,ok.checked].join(' ')}</script>",
+    # un negozio: i prezzi stanno accanto ai link, le misure nella pagina di ogni modello
+    "/scarpe": "<title>Scarpe da corsa</title><h1>Corsa</h1>" + "".join(f"<div><a href='/scarpe/{i}'><b>{n}</b></a><p>{c} €</p></div>" for i, n, c in (
+        ("vento", "Vento 2", "39,90"), ("passo", "Passo Leggero", "44,90"), ("falco", "Falco Pro", "129,00"))) + "<p>Spedizione gratuita sopra i 50 euro</p>",
+    "/scarpe/vento": "<title>Vento 2</title><h1>Vento 2</h1><p>39,90 €</p><button>41</button><button>42</button><p>Esaurita dal 43 in su</p>",
+    "/scarpe/passo": "<title>Passo Leggero</title><h1>Passo Leggero</h1><p>44,90 €</p><button>42</button><button>43</button><button onclick=\"this.after('Aggiunto')\">Aggiungi al carrello</button>"
+                     "<label>Dedica <input id=d></label>",
     "/attesa": "<title>Documento</title><p id=p>Elaborazione in corso…</p><script>setTimeout(()=>{p.textContent='Documento pronto'},2500)</script>",
     "/uscita": "<title>Bozza</title><input aria-label=Titolo><script>onbeforeunload=(e)=>{e.preventDefault();return 'x'}</script>",
 }
@@ -498,6 +504,24 @@ def fila():
     ver("NON ANCORA" in detto(r), "se non arriva lo dice", detto(r))
 
 
+def negozio():
+    """Che cosa c'e' scritto nella pagina, senza un altro passo; e una cosa che stava nella pagina di prima (24/12/2026, «le scarpe piu' economiche nel 43»)."""
+    chiede = ["scarpe", "economiche", "43", "€", "eur"]
+    t = detto(J("apri", url=f"http://127.0.0.1:{PORTA}/scarpe", parole=chiede))
+    ver("si legge" in t and "39,90 €" in t and "44,90 €" in t, "aperta la pagina, i prezzi si leggono gia'", t)
+    t = detto(clicca(t, "Vento 2", parole=chiede))
+    ver("Esaurita dal 43 in su" in t, "dopo un clic che apre un'altra pagina, la riga che parla di quello che serve", t)
+    r = J("clicca", numero=2, nome="Passo Leggero", parole=chiede)
+    ver(r.get("ok") and "/scarpe/passo" in detto(r) and "sono tornato da solo" in detto(r), "«Passo Leggero» stava nella pagina di prima: ci torna e lo clicca", detto(r))
+    r = J("clicca", serie="z", nome="Falco Pro")
+    ver(not r.get("ok") and "Falco Pro" in detto(r), "dentro una fila di gesti non torna indietro da solo", detto(r))
+    r = J("clicca", numero=1, nome="Aggiungi al carrello")
+    ver(r.get("ok") and "Aggiunto" in detto(r) and "Nella pagina si legge" not in detto(r), "numero sbagliato e nome giusto: vale il nome; nella stessa pagina non ripete il testo", detto(r))
+    scrivi(detto(J("elementi")), "Dedica", "Auguri")
+    r = J("clicca", nome="Falco Pro")
+    ver(not r.get("ok") and "/scarpe)" in detto(r) and "Auguri" in detto(J("elementi")), "con un modulo a meta' non lascia la pagina: dice dov'era", detto(r))
+
+
 if __name__ == "__main__":
     servizio = Servizio(("127.0.0.1", 0), Sito)
     PORTA = servizio.server_address[1]
@@ -507,7 +531,7 @@ if __name__ == "__main__":
     chrome = None if FINESTRE else accendi()
     inizio = time.time()
     try:
-        for parte in (pagine, gesti, fila):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
+        for parte in (pagine, gesti, fila, negozio):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
             if f"--parte={parte.__name__}" in sys.argv or not any(a.startswith("--parte=") for a in sys.argv):
                 parte()
     finally:

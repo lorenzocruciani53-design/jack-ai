@@ -189,12 +189,13 @@ def da_amministratore(hwnd: int) -> bool:
         return False
 
 
-def finestre() -> list[dict]:
-    """Le finestre aperte: maniglia, titolo e programma (sul Mac: numero, titolo o app, nome dell'app)."""
+def finestre(ridotte: bool = False) -> list[dict]:
+    """Le finestre aperte: maniglia, titolo e programma (sul Mac: numero, titolo o app, nome dell'app). «ridotte»: anche quelle ridotte
+    a icona (su Windows ci sono sempre) e quelle su un'altra scrivania («altrove»)."""
     if mac.altrove():
         try:
-            return [{"hwnd": w["numero"], "titolo": w["titolo"] or w["app"], "exe": w["app"].lower()}
-                    for w in mac.finestre()]
+            return [{"hwnd": w["numero"], "titolo": w["titolo"] or w["app"], "exe": w["app"].lower(),
+                     **{k: True for k in ("ridotta", "altrove") if ridotte and w.get(k)}} for w in (mac.finestre(ridotte=True) if ridotte else mac.finestre())]
         except Exception:  # noqa: BLE001
             return []
     try:

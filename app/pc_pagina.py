@@ -625,6 +625,44 @@ def pezzo(testo: str, testa: str, cerca="", parte=1, massimo: int = 12000) -> st
     return f"{testa}\n{questa or '(non c’è testo da leggere: prova pc_browser_guarda)'}{nota}"
 
 
+ESTRATTO = 700            # caratteri: quanto si dice di una pagina appena aperta
+
+
+def estratto(testo: str, elementi: list[dict], parole=(), massimo: int = ESTRATTO) -> str:
+    """Che cosa c'e' scritto nella pagina, oltre ai pulsanti dell'elenco: prezzi, orari, la risposta a quello che l'utente vuole sapere (24/12/2026: con un'AI vera
+    Jack girava fra i pulsanti di un negozio senza sapere quanto costavano le scarpe). Prima le righe che parlano di «parole» (con le vicine), poi l'inizio."""
+    nomi = {piano(e.get(k)) for e in elementi for k in ("n", "v") if e.get(k)}
+    lunghi = sorted((n for n in nomi if len(n) > 2), key=len, reverse=True)[:80]
+    righe, viste = [], set()
+
+    def gia_detta(p: str) -> bool:
+        """Una riga fatta solo di nomi di pulsanti e campi («Nome Cognome Avanti»): sono gia' nell'elenco."""
+        if len(p) > 200 or p in nomi:
+            return p in nomi
+        for n in lunghi:
+            p = p.replace(n, " ")
+        return not re.search(r"\w\w", p)
+
+    for r in (" ".join(r.split()) for r in str(testo or "")[:60_000].split("\n")):
+        p = piano(r)
+        if len(p) > 1 and p not in viste and not gia_detta(p):
+            viste.add(p)
+            righe.append(r)
+    if not righe:
+        return ""
+    radici = [re.compile(re.escape(p) if not p[0].isalnum() else rf"\b{re.escape(p)}\b" if p[0].isdigit() else rf"\b{re.escape(p[:max(4, len(p) - 2)])}")
+              for p in map(piano, parole) if p]
+    colpite = [i for i, r in enumerate(righe) if any(w.search(piano(r)) for w in radici)][:14]
+    tenute, lungo = [], 0
+    for i in dict.fromkeys([*(j for i in colpite for j in (i, i + 1, i - 1)), *range(len(righe))]):
+        if 0 <= i < len(righe) and lungo < massimo:
+            tenute.append(i)
+            lungo += min(len(righe[i]), 220) + 3
+    tenute.sort()
+    pezzi = [("… " if n and i != tenute[n - 1] + 1 else "") + righe[i][:220] for n, i in enumerate(tenute)]
+    return " | ".join(pezzi) + (" …" if len(tenute) < len(righe) else "")
+
+
 _CODA = re.compile(r"(?:[\s.…:*›»>▾▼]|\s(?:(?:ctrl|alt|maiusc|shift|cmd|win)\s?+[+-]\s?+|[⌘⌥⇧⌃]\s?+\+?+\s?+)++\S{1,8}+|\sf\d{1,2}|\((?:obbligatorio|required)\))+$")
 
 
