@@ -194,8 +194,6 @@ NOTE = {
     "Le impostazioni di git di questo progetto fanno partire questi programmi. Se non li conosci, di' di no.": "Warning above a list of programs: «This project's git "
         "settings start these programs. If you don't know them, say no.» «git» is the name of a tool: never translate it.",
     "Scorri per leggere tutto.": "Under a long text in a box: «Scroll to read it all.»",
-    "Da questo dispositivo è la prima volta: conferma che sei tu. Tocca il pulsante nell'email che ti ho mandato a {}, poi riprova.":
-        _SEI_TU + "Jack is speaking. «This is the first time from this device: confirm that it's you. Tap the button in the email I sent to {0}, then try again.» {0} is an email address.",
     "Jack ha bisogno di te": "Title of a notification: Jack is working and is waiting for the user to choose or allow something: «Jack needs you».",
     "Non serve più.": _ATTESA + "The job is over, an answer is no longer needed: «No longer needed».",
     "Tempo scaduto: non è stato fatto niente.": _ATTESA + "Nobody answered in time: «Time's up: nothing was done».",
@@ -515,6 +513,51 @@ NOTE |= {
         "devices right away. Their pages and the chats they shared no longer open. Their data stays.»",
     "Questo sito l'ha spento chi gestisce Jack, dopo una segnalazione. Se pensi a un errore, scrivici da Assistenza.":
         "To the owner of a website: «Whoever runs Jack has taken this site offline, after a report. If you think it's a mistake, write to us from Support.»",
+}
+
+_RISERVA = ("About signing in with a second step: after the password, six digits shown by an authenticator app on the phone. The «<<Codici di riserva>>» are eight "
+            "codes saved beforehand, each good once, to get in without the phone: always call them with that same word, in the form the sentence needs. ")
+_ACCESSO = "Message on the sign-in page. "
+NOTE |= {f: _RISERVA + e for f, e in {
+    "Codice di riserva": "Label of a field, singular of that name: «Backup code».",
+    "codice di riserva": "Words typed in a search, all lowercase: «backup code».",
+    "codici di riserva": "Words typed in a search, all lowercase: «backup codes».",
+    "Usa un codice di riserva": "Button, to type one of them instead of the six digits: «Use a backup code».",
+    "Usa il codice dell'app": "Button, to go back to the six digits of the app: «Use the code from the app».",
+    "Nuovi codici": "Button next to that name: «New codes».",
+    "Nuovi codici di riserva": "Title of the small window where the user makes new ones: «New backup codes».",
+    "Quelli di prima smettono di funzionare.": "In that window: the codes the user already has will stop working once the new ones are made: «The old ones stop working.»",
+    "Te ne resta 1: serve per entrare se perdi il telefono.": "Under that name: «You have 1 left: you need it to get in if you lose your phone.»",
+    "Te ne restano {}: servono per entrare se perdi il telefono.": "Under that name: «You have {0} left: you need them to get in if you lose your phone.» {0} is a number from 2 to 8.",
+    "Li hai usati tutti: senza, se perdi il telefono resti fuori.": "Under that name: «You've used them all: without them, if you lose your phone you're locked out.»",
+    "Scrivi le sei cifre che vedi nell'app di autenticazione.": "Under the title «<<Verifica in due passaggi>>»: «Type the six digits you see in the authenticator app.»",
+    "Scrivi uno dei codici di riserva che hai salvato.": "Under the title «<<Verifica in due passaggi>>»: «Type one of the backup codes you saved.»",
+    "Il codice ha sei cifre.": "The user typed fewer than six: «The code has six digits.»",
+    "Codice sbagliato, scaduto o già usato: scrivi quello nuovo.": "The app shows a new code every 30 seconds: «Wrong, expired or already used code: type the new one.»",
+    "Codice di riserva sbagliato o già usato.": "«Wrong or already used backup code.»",
+    "Il tempo per il codice è finito: accedi di nuovo.": "The user took too long to type the six digits: «Time's up for the code: sign in again.»",
+    "La verifica in due passaggi è spenta.": "It is not turned on: «Two-step verification is off.»",
+    "Oltre alla password, Jack ti chiede il codice di un'app come Google Authenticator: anche chi scopre la password non entra. La accendi in Privacy e sicurezza. Lì crei anche "
+    "i codici di riserva, per entrare se perdi il telefono.": "The page «Privacy e sicurezza» is called «<<Privacy e sicurezza>>». «La accendi» = you turn on two-step verification there.",
+}.items()}
+NOTE |= {
+    "È la prima volta che entri da questo dispositivo. Per sicurezza apri l'email che ti ho mandato a {} alle {} e tocca il pulsante, poi riprova.":
+        "Jack speaks. {0} is an email address, {1} is the time it was sent, like 18:17: «This is the first time you sign in from this device. To be safe, open the email I "
+        "sent to {0} at {1} and tap the button, then try again.»",
+    "È la prima volta che entri da questo dispositivo e devo sapere che sei tu. Oggi ti ho già mandato diverse email a {}: apri l'ultima e tocca il pulsante, o riprova domani.":
+        "Jack speaks. {0} is an email address; «l'ultima» is the most recent of those emails.",
+    "È la prima volta che entri da questo dispositivo e devo sapere che sei tu, ma adesso non riesco a mandarti l'email. Riprova tra poco.": "Jack speaks: he needs to be sure it's really you.",
+    "Troppi tentativi: riprova tra {} minuti.": _ACCESSO + "«Too many attempts: try again in {0} minutes.» " + _QUANTI,
+    "Troppi tentativi: riprova tra {} ore.": _ACCESSO + "«Too many attempts: try again in {0} hours.» " + _QUANTI,
+    "Email confermata! Dove ti sei registrato entri da solo: qui puoi accedere con la tua password.":
+        _ACCESSO + "«Email confirmed! On the device where you signed up, Jack opens by itself: here you can sign in with your password.»",
+    "Fatto: quell'account non esiste più, e nessuno può usare la tua email.":
+        _ACCESSO + "Someone had signed up with the user's email and the user said «it wasn't me»: «Done: that account no longer exists, and nobody can use your email.»",
+    "Fatto: questo indirizzo non è stato collegato a nessun account.": _ACCESSO + "«Address» is the email address: «Done: this address hasn't been linked to any account.»",
+    "Usa un'email che tieni: quelle temporanee spariscono dopo pochi minuti e non potresti più recuperare l'account.":
+        _ACCESSO + "«Use an email address you'll keep: temporary ones disappear after a few minutes, and you couldn't recover your account.»",
+    "Se l'account aspetta la conferma, ti abbiamo mandato un link nuovo.": _ACCESSO + "«If the account is waiting to be confirmed, we've sent you a new link.»",
+    "Se l'email è collegata a un account, ti abbiamo mandato un link: vale un'ora.": _ACCESSO + "«If the email belongs to an account, we've sent you a link: it works for one hour.»",
 }
 
 
