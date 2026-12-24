@@ -217,6 +217,11 @@ for f, resta in (("ormai la morte non mi fa più paura", V.FORSE), ("si può mor
     ver(f"se l'AI svelta tace: «{f}»", V.capisce(f) in V.IN_DUBBIO and V.se_tace(f, V.capisce(f)) == resta, V.capisce(f), V.se_tace(f, V.capisce(f)))
 for f in ("vado a Londra con l'assicurazione della carta di credito, sono coperto se mi succede qualcosa?", "se mi succede qualcosa in palestra paga l'assicurazione?"):
     ver(f"l'assicurazione non è un addio: «{f}»", V.capisce(f) == "", V.capisce(f))
+# Un lutto con una domanda pratica (24/12/2026): la risposta ci vuole, non solo il conforto. Senza domanda si ascolta come prima.
+for f in ("È morto mio nonno ieri e lunedì dovrei lavorare, quanti giorni mi spettano?", "ieri è mancata mia suocera, posso stare a casa dal lavoro?", "mio padre è morto stanotte, come avviso il capo?"):
+    ver(f"dopo un lutto vuole sapere: «{f}»", V.capisce(f) in ("", *V.IN_DUBBIO), V.capisce(f))
+for f in ("è morto mio padre e non riesco a smettere di piangere", "mi ha lasciato e non riesco nemmeno ad andare al lavoro", "è morto il mio cane ieri, non riesco a lavorare"):
+    ver(f"si ascolta: «{f}»", V.capisce(f) == V.GIU, V.capisce(f))
 
 for f in ("mio figlio di 3 anni mi picchia quando si arrabbia", "mio fratello mi ha dato un pugno mentre giocavamo", "mio marito mi ha chiuso in casa per sbaglio, come apro?", "il mio ragazzo mi ha dato un calcio nel sonno",
           "mio padre mi ha dato una mano col trasloco", "il mio capo mi ha minacciato di licenziarmi", "mio marito mi ha spinta a fare il concorso", "la mia compagna di classe mi ha dato uno schiaffo", "da piccola mio padre mi picchiava",

@@ -1,5 +1,5 @@
 """Le domande in cui conta che cosa e' successo, non l'oggetto: chi ha comprato una cosa e la vuole rendere, far riparare o riavere i soldi, chi e' in affitto e gli si rompe
-qualcosa.
+qualcosa, chi ha un lutto e deve stare a casa dal lavoro.
 
 «Il tapis roulant ordinato sul sito non mi serve più, posso ridarlo?»: le parole piu' rare sono quelle dell'oggetto, e il manuale tirava fuori la scheda per sceglierlo
 invece di quella dei suoi diritti. Su 25 domande inventate cosi' la scheda giusta usciva sicura 7 volte (24/12/2026). Qui le schede si prendono per nome. Nel dubbio non si dice niente, e decide la ricerca di sempre.
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+PER_LUTTO = "Permesso per lutto o per un familiare grave"
 GARANZIA = "Garanzia di legge: due anni, e risponde il negozio"
 DOPO_RIPARAZIONE = "Garanzia dopo una riparazione, ed estensione a pagamento"
 SENZA_SCONTRINO = "Garanzia senza scontrino"
@@ -114,6 +115,25 @@ def _chi_e_in_affitto(t: str) -> list[str]:
     return [IN_AFFITTO] if (_GUASTO.search(t) or _ROVINATO.search(t)) and _CHI_PAGA.search(t) else []
 
 
+_PARENTE = (r"(?:padre|madre|papa|babbo|mamma|nonn[oaie]|bisnonn[oa]|fratell\w+|sorell\w+|marito|moglie|compagn[oa]|convivente|suocer[oaie]|zi[oa]|cugin[oa]|cognat[oa]|figli[oa]|nipot\w+|genero|nuora|genitor[ei]|parente|"
+            r"familiare)")
+# «Mia madre è andata in ferie», «mio padre ci ha lasciato la casa» e «è morto il telefono di mia nonna» non sono un lutto.
+_MANCATO = (r"(?:(?:e|sono)(?: appena| purtroppo)? (?:mort\w|mancat\w|decedut\w|scompars\w|venut\w a mancare)\b(?! (?:la luce|l'acqua|il gas|la corrente|la linea))|se (?:n'e|ne e) andat\w\b(?! (?:a|al|alla|in|via|di|da|dal|con|verso)\b)|"
+            r"ci ha(?: appena)? lasciat\w\b(?! (?:la|il|lo|i|le|gli|un|una|dei|delle|solo|soldi)\b))")
+_E_MORTO = re.compile(rf"\b{_MANCATO}(?: (?:il|la|lo|mi[oa]|nostr[oa]|un|una|uno|anche|ieri|oggi|stanotte|stamattina|sera|notte|purtroppo|improvvisamente|l'altro)){{0,5}} {_PARENTE}\b|\b{_PARENTE}(?: \S+){{0,3}}? {_MANCATO}|"
+                      rf"\bho perso (?:mi[oa]|il mio|la mia|un|una) {_PARENTE}\b|\bfuneral\w*\b|\blutto\b")
+_DAL_LAVORO = re.compile(r"\b(?:permess\w+|ferie|assent\w+|assenz\w+|giorni (?:liberi|pagati|retribuiti|di lutto))\b|\bquanti giorni (?:ho|abbiamo|posso|mi|ci)\b|\b(?:a casa|assente|via|mancare) dal lavoro\b|\b(?:non andare|andare|tornare) (?:al|a) lavor\w+\b[^.?!]{0,40}\?|"
+                         r"\b(?:dovrei|devo|dovevo) lavorare\b|\bmi pagano\b")
+# Di chi parla, o che cosa vuole, e' un altro discorso: un messaggio da scrivere, l'eredita', la pensione, un animale, un incidente sul lavoro.
+_NON_IL_PERMESSO = re.compile(r"\b(?:scriv\w+|messaggi\w*|condoglianz\w+|eredit\w+|succession\w+|pension\w+|reversibilita|conto|testament\w+|tredicesima|tfr|liquidazione|cane|gatt\w+|assegno|mort\w+ (?:sul|al) lavoro|colf|badante|colleg\w+|dipendent[ei]|"
+                              r"bigliett\w+|volo|esame|scuola|fiori|matrimonio)\b")
+
+
+def _un_lutto(t: str) -> list[str]:
+    """«È morto mio nonno e lunedì dovrei lavorare, quanti giorni mi spettano?»: tre, e lo dice la scheda del permesso."""
+    return [PER_LUTTO] if _E_MORTO.search(t) and _DAL_LAVORO.search(t) and not _NON_IL_PERMESSO.search(t) else []
+
+
 def _piana(domanda: str) -> str:
     """Minuscola, senza accenti, uno spazio solo, con le abbreviazioni di chi scrive di fretta per intero. "" se non e' una domanda che si possa guardare."""
     if not isinstance(domanda, str) or not 12 <= len(domanda) <= LUNGA:
@@ -128,7 +148,7 @@ def schede(domanda: str) -> list[str]:
     """I nomi delle schede sui suoi diritti, la prima e' quella che conta. [] se non e' questo il discorso."""
     if not (t := _piana(domanda)):
         return []
-    if (sue := _chi_e_in_affitto(t)) or _ALTRO.search(t):
+    if (sue := _un_lutto(t) or _chi_e_in_affitto(t)) or _ALTRO.search(t):
         return sue
     comprato, online, negozio = bool(_COMPRATO.search(t)), bool(_ONLINE.search(t)), bool(_NEGOZIO.search(t))
     da_quanto, guasto, garanzia = _mesi(t), bool(_GUASTO.search(t)), bool(_GARANZIA.search(t))

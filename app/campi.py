@@ -351,6 +351,7 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     # --- domanda
     (DOMANDA, 4, r"\b(?:cos'?e|cosa (?:e|sono)|chi (?:e|era|erano|sono|ha (?:inventat\w+|scritt\w+|scopert\w+|fondat\w+|dipint\w+))|perche|come mai|come funzion\w+|spieg(?:a\w*|hi)|cosa significa|che (?:significa|vuol dire|differenza)|differenz\w+ (?:tra|fra)|capitale (?:di|del|della|dell')|quando (?:e|sono) (?:nat\w|mort\w|stat\w|iniziat\w|finit\w)|dove si trova|quant[oaie] (?:e grande|e alt\w|e lontan\w|dista|pesa|dura|vive|ci sono)|e vero che|esist\w+|storia (?:di|del|della)|what is|who is|why|porque|por que|que es|pourquoi|qu'est|warum|was ist|wer war)\b"),
     (DOMANDA, 5, r"\b(?:da dove (?:viene|vengono|nasce|deriva|arriva)|era (?:davvero|veramente)|e davvero|mi (?:e venut\w|viene) un dubbio|mi sono sempre chiest\w|per curiosita|chissa (?:perche|come))\b"),
+    (DOMANDA, 9, r"\bquant[ie] (?:giorni|ore|mesi|settimane|ferie)\b(?: \S+){0,4}? (?:spett\w+|tocc(?:a|ano)|diritto)\b"),   # «lunedì dovrei lavorare, quanti giorni mi spettano?»: un fatto, non una scelta
 ]
 _PRECEDENZA = (TRADUZIONE, CODICE, RIASSUNTO, AZIONE, TESTO, CONTI, DELICATO, DECISIONE, IDEE, ATTUALITA, PROCEDURA,
                CHIACCHIERA, DOMANDA)
