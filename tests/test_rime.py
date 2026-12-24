@@ -122,5 +122,22 @@ COL_CONSIGLIO = "Ecco la poesia:\n\nCara nonna Rosa, oggi è la tua festa\nti po
 rifatta = rime.al_posto(COL_CONSIGLIO, "Nonna Rosa, che bella festa,\ncon un fiore sulla testa.")
 chk("rifacendo i versi il consiglio chiesto insieme resta", "cornice con le foto" in rifatta and "tavolo" not in rifatta and "sulla testa" in rifatta, rifatta)
 
+# Le filastrocche per imparare un elenco: ci sono tutti i nomi, in ordine, e quelle piu' chieste le sa il programma (24/12/2026)
+for f in ("filastrocca per imparare i giorni della settimana", "mi scrivi una filastrocca sui mesi dell'anno per i bambini?", "filastrocca sui numeri da 1 a 10", "inventa una filastrocca con le vocali per mia figlia", "una filastrocca sulle quattro stagioni"):
+    r = rime.pronta(f)
+    trovato = rime._elenco(f)
+    chk(f"pronta e completa: {f}", r.startswith("```testo\n") and rime.ci_sono_tutti(trovato[1], r) and rime.stonati(trovato[2])[0] == [] and not rime.semplice(f), r)
+    chk(f"a voce senza riquadro: {f}", rime.pronta(f, vocale=True) and "`" not in rime.pronta(f, vocale=True) and "\n\n" not in rime.pronta(f, vocale=True))
+    chk(f"la seconda volta ne scrive un'altra: {f}", rime.pronta(f, [{"role": "assistant", "content": r}]) == "")
+for f in ("filastrocca sui giorni della settimana con i nomi degli animali", "filastrocca dei mesi per la recita con 12 bambini", "scrivi una filastrocca sui giorni della settimana e mandala a Marta", "filastrocca sui pianeti"):
+    chk(f"la scrive l'AI, con l'elenco accanto: {f}", rime.pronta(f) == "" and "senza saltarne nessuno" in rime.nota(f) and not rime.semplice(f), rime.nota(f))
+for f in ("che giorni della settimana ci sono?", "una filastrocca per i 7 giorni di vacanza al mare", "filastrocca sui numeri romani", "poesia in rima per i mesi passati insieme a Marta", "come si imparano i mesi dell'anno?"):
+    chk(f"non e' un elenco da imparare: {f}", rime._elenco(f) is None and rime.pronta(f) == "")
+MONCA = "```testo\nIl lunedì si va a scuola,\nil martedì la palla vola.\n\nMercoledì e giovedì,\npoi arriva venerdì.\n```\n\nVuoi che la colori?"
+giorni = "filastrocca sui giorni della settimana con la palla"
+chk("se ne manca uno arriva quella completa, e il resto resta", rime.ci_sono_tutti("lunedì, sabato, domenica", rime.completa(giorni, MONCA)) and rime.completa(giorni, MONCA).endswith("Vuoi che la colori?"), rime.completa(giorni, MONCA))
+INTERA = MONCA.replace("poi arriva venerdì.", "e poi venerdì.\n\nSabato gioco in cortile,\ndomenica dormo nel fienile.")
+chk("se ci sono tutti non si tocca", rime.completa(giorni, INTERA) == INTERA and rime.completa("filastrocca sul gatto", MONCA) == MONCA and rime.completa(giorni, "Come la vuoi, lunga o corta?") == "Come la vuoi, lunga o corta?")
+
 print("tutto ok" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

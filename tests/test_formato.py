@@ -117,7 +117,7 @@ da = time.perf_counter()
 for strano in ("non " * 5000 + "?", "se non " * 3000, "è vietato " * 3000 + "?", "\n?" * 4000, "e " * 5000 + "non?", "una cosa " * 3000 + "non?"):
     N(strano)
 chk("veloce anche coi testi strani (si' o no)", time.perf_counter() - da < 0.5, round(time.perf_counter() - da, 2))
-chk("la nota arriva a chi risponde, scritto e a voce", "formato.nota(chiesto, campo)" in router and "nota=certi + formato.si_o_no(chiesto)" in router)
+chk("la nota arriva a chi risponde, scritto e a voce", "formato.nota(chiesto, campo, lettera and not dillo)" in router and "nota=certi + formato.si_o_no(chiesto)" in router)
 
 # Quando la prima parola dice il contrario della frase, si toglie la parola: la frase resta, ed e' giusta.
 P = formato.prima_parola
@@ -182,6 +182,8 @@ for frase_ in ("whatsapp su tablet: come faccio", "avviso bonario a rate", "la p
 # Quello che il programma sa gia' della risposta (24/12/2026): la lunghezza la prova test_misura.py.
 chk("ogni campo ha la sua nota", formato.nota("è vietato? massimo 30 parole", campi.TESTO).count("Al massimo 30") == 1 and "«Sì»" in formato.nota("è vietato fumare qui?", campi.DOMANDA)
     and formato.nota("è vietato fumare qui?", campi.TRADUZIONE) == "" == formato.nota("è vietato fumare qui?", campi.TESTO))
+chk("per una lettera che ha delle regole, prima del testo c'e' posto per dirle", "prima del blocco" in formato.nota("scrivimi la disdetta della palestra", campi.TESTO, True)
+    and "prima del blocco" not in formato.nota("scrivimi la disdetta della palestra", campi.TESTO) + formato.nota("scrivimi la disdetta della palestra", campi.DOMANDA, True))
 chk("a una domanda la misura solo se e' della risposta", "Circa 50 parole" in formato.nota("spiegami l'inflazione in 50 parole", campi.DOMANDA) and "Al massimo 5 righe" in formato.nota("cos'è lo spread? massimo 5 righe", campi.DOMANDA)
     and formato.nota("la tesina deve avere almeno 2000 parole, quanto ci metto?", campi.DOMANDA) == "" == formato.nota("quante parole ha una pagina, circa 300 parole?", campi.DOMANDA))
 A = formato.vuole_altra_forma
@@ -257,6 +259,10 @@ for f, solo in (("riassumi questo articolo https://www.esempio.it/2026/12/20/un-
                 ("Traduci in inglese: ci vediamo domani alle otto davanti alla stazione", True), ("riassumi i miei appunti: la cellula è formata da nucleo, citoplasma e membrana", True), ("riassumi questa mail: Gentile cliente, la informiamo che il servizio sarà sospeso", True),
                 ("metti in ordine alfabetico: Marta, Luca, Anna, Giovanni, Bea", True), ("metti in tabella: Marta 30, Luca 25, Anna 41, Gino 18", True), ("dividi in paragrafi: ieri siamo andati al mare poi è piovuto e siamo tornati a casa", True)):
     chk(f"{'lavora sul suo testo' if solo else 'servono gli strumenti'}: {f}", formato.senza_strumenti(f, []) == solo)
+for a, b in (("```Oggetto: Disdetta\n\nCiao, sabato non vengo.```", "```testo\nOggetto: Disdetta\n\nCiao, sabato non vengo.\n```"), ("```testo Ciao, non vengo.```\n\nVa bene?", "```testo\nCiao, non vengo.\n```\n\nVa bene?"),
+             ("```testo\nCiao\nA presto```", "```testo\nCiao\nA presto\n```"), ("```python\nprint(1)\n```", "```python\nprint(1)\n```"), ("```sql SELECT 1```", "```sql SELECT 1```"), ("Usa ```testo``` cosi'", "Usa ```testo``` cosi'"),
+             ("```\nUna riga\n```\nCiao ```", "```\nUna riga\n```\nCiao ```")):
+    chk(f"le virgolette del blocco sulla loro riga: {a[:30]!r}", formato.blocchi_a_capo(a) == b, formato.blocchi_a_capo(a))
 for a, b in (("Da 1,5€ a 2,5€ al pezzo", "Da 1,50€ a 2,50€ al pezzo"), ("da 1,5 a 2,5 € al pezzo", "da 1,5 a 2,5 € al pezzo")):
     chk(f"i centesimi di un prezzo che va da a: {a}", formato._centesimi(a) == b, formato._centesimi(a))
 chk("«1. gennaio» non e' un elenco di un punto", formato._un_passo_solo("1. gennaio è festa") == "1. gennaio è festa" and formato._un_passo_solo("1. 126 € ÷ 4 = 31,50 €") == "126 € ÷ 4 = 31,50 €")

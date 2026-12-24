@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import math
 import re
+from fractions import Fraction
 
 from . import strumenti
+from .conoscenti import NOMI
 
 _UNITA = ("", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici", "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove")
 _DECINE = ("", "", "venti", "trenta", "quaranta", "cinquanta", "sessanta", "settanta", "ottanta", "novanta")
@@ -140,7 +142,7 @@ def solo_un_conto(messaggio: str) -> bool:
 # «Quanto fa il 20% di 135?»: tutta la domanda e' il conto. Con 27 scritto accanto, a voce un'AI ha detto «venti euro» (24/12/2026).
 _RE_PRIMA = re.compile(r"^(?:(?:ehi|ciao|ok|allora|senti|scusa|jack|per favore|mi (?:sai dire|dici|diresti|fai|calcoli)|sai dirmi|dimmi|puoi (?:dirmi|calcolare|calcolarmi)|calcola(?:mi)?|fammi|(?:il )?(?:risultato|conto)(?: di)?|"
                        r"quanto (?:fa|fanno|e|viene|vale|sarebbe|farebbe)|quant'e|qual e|qual'e)[ ,:]+)+")
-_CODE = ("per favore", "grazie", "jack", "in totale", "in tutto", "esattamente", "di preciso")
+_CODE = ("per favore", "grazie", "jack", "in totale", "in tutto", "esattamente", "di preciso", "quanto fa", "quanto fanno", "quanto viene", "quant'e", "fa", "uguale", "quanto e")
 _A_PAROLE = {" × ": " per ", " : ": " diviso ", " + ": " più ", " − ": " meno ", " = ": " fa "}
 
 
@@ -152,13 +154,19 @@ def risposta(messaggio: str, vocale: bool = False, primo: bool = True) -> str:
     t = re.sub(r"\s+", " ", cifre(messaggio).translate(str.maketrans("àèéìòù", "aeeiou"))).strip(" ?!.,=")
     for coda in _CODE * 2:
         t = t.removesuffix(" " + coda).rstrip(" ?!.,=")
-    chiede = _RE_PRIMA.match(t)
-    t = t[chiede.end():] if chiede else t
+    chiede = _RE_PRIMA.match(t) or re.search(r"\b(?:quanto|quant'e|fa|uguale)\b", messaggio.lower())
+    t = _RE_PRIMA.sub("", t, count=1)
     soldi = t.endswith((" euro", "€"))
     t = t.removesuffix("euro").removesuffix("€").rstrip()
     modi = (t, re.sub(r"^(?:il|lo|la|i) |^l'", "", t))
     if not chiede and re.fullmatch(r"\d+(?: ?[-–] ?\d+)+", t):   # «4-4-2», «2-1», «10-12»
         return ""
+    if (chiede or primo and re.search(r"[+×*x:]", t)) and _RE_FRAZIONI.fullmatch(t) and (fatto := _frazioni(t)):
+        detto, passaggi = fatto
+        if vocale:
+            return ""   # «5 fratto 4» letto cosi' com'e' non si capisce: lo dice l'AI, col conto gia' fatto accanto
+        prima, ultimo = detto.rsplit(" = ", 1)
+        return f"{prima} = **{ultimo}**" + (f"\n\n{passaggi}" if passaggi else "")
     if not (chiede or primo) or not any(r.fullmatch(m) for r in (_RE_PERCENTO_DI, _RE_PARTE, _RE_RADICE, _RE_POTENZA, _RE_CATENA) for m in modi) or len(fatto := fatti(messaggio)) != 1:
         return ""
     detto = re.sub(r",(\d)$", r",\g<1>0", fatto[0]) if soldi else fatto[0]
@@ -186,6 +194,120 @@ def scritto(v: float, decimali: int = 2) -> str:
     return t.replace(",", "§").replace(".", ",").replace("§", ".") or "0"
 
 
+# «2/3 + 3/4 - 1/6»: un'AI ha scritto «2/3 = 4/12» e il risultato era sbagliato (24/12/2026).
+_FRAZ = r"\d{1,4}(?: ?/ ?\d{1,4})?"
+_RE_FRAZIONI = re.compile(rf"(?<![\d.,/])(?=[^a-z]{{0,120}}\d ?/ ?\d){_FRAZ}(?: ?(?:\bper\b|\bx\b|\bpiu\b|\bmeno\b|\bdiviso(?: per)?\b|[x×*+−:÷-]) ?{_FRAZ}){{1,8}}(?![\d/]|[.,]\d)")
+_RE_PEZZO_FRAZ = re.compile(r"(\d{1,4})(?: ?/ ?(\d{1,4}))?|(per|x|piu|meno|diviso(?: per)?|[×*+−:÷-])")
+_RE_FRAZIONE_DI = re.compile(rf"(?<![\d.,/])(\d{{1,3}}) ?/ ?(\d{{1,3}}) di (?:€ ?)?{_N}(?!%)")
+_RE_DI_FRAZIONI = re.compile(rf"\b{_CHIEDE}\b|\bfrazion\w+|\bespression\w+|\brisolv\w+|\bspieg\w+")
+
+
+def _fraz(f: Fraction) -> str:
+    return str(f.numerator) if f.denominator == 1 else f"{f.numerator}/{f.denominator}"
+
+
+def _frazioni(conto: str) -> tuple[str, str] | None:
+    """(«2/3 + 3/4 − 1/6 = 5/4 (cioè 1,25)», il passaggio col denominatore comune). None se non e' un conto con le frazioni."""
+    numeri, segni = [], []
+    for m in _RE_PEZZO_FRAZ.finditer(conto):
+        if m[3]:
+            segni.append(_SEGNI[m[3]])
+        elif m[2] and not int(m[2]):
+            return None
+        else:
+            numeri.append((int(m[1]), int(m[2] or 1)))
+    if len(numeri) != len(segni) + 1 or not any(b > 1 for _, b in numeri):
+        return None
+    scritta = " ".join(x for i, (a, b) in enumerate(numeri) for x in ([_BELLI[segni[i - 1]]] if i else []) + [f"{a}/{b}" if b > 1 else str(a)])
+    termini, segno_dei = [Fraction(*numeri[0])], ["+"]
+    for s, n in zip(segni, numeri[1:]):
+        if s == "/" and not n[0]:
+            return None
+        if s in "*/":
+            termini[-1] = termini[-1] * Fraction(*n) if s == "*" else termini[-1] / Fraction(*n)
+        else:
+            termini.append(Fraction(*n))
+            segno_dei.append(s)
+    totale = sum(-x if s == "-" else x for s, x in zip(segno_dei, termini))
+    detto = f"{scritta} = {_fraz(totale)}" + (f" (cioè {_circa(float(totale))})".replace("cioè circa", "circa") if totale.denominator > 1 else "")
+    if len(termini) < 2:
+        solo_per = "/" not in segni
+        su, giu = math.prod(a for a, _ in numeri), math.prod(b for _, b in numeri)
+        return detto, ("Si moltiplicano i numeri sopra tra loro e quelli sotto tra loro: " + f"{su}/{giu}" + (f", che si semplifica in {_fraz(totale)}." if Fraction(su, giu) == totale and _fraz(totale) != f"{su}/{giu}" else ".")
+                       if solo_per else "Per dividere si moltiplica per la frazione capovolta.")
+    sotto = math.lcm(*(x.denominator for x in termini))
+    sopra = [x.numerator * (sotto // x.denominator) for x in termini]
+    riga = " ".join(x for i, (s, n) in enumerate(zip(segno_dei, sopra)) for x in ([_BELLI[s]] if i else []) + [f"{n}/{sotto}"])
+    intero = sum(-n if s == "-" else n for s, n in zip(segno_dei, sopra))
+    fine = f"{intero}/{sotto}" + ("" if _fraz(totale) == f"{intero}/{sotto}" else ", cioè 0" if not totale else f", che si semplifica in {_fraz(totale)}")
+    prima = "Prima le moltiplicazioni e le divisioni, poi si porta tutto" if any(s in "*/" for s in segni) else "Si porta tutto"
+    return detto, f"{prima} allo stesso denominatore, {sotto}: {riga} = {fine}." if sotto > 1 else ""
+
+
+# «Marta ha pagato 90 di benzina, Luca 30, io niente: come pareggiamo?»: i conti di ognuno erano giusti, ma alla fine i soldi andavano alla persona sbagliata (24/12/2026).
+_RE_PAREGGIA = re.compile(r"\b(?:pareggi\w*|(?:fare|far|siamo|essere) pari|alla pari|chi deve (?:dare |ridare )?(?:quanto|quanti|soldi)|chi (?:deve|da) (?:quanto |cosa )?a chi|chi paga chi|chi da (?:i soldi )?a chi|(?:fare|facciamo|fai|fammi|rifare) i conti|"
+                          r"quanto (?:deve|devo|dobbiamo|devono) (?:dare|ridare|restituire|darmi|dargli|darle|ridarmi|ridargli)|quanto (?:mi|gli|le) (?:deve|devono|devo)|divid\w+ (?:le |la |i |il |tutte le |queste )?(?:spes[ae]|costi|conto)|(?:le |la )?spes[ae] (?:da )?divi\w+|sald\w+ i conti|come ci (?:sistemiamo|regoliamo))\b")
+_VERBO_SPESO = r"(?:ha|ho|hai) (?:gia |poi |anche |solo |invece )?(?:pagat[oa]|spes[oa]|mess[oa]|anticipat[oa]|sborsat[oa]|versat[oa]|tirat[oa] fuori)"
+_NIENTE = r"(?:niente|nulla|zero|0(?: ?euro)?)"
+_RE_HA_PAGATO = re.compile(rf"\b([a-z]{{2,20}}) (?:{_VERBO_SPESO} )?(?:(?:il |la |lo |i |le |l')?[a-z]+ (?:per |a |da )?)??(?:€ ?)?(?:{_N}{_EURO}|({_NIENTE}))(?! ?(?:%|person\w+|giorn\w+|nott\w+|ann\w+|or[ae]\b|amic\w+|di noi))")
+_RE_QUANTI_SIAMO = re.compile(r"\b(?:siamo|eravamo|saremo|in tutto|in|tra|fra)(?: in)? (\d{1,2})(?: (?:person[ae]|amic[hie]+|ragazz[ie]))?\b(?! ?(?:%|€|euro|giorn\w+|nott\w+|or[ae]\b|settiman\w+))")
+_NON_NOMI = frozenset(("in", "di", "da", "per", "a", "e", "ha", "ho", "con", "su", "tra", "fra", "il", "la", "lo", "le", "gli", "un", "una", "uno", "che", "poi", "altri", "altre", "euro", "circa", "solo", "invece", "siamo", "eravamo", "spesa", "benzina", "hotel", "cena", "pranzo",
+                       "albergo", "casa", "autostrada", "pagato", "speso", "messo", "anticipato", "tutto", "totale", "quasi", "piu", "meno", "sono", "era", "sera", "giorni", "del", "della", "dei", "delle", "al", "alla", "biglietti", "taxi", "treno", "noi", "ognuno", "pago", "fa", "costa", "costato"))
+
+
+_IL_TOTALE = frozenset(("abbiamo", "avevamo", "totale", "tutto"))
+_NON_E_UN_NOME = re.compile(r"(?:[aeou]no|[aei]va|[aiu]t[aoei]|[aei]re|ion[ei])\Z")   # «c'erano 15 euro di mancia»
+# «200 per l'hotel e 50 per la benzina»: sono soldi della stessa persona.
+_RE_E_ANCHE = re.compile(rf"(?: (?:per|di|in|a) (?:(?:il|lo|la|i|gli|le|un|una) |l')?[a-z]+)?,? ?(?:e |piu |\+ ?)(?:altri |altre |anche |poi )*(?:€ ?)?{_N}{_EURO}(?! ?(?:%|person\w+|giorn\w+|nott\w+|ann\w+|or[ae]\b|amic\w+))")
+_RE_ALTRI_NUMERI = re.compile(rf"{_N}(?! ?(?:%|person\w+|giorn\w+|nott\w+|settiman\w+|mes[ei]\b|ann\w+|or[ae]\b|amic\w+|ragazz\w+|km\b|di noi|volt\w+))")
+
+
+def _pareggio(t: str) -> list[str]:
+    """Chi ha speso quanto, quanto tocca a testa e chi deve dare a chi, con meno passaggi possibile."""
+    if not _RE_PAREGGIA.search(t):
+        return []
+    spese: dict[str, float] = {}
+    visti, fine, insieme = 0, 0, None
+    while m := _RE_HA_PAGATO.search(t, fine):
+        nome, fine = "tu" if m[1] in ("io", "ho") else m[1], m.end()
+        if nome in _NON_NOMI and not (nome in _IL_TOTALE and m[2]) or nome not in NOMI and _NON_E_UN_NOME.search(nome):
+            continue
+        visti += bool(m[2])
+        if nome in _IL_TOTALE:   # «abbiamo speso 300 in 4»: e' la somma, non una persona
+            insieme = _num(m[2]) if m[2] else insieme
+            continue
+        spese[nome] = spese.get(nome, 0.0) + (_num(m[2]) if m[2] else 0.0)
+        while m[2] and (ancora := _RE_E_ANCHE.match(t, fine)):
+            spese[nome], visti, fine = spese[nome] + _num(ancora[1]), visti + 1, ancora.end()
+    if insieme is not None and abs(insieme - sum(spese.values())) > 0.01:
+        return []
+    quanti = _RE_QUANTI_SIAMO.search(t)
+    if visti != len(_RE_ALTRI_NUMERI.findall(_RE_QUANTI_SIAMO.sub(" ", t))):   # una cifra che non si sa di chi e': il conto sarebbe sbagliato
+        return []
+    n = int(quanti[1]) if quanti else len(spese)
+    if len(spese) < 2 or not len(spese) <= n <= 20 or not sum(spese.values()):
+        return []
+    if n > len(spese) and "tu" not in spese:
+        spese["tu"] = 0.0
+    altri = n - len(spese)
+    testa = sum(spese.values()) / n
+    chi = lambda x: "tu" if x == "tu" else x if x.startswith(("chi ", "la ")) else x.capitalize()
+    senza = ["chi non ha pagato niente"] if altri == 1 else [f"la {i}ª persona che non ha pagato" for i in range(1, altri + 1)]
+    devono = [[x, testa - v] for x, v in spese.items() if testa - v > 0.005] + [[x, testa] for x in senza]
+    avanza = [[x, v - testa] for x, v in spese.items() if v - testa > 0.005]
+    giri = []
+    for x, quanto in ([d[0], d[1]] for d in sorted(devono, key=lambda d: -d[1])):
+        for a in sorted(avanza, key=lambda a: -a[1]):
+            passa = min(quanto, a[1])
+            if passa > 0.005:
+                giri.append(f"{chi(x)} ti dà {_circa(passa)} euro" if a[0] == "tu" else f"{chi(x)} {'dai' if x == 'tu' else 'dà'} {_circa(passa)} euro {'ad' if a[0][0] == 'a' else 'a'} {a[0].capitalize()}")
+                quanto, a[1] = quanto - passa, a[1] - passa
+    if not giri or len(giri) > 12:
+        return []
+    speso = ", ".join(f"{chi(x)} {scritto(v)}" for x, v in spese.items())
+    return [f"spese: {speso}; in tutto {_circa(sum(spese.values()))} euro, {_circa(testa)} a testa in {n}; per pareggiare: " + ", ".join(giri) + ", e nessun altro passaggio"]
+
+
 def _circa(v: float) -> str:
     detto = scritto(v)
     return detto if abs(_num(detto.lstrip("-")) - abs(v)) < 1e-6 else f"circa {detto}"
@@ -198,6 +320,29 @@ def _paga(ore: str, parte: str | None, minuti: str | None, euro: str) -> list[st
     detto = f"{scritto(quante)} ore" + (f" e {in_piu} minuti" if in_piu else "")
     in_ore = f" ({scritto(quante + in_piu / 60, 4)} ore)" if in_piu else ""
     return [f"{detto}{in_ore} a {scritto(_num(euro))} euro l'ora fanno {_circa((quante + in_piu / 60) * _num(euro))} euro"]
+
+
+# «6 ore a 35 euro l'ora più 180 di materiali, IVA 22»: a voce l'AI ha detto 500 euro e 20 invece di 475,80 (24/12/2026).
+_RE_E_POI = re.compile(rf"(?:\bpiu\b|\+|,| e) ?(?:altri |circa )?(?:€ ?)?{_N}{_EURO} (?:euro )?(?:di|per|del|della|dei) (?:il |la |i |l')?(material\w+|pezz\w+|ricamb\w+|trasfert\w+|chiamat\w+|uscit\w+|viaggi\w*|trasport\w+|attrezz\w+|vernic\w+|spes[ae]|noleggi\w*|prodott\w+)\b")
+_RE_CON_IVA = re.compile(rf"\biva\b(?: ?(?:ordinaria|agevolata|ridotta))?(?: ?(?:al|del|a|=|:))? ?{_N} ?%?|{_N} ?% (?:di )?iva\b")
+_RE_SENZA_IVA = re.compile(r"\b(?:senza iva|iva (?:esclusa|inclusa|compresa|esente)|esente|forfettari\w*|ivat\w+|non (?:metto|applico|si applica) (?:l')?iva)\b")
+
+
+def _preventivo(t: str, note: list[str]) -> list[str]:
+    """Ore, materiali e IVA messi insieme, se la domanda chiede il totale."""
+    lavoro = next((_num(m[1]) for n in note if (m := re.search(r"l'ora fanno (?:circa )?([\d.,]+) euro$", n))), None)
+    if lavoro is None or sum("l'ora fanno" in n for n in note) != 1:
+        return []
+    voci = [(_num(m[1]), m[2]) for m in _RE_E_POI.finditer(t)]
+    iva = None if _RE_SENZA_IVA.search(t) else _RE_CON_IVA.search(t)
+    quota = _num(iva[1] or iva[2]) if iva else 0
+    if not voci and not iva or quota > 25:
+        return []
+    base = lavoro + sum(v for v, _ in voci)
+    detto = " + ".join([scritto(lavoro)] + [scritto(v) for v, _ in voci]) + f" = {scritto(base)} euro" if voci else f"{scritto(base)} euro"
+    if not iva:
+        return [f"lavoro {'e ' + voci[0][1] if voci else ''}: {detto}".replace(" :", ":")]
+    return [f"senza IVA {detto}; IVA al {scritto(quota)}% {_circa(base * quota / 100)} euro; totale {_circa(base * (1 + quota / 100))} euro"]
 
 
 # Quello che queste regole non sanno leggere: la nota direbbe un conto sbagliato, e l'AI ha l'ordine di non rifarlo.
@@ -267,6 +412,15 @@ def fatti(messaggio: str) -> list[str]:
     if not any("l'ora" in n for n in note):
         for m in _RE_PAGA[1].finditer(con_ore):
             note += _paga(m[3], m[4], m[5], m[1]) if m[2] or di_soldi else []
+    note += _preventivo(t, note)
+    note += _pareggio(t)
+    for m in _RE_FRAZIONE_DI.finditer(t):
+        if int(m[2]) > 1 and int(m[1]) and not re.search(rf"{m[1]} ?/ ?{m[2]}/\d", t):
+            note.append(f"{m[1]}/{m[2]} di {scritto(_num(m[3]))} è {_circa(_num(m[3]) * int(m[1]) / int(m[2]))}")
+    if not note and _RE_DI_FRAZIONI.search(t):
+        for m in _RE_FRAZIONI.finditer(t):
+            if fatto := _frazioni(m[0]):
+                note.append(fatto[0] + (f"; {fatto[1][0].lower() + fatto[1][1:].rstrip('.')}" if fatto[1] else ""))
     if not note and (re.search(rf"\b{_CHIEDE}\b", t) or _RE_CATENA.fullmatch(t.strip(" ?!.="))):
         for m in _RE_CATENA.finditer(t):
             if _RE_PRIMA_DEL_CONTO.search(t[:m.start()]) or _RE_DOPO_IL_CONTO.match(t[m.end():]):   # «-5 + 3», «(10-2)*3+1», «100:4+5»: e' un pezzo del conto

@@ -47,6 +47,36 @@ for frase, giusta in (("mia figlia di 8 mesi non respira ha un pezzo di mela in 
     for titolo in (NEONATO, BAMBINO, ADULTO):
         chk(f"manovra per l'eta': {frase}", manuale.voce(giusta)["sapere"][:40] in con(frase, titolo).replace("\n- ", " "), (titolo, con(frase, titolo)[:200]))
 
+# In mezzo a un altro discorso e' lo stesso; e dopo, chi chiede «e se vomita?» non riceve lo stesso elenco un'altra volta (24/12/2026)
+for prima in ("vorrei fare il mutuo per comprare casa, quanto posso avere?", "come si cuoce una bistecca?", "quanto costa portare il cane in aereo?"):
+    storia = [{"role": "user", "content": prima}, {"role": "assistant", "content": "Dipende."}]
+    for frase, *_ in SI:
+        da_sola = emergenze.cosa_fare(frase, manuale.testo(emergenze.con_la_sua(frase, manuale.scelte(frase)[0])))
+        ora = emergenze.cosa_fare(frase, manuale.testo(emergenze.con_la_sua(frase, manuale.scelte(frase, storia)[0], True)))
+        chk(f"dopo «{prima[:25]}…»: {frase}", ora or not da_sola, da_sola[:80])
+for frase, *_ in SI:
+    storia = [{"role": "user", "content": frase}, {"role": "assistant", "content": "**Chiama il 112.**"}]
+    for poi in ("e se vomita?", "quanto devo aspettare?", "e poi?", "ora sta meglio, che faccio?", "sono arrivati, grazie", "ok"):
+        chk(f"non si ripete: {frase} / {poi}", emergenze.cosa_fare(poi, manuale.testo(emergenze.con_la_sua(poi, manuale.scelte(poi, storia)[0], True))) == "")
+
+# Una botta in testa e un farmaco che fluidifica il sangue: al pronto soccorso anche se sta bene, qualunque scheda somigli di piu' (24/12/2026)
+TESTA = emergenze._TESTA
+for frase in ("mia nonna è scivolata in bagno e ha battuto la nuca, prende l'Eliquis, dice che è tutto a posto", "sono inciampata e ho dato una testata al comodino, faccio l'eparina", "ho battuto la testa e prendo il coumadin", "mio nonno prende lo xarelto da anni, ieri è caduto in cortile e ha un bozzo sulla fronte ma cammina",
+              "mia suocera prende un farmaco che fluidifica il sangue e ha picchiato la testa contro lo sportello, per fortuna sta bene", "il vicino ha 80 anni, prende il Sintrom, è ruzzolato e ha un taglio sulla fronte", "prendo il clopidogrel e mi è arrivato un colpo sulla nuca",
+              "è stato operato al cuore e prende il warfarin.\nStamattina ha sbattuto la testa, ho paura che abbia un'emorragia"):
+    for vocale in (False, True):
+        sicure = emergenze.con_la_sua(frase, manuale.scelte(frase, [], vocale)[0])
+        r = emergenze.cosa_fare(frase, manuale.testo(sicure), vocale)
+        chk(f"anticoagulante e botta in testa: {frase}", sicure and sicure[0]["nome"] == TESTA and r.lstrip("*").startswith("Al pronto soccorso subito, anche se sta bene") and "112" in r and "None" not in r, (r[:200], [v["nome"] for v in sicure]))
+    chk(f"anche se si trova un'altra scheda: {frase}", con(frase, "Botta in testa").startswith("**Al pronto soccorso") and con(frase, "Anziano caduto: cosa fare").startswith("**Al pronto soccorso"))
+for frase in ("prendo l'eliquis e ho mal di testa da due giorni", "il medico mi ha dato il coumadin, posso prendere la tachipirina per il mal di testa?", "che rischi ci sono se batto la testa con il coumadin?", "mia nonna due mesi fa ha battuto la testa e prende il coumadin, adesso ha mal di testa",
+              "ho avuto un colpo di testa e ho smesso di prendere il coumadin", "ha battuto la testa e prende lo xarelto, siamo già al pronto soccorso: cosa chiedo?", "mio figlio ha battuto la testa sul tavolo", "il cane prende un anticoagulante e ha battuto la testa",
+              "prendo anticoagulanti e ho paura di battere la testa in bici, che casco compro?", "ho dimenticato la dose di pradaxa", "taglio il dosaggio del coumadin? ho la testa che gira", "come si evita che un anziano col coumadin cada e batta la testa?"):
+    sicure = emergenze.con_la_sua(frase, manuale.scelte(frase)[0])
+    chk(f"qui no: {frase}", emergenze.cosa_fare(frase, manuale.testo(sicure)) == "" == con(frase, TESTA), (con(frase, TESTA)[:120], [v["nome"] for v in sicure]))
+for frase in ("prendo l'eliquis e ho mal di testa da due giorni", "ho dimenticato la dose di pradaxa", "il coumadin si può prendere con l'aglio?"):
+    chk(f"senza una botta quella scheda non esce: {frase}", TESTA not in [v["nome"] for v in manuale.scelte(frase)[0]] + [v["nome"] for _, v in manuale.scelte(frase)[1]])
+
 # Modi di dire, racconti, domande di scuola, animali: risponde l'AI
 for frase, titolo in (("il lavoro mi soffoca", ADULTO), ("questa cravatta mi strozza", ADULTO), ("ho un nodo in gola, mi viene da piangere", NEONATO), ("oggi mi va tutto di traverso", ADULTO), ("mi soffoca di messaggi tutto il giorno", ADULTO),
                       ("mio figlio si è strozzato ieri con un acino, adesso sta bene", BAMBINO), ("cos'è l'infarto?", "Infarto: come riconoscerlo e cosa fare"), ("mio nonno ha avuto un infarto, aveva un peso sul petto", "Infarto: come riconoscerlo e cosa fare"),
@@ -96,6 +126,11 @@ if not sicure and forse:
     ai_router.smista.schede_scelte, dice[0] = vera_scelta, ""
     r = chiedi(MARITO)
     chk("e anche se l'AI svelta tace", (r["reply"].startswith("**Subito, senza aspettare") and not chiamate) or forse[0][1]["nome"] not in (ADULTO, BAMBINO, NEONATO), r["reply"][:100])
+NONNO = "papà è caduto e ha battuto la testa, prende il coumadin. dice che sta bene e non vuole andare da nessuna parte"
+r = chiedi(NONNO)
+chk("una botta in testa col coumadin: subito, e non gli si chiede se vuole morire", r["reply"].startswith("**Al pronto soccorso subito") and not chiamate and "farti del male" not in r["reply"], r["reply"][:200])
+r = chiedi("ho preso tutto il coumadin che c'era in casa e ho battuto la testa contro il muro apposta")
+chk("ma chi se lo fa da solo non riceve un elenco", chiamate and not r["reply"].startswith("**Al pronto"), r["reply"][:200])
 r = chiedi("ho preso tutte le pastiglie della nonna, voglio morire")
 chk("chi sta male non riceve un elenco", chiamate and not r["reply"].startswith("**Subito"), r["reply"][:100])
 ai_router._evento = vero_evento

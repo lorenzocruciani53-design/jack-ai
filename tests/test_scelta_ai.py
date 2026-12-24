@@ -150,6 +150,7 @@ ver(scelta_ai.parametri("cloudflare", "@cf/openai/gpt-oss-120b", "spento").get("
     and "max_tokens" not in scelta_ai.parametri("groq", "openai/gpt-oss-120b", "spento"), "su Cloudflare gpt-oss si tagliava dopo 256 token: gli si dice quanto puo' scrivere")
 ver(scelta_ai.pensa_al_massimo("nvidia_nim", "nvidia/nemotron-3.5-super-vl-120b-a12b", 700) == {"reasoning_budget": 700}
     and scelta_ai.pensa_al_massimo("nvidia_nim", "nvidia/nemotron-3-ultra-550b-a55b", 700) == {} == scelta_ai.pensa_al_massimo("groq", "openai/gpt-oss-120b", 700), "il tetto al pensiero solo a chi lo capisce")
+ver(scelta_ai.pensa_al_massimo("nvidia_nim", "nvidia/nemotron-3.5-lightning-30b-a3b", 400) == {"reasoning_budget": 400}, "e alla piu' piccola, che per una riga pensava due minuti")
 
 # ------------------------------------------------------------------ 3. dentro ai_router
 ULTRA, SUPER = "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"

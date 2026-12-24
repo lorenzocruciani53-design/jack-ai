@@ -119,9 +119,10 @@ Niente formule LaTeX. Dopo il risultato fermati: un'altra frase solo se c'e' un 
 Chiudi con una frase: la cosa da controllare prima di decidere.""",
     campi.TESTO: """Subito il testo pronto da copiare, in un blocco che comincia con ```testo e finisce con ```.
 Una versione sola, niente frasi prima del blocco. Se e' una mail la prima riga e' «Oggetto: ...».
-Usa solo quello che ha detto l'utente, senza aggiungere nomi, motivi, condizioni (prezzo trattabile, avvertimenti, promesse), mesi, anni o giorni della settimana, e scrivilo in modo che si possa mandare cosi' \
-com'e': quello che non sai si gira con parole che vanno bene lo stesso («al più presto», «nei prossimi giorni»). Tra [parentesi quadre] solo un \
-dato senza cui il testo non sta in piedi: un nome, un importo, una data. In una storia o in una favola invece i nomi li inventi tu: mai parentesi.
+Usa solo quello che ha detto l'utente, senza aggiungere nomi, motivi, condizioni (prezzo trattabile, promesse), mesi, anni o giorni, e scrivilo in modo che si possa mandare cosi' \
+com'e': quello che non sai si gira («al più presto»). Tra [parentesi quadre] solo un dato senza cui il testo non sta in piedi: un nome, un importo, una data. In una storia o in una \
+favola invece i nomi li inventi tu: mai parentesi.
+Il tono mettilo tu: un post o un annuncio comincia con una frase che invoglia e chiude con un invito («Vi aspettiamo!»), una mail ha saluto e firma.
 Dopo il blocco niente altro, a meno che manchi un dato importante: allora una frase.""",
     campi.TRADUZIONE: """Prima riga: solo la traduzione, la piu' naturale, tutta in grassetto.
 Poi niente altro: niente sinonimi, varianti o consigli di stile. Una riga in piu' solo se l'ha chiesta (come si pronuncia, quando si usa, che cosa si risponde) \
@@ -238,6 +239,21 @@ di cambiarlo o lo voglia formale (allora Lei, un saluto e una chiusura).
 Piu' gentile, educato, calmo: via accuse, insulti, ironia e minacce, anche velate («vado dall'avvocato», «chiamo i vigili», «sarò costretto a…»); la stessa cosa si chiede \
 con un per favore, e la scadenza che c'era resta.
 Piu' corto: via i giri di parole, non i fatti. Piu' semplice: parole di tutti i giorni, frasi brevi."""
+# «Come lo dico a mia madre?»: prima arrivava solo una lettera da copiare. «C'è qualcosa che non torna?»: arrivava il riassunto (voti del 24/12/2026).
+_COME_DIRLO = """Prima riga: il consiglio piu' importante, in una frase: quando, dove e come dirlo (di persona, con calma, se e' una cosa seria o qualcuno a cui vuole bene).
+Poi 2 o 3 punti «- », una frase l'uno: con che cosa cominciare, che cosa evitare, che cosa fare se ci resta male.
+Poi le parole da dire a voce, dopo «Puoi dire così:», in una riga che comincia con «> »: da 2 a 4 frasi semplici, come parlerebbe lui, con quello che ha raccontato e niente di inventato."""
+_CHE_NON_TORNA = """Prima riga: quante cose non tornano, in una frase (se torna tutto dillo, e basta).
+Poi un punto «- » per ognuna: le due cose scritte che non vanno d'accordo, copiate coi loro numeri, date od orari, e perche' non possono stare insieme. Prima di scriverla rifai \
+il conto o rimetti in fila gli orari: se torna, non metterla.
+Niente pareri su stile, prezzi o cose che mancano, se non li ha chiesti. Chiudi con una frase: che cosa chiedere o correggere per prima."""
+
+
+def speciale(domanda: str) -> str:
+    """La forma per due richieste che nessun campo da solo capisce. "" se non e' una di quelle."""
+    return _CHE_NON_TORNA if campi.che_non_torna(domanda) else _COME_DIRLO if campi.come_dirlo(domanda) else ""
+
+
 _SUO_TESTO = re.compile(r"(?is)[:«\"“\n].{20,}|\b(?:quest[oa]|il mio|la mia|il|la) (?:test\w+|messaggi\w+|mail|email|letter\w+|fras\w+|annunci\w+|post|bio|articol\w+|discors\w+|risposta)\b")
 
 
@@ -284,6 +300,20 @@ def senza_strumenti(domanda: str, history: list[dict] = ()) -> bool:
         return False
     comando = campi._piatto(re.split(r"[:\n«\"“]", domanda, maxsplit=1)[0][:300])
     return not _ANCHE_ALTRO.search(comando) and not _POI_FAI.search(campi._piatto(domanda[-200:]))
+
+
+# Un annuncio, un avviso, una mail: nella richiesta c'e' gia' tutto. Con gli strumenti davanti un'AI ha fatto un'immagine che nessuno voleva, e per due
+# righe ci ha messo piu' di un minuto (24/12/2026). Se c'e' da mandare, salvare, cercare o ripescare qualcosa gli strumenti restano.
+_NON_BASTA_SCRIVERLO = re.compile(
+    r"\b(?:mand(?:a|ala|alo|ale|ali|agli\w*|argli\w*|arla|arlo)|invi(?:a|ala|alo|ale|ali|agli\w*|arla|arlo)|sped(?:isci|iscil[ao]|irl[ao])|pubblic(?:a|al[ao]|arl[ao])|salva\w*|file|pdf|word|excel|power ?point|slide|scarica\w*|stampa(?:l[ao]|re|rl[ao])?|"
+    r"allega(?:ci|re|to)?|ricorda(?:mi|melo|rmi)|promemoria|calendario|agenda|immagin\w+|foto|fotografi\w+|disegn\w+|logo|locandin\w+|volantin\w+|manifest\w+|cerca(?:mi|re|lo|la)?|online|registra\w*|memorizza\w*|whatsapp|telegram|link|"
+    r"articol\w+|tem[ai]|sagg\w+|tesin\w+|relazion\w+|ricerc\w+|notizi\w+|comunicat\w+|curiosit\w+|statistic\w+|solit[oaie]|ultim[aoei] (?:mail|email|e-mail|messagg\w+|rispost\w+|volta)|(?:altra|scorsa) volta|(?:volta|settimana|mese) scors[oa]|"
+    r"(?:discors\w+|post|testo|approfondiment\w+) su(?:l|ll\w*|i|gli)?|come quell[aoei]|(?:hai|avevi|ti ho|mi ha|mi hanno|ti avevo) (?:scritt|mandat|dett|salvat|inviat)\w)\b")
+
+
+def basta_scriverlo(domanda: str, campo: str, sicurezza: int) -> bool:
+    """Un testo da scrivere con quello che ha detto lui: agli strumenti non c'e' niente da chiedere."""
+    return campo == campi.TESTO and sicurezza >= 2 and not _NON_BASTA_SCRIVERLO.search(campi._piatto((domanda or "")[:900]))
 
 
 # «Rendilo piu' gentile»: le minacce restavano anche dicendo all'AI di toglierle («se continua, saro' costretto a chiamare i vigili», 24/12/2026).
@@ -356,7 +386,7 @@ _E_CODICE_DENTRO = re.compile(r"(?m)^[ \t]*(?:def |class |import |from \w+ impor
 
 def applica_correzioni(risposta: str, domanda: str) -> str:
     """Facendo l'elenco l'AI trova anche errori che nel testo sopra aveva lasciato («centra → c'entra»): li toglie il programma. Solo i
-    casi sicuri: parole di almeno tre lettere che nel testo dell'utente c'erano una volta e ci sono ancora, senza quelle giuste."""
+    casi sicuri: parole di almeno due lettere che nel testo dell'utente c'erano una volta e ci sono ancora, senza quelle giuste."""
     blocco = _RE_BLOCCO_INTERO.search(risposta or "")
     if not blocco:
         return risposta
@@ -368,7 +398,7 @@ def applica_correzioni(risposta: str, domanda: str) -> str:
         if not (m := _RE_CAMBIO.match(riga)):
             continue
         prima, dopo = (re.sub(r"[*_`«»\"“”]", "", m[x]).strip(" .,") for x in ("prima", "dopo"))
-        if len(prima) < 3 or not dopo or prima == dopo or dopo[0] == "(" or re.search(r"/|…|\.\.\.|\boppure\b", dopo) or " o " in dopo and " o " not in prima:
+        if len(prima) < 2 or not dopo or prima == dopo or dopo[0] == "(" or re.search(r"/|…|\.\.\.|\boppure\b", dopo) or " o " in dopo and " o " not in prima:
             continue
         com_era, giusto = cerca(prima), cerca(dopo)
         if (len(com_era.findall(domanda)) == 1 == len(com_era.findall(testo)) and not giusto.search(com_era.sub("", testo))
@@ -388,15 +418,16 @@ def testo_lungo(domanda: str, history: list[dict] = ()) -> bool:
 
 
 def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, lungo: bool = False, numeri: bool = False,
-           correggere: bool = False, riscrivere: bool = False) -> str:
+           correggere: bool = False, riscrivere: bool = False, speciale: str = "") -> str:
     """La forma da dare alla risposta, da mettere in fondo al messaggio dell'utente (li' anche un modello piccolo la segue; in
     fondo a istruzioni lunghe no). Solo se il campo e' sicuro: una forma sbagliata e' peggio di nessuna forma.
-    lungo: da tradurre c'e' piu' di una frase. numeri: nella decisione ci sono quantita' da confrontare. correggere, riscrivere: il testo c'e' gia'."""
+    lungo: da tradurre c'e' piu' di una frase. numeri: nella decisione ci sono quantita' da confrontare. correggere, riscrivere: il testo c'e' gia'.
+    speciale: una forma fatta apposta per questa domanda (vedi speciale)."""
     if sicurezza < 2 or campo not in STAMPI:
         return ""
     proposte = _PROPOSTE if pulsanti and campo in _CON_PROPOSTE and stile != "breve" else ""
     modulo = (_TRADUZIONE_LUNGA if campo == campi.TRADUZIONE and lungo else _DECISIONE_COI_NUMERI if campo == campi.DECISIONE and numeri
-              else _CORREZIONE if campo == campi.TESTO and correggere else _RISCRITTURA if campo == campi.TESTO and riscrivere else STAMPI[campo])
+              else _CORREZIONE if campo == campi.TESTO and correggere else _RISCRITTURA if campo == campi.TESTO and riscrivere else campo == campi.DOMANDA and speciale or STAMPI[campo])
     return ("\n\n[COME SCRIVERE LA RISPOSTA alla domanda qui sopra (nota dell'app: seguila senza citarla). Usa esattamente questa "
             "forma, a meno che l'utente ne voglia un'altra, adesso o nelle sue istruzioni. I titoli «## » e le parole in grassetto "
             "si copiano, nella lingua della risposta; il resto sono istruzioni per te.\n" + modulo + proposte
@@ -494,12 +525,55 @@ def con_una_misura(domanda: str, campo: str) -> bool:
         re.search(rf"\b(?:in|massimo|max\.?|non piu di) (?:circa |sole |solo |massimo |non piu di )?{misura.N} {misura.UNITA}", campi._piatto((domanda or "")[:600])))
 
 
-def nota(domanda: str, campo: str) -> str:
+# Una disdetta, un reclamo: se la scheda dice che non serve o che si fa in un altro modo, chi l'ha chiesta deve saperlo prima di mandarla (lettere.con_regole).
+_PRIMA_DEL_TESTO = ("\n\n[Nota dell'app: prima del blocco col testo ci puo' stare una cosa sola, in una o due frasi, e solo se lo dicono le schede del manuale: che questo testo non serve, "
+                    "che non basta, che la cosa si fa in un altro modo (online, da un certo ufficio) o entro quando. Se non lo dicono, si comincia dal testo.]")
+
+
+# «Mi fai la media di queste pressioni e mi dici com'è?»: la forma dei conti si ferma al risultato, e la seconda domanda restava li' (24/12/2026).
+_INIZIO_RICHIESTA = (r"(?:(?:me l[oa]|mi) (?:dici|dica|diresti|spieghi|spiega|consigli|consiglia|sai dire|puoi dire|indichi|fai|calcoli|controlli|scrivi|prepari)|dimmi|spiegami|consigliami|fammi|calcola\w*|controlla\w*|com'e'?|come|cos'e'?|(?:che )?cosa|che|"
+                     r"quant[oaie]|quant'e'?|quando|(?:da|entro|fino a|per) quando|(?:da |a |in |per |con )?quant[oaie]|(?:a |da |con |di |per )?chi|(?:da |di )?dov'?e?'?|perche|(?:a |da |in |con |di |per )?qual[ei]?|qual'?e'?|posso|devo|conviene|serve|e'? (?:normale|vero|meglio|giusto|grave|obbligatorio|possibile)|si puo)\b")
+_RE_RICHIESTE = re.compile(rf"(?:\A|[?.!;\n]|,| e| ed| poi| anche| ma)[ \n]{{1,3}}(?:e |ed |poi |anche |magari |intanto |invece |allora |ma ){{0,3}}(?={_INIZIO_RICHIESTA} )")
+
+
+_SENZA_ACCENTI = str.maketrans("àáèéìíòóùú’", "aaeeiioouu'")
+
+
+def seconda_richiesta(domanda: str, campo: str = "") -> str:
+    """«Come si pulisce la canna fumaria e quanto costa?» -> «quanto costa»: l'ultima delle cose chieste, se sono piu' di una. "" se ne chiede una."""
+    testo = " " + (domanda or "").strip()
+    if sul_testo := campo in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE):    # li' dentro c'e' il testo di qualcuno: conta solo quello che dice a Jack
+        testo = re.split(r"[:\n]", re.sub(r"«[^»]{0,600}»|“[^”]{0,600}”|\"[^\"]{0,600}\"", "«»", testo[:1500]), maxsplit=1)[0]
+    if len(testo) > 500 or len(testo.split()) < 7:
+        return ""
+    piana = testo.lower().translate(_SENZA_ACCENTI)
+    if len(piana) != len(testo):
+        return ""
+    dove = [m.end() for m in _RE_RICHIESTE.finditer(piana)]
+    if dove and dove[0] <= 1 and re.match(r"(?:devo|serve|posso|quando)\b[^?]{0,200},", piana[1:]):    # «Devo firmare un pdf, come si fa?»: la prima e' un racconto
+        dove = dove[1:]
+    if sul_testo:
+        dove = [0, *(d for d in dove if d > 12 and re.match(r"(?:mi (?:dic|spieg|consigl)|dimmi|spiegami|consigliami)", piana[d:]))]
+    if len(dove) < 2:
+        return ""
+    ultima = re.split(r"[?!\n]", testo[dove[-1]:], maxsplit=1)[0].strip(" .,;")
+    return ultima if 2 <= len(ultima.split()) <= 30 else ""
+
+
+def _due_cose(domanda: str, campo: str) -> str:
+    if not (ultima := seconda_richiesta(domanda, campo)):
+        return ""
+    dopo = {campi.CONTI: "dopo il risultato rispondi anche a questa, in 1-3 frasi", campi.TESTO: "dopo il blocco rispondi anche a questa, in 1-3 frasi",
+            campi.RIASSUNTO: "in fondo rispondi anche a questa, in 1-3 frasi", campi.TRADUZIONE: "sotto rispondi anche a questa, in 1-3 frasi"}.get(campo, "rispondi a tutte, anche a questa")
+    return f"\n\n[Nota dell'app: ha chiesto piu' di una cosa; {dopo}: «{ultima}».]"
+
+
+def nota(domanda: str, campo: str, lettera: bool = False) -> str:
     """Quello che il programma sa gia' della risposta che serve, da mettere dopo la forma."""
     si_no = "" if campo in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else si_o_no(domanda)
     errori = ortografia.nota(domanda) if campo == campi.TESTO and da_correggere(domanda) else ""
     in_rima = rime.nota(domanda) if campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE) else ""
-    return si_no + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "")
+    return si_no + _due_cose(domanda, campo) + errori + in_rima + (misura.nota(domanda) if con_una_misura(domanda, campo) else "") + (_PRIMA_DEL_TESTO if lettera and campo == campi.TESTO else "")
 
 
 # ------------------------------------------------------------------------------------------------ le istruzioni ricopiate
@@ -510,7 +584,7 @@ def _parole(frase: str) -> str:
 
 
 _RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
-_RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
+_RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
               for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
 _RE_CHIUDI_CON = re.compile(r"(?i)^(\W*)chiudi con una frase\s*:\s*")
 _BLOCCHI_COI_PULSANTI = r"```(?:suggeriment[oi]|suggestion[ei]|suggestions|seguito|scelt[ae]|opzioni)\b"
@@ -664,6 +738,32 @@ def _un_grassetto(riga: str) -> str:
     return re.sub(r"`[^`]*`|\*\*", tieni, riga)
 
 
+# «```Oggetto: Disdetta» e «…a presto.```»: il testo comincia sulla riga delle virgolette, o ci finisce, e l'app lo prende per codice (24/12/2026).
+_RE_APRE_ATTACCATO = re.compile(r"^([ \t]*)```(?:(?:testo|text|txt)[ \t]+(?=\S)|(?=Oggetto\s*:|[A-ZÀ-Ý][a-zà-ÿ'’]+[,!]?[ \t]+[a-zà-ÿA-ZÀ-Ý«(]))(.*)$")
+_RE_CHIUDE_ATTACCATO = re.compile(r"(?<=[^\s`])[ \t]*```[ \t]*$")
+
+
+def blocchi_a_capo(testo: str) -> str:
+    """I blocchi di testo da copiare con le virgolette sulla loro riga. Il codice non si tocca."""
+    if not isinstance(testo, str) or "```" not in testo:
+        return testo
+    fuori, dentro = [], ""
+    for riga in testo.split("\n"):
+        if not dentro and (m := _RE_APRE_ATTACCATO.match(riga)):
+            fuori.append(m[1] + "```testo")
+            dentro, riga = "testo", m[2]
+        elif re.match(r"[ \t]*```", riga):
+            dentro = "" if dentro else "testo" if re.match(r"[ \t]*```(?:testo|text|txt)?[ \t]*$", riga) else "codice"
+            fuori.append(riga)
+            continue
+        if dentro == "testo" and (m := _RE_CHIUDE_ATTACCATO.search(riga)) and "```" not in riga[:m.start()]:
+            fuori += [riga[:m.start()], "```"]
+            dentro = ""
+        else:
+            fuori.append(riga)
+    return "\n".join(fuori)
+
+
 def uniforma(testo: str) -> str:
     """La risposta finita, messa in ordine: due livelli di titolo, elenchi con «-» e «1.», niente separatori ne' frasi di
     circostanza, un grassetto per riga, formule leggibili, i testi da copiare in blocchi ```testo. Il codice resta com'e'."""
@@ -672,7 +772,7 @@ def uniforma(testo: str) -> str:
     fuori: list[str] = []
     blocco = ""            # "codice" o "testo", dentro un blocco ```
     primo_livello, titoli_veri, testo_prima, ecco, salta = 0, False, False, "", -1
-    righe = testo.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    righe = blocchi_a_capo(testo.replace("\r\n", "\n").replace("\r", "\n")).split("\n")
     for k, grezza in enumerate(righe):
         if k == salta:
             continue

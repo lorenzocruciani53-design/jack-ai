@@ -27,6 +27,8 @@ Un file per argomento, un elenco di voci:
   produttore). Per le nozioni sicure e che non cambiano può mancare.
 - `fino` (AAAA-MM-GG): solo per quello che cambia (importi, soglie, scadenze dell'anno, leggi in arrivo). Passata quella data la voce non
   si usa più.
+- `vuole` (facoltativo): la voce esce solo se la domanda ha almeno una di queste parole. Per quelle che si avvicinano troppo a domande d'altro: «Botta in testa di chi prende un
+  anticoagulante» vuole una botta o una caduta, se no usciva a chi ha solo mal di testa.
 - `detto` (true): la voce spiega un modo di dire o un proverbio. Esce solo a chi ne chiede il significato, non a chi lo dice («sono al verde»).
 
 Regole:

@@ -234,6 +234,27 @@ def genere(messaggio, prima=(), risposta: str = "") -> str:
     return ""
 
 
+# «Dove si paga il ticket?», e in fondo alla risposta: «l'ultimo clic e il pagamento spettano a te». E' vero, ma nessuno gli aveva chiesto di pagare (voti del 24/12/2026).
+_NON_PAGO_IO = re.compile(r"(?i)\bultimo\s+clic\b|\b(?:non\s+(?:compro|pago|ordino|prenoto|acquisto|posso\s+(?:pagare|comprare|ordinare|acquistare)))\b[^.!?\n]{0,60}\b(?:(?:miei|tuoi|suoi)\s+soldi|al\s+posto\s+tuo|per\s+(?:te|gli\s+altri|conto\s+tuo))\b")
+_SE_NE_PARLA = re.compile(r"(?i)\b(?:compr\w+|acquist\w+|ordin(?:a|are|ami|armi|alo|ala)|(?<!si\s)pag(?:a|ami|alo|ala|are|armi|arlo|arla|hi|heresti)|prenot\w+|ricaric\w+|disdi\w*|abbon\w+|jack|puoi|potresti|riesci|sai\s+fare|clic\w*)\b")
+
+
+def fuori_posto(domanda: str, risposta: str) -> str:
+    """La risposta senza le frasi su chi paga, quando nessuno ha chiesto a Jack di pagare o comprare. Dentro i blocchi non si tocca niente."""
+    if not isinstance(risposta, str) or not isinstance(domanda, str) or not _NON_PAGO_IO.search(risposta) or genere(domanda) or _SE_NE_PARLA.search(domanda):
+        return risposta
+    pezzi = re.split(r"(```.*?(?:```|\Z))", risposta, flags=re.S)
+    for i in range(0, len(pezzi), 2):
+        righe = []
+        for riga in pezzi[i].split("\n"):
+            nuova = " ".join(f for f in re.split(r"(?<=[.!?])[ \t]+", riga) if not _NON_PAGO_IO.search(f)) if _NON_PAGO_IO.search(riga) else riga
+            if nuova.strip(" -*>") or not riga.strip():
+                righe.append(nuova)
+        pezzi[i] = "\n".join(righe)
+    pulita = re.sub(r"\n{3,}", "\n\n", "".join(pezzi)).rstrip()
+    return pulita if len(pulita) >= 20 else risposta
+
+
 def _di_che(testo: str) -> str:
     inizi = [(m.start("verbo"), bool(m["modo"])) for m in _COMINCIA.finditer(testo)]
     if _SULLA_LINGUA.search(testo):

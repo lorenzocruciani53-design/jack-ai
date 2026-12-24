@@ -14,7 +14,7 @@ from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
 DATI = RADICE / "app" / "manuale_dati"
-CAMPI = {"nome", "chiede", "anche", "sapere", "mai", "fonte", "fino", "detto"}
+CAMPI = {"nome", "chiede", "anche", "sapere", "mai", "fonte", "fino", "detto", "vuole"}
 
 
 def _voce_storta(v: dict, nomi: set[str]) -> list[str]:
@@ -36,6 +36,14 @@ def _voce_storta(v: dict, nomi: set[str]) -> list[str]:
         male.append("«mai»: al massimo 200 caratteri")
     if "fonte" in v and not re.match(r"https?://\S+$", str(v["fonte"])):
         male.append("«fonte»: un indirizzo web")
+    if "vuole" in v:
+        sys.path.insert(0, str(RADICE))
+        from app import manuale
+        vuole = v["vuole"]
+        if not isinstance(vuole, list) or not 1 <= len(vuole) <= 40 or not all(isinstance(c, str) and manuale.parole(c) for c in vuole):
+            male.append("«vuole»: da 1 a 40 parole che dicono qualcosa")
+        elif any(not {r for c in vuole for r in manuale.parole(c)} & set(manuale.parole(c)) for c in chiede or ()):
+            male.append("«vuole»: ogni frase di «chiede» deve avere almeno una di quelle parole")
     if v.get("detto", True) is not True:
         male.append("«detto»: true, o niente")
     if "fino" in v:

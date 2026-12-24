@@ -10,19 +10,22 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+import time
 
 import httpx
 
 from . import ai_router, diretta, provider_ai, quote_ai, ricerca_profonda, ricontrollo, scelta_ai, smista, storage
 from .web_comune import _LAVORI_IN_CORSO
 
-ACCESA = os.environ.get("RILETTURA", "") == "1"   # spenta finche' non e' misurata con le AI vere (scripts/qualita/grande.py rileggi)
+# Accesa dal 24/12/2026: su 200 risposte dell'esame ne ha corrette 10, cinque da sbagliate a giuste e una al contrario (da 142 giuste a 146). RILETTURA=0 la spegne.
+ACCESA = os.environ.get("RILETTURA", "1").strip() != "0"
 INSIEME = 2         # riletture nello stesso momento in tutto Jack
 IN_FILA = 8         # quante possono aspettare: le altre si lasciano stare, la risposta resta com'e'
 A_TESTA = 2         # e quante di una persona sola
 PENSA = 1500        # parole di pensiero al massimo: senza tetto una volta ogni tanto pensava due minuti e scadeva
 TEMPO = 90          # secondi: di solito ne bastano 25
 DI_NUOVO = 20.0     # il tetto al minuto e' pieno: si riprova una volta
+LASCIA_PASSARE = 60.0   # secondi: finche' qualcuno aspetta una risposta l'AI serve prima a lui, ma non per sempre
 
 _fila: list[str] = []                   # di chi sono quelle in attesa o al lavoro
 _posti: tuple | None = None             # (ciclo, semaforo): un semaforo vale per un ciclo solo
@@ -39,6 +42,9 @@ def _posto() -> asyncio.Semaphore:
 async def _chiama(messaggi: list[dict], pensa: bool) -> str:
     """La prima AI che risponde fra quelle che sanno rileggere (scelta_ai.RILEGGE). Se rifiuta perche' ha troppe richieste non la si segna a riposo:
     a chi aspetta una risposta puo' servire subito dopo."""
+    fino = time.monotonic() + LASCIA_PASSARE
+    while diretta.qualcuno_aspetta() and time.monotonic() < fino:
+        await asyncio.sleep(1)
     servizi = {p.id: p for p in ai_router._servizi_di_riserva()}
     for passo in scelta_ai.scaletta(scelta_ai.RILEGGE):
         if passo.servizio not in servizi or not quote_ai.disponibile(passo.servizio, passo.modello, quote_ai.dimensione(messaggi)):

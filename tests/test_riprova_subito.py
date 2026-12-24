@@ -154,18 +154,25 @@ r.httpx.AsyncClient, provider_ai.httpx.AsyncClient = prima
 # ------------------------------------------------------------------ 3 bis. intanto parte di scorta la piu' piccola: risponde chi comincia prima
 quote_ai.RIPOSI_DI = {NIM: (1,)}
 r.ASPETTA_LA_BRAVA, r.LA_PICCOLA_DOPO, r.TROPPI_NO = 6, 1.5, 99
-SCENA = {"brava_dopo": 0.0, "piccola_ci_mette": 0.0, "da": 0.0, "piccole_finite": 0}
+SCENA = {"brava_dopo": 0.0, "piccola_ci_mette": 0.0, "piccola_pensa": 0.0, "da": 0.0, "piccole_finite": 0}
 
 
 async def due(richiesta):
     chi = json.loads(richiesta.content)["model"]
     DATI["chiesti"].append(chi)
     if chi == PICCOLA:
+        SCENA["corpo"] = json.loads(richiesta.content)
         await asyncio.sleep(SCENA["piccola_ci_mette"])
         SCENA["piccole_finite"] += 1
     elif time.monotonic() - SCENA["da"] < SCENA["brava_dopo"]:
         return httpx.Response(429, json={"status": 429, "title": "Too Many Requests"})
     detto = "Sessanta giorni, credo." if chi == PICCOLA else "Trenta giorni."
+    if chi == PICCOLA and SCENA["piccola_pensa"]:   # si fa viva subito, ma poi rimugina
+        async def a_pezzi():
+            yield b"data: " + json.dumps({"choices": [{"delta": {"reasoning_content": "Dunque, vediamo."}}]}).encode() + b"\n\n"
+            await asyncio.sleep(SCENA["piccola_pensa"])
+            yield b"data: " + json.dumps({"choices": [{"delta": {"content": detto}}]}).encode() + b"\n\ndata: [DONE]\n\n"
+        return httpx.Response(200, content=a_pezzi())
     if not json.loads(richiesta.content).get("stream"):
         return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": detto}, "finish_reason": "stop"}]})
     return httpx.Response(200, text="".join("data: " + json.dumps({"choices": [{"delta": {"content": p}}]}) + "\n\n" for p in (detto[:9], detto[9:])) + "data: [DONE]\n\n")
@@ -176,9 +183,9 @@ class Due(vero):
         super().__init__(transport=httpx.MockTransport(due))
 
 
-async def scena(brava_dopo, piccola_ci_mette, guardato=True, solo=None, ferma_dopo=None):
+async def scena(brava_dopo, piccola_ci_mette, guardato=True, solo=None, ferma_dopo=None, pensa=0.0):
     riparti(0)
-    SCENA.update(brava_dopo=brava_dopo, piccola_ci_mette=piccola_ci_mette, da=time.monotonic(), piccole_finite=0)
+    SCENA.update(brava_dopo=brava_dopo, piccola_ci_mette=piccola_ci_mette, piccola_pensa=pensa, da=time.monotonic(), piccole_finite=0)
     schermo = []
     r._EVENTI.set((lambda tipo, dato="": schermo.append((tipo, dato))) if guardato else None)
     r._SCELTA.set(type("S", (), {"campo": campi.TESTO, "modello": r.MODELLO_GENERICO, "a_fondo": False, "pensiero_minimo": "", "evita": ""})())
@@ -206,12 +213,79 @@ detto, sullo_schermo, tempo = asyncio.run(scena(99, 5.5))
 chk("se non torna piu' si aspetta la piccola, partita una volta sola", detto == sullo_schermo == "Sessanta giorni, credo." and DATI["chiesti"].count(PICCOLA) == 1, (detto, sullo_schermo, tempo, DATI))
 detto, sullo_schermo, tempo = asyncio.run(scena(2.5, 0.1, guardato=False))
 chk("senza nessuno che guarda si aspetta la brava, senza fretta", detto == "Trenta giorni." and PICCOLA not in DATI["chiesti"], (detto, DATI))
+# 24/12/2026: la piccola si faceva viva subito e poi pensava due minuti, mentre la brava era gia' libera.
+detto, sullo_schermo, tempo = asyncio.run(scena(4.2, 0.1, pensa=30))
+chk("la piccola pensa e basta: intanto si richiama la brava, e risponde lei", detto == sullo_schermo == "Trenta giorni." and PICCOLA in DATI["chiesti"] and tempo < 7, (detto, sullo_schermo, tempo, DATI))
+detto, sullo_schermo, tempo = asyncio.run(scena(99, 0.1, pensa=2.5))
+chk("se la brava non torna, risponde la piccola appena ha finito di pensare", detto == sullo_schermo == "Sessanta giorni, credo." and DATI["chiesti"].count(PICCOLA) == 1 and tempo < 6.5, (detto, sullo_schermo, tempo, DATI))
+chk("un messaggio da scrivere lo scrive di getto", SCENA["corpo"].get("chat_template_kwargs") == {"enable_thinking": False} and "reasoning_budget" not in SCENA["corpo"], SCENA["corpo"].keys())
+
+
+async def quanto_pensa(campo):
+    r._SCELTA.set(type("S", (), {"campo": campo, "modello": r.MODELLO_GENERICO, "a_fondo": False, "pensiero_minimo": "", "evita": ""})())
+    r._PENSIERO.set("medio")
+    r._EVENTI.set(lambda *a: None)
+    SCENA.update(piccola_ci_mette=0, piccola_pensa=0)
+    nim = next(p for p in r._servizi_di_riserva() if p.id == NIM)
+    await r._chiama_gemello_nvidia(nim, domanda, r.MODELLO_GENERICO, None)
+    return SCENA["corpo"].get("reasoning_budget"), SCENA["corpo"].get("chat_template_kwargs")
+chk("a una domanda pensa, ma poco", asyncio.run(quanto_pensa(campi.DOMANDA)) == (r.scelta_ai.LA_PICCOLA_PENSA, None), SCENA["corpo"].keys())
 r.TROPPI_NO = 1
 detto, sullo_schermo, tempo = asyncio.run(scena(99, 0.3))
 chk("se non risponde piu' a nessuno la piccola parte subito", detto == "Sessanta giorni, credo." and tempo < 1.6, (detto, tempo, DATI))
 r.TROPPI_NO = 99
 resta = asyncio.run(scena(99, 30, ferma_dopo=2.6))[2]
 chk("Stop ferma anche quella di scorta", PICCOLA in DATI["chiesti"] and not resta, resta)
+
+
+# Accetta la chiamata e tace: di solito e' quella chiamata che si e' incantata (24/12/2026: quattro minuti di puntini, e la stessa domanda rifatta ha avuto la
+# risposta in sette secondi). Dopo un po' si richiama, e parte anche la piccola.
+FERMA = {"brave": 0, "piccole": 0}
+
+
+async def si_incanta(richiesta):
+    chi = json.loads(richiesta.content)["model"]
+    DATI["chiesti"].append(chi)
+    quale = "piccole" if chi == PICCOLA else "brave"
+    if FERMA[quale] > 0:
+        FERMA[quale] -= 1
+        await asyncio.sleep(60)
+    return await due(richiesta)
+
+
+class SiIncanta(vero):
+    def __init__(self, *a, **k):
+        super().__init__(transport=httpx.MockTransport(si_incanta))
+
+
+veri_tempi = scelta_ai.ATTESA, scelta_ai.PAZIENZA, r.ATTESA_PRIMA_PAROLA
+r.httpx.AsyncClient, r.TACE_TROPPO = SiIncanta, 0.6
+scelta_ai.ATTESA, scelta_ai.PAZIENZA = dict.fromkeys(veri_tempi[0], 4), dict.fromkeys(veri_tempi[1], 0.3)
+FERMA.update(brave=1, piccole=1)
+detto, sullo_schermo, tempo = asyncio.run(scena(0, 0))
+chk("una chiamata incantata: si richiama lei e risponde", detto == sullo_schermo == "Trenta giorni." and tempo < 2 and not r._RIPOSA and not r._LENTE, (detto, sullo_schermo, tempo, DATI, r._RIPOSA, r._LENTE))
+FERMA.update(brave=9, piccole=0)
+detto, sullo_schermo, tempo = asyncio.run(scena(0, 0))
+chk("se tace anche la seconda volta risponde la piccola", detto == sullo_schermo == "Sessanta giorni, credo." and tempo < 2, (detto, sullo_schermo, tempo, DATI))
+r._LENTE.clear(), r._RIPOSA.clear(), r._MUTE.clear()
+scelta_ai.ATTESA, r.TACE_TROPPO = dict.fromkeys(veri_tempi[0], 1), 9
+FERMA.update(brave=1, piccole=9)
+detto, sullo_schermo, tempo = asyncio.run(scena(0, 0))
+chk("caduta prima di essere richiamata: si richiama lo stesso", detto == sullo_schermo == "Trenta giorni." and tempo < 3 and not r._RIPOSA and not r._MUTE, (detto, sullo_schermo, tempo, DATI, r._RIPOSA, r._MUTE))
+r._LENTE.clear(), r._RIPOSA.clear(), r._MUTE.clear()
+r.ATTESA_PRIMA_PAROLA = 1
+FERMA.update(brave=1, piccole=0)
+detto, sullo_schermo, tempo = asyncio.run(scena(0, 0, solo=(NIM, su_openrouter)))
+chk("a meta' richiesta si richiama una volta, e non va a riposo", detto == "Trenta giorni." and tempo < 2 and not r._RIPOSA and not r._MUTE, (detto, tempo, DATI, r._RIPOSA, r._MUTE))
+FERMA.update(brave=2, piccole=0)
+try:
+    asyncio.run(scena(0, 0, solo=(NIM, su_openrouter)))
+    chk("se tace due volte di fila riposa", False)
+except r.AIRouterError:
+    chk("se tace due volte di fila riposa", list(r._RIPOSA) == [(NIM, SUPER)], r._RIPOSA)
+FERMA.update(brave=0, piccole=0)
+r._LENTE.clear(), r._RIPOSA.clear(), r._MUTE.clear()
+(scelta_ai.ATTESA, scelta_ai.PAZIENZA, r.ATTESA_PRIMA_PAROLA), r.TACE_TROPPO, r.httpx.AsyncClient = veri_tempi, 10, Due
 
 
 async def a_meta(brava_dopo):

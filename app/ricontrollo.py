@@ -49,8 +49,9 @@ _RILEGGE = """Controlli le risposte di Jack, un assistente per persone comuni in
 Pensa da solo alla risposta giusta (fatti, leggi e abitudini italiane, conti, sicurezza), poi confrontala con quella di Jack.
 Cerca solo errori VERI che cambiano qualcosa per chi legge: un fatto falso, una regola ricordata male, un conto sbagliato, un consiglio che non
 funziona o e' pericoloso, un «si'» che doveva essere un «no», una parte della domanda rimasta senza risposta, la cosa piu' importante non detta.
-Non contano lo stile, la lunghezza, i dettagli che avresti aggiunto tu. In un testo che ha chiesto di scrivere o di sistemare, i fatti, i nomi e le date che ha
-dato lui sono giusti cosi': l'errore c'e' solo se la risposta ne aggiunge o ne cambia.
+Non contano lo stile, la lunghezza, i dettagli che avresti aggiunto tu, le frasi che salutano, consolano o fanno coraggio. Quello che la persona racconta di se' e' vero
+anche se ti sembra strano (un esame di domenica, un lavoro a Natale): non e' un errore averle creduto. In un testo che ha chiesto di scrivere o di sistemare, i
+fatti, i nomi e le date che ha dato lei sono giusti cosi': l'errore c'e' solo se la risposta ne aggiunge o ne cambia.
 Se non ce ne sono scrivi solo: OK
 Se ce n'e' uno scrivi due righe:
 ERRORE (sicuro N su 10): che cosa e' sbagliato, e qual e' la cosa giusta.
@@ -58,7 +59,8 @@ CERCA: da 4 a 9 parole da cercare sul web per sapere chi ha ragione: solo la reg
 indirizzi o cose private di chi chiede). Se il web non serve (un conto, una data, una parte dimenticata): CERCA: NIENTE"""
 _GIUDICA = """Oggi e' {oggi}. A una persona in Italia e' stata data una risposta (A). Un revisore (B) dice che c'e' un errore. Decidi chi ha ragione SUL PUNTO CONTESTATO.
 Non fidarti ne' di A ne' di B: rifai i conti, rileggi bene la domanda, e se ci sono i passi delle pagine web pesali (contano di piu' quelle ufficiali e recenti; una
-pagina che parla d'altro non conta). Le parole, i nomi e le date che ha scritto la persona non sono errori.
+pagina che parla d'altro non conta). Le parole, i nomi e le date che ha scritto la persona non sono errori, e quello che racconta di se' e dei suoi impegni e' vero
+anche se sembra strano: se B lo mette in dubbio, ha ragione A.
 Prima ragiona in due o tre righe. Poi scrivi una sola di queste:
 DECISIONE: B    l'errore c'e' davvero, e chi segue la risposta farebbe o crederebbe una cosa sbagliata
 DECISIONE: A    la risposta andava bene, o il revisore si sbaglia, o il consiglio resta giusto e cambia solo una spiegazione o un dettaglio
@@ -69,7 +71,8 @@ quello che non indichi resta com'e'.
 - Un pezzo da togliere va copiato dalla risposta lettera per lettera (anche gli asterischi), una frase o una riga intera alla volta: mai solo un numero o due parole,
   che nella risposta potrebbero esserci piu' volte.
 - Cambia ogni punto in cui l'errore torna, e quello che ne dipende (una data, un totale, un «si'» in cima, un consiglio che non vale piu').
-- Quello che metti ha lo stesso tono, la stessa lingua e la stessa forma, e non parla di correzioni ne' di errori. Mai cose di cui non sei sicuro.
+- Le frasi che accolgono, consolano o fanno coraggio restano. Quello che metti ha lo stesso tono, la stessa lingua e la stessa forma, non ripete la riga COSA e non
+  parla di correzioni ne' di errori. Mai cose di cui non sei sicuro.
 - Se un pezzo va solo tolto, dopo METTI non scrivere niente. Se e' sbagliata quasi tutta la risposta, scrivi TOGLI: TUTTO e poi la risposta intera nuova.
 Proprio cosi':
 COSA: una frase di al massimo 25 parole con la cosa giusta e non quella di prima, come la direbbe un amico: «la patente dopo i 50 anni si rinnova ogni 5 anni, non
@@ -158,9 +161,13 @@ def _al_posto(risposta: str, togli: str, metti: str) -> str | None:
     return risposta[:inizio] + riga + risposta[a_capo:]
 
 
+# «Tutto il resto della risposta resta com'è.»: chi corregge lo dice a noi, e finiva in mezzo alla risposta (24/12/2026).
+_IL_RESTO = re.compile(r"(?im)^\W*(?:(?:tutto )?il resto|le altre (?:parti|righe)|nient['’ ]?altro)\b[^\n]{0,40}\b(?:rest\w+|riman\w+|va bene|vanno bene|cambi\w+|uguale|invariat\w+)\b[^\n]{0,40}(?:\n|\Z)")
+
+
 def applica(risposta: str, detto: str) -> str | None:
     """La risposta con i pezzi cambiati. None se uno non si trova: una correzione a meta' e' peggio dell'errore."""
-    pezzi = [(_senza_virgolette(a), _senza_virgolette(b)) for a, b in _PEZZO.findall(detto or "")]
+    pezzi = [(_senza_virgolette(a), _senza_virgolette(b if _IL_RESTO.search(risposta) else _IL_RESTO.sub("", b))) for a, b in _PEZZO.findall(detto or "")]
     if not pezzi or len(pezzi) > 12:
         return None
     for togli, metti in pezzi:
@@ -185,6 +192,8 @@ def leggi_correzione(risposta: str, detto: str) -> Corretta | None:
     if not decisioni or decisioni[-1] != "B" or not m:
         return None
     nuova, cosa = applica(risposta, detto[m.end():]), " ".join(m[1].split()).strip("*«» ")
+    if cosa.count("«") != cosa.count("»"):   # le virgolette dell'esempio, aperte prima o chiuse dopo il punto
+        cosa = cosa.replace("«", "").replace("»", "")
     # Una correzione che taglia mezza risposta, o che la lascia uguale, non e' una correzione.
     if not nuova or not 12 <= len(cosa) <= 320 or len(nuova) < min(len(risposta) * 0.4, 400) or " ".join(nuova.split()) == " ".join(risposta.split()):
         return None

@@ -4,7 +4,8 @@ Le AI fanno i passaggi giusti e poi sbagliano l'ultima cifra («82 ÷ (1,75 × 1
 rileggono le uguaglianze scritte in cifre e si rifanno. Nessuna AI: un paio di millesimi.
 
 - sbagliati(testo): le uguaglianze che non tornano, col risultato vero;
-- arrotonda_bene(testo, chiesto): mette a posto da se' quelle sbagliate solo nell'ultima cifra, anche dove il numero e' ripetuto dopo.
+- arrotonda_bene(testo, chiesto): mette a posto da se' quelle sbagliate solo nell'ultima cifra, anche dove il numero e' ripetuto dopo, e il risultato scritto
+  davanti a un conto tra parentesi quando quello giusto c'e' gia' da un'altra parte.
 
 Quello che non si capisce con certezza (percentuali sommate, unita' diverse, frazioni di ore) si lascia stare."""
 from __future__ import annotations
@@ -21,7 +22,7 @@ _UNITA = (r"(?:\s?(?:€|euro\b|kg\b|gr?\b|mg\b|m?l\b|litr[oi]\b|km\b|cm\b|m²|m
           r"ann[oi]\b|person[ae]\b|pezz[oi]\b|rat[ae]\b|volt[ae]\b|kcal\b|kwh\b|watt\b|w\b)(?:/[^\W\d]\w*+)?)?+")
 _SPAZI = r"[^\S\n]{0,4}+"
 _VALORE = rf"\({{0,4}}+{_SPAZI}{_NUM}{_UNITA}{_SPAZI}\){{0,4}}+"
-_UGUALE = re.compile(rf"(?<![\w.,=€%])(?P<conto>[-−–]?[^\S\n]?{_VALORE}(?:{_SPAZI}(?:[+\-−–×x*·÷/]|(?<=[\d\s)]):){_SPAZI}{_VALORE}){{1,30}}+){_SPAZI}(?P<segno>=|≈|→)"
+_UGUALE = re.compile(rf"(?<![\w.,=€%])(?P<conto>[-−–]?[^\S\n]?{_VALORE}(?:{_SPAZI}(?:[+\-−–×x*·÷/]|(?<=\s):|(?<=[\d)]):(?=\S)){_SPAZI}{_VALORE}){{1,30}}+){_SPAZI}(?P<segno>=|≈|→)"
                      rf"{_SPAZI}\*{{0,3}}+{_SPAZI}€?{_SPAZI}(?P<risultato>[-−–]?{_NUM})(?![^\S\n]*(?:[+\-−–×x·÷:(]|\*(?!\*))|/\d|\s?%|[\d.,]*\d)", re.I)
 # «x + 3 + 4 = 10», «√9 + 3 = 6», «il 10% di 50 + 3 = 8»: il conto comincia prima, e rifatto da li' in poi verrebbe diverso.
 _COMINCIA_PRIMA = re.compile(r"(?:[+\-−–×*·÷/^√]|\b(?:log|ln|sin|sen|cos|tan)|\bradice(?: quadrata| cubica)?(?: di)?|(?:%|\bper ?cento|\bmet[aà]|\bdoppio|\btriplo|\b(?:terz|quart|quint|decim)[oi]) (?:di|del))$", re.I)
@@ -132,11 +133,37 @@ def _correggi(testo: str, chiesto: str) -> str:
     return testo
 
 
+# «Usa circa 560 ml (400 ml × 1,75)» e tre righe sopra, giusto, «400 g × (7 ÷ 4) = 700 g» (24/12/2026): il numero davanti alla parentesi e' il suo risultato solo se
+# una parte sola del conto e' nella stessa unita' («20 piastrelle (30 × 60 cm)» non lo e'), e si cambia solo se quello giusto e' gia' scritto altrove.
+_PARTE = rf"{_NUM}{_UNITA}"
+_TRA_PARENTESI = re.compile(rf"(?<![\w.,/])(?P<detto>{_NUM})(?P<unita>{_UNITA})(?P<mezzo>[^\S\n]?\*{{0,2}}[^\S\n])\((?P<conto>{_PARTE}(?:{_SPAZI}[×x*·÷/]{_SPAZI}{_PARTE}){{1,4}})\)", re.I)
+
+
+def _unita(pezzo: str) -> str:
+    return re.sub(rf"^{_NUM}\s?", "", pezzo.strip()).lower()
+
+
+def _prima_della_parentesi(testo: str) -> str:
+    def rifai(m: re.Match) -> str:
+        parti = [_unita(p) for p in re.split(r"[×x*·÷/]", m["conto"], flags=re.I)]
+        sua = _unita(m["detto"] + m["unita"])
+        try:
+            vero, detto = _rifai(m["conto"]), numero(m["detto"])
+        except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, RecursionError):
+            return m[0]
+        giusto = _scritto(vero, m["detto"])
+        altrove = {numero(x[0]) for x in _NUMERO.finditer(testo[:m.start()] + " " + testo[m.end():])}
+        if not sua or parti.count(sua) != 1 or any(p and p != sua for p in parti) or abs(vero - detto) <= 0.02 * abs(vero) + 0.5 or numero(giusto) not in altrove:
+            return m[0]
+        return giusto + m["unita"] + m["mezzo"] + "(" + m["conto"] + ")"
+    return _TRA_PARENTESI.sub(rifai, testo)
+
+
 def arrotonda_bene(testo: str, chiesto: str = "") -> str:
     """Le ultime cifre sbagliate messe a posto, anche dove lo stesso numero e' ripetuto dopo («**26,7**»). Un numero che c'era gia' prima, o nella domanda,
     non e' il risultato di quel conto: in «100,00 € in tre: 33,33 × 3 = 100,00 €» si lascia. Cosi' come quando il numero giusto e' scritto li' accanto («33,34 €
     per il primo, 33,33 € per gli altri»): e' voluto."""
-    prima = nuovo = testo or ""
+    prima = nuovo = _prima_della_parentesi(testo or "") if "(" in (testo or "") else testo or ""
     if "=" not in prima and "≈" not in prima and "→" not in prima:
         return prima
     for _ in range(3):   # cambiato lo sconto, cambia anche il totale che lo usa

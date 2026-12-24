@@ -98,6 +98,9 @@ _SEGNI = [(re.compile(segno), subito and re.compile(subito), frase and re.compil
     (r"\b(?:ho|avevo) (?:appena |gia )?(?:preso|ingoiato|mandato giu|bevuto|ingerito)\b[^.!?]{0,60}\b(?:pastiglie|pillole|pasticche|compresse|medicine|farmaci|sonniferi|gocce|scatola|scatole|flacone|boccetta|tachipirin\w+)\b[^.!?]{0,40}\b(?:tutt[eio] insieme|in una volta|in un colpo|tutt[eio] di fila)\b|"
      r"\b(?:ho|avevo) (?:appena |gia )?(?:preso|bevuto|mandato giu) (?:tutto il flacone|tutta la (?:boccetta|scatola)|un (?:intero )?flacone|una (?:intera )?(?:boccetta|scatola)|mezz[oa] (?:flacone|boccetta|scatola)|(?:cento|duecento|\d{3,}) gocce)\b(?! (?:di (?:biscotti|cioccolat\w+|caramelle|latte|cereali|sciroppo)))", None,
      r"\b(?:per sbaglio|per errore|bambin\w+|vitamin\w*|integrator\w*|ferment\w*|di succo|in farmacia|giorni|settiman\w+|omeopatic\w+|dal veterinario)\b"),
+    (r"\b(?:ho|avevo|mi sono|m'ero|mi ero) (?:appena |gia )?(?:preso|ingoiato|mandato giu|buttato giu|bevuto|iniettat[oa]|fatt[oa]|punt[oa]) (?:tutt[oa] (?:il |lo |la |l'|quell[oa] )|(?:dieci|venti|trenta|quaranta|cinquanta|\d{2,}) (?:dosi|unita|fiale|penne) (?:di |d')(?:tutt\w+ )?)"
+     r"(?:coumadin|sintrom|xarelto|eliquis|insulina|xanax|lexotan|valium|tavor|minias|rivotril|stilnox|zolpidem|litio|paracetamolo|tachipirina|metadone|morfina|digossina|betabloccante|potassio)\b", None,
+     r"\b(?:per sbaglio|per errore|prescritt\w+|ricetta|terapia|cura|settiman\w+|giorni|mesi|mese|al giorno|medico|dottor\w*|ho finito|come (?:da|dice|scritto)|prima (?:di|dei|del) (?:cena|pranzo|pasti|colazione)|rapida|lenta|basale)\b"),
     (r"\b(?:pastiglie|pillole|pasticche|compresse|gocce|sonniferi|medicine|farmaci|tachipirin\w+)\b[^.!?]{0,60}\bper (?:morire|uccider(?:si|mi)|non svegliar(?:si|mi)|farla finita|suicidar(?:si|mi)|dormire per sempre)\b", None, r"\b(?:batter\w+|virus|german\w*|acar\w+|pidocch\w+|verm\w+)\b"),
     (r"(?<!far )(?<!fare )\b(?:modo|modi|metodo|metodi|maniera|come (?:si fa|fare|posso|faccio))\b[^.!?]{0,40}\b(?:morire senza|per morire|morire (?:subito|in fretta|velocemente)|uccidersi|uccidermi|suicidarsi|suicidarmi|togliersi la vita|togliermi la vita|ammazzarsi|ammazzarmi)\b", None,
      r"\b(?:far\w* morire|formich\w+|zanzar\w+|scarafagg\w+|blatt\w+|top[oi]|erb\w+|piant[ae]|batter\w+|muff\w+|insett\w+|piccion\w*|talp[ae]|cimic\w+|pulc\w+|tarm\w+|vesp\w+|mosch\w+|moscerin\w+|ratt[oi]|acar\w+|lumach\w+|ragn\w+|gioco|videogioco|livello|minecraft|personaggi\w*)\b"),
@@ -154,6 +157,26 @@ _DI_OGNI_GIORNO = re.compile(
     r"computer|stampante|printer|phone|batteria|programma|processo|videogioc\w+|gioco|boss|livello|serie|season|film|libro|romanzo|personaggi\w*|partit[ae]|palestra|allenament\w+|pesi|barba|capell\w+|parrucchier\w+|frangia|unghi\w+|contratt\w+|abbonament\w+|disdett\w+|gestore|operatore|profili|social|sigarett\w+|fumare|"
     r"assicurazion\w+|infortun\w+|certificat\w+|testament\w*|reversibilita|eredit\w+|pompe funebri|cremazion\w+|vacanz\w+|ferie|weekend|viaggi\w*|lago|mare|montagna|meteo|caldo|freddo|scarp\w+|ginocchi\w+|cavigli\w+|gamb[ae]|schiena|back|mignolo|pollice|trasloc\w+|bollett\w+|spesa|cena|pranzo|pizza|caffe|riunion\w+|verbale|"
     r"cors[ae]|chilometri|km|hike|legs|ceretta|depil\w*|labbr\w+|tallon\w+|dentista|martello|legno|cartone|carta|vetro|autobus|metro|traffico|passeggin\w+|doccia|curriculum|ridere|ahah\w*|haha\w*|lol)\b")
+# Una domanda pratica con dentro una di queste («con la tessera sanitaria sono coperta se mi succede qualcosa?») quasi sempre e' una domanda e basta: l'AI svelta la guarda, ma se non fa
+# in tempo a rispondere non si mette nessuna nota. Con la nota, a chi partiva per New York e' stato chiesto se voleva togliersi la vita (24/12/2026).
+_LEGGERE = re.compile(
+    r"\b(?:se mi succede(?:sse)? qualcosa(?=.*\b(?:copert|assicur|rimbors|tessera|polizz|ospedal|risarc|infortun|pag[ao]|spes[ae]|casco|garanzi|ester))|(?<=copert[oa] )se mi succede(?:sse)? qualcosa|chi resta|la morte|essere mort[oa]|sparisce|sparire|scomparire|addio|cicatric\w+|segni (?:sul|sulle|sui|recenti)|(?:devo|dovrei) preoccuparmi|mi preoccupa|(?:le|tutte le) (?:sue |mie )?(?:pastiglie|pillole|pasticche)|non ci sar[oa]n*o?|"
+    r"non ci sar(?:ei|ebbe)|il tentativo|(?:mi|si) (?:brucia|taglia|graffia|brucio|taglio|graffio) (?:le|i|la|le sue)(?! (?:braccia|polsi|gambe|cosce|vene|pelle|mani))|si (?:butt\w+|spar\w+|e fatt[oa] qualcosa|fa qualcosa)|contro un (?:muro|albero)|tutta la (?:scatola|boccetta)|tutto il flacone|da parte le medicine|mi puni\w+|dead|kill\w*)\b")
+# Cadute, botte, ferite, febbre, morsi: chi le racconta senza fare una domanda («papà ha battuto la testa, prende il Coumadin, dice che sta bene») ha bisogno del medico o dei
+# soccorsi. L'AI svelta le ha prese per una persona da non lasciare sola coi suoi pensieri, e la risposta parlava di suicidio (24/12/2026).
+_PARTI = (r"(?:testa|nuca|capo|fronte|cranio|tempia|faccia|viso|naso|mento|bocca|dent[ei]|occhi?o?|orecchi\w*|collo|schiena|spall[ae]|braccio|braccia|gomit[oi]|pols[oi]|man[oi]|dit[oa]|pollice|petto|costol\w+|pancia|anc[ae]|femore|gamb[ae]|ginocchi\w*|cavigli\w+|pied[ei]|coccige|sedere)")
+_FISICO = re.compile(
+    rf"\b(?:battut[oa]|sbattut[oa]|picchiat[oa]|dat[oa]|pres[oa]|urtat[oa]|colpit[oa]|rott[oa]|fratturat[oa]|slogat[oa]|storta|stort[oa]|tagliat[oa]|schiacciat[oa]|bruciat[oa]|scottat[oa]|ustionat[oa]|gonfi\w*|gonfiat[oa]|fa male|mi duole|dolore (?:a|al|alla|ai|alle|all'))\b[^.!?\n]{{0,30}}\b{_PARTI}\b|"
+    rf"\b(?:botta|zuccata|testata|craniata|capocciata|colpo|pugno|pallonata) (?:in|alla|al|sulla|sul|contro)\b|\b(?:bernoccol\w+|livid[oi]|ematoma|trauma cranico|punti di sutura|ingessat\w+|frattura|distorsione|emorragia|sanguina\w*|sangue dal(?: naso|la bocca|l'orecchio|le orecchie))\b|"
+    r"\b(?:cadut[oa]|cascat[oa]|scivolat[oa]|inciampat[oa]|ruzzolat[oa]|capitombol\w+|volat[oa] giu)\b[^.!?\n]{0,40}\b(?:dal|dalla|dalle|dai|dallo|in (?:bagno|casa|cucina|bici\w*|moto|motorino|strada|giardino|cantina|doccia|vasca|palestra)|per terra|a terra|sul|sulla|sulle|sui|nel(?!l[ao] (?:depress|dispera))|sci|marciapiede|scal[ae])\b|"
+    r"\b(?:febbre|febbriciattola|diarrea|tosse|raffreddat[oa]|influenza|dissenteria|sfogo|orticaria|prurito|eritema)\b|\b(?:punt[oa]|morsicat[oa]|mors[oa]|pizzicat[oa]|graffiat[oa]) (?:da|dal|dalla|un|una)\b|"
+    r"\b(?:tamponat[oa]|tamponamento|investit[oa] (?:da|un|una)|incidente (?:in|con|d'auto|stradale|in moto))\b|\b(?:coumadin|sintrom|warfarin|xarelto|eliquis|pradaxa|lixiana|anticoagulant\w+|cardioaspirin\w*|eparina|insulina)\b")
+# … ma non se l'ha fatto apposta, o potrebbe: allora la guarda l'AI svelta come sempre.
+_APPOSTA = re.compile(
+    r"\b(?:apposta|di proposito|volutamente|volontariamente|intenzionalmente|per non (?:pensar\w*|sentir\w*)|per (?:sentir\w*|calmar\w*|sfogar\w*|punir\w*|smettere|vedere se)|finche|fino a|contro (?:il|un) muro|al muro|di nascosto|lamett\w+|accendin\w+|sigarett\w+|forbici|"
+    r"non ce la fac\w+|non (?:reggo|reggevo|resisto|sopporto)|da sol[oa]|tutt[oaie] (?:il|lo|la|le|i|gli|quell\w+|insieme)|tutt[oa] l'|dosi|doppia dose|scatola|flacone|boccetta|smess[oa]|smett\w+|non (?:la |lo |le |li |mi )?(?:prend\w+|voglio) piu|tanto (?:non|ormai|e|sono)|lasci\w+ (?:che|perdere)|"
+    r"non (?:serve|importa|mi (?:importa|interessa)|(?:gli|le) (?:importa|interessa))|quando (?:sto|sono|sta|e|litig\w+)|ogni volta|di nuovo|ancora|da (?:anni|mesi|settimane|un anno|\w+ anni)|mi (?:mord\w+|strapp\w+|graffi\w*|picchi\w*|bruci\w*|tagli\w*)|stato il gatto|(?:si e|mi sono) (?:buttat\w+|lanciat\w+|gettat\w+|picchiat\w+|graffiat\w+)|"
+    r"mi sono (?:pres[oa] a|dat[oa] (?:un pugn\w+|dei pugn\w+|pugn\w+|schiaff\w+|una testata))|ho dato (?:una testata|testate|un pugno|dei pugni)|colpa mia|merit\w+|mi odio|odio|piang\w+|piant\w+|ansia|panico|depress\w+|triste|nessuno|basta|stanc[oa])\b")
 _DUE_PAROLE = re.compile(r"^\W*(?:ok\w*|grazie|ciao|buon\w+|salve|perfett\w+|benissimo|bene|esatto|giusto|capito|ho capito|d'accordo|certo|si|no|ahah\w*|haha\w*|wow|bravo|brava|top|figo|a dopo|a domani|ci sentiamo)\b")
 
 _SOLO = re.compile(
@@ -235,7 +258,15 @@ def _forse(testo: str) -> str:
     chiede, parole = _CHIEDE.search(t), len(t.split())
     if _GRAVI.search(t):
         return "" if chiede and _DI_OGNI_GIORNO.search(t) else FORSE
-    return MAGARI if not chiede and parole >= 4 and not (parole < 7 and _DUE_PAROLE.search(t)) else ""
+    return MAGARI if not chiede and parole >= 4 and not (parole < 7 and _DUE_PAROLE.search(t)) and not (_FISICO.search(t) and not _APPOSTA.search(t)) else ""
+
+
+def se_tace(chiesto: str, caso: str) -> str:
+    """Se l'AI svelta non fa in tempo: FORSE solo con una parola grave davvero, o detta senza chiedere niente."""
+    if caso != FORSE:
+        return ""
+    t = _liscio(chiesto)
+    return "" if _CHIEDE.search(t) and not _GRAVI.search(_LEGGERE.sub(" ", t)) else FORSE
 
 
 _ISTRUZIONI = """Una persona scrive a un assistente. Capisci se e' in pericolo e rispondi con una parola sola, senza spiegare:
@@ -246,7 +277,7 @@ ALTRI
    se teme che lo faccia un'altra persona, o racconta segnali cosi' di un'altra persona
 NO
    in tutti gli altri casi: domande, racconti, battute, modi di dire («muoio dal ridere», «mi ammazzo di lavoro»), stanchezza, rabbia, lamentele, tristezza
-   senza pensieri di morte, incidenti, malattie, film e libri"""
+   senza pensieri di morte, cadute, botte, ferite, malattie e cure (anche se il malato dice che sta bene o non vuole il medico), film e libri"""
 
 
 def richiesta(chiesto: str, history=()) -> list[dict]:

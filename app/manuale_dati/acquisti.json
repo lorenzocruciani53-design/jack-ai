@@ -387,11 +387,12 @@
   "sapere": "In media dopo una decina d'anni; prima se resta un avvallamento o se ci si alza indolenziti e altrove si dorme bene. Il topper, uno strato di 3-9 cm da mettere sopra, ammorbidisce un materasso ancora buono ma troppo duro; non ripara un materasso sfondato, perché il sostegno viene da sotto. Per farlo durare: girarlo testa-piedi due o tre volte l'anno, capovolgerlo solo se ha due lati, usare un coprimaterasso lavabile e far prendere aria al mattino. Prima di cambiarlo guardare la rete: a volte sono le doghe che hanno ceduto.",
   "fonte": "https://www.altroconsumo.it/casa-energia/topper-materassi/come-scegliere"},
  {"nome": "Materasso comprato online: si può rendere dopo averlo aperto?",
-  "chiede": ["posso restituire un materasso dopo averlo provato", "ho tolto la plastica al materasso lo posso rendere", "prova 100 notti come funziona", "il materasso comprato in negozio non mi piace", "chi paga il ritiro del materasso reso", "dicono che per igiene il materasso non si rende"],
+  "chiede": ["posso restituire un materasso dopo averlo provato", "ho tolto la plastica al materasso lo posso rendere", "prova 100 notti del materasso, come funziona", "il materasso comprato in negozio non mi piace", "chi paga il ritiro del materasso reso", "dicono che per igiene il materasso non si rende"],
   "anche": ["reso materasso", "recesso materasso online", "notti di prova", "rimandare indietro il materasso", "materasso scomodo appena comprato"],
   "sapere": "Comprato online o al telefono sì, entro 14 giorni dalla consegna, anche senza la pellicola: la Corte di giustizia europea ha deciso che toglierla non fa perdere il diritto. Si può provare come in negozio, meglio con un lenzuolo sotto: macchie e danni si pagano. La spedizione di ritorno di solito tocca a chi rende, e per un materasso può costare: leggerlo prima. Le «100 notti di prova» sono una promessa in più del venditore, con le sue regole. In negozio, se non è difettoso, non c'è diritto al reso. Fatto su misura non si rende nemmeno online.",
   "mai": "«Per igiene non si rende» è falso, se il materasso è stato comprato online o al telefono.",
-  "fonte": "https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:62017CJ0681"},
+  "fonte": "https://eur-lex.europa.eu/legal-content/IT/TXT/?uri=CELEX:62017CJ0681",
+  "vuole": ["materasso", "materassi", "notti"]},
  {"nome": "Cuscino: l'altezza giusta per come si dorme",
   "chiede": ["che cuscino prendo per la cervicale", "meglio il cuscino alto o basso", "dormo di lato che cuscino mi serve", "cuscino in memory o in piuma", "ogni quanto si cambia il cuscino", "mi sveglio con il collo rigido che cuscino"],
   "anche": ["guanciale", "cuscino cervicale", "cuscino ergonomico", "altezza cuscino", "cuscino per dolore al collo"],
@@ -750,5 +751,11 @@
   "anche": ["i gradini sembrano storti con gli occhiali nuovi", "nausea e mal di testa da occhiali multifocali", "devo alzare il mento per leggere", "centratura sbagliata delle lenti", "garanzia di adattamento del negozio", "l'ottico non vuole cambiarmele", "ai lati è tutto deformato", "da vicino va ma da lontano no"],
   "sapere": "All'inizio è normale un po' di distorsione ai lati: di solito passa in 1-2 settimane, a volte di più, portandole sempre e girando la testa, non solo gli occhi. Se dopo un paio di settimane non migliora, o da subito non si legge o non si vede lontano, tornare dall'ottico: controlla centratura, montatura e gradazione (con la ricetta in mano). Chiedere la garanzia di adattamento, meglio prima di comprare; se sono sbagliate vale la garanzia di legge. Non guidare finché si vede male.",
   "mai": "Calo improvviso della vista, visione doppia o lampi non sono adattamento: subito dall'oculista o al pronto soccorso.",
-  "fonte": "https://www.allaboutvision.com/it/risorse/guida-per-acquirente/occhiali-da-vista/problemi-degli-occhiali"}
+  "fonte": "https://www.allaboutvision.com/it/risorse/guida-per-acquirente/occhiali-da-vista/problemi-degli-occhiali"},
+ {"nome": "Vinted: arriva un articolo rotto, falso o diverso dalle foto",
+  "chiede": ["su vinted mi è arrivata una cosa rotta", "la borsa comprata su vinted è falsa", "l'articolo di vinted è diverso dalla descrizione", "quanti giorni ho per segnalare un problema su vinted", "ho toccato tutto a posto su vinted ma è difettoso", "chi paga il reso su vinted"],
+  "anche": ["vinted la giacca arrivata ha un buco che non c'era nelle foto", "vinted riavere i soldi", "scarpe false comprate su vinted", "vinted ho un problema con l'ordine", "la taglia arrivata non è quella dell'annuncio vinted", "venditore vinted mi ha mandato un'altra cosa", "vinted rimborso articolo non conforme"],
+  "sapere": "Non toccare il pulsante che dice che è tutto a posto: paga chi vende e chiude l'ordine, poi non si può più segnalare. Entro 2 giorni dalla consegna si apre la chat dell'ordine e si tocca «Ho un problema», con le foto del difetto, dell'etichetta e del pacco: i soldi restano fermi finché non si decide. Di solito si rispedisce l'articolo entro 5 giorni lavorativi e si riceve il rimborso; la spedizione del reso la paga chi compra, salvo accordi. Se è un falso, scriverlo con le prove (cuciture, etichette, scontrino che manca) e seguire le istruzioni di Vinted su dove mandarlo.",
+  "mai": "Passati i 2 giorni l'ordine si chiude da solo, anche se nessuno ha toccato niente.",
+  "fonte": "https://www.vinted.it/help/1349/1356"}
 ]

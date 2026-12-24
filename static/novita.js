@@ -20,7 +20,16 @@
   let menuAperto = false;
   const apriMenu = () => { const m = $("#sidebar"); if (m?.classList.contains("chiusa")) { m.classList.remove("chiusa"); menuAperto = true; } };
   const chiudiMenu = () => { if (menuAperto) $("#sidebar")?.classList.add("chiusa"); menuAperto = false; };
+  // Le risposte del manuale, i primi passi in un'emergenza e la rilettura valgono per chi usa Jack in italiano.
+  const inItaliano = () => !document.body.classList.contains("app-code") && (window.LINGUA_APP || "it") === "it";
   const PASSI = [
+    { id: "manuale-di-ogni-giorno", dove: "#form-invio", solo: inItaliano,
+      titolo: "Chiedi a Jack le cose di ogni giorno", testo: "Documenti, bollette, lavoro, salute, casa, scuola: Jack ha un manuale controllato e ti dice regole, scadenze e a chi rivolgerti. Se vuoi una lettera, prima ti avvisa di quello che devi sapere.",
+      prova: "entro quando posso restituire una cosa comprata online?" },
+    { id: "jack-si-ricontrolla", dove: "#messaggi", solo: inItaliano,
+      titolo: "Jack si ricontrolla da solo", testo: "Dopo averti risposto, Jack rilegge con calma quello che ha scritto. Se trova un errore corregge il messaggio e te lo dice in cima." },
+    { id: "emergenza-primi-passi", dove: "#form-invio", solo: inItaliano,
+      titolo: "In un'emergenza, i primi passi subito", testo: "Scrivi che cosa sta succedendo: Jack ti dice all'istante che cosa fare e che numero chiamare." },
     { id: "siti-app-giochi", dove: "#form-invio", solo: () => !document.body.classList.contains("app-code"),
       titolo: "Siti, app e giochi, in un minuto", testo: "Scrivi «fammi il sito della trattoria»: Jack ti mostra tre bozze gratis, ne scegli una e la finisce. Poi lo accendi con un tocco, e le prenotazioni ti arrivano sul telefono." },
     { id: "pagina-credito", dove: '[data-sezione="credito"]', apri: apriSezione("credito"), chiudi: chiudiImpostazioni, solo: () => typeof statoAccount !== "undefined" && !!(statoAccount?.credito?.mostra || statoAccount?.amministratore),

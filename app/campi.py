@@ -259,7 +259,7 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (TESTO, 7, r"\b(?:cosa|che) (?:gli|le|gli|ti|vi)? ?(?:rispond\w+|scriv\w+|posso (?:rispondere|scrivere))\b|\bcome (?:gli |le |lo |la |glielo |gliela )?(?:rispond\w+|scriv(?:o|ere)|dico gentilmente|glielo dico|lo dico|posso (?:dire|dirlo|dirgli|dirle|rispondere|scrivere))\b"),
     (TESTO, 9, r"\bqualcosa da (?:mandare|scrivere|dire|leggere|postare|pubblicare)\b"),
     (TESTO, 7, r"\b(?:aiutami a (?:scriver\w+|risponder\w+|dir\w+)|aiuto a scrivere|parole giuste|due righe|qualche riga|mi serve (?:il|un|una|qualcosa da) (?:messaggio|testo|frase|mandare|scrivere|dire|mail|email|lettera|discorso))\b"),
-    (TESTO, 6, rf"^(?:un[ao']? |una |delle |dei |qualche |mi serve (?:un[ao']? )?|vorrei (?:un[ao']? )?|voglio (?:un[ao']? )?|fammi (?:un[ao']? )?|mi fai (?:un[ao']? )?|crea(?:mi)? (?:un[ao']? )?|inventa(?:mi)? (?:un[ao']? )?|a |an )?(?:bell[ao] |breve |piccol[ao] |short |simpatic[ao] )*{_COSE_DA_SCRIVERE}\b"
+    (TESTO, 6, rf"^(?!annuncio\b.{{0,60}}\b(?:fals\w|truff\w+|sospett\w+|trovat\w|vist\w|lett\w)\b)(?:un[ao']? |una |delle |dei |qualche |mi serve (?:un[ao']? )?|vorrei (?:un[ao']? )?|voglio (?:un[ao']? )?|fammi (?:un[ao']? )?|mi fai (?:un[ao']? )?|crea(?:mi)? (?:un[ao']? )?|inventa(?:mi)? (?:un[ao']? )?|a |an )?(?:bell[ao] |breve |piccol[ao] |short |simpatic[ao] )*{_COSE_DA_SCRIVERE}\b"
              rf"{_GIA_MANDATA}(?! a (?:tutti|piu|numeri|un numero|mano)\b)(?! (?:che (?:non|mi|dice|chiede|sembra|arriva)|non|dal|dalla|dallo|dai|dalle|della|dell|stran[oa]|sospett[oa]|arrivat[oa]|ricevut[oa]|da (?!mandare|inviare|scrivere|leggere|mettere|attaccare|appendere|dare|consegnare|spedire|postare))\b)"),
     (TESTO, 6, r"\b(?:frase|testo|messaggio|biglietto|parole|discorso|caption|didascalia|dedica|bio) (?:di |per |da |of |for )"),
     (TESTO, 8, r"\brispondi(?:gli|le)\b|\brispondi\b.{0,20}\b(?:quest\w(?! (?:domand\w|quesit\w|quiz|test|esercizi\w*|indovinell\w))|sto|sta|messaggio|mail)\b|"
@@ -579,6 +579,18 @@ def risponde_a_jack(messaggio, risposta) -> str:
     return "si" if _RE_DICE_SI.match(r) and (_RE_SI_CHIARO.match(r) or domanda and "grazie" not in r) else ""
 
 
+_RE_VUOLE_I_DATI = re.compile(r"\b(?:mi (?:dici|dai|dica|servono|serve|servirebb\w+|racconti|scrivi)|dimmi|dammi|raccontami|scrivimi|ho bisogno di|quali? sono|come si chiama|per chi|a chi)\b")
+_RE_VUOLE_ALTRO = re.compile(r"\?|\b(?:invece|lascia (?:stare|perdere)|non (?:mi )?serve piu|cambi(?:o|amo) (?:argomento|discorso)|un'altra cosa|altra domanda)\b")
+
+
+def da_i_dati(messaggio, risposta) -> bool:
+    """«Mi dici eta', studi, esperienze?» -> «ho 22 anni, diploma…»: sono i dati per il testo che aveva chiesto, che non c'e' ancora."""
+    if not isinstance(messaggio, str) or not isinstance(risposta, str) or not 8 <= len(messaggio) <= 900 or "```testo" in risposta or len(risposta) > 1200:
+        return False
+    fine = _piatto(_RE_BLOCCO_IN_FONDO.sub("", risposta)[-400:])
+    return "?" in fine and bool(_RE_VUOLE_I_DATI.search(fine)) and not _RE_VUOLE_ALTRO.search(_piatto(messaggio))
+
+
 def nota_risposta(esito: str, risposta: str) -> str:
     """Da mettere accanto a un «sì» o a un «no»: a quale domanda risponde. Senza, un modello piccolo salutava."""
     if not esito:
@@ -640,7 +652,38 @@ _RE_UN_TESTO_PER = re.compile(
     rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|due |qualche )?{_GENERE_DI_TESTO}[^:]{{1,90}}(?::|\b\d+ (?:parole|caratteri|battute|righe)\b)|"
     rf"{_PRIMA_DI_CHIEDERE}un[ao']? ?{_GENERE_DI_TESTO}[^,]{{1,60}},|"
     # «Mail alla professoressa di matematica per chiedere un colloquio»: a qualcuno, e non una gia' mandata o che non parte.
-    rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|due |qualche )?(?:mail|email|e-mail|lettera|messaggio|messaggino|sms) (?:\w+ )?(?:a|ai|al|alla|allo|agli|alle|all')\b(?! (?:tutti|piu|numeri|un numero|chi non|mano|pagamento|tempo|comando)\b){_GIA_MANDATA}")
+    rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|due |qualche )?(?:mail|email|e-mail|lettera|messaggio|messaggino|sms) (?:\w+ )?(?:a|ai|al|alla|allo|agli|alle|all')\b(?! (?:tutti|piu|numeri|un numero|chi non|mano|pagamento|tempo|comando)\b){_GIA_MANDATA}|"
+    # «Annuncio affitto bilocale, 520 euro», «candidatura per fare la commessa: …», «trasforma questi appunti in una mail: …» (24/12/2026)
+    rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|mi serve un |scrivi(?:mi)? un |fammi un |prepara(?:mi)? un )?annuncio(?= )(?!.{{0,60}}\b(?:fals\w|truff\w+|sospett\w+|trovat\w|vist\w|lett[oa] (?:su|in|sul|online|ieri|oggi|da)|rispost\w|scadut\w)\b)(?=[^?]{{14,}}(?:,|:|\d))|"
+    rf"{_PRIMA_DI_CHIEDERE}(?:mi serve |scrivi(?:mi)? |fammi |prepara(?:mi)? )?(?:una? |la |il )?(?:lettera di |mail di |email di )?(?:candidatura|autocandidatura)(?: spontanea)? (?:per|come|da|a|al|alla)\b(?!.{{0,60}}\b(?:scad\w+|entro|concors\w+|rifiutat\w|risposta)\b)|"
+    rf"{_PRIMA_DI_CHIEDERE}(?:trasform\w+|convert\w+|metti(?:li|la|lo|mi)?|riscriv\w+|sistema(?:li|la|lo|mi)?|fai(?:ne|mi)?|ricavane|da)\b.{{0,70}}\b(?:in|come|diventare) (?:un[ao']? ?|forma di )(?:bell[ao] |brev[ea] )?(?:mail|email|e-mail|messaggi\w+|lettera|post|testo|comunicat\w|annuncio|avviso|invito|discorso)\b|"
+    rf"{_PRIMA_DI_CHIEDERE}(?:.{{0,60}}[,;:.] )?fan+e (?:un[ao']? ?)(?:bell[ao] |brev[ea] )?(?:mail|email|e-mail|messaggi\w+|lettera|post|testo|comunicat\w|annuncio|avviso|invito|discorso)\b")
+
+
+# «Come lo dico ai miei che lascio l'università?»: vuole un consiglio e le parole, non una lettera da copiare. «C'è qualcosa che non torna in questo
+# programma?»: vuole gli sbagli, non un riassunto (voti del 24/12/2026). La forma la da' formato.speciale.
+_RE_COME_DIRLO = re.compile(
+    r"\b(?:come (?:(?:gli|gl|te|ce|ve)(?:e|ie)?l[oaie] (?:dico|spiego|comunico|confesso|annuncio|racconto|faccio (?:capire|sapere))|l[oa] (?:dico|spiego|comunico|confesso|annuncio) (?:a|ai|al|alla|agli|alle|all'|a mi\w+)\b|"
+    r"(?:faccio|posso|potrei|dovrei|devo|conviene) (?:a |ad )?(?:dir(?:e|gli|le|glielo)|spieg\w+|comunic\w+|confess\w+|annunci\w+|far(?:e|gli|le) capire|chied(?:ere|ergli|erle) scusa)\b|"
+    r"(?:gli |le )?(?:dico|spiego|comunico|confesso|annuncio) (?:di no )?(?:a|ai|al|alla|agli|alle|all'|che)\b|(?:gli |le )?dico di no\b|chiedo (?:scusa|un aumento|di uscire)\b)|"
+    r"non so (?:proprio )?come (?:dir|spieg|comunic|confess|chied)\w+|(?:con (?:che|quali) parole|in che modo) (?:gli|le|lo|la|glielo|gliela|dico|spiego|chiedo|posso)\b|che (?:gli|le) dico\b|cosa (?:gli|le) dico\b)")
+_RE_NON_DIRLO = re.compile(r"\b(?:in (?:inglese|francese|tedesco|spagnolo|portoghese|cinese|giapponese|arabo|russo|latino|dialetto|\w+ese)|(?:un|il|una|la) (?:messaggi\w+|mail|email|lettera|sms|whatsapp|bigliett\w+|discorso)|scriv\w+|traduc\w+|jack|a te|ti (?:dico|spiego|chiedo))\b")
+_RE_CHE_NON_TORNA = re.compile(
+    r"\b(?:c'?e'? (?:qualcosa|qualche cosa|niente|nulla) (?:che )?(?:non (?:torna|va|quadra)|di (?:strano|sbagliato))|(?:cos|cosa |che )(?:'e'?|e'?|c'e'?) (?:di sbagliato|che non (?:va|torna|quadra)) (?:in|nel|nell[ao']|con)\b|"
+    r"(?:cosa|che cosa) non (?:torna|quadra)\b|(?:trov\w+|cerc\w+|vedi|ci sono|segnal\w+) (?:\w+ ){0,3}(?:contraddizion\w|incongruenz\w|cose che non (?:tornano|quadrano|vanno))|"
+    r"(?:torna|quadra)(?:no)? (?:tutto|tutti i conti|i conti)\b)")
+
+
+def come_dirlo(messaggio: str | None) -> bool:
+    """Chiede come dire una cosa a qualcuno: serve un consiglio, e poi le parole."""
+    piana = _piatto((messaggio or "").strip()[:500])
+    return bool(_RE_COME_DIRLO.search(piana)) and not _RE_NON_DIRLO.search(piana)
+
+
+def che_non_torna(messaggio: str | None) -> bool:
+    """Ha messo un testo e chiede che cosa non torna: gli sbagli, non il riassunto."""
+    testo = (messaggio or "").strip()
+    return len(testo) > 70 and any(_RE_CHE_NON_TORNA.search(_piatto(x)) for x in (testo[:220], testo[-140:]))
 
 
 def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), allegato: bool = False,
@@ -655,6 +698,8 @@ def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), 
     comincia = _piatto(testo[:200])
     if len(testo) > 40 and _RE_RIFARE.match(comincia) or "?" not in testo[:160] and _RE_UN_TESTO_PER.match(comincia):
         return TESTO, 2
+    if come_dirlo(testo) or che_non_torna(testo):
+        return DOMANDA, 2
     nome, p, punti = _giudizio(testo, vettore)
     if allegato and nome in (DOMANDA, CHIACCHIERA) and punti < 6:
         nome, p, punti = RIASSUNTO, 0.6, 6
