@@ -1,5 +1,6 @@
 """Le pagine messe online con Jack non mandano niente fuori di nascosto: quello che uno ci scrive resta nel suo browser, e quando riapre l'app lo
-ritrova. E le app normali funzionano come prima, le truffe non si pubblicano, una pagina segnalata si puo' togliere.
+ritrova. E le app normali funzionano come prima, le truffe non si pubblicano, una pagina segnalata si puo' togliere. In fondo, le stesse pagine
+provate in Jack Code prima di metterle online (l'anteprima aperta in una scheda; dentro Jack: test_solo_codice_di_jack.py).
 Il browser e' vero (senza finestra), il «sito di un altro» e' un piccolo server qui accanto che segna chi bussa.
 Uso: python tests/test_pagine_chiuse.py"""
 import os
@@ -13,6 +14,7 @@ os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_A
                   CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="", BREVO_API_KEY="", INDIRIZZO_APP_PUBBLICATE="", RENDER_EXTERNAL_URL="", SITE_URL="",
                   SECRET_KEY="prova-pagine", AMMINISTRATORI="capo@prova.it", JACK_PERSONALE="")
 import asyncio
+import base64
 import html
 import http.server
 import json
@@ -29,7 +31,7 @@ import uvicorn  # noqa: E402
 from fastapi.responses import HTMLResponse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import ai_router, auth, collegamento_pc, condivisioni, config, gestione, main, pubblicate, siti_vivi, storage, users  # noqa: E402
+from app import ai_router, auth, collegamento_pc, condivisioni, config, gestione, main, pubblicate, rotte_code, siti_vivi, storage, users  # noqa: E402
 
 ko = fatti = 0
 
@@ -232,6 +234,59 @@ ver(r.status_code == 200 and "Segnala" in r.text and 'src="' + html.escape(dove.
     "l'anteprima aperta da un altro ha la barra di Jack", r.text[-700:])
 ver("Segnala" not in web.get(dove, headers={"Sec-Fetch-Dest": "iframe"}).text and "Segnala" not in lia.get(dove, headers={"Sec-Fetch-Dest": "document"}).text, "dentro la cornice, e per il suo padrone, no")
 ver(web.get("/code/anteprima/inventato/index.html", headers={"Sec-Fetch-Dest": "document"}).status_code == 403, "un indirizzo inventato non apre niente")
+
+# Provata in Code una pagina ricorda come ricordera' online (pubblicate.in_prova). Il PC e' finto: una cartella per progetto.
+CARTELLE: dict[str, dict[str, str]] = {}
+
+
+async def _pc_finto(utente, pc, azione, argomenti=None, attesa=0):
+    p, file = argomenti["percorso"], CARTELLE[argomenti["cartella"]]
+    return {"ok": True, "percorso": p, "b64": base64.b64encode(file[p].encode()).decode()} if p in file else {"ok": False, "errore": "Non c'e'."}
+
+
+def in_code(nome: str, file: dict[str, str]) -> str:
+    """Un progetto di Code con quei file: come comincia l'indirizzo della sua anteprima."""
+    pid = storage.crea_progetto("capo", nome, tipo="codice")["id"]
+    CARTELLE[nome] = file
+    collegamento_pc.imposta_luogo("capo", pid, "pc-finto", nome)
+    return f"/code/anteprima/{collegamento_pc.firma_anteprima('capo', pid)}/"
+
+
+collegamento_pc.chiedi = _pc_finto
+padrone = TestClient(main.app, follow_redirects=False, base_url="https://testserver", headers={"Origin": "https://testserver"})
+padrone.cookies.set(auth.COOKIE_NAME, auth.create_session_token("capo"))
+CORNICE, SCHEDA, LETTA = ({"Sec-Fetch-Dest": x} for x in ("iframe", "document", "empty"))
+LIBERO = {"index.html": '\ufeff<!DOCTYPE html>\r\n<title>Bar</title><script src="js/app.js"></script><p>è', "js/app.js": "document.title = 'è';", "stile.css": "p{color:red}", "solo.html": "<p>ciao"}
+qua = in_code("Libero", LIBERO)
+ver(all(web.get(qua + p, headers=CORNICE).content == t.encode() for p, t in LIBERO.items()) and padrone.get(qua + "index.html", headers=SCHEDA).content == LIBERO["index.html"].encode(),
+    "un progetto che non usa la memoria arriva com'e' scritto, lettera per lettera, anche in una scheda", web.get(qua + "index.html", headers=CORNICE).text[:300])
+libera = web.get(qua + "index.html", headers=CORNICE).headers
+ricorda = in_code("Ricorda", {"index.html": CHE_RICORDA.replace("<body>", "<title>\n Conti &amp; spese\n</title><body>"), "menu.html": "<b>localStorage</b>", "libera.html": "<p>ciao"})
+r = web.get(ricorda + "index.html", headers=CORNICE)
+p, scritto = r.text, CARTELLE["Ricorda"]["index.html"]
+ver(p.startswith("\ufeff<!DOCTYPE html><script>((collega, pagina)") and p.count("<script") == p.count("</script") == 1 and json.loads(p[p.rindex('}, "') + 3:-len(")</script>")]) == scritto[1:],
+    "una che la usa viaggia intera dentro il pezzo di Jack, come le app online", p[-300:])
+regole = lambda h: {k: v for k, v in h.items() if k not in ("content-length", "content-encoding", "vary")}  # noqa: E731 - quelle lunghe viaggiano compresse
+ver(regole(r.headers) == regole(libera) and r.headers["content-security-policy"].startswith("sandbox allow-scripts ") and "allow-same-origin" not in r.headers["content-security-policy"] and "RTCPeer" not in p,
+    "le regole sono quelle di ogni anteprima: isolata, e per il resto libera", r.headers)
+ver(not re.search(r"\?\.|\?\?|catch *\{|\|\|=|\basync\b", p[:p.rindex('}, "')]), "anche qui si legge su un telefono di qualche anno fa")
+ver(web.get(ricorda + "menu.html", headers=LETTA).text == web.get(ricorda + "menu.html").text == "<b>localStorage</b>" and web.get(ricorda + "menu.html", headers={"Accept": "text/html,*/*;q=0.8"}).text.startswith("<script>")
+    and web.get(ricorda + "libera.html", headers=CORNICE).text == "<p>ciao", "un pezzo letto da uno script arriva com'e' scritto, e cosi' una pagina senza codice")
+r = padrone.get(ricorda + "index.html?a=1&b=2", headers=SCHEDA)
+ver("<title>Conti &amp; spese</title>" in r.text and f'src="{html.escape(ricorda)}index.html?a=1&amp;b=2"' in r.text and "Segnala" not in r.text and 'class="barra"' not in r.text
+    and "frame-ancestors 'none'" in r.headers["content-security-policy"], "il suo padrone in una scheda: una cornice senza barra, che tiene i dati, col titolo della pagina", r.text[-600:])
+isolata = padrone.get(ricorda[:-1] + "~/index.html", headers=SCHEDA)
+ver(isolata.text == p and regole(isolata.headers) == regole(libera) and "cross-origin-opener-policy" not in r.headers, "aperta da una pagina isolata la cornice non puo' stare: lascia il posto alla pagina, che ricorda da sola", isolata.text[:200])
+ver('class="barra"' in (altri := web.get(ricorda + "index.html", headers=SCHEDA)).text and altri.headers["cross-origin-opener-policy"] == "same-origin", "per un altro la barra c'e' come sempre")
+# localStorage in uno script a parte: la pagina non lo nomina, lo si scopre quando passa lo script. Lui la fa ripartire, una volta sola.
+A_PEZZI = {"index.html": '<!DOCTYPE html><script src="js/app.js"></script>', "js/app.js": "localStorage.a = 1", "js/altro.js": "sessionStorage.b = 1"}
+pezzi = in_code("A pezzi", A_PEZZI)
+prima = web.get(pezzi + "index.html", headers=CORNICE).text
+script = [web.get(pezzi + x, headers={"Sec-Fetch-Dest": "script"}).text for x in ("js/app.js", "js/app.js", "js/altro.js")]
+dopo = web.get(pezzi + "index.html", headers=CORNICE).text
+ver(prima == A_PEZZI["index.html"] and script[0].endswith("}" + A_PEZZI["js/app.js"]) and "location.reload()" in script[0] and script[1:] == [A_PEZZI["js/app.js"], A_PEZZI["js/altro.js"]] and "(collega, pagina)" in dopo,
+    "lo script a parte che la usa: la pagina riparte una volta, e da li' in poi ricorda", (prima, script, dopo[:200]))
+ver(web.get(in_code("Libero 2", LIBERO) + "index.html", headers=CORNICE).content == LIBERO["index.html"].encode(), "gli altri progetti restano come sono")
 
 # ------------------------------------------------------------------ togliere una pagina segnalata, sospendere un account
 capo = TestClient(main.app, follow_redirects=False, base_url="https://testserver", headers={"Origin": "https://testserver"})
@@ -467,7 +522,14 @@ async def aspetta(condizione, secondi: float = 15) -> None:
         await asyncio.sleep(0.05)
 
 
-async def tocchi(b, qui: str, nuovo: bool, pagina: str) -> None:
+async def fai(s, codice: str):
+    """Quanto vale quel codice dentro la pagina COMANDATA che sta nella cornice."""
+    return await s.valuta("""new Promise((ok) => { const n = Math.random();
+      addEventListener("message", function l(e) { if (e.data && e.data.fatto === n) { removeEventListener("message", l); ok(e.data.r); } });
+      document.querySelector("iframe").contentWindow.postMessage({ fai: %s, n }, "*"); setTimeout(() => ok("muta"), 8000); })""" % json.dumps(codice))
+
+
+async def tocchi(b, qui: str, nuovo: bool, dove: str) -> None:
     """I collegamenti si aprono ancora toccandoli, in una scheda nuova: li apre la pagina, o la cornice di Jack dove la pagina non puo'."""
     s = await b.scheda()
     await s.manda("Page.addScriptToEvaluateOnNewDocument", source='window.__dice = []; addEventListener("message", (e) => { if (e.data && e.data.dice) __dice.push(e.data.dice); });')
@@ -483,7 +545,7 @@ async def tocchi(b, qui: str, nuovo: bool, pagina: str) -> None:
             await asyncio.sleep(0.05)
         return False
     bussate.clear()
-    await s.manda("Page.navigate", url=qui + pubblicate.pubblica("max", "Tocchi", pagina)["url"])
+    await s.manda("Page.navigate", url=qui + dove)
     ver(await dice("pronta", 20), "la pagina dei tocchi si apre")
     alto = await guarda("document.querySelector('iframe').getBoundingClientRect().top")
     await asyncio.sleep(0.5)
@@ -524,11 +586,6 @@ async def memoria(b, qui: str) -> None:
             await s.manda("Network.setUserAgentOverride", userAgent=browser)
         await s.apri(qui + u, attesa=0, quando=f"(window.__dice || []).includes({json.dumps(detto)})")
         return s
-
-    async def fai(s, codice: str):
-        return await s.valuta("""new Promise((ok) => { const n = Math.random();
-          addEventListener("message", function l(e) { if (e.data && e.data.fatto === n) { removeEventListener("message", l); ok(e.data.r); } });
-          document.querySelector("iframe").contentWindow.postMessage({ fai: %s, n }, "*"); setTimeout(() => ok("muta"), 8000); })""" % json.dumps(codice))
 
     async def fino_a(s, codice: str, atteso):
         fine = time.monotonic() + 10
@@ -611,7 +668,7 @@ async def memoria(b, qui: str) -> None:
         ver(vera == mia and len(vera) > 20, "si usa come quella del browser", [(i, a, z) for i, (a, z) in enumerate(zip(vera, mia)) if a != z])
         ver(await fai(t, "sessionStorage.setItem('s', 1); sessionStorage.s + localStorage.length") == "10", "anche sessionStorage, per conto suo")
         senza = COMANDATA.replace('localStorage.getItem("a")', "0").replace('"storage"', '"st" + "orage"')   # non la nomina: parte come sempre
-        ver(not pubblicate._RICORDA.search(senza), "la pagina che non la nomina non la nomina davvero")
+        ver(not pubblicate.usa_memoria(senza.encode()), "la pagina che non la nomina non la nomina davvero")
         s = await apri(metti("Senza", senza)["url"])
         ver(await fai(s, "localStorage.setItem('a', 1); localStorage.a + sessionStorage.length") == "10", "anche una libreria che la usa di nascosto non si ferma")
 
@@ -622,6 +679,73 @@ async def memoria(b, qui: str) -> None:
     await asyncio.gather(la_spesa(), due_schede(), cornice_sbagliata(), senza_cornice(), come_quella_vera(), segnali())
     await spazio()   # per ultima: riempie tutto
     ver(not [e for s in schede for e in s.errori], "nessun errore nelle pagine", [e for s in schede for e in s.errori])
+
+
+async def provate_in_code(b, qui: str) -> None:
+    """Le anteprime dei progetti di Code aperte in una scheda, da un altro e poi dal loro padrone: ricordano finche' la scheda resta aperta."""
+    uno, due = (in_code(n, {"index.html": COMANDATA.replace("NOME", n), "altra.html": COMANDATA.replace("NOME", "Altra")}) for n in ("Uno", "Due"))
+    CONTA = 'localStorage.n = Number(localStorage.n || 0) + 1; document.title = "volta " + localStorage.n; parent.postMessage({ dice: document.title }, "*");'
+    volte = in_code("Volte", {"menu.html": '<!DOCTYPE html><title>Menu</title><a href="index.html">vai</a>', "index.html": '<!DOCTYPE html><title>Volte</title><script src="js/app.js"></script>', "js/app.js": CONTA})
+    suoi = f"sessionStorage.getItem('jack-prova:{uno.split('.')[1]}')"
+    for chi, biscotti in (("un altro", {}), ("il padrone", {auth.COOKIE_NAME: auth.create_session_token("capo")})):
+        s, t = await b.scheda(), await b.scheda()
+        for x in (s, t):
+            await x.manda("Page.addScriptToEvaluateOnNewDocument", source=ASCOLTA)
+
+        async def apri(x, u: str, detto: str = "pronta") -> bool:
+            await x.apri(qui + u, biscotti, attesa=0, quando=f"(window.__dice || []).includes('{detto}')")
+            return await x.valuta(f"__dice.includes('{detto}')")
+
+        async def ancora(detto: str, che: str) -> bool:
+            await s.valuta("__dice.length = 0")
+            await (s.manda("Page.reload") if che == "F5" else fai(s, che))
+            return await s.finche(f"(window.__dice || []).includes('{detto}')")
+        ver(await apri(s, uno + "index.html") and await s.valuta("!!document.querySelector('.barra')") == (chi == "un altro"), f"{chi}: la pagina che usa la memoria parte", s.errori)
+        await fai(s, "localStorage.setItem('a', '1'); localStorage.b = 'due'")
+        ver(await ancora("pronta", "F5") and await fai(s, "ferma + JSON.stringify(localStorage)") == '1{"a":"1","b":"due"}', f"{chi}: ricaricata, ritrova i suoi dati dalla prima riga", await fai(s, "JSON.stringify(localStorage)"))
+        passi = [await ancora("pronta", "location.href = 'altra.html?x=1#giu'"), await fai(s, "document.title + localStorage.b + location.search + location.hash"), (await s.valuta("location.href")).rsplit("/", 1)[1],
+                 await ancora("pronta", "F5"), await fai(s, "document.title + localStorage.b + location.hash")]
+        ver(passi == [True, "Altradue?x=1#giu", "altra.html?x=1#giu", True, "Altradue#giu"], f"{chi}: un'altra pagina dello stesso progetto ha gli stessi dati, e ricaricando si riapre lei", passi)
+        await fai(s, "parent.postMessage({ ricordi: location.pathname + '/../../../../accedi' }, '*'); parent.postMessage({ ricordi: location.pathname, resto: '/../../../../accedi' }, '*')")
+        ver((await s.valuta("location.href")).endswith("/altra.html?x=1#giu"), f"{chi}: la pagina non puo' far comparire nella barra un altro indirizzo di Jack", await s.valuta("location.href"))
+        await s.valuta("postMessage({ ricorda: ['a', 'falso'] }, '*'); postMessage({ ricordi: location.pathname }, '*')")
+        ver(await fai(s, "const g = (f) => { try { return f(); } catch (x) { return x.name; } }; [g(() => parent.document.title), g(() => document.cookie), self.origin, sessionStorage.length].join()") == "SecurityError,SecurityError,null,0"
+            and "falso" not in await s.valuta(suoi), f"{chi}: la pagina resta isolata, e la cornice ascolta solo il suo riquadro", await s.valuta(suoi))
+        ver(await apri(s, due + "index.html") and await fai(s, "localStorage.segreto = 'mio'; JSON.stringify(localStorage)") == '{"segreto":"mio"}' and await apri(s, uno + "index.html")
+            and await fai(s, "JSON.stringify(localStorage)") == '{"a":"1","b":"due"}', f"{chi}: ogni progetto vede solo i suoi, anche nella stessa scheda", await s.valuta("JSON.stringify(sessionStorage)"))
+        ver(await apri(t, uno + "index.html") and await fai(t, "localStorage.length") == 0, f"{chi}: in una scheda nuova si riparte puliti")
+        for volta in (1, 2, 3):
+            if volta < 3:
+                rotte_code._CON_MEMORIA.clear()   # come appena riacceso il server: non sa ancora chi la usa, e la pagina riparte
+            ver(await apri(t, volte + "index.html", f"volta {volta}"), f"{chi}: con lo script a parte, {volta}", (await t.valuta("window.__dice"), t.errori))
+        await t.valuta("__dice.length = 0")
+        await t.manda("Page.reload")
+        ver(await t.finche("(window.__dice || []).includes('volta 4')"), f"{chi}: e con F5", await t.valuta("window.__dice"))
+        # Un modulo o un rimando verso un altro sito la cornice lo ferma. Il padrone dalla sua scheda ci e' sempre andato: gli torna la pagina da sola, e riprovando ci va.
+        bussate.clear()
+        rimando = f"location.href = '{FUORI}/rimando'; 1"
+        await fai(s, rimando)
+        sola = await s.finche("location.pathname.includes('~/') && document.title === 'Uno' && !document.querySelector('iframe')", 5 if chi == "il padrone" else 1)
+        if sola:
+            await s.valuta(rimando)
+            await aspetta(lambda: "/rimando" in bussate, 10)
+        ver((sola, "/rimando" in bussate) == ((True, True) if chi == "il padrone" else (False, False)), f"{chi}: un rimando verso un altro sito {'riesce, riprovando' if chi == 'il padrone' else 'resta fermo, come in ogni anteprima'}", (sola, bussate, await s.valuta("location.href")))
+        ver(not s.errori, f"{chi}: nessun errore", s.errori)
+    # Da una pagina che non la usa: nella stessa scheda ricorda come le altre. In una scheda nuova, che resta isolata, la pagina si vede e parte.
+    await t.apri(qui + volte + "menu.html", biscotti, attesa=0)
+    ver(await t.valuta("document.title + !!document.querySelector('iframe')") == "Menufalse", "una pagina senza memoria, al padrone, arriva com'e'")
+    await t.valuta("document.querySelector('a').click()")
+    ver(await t.finche("(window.__dice || []).includes('volta 5')"), "da li' toccato un collegamento: ritrova i suoi dati", await t.valuta("window.__dice"))
+    await t.apri(qui + volte + "menu.html", biscotti, attesa=0)
+    await t.valuta("window.nuova = open('index.html?x=1#giu'); 1")
+    titoli = []
+    for _ in range(100):
+        titoli = [(x["title"], x["url"]) for x in json.loads(await asyncio.to_thread(b.schede)) if x["url"].endswith("~/index.html?x=1#giu")]
+        if titoli and titoli[0][0] == "volta 1":
+            break
+        await asyncio.sleep(0.05)
+    ver([x[0] for x in titoli] == ["volta 1"] and await t.valuta("nuova.closed") is False, "in una scheda nuova: si vede, e chi l'ha aperta la tiene ancora", titoli)
+    await tocchi(b, qui, True, in_code("Tocchi", {"index.html": TOCCHI.replace("<title>", "<!-- localStorage --><title>")}) + "index.html")
 
 
 async def col_browser() -> None:
@@ -667,8 +791,8 @@ async def col_browser() -> None:
         await aspetta(lambda: len(porte.passati) >= 3)
         pubblicate._CHIUDE_DAL = dal
         ver(len(porte.passati) >= 3 and "filo" not in porte.passati, "controprova: senza l'elenco uscirebbe, ma il filo diretto dalla pagina no", porte.passati)
-        await tocchi(b, qui, nuovo, TOCCHI)
-        await tocchi(b, qui, nuovo, con_memoria(TOCCHI))
+        for pagina in (TOCCHI, con_memoria(TOCCHI)):
+            await tocchi(b, qui, nuovo, pubblicate.pubblica("max", "Tocchi", pagina)["url"])
         await s.apri(f"{qui}/prova-cornice/{normale}")
         await s.finche("esito.textContent.includes('modulo_js')", 60)
         e = await s.valuta("JSON.parse(esito.textContent)")
@@ -678,6 +802,7 @@ async def col_browser() -> None:
         await m.finche("window.__esito", 60)
         ver(await m.valuta("window.__esito") == funziona, "e lo stesso una con la memoria", await m.valuta("window.__esito"))
         await memoria(b, qui)
+        await provate_in_code(b, qui)
 
 
 if pilota.si_puo():

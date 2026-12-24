@@ -499,6 +499,46 @@
     });
   });
 
+  // ------------------------------------------------------------------ la memoria delle pagine in prova
+  // Una pagina isolata non puo' tenere niente: al posto di localStorage trova _MEMORIA (app/pubblicate.py), e i suoi dati li tiene chi ce l'ha in
+  // cornice. Qui, per «Avvia» (code.js) e per l'anteprima sul PC; in una scheda sua, static/app-online.js. Una voce per progetto, che dura finche'
+  // questa scheda resta aperta, anche se Jack si ricarica: una prova cambia di continuo, e riaprendola si riparte puliti.
+  // Ascolta solo quel riquadro. Quella che ritorna dice di chi e' la pagina che ci va, e come comincia il suo indirizzo.
+  window.tieniRicordi = (cornice) => {
+    let mia = "", suo = "", dati = new Map(), tra = 0, aperta = false;
+    const leggi = () => { try { return new Map(JSON.parse(sessionStorage.getItem(mia).slice(13))); } catch { return null; } };
+    const scrivi = () => {
+      clearTimeout(tra);
+      tra = 0;
+      try { sessionStorage.setItem(mia, Date.now() + JSON.stringify([...dati])); } catch {
+        try { sessionStorage.removeItem(mia); } catch { /* idem */ } // non c'e' posto: restano qui finche' non si passa a un altro progetto
+      }
+    };
+    window.addEventListener("message", (e) => {
+      const d = mia && e.source === cornice.contentWindow && e.data;
+      if (!d) return;
+      if (typeof d.ricordi === "string" && d.ricordi.startsWith(suo)) {
+        if (tra) scrivi();
+        dati = leggi() || dati;
+        aperta = true;
+        e.source.postMessage({ ricordi: [...dati] }, "*");
+      } else if (aperta && Array.isArray(d.ricorda) && typeof d.ricorda[0] === "string" && (d.ricorda[1] === null || typeof d.ricorda[1] === "string")) {
+        const [k, v] = d.ricorda;
+        if (v === null) dati.delete(k); else dati.set(k, v);
+        tra = tra || setTimeout(scrivi, 200); // un gioco puo' salvare a ogni passo: si scrive ogni tanto, e Jack resta fluido
+      }
+    });
+    return (progetto, indirizzo) => {
+      if (mia !== "jack-prova:" + progetto) {
+        if (tra) scrivi();
+        mia = "jack-prova:" + progetto;
+        dati = leggi() || new Map();
+        aperta = false; // scrive solo chi ha chiesto i dati di questo: la pagina del progetto di prima, se c'e' ancora, no
+      }
+      suo = indirizzo;
+    };
+  };
+
   if (!APP_CODE) {
     if (typeof statoAccount !== "undefined" && statoAccount?.username) aggiornaAccount(statoAccount);
     window.JackCode = { apriHome: () => { location.href = "/code"; } };
@@ -1574,6 +1614,7 @@
   document.querySelector("header .header-azioni")?.prepend(btnEditor);
 
   const cornice = pannello.querySelector("iframe");
+  const ricordi = window.tieniRicordi(cornice);
   const vuoto = pannello.querySelector(".pp-vuoto");
   const btnPagina = pannello.querySelector(".pp-pagina");
   const elencoMod = pannello.querySelector(".pp-elenco");
@@ -1769,6 +1810,7 @@
     btnPagina.querySelector("span").textContent = p;
     vuoto.hidden = true;
     cornice.hidden = false;
+    if (sessione) ricordi(sessione.id, base);
     // Lo stesso indirizzo non ricarica: un segno diverso alla fine (il server non lo guarda).
     cornice.src = `${base}${encodeURI(p)}?v=${Date.now()}`;
   }
