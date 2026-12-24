@@ -395,6 +395,24 @@ for f in ("sono stanchissima, lavoro sempre e non ho mai un momento per me", "so
     ver(f"racconta come sta: {f}", "come si sente" in V.anche_come_sta(f) and not V.chiede(f))
 for f in ("la batteria è esausta", "sono al limite del credito della carta, che faccio?", "cerco un regalo per me", "sono stanco dopo la corsa, cosa mangio?"):
     ver(f"no: {f}", V.anche_come_sta(f) == "")
+for f in ("mia sorella non mi ha invitata al suo compleanno, ci sono rimasta malissimo", "ho rotto il vaso di mia nonna, ci tenevo tantissimo", "ho fatto una figuraccia davanti a tutti al matrimonio di mia cugina", "mio marito non mi aiuta mai in casa, sono stufa",
+          "mi hanno preso in giro per l'accento alla riunione", "non trovo lavoro da un anno, sono avvilito", "mio nonno non mi riconosce più", "faccio tutto io e nessuno mi ascolta"):
+    ver(f"racconta come sta: {f}", "come si sente" in V.anche_come_sta(f) and not V.chiede(f))
+for f in ("il telefono non mi riconosce più l'impronta", "il computer non mi riconosce più la stampante", "non ho voglia di uscire a comprare il latte, si può sostituire?", "ci sono rimasti due posti in platea", "che figura geometrica è?"):
+    ver(f"no: {f}", V.anche_come_sta(f) == "", V.anche_come_sta(f)[:60])
+
+
+# Il campo spesso non si capisce («ho fatto una figuraccia» sembrava un testo da scrivere): se racconta come sta e non c'e' una scheda che lo aiuta, si risponde lo stesso da amico.
+def davanti_a(testo, **k):
+    viste.clear()
+    chiedi(testo, "ti capisco", **k)
+    return "".join(str(m.get("content")) for m in viste[-1][0]) if viste else ""
+
+
+for f in ("ho fatto una figuraccia davanti a tutti al matrimonio di mia cugina", "mia sorella non mi ha invitata al suo compleanno, ci sono rimasta malissimo"):
+    ver(f"da amico anche se il campo e' incerto: {f[:40]}", "come a un amico" in davanti_a(f), davanti_a(f)[-200:])
+for f in ("mi hanno bocciato all'esame di guida", "ho litigato con mio fratello, chi paga il notaio?"):
+    ver(f"qui servono le cose da fare: {f[:40]}", "come a un amico" not in davanti_a(f))
 ver("la forma per chi racconta: una cosa piccola da fare, e niente elenchi", "piccola" in V.FORMA_RACCONTO and "senza titoli" in V.FORMA_RACCONTO and "vicinanza.FORMA_RACCONTO" in Path("app/ai_router.py").read_text("utf-8"))
 
 print("tutto ok" if not male else f"{len(male)} cose da sistemare")

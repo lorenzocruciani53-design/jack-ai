@@ -2946,6 +2946,8 @@ async def chat_completion(
             _evento("stato", _etichetta_passo("meteo", {"luogo": guarda.luogo}))
         cielo_visto = await previsioni
         certi += cielo_visto
+    elif previsioni:
+        previsioni.cancel()
     ricerca = _parti_a_cercare(cerca, prefs) if cerca else None
     chi = _questa_chat(conv_id_corrente, titolo_chat, chiesto, conv_protetta)
     # In Jack Code: le azioni sul PC che l'utente chiede adesso («chiudi whatsapp», o «sì, fallo» dopo una domanda di Jack).
@@ -3141,6 +3143,7 @@ async def chat_completion(
     elif isinstance(user_message, str) and not (sul_suo or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()):
         certi += vicinanza.anche_come_sta(chiesto)
     if vocale:
+        certi += premesse.accanto(storte, False)   # «ricordami la visita il 31 aprile»: si dice anche a voce
         prompt_sistema += PROMPT_VOCALE
         # La scorciatoia veloce non sa niente di Jack e non ha il registro delle azioni: le domande su Jack stesso e
         # «non l'hai fatto!» vanno per la strada normale (prima a voce inventava funzioni e si difendeva a parole). Per le
@@ -3286,7 +3289,7 @@ async def chat_completion(
         stampo = "" if formato.vuole_altra_forma(chiesto, campo) else formato.stampo(
             campo, sicuro, prefs["stile_risposte"], in_chat, formato.testo_lungo(chiesto, history), formato.coi_numeri(chiesto), formato.da_correggere(chiesto),
             formato.da_riscrivere(chiesto, history), formato.speciale(chiesto))
-        if campo == campi.CHIACCHIERA and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
+        if (campo == campi.CHIACCHIERA or sicuro < 2 and not sicure) and not vicinanza.chiede(chiesto) and vicinanza.anche_come_sta(chiesto):   # «sono esausta, non ho mai un momento per me»
             stampo = vicinanza.FORMA_RACCONTO
         if storte and dillo:   # una lettera ha gia' la sua frase da dire per prima: si aggiunge li'
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []

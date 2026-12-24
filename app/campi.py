@@ -622,8 +622,8 @@ def di_salute(messaggio: str) -> bool:
 
 
 # «Sei un robot?» lo chiede a Jack: nel manuale trovava il robot aspirapolvere (24/12/2026).
-_RE_CHI_SEI = re.compile(r"^(?:ma |e |scusa,? ?|jack,? ?|tu |per caso )*(?:sei|saresti) (?:un |una |davvero |proprio |veramente |per caso )*"
-                         r"(?:robot|bot|uman[oa]|persona|macchina|intelligenza artificiale|computer|reale|ver[oa])(?: ver[oa]| in carne e ossa| o (?:un[ao]? )?[\w ]{2,24})? ?[?!.]*$")
+_RE_CHI_SEI = re.compile(r"^(?:ma |e |scusa,? ?|jack,? ?|tu |per caso )*(?:sei|saresti) (?:un |una |un' ?|davvero |proprio |veramente |per caso |solo |soltanto )*"
+                         r"(?:robot|(?:chat ?)?bot|uman[oa]|persona|essere umano|macchina|intelligenza artificiale|computer|programma|a\.?i\.?|i\.?a\.?|reale|ver[oa])(?: ver[oa]| in carne e ossa| o (?:un[ao]? )?[\w ]{2,24})? ?[?!.]*$")
 
 
 # «Bravo» a voce trovava don Abbondio e i bravi, «parli inglese?» i verbi modali (24/12/2026).
