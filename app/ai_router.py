@@ -34,6 +34,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
+from . import da_un_file  # «traducimi welcome.txt e salvalo sul desktop»: il file si legge davvero, e quello nuovo si scrive
 from . import disegno_a_forme  # quando il generatore di immagini non risponde, il disegno da dipingere lo compone Jack
 from . import progetti_soli  # il progetto di cui si parla si ricontrolla da solo, dopo
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
@@ -3952,7 +3953,7 @@ async def _prosegui(stato: dict) -> dict:
                               if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), "")
                 motivo = quaderno.registra(nome, argomenti, esito, "")
                 fine_lavoro.letto(stato, esito)
-                if motivo and not estranei.fermata(esito):
+                if motivo and not estranei.fermata(esito) and not ragionamento.dice_che_fare(esito):
                     problemi.append(f"{nome} non e' riuscito: {motivo}")
         _sopra_non_si_vede(stato)
         _aggiorna_quaderno(stato, problemi)
@@ -4696,7 +4697,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     _cervello_grande(stato)
     if vecchio := _troppo_vecchio(pc):
         return vecchio + " Intanto prova con pc_comando."
-    a = {k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [])}
+    a = da_un_file.al_posto_giusto({k: argomenti[k] for k in _FILE_DATI if argomenti.get(k) not in (None, "", [])}, estranei.chiesto(stato))
     a["azione"] = azione = str(a.get("azione") or "").strip().lower().replace(" ", "_")
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
     nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") else "pc_file_cambia"
@@ -4707,6 +4708,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     utente = stato["username"]
     if nome == "pc_file_cambia":
         chiesto = estranei.chiesto(stato)
+        if no := da_un_file.prima_questo(stato, azione, chiesto):
+            return no
         if azione == "comprimi" and lavoro_pc.niente_zip(chiesto):
             return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto)
         no = non_chiesto.sui_file(azione, a, chiesto) or non_chiesto.da_convertire(stato, azione, a, chiesto) or ((non_chiesto.non_esportato(stato, a, chiesto) or non_chiesto.ancora_uguale(stato, a, chiesto)) if azione == "scrivi" else "")
@@ -4734,7 +4737,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         esito = await collegamento_pc.chiedi(utente, pc["id"], "file_pc", a, attesa=40)
         if not esito.get("ok"):
             return _errore_del_pc(pc, esito)
-        return await _leggi_documento(esito, argomenti) if esito.get("dati") else f"{pc['nome']}: {esito.get('testo') or 'niente.'}"
+        da_un_file.segna(stato, azione, bool(esito.get("dati")))
+        return await _leggi_documento(esito, {**argomenti, "cerca": a.get("cerca")}) if esito.get("dati") else f"{pc['nome']}: {esito.get('testo') or 'niente.'}"
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
     modo = stato.get("modo") or permessi_code.PREDEFINITO
@@ -4767,6 +4771,7 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         return _errore_del_pc(pc, esito) + dubbio
     if azione == "converti" and int(esito.get("quanti") or 0):
         stato["convertite"] = True
+    da_un_file.segna(stato, azione, bool(int(esito.get("quanti") or 0)))
     if int(esito.get("quanti") or 0) or azione == "annulla":
         _ricevuta(stato, _ricevuta_dei_file(azione, esito) + f" ({pc['nome']})", visto=not esito.get("no"))
     return f"{pc['nome']}: {esito.get('testo')}"
@@ -5993,6 +5998,8 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
                                                      "parte", "tasto", "serie", "sparisce", "secondi", "acceso", "voce")}
     if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi"):   # di una pagina nuova il PC dice prima le righe che parlano di questo
+        if vuole := lavoro_pc.cosa_vuole(estranei.chiesto_da_lui(stato)):
+            a["vuole"] = vuole   # «La luna e i falò»: se la pagina non ce l'ha e il sito ha la sua ricerca, il PC lo dice subito
         a["parole"] = lavoro_pc.parole(estranei.chiesto(stato))   # (vanno solo al suo computer); dopo un «si', procedi» vale quello che aveva chiesto prima
     if nome in ("pc_browser_clicca", "pc_browser_scrivi") and elemento:
         a["nome"] = elemento

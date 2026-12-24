@@ -200,8 +200,8 @@ def _quando(p: Path) -> tuple | None:
         return None
 
 
-def prima(finestra: int) -> dict | None:
-    """Com'e' la finestra un attimo prima del gesto. Anche quando sopra c'e' «Il file esiste gia': sostituirlo?», che e' una finestra sua."""
+def prima(finestra: int, anche_apri: bool = False) -> dict | None:
+    """Com'e' la finestra un attimo prima del gesto. Anche quando sopra c'e' «Il file esiste gia': sostituirlo?», che e' una finestra sua. Quella di «Apri» solo se la si vuole."""
     if os.name != "nt" or not finestra:
         return None
     try:
@@ -213,7 +213,7 @@ def prima(finestra: int) -> dict | None:
                 d["domanda"] = True
     except Exception:  # noqa: BLE001
         return None
-    return {**d, "quando": time.time()} if d and not d["apre"] else None
+    return {**d, "quando": time.time()} if d and (anche_apri or not d["apre"]) else None
 
 
 def _il_file(d: dict) -> Path | None:
@@ -285,6 +285,27 @@ def premi_nel_messaggio(davanti: int, nome: str) -> bool:
     fine = time.time() + 2.0
     while time.time() < fine:
         if not _si_vede(davanti):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def ripremi(era: dict | None, davanti: int, scritto: str = "") -> bool:
+    """Ha premuto «Salva» (o «Apri»), e la finestra e' ancora li' com'era: stesso nome, stessa cartella, nessun messaggio sopra, e il programma risponde. Il clic si e' perso (su un
+    Windows lento il file non nasceva e Jack diceva «cambiato», 24/12/2026): si preme da dentro, una volta. Se fosse arrivato si sarebbe chiusa, o avrebbe detto perche' no."""
+    if os.name != "nt" or not era or era.get("domanda") or not davanti or davanti != era["h"]:
+        return False
+    from . import elementi
+    u, voluto = ctypes.windll.user32, (scritto or era["nome"]).strip()
+    if not voluto or not elementi._ascolta(davanti, 1.0) or not (ora := guarda(davanti)) or (ora["nome"].strip(), ora["cartella"]) != (voluto, era["cartella"]):
+        return False
+    pulsante = u.GetDlgItem(ctypes.c_void_p(davanti), 1)
+    if not pulsante or not u.IsWindowEnabled(ctypes.c_void_p(davanti)) or not u.IsWindowEnabled(ctypes.c_void_p(pulsante)):
+        return False
+    u.PostMessageW(ctypes.c_void_p(davanti), 0x0111, 1, ctypes.c_void_p(pulsante))   # WM_COMMAND, il pulsante che conferma
+    fine = time.time() + 3.0
+    while time.time() < fine:
+        if not _si_vede(davanti) or not u.IsWindowEnabled(ctypes.c_void_p(davanti)):   # chiusa, o c'e' sopra una domanda («esiste gia': sostituirlo?»)
             return True
         time.sleep(0.05)
     return False

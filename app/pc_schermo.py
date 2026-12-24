@@ -1113,6 +1113,7 @@ def _rimedia(nome: str, a: dict, giudizio: dict, era: dict | None) -> str:
 
 
 _CHIUDONO = ("clicca", "clicca_elemento", "premi_tasti", "scrivi_testo")   # i gesti che possono chiudere «Salva con nome»
+_SENZA_NOTA = re.compile(r"(?s) \((?:CONTROLLO|" + re.escape(riscontro.SENZA_EFFETTO) + r"):.*")
 
 
 def _nome_e_conferma(nome: str, a: dict, salva: dict) -> tuple[str, bool]:
@@ -1991,7 +1992,8 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
     # («Il cursore è tuo») e nascondeva le sue frecce (prova del disegno, 21/12). Se l'utente prende davvero il
     # mouse lo dice mano.aspetta, con la pausa.
     cornice.muove(True)
-    salva = finestra_file.prima(posto._davanti()) if WINDOWS and not mac.altrove() and nome in _CHIUDONO else None
+    dei_file = finestra_file.prima(posto._davanti(), anche_apri=True) if WINDOWS and not mac.altrove() and nome in _CHIUDONO else None
+    salva = dei_file if dei_file and not dei_file["apre"] else None
     try:
         testo = _AZIONI_JACK[nome](a)
     except Exception:
@@ -2018,6 +2020,14 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
                 cornice.muove(False)
             if altro:
                 testo, giudizio = riscontro.aggiungi(nome, a, altro)
+    if dei_file and not testo.startswith("PAUSA") and not mano.toccato():
+        scritto, confermato = _nome_e_conferma(nome, a, dei_file)
+        # Non dopo un Invio da solo: poteva servire a chiudere un elenco («Tipo di file»), e la finestra e' ancora li' perche' non ha finito.
+        if confermato and (nome == "clicca_elemento" or nome == "scrivi_testo" and a.get("_nome_scritto")) and finestra_file.ripremi(dei_file, posto._davanti(), scritto):
+            mano.mio()
+            riscontro.posa(0.4)
+            testo = _SENZA_NOTA.sub("", testo.partition("\n\nAdesso")[0]) + f" (Il gesto si era perso: ho premuto «{dei_file['ok'] or 'OK'}» da dentro.)" + _dopo(4.0)
+            davanti, giudizio = riscontro.ultimo_letto(), {"effetto": "cambiato", "atteso": None, "a_vuoto": False}
     if salva and not testo.startswith("PAUSA"):   # «Salva con nome» si e' chiusa: il file c'e' davvero?
         scritto, confermato = _nome_e_conferma(nome, a, salva)
         if confermato and a.get("sostituiscilo") and finestra_file.rispondi_si(salva, posto._davanti(), str(a["sostituiscilo"]), scritto):

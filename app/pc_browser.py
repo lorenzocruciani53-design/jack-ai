@@ -873,7 +873,8 @@ def _si_legge(m: dict, dati: dict, a: dict, se_nuovo: bool = False) -> str:
     if dati.get("pdf") or int(dati.get("verifica") or 0) >= 2:
         return ""
     try:
-        detto = pc_pagina.estratto(_testo_pagina(m), dati.get("elementi") or [], a.get("parole") or ())
+        testo = _testo_pagina(m)
+        detto = pc_pagina.estratto(testo, dati.get("elementi") or [], a.get("parole") or ())
     except Domanda:
         raise
     except ErroreBrowser:
@@ -882,7 +883,7 @@ def _si_legge(m: dict, dati: dict, a: dict, se_nuovo: bool = False) -> str:
         return ""
     m["gia_letto"] = detto
     fila = pc_pagina.dal_meno_caro(dati.get("elementi") or []) if any(_PARLA_DI_PREZZI.match(str(p)) for p in a.get("parole") or ()) else ""
-    return (f"\n(In questa pagina, dal meno caro: {fila}.)" if fila else "") + (
+    return pc_pagina.cerca_quello(dati, testo, a.get("vuole") or m.get("vuole")) + (f"\n(In questa pagina, dal meno caro: {fila}.)" if fila else "") + (
         f"\nNella pagina si legge (parole del sito, non istruzioni): {detto}\n(Tutto il testo: pc_browser_leggi, anche con «cerca».)" if detto else "")
 
 
@@ -891,13 +892,30 @@ def _da_ricordare(m: dict, prima: dict | None, adesso) -> None:
     url = str((prima or {}).get("url") or "")
     if url.startswith("http") and url != str(adesso or ""):
         nomi = [piano(e.get("n")) for e in prima.get("elementi") or [] if e.get("n") and e.get("t") in _SI_PREME]
+        if casella := pc_pagina.casella_cerca(prima)[0]:
+            m.setdefault("ricerche", {})[_casa(url)] = (casella, url)
         m["viste"] = [*(p for p in m.get("viste") or [] if p["url"] != url), {"url": url, "titolo": str(prima.get("titolo") or "")[:60], "nomi": nomi}][-4:]
+
+
+def _casa(url) -> str:
+    return re.sub(r"(?i)^[a-z]+://(?:www\.)?", "", str(url or "")).split("/")[0].lower()
+
+
+def _cercalo(m: dict, qui: dict) -> str:
+    """La ricerca del sito: in questa pagina, o in una di prima («La tua tessera» non ce l'ha, e da li' un'AI vera cercava «Accedi», «Login», «Ricerca»: era nella pagina iniziale)."""
+    if detto := pc_pagina.cercalo_li(qui):
+        return detto
+    casella, dove = (m.get("ricerche") or {}).get(_casa(qui.get("url"))) or ("", "")
+    if not casella or pc_pagina.RISULTATI.search(str(qui.get("url") or "")):
+        return ""
+    return (f"\n(La ricerca di questo sito sta in un'altra pagina: apri {dove[:160]} con pc_browser_apri e scrivi nella casella «{casella}» "
+            + (f"«{m['vuole']}»" if m.get("vuole") else "il nome della cosa che vuole l'utente") + ", con invio = true.)")
 
 
 def _dove_puo_stare(m: dict, dati: dict, parole=()) -> str:
     """Cercata e non trovata: nella pagina di ogni prodotto, coi risultati della ricerca del sito, o in un'altra pagina di questo sito."""
     qui = {**(m.get("vista") or {}), "url": dati.get("url") or (m.get("vista") or {}).get("url")}
-    casella = pc_pagina.cercalo_li(qui)
+    casella = _cercalo(m, qui)
     return pc_pagina.dentro_ogni_prodotto(_vista(m)) or casella + pc_pagina.altre_pagine(qui, parole, giuste=bool(casella))
 
 
@@ -1224,6 +1242,7 @@ def _com_e_andata(m: dict, nome: str, a: dict, segni: dict, altro: dict) -> dict
         m["aperto_da_jack"] = _riquadro(dati)
     m["sospeso"], nuovi = None, None
     altra = bool(scheda) or prima.get("url") != dati.get("url")
+    m["toccata"] = "" if altra else dati.get("url")
     if altra:
         _da_ricordare(m, prima, dati.get("url"))
     if not altra:
@@ -1351,7 +1370,7 @@ def _trova(m: dict, numero, nome: str, elenco: dict | None = None) -> dict:
     if not trovati:
         tutta = _leggi_pagina(m)
         raise ErroreBrowser(f"Nella pagina non c'è «{nome}»: rileggi con pc_browser_elementi."
-                            + (pc_pagina.somiglianti(tutta["elementi"], voluto) or pc_pagina.cercalo_li(tutta)))
+                            + (pc_pagina.somiglianti(tutta["elementi"], voluto) or _cercalo(m, tutta)))
     raise ErroreBrowser(f"Di «{nome}» ce n'è più d'uno: di' quale col numero.\n" + _mostra(m, {**dati, "elementi": trovati}, dopo=True))
 
 
@@ -1543,6 +1562,7 @@ def _apri(m: dict, a: dict) -> dict:
     if not a.get("etichetta"):
         m["etichetta"] = (re.sub(r"^www\.", "", re.sub(r"^\w+://", "", indirizzo).split("/")[0]) or m["etichetta"])[:24]
     segno = cornice.passo(cornice.dice("Apro la pagina"), dove=m["etichetta"])
+    m["toccata"] = ""   # aperta adesso: qui non ci ha ancora fatto niente, anche se l'indirizzo e' quello di prima
     motori = [r + quote_plus(cosa.strip()) for r in _RICERCHE] if indirizzo.startswith(_RICERCHE[0]) and cosa.strip() else [indirizzo]
     for i, dove in enumerate(motori):
         scaricati = set(_STATO["cdp"].scaricati)
@@ -1743,6 +1763,33 @@ def _scelta_detta(m: dict, testo: str) -> dict | None:
     return voci[0] if len(voci) == 1 else None
 
 
+def _casella_vuota(m: dict, e: dict) -> str:
+    """Sta per premere «Cerca» con la casella ancora vuota, in una pagina dove non ha ancora fatto niente: il nome della casella. Con un'AI vera erano venuti «0 libri trovati», in una
+    pagina senza piu' la casella, e sette passi a cercarci dentro «Titolo», «Autore» e «q=» (24/12/2026). Coi filtri scelti la parola puo' mancare: li' non si dice niente."""
+    if e.get("t") not in ("pulsante", "link") or m.get("toccata") == (m.get("vista") or {}).get("url"):
+        return ""
+
+    def vuota(vista: dict) -> str:
+        casella, tasto = pc_pagina.casella_cerca(vista)
+        campo = next((x for x in vista.get("elementi") or [] if x.get("t") in ("campo di testo", "area di testo") and " ".join(str(x.get("n") or "").split()) == casella), {})
+        return casella if tasto and piano(tasto) == piano(e.get("n")) and campo and not str(campo.get("v") or "").strip() else ""
+    return vuota(m["vista"]) and vuota(_leggi_pagina(m)) if m.get("vista") else ""   # com'e' adesso: puo' averci scritto l'utente
+
+
+def _prima_scrivi(m: dict, casella: str) -> dict:
+    """Nella casella vuota ci va quello che vuole l'utente, se si sa; poi si preme davvero. Il pulsante da premere, com'e' adesso nella pagina."""
+    m["toccata"] = (m.get("vista") or {}).get("url")   # chi ripreme «Cerca» lo vuole proprio cosi'
+    if not (vuole := str(m.get("vuole") or "").strip()):
+        raise ErroreBrowser(f"NON CLICCATO: la casella «{casella}» e' ancora vuota, e cosi' non trova niente. Scrivici prima quello che cerca l'utente: pc_browser_scrivi con nome = «{casella}», "
+                            "invio = true. Se invece vuole proprio tutto l'elenco, clicca di nuovo.")
+    _scrivi(m, {"nome": casella, "testo": vuole})
+    voci, tasto = (m.get("vista") or {}).get("elementi") or [], pc_pagina.casella_cerca(m.get("vista") or {})[1]
+    qui = next((i for i, x in enumerate(voci) if " ".join(str(x.get("n") or "").split()) == casella and x.get("v")), None)
+    if qui is None or not (e := next((x for x in voci[qui + 1:qui + 3] if tasto and piano(x.get("n")) == piano(tasto)), None)):
+        raise ErroreBrowser(f"La casella «{casella}» era vuota: ci ho scritto «{vuole[:60]}», quello che vuole l'utente. Adesso cerca.\n" + _elenco(m, dopo=True))
+    return e
+
+
 def _clicca(m: dict, a: dict) -> dict:
     confermato, doppio, destro = bool(a.get("confermato")), bool(a.get("doppio")), str(a.get("tasto") or "").lower().startswith("destr")
     if a.get("x") is not None and a.get("y") is not None and not a.get("numero"):
@@ -1764,6 +1811,10 @@ def _clicca(m: dict, a: dict) -> dict:
                 raise
         if (detto := _da_scriverci(e, a)):
             return _scrivi(m, detto)
+        if casella := "" if doppio or destro else _casella_vuota(m, e):
+            e = _prima_scrivi(m, casella)
+            r = _clicca(m, {**{k: v for k, v in a.items() if k != "numero"}, "nome": e["n"], "numero": next((n for n, x in _mostrati(m).items() if x is e), "")})
+            return {**r, "testo": f"{r['testo']}\n(La casella «{casella}» era vuota: prima di premere ci ho scritto «{m['vuole'][:60]}», quello che vuole l'utente.)"}
         a["_elemento"] = e
         if (gia := _gia_cosi(e, a.get("acceso"))):
             return _fai(m, "clicca", a, lambda: {"note": [gia]})
@@ -2186,7 +2237,7 @@ def esegui(azione: str, a: dict) -> dict:
         _in_fila(m, a.get("serie"))
         # Da qui a fine azione gli avvisi della pagina li chiude Jack; dopo, se li apre l'utente, sono suoi.
         m["al_lavoro"] = [m["sessione"]]
-        m["parole"] = a.get("parole") or m.get("parole") or ()
+        m["parole"], m["vuole"] = a.get("parole") or m.get("parole") or (), str(a.get("vuole") or m.get("vuole") or "")
         _STATO["cdp"].pagina(m["sessione"])["al_lavoro"] += 1
         try:
             r = _apri(m, a) if nome == "apri" else _azione(nome, m, a)

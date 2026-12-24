@@ -247,6 +247,15 @@ def _cursore(dati: dict):
     return next(((e.get("t"), e.get("n"), e.get("x"), e.get("y")) for e in dati.get("elementi") or [] if e.get("c")), None)
 
 
+def _rifatte(nuove: list, sparite: list) -> set:
+    """«comparsi «Documenti»; spariti «Documenti»»: la stessa cosa detta di un altro tipo (la barra di «Salva con nome» lo fa), e un clic andato perso sembrava riuscito (24/12/2026).
+    Un campo comparso al posto di una scritta invece e' una novita': li' adesso si puo' scrivere."""
+    from . import elementi
+    pulito = lambda n: re.sub("[\u200e\u200f\u202a-\u202e]", "", n)  # noqa: E731
+    di_qua, di_la = ({pulito(n): t for t, n in voci if t not in elementi._CAMPI} for voci in (nuove, sparite))
+    return {n for voci in (nuove, sparite) for t, n in voci if t not in elementi._CAMPI and pulito(n) in di_qua.keys() & di_la.keys()}
+
+
 def _elenco(voci: list) -> str:
     nomi = list(dict.fromkeys(n[:50] for _t, n in voci))
     return ", ".join(f"«{n}»" for n in nomi[:MASSIMO_VOCI]) + (f" e altre {len(nomi) - MASSIMO_VOCI}" if len(nomi) > MASSIMO_VOCI else "")
@@ -269,6 +278,8 @@ def differenze(a: dict | None, b: dict | None) -> list[str] | None:
     for voce in [v for v in sb if v in sa and sa[v] != sb[v]][:3]:
         out.append(f"«{voce[1][:40]}» adesso e' {sb[voce]}" if sb[voce] else f"«{voce[1][:40]}» non e' piu' {sa[voce]}")
     nuove, sparite = list((vb - va).keys()), list((va - vb).keys())
+    if rifatte := _rifatte(nuove, sparite):   # si e' solo ridisegnato: se qualcosa e' cambiato davvero lo dice la foto
+        nuove, sparite = [v for v in nuove if v[1] not in rifatte], [v for v in sparite if v[1] not in rifatte]
     if nuove:
         out.append("comparsi " + _elenco(nuove))
     if sparite:

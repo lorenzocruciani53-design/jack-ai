@@ -171,7 +171,8 @@ PAGINE = {
     "/biblio": "<title>Biblioteca</title><nav><a href='/biblio'>Catalogo</a> <a href='/biblio/tessera'>La tua tessera</a></nav><h1>Cerca nel catalogo</h1><form action='/biblio/cerca'><input name=q "
                "placeholder='Titolo, autore o argomento'><button>Cerca</button></form><p>Più letti questo mese</p>",
     "/biblio/cerca": "<title>Risultati</title><nav><a href='/biblio'>Catalogo</a></nav><h1>2 risultati</h1><p><a href='/biblio/1'>La luna e i falò</a> Pavese</p><p><a href='/biblio/2'>La casa in collina</a> Pavese</p>",
-    "/biblio/tessera": "<title>Tessera</title><h1>La tua tessera</h1>", "/biblio/1": "<title>La luna e i falò</title><h1>La luna e i falò</h1><button onclick=\"this.after(' Prenotato')\">Prenota questo libro</button>",
+    "/biblio/tessera": "<title>Tessera</title><h1>La tua tessera</h1>", "/biblio/1": "<title>La luna e i falò</title><h1>La luna e i falò</h1><p><a href='/biblio/prenota'><button type=button>Prenota questo libro</button></a></p><p><a href='/biblio'><button disabled>Avvisami</button></a></p>",
+    "/biblio/prenota": "<title>Prenotazione</title><h1>Prenota</h1><label>Il tuo nome <input name=nome></label>",
     # un sito pieno («torna tra poco»), uno che dice di tornare fra un'ora, e una pagina in un'altra lingua
     "/piena": "<title>Enciclopedia</title><h1>Sabaudia</h1><p>Ci sono 19 341 abitanti.</p>", "/piena-ore": "<title>Enciclopedia</title><h1>Sabaudia</h1>",
     "/inglese": "<title>Sabaudia</title><script>document.documentElement.lang='en'</script><h1>Sabaudia</h1><a href='/inglese/storia'>History</a><p>The town has a population of 20,000 people.</p>",
@@ -594,18 +595,39 @@ def negozio():
 def biblioteca():
     """Un sito con la sua ricerca: ci si scrive il nome della cosa, e un clic di troppo non fa perdere i risultati (24/12/2026, «prenota La luna e i falò»)."""
     casella = "Titolo, autore o argomento"
+    t = detto(J("apri", url=f"http://127.0.0.1:{PORTA}/biblio", vuole="La luna e i falò", parole=["prenota", "luna", "falò"]))
+    ver(f"nome = «{casella}», testo = «La luna e i falò», invio = true" in t, "aperto il sito: quello che vuole non c'e', e la ricerca si'", t)
+    t = detto(J("clicca", nome="La tua tessera"))
+    ver("ha la sua ricerca" not in t, "la pagina della tessera non ha la casella", t)
+    r = J("clicca", nome="Accedi")
+    ver(not r.get("ok") and "/biblio con pc_browser_apri" in detto(r) and f"«{casella}» «La luna e i falò»" in detto(r), "da una pagina senza ricerca gli si ricorda dov'era", detto(r))
+    J("fine")
+    t = detto(J("apri", url=f"http://127.0.0.1:{PORTA}/biblio", vuole="La luna e i falò"))
+    r = J("clicca", nome="Cerca")
+    ver(r.get("ok") and "2 risultati" in detto(r) + detto(J("leggi")) and "era vuota: prima di premere ci ho scritto «La luna e i falò»" in detto(r), "«Cerca» con la casella vuota: prima ci scrive quello che vuole l'utente", detto(r))
+    J("fine")
+    apri("/biblio")
+    r = J("clicca", nome="Cerca")
+    ver(not r.get("ok") and "e' ancora vuota" in detto(r) and "/biblio/cerca" not in detto(J("elementi")), "se non sa che cosa cercare lo dice, e non preme", detto(r))
+    r = J("clicca", nome="Cerca")
+    ver(r.get("ok") and "/biblio/cerca" in detto(r), "ripremuto: vuole proprio tutto l'elenco", detto(r))
+    J("fine")
     apri("/biblio")
     for che in ("elementi", "leggi"):
         q = detto(J(che, cerca="prenotare"))
         ver(f"scrivi nella casella «{casella}»" in q and "«Cerca»" in q and "La tua tessera" not in q.split("ha la sua ricerca")[-1], f"non c'e' in questa pagina: {che} dice di usare la ricerca del sito", q)
     ver("La tua tessera" in detto(J("leggi", cerca="tessera")), "una pagina che ha quel nome si dice", detto(J("leggi", cerca="tessera")))
     r = J("scrivi", nome=casella, testo="La luna e i falò", invio=True)
-    ver(r.get("ok") and "2 risultati" in detto(r) + detto(J("leggi")), "cercato", detto(r))
+    ver(r.get("ok") and "2 risultati" in detto(r) + detto(J("leggi")) and "ha la sua ricerca" not in detto(r), "cercato", detto(r))
     J("clicca", nome="Catalogo")
     r = J("clicca", serie="z", nome="Prenota questo libro")
     ver(not r.get("ok") and "Ci sono tornato" in detto(r) and "La luna e i falò" in detto(r) and "/biblio/cerca?q=" in detto(r) + detto(J("elementi")), "un clic di troppo l'aveva riportato all'inizio: torna ai risultati, e lo dice", detto(r))
     r = J("clicca", nome="La luna e i falò")
     ver(r.get("ok") and "Prenota questo libro" in detto(r), "e da li' si arriva al libro", detto(r))
+    t = detto(J("elementi"))
+    ver(len(re.findall(r"(?m)^\s*\d+\. [^\n:]+: Prenota questo libro", t)) == 1 and len(re.findall(r"(?m)^\s*\d+\. [^\n:]+: Avvisami[^\n]*spento", t)) == 1, "un pulsante dentro il suo link e' una cosa sola", t)
+    r = J("clicca", nome="Prenota questo libro")
+    ver(r.get("ok") and "Prenotazione" in detto(r), "e si clicca al primo colpo", detto(r))
     J("apri", url=f"http://127.0.0.1:{PORTA}/biblio")
     r = J("clicca", nome="Prenota un libro qualsiasi")
     ver(not r.get("ok") and "Ci sono tornato" not in detto(r), "una volta sola: poi decide lui", detto(r))

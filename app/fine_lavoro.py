@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, elenco_visto, estranei, lavoro_pc, pc_pagina, quale_riga, quando_detto
+from . import azioni_pc, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, quale_riga, quando_detto
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -359,7 +359,18 @@ def _a_meta(stato: dict, risposta: str) -> str:
     return "Quello che stai per chiedere l'utente te l'ha gia' chiesto lui, dall'inizio alla fine: non fargli domande, vai avanti adesso coi tuoi strumenti e finisci. " + in_mano(stato)
 
 
-_CONTROLLI = {"disegno": _disegno, "file": _dei_file, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto}
+def _mai_aperto(stato: dict, risposta: str) -> str:
+    """La traduzione di un file che non ha letto, o «l'ho salvata» senza averla scritta."""
+    return da_un_file.manca(stato, risposta, estranei.chiesto(stato))
+
+
+def _mai_nato(stato: dict, risposta: str) -> str:
+    """«L'ho creato sul desktop col nome benvenuto.txt», e quel file non l'ha fatto nessuno."""
+    nome = da_un_file.mai_nato(stato, risposta, estranei.chiesto(stato))
+    return f"Hai scritto che c'e' «{nome}», ma quel file non l'hai mai creato, e sul PC non c'e'. Se l'utente l'ha chiesto fallo adesso, davvero; se no non nominarlo." if nome else ""
+
+
+_CONTROLLI = {"mai aperto": _mai_aperto, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto}
 
 
 def manca(stato: dict, risposta) -> str:
@@ -385,6 +396,11 @@ def la_verita(stato: dict, risposta: str) -> str:
         return risposta.rstrip() + "\n\nAttenzione: il disegno non è venuto, il foglio è rimasto vuoto."
     if "file" in detti and _detto_dei_file(stato, risposta):
         return risposta.rstrip() + "\n\nAttenzione: i file non li ho toccati, sono rimasti com'erano."
+    if "mai nato" in detti and (nome := da_un_file.mai_nato(stato, risposta, estranei.chiesto(stato))):
+        return risposta.rstrip() + f"\n\nAttenzione: «{nome}» non l'ho creato, sul computer non c'è."
+    if "mai aperto" in detti and (q := da_un_file.quale(estranei.chiesto(stato))) and da_un_file.manca(stato, risposta, estranei.chiesto(stato)):
+        return risposta.rstrip() + (f"\n\nAttenzione: «{q['nome']}» non l'ho aperto, quindi quello che ho scritto non viene da lì." if not da_un_file._aperto(stato, q)
+                                    else "\n\nAttenzione: il file nuovo non l'ho ancora salvato.")
     if "rifiutato" in detti and (rifiuto := stato.get("rifiutato")) and _DICE_FATTO.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: non è stato salvato niente. Il programma ha risposto «{rifiuto[1]}»."
     if "quando" in detti and not _FATTO_I_CONTI.search(risposta) and not _NON_C_E.search(risposta) and (detto := quando_detto.mai_letto(stato, estranei.chiesto(stato), risposta)):

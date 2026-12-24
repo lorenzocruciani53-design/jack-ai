@@ -139,6 +139,7 @@ ver("duckduckgo.com/?q=voli+economici" in [c for c in comandi if c[0] == "Page.n
 ver(sum(1 for c in comandi if c[0] == "Target.createTarget") == 1, "la stessa mano riusa la sua finestra")
 
 # --- clicca: dentro la pagina, mai col cursore vero
+ELEMENTI[0]["v"] = "Roma"   # nella casella c'e' gia' qualcosa: con la casella vuota «Cerca» si prova qui sotto
 prima = len(comandi)
 e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"})
 mouse = [c for c in comandi[prima:] if c[0] == "Input.dispatchMouseEvent"]
@@ -161,6 +162,15 @@ pagina["cambi"] = 0
 e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"})
 ver(e["riscontro"]["a_vuoto"] and "SENZA EFFETTO" in e["testo"], "nella pagina non si muove niente: il clic e' andato a vuoto", e)
 pagina["cambi"] = 1
+
+# --- «Cerca» con la casella vuota, in una pagina appena aperta (24/12/2026)
+ELEMENTI[0]["v"] = ""
+pc_browser.esegui("browser_apri", {"mano": 1, "url": "voli.example"})
+prima = len(comandi)
+e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"})
+ver(not e.get("ok") and "la casella «Cerca voli» e' ancora vuota" in e["errore"] and not any(c[0] == "Input.dispatchMouseEvent" for c in comandi[prima:]), "«Cerca» con la casella vuota: lo dice, e non preme", e)
+e = pc_browser.esegui("browser_clicca", {"mano": 1, "numero": 2, "nome": "Cerca"})
+ver(e.get("ok") and any(c[0] == "Input.dispatchMouseEvent" for c in comandi[prima:]), "ripremuto: allora vuole proprio cosi'", e)
 
 # --- scrivi
 prima = len(comandi)
@@ -436,6 +446,10 @@ for url, si in (("https://x.example/?q=la+luna", True), ("https://x.example/s?k=
                 ("https://x.example/", False), ("https://x.example/?utm_term=scarpe", False), ("https://x.example/libro?id=12", False), ("https://x.example/?q=", False), ("https://x.example/search", False), ("https://x.example/ordine?task=3", False)):
     ver(bool(pc_pagina.RISULTATI.search(url)) == si, f"{'una' if si else 'non e una'} pagina di risultati: {url}")
 ver(pc_pagina.cercalo_li({"url": "https://x.example/?q=la+luna", "elementi": [C("Cerca")]}) == "", "nei risultati non si dice di cercare un'altra volta")
+BIB = {"url": "https://x.example/", "elementi": [L("Catalogo", casa), C("Titolo, autore o argomento"), T("Cerca")]}
+ver("testo = «La luna e i falò»" in pc_pagina.cerca_quello(BIB, "Più di 40.000 libri", "La luna e i falò") and pc_pagina.cerca_quello(BIB, "In evidenza: la LUNA e i falo'", "La luna e i falò") == ""
+    and pc_pagina.cerca_quello(BIB, "Benvenuti", "") == "" and pc_pagina.cerca_quello({**BIB, "url": "https://x.example/?q=luna"}, "Nessun risultato", "La luna e i falò") == ""
+    and pc_pagina.cerca_quello({**BIB, "elementi": [L("Catalogo", casa)]}, "Benvenuti", "La luna e i falò") == "", "quello che vuole non e' nella pagina: la casella dove scriverlo", pc_pagina.cerca_quello(BIB, "In evidenza: la LUNA e i falo'", "La luna e i falò"))
 ver(pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, True) and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, False)
     and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "non spuntata"}, True) and not pc_browser._gia_cosi({"t": "pulsante", "n": "Salva", "s": ""}, True)
     and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, None), "una casella gia' come la si vuole non si clicca")

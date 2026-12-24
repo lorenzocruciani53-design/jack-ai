@@ -359,7 +359,7 @@ _RE_FALLITO = re.compile(
     r"Espressione non valida|Luogo non trovato|Simbolo non trovato|NON ESEGUITO|"
     # Risposte che vogliono dire «non fatto» anche se il servizio ha risposto (21/12/2026): prima contavano come riuscite
     # e coprivano «ho mandato», «ho salvato» detti da Jack («PC1 e' spento», «Non trovo il PC», la pausa sul PC...).
-    r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
+    r"SENZA EFFETTO|FERMO AL GESTO|FERMATO|BLOCCATO|NON CLICCATO|(?:INVIO )?NON PREMUTO|Quello è un campo password|NON MANDATO|NON CARICATO|NON CHIUSO|NON APERTO|NON SCRITTO|NON CERCATO|NON HO CHIUSO NIENTE|PAUSA:|Non trovo|Non l'ho trovat|Non fatto|Non registrato|"
     r"Nessun[ao]? (?:foto|disegno|immagine|video|mano)\b|La memoria [eè]'? piena|Codice di uscita [1-9-]|"
     r"\S+ e' spent|\(nessun risultato|Strumento non disponibile|Strumento sconosciuto|"
     # Il PC non si puo' usare (collegamento_pc, ai_router._pc_scelto), anche con un nome di piu' parole («PC ufficio»).
@@ -375,6 +375,14 @@ _RE_FALLITO_DENTRO = re.compile(r"\b(traceback|exception|timed out|http (?:4|5)\
 # Non quelli che scrivono (ricorda_informazione, dimentica_informazione, elimina_promemoria): «Non ho trovato quel
 # promemoria» o «La memoria e' piena» sono azioni non fatte, non risposte (21/12/2026).
 _SOLO_INFORMATIVI = {"piano", "elenca_promemoria", "elenca_informazioni_salvate", "lavori_in_sottofondo", "data_ora"}
+# Un controllo di Jack che dice gia' lui che cosa fare («quelli che mancano chiediglieli»): la guida qui sotto, col suo «non arrenderti», lo spingerebbe da un'altra parte.
+_DICE_CHE_FARE = re.compile(r"\s*NON (?:SCRITTO|CERCATO|PREMUTO|FATTO|RIFATT[OA]|CLICCATO|CONFERMATO|MANDATO|DISEGNATO)\b")
+
+
+def dice_che_fare(risultato) -> bool:
+    return bool(_DICE_CHE_FARE.match(str(risultato or "")))
+
+
 NON_RIPETERE = ("NON ESEGUITO: hai gia' provato esattamente questa azione con gli stessi dati ed e' fallita. "
                 "Ripeterla non cambia l'esito: cambia strategia (altri termini, altra fonte, altro strumento, "
                 "altro percorso o approccio) oppure, se davvero non c'e' modo, spiega all'utente il problema.")
@@ -500,8 +508,8 @@ class Quaderno:
         return motivo
 
     def serve_promemoria(self) -> bool:
-        """Il riassunto si mostra solo quando aiuta: lavori di almeno 3 passi o dopo un problema."""
-        return len(self.passi) >= 3 or any(not ok for _d, ok, _x in self.passi)
+        """Il riassunto si mostra solo quando aiuta: lavori di almeno 3 passi o dopo un problema. Un controllo che ha appena detto che cosa fare resta l'ultima parola."""
+        return len(self.passi) >= 3 or any(not ok and not dice_che_fare(motivo) for _d, ok, motivo in self.passi)
 
     def riassunto(self, saputo: str = "") -> str:
         righe = [f"QUADERNO DI LAVORO (nota automatica dell'app: tienilo a mente, non citarlo all'utente).",

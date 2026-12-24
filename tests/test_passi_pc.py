@@ -133,7 +133,7 @@ R._evento = lambda *a, **k: None
 def dal_server(passi, versione="15", **altro):
     mandate.clear()
     st = {**stato(), "username": "prova", "conv_id": "c1", "modo": "automatico", "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": versione}],
-          "schermo_ok": {"pc1"}, "user_message": "compila il modulo", "nomi_attivi": R._NOMI_PC_TUTTI}
+          "schermo_ok": {"pc1"}, "user_message": "compila il modulo: Mario, mario@esempio.it", "nomi_attivi": R._NOMI_PC_TUTTI}
     return asyncio.run(R._esegui_schermo(st, "pc_passi", {"passi": passi, **altro})), st
 
 
@@ -143,6 +143,8 @@ ver([m[0] for m in mandate] == ["browser_scrivi", "browser_scrivi", "browser_cli
 testo, st = dal_server(MODULO, dove="schermo")
 ver([m[0] for m in mandate] == ["schermo_scrivi_testo", "schermo_scrivi_testo", "schermo_clicca_elemento", "schermo_clicca_elemento"]
     and mandate[0][1]["nome"] == "Nome" and mandate[0][1]["testo"] == "Mario", "schermo: clic nel campo e testo in un viaggio solo", mandate)
+testo, st = dal_server([MODULO[0], {**MODULO[1], "testo": "mario.rossi@esempio.it"}, *MODULO[2:]], dove="browser")
+ver([m[0] for m in mandate] == ["browser_scrivi"] and "mario.rossi@esempio.it" in testo, "un'email che l'utente non ha detto non parte, e la fila si ferma li'", (mandate, testo[:300]))
 testo, st = dal_server(MODULO[:1], versione="14", dove="schermo")
 ver([m[0] for m in mandate] == ["schermo_clicca_elemento", "schermo_scrivi_testo"] and "nome" not in mandate[1][1], "un Jack di prima sul PC: due viaggi, come sempre", mandate)
 testo, st = dal_server([{"fai": "aspetta", "testo": "Installazione completata", "secondi": 300}], dove="schermo")

@@ -25,6 +25,8 @@ def ver(c, n, extra=""):
 
 
 mano.WINDOWS = posto.WINDOWS = pc_schermo.WINDOWS = True
+classe_vera, nere = pc_chiudi._classe, {}   # le finestre qui sono finte: la loro classe non si chiede a Windows (e su Linux non c'e')
+pc_chiudi._classe = lambda h: nere.get(h) or "WindowsForms10"
 mac.SU_MAC = False
 pc_guardia.puntato = lambda *_a, **_k: []   # sotto il cursore VERO di questo computer puo' esserci di tutto: anche il campo di una password (24/12/2026)
 mano.RIPOSO, posto.RIPOSO_ALTROVE, posto.RIPOSO_JACK, posto.PRONTA, posto.SOPRA = 0.15, 0.3, 0.1, 0.2, 0.6
@@ -775,9 +777,6 @@ turno_schermo._scrivi(turno_schermo._vuoto())
 da_capo("a")
 PALESTRA = [{**voce("TabItem", "Iscritti", 60, 40), "si": True}, voce("TabItem", "Corsi", 160, 40), voce("TabItem", "Cassa", 260, 40), voce("Edit", "Cognome", 200, 90, ""), voce("Button", "Filtra", 400, 90)]
 S.apri(7, "FitLago - Gestione palestra", PALESTRA, "fitlago.exe")
-classe_vera = pc_chiudi._classe
-nere = {}
-pc_chiudi._classe = lambda h: nere.get(h) or "WindowsForms10"
 r = A("elementi")
 ver("Corsi" in (r.get("testo") or ""), "(legge il programma della palestra)", r)
 
@@ -791,7 +790,7 @@ clic_vero = Pg.click
 Pg.click = lambda self, x, y, **k: si_apre_da_sola()   # il clic si perde: davanti adesso c'e' lei
 r = A("clicca_elemento", nome="Corsi")
 Pg.click = clic_vero
-ver(r["ok"] and S.davanti == 7 and "lasciata dietro" in r["testo"] and "Close Tab" not in r["testo"], "la finestra nera resta dietro, e si legge il suo programma", (S.davanti, r))
+ver(r["ok"] and S.davanti == 7 and ("lasciata dietro" in r["testo"] or "fatto senza" in r["testo"]) and "Close Tab" not in r["testo"], "la finestra nera resta dietro, e si legge il suo programma", (S.davanti, r))
 si_apre_da_sola(numero=9)
 r = A("clicca_elemento", nome="Filtra")
 ver(r["ok"] and S.fatti[-1][1] == 7, "se si apre fra un gesto e l'altro, il clic va lo stesso nel suo programma", (S.fatti[-1:], r))

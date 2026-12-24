@@ -239,6 +239,27 @@ if os.name == "nt":
     _U.mandati.clear()
     ver(not finestra_file.rispondi_si(era, 6, "elenco clienti") and not finestra_file.rispondi_si(era, 6, "") and not finestra_file.rispondi_si(era, 5, "fatture dicembre")
         and not finestra_file.rispondi_si(era, 8, "fatture dicembre") and not _U.mandati, "un altro file, nessun permesso, nessuna domanda: non tocca niente", _U.mandati)
+    # «Salva» premuto e la finestra e' ancora li' com'era: il clic si e' perso, si preme da dentro una volta (su un Windows lento il file non nasceva, 24/12/2026)
+    ascolta, guarda_vera, adesso = elementi._ascolta, finestra_file.guarda, dict(era)
+    _U.IsWindowEnabled = staticmethod(lambda h: _U.accesa)
+    _U.accesa, elementi._ascolta, finestra_file.guarda = True, (lambda h, s=0: _U.risponde), (lambda h: adesso)
+    _U.risponde = True
+    ver(finestra_file.ripremi(era, 5) and _U.mandati == [(5, 0x0111, 1)], "«Salva» perso per strada: lo preme da dentro", _U.mandati)
+    _U.mandati.clear()
+    ver(finestra_file.ripremi({**era, "nome": ""}, 5, era["nome"]) and len(_U.mandati) == 1, "anche col nome scritto adesso, confermato con Invio", _U.mandati)
+    _U.mandati.clear()
+    adesso["cartella"] = str(cartella / "Fatture")
+    prove = [finestra_file.ripremi(era, 5)]                                # e' entrato in una cartella: il clic era arrivato
+    adesso.update(cartella=era["cartella"], nome="")
+    prove += [finestra_file.ripremi(era, 5), finestra_file.ripremi({**era, "nome": ""}, 5)]
+    adesso["nome"] = era["nome"]
+    prove += [finestra_file.ripremi(era, 6), finestra_file.ripremi({**era, "domanda": True}, 5), finestra_file.ripremi(None, 5)]   # davanti c'e' un messaggio, o era una domanda
+    _U.risponde = False
+    prove.append(finestra_file.ripremi(era, 5))                            # sta ancora salvando
+    _U.risponde, _U.accesa = True, False
+    prove.append(finestra_file.ripremi(era, 5))                            # c'e' sopra una domanda
+    ver(not any(prove) and not _U.mandati, "se qualcosa e' successo, o il programma sta lavorando, non lo ripreme", (prove, _U.mandati))
+    elementi._ascolta, finestra_file.guarda = ascolta, guarda_vera
     finestra_file.prima, finestra_file._si_vede, finestra_file.ctypes = di_prima
 # «Stampa» ha un elenco di stampanti e un campo per le pagine: non e' una finestra dei file (Paint, 24/12/2026)
 di_prima = finestra_file._numero, finestra_file._si_vede, finestra_file._testo, elenchi_grandi._classe, elenchi_grandi._figlie, elenchi_grandi._posto, finestra_file.os

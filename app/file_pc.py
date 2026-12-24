@@ -789,19 +789,21 @@ def sposta(a: dict, copia: bool = False) -> dict:
         if len(quali) != 1 or quali[0].is_dir():
             raise Errore(f"«{detto}» e' il nome di un file, e qui ce ne sono {len(quali)} da mettere: in «in» scrivi la cartella.")
         detto, col_nome = re.split(r"[\\/](?=[^\\/]*$)", detto)
-    dove, detti = cartella(detto, creare=True), _elenco_di(a.get("file"))
+    dove, detti, nomi = cartella(detto, creare=True), _elenco_di(a.get("file")), _elenco_di(a.get("nomi"))
     stessa = {p for p in quali if p == dove or p in dove.parents}
     if stessa and (not detti or any(c in t for t in detti for c in "*?")) and len(stessa) < len(quali):   # «tutto il desktop in Vecchi»: tutto il resto
         quali = [p for p in quali if p not in stessa]
     elif stessa:
         raise Errore(f"«{next(iter(stessa)).name}» non si puo' mettere dentro se stessa.")
-    da_fare = [p for p in quali if copia or p.parent != dove or col_nome and p.name != col_nome]
-    come = lambda p: _nome_buono(col_nome, p) if col_nome else p.name  # noqa: E731
+    # Coi nomi nuovi («sposta» con «nomi»: ["benvenuto"]): spostati e rinominati insieme. Prima non se ne teneva conto, e Jack diceva «l'ho chiamato benvenuto.txt» (24/12/2026).
+    nuovi = [col_nome] if col_nome else nomi if len(nomi) == len(quali) else []
+    come = ({p: _nome_buono(n, p) for p, n in zip(quali, nuovi)} if nuovi else {p: p.name for p in quali}).__getitem__
+    da_fare = [p for p in quali if copia or p.parent != dove or p.name != come(p)]
     _stona(da_fare, a)
     if not da_fare:
         return {"testo": f"Sono gia' in {bella(dove)}: {_elenco([p.name for p in quali])}.", "quanti": 0, "file": [p.name for p in quali], "in": bella(dove)}
     if a.get("prova"):
-        return _anteprima("Copiare" if copia else "Spostare", da_fare, dove, not dove.is_dir())
+        return _anteprima("Copiare" if copia else "Spostare", da_fare, dove, not dove.is_dir(), ", ".join(f"«{p.name}» → «{come(p)}»" for p in da_fare[:20]) if nuovi else "")
     nuove, fatti, no, da_sapere = _crea(dove), [], [], []
     for p in da_fare:
         try:
@@ -821,7 +823,8 @@ def sposta(a: dict, copia: bool = False) -> dict:
         _togli_vuote(nuove)
     if copia and veri and (altrove := _altrove([p for p, _q in veri]).strip()):
         da_sapere.append(altrove.rstrip("."))
-    cambiati = da_sapere + [f"«{come(p)}» c'era gia': il nuovo si chiama «{q.name}»" for p, q in veri if come(p) != q.name]
+    cambiati = da_sapere + [f"«{come(p)}» c'era gia': il nuovo si chiama «{q.name}»" for p, q in veri if come(p) != q.name] \
+        + ([f"i nomi sono rimasti quelli: i nomi nuovi erano {len(nomi)} e i file {len(quali)}; per cambiarli usa «rinomina»"] if nomi and not nuovi else [])
     return {"testo": _fatto(f"{'Copiati' if copia else 'Spostati'} in {bella(dove)}", [q.name for _, q in veri], no, (["cartella creata adesso"] if nuove else []) + cambiati), "quanti": len(veri),
             "in": bella(dove), "file": [q.name for _, q in veri], "no": len(no)}
 

@@ -123,8 +123,26 @@ for nome in ("stampa.jpg", "tavolozza.gif", "fax.tif", "scanner.tif"):
             continue
         r = fai(file=[f"Immagini/{nome}"], formato=formato, **{"in": "Desktop/strane"})
         ver(r["ok"], f"{nome} in {formato}", r)
+r = fai(file=["Immagini/scanner.tif"], formato="png", lato=30, **{"in": "Desktop/piccole"})
+ver(r["ok"] and aperta(S / "piccole" / "scanner.png")[0].size == (30, 20), "16 bit di grigio, rimpicciolita", r)
 im = aperta(S / "strane" / "scanner.jpg")[0].convert("L")
 ver(120 < im.getpixel((5, 5)) < 190, "16 bit di grigio: non diventa tutta bianca", im.getpixel((5, 5)))
+
+# ---- quelle che si muovono, e le scansioni con piu' pagine
+passi = [Image.new("RGB", (400, 200), c) for c in ("red", "green", "blue")]
+passi[0].save(IMM / "balla.gif", save_all=True, append_images=passi[1:], duration=[100, 200, 300], loop=0)
+passi[0].save(IMM / "scansione.tif", save_all=True, append_images=passi[1:])
+r = fai(file=["Immagini/balla.gif"], formato="webp")
+with Image.open(IMM / "balla.webp") as im:
+    ver(r["ok"] and im.n_frames == 3 and "solo la prima" not in r["testo"], "una GIF che si muove in WebP si muove ancora", (r, getattr(im, "n_frames", 1)))
+r = fai(file=["Immagini/balla.gif"], lato=200)
+with Image.open(IMM / "balla 200px.gif") as im:
+    im.load()
+    ver(r["ok"] and im.size == (200, 100) and im.n_frames == 3 and im.info.get("duration") == 100, "e rimpicciolita anche", (r, im.size, getattr(im, "n_frames", 1), im.info))
+r = fai(file=["Immagini/balla.gif"], formato="png")
+ver(r["ok"] and "solo la prima delle sue 3 immagini" in r["testo"], "in PNG sta ferma: lo dice", r)
+r = fai(file=["Immagini/balla.gif", "Immagini/scansione.tif", "Immagini/mare.jpg"], formato="png", **{"in": "Desktop/ferme"})
+ver(r["ok"] and "Di «balla.png», «scansione.png» c'e' solo la prima" in r["testo"], "anche in mezzo ad altre: dice quali", r)
 
 # ---- piu' piccola
 foto(IMM / "grande.jpg", (4000, 3000), quality=95)

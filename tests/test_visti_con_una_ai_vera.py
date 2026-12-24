@@ -99,6 +99,11 @@ for chiesto, cosa, jack in (("Vai su trattoria-verdolini.it e prenota un tavolo 
                             ("Apri subito.it in Chrome e cerca una bici", "https://subito.it", False), ("Apri gmail.com e cerca la mail di Conti", "https://mail.google.com", False), ("Apri il blocco note e scrivi latte", "blocco note", False),
                             ("Fammi vedere sullo schermo quanto costa su scarpe-verdolini.it", "scarpe-verdolini.it", False)):
     ver(lavoro_pc.nel_browser_di_jack(chiesto, cosa) == jack, f"{'nel browser di Jack' if jack else 'davanti all utente'}: {chiesto}")
+# quello che cerca in un sito, fra virgolette; non quello che c'e' da scrivere
+for detto, vuole in (("Su biblioteca.it prenota «La luna e i falò» a nome Mario Verdolini, tessera 40712", "La luna e i falò"), ('Quanto costa "Falco Pro" su scarpe.it?', "Falco Pro"), ("Find “The Name of the Rose” on library.org", "The Name of the Rose"),
+                     ("Su negozio.it c'è «Vento 2» nel 43?", "Vento 2"), ("Su forum.it rispondi «Grazie a tutti»", ""), ("Vai su blog.it e scrivi un commento «Bellissimo»", ""), ("Cerca una ricetta e salvala col nome «torta»", ""),
+                     ("Metti le foto in una cartella «Mare»", ""), ("Apri «www.poste.it» e guarda gli orari", ""), ("Prenota un tavolo per due", ""), (None, "")):
+    ver(lavoro_pc.cosa_vuole(detto) == vuole, f"vuole {vuole or 'non si sa'}: {str(detto)[:60]}", lavoro_pc.cosa_vuole(detto))
 # «Sì, procedi»: la richiesta e' quella di prima, ma le parole di Jack («il sito non mostra…») non sono sue
 SITO = "Vai su biblioteca-latina.test e prenota «La luna e i falò» a nome Mario Verdolini"
 for detto, prima, jack in (("Sì, procedi.", SITO, True), ("ok", SITO, True), ("Sì, procedi.", SITO + ", e mostramelo", False), ("Sì, fammelo vedere sullo schermo", SITO, False)):

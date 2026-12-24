@@ -353,14 +353,14 @@ def foto(P):
                 (im.size, im.convert("RGB").getpixel((112, 6)), dict(im.getexif().get_ifd(0x8769))))
     else:
         ver("non sa aprire le foto HEIC" in str(r) and not SU_MAC, "una foto dell'iPhone che questo computer non sa aprire: lo dice", breve(r))
-    print("     dall'iPhone:", breve(r)[:260], flush=True)
+    print("     dall'iPhone:", str(breve(r))[:260], flush=True)
     r = P.J("guarda", salva={"in": "Desktop", "nome": "schermo prova"})
     if r["ok"]:
         with Image.open(qui / "schermo prova.png") as im:
             im.load()
             ver(r.get("salvata") and im.width >= r["larghezza"] and len(im.convert("L").getcolors(256) or range(300)) > 3, "la foto dello schermo sul desktop, grande com'e'", (im.size, r.get("salvata"), r.get("non_salvata")))
     else:
-        print("     qui lo schermo non si fotografa:", breve(r)[:200], flush=True)
+        print("     qui lo schermo non si fotografa:", str(breve(r))[:200], flush=True)
     for nome in ("gatto prova.jpg", "gatto prova.png", "iphone prova.heic", "iphone prova.jpg", "schermo prova.png"):
         (qui / nome).unlink(missing_ok=True)
 
@@ -591,6 +591,30 @@ def salva_con_nome(P):
         time.sleep(0.2)
     ver(f.is_file() and "latte" in f.read_text("utf-8-sig", errors="replace"), "il file e' sul desktop, con dentro il testo", (breve(r), [x.name for x in scrivania.iterdir()][:20]))
     ver("SALVATO" in str(r), "e Jack lo dice perche' l'ha visto sul disco", breve(r))
+    # il clic su «Save» si perde (sul Windows ARM delle prove e' successo davvero, 24/12/2026): la finestra e' ancora li' com'era, e lo preme da dentro
+    from app import pc_schermo
+    J("scrivi_testo", testo=" e il caffe'")
+    J("premi_tasti", tasti="ctrl+shift+s")
+    time.sleep(1.5)
+    J("elementi")
+    J("scrivi_testo", nome="File name", testo="Desktop/prova spesa due.txt")
+    vero, persi, g = pc_schermo._pg, [], scrivania / "prova spesa due.txt"
+
+    def senza(*a, **k):
+        mano = vero(*a, **k)
+
+        class Sordo:
+            def __getattr__(self, n):
+                return (lambda *b, **c: persi.append(n)) if n == "click" else getattr(mano, n)
+        return Sordo()
+    pc_schermo._pg = senza
+    try:
+        r = J("clicca_elemento", nome="Save")
+    finally:
+        pc_schermo._pg = vero
+    ver(len(persi) == 1 and g.is_file() and "caffe" in g.read_text("utf-8-sig", errors="replace") and "SALVATO" in str(r) and "da dentro" in str(r), "il clic su «Salva» si perde: lo preme da dentro, e il file c'e'",
+        (persi, breve(r), [x.name for x in scrivania.iterdir()][:20]))
+    g.unlink(missing_ok=True)
     r = J("premi_tasti", tasti="ctrl+o")
     time.sleep(1.5)
     r = J("elementi", cerca="prova che non esiste")

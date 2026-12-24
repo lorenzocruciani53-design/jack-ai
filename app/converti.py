@@ -76,11 +76,11 @@ def _apri(p: Path, cassetto: Path):
         raise Errore(f"«{p.name}» e' troppo grande per convertirla da qui.") from exc
     except Exception as exc:  # noqa: BLE001 - rovinata, o non e' un'immagine
         raise Errore(f"«{p.name}» non si apre come immagine" + (f" ({file_pc._spiega(exc, p)})" if isinstance(exc, PermissionError) else ": e' rovinata, o dentro non c'e' una foto.")) from exc
-    colori, carta = im.info.get("icc_profile"), _carta(im, detto, p)
+    colori, carta, quante = im.info.get("icc_profile"), _carta(im, detto, p), int(getattr(im, "n_frames", 1) or 1)
     if m := re.search(r"giro (\d)", detto):
         im.getexif()[0x0112] = int(m[1])
     dritta = ImageOps.exif_transpose(im)
-    dritta.info.update({k: v for k, v in (("icc_profile", colori), ("carta", carta)) if v})
+    dritta.info.update({k: v for k, v in (("icc_profile", colori), ("carta", carta), ("quante", quante if quante > 1 else 0)) if v})
     return dritta
 
 
@@ -116,6 +116,24 @@ def _carta(im, detto: str = "", p: Path | None = None):
 
 # ------------------------------------------------------------------ salvare
 
+def _animata(p: Path, formato: str, lato: int) -> tuple[list, dict]:
+    """Una GIF (o un WebP) che si muove: tutte le sue immagini, coi loro tempi. ([], {}) = ferma, o troppo grande per tenerla tutta in memoria."""
+    from PIL import Image, ImageSequence
+    if formato not in ("gif", "webp") or p.suffix.lower() not in (".gif", ".webp", ".png"):
+        return [], {}
+    with Image.open(p) as im:
+        piccola = min(1.0, lato / max(im.size)) if lato else 1.0
+        misura = max(1, round(im.width * piccola)), max(1, round(im.height * piccola))
+        if not 1 < getattr(im, "n_frames", 1) <= 2000 or misura[0] * misura[1] * 4 * im.n_frames > 400_000_000:
+            return [], {}
+        tutte, tempi, giri = [], [], im.info.get("loop", 1 if im.format == "GIF" else 0)
+        for f in ImageSequence.Iterator(im):
+            g = f.convert("RGBA")
+            tutte.append(g if g.size == misura else g.resize(misura, Image.LANCZOS))
+            tempi.append(int(f.info.get("duration") or 100))
+    return tutte, {"save_all": True, "duration": tempi, "loop": giri, **({"disposal": 2} if formato == "gif" else {})}
+
+
 def _pronta(im, formato: str):
     """Coi colori che quel formato sa tenere."""
     from PIL import Image
@@ -139,9 +157,10 @@ def _pronta(im, formato: str):
     return im if im.mode in ("1", "L", "LA", "P", "RGB", "RGBA", "I;16") else im.convert("RGBA" if trasparente else "RGB")
 
 
-def _salva(im, formato: str, q: Path, lato: int) -> str:
+def _salva(im, formato: str, q: Path, lato: int, p: Path | None = None) -> str:
     """Scrive il file nuovo, lo riapre per controllarlo e dice com'e' venuto."""
     from PIL import Image
+    quante = im.info.get("quante") or 1
     colori, carta = im.info.get("icc_profile") if im.mode in ("RGB", "RGBA", "P", "L", "LA") else None, im.info.get("carta")
     if lato and max(im.size) > lato:
         if im.mode in ("P", "1", "PA"):
@@ -153,7 +172,10 @@ def _salva(im, formato: str, q: Path, lato: int) -> str:
         come["icc_profile"] = colori
     if carta is not None and formato in ("jpg", "png", "webp", "avif", "tiff"):
         come["exif"] = carta
-    provvisorio = q.with_name(q.name + ".jack")
+    provvisorio, solo = q.with_name(q.name + ".jack"), f", solo la prima delle sue {quante} immagini" if quante > 1 else ""
+    if quante > 1 and p is not None and (mosse := _animata(p, formato, lato))[0]:
+        im, solo = mosse[0][0], ""
+        come = {**({"quality": 90} if formato == "webp" else {}), **mosse[1], "append_images": mosse[0][1:]}
     try:
         im.save(provvisorio, tipo, **come)
         with Image.open(provvisorio) as v:
@@ -163,7 +185,7 @@ def _salva(im, formato: str, q: Path, lato: int) -> str:
         mani_file.sposta(provvisorio, q)
     finally:
         provvisorio.unlink(missing_ok=True)
-    return f"{im.width}x{im.height}, {file_pc._peso(q.stat().st_size)}"
+    return f"{im.width}x{im.height}, {file_pc._peso(q.stat().st_size)}{solo}"
 
 
 # ------------------------------------------------------------------ che cosa, in che formato, dove
@@ -242,7 +264,7 @@ def _tutte(giri: list[tuple[Path, str, Path]], lato: int, li: Path, formato: str
         if time.monotonic() > fine:
             return "tempo"
         try:
-            return _salva(_apri(p, Path(cassetto)), verso, q, lato)
+            return _salva(_apri(p, Path(cassetto)), verso, q, lato, p)
         except Errore as exc:
             return exc
         except (OSError, ValueError, MemoryError) as exc:
@@ -263,6 +285,8 @@ def _tutte(giri: list[tuple[Path, str, Path]], lato: int, li: Path, formato: str
     detto = (f"«{fatte[0][1].name}» ({fatte[0][2]})" if len(fatte) == 1 else f"{file_pc._elenco([q.name for _p, q, _e in fatte])}. In tutto {file_pc._peso(piccole)}, prima {file_pc._peso(grandi)}")
     testo = (f"{'Convertite in ' + formato.upper() if formato else 'Rimpicciolite'}, in {file_pc.bella(li)}: {len(fatte)}, controllato che ci siano e si aprano. {detto}. Gli originali sono ancora al loro posto, "
              "com'erano. Per togliere quelle nuove: azione «annulla».")
+    if len(fatte) > 1 and (prime := [q.name for _p, q, e in fatte if "solo la prima" in e]):
+        testo += f" Di {file_pc._elenco(prime, 8)} c'e' solo la prima immagine: gli originali ne avevano piu' d'una (animati, o con piu' pagine). Dillo all'utente."
     if no:
         testo += f" NON riuscite {len(no)}: " + " ".join(no[:8])
     if resta:

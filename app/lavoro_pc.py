@@ -203,6 +203,23 @@ def parole(chiesto) -> list[str]:
     return [*dict.fromkeys([*fuori[:14], *(("€", "eur") if _PREZZO.search(testo) else ()), *(("orari", "aperto", "chiuso") if _ORARIO.search(testo) else ())])]
 
 
+# Il titolo fra virgolette di quello che cerca: prenota «La luna e i falò», quanto costa "Falco Pro". Non un testo da scrivere, ne' il nome da dare a un file.
+_FRA_LE_VIRGOLETTE = re.compile(r"[«\"“„]([^«»\"“”„\n]{2,90})[»\"”“]")
+_CERCA_QUELLO = re.compile(r"\b(?:prenot|cerc|trov|compr|acquist|ordin|riserv|aggiung|mett|guard|mostr|ascolt|vend|dimmi|disponib|cost|prezz|vien[ei]\b|c['’]?è\b|hanno\b|avete\b|book|reserv|find|search|look|buy|order|"
+                           r"add\b|get\b|how much|is there|available|busc|encuentr|cherch|trouv|réserv|achet|such|kauf|buch|bestell)", _I)
+_SCRIVE_QUELLO = re.compile(r"\b(?:scriv|rispond|comment|recension|messagg|oggett|not[ae]\b|nome\b|titol|chiam|cartell|file\b|write|type\b|reply|review|message|name\b|note\b|call|folder|schreib|nenn|écri|appel|escrib|llam|nombre)", _I)
+
+
+def cosa_vuole(chiesto) -> str:
+    """Quello che cerca in un sito, se l'ha messo fra virgolette. "" = non si sa. Serve al browser del suo PC: se nella pagina non c'e' e il sito ha la sua ricerca, si scrive li' (24/12/2026)."""
+    testo = chiesto[:3000] if isinstance(chiesto, str) else ""
+    for m in _FRA_LE_VIRGOLETTE.finditer(testo):
+        prima = re.split(r"[.!?;\n](?=\s)|[«\"“„]", testo[max(0, m.start() - 70):m.start()])[-1]
+        if _CERCA_QUELLO.search(prima) and not _SCRIVE_QUELLO.search(prima) and not _INDIRIZZO.search(m[1]):
+            return " ".join(m[1].split())
+    return ""
+
+
 _ZIP = re.compile(r"\bzip|comprim|compatt|compress|compri[mr]|komprim|arch[ií]v|7z|\brar\b|un (?:solo|unico) file|unico file|allega|per (?:mail|email|posta|whatsapp)|\bemail\b|\bmail\b|single file|ein(?:e|er)? datei", _I)
 _ALTRO_CHE_ZIP = re.compile(r"\bspost|\bmett|\bmuov|\bcopi[ao]|\brinomin|\bordina|\bsistema|\besport|\bsalva|\bstamp|\bmove\b|\bput\b|\bcopy\b|\brename|\bsort\b|\bexport|\bsave\b|\bprint\b|\bmueve|\bmover|\bcopiar|\bguarda(?:r|lo)|"
                             r"\bd[ée]plac|\brang|\bcopier|\benregistr|\bverschieb|\bkopier|\bspeicher", _I)
@@ -309,10 +326,14 @@ _SALVA_LI = re.compile(r"\b(?:salv|esport|mett|scaric|cre[ao]|fa(?:mmi|i|lo)\b|r
 _ALTRA_CARTELLA = re.compile(r"\b(?:cartella|sottocartella|folder|subfolder|ordner|carpeta|dossier|pasta)\s+(?!video\b)(?:«|\"|“|')?(?!" + "|".join(come for _n, come in _CARTELLE) + r")\w", _I)
 
 
+_UN_TIPO = re.compile(r"(?<=\w)\.(?=[a-z0-9]{2,5}\b)")
+
+
 def cartella_chiesta(chiesto) -> str:
     """«Esporta l'elenco e salvalo sul desktop»: "Desktop". "" = non l'ha detto, o ha detto una cartella sua (allora decide l'AI, che la scrive intera)."""
     if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto):
         return ""
+    chiesto = _UN_TIPO.sub("_", chiesto[:3000])   # «la traduzione di welcome.txt sul desktop»: quel punto non finisce la frase
     dette = {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _SALVA_LI.finditer(chiesto[:3000])}
     return dette.pop() if len(dette) == 1 else ""
 
@@ -513,17 +534,18 @@ def scegli(domanda: str, tools: list[dict], usati: set[str], cartella_sua: bool 
     return [t for t in tools if dieta._nome(t) in scelti] + [dieta._altri(fuori)]
 
 
-def _con_le_finestre(messages: list[dict], aperte: list[str]) -> list[dict]:
-    """In fondo alla domanda (nella copia che parte): le finestre gia' aperte. Li' anche un modello piccolo le legge."""
-    if not aperte:
-        return messages
+def _con_le_finestre(messages: list[dict], aperte: list[str], coi_file: bool = False) -> list[dict]:
+    """In fondo alla domanda (nella copia che parte): le finestre gia' aperte e, per un lavoro sulle parole di un file, le chiamate gia' scritte. Li' anche un modello piccolo le legge."""
+    from . import da_un_file
     elenco = "; ".join(f"«{f}»" for f in aperte)
     for i in range(len(messages) - 1, -1, -1):
         m = messages[i]
         if m.get("role") == "user" and isinstance(m.get("content"), str) and m["content"] and not m["content"].startswith(dieta._CONTROLLO):
             nota = (f"\n\n(Dal computer, non dall'utente: quando ha scritto erano aperte queste finestre, la prima e' quella davanti: {elenco}. Se la richiesta parla di una di queste, usa quella: "
-                    "pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)")
-            return [*messages[:i], {**m, "content": m["content"] + nota}, *messages[i + 1:]]
+                    "pc_finestre con porta_davanti. Se chiede che cosa e' aperto, la risposta e' questo elenco.)") if aperte else ""
+            if coi_file and (pronte := da_un_file.pronte(dieta.solo_sue(m["content"]))):
+                nota += f"\n\n(Dall'app, non dall'utente: {pronte})"
+            return [*messages[:i], {**m, "content": m["content"] + nota}, *messages[i + 1:]] if nota else messages
     return messages
 
 
@@ -533,7 +555,9 @@ def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] 
         return messages, tools
     domanda = dieta.domanda(messages)
     scelti = scegli(domanda, tools, dieta.gia_in_uso(messages), cartella_sua)
-    return _con_le_finestre([{**messages[0], "content": istruzioni(messages[0]["content"], domanda)}, *messages[1:]], list(aperte)), scelti
+    # Un allegato della chat non sta sul PC: quello ha il suo strumento.
+    coi_file = "leggi_allegato" not in {dieta._nome(t) for t in tools} and {"pc_file_leggi", "pc_file_cambia"} <= {dieta._nome(t) for t in scelti}
+    return _con_le_finestre([{**messages[0], "content": istruzioni(messages[0]["content"], domanda)}, *messages[1:]], list(aperte), coi_file), scelti
 
 
 _VUOLE_CHIUDERE = re.compile(r"(?i)\b(?:(?:ri)?chiud|(?:ri)?chius|termin|esci\b|escine|uscire|uscit|spegn|spent|riavvi|togli|leva\b|ferma|basta\b|sgombr|ordine\b|pulisci|"

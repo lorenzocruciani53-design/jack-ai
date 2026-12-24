@@ -284,8 +284,15 @@ _BASE_JS = r"""(() => {
       if (el.querySelector(SEL) || (el.closest && el.closest(SEL)) || (el.tagName === "LABEL" && el.control)) continue;
       metti(el, "pulsante");
     }
-    let lista = scelti;
-    if (cerca) lista = scelti.filter((e) => senza(e.n).includes(cerca) || senza(valore(e.el, e.t)).includes(cerca));
+    // Un pulsante dentro il suo link («<a><button>Prenota</button></a>»), o il pulsante vero dentro un componente: e' una cosa sola. Chiedere «quale dei due?» faceva girare a vuoto (24/12/2026).
+    const preme = new Map(scelti.filter((e) => e.n && (e.t === "link" || e.t === "pulsante")).map((e) => [e.el, e])), doppi = new Map();
+    for (const e of preme.values()) for (let x = su(e.el), i = 0; x && i < 8; x = su(x), i++) {
+      const sopra = preme.get(x);
+      if (sopra && sopra.n === e.n) { e.el.disabled ? doppi.set(sopra, e) : doppi.set(e, sopra); break; }
+    }
+    const unici = doppi.size ? scelti.filter((e) => !doppi.has(e)) : scelti, dentroA = new Map([...doppi].map(([via, resta]) => [resta.el, via.el]));
+    let lista = unici;
+    if (cerca) lista = unici.filter((e) => senza(e.n).includes(cerca) || senza(valore(e.el, e.t)).includes(cerca));
     // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'. Le parole di pezzi diversi vanno staccate («CorsaTempo libero»).
     const scritto = (x) => {
       const giro = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), pezzi = [];
@@ -296,7 +303,7 @@ _BASE_JS = r"""(() => {
       return pezzi.join(" ");
     };
     const gruppi = new Map();
-    for (const e of scelti) { const k = e.t + "|" + e.n; gruppi.has(k) ? gruppi.get(k).push(e) : gruppi.set(k, [e]); }
+    for (const e of unici) { const k = e.t + "|" + e.n; gruppi.has(k) ? gruppi.get(k).push(e) : gruppi.set(k, [e]); }
     const attivo = (() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })();
     // L'avviso o la finestrella che sta davanti a tutto: le sue cose vengono per prime.
     const DIALOGO = "dialog,[role=dialog],[role=alertdialog],[aria-modal=true]";
@@ -307,7 +314,7 @@ _BASE_JS = r"""(() => {
     for (const e of lista) {
       const { el, b, r, t, n } = e, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const vista = r.top >= -2 && r.bottom <= H + 2 && r.left >= -2 && r.right <= W + 2;
-      const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo,
+      const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo || !!attivo && dentroA.get(el) === attivo,
                   x: cx, y: cy, w: r.width, h: r.height, vista };
       const uguali = gruppi.get(t + "|" + n);
       if (uguali.length > 1 && uguali.length <= 80 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
@@ -667,6 +674,17 @@ def casella_cerca(dati: dict) -> tuple[str, str]:
         if tasto or len(nome) <= 60 and _CERCA_QUI.search(nome):
             return nome, tasto
     return "", ""
+
+
+def cerca_quello(dati: dict, testo: str, vuole) -> str:
+    """Una pagina appena aperta: quello che vuole l'utente qui non c'e', e il sito ha la sua ricerca. Un'AI vera davanti alla casella «Titolo, autore o argomento» andava in «La tua tessera»
+    a cercare «Accedi» (24/12/2026)."""
+    vuole = " ".join(str(vuole or "").split())[:90]
+    if len(vuole) < 2 or RISULTATI.search(str(dati.get("url") or "")) or piano(vuole) in piano(str(testo or "")[:300_000]) or any(piano(vuole) in piano(e.get("n")) for e in dati.get("elementi") or []):
+        return ""
+    casella = casella_cerca(dati)[0]
+    return (f"\n(L'utente vuole «{vuole}», e in questa pagina non c'e'. Il sito ha la sua ricerca: pc_browser_scrivi con nome = «{casella}», testo = «{vuole}», invio = true. Quello che ci vuole fare, "
+            "come prenotarlo o comprarlo, sta poi nella pagina di quella cosa.)") if casella else ""
 
 
 def cercalo_li(dati: dict) -> str:
