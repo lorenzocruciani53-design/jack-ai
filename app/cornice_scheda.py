@@ -42,6 +42,13 @@ def _cartella_font() -> Path:
     return Path(__file__).resolve().parent.parent / "static" / "font"
 
 
+def caratteri_a_posto() -> None:
+    """Si aprono tutti? Se no, un errore (Jack.exe --prova, prima di pubblicarlo)."""
+    from PIL import ImageFont
+    for nome in _INTER:
+        ImageFont.truetype(str(_cartella_font() / f"inter-{nome}.woff2"), 14).set_variation_by_axes([_PESI["titolo"]])
+
+
 class Penna:
     """Scrive come l'app. Le lettere che Inter non ha si prendono dai caratteri di Windows, le emoji dal loro."""
 
