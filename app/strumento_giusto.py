@@ -62,6 +62,8 @@ def con_i_nomi_giusti(nome: str, a: dict, tools: list[dict]) -> dict:
 def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
     """(strumento vero, i suoi dati) se si capisce con certezza, se no None."""
     per_nome = {t["function"]["name"]: t for t in tools}
+    if nome in per_nome and nome.startswith("pc_file") and "pc_apri" in per_nome and _APRE.match(str(a.get("azione") or "").strip()):
+        return _da_aprire(a)
     if nome in per_nome:   # «pc_elementi» con «direzione»: vuole vedere piu' giu', e rileggeva sempre le stesse righe
         scorre = _SCORRE.get(nome)
         if scorre in per_nome and str(a.get("direzione") or "").strip() and "direzione" not in _dati(per_nome[nome]) and not _pieno(a.get("cerca")):
@@ -96,6 +98,20 @@ def correggi(nome: str, a: dict, tools: list[dict]) -> tuple[str, dict] | None:
         if all(_pieno(dati.get(k)) for k in _obbligatori(t)) and all(k in _dati(t) or k in _DI_TUTTI for k in dati):
             return vicini[0], dati
     return None
+
+
+_APRE = re.compile(r"(?:apri|aprire|mostra|visualizza|avvia|open|show|view)(?:_file|_cartella)?$", re.I)
+
+
+def _da_aprire(a: dict) -> tuple[str, dict] | None:
+    """«pc_file_cambia» con azione «apri»: i file si aprono con pc_apri. Con piu' file non si sceglie, si dice."""
+    file = a.get("file")
+    file = [file] if isinstance(file, str) else [str(x) for x in file or []]
+    dove = str(a.get("cartella") or "").strip().rstrip("/\\")
+    if len(file) > 1 or not (file or dove):
+        return None
+    cosa = dove if not file else file[0] if not dove or re.search(r"[\\/]", file[0]) else f"{dove}/{file[0]}"
+    return "pc_apri", {"cosa": cosa, **{k: a[k] for k in ("pc", "spiegazione") if _pieno(a.get(k))}}
 
 
 _SCORRE = {"pc_elementi": "pc_scorri", "pc_leggi_schermo": "pc_scorri", "pc_guarda_schermo": "pc_scorri", "pc_browser_elementi": "pc_browser_scorri",

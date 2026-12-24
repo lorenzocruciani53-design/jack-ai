@@ -553,7 +553,7 @@ _PROMEMORIA = 2  # la riga dei promemoria qui sopra: anche le promesse di farsi 
 # (21/12/2026: in Jack Code quasi ogni risposta ne ha uno, e il controllo per oggetto era spento proprio li'). La
 # squadra non c'e' piu': le sue mani guardano soltanto.
 _FA_DI_TUTTO = re.compile(r"^(?:pc_(?!(?:apri|accendi|accedi|impostazioni|browser_apri|guardami|chiudi|browser_chiudi|"
-                          r"messaggio|salva_disegni|aspetta|browser_aspetta|file_leggi|file_cambia)$)\w+|esegui_comando|connettore_usa)$")
+                          r"messaggio|salva_disegni|aspetta|browser_aspetta|file_leggi|file_cambia|finestre_sposta|scorri_chiesto)$)\w+|esegui_comando|connettore_usa)$")
 # Per «mail mandata» e «messaggio inviato» no: scrivere il testo nella casella non e' mandarlo. Il 22/12/2026 Jack ha
 # scritto a Ennio su WhatsApp senza premere Invio e ha detto «inviato»: il clic nella casella copriva la frase. Dal PC
 # conta solo l'invio vero, confermato e partito (_mandato), o un Invio premuto che non si e' capito a chi andava.
@@ -743,16 +743,25 @@ def _frase_fatta(testo, fatte_ora=frozenset(), fatte_prima=frozenset(), chieste=
     return ""
 
 
+_VUOLE_SCORRERE = re.compile(r"(?i)\b(?:scorr|scroll)\w*|\b(?:vai|va'|torna|portami|scendi|sali)\b[^.!?\n]{0,40}\b(?:in\s+(?:fondo|cima|basso|alto)|pi[uù]\s+(?:gi[uù]|su))\b")
+
+
+def _cambiano(stato: dict) -> set[str]:
+    """Gli strumenti riusciti che cambiano qualcosa. Scorrere di solito e' solo guardare; se e' proprio quello che ha chiesto («vai in fondo alla pagina») e' fatto."""
+    riusciti = {nome for nome, ok in _strumenti_del_quaderno(stato) if ok}
+    scorso = {"pc_scorri_chiesto"} if riusciti & {"pc_scorri", "pc_browser_scorri"} and _VUOLE_SCORRERE.search(str(stato.get("chiesto") or "")) else set()
+    return {nome for nome in riusciti if not _SOLO_GUARDA.match(nome)} | scorso
+
+
 def _ha_fatto_azioni(stato: dict) -> bool:
     """In questa richiesta almeno uno strumento che cambia qualcosa (non solo guarda) e' riuscito."""
-    return bool(stato.get("mandato_davvero") or stato.get("media") or any(
-        ok and not _SOLO_GUARDA.match(nome) for nome, ok in _strumenti_del_quaderno(stato)))
+    return bool(stato.get("mandato_davvero") or stato.get("media") or _cambiano(stato))
 
 
 def _azioni_fatte(stato: dict) -> set[str]:
     """Gli strumenti che hanno cambiato qualcosa davvero in questa richiesta (non quelli che guardano soltanto), piu'
     «_mandato» per un messaggio mandato dal PC e confermato e «_media» per foto, video e file creati."""
-    fatte = {nome for nome, ok in _strumenti_del_quaderno(stato) if ok and not _SOLO_GUARDA.match(nome)}
+    fatte = _cambiano(stato)
     if stato.get("mandato_davvero"):
         fatte.add("_mandato")
     if stato.get("media"):

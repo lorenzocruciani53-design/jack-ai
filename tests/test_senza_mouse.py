@@ -83,6 +83,19 @@ F[-1]["titolo"], M._padrona = "Fatture 2026 - Gestionale", lambda h: h
 ver("piu' d'una" in str(J("a", "finestra_leggi", finestra="Fatture 2026 - Gestionale")), "due programmi uguali restano due", r)
 F.pop()
 
+# --- il programma ha un titolo piu' lungo della sua domanda: «Gestionale» e «Fatture 2026 - Gestionale» (24/12/2026)
+F.append({"hwnd": 11, "titolo": "Fatture 2026", "exe": "gest.exe"})
+M._padrona = lambda h: 1 if h == 11 else h
+fatte.clear()
+r = J("a", "finestra_usa", finestra="Fatture 2026", nome="Salva")
+ver(r["ok"] and fatte == [(1, "Salva", None)], "risponde alla domanda con l'elenco che ha appena letto", (r, fatte)); fatte.clear()
+r = J("c", "finestra_leggi", finestra="Fatture 2026")
+ver(r["ok"] and "«Fatture 2026»" in r["testo"], "una chat che non ha letto niente legge la domanda", r)
+r = J("c", "finestra_usa", finestra="Fatture 2026", nome="Salva")
+ver(r["ok"] and fatte == [(11, "Salva", None)], "e risponde a quella", (r, fatte)); fatte.clear()
+F.pop()
+M._padrona = lambda h: h
+
 # --- un programma .NET che ha aperto una domanda non risponde finche' non si chiude (24/12/2026)
 import threading  # noqa: E402
 

@@ -1,0 +1,108 @@
+"""Sul PC si fa quello che l'utente ha chiesto, e non altro (app/non_chiesto.py, 24/12/2026).
+
+    python tests/test_non_chiesto.py
+"""
+import os
+import pathlib
+import sys
+
+RADICE = pathlib.Path(__file__).resolve().parents[1]
+os.environ.update({k: "" for k in ("SUPABASE_URL", "SUPABASE_KEY", "DATI_LOCALI", "JACK_PERSONALE", "OPENROUTER_API_KEY", "GROQ_API_KEY", "NVIDIA_NIM_API_KEY", "GOOGLE_API_KEY",
+                                   "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "BRAVE_API_KEY")})
+os.environ["SECRET_KEY"] = "t"
+sys.path.insert(0, str(RADICE))
+
+from app import non_chiesto as N  # noqa: E402
+
+tutto = True
+
+
+def ver(c, nome, extra=""):
+    global tutto
+    tutto &= bool(c)
+    print(("OK   " if c else "FAIL ") + nome + ("" if c else f"   -> {str(extra)[:600]}"), flush=True)
+
+
+FOTO = "Nella cartella «Foto vacanze» sul desktop rinomina tutte le foto in Sardegna 1, Sardegna 2 e così via, dalla più vecchia alla più recente."
+SPESA = "Apri il blocco note, scrivi la lista della spesa: latte, pane, uova e caffè, una cosa per riga, e salvala sul desktop col nome spesa."
+GATTO = "Apri Photoshop e schiarisci la foto del gatto che sta nei Download."
+
+# ------------------------------------------------------------------ i nomi in serie
+for t, v in ((FOTO, "Sardegna {n}"), ("rinomina le foto della cartella Mare come Mare 1, Mare 2, Mare 3...", "Mare {n}"), ("Rename the photos to Trip 1, Trip 2 and so on", "Trip {n}"),
+             ("rinominale Gita_1, Gita_2 eccetera", "Gita_{n}"), ("rinomina le foto in Festa di Anna 1, Festa di Anna 2, …", "Festa di Anna {n}"),
+             ("Benenne die Fotos um: nenne sie Urlaub 1, Urlaub 2 usw.", "Urlaub {n}"),
+             ("rinomina il file relazione in relazione finale", ""), ("sposta fattura 1 e fattura 7", ""), ("ho 1 cane e 2 gatti", ""), (None, "")):
+    r = N.in_serie(t)
+    ver(r == v if v != "Urlaub {n}" else r.endswith("Urlaub {n}"), f"nomi in serie: {str(t)[:60]}", r)
+
+# ------------------------------------------------------------------ la strada giusta dentro il rifiuto
+r = N.invece({"cartella": "Desktop", "file": ["Foto vacanze"]}, FOTO)
+ver("azione «rinomina»" in r and "«Desktop/Foto vacanze»" in r and '["Sardegna {n}"]' in r and "«sposta»" not in r, "chi voleva rinominare si sente dire «rinomina», con la chiamata pronta", r)
+r = N.invece({"cartella": "Desktop/Sardegna", "file": ["*"]}, FOTO)
+ver("«Desktop/Sardegna»" in r, "la cartella e' quella della chiamata", r)
+r = N.invece({"file": ["Desktop/Foto vacanze"]}, FOTO)
+ver("«Desktop/Foto vacanze»" in r, "anche col percorso intero", r)
+r = N.invece({"cartella": "Download", "file": ["*.pdf"]}, "Metti tutte le fatture che stanno nei Download in una cartella Fatture sul desktop")
+ver("«sposta»" in r and "«rinomina»" not in r, "chi voleva spostare: «sposta»", r)
+ver("si fa in quel programma" in N.invece({}, "Esporta l'elenco dei clienti dal gestionale"), "chi voleva esportare: nel programma")
+
+# ------------------------------------------------------------------ azioni sui file che nessuno ha chiesto
+ver(N.sui_file("sposta", {"cartella": "Desktop", "file": ["Foto vacanze"], "in": "Desktop/Sardegna"}, FOTO).startswith("NON FATTO"), "rinomina le foto: la cartella non si sposta")
+ver(not N.sui_file("rinomina", {}, FOTO), "e rinominarle si puo'")
+for t in ("Rinomina le foto e mettile in una cartella Sardegna", "sposta le fatture nei Documenti", "Rename the photos and move them to a new folder", "metti in ordine il desktop",
+          "przenieś zdjęcia i zmień nazwy", "Esporta l'elenco e rinominalo elenco clienti"):
+    ver(not N.sui_file("sposta", {}, t), f"si puo' spostare: {t}", N.sui_file("sposta", {}, t))
+r = N.sui_file("crea_cartella", {"in": "Desktop/spesa"}, SPESA)
+ver(r.startswith("NON FATTO") and "«Desktop/nome.txt»" in r, "salvala sul desktop: niente cartella nuova", r)
+for t in ("salva le fatture sul desktop in una cartella Fatture", "crea una cartella Lavoro sul desktop", "metti in ordine per mese le fatture sul desktop", "save the photos to the desktop in a new folder",
+          "Riordina i Download", "fammi un sito per la pizzeria", "organizza le foto e salvale sul desktop"):
+    ver(not N.sui_file("crea_cartella", {"in": "Desktop/x"}, t), f"la cartella si puo' fare: {t}", N.sui_file("crea_cartella", {"in": "Desktop/x"}, t))
+for a, t, v in (({"file": "Desktop/spesa/spesa.txt"}, SPESA, "Desktop/spesa.txt"), ({"file": ["spesa.txt"], "cartella": "Documenti"}, SPESA, "Desktop/spesa.txt"), ({"file": ["Desktop/spesa.txt"]}, SPESA, ""),
+                ({"file": ["spesa.txt"]}, SPESA, ""), ({"file": ["spesa.txt"], "cartella": "Scrivania"}, SPESA, ""), ({"file": [r"C:\Users\Mario\Desktop\spesa.txt"]}, SPESA, ""),
+                ({"file": ["Documenti/note.txt"]}, "scrivimi due righe di appunti", ""), ({"file": ["Desktop/Liste/spesa.txt"]}, "salva la spesa sul desktop nella cartella Liste", ""),
+                ({"file": ["Desktop/a.txt"]}, "salva la lista sul desktop e la ricetta nei documenti", ""), ({"file": ["Download/list.txt"]}, "write the list and save it to my documents", "Documenti/list.txt")):
+    r = N.al_suo_posto(a, t)
+    ver(r == v, f"dove va il file: {a} — {t[:50]}", r)
+
+# ------------------------------------------------------------------ le impostazioni di cui non ha parlato
+for cosa, t in (("tema", GATTO), ("sfondo", GATTO), ("volume", FOTO), ("luminosita", "Dimmi quanto deve pagare Rossi"), ("blocca", SPESA), ("spegni_schermo", "Apri il gestionale e dimmi la fattura 118"),
+                ("tema", "Open the calculator and tell me what 12 times 8 is"), ("schermo_si_spegne", "Compila il modulo della pizzeria con i miei dati")):
+    ver(N.impostazione(cosa, t).startswith("NON FATTO"), f"{cosa}: nessuno l'ha chiesto — {t[:50]}")
+for cosa, t in (("tema", "Metti Windows in modalità scura"), ("tema", "tema scuro"), ("sfondo", "metti la foto del mare come sfondo del desktop"), ("volume", "non si sente niente"), ("volume", "alza un po'"),
+                ("muto", "zittisci il computer, sono in riunione"), ("luminosita", "non vedo niente, è tutto buio"), ("schermo_si_spegne", "fai che lo schermo non si spenga mai"),
+                ("pc_si_sospende", "non far andare in sospensione il computer"), ("blocca", "blocca il pc, esco un attimo"), ("spegni_schermo", "spegni il monitor"), ("tema", "switch to dark mode please"),
+                ("volume", "turn it down a bit"), ("sfondo", "cambia el fondo de pantalla"), ("tema", "stell den dunklen Modus ein"), ("tema", "ustaw ciemny motyw"), ("volume", "ses çok yüksek"),
+                ("luminosita", "la batteria dura poco, fai qualcosa"), ("schermo_si_spegne", "preparami il computer per la presentazione"), ("tema", "Sì\nVuoi che metta il tema scuro?"), ("tema", None)):
+    ver(not N.impostazione(cosa, t), f"{cosa}: si puo' — {t}", N.impostazione(cosa, t))
+
+# ------------------------------------------------------------------ il programma che non c'e'
+NON_C_E = "Errore: Non riesco ad aprire «Photoshop»: su questo PC non c'e' un programma, un file o una finestra aperta che si chiama cosi'."
+s = {}
+N.manca(s, "Photoshop", NON_C_E, GATTO)
+ver(s.get("programma_che_manca") == "Photoshop", "si ricorda che manca", s)
+for nome, a in (("pc_elementi", {}), ("pc_file_leggi", {"azione": "elenca", "cartella": "Download"}), ("pc_apri", {"cosa": "Adobe Photoshop 2024"}), ("pc_apri", {"cosa": "https://photoshop.adobe.com"}),
+                ("pc_leggi_schermo", {})):
+    ver(not N.fermo(s, nome, a, GATTO), f"si puo' ancora: {nome} {a}")
+r = N.fermo(s, "pc_apri", {"cosa": "Paint"}, GATTO)
+ver(r.startswith("NON FATTO") and "«Photoshop»" in r and not s.get("rispondi_ora"), "un altro programma no, e gli si dice di rispondere", r)
+ver(N.fermo(s, "pc_impostazioni", {"cosa": "tema"}, GATTO).startswith("NON FATTO") and s.get("rispondi_ora"), "alla seconda si chiude con la risposta", s)
+s = {"programma_che_manca": "Photoshop"}
+N.aperto(s, "pc_apri", {"cosa": "photoshop.adobe.com"}, "Aperto https://photoshop.adobe.com.")
+ver("programma_che_manca" not in s and not N.fermo(s, "pc_clicca", {"x": 1, "y": 2}, GATTO), "trovato sul web: si lavora")
+s = {"programma_che_manca": "Photoshop"}
+N.aperto(s, "pc_apri", {"cosa": "Photoshop"}, NON_C_E)
+ver(s.get("programma_che_manca"), "se non si e' aperto, manca ancora")
+DUE = "Apri Photoshop e schiarisci la foto, poi guarda nel gestionale quanto è la fattura 118"
+s = {"programma_che_manca": "Photoshop"}
+ver(not N.fermo(s, "pc_apri", {"cosa": "gestionale"}, DUE) and "programma_che_manca" not in s, "la seconda cosa che ha chiesto si fa lo stesso", s)
+for cosa, t in (("Gestionale", "Apri il gestionale e cerca Rossi"), ("Photoshop", "Apri Photoshop o un programma simile e schiarisci la foto"), ("Photoshop", "schiarisci la foto con Photoshop o quello che trovi"),
+                ("GIMP", GATTO), ("Photoshop", "schiarisci la foto del gatto")):
+    s = {}
+    N.manca(s, cosa, NON_C_E, t)
+    ver("programma_che_manca" not in s, f"non ferma: «{cosa}» — {t}", s)
+s = {}
+N.manca(s, "Photoshop", "Errore: Ci sono più app con «Photoshop»: Photoshop 2023, Photoshop 2024.", GATTO)
+ver("programma_che_manca" not in s, "due versioni: si sceglie, non manca")
+
+print("TUTTO OK" if tutto else "QUALCOSA NON VA")
+sys.exit(0 if tutto else 1)

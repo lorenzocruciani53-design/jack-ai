@@ -38,6 +38,16 @@ def codici(testo) -> list[str]:
     return fuori
 
 
+_SOLO = re.compile(rf"(?:(?i:(?:la|il|lo|l')\s*)?(?i:{_COSE}|riga|voce|row|zeile|ligne|fila)\s*(?:(?i:{_NUM})\s*)?|(?i:{_NUM})\s*)?(?P<codice>{_CODICE})")
+
+
+def solo_codice(nome) -> str:
+    """Il nome dato a una riga e' solo il numero detto dall'utente («118», «fattura 118»)? Quel numero, o ""."""
+    m = _SOLO.fullmatch(" ".join(str(nome or "").replace("’", "'").split()))
+    c = m["codice"].strip(".-/ ") if m else ""
+    return c if len(re.sub(r"\D", "", c)) >= 2 and not _ANNO.fullmatch(c) and not re.fullmatch(r"\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?", c) else ""
+
+
 def _pezzo(codice: str) -> str:
     """«2026/118» puo' essere scritto «118/2026» o «FT118»: quello che conta e' il numero che non e' un anno."""
     numeri = [n for n in re.findall(r"\d+", codice) if not _ANNO.fullmatch(n)]

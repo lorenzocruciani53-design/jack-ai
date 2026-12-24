@@ -53,6 +53,7 @@ from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: 
 from . import giri_a_vuoto  # la stessa ricerca rifatta trenta volte, la stessa cartella riletta uguale
 from . import programmi  # «notepad» scritto come comando e' il Blocco note: si apre, non si aspetta che finisca
 from . import lavoro_pc  # «guarda nel gestionale», «apri il blocco note»: all'AI arriva quello che serve per usare il computer
+from . import non_chiesto  # lo zip, la cartella nuova, il tema del computer, un altro programma: se l'utente non l'ha chiesto non si fa
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import parole_pc  # «Kaufen», «Enviar», «Suchen»: i pulsanti e le caselle nelle lingue di Jack
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
@@ -3496,7 +3497,7 @@ def _aggiorna_quaderno(stato: dict, problemi: list[str]) -> None:
                 break
     if not problemi and not quaderno.serve_promemoria():
         return
-    testo = quaderno.riassunto()
+    testo = quaderno.riassunto(fine_lavoro.gia_letto(stato))
     if problemi:
         testo = ragionamento.GUIDA_PROBLEMA.format(cosa="; ".join(problemi[-3:])) + "\n\n" + testo
         _passo(stato, "Qualcosa non è andato: cerco un'altra strada")
@@ -4355,7 +4356,7 @@ async def _esegui_guardami(stato: dict, argomenti: dict) -> str:
         esito = await collegamento_pc.chiedi(utente, pc["id"], "schermo_guardami_inizia", {}, attesa=20)
         if not esito.get("ok"):
             errore = str(esito.get("errore") or "non riuscito")
-            if "sconosciut" in errore.lower():
+            if _e_di_prima(pc, errore):
                 errore = f"Jack su {pc['nome']} e' una versione vecchia: chiedi all'utente di aggiornarlo o riaprirlo."
             return f"Errore: {errore}"
         return (f"Sto guardando lo schermo di {pc['nome']}. Di' all'utente di fare l'operazione con calma: faccio una foto a "
@@ -4402,6 +4403,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         return await _accendi_pc(stato, argomenti)
     if nome == "pc_accedi":
         return await _accedi_pc(stato, argomenti)
+    if no := non_chiesto.fermo(stato, "pc_file_leggi" if str(argomenti.get("azione") or "") in ("elenca", "cerca", "leggi") else nome, argomenti, estranei.chiesto(stato)):
+        return no
     if nome in _NOMI_FILE_PC:
         return await _esegui_file(stato, nome, argomenti)
     pc = _pc_scelto(stato, argomenti.get("pc"))
@@ -4437,6 +4440,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         if nuova and _troppo_vecchio(pc):
             return _troppo_vecchio(pc) + " Intanto si cambia da Impostazioni (pc_apri)."
         legge = cosa == "batteria" or ((nuova or cosa in ("luminosita", "volume")) and not valore)
+        if not legge and (no := non_chiesto.impostazione(cosa, estranei.chiesto(stato))):
+            return no
         if not legge:
             no = await _autorizza(stato, "sistema", "normale", {
                 "tipo": "sistema", "pc": pc["nome"], "cartella": "",
@@ -4458,11 +4463,18 @@ def _troppo_vecchio(pc: dict, da: int = 17) -> str:
             if versione.isdigit() and int(versione) < da else "")
 
 
+def _e_di_prima(pc: dict, errore: str) -> bool:
+    """Quel PC non sa di che si parla perche' il suo Jack e' di prima? Un Jack gia' aggiornato non e' vecchio, e «Tasto sconosciuto: invo» e' un tasto scritto male: a tutti e
+    due si diceva «chiudi e riapri Jack che si aggiorna», e finiva nella risposta all'utente (24/12/2026)."""
+    versione, basso = str(pc.get("versione") or ""), errore.lower()
+    return (("sconosciut" in basso and not re.search(r"impostazione|\btasto", basso) or "scegli una cartella in cui lavorare" in basso)
+            and not (versione.isdigit() and int(versione) >= int(collegamento_pc.pc_strumenti.VERSIONE)))
+
+
 def _errore_del_pc(pc: dict, esito: dict) -> str:
     """Perche' il PC non l'ha fatto; se non sa di che si parla, e' un Jack di prima."""
     errore = str(esito.get("errore") or "non riuscito")
-    basso = errore.lower()
-    if ("sconosciut" in basso and "impostazione" not in basso) or "scegli una cartella in cui lavorare" in basso:
+    if _e_di_prima(pc, errore):
         errore = (f"Jack su {pc['nome']} e' una versione vecchia: chiedi all'utente di chiudere e riaprire Jack "
                   "per Windows su quel PC (si aggiorna da solo).")
     return f"Errore: {errore}"
@@ -4471,6 +4483,7 @@ def _errore_del_pc(pc: dict, esito: dict) -> str:
 # ---- i file dell'utente sul suo PC (pc_file_leggi, pc_file_cambia: li fa app/file_pc.py sul PC)
 _NOMI_FILE_PC = ("pc_file_leggi", "pc_file_cambia")
 _FILE_DATI = ("azione", "cartella", "cerca", "ordina", "file", "in", "nomi", "testo", "sostituisci", "stampante", "copie", "per_foglio", "bianco_nero")
+_FILE_AZIONI = [v for t in TOOLS_SISTEMA if t["function"]["name"] in _NOMI_FILE_PC for v in t["function"]["parameters"]["properties"]["azione"]["enum"]]
 FOGLI_SENZA_CHIEDERE = 40
 _COM_ERA = re.compile(r"(?i)annull|indietro|com'?\s?er|rimett|ripristin|undo|put (?:it|them) back|revert|deshac|remets|rückgängig|desfa")
 
@@ -4488,13 +4501,20 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
     a["azione"] = azione = str(a.get("azione") or "").strip().lower().replace(" ", "_")
     # Conta che cosa si fa, non con quale strumento: «pc_file_leggi» con «cestina» passava senza chiedere niente, anche in Pianificazione (24/12/2026).
     nome = "pc_file_leggi" if azione in ("elenca", "cerca", "leggi") else "pc_file_cambia"
+    if azione not in _FILE_AZIONI:
+        return f"Errore: l'azione «{azione[:40]}» qui non c'e'. Ci sono: {', '.join(_FILE_AZIONI)}. Per aprire un file: pc_apri, con «cosa» = il suo percorso."
     if stato.get("chi"):
         a.update(stato["chi"].argomenti)  # «annulla» vale per quello che ha fatto questa chat
     utente = stato["username"]
     if nome == "pc_file_cambia":
-        if azione == "comprimi" and lavoro_pc.niente_zip(estranei.chiesto(stato)):
-            return ("NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. Per mettere i file in una cartella: azione «sposta» (o «copia») con «in». "
-                    "Se il file deve uscire da un programma («esporta», «salva con nome»), si fa in quel programma, non da qui.")
+        chiesto = estranei.chiesto(stato)
+        if azione == "comprimi" and lavoro_pc.niente_zip(chiesto):
+            return "NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. " + non_chiesto.invece(a, chiesto)
+        if no := non_chiesto.sui_file(azione, a, chiesto):
+            return no
+        if azione == "scrivi" and (li := non_chiesto.al_suo_posto(a, chiesto)):   # «salvala sul desktop», e lo scriveva in una cartella sua
+            a["file"] = [li]
+            a.pop("cartella", None)
         if lavoro_pc.di_testa_sua(azione, estranei.chiesto(stato)):   # solo i file nati facendo questo lavoro: quelli dell'utente restano dove sono
             a["nati_da"] = round(time.time() - stato["comincia"] + 3) if stato.get("comincia") else 60
         if azione == "rinomina" and (ordine := lavoro_pc.in_ordine(estranei.chiesto(stato))):
@@ -5315,7 +5335,12 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         nome, argomenti = elenco_visto.intendi(stato, nome, argomenti)
     if gia := elenco_visto.gia_li(stato, nome, argomenti):
         return gia
+    if no := non_chiesto.fermo(stato, nome, argomenti, estranei.chiesto(stato)):   # vuole Photoshop, che qui non c'e': non se ne prova un altro
+        return no
     esito = await _un_gesto(stato, pc, nome, argomenti, modo)
+    if nome == "pc_apri":
+        non_chiesto.manca(stato, str(argomenti.get("cosa") or ""), esito, estranei.chiesto(stato))
+    non_chiesto.aperto(stato, nome, argomenti, esito)
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
     return esito + elenco_visto.nota(stato, nome, argomenti, esito)
@@ -5468,7 +5493,7 @@ async def _un_gesto(stato: dict, pc: dict, nome: str, argomenti: dict, modo: str
         if esito.get("fermato"):
             stato["schermo_fermato"] = True
         errore = str(esito.get("errore") or "non riuscito")
-        if "sconosciut" in errore.lower():
+        if _e_di_prima(pc, errore):
             errore = f"Jack su {pc_nome} e' una versione vecchia: chiedi all'utente di riaprire o riscaricare Jack per Windows."
         return errore if errore.startswith("FERMATO") else f"Errore: {_senza_foto(errore)}"
     if nome == "pc_foto_schermo":
@@ -5662,7 +5687,7 @@ async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict) -> str
         stato["schermo_fermato"] = True
         return str(esito.get("errore") or "FERMATO")
     errore = str(esito.get("errore") or "non riuscito")
-    if "sconosciut" in errore.lower():
+    if _e_di_prima(pc, errore):
         errore = (f"Jack su {pc['nome']} e' una versione vecchia, che non sa farlo: usa pc_finestre e gli altri strumenti, e di' "
                   "all'utente che riaprendo Jack per Windows si aggiorna.")
     return f"Errore: {errore}"
@@ -5722,7 +5747,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         if esito.get("fermato"):
             stato["schermo_fermato"] = True
         errore = str(esito.get("errore") or "non riuscito")
-        if "sconosciut" in errore.lower() or "cartella" in errore.lower():
+        if _e_di_prima(pc, errore):
             errore = (f"Jack su {pc['nome']} e' una versione vecchia, che questo non lo sa fare: prova con gli altri strumenti, e di' "
                       "all'utente che riaprendo Jack su quel PC si aggiorna.")
         return errore if errore.startswith("FERMATO") else f"Errore: {errore}"

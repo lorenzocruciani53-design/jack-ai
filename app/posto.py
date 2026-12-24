@@ -617,6 +617,16 @@ def per_leggere() -> str:
             "porta_davanti.)")
 
 
+def cambiata_intanto(prima: Posto | None) -> str:
+    """Appena letta: era un'altra, comparsa proprio in quel momento sopra a quella dove Jack stava lavorando? Senza dirlo l'AI credeva sparito il programma di prima (24/12/2026)."""
+    ora = mio()
+    if not WINDOWS or mac.altrove() or prima is None or ora is None or not prima.finestra or ora.finestra in (0, prima.finestra) or not _esiste(prima.finestra) \
+            or _sua_domanda(ora.finestra, prima.finestra) or _processo(ora.finestra) == _processo(prima.finestra):
+        return ""
+    return (f"\n(Questa non e' la finestra dove stavi lavorando: era {prima.nome}, ed e' ancora aperta. Per tornarci: pc_finestre con "
+            "porta_davanti.)")
+
+
 def da_rimettere() -> bool:
     """Per una foto: un'altra chat ha lasciato davanti la sua finestra, e adesso ha finito?"""
     p = mio()

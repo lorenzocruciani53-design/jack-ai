@@ -32,6 +32,12 @@ for nome, dati, atteso in (
         ("pc_apri", {"cosa": "x"}, None), ("pc_paga", {"importo": 3}, None), ("invia_mail", {"a": "x"}, None), ("pc_scrivi", {}, None)):
     avuto = s.correggi(nome, dati, T)
     chk(f"{nome} {json.dumps(dati, ensure_ascii=False)[:60]}: {atteso[0] if atteso else 'non si indovina'}", avuto == atteso, avuto)
+F = T + ai_router.TOOLS_SISTEMA
+for dati, atteso in (({"azione": "apri", "cartella": "Download", "file": ["gatto.jpg"], "pc": "PC1"}, ("pc_apri", {"cosa": "Download/gatto.jpg", "pc": "PC1"})),
+                     ({"azione": "Apri", "file": "Documenti/Casa/contratto.pdf"}, ("pc_apri", {"cosa": "Documenti/Casa/contratto.pdf"})), ({"azione": "apri", "cartella": "Download"}, ("pc_apri", {"cosa": "Download"})),
+                     ({"azione": "apri", "file": ["a.jpg", "b.jpg"], "cartella": "Download"}, None), ({"azione": "sposta", "file": ["a.jpg"], "in": "Desktop"}, None), ({"azione": "apri"}, None)):
+    avuto = s.correggi("pc_file_cambia", dati, F)
+    chk(f"pc_file_cambia {json.dumps(dati, ensure_ascii=False)[:70]}: {atteso[0] if atteso else 'resta com e'}", avuto == atteso, avuto)
 chk("i dati col nome sbagliato vanno al posto giusto", s.argomenti(per_nome["pc_finestre"], {"finestra": "Gestionale"}) == {"porta_davanti": "Gestionale"}
     and s.argomenti(per_nome["pc_apri"], {"nome": "calc", "spiegazione": "x"}) == {"cosa": "calc", "spiegazione": "x"})
 chk("«campo» e' il nome del campo", s.argomenti(per_nome["pc_scrivi_testo"], {"testo": "a", "campo": "Nome"}) == {"testo": "a", "nome": "Nome"})

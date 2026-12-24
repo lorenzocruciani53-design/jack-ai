@@ -79,6 +79,20 @@ ver("«118»" in n and "non compare" in n, "il 118 non era fra le righe lette: s
 ver("non l'ho visto in quello che ho letto" in F.la_verita(s, "La fattura 118 è di 1.240,00 €."), "se insiste lo si dice")
 F.letto(s, "3. riga: FT-118 | Rossi | 890,00")
 ver(F.la_verita(s, "La fattura 118 è di 890,00 €.") == "La fattura 118 è di 890,00 €.", "trovato: niente avvisi")
+# il numero ripetuto da Jack non e' una prova che ci sia
+for eco in ("Errore: Non riesco ad aprire «118»: su questo PC non c'e' niente che si chiama cosi'.", "(ATTENZIONE: «118», che l'utente ha chiesto, in questa tabella NON c'e': non prendere un'altra riga)",
+            "27. campo di testo: Cerca fattura o cliente (contiene «118»)", "Scritto «118» in «Cerca fattura».\n4. campo di testo: Cerca (contiene «118») [cursore qui]"):
+    s = stato("Quant'è l'importo della fattura 118?"); F.letto(s, eco)
+    ver(s["numeri_chiesti"] == {"118": False} and "«118»" in F.manca(s, "L'importo è 1.240 euro."), f"non l'ha letta: «{eco[:60]}…»", s["numeri_chiesti"])
+for vero in ("Numero fattura (contiene «118»)", "1. riga: 2026/118 | Rossetti Srl | 12/12/2026 | 1.240,50 | Da pagare"):
+    s = stato("Quant'è l'importo della fattura 118?"); F.letto(s, vero)
+    ver(s["numeri_chiesti"] == {"118": True}, f"questa si': «{vero[:60]}»", s["numeri_chiesti"])
+# la riga chiesta resta nel quaderno
+s = stato("Quant'è l'importo della fattura 118?")
+F.letto(s, "Finestra «Gestionale».\n(ECCO «118», che l'utente ha chiesto: sta piu' giu'.\n- 2026/118 | Rossetti Srl | 12/12/2026 | 1.240,50 | Da pagare\nPer usarla…)\n1. riga: 2026/081 | Studio Marini | 1,00")
+nota = s["quaderno"].riassunto(F.gia_letto(s))
+ver("l'hai gia' letta: 2026/118 | Rossetti Srl | 12/12/2026 | 1.240,50 | Da pagare. " in nota and "«nome» = «2026/118»" in nota and nota.index("gia' letta") < nota.index("Cosa manca ancora"), "il quaderno ricorda la riga giusta", nota)
+ver(F.gia_letto(stato("Che ore sono?")) == "" and "gia' letta" not in stato("x")["quaderno"].riassunto(), "senza un numero chiesto il quaderno resta com'era")
 s = stato("Quant'è l'importo della fattura 118?"); F.letto(s, "righe…")
 ver(F.manca(s, "La fattura 118 non c'è in questo elenco.") == "", "se dice che non c'e', va bene cosi'")
 s = stato("Quant'è l'importo della fattura 118?"); F.letto(s, "riga: 118/2026 | 890")

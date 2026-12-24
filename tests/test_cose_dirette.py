@@ -67,6 +67,10 @@ async def chiedi(utente, pc, azione, a=None, attesa=0):
             return {"ok": True, "esito": "non_aperto", "testo": "NON ERA APERTO"}
         FINESTRE.remove(f)
         return {"ok": True, "esito": "chiuso", "testo": "CHIUSO e controllato: la sua finestra; adesso non c'e' piu'.", "chiuse": [{"nome": f, "dove": ""}], "restano": [], "dove": ""}
+    if azione == "schermo_apri" and "photoshop" in str(a.get("cosa")).lower():
+        return {"ok": False, "errore": "Non riesco ad aprire «Photoshop»: su questo PC non c'e' un programma, un file o una finestra aperta che si chiama cosi'."}
+    if azione == "schermo_premi_tasti" and "invo" in str(a.get("tasti")):
+        return {"ok": False, "errore": "Tasto sconosciuto: invo."}
     if azione == "sistema":
         return {"ok": True, "testo": {"tema": "Tema scuro.", "schermo_si_spegne": "Lo schermo non si spegne mai da solo."}.get(a.get("cosa"), "Fatto.")}
     return {"ok": True, "testo": ""}
@@ -159,6 +163,15 @@ r = jack("Metti il blocco note a sinistra e la calcolatrice a destra", [("pc_fin
 arrivata = next((a for n, a in ARRIVATI if n == "schermo_finestre" and a.get("affianca")), {})
 ver(arrivata.get("affianca") == ["blocco note", "calcolatrice"] and not SCHEDE, "affianca arriva intero al PC, in un colpo solo e senza conferme", (ARRIVATI, SCHEDE))
 ver("a sinistra" in r["reply"], "la risposta resta", r["reply"])
+FATTO = "Fatto. Blocco note è a sinistra e Calcolatrice è a destra, entrambi a metà schermo."
+r = jack("Metti il blocco note a sinistra e la calcolatrice a destra, metà schermo per uno.", [("pc_finestre", {"spiegazione": "x", "pc": "PC1", "affianca": ["Blocco note", "Calcolatrice"]})], FATTO, FATTO, FATTO)
+ver(r["reply"].strip() == FATTO and len(LETTI) == 2 and len([1 for n, _a in ARRIVATI if n == "schermo_finestre"]) == 1, "affiancate davvero: «Fatto» e' vero, niente giri in piu' e niente avvisi", (r["reply"], len(LETTI)))
+r = jack("Portami davanti il gestionale", [("pc_finestre", {"porta_davanti": "Gestionale"})], "Fatto.", "Fatto.", "Fatto.")
+ver(r["reply"].strip() == "Fatto." and len(LETTI) == 2, "portarne una davanti lo stesso", (r["reply"], len(LETTI)))
+r = jack("Metti il blocco note a sinistra e la calcolatrice a destra, metà schermo per uno.", [("pc_finestre", {})], FATTO, FATTO, FATTO)
+ver(len(LETTI) > 2 and FATTO not in r["reply"], "aver solo guardato l'elenco invece no", (r["reply"], len(LETTI)))
+r = jack("Metti il blocco note a sinistra e la calcolatrice a destra, e manda una mail a Verdolini.", [("pc_finestre", {"affianca": ["Blocco note", "Calcolatrice"]})], "Fatto. Ho mandato la mail a Verdolini.", "Ho mandato la mail a Verdolini.", "Ho mandato la mail.")
+ver("Ho mandato la mail" not in r["reply"], "e affiancare non dimostra che ha mandato una mail", r["reply"])
 VERSIONE[0] = "16"
 r = jack("Metti il blocco note a sinistra e la calcolatrice a destra", [("pc_finestre", {"affianca": ["blocco note", "calcolatrice"]})], "Serve l'aggiornamento.")
 ver(not any(a.get("affianca") for n, a in ARRIVATI if n == "schermo_finestre") and "aggiorn" in strumento().lower(), "un Jack di prima su quel PC non sa affiancarle: lo dice", (strumento(), ARRIVATI))
@@ -184,6 +197,46 @@ r = jack("Fai in modo che lo schermo del PC non si spenga mai", [("pc_impostazio
 ver(not any(n == "sistema" for n, _a in ARRIVATI) and "aggiorn" in strumento().lower(), "un Jack di prima non sa farlo: lo dice", strumento())
 VERSIONE[0] = "17"
 
+# ------------------------------------------------------------------ quello che nessuno ha chiesto (le tracce del 24/12/2026 con un'AI vera)
+FOTO = "Nella cartella «Foto vacanze» sul desktop rinomina tutte le foto in Sardegna 1, Sardegna 2 e così via, dalla più vecchia alla più recente."
+mare = S / "Foto vacanze"
+mare.mkdir()
+for i, n in enumerate(("cena.jpg", "IMG_4471.jpg", "DSC0098.jpg")):
+    (mare / n).write_bytes(b"foto " + n.encode())
+    os.utime(mare / n, (1_780_000_000 - i * 86400,) * 2)
+r = jack(FOTO, [("pc_file_cambia", {"azione": "comprimi", "cartella": "Desktop", "file": ["Foto vacanze"], "in": "Desktop/foto.zip"})],
+         [("pc_file_cambia", {"azione": "sposta", "cartella": "Desktop", "file": ["Foto vacanze"], "in": "Desktop/Sardegna"})],
+         [("pc_file_cambia", {"azione": "rinomina", "cartella": "Desktop/Foto vacanze", "file": ["*"], "nomi": ["Sardegna {n}"]})], "Ho rinominato le tre foto.")
+ver([a["azione"] for n, a in ARRIVATI if n == "file_pc"] == ["rinomina"], "rinomina le foto: lo zip e lo spostamento non arrivano nemmeno al PC", ARRIVATI)
+ver("azione «rinomina»" in strumento(0) and "«Desktop/Foto vacanze»" in strumento(0) and "Sardegna {n}" in strumento(0) and "non ha chiesto di spostare" in strumento(1), "e l'AI si sente dire la chiamata giusta", strumento(0))
+ver([(mare / f"Sardegna {i}.jpg").read_bytes() for i in (1, 2, 3)] == [b"foto DSC0098.jpg", b"foto IMG_4471.jpg", b"foto cena.jpg"], "le foto restano li', coi nomi giusti", list(mare.iterdir()))
+SPESA = "Apri il blocco note, scrivi la lista della spesa: latte, pane e uova, una cosa per riga, e salvala sul desktop col nome spesa."
+r = jack(SPESA, [("pc_file_cambia", {"azione": "crea_cartella", "in": "Desktop/spesa"})], [("pc_file_cambia", {"azione": "scrivi", "file": ["Desktop/spesa/spesa.txt"], "testo": "latte\npane\nuova"})],
+         "Ho salvato la lista sul desktop.")
+ver("non ha chiesto una cartella nuova" in strumento(0) and not (S / "spesa").exists() and (S / "spesa.txt").read_text("utf-8").split() == ["latte", "pane", "uova"], "salvala sul desktop: sul desktop, non in una cartella nuova",
+    (strumento(0), [p.name for p in S.iterdir()]))
+r = jack("Apri la foto del gatto che sta nei Download", [("pc_file_cambia", {"azione": "apri", "cartella": "Download", "file": ["gatto.jpg"]})], "Ecco la foto del gatto.")
+ver([a.get("cosa") for n, a in ARRIVATI if n == "schermo_apri"] == ["Download/gatto.jpg"], "«apri» chiesto allo strumento dei file: la foto si apre", ARRIVATI)
+r = jack("Sistema la foto del gatto che sta nei Download", [("pc_file_cambia", {"azione": "schiarisci", "cartella": "Download", "file": ["gatto.jpg"]})], "Non so farlo da qui.")
+ver(not any(n == "file_pc" for n, _a in ARRIVATI) and "«schiarisci» qui non c'e'" in strumento() and "vecchia" not in strumento(), "un'azione che non esiste: lo si dice, e il Jack su quel PC non e' «vecchio»", strumento())
+r = jack("Stampa la lista della spesa", [("pc_impostazioni", {"cosa": "tema", "valore": "chiaro"})], "Fatto.")
+ver(not any(n == "sistema" for n, _a in ARRIVATI) and "non ha parlato del tema" in strumento(), "il tema del computer non si cambia se nessuno ne ha parlato", (ARRIVATI, strumento()))
+r = jack("Sì", [("pc_impostazioni", {"cosa": "tema", "valore": "scuro"})], "Ora è scuro.", prima=[{"role": "user", "content": "Mi danno fastidio gli occhi"}, {"role": "assistant", "content": "Vuoi che metta il tema scuro?"}])
+ver(any(n == "sistema" for n, _a in ARRIVATI), "se l'ha proposto Jack e lui dice sì, si cambia", (ARRIVATI, strumento()))
+r = jack("Apri Photoshop e schiarisci la foto del gatto che sta nei Download.", [("pc_apri", {"cosa": "Photoshop"})], [("pc_apri", {"cosa": "Paint"})], [("pc_trascina", {"punti": [[1, 1], [50, 50]]})],
+         "Photoshop su questo PC non c'è. Vuoi che la schiarisca con Foto?", "Non dovrei arrivare qui.")
+ver([a.get("cosa") for n, a in ARRIVATI if n == "schermo_apri"] == ["Photoshop"] and not any(n == "schermo_trascina" for n, _a in ARRIVATI), "Photoshop non c'e': non ne prova un altro", ARRIVATI)
+ver(LETTI[-1][1] is None and "non c'è" in r["reply"] and "Foto?" in r["reply"], "e alla seconda si chiude con la risposta e la proposta", (r["reply"], [bool(t) for _m, t in LETTI]))
+r = jack("Premi invio", [("pc_premi_tasti", {"tasti": "invo"})], "Riprovo.")
+ver("Tasto sconosciuto: invo" in strumento() and "vecchia" not in strumento(), "un tasto scritto male non vuol dire che Jack e' vecchio", strumento())
+
+# ---- scorrere e' fare qualcosa solo se l'ha chiesto lui
+r = jack("Scorri in basso nella finestra del gestionale", [("pc_scorri", {"direzione": "giu", "quanto": 3})], "Fatto, ho scorso verso il basso.")
+ver("Fatto" in r["reply"] and "nessuna azione" not in r["reply"] and len(LETTI) == 2, "gli ha chiesto di scorrere e l'ha fatto: «fatto» e' vero", (r["reply"], len(LETTI)))
+r = jack("Registra il pagamento della fattura 118 nel gestionale", [("pc_scorri", {"direzione": "giu", "quanto": 3})], "Fatto, ho registrato il pagamento.", "Fatto, ho registrato il pagamento.",
+         "Fatto, ho registrato il pagamento.")
+ver("ho registrato" not in r["reply"].lower() or "nessuna azione" in r["reply"] or "non risulta" in r["reply"], "ma scorrere non e' registrare un pagamento", r["reply"])
+
 # ------------------------------------------------------------------ i giri a vuoto e le domande private
 stato = {}
 for _ in range(2):
@@ -194,6 +247,76 @@ CHIESTO = "Guarda nel gestionale l'importo della fattura 118 della Rossetti"
 for q, no in (("Rossetti fattura 118 importo", True), ("fattura 118 Rossetti", True), ("cambio euro dollaro oggi", False)):
     ver(bool(lavoro_pc.sta_da_lui(CHIESTO, q, True)) == no, f"{'non si cerca sul web' if no else 'questo si cerca'}: «{q}»", lavoro_pc.sta_da_lui(CHIESTO, q, True))
 ver(not lavoro_pc.sta_da_lui("Cerca online chi è la Rossetti della fattura 118", "Rossetti fattura 118", True), "se lo chiede lui, online si cerca")
+
+# ------------------------------------------------------------------ due risposte a vuoto: la terza riparte dalla richiesta
+r = jack("Prendi le fatture che ho nei Download e mettile in una cartella Fatture sul desktop.", "Ho spostato le tre fatture sul desktop.", "Le ho spostate tutte e tre nella cartella Fatture.", [SPOSTA],
+         "Ho spostato le fatture nella cartella Fatture sul desktop.")
+sue = [str(m["content"]) for m in LETTI[2][0] if m.get("role") == "assistant"] if len(LETTI) > 2 else ["?"]
+ver(len(LETTI) >= 3 and not any("spostat" in x for x in sue) and all(tls for _m, tls in LETTI[:3]), "le due risposte inventate non restano davanti all'AI, e gli strumenti ci sono sempre", (sue, len(LETTI)))
+
+# ------------------------------------------------------------------ la fila di gesti si ferma prima di «Registra carico», e lui dice «Fatto»
+F_ELENCO = "Finestra «Magazzino»:\n1. campo di testo: Codice\n2. campo di testo: Scaffale\n3. pulsante: Registra carico"
+FILA = ("pc_passi", {"dove": "schermo", "passi": [{"fai": "scrivi", "nome": "Codice", "testo": "FLT-2040"}, {"fai": "scrivi", "nome": "Scaffale", "testo": "B7", "mi_aspetto": "B7"}, {"fai": "clicca", "nome": "Registra carico"}]})
+GESTI, vero_chiedi, ROTTO = [], collegamento_pc.chiedi, [True]
+
+
+async def col_magazzino(utente, pc, azione, a=None, attesa=0):
+    if azione == "schermo_elementi":
+        return {"ok": True, "testo": F_ELENCO}
+    if azione in ("schermo_scrivi", "schermo_clicca_elemento", "schermo_scrivi_testo"):
+        GESTI.append((azione, a.get("nome")))
+        if a.get("nome") == "Scaffale" and ROTTO[0]:
+            return {"ok": False, "errore": "non ho potuto cliccare il campo «Scaffale», niente e' stato scritto"}
+        return {"ok": True, "testo": "Fatto.\n\n" + F_ELENCO}
+    return await vero_chiedi(utente, pc, azione, a, attesa)
+collegamento_pc.chiedi = col_magazzino
+MAGAZZINO = "Nel programma del magazzino registra un carico: articolo FLT-2040, scaffale B7."
+r = jack(MAGAZZINO, [("pc_elementi", {})], [FILA], "**Fatto.** ✓ Ho registrato il carico.", "**Fatto.** ✓ Ho registrato il carico.")
+ver(any("PRIMA di «Registra carico»" in str(m["content"]) for m in LETTI[-1][0] if m.get("role") == "user"), "gli si dice che «Registra carico» non l'ha premuto", [str(m["content"])[:200] for m in LETTI[-1][0]][-3:])
+ver("«Registra carico» non l'ho premuto" in r["reply"], "insiste: nella risposta c'e' la verita'", r["reply"])
+ROTTO[0] = False
+GESTI.clear()
+r = jack(MAGAZZINO, [("pc_elementi", {})], [FILA], "**Fatto.** ✓ Ho registrato il carico.")
+ver(GESTI and GESTI[-1][1] == "Registra carico" and "non l'ho premuto" not in r["reply"], "premuto davvero: niente avvisi", (GESTI, r["reply"]))
+collegamento_pc.chiedi = vero_chiedi
+
+# ------------------------------------------------------------------ l'AI non risponde: in un lavoro sul PC si riprova uguale, mai senza strumenti
+import httpx  # noqa: E402
+
+from app import config, provider_ai, quote_ai  # noqa: E402
+
+CHIAMATE = []
+
+
+async def niente(*_a, **_k):
+    return None
+
+
+async def un_modello(_p):
+    return ["prova-grande"]
+
+
+async def appesa(_p, _m, modello, tools, **_k):
+    CHIAMATE.append(bool(tools))
+    raise httpx.ReadTimeout("troppo lenta")
+R._prima_fila = R._aspetta_la_brava = R._chiama_gemello_nvidia = niente
+R._servizi_di_riserva = lambda: [type("P", (), {"id": "prova", "nome": "prova"})()]
+provider_ai.modelli_disponibili, provider_ai.chiama, quote_ai.disponibile, config.OPENROUTER_API_KEY = un_modello, appesa, lambda *_a: True, ""
+UNO = [{"type": "function", "function": {"name": "pc_apri", "description": "apre", "parameters": {"type": "object", "properties": {}}}}]
+
+
+async def senza_risposta(lavoro):
+    CHIAMATE.clear()
+    R._LAVORO_PC.set(lavoro)
+    try:
+        await R._chiama_libero([{"role": "user", "content": "apri la calcolatrice"}], "prova-grande", UNO)
+    except R.AIRouterError:
+        return list(CHIAMATE)
+    return ["ha risposto"]
+r = asyncio.run(senza_risposta({"finestre": [], "cartella_sua": False}))
+ver(len(r) >= 2 and all(x is True for x in r), "sul PC gli strumenti restano a ogni tentativo", r)
+r = asyncio.run(senza_risposta(None))
+ver(r[:1] == [True] and False in r, "in una chat normale si prova anche senza, come prima", r)
 
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")
 sys.exit(0 if all(esiti) else 1)

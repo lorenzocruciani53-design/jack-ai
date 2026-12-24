@@ -320,6 +320,8 @@ def famiglie(descrizione: str) -> frozenset:
         return frozenset({"chiudi"})
     if nome in ("pc_apri", "pc_browser_apri", "mostra_nell_editor", "mostra_anteprima", "leggi_file", "pc_guardami"):
         return frozenset({"apri"})
+    if nome == "pc_finestre_sposta":   # nelle risposte salvate c'e' solo il nome
+        return frozenset({"apri", "finestra"})
     if nome == "pc_finestre":
         return frozenset({"apri", "finestra"}) if arg("porta_davanti") or arg("affianca") or arg("metti") else frozenset()
     if nome in ("pc_premi_tasti", "pc_browser_tasti"):

@@ -1107,9 +1107,10 @@ def _piatto(t) -> str:
 
 def leggi_elementi(a: dict) -> str:
     from . import elementi
-    nota = posto.per_leggere()
+    prima, nota = posto.mio(), posto.per_leggere()
     try:
-        return elementi.leggi(str(a.get("cerca") or ""), pronto=2.5)[0] + (nota or posto.nota_jack())  # se carica, aspetta un attimo
+        testo = elementi.leggi(str(a.get("cerca") or ""), pronto=2.5)[0]  # se carica, aspetta un attimo
+        return testo + (nota or posto.cambiata_intanto(prima) or posto.nota_jack())
     except elementi.NonSiLegge as exc:
         scritte = al_posto_dell_elenco()
         if scritte:

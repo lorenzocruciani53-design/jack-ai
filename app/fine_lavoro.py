@@ -45,13 +45,29 @@ def gesto(stato: dict, nome: str, a: dict, testo: str) -> None:
         stato.pop("da_premere", None)
 
 
+_CASELLA_CERCA = re.compile(r"(?im)^.*\b(?:cerca|trova|ricerca|filtra|search|find|filter|suchen|buscar|rechercher|pesquisar)\b[^\n]*\(contiene «[^»\n]*»\).*$")
+
+
+def _senza_eco(testo: str, codice: str) -> str:
+    """«Non trovo «118»», «scritto «118»», «Cerca (contiene «118»)»: il numero lo ripete Jack, non c'e' nel programma."""
+    return re.sub(rf"(?<!contiene )«\s*{re.escape(codice)}\s*»", " ", _CASELLA_CERCA.sub(" ", testo))
+
+
 def letto(stato: dict, testo: str) -> None:
-    """Quello che ha dato uno strumento: i numeri chiesti dall'utente che ci sono dentro."""
+    """Quello che ha dato uno strumento: i numeri chiesti dall'utente che ci sono dentro, e la riga della tabella dove stanno."""
     if stato.get("sul_pc"):
         voluti = stato.setdefault("numeri_chiesti", {c: False for c in quale_riga.codici(estranei.chiesto(stato))})
-        for c, visto in voluti.items():
-            if not visto and quale_riga.c_e(c, testo):
+        for c in voluti:
+            if quale_riga.c_e(c, pulito := _senza_eco(testo, c)):
                 voluti[c] = True
+                if riga := next((r for r in pulito.splitlines() if r.count(" | ") >= 2 and quale_riga.c_e(c, r)), ""):
+                    stato.setdefault("righe_chieste", {})[c] = re.sub(r"^\s*(?:-|\d+\.)\s*(?:riga:\s*)?", "", riga)[:300]
+
+
+def gia_letto(stato: dict) -> str:
+    """Per il quaderno: la riga che l'utente ha chiesto Jack l'ha gia' avuta. Dopo tre gesti a vuoto un'AI piccola non se la ricorda piu' (24/12/2026)."""
+    return " ".join(f"La riga con «{c}», che l'utente ha chiesto, l'hai gia' letta: {r}. Per dirne qualcosa basta questa: rispondi. Per usarla: pc_clicca_elemento con «nome» = "
+                    f"«{r.split(' | ')[0][:60]}»." for c, r in (stato.get("righe_chieste") or {}).items())
 
 
 # ---- quando sta per rispondere

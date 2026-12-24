@@ -12,6 +12,7 @@ Gira sul PC, dentro Jack (azione «file_pc» di pc_strumenti.esegui), su Windows
 from __future__ import annotations
 
 import base64
+import contextlib
 import errno
 import fnmatch
 import io
@@ -255,10 +256,26 @@ def cartella(testo, creare: bool = False) -> Path:
         if vicino.is_dir():
             return vicino.resolve()
         if not creare:
-            raise Errore(f"{bella(p)} non c'e'." + (f" In {bella(p.parent)} ci sono: {_pochi(p.parent)}." if p.parent.is_dir() else ""))
+            raise Errore(f"{bella(p)} non c'e'{_dove_l_ho_messo(p)}." + (f" In {bella(p.parent)}{_che_c_e(p.parent)}." if p.parent.is_dir() else ""))
         if not p.parent.is_dir() and not (p.parent.parent.is_dir()):
             raise Errore(f"{bella(p.parent)} non c'e'.")
     return p
+
+
+def _che_c_e(d: Path) -> str:
+    dentro = _pochi(d)
+    return " non c'e' niente" if dentro == "niente" else f" ci sono: {dentro}"
+
+
+def _dove_l_ho_messo(p: Path) -> str:
+    """Non c'e' piu' perche' l'ha spostata Jack in questa chat: lo si dice, con dove sta adesso."""
+    _riprendi()
+    qui, spostato = str(p), False
+    for c in _FATTI.get(insieme.chat_adesso() or "", []):   # dalla piu' vecchia: una cosa puo' essere stata spostata due volte
+        for da, a in (c.get("coppie") or []) if c.get("che") in ("sposta", "rinomina") else []:
+            if da and (qui == da or qui.startswith(da + os.sep)):
+                qui, spostato = a + qui[len(da):], True
+    return f" piu': l'hai spostata tu, adesso e' {bella(Path(qui))} (per rimetterla com'era: azione «annulla»)" if spostato and qui != str(p) and os.path.lexists(qui) else ""
 
 
 def _pochi(d: Path, quanti: int = 12) -> str:
@@ -375,10 +392,29 @@ def elenca(a: dict) -> dict:
     voci = _in_ordine(voci, str(a.get("ordina") or ""))
     sotto, file = [v for v in voci if v["d"]], [v for v in voci if not v["d"]]
     testa = f"{bella(d)} ({d})" + (f", solo «{filtro}»" if filtro else "") + f": {_quanti(len(sotto), 'cartella', 'cartelle')}, {len(file)} file."
-    righe = [f"- {v['n']}{'/' if v['d'] else ''}" + ("" if v["d"] else f" — {_peso(v['b'])}, {_data(v['t'])}") for v in voci[:MOSTRATI]]
+    fine = time.monotonic() + 0.4   # contare e' un attimo, ma un disco di rete puo' essere lento
+    righe = [f"- {v['n']}/{_quanti_dentro(v['p'], fine)}" if v["d"] else f"- {v['n']} — {_peso(v['b'])}, {_data(v['t'])}" for v in voci[:MOSTRATI]]
     if len(voci) > MOSTRATI:
         righe.append(f"… altri {len(voci) - MOSTRATI}: restringi con «cerca».")
+    if len(sotto) == 1 and not file and not filtro and not a.get("dentro") and os.path.isdir(sotto[0]["p"]):   # c'e' solo quella: quello che cerca sta li'
+        with contextlib.suppress(Errore):
+            righe += ["", "Dentro c'e': " + elenca({"cartella": str(sotto[0]["p"]), "ordina": a.get("ordina"), "dentro": True})["testo"]]
     return {"testo": "\n".join([testa, *righe])}
+
+
+def _quanti_dentro(d: Path, fine: float) -> str:
+    """« (5 file)», « (vuota)»: «2 cartelle, 0 file» faceva dire a Jack che le foto non c'erano piu', senza aver guardato dentro (24/12/2026). "" = non si sa."""
+    cartelle_, file = 0, 0
+    try:
+        for x in os.scandir(d):
+            if time.monotonic() > fine or cartelle_ + file >= 2000:
+                return ""
+            if not _nascosto(Path(x.path)):
+                dentro = x.is_dir()
+                cartelle_, file = cartelle_ + dentro, file + (not dentro)
+    except OSError:
+        return ""
+    return " (" + (", ".join([*([_quanti(cartelle_, "cartella", "cartelle")] if cartelle_ else []), *([f"{file} file"] if file else [])]) or "vuota") + ")"
 
 
 def _quanti(n: int, uno: str, tanti: str) -> str:
@@ -526,7 +562,7 @@ def _gruppo(t: str, base: Path | None, a: dict) -> list[Path]:
         raise Errore(f"«{t}»: di' anche in quale «cartella».")
     voci = [v for v in _dentro(dove, foto=True) if _va_bene(v["n"], nome) and (not v["d"] or nome == "*" and not a.get("solo_file"))]
     if not voci:
-        raise Errore(f"In {bella(dove)} non c'e' niente come «{nome}»: ci sono {_pochi(dove)}.")
+        raise Errore(f"In {bella(dove)} non c'e' niente come «{nome}»: li'{_che_c_e(dove)}.")
     return [v["p"] for v in _in_ordine(voci, str(a.get("ordina") or ""))]
 
 
@@ -571,12 +607,12 @@ def _quali(a: dict, cambiare: bool = False, massimo: int = MASSIMO_FILE) -> list
             if tipo := _TIPO_DETTO.get(piatto(t)):
                 scelti += _gruppo(";".join(f"*.{x}" for x in sorted(_TIPI[tipo])), base, a)
                 continue
-            raise Errore(f"«{t}» non c'e' in {bella(base)}: ci sono {_pochi(base)}.")
+            raise Errore(f"«{t}» non c'e'{_dove_l_ho_messo(base / t)} in {bella(base)}: li'{_che_c_e(base)}.")
         if p is None:
             p = _percorso(t)
             p = _giusto(p.parent, p.name) if p is not None else _dappertutto(t, cambiare)
         if not os.path.lexists(p):
-            raise Errore(f"«{t}» non c'e' in {bella(p.parent)}" + (f": ci sono {_pochi(p.parent)}." if p.parent.is_dir() else ", e nemmeno quella cartella."))
+            raise Errore(f"«{t}» non c'e'{_dove_l_ho_messo(p)} in {bella(p.parent)}" + (f": li'{_che_c_e(p.parent)}." if p.parent.is_dir() else ", e nemmeno quella cartella."))
         scelti.append(p)
     scelti = [_si_puo(mani_file.senza_seguire(p), cambiare) for p in dict.fromkeys(scelti)]
     if not cambiare:
@@ -1242,7 +1278,7 @@ def da_aprire(cosa: str) -> str:
         p = _giusto(p.parent, p.name)
         scritto_intero = os.path.isabs(os.path.expandvars(os.path.expanduser(t)))
         if not p.exists() and not scritto_intero:
-            raise Errore(f"{bella(p)} non c'e'." + (f" In {bella(p.parent)} ci sono: {_pochi(p.parent)}." if p.parent.is_dir() else ""))
+            raise Errore(f"{bella(p)} non c'e'{_dove_l_ho_messo(p)}." + (f" In {bella(p.parent)}{_che_c_e(p.parent)}." if p.parent.is_dir() else ""))
         return str(_si_puo(p)) if p.exists() else ""
     except Errore:
         if e_cartella or not re.search(r"[\\/]", t) or not os.path.isabs(os.path.expanduser(t)):

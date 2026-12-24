@@ -74,4 +74,4 @@ def per_il_passo(stato: dict, tools: list[dict] | None) -> list[dict] | None:
 
 def basta(stato: dict) -> bool:
     """Ha girato a vuoto troppe volte, o l'utente l'ha fermato: il prossimo passo e' la risposta all'utente."""
-    return bool(stato.get("schermo_fermato")) or stato.get("sempre_uguale", 0) >= TROPPE
+    return bool(stato.get("schermo_fermato") or stato.get("rispondi_ora")) or stato.get("sempre_uguale", 0) >= TROPPE

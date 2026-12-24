@@ -333,6 +333,9 @@ def _nome_del_passo(descrizione: str) -> str:
         return "programma_diario"
     # Strumenti che a seconda dell'azione guardano o cambiano qualcosa (21/12/2026): una bozza non e' una mail mandata,
     # cercare una canzone non crea una playlist, togliere un mazzo e' un'azione vera.
+    if nome == "pc_finestre" and re.search(r"\b(?:affianca|metti|porta_davanti)=(?!None\b|\[\]|[,)]|$)", descrizione):
+        # Affiancate davvero le due finestre, «Fatto.» risultava falso: rifatto tre volte, e in fondo «non ho fatto nessuna azione» (24/12/2026).
+        return "pc_finestre_sposta"
     if nome == "posta_scrivi" and re.search(r"\bsolo_bozza=(?:True|true|1)\b", descrizione):
         return "posta_bozza"
     if nome == "ripasso" and azione == "elimina":

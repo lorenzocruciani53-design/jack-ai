@@ -534,6 +534,16 @@ r = A("elementi")
 ver(r["ok"] and "Matita" in r["testo"] and "era «(2) WhatsApp" in r["testo"] and S.davanti == 3, "legge quella che ha davanti lui, dicendolo", r)
 r = A("elementi")
 ver(r["ok"] and "era «" not in r["testo"], "e da li' in poi e' quella", r)
+# una finestra che si apre da sola proprio in quel momento (24/12/2026: quella di WSL, e il gestionale sembrava sparito)
+da_capo("a")
+A("elementi")
+vero = posto.per_leggere
+posto.per_leggere = lambda: (vero(), S.apri(8, "C:\\Windows\\system32\\wsl.exe", [voce("Button", "Nuova scheda", 40, 10)]))[0]
+r = A("elementi")
+posto.per_leggere = vero
+ver(r["ok"] and "Nuova scheda" in r["testo"] and "era «(2) WhatsApp" in r["testo"] and "ancora aperta" in r["testo"], "comparsa mentre leggeva: dice qual era quella giusta e che c'e' ancora", r)
+S.fin.pop(8, None)
+S.davanti = 1
 
 # ------------------------------------------------------------------ Stop, Ferma, tempi
 prova("fermare una chat non ferma le altre")

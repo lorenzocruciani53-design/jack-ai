@@ -56,8 +56,9 @@ def leggi(titolo, voci, **altro):
     radice = N(CurrentName=titolo, CurrentBoundingRectangle=N(left=0, top=0, right=1200, bottom=800))
     auto = N(ElementFromHandle=lambda h: radice, CreateCacheRequest=lambda: N(AddProperty=lambda p: None), CreatePropertyCondition=lambda *a: a, CreateOrCondition=lambda *a: a,
              CreateAndCondition=lambda *a: a, CreateNotCondition=lambda *a: a)
-    veri = elementi._uia, elenchi_grandi.tutti, elementi._riquadri, campi_data.trova, elementi.mac.altrove
+    veri = elementi._uia, elenchi_grandi.tutti, elementi._riquadri, campi_data.trova, elementi.mac.altrove, elementi._ascolta
     elementi._uia = lambda: (Costanti(), auto, N(GetForegroundWindow=lambda: 7))
+    elementi._ascolta = lambda finestra: True   # quel programma finto risponde sempre
     elenchi_grandi.tutti = lambda *a, **k: list(voci)
     elementi._riquadri, campi_data.trova, elementi.mac.altrove = (lambda f: []), (lambda f: []), (lambda: False)
     guarda, aggiungi, antica = finestra_file.guarda, a_vista.aggiungi, elementi._all_antica
@@ -69,7 +70,7 @@ def leggi(titolo, voci, **altro):
         dati = elementi._interroga()
         return dati, elementi.formatta(dati, altro.get("cerca", ""))
     finally:
-        elementi._uia, elenchi_grandi.tutti, elementi._riquadri, campi_data.trova, elementi.mac.altrove = veri
+        elementi._uia, elenchi_grandi.tutti, elementi._riquadri, campi_data.trova, elementi.mac.altrove, elementi._ascolta = veri
         finestra_file.guarda, a_vista.aggiungi, elementi._all_antica, dove_app._exe = guarda, aggiungi, antica, exe
 
 

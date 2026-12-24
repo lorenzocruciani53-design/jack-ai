@@ -171,6 +171,15 @@ def _senza_domande(quali: list[dict]) -> list[dict]:
     return [f for f in quali if (p := _padrona(f["hwnd"])) == f["hwnd"] or p not in tutte]
 
 
+def _quella_letta(f: dict, somiglianti: list[dict]) -> dict:
+    """La domanda che un programma ha aperto si chiama spesso come lui («Gestionale»), e lui intanto ha un titolo piu' lungo («Gestionale - fattura 118»): vinceva la domanda, e
+    l'elenco appena letto, dove c'e' anche il suo «Si'», non valeva piu' (24/12/2026). Se Jack ha letto il programma e non lei, vale il programma."""
+    chat, padrona = insieme.chat_adesso(), _padrona(f["hwnd"])
+    if padrona != f["hwnd"] and (chat, f["hwnd"]) not in _LETTI and (chat, padrona) in _LETTI:
+        return next((g for g in somiglianti if g["hwnd"] == padrona), f)
+    return f
+
+
 def _trova(quale: str) -> dict:
     """La finestra chiesta, per titolo o nome del programma. Mai quella di Jack, mai un terminale, mai una da amministratore."""
     if mac.altrove() or not posto.WINDOWS:
@@ -188,7 +197,7 @@ def _trova(quale: str) -> dict:
         raise Errore(f"Non c'e' nessuna finestra «{quale[:60]}» aperta: guarda pc_finestre, o aprila con pc_apri.")
     if len(buone) > 1:
         raise Errore("Ce n'e' piu' d'una: " + "; ".join(f"«{f['titolo'][:60]}»" for f in buone[:6]) + ". Scrivi il titolo intero.")
-    f = buone[0]
+    f = _quella_letta(buone[0], [f for v, f in voti if v])
     if _TERMINALI.match(f.get("exe") or ""):
         raise Errore("Quello e' un terminale: usa esegui_comando.")
     if dove_app.da_amministratore(f["hwnd"]):

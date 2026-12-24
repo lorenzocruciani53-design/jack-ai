@@ -873,8 +873,10 @@ def _quella_chiesta(dati: dict) -> tuple[dict, str]:
         if time.time() - quando > 45:
             righe, giu, tutto = tabelle.nascoste(hwnd, quale_riga.da_cercare(numero))
             righe, scorsa = [r for r in righe if quale_riga.c_e(numero, r)], scorsa or giu
-            detto = (f"(«{numero}», che l'utente ha chiesto, sta piu' giu', fra le righe che adesso non si vedono:\n" + "\n".join(f"- {r[:300]}" for r in righe)
-                     + "\nPer usarla: pc_clicca_elemento con «nome» = la sua prima casella, e la tabella ci va da sola.)" if righe else
+            come = f"«{righe[0].split(' | ')[0][:60]}»" if len(righe) == 1 else "la prima casella di quella giusta"
+            detto = (f"(ECCO «{numero}», che l'utente ha chiesto: sta piu' giu', fra le righe che adesso non si vedono.\n" + "\n".join(f"- {r[:300]}" for r in righe)
+                     + f"\nSe l'utente vuole solo saperlo, la risposta e' in questa riga: non serve cliccare. Per aprirla o usarla: pc_clicca_elemento con «nome» = {come}, e la "
+                     "tabella ci va da sola.)" if righe else
                      f"(La riga con «{numero}» era piu' giu': ho fatto scorrere la tabella fin li'.)" if giu else
                      f"(ATTENZIONE: «{numero}», che l'utente ha chiesto, in questa tabella NON c'e'" + ("" if tutto else ", almeno in quello che ho fatto in tempo a guardare")
                      + ": non prendere un'altra riga al suo posto." + (f" Prova la casella «{casella[:60]}»." if casella else " Se non lo trovi, dillo.") + ")")
@@ -886,6 +888,31 @@ def _quella_chiesta(dati: dict) -> tuple[dict, str]:
     if scorsa:
         dati = _leggi_dati()
     return dati, "\n".join(note)
+
+
+def _in_cima(testo: str, chiesta: str) -> str:
+    """Subito sotto il nome della finestra: in fondo, dopo trenta voci, un'AI piccola non la guardava e andava a caso fra le altre righe (24/12/2026)."""
+    testa, _, resto = testo.partition("\n")
+    return f"{testa}\n{chiesta}\n{resto}" if chiesta else testo
+
+
+def _col_codice(letto: dict, nome: str) -> dict | None:
+    """«118» per la riga «2026/118 | Rossetti»: il numero detto dall'utente e' solo un pezzo della prima casella. In vista o piu' giu', ma dev'essere una sola."""
+    numero = quale_riga.solo_codice(nome)
+    if not numero:
+        return None
+    giuste = lambda dati: [e for e in dati["elementi"] if e.get("riga") and quale_riga.c_e(numero, e["riga"])]  # noqa: E731
+    trovate = giuste(letto)
+    if not trovate:
+        sotto = [r for r in tabelle.nascoste(letto.get("hwnd") or 0, quale_riga.da_cercare(numero), scorri=False)[0] if quale_riga.c_e(numero, r)]
+        if len(sotto) > 1:
+            raise Tanti(f"Con «{numero}» ce n'e' piu' d'una, piu' giu':\n" + "\n".join(f"- {r[:200]}" for r in sotto) + "\nRifai lo stesso gesto con «nome» = la prima casella di quella giusta.")
+        if sotto and tabelle.porta_in_vista(letto.get("hwnd") or 0, sotto[0]):
+            letto.update(_ora())
+            trovate = giuste(letto)
+    if len(trovate) > 1:
+        raise Tanti(_quali(nome, trovate))
+    return trovate[0] if trovate else None
 
 
 def _anche_piu_giu(dati: dict, filtro: str) -> str:
@@ -941,7 +968,7 @@ def leggi(filtro: str = "", pronto: float = 0.0, dopo: bool = False) -> tuple[st
     dati, chiesta = (dati, "") if filtro.strip() else _quella_chiesta(dati)
     nei_menu = menu.scritte(menu.cerca(filtro, any(e["t"] == "MenuItem" for e in dati["elementi"]))) if filtro.strip() else ""
     try:
-        testo = formatta(dati, filtro, dopo) + (_anche_piu_giu(dati, filtro) if filtro.strip() else f"\n{chiesta}" if chiesta else "")
+        testo = _in_cima(formatta(dati, filtro, dopo), chiesta) + (_anche_piu_giu(dati, filtro) if filtro.strip() else "")
     except Errore:
         piu_giu = _piu_giu(dati, filtro)
         if not nei_menu and not piu_giu:
@@ -958,7 +985,7 @@ def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
     try:
         dati = _leggi_dati(pronto, subito=True)
         dati, chiesta = _quella_chiesta(dati)
-        testo = "\n\n" + formatta(dati, dopo=True) + (f"\n{chiesta}" if chiesta else "")
+        testo = "\n\n" + _in_cima(formatta(dati, dopo=True), chiesta)
     except Exception as exc:  # noqa: BLE001
         if dati is None:
             from . import posto, riscontro
@@ -1088,6 +1115,8 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
         trovati = _per_nome(letto, nome, fila, scrivere)
         if len(trovati) == 1:
             return _acceso(trovati[0], letto)
+    if nome and not trovati and letto and not scrivere and not letto.get("di_file") and any(e.get("riga") for e in letto["elementi"]) and (quella := _col_codice(letto, nome)):
+        return _acceso(quella, letto)
     if len(trovati) > 1 and (not scelto or scelto.get("riga")):
         raise Tanti(_quali(nome, trovati))
     if scelto:

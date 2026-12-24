@@ -465,7 +465,7 @@ class Quaderno:
             return motivo
         coppie = list(argomenti.items())[:2] if argomenti else []
         # Cosa fa davvero uno strumento con piu' azioni (_nome_del_passo), e a chi, che cosa e quando (quale_fatto): questi si scrivono interi.
-        for chiave in ("azione", "solo_bozza", "ripeti", *self._INTERI):
+        for chiave in ("azione", "solo_bozza", "ripeti", "porta_davanti", "affianca", "metti", *self._INTERI):
             if argomenti and argomenti.get(chiave) and chiave not in dict(coppie):
                 coppie.append((chiave, argomenti[chiave]))
         dettaglio = ", ".join(f"{k}={_breve(v, 200 if k in self._INTERI else 40)}" for k, v in coppie)
@@ -500,7 +500,7 @@ class Quaderno:
         """Il riassunto si mostra solo quando aiuta: lavori di almeno 3 passi o dopo un problema."""
         return len(self.passi) >= 3 or any(not ok for _d, ok, _x in self.passi)
 
-    def riassunto(self) -> str:
+    def riassunto(self, saputo: str = "") -> str:
         righe = [f"QUADERNO DI LAVORO (nota automatica dell'app: tienilo a mente, non citarlo all'utente).",
                  f"Obiettivo: {_breve(self.obiettivo, 300)}"]
         visibili = self.passi[-MAX_RIGHE_QUADERNO:]
@@ -511,6 +511,8 @@ class Quaderno:
         falliti = sum(1 for _d, ok, _x in self.passi if not ok)
         if falliti:
             righe.append(f"Tentativi falliti finora: {falliti}. Non ripetere quelli identici, se non e' l'errore stesso a dirlo.")
+        if saputo:
+            righe.append(saputo)
         # Un'AI piccola rispondeva a questa nota riscrivendosi il quaderno prima di ogni gesto: dagli 8 ai 40 secondi ogni volta, con l'utente che aspetta (24/12/2026).
         righe.append("Cosa manca ancora per l'obiettivo? Se niente, rispondi all'utente con parole tue. Se manca qualcosa chiama SUBITO lo strumento del passo piu' utile: "
                      "non riscrivere questo quaderno, non fare riassunti della situazione, non spiegare che cosa farai.")
