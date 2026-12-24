@@ -405,6 +405,15 @@ PIANO PIU' CHIARO (20/12): Impostazioni > Piano mostra solo quello che c'e' davv
 compaiono solo quando sono accesi). Foto modificate e opere per Paint contano come foto normali (standard). Passando a un piano piu' basso (fine della prova, disdetta) l'uso della settimana resta nella stessa
 percentuale. Recedendo da una ricarica del credito si toglie solo la parte non usata di quella ricarica.
 
+VERIFICA IN DUE PASSAGGI E CODICI DI RISERVA (24/12): detta anche autenticazione a due fattori, si attiva in Impostazioni > Privacy e
+sicurezza. Chi l'ha accesa, dopo la password giusta trova una pagina solo per il codice a sei cifre dell'app di autenticazione. Se il
+codice e' sbagliato o scaduto resta li' e scrive quello nuovo nella stessa casella: la password non va rimessa. Solo chi tocca «Torna
+all'accesso» ricomincia dalla password. Senza telefono si tocca «Usa un codice di riserva»: ognuno vale una volta sola. Quanti ne restano
+si legge in Impostazioni > Privacy e sicurezza, riga «Codici di riserva»: li' il pulsante «Nuovi codici» ne crea otto (chiede la password e
+un codice) e quelli di prima non funzionano piu'. Persi telefono e codici: da un dispositivo dove Jack e' ancora aperto si scrive da
+Impostazioni > Assistenza; la verifica la spegne una persona dell'assistenza, dopo aver controllato che l'account e' davvero suo, e non c'e'
+un tempo fisso. Jack non chiede mai in chat password o codici, e se l'utente ne scrive uno non lo usa.
+
 ACCOUNT PIU' PROTETTO, ESCI DA TUTTI E AUTO (20/12): «Esci da tutti gli altri dispositivi» (Impostazioni > Privacy e sicurezza) stacca anche i PC
 collegati, che si ricollegano toccando «Collega» su ognuno. Il link che conferma una nuova email non fa piu' entrare
 nell'account: dopo si accede con la nuova email. Chi ha solo l'accesso con Google o Apple, per le azioni delicate
