@@ -28,6 +28,8 @@ from functools import lru_cache
 from operator import mul
 from pathlib import Path
 
+from . import situazioni
+
 DATI = Path(__file__).with_name("manuale_dati")
 QUANTE = 3          # voci accanto a una domanda scritta
 A_VOCE = 2          # a voce una, o due se non si sa quale: la risposta e' corta e deve partire subito
@@ -326,7 +328,7 @@ def _punti(ind: _Indice, n: int, chieste: dict[str, float], somma: float) -> flo
     tutte, testi = ind.tutte[n], ind.testi[n]
     nella_voce = sum(peso * (1.0 if p in tutte else 0.35 if p in testi else 0.0) for p, peso in chieste.items())
     trovate = [p for p in chieste if p in tutte or p in testi]
-    vere = [p for p in trovate if _prova(p, True) > 0.25]   # «siamo in 10, quante uova ci vanno?»: il 10 non e' una parola in comune (24/12/2026: usciva la scheda dei vaccini)
+    vere = [p for p in trovate if _prova(p, True) > 0.25]   # «saremo in 12, quante uova compro?»: il 12 non e' una parola in comune (24/12/2026: usciva la scheda dei vaccini)
     quanto = UNA_SOLA if len(chieste) > 1 and len(vere) < 2 else 1.0
     migliore, presenti = 0.0, [(p, peso) for p, peso in chieste.items() if p in tutte]
     for chiave, sua in zip(ind.chiavi[n], ind.pesi[n]):
@@ -463,6 +465,8 @@ def _continuando(domanda: str, history, vocale: bool) -> tuple[list[dict], list[
         return [], []
     punti = lambda p, n: p - LE_PRECISE * (1 - _quanto_ne_dice(ind, n, precise)) - LE_SUE * (1 - _quanto_ne_dice(ind, n, sue))
     aperto = sorted(((punti(p, n), n) for p, n in _conta(_da_guardare(filo[0]), [p for f in filo[1:] for p in _da_guardare(f)], _un_detto(filo[0]))[:12]), reverse=True)
+    if (successo := _per_nome(situazioni.schede(f"{filo[0]} {domanda}")[:1])):   # «e se me lo spediscono rotto?», dopo «lo posso rendere?»
+        aperto = [(1.0, successo[0]), *(x for x in aperto if x[1] != successo[0])]
     prima = [x for x in aperto if x[0] >= IN_DISCORSO][:QUANTE]
     ora = [x for x in da_sola[:2] if x[0] >= ABBASTANZA and any(p in ind.tutte[x[1]] for p in precise)]
     if not prima:
@@ -503,13 +507,40 @@ def _come_si_scrive(domanda: str) -> list[dict]:
     return [v for cerca, nome in _CHE_SEGNO if cerca.search(domanda) and (v := voce(nome))][:2]
 
 
+# Le schede per chi ha comprato una cosa o e' in affitto si prendono per nome (situazioni.py); se le parole ne hanno trovata una piu' precisa («Materasso comprato online: si può rendere?») va prima.
+_DI_DIRITTI = re.compile(r"(?i)\brender|\breso\b|garanzia|rimbors|difett|\busat[oaie]\b|\bpacco\b|consegn|mai arrivat")
+
+
+def _per_nome(nomi: list[str]) -> list[int]:
+    if not nomi:
+        return []
+    dove = {v["nome"]: n for n, (_, v) in enumerate(_carica().voci)}
+    return [dove[nome] for nome in nomi if nome in dove]
+
+
+def _che_e_successo(domanda: str) -> list[dict]:
+    if not (sue := _per_nome(situazioni.schede(domanda))):
+        return []
+    trovate = [n for p, n in _pesa(domanda)[:2] if p >= SICURE_PAROLE and _DI_DIRITTI.search(_carica().voci[n][1]["nome"])]
+    return [_carica().voci[n][1] for n in dict.fromkeys([*trovate[:1], *sue])][:A_VOCE]
+
+
+def _con_le_possibili(domanda: str, forse: list[tuple[float, dict]]) -> list[tuple[float, dict]]:
+    """Qualcosa di comprato non va, e non si e' capito che cosa: le sue schede si mettono fra quelle in forse, e sceglie l'AI svelta. Da sole non bastano mai."""
+    gia = {v["nome"] for _, v in forse}
+    nuove = [_carica().voci[n][1] for n in _per_nome([nome for nome in situazioni.possibili(domanda) if nome not in gia])]
+    return sorted([*forse[:IN_FORSE_PAROLE - len(nuove)], *((SE_CHIEDE - 0.01, v) for v in nuove)], key=lambda x: -x[0]) if nuove else forse
+
+
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
     """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: quelle sicure o niente."""
     if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None or e_un_comando(domanda):
         return [], []
     if len(domanda) <= 200 and (ortografia := _come_si_scrive(domanda)):
         return ortografia, []
-    domanda = _senza_nomi(domanda)
+    if (successo := _che_e_successo(domanda)):
+        return successo, []
+    intera, domanda = domanda, _senza_nomi(domanda)
     if (continua := _continuando(domanda, history, vocale)) is not None:
         return continua
     pesate = _pesa(domanda)
@@ -524,7 +555,7 @@ def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False
         netta = len(pesate) < 2 or pesate[0][0] - pesate[1][0] >= DISTACCO
         sicure = [t for t in parole_e_basta if netta and t[0] >= SICURE_PAROLE]
         forse = [(_solo_parole(p), v) for p, _, v in _voci(pesate[:IN_FORSE_PAROLE]) if p >= FORSE_PAROLE]
-    return ([v for _, _, v in sicure], []) if sicure else ([], forse)
+    return ([v for _, _, v in sicure], []) if sicure else ([], _con_le_possibili(intera, forse))
 
 
 _ANNO = re.compile(r"(?i)\b(?:italia|20\d\d)\b")
