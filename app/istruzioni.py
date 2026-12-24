@@ -871,11 +871,28 @@ _RE_AIUTO_SU_JACK = re.compile(
     r"impostazion|\bjack\b", re.I)
 
 
-def guida_jack(messaggio, history: list[dict] | None = None) -> str:
-    """La guida di Jack (impostazioni, piani, sicurezza) se la domanda chiede aiuto su Jack, se no ''."""
+# «Come disdico la pay tv», «posso farmi rimborsare il volo?»: non si parla di Jack, e la sua guida (5.500 caratteri con «usa SOLO questo»)
+# toglieva posto e forza alla scheda giusta: 38 domande di tutti i giorni su 1.230 (24/12/2026).
+_RE_DI_ALTRI = re.compile(
+    r"\b(?:affitt\w+|canone|mutu[oi]\b|vol[oi]\b|aere[oi]\b|tren[oi]\b|hotel|alberg\w+|concert[oi]\b|bigliett[oi]\b|apple id|play ?store|app ?store|netflix|spotify|disney|dazn|sky\b|pay ?tv|"
+    r"telefonic[ao]\b|palestr\w+|piscin\w+|wi-?fi|router|modem|sim\b|puk\b|fascicolo|spid\b|carta d.identit|pin (?:della|del) (?:carta|bancomat|telefono)|inps\b|irpef|\b730\b|negozi\w*|"
+    r"vicin[oi] di|il mio vicino|agli atti|pension\w+|funeral\w+|visit[ae]\b|universit|borsa di studio|recupero crediti|porta a porta|smartwatch|orologi\w*|bollett\w+|fornitore|"
+    r"assicurazion\w+|polizz\w+|corriere|pacco\b|mai (?:fatt|attivat|richiest|chiest|sottoscritt)\w)", re.I)
+
+
+def di_altri(messaggio) -> bool:
+    """La frase dice di chi parla (la palestra, la compagnia aerea, il canone), e non e' Jack."""
+    return isinstance(messaggio, str) and bool(_RE_DI_ALTRI.search(messaggio)) and not re.search(r"(?i)\bjack\b", messaggio)
+
+
+def guida_jack(messaggio, history: list[dict] | None = None, con_scheda: bool = False) -> str:
+    """La guida di Jack (impostazioni, piani, sicurezza) se la domanda chiede aiuto su Jack, se no ''.
+    `con_scheda`: il manuale ha gia' la scheda di quello che chiede («ho dimenticato la password di Windows»)."""
     testi = [messaggio if isinstance(messaggio, str) else ""]
+    if con_scheda and len(testi[0].split()) >= 7 and not re.search(r"(?i)\bjack\b", testi[0]):
+        return ""
     testi += [m["content"][:300] for m in (history or [])[-2:] if m.get("role") == "user" and isinstance(m.get("content"), str)]
-    if not any(_RE_AIUTO_SU_JACK.search(t) for t in testi):
+    if not any(_RE_AIUTO_SU_JACK.search(t) and not di_altri(t) for t in testi):
         return ""
     from .assistenza import conoscenza  # qui: assistenza legge piani e pagamenti, niente giri di import
 
