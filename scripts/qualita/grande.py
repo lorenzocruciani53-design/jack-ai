@@ -9,6 +9,7 @@
         --parte 1/2                     due processi insieme, ognuno la sua meta'
         --senza cloudflare,groq         lascia stare questi servizi: hanno poche risposte al giorno e servono a chi usa Jack
         --tetto cloudflare=60,groq=30   o li usa fino a li' (il numero vale per ognuno dei processi di --parte), poi rispondono gli altri
+        --pausa 12                      secondi per ogni chiamata (di solito 8): il servizio gratuito in certe ore ne regge una decina al minuto in tutto
   grande.py rileggi NOME --vero         Jack rilegge le sue risposte e corregge gli errori, come fa nell'app mentre uno legge (--parte, --versione, --senza)
   grande.py fogli NOME [ALTRO ...]      le risposte da votare, mescolate e senza dire di chi sono, in fogli da 40
         --argomenti salute,soldi        solo queste (le chiavi degli altri argomenti non sono ancora ricontrollate)
@@ -408,12 +409,12 @@ def main() -> None:
     f = comandi.add_parser("fai")
     f.add_argument("nome")
     f.add_argument("--vero", action="store_true")
-    for opzione, valore in (("--argomenti", ""), ("--giri", "1"), ("--versione", ""), ("--cervello", ""), ("--parte", "1/1"), ("--senza", ""), ("--tetto", "")):
+    for opzione, valore in (("--argomenti", ""), ("--giri", "1"), ("--versione", ""), ("--cervello", ""), ("--parte", "1/1"), ("--senza", ""), ("--tetto", ""), ("--pausa", "")):
         f.add_argument(opzione, default=valore)
     n = comandi.add_parser("rileggi")
     n.add_argument("nome")
     n.add_argument("--vero", action="store_true")
-    for opzione, valore in (("--versione", ""), ("--parte", "1/1"), ("--senza", ""), ("--solo", "")):
+    for opzione, valore in (("--versione", ""), ("--parte", "1/1"), ("--senza", ""), ("--solo", ""), ("--pausa", "")):
         n.add_argument(opzione, default=valore)
     g = comandi.add_parser("fogli")
     g.add_argument("nomi", nargs="+")
@@ -426,6 +427,8 @@ def main() -> None:
     c.add_argument("prima")
     c.add_argument("dopo")
     a = p.parse_args()
+    if getattr(a, "pausa", ""):
+        banco.PAUSA = max(2.0, float(a.pausa))
 
     if a.comando == "controlla":
         quali = a.argomenti or [x for x in ARGOMENTI if leggi(x)]

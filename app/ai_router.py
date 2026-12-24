@@ -157,7 +157,7 @@ MODELLI_PREFERITI = {
     # Gemma 4 per prima (22/12/2026): italiano migliore e un sesto della quota di Qwen, che in una ventina di risposte finiva
     # anche quella di memoria, dettatura e foto. Via GLM 4.7 Flash: lento e con parole inventate.
     "cloudflare": ["@cf/google/gemma-4-26b-a4b-it", "@cf/openai/gpt-oss-120b", "@cf/qwen/qwen3.8-27b"],
-    "nvidia_nim": ["nvidia/nemotron-3-ultra-550b-a55b"],
+    "nvidia_nim": ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"],   # la prima il 23/12/2026 e' sparita per ore (404)
     "gemini": ["models/gemini-3.8-flash", "models/gemini-flash-latest"],
 }
 # Smistamento sulle riserve per tipo di richiesta (21/12/2026): il modello piu' adatto per primo, poi gli altri dello
@@ -1669,7 +1669,7 @@ def _la_scaletta(messages: list[dict], model: str) -> list | None:
 
 
 # Secondi in tutto. Nel confronto del 24/12/2026 l'AI che chiude la catena ne sbagliava piu' di meta', quelle della scaletta una su cinque.
-ASPETTA_LA_BRAVA = 14
+ASPETTA_LA_BRAVA = 20
 
 
 async def _aspetta_la_brava(messages: list[dict], model: str, tools: list[dict] | None, evita: str = "") -> dict | None:
@@ -2069,6 +2069,15 @@ async def _chiama_libero(messages: list[dict], model: str, tools: list[dict] | N
         risposta = await _chiama_claude(messages, tools)
         if risposta is not None:
             return risposta
+    # L'ultima: la piu' piccola. Risponde quasi sempre, e una risposta semplice e' meglio di «riprova tra poco». Se la richiesta era passata a una piu'
+    # grande (i conti, le decisioni) e le grandi erano tutte ferme, nessuno la provava (24/12/2026).
+    if (nim and not solo and not _DI_SERVIZIO.get() and model != MODELLO_GENERICO and categoria != provider_ai.CAPACITA_VISIONE
+            and _nome_base(MODELLO_GENERICO) != evita):
+        _altro_tentativo()
+        risultato = await _chiama_gemello_nvidia(nim, messages, MODELLO_GENERICO, tools)
+        if risultato is not None:
+            _ha_risposto("nvidia_nim", MODELLO_GENERICO)
+            return risultato
     # Una persona resta senza risposta: lo sa anche chi gestisce Jack (app/sentinella.py). Non se Jack sta per aspettare
     # un posto libero (_chiama_con_riserve): quella volta di solito la risposta arriva.
     if not _DI_SERVIZIO.get() and _attesa_posto() is None:

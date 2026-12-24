@@ -193,8 +193,10 @@ chk("un riquadro aperto e vuoto prima dei pulsanti sparisce", S("Grazie a tutti.
 for intatto in ("```testo\nCiao\n```\n```suggerimenti\n- Più corto\n```", "```\nls -l\n```\n\n```suggerimenti\n- Più corto\n```", "```python\nx = 1\n```\nFatto."):
     chk(f"i blocchi giusti restano: {intatto[:20]!r}", S(intatto) == intatto, S(intatto))
 E = lambda r: formato.rifinita("quanto lo pago?", r)
-chk("i soldi hanno due cifre dopo la virgola", E("1. 1.290 × 0,65 = 838,5 €\n\n**Risultato:** 838,5 €") == "1. 1.290 × 0,65 = 838,50 €\n\n**Risultato:** 838,50 €"
+chk("i soldi hanno due cifre dopo la virgola", E("1. 1.290 × 0,65 = 838,5 €\n\n**Risultato:** 838,5 €") == "1.290 × 0,65 = 838,50 €\n\n**Risultato:** 838,50 €"
     and E("Sono 1.290,5 euro, cioe' € 12,5 al giorno.") == "Sono 1.290,50 euro, cioe' € 12,50 al giorno.", E("Sono 1.290,5 euro, cioe' € 12,5 al giorno."))
+chk("un conto di un passo solo non e' un elenco", E("1. 126 € ÷ 4 = 31,50 €\n\n**Risultato:** 31,50 €") == "126 € ÷ 4 = 31,50 €\n\n**Risultato:** 31,50 €"
+    and E("1. 94 × 0,15 = 14,10 €\n2. 94 - 14,10 = 79,90 €").startswith("1. 94") and E("```testo\n1. Benvenuti\n```") == "```testo\n1. Benvenuti\n```")
 for uguale in ("Costa 12,55 €.", "Vale 3,5 milioni di euro, circa € 3,5 milioni.", "Da 1,5 a 2,5 € al litro.", "Pesa 2,5 kg e costa 10 €.", "Usa cosi':\n\n```python\nprint('2,5 €')\n```", "Sono 1,234 €."):
     chk("e il resto non cambia", E(uguale) == uguale, E(uguale))
 chk("anche nel testo da copiare", E("```testo\nIl totale e' 47,5 euro.\n```") == "```testo\nIl totale e' 47,50 euro.\n```", E("```testo\nIl totale e' 47,5 euro.\n```"))

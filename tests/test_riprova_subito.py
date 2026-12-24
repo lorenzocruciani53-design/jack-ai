@@ -1,7 +1,7 @@
 """Un «troppe richieste» che dura un attimo (24/12/2026): l'AI piu' brava rifiutava una richiesta su dieci per mezzo secondo, Jack la metteva da
 parte un minuto e mezzo e intanto rispondeva un'altra che ne sbagliava piu' di meta'. Adesso: si richiede subito una volta, il riposo e' di pochi
 secondi e cresce solo se rifiuta di nuovo, e prima di passare all'ultima della catena si aspetta la brava. Nessuna chiamata vera."""
-import asyncio, os, pathlib, sys, tempfile, time
+import asyncio, json, os, pathlib, sys, tempfile, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["DATI_LOCALI_DIR"] = tempfile.mkdtemp()
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", RENDER_EXTERNAL_URL="", JACK_PERSONALE="", SENZA_AI_DI_PROVA="",
@@ -30,10 +30,10 @@ def rifiuta(stato=503, testo="Internal error", servizio=NIM, modello=SUPER, inte
     return quote_ai.torna_tra(servizio, modello)
 
 riposi = []
-for _ in range(5):
+for _ in range(7):
     riposi.append(rifiuta())
     ORA[0] += riposi[-1] + 1
-chk("chi rifiuta per un attimo riposa pochi secondi, e di piu' solo se rifiuta di nuovo", riposi == [3, 10, 30, 60, 60], riposi)
+chk("chi rifiuta per un attimo riposa pochi secondi, e di piu' solo se rifiuta di nuovo", riposi == [3, 5, 8, 15, 30, 60, 60], riposi)
 quote_ai.da_risposta(NIM, SUPER, {})
 chk("appena risponde si riparte da capo", rifiuta(429, "Too Many Requests") == 3)
 chk("rifiutate insieme: vale come un rifiuto solo", rifiuta() == 3 and rifiuta() == 3)
@@ -116,6 +116,32 @@ try:
     chk("se non torna non si resta fermi", False)
 except r.AIRouterError:
     chk("se non torna non si resta fermi", {SUPER} <= set(DATI["chiesti"]) and len(DATI["chiesti"]) < 12, DATI)
+# Le domande che chiedono l'AI piu' grande (i conti), con le grandi ferme: risponde la piu' piccola, non «riprova tra poco».
+PICCOLA = r._GEMELLI_NVIDIA[r.MODELLO_GENERICO]
+
+
+def solo_la_piccola(richiesta):
+    chi = json.loads(richiesta.content)["model"]
+    DATI["chiesti"].append(chi)
+    if chi != PICCOLA:
+        return httpx.Response(404 if "ultra" in chi else 429, json={"status": 404 if "ultra" in chi else 429, "title": "no"})
+    return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": "Trentuno euro e cinquanta."}, "finish_reason": "stop"}]})
+
+
+class SoloLaPiccola(vero):
+    def __init__(self, *a, **k):
+        super().__init__(transport=httpx.MockTransport(solo_la_piccola))
+
+
+async def i_conti():
+    r._SCELTA.set(type("S", (), {"campo": campi.CONTI, "modello": r.MODELLO_FORTE, "a_fondo": False, "pensiero_minimo": "", "evita": ""})())
+    return (await r._chiama_libero(domanda, r.MODELLO_FORTE, None))["choices"][0]["message"]["content"]
+
+
+riparti(0)
+prima, r.httpx.AsyncClient, provider_ai.httpx.AsyncClient = (r.httpx.AsyncClient, provider_ai.httpx.AsyncClient), SoloLaPiccola, SoloLaPiccola
+chk("con le AI grandi ferme risponde la piu' piccola", asyncio.run(i_conti()) == "Trentuno euro e cinquanta." and DATI["chiesti"][-1] == PICCOLA, DATI)
+r.httpx.AsyncClient, provider_ai.httpx.AsyncClient = prima
 
 # ------------------------------------------------------------------ 4. la domanda di una parola (chi sta male, cosa cercare)
 r._servizi_di_riserva = lambda: [provider]
@@ -123,7 +149,7 @@ vero_provider, provider_ai.httpx.AsyncClient = provider_ai.httpx.AsyncClient, Re
 riparti(1)
 detto = asyncio.run(r._una_riga(domanda))
 chk("la domanda di una parola si richiede una volta", detto == "Trenta giorni." and len(DATI["chiesti"]) == 2, (detto, DATI))
-quote_ai.RIPOSI_PASSEGGERI = (3, 10, 30, 60)
+quote_ai.RIPOSI_PASSEGGERI = (3, 5, 8, 15, 30, 60)
 quote_ai.riposa(NIM, SUPER, 2.5, quote_ai.ERRORE)
 DATI["chiesti"].clear()
 chk("e chi ha rifiutato un attimo fa a un altro si prova lo stesso", asyncio.run(r._una_riga(domanda)) == "Trenta giorni.", DATI)

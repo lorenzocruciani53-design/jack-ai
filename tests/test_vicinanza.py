@@ -293,5 +293,8 @@ for f in ("mi manca un documento per l'isee", "sto male dopo aver mangiato le co
           "la batteria mi ha mollato in galleria", "sto male di notte, chi chiamo?", "sono stanco di windows, passo al mac?", "quanto costa il passaporto", "", None):
     ver(f"no: {f}", V.anche_come_sta(f) == "")
 
+for f, caso in (("my dog died yesterday", V.GIU), ("my grandmother passed away", V.GIU), ("my phone died again, repair or replace?", ""), ("my car battery died, what do I do?", "")):
+    ver(f"«{f}»", V.capisce(f) == caso, V.capisce(f))
+
 print("tutto ok" if not male else f"{len(male)} cose da sistemare")
 sys.exit(bool(male))
