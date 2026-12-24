@@ -205,7 +205,15 @@ _DAL_MANUALE = re.compile(r"(?i)[ ,]{1,2}(?:citat|riportat|indicat|scritt|conten
 _JACK_RAGIONA = re.compile(r"\A\s{0,20}Jack (?:analizza|ragiona|riflette|valuta|pensa|controlla|risponde|legge)\b[^\n.!?]{0,200}[.!?\n]\s{0,20}(?=[A-ZÀ-Ý*#«\d])")
 
 
+# «Qui sono elencate solo le regole per il campeggio, quindi non si applicano al tuo viaggio. Le ignoro e preparo la lista»: parla di una scheda che chi legge non vede.
+_LE_IGNORO = re.compile(r"(?i)\b(?:le|li|la|lo) ignoro\b|\bqui (?:sono|ci sono) (?:elencat\w+ |riportat\w+ )?solo\b")
+
+
 def _senza_manuale(testo: str, chiesto: str) -> str:
+    inizio, _, resto = testo.partition("\n\n")
+    if len(inizio) <= 500 and re.search(r"(?i)\bignoro\b", inizio) and len(resto) >= 80 and _LE_IGNORO.search(inizio):
+        tenute = [f for f in re.split(r"(?<=[.!?…])\s+", inizio) if not _LE_IGNORO.search(f)]
+        testo = "\n\n".join(x for x in (" ".join(tenute), resto) if x)
     if testo.lstrip().startswith("Jack ") and "jack" not in chiesto.lower():
         resto = _JACK_RAGIONA.sub("", testo)
         testo = resto if len(resto) >= 40 else testo

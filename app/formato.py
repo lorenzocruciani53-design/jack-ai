@@ -458,6 +458,13 @@ def stampo(campo: str, sicurezza: int, stile: str = "", pulsanti: bool = True, l
             + _STILE.get(stile, "") + "]")
 
 
+# Le regole della voce stanno in fondo alle istruzioni, lontane dalla domanda: l'AI piu' piccola le dimenticava, e 11 risposte a voce su 48 erano scritte
+# come un foglio, con elenchi, titoli e grassetti (tre giri d'esame, 24/12/2026). Qui arrivano accanto alla domanda, come le forme della chat.
+A_VOCE = ("\n\n[Questa risposta si ascolta, non si legge (nota dell'app: seguila senza citarla). Parla come al telefono con un amico: prima la risposta, poi al "
+          "massimo tre frasi brevi con quello che serve davvero. I passi si dicono di fila: «prima… poi… alla fine…». Niente elenchi, numeri di lista, titoli, "
+          "asterischi o link. Se ha chiesto una cosa lunga (una storia, una ricetta, contare) dilla tutta, ma sempre come si parla.]")
+
+
 # ------------------------------------------------------------------------------------------------ si' o no
 # «E' vietato buttare le pile nel secco?» «No, non si buttano nel secco»: il fatto e' giusto, la prima parola dice il contrario (24/12/2026: 5 domande
 # su 16). Succede quando la domanda ha gia' un no dentro («non», «vietato», «perdo», «rifiutarsi»): allora all'AI si scrive che cosa vorrebbe dire
@@ -625,7 +632,8 @@ _RE_FINE_FRASE = re.compile(r"(?<=[.!?])\s+")
 _RICOPIATE = {p for modulo in (*STAMPI.values(), _DECISIONE_COI_NUMERI, _TRADUZIONE_LUNGA, _CORREZIONE, _RISCRITTURA, _COME_DIRLO, _CHE_NON_TORNA, _PROPOSTE) for riga in modulo.split("\n") if not riga.startswith("#")
               for f in (riga, *_RE_FINE_FRASE.split(riga), re.sub(r"(?i)^.*chiudi con una frase\s*:", "", riga)) if (p := _parole(f)).count(" ") >= 4}
 _RE_PRIMA_RIGA = re.compile(r"(?i)\A\s{0,20}[*_#> ]{0,6}prima riga[*_ ]{0,4}:[*_ ]{0,4}(\w)")   # «Prima riga: parlane di persona…»
-_RE_CHIUDI_CON = re.compile(r"(?i)^(\W*)chiudi con una frase\s*:\s*")
+_A_CHI = r"a chi rivolgersi, se serve(?: qualcuno)?\s*:\s*"
+_RE_CHIUDI_CON = re.compile(rf"(?i)^(\W*)(?:chiudi (?:qui |poi |infine )?con una (?:frase|domanda)(?: breve)?(?: o col passo successivo)?\s*[:.]\s*(?:{_A_CHI})?|{_A_CHI})")
 _BLOCCHI_COI_PULSANTI = r"```(?:suggeriment[oi]|suggestion[ei]|suggestions|seguito|scelt[ae]|opzioni)\b"
 _RE_ETICHETTA_SOLA = re.compile(r"(?mi)^[ \t>#*_-]*(?:(?:nessun[ao]?|niente)[ \t]+)?(?:suggeriment[oi]|proposte|scelt[ae]|opzioni|pulsanti)[ \t*_.]*:?[ \t*_]*\n\s*(?=" + _BLOCCHI_COI_PULSANTI + r"|\Z)")   # anche «Nessuna suggerimento.» (24/12/2026)
 _RE_SEGNAPOSTO = re.compile(r"(?mi)(?<=\n)[ \t]*(?:[-*?][ \t]*)?(?:la (?:tua )?domanda|domanda|una variante utile|s[iì],? ?(?:…|\.\.\.))[ \t]*:?[ \t]*\n")
@@ -725,7 +733,10 @@ def _senza_le_schede(riga: str) -> str:
         if m[0].rstrip(m[1]).endswith(", ") and not re.match(r"(?i)come|secondo|in base|stando", m[0]):   # «le schede, invece, …»: li' la virgola non chiude niente
             return m[0]
         return m[1].upper() if not riga[:m.start()].strip(" -*•>") or riga[:m.start()].rstrip()[-1:] in ".!?" else m[1]
-    return _RE_LE_SCHEDE.sub(via, riga)
+    riga = _RE_LE_SCHEDE.sub(via, riga)
+    if "manuale di jack" not in riga.lower():
+        return riga
+    return " ".join(f for f in _RE_FINE_FRASE.split(riga) if "manuale di jack" not in f.lower())   # «Ho verificato i fatti dal manuale di Jack: i passaggi sopra sono quelli indicati.»
 
 
 def senza_copiature(testo: str) -> str:

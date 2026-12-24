@@ -223,5 +223,8 @@ chk("«Jack analizza: …» non si vede", I.pulita("Jack analizza: bagno che per
     == "Prima di pagare devi scrivere i difetti, uno per uno.")
 chk("se si parla di Jack resta", I.pulita("Jack risponde quando lo chiami. Così resti libero di fare altro intanto.", "come funziona Jack?").startswith("Jack risponde"))
 
+lista = "## Che cosa mettere in valigia\n- due maglioni\n- una giacca impermeabile con il cappuccio\n- un paio di scarpe comode"
+chk("la scheda sbagliata non si racconta", I.pulita("Qui sono elencate solo le regole per la spiaggia, quindi non si applicano alla tua settimana a Oslo. Le ignoro e preparo la lista.\n\n" + lista, "che metto in valigia?") == lista,
+    I.pulita("Qui sono elencate solo le regole per la spiaggia, quindi non si applicano alla tua settimana a Oslo. Le ignoro e preparo la lista.\n\n" + lista, "che metto in valigia?")[:200])
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

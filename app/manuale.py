@@ -479,10 +479,21 @@ def _continuando(domanda: str, history, vocale: bool) -> tuple[list[dict], list[
     return [], [(max(FORSE, (DA_SOLA if ne_dice or davanti and ora else SE_CHIEDE) - 0.02 * i), ind.voci[n][1]) for i, n in enumerate(dict.fromkeys(forse))][:IN_FORSE_PAROLE]
 
 
+# «Il sollecito alla ditta Meccanica Brambilla, io sono Aldo Verdi»: i nomi non dicono di che cosa parla, e «meccanica» portava la scheda del meccanico (24/12/2026).
+_NOME = r"[A-ZÀ-Ý][a-zà-ÿ][\w'’&-]{0,30}"
+_DI_CHI = re.compile(rf"\b((?i:cliente|fornitore|ditta|impresa|societ[àa]|azienda|negozio|studio|signora?|sig\.(?:ra)?|dott\.(?:ssa)?|mi chiamo|nome|a nome di|firma(?:t[oa])?|destinatario|mittente|intestat[oa] a)):? "
+                     rf"{_NOME}(?: (?:di |del |della |e |& )?{_NOME}){{0,3}}|\b((?i:sono)) {_NOME}(?: {_NOME}){{1,2}}")
+
+
+def _senza_nomi(domanda: str) -> str:
+    return _DI_CHI.sub(lambda m: m[1] or m[2], domanda)
+
+
 def scelte(domanda: str, history: list[dict] | None = None, vocale: bool = False, vettore=None) -> tuple[list[dict], list[tuple[float, dict]]]:
     """(le voci da mettere accanto alla domanda, quelle che forse c'entrano coi loro punti). A voce non c'e' il tempo di chiedere: quelle sicure o niente."""
     if not isinstance(domanda, str) or not domanda.strip() or _in_lettura and _indice is None or e_un_comando(domanda):
         return [], []
+    domanda = _senza_nomi(domanda)
     if (continua := _continuando(domanda, history, vocale)) is not None:
         return continua
     pesate = _pesa(domanda)

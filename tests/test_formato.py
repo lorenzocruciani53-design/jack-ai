@@ -167,6 +167,10 @@ for frase_ in ("scrivilo in modo più educato: Basta con la musica alta, la pros
 for frase_ in ("vorrei un materasso più duro: quale mi consigli?", "rendi il soggiorno più luminoso: che colore metto alle pareti?", "dimmi in modo più semplice: che cos'è il TFR?", "scrivimi una mail gentile per il capo", "correggi: qual'è il problema",
                "ho preso un frullatore su internet, è arrivato sabato: fino a quando posso renderlo?", "vorrei renderla ma il negozio dice di no: come faccio a riavere i soldi?"):
     chk(f"non e' da rifare: {frase_[:45]!r}", not formato.da_riscrivere(frase_) or campi.campo(frase_)[0] != campi.TESTO, campi.campo(frase_))
+for prima_, dopo_ in (("Il cestino li tiene 30 giorni. Ho verificato i fatti dal manuale di Jack: i passaggi sono quelli indicati.", "Il cestino li tiene 30 giorni."),
+                      ("Chiudi qui con una domanda breve o col passo successivo. A chi rivolgersi, se serve qualcuno: un patronato o un avvocato.", "Un patronato o un avvocato."),
+                      ("A chi rivolgersi, se serve: il medico di famiglia.", "Il medico di famiglia."), ("chiudi la finestra con una mano e apri la porta.", "chiudi la finestra con una mano e apri la porta.")):
+    chk(f"i pezzi interni non si vedono: {prima_[:40]!r}", formato.senza_copiature(prima_) == dopo_, formato.senza_copiature(prima_))
 for prima_, dopo_ in (("Le schede dicono che la casa vuota non paga.", "La casa vuota non paga."), ("Secondo la scheda, il termine è di 30 giorni.", "Il termine è di 30 giorni."), ("Attenzione: le schede indicano che serve il modulo.", "Attenzione: serve il modulo."),
                       ("La scheda SIM si toglie così.", "La scheda SIM si toglie così."), ("La scheda tecnica dice che pesa 2 kg.", "La scheda tecnica dice che pesa 2 kg."), ("Il manuale dice che va spenta.", "Il manuale dice che va spenta.")):
     chk(f"le schede non si nominano: {prima_[:40]!r}", formato.senza_copiature(prima_) == dopo_, formato.senza_copiature(prima_))

@@ -364,6 +364,14 @@ svelta("NO")
 e = chiedi("che pianta è questa?", "È una felce.", image_data_url=FOTO)
 ver("una foto qualunque: come prima", e["reply"] == "È una felce." and "CHI SCRIVE" not in str(viste[0][0][-1]["content"]), e["reply"])
 R._una_riga = vera_riga
+# Sta giu', ma chiede una cosa precisa e la scheda sicura c'e': resta, con una frase per lui (24/12/2026: a chi aveva perso lo zio la scheda spariva).
+svelta("NO")
+chiedi("è mancato mio padre e ha lasciato solo debiti, come faccio a non doverli pagare?", "Puoi rinunciare all'eredità.")
+domanda = str(viste[0][0][-1]["content"])
+ver("un lutto e una domanda precisa: la scheda e la frase per lui", "Eredità con debiti" in domanda and "dice anche come si sente" in domanda, domanda[-400:])
+chiedi("è morta mia nonna e mi sento vuoto", senza)
+ver("un lutto e basta: niente schede", "[Dal manuale" not in str(viste[0][0][-1]["content"]), str(viste[0][0][-1]["content"])[-200:])
+R._una_riga = vera_riga
 # A voce: la nota arriva anche li', e i numeri si dicono in fondo.
 note = []
 async def a_voce(*a, nota="", **k):
@@ -372,6 +380,15 @@ vera, R.voce_veloce.rispondi = R.voce_veloce.rispondi, a_voce
 e = chiedi("non voglio più vivere", "x", vocale=True)
 R.voce_veloce.rispondi = vera
 ver("a voce lo stesso", note and "Da 3 a 5 frasi" in note[0] and "02 2327 2327" in e["reply"] and "02 2327 2327" in "".join(d for t, d in eventi if t == "testo") and not viste, note, e["reply"])
+# Se a voce risponde l'AI della chat, «si ascolta, non si legge» le arriva accanto alla domanda: in fondo alle istruzioni l'AI di riserva la dimenticava (24/12/2026).
+async def passa(*a, **k):
+    return None
+R.voce_veloce.rispondi = passa
+e = chiedi("come si monta una tenda da campeggio?", "Prima stendi il telo, poi infila i pali.", vocale=True)
+R.voce_veloce.rispondi = vera
+ver("a voce con l'AI della chat: la regola della voce e' accanto alla domanda", viste and "Questa risposta si ascolta" in str(viste[0][1]) and "COME SCRIVERE" not in str(viste[0][1]), viste and str(viste[0][1])[:200])
+e = chiedi("come si monta una tenda da campeggio?", "Stendi il telo.")
+ver("in chat no", viste and "Questa risposta si ascolta" not in str(viste[0][1]))
 
 # Chi in mezzo alla domanda dice anche come sta: la prima frase e' per lui (24/12/2026).
 from app import vicinanza as V  # noqa: E402

@@ -94,6 +94,7 @@ ver("a voce, con le previsioni gia' lette, non serve lo strumento", voce_veloce.
 da = time.perf_counter()
 for t in ("domani a " * 60, "piove " * 70, "A " * 200, "a Pisa " * 57, "il 3 " * 80):
     cielo.cosa_guardare(t, ADESSO)
+ver("un compito di grammatica non e' il meteo", not any(cielo.cosa_guardare(x, ADESSO) for x in ("nella frase «nevica da ieri» dov'è il soggetto?", "«fa freddo» è un verbo impersonale?", "un sinonimo di «piove a catinelle»?")))
 ver("svelto anche con testi strani", time.perf_counter() - da < 1, round(time.perf_counter() - da, 2))
 print(f"\n{male} NON VANNO" if male else "\nTUTTO OK")
 sys.exit(1 if male else 0)

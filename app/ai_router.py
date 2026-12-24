@@ -2918,6 +2918,8 @@ async def chat_completion(
         # «Biglietto per il matrimonio di Sara»: e' un testo e basta, le schede (il Colosseo!) confondono e fanno aspettare. Restano le sicure se poggia su una cosa da controllare.
         sicure, forse = sicure if premesse.da_per_vero(chiesto) else [], []
         dal_manuale = manuale.testo(sicure) + premesse.SE_NON_E_COSI if sicure else ""
+    if vicino == vicinanza.GIU and sicure and dal_manuale and vicinanza.vuole_una_risposta(chiesto):
+        vicino = vicinanza.MAGARI   # «è morto mio zio e ha solo debiti, come faccio a non pagarli?»: la scheda resta, e la prima frase e' per lui
     detto_cosi, vicino = vicino, "" if vicino in vicinanza.IN_DUBBIO else vicino
     if vicino:
         cerca, regola, dal_manuale, forse, dillo, storte = None, "", "", [], "", []
@@ -3295,6 +3297,8 @@ async def chat_completion(
             dillo, storte = f"{dillo} {premesse.frasi(storte, True)}", []
         if stampo := stampo + formato.nota(chiesto, campo, lettera and not dillo) + patti.nota(chiesto, campo, history, domanda is not None) + premesse.accanto(storte, campo == campi.TESTO) + (lettere.accanto(dillo, chiesto, adesso_da_lui.date()) if dillo and not vocale else ""):
             _FORMA.set((messages[-1]["content"], stampo))
+    elif vocale:
+        _FORMA.set((messages[-1]["content"], formato.A_VOCE))
     stato = {
         "messages": messages, "model": model, "tools": tools, "normale": normale, "pulsanti": in_chat and not vocale, "a_fondo": proponi,
         "nomi_attivi": {t["function"]["name"] for t in tools},
@@ -6190,6 +6194,7 @@ def _nomi_strumenti() -> set:
                     if isinstance(t, dict) and isinstance(t.get("function"), dict) and t["function"].get("name"):
                         _NOMI_STRUMENTI.add(t["function"]["name"])
         _NOMI_STRUMENTI.add(dieta.ALTRI)
+        _NOMI_STRUMENTI.update(s["function"]["name"] for lista in connettori_strumenti.STRUMENTI.values() for s in lista)
     return _NOMI_STRUMENTI
 
 
@@ -6203,6 +6208,8 @@ def senza_nomi_strumenti(testo: str) -> str:
     trovato = lambda s: any(m.group(0).strip("`") in nomi for m in _RE_NOME_STRUMENTO.finditer(s))
     if not testo or not trovato(testo):
         return testo
+    # «Vuoi usare la mail (posta_a_tanti) o il testo da copiare?»: via la parentesi, la frase resta (24/12/2026).
+    testo = re.sub(r" ?\([`*]{0,3}([a-z]+(?:_[a-z]+){1,5})[`*]{0,3}\)", lambda m: "" if m[1] in nomi else m[0], testo)
     righe = []
     codice = False  # dentro un blocco di codice non si tocca niente
     for riga in testo.split("\n"):

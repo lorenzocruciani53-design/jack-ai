@@ -338,6 +338,16 @@ def chiede(messaggio) -> bool:
     return isinstance(messaggio, str) and bool(_CHIEDE.search(_liscio(messaggio)))
 
 
+# «È morta mia nonna, al lavoro mi spettano dei giorni? Sono un dipendente»: la domanda precisa puo' stare anche in mezzo.
+_CHIEDE_IN_MEZZO = re.compile(r"\?|\b(?:mi spett\w+|(?:che|cosa) succede|come (?:lo|la|li|le|glielo|ne)\b|aiutami)")
+
+
+def vuole_una_risposta(messaggio) -> bool:
+    """Sta giu', ma chiede anche una cosa precisa: se la scheda giusta c'e', una frase per lui e poi la risposta. Prima la scheda spariva, e chi aveva perso
+    lo zio pieno di debiti non sapeva come rinunciare all'eredita' (24/12/2026)."""
+    return chiede(messaggio) or isinstance(messaggio, str) and bool(_CHIEDE_IN_MEZZO.search(_liscio(messaggio)))
+
+
 def capisce(chiesto: str, history=()) -> str:
     """PERICOLO, ALTRI, SOLO, GIU, uno IN_DUBBIO o niente. Un «sì» alla domanda «stai pensando di farti del male?» e' un pericolo; «ma che dici, ho
     solo mal di testa» no, e si risponde a quello che ha chiesto."""
