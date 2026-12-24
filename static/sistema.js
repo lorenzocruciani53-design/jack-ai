@@ -18,7 +18,7 @@ function segno(quale) {
   s.innerHTML = `<svg viewBox="0 0 24 24" class="icona">${SEGNI[quale]}</svg>`;
   return s;
 }
-const NON_RIUSCITO = /^(non |niente|connessione|serve |scrivi |permesso n|ancora |togli |per (emetterla|continuare)|jack ha avuto|il (messaggio|telefono|testo) |la (notifica|connessione)|una scheda|file riservato)|\bnon (salvat|sono riuscit|riesc|è |si )|\sè spento:|\briprova\b/i;
+const NON_RIUSCITO = /^(non |niente|connessione|serve |scrivi |permesso n|ancora |togli |per (emetterla|continuare)|jack ha avuto|il (messaggio|telefono|testo) |la (notifica|connessione)|una scheda|file riservato)|\bnon (salvat|sono riuscit|riesc|è |si )|\s(è spento|va ricollegato):|\briprova\b/i;
 const NEUTRO = /^(nessun|copialo|stai |«)/i;
 const RIUSCITO = /(^|[\s:])(fatto|ok|grazie|benvenuto|pronto|segnato|uscito|aggiunt[oaie]|attiv[oaie]|spent[oaie]|acces[oaie]|importate|(ri|s|dis)?[a-z]+(at|it|ut)[oaie]|rimess[oaie]|chius[oaie])\b/i;
 const frasiDiErrore = new Set();

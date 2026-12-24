@@ -356,9 +356,9 @@ def _salva_interrotta(ctx: dict) -> None:
         pass
 
 
-def _dove_lavora(user: str, conv_id: str, telefono: bool) -> tuple[str, str, dict | None, bool, str]:
-    """(istruzioni del progetto, progetto di codice, PC e cartella, chat col PIN, titolo): tutte letture del database."""
-    istruzioni_progetto, progetto_codice, luogo_pc = "", "", None
+def _dove_lavora(user: str, conv_id: str, telefono: bool) -> tuple[str, str, dict | None, bool, str, dict | None]:
+    """(istruzioni del progetto, progetto di codice, PC e cartella, chat col PIN, titolo, progetto con file e memoria): letture del database."""
+    istruzioni_progetto, progetto_codice, luogo_pc, progetto = "", "", None, None
     conv_dati = storage.ottieni_conversazione(user, conv_id) or {}
     if conv_dati.get("project_id"):
         pr = storage.ottieni_progetto(user, conv_dati["project_id"])
@@ -372,8 +372,10 @@ def _dove_lavora(user: str, conv_id: str, telefono: bool) -> tuple[str, str, dic
                 luogo_pc = {**luogo, "pc_nome": collegamento_pc.nome_di(user, luogo["pc"]), "telefono": telefono}
             elif _e_codice(user, pr):
                 progetto_codice = pr["id"]
+        if pr and not progetto_codice and not _e_codice(user, pr):
+            progetto = {"id": pr["id"], "nome": pr["name"]}
     return (istruzioni_progetto, progetto_codice, luogo_pc, storage.conversazione_bloccata(user, conv_id),
-            str(conv_dati.get("title") or ""))
+            str(conv_dati.get("title") or ""), progetto)
 
 
 # ------------------------------------------------------------------ i messaggi in attesa (riparte.py)
@@ -580,7 +582,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
         ctx["segno_presto"] = (user, conv_id, segno)
 
     # Istruzioni del progetto a cui appartiene la chat (se ce ne sono)
-    istruzioni_progetto, progetto_codice, luogo_pc, conv_protetta, titolo_chat = await asyncio.to_thread(
+    istruzioni_progetto, progetto_codice, luogo_pc, conv_protetta, titolo_chat, progetto = await asyncio.to_thread(
         _dove_lavora, user, conv_id, bool(ctx.get("telefono")))
     if ctx.get("da_solo"):  # in Code i messaggi non aspettano: qui ci si arriva solo se intanto la chat e' stata spostata in un progetto
         progetto_codice, luogo_pc = "", None
@@ -702,6 +704,7 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
             video_transcript=video_transcript,
             username=user,
             istruzioni_progetto=istruzioni_progetto,
+            progetto=progetto,
             vocale=bool(ctx.get("vocale")),
             conv_id_corrente=conv_id,
             conv_protetta=conv_protetta,

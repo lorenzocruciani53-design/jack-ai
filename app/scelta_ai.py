@@ -99,6 +99,10 @@ CLASSIFICA[RILEGGE] = (("super", ALTO), ("ultra", MEDIO))
 # E le cose che si vedono senza pensarci: gli errori d'italiano (bozze.py), se la risposta va d'accordo con le schede del manuale.
 RIGUARDA = "riguarda"
 CLASSIFICA[RIGUARDA] = (("super", SPENTO), ("gemma", SPENTO))
+# Un progetto intero da controllare (progetti_controllo.py): tanto materiale da confrontare, quindi chi ha spazio e pensa. Chi rilegge e' un'altra.
+PROGETTO, PROGETTO_RILEGGE = "progetto", "progetto_rilegge"
+CLASSIFICA[PROGETTO] = (("ultra", MEDIO), ("super", MEDIO), ("gemma", SPENTO), ("glm", MEDIO), ("oss", MEDIO))
+CLASSIFICA[PROGETTO_RILEGGE] = (("super", ALTO), ("ultra", MEDIO), ("gemma", SPENTO), ("glm", MEDIO), ("oss", MEDIO))
 # Una domanda da ragionare a fondo (ragionamento.profonda) o un lavoro lungo, qualunque sia il campo.
 A_FONDO = (("ultra", MEDIO), ("super", ALTO), ("glm", ALTO), ("oss", ALTO))
 

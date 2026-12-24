@@ -19,7 +19,7 @@ import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 
-from . import email_limiti, email_sender, memoria, preferenze, registro, storage, users
+from . import email_limiti, email_sender, memoria, preferenze, progetti_vivi, registro, storage, users
 
 OGNI = 7 * 24 * 3600
 MAX_ZIP = 8 * 2**20  # i servizi email gratuiti accettano allegati fino a ~10 MB
@@ -41,7 +41,7 @@ def scrivi_dati(user: str, con_protette: bool, file) -> None:
     tutte = storage.elenca_conversazioni(user)
     chat = [c for c in tutte if con_protette or c["id"] not in protette]
     progetti = [
-        {"id": p["id"], "nome": p["name"], "istruzioni": p.get("instructions", "")}
+        {"id": p["id"], "nome": p["name"], "istruzioni": p.get("instructions", ""), **progetti_vivi.da_esportare(p["id"])}
         for p in storage.elenca_progetti(user) if not (p.get("locked") and not con_protette)
     ]
     dati = json_di({
