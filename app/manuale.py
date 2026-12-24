@@ -113,6 +113,13 @@ _FINALI = re.compile(r"(?:(?:ar|er|ir)(?:si|mi|ti|ci|vi|lo|la|li|le|ne|gli|melo|
 _CONTINUA = re.compile(r"^\W*(?:e|ed|ma|per[oò]|se|anche|pure|quindi|allora|invece|oppure|o|mentre)\b", re.I)
 # «Apri whatsapp», «mi leggi le mail?», «ricordami di pagare il bollo»: vuole che Jack lo faccia, e un fatto del manuale accanto lo distrae soltanto.
 # Solo l'ordine («blocca lo schermo», «puoi bloccare lo schermo?»): «bloccare un numero su whatsapp» e «mi chiama un call center» sono domande.
+# Le voci di un modo di dire («detto»: true) escono solo a chi ne chiede il significato: «sto per gettare la spugna con l'universita'» parla di se',
+# «come si cuociono le castagne sul fuoco» delle castagne.
+_CHIEDE_UN_DETTO = re.compile(
+    r"\b(?:vuol(?:e)? dire|signific\w+|si dice|si usa|si risponde|dirlo|modo (?:di|per) dire|modi di dire|proverbi\w*|dett[oi]|espression\w*|frase|parola|origin\w+|(?:da )?dove (?:viene|vengono|nasce|arriva|si trova|sta scritto)|"
+    r"da (?:cosa|che cosa|quale \w+) (?:viene|deriva|nasce)|nasce|deriva|storia|chi (?:era|erano|fu|l'ha|lo dice)|chi e'? (?!che\b)|(?:che )?cos'?e'?|cosa (?:e|era|sono|intend\w+|vole\w+ dire)|che cos\w*|c'? ?entr\w+|spieg\w+|tradu\w+|intend\w+|"
+    r"(?:che|in che|quale) senso|differenz\w+|e'? vero che|un'? ?offesa|un complimento|esempi\w*|positivo o negativo|sinonim\w*|contrario di|in (?:inglese|francese|spagnolo|tedesco)|come si (?:traduce|dice|usa|risponde))\b")
+
 _ORDINI = ("apri riapri chiudi avvia riavvia lancia spegni accendi installa disinstalla ricorda sveglia avvisa avverti segna appunta aggiungi chiama telefona",
            "leggi manda invia inoltra elimina cancella svuota copia incolla sposta rinomina stampa scarica aggiorna salva collega scollega connetti pulisci blocca sblocca alza abbassa "
            "attiva disattiva metti togli mostra crea cerca")
@@ -218,6 +225,7 @@ class _Indice:
         self.chiavi: list[list[frozenset]] = []   # di ogni voce: il nome e ogni modo di chiederla
         self.testi: list[frozenset] = []
         self.significati: list[tuple[float, array] | None] = []
+        self.detti: set[str] = set()   # i modi di dire scritti e basta
         for f in sorted(cartella.glob("*.json")):
             try:
                 voci = json.loads(f.read_text("utf-8"))
@@ -227,6 +235,8 @@ class _Indice:
             significati = leggi_significati(f.with_suffix(".significati"))
             for v in voci:
                 self.voci.append((f.stem, v))
+                if v.get("detto"):
+                    self.detti.update(_senza_accenti(x).strip(" ?!.") for x in (v["nome"], *v["chiede"]))
                 self.significati.append(significati.get(impronta(v)))
                 self.chiavi.append(list(dict.fromkeys(k for t in (v["nome"], *v["chiede"], *v.pop("anche", ())) if (k := frozenset(parole(t))))))
                 self.testi.append(frozenset(parole(v["sapere"] + " " + v.get("mai", ""))))
@@ -313,13 +323,20 @@ def _pesa(domanda: str, prima: str) -> list[tuple[float, int]]:
     """Le voci che hanno parole in comune con la domanda, coi punti delle sole parole, dalla piu' vicina. Quelle del messaggio di prima contano solo se la
     domanda da sola non basta («e quello al limone?»), e mai per un «grazie mille»."""
     sue = _da_guardare(domanda or "")
+    detti = _un_detto(domanda or "")
     if not prima or not (sue or "?" in domanda or _CONTINUA.match(domanda)):
-        return _conta(sue, ())
-    da_sola = _conta(sue, ()) if len(set(sue)) > 1 else ()
-    return da_sola if da_sola and da_sola[0][0] >= ABBASTANZA else _conta(sue, _da_guardare(prima) if len(set(sue)) <= 6 else ())
+        return _conta(sue, (), detti)
+    da_sola = _conta(sue, (), detti) if len(set(sue)) > 1 else ()
+    return da_sola if da_sola and da_sola[0][0] >= ABBASTANZA else _conta(sue, _da_guardare(prima) if len(set(sue)) <= 6 else (), detti)
 
 
-def _conta(sue, di_prima) -> list[tuple[float, int]]:
+def _un_detto(domanda: str) -> bool:
+    """Chiede di un modo di dire? O lo scrive e basta, com'e' nel titolo o in un modo di chiederla («carpe diem», «chiodo scaccia chiodo»)."""
+    piatta = " ".join(_senza_accenti(domanda).split()).strip(" ?!.")
+    return bool(_CHIEDE_UN_DETTO.search(piatta)) or piatta in _carica().detti
+
+
+def _conta(sue, di_prima, detti: bool = True) -> list[tuple[float, int]]:
     ind = _carica()
     chieste: dict[str, float] = {p: ind.peso(p) for p in sue}
     for p in di_prima:
@@ -333,7 +350,7 @@ def _conta(sue, di_prima) -> list[tuple[float, int]]:
             candidate[n] = candidate.get(n, 0.0) + peso
     oggi = date.today().isoformat()
     return sorted(((_punti(ind, n, chieste, somma), n) for n in heapq.nlargest(DA_CONTARE, candidate, key=candidate.get)
-                   if ind.voci[n][1].get("fino", "9999") >= oggi), reverse=True)
+                   if ind.voci[n][1].get("fino", "9999") >= oggi and (detti or not ind.voci[n][1].get("detto"))), reverse=True)
 
 
 def _col_significato(pesate: list[tuple[float, int]], vettore) -> list[tuple[float, int]]:
@@ -444,7 +461,7 @@ def testo(voci: list[dict], in_forse: list[dict] = ()) -> str:
     if not voci and not in_forse:
         return ""
     def riga(v: dict) -> str:
-        return f"- {v['nome']}: {v['sapere']}" + (f" Errore comune: {v['mai']}" if v.get("mai") else "")
+        return f"- {v['nome']}: {v['sapere']}" + (f" Attenzione: {v['mai']}" if v.get("mai") else "")   # non «Errore comune»: sono frasi vere
     righe = "\n".join([*map(riga, voci), *([_FORSE_NO] if in_forse else []), *map(riga, in_forse)])
     return ("\n\n[Dal manuale di Jack: fatti controllati per l'Italia. Se riguardano la domanda, la risposta dev'essere d'accordo con questi anche se tu "
             "ricordavi altro, e deve dire quello che qui e' importante (cosa fare per primo, i numeri, i pericoli). Dilli con parole tue, solo quelli "

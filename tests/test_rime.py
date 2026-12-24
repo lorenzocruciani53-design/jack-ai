@@ -1,5 +1,6 @@
 """Le poesie in rima (app/rime.py): quando servono, se fanno rima, e come si rifanno. Uso: python tests/test_rime.py"""
 import json
+import asyncio
 import os
 import re
 import sys
@@ -54,6 +55,15 @@ chk("ogni coppia comincia con la maiuscola e finisce col punto", buone and buone
 versi = rime.scelte(AUGURI, buone, "1, 4, 3, 2")
 chk("si mettono nell'ordine scelto, a strofe di quattro", versi.split("\n\n") == [f"{buone[0]}\n{buone[3]}", f"{buone[2]}\n{buone[1]}"], versi)
 chk("se chi sceglie tace, le prime; se il nome manca, si rimette", rime.scelte(AUGURI, buone, "") and "Rosa" in rime.scelte("due versi per nonna Rosa in rima", buone, "3"))
+for f, d in (("auguri in rima per i 18 anni di mia nipote Sara che ha preso la patente", "Per mia nipote Sara"), ("poesia in rima per la zia Teresa che va in pensione", "Per la zia Teresa"), ("due versi in rima per le nozze di Giulio e Anna", "Per Giulio e Anna"),
+             ("filastrocca di natale per i bimbi dell'asilo", ""), ("scrivi una poesia per i 60 anni di mio padre Aldo, che ama la pesca", "Per mio padre Aldo")):
+    chk(f"la dedica: {f}", rime._dedica(f) == d, rime._dedica(f))
+SENZA_NOME = ["Ma il sole torna ogni mattino,\ne scalda anche il giardino.", "Nel cielo brilla una stella,\nla tua festa è la più bella."]
+chk("se nessun verso dice il nome lo dice la dedica, e non si comincia con «Ma»", rime.scelte("breve poesia in rima per la zia Teresa", SENZA_NOME, "1, 2") == "Per la zia Teresa\n\n" + SENZA_NOME[1] + "\n" + SENZA_NOME[0], rime.scelte("breve poesia in rima per la zia Teresa", SENZA_NOME, "1, 2"))
+for f, s in (("poesia in rima per la zia Teresa che va in pensione dopo 38 anni", True), ("scrivi una filastrocca in rima sul gatto Romeo", True), ("poesia in rima per papà e dammi un'idea per il regalo", False), ("fammi una poesia in rima e mandala a Marco", False),
+             ("una filastrocca in rima, poi salvala in un pdf", False), ("poesia in rima con un disegno", False), ("un sonetto per Anna", False), ("che differenza c'è tra rima baciata e alternata", False)):
+    chk(f"la poesia e basta: {f}", rime.sola(f) == s, rime.sola(f))
+chk("la poesia pronta è un testo da copiare", rime.intera("Uno.\nDue.") == "```testo\nUno.\nDue.\n```" and rime.intera("") == "")
 chk("con poche coppie la poesia e' piu' corta, con una sola resta quella di prima", rime.scelte(AUGURI, buone[:3], "").count("\n") == 3 and rime.scelte(AUGURI, buone[:1], "") == "" and rime.scelte("due versi in rima per la maestra", buone[:1], "") == buone[0])
 chk("chi sceglie vede la richiesta e le coppie", AUGURI in rime.quale(AUGURI, buone)[1]["content"] and "\n4.\n" in rime.quale(AUGURI, buone)[1]["content"] and "4 numeri" in rime.quale(AUGURI, buone)[1]["content"])
 chk("dentro il riquadro da copiare si cambia solo il testo", rime.al_posto(f"```testo\n{BRUTTA}\n```\n\nVuoi che la accorci?", versi) == f"```testo\n{versi}\n```\n\nVuoi che la accorci?")
@@ -66,7 +76,28 @@ for f in ("un acrostico in rima su LUCA", "un sonetto per mia moglie", "poesia i
 nota = formato.nota(CHIEDE, campi.TESTO)
 chk("prima di scrivere sa come si fa", "rima baciata" in nota and "rima" not in formato.nota("scrivi una mail al capo", campi.TESTO) and "rima" not in formato.nota(CHIEDE, campi.TRADUZIONE))
 sorgente = Path("app/ai_router.py").read_text("utf-8")
-chk("collegato alla risposta", 'stato["versi"] = asyncio.create_task(_coppie_di_versi(' in sorgente and "rime.da_rifare(chiesto, content)" in sorgente and "rime.al_posto(content," in sorgente)
+chk("collegato alla risposta", 'stato["versi"] = asyncio.create_task(_coppie_di_versi(' in sorgente and "rime.da_rifare(chiesto, content)" in sorgente and "versi_e_basta and (poesia := await _poesia(stato))" in sorgente)
+
+
+async def _giro(proposte, detto, scritta=""):
+    from app import ai_router
+    chiamate = []
+    async def finta(messaggi, *a, **k):
+        chiamate.append(messaggi[1]["content"][:60]); return detto
+    async def gia_pronte():
+        return proposte
+    vera, ai_router._una_riga = ai_router._una_riga, finta
+    try:
+        return await ai_router._poesia({"chiesto": AUGURI, "versi": asyncio.create_task(gia_pronte())}, scritta), len(chiamate)
+    finally:
+        ai_router._una_riga = vera
+
+
+TANTE = "\n\n".join(buone)
+fatta, volte = asyncio.run(_giro([TANTE], "2, 1, 3, 4"))
+chk("con abbastanza coppie la poesia e' pronta, con una domanda sola", fatta.startswith("```testo\n") and rime.quanta(fatta) == 1 and volte == (1 if len(buone) > rime.quante_coppie(AUGURI) else 0), (fatta, volte))
+chk("con poche la scrive l'AI", asyncio.run(_giro([buone[0]], ""))[0] == "" and asyncio.run(_giro([""], ""))[0] == "")
+chk("e se la sua non fa rima, i versi buoni vanno al posto dei suoi", rime.quanta(asyncio.run(_giro([TANTE], "", f"Ecco:\n\n```testo\n{BRUTTA}\n```"))[0]) == 1)
 
 da = time.perf_counter()
 for x in ("a" * 9000, "in rima " * 1000, "poesia per " * 900, "scrivi " * 1300 + "poesia", "a\n" * 4000, "io ia " * 1500 + "\n" + "ia " * 2000):

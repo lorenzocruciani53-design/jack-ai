@@ -24,14 +24,16 @@ def ok(vero, cosa):
 VOCI = {
     "casa": [
         {"nome": "Calcare sul rubinetto", "chiede": ["macchie bianche sul rubinetto", "togliere il calcare", "rubinetto incrostato", "acqua dura incrostazioni"],
-         "sapere": "Aceto o acido citrico su un panno per 20 minuti, poi risciacquare. Mai sul marmo.", "mai": "Raschiare col ferro: riga la cromatura."},
+         "sapere": "Aceto o acido citrico su un panno per 20 minuti, poi risciacquare. Mai sul marmo.", "mai": "Raschiare col ferro riga la cromatura."},
         {"nome": "Rubinetto che gocciola", "chiede": ["il rubinetto perde", "goccia che cade di notte", "lavandino gocciola", "cambiare guarnizione"],
          "sapere": "Chiudere l'acqua, svitare la maniglia e cambiare la guarnizione o la cartuccia."},
         {"nome": "Zanzare in casa", "chiede": ["tenere lontane le zanzare", "punture di zanzara di notte", "zanzariere", "zanzare in camera"],
          "anche": ["insetti che ronzano vicino all'orecchio", "pizzicotti pruriginosi sulle caviglie"],
          "sapere": "Zanzariere alle finestre e niente acqua ferma nei sottovasi."},
         {"nome": "Regola vecchia", "chiede": ["bollino vecchio della stufa", "bollino stufa", "stufa a pellet bollino", "controllo stufa"],
-         "sapere": "Una regola che non vale più, da non usare mai più nelle risposte.", "fino": "2020-01-01"}],
+         "sapere": "Una regola che non vale più, da non usare mai più nelle risposte.", "fino": "2020-01-01"},
+        {"nome": "Avere le mani bucate", "detto": True, "chiede": ["che significa avere le mani bucate", "mani bucate modo di dire", "perché si dice mani bucate", "da dove viene mani bucate"],
+         "sapere": "Vuol dire spendere troppo e non riuscire a tenere da parte i soldi."}],
     "legge": [
         {"nome": "Cane che abbaia nel condominio", "chiede": ["il cane del vicino abbaia sempre", "cane abbaia di notte", "vicini cane rumore", "posso tenere un cane in condominio"],
          "sapere": "Il regolamento non può vietare gli animali. Se il rumore è continuo si scrive al vicino, poi all'amministratore."},
@@ -77,7 +79,11 @@ with tempfile.TemporaryDirectory() as cartella:
        and m.radice("letto") != m.radice("lettera") and m.radice("tre") == "3", "parole diverse restano diverse")
     ok(m.radice("macchie") == m.radice("macchiato") and m.radice("fogli") == m.radice("foglio"), "e quelle uguali restano uguali")
     n = m.nota("come tolgo le macchie bianche dal rubinetto?")
-    ok("Aceto" in n and "Errore comune: Raschiare" in n and "Zanzariere" not in n and n.startswith("\n\n[") and n.endswith("]"), "la nota porta il fatto e l'errore comune, non le altre voci")
+    ok("Aceto" in n and "Attenzione: Raschiare" in n and "Zanzariere" not in n and n.startswith("\n\n[") and n.endswith("]"), "la nota porta il fatto e l'errore comune, non le altre voci")
+    ok(primo("che vuol dire avere le mani bucate") == primo("avere le mani bucate") == primo("perche' si dice mani bucate") == "Avere le mani bucate"
+       and all("Avere le mani bucate" not in [v["nome"] for v in m.scelte(f, None, voce)[0]] and "Avere le mani bucate" not in [v["nome"] for _, v in m.scelte(f, None, voce)[1]]
+               for f in ("mi sono bucato le mani col trapano", "ho le mani bucate come faccio a risparmiare", "ho le mani tutte bucate dalle spine") for voce in (True, False)),
+       "un modo di dire esce solo a chi ne chiede il significato")
     ok(m.nota("quanto è alto il Monte Rosa?") == "" and m.nota(None) == "", "niente nota quando non c'entra")
     # Due voci vicine: le parole non dicono quale. Per iscritto sceglie l'AI svelta, a voce si danno tutte e due.
     ok(m.nota("come tolgo le macchie bianche dal rubinetto?", vocale=True).count("\n- ") == 1, "a voce una voce sola, se e' quella")

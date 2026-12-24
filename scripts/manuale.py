@@ -14,7 +14,7 @@ from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
 DATI = RADICE / "app" / "manuale_dati"
-CAMPI = {"nome", "chiede", "anche", "sapere", "mai", "fonte", "fino"}
+CAMPI = {"nome", "chiede", "anche", "sapere", "mai", "fonte", "fino", "detto"}
 
 
 def _voce_storta(v: dict, nomi: set[str]) -> list[str]:
@@ -36,6 +36,8 @@ def _voce_storta(v: dict, nomi: set[str]) -> list[str]:
         male.append("«mai»: al massimo 200 caratteri")
     if "fonte" in v and not re.match(r"https?://\S+$", str(v["fonte"])):
         male.append("«fonte»: un indirizzo web")
+    if v.get("detto", True) is not True:
+        male.append("«detto»: true, o niente")
     if "fino" in v:
         try:
             if date.fromisoformat(v["fino"]) <= date.today():

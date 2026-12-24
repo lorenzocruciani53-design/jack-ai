@@ -2476,6 +2476,17 @@ async def _coppie_di_versi(chiesto: str, riservati: bool) -> list[str]:
     return list(await asyncio.gather(*(_una_riga(rime.richiesta(chiesto), riservati, rime.TEMPO, rime.GETTONI, rime.CALDO) for _ in range(rime.INSIEME))))
 
 
+async def _poesia(stato: dict, scritta: str = "") -> str:
+    """La poesia fatta con le coppie di versi che rimano. "" se non bastano: la scrive l'AI. scritta: la risposta da sistemare, invece di una nuova."""
+    chiesto = stato["chiesto"]
+    coppie = rime.coppie_buone(chiesto, [*await stato["versi"], scritta])
+    if not scritta and len(coppie) < rime.quante_coppie(chiesto):
+        return ""
+    quali = await _una_riga(rime.quale(chiesto, coppie), bool(stato.get("riservato")), smista.TEMPO) if len(coppie) > rime.quante_coppie(chiesto) else ""
+    versi = rime.scelte(chiesto, coppie, quali)
+    return rime.al_posto(scritta, versi) if scritta else rime.intera(versi)
+
+
 async def _quanto_sta_male(sta_male: asyncio.Task, dalle_parole: str, vicino: str) -> str:
     """Quello che dice l'AI svelta; se non fa in tempo, quello che dicevano le parole."""
     detto = await sta_male
@@ -2651,7 +2662,8 @@ async def chat_completion(
     # Orari, prezzi, scadenze…: si comincia a cercare da qui, intanto che si prepara il resto (vedi _metti_la_ricerca).
     # «Correggi: …», «riscrivi in modo formale: …»: il testo c'e' gia' e per rifarlo non serve sapere niente. Le schede sul Messico, accanto a «domani non ce la faccio a
     # venire», lo confondevano (24/12/2026).
-    sul_suo = isinstance(chiesto, str) and formato.lavora_sul_suo(chiesto, history)
+    versi_e_basta = isinstance(chiesto, str) and rime.sola(chiesto)
+    sul_suo = isinstance(chiesto, str) and (versi_e_basta or formato.lavora_sul_suo(chiesto, history))
     puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
@@ -3073,10 +3085,13 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
-    _BASTA_SCRIVERE.set(sul_suo and formato.senza_strumenti(chiesto, history) and not _ha_allegati(history, user_message))
+    _BASTA_SCRIVERE.set((versi_e_basta or sul_suo and formato.senza_strumenti(chiesto, history)) and not _ha_allegati(history, user_message))
     if (normale and in_chat and not vocale and not vicino and domanda is None and campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE)
             and rime.semplice(chiesto) and not _claude_veloce_per_chi_paga()):
         stato["versi"] = asyncio.create_task(_coppie_di_versi(chiesto, bool(delicata)))
+        if versi_e_basta and (poesia := await _poesia(stato)):
+            _evento("testo", poesia)
+            return {**_chiudi(stato, poesia), "rileggi": None}
     if smistata:
         cerca, ricerca, dal_manuale = await smistata
         if dal_manuale:
@@ -3394,9 +3409,7 @@ async def _alla_misura(stato: dict, content: str) -> str:
     giusta = content
     if stato.get("versi") and rime.da_rifare(chiesto, content):
         _passo(stato, "Ricontrollo la risposta")
-        coppie = rime.coppie_buone(chiesto, [*await stato["versi"], content])
-        quali = await _una_riga(rime.quale(chiesto, coppie), bool(stato.get("riservato")), smista.TEMPO) if len(coppie) > rime.quante_coppie(chiesto) else ""
-        giusta = rime.al_posto(content, rime.scelte(chiesto, coppie, quali))
+        giusta = await _poesia(stato, content)
     elif formato.con_una_misura(chiesto, campo):
         if richiesta := misura.da_sistemare(chiesto, content):
             _passo(stato, "Ricontrollo la risposta")

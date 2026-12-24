@@ -21,11 +21,13 @@ Un file per argomento, un elenco di voci:
   il servizio del significato non risponde): si cambiano senza rifare i significati.
 - `sapere`: al massimo 600 caratteri. La prima frase è la risposta. Poi solo quello che cambia la risposta: numeri con l'unità, condizioni
   («se è a tempo determinato…»), cosa fare per primo, quando e chi chiamare. Fatti in frasi corte, non un discorso all'utente.
-- `mai` (facoltativo, al massimo 200 caratteri): l'errore che dicono in tanti, e perché è sbagliato.
+- `mai` (facoltativo, al massimo 200 caratteri): l'errore che dicono in tanti, e perché è sbagliato. Una frase vera e intera, che si capisce da sola: Jack la
+  legge dopo «Attenzione:» («Raschiare col ferro riga la cromatura», non «Raschiare col ferro»).
 - `fonte`: la pagina dove l'hai controllato, meglio se ufficiale (ministeri, INPS, Agenzia delle Entrate, ISS, Normattiva, ACI, il
   produttore). Per le nozioni sicure e che non cambiano può mancare.
 - `fino` (AAAA-MM-GG): solo per quello che cambia (importi, soglie, scadenze dell'anno, leggi in arrivo). Passata quella data la voce non
   si usa più.
+- `detto` (true): la voce spiega un modo di dire o un proverbio. Esce solo a chi ne chiede il significato, non a chi lo dice («sono al verde»).
 
 Regole:
 - ogni numero, soglia, legge, scadenza, telefono o percorso in un menu si controlla sul web il giorno in cui si scrive. Se non si trova

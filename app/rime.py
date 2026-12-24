@@ -3,8 +3,9 @@
 «Poesia in rima per la nonna che compie 80 anni»: arrivavano dieci versi che finivano con «sguardi / speciali», «caminetto / sicura» (24/12/2026). Un'AI veloce scrive
 una parola dopo l'altra e alla rima ci arriva tardi: la azzecca una volta su due. Con le coppie di parole gia' pronte davanti faceva le prove dentro la risposta («ecco la mano,
 guida sicura e mano… no»), e ragionando prima non finiva piu'. Quindi, mentre risponde, le si chiedono anche tante coppie di versi sciolte (`richiesta`): alla rima di due versi vicini
-ci arriva una volta su tre. Se la poesia arrivata non fa rima (`da_rifare`), un programma tiene solo le coppie che rimano davvero (`coppie_buone`), e tra quelle l'AI, che a giudicare
-e' piu' brava che a comporre, sceglie quali mettere e in che ordine (`quale`, `scelte`)."""
+ci arriva una volta su tre. Un programma tiene solo le coppie che rimano davvero (`coppie_buone`), e tra quelle l'AI, che a giudicare e' piu' brava che a comporre, sceglie quali
+mettere e in che ordine (`quale`, `scelte`). Chi chiede la poesia e basta (`sola`) riceve quella; se voleva anche altro, o le coppie non bastano, scrive l'AI, e se la sua poesia non fa
+rima (`da_rifare`) le coppie buone prendono il posto dei versi stonati."""
 from __future__ import annotations
 
 import re
@@ -35,6 +36,16 @@ _RE_ALTRA_FORMA = re.compile(r"\b(?:acrostic\w+|sonett\w+|terzin\w+|ottav\w+|alt
 def semplice(domanda: str) -> bool:
     """Versi in rima baciata, in italiano: si possono fare a coppie."""
     return chieste(domanda) and not _RE_ALTRA_FORMA.search(campi._piatto(domanda[:400]))
+
+
+# Oltre alla poesia vuole altro: un file, un invio, un consiglio.
+_RE_ALTRO = re.compile(r"\b(?:e|ed|poi|anche|inoltre|dopo)\b.{0,14}\b(?:dimmi|dammi|mand\w+|invi\w+|salv\w+|stamp\w+|crea\w*|trov\w+|cerc\w+|consigli\w+|ricord\w+|tradu\w+|spieg\w+|idea|idee|regal\w+|ricett\w+)\b|"
+                       r"\b(?:mandal[ao]|inviala|pubblical[ao]|salval[ao]|pdf|word|file|immagin[ei]|disegn\w+|foto|canva|whatsapp|e-?mail|audio|musica|registr\w+|leggimela|cantal[ao])\b")
+
+
+def sola(domanda: str) -> bool:
+    """Chiede la poesia e basta."""
+    return len(domanda or "") <= 400 and semplice(domanda) and not _RE_ALTRO.search(campi._piatto(domanda))
 
 
 def nota(domanda: str) -> str:
@@ -175,8 +186,21 @@ def quale(domanda: str, coppie: list[str]) -> list[dict]:
              f"strane.{ordine} Solo {'il numero' if n == 1 else f'{n} numeri diversi, in ordine'}."}]
 
 
+_PARENTI = (r"(?:(?:la|il|lo|mia|mio|nostra|nostro|cara|caro|piccol[ao]|zi[ao]|nonn[ao]|mamma|papà|babbo|padre|madre|sorella|fratello|sorellina|fratellino|figli[ao]|nipot(?:e|in[ao])|cugin[ao]|collega|amic[ao]|maestr[ao]|"
+            r"prof(?:essore|essoressa)?|dottor(?:e|essa)?|suor|don|signora?|miei|mie|nostri|gli|le|zii|nonni|amici|amiche|sposi|bimb[aoi]|bambin[aoi]|gatt[ao]|cane) |l['’])*")
+_RE_DEDICA = re.compile(rf"(?<![\w'’])({_PARENTI}[A-ZÀ-Þ][a-zà-ÿ]{{2,}}(?:(?:, | e | ed ){_PARENTI}[A-ZÀ-Þ][a-zà-ÿ]{{2,}}){{0,3}})")
+_RE_A_META = re.compile(r"(?i)^(?:ma|e|ed|poi|così|allora|però|anche|né|quindi|perché|mentre)\b")
+
+
+def _dedica(domanda: str) -> str:
+    """«…di mia nipote Sara che ha preso la patente» -> «Per mia nipote Sara»."""
+    trovata = next((m[1] for m in _RE_DEDICA.finditer(domanda or "") if _nomi(" " + m[1]) & _nomi(domanda)), "")
+    return f"Per {trovata}" if trovata else ""
+
+
 def scelte(domanda: str, coppie: list[str], detto: str) -> str:
-    """La poesia con le coppie scelte, in ordine; se l'AI non ha risposto, con le prime. "" se non bastano nemmeno per una strofa."""
+    """La poesia con le coppie scelte, in ordine; se l'AI non ha risposto, con le prime. "" se non bastano nemmeno per una strofa.
+    Se nessun verso dice il nome della persona, il nome sta nella dedica."""
     n = quante_coppie(domanda)
     if len(coppie) < n:
         n = len(coppie) // 2 * 2
@@ -188,7 +212,16 @@ def scelte(domanda: str, coppie: list[str], detto: str) -> str:
     nomi = _nomi(domanda)
     if nomi and not any(x in s.casefold() for s in prese for x in nomi) and any(x in coppie[0].casefold() for x in nomi):
         prese = [coppie[0], *prese[:n - 1]]
-    return "\n\n".join("\n".join(prese[i:i + 2]) for i in range(0, n, 2))
+    if apre := next((i for i, x in enumerate(prese) if not _RE_A_META.match(x)), 0):   # «Ma non sapeva sputare fuoco» non apre una poesia
+        prese.insert(0, prese.pop(apre))
+    poesia = "\n\n".join("\n".join(prese[i:i + 2]) for i in range(0, n, 2))
+    dedica = "" if any(x in poesia.casefold() for x in nomi) else _dedica(domanda)
+    return f"{dedica}\n\n{poesia}" if dedica else poesia
+
+
+def intera(versi: str) -> str:
+    """La risposta a chi voleva la poesia e basta: i versi, pronti da copiare."""
+    return f"```testo\n{versi}\n```" if versi else ""
 
 
 def _dentro(risposta: str) -> tuple[int, int] | None:
@@ -211,6 +244,6 @@ def al_posto(risposta: str, versi: str) -> str:
     if not dove:
         return risposta
     if dove[0] == 0:   # tutto quello che c'era prima dei pulsanti: i versi vanno nel riquadro da copiare
-        return f"```testo\n{versi}\n```\n\n{risposta[dove[1]:].lstrip()}".rstrip()
+        return f"{intera(versi)}\n\n{risposta[dove[1]:].lstrip()}".rstrip()
     vecchia = risposta[dove[0]:dove[1]]
     return risposta[:dove[0]] + vecchia[:len(vecchia) - len(vecchia.lstrip())] + versi + vecchia[len(vecchia.rstrip()):] + risposta[dove[1]:]
