@@ -1021,7 +1021,7 @@ async def _ciclo_resta_acceso() -> None:
 
 
 # Le rotte, divise per area (stesso ordine di prima: conta per i percorsi che si somigliano).
-from . import rotte_accesso, rotte_legale, rotte_scarica, rotte_connettori, rotte_alexa, rotte_promemoria, rotte_gestione, rotte_utente, rotte_memoria, rotte_voce, rotte_media, rotte_pagamenti, rotte_account, rotte_conversazioni, rotte_code, rotte_pin, rotte_chat, rotte_team, rotte_opere, rotte_progetti  # noqa: E402
+from . import rotte_accesso, rotte_legale, rotte_scarica, rotte_connettori, rotte_alexa, rotte_promemoria, rotte_gestione, rotte_utente, rotte_memoria, rotte_voce, rotte_media, rotte_pagamenti, rotte_account, rotte_conversazioni, rotte_code, rotte_pin, rotte_chat, rotte_schermo, rotte_team, rotte_opere, rotte_progetti  # noqa: E402
 
 app.include_router(rotte_accesso.router)
 app.include_router(rotte_legale.router)
@@ -1040,6 +1040,7 @@ app.include_router(rotte_conversazioni.router)
 app.include_router(rotte_code.router)
 app.include_router(rotte_pin.router)
 app.include_router(rotte_chat.router)
+app.include_router(rotte_schermo.router)
 app.include_router(rotte_team.router)
 app.include_router(rotte_opere.router)
 app.include_router(rotte_progetti.router)

@@ -205,10 +205,10 @@ def scivola(ora: dict, voluti: dict, avanti: float) -> None:
 
 
 def racconta(passi: list, ora: float, durata: float, dice, *, pausa: float = 0.0, remoto: bool = False, uscita: str = "", davanti: str = "",
-             fatti: list | None = None, su_ferma: bool = False, elenco: bool = False, chiede: bool = False) -> dict:
+             fatti: list | None = None, su_ferma: bool = False, elenco: bool = False, chiede: bool = False, lavora: bool = False) -> dict:
     """Che cosa c'e' scritto sulla scheda. passi: il diario di Jack, [quando, frase, stato, dove]; dice(frase, *valori): la frase nella
-    lingua di chi la legge; davanti: il programma che si vede; remoto: lo schermo si vede dal telefono; uscita: «fatto», «fermato»,
-    «diretta» (ha smesso di guardare il telefono) o «»."""
+    lingua di chi la legge; davanti: il programma che si vede; remoto: lo schermo si vede dal telefono; lavora: una chat lo sta usando, anche
+    se adesso pensa; uscita: «fatto», «fermato», «diretta» (ha smesso di guardare il telefono) o «»."""
     passi = [p for p, dopo in zip(passi, [*passi[1:], None]) if p[2] != 3 or not dopo or dopo[2] != 3]   # di piu' pensieri di fila, l'ultimo
     fatti = [p[2] for p in passi if p[2] != 3] if fatti is None else fatti
     tempo = f"{int(durata) // 60}:{int(durata) % 60:02d}"
@@ -224,7 +224,7 @@ def racconta(passi: list, ora: float, durata: float, dice, *, pausa: float = 0.0
         sotto = dice("Lo schermo non si vede più") if uscita == "diretta" else dice("{} passaggi in {}", quanti, tempo) if quanti > 1 else dice("Ci ho messo {}", tempo)
         return {**c, "titolo": dice("Diretta finita" if uscita == "diretta" else "Fatto"), "sotto": sotto, "segno": "finita", "pulsante": "fatto", "tempo": "",
                 "fatti": [1 if s == 0 else s for s in fatti]}
-    if remoto and (not ultima or ora - max(ultima[0], detto[0] if detto else 0) > 30):   # guarda soltanto: Jack non sta facendo niente
+    if remoto and not lavora and (not ultima or ora - max(ultima[0], detto[0] if detto else 0) > 30):   # guarda soltanto: Jack non sta facendo niente
         c.update(titolo=dice("Schermo in diretta"), sotto=dice("Si vede sul tuo telefono"), una_riga=True, vivo=False)
     elif pausa > 0:   # il conto alla rovescia: solo quando Jack aspetta davvero che tu lasci il mouse
         c.update(titolo=dice("Il mouse è tuo"), sotto=dice("Riparto tra {} s", math.ceil(pausa)), segno="tuo", una_riga=True)

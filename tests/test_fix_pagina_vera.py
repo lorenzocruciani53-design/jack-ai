@@ -511,12 +511,15 @@ try {
   try { localStorage.setItem("jack-lingua-app", "ja"); } catch { /* niente */ }
   carica(S.lingua); carica(S.ja); window.__avviaLingua();
   const t = window.traduciTesto;
-  const DI_JACK = ["C'è una versione nuova, con le correzioni di sicurezza.", "Così la cartella di lavoro resta in ordine", "Ci vogliono 5 minuti buoni", "Le foto di Verdolini sono qui", "3 foto di 40 mega"];
+  const DI_JACK = ["C'è una versione nuova, con le correzioni di sicurezza.", "Così la cartella di lavoro resta in ordine", "Ci vogliono 5 minuti buoni", "Le foto di Verdolini sono qui", "3 foto di 40 mega",
+    "Scrivo il messaggio", "Apro la chat con Verdolini su WhatsApp", "Chiudo l'avviso", "Leggo che cosa c'è scritto"];
   const rotte = DI_JACK.filter((f) => t(f) !== f);
   ok(!rotte.length, "le parole di Jack non si traducono a pezzi", rotte.map(t));
   ok(t("1 di 3") === "3のうち1" && t("0,4 di 15 GB") === "15 GBのうち0,4 GB", "«1 di 3» sì", [t("1 di 3"), t("0,4 di 15 GB")]);
   ok(t("5 min") !== "5 min" && t("12 messaggi") !== "12 messaggi" && t("2 h 5 min") !== "2 h 5 min", "e anche i numeri con la loro parola", [t("5 min"), t("12 messaggi"), t("2 h 5 min")]);
   ok(t("Sempre a Verdolini") === "常にVerdolini", "un nome dentro una frase di Jack resta com'e'", t("Sempre a Verdolini"));
+  const COI_NOMI = ["Scrivo Relazione.docx", "Apro Chrome su PC1", "Chiudo Word", "Apro Il mio diario.docx", "Tu: il tavolo è per otto"];
+  ok(COI_NOMI.every((f) => t(f) !== f), "«Apro Chrome» si traduce, col nome com'e'", COI_NOMI.map(t));
   fine();
 } catch (e) { eccezione(e); fine(); }
 """
