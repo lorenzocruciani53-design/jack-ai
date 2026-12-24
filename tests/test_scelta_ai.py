@@ -96,10 +96,16 @@ def mai(frase, campo, prima=(), **k):
 for frase in ("Il codice mi è scaduto mentre lo scrivevo, che faccio?", "ho perso sia il telefono sia i codici di riserva", "non mi arriva il codice a sei cifre", "quale codice metto sul modulo per non pagare la visita?",
               "il codice che mi avete mandato non è valido", "Il corriere vuole il codice per lasciarmi il pacco", "che cos'è il codice etico che mi fanno firmare in ditta?", "mia zia ha cambiato il codice del suo telefono e non lo sa più",
               "genera un codice sconto per i clienti della mia pizzeria", "mi serve il codice iban di Brambilla", "la cassaforte della stanza non si apre col codice che ho messo io", "codice di sblocco della scheda, dove lo trovo?",
+              "gli ho letto il codice del programma di controllo a distanza", "genera i codici per i biglietti della lotteria del circolo", "spiegami il codice sull'etichetta del frigo", "cambia sul cartello il codice del garage da 1234 a 9087",
+              "crea un codice sconto per il mio sito", "c'è un errore nel codice della prenotazione dell'albergo", "scrivimi una mail con il codice che ho perso", "codice rosso al pronto soccorso che vuol dire?",
               "mi serve il codice swift della banca", "lo swift per ricevere soldi dalla Svizzera qual è?"):
     ver(mai(frase, campi.CODICE), f"un codice che non e' un programma: «{frase}»", campi.campo(frase))
 for frase in ("scrivimi il codice per rinominare tutte le foto di una cartella", "Potresti aggiungere dei commenti al codice?", "cosa fa questo codice?", "il codice python mi dà errore alla riga 4", "ottimizza questo codice, è troppo lento",
-              "mi scrivi il codice html di una pagina con due foto?", "mi serve il codice in swift per una app che conta i soldi"):
+              "mi scrivi il codice html di una pagina con due foto?", "mi serve il codice in swift per una app che conta i soldi",
+              # Le parole di chi entra, paga o ritira ci sono anche nei programmi: conta che cosa chiede di fare (la prima versione della regola ne perdeva due su tre).
+              "scrivimi il codice per controllare se una password è sicura", "fammi il codice per un bot telegram che manda le offerte", "scrivi il codice che genera una password a caso", "mi fai il codice di un negozio online con il carrello?",
+              "scrivi il codice per il login con email e password", "aggiungi al codice la conferma della prenotazione", "il mio codice manda la stessa email dieci volte, sistemalo", "voglio il codice di un calcolatore di sconti",
+              "puoi migliorare il codice che ordina le spedizioni?", "scusa, il codice che mi hai scritto ieri per la farmacia non parte", "c'è un errore nel codice, il cancello si apre da solo", "cambia il codice dell'abbonamento così avvisa prima della scadenza"):
     ver(campi.campo(frase) == (campi.CODICE, 2), f"un programma: «{frase}»", campi.campo(frase))
 ver(campi.campo("e adesso il codice non parte più", ["scrivimi una funzione python che ordina una lista"])[0] == campi.CODICE, "se si parlava di un programma, il codice resta quello")
 for frase in ("quanto ci vuole per rientrare nel mio account?", "quanto ci mettono i ceci secchi a cuocere?", "in quanto tempo guarisce una caviglia storta?", "ho 45 anni e parto tra 12 giorni, quanto ci vuole per il passaporto?",
