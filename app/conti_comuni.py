@@ -685,6 +685,78 @@ def _pittura(t: str) -> list[str]:
     return [f"stanza {scritto(a)}×{scritto(b)} alta {scritto(h)} metri: le pareti sono {scritto(pareti)} metri quadrati (porte e finestre comprese, da togliere) e il soffitto {scritto(a * b)}"]
 
 
+# ------------------------------------------------------------------------------------------------ quanto chiedere per un lavoro
+_UNITA_LAVORO = r"ore|ora|giorni|giorno|giornate|giornata|lezioni|lezione|incontri|incontro|sedute|seduta|turni|turno|viaggi|viaggio|uscite|uscita|interventi|intervento"
+_AL_PEZZO = r"(?: ?(?:l'or[ae]|all'ora|l'un[ao]|ciascun\w+|cadaun\w+|al giorno|a giornata|a lezione|a incontro|a seduta|a turno|/ ?h\b|/ ?ora))"
+_ORE_A = re.compile(rf"{_N} ({_UNITA_LAVORO})\b(?: di (?!\d)[a-z]+)? ?,? ?(?:a|per|x|\*|da|pagat[ae]) ?(€ ?)?{_N}( ?(?:€|euro\b))?({_AL_PEZZO})?(?! ?(?:{_UNITA_LAVORO}|minut\w+|km|%|person\w+)\b)")
+_A_ORA = re.compile(rf"(€ ?)?{_N}( ?(?:€|euro\b))?{_AL_PEZZO}[^\d?!]{{0,20}}?\bper {_N} ({_UNITA_LAVORO})\b")
+_DI_CHE = r"material\w+|pezz[oi]|ricamb\w+|trasfert\w+|viaggi\w*|benzina|spese|uscita|chiamata|attrezzatur\w+|smaltiment\w+|trasport\w+|parcheggi\w*|spedizion\w+|prodott[oi]|color[ei]|vernic\w+|legn\w+|tessut\w+"
+_IN_PIU = re.compile(rf"(?:\+|\bpiu|\be|\bcon) ?(?:altri |altre )?(?:€ ?)?{_N} ?(?:€|euro)? (?:di |per (?:i |il |la |le )?|d')?({_DI_CHE})\b")
+_IVA_SOPRA = re.compile(rf"(?:\+|\bpiu|\baggiung\w+|\bcon|\be|\bpoi) ?(?:l')?iva\b(?: ?(?:al |del |a )?{_N} ?%?)?|\biva ?(?:al |del |a )?{_N} ?%? ?(?:esclusa|a parte|da aggiungere)?(?=\W|$)|\biva (?:esclusa|a parte|da aggiungere)\b")
+_RITENUTA = re.compile(rf"\britenut\w+(?: d'acconto)?(?: (?:del |al |di )?{_N} ?%)?|{_N} ?% di ritenuta(?: d'acconto)?")
+_IL_TOTALE = re.compile(r"\bquant\w*\b|\btotale\b|\bconto\b|\bfattur\w+|\bpreventiv\w+|\bcalcol\w+")
+_NON_SI_SA = re.compile(r"\b(?:forfett\w+|cassa\b|rivalsa|inps|inail|contribut\w+|tass[ae]|irpef|al mese|a settimana|alla settimana|settimanal\w+|mensil\w+|ore al giorno|giorni (?:al|alla)\b|straordinar\w+|stipendi\w+|busta paga|"
+                        r"scont\w+|compres[ao]|inclus[ao]|rimborso|ferie|a testa|ognuno|ciascuno di|senza (?:l')?iva|scorpor\w+|imponibile|quant\w*'? ?(?:e |c'e |paghi |pago )?(?:di |l')iva)\b|"
+                        rf"\britenut\w+(?: d'acconto)? (?:di |da |= ?|: ?)?(?:€ ?)?{_N}(?! ?%)")
+_PER_LAVORO = re.compile(r"\b(?:iva|ritenut\w+|manodopera|lavor\w+|fattur\w+|preventiv\w+|client\w+|ripetizion\w+)\b")
+
+
+def _lavoro(t: str) -> list[str]:
+    """«6 ore a 35 euro l'ora piu' 180 di materiali, IVA 22, quant'e'?»: quello che si chiede a un cliente. A voce diceva «500 euro e 20», e sono 475,80 (24/12/2026).
+    Ogni numero della frase deve avere il suo posto: se ne avanza uno non si dice niente."""
+    if not _IL_TOTALE.search(t) or _NON_SI_SA.search(t) or re.search(r"\b(?:km|chilometr\w+|velocita)\b", t):
+        return []
+    usati, voci = set(), []
+    for m in _ORE_A.finditer(t):
+        if not (_PER_LAVORO.search(t) if not (m[3] or m[5]) else m[6] or _PER_LAVORO.search(t)):   # «un volo di 3 ore a 80 euro»: e' il prezzo di tutto; «2 ore a 130 all'ora»: sono chilometri
+            return []
+        usati |= {m.start(1), m.start(4)}
+        voci.append((f"{scritto(_num(m[1]))} {m[2]} a {_euro(_num(m[4]))} = {_euro(_num(m[1]) * _num(m[4]))}", _num(m[1]) * _num(m[4])))
+    for m in () if voci else _A_ORA.finditer(t):
+        if not (m[1] or m[3] or _PER_LAVORO.search(t)):
+            return []
+        usati |= {m.start(2), m.start(4)}
+        voci.append((f"{scritto(_num(m[4]))} {m[5]} a {_euro(_num(m[2]))} = {_euro(_num(m[2]) * _num(m[4]))}", _num(m[2]) * _num(m[4])))
+    for m in _IN_PIU.finditer(t):
+        if m.start(1) not in usati:
+            usati.add(m.start(1))
+            voci.append((f"{_euro(_num(m[1]))} di {m[2]}", _num(m[1])))
+    iva, trattenuta = _IVA_SOPRA.search(t), _RITENUTA.search(t)
+    quota = quota_iva = 0.0
+    if iva:
+        n = next((g for g in (1, 2) if iva[g]), 0)
+        quota_iva = _num(iva[n]) if n else 22
+        if quota_iva not in (4, 5, 10, 22):
+            return []
+        usati |= {iva.start(n)} if n else set()
+    if trattenuta:
+        n = next((g for g in (1, 2) if trattenuta[g]), 0)
+        quota = _num(trattenuta[n]) if n else 20
+        if not 0 < quota <= 50:
+            return []
+        usati |= {trattenuta.start(n)} if n else set()
+    if not voci and (iva or trattenuta):   # «un lavoro da 1.200 euro piu' IVA»
+        soldi = [m for m in _PREZZO.finditer(t) if (m.start(1) if m[1] else m.start(2)) not in usati]
+        if len(soldi) != 1 or iva and not re.match(r"\+|piu|aggiung|poi|.*(?:esclusa|a parte|da aggiungere)", iva[0]):   # «un divano da 800 euro con IVA»: e' gia' dentro
+            return []
+        m, g = soldi[0], 1 if soldi[0][1] else 2
+        usati.add(m.start(g))
+        voci.append((_euro(_num(m[g])), _num(m[g])))
+    if not voci or {m.start(1) for m in re.finditer(_N, t)} != usati:
+        return []
+    somma = sum(v for _, v in voci)
+    if trattenuta and not iva and len(voci) == 1 and re.search(r"\b(?:nett[oi]|pulit[oi]|in mano|in tasca)\b", t) and re.search(r"\b(?:vogli\w+|vorre\w+|prendern\w+|averne|restin\w+|restar\w+|arrivin\w+|che lordo|quanto lordo|di lordo|lordo devo)\b", t):
+        lordo = somma / (1 - quota / 100)
+        return [f"per averne {_euro(somma)} netti con la ritenuta del {scritto(quota)}% il compenso lordo è {_euro(lordo)} (la ritenuta è {_euro(lordo - somma)})"]
+    pezzi = ["; ".join(d for d, _ in voci) + (f": in tutto {_euro(somma)}" if len(voci) > 1 else "")]
+    if iva:
+        pezzi.append(f"IVA al {scritto(quota_iva)}% {_euro(somma * quota_iva / 100)}: totale {_euro(somma * (1 + quota_iva / 100))}")
+    if trattenuta:
+        resta = somma * (1 + quota_iva / 100 - quota / 100)
+        pezzi.append(f"ritenuta d'acconto del {scritto(quota)}% su {_euro(somma)}: {_euro(somma * quota / 100)}, quindi arrivano {_euro(resta)}")
+    return ["; ".join(pezzi)] if len(voci) > 1 or iva or trattenuta or " = " in voci[0][0] else []
+
+
 def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
     """I conti pronti per questa domanda. prima: le ultime domande dell'utente, dalla piu' recente («e se lo faccio di 30 anni?»)."""
     if not isinstance(messaggio, str) or not 5 <= len(messaggio) <= LUNGA or "```" in messaggio or "http" in messaggio:
@@ -698,6 +770,8 @@ def fatti(messaggio: str, prima: list[str] = ()) -> list[str]:
         return note
     vecchie = [_liscia(p) for p in list(prima)[:4] if isinstance(p, str) and len(p) <= LUNGA]
     if note := _uno_ha_preso_poco(t, messaggio):
+        return note
+    if note := _lavoro(t):
         return note
     note = [*_prestiti(t, vecchie), *_risparmi(t), *_tfr(t), *_rete(t), *_corpo_e_cucina(t, vecchie), *_corrente(t), *_un_po_alla_volta(t), *_solo_conti(t, vecchie)]
     return list(dict.fromkeys(note or _prezzi(t)))[:4]
@@ -714,7 +788,7 @@ def solo_il_conto(messaggio: str) -> bool:
     """La domanda e' tutta un conto, e il conto e' gia' fatto: le schede del manuale accanto («Carnevale» per il gioco dei giorni) confondono e basta."""
     if not isinstance(messaggio, str) or len(messaggio) > 300 or messaggio.count("?") > 1 or _ALTRO.search(t := _liscia(messaggio)):
         return False
-    return bool(gioco_dei_giorni(messaggio) or _equazioni(messaggio) or _uno_ha_preso_poco(t, messaggio) or fatti(messaggio) and (_solo_conti(t, []) or _prezzi(t)))
+    return bool(gioco_dei_giorni(messaggio) or _equazioni(messaggio) or _lavoro(t) and "ritenut" not in t or _uno_ha_preso_poco(t, messaggio) or fatti(messaggio) and (_solo_conti(t, []) or _prezzi(t)))
 
 
 def accanto(messaggio: str, history: list[dict] = ()) -> str:

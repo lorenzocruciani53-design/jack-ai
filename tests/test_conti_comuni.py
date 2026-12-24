@@ -87,6 +87,18 @@ for f, atteso in (("siamo in 4 a cena, 126 euro in tutto ma Marco ha preso solo 
 for f in ("siamo in 3, conto 60 euro, quanto a testa?", "Marco ha preso solo un caffè da 1 euro, era buono", "siamo in 4 e Marco ha speso solo 12 euro di benzina, 45 il casello e 126 l'albergo, quanto a testa?"):
     ver(f"qui no: {f[:40]}", not any("restano" in r for r in C.fatti(f)), C.fatti(f))
 
+# ---------------------------------------------------------------- quanto chiedere per un lavoro: ore, materiali, IVA, ritenuta
+for f, atteso in (("ho lavorato 5 ore a 30 euro l'ora più 120 di materiale, con l'iva al 22 quanto fa in tutto", "329,40 €"), ("4 ore a 28 euro l'una e 90 euro di pezzi, iva 22 esclusa quanto faccio pagare?", "246,44 €"),
+                  ("faccio 3 giorni a 180 euro al giorno più 60 di trasferta, quanto chiedo con l'iva?", "732 €"), ("preventivo: due giornate a 220 euro più 340 di materiali più iva 10", "858 €"), ("tre lezioni a 25 euro l'una quanto fa?", "75 €"),
+                  ("35 euro l'ora per 6 ore e 40 di benzina quanto chiedo?", "250 €"), ("un lavoro da 1.200 euro più iva 22, quanto fatturo?", "1.464 €"), ("500 euro di compenso occasionale, quanto mi arriva netto con la ritenuta?", "arrivano 400 €"),
+                  ("voglio 400 euro netti con ritenuta d'acconto, quanto lordo devo chiedere?", "lordo è 500 €"), ("1000 euro più iva meno ritenuta del 20%, quanto mi bonificano?", "arrivano 1.020 €")):
+    ver(f"un lavoro: {f[:60]}", atteso in " ".join(C.fatti(f)), C.fatti(f))
+for f in ("lavoro 6 ore al giorno a 8 euro l'ora, quanto prendo al mese?", "affitto una sala a 50 euro l'ora per 3 ore e 20 di pulizie, quanto?", "3 giorni a Roma con 200 euro, quanto posso spendere?", "ho un volo di 3 ore a 80 euro, quanto costa il bagaglio?",
+          "un corso di 10 lezioni a 120 euro quanto costa a lezione", "ho 3 turni da 8 ore a 9 euro l'ora, quanto prendo?", "ho avuto una ritenuta di 200 euro, quanto è il lordo?", "ho la partita iva forfettaria e un lavoro da 1000 euro più iva, quanto fatturo?",
+          "4 ore a 30 euro l'ora iva compresa quanto è l'imponibile", "quanto costa aprire la partita iva nel 2027?", "lavoro 3 giorni a 8 ore l'uno, quante ore sono?"):
+    ver(f"manca qualcosa, non si dice niente: {f[:60]}", not C._lavoro(C._liscia(f)), C._lavoro(C._liscia(f)))
+ver("l'IVA già dentro si toglie, non si aggiunge", "655,74 €" in " ".join(C.fatti("ho comprato un divano da 800 euro con iva, quanto era senza iva?")), C.fatti("ho comprato un divano da 800 euro con iva, quanto era senza iva?"))
+
 # ---------------------------------------------------------------- nella risposta intera
 davanti = []
 
@@ -103,7 +115,7 @@ asyncio.run(ai_router.chat_completion([], "se tre giorni fa era martedì che gio
 ver("nel gioco dei giorni le date vere non ci sono", davanti and "dopodomani è domenica" in davanti[0] and "2026" not in davanti[0].split("dopodomani", 1)[1], davanti[:1])
 
 da = time.perf_counter()
-for t in ("1 x " * 150, "2x+" * 200 + "=1", "(" * 300 + "x=1", "3 kg a 2 " * 60, "6, " * 200 + "media voti", "x^" * 100 + "=2", "9" * 600, "da 1 a " * 80, "5 km " * 100, "se ieri era " * 50):
+for t in ("1 x " * 150, "2x+" * 200 + "=1", "(" * 300 + "x=1", "3 kg a 2 " * 60, "6, " * 200 + "media voti", "x^" * 100 + "=2", "9" * 600, "da 1 a " * 80, "5 km " * 100, "se ieri era " * 50, "quanto 5 ore a 3 euro l'ora " * 20, "quanto + 5 euro di " * 30, "quanto con iva " * 40):
     C.fatti(t)
 ver("nessun testo strano lo ferma", time.perf_counter() - da < 2, round(time.perf_counter() - da, 2))
 print(f"\n{male} NON VANNO" if male else "\nTUTTO OK")
