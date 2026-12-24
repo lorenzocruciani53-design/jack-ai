@@ -95,6 +95,9 @@ CLASSIFICA[SMISTA] = (("super", SPENTO), ("qwen", SPENTO))
 # Chi rilegge una risposta gia' data (rilettura.py): nessuno aspetta, quindi pensa. gpt-oss e Qwen no: hanno 100 risposte al giorno, servono a chi scrive.
 RILEGGE = "rilegge"
 CLASSIFICA[RILEGGE] = (("super", ALTO), ("ultra", MEDIO))
+# E le cose che si vedono senza pensarci: gli errori d'italiano (bozze.py), se la risposta va d'accordo con le schede del manuale.
+RIGUARDA = "riguarda"
+CLASSIFICA[RIGUARDA] = (("super", SPENTO), ("gemma", SPENTO))
 # Una domanda da ragionare a fondo (ragionamento.profonda) o un lavoro lungo, qualunque sia il campo.
 A_FONDO = (("ultra", MEDIO), ("super", ALTO), ("glm", ALTO), ("oss", ALTO))
 

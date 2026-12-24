@@ -51,28 +51,30 @@ async def senza_errori(risposta: str, domanda: str) -> str:
     """La risposta con le parole sbagliate corrette. Uguale se va bene, o se adesso nessuna AI e' libera."""
     if not (messaggi := bozze.richiesta(risposta)):
         return risposta
-    await _lascia_passare(LASCIA_PASSARE / 3)
-    return bozze.applica(risposta, await ai_router._una_riga(messaggi, False, bozze.TEMPO, bozze.GETTONI), domanda)
+    try:
+        return bozze.applica(risposta, await _chiama(messaggi, False, bozze.TEMPO, bozze.GETTONI), domanda)
+    except RuntimeError:
+        return risposta
 
 
-async def _chiama(messaggi: list[dict], pensa: bool) -> str:
-    """La prima AI che risponde fra quelle che sanno rileggere (scelta_ai.RILEGGE). Se rifiuta perche' ha troppe richieste non la si segna a riposo:
-    a chi aspetta una risposta puo' servire subito dopo."""
-    await _lascia_passare(LASCIA_PASSARE)
+async def _chiama(messaggi: list[dict], pensa: bool, tempo: float = TEMPO, gettoni: int = 6000) -> str:
+    """La prima AI che risponde: chi pensa con calma (scelta_ai.RILEGGE), o una svelta per quello che si vede subito (RIGUARDA). Se rifiuta perche' ha troppe
+    richieste non la si segna a riposo: a chi aspetta una risposta puo' servire subito dopo."""
+    await _lascia_passare(LASCIA_PASSARE if pensa else LASCIA_PASSARE / 3)
     servizi = {p.id: p for p in ai_router._servizi_di_riserva()}
-    for passo in scelta_ai.scaletta(scelta_ai.RILEGGE):
+    for passo in scelta_ai.scaletta(scelta_ai.RILEGGE if pensa else scelta_ai.RIGUARDA):
         if passo.servizio not in servizi or not quote_ai.disponibile(passo.servizio, passo.modello, quote_ai.dimensione(messaggi)):
             continue
         for giro in (0, 1):
             try:
-                detto = await provider_ai.chiama(servizi[passo.servizio], messaggi, passo.modello, None, timeout=TEMPO, extra={
-                    "max_tokens": 6000, **scelta_ai.parametri(passo.servizio, passo.modello, passo.pensiero),
-                    **scelta_ai.pensa_al_massimo(passo.servizio, passo.modello, PENSA)})
+                detto = await provider_ai.chiama(servizi[passo.servizio], messaggi, passo.modello, None, timeout=tempo, extra={
+                    "max_tokens": gettoni, **scelta_ai.parametri(passo.servizio, passo.modello, passo.pensiero),
+                    **(scelta_ai.pensa_al_massimo(passo.servizio, passo.modello, PENSA) if pensa else {"temperature": 0})})
                 return provider_ai.testo_risposta(detto)
             except httpx.HTTPStatusError as exc:
                 if giro or exc.response.status_code != 429:
                     break
-                await asyncio.sleep(DI_NUOVO)
+                await asyncio.sleep(DI_NUOVO if pensa else DI_NUOVO / 4)
             except httpx.HTTPError:
                 break
     raise RuntimeError   # nessuna AI libera

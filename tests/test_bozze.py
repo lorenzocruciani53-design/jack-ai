@@ -63,10 +63,12 @@ diretta.attesa = lambda utente, chat, e, a_tutte=False: eventi.append(e)
 diretta.qualcuno_aspetta = lambda *_: False
 
 
-async def finta(messaggi, riservati=False, tempo=0, gettoni=80, calore=0):
-    chieste.append((messaggi[1]["content"], riservati))
+async def finta(messaggi, pensa, tempo=0, gettoni=0):
+    chieste.append((messaggi[1]["content"], pensa))
+    if finta.dice is None:
+        raise RuntimeError   # nessuna AI libera
     return finta.dice
-ai_router._una_riga = finta
+rilettura._chiama = finta
 storage._backend = None
 salvate = {}
 
@@ -94,7 +96,9 @@ async def tutto():
     x = await giro(detto(("carta d'identiva elettronica", "carta d'identità elettronica")))
     ver("carta d'identità elettronica" in x and eventi == [{"t": "corretta", "c": "c", "i": 1, "zitta": True}], "corretta e salvata, e la pagina lo sa senza avvisi", (x, eventi))
     x = await giro("OK")
-    ver(x == RISPOSTA and not eventi, "senza errori non succede niente", eventi)
+    ver(x == RISPOSTA and not eventi and chieste[0][1] is False, "senza errori non succede niente, e a un'AI svelta", (eventi, chieste))
+    x = await giro(None)
+    ver(x == RISPOSTA and not eventi, "nessuna AI libera: resta com'era", eventi)
     x = await giro(detto(("carta d'identiva elettronica", "carta d'identità elettronica")), cambiata=True)
     ver(x == "altro" and not eventi, "se intanto il messaggio e' cambiato non si tocca")
     ver(rilettura.parti("u", "c", 1, RISPOSTA, None) is None and rilettura.parti("u", "c", 1, RISPOSTA, None, "") is None, "chat riservata o altra lingua: non parte")
