@@ -1,0 +1,188 @@
+"""I conti semplici della domanda, fatti da un programma prima che risponda l'AI.
+
+«Quanto fa il venti per cento di centotrentacinque?»: a voce, dove la calcolatrice non c'e', un'AI ha risposto «25,25» (24/12/2026). Qui i numeri detti a parole
+diventano cifre, si riconoscono i conti che uno chiede davvero (percentuali, sconti, IVA, parti, divisioni tra persone, minuti in ore) e si danno gia' fatti.
+Solo quelli scritti per intero nella domanda: i problemi da impostare («ho 3 mele…») restano all'AI. Con date e ore fa tempo.py.
+"""
+from __future__ import annotations
+
+import math
+import re
+
+from . import strumenti
+
+_UNITA = ("", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici", "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove")
+_DECINE = ("", "", "venti", "trenta", "quaranta", "cinquanta", "sessanta", "settanta", "ottanta", "novanta")
+
+
+def _fino_a_mille() -> dict[str, int]:
+    """Come si dicono i numeri da 0 a 999, anche coi due modi di dirli («centotto» e «centootto»)."""
+    piccoli = {p: n for n, p in enumerate(_UNITA) if p}
+    for d in range(2, 10):
+        piccoli[_DECINE[d]] = d * 10
+        for u in range(1, 10):
+            piccoli[(_DECINE[d][:-1] if u in (1, 8) else _DECINE[d]) + _UNITA[u]] = d * 10 + u
+            if u == 1:
+                piccoli[_DECINE[d][:-1] + "un"] = d * 10 + 1
+    tutti = {"zero": 0, **piccoli}
+    for c in range(1, 10):
+        cento = ("" if c == 1 else _UNITA[c]) + "cento"
+        tutti[cento] = c * 100
+        for parola, n in piccoli.items():
+            tutti[cento + parola] = c * 100 + n
+            if parola[0] in "ou":
+                tutti[cento[:-1] + parola] = c * 100 + n
+    return tutti
+
+
+_NUMERI = _fino_a_mille()
+_RE_MIGLIAIA = re.compile(r"^(?:(mille)|([a-z]{3,40}?)mila)([a-z]{0,40})$")
+
+
+def _parola(p: str) -> int | None:
+    """«tremilacinquecento» -> 3500; None se non e' un numero."""
+    p = p.replace("é", "e").replace("è", "e").replace("ù", "u")
+    if (n := _NUMERI.get(p)) is not None:
+        return n
+    m = _RE_MIGLIAIA.match(p)
+    if not m:
+        return None
+    mille = 1 if m[1] else _NUMERI.get(m[2])
+    resto = _NUMERI.get(m[3]) if m[3] else 0
+    return None if mille is None or resto is None else mille * 1000 + resto
+
+
+_RE_TOKEN = re.compile(r"[a-zà-ÿ]+|\d[\d.,]*\d|\d|[^\sa-zà-ÿ\d]|\s+")
+_ARTICOLO = {"un", "uno", "una", "sei"}   # da soli quasi sempre non sono numeri: «una pizza», «sei sicuro»
+
+
+def cifre(testo: str) -> str:
+    """I numeri detti a parole, in cifre: «due virgola cinque» -> «2,5», «mille e duecento» -> «1200», «tre milioni» -> «3000000», «venti per cento» -> «20%»."""
+    pezzi = _RE_TOKEN.findall(testo.lower().replace("’", "'"))
+    fuori, i = [], 0
+    while i < len(pezzi):
+        p = pezzi[i]
+        n = _parola(p) if p.isalpha() else None
+        dopo = pezzi[i + 2] if i + 2 < len(pezzi) and pezzi[i + 1].isspace() else ""
+        per_cento = p == "cento" and len(fuori) >= 2 and fuori[-2] == "per"
+        if n is None or per_cento or p in _ARTICOLO and dopo not in ("per", "percento", "virgola", "più", "piu", "meno", "diviso", "fratto", "milione", "milioni"):
+            fuori.append(p)
+            i += 1
+            continue
+        i += 1
+        while i + 1 < len(pezzi) and pezzi[i].isspace():   # «mille e duecento», «mille duecento», «cento venti»
+            salta = 3 if pezzi[i + 1] == "e" and i + 3 < len(pezzi) else 1
+            altro = _parola(pezzi[i + salta]) if pezzi[i + salta].isalpha() else None
+            grande = 1000 if n % 1000 == 0 and n else 100 if n % 100 == 0 and n else 0
+            if altro is None or not grande or not 0 < altro < grande or pezzi[i + salta] in ("un", "uno", "una"):
+                break
+            n, i = n + altro, i + salta + 1
+        if i + 1 < len(pezzi) and pezzi[i].isspace() and pezzi[i + 1] in ("milioni", "milione", "miliardi", "miliardo"):
+            n, i = n * (10 ** 6 if pezzi[i + 1].startswith("milion") else 10 ** 9), i + 2
+        scritto = str(n)
+        if i + 3 < len(pezzi) and pezzi[i].isspace() and pezzi[i + 1] == "virgola" and pezzi[i + 3].isalpha() and (d := _parola(pezzi[i + 3])) is not None:
+            scritto, i = f"{scritto},{d}", i + 4
+            if d == 0 and i + 1 < len(pezzi) and pezzi[i].isspace() and pezzi[i + 1].isalpha() and (d := _parola(pezzi[i + 1])) is not None:   # «tre virgola zero cinque»
+                scritto, i = f"{scritto}{d}", i + 2
+        fuori.append(scritto)
+    return re.sub(r"(?<=\d) *(?:per ?cento\b|%)", "%", "".join(fuori))
+
+
+_N = r"(?<![\d.,/])(\d{1,3}(?:\.\d{3})+(?:,\d{1,4})?|\d{1,12}(?:[.,]\d{1,4})?)(?![\d/]|[.,:]\d)"
+_EURO = r"(?: ?(?:€|euro\b))?"
+_UN = r"(?:il |l'|lo |la |un |uno )?"
+_CHIEDE = r"(?:quanto (?:fa|fanno|e|viene|vale|sarebbe|fa(?:nno)? in tutto)|quant'e|calcola\w*|fammi|mi fai|risultato di|conto|somma|dimmi)"
+_VOLTE = {"la meta": 1 / 2, "meta": 1 / 2, "il doppio": 2, "il triplo": 3, "il quadruplo": 4}
+_DI_QUANTI = {"mezz": 2, "terz": 3, "quart": 4, "quint": 5, "sest": 6, "settim": 7, "ottav": 8, "non": 9, "decim": 10, "ventesim": 20, "centesim": 100}
+_SEGNI = {"per": "*", "x": "*", "×": "*", "*": "*", "moltiplicato per": "*", "piu": "+", "+": "+", "meno": "-", "-": "-", "−": "-", "diviso per": "/", "diviso": "/", "fratto": "/", ":": "/", "÷": "/", "/": "/"}
+_BELLI = {"*": "×", "/": ":", "+": "+", "-": "−"}
+_SEGNO = r"(moltiplicato per|diviso per|diviso|fratto|per|piu|meno|[x×*+−:÷/-])"
+_RE_PERCENTO_DI = re.compile(rf"{_N}% (?:di|su|dei|degli|delle|del|della|dello|sul|sui|sulle|sugli|dell'|d') ?(?:€ ?)?{_N}(?!%)")
+_RE_SCONTO_SU = re.compile(rf"\b(sconto|ribasso|riduzione|aumento|rincaro|maggiorazione) (?:del |di |pari al )?{_UN}{_N}%.{{1,30}}?\b(?:su|di|da|a) (?:\w+ ){{0,3}}?(?:€ ?)?{_N}(?!%)")
+_RE_SCONTATO = re.compile(rf"{_N}{_EURO}[^.?!\d]{{0,40}}?(?:\b(meno|scontat\w+|ribassat\w+|con (?:lo |uno )?sconto|piu|aumentat\w+|rincarat\w+|con (?:l'|un )?aumento)|([-+−])) ?(?:del |dell'|di )?{_UN}{_N}%")
+_RE_IVA = re.compile(rf"{_N}{_EURO} (?:piu |\+ ?)(?:l')?iva\b(?:[^\d?!.]{{0,12}}{_N}%)?")
+_RE_CHE_PERCENTUALE = re.compile(rf"\b(?:che|quale|quanto in) percentuale\b[^\d?!.]{{0,20}}{_N}{_EURO} (?:su|di|rispetto a) {_N}|{_N}{_EURO} (?:su|di) {_N}{_EURO}[^\d?!.]{{0,25}}\b(?:in percentuale|che percentuale)")
+_RE_PARTE = re.compile(rf"\b(?:({'|'.join(_VOLTE)})|(un|[1-9]) ({'|'.join(_DI_QUANTI)})[oi]) di (?:€ ?)?{_N}(?!%)")
+_RE_DIVISO_TRA = re.compile(rf"(?:\b(?:divid|spart)\w+ {_N}{_EURO}|{_N}{_EURO} (?:divis[oaie]|da dividere|dividere|spartit\w+|da spartire)) (?:in|tra|fra) (?:noi )?{_N}(?!%)")
+_RE_RADICE = re.compile(rf"\bradice (quadrata |cubica )?di {_N}")
+_RE_POTENZA = re.compile(rf"{_N} (al quadrato|al cubo|elevato (?:a|al|alla) \d{{1,2}}|alla (?:seconda|terza|quarta))(?! \w*metr)")
+_RE_CATENA = re.compile(rf"{_N}{_EURO}(?: ?{_SEGNO} ?{_N}{_EURO}){{1,12}}(?!%)")
+_RE_PASSO = re.compile(rf"{_N}|{_SEGNO}")
+_TEMPI = {"second": 1 / 60, "minut": 1, "or": 60, "giorn": 1440, "settiman": 10080}
+_RE_IN_TEMPO = re.compile(rf"\bquant[ie] (second|minut|or|giorn|settiman)[ie] (?:sono|fanno|ci sono in|ci stanno in|in|corrispondono a) (?:un |una |un')?{_N}? ?(second|minut|or|giorn|settiman)[ieoa]\b"
+                          rf"(?: e (?:(mezz[ao]|un quarto|3 quarti)|{_N}(?: minuti)?))?")
+
+
+def _num(t: str) -> float:
+    return float(t.replace(".", "").replace(",", ".")) if "," in t or re.fullmatch(r"\d{1,3}(?:\.\d{3})+", t) else float(t)
+
+
+def scritto(v: float, decimali: int = 2) -> str:
+    """All'italiana: 1.234,5. Due decimali, o quattro se e' un numero piccolo."""
+    if v != v or math.isinf(v):
+        return ""
+    d = decimali if abs(v) >= 1 or not v else 4
+    t = f"{round(v + (1e-9 if v > 0 else -1e-9), d):,.{d}f}".rstrip("0").rstrip(".") if d else f"{v:,.0f}"
+    return t.replace(",", "§").replace(".", ",").replace("§", ".") or "0"
+
+
+def _circa(v: float) -> str:
+    detto = scritto(v)
+    return detto if abs(_num(detto.lstrip("-")) - abs(v)) < 1e-6 else f"circa {detto}"
+
+
+def fatti(messaggio: str) -> list[str]:
+    """I conti gia' fatti, da dare all'AI. [] se la domanda non ne ha."""
+    testo = messaggio or ""
+    if not 3 <= len(testo) <= 600 or "```" in testo or "http" in testo:
+        return []
+    t = re.sub(r"\s+", " ", cifre(testo).translate(str.maketrans("àèéìòù", "aeeiou")))
+    if not re.search(r"\d", t):
+        return []
+    note: list[str] = []
+    for m in _RE_IVA.finditer(t):
+        base, quota = _num(m[1]), _num(m[2]) if m[2] else 22
+        note.append(f"{scritto(base)} più IVA al {scritto(quota)}% fa {_circa(base * (1 + quota / 100))} (l'IVA è {_circa(base * quota / 100)})")
+    for m in _RE_SCONTO_SU.finditer(t):
+        quota, base = _num(m[2]), _num(m[3])
+        giu = m[1] in ("sconto", "ribasso", "riduzione")
+        nome = "lo sconto" if giu else "l'aumento"
+        note.append(f"{scritto(base)} con {nome} del {scritto(quota)}% fa {_circa(base * (1 - quota / 100 if giu else 1 + quota / 100))} ({nome} è {_circa(base * quota / 100)})")
+    if not note:
+        for m in _RE_SCONTATO.finditer(t):
+            base, quota = _num(m[1]), _num(m[4])
+            giu = (m[2] or "").startswith(("meno", "scont", "ribass", "con lo sconto", "con uno sconto", "con sconto")) or (m[3] or "") in ("-", "−")
+            note.append(f"{scritto(base)} {'meno' if giu else 'più'} il {scritto(quota)}% fa {_circa(base * (1 - quota / 100 if giu else 1 + quota / 100))} (il {scritto(quota)}% è {_circa(base * quota / 100)})")
+    if not note:
+        for m in _RE_PERCENTO_DI.finditer(t):
+            note.append(f"il {scritto(_num(m[1]))}% di {scritto(_num(m[2]))} è {_circa(_num(m[1]) * _num(m[2]) / 100)}")
+    for m in _RE_CHE_PERCENTUALE.finditer(t):
+        a, b = _num(m[1] or m[3]), _num(m[2] or m[4])
+        if b:
+            note.append(f"{scritto(a)} su {scritto(b)} è il {_circa(a / b * 100)}%".replace("il circa", "circa il"))
+    for m in _RE_PARTE.finditer(t):
+        quanto = _VOLTE[m[1]] if m[1] else (1 if m[2] == "un" else int(m[2])) / _DI_QUANTI[m[3]]
+        note.append(f"{re.sub(r' di [^ ]*$', '', m[0]).replace('la meta', 'meta').replace('meta', 'la metà')} di {scritto(_num(m[4]))} è {_circa(_num(m[4]) * quanto)}")
+    for m in _RE_DIVISO_TRA.finditer(t):
+        if (parti := _num(m[3])):
+            note.append(f"{scritto(_num(m[1] or m[2]))} diviso {scritto(parti)} fa {_circa(_num(m[1] or m[2]) / parti)}")
+    for m in _RE_RADICE.finditer(t):
+        cubica = (m[1] or "").startswith("cub")
+        note.append(f"la radice {'cubica' if cubica else 'quadrata'} di {scritto(_num(m[2]))} è {_circa(round(_num(m[2]) ** (1 / 3 if cubica else 1 / 2), 9))}")
+    for m in _RE_POTENZA.finditer(t):
+        a = {"al quadrato": 2, "al cubo": 3, "alla seconda": 2, "alla terza": 3, "alla quarta": 4}.get(m[2]) or int(re.search(r"\d+", m[2])[0])
+        if _num(m[1]) ** min(a, 60) < 1e15:
+            note.append(f"{scritto(_num(m[1]))} elevato alla {a} fa {_circa(_num(m[1]) ** a)}")
+    for m in _RE_IN_TEMPO.finditer(t):
+        quanto = (_num(m[2]) if m[2] else 1) * _TEMPI[m[3]]
+        quanto += {"mezz": 0.5, "un quarto": 0.25, "3 quarti": 0.75}.get(m[4].rstrip("ao") if m[4] and m[4].startswith("mezz") else m[4], 0) * _TEMPI[m[3]] if m[4] else _num(m[5]) if m[5] and m[3] == "or" else 0
+        if m[1] != m[3]:
+            note.append(f"{re.sub(r'^quant[ie] [a-z]+ (?:sono|fanno|ci sono in|ci stanno in|in|corrispondono a) ', '', m[0])} = {_circa(quanto / _TEMPI[m[1]])} {m[1]}{'e' if m[1] in ('or', 'settiman') else 'i'}")
+    if not note and (re.search(rf"\b{_CHIEDE}\b", t) or _RE_CATENA.fullmatch(t.strip(" ?!.="))):
+        for m in _RE_CATENA.finditer(t):
+            passi = [(x[1], x[2]) for x in _RE_PASSO.finditer(re.sub(r"€|euro", "", m[0]))]
+            conto = " ".join(repr(_num(n)) if n else _SEGNI[s] for n, s in passi)
+            fatto = re.search(r"= (-?[\d.e+-]+)$", strumenti.calcola(conto))
+            if fatto and abs(float(fatto[1])) < 1e15:
+                note.append(f"{' '.join(scritto(_num(n), 4) if n else _BELLI[_SEGNI[s]] for n, s in passi)} = {_circa(float(fatto[1]))}")
+    return list(dict.fromkeys(note))[:4]

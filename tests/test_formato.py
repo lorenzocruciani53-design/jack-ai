@@ -192,6 +192,12 @@ S = formato.senza_copiature
 chk("un riquadro aperto e vuoto prima dei pulsanti sparisce", S("Grazie a tutti.\n\n```\n```scelta\nLo adatto?\n- Sì\n- No\n```") == "Grazie a tutti.\n\n```scelta\nLo adatto?\n- Sì\n- No\n```", S("Grazie a tutti.\n\n```\n```scelta\nLo adatto?\n- Sì\n- No\n```"))
 for intatto in ("```testo\nCiao\n```\n```suggerimenti\n- Più corto\n```", "```\nls -l\n```\n\n```suggerimenti\n- Più corto\n```", "```python\nx = 1\n```\nFatto."):
     chk(f"i blocchi giusti restano: {intatto[:20]!r}", S(intatto) == intatto, S(intatto))
+E = lambda r: formato.rifinita("quanto lo pago?", r)
+chk("i soldi hanno due cifre dopo la virgola", E("1. 1.290 × 0,65 = 838,5 €\n\n**Risultato:** 838,5 €") == "1. 1.290 × 0,65 = 838,50 €\n\n**Risultato:** 838,50 €"
+    and E("Sono 1.290,5 euro, cioe' € 12,5 al giorno.") == "Sono 1.290,50 euro, cioe' € 12,50 al giorno.", E("Sono 1.290,5 euro, cioe' € 12,5 al giorno."))
+for uguale in ("Costa 12,55 €.", "Vale 3,5 milioni di euro, circa € 3,5 milioni.", "Da 1,5 a 2,5 € al litro.", "Pesa 2,5 kg e costa 10 €.", "Usa cosi':\n\n```python\nprint('2,5 €')\n```", "Sono 1,234 €."):
+    chk("e il resto non cambia", E(uguale) == uguale, E(uguale))
+chk("anche nel testo da copiare", E("```testo\nIl totale e' 47,5 euro.\n```") == "```testo\nIl totale e' 47,50 euro.\n```", E("```testo\nIl totale e' 47,5 euro.\n```"))
 M = lambda f, r: formato.rifinita(f, r)
 GENTILE = "rendi più gentile questo messaggio per il vicino: Basta con la musica, la prossima volta chiamo i vigili"
 for r, giusta in (("```testo\nBuongiorno, vi chiedo di abbassare la musica dopo mezzanotte. Se continua, sarò costretto a chiamare i vigili.\n```", "```testo\nBuongiorno, vi chiedo di abbassare la musica dopo mezzanotte.\n```"),
@@ -215,6 +221,12 @@ for f in ("riscrivi in modo formale: ciao, ti volevo dire che domani non ce la f
     chk(f"il testo c'è già, non serve sapere niente: {f}", formato.lavora_sul_suo(f))
 for f in ("come correggere il 730 già inviato", "come si corregge un errore in una fattura", "traduci", "quando si paga il bollo?", "ho sbagliato il modello F24, come lo correggo?", "riassumi la legge 104", "come tolgo la muffa dal muro?", None):
     chk(f"qui serve: {f}", not formato.lavora_sul_suo(f))
+for f in ("correggi: Ciao Paola, non o ancora ricevuto il pacco che mi ai spedito", "traduci in inglese: Buongiorno, confermo la prenotazione per due persone", "rendi più gentile: Il tuo cane mi ha rovinato il giardino",
+          "riassumi questo testo:\nLa riunione di ieri ha deciso che il negozio chiude il lunedì e apre la domenica mattina, da marzo."):
+    chk(f"per sistemare un testo gli strumenti non servono: {f}", formato.senza_strumenti(f))
+for f in ("correggi questa mail e mandala a Marco: ciao non o capito quando arrivi domani", "traduci in inglese e fammi un pdf: Buongiorno, confermo la prenotazione per due persone", "correggi: ciao Marco non o capito quando arrivi domani, poi inviala",
+          "correggi e salvalo negli appunti: ciao non o capito a che ora vieni", "scrivi una mail al capo", "che tempo fa domani"):
+    chk(f"qui sì: {f}", not formato.senza_strumenti(f))
 for f in ("mail al comune mandata ieri, non rispondono", "messaggio a un numero che non ho in rubrica", "sms dal corriere: paga 2 euro", "mail che non arrivano su outlook", "lettera a mano o al computer?"):
     chk(f"questa no: {f}", campi.campo(f, [])[1] < 2 or campi.campo(f, [])[0] != campi.TESTO, campi.campo(f, []))
 for r, giusta in (("```Oggetto: Richiesta disdetta\n\nBuongiorno,\nvorrei disdire.\n\nGrazie.```", "```testo\nOggetto: Richiesta disdetta\n\nBuongiorno,\nvorrei disdire.\n\nGrazie.\n```"), ("```testo Ciao Marco, ci vediamo alle 8.```", "```testo\nCiao Marco, ci vediamo alle 8.\n```"),

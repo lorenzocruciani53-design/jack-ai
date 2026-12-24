@@ -55,6 +55,10 @@ intera = peso(SISTEMA, TUTTI)
 istr, nomi, tt = dieta_di("ciao")
 chk("un saluto: nessuno strumento, un quinto del peso", not nomi and peso(istr, tt) < intera / 4, (nomi, peso(istr, tt), intera))
 chk("«grazie mille», «ok perfetto»: anche", not dieta_di("grazie mille!")[1] and not dieta_di("ok perfetto")[1])
+# Per «correggi: Ciao Paola…» un'AI ha creato quattro file uguali (24/12/2026).
+_da_sistemare = [{"role": "system", "content": SISTEMA}, {"role": "user", "content": "correggi: Ciao Paola, non o ancora ricevuto il pacco che mi ai spedito"}]
+chk("un testo solo da sistemare: nessuno strumento", dieta.richiesta(_da_sistemare, TUTTI, False, True)[1] is None and dieta.richiesta(_da_sistemare, TUTTI, False, False)[1], dieta.richiesta(_da_sistemare, TUTTI, False, True)[1])
+chk("un file di solo testo si crea a chi chiede un file", dieta.VUOLE_UN_FILE.search("salvalo in un file txt") and dieta.VUOLE_UN_FILE.search("voglio scaricarlo") and not dieta.VUOLE_UN_FILE.search("correggi: Ciao Paola, come stai?"))
 domanda_di_jack = [{"role": "user", "content": "devo chiamare il dentista"},
                    {"role": "assistant", "content": "Vuoi che ti crei un promemoria per domani alle 9?"}]
 chk("«ok» a una domanda di Jack non è un saluto: gli strumenti ci sono", "crea_promemoria" in dieta_di("ok", prima=domanda_di_jack)[1])

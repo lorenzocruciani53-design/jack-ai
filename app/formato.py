@@ -124,7 +124,8 @@ com'e': quello che non sai si gira con parole che vanno bene lo stesso («al pi�
 dato senza cui il testo non sta in piedi: un nome, un importo, una data. In una storia o in una favola invece i nomi li inventi tu: mai parentesi.
 Dopo il blocco niente altro, a meno che manchi un dato importante: allora una frase.""",
     campi.TRADUZIONE: """Prima riga: solo la traduzione, la piu' naturale, tutta in grassetto.
-Poi, solo se cambia il senso, una riga con la sfumatura o l'alternativa.""",
+Poi niente altro: niente sinonimi, varianti o consigli di stile. Una riga in piu' solo se l'ha chiesta (come si pronuncia, quando si usa, che cosa si risponde) \
+o se la frase puo' voler dire due cose diverse e la traduzione cambia.""",
     campi.RIASSUNTO: """Prima riga: il succo, in una frase.
 Poi da 3 a 6 punti «- **Argomento:** ...» con i numeri e le date che contano (se l'utente ha detto quanti, quelli), scritti come nel testo: un anno, un mese \
 o un nome che li' non c'e' non si aggiunge.
@@ -215,7 +216,7 @@ _PROPOSTE = ("\nIn fondo a tutto, un blocco che comincia con ```suggerimenti e f
 
 # Una frase da tradurre va in grassetto, una mail in un blocco da copiare: lo si decide qui, perche' ogni AI lo decide a modo suo.
 _TRADUZIONE_LUNGA = """Subito la traduzione, la piu' naturale, in un blocco che comincia con ```testo e finisce con ```, con gli stessi a capo.
-Dopo il blocco, solo se cambia il senso, una riga con la sfumatura o l'alternativa."""
+Dopo il blocco niente altro: una riga solo se l'ha chiesta, o se una frase puo' voler dire due cose diverse e la traduzione cambia."""
 
 
 # Correggere non e' scrivere: con il modulo di chi scrive una mail le AI piccole riscrivevano il messaggio da capo, o rispondevano a chi
@@ -264,6 +265,20 @@ def lavora_sul_suo(domanda: str, history: list[dict] = ()) -> bool:
     return isinstance(domanda, str) and (da_correggere(domanda) and bool(_SUO_TESTO.search(domanda)) or da_riscrivere(domanda, history) or bool(_SOLO_QUESTO.search(domanda)))
 
 
+# Correggere o riscrivere un testo che c'e' gia' si fa scrivendo: con gli strumenti davanti, per una mail da correggere un'AI ha creato quattro file (24/12/2026).
+_ANCHE_ALTRO = re.compile(r"\b(?:mand|invi|sped|salv|file\b|pdf\b|word\b|excel|power ?point|scaric|stamp|allegat|ricord|promemori|calendar|agenda|immagin|foto|disegn|cerc|online|registr|memorizz|segna|"
+                          r"whatsapp|telegram|sms\b|presentazion|document|link|sito|apri|aggiung|chiama)")
+_POI_FAI = re.compile(r"\b(?:mand|invi|spedisci|salv|stamp|scaric)\w*l[aoie]\b|\bfammi\w* (?:anche |poi )?(?:un |il )?(?:file|pdf|word|documento)\b|\b(?:in|come) (?:un )?(?:pdf|word|file|documento)\b")
+
+
+def senza_strumenti(domanda: str, history: list[dict] = ()) -> bool:
+    """Vuole solo il suo testo sistemato: niente file, ricerche o promemoria. «Correggi questa mail e mandala a Marco» invece li vuole."""
+    if not lavora_sul_suo(domanda, history):
+        return False
+    comando = campi._piatto(re.split(r"[:\n«\"“]", domanda, maxsplit=1)[0][:300])
+    return not _ANCHE_ALTRO.search(comando) and not _POI_FAI.search(campi._piatto(domanda[-200:]))
+
+
 # «Rendilo piu' gentile»: le minacce restavano anche dicendo all'AI di toglierle («se continua, saro' costretto a chiamare i vigili», 24/12/2026).
 _RE_PIU_GENTILE = re.compile(r"\b(?:piu (?:gentil|educat|cortes|calm|pacat|tranquill|diplomatic|morbid|dolc|affettuos)\w+|meno (?:arrabbiat|aggressiv|dur|brusc|secc|cattiv|minaccios)\w+)")
 _RE_MA_DECISO = re.compile(r"\bma (?:\w+ ){0,3}(?:ferm|decis|seri|chiar|risolut|dett)\w+|\b(?:lascia|tieni|mantieni|senza togliere)\b.{0,40}\b(?:avviso|minacc\w+|avvocato|conseguenz\w+)")
@@ -295,9 +310,24 @@ def senza_minacce(domanda: str, risposta: str) -> str:
     return nuova if len(re.sub(r"```\w*", "", nuova).split()) >= 6 else risposta
 
 
+# «Risultato: 838,5 €»: il conto e' giusto, ma i soldi si scrivono con due cifre (24/12/2026, un conto su tre). Il codice non si tocca, e nemmeno «da 1,5 a 2,5 €».
+_RE_UN_DECIMALE = re.compile(r"(?<![\d.,])(\d{1,12}(?:\.\d{3}){0,3},\d)(?=\s?(?:€|euro\b))|(€\s?\d{1,12}(?:\.\d{3}){0,3},\d)(?![\d.,]|\s?(?:mil|mrd|mln|k\b))")
+_RE_FINO_A = re.compile(r"\d,\d(?:\s?€)?\s?(?:a|e|o|-|–)\s?$")
+
+
+def _centesimi(testo: str) -> str:
+    if not isinstance(testo, str) or "€" not in testo and "euro" not in testo:
+        return testo
+    pezzi = testo.split("```")
+    for i, pezzo in enumerate(pezzi):
+        if i % 2 == 0 or re.match(r"(?:testo|text|txt)?[ \t]*\n", pezzo):
+            pezzi[i] = _RE_UN_DECIMALE.sub(lambda m: m[0] if _RE_FINO_A.search(pezzo[max(0, m.start() - 12):m.start()]) else m[0] + "0", pezzo)
+    return "```".join(pezzi)
+
+
 def rifinita(domanda: str, risposta: str) -> str:
-    """La risposta finita, senza quello che l'AI ci ha lasciato e non doveva: i pezzi del modulo, le minacce, il «No» davanti a un si'."""
-    return prima_parola(domanda, senza_minacce(domanda, senza_copiature(risposta)))
+    """La risposta finita, senza quello che l'AI ci ha lasciato e non doveva: i pezzi del modulo, le minacce, il «No» davanti a un si', «838,5 €»."""
+    return _centesimi(prima_parola(domanda, senza_minacce(domanda, senza_copiature(risposta))))
 
 
 _RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s++(?P<prima>[^→\n]{1,160}?)\s*+(?:→|[-=]>)\s*+(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")

@@ -1,5 +1,6 @@
 """Le poesie in rima (app/rime.py): quando servono, se fanno rima, e come si rifanno. Uso: python tests/test_rime.py"""
 import json
+import asyncio
 import os
 import re
 import sys
@@ -35,28 +36,72 @@ chk(f"su {len(schede)} frasi di tutti i giorni non scatta mai", not [f for f in 
 for a, b, s in (("cuore", "amore", 1), ("anni", "affanni", 1), ("felicità", "papà", 1), ("allegria", "poesia", 1), ("gloria", "storia", 1), ("sguardi", "speciali", 0), ("caminetto", "sicura", 0), ("salute", "accanto", 0), ("te", "perché", 1), ("mio", "zio", 1),
                 ("mia", "allegria", 1), ("bene", "insieme", 0), ("sei", "miei", 1), ("cuor", "amor", 1), ("più", "tu", 1), ("lei", "vorrei", 1), ("neve", "lieve", 1), ("casa", "casa", 0)):
     chk(f"{a}/{b}: {'rima' if s else 'niente rima'}", rime._rima(rime._coda(a), rime._coda(b)) == bool(s), (rime._coda(a), rime._coda(b)))
-chk("le coppie suggerite fanno rima davvero", all(rime._rima(*map(rime._coda, c.split("/"))) for c in rime.COPPIE.split(", ")), [c for c in rime.COPPIE.split(", ") if not rime._rima(*map(rime._coda, c.split("/")))])
-
 BRUTTA = "Ottanta candeline accese oggi,\nnonna Pina, il cuore ti dice:\n\nottant'anni di mani e di sguardi,\ndi abbracci e di giorni speciali,\ndi storie accanto al caminetto,\ndi dolci fatti con mano sicura.\n\nAuguri, nonna Pina: ogni anno\nti porti ancora pace e salute."
 BELLA = "Ottanta candeline sulla torta,\nnonna Pina, è l'amore che importa:\nhai fatto festa per tutti questi anni,\nasciugando pianti e piccoli affanni.\n\nOggi tocca a noi farti una carezza,\nrestituirti un po' di dolcezza:\nresta con noi, col tuo bel sorriso,\nche porta il sole su ogni viso."
 chk("una poesia senza rime si vede", rime.quanta(BRUTTA) < 0.3, rime.stonati(BRUTTA))
 chk("una con le rime anche", rime.quanta(BELLA) == 1, rime.stonati(BELLA))
 chk("anche a rime alternate", rime.quanta("Nel bosco c'è una stella\nche brilla sul giardino,\nè piccola ma bella\ne scalda ogni bambino.") == 1)
 CHIEDE = "poesia in rima per la nonna Pina che compie 80 anni"
-r = rime.da_rifare(CHIEDE, BRUTTA)
-chk("se le rime mancano si chiede di rifarla, dicendo quali versi", r and "caminetto" in r[1]["content"] and "Pina" in r[1]["content"] and "strofe di 4 versi" in r[1]["content"])
-chk("se ci sono, no", rime.da_rifare(CHIEDE, BELLA) == [] and rime.da_rifare("scrivi una mail", BRUTTA) == [] and rime.da_rifare(CHIEDE, None) == [])
-chk("dentro il riquadro da copiare si cambia solo il testo", rime.scegli(CHIEDE, f"```testo\n{BRUTTA}\n```\n\nVuoi che la accorci?", BELLA) == f"```testo\n{BELLA}\n```\n\nVuoi che la accorci?")
-chk("se la nuova perde la nonna Pina resta quella di prima", rime.scegli(CHIEDE, BRUTTA, BELLA.replace("nonna Pina", "cara nonna")) == BRUTTA)
-chk("e se non fa rima meglio, pure", rime.scegli(CHIEDE, BRUTTA, BRUTTA.replace("salute", "gioia")) == BRUTTA and rime.scegli(CHIEDE, BRUTTA, "") == BRUTTA)
+chk("se le rime mancano si rifa'", rime.da_rifare(CHIEDE, BRUTTA) and rime.da_rifare(CHIEDE, f"```testo\n{BRUTTA}\n```\n\nVuoi che la accorci?"))
+chk("se ci sono, o non le voleva, no", not rime.da_rifare(CHIEDE, BELLA) and not rime.da_rifare("scrivi una mail", BRUTTA) and not rime.da_rifare(CHIEDE, None) and not rime.da_rifare("un sonetto per mia moglie", BRUTTA))
+chk("se ci ha scritto dentro le prove, si'", rime.da_rifare(CHIEDE, BELLA + "\n\nOggi ti diciamo grazie… no.\nRiprendo con un'altra coppia"))
+
+GREZZE = ["[Rosa / cosa]\nTanti auguri, nonna Rosa,\nsei per noi una bella cosa,\n\n[cuore / grande]\nCucini con amore,\nhai un cuore grande.\n\n3. [festa / testa]\n**oggi in casa è grande festa**\nbalza il cuore e gira la testa",
+          "Ecco le coppie:\n\nIl tuo sorriso è come il sole,\nvale più di mille parole.\n\nTra le pentole e i fornelli\nci hai cresciuto forti e belli;\n\nIl sonno è vicino, chiudi gli occhi,\ndentro i tuoi occhi.\n\nQuesta non va bene. Riprovo\ncon un altro bell'uovo"]
+AUGURI = "poesia in rima per la nonna Rosa che compie 80 anni"
+buone = rime.coppie_buone(AUGURI, GREZZE)
+chk("si tengono solo le coppie che fanno rima", [c.split("\n")[1] for c in buone] == ["sei per noi una bella cosa.", "balza il cuore e gira la testa.", "vale più di mille parole.", "ci hai cresciuto forti e belli."], buone)
+chk("ogni coppia comincia con la maiuscola e finisce col punto", buone and buone[1].startswith("Oggi in casa") and all(c[-1] in ".!?" for c in buone))
+versi = rime.scelte(AUGURI, buone, "1, 4, 3, 2")
+chk("si mettono nell'ordine scelto, a strofe di quattro", versi.split("\n\n") == [f"{buone[0]}\n{buone[3]}", f"{buone[2]}\n{buone[1]}"], versi)
+chk("se chi sceglie tace, le prime; se il nome manca, si rimette", rime.scelte(AUGURI, buone, "") and "Rosa" in rime.scelte("due versi per nonna Rosa in rima", buone, "3"))
+for f, d in (("auguri in rima per i 18 anni di mia nipote Sara che ha preso la patente", "Per mia nipote Sara"), ("poesia in rima per la zia Teresa che va in pensione", "Per la zia Teresa"), ("due versi in rima per le nozze di Giulio e Anna", "Per Giulio e Anna"),
+             ("filastrocca di natale per i bimbi dell'asilo", ""), ("scrivi una poesia per i 60 anni di mio padre Aldo, che ama la pesca", "Per mio padre Aldo")):
+    chk(f"la dedica: {f}", rime._dedica(f) == d, rime._dedica(f))
+SENZA_NOME = ["Ma il sole torna ogni mattino,\ne scalda anche il giardino.", "Nel cielo brilla una stella,\nla tua festa è la più bella."]
+chk("se nessun verso dice il nome lo dice la dedica, e non si comincia con «Ma»", rime.scelte("breve poesia in rima per la zia Teresa", SENZA_NOME, "1, 2") == "Per la zia Teresa\n\n" + SENZA_NOME[1] + "\n" + SENZA_NOME[0], rime.scelte("breve poesia in rima per la zia Teresa", SENZA_NOME, "1, 2"))
+for f, s in (("poesia in rima per la zia Teresa che va in pensione dopo 38 anni", True), ("scrivi una filastrocca in rima sul gatto Romeo", True), ("poesia in rima per papà e dammi un'idea per il regalo", False), ("fammi una poesia in rima e mandala a Marco", False),
+             ("una filastrocca in rima, poi salvala in un pdf", False), ("poesia in rima con un disegno", False), ("un sonetto per Anna", False), ("che differenza c'è tra rima baciata e alternata", False)):
+    chk(f"la poesia e basta: {f}", rime.sola(f) == s, rime.sola(f))
+chk("la poesia pronta è un testo da copiare", rime.intera("Uno.\nDue.") == "```testo\nUno.\nDue.\n```" and rime.intera("") == "")
+chk("con poche coppie la poesia e' piu' corta, con una sola resta quella di prima", rime.scelte(AUGURI, buone[:3], "").count("\n") == 3 and rime.scelte(AUGURI, buone[:1], "") == "" and rime.scelte("due versi in rima per la maestra", buone[:1], "") == buone[0])
+chk("chi sceglie vede la richiesta e le coppie", AUGURI in rime.quale(AUGURI, buone)[1]["content"] and "\n4.\n" in rime.quale(AUGURI, buone)[1]["content"] and "4 numeri" in rime.quale(AUGURI, buone)[1]["content"])
+chk("dentro il riquadro da copiare si cambia solo il testo", rime.al_posto(f"```testo\n{BRUTTA}\n```\n\nVuoi che la accorci?", versi) == f"```testo\n{versi}\n```\n\nVuoi che la accorci?")
+chk("se il riquadro non c'era lo si mette", rime.al_posto(f"{BRUTTA}\n\n```suggerimenti\n- Falla più corta\n```", versi) == f"```testo\n{versi}\n```\n\n```suggerimenti\n- Falla più corta\n```", rime.al_posto(f"{BRUTTA}\n\n```suggerimenti\n- Falla più corta\n```", versi))
+chk("senza versi nuovi resta quella di prima", rime.al_posto(BRUTTA, "") == BRUTTA)
+for f, n in (("due versi in rima per la maestra", 1), ("poesia in rima di 12 versi per Marco", 6), ("una poesia in rima di tre strofe", 6), ("breve poesia in rima per papà", 2), (AUGURI, 4), ("filastrocca di 40 versi", 8)):
+    chk(f"{f}: {n} coppie", rime.quante_coppie(f) == n, rime.quante_coppie(f))
+for f in ("un acrostico in rima su LUCA", "un sonetto per mia moglie", "poesia in rima alternata per la nonna", "scrivi una canzone in rima per mia figlia", "scrivi una poesia in rima in inglese per la mia ragazza", "filastrocca in napoletano per mio nipote"):
+    chk(f"a coppie non si fa: {f}", rime.chieste(f) and not rime.semplice(f) and "baciata" not in rime.nota(f), (rime.chieste(f), rime.semplice(f)))
 nota = formato.nota(CHIEDE, campi.TESTO)
-chk("prima di scrivere sa come si fa", "a due a due" in nota and "cuore/amore" in nota and "a due a due" not in formato.nota("scrivi una mail al capo", campi.TESTO) and "a due a due" not in formato.nota(CHIEDE, campi.TRADUZIONE))
+chk("prima di scrivere sa come si fa", "rima baciata" in nota and "rima" not in formato.nota("scrivi una mail al capo", campi.TESTO) and "rima" not in formato.nota(CHIEDE, campi.TRADUZIONE))
 sorgente = Path("app/ai_router.py").read_text("utf-8")
-chk("collegato alla risposta", re.search(r"rime\.da_rifare\(chiesto, content\)", sorgente) and "rime.scegli(chiesto, content," in sorgente)
+chk("collegato alla risposta", 'stato["versi"] = asyncio.create_task(_coppie_di_versi(' in sorgente and "rime.da_rifare(chiesto, content)" in sorgente and "versi_e_basta and (poesia := await _poesia(stato))" in sorgente)
+
+
+async def _giro(proposte, detto, scritta=""):
+    from app import ai_router
+    chiamate = []
+    async def finta(messaggi, *a, **k):
+        chiamate.append(messaggi[1]["content"][:60]); return detto
+    async def gia_pronte():
+        return proposte
+    vera, ai_router._una_riga = ai_router._una_riga, finta
+    try:
+        return await ai_router._poesia({"chiesto": AUGURI, "versi": asyncio.create_task(gia_pronte())}, scritta), len(chiamate)
+    finally:
+        ai_router._una_riga = vera
+
+
+TANTE = "\n\n".join(buone)
+fatta, volte = asyncio.run(_giro([TANTE], "2, 1, 3, 4"))
+chk("con abbastanza coppie la poesia e' pronta, con una domanda sola", fatta.startswith("```testo\n") and rime.quanta(fatta) == 1 and volte == (1 if len(buone) > rime.quante_coppie(AUGURI) else 0), (fatta, volte))
+chk("con poche la scrive l'AI", asyncio.run(_giro([buone[0]], ""))[0] == "" and asyncio.run(_giro([""], ""))[0] == "")
+chk("e se la sua non fa rima, i versi buoni vanno al posto dei suoi", rime.quanta(asyncio.run(_giro([TANTE], "", f"Ecco:\n\n```testo\n{BRUTTA}\n```"))[0]) == 1)
 
 da = time.perf_counter()
 for x in ("a" * 9000, "in rima " * 1000, "poesia per " * 900, "scrivi " * 1300 + "poesia", "a\n" * 4000, "io ia " * 1500 + "\n" + "ia " * 2000):
-    rime.chieste(x), rime.quanta(x), rime.da_rifare("poesia in rima", x)
+    rime.chieste(x), rime.quanta(x), rime.da_rifare("poesia in rima", x), rime.coppie_buone(x, [x]), rime.quante_coppie(x)
 chk("veloce anche coi testi strani", time.perf_counter() - da < 1.5, round(time.perf_counter() - da, 2))
 
 print("tutto ok" if ok else "QUALCOSA NON VA")

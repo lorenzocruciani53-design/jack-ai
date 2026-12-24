@@ -115,6 +115,8 @@ _SU_JACK = ("COSA SAI FARE", "Impostazioni (ingranaggio", "L'app: se la chiudono
 _NON_AL_SALUTO = ("RICERCA SUL WEB", "CONTI, ORA", "LINK, MEMORIA", "COME RAGIONI", "MEMORIA AUTOMATICA", "PULSANTI SOTTO",
                   "RAGIONAMENTO", "Limiti veri", "Non inventare funzioni", "Se ti viene chiesto di accedere")
 _NOVITA_CON_DATA = re.compile(r"^[A-ZÀ-Ý][^\n:.]{3,60}\(\d{1,2}/\d{1,2}[^)]*\)")   # «IDEA → APP ONLINE (18/12): ...»
+# Un file di solo testo a chi non ha chiesto un file: il testo si legge e si copia nella risposta.
+VUOLE_UN_FILE = re.compile(r"(?i)\bfiles?\b|\btxt\b|\bword\b|\bexcel\b|\bpdf\b|\bdocument|\bfoglio\b|\bcsv\b|\bscaric|\bstamp|\bsalv|\besport|\bconvert|\ballegat|\bappunti\b")
 _NOME_STRUMENTO = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
 
 _CONTROLLO = "(Controllo automatico di Jack"
@@ -294,12 +296,12 @@ def istruzioni(testo: str, parole: str, tenuti: set[str], tutti: set[str], su_ja
     return "\n\n".join(restano)
 
 
-def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = False) -> tuple[list[dict], list[dict] | None]:
-    """La stessa richiesta, a dieta. I messaggi e gli strumenti dati non si toccano: torna una copia leggera."""
+def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = False, senza: bool = False) -> tuple[list[dict], list[dict] | None]:
+    """La stessa richiesta, a dieta. I messaggi e gli strumenti dati non si toccano: torna una copia leggera. senza: basta scrivere (formato.senza_strumenti)."""
     if not tools or not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str):
         return messages, tools
     saluto = e_un_saluto(messages)
-    scelti = [] if saluto else scegli(messages, tools)
+    scelti = [] if saluto or senza and not _rimandato(messages) else scegli(messages, tools)
     tutti, tenuti, parole = {_nome(t) for t in tools}, {_nome(t) for t in scelti}, domanda(messages)
     testo = istruzioni(messages[0]["content"], parole, tenuti, tutti, su_jack, saluto,
                        gia_in_uso(messages) | per_la_domanda(parole, tutti))

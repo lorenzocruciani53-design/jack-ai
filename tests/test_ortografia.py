@@ -43,6 +43,13 @@ chk(f"in {len(schede)} pezzi del manuale, scritti giusti, non trova niente", not
 
 nota = o.nota("correggi: volevo sapere se c'è l'ho fatta, mi a detto che non centra. E' tardi")
 chk("la nota dice prima e dopo, con parole intere", all(x in nota for x in ("«c'è l'ho» → «ce l'ho»", "«mi a detto» → «mi ha detto»", "«non centra» → «non c'entra»", "«E' tardi» → «È tardi»")), nota)
+for f, giusta in (("gli o già detto che non vengo", "gli ho già detto che non vengo"), ("io o fatto la spesa e o preso il pane", "io ho fatto la spesa e ho preso il pane"), ("il pacco che mi ai spedito", "il pacco che mi hai spedito"),
+                  ("non a mai detto niente, non anno ancora risposto", "non ha mai detto niente, non hanno ancora risposto"), ("l'orario del ufficio e del hotel", "l'orario dell'ufficio e dell'hotel"), ("al ospedale nel ultimo mese", "all'ospedale nell'ultimo mese"),
+                  ("il amico di quel uomo", "l'amico di quell'uomo"), ("dei amici nei ultimi giorni", "degli amici negli ultimi giorni"), ("i miei collegi, una altra volta", "i miei colleghi, un'altra volta")):
+    chk(f"si corregge: {f}", o.correggi(f) == giusta, o.correggi(f))
+for f in ("io o Renato veniamo sabato", "ieri o sabato, non ricordo", "bisogna pensare che ai dati ci tengo", "ai amici", "dai andiamo", "la batteria del iPhone", "i collegi universitari", "manda una email a Marta",
+          "Hola, el libro del amor que compré para las niñas, pero bueno", "Il avait froid et je vous dis que les amis sont là", "the cat is in the garden and it is for you, nn"):
+    chk(f"non si tocca: {f}", o.correggi(f) == f, o.correggi(f))
 chk("senza errori niente nota", o.nota("correggi: ci vediamo domani") == "" == o.nota("") == o.nota(None))
 
 CHIEDE = "correggi: volevo sapere se c'è l'ho fatta a superare l'esame"
