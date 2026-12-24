@@ -85,6 +85,8 @@ _QUALITA = ("On a card with three buttons shown while Jack copies the user's pho
 _ATTESA = "On a card where Jack, in the middle of a job, asks the user to choose or to allow something. "
 _ERRORE = "Short message in Jack, an assistant that uses the user's computer, about something that did not work. "
 NOTE = {
+    "{} di {}": "Only ever between two numbers: «1 of 3» (step 1 of 3).",
+    "{} da {} s": "«3 × 10 s»: {0} videos, each {1} seconds long.",
     "Siti, app e giochi": "Section title on Jack's website: the things Jack can create for you — «Websites, apps and games».",
     "Gli dici cosa vuoi. Scegli fra tre bozze.": "Big title on Jack's website. «You tell him (Jack, the assistant) what you want. You choose from three drafts (of a website)».",
     "Tocca quella che ti piace.": "Under three drafts of a website: «Tap the one (the draft) you like».",
