@@ -2887,7 +2887,7 @@ async def chat_completion(
     # Dosi, scadenze, leggi, rimedi che non funzionano: i fatti controllati del manuale, se la domanda ne parla (23/12/2026).
     dal_manuale, sicure, forse = "", [], []
     lettera = lettere.con_regole(chiesto) and not (sulle_chat or sul_suo)   # «scrivimi la disdetta della RC auto»: non serve, e va detto prima di scriverla
-    lettera_nota, dillo = lettere.quale(chiesto) if lettera else None, ""   # una delle piu' chieste: scheda e frase sono gia' scelte
+    lettera_nota, dillo, giusto = lettere.quale(chiesto) if lettera else None, "", ""   # una delle piu' chieste: scheda e frase sono gia' scelte
     if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or riservata or contestato or privata or ordine and not lettera or sul_suo)
             and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get() or campi.e_un_saluto(chiesto) or conti_detti.solo_un_conto(chiesto) or conti_comuni.solo_il_conto(chiesto))):
         if lettera_nota:
@@ -2899,8 +2899,9 @@ async def chat_completion(
                 sicure, forse = manuale.scelte(lettere.di_cosa_parla(chiesto), history, vocale)
             sicure = emergenze.con_la_sua(chiesto, sicure, bool(history))
         dal_manuale = manuale.testo(sicure) + (lettere.accanto(dillo if vocale else "") if lettera and sicure and (vocale or not dillo) else "")
-        if lettera and sicure and premesse.da_per_vero(chiesto):   # «con un mese di preavviso, tanto basta, no?»: la frase in cima diceva sei mesi, e la lettera uno
-            dal_manuale += premesse.SE_NON_E_COSI
+        giusto, nel_testo = lettere.preavviso(lettera_nota, chiesto, adesso_da_lui.date())   # «con un mese di preavviso, tanto basta, no?»: anche nella lettera sono sei mesi
+        if lettera and sicure and (nel_testo or premesse.da_per_vero(chiesto)):
+            dal_manuale += nel_testo or premesse.SE_NON_E_COSI
     # «Un invito per il 31 giugno», «cerco una ragazza sotto i 30 anni per il bar»: quello che non torna si dice prima (premesse.py, 24/12/2026).
     storte = premesse.trova(chiesto, adesso_da_lui.date()) if (isinstance(user_message, str) and domanda is None and in_italia and not (image_data_url or video_frames or sul_suo or luogo_pc or progetto_codice
                                                                                                                               or _IN_LAVORO.get() or _MANO.get())) else []
@@ -3297,7 +3298,7 @@ async def chat_completion(
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
-        "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "storte": storte, "accanto": certi, "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
+        "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "accanto": certi, "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
         "conv_protetta": conv_protetta, "privata": privata,
         "vocale": vocale,
         "progetto_codice": progetto_codice,
@@ -6235,7 +6236,7 @@ def _chiudi(stato: dict, testo: str) -> dict:
         content = correzioni.sistema(content, stato["chiesto"])
     if not voce:
         content = pagamenti_detti.fuori_posto(stato.get("chiesto"), content)
-        content = lettere.con_la_frase(formato.rifinita(stato.get("chiesto"), content), stato.get("dillo") or "")
+        content = lettere.col_preavviso(lettere.con_la_frase(formato.rifinita(stato.get("chiesto"), content), stato.get("dillo") or ""), stato.get("preavviso") or "")
         content = premesse.con_la_frase(content, stato.get("storte") or [], stato.get("campo") == campi.TESTO)
     if stato.get("normale") and not voce:
         # «= 26,7» quando fa 26,8, «venerdì 26» quando il 26 e' sabato: li rifa' un programma (23/12/2026). A voce sono gia' stati detti.
