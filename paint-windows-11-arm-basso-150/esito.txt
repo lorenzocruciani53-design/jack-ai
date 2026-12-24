@@ -1,0 +1,101 @@
+Windows-11-10.0.26200-SP0 ARM64 3.12.10
+Microsoft.Paint 11.2609.441.0
+risoluzione 1920 x 1080 esito 0
+ingrandimento 150 esito (0, 0, [0, 0, 3])
+schermo 1920 x 1080
+davanti: 'Search'
+davanti: 'Program Manager'
+finestre aperte prima: hosted-compute-agent: C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent 
+D:\a\jack-ai\jack-ai\scripts\pc_finti\prova_paint.py:163: DeprecationWarning: mss.mss is deprecated and will be removed in a future release; use mss.MSS instead
+  with mss.mss() as s:
+Paint installato: True
+   0.1  Apro un foglio nuovo in Paint
+pulsanti: {'matita': ('Pencil', 'Button', 394, 131), 'colori': ('Edit colors', 'Button', 1579, 161), 'colore1': ('Color 1: Black', 'RadioButton', 1142, 132), 'contagocce': ('Color picker', 'Button', 454, 192)}
+senza guardare i nomi: {'matita': ('Pencil', 394, 131), 'colori': ('Edit colors', 1579, 161), 'colore1': ('Color 1: Black', 1142, 132), 'contagocce': ('Color picker', 454, 192)} gli stessi
+  15.0  Guardo i particolari della foto
+foglio pronto (920, 544) aperto: True in 2.4 s
+foglio (868, 544) strisce sotto il bordo: []
+  25.9  Faccio l'abbozzo
+  28.1  Faccio l'abbozzo
+  31.6  Guardo i particolari della foto
+        finora 32.0 s: punti 766, linee 122, colori 1.5 s
+        piano in 2.9 s: 245 colori, 12248 tratti, 2567 alzate, 2.6 minuti previsti (velocita' 1.96, un colore 0.106 s)
+  34.8  Dipingo i particolari: 0%, manca circa 3 minuti
+  36.9  Dipingo i particolari: 0%, manca circa 3 minuti
+  39.0  Dipingo i particolari: 1%, manca circa 3 minuti
+  41.3  Dipingo i particolari: 3%, manca circa 3 minuti
+  44.0  Dipingo i particolari: 4%, manca circa 2 minuti
+  46.2  Dipingo i particolari: 6%, manca circa 2 minuti
+  48.4  Dipingo i particolari: 7%, manca circa 2 minuti
+  51.2  Dipingo i particolari: 9%, manca circa 2 minuti
+  53.9  Dipingo i particolari: 10%, manca circa 2 minuti
+  56.4  Dipingo i particolari: 12%, manca circa 2 minuti
+  58.7  Dipingo i particolari: 13%, manca circa 2 minuti
+  61.4  Dipingo i particolari: 15%, manca circa 2 minuti
+  63.6  Dipingo i particolari: 16%, manca circa 2 minuti
+  67.2  Dipingo i particolari: 18%, manca circa 2 minuti
+  69.6  Dipingo i particolari: 19%, manca circa 2 minuti
+  72.1  Dipingo i particolari: 21%, manca circa 2 minuti
+  74.9  Dipingo i particolari: 23%, manca circa 2 minuti
+  77.2  Dipingo i particolari: 25%, manca circa 2 minuti
+        fino al colore 87/245: 45.4 s; tratti 33.2 s (previsti 17.6: punti 7272, linee 664), colori 11.1 s (88, 126 ms l'uno, ripresi 1), controlli 1.0 s; ripassati 1, pausa 0.0005, attese 0, foglio rimesso 0
+  80.2  Dipingo i particolari: 27%, manca circa 2 minuti
+  82.6  Dipingo i particolari: 28%, manca circa 2 minuti
+  84.8  Dipingo i particolari: 30%, manca circa 2 minuti
+  86.9  Dipingo i particolari: 34%, manca circa 2 minuti
+  89.0  Dipingo i particolari: 36%, manca circa 2 minuti
+  91.5  Dipingo i particolari: 37%, manca circa 2 minuti
+  93.6  Dipingo i particolari: 39%, manca circa 2 minuti
+  96.3  Dipingo i particolari: 40%, manca circa 2 minuti
+  98.8  Dipingo i particolari: 42%, manca circa 2 minuti
+ 101.1  Dipingo i particolari: 43%, manca circa un minuto
+ 104.5  Dipingo i particolari: 44%, manca circa un minuto
+ 106.6  Dipingo i particolari: 46%, manca circa un minuto
+ 108.8  Dipingo i particolari: 47%, manca circa un minuto
+ 111.4  Dipingo i particolari: 49%, manca circa un minuto
+ 114.0  Dipingo i particolari: 51%, manca circa un minuto
+ 116.4  Dipingo i particolari: 52%, manca circa un minuto
+ 118.8  Dipingo i particolari: 54%, manca circa un minuto
+ 121.1  Dipingo i particolari: 56%, manca circa un minuto
+ 123.6  Dipingo i particolari: 57%, manca circa un minuto
+ 126.6  Dipingo i particolari: 59%, manca circa un minuto
+ 129.2  Dipingo i particolari: 60%, manca circa un minuto
+ 131.6  Dipingo i particolari: 62%, manca circa un minuto
+        fino al colore 167/245: 54.2 s; tratti 44.5 s (previsti 23.4: punti 8490, linee 967), colori 8.7 s (81, 108 ms l'uno, ripresi 2), controlli 0.9 s; ripassati 2, pausa 0.0005, attese 0, foglio rimesso 0
+ 134.4  Dipingo i particolari: 63%, manca circa un minuto
+ 137.0  Dipingo i particolari: 65%, manca circa un minuto
+ 140.0  Dipingo i particolari: 67%, manca circa un minuto
+ 142.3  Dipingo i particolari: 68%, manca meno di un minuto
+ 144.7  Dipingo i particolari: 70%, manca meno di un minuto
+ 147.1  Dipingo i particolari: 71%, manca meno di un minuto
+ 150.8  Dipingo i particolari: 73%, manca meno di un minuto
+ 153.5  Dipingo i particolari: 74%, manca meno di un minuto
+ 155.8  Dipingo i particolari: 76%, manca meno di un minuto
+ 158.4  Dipingo i particolari: 77%, manca meno di un minuto
+ 160.5  Dipingo i particolari: 79%, manca meno di un minuto
+ 163.0  Dipingo i particolari: 81%, manca meno di un minuto
+ 165.7  Dipingo i particolari: 82%, manca meno di un minuto
+ 168.2  Dipingo i particolari: 84%, manca meno di un minuto
+ 170.5  Dipingo i particolari: 86%, manca meno di un minuto
+ 174.4  Dipingo i particolari: 89%, manca meno di un minuto
+ 176.5  Dipingo i particolari: 90%, manca meno di un minuto
+ 178.9  Dipingo i particolari: 92%, manca meno di un minuto
+ 181.4  Dipingo i particolari: 93%, manca meno di un minuto
+ 184.2  Dipingo i particolari: 95%, manca meno di un minuto
+ 187.1  Dipingo i particolari: 97%, manca meno di un minuto
+ 189.2  Dipingo i particolari: 98%, manca meno di un minuto
+        fino al colore 245/245: 56.8 s; tratti 45.7 s (previsti 25.7: punti 11048, linee 941), colori 9.3 s (81, 115 ms l'uno, ripresi 5), controlli 1.9 s; ripassati 26, pausa 0.0005, attese 0, foglio rimesso 0
+tavolozza tolta: True in 4.1 s, il foglio ora e' (868, 544) voluto (868, 544)
+Disegno finito in Paint, qualita' veloce: 259 colori, 12568 tratti col mouse, in 3 min 15 s; il foglio e' 868x544 px. Colori della foto, misurati sui pixel: viola 30% (al centro 41%), blu 34%, nero 25%, arancione 5% (al centro 13%). Non e' ancora salvato: resta aperto in Paint.
+a due passi (sfocate un po'), differenza dalla foto su 255: [1.22, 1.18, 1.24]
+colori 259 tratti 12568 pixel ripassati 26 velocita' 1.84
+mira, colonne (da qui in poi, il mouse di quanto piu' in la'): [(0, 0), (661, 1)]
+mira, righe (da qui in poi, il mouse di quanto piu' in la'): [(0, 0), (473, 1)]
+strisce non controllate: []
+dalla tavolozza: True pausa del contagocce 0.03 un colore 0.112 s
+ripassati (dal colore, al colore, quanti, pausa): [(32, 36, 1, 0.0005), (134, 137, 1, 0.0005), (172, 175, 3, 0.0005), (196, 199, 18, 0.0005), (206, 209, 3, 0.0005)] 5
+differenza media dalla foto, su 255: [3.83, 3.79, 3.85]
+salvato {'testo': "Disegno salvato (controllato: il file c'è): C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\jacksalvanj0nk03u\\Macchina arancione.png.", 'file': ['C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\jacksalvanj0nk03u\\Macchina arancione.png'], 'cartella': 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\jacksalvanj0nk03u'}
+file (868, 544) copia (868, 544) diversi in None
+rimasti nelle Immagini: []
+TUTTO BENE

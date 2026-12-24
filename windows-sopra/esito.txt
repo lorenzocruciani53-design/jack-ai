@@ -1,0 +1,78 @@
+
+--- Il PC finto
+win32 schermi: [(0, 0, 1024, 768), (1024, 0, 1280, 800)]
+OK   Jack puo' usare questo PC
+finestra Prova Alfa {'y': 60, 'cosa': 'pronta', 'dpi': 96, 'x': 60}
+
+--- Secondo monitor sopra (0, -1080, 1920x1080, 100%)
+monitor finto: (0, 0) (0, 0, [0, 0, 3]) {'nome': '\\\\.\\DISPLAY2', 'testo': 'Virtual Display Driver', 'attivo': True, 'principale': False, 'zona': (0, -1080, 1920, 1080)}
+schermi: [(0, 0, 1024, 768), (0, -1080, 1920, 1080)]
+OK   sopra: il PC finto ha due schermi
+finestra Prova Beta {'y': -880, 'cosa': 'pronta', 'dpi': 96, 'x': 300}
+OK   sopra: porta davanti la finestra
+OK   sopra: fa la foto
+OK   sopra: fotografa lo schermo 2, dove sta la finestra
+OK   sopra: nella foto c'e' la finestra
+OK   sopra: il clic cade nel punto giusto
+OK   sopra: doppio clic
+OK   sopra: clic destro
+OK   sopra: trascina da un punto all'altro
+OK   sopra: legge pulsanti e campi
+OK   sopra: preme il pulsante «Conta»
+OK   sopra: clicca nel campo
+OK   sopra: scrive nel campo
+OK   sopra: accenti e piu' righe
+OK   sopra: seleziona, copia, cancella, incolla coi tasti
+OK   sopra: scorre l'elenco
+OK   sopra: legge le scritte
+OK   sopra: clicca su una scritta letta
+OK   sopra, finestra sul principale: porta davanti la finestra
+OK   sopra, finestra sul principale: fa la foto
+OK   sopra, finestra sul principale: fotografa lo schermo 1, dove sta la finestra
+OK   sopra, finestra sul principale: nella foto c'e' la finestra
+OK   sopra, finestra sul principale: il clic cade nel punto giusto
+OK   sopra, finestra sul principale: doppio clic
+OK   sopra, finestra sul principale: clic destro
+OK   sopra, finestra sul principale: trascina da un punto all'altro
+OK   sopra, finestra sul principale: legge pulsanti e campi
+OK   sopra, finestra sul principale: preme il pulsante «Conta»
+OK   sopra, finestra sul principale: clicca nel campo
+OK   sopra, finestra sul principale: scrive nel campo
+OK   sopra, finestra sul principale: accenti e piu' righe
+OK   sopra, finestra sul principale: seleziona, copia, cancella, incolla coi tasti
+OK   sopra, finestra sul principale: scorre l'elenco
+OK   sopra, finestra sul principale: legge le scritte
+OK   sopra, finestra sul principale: clicca su una scritta letta
+     LENTO 3.3 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.2 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.8 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.8 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 4.5 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.6 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.6 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.7 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.8 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.8 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.9 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+OK   sopra: due chat insieme finiscono tutte e due
+OK   sopra: nessuna scrive nella finestra dell'altra
+OK   sopra: nessuna scritta persa
+     38.9 s per 12 scritture
+OK   sopra, dal telefono: il telefono vede lo schermo
+OK   sopra, dal telefono: quello con la finestra dove Jack lavora
+OK   sopra, dal telefono: ed e' lo schermo com'e' davvero
+OK   sopra, dal telefono: intanto che Jack lavora il telefono riceve sempre
+OK   sopra, dal telefono: coi soli pezzi cambiati resta uguale allo schermo vero
+OK   sopra, dal telefono: e ha mandato solo quelli
+OK   sopra, dal telefono: si vedono i clic di Jack
+OK   sopra, dal telefono: il puntatore e' dov'e' davvero
+OK   sopra, dal telefono: guardarlo non rallenta Jack
+     la prima immagine in 0.10 s; un clic 1.47 s, guardato 1.41; 15 pezzi, 4 KB
+OK   sopra, dal telefono: Jack passa all'altro schermo e il telefono lo segue
+OK   sopra, dal telefono: e anche li' e' lo schermo com'e' davvero
+OK   sopra, dal telefono: finito il lavoro non resta niente in memoria
+
+Tempi (media, massimo, quante): {'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 3), 'finestre': (1.0, 1.6, 4), 'guarda': (0.4, 0.8, 6), 'clicca': (1.4, 2.1, 14), 'trascina': (0.7, 0.7, 2), 'elementi': (0.4, 0.4, 2), 'clicca_elemento': (1.0, 1.4, 5), 'scrivi_testo': (0.6, 0.6, 5), 'premi_tasti': (0.7, 1.1, 8), 'scorri': (0.7, 0.7, 2), 'testo': (0.2, 0.2, 2), 'fine': (0.0, 0.0, 3), 'nuova (due chat insieme)': (0.0, 0.0, 12), 'finestre (due chat insieme)': (3.5, 4.5, 12), 'clicca_elemento (due chat insieme)': (1.6, 2.4, 12), 'scrivi_testo (due chat insieme)': (0.6, 0.6, 12), 'fine (due chat insieme)': (0.0, 0.0, 12)}
+::notice title=Tempi::{'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 3), 'finestre': (1.0, 1.6, 4), 'guarda': (0.4, 0.8, 6), 'clicca': (1.4, 2.1, 14), 'trascina': (0.7, 0.7, 2), 'elementi': (0.4, 0.4, 2), 'clicca_elemento': (1.0, 1.4, 5), 'scrivi_testo': (0.6, 0.6, 5), 'premi_tasti': (0.7, 1.1, 8), 'scorri': (0.7, 0.7, 2), 'testo': (0.2, 0.2, 2), 'fine': (0.0, 0.0, 3), 'nuova (due chat insieme)': (0.0, 0.0, 12), 'finestre (due chat insieme)': (3.5, 4.5, 12), 'clicca_elemento (due chat insieme)': (1.6, 2.4, 12), 'scrivi_testo (due chat insieme)': (0.6, 0.6, 12), 'fine (due chat insieme)': (0.0, 0.0, 12)}
+
+51 riuscite su 51

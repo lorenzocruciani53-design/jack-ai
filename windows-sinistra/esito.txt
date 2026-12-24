@@ -1,0 +1,118 @@
+
+--- Il PC finto
+win32 schermi: [(0, 0, 1024, 768), (1024, 0, 1280, 800)]
+OK   Jack puo' usare questo PC
+finestra Prova Alfa {'y': 60, 'cosa': 'pronta', 'dpi': 96, 'x': 60}
+
+--- Secondo monitor a sinistra (-1920, 0, 1920x1080, 100%)
+monitor finto: (0, 0) (0, 0, [0, 0, 3]) {'nome': '\\\\.\\DISPLAY2', 'testo': 'Virtual Display Driver', 'attivo': True, 'principale': False, 'zona': (-1920, 0, 1920, 1080)}
+schermi: [(0, 0, 1024, 768), (-1920, 0, 1920, 1080)]
+OK   a sinistra: il PC finto ha due schermi
+finestra Prova Beta {'y': 200, 'cosa': 'pronta', 'dpi': 96, 'x': -1620}
+OK   a sinistra: porta davanti la finestra
+OK   a sinistra: fa la foto
+OK   a sinistra: fotografa lo schermo 2, dove sta la finestra
+OK   a sinistra: nella foto c'e' la finestra
+OK   a sinistra: il clic cade nel punto giusto
+OK   a sinistra: doppio clic
+OK   a sinistra: clic destro
+OK   a sinistra: trascina da un punto all'altro
+OK   a sinistra: legge pulsanti e campi
+OK   a sinistra: preme il pulsante «Conta»
+OK   a sinistra: clicca nel campo
+OK   a sinistra: scrive nel campo
+OK   a sinistra: accenti e piu' righe
+OK   a sinistra: seleziona, copia, cancella, incolla coi tasti
+OK   a sinistra: scorre l'elenco
+OK   a sinistra: legge le scritte
+OK   a sinistra: clicca su una scritta letta
+OK   a sinistra, finestra sul principale: porta davanti la finestra
+OK   a sinistra, finestra sul principale: fa la foto
+OK   a sinistra, finestra sul principale: fotografa lo schermo 1, dove sta la finestra
+OK   a sinistra, finestra sul principale: nella foto c'e' la finestra
+OK   a sinistra, finestra sul principale: il clic cade nel punto giusto
+OK   a sinistra, finestra sul principale: doppio clic
+OK   a sinistra, finestra sul principale: clic destro
+OK   a sinistra, finestra sul principale: trascina da un punto all'altro
+OK   a sinistra, finestra sul principale: legge pulsanti e campi
+OK   a sinistra, finestra sul principale: preme il pulsante «Conta»
+OK   a sinistra, finestra sul principale: clicca nel campo
+OK   a sinistra, finestra sul principale: scrive nel campo
+OK   a sinistra, finestra sul principale: accenti e piu' righe
+OK   a sinistra, finestra sul principale: seleziona, copia, cancella, incolla coi tasti
+OK   a sinistra, finestra sul principale: scorre l'elenco
+OK   a sinistra, finestra sul principale: legge le scritte
+OK   a sinistra, finestra sul principale: clicca su una scritta letta
+     LENTO 3.2 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.1 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.7 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.6 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.7 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.6 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.6 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.6 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.7 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.7 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.6 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+OK   a sinistra: due chat insieme finiscono tutte e due
+OK   a sinistra: nessuna scrive nella finestra dell'altra
+OK   a sinistra: nessuna scritta persa
+     37.1 s per 12 scritture
+OK   a sinistra, dal telefono: il telefono vede lo schermo
+OK   a sinistra, dal telefono: quello con la finestra dove Jack lavora
+OK   a sinistra, dal telefono: ed e' lo schermo com'e' davvero
+OK   a sinistra, dal telefono: intanto che Jack lavora il telefono riceve sempre
+OK   a sinistra, dal telefono: coi soli pezzi cambiati resta uguale allo schermo vero
+OK   a sinistra, dal telefono: e ha mandato solo quelli
+OK   a sinistra, dal telefono: si vedono i clic di Jack
+OK   a sinistra, dal telefono: il puntatore e' dov'e' davvero
+OK   a sinistra, dal telefono: guardarlo non rallenta Jack
+     la prima immagine in 0.09 s; un clic 1.50 s, guardato 1.34; 14 pezzi, 3 KB
+OK   a sinistra, dal telefono: Jack passa all'altro schermo e il telefono lo segue
+OK   a sinistra, dal telefono: e anche li' e' lo schermo com'e' davvero
+OK   a sinistra, dal telefono: finito il lavoro non resta niente in memoria
+
+--- Foto di uno schermo scelto, finestra a cavallo, monitor staccato
+OK   foto dello schermo 1 con davanti una finestra del 2: il clic va sull'1
+OK   schermo 3: dice che ce ne sono due
+finestra Prova Cavallo {'y': 420, 'cosa': 'pronta', 'dpi': 96, 'x': -590}
+OK   a cavallo dei due schermi: porta davanti la finestra
+OK   a cavallo dei due schermi: fa la foto
+OK   a cavallo dei due schermi: nella foto c'e' la finestra
+OK   a cavallo dei due schermi: il clic cade nel punto giusto
+OK   a cavallo dei due schermi: doppio clic
+OK   a cavallo dei due schermi: clic destro
+OK   a cavallo dei due schermi: trascina da un punto all'altro
+OK   a cavallo dei due schermi: legge pulsanti e campi
+OK   a cavallo dei due schermi: preme il pulsante «Conta»
+OK   a cavallo dei due schermi: clicca nel campo
+OK   a cavallo dei due schermi: scrive nel campo
+OK   a cavallo dei due schermi: accenti e piu' righe
+OK   a cavallo dei due schermi: seleziona, copia, cancella, incolla coi tasti
+OK   a cavallo dei due schermi: scorre l'elenco
+OK   a cavallo dei due schermi: legge le scritte
+OK   a cavallo dei due schermi: clicca su una scritta letta
+OK   preme un pulsante sull'altro schermo senza muovere il mouse
+Windows fatal exception: code 0x80010108
+
+Thread 0x00000978 (most recent call first):
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\threading.py", line 355 in wait
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\queue.py", line 171 in get
+  File "D:\a\jack-ai\jack-ai\app\pc_testo.py", line 194 in _gira
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\threading.py", line 1012 in run
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\threading.py", line 1075 in _bootstrap_inner
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\threading.py", line 1032 in _bootstrap
+
+Thread 0x00001378 (most recent call first):
+  File "D:\a\jack-ai\jack-ai\scripts\pc_finti\schermi_win.py", line 52 in metti
+  File "D:\a\jack-ai\jack-ai\scripts\pc_finti\prova.py", line 595 in stacca
+  File "D:\a\jack-ai\jack-ai\scripts\pc_finti\prova.py", line 788 in main
+  File "D:\a\jack-ai\jack-ai\scripts\pc_finti\prova.py", line 843 in <module>
+staccato: [(0, 0, 1024, 768)]
+OK   monitor staccato dopo la foto: non clicca a caso
+OK   e poi ritrova la finestra sullo schermo rimasto
+
+Tempi (media, massimo, quante): {'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 8), 'finestre': (0.9, 1.5, 9), 'guarda': (0.3, 0.6, 12), 'clicca': (1.3, 2.1, 20), 'trascina': (0.7, 0.7, 3), 'elementi': (0.4, 0.4, 3), 'clicca_elemento': (0.9, 1.4, 7), 'scrivi_testo': (0.6, 0.6, 7), 'premi_tasti': (0.7, 1.1, 12), 'scorri': (0.7, 0.7, 3), 'testo': (0.1, 0.1, 3), 'fine': (0.0, 0.0, 5), 'nuova (due chat insieme)': (0.0, 0.0, 12), 'finestre (due chat insieme)': (3.3, 3.7, 12), 'clicca_elemento (due chat insieme)': (1.5, 1.6, 12), 'scrivi_testo (due chat insieme)': (0.6, 0.6, 12), 'fine (due chat insieme)': (0.0, 0.0, 12), 'finestra_leggi': (0.8, 0.8, 1), 'finestra_usa': (0.6, 0.6, 1)}
+::notice title=Tempi::{'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 8), 'finestre': (0.9, 1.5, 9), 'guarda': (0.3, 0.6, 12), 'clicca': (1.3, 2.1, 20), 'trascina': (0.7, 0.7, 3), 'elementi': (0.4, 0.4, 3), 'clicca_elemento': (0.9, 1.4, 7), 'scrivi_testo': (0.6, 0.6, 7), 'premi_tasti': (0.7, 1.1, 12), 'scorri': (0.7, 0.7, 3), 'testo': (0.1, 0.1, 3), 'fine': (0.0, 0.0, 5), 'nuova (due chat insieme)': (0.0, 0.0, 12), 'finestre (due chat insieme)': (3.3, 3.7, 12), 'clicca_elemento (due chat insieme)': (1.5, 1.6, 12), 'scrivi_testo (due chat insieme)': (0.6, 0.6, 12), 'fine (due chat insieme)': (0.0, 0.0, 12), 'finestra_leggi': (0.8, 0.8, 1), 'finestra_usa': (0.6, 0.6, 1)}
+
+72 riuscite su 72

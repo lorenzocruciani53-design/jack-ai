@@ -1,0 +1,78 @@
+
+--- Il PC finto
+win32 schermi: [(0, 0, 1024, 768), (1024, 0, 1280, 800)]
+OK   Jack puo' usare questo PC
+finestra Prova Alfa {'y': 60, 'cosa': 'pronta', 'dpi': 96, 'x': 60}
+
+--- Secondo monitor grande, a sinistra, ingrandito (-2560, 100, 2560x1440, 150%)
+monitor finto: (0, 0) (0, 0, [-1, 0, 4]) {'nome': '\\\\.\\DISPLAY2', 'testo': 'Virtual Display Driver', 'attivo': True, 'principale': False, 'zona': (-2560, 100, 2560, 1440)}
+schermi: [(0, 0, 1024, 768), (-2560, 100, 2560, 1440)]
+OK   grande, a sinistra, ingrandito: il PC finto ha due schermi
+finestra Prova Beta {'y': 300, 'cosa': 'pronta', 'dpi': 96, 'x': -2260}
+OK   grande, a sinistra, ingrandito: porta davanti la finestra
+OK   grande, a sinistra, ingrandito: fa la foto
+OK   grande, a sinistra, ingrandito: fotografa lo schermo 2, dove sta la finestra
+OK   grande, a sinistra, ingrandito: nella foto c'e' la finestra
+OK   grande, a sinistra, ingrandito: il clic cade nel punto giusto
+OK   grande, a sinistra, ingrandito: doppio clic
+OK   grande, a sinistra, ingrandito: clic destro
+OK   grande, a sinistra, ingrandito: trascina da un punto all'altro
+OK   grande, a sinistra, ingrandito: legge pulsanti e campi
+OK   grande, a sinistra, ingrandito: preme il pulsante «Conta»
+OK   grande, a sinistra, ingrandito: clicca nel campo
+OK   grande, a sinistra, ingrandito: scrive nel campo
+OK   grande, a sinistra, ingrandito: accenti e piu' righe
+OK   grande, a sinistra, ingrandito: seleziona, copia, cancella, incolla coi tasti
+OK   grande, a sinistra, ingrandito: scorre l'elenco
+OK   grande, a sinistra, ingrandito: legge le scritte
+OK   grande, a sinistra, ingrandito: clicca su una scritta letta
+OK   grande, a sinistra, ingrandito, finestra sul principale: porta davanti la finestra
+OK   grande, a sinistra, ingrandito, finestra sul principale: fa la foto
+OK   grande, a sinistra, ingrandito, finestra sul principale: fotografa lo schermo 1, dove sta la finestra
+OK   grande, a sinistra, ingrandito, finestra sul principale: nella foto c'e' la finestra
+OK   grande, a sinistra, ingrandito, finestra sul principale: il clic cade nel punto giusto
+OK   grande, a sinistra, ingrandito, finestra sul principale: doppio clic
+OK   grande, a sinistra, ingrandito, finestra sul principale: clic destro
+OK   grande, a sinistra, ingrandito, finestra sul principale: trascina da un punto all'altro
+OK   grande, a sinistra, ingrandito, finestra sul principale: legge pulsanti e campi
+OK   grande, a sinistra, ingrandito, finestra sul principale: preme il pulsante «Conta»
+OK   grande, a sinistra, ingrandito, finestra sul principale: clicca nel campo
+OK   grande, a sinistra, ingrandito, finestra sul principale: scrive nel campo
+OK   grande, a sinistra, ingrandito, finestra sul principale: accenti e piu' righe
+OK   grande, a sinistra, ingrandito, finestra sul principale: seleziona, copia, cancella, incolla coi tasti
+OK   grande, a sinistra, ingrandito, finestra sul principale: scorre l'elenco
+OK   grande, a sinistra, ingrandito, finestra sul principale: legge le scritte
+OK   grande, a sinistra, ingrandito, finestra sul principale: clicca su una scritta letta
+     LENTO 3.3 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.4 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.9 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.9 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.9 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.8 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.6 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.6 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.7 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+     LENTO 3.6 s: finestre (due chat insieme) {'porta_davanti': 'Prova Alfa'}
+     LENTO 3.7 s: finestre (due chat insieme) {'porta_davanti': 'Prova Beta'}
+OK   grande, a sinistra, ingrandito: due chat insieme finiscono tutte e due
+OK   grande, a sinistra, ingrandito: nessuna scrive nella finestra dell'altra
+OK   grande, a sinistra, ingrandito: nessuna scritta persa
+     38.2 s per 12 scritture
+OK   grande, a sinistra, ingrandito, dal telefono: il telefono vede lo schermo
+OK   grande, a sinistra, ingrandito, dal telefono: quello con la finestra dove Jack lavora
+OK   grande, a sinistra, ingrandito, dal telefono: ed e' lo schermo com'e' davvero
+OK   grande, a sinistra, ingrandito, dal telefono: intanto che Jack lavora il telefono riceve sempre
+OK   grande, a sinistra, ingrandito, dal telefono: coi soli pezzi cambiati resta uguale allo schermo vero
+OK   grande, a sinistra, ingrandito, dal telefono: e ha mandato solo quelli
+OK   grande, a sinistra, ingrandito, dal telefono: si vedono i clic di Jack
+OK   grande, a sinistra, ingrandito, dal telefono: il puntatore e' dov'e' davvero
+OK   grande, a sinistra, ingrandito, dal telefono: guardarlo non rallenta Jack
+     la prima immagine in 0.10 s; un clic 1.51 s, guardato 1.38; 15 pezzi, 4 KB
+OK   grande, a sinistra, ingrandito, dal telefono: Jack passa all'altro schermo e il telefono lo segue
+OK   grande, a sinistra, ingrandito, dal telefono: e anche li' e' lo schermo com'e' davvero
+OK   grande, a sinistra, ingrandito, dal telefono: finito il lavoro non resta niente in memoria
+
+Tempi (media, massimo, quante): {'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 3), 'finestre': (1.0, 1.4, 4), 'guarda': (0.4, 0.8, 6), 'clicca': (1.4, 2.0, 14), 'trascina': (0.8, 0.8, 2), 'elementi': (0.4, 0.4, 2), 'clicca_elemento': (1.0, 1.4, 5), 'scrivi_testo': (0.6, 0.6, 5), 'premi_tasti': (0.8, 1.1, 8), 'scorri': (0.7, 0.7, 2), 'testo': (0.1, 0.2, 2), 'fine': (0.0, 0.0, 3), 'nuova (due chat insieme)': (0.0, 0.0, 12), 'finestre (due chat insieme)': (3.4, 3.9, 12), 'clicca_elemento (due chat insieme)': (1.5, 1.7, 12), 'scrivi_testo (due chat insieme)': (0.6, 0.6, 12), 'fine (due chat insieme)': (0.0, 0.0, 12)}
+::notice title=Tempi::{'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 3), 'finestre': (1.0, 1.4, 4), 'guarda': (0.4, 0.8, 6), 'clicca': (1.4, 2.0, 14), 'trascina': (0.8, 0.8, 2), 'elementi': (0.4, 0.4, 2), 'clicca_elemento': (1.0, 1.4, 5), 'scrivi_testo': (0.6, 0.6, 5), 'premi_tasti': (0.8, 1.1, 8), 'scorri': (0.7, 0.7, 2), 'testo': (0.1, 0.2, 2), 'fine': (0.0, 0.0, 3), 'nuova (due chat insieme)': (0.0, 0.0, 12), 'finestre (due chat insieme)': (3.4, 3.9, 12), 'clicca_elemento (due chat insieme)': (1.5, 1.7, 12), 'scrivi_testo (due chat insieme)': (0.6, 0.6, 12), 'fine (due chat insieme)': (0.0, 0.0, 12)}
+
+51 riuscite su 51

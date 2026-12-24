@@ -1,0 +1,5 @@
+CompletedProcess(args=['pwsh', '-NoProfile', '-Command', "$c=(Get-AuthenticodeSignature 'D:\\a\\_temp\\monitor\\MttVDD.cat'); $c.Status; $c.SignerCertificate.Subject; $s=New-Object Security.Cryptography.X509Certificates.X509Store('TrustedPublisher','LocalMachine'); $s.Open('ReadWrite'); $s.Add($c.SignerCertificate); $s.Close()"], returncode=0, stdout='Valid\nCN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US\n', stderr='')
+dispositivo Root\MttVDD
+installato 1 0 riavvio 0
+{'nome': '\\\\.\\DISPLAY1', 'testo': 'Microsoft Hyper-V Video', 'attivo': True, 'principale': True, 'zona': (0, 0, 1024, 768)}
+{'nome': '\\\\.\\DISPLAY2', 'testo': 'Virtual Display Driver', 'attivo': True, 'principale': False, 'zona': (1024, 0, 1280, 800)}

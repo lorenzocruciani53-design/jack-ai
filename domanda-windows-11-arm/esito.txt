@@ -1,0 +1,59 @@
+davanti: 'Search'
+davanti: 'Program Manager'
+finestre aperte prima: hosted-compute-agent: C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent 
+risoluzione 1920 x 1080 esito 0
+ingrandimento 125 esito (0, 0, [0, 0, 3])
+schermo 1920 x 1080
+schermo 1920 1080 ingrandito 1.25 sys.getwindowsversion(major=10, minor=0, build=26200, platform=2, service_pack='')
+
+--- nelle foto dello schermo che guarda Jack la scheda non c'e'
+D:\a\jack-ai\jack-ai\scripts\pc_finti\prova_domanda.py:83: DeprecationWarning: mss.mss is deprecated and will be removed in a future release; use mss.MSS instead
+  with mss.mss() as s:
+OK   la scheda si accende
+OK   si vede il programma che c'e' sotto, come se lei non ci fosse
+OK   e poi se ne va
+
+--- la scheda da sola: cosa sta facendo
+OK   la scheda si accende
+OK   finche' il mouse non lo prendi tu, i clic passano sotto la scheda: li' Jack deve poter lavorare
+OK   un clic di Jack dove sta la scheda arriva alla finestra sotto
+OK   e se capita sul pulsante non si ferma da solo
+OK   nemmeno con l'Esc che preme lui per chiudere un menu
+OK   portandoci sopra il mouse la scheda si puo' toccare
+     la scheda, mentre lavora, usa il 9% di un processore
+
+--- la domanda: i clic fatti da un programma non valgono
+OK   la scheda si apre e diventa la domanda
+     dopo 0.37 s
+OK   un clic simulato su «Aggiorna» non vale, e non finisce nella finestra sotto
+OK   nemmeno uno mandato di nascosto alla finestra
+OK   se intanto Jack muove il mouse per un altro lavoro, i suoi clic passano sotto
+OK   quando ha finito si puo' toccare di nuovo
+     con la domanda aperta usa il 10% di un processore
+OK   risposto dalla chat: si chiude
+OK   e la scheda torna piccola
+OK   un clic che Windows da' per vero invece vale
+
+--- il pulsante che ferma, con una domanda aperta: e' un no
+OK   la risposta e' no
+OK   Jack e' fermo
+OK   e la scheda se ne va
+
+--- i pulsanti, con una cornice che accetta i clic della prova
+OK   la scheda si accende
+     aperta dopo 0.54 s, 47 foto
+OK   col mouse sulla domanda il cursore resta tuo
+OK   toccato «Aggiorna»: Jack ha il permesso
+OK   poi si richiude da sola
+OK   due domande: una alla volta, la piu' vecchia prima
+OK   poi l'altra
+
+--- una scelta mentre Jack va avanti a disegnare
+OK   i tratti di Jack passano sotto la domanda
+OK   preso il mouse, si puo' toccare
+OK   e la scelta arriva
+OK   collegamento caduto: si toglie
+OK   finito il lavoro la scheda se ne va, senza errori
+OK   uscita pulita
+
+32 su 32 a posto

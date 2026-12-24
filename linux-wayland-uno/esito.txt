@@ -1,0 +1,550 @@
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='ca.desrt.dconf' requested by ':1.0' (uid=1001 pid=6088 comm="gsettings set org.gnome.desktop.input-sources sour" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'ca.desrt.dconf'
+estensione messa: True GNOME 46 pronta: False
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.gtk.vfs.Daemon' requested by ':1.5' (uid=1001 pid=6118 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'org.gtk.vfs.Daemon'
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=1001 pid=6118 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[6168]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1001 pid=6118 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6168]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.gnome.Shell.Screencast' requested by ':1.5' (uid=1001 pid=6118 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activated service 'org.gnome.Shell.Screencast' failed: Failed to execute program org.gnome.Shell.Screencast: No such file or directory
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.5' (uid=1001 pid=6118 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.gnome.Shell.CalendarServer' requested by ':1.5' (uid=1001 pid=6118 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.gnome.evolution.dataserver.Sources5' requested by ':1.12' (uid=1001 pid=6181 comm="/usr/libexec/gnome-shell-calendar-server" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activated service 'org.gnome.evolution.dataserver.Sources5' failed: Failed to execute program org.gnome.evolution.dataserver.Sources5: No such file or directory
+
+(gnome-shell-calendar-server:6181): ShellCalendarServer-WARNING **: 16:04:11.629: Failed to start evolution-source-registry: Error calling StartServiceByName for org.gnome.evolution.dataserver.Sources5: Failed to execute program org.gnome.evolution.dataserver.Sources5: No such file or directory
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activated service 'org.gnome.Shell.CalendarServer' failed: Process org.gnome.Shell.CalendarServer exited with status 1
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.gnome.Shell.Notifications' requested by ':1.5' (uid=1001 pid=6118 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activated service 'org.gnome.Shell.Notifications' failed: Failed to execute program org.gnome.Shell.Notifications: No such file or directory
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.gtk.vfs.UDisks2VolumeMonitor' requested by ':1.5' (uid=1001 pid=6118 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'org.gtk.vfs.UDisks2VolumeMonitor'
+
+--- Il PC finto
+linux schermi: [(0, 0, 1920, 1080)]
+OK   Jack puo' usare questo PC
+
+--- Quando la strada solita non va
+     computer: Linux Ubuntu 24.04.5 LTS, GNOME, wayland, in italiano | Ubuntu 24.04 | {'foto': True, 'pulsanti': True, 'scritte': True}
+
+(modulo_linux.py:6259): Gtk-WARNING **: 16:04:17.011: Could not load a pixbuf from /org/gtk/libgtk/theme/Adwaita/assets/check-symbolic.svg.
+This may indicate that pixbuf loaders or the mime database could not be found.
+finestra Prova Strade {'cosa': 'pronta', 'x': 26, 'y': 23}
+OK   Jack prova da solo che cosa funziona qui: foto, pulsanti, scritte
+OK   e al primo gesto dice che computer e'
+OK   una volta sola
+OK   tendina lasciata aperta: quello che scrive finisce in «Nome», non nella tendina
+OK   tendina lasciata aperta: quello che scrive finisce in «Telefono», non nella tendina
+OK   e con la tendina aperta spunta lo stesso la casella
+OK   col tasto destro legge il menu che si apre
+OK   il menu aperto si legge tutto, anche le voci in fondo
+     mano: {'sente': True, 'toccato': False, 'ultimo': 116147, 'adesso': 116703}
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   il mouse non arriva: la casella la spunta lo stesso, e lo dice
+OK   i tasti non arrivano: scrive passando per gli appunti
+OK   nemmeno gli appunti: scrive dritto nel campo
+finestra Prova Disegnata {'cosa': 'pronta', 'x': 120, 'y': 120}
+     {'ok': True, 'testo': "I pulsanti di questa finestra non si lasciano leggere, le scritte si'. Un pulsante o una casella: pc_clicca_elemento col nome che si legge; un campo: pc_scrivi_testo con «nome» = la scritta che ha accanto.\nSCRITTE SULLO SCHERMO, finestra «Prova Disegnata — Giochino» ([x,y] = il punto da usare con pc_clicca; lette dall'immagine: qualche lettera puo' essere sbagliata).\n- [419,93] [n |\n- [267,92] Pro"}
+OK   un programma che si disegna da solo: preme «Carica partita» leggendolo
+OK   un programma che si disegna da solo: preme «Opzioni» leggendolo
+OK   un programma che si disegna da solo: preme «Nuova partita» leggendolo
+OK   e una scritta che non c'e' non la inventa
+OK   e un campo disegnato lo riempie dicendo la scritta accanto: «Giocatore»
+OK   e un campo disegnato lo riempie dicendo la scritta accanto: «Codice»
+OK   «richiesta», letto nell'immagine: non lo clicca
+OK   «ora», letto nell'immagine: non lo clicca
+OK   «Paga ora», letto nell'immagine: non lo clicca
+finestra Prova Alfa {'cosa': 'pronta', 'x': 26, 'y': 23, 'dpi': 1}
+
+--- Un solo schermo
+OK   schermo unico: porta davanti la finestra
+OK   schermo unico: fa la foto
+OK   schermo unico: nella foto c'e' la finestra
+OK   schermo unico: il clic cade nel punto giusto
+OK   schermo unico: doppio clic
+OK   schermo unico: clic destro
+OK   schermo unico: trascina da un punto all'altro
+OK   schermo unico: legge pulsanti e campi
+OK   schermo unico: preme il pulsante «Conta»
+OK   schermo unico: clicca nel campo
+OK   schermo unico: scrive nel campo
+OK   schermo unico: accenti e piu' righe
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.gtk.vfs.Metadata' requested by ':1.5' (uid=1001 pid=6118 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'org.gtk.vfs.Metadata'
+OK   schermo unico: seleziona, copia, cancella, incolla coi tasti
+OK   schermo unico: scorre l'elenco
+OK   schermo unico: legge le scritte
+OK   schermo unico: clicca su una scritta letta
+
+--- Ha funzionato? Il controllo dopo ogni gesto
+OK   clic dove non succede niente: lo dice
+OK   scrive, e vede quello che si aspettava
+     LENTO 3.3 s: scrivi_testo {'testo': 'Bianchi', 'sostituisci': True, 'mi_aspetto': 'Fattura salvata'}
+OK   quello che si aspettava non c'e': lo dice
+
+--- Lo schermo dal vivo sul telefono
+OK   schermo unico: il telefono vede lo schermo
+OK   schermo unico: quello con la finestra dove Jack lavora
+OK   schermo unico: ed e' lo schermo com'e' davvero
+OK   schermo unico: intanto che Jack lavora il telefono riceve sempre
+OK   schermo unico: coi soli pezzi cambiati resta uguale allo schermo vero
+OK   schermo unico: e ha mandato solo quelli
+OK   schermo unico: si vedono i clic di Jack
+OK   schermo unico: il puntatore e' dov'e' davvero
+OK   schermo unico: guardarlo non rallenta Jack
+     la prima immagine in 0.14 s; un clic 1.27 s, guardato 1.35; 6 pezzi, 1 KB
+OK   schermo unico: finito il lavoro non resta niente in memoria
+
+--- Un modulo compilato in una fila sola
+
+(modulo_linux.py:6535): Gtk-WARNING **: 16:05:46.154: Could not load a pixbuf from /org/gtk/libgtk/theme/Adwaita/assets/check-symbolic.svg.
+This may indicate that pixbuf loaders or the mime database could not be found.
+finestra Prova Modulo {'cosa': 'pronta', 'x': 26, 'y': 23}
+Finestra «Prova Modulo — py». Per cliccare usa pc_clicca_elemento con numero e nome.
+1. pulsante: Close
+2. testo: Prova Modulo
+3. campo di testo: Nome [cursore qui]
+4. campo di testo: Email
+5. campo di testo: Telefono
+6. menu a tendina: Città
+7. casella: Accetto le condizioni (non spuntata)
+8. casella: Novita via email (spuntata)
+9. scelta: Privato (scelta)
+10. scelta: Azienda (non scelta)
+11. pulsante: Avanti (spento)
+12. pulsante: Paga ora
+13. pulsante: Invia richiesta
+(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = schermo.)
+Menu in alto: File, Modifica. Una voce si sceglie con pc_clicca_elemento, solo «nome» («Modifica > …»); per trovare un comando, pc_elementi con «cerca».
+OK   dice quali caselle sono spuntate
+OK   e quale scelta e' fatta
+OK   un pulsante spento lo dice, e tanti campi li fa riempire insieme
+OK   sul pulsante spento non clicca: dice che cosa manca
+
+(modulo_linux.py:6535): Gdk-CRITICAL **: 16:05:52.851: gdk_window_get_window_type: assertion 'GDK_IS_WINDOW (window)' failed
+OK   nove gesti di fila: il modulo arriva giusto, accenti, chiocciola e piu' compresi
+OK   e aspetta che la registrazione finisca
+OK   dopo il clic dice che la casella si e' spuntata
+     nove gesti in 10.2 s, compresa l'attesa di 1,5
+OK   una voce che nel menu a tendina non c'e': dice quali ci sono
+OK   «Paga ora»: non lo clicca
+OK   «richiesta»: non lo clicca
+OK   sceglie nel menu dicendo la strada
+OK   e anche aprendolo: la voce che compare dopo si aspetta, e non la confonde
+OK   un comando che non c'e' non diventa un altro
+OK   trova un comando nei menu chiusi, con la scorciatoia
+OK   dice quali menu ci sono in alto
+OK   la richiesta dopo si ricorda la strada che ha funzionato
+OK   ma non quello che ci ha scritto
+
+--- Lo stesso modulo in Qt, come i programmi di KDE
+finestra Prova Scheda {'cosa': 'pronta', 'x': 90, 'y': 90}
+Finestra «Prova Scheda — python3». Per cliccare usa pc_clicca_elemento con numero e nome.
+1. campo di testo: Nome [cursore qui]
+2. campo di testo: Email
+3. campo di testo: Telefono
+4. menu a tendina: Città
+5. casella: Accetto le condizioni (non spuntata)
+6. casella: Novita via email (spuntata)
+7. scelta: Privato (scelta)
+8. scelta: Azienda (non scelta)
+9. pulsante: Avanti (spento)
+10. pulsante: Paga ora
+11. pulsante: Invia richiesta
+(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = schermo.)
+Menu in alto: File, Modifica. Una voce si sceglie con pc_clicca_elemento, solo «nome» («Modifica > …»); per trovare un comando, pc_elementi con «cerca».
+OK   dice quali caselle sono spuntate
+OK   e quale scelta e' fatta
+OK   un pulsante spento lo dice, e tanti campi li fa riempire insieme
+OK   sul pulsante spento non clicca: dice che cosa manca
+OK   nove gesti di fila: il modulo arriva giusto, accenti, chiocciola e piu' compresi
+OK   e aspetta che la registrazione finisca
+OK   dopo il clic dice che la casella si e' spuntata
+     nove gesti in 10.8 s, compresa l'attesa di 1,5
+OK   una voce che nel menu a tendina non c'e': dice quali ci sono
+OK   «Paga ora»: non lo clicca
+OK   «richiesta»: non lo clicca
+OK   sceglie nel menu dicendo la strada
+OK   e anche aprendolo: la voce che compare dopo si aspetta, e non la confonde
+OK   un comando che non c'e' non diventa un altro
+OK   trova un comando nei menu chiusi, con la scorciatoia
+OK   dice quali menu ci sono in alto
+OK   la richiesta dopo si ricorda la strada che ha funzionato
+OK   ma non quello che ci ha scritto
+
+--- Un programma che non dice niente di se'
+
+(python3:6599): dbind-WARNING **: 16:06:20.660: Couldn't connect to accessibility bus: Failed to connect to socket /nessuno: No such file or directory
+finestra Prova Muta {'cosa': 'pronta', 'x': 90, 'y': 90}
+OK   un programma che non dice i suoi pulsanti: legge le scritte, e sa come riempirlo
+OK   e lo compila dall'immagine, campo per campo, fino al pulsante
+     cinque gesti in 11.8 s
+OK   riscrive un campo gia' pieno
+OK   «richiesta», un pezzo del pulsante: non lo clicca
+OK   «ora», un pezzo del pulsante: non lo clicca
+
+--- Tastiere di quattro paesi
+OK   tastiera italiana: ogni segno arriva giusto
+     2.2 s
+OK   tastiera italiana: le scorciatoie vanno
+OK   tastiera francese: ogni segno arriva giusto
+     1.9 s
+OK   tastiera francese: le scorciatoie vanno
+OK   tastiera tedesca: ogni segno arriva giusto
+     1.9 s
+OK   tastiera tedesca: le scorciatoie vanno
+OK   tastiera americana: ogni segno arriva giusto
+     2.0 s
+OK   tastiera americana: le scorciatoie vanno
+OK   tastiera russa: ogni segno arriva giusto
+     2.1 s
+OK   tastiera russa: le scorciatoie vanno
+OK   tastiera due lingue: ogni segno arriva giusto
+     2.0 s
+OK   tastiera due lingue: le scorciatoie vanno
+OK   un testo lungo su piu' righe si incolla
+OK   e gli appunti dell'utente tornano com'erano
+
+--- Aspettare senza fermare gli altri
+OK   mentre una chat aspetta un'altra lavora
+     LENTO 16.5 s: aspetta (due chat insieme) {'testo': 'Una scritta che non arriva', 'secondi': 8}
+OK   quello che non arriva lo dice
+
+--- La guardia: pagamenti, password, terminali e programmi
+finestra Negozio di prova {'cosa': 'pronta', 'x': 26, 'y': 23, 'dpi': 1}
+OK   un pulsante che paga non si preme, chiamato per nome
+OK   vede il negozio di prova
+     il riquadro nella foto: (158.0, 504.0, 252) la finestra: {'cosa': 'pronta', 'x': 26, 'y': 23, 'dpi': 1}
+OK   ne' cliccato dove l'ha visto in foto
+OK   col cursore in una password non scrive
+OK   neanche un tasto alla volta
+     spazio sul pulsante che paga: {'ok': True, 'testo': 'Premuto space.\n\nAdesso, finestra «Negozio di prova — py» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Close\n2. testo: Negozio di prova\n3. area di testo: Nome [cursore qui]\n4. pulsante: Paga ora\n5. area di testo: (senza nome) (contiene «riga 1 riga 2 riga 3 riga 4 riga 5 riga 6 riga 7 riga 8 riga»)\n6. testo: Finestra di prova\n7. campo di testo: Password [password]', 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   ne' premuto con lo spazio
+OK   ne' trascinato sul posto
+OK   nemmeno chiamandola per nome
+OK   nel campo accanto scrive come sempre
+xterm: cannot load font "-misc-fixed-medium-r-semicondensed--13-120-75-75-c-60-iso10646-1"
+OK   porta davanti un terminale vero
+OK   in un terminale si ferma, e dice il comando intero
+OK   anche per una lettera sola
+OK   e per incollarci gli appunti
+OK   piu' tasti in un colpo solo no
+     LENTO 5.3 s: scrivi_testo {'testo': 'echo ciao > /tmp/tmps6neur1k/partito.txt', 'invio': True, 'comando_ok': True}
+OK   col si' dell'utente il comando parte
+** Message: 16:07:59.950: Connecting to org.freedesktop.Tracker3.Miner.Files
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.39' (uid=1001 pid=6928 comm="nautilus /tmp/tmps6neur1k/Fatture di prova" label="nautilus (unconfined)")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.freedesktop.portal.Documents' requested by ':1.42' (uid=1001 pid=6951 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'org.freedesktop.portal.Documents'
+Ignoring invalid max threads value 4294967295 > max (100000).
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:07:59.984: Choosing gnome.portal for org.freedesktop.impl.portal.Lockdown via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:07:59.984: The preferred method to match portal implementations to desktop environments is to use the portals.conf(5) configuration file
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.freedesktop.impl.portal.desktop.gnome' requested by ':1.42' (uid=1001 pid=6951 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'org.freedesktop.impl.portal.desktop.gnome'
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.060: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.060: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.060: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.060: No skeleton to export
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.060: Choosing gnome.portal for org.freedesktop.impl.portal.FileChooser via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.061: Choosing gnome.portal for org.freedesktop.impl.portal.AppChooser via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.062: Choosing gnome.portal for org.freedesktop.impl.portal.Print via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.063: Choosing gtk.portal for org.freedesktop.impl.portal.Notification via the deprecated UseIn key
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.42' (uid=1001 pid=6951 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.108: Choosing gtk.portal for org.freedesktop.impl.portal.Inhibit via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.109: Choosing gnome.portal for org.freedesktop.impl.portal.Access via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.112: Failed connect to PipeWire: Couldn't connect to PipeWire
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.112: Choosing gnome.portal for org.freedesktop.impl.portal.Screenshot via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.113: Choosing gnome.portal for org.freedesktop.impl.portal.Background via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.115: Choosing gnome.portal for org.freedesktop.impl.portal.Wallpaper via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.116: Choosing gnome.portal for org.freedesktop.impl.portal.Account via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.117: Choosing gtk.portal for org.freedesktop.impl.portal.Email via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.118: Choosing gnome.portal for org.freedesktop.impl.portal.DynamicLauncher via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.118: Choosing gnome.portal for org.freedesktop.impl.portal.ScreenCast via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.119: Choosing gnome.portal for org.freedesktop.impl.portal.RemoteDesktop via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.120: Choosing gnome.portal for org.freedesktop.impl.portal.Clipboard via the deprecated UseIn key
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:00.120: Choosing gnome.portal for org.freedesktop.impl.portal.InputCapture via the deprecated UseIn key
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'org.freedesktop.portal.Desktop'
+dbus-daemon[6086]: [session uid=1001 pid=6086] Activating service name='org.freedesktop.Tracker3.Miner.Files' requested by ':1.39' (uid=1001 pid=6928 comm="nautilus /tmp/tmps6neur1k/Fatture di prova" label="nautilus (unconfined)")
+
+** (org.gnome.Nautilus:6928): WARNING **: 16:08:00.742: Unable to get contents of the bookmarks file: Error opening file /home/runner/.gtk-bookmarks: No such file or directory
+
+** (org.gnome.Nautilus:6928): WARNING **: 16:08:00.742: Unable to get contents of the bookmarks file: Error opening file /home/runner/.gtk-bookmarks: No such file or directory
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.841: Unable to get XDG user directory path for special directory &DOCUMENTS. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.842: Unable to get XDG user directory path for special directory &MUSIC. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.842: Unable to get XDG user directory path for special directory &PICTURES. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.842: Unable to get XDG user directory path for special directory &VIDEOS. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.842: Unable to get XDG user directory path for special directory &DOWNLOAD. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.842: Unable to get XDG user directory path for special directory &DOCUMENTS. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.842: Unable to get XDG user directory path for special directory &MUSIC. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.842: Unable to get XDG user directory path for special directory &PICTURES. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.842: Unable to get XDG user directory path for special directory &VIDEOS. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.931: Unable to get XDG user directory path for special directory &DOCUMENTS. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.931: Unable to get XDG user directory path for special directory &MUSIC. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.931: Unable to get XDG user directory path for special directory &PICTURES. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.931: Unable to get XDG user directory path for special directory &VIDEOS. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.931: Unable to get XDG user directory path for special directory &DOWNLOAD. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.932: Unable to get XDG user directory path for special directory &DOCUMENTS. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.932: Unable to get XDG user directory path for special directory &MUSIC. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.932: Unable to get XDG user directory path for special directory &PICTURES. Ignoring this location.
+
+(tracker-miner-fs-3:7012): Tracker-WARNING **: 16:08:00.932: Unable to get XDG user directory path for special directory &VIDEOS. Ignoring this location.
+dbus-daemon[6086]: [session uid=1001 pid=6086] Successfully activated service 'org.freedesktop.Tracker3.Miner.Files'
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:01.296: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:01.296: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:01.297: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:01.297: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:01.297: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:01.297: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:01.767: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:01.767: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:01.870: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:01.870: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:01.870: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:01.870: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:01.871: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:01.871: g_str_match_string: assertion 'potential_hit != NULL' failed
+OK   porta davanti la cartella
+     doppio clic sul programma: {'ok': False, 'permesso': 'programma', 'dove': 'conti.sh', 'riga': '', 'errore': "NON FATTO: «conti.sh» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   un programma nel gestore dei file non parte col doppio clic
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:11.346: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:11.346: g_str_match_string: assertion 'potential_hit != NULL' failed
+     Invio sul programma: {'ok': False, 'permesso': 'programma', 'dove': 'conti.sh', 'riga': '', 'errore': "NON FATTO: «conti.sh» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   ne' con Invio dopo averlo scelto
+
+(tracker-extract-3:7039): GLib-GIO-WARNING **: 16:08:16.500: Error creating IO channel for /proc/self/mountinfo: Invalid argument (g-io-error-quark, 13)
+OK   ne' scrivendone il nome nell'elenco
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:19.462: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:19.462: g_str_match_string: assertion 'potential_hit != NULL' failed
+     uno scelto: (['elenco.txt'], [('DataItem', 'elenco.txt'), ('', ''), ('', '')])
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:20.343: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:20.343: g_str_match_string: assertion 'potential_hit != NULL' failed
+     tutti scelti: (['conti.sh', 'elenco.txt'], [('DataItem', 'elenco.txt'), ('', ''), ('', '')])
+     Invio con tutti i file scelti: {'ok': True, 'testo': "Premuto ctrl+a. (CONTROLLO: «conti.sh» adesso e' scelta; comparsi «2 items selected», «(56 bytes)»; spariti «“elenco.txt” selected», «(4 bytes)».)\n\nAdesso, finestra «Fatture di prova — Files» (usa questi numeri con pc_clicca_elemento):\n1. riga: conti.sh (scelta)\n2. riga: elenco.txt (scelta) [cursore qui]\n3. testo: 2 items selected\n4. testo: (56 bytes)\n5. pulsante: Back (spento)\n6. pulsante: Forwar", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}} {'ok': False, 'permesso': 'programma', 'dove': 'conti.sh', 'riga': '', 'errore': "NON FATTO: «conti.sh» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   ne' insieme agli altri, scelti tutti
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:25.415: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:25.415: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:28.594: A backend call failed: Inhibiting other than idle not supported
+     un documento: {'ok': True, 'testo': "Cliccato «elenco.txt». (CONTROLLO: davanti adesso c'e' un'altra finestra, «elenco.txt (/tmp/tmps6neur1k/Fatture di prova) - Text Editor».)\n\nAdesso, finestra «elenco.txt (/tmp/tmps6neur1k/Fatture di prova) - Text Editor» (usa questi numeri con pc_clicca_elemento):\n1. area di testo: (senza nome) (contiene «ciao») [cursore qui]\n2. pulsante: Open\n3. pulsante: New tab\n4. testo: elenco.txt\n5. testo: /tm", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   un documento non chiede niente
+     chiude la cartella: {'ok': True, 'esito': 'chiuso', 'testo': "CHIUSO e controllato: la sua finestra; adesso non c'e' piu'.", 'chiuse': [{'nome': 'Fatture di prova', 'dove': ''}], 'restano': [], 'dove': 'la sua finestra', 'resta_jack': False}
+** Message: 16:08:31.452: Connecting to org.freedesktop.Tracker3.Miner.Files
+
+(org.gnome.Nautilus:6928): nautilus-window-CRITICAL **: 16:08:31.477: nautilus_window_slot_get_location: assertion 'NAUTILUS_IS_WINDOW_SLOT (self)' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:31.477: g_file_has_uri_scheme: assertion 'G_IS_FILE (file)' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:31.561: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:31.561: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:31.604: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:31.604: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:31.604: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:31.604: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:31.664: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:31.664: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:31.713: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:31.713: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:31.713: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:31.713: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:31.814: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:31.814: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:38.415: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:38.415: g_str_match_string: assertion 'potential_hit != NULL' failed
+OK   sceglie un documento
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:39.289: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:39.289: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:40.017: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:40.017: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:08:40.329: A backend call failed: Inhibiting other than idle not supported
+     scelti tutti, il doppio clic su uno apre solo quello; Jack chiede: niente
+OK   scelti tutti, il doppio clic su un documento non avvia programmi di nascosto
+** Message: 16:08:46.315: Connecting to org.freedesktop.Tracker3.Miner.Files
+
+(org.gnome.Nautilus:6928): nautilus-window-CRITICAL **: 16:08:46.341: nautilus_window_slot_get_location: assertion 'NAUTILUS_IS_WINDOW_SLOT (self)' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:46.341: g_file_has_uri_scheme: assertion 'G_IS_FILE (file)' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:46.415: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:46.415: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:46.451: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:46.451: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:46.451: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:46.451: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:46.518: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:46.518: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:46.561: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:46.561: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:46.561: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:46.561: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:46.662: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:46.662: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:52.237: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:52.237: g_str_match_string: assertion 'potential_hit != NULL' failed
+
+(org.gnome.Nautilus:6928): GLib-GIO-CRITICAL **: 16:08:52.869: g_app_info_get_commandline: assertion 'G_IS_APP_INFO (appinfo)' failed
+
+(org.gnome.Nautilus:6928): GLib-CRITICAL **: 16:08:52.869: g_str_match_string: assertion 'potential_hit != NULL' failed
+     dopo le frecce: {'ok': True, 'testo': "Cliccato «a.txt». (CONTROLLO: «a.txt» adesso e' scelta; comparsi «“a.txt” selected», «(4 bytes)».)\n\nAdesso, finestra «Preventivi — Files» (usa questi numeri con pc_clicca_elemento):\n1. riga: a.txt (scelta) [cursore qui]\n2. riga: b.sh\n3. testo: “a.txt” selected\n4. testo: (4 bytes)\n5. pulsante: Back (spento)\n6. pulsante: Forward (spento)\n7. pulsante: Ubuntu\n8. pulsante: tmp\n9. pulsante: tmps6neur1k\n", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}} {'ok': True, 'testo': "Premuto down. (CONTROLLO: sullo schermo non e' cambiato niente: puo' essere che fosse gia' cosi', controlla prima di andare avanti.)\n\nAdesso, finestra «Preventivi — Files» (usa questi numeri con pc_clicca_elemento):\n1. riga: a.txt\n2. riga: b.sh (scelta) [cursore qui]\n3. testo: “b.sh” selected\n4. testo: (50 bytes)\n5. pulsante: Back (spento)\n6. pulsante: Forward (spento)\n7. pulsante: Ubuntu\n8. pulsa", 'riscontro': {'effetto': 'niente', 'atteso': None, 'a_vuoto': False}} (['b.sh'], [('DataItem', 'b.sh'), ('', ''), ('', '')])
+OK   con le frecce si arriva a un programma: Invio si ferma
+     chiude la cartella: {'ok': True, 'esito': 'chiuso', 'testo': "CHIUSO e controllato: la sua finestra; adesso non c'e' piu'.", 'chiuse': [{'nome': 'Preventivi', 'dove': ''}], 'restano': [], 'dove': 'la sua finestra', 'resta_jack': False}
+
+--- Programmi veri di Linux
+OK   apre la Calcolatrice col nome italiano
+OK   la usa: 12*7 fa 84
+OK   legge il suo menu, che non dice le voci
+OK   la chiude davvero
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:09:05.344: A backend call failed: Inhibiting other than idle not supported
+OK   apre l'editor di testo chiamandolo «blocco note»
+
+(/usr/libexec/xdg-desktop-portal:6951): xdg-desktop-portal-WARNING **: 16:09:06.067: A backend call failed: Inhibiting other than idle not supported
+OK   ci scrive
+     salva con nome: {'ok': True, 'testo': 'Finestra «nota.txt (/tmp/tmps6neur1k/Ricevute) - Text Editor». Per cliccare usa pc_clicca_elemento con numero e nome.\n1. area di testo: (senza nome) (contiene «Ciao dal Linux finto: perché «sì» @ 5€ciao») [cursore qui]\n2. pulsante: Open\n3. pulsante: New tab\n4. testo: nota.txt\n5. testo: /tmp/tmps6neur1k/Ricevute\n6. pulsante: View\n7. pulsante: Main menu\n8. pulsante: Close'}
+OK   chiuderlo con un testo non salvato: dice cosa chiede
+OK   «senza salvare»: lo chiude
+     Google Chrome: 3.1 s {'ok': True, 'testo': 'Aperto http://127.0.0.1:38155/chrome.\n\nAdesso, finestra «Pagina di prova - Google Chrome» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Chiudi\n2. pulsante: Indietro (spento)\n3. pulsante: Avanti (spento)\n4. pulsante: Ricarica\n5. pulsante: Visualizza informazioni sul sito\n6. campo di testo: Barra degli indirizzi e di ricerca (contiene «127.0.0.1:38155/chrome»)\n7. pulsante: Aggiungi questa'}
+OK   Google Chrome: legge la pagina, tendina compresa
+OK   Google Chrome: la compila e preme il pulsante
+OK   chiude Google Chrome
+
+(tracker-extract-3:8429): GLib-GIO-WARNING **: 16:09:42.035: Error creating IO channel for /proc/self/mountinfo: Invalid argument (g-io-error-quark, 13)
+     Firefox: 13.6 s {'ok': True, 'testo': 'Aperto http://127.0.0.1:38155/firefox.\n\nAdesso, finestra «Pagina di prova — Mozilla Firefox» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Close\n2. scheda: Pagina di prova (aperta)\n3. pulsante: Close tab\n4. scheda: Firefox Privacy Notice — Mozilla\n5. pulsante: Close tab\n6. pulsante: Open a new tab (Ctrl+T)\n7. pulsante: Search and manage tabs\n8. pulsante: Close\n9. pulsante: Sidebars\n10. '}
+OK   Firefox: legge la pagina, tendina compresa
+OK   Firefox: la compila e preme il pulsante
+OK   chiude Firefox
+     Microsoft Edge: 2.7 s {'ok': True, 'testo': 'Aperto http://127.0.0.1:38155/edge.\n\nAdesso, finestra «Pagina di prova - Profilo 1 - Microsoft\u200b Edge — Microsoft Edge» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Chiudi\n2. pulsante: Indietro (spento)\n3. pulsante: Aggiorna\n4. pulsante: Visualizza le informazioni del sito\n5. campo di testo: Indirizzo e barra di ricerca (contiene «127.0.0.1:38155/edge»)\n6. pulsante: Aggiungi questa pagi'}
+OK   Microsoft Edge: legge la pagina, tendina compresa
+OK   Microsoft Edge: la compila e preme il pulsante
+OK   chiude Microsoft Edge
+
+Tempi (media, massimo, quante): {'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 23), 'finestre': (0.7, 2.3, 19), 'elementi': (0.4, 0.8, 27), 'clicca_elemento': (0.9, 2.4, 65), 'scrivi_testo': (1.4, 5.3, 44), 'premi_tasti': (0.6, 1.2, 37), 'fine': (0.0, 0.0, 19), 'guarda': (0.7, 1.0, 12), 'clicca': (1.2, 1.4, 14), 'trascina': (0.5, 0.7, 2), 'scorri': (1.1, 1.1, 1), 'testo': (0.4, 0.4, 1), 'aspetta': (1.2, 2.2, 5), 'aspetta (due chat insieme)': (16.5, 16.5, 1), 'chiudi': (0.3, 1.1, 9), 'apri': (3.7, 12.6, 5)}
+::notice title=Tempi::{'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 23), 'finestre': (0.7, 2.3, 19), 'elementi': (0.4, 0.8, 27), 'clicca_elemento': (0.9, 2.4, 65), 'scrivi_testo': (1.4, 5.3, 44), 'premi_tasti': (0.6, 1.2, 37), 'fine': (0.0, 0.0, 19), 'guarda': (0.7, 1.0, 12), 'clicca': (1.2, 1.4, 14), 'trascina': (0.5, 0.7, 2), 'scorri': (1.1, 1.1, 1), 'testo': (0.4, 0.4, 1), 'aspetta': (1.2, 2.2, 5), 'aspetta (due chat insieme)': (16.5, 16.5, 1), 'chiudi': (0.3, 1.1, 9), 'apri': (3.7, 12.6, 5)}
+
+149 riuscite su 149
+--- GNOME dice:
+
+(gnome-shell:6118): accountsservice-WARNING **: 16:04:11.809: ActUserManager: user (null) has no username (uid: -1)
+GNOME Shell-Message: 16:04:11.834: Failed to launch ibus-daemon: Failed to execute child process “ibus-daemon” (No such file or directory)
+GNOME Shell-Message: 16:04:13.095: GNOME Shell started at Thu Dec 24 2026 16:04:11 GMT+0000 (Coordinated Universal Time)
+GNOME Shell-Message: 16:04:13.095: Registering session with GDM
+GNOME Shell-Message: 16:04:13.121: Error registering session with GDM: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.gnome.DisplayManager was not provided by any .service files
+
+(gnome-shell:6118): libmutter-CRITICAL **: 16:08:28.273: meta_window_set_stack_position_no_sync: assertion 'window->stack_position >= 0' failed
+Window manager warning: Tried to ping window W16 with a bad serial! Not allowed.
+
+(gnome-shell:6118): libmutter-CRITICAL **: 16:08:40.327: meta_window_set_stack_position_no_sync: assertion 'window->stack_position >= 0' failed
+Window manager warning: Tried to ping window W18 with a bad serial! Not allowed.
+Window manager warning: Tried to ping window W20 with a bad serial! Not allowed.
+Window manager warning: Tried to ping window W21 with a bad serial! Not allowed.
+Window manager warning: Tried to ping window W23 with a bad serial! Not allowed.
+
+(gnome-shell:6118): libmutter-CRITICAL **: 16:09:09.498: meta_window_set_stack_position_no_sync: assertion 'window->stack_position >= 0' failed
+Window manager warning: Tried to ping window W25 with a bad serial! Not allowed.
+Window manager warning: Tried to ping window W26 with a bad serial! Not allowed.
+Window manager warning: Tried to ping window W27 with a bad serial! Not allowed.
+A connection to the bus can't be made
+
+(tracker-miner-fs-3:7012): GVFS-RemoteVolumeMonitor-WARNING **: 16:10:04.790: Owner of volume monitor org.gtk.vfs.UDisks2VolumeMonitor disconnected from the bus; removing drives/volumes/mounts
+A connection to the bus can't be made

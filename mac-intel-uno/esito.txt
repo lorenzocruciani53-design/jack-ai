@@ -1,0 +1,213 @@
+
+--- Il PC finto
+darwin schermi: [(0, 0, 1920, 1080)]
+OK   Jack puo' usare questo PC
+OK   permesso Accessibilita'
+OK   permesso Registrazione schermo
+
+--- Quando la strada solita non va
+     computer: macOS 15.8.3 (Intel), in inglese | macOS 15.8.3 | {'foto': True, 'pulsanti': True, 'scritte': True}
+finestra Prova Strade {'cosa': 'pronta', 'x': 90, 'y': 90}
+OK   Jack prova da solo che cosa funziona qui: foto, pulsanti, scritte
+OK   e al primo gesto dice che computer e'
+OK   una volta sola
+OK   tendina lasciata aperta: quello che scrive finisce in «Nome», non nella tendina
+OK   tendina lasciata aperta: quello che scrive finisce in «Telefono», non nella tendina
+OK   e con la tendina aperta spunta lo stesso la casella
+     LENTO 5.7 s: clicca_elemento {'nome': 'Nome', 'tasto': 'destro'}
+OK   col tasto destro legge il menu che si apre
+OK   il menu aperto si legge tutto, anche le voci in fondo
+     mano: {'sente': True, 'toccato': False, 'ultimo': 154779, 'adesso': 155802}
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   il mouse non arriva: la casella la spunta lo stesso, e lo dice
+OK   i tasti non arrivano: scrive passando per gli appunti
+     LENTO 3.1 s: scrivi_testo {'nome': 'Telefono', 'testo': '333 1234567', 'sostituisci': True}
+OK   nemmeno gli appunti: scrive dritto nel campo
+finestra Prova Disegnata {'cosa': 'pronta', 'x': 120, 'y': 120}
+     {'ok': True, 'testo': 'Finestra «Prova Disegnata — Python». Per cliccare usa pc_clicca_elemento con numero e nome.\n1. testo: Prova Disegnata\nMenu in alto: Python. Una voce si sceglie con pc_clicca_elemento, solo «nome» («Python > …»); per trovare un comando, pc_elementi con «cerca».'}
+OK   un programma che si disegna da solo: preme «Carica partita» leggendolo
+     LENTO 3.4 s: clicca_elemento {'nome': 'Opzioni'}
+OK   un programma che si disegna da solo: preme «Opzioni» leggendolo
+     LENTO 3.6 s: clicca_elemento {'nome': 'Nuova partita'}
+OK   un programma che si disegna da solo: preme «Nuova partita» leggendolo
+     LENTO 6.4 s: clicca_elemento {'nome': 'Classifica'}
+OK   e una scritta che non c'e' non la inventa
+     LENTO 7.3 s: scrivi_testo {'nome': 'Giocatore', 'testo': 'Rossana Verdi', 'serie': 'disegnata'}
+OK   e un campo disegnato lo riempie dicendo la scritta accanto: «Giocatore»
+     LENTO 7.8 s: scrivi_testo {'nome': 'Codice', 'testo': 'AB-1234', 'serie': 'disegnata'}
+OK   e un campo disegnato lo riempie dicendo la scritta accanto: «Codice»
+     LENTO 3.1 s: clicca_elemento {'nome': 'richiesta'}
+OK   «richiesta», letto nell'immagine: non lo clicca
+OK   «ora», letto nell'immagine: non lo clicca
+     LENTO 3.5 s: clicca_elemento {'nome': 'Paga ora'}
+OK   «Paga ora», letto nell'immagine: non lo clicca
+finestra Prova Alfa {'cosa': 'pronta', 'x': 60, 'y': 60, 'dpi': 1.0}
+
+--- Un solo schermo
+OK   schermo unico: porta davanti la finestra
+     LENTO 8.0 s: guarda {}
+OK   schermo unico: fa la foto
+OK   schermo unico: nella foto c'e' la finestra
+OK   schermo unico: il clic cade nel punto giusto
+OK   schermo unico: doppio clic
+OK   schermo unico: clic destro
+OK   schermo unico: trascina da un punto all'altro
+OK   schermo unico: legge pulsanti e campi
+OK   schermo unico: preme il pulsante «Conta»
+OK   schermo unico: clicca nel campo
+OK   schermo unico: scrive nel campo
+OK   schermo unico: accenti e piu' righe
+OK   schermo unico: seleziona, copia, cancella, incolla coi tasti
+OK   schermo unico: scorre l'elenco
+OK   schermo unico: legge le scritte
+OK   schermo unico: clicca su una scritta letta
+
+--- Ha funzionato? Il controllo dopo ogni gesto
+OK   clic dove non succede niente: lo dice
+OK   scrive, e vede quello che si aspettava
+     LENTO 7.7 s: scrivi_testo {'testo': 'Bianchi', 'sostituisci': True, 'mi_aspetto': 'Fattura salvata'}
+OK   quello che si aspettava non c'e': lo dice
+
+--- Lo schermo dal vivo sul telefono
+OK   schermo unico: il telefono vede lo schermo
+OK   schermo unico: quello con la finestra dove Jack lavora
+OK   schermo unico: ed e' lo schermo com'e' davvero
+OK   schermo unico: intanto che Jack lavora il telefono riceve sempre
+OK   schermo unico: coi soli pezzi cambiati resta uguale allo schermo vero
+OK   schermo unico: e ha mandato solo quelli
+OK   schermo unico: si vedono i clic di Jack
+OK   schermo unico: il puntatore e' dov'e' davvero
+OK   schermo unico: guardarlo non rallenta Jack
+     la prima immagine in 0.23 s; un clic 1.38 s, guardato 1.37; 23 pezzi, 6 KB
+OK   schermo unico: finito il lavoro non resta niente in memoria
+
+--- Un modulo compilato in una fila sola
+finestra Prova Modulo {'cosa': 'pronta', 'x': 90, 'y': 90}
+Finestra «Prova Modulo — Python». Per cliccare usa pc_clicca_elemento con numero e nome.
+1. campo di testo: Nome [cursore qui]
+2. campo di testo: Email
+3. campo di testo: Telefono
+4. menu a tendina: Città
+5. casella: Accetto le condizioni (non spuntata)
+6. casella: Novita via email (spuntata)
+7. scelta: Privato (scelta)
+8. scelta: Azienda (non scelta)
+9. pulsante: Avanti (spento)
+10. pulsante: Paga ora
+11. pulsante: Invia richiesta
+12. testo: Prova Modulo
+(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = schermo.)
+Menu in alto: Python, File, Modifica. Una voce si sceglie con pc_clicca_elemento, solo «nome» («File > …»); per trovare un comando, pc_elementi con «cerca».
+OK   dice quali caselle sono spuntate
+OK   e quale scelta e' fatta
+OK   un pulsante spento lo dice, e tanti campi li fa riempire insieme
+OK   sul pulsante spento non clicca: dice che cosa manca
+OK   nove gesti di fila: il modulo arriva giusto, accenti, chiocciola e piu' compresi
+OK   e aspetta che la registrazione finisca
+OK   dopo il clic dice che la casella si e' spuntata
+     nove gesti in 24.2 s, compresa l'attesa di 1,5
+OK   una voce che nel menu a tendina non c'e': dice quali ci sono
+OK   «Paga ora»: non lo clicca
+OK   «richiesta»: non lo clicca
+OK   sceglie nel menu dicendo la strada
+OK   e anche aprendolo: la voce che compare dopo si aspetta, e non la confonde
+OK   un comando che non c'e' non diventa un altro
+OK   trova un comando nei menu chiusi, con la scorciatoia
+OK   dice quali menu ci sono in alto
+OK   la richiesta dopo si ricorda la strada che ha funzionato
+OK   ma non quello che ci ha scritto
+
+--- Aspettare senza fermare gli altri
+OK   mentre una chat aspetta un'altra lavora
+     LENTO 17.7 s: aspetta (due chat insieme) {'testo': 'Una scritta che non arriva', 'secondi': 8}
+OK   quello che non arriva lo dice
+
+--- La guardia: pagamenti, password, terminali e programmi
+finestra Negozio di prova {'cosa': 'pronta', 'x': 160, 'y': 160, 'dpi': 1.0}
+OK   un pulsante che paga non si preme, chiamato per nome
+     LENTO 3.1 s: guarda {}
+OK   vede il negozio di prova
+     il riquadro nella foto: (246.0, 244.0, 252) la finestra: {'cosa': 'pronta', 'x': 160, 'y': 160, 'dpi': 1.0}
+OK   ne' cliccato dove l'ha visto in foto
+OK   col cursore in una password non scrive
+OK   neanche un tasto alla volta
+     spazio sul pulsante che paga: {'ok': True, 'testo': "Premuto space. (CONTROLLO: sullo schermo non e' cambiato niente: puo' essere che fosse gia' cosi', controlla prima di andare avanti.)\n\nAdesso, finestra «Negozio di prova — Python» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Paga ora\n2. testo: Finestra di prova\n3. campo di testo: Password [password]\n4. testo: Negozio di prova\n5. area di testo: Nome [cursore qui]\nMenu in alto: Python, M", 'riscontro': {'effetto': 'niente', 'atteso': None, 'a_vuoto': False}}
+OK   ne' premuto con lo spazio
+OK   ne' trascinato sul posto
+OK   nemmeno chiamandola per nome
+OK   nel campo accanto scrive come sempre
+OK   porta davanti un terminale vero
+OK   in un terminale si ferma, e dice il comando intero
+OK   anche per una lettera sola
+OK   e per incollarci gli appunti
+OK   piu' tasti in un colpo solo no
+     LENTO 4.7 s: scrivi_testo {'testo': 'echo ciao > /var/folders/kl/lhh6k5f533nfshpqxfwsbm7r0000gn/T/tmpim4_1a7l/partito.txt', 'invio': True, 'comando_ok': True}
+OK   col si' dell'utente il comando parte
+OK   porta davanti la cartella
+     doppio clic sul programma: {'ok': False, 'permesso': 'programma', 'dove': 'conti.command', 'riga': '', 'errore': "NON FATTO: «conti.command» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   un programma nel gestore dei file non parte col doppio clic
+     Invio sul programma: {'ok': False, 'permesso': 'programma', 'dove': 'conti.command', 'riga': '', 'errore': "NON FATTO: «conti.command» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   ne' con Invio dopo averlo scelto
+OK   ne' scrivendone il nome nell'elenco
+     LENTO 7.2 s: clicca_elemento {'nome': 'elenco.txt'}
+     uno scelto: (['elenco.txt'], [('', 'icon view'), ('', ''), ('', '')])
+     tutti scelti: (['conti.command', 'elenco.txt'], [('', 'icon view'), ('', ''), ('', '')])
+     Invio con tutti i file scelti: {'ok': True, 'testo': 'Premuto cmd+a.\n\nAdesso, finestra «Fatture di prova — Finder» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: this button also has an action to zoom the window\n2. testo: Fatture di prova\n3. pulsante: Group\n4. pulsante: Share\n5. pulsante: Add Tags\n6. pulsante: Action\n7. menu a tendina: icon view (contiene «as Icons»)\n8. campo di testo: Search\n9. voce di elenco: Favorites\n10. voce di elenco:', 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}} {'ok': False, 'permesso': 'programma', 'dove': 'conti.command', 'riga': '', 'errore': "NON FATTO: «conti.command» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   ne' insieme agli altri, scelti tutti
+     LENTO 4.3 s: clicca_elemento {'nome': 'elenco.txt'}
+     un clic su uno di quelli scelti: (['conti.command', 'elenco.txt'], [('', 'icon view'), ('', ''), ('', '')])
+     svuotata la scelta, e un clic: (['elenco.txt'], [('', 'icon view'), ('', ''), ('', '')])
+     LENTO 12.3 s: clicca_elemento {'nome': 'elenco.txt', 'doppio': True}
+     un documento: {'ok': True, 'testo': "Cliccato «elenco.txt», letto nell'immagine: qui i pulsanti non dicono il loro nome.\n\nAdesso, finestra «Fatture di prova — Finder» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: this button also has an action to zoom the window\n2. testo: Fatture di prova\n3. pulsante: Group\n4. pulsante: Share\n5. pulsante: Add Tags\n6. pulsante: Action\n7. menu a tendina: icon view (contiene «as Icons»)\n8. ca", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   un documento non chiede niente
+     chiude la cartella: {'ok': True, 'esito': 'chiuso', 'testo': "CHIUSO e controllato: la sua finestra; adesso non c'e' piu'.", 'chiuse': [{'nome': 'Fatture di prova', 'dove': ''}], 'restano': [], 'dove': 'la sua finestra', 'resta_jack': False}
+OK   sceglie un documento
+     scelti tutti, il doppio clic su uno apre tutti; Jack chiede: saldo.command
+OK   scelti tutti, il doppio clic su un documento non avvia programmi di nascosto
+     a icone, doppio clic: {'ok': False, 'permesso': 'programma', 'dove': 'Fattura.app', 'riga': '', 'errore': "NON FATTO: «Fattura.app» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   un'app che si legge «Fattura» si riconosce, a icone
+     uno scelto: {'ok': True, 'testo': "Cliccato «elenco.txt», letto nell'immagine: qui i pulsanti non dicono il loro nome. (CONTROLLO: «Share» non e' piu' spento; comparsi «Add Tags»; spariti «Edit Tags».)\n\nAdesso, finestra «Preventivi — Finder» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: this button also has an action to zoom the window\n2. testo: Preventivi\n3. pulsante: Group\n4. pulsante: Share\n5. pulsante: Add Tags\n6. pu", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}} (['elenco.txt'], [('', 'icon view'), ('', ''), ('', '')])
+     tutti scelti: (['elenco.txt', 'Fattura.app'], [('', 'icon view'), ('', ''), ('', '')])
+OK   tutti i file scelti, a icone: c'e' anche un programma
+     dopo le frecce: (['elenco.txt', 'Fattura.app'], [('', 'icon view'), ('', ''), ('', '')])
+     a elenco, doppio clic: {'ok': False, 'permesso': 'programma', 'dove': 'Fattura.app', 'riga': '', 'errore': "NON FATTO: «Fattura.app» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   un'app che si legge «Fattura» si riconosce, a elenco
+     uno scelto: {'ok': True, 'testo': "Cliccato «elenco.txt», letto nell'immagine: qui i pulsanti non dicono il loro nome. (CONTROLLO: «Today at 4:09 PM 438 bytes Application» non e' piu' scelta.)\n\nAdesso, finestra «Preventivi — Finder» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: this button also has an action to zoom the window\n2. testo: Preventivi\n3. pulsante: Group\n4. pulsante: Share\n5. pulsante: Add Tags\n6. pulsante: A", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}} (['elenco.txt'], [('', 'list view'), ('', ''), ('', '')])
+     tutti scelti: (['elenco.txt', 'Fattura.app'], [('', 'list view'), ('', ''), ('', '')])
+OK   tutti i file scelti, a elenco: c'e' anche un programma
+     dopo le frecce: (['Fattura.app'], [('', 'list view'), ('', ''), ('', '')])
+     LENTO 7.6 s: premi_tasti {'tasti': 'cmd+3'}
+OK   a colonne trova la riga dell'app
+OK   un'app che si legge «Fattura» si riconosce, a colonne
+OK   un'app che si legge «Fattura» si riconosce, a colonne
+     LENTO 9.0 s: clicca_elemento {'nome': 'elenco.txt'}
+     uno scelto: {'ok': True, 'testo': "Cliccato «elenco.txt», letto nell'immagine: qui i pulsanti non dicono il loro nome. (CONTROLLO: comparsi «Tags», «elenco.txt», «Plain Text Document - 4 bytes»; spariti «Fattura», «Application - 438 bytes», «Version», «--».)\n\nAdesso, finestra «Preventivi — Finder» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: this button also has an action to zoom the window\n2. testo: Preventivi\n3. pulsa", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}} (['elenco.txt'], [('', ''), ('', ''), ('', '')])
+     tutti scelti: (['elenco.txt', 'Fattura.app'], [('', ''), ('', ''), ('', '')])
+OK   tutti i file scelti, a colonne: c'e' anche un programma
+     dopo le frecce: (['Fattura.app'], [('', ''), ('', ''), ('', '')])
+     chiude la cartella: {'ok': True, 'esito': 'chiuso', 'testo': "CHIUSO e controllato: la sua finestra; adesso non c'e' piu'.", 'chiuse': [{'nome': 'Preventivi', 'dove': ''}], 'restano': [], 'dove': 'la sua finestra', 'resta_jack': False}
+     finestre: [('ターミナル', 'Terminal', 'runner — -bash — 80×24'), ('Python', 'Python', 'Prova Alfa')]
+OK   il nome vero delle app si legge
+     davanti: {'ok': True, 'testo': "Ora e' davanti «runner — -bash — 80×24 — ターミナル».\n\nAdesso, finestra «runner — -bash — 80×24 — ターミナル» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: このボタンにはウインドウを拡大する操作もあります\n2. testo: runner — -bash — 80×24\n3. area di testo: シェル (contiene «Last login: Thu Dec 24 16:09:02 on ttys000 The default inter») [cursore qui]\n4. pulsante: 分割パネル\nMenu in alto: ターミナル, シェル, 編集, 表示, ウインドウ, ヘルプ. Una voce s"} ('ターミナル', '', 'runner — -bash — 80×24')
+OK   il Terminale si riconosce anche quando si chiama «ターミナル»
+
+--- Programmi veri del Mac
+OK   apre la Calcolatrice col nome italiano
+{'ok': True, 'testo': 'Finestra «Calculator». Per cliccare usa pc_clicca_elemento con numero e nome.\n1. pulsante: All Clear\n2. pulsante: Change Sign\n3. pulsante: Percent\n4. pulsante: Divide\n5. pulsante: 7\n6. pulsante: 8\n7. pulsante: 9\n8. pulsante: Multiply\n9. pulsante: 4\n10. pulsante: 5\n11. pulsante: 6\n12. pulsante: Subtract\n13. pulsante: 1\n14. pulsante: 2\n15. pulsante: 3\n16. pulsante: Add\n17. pulsante: 0\n18. pulsante: '}
+OK   la usa: 12*7 fa 84
+OK   la chiude davvero
+OK   scrive in TextEdit
+     LENTO 3.7 s: guarda {}
+     LENTO 3.6 s: chiudi {'cosa': 'TextEdit'}
+OK   chiudere TextEdit con un testo non salvato: dice cosa chiede
+OK   «senza salvare»: lo chiude
+     LENTO 5.1 s: guarda {}
+OK   apre un sito in Chrome e lo legge
+OK   chiude Chrome con due schede
+
+Tempi (media, massimo, quante): {'stato': (0.2, 0.2, 1), 'nuova': (0.0, 0.0, 16), 'finestre': (0.7, 0.9, 18), 'elementi': (0.4, 0.7, 18), 'clicca_elemento': (2.4, 12.3, 48), 'scrivi_testo': (2.2, 7.8, 26), 'premi_tasti': (1.2, 7.6, 37), 'fine': (0.0, 0.0, 10), 'guarda': (3.4, 8.0, 9), 'clicca': (1.3, 1.9, 14), 'trascina': (0.6, 1.0, 2), 'scorri': (1.2, 1.2, 1), 'testo': (1.2, 1.2, 1), 'aspetta': (9.6, 9.6, 1), 'aspetta (due chat insieme)': (17.7, 17.7, 1), 'chiudi': (0.9, 3.6, 7), 'apri': (4.1, 9.0, 4)}
+::notice title=Tempi::{'stato': (0.2, 0.2, 1), 'nuova': (0.0, 0.0, 16), 'finestre': (0.7, 0.9, 18), 'elementi': (0.4, 0.7, 18), 'clicca_elemento': (2.4, 12.3, 48), 'scrivi_testo': (2.2, 7.8, 26), 'premi_tasti': (1.2, 7.6, 37), 'fine': (0.0, 0.0, 10), 'guarda': (3.4, 8.0, 9), 'clicca': (1.3, 1.9, 14), 'trascina': (0.6, 1.0, 2), 'scorri': (1.2, 1.2, 1), 'testo': (1.2, 1.2, 1), 'aspetta': (9.6, 9.6, 1), 'aspetta (due chat insieme)': (17.7, 17.7, 1), 'chiudi': (0.9, 3.6, 7), 'apri': (4.1, 9.0, 4)}
+
+115 riuscite su 115

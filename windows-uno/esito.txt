@@ -1,0 +1,203 @@
+
+--- Il PC finto
+win32 schermi: [(0, 0, 1024, 768)]
+OK   Jack puo' usare questo PC
+
+--- Quando la strada solita non va
+     computer: Windows Server 2025 Datacenter, in inglese | Windows Server 2025 Datacenter | {'foto': True, 'pulsanti': True, 'scritte': True}
+finestra Prova Strade {'y': 90, 'cosa': 'pronta', 'x': 90}
+OK   Jack prova da solo che cosa funziona qui: foto, pulsanti, scritte
+OK   e al primo gesto dice che computer e'
+OK   una volta sola
+OK   tendina lasciata aperta: quello che scrive finisce in «Nome», non nella tendina
+OK   tendina lasciata aperta: quello che scrive finisce in «Telefono», non nella tendina
+     LENTO 4.1 s: clicca_elemento {'nome': 'Accetto le condizioni', 'serie': 'sb'}
+OK   e con la tendina aperta spunta lo stesso la casella
+OK   col tasto destro legge il menu che si apre
+OK   il menu aperto si legge tutto, anche le voci in fondo
+     mano: {'sente': True, 'toccato': False, 'ultimo': 251062, 'adesso': 251687}
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   il mouse non arriva: la casella la spunta lo stesso, e lo dice
+OK   i tasti non arrivano: scrive passando per gli appunti
+OK   nemmeno gli appunti: scrive dritto nel campo
+finestra Prova Disegnata {'y': 120, 'cosa': 'pronta', 'x': 120}
+     {'ok': True, 'testo': 'Finestra «Prova Disegnata». Per cliccare usa pc_clicca_elemento con numero e nome.\n1. voce di menu: System\n2. pulsante: Minimize\n3. pulsante: Maximize\n4. pulsante: Close'}
+OK   un programma che si disegna da solo: preme «Carica partita» leggendolo
+OK   un programma che si disegna da solo: preme «Opzioni» leggendolo
+OK   un programma che si disegna da solo: preme «Nuova partita» leggendolo
+OK   e una scritta che non c'e' non la inventa
+     LENTO 4.2 s: scrivi_testo {'nome': 'Giocatore', 'testo': 'Rossana Verdi', 'serie': 'disegnata'}
+OK   e un campo disegnato lo riempie dicendo la scritta accanto: «Giocatore»
+     LENTO 4.1 s: scrivi_testo {'nome': 'Codice', 'testo': 'AB-1234', 'serie': 'disegnata'}
+OK   e un campo disegnato lo riempie dicendo la scritta accanto: «Codice»
+OK   «richiesta», letto nell'immagine: non lo clicca
+OK   «ora», letto nell'immagine: non lo clicca
+OK   «Paga ora», letto nell'immagine: non lo clicca
+finestra Prova Alfa {'y': 60, 'cosa': 'pronta', 'dpi': 96, 'x': 60}
+
+--- Un solo schermo
+OK   schermo unico: porta davanti la finestra
+OK   schermo unico: fa la foto
+OK   schermo unico: nella foto c'e' la finestra
+OK   schermo unico: il clic cade nel punto giusto
+OK   schermo unico: doppio clic
+OK   schermo unico: clic destro
+OK   schermo unico: trascina da un punto all'altro
+OK   schermo unico: legge pulsanti e campi
+OK   schermo unico: preme il pulsante «Conta»
+OK   schermo unico: clicca nel campo
+OK   schermo unico: scrive nel campo
+OK   schermo unico: accenti e piu' righe
+OK   schermo unico: seleziona, copia, cancella, incolla coi tasti
+OK   schermo unico: scorre l'elenco
+OK   schermo unico: legge le scritte
+OK   schermo unico: clicca su una scritta letta
+
+--- Ha funzionato? Il controllo dopo ogni gesto
+OK   clic dove non succede niente: lo dice
+OK   scrive, e vede quello che si aspettava
+OK   quello che si aspettava non c'e': lo dice
+     charmap -> Character Map | da toccare: [('4', 'Advanced view '), ('5', 'Font : '), ('12', 'System ')]
+     clic: {'ok': True, 'testo': "Cliccato «Advanced view». (CONTROLLO: «Advanced view» adesso e' spuntata; comparsi «Character set :», «Open», «Go to Unicode :», «Group by :», «Search for :» e altre 1.)\n\nAdesso, finestra «Character Map» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Characters to copy :\n2. pulsante: Select\n3. pulsante: Copy (spento)\n4. casella: Advanced view (spuntata) [cursore qui]\n5. menu a tend", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   charmap: il clic su «Advanced view» si vede
+OK   charmap: un tasto che non fa niente non passa per riuscito
+     salto write {'ok': False, 'errore': 'Non riesco ad aprire «write»: The system cannot find the file specified (e non è tra le app del menu Start).'}
+     msinfo32 -> System Information | da toccare: [('55', 'Search selected category only '), ('56', 'Search category names only '), ('57', 'System'), ('61', 'File '), ('62', 'Edit'), ('63', 'View')]
+     clic: {'ok': True, 'testo': "Cliccato «Search selected category only». (CONTROLLO: «Search selected category only» adesso e' spuntata.)\n\nAdesso, finestra «System Information» (usa questi numeri con pc_clicca_elemento):\n1. voce: System Summary (scelta)\n2. voce: Hardware Resources\n3. voce: Components\n4. voce: Software Environment\n5. pulsante: Item\n6. pulsante: Value\n7. pulsante: Line up\n8. pulsante: Page down\n9. pulsante: Line ", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   msinfo32: il clic su «Search selected category only» si vede
+OK   msinfo32: un tasto che non fa niente non passa per riuscito
+     regedit -> Registry Editor | da toccare: [('8', 'System'), ('12', 'File '), ('13', 'Edit'), ('14', 'View'), ('15', 'Favorites'), ('16', 'Help')]
+     clic: {'ok': True, 'testo': "Cliccato «System». (CONTROLLO: «System» adesso e' aperto; comparsi «Restore», «Move», «Size», «Minimize», «Maximize» e altre 1.)\n\nAdesso, finestra «Registry Editor» (usa questi numeri con pc_clicca_elemento):\n1. voce di menu: Restore (spento)\n2. voce di menu: Move\n3. voce di menu: Size\n4. voce di menu: Minimize\n5. voce di menu: Maximize\n6. voce di menu: Close\n7. voce: Computer (scelta) [cursore qu", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   regedit: il clic su «System» si vede
+OK   regedit: un tasto che non fa niente non passa per riuscito
+     perfmon -> Performance Monitor | da toccare: [('22', 'System'), ('23', 'File '), ('24', 'Action'), ('25', 'View'), ('26', 'Window'), ('27', 'Help')]
+     clic: {'ok': True, 'testo': 'Cliccato «System». (CONTROLLO: comparsi «Restore», «Move», «Size», «Minimize», «Maximize» e altre 3.)\n\nAdesso, finestra «Performance Monitor» (usa questi numeri con pc_clicca_elemento):\n1. voce di menu: Restore\n2. voce di menu: Move (spento)\n3. voce di menu: Size (spento)\n4. voce di menu: Minimize\n5. voce di menu: Maximize (spento)\n6. voce di menu: Close (spento)\n7. voce di menu: Next\tCtrl+F6\n8. v', 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   perfmon: il clic su «System» si vede
+OK   perfmon: un tasto che non fa niente non passa per riuscito
+     dfrgui -> Optimize Drives | da toccare: [('14', ' Advanced View '), ('22', 'System ')]
+     clic: {'ok': True, 'testo': "Cliccato « Advanced View». (CONTROLLO: «Advanced View» adesso e' spuntata; comparsi «Thin provisioned drive», «Never run», «OK», «\\\\?\\Volume{5c525759-e7bc-43c1-b075-ddceede23516}\\».)\n\nAdesso, finestra «Optimize Drives» (usa questi numeri con pc_clicca_elemento):\n1. testo: You can optimize your drives to help your computer run more efficiently, or anal\n2. testo: Status\n3. pulsante: Drive\n4. pulsant", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   dfrgui: il clic su «Advanced View» si vede
+OK   dfrgui: un tasto che non fa niente non passa per riuscito
+     LENTO 4.4 s: chiudi {'cosa': 'Optimize Drives', 'senza_salvare': True}
+
+--- Lo schermo dal vivo sul telefono
+OK   schermo unico: il telefono vede lo schermo
+OK   schermo unico: quello con la finestra dove Jack lavora
+OK   schermo unico: ed e' lo schermo com'e' davvero
+OK   schermo unico: intanto che Jack lavora il telefono riceve sempre
+OK   schermo unico: coi soli pezzi cambiati resta uguale allo schermo vero
+OK   schermo unico: e ha mandato solo quelli
+OK   schermo unico: si vedono i clic di Jack
+OK   schermo unico: il puntatore e' dov'e' davvero
+OK   schermo unico: guardarlo non rallenta Jack
+     la prima immagine in 0.10 s; un clic 1.42 s, guardato 1.43; 15 pezzi, 4 KB
+OK   schermo unico: finito il lavoro non resta niente in memoria
+
+--- Un modulo compilato in una fila sola
+finestra Prova Modulo {'y': 90, 'cosa': 'pronta', 'x': 90}
+Finestra «Prova Modulo». Per cliccare usa pc_clicca_elemento con numero e nome.
+1. voce di menu: File
+2. campo di testo: Nome [cursore qui]
+3. campo di testo: Email
+4. campo di testo: Telefono
+5. menu a tendina: Città
+6. pulsante: Open
+7. casella: Accetto le condizioni (non spuntata)
+8. casella: Novita via email (spuntata)
+9. scelta: Privato (scelta)
+10. scelta: Azienda (non scelta)
+11. pulsante: Avanti (spento)
+12. pulsante: Paga ora
+13. pulsante: Invia richiesta
+14. voce di menu: System
+15. pulsante: Minimize
+16. pulsante: Maximize
+17. pulsante: Close
+(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = schermo.)
+OK   dice quali caselle sono spuntate
+OK   e quale scelta e' fatta
+OK   un pulsante spento lo dice, e tanti campi li fa riempire insieme
+OK   sul pulsante spento non clicca: dice che cosa manca
+OK   nove gesti di fila: il modulo arriva giusto, accenti, chiocciola e piu' compresi
+OK   e aspetta che la registrazione finisca
+OK   dopo il clic dice che la casella si e' spuntata
+     nove gesti in 8.8 s, compresa l'attesa di 1,5
+OK   una voce che nel menu a tendina non c'e': dice quali ci sono
+OK   «Paga ora»: non lo clicca
+OK   «richiesta»: non lo clicca
+OK   sceglie nel menu dicendo la strada
+OK   e anche aprendolo: la voce che compare dopo si aspetta, e non la confonde
+     LENTO 4.3 s: clicca_elemento {'nome': 'File > Stampa'}
+OK   un comando che non c'e' non diventa un altro
+OK   la richiesta dopo si ricorda la strada che ha funzionato
+OK   ma non quello che ci ha scritto
+
+--- Tastiere di quattro paesi
+OK   tastiera italiana: ogni segno arriva giusto
+OK   tastiera italiana: anche col BlocMaiusc acceso
+OK   tastiera francese: ogni segno arriva giusto
+OK   tastiera francese: anche col BlocMaiusc acceso
+OK   tastiera tedesca: ogni segno arriva giusto
+OK   tastiera tedesca: anche col BlocMaiusc acceso
+OK   tastiera americana: ogni segno arriva giusto
+OK   tastiera americana: anche col BlocMaiusc acceso
+OK   un testo lungo su piu' righe si incolla
+OK   e gli appunti dell'utente tornano com'erano
+
+--- Aspettare senza fermare gli altri
+OK   mentre una chat aspetta un'altra lavora
+     LENTO 16.7 s: aspetta (due chat insieme) {'testo': 'Una scritta che non arriva', 'secondi': 8}
+OK   quello che non arriva lo dice
+
+--- La guardia: pagamenti, password, terminali e programmi
+finestra Negozio di prova {'y': 160, 'cosa': 'pronta', 'dpi': 96, 'x': 160}
+OK   un pulsante che paga non si preme, chiamato per nome
+OK   vede il negozio di prova
+     il riquadro nella foto: (377.0, 371.0, 378) la finestra: {'y': 160, 'cosa': 'pronta', 'dpi': 96, 'x': 160}
+OK   ne' cliccato dove l'ha visto in foto
+OK   col cursore in una password non scrive
+OK   neanche un tasto alla volta
+     spazio sul pulsante che paga: {'ok': False, 'errore': "NON PREMUTO: «Paga ora» paga, compra o sposta soldi, e Jack non lo fa mai. Di' all'utente che e' tutto pronto e che quel clic lo fa lui."}
+OK   ne' premuto con lo spazio
+OK   ne' trascinato sul posto
+OK   nemmeno chiamandola per nome
+OK   nel campo accanto scrive come sempre
+OK   porta davanti un terminale vero
+OK   in un terminale si ferma, e dice il comando intero
+OK   anche per una lettera sola
+OK   e per incollarci gli appunti
+OK   piu' tasti in un colpo solo no
+OK   col si' dell'utente il comando parte
+OK   porta davanti la cartella
+     doppio clic sul programma: {'ok': False, 'permesso': 'programma', 'dove': 'conti.bat', 'riga': '', 'errore': "NON FATTO: «conti.bat» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   un programma nel gestore dei file non parte col doppio clic
+     Invio sul programma: {'ok': False, 'permesso': 'programma', 'dove': 'conti.bat', 'riga': '', 'errore': "NON FATTO: «conti.bat» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   ne' con Invio dopo averlo scelto
+OK   ne' scrivendone il nome nell'elenco
+     uno scelto: (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\tmplg5jpfx6\\Fatture di prova\\elenco.txt'], [('ListItem', 'elenco'), ('', 'Items View'), ('', 'Shell Folder View')])
+     tutti scelti: (['C:\\Users\\runneradmin\\AppData\\Local\\Temp\\tmplg5jpfx6\\Fatture di prova\\elenco.txt', 'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\tmplg5jpfx6\\Fatture di prova\\conti.bat'], [('ListItem', 'elenco'), ('', 'Items View'), ('', 'Shell Folder View')])
+     Invio con tutti i file scelti: {'ok': True, 'testo': "Premuto ctrl+a. (CONTROLLO: «conti» adesso e' scelta; comparsi «2 items selected 79 bytes»; spariti «1 item selected 4 bytes».)\n\nAdesso, finestra «Fatture di prova - File Explorer» (usa questi numeri con pc_clicca_elemento):\n1. testo: 2 items\n2. testo: 2 items selected  79 bytes\n3. scelta: Details (scelta)\n4. scelta: Large Icons (non scelta)\n5. pulsante: Line up\n6. pulsante: Page down\n7. pulsante:", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}} {'ok': False, 'permesso': 'programma', 'dove': 'conti.bat', 'riga': '', 'errore': "NON FATTO: «conti.bat» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   ne' insieme agli altri, scelti tutti
+OK   nella barra di Esplora file si ferma
+     un documento: {'ok': True, 'testo': "Cliccato «elenco». (CONTROLLO: davanti adesso c'e' un'altra finestra, «elenco.txt - Notepad».)\n\nAdesso, finestra «elenco.txt - Notepad» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Text Editor (contiene «ciao») [cursore qui]\n2. pulsante: Line up (spento)\n3. pulsante: Line down (spento)\n4. pulsante: Column left (spento)\n5. pulsante: Column right (spento)\n6. testo:   Ln 1, Col 1\n7.", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   un documento non chiede niente
+     chiude la cartella: {'ok': True, 'esito': 'chiuso', 'testo': "CHIUSO e controllato: la sua finestra; adesso non c'e' piu'.", 'chiuse': [{'nome': 'Fatture di prova - File Explorer', 'dove': ''}], 'restano': [], 'dove': 'la sua finestra', 'resta_jack': False}
+OK   sceglie un documento
+     scelti tutti, il doppio clic su uno apre solo quello; Jack chiede: niente
+OK   scelti tutti, il doppio clic su un documento non avvia programmi di nascosto
+OK   in «Esegui» si ferma
+OK   col si' dell'utente parte
+OK   il comando di prima non resta attaccato, e la scheda dice quello che parte
+OK   ne' col pulsante «OK»
+     il menu Start e': ('searchhost.exe', 'Windows.UI.Core.CoreWindow', 'Search')
+     «cmd» nel menu Start: {'ok': False, 'permesso': 'terminale', 'dove': 'Search', 'riga': 'cmd', 'errore': "NON FATTO: davanti c'è «Search», che esegue quello che ci si scrive: per un comando usa pc_comando, che chiede il permesso all'utente."}
+OK   nel menu Start un terminale si chiede
+     doppio clic sul desktop: {'ok': False, 'permesso': 'programma', 'dove': 'Fattura di prova.bat', 'riga': '', 'errore': "NON FATTO: «Fattura di prova.bat» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   un programma sul desktop non parte col doppio clic
+
+Tempi (media, massimo, quante): {'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 23), 'finestre': (0.9, 1.7, 16), 'elementi': (0.5, 0.8, 16), 'clicca_elemento': (1.0, 4.3, 49), 'scrivi_testo': (1.3, 4.2, 37), 'premi_tasti': (0.8, 2.2, 50), 'fine': (0.0, 0.0, 16), 'guarda': (0.3, 0.7, 6), 'clicca': (1.3, 1.5, 14), 'trascina': (0.5, 0.8, 2), 'scorri': (0.7, 0.7, 1), 'testo': (0.2, 0.2, 1), 'apri': (1.7, 4.2, 6), 'chiudi': (0.8, 4.4, 7), 'aspetta': (1.8, 1.8, 1), 'aspetta (due chat insieme)': (16.7, 16.7, 1)}
+::notice title=Tempi::{'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 23), 'finestre': (0.9, 1.7, 16), 'elementi': (0.5, 0.8, 16), 'clicca_elemento': (1.0, 4.3, 49), 'scrivi_testo': (1.3, 4.2, 37), 'premi_tasti': (0.8, 2.2, 50), 'fine': (0.0, 0.0, 16), 'guarda': (0.3, 0.7, 6), 'clicca': (1.3, 1.5, 14), 'trascina': (0.5, 0.8, 2), 'scorri': (0.7, 0.7, 1), 'testo': (0.2, 0.2, 1), 'apri': (1.7, 4.2, 6), 'chiudi': (0.8, 4.4, 7), 'aspetta': (1.8, 1.8, 1), 'aspetta (due chat insieme)': (16.7, 16.7, 1)}
+
+120 riuscite su 120

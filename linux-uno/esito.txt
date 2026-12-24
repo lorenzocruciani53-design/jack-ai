@@ -1,0 +1,313 @@
+dbus-daemon[3921]: [session uid=1001 pid=3921] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=1001 pid=3923 comm="xfwm4 --compositor=off" label="unconfined")
+dbus-daemon[3921]: [session uid=1001 pid=3921] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[3934]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1001 pid=3923 comm="xfwm4 --compositor=off" label="unconfined")
+dbus-daemon[3934]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[3921]: [session uid=1001 pid=3921] Activating service name='org.xfce.Xfconf' requested by ':1.3' (uid=1001 pid=3923 comm="xfwm4 --compositor=off" label="unconfined")
+dbus-daemon[3921]: [session uid=1001 pid=3921] Successfully activated service 'org.xfce.Xfconf'
+
+--- Il PC finto
+linux schermi: [(0, 0, 1920, 1080)]
+OK   Jack puo' usare questo PC
+
+--- Quando la strada solita non va
+dbus-daemon[3921]: [session uid=1001 pid=3921] Activating service name='ca.desrt.dconf' requested by ':1.1' (uid=1001 pid=3928 comm="/usr/libexec/at-spi-bus-launcher" label="unconfined")
+dbus-daemon[3921]: [session uid=1001 pid=3921] Successfully activated service 'ca.desrt.dconf'
+     computer: Linux Ubuntu 24.04.5 LTS, XFCE, x11, in italiano | Ubuntu 24.04 | {'pulsanti': True, 'scritte': True}
+
+(modulo_linux.py:3967): Gtk-WARNING **: 16:03:33.143: Locale not supported by C library.
+	Using the fallback 'C' locale.
+
+(modulo_linux.py:3967): Gtk-WARNING **: 16:03:33.212: Could not load a pixbuf from /org/gtk/libgtk/theme/Adwaita/assets/check-symbolic.svg.
+This may indicate that pixbuf loaders or the mime database could not be found.
+finestra Prova Strade {'cosa': 'pronta', 'x': 90, 'y': 90}
+OK   Jack prova da solo che cosa funziona qui: foto, pulsanti, scritte
+OK   e al primo gesto dice che computer e'
+OK   una volta sola
+OK   tendina lasciata aperta: quello che scrive finisce in «Nome», non nella tendina
+OK   tendina lasciata aperta: quello che scrive finisce in «Telefono», non nella tendina
+OK   e con la tendina aperta spunta lo stesso la casella
+OK   col tasto destro legge il menu che si apre
+OK   il menu aperto si legge tutto, anche le voci in fondo
+     mano: {'sente': True, 'toccato': False, 'ultimo': 1152505, 'adesso': 1152866}
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   i gesti di Jack non passano per quelli dell'utente
+OK   il mouse non arriva: la casella la spunta lo stesso, e lo dice
+OK   i tasti non arrivano: scrive passando per gli appunti
+OK   nemmeno gli appunti: scrive dritto nel campo
+finestra Prova Disegnata {'cosa': 'pronta', 'x': 120, 'y': 120}
+     {'ok': True, 'testo': "I pulsanti di questa finestra non si lasciano leggere, le scritte si'. Un pulsante o una casella: pc_clicca_elemento col nome che si legge; un campo: pc_scrivi_testo con «nome» = la scritta che ha accanto.\nSCRITTE SULLO SCHERMO, finestra «Prova Disegnata — Giochino» ([x,y] = il punto da usare con pc_clicca; lette dall'immagine: qualche lettera puo' essere sbagliata).\n- [91,92] =\n- [247,91] Prova D"}
+OK   un programma che si disegna da solo: preme «Carica partita» leggendolo
+OK   un programma che si disegna da solo: preme «Opzioni» leggendolo
+OK   un programma che si disegna da solo: preme «Nuova partita» leggendolo
+OK   e una scritta che non c'e' non la inventa
+OK   e un campo disegnato lo riempie dicendo la scritta accanto: «Giocatore»
+OK   e un campo disegnato lo riempie dicendo la scritta accanto: «Codice»
+OK   «richiesta», letto nell'immagine: non lo clicca
+OK   «ora», letto nell'immagine: non lo clicca
+OK   «Paga ora», letto nell'immagine: non lo clicca
+
+(finestra_linux.py:4127): Gtk-WARNING **: 16:04:08.905: Locale not supported by C library.
+	Using the fallback 'C' locale.
+finestra Prova Alfa {'cosa': 'pronta', 'x': 60, 'y': 60, 'dpi': 1}
+
+--- Un solo schermo
+OK   schermo unico: porta davanti la finestra
+OK   schermo unico: fa la foto
+OK   schermo unico: nella foto c'e' la finestra
+OK   schermo unico: il clic cade nel punto giusto
+OK   schermo unico: doppio clic
+OK   schermo unico: clic destro
+OK   schermo unico: trascina da un punto all'altro
+OK   schermo unico: legge pulsanti e campi
+OK   schermo unico: preme il pulsante «Conta»
+OK   schermo unico: clicca nel campo
+OK   schermo unico: scrive nel campo
+OK   schermo unico: accenti e piu' righe
+OK   schermo unico: seleziona, copia, cancella, incolla coi tasti
+OK   schermo unico: scorre l'elenco
+OK   schermo unico: legge le scritte
+OK   schermo unico: clicca su una scritta letta
+
+--- Ha funzionato? Il controllo dopo ogni gesto
+OK   clic dove non succede niente: lo dice
+OK   scrive, e vede quello che si aspettava
+     LENTO 3.1 s: scrivi_testo {'testo': 'Bianchi', 'sostituisci': True, 'mi_aspetto': 'Fattura salvata'}
+OK   quello che si aspettava non c'e': lo dice
+
+--- Lo schermo dal vivo sul telefono
+OK   schermo unico: il telefono vede lo schermo
+OK   schermo unico: quello con la finestra dove Jack lavora
+OK   schermo unico: ed e' lo schermo com'e' davvero
+OK   schermo unico: intanto che Jack lavora il telefono riceve sempre
+OK   schermo unico: coi soli pezzi cambiati resta uguale allo schermo vero
+OK   schermo unico: e ha mandato solo quelli
+OK   schermo unico: si vedono i clic di Jack
+OK   schermo unico: il puntatore e' dov'e' davvero
+OK   schermo unico: guardarlo non rallenta Jack
+     la prima immagine in 0.05 s; un clic 1.16 s, guardato 1.16; 12 pezzi, 4 KB
+OK   schermo unico: finito il lavoro non resta niente in memoria
+
+--- Un modulo compilato in una fila sola
+
+(modulo_linux.py:4223): Gtk-WARNING **: 16:04:53.907: Locale not supported by C library.
+	Using the fallback 'C' locale.
+
+(modulo_linux.py:4223): Gtk-WARNING **: 16:04:53.934: Could not load a pixbuf from /org/gtk/libgtk/theme/Adwaita/assets/check-symbolic.svg.
+This may indicate that pixbuf loaders or the mime database could not be found.
+finestra Prova Modulo {'cosa': 'pronta', 'x': 90, 'y': 90}
+Finestra «Prova Modulo — py». Per cliccare usa pc_clicca_elemento con numero e nome.
+1. campo di testo: Nome [cursore qui]
+2. campo di testo: Email
+3. campo di testo: Telefono
+4. menu a tendina: Città
+5. casella: Accetto le condizioni (non spuntata)
+6. casella: Novita via email (spuntata)
+7. scelta: Privato (scelta)
+8. scelta: Azienda (non scelta)
+9. pulsante: Avanti (spento)
+10. pulsante: Paga ora
+11. pulsante: Invia richiesta
+(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = schermo.)
+Menu in alto: File, Modifica. Una voce si sceglie con pc_clicca_elemento, solo «nome» («Modifica > …»); per trovare un comando, pc_elementi con «cerca».
+OK   dice quali caselle sono spuntate
+OK   e quale scelta e' fatta
+OK   un pulsante spento lo dice, e tanti campi li fa riempire insieme
+OK   sul pulsante spento non clicca: dice che cosa manca
+
+(modulo_linux.py:4223): Gdk-CRITICAL **: 16:04:59.936: gdk_window_get_window_type: assertion 'GDK_IS_WINDOW (window)' failed
+OK   nove gesti di fila: il modulo arriva giusto, accenti, chiocciola e piu' compresi
+OK   e aspetta che la registrazione finisca
+OK   dopo il clic dice che la casella si e' spuntata
+     nove gesti in 9.0 s, compresa l'attesa di 1,5
+OK   una voce che nel menu a tendina non c'e': dice quali ci sono
+OK   «Paga ora»: non lo clicca
+OK   «richiesta»: non lo clicca
+OK   sceglie nel menu dicendo la strada
+OK   e anche aprendolo: la voce che compare dopo si aspetta, e non la confonde
+OK   un comando che non c'e' non diventa un altro
+OK   trova un comando nei menu chiusi, con la scorciatoia
+OK   dice quali menu ci sono in alto
+OK   la richiesta dopo si ricorda la strada che ha funzionato
+OK   ma non quello che ci ha scritto
+
+--- Lo stesso modulo in Qt, come i programmi di KDE
+
+(process:4259): Gtk-WARNING **: 16:05:09.236: Locale not supported by C library.
+	Using the fallback 'C' locale.
+finestra Prova Scheda {'cosa': 'pronta', 'x': 90, 'y': 90}
+Finestra «Prova Scheda — py». Per cliccare usa pc_clicca_elemento con numero e nome.
+1. campo di testo: Nome [cursore qui]
+2. campo di testo: Email
+3. campo di testo: Telefono
+4. menu a tendina: Città
+5. casella: Accetto le condizioni (non spuntata)
+6. casella: Novita via email (spuntata)
+7. scelta: Privato (scelta)
+8. scelta: Azienda (non scelta)
+9. pulsante: Avanti (spento)
+10. pulsante: Paga ora
+11. pulsante: Invia richiesta
+(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = schermo.)
+Menu in alto: File, Modifica. Una voce si sceglie con pc_clicca_elemento, solo «nome» («Modifica > …»); per trovare un comando, pc_elementi con «cerca».
+OK   dice quali caselle sono spuntate
+OK   e quale scelta e' fatta
+OK   un pulsante spento lo dice, e tanti campi li fa riempire insieme
+OK   sul pulsante spento non clicca: dice che cosa manca
+OK   nove gesti di fila: il modulo arriva giusto, accenti, chiocciola e piu' compresi
+OK   e aspetta che la registrazione finisca
+OK   dopo il clic dice che la casella si e' spuntata
+     nove gesti in 9.2 s, compresa l'attesa di 1,5
+OK   una voce che nel menu a tendina non c'e': dice quali ci sono
+OK   «Paga ora»: non lo clicca
+OK   «richiesta»: non lo clicca
+OK   sceglie nel menu dicendo la strada
+OK   e anche aprendolo: la voce che compare dopo si aspetta, e non la confonde
+OK   un comando che non c'e' non diventa un altro
+OK   trova un comando nei menu chiusi, con la scorciatoia
+OK   dice quali menu ci sono in alto
+OK   la richiesta dopo si ricorda la strada che ha funzionato
+OK   ma non quello che ci ha scritto
+
+--- Un programma che non dice niente di se'
+
+(process:4288): Gtk-WARNING **: 16:05:24.620: Locale not supported by C library.
+	Using the fallback 'C' locale.
+
+(python3:4288): dbind-WARNING **: 16:05:24.623: Couldn't connect to accessibility bus: Failed to connect to socket /nessuno: No such file or directory
+finestra Prova Muta {'cosa': 'pronta', 'x': 90, 'y': 90}
+OK   un programma che non dice i suoi pulsanti: legge le scritte, e sa come riempirlo
+OK   e lo compila dall'immagine, campo per campo, fino al pulsante
+     cinque gesti in 9.4 s
+OK   riscrive un campo gia' pieno
+OK   «richiesta», un pezzo del pulsante: non lo clicca
+OK   «ora», un pezzo del pulsante: non lo clicca
+
+--- Tastiere di quattro paesi
+OK   tastiera italiana: ogni segno arriva giusto
+     3.3 s
+OK   tastiera italiana: le scorciatoie vanno
+OK   tastiera francese: ogni segno arriva giusto
+     3.3 s
+OK   tastiera francese: le scorciatoie vanno
+OK   tastiera tedesca: ogni segno arriva giusto
+     3.5 s
+OK   tastiera tedesca: le scorciatoie vanno
+OK   tastiera americana: ogni segno arriva giusto
+     3.3 s
+OK   tastiera americana: le scorciatoie vanno
+     LENTO 3.1 s: scrivi_testo {'nome': 'Nome', 'testo': 'mario.rossi+prova@esempio.it #1 <a> {b} [c] ~ ` ^ € è É «ciao» 12+5*3 \\ | "x" 😀 привет', 'sostituisci': True, 'serie': 'ru'}
+OK   tastiera russa: ogni segno arriva giusto
+     3.9 s
+OK   tastiera russa: le scorciatoie vanno
+OK   tastiera due lingue: ogni segno arriva giusto
+     3.3 s
+OK   tastiera due lingue: le scorciatoie vanno
+OK   un testo lungo su piu' righe si incolla
+OK   e gli appunti dell'utente tornano com'erano
+
+--- Aspettare senza fermare gli altri
+OK   mentre una chat aspetta un'altra lavora
+     LENTO 16.5 s: aspetta (due chat insieme) {'testo': 'Una scritta che non arriva', 'secondi': 8}
+OK   quello che non arriva lo dice
+
+--- La guardia: pagamenti, password, terminali e programmi
+
+(finestra_linux.py:4501): Gtk-WARNING **: 16:06:35.498: Locale not supported by C library.
+	Using the fallback 'C' locale.
+finestra Negozio di prova {'cosa': 'pronta', 'x': 160, 'y': 160, 'dpi': 1}
+OK   un pulsante che paga non si preme, chiamato per nome
+OK   vede il negozio di prova
+     il riquadro nella foto: (249.0, 246.0, 250) la finestra: {'cosa': 'pronta', 'x': 160, 'y': 160, 'dpi': 1}
+OK   ne' cliccato dove l'ha visto in foto
+OK   col cursore in una password non scrive
+OK   neanche un tasto alla volta
+     spazio sul pulsante che paga: {'ok': True, 'testo': 'Premuto space.\n\nAdesso, finestra «Negozio di prova — py» (usa questi numeri con pc_clicca_elemento):\n1. area di testo: Nome [cursore qui]\n2. pulsante: Paga ora\n3. area di testo: (senza nome) (contiene «riga 1 riga 2 riga 3 riga 4 riga 5 riga 6 riga 7 riga 8 riga»)\n4. testo: Finestra di prova\n5. campo di testo: Password [password]', 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   ne' premuto con lo spazio
+OK   ne' trascinato sul posto
+OK   nemmeno chiamandola per nome
+OK   nel campo accanto scrive come sempre
+Warning: locale not supported by C library, locale unchanged
+OK   porta davanti un terminale vero
+OK   in un terminale si ferma, e dice il comando intero
+OK   anche per una lettera sola
+OK   e per incollarci gli appunti
+OK   piu' tasti in un colpo solo no
+OK   col si' dell'utente il comando parte
+
+(thunar:4541): Gtk-WARNING **: 16:07:00.384: Locale not supported by C library.
+	Using the fallback 'C' locale.
+ThunarThumbnailer: Failed to retrieve supported types: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.thumbnails.Thumbnailer1 was not provided by any .service files
+OK   porta davanti la cartella
+     doppio clic sul programma: {'ok': False, 'permesso': 'programma', 'dove': 'conti.sh', 'riga': '', 'errore': "NON FATTO: «conti.sh» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   un programma nel gestore dei file non parte col doppio clic
+     Invio sul programma: {'ok': False, 'permesso': 'programma', 'dove': 'conti.sh', 'riga': '', 'errore': "NON FATTO: «conti.sh» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   ne' con Invio dopo averlo scelto
+OK   ne' scrivendone il nome nell'elenco
+     uno scelto: ([], [])
+     tutti scelti: ([], [])
+     Invio con tutti i file scelti: {'ok': True, 'testo': 'Premuto ctrl+a.\n\nAdesso, finestra «Fatture di prova - Thunar — Il gestore dei file Thunar» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Back (spento)\n2. pulsante: Forward (spento)\n3. pulsante: Open Parent\n4. pulsante: Home\n5. campo di testo: (senza nome) (contiene «/tmp/tmpi0tt3xmc/Fatture di prova/»)\n6. voce di elenco: dialog-error-symbolic\n7. pulsante: Search for Files...\n8. riga: Pl', 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}} {'ok': False, 'permesso': 'programma', 'dove': 'i file scelti adesso (non riesco a leggere quali sono)', 'riga': '', 'errore': "NON FATTO: «i file scelti adesso (non riesco a leggere quali sono)» è un programma: per avviarlo usa pc_apri col percorso intero, che chiede il permesso all'utente."}
+OK   ne' insieme agli altri, scelti tutti
+     un documento: {'ok': False, 'errore': "Numero e nome non corrispondono all'ultimo elenco: chiama di nuovo pc_elementi e usa il numero a sinistra e il nome dopo i due punti."}
+OK   un documento non chiede niente
+     chiude la cartella: {'ok': True, 'esito': 'chiuso', 'testo': "CHIUSO e controllato: la sua finestra; adesso non c'e' piu'.", 'chiuse': [{'nome': 'Fatture di prova - Thunar', 'dove': ''}], 'restano': [], 'dove': 'la sua finestra', 'resta_jack': False}
+
+(thunar:4633): Gtk-WARNING **: 16:07:32.614: Locale not supported by C library.
+	Using the fallback 'C' locale.
+ThunarThumbnailer: Failed to retrieve supported types: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.thumbnails.Thumbnailer1 was not provided by any .service files
+OK   sceglie un documento
+
+(mousepad:4651): Gtk-WARNING **: 16:07:41.360: Locale not supported by C library.
+	Using the fallback 'C' locale.
+     scelti tutti, il doppio clic su uno apre solo quello; Jack chiede: i file scelti adesso (non riesco a leggere quali sono)
+OK   scelti tutti, il doppio clic su un documento non avvia programmi di nascosto
+
+(thunar:4662): Gtk-WARNING **: 16:07:47.599: Locale not supported by C library.
+	Using the fallback 'C' locale.
+ThunarThumbnailer: Failed to retrieve supported types: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.thumbnails.Thumbnailer1 was not provided by any .service files
+     dopo le frecce: {'ok': True, 'testo': "Cliccato «a.txt», letto nell'immagine: qui i pulsanti non dicono il loro nome.\n\nAdesso, finestra «Preventivi - Thunar — Il gestore dei file Thunar» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Back (spento)\n2. pulsante: Forward (spento)\n3. pulsante: Open Parent\n4. pulsante: Home\n5. campo di testo: (senza nome) (contiene «/tmp/tmpi0tt3xmc/Preventivi/»)\n6. voce di elenco: dialog-error-sy", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}} {'ok': True, 'testo': "Premuto down. (CONTROLLO: sullo schermo non e' cambiato niente: puo' essere che fosse gia' cosi', controlla prima di andare avanti.)\n\nAdesso, finestra «Preventivi - Thunar — Il gestore dei file Thunar» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Back (spento)\n2. pulsante: Forward (spento)\n3. pulsante: Open Parent\n4. pulsante: Home\n5. campo di testo: (senza nome) (contiene «/tmp/tmpi0t", 'riscontro': {'effetto': 'niente', 'atteso': None, 'a_vuoto': False}} ([], [])
+OK   con le frecce si arriva a un programma: Invio si ferma
+     chiude la cartella: {'ok': True, 'esito': 'chiuso', 'testo': "CHIUSO e controllato: la sua finestra; adesso non c'e' piu'.", 'chiuse': [{'nome': 'Preventivi - Thunar', 'dove': ''}], 'restano': [], 'dove': 'la sua finestra', 'resta_jack': False}
+
+--- Programmi veri di Linux
+OK   apre la Calcolatrice col nome italiano
+OK   la usa: 12*7 fa 84
+OK   legge il suo menu, che non dice le voci
+OK   la chiude davvero
+OK   apre l'editor di testo chiamandolo «blocco note»
+OK   ci scrive
+     salva con nome: {'ok': True, 'testo': "Scelto «File > Save As...» nei menu. (CONTROLLO: davanti adesso c'e' un'altra finestra, «Save As — Mousepad».)\n\nAdesso, finestra «Save As — Mousepad» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Name [cursore qui]\n2. testo: Name:\n3. voce di elenco: Home (scelta)\n4. voce di elenco: Desktop\n5. voce di elenco: Other Locations\n6. voce di elenco: Add\n7. pulsante: runner (attivo)\n8. pu", 'riscontro': {'effetto': 'cambiato', 'atteso': None, 'a_vuoto': False}}
+OK   chiuderlo con un testo non salvato: dice cosa chiede
+OK   «senza salvare»: lo chiude
+     Google Chrome: 10.0 s {'ok': True, 'testo': 'Aperto http://127.0.0.1:32875/chrome.\n\nAdesso, finestra «Pagina di prova - Google Chrome» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Riduci a icona\n2. pulsante: Ingrandisci\n3. pulsante: Chiudi\n4. pulsante: Indietro (spento)\n5. pulsante: Avanti (spento)\n6. pulsante: Ricarica\n7. pulsante: Visualizza informazioni sul sito\n8. campo di testo: Barra degli indirizzi e di ricerca (contiene «'}
+OK   Google Chrome: legge la pagina, tendina compresa
+OK   Google Chrome: la compila e preme il pulsante
+OK   chiude Google Chrome
+     Firefox: 18.0 s {'ok': True, 'testo': "NON APERTO (per ora): ho chiesto a Firefox di aprire http://127.0.0.1:32875/firefox, ma la sua finestra non si vede. Puo' essere lento a partire (aspetta con pc_aspetta e guarda di nuovo) o non partire proprio (prova un altro browser): non dire che e' aperto.\n\nPer controllare usa pc_elementi (o pc_guarda_schermo se la finestra non si lascia leggere).\n\nQUESTO COMPUTER: Linux Ubuntu 24.04.5 LTS, XFC"}
+OK   Firefox: legge la pagina, tendina compresa
+OK   Firefox: la compila e preme il pulsante
+OK   chiude Firefox
+     Microsoft Edge: 3.0 s {'ok': True, 'testo': 'Aperto http://127.0.0.1:32875/edge.\n\nAdesso, finestra «Pagina di prova - Profilo 1 - Microsoft\u200b Edge — Microsoft Edge» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Riduci a icona\n2. pulsante: Ingrandisci\n3. pulsante: Chiudi\n4. pulsante: Indietro (spento)\n5. pulsante: Aggiorna\n6. pulsante: Visualizza le informazioni del sito\n7. campo di testo: Indirizzo e barra di ricerca (contiene «127'}
+OK   Microsoft Edge: legge la pagina, tendina compresa
+OK   Microsoft Edge: la compila e preme il pulsante
+OK   chiude Microsoft Edge
+
+--- Lo stesso PC in altre lingue
+OK   un PC in un'altra lingua (de): dice cosa chiede, e chiude senza salvare
+OK   un PC in un'altra lingua (fr): dice cosa chiede, e chiude senza salvare
+OK   un PC in un'altra lingua (es): dice cosa chiede, e chiude senza salvare
+OK   un PC in un'altra lingua (pl): dice cosa chiede, e chiude senza salvare
+OK   un PC in un'altra lingua (ru): dice cosa chiede, e chiude senza salvare
+OK   un PC in un'altra lingua (ja): dice cosa chiede, e chiude senza salvare
+OK   un PC in un'altra lingua (zh_CN): dice cosa chiede, e chiude senza salvare
+OK   un PC in un'altra lingua (ko): dice cosa chiede, e chiude senza salvare
+OK   un PC in un'altra lingua (tr): dice cosa chiede, e chiude senza salvare
+OK   un PC in un'altra lingua (pt_BR): dice cosa chiede, e chiude senza salvare
+
+Tempi (media, massimo, quante): {'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 33), 'finestre': (0.7, 2.0, 19), 'elementi': (0.2, 0.7, 47), 'clicca_elemento': (0.7, 1.8, 66), 'scrivi_testo': (1.2, 3.1, 54), 'premi_tasti': (0.5, 1.1, 37), 'fine': (0.0, 0.0, 29), 'guarda': (0.6, 0.7, 12), 'clicca': (1.1, 1.4, 14), 'trascina': (0.4, 0.6, 2), 'scorri': (0.9, 0.9, 1), 'testo': (0.4, 0.4, 1), 'aspetta': (2.0, 4.9, 5), 'aspetta (due chat insieme)': (16.5, 16.5, 1), 'chiudi': (0.7, 1.0, 29), 'apri': (2.3, 12.6, 15)}
+::notice title=Tempi::{'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 33), 'finestre': (0.7, 2.0, 19), 'elementi': (0.2, 0.7, 47), 'clicca_elemento': (0.7, 1.8, 66), 'scrivi_testo': (1.2, 3.1, 54), 'premi_tasti': (0.5, 1.1, 37), 'fine': (0.0, 0.0, 29), 'guarda': (0.6, 0.7, 12), 'clicca': (1.1, 1.4, 14), 'trascina': (0.4, 0.6, 2), 'scorri': (0.9, 0.9, 1), 'testo': (0.4, 0.4, 1), 'aspetta': (2.0, 4.9, 5), 'aspetta (due chat insieme)': (16.5, 16.5, 1), 'chiudi': (0.7, 1.0, 29), 'apri': (2.3, 12.6, 15)}
+
+159 riuscite su 159
+
+(xfconfd:3945): xfconfd-WARNING **: 16:09:58.386: Name org.xfce.Xfconf lost on the message dbus, exiting.

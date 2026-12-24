@@ -1,0 +1,115 @@
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activating service name='ca.desrt.dconf' requested by ':1.0' (uid=1001 pid=6947 comm="gsettings set org.gnome.desktop.input-sources sour" label="unconfined")
+dbus-daemon[6945]: [session uid=1001 pid=6945] Successfully activated service 'ca.desrt.dconf'
+estensione messa: True GNOME 46 pronta: False
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activating service name='org.gtk.vfs.Daemon' requested by ':1.5' (uid=1001 pid=6976 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6945]: [session uid=1001 pid=6945] Successfully activated service 'org.gtk.vfs.Daemon'
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activating service name='org.a11y.Bus' requested by ':1.7' (uid=1001 pid=6976 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6945]: [session uid=1001 pid=6945] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[7023]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1001 pid=6976 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[7023]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activating service name='org.gnome.Shell.Screencast' requested by ':1.5' (uid=1001 pid=6976 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activated service 'org.gnome.Shell.Screencast' failed: Failed to execute program org.gnome.Shell.Screencast: No such file or directory
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.5' (uid=1001 pid=6976 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activating service name='org.gnome.Shell.CalendarServer' requested by ':1.5' (uid=1001 pid=6976 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6945]: [session uid=1001 pid=6945] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activating service name='org.gnome.evolution.dataserver.Sources5' requested by ':1.12' (uid=1001 pid=7035 comm="/usr/libexec/gnome-shell-calendar-server" label="unconfined")
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activated service 'org.gnome.evolution.dataserver.Sources5' failed: Failed to execute program org.gnome.evolution.dataserver.Sources5: No such file or directory
+
+(gnome-shell-calendar-server:7035): ShellCalendarServer-WARNING **: 16:03:31.065: Failed to start evolution-source-registry: Error calling StartServiceByName for org.gnome.evolution.dataserver.Sources5: Failed to execute program org.gnome.evolution.dataserver.Sources5: No such file or directory
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activated service 'org.gnome.Shell.CalendarServer' failed: Process org.gnome.Shell.CalendarServer exited with status 1
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activating service name='org.gnome.Shell.Notifications' requested by ':1.5' (uid=1001 pid=6976 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activated service 'org.gnome.Shell.Notifications' failed: Failed to execute program org.gnome.Shell.Notifications: No such file or directory
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activating service name='org.gtk.vfs.UDisks2VolumeMonitor' requested by ':1.5' (uid=1001 pid=6976 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6945]: [session uid=1001 pid=6945] Successfully activated service 'org.gtk.vfs.UDisks2VolumeMonitor'
+
+--- Il PC finto
+linux schermi: [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)]
+OK   Jack puo' usare questo PC
+schermi: [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)]
+finestra Prova Alfa {'cosa': 'pronta', 'x': 26, 'y': 23, 'dpi': 1}
+
+--- Secondo monitor a destra (1920, 0, 1920x1080, 100%)
+schermi: [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)]
+OK   a destra: il PC finto ha due schermi
+finestra Prova Beta {'cosa': 'pronta', 'x': 26, 'y': 23, 'dpi': 1}
+OK   a destra: porta davanti la finestra
+OK   a destra: fa la foto
+OK   a destra: fotografa lo schermo 2, dove sta la finestra
+OK   a destra: nella foto c'e' la finestra
+OK   a destra: il clic cade nel punto giusto
+OK   a destra: doppio clic
+OK   a destra: clic destro
+OK   a destra: trascina da un punto all'altro
+OK   a destra: legge pulsanti e campi
+OK   a destra: preme il pulsante «Conta»
+OK   a destra: clicca nel campo
+OK   a destra: scrive nel campo
+OK   a destra: accenti e piu' righe
+OK   a destra: seleziona, copia, cancella, incolla coi tasti
+OK   a destra: scorre l'elenco
+OK   a destra: legge le scritte
+OK   a destra: clicca su una scritta letta
+OK   a destra, finestra sul principale: porta davanti la finestra
+OK   a destra, finestra sul principale: fa la foto
+OK   a destra, finestra sul principale: fotografa lo schermo 1, dove sta la finestra
+OK   a destra, finestra sul principale: nella foto c'e' la finestra
+OK   a destra, finestra sul principale: il clic cade nel punto giusto
+OK   a destra, finestra sul principale: doppio clic
+OK   a destra, finestra sul principale: clic destro
+OK   a destra, finestra sul principale: trascina da un punto all'altro
+OK   a destra, finestra sul principale: legge pulsanti e campi
+OK   a destra, finestra sul principale: preme il pulsante «Conta»
+OK   a destra, finestra sul principale: clicca nel campo
+OK   a destra, finestra sul principale: scrive nel campo
+OK   a destra, finestra sul principale: accenti e piu' righe
+OK   a destra, finestra sul principale: seleziona, copia, cancella, incolla coi tasti
+OK   a destra, finestra sul principale: scorre l'elenco
+OK   a destra, finestra sul principale: legge le scritte
+OK   a destra, finestra sul principale: clicca su una scritta letta
+dbus-daemon[6945]: [session uid=1001 pid=6945] Activating service name='org.gtk.vfs.Metadata' requested by ':1.5' (uid=1001 pid=6976 comm="gnome-shell --headless --wayland --virtual-monitor" label="unconfined")
+dbus-daemon[6945]: [session uid=1001 pid=6945] Successfully activated service 'org.gtk.vfs.Metadata'
+OK   a destra: due chat insieme finiscono tutte e due
+OK   a destra: nessuna scrive nella finestra dell'altra
+OK   a destra: nessuna scritta persa
+     30.9 s per 12 scritture
+OK   a destra, dal telefono: il telefono vede lo schermo
+OK   a destra, dal telefono: quello con la finestra dove Jack lavora
+OK   a destra, dal telefono: ed e' lo schermo com'e' davvero
+OK   a destra, dal telefono: intanto che Jack lavora il telefono riceve sempre
+OK   a destra, dal telefono: coi soli pezzi cambiati resta uguale allo schermo vero
+OK   a destra, dal telefono: e ha mandato solo quelli
+OK   a destra, dal telefono: si vedono i clic di Jack
+OK   a destra, dal telefono: il puntatore e' dov'e' davvero
+OK   a destra, dal telefono: guardarlo non rallenta Jack
+     la prima immagine in 0.11 s; un clic 1.30 s, guardato 1.28; 9 pezzi, 3 KB
+OK   a destra, dal telefono: Jack passa all'altro schermo e il telefono lo segue
+OK   a destra, dal telefono: e anche li' e' lo schermo com'e' davvero
+OK   a destra, dal telefono: finito il lavoro non resta niente in memoria
+
+Tempi (media, massimo, quante): {'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 3), 'finestre': (0.6, 0.9, 4), 'guarda': (0.5, 0.5, 6), 'clicca': (1.2, 1.6, 14), 'trascina': (0.7, 0.7, 2), 'elementi': (0.3, 0.3, 2), 'clicca_elemento': (1.1, 1.2, 5), 'scrivi_testo': (0.8, 1.0, 5), 'premi_tasti': (0.7, 1.1, 8), 'scorri': (1.0, 1.0, 2), 'testo': (0.3, 0.3, 2), 'fine': (0.0, 0.0, 3), 'nuova (due chat insieme)': (0.0, 0.0, 12), 'finestre (due chat insieme)': (2.5, 2.7, 12), 'clicca_elemento (due chat insieme)': (1.3, 1.4, 12), 'scrivi_testo (due chat insieme)': (0.6, 0.6, 12), 'fine (due chat insieme)': (0.0, 0.0, 12)}
+::notice title=Tempi::{'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 3), 'finestre': (0.6, 0.9, 4), 'guarda': (0.5, 0.5, 6), 'clicca': (1.2, 1.6, 14), 'trascina': (0.7, 0.7, 2), 'elementi': (0.3, 0.3, 2), 'clicca_elemento': (1.1, 1.2, 5), 'scrivi_testo': (0.8, 1.0, 5), 'premi_tasti': (0.7, 1.1, 8), 'scorri': (1.0, 1.0, 2), 'testo': (0.3, 0.3, 2), 'fine': (0.0, 0.0, 3), 'nuova (due chat insieme)': (0.0, 0.0, 12), 'finestre (due chat insieme)': (2.5, 2.7, 12), 'clicca_elemento (due chat insieme)': (1.3, 1.4, 12), 'scrivi_testo (due chat insieme)': (0.6, 0.6, 12), 'fine (due chat insieme)': (0.0, 0.0, 12)}
+
+51 riuscite su 51
+--- GNOME dice:
+Window manager warning: Failed to set environment variable WAYLAND_DISPLAY for gnome-session: GDBus.Error:org.freedesktop.DBus.Error.NameHasNoOwner: Name "org.gnome.SessionManager" does not exist
+
+(gnome-shell:6976): libmutter-WARNING **: 16:03:30.835: There is no colord server available
+GNOME Shell-Message: 16:03:31.124: Error loading calendars: Error calling StartServiceByName for org.gnome.Shell.CalendarServer: Process org.gnome.Shell.CalendarServer exited with status 1
+GNOME Shell-Message: 16:03:31.133: Failed to launch ibus-daemon: Failed to execute child process “ibus-daemon” (No such file or directory)
+GNOME Shell-Message: 16:03:31.133: Error connecting to the screencast service
+GNOME Shell-Message: 16:03:31.136: Error looking up permission: GDBus.Error:org.freedesktop.portal.Error.NotFound: No entry for geolocation
+GNOME Shell-Message: 16:03:31.158: Failed to register AuthenticationAgent
+Failed to initialize glamor, falling back to sw
+
+(gnome-shell:6976): St-WARNING **: 16:03:31.171: Failed to load image: Unrecognized image file format
+
+(gnome-shell:6976): accountsservice-WARNING **: 16:03:31.176: ActUserManager: user (null) has no username (uid: -1)
+
+(gnome-shell:6976): GNOME Shell-WARNING **: 16:03:31.180: Missing required core component Settings, expect trouble…
+** Message: 16:03:31.183: Failed to start camera monitor
+GNOME Shell-Message: 16:03:32.036: Failed to launch ibus-daemon: Failed to execute child process “ibus-daemon” (No such file or directory)
+GNOME Shell-Message: 16:03:32.243: GNOME Shell started at Thu Dec 24 2026 16:03:31 GMT+0000 (Coordinated Universal Time)
+GNOME Shell-Message: 16:03:32.244: Registering session with GDM
+GNOME Shell-Message: 16:03:32.264: Error registering session with GDM: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.gnome.DisplayManager was not provided by any .service files
+A connection to the bus can't be made

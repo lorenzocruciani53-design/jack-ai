@@ -1,0 +1,98 @@
+OK   apre una pagina 
+OK   un link che apre una scheda nuova: Jack la segue 
+OK   nella scheda nuova lavora, e vede la scritta comparsa 
+OK   «indietro» torna alla scheda di prima 
+OK   anche quella aperta da un pulsante 
+OK   indietro nella stessa scheda 
+OK   un avviso con «OK» si chiude da solo e Jack lo riferisce 
+OK   una domanda OK / Annulla arriva a Jack 
+OK   risponde Annulla 
+OK   o OK con Invio 
+OK   o scrive la risposta 
+OK   una domanda che fa pagare non la conferma mai 
+OK   vede i riquadri, anche quello di un altro sito 
+OK   ci scrive e ci clicca dentro (dello stesso sito) 
+OK   ci scrive e ci clicca dentro (di un altro sito) 
+OK   un riquadro dentro un riquadro 
+OK   un riquadro dentro un riquadro di un altro sito 
+OK   i componenti chiusi (shadow DOM) 
+OK   ai cookie dice di no da solo, e lo dice 
+OK   anche se l'avviso arriva tardi, dorme e se ne va piano 
+OK   o se per toglierlo il sito ricarica la pagina 
+OK   un «no» che costa (o che non e' un «no») non lo tocca 
+OK   statistiche e cose che si muovono sempre non lo fanno aspettare (1.4 s) 
+OK   in una finestra piccola vede lo stesso il sito da computer 
+OK   e clicca nel punto giusto 
+OK   anche dentro un riquadro 
+OK   allargata la finestra, la pagina torna grande 
+OK   dice che cosa c'e' davanti 
+OK   non crede di aver cliccato una cosa coperta 
+OK   tolto l'avviso, clicca quello che c'era sotto 
+OK   dice se una casella e' spuntata e se un pulsante e' spento 
+OK   vede le caselle disegnate a mano 
+OK   un pulsante spento non lo clicca: spiega perche' 
+OK   dopo il clic dice che la casella si e' spuntata 
+OK   sceglie nei menu a tendina, e il sito se ne accorge 
+OK   le date, scritte all'italiana 
+OK   si accorge dell'errore scritto nella pagina 
+OK   corregge e manda il modulo 
+OK   svuota un campo 
+OK   aspetta i risultati che arrivano dopo 
+OK   aspetta i suggerimenti 
+OK   si accorge dello scaricamento, e dice dov'e' il file 
+OK   «cerca» guarda in tutta la pagina 
+OK   e lo clicca anche se la pagina scorre piano 
+OK   cerca nel testo e porta solo quel pezzo 
+OK   torna in cima 
+OK   in cima lo dice, invece di continuare 
+OK   una mappa non si legge: lo dice 
+OK   la fotografa 
+OK   e ci clicca un punto preciso 
+OK   un clic che non fa niente: lo dice 
+OK   quello che si aspettava c'e' 
+OK   quello che si aspettava non c'e': lo dice 
+OK   pulsanti fatti a mano, e di quale prodotto sono 
+OK   clicca quello del prodotto giusto 
+OK   riconosce un pulsante che e' solo un'icona 
+OK   legge anche un avviso che sparisce subito 
+OK   le lettere come scorciatoie 
+OK   aggiunge in fondo a quello che c'era 
+OK   le combinazioni di tasti 
+OK   i campi che ascoltano solo la tastiera 
+OK   un messaggio non parte senza conferma 
+OK   con la conferma parte 
+OK   non paga, nemmeno se il nome e' scritto a meta' 
+OK   non paga: il nome dichiarato e' un altro, ma si legge «Paga» 
+OK   non paga: «scrivere» su un pulsante che paga 
+OK   non paga: Invio in un campo del modulo che paga 
+OK   non paga: Invio da solo, col cursore li' 
+OK   Invio che spedirebbe una lettera chiede prima la conferma 
+OK   Invio in una ricerca, nella stessa pagina, va bene 
+OK   il riquadro di un altro sito si legge 
+OK   non paga nemmeno con le coordinate, dentro il riquadro di un altro sito 
+OK   non paga: cliccando il prezzo dentro il pulsante 
+OK   non paga: un componente, per nome 
+OK   non paga: un componente, con le coordinate 
+OK   non paga: un componente chiuso 
+OK   non paga: sopra il pulsante c'e' un riquadro trasparente che paga 
+OK   sopra il pulsante c'e' un riquadro che non dice che cos'e': non lo preme 
+OK   non paga: Invio col cursore dentro un componente chiuso 
+OK   la scheda di un prodotto si apre, anche se dentro dice «Compra» 
+OK   un pulsante dentro un pezzo che scorre 
+OK   un file del PC non lo da' a un sito senza conferma 
+OK   con la conferma lo carica 
+OK   il distintivo invisibile dei robot non lo ferma 
+OK   «vuoi uscire dal sito?» non lo blocca 
+OK   un indirizzo sbagliato: dice che la pagina non esiste 
+OK   un sito che non risponde: lo dice 
+OK   tanti campi vuoti: suggerisce di riempirli in una volta 
+OK   sette gesti di fila solo coi nomi, col passo due che arriva dopo 
+     sette gesti in 4.6 s
+OK   un numero dell'elenco di partenza vale anche dopo che la pagina e' cambiata 
+OK   e se quel pulsante non c'e' piu' non ne clicca un altro 
+OK   un nome sbagliato: dice quello che gli somiglia 
+OK   aspetta una scritta 
+OK   aspetta che una scritta se ne vada 
+OK   se non arriva lo dice 
+Tempi medi: apri 1.05 s (46), aspetta 1.86 s (3), clicca 0.60 s (54), elementi 0.03 s (18), fine 0.01 s (1), guarda 0.02 s (1), leggi 0.01 s (8), scorri 0.94 s (2), scrivi 0.39 s (26), tasti 0.40 s (12)
+95 su 95 in 107 s

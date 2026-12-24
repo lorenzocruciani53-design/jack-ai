@@ -1,0 +1,114 @@
+dbus-daemon[3843]: [session uid=1001 pid=3843] Activating service name='org.a11y.Bus' requested by ':1.0' (uid=1001 pid=3847 comm="xfwm4 --compositor=off" label="unconfined")
+dbus-daemon[3843]: [session uid=1001 pid=3843] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[3856]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1001 pid=3847 comm="xfwm4 --compositor=off" label="unconfined")
+dbus-daemon[3843]: [session uid=1001 pid=3843] Activating service name='org.xfce.Xfconf' requested by ':1.2' (uid=1001 pid=3847 comm="xfwm4 --compositor=off" label="unconfined")
+dbus-daemon[3856]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[3843]: [session uid=1001 pid=3843] Successfully activated service 'org.xfce.Xfconf'
+
+--- Il PC finto
+linux schermi: [(0, 0, 3840, 1080)]
+OK   Jack puo' usare questo PC
+     xrandr *UNO 
+     xrandr DUE 
+schermi: [(1920, 0, 1920, 1080), (0, 0, 1920, 1080)]
+
+(finestra_linux.py:3878): Gtk-WARNING **: 16:03:43.210: Locale not supported by C library.
+	Using the fallback 'C' locale.
+finestra Prova Alfa {'cosa': 'pronta', 'x': 1980, 'y': 60, 'dpi': 1}
+
+--- Secondo monitor a sinistra (-1920, 0, 1920x1080, 100%)
+     xrandr *UNO 
+     xrandr DUE 
+schermi: [(1920, 0, 1920, 1080), (0, 0, 1920, 1080)]
+OK   a sinistra: il PC finto ha due schermi
+
+(finestra_linux.py:3887): Gtk-WARNING **: 16:03:44.802: Locale not supported by C library.
+	Using the fallback 'C' locale.
+finestra Prova Beta {'cosa': 'pronta', 'x': 300, 'y': 200, 'dpi': 1}
+dbus-daemon[3843]: [session uid=1001 pid=3843] Activating service name='ca.desrt.dconf' requested by ':1.1' (uid=1001 pid=3850 comm="/usr/libexec/at-spi-bus-launcher" label="unconfined")
+dbus-daemon[3843]: [session uid=1001 pid=3843] Successfully activated service 'ca.desrt.dconf'
+OK   a sinistra: porta davanti la finestra
+OK   a sinistra: fa la foto
+OK   a sinistra: fotografa lo schermo 2, dove sta la finestra
+OK   a sinistra: nella foto c'e' la finestra
+OK   a sinistra: il clic cade nel punto giusto
+OK   a sinistra: doppio clic
+OK   a sinistra: clic destro
+OK   a sinistra: trascina da un punto all'altro
+OK   a sinistra: legge pulsanti e campi
+OK   a sinistra: preme il pulsante «Conta»
+OK   a sinistra: clicca nel campo
+OK   a sinistra: scrive nel campo
+OK   a sinistra: accenti e piu' righe
+OK   a sinistra: seleziona, copia, cancella, incolla coi tasti
+OK   a sinistra: scorre l'elenco
+OK   a sinistra: legge le scritte
+OK   a sinistra: clicca su una scritta letta
+OK   a sinistra, finestra sul principale: porta davanti la finestra
+OK   a sinistra, finestra sul principale: fa la foto
+OK   a sinistra, finestra sul principale: fotografa lo schermo 1, dove sta la finestra
+OK   a sinistra, finestra sul principale: nella foto c'e' la finestra
+OK   a sinistra, finestra sul principale: il clic cade nel punto giusto
+OK   a sinistra, finestra sul principale: doppio clic
+OK   a sinistra, finestra sul principale: clic destro
+OK   a sinistra, finestra sul principale: trascina da un punto all'altro
+OK   a sinistra, finestra sul principale: legge pulsanti e campi
+OK   a sinistra, finestra sul principale: preme il pulsante «Conta»
+OK   a sinistra, finestra sul principale: clicca nel campo
+OK   a sinistra, finestra sul principale: scrive nel campo
+OK   a sinistra, finestra sul principale: accenti e piu' righe
+OK   a sinistra, finestra sul principale: seleziona, copia, cancella, incolla coi tasti
+OK   a sinistra, finestra sul principale: scorre l'elenco
+OK   a sinistra, finestra sul principale: legge le scritte
+OK   a sinistra, finestra sul principale: clicca su una scritta letta
+OK   a sinistra: due chat insieme finiscono tutte e due
+OK   a sinistra: nessuna scrive nella finestra dell'altra
+OK   a sinistra: nessuna scritta persa
+     31.8 s per 12 scritture
+OK   a sinistra, dal telefono: il telefono vede lo schermo
+OK   a sinistra, dal telefono: quello con la finestra dove Jack lavora
+OK   a sinistra, dal telefono: ed e' lo schermo com'e' davvero
+OK   a sinistra, dal telefono: intanto che Jack lavora il telefono riceve sempre
+OK   a sinistra, dal telefono: coi soli pezzi cambiati resta uguale allo schermo vero
+OK   a sinistra, dal telefono: e ha mandato solo quelli
+OK   a sinistra, dal telefono: si vedono i clic di Jack
+OK   a sinistra, dal telefono: il puntatore e' dov'e' davvero
+OK   a sinistra, dal telefono: guardarlo non rallenta Jack
+     la prima immagine in 0.05 s; un clic 1.19 s, guardato 1.19; 6 pezzi, 2 KB
+OK   a sinistra, dal telefono: Jack passa all'altro schermo e il telefono lo segue
+OK   a sinistra, dal telefono: e anche li' e' lo schermo com'e' davvero
+OK   a sinistra, dal telefono: finito il lavoro non resta niente in memoria
+
+--- Foto di uno schermo scelto, finestra a cavallo, monitor staccato
+OK   foto dello schermo 1 con davanti una finestra del 2: il clic va sull'1
+OK   schermo 3: dice che ce ne sono due
+
+(finestra_linux.py:4014): Gtk-WARNING **: 16:05:22.403: Locale not supported by C library.
+	Using the fallback 'C' locale.
+finestra Prova Cavallo {'cosa': 'pronta', 'x': 1330, 'y': 420, 'dpi': 1}
+OK   a cavallo dei due schermi: porta davanti la finestra
+OK   a cavallo dei due schermi: fa la foto
+OK   a cavallo dei due schermi: nella foto c'e' la finestra
+OK   a cavallo dei due schermi: il clic cade nel punto giusto
+OK   a cavallo dei due schermi: doppio clic
+OK   a cavallo dei due schermi: clic destro
+OK   a cavallo dei due schermi: trascina da un punto all'altro
+OK   a cavallo dei due schermi: legge pulsanti e campi
+OK   a cavallo dei due schermi: preme il pulsante «Conta»
+OK   a cavallo dei due schermi: clicca nel campo
+OK   a cavallo dei due schermi: scrive nel campo
+OK   a cavallo dei due schermi: accenti e piu' righe
+OK   a cavallo dei due schermi: seleziona, copia, cancella, incolla coi tasti
+OK   a cavallo dei due schermi: scorre l'elenco
+OK   a cavallo dei due schermi: legge le scritte
+OK   a cavallo dei due schermi: clicca su una scritta letta
+staccato: [(1920, 0, 1920, 1080)]
+OK   monitor staccato dopo la foto: non clicca a caso
+
+Tempi (media, massimo, quante): {'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 6), 'finestre': (0.6, 1.1, 7), 'guarda': (0.6, 0.7, 11), 'clicca': (1.1, 1.6, 20), 'trascina': (0.7, 0.7, 3), 'elementi': (0.3, 0.3, 3), 'clicca_elemento': (1.1, 1.2, 7), 'scrivi_testo': (0.6, 0.8, 7), 'premi_tasti': (0.6, 1.0, 12), 'scorri': (0.9, 0.9, 3), 'testo': (0.3, 0.3, 3), 'fine': (0.0, 0.0, 4), 'nuova (due chat insieme)': (0.0, 0.0, 12), 'finestre (due chat insieme)': (2.7, 3.0, 12), 'clicca_elemento (due chat insieme)': (1.3, 1.4, 12), 'scrivi_testo (due chat insieme)': (0.5, 0.7, 12), 'fine (due chat insieme)': (0.0, 0.1, 12)}
+::notice title=Tempi::{'stato': (0.1, 0.1, 1), 'nuova': (0.0, 0.0, 6), 'finestre': (0.6, 1.1, 7), 'guarda': (0.6, 0.7, 11), 'clicca': (1.1, 1.6, 20), 'trascina': (0.7, 0.7, 3), 'elementi': (0.3, 0.3, 3), 'clicca_elemento': (1.1, 1.2, 7), 'scrivi_testo': (0.6, 0.8, 7), 'premi_tasti': (0.6, 1.0, 12), 'scorri': (0.9, 0.9, 3), 'testo': (0.3, 0.3, 3), 'fine': (0.0, 0.0, 4), 'nuova (due chat insieme)': (0.0, 0.0, 12), 'finestre (due chat insieme)': (2.7, 3.0, 12), 'clicca_elemento (due chat insieme)': (1.3, 1.4, 12), 'scrivi_testo (due chat insieme)': (0.5, 0.7, 12), 'fine (due chat insieme)': (0.0, 0.1, 12)}
+
+70 riuscite su 70
+
+(xfconfd:3864): xfconfd-WARNING **: 16:05:44.086: Name org.xfce.Xfconf lost on the message dbus, exiting.

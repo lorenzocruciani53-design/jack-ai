@@ -1,0 +1,214 @@
+Windows-11-10.0.26200-SP0 ARM64 3.12.10
+Microsoft.Paint 11.2609.441.0
+risoluzione 1920 x 1080 esito 0
+ingrandimento 125 esito (0, 0, [0, 0, 3])
+schermo 1920 x 1080
+davanti: 'Search'
+davanti: 'Program Manager'
+finestre aperte prima: hosted-compute-agent: C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent 
+D:\a\jack-ai\jack-ai\scripts\pc_finti\prova_paint.py:163: DeprecationWarning: mss.mss is deprecated and will be removed in a future release; use mss.MSS instead
+  with mss.mss() as s:
+Paint installato: True
+   0.0  Apro un foglio nuovo in Paint
+pulsanti: {'matita': ('Pencil', 'Button', 326, 111), 'colori': ('Edit colors', 'Button', 1308, 136), 'colore1': ('Color 1: Black', 'RadioButton', 942, 111), 'contagocce': ('Color picker', 'Button', 376, 161)}
+senza guardare i nomi: {'matita': ('Pencil', 326, 111), 'colori': ('Edit colors', 1308, 136), 'colore1': ('Color 1: Black', 942, 111), 'contagocce': ('Color picker', 376, 161)} gli stessi
+   7.6  Guardo i particolari della foto
+foglio pronto (1087, 652) aperto: True in 2.1 s
+foglio (1040, 652) strisce sotto il bordo: [(0, 651, 1040, 652)]
+  16.4  Faccio l'abbozzo
+  18.6  Faccio l'abbozzo
+  20.7  Faccio l'abbozzo
+  22.2  Guardo i particolari della foto
+        finora 22.6 s: punti 850, linee 93, colori 1.5 s
+        piano in 2.1 s: 669 colori, 32878 tratti, 7601 alzate, 6.9 minuti previsti (velocita' 1.80, un colore 0.105 s)
+  24.7  Dipingo i particolari: 0%, manca circa 7 minuti
+  26.8  Dipingo i particolari: 0%, manca circa 7 minuti
+  28.8  Dipingo i particolari: 0%, manca circa 7 minuti
+  31.0  Dipingo i particolari: 1%, manca circa 7 minuti
+  33.2  Dipingo i particolari: 1%, manca circa 7 minuti
+  35.4  Dipingo i particolari: 1%, manca circa 7 minuti
+  37.5  Dipingo i particolari: 1%, manca circa 7 minuti
+  39.6  Dipingo i particolari: 1%, manca circa 7 minuti
+  41.7  Dipingo i particolari: 2%, manca circa 7 minuti
+  44.4  Dipingo i particolari: 3%, manca circa 7 minuti
+  46.5  Dipingo i particolari: 3%, manca circa 7 minuti
+  48.8  Dipingo i particolari: 3%, manca circa 7 minuti
+        fino al colore 84/669: 26.1 s; tratti 14.8 s (previsti 6.6: punti 2370, linee 276), colori 9.3 s (85, 109 ms l'uno, ripresi 1), controlli 2.0 s; ripassati 9, pausa 0.0007, attese 0, foglio rimesso 0
+  50.8  Dipingo i particolari: 4%, manca circa 7 minuti
+  52.8  Dipingo i particolari: 4%, manca circa 7 minuti
+  55.0  Dipingo i particolari: 5%, manca circa 7 minuti
+  57.8  Dipingo i particolari: 5%, manca circa 6 minuti
+  60.3  Dipingo i particolari: 5%, manca circa 6 minuti
+  62.8  Dipingo i particolari: 6%, manca circa 6 minuti
+  65.1  Dipingo i particolari: 6%, manca circa 6 minuti
+  67.5  Dipingo i particolari: 7%, manca circa 6 minuti
+  69.8  Dipingo i particolari: 7%, manca circa 6 minuti
+  72.4  Dipingo i particolari: 8%, manca circa 6 minuti
+  75.1  Dipingo i particolari: 8%, manca circa 6 minuti
+  77.7  Dipingo i particolari: 9%, manca circa 6 minuti
+  81.1  Dipingo i particolari: 10%, manca circa 6 minuti
+  85.1  Dipingo i particolari: 11%, manca circa 6 minuti
+  88.7  Dipingo i particolari: 0%, manca circa 7 minuti
+  90.9  Dipingo i particolari: 1%, manca circa 7 minuti
+  93.2  Dipingo i particolari: 2%, manca circa 7 minuti
+        fino al colore 165/669: 44.8 s; tratti 32.9 s (previsti 17.4: punti 6452, linee 708), colori 10.5 s (83, 126 ms l'uno, ripresi 3), controlli 1.4 s; ripassati 11, pausa 0.0005, attese 0, foglio rimesso 0
+  95.6  Dipingo i particolari: 3%, manca circa 7 minuti
+  97.8  Dipingo i particolari: 5%, manca circa 7 minuti
+ 100.0  Dipingo i particolari: 5%, manca circa 6 minuti
+ 103.5  Dipingo i particolari: 8%, manca circa 6 minuti
+ 105.5  Dipingo i particolari: 9%, manca circa 6 minuti
+ 108.3  Dipingo i particolari: 9%, manca circa 6 minuti
+ 110.4  Dipingo i particolari: 10%, manca circa 6 minuti
+ 113.3  Dipingo i particolari: 11%, manca circa 6 minuti
+ 115.6  Dipingo i particolari: 12%, manca circa 6 minuti
+ 117.8  Dipingo i particolari: 13%, manca circa 6 minuti
+ 121.6  Dipingo i particolari: 14%, manca circa 6 minuti
+ 124.6  Dipingo i particolari: 15%, manca circa 6 minuti
+ 127.0  Dipingo i particolari: 16%, manca circa 6 minuti
+ 129.1  Dipingo i particolari: 17%, manca circa 6 minuti
+ 131.2  Dipingo i particolari: 18%, manca circa 6 minuti
+ 133.9  Dipingo i particolari: 18%, manca circa 6 minuti
+ 136.1  Dipingo i particolari: 18%, manca circa 6 minuti
+ 138.1  Dipingo i particolari: 19%, manca circa 6 minuti
+ 140.4  Dipingo i particolari: 19%, manca circa 5 minuti
+ 143.5  Dipingo i particolari: 20%, manca circa 5 minuti
+        fino al colore 247/669: 51.8 s; tratti 40.3 s (previsti 23.0: punti 9155, linee 894), colori 9.3 s (85, 110 ms l'uno, ripresi 6), controlli 2.1 s; ripassati 30, pausa 0.0005, attese 0, foglio rimesso 0
+ 147.4  Dipingo i particolari: 21%, manca circa 5 minuti
+ 149.8  Dipingo i particolari: 21%, manca circa 5 minuti
+ 152.4  Dipingo i particolari: 21%, manca circa 5 minuti
+ 155.6  Dipingo i particolari: 21%, manca circa 5 minuti
+ 157.8  Dipingo i particolari: 21%, manca circa 5 minuti
+ 160.3  Dipingo i particolari: 21%, manca circa 5 minuti
+ 162.3  Dipingo i particolari: 22%, manca circa 5 minuti
+ 164.6  Dipingo i particolari: 22%, manca circa 5 minuti
+ 167.5  Dipingo i particolari: 23%, manca circa 5 minuti
+ 169.8  Dipingo i particolari: 24%, manca circa 5 minuti
+ 171.8  Dipingo i particolari: 24%, manca circa 5 minuti
+ 174.6  Dipingo i particolari: 25%, manca circa 5 minuti
+ 176.7  Dipingo i particolari: 25%, manca circa 5 minuti
+ 179.0  Dipingo i particolari: 26%, manca circa 5 minuti
+ 181.2  Dipingo i particolari: 26%, manca circa 5 minuti
+ 184.5  Dipingo i particolari: 27%, manca circa 5 minuti
+ 186.6  Dipingo i particolari: 28%, manca circa 5 minuti
+ 189.5  Dipingo i particolari: 29%, manca circa 5 minuti
+        fino al colore 332/669: 44.6 s; tratti 31.2 s (previsti 15.9: punti 5151, linee 697), colori 10.2 s (89, 115 ms l'uno, ripresi 10), controlli 3.3 s; ripassati 39, pausa 0.0005, attese 0, foglio rimesso 0
+ 192.0  Dipingo i particolari: 30%, manca circa 5 minuti
+ 194.8  Dipingo i particolari: 31%, manca circa 5 minuti
+ 197.2  Dipingo i particolari: 31%, manca circa 5 minuti
+ 199.7  Dipingo i particolari: 32%, manca circa 5 minuti
+ 201.8  Dipingo i particolari: 32%, manca circa 5 minuti
+ 204.5  Dipingo i particolari: 33%, manca circa 5 minuti
+ 207.5  Dipingo i particolari: 34%, manca circa 4 minuti
+ 209.8  Dipingo i particolari: 35%, manca circa 4 minuti
+ 212.7  Dipingo i particolari: 36%, manca circa 4 minuti
+ 215.1  Dipingo i particolari: 36%, manca circa 4 minuti
+ 217.2  Dipingo i particolari: 37%, manca circa 4 minuti
+ 220.2  Dipingo i particolari: 37%, manca circa 4 minuti
+ 222.5  Dipingo i particolari: 38%, manca circa 4 minuti
+ 224.8  Dipingo i particolari: 39%, manca circa 4 minuti
+ 227.9  Dipingo i particolari: 39%, manca circa 4 minuti
+ 230.4  Dipingo i particolari: 40%, manca circa 4 minuti
+ 233.0  Dipingo i particolari: 41%, manca circa 4 minuti
+ 235.2  Dipingo i particolari: 41%, manca circa 4 minuti
+ 238.2  Dipingo i particolari: 42%, manca circa 4 minuti
+ 240.5  Dipingo i particolari: 43%, manca circa 4 minuti
+ 244.6  Dipingo i particolari: 44%, manca circa 4 minuti
+        fino al colore 412/669: 55.3 s; tratti 42.9 s (previsti 24.2: punti 8060, linee 1047), colori 10.0 s (82, 122 ms l'uno, ripresi 12), controlli 2.4 s; ripassati 42, pausa 0.0005, attese 0, foglio rimesso 0
+ 247.3  Dipingo i particolari: 45%, manca circa 4 minuti
+ 249.7  Dipingo i particolari: 45%, manca circa 4 minuti
+ 252.3  Dipingo i particolari: 46%, manca circa 4 minuti
+ 254.5  Dipingo i particolari: 46%, manca circa 4 minuti
+ 256.7  Dipingo i particolari: 47%, manca circa 4 minuti
+ 258.9  Dipingo i particolari: 47%, manca circa 4 minuti
+ 261.0  Dipingo i particolari: 48%, manca circa 4 minuti
+ 265.6  Dipingo i particolari: 49%, manca circa 3 minuti
+ 268.3  Dipingo i particolari: 50%, manca circa 3 minuti
+ 270.4  Dipingo i particolari: 51%, manca circa 3 minuti
+ 272.5  Dipingo i particolari: 51%, manca circa 3 minuti
+ 276.1  Dipingo i particolari: 52%, manca circa 3 minuti
+ 278.7  Dipingo i particolari: 53%, manca circa 3 minuti
+ 282.2  Dipingo i particolari: 53%, manca circa 3 minuti
+ 284.8  Dipingo i particolari: 54%, manca circa 3 minuti
+ 287.3  Dipingo i particolari: 55%, manca circa 3 minuti
+ 289.5  Dipingo i particolari: 55%, manca circa 3 minuti
+ 291.8  Dipingo i particolari: 56%, manca circa 3 minuti
+ 294.3  Dipingo i particolari: 57%, manca circa 3 minuti
+ 297.6  Dipingo i particolari: 58%, manca circa 3 minuti
+ 299.9  Dipingo i particolari: 58%, manca circa 3 minuti
+ 302.3  Dipingo i particolari: 59%, manca circa 3 minuti
+ 305.4  Dipingo i particolari: 59%, manca circa 3 minuti
+ 308.3  Dipingo i particolari: 60%, manca circa 3 minuti
+ 310.6  Dipingo i particolari: 61%, manca circa 3 minuti
+ 313.0  Dipingo i particolari: 61%, manca circa 3 minuti
+ 315.2  Dipingo i particolari: 62%, manca circa 3 minuti
+ 318.0  Dipingo i particolari: 63%, manca circa 3 minuti
+        fino al colore 493/669: 73.6 s; tratti 61.6 s (previsti 34.3: punti 10795, linee 1534), colori 10.1 s (83, 122 ms l'uno, ripresi 14), controlli 1.9 s; ripassati 48, pausa 0.0005, attese 0, foglio rimesso 0
+ 320.9  Dipingo i particolari: 63%, manca circa 2 minuti
+ 323.1  Dipingo i particolari: 64%, manca circa 2 minuti
+ 325.8  Dipingo i particolari: 65%, manca circa 2 minuti
+ 328.4  Dipingo i particolari: 65%, manca circa 2 minuti
+ 330.5  Dipingo i particolari: 66%, manca circa 2 minuti
+ 333.2  Dipingo i particolari: 67%, manca circa 2 minuti
+ 335.9  Dipingo i particolari: 67%, manca circa 2 minuti
+ 337.9  Dipingo i particolari: 68%, manca circa 2 minuti
+ 340.8  Dipingo i particolari: 68%, manca circa 2 minuti
+ 342.9  Dipingo i particolari: 69%, manca circa 2 minuti
+ 344.9  Dipingo i particolari: 69%, manca circa 2 minuti
+ 348.0  Dipingo i particolari: 70%, manca circa 2 minuti
+ 351.4  Dipingo i particolari: 71%, manca circa 2 minuti
+ 353.6  Dipingo i particolari: 72%, manca circa 2 minuti
+ 356.0  Dipingo i particolari: 72%, manca circa 2 minuti
+ 358.7  Dipingo i particolari: 73%, manca circa 2 minuti
+ 361.2  Dipingo i particolari: 74%, manca circa 2 minuti
+ 365.1  Dipingo i particolari: 74%, manca circa 2 minuti
+ 367.5  Dipingo i particolari: 75%, manca circa 2 minuti
+ 369.7  Dipingo i particolari: 76%, manca circa 2 minuti
+ 372.6  Dipingo i particolari: 76%, manca circa 2 minuti
+ 376.1  Dipingo i particolari: 77%, manca circa 2 minuti
+ 378.4  Dipingo i particolari: 78%, manca circa un minuto
+        fino al colore 574/669: 60.4 s; tratti 48.8 s (previsti 28.2: punti 11706, linee 1059), colori 10.1 s (83, 122 ms l'uno, ripresi 16), controlli 1.5 s; ripassati 50, pausa 0.0005, attese 0, foglio rimesso 0
+ 381.2  Dipingo i particolari: 79%, manca circa un minuto
+ 384.0  Dipingo i particolari: 79%, manca circa un minuto
+ 387.2  Dipingo i particolari: 80%, manca circa un minuto
+ 389.6  Dipingo i particolari: 81%, manca circa un minuto
+ 392.6  Dipingo i particolari: 81%, manca circa un minuto
+ 394.8  Dipingo i particolari: 82%, manca circa un minuto
+ 397.6  Dipingo i particolari: 82%, manca circa un minuto
+ 399.7  Dipingo i particolari: 83%, manca circa un minuto
+ 401.8  Dipingo i particolari: 83%, manca circa un minuto
+ 404.0  Dipingo i particolari: 84%, manca circa un minuto
+ 406.8  Dipingo i particolari: 85%, manca circa un minuto
+ 408.8  Dipingo i particolari: 85%, manca circa un minuto
+ 410.9  Dipingo i particolari: 86%, manca circa un minuto
+ 413.0  Dipingo i particolari: 86%, manca circa un minuto
+ 415.6  Dipingo i particolari: 87%, manca circa un minuto
+ 418.1  Dipingo i particolari: 88%, manca meno di un minuto
+ 421.0  Dipingo i particolari: 88%, manca meno di un minuto
+ 424.9  Dipingo i particolari: 89%, manca meno di un minuto
+ 428.0  Dipingo i particolari: 90%, manca meno di un minuto
+ 430.0  Dipingo i particolari: 90%, manca meno di un minuto
+ 432.6  Dipingo i particolari: 91%, manca meno di un minuto
+ 435.2  Dipingo i particolari: 91%, manca meno di un minuto
+ 437.7  Dipingo i particolari: 92%, manca meno di un minuto
+ 440.7  Dipingo i particolari: 93%, manca meno di un minuto
+ 443.8  Dipingo i particolari: 94%, manca meno di un minuto
+        fino al colore 654/669: 65.9 s; tratti 54.2 s (previsti 30.9: punti 13105, linee 1141), colori 9.4 s (84, 112 ms l'uno, ripresi 20), controlli 2.3 s; ripassati 64, pausa 0.0005, attese 0, foglio rimesso 0
+ 447.1  Dipingo i particolari: 95%, manca meno di un minuto
+ 450.1  Dipingo i particolari: 95%, manca meno di un minuto
+ 454.6  Dipingo i particolari: 97%, manca meno di un minuto
+ 457.8  Dipingo i particolari: 98%, manca meno di un minuto
+ 460.3  Dipingo i particolari: 98%, manca meno di un minuto
+ 462.5  Dipingo i particolari: 99%, manca meno di un minuto
+        fino al colore 669/669: 17.4 s; tratti 15.6 s (previsti 9.7: punti 5230, linee 279), colori 1.7 s (15, 113 ms l'uno, ripresi 20), controlli 0.1 s; ripassati 64, pausa 0.0005, attese 0, foglio rimesso 0
+tavolozza tolta: True in 1.6 s, il foglio ora e' (1040, 652) voluto (1040, 652)
+Disegno finito in Paint, qualita' identica alla foto: 683 colori, 33261 tratti col mouse, in 7 min 46 s; il foglio e' 1040x652 px. Colori della foto, misurati sui pixel: viola 30% (al centro 41%), blu 34%, nero 25%, arancione 5% (al centro 13%). Non e' ancora salvato: resta aperto in Paint.
+a due passi (sfocate un po'), differenza dalla foto su 255: [1.3, 1.27, 1.33]
+colori 683 tratti 33261 pixel ripassati 64 velocita' 1.84
+strisce non controllate: [(0, 651, 1040, 652)]
+dalla tavolozza: True pausa del contagocce 0.03 un colore 0.112 s
+ripassati (dal colore, al colore, quanti, pausa): [(33, 39, 9, 0.001), (96, 100, 1, 0.0007), (140, 143, 1, 0.0005), (182, 187, 12, 0.0005), (222, 227, 6, 0.0005), (244, 247, 1, 0.0005), (254, 259, 1, 0.0005), (260, 262, 5, 0.0005), (285, 289, 1, 0.0005), (298, 301, 2, 0.0005), (338, 341, 2, 0.0005), (387, 391, 1, 0.0005), (414, 417, 4, 0.0005), (490, 493, 2, 0.0005), (519, 521, 1, 0.0005), (553, 557, 1, 0.0005), (579, 582, 5, 0.0005), (625, 626, 1, 0.0005), (631, 632, 8, 0.0005)] 19
+differenza media dalla foto, su 255: [4.49, 4.46, 4.52]
+salvato {'testo': "Disegno salvato (controllato: il file c'è): C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\jacksalvadzbyhjat\\Macchina arancione.png.", 'file': ['C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\jacksalvadzbyhjat\\Macchina arancione.png'], 'cartella': 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\jacksalvadzbyhjat'}
+file (1040, 652) copia (1040, 652) diversi in (0, 651, 1040, 652)
+rimasti nelle Immagini: []
+TUTTO BENE
