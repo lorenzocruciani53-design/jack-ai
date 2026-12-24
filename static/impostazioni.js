@@ -3154,6 +3154,8 @@
     // ---- numeri e stato del server
     chiama("/api/gestione/panoramica").then((r) => {
       if (!viva()) return;
+      // Da un dispositivo nuovo serve prima il «Sì, sono io» dell'email: si legge una volta sola, non in ogni riquadro.
+      if (r.stato === 403) return el.replaceChildren(nota(r.errore), ui.bottone("Riprova", () => { el.replaceChildren(); sezioneGestione(el, viva); }));
       if (!r.ok) { numeri.replaceChildren(nota(r.errore)); servizi.replaceChildren(); return; }
       const n = r.dati.numeri;
       const cifra = (v, t) => h("div", { class: "gest-cifra" }, h("b", {}, v ?? "—"), h("span", {}, t));

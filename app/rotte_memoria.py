@@ -6,7 +6,7 @@ import time
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, argini, auth, backup, config, email_sender, email_temporanee, memoria, storage, users
+from . import ai_router, argini, auth, backup, config, email_sender, email_temporanee, memoria, sono_io, storage, users
 from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _manda_conferma
 from .web_comune import _corpo_json, _require_user
 
@@ -145,6 +145,8 @@ async def api_mia_email(request: Request):
     attuale = ((users.ottieni_utente(user) or {}).get("email") or "").lower()
     if email == attuale:
         return {"ok": True, "in_attesa": False}
+    if not attuale and (no := await sono_io.manca(sul_pc=False)):  # la prima email la mette chi e' gia' di casa: e' li' che poi si chiede «sei tu?»
+        return JSONResponse({"error": no}, status_code=403)
     altro = users.trova_da_email(email)
     if altro and altro["username"] != user:
         return JSONResponse({"error": "Questa email è già usata da un altro account."}, status_code=409)

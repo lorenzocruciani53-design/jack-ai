@@ -17,7 +17,7 @@ async def niente_rete(self, richiesta, **k):  # titoli e riassunti chiedono a un
     raise httpx.ConnectError("nelle prove la rete non c'e'", request=richiesta)
 httpx.AsyncClient.send = niente_rete
 from app import (ai_router, alexa, auth, collegamento_pc, condivisioni, conferme, config, connettori_strumenti, crediti, diretta, dispositivi, due_passaggi,
-                 email_limiti, email_sender, estranei, main, piani, preferenze, rotte_chat, sono_io, storage, users)
+                 email_limiti, email_sender, estranei, main, piani, preferenze, rotte_chat, rotte_memoria, sono_io, storage, users)
 
 assert not config.SUPABASE_URL
 ok = True
@@ -237,6 +237,45 @@ for _ in range(sono_io.AL_GIORNO + 2):
     sono_io._PARTITE.clear()
     frasi.append(cartelle(ladro).json()["error"])
 ver(len(mail) == sono_io.AL_GIORNO and "ho mandato a" in frasi[0] and "diverse email" in frasi[-1] and "apri l'ultima" in frasi[-1], "finite le email di oggi non dice di averne mandata un'altra", (len(mail), frasi[-1]))
+
+# ------------------------------------------------------------------ chi gestisce Jack
+os.environ["AMMINISTRATORI"] = "capo@prova.it, reggente"
+users.registra("capo", "capo@prova.it", "password-123", confermata=True)
+users.registra("reggente", "", "password-123", confermata=True)
+sono_io._PARTITE.clear(); sono_io._INVII.clear(); mail.clear(); email_limiti.azzera()
+
+
+def rotte(r) -> list:
+    """Tutte le rotte, anche quelle dentro un gruppo."""
+    return [x for y in getattr(r, "routes", None) or [] for x in (rotte(y) or [y])]
+GESTIONE = sorted((m, r.path.replace("{username}", "nina").replace("{sid}", "x")) for r in rotte(main.app)
+                  if getattr(r, "path", "").startswith("/api/gestione") for m in r.methods - {"HEAD"})
+apre = lambda c, m, dove: c.request(m, dove, **({"json": {"azione": "esci-ovunque"}} if m == "POST" else {}))  # noqa: E731
+capo, normale = entra("capo"), browser()
+normale.cookies.set(auth.COOKIE_NAME, auth.create_session_token("nina"))
+esiti = [apre(capo, *g) for g in GESTIONE]
+ver(len(GESTIONE) >= 8 and all(r.status_code == 403 and "prima volta" in r.json()["error"] for r in esiti), "da un dispositivo mai visto la Gestione aspetta il si', tutta",
+    [(g, r.status_code) for g, r in zip(GESTIONE, esiti)])
+ver(len(mail) == 1 and mail[0]["a"] == "capo@prova.it" and normale.get("/api/whoami").status_code == 200, "una email sola, e non e' stato fatto niente", mail)
+ver(posta.post(mail[0]["link"].removeprefix("https://jack.prova"), data={"scelta": "si"}).status_code == 200
+    and all(apre(capo, *g).status_code == 200 for g in GESTIONE if g[0] == "GET"), "dopo il si' si apre", [apre(capo, *g).status_code for g in GESTIONE if g[0] == "GET"])
+mail.clear()
+ver(all(apre(c, *g).json()["error"] == "Solo per chi gestisce Jack." for c in (normale, ladro) for g in GESTIONE) and not mail, "agli altri resta chiusa come prima, senza email", mail)
+senza, di_casa = entra("reggente"), browser()
+di_casa.cookies.set(auth.COOKIE_NAME, auth.create_session_token("reggente"))
+r, r2 = senza.get("/api/gestione/utenti"), senza.post("/api/mia-email", json={"email": "altri@prova.it"})
+ver(sessione(senza).get("n") == 1 and r.status_code == r2.status_code == 403 and "non ha un'email" in r.json()["error"] == r2.json()["error"] and not mail,
+    "chi gestisce Jack senza un'email: da un dispositivo nuovo non apre, e non se la mette da li'", (r.text, r2.text))
+conferme_mandate = []
+
+
+async def manda_conferma(richiesta, chi, email, **k):
+    conferme_mandate.append((chi, email))
+rotte_memoria._manda_conferma = manda_conferma
+r = di_casa.post("/api/mia-email", json={"email": "reggente@prova.it"})
+ver(di_casa.get("/api/gestione/utenti").status_code == 200 and r.json().get("in_attesa") and conferme_mandate == [("reggente", "reggente@prova.it")],
+    "da uno gia' suo si', e li' mette l'email", r.text)
+os.environ["AMMINISTRATORI"] = ""
 
 # ------------------------------------------------------------------ chi non viene fermato
 users.registra("piero", "piero@prova.it", "password-123", confermata=True)

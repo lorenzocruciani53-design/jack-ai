@@ -2,6 +2,7 @@
 - «Scollega» toglie subito il dispositivo dall'elenco, anche dopo aver chiuso e riaperto le Impostazioni: prima restava li' e sembrava non funzionare.
 - Riaprendo si vede subito la pagina, coi dati di adesso. Quello che si stava scrivendo resta.
 - I codici di riserva: quanti ne restano, e averne di nuovi.
+- La Gestione da un dispositivo nuovo: perche' non si apre si legge una volta sola, e dopo il «Sì, sono io» basta «Riprova».
 Server vero su una porta libera, dati finti, niente servizi veri, e mai gli appunti del computer. Uso: python tests/test_impostazioni_sicurezza.py"""
 import os
 import pathlib
@@ -14,7 +15,7 @@ for _riga in (RADICE / ".env").read_text(encoding="utf-8").splitlines() if (RADI
         os.environ[_riga.split("=", 1)[0].strip()] = ""
 os.environ.update(DATI_LOCALI="", SUPABASE_URL="", SUPABASE_KEY="", OPENROUTER_API_KEY="", GROQ_API_KEY="", NVIDIA_NIM_API_KEY="", GOOGLE_API_KEY="",
                   CLOUDFLARE_API_TOKEN="", ANTHROPIC_API_KEY="", BREVO_API_KEY="", RESEND_API_KEY="", SMTP_HOST="", STRIPE_SECRET_KEY="", RENDER_EXTERNAL_URL="",
-                  SITE_URL="", JACK_PERSONALE="", AMMINISTRATORI="", SECRET_KEY="prova-impostazioni")
+                  SITE_URL="", JACK_PERSONALE="", AMMINISTRATORI="capo", SECRET_KEY="prova-impostazioni")
 import asyncio  # noqa: E402
 import json  # noqa: E402
 import threading  # noqa: E402
@@ -24,7 +25,7 @@ sys.path[:0] = [str(RADICE), str(RADICE / "tests")]
 import pilota  # noqa: E402
 import uvicorn  # noqa: E402
 
-from app import auth, config, dispositivi, due_passaggi, main, users  # noqa: E402
+from app import auth, config, dispositivi, due_passaggi, main, preferenze, users  # noqa: E402
 
 ko = fatti = 0
 
@@ -60,7 +61,8 @@ GRUPPO = "[...document.querySelectorAll('#imp .imp-gruppo')].find((g) => g.inner
 RIGHE = f"[...({GRUPPO}?.querySelectorAll('.imp-riga:not(.imp-tocca)') || [])]"
 FOGLIO = "[...document.querySelectorAll('.imp-foglio')].pop()"
 # La risposta dell'elenco che arriva in ritardo, e gli appunti finti: quelli veri sono di chi usa questo computer.
-FINTI = """(() => { const vera = window.fetch; window.fetch = async (u, o) => { const r = await vera(u, o);
+FINTI = """(() => { const vera = window.fetch; window.__aperte = 0;
+  window.fetch = async (u, o) => { window.__aperte++; let r; try { r = await vera(u, o); } finally { setTimeout(() => window.__aperte--, 50); }
   if (window.__ritardo && String(u).endsWith("/api/dispositivi") && (o?.method || "GET") === "GET") { const n = window.__ritardo; window.__ritardo = 0; await new Promise((f) => setTimeout(f, n)); }
   return r; }; Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.__copiato = t; } } }); })()"""
 
@@ -145,6 +147,7 @@ async def tutto():
         ver(await s.valuta(f"!{FOGLIO} && {RISERVA}.innerText.includes('Te ne restano 8') && {VERIFICA}.querySelector('button').innerText === 'Spegni'"), "poi si legge quanti ne restano",
             await s.valuta(f"{RISERVA}.innerText"))
 
+        await s.finche("!window.__aperte", 20)   # su un computer lento la lettura di prima e' ancora per strada, e direbbe otto
         for c in primi[:6]:
             assert due_passaggi.verifica("lia", c)
         await chiudi()
@@ -161,6 +164,7 @@ async def tutto():
         await s.valuta(f"[...{FOGLIO}.querySelectorAll('.imp-azioni .imp-btn')].pop().click()")
         ver(await s.valuta(f"!{FOGLIO} && {RISERVA}.innerText.includes('Te ne restano 8')"), "si legge che ne restano otto", await s.valuta(f"{RISERVA}.innerText"))
         for usati, frase in ((nuovi[:7], "Te ne resta 1:"), (nuovi[7:], "Li hai usati tutti")):
+            await s.finche("!window.__aperte", 20)
             for c in usati:
                 assert due_passaggi.verifica("lia", c)
             await chiudi()
@@ -180,6 +184,17 @@ async def tutto():
         await chiudi()
         await apri()
         ver(await s.valuta(f"{campo} === window.__campo && {campo}.value") == "Rispondimi breve", "chiudendo e riaprendo, il testo che stavi scrivendo e' ancora li'", await s.valuta(f"{campo}?.value"))
+
+        # ---------------------------------------------------------------- la Gestione, da un dispositivo mai visto
+        users.registra("capo", "capo@prova.it", PASSWORD, confermata=True)
+        await s.apri(B + "/salute", {auth.COOKIE_NAME: auth.create_session_token("capo", "mai-visto", nuovo=True)}, attesa=0)
+        await s.apri(B + "/chat", quando="!!window.apriImpostazioni")
+        await apri("gestione")
+        testo = "document.querySelector('#imp').innerText"
+        ver(await s.finche(f"{testo}.includes('È la prima volta')", 8) and await s.valuta(f"{testo}.split('È la prima volta').length") == 2, "Gestione: il motivo si legge, una volta sola", await s.valuta(testo))
+        preferenze.aggiorna_interni("capo", lambda d: d.update(_confermati=["mai-visto"]))
+        await s.valuta("[...document.querySelectorAll('#imp button')].find((x) => x.innerText === 'Riprova').click()")
+        ver(await s.finche("document.querySelectorAll('#imp .gest-cifra').length > 2 && document.querySelector('#imp .gest-utenti').innerText.includes('lia')", 8), "dopo il si' basta «Riprova»", await s.valuta(testo))
         ver(not s.errori and not await s.fermati(), "nessun errore nella pagina", (s.errori, await s.fermati()))
 
 

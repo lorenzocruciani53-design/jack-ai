@@ -2,7 +2,8 @@
 
 Dai PC si arriva a tutto: file, programmi, la posta gia' aperta. Una password invece si indovina, o e' la stessa di un altro sito a cui
 l'hanno rubata. Chi entra con la sola password da un browser che l'account non ha mai usato puo' chattare subito, ma per comandare i PC
-(e per collegare altri modi di entrare, che da li' in poi varrebbero da soli) tocca «Sì, sono io» nell'email. Una volta per dispositivo.
+(e per collegare altri modi di entrare, che da li' in poi varrebbero da soli, o aprire la Gestione) tocca «Sì, sono io» nell'email. Una volta
+per dispositivo.
 Non si chiede a chi ha dato di piu' della password (il codice dei due passaggi, Google, Apple, un link arrivato per email), a chi non ha
 un'email a cui mandarlo, ne' per il PC che si e' presentato proprio da quel dispositivo: chi installa Jack sul suo computer e' seduto li'.
 
@@ -24,7 +25,7 @@ from urllib.parse import urlparse
 
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from . import auth, conferme, config, dispositivi, due_passaggi, email_limiti, email_sender, preferenze, tentativi
+from . import auth, conferme, config, dispositivi, due_passaggi, email_limiti, email_sender, piani, preferenze, tentativi
 
 COOKIE = "jack_noto"          # in questo browser l'account e' gia' entrato: e' uno dei suoi
 DURATA_COOKIE = 400 * 86400   # il massimo che i browser accettano; si rimette da solo
@@ -75,7 +76,8 @@ def mai_visto(request, username: str) -> bool:
     from . import collegamento_pc
     if collegamento_pc.locale() or noto(request, username) or due_passaggi.attivo(username):
         return False
-    return conferme.serve(username)
+    # Chi gestisce Jack e non ha un'email aspetta lo stesso, finche' non la mette da un dispositivo gia' suo.
+    return conferme.serve(username) or bool(email_sender.servizio_configurato() and piani.amministratore(username))
 
 
 def ricorda(request, risposta, username: str) -> None:
@@ -144,6 +146,10 @@ FRASI = {"mandata": "È la prima volta che entri da questo dispositivo. Per sicu
          "non_parte": "È la prima volta che entri da questo dispositivo e devo sapere che sei tu, ma adesso non riesco a mandarti l'email. Riprova tra poco."}
 
 
+class SenzaEmail(LookupError):
+    """Non c'e' un'email a cui chiederlo: succede solo a chi gestisce Jack (mai_visto)."""
+
+
 def puo(chi: tuple[str, str], pc: str = "") -> bool:
     """Chi aveva fatto quella richiesta (nuovo() di allora) puo' toccare quel PC? Come manca(), ma senza mandare l'email: per quello che
     fa Jack da se'. Puo' leggere il database."""
@@ -162,6 +168,8 @@ async def manca(pc: str = "", sul_pc: bool = True) -> str:
         return FRASI["non_parte"]
     try:
         dati, frase = await _manda(username, sid)
+    except SenzaEmail:
+        return "È la prima volta che entri da questo dispositivo e il tuo account non ha un'email. Aggiungila da un dispositivo dove sei già dentro, poi riprova."
     except Exception as exc:  # noqa: BLE001 - l'email non parte, o il database non risponde: si dice e basta
         print(f"[sono io] email non mandata: {type(exc).__name__}", flush=True)
         return FRASI["non_parte"]
@@ -173,7 +181,7 @@ async def _manda(username: str, sid: str) -> tuple[tuple, str]:
     che ora e' partita, che puo' essere quella di prima. Chi ne ha ricevute piu' di una tocca quella giusta."""
     email = await asyncio.to_thread(conferme.email_di, username)
     if not email:
-        raise LookupError
+        raise SenzaEmail
     dove, adesso = conferme.mascherata(email), time.time()
     if adesso - (partita := _PARTITE.get((username, sid), 0)) < RIMANDA_DOPO:
         return (dove, conferme.ora_di(partita)), "mandata"
@@ -190,8 +198,8 @@ async def _manda(username: str, sid: str) -> tuple[tuple, str]:
             # nell'oggetto il dispositivo e l'ora: con lo stesso oggetto la posta le mette tutte in un mucchio, e si tocca quella sbagliata
             await email_sender.invia_avviso(
                 email, f"Sei entrato tu in Jack? {browser}, {conferme.ora_di(adesso)}", "Sei entrato tu?",
-                f"Il {conferme.quando()} qualcuno è entrato nel tuo account Jack con la password, da <strong>{email_sender.sicuro(browser)}</strong>, "
-                "e vuole usare i tuoi PC. Se sei tu, confermalo: per questo dispositivo non te lo chiederemo più.",
+                f"Il {conferme.quando()} qualcuno è entrato nel tuo account Jack con la password, da <strong>{email_sender.sicuro(browser)}</strong>. "
+                "Se sei tu, confermalo: da lì potrai usare tutto Jack, anche i tuoi PC, e per questo dispositivo non te lo chiederemo più.",
                 link=f"{base}/sono-io/{gettone}", testo_link="Sì, sono io", nota=conferme.cosa_fare(base))
     except Exception as exc:
         _PARTITE.pop((username, sid), None)  # cosi' si puo' riprovare subito
