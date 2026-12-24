@@ -253,9 +253,10 @@ Niente pareri su stile, prezzi o cose che mancano, se non li ha chiesti. Chiudi 
 
 
 # «Lo mando così?», «è troppo aggressivo?» col messaggio sotto: arrivava il riassunto del suo messaggio (24/12/2026).
-_VA_BENE_COSI = """Prima riga: se va bene cosi' o no, in una frase, col motivo piu' importante («Sì, è chiaro e gentile», «Quasi: la seconda frase suona come un'accusa»).
-Solo se c'e' qualcosa da cambiare: da 1 a 3 punti «- » col suo pezzo fra virgolette, che cosa non va e come lo diresti; non cercare difetti che non ci sono. Poi il testo \
-intero sistemato, in un blocco che comincia con ```testo e finisce con ```, con chi scrive, a chi, i fatti, i numeri e le date com'erano.
+_VA_BENE_COSI = """Parli con chi l'ha scritto e deve mandarlo, non con chi lo ricevera': niente saluti e niente nomi nella tua risposta.
+Prima riga: si puo' mandare cosi' o conviene cambiarlo, e il motivo piu' importante, in una frase.
+Solo se c'e' qualcosa da cambiare: da 1 a 3 punti «- » con un pezzo del suo testo fra virgolette, che cosa non va e come lo diresti; non cercare difetti che non ci sono. Poi il \
+testo intero sistemato, in un blocco che comincia con ```testo e finisce con ```, con la sua firma, il «lei» o il «tu» che usa, i fatti, i numeri e le date com'erano.
 Se il messaggio l'ha ricevuto lui, invece: che cosa gli stanno dicendo, e che cosa conviene rispondere."""
 
 

@@ -184,7 +184,7 @@ for frase_ in ("mail all'hotel: arriviamo dopo le 23, ci tengono la stanza?", "m
 chk("«accorcialo» rifa' il testo di prima", formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "```testo\nCiao a tutti\n```"}]) and not formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "Ciao"}]))
 # Il comando sotto il testo vale come sopra (24/12/2026).
 SUO_ = "Ciao Paolo, scusa se ti rompo ancora ma non mi hai ridato i soldi della cena, sono passati due mesi e ogni volta trovi una scusa nuova. Fammi sapere quando passi"
-for comando_, pezzo_, solo_ in (("dimezzalo", "Subito il suo testo rifatto", True), ("correggi", "Subito il testo corretto", True), ("lo mando così?", "se va bene cosi' o no", False), ("cosa rispondo?", "Subito il testo pronto da copiare", False),
+for comando_, pezzo_, solo_ in (("dimezzalo", "Subito il suo testo rifatto", True), ("correggi", "Subito il testo corretto", True), ("lo mando così?", "Parli con chi l'ha scritto", False), ("cosa rispondo?", "Subito il testo pronto da copiare", False),
                                 ("riassumi", "il succo, in una frase", True), ("traduci in tedesco", "Subito la traduzione", True)):
     for q_ in (f"{comando_}\n\n{SUO_}", f"{SUO_}\n\n{comando_}"):
         campo_, sicuro_ = campi.campo(q_)
