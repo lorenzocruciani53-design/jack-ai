@@ -210,6 +210,14 @@ for accesa in (True, False):
     preferenze.imposta(U, {"memoria": accesa}); viste.clear()
     invia("quanto dura il risotto avanzato in frigo?"); finite()
     chk(f"memoria {'accesa' if accesa else 'spenta'}: chi rilegge {'la' if accesa else 'non la'} vede", len(viste) == 1 and ("Birba" in viste[0][3]) is accesa, viste)
+# Finche' qualcuno aspetta una risposta le AI gratuite servono prima a lui (24/12/2026).
+from app import diretta  # noqa: E402
+viste.clear()
+diretta.inizio("un'altra persona", "chat-x", "ciao")
+invia("quanto dura il risotto avanzato in frigo?"); time.sleep(0.6)
+chk("finche' un altro aspetta una risposta non si rilegge", not viste and rilettura._fila == [U], (viste, rilettura._fila))
+diretta.fine("un'altra persona", "chat-x"); finite()
+chk("quando l'ha avuta si rilegge", len(viste) == 1, viste)
 rilettura.ACCESA = False
 viste.clear()
 invia("quanto dura il risotto avanzato in frigo?"); time.sleep(0.2)
