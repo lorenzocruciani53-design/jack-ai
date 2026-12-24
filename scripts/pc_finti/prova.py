@@ -32,6 +32,7 @@ if sys.platform == "win32":
     import schermi_win
 import cose_dirette  # noqa: E402
 import guardia  # noqa: E402
+import schermo_vivo  # noqa: E402
 import segnala  # noqa: E402
 import sgombra  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -703,6 +704,15 @@ def main():
     if QUALE == "dirette":
         parte("Senza mouse: finestre, file, impostazioni")
         return cose_dirette.prova(sys.modules[__name__])
+    if QUALE == "vivo":  # solo lo schermo dal vivo sul telefono
+        parte("Lo schermo dal vivo sul telefono")
+        if sys.platform == "win32":   # su un Windows appena nato la schermata di benvenuto copre tutto, e poi arriva «installa WSL»
+            import prova_paint
+            prova_paint.senza_benvenuto()
+            threading.Thread(target=prova_paint.senza_linux, daemon=True).start()
+        a = Finestra("Prova Alfa", 60, 60, VIOLA)
+        schermo_vivo.prova(sys.modules[__name__], a, "schermo unico")
+        return a.chiudi()
     s2 = Secondo()
     if SU_LINUX and QUALE not in ("", "uno"):  # li' lo schermo e' gia' grande: i due monitor ci sono dall'inizio
         s2.metti(*{"destra": (1920, 0), "sinistra": (-1920, 0), "sopra": (0, -1080)}[QUALE], 1920, 1080)
@@ -716,6 +726,8 @@ def main():
         giro(a, "schermo unico")
         parte("Ha funzionato? Il controllo dopo ogni gesto")
         riscontro(a)
+        parte("Lo schermo dal vivo sul telefono")
+        schermo_vivo.prova(sys.modules[__name__], a, "schermo unico")
         parte("Un modulo compilato in una fila sola")
         modulo()
         if SU_LINUX:
@@ -750,6 +762,7 @@ def main():
         giro(b, nome, 2)
         giro(a, f"{nome}, finestra sul principale", 1)
         due_chat(a, b, nome)
+        schermo_vivo.prova(sys.modules[__name__], a, f"{nome}, dal telefono", b)
         if nome == "a sinistra":
             parte("Foto di uno schermo scelto, finestra a cavallo, monitor staccato")
             J("nuova"); J("finestre", porta_davanti="Prova Beta")

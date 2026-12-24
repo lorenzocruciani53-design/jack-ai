@@ -187,6 +187,7 @@ let statoAccount = {};
 // Fine della configurazione del primo accesso: si aggiornano saluto e foto
 // e si apre la chat dove Jack ha scritto il suo primo messaggio (con l'esempio scelto, se c'e').
 window.configurazioneFinita = async (idChat, esempio) => {
+  statoAccount.da_configurare = false; // adesso Jack puo' chiedere il resto (le notifiche: impostazioni.js)
   try {
     const r = await api("/api/preferenze");
     if (r.ok) {
@@ -517,6 +518,7 @@ if ("serviceWorker" in navigator) {
     { aperto: () => !!document.querySelector(".lavori-scheda:not([hidden])"), chiudi: () => document.querySelector(".lavori-scheda .lavori-chiudi")?.click() },
     { aperto: () => !!perId("novita"), chiudi: () => perId("novita").chiudi() },
     { aperto: () => visibile("overlay-media"), chiudi: () => chiudiOverlayMedia() },
+    { aperto: () => !!window.SchermoVivo?.grande(), chiudi: () => window.SchermoVivo.chiudiGrande() }, // lo schermo del PC in grande
     { aperto: () => !!perId("menu-contestuale"), chiudi: () => chiudiMenu() },
     { aperto: () => visibile("menu-piu"), chiudi: () => { perId("menu-piu").hidden = true; } },
     { aperto: () => visibile("menu-permessi"), chiudi: () => { perId("menu-permessi").hidden = true; perId("btn-permessi").setAttribute("aria-expanded", "false"); } },

@@ -172,7 +172,7 @@ ver(r["prova"] and r["fogli"] == 50 and "Stampare «mare.jpg» su «HP LaserJet 
 ver(stampa.e_una_stampante("microsoft print to pdf") == PDF["nome"] and stampa.e_una_stampante("blocco note") == "", "«Microsoft Print to PDF» non e' un programma")
 
 # --- il server: quando chiede
-PC = {"id": "pc1", "nome": "PC1", "acceso": True, "versione": "17", "sistema": "Windows 11"}
+PC = {"id": "pc1", "nome": "PC1", "acceso": True, "versione": "18", "sistema": "Windows 11"}
 MANDATI, CHIESTI, FOGLI, IN_PDF = [], [], [2], [False]
 
 
@@ -207,7 +207,7 @@ def server(frase, modo="auto", **a):
 testo, stato = server("stampami le foto del mare")
 ver(not CHIESTI and [bool(m.get("prova")) for m in MANDATI] == [True, False] and MANDATI[1]["tanti"] is True and "Mandati" in testo, "chiesto da lui: guarda prima, poi stampa senza domande", CHIESTI, MANDATI, testo)
 testo, stato = server("mettimi in ordine le foto del mare")
-ver(len(CHIESTI) == 1 and "2 fogli" in CHIESTI[0]["comando"] and CHIESTI[0].get("una_volta"), "di stampare non ha parlato: si chiede", CHIESTI)
+ver(not CHIESTI and not MANDATI and testo.startswith("NON FATTO"), "di stampare non ha parlato: non parte niente, e non gli si fa una domanda che non c'entra", CHIESTI, MANDATI, testo)
 FOGLI[0] = 120
 testo, stato = server("stampa tutte le foto")
 ver(len(CHIESTI) == 1, "centoventi fogli: si chiede una volta", CHIESTI)

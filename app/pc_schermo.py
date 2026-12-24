@@ -70,6 +70,8 @@ def _pg(failsafe: bool = True):
         m = mac.Mano(failsafe)
         mano.lascia_l_angolo()
         m._controlla()  # subito: permesso Accessibilita' e stop d'emergenza, prima di muovere il cursore
+        vero = m.click
+        m.click = lambda *a, **k: (cornice.clicco(), vero(*a, **k))[1]
         return m
     try:
         import pyautogui
@@ -2031,9 +2033,14 @@ def esegui(azione: str, a: dict) -> dict:
         if nome == "diretta":
             esito = diretta(str(a.get("h") or ""), int(a.get("largo") or 1100), int(a.get("qualita") or 55))
             return {"ok": not esito.get("fermato"), **esito}
+        if nome == "vivo":  # la stessa cosa nella chat, mentre Jack lavora: solo i pezzi cambiati
+            from . import pc_vivo
+            return pc_vivo.guarda(a)
         if nome == "remoto":  # mouse e tastiera dal telefono: funzione tolta, il PC non li muove piu' per quell'azione
             return {"ok": False, "errore": "Questa funzione non c'è più: da lontano lo schermo si può solo guardare."}
         if nome == "fine":
+            from . import pc_vivo
+            pc_vivo.dimentica()
             ricordo.finito()
             turno_schermo.finito()
             cornice.fine()

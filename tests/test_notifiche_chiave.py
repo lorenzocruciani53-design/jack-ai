@@ -4,6 +4,7 @@
 - Se il server cambia chiave, chi aveva gia' acceso le notifiche le ritrova aprendo Jack: l'iscrizione si rifa' da sola,
   anche se la volta prima si era fermata a meta', e mai per un'altra persona. Questo in un browser vero, senza finestra,
   con un finto servizio di notifiche che si comporta come dice lo standard.
+- La domanda «Vuoi le notifiche di Jack?» dell'app installata non copre la prima configurazione e non arriva mentre scrivi.
 Uso: python tests/test_notifiche_chiave.py"""
 import os
 from pathlib import Path
@@ -39,7 +40,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption,
 from starlette.testclient import TestClient  # noqa: E402
 
 import pilota  # noqa: E402
-from app import auth, config, controllo_avvio, gestione, main, push, users  # noqa: E402
+from app import auth, config, controllo_avvio, gestione, main, preferenze, push, users  # noqa: E402
 
 assert not config.SUPABASE_URL and not config.DATI_LOCALI, "mai i dati veri"
 ko = fatti = 0
@@ -248,7 +249,8 @@ SERVIZIO = """(() => {
     } };
   Object.defineProperty(ServiceWorkerRegistration.prototype, "pushManager", { get: () => gestore, configurable: true });
   Object.defineProperty(Notification, "permission", { get: () => localStorage.getItem("prova-permesso") || "granted", configurable: true });
-  Notification.requestPermission = async () => Notification.permission;
+  Notification.requestPermission = async () => { if (Notification.permission === "default") localStorage.setItem("prova-permesso", "granted"); return Notification.permission; };
+  Object.defineProperty(navigator, "standalone", { get: () => localStorage.getItem("prova-installata") === "1", configurable: true });
   const attendi = window.setTimeout;
   window.setTimeout = (f, ms, ...a) => {
     if (ms !== 4000) return attendi(f, ms, ...a);
@@ -418,6 +420,35 @@ async def col_browser():
         await apri()
         p = await ferma()
         ver(p["fatto"] == [] and p["mandate"] == 0, "senza permesso non succede niente", p)
+
+        # --- un telefono nuovo, un account nuovo: la domanda copriva «Salta» e «Avanti» della prima configurazione
+        lia = users.registra_con_nome_libero("lia.prova@example.com", "prova-prova-1", True)
+        preferenze.aggiorna_interni(lia, lambda d: d.update(_da_configurare=True))
+        conti[lia] = {auth.COOKIE_NAME: auth.create_session_token(lia)}
+        await s.manda("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
+        await s.valuta("localStorage.removeItem('prova-push'); localStorage.setItem('prova-installata', '1')")
+        domanda, scrivi = "document.querySelector('.invito-notifiche')", "document.getElementById('input-messaggio').value = "
+        await apri(lia)
+        ver(await s.finche("document.querySelector('#conf .conf-avanti')"), "al primo accesso si apre la configurazione")
+        await ferma()
+        await asyncio.sleep(2)  # riguarda ogni secondo e mezzo
+        libero = '''[...document.querySelectorAll("#conf .conf-piede button")].filter((b) => ["Salta", "Avanti"].includes(b.textContent)).map((b) => {
+          const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })'''
+        ver(await s.valuta(libero) == [True, True] and not await s.valuta(f"!!{domanda}"), "intanto la domanda aspetta, e i pulsanti si toccano", await s.valuta(libero))
+        await s.valuta(scrivi + "'sto scrivendo'")
+        await s.valuta('''(async () => { for (let i = 0; i < 40 && document.getElementById("conf"); i++) {
+          [...document.querySelectorAll("#conf .conf-piede button")].find((b) => !b.hidden && ["Salta", "Inizia"].includes(b.textContent))?.click();
+          await new Promise((ok) => setTimeout(ok, 100)); } })()''')
+        await asyncio.sleep(2)
+        ver(not await s.valuta(f"!!document.getElementById('conf') || !!{domanda}"), "e non arriva mentre scrivi")
+        await s.valuta(scrivi + "''")
+        ver(await s.finche(domanda, 8), "poi arriva")
+        await s.valuta(f"[...{domanda}.querySelectorAll('button')].find((b) => b.textContent === 'Attiva').click()")
+        ver(await a_posto(TERZA, lia), "e «Attiva» le accende", (await nel_browser(), righe(lia)))
+        await apri(lia)
+        await ferma()
+        await asyncio.sleep(2)
+        ver(not await s.valuta(f"!!{domanda}"), "la volta dopo non lo richiede")
         ver(not s.errori, "nessun errore nella pagina", s.errori)
 
 

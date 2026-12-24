@@ -41,7 +41,7 @@ pc_strumenti._di_sistema = lambda p: "Windows" in p.parts and BASE not in p.pare
 F._VERE.update(desktop=S, download=D, documenti=DOC, immagini=IMM)
 BUTTATI = []
 F._nel_cestino = lambda p: (BUTTATI.append(p.name), p.rename(BASE / f"buttato_{len(BUTTATI)}"))[0]
-VERSIONE, FINESTRE = ["17"], ["Gestionale Officina Verdolini", "Calcolatrice", "Senza titolo - Blocco note"]
+VERSIONE, FINESTRE = ["18"], ["Gestionale Officina Verdolini", "Calcolatrice", "Senza titolo - Blocco note"]
 ARRIVATI, SCHEDE, SCELTA = [], [], ["si"]
 
 
@@ -193,7 +193,7 @@ ver([a["azione"] for n, a in ARRIVATI if n == "file_pc"] == ["sposta"], "uno str
 VERSIONE[0] = "16"
 r = jack("Metti le fatture dei Download sul desktop", [SPOSTA], "Serve l'aggiornamento.")
 ver(not any(n == "file_pc" for n, _a in ARRIVATI) and "aggiorn" in strumento().lower(), "un Jack di prima su quel PC: lo dice, e non ci prova", strumento())
-VERSIONE[0] = "17"
+VERSIONE[0] = "18"
 
 # ------------------------------------------------------------------ le finestre
 r = jack("Metti il blocco note a sinistra e la calcolatrice a destra", [("pc_finestre", {"affianca": ["blocco note", "calcolatrice"]})], "Ecco: blocco note a sinistra, calcolatrice a destra.")
@@ -212,7 +212,7 @@ ver("Ho mandato la mail" not in r["reply"], "e affiancare non dimostra che ha ma
 VERSIONE[0] = "16"
 r = jack("Metti il blocco note a sinistra e la calcolatrice a destra", [("pc_finestre", {"affianca": ["blocco note", "calcolatrice"]})], "Serve l'aggiornamento.")
 ver(not any(a.get("affianca") for n, a in ARRIVATI if n == "schermo_finestre") and "aggiorn" in strumento().lower(), "un Jack di prima su quel PC non sa affiancarle: lo dice", (strumento(), ARRIVATI))
-VERSIONE[0] = "17"
+VERSIONE[0] = "18"
 
 r = jack("Quali programmi ho aperti in questo momento?")
 ver(not LETTI and not SCHEDE and all(f in r["reply"] for f in FINESTRE) and "Gestionale Officina Verdolini (quella davanti)" in r["reply"] and "3 finestre" in r["reply"],
@@ -243,7 +243,7 @@ ver([a for n, a in ARRIVATI if n == "sistema"] and [a for n, a in ARRIVATI if n 
 VERSIONE[0] = "16"
 r = jack("Fai in modo che lo schermo del PC non si spenga mai", [("pc_impostazioni", {"cosa": "schermo_si_spegne", "valore": "mai"})], "Serve l'aggiornamento.")
 ver(not any(n == "sistema" for n, _a in ARRIVATI) and "aggiorn" in strumento().lower(), "un Jack di prima non sa farlo: lo dice", strumento())
-VERSIONE[0] = "17"
+VERSIONE[0] = "18"
 
 # ------------------------------------------------------------------ quello che nessuno ha chiesto (le tracce del 24/12/2026 con un'AI vera)
 FOTO = "Nella cartella «Foto vacanze» sul desktop rinomina tutte le foto in Sardegna 1, Sardegna 2 e così via, dalla più vecchia alla più recente."

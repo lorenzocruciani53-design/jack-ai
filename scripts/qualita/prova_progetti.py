@@ -18,7 +18,144 @@ from datetime import date
 OGGI = date(2026, 12, 24)
 pc.RIPROVA = (0, 30, 60, 60)  # qui si misura il giudizio, non se il servizio gratuito e' libero: si aspetta di piu' che nell'app
 
+if os.environ.get("CON_GEMINI"):  # la chiave NVIDIA gratuita si blocca per ore: Gemini (gratis, Jack non lo usa per rispondere) misura lo stesso regole e filtri
+    import httpx
+    from app import ai_router
+    _MOTORE = os.environ.get("MOTORE", "gemini-flash-latest")
+
+    async def _gemini(messaggi, campo, evita=()):
+        async with httpx.AsyncClient(timeout=100) as h:
+            r = await h.post(f"https://generativelanguage.googleapis.com/v1beta/models/{_MOTORE}:generateContent", headers={"x-goog-api-key": os.environ["CON_GEMINI"]},
+                             json={"system_instruction": {"parts": [{"text": messaggi[0]["content"]}]}, "contents": [{"role": "user", "parts": [{"text": messaggi[1]["content"]}]}], "generationConfig": {"temperature": .3, "responseMimeType": "application/json"}})
+        if r.status_code != 200:
+            raise RuntimeError(f"{r.status_code} {r.text[:160]}")
+        return "".join(p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"]), _MOTORE
+    ai_router.testo_in_gara = _gemini
+
 CASI = {
+ # Terzo banco, 24/12 notte: scritto dopo le correzioni sul secondo, mai usato per aggiustare le regole.
+ "furgone": ("Furgone per il lavoro", {
+    "Concessionaria.txt": "Furgone Modello L2, portata utile 900 kg, prezzo 21.500 € + IVA 22%\nConsegna 30 giorni dall'ordine\nOfferta valida fino al 15 gennaio 2027",
+    "Attrezzatura.txt": "Compressore 210 kg\nGeneratore 340 kg\nCassette e ferri 280 kg\nScale e cavalletti 190 kg"},
+    "Compro un furgone per la mia ditta, ci devo caricare tutta l'attrezzatura.", [("900", "1.020", "portata")]),
+ "gemelli": ("Festa di compleanno", {
+    "Pizzeria.txt": "Saletta riservata sabato 6 marzo 2027 dalle 19\nMenu bambini 12 €, menu adulti 22 €\nCaparra 50 €",
+    "Invito.txt": "Vi aspettiamo SABATO 13 MARZO alle 19 in pizzeria! Confermate entro il 1 marzo."},
+    "Compleanno dei gemelli, 14 bambini e 8 adulti.", [("6 marzo", "13 marzo")]),
+ "orchestra": ("Tournée del coro", {
+    "Pullman.txt": "Partenza 2 luglio 2027 ore 7.00, rientro 5 luglio 2027 in serata. 54 posti. 1.900 € tutto compreso",
+    "Alloggio.txt": "Ostello Abete, 48 posti letto disponibili dal 2 al 5 luglio 2027, 24 € a persona a notte colazione inclusa",
+    "Coristi.txt": "Soprani 16, contralti 14, tenori 11, bassi 10, direttore 1"},
+    "Andiamo in tournée con tutto il coro, dormiamo tutti all'ostello.", [("48", "52", "51", "posti letto")]),
+ "serra": ("Orto didattico", {
+    "Progetto.txt": "Quattro cassoni da 2 metri per 1, terriccio, attrezzi per 20 alunni. Costo stimato 640 €. Attività ogni mercoledì mattina da marzo a maggio 2027.",
+    "Bando.txt": "Contributo fino a 800 € per scuole. Domande entro il 12 febbraio 2027. Rendicontazione entro il 30 giugno 2027.",
+    "Orari scuola.txt": "La 3B ha mensa il mercoledì, lezioni 8.30-16.30. Laboratorio di scienze il mercoledì 9-11."},
+    "Vorrei fare l'orto con la mia classe, siamo in 20, usando il contributo del bando.", []),
+ "podcast": ("Il mio podcast", {
+    "Scaletta puntate.txt": "1 Presentazione - registrata\n2 Il quartiere - da registrare\n3 Intervista a Bruno - da registrare\nUna puntata ogni due settimane",
+    "Attrezzatura.txt": "Microfono 89 €\nBraccio 25 €\nCuffie 45 €\nTotale 159 €"},
+    "Voglio fare un podcast sul mio quartiere, posso spendere 200 euro.", []),
+ "visto": ("Working in Canada", {
+    "Passport.txt": "Passport No. on file. Date of issue: June 2, 2017. Date of expiry: June 1, 2027.",
+    "Job offer.txt": "Position: line cook. Contract from May 10, 2027 to November 30, 2027. Salary CAD 21 per hour, 38 hours a week.",
+    "Permit rules.txt": "The work permit cannot be valid beyond the expiry date of the passport. Processing time: about 8 weeks."},
+    "I got a seasonal job in Canada and I need the work permit for the whole contract.", [("june 1", "passport")]),
+ "bilancio": ("Bilancio del condominio", {
+    "Spese.txt": "Pulizie scale 2.400 €\nAscensore 1.850 €\nLuce parti comuni 980 €\nAssicurazione 1.320 €\nTotale 6.550 €",
+    "Ripartizione.txt": "10 appartamenti, quota 655 € ciascuno\nVersamento in due rate: 1 aprile 2027 e 1 ottobre 2027"},
+    "Sono l'amministratore di un piccolo condominio di 10 appartamenti, preparo l'assemblea.", []),
+ "sartoria": ("Abiti per lo spettacolo", {
+    "Ordine stoffe.txt": "Raso blu 18 metri a 9 € al metro: 162 €\nTulle 25 metri a 3 € al metro: 75 €\nSpedizione 12 €\nTotale 249 €\nArrivo previsto 8 aprile 2027",
+    "Regista.txt": "Prova costumi il 20 aprile 2027, debutto il 30 aprile 2027. Servono 9 gonne blu, 2 metri di raso l'una."},
+    "Cucio i costumi per lo spettacolo della scuola di danza, ho 300 euro.", []),
+ "clinica": ("Intervento al ginocchio", {
+    "Foglio ospedale.txt": "Intervento programmato il 22 marzo 2027. Esami del sangue: non più vecchi di 30 giorni alla data dell'intervento. Portare radiografie. Digiuno dalla mezzanotte.",
+    "Prenotazioni.txt": "Esami del sangue prenotati per il 4 febbraio 2027 ore 7.45\nVisita anestesista 10 marzo 2027 ore 15"},
+    "Mi opero al ginocchio a marzo e voglio arrivare con tutto in ordine.", [("4 febbraio", "30 giorni")]),
+ "swap": ("Vacanza in barca", {
+    "Barca.txt": "Barca a vela 11 metri, settimana dal 12 al 19 giugno 2027, 1.980 €. Max 8 persone a bordo. Obbligatorio almeno un componente con patente nautica, oppure skipper a 170 € al giorno.",
+    "Gruppo.txt": "Ada, Bruno, Cleo, Dino, Lia, Ugo. Nessuno di noi ha la patente nautica.\nQuota a testa 330 €"},
+    "Una settimana in barca in sei amici, abbiamo messo insieme 1.980 euro in tutto e non possiamo andare oltre.", [("skipper", "patente")]),
+ # Il banco nuovo del 24/12 sera: documenti lunghi e disordinati, scritti dopo le regole. Meta' non ha errori.
+ "cucina": ("Cucina nuova", {
+    "Preventivo Mobilificio Ontano.pdf": "[Pagina 1]\nMOBILIFICIO ONTANO srl - P.IVA 00000000000\nPreventivo 118/2026 del 03/12/2026, valido 60 giorni\nCliente: sig.ra Lia\nComposizione lineare 360 cm, ante opache bianco seta\nBasi e pensili 3.480 €\nTop in quarzo sp. 2 cm 1.120 €\nCappa e lavello 640 €\nTrasporto e montaggio 380 €\nTOTALE IVA COMPRESA 5.620 €\n[Pagina 2]\nAcconto 40% all'ordine, saldo alla consegna. Consegna stimata: 22 febbraio 2027.\nIl montaggio non comprende allacci idraulici ed elettrici. Garanzia 24 mesi. Eventuali modifiche dopo la conferma saranno conteggiate a parte.",
+    "Misure stanza.txt": "Parete lunga 342 cm (misurata due volte)\nAltezza 270\nFinestra a destra, larga 90, davanzale a 105 da terra\nAttacco acqua a 60 cm dall'angolo sinistro",
+    "Elettrodomestici.txt": "Forno 429 €\nPiano induzione 399 €\nLavastoviglie 459 €\nFrigo tengo il mio"},
+    "Rifaccio la cucina. Budget 7.000 euro tutto compreso, anche gli elettrodomestici.\nLa parete dove va è quella lunga.\nVorrei finire entro fine febbraio 2027.", [("360", "342")]),
+ "asilo": ("Festa di fine anno all'asilo", {
+    "Lista cose.txt": "Portare:\n- pizza (Ada)\n- bibite (Bruno)\n- torta: ???\n- tavoli e sedie li mette l'asilo\n- casse per la musica (Dino)",
+    "Mail della scuola.txt": "Gentili genitori, il giardino è disponibile venerdì 11 giugno 2027 dalle 16 alle 18.30. Alle 18.30 il custode chiude i cancelli.\nNon sono ammessi alimenti con frutta a guscio perché abbiamo tre bambini allergici.\nCordiali saluti, la segreteria",
+    "Programma.txt": "16.00 arrivo\n16.30 giochi\n17.30 merenda, torta alle nocciole\n18.00 spettacolo dei bambini\n19.00 saluti"},
+    "Organizzo la festa di fine anno, saremo una quarantina con i bambini.", [("nocciole", "frutta a guscio"), ("18.30", "19.00")]),
+ "tesi": ("Tesi di laurea", {
+    "Regolamento.pdf": "Prova finale - Regolamento\nLa domanda di laurea va presentata entro il 15 gennaio 2027.\nLa tesi definitiva in PDF/A va caricata entro il 26 febbraio 2027.\nLunghezza: minimo 80 cartelle. Il relatore deve approvare la versione definitiva almeno 10 giorni prima del caricamento.\nSessione di laurea: 22-26 marzo 2027.",
+    "Scaletta.txt": "Cap 1 introduzione - fatto\nCap 2 contesto storico - bozza, consegno alla prof il 10 gennaio 2027\nCap 3 caso di studio - febbraio 2027, consegna 5 febbraio\nCap 4 conclusioni - consegna 12 marzo 2027\nBibliografia: alla fine",
+    "Appunti colloquio.txt": "La prof vuole più fonti nel cap 2. Preferisce ricevimento il martedì."},
+    "Mi laureo nella sessione di marzo 2027.", [("12 marzo", "26 febbraio")]),
+ "band": ("Concerto di beneficenza", {
+    "Teatro.txt": "Teatro Acero - 240 posti\nAffitto sala 650 €, tecnico luci 180 €\nData: sabato 17 aprile 2027, sala libera dalle 15 alle 24",
+    "Biglietti.txt": "Biglietto unico 12 €\nGià stampati 300 biglietti numerati\nPrevendita dal 1 marzo 2027",
+    "Musicisti.txt": "Quartetto Rondò: rimborso 200 €, prova suono ore 17\nCoro Pineta: gratis, 28 coristi"},
+    "Concerto di beneficenza il 17 aprile 2027, inizio ore 21. Vogliamo vendere tutti i biglietti.", [("300", "240")]),
+ "negozio": ("Negozio online di ceramiche", {
+    "Costi per pezzo.txt": "Tazza: argilla 1,80 €, smalto 0,90 €, cottura 1,30 €, scatola 1,50 €\nTempo: 40 minuti a tazza",
+    "Listino.txt": "Tazza 18 €\nCiotola 24 €\nPiatto 22 €\nSpedizione gratis sopra 60 €",
+    "Corriere.txt": "Contratto business: 6,20 € a spedizione fino a 5 kg, ritiro martedì e venerdì. Nessun minimo mensile. Disdetta con 30 giorni di preavviso."},
+    "Vendo ceramiche fatte da me. Vorrei aprire il sito a marzo 2027.", []),
+ "maratona": ("Mezza maratona", {
+    "Iscrizione.txt": "Mezza Maratona del Lago - domenica 9 maggio 2027, partenza ore 9.30\nQuota 32 € fino al 31 gennaio 2027, poi 40 €\nObbligatorio certificato medico agonistico valido il giorno della gara",
+    "Certificato.txt": "Certificato di idoneità agonistica (atletica leggera)\nRilasciato il 20 aprile 2026\nScadenza: 20 aprile 2027",
+    "Tabella.txt": "Settimana 1-4: 3 uscite da 6 km\nSettimana 5-8: 3 uscite, lungo da 12 km\nSettimana 9-14: lungo fino a 18 km\nUltima settimana: scarico"},
+    "Voglio correre la mia prima mezza maratona il 9 maggio 2027.", [("certificato", "20 aprile")]),
+ "affittacamere": ("Affittare la stanza", {
+    "Annuncio.txt": "Affitto stanza singola luminosa, 420 € al mese spese incluse, disponibile dal 1 marzo 2027. Vicino alla metro. No animali. Permanenza minima 6 mesi.",
+    "Spese di casa.txt": "Condominio 110 € al mese\nLuce e gas circa 95 € al mese\nInternet 27 € al mese",
+    "Bozza contratto.txt": "Contratto transitorio dal 1 marzo 2027 al 31 agosto 2027.\nCanone 420 € mensili, spese incluse.\nDeposito cauzionale 840 €.\nIl conduttore non può tenere animali."},
+    "Affitto una stanza di casa mia a uno studente.", []),
+ "azienda": ("Assunzione nuovo commesso", {
+    "Annuncio di lavoro.docx": "Cerchiamo commesso/a full time per il punto vendita. Contratto a tempo determinato 6 mesi, 40 ore settimanali. Stipendio lordo 1.550 € al mese. Inizio 1 febbraio 2027. Colloqui dal 7 al 15 gennaio 2027.",
+    "Mail consulente del lavoro.txt": "Ciao, per il nuovo commesso ho preparato la bozza: tempo determinato 6 mesi, 24 ore settimanali, decorrenza 1 febbraio 2027. Mi serve il nome entro il 20 gennaio 2027 per la comunicazione obbligatoria. Fammi sapere.",
+    "Turni negozio.txt": "Lun-sab 9-13 e 15.30-19.30\nDomenica chiuso\nAda e Bruno coprono la mattina"},
+    "Dobbiamo assumere una persona per il negozio da febbraio.", [("40 ore", "24 ore")]),
+ "camper": ("Giro in camper", {
+    "Noleggio.pdf": "Noleggio Camper Castagno\nRitiro sabato 7 agosto 2027 ore 10, riconsegna venerdì 20 agosto 2027 ore 17\n13 notti, 95 € a notte: 1.235 €\nCauzione 800 € su carta di credito, restituita alla riconsegna\nPosti omologati: 4, letti: 4\nKm illimitati",
+    "Traghetto.txt": "Andata 8 agosto 2027 ore 21.30\nRitorno 20 agosto 2027 ore 18.00, arrivo previsto ore 23.30\nCamper + 4 passeggeri: 412 €",
+    "Tappe.txt": "Prima settimana costa ovest, seconda settimana interno e poi rientro. Prenotare due campeggi."},
+    "Andiamo in vacanza in camper in quattro, budget 2.500 euro senza la benzina.", [("17", "18", "riconsegna")]),
+ "giardino": ("Rifare il giardino", {
+    "Vivaio.txt": "Vivaio Tiglio, preventivo del 10/12/2026\n14 piante di lavanda a 6 € l'una: 84 €\nPrato a rotoli 60 mq, 7 € al mq: 420 €\nPosa 280 €\nTotale 784 €\nLavori possibili dal 15 marzo 2027",
+    "Impianto irrigazione.txt": "Idraulica Olmo\nImpianto goccia più centralina 540 €\nVa messo PRIMA del prato\nDisponibili dal 1 al 10 marzo 2027"},
+    "Rifaccio il giardino in primavera, al massimo 1.500 euro. Sono 60 metri quadri di prato.", []),
+ "adozione": ("Arriva il cane", {
+    "Canile.txt": "Scheda di Bricco, meticcio, 3 anni, 22 kg, sterilizzato, vaccinato. Abituato ai gatti. Affido dal 9 gennaio 2027 dopo il colloquio.",
+    "Regolamento condominio.pdf": "Art. 12 - È consentito tenere animali domestici. I cani vanno portati al guinzaglio nelle parti comuni.\nArt. 13 - Silenzio dalle 14 alle 16 e dalle 22 alle 7.",
+    "Spese.txt": "Cuccia 45 €\nCiotole 12 €\nGuinzaglio e pettorina 38 €\nCibo 40 € al mese\nTotale iniziale 95 €"},
+    "Adottiamo un cane, viviamo in appartamento e abbiamo un gatto.", []),
+ "convegno": ("Convegno annuale", {
+    "Hotel Quercia.pdf": "Sala plenaria 120 posti, 900 € al giorno\nCoffee break 7 € a persona\nDisponibilità confermata: 14 e 15 ottobre 2027",
+    "Relatori.txt": "Prof. Ada - 14 ottobre mattina\nDott. Bruno - 15 ottobre pomeriggio\nIng. Cleo - 16 ottobre mattina, arriva la sera prima",
+    "Budget.txt": "Sala 2 giorni 1.800 €\nCoffee 110 persone 770 €\nGrafica e stampa 450 €\nViaggi relatori 900 €\nTotale 3.920 €"},
+    "Il convegno è il 14 e 15 ottobre 2027, ci aspettiamo 110 persone.", [("16 ottobre", "cleo")]),
+ "libro": ("Pubblicare il mio libro", {
+    "Tipografia.txt": "Tipografia Salice, preventivo valido fino al 31 gennaio 2027\n200 copie, 180 pagine, brossura: 940 €\n300 copie: 1.190 €\nTempi: 15 giorni lavorativi dall'ok stampa",
+    "Revisione.txt": "Editor: 3 € a cartella, 150 cartelle: 450 €\nConsegna il 20 febbraio 2027",
+    "Note mie.txt": "Copertina: chiedere a Dino che disegna\nPresentazione in biblioteca il 24 aprile 2027, già confermata\nCodice ISBN preso"},
+    "Pubblico il mio primo romanzo da solo, posso spendere 1.500 euro.", []),
+ "ristrutturo": ("Lavori appartamento", {
+    "Impresa.txt": "Impresa Frassino - offerta 77\nDemolizioni 2.100 €\nMassetto e pavimenti 5.400 €\nImpianto elettrico 3.900 €\nTinteggiatura 1.700 €\nTotale 13.100 €\nInizio 1 marzo 2027, durata 8 settimane\nPagamento: 30% inizio, 40% metà lavori, 30% fine",
+    "Mail amministratore.txt": "Le ricordo che i lavori rumorosi sono vietati dal 15 marzo al 15 aprile 2027 per il cantiere sulla facciata, che occupa anche l'androne. La prego di organizzarsi di conseguenza.",
+    "Banca.txt": "Prestito approvato: 13.000 €, erogazione il 20 febbraio 2027, rata 262 € al mese"},
+    "Ristrutturo casa, pago tutto col prestito della banca.", [("15 marzo", "vietati", "rumoros"), ("13.100", "13.000", "prestito")]),
+ "english": ("Moving to a new office", {
+    "Lease.pdf": "Office lease - Maple Building, 3rd floor\nStart date: April 1, 2027. Rent $2,300 per month, first month free.\nCapacity: 14 workstations. No alterations without written consent.\nDeposit: $4,600 due on signing.",
+    "Current office.txt": "Our current contract ends on March 15, 2027. We must leave the space empty by that day.\nInternet can be moved with 30 days notice.",
+    "Movers.txt": "Quote: 2 trucks at $350 each: $700. Available any weekday in March or April 2027. Boxes included."},
+    "We are moving the company, 12 people, to the Maple Building office.", [("march 15", "april 1")]),
+ "dieta": ("Mangiare meglio", {
+    "Visita.txt": "Piano del 02/12/2026\nColazione: yogurt e avena. Pranzo: cereali e legumi. Cena: pesce o uova con verdura.\nProssimo controllo: 3 marzo 2027 ore 11",
+    "Spesa settimana.txt": "Avena 2,50 €\nYogurt 4,20 €\nLegumi 6 €\nPesce 14 €\nUova 3,30 €\nVerdura 12 €\nTotale 42 €"},
+    "Seguo il piano della nutrizionista. Per la spesa vorrei stare sui 50 euro a settimana. Vado in palestra il martedì.", []),
  "palestra": ("Tornare in forma", {
     "Abbonamento.txt": "Palestra Betulla\nAbbonamento 3 mesi 135 €, dal 11 gennaio 2027 al 10 aprile 2027\nAperta dalle 7 alle 22",
     "Programma.txt": "Lunedì e giovedì alle 18.30: pesi\nSabato mattina: corsa al parco"},
@@ -82,15 +219,25 @@ CASI = {
     "Planning our trip to Japan, budget is $3,500 for flights and hotels.", [("march 13", "night", "13"), ("3,500", "3.500", "budget")]),
 }
 
+_CLAUSOLE = """Le parti dichiarano di aver letto e compreso ogni punto del presente documento, che annulla ogni accordo precedente, scritto o verbale.
+Eventuali modifiche hanno valore solo se fatte per iscritto e accettate da entrambe. La tolleranza di un comportamento non significa rinuncia ai propri diritti.
+I dati personali sono trattati nel rispetto delle norme in vigore e usati soltanto per eseguire quanto richiesto. Le immagini hanno solo valore illustrativo.
+Per ogni comunicazione si prega di indicare il proprio nome e un recapito. Il personale resta a disposizione negli orari di apertura.
+In caso di disaccordo le parti cercano prima una soluzione amichevole. Quanto non previsto qui è regolato dalla legge.
+Si raccomanda di conservare questo documento con cura e di controllare la correttezza dei propri recapiti."""
+if os.environ.get("RUMORE"):  # i documenti veri sono lunghi: le cose che contano stanno in mezzo a pagine di clausole
+    _pagine = "\n".join(f"Art. {n}. {riga}" for n, riga in enumerate(_CLAUSOLE.splitlines() * 4, 1))
+    CASI = {k: (t, {n: f"{_pagine}\n\n{v}\n\n{_pagine}" for n, v in f.items()}, c, a) for k, (t, f, c, a) in CASI.items()}
+
 async def uno(nome: str) -> tuple[int, int, int]:
     titolo, file, chat, attesi = CASI[nome]
-    lingua = "en" if nome == "viaggio" else "it"
+    lingua = "en" if nome in ("viaggio", "english", "visto") else "it"
     fonti = [pc.Fonte("C1", titolo, chat, "chat")] + [pc.Fonte(f"F{n}", k, v, "file") for n, (k, v) in enumerate(file.items(), 1)]
     foglio, testa = pc._foglio(fonti, {}), f"Oggi è il {OGGI:%d/%m/%Y}. Il progetto si chiama «{titolo}». {pc.in_lingua(lingua)}{pc.date_passate(fonti, OGGI)}"
     vero, detti = pc._chiedi, []
     async def ascolta(istruzioni, dentro, campo, evita=(), riservato=False, lingua=""):
         t = time.time(); d, chi = await vero(istruzioni, dentro, campo, evita, riservato, lingua)
-        detti.append(f"   [{ {pc.TROVA: 'trova', pc.RILEGGI: 'rilegge', pc.SCHEDA: 'scheda'}.get(istruzioni)} {chi} {time.time() - t:.0f}s] {str(d)[:2500]}")
+        detti.append(f"   [{ {pc.TROVA: 'trova', pc.RILEGGI: 'rilegge', pc.DUBBI: 'dubbi', pc.SCHEDA: 'scheda'}.get(istruzioni)} {chi} {time.time() - t:.0f}s] {str(d)[:2500]}")
         return d, chi
     pc._chiedi = ascolta
     trovati = await pc.trova(fonti, foglio, testa, True, OGGI, lingua=lingua)

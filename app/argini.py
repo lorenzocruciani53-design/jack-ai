@@ -768,6 +768,8 @@ IN_GIRO = Crescita("%Y-%m-%d", AL_GIORNO * 2.4, AL_GIORNO * 6, _TROPPO, poco=AL_
 RILETTO = Crescita("%Y-%m-%d", AL_GIORNO * 2.4, AL_GIORNO * 6, _TROPPO, poco=AL_GIORNO / 8)
 # Gli installatori passano da qui solo per far vedere la percentuale: finiti questi (tre al giorno), la pagina li prende da dove sono.
 INSTALLATORI = Crescita("%Y-%m-%d", AL_GIORNO * 0.4, AL_GIORNO * 0.6)
+# Lo schermo del PC dal vivo sul telefono (rotte_schermo.py): 40 MB a testa, 70 in tutto. Di solito e' piu' di un'ora.
+SCHERMI = Crescita("%Y-%m-%d", AL_GIORNO * 0.25, AL_GIORNO * 0.4, poco=AL_GIORNO / 40)
 TESTATE = 300   # byte: quanto pesa una richiesta, o una risposta, anche vuota
 _database = [""]   # il suo indirizzo
 _di_httpx: list = []   # le sue funzioni, com'erano

@@ -41,7 +41,7 @@ from pathlib import Path
 
 from . import gesti_delicati, insieme, pc_git
 
-VERSIONE = "17"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "18"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -59,7 +59,8 @@ VERSIONE = "17"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                 16: prima di un gesto guarda la finestra vera (pc_guardia.py): un comando in un terminale o un programma da
 #                     avviare tornano indietro con «permesso», e il server chiede all'utente; lo stesso per i programmi che
 #                     un progetto fa partire da git (pc_git.py: «git_avvia»)
-#                 17: i programmi di ogni PC in qualunque lingua (programmi.py), si aspetta la finestra che si sta aprendo e si
+#                 17: lo schermo dal vivo nella chat del telefono: solo i pezzi cambiati (schermo_vivo, app/pc_vivo.py)
+#                 18: i programmi di ogni PC in qualunque lingua (programmi.py), si aspetta la finestra che si sta aprendo e si
 #                     riusa quella gia' aperta; all'inizio di un lavoro il PC dice quali finestre ci sono;
 #                     benvenuti e cookie tolti da soli (avvisi.py), date dette a parole nei campi di un sito (date_campo.py);
 #                     file e cartelle dell'utente (file_pc.py), tema, sfondo e tempi dello schermo (impostazioni_pc.py), finestre

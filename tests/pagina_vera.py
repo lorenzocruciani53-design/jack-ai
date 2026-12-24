@@ -88,7 +88,14 @@ def trova_browser() -> str | None:
     return next((t for t in map(shutil.which, ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "msedge")) if t), None)
 
 
-def prova(scenari: str, coda: str = "", secondi: int = 120, miei: tuple = ()) -> list[str] | None:
+# Un telefono: lo si capisce dal nome del browser e dal dito al posto del mouse (static/aspetto.js, JACK_COMPUTER).
+TELEFONO = ("--user-agent=Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36",
+            "--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1")
+# Un computer: col mouse, anche dove non c'e' attaccato niente (le macchine di prova di GitHub).
+COMPUTER = ("--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2",)
+
+
+def prova(scenari: str, coda: str = "", secondi: int = 120, miei: tuple = (), telefono: bool = False) -> list[str] | None:
     """Apre la pagina, fa girare gli scenari e ritorna le righe «OK   …» / «FAIL …». None: qui un browser non parte.
     miei: i file in cui un errore non preso e' un difetto (gli altri si segnalano e basta)."""
     browser = trova_browser()
@@ -124,7 +131,8 @@ def prova(scenari: str, coda: str = "", secondi: int = 120, miei: tuple = ()) ->
         r = subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--disable-sync",
                             "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--mute-audio",
                             "--lang=it-IT", "--host-resolver-rules=MAP * ~NOTFOUND", f"--user-data-dir={cartella / 'profilo'}",
-                            "--window-size=1280,900", f"--virtual-time-budget={secondi * 1000}", "--dump-dom",
+                            "--window-size=" + ("500,900" if telefono else "1280,900"), *(TELEFONO if telefono else COMPUTER),
+                            f"--virtual-time-budget={secondi * 1000}", "--dump-dom",
                             (cartella / "p.html").as_uri() + coda], capture_output=True, timeout=180)
         dom = r.stdout.decode("utf-8", "replace")
     except (subprocess.TimeoutExpired, OSError):

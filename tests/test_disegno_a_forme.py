@@ -250,7 +250,7 @@ ai_router.testo_in_gara = nessuna_ai
 
 def stato(chiesto, chat):
     return {"username": "pittore", "conv_id": chat, "modo": "autonomia", "user_message": chiesto, "chiesto": chiesto, "luogo_pc": {"pc": "p1", "cartella": ""}, "pc_code": [{"id": "p1", "nome": "PC1", "sistema": "Windows 11", "versione": "17"}],
-            "pc_chat": [{"id": "p1", "nome": "PC1", "sistema": "Windows 11", "versione": "17"}], "sul_pc": True, "nomi_attivi": ai_router._NOMI_PC_TUTTI, "schermo_ok": {"p1"}}
+            "pc_chat": [{"id": "p1", "nome": "PC1", "sistema": "Windows 11", "versione": "18"}], "sul_pc": True, "nomi_attivi": ai_router._NOMI_PC_TUTTI, "schermo_ok": {"p1"}}
 
 
 try:

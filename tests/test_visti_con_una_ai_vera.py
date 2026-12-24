@@ -58,7 +58,7 @@ def stato(chiesto, letti=(), passi=(), **altro):
         q.registra(nome, argomenti, esito)
         messaggi += [{"role": "assistant", "content": None, "tool_calls": [{"id": f"c{n}", "function": {"name": nome, "arguments": json.dumps(argomenti)}}]}, {"role": "tool", "tool_call_id": f"c{n}", "content": esito}]
     return {"username": "anna.prova", "conv_id": "c1", "chiesto": chiesto, "user_message": chiesto, "messages": messaggi, "quaderno": q, "media": [], "luogo_pc": {"pc": "a", "tipo": "sessione"},
-            "pc_utente": [{"id": "a", "nome": "PC1", "acceso": True, "versione": "17", "sistema": "Windows 11"}], "modo": "auto", "prefs": {"siti_consentiti": []}, "nomi_attivi": {"pc_apri", "pc_browser_apri"},
+            "pc_utente": [{"id": "a", "nome": "PC1", "acceso": True, "versione": "18", "sistema": "Windows 11"}], "modo": "auto", "prefs": {"siti_consentiti": []}, "nomi_attivi": {"pc_apri", "pc_browser_apri"},
             "chieste": verita.cose_chieste(chiesto), "chieste_pc": azioni_pc.chiede(chiesto), "fatte_prima": (), "usate_prima": (), **altro}
 
 

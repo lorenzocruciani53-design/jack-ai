@@ -250,17 +250,30 @@ const ORBITE = [32, -32].map((gradi, quale) => {
   }
   return punti;
 });
+// Quello che non si vede non gira. Un'animazione senza fine in un menu chiuso, in una riga tolta dalla pagina o nascosta costa al telefono piu' di
+// una che si vede: la scheda video non la prende, e la pagina rifa' i conti a ogni fotogramma. Chi gira passa da qui.
+const riprendiGiro = (el) => { for (const a of el._gira || []) if (a?.playState === "paused") a._da === undefined ? a.play() : (a.startTime = a._da); };
+const OCCHIO_MOTO = window.IntersectionObserver && new IntersectionObserver((visti) => {
+  for (const v of visti) if (v.isIntersecting) riprendiGiro(v.target); else for (const a of v.target._gira || []) a?.pause();
+});
+function giraSeSiVede(el, animazioni) {
+  el._gira = animazioni;
+  OCCHIO_MOTO?.observe(el);
+}
+function smettiDiGirare(el) {
+  if (!el?._gira) return;
+  OCCHIO_MOTO?.unobserve(el);
+  for (const a of el._gira) a?.cancel();
+  el._gira = null;
+}
 function accendiAtomo(atomo) {
   if (!atomo || atomo._gira || senzaMoto()) return;
   const lato = 20; // come in moto.css: misurarlo qui costerebbe un ricalcolo della pagina
-  atomo._gira = [...atomo.querySelectorAll("i")].map((e, k) => e.animate?.(
+  giraSeSiVede(atomo, [...atomo.querySelectorAll("i")].map((e, k) => e.animate?.(
     ORBITE[k].map(([x, y]) => ({ transform: `translate(${((x * lato) / 100).toFixed(2)}px, ${((y * lato) / 100).toFixed(2)}px)` })),
-    { duration: k ? 1900 : 1500, iterations: Infinity }));
+    { duration: k ? 1900 : 1500, iterations: Infinity })));
 }
-function spegniAtomo(atomo) {
-  for (const a of atomo?._gira || []) a?.cancel();
-  if (atomo) atomo._gira = null;
-}
+const spegniAtomo = smettiDiGirare;
 
 // Un'icona per ogni tipo di passaggio, riconosciuto da come comincia la frase (le scrive ai_router.py; sul PC anche Jack stesso: «Cerco
 // Verdolini»). Vale la prima che va bene: il mappamondo e' solo per chi va davvero sul web.
@@ -365,7 +378,8 @@ function creaPensiero(giaPassati = 0) {
   return riga;
 }
 
-const pezzoPensiero = (riga, classe) => riga?.querySelector(`.ragiona.vivo .${classe}`);
+const PENSIERO_VIVO = ".ragiona.vivo:not(.sfuma)"; // la riga vera, non la sua copia che sfuma
+const pezzoPensiero = (riga, classe) => riga?.querySelector(`${PENSIERO_VIVO} .${classe}`);
 
 function avviaOrologio(riga) {
   const p = riga._pensiero;
@@ -433,11 +447,26 @@ function aggiungiPassoPensiero(riga, testo) {
   scriviFrase(riga, scrittaPasso(testo));
 }
 
+// Quello che si vedeva sfuma sul posto mentre arriva altro. testa: anche la riga in fondo (se no resta quella vera, che si sposta).
+function sfumaPensiero(vivo, { testa = true, dura = 120, r = vivo.getBoundingClientRect() } = {}) {
+  if (senzaMoto() || !r.height) return;
+  const ombra = vivo.cloneNode(true);
+  ombra.classList.add("sfuma");
+  ombra.removeAttribute("role");
+  ombra.style.width = `${r.width}px`;
+  if (!testa) ombra.querySelector(".ragiona-testa").style.visibility = "hidden";
+  const tele = vivo.querySelectorAll("canvas"); // un disegno non si copia da se' (lo schermo del PC, schermo.js)
+  ombra.querySelectorAll("canvas").forEach((c, i) => c.getContext("2d").drawImage(tele[i], 0, 0));
+  vivo.parentNode.append(ombra);
+  ombra.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dura, easing: "ease-out", fill: "forwards" });
+  setTimeout(() => ombra.remove(), dura + 40);
+}
+
 // Jack comincia a rispondere: il tempo si ferma e i passaggi si raccolgono in una riga in cima. Senza passaggi non resta
 // niente: il testo prende il posto di «Sto pensando».
 function raccogliPensiero(riga) {
   const p = riga?._pensiero;
-  const vivo = riga?.querySelector(".ragiona.vivo");
+  const vivo = riga?.querySelector(PENSIERO_VIVO);
   if (!p || !vivo) return;
   if (p.ora) { // l'ultimo passaggio, senza farlo salire: tanto l'elenco si chiude
     p.passi.push(p.ora);
@@ -449,14 +478,8 @@ function raccogliPensiero(riga) {
   const msg = riga.querySelector(".msg");
   const r = vivo.getBoundingClientRect();
   msg.style.minHeight = `${Math.ceil(r.height)}px`; // lo spazio dei passaggi resta: il testo lo riempie senza spostare niente
-  if (!senzaMoto() && r.height) {
-    // Quello che si vedeva sfuma sul posto mentre arriva il testo.
-    const ombra = vivo.cloneNode(true);
-    ombra.classList.add("sfuma");
-    ombra.style.width = `${r.width}px`;
-    msg.append(ombra);
-    ombra.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out", fill: "forwards" }).finished.then(() => ombra.remove(), () => ombra.remove());
-  }
+  sfumaPensiero(vivo, { r, dura: vivo.classList.contains("con-schermo") ? 200 : 120 });
+  window.SchermoVivo?.lascia(riga); // lo schermo del PC: Jack ha finito di usarlo
   spegniAtomo(vivo.querySelector(".atomo"));
   if (!passiDaMostrare(p.passi).length) { vivo.remove(); return; }
   const traccia = creaTracciaRagionamento(p.passi, p.tempi, (p.fine - p.inizio) / 1000);
@@ -469,7 +492,7 @@ function riprendiPensiero(riga) {
   const p = riga?._pensiero;
   const msg = riga?.querySelector(".msg");
   if (!p || !msg) return;
-  if (riga.querySelector(".ragiona.vivo")) { chiudiPasso(riga); p.daFrasi = performance.now(); p.frase = -1; return; }
+  if (riga.querySelector(PENSIERO_VIVO)) { chiudiPasso(riga); p.daFrasi = performance.now(); p.frase = -1; return; }
   msg.querySelector(".ragiona")?.remove();
   msg.insertAdjacentHTML("afterbegin", '<div class="ragiona vivo" role="status"><ol class="ragiona-elenco"></ol>' +
     `<div class="ragiona-testa">${ATOMO_HTML}<span class="ragiona-frase"></span><span class="ragiona-tempo" aria-hidden="true"></span></div></div>`);
@@ -481,6 +504,7 @@ function riprendiPensiero(riga) {
   scriviFrase(riga, FRASI_ATTESA[0]);
   accendiAtomo(msg.querySelector(".atomo"));
   avviaOrologio(riga);
+  window.SchermoVivo?.torna(riga);
 }
 
 // Quanto ha pensato e cosa ha fatto (per il messaggio definitivo).

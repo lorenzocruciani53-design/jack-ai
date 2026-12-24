@@ -35,6 +35,7 @@ _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fa
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
 from . import disegno_a_forme  # quando il generatore di immagini non risponde, il disegno da dipingere lo compone Jack
+from . import progetti_soli  # il progetto di cui si parla si ricontrolla da solo, dopo
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
@@ -3035,6 +3036,7 @@ async def chat_completion(
     if progetto and username:
         try:
             del_progetto = await asyncio.to_thread(progetti_vivi.per_la_chat, username, progetto["id"], progetto["nome"], str(chiesto or ""), vocale)
+            asyncio.get_running_loop().run_in_executor(None, progetti_soli.segna, username, progetto["id"])  # senza aspettarlo
         except Exception as exc:  # noqa: BLE001 - senza i file Jack risponde lo stesso
             print(f"[progetti] non letto: {exc!r}", file=sys.stderr)
             del_progetto = {"testo": f"\n\nPROGETTO «{progetto['nome']}». Questa chat sta in questo progetto dell'utente. I suoi file adesso non si leggono: se servono, dillo."}
@@ -4559,8 +4561,8 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     return f"{pc['nome']}: {esito.get('testo') or 'comando arrivato, il PC non ha detto altro (non verificato).'}"
 
 
-def _troppo_vecchio(pc: dict, da: int = 17) -> str:
-    """I file dell'utente, il tema, lo sfondo: li sa fare il Jack per il computer dalla versione 17 (pc_strumenti.VERSIONE)."""
+def _troppo_vecchio(pc: dict, da: int = 18) -> str:
+    """I file dell'utente, il tema, lo sfondo: li sa fare il Jack per il computer dalla versione 18 (pc_strumenti.VERSIONE)."""
     versione = str(pc.get("versione") or "")
     return (f"Errore: Jack su {pc['nome']} e' una versione vecchia e questo non lo sa fare: di' all'utente che chiudendo e riaprendo Jack su quel PC si aggiorna."
             if versione.isdigit() and int(versione) < da else "")
@@ -5026,9 +5028,12 @@ def _chat_sul_pc(stato: dict) -> dict:
 
 
 def _usa_schermo(stato: dict, pc_id: str) -> None:
-    """Da adesso questa risposta usa lo schermo di quel PC: quando finisce glielo si dice (fine_schermo)."""
+    """Da adesso questa risposta usa lo schermo di quel PC: quando finisce glielo si dice (fine_schermo). L'ultimo dell'elenco e' quello di
+    adesso: e' lo schermo che si vede dal vivo sul telefono (rotte_schermo.py)."""
     utente, chat = stato["username"], stato.get("conv_id") or ""
-    SCHERMI_IN_USO.setdefault(utente, {}).setdefault(chat, {})[pc_id] = _chat_sul_pc(stato)
+    suoi = SCHERMI_IN_USO.setdefault(utente, {}).setdefault(chat, {})
+    suoi.pop(pc_id, None)
+    suoi[pc_id] = _chat_sul_pc(stato)
     stato["schermo_usato"] = True
     usati = _SCHERMI_USATI.get()
     if usati is not None:
@@ -5445,8 +5450,11 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                         "procedere (puoi lavorare sui file e coi comandi).")
         usati.add(pc["id"])
         await _al_via(stato, pc["id"], attesa=15)
-        # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
-        _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
+        # L'utente vede cosa fa Jack: in Code si apre la tendina con lo schermo di quel PC, sul telefono si vede dal vivo dentro la chat
+        # (static/schermo.js), se il programma su quel PC lo sa mandare.
+        _usa_schermo(stato, pc["id"])
+        _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome, "c": chat,
+                                          "vivo": collegamento_pc.sa_mostrarsi(pc)}, ensure_ascii=False))
     if nome == passi_pc.NOME:
         fila = await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
         return fila + lavoro_pc.salva_adesso(estranei.chiesto(stato), fila)

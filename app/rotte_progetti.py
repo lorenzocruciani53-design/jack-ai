@@ -7,7 +7,7 @@ import contextlib
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-from . import allegati, attachments, auth, media, piani, preferenze, progetti_controllo as controllo, progetti_vivi as vivi, storage
+from . import allegati, attachments, auth, media, piani, preferenze, progetti_controllo as controllo, progetti_nascita as nascita, progetti_rientro as rientro, progetti_scadenze as scadenze, progetti_vivi as vivi, storage
 from .rotte_chat import _in_memoria, _riferimenti_allegati
 from .rotte_conversazioni import _ERRORE_PIN, _e_codice
 from .web_comune import _corpo_json, _require_user
@@ -32,13 +32,31 @@ async def _mio(request: Request, pid: str) -> tuple[str, dict | None, JSONRespon
     return user, p, None
 
 
-async def _vista(user: str, p: dict) -> dict:
-    return {**await asyncio.to_thread(vivi.vista, user, p["id"]), "al_lavoro": controllo.al_lavoro(p["id"]), "esito": controllo.esito(p["id"])}
+async def _vista(user: str, p: dict, apre: bool = False) -> dict:
+    cambiato = await asyncio.to_thread(rientro.guarda, p["id"], apre)
+    nome = (await asyncio.to_thread(storage.ottieni_progetto, user, p["id"]) or p)["name"]  # puo' averlo appena scelto Jack
+    return {**await asyncio.to_thread(vivi.vista, user, p["id"]), "nome": nome, "rientro": cambiato, "al_lavoro": controllo.al_lavoro(p["id"]), "esito": controllo.esito(p["id"])}
 
 
 def _lingua(user: str) -> str:
     codice = preferenze.ottieni(user).get("lingua_app") or "it"
     return codice if codice in preferenze.LINGUE else "it"
+
+
+@router.post("/api/projects/nasce")
+async def api_progetto_nasce(request: Request):
+    """Un progetto da una frase. Torna subito: nome, tappe e primo passo arrivano mentre la pagina e' gia' aperta."""
+    user = _require_user(request)
+    if not user:
+        return _errore("non autenticato", 401)
+    body = await _corpo_json(request)
+    frase, nome = str(body.get("frase") or "").strip(), str(body.get("name") or "").strip()
+    if len(frase) < 4:
+        return _errore("Racconta in una frase cosa vuoi fare.")
+    lingua = await asyncio.to_thread(_lingua, user)
+    p = await asyncio.to_thread(nascita.crea, user, frase, nome, str(body.get("instructions") or "").strip()[:4000], lingua)
+    nascita.avvia(user, p, not nome, lingua)
+    return {"id": p["id"], "name": p["name"], "tipo": "chat"}
 
 
 @router.get("/api/projects/{pid}/vivo")
@@ -51,6 +69,16 @@ async def api_progetto_vivo(request: Request, pid: str, guarda: int = 0):
         dati = await asyncio.to_thread(vivi.leggi, pid)
         if await asyncio.to_thread(controllo.serve, user, p, dati) and await asyncio.to_thread(controllo.resta, user):
             controllo.avvia(user, p, await asyncio.to_thread(_lingua, user))
+    return await _vista(user, p, bool(guarda))
+
+
+@router.delete("/api/projects/{pid}/rientro")
+async def api_progetto_rientro(request: Request, pid: str):
+    """«Da quando manchi»: letto."""
+    user, p, errore = await _mio(request, pid)
+    if errore:
+        return errore
+    await asyncio.to_thread(rientro.chiudi, pid)
     return await _vista(user, p)
 
 
@@ -137,6 +165,26 @@ async def api_progetto_va_bene(request: Request, pid: str, xid: str):
         return errore
     await asyncio.to_thread(controllo.va_bene_cosi, pid, xid)
     return await _vista(user, p)
+
+
+@router.post("/api/projects/{pid}/scadenze/{sid}/fatta")
+async def api_progetto_scadenza(request: Request, pid: str, sid: str):
+    user, p, errore = await _mio(request, pid)
+    if errore:
+        return errore
+    await asyncio.to_thread(scadenze.fatta, user, pid, sid)
+    return await _vista(user, p)
+
+
+@router.patch("/api/projects/{pid}/trovati/{xid}/pronto")
+async def api_progetto_pronto(request: Request, pid: str, xid: str):
+    user, p, errore = await _mio(request, pid)
+    if errore:
+        return errore
+    testo = str((await _corpo_json(request)).get("testo") or "").strip()
+    if testo:
+        await asyncio.to_thread(controllo.scrivi_pronto, pid, xid, testo)
+    return {"ok": True}
 
 
 @router.patch("/api/projects/{pid}/vivo")

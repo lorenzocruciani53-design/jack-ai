@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/static/stile-chat.css" />
 <link rel="stylesheet" href="/static/sistema.css" />
 <link rel="stylesheet" href="/static/moto.css" />
+<link rel="stylesheet" href="/static/schermo.css" />
 <link rel="stylesheet" href="/static/quiz.css" />
 <link rel="stylesheet" href="/static/stile-impostazioni.css" />
 <link rel="stylesheet" href="/static/stile-piani-code.css" />
@@ -268,7 +269,8 @@
   <div id="overlay-progetto" class="overlay-conferma" hidden>
     <div class="pannello-conferma pannello-largo" role="dialog" aria-modal="true" aria-labelledby="progetto-titolo">
       <h3 id="progetto-titolo">Nuovo progetto</h3>
-      <p>Un progetto raccoglie chat sullo stesso tema. Le istruzioni valgono per tutte le sue chat.</p>
+      <p id="progetto-spiega">Racconta cosa vuoi fare: Jack prepara le tappe e ti dice da dove cominciare.</p>
+      <textarea id="progetto-frase" aria-label="Cosa vuoi fare" rows="3" maxlength="1500" placeholder="Es. rifare il bagno entro marzo, con al massimo 8.000 euro"></textarea>
       <input type="text" id="progetto-nome" placeholder="Nome del progetto" aria-label="Nome del progetto" maxlength="60" />
       <textarea id="progetto-istruzioni" aria-label="Istruzioni del progetto" rows="5" placeholder="Istruzioni per Jack in questo progetto (facoltative), es. «Rispondi sempre in modo breve»"></textarea>
       <p class="errore-conferma" id="progetto-errore" hidden></p>
@@ -317,6 +319,7 @@
   <script src="/static/progetti.js"></script>
   <script src="/static/chat-messaggi.js"></script>
   <script src="/static/chat-invio.js"></script>
+  <script src="/static/schermo.js"></script>
   <script src="/static/limite.js"></script>
   <script src="/static/passaggio.js"></script>
   <script src="/static/finestre.js"></script>

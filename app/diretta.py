@@ -11,6 +11,7 @@ Eventi (campo "t", la chat in "c"):
          a meta' prende l'istantanea (/api/chat/in-corso) e scarta i pezzi che ha gia'
 - reset  {g}: il testo scritto finora si cancella (Jack riparte)
 - stato  {d}: «Cerco sul web…»
+- schermo {d}: Jack ha cominciato a usare lo schermo di un PC, che si puo' guardare dal vivo (rotte_schermo.py)
 - fine   {nuova}: la risposta e' salvata (o fermata): chi mostra la chat la rilegge
 - lavora {c}: solo alla pagina che ha scritto, per il segno nel menu (stato-chat.js)
 - vista {c}: la chat finita e' stata aperta da qualche parte, il segno «ha finito» si toglie
@@ -141,7 +142,7 @@ def inizio(utente: str, chat: str, testo: str, *, pagina: str = "", privata: boo
 
 
 def pezzo(utente: str, chat: str, tipo: str, dato: str = "") -> None:
-    """Un evento della risposta in corso (testo, reset, stato): lo si ricorda per chi arriva dopo e lo si manda."""
+    """Un evento della risposta in corso (testo, reset, stato, schermo-pc): lo si ricorda per chi arriva dopo e lo si manda."""
     r = _RISPOSTE.get((utente, chat))
     if not r:
         return
@@ -161,6 +162,10 @@ def pezzo(utente: str, chat: str, tipo: str, dato: str = "") -> None:
             r["passi"].append(dato)
         if not r["privata"]:
             _manda(utente, {"t": "stato", "c": chat, "d": dato}, r["pagina"])
+    elif tipo == "schermo-pc" and dato:
+        r["schermo"] = dato
+        if not r["privata"]:
+            _manda(utente, {"t": "schermo", "c": chat, "d": dato}, r["pagina"])
 
 
 def staccata(utente: str, chat: str) -> None:
@@ -221,7 +226,8 @@ def istantanea(utente: str, chat: str) -> dict | None:
         return None
     if r["privata"]:
         return {"privata": True}
-    return {"parziale": "".join(r["pezzi"]), "g": r["g"], "n": len(r["pezzi"]), "passi": list(r["passi"])}
+    return {"parziale": "".join(r["pezzi"]), "g": r["g"], "n": len(r["pezzi"]), "passi": list(r["passi"]),
+            **({"schermo": r["schermo"]} if r.get("schermo") else {})}
 
 
 def guarda(utente: str) -> bool:

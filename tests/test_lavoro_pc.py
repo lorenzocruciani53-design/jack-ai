@@ -180,7 +180,7 @@ async def alla_cieca():
     vero, ai_router.collegamento_pc.chiedi = ai_router.collegamento_pc.chiedi, chiedi
     ev, ai_router._evento = ai_router._evento, lambda *a, **k: None
     from app import ragionamento
-    st = {"quaderno": ragionamento.Quaderno("x"), "messages": [], "username": "prova", "conv_id": "c1", "modo": "automatico", "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "17"}],
+    st = {"quaderno": ragionamento.Quaderno("x"), "messages": [], "username": "prova", "conv_id": "c1", "modo": "automatico", "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "18"}],
           "schermo_ok": {"pc1"}, "user_message": "Apri Paint e disegna un triangolo", "chiesto": "Apri Paint e disegna un triangolo", "nomi_attivi": ai_router._NOMI_PC_TUTTI, "comincia": 1.0}
     casa = {"punti": [[100, 300], [200, 300], [200, 400]]}
     prima = await ai_router._esegui_schermo(st, "pc_trascina", dict(casa))
