@@ -770,7 +770,7 @@ def chat_page(request: Request):
 # pagina che contiene i riquadri. Cosi' un riquadro si apre in fretta, pesa poco e un promemoria o una novita' non
 # compaiono una volta per riquadro.
 _RE_SOLO_PAGINA = re.compile(
-    r'[ \t]*<script src="/static/(?:apertura|riassunto|fianco|app-nuova|configurazione|impostazioni|puntini-voce|voce|quotidiano|novita|uso|'
+    r'[ \t]*<script src="/static/(?:apertura|riassunto|fianco|schermo|app-nuova|configurazione|impostazioni|puntini-voce|voce|quotidiano|novita|uso|'
     r'lavori)\.js[^"]*"[^>]*></script>\r?\n?')
 _RE_SOLO_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code)\.js[^"]*"[^>]*></script>\r?\n?')
 _RE_SCRIPT_CODE = re.compile(r'[ \t]*<script src="/static/(?:editor|code|jackcode)\.js[^"]*"[^>]*></script>\r?\n?')

@@ -38,7 +38,7 @@ chk("uscito mentre la pagina si apre: nessun errore del server, e nessun accesso
     [(r.status_code, "set-cookie" in r.headers) for r in (uscito.get("/chat"), uscito.get("/chat?finestra=1"))] == [(200, False)] * 2)
 rotte_accesso._require_user = prima
 # Un promemoria, una chiamata o una novita' non devono comparire una volta per ogni riquadro aperto.
-SOLO_PAGINA = {"apertura", "app-nuova", "configurazione", "impostazioni", "uso", "puntini-voce", "voce", "quotidiano", "riassunto", "fianco", "novita", "lavori"}
+SOLO_PAGINA = {"apertura", "app-nuova", "configurazione", "impostazioni", "uso", "puntini-voce", "voce", "quotidiano", "riassunto", "fianco", "schermo", "novita", "lavori"}
 s_chat, s_code, s_chat_r, s_code_r = map(script, (chat.text, code.text, chat_r.text, code_r.text))
 chk("la pagina normale ha tutto", SOLO_PAGINA | {"editor", "code", "jackcode", "finestre"} <= s_chat and s_chat == s_code, SOLO_PAGINA - s_chat)
 chk("nel riquadro di una chat solo la chat", s_chat - s_chat_r == SOLO_PAGINA | {"editor", "code"}, (s_chat - s_chat_r) ^ SOLO_PAGINA)

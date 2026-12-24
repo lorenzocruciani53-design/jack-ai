@@ -34,6 +34,7 @@ from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_v
 _CHIEDE_CHIAMATA = re.compile(r"\b(?:chiamami|richiamami|svegliami|telefonami|fammi uno squillo)\b", re.IGNORECASE)
 from . import elimina_chat
 from . import disegni_chat  # i disegni in Paint: la qualita' che vuole l'utente e la proposta di salvarli
+from . import progetti_soli  # il progetto di cui si parla si ricontrolla da solo, dopo
 from . import progetti_vivi  # file, memoria e cose trovate del progetto in cui sta la chat
 from . import opere  # siti, pagine, app e giochi: tre bozze, e il lavoro si paga solo se piace
 from . import a_fondo as risposta_a_fondo  # sotto una domanda difficile: «Vuoi che ci ragioni a fondo?», a prezzo fisso
@@ -3044,6 +3045,7 @@ async def chat_completion(
     if progetto and username:
         try:
             del_progetto = await asyncio.to_thread(progetti_vivi.per_la_chat, username, progetto["id"], progetto["nome"], str(chiesto or ""), vocale)
+            asyncio.get_running_loop().run_in_executor(None, progetti_soli.segna, username, progetto["id"])  # senza aspettarlo
         except Exception as exc:  # noqa: BLE001 - senza i file Jack risponde lo stesso
             print(f"[progetti] non letto: {exc!r}", file=sys.stderr)
             del_progetto = {"testo": f"\n\nPROGETTO «{progetto['nome']}». Questa chat sta in questo progetto dell'utente. I suoi file adesso non si leggono: se servono, dillo."}
@@ -4875,9 +4877,12 @@ def _chat_sul_pc(stato: dict) -> dict:
 
 
 def _usa_schermo(stato: dict, pc_id: str) -> None:
-    """Da adesso questa risposta usa lo schermo di quel PC: quando finisce glielo si dice (fine_schermo)."""
+    """Da adesso questa risposta usa lo schermo di quel PC: quando finisce glielo si dice (fine_schermo). L'ultimo dell'elenco e' quello di
+    adesso: e' lo schermo che si vede dal vivo sul telefono (rotte_schermo.py)."""
     utente, chat = stato["username"], stato.get("conv_id") or ""
-    SCHERMI_IN_USO.setdefault(utente, {}).setdefault(chat, {})[pc_id] = _chat_sul_pc(stato)
+    suoi = SCHERMI_IN_USO.setdefault(utente, {}).setdefault(chat, {})
+    suoi.pop(pc_id, None)
+    suoi[pc_id] = _chat_sul_pc(stato)
     stato["schermo_usato"] = True
     usati = _SCHERMI_USATI.get()
     if usati is not None:
@@ -5247,8 +5252,11 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         usati.add(pc["id"])
         parole = await asyncio.to_thread(lingue.per_la_cornice, (stato.get("prefs") or {}).get("lingua_app"), cornice.FRASI)
         await _chiedi_schermo(stato, pc["id"], "schermo_nuova", {"parole": parole}, attesa=15)
-        # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
-        _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
+        # L'utente vede cosa fa Jack: in Code si apre la tendina con lo schermo di quel PC, sul telefono si vede dal vivo dentro la chat
+        # (static/schermo.js), se il programma su quel PC lo sa mandare.
+        _usa_schermo(stato, pc["id"])
+        _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome, "c": chat,
+                                          "vivo": collegamento_pc.sa_mostrarsi(pc)}, ensure_ascii=False))
     if nome == passi_pc.NOME:
         return await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
     if nome in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):  # qui: vale anche in una fila di gesti

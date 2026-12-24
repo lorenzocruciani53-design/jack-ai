@@ -119,10 +119,19 @@ def muove(si: bool) -> None:
         _MUOVE.unlink(missing_ok=True)
 
 
+_ULTIMO_CLIC = [0.0]
+
+
 def clicco() -> None:
-    """Jack sta per premere il mouse: la cornice cosi' riconosce i suoi clic dai tuoi."""
+    """Jack sta per premere il mouse: la cornice cosi' riconosce i suoi clic dai tuoi, e sul telefono si vedono (pc_vivo.py)."""
+    _ULTIMO_CLIC[0] = time.time()
     if WINDOWS and not os.environ.get("JACK_SENZA_CORNICE"):
         _segna(_CLIC)
+
+
+def ultimo_clic() -> float:
+    """Quando Jack ha premuto il mouse l'ultima volta (time.time), 0 se mai."""
+    return _ULTIMO_CLIC[0]
 
 
 def premo_esc() -> None:
@@ -352,10 +361,17 @@ def ferma() -> None:
     fine(fermata=True)
 
 
-def remoto() -> None:
-    """Il telefono sta guardando o usando lo schermo: la cornice lo dice (e si puo' fermare)."""
+def guardato() -> None:
+    """Chi segue la chat dal telefono vede lo schermo mentre Jack ci lavora (pc_vivo.py): la scheda lo dice, e basta. Non e' un'azione: se
+    no, quando il telefono smette di guardare, la scheda crederebbe finito anche il lavoro di Jack."""
     _segna(_REMOTO)
-    azione("remoto")
+
+
+def remoto() -> None:
+    """Il telefono guarda lo schermo da Jack Code: la cornice lo dice anche se Jack non sta facendo niente (e si puo' fermare)."""
+    guardato()
+    if not al_lavoro():
+        azione("remoto")
 
 
 def _remoto_ora() -> bool:
@@ -962,7 +978,8 @@ def main(clic_di_prova: bool = False) -> int:
         if entra < 1 or via or adesso - ultima_scheda > (0 if scheda.si_muove(adesso, carta) else 1 / 26):
             ultima_scheda = adesso
             detto = cs.racconta(passi, ora, (uscita[0] - avvio) if uscita else t_, dice, pausa=pausa, remoto=_remoto_ora(), uscita=uscita[1] if uscita else "",
-                                davanti=davanti, fatti=list(fatti.values()), su_ferma=su_scheda and sul_pulsante and not di_jack, elenco=bool(sopra_da) and adesso - sopra_da > 0.35, chiede=aspetta_te)
+                                davanti=davanti, fatti=list(fatti.values()), su_ferma=su_scheda and sul_pulsante and not di_jack, elenco=bool(sopra_da) and adesso - sopra_da > 0.35, chiede=aspetta_te,
+                                lavora=cosa != "remoto")
             try:
                 punti = scheda.dati(adesso, detto, carta)
             except Exception as exc:  # noqa: BLE001 - la cornice non si ferma per una domanda: resta la chat

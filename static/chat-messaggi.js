@@ -424,6 +424,7 @@ async function apriConversazione(convId, dallInvio = false) {
     if (vecchio) vecchio.replaceWith(nuovo); else messaggiEl.prepend(nuovo);
   }
   aggiornaPulsantiRigenera();
+  if (Fondo.segue()) Fondo.salta(); // sotto una risposta fermata prima di scrivere, «Rigenera» e' una riga in piu': non deve restare nascosta
   const conv = conversazioni.find((c) => c.id === convId);
   if (conv?.project_id) {
     progettiAperti.add(conv.project_id);

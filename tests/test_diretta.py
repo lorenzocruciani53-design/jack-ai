@@ -30,7 +30,7 @@ import uuid  # noqa: E402
 import httpx  # noqa: E402
 import uvicorn  # noqa: E402
 
-from app import ai_router, auth, config, diretta, storage, users  # noqa: E402
+from app import ai_router, auth, config, diretta, storage, users, web_comune  # noqa: E402
 from app.main import app as sito  # noqa: E402
 
 assert not config.SUPABASE_URL, "le prove non devono mai toccare il database vero"
@@ -216,6 +216,21 @@ else:
 n_prima = len(b.eventi)
 altra = storage.crea_conversazione(U)
 storage.salva_messaggio(altra["id"], "user", "ciao")
+# Il segno «sto rispondendo» si toglie solo dopo aver salvato: chi chiede proprio in quel momento rilegge la chat, e la risposta c'e' gia'
+# (il 24/12, riaperta una chat a meta' lavoro, una volta ogni tanto la risposta non compariva).
+salva_vero, segnati = storage.salva_messaggio, []
+
+
+def salva_e_guarda(conv_id, ruolo, *a, **k):
+    segnati.append((ruolo, conv_id in web_comune._IN_CORSO.get(U, {})))
+    return salva_vero(conv_id, ruolo, *a, **k)
+
+
+storage.salva_messaggio = salva_e_guarda
+invia("E adesso?", altra["id"], "A")
+storage.salva_messaggio = salva_vero
+chk("finche' la risposta non e' salvata Jack risulta ancora al lavoro", [r for r, _ in segnati] == ["user", "assistant"] and all(s for _, s in segnati), segnati)
+chk("e dopo no", altra["id"] not in web_comune._IN_CORSO.get(U, {}), web_comune._IN_CORSO)
 c.patch(f"/api/conversations/{altra['id']}", json={"title": "Rinominata dal telefono"})
 chk("rinominata: gli altri dispositivi ricaricano l'elenco", b.aspetta("elenco", secondi=3, dopo=n_prima))
 n_prima = len(b.eventi)

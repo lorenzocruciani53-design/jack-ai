@@ -7,9 +7,11 @@
   const FOGLIO = svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/>');
   const AUDIO = svg('<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/>');
   const CHIUDI = svg('<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>');
+  const SPUNTA = svg('<polyline points="5 12.5 10 17.5 19 7"/>');
   const MOSTRATI = 3, FILE_MOSTRATI = 6;
   let aperta = null; // { p, d, radice, pezzi, su: file che si stanno caricando, perche: avvisi aperti, tutti, tuttiFile }
   const lette = new Map(); // l'ultima cosa saputa di ogni progetto: riaperto, si vede subito
+  const SCRIVE = "scrive"; // sta correggendo una bozza: gli avvisi non si ridisegnano sotto le dita
   let timer = 0;
 
   const scritto = (tag, classe, testo) => { const e = elemento(tag, classe, testo); e.dataset.noTraduci = ""; return e; }; // parole sue o di Jack: gia' nella sua lingua
@@ -54,6 +56,7 @@
     const prima = aperta.d;
     aperta.d = d;
     lette.set(aperta.p.id, d);
+    if (d.nome && d.nome !== aperta.p.name) { aperta.p.name = d.nome; aperta.titolo.textContent = d.nome; ricaricaElenco(); } // il nome l'ha scelto Jack
     disegna();
     clearTimeout(timer);
     if (d.al_lavoro) timer = setTimeout(() => { if (!paginaProgettiEl.hidden && aperta?.radice.isConnected) aggiorna(false); }, document.hidden ? 8000 : 2500);
@@ -77,7 +80,7 @@
   function scheda(box, { d }) {
     const s = d.scheda;
     if (!s?.cosa && !s?.prossimo) {
-      box.append(elemento("p", "pj-cosa pj-muto", d.al_lavoro ? "Leggo tutto e ti dico a che punto sei." : "Aggiungi i file o racconta il progetto in una chat: Jack capisce di cosa si tratta, controlla che tutto torni e ti dice cosa manca."));
+      box.append(elemento("p", "pj-cosa pj-muto", d.al_lavoro ? (d.file.length ? "Leggo tutto e ti dico a che punto sei." : "Preparo le tappe e il primo passo.") : "Aggiungi i file o racconta il progetto in una chat: Jack capisce di cosa si tratta, controlla che tutto torni e ti dice cosa manca."));
       return;
     }
     if (s.cosa) {
@@ -118,6 +121,21 @@
     t.focus();
   }
 
+  // Solo quello che e' cambiato mentre non c'era. Letto, si chiude.
+  function rientro(box, { d }) {
+    if (!d.rientro?.length) return;
+    const s = elemento("section", "pj-ritorno"), t = elemento("div", "pj-ritorno-testa"), l = elemento("ul");
+    t.append(elemento("h2", "", "Da quando manchi"), icona(CHIUDI, "Chiudi", async () => { s.classList.add("va"); if (!(await chiama("rientro", { method: "DELETE" }))) s.classList.remove("va"); }));
+    const giorno = (x) => new Date(x + "T12:00:00").toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long" });
+    for (const x of d.rientro) {
+      const v = elemento("li");
+      v.append(elemento("span", "pj-etichetta", x.che === "nuovo" ? "Ho trovato" : x.che === "via" ? "Non risulta più" : x.che === "scaduta" ? `Scaduta il ${giorno(x.data)}` : `Scade il ${giorno(x.data)}`), scritto("p", "", x.testo));
+      l.append(v);
+    }
+    s.append(t, l);
+    box.append(s);
+  }
+
   const chiavi = (x) => aperta.perche.has(x.id);
   function avvisoDi(x) {
     const v = elemento("li", "pj-avviso" + (x.dubbio ? " dubbio" : ""));
@@ -136,7 +154,7 @@
       r.append(scritto("q", "", q.testo));
       const da = elemento(f ? "a" : "span", "pj-da");
       if (f) { da.href = f.url; da.target = "_blank"; da.rel = "noopener"; }
-      da.append(scritto("span", "", q.che === "chat" || q.che === "file" ? q.da : traduciFrase(q.che === "memoria" ? "Cosa ricorda Jack qui" : "Istruzioni")));
+      da.append(scritto("span", "", q.che === "chat" || q.che === "file" ? q.da : traduciFrase(q.che === "memoria" ? "Cosa ricorda Jack qui" : q.che === "nascita" ? "Quello che hai raccontato" : "Istruzioni")));
       if (q.pagina) da.append(elemento("span", "", `pagina ${q.pagina}`));
       r.append(da);
       prova.append(r);
@@ -152,8 +170,49 @@
         v.classList.add("va"); // sparisce subito; se il server non risponde torna
         if (!(await chiama(`trovati/${x.id}/va-bene`, { method: "POST" }))) v.classList.remove("va");
       }));
+    if (x.pronto) v.append(pronto(x));
     v.append(azioni, prova);
     return v;
+  }
+  // Il messaggio o il documento che risolve: chiuso e' una riga, aperto si legge, si corregge e si copia. Mandarlo tocca a lei.
+  function pronto(x) {
+    const b = x.pronto, box = elemento("div", "pj-pronto"), testa = elemento("button", "pj-pronto-testa"), foglio = elemento("div", "pj-foglio");
+    testa.type = "button";
+    const segno = elemento("span", "pj-segno"); segno.innerHTML = FOGLIO;
+    const detto = b.genere === "documento" ? "Ho già preparato il testo corretto" : b.a ? `Ho già scritto il messaggio per ${b.a}` : "Ho già scritto il messaggio";
+    const apri = elemento("span", "pj-pronto-apri");
+    testa.append(segno, elemento("span", "pj-pronto-detto", detto), apri);
+    const t = elemento("textarea"); t.value = b.testo; t.dataset.noTraduci = ""; t.maxLength = 4000; t.setAttribute("aria-label", "Testo pronto");
+    const alta = () => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
+    t.addEventListener("input", () => { b.testo = t.value; alta(); });
+    t.addEventListener("change", () => { if (t.value.trim()) api(`/api/projects/${aperta.p.id}/trovati/${x.id}/pronto`, { method: "PATCH", json: { testo: t.value } }).catch(() => {}); });
+    const azioni = elemento("div", "pj-azioni");
+    const copia = tasto("Copia", async () => { await window.copiaNegliAppunti(t.value); copia.textContent = "Copiato"; setTimeout(() => { copia.textContent = "Copia"; }, 1600); }, "pieno");
+    azioni.append(copia);
+    if (b.genere === "messaggio") azioni.append(tasto("Apri nella posta", () => { location.href = `mailto:?subject=${encodeURIComponent(b.oggetto || "")}&body=${encodeURIComponent(t.value)}`; }, "forte"));
+    azioni.append(tasto("Cambialo con Jack", () => chiedi(`${traduciFrase("Miglioriamo insieme questo testo:")}\n\n${t.value}`)));
+    foglio.append(t, elemento("p", "pj-muto pj-piccolo", "Rileggilo prima di usarlo: Jack non manda niente da solo."), azioni);
+    const metti = (si) => {
+      foglio.hidden = !si; apri.textContent = si ? "Chiudi" : "Leggi"; testa.setAttribute("aria-expanded", String(si));
+      aperta.pronti[si ? "add" : "delete"](x.id);
+      if (si) requestAnimationFrame(alta);
+    };
+    testa.addEventListener("click", () => metti(foglio.hidden));
+    metti(aperta.pronti.has(x.id));
+    box.append(testa, foglio);
+    return box;
+  }
+  // Appena nato: i documenti che aiuterebbero. Se ne vanno al primo controllo, che dice lui cosa manca.
+  function servono(box, { d }) {
+    if (!d.servono?.length) return;
+    const s = parte("Per cominciare mi servono"), l = elemento("ul", "pj-servono");
+    for (const t of d.servono) {
+      const v = elemento("li");
+      v.append(scritto("span", "", t), tasto("Aggiungi", () => aperta.pezzi.file.querySelector("input[type=file]")?.click(), "forte"));
+      l.append(v);
+    }
+    s.append(l);
+    box.append(s);
   }
   function trovati(box, { d }) {
     const errori = d.trovati.filter((x) => x.tipo !== "manca"), manca = d.trovati.filter((x) => x.tipo === "manca");
@@ -175,7 +234,7 @@
     if (d.al_lavoro) {
       const r = elemento("p", "pj-stato lavora");
       r.setAttribute("role", "status");
-      r.append(elemento("i"), elemento("span", "", "Jack sta controllando il progetto"));
+      r.append(elemento("i"), elemento("span", "", d.file.length || d.controllato ? "Jack sta controllando il progetto" : "Jack sta preparando il progetto"));
       box.append(r);
     } else if (d.controllato) {
       const r = elemento("p", "pj-stato"), quando = new Date(d.controllato * 1000);
@@ -249,6 +308,19 @@
     if (arrivati && io === aperta) aggiorna(true);
   }
 
+  function scadenze(box, { d, p }) {
+    if (!d.scadenze?.length) return;
+    const s = parte("Scadenze"), l = elemento("ul", "pj-scadenze");
+    for (const x of d.scadenze) {
+      const v = elemento("li"), t = elemento("div"), quando = new Date(x.data + "T12:00:00");
+      t.append(scritto("b", "", quando.toLocaleDateString(window.LOCALE_APP || "it-IT", { day: "numeric", month: "long", ...(quando.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) })), scritto("span", "", x.testo));
+      v.append(t, icona(SPUNTA, "Fatta: non avvisarmi", async () => { v.classList.add("va"); if (!(await chiama(`scadenze/${x.id}/fatta`, { method: "POST" }))) v.classList.remove("va"); }));
+      l.append(v);
+    }
+    s.append(l);
+    if (!p.locked) s.append(elemento("p", "pj-muto pj-piccolo", "Con le notifiche accese ti avviso tre giorni prima e il giorno prima."));
+    box.append(s);
+  }
   function memoria(box, { d }) {
     const s = parte("Cosa ricorda Jack qui");
     if (d.memoria.length) {
@@ -301,11 +373,14 @@
 
   // Cosa guarda ogni pezzo: se non e' cambiato non si ridisegna.
   const PEZZI = {
+    rientro: [rientro, (a) => [a.d.rientro]],
     scheda: [scheda, (a) => [a.d.scheda, a.d.scheda ? 0 : a.d.al_lavoro]],
-    trovati: [trovati, (a) => [a.d.trovati, a.d.file.map((f) => f.url)]],
+    trovati: [trovati, (a) => a.radice.contains(document.activeElement) && document.activeElement.closest(".pj-foglio") ? SCRIVE : [a.d.trovati, a.d.file.map((f) => f.url)]],
+    servono: [servono, (a) => [a.d.servono]],
     stato: [stato, (a) => [a.d.al_lavoro, a.d.controllato, a.d.in_parte, a.d.trovati.length]],
     chat: [chat, null],
     file: [file, (a) => [a.d.file, a.su.map((f) => f.name + f.size)]],
+    scadenze: [scadenze, (a) => [a.d.scadenze]],
     memoria: [memoria, (a) => [a.d.memoria, a.d.separato]],
     istruzioni: [istruzioni, (a) => [a.p.instructions, a.p.name]],
   };
@@ -314,7 +389,7 @@
       const box = aperta.pezzi[nome];
       if ((!aperta.d && nome !== "chat" && nome !== "istruzioni") || box.dataset.scrivo) continue;
       const ora = guarda ? JSON.stringify(guarda(aperta)) : null;
-      if (ora !== null && box.dataset.era === ora) continue;
+      if (ora !== null && (box.dataset.era === ora || ora === JSON.stringify(SCRIVE))) continue;
       box.dataset.era = ora ?? "";
       box.replaceChildren();
       fai(box, aperta);
@@ -336,7 +411,7 @@
     const corpo = elemento("div", "pj-corpo"), centro = elemento("div", "pj-centro"), lato = elemento("aside", "pj-lato");
     for (const nome of Object.keys(PEZZI)) {
       pezzi[nome] = elemento("div", "pj-pezzo pj-" + nome);
-      (["file", "memoria", "istruzioni"].includes(nome) ? lato : centro).append(pezzi[nome]);
+      (["file", "scadenze", "memoria", "istruzioni"].includes(nome) ? lato : centro).append(pezzi[nome]);
     }
     corpo.append(centro, lato);
     radice.append(indietro, testa, corpo);
@@ -347,7 +422,7 @@
     radice.addEventListener("dragover", (e) => { if (coiFile(e)) { e.preventDefault(); e.stopPropagation(); } });
     radice.addEventListener("dragleave", (e) => { if (coiFile(e)) { e.stopPropagation(); if (--dentro <= 0) { dentro = 0; radice.classList.remove("arrivano"); } } });
     radice.addEventListener("drop", (e) => { if (coiFile(e)) { e.preventDefault(); e.stopPropagation(); dentro = 0; radice.classList.remove("arrivano"); carica([...e.dataTransfer.files]); } });
-    return { p, d: lette.get(p.id) || null, radice, pezzi, titolo, su: [], perche: new Set(), tutti: false, tuttiFile: false, aMano: false };
+    return { p, d: lette.get(p.id) || null, radice, pezzi, titolo, su: [], perche: new Set(), pronti: new Set(), tutti: false, tuttiFile: false, aMano: false };
   }
 
   window.JackProgetti = {

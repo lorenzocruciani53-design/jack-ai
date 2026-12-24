@@ -180,24 +180,32 @@ async function impostaOCambiaPin() {
 const overlayProgetto = document.getElementById("overlay-progetto");
 const progettoTitolo = document.getElementById("progetto-titolo");
 const progettoNome = document.getElementById("progetto-nome");
+const progettoFrase = document.getElementById("progetto-frase");
+const progettoSpiega = document.getElementById("progetto-spiega");
 const progettoIstruzioni = document.getElementById("progetto-istruzioni");
 const progettoErrore = document.getElementById("progetto-errore");
 const btnProgettoOk = document.getElementById("btn-progetto-ok");
 const btnProgettoAnnulla = document.getElementById("btn-progetto-annulla");
 
-function modaleProgetto({ titolo, nome = "", istruzioni = "" }) {
+function modaleProgetto({ titolo, nome = "", istruzioni = "", nuovo = false }) {
   return new Promise((risolvi) => {
     progettoTitolo.textContent = titolo;
     progettoNome.value = nome;
     progettoIstruzioni.value = istruzioni;
     progettoErrore.hidden = true;
+    progettoFrase.value = "";
+    progettoFrase.hidden = !nuovo;
+    progettoSpiega.textContent = nuovo ? "Racconta cosa vuoi fare: Jack prepara le tappe e ti dice da dove cominciare." : "Un progetto raccoglie chat sullo stesso tema. Le istruzioni valgono per tutte le sue chat.";
+    progettoNome.placeholder = nuovo ? "Nome (se vuoi: altrimenti lo sceglie Jack)" : "Nome del progetto";
+    progettoIstruzioni.rows = nuovo ? 2 : 5;
+    btnProgettoOk.textContent = nuovo ? "Crea" : "Salva";
     overlayProgetto.hidden = false;
-    progettoNome.focus();
+    (nuovo ? progettoFrase : progettoNome).focus();
     // Esc chiude; Invio nel nome salva (nelle istruzioni Invio va a capo, Ctrl/Cmd+Invio salva).
     const suTasto = (e) => {
       if (overlayProgetto.hidden) return;
       if (e.key === "Escape") { e.preventDefault(); chiudi(null); }
-      else if (e.key === "Enter" && !e.isComposing && (e.target === progettoNome || e.ctrlKey || e.metaKey)) {
+      else if (e.key === "Enter" && !e.isComposing && (e.target === progettoNome || (e.target === progettoFrase && !e.shiftKey) || e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         btnProgettoOk.click();
       }
@@ -210,13 +218,13 @@ function modaleProgetto({ titolo, nome = "", istruzioni = "" }) {
       risolvi(esito);
     };
     btnProgettoOk.onclick = () => {
-      const n = progettoNome.value.trim();
-      if (!n) {
-        progettoErrore.textContent = "Dai un nome al progetto.";
+      const n = progettoNome.value.trim(), frase = nuovo ? progettoFrase.value.trim() : "";
+      if (!n && frase.length < 4) {
+        progettoErrore.textContent = nuovo ? "Racconta in una frase cosa vuoi fare." : "Dai un nome al progetto.";
         progettoErrore.hidden = false;
         return;
       }
-      chiudi({ nome: n, istruzioni: progettoIstruzioni.value.trim() });
+      chiudi({ nome: n, frase, istruzioni: progettoIstruzioni.value.trim() });
     };
     btnProgettoAnnulla.onclick = () => chiudi(null);
   });
@@ -1115,9 +1123,10 @@ async function impostaBlocco(tipo, id, blocca) {
 }
 
 async function creaProgetto() {
-  const dati = await modaleProgetto({ titolo: "Nuovo progetto" });
+  const dati = await modaleProgetto({ titolo: "Nuovo progetto", nuovo: true });
   if (!dati) return;
-  const r = await api("/api/projects", { json: { name: dati.nome, instructions: dati.istruzioni } });
+  const nasce = dati.frase.length >= 4;
+  const r = await api(nasce ? "/api/projects/nasce" : "/api/projects", { json: { name: dati.nome, instructions: dati.istruzioni, ...(nasce ? { frase: dati.frase } : {}) } });
   if (!r.ok) {
     avviso(await erroreDa(r));
     return;

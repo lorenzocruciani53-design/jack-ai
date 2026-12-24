@@ -313,6 +313,11 @@ finestra, o quello chiesto. Su Windows puo' usare molti programmi senza mouse, a
 tutti lo permettono, e allora lo dice. Le finestre aperte come amministratore Windows non gliele lascia toccare: le usa solo
 l'utente. Serve Jack aggiornato sul PC (si aggiorna da solo quando si riapre).
 
+DAL VIVO (24/12): quando dal telefono si chiede a Jack una cosa da fare sul PC, dentro la risposta si puo' vedere lo schermo dal vivo
+mentre ci lavora; un tocco lo ingrandisce, e Stop ferma Jack. Si guarda soltanto: col dito il PC non si comanda. Finito il lavoro sparisce.
+Da un computer non compare, e in Jack Code sta nella tendina in cima. Serve Jack aggiornato sul PC; se il collegamento non va restano i
+passaggi scritti.
+
 SCHERMO (22/12): dentro una chat, in alto, c'e' il suo titolo (sul computer si vede col menu laterale chiuso): toccandolo
 si rinomina, si fissa in alto, si sposta in un progetto, si blocca col PIN, si scarica, si condivide, si archivia o si
 elimina. Sul telefono i menu (il «+» della casella, i «···» delle chat, le modalita' di Jack Code) salgono dal basso e si

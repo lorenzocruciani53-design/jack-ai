@@ -3,6 +3,7 @@
 - Compleanni e anniversari che Jack ricorda (memoria): 3 giorni prima («ti aiuto col regalo?») e il giorno stesso.
 - «Com'e' andata?»: il giorno dopo un impegno ricordato con un promemoria (visita, esame, colloquio, partita...).
 - Sonno e umore dal diario: se negli ultimi giorni dormi molto meno o l'umore e' giu', un pensiero gentile.
+- Le scadenze dei progetti (progetti_scadenze.py): tre giorni prima e il giorno prima. E un errore che Jack ha trovato da solo (progetti_soli.py).
 - La domenica sera: la settimana che arriva (promemoria e compleanni) in due righe.
 
 Regole: al massimo UNA al giorno, solo tra le 9 e le 21 dell'ora dell'utente, mai la stessa cosa due volte. Niente
@@ -20,7 +21,7 @@ from datetime import date, datetime, timedelta
 from . import lingue, memoria, preferenze, promemoria, push, registro, storage
 
 ORA_INIZIO, ORA_FINE = 9, 21
-TIPI = ("pro_compleanni", "pro_eventi", "pro_benessere", "pro_domenica")
+TIPI = ("pro_compleanni", "pro_progetti", "pro_eventi", "pro_benessere", "pro_domenica")
 
 _MESI = {
     # italiano, inglese, spagnolo, francese, tedesco, portoghese: i ricordi sono nella lingua in cui si parla
@@ -162,6 +163,20 @@ def scegli(username: str, adesso: datetime | None = None) -> dict | None:
                 candidati.append({"segno": _segno("tre", oggi.year, ricordo), "priorita": 2,
                                   "titolo": lingue.tr(lin, "🎁 Tra 3 giorni"),
                                   "testo": lingue.tr(lin, "Tra 3 giorni: «{}». Hai già un'idea per il regalo? Se vuoi ti aiuto a sceglierlo.", breve)})
+    if vuole("pro_progetti") and interni.get("_progetti_scadenze"):
+        from . import progetti_scadenze
+        s = progetti_scadenze.da_dire(username, interni, oggi, gia)
+        if s:
+            titolo = (lingue.tr(lin, "Oggi scade una cosa") if s["giorni"] == 0 else lingue.tr(lin, "Domani scade una cosa") if s["giorni"] == 1
+                      else lingue.tr(lin, "Tra {} giorni scade una cosa", s["giorni"]))
+            candidati.append({"segno": s["segno"], "priorita": 0 if s["giorni"] <= 1 else 1, "titolo": titolo, "progetto": s["pid"],
+                              "testo": lingue.tr(lin, "Nel progetto «{}» c'è scritto: «{}». Se vuoi la prepariamo insieme.", s["progetto"], s["testo"])})
+    if vuole("pro_progetti") and interni.get("_progetti_novita"):
+        from . import progetti_soli
+        n = progetti_soli.da_dire(username, interni, gia)
+        if n:
+            candidati.append({"segno": n["segno"], "priorita": 1, "titolo": lingue.tr(lin, "Ho trovato una cosa nel progetto"), "progetto": n["pid"],
+                              "testo": lingue.tr(lin, "Ho ricontrollato «{}»: {}. Se vuoi lo sistemiamo insieme.", n["progetto"], n["titolo"].rstrip("."))})
     if vuole("pro_eventi"):
         ieri = (oggi - timedelta(days=1)).isoformat()
         for e in interni.get("_eventi_recenti") or []:
@@ -211,6 +226,8 @@ def manda(username: str, msg: dict, oggi: date) -> None:
     preferenze.aggiorna_interni(username, segna)  # prima di mandare: mai due volte, neanche se qualcosa va storto
     conv = storage.crea_conversazione(username, None)
     storage.rinomina_conversazione(username, conv["id"], msg["titolo"][:60])
+    if msg.get("progetto"):  # la chat nasce dentro il suo progetto: Jack sa gia' di cosa si parla
+        storage.aggiorna_conversazione(username, conv["id"], {"project_id": msg["progetto"]})
     storage.salva_messaggio(conv["id"], "assistant", msg["testo"])
     push.manda(username, msg["titolo"], msg["testo"].split("\n")[0][:160], f"/chat?c={conv['id']}")
 

@@ -93,6 +93,11 @@ def prendi(x: int, y: int, w: int, h: int):
     raise NonSiFotografa(str(errore)) from errore
 
 
+def modo() -> str:
+    """La strada con cui si fanno le foto su questo PC, «» se non se n'e' ancora fatta una."""
+    return _BUONA["modo"]
+
+
 def nera(img) -> bool:
     return img.getbbox() is None
 

@@ -6,7 +6,7 @@
 // Le frasi con parti che cambiano («300 crediti a settimana») si riconoscono dal modello «{} crediti a settimana».
 // Il testo dei messaggi (le risposte di Jack, quello che scrive l'utente) non si tocca mai.
 (() => {
-  const VERSIONE_LINGUE = "bc8339551b";
+  const VERSIONE_LINGUE = "a517f384d4";
   const LINGUE = {
     it: "Italiano", en: "English", es: "Español", fr: "Français", de: "Deutsch", pt: "Português", ro: "Română",
     uk: "Українська", ar: "العربية", zh: "中文", ja: "日本語", ko: "한국어", hi: "हिन्दी", bn: "বাংলা", ru: "Русский",
@@ -60,6 +60,8 @@
     const esatte = new Map();
     const modelli = [];
     const SOLO_NUMERI = /^[\d\s.,€$£%+-]*\d[\d\s.,€$£%+-]*( s)?$/;
+    // «Scrivo {}» vuole un nome («Scrivo Relazione.docx»). Il resto di una frase di Jack («Scrivo il messaggio») no: ne uscirebbe mezza tradotta.
+    const NON_UN_NOME = /^((il|lo|la|i|gli|le|un|uno|una|di|a|da|in|con|su|per|che|se|col|coi|quest[oaie]|(al|dal|del|nel|sul)(l[oae])?|(a|da|de|ne|su)(i|gli)) |(l|un|all|dall|dell|nell|sull|quest)['’])/;
     const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     for (const [k, v] of Object.entries(D)) {
       if (!k.includes("{}")) { esatte.set(k, v); continue; }
@@ -68,7 +70,8 @@
       if (indizio.replace(/[\s.,:;!?·…()«»-]/g, "").length < 2) continue;  // «{} {}»: troppo vago
       // «{} di {}» e «{} min» si trovano dentro qualunque frase («una versione nuova, con le correzioni di sicurezza»): valgono solo coi numeri.
       const vago = !parti[0] && /^[a-z ]{2,9}$/.test(parti.join(""));
-      modelli.push({ re: new RegExp("^" + parti.map(esc).join("([\\s\\S]+?)") + "$"), v, indizio, lunga: k.length, vago });
+      const nome = /^[A-Z][a-zàèéìòù]+ $/.test(parti[0]) && !k.endsWith("?");
+      modelli.push({ re: new RegExp("^" + parti.map(esc).join("([\\s\\S]+?)") + "$"), v, indizio, lunga: k.length, vago, nome });
     }
     modelli.sort((a, b) => b.indizio.length - a.indizio.length || b.lunga - a.lunga);  // prima i piu' precisi
     const mancate = new Set();
@@ -91,6 +94,7 @@
             if (!pulita.includes(m.indizio)) continue;
             const r = m.re.exec(pulita);
             if (!r || (m.vago && r.slice(1).some((x) => !SOLO_NUMERI.test(x)))) continue;
+            if (m.nome && NON_UN_NOME.test(r[1]) && !esatte.has(r[1].trim())) continue;
             // Anche le parti che cambiano si traducono, se sono frasi note («Plus», «messaggi»...).
             v = m.v.replace(/\{(\d+)\}/g, (_, i) => { const x = r[+i + 1] ?? ""; return esatte.get(x.trim()) ?? x; });
             break;

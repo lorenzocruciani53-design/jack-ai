@@ -39,6 +39,7 @@ PREDEFINITE: dict = {
     "pro_compleanni": True,     # ...per compleanni e anniversari che ricorda
     "pro_eventi": True,         # ...per chiedere com'e' andata un impegno
     "pro_benessere": False,     # ...se il diario dice che dormi poco o sei giu' (dati sulla salute: solo se lo accendi tu)
+    "pro_progetti": True,       # ...per i progetti: li ricontrolla da solo, e avvisa di un errore nuovo o di una scadenza
     "pro_domenica": True,       # ...la domenica sera, con la settimana che arriva
     "lingua_app": "",           # lingua dell'interfaccia (vedi static/lingua.js): email, notifiche e prime frasi di Jack
     "paese": "",                # dove vive l'utente (codice ISO, es. "IT"): tasse, documenti, numeri utili, valuta (app/paesi.py)
@@ -73,7 +74,7 @@ MAX_FOTO_PROFILO = 300_000  # ~300 KB: basta per un'anteprima piccola, niente up
 _RE_FOTO_PROFILO = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,")
 _BOOLEANE = (
     "ricerca_web", "leggi_link", "immagini_video", "memoria", "cerca_chat", "backup_settimanale",
-    "proattivo", "pro_compleanni", "pro_eventi", "pro_benessere", "pro_domenica",
+    "proattivo", "pro_compleanni", "pro_eventi", "pro_benessere", "pro_domenica", "pro_progetti",
 )
 _RE_DOMINIO = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$")
 

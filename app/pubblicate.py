@@ -10,7 +10,7 @@ link che si può mandare a chiunque, anche senza account: /app/<id>.
 - L'app non parla con altri siti (CSP): quello che uno ci scrive resta nel suo browser. E non può chiedere
   password o codici, né fingersi una banca o un marchio.
 - Isolata com'è non potrebbe nemmeno ricordare niente: i suoi dati li tiene la cornice (_MEMORIA qui, static/app-online.js di là), quelli
-  di ogni app per conto loro, e quando si riapre li ritrova.
+  di ogni app per conto loro, e quando si riapre li ritrova. Le pagine provate in Jack Code ricordano allo stesso modo (in_prova).
 """
 from __future__ import annotations
 
@@ -80,16 +80,16 @@ CSP = (f"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob
 # un collegamento toccato: li' li apre la cornice di Jack (static/app-online.js), e glielo chiede il pezzo qui sotto, il primo della pagina.
 _CHIUDE_DAL = 152
 _NON_SERVE = "delete window.RTCPeerConnection;delete window.webkitRTCPeerConnection;"
-_COLLEGAMENTI = r"""(() => {
+_COLLEGAMENTI = r"""((prova) => {
 const casa = location.origin, qui = location.href.split("#")[0];
 const chiedi = (x) => {
   let u;
-  try { u = new URL(x, document.baseURI); } catch { return false; }
-  if (!/^(?:https?|mailto|tel|sms|geo|whatsapp):$/.test(u.protocol) || u.href.split("#")[0] === qui) return false;
+  try { u = new URL(x, document.baseURI); } catch (e) { return false; }
+  if (!/^(?:https?|mailto|tel|sms|geo|whatsapp):$/.test(u.protocol) || (prova ? u.origin === casa : u.href.split("#")[0] === qui)) return false;
   parent.postMessage({ apri: u.href }, casa);
   return true;
 };
-const verso = (n) => (n.localName === "a" || n.localName === "area") && (n.getAttribute("href") ?? n.getAttributeNS("http://www.w3.org/1999/xlink", "href"));
+const verso = (n) => (n.localName === "a" || n.localName === "area") && (n.hasAttribute("href") ? n.getAttribute("href") : n.getAttributeNS("http://www.w3.org/1999/xlink", "href"));
 const toccato = (e) => e.composedPath().find((n) => typeof verso(n) === "string");
 const ultimo = (e) => {
   const n = !e.defaultPrevented && (e.cancelBubble || e.currentTarget === window) && toccato(e);
@@ -104,14 +104,15 @@ HTMLElement.prototype.click = function () { if (this.isConnected || typeof verso
 window.open = function (x, ...altro) {
   return x && chiedi(String(x)) ? { closed: false, close() {}, focus() {}, blur() {}, postMessage() {} } : apre.call(window, x, ...altro);
 };
-})();"""  # «ultimo» parla dopo il codice della pagina: se lei ha gia' deciso (preventDefault) non si tocca, se ha fermato l'evento vale lo stesso
+})"""  # «ultimo» parla dopo il codice della pagina: se lei ha gia' deciso (preventDefault) non si tocca, se ha fermato l'evento vale lo stesso
+# prova: una pagina di un progetto di Code; le altre pagine del progetto le apre lei, alla cornice chiede solo i siti di fuori.
 _INIZIO = re.compile(r"(?:\s|\ufeff|<!--(?:(?!-->).)*-->)*<!doctype[^<>]*>", re.I | re.S)
 
 # In una pagina isolata il browser non da' nessuna memoria: toccare localStorage e' un errore, e l'app che salvava qualcosa si fermava li'
 # (24/12/2026). Al suo posto ne trova uno che si usa uguale. Una pagina che lo nomina parte quando la cornice le ha dato i suoi dati, un attimo
 # dopo, e ogni modifica torna subito alla cornice che la tiene; le altre partono come sempre. sessionStorage dura finche' la pagina e' aperta.
 # Scritto senza «?.» e «??»: un telefono di qualche anno fa si fermerebbe qui, e la pagina resterebbe bianca.
-_RICORDA = re.compile(r"storage|localforage|persist", re.I)
+_RICORDA = (b"storage", b"localforage", b"persist")  # le stesse parole le cerca «Avvia» (static/code.js)
 MASSIMO_RICORDI = 500_000  # caratteri per ogni app: lo stesso numero sta in static/app-online.js
 _MEMORIA = r"""((collega, pagina) => {
 const casa = location.origin, S = Storage.prototype, dentro = new WeakMap(), oNiente = (v) => (v === undefined ? null : v);
@@ -159,21 +160,21 @@ const altrove = (e) => {
     if (oldValue !== newValue) dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue, url: location.href }));
   }
 };
-const parti = () => {
+const parti = (apre) => { // apre: la cornice sa aprire anche i collegamenti verso altri siti (static/app-online.js)
   clearInterval(chiede);
   clearTimeout(basta);
   document.open(); // toglie chi ascoltava: si ricomincia da qui
   addEventListener("message", altrove);
-  collega();
+  collega(apre);
   document.write(pagina);
   document.close();
 };
-const chiedi = () => parent.postMessage({ ricordi: location.pathname }, casa);
+const chiedi = () => parent.postMessage({ ricordi: location.pathname, resto: location.search + location.hash }, casa);
 addEventListener("message", (e) => {
   if (e.source !== parent || !e.data || !Array.isArray(e.data.ricordi)) return;
   riempi(e.data.ricordi);
   tiene = true;
-  parti();
+  parti(e.data.apre);
 });
 // Senza una cornice che risponda (un browser vecchio, che l'ha aperta da sola) parte lo stesso, e ricorda finche' resta aperta.
 const chiede = setInterval(chiedi, 150), basta = setTimeout(parti, parent === window ? 0 : 6000);
@@ -181,18 +182,33 @@ chiedi();
 })""".replace("MASSIMO", str(MASSIMO_RICORDI))
 
 
+def usa_memoria(contenuto: bytes) -> bool:
+    """La pagina, o un suo script, nomina localStorage o chi lo usa per lei. Cercato cosi' un file da un milione di caratteri costa un millesimo di secondo."""
+    minuscolo = contenuto.lower()
+    return any(p in minuscolo for p in _RICORDA)
+
+
+def _con_la_memoria(testo: str, ricorda: bool, collega: str, prima: str = "") -> str:
+    """La pagina con _MEMORIA subito dopo il doctype. ricorda: la usa, quindi arriva scritta tra virgolette e parte quando ha i suoi dati.
+    collega: la funzione da eseguire appena prima; prima: uno script per conto suo, davanti a tutto."""
+    inizio = _INIZIO.match(testo)
+    da = inizio.end() if inizio else 0
+    scritta = json.dumps(testo.lstrip("\ufeff \t\r\n"), ensure_ascii=False).replace("<", "\\u003c") if ricorda else '""'
+    return f"{testo[:da]}{prima}<script>{_MEMORIA}({collega}, {scritta})</script>{'' if ricorda else testo[da:]}"
+
+
+def in_prova(html: bytes) -> bytes:
+    """Una pagina che usa la memoria, provata in Jack Code prima di metterla online. Libera come le altre anteprime: qui trova solo i suoi dati."""
+    return _con_la_memoria(html.decode("utf-8", "replace"), True, f"(apre) => {{ if (apre) {_COLLEGAMENTI}(true); }}").encode()
+
+
 def da_aprire(html: bytes, browser: str, indirizzo: str) -> tuple[bytes, dict[str, str]]:
     """(la pagina, le intestazioni in piu') per chi la apre con quel browser. indirizzo: il suo, senza https://; cosi' «Ricomincia» la ricarica."""
     versione = re.search(r"Chrom(?:e|ium)/(\d+)", browser)
     chiude = bool(versione) and int(versione[1]) >= _CHIUDE_DAL
-    testo = html.decode("utf-8", "replace")
-    inizio = _INIZIO.match(testo)
-    da = inizio.end() if inizio else 0
-    ricorda = bool(_RICORDA.search(testo))  # allora arriva scritta tra virgolette, e la mette in scena _MEMORIA
-    scritta = json.dumps(testo.lstrip("\ufeff \t\r\n"), ensure_ascii=False).replace("<", "\\u003c") if ricorda else '""'
     # _NON_SERVE per conto suo: vale in ogni browser, anche in uno che non capisse il resto. E di nuovo quando la pagina va in scena da capo.
-    pagina = (f"{testo[:da]}<script>{_NON_SERVE}document.currentScript.remove()</script><script>{_MEMORIA}(() => {{{_NON_SERVE}{_COLLEGAMENTI if chiude else ''}}}, {scritta})</script>"
-              f"{'' if ricorda else testo[da:]}").encode()
+    pagina = _con_la_memoria(html.decode("utf-8", "replace"), usa_memoria(html), f"() => {{{_NON_SERVE}{_COLLEGAMENTI + '();' if chiude else ''}}}",
+                             f"<script>{_NON_SERVE}document.currentScript.remove()</script>").encode()
     if not chiude:
         return pagina, {}
     siti = [f"https://{s}{'' if '/' in s else '/'}{'' if '/' in s and not s.endswith('/') else '*'}"

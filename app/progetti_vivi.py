@@ -57,6 +57,9 @@ def butta(user: str, pid: str, anche_i_file: bool = True) -> None:
     preferenze.elimina_tutto(_riga(pid))
     preferenze.elimina_tutto(f"~progetto-frasi/{pid}")
     _separa(user, pid, False)
+    from . import progetti_scadenze, progetti_soli
+    progetti_soli.scorda(user, pid)
+    progetti_scadenze._indice(user, pid)  # la riga non c'e' piu': niente scadenze da ricordare
     if file and anche_i_file:
         try:
             media.elimina_media(user, file)
@@ -75,7 +78,7 @@ def senza_quelli_dei_progetti(user: str, indirizzi: list[str]) -> list[str]:
 def da_esportare(pid: str) -> dict:
     """Per «Scarica i tuoi dati»."""
     d = leggi(pid)
-    return {"di_cosa_si_tratta": (d.get("_scheda") or {}).get("cosa", ""), "memoria": [m["testo"] for m in d.get("_memoria") or []],
+    return {"come_e_nato": d.get("_frase") or "", "di_cosa_si_tratta": (d.get("_scheda") or {}).get("cosa", ""), "memoria": [m["testo"] for m in d.get("_memoria") or []],
             "file": [{"nome": f["nome"], "indirizzo": f["url"]} for f in d.get("_file") or []],
             "trovati_da_jack": [x["titolo"] for x in d.get("_trovati") or []]}
 
@@ -321,6 +324,8 @@ def per_la_chat(user: str, pid: str, nome: str, domanda: str, a_voce: bool = Fal
     parti = [f"\n\nPROGETTO «{nome}». Questa chat sta in questo progetto dell'utente."]
     if scheda and scheda.get("cosa"):
         parti.append(f"Di cosa si tratta: {scheda['cosa']}")
+    if dati.get("_frase"):
+        parti.append(f"Come l'ha raccontato l'utente quando è nato: «{dati['_frase'][:600]}»")
     if ricordi:
         parti.append("Cose decise o dette dall'utente per questo progetto:\n" + "\n".join(f"- {m['testo']}" for m in ricordi))
     if trovati:
@@ -356,4 +361,6 @@ def vista(user: str, pid: str) -> dict:
         "separato": pid in separati(user),
         "controllato": dati.get("_controllato") or 0,
         "in_parte": dati.get("_in_parte") or [],
+        "servono": dati.get("_servono") or [],
+        "scadenze": [s for s in dati.get("_scadenze") or [] if s["data"] >= piani._oggi()][:6],
     }

@@ -18,10 +18,11 @@ def ver(c, n, extra=""):
 codice = (RADICE / "static" / "code.js").read_text(encoding="utf-8").replace("\r\n", "\n")
 funzione = re.search(r"  function workerIsolato\(.*?\n  \}\n", codice, re.S).group(0)
 gira = re.search(r"  const RIQUADRO = .*?\n  function faiGirare\(.*?\n  \}\n", codice, re.S).group(0)
-# La pagina vuota in cui gira (app/rotte_code.py), presa dal file: qui Jack non parte. Il numero nell'indirizzo cambia insieme a lei, se
-# no chi l'ha gia' nel browser resterebbe a quella vecchia.
-riquadro = re.search(r'_RIQUADRO = \"\"\"(.*?)\"\"\"', (RADICE / "app" / "rotte_code.py").read_text(encoding="utf-8"), re.S).group(1)
-IMPRONTE = {"1": "ffa1f27072a7"}
+# La pagina vuota in cui gira (app/rotte_code.py, con dentro la memoria di app/pubblicate.py), presa dai file: qui Jack non parte. Il numero
+# nell'indirizzo cambia insieme a lei, se no chi l'ha gia' nel browser resterebbe a quella vecchia.
+preso = lambda nome, dove: re.search(rf'^{nome} = r?\"\"\"(.*?)\"\"\"', (RADICE / "app" / dove).read_text(encoding="utf-8"), re.S | re.M).group(1)  # noqa: E731
+riquadro = preso("_RIQUADRO", "rotte_code.py").replace("MEMORIA", preso("_MEMORIA", "pubblicate.py").replace("MASSIMO", "500000"))
+IMPRONTE = {"1": "ffa1f27072a7", "2": "68c8c9e1b73f"}
 ver(IMPRONTE.get(re.search(r'"/code/riquadro\?v=(\d+)"', gira)[1]) == hashlib.sha256(riquadro.encode()).hexdigest()[:12],
     "pagina dei programmi cambiata: cambia anche il numero «?v=» in static/code.js, e scrivi qui l'impronta nuova", hashlib.sha256(riquadro.encode()).hexdigest()[:12])
 ver(codice.count("new Worker(") == 1 and "new Worker(" in funzione and 'setAttribute("sandbox", "allow-scripts")' in funzione,
