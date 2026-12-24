@@ -168,8 +168,11 @@ jobs:
           if [ "$esito" -ne 0 ]; then echo "::error::Jack --prova non e' passata (codice $esito): non si pubblica."; exit 1; fi
           dbus-run-session -- python scripts/pc_finti/prova_app_linux.py "./${{ matrix.nome }}"
 
+      # Si pubblica solo il file costruito adesso: nella prova qui sopra Jack si apre davvero, e non deve essersi cambiato con quello che c'e' online.
       - name: Versione
-        run: printf '%s' "${{ github.sha }}" > "versione-${{ matrix.nome }}.txt"
+        run: |
+          tail -c 55 "${{ matrix.nome }}" | grep -q "JACK-VERSIONE:${{ github.sha }}" || { echo "::error::Non e' piu' il file appena costruito: non si pubblica."; exit 1; }
+          printf '%s' "${{ github.sha }}" > "versione-${{ matrix.nome }}.txt"
 
       - name: Firma il pacchetto (Jack installa un aggiornamento solo se firmato)
         if: github.ref == 'refs/heads/main'

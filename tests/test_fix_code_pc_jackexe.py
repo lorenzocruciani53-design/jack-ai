@@ -722,6 +722,10 @@ try:
         "build Mac: non si pubblica se dentro c'e' qualcosa che vuole un macOS troppo nuovo")
     ver(l.index("--prova") < l.index("prova_app_linux.py \"./") < l.index("name: Firma il pacchetto") < l.index("softprops/action-gh-release@") and "exit 1" in l,
         "build Linux: Jack si prova, finestra compresa, prima di firmarlo e pubblicarlo")
+    apre = (RADICE / "scripts" / "pc_finti" / "prova_app_linux.py").read_text(encoding="utf-8")
+    ver("shutil.copy2(sys.argv[1], cartella)" in apre and "cartella.chmod(0o555)" in apre
+        and l.index("prova_app_linux.py \"./") < l.index("tail -c 55") < l.index("name: Firma il pacchetto"),
+        "build Linux: nella prova Jack non si cambia con quello che c'e' online, e si pubblica solo il file appena costruito")
     ver(all(re.search(rf"\b{p}==\d", l) for p in ("pywebview", "PyQt6", "PyQt6-WebEngine", "websockets", "mss", "pillow", "python-xlib", "jeepney", "cryptography", "pyinstaller"))
         and "sha256sum -c -" in l, "build Linux: versioni fissate, e il motore dell'AppImage controllato")
     ver("tag_name: jack-linux" in l and "JACK-VERSIONE:%s" in l and l.index("JACK-VERSIONE:%s") < l.index("--prova") and "versione-${{ matrix.nome }}.txt" in l
