@@ -487,11 +487,33 @@ def _proposte_in_fondo(testo: str) -> str:
     return f"{sopra}\n\n```suggerimenti\n" + "".join(f"- {v.strip('«»“”*') if v[0] in '«“*' and v[-1] in '»”*' else v}\n" for v in voci) + "```\n"
 
 
+_RE_APRE_COL_TESTO = re.compile(r"[ \t]*```(?:testo|text)?[ \t]*(?=[A-ZÀ-Þ][\w'’]*[ ,:!][^`\n]{5,}(?:```)?[ \t]*$)")
+
+
+def _riquadri_a_capo(testo: str) -> str:
+    """«```Oggetto: disdetta», «Grazie.```»: col segno attaccato al testo restava un riquadro di codice senza la prima riga (24/12/2026)."""
+    fuori, dentro = [], False
+    for riga in testo.split("\n"):
+        if not dentro and (m := _RE_APRE_COL_TESTO.match(riga)):
+            fuori.append("```testo")
+            riga, dentro = riga[m.end():], True
+        elif riga.lstrip().startswith("```"):
+            dentro = dentro != (riga.count("```") == 1)
+            fuori.append(riga)
+            continue
+        if dentro and riga.rstrip().endswith("```"):
+            fuori += [riga.rstrip()[:-3].rstrip(), "```"]
+            dentro = False
+            continue
+        fuori.append(riga)
+    return "\n".join(fuori)
+
+
 def senza_copiature(testo: str) -> str:
     """La risposta senza i pezzi del modulo che l'AI ha ricopiato invece di seguirli. Il codice e i testi da copiare restano come sono."""
     if not isinstance(testo, str) or not testo.strip():
         return testo
-    righe, blocco = [], False
+    testo, righe, blocco = _riquadri_a_capo(testo) if "```" in testo else testo, [], False
     for riga in testo.split("\n"):
         if riga.lstrip().startswith("```"):
             blocco = not blocco

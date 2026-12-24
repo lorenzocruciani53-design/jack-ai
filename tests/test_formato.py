@@ -204,6 +204,11 @@ for f in ("rendi più formale questo messaggio: paga entro il 30 o vado dall'avv
     chk(f"se la vuole resta: {f}", M(f, MINACCIA) == MINACCIA, M(f, MINACCIA))
 for r in ("```testo\nBuongiorno avvocato, se può mi chiami domani per la pratica di mia madre. Grazie.\n```", "```testo\nIeri sera sono stato costretto a chiamare i vigili, mi dispiace. Vi chiedo di abbassare la musica.\n```", "```testo\nTi denuncio.\n```"):
     chk(f"non è una minaccia, o resterebbe vuoto: {r[9:50]}", M(GENTILE, r) == r, M(GENTILE, r))
+for r, giusta in (("```Oggetto: Richiesta disdetta\n\nBuongiorno,\nvorrei disdire.\n\nGrazie.```", "```testo\nOggetto: Richiesta disdetta\n\nBuongiorno,\nvorrei disdire.\n\nGrazie.\n```"), ("```testo Ciao Marco, ci vediamo alle 8.```", "```testo\nCiao Marco, ci vediamo alle 8.\n```"),
+                  ("Ecco:\n\n```python\nprint(1)```", "Ecco:\n\n```python\nprint(1)\n```")):
+    chk(f"il segno del riquadro va a capo: {r[:30]!r}", S(r) == giusta, S(r))
+for r in ("Usa ```ls -la``` per vedere i file.", "```ls -la``` mostra i file.\n\nPoi:\n\n```bash\ncd casa\n```", "```python\nprint('Ciao Marco, tutto bene')\n```", "```json title=\"a b c d\"\n{}\n```"):
+    chk(f"non si tocca: {r[:30]!r}", S(r) == r, S(r))
 chk("la stessa frase due volte di fila si dice una volta", S("Sabato festa alle 18. Vi aspettiamo con una bella torta. Vi aspettiamo con una bella torta.") == "Sabato festa alle 18. Vi aspettiamo con una bella torta."
     and S("Sì, è vero. Sì, è vero.") == "Sì, è vero. Sì, è vero.")
 AUGURI = "```testo\nCara Teresa, tanti auguri per il tuo matrimonio.\n```\n\n"

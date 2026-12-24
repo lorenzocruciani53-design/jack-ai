@@ -361,6 +361,13 @@ def _tra_quanto(testo: str, oggi: date, dette: list) -> list[str]:
     return fuori
 
 
+_NASCITA = re.compile(r"(?i)\b(?:nat[oaie]|compi(?:o|e|ono|r[eàò]\w*)?|compleann[oi])\b")
+
+
+def _stesso_giorno(g: date, anno: int) -> date:
+    return date(anno, 2, 28) if (g.month, g.day) == (2, 29) and anno % 4 else g.replace(year=anno)
+
+
 def fatti(messaggio: str, adesso: datetime) -> list[str]:
     """I conti con date e ore utili per rispondere a questa domanda ([] se non ce ne sono). Ogni riga dice anche da dove parte
     il conto: se l'utente intendeva un'altra cosa, l'AI se ne accorge."""
@@ -389,6 +396,9 @@ def fatti(messaggio: str, adesso: datetime) -> list[str]:
                 quanto = "oggi" if not n else f"tra {_giorni_scritti(n)}" if n > 0 else f"{_giorni_scritti(-n)} fa"
                 if abs(n) > 60:
                     quanto += f", cioè {_anni_mesi_giorni(min(g, oggi), max(g, oggi))}"
+                if n < -365 and _NASCITA.search(testo):  # «quanti anni ha?»: 75 giusti, e poi «al compleanno mancano 86 giorni», inventato (24/12/2026)
+                    festa = next(d for anno in (oggi.year, oggi.year + 1) if (d := _stesso_giorno(g, anno)) >= oggi)
+                    quanto += f"; {'oggi' if festa == oggi else ''} ne compie {festa.year - g.year}".replace(";  ", "; ") + ("" if festa == oggi else f" {giorno_scritto(festa)}, tra {_giorni_scritti((festa - oggi).days)}")
                 nome = f"{testo[da:a]}, {giorno_scritto(g)}," if re.match(r"(?i)[a-z]", testo[da:a]) else giorno_scritto(g)
                 fuori.append(f"{nome} {'è' if n >= 0 else 'era'} {quanto}")
     durate = [d for d in _durate(testo) if not any(o[0] < d[1] and d[0] < o[1] for o in ore)]

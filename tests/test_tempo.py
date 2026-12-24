@@ -277,5 +277,11 @@ chiedi("What's the tallest building in Europe?", vocale=True)
 chk("a chi parla inglese la nota arriva con la frase", mandati and "talk to them in English" in mandati[0]["messages"][-1]["content"], mandati[:1])
 R._chiama_con_riserve, R._secondo_parere, R._app_collegate, V._rete, config.GROQ_API_KEY = vere
 
+# «Quanti anni ha?»: il conto del compleanno dopo se lo inventava l'AI («mancano 86 giorni», ed erano 80).
+nato = lambda f: "; ".join(T.fatti(f, datetime(2026, 12, 24, 3, 0)))
+chk("quanti anni ha, e quando compie gli anni", "cioè 75 anni, 9 mesi e 10 giorni; ne compie 76 domenica 14 marzo 2027, tra 80 giorni" in nato("mio padre è nato il 14 marzo 1951, quanti anni ha?"), nato("mio padre è nato il 14 marzo 1951, quanti anni ha?"))
+chk("oggi e' il compleanno", "oggi ne compie 11" in nato("mia figlia è nata il 24 dicembre 2015, quanti anni ha?"), nato("mia figlia è nata il 24 dicembre 2015, quanti anni ha?"))
+chk("il 29 febbraio, e una data che non e' una nascita", "28 febbraio 2027" in nato("è nato il 29 febbraio 2000, quanti anni ha?") and "compie" not in nato("ho comprato casa il 14 marzo 2011, quanti anni sono passati?"), nato("è nato il 29 febbraio 2000, quanti anni ha?"))
+
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)
