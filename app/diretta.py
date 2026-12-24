@@ -20,6 +20,7 @@ Le chat col PIN non mandano mai testo, ne' il messaggio: solo inizio e fine.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 
@@ -84,6 +85,22 @@ def _manda_qui(utente: str, riga: bytes, salta: str) -> None:
     for p in list(_PAGINE.get(utente, ())):
         if not salta or p.id != salta:
             _metti(p, riga)
+
+
+def stacca(utente: str, tra: float = 0) -> None:
+    """Password cambiata, «esci da tutti», account sospeso: ogni pagina aperta perde il filo e lo richiede col suo accesso.
+    Chi e' stato mandato fuori non lo riottiene: prima continuava a leggere le risposte finche' teneva la pagina aperta.
+    tra: secondi da aspettare, perche' la pagina di chi resta abbia gia' ricevuto il cookie nuovo."""
+    def tutte() -> None:
+        for p in list(_PAGINE.get(utente, ())):
+            _metti(p, None)
+
+    try:
+        asyncio.get_running_loop().call_later(tra, tutte)
+    except RuntimeError:  # da una rotta normale (in un thread): le code vivono nel ciclo
+        if _LOOP["l"] is not None:
+            with contextlib.suppress(RuntimeError):  # quel ciclo e' gia' finito
+                _LOOP["l"].call_soon_threadsafe(_LOOP["l"].call_later, tra, tutte)
 
 
 def _manda(utente: str, evento: dict, salta: str = "") -> None:

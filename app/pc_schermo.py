@@ -27,8 +27,9 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 
-from . import cornice, foto, insieme, mano, menu, parole_pc, posto, ricordo, riscontro, sistema, tastiera, turno_schermo
+from . import cornice, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, posto, ricordo, riscontro, sistema, tastiera, turno_schermo
 from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
@@ -745,6 +746,7 @@ def clicca(a: dict) -> str:
     bottone = _bottone(a.get("tasto"))
     aperto = riscontro.riquadro() or (0, 0, 0, 0)   # in quello che si e' appena aperto (un menu) si va dritti, come in _porta_su
     x, y = _porta(lambda _dati: punto, lambda x, y: DRITTO if aperto[0] <= x <= aperto[2] and aperto[1] <= y <= aperto[3] else 0.5, punto=punto)
+    pc_guardia.clicca(x, y, a, bottone, doppio)
     riscontro.prima()
     pg.click(x, y, clicks=2 if doppio else 1, interval=0.12, button=bottone)
     mano.mio()
@@ -754,14 +756,15 @@ def clicca(a: dict) -> str:
 
 
 def _si_puo(e: dict, detto: str) -> None:
-    """Pagare mai; mandare solo se Jack ha detto il nome vero del pulsante, che e' quello che il server controlla e fa confermare."""
+    """Mandare solo se Jack ha detto il nome vero del pulsante, che e' quello che il server controlla e fa confermare. (Pagare mai: pc_guardia.)"""
     from . import pc_pagina
     if e["t"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem") or parole_pc.INVIA_A.match(e["n"]):  # e' un sottomenu
         return
     nome = e.get("frase") or e["n"]   # letto nell'immagine: conta tutta la frase, non solo la parola cercata («richiesta» in «Invia richiesta»)
-    if pc_pagina.PAGA_PULSANTE.search(nome):
-        raise ErroreSchermo(f"NON CLICCATO: «{nome[:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto e che quel clic "
-                            "lo fa lui.")
+    try:
+        pc_guardia.non_paga(e)
+    except pc_guardia.Vietato as exc:
+        raise ErroreSchermo(str(exc)) from exc
     if pc_pagina.MANDA.search(nome) and not pc_pagina.MANDA.search(detto):
         raise ErroreSchermo(f"NON CLICCATO: quel pulsante manda qualcosa («{nome[:60]}»). Rifallo col suo nome intero e con «manda_a» (a chi): "
                             "l'app chiede la conferma all'utente.")
@@ -788,9 +791,8 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
                 if not scritta:
                     raise ErroreSchermo(ACCANTO_NIENTE if poco and scrivere else str(exc)) from exc
         e.update(scritta)
-        if not scrivere:
-            _si_puo(e, elementi._nome_pulito(a.get("nome")))
-        elif e.get("p"):
+        _si_puo(e, elementi._nome_pulito(a.get("nome")))  # anche per scrivere si clicca: su un pulsante sarebbe premerlo
+        if scrivere and e.get("p"):
             raise ErroreSchermo("Quello è un campo password: Jack non scrive password. Chiedi all'utente di scriverla lui e di dirti quando ha fatto.")
         return e["x"], e["y"]
     try:
@@ -815,6 +817,7 @@ def _dal_menu(a: dict, via: list[str]) -> str:
         raise ErroreSchermo(str(exc)) from exc
     if voce:
         _si_puo({"n": voce["via"][-1], "t": "Button"}, via[-1])
+        pc_guardia.premi(davanti, {"n": voce["via"][-1], "t": "MenuItem"}, a)
         riscontro.prima()
         try:
             fatto = menu.premi(voce)
@@ -835,13 +838,15 @@ def _dal_menu(a: dict, via: list[str]) -> str:
     a["_elemento"] = {"via": via}
     for i, pezzo in enumerate(via):
         try:
-            clicca_elemento({"nome": pezzo, "serie": serie})
-        except ErroreSchermo as exc:
+            clicca_elemento({"nome": pezzo, "serie": serie, "comando_ok": a.get("comando_ok")})
+        except (ErroreSchermo, pc_guardia.Vietato, pc_guardia.Permesso) as exc:
             if i and not cornice.fermato():  # il menu aperto per cercarla si richiude: lasciato li' coprirebbe il resto
                 with contextlib.suppress(Exception):
                     for _ in range(i):
                         _pg().press("esc")
                     mano.mio()
+            if isinstance(exc, pc_guardia.Permesso):
+                raise
             raise ErroreSchermo((f"Nel menu «{' > '.join(via[:i])}» no: " if i else "") + str(exc)) from exc
     return f"Scelto «{' > '.join(via)}»." + _dopo(4.0)
 
@@ -851,6 +856,10 @@ def clicca_elemento(a: dict) -> str:
     if via:
         return _dal_menu(a, via)
     e, x, y = _porta_su(a)
+    if _bottone(a.get("tasto")) == "left":
+        pc_guardia.premi(posto._davanti(), e, a, bool(a.get("doppio")))
+    else:
+        pc_guardia.clicca(x, y, a, _bottone(a.get("tasto")))
     riscontro.prima()
     pg.click(x, y, clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
     mano.mio()
@@ -991,9 +1000,15 @@ def _tutto_scelto() -> None:
         pass
 
 
+def _da_scrivere(testo) -> str:
+    """Senza i caratteri che battuti sarebbero un tasto (Esc, Invio, ctrl+C): restano gli «a capo» e i Tab."""
+    testo = str(testo or "").replace("\r\n", "\n").replace("\r", "\n").replace("\u2028", "\n").replace("\u2029", "\n")
+    return "".join(c for c in testo if c in "\n\t" or unicodedata.category(c) != "Cc")
+
+
 def scrivi_testo(a: dict) -> str:
     pg = _pg()
-    testo = str(a.get("testo") or "")
+    testo = _da_scrivere(a.get("testo"))
     invio = bool(a.get("invio"))
     sostituisci = bool(a.get("sostituisci"))
     if not testo and not invio and not sostituisci:
@@ -1009,6 +1024,7 @@ def scrivi_testo(a: dict) -> str:
             raise ErroreSchermo(f"non ho potuto cliccare il campo «{elementi._nome_pulito(a.get('nome'))[:60]}», niente e' stato scritto: {exc}") from exc
         riscontro.prima()
         vicino = _da_vicino(campo) if campo.get("img") else None
+        pc_guardia.imposta(posto._davanti(), campo, testo, a)
         try:
             fatto = elementi.imposta(campo, testo) if campo["t"] in ("ComboBox", "Slider") and testo and (mac.altrove() or tastiera.vera(pg)) else None
         except elementi.Errore as exc:
@@ -1017,6 +1033,7 @@ def scrivi_testo(a: dict) -> str:
             mano.mio()
             riscontro.posa(0.35)
             return fatto + "." + _dopo(2.0)
+        pc_guardia.premi(posto._davanti(), campo, a)
         pg.click(x, y)
         mano.mio()
         if campo.get("img"):
@@ -1036,6 +1053,9 @@ def scrivi_testo(a: dict) -> str:
     posto.pronto(tastiera=True)
     davanti = posto._davanti()
     _si_lascia_usare(davanti)
+    if testo and not sostituisci and pc_guardia.da_capo(davanti):
+        sostituisci, a = True, {**a, "sostituisci": True}
+    pc_guardia.scrivi(davanti, testo, a)
     if not campo:
         riscontro.prima()
     if sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
@@ -1045,9 +1065,9 @@ def scrivi_testo(a: dict) -> str:
             pg.press("backspace")
         mano.mio()
     if testo:
-        # Un «a capo» battuto e' un Invio, e in una chat manda il messaggio: i testi su piu' righe si incollano.
+        # Un «a capo» battuto e' un Invio, e in una chat manda il messaggio; un Tab passa al campo dopo: quei testi si incollano.
         pezzo = 8 if mac.SU_MAC else tastiera.PEZZO
-        if len(testo) <= tastiera.MASSIMO_BATTUTO and "\n" not in testo and "\r" not in testo and (not SU_LINUX or mac.si_batte(testo)):
+        if len(testo) <= tastiera.MASSIMO_BATTUTO and "\n" not in testo and "\t" not in testo and (not SU_LINUX or mac.si_batte(testo)):
             for i in range(0, len(testo), pezzo):
                 try:
                     tastiera.scrivi(pg, testo[i:i + pezzo])
@@ -1179,6 +1199,7 @@ def premi_tasti(a: dict) -> str:
         raise ErroreSchermo("Ctrl+Alt+Canc non lo premo.")
     posto.pronto(tastiera=True, ovunque=_di_tutto_il_pc(reali))
     _si_lascia_usare(posto._davanti())
+    pc_guardia.tasti(posto._davanti(), reali, a)
     riscontro.prima()
     premuti = pg.hotkey(*reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
     if set(reali) == {"ctrl", "a"}:
@@ -1259,8 +1280,11 @@ def apri(a: dict) -> str:
         return _apri_col_profilo(cosa, profilo) + _dopo(6.0)
     prima = finestra_davanti()
     mano.mio()
+    percorso = os.path.expandvars(os.path.expanduser(cosa))
+    if not a.get("comando_ok") and not SITO.search(cosa) and gesti_delicati.rete_sconosciuta(percorso):
+        raise pc_guardia.Permesso(percorso, "rete")
     if mac.altrove():
-        fatto = _apri_mac(cosa, browser)
+        fatto = _apri_mac(cosa, browser, bool(a.get("comando_ok")))
         if SITO.search(cosa):
             fatto = _aspetta_il_sito(cosa, browser, prima) or fatto
         else:
@@ -1284,6 +1308,7 @@ def apri(a: dict) -> str:
         if not app:
             raise ErroreSchermo(f"Non riesco ad aprire «{cosa}»: {exc.strerror or 'non trovato'} (e non è tra le "
                                 "app del menu Start).") from exc
+        _non_un_terminale(app["nome"], bool(a.get("comando_ok")))
         dove_app.apri_app(app)
         da_start = app["nome"]
     if SITO.search(cosa):
@@ -1292,7 +1317,13 @@ def apri(a: dict) -> str:
     return (f"Aperto «{da_start}» (dal menu Start)." if da_start else f"Aperto {cosa}.") + _dopo(6.0)
 
 
-def _apri_mac(cosa: str, browser: str) -> str:
+def _non_un_terminale(nome: str, comando_ok: bool) -> None:
+    """Il server l'ha chiesto col nome che gli ha dato Jack; qui si sa quale app e' davvero («prompt» = «Prompt dei comandi»)."""
+    if not comando_ok and gesti_delicati.apre_terminale(nome):
+        raise pc_guardia.Permesso(nome, "apri")
+
+
+def _apri_mac(cosa: str, browser: str, comando_ok: bool = False) -> str:
     """Sul Mac e su Linux: un sito col browser, un file o una cartella, un'app per nome, anche col nome italiano
     («Calcolatrice», «Note») o simile a una di quelle installate."""
     from . import dove_app
@@ -1307,7 +1338,11 @@ def _apri_mac(cosa: str, browser: str) -> str:
             raise ErroreSchermo(f"Non trovo «{cosa}» su {qui}.")
         mac.apri(percorso)
         return f"Aperto {cosa}."
-    usata = mac.apri_app(cosa.removesuffix(".exe"))
+    nome = cosa.removesuffix(".exe")
+    _non_un_terminale(nome, comando_ok)
+    if not comando_ok and mac.da_chiedere(nome):
+        raise pc_guardia.Permesso(nome, mac.da_chiedere(nome))
+    usata = mac.apri_app(nome)
     if usata:
         return f"Aperta l'app «{usata}»."
     app = dove_app.trova_app(cosa.removesuffix(".exe"))
@@ -1316,6 +1351,7 @@ def _apri_mac(cosa: str, browser: str) -> str:
                             + ". Usa il nome esatto, o chiedi all'utente quale.")
     if not app:
         raise ErroreSchermo(f"Non trovo l'app «{cosa}» su {qui} (ne' tra {'le Applicazioni' if mac.SU_MAC else 'i programmi del menu'}).")
+    _non_un_terminale(app["nome"], comando_ok)
     dove_app.apri_app(app)
     return f"Aperta l'app «{app['nome']}» ({'dalle Applicazioni' if mac.SU_MAC else 'dal menu dei programmi'})."
 
@@ -1527,7 +1563,7 @@ def _jack_col_turno(nome: str, a: dict, frase: str) -> dict:
             cornice.muove(True)
             try:
                 altro = _rimedia(nome, a, giudizio, era)
-            except ErroreSchermo:
+            except (ErroreSchermo, pc_guardia.Vietato, pc_guardia.Permesso):
                 altro = ""
             finally:
                 cornice.muove(False)
@@ -1618,7 +1654,9 @@ def esegui(azione: str, a: dict) -> dict:
     except mano.Cambiato as exc:
         return {"ok": False, "cambiato": True, "errore": str(exc) or "L'utente ha usato il PC e lo schermo è cambiato: "
                 "guarda di nuovo lo schermo prima di continuare."}
-    except (ErroreSchermo, mac.ErroreMac) as exc:
+    except pc_guardia.Permesso as exc:
+        return exc.per_il_server()
+    except (ErroreSchermo, mac.ErroreMac, pc_guardia.Vietato) as exc:
         return {"ok": False, "errore": str(exc)}
     except Exception as exc:  # noqa: BLE001 - pyautogui: mouse nell'angolo = stop d'emergenza
         if exc.__class__.__name__ == "FailSafeException":

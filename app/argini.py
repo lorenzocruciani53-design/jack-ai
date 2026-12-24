@@ -220,8 +220,8 @@ def _misura_webp(dati: bytes) -> tuple[int, int]:
     return int.from_bytes(dati[26:28], "little") & 0x3FFF, int.from_bytes(dati[28:30], "little") & 0x3FFF
 
 
-def _troppi_punti(larga: int, alta: int) -> TroppoGrande:
-    return TroppoGrande(f"è troppo grande da aprire ({round(larga * alta / 1e6)} megapixel): mandala più piccola, o in formato JPG.")
+def _troppi_punti() -> TroppoGrande:
+    return TroppoGrande("è troppo grande da aprire: mandala più piccola, o in formato JPG.")
 
 
 def _apri_senza_leggere(dati: bytes) -> Image.Image:
@@ -230,7 +230,7 @@ def _apri_senza_leggere(dati: bytes) -> Image.Image:
         return JpegImagePlugin.JpegImageFile(io.BytesIO(dati))
     larga, alta = _misura_webp(dati)
     if larga * alta * _A_PUNTO_FORMATO["WEBP"] > MEMORIA_FOTO:
-        raise _troppi_punti(larga, alta)
+        raise _troppi_punti()
     Image.init()
     try:
         img = Image.open(io.BytesIO(dati), formats=[f for f in _FORMATI if f in Image.OPEN])
@@ -239,7 +239,7 @@ def _apri_senza_leggere(dati: bytes) -> Image.Image:
     if img.format == "TIFF":  # le mattonelle di un tiff possono essere molto piu' grandi della foto
         larga, alta = (int(img.tag_v2.get(t) or 0) for t in (322, 323))
         if larga * alta > max(4_000_000, img.width * img.height * 2):
-            raise _troppi_punti(larga, alta)
+            raise _troppi_punti()
     return img
 
 
@@ -265,7 +265,7 @@ def apri_foto(dati: bytes, lato: int, trasparenza: bool = False) -> Image.Image:
             img.draft("RGB", (math.ceil(larga * scala * 1.5), math.ceil(alta * scala * 1.5)))
         pesa = intera + img.width * img.height * a_punto
     if pesa > MEMORIA_FOTO or punti > PUNTI_A_STRISCE:
-        raise _troppi_punti(larga, alta)
+        raise _troppi_punti()
     with posto(pesa):
         if img.mode == "1":
             img = img.convert("L")

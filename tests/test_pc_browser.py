@@ -316,7 +316,7 @@ ver(ferme == [True], "l'utente sta usando la finestra di Jack: le mani aspettano
 mano.WINDOWS, (mano._utente_al_lavoro, mano._finche_non_lascia) = False, vere
 
 # --- il PC e il server sanno del browser
-ver(int(pc_strumenti.VERSIONE) >= 15, "versione del PC 15 o piu' (il browser che si accorge di tutto)")
+ver(int(pc_strumenti.VERSIONE) >= 16, "versione del PC 16 o piu' (il browser che si accorge di tutto, e la guardia)")
 for app in ("windows", "mac"):
     yml = (pathlib.Path(__file__).resolve().parents[1] / ".github" / "workflows" / f"build-{app}.yml").read_text(encoding="utf-8")
     ver(all(f"--hidden-import app.{m} " in yml and f'"app/{m}.py"' in yml for m in ("pc_browser", "pc_pagina")), f"il browser di Jack e' dentro Jack per {app}")
@@ -324,8 +324,7 @@ for app in ("windows", "mac"):
 # --- il server: niente clic che paga, conferma prima di mandare, versione vecchia
 os.environ.setdefault("SECRET_KEY", "t")
 from app import ai_router, collegamento_pc
-ver((pc_pagina.PAGA.pattern, pc_pagina.MANDA.pattern) == (ai_router._PULSANTE_PAGA.pattern, ai_router._PULSANTE_INVIO.pattern),
-    "server e PC riconoscono gli stessi pulsanti che pagano e che mandano")
+ver(pc_pagina.MANDA.pattern == ai_router._PULSANTE_INVIO.pattern, "server e PC riconoscono gli stessi pulsanti che mandano (quelli che pagano: test_gesti_delicati)")
 chieste, consensi, dal_pc = [], [], {}
 async def chiedi_finto(utente, pc_id, azione, a, attesa=0):
     chieste.append((azione, a))

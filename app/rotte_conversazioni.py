@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
 
-from . import auth, codice, collegamento_pc, condivisioni, config, diretta, piani, preferenze, quotidiano, scheda_chat, storage, users
+from . import auth, codice, collegamento_pc, condivisioni, config, diretta, piani, preferenze, quotidiano, scheda_chat, sono_io, storage, users
 from .rotte_media import _cancella_file, _file_delle_chat
 from .web_comune import _IN_CORSO, _corpo_json, _pagina, _require_user, pagina_che_non_ce
 
@@ -195,10 +195,16 @@ def api_condividi_stato(request: Request, conv_id: str):
 
 
 @router.post("/api/conversations/{conv_id}/condividi")
-def api_condividi_crea(request: Request, conv_id: str):
-    user = _require_user(request)
+async def api_condividi_crea(request: Request, conv_id: str):
+    user = await asyncio.to_thread(_require_user, request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if no := await sono_io.manca():  # il link segue la chat: chi l'ha fatto continuerebbe a leggerla anche da fuori
+        return JSONResponse({"error": no}, status_code=403)
+    return await asyncio.to_thread(_condividi, user, conv_id)
+
+
+def _condividi(user: str, conv_id: str):
     conv = storage.ottieni_conversazione(user, conv_id)
     if not conv:
         return JSONResponse({"error": "conversazione non trovata"}, status_code=404)

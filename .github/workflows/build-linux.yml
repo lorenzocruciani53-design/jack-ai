@@ -37,6 +37,11 @@ on:
       - "app/disegno.py"
       - "app/pc_guardami.py"
       - "app/pc_rete.py"
+      - "app/pc_guardia.py"
+      - "app/gesti_delicati.py"
+      - "app/chi_paga.py"
+      - "app/pc_git.py"
+      - "app/pacchetti_noti.py"
       - "static/icons/app/atomo-512.png"
       - ".github/workflows/build-linux.yml"
   workflow_dispatch: {}
@@ -96,7 +101,7 @@ jobs:
         run: >
           python -m PyInstaller --noconfirm --windowed --onedir --name Jack
           --add-data "versione.txt:." --add-data "jack.png:."
-          --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.insieme --hidden-import app.pc_rete --hidden-import app.permessi_code
+          --paths .. --hidden-import app.agente_pc --hidden-import app.pc_strumenti --hidden-import app.insieme --hidden-import app.pc_rete --hidden-import app.permessi_code --hidden-import app.pc_guardia --hidden-import app.gesti_delicati --hidden-import app.pc_git --hidden-import app.pacchetti_noti
           --hidden-import app.pc_schermo --hidden-import app.cornice --hidden-import app.mano --hidden-import app.turno_schermo --hidden-import app.posto --hidden-import app.riscontro --hidden-import app.elementi --hidden-import app.dove_app --hidden-import app.pc_chiudi
           --hidden-import app.pc_browser --hidden-import app.pc_pagina --hidden-import app.parole_pc --hidden-import app.tastiera --hidden-import app.menu --hidden-import app.ricordo --hidden-import app.foto --hidden-import app.strato --hidden-import app.sistema --hidden-import app.mac
           --hidden-import app.linux --hidden-import app.linux_x11 --hidden-import app.linux_gnome --hidden-import app.linux_tasti --hidden-import app.linux_voci --hidden-import app.linux_programmi --collect-submodules Xlib --hidden-import jeepney.io.blocking

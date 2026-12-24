@@ -1,7 +1,7 @@
 // Jack Code: i file del progetto accanto alla chat, un editor e «Avvia».
 // I file stanno sul server (/api/codice/...); tutto quello che si avvia gira QUI, nel browser,
 // dentro una cornice isolata (iframe sandbox senza allow-same-origin: niente cookie, niente
-// accesso a Jack) o in un Web Worker (Python con Pyodide). Il server non esegue mai niente.
+// accesso a Jack). Python (Pyodide) anche in un Worker, sempre dentro la cornice. Il server non esegue mai niente.
 (function () {
   "use strict";
 
@@ -548,6 +548,48 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
   }
   btnAvvia.addEventListener("click", () => avvia());
 
+  // Un Worker dentro una cornice isolata: un programma puo' venire da chiunque (un progetto copiato, una pagina letta), e qui le sue
+  // richieste partono senza i cookie di Jack, quindi non puo' usare l'account. Da fuori si usa come un Worker qualunque.
+  // Da li' dentro il browser riscaricherebbe Python (5 MB) a ogni apertura di Jack: i suoi pezzi, e solo quelli, li prende la pagina.
+  function workerIsolato(sorgente, pezzi = "") {
+    const isolata = document.createElement("iframe");
+    const w = {
+      coda: [], // finche' la cornice non e' pronta
+      postMessage: (d, passa = []) => { if (w.coda) w.coda.push(d); else isolata.contentWindow?.postMessage(d, "*", passa); },
+      terminate: () => { window.removeEventListener("message", ascolta); isolata.remove(); },
+    };
+    const porta = async (numero, indirizzo) => {
+      let dati = null, tipo = "";
+      try {
+        const dove = new URL(String(indirizzo)).href;
+        const r = pezzi && dove.startsWith(pezzi) ? await fetch(dove, { credentials: "omit" }) : null;
+        if (r?.ok) { tipo = r.headers.get("Content-Type") || ""; dati = await r.arrayBuffer(); }
+      } catch { /* niente rete */ }
+      w.postMessage({ pezzo: numero, dati, tipo }, dati ? [dati] : []);
+    };
+    const ascolta = (e) => {
+      if (e.source !== isolata.contentWindow || !e.data) return;
+      if (e.data.t === "cornice") { const prima = w.coda || []; w.coda = null; prima.forEach((d) => w.postMessage(d)); }
+      else if (e.data.t === "porta") porta(e.data.n, e.data.d);
+      else if (e.data.t === "rotto") w.onerror?.();
+      else w.onmessage?.({ data: e.data });
+    };
+    window.addEventListener("message", ascolta);
+    isolata.setAttribute("sandbox", "allow-scripts");
+    isolata.style.display = "none";
+    isolata.srcdoc = `<!doctype html><script>
+      try {
+        const w = new Worker(URL.createObjectURL(new Blob([${JSON.stringify(sorgente).replace(/</g, "\\u003c")}], { type: "text/javascript" })));
+        w.onmessage = (e) => parent.postMessage(e.data, "*");
+        w.onerror = () => parent.postMessage({ t: "rotto" }, "*");
+        onmessage = (e) => { if (e.source === parent) w.postMessage(e.data, e.data.dati ? [e.data.dati] : []); };
+        parent.postMessage({ t: "cornice" }, "*");
+      } catch { parent.postMessage({ t: "rotto" }, "*"); } // un browser che qui dentro non lo permette: lo si dice, invece di aspettare per sempre
+    <\/script>`;
+    document.body.appendChild(isolata);
+    return w;
+  }
+
   // Python con Pyodide, in un Worker: non blocca la pagina e si puo' fermare in ogni momento.
   function avviaPython(p) {
     const codice = file.get(p).testo;
@@ -566,12 +608,20 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
     const moduli = {};
     for (const [k, f] of file) if (k.endsWith(".py")) moduli[k] = f.testo;
     const sorgente = `
-      importScripts(${JSON.stringify(PYODIDE + "pyodide.js")});
+      const PYODIDE = ${JSON.stringify(PYODIDE)}, rete = self.fetch.bind(self), attesi = [];
+      self.fetch = (x, come) => String(x?.url || x).startsWith(PYODIDE)
+        ? new Promise((si, no) => postMessage({ t: "porta", d: String(x?.url || x), n: attesi.push({ si, no }) - 1 })) : rete(x, come);
+      const script = async (nome) => importScripts(URL.createObjectURL(await (await fetch(PYODIDE + nome)).blob()));
       let scritti = [];
       onmessage = async (e) => {
+        if ("pezzo" in e.data) {
+          const { pezzo, dati, tipo } = e.data;
+          return dati ? attesi[pezzo].si(new Response(dati, { headers: { "Content-Type": tipo } })) : attesi[pezzo].no(new TypeError("Failed to fetch"));
+        }
         const { codice, moduli, risposte, nome } = e.data;
         try {
-          self.py = self.py || await loadPyodide({ indexURL: ${JSON.stringify(PYODIDE)} });
+          if (!self.py) { await Promise.all([script("pyodide.js"), script("pyodide.asm.js")]).catch(() => { throw new Error("rete"); }); }
+          self.py = self.py || await loadPyodide({ indexURL: PYODIDE });
           const py = self.py;
           postMessage({ t: "pronto" });
           // Ogni avvio da capo: via i file e i moduli dell'avvio prima (Python resta caricato).
@@ -612,16 +662,13 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
           self.svuota();
           postMessage({ t: "fine" });
         } catch (err) {
+          if (!self.py) return postMessage({ t: "rotto" }); // Python non e' arrivato: niente rete
           self.svuota?.();
           postMessage({ t: "errore", d: String(err && err.message || err) });
         }
       };`;
     if (pythonPronto) { worker = pythonPronto; pythonPronto = null; }
-    else {
-      const url = URL.createObjectURL(new Blob([sorgente], { type: "text/javascript" }));
-      worker = new Worker(url);
-      URL.revokeObjectURL(url);
-    }
+    else worker = workerIsolato(sorgente, PYODIDE);
     btnAvvia.innerHTML = IC_STOP + "<span>Ferma</span>";
     btnAvvia.classList.add("in-corso");
     scriviConsole("info", `▶ ${p}`);

@@ -122,11 +122,32 @@ def nome_di(classe: str, istanza: str = "") -> str:
     return re.sub(r"[-_]+", " ", classe.rsplit(".", 1)[-1] or istanza).strip()
 
 
+# Per intero, o come ultimo pezzo di «org.gnome.Terminal»: «Mattermost», «Football» e «quartermaster» hanno dentro le stesse lettere.
+_TERMINALE = re.compile(r"(?i)(?:^|\.)(?:(?:gnome|xfce4?|mate|lx|q|deepin|cosmic|x|ux|elementary|io\.elementary|root|cool-retro|u?rxvt|wez|blackbox|pantheon|roxterm|sakura|qterm|[a-z]{1,6})?[ ._-]?"
+                        r"(?:term|terminal|xterm|terminal-emulator|terminal-server)|terminator|terminology|termite|console|konsole|kgx|guake|yakuake|tilda|blackbox|warp|dev\.warp\.warp|tabby|hyper|tilix|"
+                        r"kitty|alacritty|ghostty|ptyxis|st|st-256color|foot|footclient|u?rxvt|sakura|roxterm|contour|rio|wezterm(?:-gui)?)$")
+
+
 def terminale(classe: str) -> bool:
     """La finestra e' un terminale? Li' si incolla con ctrl+maiusc+v."""
-    if re.search(r"(?i)term|konsole|tilix|kitty|alacritty|ghostty|ptyxis|\bst\b|wezterm|foot", classe):
+    if _TERMINALE.search(str(classe or "")):
         return True
-    return any("TerminalEmulator" in p["generi"] and _pulito(classe) in (_pulito(p["classe"]), _pulito(Path(p["id"]).stem)) for p in tutti())
+    return _del_genere(classe, "TerminalEmulator")
+
+
+def _del_genere(classe: str, genere: str) -> bool:
+    return bool(_pulito(classe)) and any(genere in p["generi"] and _pulito(classe) in (_pulito(p["classe"]), _pulito(Path(p["id"]).stem)) for p in tutti())
+
+
+def fa_partire(classe: str) -> bool:
+    """La casella che si apre con alt+f2 o alt+spazio (KDE, Xfce, MATE...): quello che ci si scrive parte come un comando."""
+    return bool(re.search(r"(?i)krunner|appfinder|xfrun|gmrun|run-?dialog|ulauncher|\balbert\b|\b[rw]ofi\b|\bd?menu\b|synapse|kupfer|bemenu", classe))
+
+
+def mostra_file(classe: str) -> bool:
+    """La finestra e' un gestore di file (File, Dolphin, Nemo, Thunar...)? Li' un doppio clic puo' far partire un programma."""
+    return bool(re.search(r"(?i)nautilus|\bdolphin\b(?!-emu)|\bnemo\b|thunar|\bcaja\b|pcmanfm|spacefm|doublecmd|krusader|konqueror|elementary\.files|cosmic-?files|dde-file|peony", classe)) or (
+        _del_genere(classe, "FileManager"))
 
 
 # ------------------------------------------------------------------ aprire
@@ -248,6 +269,15 @@ def trova(nome: str) -> dict | None:
         capi = ("gnome-control-center", "org.gnome.Settings", "systemsettings", "cinnamon-settings", "xfce4-settings-manager", "mate-control-center", "lxqt-config")
         suoi = [p for p in tutti() if any(Path(p["id"]).stem.lower().endswith(c.lower()) for c in capi)] or suoi
     return _predefinito(genere) or (suoi or [None])[0]
+
+
+def da_chiedere(nome: str) -> str:
+    """Perche' aprirlo per nome vale un comando: «apri» = e' un terminale; «programma» = un comando che nel menu dei programmi non c'e' («reboot» riavvia
+    subito). "" = un'app come le altre."""
+    p = trova(nome.removesuffix(".desktop"))
+    if p:
+        return "apri" if "TerminalEmulator" in p["generi"] else ""
+    return "programma" if re.fullmatch(r"[\w.+-]+", nome) and shutil.which(nome) else ""
 
 
 def apri_app(nome: str) -> str | None:

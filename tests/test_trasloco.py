@@ -1,5 +1,5 @@
-"""Trasloco del server (app/trasloco.py): dal server vecchio le pagine passano al nuovo gia' dentro, l'app Android
-vecchia e le chiamate dei programmi restano, il biglietto vale una volta sola e non porta mai su un altro sito.
+"""Trasloco del server (app/trasloco.py): dal server vecchio le pagine passano al nuovo, l'app Android vecchia e le
+chiamate dei programmi restano, e l'indirizzo di arrivo non porta mai su un altro sito.
 Si lancia con: python tests/esegui_tutti.py test_trasloco"""
 import os
 import pathlib
@@ -50,15 +50,8 @@ r = trasloco.rinvio(richiesta("/chat", query="c=abc"))
 ver(r.headers["location"] == "https://jack-nuovo.onrender.com/chat?c=abc", "senza accesso: stessa pagina sul nuovo",
     r.headers["location"])
 r = trasloco.rinvio(richiesta("/chat", cookie="TOKENVERO", query="c=abc"))
-dove = r.headers["location"]
-ver(dove.startswith("https://jack-nuovo.onrender.com/trasloco?t=") and "vai=%2Fchat%3Fc%3Dabc" in dove,
-    "con accesso: passa dal biglietto, poi torna sulla stessa chat", dove)
-from urllib.parse import parse_qs, urlparse  # noqa: E402
-biglietto = parse_qs(urlparse(dove).query)["t"][0]
-ver("TOKENVERO" not in dove, "il cookie non viaggia in chiaro nell'indirizzo")
-ver(trasloco.leggi_biglietto(biglietto) == "TOKENVERO", "il server nuovo legge l'accesso dal biglietto")
-ver(trasloco.leggi_biglietto(biglietto) is None, "lo stesso biglietto non vale una seconda volta")
-ver(trasloco.leggi_biglietto(biglietto[:-3] + "abc") is None, "un biglietto cambiato non vale")
+ver(r.headers["location"] == "https://jack-nuovo.onrender.com/chat?c=abc", "con accesso: idem, l'accesso non viaggia nell'indirizzo",
+    r.headers["location"])
 for cattivo in ("//sito-cattivo.it", "https://sito-cattivo.it", "/\\sito-cattivo.it", "chat"):
     ver(trasloco.percorso_sicuro(cattivo) == "/chat", f"«{cattivo}» non porta fuori da Jack")
 ver(trasloco.percorso_sicuro("/chat?c=1") == "/chat?c=1", "un percorso di Jack resta quello")
@@ -66,8 +59,7 @@ ver(trasloco.percorso_sicuro("/chat?c=1") == "/chat?c=1", "un percorso di Jack r
 main = (pathlib.Path(__file__).resolve().parent.parent / "app" / "main.py").read_text(encoding="utf-8")
 ver("if trasloco.attivo():" in main and main.index("if trasloco.attivo():") < main.index("_ciclo_promemoria())"),
     "sul server vecchio i lavori a orario non partono (li fa il nuovo)")
-ver('@app.get("/trasloco"' in main and "auth.read_session(sessione)" in main,
-    "il server nuovo controlla l'accesso prima di usarlo")
+ver('@app.get("/trasloco"' in main, "il server nuovo accoglie chi arriva dal vecchio (test_porte_chiuse: senza farlo entrare)")
 
 # Il PC collegato al server vecchio passa da solo al nuovo (Jack.exe aggiornato), con lo stesso codice.
 import tempfile  # noqa: E402

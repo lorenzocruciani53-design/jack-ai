@@ -147,6 +147,7 @@ email_sender.servizio_configurato = lambda: True
 email_sender.invia_email_conferma = conferma_finta
 da_capo(0.02)
 r = gira(una("POST", "/registrati", data={"accetto": "1", "email": "olga@esempio.it", "password": "lunga-12345"}, headers=rete(6)))
+iscritto = r.cookies.get(ra._ISCRITTO)
 olga = users.trova_da_email("olga@esempio.it") or {}
 ver(r.status_code == 200 and len(link_conferma) == 1 and olga and not users.email_confermata(olga),
     "iscrizione con conferma via email: parte il link", r.status_code)
@@ -159,7 +160,7 @@ ver(users.consuma_conferma(salvato) == (None, "link-scaduto") and users.cambio_i
     and not users.email_confermata(users.ottieni_utente(olga["username"])),
     "chi legge il database non puo' usare quell'impronta come link")
 da_capo(0.02)
-r = gira(una("GET", f"/conferma/{gettone_conferma}"))
+r = gira(una("GET", f"/conferma/{gettone_conferma}", cookies={ra._ISCRITTO: iscritto}))
 ver(r.status_code == 303 and r.headers["location"] == "/chat" and users.email_confermata(users.ottieni_utente(olga["username"])),
     "il link arrivato per email conferma e fa entrare", r.status_code, r.headers.get("location"))
 ver(not sul_ciclo and "utenti.aggiorna" in fuori, "conferma dell'email: in un thread", sul_ciclo)
@@ -242,7 +243,7 @@ ver(conta(risposte, 401) == 15 and conta(risposte, 429) == 25,
     "40 tentativi insieme su account diversi dalla stessa rete: solo 15 vengono provati", [r.status_code for r in risposte])
 ver(not ra._IN_FILA, "finite le richieste la fila e' vuota (la memoria non cresce)", ra._IN_FILA)
 
-attesa = {"cookie": f"{ra._ATTESA_CODICE}={ra._firma_attesa().dumps('dora')}"}
+attesa = {"cookie": f"{ra._ATTESA_CODICE}={ra._firma_attesa(ra._ATTESA_CODICE).dumps(['dora', time.time()])}"}
 risposte = gira(raffica(12, "POST", "/login/codice", lambda i: {"data": {"codice": "000000"}, "headers": {**rete(4), **attesa}}))
 ver(conta(risposte, 401) == 5 and conta(risposte, 429) == 7,
     "12 codici a sei cifre sbagliati mandati insieme: solo 5 vengono provati", [r.status_code for r in risposte])

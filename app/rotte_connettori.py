@@ -6,7 +6,7 @@ import html
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from . import accesso_esterno, alexa, config, connettori
+from . import accesso_esterno, alexa, config, connettori, sono_io
 from .web_comune import _corpo_json, _require_user, pagina_piccola
 
 router = APIRouter()
@@ -38,6 +38,8 @@ async def api_connettori_inizia(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if no := await sono_io.manca():  # un'app collegata resta anche dopo che chi l'ha collegata e' stato mandato fuori
+        return JSONResponse({"error": no}, status_code=403)
     corpo = await _corpo_json(request)
     servizio = str(corpo.get("servizio") or "")
     if servizio not in connettori.CATALOGO and servizio != connettori.PERSONALIZZATO:
@@ -83,6 +85,8 @@ async def api_connettori_codice(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
+    if no := await sono_io.manca():
+        return JSONResponse({"error": no}, status_code=403)
     corpo = await _corpo_json(request)
     try:
         fatto = await connettori.conferma_codice(user, str(corpo.get("codice") or ""))

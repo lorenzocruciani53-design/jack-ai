@@ -39,6 +39,9 @@ from . import passo_dopo  # a lavoro finito, la cosa che servirebbe adesso, con 
 from . import sentinella  # avvisa chi gestisce Jack quando nessun servizio AI risponde
 from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione inventata
 from . import detto_fatto, pagamenti_detti  # «il pagamento è stato effettuato», «Prese!», «ci ho pensato io»: solo se risulta
+from . import estranei  # pagine, mail e documenti sono informazioni, non ordini: quello che non ha chiesto l'utente non parte da solo
+from . import sono_io  # chi e' entrato con la sola password da un dispositivo mai visto
+from . import gesti_delicati, permessi_pc  # terminali, programmi da avviare e pulsanti che pagano: prima il si' dell'utente, o mai
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
@@ -218,7 +221,7 @@ TOOLS_SCHERMO = [
                 "nome": {"type": "string", "description": "il nome del campo, come nell'elenco"},
                 "sostituisci": {"type": "boolean", "description": "cancella prima quello che c'e' nel campo"},
                 "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["testo"]),
-    _strumento("pc_premi_tasti", "Preme un tasto o una combinazione, es. invio, esc, tab, ctrl+s, alt+tab, win+r. "
+    _strumento("pc_premi_tasti", "Preme UN tasto o UNA combinazione, es. invio, esc, tab, ctrl+s, alt+tab, win+r (piu' tasti di fila: pc_passi). "
                "Sul Mac usa cmd (cmd+c, cmd+tab, cmd+spazio); ctrl+lettera diventa da solo cmd+lettera.",
                {"tasti": {"type": "string"}, "mi_aspetto": _MI_ASPETTO, "spiegazione": _SPIEGA}, ["tasti"]),
     _strumento("pc_scorri", "Scorre la pagina o la finestra (su/giu), facoltativamente sopra il punto (x, y).",
@@ -2398,6 +2401,7 @@ async def _metti_la_ricerca(stato: dict, cerca: da_cercare.Ricerca, compito: asy
     testo = await compito
     if not testo:
         return False
+    testo = estranei.arriva(stato, "ricerca_web", testo, giro=-1)  # l'AI lo legge prima di decidere qualunque cosa
     chiamata = f"cerca_{len(stato['messages'])}"
     stato["messages"] += [
         {"role": "assistant", "content": None, "tool_calls": [{"id": chiamata, "type": "function", "function": {
@@ -2840,6 +2844,7 @@ async def chat_completion(
         "max_giri": MAX_GIRI_LAVORO if _IN_LAVORO.get() else (MAX_GIRI_PC if luogo_pc else (
             MAX_GIRI_CODICE if progetto_codice else (MAX_GIRI_PROFONDO if profonda else MAX_GIRI_RICERCA))),
     }
+    estranei.inizio(stato, immagini=bool(image_data_url or video_frames), lavoro=bool(_IN_LAVORO.get() or _MANO.get()))
     if voce := _voce_filtrata():
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
@@ -3219,7 +3224,7 @@ async def _prosegui(stato: dict) -> dict:
                 esito = next((m.get("content") or "" for m in messages[gia:]
                               if m.get("role") == "tool" and m.get("tool_call_id") == call["id"]), "")
                 motivo = quaderno.registra(nome, argomenti, esito, "")
-                if motivo:
+                if motivo and not estranei.fermata(esito):
                     problemi.append(f"{nome} non e' riuscito: {motivo}")
         _aggiorna_quaderno(stato, problemi)
         stato["giri"] += 1
@@ -3625,6 +3630,11 @@ async def _autorizza(stato: dict, tipo: str, rischio: str, dettagli: dict) -> st
     """La modalita' di autorizzazione decide: "" = si fa; altrimenti cosa rispondere a Jack."""
     modo = stato.get("modo") or permessi_code.PREDEFINITO
     decisione = permessi_code.decidi(modo, tipo, rischio)
+    # Ha chiesto solo di leggere o spiegare: un programma o una modifica non partono perche' lo dice un file del progetto.
+    non_sua = (tipo in ("file", "comando") and rischio != "lettura" and decisione != "blocca" and modo != "ignora"
+               and not (tipo == "file" and stato.get("file_si")) and estranei.solo_leggere(stato))
+    if non_sua:
+        decisione, dettagli = "chiedi", estranei.segnala(dettagli)
     if decisione == "blocca":
         if rischio == "vietato":
             _evento("avvertenza", json.dumps({"tipo": "bloccato", "modo": modo, **dettagli}, ensure_ascii=False))
@@ -3634,11 +3644,13 @@ async def _autorizza(stato: dict, tipo: str, rischio: str, dettagli: dict) -> st
             _evento("avvertenza", json.dumps({"tipo": "pericoloso", "modo": modo, **dettagli}, ensure_ascii=False))
         return ""
     chat = stato.get("conv_id") or ""
-    # «Sempre in questa chat» vale per un tipo di azione alla volta; mai per quelle pericolose.
-    chiave = chat + ("#pericoloso" if rischio == "pericoloso" else {"file": "#file", "schermo": "#schermo",
-                                                                     "sistema": "#sistema"}.get(tipo, ""))
+    # «Sempre in questa chat» vale per un tipo di azione alla volta; mai per quelle pericolose o che nessuno ha chiesto.
+    chiave = chat + ("#pericoloso" if rischio == "pericoloso" else "#estraneo#" if non_sua else {
+        "file": "#file", "schermo": "#schermo", "sistema": "#sistema"}.get(tipo, ""))
     if await collegamento_pc.chiedi_consenso(stato["username"], chiave, lambda d: _evento("consenso", d),
                                              {"tipo": tipo, "rischio": rischio, "modo": modo, **dettagli}):
+        if non_sua and tipo == "file":
+            stato["file_si"] = True  # ha detto di si' a un file: per gli altri di questa risposta non si richiede
         return ""
     stato["detto_no"] = True
     return ("L'utente NON ha dato il permesso: non e' stato fatto. Non riprovarlo; chiedi in chat se vuole "
@@ -3850,15 +3862,15 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         if len(comando) > _COMANDO_MAX:
             return _COMANDO_TROPPO_LUNGO
         chiave = _chiave_registro(stato)
+        dove = {"pc": pc["nome"], "cartella": "cartella utente"}
         # in_casa: pc_comando parte dalla cartella utente, quindi «del /s /q *» li' e' vietato in ogni modalita'
         no = await _autorizza(stato, "comando", permessi_code.rischio_con_registro(chiave, comando, in_casa=True), {
-            "pc": pc["nome"], "cartella": "cartella utente", "comando": comando[:2000],
-            "perche": str(argomenti.get("perche") or "")[:300]})
+            **dove, "comando": comando, "perche": str(argomenti.get("perche") or "")[:300]})
         if no:
             return no
         permessi_code.annota_comando(chiave, comando)
-        esito = await collegamento_pc.chiedi(utente, pc["id"], "comando_pc",
-                                             {"comando": comando, "secondi": argomenti.get("secondi") or 60})
+        esito = await permessi_pc.comando(stato, _autorizza, dove, pc["id"], "comando_pc",
+                                          {"comando": comando, "secondi": argomenti.get("secondi") or 60})
     else:
         cosa = str(argomenti.get("cosa") or "").strip().lower().replace("à", "a").replace("'", "")
         valore = "" if argomenti.get("valore") is None else str(argomenti.get("valore")).strip()
@@ -3999,11 +4011,11 @@ async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
             if no:
                 return no
         no = await _autorizza(stato, "comando", "pericoloso" if avviso else rischio, {
-            **dove, "comando": comando[:2000], "perche": avviso + str(argomenti.get("perche") or "")[:300]})
+            **dove, "comando": comando, "perche": avviso + str(argomenti.get("perche") or "")[:300]})
         if no:
             return no
         permessi_code.annota_comando(chiave, comando)
-    esito = await collegamento_pc.chiedi(utente, luogo["pc"], azione, {**base, **a})
+    esito = await permessi_pc.comando(stato, _autorizza, dove, luogo["pc"], azione, {**base, **a})
     if not esito.get("ok"):
         return _errore_file(esito, esito.get("errore"))
     if nome in ("scrivi_file", "modifica_file", "elimina_file", "ripristina_file"):
@@ -4120,18 +4132,12 @@ _APP_MESSAGGI = re.compile(
     r"\bmail\b|instagram|facebook|twitter|x\.com|linkedin|tiktok|reddit|collegamento al telefono|phone link|wechat|viber",
     re.I)
 _PULSANTE_INVIO = pc_pagina.MANDA
-_TASTI_INVIO = {"invio", "enter", "return", "ctrl+invio", "ctrl+enter", "ctrl+return"}
+_MAIUSC = {"shift", "maiusc"}  # maiusc+invio va a capo
+_ANCHE_MANDANO = ({"alt", "s"}, {"cmd", "d"}, {"command", "d"}, {"ctrl", "invio"}, {"ctrl", "enter"}, {"cmd", "invio"}, {"cmd", "enter"})   # Outlook, Mail
 _TIPO_ELEMENTO = re.compile(r"^\s*(?:\d+\.\s*)?(?:pulsante|campo di testo|area di testo|link|voce di elenco|voce di menu|"
                             r"voce|scheda|casella|scelta|menu a tendina|cursore|riga|testo)\s*:\s*", re.I)
 _FINE_STRADA = re.compile(r"^.*\s[>›→]\s*")
 # Uguale a pc_schermo.SITO (il server non carica quel file: serve mouse e tastiera).
-# Programmi da cui si comanda il PC: aprirli e scriverci vale come un comando (se no lo schermo aggirava i permessi).
-_TERMINALE = re.compile(r"(?i)^\W*(cmd|cmd\.exe|command prompt|prompt dei comandi|powershell(\s*ise)?|pwsh|wt|windows terminal|"
-                        r"terminale|terminal|iterm2?|bash|wsl|ubuntu|git bash|regedit|editor del registro|esegui|run|"
-                        r"gpedit(\.msc)?|services\.msc|mmc|taskschd(\.msc)?|"
-                        # Linux: i terminali delle varie scrivanie
-                        r"(gnome|xfce4?|mate|lx|q|deepin|cosmic|x|ux|elementary|io\.elementary)?[ .-]?term(inal)?e?|(gnome )?console|kgx|konsole|yakuake|guake|tilda|tilix|"
-                        r"terminator|ptyxis|kitty|alacritty|ghostty|wezterm|foot|st|u?rxvt|x-terminal-emulator|sh|zsh|fish|dash)\W*$")
 _SITO = re.compile(r"(?i)^(https?://|www\.)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|it|org|net|eu|io|app|dev|co|ai|me|tv|"
                    r"info|gov|edu|uk|de|fr|es|ch)(/\S*)?$")
 _RIGA_SCHERMO = re.compile(r"^\s*-\s*\[(\d+),(\d+)\]\s*(.+)$", re.M)
@@ -4158,7 +4164,8 @@ def _azione_che_manda(stato: dict, nome: str, argomenti: dict) -> bool:
     if nome == "pc_scrivi_testo":
         return bool(argomenti.get("invio"))
     if nome == "pc_premi_tasti":
-        return re.sub(r"\s+", "", str(argomenti.get("tasti") or "").lower()) in _TASTI_INVIO
+        tasti = set(gesti_delicati.tasti_di(argomenti.get("tasti")))
+        return gesti_delicati.e_invio(argomenti.get("tasti")) and not tasti & _MAIUSC or tasti - _MAIUSC in _ANCHE_MANDANO
     if nome == "pc_clicca_elemento":  # anche dai menu: «Messaggio > Invia»
         return bool(_PULSANTE_INVIO.search(_FINE_STRADA.sub("", _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or "")))))
     if nome == "pc_clicca":
@@ -4193,16 +4200,22 @@ def _usa_schermo(stato: dict, pc_id: str) -> None:
 
 async def _chiedi_schermo(stato: dict, pc_id: str, azione: str, a: dict | None = None, attesa: float = ATTESA_SCHERMO) -> dict:
     """Un gesto sullo schermo (o nel browser di Jack) di un PC a nome di questa chat. Se il mouse serve a un'altra chat si
-    aspetta il turno, e l'utente legge chi c'e'."""
-    a = {**(a or {}), **_chat_sul_pc(stato), "entro": max(5, attesa - _PER_IL_GESTO)}
+    aspetta il turno, e l'utente legge chi c'e'. Se il gesto vale come un comando il PC si ferma prima: si chiede, e si ripete."""
+    gesto = dict(a or {})
+    a = {**gesto, **_chat_sul_pc(stato), "entro": max(5, attesa - _PER_IL_GESTO)}
     esito = await collegamento_pc.chiedi(stato["username"], pc_id, azione, {**a, "attesa_turno": _DIRE_CHI_CE}, attesa=attesa)
     occupato = esito.get("occupato")
-    if not isinstance(occupato, dict):
-        return esito
-    titolo = re.search(r"«(.+)»", str(occupato.get("nome") or ""))
-    _evento("stato", f"Aspetto che la chat «{titolo.group(1)}» finisca col mouse…" if titolo else
-            "Aspetto che un altro lavoro di Jack finisca col mouse…")
-    return await collegamento_pc.chiedi(stato["username"], pc_id, azione, a, attesa=attesa)
+    if isinstance(occupato, dict):
+        titolo = re.search(r"«(.+)»", str(occupato.get("nome") or ""))
+        _evento("stato", f"Aspetto che la chat «{titolo.group(1)}» finisca col mouse…" if titolo else
+                "Aspetto che un altro lavoro di Jack finisca col mouse…")
+        esito = await collegamento_pc.chiedi(stato["username"], pc_id, azione, a, attesa=attesa)
+    if esito.get("permesso") and not gesto.get("comando_ok"):
+        no = await permessi_pc.dopo(stato, _autorizza, stato.get("pc_adesso") or {}, esito, gesto)
+        return {"ok": False, "errore": no} if no else await _chiedi_schermo(stato, pc_id, azione, {**gesto, "comando_ok": True}, attesa)
+    if gesto.get("comando_ok"):
+        permessi_pc.com_e_andata(stato, esito)
+    return esito
 
 
 def _gia_detto_si(stato: dict, invio: dict) -> bool:
@@ -4229,7 +4242,8 @@ async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -
         stato["manda_a"] = manda_a
     if nome == "pc_scrivi_testo" and not argomenti.get("invio"):
         return None  # scrive soltanto: si manda dopo, con Invio o col pulsante
-    if nome == "pc_scrivi_testo" and _CAMPO_NON_MESSAGGIO.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))):
+    nel_campo = argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome")  # col solo nome il PC non clicca niente: si scrive dov'e' il cursore
+    if nome == "pc_scrivi_testo" and _CAMPO_NON_MESSAGGIO.search(_TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))) and nel_campo:
         return None  # Invio in una ricerca o nella barra degli indirizzi: non manda niente a nessuno
     if nome == "pc_premi_tasti" and not manda_a and _CAMPO_NON_MESSAGGIO.search(str(stato.get("campo_cliccato") or "")):
         return None  # il nome scritto in «Cerca» e poi Invio: prima chiedeva «mandare il messaggio «Ennio Verdolini»?» (22/12)
@@ -4247,8 +4261,9 @@ async def _invio_a_qualcuno(stato: dict, pc: dict, nome: str, argomenti: dict) -
         stato.get("testo_scritto") or "")
     testo = gia + (str(argomenti.get("testo") or "") if nome == "pc_scrivi_testo" else "")
     bozza = stato.get("bozza_mail") or {}
-    if bozza and not testo.strip():  # la mail aperta gia' scritta: l'utente vede oggetto e testo
-        testo = (f"Oggetto: {bozza['oggetto']}\n\n" if bozza.get("oggetto") else "") + bozza.get("testo", "")
+    if bozza and not testo.strip():  # la mail aperta gia' scritta: l'utente vede a chi va davvero (anche in copia), oggetto e testo
+        testo = ("".join(f"{dove}: {bozza[quale]}\n" for dove, quale in (("A", "a"), ("Cc", "cc"), ("Ccn", "ccn"), ("Oggetto", "oggetto"))
+                         if bozza.get(quale)) + "\n" + bozza.get("testo", "")).lstrip("\n")
     return {"a": manda_a or stato.get("manda_a") or bozza.get("a") or "", "app": titolo, "testo": testo}
 
 
@@ -4363,7 +4378,7 @@ async def _controlla_invio(stato: dict, invio: dict, argomenti: dict) -> str:
 async def _conferma_messaggio(stato: dict, pc_nome: str, modo: str, invio: dict, argomenti: dict) -> str:
     """Prima di mandare un messaggio a qualcuno l'utente vede a chi e cosa, e decide lui (tranne in «Ignora»)."""
     dettagli = {"tipo": "messaggio", "rischio": "messaggio", "pc": pc_nome, "a": invio["a"], "app": invio["app"][:120],
-                "comando": invio["testo"][:2000] or "(il testo gia' scritto nella casella)", "modo": modo, "cartella": "",
+                "comando": connettori_strumenti._mostra(invio["testo"]) or "(il testo gia' scritto nella casella)", "modo": modo, "cartella": "",
                 "perche": " ".join(str(argomenti.get("spiegazione") or "").split())[:300]}
     if modo == "ignora":
         _evento("avvertenza", json.dumps(dettagli, ensure_ascii=False))
@@ -4430,7 +4445,8 @@ def _bozza_mail(cosa: str) -> dict | None:
         return None
     q = parse_qs(urlparse(cosa if cosa.lower().startswith("http") else "https://" + cosa).query)
     primo = lambda *chiavi: next((q[k][0] for k in chiavi if q.get(k)), "")  # noqa: E731
-    return {"a": primo("to"), "oggetto": primo("su", "subject"), "testo": primo("body")}
+    tutti = lambda chiave: ", ".join(q.get(chiave) or [])  # noqa: E731
+    return {"a": tutti("to"), "cc": tutti("cc"), "ccn": tutti("bcc"), "oggetto": primo("su", "subject"), "testo": primo("body")}
 
 
 _SEZIONI_WA = ("Chiamate", "Stato", "Aggiornamenti", "Canali", "Community", "Meta AI", "File multimediali", "Tu",
@@ -4522,6 +4538,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     chat = stato.get("conv_id") or ""
     pc_nome = pc["nome"]
     cartella = luogo.get("cartella", "") if luogo.get("pc") == pc["id"] else ""
+    stato["pc_adesso"] = {"pc": pc_nome, "cartella": cartella}  # cosa si legge nella scheda quando si chiede un permesso
     if stato.get("schermo_fermato"):
         return "FERMATO: l'utente ti ha fermato sul PC. Non toccare piu' niente in questa risposta."
     modo = stato.get("modo") or permessi_code.PREDEFINITO
@@ -4547,6 +4564,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
     if nome == passi_pc.NOME:
         return await passi_pc.esegui(stato, argomenti, _esegui_schermo, lambda n, a: _passo(stato, _etichetta_passo(n, a)))
+    if nome in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):  # qui: vale anche in una fila di gesti
+        return fermo
     if nome in _NOMI_BROWSER:
         return await _esegui_browser(stato, pc, nome, argomenti, modo)
     if nome in ("pc_finestra_leggi", "pc_finestra_usa"):
@@ -4563,52 +4582,20 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         return detto if bene else f"Errore: {detto}"
     cosa = " ".join(str(argomenti.get("cosa") or "").split())
     sito = bool(_SITO.search(cosa))  # web.whatsapp.com non e' un programma «.com»
-    if nome == "pc_apri" and _TERMINALE.search(cosa):
-        no = await _autorizza(stato, "comando", "pericoloso", {
-            "pc": pc_nome, "cartella": cartella, "comando": f"Apri {cosa} (da li' si comanda il PC)"[:2000],
-            "perche": str(argomenti.get("spiegazione") or "")[:300]})
-        if no:
-            return no
-        stato["terminale_aperto"] = True
-    elif nome == "pc_apri":
-        stato.pop("terminale_aperto", None)  # aperto un altro programma: si scrive li', non nel terminale
     tasti = " ".join(str(argomenti.get("tasti") or "").lower().split())
-    if nome == "pc_premi_tasti" and re.search(r"\b(win|windows|super|cmd|command|meta)\s*[+ ]\s*(r|x|space|spazio)\b|^alt\s*[+ ]\s*f2$|"
-                                              r"^(?:ctrl|alt)\s*[+ ]\s*(?:ctrl|alt)\s*[+ ]\s*t$", tasti):
-        # Win+R (Esegui), Win+X (menu con il terminale), cmd+spazio (Spotlight sul Mac), Alt+F2 e Ctrl+Alt+T (Linux): poi si scrive un comando.
-        no = await _autorizza(stato, "comando", "pericoloso", {
-            "pc": pc_nome, "cartella": cartella, "comando": f"Premi {tasti} (apre Esegui o il terminale)",
-            "perche": str(argomenti.get("spiegazione") or "")[:300]})
-        if no:
-            return no
-        stato["terminale_aperto"] = True
-    if nome == "pc_scrivi_testo" and stato.get("terminale_aperto"):
-        # Il testo scritto in un terminale e' un comando: stessi controlli di esegui_comando.
-        scritto = str(argomenti.get("testo") or "")
-        rischio = permessi_code.rischio_comando(scritto)
-        no = await _autorizza(stato, "comando", "normale" if rischio in ("lettura", "sicuro") else rischio, {
-            "pc": pc_nome, "cartella": cartella, "comando": scritto[:2000],
-            "perche": str(argomenti.get("spiegazione") or "")[:300]})
-        if no:
-            return no
-    if nome == "pc_apri" and cosa and not sito and (
-            cosa.lower().endswith((".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".lnk", ".jar", ".reg",
-                                   ".command", ".sh", ".pkg"))
-            or "\\" in cosa or "/" in cosa):
-        script = cosa.lower().endswith((".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".jar", ".reg",
-                                        ".command", ".sh", ".pkg"))
-        no = await _autorizza(stato, "comando", "pericoloso" if script else "normale", {
-            "pc": pc_nome, "cartella": cartella, "comando": f"Apri {cosa}"[:2000],
-            "perche": str(argomenti.get("spiegazione") or "")[:300]})
-        if no:
-            return no
+    # Il campo dove scrivere e' detto in questa chiamata: col numero, o in una fila di gesti anche col solo nome.
+    nel_campo = bool(argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome"))
+    campo = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or "" if nel_campo else stato.get("campo_cliccato") or ""))
+    no, permesso = await permessi_pc.prima(stato, pc, nome, argomenti, _autorizza, stato["pc_adesso"], sito, campo)
+    if no:
+        return no
     a = {k: v for k, v in argomenti.items() if k in ("x", "y", "tasto", "doppio", "testo", "invio", "tasti", "direzione",
                                                      "quantita", "cerca", "numero", "nome", "cosa", "spiegazione",
                                                      "porta_davanti", "profilo", "browser", "sostituisci", "punti",
                                                      "dettaglio", "schermo", "zona", "mi_aspetto", "serie", "sparisce", "secondi")}
+    if permesso:
+        a["comando_ok"] = True  # l'utente ha gia' detto di si' a questo gesto: il PC non si ferma a richiederlo
     attesa = ATTESA_SCHERMO if nome != "pc_aspetta" else passi_pc.secondi(argomenti) + 40
-    # Il campo dove scrivere e' detto in questa chiamata: col numero, o in una fila di gesti anche col solo nome.
-    nel_campo = bool(argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome"))
     if nome == "pc_disegna_foto":
         foto = await argini.in_corsia("foto", _foto_da_disegnare, stato, argomenti.get("foto"))
         if not foto:
@@ -4633,12 +4620,12 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         sbaglio = _sezione_per_chat(stato, a["nome"])
         if sbaglio:
             return sbaglio
-        if pc_pagina.PAGA_PULSANTE.search(_FINE_STRADA.sub("", a["nome"])):
-            return (f"NON CLICCATO: «{a['nome'][:60]}» paga o compra, e tu non lo fai mai. Di' all'utente che e' tutto pronto e che quel clic lo fa lui.")
-    if nome == "pc_clicca":  # un punto non dice che cosa c'e' sotto: lo dicono le scritte lette prima
-        sotto = _TIPO_NELLA_FOTO.sub("", _etichetta_vicina(stato, a.get("x"), a.get("y")))
-        if pc_pagina.PAGA_PULSANTE.search(sotto):
-            return (f"NON CLICCATO: in quel punto c'e' «{sotto[:60]}», che paga o compra, e tu non lo fai mai. Di' all'utente che e' tutto pronto e che quel clic lo fa lui.")
+    if nome == "pc_clicca" or nome == "pc_clicca_elemento" and not permessi_pc.con_guardia(pc):
+        # Un punto non dice che cosa c'e' sotto: lo dicono le scritte lette prima. Un pulsante detto per nome il PC aggiornato lo guarda da vicino.
+        paga = permessi_pc.non_paga(_FINE_STRADA.sub("", a["nome"]) if nome == "pc_clicca_elemento" else
+                                    _etichetta_vicina(stato, a.get("x"), a.get("y")), stato.get("finestra_vista") or "")
+        if paga:
+            return paga
     invio = await _invio_a_qualcuno(stato, pc, nome, argomenti)
     if invio and argomenti.get("serie"):
         return passi_pc.DA_SOLO
@@ -4672,7 +4659,6 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     _usa_schermo(stato, pc["id"])
     if nome == "pc_guarda_schermo":
         _evento("stato", "Guardo lo schermo…")
-    campo = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or "" if nel_campo else stato.get("campo_cliccato") or ""))
     if nome == "pc_scrivi_testo" and not a.get("sostituisci") and (nel_campo or not stato.get("testo_scritto")) and (
             (a.get("invio") and invio) or _CASELLA_MESSAGGIO.search(campo)):
         # Nella casella del messaggio puo' esserci una bozza lasciata li': partirebbe insieme al testo che l'utente
@@ -4878,11 +4864,7 @@ async def _aspetta_risposta(stato: dict, pc_id: str, a_chi: str, testo: str) -> 
 
 
 # Le risposte del PC che vogliono dire «non fatto» anche se arrivano come riuscite (ok=True).
-_NON_PARTITO = re.compile(r"(?m)^\s*(?:Errore: )?(?:PAUSA|FERMATO|BLOCCATO|NON CLICCATO|NON MANDATO)\b")
-
-
-# Pulsanti che pagano o comprano: il browser di Jack non li clicca mai (arriva fin li' e lascia fare all'utente).
-_PULSANTE_PAGA = pc_pagina.PAGA
+_NON_PARTITO = re.compile(r"(?m)^\s*(?:Errore: )?(?:PAUSA|FERMATO|BLOCCATO|NON CLICCATO|(?:INVIO )?NON PREMUTO|NON FATTO|Quello è un campo password|NON MANDATO)\b")
 
 
 async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict) -> str:
@@ -4890,7 +4872,7 @@ async def _senza_mouse(stato: dict, pc: dict, nome: str, argomenti: dict) -> str
     i loro controlli, e la conferma dell'utente."""
     elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
     if nome == "pc_finestra_usa":
-        if _PULSANTE_PAGA.search(elemento):
+        if permessi_pc.non_paga(argomenti.get("nome"), str(argomenti.get("finestra") or "")):
             return f"NON PREMUTO: «{elemento}» paga o compra, e Jack non lo fa mai: quel clic lo fa l'utente. Diglielo."
         if _PULSANTE_INVIO.search(elemento) or argomenti.get("manda_a"):
             return (f"NON PREMUTO: «{elemento}» manda qualcosa, e da qui non si puo'. Per un messaggio usa pc_messaggio; se no porta "
@@ -4916,7 +4898,7 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
         return (f"Jack su {pc['nome']} e' una versione vecchia, senza il browser di Jack: usa pc_apri e gli altri "
                 "strumenti dello schermo, e di' all'utente che riaprendo Jack per Windows si aggiorna.")
     elemento = _TIPO_ELEMENTO.sub("", str(argomenti.get("nome") or ""))
-    if nome == "pc_browser_clicca" and _PULSANTE_PAGA.search(elemento):
+    if nome == "pc_browser_clicca" and permessi_pc.non_paga(argomenti.get("nome"), chi=gesti_delicati.IL_BROWSER_DI_JACK):
         return (f"NON CLICCATO: «{elemento}» paga o compra, e Jack non lo fa mai. Di' all'utente che e' tutto pronto "
                 f"nella finestra della mano {argomenti.get('mano') or 1} e che il clic per pagare lo fa lui.")
     chi = str(argomenti.get("mano") or 1)
@@ -5110,6 +5092,21 @@ async def _esegui_codice(stato: dict, nome: str, argomenti: dict) -> str:
     return "Strumento sconosciuto."
 
 
+async def _ordine_di_altri(stato: dict, nome: str, argomenti: dict) -> str:
+    """Un'azione che l'utente non ha chiesto, decisa dopo aver letto testi di altri: '' = avanti, se no la frase per Jack."""
+    esito = estranei.ferma(stato, nome, argomenti)
+    if esito != "chiedi":
+        return esito
+    if stato.get("vocale") or _IN_LAVORO.get() or _MANO.get() or _EVENTI.get() is None:
+        return estranei.NON_SUA  # qui nessuno puo' premere il pulsante
+    chat = f"{stato.get('conv_id') or ''}#estraneo#{secrets.token_hex(6)}"  # un «Sempre» non c'e' e non varrebbe
+    if await collegamento_pc.chiedi_consenso(stato["username"], chat, lambda d: _evento("consenso", d), estranei.scheda(nome, argomenti)):
+        estranei.ha_detto_si(stato, nome, argomenti)
+        return ""
+    stato["detto_no"] = True
+    return estranei.DETTO_NO
+
+
 async def _consenso_connettore(stato: dict, dettagli: dict, sempre_ok: bool) -> bool:
     """Pulsante in chat prima di mandare una mail, aggiungere un evento o cambiare qualcosa in un'app collegata.
     sempre_ok = si puo' offrire «Sempre in questa chat» (mai per mail e azioni che cancellano)."""
@@ -5234,6 +5231,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             argomenti.get("query") or argomenti.get("url"), stato.get("chiesto"), stato.get("privata")):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": conoscenti.NON_SI_CERCA})
         return
+    if nome in stato["nomi_attivi"] and nome not in estranei.SUL_PC and (fermo := await _ordine_di_altri(stato, nome, argomenti)):
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": fermo})
+        return
     username = stato["username"]
     prefs = stato["prefs"]
     user_message = stato["user_message"]
@@ -5242,6 +5242,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     def risposta(testo: str) -> None:
         if stato.get("vocale"):
             testo = testo[:2500]  # i servizi rapidi hanno poco spazio
+        testo = estranei.arriva(stato, nome, testo)
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": testo + _fatto_solo_adesso(stato, nome, testo)})
 
     if nome not in stato["nomi_attivi"]:
@@ -5257,8 +5258,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         _ricevuta_da_esito(stato, nome, esito_azione)
     elif nome in connettori_strumenti.NOMI and username:
         stato["riservato"] = True
+        non_sua = estranei.non_chiesta(stato, nome, argomenti)  # la scheda lo dice, e un «Sempre» dato prima non vale
         esito_azione = await connettori_strumenti.esegui(
-            stato, nome, argomenti, lambda dettagli, sempre_ok: _consenso_connettore(stato, dettagli, sempre_ok))
+            stato, nome, argomenti, lambda dettagli, sempre_ok: _consenso_connettore(
+                stato, estranei.segnala(dettagli) if non_sua else dettagli, sempre_ok and not non_sua))
         risposta(esito_azione)
         _ricevuta_da_esito(stato, nome, esito_azione)  # solo dopo il si' del servizio (Gmail, Calendar...)
     elif nome == "elimina_chat" and username:
@@ -5385,11 +5388,13 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             else "Nessun risultato trovato nelle conversazioni passate."
         )
     elif nome == "squadra_avvia" and username:
+        estranei.DETTO.set(estranei.chiesto(stato))  # le mani ricevono una richiesta scritta da Jack: qui le parole dell'utente
         risposta(await squadra.lavora(str(argomenti.get("richiesta") or user_message), username,
                                       stato.get("conv_id", ""), argomenti.get("confermato") in (True, "true")))
     elif nome == "avvia_lavoro_in_sottofondo" and username:
         # Di solito il piano e' gia' letto (nessuna lettura); se manca lo si legge dal database: in un thread.
         gratis, pagato = await asyncio.to_thread(lavori.e_gratis, username), 0
+        estranei.DETTO.set(estranei.chiesto(stato))  # come per la squadra
         try:
             if gratis:  # su Gratis un lavoro costa qualche credito (fa molte chiamate)
                 await asyncio.to_thread(crediti.prenota_messaggio, username, "lavoro", lavori.COSTO_GRATIS)
@@ -5430,6 +5435,9 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
                 raise ValueError(f"ci sono già {compiti.MAX_SORVEGLIANZE} «avvisami se» attivi: eliminane uno prima")
             if ripeti == "ore" and not avvisa_se:
                 ripeti = "giorno"
+            da_fare = buongiorno or bool(avvisa_se) or argomenti.get("esegui") in (True, "true")
+            if da_fare and (no := await sono_io.manca(sul_pc=False)):  # la farebbe ogni giorno, anche per chi e' gia' stato mandato fuori
+                raise ValueError(no)
             testo = compiti.componi(str(argomenti.get("testo") or ""), avvisa_se, buongiorno)
             # «Chiamami tra 2 minuti»: se il modello sceglie il promemoria invece di chiamami, diventa comunque una
             # chiamata (squilla come una telefonata), non una notifica qualsiasi.
@@ -5442,7 +5450,7 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
             p = await asyncio.to_thread(
                 promemoria.crea, username, testo, argomenti.get("quando", ""),
                 ripeti=ripeti or ("giorno" if buongiorno else ""),
-                esegui=buongiorno or bool(avvisa_se) or argomenti.get("esegui") in (True, "true"), fuso=fuso_utente)
+                esegui=da_fare, fuso=fuso_utente)
             p = await asyncio.to_thread(quotidiano.doppione_chiamata, username, p) or p  # mai due chiamate di fila
             avviso = "" if push.qualche_via() and await asyncio.to_thread(push.sottoscrizioni_di, username) else (
                 " Le notifiche non sono attive: l'avviso comparira' dentro Jack quando l'utente lo "

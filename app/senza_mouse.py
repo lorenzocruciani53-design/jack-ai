@@ -11,7 +11,7 @@ import re
 import threading
 import time
 
-from . import dove_app, elementi, insieme, mano, pc_chiudi, posto, turno_schermo
+from . import dove_app, elementi, insieme, mano, pc_chiudi, pc_guardia, pc_pagina, posto, turno_schermo
 from .strato import mac
 
 ASPETTA_PRESSIONE = 4.0   # secondi: certi programmi rispondono solo quando si chiude la finestrella che hanno aperto
@@ -177,8 +177,9 @@ def usa(a: dict) -> str:
     """Preme un pulsante, o scrive in un campo se c'e' «testo»."""
     f = _trova(str(a.get("finestra") or ""))
     zona, voci = _LETTI.get((insieme.chat_adesso(), f["hwnd"]), ((), []))
-    nome = " ".join(elementi._nome_pulito(a.get("nome")).split())[:80]
-    uguali = [e for e in voci if " ".join(e["n"].split())[:80] == nome]
+    piano = lambda t: " ".join(pc_pagina.visibile(t).split())[:80]
+    nome = piano(elementi._nome_pulito(a.get("nome")))
+    uguali = [e for e in voci if piano(e["n"]) == nome]
     try:
         n = int(a.get("numero") or 0)
         scelto = voci[n - 1] if n >= 1 and voci[n - 1] in uguali else None
@@ -192,6 +193,10 @@ def usa(a: dict) -> str:
         raise Errore("Le password le scrive l'utente.")
     if testo is not None and scelto.get("v") and not a.get("sostituisci"):
         testo = scelto["v"] + testo
+    if testo is None:  # premere una riga da qui e' come aprirla col doppio clic
+        pc_guardia.premi(f["hwnd"], scelto, a, doppio=scelto["t"] in ("ListItem", "DataItem", "TreeItem"))
+    else:
+        pc_guardia.imposta(f["hwnd"], scelto, testo, a)
     if posto._davanti() == f["hwnd"]:
         if turno_schermo.un_altro():
             raise Errore("Quella finestra la sta usando un altro lavoro di Jack: riprova appena finisce.")

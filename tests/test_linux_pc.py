@@ -59,6 +59,10 @@ ver(P.nome_di("Mousepad") == "Mousepad mio" and P.nome_di("org.gnome.Calculator"
     and P.nome_di("firefox", "Navigator") == "Firefox", "una finestra si chiama come nel menu", [P.nome_di("Mousepad"), P.nome_di("Google-chrome")])
 ver(P.APP_ITALIANE.get("calcolatrice", "x") == "Calcolatrice" and P.APP_ITALIANE.get("whatsapp", "whatsapp") == "whatsapp", "e «chiudi la calcolatrice» sa quale chiudere")
 ver(P.terminale("Gnome-terminal") and P.terminale("konsole") and not P.terminale("Mousepad"), "riconosce i terminali: li' si incolla in un altro modo")
+veri = ["gnome-terminal-server", "org.gnome.Terminal", "org.gnome.Console", "org.gnome.Ptyxis", "Xfce4-terminal", "Mate-terminal", "Lxterminal", "Qterminal", "Deepin-terminal", "XTerm", "UXTerm", "URxvt", "Tilix", "Terminator", "Alacritty",
+        "org.wezfurlong.wezterm", "com.mitchellh.ghostty", "kitty", "foot", "footclient", "st-256color", "Cool-retro-term", "Guake", "Yakuake", "Tilda", "com.raggesilver.BlackBox", "dev.warp.Warp", "tabby", "Hyper", "org.kde.konsole", "io.elementary.terminal"]
+falsi = ["Foot Locker", "Football Manager", "Studio", "com.jgraph.drawio", "Konsolekalendar", "Terminus Viewer", "Steam", "Hyperspace", "Kittypad", "Riot", "Element", "Gimp", "Tabbycat", "Warpinator", "Rio Grande", "Stellarium", "firefox", "LibreOffice Writer", "org.gnome.TextEditor"]
+ver(not [c for c in veri if not P.terminale(c)] and not [c for c in falsi if P.terminale(c)], "tutti quelli di oggi, e nessun programma che gli somiglia nel nome", ([c for c in veri if not P.terminale(c)], [c for c in falsi if P.terminale(c)]))
 
 # I browser della famiglia di Chrome dicono i loro pulsanti solo se glielo si chiede quando si aprono.
 P._parti = P._parti_vero
@@ -179,8 +183,40 @@ ver(letto[("CheckBox", "Accetto")]["s"] == "non spuntata" and letto[("RadioButto
     "caselle, scelte e pulsanti spenti con le parole di Windows", {k: v["s"] for k, v in letto.items()})
 tutte = [(e["t"], e["n"]) for e in V.interroga(F)["elementi"]]
 ver(tutte.count(("Button", "Menu")) == 1 and tutte.count(("Text", "Un paragrafo lungo")) == 1 and ("Text", "Avanti") not in tutte, "niente doppioni: la scritta dentro un pulsante, il pulsante dentro un pulsante", tutte)
+riga = lambda n, y, *st: Ogg(56, n, (110, y, 300, 24), stati=st, figli=[Ogg(56, n, (110, y, 300, 24))])
+finestra.figli[1].figli += [riga("conti.sh", 420, SCELTO), riga("elenco.txt", 446, SCELTO, CURSORE), riga("foto.jpg", 472)]
+e = [(x["n"], x["s"], x["c"]) for x in V.interroga(F)["elementi"] if x["t"] == "DataItem"]
+ver(e == [("conti.sh", "scelta", False), ("elenco.txt", "scelta", True), ("foto.jpg", "", False)], "le righe scelte di File di GNOME, dove lo dice solo la scatola fuori", e)
+del finestra.figli[1].figli[-3:]
 ver(("Button", "Impostazioni") in tutte and ("Text", "scorso via") not in tutte, "un'icona col suo suggerimento ha un nome, quello scorso via non c'e'", tutte)
 ver(next(e for e in V.interroga(F)["elementi"] if e["n"] == "File").get("b") is True, "le voci della barra dei menu si riconoscono")
+
+# Prima di toccare qualcosa Jack guarda che cosa c'e' davvero li' (pc_guardia.py): dove sta il cursore, e in quel punto dello schermo.
+campo, parola = finestra.figli[1].figli[1], finestra.figli[1].figli[2]
+V._V["cursore"] = None
+chi = V.chi_ha_il_cursore(F)
+ver(chi and chi[0] == {"t": "Edit", "n": "Nome", "p": False, "v": "Verdolini"} and len(chi) > 1 and not any(e["v"] for e in chi[1:]), "chi ha il cursore: il campo, che cosa contiene, e chi lo contiene", chi)
+campo.stati.discard(CURSORE); parola.stati.add(CURSORE)
+chi = V.chi_ha_il_cursore(F)
+ver(chi and chi[0]["n"] == "Password" and chi[0]["p"] and not chi[0]["v"], "il cursore si e' spostato in una password: si sa che lo e', mai che cosa c'e' scritto", chi)
+parola.stati.discard(CURSORE)
+righe_di_comandi = Ogg(23, "Terminale", (100, 100, 600, 500), stati=[ATTIVA], figli=[Ogg(60, "Terminale", (100, 130, 600, 470), testo="utente@pc:~$ ls", stati=[CURSORE, SI_SCRIVE])])
+T7 = {**F, "numero": 7, "titolo": "Terminale"}
+programma.figli.append(righe_di_comandi)
+APERTE[:] = [T7, F]
+V._V["finestre"] = {}
+chi = V.chi_ha_il_cursore(T7)
+ver(chi and chi[0]["n"] == "Terminale" and not chi[0]["v"], "in un terminale non si ripete tutto lo schermo", chi)
+programma.figli.remove(righe_di_comandi)
+APERTE[:] = [F]
+V._V["finestre"] = {}
+ver(V.chi_ha_il_cursore(F) == [], "nessuno ha il cursore: non si sa", V.chi_ha_il_cursore(F))
+campo.stati.add(CURSORE)
+sotto = linux.puntato(150, 320)
+ver(sotto and sotto[0]["n"] == "Avanti" and sotto[0]["t"] == "Button", "in quel punto dello schermo c'e' quel pulsante", sotto)
+ver(linux.puntato(250, 200)[0]["p"] is True and linux.puntato(5000, 5000) == [], "o una password, o niente", (linux.puntato(250, 200), linux.puntato(5000, 5000)))
+APERTE.clear()
+V._V["finestre"] = {}
 
 volante = Ogg(69, "", (300, 300, 180, 80), stati=[ATTIVA], figli=[Ogg(33, "", (300, 300, 180, 80), figli=[voce("Taglia", 300, 304), voce("Incolla", 300, 330)])])
 programma.figli.append(volante)
@@ -228,6 +264,21 @@ APERTE.clear()
 # ------------------------------------------------------------------ i menu che non dicono le loro voci
 from app import foto  # noqa: E402
 foto.prendi = lambda x, y, w, h: Image.new("RGB", (w, h), "#eee")
+# Due foto aperte nello stesso istante: la libreria di X cadeva, e tutto Jack con lei.
+import threading  # noqa: E402
+dentro, insieme = [], []
+
+
+class MssFinto:
+    def __init__(self):
+        dentro.append(1); time.sleep(0.03); insieme.append(len(dentro)); dentro.pop()
+
+
+vero_mss, sys.modules["mss"] = sys.modules.get("mss"), types.SimpleNamespace(MSS=MssFinto)
+fili = [threading.Thread(target=foto._apri_mss) for _ in range(4)]
+[f.start() for f in fili]; [f.join() for f in fili]
+sys.modules.pop("mss"); vero_mss and sys.modules.update(mss=vero_mss)
+ver(insieme == [1] * 4, "lo schermo si apre a uno alla volta", insieme)
 linux.riquadri = lambda: [(500, 200, 220, 90)]
 letture = []
 pc_testo.righe = lambda img: letture.append(1) or [("Annulla", 30, 10, 60, 14), ("Ctrl+Z", 150, 10, 50, 14), ("Copia", 30, 40, 50, 14), ("Copia tutto", 30, 66, 70, 14)]

@@ -138,21 +138,34 @@ def controlli_in_memoria(username: str, con_sid: bool, margine: float = 0.0) -> 
             and (not con_sid or entro <= _revocati.get(username, (0.0,))[0]))
 
 
-def chiudi_tutte(username: str, tranne: str | None = None) -> None:
-    """Chiude ogni sessione aperta fino a adesso, anche di dispositivi mai segnati nell'elenco
-    (tranne `tranne`: il dispositivo da cui si e' appena cambiata la password)."""
+def chiudi_tutte(username: str, tranne: str | None = None, era: str | None = None) -> int:
+    """Chiude ogni sessione aperta fino a adesso, anche di dispositivi mai segnati nell'elenco. Resta solo `tranne`: il
+    dispositivo da cui si e' appena cambiata la password, con l'identificativo che ha da adesso in poi. `era` e' quello che
+    aveva prima, e non vale piu' nemmeno lui: chi ha copiato il suo cookie ha lo stesso identificativo, e restava dentro.
+    La sua voce nell'elenco passa al nuovo. Ritorna quanti altri dispositivi c'erano."""
     adesso = time.time()
+    altri: list[int] = []
+
+    def suo(voci: dict) -> dict:
+        voce = voci.get(era) or voci.get(tranne) if tranne else None
+        return {tranne: voce} if voce else {}
 
     def metti(d: dict) -> None:
-        d.update({"_sessioni_chiuse_fino": adesso, "_sessione_salva": tranne or ""})
-        d["_dispositivi"] = {k: v for k, v in (d.get("_dispositivi") or {}).items() if tranne and k == tranne}
+        voci = d.get("_dispositivi") or {}
+        altri.append(sum(k not in (tranne, era) for k in voci))
+        # Anche per nome, oltre che per l'ora: un cookie rinnovato proprio in questo istante avrebbe l'ora di dopo.
+        via = [k for k in dict.fromkeys([*voci, era]) if k and k != tranne]
+        d["_revocati"] = ([x for x in d.get("_revocati") or [] if x not in via] + via)[-100:]
+        d.update({"_sessioni_chiuse_fino": adesso, "_sessione_salva": tranne or "", "_dispositivi": suo(voci)})
 
     preferenze.aggiorna_interni(username, metti)
     _chiuse.pop(username, None)
+    _revocati.pop(username, None)
     with _serratura_sospeso:  # i battiti non ancora salvati dei dispositivi chiusi non li rimettono nell'elenco
         voce = _IN_SOSPESO.get(username)
         if voce:
-            voce["dispositivi"] = {k: v for k, v in voce["dispositivi"].items() if tranne and k == tranne}
+            voce["dispositivi"] = suo(voce["dispositivi"])
+    return altri[-1]
 
 
 # Il «battito» dell'app aperta arriva una volta al minuto da ogni dispositivo. Prima ogni battito riscriveva la riga

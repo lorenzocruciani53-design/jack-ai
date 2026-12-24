@@ -39,9 +39,9 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import insieme
+from . import gesti_delicati, insieme, pc_git
 
-VERSIONE = "15"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
+VERSIONE = "16"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), editor (voci, avvia); 4: spazio;
 #                 5: impostazioni del PC (luminosita', volume...) e comandi fuori dalla cartella;
 #                 6: finestre gia' aperte, profili del browser, input ai programmi;
 #                 7: app trovate come una persona (dove_app), elenco aggiornato dopo ogni azione, testi e campi
@@ -56,6 +56,9 @@ VERSIONE = "15"  # 2: anteprima e modifiche; 3: schermo (Jack e telefono), edito
 #                     (schermo_qualita) e i disegni salvati e rinominati (salva_disegni)
 #                 14: dopo ogni gesto il PC dice se ha funzionato (riscontro.py), e cerca cio' che Jack si aspettava
 #                 15: lo stesso nel browser di Jack, che adesso vede e usa tutta la pagina (pc_pagina.py)
+#                 16: prima di un gesto guarda la finestra vera (pc_guardia.py): un comando in un terminale o un programma da
+#                     avviare tornano indietro con «permesso», e il server chiede all'utente; lo stesso per i programmi che
+#                     un progetto fa partire da git (pc_git.py: «git_avvia»)
 MAX_LETTURA = 400_000        # byte: oltre si legge a pezzi (righe da/a)
 MAX_SCRITTURA = 2_000_000
 MAX_USCITA = 20_000          # caratteri dell'uscita di un comando
@@ -111,10 +114,19 @@ def _di_sistema(p: Path) -> bool:
     return False
 
 
+def _non_fuori_casa(percorso: str) -> None:
+    """Gia' solo guardare una cartella di rete fa bussare Windows a quel computer con le credenziali dell'utente: va bene il NAS di casa,
+    non un indirizzo su internet."""
+    if gesti_delicati.rete_sconosciuta(os.path.expanduser(str(percorso or "").strip())):
+        raise ErrorePC("Quella cartella e' su un computer fuori dalla rete di casa: Jack non la apre. Se serve, chiedi all'utente di copiarla "
+                       "sul PC.")
+
+
 def radice_valida(cartella: str) -> Path:
     """La cartella di lavoro di una sessione, controllata."""
     if not cartella or not str(cartella).strip():
         raise ErrorePC("Scegli una cartella in cui lavorare.")
+    _non_fuori_casa(cartella)
     try:
         p = Path(os.path.expanduser(str(cartella).strip())).resolve()
     except OSError:
@@ -148,6 +160,8 @@ def risolvi(radice: Path, percorso: str, deve_esistere: bool = True) -> Path:
     testo = str(percorso or "").strip().replace("\\", "/")
     if testo in ("", ".", "./"):
         p = radice
+    elif testo.startswith("//") and not testo.lower().startswith(radice.as_posix().lower() + "/") and testo.lower() != radice.as_posix().lower():
+        raise ErrorePC(f"{percorso} e' fuori dalla cartella della sessione: li' non posso andare.")  # prima di andare a guardare
     else:
         candidato = Path(testo)
         p = (candidato if candidato.is_absolute() else radice / candidato).resolve()
@@ -233,6 +247,7 @@ def cartelle(percorso: str = "") -> dict:
     """Per scegliere la cartella di una sessione: solo i nomi delle sottocartelle, mai i file."""
     if not percorso:
         return {"percorso": "", "su": None, "cartelle": scorciatoie(), "valida": False, "motivo": ""}
+    _non_fuori_casa(percorso)
     try:
         p = Path(os.path.expanduser(percorso)).resolve()
     except OSError:
@@ -1008,17 +1023,28 @@ def _mai_sul_pc(testo: str, radice: Path | None = None) -> None:
                        "contiene). Cancella solo la sottocartella che serve.")
 
 
-def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", segno: str = "") -> str:
-    """segno: chi lo chiede lo riconosce cosi', per fermare solo questo (ferma_comandi)."""
+def _programmi_di_git(radice: Path, testo: str) -> None:
+    """Un progetto che fa partire programmi suoi da git: decide l'utente (il server glielo chiede e rimanda con «git_ok»)."""
+    trovati = pc_git.programmi(testo, radice)
+    if trovati:
+        raise ErrorePC("NON FATTO: le impostazioni di git di questo progetto fanno partire altri programmi (" + "; ".join(trovati)
+                       + "). Chiedi all'utente se li conosce.", git_avvia=trovati)
+
+
+def comando(radice: Path, testo: str, secondi: int = 60, ingresso: str = "", segno: str = "", git_ok: bool = False) -> str:
+    """segno: chi lo chiede lo riconosce cosi', per fermare solo questo (ferma_comandi). git_ok: l'utente ha gia' detto di si' ai
+    programmi che questo progetto fa partire da git."""
     testo = (testo or "").strip()
     if not testo:
         raise ErrorePC("Comando vuoto.")
     _mai_sul_pc(testo, radice)
+    if not git_ok:
+        _programmi_di_git(radice, testo)
     secondi = max(5, min(int(secondi or 60), TEMPO_COMANDO))
     opzioni: dict = {}
     if os.name == "nt":
         opzioni["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "NO_COLOR": "1", "CI": "1"}
+    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "NO_COLOR": "1", "CI": "1", **pc_git.ambiente(testo, radice)}
     inizio = time.time()
     try:
         # «ingresso»: le risposte che l'utente scriverebbe (per provare davvero un programma che chiede input).
@@ -1117,14 +1143,16 @@ def _uccidi_albero(p: subprocess.Popen) -> None:
         p.kill()
 
 
-def avvia(radice: Path, testo: str) -> str:
+def avvia(radice: Path, testo: str, git_ok: bool = False) -> str:
     """Avvia un programma in una finestra sua (giochi, finestre, server): non si aspetta che finisca.
     L'uscita la vede l'utente in quella finestra (o dal telefono, in «Schermo»)."""
     testo = (testo or "").strip()
     if not testo:
         raise ErrorePC("Comando vuoto.")
     _mai_sul_pc(testo, radice)
-    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    if not git_ok:
+        _programmi_di_git(radice, testo)
+    ambiente = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", **pc_git.ambiente(testo, radice)}
     if os.name == "nt":
         # Una finestra del terminale che resta aperta alla fine, per leggere errori e risultati.
         subprocess.Popen(f'cmd /k "{testo}"', cwd=str(radice), env=ambiente,
@@ -1355,7 +1383,7 @@ def _esegui(azione: str, a: dict, chi: insieme.Chi | None) -> dict:
         if azione == "comando_pc":
             # Un comando sul PC fuori da una cartella di progetto: parte dalla cartella dell'utente.
             return {"ok": True, "testo": comando(_casa(), str(a.get("comando") or ""), int(a.get("secondi") or 60),
-                                                 segno=str(a.get("segno") or ""))}
+                                                 segno=str(a.get("segno") or ""), git_ok=bool(a.get("git_ok")))}
         if azione.startswith("browser_"):
             from . import pc_browser  # il browser di Jack, comandato da dentro (niente mouse vero)
             return pc_browser.esegui(azione, a)
@@ -1402,9 +1430,9 @@ def _esegui(azione: str, a: dict, chi: insieme.Chi | None) -> dict:
             return {"ok": True, **riporta(radice, percorso, float(a.get("da") or 0), chi, bool(a.get("forza")))}
         if azione == "comando":
             return {"ok": True, "testo": comando(radice, str(a.get("comando") or ""), int(a.get("secondi") or 60),
-                                                 str(a.get("ingresso") or ""), str(a.get("segno") or ""))}
+                                                 str(a.get("ingresso") or ""), str(a.get("segno") or ""), bool(a.get("git_ok")))}
         if azione == "avvia":
-            return {"ok": True, "testo": avvia(radice, str(a.get("comando") or ""))}
+            return {"ok": True, "testo": avvia(radice, str(a.get("comando") or ""), bool(a.get("git_ok")))}
         if azione == "voci":
             return {"ok": True, "voci": voci(radice, percorso)}
         return {"ok": False, "errore": "Azione sconosciuta."}

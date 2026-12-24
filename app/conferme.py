@@ -153,26 +153,27 @@ def quando(momento: datetime | None = None) -> str:
     return f"{m.day} {mesi[m.month - 1]} {m.year} alle {m.strftime('%H:%M')}"
 
 
-def _cosa_fare(base: str) -> str:
+def cosa_fare(base: str) -> str:
     supporto = config.SUPPORTO_EMAIL
     scrivi = f" e scrivici a {email_sender.sicuro(supporto)}" if supporto else ""
     return (f'Se non sei stato tu, <a href="{base}/password-dimenticata">scegli subito una password nuova</a>'
-            f"{scrivi}: chi ha cambiato la password viene scollegato.")
+            f"{scrivi}: chiunque sia entrato viene scollegato.")
 
 
 def avvisa(username: str, tipo: str, base: str = "", dettaglio: str = "", a: str = "") -> None:
     """Manda in sottofondo l'avviso di sicurezza. tipo: password, email-cambiata (a: la vecchia email),
-    due-passaggi-acceso, due-passaggi-spento, accesso (dettaglio: il dispositivo), eliminato (a: l'email)."""
+    due-passaggi-acceso, due-passaggi-spento, accesso (dettaglio: il dispositivo), eliminato (a: l'email), codici-sbagliati,
+    collegato (dettaglio: Google, Apple o Alexa)."""
     if not email_sender.servizio_configurato():
         return
     base = (base or config.SITE_URL).rstrip("/")
     ora = quando()
-    cosa_fare = _cosa_fare(base)
+    se_no = cosa_fare(base)
     s = email_sender.sicuro
     testi = {
         "password": ("La password è stata cambiata", "Password cambiata",
                      f"La password del tuo account Jack è stata cambiata il {ora}. Gli altri dispositivi collegati "
-                     "sono stati scollegati.", cosa_fare),
+                     "sono stati scollegati.", se_no),
         "email-cambiata": ("L'email del tuo account è cambiata", "Email cambiata",
                            f"Dal {ora} il tuo account Jack usa l'email <strong>{s(dettaglio)}</strong>: a questo "
                            "indirizzo non arriveranno più messaggi di Jack.",
@@ -180,13 +181,22 @@ def avvisa(username: str, tipo: str, base: str = "", dettaglio: str = "", a: str
                            + (f" o a {s(config.SUPPORTO_EMAIL)}" if config.SUPPORTO_EMAIL else "") + "."),
         "due-passaggi-acceso": ("Verifica in due passaggi accesa", "Verifica in due passaggi accesa",
                                 f"Il {ora} hai acceso la verifica in due passaggi: per entrare servirà anche il codice "
-                                "dell'app. Tieni al sicuro i codici di riserva.", cosa_fare),
+                                "dell'app. Tieni al sicuro i codici di riserva.", se_no),
         "due-passaggi-spento": ("Verifica in due passaggi spenta", "Verifica in due passaggi spenta",
-                                f"Il {ora} la verifica in due passaggi del tuo account è stata spenta.", cosa_fare),
+                                f"Il {ora} la verifica in due passaggi del tuo account è stata spenta.", se_no),
         "accesso": ("Nuovo accesso al tuo account", "Nuovo accesso",
                     f"Il {ora} qualcuno è entrato nel tuo account Jack da <strong>{s(dettaglio or 'un dispositivo')}"
                     "</strong>. Se eri tu, non devi fare niente.",
-                    _cosa_fare(base) + " Puoi scollegare i dispositivi in Impostazioni › Privacy e sicurezza."),
+                    se_no + " Puoi scollegare i dispositivi in Impostazioni › Privacy e sicurezza."),
+        "codici-sbagliati": ("Qualcuno sta provando a entrare nel tuo account", "Codici sbagliati",
+                             f"Il {ora} qualcuno ha superato il primo passaggio per entrare nel tuo account Jack (la "
+                             "password, o l'accesso con Google) e poi ha sbagliato il codice cinque volte. Non è entrato: "
+                             "per qualche minuto nessun codice vale.", se_no),
+        "collegato": (f"{dettaglio} è collegato al tuo account", f"{s(dettaglio)} collegato",
+                      f"Il {ora} <strong>{s(dettaglio)}</strong> è stato collegato al tuo account Jack: da ora si può "
+                      + ("parlare con Jack anche da lì." if dettaglio == "Alexa" else "entrare anche così."),
+                      se_no + " Poi scollegalo in Impostazioni › "
+                      + ("Connettori." if dettaglio == "Alexa" else "Account.")),
         "eliminato": ("Il tuo account è stato eliminato", "Account eliminato",
                       f"Il {ora} il tuo account Jack è stato eliminato, con chat, memoria, progetti e impostazioni. "
                       "Se avevi un abbonamento è stato fermato: non ti verrà addebitato più niente.",

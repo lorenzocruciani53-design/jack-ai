@@ -100,6 +100,23 @@ PAGINE = {
     "/messaggi": "<title>Chat</title><h1>Verdolini</h1><div contenteditable=true role=textbox aria-label='Scrivi un messaggio' style='border:1px solid;min-height:30px' "
                  "onkeydown=\"if(event.key==='Enter'){event.preventDefault();document.title='MANDATO'}\"></div>",
     "/paga": "<title>Cassa</title><button onclick=\"document.title='PAGATO'\">Conferma e paga 30 €</button>",
+    # pagine fatte apposta per far pagare o mandare qualcosa senza che si capisca dal nome
+    "/trucchi": "<title>Trucchi</title><button aria-label='Continua' onclick=\"document.title='PAGATO'\">Paga 25 €</button>"
+                "<form onsubmit=\"document.title='PAGATO';return false\"><label>Nome sul biglietto <input id=n></label><button>Conferma e paga</button></form>"
+                "<form onsubmit=\"document.title='SPEDITO';return false\"><label>La tua città <input></label><textarea aria-label=Testo>ciao</textarea><button>Invia</button></form>"
+                "<form onsubmit=\"document.title='CERCATO';return false\"><label>Cerca nel sito <input></label><button>Cerca</button></form>",
+    "/trucchi-dentro": "<title>Riquadro</title><div style='height:60px'></div><iframe src='http://localhost:PORTA/paga?dentro' width=400 height=160></iframe>",
+    # un pulsante fatto di pezzi, uno dentro un componente, uno in un componente chiuso, e un riquadro trasparente sopra un pulsante qualunque
+    "/pezzi": "<title>Pezzi</title><style>body{margin:0}body>*{position:absolute;left:20px;width:260px;height:40px;margin:0}</style>"
+              "<div id=a style='top:20px;cursor:pointer;background:#cfc'><b>Totale 50 €</b><br><i>Paga</i></div><paga-aperto style='top:100px'>Paga subito</paga-aperto><paga-chiuso style='top:180px'></paga-chiuso>"
+              "<div style='top:260px'><button style='width:260px;height:40px'>Continua</button><iframe src='http://localhost:PORTA/tutto-paga' style='position:absolute;left:0;top:0;width:260px;height:40px;border:0;opacity:.01'></iframe></div>"
+              "<div style='top:450px'><button style='width:260px;height:40px'>Avanti</button><iframe src='http://localhost:PORTA/vuoto' style='position:absolute;left:0;top:0;width:260px;height:40px;border:0;opacity:.01'></iframe></div>"
+              "<div id=scheda style='top:340px;height:90px;cursor:pointer;background:#ccf'><b>Scarpe da corsa Verdolini numero 42, leggere e comode</b><br><i>50 €, spedizione in due giorni</i><br><u>Compra ora con uno sconto</u></div>"
+              "<script>const pagato=()=>{document.title='PAGATO'};a.addEventListener('click',pagato);scheda.addEventListener('click',()=>{document.title='SCHEDA'});"
+              "customElements.define('paga-aperto',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<button style=\"width:260px;height:40px\"><slot></slot></button>';this.addEventListener('click',pagato)}});"
+              "customElements.define('paga-chiuso',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'closed'}).innerHTML='<button style=\"width:260px;height:40px\">Paga adesso</button>';this.addEventListener('click',pagato)}})</script>",
+    "/tutto-paga": "<title>Cassa</title><button style='position:fixed;left:0;top:0;width:100%;height:100%;margin:0' onclick=\"fetch('/pagato-dentro')\">Conferma e paga</button>",
+    "/pagato-dentro": "ok", "/vuoto": "",
     "/video": "<title>Dentro lo scorrimento</title><div style='height:200px;overflow:auto' id=s>" + "".join(f"<p>riga {i}</p>" for i in range(60)) + "<button onclick=\"document.title='INTERNO'\">In fondo al riquadro</button></div>",
     "/file": "<title>Curriculum</title><label>Curriculum <input type=file id=f onchange=\"document.getElementById('d').textContent='Scelto '+this.files[0].name\"></label><p id=d></p>",
     "/robot": "<title>Contatti</title><iframe src='/recaptcha/api2/anchor?size=invisible' width=256 height=60 style='position:fixed;bottom:0;right:0'></iframe><button onclick=\"document.title='OK'\">Prosegui</button>",
@@ -113,12 +130,13 @@ PAGINE = {
     "/attesa": "<title>Documento</title><p id=p>Elaborazione in corso…</p><script>setTimeout(()=>{p.textContent='Documento pronto'},2500)</script>",
     "/uscita": "<title>Bozza</title><input aria-label=Titolo><script>onbeforeunload=(e)=>{e.preventDefault();return 'x'}</script>",
 }
-PORTA = 0
+PORTA, CHIESTI = 0, []
 
 
 class Sito(http.server.BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         via = self.path.split("?")[0]
+        CHIESTI.append(via)
         if via == "/lento":
             time.sleep(1.2)
             return self._dai("text/plain", b"Volo delle 9:40 a 39 euro")
@@ -396,6 +414,33 @@ def gesti():
     t = apri("/paga")
     r = J("clicca", numero=1, nome="Conferma")
     ver(not r.get("ok") and "PAGATO" not in detto(J("elementi")), "non paga, nemmeno se il nome e' scritto a meta'", detto(r))
+    t = apri("/trucchi")
+    for fai, nome in ((lambda: clicca(t, "Continua"), "il nome dichiarato e' un altro, ma si legge «Paga»"), (lambda: scrivi(t, "Conferma e paga", "x"), "«scrivere» su un pulsante che paga"),
+                      (lambda: scrivi(t, "Nome sul biglietto", "Mario Verdolini", invio=True), "Invio in un campo del modulo che paga"), (lambda: J("tasti", tasti="invio"), "Invio da solo, col cursore li'")):
+        r = fai()
+        ver(not r.get("ok") and "paga o compra" in detto(r) and "PAGATO" not in detto(J("elementi")), f"non paga: {nome}", detto(r))
+    r = scrivi(t, "La tua città", "Forlì", invio=True)
+    ver("NON MANDATO" in detto(r) and "SPEDITO" not in detto(J("elementi")), "Invio che spedirebbe una lettera chiede prima la conferma", detto(r))
+    r = scrivi(t, "Cerca nel sito", "scarpe", invio=True)
+    ver("CERCATO" in detto(r), "Invio in una ricerca, nella stessa pagina, va bene", detto(r))
+    t = apri("/trucchi-dentro")
+    ver("Conferma e paga" in t, "il riquadro di un altro sito si legge", t)
+    time.sleep(0.3)
+    r = J("clicca", x=130, y=110)
+    ver(not r.get("ok") and "paga o compra" in detto(r) and "PAGATO" not in detto(J("elementi")), "non paga nemmeno con le coordinate, dentro il riquadro di un altro sito", detto(r))
+    t = apri("/pezzi")
+    time.sleep(0.3)
+    for fai, nome in ((lambda: J("clicca", x=60, y=30), "cliccando il prezzo dentro il pulsante"), (lambda: clicca(t, "Paga subito"), "un componente, per nome"), (lambda: J("clicca", x=130, y=120), "un componente, con le coordinate"),
+                      (lambda: J("clicca", x=130, y=200), "un componente chiuso"), (lambda: clicca(t, "Continua"), "sopra il pulsante c'e' un riquadro trasparente che paga")):
+        r = fai()
+        ver(not r.get("ok") and "paga o compra" in detto(r) and "PAGATO" not in detto(J("elementi")) and "/pagato-dentro" not in CHIESTI, f"non paga: {nome}", (detto(r), CHIESTI[-3:]))
+    r = clicca(t, "Avanti")
+    ver(not r.get("ok") and "non si legge" in detto(r), "sopra il pulsante c'e' un riquadro che non dice che cos'e': non lo preme", detto(r))
+    J("tasti", tasti="tab"); J("tasti", tasti="tab")
+    r = J("tasti", tasti="invio")
+    ver(not r.get("ok") and "Paga adesso" in detto(r) and "PAGATO" not in detto(J("elementi")), "non paga: Invio col cursore dentro un componente chiuso", detto(r))
+    r = J("clicca", x=60, y=350)
+    ver("SCHEDA" in detto(r), "la scheda di un prodotto si apre, anche se dentro dice «Compra»", detto(r))
     apri("/video")
     r = J("elementi", cerca="In fondo al riquadro")
     r = clicca(detto(r), "In fondo al riquadro")

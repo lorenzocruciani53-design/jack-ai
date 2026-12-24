@@ -341,6 +341,32 @@ try:
                     "firma buona: Jack.exe nuovo al posto del vecchio", lanciati)
                 ver(impronta_prima is not None and jw.impronta_programma() not in (None, impronta_prima),
                     "…e il sottofondo se ne accorge (il programma sul disco e' cambiato)")
+                # Un Jack di prima resta firmato per sempre: chi lo ripubblicasse non lo rimette qui.
+                jw.versione_mia = lambda: NUOVA
+                jw.AGGIORNAMENTO.clear()
+                richieste.clear()
+                jw.urllib.request.urlopen = rete({"/versione.txt": VECCHIA.encode(), "/Jack.exe.firma": firma_di(VECCHIA), "/Jack.exe": nuovo_exe})
+                jw.aggiorna_da_solo()
+                ver(jw._passate() == [VECCHIA] and richieste == [f"{jw.RILASCIO}/versione.txt"] and not jw.AGGIORNAMENTO.get("pronto")
+                    and jw.impronta_firmata() == "", "una versione gia' avuta e cambiata non torna, anche se firmata", (jw._passate(), richieste))
+                # Accesso da lontano: chi gira come amministratore installa solo il Jack.exe con quell'impronta.
+                partiti, vero_ammin = [], jw._come_amministratore
+                jw._come_amministratore = lambda script, attesa=0: partiti.append(script) or 0
+                giusta = hashlib.sha256(nuovo_exe).hexdigest()
+                try:
+                    for dati, frase in (({}, "niente rete"), ({"/versione.txt": b"c" * 40, "/Jack.exe": nuovo_exe}, "non firmato"),
+                                        ({"/versione.txt": b"c" * 40, "/Jack.exe.firma": firma_di("c" * 40), "/Jack.exe": nuovo_exe + b"x"}, "cambiato dopo la firma")):
+                        jw.urllib.request.urlopen = rete(dati)
+                        detto = jw.accesso_da_lontano(True)
+                        ver(not partiti and "non acceso" in detto and not (PROVA / "pc" / "accesso_attivo").exists(), f"accesso da lontano, Jack.exe {frase}: non si chiede nemmeno il permesso", detto)
+                    jw.urllib.request.urlopen = rete({"/versione.txt": b"c" * 40, "/Jack.exe.firma": firma_di("c" * 40), "/Jack.exe": nuovo_exe})
+                    jw.accesso_da_lontano(True)
+                    ver(len(partiti) == 1 and f"-ne '{giusta}'" in partiti[0], "firmato: l'amministratore riceve l'impronta da ritrovare")
+                    richieste.clear()
+                    jw.urllib.request.urlopen = rete({"/versione.txt": NUOVA.encode(), "/Jack.exe.firma": firma_di(NUOVA)})
+                    ver(jw.impronta_firmata() == giusta and not any(r.endswith("/Jack.exe") for r in richieste), "se e' il Jack gia' aperto non lo riscarica", richieste)
+                finally:
+                    jw._come_amministratore = vero_ammin
             else:
                 print("OK   (senza la libreria delle firme: la prova con la firma buona si salta)")
         else:
@@ -350,6 +376,16 @@ try:
         jw.sys, jw.MAC, jw.COMPILATO, jw.versione_mia, jw.tipi_mac = sys_vero, mac_era, compilato_era, versione_vera, tipi_veri
         jw.subprocess.Popen, jw.CHIAVE_AGGIORNAMENTI = popen_vero, chiave_vera
         jw.AGGIORNAMENTO.clear()
+
+    if os.name == "nt":  # il pezzo che gira come amministratore, provato davvero (senza essere amministratori)
+        scaricato = PROVA / "JackAccesso.exe.nuovo"
+        for impronta, atteso in ((hashlib.sha256(b"MZ giusto").hexdigest(), True), (hashlib.sha256(b"MZ altro").hexdigest(), False), ("", False)):
+            scaricato.write_bytes(b"MZ giusto")
+            controllo = re.search(r"\$i = .*?throw 'non firmato' \}; ", jw.script_accesso(True, PROVA, impronta)).group(0)
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                                f"$ErrorActionPreference = 'Stop'; $e = '{PROVA / 'JackAccesso.exe'}'; {controllo} 'si installa'"], capture_output=True, text=True, timeout=60)
+            ver(("si installa" in r.stdout and r.returncode == 0 and scaricato.exists()) == atteso and (atteso or not scaricato.exists()),
+                f"in PowerShell: impronta {'giusta, si installa' if atteso else 'diversa o che manca, si butta'}", (r.returncode, r.stdout, r.stderr[:300]))
 
     # ------------------------------------------------------------------ chi viene acceso da un altro Jack.exe usa i suoi file
     ver("PYINSTALLER_RESET_ENVIRONMENT" not in os.environ, "la richiesta «parti per conto tuo» vale solo per chi la riceve")
@@ -665,6 +701,9 @@ try:
         ver(re.search(r"uses: softprops/action-gh-release@[0-9a-f]{40}\s", testo) and "action-gh-release@v" not in testo,
             f"build {nome}: l'azione che pubblica e' fissata a una versione esatta")
     w, m, l, a = flussi["windows"], flussi["mac"], flussi["linux"], flussi["android"]
+    difese = ("pc_guardia", "gesti_delicati", "chi_paga", "parole_pc", "pc_git", "pacchetti_noti", "permessi_code", "pc_pagina", "pc_browser")
+    ver(all(f'- "app/{x}.py"' in t for t in (w, m, l) for x in difese), "le build ripartono anche quando cambia solo una difesa del PC",
+        [(n, x) for n, t in flussi.items() if n != "android" for x in difese if f'- "app/{x}.py"' not in t])
     ver(w.index("Compila Jack.exe") < w.index('-ArgumentList "--prova"') < w.index("Firma Jack.exe") < w.index("softprops/action-gh-release@")
         and "throw" in w and "JACK_PROVA_ESITO" in w, "build Windows: Jack.exe si prova prima di firmarlo e pubblicarlo")
     ver(all(re.search(rf"\b{p}==\d", w) for p in ("pywebview", "websockets", "mss", "pillow", "pyautogui", "comtypes", "pystray", "cryptography")),

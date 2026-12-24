@@ -693,9 +693,23 @@
       // Nell'app Android Google si apre in Chrome, dove Jack non sa chi sei: collegarlo si fa dal sito.
       righe.push(ui.riga("Google", "Per collegarlo apri Jack dal browser, in Impostazioni › Account."));
     } else if (a.google_attivo) {
-      righe.push(ui.riga("Google", "Entra con un tocco", h("a", { class: "imp-btn", href: "/auth/google?collega=1" }, "Collega")));
+      righe.push(ui.riga("Google", "Entra con un tocco", ui.bottone("Collega", collegaGoogle)));
     }
     return righe;
+  }
+
+  // Da lì in poi si entra anche con quel Google: lo decide solo chi sa la password.
+  async function collegaGoogle() {
+    let vai = "";
+    const ok = await modalePassword({
+      titolo: "Collega Google", testo: "Scrivi la password di Jack: poi scegli l'account Google.",
+      azione: async (password) => {
+        const r = await chiama("/api/collega-accesso", { json: { fornitore: "google", password } });
+        vai = r.dati?.vai || "";
+        return r.ok ? null : r.errore;
+      },
+    });
+    if (ok && vai) location.href = vai;
   }
 
   // Nuova email: prima il codice a quella di adesso, poi il link a quella nuova. nota: dove scrivere «in attesa».

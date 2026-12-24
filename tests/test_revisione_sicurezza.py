@@ -38,6 +38,9 @@ users.registra("lucia", "lucia@example.com", "password123", confermata=True)
 token = users.nuova_conferma("lucia", "lucia.nuova@examle.com")  # scritta male: la riceve uno sconosciuto
 sconosciuto = TestClient(main.app, follow_redirects=False)
 r = sconosciuto.get(f"/conferma/{token}")
+chk("aperto da chi non e' dentro, il link del cambio prima chiede", r.status_code == 200 and "Vuoi usare questa email per Jack?" in r.text
+    and (users.ottieni_utente("lucia") or {}).get("email") == "lucia@example.com", r.status_code)
+r = sconosciuto.post(f"/conferma/{token}/scelta", data={"scelta": "si"})
 chk("il link del cambio non fa entrare", r.status_code == 303 and "email-cambiata" in r.headers.get("location", "")
     and sconosciuto.get("/api/whoami").status_code == 401, (r.status_code, r.headers.get("location")))
 chk("l'email nuova risulta confermata", (users.ottieni_utente("lucia") or {}).get("email") == "lucia.nuova@examle.com")

@@ -12,7 +12,7 @@ import httpx
 from pathlib import Path
 from fastapi import Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as ErroreHttp
@@ -581,6 +581,19 @@ async def _pagina_non_trovata(request: Request, exc: ErroreHttp):
     return await http_exception_handler(request, exc)
 
 
+@app.exception_handler(Exception)
+async def _non_e_andata(request: Request, exc: Exception):
+    """Il database che non risponde, o un errore nostro, mentre una persona apre una pagina o preme un pulsante (il link di un'email, il
+    «Sì, sono io»): cosa fare, non «Internal Server Error». Nei log l'errore resta com'era. Le chiamate dell'app, come sempre."""
+    if ("text/html" in request.headers.get("accept", "") and not f"{request.url.path}/".startswith(_SENZA_PAGINA)
+            and not (config.HOST_APP and request.url.hostname == config.HOST_APP)):
+        from .web_comune import pagina_piccola
+        risposta = pagina_piccola("Riprova tra un attimo", '<p class="a-sotto">Non sono riuscito a finire. Torna indietro e riprova.</p>')
+        risposta.status_code = 500
+        return risposta
+    return PlainTextResponse("Internal Server Error", status_code=500)
+
+
 @app.middleware("http")
 async def _trasloco(request: Request, call_next):
     """Sul server vecchio (JACK_TRASLOCO impostato) le pagine aperte dal browser passano al server nuovo."""
@@ -592,14 +605,9 @@ async def _trasloco(request: Request, call_next):
 
 
 @app.get("/trasloco", include_in_schema=False)
-def _arrivo_dal_trasloco(request: Request, t: str = "", vai: str = "/chat"):
-    """Sul server nuovo: chi arriva dal vecchio entra gia' dentro, dove stava."""
-    from . import auth
-    risposta = RedirectResponse(trasloco.percorso_sicuro(vai), status_code=303)
-    sessione = trasloco.leggi_biglietto(t)
-    if sessione and auth.read_session(sessione):
-        risposta.set_cookie(auth.COOKIE_NAME, sessione, max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
-    return risposta
+def _arrivo_dal_trasloco(vai: str = "/chat"):
+    """Sul server nuovo: chi arriva dal vecchio va dove stava. L'accesso portato nell'indirizzo («t») non si guarda (trasloco.py)."""
+    return RedirectResponse(trasloco.percorso_sicuro(vai), status_code=303)
 
 
 @app.middleware("http")
@@ -659,8 +667,9 @@ async def _ciclo_promemoria() -> None:
 
 async def _esegui_attivita(p: dict) -> None:
     """All'ora stabilita Jack fa il lavoro richiesto e lo lascia in una chat nuova (mai sul computer)."""
-    from . import compiti
+    from . import compiti, sono_io
     user, richiesta = p["username"], promemoria.da_eseguire(p)
+    sono_io.DA_SOLO.set((user, ""))
     ripresa = lavori.da_riprendere(richiesta)
     if ripresa:  # un lavoro in sottofondo interrotto da un riavvio del server: riparte
         try:

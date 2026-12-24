@@ -18,6 +18,7 @@ Solo libreria standard + websockets: finisce anche dentro Jack.exe.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import socket
@@ -329,15 +330,15 @@ def salva_config(server: str, codice: str) -> None:
         dati["codice_cifrato"] = base64.b64encode(cifrato).decode()
     else:
         dati["codice"] = codice
-    f.write_text(json.dumps(dati), encoding="utf-8")
+    # Fuori da Windows il file nasce gia' solo del proprietario: mai leggibile dagli altri, neanche per un attimo.
+    with open(f, "w", encoding="utf-8", opener=lambda p, modo: os.open(p, modo, 0o600)) as scritto:
+        if os.name != "nt":
+            with contextlib.suppress(OSError):  # certi dischi non hanno i permessi
+                os.fchmod(scritto.fileno(), 0o600)  # se c'era gia', con permessi piu' larghi
+        scritto.write(json.dumps(dati))
     # Due salvataggi nello stesso istante lasciano al file la stessa data: senza questo leggi_config darebbe
     # ancora il collegamento di prima (lo si e' visto nelle prove, una volta su due).
     _LETTA.update(chiave=None, dati=None)
-    if os.name != "nt":
-        try:
-            os.chmod(f, 0o600)
-        except OSError:
-            pass
 
 
 def togli_config() -> None:

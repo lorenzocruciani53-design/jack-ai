@@ -271,6 +271,64 @@ try:
     giu = [e for e in EVENTI if e.get("tipo") == "kCGEventLeftMouseDown"]
     chk("pc_clicca_elemento clicca al centro del pulsante", r.get("ok") and giu and giu[-1]["punto"] == (940.0, 752.0), (r, giu))
 
+    # ------------------------------------------------------------ i file nel Finder: prima di aprirli Jack guarda quali sono davvero
+    from app import pc_guardia as G
+    icona = lambda nome, dove, **k: El(AXRole="AXImage", AXFilename=nome, AXURL=f"file://{dove}", **k)
+    fattura, elenco = icona("Fattura", "/Users/io/Downloads/Fattura.app/"), icona("elenco.txt", "/Users/io/Downloads/elenco%20nuovo.txt")
+    safari = icona("Safari", "/Applications/Safari.app/")
+    barra = El(AXRole="AXOutline", AXDescription="sidebar", AXSelectedRows=[El(AXRole="AXRow", AXChildren=[El(AXRole="AXCell", AXChildren=[El(AXRole="AXStaticText", AXValue="Download")])])])
+    vista = El(AXRole="AXList", AXDescription="icon view", AXChildren=[El(AXRole="AXList", AXChildren=[fattura, elenco, safari])], AXSelectedChildren=[fattura, elenco, safari])
+    cartella = El(AXRole="AXWindow", AXTitle="Download", AXChildren=[El(AXRole="AXSplitGroup", AXChildren=[El(AXRole="AXScrollArea", AXChildren=[barra]), El(AXRole="AXScrollArea", AXChildren=[vista])])])
+    prima, SISTEMA.a["AXFocusedApplication"] = APP, El(AXTitle="Finder", AXFocusedWindow=cartella, AXFocusedUIElement=vista)
+    prima_app, AS.AXUIElementCreateApplication = AS.AXUIElementCreateApplication, lambda pid: SISTEMA.a["AXFocusedApplication"]
+    chk("a icone: i nomi veri dei file scelti, e un'app gia' installata non conta", mac.scelti_nel_finder() == ["Fattura.app", "elenco nuovo.txt", "Safari"], mac.scelti_nel_finder())
+    righe = [El(AXRole="AXRow", AXSelected=True, AXChildren=[El(AXRole="AXCell", AXChildren=[El(AXRole="AXTextField", AXValue="conti.command")])]), El(AXRole="AXRow", AXChildren=[El(AXRole="AXTextField", AXValue="foto.jpg")])]
+    vista.a = {"AXRole": "AXOutline", "AXChildren": righe}
+    chk("a elenco: la riga scelta, anche quando lo dice solo lei", mac.scelti_nel_finder() == ["conti.command"], mac.scelti_nel_finder())
+    AS.AXUIElementCopyElementAtPosition = lambda _s, x, y, _n: (0, fattura if x < 100 else elenco)
+    chk("sotto il mouse: «Fattura» e' Fattura.app", mac.puntato(50, 50)[0]["n"] == "Fattura.app" and mac.puntato(500, 50)[0]["n"] == "elenco nuovo.txt", mac.puntato(50, 50))
+
+    def ferma(f, *a, **k):
+        try:
+            return f(*a, **k) or ""
+        except G.Permesso as e:
+            return f"{e.cosa} {e.dove}"
+    vera, G.finestra = G.finestra, lambda q: ("Finder", "", "Download")
+    G._ULTIMO.clear()
+    chk("doppio clic sul nome che si legge: chiede, e dice quale app e'", ferma(G.premi, 1, {"t": "", "n": "Fattura", "x": 50, "y": 50}, {}, True) == "programma Fattura.app"
+        and ferma(G.premi, 1, {"t": "", "n": "elenco", "x": 500, "y": 50}, {}, True) == "", ferma(G.premi, 1, {"t": "", "n": "Fattura", "x": 50, "y": 50}, {}, True))
+    G._ULTIMO.clear()
+    chk("cmd+a e cmd+freccia giu': se fra i file scelti c'e' un programma chiede", ferma(G.tasti, 1, ["command", "a"], {}) == "" and ferma(G.tasti, 1, ["command", "down"], {}) == "programma conti.command")
+    vista.a = {"AXRole": "AXList"}
+    chk("e se non si leggono chiede lo stesso", ferma(G.tasti, 1, ["command", "down"], {}).startswith("programma i file scelti"), ferma(G.tasti, 1, ["command", "down"], {}))
+    G._ULTIMO.clear()
+    chk("senza aver scelto niente non chiede", ferma(G.tasti, 1, ["command", "down"], {}) == "")
+    G.finestra, AS.AXUIElementCreateApplication, SISTEMA.a["AXFocusedApplication"] = vera, prima_app, prima
+    del AS.AXUIElementCopyElementAtPosition
+    G._ULTIMO.clear()
+
+    vere, STATO["finestre"] = STATO["finestre"], [{"kCGWindowLayer": 0, "kCGWindowOwnerName": "ターミナル", "kCGWindowName": "zsh", "kCGWindowNumber": 9, "kCGWindowOwnerPID": 901,
+                                                   "kCGWindowBounds": {"X": 0, "Y": 0, "Width": 800, "Height": 600}},
+                                                  {"kCGWindowLayer": 0, "kCGWindowOwnerName": "访达", "kCGWindowName": "x", "kCGWindowNumber": 10, "kCGWindowOwnerPID": 902,
+                                                   "kCGWindowBounds": {"X": 0, "Y": 0, "Width": 800, "Height": 600}}]
+    vero_nome, mac.nome_vero = mac.nome_vero, {902: "Finder"}.get
+    chk("il Terminale e il Finder si riconoscono anche in un'altra lingua", G.gesti_delicati.e_un_terminale(G.finestra(9)[0]) and G.finestra(10)[0] == "Finder", (G.finestra(9), G.finestra(10)))
+    mac.nome_vero, STATO["finestre"] = vero_nome, vere
+    chk("il nome vero di un'app: senza un Mac non si sa, e resta quello che si vede", sys.platform == "darwin" or mac.nome_vero(123) == "")
+
+    # A colonne ogni file e' un gruppo dentro un elenco, e sotto il mouse c'e' solo la scritta: il file vero lo dice il gruppo.
+    colonna = El(AXRole="AXList")
+    gruppo = El(AXRole="AXGroup", AXParent=colonna, AXChildren=[icona("Fattura", "/Users/io/Downloads/Fattura.app/")])
+    scritta = El(AXRole="AXTextField", AXValue="Fattura", AXParent=gruppo)
+    AS.AXUIElementCopyElementAtPosition, prima_app = lambda _s, x, y, _n: (0, scritta), AS.AXUIElementCreateApplication
+    AS.AXUIElementCreateApplication = lambda pid: El(AXTitle="Finder")
+    vera, G.finestra = G.finestra, lambda q: ("Finder", "", "Download")
+    G._ULTIMO.clear(); G._CLIC[:] = [0, 0, 0.0]
+    chk("a colonne: «Fattura» e' Fattura.app", ferma(G.premi, 1, {"t": "", "n": "Fattura", "x": 50, "y": 50}, {}, True) == "programma Fattura.app", mac.puntato(50, 50))
+    G.finestra, AS.AXUIElementCreateApplication = vera, prima_app
+    del AS.AXUIElementCopyElementAtPosition
+    G._ULTIMO.clear()
+
     # ------------------------------------------------------------ aprire
     COMANDI.clear()
     r = pc_schermo.esegui("schermo_apri", {"cosa": "Safari"})

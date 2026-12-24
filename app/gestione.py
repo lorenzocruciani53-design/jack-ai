@@ -9,11 +9,12 @@
 """
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timedelta, timezone
 
-from . import (accesso_esterno, alexa, archivio, assistenza, config, dispositivi, due_passaggi, email_sender,
-               pagamenti, piani, preferenze, push, segnalazioni, users)
+from . import (accesso_esterno, alexa, archivio, assistenza, collegamento_pc, config, diretta, dispositivi, due_passaggi,
+               email_sender, pagamenti, piani, preferenze, push, segnalazioni, users)
 
 AZIONI = {
     "link-password": "Mandato il link per una nuova password",
@@ -130,12 +131,12 @@ def _annota(username: str, chi: str, azione: str, nota: str = "") -> None:
     print(f"[gestione] {chi} -> {username}: {voce['azione']} {nota}".strip())
 
 
-def _esci_ovunque(username: str) -> int:
-    elenco = dispositivi.elenco(username, None)
-    for d in elenco:
-        dispositivi.rimuovi(username, d["id"])
-    dispositivi.chiudi_tutte(username)  # anche le sessioni di dispositivi mai segnati
-    return len(elenco)
+async def _esci_ovunque(username: str) -> int:
+    """Fuori tutto quello che entra nell'account: i dispositivi (anche mai segnati), i PC collegati e Alexa."""
+    n = await asyncio.to_thread(dispositivi.chiudi_tutte, username)
+    n += await asyncio.to_thread(alexa.scollega, username)
+    diretta.stacca(username)
+    return n + await collegamento_pc.revoca_tutti(username)
 
 
 async def agisci(chi: str, username: str, azione: str, base: str = "", piano: str = "") -> str:
@@ -158,7 +159,7 @@ async def agisci(chi: str, username: str, azione: str, base: str = "", piano: st
         nota = f"a {profilo['email']}"
         esito = f"Link mandato a {profilo['email']}: vale un'ora."
     elif azione == "esci-ovunque":
-        n = _esci_ovunque(username)
+        n = await _esci_ovunque(username)
         esito = f"Scollegato da {n} {'dispositivo' if n == 1 else 'dispositivi'}."
     elif azione == "togli-due-passaggi":
         if not due_passaggi.attivo(username):
@@ -167,7 +168,7 @@ async def agisci(chi: str, username: str, azione: str, base: str = "", piano: st
         esito = "Verifica in due passaggi tolta: ora entra solo con la password."
     elif azione == "sospendi":
         users.imposta_stato(username, "bloccato")
-        n = _esci_ovunque(username)
+        n = await _esci_ovunque(username)
         esito = f"Account sospeso e scollegato da {n} {'dispositivo' if n == 1 else 'dispositivi'}."
     elif azione == "regala":
         if piano not in piani.ORDINE[1:]:

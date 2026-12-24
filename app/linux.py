@@ -17,7 +17,7 @@ import threading
 import time
 
 from . import linux_programmi, linux_voci, linux_x11
-from .linux_programmi import APP_ITALIANE, app_browser, app_installate, apri, apri_app, browser_predefinito, cartella_browser, lancia  # noqa: F401
+from .linux_programmi import APP_ITALIANE, app_browser, app_installate, apri, apri_app, browser_predefinito, cartella_browser, da_chiedere, lancia  # noqa: F401
 from .mac import ErroreMac, FailSafeException
 
 
@@ -310,6 +310,20 @@ def _con_i_riquadri(elementi: list[dict]) -> list[dict]:
     except Exception:  # noqa: BLE001 - senza lettore di scritte resta l'elenco di prima
         pass
     return [*voci, *elementi]
+
+
+def puntato(x: int | None = None, y: int | None = None) -> list[dict]:
+    """Quello che c'e' in quel punto dello schermo (senza punto: dov'e' il cursore) e chi lo contiene, come su Windows (pc_guardia.puntato): [{"t", "n", "p", "v"}],
+    dal piu' interno. [] = non si sa."""
+    if x is None:
+        return linux_voci.chi_ha_il_cursore(_quella_davanti())
+    tutte = finestre()
+    li = next((f for f in tutte if f["x"] <= x < f["x"] + f["w"] and f["y"] <= y < f["y"] + f["h"]), None)
+    letti = interroga(600, secondi=1.5, finestra=0 if li in (None, tutte[0]) else li["numero"])["elementi"]
+    sotto = sorted((e for e in letti if e.get("z") and e["z"][0] <= x <= e["z"][2] and e["z"][1] <= y <= e["z"][3]), key=lambda e: (e["z"][2] - e["z"][0]) * (e["z"][3] - e["z"][1]))
+    # Le voci di un menu lette dall'immagine non hanno una zona: vale la riga su cui si clicca.
+    voci = [e for e in letti if not e.get("z") and e.get("su") and abs(e["y"] - y) < 12 and abs(e["x"] - x) < 400]
+    return [{"t": e["t"], "n": e["n"], "p": bool(e.get("p")), "v": ""} for e in [*voci[:1], *sotto][:4]]
 
 
 def campo_col_cursore() -> dict | None:

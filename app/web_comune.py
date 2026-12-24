@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from pathlib import Path
 from starlette.requests import HTTPConnection
 
-from . import argini, auth, config, moduli, piani
+from . import argini, auth, config, moduli, piani, sono_io
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -243,8 +243,9 @@ async def scalda_sessione(conn: HTTPConnection) -> None:
     """Da mettere come dipendenza di tutta l'app (FastAPI(dependencies=[Depends(scalda_sessione)])): prima di ogni
     rotta fa il controllo della sessione in un thread. Quel controllo, quando la sua memoria di un minuto e' scaduta,
     rilegge il database: fatto dentro una rotta async fermava per un attimo tutto Jack. Cosi' la rotta, quando chiama
-    _require_user, trova la risposta gia' in memoria."""
+    _require_user, trova la risposta gia' in memoria. E ricorda chi ha fatto la richiesta (sono_io.py)."""
     gettone = conn.cookies.get(auth.COOKIE_NAME)
+    sono_io.RICHIESTA.set((gettone or "", conn.headers.get("user-agent", "")[:400] if gettone else ""))
     if gettone and not auth.controllo_in_memoria(gettone):  # gia' tutto in memoria (quasi sempre): niente thread
         with contextlib.suppress(Exception):  # se il database non risponde lo dira' la rotta, come prima
             await asyncio.get_running_loop().run_in_executor(_THREAD_SESSIONI, auth.read_session, gettone)

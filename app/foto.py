@@ -11,9 +11,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 _BUONA = {"modo": "", "nera_fino": 0.0}
+_APERTURA = threading.Lock()  # su Linux due aperture nello stesso istante, la prima volta, fanno cadere tutto Jack: la libreria di X non lo regge
 
 
 class NonSiFotografa(Exception):
@@ -22,7 +24,8 @@ class NonSiFotografa(Exception):
 
 def _apri_mss():
     import mss
-    return (getattr(mss, "MSS", None) or mss.mss)()
+    with _APERTURA:
+        return (getattr(mss, "MSS", None) or mss.mss)()
 
 
 def _mss(z: tuple):

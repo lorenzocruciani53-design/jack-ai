@@ -81,7 +81,12 @@ def _segna_collegata(username: str) -> int:
 
 
 def scollega(username: str) -> bool:
-    """Tutti i gettoni dati ad Amazon smettono di valere (la generazione sale)."""
+    """Tutti i gettoni dati ad Amazon smettono di valere (la generazione sale), e anche i codici non ancora scambiati."""
+    with _serratura:
+        for codice in [c for c, voce in _CODICI.items() if voce["u"] == username]:
+            del _CODICI[codice]
+    if not _stato_salvato(username).get("collegata"):
+        return False
     era = []
 
     def togli(dati: dict) -> None:
@@ -254,9 +259,19 @@ def chi_e(gettone: str) -> str:
     return d["u"]
 
 
-def pagina_consenso(username: str, nome: str, redirect_uri: str, state: str, errore: str = "") -> str:
-    """«Collegare Alexa a Jack?» con Consenti e Annulla."""
+def pagina_consenso(username: str, nome: str, redirect_uri: str, state: str, errore: str = "", password: bool = False,
+                    sbagliata: str = "", rientra: str = "") -> str:
+    """«Collegare Alexa a Jack?» con Consenti e Annulla. password: chi e' dentro da un pezzo riscrive la sua (da li' in poi si
+    legge e si usa Jack a voce, senza piu' entrare); rientra: chi non ne ha una rientra con Google o Apple («google», «apple»);
+    sbagliata: perche' non si puo' ancora (la password scritta, un dispositivo da confermare)."""
     e = lambda t: html.escape(t or "", quote=True)  # noqa: E731
+    campo = ('<label>Scrivi la password di Jack<input type="password" name="password" autocomplete="current-password" '
+             'maxlength="200" autofocus></label>') if password else ""
+    campo += f'<p class="errore" role="alert">{e(sbagliata)}</p>' if sbagliata else ""
+    avanti = '<button class="btn" name="scelta" value="si" type="submit">Consenti</button>'
+    if rientra:  # /auth/… riporta qui (COOKIE_DOPO)
+        campo = "<p>Sei entrato da un po': per collegare Alexa rientra un attimo.</p>"
+        avanti = f'<a class="btn" href="/auth/{e(rientra)}">Continua con {e(rientra.capitalize())}</a>'
     if errore:
         corpo = f'<h1>Non collegato</h1><p>{e(errore)}</p>'
     else:
@@ -271,8 +286,7 @@ def pagina_consenso(username: str, nome: str, redirect_uri: str, state: str, err
             '<form method="post" action="/alexa/collega">'
             f'<input type="hidden" name="redirect_uri" value="{e(redirect_uri)}">'
             f'<input type="hidden" name="state" value="{e(state)}">'
-            f'<input type="hidden" name="firma" value="{e(modulo(username, redirect_uri, state))}">'
-            '<button class="btn" name="scelta" value="si" type="submit">Consenti</button>'
+            f'<input type="hidden" name="firma" value="{e(modulo(username, redirect_uri, state))}">{campo}{avanti}'
             '<button class="btn secondario" name="scelta" value="no" type="submit">Annulla</button></form>'
             '<p class="nota">Puoi scollegare quando vuoi in Impostazioni › Connettori.</p>')
     return ('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,'
@@ -284,9 +298,14 @@ def pagina_consenso(username: str, nome: str, redirect_uri: str, state: str, err
             'h1{font-size:22px;margin:0 0 10px}p{line-height:1.5;color:#4b5058;margin:0 0 14px}'
             'ul{text-align:left;color:#4b5058;line-height:1.5;padding-left:20px;margin:0 0 22px}li{margin:4px 0}'
             '.btn{display:block;width:100%;background:#1f2328;color:#fff;border:0;padding:13px 22px;border-radius:999px;'
+            'box-sizing:border-box;text-decoration:none;'
             'font:600 16px system-ui,sans-serif;cursor:pointer;margin-top:10px}.btn.secondario{background:transparent;'
             'color:#1f2328;box-shadow:inset 0 0 0 1px #d0d3d9}.nota{font-size:13px;margin-top:20px}'
-            '@media(prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}p,ul{color:#a9adb5}'
+            'label{display:block;text-align:left;font-size:14px;color:#4b5058}label input{display:block;width:100%;'
+            'box-sizing:border-box;margin-top:6px;padding:12px 14px;border:1px solid #d0d3d9;border-radius:12px;'
+            'font:16px system-ui,sans-serif;background:#fff;color:#1f2328}.errore{color:#c0362c;font-size:14px;margin:8px 0 0}'
+            '@media(prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}p,ul,label{color:#a9adb5}'
+            'label input{background:#1f2024;color:#eceef1;border-color:#3a3d44}.errore{color:#ff9a90}'
             '.btn{background:#eceef1;color:#16171a}.btn.secondario{background:transparent;color:#eceef1;'
             'box-shadow:inset 0 0 0 1px #3a3d44}}</style></head><body><main>' + corpo + '</main></body></html>')
 

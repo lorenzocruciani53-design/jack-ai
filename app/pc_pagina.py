@@ -116,6 +116,14 @@ _BASE_JS = r"""(() => {
     }
     return "";
   };
+  // La scritta di un pulsante fatto a componente sta fuori dal suo pezzo di pagina, e ci arriva con uno <slot>.
+  const scritta = (el) => piano(el.innerText) || piano(!el.querySelectorAll ? "" : [...el.querySelectorAll("slot")].flatMap((s) => s.assignedNodes({ flatten: true }))
+    .map((n) => (n.nodeType === 1 ? n.innerText || n.textContent : n.nodeType === 3 ? n.data : "")).join(" "));
+  // Il componente che lo contiene: a volte il nome lo dice solo lui.
+  const ospite = (el) => {
+    const h = el.getRootNode() instanceof ShadowRoot ? el.getRootNode().host : null, s = h ? piano(attr(h, "aria-label") || attr(h, "label") || h.title || h.innerText) : "";
+    return s.length <= 60 ? s : "";
+  };
   const CAMPI = ["campo di testo", "area di testo", "menu a tendina"];
   const tipo = (el) => {
     const t = el.tagName.toLowerCase(), r = attr(el, "role").toLowerCase(), ty = (el.type || "").toLowerCase();
@@ -139,16 +147,28 @@ _BASE_JS = r"""(() => {
     const legato = attr(el, "aria-labelledby");
     let n = piano(legato && perId(el, legato)) || piano(attr(el, "aria-label"));
     if (!n && el.labels) n = piano([...el.labels].map((l) => l.innerText || l.textContent).join(" "));
-    if (!n && !CAMPI.includes(t)) n = piano(el.innerText);
+    if (!n && !CAMPI.includes(t)) n = scritta(el);
     if (!n && el.tagName === "INPUT" && ["submit", "button", "reset"].includes(el.type)) n = piano(el.value) || { submit: "Invia", reset: "Azzera" }[el.type] || "";
     if (!n) n = piano(el.placeholder || attr(el, "aria-placeholder") || attr(el, "data-placeholder") || el.title || attr(el, "alt"));
     if (!n) { const i = el.querySelector && el.querySelector("img[alt]:not([alt='']),[aria-label],svg title,[title]"); if (i) n = piano(attr(i, "alt") || attr(i, "aria-label") || attr(i, "title") || i.textContent); }
+    if (!n) n = ospite(el);
     if (!n && campo) n = piano(accanto(el)) || piano(el.name);
     if (!n) n = icona(el);
     if (!n && el.href) { try { const u = new URL(el.href); n = "va a " + (decodeURIComponent(u.pathname).split("/").filter(Boolean).pop() || u.hostname); } catch { } }
     if (!n && el.name) n = piano(el.name);
     return n.slice(0, 90);
   };
+  // Tutto quello che un pulsante dice di se': il nome dichiarato e quello che si legge possono essere diversi.
+  const nomi = (el) => {
+    const dentro = el.querySelectorAll ? [...el.querySelectorAll("img[alt],[aria-label],svg title")].slice(0, 4) : [];
+    const tutti = [perId(el, attr(el, "aria-labelledby") || "-"), attr(el, "aria-label"), scritta(el) || (el.tagName === "BUTTON" ? el.textContent : ""),
+      el.tagName === "INPUT" && ["submit", "button", "reset", "image"].includes(el.type) ? el.value : "", el.title, attr(el, "alt"),
+      ...dentro.map((x) => attr(x, "alt") || attr(x, "aria-label") || x.textContent)].map((n) => piano(n).slice(0, 200)).filter(Boolean);
+    return tutti.length ? [...new Set(tutti)] : [ospite(el), ...(el.tagName.includes("-") ? [el.tagName.toLowerCase().replace(/-/g, " ")] : [])].filter(Boolean);
+  };
+  // Il pulsante che Invio premerebbe da qui: quello che manda il modulo in cui si sta scrivendo.
+  const preme = (a) => a.tagName !== "INPUT" || !a.form ? null : [...a.form.elements, ...a.form.querySelectorAll("input[type=image]")].find((e) => !e.disabled &&
+    ((e.tagName === "BUTTON" && e.type === "submit") || (e.tagName === "INPUT" && ["submit", "image"].includes(e.type)))) || null;
   const stato = (el, t) => {
     const s = [], a = (n) => attr(el, n).toLowerCase();
     if (t === "casella") s.push(el.indeterminate || a("aria-checked") === "mixed" ? "a meta'" : el.checked === true || a("aria-checked") === "true" ? "spuntata" : "non spuntata");
@@ -328,7 +348,7 @@ _BASE_JS = r"""(() => {
     b.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     return new Promise((fatto) => setTimeout(() => {
       const r = (bersaglio(el) || el).getBoundingClientRect(), t = tipo(el);
-      const out = { x: r.left + r.width / 2, y: r.top + r.height / 2, p: el.type === "password", t, n: nome(el, t), s: stato(el, t),
+      const out = { x: r.left + r.width / 2, y: r.top + r.height / 2, p: el.type === "password", t, n: nome(el, t), nomi: nomi(el), s: stato(el, t),
                     file: t === "campo file", scelta: el.tagName === "SELECT", tipo: (el.type || "").toLowerCase(), tela: el.tagName === "CANVAS" || el.tagName === "VIDEO" };
       if (r.width && r.height) {
         // Il centro, poi qualche altro punto: un pulsante coperto a meta' si clicca dove si vede.
@@ -338,23 +358,34 @@ _BASE_JS = r"""(() => {
         if (buono) { out.x = buono[0]; out.y = buono[1]; }
         else if (!punti.length) out.fuori = true;
         else { const c = coperchio(out.x, out.y) || colpito(out.x, out.y); out.coperto = c ? (piano(attr(c, "aria-label")) || piano(c.innerText) || c.tagName.toLowerCase()).slice(0, 80) : "qualcosa"; }
+        // Il clic lo prende qualcos'altro (un riquadro di un altro sito, anche trasparente)? Allora si guarda anche quello.
+        const h = colpito(out.x, out.y);
+        if (h && (h.tagName === "IFRAME" || !dentro(el, h) && !dentro(b, h))) out.sopra = true;
       } else out.fuori = true;
       fatto(out);
     }, 60));
   };
-  const sotto = (x, y) => {
-    let el = colpito(x, y);
-    if (!el) return null;
-    const c = el.closest(SEL) || el, t = c.matches(SEL) ? tipo(c) : "";
-    return { t, n: t ? nome(c, t) : piano(el.innerText).slice(0, 60), p: c.type === "password", galleggia: !!coperchio(x, y), tela: ["CANVAS", "VIDEO", "EMBED", "OBJECT"].includes(el.tagName), riquadro: el.tagName === "IFRAME" };
+  const manina = (el) => !!el && el !== document.body && el !== document.documentElement && getComputedStyle(el).cursor === "pointer";
+  const diQui = (el) => {
+    let c = el, t = "";
+    while (c && !c.matches(SEL)) c = su(c);
+    if (c) t = tipo(c);
+    else if (manina(el)) {  // un pulsante fatto con un riquadro e' tutto il pezzo con la manina; uno grande e' una scheda, e conta solo il punto
+      for (c = el; manina(su(c)); c = su(c));
+      if (scritta(c).length <= 60) t = "pulsante"; else c = null;
+    }
+    return { t, n: t ? nome(c, t) : scritta(el).slice(0, 60), nomi: t ? nomi(c) : [], p: (c || el).type === "password", tela: ["CANVAS", "VIDEO", "EMBED", "OBJECT"].includes(el.tagName),
+             riquadro: el.tagName === "IFRAME" };
   };
+  const sotto = (x, y) => { const el = colpito(x, y); return el ? { ...diQui(el), galleggia: !!coperchio(x, y), sx: scrollX, sy: scrollY } : null; };
   const attivo = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
   const scrivibile = (a) => !!a && (a.isContentEditable || ["INPUT", "TEXTAREA"].includes(a.tagName));
-  const campo = () => {
-    const a = attivo();
+  const campo = () => campoDi(attivo());
+  const campoDi = (a) => {
     if (!a || a === document.body) return { c: false };
-    const t = tipo(a);
-    return { c: scrivibile(a), p: a.type === "password", tipo: (a.type || "").toLowerCase(), t, n: nome(a, t), riquadro: a.tagName === "IFRAME",
+    const t = tipo(a), b = preme(a);
+    return { c: scrivibile(a), chiuso: a.tagName.includes("-") && !a.shadowRoot, p: a.type === "password", tipo: (a.type || "").toLowerCase(), t, n: nome(a, t), nomi: nomi(a), riquadro: a.tagName === "IFRAME",
+             preme: b ? nomi(b) : [], lettera: !!b && [...a.form.elements].some((e) => e.tagName === "TEXTAREA" && siVede(e)),
              v: a.type === "password" ? "" : String("value" in a ? a.value : a.innerText || "").slice(0, 2000), max: a.maxLength > 0 ? a.maxLength : 0,
              errore: a.validationMessage ? piano(a.validationMessage).slice(0, 100) : "",
              suggerisce: attr(a, "role") === "combobox" || !!attr(a, "aria-autocomplete") || !!attr(a, "aria-controls") || a.autocomplete === "off" || a.type === "search" };
@@ -416,20 +447,31 @@ _BASE_JS = r"""(() => {
   };
   // L'avviso a cui si e' risposto c'e' ancora? (certi siti lo tolgono dopo un secondo, altri ricaricano la pagina)
   const cookieVia = () => { const p = globalThis.__jackNo && globalThis.__jackNo.deref(); return !p || !p.isConnected || !siVede(p); };
-  return { elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, campo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf };
+  return { elementi, testo, sorveglia, quiete, punto, cambi, novita, vivo, vai, sotto, diQui, campo, campoDi, attivo, seleziona, infondo, imposta, scegli, scorso, cookie, cookieVia, pdf };
 })()"""
 
 
 def chiama(che: str, *argomenti) -> str:
     """Una funzione di _BASE_JS da eseguire nella pagina. Il segno /*jack:…*/ serve a riconoscerla (e alle prove)."""
-    return (f"/*jack:{che}*/(() => {{ const J = globalThis.__jack23 || (globalThis.__jack23 = {_BASE_JS}); "
+    return (f"/*jack:{che}*/(() => {{ const J = globalThis.__jack24 || (globalThis.__jack24 = {_BASE_JS}); "
             f"return J.{che}({', '.join(json.dumps(a, ensure_ascii=False) for a in argomenti)}); }})()")
+
+
+def su_questo(che: str, quale: str) -> str:
+    """Come «chiama», ma su un pezzo di pagina dato dal browser («this»), per Runtime.callFunctionOn. quale: come si passa da quello all'elemento."""
+    return f"function() {{ const J = globalThis.__jack24 || (globalThis.__jack24 = {_BASE_JS}), el = {quale}; return el ? J.{che}(el) : null; }}"
 
 
 # ------------------------------------------------------------------ dall'elenco della pagina al testo per Jack
 
+def visibile(testo) -> str:
+    """Senza i segni che non si vedono (certi programmi li mettono attorno ai numeri di telefono): Jack ricopia un nome senza."""
+    t = str(testo or "")
+    return t if t.isascii() else "".join(c for c in t if unicodedata.category(c) != "Cf")
+
+
 def piano(testo) -> str:
-    t = unicodedata.normalize("NFKD", str(testo or "")).lower()
+    t = unicodedata.normalize("NFKD", visibile(testo)).lower()
     return " ".join("".join(c for c in t if not unicodedata.combining(c)).split())
 
 
