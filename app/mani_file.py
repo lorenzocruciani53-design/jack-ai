@@ -5,6 +5,7 @@ una cartella con dentro un file aperto finiva meta' di qua e meta' di la', e Jac
 - un file non finisce mai sopra un altro, nemmeno se compare proprio in quell'attimo (uno scaricamento che finisce, un'altra chat che lavora li');
 - o e' fatto tutto o non e' successo niente: quello che non si riesce a spostare resta dov'e', intero;
 - un collegamento a una cartella e' il collegamento: la cartella vera, che sta altrove, non si tocca.
+E chi scrive (scrivi, riscrivi) prepara il file intero con un nome provvisorio: se il disco si riempie a meta' quello di prima e' ancora li', com'era.
 
 Gira sul PC, da file_pc e stampa. Solo OSError: le parole per l'utente le mette chi chiama."""
 from __future__ import annotations
@@ -13,9 +14,11 @@ import contextlib
 import errno
 import os
 import re
+import secrets
 import shutil
 import stat
 import sys
+import time
 from pathlib import Path
 
 WINDOWS = os.name == "nt"
@@ -46,6 +49,11 @@ def libero(p: Path, presi=(), cartella: bool | None = None) -> Path:
     while os.path.lexists(q := p.with_name(f"{radice} ({n}){est}")) or q in presi:
         n += 1
     return q
+
+
+def provvisorio(p: Path) -> Path:
+    """Il nome che ha mentre nasce, nella stessa cartella. Ogni volta un altro: con «foto.png.jack» per tutti, due chat che convertivano le stesse foto si scrivevano addosso."""
+    return p.with_name(f"{p.name[:200]}.{secrets.token_hex(4)}.jack")
 
 
 def _stesso(a: Path, b: Path) -> bool:
@@ -154,7 +162,7 @@ class _Pieno(Exception):
 
 def _copiato(da: Path, a: Path) -> tuple[Path, list[OSError]]:
     """La copia nasce con un nome provvisorio e prende il suo alla fine: a meta' non si vede mai."""
-    meta = libero(a.with_name(a.name + ".jack"), cartella=True)
+    meta = provvisorio(a)
     cartella = da.is_dir()
     try:
         mancati = _copia_li(da, meta)
@@ -178,6 +186,9 @@ def copia(da: Path, a: Path) -> tuple[Path, list[OSError]]:
 def sposta(da: Path, a: Path) -> tuple[Path, str]:
     """-> (dove e' finito davvero, che cosa c'e' da sapere). OSError = e' ancora tutto dov'era."""
     cartella = da.is_dir()
+    if da.name != a.name and _stesso(da, a):   # cambiano solo le maiuscole: quello che c'e' gia' con quel nome e' lui, e diventava «A (2).txt»
+        rinomina(da, a)
+        return a, ""
     while True:
         try:
             rinomina(da, q := libero(a, cartella=cartella))
@@ -208,6 +219,56 @@ def sposta(da: Path, a: Path) -> tuple[Path, str]:
             os.rename(via, da)
         return q, f"la copia e' intera, ma di quello di prima qualcosa non si e' lasciato togliere: e' rimasto in {da if os.path.lexists(da) else via}"
     return q, ""
+
+
+def scrivi(p: Path, dati: bytes) -> Path:
+    """Un file nuovo, tutto o niente. -> dove e' finito davvero («nome (2)» se c'era gia'). OSError = non e' rimasto niente."""
+    q = provvisorio(p)
+    try:
+        q.write_bytes(dati)
+        return sposta(q, p)[0]
+    finally:
+        with contextlib.suppress(OSError):
+            q.unlink(missing_ok=True)
+
+
+def riscrivi(p: Path, dati: bytes, era: bytes | None = None) -> None:
+    """Al posto di quello che c'e' in quel file, coi suoi permessi e le sue date. Finche' quello nuovo non e' tutto sul disco quello di prima resta com'e'. «era»: quello che ci si
+    aspetta di trovare (se nel frattempo ci ha scritto un altro non si tocca). OSError = non e' cambiato niente."""
+    p = p.resolve()   # attraverso un collegamento si cambia il file vero, non il collegamento
+    q = provvisorio(p)
+    try:
+        q.write_bytes(dati)
+        if era is not None and p.read_bytes() != era:
+            raise OSError(errno.EBUSY, "e' cambiato proprio adesso", str(p))
+        for giro in range(6):
+            try:
+                _al_suo_posto(q, p)
+                return
+            except PermissionError:   # un antivirus o OneDrive lo guardano per un attimo
+                if giro == 5:
+                    raise
+                time.sleep(0.15)
+    finally:
+        with contextlib.suppress(OSError):
+            q.unlink(missing_ok=True)
+
+
+def _al_suo_posto(q: Path, p: Path) -> None:
+    if WINDOWS:
+        import ctypes
+        from ctypes import wintypes as w
+        cambia = ctypes.WinDLL("kernel32", use_last_error=True).ReplaceFileW   # tiene permessi, data di nascita e tutto quello che il file aveva attaccato
+        cambia.argtypes, cambia.restype = (w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, w.DWORD, w.LPVOID, w.LPVOID), w.BOOL
+        if cambia(str(p), str(q), None, 0, None, None):
+            return
+        if ctypes.get_last_error() in (5, 32, 33):
+            raise PermissionError(errno.EACCES, "e' aperto in un altro programma", str(p))
+    else:
+        with contextlib.suppress(OSError):
+            shutil.copystat(p, q)
+            os.utime(q)
+    os.replace(q, p)
 
 
 def chi_lo_usa(p: Path) -> list[str]:

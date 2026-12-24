@@ -84,7 +84,7 @@ def quale(chiesto) -> dict | None:
         return None
     detti, chiamalo = nomi(chiesto), lavoro_pc.salva_come(chiesto)
     meta = next((x[0] for x in detti if (len(detti) > 1 and _COL_NOME.search(chiesto[max(0, x[2] - 40):x[2]])) or _E_LA_META.search(chiesto[max(0, x[2] - 140):x[2]])), "")   # «…and save it as brief.txt»
-    meta = meta or next((b[0] for a, b in zip(detti, detti[1:]) if a[0].lower() != b[0].lower() and _DA_UNO_ALL_ALTRO.fullmatch(chiesto[a[3]:b[2]])), "")
+    meta = meta or next((b[0] for a, b in zip(detti, detti[1:]) if a[0].lower() != b[0].lower() and b[2] - a[3] <= 60 and _DA_UNO_ALL_ALTRO.fullmatch(chiesto[a[3]:b[2]])), "")
     chiamalo = chiamalo or meta
     detti = [x for x in detti if x[0].lower() not in (chiamalo.lower(), meta.lower())]
     if len({x[0].lower() for x in detti}) != 1:

@@ -600,7 +600,7 @@ def disco(quale=None) -> dict:
         except OSError:   # un lettore di schede vuoto
             continue
         if tutti:
-            dischi.append({"nome": nome, "liberi": liberi, "tutti": tutti})
+            dischi.append({"nome": nome, "liberi": liberi, "tutti": tutti, "gb": round(liberi / (1024 if WINDOWS else 1000) ** 3, 2)})
             righe.append(f"{nome}: {_byte(liberi)} liberi su {_byte(tutti)}" + (", quasi pieno" if liberi < 0.1 * tutti else "") + ".")
     if not righe:
         raise _errore(f"Il disco {lettera[1].upper()} su questo computer non c'e'." if lettera else "Non riesco a leggere quanto spazio c'e'.")
@@ -638,6 +638,13 @@ def _memoria() -> tuple[int, int]:
         return int(_comando("sysctl", "-n", "hw.memsize")[1].strip() or 0), 0
     righe = dict(re.findall(r"(?m)^(MemTotal|MemAvailable):\s+(\d+)", Path("/proc/meminfo").read_text()))
     return int(righe.get("MemTotal", 0)) * 1024, int(righe.get("MemAvailable", 0)) * 1024
+
+
+def _di_memoria(n: float) -> str:
+    """La RAM si dice sempre com'e' venduta: 16 GB, anche su un Mac (17,2 miliardi di byte) e su Linux, che ne tiene da parte un po' (15,5)."""
+    gb = n / 1024 ** 3
+    tonda = next((t for t in (1, 2, 3, 4, 6, 8, 12, 16, 18, 20, 24, 32, 36, 40, 48, 64, 96, 128, 192, 256, 384, 512) if gb <= t <= gb * 1.09), 0)
+    return f"{tonda or round(gb, 1):g} GB".replace(".", ",")
 
 
 def _acceso_da() -> str:
@@ -690,15 +697,24 @@ def _marca() -> str:
 
 def computer(che=None) -> dict:
     """Che computer e': sistema, processore, memoria, scheda video, dischi, da quanto e' acceso. che: solo quella cosa."""
+    misure: dict = {}
+
     def memoria() -> str:
         tutta, libera = _memoria()
-        return f"Memoria (RAM): {_byte(tutta)}" + (f", {_byte(libera)} liberi adesso" if libera else "")
+        misure["ram"] = float(_di_memoria(tutta).split()[0].replace(",", "."))
+        libera = round(libera / 1024 ** 3, 1)
+        return f"Memoria (RAM): {_di_memoria(tutta)} in tutto" + (f", {libera:g} GB liberi in questo momento".replace(".", ",") if libera else "")
+
+    def dischi() -> str:
+        letti = disco()
+        misure["dischi"] = letti["dischi"]
+        return letti["testo"].rstrip(".")
 
     def sistema_() -> str:
         from . import sistema
         return "Sistema: " + sistema.descrivi()
     pezzi = {"modello": lambda: _marca() and f"Computer: {_marca()}", "sistema": sistema_, "processore": lambda: f"Processore: {_processore()}", "ram": memoria,
-             "video": lambda: (v := _video()) and f"Scheda video: {v}", "disco": lambda: disco()["testo"].rstrip("."), "acceso": lambda: f"Acceso da {_acceso_da()}"}
+             "video": lambda: (v := _video()) and f"Scheda video: {v}", "disco": dischi, "acceso": lambda: f"Acceso da {_acceso_da()}"}
     righe = []
     for nome, leggi in pezzi.items():
         if str(che or "") not in pezzi or che == nome:
@@ -708,7 +724,7 @@ def computer(che=None) -> dict:
                 pass
     if not any(righe):
         raise _errore("Questo da qui non riesco a leggerlo.")
-    return {"testo": ". ".join(r for r in righe if r) + "."}
+    return {"testo": ". ".join(r for r in righe if r) + ".", **misure}
 
 
 # ------------------------------------------------------------------ smistamento

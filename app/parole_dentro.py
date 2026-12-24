@@ -49,6 +49,22 @@ def _senza_segni(x: str) -> str:
     return html.unescape(re.sub(r"<[^<>]*>", "", x))
 
 
+def _senza_codice(t: str) -> str:
+    """Una pagina senza i suoi <script> e <style>. Uno mai chiuso si porta via il resto, come fanno i browser."""
+    basso, fuori, da = t.lower(), [], 0
+    if len(basso) != len(t):   # certe lettere turche minuscole sono piu' lunghe
+        basso = t
+    for m in re.finditer(r"(?i)<(script|style)\b", t):
+        if m.start() < da:
+            continue
+        fuori.append(t[da:m.start()])
+        fine = basso.find(f"</{m[1].lower()}", m.end())
+        if fine < 0:
+            return "".join(fuori)
+        da = fine + len(m[1]) + 3
+    return "".join([*fuori, t[da:]])
+
+
 def _rtf(t: str) -> str:
     t = re.sub(r"\{\\(?:\*|fonttbl|colortbl|stylesheet|info|pict)(?:[^{}]|\{[^{}]*\})*\}", "", t)
     t = re.sub(r"\\'([0-9a-fA-F]{2})", lambda m: bytes.fromhex(m[1]).decode("cp1252", "replace"), t)
@@ -64,20 +80,34 @@ def _righe_xml(x: str, fine: str, cella: str = "") -> str:
     return _senza_segni(re.sub(fine, "\n", x))
 
 
+def _pezzi(x: str, nome: str) -> list[tuple[str, str]]:
+    """Ogni <nome …>…</nome>: (quello che c'e' nel segno, quello che c'e' dentro). Una passata sola: con «.*?» un foglio di 11 KB con 4.000 righe vuote teneva fermo tutto Jack per
+    venti secondi (24/12/2026)."""
+    fuori = []
+    for pezzo in x.split(f"</{nome}>")[:-1]:
+        if (i := pezzo.rfind(f"<{nome}")) >= 0 and (j := pezzo.find(">", i)) >= 0:
+            fuori.append((pezzo[i + len(nome) + 1:j], pezzo[j + 1:]))
+    return fuori
+
+
+def _foglio(z: zipfile.ZipFile, n: str) -> str:
+    """L'XML senza le caselle e le righe vuote («<c r="A2" s="3"/>»: una colorata e basta si mangiava quella dopo) e senza i prefissi di certi gestionali («<x:row>»)."""
+    x = re.sub(r"<(/?)[A-Za-z]\w{0,9}:", r"<\1", z.read(n).decode("utf-8", "replace"))
+    return re.sub(r"<(?:c|row|si|v|t)\b[^<>]*/>", "", x)
+
+
 def _excel(z: zipfile.ZipFile, nomi: list[str]) -> str:
-    comuni = []
-    if "xl/sharedStrings.xml" in nomi:
-        comuni = [_senza_segni(m[1]) for m in re.finditer(r"<si\b[^>]*>(.*?)</si>", z.read("xl/sharedStrings.xml").decode("utf-8", "replace"), re.S)]
+    comuni = [_senza_segni(d) for _s, d in _pezzi(_foglio(z, "xl/sharedStrings.xml"), "si")] if "xl/sharedStrings.xml" in nomi else []
     fuori = []
     for n in [n for n in nomi if re.fullmatch(r"xl/worksheets/[^/]+\.xml", n)][:12]:
-        for riga in re.finditer(r"<row\b[^>]*>(.*?)</row>", z.read(n).decode("utf-8", "replace"), re.S):
+        for _segno, riga in _pezzi(_foglio(z, n), "row"):
             celle = []
-            for c in re.finditer(r"<c\b([^>]*)>(.*?)</c>", riga[1], re.S):
-                v = re.search(r"<v>([^<]*)</v>", c[2])
-                if 't="s"' in c[1] and v and v[1].isdigit() and int(v[1]) < len(comuni):
+            for segno, dentro in _pezzi(riga, "c"):
+                v = re.search(r"<v\b[^<>]*>([^<]*)</v>", dentro)
+                if 't="s"' in segno and v and v[1].isdigit() and int(v[1]) < len(comuni):
                     celle.append(comuni[int(v[1])])
                 else:
-                    celle.append(html.unescape(v[1]) if v else _senza_segni(c[2]))
+                    celle.append(html.unescape(v[1]) if v else _senza_segni(dentro))
             fuori.append(" | ".join(x for x in celle if x.strip()))
     return "\n".join(fuori)
 
@@ -235,7 +265,7 @@ def testo(p: Path) -> str:
             return ""
         with open(p, "rb") as f:
             t = _dai_byte(f.read(MASSIMO_TESTO))
-        return _rtf(t) if tipo == "rtf" else _senza_segni(re.sub(r"(?is)<(script|style)\b.*?</\1>", "", t)) if tipo in ("html", "htm") else t
+        return _rtf(t) if tipo == "rtf" else _senza_segni(_senza_codice(t)) if tipo in ("html", "htm") else t
     except Exception:  # noqa: BLE001 - un file rovinato, o aperto da un programma che non lo lascia: si passa al prossimo
         return ""
 

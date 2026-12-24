@@ -786,6 +786,9 @@ def si_apre_da_sola(titolo="C:\\Windows\\system32\\wsl.exe", classe="CASCADIA_HO
     S.apri(numero, titolo, [voce("TabItem", titolo, 60, 20), voce("Button", "Close Tab", 100, 20)], "terminale.exe")
 
 
+vera_da_sola = posto._da_sola
+DEL_PROGRAMMA = set()   # le finestre nere aperte dal programma in cui Jack lavora, o da Jack: chi ha aperto chi lo dice Windows (posto._da_sola)
+posto._da_sola = lambda davanti, p: davanti not in DEL_PROGRAMMA
 clic_vero = Pg.click
 Pg.click = lambda self, x, y, **k: si_apre_da_sola()   # il clic si perde: davanti adesso c'e' lei
 r = A("clicca_elemento", nome="Corsi")
@@ -807,6 +810,61 @@ S.davanti = 11
 S.utente()
 r = A("elementi")
 ver("Close Tab" in (r.get("testo") or ""), "se l'ha messa davanti l'utente si legge quella", r)
+
+# --- «Filtra» apre un .bat che fa una domanda: resta davanti e si legge. Prima finiva dietro, e «il clic non ha fatto niente» lo faceva premere due volte (24/12/2026)
+S.davanti, S.input = 7, 0
+da_capo("a")
+S.apri(7, "FitLago - Gestione palestra", PALESTRA, "fitlago.exe")
+A("elementi")
+
+
+def apre_un_bat(self, x, y, **k):
+    clic_vero(self, x, y, **k)
+    DEL_PROGRAMMA.add(12)
+    nere[12] = "ConsoleWindowClass"
+    S.apri(12, "Backup", [voce("Text", "Sovrascrivere la copia di ieri? (S/N)", 100, 100), voce("Button", "Chiudi", 1200, 10)], "cmd.exe")
+
+
+Pg.click = apre_un_bat
+r = A("clicca_elemento", nome="Filtra")
+Pg.click = clic_vero
+ver(r["ok"] and S.davanti == 12 and "(S/N)" in r["testo"] and "dietro" not in r["testo"] and "SENZA EFFETTO" not in r["testo"], "la finestra nera aperta dal programma e' il risultato del clic", (S.davanti, r))
+padri = {50: (4, "gestionale.exe"), 60: (50, "cmd.exe"), 4: (1, "explorer.exe"), 70: (80, "wsl.exe"), 80: (2, "svchost.exe"), 90: (81, "windowsterminal.exe"), 81: (2, "svchost.exe"), 91: (60, "conhost.exe"), 92: (70, "conhost.exe"),
+         99: (98, "cmd.exe")}
+nati = {**dict.fromkeys(padri, 100.0), 91: 200.0, 92: 200.0}
+cercato = lambda pid, nascosti=(): _vera_da_sola(pid, nascosti)  # noqa: E731
+
+
+def _vera_da_sola(pid, nascosti):
+    p = posto.Posto(7, "Gestionale")
+    p.quando = 199.0
+    da = {n: getattr(posto, n) for n in ("_processo", "_albero", "_nato")}
+    posto._processo, posto._albero, posto._nato = (lambda h: 50 if h == 7 else pid), (lambda: {k: v for k, v in padri.items() if k not in nascosti}), (lambda n: nati.get(n, 0.0))
+    try:
+        return vera_da_sola(8, p)
+    finally:
+        for n, v in da.items():
+            setattr(posto, n, v)
+
+
+ver(cercato(70), "chi ha aperto chi: da un servizio di Windows, e' venuta da sola")
+ver(not cercato(60) and not cercato(99), "dal programma in cui si lavora, o non si sa da chi: no")
+ver(cercato(90, {91}) and not cercato(90, {92}) and not cercato(90) and not cercato(90, {91, 92}), "nel Terminale di Windows: conta chi ha fatto nascere la finestra")
+
+# --- «apri il prompt dei comandi»: l'ha chiesta l'utente, resta davanti
+da_capo("a")
+S.apri(7, "FitLago - Gestione palestra", PALESTRA, "fitlago.exe")
+A("elementi")
+import app.dove_app as _dove  # noqa: E402
+tenuti = {(m, n): getattr(m, n, None) for m, n in ((pc_schermo, "finestra_davanti"), (pc_schermo, "_finestre_di_adesso"), (pc_schermo.os, "startfile"), (_dove, "trova_app"), (_dove, "gia_aperta"), (_dove, "vai"))}
+pc_schermo.finestra_davanti, pc_schermo._finestre_di_adesso = (lambda: S.titolo(S.davanti)), (lambda: {n: S.titolo(n) for n in S.fin})
+_dove.trova_app, _dove.gia_aperta, _dove.vai = (lambda *_a, **_k: None), (lambda *_a, **_k: None), (lambda *_a, **_k: None)
+pc_schermo.os.startfile = lambda _p: si_apre_da_sola("Prompt dei comandi", "ConsoleWindowClass", 13)
+r = A("apri", cosa="cmd", comando_ok=True)
+ver(r["ok"] and S.davanti == 13 and "dietro" not in r["testo"], "e non si dice che si e' aperta da sola", (S.davanti, r))
+for (m, n), v in tenuti.items():
+    delattr(m, n) if v is None else setattr(m, n, v)
+S.apri(10, "Conferma", [voce("Text", "Vuoi salvare?", 300, 200)], "fitlago.exe")
 
 # --- «apri Corsi»: non e' un programma, e' una scheda della finestra che ha davanti
 del S.fin[10]

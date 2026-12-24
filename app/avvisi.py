@@ -113,6 +113,18 @@ _SUCCEDE = re.compile(r"(?i)[?？؟;]\s*$|[?？؟]|\b(?:verr|sar)(?:à\b|a['’]
                       r"\b(?:accett|licenz|licen[sc]e|terms\b|condizioni)")
 
 
+# Un lavoro che va avanti («Invio in corso: 3 di 20»): chiudere quella finestra lo ferma.
+_VA_AVANTI = re.compile(r"(?i)\bin (?:corso|progress)\b|\battend|\bwait\b|\b(?:up|down)?loading\b|\bwarten\b|\bläuft\b|\bpatient|\ben (?:cours|curso)\b|\bem (?:curso|andamento)\b|\besper[ea]\b|\baguarde\b|"
+                        r"\d\s?%|\b\d+\s?(?:di|of|von|sur|de|/)\s?\d+\b|(?:\.{3}|…)\W*$")
+
+
+# «Appoggia la carta sul lettore», «annota questo codice», «salva prima di continuare»: prima di premere «OK» c'e' da fare qualcosa.
+_PRIMA_C_E_DA_FARE = re.compile(
+    r"(?i)\bprima di (?:continu|prosegu|prem|chiud)\w*|\bbefore (?:you )?(?:continu|proceed|click|clos)\w*|\bannot\w+|\bwrite (?:it |this |them )?down\b|\bcodice di (?:recupero|sicurezza|attivazione)\b|"
+    r"\brecovery (?:code|key)\b|\bpassword\b|\b(?:inseri\w+|appoggi\w+|colleg\w+|attacc\w+|insert|connect|plug)\b[^.!]{0,40}\b(?:chiavetta|carta|smart ?card|scheda|usb|disco|cd|dvd|cavo|token|lettore|card|stick|"
+    r"disk|cable|reader)\b|\bal mese\b|\bper month\b|\bperiodo di prova\b|\bfree trial\b")
+
+
 def solo_da_leggere(elementi: list[dict]) -> tuple[dict, str] | None:
     """Un messaggio che non chiede niente: qualche scritta e un pulsante solo che dice «ho letto». (il pulsante, che cosa dice). Con due pulsanti, un campo, un prezzo o una domanda decide l'AI."""
     from . import parole_pc
@@ -121,7 +133,7 @@ def solo_da_leggere(elementi: list[dict]) -> tuple[dict, str] | None:
     detto = " ".join(" ".join(str(e.get("n") or "") for e in propri if e.get("t") == "Text").split())
     if len(tasti) != 1 or tasti[0].get("t") != "Button" or not _HO_LETTO.match(str(tasti[0].get("n") or "")) or len(propri) > 7 or not 1 < len(detto) <= 500:
         return None
-    return None if _SUCCEDE.search(detto) or parole_pc.PAGA.search(detto) else (tasti[0], detto)
+    return None if _SUCCEDE.search(detto) or _VA_AVANTI.search(detto) or _PRIMA_C_E_DA_FARE.search(detto) or parole_pc.PAGA.search(detto) else (tasti[0], detto)
 
 
 def risponde_ai_cookie(nome) -> bool:

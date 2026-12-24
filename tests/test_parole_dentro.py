@@ -65,6 +65,31 @@ strano = pdf("Perché no", "Città, università, caffè: 1.250,00 €")
 (CARTE / "accenti.pdf").write_bytes(strano)
 ver("Città, università, caffè: 1.250,00 €" in D._pdf(CARTE / "accenti.pdf", time.monotonic() + 2), "gli accenti e l'euro", D._pdf(CARTE / "accenti.pdf", time.monotonic() + 2))
 ver(lavoro_pc.c_e_scritto("In quale documento c'è scritto il codice del cancello?") and not lavoro_pc.c_e_scritto("Trova il file contratto.pdf"), "quando si cerca dentro")
+# ---- gli Excel com'escono davvero: caselle colorate e vuote, righe vuote, prefissi. Un foglio di 11 KB con 4.000 righe vuote teneva fermo Jack per venti secondi (24/12/2026)
+import zipfile  # noqa: E402
+
+
+def excel(p, foglio, comuni=""):
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/worksheets/sheet1.xml", foglio)
+        if comuni:
+            z.writestr("xl/sharedStrings.xml", comuni)
+    return D.testo(p)
+
+
+COMUNI = "<sst><si><t>Oggetto</t></si><si/><si><r><t>Caldaia </t></r><r><t>Vaillant</t></r></si><si><t>in garanzia fino al 12 marzo 2027</t></si></sst>"
+RIGHE = '<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row><row r="2"><c r="A2" s="3"/><c r="B2" t="s"><v>{0}</v></c><c r="C2" s="4"/><c r="D2" t="s"><v>{1}</v></c></row><row r="3" s="1"/><row r="4"><c r="A4"><v>49.9</v></c></row></sheetData>'
+t = excel(CARTE / "garanzie.xlsx", RIGHE.format(1, 2), COMUNI)
+ver("Caldaia Vaillant | in garanzia fino al 12 marzo 2027" in t and "49.9" in t and "Oggetto" in t, "una casella colorata e vuota non si mangia quella dopo", t)
+t = excel(CARTE / "gestionale.xlsx", RIGHE.format(1, 2).replace("<", "<x:").replace("<x:/", "</x:"), COMUNI.replace("<", "<x:").replace("<x:/", "</x:"))
+ver("Caldaia Vaillant | in garanzia fino al 12 marzo 2027" in t, "anche coi prefissi di certi gestionali («<x:row>»)", t)
+t0 = time.perf_counter()
+t = excel(CARTE / "vuoto a meta.xlsx", "<sheetData>" + "".join(f'<row r="{i}" ht="15"/>' for i in range(1, 60_000)) + '<row r="60000"><c r="A60000" t="inlineStr"><is><t>in fondo</t></is></c></row></sheetData>')
+ver("in fondo" in t and time.perf_counter() - t0 < 1.5, "60.000 righe vuote: un attimo", round(time.perf_counter() - t0, 2))
+t0 = time.perf_counter()
+(CARTE / "pagina.html").write_text("<html><style>p{}</style><p>Ciao <b>Pia</b></p><SCRIPT>var x = '<p>no</p>';</SCRIPT><p>a domani</p>" + "<script>" * 60_000, encoding="utf-8")
+t = D.testo(CARTE / "pagina.html")
+ver("Ciao Pia" in t and "a domani" in t and "no" not in t.split() and "var" not in t and time.perf_counter() - t0 < 1.5, "una pagina piena di <script> mai chiusi", (round(time.perf_counter() - t0, 2), t[:200]))
 import shutil  # noqa: E402
 shutil.rmtree(BASE, ignore_errors=True)
 print("TUTTO OK" if all(esiti) else "CI SONO ERRORI")

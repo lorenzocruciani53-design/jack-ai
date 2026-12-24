@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from . import citazioni
+from . import citazioni, requisiti
 
 # ------------------------------------------------------------------ cosa chiede l'utente
 
@@ -684,6 +684,8 @@ def veloce(messaggio) -> dict | None:
     m = _VELOCE_DISCO.match(t)
     if m:
         return {"fa": "sistema", "cosa": "disco", "valore": (m["disco"] or "").upper(), "pc": pc(m)}
+    if requisiti.domanda_secca(t):
+        return {"fa": "sistema", "cosa": "computer", "valore": "", "basta": True, "pc": re.sub(r"\s+", "", q[0]).upper() if (q := re.search(r"(?i)\bpc ?\d+\b", t)) else ""}
     m = _VELOCE_COMPUTER.match(t)
     if m and (not m["acceso"] or m["pc"] and re.search(r"(?i)\bacces", t)) and (not (m["tutto2"] or m["tutto"]) or m["pc"] or re.search(r"(?i)\b(?:ho|è|e')\b", t)):
         return {"fa": "sistema", "cosa": "computer", "valore": next((k for k in ("ram", "processore", "video", "sistema", "acceso") if m[k]), ""), "pc": pc(m)}

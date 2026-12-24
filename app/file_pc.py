@@ -17,6 +17,7 @@ import contextlib
 import difflib
 import errno
 import fnmatch
+import hashlib
 import io
 import json
 import os
@@ -342,7 +343,7 @@ def _dentro(d: Path, foto: bool = False) -> list[dict]:
                 continue
             try:
                 st = x.stat()
-                voci.append({"p": p, "n": x.name, "d": x.is_dir(), "b": st.st_size, "t": _quando(p, st) if foto and not x.is_dir() else st.st_mtime})
+                voci.append({"p": p, "n": x.name, "d": x.is_dir(), "b": st.st_size, "t": _quando(p, st) if foto and not x.is_dir() else st.st_mtime, "arrivo": max(st.st_mtime, st.st_ctime)})
             except OSError:
                 continue
     except OSError as exc:
@@ -387,7 +388,7 @@ def elenca(a: dict) -> dict:
     d = cartella(a.get("cartella"))
     if not d.is_dir():
         raise Errore(f"{bella(d)} non e' una cartella.")
-    voci = _dentro(d, foto=True)
+    voci = _dentro(d, foto=d != cartelle().get("download"))   # nei Download conta quando e' arrivata, anche per una foto scattata anni fa
     filtro = str(a.get("cerca") or "").strip()
     if filtro:
         voci = [v for v in voci if _va_bene(v["n"], filtro)]
@@ -399,8 +400,8 @@ def elenca(a: dict) -> dict:
     if len(voci) > MOSTRATI:
         righe.append(f"… altri {len(voci) - MOSTRATI}: restringi con «cerca».")
     if len(file) > 2:   # «qual è il più grande?», «l'ultimo che ho scaricato?», «quanto occupano?»: si chiede ogni giorno, e il conto lo fa il codice
-        grande, ultimo = max(file, key=lambda v: v["b"]), max(file, key=lambda v: v["t"])
-        righe.append(f"Il piu' grande: {grande['n']} ({_peso(grande['b'])}). Il piu' recente: {ultimo['n']} ({_data(ultimo['t'])}). In tutto {_peso(sum(v['b'] for v in file))}.")
+        grande, ultimo = max(file, key=lambda v: v["b"]), max(file, key=lambda v: v["arrivo"])
+        righe.append(f"Il piu' grande: {grande['n']} ({_peso(grande['b'])}). L'ultimo arrivato o cambiato: {ultimo['n']} ({_data(ultimo['arrivo'])}). In tutto {_peso(sum(v['b'] for v in file))}.")
     if len(sotto) == 1 and not file and not filtro and not a.get("dentro") and os.path.isdir(sotto[0]["p"]):   # c'e' solo quella: quello che cerca sta li'
         with contextlib.suppress(Errore):
             righe += ["", "Dentro c'e': " + elenca({"cartella": str(sotto[0]["p"]), "ordina": a.get("ordina"), "dentro": True})["testo"]]
@@ -522,7 +523,8 @@ def _scritto_dentro(basi: list[Path], filtro: str, tempo: float) -> tuple[list[d
     parole, tipi = _parole(filtro)
     if any(c in filtro for c in "*?") or not parole:
         return [], False
-    file, _tagliato = _gira(basi, lambda n, p: p.suffix.lower().lstrip(".") in parole_dentro.LEGGIBILI, massimo=6000, tempo=tempo / 2)
+    from . import pc_strumenti
+    file, _tagliato = _gira(basi, lambda n, p: p.suffix.lower().lstrip(".") in parole_dentro.LEGGIBILI and not pc_strumenti._segreto(n), massimo=6000, tempo=tempo / 2)   # chiavi e password: nemmeno una riga
     return parole_dentro.cerca(basi, parole, tipi, file, tempo)
 
 
@@ -566,12 +568,13 @@ def _elenco_di(detti) -> list[str]:
     return [x.strip().strip("\"'«»") for x in ([detti] if isinstance(detti, str) else [str(x) for x in detti or []]) if x.strip()]
 
 
-_PROVE: OrderedDict[str, list[Path]] = OrderedDict()   # quello che si e' fatto vedere all'utente, da rifare uguale dopo il suo «si'»
+_PROVE: OrderedDict[str, dict[Path, str]] = OrderedDict()   # quello che si e' fatto vedere all'utente, da rifare uguale dopo il suo «si'»
 
 
-def _come_visto(quali: list[Path]) -> dict:
+def _come_visto(quali: list[Path], nomi: dict | None = None) -> dict:
+    """Il segno per rifare proprio quello che l'utente ha visto: quei file, e i nomi nuovi che ha letto («a.txt» → «primo.txt»)."""
     segno = secrets.token_hex(8)
-    _PROVE[segno] = list(quali)
+    _PROVE[segno] = {p: (nomi or {}).get(p, "") for p in quali}
     while len(_PROVE) > 40:
         _PROVE.popitem(last=False)
     return {"come_prova": segno}
@@ -797,13 +800,16 @@ def sposta(a: dict, copia: bool = False) -> dict:
         raise Errore(f"«{next(iter(stessa)).name}» non si puo' mettere dentro se stessa.")
     # Coi nomi nuovi («sposta» con «nomi»: ["benvenuto"]): spostati e rinominati insieme. Prima non se ne teneva conto, e Jack diceva «l'ho chiamato benvenuto.txt» (24/12/2026).
     nuovi = [col_nome] if col_nome else nomi if len(nomi) == len(quali) else []
+    visti = _PROVE.get(str(a.get("come_prova") or "")) or {}
+    if any(visti.values()):
+        nuovi = [visti.get(p) or p.name for p in quali]
     come = ({p: _nome_buono(n, p) for p, n in zip(quali, nuovi)} if nuovi else {p: p.name for p in quali}).__getitem__
     da_fare = [p for p in quali if copia or p.parent != dove or p.name != come(p)]
     _stona(da_fare, a)
     if not da_fare:
         return {"testo": f"Sono gia' in {bella(dove)}: {_elenco([p.name for p in quali])}.", "quanti": 0, "file": [p.name for p in quali], "in": bella(dove)}
     if a.get("prova"):
-        return _anteprima("Copiare" if copia else "Spostare", da_fare, dove, not dove.is_dir(), ", ".join(f"«{p.name}» → «{come(p)}»" for p in da_fare[:20]) if nuovi else "")
+        return _anteprima("Copiare" if copia else "Spostare", da_fare, dove, not dove.is_dir(), ", ".join(f"«{p.name}» → «{come(p)}»" for p in da_fare[:20]) if nuovi else "", {p: come(p) for p in da_fare} if nuovi else None)
     nuove, fatti, no, da_sapere = _crea(dove), [], [], []
     for p in da_fare:
         try:
@@ -816,7 +822,7 @@ def sposta(a: dict, copia: bool = False) -> dict:
             fatti.append((p, q))
         except OSError as exc:
             no.append(_spiega(exc, p))
-    veri = [(p, q) for p, q in fatti if os.path.lexists(q) and (copia or da_sapere or not os.path.lexists(p))]
+    veri = [(p, q) for p, q in fatti if os.path.lexists(q) and (copia or da_sapere or not os.path.lexists(p) or mani_file._stesso(p, q))]
     if veri:
         _segna({"che": "copia" if copia else "sposta", "coppie": [(str(p), str(q)) for p, q in veri], "nuove": [str(x) for x in nuove], "detto": f"{len(veri)} file {'copiati' if copia else 'spostati'} in {bella(dove)}"})
     else:
@@ -829,10 +835,10 @@ def sposta(a: dict, copia: bool = False) -> dict:
             "in": bella(dove), "file": [q.name for _, q in veri], "no": len(no)}
 
 
-def _anteprima(verbo: str, quali: list[Path], dove: Path | None = None, nuova: bool = False, altro: str = "") -> dict:
+def _anteprima(verbo: str, quali: list[Path], dove: Path | None = None, nuova: bool = False, altro: str = "", nomi: dict | None = None) -> dict:
     """Quello che si farebbe, per la domanda all'utente: niente e' stato toccato."""
     da = {p.parent for p in quali}
-    return {**_come_visto(quali), "prova": True, "quanti": len(quali), "testo": f"{verbo} {_quanti(len(quali), 'elemento', 'elementi')}" + (f" da {bella(next(iter(da)))}" if len(da) == 1 else "")
+    return {**_come_visto(quali, nomi), "prova": True, "quanti": len(quali), "testo": f"{verbo} {_quanti(len(quali), 'elemento', 'elementi')}" + (f" da {bella(next(iter(da)))}" if len(da) == 1 else "")
             + (f" in {bella(dove)}{' (cartella nuova)' if nuova else ''}" if dove else "") + ": " + (altro or _elenco([p.name for p in quali], 20))}
 
 
@@ -991,7 +997,7 @@ def comprimi(a: dict) -> dict:
         raise Errore(f"Sono {_peso(peso)}: troppi per uno zip solo.")
     if a.get("prova"):
         return _anteprima("Comprimere", quali, altro=f"{_elenco([p.name for p in quali], 10)} ({len(dentro)} file, {_peso(peso)}) in «{z.name}», in {bella(z.parent)}")
-    fine, provvisorio = time.monotonic() + TEMPO_ZIP, z.with_name(z.name + ".jack")
+    fine, provvisorio = time.monotonic() + TEMPO_ZIP, mani_file.provvisorio(z)
     try:
         with zipfile.ZipFile(provvisorio, "w", zipfile.ZIP_DEFLATED, compresslevel=5, strict_timestamps=False) as f:
             for vero, come in dentro:
@@ -1186,18 +1192,37 @@ def _aggiungi(p: Path, testo: str, a: dict) -> dict:
         dopo = prima + coda.encode(come)
     except UnicodeEncodeError:   # un file vecchio, e una lettera che il suo alfabeto non ha: diventa UTF-8, con le stesse parole
         dopo = (vecchio + coda).encode("utf-8")
+    stesso_alfabeto = dopo.startswith(prima)
     try:
-        with open(p, "ab" if dopo.startswith(prima) else "wb") as f:
-            f.write(dopo[len(prima):] if dopo.startswith(prima) else dopo)
+        if stesso_alfabeto:
+            with open(p, "ab") as f:
+                f.write(dopo[len(prima):])
+        else:
+            mani_file.riscrivi(p, dopo, era=prima)   # tutto il file da rifare: quello di prima resta intero finche' l'altro non e' pronto
     except OSError as exc:
-        raise Errore(f"«{p.name}» non si lascia cambiare: forse e' aperto in un altro programma. Non ho scritto niente.") from exc
+        raise Errore(_spiega(exc, p) + (" Non ho scritto niente." if _come_prima(p, prima) else f" ATTENZIONE: in fondo a {bella(p)} e' rimasto un pezzo di quello che stavo aggiungendo, e non si "
+                                        "lascia togliere: dillo all'utente, e che il resto e' com'era.")) from exc
     if p.read_bytes() != dopo:
         raise Errore(f"Ho scritto in {bella(p)}, ma rileggendolo non torna: aprilo e guarda com'e'.")
-    _segna({"che": "aggiunta", "coppie": [], "nuove": [], "detto": f"aggiunto in fondo a {bella(p)}", "aggiunto": [str(p), nuovo], "coda": base64.b64encode(coda.encode(come if dopo.startswith(prima) else "utf-8")).decode()})
+    _segna({"che": "aggiunta", "coppie": [], "nuove": [], "detto": f"aggiunto in fondo a {bella(p)}", "aggiunto": [str(p), nuovo], "coda": base64.b64encode(coda.encode(come if stesso_alfabeto else "utf-8")).decode(),
+            **({} if stesso_alfabeto else {"vecchio": prima, "dopo": hashlib.sha256(dopo).hexdigest()})})
     fine = [r for r in (vecchio + coda).splitlines() if r.strip()][-3:]
     quante = len(lisce(nuovo))
     return {"testo": f"Aggiunt{'a 1 riga' if quante == 1 else f'e {quante} righe'} in fondo a {bella(p)}, controllato: il resto e' rimasto com'era. Adesso finisce cosi':\n" + "\n".join(r[:200] for r in fine),
             "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
+
+
+def _come_prima(p: Path, prima: bytes) -> bool:
+    """La scrittura si e' fermata a meta' (disco pieno): il pezzo rimasto in fondo si toglie. False = non ci si riesce."""
+    try:
+        adesso = p.read_bytes()
+        if len(adesso) > len(prima) and adesso.startswith(prima):
+            with open(p, "r+b") as f:
+                f.truncate(len(prima))
+            adesso = p.read_bytes()
+        return adesso == prima
+    except OSError:
+        return False
 
 
 def scrivi(a: dict) -> dict:
@@ -1224,22 +1249,26 @@ def scrivi(a: dict) -> dict:
     c_era, sostituisci = p.exists(), str(a.get("sostituisci")).lower() in _SI
     if a.get("prova"):
         return _anteprima("Scrivere", [p], altro=f"«{p.name}» in {bella(p.parent)}" + (" al posto di quello che c'e' (va nel cestino)" if c_era and sostituisci else ""))
-    nuove = _crea(p.parent)
-    vecchio = b""
-    if c_era and sostituisci:
-        try:
+    nuove, vecchio = _crea(p.parent), b""
+    dati = testo.replace("\r\n", "\n").replace("\n", "\r\n" if WINDOWS else "\n").encode("utf-8-sig" if WINDOWS and p.suffix.lower() == ".csv" else "utf-8", "replace")
+    provvisorio, tolto = mani_file.provvisorio(p), False
+    try:
+        provvisorio.write_bytes(dati)   # prima quello nuovo, intero: se il disco e' pieno quello che c'era non e' ancora stato toccato
+        if c_era and sostituisci:
             vecchio = p.read_bytes() if p.stat().st_size <= 5 * 1024 ** 2 else b""   # per «annulla»: dal cestino non lo si riprende da qui
-            _nel_cestino(p)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise Errore(f"Quello che c'era non si lascia togliere: «{p.name}» forse e' aperto. Non ho scritto niente.") from exc
-    while True:
-        q = _libero(p, cartella=False)
-        try:
-            with open(q, "x", encoding="utf-8-sig" if WINDOWS and q.suffix.lower() == ".csv" else "utf-8", newline="\r\n" if WINDOWS else "\n") as f:
-                f.write(testo.replace("\r\n", "\n"))
-            break
-        except FileExistsError:
-            continue
+            try:
+                _nel_cestino(p)
+                tolto = True
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise Errore(f"Quello che c'era non si lascia togliere: «{p.name}» forse e' aperto. Non ho scritto niente.") from exc
+        q = mani_file.sposta(provvisorio, p)[0]
+    except OSError as exc:
+        raise Errore(_spiega(exc, p) + (" Quello di prima e' nel Cestino: si riprende da li' con «Ripristina»." if tolto else " Non ho scritto niente.")) from exc
+    finally:
+        with contextlib.suppress(OSError):
+            provvisorio.unlink(missing_ok=True)
+        if not p.exists():
+            _togli_vuote(nuove)
     _segna({"che": "copia", "coppie": [("", str(q))], "nuove": [str(x) for x in nuove], "detto": f"scritto {bella(q)}", **({"vecchio": vecchio, "sostituito": str(p)} if c_era and sostituisci else {})})
     return {"testo": f"Scritto {bella(q)} ({len(testo)} caratteri), controllato." + (f" «{p.name}» c'era gia' e non l'ho toccato: il nuovo si chiama «{q.name}»." if q != p else " Quello di prima e' nel cestino." if c_era else ""),
             "quanti": 1, "in": bella(q.parent), "file": [q.name], "no": 0}
@@ -1250,7 +1279,13 @@ def salva_foto(img, dove: str, nome: str = "") -> dict:
     d = cartella(dove or "Immagini", creare=True)
     nuove = _crea(d)
     q = _libero(d / ((re.sub(r"(?i)\.(?:png|jpe?g)$", "", _nome_buono(nome)) if nome else time.strftime("Screenshot %Y-%m-%d %H.%M.%S")) + ".png"))
-    img.convert("RGB").save(q, "PNG", compress_level=4)
+    provvisorio = mani_file.provvisorio(q)
+    try:
+        img.convert("RGB").save(provvisorio, "PNG", compress_level=4)
+        q = mani_file.sposta(provvisorio, q)[0]
+    finally:
+        with contextlib.suppress(OSError):
+            provvisorio.unlink(missing_ok=True)
     _segna({"che": "copia", "coppie": [("", str(q))], "nuove": [str(x) for x in nuove], "detto": f"creato {bella(q)}"})
     return {"salvata": bella(q), "file": [q.name], "in": bella(d)}
 
@@ -1325,14 +1360,19 @@ def _togli_aggiunta(u: dict) -> dict:
     p, coda = Path(u["aggiunto"][0]), base64.b64decode(u["coda"])
     if not p.is_file():
         raise Errore(f"{bella(p)} non c'e' piu': non ho niente da togliere.")
-    if not coda or not p.read_bytes().endswith(coda):
+    adesso, nota = p.read_bytes(), ""
+    if not coda or not adesso.endswith(coda):
         raise Errore(f"Dopo la mia aggiunta {bella(p)} e' cambiato: non lo tocco. Per togliere quelle righe aprilo, o di' che cosa ci deve restare.")
     try:
-        with open(p, "r+b") as f:
-            f.truncate(p.stat().st_size - len(coda))
+        if u.get("vecchio") and hashlib.sha256(adesso).hexdigest() == u.get("dopo"):   # per quell'aggiunta il file aveva cambiato alfabeto: torna quello di prima, byte per byte
+            mani_file.riscrivi(p, u["vecchio"], era=adesso)
+        else:
+            nota = " Le parole sono quelle di prima; le lettere accentate adesso sono scritte nel modo di oggi (UTF-8)." if u.get("dopo") else ""
+            with open(p, "r+b") as f:
+                f.truncate(len(adesso) - len(coda))
     except OSError as exc:
         raise Errore(_spiega(exc, p)) from exc
-    return {"testo": f"Tornato com'era: ho tolto da {bella(p)} quello che avevo aggiunto in fondo.", "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
+    return {"testo": f"Tornato com'era: ho tolto da {bella(p)} quello che avevo aggiunto in fondo.{nota}", "quanti": 1, "in": bella(p.parent), "file": [p.name], "no": 0}
 
 
 def annulla(a: dict) -> dict:
@@ -1357,7 +1397,7 @@ def annulla(a: dict) -> dict:
     if u.get("sostituito") and not restano:
         p = Path(u["sostituito"])
         if u.get("vecchio") and not os.path.lexists(p):
-            p.write_bytes(u["vecchio"])
+            mani_file.scrivi(p, u["vecchio"])
             note.append(f"«{p.name}» e' di nuovo quello di prima")
         else:
             note.append(f"«{p.name}» di prima e' nel Cestino: si riprende da li' con «Ripristina»")

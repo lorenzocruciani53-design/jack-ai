@@ -1169,13 +1169,17 @@ def _letto_e_chiuso(nome: str, a: dict, testo: str, era: dict | None) -> str:
         quale = letto.get("hwnd")
         if not quale or quale == era["hwnd"] or quale != posto._davanti() or (letto.get("app") or "") != (era.get("app") or "") or mano.toccato():
             break
-        if not (trovato := avvisi.solo_da_leggere(letto.get("elementi") or [])):
+        if letto.get("caricando") or not (trovato := avvisi.solo_da_leggere(letto.get("elementi") or [])):
             break
         e, detto = trovato
+        # Solo i messaggi fatti da Windows, con dentro scritte e pulsanti e nient'altro: una finestra qualunque con un solo «Chiudi» puo' essere la scheda che l'utente voleva vedere, un
+        # elenco disegnato dal programma o un invio a meta', e da fuori non si distingue. Li' (e su Mac e Linux) decide l'AI.
+        if not WINDOWS or mac.altrove() or not finestra_file.nel_messaggio(quale, e["n"]):
+            break
         cornice.muove(True)
         try:
             pc_guardia.premi(quale, e, {})
-            if WINDOWS and not mac.altrove() and finestra_file.premi_nel_messaggio(quale, e["n"]):
+            if finestra_file.premi_nel_messaggio(quale, e["n"]):
                 mano.mio()
                 riscontro.posa(0.2)
                 dopo = _dopo(3.0)
@@ -1196,7 +1200,7 @@ def _letto_e_chiuso(nome: str, a: dict, testo: str, era: dict | None) -> str:
 
 
 def passi_del_programma(detti: list[str]) -> str:
-    return "il programma ha risposto " + ", poi ".join(f"«{d[:400]}»" for d in detti)
+    return "il programma ha risposto " + ", poi ".join(f"«{d}»" for d in detti)
 
 
 def _piatto(t) -> str:
@@ -1929,7 +1933,7 @@ def _col_turno(nome: str, frase: str, a: dict, fai):
     stato = _prendi_turno(frase, a.get("attesa_turno"))
     try:
         mano.riprendi(stato)
-        posto.comincia(stato)
+        posto.comincia(stato, nome)
         return fai()
     finally:
         # Chi ha solo letto non conta come un gesto: le altre chat non devono ricontrollare la loro finestra per questo.

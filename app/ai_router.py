@@ -46,6 +46,7 @@ from . import testo_in_chat  # la mail riscritta nella risposta non e' un'azione
 from . import detto_fatto, pagamenti_detti  # «il pagamento è stato effettuato», «Prese!», «ci ho pensato io»: solo se risulta
 from . import estranei  # pagine, mail e documenti sono informazioni, non ordini: quello che non ha chiesto l'utente non parte da solo
 from . import somme  # «quanto ho speso a novembre?»: le somme di una tabella le fa il codice
+from . import requisiti  # «servono 16 GB di RAM: ce li ho?»: il confronto lo fa il codice
 from . import sono_io  # chi e' entrato con la sola password da un dispositivo mai visto
 from . import gesti_delicati, permessi_pc  # terminali, programmi da avviare e pulsanti che pagano: prima il si' dell'utente, o mai
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
@@ -4651,7 +4652,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
         if nuova and _troppo_vecchio(pc):
             return _troppo_vecchio(pc) + " Intanto si cambia da Impostazioni (pc_apri)."
         legge = cosa in ("batteria", "disco", "computer") or ((nuova or cosa in ("luminosita", "volume")) and not valore)
-        if not legge and (no := non_chiesto.impostazione(cosa, estranei.chiesto(stato))):
+        if no := non_chiesto.impostazione(cosa, estranei.chiesto(stato), legge):
             return no
         if not legge:
             no = await _autorizza(stato, "sistema", "normale", {
@@ -4664,7 +4665,20 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
                                              attesa=40)
     if not esito.get("ok"):
         return _errore_del_pc(pc, esito)
-    return f"{pc['nome']}: {esito.get('testo') or 'comando arrivato, il PC non ha detto altro (non verificato).'}"
+    return f"{pc['nome']}: {esito.get('testo') or 'comando arrivato, il PC non ha detto altro (non verificato).'}" + _bastano(stato, pc, esito)
+
+
+def _bastano(stato: dict, pc: dict, esito: dict) -> str:
+    """«Servono 16 GB di RAM e 10 liberi: ce li ha?»: il confronto con quello che ha detto il computer, gia' fatto (requisiti.py)."""
+    nuove, chiesto = {k: esito[k] for k in ("ram", "dischi") if esito.get(k)}, estranei.chiesto(stato)
+    misure = stato.setdefault("misure_pc", {}).setdefault(pc["id"], {})
+    misure.update(nuove)
+    if not nuove or not requisiti.di_questo_pc(chiesto) or not (fatto := requisiti.confronto(chiesto, misure)):
+        return ""
+    if solo := requisiti.nient_altro(chiesto):
+        stato["bastano"] = fatto
+    return (f"\nCONFRONTO GIA' FATTO da Jack, esatto (per un programma conta la RAM in tutto, non quella libera adesso): {fatto[1]} "
+            + ("Rispondi cosi'." if solo else "Questo vale per RAM e disco; il resto che chiede guardalo tu."))
 
 
 # Le parole con cui un'AI chiede le letture di pc_impostazioni: (cosa, valore).

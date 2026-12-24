@@ -3,6 +3,7 @@
 A giudicare non e' mai Jack: le misure delle finestre, i file sul disco e le impostazioni si rileggono qui, per un'altra strada."""
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -14,7 +15,7 @@ SU_WAYLAND = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
 
 def prova(P):
-    for cosa in (finestre, file, cestino, stampa, foto, cartelle, gestionale, si_disegna, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
+    for cosa in (letture, finestre, file, cestino, stampa, foto, uniti, cartelle, gestionale, si_disegna, salva_con_nome, di_windows, tema, sfondo, tempi, altre):
         inizio = time.time()
         try:
             cosa(P)
@@ -22,7 +23,23 @@ def prova(P):
             import traceback
             P.ver(False, f"la prova «{cosa.__name__}» arriva in fondo", traceback.format_exc()[-700:] or repr(e))
         print(f"     ({cosa.__name__}: {time.time() - inizio:.1f} s)", flush=True)
+        _nere_in_giro()
     P.J("fine")
+
+
+def _nere_in_giro():
+    """Le finestre nere che ci sono adesso, e chi ha aperto chi: su certe macchine di GitHub si aprono da sole."""
+    if not SU_WINDOWS:
+        return
+    from app import pc_chiudi, posto
+    albero = posto._albero()
+    for h, pid, *_ in posto._pila():
+        if pc_chiudi._classe(h) in posto._NERE:
+            giro = []
+            while pid in albero and len(giro) < 12:
+                giro.append(albero[pid][1])
+                pid = albero[pid][0]
+            print(f"     finestra nera «{posto._titolo(h)[:60]}»: {' <- '.join(giro)} <- {pid}", flush=True)
 
 
 def _riga(*c):
@@ -135,7 +152,8 @@ def _clic_perso(P):
 
 
 def _intrusa(P):
-    """Proprio mentre Jack clicca si apre da sola una finestra nera (una manutenzione di Windows): gli rubava il primo piano, il clic si perdeva e leggeva quella."""
+    """Proprio mentre Jack clicca si apre da sola una finestra nera (una manutenzione di Windows): gli rubava il primo piano, il clic si perdeva e leggeva quella. Se invece la apre il
+    programma, o Jack, e' il risultato del clic: resta davanti e si legge."""
     from app import pc_schermo
     J, ver, breve, vero, aperte = P.J, P.ver, P.breve, pc_schermo._pg, []
     f = P.Finestra("Prova Intrusa", 300, 200, P.VERDE, "gestionale")
@@ -152,11 +170,22 @@ def _intrusa(P):
                     return getattr(mano, n)
 
                 def click(*b, **c):
-                    aperte.append(subprocess.Popen(["cmd.exe", "/c", "title Manutenzione & ping -n 9 127.0.0.1 >nul"], creationflags=0x10))   # una finestra sua
-                    time.sleep(1.2)   # il clic si perde: davanti c'e' lei
+                    if chi[0] == "windows":
+                        aperte.append(None)
+                        _riga("schtasks", "/run", "/tn", "JackProva")
+                        fine = time.time() + 8
+                        while time.time() < fine and "Manutenzione" not in pc_schermo.finestra_davanti():
+                            time.sleep(0.1)
+                    else:
+                        aperte.append(subprocess.Popen(["cmd.exe", "/c", "title Copia di sicurezza & ping -n 9 127.0.0.1 >nul"], creationflags=0x10))   # una finestra sua
+                        time.sleep(1.2)
+                    print("     davanti al momento del clic:", repr(pc_schermo.finestra_davanti()), flush=True)   # il clic si perde: davanti c'e' lei
+                    _nere_in_giro()
                 return click
         return Disturbato()
 
+    chi = ["windows"]
+    print("     attivita' pianificata:", _riga("schtasks", "/create", "/f", "/tn", "JackProva", "/sc", "once", "/st", "23:59", "/tr", 'cmd.exe /c "title Manutenzione & ping -n 9 127.0.0.1 >nul"'), flush=True)
     pc_schermo._pg = con_l_intrusa
     try:
         r = J("clicca_elemento", nome="2026/003")
@@ -164,11 +193,49 @@ def _intrusa(P):
         r = J("clicca_elemento", nome="Archivio > Nuovo cliente...")
         ver(r["ok"] and _ultimo(f, "scheda", "aperta") == "aperta", "e il lavoro va avanti", breve(r))
         J("premi_tasti", tasti="esc")
+        J("elementi")
+        chi[0] = "jack"
+        aperte.clear()
+        r = J("clicca_elemento", nome="2026/004")
+        ver(r["ok"] and "dietro" not in _testo(r) and "Copia di sicurezza" in _testo(r), "quella aperta dal programma, o da Jack, resta davanti e si legge", breve(r))
     finally:
         pc_schermo._pg = vero
+        _riga("schtasks", "/end", "/tn", "JackProva")
+        _riga("schtasks", "/delete", "/f", "/tn", "JackProva")
         for p in aperte:
-            p.kill()
+            if p:
+                p.kill()
     f.chiudi()
+
+
+def letture(P):
+    """Com'e' fatto il computer e quanto spazio c'e': i numeri devono essere quelli che dice il sistema (24/12/2026)."""
+    ver, breve = P.ver, P.breve
+    r = _sistema(P, "computer")
+    vera = (_riga("powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum") if SU_WINDOWS else
+            _riga("sysctl", "-n", "hw.memsize") if SU_MAC else (_riga("free", "-b").split() + ["0"] * 9)[7])
+    vera = float(re.sub(r"\D", "", vera) or 0) / 1024 ** 3
+    ver(r["ok"] and vera and vera * 0.98 <= r.get("ram", 0) <= vera * 1.1 and "Processore: ?" not in r["testo"], "la memoria e' quella vera, e sa che processore c'e'", (round(vera, 2), r.get("ram"), breve(r)))
+    r = _sistema(P, "disco")
+    liberi = shutil.disk_usage("C:\\" if SU_WINDOWS else "/")
+    ver(r["ok"] and abs(r["dischi"][0]["tutti"] - liberi.total) < 0.02 * liberi.total and r["dischi"][0]["liberi"] >= 0.9 * liberi.free, "e lo spazio pure", (liberi, breve(r)))
+    for quale in ("ram", "processore", "video", "sistema", "acceso"):
+        _sistema(P, "computer", quale)
+
+
+def uniti(P):
+    """Un PDF e una foto in un PDF solo («uniscili»)."""
+    from PIL import Image
+    ver, breve, qui = P.ver, P.breve, _vere()["desktop"]
+    Image.new("RGB", (1600, 1000), (180, 200, 220)).save(qui / "carta prova.jpg", quality=90)
+    Image.new("RGB", (800, 1100), "white").save(qui / "contratto prova.pdf")
+    r = _file(P, "unisci", file=["Desktop/contratto prova.pdf", "Desktop/carta prova.jpg"], **{"in": "Desktop/iscrizione prova.pdf"})
+    q = qui / "iscrizione prova.pdf"
+    ver(r["ok"] and q.is_file() and "2 pagine" in r["testo"] and len(re.findall(rb"/Type\s*/Page\b", q.read_bytes())) == 2 and (qui / "carta prova.jpg").is_file(), "un PDF e una foto in un PDF solo, e gli originali restano", breve(r))
+    r = _file(P, "annulla")
+    ver(r["ok"] and not q.exists(), "e si annulla", breve(r))
+    for n in ("carta prova.jpg", "contratto prova.pdf"):
+        (qui / n).unlink(missing_ok=True)
 
 
 def finestre(P):
@@ -432,6 +499,7 @@ def _esporta(J):
 
 def gestionale(P):
     """Un gestionale come quelli delle officine: tabella lunga, campo data, menu chiuso, «Salva con nome». Con le due tabelle che usano quasi tutti i programmi di Windows."""
+    from app import pc_schermo
     J, ver, breve = P.J, P.ver, P.breve
     if not SU_WINDOWS:
         return
@@ -476,9 +544,12 @@ def gestionale(P):
         time.sleep(0.8)
         ver(len(f.eventi("salvato")) == 2 and "sostituito" not in _testo(r) and re.search(r"(?i)replace|sostitui|esiste|exists", _testo(r)), "se non l'ha detto, la domanda resta li' e Jack la riferisce", (len(f.eventi("salvato")), breve(r)))
         r = J("clicca_elemento", nome="No")
-        time.sleep(0.5)
-        J("premi_tasti", tasti="esc")
-        time.sleep(0.5)
+        for _ in range(5):   # su una macchina lenta il primo Esc chiude solo l'elenco dei suggerimenti, e «Salva con nome» resta aperta per tutte le prove dopo
+            time.sleep(0.5)
+            J("premi_tasti", tasti="esc")
+            time.sleep(0.5)
+            if "Prova Gestionale" in pc_schermo.finestra_davanti():
+                break
         ver(len(f.eventi("salvato")) == 2, "e col «No» il file resta com'era", breve(r))
         inizio = time.time()
         r = J("clicca_elemento", nome="Ricalcola tutto")

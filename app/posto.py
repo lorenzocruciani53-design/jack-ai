@@ -47,6 +47,7 @@ class Posto:
         self.pila: list[tuple] = []      # le finestre in vista quando ha guardato, dall'alto in basso (_pila)
         self.n = -1                      # quanti gesti c'erano stati in tutto quando questa chat ha finito il suo ultimo
         self.prima = 0                   # la finestra in cui la chat lavorava prima di questa
+        self.quando = time.time()
 
     @property
     def nome(self) -> str:
@@ -384,15 +385,15 @@ def _segna(p: Posto) -> None:
             _POSTI.popitem(last=False)
 
 
-def comincia(stato: dict) -> None:
-    """Un gesto col turno in mano. «stato»: com'era lo schermo prima (turno_schermo.prendi)."""
+def comincia(stato: dict, nome: str = "") -> None:
+    """Un gesto col turno in mano. «stato»: com'era lo schermo prima (turno_schermo.prendi). «nome»: quale gesto."""
     p = mio()
     altri = ""
     if p is not None and stato["n"] != p.n:
         chat, nome = stato.get("ultimo") or ["", ""]
         altri = ("intanto si e' aperta un'altra finestra di Jack" if chat == insieme.chat_adesso() else
                  f"intanto sullo schermo ha lavorato {nome or 'un altro lavoro di Jack'}")
-    _GESTO.set({"altri": altri, "mosso": False})
+    _GESTO.set({"altri": altri, "mosso": False, "nome": nome})
 
 
 def finisci(n: int) -> None:
@@ -549,14 +550,86 @@ def _ritrova(p: Posto, gesto: dict, tastiera: bool, punto: tuple | None) -> dict
 
 
 _NERE = {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"}   # cmd, PowerShell e il Terminale di Windows
+_DI_WINDOWS = {"svchost.exe", "services.exe", "taskeng.exe", "taskhostw.exe", "wininit.exe"}   # da qui partono le manutenzioni e le attivita' pianificate
 
 
 def _intrusa(davanti: int, p: Posto) -> bool:
-    """Una finestra nera comparsa da sola davanti al lavoro (una manutenzione di Windows, un programma pianificato): quando la chat ha guardato non c'era."""
+    """Una finestra nera comparsa da sola davanti al lavoro (una manutenzione di Windows, un programma pianificato): quando la chat ha guardato non c'era. Non quella che ha chiesto
+    l'utente («apri il prompt»), non quella che si e' messo davanti lui, e non quella che ha aperto il programma in cui Jack lavora."""
     if not WINDOWS or mac.altrove() or not davanti or not p.finestra or davanti == p.finestra or not p.pila or davanti in {h for h, *_ in p.pila}:
         return False
+    if (_GESTO.get() or {}).get("nome") == "apri" or mano.toccato():
+        return False
     from . import pc_chiudi
-    return pc_chiudi._classe(davanti) in _NERE and pc_chiudi._classe(p.finestra) not in _NERE and _esiste(p.finestra)
+    return pc_chiudi._classe(davanti) in _NERE and pc_chiudi._classe(p.finestra) not in _NERE and _esiste(p.finestra) and _da_sola(davanti, p)
+
+
+def _da_sola(davanti: int, p: Posto) -> bool:
+    """L'ha fatta partire Windows? Si risale chi ha aperto chi: «Esegui backup» in un gestionale apre un .bat che puo' fare una domanda (S/N), e nasconderlo dicendo «il clic non ha
+    fatto niente» lo faceva partire due volte. Se non si sa, no: resta davanti e la si legge."""
+    try:
+        albero = _albero()
+        chi, lavoro = _processo(davanti), {_processo(p.finestra), os.getpid()}
+        if albero.get(chi, (0, ""))[1] == "windowsterminal.exe":   # il Terminale ospita la finestra di un altro: chi l'ha aperta ha appena fatto nascere un conhost
+            nuovi = [padre for pid, (padre, nome) in albero.items() if nome == "conhost.exe" and _nato(pid) >= p.quando - 2]
+        else:
+            nuovi = [chi]
+        return bool(nuovi) and all(_viene_da_windows(x, lavoro, albero) for x in nuovi)
+    except Exception:  # noqa: BLE001 - nel dubbio non si nasconde niente
+        return False
+
+
+def _viene_da_windows(pid: int, lavoro: set[int], albero: dict) -> bool:
+    for _ in range(16):
+        if pid in lavoro or pid not in albero:
+            return False
+        padre, nome = albero[pid]
+        if nome in _DI_WINDOWS:
+            return True
+        if padre in albero and _nato(padre) > _nato(pid):   # quel numero adesso e' di un altro programma
+            return False
+        pid = padre
+    return False
+
+
+def _albero() -> dict[int, tuple[int, str]]:
+    """{ogni programma acceso: (chi l'ha fatto partire, come si chiama)}."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Uno(ctypes.Structure):
+        _fields_ = [("grande", w.DWORD), ("usi", w.DWORD), ("pid", w.DWORD), ("heap", ctypes.c_size_t), ("modulo", w.DWORD), ("fili", w.DWORD), ("padre", w.DWORD), ("precedenza", w.LONG),
+                    ("segni", w.DWORD), ("nome", w.WCHAR * 260)]
+    k = ctypes.WinDLL("kernel32")
+    k.CreateToolhelp32Snapshot.argtypes, k.CreateToolhelp32Snapshot.restype = (w.DWORD, w.DWORD), w.HANDLE
+    k.Process32FirstW.argtypes = k.Process32NextW.argtypes = (w.HANDLE, ctypes.POINTER(Uno))
+    k.CloseHandle.argtypes = (w.HANDLE,)
+    foto_, uno, tutti = k.CreateToolhelp32Snapshot(2, 0), Uno(), {}
+    uno.grande = ctypes.sizeof(uno)
+    try:
+        ce = k.Process32FirstW(foto_, ctypes.byref(uno))
+        while ce:
+            tutti[uno.pid] = (uno.padre, uno.nome.lower())
+            ce = k.Process32NextW(foto_, ctypes.byref(uno))
+    finally:
+        k.CloseHandle(foto_)
+    return tutti
+
+
+def _nato(pid: int) -> float:
+    """Quando e' partito, come time.time(). 0 = non si sa."""
+    import ctypes
+    from ctypes import wintypes as w
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.argtypes, k.OpenProcess.restype, k.CloseHandle.argtypes = (w.DWORD, w.BOOL, w.DWORD), w.HANDLE, (w.HANDLE,)
+    k.GetProcessTimes.argtypes = (w.HANDLE, *[ctypes.POINTER(w.FILETIME)] * 4)
+    if not (h := k.OpenProcess(0x1000, False, pid)):
+        return 0.0
+    try:
+        t = [w.FILETIME() for _ in range(4)]
+        return ((t[0].dwHighDateTime << 32) + t[0].dwLowDateTime) / 1e7 - 11_644_473_600 if k.GetProcessTimes(h, *(ctypes.byref(x) for x in t)) else 0.0
+    finally:
+        k.CloseHandle(h)
 
 
 def scosta_intrusa() -> str:
@@ -650,7 +723,7 @@ def per_leggere() -> str:
     davanti = _davanti()
     if davanti == p.finestra or not davanti:
         return ""
-    if not mano.toccato() and scosta_intrusa():   # una finestra nera di Windows, aperta da sola fra un gesto e l'altro: Jack leggeva quella, e scriveva il nome del file nel vuoto (24/12/2026)
+    if scosta_intrusa():   # una finestra nera di Windows, aperta da sola fra un gesto e l'altro: Jack leggeva quella, e scriveva il nome del file nel vuoto (24/12/2026)
         return ""
     if gesto.get("altri") and not mano.toccato() and _esiste(p.finestra) and not _sua_domanda(davanti, p.finestra):
         gesto["mosso"] = True

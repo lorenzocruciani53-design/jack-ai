@@ -442,6 +442,8 @@ async def fai(stato: dict, comando: dict, pc_nome: str, schermo, sistema, regist
             return "Va bene, non cambio niente."
         if _storto(t) or ": " not in t:
             return None
+        if comando.get("basta"):   # «ce li ha 16 GB di RAM?»: il confronto l'ha gia' fatto il codice
+            return (stato.get("bastano") or (None, None))[1]
         dove, detto = t.split(": ", 1)
         detto = _accenti(detto.strip())
         if comando["cosa"] == "tema":

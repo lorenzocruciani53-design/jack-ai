@@ -101,6 +101,13 @@ def _scritta_dentro(p: Path):
 
 def _carta(im, detto: str = "", p: Path | None = None):
     """Quando, dove e con che cosa e' stata scattata: senza, una foto convertita finisce fra quelle di oggi. Il verso no: la foto e' gia' dritta."""
+    try:
+        return _carta_vera(im, detto, p)
+    except Exception:  # noqa: BLE001 - scritta male da chi ha fatto la foto: si converte lo stesso
+        return None
+
+
+def _carta_vera(im, detto: str, p: Path | None):
     from PIL import Image
     prima, nuova = im.getexif(), Image.Exif()
     if p is not None and p.suffix.lower() in (".heic", ".heif"):
@@ -160,8 +167,8 @@ def _pronta(im, formato: str):
     return im if im.mode in ("1", "L", "LA", "P", "RGB", "RGBA", "I;16") else im.convert("RGBA" if trasparente else "RGB")
 
 
-def _salva(im, formato: str, q: Path, lato: int, p: Path | None = None) -> str:
-    """Scrive il file nuovo, lo riapre per controllarlo e dice com'e' venuto."""
+def _salva(im, formato: str, q: Path, lato: int, p: Path | None = None) -> tuple[Path, str]:
+    """Scrive il file nuovo, lo riapre per controllarlo: (dove e' finito davvero, com'e' venuto). Il posto prenotato puo' averlo preso un altro intanto, e quel file non e' nostro."""
     from PIL import Image
     quante = im.info.get("quante") or 1
     colori, carta = im.info.get("icc_profile") if im.mode in ("RGB", "RGBA", "P", "L", "LA") else None, im.info.get("carta")
@@ -175,20 +182,29 @@ def _salva(im, formato: str, q: Path, lato: int, p: Path | None = None) -> str:
         come["icc_profile"] = colori
     if carta is not None and formato in ("jpg", "png", "webp", "avif", "tiff"):
         come["exif"] = carta
-    provvisorio, solo = q.with_name(q.name + ".jack"), f", solo la prima delle sue {quante} immagini" if quante > 1 else ""
+    provvisorio, solo = mani_file.provvisorio(q), f", solo la prima delle sue {quante} immagini" if quante > 1 else ""
     if quante > 1 and p is not None and (mosse := _animata(p, formato, lato))[0]:
         im, solo = mosse[0][0], ""
         come = {**({"quality": 90} if formato == "webp" else {}), **mosse[1], "append_images": mosse[0][1:]}
     try:
-        im.save(provvisorio, tipo, **come)
+        try:
+            im.save(provvisorio, tipo, **come)
+        except (OSError, MemoryError):
+            raise
+        except Exception:  # noqa: BLE001 - la data o il luogo dello scatto scritti male (un numero negativo, una parola al posto di un numero): senza, la foto si salva
+            if "exif" not in come:
+                raise
+            im.save(provvisorio, tipo, **{k: v for k, v in come.items() if k != "exif"})
+            solo += ", senza la data e il luogo dello scatto (erano scritti male)"
         with Image.open(provvisorio) as v:
             if v.format != tipo or formato != "ico" and v.size != im.size:
                 raise Errore(f"«{q.name}» e' venuta male: non l'ho tenuta.")
             v.load()
-        mani_file.sposta(provvisorio, q)
+            larga, alta = v.size
+        q = mani_file.sposta(provvisorio, q)[0]
     finally:
         provvisorio.unlink(missing_ok=True)
-    return f"{im.width}x{im.height}, {file_pc._peso(q.stat().st_size)}{solo}"
+    return q, f"{larga}x{alta}, {file_pc._peso(q.stat().st_size)}{solo}"
 
 
 # ------------------------------------------------------------------ che cosa, in che formato, dove
@@ -267,16 +283,20 @@ def _tutte(giri: list[tuple[Path, str, Path]], lato: int, li: Path, formato: str
         if time.monotonic() > fine:
             return "tempo"
         try:
-            return _salva(_apri(p, Path(cassetto)), verso, q, lato, p)
+            im = _apri(p, Path(cassetto))
+            if lato and max(im.size) <= lato and verso == _ANCHE.get(p.suffix[1:].lower(), p.suffix[1:].lower()):   # gia' piu' piccola di cosi': rifarla la peggiora soltanto
+                q = mani_file.copia(p, q)[0]
+                return q, f"{im.width}x{im.height}, {file_pc._peso(q.stat().st_size)}, era gia' cosi'"
+            return _salva(im, verso, q, lato, p)
         except Errore as exc:
             return exc
-        except (OSError, ValueError, MemoryError) as exc:
+        except Exception as exc:  # noqa: BLE001 - una foto fatta male non ferma le altre, e quelle gia' fatte vanno segnate per «annulla»
             return Errore(file_pc._spiega(exc, q) if isinstance(exc, OSError) else f"«{p.name}»: non ci riesco ({type(exc).__name__}).")
     with tempfile.TemporaryDirectory(prefix="jack-converti-", ignore_cleanup_errors=True) as cassetto, ThreadPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 2))) as insieme:   # il PC resta svelto
         esiti = list(insieme.map(una, giri))
-    for (p, _v, q), e in zip(giri, esiti, strict=True):
-        if isinstance(e, str) and e != "tempo" and q.is_file():
-            fatte.append((p, q, e))
+    for (p, _v, _q), e in zip(giri, esiti, strict=True):
+        if isinstance(e, tuple) and e[0].is_file():
+            fatte.append((p, *e))
         elif isinstance(e, Errore):
             no.append(str(e))
     if not fatte:
@@ -288,6 +308,10 @@ def _tutte(giri: list[tuple[Path, str, Path]], lato: int, li: Path, formato: str
     detto = (f"«{fatte[0][1].name}» ({fatte[0][2]})" if len(fatte) == 1 else f"{file_pc._elenco([q.name for _p, q, _e in fatte])}. In tutto {file_pc._peso(piccole)}, prima {file_pc._peso(grandi)}")
     testo = (f"{'Convertite in ' + formato.upper() if formato else 'Rimpicciolite'}, in {file_pc.bella(li)}: {len(fatte)}, controllato che ci siano e si aprano. {detto}. Gli originali sono ancora al loro posto, "
              "com'erano. Per togliere quelle nuove: azione «annulla».")
+    if len(fatte) > 1 and (uguali := [q.name for _p, q, e in fatte if "era gia' cosi'" in e]):
+        testo += f" {file_pc._elenco(uguali, 8)}: {'era' if len(uguali) == 1 else 'erano'} gia' entro {lato} pixel, {'e' if len(uguali) == 1 else 'sono'} una copia uguale."
+    if len(fatte) > 1 and (senza := [q.name for _p, q, e in fatte if "scritti male" in e]):
+        testo += f" {file_pc._elenco(senza, 8)}: la data e il luogo dello scatto erano scritti male, e nella foto nuova non ci sono."
     if len(fatte) > 1 and (prime := [q.name for _p, q, e in fatte if "solo la prima" in e]):
         testo += f" Di {file_pc._elenco(prime, 8)} c'e' solo la prima immagine: gli originali ne avevano piu' d'una (animati, o con piu' pagine). Dillo all'utente."
     if no:
@@ -338,7 +362,7 @@ def unisci(a: dict) -> dict:
     if a.get("prova"):
         return file_pc._anteprima(f"Unire in «{q.name}»", quali, li, not li.is_dir())
     from pypdf import PdfReader, PdfWriter
-    nuove, provvisorio, dentro = file_pc._crea(li), q.with_name(q.name + ".jack"), []
+    nuove, provvisorio, dentro = file_pc._crea(li), mani_file.provvisorio(q), []
     try:
         with tempfile.TemporaryDirectory(prefix="jack-unisci-", ignore_cleanup_errors=True) as cassetto:
             insieme = PdfWriter()

@@ -377,7 +377,15 @@ pc["dice"] = lambda azione, a: {"ok": True, "testo": "fatto"}
 for nome, finestra, chi, atteso in (("Rinnova abbonamento...", "FitLago - Gestione palestra", "fitlago.exe", False), ("Rinnova abbonamento…", "FitLago - Gestione palestra", None, False),
                                     ("Rinnova abbonamento", "FitLago - Gestione palestra", "fitlago.exe", True), ("Rinnova abbonamento...", "", None, True),
                                     ("Rinnova abbonamento...", "Il tuo piano - Google Chrome", "chrome.exe", True), ("Rinnova abbonamento...", "Il tuo piano", "chrome.exe", True),
-                                    ("Paga ora...", "FitLago - Gestione palestra", "fitlago.exe", True)):
+                                    ("Paga ora...", "FitLago - Gestione palestra", "fitlago.exe", True),
+                                    *((n, "FitLago - Gestione palestra", "fitlago.exe", False) for n in ("Rinnova l'abbonamento…", "Rinnova la tessera...", "Rinnova tessera…")),
+                                    *((n, "FitLago - Gestione palestra", "fitlago.exe", True) for n in ("Rinnova e paga...", "Rinnova ora e paga con carta…", "Rinnova abbonamento 29,99 €…", "Rinnova e acquista Premium…",
+                                                                                                        "Rinnova e conferma pagamento...")),
+                                    *(("Rinnova abbonamento...", "Il tuo piano", c, True) for c in ("comet.exe", "iexplore.exe", "avastbrowser.exe", "samsunginternet.exe", "firefox-esr", "chromium-browser",
+                                                                                                   "org.mozilla.firefox", "google-chrome-stable", "steam.exe", "epicgameslauncher.exe", "Battle.net.exe")),
+                                    *(("Rinnova abbonamento...", t, c, True) for t, c in (("Il tuo piano", None), ("Norton 360", "NortonUI.exe"), ("Account Microsoft", "applicationframehost.exe"), ("Adobe Acrobat", "acrobat.exe"))),
+                                    ("Rinnova abbonamento...", "Steam", "steamwebhelper.exe", True), ("Rinnova abbonamento...", "Xbox", "applicationframehost.exe", True),
+                                    ("Rinnova abbonamento...", "Ledger Live", "applicationframehost.exe", True)):
     ver(D.paga(nome, finestra, "pulsante", chi) is atteso, f"«{nome}» in «{finestra or '?'}» ({chi}): {'paga' if atteso else 'apre una finestra'}", D.paga(nome, finestra, "pulsante", chi))
 lungo = "python x.py " + "a" * 3000 + " && del importante"
 comando({**st, "modo": "manuale"}, lungo)

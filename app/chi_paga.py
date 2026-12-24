@@ -16,9 +16,12 @@ from . import parole_pc
 
 IL_BROWSER_DI_JACK = "browser"
 _BROWSER = re.compile(
-    r"(?i)^(?:(?:google |microsoft )?(?:chrome|edge)|msedge|firefox|chromium|brave|opera|vivaldi|arc|safari|librewolf|waterfox|floorp|zen|orion|tor|duckduckgo|epiphany|web|falkon|browser)"
+    r"(?i)^(?:(?:google |microsoft )?(?:chrome|edge)|msedge|firefox|chromium|brave|opera|vivaldi|arc|safari|librewolf|waterfox|floorp|zen|orion|tor|duckduckgo|epiphany|web|falkon|browser|comet|iexplore|internet explorer|"
+    r"(?:avast|avg) ?(?:secure)?|(?:avast|avg)browser|samsung ?(?:internet|browser)|yandex|whale|maxthon|konqueror|midori|pale ?moon|seamonkey|atlas|chatgpt atlas|dia|firefox-(?:esr|bin)|chromium-browser|"
+    r"google-chrome(?:-\w+)?|microsoft-edge(?:-\w+)?|brave-browser(?:-\w+)?|org\.mozilla\.firefox|com\.google\.chrome|com\.microsoft\.edge(?:mac)?|com\.brave\.browser|org\.chromium\.chromium|"
+    r"com\.opera\.opera|com\.vivaldi\.vivaldi|com\.apple\.safari|io\.gitlab\.librewolf-community|net\.waterfox\.waterfox|app\.zen_browser\.zen)"
     r"(?: (?:browser|web|beta|dev|canary|nightly|developer edition|gx|technology preview))*(?:\.exe)?$")
-_TITOLO_DI_BROWSER = re.compile(r"(?i)\b(?:google chrome|mozilla firefox|firefox|microsoft\W{0,2}edge|safari|opera|brave|vivaldi|chromium|librewolf)\W*$")
+_TITOLO_DI_BROWSER = re.compile(r"(?i)\b(?:google chrome|mozilla firefox|firefox|microsoft\W{0,2}edge|safari|opera|brave|vivaldi|chromium|librewolf|internet explorer|(?:avast|avg) secure browser|samsung internet|comet|duckduckgo)\W*$")
 
 
 def e_un_browser(programma: str) -> bool:
@@ -175,14 +178,21 @@ def _questa_paga(nome: str, finestra: str, tipo: str, chi: str | None) -> bool:
 
 
 # «Rinnova abbonamento…» nel programma di una palestra: i puntini vogliono dire «apre una finestra» dappertutto (Windows, Mac e Linux), e li' il rinnovo lo si registra (24/12/2026).
-_APRE_SOLO = re.compile(r"(?i)^\W*rinnova\b[^.…]{0,60}(?:\.{3}|…)\W*$")
+# Solo quelle parole: «Rinnova e paga...», «Rinnova abbonamento 29,99 €…» restano un clic dell'utente.
+_APRE_SOLO = re.compile(r"(?i)^\W*rinnova (?:l['’] ?|l[ao] |il )?(?:abbonamento|iscrizione|tessera|quota|contratto)\W{0,3}(?:\.{3}|…)\W*$")
+_DOVE_SI_COMPRA = re.compile(r"(?i)\b(?:steam|epic ?games\w*|xbox|battle\.net|app ?store|ea app|ubisoft|gog galaxy|play ?store|itunes|spotify|netflix|deezer|tidal|disney|dazn|"
+                              r"sky (?:go|wifi)|now ?tv|prime video|audible|kindle|playstation|nintendo|norton\w*|mcafee|avast|avg|avira|kaspersky|bitdefender|eset|malwarebytes|ccleaner|nordvpn|expressvpn|surfshark|"
+                              r"adobe\w*|acrobat|creative cloud|(?:microsoft|office) ?365|onedrive|dropbox|icloud|google one|canva|zoom|teamviewer|anydesk|premium|account|subscriptions?)\b|"
+                              r"\b(?:tuo|mio|your|my) (?:piano|abbonamento|profilo|plan)\b")   # l'abbonamento suo, non quello di un cliente
 
 
 def _registra_un_rinnovo(nome: str, finestra: str, chi: str | None) -> bool:
     """Solo in un programma del computer, che si sa quale e': mai in un browser, in un negozio di app o dove si muovono soldi."""
-    if not finestra.strip() or not _APRE_SOLO.match(nome) or _NEGOZIO_DI_APP.search(finestra) or _TITOLO_DI_BROWSER.search(finestra):
+    qui = f"{finestra} {chi or ''}"
+    if not finestra.strip() or not _APRE_SOLO.match(nome) or _NEGOZIO_DI_APP.search(qui) or _DOVE_SI_COMPRA.search(qui) or _TITOLO_DI_BROWSER.search(finestra):
         return False
-    return not (chi and (e_un_browser(chi) or _APP_DI_SOLDI.match(chi))) and not any(d.search(finestra) for d, _v in _DOVE)
+    app = finestra if chi and chi.lower() == "applicationframehost.exe" else chi   # le app dello Store girano tutte dentro quello: il nome e' nel titolo
+    return not (app and (e_un_browser(app) or _APP_DI_SOLDI.match(app))) and not any(d.search(qui) for d, _v in _DOVE)
 
 
 def paga(etichetta: str, finestra: str = "", tipo: str = "", chi: str | None = None) -> bool:

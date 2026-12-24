@@ -264,10 +264,17 @@ _COME_SI_DICE = {"tema": "del tema", "sfondo": "dello sfondo", "volume": "del vo
                  "pc_si_sospende": "di quando si sospende il computer", "spegni_schermo": "di spegnere lo schermo", "blocca": "di bloccare il computer"}
 
 
-def impostazione(cosa: str, chiesto) -> str:
-    """Il rifiuto per un'impostazione del computer di cui l'utente non ha parlato. "" = si puo' cambiare. Se la propone Jack e lui dice «sì», «chiesto» contiene anche la proposta."""
-    if cosa not in _DI_CHE or not si_capisce(chiesto) or _DI_CHE[cosa].search(chiesto):
+# «Com'e' messo il mio PC?», «perche' e' lento?»: li' leggere le impostazioni serve.
+_COM_E_MESSO = re.compile(r"\bimpostazion|\bconfigur|\bsetting|\beinstell|\bajuste|\br[ée]glage|\bcontroll|\bcheck\b|\bdiagnos|\bproblem|\blent[oaie]\b|\bprestazion|\bcom(?:e|['’]) ?[èe]['’]? mess|\bstato del\b|\bstatus\b|\bpreferenz", _I)
+
+
+def impostazione(cosa: str, chiesto, legge: bool = False) -> str:
+    """Il rifiuto per un'impostazione del computer di cui l'utente non ha parlato. "" = si puo' cambiare. Se la propone Jack e lui dice «sì», «chiesto» contiene anche la proposta.
+    legge: vuole solo leggerla. Uniti due PDF, Jack ha letto quando si spegne lo schermo, e nella risposta l'ha raccontato all'utente (24/12/2026)."""
+    if cosa not in _DI_CHE or not si_capisce(chiesto) or _DI_CHE[cosa].search(chiesto) or legge and _COM_E_MESSO.search(chiesto):
         return ""
+    if legge:
+        return f"NON SERVE: l'utente non ha parlato {_COME_SI_DICE[cosa]}, e non gli interessa: non leggerla e non dirgliela. Vai avanti con quello che ha chiesto; se e' gia' fatto, rispondi."
     return (f"NON FATTO: l'utente non ha parlato {_COME_SI_DICE[cosa]}, ed e' una sua impostazione: resta com'e'. Vai avanti con quello che ha chiesto; se pensi che gli serva, "
             "proponiglielo nella risposta.")
 

@@ -253,7 +253,7 @@ def nota(testo: str, dati: bytes, nome: str, chiesto: str) -> str:
         return ""
     if not pezzi:
         return ""
-    return ("\n\nCONTI GIA' FATTI da Jack su tutto il file, esatti (per un totale usa questi, senza rifarlo a mente):\n"
+    return ("\n\nCONTI GIA' FATTI da Jack su tutto il file, esatti (per un totale usa questi, senza rifarlo a mente; rispondi con una frase normale, solo col numero che ha chiesto):\n"
             + "\n".join(f"- {f'[{foglio}] ' if foglio else ''}{c}" for foglio, conti in pezzi for c in conti)[:3500])
 
 

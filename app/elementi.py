@@ -1022,7 +1022,7 @@ def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
         dati, chiesta = _quella_chiesta(dati)
         testo = "\n\n" + _in_cima(formatta(dati, dopo=True), chiesta)
         if intrusa:
-            testo += f"\n(Intanto si era aperta da sola la finestra «{intrusa}»: non c'entra col lavoro, l'ho lasciata dietro.)"
+            testo += f"\n(Intanto Windows ha aperto per conto suo la finestra nera «{intrusa}»: non viene da questo programma, l'ho lasciata dietro.)"
     except Exception as exc:  # noqa: BLE001
         if dati is None:
             from . import riscontro

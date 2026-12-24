@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, quale_riga, quando_detto, somme
+from . import azioni_pc, da_un_file, elenco_visto, estranei, lavoro_pc, pc_pagina, quale_riga, quando_detto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -381,7 +381,14 @@ def _a_mente(stato: dict, risposta: str) -> str:
     return somme.a_mente(stato, estranei.chiesto(stato), risposta)
 
 
-_CONTROLLI = {"mai aperto": _mai_aperto, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente}
+def _bastano(stato: dict, risposta: str) -> str:
+    """«No, non ce li hai», e i numeri dicono di si'. In italiano la risposta la corregge la_verita, senza rifare la domanda all'AI."""
+    if not (frase := requisiti.al_contrario(stato, risposta)) or requisiti.dritta(stato, risposta) != risposta:
+        return ""
+    return f"Hai risposto il contrario di quello che dicono i numeri. Il confronto esatto e': «{frase}» Rispondi quello, nella lingua dell'utente."
+
+
+_CONTROLLI = {"mai aperto": _mai_aperto, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
 
 
 def manca(stato: dict, risposta) -> str:
@@ -402,7 +409,7 @@ def la_verita(stato: dict, risposta: str) -> str:
     if not isinstance(risposta, str) or stato.get("schermo_fermato"):
         return risposta
     if stato.get("sul_pc"):
-        risposta = somme.corretta(stato, risposta)
+        risposta = requisiti.dritta(stato, somme.corretta(stato, risposta))
     if "pulsante" in detti and (resta := stato.get("da_premere")) and not stato.get("mosso_dopo") and not _AMMETTE.search(risposta):
         return risposta.rstrip() + f"\n\nAttenzione: «{resta}» non l'ho premuto, quindi il lavoro non è completo."
     if "disegno" in detti and _niente_disegno(stato, risposta):

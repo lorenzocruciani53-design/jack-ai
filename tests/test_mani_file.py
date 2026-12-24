@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import zipfile
 
 RADICE = pathlib.Path(__file__).resolve().parents[1]
@@ -226,6 +227,115 @@ if os.name == "nt":
             ver(False, f"{t} non si sposta")
         except Exception:  # noqa: BLE001
             ver(True, f"{t} non si sposta")
+
+# ---- il disco si riempie a meta' (24/12/2026: un diario di 18 KB ne restava di 4, e Jack diceva «non ho scritto niente»)
+DOC = F.cartelle()["documenti"]
+vera_scrittura, pieno = pathlib.Path.write_bytes, OSError(errno.ENOSPC, "No space left on device")
+
+
+class Pieno:
+    """Da qui in poi il disco e' pieno: di ogni file si scrive solo la prima meta'."""
+
+    def __enter__(self):
+        def meta(p, dati):
+            vera_scrittura(p, dati[:len(dati) // 2])
+            raise pieno
+
+        def apri(p, come="r", *a, **k):
+            f = open(p, come, *a, **k)
+            if "a" not in come:
+                return f
+
+            class Mezzo:
+                def __enter__(self):
+                    return self
+
+                def write(self, dati):
+                    f.write(dati[:len(dati) // 2])
+
+                def __exit__(self, *_):
+                    f.close()
+                    raise pieno
+            return Mezzo()
+        pathlib.Path.write_bytes, F.open = meta, apri
+
+    def __exit__(self, *_):
+        pathlib.Path.write_bytes = vera_scrittura
+        del F.open
+
+
+VECCHIO = ("".join(f"{i} dicembre: è andato tutto bene, perché sì\r\n" for i in range(400))).encode("cp1252")
+diario = DOC / "diario.txt"
+diario.write_bytes(VECCHIO)
+RIGA = {"azione": "scrivi", "file": ["Documenti/diario.txt"], "in_fondo": True}
+with Pieno():
+    r = F.esegui({**RIGA, "testo": "→ una freccia, che il file vecchio non sa scrivere"})
+ver(not r["ok"] and "abbastanza spazio" in r["errore"] and "Non ho scritto niente" in r["errore"] and diario.read_bytes() == VECCHIO, "disco pieno mentre lo riscrive tutto: il diario e' ancora intero", (r, diario.stat().st_size, len(VECCHIO)))
+with Pieno():
+    r = F.esegui({**RIGA, "testo": "una riga normale"})
+ver(not r["ok"] and "Non ho scritto niente" in r["errore"] and diario.read_bytes() == VECCHIO, "disco pieno a meta' della riga: il pezzo rimasto si toglie", (r, diario.stat().st_size))
+r = F.esegui({**RIGA, "testo": "→ una freccia"})
+ver(r["ok"] and diario.read_bytes().decode("utf-8").endswith("perché sì\r\n→ una freccia\r\n"), "quando c'e' posto la riga entra, con le lettere accentate giuste", r)
+r = F.esegui({"azione": "annulla"})
+ver(r["ok"] and diario.read_bytes() == VECCHIO, "e «annulla» lo rimette byte per byte, alfabeto compreso", (r, diario.read_bytes()[-60:]))
+F.esegui({**RIGA, "testo": "→ una freccia"})
+F._FATTI[""][-1].pop("vecchio")   # Jack e' ripartito: quello di prima non lo ha piu' in mano
+r = F.esegui({"azione": "annulla"})
+ver(r["ok"] and "UTF-8" in r["testo"] and diario.read_bytes().decode("utf-8") == VECCHIO.decode("cp1252"), "dopo un riavvio tornano le parole, e lo dice", r)
+lista = file(DOC / "lista.txt", "pane\nlatte\n")
+with Pieno():
+    r = F.esegui({"azione": "scrivi", "file": ["Documenti/lista.txt"], "testo": "lista nuova, molto piu' lunga di quella di prima", "sostituisci": True})
+ver(not r["ok"] and "Non ho scritto niente" in r["errore"] and lista.read_text(encoding="utf-8") == "pane\nlatte\n", "sostituirne uno col disco pieno: quello di prima non e' nemmeno finito nel cestino", (r, sorted(x.name for x in DOC.iterdir())))
+with Pieno():
+    r = F.esegui({"azione": "scrivi", "file": ["Documenti/Nuovi/spesa.txt"], "testo": "uova, farina e zucchero"})
+ver(not r["ok"] and not (DOC / "Nuovi").exists() and not list(DOC.rglob("*.jack")), "e uno nuovo non resta a meta', nemmeno la sua cartella", (r, sorted(x.name for x in DOC.iterdir())))
+cambiato = file(DOC / "vivo.txt", "prima")
+try:
+    M.riscrivi(cambiato, b"nuovo", era=b"un altro ancora")
+    ver(False, "se nel frattempo ci ha scritto un altro non si tocca")
+except OSError:
+    ver(cambiato.read_text(encoding="utf-8") == "prima", "se nel frattempo ci ha scritto un altro non si tocca")
+M.riscrivi(cambiato, b"nuovo", era=b"prima")
+ver(cambiato.read_bytes() == b"nuovo", "se no si'")
+# ---- solo le maiuscole: su Windows e Mac «a.txt» e «A.txt» sono lo stesso file, e diventava «A (2).txt»
+file(DOC / "a.txt", "io")
+r = F.esegui({"azione": "sposta", "file": ["Documenti/a.txt"], "nomi": ["A.txt"], "in": "Documenti"})
+ver(r["ok"] and [x.name for x in DOC.iterdir() if x.name.lower().startswith("a")] == ["A.txt"] and "c'era gia'" not in r["testo"], "«a.txt» diventa «A.txt»", (r, sorted(x.name for x in DOC.iterdir())))
+F.esegui({"azione": "annulla"})
+ver([x.name for x in DOC.iterdir() if x.name.lower().startswith("a")] == ["a.txt"], "e torna «a.txt»", sorted(x.name for x in DOC.iterdir()))
+# ---- l'utente ha detto di si' a «a.txt» → «primo.txt»: vale anche se l'altro file era gia' al suo posto, o nel frattempo e' sparito
+SCRIVANIA, SCARICATI = F.cartelle()["desktop"], F.cartelle()["download"]
+file(SCARICATI / "uno.txt", "1"), file(SCRIVANIA / "secondo.txt", "2")
+chiesto = {"azione": "sposta", "file": ["Download/uno.txt", "Desktop/secondo.txt"], "nomi": ["primo", "secondo"], "in": "Desktop"}
+prova = F.esegui({**chiesto, "prova": True})
+r = F.esegui({**chiesto, "come_prova": prova["come_prova"]})
+ver("«uno.txt» → «primo.txt»" in prova["testo"] and (SCRIVANIA / "primo.txt").exists() and not (SCRIVANIA / "uno.txt").exists(), "si fa proprio quello che ha letto", (prova, r))
+file(SCARICATI / "x.txt", "x"), file(SCARICATI / "y.txt", "y"), file(SCARICATI / "z.txt", "z")
+chiesto = {"azione": "sposta", "cartella": "Download", "file": ["x.txt", "y.txt", "z.txt"], "nomi": ["xx", "yy", "zz"], "in": "Desktop"}
+prova = F.esegui({**chiesto, "prova": True})
+(SCARICATI / "x.txt").unlink()
+r = F.esegui({**chiesto, "come_prova": prova["come_prova"]})
+ver((SCRIVANIA / "yy.txt").read_text(encoding="utf-8") == "y" and (SCRIVANIA / "zz.txt").read_text(encoding="utf-8") == "z" and not (SCRIVANIA / "xx.txt").exists(), "e i nomi non scorrono se uno sparisce", (r, dentro(SCRIVANIA)))
+# ---- due chat che copiano le stesse cose nello stesso momento non si scrivono addosso
+file(SCARICATI / "grande.txt", "g" * 3_000_000)
+fatte = []
+fili = [threading.Thread(target=lambda: fatte.append(F.esegui({"azione": "copia", "file": ["Download/grande.txt"], "in": "Desktop/Copie"}))) for _ in range(4)]
+[x.start() for x in fili], [x.join() for x in fili]
+ver(all(r["ok"] for r in fatte) and sorted(x.stat().st_size for x in (SCRIVANIA / "Copie").iterdir()) == [3_000_000] * 4, "quattro copie insieme, tutte intere", (fatte, [x.name for x in (SCRIVANIA / "Copie").iterdir()]))
+# ---- le chiavi e le password: «leggi» non le tocca, e nemmeno la ricerca dentro i documenti
+file(DOC / "progetto" / "credentials.json", '{"nota": "wifi della casa al mare"}'), file(DOC / "appunti casa.txt", "wifi della casa al mare: chiedere a Pia")
+r = F.esegui({"azione": "cerca", "cerca": "wifi mare"})
+ver("chiedere a Pia" in r["testo"] and "credentials.json" not in r["testo"], "una riga di «credentials.json» non esce", r)
+# ---- «l'ultimo che ho scaricato»: una foto del 2019 arrivata adesso
+from PIL import Image  # noqa: E402
+vecchia = Image.Exif()
+vecchia[0x0132] = "2019:06:12 10:00:00"
+for n in ("bolletta.pdf", "listino.pdf"):
+    file(SCARICATI / n, "x", 1_700_000_000)
+time.sleep(0.1)
+Image.new("RGB", (40, 30), "red").save(SCARICATI / "IMG_2041.jpg", exif=vecchia)
+r = F.esegui({"azione": "elenca", "cartella": "Download"})
+ver("L'ultimo arrivato o cambiato: IMG_2041.jpg" in r["testo"] and "12/06/2019" not in r["testo"], "nei Download conta quando e' arrivata", r["testo"])
 
 ver(not [x for x in BASE.rglob("*") if x.name.endswith(".jack")], "nessuna copia a meta' rimasta in giro")
 for x in (BASE / "Copia", BASE / "chiavetta", BASE):
