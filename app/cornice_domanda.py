@@ -93,7 +93,7 @@ def pulita(a: dict) -> dict | None:
         return re.sub("[\ufe0e\ufe0f\u20e3]", "", buono)[:massimo].strip("\n")
 
     def riga(valore, massimo: int, conta: bool = False) -> str:
-        return " ".join(pulito(valore, massimo, conta).split())
+        return re.sub(r"[^\S\u00a0]+", " ", pulito(valore, massimo, conta)).strip()   # lo spazio che non va a capo resta (in francese, prima di «?»)
 
     parole = a.get("parole") if isinstance(a.get("parole"), dict) else {}
     return {"id": id, "da": time.time(), "mono": mono, "ferma": a.get("ferma") is not False,
