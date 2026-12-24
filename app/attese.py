@@ -23,7 +23,7 @@ import secrets
 import sys
 import time
 
-from . import diretta, lingue, push, sono_io
+from . import diretta, domande, lingue, push, sono_io
 
 PRIMA = 5          # secondi prima della notifica: chi ha la chat davanti la scheda l'ha gia' vista
 SECONDA = 90       # il lavoro e' fermo ad aspettare: una seconda notifica, poi basta
@@ -45,32 +45,6 @@ _CORPI = {
     "scelta": "Ho una domanda sul lavoro che sto facendo.",
 }
 
-# La stessa domanda sopra lo schermo del PC mentre Jack lo sta usando (cornice_domanda.py): stesse parole e stessi pulsanti della
-# scheda in chat (jackcode.js), gia' tradotti.
-_SI = {"comando": "Esegui", "messaggio": "Manda", "accendi": "Accendi", "elimina": "Elimina"}
-
-
-def _titolo(lin: str, quale: str, d: dict) -> str:
-    """Di che permesso si tratta. «» se e' di un tipo che qui non si conosce."""
-    tr, pc = lingue.tr, str(d.get("pc") or "")
-    if quale == "messaggio":
-        return f"{tr(lin, 'Jack vuole mandare un messaggio a')} {d['a']}" if d.get("a") else tr(lin, "Jack vuole mandare un messaggio")
-    if quale == "connettore":
-        azione = d.get("azione") or "usare un'app"
-        intera, app = tr(lin, f"Jack vuole {azione} con"), d.get("dove") or tr(lin, "un'app collegata")
-        return f"{intera if lin == 'it' or intera != f'Jack vuole {azione} con' else tr(lin, 'Jack vuole {} con', tr(lin, azione))} {app}"
-    if quale == "estraneo":  # una cosa letta in un testo di altri: perche' la chiede sta in «avviso»
-        frase = f"Jack vuole {d.get('azione')}"
-        return tr(lin, frase) if d.get("azione") else ""
-    if quale == "elimina":
-        n = int(d.get("quante") or 0)
-        return f"{tr(lin, 'Jack vuole eliminare')} {n} {'chat' if n == 1 else tr(lin, str(d.get('cosa') or 'chat'))}"
-    if quale == "file":
-        return tr(lin, "Jack vuole cambiare un file{}", "").rstrip(" :：")
-    inizio = {"schermo": tr(lin, "Jack vuole usare mouse e tastiera di"), "sistema": tr(lin, "Jack vuole cambiare un'impostazione di"),
-              "comando": tr(lin, "Jack vuole eseguire un comando su"), "accendi": tr(lin, "Jack vuole accendere")}.get(quale)
-    return f"{inizio} {pc}" if inizio else ""
-
 
 def _dal_codice(lin: str, frase: str) -> str:
     """Un avviso scritto dal codice, anche gia' riempito («la mail è di…»), nella lingua dell'app. Quello che scrive Jack resta com'e'."""
@@ -86,8 +60,7 @@ def per_schermo(voce: dict, lin: str = "it") -> dict | None:
     if tipo not in ("consenso", "scelta"):
         return None
     tr = lingue.tr
-    if any(ord(c) > 0x52F and not 0x1E00 <= ord(c) < 0x2000 for c in tr(lin, "Jack ha bisogno di te") if c.isalpha()):
-        lin = "en"  # la cornice disegna le lettere latine, greche e cirilliche: per le altre lingue, l'inglese
+    lin = lingue.sullo_schermo(lin)
     parole = {"testa": tr(lin, "Jack ha bisogno di te"), "avanti": tr(lin, "Una domanda, intanto vado avanti"),
               "generica": tr(lin, "Ho una domanda per te: aprila nella chat per rispondermi."),
               "lungo": tr(lin, "Qui non ci sta tutto: leggilo e decidi dalla chat."),
@@ -100,27 +73,19 @@ def per_schermo(voce: dict, lin: str = "it") -> dict | None:
         return {**fuori, "titolo": tr(lin, str(d.get("titolo") or "")), "pulsanti": [
             {"v": o.get("v"), "t": tr(lin, str(o.get("t") or "")), "n": tr(lin, str(o.get("n") or "")),
              "stile": "consigliata" if o.get("v") == d.get("consigliata") else ""} for o in d.get("opzioni") or []]}
-    quale = str(d.get("tipo") or "")
-    titolo = _titolo(lin, quale, d)
-    if not titolo:  # un permesso nuovo che qui non si sa spiegare: si decide dalla chat
+    q = domande.domanda(d, lin)
+    if not q:  # un permesso nuovo che qui non si sa spiegare: si decide dalla chat
         return {**fuori, "titolo": parole["generica"], "pulsanti": []}
-    pericoloso, messaggio = d.get("rischio") == "pericoloso", quale == "messaggio"
-    testo = "" if quale in ("schermo", "accendi") else str(d.get("comando") or "")
-    if quale == "elimina":
-        testo = "\n".join([str(t) for t in d.get("titoli") or []] + ([tr(lin, "… e altre {}", d["altre"])] if d.get("altre") else []))
-    pulsanti = [{"v": "si", "t": tr(lin, _SI.get(quale, "Consenti")), "stile": "pericolo" if pericoloso else "primario"}, {"v": "no", "t": tr(lin, "No")}]
+    pericoloso, messaggio = d.get("rischio") == "pericoloso", d.get("tipo") == "messaggio"
+    if d.get("tipo") == "elimina":
+        q["testo"] = "\n".join([str(t) for t in d.get("titoli") or []] + ([tr(lin, "… e altre {}", d["altre"])] if d.get("altre") else []))
+    pulsanti = [{"v": "si", "t": q["si"], "stile": "pericolo" if pericoloso else "primario"}, {"v": "no", "t": tr(lin, "No")}]
     if messaggio and d.get("sempre_a"):
         pulsanti.append({"v": "sempre", "t": tr(lin, "Sempre a {}", str(d["sempre_a"])[:24])})
     elif not (pericoloso or messaggio or d.get("una_volta")):
         pulsanti.append({"v": "sempre", "t": tr(lin, "Sempre in questa chat")})
-    rischio = "" if not pericoloso else (tr(lin, "Eliminate, non si possono più recuperare.") if quale == "elimina"
-                                         else tr(lin, "Può cancellare o cambiare cose nell'app.") if quale == "connettore"
-                                         else tr(lin, "Comando pericoloso: può cancellare o cambiare molte cose."))
-    dove = ((d.get("pc"), d.get("app")) if messaggio else () if quale == "schermo"
-            else (d.get("pc") if quale == "file" and d.get("pc") != "Jack online" else "", d.get("cartella")))
-    return {**fuori, "titolo": titolo, "testo": testo, "mono": quale in ("comando", "file", "sistema"),
-            "perche": _dal_codice(lin, str(d.get("perche") or "")), "avviso": _dal_codice(lin, str(d.get("avviso") or "")),
-            "dove": " · ".join(str(x) for x in dove if x), "rischio": rischio, "pulsanti": pulsanti}
+    return {**fuori, "titolo": q["titolo"], "testo": q["testo"], "mono": q["mono"], "dove": q["luogo"], "rischio": q["rischio"], "pulsanti": pulsanti,
+            "perche": _dal_codice(lin, str(d.get("perche") or "")), "avviso": _dal_codice(lin, str(d.get("avviso") or ""))}
 
 
 async def _sullo_schermo(voce: dict) -> None:

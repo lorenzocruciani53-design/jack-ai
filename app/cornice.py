@@ -146,6 +146,14 @@ def parole(tradotte) -> None:
 
 
 _LETTE: tuple = (0.0, {})  # (di quando e' il file, le parole)
+# Tutte le frasi di «dice»: il server le manda nella lingua di chi usa Jack (ai_router), estrai_frasi.py le fa tradurre.
+FRASI = (
+    "Jack sta usando il tuo PC", "Per fermare Jack premi Esc", "Ferma Jack · anche con Esc", "Fermato", "Non tocco più niente", "Fatto",
+    "{} passaggi in {}", "Ci ho messo {}", "Sto pensando", "Il mouse è tuo", "Riparto tra {} s", "Schermo in diretta", "Si vede sul tuo telefono",
+    "Diretta finita", "Lo schermo non si vede più", "Apro la pagina", "Clicco «{}»", "Scrivo «{}»", "Aspetto «{}»", "Aspetto un attimo", "Premo {}",
+    "Scorro in su", "Scorro in giù", "Apro {}", "Chiudo {}", "Porto davanti {}", "Guardo le finestre aperte", "Clicco {}", "Clicco",
+    "Guardo lo schermo", "Leggo i pulsanti", "Leggo lo schermo", "Disegno in Paint", "Salvo i disegni", "Trascino il mouse", "Lavoro sul PC",
+)
 
 
 def dice(frase: str, *valori) -> str:

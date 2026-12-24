@@ -110,5 +110,8 @@
     aggiorna();
   }
 
-  window.StatoChat = { arriva, riga, aggiorna, vista, di: statoDi };
+  // Lo stesso segno in una scheda della chat (jackcode.js): «Jack ha bisogno di te».
+  const segno = (stato) => { const s = crea(); metti(s, stato, stato); return s; };
+
+  window.StatoChat = { arriva, riga, aggiorna, vista, segno, di: statoDi };
 })();
