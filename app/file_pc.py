@@ -483,6 +483,8 @@ def cerca(a: dict) -> dict:
     """Un file di cui si sa solo qualche parola, anche senza sapere dove sta: contano il nome e le cartelle in cui si trova."""
     filtro = str(a.get("cerca") or "").strip()
     if not filtro:
+        if str(a.get("cartella") or "").strip():
+            return elenca(a)   # «cerca nei Download», senza dire che cosa: si vede che cosa c'e', invece di un errore e un'altra domanda (24/12/2026)
         raise Errore("Di' che cosa cercare: qualche parola del nome (es. «contratto affitto»).")
     basi, voto = [cartella(a["cartella"])] if str(a.get("cartella") or "").strip() else list(cartelle().values()), _voto(filtro)
     trovati, tagliato = _gira(basi, lambda n, p: voto(n, p) > 0, massimo=3000, tempo=float(a.get("tempo") or TEMPO_CERCA))
