@@ -191,6 +191,8 @@ chk("un testo con una lunghezza resta un testo da copiare", not A("scrivi gli au
     and A("spiegami lo spread in massimo 50 parole", campi.DOMANDA))
 chk("un riassunto corto non ha i punti", A("riassumi in 40 parole: bla", campi.RIASSUNTO) and not A("riassumi in 300 parole: bla", campi.RIASSUNTO) and not A("riassumi in 5 punti: bla", campi.RIASSUNTO))
 S = formato.senza_copiature
+chk("via «Prima riga:» ricopiato dal modulo", S("Prima riga: parlane di persona, con calma.\n\n- Uno") == "Parlane di persona, con calma.\n\n- Uno" and S("**Prima riga:** parlane con calma e senza fretta.") == "Parlane con calma e senza fretta."
+    and S("Prima riga del testo: va bene così.") == "Prima riga del testo: va bene così.", S("Prima riga: parlane di persona, con calma.\n\n- Uno"))
 chk("un riquadro aperto e vuoto prima dei pulsanti sparisce", S("Grazie a tutti.\n\n```\n```scelta\nLo adatto?\n- Sì\n- No\n```") == "Grazie a tutti.\n\n```scelta\nLo adatto?\n- Sì\n- No\n```", S("Grazie a tutti.\n\n```\n```scelta\nLo adatto?\n- Sì\n- No\n```"))
 for intatto in ("```testo\nCiao\n```\n```suggerimenti\n- Più corto\n```", "```\nls -l\n```\n\n```suggerimenti\n- Più corto\n```", "```python\nx = 1\n```\nFatto."):
     chk(f"i blocchi giusti restano: {intatto[:20]!r}", S(intatto) == intatto, S(intatto))
@@ -261,7 +263,8 @@ for f, solo in (("riassumi questo articolo https://www.esempio.it/2026/12/20/un-
     chk(f"{'lavora sul suo testo' if solo else 'servono gli strumenti'}: {f}", formato.senza_strumenti(f, []) == solo)
 for a, b in (("```Oggetto: Disdetta\n\nCiao, sabato non vengo.```", "```testo\nOggetto: Disdetta\n\nCiao, sabato non vengo.\n```"), ("```testo Ciao, non vengo.```\n\nVa bene?", "```testo\nCiao, non vengo.\n```\n\nVa bene?"),
              ("```testo\nCiao\nA presto```", "```testo\nCiao\nA presto\n```"), ("```python\nprint(1)\n```", "```python\nprint(1)\n```"), ("```sql SELECT 1```", "```sql SELECT 1```"), ("Usa ```testo``` cosi'", "Usa ```testo``` cosi'"),
-             ("```\nUna riga\n```\nCiao ```", "```\nUna riga\n```\nCiao ```")):
+             ("```\nUna riga\n```\nCiao ```", "```\nUna riga\n```\nCiao ```"),
+             ("```testo\nVi aspettiamo!\n```suggerimenti\n- Aggiungi l'orario\n```", "```testo\nVi aspettiamo!\n```\n\n```suggerimenti\n- Aggiungi l'orario\n```")):
     chk(f"le virgolette del blocco sulla loro riga: {a[:30]!r}", formato.blocchi_a_capo(a) == b, formato.blocchi_a_capo(a))
 for a, b in (("Da 1,5€ a 2,5€ al pezzo", "Da 1,50€ a 2,50€ al pezzo"), ("da 1,5 a 2,5 € al pezzo", "da 1,5 a 2,5 € al pezzo")):
     chk(f"i centesimi di un prezzo che va da a: {a}", formato._centesimi(a) == b, formato._centesimi(a))

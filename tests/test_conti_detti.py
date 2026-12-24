@@ -41,6 +41,11 @@ for f, atteso in (("ho lavorato 6 ore e 45 a 11 euro l'ora, quanto prendo?", PAG
                   ("quanto fa 6 ore e 45 minuti di pulizie a 11 euro all'ora?", PAGA), ("quanto guadagno con 7 ore e mezza a 9,50 l'ora", "7 ore e 30 minuti (7,5 ore) a 9,5 euro l'ora fanno 71,25 euro"),
                   ("20 ore a 8 euro l'ora", "20 ore a 8 euro l'ora fanno 160 euro"), ("mi danno 10 euro l'ora per 7,5 ore, quanto fa", "7,5 ore a 10 euro l'ora fanno 75 euro")):
     chk(f, c.fatti(f) == [atteso], c.fatti(f))
+for f, atteso in (("quanto fa 9 euro l'ora per 22 ore, e se ne metto via un quarto quanto mi resta?", ["22 ore a 9 euro l'ora fanno 198 euro", "un quarto di 198 euro è 49,5 euro: ne restano 148,5"]),
+                  ("ho 1.200 euro, ne spendo il 30%, quanto mi rimane?", ["il 30% di 1.200 euro è 360 euro: ne restano 840"]), ("guadagno 1.500 euro e ne spendo due terzi, cosa mi resta?", ["2 terzi di 1.500 euro sono 1.000 euro: ne restano 500"]),
+                  ("ho 900 euro e ne do la metà a mia sorella: quanto mi resta?", ["la metà di 900 euro è 450 euro: ne restano 450"]),
+                  ("ho 500 euro, ne pago 200, quanto mi resta?", []), ("ho 900 euro, ne tengo un terzo, quanto mi resta?", []), ("ho 900 euro e 50 euro, ne spendo un terzo, quanto resta?", []), ("ne spendo un terzo", [])):
+    chk(f"quanto resta: {f}", c.fatti(f) == atteso, c.fatti(f))
 for f in ("quanto dura un volo di 6 ore", "lavoro 6 ore a 10 km da casa", "parto alle 6 e in 3 ore sono a 100 all'ora in autostrada", "il parcheggio costa 2 euro l'ora", "il corso dura 3 ore e costa 45 euro"):
     chk(f"nessun conto: {f}", c.fatti(f) == [], c.fatti(f))
 chk("quando chiede solo quanto fa non servono le schede", c.solo_un_conto("ho lavorato 6 ore e 45 a 11 euro l'ora, quanto mi devono dare?") is False and c.solo_un_conto("ho lavorato 6 ore e 45 a 11 euro l'ora, quanto prendo?")

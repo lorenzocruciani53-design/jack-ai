@@ -1450,6 +1450,8 @@ async def _chiama_gemello_nvidia(provider, messages: list[dict], model: str, too
         pensiero = scelta_ai.SPENTO if scelta and scelta.campo in scelta_ai.DI_GETTO else pensiero
         if pensiero != scelta_ai.SPENTO:
             payload.update(scelta_ai.pensa_al_massimo("nvidia_nim", gemello, scelta_ai.LA_PICCOLA_PENSA))
+    elif pensiero == scelta_ai.ALTO and not _IN_LAVORO.get():   # in sottofondo nessuno aspetta: li' pensa quanto vuole
+        payload.update(scelta_ai.pensa_al_massimo("nvidia_nim", gemello, scelta_ai.LA_BRAVA_PENSA))
     payload.update(scelta_ai.parametri("nvidia_nim", gemello, pensiero))
     headers = {"Authorization": f"Bearer {provider.chiave()}", **provider.intestazioni_extra()}
     url = f"{provider.base_url}/chat/completions"
@@ -3161,7 +3163,7 @@ async def chat_completion(
         # ragionano anche mezzo minuto, solo le domande da 3, i lavori lunghi e «non l'hai fatto!».
         a_fondo = profonda and valutazione.difficolta >= 3 or contestato or _IN_LAVORO.get()
         _SCELTA.set(_Scelta(campo, a_fondo=a_fondo, modello=model,
-                            pensiero_minimo=_PENSIERO.get() if profonda or _IN_LAVORO.get() else "spento",
+                            pensiero_minimo=_PENSIERO.get() if profonda or _IN_LAVORO.get() else scelta_ai.ALTO if normale and campi.che_non_torna(chiesto) else "spento",
                             evita=_DA_RIFARE.get()))
     # Una domanda che merita di piu': a chi la pagherebbe, sotto la risposta Jack propone di farla a fondo. Si guarda intanto che risponde.
     proponi = None

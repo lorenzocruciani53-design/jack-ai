@@ -190,6 +190,7 @@ def pensa_al_massimo(servizio: str, modello: str, parole: int) -> dict:
 # La piu' piccola arriva quando le altre sono piene, e chi scrive sta gia' aspettando: per una riga da mandare pensava due minuti. Un testo lo scrive di getto,
 # per il resto pensa un attimo (parole di pensiero).
 LA_PICCOLA_PENSA = 400
+LA_BRAVA_PENSA = 2000      # chi ragiona a fondo: senza tetto a volte due minuti, con questo meno di uno
 DI_GETTO = frozenset({campi.TESTO, campi.CHIACCHIERA, campi.TRADUZIONE, campi.RIASSUNTO})
 
 
