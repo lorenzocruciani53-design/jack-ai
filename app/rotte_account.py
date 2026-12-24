@@ -213,6 +213,9 @@ def api_whoami(request: Request):
         "piano": piani.piano_di(user),
         "jack_code": piani.ammette(user, "jack_code"),
         "team": team.di(user) is not None,  # per il selettore Chat · Code · Team
+        # Il piano gli arriva dal Team (non e' suo), e se e' lui a pagarlo: due abbonamenti insieme no.
+        "piano_dal_team": piani.dal_team(user),
+        "paga_team": team_pagamenti.paga_team(user),
         # Jack Team e' un abbonamento a parte: i prezzi per la sezione Piano (centesimi, IVA inclusa).
         "team_prezzi": [{"persone": p, "mese": c, "anno": c * team_pagamenti.MESI_ANNO}
                         for p, c in sorted(team_pagamenti.TEAM_FASCE.items())],
@@ -244,7 +247,7 @@ def api_uso(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     gestisce = piani.amministratore(user)
-    return {"piano": piani.piano_di(user), "amministratore": gestisce, "crediti": crediti.stato(user), "media": piani.uso_media(user),
+    return {"piano": piani.piano_di(user), "piano_dal_team": piani.dal_team(user), "amministratore": gestisce, "crediti": crediti.stato(user), "media": piani.uso_media(user),
             "credito": credito.breve(user), **({"gratis": uso_gratis.oggi()} if gestisce else {})}
 
 

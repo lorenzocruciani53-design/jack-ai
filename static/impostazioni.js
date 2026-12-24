@@ -37,7 +37,6 @@
     abbonamento: svg('<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>'),
     credito: svg('<path d="M19 8V6.5A2.5 2.5 0 0 0 16.5 4h-11a2 2 0 0 0 0 4H18a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5V6"/><circle cx="16.2" cy="14" r="1.1"/>'),
     connettori: svg('<path d="M9 3v4M15 3v4"/><path d="M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 16v5"/>'),
-    team: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/>'),
     gestione: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
     assistenza: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r=".6"/>'),
     freccia: svg('<path d="M9 6l6 6-6 6"/>'),
@@ -623,10 +622,14 @@
     return ui.gruppo("Utilizzo", [ui.colonna(null, null, scelta, corpo)], "Il tempo conta solo quando Jack è aperto e lo stai usando.");
   }
 
+  // Le funzioni di Plus gli arrivano dal Team: e' quello il suo piano (due abbonamenti insieme non si possono avere).
+  const FRASE_TEAM = (a) => (a.paga_team ? "Paghi un abbonamento solo, quello del Team: dentro ci sono anche le funzioni di Plus." : "Hai le funzioni di Plus perché sei in un Team: non paghi niente.");
+
   function rigaPiano(a) {
     const nome = PIANI.find((p) => p.id === a.piano)?.nome || "Gratis";
     const prova = provaAttiva(a);
     const ab = a.pagamenti?.abbonamento;
+    if (a.piano_dal_team) return ui.gruppo("Piano", [ui.tocca("Jack Team", FRASE_TEAM(a), () => mostra("abbonamento", true))]);
     const descr = a.amministratore ? "Amministratore: tutto compreso, senza pagare."
       : ab ? (ab.insoluto ? "Pagamento non riuscito: aggiorna la carta." : ab.disdetto ? `Disdetto: attivo fino al ${ab.termina}.` : `Si rinnova da solo il ${ab.rinnovo}.`)
       : prova ? `Prova gratuita: ${giorniRimasti(prova)}.`
@@ -2493,6 +2496,7 @@
       const puoProvare = !a.prova && piano === "gratis" && !a.amministratore;
       const giorni = a.giorni_prova || 7;
       const nome = PIANI.find((p) => p.id === piano)?.nome || "Gratis";
+      const mio = a.piano_dal_team ? "team" : piano; // la carta «Il tuo piano»
       const pag = a.pagamenti || {};
       const ab = pag.abbonamento;
 
@@ -2504,6 +2508,7 @@
       } else if (ab) {
         const frase = ab.insoluto ? `L'ultimo rinnovo non è stato pagato: aggiorna la carta in «Carta e fatture» entro il ${ab.insoluto_fino}, se no il piano si ferma.`
           : ab.disdetto && ab.in_prova ? `Disdetto: la prova gratuita finisce il ${ab.termina}, poi torni a Gratis. Non paghi niente.`
+          : ab.disdetto && a.paga_team ? `Sei passato a Jack Team: ${nomePiano(ab.piano_ora)} non si rinnova più e resta attivo fino al ${ab.termina}.`
           : ab.disdetto ? `Disdetto: resta attivo fino al ${ab.termina}, poi torni a Gratis. Non ti verrà addebitato più niente.`
           : ab.in_prova ? `Gratis fino al ${ab.rinnovo}, il giorno del primo addebito; poi si rinnova da solo ogni ${ab.annuale ? "anno" : "mese"}. Se disdici prima, non paghi niente.`
           : ab.cambio_il ? `Dal ${ab.cambio_il} passi a ${nomePiano(ab.piano)}: ${euro(ab.prezzo)} ${ab.annuale ? "all'anno" : "al mese"}.`
@@ -2515,7 +2520,10 @@
           pag.carta && !ab.disdetto && h("p", { class: "piani-carta-salvata" }, `Paghi con ${pag.carta}.`),
           h("div", { class: "piani-testa-azioni" },
             ui.bottone("Carta e fatture", apriPortale, ab.insoluto ? "primario" : ""),
-            ab.disdetto ? ui.bottone("Riattiva", riattiva, "primario") : ui.bottone("Disdici", () => chiediDisdetta(ab), "testo")));
+            ab.disdetto && a.paga_team ? null : ab.disdetto ? ui.bottone("Riattiva", riattiva, "primario") : ui.bottone("Disdici", () => chiediDisdetta(ab), "testo")));
+      } else if (a.piano_dal_team) {
+        testa = h("div", { class: "piani-testa" }, h("span", { class: "piani-etichetta" }, "Il tuo piano"),
+          h("strong", {}, "Jack Team"), h("p", {}, FRASE_TEAM(a)));
       } else if (prova) {
         const totale = new Date(prova.fino) - new Date(prova.iniziata || Date.now());
         const fatto = Math.min(1, Math.max(0, 1 - (new Date(prova.fino) - Date.now()) / (totale || 1)));
@@ -2540,6 +2548,9 @@
       const abbonati = (p) => ui.bottone("Abbonati", () => chiediAbbonamento(p, pag), p.consigliato || p.id === piano ? "primario" : "");
       const bottonePer = (p) => {
         if (a.amministratore) return p.id === piano ? attivo("Il tuo piano") : null;
+        // Due abbonamenti insieme no: chi paga il Team prima lo disdice. E Plus, nel Team, ce l'ha gia'.
+        if (a.paga_team) return p.id === ab?.piano_ora ? attivo("Il tuo piano") : null;
+        if (a.piano_dal_team && (p.id === "plus" || p.id === "gratis")) return null;
         if (!pag.attivi) {
           if (p.id === piano) return attivo(prova ? "In prova" : "Il tuo piano");
           if (p.id === "plus" && puoProvare) return ui.bottone("Prova gratis", iniziaProva, "primario");
@@ -2571,7 +2582,7 @@
           `circa ${testo} al cambio di oggi`);
       };
       const carte = h("div", { class: "piani-carte" }, PIANI.map((p, i) => h("article", {
-        class: "piani-carta" + (p.consigliato ? " consigliato" : "") + (p.id === piano ? " attuale" : ""), style: `--i:${i}`,
+        class: "piani-carta" + (p.consigliato ? " consigliato" : "") + (p.id === mio ? " attuale" : ""), style: `--i:${i}`,
       },
         p.consigliato && h("span", { class: "piani-nastro" }, "Consigliato"),
         h("header", {}, h("strong", {}, p.nome), h("span", { class: "piani-per" }, p.per)),
@@ -2591,11 +2602,11 @@
       const tabella = h("details", { class: "piani-confronto" },
         h("summary", {}, "Confronta i piani", h("span", { html: IC.freccia })),
         h("div", { class: "piani-tabella-scorri" }, h("table", { class: "piani-tabella" },
-          h("thead", {}, h("tr", {}, h("th", {}, ""), PIANI.map((p) => h("th", { class: p.id === piano ? "attuale" : "" }, p.nome)))),
+          h("thead", {}, h("tr", {}, h("th", {}, ""), PIANI.map((p) => h("th", { class: p.id === mio ? "attuale" : "" }, p.nome)))),
           h("tbody", {}, confronto(a.media, a.crediti, a.allegati).map(([voce, ...resto]) => (!resto.length
             ? h("tr", { class: "piani-gruppo" }, h("th", { colspan: PIANI.length + 1, scope: "colgroup" }, voce)) : h("tr", {},
             h("th", { scope: "row" }, voce, resto[4] && h("small", {}, "coi piani a pagamento")),
-            resto.slice(0, 4).map((v, i) => h("td", { class: PIANI[i].id === piano ? "attuale" : "" }, cella(v))))))))),
+            resto.slice(0, 4).map((v, i) => h("td", { class: PIANI[i].id === mio ? "attuale" : "" }, cella(v))))))))),
         h("p", { class: "imp-nota piani-nota-limiti" }, "Quanto dura l'uso dipende da quanto sono lunghe le chat, dai file che alleghi e da quanto Jack deve ragionare: una domanda semplice consuma poco, un lavoro lungo con il ragionamento profondo di più. Il dettaglio è nei Termini di servizio."));
 
       const conto = { ...a, piano }, limiti = window.JackUso.limiti(conto);
@@ -2610,16 +2621,30 @@
       // Chi gestisce Jack: con la chiave vera di Stripe, senza i dati di chi vende, i pagamenti restano spenti.
       const mancaVenditore = a.amministratore && pag.manca_venditore && h("p", { class: "piani-avviso" },
         "I pagamenti veri sono spenti: per vendere servono nome, indirizzo e partita IVA di chi vende (TITOLARE_NOME, TITOLARE_INDIRIZZO, TITOLARE_PIVA e SUPPORTO_EMAIL nelle impostazioni del server).");
-      // Jack Team: un abbonamento a parte, per tutto il Team (non compreso in Plus, Pro o Max).
+      // Jack Team: un abbonamento a parte, per tutto il Team (non compreso in Plus, Pro o Max). Si trova solo qui, tra i
+      // piani: nel menu delle Impostazioni non c'e' (Lorenzo, 24/12). Chi e' invitato qui trova anche il suo invito.
       const fasceTeam = a.team_prezzi || [];
-      const cartaTeam = fasceTeam.length && h("article", { class: "piani-carta piani-team", style: "--i:4" },
+      const cartaTeam = fasceTeam.length && h("article", { class: "piani-carta piani-team" + (mio === "team" ? " attuale" : ""), style: "--i:4" },
         h("header", {}, h("strong", {}, "Jack Team"), h("span", { class: "piani-per" }, "Per aziende, studi e soci")),
+        h("ul", { class: "piani-team-cosa" }, ["Preventivi e fatture col vostro logo, anche per la fattura elettronica", "Clienti, scadenze e moduli del vostro mestiere già pronti",
+          "Jack legge i vostri numeri e vi consiglia: chi sollecitare, cosa scade, cosa conviene", "Chat del Team con Jack, e Tavoli per decidere insieme"]
+          .map((x) => h("li", {}, h("span", { class: "piani-ok", html: IC.spunta }), x))),
         h("ul", { class: "piani-team-fasce" }, fasceTeam.map((f) => h("li", {},
           h("span", {}, `Fino a ${f.persone} persone`),
           h("b", {}, `${euro(f.mese)} al mese`),
           h("small", {}, `oppure ${euro(f.anno)} all'anno`)))),
-        h("p", { class: "piani-team-nota" }, "Un solo abbonamento per tutto il Team, a parte: non è compreso in Plus, Pro o Max e non li comprende. Chi è nel Team usa Jack con le funzioni di Plus; l'anno costa 10 mesi."),
-        h("footer", {}, ui.bottone(a.team ? "Apri il Team" : "Scopri Jack Team", () => { location.href = "/team"; }, "")));
+        h("p", { class: "piani-team-nota" }, "È un abbonamento a parte: Plus, Pro e Max non lo comprendono, e due abbonamenti insieme non si possono avere. Chi è nel Team usa Jack con le funzioni di Plus. L'anno costa 10 mesi."),
+        h("footer", {}, mio === "team" && attivo("Il tuo piano"), ui.bottone(a.team ? "Apri il Team" : "Scopri Jack Team", () => { location.href = "/team"; }, "")));
+      if (cartaTeam && !a.team) {
+        const segnaInvito = (r) => {
+          const invito = r.ok ? (r.dati.inviti || [])[0] : null;
+          cartaTeam.querySelector(".piani-team-invito")?.remove();
+          cartaTeam.querySelector("footer .imp-btn").textContent = invito ? "Vedi l'invito" : "Scopri Jack Team";
+          if (invito) cartaTeam.querySelector("header").after(h("p", { class: "piani-team-invito" }, `${invito.da} ti ha invitato nel Team «${invito.nome_team}»: non paghi niente.`));
+        };
+        if (ultime.has("/api/team")) segnaInvito(ultime.get("/api/team"));
+        leggi("/api/team").then((r) => { if (viva()) segnaInvito(r); });
+      }
       // Chi e' abbonato: da quando usa Jack e da quando ha il suo piano. Se il piano e' cambiato si dice solo da quando
       // c'e' l'abbonamento: «con Pro dal...» sarebbe il giorno sbagliato.
       const arrivato = giornoIntero(a.creato);
@@ -2646,7 +2671,7 @@
             + (a.crediti ? `Pro ha ${volte(a.crediti.piani.pro.settimana / a.crediti.piani.plus.settimana)} volte l'uso di Plus, Max ${volte(a.crediti.piani.max.settimana / a.crediti.piani.plus.settimana)} volte. ` : "")
             + `Crescono anche le foto${a.media?.video_attivi ? ", i video" : ""} e i file al giorno. In più Jack ragiona a fondo più spesso, `
             + "fa più lavori in sottofondo insieme (5 con Pro, 8 con Max) e la sua squadra ha più mani (10 con Pro, 20 con Max)."],
-          ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Se hai già Plus, Pro o Max lo tieni e continui a pagarlo a parte; chi nel Team non ha un suo piano usa Jack con le funzioni di Plus.`],
+          ["Jack Team è compreso nel mio piano?", `No. Jack Team è un abbonamento a parte, pagato una volta per tutto il Team (da ${fasceTeam[0] ? euro(fasceTeam[0].mese) : "49 €"} al mese). Due abbonamenti insieme non si possono avere: se hai Plus, Pro o Max e paghi il Team, il tuo piano non si rinnova più e resta fino alla fine del periodo già pagato. Chi è invitato in un Team non paga niente.`],
           ["Come funzionano i limiti d'uso?", "Plus, Pro e Max hanno due limiti: uno di poche ore, che si ricarica da solo, e uno della settimana, che riparte lunedì; il Gratis ha solo quello del giorno, che riparte a mezzanotte. In «Il tuo uso» vedi a che punto sei, in percentuale. Le domande semplici consumano poco; il ragionamento profondo, i file lunghi e le chat lunghe di più. Le foto hanno i loro limiti a parte. Come si misura l'uso, piano per piano, è scritto nei Termini di servizio."],
           ["Cosa succede quando raggiungo il limite?", "Jack si ferma finché il limite riparte: quello di queste ore dopo 6 ore, quello della settimana lunedì, quello di Gratis a mezzanotte. Se hai scritto qualcosa, puoi chiedergli di risponderti appena riparte. I lavori lunghi vanno in pausa e riprendono da soli."],
           ["Cosa succede quando finisco le foto?", a.media?.foto_qualita_attive
@@ -3111,20 +3136,6 @@
 
   // ================================================================ Gestione (solo chi gestisce Jack)
   // Numeri, utenti (cerca, scheda, azioni d'aiuto con conferma e registro), segnalazioni e stato del server.
-  // Team (app/team.py): il lavoro con soci o dipendenti si fa nella pagina /team; qui si entra.
-  function sezioneTeam(el, viva) {
-    subitoEPoi(el, viva, ultime.get("/api/team"), () => leggi("/api/team"), (r) => {
-      const a = accountPronto() || {};
-      const t = r.ok ? r.dati.team : null;
-      const invito = !t && r.ok ? (r.dati.inviti || [])[0] : null;
-      el.replaceChildren(ui.gruppo("", [ui.colonna(t ? t.nome : invito ? `Invito nel Team «${invito.nome_team}»` : "Jack Team",
-        t ? `${t.io.nome_ruolo} · ${t.membri.length} ${t.membri.length === 1 ? "persona" : "persone"}`
-          : invito ? `${invito.da} ti ha invitato come ${invito.nome_ruolo.toLowerCase()}. Rispondi dalla pagina del Team.`
-          : `Per lavorare con soci o dipendenti: moduli del vostro mestiere, preventivi e fatture, chat del Team e Tavoli in cui i Jack ragionano insieme. Un abbonamento a parte per tutto il Team, da ${a.team_prezzi?.[0] ? euro(a.team_prezzi[0].mese) : "49 €"} al mese: non è compreso in Plus, Pro o Max.`,
-        h("div", { class: "imp-azioni" }, ui.bottone(t ? "Apri il Team" : invito ? "Vedi l'invito" : "Crea un Team", () => { location.href = "/team"; }, "primario")))]));
-    });
-  }
-
   async function sezioneGestione(el, viva) {
     if (!account.username) { el.append(ui.caricamento()); await caricaAccount(); if (!viva()) return; el.replaceChildren(); }
     if (!account.amministratore) {
@@ -3340,7 +3351,6 @@
     { id: "chat", titolo: "Chat", disegna: sezioneChat },
     { id: "memoria", titolo: "Memoria", disegna: sezioneMemoria },
     { id: "connettori", titolo: "Connettori", disegna: sezioneConnettori },
-    { id: "team", titolo: "Team", disegna: sezioneTeam },
     { id: "notifiche", titolo: "Notifiche", disegna: sezioneNotifiche },
     { id: "privacy", titolo: "Privacy e sicurezza", disegna: sezionePrivacy },
     { id: "abbonamento", titolo: "Piano", disegna: sezioneAbbonamento },
@@ -3349,7 +3359,7 @@
     { id: "gestione", titolo: "Gestione", disegna: sezioneGestione, soloGestori: true },
   ];
   // Nomi vecchi (link e giri delle novita' di prima).
-  const ALIAS = { app: "connettori", profilo: "account", internet: "personalizza", funzioni: "personalizza", dispositivi: "privacy", benessere: "notifiche", piano: "abbonamento", crediti: "credito", ricarica: "credito" };
+  const ALIAS = { app: "connettori", profilo: "account", internet: "personalizza", funzioni: "personalizza", dispositivi: "privacy", benessere: "notifiche", piano: "abbonamento", team: "abbonamento", crediti: "credito", ricarica: "credito" };
 
   const radice = $("imp");
   const nav = $("imp-nav");
@@ -3365,7 +3375,7 @@
 
   // Il menu e' a gruppi, cosi' si trova a colpo d'occhio. Sul telefono in cima c'e' il profilo (che apre Account) e
   // accanto a qualche voce si legge com'e' adesso: tema, voce, piano.
-  const GRUPPI_NAV = [["account"], ["aspetto", "personalizza", "voce", "chat", "memoria"], ["connettori", "team", "notifiche"], ["privacy", "abbonamento", "credito", "assistenza"]];
+  const GRUPPI_NAV = [["account"], ["aspetto", "personalizza", "voce", "chat", "memoria"], ["connettori", "notifiche"], ["privacy", "abbonamento", "credito", "assistenza"]];
   const fotoNav = h("span", { class: "imp-voce-foto", "aria-hidden": "true" });
   const nomeNav = h("strong");
   const emailNav = h("small");
@@ -3377,7 +3387,7 @@
     h("span", { class: "imp-voce-chevron", html: IC.freccia })));
   const voceNav = (id) => vociNav.find((v) => v.dataset.sezione === id);
   // Passando (o appoggiando il dito) su queste voci i loro dati partono prima del clic: la pagina si apre gia' piena.
-  for (const [id, url] of [["connettori", "/api/connettori"], ["team", "/api/team"]]) {
+  for (const [id, url] of [["connettori", "/api/connettori"]]) {
     for (const ev of ["pointerenter", "pointerdown"]) voceNav(id).addEventListener(ev, () => { if (!ultime.has(url)) leggi(url); });
   }
   const senzaGruppo = SEZIONI.map((s) => s.id).filter((id) => !GRUPPI_NAV.flat().includes(id));
@@ -3393,7 +3403,7 @@
     const valori = {
       aspetto: { auto: "Automatico", chiaro: "Chiaro", scuro: "Scuro" }[aspetto.tema],
       voce: (voci.find((v) => v.id === d.voce) || voci[0])?.nome,
-      abbonamento: PIANI.find((p) => p.id === a.piano)?.nome,
+      abbonamento: a.piano_dal_team ? "Team" : PIANI.find((p) => p.id === a.piano)?.nome,
       credito: window.JackCredito?.saldo(),
     };
     for (const [id, valore] of Object.entries(valori)) voceNav(id).querySelector(".imp-voce-valore").textContent = valore || "";

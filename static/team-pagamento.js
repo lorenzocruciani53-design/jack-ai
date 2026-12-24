@@ -80,7 +80,9 @@
     async function scegli(persone, bottone) {
       if (!ab && !accetto.checked) return avviso("Per continuare accetta le condizioni del Team.", true);
       if (ab && !await chiediConferma({ frase: `Passare alla fascia fino a ${persone} persone? Se costa di più, la differenza per i giorni che restano si paga subito.`, ok: "Passa a questa" })) return;
-      vaiA({ azione: "scegli", persone, periodo, accetto: accetto.checked }, bottone);
+      // Due abbonamenti insieme no: il piano che paga da solo non si rinnova piu', e lo conferma prima di pagare.
+      if (!ab && d.piano_suo && !await chiediConferma({ frase: `Hai già ${d.piano_suo.nome}, e due abbonamenti insieme non si possono avere. Se paghi il Team, ${d.piano_suo.nome} non si rinnova più: resta attivo fino al ${d.piano_suo.fino}, poi finisce.`, ok: "Passa a Jack Team" })) return;
+      vaiA({ azione: "scegli", persone, periodo, accetto: accetto.checked, lascia_piano: !!d.piano_suo }, bottone);
     }
     parti.push(interruttore, fasce);
     if (!d.pagamenti_attivi) parti.push(h("p", { class: "tm-muto tm-piccolo", testo: "I pagamenti non sono ancora attivi." }));

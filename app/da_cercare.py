@@ -333,6 +333,11 @@ def _fuori(testo: str, piatto: str) -> bool:
     return len(_MISURA.findall(piatto)) >= 2 or numeri >= 3 or bool(numeri and _PROBLEMA.search(piatto))
 
 
+def lo_chiede_lui(domanda) -> bool:
+    """«Cerca su internet…»: l'ha chiesto con parole sue."""
+    return isinstance(domanda, str) and bool(_CERCA_TU.search(_piatto(domanda)))
+
+
 def cose_sue(domanda) -> bool:
     """Parla dei fatti dell'utente o di chi conosce, o e' un testo lungo: senza che lo chieda lui non si manda a un motore di ricerca."""
     if not isinstance(domanda, str) or len(domanda) > 2 * LUNGA:

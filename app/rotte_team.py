@@ -640,7 +640,8 @@ async def api_team_pagamento_azione(request: Request):
     numero = lambda k: b.get(k) if isinstance(b.get(k), int) and not isinstance(b.get(k), bool) else 0
     try:
         if azione == "scegli":
-            return await team_pagamenti.scegli(user, numero("persone"), str(b.get("periodo") or "mese"), base, b.get("accetto") is True)
+            return await team_pagamenti.scegli(user, numero("persone"), str(b.get("periodo") or "mese"), base, b.get("accetto") is True,
+                                               b.get("lascia_piano") is True)
         if azione == "disdici":
             return await team_pagamenti.disdici(user, b.get("riattiva") is True)
         if azione == "portale":

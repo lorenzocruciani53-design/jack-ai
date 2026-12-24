@@ -188,7 +188,7 @@ aiu += sezione("", "Account e privacy", "", None, domande(
   ("Come scarico i miei dati?", "In Impostazioni › Privacy e sicurezza tocca «Scarica i miei dati»: chat, promemoria, app collegate e piano in un file."),
   ("Come elimino l'account?", "In Impostazioni › Account, «Elimina l'account». Ti arriva un codice per email per conferma, e poi si cancella subito tutto. Nelle copie di sicurezza sparisce da solo entro poche settimane.")), id_="account")
 aiu += sezione("", "Jack Team", "", None, domande(
-  ("Come creo un Team?", "Da Impostazioni › Team tocca «Crea un Team» e di' a Jack che lavoro fate: prepara le schede giuste per il vostro settore. Ci sono 14 giorni di prova gratis, senza carta."),
+  ("Come creo un Team?", "Da Impostazioni › Piano tocca «Scopri Jack Team» e di' a Jack che lavoro fate: prepara le schede giuste per il vostro settore. Ci sono 14 giorni di prova gratis, senza carta."),
   ("Come invito le persone?", "Da Team › Persone scrivi la loro email. L'invito lo vede solo chi entra con quell'indirizzo, e lo accetta con un tocco. Niente link da girare."),
   ("Chi entra nel Team deve pagare?", "No. Si fa un account Jack gratis e accetta l'invito: finché è nel Team ha Jack con le funzioni di Plus. Jack Code si accende tra i moduli del Team."),
   ("Cosa succede se disdico il Team?", "Funziona fino alla fine del periodo pagato. Poi avete 30 giorni per esportare tutto; dopo resta solo in lettura. <a href=\"/scopri/team\">Apri la pagina del Team</a>")), id_="team")
@@ -222,6 +222,7 @@ _NOV_SE = {"mail-e-documenti": "posta", "pro-max-ragiona-di-piu": "profondo", "p
            "recesso-14-giorni": "vendita", "team-posto-potenziato": "vendita", "pagina-credito": "vendita"}
 # Il testo per chi legge dal sito: quello dell'app dice «qui», e' troppo lungo per un elenco, o promette una cosa in piu'.
 _NOV_TESTI = {
+    "jack-team-tra-i-piani": "Jack Team fa preventivi e fatture, tiene clienti e scadenze e ti consiglia sui numeri veri. È un abbonamento a parte: lo trovi in Impostazioni › Piano, sotto gli altri piani.",
     "piani-anno-e-sconti": "Con Plus, Pro o Max puoi pagare una volta l'anno e hai due mesi in regalo.",
     "jack-team": "Per chi lavora con soci o dipendenti: chat, clienti, preventivi che il cliente accetta da un link, fatture e scadenze, coi moduli del vostro mestiere. 14 giorni di prova, senza carta.",
     "dipinge-in-paint": "Sui PC Windows: manda una foto e scrivi «disegnala in Paint», oppure descrivi cosa vuoi vedere. Jack la dipinge col mouse, colore per colore, in una decina di minuti.",

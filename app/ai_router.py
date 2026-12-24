@@ -2986,6 +2986,10 @@ async def chat_completion(
     puo_cercare = (prefs["ricerca_web"] and domanda is None and not (image_data_url or video_frames or riservata or contestato or sul_suo)
                    and not (luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
     adesso_da_lui = datetime.now(promemoria.fuso_da_preferenze(prefs))
+    # «Chi mi deve pagare?», «che prezzo faccio a Olmi?» di chi e' in un Team: la risposta e' nei suoi dati (team_jack.py, 24/12/2026).
+    azienda = (await asyncio.to_thread(team_jack.cose_dell_azienda, chiesto, username)
+               if puo_cercare and username and not da_cercare.lo_chiede_lui(chiesto) else (False, set()))
+    puo_cercare = puo_cercare and not any(azienda)
     cerca = _solo_l_argomento(da_cercare.cosa_cercare(chiesto, history, adesso_da_lui), chiesto, history) if puo_cercare else None
     # «Domenica grigliata a Pisa, si puo'?»: le previsioni si chiedono da qui. Al servizio va solo il nome del posto (cielo.py, 24/12/2026).
     guarda = cielo.cosa_guardare(chiesto, adesso_da_lui) if puo_cercare and isinstance(user_message, str) else None
@@ -3455,7 +3459,7 @@ async def chat_completion(
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
         "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "preavviso": giusto, "storte": storte, "accanto": certi + ("\n---\n" + del_progetto["dai_file"][:12_000] if del_progetto.get("dai_file") else ""),
         "progetto": progetto, "file_progetto": del_progetto.get("file") or [], "separato": bool(del_progetto.get("separato")), "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
-        "conv_protetta": conv_protetta, "privata": privata, "comincia": time.time(),
+        "conv_protetta": conv_protetta, "privata": privata, "azienda": azienda, "comincia": time.time(),
         "vocale": vocale,
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
@@ -3514,7 +3518,7 @@ async def chat_completion(
                 return {**_chiudi(stato, da_solo), "rileggi": None}
             raise
         supporta_tool = False
-        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(chiesto) and not da_cercare.cose_sue(chiesto) and (al_motore := smista.al_motore(chiesto, chiesto, history)):
+        if prefs["ricerca_web"] and _serve_probabilmente_ricerca(chiesto) and not any(azienda) and not da_cercare.cose_sue(chiesto) and (al_motore := smista.al_motore(chiesto, chiesto, history)):
             _passo(stato, _STATO_STRUMENTI["ricerca_web"])
             # Si cerca la domanda, non il testo dell'allegato (che non deve finire a un motore di ricerca).
             risultati = await asyncio.to_thread(search.web_search, al_motore)  # mai il server fermo per tutti
@@ -6338,6 +6342,10 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
     if nome in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web") and da_cercare.non_esce(
             argomenti.get("query") or argomenti.get("url"), stato.get("chiesto"), stato.get("privata")):
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": conoscenti.NON_SI_CERCA})
+        return
+    if nome in ("ricerca_web", "ricerca_approfondita", "leggi_pagina_web") and team_jack.non_sul_web(
+            argomenti.get("query") or argomenti.get("url"), stato.get("azienda")):
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": team_jack.NON_SUL_WEB})
         return
     if nome in giri_a_vuoto.RICERCHE:  # la fattura di un cliente sta nel suo gestionale: il nome del cliente non va in un motore di ricerca
         cercato = argomenti.get("query") or stato["user_message"]

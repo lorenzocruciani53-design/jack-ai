@@ -30,10 +30,9 @@ IMPOSTAZIONI (ingranaggio in basso nel menu), sezioni:
 - Chat: chat archiviate (Riprendi, Elimina) e link condivisi (Copia, Revoca, Revoca tutti).
 - Memoria: «Ricorda tra una chat e l'altra», «Rileggi le chat passate», ricordi divisi per categoria, da correggere o cancellare, «Aggiungi un ricordo».
 - Connettori: {connettori} (Gmail, Drive, Calendar, Spotify, Outlook, Notion, Dropbox...), anche più account; connettore personalizzato. Quelli con «Presto» non si possono ancora collegare.
-- Team: Jack Team, per lavorare con soci o dipendenti (ha un abbonamento a parte): «Crea un Team», «Apri il Team» se ne fai già parte, «Vedi l'invito» se ti hanno invitato.
 - Notifiche: avvisi quando Jack risponde, notifica di prova, promemoria (li vedi e li cancelli), pause. Se il browser blocca le notifiche vanno riattivate dalle impostazioni del browser/telefono (lucchetto vicino all'indirizzo).
 - Privacy e sicurezza: PIN per chat e progetti, verifica in due passaggi (app tipo Google Authenticator) con i codici di riserva (quanti ne restano, «Nuovi codici»), «Dove sei collegato» ed «Esci da tutti gli altri dispositivi», «Copia ogni settimana per email», «Scarica i miei dati», «Cancella tutte le chat».
-- Piano: piano attuale, «Il tuo uso» in percentuale (Plus, Pro e Max: un limite ogni 6 ore + uno settimanale che riparte il lunedì; Gratis: un limite al giorno; finito il limite Jack si ferma finché non riparte), «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare.
+- Piano: piano attuale, «Il tuo uso» in percentuale (Plus, Pro e Max: un limite ogni 6 ore + uno settimanale che riparte il lunedì; Gratis: un limite al giorno; finito il limite Jack si ferma finché non riparte), «Carta e fatture» (pagina Stripe), «Disdici», diritto di recesso entro 14 giorni, quanto si può allegare. Qui c'è anche Jack Team, per lavorare con soci o dipendenti: «Scopri Jack Team», «Apri il Team» se ne fai già parte, «Vedi l'invito» se ti hanno invitato. È un abbonamento a parte, e due abbonamenti insieme non si possono avere: pagando il Team, il proprio Plus, Pro o Max non si rinnova più e resta fino alla fine del periodo pagato.
 - Credito: {credito}
 - Assistenza: questa pagina.
 

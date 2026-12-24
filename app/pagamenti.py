@@ -849,6 +849,31 @@ async def _rileggi_abbonamento(username: str) -> dict:
     return await _registra(username, sub) or ab
 
 
+async def piano_che_si_rinnova(username: str) -> dict | None:
+    """L'abbonamento personale vivo e non disdetto, riletto da Stripe: quello che non puo' stare insieme a Jack Team."""
+    ab = await _rileggi_abbonamento(username)
+    return ab if ab.get("id") and ab.get("stato") in STATI_VIVI and not ab.get("disdetto") else None
+
+
+async def lascia_per_team(username: str) -> None:
+    """Ha appena pagato Jack Team (e l'ha confermato prima): il piano personale non si rinnova piu'. Resta fino alla fine
+    del periodo pagato."""
+    ab = await piano_che_si_rinnova(username)
+    if not ab:
+        return
+    ab = await _registra(username, await _stripe("POST", f"/subscriptions/{ab['id']}", {"cancel_at_period_end": "true"})) or ab
+    piano = piani.NOMI[piani.piano_abbonamento(ab) or ab["piano"]]
+    _manda_email(username, f"{piano} non si rinnova più", "Sei passato a Jack Team",
+                 f"Ora paghi Jack Team, quindi {piano} non si rinnova più: resta attivo fino al "
+                 f"{_giorno(ab.get('fine_disdetta') or ab.get('fine') or '')}, poi finisce. Non ti verrà addebitato più niente.")
+
+
+async def _niente_team(username: str) -> None:
+    from . import team_pagamenti
+    if await asyncio.to_thread(team_pagamenti.paga_team, username):
+        raise PagamentoError("Paghi già Jack Team, e due abbonamenti insieme non si possono avere: prima disdici il Team in Team › Impostazioni.")
+
+
 def prova_da_tenere(username: str, piano: str, letti: dict | None = None) -> datetime | None:
     """Chi si abbona a Plus durante la prova gratuita di Plus paga solo quando la prova finisce: non perde i giorni
     che gli restano. Stripe vuole la fine della prova almeno 48 ore avanti: negli ultimi 2 giorni si paga da subito.
@@ -874,6 +899,7 @@ async def scegli_piano(username: str, piano: str, base: str = "", consenso: bool
         raise PagamentoError("Piano non valido.")
     if await asyncio.to_thread(piani.amministratore, username):
         raise PagamentoError("Hai già tutto compreso, senza pagare.")
+    await _niente_team(username)
     ab = await _rileggi_abbonamento(username)
     if ab.get("id") and ab.get("stato") in STATI_VIVI:
         esito = await _cambia_piano(username, ab, piano)
@@ -1003,6 +1029,7 @@ async def disdici(username: str, riattiva: bool = False) -> dict:
     if riattiva:
         if not ab.get("disdetto"):
             raise PagamentoError("L'abbonamento è già attivo.")
+        await _niente_team(username)
         ab = await _riattiva(username, ab)
         return {"fatto": True, "testo": f"Abbonamento riattivato: {_quando_paga(ab)}."}
     if ab.get("disdetto"):

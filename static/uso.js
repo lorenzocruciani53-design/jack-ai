@@ -125,7 +125,7 @@ window.JackUso = (() => {
     credito.lastChild.textContent = window.JackCredito?.saldo() || "";
     credito.hidden = !credito.lastChild.textContent;
     const senza = !!dati?.crediti?.senza_limiti;
-    piano.textContent = senza ? "Amministratore" : NOMI[dati?.piano] ? `Piano ${NOMI[dati.piano]}` : "";
+    piano.textContent = senza ? "Amministratore" : dati?.piano_dal_team ? "Jack Team" : NOMI[dati?.piano] ? `Piano ${NOMI[dati.piano]}` : "";
     const voci = limiti(dati || {});
     if (!voci.length) { // i conti arrivano: la forma dell'orbita, ferma
       corpo.replaceChildren(...(senza || !inArrivo ? [crea("p", "", senza ? "Hai tutto compreso" : "Non c'è rete: riprova tra poco.")] : [sistema(2)]));
@@ -143,7 +143,7 @@ window.JackUso = (() => {
 
   function prendi(d) {
     if (!d?.crediti) return;
-    dati = { piano: d.piano, crediti: d.crediti, media: d.media, gratis: d.gratis };
+    dati = { piano: d.piano, piano_dal_team: d.piano_dal_team, crediti: d.crediti, media: d.media, gratis: d.gratis };
     window.JackLimite.aggiorna(d.crediti, d.piano); // finito un limite: la scheda sopra la casella
     window.JackFinestre?.limite(d.crediti, d.piano); // anche nelle chat affiancate
     window.JackCredito?.prendi(d.credito); // il credito in euro, a parte (credito.js)

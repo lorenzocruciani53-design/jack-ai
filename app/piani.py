@@ -277,6 +277,11 @@ def piano_di(username: str) -> str:
     return proprio
 
 
+def dal_team(username: str) -> bool:
+    """Ha le funzioni di Plus solo perche' e' in un Team attivo (nessun piano suo)."""
+    return _dal_team(username) and _piano_proprio(username) == "gratis"
+
+
 def _dal_team(username: str) -> bool:
     if not username or os.environ.get("JACK_PERSONALE") == "1":
         return False

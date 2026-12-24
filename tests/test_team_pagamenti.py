@@ -54,7 +54,7 @@ class Finto:
         if p == "/prices":
             return httpx.Response(200, json=self.nuovo("price", currency="eur", unit_amount=int(d["unit_amount"]), lookup_key=d["lookup_key"],
                                                        recurring={"interval": d["recurring[interval]"]},
-                                                       metadata={"tipo": d["metadata[tipo]"], "persone": d.get("metadata[persone]", "")}))
+                                                       metadata={"tipo": "", "persone": "", **{k[9:-1]: v for k, v in d.items() if k.startswith("metadata[")}}))
         if p == "/checkout/sessions" and req.method == "POST":
             return httpx.Response(200, json=self.nuovo("cs", url="https://checkout.stripe/x", dati=d,
                                                        metadata={k[9:-1]: v for k, v in d.items() if k.startswith("metadata[")}))
@@ -336,6 +336,57 @@ cl = TestClient(main.app)
 cl.cookies.set(auth.COOKIE_NAME, auth.create_session_token("capo"))
 ver(cl.get("/api/team/pagamento").json()["monte"]["settimana"] == TP.MONTE[50], "stato dalle API")
 ver(cl.post("/api/team/pagamento", json={"azione": "scegli", "persone": 5}).status_code == 400, "errore leggibile dalle API")
+
+# --- due abbonamenti insieme no (Lorenzo, 24/12): chi paga il Team non paga anche Plus, Pro o Max
+for u in ("vera", "dino", "gilda"):
+    nuovo(u)
+
+
+def abbona(u, piano="plus"):
+    """Un abbonamento personale vivo, come lo lascia Stripe."""
+    a(pagamenti.scegli_piano(u, piano, consenso=True))
+    s = [o for o in S.ogg.values() if o["id"].startswith("cs_")][-1]
+    sub_ = S.abbonamento(s, "active")
+    a(pagamenti._registra(u, sub_))
+    return sub_
+
+
+sub_vera = abbona("vera")
+ver(piani._piano_proprio("vera") == "plus" and not piani.dal_team("vera"), "Vera paga Plus da sola")
+ver(team.di("vera") is None and "team" not in crediti._chi("vera"), "Plus non dà nessun Team")
+tv = team.crea("vera", "Studio Vera", "azienda", "caldaie")
+ver(TP.stato("vera").get("piano_suo", {}).get("nome") == "Plus", "la pagina del Team sa che paga già Plus", TP.stato("vera").get("piano_suo"))
+n = len(S.richieste)
+ver("due abbonamenti insieme" in errore(TP.scegli("vera", 5, "mese", accetto=True)) and not any(m == "POST" for m, _p, _d in S.richieste[n:]),
+    "senza la conferma il Team non si paga")
+r = a(TP.scegli("vera", 5, "mese", accetto=True, lascia_piano=True))
+ver(r.get("url") and not sub_vera["cancel_at_period_end"], "aperta la pagina di Stripe Plus è ancora lì: se non paga, non perde niente")
+sess_v = [o for o in S.ogg.values() if o["id"].startswith("cs_")][-1]
+sub_tv = S.abbonamento(sess_v, "active")
+a(pagamenti.gestisci_evento({"type": "checkout.session.completed", "data": {"object": sess_v}}))
+ver(TP.paga_team("vera") and sub_vera["cancel_at_period_end"], "pagato il Team, Plus non si rinnova più")
+ver(piani._piano_proprio("vera") == "plus", "Plus già pagato resta fino alla fine del periodo")
+ver("piano_suo" not in TP.stato("vera"), "e la pagina non lo chiede più")
+ver("Paghi già Jack Team" in errore(pagamenti.scegli_piano("vera", "pro", consenso=True)), "chi paga il Team non prende un altro piano")
+ver("Paghi già Jack Team" in errore(pagamenti.disdici("vera", riattiva=True)), "né riattiva quello di prima")
+a(TP.disdici("vera"))
+a(pagamenti.disdici("vera", riattiva=True))
+ver(not sub_vera["cancel_at_period_end"], "disdetto il Team, può tornare al suo Plus")
+ver("due abbonamenti insieme" in errore(TP.disdici("vera", riattiva=True)), "e allora il Team non si riattiva")
+a(TP._registra(sub_tv))
+ver(not sub_vera["cancel_at_period_end"], "un avviso di Stripe sul Team disdetto non tocca Plus")
+# Chi e' invitato non paga il Team: il suo piano resta suo, e puo' prenderne uno.
+team._aggiungi_membro(tv["id"], "dino", "dipendente")
+ver(piani.dal_team("dino") and not TP.paga_team("dino"), "Dino ha le funzioni di Plus dal Team, senza pagarlo")
+sub_dino = abbona("dino", "pro")
+a(TP._registra(sub_tv))
+ver(piani._piano_proprio("dino") == "pro" and not sub_dino["cancel_at_period_end"], "e il suo Pro non viene toccato")
+# Max non apre niente del Team: ne' strumenti ne' istruzioni.
+sub_gilda = abbona("gilda", "max")
+from app import team_jack
+ver(team_jack.per_jack("gilda") == "" and team_jack.esegui("team_documenti", {"azione": "elenco"}, "gilda") == "L'utente non è in un Team.",
+    "con Max il Jack personale non ha fatture né moduli del Team")
+ver("consiglio" in team_jack.per_jack("capo"), "nel Team Jack consiglia partendo dai numeri veri")
 
 print(f"\n{conti['ok']} ok, {conti['fail']} falliti")
 sys.exit(1 if conti["fail"] else 0)

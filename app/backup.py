@@ -76,7 +76,7 @@ def _altri_dati(user: str) -> dict:
         if not t:
             return None
         return {"nome": t.get("nome"), "ruolo": team.ruolo(t, user),
-                "nota": "I documenti del Team si scaricano da Impostazioni › Team › «Esporta tutto»."}
+                "nota": "I documenti del Team si scaricano dalla pagina del Team, in Impostazioni › «Esporta tutto»."}
 
     def siti_e_lavori():
         from . import opere, siti_vivi

@@ -937,7 +937,7 @@ function salvaProgettiAperti() {
 // nel Team, da amministratore o con un rinnovo non pagato.
 window.addEventListener("jack-account", (e) => {
   const a = e.detail || {};
-  const nome = { gratis: "Gratis", plus: "Plus", pro: "Pro", max: "Max" }[a.piano];
+  const nome = a.piano_dal_team ? "Team" : { gratis: "Gratis", plus: "Plus", pro: "Pro", max: "Max" }[a.piano];
   const ab = a.pagamenti?.abbonamento;
   const el = document.getElementById("piano-utente");
   if (!el) return;

@@ -47,8 +47,8 @@ ver(not mancanti, "tutte le sezioni vere delle Impostazioni sono nominate", manc
 from app import assistenza
 ver("Archivia tutte" not in assistenza.CONOSCENZA, "Assistenza: «Archivia tutte» non c'e' piu' tra le Impostazioni")
 mancanti = [s for s in vere if f"\n- {s}:" not in assistenza.CONOSCENZA]
-ver(not mancanti, "Assistenza: conosce tutte le sezioni vere delle Impostazioni (anche Team)", mancanti)
-ver("{connettori}" not in assistenza.conoscenza() and "- Team:" in assistenza.conoscenza(),
+ver(not mancanti, "Assistenza: conosce tutte le sezioni vere delle Impostazioni ", mancanti)
+ver("{connettori}" not in assistenza.conoscenza() and "- Team:" not in assistenza.conoscenza() and "Jack Team" in assistenza.conoscenza(),
     "Assistenza: la conoscenza arriva al modello completa")
 
 # ------------------------------------------------------------------ 2. In Jack Code niente «non puoi eseguirlo»
