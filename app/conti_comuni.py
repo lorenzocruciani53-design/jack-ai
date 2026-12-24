@@ -396,7 +396,7 @@ def _valore(nodo, x: Fraction, y: Fraction) -> Fraction:
             return a / b
         if isinstance(nodo.op, ast.Pow) and b.denominator == 1 and 0 <= b <= 4:
             return a ** int(b)
-    raise ValueError("non e' un'equazione di quelle semplici")
+    raise ValueError   # non e' un'equazione di quelle semplici: chi chiama non fa il conto
 
 
 def _f(v: Fraction) -> str:
