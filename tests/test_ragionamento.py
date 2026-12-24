@@ -145,6 +145,18 @@ async def parere(testo, insidiosa=False):
     return esito, c.visto
 
 
+# --- E legge la domanda insieme ai messaggi di prima, se no «quindi per 3 uova?» vuol dire un'altra cosa (23/12/2026).
+storia = [{"role": "user", "content": "faccio la crostata ma ho lo stampo più grande"}, {"role": "tool", "content": "roba interna"},
+          {"role": "assistant", "content": "Moltiplica tutte le dosi per 1,4."}]
+prima = rg.messaggi_di_prima(storia)
+ok("UTENTE: faccio la crostata" in prima and "JACK: Moltiplica" in prima and "roba interna" not in prima, "i messaggi di prima, senza quelli interni")
+c = revisore("OK")
+asyncio.run(rg.secondo_parere("quindi quanto burro metto se ne vuole 100 grammi?", "Metti 140 grammi di burro: 100 per 1,4 fa 140.", "", c, prima=prima))
+ok(c.visto.index("Moltiplica") < c.visto.index("quanto burro") < c.visto.index("140 grammi"), "revisore: vede prima la chat, poi la domanda e la bozza")
+ok(rg.con_i_messaggi_di_prima("ciao", "") == "ciao" and "Moltiplica" in rg.con_i_messaggi_di_prima("quanto burro?", prima),
+   "anche chi risolve per conto suo")
+ok(rg.messaggi_di_prima([]) == "" and rg.messaggi_di_prima(None) == "", "chat nuova: niente")
+
 LUNGA = "A piedi: sono solo 50 metri, e' piu' comodo e non consumi benzina per un tragitto cosi' breve."
 ok(asyncio.run(parere("OK"))[0] is None, "revisore: OK lascia la bozza")
 ok(asyncio.run(parere("CORRETTA:\n" + LUNGA))[0] is None, "revisore: senza dire l'errore non cambia niente")

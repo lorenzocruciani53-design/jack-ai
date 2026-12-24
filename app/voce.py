@@ -17,7 +17,7 @@ import wave
 
 import httpx
 
-from . import attachments, config
+from . import attachments, config, neuroni
 
 # Voci tra cui scegliere (Lorenzo, 19/12): 8 voci naturali di Google (Gemini TTS), 4 donne e 4 uomini con
 # toni diversi, con nomi corti come quelle di Grok. Parlano da sole la lingua del testo. Si scelgono nella
@@ -82,12 +82,12 @@ _SOLO_LORO = {
           "he she not does did about please thanks thank hello good an or from by will much many there here today tomorrow need want like get make know play set tell i'm "
           "do call people one two best more most some any if but because just then than into out up it's what's don't",
     "es": "el los las es por pero muy también está gracias hola y en para cómo como cuándo cuando dónde donde cuánto cuanto qué puedes quiero tengo buenos buenas "
-          "días hace esto este yo usted hay más hoy mañana cuál soy estoy eres dime pon",
+          "días hace esto este yo usted hay más hoy mañana cuál soy estoy eres dime pon cuántos cuántas puedo puede tiene hacer año años",
     "fr": "les est et vous pour pas avec dans une des merci bonjour je que quel quelle comment où quand combien peux veux suis sur du au aux ce cette mon nous ils "
-          "elle c'est j'ai fait faire demain dis mets",
+          "elle c'est j'ai fait faire demain dis mets sont jours jour faut dois peut avez cet chez sans très après avant année",
     "de": "der die das und ist nicht sie ich mit ein eine auch danke hallo wie was wann wo kann kannst du mir bitte für auf den dem zu von wir es hast haben heute "
-          "morgen wird im am wer warum viel gut sind mein meine geht gibt sag",
-    "pt": "os não você está obrigado obrigada olá muito também uma para com isso como onde eu meu minha fazer tem são bom boa dia hoje amanhã que um por diz",
+          "morgen wird im am wer warum viel gut sind mein meine geht gibt sag viele muss wenn oder nach zum zur jahr",
+    "pt": "os não você está obrigado obrigada olá muito também uma para com isso como onde eu meu minha fazer tem são bom boa dia hoje amanhã que um por diz quantos quantas tenho dias anos",
 }
 _SOLO_LORO = {lingua: frozenset(parole.split()) for lingua, parole in _SOLO_LORO.items()}
 _SOLO_ITALIANE = frozenset(
@@ -113,6 +113,8 @@ def lingua_certa(testo: str) -> str:
     punti = {lingua: len({p for p in parole if p in loro}) for lingua, loro in _SOLO_LORO.items()}
     if any(p in _SOLO_ITALIANE for p in parole) or _GIRO_ITALIANO.search(testo) or "il" in parole and punti["fr"] < 2:
         return ""
+    if re.search(r"[¿¡]", testo):   # si scrivono cosi' solo in spagnolo
+        return "es"
     migliore = max(punti, key=punti.get)
     if list(punti.values()).count(punti[migliore]) != 1:
         return ""
@@ -384,6 +386,8 @@ async def _trascrivi_cloudflare(dati: bytes, lingua: str) -> tuple[str, str]:
     if not isinstance(risultato, dict):
         return "", lingua
     info = risultato.get("transcription_info") if isinstance(risultato.get("transcription_info"), dict) else {}
+    durata = info.get("duration")
+    neuroni.segna_voce(durata if isinstance(durata, (int, float)) else 10)
     return attachments._testo_parlato(risultato), str(info.get("language") or lingua).lower()
 
 

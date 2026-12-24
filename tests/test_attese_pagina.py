@@ -11,7 +11,8 @@ import pagina_vera
 SCENARI = r'''
 const domanda = (id) => ({ id, argomento: "qualita", titolo: "Che qualità vuoi?", nota: "Ho già cominciato con quella identica alla foto.", consigliata: "alto",
   opzioni: [{ v: "alto", t: "Identica alla foto", n: "circa 10 minuti" }, { v: "medio", t: "Precisa", n: "circa 5 minuti" }, { v: "basso", t: "Veloce", n: "circa 3 minuti, meno sfumature" }] });
-const permesso = (id) => ({ id, tipo: "comando", pc: "PC1", cartella: "", comando: "dir", modo: "chiedi", perche: "Guardo i file" });
+const permesso = (id) => ({ id, tipo: "comando", pc: "PC1", cartella: "", comando: "winget upgrade --id Mozilla.Firefox", modo: "chiedi", perche: "C'è una versione nuova",
+  parole: { titolo: "Aggiorno Firefox su PC1?", si: "Aggiorna", testo: "winget upgrade --id Mozilla.Firefox", mono: true, luogo: "C:\\Lavoro", rischio: "", modello: ["Aggiorno {} su {}?", "Firefox", "PC1"] } });
 const scheda = (id) => uno(`#messaggi [data-attesa="${id}"]`);
 const visti = () => S.dette("/api/attesa/vista").map((x) => x.id);
 const avvisata = () => uno(".avviso-attesa");
@@ -78,11 +79,19 @@ ver(!scheda("q3"), "il lavoro e' finito senza risposta: la domanda se ne va");
 // 7. Un permesso: la scheda che c'era gia', e se rispondi altrove lo dice
 S.manda({ t: "consenso", d: JSON.stringify(permesso("p1")) });
 ver(await finche(() => scheda("p1")), "il permesso compare");
+ver(scheda("p1").querySelector(".cs-domanda").textContent === "Aggiorno Firefox su PC1?" && scheda("p1").querySelector(".cs-comando").textContent === "winget upgrade --id Mozilla.Firefox"
+  && scheda("p1").textContent.includes("C:\\Lavoro"), "in parole semplici, col comando vero sotto e dove", scheda("p1").textContent);
+ver([...scheda("p1").querySelectorAll(".cs-azioni button")].map((b) => b.textContent).join("|") === "No|Aggiorna|Sempre in questa chat", "coi pulsanti giusti", scheda("p1").querySelector(".cs-azioni").textContent);
+ver(scheda("p1").querySelector(".cs-testa .sc").dataset.stato === "serve", "e il segno «tocca a te», lo stesso del menu");
 S.arriva({ t: "attesa", c: qui, k: "consenso", id: "p1", url: "", d: permesso("p1") });
 await pausa(50);
 ver(tutti('[data-attesa="p1"]').length === 1, "una volta sola");
 S.arriva({ t: "attesa-chiusa", c: qui, id: "p1", esito: "si" });
 await pausa(600);
+window.dispatchEvent(new CustomEvent("jack-consenso", { detail: JSON.stringify({ id: "p2", tipo: "novissimo", comando: "<b>cosa</b>", dove: "Drive" }) }));
+ver(scheda("p2").querySelector(".cs-domanda").textContent === "Posso andare avanti?" && scheda("p2").textContent.includes("<b>cosa</b>") && scheda("p2").textContent.includes("Drive"),
+  "un permesso che la pagina non conosce si legge lo stesso", scheda("p2").textContent);
+scheda("p2").remove();
 ver(scheda("p1").textContent.includes("da un altro dispositivo") && !scheda("p1").querySelector(".cs-azioni button"), "risposto altrove: lo dice, senza pulsanti",
   scheda("p1").querySelector(".cs-azioni")?.textContent);
 S.finisci("Fatto.");

@@ -48,10 +48,11 @@ chk("fermata prima di scrivere: il tempo arriva fino a li'", 2.5 < fermata["pens
 # --- La pagina di la' gia' pronta (sw.js) ------------------------------------------------------------------------------------
 sw, passaggio = leggi("static/sw.js"), leggi("static/passaggio.js")
 for tipo in ("prepara", "usa", "dimentica"):
-    chk(f"«{tipo}»: la pagina lo chiede e sw.js lo sa fare", f'"{tipo}"' in sw and f'tipo: "{tipo}"' in passaggio + leggi("static/chat-messaggi.js"))
+    chk(f"«{tipo}»: la pagina lo chiede e sw.js lo sa fare", f'"{tipo}"' in sw and f'tipo: "{tipo}"' in passaggio + leggi("static/pulizia.js"))
 chk("la copia pronta vale solo per il passaggio, una volta e per poco", "Date.now() < daUsare.finoA" in sw and "daUsare = null" in sw and "cache.delete(PRONTA + pagina)" in sw)
 chk("aprendo o ricaricando Jack resta sempre prima la rete", "pronta ? giaPronta(req, url.pathname) : primaLaRete(req)" in sw)
-chk("uscendo dall'account spariscono nome, foto e pagine pronte", all(k in leggi("static/chat-messaggi.js") for k in ('"jack-saluto"', '"jack-foto"', '"jack-facciata-code"', '"dimentica"')))
+chk("uscendo dall'account spariscono nome, foto e pagine pronte (test_pulizia_dispositivo.py)", "window.pulisciDispositivo?.();" in leggi("static/chat-messaggi.js")
+    and not any(k in leggi("static/pulizia.js") for k in ("jack-saluto", "jack-foto", "jack-facciata-code")) and '"dimentica"' in leggi("static/pulizia.js"))
 
 # --- Quello che faceva scattare la chat ---------------------------------------------------------------------------------------
 stili = {f: re.sub(r"/\*.*?\*/", "", leggi(f"static/{f}"), flags=re.S) for f in ("stile-chat.css", "moto.css", "stile-piani-code.css")}
@@ -76,6 +77,12 @@ for f in sorted((RADICE / "static" / "lingue").glob("*.js")):
     if manca := [x for x in PASSI if not voci.get(x) or voci[x].count("{") != x.count("{}")]:
         senza[f.stem] = manca
 chk("tradotti in tutte le 49 lingue, con i nomi al loro posto", not senza and len(list((RADICE / "static" / "lingue").glob("*.js"))) == 49, senza)
+# Accanto a «Cerco Verdolini» (su WhatsApp) c'era il mappamondo: e' solo per chi va davvero sul web.
+regole = re.findall(r"^  \[/(.+)/i, '(.+)'\],$", moto[moto.index("const ICONE_PASSI = ["):moto.index("const iconaPasso")], re.M)
+icona = lambda frase: next((disegno for r, disegno in regole if re.search(r, re.sub(r"«[^»]*»?", "", frase), re.I)), "")  # noqa: E731
+chk("il mappamondo solo per il web, la lente per tutto il resto che cerca", len(regole) == 14 and icona("Cerco sul web «meteo»") == icona("Leggo più fonti su «Lisbona»")
+    and len({icona(f) for f in ("Cerco Verdolini", "Cerco nei file «web»", "Cerco nelle mail")}) == 1 and icona("Cerco Verdolini") not in ("", icona("Cerco sul web «x»")), len(regole))
+chk("contano le parole di Jack, non quelle tra virgolette", icona("Scrivo «guarda lo schermo»") == icona("Scrivo la pagina") and icona("Aspetto «apro il mouse»") == "")
 lingua = leggi("static/lingua.js")
 chk("un nome in fondo tra virgolette resta com'e' («Preparo il percorso «stazione»»)", "esatte.get(pezzi[1])" in lingua and "b.lunga - a.lunga" in lingua)
 chk("una scritta gia' tradotta non si traduce di nuovo («New chat» diventava «New chats»)", "tradotte.has(pulita)" in lingua)

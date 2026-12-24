@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from . import auth, conferme, config, dispositivi, due_passaggi, email_sender, preferenze, tentativi
+from . import auth, conferme, config, dispositivi, due_passaggi, email_limiti, email_sender, preferenze, tentativi
 
 COOKIE = "jack_noto"          # in questo browser l'account e' gia' entrato: e' uno dei suoi
 DURATA_COOKIE = 400 * 86400   # il massimo che i browser accettano; si rimette da solo
@@ -65,10 +65,15 @@ def _noti(request) -> list[str]:
         return []
 
 
+def noto(request, username: str) -> bool:
+    """Da questo browser nell'account ci e' gia' entrato."""
+    return _impronta(username) in _noti(request)
+
+
 def mai_visto(request, username: str) -> bool:
     """Dopo una password giusta: questo browser e' nuovo per l'account, e c'e' un'email a cui chiederlo? Legge il database."""
     from . import collegamento_pc
-    if collegamento_pc.locale() or _impronta(username) in _noti(request) or due_passaggi.attivo(username):
+    if collegamento_pc.locale() or noto(request, username) or due_passaggi.attivo(username):
         return False
     return conferme.serve(username)
 
@@ -180,13 +185,16 @@ async def _manda(username: str, sid: str) -> tuple[str, str]:
     browser, base = dispositivi.nome_da_user_agent(RICHIESTA.get()[1]), config.SITE_URL.rstrip("/")
     gettone = _firma("jack-sono-io").dumps([username, sid, browser])
     try:
-        await email_sender.invia_avviso(
-            email, "Sei entrato tu in Jack?", "Sei entrato tu?",
-            f"Il {conferme.quando()} qualcuno è entrato nel tuo account Jack con la password, da <strong>{email_sender.sicuro(browser)}</strong>, "
-            "e vuole usare i tuoi PC. Se sei tu, confermalo: per questo dispositivo non te lo chiederemo più.",
-            link=f"{base}/sono-io/{gettone}", testo_link="Sì, sono io", nota=conferme.cosa_fare(base))
-    except Exception:
+        with email_limiti.posto("codice", email, username):
+            await email_sender.invia_avviso(
+                email, "Sei entrato tu in Jack?", "Sei entrato tu?",
+                f"Il {conferme.quando()} qualcuno è entrato nel tuo account Jack con la password, da <strong>{email_sender.sicuro(browser)}</strong>, "
+                "e vuole usare i tuoi PC. Se sei tu, confermalo: per questo dispositivo non te lo chiederemo più.",
+                link=f"{base}/sono-io/{gettone}", testo_link="Sì, sono io", nota=conferme.cosa_fare(base))
+    except Exception as exc:
         _PARTITE.pop((username, sid), None)  # cosi' si puo' riprovare subito
+        if isinstance(exc, email_sender.TroppeEmail) and not exc.di_tutti:
+            return dove, "troppe"
         raise
     return dove, "mandata"
 

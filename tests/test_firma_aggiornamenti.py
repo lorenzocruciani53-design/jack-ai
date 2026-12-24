@@ -96,8 +96,8 @@ def giro(windows: list[dict], mac: list[dict], linux: list[dict] | None = None) 
 
 rete, scaricati, spinti = {}, [], {}
 chiave = Ed25519PrivateKey.generate()
-fa.CHIAVE = PROVA / "chiave.pem"
-fa.CHIAVE.write_bytes(chiave.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+pem = chiave.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+fa.apri = lambda nome: {"jack-aggiornamenti-firma.pem": pem}[nome]  # la cassaforte vera (scripts/cassaforte.py) ha la sua prova
 pubblica = base64.b64encode(chiave.public_key().public_bytes_raw()).decode()
 vera_dei_pc = fa.chiave_dei_pc()
 
@@ -211,7 +211,7 @@ ver(controllo.index("openssl pkeyutl -verify") < controllo.index("gh release upl
     and controllo.index("upload jack-windows Jack.exe.firma") < controllo.index("upload jack-windows versione.txt"),
     "prima il controllo, poi le firme, e per ultima la versione che fa aggiornare i PC")
 mac = (flussi / "build-mac.yml").read_text(encoding="utf-8")
-ver('gh release delete-asset jack-mac "$FIRMA"' in mac and mac.index('delete-asset jack-mac "$FIRMA"') < mac.index("softprops/action-gh-release"),
+ver('gh release delete-asset jack-mac "$FIRMA"' in mac and mac.index('delete-asset jack-mac "$FIRMA"') < mac.index("scripts/pubblica_rilascio.sh jack-mac"),
     "un pacchetto nuovo per Mac toglie la firma di quello di prima")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

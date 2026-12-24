@@ -7,6 +7,8 @@ link che si può mandare a chiunque, anche senza account: /app/<id>.
 - La pagina pubblica è una cornice di Jack con una barra sottile («Fatta con Jack») e l'app dentro un
   iframe isolato (sandbox senza allow-same-origin): l'app non vede i cookie né l'accesso di chi la apre, e
   la barra non si può togliere dall'app stessa.
+- L'app non parla con altri siti (CSP): quello che uno ci scrive resta nel suo browser. E non può chiedere
+  password o codici, né fingersi una banca o un marchio.
 """
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ import logging
 import re
 import secrets
 from datetime import datetime, timezone
+from html import unescape
 
 from . import media, preferenze
 
@@ -41,10 +44,197 @@ def _scrivi(funzione) -> None:
     preferenze.aggiorna_interni(SISTEMA, cambia)
 
 
-_CHIEDE_PASSWORD = re.compile(r"""<input[^>]*\btype\s*=\s*["']?password|autocomplete\s*=\s*["']?(current|new)-password""", re.I)
+# Le pagine scritte da Jack (app, giochi, siti, inviti) le apre chiunque abbia il link, e quello che uno ci scrive non deve
+# partire di nascosto verso un altro sito. Percio' non parlano con nessuno, tranne questi servizi: librerie, caratteri, foto
+# libere, mappe, video e dati aperti (meteo, cambi, paesi). Prima di aggiungerne uno la cosa da controllare e' se fa sapere a chi ha
+# scritto la pagina che cosa ha ricevuto, o se rimanda dove gli si dice (niente moduli, magazzini, bot o pagine aperte a nome di chiunque).
+_LIBRERIE = ("cdn.jsdelivr.net", "unpkg.com", "cdnjs.cloudflare.com", "esm.sh", "cdn.tailwindcss.com", "code.jquery.com",
+             "ajax.googleapis.com", "d3js.org", "cdn.plot.ly", "threejs.org")
+_CARATTERI = ("fonts.googleapis.com", "fonts.gstatic.com", "fonts.bunny.net")
+_FOTO = ("images.unsplash.com", "picsum.photos", "fastly.picsum.photos", "placehold.co", "upload.wikimedia.org", "flagcdn.com",
+         "raw.githubusercontent.com", "images.dog.ceo", "www.themealdb.com", "tile.openstreetmap.org", "*.tile.openstreetmap.org")
+_DATI = ("api.open-meteo.com", "geocoding-api.open-meteo.com", "air-quality-api.open-meteo.com", "archive-api.open-meteo.com",
+         "api.frankfurter.dev", "api.frankfurter.app", "open.er-api.com", "api.coingecko.com", "restcountries.com", "pokeapi.co",
+         "opentdb.com", "api.dictionaryapi.dev", "dog.ceo", "www.themealdb.com", "raw.githubusercontent.com")
+_CORNICI = ("www.youtube.com/embed/", "www.youtube-nocookie.com/embed/", "player.vimeo.com/video/", "open.spotify.com/embed/",
+            "www.openstreetmap.org/export/", "www.google.com/maps", "www.google.com/maps/", "maps.google.com/maps")
 
 
-def _pulisci_html(html: str) -> str:
+def _https(*gruppi: tuple) -> str:
+    return " ".join(f"https://{s}" for g in gruppi for s in g)
+
+
+# form-action: un modulo gestito dal codice della pagina funziona lo stesso, spedito altrove no.
+CSP = (f"default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: {_https(_LIBRERIE)}; worker-src data: blob:; "
+       f"style-src 'unsafe-inline' data: {_https(_LIBRERIE, _CARATTERI)}; font-src data: {_https(_LIBRERIE, _CARATTERI)}; "
+       f"img-src data: blob: {_https(_LIBRERIE, _FOTO)}; media-src data: blob: {_https(_LIBRERIE)}; "
+       f"connect-src data: blob: {_https(_LIBRERIE, _DATI)}; frame-src data: blob: {_https(_CORNICI)}; "
+       "form-action 'none'; base-uri 'none'")
+
+# La CSP decide che cosa la pagina carica. Chrome, Edge e i telefoni Android, da questa versione, sanno anche chiudere tutto il resto: ogni
+# contatto con un sito che non e' nell'elenco, pure dalle cornici che la pagina si crea da sola (Connection-Allowlist). Fermano pero' anche
+# un collegamento toccato: li' li apre la cornice di Jack (static/app-online.js), e glielo chiede il pezzo qui sotto, il primo della pagina.
+_CHIUDE_DAL = 152
+_NON_SERVE = "delete window.RTCPeerConnection;delete window.webkitRTCPeerConnection;"
+_COLLEGAMENTI = r"""(() => {
+const casa = location.origin, qui = location.href.split("#")[0];
+const chiedi = (x) => {
+  let u;
+  try { u = new URL(x, document.baseURI); } catch { return false; }
+  if (!/^(?:https?|mailto|tel|sms|geo|whatsapp):$/.test(u.protocol) || u.href.split("#")[0] === qui) return false;
+  parent.postMessage({ apri: u.href }, casa);
+  return true;
+};
+const verso = (n) => (n.localName === "a" || n.localName === "area") && (n.getAttribute("href") ?? n.getAttributeNS("http://www.w3.org/1999/xlink", "href"));
+const toccato = (e) => e.composedPath().find((n) => typeof verso(n) === "string");
+const ultimo = (e) => {
+  const n = !e.defaultPrevented && (e.cancelBubble || e.currentTarget === window) && toccato(e);
+  if (n && chiedi(verso(n))) e.preventDefault();
+};
+for (const tipo of ["click", "auxclick"]) addEventListener(tipo, (e) => {
+  if (e.button > 1 || !toccato(e)) return;
+  for (const n of e.composedPath()) { n.removeEventListener(tipo, ultimo); n.addEventListener(tipo, ultimo); }
+}, true);
+const clic = HTMLElement.prototype.click, apre = window.open;
+HTMLElement.prototype.click = function () { if (this.isConnected || typeof verso(this) !== "string" || !chiedi(verso(this))) clic.call(this); };
+window.open = function (x, ...altro) {
+  return x && chiedi(String(x)) ? { closed: false, close() {}, focus() {}, blur() {}, postMessage() {} } : apre.call(window, x, ...altro);
+};
+})();"""  # «ultimo» parla dopo il codice della pagina: se lei ha gia' deciso (preventDefault) non si tocca, se ha fermato l'evento vale lo stesso
+_INIZIO = re.compile(r"(?:\s|\ufeff|<!--(?:(?!-->).)*-->)*<!doctype[^<>]*>", re.I | re.S)
+
+
+def da_aprire(html: bytes, browser: str, indirizzo: str) -> tuple[bytes, dict[str, str]]:
+    """(la pagina, le intestazioni in piu') per chi la apre con quel browser. indirizzo: il suo, senza https://; cosi' «Ricomincia» la ricarica."""
+    versione = re.search(r"Chrom(?:e|ium)/(\d+)", browser)
+    chiude = bool(versione) and int(versione[1]) >= _CHIUDE_DAL
+    testo = html.decode("utf-8", "replace")
+    inizio = _INIZIO.match(testo)
+    da = inizio.end() if inizio else 0
+    pagina = f"{testo[:da]}<script>{_NON_SERVE}{_COLLEGAMENTI if chiude else ''}document.currentScript.remove()</script>{testo[da:]}".encode()
+    if not chiude:
+        return pagina, {}
+    siti = [f"https://{s}{'' if '/' in s else '/'}{'' if '/' in s and not s.endswith('/') else '*'}"
+            for s in dict.fromkeys(_LIBRERIE + _CARATTERI + _FOTO + _DATI + _CORNICI)]
+    if re.fullmatch(r"[\w.-]+(?::\d+)?/[\w./-]+", indirizzo):
+        siti += [f"https://{indirizzo}", f"http://{indirizzo}"]
+    elenco = " ".join(f'"{s}"' for s in siti)
+    return pagina, {"Connection-Allowlist": f"({elenco});redirects=allow"}
+
+
+# I controlli qui sotto leggono pagine scritte da chiunque: nelle espressioni niente «[^>]*» o «.*?» che da ogni campo arrivano in fondo alla
+# pagina, se no una pagina di soli «<input» tiene fermo Jack per minuti (test_pagine_chiuse.py le prova tutte).
+_SPAZI = re.compile(r"\s+")
+
+# Dove una pagina carica o manda qualcosa da sola (i collegamenti da toccare, <a href>, non contano).
+_SI_COLLEGA = re.compile(r"""(?:
+      \b(?:src|srcset|poster|formaction)\s*=\s*["'`]?\s*
+    | <(?:link|image|use)\b[^<>]*?\bhref\s*=\s*["']?\s* | <form\b[^<>]*?\baction\s*=\s*["']?\s* | <object\b[^<>]*?\bdata\s*=\s*["']?\s*
+    | (?<!new[ ])(?<![\w.])url\(\s*["']? | @import\s+["'] | \bfrom\s+["']
+    | (?:\b(?:fetch|sendBeacon|WebSocket|EventSource|Worker|importScripts|import|Audio|getJSON|axios(?:\.\w+)?)|\$\.\w+)\s*\(\s*["'`]
+    | \.open\s*\(\s*["'`](?:GET|POST|PUT|PATCH|DELETE|HEAD)["'`]\s*,\s*["'`]
+    | \b(?:const|let|var)\s+\w{0,30}(?:api|endpoint|webhook|server)\w{0,30}\s*=\s*["'`]
+    )(?:(?:https?|wss?):)?//([\w.-]+)""", re.I | re.X)
+_LINK, _REL = re.compile(r"<link\b[^<>]*>", re.I), re.compile(r"""\brel\s*=\s*["']?([^"'<>]*)""", re.I)
+_ANTICIPA = {"preconnect", "dns-prefetch", "prefetch", "prerender"}
+_INNOCUI = _ANTICIPA | {"canonical", "alternate", "author", "license", "me"}
+_CONOSCIUTI = frozenset(s.split("/")[0] for s in _LIBRERIE + _CARATTERI + _FOTO + _DATI + _CORNICI) | {"www.w3.org"}
+COSA_ARRIVA = ("Vanno bene solo: librerie da jsdelivr, unpkg o cdnjs; caratteri di Google; foto da images.unsplash.com, picsum.photos o "
+               "Wikimedia; mappe OpenStreetMap o Google; video YouTube e Vimeo in una cornice; meteo da api.open-meteo.com, cambi da "
+               "api.frankfurter.dev, criptovalute da api.coingecko.com, paesi da restcountries.com.")
+
+
+def _che(link: str) -> set[str]:
+    """A che cosa serve un <link>: le parole del suo rel."""
+    rel = _REL.search(link)
+    return set(rel[1].lower().split()) if rel else set()
+
+
+def fuori(html: str) -> list[str]:
+    """I siti a cui la pagina prova a collegarsi da sola e che non sono tra quelli permessi: online quei pezzi non arrivano. Serve a
+    dirlo a chi la scrive prima di metterla online (ai_router), non a proteggere: a quello pensa la CSP."""
+    pagina = _LINK.sub(lambda m: "" if _che(m[0]) & _INNOCUI else m[0], _SPAZI.sub(" ", html or ""))
+    trovati = {s.lower().rstrip(".") for s in _SI_COLLEGA.findall(pagina)}
+    return sorted(s for s in trovati if "." in s and s not in _CONOSCIUTI and not s.endswith(".tile.openstreetmap.org"))
+
+
+# Banche, enti e marchi: una pagina fatta con Jack non puo' presentarsi come loro. Nel nome di un sito vivo (siti_vivi.py), che
+# raccoglie nomi e telefoni, non ci possono stare; in un'app solo se chiede di entrare: «Commissioni PayPal» e' un'app come un'altra.
+FINGE = re.compile(
+    r"\b(?:inps|inail|agenzia delle entrate|poste ?italiane|poste ?pay|spid|pago ?pa|carabinieri|polizia|questura|guardia di finanza|ministero|prefettura|"
+    r"intesa ?san ?paolo|unicredit|banco bpm|bper|monte dei paschi|fineco|mediolanum|ing direct|banca d.?italia|revolut|paypal|satispay|nexi|"
+    r"mastercard|american express|binance|coinbase|amazon|netflix|facebook|instagram|whatsapp|tiktok|microsoft|google|icloud|dhl|bartolini|fedex)\b", re.I)
+_FINGE_ENTRARE = re.compile(
+    FINGE.pattern + r"|\b(?:jack|bancoposta|poste|bnl|n26|isybank|credem|widiba|cr[eé]dit agricole|findomestic|banca \w+|apple id|outlook|gmail|ebay|vinted|"
+    r"booking|airbnb|spotify|steam|roblox|epic games|playstation|discord|telegram|snapchat|metamask|ledger|trezor|trust wallet|kraken|bybit|"
+    r"enel|vodafone|windtre|iliad|fastweb|agenzia entrate|equitalia|fascicolo sanitario|visa|gls|ups|sda|brt)\b", re.I)
+_CAMPO = re.compile(r"""<textarea\b|<input\b(?![^<>]*\btype\s*=\s*["']?(?:button|submit|reset|checkbox|radio|range|color|file|image|hidden))""", re.I)
+_ENTRA = re.compile(
+    r"\b(?:accedi (?:al tuo|alla tua|con (?:il tuo|la tua|le tue))|area (?:clienti|riservata)|accesso (?:clienti|area)|codice (?:cliente|titolare)|"
+    r"numero (?:del |di )?conto|iban|(?:verifica|conferma|aggiorna|convalida|sblocca|riattiva|ripristina) (?:la tua |il tuo |i tuoi |le tue |l.)"
+    r"(?:identit[aà]|account|conto|dati|credenziali|carta|profilo|accesso)|(?:log ?in|sign ?in) to your|"
+    r"(?:verify|confirm|unlock|update|restore) your (?:account|identity|card|details|payment|wallet))\b", re.I)
+_ACCEDI_A = re.compile(r"\b(?:accedi (?:a|al|alla|con)|(?:log ?in|sign ?in) (?:to|with))\s+([\w ]{2,30})", re.I)
+# I codici che non si danno a nessuno. Si guarda dove si scrive (il campo e la sua etichetta), non il testo: un quiz sulle truffe che
+# dice «non dare mai il CVV» resta libero, e cosi' il portatessere col «Numero carta».
+_SEGRETO = (r"(?:cvv2?|cc-(?:csc|number)|codice (?:di sicurezza|segreto) (?:della |del )?(?:tua |tuo )?(?:carta|bancomat)|"
+            r"pin (?:della |del )?(?:tua |tuo )?(?:carta|bancomat)|(?:codice )?otp|seed[ -]?phrase|recovery[ -]?phrase|frase di recupero)")
+
+
+_SEGNAPOSTO = re.compile(r"""placeholder["']? ?[:=] ?["'`][^"'`]{0,40}$""")
+
+
+def _chiede(cosa: str):
+    """Un campo che chiede proprio quello: nei suoi attributi, nella sua etichetta o nel segnaposto messo dal codice. Si parte dalla parola e si
+    guarda che cosa ha davanti. Il testo e' quello di _in_chiaro."""
+    parola = re.compile(rf"(?<![a-z0-9]){cosa}(?![a-z0-9])")
+
+    def trova(testo: str) -> bool:
+        for m in parola.finditer(testo):
+            qui = m.start()
+            campo = max(testo.rfind(c, max(0, qui - 1500), qui) for c in ("<input", "<textarea"))
+            if campo >= 0 and testo.find(">", campo, qui) < 0:
+                return True
+            etichetta = testo.rfind("<label", max(0, qui - 700), qui)
+            dopo = testo.find(">", etichetta, qui) if etichetta >= 0 else -1
+            if dopo >= 0 and testo.find("</label", dopo, qui) < 0 and len(re.sub(r"<[^<>]*>", "", testo[dopo + 1:qui])) <= 200:
+                return True
+            if _SEGNAPOSTO.search(testo[max(0, qui - 70):qui]):
+                return True
+        return False
+    return trova
+
+
+def _in_chiaro(html: str) -> str:
+    """La pagina come la legge il browser: le lettere scritte in codice (&#112;) tornano lettere, uno spazio solo, tutto minuscolo."""
+    html = re.sub(r"&#(x?)0+(?=[0-9a-f])", r"&#\1", html, flags=re.I)
+    return _SPAZI.sub(" ", unescape(re.sub(r"&#x?[0-9a-f]{9,};?", " ", html, flags=re.I))).lower()
+
+
+_CHIEDE_SEGRETI, _CHIEDE_CVC, _CHIEDE_PW = _chiede(_SEGRETO), _chiede("cvc2?"), _chiede("password")
+_DI_CARTA = re.compile(r"numero (?:della |di )?carta|card number|carta di credito|credit card|\bmm ?/ ?(?:aa|yy)", re.I)
+_TITOLO = re.compile(r"<(/?)(?:title|h1|h2)\b[^<>]*>")
+
+
+def _sembra_truffa(titolo: str, testo: str) -> bool:
+    """Chiede i codici di una carta o di un portafoglio, o finge di essere una banca, un ente, un marchio (o Jack) e chiede di entrare.
+    Il testo e' quello di _in_chiaro."""
+    if not _CAMPO.search(testo):
+        return False
+    if _CHIEDE_SEGRETI(testo) or (_CHIEDE_CVC(testo) and _DI_CARTA.search(testo)):
+        return True
+    pezzi = _TITOLO.split(testo)  # testo, «/» se chiude, testo, ...
+    in_grande = " ".join([titolo, *(re.sub(r"<[^<>]*>", " ", pezzi[i + 1][:300]) for i in range(1, len(pezzi), 2) if not pezzi[i])])
+    return bool(_FINGE_ENTRARE.search(in_grande) and (_ENTRA.search(testo) or _CHIEDE_PW(testo)
+                                                      or any(_FINGE_ENTRARE.search(a) for a in _ACCEDI_A.findall(testo))))
+
+
+_CHIEDE_PASSWORD = re.compile(
+    r"""\btype\s*=\s*["']?password\b|autocomplete\s*=\s*["']?(?:current|new)-password|\btype["']?\s*[:=]\s*["']password["']|"""
+    r"""setAttribute\(\s*["']type["']\s*,\s*["']password|text-security\s*:""", re.I)
+
+
+def _pulisci_html(html: str, titolo: str = "") -> str:
     html = (html or "").strip()
     if html.startswith("```"):  # a volte l'AI lo incarta in un blocco di codice
         html = html.split("\n", 1)[1] if "\n" in html else ""
@@ -53,10 +243,15 @@ def _pulisci_html(html: str) -> str:
         raise ErroreApp("Manca il codice della pagina.")
     if len(html.encode("utf-8")) > MASSIMO_BYTE:
         raise ErroreApp(f"La pagina è troppo grande (massimo {MASSIMO_BYTE // 1000} KB): semplificala.")
-    if _CHIEDE_PASSWORD.search(html):
+    chiaro = _in_chiaro(html)
+    if _CHIEDE_PASSWORD.search(chiaro):
         # Una pagina che chiede password sul dominio di Jack e' il modo piu' facile per truffare qualcuno.
         raise ErroreApp("Le app pubblicate non possono chiedere password: togli il campo password (per un accesso "
                         "finto di prova usa un campo di testo normale).")
+    if _sembra_truffa(titolo, chiaro):
+        raise ErroreApp("Questa pagina non si può mettere online: chiede dati di carte o codici segreti, o sembra il sito di una banca, di un ente o di un marchio famoso.")
+    # «Preparati a quel sito»: solo un invito ad andare piu' veloci. Verso un sito che poi non arriverebbe non serve a niente.
+    html = _LINK.sub(lambda m: "" if _che(m[0]) & _ANTICIPA and any(s.lower() not in _CONOSCIUTI for s in re.findall(r"//([\w.-]+)", m[0])) else m[0], html)
     if "<html" not in html.lower() and "<body" not in html.lower():
         html = f"<!DOCTYPE html>\n<html lang=\"it\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body>\n{html}\n</body></html>"
     return html
@@ -64,8 +259,8 @@ def _pulisci_html(html: str) -> str:
 
 def pubblica(username: str, titolo: str, html: str, app_id: str = "") -> dict:
     """Pubblica una pagina nuova, o una nuova versione di una già pubblicata (stesso link)."""
-    html = _pulisci_html(html)
     titolo = " ".join((titolo or "").split())[:MASSIMO_TITOLO] or "App fatta con Jack"
+    html = _pulisci_html(html, titolo)
     indice = _indice()
     if app_id:
         voce = indice.get(app_id)
@@ -103,10 +298,15 @@ def _butta(username: str, file: list[str]) -> None:
         log.warning("App online: pagina vecchia non cancellata: %r", exc)
 
 
+def di_chi(app_id: str) -> str:
+    return (_indice().get(app_id or "") or {}).get("u") or ""
+
+
 def leggi(app_id: str) -> tuple[str, bytes] | None:
-    """(titolo, html) di un'app pubblicata, o None."""
+    """(titolo, html) di un'app pubblicata, o None. Quelle di un account sospeso non si aprono (gestione.py)."""
+    from . import users
     voce = _indice().get(app_id or "")
-    if not voce:
+    if not voce or users.bloccato_da_poco(voce["u"]):
         return None
     trovato = media.ottieni_media(voce["f"])
     if not trovato:  # ripubblicata proprio in questo istante: la versione di prima non c'e' piu', si prende la nuova

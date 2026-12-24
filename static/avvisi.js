@@ -61,8 +61,8 @@
       let elenco = [];
       if (attivo) {
         const r = await fetch("/api/promemoria/futuri");
-        if (!r.ok) return;
-        elenco = (await r.json()).promemoria || [];
+        if (!r.ok && r.status !== 401) return;
+        elenco = r.ok ? (await r.json()).promemoria || [] : []; // accesso chiuso da lontano: si tolgono quelle gia' messe
       }
       if (vecchi.length) await p.cancel({ notifications: vecchi.map((id) => ({ id })) });
       const nuovi = elenco.map((x) => ({
@@ -78,7 +78,28 @@
     }
   }
 
-  window.JackAvvisi = { nellApp, stato, chiedi, mostra, programma, CH_RISPOSTE, CH_PROMEMORIA };
+  // Le notifiche valgono finche' vale l'accesso (app/push.py): uscendo, o chiudendo gli altri dispositivi, il server le
+  // spegne. Quando qui rientra la stessa persona si riaccendono da sole; per un'altra il server dice di no.
+  async function riprendi() {
+    if (document.documentElement.classList.contains("finestra")) return; // ci pensa la pagina principale
+    try {
+      if (nellApp()) {
+        localStorage.removeItem("jack-token-app"); // se no l'app lo rimanda solo domani (app-nuova.js)
+        await window.notificheAppJack?.();
+        return;
+      }
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const sub = await reg?.pushManager?.getSubscription();
+      if (!sub) return;
+      await fetch("/api/push/sottoscrivi", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...sub.toJSON(), riprendi: true }),
+      });
+    } catch { /* si riprova alla prossima apertura */ }
+  }
+  window.addEventListener("jack-account", (e) => { if (e.detail?.notifiche_qui === false) setTimeout(riprendi, 4000); }, { once: true });
+
+  window.JackAvvisi = { nellApp, stato, chiedi, mostra, programma, riprendi, CH_RISPOSTE, CH_PROMEMORIA };
 
   // Il service worker non c'entra con la pagina di accesso: si programma solo dentro Jack.
   if (nellApp()) {

@@ -6,7 +6,7 @@ gli passa le azioni che iniziano per «schermo_». Due usi:
 - Jack usa il computer (strumenti pc_* in Jack Code): guarda lo schermo, clicca, scrive, preme
   tasti, scorre, legge i pulsanti veri della finestra (accessibilita' di Windows o del Mac) e apre programmi.
   Sul Mac mouse, tastiera, finestre e pulsanti passano da app/mac.py (Quartz e accessibilita' del Mac).
-  Mentre lo fa si vede la cornice animata con i passaggi (app/cornice.py); «Ferma Jack» o Esc lo
+  Mentre lo fa si vedono il bordo e la scheda in alto a destra (app/cornice.py); il suo pulsante o Esc lo
   fermano e per un minuto non puo' piu' toccare niente. Se l'utente prende il mouse, Jack aspetta
   (app/mano.py).
 - Il telefono guarda e usa lo schermo (Jack Code › Schermo), come AnyDesk: un fotogramma alla
@@ -74,6 +74,18 @@ def _pg(failsafe: bool = True):
     pyautogui.FAILSAFE = failsafe  # per Jack: mouse nell'angolo in alto a sinistra = stop
     pyautogui.PAUSE = 0.06
     pyautogui.MINIMUM_SLEEP = 0.01
+    if not getattr(pyautogui, "coi_segni", False):
+        # I suoi clic e i suoi Esc Jack li segna un attimo prima: la cornice deve riconoscerli dai tuoi, che lo fermano.
+        def segnato(vera, segna):
+            def premi(*a, **k):
+                segna(a)
+                return vera(*a, **k)
+            return premi
+        for nome in ("click", "mouseDown"):
+            setattr(pyautogui, nome, segnato(getattr(pyautogui, nome), lambda _a: cornice.clicco()))
+        for nome in ("press", "hotkey"):
+            setattr(pyautogui, nome, segnato(getattr(pyautogui, nome), lambda a: "esc" in a and cornice.premo_esc()))
+        pyautogui.coi_segni = True
     return pyautogui
 
 
@@ -1469,7 +1481,7 @@ def _attendi(a: dict) -> dict:
     altre chat lavorano. Senza scritta aspetta solo che la finestra si fermi."""
     voluta, via = " ".join(str(a.get("testo") or "").split())[:80], bool(a.get("sparisce"))
     secondi = max(1.0, min(600.0, float(a.get("secondi") or 60)))
-    segno, inizio = cornice.passo(f"Aspetto «{voluta}»" if voluta else "Aspetto un attimo"), time.time()
+    segno, inizio = cornice.passo(cornice.dice("Aspetto «{}»", voluta) if voluta else cornice.dice("Aspetto un attimo")), time.time()
     foto_dopo, come, nota, prestato = 0.0, "", "", False
     if not voluta:
         time.sleep(min(secondi, 10.0) if a.get("secondi") else 0.5)
@@ -1523,7 +1535,7 @@ def _jack(nome: str, a: dict) -> dict:
         cornice.pensiero(pensiero[:160])
     cornice.azione(nome)
     if nome == "guarda":
-        segno = cornice.passo("Guardo lo schermo")
+        segno = cornice.passo(cornice.dice("Guardo lo schermo"))
         try:
             dati = _foto(a)
         except Exception:
@@ -1625,6 +1637,7 @@ def esegui(azione: str, a: dict) -> dict:
             ricordo.finito()
             turno_schermo.ricomincia()
             cornice.nuova_richiesta()
+            cornice.parole(a.get("parole"))
             mano.nuova_richiesta()
             from . import dove_app
             dove_app.prepara()

@@ -6,7 +6,7 @@
 // Le frasi con parti che cambiano («300 crediti a settimana») si riconoscono dal modello «{} crediti a settimana».
 // Il testo dei messaggi (le risposte di Jack, quello che scrive l'utente) non si tocca mai.
 (() => {
-  const VERSIONE_LINGUE = "211a3bf7b5";
+  const VERSIONE_LINGUE = "afe59a4860";
   const LINGUE = {
     it: "Italiano", en: "English", es: "Español", fr: "Français", de: "Deutsch", pt: "Português", ro: "Română",
     uk: "Українська", ar: "العربية", zh: "中文", ja: "日本語", ko: "한국어", hi: "हिन्दी", bn: "বাংলা", ru: "Русский",
@@ -105,6 +105,8 @@
       return inizio + v + fine;
     }
     window.traduciTesto = (s) => (typeof s === "string" ? traduci(s) ?? s : s);
+    // Una frase dal suo modello coi valori da metterci («Mando questo a {}?», «Verdolini»). null: qui non e' tradotta.
+    window.traduciModello = (modello, ...valori) => D[modello]?.replace(/\{(\d+)\}/g, (_, i) => valori[i] ?? "") ?? null;
 
     const SALTA = ".testo-msg, .markdown, pre, code, textarea, script, style, [contenteditable=''], [contenteditable='true'], [data-no-traduci], .cm-editor, .xterm";
     const ATTRIBUTI = ["placeholder", "aria-label", "title", "data-tip", "alt"];

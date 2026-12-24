@@ -233,6 +233,12 @@ def in_corso(utente: str) -> list[str]:
     return [c for (u, c) in list(_RISPOSTE) if u == utente]
 
 
+def qualcuno_aspetta(da_meno_di: float = 180) -> bool:
+    """C'e' una risposta in corso adesso, di chiunque: un lavoro che puo' aspettare la lascia passare (rilettura.py)."""
+    adesso = time.time()
+    return any(adesso - r["dal"] < da_meno_di for r in list(_RISPOSTE.values()))
+
+
 async def flusso(utente: str, pagina: str):
     """Gli eventi per una pagina: prima «pronto» (le chat dove Jack sta rispondendo), poi tutto quello che succede."""
     p = apri(utente, pagina)

@@ -91,16 +91,17 @@ SCENA_ATT = banco(
   '<div class="mn-foglio"><h3>Da Gino</h3><div class="mn-lingue">Italiano · English · Deutsch</div>'
   + ''.join(f'<div class="mn-piatto"><b>{a}</b><span>{b}</span><small translate="no">{c}<br>{d}</small></div>' for a, b, c, d in _piatti) + '</div>', "#5c2f22")
 
+_BUSSA = '<svg class="cs-orbita" viewBox="0 0 22 22" aria-hidden="true"><ellipse cx="11" cy="11" rx="8.8" ry="3.5" transform="rotate(-76 11 11)"/><circle cx="11" cy="11" r="3.1"/></svg>'  # il segno di quando Jack ha bisogno di te
 SCENA_SIC = banco(
   [tu("Metti in ordine la cartella Fatture sul PC"),
    jk("Ci sono 48 file. Li divido per anno e per cliente. Prima ti chiedo il permesso."),
    tu("Ok, vai"), jk("Fatto: 48 file in ordine, nessuno cancellato.")],
-  '<div class="sc-permesso"><div class="code-consenso" aria-hidden="true"><div class="cs-testa"><span>Jack vuole usare mouse e tastiera di <b>PC1</b></span></div>'
-  '<div class="cs-nota">Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui.</div>'
-  '<div class="cs-azioni"><span class="cs-si">Consenti</span><span>Sempre in questa chat</span><span>No</span></div></div>'
-  '<div class="code-consenso" aria-hidden="true"><div class="cs-testa"><span>Jack vuole mandare un messaggio a <b>Mario Rossi</b></span></div>'
-  '<div class="cs-comando">Buongiorno, le mando il preventivo del bagno.</div>'
-  '<div class="cs-azioni"><span class="cs-si">Manda</span><span>No</span></div></div></div>', "#1f4a3a", "Esempio dimostrativo. Le richieste di permesso sono quelle vere dell\'app.")
+  f'<div class="sc-permesso"><div class="code-consenso" aria-hidden="true"><div class="cs-testa">{_BUSSA}<span class="cs-domanda">Posso usare mouse e tastiera di PC1?</span></div>'
+  '<div class="cs-perche">Sul PC vedi cosa fa. Lo fermi quando vuoi: con Esc sul PC, oppure con lo Stop qui.</div>'
+  '<div class="cs-azioni"><span>No</span><span class="cs-si">Sì</span><span class="cs-sempre">Sempre in questa chat</span></div></div>'
+  f'<div class="code-consenso" aria-hidden="true"><div class="cs-testa">{_BUSSA}<span class="cs-domanda">Mando questo a Mario Rossi?</span></div>'
+  '<div class="cs-messaggio">Buongiorno, le mando il preventivo del bagno.</div>'
+  '<div class="cs-azioni"><span>No</span><span class="cs-si">Manda</span></div></div></div>', "#1f4a3a", "Esempio dimostrativo. Le richieste di permesso sono quelle vere dell\'app.")
 
 # ═════════════ SICUREZZA ═════════════
 sic = testata("Sicurezza e privacy", "Jack lavora per te.", "Comandi sempre tu.",
@@ -112,7 +113,7 @@ sic += sezione("Sul tuo computer", "Il PC resta tuo.", "", "Jack Code e «Usa il
   ("Solo la cartella che scegli", "Con i file lavora solo nella cartella che scegli per la sessione. Per un comando che tocca altro ti chiede il permesso, e i file con chiavi e password non li apre."),
   ("Decidi tu quanto fa da solo", "In Manuale ti chiede ogni modifica. In Auto fa il lavoro da solo e ti chiede per i messaggi, i comandi insoliti e le cose rischiose. «Ignora autorizzazioni» non chiede più niente: la accendi solo tu, con una conferma, e vale per quella sessione."),
   ("Si torna indietro", "Prima di cambiare un file ne tiene una copia sul tuo computer, per rimetterlo com'era. E la tua cartella utente non la cancella mai, in nessuna modalità."),
-  ("Lo vedi e lo fermi", "Quando Jack usa schermo, mouse e tastiera, sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack», Esc, oppure Stop."),
+  ("Lo vedi e lo fermi", "Quando Jack usa mouse e tastiera, su Windows una scheda in alto a destra ti dice cosa sta facendo. Lo fermi quando vuoi: col suo pulsante, con Esc, o dal telefono con Stop."),
   ("Scolleghi con un tocco", "«Scollega questo PC» toglie il collegamento e l'avvio automatico: il computer non si ricollega finché non lo chiedi tu.")), id_="computer")
 sic += sezione("Il tuo account", "Chiuso bene.", "Senza complicarti la vita.", None, griglia(
   ("Password mai in chiaro", "La tua password non la conosce nessuno: Jack ne tiene solo un'impronta che non si può decifrare. Lo stesso per il PIN."),
@@ -157,7 +158,7 @@ aiu += sezione("", "Cosa serve, in breve", "", None, griglia_se(
   ("Non lo fa", "Non telefona ad altre persone, non paga al posto tuo e non manda le fatture allo SDI. E può sbagliare: quello che conta, controllalo prima di mandarlo.")), id_="serve")
 aiu += sezione("", "Il tuo computer", "", None, domande(
   ("Come collego il PC?", "Da Plus in su. <a href=\"/scarica\">Installa Jack per Windows, Mac o Linux</a> ed entra col tuo account: il computer si collega da solo. La prima volta Jack ti chiede conferma su quel computer: rispondi «Sì». Poi basta lasciarlo acceso, e Jack ci lavora anche quando sei fuori."),
-  ("Come fermo Jack mentre usa il PC?", "Sul PC premi Esc o tocca «Ferma Jack» nella cornice colorata. Dal telefono tocca Stop."),
+  ("Come fermo Jack mentre usa il PC?", "Sul PC premi Esc, o il pulsante nella scheda in alto a destra. Dal telefono tocca Stop."),
   ("Come scollego un computer?", "Sul computer collegato usa «Scollega questo PC»: toglie il collegamento e l'avvio automatico, e il PC non si ricollega finché non lo chiedi tu."),
   ("Posso accendere il PC da lontano?", "Sì, se è un computer fisso collegato col cavo di rete e in casa c'è un altro tuo PC acceso: scrivi «accendi il PC»."),
   ("Cosa scelgo tra Manuale e Auto?", "In Manuale Jack ti chiede ogni modifica e quasi ogni comando. In Auto fa da solo il lavoro che gli hai dato, e ti chiede per i messaggi, i comandi insoliti e le cose rischiose. I comandi pericolosi li vedi sempre in rosso. Al computer cambi modalità anche con Maiusc+Tab.")), id_="pc")
@@ -213,7 +214,7 @@ _VIA_ID = {
     "whatsapp-lampo", "voce-veloce", "mac-e-iphone", "pc-per-tutti",
     # la stessa cosa raccontata meglio in un'altra voce
     "otto-voci-nuove", "chat-in-finestre", "piani-e-prova", "pc-collegato-da-solo", "pc-pronto", "pulsanti-veri", "schermo-diretta",
-    "schermo-diretta-2", "siti-aperti", "cornice-blu", "app-vera-android", "assistenza-che-risponde", "dettatura-casella", "voce-italiano", "invio-piu-comodo-touch",
+    "schermo-diretta-2", "siti-aperti", "cornice-blu", "cornice-animata", "pannello-pc", "app-vera-android", "assistenza-che-risponde", "dettatura-casella", "voce-italiano", "invio-piu-comodo-touch",
     "gratis-tetto-giorno",
 }
 # Queste ci sono solo quando la cosa e' accesa sul server (gli interruttori di app/rotte_scarica.py).
@@ -235,7 +236,7 @@ _NOV_TESTI = {
     "pagina-credito": "Sono euro che carichi quando vuoi, come la ricarica del telefono, e non scadono. Servono per i lavori grossi, come un sito o un'app, quando il piano non li comprende: vedi il prezzo prima, e se il lavoro non ti piace non lo paghi. Lo trovi in Impostazioni › Credito.",
     "recesso-14-giorni": "Dopo un acquisto, in Impostazioni › Piano compare «Recedi dal contratto qui»: entro 14 giorni chiudi e ti rimborsiamo quello che non hai usato.",
     "collega-scollega-i-pc": "Apri Jack su un computer nuovo e ti chiede «Avviare la connessione?», lì e sul telefono. Lo scolleghi per ora o per sempre, e lo ricolleghi con un tocco da dove vuoi.",
-    "jack-usa-il-pc": "Chiedigli cose da fare sullo schermo («apri Excel e…»): guarda, clicca e scrive. Sul PC una cornice colorata mostra i passaggi, e lo fermi quando vuoi con «Ferma Jack» o Esc.",
+    "jack-usa-il-pc": "Chiedigli cose da fare sullo schermo («apri Excel e…»): guarda, clicca e scrive. Una scheda in alto a destra ti dice cosa sta facendo, e lo fermi quando vuoi: col suo pulsante o con Esc.",
     "lavori-in-sottofondo": "Chiedi qualcosa di grosso, per esempio una ricerca completa sulle auto elettriche: Jack ci lavora da solo, e intanto puoi scrivergli d'altro. Quando finisce ti arriva una notifica.",
     "voce-mani-libere": "In Impostazioni › Voce puoi accendere «Interrompimi parlando» e, sul computer, «Ehi Jack». Sono spenti finché non li accendi.",
     "connettori-app-collegate": "In Impostazioni › Connettori colleghi Notion, Todoist, Dropbox, Canva e tante altre app, anche con più account. Poi chiedi «cosa ho da fare oggi?» o «cerca il contratto su Dropbox». Prima di cambiare qualcosa Jack ti chiede l'OK.",

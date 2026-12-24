@@ -12,6 +12,7 @@ Da un'app firmata cosi' le successive si installano con un tocco su «Aggiorna»
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -25,8 +26,9 @@ from pathlib import Path
 
 import httpx
 
+from cassaforte import apri
+
 RADICE = Path(__file__).resolve().parent.parent
-CHIAVI = Path.home() / "Jack-chiavi"
 RILASCIO = "https://github.com/lorenzocruciani53-design/jack-ai/releases/download/jack-android/"
 RAMO = "android-firmata"
 FLUSSO = ".github/workflows/pubblica-android-firmata.yml"
@@ -58,10 +60,11 @@ def firma(apk: bytes, cartella: Path) -> bytes:
         sys.exit("La libreria di firma scaricata non e' quella attesa: mi fermo.")
     (cartella / "apksig.jar").write_bytes(libreria)
     (cartella / "entrata.apk").write_bytes(apk)
+    # La chiave passa da un programma all'altro senza toccare il disco: prima riga la password, seconda la chiave.
+    chiave = apri("jack-android-firma.password.txt").strip() + b"\n" + base64.b64encode(apri("jack-android-firma.p12")) + b"\n"
     r = subprocess.run([java, "-cp", str(cartella / "apksig.jar"), str(RADICE / "mobile" / "firma" / "FirmaApk.java"),
-                        str(cartella / "entrata.apk"), str(cartella / "Jack.apk"),
-                        str(CHIAVI / "jack-android-firma.p12"), str(CHIAVI / "jack-android-firma.password.txt")],
-                       capture_output=True, text=True)
+                        str(cartella / "entrata.apk"), str(cartella / "Jack.apk")], input=chiave.decode("utf-8"),
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode or f"FIRMATO {IMPRONTA} " not in r.stdout:
         sys.exit(f"Firma non riuscita: {(r.stderr or r.stdout)[-600:]}")
     print(r.stdout.strip())

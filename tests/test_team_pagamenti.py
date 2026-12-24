@@ -286,6 +286,49 @@ ver(r["fatto"], "togli i posti liberi", r)
 ver(not any(v["price"]["metadata"]["tipo"] == "team_potenziato" for v in S.ogg[team.leggi(tid)["abbonamento"]["id"]]["items"]["data"])
     and team.leggi(tid)["abbonamento"]["potenziati"] == 0, "nessun posto potenziato: la voce sparisce da Stripe")
 
+# La banca chiede una conferma: finche' non e' pagato il posto non vale, e Jack non dice che e' stato addebitato.
+vero_stripe = pagamenti._stripe
+
+
+async def in_sospeso(metodo, dove, *a_, **k):
+    if metodo == "POST" and dove.startswith("/subscription_items"):
+        return {}
+    dato = await vero_stripe(metodo, dove, *a_, **k)
+    return {**dato, "pending_update": {"expires_at": 1}} if dove.startswith("/subscriptions/") else dato
+
+
+pagamenti._stripe = in_sospeso
+r = a(TP.potenzia("capo", "luca", True))
+pagamenti._stripe = vero_stripe
+ver(r["fatto"] is False and "conferma" in r["testo"] and "addebitata" not in r["testo"] and not TP.potenziato("luca"), "posto non ancora pagato: detto com'è", r)
+team.cambia(tid, lambda x: x.__setitem__("potenziati", []))
+
+# Un posto vale per una persona alla settimana: spostarlo ogni giorno non da' a tutto il Team una settimana intera a testa.
+for u in ("nina", "olga", "rino"):
+    nuovo(u)
+    team._aggiungi_membro(tid, u, "dipendente")
+r = a(TP.potenzia("capo", "nina", True))  # questa settimana i due posti pagati li hanno gia' avuti Luca e Piero
+ver(r["fatto"] and "parte da lunedì" in r["testo"] and "Nina" in r["testo"] and not TP.potenziato("nina") and crediti._piano("nina") == "plus",
+    "il posto già usato da un altro questa settimana vale da lunedì", r)
+r = a(TP.potenzia("capo", "luca", True))
+ver("adesso" in r["testo"] and TP.potenziato("luca") and not TP.potenziato("nina"), "chi l'aveva già avuto lo riprende subito", r)
+r = a(TP.potenzia("capo", "olga", True))
+ver("Olga parte da lunedì" in r["testo"] and TP.potenziato("nina") and not TP.potenziato("olga"),
+    "con un terzo posto pagato parte subito chi aspettava da prima", r)
+vera_ora = crediti._ora
+crediti._ora = lambda: vera_ora() + 7 * 86400
+ver(TP.potenziato("nina") and TP.potenziato("luca") and TP.potenziato("olga"), "da lunedì vale anche per lei")
+team._togli_membro(tid, "olga", "capo", "ha tolto Olga dal Team")
+r = a(TP.potenzia("capo", "rino", True))
+ver("parte da lunedì" in r["testo"] and not TP.potenziato("rino"), "il posto di chi è uscito dal Team in settimana non riparte da capo", r)
+team._aggiungi_membro(tid, "olga", "dipendente")
+crediti._ora = lambda: vera_ora() + 14 * 86400
+ver(TP.potenziato("rino") and TP.potenziato("nina"), "e il lunedì dopo vale")
+for u in ("rino", "nina", "luca"):
+    a(TP.potenzia("capo", u, False))
+ver(team.leggi(tid)["abbonamento"]["potenziati"] == 0 and not TP.potenziato("luca"), "tolti tutti: nessun posto resta acceso")
+crediti._ora = vera_ora
+
 # --- rotte
 from fastapi.testclient import TestClient
 from app import auth, main

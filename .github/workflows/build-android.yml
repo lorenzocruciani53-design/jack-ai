@@ -9,43 +9,58 @@ on:
       - ".github/workflows/build-android.yml"
   workflow_dispatch: {}
 
+# Chi costruisce puo' solo leggere: li' dentro girano i pezzi di tanti altri (Capacitor, Gradle, le loro librerie), e col permesso di scrivere uno di
+# loro potrebbe cambiare Jack stesso. Scrive soltanto il lavoro «pubblica», dove di altri non gira niente.
+# Gli attrezzi di GitHub (uses:) sono fissati al loro codice esatto, il numero lungo, non a un nome che si puo' spostare su un codice diverso.
 permissions:
-  contents: write
+  contents: read
+
+# Una versione piu' nuova ferma quella di prima: se no la vecchia, piu' lenta, potrebbe arrivare per ultima e prenderne il posto.
+concurrency:
+  group: jack-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      a_casa: ${{ steps.chiave.outputs.a_casa }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961  # v5.7.0
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6.5.0
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Accetta le licenze dell'SDK Android (gia' preinstallato sul runner)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      # Proprio i pezzi di mobile/package-lock.json, ognuno con la sua impronta, e nessuno fa partire un suo programma installandosi.
       - name: Installa dipendenze
         working-directory: mobile
-        run: npm install
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
+      # --no: se il pezzo non c'e' si ferma, invece di andare a prenderne uno con quel nome chissa' dove.
       - name: Aggiungi piattaforma Android
         working-directory: mobile
-        run: npx cap add android
+        run: npx --no -- cap add android
 
       - name: Sincronizza
         working-directory: mobile
-        run: npx cap sync android
+        run: npx --no -- cap sync android
 
       # La firma fissa di Jack (segreti ANDROID_FIRMA, il file .p12 in base64, e ANDROID_FIRMA_PASSWORD):
       # ogni APK nuovo si installa sopra quello di prima e l'app si aggiorna con un tocco. Senza i
       # segreti si compila come prima, con la firma di prova (che cambia a ogni compilazione).
       - name: Chiave di firma
+        id: chiave
         env:
           FIRMA: ${{ secrets.ANDROID_FIRMA }}
           PASSWORD: ${{ secrets.ANDROID_FIRMA_PASSWORD }}
@@ -59,12 +74,13 @@ jobs:
             # Senza segreti l'app esce non firmata e la firma si mette sul PC di Lorenzo (scripts/firma_android.py):
             # prima usciva con una firma di prova diversa ogni volta, e ogni versione voleva «disinstalla e reinstalla».
             echo "JACK_FIRMA_A_CASA=1" >> "$GITHUB_ENV"
+            echo "a_casa=1" >> "$GITHUB_OUTPUT"
             echo "Nessuna chiave nei segreti: l'app si firma a casa"
           fi
 
       - name: Icone di Jack, aggiornamento con un tocco e firma
         run: |
-          python3 -m pip install --quiet pillow
+          python3 -m pip install --quiet --require-hashes --only-binary :all: -r mobile/librerie.txt
           python3 mobile/prepara_android.py
 
       - name: Compila APK
@@ -94,25 +110,42 @@ jobs:
           print("APK a posto:", len(nomi), "file")
           PY
 
-      # L'azione che pubblica e' fissata alla versione esatta (v2.6.2): per cambiarla si cambia questa riga.
-      - name: Mette da parte l'app da firmare a casa (Jack.apk resta quella di prima)
-        if: env.JACK_FIRMA_A_CASA == '1'
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+      - name: Passa l'app a chi la pubblica
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
         with:
-          tag_name: jack-android
-          files: |
-            mobile/Jack-da-firmare.apk
-            mobile/versione-da-firmare.json
+          name: jack-android
+          path: |
+            mobile/*.apk
+            mobile/versione-*.json
+          if-no-files-found: error
+          retention-days: 1
+
+  pubblica:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TESTO: APK pronto da installare sul telefono (scarica Jack.apk e aprilo). Dopo, Jack si aggiorna da solo con un tocco.
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+
+      # In una cartella a parte: messo sopra al codice appena preso, potrebbe portarsi dietro un altro dei programmi che girano qui sotto.
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # v7.0.0
+        with:
+          name: jack-android
+          path: arrivo
+
+      - name: Mette da parte l'app da firmare a casa (Jack.apk resta quella di prima)
+        if: needs.build.outputs.a_casa == '1'
+        run: bash scripts/pubblica_rilascio.sh jack-android "Jack per Android" "$TESTO" true arrivo/Jack-da-firmare.apk arrivo/versione-da-firmare.json
 
       - name: Pubblica APK come release scaricabile
-        if: env.JACK_FIRMA_A_CASA != '1'
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
-        with:
-          tag_name: jack-android
-          name: Jack per Android
-          body: APK pronto da installare sul telefono (scarica Jack.apk e aprilo). Dopo, Jack si aggiorna da solo con un tocco.
-          make_latest: true
-          files: |
-            mobile/Jack.apk
-            mobile/app-debug.apk
-            mobile/versione-android.json
+        if: needs.build.outputs.a_casa != '1'
+        run: bash scripts/pubblica_rilascio.sh jack-android "Jack per Android" "$TESTO" true arrivo/Jack.apk arrivo/app-debug.apk arrivo/versione-android.json

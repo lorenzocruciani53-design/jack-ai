@@ -312,6 +312,7 @@ jobs:
       - env:
           TOKEN: ${{ github.token }}
         run: |
+          find esiti -iname '.git*' -prune -exec rm -rf {} +  # di risultati si tratta: nessuno porta le sue impostazioni di git
           cd esiti && git init -q -b pc-finti-esiti && git add -A
           git -c user.name=pc-finti -c user.email=pc-finti@users.noreply.github.com commit -qm "Esiti di ${{ github.sha }} [skip ci] [skip render]"
           git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" pc-finti-esiti

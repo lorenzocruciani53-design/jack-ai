@@ -715,11 +715,16 @@ def salva_file(username: str, dati: bytes, tipo: str) -> str:
     return media._ottieni_backend().salva(team.proprietario(t["id"]), ct, file, media_id="tf" + t["id"][:8] + uuid.uuid4().hex[:16])
 
 
+def file_di(t: dict, mid) -> bool:
+    """E' l'id di una foto (o di una firma) caricata in questo Team con salva_file?"""
+    return bool(re.fullmatch(r"tf" + re.escape(t["id"][:8]) + r"[0-9a-f]{16}", str(mid or "")))
+
+
 def leggi_file(username: str, mid: str) -> tuple[str, bytes] | None:
     t = team.di(username)
     # Solo le foto e le firme caricate (id «tf» + Team + caso) e il logo: mai gli altri dati del Team (chat, schede,
     # Tavoli), che hanno lo stesso proprietario ma nomi prevedibili e si leggono solo dalle loro API con i permessi.
-    if not t or not (re.fullmatch(r"tf" + re.escape(t["id"][:8]) + r"[0-9a-f]{16}", mid or "") or mid == "tlogo" + t["id"]):
+    if not t or not (file_di(t, mid) or mid == "tlogo" + t["id"]):
         return None
     trovato = media._ottieni_backend().ottieni(mid, con_proprietario=True)
     if not trovato or trovato[2] != team.proprietario(t["id"]):

@@ -11,8 +11,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_sender, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, sono_io, storage, team, team_pagamenti, uso_gratis, users
-from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _resta_solo_questo
+from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_limiti, email_sender, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, sono_io, storage, team, team_pagamenti, uso_gratis, users
+from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _manda_link_password, _resta_solo_questo
 from .web_comune import _corpo_json, _require_user
 
 router = APIRouter()
@@ -107,25 +107,35 @@ def api_push_stato(request: Request):
     user = _require_user(request)
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    return {"disponibile": push.disponibile(), "chiave_pubblica": push.chiave_pubblica() if push.disponibile() else ""}
+    return {"disponibile": push.disponibile(), "chiave_pubblica": push.chiave_pubblica() if push.disponibile() else "",
+            "qui": push.qui(preferenze.interni(user), _accesso(request).get("s"))}
+
+
+def _accesso(request: Request) -> dict:
+    return auth.get_session(request) or {}
 
 
 @router.post("/api/push/sottoscrivi")
 async def api_push_sottoscrivi(request: Request):
-    user = _require_user(request)
-    if not user:
+    """Accende le notifiche su questo browser. Con `riprendi` (lo manda la pagina da sola quando si apre, static/avvisi.js)
+    solo se qui le aveva gia' accese questa stessa persona: uscendo si spengono, rientrando si ritrovano."""
+    sessione = _accesso(request)  # una volta sola, prima di aspettare il resto: push.sottoscrivi guarda se intanto e' stata chiusa
+    if not sessione:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     try:
         dati = await _corpo_json(request)
         chiavi = dati["keys"]
-        endpoint, p256dh, auth = dati["endpoint"], chiavi["p256dh"], chiavi["auth"]
+        endpoint, p256dh, segreto = dati["endpoint"], chiavi["p256dh"], chiavi["auth"]
     except (KeyError, TypeError, json.JSONDecodeError):
         return JSONResponse({"error": "sottoscrizione non valida"}, status_code=400)
     # Solo i servizi di notifica veri, non un indirizzo qualsiasi.
-    if not push.indirizzo_valido(endpoint) or not push.chiavi_valide(p256dh, auth):
+    if not push.indirizzo_valido(endpoint) or not push.chiavi_valide(p256dh, segreto):
         return JSONResponse({"error": "sottoscrizione non valida"}, status_code=400)
-    push.sottoscrivi(user, endpoint, p256dh, auth)
-    return {"ok": True}
+    accendi = push.riprendi if dati.get("riprendi") else push.sottoscrivi
+    fatto = await asyncio.to_thread(accendi, sessione["u"], endpoint, p256dh, segreto, sessione)
+    if not fatto and not dati.get("riprendi"):  # l'accesso e' stato chiuso proprio adesso
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    return {"ok": fatto}
 
 
 @router.post("/api/push/app")
@@ -133,8 +143,8 @@ async def api_push_app(request: Request):
     """L'app Android manda il suo token di Firebase: notifiche e «Jack ti chiama» anche ad app chiusa
     (app/notifiche_app.py). Lo stesso telefono passato a un altro account va a quell'account."""
     from . import notifiche_app
-    user = _require_user(request)
-    if not user:
+    sessione = _accesso(request)
+    if not sessione:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     try:
         token = str((await _corpo_json(request))["token"])
@@ -142,8 +152,8 @@ async def api_push_app(request: Request):
         return JSONResponse({"error": "richiesta non valida"}, status_code=400)
     if not notifiche_app.token_valido(token):
         return JSONResponse({"error": "richiesta non valida"}, status_code=400)
-    push.sottoscrivi_app(user, token)
-    return {"ok": True, "attive": notifiche_app.disponibile()}
+    fatto = await asyncio.to_thread(push.sottoscrivi_app, sessione["u"], token, sessione)
+    return {"ok": fatto, "attive": notifiche_app.disponibile()}
 
 
 @router.post("/api/push/annulla")
@@ -156,8 +166,8 @@ async def api_push_annulla(request: Request):
         endpoint = dati["endpoint"]
     except (KeyError, TypeError, json.JSONDecodeError):
         return JSONResponse({"error": "richiesta non valida"}, status_code=400)
-    if any(s.get("endpoint") == endpoint for s in push.sottoscrizioni_di(user)):  # solo le proprie
-        push.annulla_sottoscrizione(endpoint)
+    if any(s.get("endpoint") == endpoint for s in await asyncio.to_thread(push.tutte, user)):  # solo le proprie
+        await asyncio.to_thread(push.annulla_sottoscrizione, endpoint, user)
     return {"ok": True}
 
 
@@ -216,6 +226,7 @@ def api_whoami(request: Request):
         "cambio": cambi.per_paese(paesi.valuta(preferenze.ottieni(user).get("paese") or "")),
         "creato": profilo.get("created_at"),
         "da_configurare": bool(interni.get("_da_configurare")),
+        "notifiche_qui": push.qui(interni, _accesso(request).get("s")),  # se no la pagina prova a riprenderle (static/avvisi.js)
         "supporto_email": config.SUPPORTO_EMAIL,
     }
 
@@ -314,10 +325,8 @@ async def api_crea_password(request: Request):
         return JSONResponse({"error": "Al tuo account non è collegata nessuna email."}, status_code=400)
     if time.time() - _ULTIMO_INVIO.get("reset:" + email.lower(), 0) < 60:
         return JSONResponse({"error": "Aspetta un minuto prima di chiedere un altro link."}, status_code=429)
-    _ULTIMO_INVIO["reset:" + email.lower()] = time.time()
-    token = await asyncio.to_thread(users.genera_reset, user)
     try:
-        await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
+        await _manda_link_password(request, user, email)
     except email_sender.EmailError as exc:
         print(f"[email] link per la password non inviato: {exc}", flush=True)
         return JSONResponse({"error": "Non riesco a mandarti l'email in questo momento: riprova tra poco."}, status_code=503)
@@ -485,7 +494,7 @@ def _elimina_a_passi(user: str, solo: list | None) -> list:
             promemoria.elimina(user, p["id"])
 
     def notifiche() -> None:
-        for s in push.sottoscrizioni_di(user):
+        for s in push.tutte(user):
             push.annulla_sottoscrizione(s["endpoint"])
 
     def app_online() -> None:
@@ -568,12 +577,13 @@ async def _avvisa_assistenza(user: str, restano: list) -> None:
     print(f"[elimina-account] {user}: FERMA DA PIU' DI UN GIORNO, restano: {', '.join(restano)}", file=sys.stderr, flush=True)
     try:
         if config.SUPPORTO_EMAIL and email_sender.servizio_configurato():
-            await email_sender.invia_avviso(
-                config.SUPPORTO_EMAIL, "Eliminazione di un account non finita", "Eliminazione non finita",
-                f"L'account <strong>{email_sender.sicuro(user)}</strong> ha chiesto l'eliminazione più di un giorno fa, "
-                "ma non tutto è stato cancellato. Jack riprova da solo ogni ora: se questa email arriva, conviene "
-                "guardare i log del server e il database.",
-                righe=[email_sender.sicuro(p) for p in restano], nota="Restano da cancellare le voci qui sopra.")
+            with email_limiti.posto("gestione", config.SUPPORTO_EMAIL):
+                await email_sender.invia_avviso(
+                    config.SUPPORTO_EMAIL, "Eliminazione di un account non finita", "Eliminazione non finita",
+                    f"L'account <strong>{email_sender.sicuro(user)}</strong> ha chiesto l'eliminazione più di un giorno fa, "
+                    "ma non tutto è stato cancellato. Jack riprova da solo ogni ora: se questa email arriva, conviene "
+                    "guardare i log del server e il database.",
+                    righe=[email_sender.sicuro(p) for p in restano], nota="Restano da cancellare le voci qui sopra.")
         await asyncio.to_thread(preferenze.aggiorna_interni, _DA_FINIRE, segna)
     except Exception as exc:  # noqa: BLE001 - si riprova al prossimo giro
         print(f"[elimina-account] {user}: avviso all'assistenza non partito: {exc!r}", file=sys.stderr, flush=True)

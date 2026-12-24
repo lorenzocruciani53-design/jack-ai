@@ -34,6 +34,12 @@ def di(username: str) -> str:
     return codice if codice in preferenze.LINGUE else "it"
 
 
+def sullo_schermo(lingua: str) -> str:
+    """La lingua della cornice sul PC, che disegna le lettere latine, greche e cirilliche: per le altre, l'inglese."""
+    prova = tr(lingua, "Jack ha bisogno di te")
+    return "en" if any(ord(c) > 0x52F and not 0x1E00 <= ord(c) < 0x2000 for c in prova if c.isalpha()) else lingua
+
+
 def tr(lingua: str, frase: str, *valori) -> str:
     """La frase nella lingua indicata, con i {} riempiti dai valori (in ordine)."""
     tradotta = _dizionario(lingua).get(frase) if lingua and lingua != "it" else None
@@ -42,3 +48,18 @@ def tr(lingua: str, frase: str, *valori) -> str:
                       tradotta)
     pezzi = iter(valori)
     return re.sub(r"\{\}", lambda _: str(next(pezzi, "")), frase)
+
+
+def per_la_cornice(lingua: str | None, frasi) -> dict[str, str]:
+    """Le frasi che la cornice riempie da se' sul PC, tradotte: {italiano: tradotta}, vuoto in italiano. I «{}» restano da riempire, nell'ordine
+    della frase italiana: dove una lingua li mette in un altro ordine si usa l'inglese."""
+    lingua = sullo_schermo(lingua or "it")
+
+    def tradotta(frase: str) -> str:
+        for prova in (lingua, "en"):
+            t = _dizionario(prova).get(frase) or ""
+            if t and re.findall(r"\{(\d+)\}", t) == [str(n) for n in range(frase.count("{}"))]:
+                return re.sub(r"\{\d+\}", "{}", t)
+        return frase
+
+    return {} if lingua == "it" else {f: tradotta(f) for f in frasi}

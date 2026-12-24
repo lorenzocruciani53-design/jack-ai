@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import tempo
+from . import conti_detti, tempo
 
 # ---------------------------------------------------------------- 1. smistamento
 
@@ -284,9 +284,16 @@ def fatti_certi(messaggio: str, adesso: datetime | None = None) -> str:
     if note:
         fuori = ("\n\n[Nota dell'app, conto esatto fatto da un programma: " + "; ".join(dict.fromkeys(note))
                  + ". Usa questo numero, non ricontare a mente.]")
+    if conti := conti_detti.fatti(testo):
+        fuori += "\n\n[Nota dell'app, conti esatti fatti da un programma: " + "; ".join(conti) + ". Se servono alla risposta usa questi numeri, non rifarli a mente.]"
     if con_date := tempo.fatti(testo, adesso or datetime.now()):
         fuori += ("\n\n[Nota dell'app, conti esatti con date e ore fatti da un programma: " + "; ".join(con_date)
                   + ". Usa questi, non rifarli a mente. Se l'utente intendeva un altro giorno o un'altra ora, rifalli con calcola.]")
+    elif a_meta := tempo.giorni_a_meta(testo, adesso or datetime.now()):
+        suo = re.search(r"(?i)\b(?:riassu|corregg|traduc|accorcia)", testo)  # il testo c'e' gia': «dal 3 al 28» non diventa «da domenica 3» (24/12/2026)
+        fuori += ("\n\n[Nota dell'app, i giorni detti a metà: " + "; ".join(a_meta) + ". Scegli dal senso se è quello che viene o quello passato. Nel testo lascia i "
+                  "giorni come li ha detti l'utente" + (", senza aggiungere mese, anno o giorno della settimana.]" if suo else
+                                                        ": mese, anno o giorno della settimana aggiungili solo se servono, e allora questi.]"))
     return fuori
 
 
@@ -516,12 +523,23 @@ def serve_soluzione_indipendente(v: Valutazione) -> bool:
     return v.profonda and any(m in v.motivi for m in ("numeri da far tornare", "chiede di ragionare/decidere"))
 
 
+def messaggi_di_prima(storia) -> str:
+    """Gli ultimi messaggi della chat, in breve, per chi controlla la bozza o risolve la domanda per conto suo. Senza, «quindi per 3 uova
+    quanto zucchero?» voleva dire un'altra cosa, e la correzione rovinava una risposta giusta (23/12/2026)."""
+    ultimi = [m for m in storia or () if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str) and m["content"].strip()][-4:]
+    return "\n".join(f"{'UTENTE' if m['role'] == 'user' else 'JACK'}: {m['content'].strip()[:800]}" for m in ultimi)
+
+
+_DI_PRIMA = "MESSAGGI DI PRIMA NELLA CHAT (servono solo a capire la domanda):\n{}\n\n"
+
 PROMPT_INDIPENDENTE = """Risolvi il problema dell'utente da solo, ragionando con cura passo per passo e ricontrollando i
 conti. Poi scrivi SOLO la soluzione, in italiano e in poche righe: i passaggi chiave, i numeri e la conclusione.
-Se mancano dati, di' quali ipotesi fai. Se serve un'informazione aggiornata che non puoi sapere, dillo."""
+Se mancano dati, di' quali ipotesi fai. Se serve un'informazione aggiornata che non puoi sapere, dillo.
+Se ci sono i messaggi di prima, la domanda va letta insieme a quelli."""
 
 PROMPT_REVISORE = """Sei il revisore di Jack, un assistente AI. Ricevi la domanda dell'utente, i dati raccolti con gli
-strumenti e la bozza di risposta. Controlla con occhio critico:
+strumenti e la bozza di risposta. Se ci sono i messaggi di prima, la domanda va letta insieme a quelli: «e se fossero 3?» parla
+di quello che si diceva. Controlla con occhio critico:
 - risponde a TUTTO quello che e' stato chiesto?
 - ci sono errori di logica, conti sbagliati, affermazioni contraddette dai dati raccolti?
 - ci sono fatti dati per certi che sembrano inventati?
@@ -542,13 +560,17 @@ AVVISO_TRABOCCHETTO = ("ATTENZIONE: questa domanda sembra facile ma e' insidiosa
                        "travestito). Rileggila parola per parola prima di giudicare la bozza.\n\n")
 
 
+def con_i_messaggi_di_prima(domanda: str, prima: str) -> str:
+    return _DI_PRIMA.format(prima) + f"DOMANDA DI ADESSO:\n{domanda}" if prima else domanda
+
+
 async def secondo_parere(domanda: str, bozza: str, dati: str, chiama, indipendente: str = "",
-                         insidiosa: bool = False) -> str | None:
+                         insidiosa: bool = False, prima: str = "") -> str | None:
     """Ritorna la risposta corretta oppure None se la bozza va bene (o il revisore non risponde
     in tempo: meglio consegnare la bozza che far aspettare). `chiama(messages)` -> testo."""
     if not bozza or len(bozza) < 40:
         return None
-    contenuto = (AVVISO_TRABOCCHETTO if insidiosa else "") + f"DOMANDA:\n{domanda[:4000]}\n\n"
+    contenuto = (AVVISO_TRABOCCHETTO if insidiosa else "") + (_DI_PRIMA.format(prima) if prima else "") + f"DOMANDA:\n{domanda[:4000]}\n\n"
     if dati:
         contenuto += f"DATI RACCOLTI CON GLI STRUMENTI:\n{dati[:6000]}\n\n"
     if indipendente:

@@ -1,6 +1,6 @@
 """«Jack ha bisogno di te», sopra lo schermo (24/12/2026). Mentre Jack usa il computer la sua chat e' coperta dalle finestre, e un
-permesso o una scelta restavano li' ad aspettare senza che nessuno li vedesse. Adesso il pannello in alto a destra della cornice si
-apre e diventa la domanda, coi suoi pulsanti: si risponde li', e la scheda in chat si chiude da sola (e viceversa).
+permesso o una scelta restavano li' ad aspettare senza che nessuno li vedesse. Adesso la scheda in alto a destra (cornice_scheda.py) si
+allunga e diventa la domanda, coi suoi pulsanti: si risponde li', e quella in chat si chiude da sola (e viceversa).
 
 La domanda arriva dal server come ogni altra richiesta al PC, gia' nella lingua dell'app (attese.py -> «schermo_chiede»), e la
 risposta torna per la stessa strada. Solo se Jack sta usando lo schermo: se no c'e' gia' la chat.
@@ -23,7 +23,7 @@ import threading
 import time
 import unicodedata
 
-from . import cornice
+from . import cornice, cornice_scheda as cs
 
 _FILE = cornice._CARTELLA / "cornice_domande.json"
 _SOPRA = cornice._CARTELLA / "cornice_sopra"      # il mouse dell'utente e' sulla domanda: Jack non glielo riprende
@@ -182,41 +182,36 @@ def rispondi(id: str, valore: str) -> bool:
     return _posa(_risposta(id), valore)
 
 
-# Le emoji, una alla volta (il tono della pelle si perde: qui conta capire).
-_EMOJI = re.compile("([\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\u2300-\u23ff\u25aa-\u25fe])[\U0001f3fb-\U0001f3ff]?")
 # Da destra a sinistra, o con le lettere che si legano: disegnate una accanto all'altra sarebbero sbagliate.
 _LEGATE = re.compile("[\u0590-\u109f\u1700-\u18af\ufb1d-\ufdff\ufe70-\ufeff]")
-
-BIANCO, GRIGIO, AMBRA, ROSSO, VERDE, BLU = (255, 255, 255), (176, 184, 214), (255, 186, 70), (255, 116, 134), (52, 199, 123), (84, 108, 255)
-FONDO, RIQUADRO, TASTO, PERICOLO = (12, 16, 32), (38, 44, 70), (40, 47, 76), (214, 48, 72)
+AVVISO = (180, 83, 9)      # l'ambra dell'app, piu' scura: sul bianco si deve leggere
+MISURE = {"titolo": (13.6, "titolo", 18), "testo": (12.4, "testo", 18), "mono": (10.8, "mono", 15), "nota": (11.4, "testo", 16), "forte": (11.4, "forte", 16),
+          "piccolo": (10.8, "testo", 15)}   # grandezza, carattere, altezza della riga
 
 
 class Carta:
-    """Una domanda disegnata: il pannello che si apre, i pulsanti, la risposta, il pannello che si richiude."""
-
-    LARGA = 348
+    """Una domanda sulla scheda (cornice_scheda.py): che cosa vuole fare, il testo da approvare, i pulsanti. La scheda si allunga, le
+    lascia il posto e, dopo la risposta, torna com'era."""
 
     def __init__(self, d, domanda: dict, altezza: int, quante: int = 1, adesso: float = 0.0):
         self.d, self.domanda, self.nata, self.quante = d, domanda, adesso, quante
         self.scelta, self.decisa, self.chiude = None, 0.0, 0.0
         self.sopra = self.giu = None
         self.giu_fino = 0.0
-        self.w = d.px(self.LARGA)
-        self.testa = self._parola("testa" if domanda["ferma"] else "avanti")
+        self.finto = False
+        self.altezza = altezza
+        self.w = d.px(cs.LARGA)
         self._cache: dict = {}
-        self._glifi: dict = {}
-        px = d.px
-        self.f = {"titolo": d.carattere(px(15) * 2), "testo": d.carattere(px(12.5) * 2, "mono" if domanda["mono"] else "normale"),
-                  "piccolo": d.carattere(px(11.5) * 2, "normale")}
-        self.emoji = {k: d.carattere(px(v) * 2, "emoji") for k, v in (("titolo", 15), ("testo", 12.5), ("piccolo", 11.5))}
+        self._misura()
+
+    def _misura(self) -> None:
         massimo = RIGHE
         self._disponi(massimo)
-        while self.h > altezza and massimo > 3:  # schermo basso: meno righe, e se cosi' non ci sta tutto si decide dalla chat
-            massimo = max(3, massimo - max(1, math.ceil((self.h - altezza) / px(17))))
+        while self.h > self.altezza and massimo > 3:  # schermo basso: meno righe, e se cosi' non ci sta tutto si decide dalla chat
+            massimo = max(3, massimo - max(1, math.ceil((self.h - self.altezza) / self.d.px(18))))
             self._disponi(massimo)
-        if self.h > altezza:
+        if self.h > self.altezza:
             raise ValueError  # troppo piccolo anche cosi': resta la chat
-        self._bordo()
 
     def _parola(self, quale: str) -> str:
         return self.domanda["parole"].get(quale) or ""
@@ -225,76 +220,83 @@ class Carta:
 
     def _disponi(self, massimo: int) -> None:
         q, px = self.domanda, self.d.px
-        largo, y = self.w - px(36), px(50)
+        bordo, largo = px(16), self.w - 2 * px(16)
         self.pezzi: list[tuple] = []
         self.tasti: list[tuple] = []  # (x, y, w, h, pulsante)
+        y = px(18)
 
-        def scrive(testo: str, nome: str, tinta, quante: int, alta: float) -> bool:
+        def scrive(testo: str, nome: str, tinta, quante: int, x: int = bordo, dentro: int = largo, sotto: float = 6) -> bool:
             nonlocal y
             if not testo:
                 return True
-            righe, intere = self._righe(testo, nome, largo, quante)
-            self.pezzi.append(("scritta", px(18), y, righe, nome, tinta, px(alta)))
-            y += len(righe) * px(alta) + px(6)
+            righe, intere = self._righe(testo, nome, dentro, quante)
+            self.pezzi.append(("scritta", x, y, righe, nome, tinta, px(MISURE[nome][2])))
+            y += len(righe) * px(MISURE[nome][2]) + px(sotto)
             return intere
 
         # In una scrittura che qui non si sa disegnare: niente quadratini, si dice solo che c'e' una domanda.
-        chiara = self.si_legge(q["titolo"], "titolo") and self.si_legge(q["testo"], "testo") and self.si_legge(q["dove"], "piccolo")
+        mono = "mono" if q["mono"] else "testo"
+        chiara = self.si_legge(q["titolo"], "titolo") and self.si_legge(q["testo"], mono) and self.si_legge(q["dove"], "piccolo")
         if not chiara:
             q = {**q, "titolo": self._parola("generica"), "testo": "", "dove": "", "perche": "", "avviso": "", "rischio": ""}
-        intero = scrive(q["titolo"], "titolo", BIANCO, 5, 20) and q["intero"] and chiara
-        if q["testo"]:
-            righe, intere = self._righe(q["testo"], "testo", largo - px(22), massimo)
-            intero = intero and intere
-            alto = len(righe) * px(17) + px(16)
-            self.pezzi.append(("riquadro", px(18), y, largo, alto))
-            self.pezzi.append(("scritta", px(29), y + px(8), righe, "testo", (232, 236, 255), px(17)))
-            y += alto + px(8)
-        intero = scrive(q["dove"], "piccolo", GRIGIO, 3, 16) and intero
+        # Il titolo sta fra il segno dell'orbita e il pulsante che ferma, e comincia dove stava scritto cosa stava facendo.
+        spazio = px(cs.FERMA[0] - cs.FERMA[2] - 10) - px(cs._SCRITTE) - (px(38) if self.quante > 1 else 0)
+        intero = scrive(q["titolo"], "titolo", cs.NERO, 6, px(cs._SCRITTE), spazio, 4) and q["intero"] and chiara
+        if not q["ferma"]:
+            scrive(self._parola("avanti"), "nota", cs.MUTO, 2, px(cs._SCRITTE), self.w - px(cs._SCRITTE + 16), 4)
+        y = max(y + px(4), px(50))   # sotto il pulsante che ferma
+        scrive(q["rischio"], "forte", cs.ROSSO, 3)
+        intero = scrive(q["avviso"], "forte", AVVISO, 6) and intero
         # Nella spiegazione ci puo' essere un avviso («la risposta va a un altro indirizzo»): anche quella o si legge tutta, o niente si'.
-        intero = self.si_legge(q["perche"], "piccolo") and scrive(q["perche"], "piccolo", GRIGIO, 8, 16) and intero
-        intero = scrive(q["avviso"], "piccolo", AMBRA, 5, 16) and intero
-        scrive(q["rischio"], "piccolo", ROSSO, 3, 16)
+        intero = self.si_legge(q["perche"], "nota") and scrive(q["perche"], "nota", cs.MUTO, 8) and intero
+        if q["testo"]:
+            y += px(1)
+            righe, intere = self._righe(q["testo"], mono, largo - 2 * px(11), massimo)
+            intero = intero and intere
+            alta = px(MISURE[mono][2])
+            alto = len(righe) * alta + 2 * px(9)
+            self.pezzi.append(("riquadro", bordo, y, largo, alto))
+            self.pezzi.append(("scritta", bordo + px(11), y + px(9), righe, mono, cs.MUTO if q["mono"] else cs.NERO, alta))
+            y += alto + px(7)
+        intero = scrive(q["dove"], "piccolo", cs.TENUE, 3) and intero
         pulsanti = list(q["pulsanti"])
         if not intero and pulsanti:
             pulsanti = [p for p in pulsanti if p["v"] == "no"]
             if chiara:
-                scrive(self._parola("lungo"), "piccolo", AMBRA, 3, 16)
+                scrive(self._parola("lungo"), "forte", AVVISO, 3)
+        if self.finto:  # un clic fatto da un programma, o da chi guida il PC da lontano: non vale, e invece di non fare niente lo si dice
+            scrive(self._parola("finto"), "forte", AVVISO, 2)
         self.intero = intero
-        y += px(5)
+        y += px(4)
         if any(p["n"] for p in pulsanti):   # una scelta: una riga per opzione, con la sua spiegazione
             for p in pulsanti:
                 righe = self._righe(p["n"], "piccolo", largo - px(28), 2)[0] if p["n"] else []
-                alto = px(33) + len(righe) * px(15)
-                self.tasti.append((px(18), y, largo, alto, {**p, "righe": righe}))
+                alto = px(35) + len(righe) * px(15)
+                self.tasti.append((bordo, y, largo, alto, {**p, "righe": righe}))
                 y += alto + px(7)
-        elif pulsanti:
+        elif pulsanti:   # «No» a sinistra, quello che consente a destra e piu' largo; «Sempre…» sotto, come una scritta
             primo, resto, spazio = pulsanti[0], pulsanti[1:], px(8)
             no = next((p for p in resto if p["v"] == "no"), None)
-            altri = [p for p in resto if p is not no]
-            stretto = int(largo * 0.32)
-            if no and not altri:   # «No» accanto a quello che consente
-                self.tasti += [(px(18), y, stretto, px(38), no), (px(18) + stretto + spazio, y, largo - stretto - spazio, px(38), primo)]
-                y += px(38) + px(7)
-            else:
-                self.tasti.append((px(18), y, largo, px(38), primo))
-                y += px(38) + spazio
-                for p in altri:
-                    if no:
-                        self.tasti.append((px(18), y, stretto, px(34), no))
-                    x = px(18) + (stretto + spazio if no else 0)
-                    self.tasti.append((x, y, largo - (x - px(18)), px(34), p))
-                    y, no = y + px(34) + px(7), None
-        self.h = y + px(11)
+            stretto = int((largo - spazio) / 2.6)
+            if no:
+                self.tasti.append((bordo, y, stretto, px(37), no))
+            x = bordo + (stretto + spazio if no else 0)
+            self.tasti.append((x, y, largo - (x - bordo), px(37), primo))
+            y += px(37) + px(4)
+            for p in resto:
+                if p is not no:
+                    self.tasti.append((bordo, y, largo, px(30), {**p, "piano": True}))
+                    y += px(30)
+        self.h = y + px(10 if self.tasti and not self.tasti[-1][4].get("piano") else 6)
 
     def _righe(self, testo: str, nome: str, dentro: float, massimo: int) -> tuple[list[str], bool]:
         fuori: list[str] = []
         for riga in testo.split("\n"):
-            fuori += self._a_capo(riga, nome, dentro * 2)
+            fuori += self._a_capo(riga, nome, dentro)
         if len(fuori) <= massimo:
             return fuori, True
         fuori = fuori[:massimo]
-        while fuori[-1] and self._lungo(fuori[-1] + " …", nome) > dentro * 2:
+        while fuori[-1] and self._lungo(fuori[-1] + " …", nome) > dentro:
             fuori[-1] = fuori[-1][:-1]
         fuori[-1] = f"{fuori[-1].rstrip()} …"
         return fuori, False
@@ -302,7 +304,7 @@ class Carta:
     def _a_capo(self, testo: str, nome: str, largo: float) -> list[str]:
         """Come va a capo un comando: gli spazi restano, una parola lunghissima si spezza e non perde niente."""
         fuori, riga = [], ""
-        for parola in re.findall(r"\s+|\S+", testo):
+        for parola in re.findall(r"[^\S\u00a0]+|[\S\u00a0]+", testo):
             if self._lungo(riga + parola, nome) <= largo:
                 riga += parola
                 continue
@@ -317,168 +319,14 @@ class Carta:
                 riga = riga[n:]
         return [*fuori, riga]
 
-    # ---- le lettere
-
-    def _ha(self, c: str, font) -> bool:
-        """Il carattere ce l'ha davvero, o disegnerebbe un quadratino?"""
-        chiave = (id(font), c)
-        if chiave not in self._glifi:
-            try:
-                niente = self._glifi.setdefault((id(font), ""), bytes(font.getmask("\U0010fffe")))
-                self._glifi[chiave] = bytes(font.getmask(c)) != niente
-            except Exception:  # noqa: BLE001 - nel dubbio no
-                self._glifi[chiave] = False
-        return self._glifi[chiave]
-
-    def _pezzi(self, testo: str, nome: str) -> list[tuple]:
-        """[(testo, carattere, e' a colori)]: le emoji si disegnano col loro carattere."""
-        fuori = []
-        for i, p in enumerate(_EMOJI.split(testo)):
-            if p:
-                colori = bool(i % 2) and self._ha(p, self.emoji[nome])
-                fuori.append((p, self.emoji[nome] if colori else self.f[nome], colori))
-        return fuori
+    def _lungo(self, testo: str, nome: str) -> float:
+        return self.d.penna.lungo(testo, *MISURE[nome][:2])
 
     def si_legge(self, testo: str, nome: str) -> bool:
         """Tutte le lettere si disegnano davvero?"""
-        if _LEGATE.search(testo):
-            return False
-        return all(self._ha(c, font) for p, font, _ in self._pezzi(testo, nome) for c in set(p) if ord(c) > 0x17F and not c.isspace())
-
-    def _lungo(self, testo: str, nome: str) -> float:
-        return sum(font.getlength(p) for p, font, _ in self._pezzi(testo, nome))
-
-    def _scrive(self, g, x: float, y: float, testo: str, nome: str, tinta) -> None:
-        for p, font, colori in self._pezzi(testo, nome):
-            g.text((x, y), p, font=font, fill=(*tinta, 255), anchor="lm", embedded_color=colori)
-            x += font.getlength(p)
-
-    def _entra(self, testo: str, misura: float, largo: float, k: int, quale: str = "grassetto"):
-        """(testo, carattere) che stanno in quella larghezza: prima si rimpicciolisce un po', poi si taglia."""
-        while True:
-            font = self.d.carattere(self.d.px(misura) * k, quale)
-            if font.getlength(testo) <= largo * k or misura <= 10:
-                break
-            misura -= 0.5
-        while len(testo) > 3 and font.getlength(testo) > largo * k:
-            testo = testo[:-2].rstrip("… ") + "…"
-        return testo, font
+        return not _LEGATE.search(testo) and all(vero for _, _, _, vero in self.d.penna.pezzi(testo, *MISURE[nome][:2]))
 
     # ---- i disegni
-
-    def _bordo(self) -> None:
-        """Il filo intorno e la cometa che ci corre sopra. Di ogni punto vicino al bordo si calcola una volta quanta strada c'e' dall'inizio
-        del giro (0-255): poi spostare la luce e' solo una tabella diversa, e la cometa va sempre alla stessa velocita', angoli compresi."""
-        Image, Draw, px, k, w, h = self.d.Image, self.d.ImageDraw, self.d.px, 2, self.w, self.h
-        r, fascia, m = px(18), px(10), self.d.ImageChops
-
-        def forma(**come):
-            im = Image.new("L", (w * k, h * k), 0)
-            Draw.Draw(im).rounded_rectangle((k, k, w * k - k - 1, h * k - k - 1), radius=r * k, **come)
-            return im.resize((w, h), Image.LANCZOS)
-        self.filo, dentro = forma(outline=255, width=max(2, int(1.9 * self.d.s * k))), forma(fill=255)
-        largo = forma(outline=255, width=int(4 * self.d.s * k)).filter(self.d.ImageFilter.GaussianBlur(px(3)))
-        self.alone = m.multiply(largo.point(lambda v: min(255, v * 2)), dentro)
-        dritto_w, dritto_h, curva = w - 2 * r, h - 2 * r, math.pi * r / 2
-        inizi = self._inizi = (0, dritto_w + curva, dritto_w + dritto_h + 2 * curva, 2 * dritto_w + dritto_h + 3 * curva)  # alto, destra, basso, sinistra
-        giro = self.giro = 2 * (dritto_w + dritto_h) + 4 * curva
-        self.strada = Image.new("L", (w, h), 0)
-        punti, vicino = self.strada.load(), Image.new("L", (w, h), 0)  # vicino: dove la strada si sa, il resto della carta non si accende
-        for zona in ((r, 0, w - r, fascia), (r, h - fascia, w - r, h), (0, r, fascia, h - r), (w - fascia, r, w, h - r),
-                     (0, 0, r, r), (w - r, 0, w, r), (0, h - r, r, h), (w - r, h - r, w, h)):
-            vicino.paste(255, zona)
-        self.alone = m.multiply(self.alone, vicino)
-
-        def passo(s: float) -> int:
-            return int(s / giro * 256) % 256
-        for i in range(dritto_w):
-            su, giu = passo(i), passo(inizi[2] + i)
-            for j in range(fascia):
-                punti[r + i, j], punti[w - 1 - r - i, h - 1 - j] = su, giu
-        for i in range(dritto_h):
-            destra, sinistra = passo(inizi[1] + i), passo(inizi[3] + i)
-            for j in range(fascia):
-                punti[w - 1 - j, r + i], punti[j, h - 1 - r - i] = destra, sinistra
-        for i in range(r):
-            for j in range(r):
-                a = math.atan2(i + 0.5, r - j - 0.5) / (math.pi / 2) * curva   # quanto dell'angolo e' gia' fatto
-                punti[w - r + i, j] = passo(dritto_w + a)
-                punti[w - 1 - j, h - r + i] = passo(inizi[1] + dritto_h + a)
-                punti[r - 1 - i, h - 1 - j] = passo(inizi[2] + dritto_w + a)
-                punti[j, r - 1 - i] = passo(inizi[3] + dritto_h + a)
-        # La testa della cometa: un punto quasi bianco col suo alone.
-        tonda = Image.radial_gradient("L")
-        self.testa_larga = tonda.point(lambda v: int(225 * (1 - v / 255) ** 1.7)).resize((2 * px(9),) * 2, Image.LANCZOS)
-        self.testa_viva = tonda.point(lambda v: int(255 * min(1.0, (1 - v / 255) * 1.9))).resize((2 * px(3.4),) * 2, Image.LANCZOS)
-        self.sagoma = dentro
-        # Le parti che cambiano a ogni fotogramma, quando la carta e' aperta e ferma: il bordo a pezzi, e il segno nell'angolo.
-        a, b, c, f = px(46), px(44), px(19), fascia + 2
-        self.zone = [(0, 0, a, b), (a, 0, w - c, f), (w - c, 0, w, c), (w - f, c, w, h - c), (w - c, h - c, w, h),
-                     (c, h - f, w - c, h), (0, h - c, c, h), (0, b, f, h - c)]
-        self.fette = [tuple(im.crop(z) for im in (self.filo, self.alone, self.strada)) for z in self.zone]
-
-    def _dove(self, s: float) -> tuple[float, float]:
-        """Il punto del bordo dopo «s» pixel di strada, partendo dall'alto a sinistra."""
-        r, w, h = self.d.px(18), self.w, self.h
-        curva, filo = math.pi * r / 2, self.d.s
-        for n, (inizio, dritto) in enumerate(zip(self._inizi, (w - 2 * r, h - 2 * r) * 2)):
-            if s < inizio + dritto + curva or n == 3:
-                avanti, angolo = min(s - inizio, dritto), max(0.0, s - inizio - dritto) / curva * math.pi / 2
-                x, y = r + avanti + (r - filo) * math.sin(angolo), r - (r - filo) * math.cos(angolo)
-                return ((x, y), (w - y, x), (w - x, h - y), (y, h - x))[n]
-        return 0.0, 0.0
-
-    def _accendi(self, im, zona: tuple, fette: tuple, t: float, tabelle: tuple, testa: tuple) -> None:
-        """Il filo e la cometa su un pezzo della carta."""
-        m, tinta = self.d.ImageChops, ROSSO if self.domanda["rischio"] else AMBRA
-        filo, alone, strada = fette
-        im.paste((*tinta, 255), (0, 0), m.lighter(m.multiply(filo, strada.point(tabelle[0])), m.multiply(alone, strada.point(tabelle[1]))))
-        for macchia, colore in ((self.testa_larga, tinta), (self.testa_viva, tuple((c + 510) // 3 for c in tinta))):
-            meta = macchia.width // 2
-            x, y = int(testa[0]) - meta, int(testa[1]) - meta
-            if x < zona[2] and y < zona[3] and x + 2 * meta > zona[0] and y + 2 * meta > zona[1]:
-                im.paste((*colore, 255), (x - zona[0], y - zona[1]), m.multiply(macchia, self.sagoma.crop((x, y, x + macchia.width, y + macchia.height))))
-
-    def _cometa(self, t: float) -> tuple[tuple, tuple]:
-        """Le tabelle della coda (filo e alone) e dov'e' la testa, in questo istante."""
-        fatta = t * self.d.px(300) % self.giro
-        qui = fatta / self.giro * 256
-        dietro = [(qui - p) % 256 for p in range(256)]
-        coda = [max(0.0, 1 - d / 88) ** 1.7 for d in dietro]
-        piena = self.d.px(26) / self.giro * 256   # vicino alla testa l'alone della coda lascia il posto al suo, tondo
-        return ([int(70 + 185 * v) for v in coda], [int(125 * v * min(1.0, d / piena)) for v, d in zip(coda, dietro)]), self._dove(fatta)
-
-    def _piastra(self, w: int, h: int):
-        """Il fondo a ogni misura intermedia: gli angoli si disegnano una volta, il resto si allunga."""
-        r = self.d.px(18)
-        if "angoli" not in self._cache:
-            self._cache["angoli"] = self.d._liscio(3 * r, 3 * r, lambda g, k: g.rounded_rectangle((0, 0, 3 * r * k - 1, 3 * r * k - 1), radius=r * k, fill=(*FONDO, 242)))
-        a, im = self._cache["angoli"], self.d.Image.new("RGBA", (w, h), (*FONDO, 242))
-        for x, y in ((0, 0), (1, 0), (0, 1), (1, 1)):
-            im.paste(a.crop((x * 2 * r, y * 2 * r, x * 2 * r + r, y * 2 * r + r)), (x * (w - r), y * (h - r)))
-        return im
-
-    def _contenuto(self):
-        """Scritte e riquadri, senza i pulsanti: una volta sola."""
-        if "contenuto" not in self._cache:
-            px, k = self.d.px, 2
-            im = self.d.Image.new("RGBA", (self.w * k, self.h * k), (0, 0, 0, 0))
-            g = self.d.ImageDraw.Draw(im)
-            quante = self._parola("quante").replace("{}", "1", 1).replace("{}", str(self.quante), 1) if self.quante > 1 else ""
-            testo, font = self._entra(self.testa, 12.5, self.w - px(50) - px(18) - (px(52) if quante else 0), k)
-            g.text((px(50) * k, px(26) * k), testo, font=font, fill=(*AMBRA, 255), anchor="lm")
-            if quante:
-                g.text(((self.w - px(18)) * k, px(26) * k), quante, font=self.f["piccolo"], fill=(*GRIGIO, 255), anchor="rm")
-            for p in self.pezzi:
-                if p[0] == "riquadro":
-                    _, x, y, w, h = p
-                    g.rounded_rectangle((x * k, y * k, (x + w) * k, (y + h) * k), radius=px(10) * k, fill=(*RIQUADRO, 255))
-                else:
-                    _, x, y, righe, nome, tinta, alta = p
-                    for n, r in enumerate(righe):
-                        self._scrive(g, x * k, (y + n * alta + alta / 2) * k, r, nome, tinta)
-            self._cache["contenuto"] = im.resize((self.w, self.h), self.d.Image.LANCZOS)
-        return self._cache["contenuto"]
 
     def _come(self, i: int) -> str:
         if self.scelta is not None:
@@ -489,63 +337,77 @@ class Carta:
         """come: «» com'e', «sopra» col mouse, «giu» premuto, «scelto», «spento»."""
         if (i, come) not in self._cache:
             _, _, w, h, p = self.tasti[i]
-            px, stile, opzione, no = self.d.px, p["stile"], "righe" in p, p["v"] == "no"
-            fondo = {"primario": BLU, "pericolo": PERICOLO}.get(stile, TASTO)
+            d, px, stile, opzione, piano, no = self.d, self.d.px, p["stile"], "righe" in p, p.get("piano"), p["v"] == "no"
+            pieno = {"primario": cs.BLU, "pericolo": cs.ROSSO}.get(stile)
+            fondo, tinta, filo = pieno or cs.BIANCO, cs.BIANCO if pieno else cs.NERO, None if pieno else cs.BLU if stile == "consigliata" else cs.BORDO_FORTE
+            if piano:
+                fondo, tinta, filo = cs.BIANCO, cs.MUTO, None
             if come == "scelto":
-                fondo = (74, 82, 112) if no else VERDE
-            elif come == "sopra":
-                fondo = tuple(min(255, c + 24) for c in fondo)
-            elif come == "giu":
-                fondo = tuple(int(c * 0.8) for c in fondo)
-            testo = p["t"] if opzione or come != "scelto" else self._parola("no" if no else "si") if w > px(200) else p["t"]
-            piccola = GRIGIO if come != "scelto" else BIANCO
+                fondo, tinta, filo = cs.MUTO if no else cs.VERDE, cs.BIANCO, None
+            elif come in ("sopra", "giu"):
+                fondo = cs.misto(fondo, cs.NERO, (0.14 if pieno else 0.05) * (1.8 if come == "giu" else 1))
+                tinta = cs.NERO if piano else tinta
+            m = px(1.5) if come == "giu" else 0
 
             def forma(g, k):
-                m = px(1.5) * k if come == "giu" else k
-                g.rounded_rectangle((m, m, w * k - m - 1, h * k - m - 1), radius=px(11) * k, fill=(*fondo, 255), width=k,
-                                    outline=(*(min(255, c + 46) for c in fondo), 255) if opzione or stile not in ("primario", "pericolo") else None)
-                if not opzione:
-                    scritta, font = self._entra(testo, 13, w - px(16), k)
-                    g.text((w * k / 2, h * k / 2), scritta, font=font, fill=(*BIANCO, 255), anchor="mm")
-                    return
-                destra = 0
-                if stile == "consigliata":
-                    scritta, font = self._entra(self._parola("consigliata"), 10.5, px(110), k)
-                    destra = font.getlength(scritta) / k + px(10)
-                    g.text(((w - px(13)) * k, px(17) * k), scritta, font=font, fill=(*(BIANCO if come == "scelto" else AMBRA), 255), anchor="rm")
-                scritta, font = self._entra(testo, 13, w - px(28) - destra, k)
-                g.text((px(14) * k, px(17) * k), scritta, font=font, fill=(*BIANCO, 255), anchor="lm")
-                font = self.d.carattere(px(11.5) * k, "normale")
+                g.rounded_rectangle((m * k, m * k, (w - m) * k - 1, (h - m) * k - 1), radius=px(10.5) * k, fill=(*fondo, 255),
+                                    outline=(*filo, 255) if filo else None, width=round((1.5 if stile == "consigliata" else 1) * d.s * k))
+            im, penna = d._liscio(w, h, forma), d.penna
+            testo = p["t"] if opzione or come != "scelto" else self._parola("no" if no else "si") if w > px(150) else p["t"]
+
+            def scrivi(cosa: str, x: float, y: float, misura: float, quale: str, colore: tuple, posto: float, ancora: str = "l") -> int:
+                while misura > 9.5 and penna.lungo(cosa, misura, quale) > posto:   # prima si rimpicciolisce un po', poi si taglia
+                    misura -= 0.5
+                s = penna.scritta(penna.corta(cosa, misura, quale, posto), misura, quale, colore)
+                im.alpha_composite(s, (int(max(0, x - {"l": 0, "m": s.width / 2 - 1, "r": s.width}[ancora])), int(max(0, y - s.height / 2))))
+                return s.width
+            if opzione:
+                destra = scrivi(self._parola("consigliata"), w - px(12), px(18), 10.4, "forte", cs.BIANCO if come == "scelto" else cs.BLU, px(110), "r") if stile == "consigliata" else 0
+                scrivi(testo, px(13), px(18), 12.4, "forte", tinta, w - px(28) - destra)
                 for n, r in enumerate(p["righe"]):
-                    g.text((px(14) * k, (px(34) + n * px(15)) * k), r, font=font, fill=(*piccola, 255), anchor="lm")
-            im = self.d._liscio(w, h, forma)
+                    scrivi(r, px(13), px(34) + n * px(15), 10.8, "testo", cs.BIANCO if come == "scelto" else cs.MUTO, w - px(24))
+            else:
+                scrivi(testo, w / 2, h / 2, 11.6 if piano else 12.8, "forte", tinta, w - px(16), "m")
             if come == "spento":
                 im.putalpha(im.getchannel("A").point(lambda v: v * 3 // 10))
             self._cache[(i, come)] = im
         return self._cache[(i, come)]
 
-    def _segno(self, t: float):
-        """Lo stesso segno dell'elenco delle chat (stato-chat.css): l'orbita in piedi e il pianeta che bussa due volte."""
-        i = int(t * 20) % 52
-        if ("segno", i) not in self._cache:
-            px, lato, q = self.d.px, self.d.px(34), i / 52
-            colpo = max(math.exp(-((q - 0.07) / 0.035) ** 2), 0.8 * math.exp(-((q - 0.21) / 0.035) ** 2))
-            onda = min(1.0, max(0.0, (q - 0.05) / 0.4))
+    def si_muove(self, adesso: float) -> bool:
+        return adesso - self.nata < 1.0 or bool(self.chiude)
 
-            def pianeta(g, k):
-                c, r = lato * k / 2, px(6 + 10 * onda) * k
-                if 0 < onda < 1:
-                    g.ellipse((c - r, c - r, c + r, c + r), outline=(*AMBRA, int(210 * (1 - onda))), width=max(1, int(1.6 * self.d.s * k)))
-                r = px(4.4 + 1.5 * colpo) * k
-                g.ellipse((c - r, c - r, c + r, c + r), fill=(*AMBRA, 255))
+    def com_e(self) -> tuple:
+        """Cambia quando il disegno, a scheda ferma, va rifatto."""
+        return self.domanda["id"], self.giu, self.sopra, self.scelta, self.finto
 
-            def orbita(g, k):
-                c, a, b = lato * k / 2, px(12) * k, px(4.8) * k
-                g.ellipse((c - a, c - b, c + a, c + b), outline=(*AMBRA, 215), width=max(1, int(1.7 * self.d.s * k)))
-            im = self.d._liscio(lato, lato, pianeta)
-            im.alpha_composite(self.d._liscio(lato, lato, orbita).rotate(76, self.d.Image.BICUBIC))
-            self._cache[("segno", i)] = im
-        return self._cache[("segno", i)]
+    def disegna(self, s, im, adesso: float) -> None:
+        """La domanda sulla scheda che si allunga: prima il titolo, poi il resto, un pezzo dopo l'altro."""
+        t, px = adesso - self.nata, self.d.px
+        via = max(0.0, 1 - (adesso - self.chiude) / 0.17) if self.chiude else 1.0
+
+        def vede(tarda: float) -> float:
+            return via if self.chiude or self.scelta is not None else cs.morbido((t - tarda) / 0.26)
+        n = 0
+        for p in self.pezzi:
+            v = vede(0.08 + 0.05 * n)
+            giu = (1 - v) * px(7) if not self.chiude else 0
+            if p[0] == "riquadro":
+                _, x, y, w, h = p
+                if ("riquadro", h) not in self._cache:
+                    self._cache[("riquadro", h)] = self.d._liscio(w, h, lambda g, k, w=w, h=h: g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), radius=px(11) * k, fill=(*cs.RIQUADRO, 255)))
+                s.posa(im, self._cache[("riquadro", h)], x, y + giu, v)
+                continue   # il testo che ci sta dentro arriva insieme a lui
+            _, x, y, righe, nome, tinta, alta = p
+            for i, r in enumerate(righe):
+                if r:
+                    s.scrivi(im, r, x, y + giu + i * alta + alta / 2, *MISURE[nome][:2], tinta, v)
+            n += 1
+        if self.quante > 1:
+            quante = self._parola("quante").replace("{}", "1", 1).replace("{}", str(self.quante), 1)
+            s.scrivi(im, quante, px(cs.FERMA[0] - cs.FERMA[2] - 10), px(27), 10.8, "testo", cs.TENUE, vede(0.1), da_destra=True)
+        for i, (x, y, _, _, _) in enumerate(self.tasti):
+            v = vede(0.2 + 0.05 * i)
+            s.posa(im, self._tasto(i, self._come(i)), x, y + (0 if self.chiude else (1 - v) * px(9)), v)
 
     # ---- quello che succede
 
@@ -574,10 +436,14 @@ class Carta:
 
     def clic_finto(self) -> None:
         """L'ha fatto un programma (o chi guida il PC da lontano): non vale, e invece di non fare niente lo si dice."""
-        if self.testa != self._parola("finto"):
-            self.testa = self._parola("finto")
-            for k in ("contenuto", "pronta"):
-                self._cache.pop(k, None)
+        if not self.finto:
+            self.finto = True
+            try:
+                self._misura()
+            except ValueError:  # non c'e' posto per dirlo
+                self.finto = False
+                self._misura()
+            self._cache.clear()
 
     def finita(self, adesso: float) -> bool:
         """Da guardare a ogni fotogramma: dopo la risposta si richiude da sola. True quando non c'e' piu'."""
@@ -586,89 +452,19 @@ class Carta:
         return bool(self.chiude) and adesso - self.chiude > 0.34
 
     def quanto(self, adesso: float) -> float:
-        """0 = e' ancora (o di nuovo) il pannello dei passaggi, 1 = aperta. Aprendosi passa appena oltre e torna."""
+        """0 = la scheda e' ancora (o di nuovo) chiusa, 1 = aperta. Aprendosi passa appena oltre e torna."""
         if self.chiude:
-            return 1 - cornice._morbido((adesso - self.chiude) / 0.34)
-        x = min(1.0, (adesso - self.nata) / 0.52) - 1
-        return 1 + 2.1 * x ** 3 + 1.1 * x ** 2
+            return 1 - cs.morbido((adesso - self.chiude) / 0.34)
+        x = min(1.0, max(0.0, adesso - self.nata) / 0.5) - 1
+        return 1 + 1.9 * x ** 3 + 0.9 * x ** 2
 
-    # ---- fotogramma per fotogramma
-
-    def scalda(self, dentro: tuple[int, int]) -> "Carta":
+    def scalda(self) -> "Carta":
         """Disegna prima tutto quello che servira': mentre si apre, e quando ci passi sopra, non deve incepparsi niente."""
         for i in range(len(self.tasti)):
             for come in ("", "sopra", "giu", "scelto", "spento"):
                 self._tasto(i, come)
-        for i in range(52):
-            self._segno((i + 0.5) / 20)
-        self.quadro(self.nata + 0.4, dentro)
-        self.dati(self.nata + 1.1, dentro)
+        for p in self.pezzi:
+            if p[0] == "scritta":
+                for r in p[3]:
+                    self.d.penna.scritta(r, *MISURE[p[4]][:2], p[5])
         return self
-
-    def dati(self, adesso: float, dentro: tuple[int, int]) -> bytes:
-        """I punti per la finestra, come li vuole Windows. Aperta e ferma si rifanno solo il bordo e il segno: costa quasi niente."""
-        t = adesso - self.nata
-        if self.chiude or self.scelta is not None or t <= 1.0:
-            return self.d.pronta(self.quadro(adesso, dentro)).tobytes()
-        come = (self.giu, self.sopra)
-        if self._cache.get("pronta", (None,))[0] != come:
-            fondo = self._ferma()
-            self._cache["pronta"] = (come, self.d.pronta(fondo), [fondo.crop(z) for z in self.zone])
-        _, intera, fondi = self._cache["pronta"]
-        tabelle, testa = self._cometa(t)
-        for n, (zona, fette, fondo) in enumerate(zip(self.zone, self.fette, fondi)):
-            im = fondo.copy()
-            if n == 0:
-                im.alpha_composite(self._segno(t), (self.d.px(11), self.d.px(9)))
-            self._accendi(im, zona, fette, t, tabelle, testa)
-            intera.paste(self.d.pronta(im), zona[:2])
-        return intera.tobytes()
-
-    def _ferma(self):
-        """La carta aperta, senza le parti che si muovono."""
-        fondo = self._piastra(self.w, self.h)
-        fondo.alpha_composite(self._contenuto())
-        for i, (x, y, _, _, _) in enumerate(self.tasti):
-            fondo.alpha_composite(self._tasto(i, self._come(i)), (x, y))
-        return fondo
-
-    def quadro(self, adesso: float, dentro: tuple[int, int]):
-        """L'immagine di adesso, larga e alta come la carta, col pannello che cresce dall'angolo in alto a destra.
-        dentro: larghezza e altezza del pannello dei passaggi, da cui nasce."""
-        Image, px, q, t = self.d.Image, self.d.px, self.quanto(adesso), adesso - self.nata
-        if not self.chiude and t > 1.0:
-            im = self._ferma()
-            im.alpha_composite(self._segno(t), (px(11), px(9)))
-            return self._col_filo(im, t)
-        w = min(self.w, max(px(40), int(dentro[0] + (self.w - dentro[0]) * q)))
-        h = min(self.h, max(px(44), int(dentro[1] + (self.h - dentro[1]) * q)))
-        im = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
-        im.paste(self._piastra(w, h), (self.w - w, 0))
-        vede = max(0.0, min(1.0, (q - 0.55) / 0.4))
-        if vede > 0:
-            sopra = self._contenuto().copy()
-            sopra.alpha_composite(self._segno(t), (px(11), px(9)))
-            for i, (x, y, _, _, _) in enumerate(self.tasti):
-                # Entrano uno dopo l'altro, salendo appena.
-                tarda = 1.0 if self.scelta is not None or self.chiude else cornice._morbido((t - 0.26 - 0.06 * i) / 0.3)
-                pezzo = self._tasto(i, self._come(i))
-                if tarda < 1:
-                    pezzo = pezzo.copy()
-                    pezzo.putalpha(pezzo.getchannel("A").point(lambda v, a=tarda: int(v * a)))
-                sopra.alpha_composite(pezzo, (x, min(self.h - pezzo.height, y + int((1 - tarda) * px(10)))))
-            if vede < 1:
-                sopra.putalpha(sopra.getchannel("A").point(lambda v, a=vede: int(v * a)))
-            if (w, h) != (self.w, self.h):  # mentre si apre non esce dal fondo
-                taglio = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
-                taglio.paste(sopra.crop((self.w - w, 0, self.w, h)), (self.w - w, 0))
-                sopra = taglio
-            im.alpha_composite(sopra)
-        return self._col_filo(im, t) if (w, h) == (self.w, self.h) else im
-
-    def _col_filo(self, im, t: float):
-        if self.scelta is not None:  # risposto: il giro si e' chiuso, il filo e' tutto acceso
-            tinta = GRIGIO if self.tasti[self.scelta][4]["v"] == "no" else VERDE
-            im.paste((*tinta, 255), (0, 0), self.d.ImageChops.lighter(self.filo, self.alone.point(lambda v: v // 3)))
-        else:
-            self._accendi(im, (0, 0, self.w, self.h), (self.filo, self.alone, self.strada), t, *self._cometa(t))
-        return im

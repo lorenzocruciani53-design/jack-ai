@@ -90,8 +90,7 @@ from app import auth, main  # noqa: E402
 client = TestClient(main.app)
 ver(client.post("/api/push/app", json={"token": TOKEN}).status_code == 401, "senza accesso niente")
 main.app.dependency_overrides = {}
-import app.rotte_account as rotte_account  # noqa: E402
-rotte_account._require_user = lambda request: "mario"
+client.cookies.set(auth.COOKIE_NAME, auth.create_session_token("mario"))
 ver(client.post("/api/push/app", json={"token": "corto"}).status_code == 400, "un token finto si rifiuta")
 r = client.post("/api/push/app", json={"token": TOKEN})
 ver(r.status_code == 200 and r.json().get("attive") is True, "il token dell'app si registra", r.text)
@@ -123,11 +122,19 @@ principale.mkdir(parents=True)
 (mobile / "android" / "app" / "build.gradle").write_text(
     "dependencies {}\ntry {\n    def servicesJSON = file('google-services.json')\n} catch(Exception e) {}\n", encoding="utf-8")
 (mobile / "android" / "build.gradle").write_text("classpath 'com.google.gms:google-services:4.4.0'\n", encoding="utf-8")
+gradle_scheda = mobile / "android" / "gradle" / "wrapper" / "gradle-wrapper.properties"
+gradle_scheda.parent.mkdir(parents=True)
+GRADLE_DI_CAPACITOR = "distributionBase=GRADLE_USER_HOME\ndistributionUrl=https\\://services.gradle.org/distributions/gradle-8.2.1-all.zip\nzipStoreBase=GRADLE_USER_HOME\n"
+gradle_scheda.write_text(GRADLE_DI_CAPACITOR.replace("8.2.1", "9.9.9"), encoding="utf-8")
 import subprocess  # noqa: E402
+esito = subprocess.run([sys.executable, str(mobile / "prepara_android.py")], capture_output=True, text=True, env={**os.environ, "GITHUB_SHA": ""})
+ver(esito.returncode != 0 and "altro Gradle" in esito.stderr, "se il programma che compila non e' quello scelto, l'app non si prepara", esito.stderr[-300:])
+gradle_scheda.write_text(GRADLE_DI_CAPACITOR, encoding="utf-8")
 esito = subprocess.run([sys.executable, str(mobile / "prepara_android.py")], capture_output=True, text=True,
                        env={**os.environ, "GITHUB_SHA": ""})
 ver(esito.returncode == 0, "l'app Android si prepara", esito.stderr[-600:])
 if esito.returncode == 0:
+    ver("8.2.1-all.zip\ndistributionSha256Sum=7c3ad722" in gradle_scheda.read_text(encoding="utf-8"), "il programma che compila si riconosce dall'impronta")
     manifesto = (principale / "AndroidManifest.xml").read_text(encoding="utf-8")
     ver(".JackMessaggi" in manifesto and "com.google.firebase.MESSAGING_EVENT" in manifesto
         and ".ChiamataRifiuta" in manifesto, "servizio delle notifiche e «Rifiuta» nel manifesto")

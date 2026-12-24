@@ -7,7 +7,7 @@
 // - Un account puo' avere piu' PC (anche insieme): dal telefono si sceglie su quale lavorare.
 // - Accanto alla chat, il pannello «Anteprima» mostra i siti che Jack costruisce (si aggiorna da
 //   solo) e «Modifiche» i file cambiati in questa sessione, riga per riga, con «Annulla».
-// - Quando Jack vuole eseguire un comando, in chat compare la richiesta con «Esegui» / «No».
+// - Quando a Jack serve un permesso, in chat compare la domanda in parole semplici, con il comando vero sotto.
 (function () {
   "use strict";
 
@@ -334,51 +334,42 @@
     listaMessaggi()?.appendChild(riga);
     return true;
   };
-  const TITOLI_PERMESSO = {
-    schermo: (d) => `Jack vuole usare mouse e tastiera di <b>${esc(d.pc)}</b>`,
-    file: (d) => `Jack vuole cambiare un file${d.pc && d.pc !== "Jack online" ? ` su <b>${esc(d.pc)}</b>` : ""}`,
-    sistema: (d) => `Jack vuole cambiare un'impostazione di <b>${esc(d.pc)}</b>`,
-    comando: (d) => `Jack vuole eseguire un comando su <b>${esc(d.pc)}</b>`,
-    accendi: (d) => `Jack vuole accendere <b>${esc(d.pc)}</b>`,
-    messaggio: (d) => d.a ? `Jack vuole mandare un messaggio a <b>${esc(d.a)}</b>` : `Jack vuole mandare un messaggio`,
-    connettore: (d) => `Jack vuole ${esc(d.azione || "usare un'app")} con <b>${esc(d.dove || "un'app collegata")}</b>`,
-    estraneo: (d) => `Jack vuole ${esc(d.azione || "fare una cosa")}`, // non l'hai chiesta tu: viene da un testo che ha letto
-    elimina: (d) => { const n = Number(d.quante) || 0; return `Jack vuole eliminare <b>${n}</b> ${n === 1 ? "chat" : esc(d.cosa || "chat")}`; },
-  };
+  // La domanda la scrive il server in parole semplici, mai l'AI (app/domande.py): «Aggiorno Firefox sul Portatile?». Qui, se serve, si traduce.
+  const domandaDi = (p) => window.traduciModello?.(...(p.modello || [])) || p.titolo || "Posso andare avanti?";
   // Le chat da eliminare: i primi titoli e quante altre.
-  const elencoChat = (d) => `<div class="cs-messaggio">${(Array.isArray(d.titoli) ? d.titoli : []).map((t) => esc(t)).join("\n")}${Number(d.altre) > 0 ? `\n… e altre ${Number(d.altre)}` : ""}</div>`;
-  // Un messaggio a qualcuno: si vede a chi e cosa. «Sempre a Ennio» c'e' solo se il server ha letto quel nome in cima alla
-  // chat (d.sempre_a): vale per quella persona, in questa chat di Jack.
-  const bollaMessaggio = (d) => `<div class="cs-messaggio">${esc(d.comando)}</div>
-      <div class="cs-dove">${d.via === "app" ? IC.chat : IC.pc}<span>${esc([d.pc, d.app].filter(Boolean).join(" · "))}</span></div>`;
+  const elencoChat = (d) => `<div class="cs-messaggio" data-no-traduci>${(Array.isArray(d.titoli) ? d.titoli : []).map((t) => esc(t)).join("\n")}</div>` +
+    (Number(d.altre) > 0 ? `<div class="cs-dove"><span>… e altre ${Number(d.altre)}</span></div>` : "");
+  const messaggioDi = (d) => `<div class="cs-messaggio" data-no-traduci>${esc(d.comando)}</div>`;
   window.addEventListener("jack-consenso", (e) => {
     let d;
     try { d = JSON.parse(e.detail); } catch { return; }
-    const tipo = TITOLI_PERMESSO[d.tipo] ? d.tipo : "comando";
-    const pericoloso = d.rischio === "pericoloso";
-    const messaggio = tipo === "messaggio";
-    const accendi = tipo === "accendi";
-    const elimina = tipo === "elimina";
-    const icona = { schermo: IC.mouse, file: IC.matita, sistema: IC.luce, comando: IC.terminale, messaggio: IC.chat, accendi: IC.accendi,
-      connettore: IC.browser, elimina: IC.cestino, estraneo: IC.scudo }[tipo];
+    const { tipo } = d;
+    const p = d.parole || { testo: d.comando, mono: true, luogo: d.dove || d.cartella }; // un permesso di un tipo che il server non sa ancora dire
+    const pericoloso = d.rischio === "pericoloso", messaggio = tipo === "messaggio", elimina = tipo === "elimina";
     // Le app collegate si riconoscono dalla loro icona vera (solo quelle di Jack, mai indirizzi esterni).
-    const iconaApp = !pericoloso && typeof d.icona === "string" && /^\/static\/connettori\/[\w-]+\.(svg|png)(\?v=\w+)?$/.test(d.icona);
+    const icona = typeof d.icona === "string" && /^\/static\/connettori\/[\w-]+\.(svg|png)(\?v=\w+)?$/.test(d.icona) ? `<img src="${esc(d.icona)}" alt="" width="15" height="15">` : "";
+    const nota = tipo === "accendi" ? "Il segnale lo manda un altro tuo PC acceso in casa: ci vogliono 1-2 minuti."
+      : tipo !== "schermo" ? "" : /darwin|mac/i.test(d.sistema || "") ? "Lo fermi quando vuoi con lo Stop qui."
+      : "Sul PC vedi cosa fa. Lo fermi quando vuoi: con Esc sul PC, oppure con lo Stop qui.";
+    // «Sempre a Ennio» c'e' solo se il server ha letto quel nome in cima alla chat (d.sempre_a): vale per quella persona, in questa chat di Jack.
+    const sempre = messaggio ? d.sempre_a && `Sempre a ${esc(String(d.sempre_a).slice(0, 24))}` : !pericoloso && !d.una_volta && "Sempre in questa chat";
     const riga = el("div", "riga jack riga-consenso");
     const card = el("div", "code-consenso" + (pericoloso ? " pericoloso" : ""), `
-      <div class="cs-testa"><span class="cs-icona${iconaApp ? " cs-icona-app" : ""}">${pericoloso ? IC.avviso : iconaApp ? `<img src="${esc(d.icona)}" alt="" width="20" height="20">` : icona}</span><span>${TITOLI_PERMESSO[tipo](d)}</span></div>
-      ${pericoloso ? `<div class="cs-rischio">${IC.avviso}<span>${tipo === "connettore" ? "Può cancellare o cambiare cose nell'app." : elimina ? "Eliminate, non si possono più recuperare." : "Comando pericoloso: può cancellare o cambiare molte cose."}</span></div>` : ""}
+      <div class="cs-testa"><span class="cs-domanda" data-no-traduci>${esc(domandaDi(p))}</span></div>
+      ${pericoloso ? `<div class="cs-rischio">${esc(p.rischio || "Comando pericoloso: può cancellare o cambiare molte cose.")}</div>` : ""}
       ${d.avviso ? `<div class="cs-perche cs-avviso">${esc(d.avviso)}</div>` : ""}
       ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
-      ${tipo === "schermo" ? `<div class="cs-nota">${/darwin|mac/i.test(d.sistema || "") ? "Lo fermi quando vuoi con lo Stop qui." : "Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui."}</div>`
-        : messaggio ? bollaMessaggio(d) : elimina ? elencoChat(d) : accendi ? `<div class="cs-nota">Il segnale lo manda un altro tuo PC acceso in casa: ci vogliono 1-2 minuti.</div>`
-        : `<pre class="cs-comando"><code>${esc(d.comando)}</code></pre>`}
-      ${d.cartella && tipo !== "schermo" ? `<div class="cs-dove">${IC.cartella}<span>${esc(d.cartella)}</span></div>` : ""}
+      ${nota ? `<div class="cs-perche">${nota}</div>` : elimina ? elencoChat(d) : messaggio ? messaggioDi(d)
+        : p.testo ? (p.mono ? `<pre class="cs-comando"><code>${esc(p.testo)}</code></pre>` : messaggioDi({ comando: p.testo })) : ""}
+      ${p.luogo ? `<div class="cs-dove">${icona}<span data-no-traduci>${esc(p.luogo)}</span></div>` : ""}
       <div class="cs-azioni">
-        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : messaggio ? "Manda" : accendi ? "Accendi" : elimina ? "Elimina" : "Consenti"}</button>
-        ${pericoloso || messaggio || d.una_volta ? "" : `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>`}
         <button type="button" class="btn-annulla" data-scelta="no">No</button>
-        ${messaggio && d.sempre_a ? `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre a ${esc(String(d.sempre_a).slice(0, 24))}</button>` : ""}
+        <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${esc(p.si || "Sì")}</button>
+        ${sempre ? `<button type="button" class="cs-sempre" data-scelta="sempre">${sempre}</button>` : ""}
       </div>`);
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", domandaDi(p));
+    if (window.StatoChat) card.querySelector(".cs-testa").prepend(window.StatoChat.segno("serve"));
     riga.appendChild(card);
     if (!posaScheda(riga, d.id)) return; // c'e' gia' (arrivata anche dalla diretta)
     // Prima del «sì» si deve poter leggere tutto: se il testo non ci sta, lo si dice.
@@ -417,7 +408,8 @@
     if (d.tipo === "messaggio") {
       riga.appendChild(el("div", "code-avvertenza", `
       <div class="ca-testa">${IC.chat}<span>Messaggio mandato senza chiedere${d.a ? ` a <b>${esc(d.a)}</b>` : ""}</span></div>
-      ${bollaMessaggio(d)}
+      ${messaggioDi(d)}
+      <div class="cs-dove"><span data-no-traduci>${esc([d.pc, d.app].filter(Boolean).join(" · "))}</span></div>
       <div class="ca-nota">Modalità «Ignora autorizzazioni»</div>`));
       listaMessaggi()?.appendChild(riga);
       riga.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -443,8 +435,8 @@
       <div class="cs-nota">Scrivi il PIN o la password di Windows: va solo al PC. Jack non lo salva e non lo legge.${rimasti && rimasti < 3 ? ` Tentativi rimasti: ${rimasti}.` : ""}</div>
       <div class="cs-pin"><input type="password" maxlength="128" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="PIN o password" aria-label="PIN o password di Windows"></div>
       <div class="cs-azioni">
-        <button type="button" class="btn-confermo" data-scelta="entra">Entra</button>
         <button type="button" class="btn-annulla" data-scelta="annulla">Annulla</button>
+        <button type="button" class="btn-confermo" data-scelta="entra">Entra</button>
       </div>`);
     riga.appendChild(card);
     if (!posaScheda(riga, d.id)) return;

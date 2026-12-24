@@ -697,42 +697,47 @@ try:
 
     # ------------------------------------------------------------------ le build
     flussi = {n: (RADICE / ".github" / "workflows" / f"build-{n}.yml").read_text(encoding="utf-8") for n in ("windows", "mac", "linux", "android")}
+    PUBBLICA = "bash scripts/pubblica_rilascio.sh jack-"
     for nome, testo in flussi.items():
-        ver(re.search(r"uses: softprops/action-gh-release@[0-9a-f]{40}\s", testo) and "action-gh-release@v" not in testo,
-            f"build {nome}: l'azione che pubblica e' fissata a una versione esatta")
+        ver(PUBBLICA + nome in testo and "action-gh-release" not in testo, f"build {nome}: pubblica lo strumento di GitHub, non un pezzo di altri")
+    librerie = (RADICE / "desktop" / "librerie.txt").read_text(encoding="utf-8")
+    fissate = lambda t, *nomi: ("pip install --quiet --require-hashes" in t and "-r desktop/librerie.txt" in t  # noqa: E731
+                                and all(re.search(rf"(?mi)^{p}==\d", librerie) for p in nomi))
     w, m, l, a = flussi["windows"], flussi["mac"], flussi["linux"], flussi["android"]
     difese = ("pc_guardia", "gesti_delicati", "chi_paga", "parole_pc", "pc_git", "pacchetti_noti", "permessi_code", "pc_pagina", "pc_browser")
     ver(all(f'- "app/{x}.py"' in t for t in (w, m, l) for x in difese), "le build ripartono anche quando cambia solo una difesa del PC",
         [(n, x) for n, t in flussi.items() if n != "android" for x in difese if f'- "app/{x}.py"' not in t])
-    ver(w.index("Compila Jack.exe") < w.index('-ArgumentList "--prova"') < w.index("Firma Jack.exe") < w.index("softprops/action-gh-release@")
+    ver(w.index("Compila Jack.exe") < w.index('-ArgumentList "--prova"') < w.index("Firma Jack.exe") < w.index(PUBBLICA)
         and "throw" in w and "JACK_PROVA_ESITO" in w, "build Windows: Jack.exe si prova prima di firmarlo e pubblicarlo")
-    ver(all(re.search(rf"\b{p}==\d", w) for p in ("pywebview", "websockets", "mss", "pillow", "pyautogui", "comtypes", "pystray", "cryptography")),
-        "build Windows: versioni delle librerie fissate")
-    ver("hashFiles('dist/Jack.exe.firma') == ''" in w and "rm -f desktop/versione.txt" in w
+    ver(fissate(w, "pywebview", "websockets", "mss", "pillow", "pyautogui", "comtypes", "pystray", "cryptography", "pyinstaller")
+        and "--no-binary pyinstaller" in w and 'PYINSTALLER_COMPILE_BOOTLOADER: "1"' in w,
+        "build Windows: versioni delle librerie fissate, e il lanciatore di PyInstaller si costruisce ancora qui")
+    ver("hashFiles('arrivo/dist/Jack.exe.firma') == ''" in w and "rm -f arrivo/desktop/versione.txt" in w
         and "gh release delete-asset jack-windows versione.txt" in w and "|| true" in w
-        and w.index("Firma Jack.exe") < w.index("Senza firma, niente versione pubblicata") < w.index("softprops/action-gh-release@"),
+        and w.index("Firma Jack.exe") < w.index("Senza firma, niente versione pubblicata") < w.index(PUBBLICA)
+        and "if [ -f arrivo/dist/Jack.exe.firma ]; then file+=(arrivo/dist/Jack.exe.firma arrivo/desktop/versione.txt); fi" in w,
         "build Windows: senza firma non si pubblica la versione (i PC non scaricano per niente)")
-    ver("tag_name: jack-windows" in w and "jack_windows.py" in w and "dist/Jack.exe" in w, "build Windows: il resto e' com'era")
-    ver(m.index("codesign --verify") < m.index("Contents/MacOS/Jack --prova") < m.index("name: Comprimi") < m.index("softprops/action-gh-release@")
+    ver("jack_windows.py" in w and "dist/Jack.exe" in w, "build Windows: il resto e' com'era")
+    ver(m.index("codesign --verify") < m.index("Contents/MacOS/Jack --prova") < m.index("name: Comprimi") < m.index(PUBBLICA)
         and "exit 1" in m, "build Mac: Jack.app si prova prima di comprimerlo e pubblicarlo")
-    ver(all(re.search(rf"\b{p}==\d", m) for p in ("pywebview", "websockets", "mss", "pillow", "pyautogui"))
-        and "cryptography==${{ matrix.nome == 'Intel' && '48.0.1' || '51.0.1' }}" in m and "--only-binary cryptography,pillow" in m and "pyobjc-framework-Quartz==" not in m,
+    ver(fissate(m, "pywebview", "websockets", "mss", "pillow", "pyautogui", "pyobjc-framework-quartz", "pyobjc-framework-vision", "pyinstaller")
+        and re.search(r"(?m)^cryptography==48\.0\.1 ; platform_machine == 'x86_64' and sys_platform == 'darwin'", librerie) and "--only-binary cryptography,pillow" in m,
         "build Mac: versioni fissate, e per i Mac con Intel l'ultima cryptography che gira ancora li'")
-    ver("--exclude-module mss.linux" in m and m.index("Gira anche sui Mac di qualche anno fa") < m.index("softprops/action-gh-release@"),
+    ver("--exclude-module mss.linux" in m and m.index("Gira anche sui Mac di qualche anno fa") < m.index(PUBBLICA),
         "build Mac: non si pubblica se dentro c'e' qualcosa che vuole un macOS troppo nuovo")
-    ver(l.index("--prova") < l.index("prova_app_linux.py \"./") < l.index("name: Firma il pacchetto") < l.index("softprops/action-gh-release@") and "exit 1" in l,
+    ver(l.index("--prova") < l.index("prova_app_linux.py \"./") < l.index("name: Firma il pacchetto") < l.index(PUBBLICA) and "exit 1" in l,
         "build Linux: Jack si prova, finestra compresa, prima di firmarlo e pubblicarlo")
     apre = (RADICE / "scripts" / "pc_finti" / "prova_app_linux.py").read_text(encoding="utf-8")
     ver("shutil.copy2(sys.argv[1], cartella)" in apre and "cartella.chmod(0o555)" in apre
         and l.index("prova_app_linux.py \"./") < l.index("tail -c 55") < l.index("name: Firma il pacchetto"),
         "build Linux: nella prova Jack non si cambia con quello che c'e' online, e si pubblica solo il file appena costruito")
-    ver(all(re.search(rf"\b{p}==\d", l) for p in ("pywebview", "PyQt6", "PyQt6-WebEngine", "websockets", "mss", "pillow", "python-xlib", "jeepney", "cryptography", "pyinstaller"))
+    ver(fissate(l, "pywebview", "PyQt6", "PyQt6-WebEngine", "websockets", "mss", "pillow", "python-xlib", "jeepney", "cryptography", "pyinstaller")
         and "sha256sum -c -" in l, "build Linux: versioni fissate, e il motore dell'AppImage controllato")
-    ver("tag_name: jack-linux" in l and "JACK-VERSIONE:%s" in l and l.index("JACK-VERSIONE:%s") < l.index("--prova") and "versione-${{ matrix.nome }}.txt" in l
+    ver("JACK-VERSIONE:%s" in l and l.index("JACK-VERSIONE:%s") < l.index("--prova") and "versione-${{ matrix.nome }}.txt" in l
         and "gh release delete-asset jack-linux" in l, "build Linux: la versione sta in fondo al file, e la firma di quello di prima si toglie")
-    ver("tag_name: jack-mac" in m and "cp Jack-Mac-Intel.zip Jack-Mac-Apple.zip" in m and "macos-14" not in m.replace("La 14 GitHub", "")
+    ver("cp arrivo/Jack-Mac-Intel.zip arrivo/Jack-Mac-Apple.zip" in m and "macos-14" not in m.replace("La 14 GitHub", "")
         and "versione-${{ matrix.nome }}.txt" in m, "build Mac: il resto e' com'era")
-    ver(a.index("name: Compila APK") < a.index("with zipfile.ZipFile(nome) as z:") < a.index("softprops/action-gh-release@")
+    ver(a.index("name: Compila APK") < a.index("with zipfile.ZipFile(nome) as z:") < a.index(PUBBLICA)
         and "AndroidManifest.xml" in a and "testzip" in a, "build Android: l'APK si controlla prima di pubblicarlo")
     try:
         import yaml
@@ -741,13 +746,22 @@ try:
     if yaml:
         for nome, testo in flussi.items():
             lavori = yaml.safe_load(testo)["jobs"]
-            for lavoro in lavori.values():   # il Mac ne ha uno per tipo, e chi riprova se GitHub non trova la macchina
+            costruiscono = {k: v for k, v in lavori.items() if not k.startswith("pubblica")}
+            for quale, lavoro in costruiscono.items():   # il Mac ne ha uno per tipo, e chi riprova se GitHub non trova la macchina
                 passi = lavoro["steps"]
                 nomi = [str(p.get("name") or p.get("uses")) for p in passi]
                 prova_i = next(i for i, n in enumerate(nomi) if n.startswith("Prova minima"))
-                pubblica_i = next(i for i, p in enumerate(passi) if "action-gh-release" in str(p.get("uses")))
-                ver(prova_i < pubblica_i and passi[prova_i].get("run") and "if" not in passi[prova_i] and all(isinstance(p, dict) for p in passi),
-                    f"build {nome}: il file si legge e la prova viene prima della pubblicazione", nomi)
+                passa_i = next(i for i, p in enumerate(passi) if str(p.get("uses")).startswith("actions/upload-artifact@"))
+                ver(prova_i < passa_i and passi[prova_i].get("run") and "if" not in passi[prova_i] and all(isinstance(p, dict) for p in passi)
+                    and passi[passa_i]["with"]["if-no-files-found"] == "error" and not any(PUBBLICA in str(p.get("run")) for p in passi),
+                    f"build {nome} ({quale}): si passa a chi pubblica solo quello che ha superato la prova", nomi)
+            for quale, lavoro in lavori.items():
+                if quale not in costruiscono:
+                    aspetta = lavoro["needs"] if isinstance(lavoro["needs"], list) else [lavoro["needs"]]
+                    passi = lavoro["steps"]
+                    ver(set(aspetta) <= set(costruiscono) and sum(PUBBLICA in str(p.get("run")) for p in passi) in (1, 2)
+                        and any(str(p.get("uses")).startswith("actions/download-artifact@") for p in passi),
+                        f"build {nome} ({quale}): pubblica quello che gli hanno passato", aspetta)
 finally:
     agente_pc.avvia_in_thread, agente_pc.ferma_thread = avvia_vero, ferma_vero
     shutil.rmtree(PROVA, ignore_errors=True)

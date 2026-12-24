@@ -188,6 +188,7 @@ config_risposte = {"testo": "**Domani** hai il dentista alle 10. [Dettagli](http
 
 async def jack_finto(storia, messaggio, **kw):
     VISTO["domande"].append((messaggio, kw.get("vocale"), kw.get("username"), kw.get("conv_id_corrente"), len(storia)))
+    VISTO["riservata"] = kw.get("riservata")
     await asyncio.sleep(config_risposte["attesa"])
     if config_risposte["errore"]:
         raise ai_router.AIRouterError("servizi pieni")
@@ -231,6 +232,10 @@ ok(c_dati and c_dati.get("title") == "Alexa" and [m["role"] for m in messaggi] =
 r = gestisci(richiesta(gettone=g2["access_token"], domanda="e dopodomani?"))
 ok(r["sessionAttributes"]["conv"] == conv and VISTO["domande"][-1][4] == 2 and r["response"]["shouldEndSession"],
    "domanda secca poco dopo: stessa chat (Jack ricorda), e Alexa chiude")
+ok(VISTO["riservata"] is False, "una chat come le altre")
+storage.salva_messaggio(conv, "assistant", "La posta dice che il pacco arriva martedì.", None, {"azioni": ["posta_leggi"], "riservato": True})
+gestisci(richiesta(gettone=g2["access_token"], domanda="e chi lo consegna?"))
+ok(VISTO["riservata"] is True, "dopo una mail letta la chat e' riservata: solo le AI che non addestrano coi testi")
 r = gestisci(richiesta(gettone=g2["access_token"], domanda="ciao", attributi={"conv": "conv-di-qualcun-altro"}))
 ok(r["sessionAttributes"]["conv"] == conv, "una chat che non e' di Ada non si usa mai")
 ok("A presto" in parla(gestisci(richiesta(gettone=g2["access_token"], intento="AMAZON.StopIntent"))), "Stop: saluta e chiude")

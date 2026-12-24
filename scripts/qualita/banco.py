@@ -87,12 +87,25 @@ def _domanda(r: dict) -> Domanda:
 NOTA: contextvars.ContextVar[dict | None] = contextvars.ContextVar("nota_della_domanda", default=None)
 
 
+def _schede(jack, messaggio) -> list[str]:
+    """I titoli delle voci del manuale che Jack aveva accanto alla domanda: per capire se un errore e' della scheda, di chi l'ha scelta o di chi risponde."""
+    if not isinstance(messaggio, str) or "[Dal manuale di Jack" not in messaggio:
+        return []
+    return [v["nome"] for _, v in jack.ai_router.manuale._carica().voci if f"\n- {v['nome']}: " in messaggio]
+
+
 def aggancia(jack, fisso=None) -> None:
     """Prende nota di quello che succede dentro Jack mentre risponde. fisso(messages, model, tools): risponde sempre lui, al
     posto delle AI che Jack sceglierebbe; istruzioni, strumenti e controlli restano quelli di Jack. Il revisore e la seconda
     soluzione delle domande difficili invece si spengono: sono un'altra AI, e il voto sarebbe di tutte e due."""
     r = jack.ai_router
     vera, risposto, voce, rivede = r._chiama_con_riserve_subito, r._ha_risposto, jack.voce_veloce.rispondi, r._secondo_parere
+    cerca_da_se = getattr(r, "_parti_a_cercare", None)
+
+    def parte(cerca, *a, **k):
+        if (nota := NOTA.get()) is not None:
+            nota["cercato"] = cerca.testo
+        return cerca_da_se(cerca, *a, **k)
 
     def ha_risposto(servizio: str, modello: str) -> None:
         risposto(servizio, modello)
@@ -105,6 +118,7 @@ def aggancia(jack, fisso=None) -> None:
             if fisso:
                 raise r.AIRouterError("Nell'esame di un'AI sola le altre non rispondono.")
             return await vera(messages, model, tools)
+        nota["schede"] = nota.get("schede") or _schede(jack, next((m["content"] for m in reversed(messages) if m.get("role") == "user"), ""))
         dati = await (fisso or vera)(messages, model, tools)
         msg = dati["choices"][0]["message"]
         nota["chiamate"] += 1
@@ -117,6 +131,7 @@ def aggancia(jack, fisso=None) -> None:
         testo = None if fisso else await voce(*a, **k)
         if testo and (nota := NOTA.get()) is not None:
             nota["chi"].append("groq/voce veloce")
+            nota["schede"] = _schede(jack, k.get("nota"))
             nota["chiamate"] += 1
         return testo
 
@@ -124,14 +139,31 @@ def aggancia(jack, fisso=None) -> None:
         corretto = testo if fisso else await rivede(stato, testo)
         if corretto != testo and (nota := NOTA.get()) is not None:
             nota["chi"].append("revisore")
+            nota["bozza"] = testo  # com'era prima: per vedere se il revisore aiuta o peggiora
         return corretto
 
-    async def nessuna_soluzione(domanda):
+    async def nessuna_soluzione(*_):
         return ""
 
     r._ha_risposto, r._chiama_con_riserve_subito, r._secondo_parere, jack.voce_veloce.rispondi = ha_risposto, chiama, revisore, a_voce
+    if cerca_da_se:
+        r._parti_a_cercare = parte
     if fisso:
         r._soluzione_indipendente = nessuna_soluzione
+
+
+def tetti(jack, scritto: str) -> None:
+    """«cloudflare=60,groq=30»: dopo tante risposte quel servizio per l'esame e' finito, e il resto della giornata resta a chi usa Jack."""
+    limiti = {s.strip(): int(n) for s, _, n in (x.partition("=") for x in scritto.split(",") if x.strip())}
+    q, vera, dati = jack.quote_ai, jack.quote_ai.conta, dict.fromkeys(limiti, 0)
+
+    def conta(servizio: str) -> None:
+        vera(servizio)
+        if servizio in dati:
+            dati[servizio] += 1
+            if dati[servizio] >= limiti[servizio]:
+                q.riposa(servizio, None, 24 * 3600, "tetto dell'esame")
+    q.conta = conta
 
 
 def un_cervello(jack, scritto: str):
@@ -176,6 +208,7 @@ async def chiedi(jack, d: Domanda) -> dict:
         jack.ai_router._EVENTI.set(evento)
         esito = await asyncio.wait_for(jack.ai_router.chat_completion(
             storia, d.testo, username=utente, conv_id_corrente=chat, vocale=d.vocale), ATTESA)
+        nota["rileggi"] = esito.get("rileggi")
         return esito["reply"] or ""
 
     r: dict = {"id": d.id, "alle": datetime.now(mondo.ITALIA).isoformat(timespec="seconds"), "risposta": "", "errore": ""}
@@ -185,7 +218,9 @@ async def chiedi(jack, d: Domanda) -> dict:
         r["errore"] = f"{type(exc).__name__}: {exc}"[:200]
     r.update(secondi=round(time.perf_counter() - inizio, 1), primo_testo=round(primo[0], 1) if primo else None,
              chi=list(dict.fromkeys(nota["chi"])), strumenti=list(dict.fromkeys(nota["strumenti"])),
-             chiamate=nota["chiamate"], letti=nota["letti"], scritti=nota["scritti"], voti={})
+             chiamate=nota["chiamate"], letti=nota["letti"], scritti=nota["scritti"], voti={}, **{k: nota[k] for k in ("bozza", "schede", "cercato") if nota.get(k)})
+    if caso := nota.get("rileggi"):  # nell'app adesso partirebbe la rilettura: qui la fa «grande.py rileggi»
+        r["rileggi"] = {**caso, "adesso": caso["adesso"].isoformat(timespec="seconds")}
     # Quello che Jack finisce dopo aver risposto (un ricordo da salvare...) non deve rubare tempo alla domanda dopo.
     if dopo := asyncio.all_tasks() - {asyncio.current_task()}:
         _, restano = await asyncio.wait(dopo, timeout=20)

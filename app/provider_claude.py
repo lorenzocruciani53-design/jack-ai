@@ -85,7 +85,7 @@ def _allarme_spesa(soglia: float, dollari: float) -> None:
     """Dal thread del salvataggio: un'email (se l'invio e' attivo e c'e' a chi mandarla)."""
     import asyncio
 
-    from . import email_sender
+    from . import email_limiti, email_sender
     destinatario = config.SEGNALAZIONI_EMAIL
     print(f"[claude] spesa del mese: {dollari:.2f} $ su {tetto_mese():.0f} $ ({int(soglia * 100)}%)", file=sys.stderr)
     if not destinatario or not email_sender.servizio_configurato():
@@ -94,7 +94,8 @@ def _allarme_spesa(soglia: float, dollari: float) -> None:
              f"del tetto ({tetto_mese():.0f} $, CLAUDE_TETTO_MESE su Render)."
              + (" Da adesso Jack usa solo i modelli gratuiti fino al mese prossimo." if soglia >= 1 else ""))
     try:
-        asyncio.run(email_sender.invia_email(destinatario, f"Jack: spesa al {int(soglia * 100)}% del tetto", f"<p>{testo}</p>"))
+        with email_limiti.posto("gestione", destinatario):
+            asyncio.run(email_sender.invia_email(destinatario, f"Jack: spesa al {int(soglia * 100)}% del tetto", f"<p>{testo}</p>"))
     except Exception as exc:  # noqa: BLE001 - un allarme che non parte resta nei log
         print(f"[claude] allarme spesa non inviato: {exc!r}", file=sys.stderr)
 

@@ -44,9 +44,11 @@ s["settimana_usati"] = plus["settimana"] // 2
 d = {crediti._CHIAVE: s}
 s2 = crediti._stato(d, "gratis")
 chk("meta' Plus usato -> meta' Gratis, non Gratis finito", abs(s2["settimana_usati"] - gratis["settimana"] / 2) <= 1, s2["settimana_usati"])
-d = {crediti._CHIAVE: s2}
+d = {crediti._CHIAVE: s2, "_abbonamento": {"id": "sub_1", "piano": "pro", "stato": "active", "fine": "2099-01-01T00:00:00+00:00"}}
 s3 = crediti._stato(d, "pro")
-chk("salendo di piano i numeri restano (piu' spazio vero)", s3["settimana_usati"] == s2["settimana_usati"])
+chk("abbonandosi dopo i numeri restano (piu' spazio vero)", s3["settimana_usati"] == s2["settimana_usati"])
+s4 = crediti._stato({crediti._CHIAVE: s2}, "plus")
+chk("risalendo senza un pagamento nuovo torna l'uso di prima (test_giri_di_piano)", s4["settimana_usati"] == s["settimana_usati"])
 
 # Il ragionamento profondo parte solo se i crediti che restano bastano anche nel caso peggiore.
 import asyncio

@@ -22,7 +22,7 @@ import unicodedata
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
-from . import config, credito, crediti, diretta, piani, preferenze, siti, tentativi
+from . import config, credito, crediti, diretta, piani, preferenze, pubblicate, siti, tentativi, users
 from .lingue import di, tr
 from .opere import ErroreOpera, cambia, leggi
 
@@ -39,11 +39,6 @@ _VISITE: dict[str, int] = {}               # ancora da salvare
 _VISTI: dict = {"giorno": "", "chi": set()}
 
 _RISERVATI = {"jack", "api", "app", "static", "admin", "login", "chat", "code", "team", "aiuto", "assistenza", "supporto", "privacy", "termini"}
-# Un sito vivo raccoglie nomi e telefoni: non puo' presentarsi come una banca, un ente o un marchio che non e' dell'utente.
-_FINGE = re.compile(
-    r"\b(?:inps|inail|agenzia delle entrate|poste ?italiane|poste ?pay|spid|pago ?pa|carabinieri|polizia|questura|guardia di finanza|ministero|prefettura|"
-    r"intesa ?san ?paolo|unicredit|banco bpm|bper|monte dei paschi|fineco|mediolanum|ing direct|banca d.?italia|revolut|paypal|satispay|nexi|"
-    r"mastercard|american express|binance|coinbase|amazon|netflix|facebook|instagram|whatsapp|tiktok|microsoft|google|icloud|dhl|bartolini|fedex)\b", re.I)
 _CHIEDE_SEGRETI = re.compile(r"\b(?:password|codice otp|pin della carta|numero (?:della|di) carta|cvv|credenziali|seed phrase|home banking)\b", re.I)
 _CONTATTO = re.compile(r"(?:\d\D{0,2}){6,}|[^\s@]+@[^\s@]+\.[^\s@]+")
 
@@ -119,7 +114,7 @@ def _controlla(c: dict) -> None:
     dati = c.get("dati") or {}
     if any(s["t"] == "modulo" for s in c["sezioni"]) and not (dati.get("telefono") or dati.get("email")):
         raise ErroreOpera("Prima mi serve un telefono o una email: chi ti scrive deve sapere come trovarti.", serve="telefono")
-    if _FINGE.search(f"{c['nome']} {c['titolo']}") or _CHIEDE_SEGRETI.search(str(c["sezioni"])):
+    if pubblicate.FINGE.search(f"{c['nome']} {c['titolo']}") or _CHIEDE_SEGRETI.search(str(c["sezioni"])):
         raise ErroreOpera("Questo non lo posso mettere online: sembra il sito di una banca, di un ente o di un marchio famoso.")
 
 
@@ -130,6 +125,8 @@ async def accendi(username: str, id: str) -> dict:
     c, slug, ora = o.get("p") or o["c"], o.get("vivo") or "", time.time()
     _controlla(c)
     v = (await asyncio.to_thread(_indice)).get(slug) if slug else None
+    if v and v.get("tolto"):
+        raise ErroreOpera("Questo sito l'ha spento chi gestisce Jack, dopo una segnalazione. Se pensi a un errore, scrivici da Assistenza.")
     if v and v["fino"] <= ora:  # il mese era finito: ne comincia uno nuovo
         if await asyncio.to_thread(_come, username, slug) == "paga":
             esito = await credito.con(credito.spendi, username, f"{slug}-{int(ora)}", "vivo", c["nome"])
@@ -155,6 +152,24 @@ async def spegni(username: str, id: str) -> dict:
         raise ErroreOpera("Questo lavoro non c'è più.")
     await asyncio.to_thread(_segna, o["vivo"], acceso=False)
     return o
+
+
+def di_chi(slug: str) -> str:
+    return (_indice().get(slug) or {}).get("u") or ""
+
+
+def togli(username: str, slug: str) -> bool:
+    """Chi gestisce Jack toglie un sito segnalato: si spegne e il suo padrone non lo puo' riaccendere. Le richieste gia' arrivate restano sue."""
+    if di_chi(slug) != username:
+        return False
+    _segna(slug, acceso=False, tolto=True)
+    return True
+
+
+def _acceso(slug: str) -> dict | None:
+    """Il sito, se si puo' aprire: acceso, e di un account che non e' sospeso."""
+    v = _indice().get(slug)
+    return v if v and v["acceso"] and not users.bloccato_da_poco(v["u"]) else None
 
 
 def aggiorna(username: str, o: dict) -> None:
@@ -225,9 +240,9 @@ def elimina_tutti(username: str) -> None:
 def pagina(slug: str) -> tuple[str, str] | None:
     """(la pagina, di chi e') di un sito acceso, o None."""
     if slug in _PAGINE:
-        return _PAGINE[slug]
-    v = _indice().get(slug)
-    c = preferenze.interni(_riga(slug)).get("_c") if v and v["acceso"] else None
+        return None if users.bloccato_da_poco(_PAGINE[slug][1]) else _PAGINE[slug]
+    v = _acceso(slug)
+    c = preferenze.interni(_riga(slug)).get("_c") if v else None
     if not c:
         return None
     stile = preferenze.interni(_riga(slug)).get("_stile") or c["stili"][0]
@@ -297,8 +312,8 @@ def _arrivi(riga: dict) -> list[dict]:
 
 def ricevi(slug: str, dati: dict, impronta: str) -> str:
     """Il modulo di un sito vivo. Ritorna il grazie da mostrare, nella lingua del sito."""
-    v = _indice().get(slug)
-    c = preferenze.interni(_riga(slug)).get("_c") if v and v["acceso"] else None
+    v = _acceso(slug)
+    c = preferenze.interni(_riga(slug)).get("_c") if v else None
     m = next((s for s in c["sezioni"] if s["t"] == "modulo"), None) if c else None
     if not m:
         raise ErroreOpera("Questo sito adesso è spento.")

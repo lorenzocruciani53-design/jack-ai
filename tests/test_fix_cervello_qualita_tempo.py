@@ -156,7 +156,7 @@ ver(isinstance(esito, dict) and esito["reply"] == "Fa 4." and len(fatti) == 3 an
     "20 minuti di lavoro vero (3 giri che rispondono): nessun taglio", repr(esito), fatti, passati)
 
 # ------------------------------------------------------------------ 4. Il tetto vale per tutta la risposta, non per giro
-esito, fatti, _ = asyncio.run(chiedi("quanto fa 2+2?", [
+esito, fatti, _ = asyncio.run(chiedi("quanto fa 2+2? usa la calcolatrice", [
     ("lento", 100), ("ok", 1, con_strumento("calcola", {"espressione": "2+2"})),   # primo giro: 100 secondi persi
     ("lento", 100), ("ok", 1, finale("Fa 4.")),                                    # secondo giro: altri 100
 ]))

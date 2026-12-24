@@ -30,13 +30,14 @@ import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 
-from firma_android import CHIAVI, RADICE, git, scarica, spingi
+from cassaforte import apri
+from firma_android import RADICE, git, scarica, spingi
 
 sys.path.insert(0, str(RADICE / "desktop"))
 from firma_aggiornamento import messaggio  # noqa: E402 - la frase che si firma: la stessa che controllano i PC
 
 DEPOSITO = "lorenzocruciani53-design/jack-ai"
-CHIAVE = CHIAVI / "jack-aggiornamenti-firma.pem"
+CHIAVE = "jack-aggiornamenti-firma.pem"  # nella cassaforte di questo PC (scripts/cassaforte.py)
 RAMO = "aggiornamenti-firmati"
 FLUSSO = ".github/workflows/pubblica-aggiornamenti-firmati.yml"
 # rilascio, pacchetto, file che dice ai PC qual e' l'ultima versione
@@ -158,7 +159,7 @@ def firma_uno(privata, pubblicati: dict, nome: str, file_versione: str, cartella
 
 
 def main() -> int:
-    privata = serialization.load_pem_private_key(CHIAVE.read_bytes(), password=None)
+    privata = serialization.load_pem_private_key(apri(CHIAVE), password=None)
     if base64.b64encode(privata.public_key().public_bytes_raw()).decode() != chiave_dei_pc():
         sys.exit("La chiave in Jack-chiavi non e' quella che i Jack installati si aspettano: mi fermo.")
     git("fetch", "-q", "origin")

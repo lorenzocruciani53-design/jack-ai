@@ -53,7 +53,8 @@ Rules:
 - «Jack» is the name of the assistant (a he, not an it): always written «Jack», in Latin letters, whatever the alphabet.
 - «da 49 €» is a starting price: always keep the word for "from".
 - Keep symbols, emoji, punctuation like «» › · … and leading/trailing spaces as in the original.
-- If a text is not Italian or is code, return it unchanged."""
+- If a text is not Italian or is code, return it unchanged.
+- Before answering, check the spelling and the grammar of every word: it must read as if a native speaker had written it."""
 
 
 # Con che parola si parla a chi usa Jack, sempre quella: il 22/12/2026 in una decina di lingue meta' delle frasi dava del tu e
@@ -123,7 +124,7 @@ NOTE = {
     "Perfetto, continuo così.": _QUALITA + "Jack, when the user picks the quality he is already using: «Perfect, I'll carry on like this».",
     "Va bene, cambio da qui in poi.": _QUALITA + "Jack, when the user picks another quality: «OK, I'll switch from here on».",
     "Avevo già finito: è rimasta quella di prima.": _QUALITA + "Jack, when the answer comes too late: «I had already finished: the quality stayed as it was».",
-    # Le pagine «sei stato tu?» e le schede «Jack vuole…» (23/12/2026): da qui dipende chi entra e che cosa parte.
+    # Le pagine «sei stato tu?» e gli avvisi delle schede (23/12/2026): da qui dipende chi entra e che cosa parte.
     "Sei stato tu a creare questo account?": _SEI_TU + "«Was it you who created this account?»",
     "Sei entrato tu?": _SEI_TU + "Someone signed in: «Was it you who signed in?» It is about signing in to an account, not about entering a place.",
     "Vuoi usare questa email per Jack?": _SEI_TU + "«Do you want to use this email address for Jack?»",
@@ -302,6 +303,166 @@ NOTE = {
     "Tocca per mandare subito": "Under the sphere while Jack listens: «Tap to send now» (send what you said without waiting).",
     "Tocca per sentire Jack": "The phone blocked the sound: «Tap to hear Jack».",
     "In pausa: tocca per riprendere": "Jack's voice was paused by the phone: «Paused: tap to resume».",
+}
+
+# Le domande di Jack prima di fare una cosa (app/domande.py), le stesse dette mentre la fa e la scheda sullo schermo del PC (app/cornice.py).
+# Il senso in inglese, una per una: da sole «Blocco {}?», «Programma» e «Lancio le prove» si capiscono male.
+_NOMI = ("{0} and {1} become names that never change their ending: if this language has cases, put a word like «computer», «file», «program» or "
+         "«contact» before the name, so that the sentence is correct with the name in its basic form. ")
+_QUANTI = ("{0} is a number, 2 or more: if the noun changes with the number in this language, write it so that every number fits, like "
+           "«Delete chats ({0})?».")
+_MINUTI = "{0} is a number, 2 or more: if the noun changes with the number in this language, use the abbreviation, like «min»."
+_CHIEDE = ("Title of a small card: Jack is about to do this and asks for the OK first. One short, natural question, the shortest a native app would use "
+           "here (like «Update Firefox on PC1?»), built the same way in ALL these questions. ")
+_FA = "What Jack is doing right now, the same person, tense and form as «Apro {}» = «<<Apro {}>>» and «Guardo lo schermo» = «<<Guardo lo schermo>>». "
+_SI = ("Button under Jack's question: the user tells him to go ahead. One verb, the same form as the buttons «Aggiorna» = «<<Aggiorna>>» and "
+       "«Elimina» = «<<Elimina>>». Here: ")
+_RISCHIO = "One line of warning under Jack's question, before the user says yes: "
+_PC = "On a small card in the corner of the computer's screen while Jack is using it. "
+_COMPUTER, _FILE = "{0} is the name of a computer.", "{0} is the name of a file."
+NOTE |= {f + "?": _CHIEDE + _NOMI + e for f, e in {
+    "Eseguo questo comando su {}": "«Run this command on {0}?» " + _COMPUTER,
+    "Aggiorno {} su {}": "«Update {0} on {1}?» {0} is a program, {1} the name of a computer.",
+    "Aggiorno tutti i programmi su {}": "«Update all the programs on {0}?» " + _COMPUTER,
+    "Installo {} su {}": "«Install {0} on {1}?» {0} is a program that isn't there yet, {1} the name of a computer.",
+    "Installo quello che serve al progetto": "«Install what the project needs?» A software project.",
+    "Disinstallo {} da {}": "«Uninstall {0} from {1}?» {0} is a program, {1} the name of a computer.",
+    "Elimino {} da {}": "«Delete {0} from {1}?» {0} is a file, {1} the name of a computer.",
+    "Elimino la cartella {} da {}": "«Delete the folder {0} from {1}?» {1} is the name of a computer.",
+    "Creo la cartella {} su {}": "«Create the folder {0} on {1}?» {1} is the name of a computer.",
+    "Copio {} in {}": "«Copy {0} to {1}?» {0} is a file, {1} a folder.",
+    "Sposto {} in {}": "«Move {0} to {1}?» {0} is a file, {1} a folder.",
+    "Rinomino {} in {}": "«Rename {0} to {1}?» {0} is the old name of a file, {1} the new one.",
+    "Apro {} su {}": "«Open {0} on {1}?» {0} is a program, a file or a folder, {1} the name of a computer.",
+    "Apro questo su {}": "«Open this on {0}?» " + _COMPUTER,
+    "Chiudo {} su {}": "«Close {0} on {1}?» {0} is a program, {1} the name of a computer.",
+    "Avvio {} su {}": "«Start {0} on {1}?» {0} is a program, {1} the name of a computer.",
+    "Avvio questo programma su {}": "«Start this program on {0}?» " + _COMPUTER,
+    "Avvio il progetto su {}": "«Start the project on {0}?» To run a software project. " + _COMPUTER,
+    "Lancio le prove del progetto": "«Run the project's tests?» Software tests.",
+    "Salvo le modifiche del progetto con git": "«Save the project's changes with git?» «git» is the name of a tool: never translate it.",
+    "Mando online le modifiche del progetto": "«Send the project's changes online?» To upload them to the internet.",
+    "Premo questi tasti su {}": "«Press these keys on {0}?» The keys of the keyboard. " + _COMPUTER,
+    "Incollo gli appunti nel terminale di {}": "«Paste the clipboard into the terminal of {0}?» «appunti» is what was copied, never notes. " + _COMPUTER,
+    "Spengo {}": "«Shut down {0}?» " + _COMPUTER,
+    "Riavvio {}": "«Restart {0}?» " + _COMPUTER,
+    "Controllo i file di Windows su {}": "«Check the Windows files on {0}?» To see whether the system files are damaged. " + _COMPUTER,
+    "Controllo il disco di {}": "«Check the disk of {0}?» " + _COMPUTER,
+    "Cambio questa impostazione su {}": "«Change this setting on {0}?» " + _COMPUTER,
+    "Metto la luminosità di {} al {}%": "«Set the brightness of {0} to {1}%?» " + _COMPUTER,
+    "Metto il volume di {} al {}%": "«Set the volume of {0} to {1}%?» " + _COMPUTER,
+    "Tolgo l'audio a {}": "«Mute {0}?» To switch its sound off. " + _COMPUTER,
+    "Riaccendo l'audio di {}": "«Unmute {0}?» To switch its sound back on. " + _COMPUTER,
+    "Blocco {}": "«Lock {0}?» To lock the computer, so that it asks for the password; never to block or stop it. " + _COMPUTER,
+    "Spengo lo schermo di {}": "«Turn off the screen of {0}?» " + _COMPUTER,
+    "Posso usare mouse e tastiera di {}": "«Can I use the mouse and keyboard of {0}?» " + _COMPUTER,
+    "Posso usare mouse e tastiera di PC1": "«Can I use the mouse and keyboard of PC1?» PC1 is the name of a computer.",
+    "Accendo {}": "«Turn on {0}?» " + _COMPUTER,
+    "Cambio questo file": "«Change this file?»",
+    "Scrivo il file {}": "«Write the file {0}?» " + _FILE,
+    "Scrivo il file Preventivo-Rossi.pdf": "«Write the file Preventivo-Rossi.pdf?» Keep the file name as it is.",
+    "Modifico il file {}": "«Edit the file {0}?» " + _FILE,
+    "Elimino il file {}": "«Delete the file {0}?» " + _FILE,
+    "Riporto {} com'era prima": "«Put {0} back the way it was?» To undo the changes to a file. " + _FILE,
+    "Mando questo messaggio": "«Send this message?»",
+    "Mando questo a {}": "«Send this to {0}?» {0} is who receives it: a person's name, a phone number or an email address.",
+    "Mando questo a Mario Rossi": "«Send this to Mario Rossi?» A person's name.",
+    "Creo questo foglio": "«Create this spreadsheet?»",
+    "Creo questo documento": "«Create this document?»",
+    "Aggiungo questo al calendario": "«Add this to the calendar?»",
+    "Creo questa playlist": "«Create this playlist?»",
+    "Aggiungo questo alle cose da fare": "«Add this to the to-do list?»",
+    "Segno questa cosa come fatta": "«Mark this as done?» Something on the to-do list.",
+    "Scrivo questa pagina": "«Write this page?»",
+    "Posso usare {} di {}": "«Can I use {0} from {1}?» {0} is the name of a function, {1} the name of an app.",
+    "Posso usare quest'app": "«Can I use this app?»",
+    "Elimino questa chat": "«Delete this chat?»",
+    "Elimino {} chat": "«Delete {0} chats?» " + _QUANTI,
+    "Elimino {} sessioni di Jack Code": "«Delete {0} Jack Code sessions?» " + _QUANTI,
+    "Elimino {} chat con «{}» nel titolo": "«Delete {0} chats with «{1}» in the title?» " + _QUANTI,
+    "Creo questo promemoria": "«Create this reminder?»",
+    "Elimino questo promemoria": "«Delete this reminder?»",
+    "Programmo questa chiamata per te": "«Schedule this call for you?» Jack will phone the user at a set time.",
+    "Pubblico questa pagina su internet": "«Publish this page on the internet?»",
+    "Tolgo questa tua app da internet": "«Take this app of yours off the internet?»",
+    "Scrivo questo nel Team": "«Write this in the Team?» In the group chat of the user's Team.",
+    "Cambio le schede del Team": "«Change the Team's cards?» The cards of the jobs on the Team's board.",
+    "Creo questo documento nel Team": "«Create this document in the Team?»",
+    "Scrivo questo nel tuo registro": "«Write this in your log?»",
+    "Tolgo questa voce dal tuo registro": "«Remove this entry from your log?»",
+    "Archivio queste chat": "«Archive these chats?»",
+    "Segno dove sta questa cosa": "«Note down where this thing is?» So that the user can find it again.",
+    "Tolgo questa cosa segnata": "«Remove this note?» Where a thing was, noted down earlier.",
+    "Creo queste schede per studiare": "«Create these flashcards?» To study with.",
+    "Cambio l'ora del ripasso": "«Change the time of your review?» The daily study review.",
+    "Scrivo questo nel tuo diario": "«Write this in your diary?»",
+    "Fermo questo lavoro": "«Stop this job?» Something Jack is doing in the background.",
+    "Apro questo indirizzo sul PC": "«Open this address on the PC?» A web address.",
+}.items()}
+# Le stesse cose dette mentre le fa (BREVI): senza punto interrogativo, nella forma di «Apro {}».
+NOTE |= {f: _FA + _NOMI + NOTE[f + "?"].split(_NOMI)[1].replace("?»", "»") + " (Here he is already doing it: not a question.)" for f in (
+    "Aggiorno {} su {}", "Aggiorno tutti i programmi su {}", "Installo {} su {}", "Installo quello che serve al progetto", "Disinstallo {} da {}",
+    "Elimino {} da {}", "Elimino la cartella {} da {}", "Creo la cartella {} su {}", "Copio {} in {}", "Sposto {} in {}", "Rinomino {} in {}",
+    "Apro {} su {}", "Chiudo {} su {}", "Avvio {} su {}", "Avvio il progetto su {}", "Lancio le prove del progetto",
+    "Salvo le modifiche del progetto con git", "Mando online le modifiche del progetto", "Spengo {}", "Riavvio {}",
+    "Controllo i file di Windows su {}", "Controllo il disco di {}")}
+NOTE |= {b: _SI + e for b, e in {
+    "Installa": "«Install» a program.", "Disinstalla": "«Uninstall» a program.", "Lancia": "«Run» the tests of a software project (never «throw»).",
+    "Premi": "«Press» some keys of the keyboard.", "Incolla": "«Paste» (what was copied).", "Riavvia": "«Restart» the computer.",
+    "Riaccendi": "«Unmute»: switch the sound back on.", "Blocca": "«Lock» the computer, so that it asks for the password.",
+    "Programma": "«Schedule» a phone call: a verb, never a program.", "Pubblica": "«Publish» a page on the internet."}.items()}
+NOTE |= {r: _RISCHIO + e for r, e in {
+    "Non va nel Cestino: poi non si può recuperare.": "«It doesn't go to the Recycle Bin: you can't get it back afterwards.» A file is about to be deleted. "
+                                                      "Use the name that Windows gives to its Recycle Bin in this language.",
+    "Quello che non hai salvato si può perdere.": "«Anything you haven't saved may be lost.»",
+    "Le modifiche escono dal tuo PC.": "«The changes leave your PC.» They are uploaded to the internet.",
+    "Può durare parecchi minuti.": "«It can take several minutes.»",
+    "Eliminata, non si può più recuperare.": "«Once deleted, it can't be recovered.» One chat (feminine in Italian)."}.items()}
+NOTE |= {f: _PC + e for f, e in {
+    "Per fermare Jack premi Esc": "«To stop Jack, press Esc»: the Esc key of the keyboard.",
+    "Ferma Jack · anche con Esc": "Shown next to the stop button: «Stop Jack · Esc works too». «Ferma» is a command to the computer, like «Stop».",
+    "Non tocco più niente": "Jack speaking, after the user has stopped him: «I won't touch anything else».",
+    "{} passaggi in {}": "When he has finished: «{0} steps in {1}». {1} is a length of time like «2 min 10 s». {0} is a number: if the noun changes with the number in this "
+                          "language, write it so that every number fits, like «Steps: {0}, in {1}».",
+    "Ci ho messo {}": "Jack speaking, when he has finished: «It took me {0}». {0} is a length of time like «2 min 10 s».",
+    "Il mouse è tuo": "The user has moved the mouse, so Jack lets go of it for a while: «The mouse is yours».",
+    "Riparto tra {} s": "Jack speaking, waiting while the user moves the mouse: «I'll carry on in {0} s». {0} is a number of seconds.",
+    "Schermo in diretta": "The user is watching this computer's screen from the phone: «Live screen».",
+    "Si vede sul tuo telefono": "This computer's screen: «It's showing on your phone».",
+    "Diretta finita": "The computer's screen is no longer shown on the phone: «Live view ended».",
+    "Lo schermo non si vede più": "«The screen isn't being shown any more» (on the phone).",
+    "manca meno di un minuto": "How long the job still takes, in lower case: «less than a minute left».",
+    "manca circa un minuto": "How long the job still takes, in lower case: «about a minute left».",
+    "manca circa {} minuti": "How long the job still takes, in lower case: «about {0} minutes left». " + _MINUTI,
+    "Ultimi ritocchi": "The last bit of a drawing: «Finishing touches».",
+    "Colore {} di {}": "Jack paints one colour at a time: «Colour {0} of {1}». Both are numbers."}.items()}
+NOTE |= {f: _FA + e for f, e in {
+    "Apro Paint": "«Opening Paint». Paint is the Windows program: never translate its name.", "Apro la pagina": "«Opening the page»: a web page.",
+    "Aspetto un attimo": "«Waiting a moment».", "Porto davanti {}": "«Bringing {0} to the front». {0} is the name of a window.",
+    "Clicco": "«Clicking».", "Clicco {}": "«Clicking {0}». {0} is the name of a button.", "Scorro in su": "«Scrolling up».",
+    "Scorro in giù": "«Scrolling down».", "Leggo i pulsanti": "«Reading the buttons» (on the screen).",
+    "Disegno in Paint": "«Drawing in Paint»: a verb, he is drawing; never the noun «a drawing». Paint is the Windows program: never translate its name.",
+    "Lavoro sul PC": "«Working on the PC»: a verb, never the noun «work».", "Faccio l'abbozzo": "«Making the rough sketch» of a drawing.",
+    "Guardo i particolari della foto": "«Looking at the details of the photo».", "Dipingo i particolari": "«Painting the details».",
+    "Cambio la qualità": "«Changing the quality» of the drawing he is making."}.items()}
+# Le spiegazioni che nominano la scheda: «scheda» da sola diventa una linguetta del browser.
+NOTE |= dict.fromkeys((
+    "Chiedigli cose da fare sullo schermo («apri Excel e…»): guarda, clicca e scrive. Una scheda in alto a destra ti dice cosa sta facendo, e lo fermi quando vuoi: col suo pulsante o con Esc.",
+    "Da sapere sul Mac: quando Jack usa mouse e tastiera, o quando guardi lo schermo dal telefono, sul Mac non compaiono ancora la scheda in alto a destra, il pulsante per fermarlo e l'icona vicino all'orologio che ci sono su Windows. Per fermare Jack porta il puntatore nell'angolo in alto a sinistra dello schermo, oppure tocca Stop in chat.",
+    "Quando Jack usa mouse e tastiera, su Windows una scheda in alto a destra ti dice cosa sta facendo. Lo fermi quando vuoi: col suo pulsante, con Esc, o dal telefono con Stop.",
+    "Sul PC premi Esc, o il pulsante nella scheda in alto a destra. Dal telefono tocca Stop.",
+), "«la scheda in alto a destra» is a small card that Jack shows in the top right corner of the computer's screen: never a tab of the browser, never a sheet.")
+NOTE |= {
+    "Posso andare avanti?": "Jack asks the user before he goes on with a job: «Can I go ahead?».",
+    "PC1 · Documenti › Lavori": "Where a file is: the computer PC1, then the folders «Documents» › «Jobs». Keep «PC1 · » and the arrow.",
+    "Cerca per nome, email o link di una pagina": "Hint inside a search box, for who runs Jack: «Search by name, email or a page's link».",
+    "Pagine online": "Title of a list: the web pages that users have published: «Online pages».",
+    "Togliere «{}»?": "Title of a card that asks for confirmation: «Remove «{0}»?» {0} is the title of a page, taken off the internet.",
+    "Non potrà più entrare finché non lo riattivi, ed esce subito da tutti i dispositivi. Le sue pagine e le chat che ha condiviso non si aprono più. I suoi dati restano.":
+        "To who runs Jack, before suspending somebody's account: «They won't be able to sign in until you reactivate them, and they are signed out of all "
+        "devices right away. Their pages and the chats they shared no longer open. Their data stays.»",
+    "Questo sito l'ha spento chi gestisce Jack, dopo una segnalazione. Se pensi a un errore, scrivici da Assistenza.":
+        "To the owner of a website: «Whoever runs Jack has taken this site offline, after a report. If you think it's a mistake, write to us from Support.»",
 }
 
 
@@ -530,16 +691,13 @@ def _nomi_sullo_schermo(frase: str, fatte: dict[str, str]) -> str:
     return "Names already on screen, write them exactly like this: " + ", ".join(detti) + "." if detti else ""
 
 
-_CON = "Title of a card that asks permission. The name of an app comes right after it, in bold: «Jack wants to create a sheet with» + «Google Sheets»."
-
-
 def _note(frasi: dict[str, str], fatte: dict[str, str]) -> dict[str, str]:
     """Le note per le frasi di una richiesta ({id: frase}): cosa vuol dire (con dentro lo slogan come lo dice gia' quella
     lingua) e i nomi dei pulsanti che la frase cita."""
-    slogan = {"Tu vivi.": "You live.", "Jack lavora.": "Jack works."}
+    di_scorta = {"Tu vivi.": "You live.", "Jack lavora.": "Jack works."}
     # Il piano gratuito ha un nome solo: il 22/12/2026 era «Gratis», «Free» o tradotto, a seconda della frase.
     piano = lambda f: f"The free plan «Gratis» is called «{fatte['Gratis']}»." if fatte.get("Gratis") and re.search(r"\bGratis\b", f) and f != "Gratis" else ""  # noqa: E731
-    note = {i: " ".join(filter(None, (re.sub(r"<<(.+?)>>", lambda m: fatte.get(m[1], slogan[m[1]]), NOTE.get(f, "") or (_CON if re.fullmatch("Jack vuole .+ con", f) else "")),
+    note = {i: " ".join(filter(None, (re.sub(r"<<(.+?)>>", lambda m: fatte.get(m[1]) or di_scorta.get(m[1], m[1]), NOTE.get(f, "")),
                                       _nomi_sullo_schermo(f, fatte), piano(f)))) for i, f in frasi.items()}
     return {i: n for i, n in note.items() if n}
 

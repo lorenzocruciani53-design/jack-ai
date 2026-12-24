@@ -133,7 +133,10 @@ users.registra("vera2", "vera2@example.com", "password123", confermata=True)
 v = entra("vera2@example.com")
 r = v.get("/logout", headers={"sec-fetch-site": "cross-site"})
 chk("un altro sito non fa uscire", r.headers.get("location") == "/chat" and v.get("/api/whoami").status_code == 200)
-r = v.get("/logout", headers={"sec-fetch-site": "same-origin"})
+for cosa in ("image", "iframe", "script", "empty", "audio"):
+    r = v.get("/logout", headers={"sec-fetch-site": "same-origin", "sec-fetch-dest": cosa})
+    chk(f"nemmeno una pagina di Jack con un «{cosa}» che punta li'", r.headers.get("location") == "/chat" and v.get("/api/whoami").status_code == 200)
+r = v.get("/logout", headers={"sec-fetch-site": "same-origin", "sec-fetch-dest": "document"})
 chk("da Jack si esce", r.headers.get("location") == "/")
 
 # ---------------------------------------------------------------- PC collegati

@@ -36,7 +36,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from . import argini, media, preferenze, team_catalogo, users
+from . import argini, email_limiti, media, preferenze, team_catalogo, users
 
 TIPI = ("soci", "azienda")
 RUOLI = {"soci": ("socio", "pagante"), "azienda": ("titolare", "amministratore", "dipendente")}
@@ -384,7 +384,7 @@ def invita(username: str, email: str, ruolo_nuovo: str) -> dict:
         gia = next((i for i in validi if i["email"] == email), None)
         if not gia and len(t["membri"]) + len(validi) >= limite_persone(t):
             raise ValueError("Il Team è pieno per la fascia scelta: per invitare altre persone passate a quella più grande.")
-        if not gia and di_oggi >= INVITI_AL_GIORNO:
+        if not gia and (di_oggi >= INVITI_AL_GIORNO or not email_limiti.c_e("invito", email, username)):
             raise ValueError("Oggi avete già mandato molti inviti: riprova domani.")
         if not gia and a_lui >= INVITI_PER_INDIRIZZO:
             raise ValueError("Avete già invitato questo indirizzo più volte: riprova tra qualche giorno.")
@@ -480,6 +480,7 @@ def rispondi_invito(username: str, tid: str, iid: str, accetta: bool) -> dict | 
                 raise ValueError("Il Team è pieno: l'invito resta valido, chiedi a chi ti ha invitato di passare alla fascia più grande.")
             x["membri"][username] = {"ruolo": attuale["ruolo"], "profilo": "", "permessi": {},
                                      "entrato": _adesso().isoformat()}
+            _posto_di(x, username)
             _annota(x, username, f"è entrato come {NOMI_RUOLI[attuale['ruolo']].lower()}")
         else:
             _annota(x, username, f"ha rifiutato l'invito ({email})")
@@ -524,6 +525,13 @@ def nomina_capo_se_manca(team: dict) -> str:
     return scelto
 
 
+def _posto_di(team: dict, persona: str) -> None:
+    """Entra o esce chi ha un posto potenziato: si segna chi l'ha avuto questa settimana (team_pagamenti.segna_posti)."""
+    if persona in (team.get("potenziati") or []):
+        from . import team_pagamenti  # qui dentro: team_pagamenti usa team
+        team_pagamenti.segna_posti(team)
+
+
 def _togli_membro(tid: str, persona: str, chi: str, cosa: str) -> dict:
     def fai(t):
         if persona not in t["membri"]:
@@ -535,6 +543,7 @@ def _togli_membro(tid: str, persona: str, chi: str, cosa: str) -> dict:
                 raise ValueError("Sei l'ultima persona del Team: per chiuderlo scrivi all'assistenza di Jack.")
         elif not _restano_capi(t, persona):
             raise ValueError("Il Team resterebbe senza " + ("soci." if t["tipo"] == "soci" else "titolare."))
+        _posto_di(t, persona)
         del t["membri"][persona]
         _annota(t, chi, cosa)
     team = cambia(tid, fai)

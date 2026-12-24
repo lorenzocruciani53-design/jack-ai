@@ -6,6 +6,7 @@
 - la firma fissa di Jack (se la CI ha la chiave: JACK_FIRMA e JACK_FIRMA_PASSWORD; se no la si mette a casa, vedi
   scripts/firma_android.py), cosi' ogni APK nuovo si installa sopra quello vecchio invece di chiedere di disinstallarlo;
 - versione-android.json, che la CI pubblica accanto all'APK: il sito lo legge per proporre «Aggiorna»;
+- l'impronta di Gradle, il programma che compila: la compilazione lo scarica da sola, e deve essere proprio quello ufficiale;
 - le notifiche ad app chiusa (Firebase) e «Jack ti chiama» come una chiamata vera (JackMessaggi.java):
   servono mobile/android-extra/google-services.json (dal progetto Firebase di Jack); senza, l'app si compila
   lo stesso, solo senza notifiche ad app chiusa.
@@ -32,6 +33,9 @@ try:
     SERVER = json.loads((MOBILE / "capacitor.config.json").read_text(encoding="utf-8"))["server"]["url"]
 except (OSError, ValueError, KeyError):
     SERVER = "https://jack-ai-eu.onrender.com"
+# Da https://gradle.org/release-checksums/. Se Capacitor ne vuole un altro la compilazione si ferma: si guarda, e si cambia qui.
+GRADLE = "https\\://services.gradle.org/distributions/gradle-8.2.1-all.zip"
+GRADLE_IMPRONTA = "7c3ad722e9b0ce8205b91560fd6ce8296ac3eadf065672242fd73c06b8eeb6ee"
 DENSITA = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 
 
@@ -297,7 +301,19 @@ def firma_a_casa() -> bool:
     return os.environ.get("JACK_FIRMA_A_CASA") == "1"
 
 
+def gradle_ufficiale() -> None:
+    """Con l'impronta scritta accanto all'indirizzo, gradlew non fa partire un Gradle diverso da quello scelto."""
+    scheda = ANDROID.parents[2] / "gradle" / "wrapper" / "gradle-wrapper.properties"
+    testo = scheda.read_text(encoding="utf-8")
+    assert f"distributionUrl={GRADLE}\n" in testo, "Capacitor vuole un altro Gradle: guarda GRADLE in mobile/prepara_android.py"
+    if "distributionSha256Sum" not in testo:
+        testo = testo.replace(f"distributionUrl={GRADLE}\n", f"distributionUrl={GRADLE}\ndistributionSha256Sum={GRADLE_IMPRONTA}\n")
+        scheda.write_text(testo, encoding="utf-8", newline="\n")
+    assert f"distributionSha256Sum={GRADLE_IMPRONTA}\n" in testo, "l'impronta di Gradle non e' quella scelta"
+
+
 def main() -> None:
+    gradle_ufficiale()
     ids = icone()
     versione = versione_icone()
     scrivi_mipmap(ids)

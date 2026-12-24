@@ -21,7 +21,9 @@ import time
 
 import httpx
 
-from app import ai_router as r, campi, config, formato, provider_ai, quote_ai, scelta_ai, storage
+from app import ai_router as r, campi, config, formato, provider_ai, quote_ai, scelta_ai, smista, storage
+
+smista.ACCESO = False  # qui si contano le chiamate all'AI: quella che decide se cercare ha le sue prove (test_smista.py)
 
 ok = True
 
@@ -106,7 +108,8 @@ campi._pesi = veri
 nomi = lambda passi: list(dict.fromkeys(p.cervello for p in passi))
 ver(set(campi.CAMPI) <= set(scelta_ai.CLASSIFICA) and all(n in scelta_ai.CERVELLI for v in (*scelta_ai.CLASSIFICA.values(), scelta_ai.A_FONDO) for n, _ in v),
     "ogni campo ha la sua classifica, con AI che esistono")
-ver(all(len({scelta_ai.CERVELLI[n].dove[0][0] for n, _ in v}) >= 2 for c, v in scelta_ai.CLASSIFICA.items()), "in ogni campo c'e' chi risponde da un altro servizio")
+ver(all(len({scelta_ai.CERVELLI[n].dove[0][0] for n, _ in v}) >= 2 for c, v in scelta_ai.CLASSIFICA.items() if c != scelta_ai.RILEGGE),  # li' non aspetta nessuno
+    "in ogni campo c'e' chi risponde da un altro servizio")
 for c in campi.CAMPI:
     passi = scelta_ai.scaletta(c, riservati=True)
     ver(passi and not any(scelta_ai.CERVELLI[p.cervello].addestra for p in passi), f"dati riservati ({c}): solo chi non addestra", nomi(passi))
@@ -143,6 +146,11 @@ ver(all(p.pensiero != "medio" for p in scelta_ai.scaletta(campi.CONTI) if p.cerv
 ver(scelta_ai.parametri("groq", "openai/gpt-oss-120b", "spento") == {"reasoning_effort": "low"}
     and scelta_ai.parametri("cloudflare", "@cf/google/gemma-4-26b-a4b-it", "spento") == {"chat_template_kwargs": {"enable_thinking": False}}
     and scelta_ai.parametri("nvidia_nim", "nvidia/nemotron-3-ultra-550b-a55b", "medio") == {}, "a ogni servizio si dice quanto pensare, come vuole lui")
+ver(scelta_ai.parametri("cloudflare", "@cf/openai/gpt-oss-120b", "spento").get("max_tokens", 0) >= 4000
+    and "max_tokens" not in scelta_ai.parametri("groq", "openai/gpt-oss-120b", "spento"), "su Cloudflare gpt-oss si tagliava dopo 256 token: gli si dice quanto puo' scrivere")
+ver(scelta_ai.pensa_al_massimo("nvidia_nim", "nvidia/nemotron-3.5-super-vl-120b-a12b", 700) == {"reasoning_budget": 700}
+    and scelta_ai.pensa_al_massimo("nvidia_nim", "nvidia/nemotron-3-ultra-550b-a55b", 700) == {} == scelta_ai.pensa_al_massimo("groq", "openai/gpt-oss-120b", 700), "il tetto al pensiero solo a chi lo capisce")
+ver(scelta_ai.pensa_al_massimo("nvidia_nim", "nvidia/nemotron-3.5-lightning-30b-a3b", 400) == {"reasoning_budget": 400}, "e alla piu' piccola, che per una riga pensava due minuti")
 
 # ------------------------------------------------------------------ 3. dentro ai_router
 ULTRA, SUPER = "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -261,7 +269,7 @@ r._SCELTA.set(None)
 # ------------------------------------------------------------------ 4. la forma
 e = chiedi("mi conviene comprare o affittare casa se resto 4 anni?")
 mandato = visti[0][-1]["content"]
-ver("COME SCRIVERE LA RISPOSTA" in mandato and "## Quando conviene l'altra" in mandato and mandato.startswith("mi conviene comprare"), "accanto alla domanda parte la forma del campo", mandato[:200])
+ver("COME SCRIVERE LA RISPOSTA" in mandato and "## Quando cambia" in mandato and mandato.startswith("mi conviene comprare"), "accanto alla domanda parte la forma del campo", mandato[:200])
 ver("COME SCRIVERE LA RISPOSTA" not in str(visti[0][0]), "le istruzioni di sistema restano uguali")
 chiedi("mi conviene comprare o affittare casa? rispondi solo con una parola")
 ver("COME SCRIVERE LA RISPOSTA" not in str(visti[0]), "se l'utente vuole un'altra forma, comanda lui")
@@ -402,5 +410,10 @@ asyncio.run(guardata("perché il mare è salato?", durata=0.9))
 ver(set(fermate) == {ULTRA, SUPER}, "«Stop» ferma tutte quelle in gara", fermate)
 r._LENTE.clear(); lente.clear()
 
+ver(all(campi.e_un_saluto(f) for f in ("sei un robot?", "ma sei una persona vera?", "sei un robot o una persona", "sei umano")) and not any(campi.e_un_saluto(f) for f in (
+    "sei un computer da gaming in vendita a 300 euro?", "un robot aspirapolvere conviene?")), "«sei un robot?» non cerca il robot aspirapolvere nel manuale")
+ver(all(campi.e_un_saluto(f) for f in ("bravo", "Bravo Jack!", "ottimo lavoro", "sei un genio", "parli inglese?", "sai il napoletano?", "come ti chiami", "chi sei?", "how are you", "ciao, come stai?")) and not any(campi.e_un_saluto(f) for f in (
+    "bravo, adesso fammi il riassunto", "ottimo ristorante a Roma", "sai l'inglese dei verbi modali?", "come va cotta la lonza", "grande guerra", "quanti anni hai per rinnovare la patente")),
+    "«bravo» non cerca i bravi di don Abbondio, «parli inglese?» non cerca i verbi modali")
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

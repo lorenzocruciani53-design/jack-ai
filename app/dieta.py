@@ -115,6 +115,8 @@ _SU_JACK = ("COSA SAI FARE", "Impostazioni (ingranaggio", "L'app: se la chiudono
 _NON_AL_SALUTO = ("RICERCA SUL WEB", "CONTI, ORA", "LINK, MEMORIA", "COME RAGIONI", "MEMORIA AUTOMATICA", "PULSANTI SOTTO",
                   "RAGIONAMENTO", "Limiti veri", "Non inventare funzioni", "Se ti viene chiesto di accedere")
 _NOVITA_CON_DATA = re.compile(r"^[A-ZÀ-Ý][^\n:.]{3,60}\(\d{1,2}/\d{1,2}[^)]*\)")   # «IDEA → APP ONLINE (18/12): ...»
+# Un file di solo testo a chi non ha chiesto un file: il testo si legge e si copia nella risposta.
+VUOLE_UN_FILE = re.compile(r"(?i)\bfiles?\b|\btxt\b|\bword\b|\bexcel\b|\bpdf\b|\bdocument|\bfoglio\b|\bcsv\b|\bscaric|\bstamp|\bsalv|\besport|\bconvert|\ballegat|\bappunti\b")
 _NOME_STRUMENTO = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
 
 _CONTROLLO = "(Controllo automatico di Jack"
@@ -142,8 +144,21 @@ def _testo(m: dict) -> str:
     return c if isinstance(c, str) else ""
 
 
+# Le note che l'app mette in fondo alla domanda non sono parole di chi scrive: una scheda del manuale che parla di siti e di file metteva in mano all'AI gli
+# strumenti per i siti e i file (24/12/2026).
+_NOTE_DELL_APP = ("[Dal manuale di Jack", "[Nota dell'app", "[COME SCRIVERE LA RISPOSTA", "[SE DA QUESTE PAROLE", "[CHI SCRIVE ")
+
+
+def solo_sue(testo: str) -> str:
+    """Il messaggio come l'ha scritto l'utente, senza le note dell'app."""
+    if "\n\n[" not in testo:
+        return testo
+    pezzi = re.split(r"\n\n(?=\[)", testo)
+    return "\n\n".join([pezzi[0], *(p for p in pezzi[1:] if not p.startswith(_NOTE_DELL_APP))])
+
+
 def _di_utente(messages: list[dict]) -> list[str]:
-    return [t for m in messages if m.get("role") == "user" and (t := _testo(m)) and not t.startswith(_CONTROLLO)]
+    return [t for m in messages if m.get("role") == "user" and (t := solo_sue(_testo(m))) and not t.startswith(_CONTROLLO)]
 
 
 def domanda(messages: list[dict]) -> str:
@@ -294,12 +309,12 @@ def istruzioni(testo: str, parole: str, tenuti: set[str], tutti: set[str], su_ja
     return "\n\n".join(restano)
 
 
-def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = False) -> tuple[list[dict], list[dict] | None]:
-    """La stessa richiesta, a dieta. I messaggi e gli strumenti dati non si toccano: torna una copia leggera."""
+def richiesta(messages: list[dict], tools: list[dict] | None, su_jack: bool = False, senza: bool = False) -> tuple[list[dict], list[dict] | None]:
+    """La stessa richiesta, a dieta. I messaggi e gli strumenti dati non si toccano: torna una copia leggera. senza: basta scrivere (formato.senza_strumenti)."""
     if not tools or not messages or messages[0].get("role") != "system" or not isinstance(messages[0].get("content"), str):
         return messages, tools
     saluto = e_un_saluto(messages)
-    scelti = [] if saluto else scegli(messages, tools)
+    scelti = [] if saluto or senza and not _rimandato(messages) else scegli(messages, tools)
     tutti, tenuti, parole = {_nome(t) for t in tools}, {_nome(t) for t in scelti}, domanda(messages)
     testo = istruzioni(messages[0]["content"], parole, tenuti, tutti, su_jack, saluto,
                        gia_in_uso(messages) | per_la_domanda(parole, tutti))

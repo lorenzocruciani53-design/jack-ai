@@ -70,7 +70,7 @@ services:
         sync: false
       - key: APPLE_PRIVATE_KEY
         sync: false
-      # Database gratuito Supabase (serve per non perdere le chat): Project URL e chiave "service_role".
+      # Database gratuito Supabase (serve per non perdere le chat): Project URL e "Secret key" (sb_secret_...; la vecchia e' "service_role").
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_KEY

@@ -12,9 +12,10 @@ import threading
 import time
 from datetime import datetime, timezone
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.background import BackgroundTask
 
-from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_sender, email_temporanee, inviti, piani, preferenze, sono_io, team, tentativi, users
+from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_limiti, email_sender, email_temporanee, inviti, piani, preferenze, sono_io, team, tentativi, users
 from .rotte_legale import VERSIONE_LEGALE
 from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, pagina_piccola, versiona_asset
 
@@ -67,7 +68,8 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
         testo = re.sub(r'\s*<div class="a-esterni" data-per="accedi registrati">\s*</div>', "", testo)
     if modo not in _MODI_ACCESSO:
         modo = "accedi"
-    testo = testo.replace('data-modo="accedi"', f'data-modo="{modo}"', 1)
+    # «dentro»: la aprono anche i link delle email, e chi li apre puo' essere gia' entrato. La sua roba nel browser non si tocca (login.html).
+    testo = testo.replace('data-modo="accedi"', f'data-modo="{modo}"' + (" data-dentro" if _dentro() else ""), 1)
     # L'anteprima del link (WhatsApp, inviti degli amici) vuole l'indirizzo intero dell'immagine, come nel sito.
     testo = testo.replace("{{SITO}}", config.SITE_URL.rstrip("/"))
     testo = testo.replace("{{EMAIL}}", html.escape(email[:254], quote=True))
@@ -82,9 +84,33 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
     return HTMLResponse(versiona_asset(testo), status_code=stato)  # lingua.js e gli stili sempre aggiornati
 
 
-def _entra(username: str, sid: str | None = None, nuovo: bool = False) -> RedirectResponse:
+def _dentro() -> dict:
+    """L'accesso aperto nel browser che ha fatto questa richiesta ({} se non c'e' nessuno)."""
+    gettone = sono_io.RICHIESTA.get()[0]
+    return (auth.read_session(gettone) if gettone else None) or {}
+
+
+def _esce(sessione: dict) -> None:
+    """Quell'accesso e' finito: con lui le sue notifiche, e le altre schede di quel browser non ricevono piu' le risposte."""
+    if sessione.get("s"):
+        dispositivi.rimuovi(sessione["u"], sessione["s"])
+        diretta.stacca(sessione["u"])
+
+
+def _al_posto_di(altro: dict) -> HTMLResponse:
+    """In questo browser c'era dentro un altro, che non e' uscito (per esempio il link della password, aperto da qui): e' come se uscisse
+    adesso. Prima di aprire Jack la pagina toglie quello che aveva lasciato (static/pulizia.js)."""
+    resp = pagina_piccola("Ci sei quasi", '<a class="a-primario" id="torna" href="/chat">Apri Jack</a>'
+                          '<script src="/static/pulizia.js" data-subito></script><script src="/static/torna.js"></script>')
+    resp.delete_cookie(auth.PIN_COOKIE)
+    resp.background = BackgroundTask(_esce, altro)
+    return resp
+
+
+def _entra(username: str, sid: str | None = None, nuovo: bool = False) -> Response:
     """nuovo: con la sola password, da un dispositivo mai visto (sono_io.py)."""
-    resp = RedirectResponse("/chat", status_code=303)
+    prima = _dentro()
+    resp = _al_posto_di(prima) if prima and prima["u"] != username else RedirectResponse("/chat", status_code=303)
     resp.set_cookie(auth.COOKIE_NAME, auth.create_session_token(username, sid, nuovo=nuovo), max_age=auth.COOKIE_MAX_AGE,
                     httponly=True, samesite="lax")
     _senza_passaggi(resp)
@@ -105,7 +131,7 @@ def _nato_adesso(nome: str) -> str:
     return sid
 
 
-def _entra_o_codice(username: str) -> RedirectResponse:
+def _entra_o_codice(username: str) -> Response:
     """Dopo un accesso senza password (Google, Apple, link via email) il codice serve lo stesso."""
     if not due_passaggi.attivo(username):
         return _entra(username)
@@ -162,11 +188,21 @@ def _segna_da_configurare(username: str, request: Request | None = None) -> None
 
 
 async def _manda_conferma(request: Request, username: str, email: str, cambio: bool = False) -> None:
-    """Crea il link e lo manda. Solleva email_sender.EmailError se l'email non parte."""
-    token = await asyncio.to_thread(users.nuova_conferma, username, email if cambio else None)
-    link = f"{accesso_esterno.indirizzo_base(request)}/conferma/{token}"
-    _ULTIMO_INVIO[email.lower()] = time.time()
-    await email_sender.invia_email_conferma(email, link, cambio=cambio)
+    """Crea il link e lo manda. Solleva email_sender.EmailError se l'email non parte (TroppeEmail se per adesso basta: il link di prima
+    vale ancora)."""
+    with email_limiti.posto("codice" if cambio else "iscrizione", email, username if cambio else _indirizzo_client(request)):
+        token = await asyncio.to_thread(users.nuova_conferma, username, email if cambio else None)
+        link = f"{accesso_esterno.indirizzo_base(request)}/conferma/{token}"
+        _ULTIMO_INVIO[email.lower()] = time.time()
+        await email_sender.invia_email_conferma(email, link, cambio=cambio)
+
+
+async def _manda_link_password(request: Request, username: str, email: str) -> None:
+    """Il link «scegli la password». Solleva email_sender.EmailError come _manda_conferma."""
+    with email_limiti.posto("password", email, _indirizzo_client(request), suo=sono_io.noto(request, username)):
+        _ULTIMO_INVIO["reset:" + email.lower()] = time.time()
+        token = await asyncio.to_thread(users.genera_reset, username)
+        await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -328,7 +364,8 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
     ip = _indirizzo_client(request)
     adesso = time.time()
     recenti = tentativi.recenti(_REGISTRAZIONI, ip, 3600)
-    if len(recenti) >= ISCRIZIONI_PER_RETE and not await _invitato_in_un_team(ip, email):
+    invitato = len(recenti) >= ISCRIZIONI_PER_RETE and await _invitato_in_un_team(ip, email)
+    if len(recenti) >= ISCRIZIONI_PER_RETE and not invitato:
         return _pagina_accesso("registrati", "Troppe registrazioni da questa rete: riprova tra un'ora.", email, stato=429)
     if not users.email_valida(email):
         return _pagina_accesso("registrati", "Scrivi un'email valida, per esempio nome@esempio.it.", email, stato=400)
@@ -347,10 +384,8 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
             # metterebbe la sua. Parte un link «scegli la password» (conferma anche l'email), uno al minuto.
             if time.time() - _ULTIMO_INVIO.get("reset:" + email.lower(), 0) < 60:
                 return _pagina_accesso("inviata", email=email)
-            _ULTIMO_INVIO["reset:" + email.lower()] = time.time()
             try:
-                token = await asyncio.to_thread(users.genera_reset, esistente["username"])
-                await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
+                await _manda_link_password(request, esistente["username"], email)
             except email_sender.EmailError:
                 return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
                                        email, stato=503)
@@ -369,15 +404,21 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
         await asyncio.to_thread(_segna_da_configurare, nome, request)
         return _entra(nome, await asyncio.to_thread(_nato_adesso, nome))
     try:
-        nome = await asyncio.to_thread(users.registra_con_nome_libero, email, password, False)
+        # Il posto per l'email si prende prima di creare l'account. Gli invitati di un Team, dallo stesso ufficio, sono tanti insieme.
+        with email_limiti.posto("iscrizione", email, "" if invitato else ip):
+            nome = await asyncio.to_thread(users.registra_con_nome_libero, email, password, False)
+            await asyncio.to_thread(_nato_adesso, nome)
+            await asyncio.to_thread(_segna_da_configurare, nome, request)
+            try:
+                await _manda_conferma(request, nome, email)
+            except email_sender.EmailError:
+                await asyncio.to_thread(users.elimina_utente, nome)
+                raise
     except users.EmailGiaUsata:
         return _pagina_accesso("accedi", "Esiste già un account con questa email: accedi.", email, stato=409)
-    await asyncio.to_thread(_nato_adesso, nome)
-    await asyncio.to_thread(_segna_da_configurare, nome, request)
-    try:
-        await _manda_conferma(request, nome, email)
-    except email_sender.EmailError:
-        await asyncio.to_thread(users.elimina_utente, nome)
+    except email_sender.EmailError as exc:
+        if isinstance(exc, email_sender.TroppeEmail) and not exc.di_tutti:
+            return _pagina_accesso("registrati", "Troppe registrazioni da questa rete: riprova tra un'ora.", email, stato=429)
         return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
                                email, stato=503)
     return _aspetta(_pagina_accesso("inviata", email=email), _ISCRITTO, nome)
@@ -414,7 +455,7 @@ async def conferma_entra(request: Request):
     return resp
 
 
-async def _conferma_adesso(request: Request, token: str, qui: str, dentro: str | None) -> RedirectResponse:
+async def _conferma_adesso(request: Request, token: str, qui: str, dentro: str | None) -> Response:
     cambio = await asyncio.to_thread(users.cambio_in_attesa, token)  # (vecchia, nuova) se e' un cambio di email
     username, esito = await asyncio.to_thread(users.consuma_conferma, token)
     if not username:
@@ -522,7 +563,7 @@ def _pagina_torna_app(codice: str) -> HTMLResponse:
     return pagina_piccola("Ci sei quasi", '<p class="a-sotto">Torna nell\'app di Jack per entrare.</p>'
                           f'<a class="a-primario" id="torna" href="{html.escape(apri, quote=True)}">Apri Jack</a>'
                           '<p class="a-nota">Il collegamento vale 3 minuti. Se non hai chiesto tu di entrare in Jack, chiudi questa pagina.</p>'
-                          f'<script>setTimeout(function(){{location.href={apri!r};}},300)</script>')
+                          '<script src="/static/torna.js"></script>')
 
 
 @router.get("/auth/app-entra")
@@ -693,13 +734,12 @@ async def login_codice(request: Request, codice: str = Form(...)):
 
 @router.get("/logout")
 def logout(request: Request):
-    # Solo dalle pagine di Jack (o scritto a mano): un altro sito non puo' far uscire chi lo visita.
-    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+    # Solo dalle pagine di Jack (o scritto a mano): un altro sito non puo' far uscire chi lo visita. E solo aprendo la pagina
+    # davvero: un'immagine o un riquadro che puntano qui non bastano.
+    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none") \
+            or request.headers.get("sec-fetch-dest", "document") != "document":
         return RedirectResponse("/chat", status_code=303)
-    sessione = auth.get_session(request)
-    if sessione and sessione.get("s"):
-        dispositivi.rimuovi(sessione["u"], sessione["s"])
-        diretta.stacca(sessione["u"])  # le altre schede di questo browser non continuano a ricevere le risposte
+    _esce(auth.get_session(request) or {})
     resp = RedirectResponse("/", status_code=303)
     resp.delete_cookie(auth.COOKIE_NAME)
     resp.delete_cookie(auth.PIN_COOKIE)  # le chat col PIN si richiudono: chi entra dopo non le vede aperte
@@ -868,6 +908,8 @@ async def _codice_email(user: str, azione: str, codice: str) -> JSONResponse | N
         dove = await conferme.manda(user, azione)
     except conferme.TroppoPresto as exc:
         return JSONResponse({"error": str(exc), "serve_codice": True}, status_code=429)
+    except email_sender.TroppeEmail as exc:  # l'ultimo codice mandato vale ancora, se non sono passati dieci minuti
+        return JSONResponse({"error": f"Troppi tentativi: riprova {tra_quanto(exc.tra)}.", "serve_codice": True}, status_code=429)
     except email_sender.EmailError:
         return JSONResponse({"error": "Non riesco a mandarti il codice in questo momento: riprova tra poco."}, status_code=503)
     testo = f"Ti abbiamo mandato un codice a {dove}: scrivilo qui sotto per confermare. Vale {conferme.VALIDO_MINUTI} minuti."
@@ -1003,7 +1045,8 @@ async def api_email_prova(request: Request):
         return JSONResponse({"error": "Aspetta un minuto prima di mandarne un'altra."}, status_code=429)
     _ULTIMA_PROVA_EMAIL[user] = adesso
     try:
-        await email_sender.invia_email_prova(email)
+        with email_limiti.posto("comodo", email, user):
+            await email_sender.invia_email_prova(email)
     except email_sender.EmailError as exc:
         print(f"[email] prova non inviata: {exc}", flush=True)  # i dettagli del fornitore solo nei log
         amministratore = piani.amministratore(user, profilo)  # col profilo gia' letto: niente altra lettura qui nel ciclo
@@ -1012,20 +1055,17 @@ async def api_email_prova(request: Request):
     return {"ok": True, "messaggio": f"Email di prova inviata a {email}: controlla anche lo spam."}
 
 
-# impronta dell'indirizzo (e "*" per tutti) -> orari delle richieste dell'ultima ora
+# impronta dell'indirizzo -> orari delle richieste dell'ultima ora
 _INVII_RESET = tentativi.Registro("reset", tenuta=3600)
 
 
 def _troppi_reset(request: Request) -> bool:
-    """Password dimenticata: al massimo 10 richieste all'ora da una rete e 60 all'ora in tutto. Se no chiunque, con
-    tanti indirizzi diversi, finisce le email del giorno e da li' nessuno riesce piu' a iscriversi."""
-    adesso = time.time()
-    troppi = False
-    for chiave, massimo in ((_indirizzo_client(request), 10), ("*", 60)):
-        troppi = troppi or len(tentativi.recenti(_INVII_RESET, chiave, 3600)) >= massimo
+    """Password dimenticata: al massimo 10 richieste all'ora da una rete. Un limite anche per tutti insieme (c'era, 60 all'ora) lo poteva
+    finire uno solo, con indirizzi inventati, e da li' nessuno ritrovava piu' la password: le email le conta gia' email_limiti."""
+    rete = _indirizzo_client(request)
+    troppi = len(tentativi.recenti(_INVII_RESET, rete, 3600)) >= 10
     if not troppi:
-        for chiave in (_indirizzo_client(request), "*"):
-            tentativi.aggiungi(_INVII_RESET, chiave, adesso)
+        tentativi.aggiungi(_INVII_RESET, rete)
     if len(_INVII_RESET) > 5000:
         _INVII_RESET.clear()
     return troppi
@@ -1043,10 +1083,8 @@ async def password_dimenticata_modulo(request: Request, email: str = Form("")):
         return _pagina_accesso("dimenticata", "Troppe richieste in poco tempo: riprova tra un'ora.", email, stato=429)
     utente = await asyncio.to_thread(users.trova_da_email, email) if users.email_valida(email) else None
     if utente and time.time() - _ULTIMO_INVIO.get("reset:" + email, 0) > 60:
-        _ULTIMO_INVIO["reset:" + email] = time.time()
-        token = await asyncio.to_thread(users.genera_reset, utente["username"])
         try:
-            await email_sender.invia_email_reset(email, f"{accesso_esterno.indirizzo_base(request)}/reset-password/{token}")
+            await _manda_link_password(request, utente["username"], email)
         except email_sender.EmailError as exc:  # stessa risposta di chi non ha un account: non si rivela chi c'e'
             print(f"[email] link per la password non inviato: {exc}", flush=True)
     return _pagina_accesso("dimenticata", email=email,
@@ -1063,11 +1101,8 @@ async def api_password_dimenticata(request: Request):
     utente = await asyncio.to_thread(users.trova_da_email, email) if email else None
     # Un link al minuto per indirizzo, come dal modulo: se no chiunque brucia le email del giorno.
     if utente and time.time() - _ULTIMO_INVIO.get("reset:" + email.lower(), 0) > 60:
-        _ULTIMO_INVIO["reset:" + email.lower()] = time.time()
-        token = await asyncio.to_thread(users.genera_reset, utente["username"])
-        link = f"{config.SITE_URL}/reset-password/{token}"
         try:
-            await email_sender.invia_email_reset(email, link)
+            await _manda_link_password(request, utente["username"], email)
         except email_sender.EmailError as exc:  # niente dettagli tecnici e niente differenze con chi non c'e'
             print(f"[email] link per la password non inviato: {exc}", flush=True)
     return {"ok": True, "messaggio": messaggio_generico}

@@ -101,6 +101,33 @@ try:
     giri = visti["con_strumenti"].count(True)
     chk("azioni che falliscono: non si allunga (al massimo 5 giri)", giri <= ai_router.MAX_GIRI_RICERCA, giri)
 
+    # Aveva gia' scritto tutta la risposta e poi usa uno strumento: quel testo sparisce, e glielo si dice (24/12/2026).
+    def prima_scrive(quanto):
+        async def finto(messages, model, tools=None, **k):
+            visti["ultima_richiesta"] = messages
+            if len([m for m in messages if m.get("role") == "tool"]) == 0:
+                return {"choices": [{"message": {"content": quanto, "tool_calls": [{"id": "s1", "type": "function", "function": {
+                    "name": "calcola", "arguments": '{"espressione": "2+2"}'}}]}}]}
+            return {"choices": [{"message": {"content": "Fa 4."}}]}
+        return finto
+    for quanto, nota in (("Apri Word e guarda tra i file recuperati. " * 8, True), ("Faccio il conto.", False)):
+        chiedi(prima_scrive(quanto), "quanto fa 2+2? usa la calcolatrice")
+        strumento = next(m for m in visti["ultima_richiesta"] if m.get("role") == "tool")
+        chk(f"testo scritto prima dello strumento ({len(quanto)} caratteri): {'glielo si dice' if nota else 'niente nota'}",
+            strumento["content"].endswith(ai_router.SOPRA_NON_SI_VEDE) is nota and "4" in strumento["content"], strumento["content"])
+
+    # Una domanda qualsiasi, e tutta la risposta e' «Sono Jack, creato da…»: vale come nessuna risposta, la da' un'altra AI (24/12/2026).
+    def si_presenta():
+        volte = {"n": 0}
+        async def finto(messages, model, tools=None, **k):
+            volte["n"] += 1
+            return {"choices": [{"message": {"content": "Sono Jack, creato da Lorenzo Cruciani e Gianluca Neroni. Come posso aiutarti?" if volte["n"] == 1 else "Tre o quattro giorni."}}]}
+        return finto
+    esito = chiedi(si_presenta(), "quanto dura il latte aperto in frigo?")
+    chk("si presenta e basta: si chiede a un'altra", esito["reply"] == "Tre o quattro giorni.", esito["reply"])
+    esito = chiedi(si_presenta(), "chi ti ha creato?")
+    chk("...ma se glielo chiedono risponde", "Lorenzo Cruciani" in esito["reply"], esito["reply"])
+
     # I lavori in sottofondo hanno gia' i loro 25 giri: non cambiano.
     async def in_lavoro():
         ai_router._IN_LAVORO.set(True)

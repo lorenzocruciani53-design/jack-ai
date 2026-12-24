@@ -25,7 +25,7 @@ from typing import Callable
 
 import httpx
 
-from . import config, quote_ai, scelta_ai, testo_interno
+from . import config, neuroni, quote_ai, scelta_ai, testo_interno
 
 DURATA_CACHE_MODELLI = 3600  # secondi
 
@@ -237,7 +237,7 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
     """Chiamata diretta a un provider (formato OpenAI). Solleva httpx.HTTPStatusError o
     httpx.RequestError in caso di problema: chi chiama decide come reagire (qui restiamo
     generici, senza i messaggi italiani di errore pensati per OpenRouter in ai_router.py)."""
-    payload: dict = {"model": model, "messages": [_pulito(m) for m in messages]}
+    payload: dict = {"model": model, "messages": [_pulito(m) for m in messages], **scelta_ai.quanto_scrivere(provider.id, model)}
     if provider.id == "mistral":
         payload["messages"] = _per_mistral(payload["messages"])
     if tools:
@@ -251,6 +251,8 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
     r.raise_for_status()
     quote_ai.da_risposta(provider.id, model, getattr(r, "headers", None))  # quota finita scritta nelle intestazioni: riposa subito
     dati = r.json()
+    if provider.id == "cloudflare":
+        neuroni.segna(model, neuroni.token(quote_ai.dimensione(payload["messages"], tools)), neuroni.token(len(r.text)), dati.get("usage") if isinstance(dati, dict) else None)
     try:
         messaggio = dati["choices"][0]["message"]
         if isinstance(messaggio.get("content"), str):

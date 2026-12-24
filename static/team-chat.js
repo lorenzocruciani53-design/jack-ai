@@ -220,7 +220,7 @@
     const corpo = h("div", { class: "tm-bolla-corpo" });
     if (m.cancellato) corpo.append(h("em", { class: "tm-muto", testo: "Messaggio cancellato" }));
     else {
-      if (m.file?.tipo === "foto") corpo.append(h("a", { href: `/api/team/file/${m.file.id}`, target: "_blank", rel: "noopener" }, h("img", { class: "tm-bolla-foto", src: `/api/team/file/${m.file.id}`, alt: m.file.nome || "Foto", loading: "lazy" })));
+      if (m.file?.tipo === "foto") corpo.append(h("a", { href: `/api/team/file/${encodeURIComponent(m.file.id)}`, target: "_blank", rel: "noopener" }, h("img", { class: "tm-bolla-foto", src: `/api/team/file/${encodeURIComponent(m.file.id)}`, alt: m.file.nome || "Foto", loading: "lazy" })));
       if (m.testo) corpo.append(h("div", { class: "tm-bolla-testo" }, testoConMenzioni(m.testo)));
     }
     const piede = h("div", { class: "tm-bolla-piede" }, m.urgente ? h("span", { class: "tm-stato rosso", testo: "Urgente" }) : null,
