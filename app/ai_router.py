@@ -2885,7 +2885,7 @@ async def chat_completion(
     delicata = conv_protetta or domanda is not None or _ha_allegati(history, user_message) or _dati_riservati(history)
     # Se le parole non bastano a capire quanto sta male lo dice un'AI svelta, mentre si prepara il resto: con una parola grave sempre, se no dove non si perde tempo.
     sta_male = None
-    if detto_cosi == vicinanza.FORSE or (detto_cosi not in ("", vicinanza.PERICOLO, vicinanza.ALTRI) and normale and not (vocale or delicata or ordine or sulle_chat or lettera or _da_scrivere(chiesto, history))):
+    if detto_cosi == vicinanza.FORSE or (detto_cosi not in ("", *vicinanza.CONTA_SOLO_LUI) and normale and not (vocale or delicata or ordine or sulle_chat or lettera or _da_scrivere(chiesto, history))):
         sta_male = asyncio.create_task(_una_riga(vicinanza.richiesta(chiesto, history), delicata))
     # E quando le parole non dicono niente («mi trasferisco in Belgio, a chi lo devo dire?») lo decide un'AI svelta, mentre si prepara il resto: guardare
     # sul web, o una delle voci del manuale che forse c'entrano. A voce no: li' conta la prima parola.
@@ -3083,7 +3083,7 @@ async def chat_completion(
         prompt_sistema += _CREDIGLI_SEMPRE
     if sta_male:
         vicino = await _quanto_sta_male(sta_male, vicinanza.se_tace(chiesto, detto_cosi), vicino)
-        if vicino in (vicinanza.PERICOLO, vicinanza.ALTRI):  # adesso conta solo lui: niente pagine e niente voci del manuale
+        if vicino in vicinanza.CONTA_SOLO_LUI:  # adesso conta solo lui: niente pagine e niente voci del manuale
             for compito in (smistata, ricerca):
                 if compito:
                     compito.cancel()
