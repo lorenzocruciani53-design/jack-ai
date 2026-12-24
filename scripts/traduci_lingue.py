@@ -313,8 +313,9 @@ _QUANTI = ("{0} is a number, 2 or more: if the noun changes with the number in t
            "«Delete chats ({0})?».")
 _MINUTI = "{0} is a number, 2 or more: if the noun changes with the number in this language, use the abbreviation, like «min»."
 _CHIEDE = ("Title of a small card: Jack is about to do this and asks for the OK first. One short, natural question, the shortest a native app would use "
-           "here (like «Update Firefox on PC1?»), built the same way in ALL these questions. ")
-_FA = "What Jack is doing right now, the same person, tense and form as «Apro {}» = «<<Apro {}>>» and «Guardo lo schermo» = «<<Guardo lo schermo>>». "
+           "here (like «Update Firefox on PC1?»), built the same way in ALL these questions. In Swedish, Norwegian and Croatian use the infinitive "
+           "(«Uppdatera Firefox på PC1?»), never the present. ")
+_FA = "What Jack is doing right now, the same person, tense and form as «Apro {}» = «<<Apro {}>>» and «Guardo lo schermo» = «<<Guardo lo schermo>>». In German: «Ich öffne…». "
 _SI = ("Button under Jack's question: the user tells him to go ahead. One verb, the same form as the buttons «Aggiorna» = «<<Aggiorna>>» and "
        "«Elimina» = «<<Elimina>>». Here: ")
 _RISCHIO = "One line of warning under Jack's question, before the user says yes: "
@@ -711,6 +712,8 @@ def _leggi(codice: str) -> dict[str, str]:
 
 
 def _scrivi(codice: str, voci: dict[str, str]) -> None:
+    if codice == "fr":  # lo spazio prima di «? ! : ; »» in francese non va a capo: un punto di domanda da solo sotto la frase e' brutto
+        voci = {k: re.sub(r"(?<=\S) (?=[?!:;»%](?:\W|$))|(?<=«) ", "\u00a0", v) for k, v in voci.items()}
     testo = json.dumps(dict(sorted(voci.items())), ensure_ascii=False, separators=(",", ":"))
     (CARTELLA / f"{codice}.js").write_text(f"window.JACK_LINGUA={testo};\n", encoding="utf-8")
 
