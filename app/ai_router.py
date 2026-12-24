@@ -45,6 +45,7 @@ from . import gesti_delicati, permessi_pc  # terminali, programmi da avviare e p
 from . import dieta  # a ogni messaggio solo gli strumenti e le istruzioni che servono
 from . import campi, scelta_ai  # che cosa vuole chi scrive, e qual e' l'AI migliore per quello
 from . import passi_pc  # piu' gesti sul PC in una chiamata sola
+from . import strumento_giusto  # l'AI chiama uno strumento col nome sbagliato: si capisce quale voleva
 from . import attachments, pc_pagina  # un PDF aperto nel browser di Jack: le parole le legge il server
 from . import parole_pc  # «Kaufen», «Enviar», «Suchen»: i pulsanti e le caselle nelle lingue di Jack
 from . import tempo  # conti con date e ore, e l'ora dei promemoria: detta dall'utente o scelta da Jack
@@ -3943,11 +3944,21 @@ def _errore_file(esito_o_dati: dict, errore) -> str:
     return f"Errore: {errore or 'non riuscito'}" + (f"\nEccolo com'e' adesso (non serve rileggerlo):\n{adesso}" if adesso else "")
 
 
+def _finestre_all_inizio(stato: dict, nome: str, testo: str) -> str:
+    """Col primo gesto sul PC, una volta sola: che cos'altro e' gia' aperto. Senza saperlo Jack cercava tra i programmi da aprire un gestionale che aveva gia'
+    davanti. Non col suo browser, che sta in una finestra a parte."""
+    if nome in _NOMI_BROWSER or nome == "pc_finestre" or not stato.get("finestre_inizio") or testo.startswith("FERMATO"):
+        return ""
+    aperte = stato.pop("finestre_inizio")
+    return "\n\n(Quando hai cominciato erano gia' aperte: " + "; ".join(f"«{f.removeprefix('» ')}»" for f in aperte) + ". Per metterne una davanti: pc_finestre con porta_davanti.)"
+
+
 async def _esegui_pc(stato: dict, nome: str, argomenti: dict) -> str:
     """Strumenti di Jack Code su un PC collegato: i file dentro la cartella della sessione; schermo,
     impostazioni e comandi su qualunque PC acceso dell'utente."""
     if nome in _NOMI_SCHERMO:
-        return await _esegui_schermo(stato, nome, argomenti)
+        testo = await _esegui_schermo(stato, nome, argomenti)
+        return testo + _finestre_all_inizio(stato, nome, testo)
     if nome == "pc_guardami":
         return await _esegui_guardami(stato, argomenti)
     if nome in _NOMI_SISTEMA:
@@ -4110,7 +4121,8 @@ async def _descrivi_schermo(dati: dict, domanda: str = "", pagina: str = "") -> 
         risposta = await _chiama_muta(richiesta, MODELLO_VISIONE, None)
         descrizione = provider_ai.testo_risposta(risposta).strip() or "(il modello non ha descritto niente)"
     except AIRouterError as exc:
-        descrizione = f"(non sono riuscito a far descrivere lo screenshot: {exc}). Prova pc_elementi."
+        descrizione = (f"(adesso le immagini non si riescono a guardare: {exc}). Il PC funziona: vai avanti con pc_elementi e pc_leggi_schermo, che non "
+                       "guardano immagini, e con le scritte qui sotto. In questa risposta non richiamare pc_guarda_schermo.")
     if isinstance(w, int) and isinstance(h, int):
         def in_pixel(m: re.Match) -> str:
             x, y = float(m.group(1)), float(m.group(2))
@@ -4559,7 +4571,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                 return ("L'utente NON ha dato il permesso di usare lo schermo: non riprovare; chiedi in chat come vuole "
                         "procedere (puoi lavorare sui file e coi comandi).")
         usati.add(pc["id"])
-        await _chiedi_schermo(stato, pc["id"], "schermo_nuova", attesa=15)
+        inizio = await _chiedi_schermo(stato, pc["id"], "schermo_nuova", attesa=15)
+        stato["finestre_inizio"] = [str(f)[:90] for f in inizio.get("finestre") or [] if str(f).strip()][:16]
         # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
     if nome == passi_pc.NOME:
@@ -5212,6 +5225,9 @@ def _strumento_mancante(nome: str, stato: dict) -> str:
         return "La squadra qui non c'e' (e' dal piano Plus, nella chat scritta): fai il lavoro tu, normalmente."
     if nome in ("genera_video", "modifica_immagine"):
         return "Questa funzione adesso non e' disponibile: dillo all'utente senza inventare il motivo."
+    if vicini := strumento_giusto.simili(nome, stato.get("tools") or []):
+        return (f"Nessuno strumento si chiama «{nome[:60]}», e non e' successo niente. Quelli che ci somigliano: {vicini}. "
+                "Usa quello giusto adesso, senza dirlo all'utente.")
     return ("Questo strumento non c'e' in questa risposta: non inventare il motivo e non dire di aver fatto quello che "
             "doveva fare. Di' all'utente che da qui non puoi farlo.")
 
@@ -5224,6 +5240,11 @@ async def _esegui_chiamata(stato: dict, call: dict) -> None:
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": ARGOMENTI_NON_LEGGIBILI})
         return
     argomenti = _json_argomenti(call)
+    giusto = strumento_giusto.correggi(nome, argomenti, stato.get("tools") or [])
+    if giusto:  # «pc_porta_davanti» non esiste, ma si capisce cos'e': pc_finestre con porta_davanti
+        nome, argomenti = giusto
+    elif nome in stato["nomi_attivi"]:
+        argomenti = strumento_giusto.con_i_nomi_giusti(nome, argomenti, stato.get("tools") or [])
     if nome == dieta.ALTRI:  # chiede strumenti che a questo messaggio non erano arrivati: al passo dopo ci sono
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": dieta.dai_altri(argomenti, stato["tools"])})
         return

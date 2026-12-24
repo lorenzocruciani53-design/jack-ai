@@ -181,9 +181,13 @@ def da_risposta(servizio: str, modello: str, intestazioni) -> None:
 def da_errore(servizio: str, modello: str | None, stato: int, testo: str = "", intestazioni=None,
               dimensione_richiesta: int = 0) -> str:
     """Un rifiuto del servizio: si capisce perche' e si decide per quanto non richiamarlo. Ritorna il motivo
-    («giorno», «minuto», «troppo_grande», «guasto», «server», «chiave», «richiesta»)."""
+    («giorno», «minuto», «troppo_grande», «guasto», «server», «chiave», «foto», «richiesta»)."""
     t = (testo or "").lower()
     attesa = _secondi(_intestazione(intestazioni, "retry-after"))
+    if stato >= 500 and "content safety" in t:
+        # NVIDIA controlla le immagini prima di guardarle, e a volte quel controllo e' fermo (24/12/2026): le foto le rifiuta, col testo lo stesso modello
+        # risponde. Metterlo a riposo fermava anche il lavoro sul PC che stava facendo.
+        return "foto"
     if stato == 413 or (stato in (400, 429) and ("too large" in t or "request_too_large" in t or "reduce the length" in t)):
         if modello and dimensione_richiesta:
             fino = _ora() + RICORDA_TROPPO_GRANDE

@@ -1,0 +1,81 @@
+"""L'AI chiama uno strumento che non esiste, o gli da' un dato col nome sbagliato: si capisce cosa voleva (24/12/2026)."""
+import asyncio
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+for nome in ("SUPABASE_URL", "SUPABASE_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY", "NVIDIA_NIM_API_KEY", "CLOUDFLARE_API_TOKEN", "ANTHROPIC_API_KEY", "MISTRAL_API_KEY", "GOOGLE_API_KEY"):
+    os.environ[nome] = ""
+os.environ.setdefault("SECRET_KEY", "prova")
+
+from app import ai_router, strumento_giusto as s  # noqa: E402
+
+T = ai_router.TOOLS_SCHERMO
+per_nome = {t["function"]["name"]: t for t in T}
+andati = []
+
+
+def chk(cosa, ok, extra=""):
+    andati.append(bool(ok))
+    print(("OK   " if ok else "NO   ") + cosa + ("" if ok else f"  -> {extra}"))
+
+
+for nome, dati, atteso in (
+        ("pc_porta_davanti", {"finestra": "Gestionale", "spiegazione": "x", "pc": "PC1"}, ("pc_finestre", {"porta_davanti": "Gestionale", "spiegazione": "x", "pc": "PC1"})),
+        ("pc_scrivi", {"testo": "ciao"}, ("pc_scrivi_testo", {"testo": "ciao"})),
+        ("pc_apri_app", {"nome": "calc"}, ("pc_apri", {"cosa": "calc"})),
+        ("pc_apri_programma", {"programma": "Excel"}, ("pc_apri", {"cosa": "Excel"})),
+        ("functions.pc_apri", {"cosa": "x"}, ("pc_apri", {"cosa": "x"})),
+        ("pc-apri", {"cosa": "x"}, ("pc_apri", {"cosa": "x"})),
+        ("pc_tasti", {"tasti": "invio"}, ("pc_premi_tasti", {"tasti": "invio"})),
+        ("pc_apri", {"cosa": "x"}, None), ("pc_paga", {"importo": 3}, None), ("invia_mail", {"a": "x"}, None), ("pc_scrivi", {}, None)):
+    avuto = s.correggi(nome, dati, T)
+    chk(f"{nome} {json.dumps(dati, ensure_ascii=False)[:60]}: {atteso[0] if atteso else 'non si indovina'}", avuto == atteso, avuto)
+chk("i dati col nome sbagliato vanno al posto giusto", s.argomenti(per_nome["pc_finestre"], {"finestra": "Gestionale"}) == {"porta_davanti": "Gestionale"}
+    and s.argomenti(per_nome["pc_apri"], {"nome": "calc", "spiegazione": "x"}) == {"cosa": "calc", "spiegazione": "x"})
+chk("se i posti sono piu' d'uno non si tocca niente", s.argomenti(per_nome["pc_scrivi_testo"], {"testo": "a", "campo": "Nome"}) == {"testo": "a", "campo": "Nome"})
+chk("dati giusti: restano com'erano", s.argomenti(per_nome["pc_clicca"], {"x": 3, "y": 4}) == {"x": 3, "y": 4})
+chk("un numero non diventa un testo a caso", s.argomenti(per_nome["pc_clicca"], {"x": 3, "riga": "boh"}) == {"x": 3, "riga": "boh"})
+
+
+# Il giro vero: la chiamata sbagliata arriva allo strumento giusto, e quella che non si capisce riceve i nomi che somigliano.
+fatte = []
+
+
+async def finto(stato, nome, argomenti):
+    fatte.append((nome, argomenti))
+    return "Ora e' davanti «Gestionale Verdolini»."
+
+
+def stato_di():
+    return {"messages": [], "tools": T, "nomi_attivi": set(per_nome), "username": "u", "prefs": {}, "user_message": "x", "luogo_pc": {"pc": "p"}, "chiesto": "x"}
+
+
+def chiama(nome, dati):
+    st = stato_di()
+    asyncio.run(ai_router._esegui_chiamata(st, {"id": "1", "function": {"name": nome, "arguments": json.dumps(dati)}}))
+    return st["messages"][-1]["content"]
+
+
+vero, ai_router._esegui_pc = ai_router._esegui_pc, finto
+try:
+    testo = chiama("pc_porta_davanti", {"finestra": "Gestionale"})
+    chk("pc_porta_davanti mette davanti davvero la finestra", fatte == [("pc_finestre", {"porta_davanti": "Gestionale"})] and "Gestionale Verdolini" in testo, (fatte, testo))
+    fatte.clear()
+    testo = chiama("pc_clicca_testo", {"testo": "Salva"})
+    chk("uno che non si capisce: dice quelli che somigliano, e non si arrende", not fatte and "pc_clicca_elemento" in testo and "non puoi farlo" not in testo, testo)
+    testo = chiama("lancia_dadi", {})
+    chk("uno che non c'entra niente: come prima", not fatte and "non puoi farlo" in testo, testo)
+finally:
+    ai_router._esegui_pc = vero
+
+# ------------------------------------------------------------ quali finestre c'erano gia', una volta sola
+st = {"finestre_inizio": ["» Posta", "Gestionale Verdolini"]}
+prima = ai_router._finestre_all_inizio(st, "pc_apri", "Aperto calc.")
+chk("col primo gesto Jack sa che cosa era gia' aperto", "«Posta»; «Gestionale Verdolini»" in prima and "pc_finestre" in prima, prima)
+chk("e una volta sola", ai_router._finestre_all_inizio(st, "pc_clicca", "ok") == "")
+chk("nel suo browser non serve, e resta per dopo", ai_router._finestre_all_inizio({"finestre_inizio": ["a"]}, "pc_browser_apri", "ok") == "")
+
+print("\nTUTTO OK" if all(andati) else "\nQUALCOSA NON VA")
+sys.exit(0 if all(andati) else 1)
