@@ -699,7 +699,7 @@ _RE_LO_CORREGGI = re.compile(
     r"(?:dai|dacci|daresti|dare) un'occhiata|ci sono (?:\w+ )?errori|(?:togli|leva|trova)\w* (?:gli|tutti gli|eventuali) errori|errori\?|senza errori\W*$|(?:e )?scritt[oa] (?:giust[oa]|corrett\w+|in italiano))")
 _RE_VA_BENE_COSI = re.compile(
     _PRIMA_DEL_COMANDO + r"(?:(?:e )?(?:un po'? )?(?:troppo|poco|abbastanza) (?:formal|informal|elegant|professional|semplic|educat|cortes|scortes|aggressiv|decis|dirett|seri[oaie]\b|amichevol|affettuos|sdolcinat|melens|convincent|incisiv|sfacciat|insistent|arrogant|brusc|polemic|cattiv)\w*\?|"
-    r"(?P<forse>(?:va|andrebbe|vada|andra) bene\b(?! (?:se|che|quando|per il \d|domani|oggi|alle)\b)|(?:puo|potrebbe) andare\b|ci sta\?|e (?:ok\b|chiar[oa]\b|adatt[oa]\b|giust[oa]\b|corrett[oa]\b|(?:troppo|abbastanza|poco) \w+|esagerat)|(?:troppo|poco) \w+\?)|"
+    r"(?P<forse>(?:va|andrebbe|vada|andra) bene\b(?! (?:se|che|quando|per il \d|domani|oggi|alle)\b)|(?:puo|potrebbe) andare\b|ci sta\?|e (?:ok\b|chiar[oa]\b|adatt[oa]\b|giust[oa]\b|corrett[oa]\b|(?:troppo|abbastanza|poco) \w+|esagerat)|(?:troppo|poco) \w+\?|(?:sembro|risulto|suono|sono(?: stat[oa])?) (?:troppo|un po'?|abbastanza) \w+\?)|"
     r"(?:come|ti) suona\b|suona (?:bene|male|strano|meglio)|si capisce\b|e (?:scritt[oa] bene|comprensibil|educat|maleducat|offensiv|aggressiv)|(?:mando|invio|spedisco|pubblico) cosi\b|(?:mando|invio|spedisco|pubblico)\?|"
     r"posso (?:mandar|inviar|spedir|pubblicar)l[oa]\b(?! (?:indietro|in|per)\b)|(?:che |cosa |che cosa )?(?:cambieresti|miglioreresti|toglieresti|aggiungeresti|correggeresti|modificheresti)\b)")
 _RE_MIO_TESTO = re.compile(r"\b(?:quest[oa]|sto|sta|il mio|la mia) " + _SUL_TESTO)
@@ -737,6 +737,18 @@ def comando_sopra(messaggio: str | None) -> str:
     return f"{sotto.strip()}:\n{testo.strip()}" if len(testo.strip()) >= _TESTO_VERO and 1 < len(sotto.strip()) <= _COMANDO_CORTO else ""
 
 
+# «Senti, sono tre settimane che non rispondi. […] Marco», e sotto «è troppo duro?» (24/12/2026): senza «ciao» ne' «saluti» Jack l'ha preso per se'. La firma in fondo, o una
+# parola per chiamare qualcuno e poi il «tu», dicono che e' un messaggio.
+_RE_FIRMA = re.compile(r"(?:[.!?…]\s{1,3}|\n\s{0,3})[A-ZÀ-Ý][a-zà-ÿ]{2,14}(?: (?:e )?[A-ZÀ-Ý][a-zà-ÿ]{2,14})?\s*$")
+_RE_CHIAMA = re.compile(r"^(?:senti|ascolta|guarda|scusa\w*|ehi|ei|oi|amore|tesoro|mamma|papa|allora|raga\w*)\b(?! jack)")
+_RE_COL_TU = re.compile(r"\b(?:ti|te|tu|tuo|tua|tuoi|tue|hai|sei|vieni|rispondi|vuoi|puoi|potresti|fammi|dimmi|vi|voi|vostr\w+)\b")
+
+
+def _e_un_messaggio(corpo: str, piatto: str) -> bool:
+    """Il testo e' scritto per qualcuno: comincia col saluto, finisce coi saluti o con la firma, o chiama una persona e le da' del tu."""
+    return bool(_RE_DI_ALTRI.match(piatto) or _RE_CHIUDE_UN_TESTO.search(piatto) or _RE_FIRMA.search(corpo[-60:]) or _RE_CHIAMA.match(piatto) and len(_RE_COL_TU.findall(piatto)) >= 2)
+
+
 def sul_suo_testo(messaggio: str | None) -> str:
     """Che cosa vuole fare col testo che ha messo, se lo dice in poche parole sopra o sotto: "rifare", "correggere", "parere", "rispondere". "" se non e' cosi'."""
     testo = (messaggio or "").strip()
@@ -746,7 +758,7 @@ def sul_suo_testo(messaggio: str | None) -> str:
         r, t = _piatto(comando), _piatto(corpo[:400] + "\n" + corpo[-200:])
         if _RE_IN_ALTRA_FORMA.search(r) or len(re.findall(r"[a-z]{3,}", t)) < 8 or len(_RE_CODICE_GREZZO.findall(corpo[:2000])) >= 2:
             continue
-        a_qualcuno = bool(_RE_DI_ALTRI.match(t) or _RE_CHIUDE_UN_TESTO.search(t))
+        a_qualcuno = _e_un_messaggio(corpo, t)
         if _RE_COSA_RISPONDO.match(r):
             return "rispondere"
         if (m := _RE_VA_BENE_COSI.match(r)) and (a_qualcuno or _RE_MIO_TESTO.search(r) or not m["forse"] and not corpo.endswith("?") and not _RE_E_MIO.search(t)):
