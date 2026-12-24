@@ -1,4 +1,4 @@
-"""Jack ricopia una foto in Paint, visto dalla chat (il piano e la mano li prova test_pittore.py): la tela si trova guardando lo
+"""Jack ricopia una foto in Paint, visto dalla chat (il piano lo prova test_pittore.py, la mano test_disegno_mano.py): la tela si trova guardando lo
 schermo, la foto arriva intera al PC, la qualita' la decide l'utente (se non l'ha detta si parte con «identica» e gliela si
 chiede), i colori arrivano misurati e a lavoro finito Jack propone di salvare. Niente mouse vero e niente AI vera."""
 import pathlib as _pl
@@ -431,20 +431,21 @@ tavolozza = [Voce("ListItem", "Schwarz")] * 30
 paint_11 = Voce("Window", "Unbenannt – Paint", figli=[
     Voce("Group", "Auswahl", figli=[Voce("RadioButton", "Auswahl", figli=[Voce("Button", "", "PrimaryButton"), Voce("Button", "Weitere", "SecondaryButton")])]),
     Voce("Group", "Tools", figli=[Voce("Button", "Stift", "PencilTool", (246, 72, 278, 104)), *[Voce("Button", n) for n in ("Füllen", "Text")],
-                                  Voce("Button", "Radierer", "EraserTool"), Voce("Button", "Pipette"), Voce("Button", "Lupe"), Voce("Text", "Tools", "Label")]),
+                                  Voce("Button", "Radierer", "EraserTool"), Voce("Button", "Pipette", "", (286, 112, 318, 144)), Voce("Button", "Lupe"), Voce("Text", "Tools", "Label")]),
     Voce("Group", "Farben", figli=[Voce("RadioButton", "Farbe 1: Schwarz", "", (738, 71, 774, 107)), Voce("RadioButton", "Farbe 2: Weiß", "", (738, 109, 774, 145)),
                                    Voce("List", figli=tavolozza), Voce("Button", "Farben bearbeiten", "", (1028, 88, 1068, 128)), Voce("Text", "Farben", "Label")]),
     Voce("Slider", "Größe", "", (24, 397, 72, 858)), Voce("Slider", "Deckkraft", "", (96, 394, 144, 855)), Voce("Slider", "Zoom", "ZoomSliderControl", (1664, 200, 1858, 230))])
 paint_10 = Voce("Window", "無題 - ペイント", figli=[
     Voce("ToolBar", "クイック アクセス", figli=[Voce("Button", n) for n in ("上書き保存", "元に戻す", "やり直し")]),
     Voce("ToolBar", "イメージ", figli=[Voce("Group", "選択"), Voce("Button", "トリミング"), Voce("Button", "サイズ変更"), Voce("SplitButton", "回転")]),
-    Voce("ToolBar", "ツール", figli=[Voce("Button", "鉛筆", "", (233, 59, 256, 81)), *[Voce("Button", n) for n in ("塗りつぶし", "テキスト", "消しゴム", "色の選択", "拡大鏡")]]),
+    Voce("ToolBar", "ツール", figli=[Voce("Button", "鉛筆", "", (233, 59, 256, 81)), *[Voce("Button", n) for n in ("塗りつぶし", "テキスト", "消しゴム")], Voce("Button", "色の選択", "", (256, 88, 280, 110)),
+                                  Voce("Button", "拡大鏡")]),
     Voce("ToolBar", "色", figli=[Voce("Button", "色 1", "", (669, 51, 711, 117)), Voce("Button", "色 2", "", (711, 51, 753, 117)), Voce("Group", figli=tavolozza),
                                 Voce("Button", "色の編集", "", (973, 51, 1015, 117))]),
     Voce("Slider", "ズーム", "53254")])
 vera_uia, vera_lettura, vero_clic = elementi._uia, disegno._elementi_paint, disegno._clicca
-for quale, albero, giusti, cursore in (("il Paint di Windows 11 in tedesco", paint_11, ((262, 88), (756, 89), (1048, 108)), "Größe"),
-                                       ("il Paint di Windows 10 in giapponese", paint_10, ((244, 70), (690, 84), (994, 84)), None)):
+for quale, albero, giusti, cursore in (("il Paint di Windows 11 in tedesco", paint_11, ((262, 88), (756, 89), (1048, 108), (302, 128)), "Größe"),
+                                       ("il Paint di Windows 10 in giapponese", paint_10, ((244, 70), (690, 84), (994, 84), (268, 99)), None)):
     elementi._uia = lambda: (_U, _N(ElementFromHandle=lambda _h: albero, CreateTrueCondition=lambda: lambda _v: True,
                                     CreatePropertyCondition=lambda quale_, vale: lambda v: getattr(v, quale_) == vale), None)
     disegno._elementi_paint = lambda: [{"n": v.CurrentName, "t": v.CurrentControlType, "x": 1, "y": 1} for v in albero.tutti()]
@@ -452,10 +453,10 @@ for quale, albero, giusti, cursore in (("il Paint di Windows 11 in tedesco", pai
     disegno._clicca = lambda _u, x, y, *_a: premuti.append((x, y))
     try:
         posti = disegno._prepara_paint(None)
-        trovati = (premuti[0], *((posti[k]["x"], posti[k]["y"]) for k in ("colore1", "colori")))
+        trovati = (premuti[0], *((posti[k]["x"], posti[k]["y"]) for k in ("colore1", "colori", "contagocce")))
     except disegno.ErroreDisegno as e:
         trovati = str(e)
-    chk(f"{quale}: matita, «Colore 1» e «Modifica colori» al posto giusto", trovati == giusti, trovati)
+    chk(f"{quale}: matita, «Colore 1», «Modifica colori» e contagocce al posto giusto", trovati == giusti, trovati)
     c = disegno._cursore_spessore([v for v in albero.tutti() if v.CurrentControlType == "Slider"])
     chk(f"{quale}: il cursore dello spessore, non quello dello zoom", (c.CurrentName if c else None) == cursore, c and c.CurrentName)
 elementi._uia, disegno._elementi_paint, disegno._clicca = vera_uia, vera_lettura, vero_clic
