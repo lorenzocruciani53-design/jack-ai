@@ -37,6 +37,7 @@ _CORPI = {
     "messaggio": "Mi serve il tuo sì per mandare un messaggio.",
     "accendi": "Posso accendere il PC?",
     "connettore": "Mi serve il tuo sì per usare un'app collegata.",
+    "estraneo": "Mi serve il tuo sì per una cosa che non mi hai chiesto tu.",
     "elimina": "Mi serve il tuo sì per eliminare delle chat.",
     "accesso-pc": "Serve il PIN per entrare nel PC.",
     "scelta": "Ho una domanda sul lavoro che sto facendo.",

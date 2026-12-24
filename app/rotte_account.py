@@ -11,8 +11,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, dispositivi, email_sender, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, storage, team, team_pagamenti, uso_gratis, users
-from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _scollega_gli_altri
+from . import accesso_esterno, ai_router, auth, cambi, paesi, collegamento_pc, condivisioni, conferme, config, credito, crediti, diretta, dispositivi, email_sender, media, memoria, pagamenti, piani, preferenze, promemoria, push, segnalazioni, sono_io, storage, team, team_pagamenti, uso_gratis, users
+from .rotte_accesso import _ULTIMO_INVIO, _codice_email, _controlla_password, _cookie_nuovo, _resta_solo_questo
 from .web_comune import _corpo_json, _require_user
 
 router = APIRouter()
@@ -87,13 +87,16 @@ def api_dispositivi(request: Request):
 
 
 @router.delete("/api/dispositivi/{sid}")
-def api_scollega_dispositivo(sid: str, request: Request):
+async def api_scollega_dispositivo(sid: str, request: Request):
     sessione = auth.get_session(request)
     if not sessione:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     if sid == sessione.get("s"):
         return JSONResponse({"error": "Per scollegare questo dispositivo usa «Esci da Jack»."}, status_code=400)
-    dispositivi.rimuovi(sessione["u"], sid)
+    if no := await sono_io.manca():  # chi ha solo la password non manda fuori il padrone
+        return JSONResponse({"error": no}, status_code=403)
+    await asyncio.to_thread(dispositivi.rimuovi, sessione["u"], sid)
+    diretta.stacca(sessione["u"])  # la pagina rimasta aperta su quel dispositivo non riceve piu' niente
     return {"ok": True}
 
 
@@ -277,13 +280,16 @@ def api_configurazione_fatta(request: Request):
 
 @router.post("/api/esci-ovunque")
 async def api_esci_ovunque(request: Request):
-    """Scollega tutti gli altri dispositivi (questo resta collegato), PC compresi."""
+    """Scollega tutti gli altri dispositivi (questo resta collegato), PC e Alexa compresi."""
     sessione = auth.get_session(request)
     if not sessione:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
-    scollegati = await asyncio.to_thread(_scollega_gli_altri, sessione["u"], sessione.get("s"))
+    if no := await sono_io.manca():  # chi ha solo la password non manda fuori il padrone, ne' stacca i suoi PC
+        return JSONResponse({"error": no}, status_code=403)
+    scollegati, sid = await _resta_solo_questo(sessione["u"], sessione.get("s"))
     scollegati += await collegamento_pc.revoca_tutti(sessione["u"])
-    return _cookie_nuovo(JSONResponse({"scollegati": scollegati}), sessione["u"], sessione.get("s"))
+    # Nessuno ha riscritto la password: l'accesso resta vecchio com'era (auth.entrato_da_poco).
+    return _cookie_nuovo(JSONResponse({"scollegati": scollegati}), sessione["u"], sid, float(sessione.get("e") or 0))
 
 
 @router.post("/api/scollega-google")

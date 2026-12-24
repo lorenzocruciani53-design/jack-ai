@@ -359,26 +359,45 @@ def scarica_firma(indirizzo_firma: str) -> bytes | None:
     return firma if len(firma) == 64 else None
 
 
-def firma_buona(file: Path, versione: str, indirizzo_firma: str, firma: bytes | None = None) -> bool:
-    """La firma del pacchetto scaricato e' quella di Jack? Senza firma, o con una firma sbagliata, no.
-    `firma`: quella gia' presa con scarica_firma (se manca la si scarica adesso da indirizzo_firma)."""
+def impronta_buona(file: Path, versione: str, firma: bytes | None) -> str:
+    """L'impronta (SHA-256) del pacchetto, se la firma e' quella di Jack per quel pacchetto e quella versione. Altrimenti ""."""
     try:
         import base64
         import hashlib
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-        if firma is None:
-            firma = scarica_firma(indirizzo_firma)
-        if firma is None:
-            return False
         h = hashlib.sha256()
         with open(file, "rb") as f:
             for pezzo in iter(lambda: f.read(1 << 20), b""):
                 h.update(pezzo)
         Ed25519PublicKey.from_public_bytes(base64.b64decode(CHIAVE_AGGIORNAMENTI)).verify(
-            firma, f"jack-aggiornamento|{versione}|{h.hexdigest()}".encode())
-        return True
-    except Exception:  # noqa: BLE001 - niente firma, firma sbagliata o rete: niente aggiornamento
-        return False
+            firma or b"", f"jack-aggiornamento|{versione}|{h.hexdigest()}".encode())
+        return h.hexdigest()
+    except Exception:  # noqa: BLE001 - niente firma o firma sbagliata: come se non ci fosse
+        return ""
+
+
+def firma_buona(file: Path, versione: str, indirizzo_firma: str, firma: bytes | None = None) -> bool:
+    """La firma del pacchetto scaricato e' quella di Jack? Senza firma, o con una firma sbagliata, no.
+    `firma`: quella gia' presa con scarica_firma (se manca la si scarica adesso da indirizzo_firma)."""
+    return bool(impronta_buona(file, versione, firma if firma is not None else scarica_firma(indirizzo_firma)))
+
+
+def _passate() -> list[str]:
+    """Le versioni che questo computer ha avuto e poi cambiato: non ci si torna. Un Jack di mesi fa resta firmato per sempre, coi difetti
+    di allora: chi riuscisse a ripubblicarlo non deve poterlo rimettere qui."""
+    try:
+        return (_cartella_pc() / "versioni_passate.txt").read_text(encoding="ascii").split()
+    except (OSError, ValueError):
+        return []
+
+
+def _segna_passata(versione: str) -> None:
+    tenute = [v for v in _passate() if v != versione][-300:] + [versione]
+    try:
+        _cartella_pc().mkdir(parents=True, exist_ok=True)
+        (_cartella_pc() / "versioni_passate.txt").write_text("\n".join(tenute), encoding="ascii")
+    except OSError:
+        pass
 
 
 def _ultima_versione(rilascio: str, file: str = "versione.txt") -> str:
@@ -465,7 +484,7 @@ def scarica_aggiornamento_mac() -> None:
         ultima = _ultima_versione(RILASCIO_MAC, f"versione-{tipo}.txt")
         if ultima:
             break
-    if not ultima or ultima == mia:
+    if not ultima or ultima == mia or ultima in _passate():
         return
     nome = f"Jack-Mac-{tipo}.zip"
     firma = scarica_firma(f"{RILASCIO_MAC}/{nome}.firma")
@@ -490,6 +509,7 @@ def scarica_aggiornamento_mac() -> None:
     except Exception:  # noqa: BLE001 - qualunque intoppo: si riprova la prossima volta
         shutil.rmtree(nuovo, ignore_errors=True)
         return
+    _segna_passata(mia)
     AGGIORNAMENTO["pronto"] = True
 
 
@@ -506,7 +526,7 @@ def scarica_aggiornamento_linux() -> None:
     if not mia or not os.environ.get("APPIMAGE") or not os.access(qui.parent, os.W_OK) or impronta_programma() != _ALL_AVVIO:
         return  # dal codice, una cartella che non e' dell'utente, o gia' aggiornato da un altro Jack acceso
     ultima = _ultima_versione(RILASCIO_LINUX, f"versione-{nome}.txt")
-    if not ultima or ultima == mia:
+    if not ultima or ultima == mia or ultima in _passate():
         return
     firma = scarica_firma(f"{RILASCIO_LINUX}/{nome}.firma")
     if firma is None:
@@ -525,6 +545,7 @@ def scarica_aggiornamento_linux() -> None:
     except Exception:  # noqa: BLE001 - qualunque intoppo: resta quello di prima, si riprova la prossima volta
         nuovo.unlink(missing_ok=True)
         return
+    _segna_passata(mia)
     AGGIORNAMENTO["pronto"] = True
 
 
@@ -551,7 +572,7 @@ def aggiorna_da_solo() -> None:
         except OSError:
             pass
     ultima = _ultima_versione(RILASCIO)
-    if not ultima or ultima == mia:
+    if not ultima or ultima == mia or ultima in _passate():
         return
     firma = scarica_firma(f"{RILASCIO}/Jack.exe.firma")
     if firma is None:
@@ -576,6 +597,7 @@ def aggiorna_da_solo() -> None:
         except OSError:
             pass
         return
+    _segna_passata(mia)
     AGGIORNAMENTO["pronto"] = True
     # Windows tiene le icone in memoria: senza questo il collegamento mostrerebbe ancora il logo vecchio.
     try:
@@ -762,10 +784,30 @@ def accesso_attivo() -> bool:
     return os.name == "nt" and (_cartella_pc() / "accesso_attivo").exists()
 
 
-def script_accesso(si: bool, cartella: Path) -> str:
+def impronta_firmata() -> str:
+    """L'impronta del Jack.exe pubblicato, dopo averne controllato la firma: quello che gira come amministratore deve ritrovare la stessa
+    nella copia che scarica lui (PowerShell questa firma non la sa leggere). "" = non c'e', non e' firmato o e' arrivato male."""
+    import tempfile
+    versione = _ultima_versione(RILASCIO)
+    firma = scarica_firma(f"{RILASCIO}/Jack.exe.firma") if versione and versione not in _passate() else None
+    if firma is None:
+        return ""
+    if versione_mia() == versione and (mia := impronta_buona(Path(sys.executable), versione, firma)):
+        return mia  # e' proprio questo programma: non si riscarica
+    try:
+        with tempfile.TemporaryDirectory(prefix="jack-", ignore_cleanup_errors=True) as tmp:
+            copia = Path(tmp) / "Jack.exe"
+            with urllib.request.urlopen(f"{RILASCIO}/Jack.exe", timeout=60) as r, open(copia, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            return impronta_buona(copia, versione, firma)
+    except Exception:  # noqa: BLE001 - niente rete, disco pieno
+        return ""
+
+
+def script_accesso(si: bool, cartella: Path, impronta: str = "") -> str:
     """Il comando di PowerShell che gira come amministratore, una volta, dopo il si' di Windows. Scarica Jack
     direttamente in «Programmi» (mai una copia passata dalla cartella dell'utente, che un virus potrebbe cambiare
-    nel frattempo) e registra l'attivita' con l'account di sistema."""
+    nel frattempo), controlla che sia quello firmato (impronta_firmata) e registra l'attivita' con l'account di sistema."""
     togli = (f"Unregister-ScheduledTask -TaskName '{NOME_ACCESSO}' -Confirm:$false -ErrorAction SilentlyContinue; "
              "Get-Process JackAccesso -ErrorAction SilentlyContinue | Stop-Process -Force; ")
     if not si:
@@ -775,7 +817,8 @@ def script_accesso(si: bool, cartella: Path) -> str:
             f"$d = Join-Path $env:ProgramFiles '{CARTELLA_ACCESSO}'; New-Item -ItemType Directory -Force -Path $d | Out-Null; "
             "$e = Join-Path $d 'JackAccesso.exe'; "
             f"Invoke-WebRequest -UseBasicParsing -Uri '{RILASCIO}/Jack.exe' -OutFile ($e + '.nuovo'); "
-            "if ((Get-Item ($e + '.nuovo')).Length -lt 5MB) { throw 'scaricato male' }; "
+            "$i = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($e + '.nuovo'))).Replace('-', ''); "
+            f"if ($i -ne '{impronta or 'nessuna'}') {{ Remove-Item -Force ($e + '.nuovo'); throw 'non firmato' }}; "
             "Move-Item -Force ($e + '.nuovo') $e; "
             f"$a = New-ScheduledTaskAction -Execute $e -Argument '--accesso \"{cartella}\"'; "
             "$t = @((New-ScheduledTaskTrigger -AtStartup), "
@@ -839,9 +882,12 @@ def accesso_da_lontano(si: bool) -> str:
         pc_accesso.dimentica(cartella)
         return ("Accesso da lontano spento." if esito == 0 else
                 "Accesso da lontano spento per Jack (Windows non ha dato il permesso di togliere anche l'attività).")
+    impronta = impronta_firmata()
+    if not impronta:
+        return "Accesso da lontano non acceso: adesso non riesco a scaricare la parte che serve. Riprova più tardi."
     cartella.mkdir(parents=True, exist_ok=True)
     (cartella / pc_accesso.FILE_VOLUTO).write_text("1", encoding="utf-8")  # prima: il servizio appena partito aspetta il codice
-    esito = _come_amministratore(script_accesso(True, cartella))
+    esito = _come_amministratore(script_accesso(True, cartella, impronta))
     if esito != 0:
         pc_accesso.dimentica(cartella)
         return ("Accesso da lontano non acceso: Windows non ha dato il permesso." if esito is None else
@@ -1377,7 +1423,7 @@ def prova() -> int:
         mancanti.append("versione.txt")  # senza, Jack.exe non saprebbe mai di essere vecchio
     if agente_pc is None:
         mancanti.append("app.agente_pc")
-    moduli = ["webview", "websockets", "app.pc_strumenti", "app.permessi_code", "app.pc_rete"]
+    moduli = ["webview", "websockets", "app.pc_strumenti", "app.permessi_code", "app.pc_rete", "app.pc_schermo", "app.pc_guardia", "app.pc_git"]
     if os.name == "nt":  # l'icona vicino all'orologio, lo schermo, la firma degli aggiornamenti, l'accesso da lontano
         moduli += ["pystray", "PIL.Image", "mss", "pyautogui", "cryptography.hazmat.primitives.asymmetric.ed25519",
                    "app.pc_accesso"]

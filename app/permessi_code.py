@@ -23,6 +23,8 @@ import posixpath
 import re
 from collections import OrderedDict
 
+from . import pacchetti_noti
+
 MODI = ("auto", "manuale", "accetta", "piano", "ignora")
 # Chi non manda la modalita' (app vecchie) lavora come prima: file senza chiedere, comandi col permesso.
 PREDEFINITO = "accetta"
@@ -92,7 +94,7 @@ _SICURI = re.compile(
     r"(pip|pip3)\s+install\b|pytest\b|"
     r"node\s+[\w.\\/-]+\.(c|m)?js\b|deno\s+(run|test)\b|bun\s+(run|test|install)\b|"
     r"(npm|pnpm|yarn)\s+(install|i|ci|add|test|t|run|start|init|build|exec)\b|"
-    r"npx\s+(tsc|eslint|prettier|vite|jest|vitest|mocha|ts-node|tsx|create-[\w-]+)\b|tsc\b|"
+    r"npx\s+(?:(?:-y|--yes)\s+)?(tsc|eslint|prettier|vite|jest|vitest|mocha|ts-node|tsx|create-[\w-]+)\b|tsc\b|"
     r"(javac|java|kotlinc|scalac)\s|go\s+(run|build|test|mod|vet|fmt)\b|cargo\s+(build|run|test|check|fmt|clippy|new|init|add)\b|"
     r"dotnet\s+(build|run|test|new|restore|add)\b|(gcc|g\+\+|clang|clang\+\+|cc|make|cmake|mvn|gradle|gradlew)\b|"
     r"(mkdir|md|touch|new-item|ni|copy|cp|copy-item|move|mv|move-item|ren|rename|rename-item|echo)\b)",
@@ -117,6 +119,7 @@ _NON_LETTURA = re.compile(
     r"--ext-diff\b|--no-index\b|-encodedcommand|\bset-content\b|\bout-file\b",
     re.IGNORECASE,
 )
+_HA_TOKEN_NEL_NOME = re.compile(r"(?i)(?<=\s)(?:jsonwebtoken|tiktoken|tokenizers)(?=[@=<>~]|\s|$)")   # pacchetti famosi: non sono file con le chiavi
 _PEZZO = re.compile(r"(?:[^\s\"']|\"[^\"]*\"|'[^']*')+")  # una parola: le virgolette tengono insieme gli spazi
 # Nomi di file con chiavi e password (gli stessi che gli strumenti dei file non aprono: pc_strumenti.SEGRETI).
 _SEGRETI = (r"\.env\b|\.pem\b|\.key\b|\.pfx\b|\.p12\b|id_rsa|id_ed25519|id_ecdsa|credential|secret|password|token|\.npmrc|"
@@ -379,7 +382,284 @@ def _scrive_e_avvia(pezzi: list[str]) -> bool:
             return True
         if ">" in p or _SCRIVE_FILE.match(p):
             scritti += [QUALUNQUE] + _NOMI_SCRITTI.findall(_nuda(p))[1:]
+        elif _PORTA_CODICE.match(p):  # «git clone ... && cd x && npm install»: codice di altri, appena arrivato
+            scritti.append(QUALUNQUE)
     return False
+
+
+# ------------------------------------------------------------------ quello che arriva da fuori
+
+# Un comando «sicuro» lavora con cio' che c'e' gia' nella cartella: i programmi dell'utente e i loro pacchetti. Non e' piu'
+# sicuro quando porta sul PC, o avvia, codice che nessuno ha scelto (un pacchetto mai sentito: pip e npm eseguono quello che
+# c'e' dentro gia' mentre lo installano; un indirizzo; un'opzione che fa partire un altro programma), quando pubblica, quando
+# butta via dei dati, o quando apre la cartella a tutta la rete. Questi si chiedono, una volta, col comando davanti.
+_LONTANO = re.compile(r"(?i)://|^[a-z]\w*::|^(?:npm|jsr|data|blob|file|github|gitlab|bitbucket|gist):|^git\+|^[\w.-]+@[\w.-]+:(?!\d+$)")
+_PUBBLICA_O_BUTTA = re.compile(r"(?i)^(?:release|upload|rilascia)(?:$|[:_.-])|(?:^|[:_.-])(?:deploy|publish|pubblica|push|reset|drop\w*|wipe|purge|"
+                               r"truncate|(?:sql)?flush|destroy|nuke)(?:$|[:_.-])")
+_CLONE_OPZIONI = re.compile(r"--depth=\d+|--branch=[\w./-]+|--(?:no-)?single-branch|-[qv]|--quiet|--verbose|--progress|--no-tags|"
+                            r"--filter=(?:blob:none|tree:0)|--sparse|--shallow-since=[\w-]+")
+_CLONA_DA = re.compile(r"(?i)https://[\w.-]+(?::\d+)?/[\w.~/%+@-]+|git@(?:github\.com|gitlab\.com|bitbucket\.org):[\w./-]+")
+_STRATEGIE = {"ort", "recursive", "resolve", "octopus", "ours", "theirs", "subtree"}
+_PIP_TRANQUILLE = set("-u --upgrade -q -qq --quiet -v --verbose --user --no-cache-dir --no-deps --pre --force-reinstall --no-input "
+                      "--disable-pip-version-check --break-system-packages --prefer-binary --require-hashes".split())
+_PIP_ELENCO = {"-r", "--requirement", "-c", "--constraint"}  # un elenco scritto in un file del progetto
+_PIP_VALORE = {"--progress-bar", "--upgrade-strategy", "--only-binary", "--timeout", "--retries"}
+_NPM_TRANQUILLE = set("-d -s -e -o -p -f --save --save-dev --save-exact --save-optional --save-peer --save-prod --no-save --force "
+                      "--legacy-peer-deps --no-audit --no-fund --silent --quiet --verbose --production --prefer-offline --frozen-lockfile "
+                      "--immutable --dev --exact --peer --optional --ignore-scripts --no-optional --no-progress --workspaces --if-present -y "
+                      "--yes -ws".split())
+_NPM_VALORE = {"-w", "--workspace", "--loglevel", "--omit", "--include", "--filter", "-c", "--cwd", "--prefix"}
+_NPM_AVVIA = ("--script-shell", "--node-options", "--userconfig", "--globalconfig", "--registry", "--init-module", "--call", "--package")
+_STRUMENTI_NPX = {"tsc", "eslint", "prettier", "vite", "jest", "vitest", "mocha", "ts-node", "tsx"}
+# Con queste opzioni caricano ed eseguono un altro file, scelto da chi ha scritto il comando.
+_NPX_CARICA = ("--rulesdir", "--resolve-plugins-relative-to", "--plugin", "--parser", "--require", "--import", "--loader", "--experimental-loader", "--globalsetup",
+               "--globalteardown", "--setupfiles", "--setupfilesafterenv", "--transform", "--runner", "--testrunner", "--resolver", "--reporters", "--watchplugins", "--file")
+_SUA_CONFIG = re.compile(r"(?i)(?:[\w.-]+[\\/])*(?:[\w.-]*(?:config|rc)[\w.-]*|package\.json|[\w-]+\.(?:json|ya?ml|toml))")
+_PLUGIN_PYTEST = re.compile(r"(?i)no:[\w.-]+|(?:pytest_)?(?:asyncio|cov|xdist|randomly|timeout|mock|sugar|django|benchmark|anyio|html|cacheprovider|doctest|unraisableexception)")
+_LOGGER_DOTNET = re.compile(r"(?i)(?:trx|html|console|junit|nunit|xunit|teamcity|githubactions)(?:;.*)?")
+# «make -C/altra/cartella»: il percorso attaccato all'opzione, che a prima vista non si nota.
+_PERCORSO_ATTACCATO = re.compile(r"(?i)-(?:[a-z]{1,2}=?|-[\w-]+=)(?:[\\/~]|[a-z]:)")
+# I modelli di progetto che si scaricano a parte: per questi due creatori sono pacchetti di npm, e il nome dev'essere noto.
+_MODELLO = re.compile(r"(?i)(?:-t|-e|--template|--example|--starter|--preset)(?:=(.*))?")
+_MODELLI_NOTI = {"react-app": {"typescript", "redux", "redux-typescript"}, "expo-app": {"default", "blank", "blank-typescript", "tabs", "bare-minimum"}}
+_MSBUILD = re.compile(r"(?i)[-/]{1,2}p(?:roperty)?:(?:version\w*|configuration|platform|targetframework|runtimeidentifiers?|selfcontained|"
+                      r"publish\w+|assemblyversion|fileversion|debugtype|debugsymbols|optimize|nullable|langversion|warninglevel|nowarn|"
+                      r"treatwarningsaserrors|invariantglobalization)=[^;]*")
+_MVN_TRANQUILLI = re.compile(r"(?i)[\w-]+|(?:spring-boot|compiler|surefire|jar|dependency|archetype|help|versions|javafx|quarkus|jetty|checkstyle|"
+                             r"spotless|exec):(?!exec$)[\w-]+|-(?!d?exec\.(?:executable|args))\S+")
+
+
+def _opzione_lunga(parola: str, *nomi: str) -> bool:
+    """E' una di queste opzioni, anche accorciata: git e npm prendono «--upl» per «--upload-pack»."""
+    p = parola.lower().split("=", 1)[0]
+    return len(p) > 3 and p.startswith("--") and any(n.startswith(p) for n in nomi)
+
+
+def _senza_valori(parole: list[str], col_valore: set[str]) -> list[str]:
+    """Le parole senza le opzioni che vogliono un valore, e senza il loro valore («-w app», «--depth 1»)."""
+    fatte, salta = [], False
+    for p in parole:
+        if not salta and p.lower() not in col_valore:
+            fatte.append(p)
+        salta = not salta and p.lower() in col_valore
+    return fatte
+
+
+def _git_da_fuori(cosa: str, resto: list[str]) -> bool:
+    """Porta codice di altri, o butta via lavoro che non si recupera: le modifiche non ancora in un commit, quelle messe da parte, un ramo."""
+    corte = "".join(p[1:] for p in resto if re.fullmatch(r"-[A-Za-z]+", p))
+    forza = "f" in corte or any(_opzione_lunga(p, "--force") for p in resto)
+    if cosa == "restore":  # con --staged toglie soltanto dal prossimo commit; senza, rimette i file com'erano
+        return ("S" not in corte and not any(_opzione_lunga(p, "--staged") for p in resto)) or "W" in corte or any(_opzione_lunga(p, "--worktree") for p in resto)
+    if cosa == "stash":
+        return resto[:1] in (["drop"], ["clear"])
+    if cosa in ("switch", "checkout") and (forza or "C" in corte or "B" in corte or any(_opzione_lunga(p, "--discard-changes", "--force-create") for p in resto)):
+        return True
+    if cosa in ("add", "fetch", "pull", "tag") and (forza or any(p.startswith("+") for p in resto)):
+        return True  # add -f prende anche i file che il progetto tiene fuori (le chiavi)
+    if cosa == "tag" and ("d" in corte or any(_opzione_lunga(p, "--delete") for p in resto)):
+        return True
+    if cosa == "clone":
+        resto = _senza_valori(resto, {"-b", "--branch", "--depth", "-o", "--origin"})
+        nomi = [p for p in resto if not p.startswith("-")]
+        return (any(p.startswith("-") and not _CLONE_OPZIONI.fullmatch(p) for p in resto) or not 1 <= len(nomi) <= 2
+                or not _CLONA_DA.fullmatch(nomi[0]))
+    if cosa == "init":
+        return any(_opzione_lunga(p, "--template", "--separate-git-dir") for p in resto)
+    if cosa in ("fetch", "pull") and any(_LONTANO.search(p) or _opzione_lunga(p, "--upload-pack") for p in resto):
+        return True
+    if cosa in ("merge", "pull", "cherry-pick"):  # «-s nome» avvia il programma git-merge-nome
+        for i, p in enumerate(resto):
+            corta = p.startswith("-s") and not p.startswith("--") and cosa != "cherry-pick"
+            if corta or _opzione_lunga(p, "--strategy"):
+                nome = p.split("=", 1)[1] if "=" in p else p[2:] if corta and len(p) > 2 else "".join(resto[i + 1:i + 2])
+                if nome.lower() not in _STRATEGIE:
+                    return True
+    return False
+
+
+def _pip_da_fuori(resto: list[str]) -> bool:
+    """pip install: solo pacchetti conosciuti, il progetto stesso o l'elenco scritto nel progetto."""
+    k = 0
+    while k < len(resto):
+        p = resto[k]
+        basso, dopo = p.lower(), "".join(resto[k + 1:k + 2])
+        k += 1
+        if basso in _PIP_ELENCO or basso in _PIP_VALORE or basso in ("-e", "--editable"):
+            if _LONTANO.search(dopo) or (basso in ("-e", "--editable") and not re.fullmatch(r"\.[\\/]?(?:\[[\w,.-]*\])?", dopo)):
+                return True
+            k += 1
+        elif basso.startswith("-"):
+            if basso not in _PIP_TRANQUILLE and not (re.fullmatch(r"-[rc][^-=]\S*|--(?:requirement|constraint|progress-bar|upgrade-strategy|"
+                                                                  r"only-binary|timeout|retries)=\S+", basso) and not _LONTANO.search(p)):
+                return True
+        elif not re.fullmatch(r"\.[\\/]?(?:\[[\w,.-]*\])?", p) and not pacchetti_noti.python(p):
+            return True
+    return False
+
+
+def _npm_da_fuori(cosa: str, resto: list[str]) -> bool:
+    """npm, pnpm, yarn e bun. Cio' che sta dopo «--» e' per lo script del progetto."""
+    if cosa == "exec":
+        resto = [p for p in resto if p != "--"]
+        return any(_opzione_lunga(p, *_NPM_AVVIA) or p.lower() == "-c" for p in resto) or _npx_da_fuori(resto)
+    tutte, resto = resto, resto[:resto.index("--")] if "--" in resto else resto
+    if any("script-shell" in p.lower() or _opzione_lunga(p, *_NPM_AVVIA) for p in resto):
+        return True
+    nomi = [p for p in _senza_valori(resto, _NPM_VALORE) if not p.startswith("-")]
+    if cosa in ("install", "i", "ci", "add"):
+        return (any(p.startswith("-") and p.lower() not in _NPM_TRANQUILLE and not re.fullmatch(
+            r"--(?:omit|include|workspace|loglevel|filter)=[\w./@-]+", p.lower()) for p in _senza_valori(resto, _NPM_VALORE))
+            or any(not pacchetti_noti.npm(p) for p in nomi))
+    if cosa == "init":
+        return bool(nomi) and _creatore_da_fuori(nomi[0], tutte)
+    return cosa == "run" and bool(nomi) and (bool(_LONTANO.search(nomi[0])) or nomi[0] == "-" or bool(_PUBBLICA_O_BUTTA.search(nomi[0])))
+
+
+def _creatore_da_fuori(nome: str, resto: list[str]) -> bool:
+    """«npm init nome», «npx create-nome»: scarica e avvia create-nome, e certi si portano dietro un modello scelto col nome."""
+    if not pacchetti_noti.creatore(nome) or any(_LONTANO.search(p.split("=", 1)[-1]) or _opzione_lunga(p, "--scripts-version") for p in resto):
+        return True
+    noti = _MODELLI_NOTI.get(nome.split("@", 1)[0])
+    for i, p in enumerate(resto):
+        m = _MODELLO.fullmatch(p)
+        modello = "" if not m else m[1] if m[1] is not None else "".join(resto[i + 1:i + 2])
+        if m and (modello.lower() not in noti if noti else not re.fullmatch(r"[\w-]*", modello)):
+            return True
+    return False
+
+
+def _npx_da_fuori(resto: list[str]) -> bool:
+    resto = [p for p in resto if p.lower() not in ("-y", "--yes")]
+    if not resto or resto[0].startswith("-"):
+        return True
+    nome = resto[0].split("@", 1)[0]
+    if resto[0].startswith("create-"):
+        return _creatore_da_fuori(resto[0].removeprefix("create-"), resto[1:])
+    for i, p in enumerate(resto[1:], 1):
+        if _opzione_lunga(p, *_NPX_CARICA) or p == "-r" and nome in ("mocha", "ts-node", "tsx"):
+            return True
+        if nome != "tsc" and (p == "-c" or p.lower().startswith("--config")) and not _SUA_CONFIG.fullmatch(p.split("=", 1)[1] if "=" in p else "".join(resto[i + 1:i + 2])):
+            return True
+    return (nome not in _STRUMENTI_NPX or any(_LONTANO.search(p) for p in resto)
+            or (nome in ("tsx", "ts-node") and any(p in ("-", "-e", "-p", "-pe") or _opzione_lunga(p, "--eval", "--print") for p in resto)))
+
+
+def _python_da_fuori(resto: list[str]) -> bool:
+    while resto and re.fullmatch(r"-\d[\d.]*", resto[0]):  # py -3.12
+        resto = resto[1:]
+    if resto[:1] == ["-m"] and len(resto) > 1:
+        modulo, resto = resto[1].lower(), resto[2:]
+        if modulo == "pip":
+            return _pip_da_fuori(resto[1:])
+        if modulo == "http.server":  # mostra la cartella a tutta la rete, anche i file con le password: solo per questo PC va bene
+            legame = " ".join(resto).lower()
+            return not re.search(r"(?:^|\s)(?:-b|--bind)[\s=]?(?:127\.0\.0\.1|localhost|::1)(?:\s|$)", legame)
+        if modulo == "venv":
+            return any(_opzione_lunga(p, "--clear") for p in resto)  # svuota la cartella prima di usarla
+        return modulo == "pytest" and _pytest_da_fuori(resto)
+    return any(re.search(r"(?i)(?:^|[\\/])manage\.py$", p) for p in resto[:1]) and any(
+        _PUBBLICA_O_BUTTA.search(p) or p.lower() == "zero" for p in resto[1:])
+
+
+def _pytest_da_fuori(resto: list[str]) -> bool:
+    """Manda i risultati su un sito, svuota la cartella che gli si da', o carica un pezzo di codice in piu'."""
+    for i, p in enumerate(resto):
+        if p.startswith("-p") and not p.startswith("--") and not _PLUGIN_PYTEST.fullmatch(p[2:].lstrip("=") or "".join(resto[i + 1:i + 2])):
+            return True
+    return any(_opzione_lunga(p, "--pastebin", "--basetemp") for p in resto)
+
+
+def _costruisce_da_fuori(chi: str, resto: list[str]) -> bool:
+    """Compilatori e strumenti che costruiscono: le opzioni con cui fanno partire un programma qualunque."""
+    basse = [p.lower() for p in resto]
+    if chi == "make":  # «install» scrive fuori dalla cartella, SHELL= sceglie il programma che esegue ogni riga
+        return any(p == "install" or re.match(r"\.?(?:shell|shellflags|makeflags|makefiles)[:+?]?=", p) or _opzione_lunga(p, "--eval")
+                   or (not p.startswith("-") and _PUBBLICA_O_BUTTA.search(p)) for p in basse)
+    if chi == "cmake":  # -E avvia un comando qualunque, -P uno script
+        return any(p.startswith("-C") for p in resto) or any(p in ("-e", "-p", "install") or _opzione_lunga(p, "--install") or
+                                                             re.match(r"-d(?!cmake_export_compile_commands)\w*(?:launcher|command|project\w*include)", p) for p in basse)
+    if chi in ("gcc", "g++", "clang", "clang++", "cc"):  # «@file»: le opzioni prese da un file, qui non si vedono
+        return any(p.startswith(("@", "-wrapper", "-fplugin", "-fpass-plugin", "-specs", "--specs", "-xclang", "-b")) for p in basse)
+    if chi in ("java", "javac", "kotlinc", "scalac"):
+        return any(p.startswith(("@", "-J")) or p.lower().startswith(("-xx:on", "-xx:flags", "-javaagent", "-agentpath", "-agentlib", "-processor", "--processor", "-xplugin"))
+                   or _LONTANO.search(p) for p in resto)
+    if chi == "mvn":
+        return any(p.startswith(("deploy", "release", "site-deploy", "-dmaven.ext.")) or not _MVN_TRANQUILLI.fullmatch(p)
+                   for p in _senza_valori(basse, {"-f", "-pl", "-p", "-t"}))
+    if chi.startswith("gradle"):
+        return any(p.startswith("-I") for p in resto) or any(
+            p.startswith(("publish", "upload")) or _opzione_lunga(p, "--init-script") or _PUBBLICA_O_BUTTA.search(p) for p in basse)
+    return False
+
+
+def _altri_da_fuori(chi: str, cosa: str, resto: list[str]) -> bool:
+    """go, cargo, dotnet, deno."""
+    if chi == "go":
+        if any(re.match(r"--?(?:exec|toolexec|vettool|overlay|modfile)\b", p.lower()) for p in resto):
+            return True
+        nomi = [p for p in resto if not p.startswith("-")]
+        return (cosa == "mod" and nomi[:1] == ["edit"]) or (cosa == "run" and bool(nomi) and not (
+            nomi[0].startswith(".") or nomi[0].lower().endswith(".go")))  # «go run sito.it/x@latest» lo scarica e lo avvia
+    if chi == "cargo":
+        if any(p.lower() == "-z" or _opzione_lunga(p, "--config") for p in resto):
+            return True
+        return cosa == "add" and (any(_opzione_lunga(p, "--git", "--path", "--registry", "--index") for p in resto) or any(
+            not pacchetti_noti.rust(p) for p in _senza_valori(resto, {"-f", "--features", "-p", "--package", "--rename"}) if p[0] != "-"))
+    if chi == "dotnet":
+        if any(_LONTANO.search(p) or p.startswith("@") or re.match(r"(?i)[-/]{1,2}(?:logger|l|dl|distributedlogger):", p)
+               or (re.match(r"(?i)[-/]{1,2}p(?:roperty)?:", p) and not _MSBUILD.fullmatch(p)) for p in resto):
+            return True
+        if cosa == "test":  # chi scrive i risultati, e chi trova le prove, possono essere un programma messo li' apposta
+            for i, p in enumerate(resto):
+                if p.lower() == "-l" or _opzione_lunga(p, "--logger"):
+                    if not _LOGGER_DOTNET.fullmatch((p.split("=", 1)[1] if "=" in p else "".join(resto[i + 1:i + 2])).strip("\"'")):
+                        return True
+                elif p.lower() == "-a" or _opzione_lunga(p, "--test-adapter-path"):
+                    return True
+        nomi = [p for p in resto if not p.startswith("-")]
+        if cosa == "new":
+            return nomi[:1] == ["install"] or any(p.lower() in ("-i", "--install") for p in resto)
+        if cosa == "add" and "package" in nomi:
+            return not pacchetti_noti.dotnet("".join(nomi[nomi.index("package") + 1:][:1]))
+        return False
+    return any(_LONTANO.search(p) or "=" in p and _LONTANO.search(p.split("=", 1)[1]) or p == "-" for p in resto)  # deno
+
+
+def _da_fuori(pezzo: str) -> bool:
+    """Un comando «sicuro» che pero' porta o avvia codice di altri, pubblica, butta via dati o apre la cartella alla rete. Si guarda
+    com'e' scritto e come lo leggono i due terminali: spezzare un'opzione con «^», virgolette o «\\» non serve."""
+    if re.match(r"\s*make\b", pezzo, re.IGNORECASE) and "=" in pezzo and (re.search(r"\\\s", pezzo) or any(
+            re.search(r"[\s$`]", p.partition("=")[2]) for p in _PEZZO.findall(pezzo))):
+        return True  # make CC="un comando intero"
+    for vista in {_nuda(pezzo), _come_cmd(pezzo)[0], _come_sh(pezzo)[0]}:
+        parole = vista.split()
+        if len(parole) < 2:
+            continue
+        chi, cosa, resto = re.sub(r"\.(?:exe|cmd|bat)$", "", parole[0].lower()), parole[1].lower(), parole[2:]
+        if chi not in ("gcc", "g++", "clang", "clang++", "cc") and any(_PERCORSO_ATTACCATO.match(p) for p in parole[1:]):
+            return True
+        if (chi == "git" and _git_da_fuori(cosa, resto) or chi in ("pip", "pip3") and _pip_da_fuori(resto)
+                or chi in ("python", "python3", "py") and _python_da_fuori(parole[1:]) or chi == "pytest" and _pytest_da_fuori(parole[1:])
+                or chi in ("npm", "pnpm", "yarn", "bun") and _npm_da_fuori(cosa, resto) or chi == "npx" and _npx_da_fuori(parole[1:])
+                or chi in ("go", "cargo", "dotnet", "deno") and _altri_da_fuori(chi, cosa, resto)
+                or _costruisce_da_fuori(chi, parole[1:])):
+            return True
+    return False
+
+
+# «ping» manda il nome che gli si da' a chi risponde di quel nome: un nome inventato puo' portare fuori quello che Jack ha letto.
+_PING_NOTO = re.compile(r"(?i)[\d.]+|::1|localhost|[\w-]{1,20}|(?:www\.)?(?:google|cloudflare|bing|microsoft|apple|github|amazon|facebook|"
+                        r"wikipedia|youtube)\.(?:com|org|it)|one\.one\.one\.one|dns\.google")
+
+
+def _chiama_fuori(pezzo: str) -> bool:
+    """Una «lettura» che pero' parla con un indirizzo scelto da chi ha scritto il comando."""
+    parole = _nuda(pezzo).split()
+    chi = re.sub(r"\.exe$", "", parole[0].lower()) if parole else ""
+    if chi == "ping":
+        return any(not p.startswith(("-", "/")) and not _PING_NOTO.fullmatch(p) for p in parole[1:])
+    return chi in ("pip", "pip3", "npm", "conda") and bool(_LETTURA.match(pezzo)) and any(_LONTANO.search(p) for p in parole[1:])
 
 
 # ------------------------------------------------------------------ cancellare «tutto»
@@ -590,7 +870,7 @@ def rischio_comando(comando: str, in_casa: bool = False) -> str:
     if any(re.search(r, basso) for r in _PERICOLOSI):
         return "pericoloso"
     pezzi = [p for p in _SEPARA.split(testo) if p.strip()]
-    viste = [testo] + _staccati(testo)  # com'e' scritto e, se serve, come lo legge il terminale di Windows
+    viste = [_HA_TOKEN_NEL_NOME.sub("pacchetto", v) for v in [testo] + _staccati(testo)]  # com'e' scritto e, se serve, come lo legge il terminale di Windows
     if ("\n" in grezzo.strip() or "\r" in grezzo.strip()
             or any(_esce_o_nasconde(v) or any(_legge_troppo(p) for p in _SEPARA.split(v) if p.strip()) for v in viste)
             or _scrive_e_avvia(pezzi)
@@ -598,10 +878,12 @@ def rischio_comando(comando: str, in_casa: bool = False) -> str:
             # «dir.bat» avvia un file della cartella: non e' ne' una lettura ne' un comando che non avvia niente
             or any(_file_col_nome(p) and (_LETTURA.match(p) or _INNOCUI.match(p)) for p in pezzi)):
         return "normale"
+    if any(_chiama_fuori(p) for p in pezzi):
+        return "normale"
     if pezzi and ">" not in testo and all(_LETTURA.match(p) for p in pezzi):
         return "lettura"
     if pezzi and all(_LETTURA.match(p) or _SICURI.match(p) for p in pezzi) and not re.search(r"\b(python3?|py)\s+-c\b", basso):
-        return "sicuro"
+        return "normale" if any(_da_fuori(p) for p in pezzi if not _LETTURA.match(p)) else "sicuro"
     return "normale"
 
 

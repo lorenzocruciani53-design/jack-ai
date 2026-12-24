@@ -335,9 +335,9 @@ os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", GROQ_API_KEY="", NVIDIA_NIM_
 import asyncio  # noqa: E402
 from app import ai_router, collegamento_pc  # noqa: E402
 
-link = "https://mail.google.com/mail/?view=cm&fs=1&to=mario.rossi@example.com&su=Riunione&body=ci%20vediamo%20domani"
-chk("mail aperta da un link: a chi, oggetto e testo", ai_router._bozza_mail(link) == {
-    "a": "mario.rossi@example.com", "oggetto": "Riunione", "testo": "ci vediamo domani"})
+link = "https://mail.google.com/mail/?view=cm&fs=1&to=mario.rossi@example.com&cc=ufficio@example.com&su=Riunione&body=ci%20vediamo%20domani"
+chk("mail aperta da un link: a chi (anche in copia), oggetto e testo", ai_router._bozza_mail(link) == {
+    "a": "mario.rossi@example.com", "cc": "ufficio@example.com", "ccn": "", "oggetto": "Riunione", "testo": "ci vediamo domani"})
 chk("un link normale non e' una mail", ai_router._bozza_mail("https://mail.google.com/") is None)
 vero_chiedi = collegamento_pc.chiedi
 
@@ -348,8 +348,8 @@ collegamento_pc.chiedi = titolo_gmail
 try:
     invio = asyncio.run(ai_router._invio_a_qualcuno({"username": "u", "bozza_mail": ai_router._bozza_mail(link)},
                                                     {"id": "pc"}, "pc_clicca_elemento", {"numero": 9, "nome": "Invia"}))
-    chk("la conferma mostra destinatario, oggetto e testo", invio and invio["a"] == "mario.rossi@example.com"
-        and invio["testo"].startswith("Oggetto: Riunione") and "ci vediamo domani" in invio["testo"], invio)
+    chk("la conferma mostra destinatario, copia, oggetto e testo", invio and invio["a"] == "mario.rossi@example.com"
+        and invio["testo"] == "A: mario.rossi@example.com\nCc: ufficio@example.com\nOggetto: Riunione\n\nci vediamo domani", invio)
 finally:
     collegamento_pc.chiedi = vero_chiedi
 vero_modello = ai_router._chiama_con_riserve

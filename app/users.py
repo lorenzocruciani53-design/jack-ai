@@ -452,6 +452,19 @@ def consuma_conferma(token: str) -> tuple[str | None, str]:
     return u["username"], "ok"
 
 
+def conferma_di(token: str) -> tuple[str | None, str]:
+    """(nome utente, email nuova se e' un cambio di email) del link di conferma, se vale ancora. Il link resta buono."""
+    u = _da_conferma(token) if token else None
+    if not u or not _parse(u.get("conferma_scade")) or _parse(u["conferma_scade"]) <= _ora():
+        return None, ""
+    return u["username"], str(u.get("email_in_attesa") or "")
+
+
+def lascia_conferma(username: str) -> None:
+    """Il link di conferma non vale piu', e l'email nuova che aspettava si dimentica."""
+    _ottieni_backend().aggiorna(username, {"conferma_token": None, "conferma_scade": None, "email_in_attesa": None})
+
+
 def cambio_in_attesa(token: str) -> tuple[str, str] | None:
     """(email di adesso, email nuova) se il link e' quello di un cambio di email ancora valido."""
     if not token:

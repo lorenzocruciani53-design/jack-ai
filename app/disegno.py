@@ -24,6 +24,8 @@ import re
 import subprocess
 import time
 
+from . import gesti_delicati
+
 WINDOWS = os.name == "nt"
 
 # La qualita' (i numeri stanno in pittore.LIVELLI). «basso» e' veloce ma nitido, «alto» e' quasi la foto.
@@ -1530,7 +1532,7 @@ def salva(a: dict) -> dict:
         if d:
             da_fare.append((d, v))
     cartella = Path(os.path.expandvars(os.path.expanduser(str(a.get("cartella") or "").strip().strip('"'))) or ".")
-    if not str(a.get("cartella") or "").strip() or not cartella.is_absolute():
+    if not str(a.get("cartella") or "").strip() or not cartella.is_absolute() or gesti_delicati.rete_sconosciuta(str(cartella)):
         cartella = _cartella_immagini() / CARTELLA_DISEGNI
     try:
         cartella.mkdir(parents=True, exist_ok=True)
@@ -1561,13 +1563,14 @@ def salva(a: dict) -> dict:
 
 def trascina(a: dict) -> str:
     """Azione «schermo_trascina»: tieni premuto e passa per i punti (coordinate di Jack, come pc_clicca)."""
-    from . import mano, pc_schermo
+    from . import mano, pc_guardia, pc_schermo
     punti = a.get("punti") or []
     if not isinstance(punti, list) or len(punti) < 2:
         raise ErroreDisegno("Servono almeno due punti [[x, y], [x, y], ...].")
     reali = [pc_schermo._punto_jack(p[0], p[1]) for p in punti[:400]]
     pg = pc_schermo._pg()
     pc_schermo._porta(lambda _dati: reali[0], 0.3, punto=reali[0])
+    pc_guardia.trascina(reali, a, pc_schermo._bottone(a.get("tasto")))
     pc_schermo.riscontro.prima()
     pg.PAUSE = 0
     pg.mouseDown(*reali[0], button=pc_schermo._bottone(a.get("tasto")))

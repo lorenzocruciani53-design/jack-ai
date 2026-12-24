@@ -49,6 +49,21 @@
       <h1 class="a-centrato" data-per="confermare" hidden>Conferma la tua email</h1>
       <p class="a-sotto a-centrato" data-per="inviata" hidden>Ti abbiamo mandato un link a <strong>{{EMAIL}}</strong>. Aprilo per attivare l'account: vale 24 ore.</p>
       <p class="a-sotto a-centrato" data-per="confermare" hidden>Prima di entrare apri il link che ti abbiamo mandato a <strong>{{EMAIL}}</strong>.</p>
+      <!-- Il link della conferma aperto da un'altra parte (rotte_accesso, conferma_email). -->
+      <h1 class="a-centrato" data-per="sei-tu" hidden>Sei stato tu a creare questo account?</h1>
+      <p class="a-sotto a-centrato" data-per="sei-tu" hidden>Qualcuno si è registrato su Jack con questa email. Se sei tu, conferma: dove ti sei registrato entri da solo.</p>
+      <p class="a-sotto a-centrato" data-per="sei-tu" data-no-traduci hidden><strong>{{EMAIL}}</strong></p>
+      <p class="a-nota" data-per="sei-tu" data-no-traduci hidden>{{DA}}</p>
+      <h1 class="a-centrato" data-per="sei-tu-pc" hidden>Sei entrato tu?</h1>
+      <p class="a-sotto a-centrato" data-per="sei-tu-pc" hidden>Qualcuno è entrato nel tuo account con la password, da un dispositivo nuovo, e vuole usare i tuoi PC. Conferma solo se sei tu.</p>
+      <p class="a-nota" data-per="sei-tu-pc" data-no-traduci hidden>{{DA}}</p>
+      <h1 class="a-centrato" data-per="sei-tu-pc-si" hidden>Fatto</h1>
+      <p class="a-sotto a-centrato" data-per="sei-tu-pc-si" hidden>Da quel dispositivo adesso puoi usare anche i tuoi PC. Torna lì e chiedi di nuovo a Jack quello che ti serviva.</p>
+      <h1 class="a-centrato" data-per="sei-tu-pc-no" hidden>Dispositivo scollegato</h1>
+      <p class="a-sotto a-centrato" data-per="sei-tu-pc-no" hidden>Chi è entrato conosce la tua password: scegli subito una password nuova.</p>
+      <h1 class="a-centrato" data-per="sei-tu-cambio" hidden>Vuoi usare questa email per Jack?</h1>
+      <p class="a-sotto a-centrato" data-per="sei-tu-cambio" hidden>Un account di Jack ha chiesto di usare questa email. Conferma solo se quell'account è tuo.</p>
+      <p class="a-sotto a-centrato" data-per="sei-tu-cambio" data-no-traduci hidden><strong>{{EMAIL}}</strong></p>
       <div class="a-icona-grande" data-per="codice" hidden>
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
       </div>
@@ -113,6 +128,19 @@
         </label>
         <button type="submit" class="a-primario">Crea account</button>
         <p class="a-nota">Ti mandiamo un link per confermare l'email.</p>
+      </form>
+
+      <form class="a-modulo" method="post" action="/conferma/{{TOKEN}}/scelta" data-per="sei-tu sei-tu-cambio" hidden>
+        <button type="submit" name="scelta" value="si" class="a-primario">Sì, sono io</button>
+        <button type="submit" name="scelta" value="no" class="a-secondario">No, non sono io</button>
+      </form>
+
+      <form class="a-modulo" method="post" action="/sono-io/{{TOKEN}}" data-per="sei-tu-pc" hidden>
+        <button type="submit" name="scelta" value="si" class="a-primario">Sì, sono io</button>
+        <button type="submit" name="scelta" value="no" class="a-secondario">No, non sono io</button>
+      </form>
+      <form class="a-modulo" method="get" action="/password-dimenticata" data-per="sei-tu-pc-no" hidden>
+        <button type="submit" class="a-primario">Scegli una password nuova</button>
       </form>
 
       <form class="a-modulo" method="post" action="/conferma/rimanda" data-per="inviata confermare" hidden>
@@ -231,6 +259,23 @@
       testo.textContent = p.length && p.length < 8 ? (p.length === 7 ? "Ancora 1 carattere" : `Ancora ${8 - p.length} caratteri`) : PAROLE[livello];
     });
   });
+
+  // «Controlla la tua email»: il link si può aprire anche da un altro telefono. Appena succede, qui si entra da soli.
+  if (["inviata", "confermare"].includes(document.body.dataset.modo)) {
+    let giri = 0, sveglia = 0;
+    const guarda = async () => {
+      clearTimeout(sveglia);
+      if (document.hidden) return; // riparte appena la pagina torna davanti
+      let r = null;
+      try { r = await (await fetch("/conferma/pronta", { cache: "no-store" })).json(); } catch {}
+      if (r?.pronta) return location.replace("/conferma");
+      if (r && !r.aspetta) return;
+      clearTimeout(sveglia);
+      if (++giri < 200) sveglia = setTimeout(guarda, giri < 60 ? 3000 : 10000);
+    };
+    document.addEventListener("visibilitychange", guarda);
+    guarda();
+  }
 
   // Il pulsante non si preme due volte mentre il server risponde.
   document.querySelectorAll("form.a-modulo").forEach((f) => f.addEventListener("submit", () => {

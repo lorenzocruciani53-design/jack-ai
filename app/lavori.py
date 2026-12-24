@@ -33,7 +33,7 @@ import sys
 import time
 import uuid
 
-from . import crediti, diretta, preferenze, promemoria, push, storage
+from . import crediti, diretta, estranei, preferenze, promemoria, push, storage
 
 MAX_PARTI = 4                # aiutanti in parallelo per un lavoro
 MAX_ATTIVI_PER_UTENTE = 3    # lavori contemporanei per persona (le quote gratuite sono poche)
@@ -159,6 +159,7 @@ class _Ripresa(str):
     volta = 1   # 1 = e' la prima volta che riparte
     pausa = False   # non un riavvio: aspettava che ripartisse il limite
     da_pagare = False   # Gratis, mai cominciato: i suoi crediti si tolgono quando parte
+    detto = ""   # le parole dell'utente da cui viene (estranei.DETTO)
 
 
 def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis: bool = False) -> dict:
@@ -195,6 +196,8 @@ def avvia(username: str, richiesta: str, conv_id: str, titolo: str = "", gratis:
         # Quante volte e' gia' ripartito dopo un riavvio, e da quale lavoro interrotto riprende le parti pronte.
         "riprese": ripresa.volta if ripresa is not None else 0,
         "ripresa_di": ripresa.lid if ripresa is not None else "",
+        # Le parole dell'utente: dicono quali azioni ha chiesto lui (estranei.py). Con lui davanti stanno in DETTO, dopo un riavvio qui.
+        "detto": ((ripresa.detto if ripresa is not None else "") or estranei.DETTO.get())[:6000],
     }
     if interrotto:
         _RIPRESI.add(interrotto)
@@ -260,7 +263,7 @@ def _voce(lav: dict) -> dict:
     parti = lav.get("parti") or []
     limite = MAX_SALVATO if len(parti) == 1 else MAX_PER_SINTESI  # con piu' parti, di ognuna si usa solo l'inizio
     return {"username": lav["username"], "conv_id": lav["conv_id"], "richiesta": lav["richiesta"],
-            "titolo": lav["titolo"], "inizio": time.time(), "riprese": int(lav.get("riprese") or 0),
+            "titolo": lav["titolo"], "inizio": time.time(), "riprese": int(lav.get("riprese") or 0), "detto": lav.get("detto") or "",
             "parti": [{"titolo": p.get("titolo") or "", "compito": p.get("compito") or "",
                        "risultato": str(p.get("risultato") or "")[:limite]} for p in parti]}
 
@@ -282,7 +285,8 @@ def _segna_aperto(lav: dict) -> dict | None:
             del voci[lav["ripresa_di"]]
             trovato.append(prima)
             voce.update(richiesta=str(prima.get("richiesta") or voce["richiesta"]),
-                        titolo=str(prima.get("titolo") or voce["titolo"]), parti=list(prima.get("parti") or []))
+                        titolo=str(prima.get("titolo") or voce["titolo"]), parti=list(prima.get("parti") or []),
+                        detto=str(prima.get("detto") or voce["detto"]))
         voci[lav["id"]] = voce
         d["_voci"] = voci
     preferenze.aggiorna_interni(APERTI, fai)
@@ -296,6 +300,7 @@ def _riparti_da(lav: dict, salvato: dict) -> None:
         lav["richiesta"] = str(salvato["richiesta"])[:6000]
     if str(salvato.get("titolo") or "").strip():
         lav["titolo"] = " ".join(str(salvato["titolo"]).split())[:70]
+    lav["detto"] = str(salvato.get("detto") or lav.get("detto") or "")[:6000]
     parti = []
     for p in salvato.get("parti") or []:
         if not isinstance(p, dict) or not str(p.get("compito") or "").strip():
@@ -345,8 +350,10 @@ def _prendi_salvato(lid: str, username: str) -> dict | None:
 def _testo_ripresa(conv_id: str, lid: str, volta: int, richiesta: str, perche: str = "") -> str:
     """Il promemoria «da fare» che fa ripartire un lavoro interrotto. Oltre alla chat dice quale lavoro era (per
     ritrovare le parti gia' pronte) e quante volte e' gia' ripartito (per non ripartire all'infinito). perche: «pausa» o «nuovo»."""
-    testo = f"{PREFISSO_RIPRESA}{conv_id}|{lid}|{volta}{'|' + perche if perche else ''}] {richiesta}"
-    return testo[:6000 if perche == "nuovo" else promemoria.MAX_TESTO]  # mai cominciato: la richiesta c'e' solo qui
+    if perche == "nuovo":  # mai cominciato: la richiesta, e le parole dell'utente da cui viene (estranei.DETTO), ci sono solo qui
+        detto = estranei.DETTO.get().strip()[:2500]
+        return f"{PREFISSO_RIPRESA}{conv_id}|{lid}|{volta}|{perche}|{len(detto)}] {detto}{richiesta}"[:6000]
+    return f"{PREFISSO_RIPRESA}{conv_id}|{lid}|{volta}{'|' + perche if perche else ''}] {richiesta}"[:promemoria.MAX_TESTO]
 
 
 def piu_tardi(username: str, richiesta: str, conv_id: str, riparte: float) -> None:
@@ -425,8 +432,10 @@ def da_riprendere(richiesta: str) -> tuple[str, str] | None:
     m = re.match(re.escape(PREFISSO_RIPRESA) + r"([^\]]+)\]\s*(.*)", richiesta or "", re.DOTALL)
     if not m:
         return None
-    conv_id, lid, volta, perche = (m.group(1).split("|") + ["", "", ""])[:4]  # prima del 20/12/2026 c'era solo la chat
-    testo = _Ripresa(m.group(2))
+    conv_id, lid, volta, perche, sue = (m.group(1).split("|") + ["", "", "", ""])[:5]  # prima del 20/12/2026 c'era solo la chat
+    sue = int(sue) if re.fullmatch(r"[0-9]{1,4}", sue) else 0
+    testo = _Ripresa(m.group(2)[sue:])
+    testo.detto = m.group(2)[:sue]
     testo.lid = lid if re.fullmatch(r"[0-9a-f]{8}", lid) else ""
     testo.volta = max(0 if perche else 1, int(volta)) if re.fullmatch(r"[0-9]{1,3}", volta) else 1
     testo.pausa, testo.da_pagare = perche in ("pausa", "nuovo"), perche == "nuovo"
@@ -652,6 +661,7 @@ async def _esegui(lav: dict) -> None:
             salvato = await asyncio.to_thread(_segna_aperto, lav)
             if salvato:
                 _riparti_da(lav, salvato)
+        estranei.DETTO.set(lav.get("detto") or "")
         with contextlib.suppress(Exception):
             # A chi togliere i crediti di quello che il lavoro spende da se' (piano, sintesi, controllo): si rilegge
             # qui, perche' un lavoro che riparte da solo dopo un riavvio nasce fuori da ogni chat.

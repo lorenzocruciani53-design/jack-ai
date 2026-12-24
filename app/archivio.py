@@ -119,11 +119,11 @@ def indirizzo_firmato(metodo: str, chiave: str, scadenza: int = 900, query: dict
     return _indirizzo(percorso, q)
 
 
-def indirizzo_caricamento(chiave: str, scadenza: int = 3600, peso: int = 0) -> str:
+def indirizzo_caricamento(chiave: str, peso: int, scadenza: int = 3600) -> str:
     """Indirizzo a cui il browser manda il file (PUT). Vale un'ora: un video da 2 GB col telefono ci mette.
-    Con `peso` la lunghezza entra nella firma: si carica esattamente il file dichiarato (e contato nel piano),
-    non uno piu' grande."""
-    return indirizzo_firmato("PUT", chiave, scadenza, intestazioni={"content-length": str(peso)} if peso > 0 else None)
+    La lunghezza entra nella firma: si carica esattamente il file dichiarato (e contato nel piano), non uno piu' grande. Anche se
+    dichiara zero: allora passa solo un file vuoto."""
+    return indirizzo_firmato("PUT", chiave, scadenza, intestazioni={"content-length": str(max(0, int(peso)))})
 
 
 def indirizzo_lettura(chiave: str, tipo: str = "", nome: str = "", in_linea: bool = True, scadenza: int = 3600) -> str:

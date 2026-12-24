@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from pathlib import Path
 from starlette.requests import HTTPConnection
 
-from . import argini, auth, config, moduli, piani
+from . import argini, auth, config, moduli, piani, sono_io
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,16 +58,19 @@ def pagina_che_non_ce(titolo: str = "", sito: str = "", forse: bool = True) -> H
     return HTMLResponse(testo, status_code=404, headers={"Cache-Control": "no-cache", "X-Robots-Tag": "noindex"})
 
 
-def pagina_piccola(titolo: str, corpo: str) -> HTMLResponse:
-    """Una pagina di passaggio che si apre in Chrome e non nell'app (il ritorno da Google, il codice di un collegamento), con lo stile
-    di quelle di accesso (accesso.css). titolo e corpo sono HTML: quello che viene da fuori va ripulito prima."""
+def pagina_piccola(titolo: str, corpo: str, stato: int = 200, con: str = "") -> HTMLResponse:
+    """Una pagina di passaggio che si apre in Chrome e non nell'app (il ritorno da Google, il codice di un collegamento, Alexa), con lo
+    stile di quelle di accesso (accesso.css). titolo e corpo sono HTML: quello che viene da fuori va ripulito prima. con: il segno
+    dell'app che si collega (/static/connettori/…), accanto a quello di Jack."""
+    logo = '<img class="a-logo" src="/static/icons/jack-apple-180.png" alt="">'
+    if con:
+        logo = f'<div class="a-coppia"><img src="{con}" alt="">{logo}</div>'
     return HTMLResponse(versiona_asset(
         '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
         '<title>Jack</title><meta name="robots" content="noindex"><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">'
         '<link rel="stylesheet" href="/static/font/inter.css"><link rel="stylesheet" href="/static/accesso.css"><script src="/static/aspetto.js"></script></head>'
         '<body class="pagina-accesso"><div class="a-pagina"><main class="a-colonna"><div class="a-scheda">'
-        f'<img class="a-logo" src="/static/icons/jack-apple-180.png" alt=""><h1>{titolo}</h1>{corpo}</div></main></div></body></html>'),
-        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+        f'{logo}<h1>{titolo}</h1>{corpo}</div></main></div></body></html>'), status_code=stato, headers=_PAGINA_PROTETTA)
 
 
 def versiona_asset(html: str) -> str:
@@ -243,8 +246,9 @@ async def scalda_sessione(conn: HTTPConnection) -> None:
     """Da mettere come dipendenza di tutta l'app (FastAPI(dependencies=[Depends(scalda_sessione)])): prima di ogni
     rotta fa il controllo della sessione in un thread. Quel controllo, quando la sua memoria di un minuto e' scaduta,
     rilegge il database: fatto dentro una rotta async fermava per un attimo tutto Jack. Cosi' la rotta, quando chiama
-    _require_user, trova la risposta gia' in memoria."""
+    _require_user, trova la risposta gia' in memoria. E ricorda chi ha fatto la richiesta (sono_io.py)."""
     gettone = conn.cookies.get(auth.COOKIE_NAME)
+    sono_io.RICHIESTA.set((gettone or "", conn.headers.get("user-agent", "")[:400] if gettone else ""))
     if gettone and not auth.controllo_in_memoria(gettone):  # gia' tutto in memoria (quasi sempre): niente thread
         with contextlib.suppress(Exception):  # se il database non risponde lo dira' la rotta, come prima
             await asyncio.get_running_loop().run_in_executor(_THREAD_SESSIONI, auth.read_session, gettone)

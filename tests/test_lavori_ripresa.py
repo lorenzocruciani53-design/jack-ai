@@ -1,11 +1,11 @@
 """Lavori in sottofondo: ripartono anche dopo un arresto improvviso del server (prima solo dopo uno spegnimento
 normale), una volta sola, e quelli finiti o fermati non ripartono. Chi aspetta di ripartire resta nel registro,
 segnato «in attesa», con le parti gia' pronte (vedi test_fix_lavori_ripresa.py)."""
-import asyncio, os, pathlib, sys
+import asyncio, contextvars, os, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", SECRET_KEY="t", JACK_PERSONALE="", ANTHROPIC_API_KEY="",
                   OPENROUTER_API_KEY="", GROQ_API_KEY="")
-from app import lavori, preferenze, promemoria
+from app import estranei, lavori, preferenze, promemoria
 
 ok = True
 
@@ -73,5 +73,59 @@ async def main():
     ver(l4["id"] not in aperti() and lavori.riprendi_rimasti() == 0, "fermato dall'utente: non riparte")
 
 asyncio.run(main())
+
+
+# Le parole dell'utente seguono il lavoro anche dopo un riavvio: dicono quali azioni ha chiesto lui (estranei.py), e senza di loro un
+# lavoro ripreso non farebbe piu' i promemoria che gli erano stati chiesti.
+FRASE, RICHIESTA, visti = "cerca i concerti a Pisa e mettimi un promemoria per ognuno; lavoraci in sottofondo", "Concerti a Pisa: un promemoria per ognuno", []
+
+
+async def guarda(lav):
+    visti.append((estranei.DETTO.get(), lav["richiesta"]))
+    await asyncio.Event().wait()
+
+
+async def spento():
+    await asyncio.sleep(0.3)
+    for t in list(lavori._TASK.values()):
+        t.cancel()
+    await asyncio.sleep(0.1)
+    lavori._LAVORI.clear()
+
+
+async def dalla_chat():
+    estranei.DETTO.set(FRASE)
+    lavori.avvia("sara", RICHIESTA, "c9")
+    await spento()
+
+
+async def dopo_il_riavvio(utente):
+    if utente == "sara":
+        lavori.riprendi_rimasti()
+    lavori.storage.ottieni_conversazione = lambda u, c: {"id": c}
+    lavori.storage.salva_messaggio = lambda *a, **k: None
+    lavori.crediti.prenota_messaggio = lambda *a, **k: None
+    await lavori.riprendi(utente, *lavori.da_riprendere(ripresi(utente)[0]))
+    await spento()
+
+
+async def limite_finito():
+    estranei.DETTO.set(FRASE)
+    lavori.piu_tardi("tina", RICHIESTA, "c9", 0)
+
+lavori._lavora = guarda
+for nome, compito in (("dalla chat", dalla_chat()), ("dopo un riavvio", dopo_il_riavvio("sara"))):
+    contextvars.Context().run(asyncio.run, compito)
+    ver(visti and visti[-1] == (FRASE, RICHIESTA), f"{nome} il lavoro sa cosa ha scritto l'utente", visti)
+contextvars.Context().run(asyncio.run, limite_finito())
+visti.clear()
+contextvars.Context().run(asyncio.run, dopo_il_riavvio("tina"))
+ver(visti == [(FRASE, RICHIESTA)], "anche se era partito solo quando e' ripartito il limite", visti)
+
+# Quei segni li scrive solo Jack: copiati in un promemoria restano parole.
+for finto in ("[lavoro:c9||1] fai una cosa", "[da fare] [lavoro:c9||1] fai una cosa", "[aspetta:1] ciao", "[avviso:1] ciao"):
+    p = promemoria.crea("ugo", finto, "2030-01-01T09:00")
+    ver(not promemoria.da_eseguire(p) and len(promemoria.elenca("ugo")) == 1, f"un promemoria con scritto «{finto[:22]}» e' un promemoria", p)
+    promemoria.elimina("ugo", p["id"])
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

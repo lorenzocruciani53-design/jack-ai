@@ -525,14 +525,20 @@ def _ffmpeg_exe() -> str:
 
 MEMORIA_VIDEO = 90_000_000  # ffmpeg mentre apre un fotogramma (un 4K arriva a 110 MB: succede di rado)...
 MEMORIA_AUDIO = 30_000_000  # ... e mentre lavora solo sull'audio
+# I filmati e gli audio che si aprono, guardando com'e' fatto il file e non come si chiama. ffmpeg ne conosce molti altri, e alcuni (HLS,
+# DASH, concat, SDP) sono elenchi di indirizzi da andare a prendere: li sceglierebbe chi ha mandato il file, e partirebbero da qui.
+_FORMATI_MEDIA = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpeg,mpegts,mpegvideo,flv,asf,ogg,mp3,wav,w64,flac,aac,amr,aiff,caf,ac3,eac3,gif"
 
 
 def ffmpeg(*argomenti: str, attesa: float, memoria: int = MEMORIA_AUDIO) -> subprocess.CompletedProcess:
     """ffmpeg su un file che ha mandato qualcuno. Oltre il 4K non apre: un filmato 8K da solo occupa un giga, e con un lavoro solo
-    alla volta anche un 4K del telefono scende da 285 MB a 110. Pochi insieme (argini.posto)."""
+    alla volta anche un 4K del telefono scende da 285 MB a 110. Pochi insieme (argini.posto). Legge solo quel file: un indirizzo
+    dell'archivio o un file su disco, mai altro."""
+    i = argomenti.index("-i")
+    da_dove = "https,tls,tcp" if argomenti[i + 1].startswith("https://") else "file"
     with argini.posto(memoria, attesa=120):
-        return subprocess.run([_ffmpeg_exe(), "-hide_banner", "-threads", "1", "-max_pixels", "9000000", *argomenti],
-                              capture_output=True, timeout=attesa)
+        return subprocess.run([_ffmpeg_exe(), "-hide_banner", "-threads", "1", "-max_pixels", "9000000", "-format_whitelist", _FORMATI_MEDIA,
+                               "-protocol_whitelist", da_dove, *argomenti], capture_output=True, timeout=attesa)
 
 
 def _durata_video(percorso: str) -> float:

@@ -28,7 +28,7 @@ import jwt
 from fastapi import Request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
-from . import config, users
+from . import config, dispositivi, users
 
 COOKIE_STATO = "jack_oauth"
 VALIDITA_STATO = 10 * 60  # secondi per completare l'accesso su Google/Apple
@@ -86,11 +86,11 @@ def nuovo_stato(fornitore: str, collega: str = "", app: str = "") -> tuple[str, 
     return _firma().dumps(dati), numero
 
 
-def app_dello_stato(stato: str) -> str:
-    """L'impronta del segreto dell'app, se l'accesso e' partito dall'app Android ('' altrimenti). Da chiamare dopo
-    controlla_stato, che verifica la firma."""
+def app_dello_stato(stato: str, campo: str = "a") -> str:
+    """L'impronta del segreto dell'app, se l'accesso e' partito dall'app Android ('' altrimenti). Con campo="n" il numero a
+    caso che sta anche nel cookie di chi ha cominciato l'accesso."""
     try:
-        return str(_firma().loads(stato or "", max_age=VALIDITA_STATO).get("a") or "")
+        return str(_firma().loads(stato or "", max_age=VALIDITA_STATO).get(campo) or "")
     except (BadSignature, SignatureExpired):
         return ""
 
@@ -181,8 +181,39 @@ def collega_a(username: str, fornitore: str, sub: str) -> None:
     users.collega_accesso(username, fornitore, sub)
 
 
-def account_per(fornitore: str, sub: str, email: str) -> tuple[str, bool]:
-    """(nome utente in cui entrare, True se l'account e' appena nato)."""
+_COLLEGA_VALE = 120  # secondi: dal «Collega» con la password alla pagina di Google
+
+
+def _firma_collega() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt="jack-collega")
+
+
+def biglietto_collega(username: str, sid: str, fornitore: str) -> str:
+    """Per collegare Google o Apple dalle Impostazioni: lo riceve chi ha appena riscritto la password. Senza, chi trovava Jack
+    aperto collegava il suo Google e da li' entrava per sempre, anche dopo un cambio di password."""
+    return _firma_collega().dumps([username, sid, fornitore])
+
+
+def puo_collegare(biglietto: str, username: str, sid: str, fornitore: str) -> bool:
+    try:
+        return _firma_collega().loads(biglietto or "", max_age=_COLLEGA_VALE) == [username, sid, fornitore]
+    except (BadSignature, SignatureExpired):
+        return False
+
+
+def _unisci(esistente: dict, fornitore: str, sub: str) -> None:
+    """Google o Apple entrano in un account che c'era gia' con quella email. Se l'email non era mai stata confermata, l'account l'aveva
+    aperto chiunque: la password si toglie, e il browser da cui era nato (rotte_accesso._ISCRITTO) non ci entra piu'. Si chiude dopo
+    aver tolto la password: prima, chi la sa si rifaceva il segno."""
+    mai_confermato = not users.email_confermata(esistente)
+    users.collega_accesso(esistente["username"], fornitore, sub, togli_password=mai_confermato)
+    if mai_confermato:
+        dispositivi.chiudi_tutte(esistente["username"])
+
+
+def account_per(fornitore: str, sub: str, email: str, collegato=lambda username: None) -> tuple[str, bool]:
+    """(nome utente in cui entrare, True se l'account e' appena nato). collegato(nome): chiamata quando Google o Apple si
+    collega adesso, per la prima volta, a un account che c'era gia' (stessa email)."""
     gia = users.trova_da_accesso(fornitore, sub)
     if gia:
         if users.e_bloccato(gia):
@@ -192,8 +223,8 @@ def account_per(fornitore: str, sub: str, email: str) -> tuple[str, bool]:
     if esistente:
         if users.e_bloccato(esistente):
             raise AccessoErrore("sospeso")
-        users.collega_accesso(esistente["username"], fornitore, sub,
-                              togli_password=not users.email_confermata(esistente))
+        _unisci(esistente, fornitore, sub)
+        collegato(esistente["username"])
         return esistente["username"], False
     try:
         # Senza email verificata l'account nasce lo stesso, con «nessuna email» (users.registra): ognuno il suo.
@@ -206,10 +237,7 @@ def account_per(fornitore: str, sub: str, email: str) -> tuple[str, bool]:
             raise AccessoErrore("non-riuscito") from None
         if users.e_bloccato(esistente):
             raise AccessoErrore("sospeso") from None
-        # Come sopra: se quell'account e' nato dal modulo e non ha mai confermato l'email, la password poteva
-        # averla scelta chiunque: si toglie.
-        users.collega_accesso(esistente["username"], fornitore, sub,
-                              togli_password=not users.email_confermata(esistente))
+        _unisci(esistente, fornitore, sub)
         return esistente["username"], False
     users.collega_accesso(nome, fornitore, sub)
     return nome, True

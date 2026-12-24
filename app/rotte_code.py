@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import quote
 from starlette.concurrency import run_in_threadpool
 
-from . import agente_pc, argini, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, storage
+from . import agente_pc, argini, auth, codice, collegamento_pc, config, insieme, piani, preferenze, push, sono_io, storage
 from .rotte_conversazioni import _ERRORE_PIN, _e_codice, _nome_leggibile, _segna_codice
 from .web_comune import _corpo_json, _indirizzo_client, _require_user, pagina_che_non_ce
 
@@ -103,6 +103,12 @@ def _utente_code(request: Request) -> tuple[str | None, JSONResponse | None]:
     return user, None
 
 
+async def _se_non_e_lui(pc_id: str = "") -> JSONResponse | None:
+    """Chi e' entrato con la sola password da un dispositivo mai visto non tocca i PC, nemmeno per scollegarli (sono_io.py)."""
+    no = await sono_io.manca(pc_id)
+    return JSONResponse({"error": no}, status_code=403) if no else None
+
+
 def _stato_online() -> dict | None:
     if not collegamento_pc.locale():
         return None
@@ -147,6 +153,8 @@ async def api_code_pc_codice(request: Request):
         return errore
     body = await _corpo_json(request)
     pc_id = str(body.get("pc_id") or "")
+    if no := await _se_non_e_lui(pc_id):
+        return no
     if _PC_ID.fullmatch(pc_id):
         await collegamento_pc.riammetti(user, pc_id)
     else:  # chi non dice per quale PC: il codice e' quello dell'account, e un computer mai visto lo usa solo adesso
@@ -186,7 +194,7 @@ async def api_code_pc_proposta(request: Request, dopo: BackgroundTasks):
 async def api_code_pc_proposta_risposta(request: Request, pc_id: str):
     """La risposta dal telefono (o da un altro dispositivo): {"si": true|false}."""
     user, errore = _utente_code(request)
-    if errore:
+    if errore := errore or await _se_non_e_lui(pc_id):
         return errore
     body = await _corpo_json(request)
     if not await asyncio.to_thread(collegamento_pc.rispondi_proposta, user, pc_id, body.get("si") is True):
@@ -198,7 +206,7 @@ async def api_code_pc_proposta_risposta(request: Request, pc_id: str):
 async def api_code_pc_pausa(request: Request, pc_id: str):
     """{"pausa": true} = «Scollega per ora», false = «Ricollega». Da qualunque dispositivo dell'account."""
     user, errore = _utente_code(request)
-    if errore:
+    if errore := errore or await _se_non_e_lui(pc_id):
         return errore
     body = await _corpo_json(request)
     si = body.get("pausa") is True
@@ -216,7 +224,7 @@ async def api_code_pc_pausa(request: Request, pc_id: str):
 @router.patch("/api/code/pc/{pc_id}")
 async def api_code_pc_rinomina(request: Request, pc_id: str):
     user, errore = _utente_code(request)
-    if errore:
+    if errore := errore or await _se_non_e_lui(pc_id):
         return errore
     body = await _corpo_json(request)
     try:
@@ -228,7 +236,7 @@ async def api_code_pc_rinomina(request: Request, pc_id: str):
 @router.delete("/api/code/pc/{pc_id}")
 async def api_code_pc_dimentica(request: Request, pc_id: str):
     user, errore = _utente_code(request)
-    if errore:
+    if errore := errore or await _se_non_e_lui(pc_id):
         return errore
     await collegamento_pc.dimentica(user, pc_id)
     return {"ok": True}
@@ -488,7 +496,11 @@ async def api_code_consenso(request: Request):
     if not user:
         return JSONResponse({"error": "non autenticato"}, status_code=401)
     body = await _corpo_json(request)
-    ok = collegamento_pc.rispondi_consenso(user, str(body.get("id") or ""), str(body.get("scelta") or "no"))
+    cid = str(body.get("id") or "")
+    if sono_io.nuovo()[1] and (pc := await asyncio.to_thread(collegamento_pc.pc_del_consenso, user, cid)):
+        if no := await _se_non_e_lui(pc):
+            return no
+    ok = collegamento_pc.rispondi_consenso(user, cid, str(body.get("scelta") or "no"))
     return {"ok": ok}
 
 
@@ -674,7 +686,8 @@ async def api_code_editor(request: Request):
         # Cancellare un disco o il sistema non parte mai, nemmeno scritto a mano: protegge anche chi ha un Jack.exe vecchio
         if permessi_code.rischio_comando(comando[:2000]) == "vietato":
             return JSONResponse({"error": "Questo comando cancellerebbe il disco o il sistema: Jack non lo avvia."}, status_code=400)
-        a = {**base, "comando": comando[:2000], "secondi": max(5, min(_intero(body.get("secondi"), 60), 120))}
+        # git_ok: l'ha scritto l'utente, come nel suo terminale (permessi_pc.comando)
+        a = {**base, "comando": comando[:2000], "secondi": max(5, min(_intero(body.get("secondi"), 60), 120)), "git_ok": True}
     else:
         return JSONResponse({"error": "Azione non valida."}, status_code=400)
     esito = await collegamento_pc.chiedi(user, luogo["pc"], azione, a, attesa=140)

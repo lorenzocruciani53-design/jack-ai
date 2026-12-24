@@ -19,6 +19,7 @@ import html
 import os
 import smtplib
 from email.message import EmailMessage
+from email.utils import parseaddr
 
 import httpx
 
@@ -45,6 +46,11 @@ def servizio_configurato() -> str:
     if config.RESEND_API_KEY:
         return "resend"
     return ""
+
+
+def mittente() -> str:
+    """L'indirizzo da cui partono le email di Jack ("" se l'invio non e' attivo)."""
+    return (_env("EMAIL_MITTENTE") or _env("SMTP_USER") or parseaddr(config.RESEND_FROM_EMAIL or "")[1]).lower() if servizio_configurato() else ""
 
 
 async def _brevo(destinatario: str, oggetto: str, corpo_html: str, allegati: list | None = None) -> None:

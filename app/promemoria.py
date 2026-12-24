@@ -8,6 +8,7 @@ memoria (con salvataggio su file in uso locale, vedi persistenza_locale).
 """
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -139,6 +140,7 @@ MAX_ATTIVITA = 10
 # Cose che Jack segna per se' nella stessa tabella: un lavoro da riprendere (lavori.py), un messaggio a cui rispondere appena
 # riparte il limite e una notifica da mandare domattina (riparte.py). L'utente non le ha chieste: negli elenchi non ci sono.
 _DI_JACK = ("[lavoro:", "[aspetta:", "[avviso:")
+_SEGNI = re.compile(r"^(?:\s*\[(?:da fare\]|(?:lavoro|aspetta|avviso):))+")  # scritti in un promemoria chiesto dall'utente non valgono
 # Le risposte in attesa non si segnano come fatte quando partono: si spostano di dieci minuti, e si tolgono a risposta salvata.
 # Se intanto il server si riavvia non si perdono; e due server insieme non rispondono due volte.
 _SI_TOLGONO_DOPO = ("[aspetta:", "[avviso:")
@@ -243,7 +245,7 @@ def crea(username: str, testo: str, quando_iso: str, ripeti: str = "", esegui: b
     """fuso = in che fuso leggere un'ora scritta senza fuso («alle 19:05»). Senza, e' l'ora italiana, come sempre:
     cosi' la scrive chi chiama oggi (gli strumenti di Jack dicono al modello «ora italiana», i lavori in sottofondo
     calcolano «tra un minuto» sull'ora italiana). Per un'ora detta nell'ora dell'utente si passa fuso_di(username)."""
-    testo = (testo or "").strip()[:MAX_TESTO]
+    testo = _SEGNI.sub("", (testo or "").strip())[:MAX_TESTO]
     if not testo:
         raise ValueError("Manca il testo del promemoria.")
     try:
@@ -258,7 +260,7 @@ def crea(username: str, testo: str, quando_iso: str, ripeti: str = "", esegui: b
         raise ValueError("La data/ora deve essere nel futuro.")
     if len(elenca(username)) >= MAX_PROMEMORIA_PER_UTENTE:
         raise ValueError(f"Hai già {MAX_PROMEMORIA_PER_UTENTE} promemoria in attesa: elimina qualcuno prima di aggiungerne altri.")
-    if esegui and not testo.startswith(_DI_JACK) and sum(1 for x in elenca(username) if da_eseguire(x)) >= MAX_ATTIVITA:
+    if esegui and sum(1 for x in elenca(username) if da_eseguire(x)) >= MAX_ATTIVITA:
         raise ValueError(f"Hai già {MAX_ATTIVITA} attività programmate: elimina qualcuna prima.")
     testo = _PREFISSI.get(ripeti, "") + (_DA_FARE if esegui else "") + testo
     return _ottieni_backend().crea(username, testo, quando.isoformat())

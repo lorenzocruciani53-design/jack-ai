@@ -1,6 +1,7 @@
 """La finestra di prova su Linux (GTK 3): scrive in un file tutto quello che le succede DAVVERO (non quello che dice Jack).
 finestra_linux.py titolo x y colore registro"""
 import json
+import os
 import sys
 
 import gi
@@ -41,7 +42,7 @@ def conta(_b):
     segna("conta", v=clic[0])
 
 
-b = Gtk.Button(label="Conta")
+b = Gtk.Button(label=os.environ.get("PULSANTE") or "Conta")
 b.set_size_request(140, 50)
 b.connect("clicked", conta)
 posti.put(b, 430, 20)
@@ -80,6 +81,12 @@ lista.add(elenco)
 lista.get_vadjustment().connect("value-changed", lambda a: segna("scorso", v=round(a.get_value())))
 posti.put(lista, 430, 100)
 posti.put(Gtk.Label(label="Finestra di prova"), 20, 300)
+if os.environ.get("SEGRETA"):  # un campo password (guardia.py)
+    segreta = Gtk.Entry(visibility=False)
+    segreta.get_accessible().set_name("Password")
+    segreta.set_size_request(380, 30)
+    segreta.connect("changed", lambda e: segna("segreta", v=len(e.get_text())))
+    posti.put(segreta, 20, 330)
 w.show_all()
 w.present()
 GLib.timeout_add(300, lambda: segna("pronta", x=w.get_position()[0], y=w.get_position()[1], dpi=w.get_scale_factor()))

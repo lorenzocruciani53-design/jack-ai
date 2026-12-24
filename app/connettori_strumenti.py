@@ -13,19 +13,21 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import csv
 import io
 import json
 import re
 from datetime import datetime, timedelta
 from html import escape
+from email.header import decode_header, make_header
 from email.message import EmailMessage
-from email.utils import getaddresses, parsedate_to_datetime
+from email.utils import formataddr, getaddresses, parsedate_to_datetime
 from urllib.parse import quote
 
 import httpx
 
-from . import argini, attachments, connettori, mcp_client, webpage
+from . import argini, attachments, connettori, email_sender, mcp_client, sono_io, webpage
 from .connettori import ErroreConnettore
 from .promemoria import FUSO
 
@@ -255,7 +257,7 @@ def _di_id(stato: dict, id_: str) -> tuple[dict, str]:
     """Gli id che Jack vede sono «collegamento:id del servizio»."""
     cid, _, interno = str(id_ or "").partition(":")
     voce = next((v for v in connettori.collegati(stato["username"]) if v["id"] == cid), None)
-    if not voce or not interno:
+    if not voce or not interno or re.search(r"[\s?#%\\]|\.\.", interno):  # finisce in un indirizzo del servizio
         raise ErroreConnettore("Id non valido: usa quello dato da una ricerca (forma «c123abc:...»).")
     return voce, interno
 
@@ -271,6 +273,19 @@ def _quando(testo: str) -> str:
 def _taglia(testo: str, n: int = MAX_LETTURA) -> str:
     testo = (testo or "").strip()
     return testo if len(testo) <= n else testo[:n] + "\n[...il resto e' tagliato]"
+
+
+# Caratteri che non si vedono, o che fanno leggere le parole al contrario: in un indirizzo o in un nome servono solo a farlo
+# sembrare un altro.
+_INVISIBILI = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f"
+                         "\ufeff\uffa0\ufff0-\ufffb\U000e0000-\U000e0fff]")
+
+
+def _mostra(testo: str, massimo: int = 20000) -> str:
+    """Quello che si fa vedere prima del «si'»: tutto. Se non ci sta, si dice quanto manca: una parte tagliata in silenzio e' il posto
+    giusto per nasconderci qualcosa."""
+    testo = (testo or "").strip()
+    return testo if len(testo) <= massimo else f"{testo[:massimo]}\n\n[… e altri {len(testo) - massimo} caratteri che qui non ci stanno]"
 
 
 async def _in_parallelo(lavori: list, voci: list[dict]) -> list[str]:
@@ -294,6 +309,15 @@ def _testo_html(html: str) -> str:
     return webpage.testo_html(html, MAX_LETTURA + 1)  # un carattere in piu': _taglia deve sapere se continua
 
 
+_DATE_E_PESI = re.compile(r"(?i)\b(?:newer|older|newer_than|older_than|after|before|received|sent|larger|smaller|size)\s*[:<>=]+\s*\"?[\d/.:-]+[a-z]?\"?")
+
+
+def _prova_cifre(cerca: str) -> bool:
+    """Una ricerca con delle cifre («oggetto:48*»): sapere se trova una mail di Jack vuol dire indovinarne il codice un pezzo alla volta.
+    Quelle mail allora non si elencano (sono_io)."""
+    return bool(re.search(r"[\d*]", _DATE_E_PESI.sub("", cerca)))
+
+
 async def _gmail_cerca(stato, voce, cerca: str, quante: int) -> str:
     r = await _chiama(stato, voce, "GET", f"{_GMAIL}/messages", params={"q": cerca or "in:inbox", "maxResults": quante})
     ids = [m["id"] for m in _controlla(r, voce, "cercare le mail").get("messages") or []]
@@ -307,10 +331,13 @@ async def _gmail_cerca(stato, voce, cerca: str, quante: int) -> str:
         m = _controlla(x, voce, "leggere la mail")
         h = {i["name"].lower(): i["value"] for i in (m.get("payload") or {}).get("headers") or []}
         nuova = " · DA LEGGERE" if "UNREAD" in (m.get("labelIds") or []) else ""
+        if cifre and sono_io.di_sicurezza(h.get("subject", "")):
+            return ""
         return (f"- [{voce['id']}:{mid}] {_quando(h.get('date', ''))} · {h.get('from', '')} · "
                 f"«{h.get('subject', '(senza oggetto)')}»{nuova}\n  {(m.get('snippet') or '')[:160]}")
 
-    return "\n".join(await asyncio.gather(*(una(i) for i in ids)))
+    cifre = _prova_cifre(cerca)
+    return "\n".join(r for r in await asyncio.gather(*(una(i) for i in ids)) if r) or "Nessuna mail trovata."
 
 
 # Allegati delle mail: Jack ne legge il testo (PDF, Word, Excel, PowerPoint, testo), pochi e non enormi,
@@ -420,41 +447,67 @@ async def _gmail_leggi(stato, voce, mid: str) -> str:
             await _leggi_allegati(da_leggere, scarica))
 
 
-async def _gmail_manda(stato, voce, a, oggetto, testo, cc, rispondi, bozza) -> str:
+def _persone(testo) -> list[tuple[str, str]]:
+    """(nome, indirizzo) di ogni destinatario scritto in testo, una volta sola. La conferma e l'invio partono tutti e due da
+    qui: quello che si vede e' quello a cui si manda, e nessun indirizzo resta nascosto. Un dominio con lettere di un altro
+    alfabeto (che sembrano le nostre) si legge com'e' davvero, «xn--...»."""
+    pezzi = re.sub(r"[;\r\n]", ",", _INVISIBILI.sub("", str(testo or "")))
+    return _valide(getaddresses([re.sub(r",(?:\s*,)+", ",", pezzi).strip(", \t")]))
+
+
+def _valide(coppie) -> list[tuple[str, str]]:
+    persone: dict[str, tuple[str, str]] = {}
+    for nome, email in coppie:
+        with contextlib.suppress(Exception):  # «=?utf-8?q?Nicol=C3=B2?=» -> «Nicolò»
+            nome = str(make_header(decode_header(nome)))
+        nome = _INVISIBILI.sub("", nome)
+        locale, chiocciola, dominio = email.strip().rpartition("@")
+        with contextlib.suppress(UnicodeError):
+            email = f"{locale.encode('ascii').decode()}@{dominio.encode('idna').decode()}"
+            if chiocciola and locale and dominio and not re.search(r"[\s<>,;]", email):
+                persone.setdefault(email.lower(), (" ".join(nome.split()), email))
+    return list(persone.values())
+
+
+def _scritte(persone: list[tuple[str, str]]) -> str:
+    return ", ".join(f"{nome} <{email}>" if nome else email for nome, email in persone)
+
+
+async def _gmail_originale(stato, voce, mid: str) -> dict:
+    """La mail a cui si risponde: chi l'ha scritta, a chi va la risposta, l'oggetto e la conversazione."""
+    orig = _controlla(await _chiama(stato, voce, "GET", f"{_GMAIL}/messages/{mid}",
+                                    params=[("format", "metadata"), ("metadataHeaders", "Message-ID"),
+                                            ("metadataHeaders", "References"), ("metadataHeaders", "Subject"),
+                                            ("metadataHeaders", "From"), ("metadataHeaders", "Reply-To")]),
+                      voce, "rispondere")
+    h = {i["name"].lower(): i["value"] for i in (orig.get("payload") or {}).get("headers") or []}
+    oggetto, di = sono_io.coperto(h.get("subject", ""), di_posta=True), _persone(h.get("from"))  # si legge nella conferma, e parte
+    return {"id": mid, "di": di, "a": _persone(h.get("reply-to")) or di, "conversazione": orig.get("threadId", ""),
+            "oggetto": oggetto if oggetto.lower().startswith("re:") else f"Re: {oggetto}",
+            "message_id": h.get("message-id", ""), "precedenti": h.get("references", "")}
+
+
+async def _gmail_manda(stato, voce, a, oggetto, testo, cc, orig, bozza) -> str:
     msg = EmailMessage()
-    thread = ""
-    if rispondi:
-        orig = _controlla(await _chiama(stato, voce, "GET", f"{_GMAIL}/messages/{rispondi}",
-                                        params=[("format", "metadata"), ("metadataHeaders", "Message-ID"),
-                                                ("metadataHeaders", "References"), ("metadataHeaders", "Subject"),
-                                                ("metadataHeaders", "From"), ("metadataHeaders", "Reply-To")]),
-                          voce, "rispondere")
-        h = {i["name"].lower(): i["value"] for i in (orig.get("payload") or {}).get("headers") or []}
-        thread = orig.get("threadId", "")
-        a = a or h.get("reply-to") or h.get("from", "")
-        if not oggetto:
-            oggetto = h.get("subject", "")
-            oggetto = oggetto if oggetto.lower().startswith("re:") else f"Re: {oggetto}"
-        if h.get("message-id"):
-            msg["In-Reply-To"] = h["message-id"]
-            msg["References"] = (h.get("references", "") + " " + h["message-id"]).strip()
-    msg["To"] = a
+    if orig.get("message_id"):
+        msg["In-Reply-To"] = orig["message_id"]
+        msg["References"] = f"{orig['precedenti']} {orig['message_id']}".strip()
+    msg["To"] = ", ".join(map(formataddr, a))
     if cc:
-        msg["Cc"] = cc
-    msg["Subject"] = oggetto or ""
+        msg["Cc"] = ", ".join(map(formataddr, cc))
+    msg["Subject"] = oggetto
     msg.set_content(testo)
     grezzo = base64.urlsafe_b64encode(msg.as_bytes()).decode()
-    corpo = {"raw": grezzo, **({"threadId": thread} if thread else {})}
+    corpo = {"raw": grezzo, **({"threadId": orig["conversazione"]} if orig.get("conversazione") else {})}
     if bozza:
         _controlla(await _chiama(stato, voce, "POST", f"{_GMAIL}/drafts", json={"message": corpo}), voce, "salvare la bozza")
         return f"Bozza salvata in {connettori.etichetta(voce)} (non mandata)."
     _controlla(await _chiama(stato, voce, "POST", f"{_GMAIL}/messages/send", json=corpo), voce, "mandare la mail")
-    return f"Mail mandata da {connettori.etichetta(voce)} a {a}."
+    return f"Mail mandata da {connettori.etichetta(voce)} a {_scritte(a)}" + (f", in copia a {_scritte(cc)}" if cc else "") + "."
 
 
-def _indirizzi(testo: str) -> list[dict]:
-    return [{"emailAddress": {"address": email, **({"name": nome} if nome else {})}}
-            for nome, email in getaddresses([testo or ""]) if "@" in email]
+def _indirizzi(persone: list[tuple[str, str]]) -> list[dict]:
+    return [{"emailAddress": {"address": email, **({"name": nome} if nome else {})}} for nome, email in persone]
 
 
 async def _outlook_cerca(stato, voce, cerca: str, quante: int) -> str:
@@ -470,6 +523,8 @@ async def _outlook_cerca(stato, voce, cerca: str, quante: int) -> str:
         da = ((m.get("from") or {}).get("emailAddress") or {})
         quando = (m.get("receivedDateTime") or "")[:16].replace("T", " ")
         nuova = "" if m.get("isRead", True) else " · DA LEGGERE"
+        if sono_io.di_sicurezza(m.get("subject") or "") and _prova_cifre(cerca):
+            continue
         righe.append(f"- [{voce['id']}:{m['id']}] {quando} · {da.get('name', '')} <{da.get('address', '')}> · "
                      f"«{m.get('subject') or '(senza oggetto)'}»{nuova}\n  {(m.get('bodyPreview') or '')[:160]}")
     return "\n".join(righe) or "Nessuna mail trovata."
@@ -513,31 +568,48 @@ async def _outlook_leggi(stato, voce, mid: str) -> str:
             await _leggi_allegati(da_leggere, scarica))
 
 
-async def _outlook_manda(stato, voce, a, oggetto, testo, cc, rispondi, bozza) -> str:
-    if rispondi:
-        # Una risposta vera (resta nella stessa conversazione), anche come bozza; destinatari, copia e oggetto
-        # scritti da Jack valgono al posto di quelli presi dalla mail a cui si risponde.
-        corpo = {"comment": testo}
-        modifiche = {**({"toRecipients": _indirizzi(a)} if _indirizzi(a) else {}),
-                     **({"ccRecipients": _indirizzi(cc)} if _indirizzi(cc) else {}),
-                     **({"subject": oggetto} if oggetto else {})}
-        if modifiche:
-            corpo["message"] = modifiche
-        if bozza:
-            _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/messages/{rispondi}/createReply", json=corpo),
-                       voce, "salvare la bozza")
-            return f"Bozza di risposta salvata in {connettori.etichetta(voce)} (non mandata)."
-        _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/messages/{rispondi}/reply", json=corpo),
+async def _outlook_originale(stato, voce, mid: str) -> dict:
+    """Come _gmail_originale."""
+    m = _controlla(await _chiama(stato, voce, "GET", f"{_GRAPH}/messages/{mid}", params={"$select": "subject,from,replyTo"}),
                    voce, "rispondere")
-        return f"Risposta mandata da {connettori.etichetta(voce)}."
-    messaggio = {"subject": oggetto or "", "body": {"contentType": "Text", "content": testo},
+    chi = lambda voci: _valide((x.get("name") or "", x.get("address") or "")  # noqa: E731
+                               for x in ((v or {}).get("emailAddress") or {} for v in voci or []))
+    di, oggetto = chi([m.get("from")]), m.get("subject") or ""
+    di_jack = email_sender.mittente() in [e.lower() for _, e in di] or sono_io.di_sicurezza(oggetto)
+    oggetto = sono_io.coperto(oggetto, di_posta=True)
+    return {"id": mid, "di": di, "a": chi(m.get("replyTo")) or di, "di_jack": di_jack,
+            "oggetto": oggetto if oggetto.lower().startswith("re:") else f"Re: {oggetto}"}
+
+
+async def _outlook_manda(stato, voce, a, oggetto, testo, cc, orig, bozza) -> str:
+    # Outlook mette nella risposta anche il testo di prima: di un'email di Jack no, puo' avere dentro un codice (sono_io.coperto).
+    if orig and not orig.get("di_jack"):
+        # Una risposta vera (resta nella stessa conversazione) a chi si e' visto nella conferma e a nessun altro: si prepara,
+        # si scrivono destinatari, copia e oggetto al posto di quelli messi da Outlook, e si manda quella.
+        pronta = _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/messages/{orig['id']}/createReply", json={"comment": testo}),
+                            voce, "salvare la bozza" if bozza else "rispondere")
+        messaggio = f"{_GRAPH}/messages/{pronta.get('id')}"
+        try:
+            if not pronta.get("id"):
+                raise ErroreConnettore(f"{connettori.etichetta(voce)} non ha preparato la risposta: non e' partito niente.")
+            _controlla(await _chiama(stato, voce, "PATCH", messaggio, json={
+                "toRecipients": _indirizzi(a), "ccRecipients": _indirizzi(cc), "subject": oggetto}), voce, "rispondere")
+        except ErroreConnettore:
+            with contextlib.suppress(ErroreConnettore):  # niente mezze risposte tra le bozze
+                await _chiama(stato, voce, "DELETE", messaggio)
+            raise
+        if bozza:
+            return f"Bozza di risposta salvata in {connettori.etichetta(voce)} (non mandata)."
+        _controlla(await _chiama(stato, voce, "POST", f"{messaggio}/send", content=b""), voce, "rispondere")
+        return f"Risposta mandata da {connettori.etichetta(voce)} a {_scritte(a)}" + (f", in copia a {_scritte(cc)}" if cc else "") + "."
+    messaggio = {"subject": oggetto, "body": {"contentType": "Text", "content": testo},
                  "toRecipients": _indirizzi(a), "ccRecipients": _indirizzi(cc)}
     if bozza:
         _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/messages", json=messaggio), voce, "salvare la bozza")
         return f"Bozza salvata in {connettori.etichetta(voce)} (non mandata)."
     _controlla(await _chiama(stato, voce, "POST", f"{_GRAPH}/sendMail", json={"message": messaggio, "saveToSentItems": True}),
                voce, "mandare la mail")
-    return f"Mail mandata da {connettori.etichetta(voce)} a {a}."
+    return f"Mail mandata da {connettori.etichetta(voce)} a {_scritte(a)}" + (f", in copia a {_scritte(cc)}" if cc else "") + "."
 
 
 async def posta_cerca(stato, argomenti) -> str:
@@ -553,28 +625,48 @@ async def posta_leggi(stato, argomenti) -> str:
     return await (_gmail_leggi if _tipo(voce) == "google" else _outlook_leggi)(stato, voce, mid)
 
 
+_ALTROVE = "Attenzione: la mail è di {}, ma la risposta va a un altro indirizzo."
+
+
+def _conferma_mail(voce: dict, titolo: str, a, cc, oggetto: str, testo: str, orig: dict | None = None) -> dict:
+    """La scheda «Jack vuole mandare un messaggio a...»: tutti gli indirizzi, l'oggetto e il testo intero. L'avviso (perche') lo
+    scrive il codice, mai il modello: chi risponde a una mail puo' finire a scrivere a un altro."""
+    di = {e.lower() for _, e in (orig or {}).get("di") or []}
+    altrove = bool(orig) and not di & {e.lower() for _, e in a}
+    return {"tipo": "messaggio", "a": titolo, "pc": connettori.etichetta(voce), "app": "", "via": "app",
+            "icona": connettori.icona(voce["servizio"]),
+            "comando": (f"A: {_scritte(a)}\n" if len(a) > 1 or cc else "") + (f"Cc: {_scritte(cc)}\n" if cc else "")
+                       + (f"Oggetto: {oggetto}\n" if oggetto else "") + f"\n{_mostra(testo)}",
+            "perche": _ALTROVE.format(_scritte(orig["di"]) or "un indirizzo che non si legge") if altrove else ""}
+
+
 async def posta_scrivi(stato, argomenti, consenso) -> str:
     rispondi = str(argomenti.get("rispondi_a") or "")
     if rispondi:
         voce, rispondi = _di_id(stato, rispondi)
     else:
         voce = _scegli(stato, "posta", str(argomenti.get("account") or ""), per_agire=True)[0]
-    a = str(argomenti.get("a") or "").strip()
+    google = _tipo(voce) == "google"
     testo = str(argomenti.get("testo") or "").strip()
-    oggetto = str(argomenti.get("oggetto") or "").strip()
     bozza = argomenti.get("solo_bozza") in (True, "true")
     if not testo:
         return "Manca il testo della mail."
-    if not rispondi and not _indirizzi(a):
+    a, cc = _persone(argomenti.get("a")), _persone(argomenti.get("cc"))
+    orig = await (_gmail_originale if google else _outlook_originale)(stato, voce, rispondi) if rispondi else {}
+    a = a or orig.get("a") or []
+    if not a:
         return "Manca un indirizzo email valido a cui mandarla: chiedilo all'utente."
-    if not bozza and not await consenso({"tipo": "messaggio", "a": a or "chi ha scritto la mail",
-                                         "comando": (f"Oggetto: {oggetto}\n\n" if oggetto else "") + testo,
-                                         "pc": connettori.etichetta(voce), "app": "", "via": "app",
-                                         "icona": connettori.icona(voce["servizio"])}, False):
+    cc = [x for x in cc if x[1].lower() not in {e.lower() for _, e in a}]
+    if len(a) + len(cc) > MAX_DESTINATARI:
+        return f"Sono {len(a) + len(cc)} persone: il massimo e' {MAX_DESTINATARI} alla volta."
+    oggetto = " ".join(_INVISIBILI.sub("", str(argomenti.get("oggetto") or orig.get("oggetto") or "")).split())
+    titolo = _scritte(a) if len(a) == 1 else f"{len(a)} persone"
+    if cc:
+        titolo += f" (e {len(cc)} in copia)"
+    if not bozza and not await consenso(_conferma_mail(voce, titolo, a, cc, oggetto, testo, orig), False):
         return ("L'utente NON ha confermato: la mail non e' stata mandata. Non riprovare; chiedi se vuole cambiare "
                 "qualcosa o salvarla come bozza.")
-    funzione = _gmail_manda if _tipo(voce) == "google" else _outlook_manda
-    return await funzione(stato, voce, a, oggetto, testo, str(argomenti.get("cc") or ""), rispondi, bozza)
+    return await (_gmail_manda if google else _outlook_manda)(stato, voce, a, oggetto, testo, cc, orig, bozza)
 
 
 MAX_DESTINATARI = 50
@@ -584,35 +676,24 @@ async def posta_a_tanti(stato, argomenti, consenso) -> str:
     """Una mail a testa, con una sola conferma che mostra a chi va e il testo."""
     voce = _scegli(stato, "posta", str(argomenti.get("account") or ""), per_agire=True)[0]
     testo = str(argomenti.get("testo") or "").strip()
-    oggetto = str(argomenti.get("oggetto") or "").strip()
-    elenco = str(argomenti.get("destinatari") or "").replace("\n", ",").replace(";", ",")
-    visti: set[str] = set()
-    persone: list[tuple[str, str]] = []
-    for nome, email in getaddresses([elenco]):
-        email = email.strip()
-        if "@" in email and email.lower() not in visti:
-            visti.add(email.lower())
-            persone.append((nome.strip(), email))
+    oggetto = " ".join(_INVISIBILI.sub("", str(argomenti.get("oggetto") or "")).split())
+    persone = _persone(argomenti.get("destinatari"))
     if not testo:
         return "Manca il testo della mail."
     if not persone:
         return "Mancano gli indirizzi email: chiedili all'utente (o cercali nei contatti con contatti_cerca)."
     if len(persone) > MAX_DESTINATARI:
         return f"Sono {len(persone)} persone: il massimo e' {MAX_DESTINATARI} alla volta. Dividile in piu' invii."
-    a = f"{len(persone)} persone, una mail a testa: " + ", ".join(f"{n} <{e}>" if n else e for n, e in persone)
-    if not await consenso({"tipo": "messaggio", "a": a[:900],
-                           "comando": (f"Oggetto: {oggetto}\n\n" if oggetto else "") + testo,
-                           "pc": connettori.etichetta(voce), "app": "", "via": "app",
-                           "icona": connettori.icona(voce["servizio"])}, False):
+    titolo = f"{len(persone)} persone, una mail a testa" if len(persone) > 1 else _scritte(persone)
+    if not await consenso(_conferma_mail(voce, titolo, persone, [], oggetto, testo), False):
         return ("L'utente NON ha confermato: nessuna mail e' stata mandata. Non riprovare; chiedi se vuole cambiare "
                 "qualcosa.")
     funzione = _gmail_manda if _tipo(voce) == "google" else _outlook_manda
     mandate, sbagliate = [], []
     for nome, email in persone:
-        destinatario = f"{nome} <{email}>" if nome else email
         personale = testo.replace("{nome}", nome.split()[0] if nome else "").replace(" ,", ",")
         try:
-            await funzione(stato, voce, destinatario, oggetto, personale, "", "", False)
+            await funzione(stato, voce, [(nome, email)], oggetto, personale, [], {}, False)
             mandate.append(email)
         except Exception as exc:  # noqa: BLE001 - si dice quali non sono partite, le altre si mandano
             sbagliate.append(f"{email} ({str(exc)[:80]})")
@@ -775,7 +856,7 @@ async def documento_crea(stato, argomenti, consenso) -> str:
     if consenso is None or not await consenso(
             {"tipo": "connettore", "azione": "creare un foglio" if foglio else "creare un documento",
              "dove": connettori.etichetta(voce), "icona": connettori.icona(voce["servizio"]),
-             "rischio": "normale", "comando": f"{titolo}\n\n{testo[:600]}"}, True):
+             "rischio": "normale", "comando": f"{titolo}\n\n{_mostra(testo, 4000)}"}, True):
         return "L'utente NON ha confermato: il documento non e' stato creato. Non riprovare senza chiederglielo."
     if _tipo(voce) == "google":
         destinazione = "application/vnd.google-apps.spreadsheet" if foglio else "application/vnd.google-apps.document"
@@ -893,10 +974,16 @@ async def calendario_crea(stato, argomenti, consenso) -> str:
     if fine <= inizio:
         fine = inizio + (timedelta(days=1) if giornata else timedelta(hours=1))
     luogo, note = str(argomenti.get("luogo") or ""), str(argomenti.get("note") or "")
-    quando = (f"{_GIORNI[inizio.weekday()]} {inizio:%d/%m/%Y}" + ("" if giornata else f", {inizio:%H:%M}–{fine:%H:%M}"))
+    ultimo = fine - timedelta(days=1) if giornata else fine
+    giorno = lambda d: f"{_GIORNI[d.weekday()]} {d:%d/%m/%Y}"  # noqa: E731
+    if ultimo.date() > inizio.date():  # piu' giorni: nella conferma si legge anche quando finisce
+        quando = f"{giorno(inizio)} – {giorno(ultimo)}" if giornata else f"{giorno(inizio)}, {inizio:%H:%M} – {giorno(fine)}, {fine:%H:%M}"
+    else:
+        quando = giorno(inizio) + ("" if giornata else f", {inizio:%H:%M}–{fine:%H:%M}")
     if not await consenso({"tipo": "connettore", "azione": "aggiungere un evento al calendario",
                            "dove": connettori.etichetta(voce), "icona": connettori.icona(voce["servizio"]),
-                           "comando": f"{titolo}\n{quando}" + (f"\n{luogo}" if luogo else ""), "rischio": "normale"}, True):
+                           "comando": f"{titolo}\n{quando}" + (f"\n{luogo}" if luogo else "")
+                           + (f"\n\n{_mostra(note, 4000)}" if note.strip() else ""), "rischio": "normale"}, True):
         return "L'utente NON ha confermato: l'evento non e' stato aggiunto. Non riprovare senza chiederglielo."
     if _tipo(voce) == "google":
         orario = (lambda d: {"date": d.date().isoformat()}) if giornata else (
@@ -1020,7 +1107,7 @@ async def musica(stato, argomenti, consenso=None) -> str:
         if consenso is None or not await consenso(
                 {"tipo": "connettore", "azione": "creare una playlist", "dove": connettori.etichetta(voce),
                  "icona": connettori.icona(voce["servizio"]), "rischio": "normale",
-                 "comando": nome + ("\n\n" + "\n".join(richiesti[:20]) if richiesti else "")}, True):
+                 "comando": nome + ("\n\n" + "\n".join(richiesti) if richiesti else "")}, True):
             return "L'utente NON ha confermato: la playlist non e' stata creata. Non riprovare senza chiederglielo."
         trovati = await asyncio.gather(*(_spotify_cerca(stato, voce, b, "track", 1) for b in richiesti))
         uris = [t[0]["uri"] for t in trovati if t]
@@ -1114,9 +1201,12 @@ async def connettore_usa(stato, argomenti, consenso) -> str:
     del_catalogo = voce["servizio"] != connettori.PERSONALIZZATO and voce["servizio"] in connettori.CATALOGO
     if not (del_catalogo and mcp_client.solo_lettura(strumento)):
         pericoloso = mcp_client.distruttivo(strumento)
+        # Quello che non si vede si scrive col suo codice, e «Sempre» non vale per cio' che arriva ad altre persone.
+        visto = _INVISIBILI.sub(lambda m: f"\\u{ord(m.group()):04x}", json.dumps(dati, ensure_ascii=False, indent=1))
         if not await consenso({"tipo": "connettore", "azione": f"usare «{nome}»", "dove": connettori.etichetta(voce), "icona": connettori.icona(voce["servizio"]),
-                               "comando": json.dumps(dati, ensure_ascii=False, indent=1)[:1500],
-                               "rischio": "pericoloso" if pericoloso else "normale"}, not pericoloso):
+                               "comando": _mostra(visto),
+                               "rischio": "pericoloso" if pericoloso else "normale"},
+                              not pericoloso and not mcp_client.verso_altri(strumento)):
             return "L'utente NON ha dato il permesso: non e' stato fatto. Non riprovare senza chiederglielo."
     return await _mcp(stato, voce, mcp_client.usa, nome, dati)
 
@@ -1209,7 +1299,7 @@ async def attivita_aggiungi(stato, argomenti, consenso) -> str:
     if not await consenso({"tipo": "connettore", "azione": "aggiungere una cosa da fare", "dove": connettori.etichetta(voce),
                            "icona": connettori.icona(voce["servizio"]), "rischio": "normale",
                            "comando": titolo + (f"\nentro {_GIORNI[giorno.weekday()]} {giorno:%d/%m/%Y}" if giorno else "")
-                           + f"\nlista: {lista['nome']}"}, True):
+                           + f"\nlista: {lista['nome']}" + (f"\n\n{note.strip()}" if note.strip() else "")}, True):
         return "L'utente NON ha confermato: non e' stata aggiunta. Non riprovare senza chiederglielo."
     if _tipo(voce) == "google":
         corpo = {"title": titolo, "notes": note}
@@ -1399,7 +1489,7 @@ async def note_crea(stato, argomenti, consenso) -> str:
     testo = str(argomenti.get("testo") or "")[:20000]
     if not await consenso({"tipo": "connettore", "azione": "scrivere una pagina", "dove": connettori.etichetta(voce),
                            "icona": connettori.icona(voce["servizio"]), "rischio": "normale",
-                           "comando": f"{titolo}\n\n{testo[:600]}"}, True):
+                           "comando": f"{titolo}\n\n{_mostra(testo, 4000)}"}, True):
         return "L'utente NON ha confermato: la pagina non e' stata scritta."
     corpo = "".join(f"<p>{escape(riga)}</p>" if riga.strip() else "<br/>" for riga in testo.splitlines())
     html = (f"<!DOCTYPE html><html><head><title>{escape(titolo)}</title>"

@@ -64,6 +64,7 @@ TONO = dict(v.split(":") for v in (
     "ml:നിങ്ങൾ;th:คุณ;vi:bạn;id:kamu;ms:anda;zh:你;ja:です・ます;ko:해요・합니다;fil:ikaw;sw:wewe").split(";"))
 
 
+_SEI_TU = "Security page of an account, reached from an email; the user must understand it exactly. "
 # Frasi corte che da sole ingannano (titoli in coppia, mezze frasi, etichette): a chi traduce arriva anche questa nota.
 # <<Tu vivi.>> e <<Jack lavora.>> diventano le traduzioni che quella lingua ha gia': tutta la serie parla allo stesso modo.
 _SERIE = " The first pair of the series is already translated, «<<Tu vivi.>>» / «<<Jack lavora.>>»: same person, same tone, same kind of verb."
@@ -122,6 +123,27 @@ NOTE = {
     "Perfetto, continuo così.": _QUALITA + "Jack, when the user picks the quality he is already using: «Perfect, I'll carry on like this».",
     "Va bene, cambio da qui in poi.": _QUALITA + "Jack, when the user picks another quality: «OK, I'll switch from here on».",
     "Avevo già finito: è rimasta quella di prima.": _QUALITA + "Jack, when the answer comes too late: «I had already finished: the quality stayed as it was».",
+    # Le pagine «sei stato tu?» e le schede «Jack vuole…» (23/12/2026): da qui dipende chi entra e che cosa parte.
+    "Sei stato tu a creare questo account?": _SEI_TU + "«Was it you who created this account?»",
+    "Sei entrato tu?": _SEI_TU + "Someone signed in: «Was it you who signed in?» It is about signing in to an account, not about entering a place.",
+    "Vuoi usare questa email per Jack?": _SEI_TU + "«Do you want to use this email address for Jack?»",
+    "Sì, sono io": _SEI_TU + "Button that confirms: «Yes, it's me».",
+    "No, non sono io": _SEI_TU + "Button that refuses and signs the other person out: «No, it's not me».",
+    "Dispositivo scollegato": _SEI_TU + "Title: the other person's device has been signed out: «Device signed out».",
+    "Qualcuno si è registrato su Jack con questa email. Se sei tu, conferma: dove ti sei registrato entri da solo.":
+        _SEI_TU + "«Someone signed up to Jack with this email address. If it was you, confirm: you'll be signed in automatically where you signed up.»",
+    "Da quel dispositivo adesso puoi usare anche i tuoi PC. Torna lì e chiedi di nuovo a Jack quello che ti serviva.":
+        _SEI_TU + "«You can now use your PCs from that device too. Go back to it and ask Jack again for what you needed.»",
+    "Non l'ho trovato nelle tue parole: può venire da quello che ho appena letto.": "On a card where Jack asks permission; Jack is speaking. The action was NOT asked "
+        "by the user: it may come from a page, email or document that Jack has just read, and that somebody else wrote. «I didn't find this in your words: it may come "
+        "from what I've just read.»",
+    "Attenzione: la mail è di {}, ma la risposta va a un altro indirizzo.": "Warning on a card before a reply is sent: «Careful: the email is from {0}, but the reply "
+        "goes to a different address.» {0} is a name with an email address.",
+    "Le impostazioni di git di questo progetto fanno partire questi programmi. Se non li conosci, di' di no.": "Warning above a list of programs: «This project's git "
+        "settings start these programs. If you don't know them, say no.» «git» is the name of a tool: never translate it.",
+    "Scorri per leggere tutto.": "Under a long text in a box: «Scroll to read it all.»",
+    "Da questo dispositivo è la prima volta: conferma che sei tu. Tocca il pulsante nell'email che ti ho mandato a {}, poi riprova.":
+        _SEI_TU + "Jack is speaking. «This is the first time from this device: confirm that it's you. Tap the button in the email I sent to {0}, then try again.» {0} is an email address.",
     "Jack ha bisogno di te": "Title of a notification: Jack is working and is waiting for the user to choose or allow something: «Jack needs you».",
     "Non serve più.": _ATTESA + "The job is over, an answer is no longer needed: «No longer needed».",
     "Tempo scaduto: non è stato fatto niente.": _ATTESA + "Nobody answered in time: «Time's up: nothing was done».",
@@ -508,13 +530,16 @@ def _nomi_sullo_schermo(frase: str, fatte: dict[str, str]) -> str:
     return "Names already on screen, write them exactly like this: " + ", ".join(detti) + "." if detti else ""
 
 
+_CON = "Title of a card that asks permission. The name of an app comes right after it, in bold: «Jack wants to create a sheet with» + «Google Sheets»."
+
+
 def _note(frasi: dict[str, str], fatte: dict[str, str]) -> dict[str, str]:
     """Le note per le frasi di una richiesta ({id: frase}): cosa vuol dire (con dentro lo slogan come lo dice gia' quella
     lingua) e i nomi dei pulsanti che la frase cita."""
     slogan = {"Tu vivi.": "You live.", "Jack lavora.": "Jack works."}
     # Il piano gratuito ha un nome solo: il 22/12/2026 era «Gratis», «Free» o tradotto, a seconda della frase.
     piano = lambda f: f"The free plan «Gratis» is called «{fatte['Gratis']}»." if fatte.get("Gratis") and re.search(r"\bGratis\b", f) and f != "Gratis" else ""  # noqa: E731
-    note = {i: " ".join(filter(None, (re.sub(r"<<(.+?)>>", lambda m: fatte.get(m[1], slogan[m[1]]), NOTE.get(f, "")),
+    note = {i: " ".join(filter(None, (re.sub(r"<<(.+?)>>", lambda m: fatte.get(m[1], slogan[m[1]]), NOTE.get(f, "") or (_CON if re.fullmatch("Jack vuole .+ con", f) else "")),
                                       _nomi_sullo_schermo(f, fatte), piano(f)))) for i, f in frasi.items()}
     return {i: n for i, n in note.items() if n}
 

@@ -41,7 +41,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote_plus
 
-from . import cornice, insieme, mano, parole_pc, pc_pagina, ricordo, turno_schermo
+from . import cornice, gesti_delicati, insieme, mano, parole_pc, pc_pagina, ricordo, turno_schermo
 from .pc_pagina import chiama, piano
 from .pc_strumenti import _segreto, cartella_dati
 
@@ -916,7 +916,7 @@ def _mostra_domanda(m: dict) -> str:
 def _rispondi(m: dict, si: bool, testo: str | None = None) -> None:
     pag = _STATO["cdp"].pagina(m["sessione"])
     d = pag["domanda"] or {}
-    if si and pc_pagina.PAGA.search(d.get("testo") or ""):
+    if si and d.get("tipo") not in ("alert", "beforeunload") and gesti_delicati.domanda_di_soldi(d.get("testo")):
         raise ErroreBrowser(f"NON CONFERMATO: «{d['testo'][:120]}» paga o compra, e Jack non lo fa mai. Di' all'utente che quella conferma "
                             f"la da' lui, nella finestra della mano {m['numero']}.")
     _cdp("Page.handleJavaScriptDialog", {"accept": si, **({"promptText": testo} if testo is not None else {})}, m["sessione"], 10)
@@ -1180,15 +1180,27 @@ def _trova(m: dict, numero, nome: str, elenco: list | None = None) -> dict:
     raise ErroreBrowser(f"Di «{nome}» ce n'è più d'uno: di' quale col numero.\n" + _mostra(m, {**dati, "elementi": trovati}, dopo=True))
 
 
-def _permesso(vero: str, detto: str, m: dict, confermato: bool) -> None:
-    """Pagare mai, mandare solo dopo che l'utente ha confermato: si guarda il nome vero del pulsante, non quello che ha scritto Jack."""
-    if pc_pagina.PAGA.search(vero):
+def _paga(m: dict, vero: str, nomi=(), tipo: str = "") -> None:
+    """Pagare mai. «nomi»: tutto quello che il pulsante dice di se', il nome dichiarato e quello che si legge: ne basta uno."""
+    vista = m.get("vista") or {}
+    dove = f"{vista.get('titolo') or ''} {re.sub(r'^[a-z]+://', '', str(vista.get('url') or '')).split('/')[0]}"
+    paga = vero if pc_pagina.PAGA.search(vero) else next((n for n in (vero, *nomi) if gesti_delicati.paga(str(n)[:90], dove, tipo, gesti_delicati.IL_BROWSER_DI_JACK)
+                                                          or gesti_delicati.dice_di_pagare(str(n)[:90])), "")
+    if paga:
         _all_utente(m)
-        raise ErroreBrowser(f"NON CLICCATO: «{vero[:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto nella finestra "
+        raise ErroreBrowser(f"NON CLICCATO: «{paga[:60]}» paga o compra, e Jack non lo fa mai. Di' all'utente che è tutto pronto nella finestra "
                             f"della mano {m['numero']} e che quel clic lo fa lui.")
+
+
+def _permesso(vero: str, detto: str, m: dict, confermato: bool, nomi=(), tipo: str = "") -> None:
+    """Pagare mai, mandare solo dopo che l'utente ha confermato: si guarda il nome vero del pulsante, non quello che ha scritto Jack."""
+    _paga(m, vero, nomi, tipo)
     if pc_pagina.MANDA.search(vero) and not confermato and not pc_pagina.MANDA.search(str(detto or "")):
         raise ErroreBrowser(f"NON CLICCATO: quel pulsante manda qualcosa («{vero[:60]}»). Rifallo col suo nome intero e con «manda_a» (a chi): "
                             "l'app chiede la conferma all'utente.")
+
+
+_SI_PREME, _SI_SCRIVE = ("pulsante", "link", "voce di menu"), ("campo di testo", "area di testo", "menu a tendina")
 
 
 def _raggiungi(m: dict, e: dict, detto: str = "", confermato: bool = False, per_scrivere: bool = False) -> dict:
@@ -1202,8 +1214,8 @@ def _raggiungi(m: dict, e: dict, detto: str = "", confermato: bool = False, per_
     if ora and era and piano(ora) != piano(era) and piano(era) not in piano(ora) and piano(ora) not in piano(era) and \
             difflib.SequenceMatcher(None, piano(ora), piano(era)).ratio() < 0.6 and not per_scrivere:
         raise ErroreBrowser(f"La pagina è cambiata: lì adesso c'è «{ora[:60]}», non «{era[:60]}». Rileggi con pc_browser_elementi.")
-    if not per_scrivere:
-        _permesso(ora or era, detto, m, confermato)
+    if not per_scrivere or str(info.get("t") or "") in _SI_PREME:  # per scrivere si clicca: su un pulsante sarebbe premerlo
+        _permesso(ora or era, detto, m, confermato, info.get("nomi") or (), str(info.get("t") or ""))
     if "spento" in str(info.get("s") or "").split(", "):
         mancano = [f"«{x['n']}» ({x['s']})" for x in (m.get("vista") or {}).get("elementi") or []
                    if re.search(r"obbligatorio|da correggere", str(x.get("s") or ""))][:5]
@@ -1220,6 +1232,13 @@ def _raggiungi(m: dict, e: dict, detto: str = "", confermato: bool = False, per_
         raise ErroreBrowser(f"NON CLICCATO: «{ora[:60]}» è coperto da «{coperto}». Chiudi o rispondi prima a quello.\n" + _elenco(m, dopo=True))
     if info.get("fuori") and not e.get("dove"):
         raise ErroreBrowser(f"«{ora[:60]}» in questo momento non si vede (sta in un menu chiuso o in una parte nascosta): apri prima quello che lo contiene.")
+    if info.get("sopra"):
+        qui = _nel_punto(m, info["x"], info["y"])
+        if qui.get("t"):
+            _paga(m, str(qui.get("n") or ""), qui.get("nomi") or (), str(qui["t"]))
+        elif qui.get("riquadro") and not qui.get("n"):
+            raise ErroreBrowser(f"NON CLICCATO: sopra «{ora[:60]}» c'è un riquadro di un altro sito che non si legge, e il clic lo prenderebbe lui. "
+                                "Guarda la pagina con pc_browser_guarda, o lascia quel clic all'utente.")
     return info
 
 
@@ -1258,12 +1277,25 @@ def _col_cursore(m: dict) -> tuple[dict, dict | None]:
                 continue
             if suo.get("t") and not suo.get("riquadro"):
                 return suo, r
+    if campo.get("chiuso"):
+        try:
+            mondo = _mondo(m, m["sessione"], m["quadro"])
+            chi = _cdp("Runtime.evaluate", {"expression": chiama("attivo"), **({"contextId": mondo} if mondo else {})}, m["sessione"], 8)["result"]["objectId"]
+            radice = _cdp("DOM.describeNode", {"objectId": chi, "depth": 1, "pierce": True}, m["sessione"], 8)["node"]["shadowRoots"][0]["backendNodeId"]
+            return _su_questo(m, radice, "campoDi", "this.activeElement") or campo, None
+        except Domanda:
+            raise
+        except (ErroreBrowser, KeyError, IndexError):  # non e' un componente chiuso: il cursore sta proprio li'
+            pass
     return campo, None
 
 
 def _indirizzo(cosa: str) -> str:
     cosa = cosa.strip()
-    if re.match(r"(?i)^(https?|about|file):", cosa):
+    if gesti_delicati.indirizzo_vietato(cosa):
+        raise ErroreBrowser("Nel browser di Jack si aprono solo siti (http o https), non i file del PC o le pagine interne del browser. Per un "
+                            "file dell'utente usa pc_apri o gli strumenti dei file.")
+    if re.match(r"(?i)^(https?|about):", cosa):
         return cosa
     if " " not in cosa and re.search(r"\.[a-z]{2,}(:\d+)?(/|\?|$)", cosa, re.I) or re.match(r"(?i)^localhost(:\d+)?(/|$)", cosa):
         return ("http://" if re.match(r"(?i)^(localhost|127\.|192\.168\.|10\.)", cosa) else "https://") + cosa
@@ -1360,12 +1392,44 @@ def _cookie_via(m: dict, r: dict, secondi: float = 3.5) -> bool:
     return True
 
 
+def _su_questo(m: dict, nodo: int, che: str, quale: str) -> dict:
+    """Un componente chiuso non si lascia guardare dal codice della pagina, ma il browser da' i suoi pezzi uno a uno."""
+    mondo = _mondo(m, m["sessione"], m["quadro"])
+    chi = _cdp("DOM.resolveNode", {"backendNodeId": nodo, **({"executionContextId": mondo} if mondo else {})}, m["sessione"], 5)["object"]["objectId"]
+    r = _cdp("Runtime.callFunctionOn", {"objectId": chi, "functionDeclaration": pc_pagina.su_questo(che, quale), "returnByValue": True}, m["sessione"], 8)
+    return (r.get("result") or {}).get("value") or {}
+
+
+def _nel_punto(m: dict, x: float, y: float) -> dict:
+    """Che cosa c'e' in quel punto della pagina, anche dentro un riquadro di un altro sito (il pulsante di una carta di credito sta li')."""
+    qui = _js(m, chiama("sotto", x, y)) or {}
+    if not qui.get("t") and not qui.get("riquadro") and "sx" in qui:
+        try:
+            nodo = _cdp("DOM.getNodeForLocation", {"x": round(x + qui["sx"]), "y": round(y + qui["sy"])}, m["sessione"], 5)["backendNodeId"]
+            qui.update(_su_questo(m, nodo, "diQui", "this.nodeType === 1 ? this : this.parentElement || this.getRootNode().host"))
+        except Domanda:
+            raise
+        except (ErroreBrowser, KeyError):  # la pagina sta cambiando: resta quello che si vede da fuori
+            pass
+    for r in reversed(_riquadri(m)[1:]) if qui.get("riquadro") else ():  # dal piu' interno
+        if 0 <= x - r["x"] <= r["w"] and 0 <= y - r["y"] <= r["h"]:
+            try:
+                suo = _js(m, chiama("sotto", x - r["x"], y - r["y"]), 8, r) or {}
+            except Domanda:
+                raise
+            except ErroreBrowser:
+                continue
+            if suo and not suo.get("riquadro"):
+                return {**suo, "riquadro": True}
+    return qui
+
+
 def _clicca(m: dict, a: dict) -> dict:
     confermato, doppio, destro = bool(a.get("confermato")), bool(a.get("doppio")), str(a.get("tasto") or "").lower().startswith("destr")
     if a.get("x") is not None and a.get("y") is not None and not a.get("numero"):
         x, y = float(a["x"]), float(a["y"])
-        qui = _js(m, chiama("sotto", x, y)) or {}
-        _permesso(str(qui.get("n") or ""), str(a.get("nome") or ""), m, confermato)
+        qui = _nel_punto(m, x, y)
+        _permesso(str(qui.get("n") or ""), str(a.get("nome") or ""), m, confermato, qui.get("nomi") or (), str(qui.get("t") or ""))
         chi, info = str(qui.get("n") or "")[:40] or f"il punto {round(x)},{round(y)}", {"x": x, "y": y, "tela": qui.get("tela") or qui.get("riquadro")}
     else:
         if not a.get("numero") and not str(a.get("nome") or "").strip():
@@ -1411,6 +1475,8 @@ def _carica_file(m: dict, a: dict, e: dict | None) -> dict:
     percorso = Path(str(a.get("file") or "").strip().strip('"')).expanduser()
     if not a.get("confermato"):
         raise ErroreBrowser("NON CARICATO: per dare un file del PC a un sito serve la conferma dell'utente, e qui non e' arrivata.")
+    if gesti_delicati.rete_sconosciuta(str(a.get("file") or "")):  # prima di guardarlo: gia' cercarlo vuol dire bussare a quel computer
+        raise ErroreBrowser("NON CARICATO: quel file è su un computer fuori dalla rete di casa, e Jack non lo apre. Se serve lo carica l'utente.")
     if not percorso.is_file():
         raise ErroreBrowser(f"Il file «{percorso}» non c'è: controlla il percorso completo.")
     if _segreto(percorso.name):
@@ -1527,12 +1593,18 @@ _PASSWORD = ("Quello è un campo password: Jack non scrive password. Chiedi all'
              "quando ha fatto.")
 
 
-def _non_manda(campo: dict, a: dict, m: dict) -> None:
-    """Invio nella casella di un messaggio, o su un pulsante che paga: il primo solo se l'utente ha confermato, il secondo mai."""
+def _non_manda(campo: dict, a: dict, m: dict, spazio: bool = False) -> None:
+    """Invio nella casella di un messaggio, o su un pulsante che paga: il primo solo se l'utente ha confermato, il secondo mai. Nel campo di
+    un modulo Invio preme il suo pulsante: vale lo stesso."""
     nome, t = str(campo.get("n") or ""), str(campo.get("t") or "")
-    if t in ("pulsante", "link"):
-        _permesso(nome, "", m, bool(a.get("confermato")))
-    elif t == "area di testo" and parole_pc.MESSAGGIO.search(nome) and not a.get("confermato"):
+    if t in _SI_PREME:
+        _permesso(nome, "", m, bool(a.get("confermato")), campo.get("nomi") or (), t)
+    elif t not in _SI_SCRIVE and campo.get("c"):  # un riquadro, una riga, una scheda: in una pagina fanno da pulsante anche loro
+        _paga(m, "", (nome, *(campo.get("nomi") or ())), "pulsante")
+    if t not in _SI_PREME and campo.get("preme") and not spazio:
+        _paga(m, str(campo["preme"][0]), campo["preme"], "pulsante")
+    lettera = campo.get("lettera") and any(pc_pagina.MANDA.search(str(n)) for n in campo.get("preme") or ())
+    if (t == "area di testo" and parole_pc.MESSAGGIO.search(nome) or lettera and not spazio) and not a.get("confermato"):
         raise ErroreBrowser(f"NON MANDATO: Invio in «{nome[:60]}» manderebbe il messaggio. Il testo è scritto; per mandarlo rifai l'azione con «manda_a» (a "
                             "chi): l'app chiede la conferma all'utente.")
 
@@ -1567,8 +1639,10 @@ def _tasti(m: dict, a: dict) -> dict:
     if not pc_pagina.tasto(nome, sys.platform == "darwin"):
         _tasto(m, nome)  # dice quali ci sono
     campo, dove = _col_cursore(m)
+    if campo.get("p") and pc_pagina.tasto(nome)["key"] != "Enter" and (pc_pagina.tasto(nome)["text"] or "paste" in pc_pagina.tasto(nome)["commands"]):
+        raise ErroreBrowser(_PASSWORD.format(n=m["numero"]))
     if pc_pagina.tasto(nome)["key"] in ("Enter", " "):
-        _non_manda(campo, a, m)
+        _non_manda(campo, a, m, pc_pagina.tasto(nome)["key"] == " ")
 
     def gesto() -> dict:
         _tasto(m, nome, (dove or {}).get("sessione") or "")

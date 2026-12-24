@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, dispositivi, due_passaggi, email_sender, email_temporanee, inviti, piani, preferenze, team, tentativi, users
+from . import accesso_esterno, alexa, auth, collegamento_pc, conferme, config, diretta, dispositivi, due_passaggi, email_sender, email_temporanee, inviti, piani, preferenze, sono_io, team, tentativi, users
 from .rotte_legale import VERSIONE_LEGALE
 from .web_comune import STATIC, _corpo_json, _indirizzo_client, _pagina, _require_user, pagina_piccola, versiona_asset
 
@@ -34,22 +34,26 @@ _MESSAGGI_ACCESSO = {
     "email-occupata": "Questa email è già usata da un altro account.",
 }
 _AVVISI_OK = {
-    "email-confermata": "Email confermata: ora puoi accedere.",
+    "email-confermata": "Email confermata! Dove ti sei registrato entri da solo: qui puoi accedere con la tua password.",
     "email-cambiata": "Nuova email confermata: accedi con quella.",
     "password-cambiata": "Password salvata: ora accedi.",
     "account-eliminato": "Account eliminato: i tuoi dati sono stati cancellati.",
+    "non-confermata": "Fatto: quell'account non esiste più, e nessuno può usare la tua email.",
+    "email-rifiutata": "Fatto: questo indirizzo non è stato collegato a nessun account.",
 }
 _ATTESA_CODICE = "jack_attesa"  # cookie firmato: password (o Google/Apple) giusta, manca il codice
+_ISCRITTO = "jack_iscritto"     # cookie firmato: da questo browser e' nato l'account che aspetta la conferma dell'email
 # impronta dell'indirizzo (mai l'indirizzo: web_comune.impronta_indirizzo) -> orari delle registrazioni dell'ultima ora
 _REGISTRAZIONI = tentativi.Registro("registrazioni", tenuta=3600)
 ISCRIZIONI_PER_RETE = 5  # in un'ora dalla stessa rete
 INVITATI_PER_RETE = 40   # ...e oltre quelle, chi e' stato invitato in un Team (vedi _invitato_in_un_team)
 _ULTIMO_INVIO: dict[str, float] = {}  # email -> ultimo link mandato (uno al minuto)
-_MODI_ACCESSO = ("accedi", "registrati", "codice", "inviata", "confermare", "dimenticata", "nuova-password")
+_MODI_ACCESSO = ("accedi", "registrati", "codice", "inviata", "confermare", "sei-tu", "sei-tu-cambio", "sei-tu-pc", "sei-tu-pc-si", "sei-tu-pc-no",
+                 "dimenticata", "nuova-password")
 
 
 def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", codice: str = "",
-                    ok: str = "", token: str = "", stato: int = 200) -> HTMLResponse:
+                    ok: str = "", token: str = "", stato: int = 200, da: str = "") -> HTMLResponse:
     testo = (STATIC / "login.html").read_text(encoding="utf-8")
     # Prima si toglie quello che non serve, poi entra quello che ha scritto chi accede: cosi' queste ricerche leggono solo la
     # nostra pagina, mai un testo lungo quanto vuole lui.
@@ -68,6 +72,7 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
     testo = testo.replace("{{SITO}}", config.SITE_URL.rstrip("/"))
     testo = testo.replace("{{EMAIL}}", html.escape(email[:254], quote=True))
     testo = testo.replace("{{TOKEN}}", html.escape(token[:500], quote=True))
+    testo = testo.replace("{{DA}}", html.escape(da[:200], quote=True))
     if errore:
         testo = testo.replace("<!--AVVISO-->", f'<p class="a-avviso" role="alert">{html.escape(errore)}</p>')
     elif ok:
@@ -77,12 +82,19 @@ def _pagina_accesso(modo: str = "accedi", errore: str = "", email: str = "", cod
     return HTMLResponse(versiona_asset(testo), status_code=stato)  # lingua.js e gli stili sempre aggiornati
 
 
-def _entra(username: str, sid: str | None = None) -> RedirectResponse:
+def _entra(username: str, sid: str | None = None, nuovo: bool = False) -> RedirectResponse:
+    """nuovo: con la sola password, da un dispositivo mai visto (sono_io.py)."""
     resp = RedirectResponse("/chat", status_code=303)
-    resp.set_cookie(auth.COOKIE_NAME, auth.create_session_token(username, sid), max_age=auth.COOKIE_MAX_AGE,
+    resp.set_cookie(auth.COOKIE_NAME, auth.create_session_token(username, sid, nuovo=nuovo), max_age=auth.COOKIE_MAX_AGE,
                     httponly=True, samesite="lax")
-    resp.delete_cookie(_ATTESA_CODICE)
+    _senza_passaggi(resp)
     return resp
+
+
+def _senza_passaggi(resp) -> None:
+    """Chi entra o esce non e' piu' a meta' strada: se no, dopo «Esci», da questo browser si rientrava senza password per un giorno."""
+    for quale in (_ATTESA_CODICE, _ISCRITTO):
+        resp.delete_cookie(quale)
 
 
 def _nato_adesso(nome: str) -> str:
@@ -97,14 +109,39 @@ def _entra_o_codice(username: str) -> RedirectResponse:
     """Dopo un accesso senza password (Google, Apple, link via email) il codice serve lo stesso."""
     if not due_passaggi.attivo(username):
         return _entra(username)
-    resp = RedirectResponse("/?modo=codice", status_code=303)
-    resp.set_cookie(_ATTESA_CODICE, _firma_attesa().dumps(username), max_age=600, httponly=True, samesite="lax")
+    return _aspetta(RedirectResponse("/?modo=codice", status_code=303), _ATTESA_CODICE, username)
+
+
+# I cookie «di passaggio»: chi e' a meta' strada per entrare, e per quanto puo' restarci. Valgono finche' le sessioni di
+# quell'account non si chiudono (password cambiata, «esci da tutti», un account nuovo con lo stesso nome).
+_DURATA_ATTESA = {_ATTESA_CODICE: 600, _ISCRITTO: users.CONFERMA_VALIDA_ORE * 3600}
+
+
+def _firma_attesa(quale: str):
+    from itsdangerous import URLSafeTimedSerializer
+    return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt=quale)
+
+
+def _aspetta(resp, quale: str, username: str):
+    resp.set_cookie(quale, _firma_attesa(quale).dumps([username, auth.adesso_dopo()]), max_age=_DURATA_ATTESA[quale],
+                    httponly=True, samesite="lax")
     return resp
 
 
-def _firma_attesa():
-    from itsdangerous import URLSafeTimedSerializer
-    return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt="jack-attesa-codice")
+def _in_attesa(request: Request, quale: str) -> str:
+    """L'account di chi, da questo browser, e' a meta' strada («» se nessuno o se e' tardi). Puo' leggere il database."""
+    from itsdangerous import BadSignature, SignatureExpired
+    try:
+        username, da = _firma_attesa(quale).loads(request.cookies.get(quale, ""), max_age=_DURATA_ATTESA[quale])
+        return "" if dispositivi.chiusa(username, float(da)) else username
+    except (BadSignature, SignatureExpired, TypeError, ValueError):
+        return ""
+
+
+def _da_un_altro_sito(request: Request) -> bool:
+    """Un modulo d'ingresso mandato da un'altra pagina web: farebbe entrare chi la visita nell'account di un altro, senza
+    che se ne accorga. Lo dice il browser."""
+    return request.headers.get("sec-fetch-site", "") == "cross-site"
 
 
 def _segna_da_configurare(username: str, request: Request | None = None) -> None:
@@ -115,8 +152,11 @@ def _segna_da_configurare(username: str, request: Request | None = None) -> None
     if invito:
         with contextlib.suppress(Exception):
             inviti.segna_invitato(username, invito)
+    da = dispositivi.nome_da_user_agent(request.headers.get("user-agent", "")) if request else ""
+
     def segna(d: dict) -> None:
         d["_da_configurare"] = True
+        d["_iscritto_da"] = da  # lo si dice a chi apre il link dell'email da un'altra parte: «sei stato tu?»
         d["_termini_accettati"] = {"quando": datetime.now(timezone.utc).isoformat(), "versione": VERSIONE_LEGALE}
     preferenze.aggiorna_interni(username, segna)
 
@@ -181,11 +221,30 @@ async def _uno_alla_volta(rete: str):
 @router.post("/login")
 async def login_submit(request: Request, username: str = Form(...), password: str = Form(...),
                        codice: str = Form("")):
+    if _da_un_altro_sito(request):
+        return RedirectResponse("/", status_code=303)
     try:
         return await _login(request, username, password, codice)
     except Exception as exc:  # noqa: BLE001 - il database non risponde: una frase chiara, non la pagina bianca d'errore
         print(f"[accesso] login non riuscito per un errore del server: {exc!r}", flush=True)
         return _pagina_accesso("accedi", "Jack ha un problema momentaneo: riprova tra un minuto.", username.strip(), stato=503)
+
+
+def _codice_di_accesso(user: str, codice: str) -> tuple[bool, int]:
+    """Il secondo passaggio, quando si entra: (giusto, secondi di pausa). Gli errori si contano per account, da qualunque rete
+    arrivino: contati solo per rete, chi aveva la password provava cinque codici da ognuna, finche' non lo trovava. Qui
+    arriva solo chi ha gia' passato il primo passaggio: un estraneo non puo' chiudere fuori nessuno. In un thread."""
+    if not due_passaggi.attivo(user):
+        return True, 0
+    if not codice.strip():
+        return False, 0
+    return _prova_limitata(f"2fa-entra:{user}", lambda: due_passaggi.verifica(user, codice))
+
+
+def _avvisa_codici(request: Request, user: str) -> None:
+    """Dopo un codice sbagliato: se e' il quinto (la pausa parte adesso) lo si dice al padrone. Qualcuno ha la sua password."""
+    if _pin_in_pausa(f"2fa-entra:{user}"):
+        conferme.avvisa(user, "codici-sbagliati", accesso_esterno.indirizzo_base(request))
 
 
 async def _login(request: Request, username: str, password: str, codice: str):
@@ -211,9 +270,13 @@ async def _login(request: Request, username: str, password: str, codice: str):
             return _pagina_accesso("accedi", messaggio, scritto, stato=401)
         profilo = await asyncio.to_thread(users.ottieni_utente, username) or {}
         confermata = users.email_confermata(profilo)
-        if confermata and not await asyncio.to_thread(due_passaggi.verifica, username, codice):
+        giusto, attesa = await asyncio.to_thread(_codice_di_accesso, username, codice) if confermata else (True, 0)
+        if attesa:
+            return _pagina_accesso("accedi", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.", scritto, stato=429)
+        if not giusto:
             if codice:
                 auth.registra_fallimento(ip, username)
+                _avvisa_codici(request, username)
             messaggio = ("Codice sbagliato o già usato: aspetta quello nuovo." if codice
                          else "Serve anche il codice a sei cifre: riscrivi la password e aggiungi il codice.")
             campo = ('<label class="a-campo a-codice"><span>Codice a sei cifre</span><input type="text" name="codice" '
@@ -226,9 +289,10 @@ async def _login(request: Request, username: str, password: str, codice: str):
         if email and time.time() - _ULTIMO_INVIO.get(email.lower(), 0) > 60:
             with contextlib.suppress(email_sender.EmailError):
                 await _manda_conferma(request, username, email)
-        return _pagina_accesso("confermare", email=email, stato=403)
+        return _aspetta(_pagina_accesso("confermare", email=email, stato=403), _ISCRITTO, username)
+    nuovo = await asyncio.to_thread(sono_io.mai_visto, request, username)
     _avvisa_accesso(request, username)
-    return _entra(username)
+    return _entra(username, nuovo=nuovo)
 
 
 def _avvisa_accesso(request: Request, username: str) -> None:
@@ -255,6 +319,8 @@ async def _invitato_in_un_team(rete: str, email: str) -> bool:
 
 @router.post("/registrati")
 async def registrati(request: Request, email: str = Form(...), password: str = Form(...), accetto: str = Form("")):
+    if _da_un_altro_sito(request):
+        return RedirectResponse("/?modo=registrati", status_code=303)
     email = email.strip().lower()
     if not accetto:
         return _pagina_accesso("registrati", "Per creare l'account devi avere almeno 14 anni e accettare termini e "
@@ -314,22 +380,115 @@ async def registrati(request: Request, email: str = Form(...), password: str = F
         await asyncio.to_thread(users.elimina_utente, nome)
         return _pagina_accesso("registrati", "Non riesco a mandare l'email in questo momento: riprova tra poco.",
                                email, stato=503)
-    return _pagina_accesso("inviata", email=email)
+    return _aspetta(_pagina_accesso("inviata", email=email), _ISCRITTO, nome)
 
 
-@router.get("/conferma/{token}")
-async def conferma_email(request: Request, token: str):
+def _confermata(username: str) -> bool:
+    utente = users.ottieni_utente(username) if username else None
+    return bool(utente) and users.email_confermata(utente)
+
+
+def _pronta(username: str) -> bool:
+    """Chi si e' iscritto da qui puo' entrare: l'email e' confermata, e l'account ha ancora la password scelta all'iscrizione. Se non ce
+    l'ha, l'ha preso con Google o Apple chi ha davvero quell'email (accesso_esterno._unisci), e l'iscrizione era di un altro."""
+    utente = users.ottieni_utente(username) if username else None
+    return bool(utente) and users.email_confermata(utente) and users.ha_password(utente)
+
+
+@router.get("/conferma/pronta")
+async def conferma_pronta(request: Request):
+    """La pagina «Controlla la tua email» lo chiede ogni tanto: appena il link viene aperto, anche da un altro telefono, chi
+    si e' iscritto qui entra da solo."""
+    username = await asyncio.to_thread(_in_attesa, request, _ISCRITTO)
+    return {"aspetta": bool(username), "pronta": await asyncio.to_thread(_pronta, username)}
+
+
+@router.get("/conferma")
+async def conferma_entra(request: Request):
+    """Email confermata da un'altra parte: il browser da cui e' nato l'account entra."""
+    username = await asyncio.to_thread(_in_attesa, request, _ISCRITTO)
+    if not await asyncio.to_thread(_pronta, username):
+        return RedirectResponse("/", status_code=303)
+    resp = await asyncio.to_thread(_entra_o_codice, username)
+    resp.delete_cookie(_ISCRITTO)
+    return resp
+
+
+async def _conferma_adesso(request: Request, token: str, qui: str, dentro: str | None) -> RedirectResponse:
     cambio = await asyncio.to_thread(users.cambio_in_attesa, token)  # (vecchia, nuova) se e' un cambio di email
     username, esito = await asyncio.to_thread(users.consuma_conferma, token)
     if not username:
         return RedirectResponse(f"/?errore={esito}", status_code=303)
-    if cambio and cambio[0] and cambio[0].lower() != cambio[1].lower():
-        conferme.avvisa(username, "email-cambiata", accesso_esterno.indirizzo_base(request), dettaglio=cambio[1], a=cambio[0])
+    if cambio:
+        if cambio[0] and cambio[0].lower() != cambio[1].lower():
+            conferme.avvisa(username, "email-cambiata", accesso_esterno.indirizzo_base(request), dettaglio=cambio[1], a=cambio[0])
         # Il link del cambio conferma l'indirizzo e basta: se l'email nuova era scritta male, chi la riceve non deve
         # entrare nell'account. Chi era gia' dentro resta dentro; gli altri accedono come sempre.
-        dentro = await asyncio.to_thread(_require_user, request)
         return RedirectResponse("/chat" if dentro == username else "/?ok=email-cambiata", status_code=303)
-    return await asyncio.to_thread(_entra_o_codice, username)
+    if qui != username:
+        return RedirectResponse("/chat" if dentro == username else "/?ok=email-confermata", status_code=303)
+    resp = await asyncio.to_thread(_entra_o_codice, username)
+    resp.delete_cookie(_ISCRITTO)
+    return resp
+
+
+@router.get("/conferma/{token}")
+async def conferma_email(request: Request, token: str):
+    """Il link dell'email. Dal browser dell'iscrizione si entra subito. Da un'altra parte (un altro dispositivo, o la persona a
+    cui qualcuno ha rubato l'indirizzo) prima si chiede «sei stato tu?», e non si entra: la password di quell'account la sa
+    chi l'ha creato, e chi ci entrava col link lasciava leggere tutto a lui."""
+    username, email_nuova = await asyncio.to_thread(users.conferma_di, token)
+    if not username:
+        return RedirectResponse("/?errore=link-scaduto", status_code=303)
+    qui, dentro = await asyncio.to_thread(lambda: (_in_attesa(request, _ISCRITTO), _require_user(request)))
+    if username in (qui, dentro):
+        return await _conferma_adesso(request, token, qui, dentro)
+    if email_nuova:
+        return _pagina_accesso("sei-tu-cambio", email=email_nuova, token=token)
+    profilo, interni = await asyncio.to_thread(lambda: (users.ottieni_utente(username) or {}, preferenze.interni(username)))
+    quando = str((interni.get("_termini_accettati") or {}).get("quando") or "")
+    da = [str(interni.get("_iscritto_da") or "")]
+    with contextlib.suppress(ValueError):
+        da.append(conferme.quando(datetime.fromisoformat(quando)))
+    return _pagina_accesso("sei-tu", email=profilo.get("email") or "", token=token, da=" · ".join(x for x in da if x))
+
+
+@router.post("/conferma/{token}/scelta")
+async def conferma_scelta(request: Request, token: str, scelta: str = Form("")):
+    """La risposta a «sei stato tu?»."""
+    username, email_nuova = await asyncio.to_thread(users.conferma_di, token)
+    if not username or _da_un_altro_sito(request):
+        return RedirectResponse("/?errore=link-scaduto", status_code=303)
+    if scelta == "si":
+        return await _conferma_adesso(request, token, "", await asyncio.to_thread(_require_user, request))
+    if email_nuova:
+        await asyncio.to_thread(users.lascia_conferma, username)
+        return RedirectResponse("/?ok=email-rifiutata", status_code=303)
+    # Un account mai confermato: non ci e' mai entrato nessuno, dentro non c'e' niente da perdere.
+    if not await asyncio.to_thread(_confermata, username):
+        await asyncio.to_thread(users.elimina_utente, username)
+        await asyncio.to_thread(preferenze.elimina_tutto, username)
+    return RedirectResponse("/?ok=non-confermata", status_code=303)
+
+
+@router.get("/sono-io/{gettone}")
+async def sono_io_pagina(gettone: str):
+    """Il link dell'email «Sei tu?». Aprirlo non basta: c'e' chi apre i link da solo (gli antivirus della posta). Decide il pulsante."""
+    username, _sid, browser = sono_io.leggi(gettone)
+    if not username:
+        return RedirectResponse("/?errore=link-scaduto", status_code=303)
+    return _pagina_accesso("sei-tu-pc", token=gettone, da=browser)
+
+
+@router.post("/sono-io/{gettone}")
+async def sono_io_risposta(request: Request, gettone: str, scelta: str = Form("")):
+    username, sid, _browser = sono_io.leggi(gettone)
+    if not username or _da_un_altro_sito(request):
+        return RedirectResponse("/?errore=link-scaduto", status_code=303)
+    await asyncio.to_thread(sono_io.rispondi, username, sid, scelta == "si")
+    if scelta != "si":
+        diretta.stacca(username)
+    return _pagina_accesso("sei-tu-pc-si" if scelta == "si" else "sei-tu-pc-no")
 
 
 @router.post("/conferma/rimanda")
@@ -372,6 +531,11 @@ async def accesso_dall_app(request: Request, c: str = "", v: str = ""):
     voce = _ENTRA_APP.pop(c, None) if c else None
     if not voce or voce["scade"] < time.time() or not v or not secrets.compare_digest(_impronta(v), voce["impronta"]):
         return RedirectResponse("/?errore=non-riuscito", status_code=303)
+    # E il numero dell'accesso, rimasto nell'app quando e' partito: con un link gia' fatto (codice e segreto di un altro) si
+    # finiva nell'account di chi l'aveva mandato.
+    numero = request.cookies.get(accesso_esterno.COOKIE_STATO, "")
+    if not numero or not secrets.compare_digest(numero.encode(), voce["numero"].encode()):
+        return RedirectResponse("/?errore=non-riuscito", status_code=303)
     if voce["nuovo"]:
         return _entra(voce["utente"], voce["sid"])
     return await asyncio.to_thread(_entra_o_codice, voce["utente"])
@@ -392,22 +556,46 @@ async def accesso_esterno_collega_fine(request: Request, fornitore: str, t: str 
         await asyncio.to_thread(accesso_esterno.collega_a, utente, fornitore, voce["sub"])
     except accesso_esterno.AccessoErrore as exc:
         return RedirectResponse(f"/chat?account={exc.codice}", status_code=303)
+    conferme.avvisa(utente, "collegato", accesso_esterno.indirizzo_base(request), dettaglio=fornitore.capitalize())
     return RedirectResponse(f"/chat?account={fornitore}-collegato", status_code=303)
+
+
+@router.post("/api/collega-accesso")
+async def api_collega_accesso(request: Request):
+    """«Collega Google» (o Apple) nelle Impostazioni: prima la password. Risponde con l'indirizzo da aprire."""
+    sessione = await asyncio.to_thread(auth.get_session, request) or {}
+    user = sessione.get("u")
+    if not user:
+        return JSONResponse({"error": "non autenticato"}, status_code=401)
+    body = await _corpo_json(request)
+    fornitore = str(body.get("fornitore") or "")
+    if fornitore not in ("google", "apple") or not accesso_esterno.attivo(fornitore):
+        return JSONResponse({"error": "Questo accesso non è ancora attivo."}, status_code=400)
+    errore = await asyncio.to_thread(_controlla_password, user, str(body.get("password") or ""), request)
+    if errore:
+        return errore
+    if no := await sono_io.manca():  # da li' in poi si entrerebbe senza la password
+        return JSONResponse({"error": no}, status_code=403)
+    return {"vai": f"/auth/{fornitore}?collega={accesso_esterno.biglietto_collega(user, str(sessione.get('s') or ''), fornitore)}"}
 
 
 @router.get("/auth/{fornitore}")
 def accesso_esterno_inizio(request: Request, fornitore: str, collega: str = "", app: str = ""):
     if fornitore not in ("google", "apple"):
         return JSONResponse({"error": "Non trovato"}, status_code=404)
-    utente = _require_user(request) if collega else None
+    sessione = (auth.get_session(request) or {}) if collega else {}
+    utente = sessione.get("u")
     if not accesso_esterno.attivo(fornitore):
         return RedirectResponse("/chat?account=non-attivo" if utente else f"/?errore=non-attivo-{fornitore}", status_code=303)
+    if collega and not accesso_esterno.puo_collegare(collega, utente or "", str(sessione.get("s") or ""), fornitore):
+        return RedirectResponse("/chat?account=non-riuscito" if utente else "/?errore=scaduto", status_code=303)
     app = app if (not utente and _IMPRONTA.match(app or "")) else ""
     stato, numero = accesso_esterno.nuovo_stato(fornitore, utente or "", app)
     resp = RedirectResponse(accesso_esterno.indirizzo_autorizzazione(request, fornitore, stato), status_code=303)
     # SameSite=None: Apple rimanda indietro con un POST da un altro sito, e il cookie deve arrivare.
-    resp.set_cookie(accesso_esterno.COOKIE_STATO, numero, max_age=accesso_esterno.VALIDITA_STATO,
-                    httponly=True, secure=True, samesite="none")
+    # Nell'app Android serve ancora alla fine, quando ci si torna col codice (accesso_dall_app).
+    resp.set_cookie(accesso_esterno.COOKIE_STATO, numero, httponly=True, secure=True, samesite="none",
+                    max_age=accesso_esterno.VALIDITA_STATO + (VALIDITA_ENTRA_APP if app else 0))
     return resp
 
 
@@ -428,12 +616,17 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
             resp.delete_cookie(accesso_esterno.COOKIE_STATO)
             return resp
         sub, email = await accesso_esterno.identita(request, fornitore, codice)
+        base = accesso_esterno.indirizzo_base(request)
         if collega:
             await asyncio.to_thread(accesso_esterno.collega_a, collega, fornitore, sub)
+            conferme.avvisa(collega, "collegato", base, dettaglio=fornitore.capitalize())
             resp = RedirectResponse(f"/chat?account={fornitore}-collegato", status_code=303)
             resp.delete_cookie(accesso_esterno.COOKIE_STATO)
             return resp
-        username, nuovo = await asyncio.to_thread(accesso_esterno.account_per, fornitore, sub, email)
+        appena: list[str] = []
+        username, nuovo = await asyncio.to_thread(accesso_esterno.account_per, fornitore, sub, email, appena.append)
+        for nome in appena:  # un account che c'era gia': da adesso ci si entra anche cosi'
+            conferme.avvisa(nome, "collegato", base, dettaglio=fornitore.capitalize())
         sid_nuovo = None
         if nuovo:
             sid_nuovo = await asyncio.to_thread(_nato_adesso, username)
@@ -446,7 +639,7 @@ async def _accesso_esterno_fine(request: Request, fornitore: str, codice: str, s
                 _ENTRA_APP.pop(vecchio, None)
             codice_app = secrets.token_urlsafe(24)
             _ENTRA_APP[codice_app] = {"utente": username, "impronta": impronta_app, "nuovo": nuovo, "sid": sid_nuovo,
-                                      "scade": time.time() + VALIDITA_ENTRA_APP}
+                                      "numero": accesso_esterno.app_dello_stato(stato, "n"), "scade": time.time() + VALIDITA_ENTRA_APP}
             return _pagina_torna_app(codice_app)
     except Exception as exc:  # noqa: BLE001 - anche il database che non risponde: «non riuscito, riprova», non la pagina bianca
         if not isinstance(exc, accesso_esterno.AccessoErrore):
@@ -476,20 +669,22 @@ async def accesso_apple_fine(request: Request, code: str = Form(""), state: str 
 
 @router.post("/login/codice")
 async def login_codice(request: Request, codice: str = Form(...)):
-    from itsdangerous import BadSignature, SignatureExpired
-    try:
-        username = _firma_attesa().loads(request.cookies.get(_ATTESA_CODICE, ""), max_age=600)
-    except (BadSignature, SignatureExpired):
+    username = "" if _da_un_altro_sito(request) else await asyncio.to_thread(_in_attesa, request, _ATTESA_CODICE)
+    if not username:
         return RedirectResponse("/?errore=codice-scaduto", status_code=303)
     ip = _indirizzo_client(request)
     if _fila_piena(ip):
         return _pagina_accesso("codice", "Troppi tentativi sbagliati: riprova tra un minuto.", stato=429)
     async with _uno_alla_volta(ip):  # come al login: il controllo (in un thread) e il conto degli errori, uno alla volta
         attesa = auth.secondi_di_blocco(ip, username)
+        giusto = False
+        if not attesa:
+            giusto, attesa = await asyncio.to_thread(_codice_di_accesso, username, codice)
         if attesa:
             return _pagina_accesso("codice", f"Troppi tentativi sbagliati: riprova {tra_quanto(attesa)}.", stato=429)
-        if not await asyncio.to_thread(due_passaggi.verifica, username, codice):
+        if not giusto:
             auth.registra_fallimento(ip, username)
+            _avvisa_codici(request, username)
             return _pagina_accesso("codice", "Codice sbagliato o già usato: aspetta quello nuovo.", stato=401)
         auth.azzera_fallimenti(ip, username)
     _avvisa_accesso(request, username)
@@ -504,9 +699,11 @@ def logout(request: Request):
     sessione = auth.get_session(request)
     if sessione and sessione.get("s"):
         dispositivi.rimuovi(sessione["u"], sessione["s"])
+        diretta.stacca(sessione["u"])  # le altre schede di questo browser non continuano a ricevere le risposte
     resp = RedirectResponse("/", status_code=303)
     resp.delete_cookie(auth.COOKIE_NAME)
     resp.delete_cookie(auth.PIN_COOKIE)  # le chat col PIN si richiudono: chi entra dopo non le vede aperte
+    _senza_passaggi(resp)
     return resp
 
 
@@ -554,8 +751,11 @@ def _rinnova_accesso(request: Request, risposta: HTMLResponse) -> HTMLResponse:
     # L'accesso si rinnova a ogni apertura: chi usa Jack non viene mai buttato fuori.
     sessione = auth.get_session(request)
     if sessione:  # None: e' uscito da un'altra scheda proprio adesso, e la pagina lo rimanda all'accesso da se'
-        risposta.set_cookie(auth.COOKIE_NAME, auth.create_session_token(sessione["u"], sessione.get("s"), sessione.get("e") or 0),
+        nuovo = sono_io.aspetta(sessione)
+        risposta.set_cookie(auth.COOKIE_NAME, auth.create_session_token(sessione["u"], sessione.get("s"), sessione.get("e") or 0, nuovo),
                             max_age=auth.COOKIE_MAX_AGE, httponly=True, samesite="lax")
+        if not nuovo:
+            sono_io.ricorda(request, risposta, sessione["u"])
     return risposta
 
 
@@ -676,21 +876,32 @@ async def _codice_email(user: str, azione: str, codice: str) -> JSONResponse | N
     return JSONResponse({"serve_codice": True, "messaggio": testo}, status_code=202)
 
 
-def _scollega_gli_altri(user: str, sid: str | None) -> int:
-    """Password cambiata (o «esci da tutti»): gli altri dispositivi devono rientrare. Non basta togliere
-    quelli dell'elenco: chi e' entrato senza comparirci (pagina che non segna la presenza, cookie
-    copiato) restava dentro. Si chiudono tutte le sessioni firmate fino a adesso; chi ha fatto
-    l'operazione riceve subito un cookie nuovo (vedi _cookie_nuovo)."""
-    altri = [d for d in dispositivi.elenco(user, sid) if not d.get("questo")]
-    for d in altri:
-        dispositivi.rimuovi(user, d["id"])
-    dispositivi.chiudi_tutte(user, sid)  # anche chi e' entrato da un dispositivo mai segnato
-    return len(altri)
+async def _resta_solo_questo(user: str, sid: str | None = None) -> tuple[int, str]:
+    """Password cambiata (o «esci da tutti»): gli altri devono rientrare. (quanti erano, identificativo nuovo di questo
+    dispositivo). Non basta togliere quelli dell'elenco: chi e' entrato senza comparirci restava dentro. E nemmeno salvare
+    questo dispositivo com'e' (sid): chi ha copiato il suo cookie e' «questo dispositivo» anche lui. Si chiude tutto quello
+    che c'era fino a adesso, Alexa e le pagine aperte comprese, e chi ha fatto l'operazione riceve un accesso nuovo
+    (vedi _cookie_nuovo). I PC collegati li chiude chi chiama."""
+    nuovo = dispositivi.nuovo_id()
+    altri = await asyncio.to_thread(dispositivi.chiudi_tutte, user, nuovo, sid)
+    altri += await asyncio.to_thread(alexa.scollega, user)
+    diretta.stacca(user, tra=2)
+    return altri, nuovo
 
 
-def _cookie_nuovo(resp, user: str, sid: str | None):
-    """Il dispositivo che ha chiuso le altre sessioni resta dentro, con lo stesso nome nell'elenco."""
-    resp.set_cookie(auth.COOKIE_NAME, auth.create_session_token(user, sid), max_age=auth.COOKIE_MAX_AGE,
+async def _password_nuova(user: str, sid: str | None = None) -> tuple[int, str]:
+    """Dopo aver salvato una password nuova: fuori tutti, PC compresi, e via le pause per i troppi errori: chi sbagliava
+    aveva la password di prima, e il padrone non deve aspettare per colpa sua."""
+    for chiave in (f"2fa-entra:{user}", f"2fa:{user}", f"pw:{user}"):
+        _TENTATIVI_PIN.pop(chiave, None)
+    scollegati, nuovo = await _resta_solo_questo(user, sid)
+    return scollegati + await collegamento_pc.chiudi_tutti(user), nuovo
+
+
+def _cookie_nuovo(resp, user: str, sid: str, entrato: float | None = None):
+    """L'accesso nuovo del dispositivo che ha chiuso gli altri. entrato: quando era entrato davvero, se adesso non ha riscritto
+    la password (auth.entrato_da_poco)."""
+    resp.set_cookie(auth.COOKIE_NAME, auth.create_session_token(user, sid, entrato), max_age=auth.COOKIE_MAX_AGE,
                     httponly=True, samesite="lax")
     return resp
 
@@ -737,6 +948,8 @@ async def api_due_passaggi_azione(azione: str, request: Request):
     if azione == "inizia":
         if await asyncio.to_thread(due_passaggi.attivo, user):
             return JSONResponse({"error": "È già acceso."}, status_code=400)
+        if no := await sono_io.manca():  # chiuderebbe fuori il padrone
+            return JSONResponse({"error": no}, status_code=403)
         segreto, link = await asyncio.to_thread(due_passaggi.inizia, user)
         return {"segreto": segreto, "link": link}
     errore = await asyncio.to_thread(_spegni_due_passaggi, user, codice)
@@ -767,10 +980,9 @@ async def api_cambia_password(request: Request):
     if errore:
         return errore
     await asyncio.to_thread(users.imposta_password, user, nuova)
-    scollegati = await asyncio.to_thread(_scollega_gli_altri, user, sessione.get("s"))
-    scollegati += await collegamento_pc.chiudi_tutti(user)  # anche i PC: la loro chiave era della password vecchia
+    scollegati, sid = await _password_nuova(user, sessione.get("s"))
     conferme.avvisa(user, "password", accesso_esterno.indirizzo_base(request))
-    return _cookie_nuovo(JSONResponse({"ok": True, "scollegati": scollegati}), user, sessione.get("s"))
+    return _cookie_nuovo(JSONResponse({"ok": True, "scollegati": scollegati}), user, sid)
 
 
 _ULTIMA_PROVA_EMAIL: dict[str, float] = {}
@@ -868,6 +1080,8 @@ def pagina_reset_password(token: str):
 
 @router.post("/reset-password/{token}", response_class=HTMLResponse)
 async def reset_password_modulo(request: Request, token: str, password: str = Form("")):
+    if _da_un_altro_sito(request):
+        return RedirectResponse(f"/reset-password/{token}", status_code=303)
     if len(password) < MINIMO_PASSWORD or len(password) > 200:
         return _pagina_accesso("nuova-password", "La password deve avere da 8 a 200 caratteri.", token=token, stato=400)
     username = await asyncio.to_thread(users.consuma_reset, token)
@@ -877,9 +1091,7 @@ async def reset_password_modulo(request: Request, token: str, password: str = Fo
         return RedirectResponse("/?errore=sospeso", status_code=303)
     await asyncio.to_thread(users.imposta_password, username, password)
     await asyncio.to_thread(users.segna_email_confermata, username)  # il link e' arrivato a quell'email: e' sua
-    sid = dispositivi.nuovo_id()  # questo dispositivo resta dentro anche se le sessioni si chiudono adesso
-    await asyncio.to_thread(_scollega_gli_altri, username, sid)  # chi conosceva la vecchia password resta fuori
-    await collegamento_pc.chiudi_tutti(username)
+    _, sid = await _password_nuova(username)  # chi conosceva la vecchia password resta fuori
     conferme.avvisa(username, "password", accesso_esterno.indirizzo_base(request))
     if await asyncio.to_thread(due_passaggi.attivo, username):
         return RedirectResponse("/?ok=password-cambiata", status_code=303)
@@ -888,6 +1100,8 @@ async def reset_password_modulo(request: Request, token: str, password: str = Fo
 
 @router.post("/api/reset-password")
 async def api_reset_password(request: Request):
+    if _da_un_altro_sito(request):
+        return JSONResponse({"error": "link non valido o scaduto: richiedine uno nuovo"}, status_code=403)
     body = await _corpo_json(request)
     token = str(body.get("token") or "")
     password = str(body.get("password") or "")
@@ -902,9 +1116,7 @@ async def api_reset_password(request: Request):
         return JSONResponse({"error": "Account sospeso. Scrivi all'assistenza per sapere perché."}, status_code=403)
     await asyncio.to_thread(users.imposta_password, username, password)
     await asyncio.to_thread(users.segna_email_confermata, username)
-    sid = dispositivi.nuovo_id()
-    await asyncio.to_thread(_scollega_gli_altri, username, sid)
-    await collegamento_pc.chiudi_tutti(username)
+    _, sid = await _password_nuova(username)
     conferme.avvisa(username, "password", accesso_esterno.indirizzo_base(request))
     if await asyncio.to_thread(due_passaggi.attivo, username):  # il link via email non salta il secondo passaggio: si rientra dal modulo
         return JSONResponse({"ok": True})

@@ -764,7 +764,7 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
     """L'elemento scelto, riletto adesso (o in «dati», se la finestra e' appena stata riletta): se e' cambiata non si clicca
     alla cieca. Dentro una fila di gesti («serie») basta il nome, e quello che non c'e' ancora si aspetta un attimo."""
     # spazi «strani» (WhatsApp mette «Tu :\xa0 ciao») e a capo: Jack li ricopia come spazi normali
-    piano = lambda t: " ".join(str(t).split())
+    piano = lambda t: " ".join(pc_pagina.visibile(t).split())
     fila = _FILE.get(insieme.chat_adesso() or "") if serie else None
     fila = fila if fila and fila[0] == str(serie) else None
     nome, ultimi = piano(_nome_pulito(nome))[:80], fila[1] if fila else _elenco()

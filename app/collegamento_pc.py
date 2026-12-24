@@ -33,7 +33,7 @@ import re
 import secrets
 import time
 
-from . import attese, config, pc_rete, pc_strumenti, preferenze, storage, users
+from . import attese, config, pc_rete, pc_strumenti, preferenze, sono_io, storage, users
 
 QUESTO_PC = "questo-pc"
 ATTESA = 150          # secondi per una risposta del PC (un comando arriva a 120)
@@ -427,6 +427,20 @@ async def riammetti(utente: str, pc_id: str) -> None:
         await metti_pausa(utente, pc_id, False)
 
 
+_IN_CHIUSURA: set[asyncio.Task] = set()   # se no Python li butta via a meta'
+
+
+def _chiudi_intanto(ws) -> None:
+    """Un PC addormentato ci mette secondi a rispondere alla chiusura: chi ha appena cambiato la password non li aspetta."""
+    async def fai() -> None:
+        with contextlib.suppress(Exception):  # gia' chiuso
+            await asyncio.wait_for(ws.close(code=4001), 10)
+
+    compito = asyncio.get_running_loop().create_task(fai())
+    _IN_CHIUSURA.add(compito)
+    compito.add_done_callback(_IN_CHIUSURA.discard)
+
+
 async def chiudi_tutti(utente: str, motivo: str = "La password e' cambiata: ricollega il PC.") -> int:
     """Password cambiata: i PC collegati adesso vengono staccati. Le loro chiavi valevano con la
     password vecchia (vedi _versione), quindi non rientrano finche' l'utente non li ricollega."""
@@ -434,10 +448,7 @@ async def chiudi_tutti(utente: str, motivo: str = "La password e' cambiata: rico
     for agente in agenti:
         _lascia_perdere(agente, motivo)
         togli(agente)
-        try:
-            await agente.ws.close(code=4001)
-        except Exception:  # noqa: BLE001 - gia' chiuso
-            pass
+        _chiudi_intanto(agente.ws)
     # Anche i «Sempre in questa chat» finiscono qui: quelli in memoria subito, quelli salvati perche' erano legati
     # alla password di prima (vedi _sempre_vivi).
     for voce in [x for x in _SEMPRE if x[0] == utente]:
@@ -515,6 +526,7 @@ def proponi(utente: str, pc_id: str, sistema: str, host: str = "") -> tuple[str,
     risultato = {"stato": "attesa"}
 
     def aggiorna(dati: dict) -> None:
+        sono_io.segna_pc(dati, pc_id)
         proposte_ = dict(dati.get("_pc_proposte") or {})
         # Si riparte da quella salvata adesso: il telefono puo' aver risposto nel frattempo.
         attuale = {"stato": "attesa"} if nuova else dict(proposte_.get(pc_id) or {"stato": "attesa"})
@@ -530,6 +542,8 @@ def proponi(utente: str, pc_id: str, sistema: str, host: str = "") -> tuple[str,
 def proposte(utente: str, dati: dict | None = None) -> list[dict]:
     """I computer con Jack aperto che aspettano un si'. «rimandata»: gia' detto «Non ora» (resta
     nell'elenco dei PC, ma non esce piu' la domanda)."""
+    if sono_io.nuovo()[1]:
+        return []  # chi aspetta il «Sì, sono io» non sa quali computer stanno per collegarsi (vedi sono_io.segna_pc)
     dati = preferenze.interni(utente) if dati is None else dati
     adesso = time.time()
     return [{"id": pc_id, "sistema": v.get("sistema") or "", "host": v.get("host") or "",
@@ -711,6 +725,8 @@ async def chiedi(utente: str, pc_id: str, azione: str, argomenti: dict | None = 
             if azione in _COMANDI:  # «Stop» in chat: il comando sul PC si ferma davvero
                 pc_strumenti.ferma_comandi(rid)
             raise
+    if no := await sono_io.manca(pc_id):  # entrato con la sola password da un dispositivo mai visto
+        return {"ok": False, "da_confermare": True, "errore": no}
     agente = _AGENTI.get(utente, {}).get(pc_id)
     voce = None
     if not agente:
@@ -942,6 +958,8 @@ def togli_accesso(agente: Agente) -> None:
 async def chiedi_accesso(utente: str, pc_id: str, azione: str, argomenti: dict | None = None,
                          attesa: float = 90) -> dict:
     """Una domanda al servizio di accesso di quel PC (accesso_stato, accedi)."""
+    if no := await sono_io.manca(pc_id):
+        return {"ok": False, "da_confermare": True, "errore": no}
     agente = _ACCESSI.get(utente, {}).get(pc_id)
     nome = nome_di(utente, pc_id)
     if not agente:
@@ -1106,7 +1124,7 @@ def imposta_luogo(utente: str, progetto_id: str, pc_id: str, cartella: str, tipo
 
 # ------------------------------------------------------------------ permesso per i comandi
 
-_CONSENSI: dict[str, tuple[str, asyncio.Future]] = {}   # id -> (utente, attesa)
+_CONSENSI: dict[str, tuple[str, asyncio.Future, str]] = {}   # id -> (utente, attesa, il nome del PC se e' per un PC)
 _SEMPRE: set[tuple[str, str]] = set()                  # (utente, chat): comandi senza chiedere
 # I «Sempre in questa chat» stanno anche nel database, con una scadenza: prima bastava un riavvio del server (succede
 # a ogni pubblicazione) per doverli ridare tutti. Si rileggono una volta sola per utente, e solo quando Jack starebbe
@@ -1114,9 +1132,9 @@ _SEMPRE: set[tuple[str, str]] = set()                  # (utente, chat): comandi
 DURATA_SEMPRE = 7 * 86400
 MAX_SEMPRE = 40
 _SEMPRE_LETTI: set[str] = set()                         # utenti di cui quelli salvati sono gia' in memoria
-# I permessi che non hanno «Sempre» (comandi pericolosi, messaggi da mandare): la pagina non lo offre, e se arrivasse
-# lo stesso vale come un «si'» per quella volta sola.
-_SENZA_SEMPRE = ("#pericoloso", "#messaggio#")
+# I permessi che non hanno «Sempre» (comandi pericolosi, messaggi da mandare, cose non chieste): la pagina non lo offre, e se
+# arrivasse lo stesso vale come un «si'» per quella volta sola.
+_SENZA_SEMPRE = ("#pericoloso", "#messaggio#", "#estraneo#")
 # Si salvano solo i «Sempre» veri di una chat: tutta la chat, i file, lo schermo, il sistema, un'app collegata.
 _SEMPRE_DA_SALVARE = re.compile(r"[^#]+(?:#(?:file|schermo|sistema)|#connettore:[^#]+|#a:[^#]+)?")
 
@@ -1180,7 +1198,7 @@ async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict, sempre
             return True
     cid = secrets.token_urlsafe(9)
     futuro = asyncio.get_running_loop().create_future()
-    _CONSENSI[cid] = (utente, futuro)
+    _CONSENSI[cid] = (utente, futuro, str(dettagli.get("pc") or ""))
     try:
         avvisa(json.dumps({"id": cid, **dettagli}, ensure_ascii=False))
         scelta = await asyncio.wait_for(futuro, ATTESA_CONSENSO)
@@ -1196,6 +1214,14 @@ async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict, sempre
         if _SEMPRE_DA_SALVARE.fullmatch(chat):
             asyncio.get_running_loop().run_in_executor(None, _salva_sempre, utente, chat)  # senza far aspettare Jack
     return scelta in ("si", "sempre")
+
+
+def pc_del_consenso(utente: str, cid: str) -> str:
+    """Per quale PC e' una richiesta di permesso ("" se non riguarda un PC). Legge il database."""
+    voce = _CONSENSI.get(cid)
+    if not voce or voce[0] != utente or not voce[2]:
+        return ""
+    return next((x["id"] for x in elenco(utente) if x["nome"] == voce[2]), voce[2])
 
 
 def rispondi_consenso(utente: str, cid: str, scelta: str) -> bool:

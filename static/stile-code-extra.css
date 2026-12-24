@@ -173,6 +173,9 @@
 .cs-azioni button.premuto { opacity: 1; }
 .cs-esito { animation: code-entra 0.22s ease-out; }
 /* Il messaggio che Jack sta per mandare: si legge come in chat, poi si decide */
+.code-consenso :is(.cs-messaggio, .cs-comando) { max-height: min(42vh, 320px); overflow: auto; overscroll-behavior: contain; }
+.code-consenso .cs-scorri { margin: -2px 0 8px; font-size: 0.8em; }
+.code-consenso .cs-avviso { color: var(--testo); font-weight: 550; }
 .cs-messaggio { margin: 11px 0 8px; padding: 10px 13px; max-height: 180px; overflow: auto; border-radius: 14px 14px 14px 4px; background: var(--accento-tenue); font-size: 0.92em; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-consenso.deciso { opacity: 0.85; }
 /* Accesso da lontano: la casella del PIN di Windows */

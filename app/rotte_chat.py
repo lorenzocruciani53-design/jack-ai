@@ -11,7 +11,7 @@ from collections import Counter
 from fastapi import APIRouter, BackgroundTasks, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, piani, preferenze, push, riassunto_chat, rilettura, riparte, storage, users
+from . import ai_router, allegati, argini, attachments, attese, auth, campi, collegamento_pc, crediti, credito, diretta, immagini, opere, pagamenti, piani, preferenze, push, riassunto_chat, rilettura, riparte, sono_io, storage, users
 from .rotte_conversazioni import _ERRORE_PIN, _bloccata_e_chiusa, _e_codice
 from .web_comune import _IN_CORSO, _LAVORI_IN_CORSO, _TESTI_IN_CORSO, _corpo_json, _require_user, _sse
 
@@ -376,6 +376,7 @@ def sta_rispondendo(user: str, conv_id: str) -> bool:
 async def rispondi_da_solo(user: str, conv_id: str, posizione: int, attesa: dict, prove: int):
     """La risposta a un messaggio rimasto in attesa: la stessa strada di quando si scrive, senza nessuna pagina che aspetta.
     Il messaggio e' gia' nella chat: si riscrive come con «Rigenera», quindi se non va la chat resta com'era."""
+    sono_io.DA_SOLO.set((user, str(attesa.get("nuovo") or "")))  # nessuno davanti: i PC non si toccano
     ctx = {"da_solo": user, "prove": prove, "aspetta": "limite", "attesa": attesa, "parziale": [], "vocale": False, "app": str(attesa.get("app") or ""),
            "telefono": bool(attesa.get("telefono")), "modo": str(attesa.get("modo") or ""), "arrivo": time.perf_counter(),
            "allegati": _riferimenti_allegati(json.dumps(attesa.get("allegati") or []))}
@@ -406,6 +407,8 @@ async def _in_attesa(user: str, conv_id: str, ctx: dict, perche: str, quando: fl
     attesa = {"perche": perche, "ts": int(quando), "scritto": int(prima.get("scritto") or time.time()), "testo": testo,
               "allegati": [{"nome": n, "url": u} for n, u in _RE_ALLEGATO.findall(" ".join(marcatori))],
               "app": ctx.get("app") or "", "modo": ctx.get("modo") or "", "telefono": bool(ctx.get("telefono"))}
+    if da := sono_io.nuovo()[1]:
+        attesa["nuovo"] = da  # scritto da un dispositivo che aspetta ancora il «Sì, sono io»: vale anche quando Jack risponde da solo
     ctx["salvato"] = True
     if posizione is not None:
         await asyncio.to_thread(storage.salva_attesa, conv_id, posizione, attesa)
@@ -504,8 +507,8 @@ def _di_chi(request, ctx: dict) -> str | None:
 async def _chat_core(request, background_tasks, conversation_id, message, project_id, tronca_da, files, ctx):
     chi = _di_chi(request, ctx) or ""
     if _IN_PREPARAZIONE[chi] >= RISPOSTE_INSIEME:
-        return JSONResponse({"error": f"Sto già preparando {RISPOSTE_INSIEME} risposte: aspetta che ne finisca una e rimandami il "
-                                      "messaggio.", "limite_allegati": True}, status_code=429)
+        return JSONResponse({"error": f"Sto già preparando {RISPOSTE_INSIEME} risposte: aspetta che ne finisca una e rimandami il messaggio.",
+                             "limite_allegati": True}, status_code=429)
     _IN_PREPARAZIONE[chi] += 1
     try:
         return await _chat_core_interno(request, background_tasks, conversation_id, message, project_id, tronca_da,
@@ -570,6 +573,8 @@ async def _chat_core_interno(request, background_tasks, conversation_id, message
     # Istruzioni del progetto a cui appartiene la chat (se ce ne sono)
     istruzioni_progetto, progetto_codice, luogo_pc, conv_protetta, titolo_chat = await asyncio.to_thread(
         _dove_lavora, user, conv_id, bool(ctx.get("telefono")))
+    if ctx.get("da_solo"):  # in Code i messaggi non aspettano: qui ci si arriva solo se intanto la chat e' stata spostata in un progetto
+        progetto_codice, luogo_pc = "", None
 
     # Modifica di un messaggio / rigenerazione: "tronca_da" è la posizione del messaggio
     # dell'utente da sostituire. Quel messaggio e tutto ciò che lo segue verranno

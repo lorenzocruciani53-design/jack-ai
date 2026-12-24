@@ -86,7 +86,7 @@ body.pagina-accesso {
   color: var(--a-testo);
 }
 .a-scheda h1 { margin: 0; text-align: center; font-size: 1.6em; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; }
-.a-sotto { margin: -8px 0 4px; text-align: center; color: var(--a-muto); }
+.a-sotto { margin: -8px 0 4px; text-align: center; text-wrap: balance; color: var(--a-muto); }
 .a-sotto strong { color: var(--a-testo); font-weight: 600; word-break: break-all; }
 /* La richiesta scritta sul sito prima di entrare: al massimo due righe. */
 .a-primo { padding: 10px 14px 11px; border-radius: 12px; background: var(--a-tenue); }
@@ -216,7 +216,7 @@ body.pagina-accesso {
 }
 .a-avviso.ok::before { content: "✓"; background: var(--a-ok-sfondo); color: var(--a-ok-testo); }
 
-.a-nota { margin: 0; font-size: 0.84em; color: var(--a-muto); text-align: center; }
+.a-nota { margin: 0; font-size: 0.84em; color: var(--a-muto); text-align: center; text-wrap: balance; }
 .a-cambia { margin: 2px 0 0; text-align: center; font-size: 0.9em; color: var(--a-muto); }
 .a-cambia button { border: none; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--a-testo); cursor: pointer; }
 .a-scheda a, .a-cambia button:hover { color: var(--accento, #2563eb); }
@@ -229,6 +229,15 @@ body.pagina-accesso {
 .a-scheda a.a-primario { display: grid; place-items: center; }
 .a-codice { text-align: center; font-size: 2.5em; line-height: 1.2; font-weight: 700; letter-spacing: 0.1em; font-variant-numeric: tabular-nums; }
 .a-link-centrato { text-align: center; font-size: 0.9em; }
+/* Un'altra app che si collega (Alexa): il suo segno e quello di Jack, uniti da un filo; sotto, che cosa si consente. */
+.a-coppia { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 4px; }
+.a-coppia img { width: 52px; height: 52px; margin: 0; }
+.a-coppia > :first-child { padding: 11px; border: 1px solid var(--a-bordo); border-radius: 24%; background: var(--a-campo); }
+.a-coppia > :last-child { order: 2; }
+.a-coppia::after { content: ""; order: 1; width: 24px; height: 2px; border-radius: 2px; background: var(--a-campo-bordo); }
+.a-elenco { display: grid; gap: 9px; margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--a-tenue); font-size: 0.93em; list-style: none; text-wrap: pretty; }
+.a-elenco li { display: flex; gap: 11px; }
+.a-elenco li::before { content: ""; flex: none; width: 6px; height: 6px; margin-top: 0.52em; border-radius: 50%; background: var(--accento, #2563eb); }
 
 @media (max-width: 560px) {
   /* Il modulo sta un po' sotto il bordo in alto, i documenti in fondo alla pagina: niente vuoto a meta'. */

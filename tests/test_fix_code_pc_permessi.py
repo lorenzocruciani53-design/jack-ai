@@ -105,7 +105,7 @@ for c, vuole in [('grep "</div>" index.html', "sicuro"), ("grep '</div>' index.h
                  ('findstr /c:"a b" x.txt', "lettura"), ("dir /a:h", "lettura"), ("cd", "lettura"), ("cd sub && dir", "lettura"),
                  ('ls -d ".*"', "lettura"), ('echo "Totale: 5"', "lettura"), ("cd src", "lettura"), ('git log --since="2 weeks ago"', "lettura"),
                  ("dotnet build -p:Version=1.0", "sicuro"), ("git clone https://github.com/a/b.git", "sicuro"),
-                 ("pip install git+https://github.com/a/b", "sicuro"), ("npm run test:unit", "sicuro"), ("gcc a.c -o a.exe", "sicuro"),
+                 ("pip install requests==2.32.3", "sicuro"), ("npm run test:unit", "sicuro"), ("gcc a.c -o a.exe", "sicuro"),
                  ("python manage.py runserver 0.0.0.0:8000", "sicuro"), ("pytest tests/test_a.py::test_b -q", "sicuro"),
                  ("git mv a.py b.py", "sicuro"), ("cd src && python app.py", "sicuro"), ("go test ./...", "sicuro"),
                  ('git commit -m "fix: tolto errore"', "sicuro"), ('git commit -m "aggiunta pagina (bozza)"', "sicuro"),
@@ -121,7 +121,7 @@ for c, vuole in [('grep "</div>" index.html', "sicuro"), ("grep '</div>' index.h
                  ("ls {a,b}", "lettura"), ("echo {a,b}", "lettura"), ("echo a, b", "lettura"), ("git show HEAD@{1}", "lettura"),
                  ('grep -n "a,b" file.py', "lettura"), ('grep -n "x = {}" a.py', "lettura"), ("git add {a,b}.py", "sicuro"),
                  ("mkdir -p src/{a,b}", "sicuro"), ("cp a.txt{,.bak}", "sicuro"), ('git commit -m "sistema a, b e {c}"', "sicuro"),
-                 ("cargo build --features a,b", "sicuro"), ("npm install a@1 b@2", "sicuro"), ("git stash show stash@{0}", "sicuro")]:
+                 ("cargo build --features a,b", "sicuro"), ("npm install react@19 vite@7", "sicuro"), ("git stash show stash@{0}", "sicuro")]:
     ver(r(c) == vuole, f"resta {vuole}: {c!r}", r(c))
 
 # ---------------------------------------------------------------- un file col nome di un comando «di sola lettura»

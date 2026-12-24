@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.parse
 
 SU_MAC = sys.platform == "darwin"   # le prove lo mettono a True per far finta di essere su un Mac
 
@@ -702,6 +703,11 @@ def apri_app(nome: str) -> str | None:
     return None
 
 
+def da_chiedere(_nome: str) -> str:
+    """Perche' aprirlo per nome varrebbe un comando (vedi linux_programmi.da_chiedere): sul Mac lo dice gia' il nome."""
+    return ""
+
+
 def apri(cosa: str, app: str = "") -> None:
     """Un sito, un file o una cartella con l'app predefinita (o con «app»)."""
     ok, errori = _apri((["-a", app] if app else []) + [cosa])
@@ -914,6 +920,53 @@ def _testo_della_riga(AS, riga, limite: int = 8) -> str:
             elif livello < 4:
                 coda.append((figlio, livello + 1))
     return " ".join(pezzi)
+
+
+# ------------------------------------------------------------------ i file nel Finder
+
+_DEL_FILE = ("AXImage", "AXTextField", "AXStaticText", "AXCell", "AXRow")
+
+
+def _file(AS, el) -> str:
+    """Il file di un'icona o di una riga del Finder, col suo percorso: quella che si legge «Fattura» puo' essere Fattura.app. "" = non e' un file."""
+    coda, nome = [(el, 0)], ""
+    while coda:
+        e, livello = coda.pop(0)
+        url = _attributo(AS, e, "AXURL")
+        if str(url or "").startswith("file:"):
+            return str(url.path()) if hasattr(url, "path") else urllib.parse.unquote(str(url)[7:])
+        nome = nome or _testo(_attributo(AS, e, "AXFilename")) or (_testo(_attributo(AS, e, "AXValue")) if _testo(_attributo(AS, e, "AXRole")) == "AXTextField" else "")
+        if livello < 3:
+            coda += [(f, livello + 1) for f in list(_attributo(AS, e, "AXChildren") or [])[:8]]
+    return nome
+
+
+def _come_si_chiama(file: str) -> str:
+    """Il nome con l'estensione vera, che il Finder di solito nasconde. Un'app gia' fra le applicazioni resta senza «.app»: non e' arrivata adesso."""
+    nome = os.path.basename(file.rstrip("/"))
+    return nome.removesuffix(".app") if file.startswith(("/Applications/", "/System/", os.path.expanduser("~/Applications/"))) else nome
+
+
+def scelti_nel_finder(secondi: float = 1.5) -> list[str]:
+    """I file scelti adesso nella finestra davanti del Finder (a icone, a elenco, a colonne) o sulla scrivania. La riga scelta nella barra a sinistra,
+    che e' la cartella aperta, non conta. [] = nessuno, o non si leggono."""
+    AS = _ax()
+    app, fine, visti, file = _app_davanti(AS)[0], time.monotonic() + secondi, 0, []
+    coda = [(el, 0) for n in ("AXFocusedUIElement", "AXFocusedWindow", "AXMainWindow") if (el := _attributo(AS, app, n)) is not None]
+    while coda and visti < 250 and time.monotonic() < fine:
+        if visti == 1 and file:  # l'elenco col cursore dice gia' tutto; a colonne le altre dicono solo la strada
+            break
+        el, livello = coda.pop(0)
+        visti += 1
+        figli = [(f, _testo(_attributo(AS, f, "AXRole"))) for f in list(_attributo(AS, el, "AXChildren") or [])[:80]]
+        scelti = [f for quali in ("AXSelectedRows", "AXSelectedChildren") for f in list(_attributo(AS, el, quali) or [])[:80]]
+        for f in scelti or [f for f, ruolo in figli if ruolo in _DEL_FILE and _attributo(AS, f, "AXSelected")]:
+            suo = _file(AS, f)
+            if suo and suo not in file:
+                file.append(suo)
+        if livello < 9:
+            coda += [(f, livello + 1) for f, ruolo in figli if ruolo not in _DEL_FILE]
+    return [_come_si_chiama(f) for f in file]
 
 
 def campo_col_cursore() -> dict | None:
@@ -1171,6 +1224,54 @@ def _menu_sotto_il_mouse(AS) -> list:
     except Exception:  # noqa: BLE001 - senza, si legge quello che si leggeva prima
         pass
     return []
+
+
+def puntato(x: float | None = None, y: float | None = None) -> list[dict]:
+    """Quello che c'e' in quel punto (senza punto: dov'e' il cursore) e chi lo contiene, come pc_guardia.puntato; [] = non si sa."""
+    AS = _ax()
+    if AS is None:
+        return []
+    from . import gesti_delicati
+    schermata = False
+    if x is None:
+        app, pid, nome_app = _app_davanti(AS)
+        nome_app = nome_vero(pid) or nome_app
+        el, schermata = _attributo(AS, app, "AXFocusedUIElement"), gesti_delicati.e_un_terminale(nome_app)  # li' il «valore» e' tutto lo schermo, non la riga
+    else:
+        errore, el = AS.AXUIElementCopyElementAtPosition(AS.AXUIElementCreateSystemWide(), float(x), float(y), None)
+        el, nome_app = (el, _di_che_app(AS, el)) if errore == 0 and el is not None else (None, "")
+    trovati = []
+    while el is not None and len(trovati) < 4:
+        ruolo, sotto = _testo(_attributo(AS, el, "AXRole")), _testo(_attributo(AS, el, "AXSubrole"))
+        segreto = "AXSecureTextField" in (ruolo, sotto)
+        trovati.append({"t": RUOLI.get(sotto) or RUOLI.get(ruolo) or "", "n": _nome(AS, el, ruolo), "p": segreto,
+                        "v": "" if segreto or schermata or trovati or x is not None else _testo(_attributo(AS, el, "AXValue"))[:4000]})
+        sopra = _attributo(AS, el, "AXParent")
+        # A colonne ogni file e' un gruppo dentro un elenco.
+        if nome_app == "Finder" and (ruolo in _DEL_FILE or ruolo == "AXGroup" and _testo(_attributo(AS, sopra, "AXRole")) == "AXList") and (file := _file(AS, el)):
+            trovati[-1].update(n=_come_si_chiama(file), file="vero" if "/" in file else "letto")
+        el = sopra
+    return trovati
+
+
+def _di_che_app(AS, el) -> str:
+    try:
+        errore, pid = AS.AXUIElementGetPid(el, None)
+        return (nome_vero(pid) or _testo(_attributo(AS, AS.AXUIElementCreateApplication(int(pid)), "AXTitle"))) if errore == 0 else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def nome_vero(pid: int) -> str:
+    """Il nome di un'app com'e' scritto sul disco: quello che si vede cambia con la lingua del Mac («Terminale», «ターミナル»). "" = non si sa."""
+    try:
+        import ctypes
+        dove = ctypes.create_string_buffer(4096)
+        lungo = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidpath(int(pid), dove, 4096)
+        parti = dove.raw[:max(0, lungo)].decode("utf-8", "replace").split("/")
+        return next((p[:-4] for p in reversed(parti) if p.endswith(".app")), parti[-1])
+    except (OSError, AttributeError, TypeError, ValueError):
+        return ""
 
 
 def interroga(limite: int = 600, nascosti: bool = False, secondi: float = 3.0, finestra: int = 0) -> dict:

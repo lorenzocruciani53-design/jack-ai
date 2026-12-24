@@ -342,6 +342,7 @@
     accendi: (d) => `Jack vuole accendere <b>${esc(d.pc)}</b>`,
     messaggio: (d) => d.a ? `Jack vuole mandare un messaggio a <b>${esc(d.a)}</b>` : `Jack vuole mandare un messaggio`,
     connettore: (d) => `Jack vuole ${esc(d.azione || "usare un'app")} con <b>${esc(d.dove || "un'app collegata")}</b>`,
+    estraneo: (d) => `Jack vuole ${esc(d.azione || "fare una cosa")}`, // non l'hai chiesta tu: viene da un testo che ha letto
     elimina: (d) => { const n = Number(d.quante) || 0; return `Jack vuole eliminare <b>${n}</b> ${n === 1 ? "chat" : esc(d.cosa || "chat")}`; },
   };
   // Le chat da eliminare: i primi titoli e quante altre.
@@ -359,13 +360,14 @@
     const accendi = tipo === "accendi";
     const elimina = tipo === "elimina";
     const icona = { schermo: IC.mouse, file: IC.matita, sistema: IC.luce, comando: IC.terminale, messaggio: IC.chat, accendi: IC.accendi,
-      connettore: IC.browser, elimina: IC.cestino }[tipo];
+      connettore: IC.browser, elimina: IC.cestino, estraneo: IC.scudo }[tipo];
     // Le app collegate si riconoscono dalla loro icona vera (solo quelle di Jack, mai indirizzi esterni).
     const iconaApp = !pericoloso && typeof d.icona === "string" && /^\/static\/connettori\/[\w-]+\.(svg|png)(\?v=\w+)?$/.test(d.icona);
     const riga = el("div", "riga jack riga-consenso");
     const card = el("div", "code-consenso" + (pericoloso ? " pericoloso" : ""), `
       <div class="cs-testa"><span class="cs-icona${iconaApp ? " cs-icona-app" : ""}">${pericoloso ? IC.avviso : iconaApp ? `<img src="${esc(d.icona)}" alt="" width="20" height="20">` : icona}</span><span>${TITOLI_PERMESSO[tipo](d)}</span></div>
       ${pericoloso ? `<div class="cs-rischio">${IC.avviso}<span>${tipo === "connettore" ? "Può cancellare o cambiare cose nell'app." : elimina ? "Eliminate, non si possono più recuperare." : "Comando pericoloso: può cancellare o cambiare molte cose."}</span></div>` : ""}
+      ${d.avviso ? `<div class="cs-perche cs-avviso">${esc(d.avviso)}</div>` : ""}
       ${d.perche ? `<div class="cs-perche">${esc(d.perche)}</div>` : ""}
       ${tipo === "schermo" ? `<div class="cs-nota">${/darwin|mac/i.test(d.sistema || "") ? "Lo fermi quando vuoi con lo Stop qui." : "Sul PC compare una cornice colorata coi passaggi. Lo fermi quando vuoi: «Ferma Jack» o Esc sul PC, oppure lo Stop qui."}</div>`
         : messaggio ? bollaMessaggio(d) : elimina ? elencoChat(d) : accendi ? `<div class="cs-nota">Il segnale lo manda un altro tuo PC acceso in casa: ci vogliono 1-2 minuti.</div>`
@@ -373,12 +375,17 @@
       ${d.cartella && tipo !== "schermo" ? `<div class="cs-dove">${IC.cartella}<span>${esc(d.cartella)}</span></div>` : ""}
       <div class="cs-azioni">
         <button type="button" class="btn-confermo${pericoloso ? " btn-pericolo" : ""}" data-scelta="si">${tipo === "comando" ? "Esegui" : messaggio ? "Manda" : accendi ? "Accendi" : elimina ? "Elimina" : "Consenti"}</button>
-        ${pericoloso || messaggio ? "" : `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>`}
+        ${pericoloso || messaggio || d.una_volta ? "" : `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre in questa chat</button>`}
         <button type="button" class="btn-annulla" data-scelta="no">No</button>
         ${messaggio && d.sempre_a ? `<button type="button" class="btn-annulla" data-scelta="sempre">Sempre a ${esc(String(d.sempre_a).slice(0, 24))}</button>` : ""}
       </div>`);
     riga.appendChild(card);
     if (!posaScheda(riga, d.id)) return; // c'e' gia' (arrivata anche dalla diretta)
+    // Prima del «sì» si deve poter leggere tutto: se il testo non ci sta, lo si dice.
+    requestAnimationFrame(() => {
+      const testo = card.querySelector(".cs-messaggio, .cs-comando");
+      if (testo && testo.scrollHeight > testo.clientHeight + 6) testo.insertAdjacentHTML("afterend", `<div class="cs-perche cs-scorri">Scorri per leggere tutto.</div>`);
+    });
     card.querySelector(".cs-azioni").addEventListener("click", async (ev) => {
       const b = ev.target.closest("button[data-scelta]");
       if (!b) return;

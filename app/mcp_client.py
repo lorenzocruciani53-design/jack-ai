@@ -423,6 +423,13 @@ def distruttivo(strumento: dict) -> bool:
                                                                strumento.get("name", "")))
 
 
+def verso_altri(strumento: dict) -> bool:
+    """Arriva ad altre persone (un messaggio, un commento, una condivisione), dal nome: si conferma ogni volta."""
+    nome = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", strumento.get("name", "")).lower()
+    return bool(re.search(r"(?:^|[^a-z])(?:e?mail|send|reply|respond|forward|post|tweet|publish|share|invite|comment|message|dm|notify|"
+                          r"manda|invia|rispondi|inoltra|pubblica|condividi|invita|commenta|messaggio)", nome))
+
+
 def testo_risultato(risultato: dict) -> str:
     """Il risultato di tools/call come testo per Jack."""
     pezzi = []

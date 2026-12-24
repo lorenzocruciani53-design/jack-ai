@@ -426,7 +426,8 @@ def _dettagli(voci: list[dict]) -> None:
 
 
 def _scatole(voci: list[dict]) -> set[int]:
-    """Un pulsante dentro un altro con lo stesso nome (GTK), una riga di testo dentro il suo paragrafo (i browser): conta quello piu' dentro."""
+    """Un pulsante dentro un altro con lo stesso nome (GTK), una riga di testo dentro il suo paragrafo (i browser): conta quello piu' dentro. Che e'
+    scelto, o che ha il cursore, a volte lo dice solo quello fuori (le righe di File di GNOME)."""
     fuori = set()
     for v in voci:
         p = v.get("padre")
@@ -435,6 +436,7 @@ def _scatole(voci: list[dict]) -> set[int]:
                 break
             if v["nome"] and p.get("tipo") == v["tipo"] and p.get("nome") == v["nome"]:
                 fuori.add(id(p))
+                v["stati"] |= p["stati"] & (1 << _SCELTO | 1 << _CURSORE)
             p = p.get("padre")
     return fuori
 
@@ -592,19 +594,42 @@ def dai_il_cursore(campo: dict) -> bool:
         return False
 
 
-def campo_col_cursore(f: dict) -> dict | None:
-    """Il campo dove sta il cursore nella finestra «f»: tipo, nome e zona. None = non e' in un campo, o non si sa."""
+def _col_cursore(f: dict) -> tuple[dict | None, dict | None]:
+    """(la finestra «f», la voce dove sta il cursore)."""
     sua = _la_finestra(f)
     if sua is None:
-        return None
+        return None, None
     v = _V.get("cursore")  # di solito e' ancora quello di prima
     r = _chiedi([(*v["chi"], _I + "Accessible", "GetState", "", ())], 0.6)[0] if v and v["finestra"] == sua["chi"] else None
     if not r or not _ha(_stati(r), _CURSORE) or not _ha(_stati(r), _SI_VEDE):
         tutte = _scendi([{"chi": sua["chi"], "via": (0,), "padre": None, "su": False}], (1, 1.0, 0, 0), 2000, False, time.monotonic() + 0.8, cerca_cursore=True)
         v = next((v for v in tutte if _ha(v["stati"], _CURSORE) and v["ruolo"] in RUOLI), None)
         if v is None:
-            return None
+            return sua, None
         v["finestra"], _V["cursore"] = sua["chi"], v
+    return sua, v
+
+
+def chi_ha_il_cursore(f: dict) -> list[dict]:
+    """La voce col cursore e chi la contiene, dalla piu' interna: tipo, nome, se e' una password e che cosa c'e' scritto. [] = non si sa."""
+    _sua, v = _col_cursore(f)
+    fuori: list[dict] = []
+    while v is not None and len(fuori) < 4:
+        v["tipo"] = v.get("tipo") or _tipo(v)
+        if not fuori:
+            v["valore"] = ""
+            _dettagli([v])
+        # In un terminale «quello che c'e' scritto» e' tutto lo schermo, non la riga.
+        fuori.append({"t": v["tipo"], "n": v["nome"], "p": v["ruolo"] == _PASSWORD, "v": "" if fuori or v["ruolo"] in (_PASSWORD, _TERMINALE) else v.get("valore") or ""})
+        v = v.get("padre")
+    return fuori
+
+
+def campo_col_cursore(f: dict) -> dict | None:
+    """Il campo dove sta il cursore nella finestra «f»: tipo, nome e zona. None = non e' in un campo, o non si sa."""
+    sua, v = _col_cursore(f)
+    if v is None:
+        return None
     tipo = _tipo(v)
     if tipo not in ("Edit", "Document", "ComboBox"):
         return None

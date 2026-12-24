@@ -77,9 +77,15 @@ async def finta_identita(request, fornitore, codice):
 accesso_esterno.identita = finta_identita
 stato = lambda r: parse_qs(urlparse(r.headers["location"]).query)["state"][0]
 
+
+def collega(chi, password="segreta123"):
+    """«Collega» in Impostazioni: la password, poi la pagina di Google."""
+    return chi.get(chi.post("/api/collega-accesso", json={"fornitore": "google", "password": password}).json()["vai"])
+
+
 c = cliente()
 c.post("/registrati", data={"accetto": "1", "email": "luca@prova.it", "password": "segreta123"})
-r = c.get("/auth/google/callback", params={"code": "x", "state": stato(c.get("/auth/google?collega=1"))})
+r = c.get("/auth/google/callback", params={"code": "x", "state": stato(collega(c))})
 ver(r.headers["location"] == "/chat?account=google-collegato", "Google collegato dalle impostazioni")
 ver(c.get("/api/whoami").json()["google"] and users.trova_da_accesso("google", "g-1")["username"] == "luca", "collegato all'account giusto")
 ver(users.ottieni_utente("luca")["email"] == "luca@prova.it", "l'email dell'account non cambia")
@@ -87,11 +93,11 @@ ver(users.ottieni_utente("luca")["email"] == "luca@prova.it", "l'email dell'acco
 # un altro account non puo' prendersi lo stesso Google
 d = cliente()
 d.post("/registrati", data={"accetto": "1", "email": "eva@prova.it", "password": "segreta123"})
-r = d.get("/auth/google/callback", params={"code": "x", "state": stato(d.get("/auth/google?collega=1"))})
+r = d.get("/auth/google/callback", params={"code": "x", "state": stato(collega(d))})
 ver(r.headers["location"] == "/chat?account=gia-collegato", "Google gia' usato da un altro")
 
 # lo stato di "collega" non vale per un altro utente
-st = stato(c.get("/auth/google?collega=1"))
+st = stato(collega(c))
 d.cookies.set(accesso_esterno.COOKIE_STATO, c.cookies.get(accesso_esterno.COOKIE_STATO))
 r = d.get("/auth/google/callback", params={"code": "x", "state": st})
 ver(r.headers["location"] == "/chat?account=non-riuscito", "collegamento rubato rifiutato")

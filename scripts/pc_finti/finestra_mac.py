@@ -1,6 +1,7 @@
 """La finestra di prova sul Mac: scrive in un file tutto quello che le succede DAVVERO (non quello che dice Jack).
 finestra_mac.py titolo x y colore registro   (x, y dall'alto a sinistra dello schermo principale, come le usa Jack)"""
 import json
+import os
 import sys
 
 import objc
@@ -62,7 +63,7 @@ class Capo(NSObject):
             getattr(self.campo, spento)(False)
         sc.setDocumentView_(self.campo)
         b = NSButton.alloc().initWithFrame_(scatola(430, 20, 140, 50))
-        b.setTitle_("Conta"); b.setBezelStyle_(1); b.setTarget_(self); b.setAction_("conta:")
+        b.setTitle_(os.environ.get("PULSANTE") or "Conta"); b.setBezelStyle_(1); b.setTarget_(self); b.setAction_("conta:")
         self.lista = NSScrollView.alloc().initWithFrame_(scatola(430, 100, 140, 160))
         t = NSTextView.alloc().initWithFrame_(NSMakeRect(0, 0, 140, 160))
         t.setString_("\n".join(f"riga {i}" for i in range(1, 201))); t.setEditable_(False)
@@ -71,6 +72,10 @@ class Capo(NSObject):
             dentro.addSubview_(v)
         nota = objc.lookUpClass("NSTextField").labelWithString_("Finestra di prova")
         nota.setFrame_(scatola(20, 300, 200, 20)); dentro.addSubview_(nota)
+        self.segreta, self.scritte = None, 0
+        if os.environ.get("SEGRETA"):  # un campo password (guardia.py)
+            self.segreta = objc.lookUpClass("NSSecureTextField").alloc().initWithFrame_(scatola(20, 330, 380, 30))
+            self.segreta.setAccessibilityLabel_("Password"); dentro.addSubview_(self.segreta)
         self.w = w
         w.makeKeyAndOrderFront_(None)
         NSApp.activateIgnoringOtherApps_(True)
@@ -87,6 +92,10 @@ class Capo(NSObject):
         if t != self.testo:
             self.testo = t
             segna("testo", v=t)
+        n = len(self.segreta.stringValue()) if self.segreta else 0
+        if n != self.scritte:
+            self.scritte = n
+            segna("segreta", v=n)
         c = round(self.lista.contentView().bounds().origin.y)
         if c != self.cima:
             self.cima = c

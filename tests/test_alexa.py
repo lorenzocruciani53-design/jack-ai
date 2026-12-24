@@ -129,7 +129,8 @@ for sbagliato in ("https://pitangui.amazon.com.cattivo.it/api/skill/link/X", "ht
 web = TestClient(main.app, follow_redirects=False, base_url="https://testserver")
 domanda = {"client_id": "jack-alexa", "redirect_uri": RITORNO, "state": "stato-amazon", "response_type": "code"}
 r = web.get("/alexa/collega", params={**domanda, "client_id": "altro"})
-ok(r.status_code == 400 and "Non collegato" in r.text, "client sconosciuto: niente pagina di consenso")
+ok(r.status_code == 400 and "Non collegato" in r.text and "<form" not in r.text and "client" not in r.text,
+   "client sconosciuto: niente pagina di consenso, e niente parole da tecnici")
 r = web.get("/alexa/collega", params={**domanda, "redirect_uri": "https://cattivo.it/api/skill/link/X"})
 ok(r.status_code == 400, "ritorno non di Amazon: niente pagina di consenso")
 r = web.get("/alexa/collega", params=domanda)
@@ -145,6 +146,8 @@ r = web.get("/alexa/collega", params=domanda)
 firma = re.search(r'name="firma" value="([^"]+)"', r.text).group(1)
 ok(r.status_code == 200 and "Collegare Alexa a Jack?" in r.text and "ada" in r.text and r.headers["x-frame-options"] == "DENY"
    and "frame-ancestors 'none'" in r.headers["content-security-policy"], "pagina «Collegare Alexa?» protetta (niente cornici)")
+ok("/static/accesso.css" in r.text and "/static/aspetto.js" in r.text and "/static/connettori/alexa.svg" in r.text and "<style" not in r.text,
+   "ed e' nello stile di Jack, col tema scelto, come la pagina di accesso")
 r = web.post("/alexa/collega", data={"redirect_uri": RITORNO, "state": "stato-amazon", "firma": firma, "scelta": "no"})
 q = parse_qs(urlparse(r.headers["location"]).query)
 ok(r.headers["location"].startswith(RITORNO) and q == {"error": ["access_denied"], "state": ["stato-amazon"]}, "Annulla: Amazon sa che non e' collegato")

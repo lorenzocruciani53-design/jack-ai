@@ -138,12 +138,15 @@ def gestore(req: httpx.Request) -> httpx.Response:
                     "pagina": httpx.Response(200, text="<html>non e' JSON</html>"),
                     "lista": httpx.Response(200, json=["strano"]),
                     "strano": httpx.Response(200, json={"value": {"non": "una lista"}})}[VISTO["elenco_allegati"]]
-        if path.endswith("/reply"):
-            VISTO["risposte"].append((path, json.loads(req.content)))
-            return httpx.Response(202)
         if path.endswith("/createReply"):
             VISTO["bozze"].append((path, json.loads(req.content)))
             return httpx.Response(201, json={"id": "bozza-1"})
+        if path.endswith("/messages/bozza-1"):
+            VISTO["risposte"].append((req.method, json.loads(req.content or b"{}")))
+            return httpx.Response(200 if req.method == "PATCH" else 204, json={"id": "bozza-1"})
+        if path.endswith("/messages/bozza-1/send"):
+            VISTO["risposte"].append(("send", None))
+            return httpx.Response(202)
         return httpx.Response(200, json={"subject": "Preventivo", "from": {"emailAddress": {"name": "Luca", "address": "luca@ditta.it"}},
                                          "toRecipients": [{"emailAddress": {"address": "io@outlook.it"}}], "receivedDateTime": "2026-12-16T17:30:00Z",
                                          "body": {"content": "Ecco il preventivo richiesto."}, "hasAttachments": True})
@@ -302,15 +305,16 @@ VISTO["elenco_allegati"] = "buono"
 # ================================================================ 3. Outlook: risposta vera, anche come bozza
 r = run(s.esegui(stato, "posta_scrivi", {"rispondi_a": f"{outlook['id']}:o1", "testo": "Va bene, procediamo.", "cc": "capo@ditta.it",
                                          "oggetto": "Preventivo accettato"}, si))
-percorso, corpo = VISTO["risposte"][-1]
-ver("Risposta mandata" in r and percorso.endswith("/messages/o1/reply") and corpo["comment"] == "Va bene, procediamo."
-    and corpo["message"]["ccRecipients"] == [{"emailAddress": {"address": "capo@ditta.it"}}]
-    and corpo["message"]["subject"] == "Preventivo accettato" and "toRecipients" not in corpo["message"],
-    "Outlook: la risposta tiene copia e oggetto scritti da Jack", corpo)
+(come, corpo), mandata = VISTO["risposte"][-2:]
+ver("Risposta mandata" in r and VISTO["bozze"][-1] == ("/v1.0/me/messages/o1/createReply", {"comment": "Va bene, procediamo."})
+    and come == "PATCH" and corpo["ccRecipients"] == [{"emailAddress": {"address": "capo@ditta.it"}}] and corpo["subject"] == "Preventivo accettato"
+    and corpo["toRecipients"] == [{"emailAddress": {"address": "luca@ditta.it", "name": "Luca"}}] and mandata == ("send", None),
+    "Outlook: la risposta va a chi si e' visto nella conferma, con copia e oggetto scritti da Jack", (corpo, mandata))
 prima = len(chiesto)
 r = run(s.esegui(stato, "posta_scrivi", {"rispondi_a": f"{outlook['id']}:o1", "testo": "Ci penso.", "solo_bozza": True}, no))
 percorso, corpo = VISTO["bozze"][-1]
-ver("Bozza di risposta" in r and percorso.endswith("/messages/o1/createReply") and corpo == {"comment": "Ci penso."} and len(chiesto) == prima,
+ver("Bozza di risposta" in r and percorso.endswith("/messages/o1/createReply") and corpo == {"comment": "Ci penso."} and len(chiesto) == prima
+    and VISTO["risposte"][-1][0] == "PATCH",
     "Outlook: la bozza e' una risposta nella stessa conversazione, non una mail nuova", corpo)
 
 # ================================================================ 4. Drive e OneDrive: creare un file chiede prima

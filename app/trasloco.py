@@ -1,8 +1,9 @@
 """Trasloco del server (21/12/2026): da Render negli USA a Render a Francoforte, accanto al database.
 
 Il server nuovo ha un indirizzo nuovo. Sul server VECCHIO si scrive JACK_TRASLOCO=<indirizzo nuovo> e da quel momento:
-- chi apre una pagina di Jack dal browser (o da Jack.exe) passa al server nuovo, gia' dentro: il suo accesso
-  viaggia con lui in un biglietto firmato che vale 2 minuti e una volta sola (serve la stessa SECRET_KEY sui due server);
+- chi apre una pagina di Jack dal browser (o da Jack.exe) passa al server nuovo, e li' entra una volta. Fino al 23/12 il suo
+  accesso viaggiava nell'indirizzo, in un biglietto firmato: con quel link chiunque poteva far entrare un altro nel proprio
+  account senza che se ne accorgesse. I server vecchi lo mandano ancora: il nuovo non lo guarda (main.py, /trasloco);
 - l'app Android vecchia NON viene spostata (aprirebbe il browser): le pagine le prende qui, ma le chiamate /api/
   le passiamo noi al server nuovo (inoltra), cosi' vede il PC collegato li' (Jack Code) e le chat in corso;
   finche' non tocca «Aggiorna», e l'app nuova parla gia' col server nuovo;
@@ -14,18 +15,11 @@ Il server nuovo ha un indirizzo nuovo. Sul server VECCHIO si scrive JACK_TRASLOC
 from __future__ import annotations
 
 import os
-import threading
-import time
-from urllib.parse import urlencode
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse, StreamingResponse
-from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-
-from . import config
 
 NUOVO = os.environ.get("JACK_TRASLOCO", "").strip().rstrip("/")
-VALIDITA = 120  # secondi del biglietto
 
 # Pagine che restano qui: chiamate dei programmi, ritorni degli accessi esterni, file, Alexa.
 _RESTANO = ("/api", "/ws", "/auth", "/alexa", "/connettori", "/scarica/", "/media", "/sw", "/manifest", "/static",
@@ -34,10 +28,6 @@ _RESTANO = ("/api", "/ws", "/auth", "/alexa", "/connettori", "/scarica/", "/medi
 
 def attivo() -> bool:
     return NUOVO.startswith("https://")
-
-
-def _firma() -> URLSafeTimedSerializer:
-    return URLSafeTimedSerializer(config.SECRET_KEY or "jack-chiave-di-sviluppo", salt="jack-trasloco")
 
 
 def _app_android(request: Request) -> bool:
@@ -57,35 +47,7 @@ def da_spostare(request: Request) -> bool:
 
 
 def rinvio(request: Request) -> RedirectResponse:
-    from . import auth
-
-    vai = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-    sessione = request.cookies.get(auth.COOKIE_NAME)
-    if sessione:  # lo controlla il server nuovo (qui sarebbero letture del database a ogni pagina)
-        dove = f"{NUOVO}/trasloco?" + urlencode({"t": _firma().dumps(sessione), "vai": vai})
-    else:
-        dove = NUOVO + vai
-    return RedirectResponse(dove, status_code=302)
-
-
-_USATI: dict[str, float] = {}
-_guardia = threading.Lock()
-
-
-def leggi_biglietto(biglietto: str) -> str | None:
-    """Il cookie d'accesso portato dal server vecchio, se il biglietto e' buono e non e' gia' stato usato."""
-    try:
-        sessione = _firma().loads(biglietto, max_age=VALIDITA)
-    except (BadSignature, SignatureExpired):
-        return None
-    adesso = time.time()
-    with _guardia:
-        for vecchio in [b for b, quando in _USATI.items() if adesso - quando > VALIDITA]:
-            del _USATI[vecchio]
-        if biglietto in _USATI:
-            return None
-        _USATI[biglietto] = adesso
-    return sessione if isinstance(sessione, str) else None
+    return RedirectResponse(NUOVO + request.url.path + (f"?{request.url.query}" if request.url.query else ""), status_code=302)
 
 
 def percorso_sicuro(vai: str) -> str:

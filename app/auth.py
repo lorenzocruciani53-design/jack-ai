@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import time
 
 from fastapi import Request
@@ -84,13 +85,29 @@ def verifica_login(username: str, password: str) -> None:
         raise LoginError("Credenziali non valide.")
 
 
-def create_session_token(username: str, sid: str | None = None, entrato: float | None = None) -> str:
+def adesso_dopo() -> float:
+    """L'ora per un accesso che nasce adesso, mai un attimo prima di quella vera: subito dopo «chiudi tutte» sembrava di quelli chiusi."""
+    return math.floor(time.time() * 1000 + 1) / 1000
+
+
+def create_session_token(username: str, sid: str | None = None, entrato: float | None = None, nuovo: bool = False) -> str:
     # "s" distingue un dispositivo dall'altro, per poterlo scollegare. "t" e' l'ora precisa: quella della firma e' al
     # secondo, e chi entrava nello stesso secondo in cui si chiudevano le sessioni (account appena nato) restava fuori.
     # "e" e' quando si e' entrati davvero (password, Google, Apple): resta uguale quando l'accesso si rinnova.
-    adesso = round(time.time(), 3)
+    # "n": 1 con la sola password, da un dispositivo mai visto; per i PC serve il «Sì, sono io» (sono_io.py, che legge anche lo 0).
+    adesso = adesso_dopo()
     return _serializer().dumps({"u": username, "s": sid or dispositivi.nuovo_id(), "t": adesso,
-                                "e": adesso if entrato is None else entrato})
+                                "e": adesso if entrato is None else entrato, "n": int(bool(nuovo))})
+
+
+def scritta(token: str) -> dict:
+    """Quello che c'e' scritto in un accesso firmato da Jack, valido o no adesso ({} se la firma non e' nostra). Non dice se vale: per
+    quello c'e' read_session."""
+    try:
+        sessione, firmata = _serializer().loads(token, return_timestamp=True)
+    except BadSignature:
+        return {}
+    return {"t": firmata.timestamp(), **sessione} if isinstance(sessione, dict) else {}
 
 
 def entrato_da_poco(request: Request, secondi: int = 15 * 60) -> bool:
@@ -113,7 +130,7 @@ def read_session(token: str) -> dict | None:
         return None
     if users.bloccato_da_poco(sessione.get("u", "")):  # bloccato anche a mano nel database: fuori da ogni dispositivo
         return None
-    return sessione
+    return {"t": firmata.timestamp(), **sessione}  # i piu' vecchi non avevano l'ora scritta dentro: vale quella della firma
 
 
 def controllo_in_memoria(token: str, margine: float = 2.0) -> bool:

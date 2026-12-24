@@ -89,6 +89,21 @@ _MANDA = (
 _MANDA_ATTACCATE = (r"đăng(?: bài| tin)?|ส่ง(?:ข้อความ|อีเมล|เลย)?|โพสต์|เผยแพร่|(?:今すぐ)?(?:送信|投稿|公開|ポスト)(?:する)?|(?:立即|确认|確認)?(?:发送|發送|传送|傳送|送出|发布|發布|發佈|发表|發表)|"
                     r"보내기|전송(?:하기)?|게시(?:하기)?|올리기")
 
+# Nel menu del tasto destro (e in quelli in alto): incolla gli appunti, che in un terminale partono come un comando.
+INCOLLA = re.compile(r"(?i)^\W*(?:incolla|paste|einfügen|coller|pegar|colar|enganxa|lipe[șş]te|lipire|inserare|plakken|klistra in|sæt ind|indsæt|lim inn|liitä|kleebi|ielīmēt|įklijuoti|įdėti|wklej|vloži[tť]|"
+                     r"prilepi|zalijepi|umetni|nalepi|налепи|постав|вставить|вставити|επικόλληση|beilleszt|yapıştır|tempel|tampal|i-paste|idikit|dán|bandika|لصق|چسباندن|جای.?گذاری|چسپاں|پیسٹ|הדבק|"
+                     r"चिपका|पेस्ट|चिकटवा|পেস্ট|আটকান|પેસ્ટ|ਪੇਸਟ|ஒட்டு|అతికించు|ಅಂಟಿಸಿ|ഒട്ടിക്കുക|วาง|貼り付け|ペースト|粘贴|貼上|붙여넣기)")
+# «Apri», «Esegui come amministratore», «Installa»: fanno partire il file su cui si e' aperto il menu. Contano solo su un programma: qui meglio una di troppo.
+AVVIA = re.compile(r"(?i)^\W*(?:apri|open|esegui|run|avvia|launch|start|installa|install|öffnen|ausführen|als administrator|installieren|starten|ouvrir|exécuter|lancer|abrir|ejecutar|instal|iniciar|"
+                   r"executar?|obre|deschide|execut|rulea|rulare|openen|uitvoeren|öppna|kör|åbn|kør|åpne|kjør|avaa|suorita|asenna|ava|käivita|atvērt|palaist|atidaryti|vykdyti|paleisti|įdiegti|otwórz|"
+                   r"uruchom|zainstaluj|otev[řr]|spusti|nainštal|nainstal|otvor|odpri|zaženi|namesti|pokreni|отвор|отвар|покрени|инсталир|изпълн|стартир|откр|запус|установ|выполн|відкр|встанов|викон|"
+                   r"άνοιγμα|εκτέλεση|εγκατάσταση|megnyit|futtat|telepít|aç|çalıştır|yönetici|yükle|buka|jalankan|pasang|buksan|patakbuhin|i-install|mở|chạy|cài đặt|fungua|endesha|sakinisha|"
+                   r"開く|管理者|実行|インストール|打开|以管理员|运行|安装|開啟|以系統管理員|執行|安裝|열기|관리자|실행|설치|فتح|تشغيل|تثبيت|باز کردن|اجرا|نصب|کھولیں|چلائیں|انسٹال|פתח|פתיחה|הפעל|התקן|"
+                   r"खोल|चला|इंस्टॉल|उघड|খুলুন|চালান|ইনস্টল|ખોલો|ચલાવો|ਖੋਲ੍ਹੋ|ਚਲਾਓ|திற|இயக்கு|నడుపు|తెరువు|ತೆರೆ|ಚಲಾಯಿಸಿ|തുറക്കുക|เปิด|เรียกใช้|ติดตั้ง)")
+# Le voci del menu del tasto destro che, su certi file, li fanno partire: un file di registro, un disco, uno screensaver.
+AVVIA_FILE = re.compile(r"(?i)^\W*(?:unisci|monta|configura|prova|test\w*|merge|mount|configure|zusammenführen|bereitstellen|konfigurieren|fusionner|monter|configurer|combinar|montar|configurar|probar|"
+                        r"mesclar|samenvoegen|koppelen|configureren|scal|zamontuj|konfiguruj|slå samman|montera|konfigurera|sloučit|připojit|konfigurovat|слияние|подключить|настроить|тест|проверить|"
+                        r"об['’]єднати|підключити|συγχώνευση|birleştir|bağla|yapılandır|結合|マウント|構成|合并|装载|配置|合併|掛接|병합|탑재|구성|دمج|تحميل|מיזוג|gabungkan|hợp nhất)" + _FINE)
 # «Invia a», nel menu del tasto destro: e' un sottomenu, non manda niente.
 INVIA_A = re.compile(r"(?i)^\W*(invia a|send to|senden an|envoyer vers|enviar a|enviar para|kopiëren naar|wyślij do|skicka till|send til|lähetä kohteeseen|送る|发送到|傳送到)\W*$")
 
@@ -152,6 +167,10 @@ CERCA = (r"cerca|search|suche|rechercher?|buscar|cercar|pesquis|procurar|c[ăa]u
 INDIRIZZO = (r"barra degli indirizzi|indirizzo|nome file|adressleiste|dateiname|barre d['’]adresse|nom (?:du|de) fichier|barra de direcciones|nombre de archivo|barra de endereço|nome do (?:arquivo|ficheiro)|"
              r"adresbalk|bestandsnaam|file name|address bar")
 NON_MESSAGGIO = re.compile(rf"(?i)^\W*(?:{CERCA}|{INDIRIZZO})")
+# La barra degli indirizzi di un browser, o una casella di ricerca: Invio porta altrove. «Indirizzo di spedizione» no: e' un campo del modulo.
+BARRA = re.compile(rf"(?i)^\W*(?:{CERCA})|barra degli indirizzi|barra di ricerca|address and search|address bar|adress-? ?(?:und|leiste|och)|barre d['’]adresse|barra de (?:direcciones|endereço)|"
+                   r"barra d['’]adreces|pasek adresu|adres(?:balk|- en)|адресная строка|рядок адреси|адресна (?:лента|трака)|adres ve arama|bar[ăa] de adres|adresse- og|osoite- ja|adresní|panel s adresou|"
+                   r"cím- és|γραμμή διευθύνσεων|adresna traka|naslovna vrstica|アドレス|地址和|網址|주소창|شريط العن|نوار نشانی|שורת|पता और|แถบที่อยู่|thanh địa chỉ|bilah (?:alamat|penelusuran)|bar alamat")
 # La casella dove si scrive il messaggio: cliccarla non manda niente.
 CASELLA = re.compile(rf"(?i)^\W*(?:scrivi un messaggio|digita un messaggio|type a message|write a message|messag|nachricht|(?:gib|schreib|verfass)\w* |écri|entrez|saisi|escrib|escrev|digite|mensa|"
                      rf"typ(?:e|en)? een|bericht|skriv|napisz|wpisz|wiadomo|введите|напиши|сообщен|напишіть|введіть|повідомл|mesaj|bir mesaj|kirjoita|napište|napíšte|zpráv|írj|üzenet|scrie|"

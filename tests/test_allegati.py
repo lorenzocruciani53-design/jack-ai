@@ -184,6 +184,10 @@ chk("prepara: indirizzo per caricare il video", r.status_code == 200 and d["file
 carica = d["file"][0]["carica"] if r.status_code == 200 else ""
 qs = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(carica).query))
 chk("indirizzo firmato, vale un'ora", qs.get("X-Amz-Expires") == "3600" and len(qs.get("X-Amz-Signature", "")) == 64, carica)
+firmate = lambda url: urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["X-Amz-SignedHeaders"][0]
+zero = gratis.post("/api/allegati/prepara", json={"file": [{"nome": "x.bin", "tipo": "", "peso": 0}, {"nome": "y.bin", "tipo": "", "peso": -5}]}).json()["file"]
+chk("si carica solo un file del peso dichiarato, anche se dichiara zero", all(firmate(u) == "content-length;host" for u in [carica, *(f["carica"] for f in zero)]), zero)
+gratis.post("/api/allegati/annulla", json={"file": [f["url"] for f in zero]})
 chk("bucket creato con CORS e pulizia dei video Gratis dopo un giorno", r2.bucket and "<AllowedMethod>PUT</AllowedMethod>" in r2.impostazioni.get("cors", "")
     and "<Prefix>breve/</Prefix>" in r2.impostazioni.get("lifecycle", "") and "<Days>1</Days>" in r2.impostazioni.get("lifecycle", ""), r2.impostazioni)
 r = gratis.post("/api/allegati/prepara", json={"file": [{"nome": "film.mp4", "tipo": "video/mp4", "peso": 600 * MB}]})

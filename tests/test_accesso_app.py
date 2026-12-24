@@ -68,7 +68,11 @@ config.APPLE_CLIENT_ID, config.APPLE_TEAM_ID, config.APPLE_KEY_ID = "it.jack.web
 users.registra("lina", "lina@esempio.it", "password-123", confermata=True)
 lina = TestClient(main.app, follow_redirects=False, base_url="https://testserver")
 lina.post("/login", data={"username": "lina@esempio.it", "password": "password-123"})
-r = lina.get("/auth/apple", params={"collega": "1"})
+def collega_apple():
+    return lina.get(lina.post("/api/collega-accesso", json={"fornitore": "apple", "password": "password-123"}).json()["vai"])
+
+
+r = collega_apple()
 stato = stato_da(r)
 # Il POST di Apple arriva da un altro sito: il cookie dello stato (SameSite=None) si', quello dell'accesso no.
 apple = TestClient(main.app, follow_redirects=False, base_url="https://testserver")
@@ -78,7 +82,7 @@ r = apple.post("/auth/apple/callback", data={"code": "x", "state": stato})
 ver(r.headers["location"].startswith("/auth/apple/collega-fine?t="), "Apple: si passa da una pagina di Jack", r.headers.get("location"))
 fine = r.headers["location"]
 ver(apple.get(fine).headers["location"] == "/?errore=non-riuscito", "senza l'accesso di lina non si collega niente")
-r = lina.get("/auth/apple", params={"collega": "1"}); stato = stato_da(r)
+r = collega_apple(); stato = stato_da(r)
 apple.cookies.set(accesso_esterno.COOKIE_STATO, lina.cookies.get(accesso_esterno.COOKIE_STATO))
 fine = apple.post("/auth/apple/callback", data={"code": "x", "state": stato}).headers["location"]
 r = lina.get(fine)

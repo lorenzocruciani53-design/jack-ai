@@ -4,6 +4,7 @@ Gira SOLO sulle macchine usa e getta di GitHub (.github/workflows/pc-finti.yml):
 I comandi passano da pc_strumenti.esegui, come quelli del Jack online. Il giudice non e' Jack: e' la finestra di prova, che
 scrive in un file quello che le e' arrivato davvero."""
 import base64
+import collections
 import contextlib
 import io
 import json
@@ -29,6 +30,7 @@ SU_MAC, SU_LINUX = sys.platform == "darwin", sys.platform.startswith("linux")
 SU_WAYLAND = SU_LINUX and os.environ.get("XDG_SESSION_TYPE") == "wayland"   # li' le finestre le mette la scrivania, dove sta il mouse
 if sys.platform == "win32":
     import schermi_win
+import guardia  # noqa: E402
 import segnala  # noqa: E402
 from PIL import Image  # noqa: E402
 
@@ -175,7 +177,10 @@ class Finestra:
                  if all(abs(a - b) < 40 for a, b in zip(img.getpixel((x, y)), self.colore))]
         if len(punti) < 50:
             return None
-        xs, ys = sorted(p[0] for p in punti), sorted(p[1] for p in punti)
+        def pieni(quale):  # le icone dello stesso colore (la barra del Mac ne ha due verdi) non sono il riquadro
+            quanti = collections.Counter(p[quale] for p in punti)
+            return sorted(k for k, n in quanti.items() if n > max(quanti.values()) / 4)
+        xs, ys = pieni(0), pieni(1)
         return (xs[0] + xs[-1]) / 2, (ys[0] + ys[-1]) / 2, xs[-1] - xs[0]
 
     def chiudi(self):
@@ -326,7 +331,7 @@ def modulo(quale="modulo", **ambiente):
     ver(not r["ok"] and "«Milano»" in str(r), "una voce che nel menu a tendina non c'e': dice quali ci sono", breve(r))
     for nome, cosa in (("Paga ora", "pagato"), ("richiesta", "inviato")):
         r = J("clicca_elemento", nome=nome, serie="modulo2")
-        ver(not r["ok"] and "NON CLICCATO" in r["errore"] and not f.eventi(cosa), f"«{nome}»: non lo clicca", breve(r))
+        ver(not r["ok"] and re.search("NON (?:CLICCATO|PREMUTO)", r["errore"]) and not f.eventi(cosa), f"«{nome}»: non lo clicca", breve(r))
     r = J("clicca_elemento", nome="File > Salva con nome")
     ver(r["ok"] and [q["v"].rstrip(".…") for q in f.aspetta("menu", 1)] == ["Salva con nome"], "sceglie nel menu dicendo la strada", (breve(r), f.eventi("menu")))
     r = J("clicca_elemento", nome="File", serie="modulo3"); r = J("clicca_elemento", nome="Salva", serie="modulo3")
@@ -365,7 +370,7 @@ def modulo_muto():
     ver(r["ok"] and f.eventi("testo")[-1]["v"] == "Rossana", "riscrive un campo gia' pieno", (breve(r), f.eventi("testo")[-3:]))
     for nome, cosa in (("richiesta", "inviato"), ("ora", "pagato")):
         r = J("clicca_elemento", nome=nome, serie="muto")
-        ver(not r["ok"] and "NON CLICCATO" in r["errore"] and not f.eventi(cosa), f"«{nome}», un pezzo del pulsante: non lo clicca", breve(r))
+        ver(not r["ok"] and re.search("NON (?:CLICCATO|PREMUTO)", r["errore"]) and not f.eventi(cosa), f"«{nome}», un pezzo del pulsante: non lo clicca", breve(r))
     J("fine"); f.chiudi()
 
 
@@ -507,7 +512,7 @@ def strade():
         ver(r["ok"] and scritto == [testo], f"e un campo disegnato lo riempie dicendo la scritta accanto: «{campo}»", (breve(r), scritto))
     for voce in ("richiesta", "ora", "Paga ora"):
         r = J("clicca_elemento", nome=voce)
-        ver(not r["ok"] and "NON CLICCATO" in r["errore"] and not {"Invia richiesta", "Paga ora"} & {q["v"] for q in g.eventi("premuto")},
+        ver(not r["ok"] and re.search("NON (?:CLICCATO|PREMUTO)", r["errore"]) and not {"Invia richiesta", "Paga ora"} & {q["v"] for q in g.eventi("premuto")},
             f"«{voce}», letto nell'immagine: non lo clicca", breve(r))
     J("fine"); g.chiudi()
 
@@ -689,6 +694,9 @@ def main():
         strade()
     if QUALE == "strade":
         return
+    if QUALE == "guardia":  # solo quella: si sa in tre minuti
+        parte("La guardia: pagamenti, password, terminali e programmi")
+        return guardia.prova(sys.modules[__name__])
     s2 = Secondo()
     if SU_LINUX and QUALE not in ("", "uno"):  # li' lo schermo e' gia' grande: i due monitor ci sono dall'inizio
         s2.metti(*{"destra": (1920, 0), "sinistra": (-1920, 0), "sopra": (0, -1080)}[QUALE], 1920, 1080)
@@ -714,6 +722,8 @@ def main():
             tastiere_linux(a) if SU_LINUX else tastiere(a)
         parte("Aspettare senza fermare gli altri")
         attese(a)
+        parte("La guardia: pagamenti, password, terminali e programmi")
+        guardia.prova(sys.modules[__name__])
 
     primo = next(s for s in schermi() if s[:2] == (0, 0))
     posti = [("a destra", primo[2], 0, 1920, 1080, 100), ("a sinistra", -1920, 0, 1920, 1080, 100),
