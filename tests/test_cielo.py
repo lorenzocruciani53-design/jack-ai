@@ -70,6 +70,8 @@ for scelto, detto, luogo in (
         *((p, f"domani a {p} piove?", p) for p in ("Bologna, Italia", "Parigi, Francia", "Piazza Armerina", "Piazza al Serchio", "Strada in Chianti", "Viale", "Vico Equense", "Città di Castello", "Casalecchio di Reno", "Sant'Angelo in Vado",
                                                    "Reggio nell'Emilia", "Bolzano/Bozen", "San Benedetto del Tronto", "Trentino-Alto Adige", "Isola d'Elba", "Los Angeles, California", "Presicce-Acquarica"))):
     ver(f"il posto scelto dall'AI, «{scelto}», in: {detto}", cielo.solo_il_posto(scelto, detto) == luogo, repr(cielo.solo_il_posto(scelto, detto)))
+for strano in ("12 \u0301", "12\u00a0\u0301\u0301", "\u200b", "🌧️ 12 🌧️", "…", "12 " * 100, 40121, ["Bologna"], {"a": 1}):   # un'AI puo' scrivere qualunque cosa
+    ver(f"un posto che non e' un posto: {str(strano)[:20]!r}", cielo.solo_il_posto(strano, "domani a Bologna piove?") == "", repr(cielo.solo_il_posto(strano, "domani a Bologna piove?"))[:80])
 ver("si guarda anche nei messaggi di prima, senza le note", cielo.solo_il_posto("Verdolini", "e domenica?", "Sabato grigliata da Verdolini: piove?\n\n[Nota: a Verdolini]") == "")
 
 # ---------------------------------------------------------------- la nota: il giorno giusto in cima, e niente previsioni inventate

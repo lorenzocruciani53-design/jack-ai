@@ -176,7 +176,7 @@ def _il_nome(pezzo: str, suo: str) -> str:
     """Il nome del posto in un pezzo di quello che ha scelto l'AI. "" se e' una persona, una via o un numero."""
     if re.search(r"\d", pezzo):   # «Via dei Tigli 12 Vallerosa» e «40121 Vallerosa» sono Vallerosa, e «Vallerosa 27 dicembre» anche
         dopo = _FINO_AL_NUMERO.sub("", pezzo).strip()
-        pezzo = re.split(r"\d", pezzo, maxsplit=1)[0].strip() if dopo and campi._piatto(dopo).split()[0] in _NON_UN_POSTO else dopo
+        pezzo = re.split(r"\d", pezzo, maxsplit=1)[0].strip() if campi._piatto(dopo).partition(" ")[0] in _NON_UN_POSTO else dopo
     piatto, parole = campi._piatto(pezzo), _parole(pezzo)
     if not parole or _NON_E_UN_NOME.search(piatto) or any(_UNA_VIA.match(piatto, m.start()) for m in re.finditer(r"\b\w", piatto)):
         return ""
@@ -189,8 +189,8 @@ def _il_nome(pezzo: str, suo: str) -> str:
 
 def solo_il_posto(luogo, *detto):
     """Il posto scelto dall'AI, senza le persone, le vie e i numeri: «da Verdolini a Bologna» e «Via dei Tigli 12, Bologna» sono Bologna. "" se non resta niente. detto: i messaggi di chi scrive."""
-    if not isinstance(luogo, str) or not luogo.strip():
-        return luogo
+    if not isinstance(luogo, str) or not luogo.strip():   # un'AI puo' scrivere anche un numero o un elenco
+        return "" if luogo and not isinstance(luogo, str) else luogo
     suo = campi._piatto("\n".join(d.split("\n\n[", 1)[0][:1500] for d in detto if isinstance(d, str)))   # senza le note del programma
     pezzi = [p.strip() for p in re.split(r"[,;()\[\]\n]+", luogo[:200]) if p.strip()]
     nomi = [n for p in pezzi if (n := _il_nome(p, suo))]
