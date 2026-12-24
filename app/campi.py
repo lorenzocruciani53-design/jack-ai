@@ -376,6 +376,8 @@ _RE_CODICE_DA_USARE = re.compile(
     r"sblocc\w+|cancello|portone|porta|citofono|cassaforte|lucchetto|valigia|carta|banc\w+|bonific\w+|pacc[oh]\w*|spedizion\w+|corriere|postino|scont\w+|offerta|"
     r"cassa|negozio|lavatrice|caldaia|lavastoviglie|forno|condizionatore|frigorifero|garanzia|tessera|farmacia|ticket|ricetta|esenzione|medico|albergo|hotel|stanza|sim|gestore|operatore|assicurazione|targa|multa|"
     r"parcheggio|treno|volo|biglietto|prenotazion\w+|abbonamento|spid|cie|inps|agenzia|comune|valido|truff\w+|sconosciut\w+|allarme|autoradio|profilo|account|password|registr\w+|iscriv\w+)\b")
+_RE_SOLDI_ALLA_BANCA = re.compile(r"\b(?:banc\w+|bonific\w+|iban|bic|soldi|conto|pagament\w+|estero|svizzera)\b")   # con queste parole «swift» e' il codice della banca…
+_RE_SWIFT_LINGUAGGIO = re.compile(r"\b(?:in swift|app|programm\w+|funzion\w+|kotlin|xcode|iphone|ios)\b")            # …e con queste il linguaggio per le app
 _RE_INDOVINELLO = re.compile(r"\b(?:indovinell\w+|rompicap\w+|enigm\w+|trabocchett\w+|quesit\w+|logic[ao]|problema di)\b")
 _RE_NUMERO = re.compile(r"\d+(?:[.,]\d+)*|\bmezz[oa]\b|\b(?:doppio|triplo|meta)\b")
 _RE_QUANTO_TEMPO = re.compile(
@@ -397,6 +399,8 @@ def _non_puo_essere(r: str, grezzo: bool, numeri_prima: bool) -> set[str]:
         senza = _RE_ALTRO_CODICE.sub(" ", r)
         if not any(regola.search(senza) for c, _, regola in _REGOLE if c == CODICE):
             fuori.add(CODICE)
+    if "swift" in r and _RE_SOLDI_ALLA_BANCA.search(r) and not _RE_SWIFT_LINGUAGGIO.search(r):
+        fuori.add(CODICE)
     if not numeri_prima and not _RE_INDOVINELLO.search(r) and not _RE_COL_CALENDARIO.search(r):
         numeri = cifre(r)
         if not _RE_NUMERO.search(numeri) or _RE_QUANTO_TEMPO.search(r) and len(_RE_NUMERO.findall(_RE_ETA_E_DATE.sub(" ", numeri))) < 2:

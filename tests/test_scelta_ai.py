@@ -95,10 +95,11 @@ def mai(frase, campo, prima=(), **k):
     return campo not in {campi.campo(frase, list(prima), vettore=v, **k)[0] for v in (None, *a_caso)}
 for frase in ("Il codice mi è scaduto mentre lo scrivevo, che faccio?", "ho perso sia il telefono sia i codici di riserva", "non mi arriva il codice a sei cifre", "quale codice metto sul modulo per non pagare la visita?",
               "il codice che mi avete mandato non è valido", "Il corriere vuole il codice per lasciarmi il pacco", "che cos'è il codice etico che mi fanno firmare in ditta?", "mia zia ha cambiato il codice del suo telefono e non lo sa più",
-              "genera un codice sconto per i clienti della mia pizzeria", "mi serve il codice iban di Brambilla", "la cassaforte della stanza non si apre col codice che ho messo io", "codice di sblocco della scheda, dove lo trovo?"):
+              "genera un codice sconto per i clienti della mia pizzeria", "mi serve il codice iban di Brambilla", "la cassaforte della stanza non si apre col codice che ho messo io", "codice di sblocco della scheda, dove lo trovo?",
+              "mi serve il codice swift della banca", "lo swift per ricevere soldi dalla Svizzera qual è?"):
     ver(mai(frase, campi.CODICE), f"un codice che non e' un programma: «{frase}»", campi.campo(frase))
 for frase in ("scrivimi il codice per rinominare tutte le foto di una cartella", "Potresti aggiungere dei commenti al codice?", "cosa fa questo codice?", "il codice python mi dà errore alla riga 4", "ottimizza questo codice, è troppo lento",
-              "mi scrivi il codice html di una pagina con due foto?"):
+              "mi scrivi il codice html di una pagina con due foto?", "mi serve il codice in swift per una app che conta i soldi"):
     ver(campi.campo(frase) == (campi.CODICE, 2), f"un programma: «{frase}»", campi.campo(frase))
 ver(campi.campo("e adesso il codice non parte più", ["scrivimi una funzione python che ordina una lista"])[0] == campi.CODICE, "se si parlava di un programma, il codice resta quello")
 for frase in ("quanto ci vuole per rientrare nel mio account?", "quanto ci mettono i ceci secchi a cuocere?", "in quanto tempo guarisce una caviglia storta?", "ho 45 anni e parto tra 12 giorni, quanto ci vuole per il passaporto?",
