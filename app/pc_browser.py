@@ -879,7 +879,12 @@ def _da_ricordare(m: dict, prima: dict | None, adesso) -> None:
         m["viste"] = [*(p for p in m.get("viste") or [] if p["url"] != url), {"url": url, "titolo": str(prima.get("titolo") or "")[:60], "nomi": nomi}][-4:]
 
 
-def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set | None = None, note: str = "") -> str:
+def _dove_puo_stare(m: dict, dati: dict, parole=()) -> str:
+    """Cercata e non trovata: nella pagina di ogni prodotto, o in un'altra pagina di questo sito."""
+    return pc_pagina.dentro_ogni_prodotto(_vista(m)) or pc_pagina.altre_pagine({**(m.get("vista") or {}), "url": dati.get("url") or (m.get("vista") or {}).get("url")}, parole)
+
+
+def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set | None = None, note: str = "", parole=()) -> str:
     """L'elenco numerato per Jack, e i numeri da usare con pc_browser_clicca."""
     tutti = dati.get("elementi") or []
     scelti, altri = pc_pagina.ordina(tutti, nuovi, pc_pagina.MASSIMO_DOPO if dopo else pc_pagina.MASSIMO_ELEMENTI)
@@ -890,7 +895,7 @@ def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set
         righe.append(f"(Davanti c'e' «{dati['davanti']}»: qui sotto c'e' quello che si puo' toccare adesso.)")
     if not scelti and cerca.strip():
         return (f"{testa}\nNon c'è niente con «{cerca}» in tutta la pagina (i numeri dell'ultimo elenco valgono ancora): prova "
-                "pc_browser_leggi con «cerca» per il testo, o un'altra parola." + pc_pagina.dentro_ogni_prodotto(_vista(m)))
+                "pc_browser_leggi con «cerca» per il testo, o un'altra parola." + _dove_puo_stare(m, dati, parole))
     m["elementi"] = scelti
     righe += [pc_pagina.riga(i, e, bool(nuovi) and pc_pagina.firma(e) in nuovi) for i, e in enumerate(scelti, 1)]
     if altri > 0:
@@ -923,11 +928,11 @@ def _vista(m: dict) -> list[dict]:
     return (m.get("vista") or {}).get("elementi") or []
 
 
-def _elenco(m: dict, cerca: str = "", dopo: bool = False, note: str = "") -> str:
+def _elenco(m: dict, cerca: str = "", dopo: bool = False, note: str = "", parole=()) -> str:
     dati = _leggi_pagina(m, cerca)
     if not cerca.strip():
         m["vista"] = dati
-    return _mostra(m, dati, cerca, dopo, note=note)
+    return _mostra(m, dati, cerca, dopo, note=note, parole=parole)
 
 
 # ------------------------------------------------------------------ la domanda aperta dalla pagina (OK / Annulla)
@@ -1171,7 +1176,7 @@ def _quale(m: dict, a: dict) -> dict:
     while True:
         trovati = pc_pagina.con_nome(_leggi_pagina(m, pc_pagina.corto(voluto))["elementi"], voluto)
         nuovi = [e for e in trovati if e.get("i") not in m.get("c_erano", ())]
-        for scelti in (trovati, nuovi, [e for e in trovati if e.get("d")], [e for e in trovati if e.get("vista")]):
+        for scelti in (pc_pagina.del_gruppo(pc_pagina.stessa_meta(trovati), nome), nuovi, [e for e in trovati if e.get("d")], [e for e in trovati if e.get("vista")]):
             if len(scelti) == 1:
                 return scelti[0]
         if time.time() > fine or cornice.fermato():
@@ -1211,7 +1216,7 @@ def _trova(m: dict, numero, nome: str, elenco: list | None = None) -> dict:
     if not voluto:
         raise ErroreBrowser(f"Nell'ultimo elenco della mano {m['numero']} non c'è il numero {numero}: rileggi con pc_browser_elementi.")
     dati = _leggi_pagina(m, pc_pagina.corto(voluto))
-    trovati = pc_pagina.con_nome(dati["elementi"], voluto)
+    trovati = pc_pagina.del_gruppo(pc_pagina.stessa_meta(pc_pagina.con_nome(dati["elementi"], voluto)), nome)
     if len(trovati) == 1:
         return trovati[0]
     if not trovati:
@@ -1485,6 +1490,28 @@ def _nel_punto(m: dict, x: float, y: float) -> dict:
     return qui
 
 
+def _gia_cosi(e: dict, voluto) -> str:
+    """«Spunta la newsletter» con la newsletter gia' spuntata: un clic la toglierebbe. La nota da dire al posto del clic; "" = si clicca."""
+    if voluto is None or e.get("t") not in ("casella", "scelta") or not e.get("s"):
+        return ""
+    ora = pc_pagina.acceso(e)
+    if ora is None or ora is not bool(voluto) or e["t"] == "scelta" and not voluto:
+        return ""
+    return f"«{str(e.get('n') or '')[:50]}» era gia' cosi' ({str(e['s']).split(',')[0]}): non l'ho toccata"
+
+
+def _solo_clic(a: dict, nome: str, voluto: bool) -> dict:
+    return {**{k: v for k, v in a.items() if k not in ("numero", "testo", "sostituisci", "invio")}, "nome": nome, "acceso": voluto}
+
+
+def _scelta_detta(m: dict, testo: str) -> dict | None:
+    """«Scegli «Azienda» in «Tipo cliente»»: Tipo non e' un campo, ma Azienda e' una delle scelte della pagina."""
+    if not testo.strip() or pc_pagina.si_o_no(testo) is not None:
+        return None
+    voci = [x for x in pc_pagina.con_nome(_leggi_pagina(m, "")["elementi"], testo) if x.get("t") in ("casella", "scelta")]
+    return voci[0] if len(voci) == 1 else None
+
+
 def _clicca(m: dict, a: dict) -> dict:
     confermato, doppio, destro = bool(a.get("confermato")), bool(a.get("doppio")), str(a.get("tasto") or "").lower().startswith("destr")
     if a.get("x") is not None and a.get("y") is not None and not a.get("numero"):
@@ -1504,6 +1531,8 @@ def _clicca(m: dict, a: dict) -> dict:
             if e is None:
                 raise
         a["_elemento"] = e
+        if (gia := _gia_cosi(e, a.get("acceso"))):
+            return _fai(m, "clicca", a, lambda: {"note": [gia]})
         info, chi = _raggiungi(m, e, str(a.get("nome") or ""), confermato), str(e.get("n") or "")[:40]
         if info.get("scelta"):
             raise ErroreBrowser(f"«{chi}» è un menu a tendina: non si apre col clic, si sceglie con pc_browser_scrivi (stesso numero e nome) mettendo in "
@@ -1569,7 +1598,18 @@ def _scrivi(m: dict, a: dict) -> dict:
     testo, pag = str(a.get("testo") or ""), _STATO["cdp"].pagina(m["sessione"])
     if pag["domanda"]:
         return _risposta_alla_domanda(m, a, True, testo)
-    e = _quale(m, a) if a.get("numero") or str(a.get("nome") or "").strip() else None
+    try:
+        e = _quale(m, a) if a.get("numero") or str(a.get("nome") or "").strip() else None
+    except ErroreBrowser:
+        if a.get("file") or not (voce := _scelta_detta(m, testo)):
+            raise
+        return _clicca(m, _solo_clic(a, voce["n"], True))
+    if e and e.get("t") in ("casella", "scelta") and testo.strip() and not a.get("file"):   # «si'» in una casella vuol dire spuntarla
+        voluto = pc_pagina.si_o_no(testo)
+        voce = e if voluto is not None or piano(testo) == piano(e.get("n")) else _scelta_detta(m, testo)
+        if not voce:
+            raise ErroreBrowser(f"«{e.get('n')}» è una {e['t']}: non ci si scrive, si clicca (pc_browser_clicca). «{testo[:40]}» in questa pagina non c'è.")
+        return _clicca(m, _solo_clic(a, voce["n"], voluto is not False))
     if a.get("file"):
         return _carica_file(m, a, e)
     info, dove = {}, None
@@ -1767,7 +1807,7 @@ def _leggi(m: dict, a: dict) -> dict:
     testo = dati["testo"] if dati.get("testo") else _testo_pagina(m)
     detto = pc_pagina.pezzo(testo, testa, a.get("cerca") or "", a.get("parte"), MASSIMO_TESTO)
     if a.get("cerca") and "non c'è scritto «" in detto[len(testa):len(testa) + 60]:
-        detto += pc_pagina.dentro_ogni_prodotto(_vista(m))
+        detto += _dove_puo_stare(m, dati, a.get("parole") or ())
     return {"ok": True, "testo": detto}
 
 
@@ -1869,7 +1909,7 @@ def _azione(nome: str, m: dict, a: dict) -> dict:
     if nome == "elementi":
         cookie = _niente_cookie(m)
         pronti = [*([cookie] if cookie else []), *(_detto_scarico(s) for s in list(_STATO["cdp"].scaricati.values()) if s["stato"] != "inProgress" and not s.get("detto"))]
-        return {"ok": True, "testo": _elenco(m, str(a.get("cerca") or ""), note=f"({'; '.join(pronti)})" if pronti else "")}
+        return {"ok": True, "testo": _elenco(m, str(a.get("cerca") or ""), note=f"({'; '.join(pronti)})" if pronti else "", parole=a.get("parole") or ())}
     if nome == "guarda":
         return _guarda(m)
     if nome in _GESTI:

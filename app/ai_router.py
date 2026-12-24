@@ -79,7 +79,7 @@ from .istruzioni import (  # noqa: F401
     guida_jack,
 )
 from .richieste_leggere import (  # noqa: F401
-    ARGOMENTI_NON_LEGGIBILI, GIRI_IN_PIU, MAX_GIRI_AZIONI, NOTA_GIRI_FINITI, RISULTATI_INTERI, RISULTATO_ACCORCIATO,
+    ARGOMENTI_NON_LEGGIBILI, GIRI_IN_PIU, MAX_GIRI_AZIONI, NOTA_FERMATO, NOTA_GIRI_FINITI, RISULTATI_INTERI, RISULTATO_ACCORCIATO,
     STRUMENTI_PER_RISERVE, _ACCORCIATO_PER_RISERVE, _ESITO_NON_FATTO, _FORMA, _INTENTI_STRUMENTI,
     _ISTRUZIONI_MAX_RISERVE, _MESSAGGI_PER_RISERVE, _NOTA_ALTRI_STRUMENTI, _NOTA_POCHI_STRUMENTI,
     _PARAGRAFI_ACCESSORI, _PAROLE_CORTE_VUOTE, _RE_PAROLA_STRUMENTO, _RISERVE_LEGGERE, _SOLO_GUARDA,
@@ -3283,7 +3283,7 @@ async def chat_completion(
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
         "campo": campo, "dillo": dillo, "accanto": certi, "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
-        "conv_protetta": conv_protetta, "privata": privata,
+        "conv_protetta": conv_protetta, "privata": privata, "comincia": time.time(),
         "vocale": vocale,
         "progetto_codice": progetto_codice,
         "luogo_pc": luogo_pc if not vocale else None,
@@ -3775,7 +3775,7 @@ async def _prosegui(stato: dict) -> dict:
         usa_tools = stato["giri"] < stato["max_giri"] and not giri_a_vuoto.basta(stato)
         if not usa_tools and (_azioni_riuscite(stato) or giri_a_vuoto.basta(stato)) and not stato.get("nota_giri_finiti"):
             stato["nota_giri_finiti"] = True
-            messages.append({"role": "user", "content": NOTA_GIRI_FINITI})
+            messages.append({"role": "user", "content": NOTA_FERMATO if stato.get("schermo_fermato") else NOTA_GIRI_FINITI})
         _alleggerisci(messages)
         data = await _chiama_con_riserve(messages, stato["model"], tools=giri_a_vuoto.per_il_passo(stato, stato["tools"]) if usa_tools else None)
         msg = data["choices"][0]["message"]
@@ -4482,6 +4482,8 @@ async def _esegui_file(stato: dict, nome: str, argomenti: dict) -> str:
         if azione == "comprimi" and lavoro_pc.niente_zip(estranei.chiesto(stato)):
             return ("NON FATTO: l'utente non ha chiesto uno zip, e uno zip in piu' e' solo disordine. Per mettere i file in una cartella: azione «sposta» (o «copia») con «in». "
                     "Se il file deve uscire da un programma («esporta», «salva con nome»), si fa in quel programma, non da qui.")
+        if lavoro_pc.di_testa_sua(azione, estranei.chiesto(stato)):   # solo i file nati facendo questo lavoro: quelli dell'utente restano dove sono
+            a["nati_da"] = round(time.time() - stato["comincia"] + 3) if stato.get("comincia") else 60
         if azione == "rinomina" and (ordine := lavoro_pc.in_ordine(estranei.chiesto(stato))):
             a["ordina"] = ordine
         firma = json.dumps([azione, a.get("file"), a.get("cartella"), a.get("in")], ensure_ascii=False, default=str)
@@ -4814,9 +4816,7 @@ _ANCHE_MANDANO = ({"alt", "s"}, {"cmd", "d"}, {"command", "d"}, {"ctrl", "invio"
 _TIPO_ELEMENTO = re.compile(r"^\s*(?:\d+\.\s*)?(?:pulsante|campo di testo|area di testo|link|voce di elenco|voce di menu|"
                             r"voce|scheda|casella|scelta|menu a tendina|cursore|riga|testo)\s*:\s*", re.I)
 _FINE_STRADA = re.compile(r"^.*\s[>›→]\s*")
-# Uguale a pc_schermo.SITO (il server non carica quel file: serve mouse e tastiera).
-_SITO = re.compile(r"(?i)^(https?://|www\.)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|it|org|net|eu|io|app|dev|co|ai|me|tv|"
-                   r"info|gov|edu|uk|de|fr|es|ch)(/\S*)?$")
+_SITO = pc_pagina.SITO
 _RIGA_SCHERMO = re.compile(r"^\s*-\s*\[(\d+),(\d+)\]\s*(.+)$", re.M)
 
 
@@ -5306,6 +5306,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         aperto = await _esegui_browser(stato, pc, "pc_browser_apri", {"url": cosa, "mano": 1, "spiegazione": argomenti.get("spiegazione") or ""}, modo)
         return aperto if aperto.startswith(("Errore", "FERMATO")) else ("Aperto nel browser di Jack, dove si lavora dentro la pagina senza mouse: vai avanti con pc_browser_clicca, "
                                                                         "pc_browser_scrivi e pc_passi (dove = browser).\n" + aperto)
+    if nome in ("pc_clicca", "pc_trascina") and stato.get("comincia") and not stato.get("punti_visti") and not lavoro_pc.punto_detto(argomenti, estranei.chiesto(stato)):
+        return lavoro_pc.ALLA_CIECA
     tasti = " ".join(str(argomenti.get("tasti") or "").lower().split())
     # Il campo dove scrivere e' detto in questa chiamata: col numero, o in una fila di gesti anche col solo nome.
     nel_campo = bool(argomenti.get("numero") or argomenti.get("serie") and argomenti.get("nome"))
@@ -5317,9 +5319,11 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     a = {k: v for k, v in argomenti.items() if k in ("x", "y", "tasto", "doppio", "testo", "invio", "tasti", "direzione",
                                                      "quantita", "cerca", "numero", "nome", "cosa", "spiegazione",
                                                      "porta_davanti", "profilo", "browser", "sostituisci", "punti",
-                                                     "dettaglio", "schermo", "zona", "mi_aspetto", "serie", "sparisce", "secondi", "affianca", "metti")}
+                                                     "dettaglio", "schermo", "zona", "mi_aspetto", "serie", "sparisce", "secondi", "affianca", "metti", "acceso")}
     if permesso:
         a["comando_ok"] = True  # l'utente ha gia' detto di si' a questo gesto: il PC non si ferma a richiederlo
+    if nome in ("pc_scrivi_testo", "pc_clicca_elemento", "pc_premi_tasti") and (dove := lavoro_pc.cartella_chiesta(estranei.chiesto(stato))):
+        a["cartella"] = dove   # se davanti c'e' «Salva con nome», il file va li'
     attesa = ATTESA_SCHERMO if nome != "pc_aspetta" else passi_pc.secondi(argomenti) + 40
     if nome == "pc_disegna_foto":
         foto = await argini.in_corsia("foto", _foto_da_disegnare, stato, argomenti.get("foto"))
@@ -5437,7 +5441,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
         if davanti:
             stato["finestra_vista"] = davanti
         descrizione = await _descrivi_schermo(esito, str(argomenti.get("domanda") or ""), stato=stato)
-        stato["ultimo_schermo"] = descrizione
+        stato["ultimo_schermo"], stato["punti_visti"] = descrizione, True
         return descrizione
     testo = _senza_foto(str(esito.get("testo") or "Comando arrivato al PC, che non ha detto altro: se conta, controlla."))
     if nome in ("pc_disegna_foto", "pc_disegna_testo") and esito.get("foto"):
@@ -5459,7 +5463,9 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if (esito.get("riscontro") or {}).get("a_vuoto") and not invio:
         testo = "SENZA EFFETTO. " + testo  # cosi' nel quaderno conta come non riuscito, e Jack non puo' dirlo fatto
     if "SCRITTE SULLO SCHERMO" in testo:  # i punti da cliccare di adesso: servono a capire cosa si sta per premere («Invia»)
-        stato["ultimo_schermo"] = testo
+        stato["ultimo_schermo"], stato["punti_visti"] = testo, True
+    if "(Il foglio va da " in testo:
+        stato["punti_visti"] = True
     finestra = re.search(r"[Ff]inestra «(.+?)»", testo)  # l'elenco di pc_elementi, o quello che torna dopo un'azione
     if finestra:
         stato["finestra_vista"] = finestra.group(1)
@@ -5657,9 +5663,9 @@ async def _esegui_browser(stato: dict, pc: dict, nome: str, argomenti: dict, mod
             return no
     a = {k: v for k, v in argomenti.items() if k in ("mano", "url", "etichetta", "cerca", "numero", "testo", "invio",
                                                      "sostituisci", "tasti", "direzione", "quantita", "mi_aspetto", "x", "y", "doppio",
-                                                     "parte", "tasto", "serie", "sparisce", "secondi")}
-    if nome in ("pc_browser_apri", "pc_browser_clicca"):   # di una pagina nuova il PC dice prima le righe che parlano di questo (vanno solo al suo computer)
-        a["parole"] = lavoro_pc.parole(stato.get("chiesto") or stato.get("user_message"))
+                                                     "parte", "tasto", "serie", "sparisce", "secondi", "acceso")}
+    if nome in ("pc_browser_apri", "pc_browser_clicca", "pc_browser_elementi", "pc_browser_leggi"):   # di una pagina nuova il PC dice prima le righe che parlano di questo
+        a["parole"] = lavoro_pc.parole(estranei.chiesto(stato))   # (vanno solo al suo computer); dopo un «si', procedi» vale quello che aveva chiesto prima
     if nome in ("pc_browser_clicca", "pc_browser_scrivi") and elemento:
         a["nome"] = elemento
     if file:

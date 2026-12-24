@@ -5,7 +5,7 @@ parole mescolate, cinque minuti in tutto. Un'AI piccola non si accorge di ripete
 - gia_cercata(): la terza ricerca senza nemmeno una parola nuova non parte, e all'AI si dice che i risultati li ha gia';
 - identico(): chi rilegge la stessa cosa e la trova uguale se lo sente dire, e la terza volta gli si dice di cambiare strada o di fermarsi;
 - per_il_passo(): dirlo a un'AI piccola non basta (cercando un comando ha riletto la stessa finestra otto volte): dalla terza volta quello strumento, per un passo, non c'e';
-- basta(): se continua lo stesso, si chiude con quello che si e' visto.
+- basta(): se continua lo stesso, si chiude con quello che si e' visto. E si chiude subito quando l'utente ha fermato Jack sul PC: un'AI piccola provava altri tredici gesti.
 
 Vale per una risposta sola (i conti stanno in «stato»): nel messaggio dopo si ricomincia, perche' intanto le cose cambiano."""
 from __future__ import annotations
@@ -73,5 +73,5 @@ def per_il_passo(stato: dict, tools: list[dict] | None) -> list[dict] | None:
 
 
 def basta(stato: dict) -> bool:
-    """Ha girato a vuoto troppe volte: il prossimo passo e' la risposta all'utente."""
-    return stato.get("sempre_uguale", 0) >= TROPPE
+    """Ha girato a vuoto troppe volte, o l'utente l'ha fermato: il prossimo passo e' la risposta all'utente."""
+    return bool(stato.get("schermo_fermato")) or stato.get("sempre_uguale", 0) >= TROPPE

@@ -201,7 +201,7 @@ def finestre(ridotte: bool = False) -> list[dict]:
     try:
         import pygetwindow
         tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip() and w.visible
-                 and w.title.strip() != "Program Manager"]
+                 and w.title.strip() not in ("Program Manager", "PopupHost")]
     except Exception:  # noqa: BLE001
         return []
     return [{"hwnd": int(w._hWnd), "titolo": w.title.strip(), "exe": _exe(int(w._hWnd))} for w in tutte]

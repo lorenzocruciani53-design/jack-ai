@@ -9,6 +9,7 @@ lingua vogliono dire tutt'altro («Posta», «Poster», «Zahlen») restano fuor
 from __future__ import annotations
 
 import re
+import unicodedata
 
 _FINE = r"(?!\w)"      # finisce la parola (con le scritture indiane «\\b» non funziona)
 _E_BASTA = r"\W*(?:[(（][&_]?\w[)）]\W*)?$"     # e dopo non c'e' piu' niente, tranne la lettera della tastiera: «保存しない(D)», «发送(S)»
@@ -106,6 +107,44 @@ AVVIA_FILE = re.compile(r"(?i)^\W*(?:unisci|monta|configura|prova|test\w*|merge|
                         r"об['’]єднати|підключити|συγχώνευση|birleştir|bağla|yapılandır|結合|マウント|構成|合并|装载|配置|合併|掛接|병합|탑재|구성|دمج|تحميل|מיזוג|gabungkan|hợp nhất)" + _FINE)
 # «Invia a», nel menu del tasto destro: e' un sottomenu, non manda niente.
 INVIA_A = re.compile(r"(?i)^\W*(invia a|send to|senden an|envoyer vers|enviar a|enviar para|kopiëren naar|wyślij do|skicka till|send til|lähetä kohteeseen|送る|发送到|傳送到)\W*$")
+
+
+# ------------------------------------------------------------------ lo stesso comando in un'altra lingua
+
+# Chi parla italiano su un computer in inglese dice «Salva», e il pulsante e' «Save». Solo i comandi che hanno tutti i programmi; mandare e pagare restano fuori.
+_STESSE = tuple(frozenset(g.split("|")) for g in (
+    "file|datei|fichier|archivo|ficheiro|arquivo|archivio", "modifica|edit|bearbeiten|edition|modifier|editar|edicion", "visualizza|vista|view|ansicht|affichage|ver|visualizar|exibir",
+    "inserisci|insert|einfugen|insertion|inserer|insertar|inserir", "strumenti|tools|extras|outils|herramientas|ferramentas", "aiuto|help|hilfe|aide|ayuda|ajuda",
+    "nuovo|new|neu|nouveau|nuevo|novo", "apri|open|offnen|ouvrir|abrir", "salva|save|speichern|enregistrer|guardar|salvar",
+    "salva con nome|save as|speichern unter|enregistrer sous|guardar como|salvar como", "stampa|print|drucken|imprimer|imprimir",
+    "esporta|export|exportieren|exporter|exportar", "importa|import|importieren|importer|importar", "annulla|cancel|abbrechen|annuler|cancelar",
+    "si|yes|ja|oui|sim", "no|nein|non|nao", "chiudi|close|schliessen|fermer|cerrar|fechar", "esci|exit|quit|beenden|quitter|salir|sair",
+    "avanti|next|weiter|suivant|siguiente|seguinte|avancar", "indietro|back|previous|zuruck|retour|precedent|atras|anterior|voltar",
+    "fine|finish|fertig stellen|terminer|finalizar|concluir", "applica|apply|ubernehmen|appliquer|aplicar", "elimina|delete|loschen|supprimer|eliminar|excluir|apagar",
+    "rinomina|rename|umbenennen|renommer|cambiar nombre|renomear|mudar o nome", "copia|copy|kopieren|copier|copiar", "incolla|paste|einfugen|coller|pegar|colar",
+    "taglia|cut|ausschneiden|couper|cortar|recortar", "cerca|trova|search|find|suchen|rechercher|buscar|procurar|pesquisar", "sostituisci|replace|ersetzen|remplacer|reemplazar|substituir",
+    "impostazioni|opzioni|preferenze|settings|options|preferences|einstellungen|optionen|parametres|configuracion|ajustes|opciones|configuracoes|definicoes|opcoes",
+    "proprieta|properties|eigenschaften|proprietes|propiedades|propriedades", "aggiungi|add|hinzufugen|ajouter|anadir|agregar|adicionar",
+    "rimuovi|remove|entfernen|retirer|quitar|remover", "nuova cartella|new folder|neuer ordner|nouveau dossier|nueva carpeta|nova pasta",
+    "stampante|printer|drucker|imprimante|impresora|impressora", "copie|copies|number of copies|numero di copie|kopien|exemplare|copias",
+    "seleziona tutto|select all|alles auswahlen|tout selectionner|seleccionar todo|selecionar tudo", "condividi|share|teilen|partager|compartir|partilhar|compartilhar",
+    "aggiorna|refresh|update|aktualisieren|actualiser|actualizar|atualizar", "scarica|download|herunterladen|telecharger|descargar|baixar|transferir",
+    "nome|name|nom|nombre", "nome file|file name|dateiname|nom du fichier|nombre|nombre de archivo|nome do arquivo|nome do ficheiro",
+    "continua|continue|fortfahren|continuer|continuar", "riprova|retry|try again|wiederholen|reessayer|reintentar|tentar novamente",
+    "ignora|salta|ignore|skip|ignorieren|ignorer|omitir|ignorar", "attiva|enable|turn on|aktivieren|activer|activar|ativar",
+    "disattiva|disable|turn off|deaktivieren|desactiver|desactivar|desativar"))
+
+
+def netto(nome) -> str:
+    """«&Salva con nome...» -> «salva con nome»: senza accenti, puntini e la lettera della tastiera."""
+    t = unicodedata.normalize("NFKD", str(nome or "").replace("&", "").replace("ß", "ss").lower())
+    return " ".join(re.sub(r"[^\w\s]", " ", "".join(c for c in t if not unicodedata.combining(c))).split())
+
+
+def altre_lingue(nome) -> frozenset[str]:
+    """Come si chiama lo stesso comando nelle altre lingue. Vuoto = non e' uno di quelli che hanno tutti i programmi."""
+    n = netto(nome)
+    return frozenset().union(*(g for g in _STESSE if n in g)) - {n}
 
 
 def pulsante(prima: str, tutte: tuple, attaccate: str) -> re.Pattern:

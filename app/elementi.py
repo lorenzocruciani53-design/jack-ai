@@ -360,10 +360,12 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
     elementi, visti = [{**e, "su": True} for e in antichi], {(e["t"], e["n"]) for e in antichi if e["t"] == "MenuItem"}
     for i, e in enumerate(trovati):
         if isinstance(e, dict):
+            sue = []
             try:
-                elementi += elenchi_grandi.righe(e)
+                sue = elenchi_grandi.righe(e)
             except Exception as exc:  # noqa: BLE001 - quell'elenco non risponde: il resto della finestra si legge lo stesso
                 print(f"[elenchi] {e['tipo']} di {e['quante']} righe non letto: {type(exc).__name__}: {exc}")
+            elementi += sue or (a_vista.elenco(e["z"]) if davanti and not nascosti else [])
             continue
         r = e.CachedBoundingRectangle
         if r.right - r.left < 4 or r.bottom - r.top < 4 or len(elementi) >= limite:
@@ -380,6 +382,8 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
         if tipo == "Button" and chi_e in _DI_FINESTRA and z[1] < cima + 90 or tipo == "MenuItem" and z[2] - z[0] <= 48 and any(
                 q[0] - 60 <= z[0] and q[1] - 6 <= z[1] <= q[3] for q in pezzi["TitleBar"]):
             segni["cornice"] = _DI_FINESTRA.get(chi_e, "menu")  # riduci, ingrandisci, chiudi: ci sono, ma non si propongono
+        elif tipo == "Button" and not chi_e and any(_nella_barra(z, q) for q in pezzi["TitleBar"]):
+            segni["cornice"] = "?"   # gli ultimi Windows non dicono piu' il codice: si capisce da dove stanno
         if chi_e == "UIGroupButton":   # Esplora file: la freccina di «Oggi», «Ieri»
             continue
         testa = tipo in _INTESTAZIONI or tipo == "SplitButton" and chi_e.startswith(("HeaderItem", "System."))
@@ -421,6 +425,7 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
         elementi.append({"n": nome, "t": tipo, "x": (r.left + r.right) // 2, "y": (r.top + r.bottom) // 2, "z": z,
                          "p": password, "v": valore, "c": cursore, "s": _stato(e, tipo), **segni, **({"su": True} if i < sopra else {}),
                          **({"l": True} if legge else {}), **({"f": True} if fisso else {})})
+    _chi_e_chi(elementi, radice.CurrentBoundingRectangle)
     from . import dove_app
     try:  # i campi data di Windows non dicono di essere campi: si cercano a parte
         elementi = campi_data.al_loro_posto(elementi, campi_data.trova(finestra))
@@ -436,6 +441,24 @@ def _interroga(altri: tuple = (), limite: int = 600, finestra: int | None = None
             if e["t"] in ("Edit", "ComboBox") and e.get("z") and tabelle._dentro(di_file["z"], e["z"], 6) and e["z"][3] - e["z"][1] < 80:
                 e["nome_file"], di_file["detto"] = di_file["campo"], e["n"]
     return a_vista.aggiungi(_al_modo_vecchio(dati))
+
+
+def _nella_barra(z: tuple, barra: tuple) -> bool:
+    """Sta dentro la barra del titolo? Quella vera di Windows ci mette solo i suoi pulsanti (24/12/2026: da Windows 11 24H2 non hanno piu' un codice, e una finestra che
+    diceva soltanto «Minimize, Maximize, Close» sembrava dire qualcosa: Jack non la guardava piu' nell'immagine)."""
+    return barra[0] - 2 <= z[0] and z[2] <= barra[2] + 8 and barra[1] - 8 <= z[1] and z[3] <= barra[3] + 8
+
+
+def _chi_e_chi(elementi: list[dict], finestra) -> None:
+    """I pulsanti della cornice senza codice, dal posto che hanno: chiudi e' sempre quello all'angolo, poi ingrandisci e riduci."""
+    senza = sorted((e for e in elementi if e.get("cornice") == "?"), key=lambda e: e["x"])
+    if not senza:
+        return
+    a_destra = senza[0]["x"] + senza[-1]["x"] > finestra.left + finestra.right
+    for e, nome in zip(reversed(senza) if a_destra else senza, ("chiudi", "ingrandisci", "riduci")):
+        e["cornice"] = nome
+    for e in senza:
+        e["cornice"] = "menu" if e["cornice"] == "?" else e["cornice"]
 
 
 def _colonne_vere(teste: list[dict]) -> list[dict]:
@@ -934,7 +957,8 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
         scelto = ultimi[int(numero) - 1] if int(numero) >= 1 else None
     except (IndexError, TypeError, ValueError):
         scelto = None
-    if not scelto or piano(scelto["n"])[:80] != nome and not tabelle.si_chiama(scelto, nome):
+    # Il numero senza il nome basta: e' quello dell'elenco che Jack ha appena avuto, e qui sotto si controlla che quella cosa ci sia ancora, li' e con quel nome.
+    if not scelto or nome and piano(scelto["n"])[:80] != nome and not tabelle.si_chiama(scelto, nome):
         # Numero sbagliato (o le coordinate al posto del numero) ma nome chiaro: si usa l'unico con quel nome.
         uguali = [e for e in ultimi if nome and piano(e["n"])[:80] == nome] or [e for e in ultimi if tabelle.si_chiama(e, nome)]
         if not uguali and len(nome) >= 3:
@@ -957,6 +981,13 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
             break
         time.sleep(0.2)
         letto = None
+    if nome and not trovati and letto and not scrivere and (vero := finestra_file.il_pulsante(letto["di_file"], nome) if letto.get("di_file") else ""):
+        trovati = [e for e in letto["elementi"] if e["t"] in ("Button", "SplitButton") and piano(e["n"]) == piano(vero)][:1]
+    if nome and not trovati and letto:   # «Stampa» su un computer in inglese e' «Print»
+        altri = parole_pc.altre_lingue(nome)
+        trovati = [e for e in letto["elementi"] if e["t"] in TIPI and (e["t"] in _CAMPI) is scrivere and e["t"] != "Text" and not e.get("cornice") and parole_pc.netto(e["n"]) in altri]
+    if len(trovati) == 1 and letto:
+        return _acceso(trovati[0], letto)
     if nome and not trovati and letto and letto.get("di_file"):
         raise Errore(finestra_file.non_c_e(letto["di_file"], nome))
     if nome and not trovati and letto and any(e.get("riga") for e in letto["elementi"]) and tabelle.porta_in_vista(letto.get("hwnd") or 0, nome):

@@ -588,8 +588,26 @@ def _stona(quali: list[Path], a: dict) -> None:
                          "c'entra rifai senza; se non sei sicuro leggilo con pc_file_leggi; se invece va bene cosi', ripeti la stessa identica chiamata.")
 
 
+def _quando_nato(p: Path) -> float:
+    st = p.stat()
+    return max(st.st_mtime, st.st_ctime)   # un file copiato o scaricato si porta dietro la data dell'originale: conta anche quando e' arrivato qui
+
+
+def _solo_i_nuovi(quali: list[Path], a: dict) -> None:
+    """L'utente non ha chiesto di mettere a posto i file: si toccano solo quelli nati facendo questo lavoro («nati_da» secondi fa)."""
+    if not a.get("nati_da"):
+        return
+    prima = time.time() - float(a["nati_da"])
+    vecchi = [p for p in quali if _quando_nato(p) < prima]
+    if vecchi:
+        raise Errore(f"Non ho toccato niente: l'utente non ha chiesto di spostare i suoi file o di cambiargli nome, e {_elenco([p.name for p in vecchi], 4)} c'era{'no' if len(vecchi) > 1 else ''} "
+                     f"gia'. Lascia{'li' if len(vecchi) > 1 else 'lo'} dov'e', e vai avanti con quello che ha chiesto: per aprire, stampare o allegare un file basta dire dove sta.")
+
+
 def sposta(a: dict, copia: bool = False) -> dict:
     quali = _quali(a, cambiare=not copia)
+    if not copia:
+        _solo_i_nuovi(quali, a)
     dove = cartella(a.get("in"), creare=True)
     for p in quali:
         if p == dove or p in dove.parents:
@@ -660,6 +678,7 @@ def rinomina(a: dict) -> dict:
     """Uno o tanti. «Sardegna {n}» = lo stesso nome coi numeri, nell'ordine detto (per data: dalla piu' vecchia). L'ordine lo mette sempre questo codice, anche quando Jack ha
     gia' scritto i nomi uno per uno: guardando le date cinque foto su cinque erano rinominate, e due coppie scambiate (24/12/2026)."""
     quali = _quali({**a, "solo_file": True}, cambiare=True)
+    _solo_i_nuovi(quali, a)
     nomi = a.get("nomi")
     nomi = [nomi] if isinstance(nomi, str) else [str(x) for x in nomi or []]
     uno_per_tutti = len(nomi) == 1 and (len(quali) > 1 or "{n}" in nomi[0])

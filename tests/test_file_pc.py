@@ -155,6 +155,31 @@ ver(not fai(azione="annulla")["ok"], "e quello lo si riprende da li'")
 r = fai(azione="crea_cartella", **{"in": "Desktop/Lavoro/2026"})
 ver(r["ok"] and (S / "Lavoro" / "2026").is_dir(), "una cartella nuova, anche due una dentro l'altra", r)
 
+# ---- prima di toccare un file che non c'entra lo si fa notare, una volta
+P3 = [S / n for n in ("Fattura luglio.pdf", "Fattura agosto.pdf", "Fattura Enel.pdf", "manuale lavatrice.pdf")]
+try:
+    F._stona(P3, {"chiesto": ["sposta", "le", "fatture"]})
+    ver(False, "il manuale in mezzo alle fatture")
+except F.Errore as exc:
+    ver("manuale lavatrice" in str(exc) and "Enel" not in str(exc) and "Non ho toccato niente" in str(exc), "il manuale in mezzo alle fatture si nota prima", exc)
+ver(F._stona(P3[:3], {"chiesto": ["fatture"]}) is None and F._stona(P3, {"chiesto": ["manuale", "fatture"]}) is None and F._stona(P3, {}) is None, "se le ha nominate tutte, o non si sa, si va avanti")
+
+# ---- l'utente ha chiesto di stampare, non di spostare: i suoi file restano dove sono, quelli nati adesso si possono mettere a posto
+(D / "gatto di ieri.jpg").write_bytes(b"x")
+vecchio = time.time() - 86400
+os.utime(D / "gatto di ieri.jpg", (vecchio, vecchio))
+nascita, F._quando_nato = getattr(F, "_quando_nato", None), lambda p: vecchio if "di ieri" in p.name else time.time()
+r = fai(azione="sposta", file=["gatto di ieri.jpg"], cartella="Download", **{"in": "Desktop"}, nati_da=60)
+ver(not r["ok"] and "non ha chiesto di spostare" in r["errore"] and (D / "gatto di ieri.jpg").exists(), "un file che c'era gia' non si sposta se nessuno l'ha chiesto", r)
+r = fai(azione="rinomina", file=["gatto di ieri.jpg"], cartella="Download", nomi=["micio"], nati_da=60)
+ver(not r["ok"] and (D / "gatto di ieri.jpg").exists(), "e non cambia nome", r)
+r = fai(azione="copia", file=["gatto di ieri.jpg"], cartella="Download", **{"in": "Desktop"}, nati_da=60)
+ver(r["ok"] and (S / "gatto di ieri.jpg").exists() and (D / "gatto di ieri.jpg").exists(), "copiarlo si', non toglie niente", r)
+(DOC / "elenco.csv").write_text("a;b")
+r = fai(azione="sposta", file=["elenco.csv"], cartella="Documenti", **{"in": "Desktop"}, nati_da=60)
+ver(r["ok"] and (S / "elenco.csv").exists(), "il file appena salvato nel posto sbagliato si puo' spostare", r)
+F._quando_nato = nascita
+
 # ---- per pc_apri
 for detto, p in (("Download", D), ("cartella Immagini", IMM), ("la cartella Foto vacanze", V), ("Fatture sul desktop", S / "Fatture"), ("gatto.jpg nei Download", D / "gatto.jpg")):
     ver(F.da_aprire(detto) == str(p), f"«{detto}» si apre", F.da_aprire(detto))
@@ -162,6 +187,10 @@ ver(not F.da_aprire("calcolatrice") and not F.da_aprire("foto di Mario") and not
 chat = insieme.ADESSO.set(insieme.Chi("altra"))
 ver(not fai(azione="annulla")["ok"], "un'altra chat non disfa le cose di questa")
 insieme.ADESSO.reset(chat)
+file(DOC / "Casa" / "Contratto Verdolini 2026.pdf")
+aperto, simili = F.forse("contratto verdolini 2026")
+ver(aperto.endswith("Contratto Verdolini 2026.pdf") and not simili, "un nome che non e' un programma: e' un suo file, e si apre", (aperto, simili))
+ver(F.forse("Photoshop 2027") == ("", "") and F.forse("ab") == ("", ""), "quello che non c'e' da nessuna parte non c'e'", F.forse("Photoshop 2027"))
 inizio = time.time()
 for i in range(1500):
     file(DOC / "tanti" / f"d{i % 30}" / f"nota {i}.txt")

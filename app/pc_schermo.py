@@ -30,7 +30,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import avvisi, campi_data, cornice, file_pc, finestra_file, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, posto, programmi, ricordo, riscontro, sistema, tastiera, turno_schermo
+from . import avvisi, campi_data, cornice, file_pc, finestra_file, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, pc_pagina, posto, programmi, ricordo, riscontro, sistema, tastiera, turno_schermo
 from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
@@ -40,8 +40,7 @@ WINDOWS = os.name == "nt"
 PROGRAMMI = (".exe", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".com", ".scr", ".lnk", ".jar", ".reg",
              ".command", ".sh", ".pkg")  # gli ultimi: script e installazioni del Mac
 # Un sito, anche senza https:// davanti: web.whatsapp.com non e' un programma «.com».
-SITO = re.compile(r"(?i)^(https?://|www\.)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|it|org|net|eu|io|app|dev|co|ai|me|tv|"
-                  r"info|gov|edu|uk|de|fr|es|ch)(/\S*)?$")
+SITO = pc_pagina.SITO
 _BROWSER = {"chrome": (r"Google\Chrome", "chrome.exe"), "edge": (r"Microsoft\Edge", "msedge.exe")}
 
 
@@ -63,16 +62,22 @@ def disponibile() -> bool:
         return False
 
 
+_FINTE = ("Program Manager", "PopupHost")   # finestre di Windows che nessuno vede
+
+
 def _pg(failsafe: bool = True):
     if mac.altrove():  # sul Mac le stesse funzioni, fatte con Quartz (tasti e scorciatoie del Mac)
         m = mac.Mano(failsafe)
+        mano.lascia_l_angolo()
         m._controlla()  # subito: permesso Accessibilita' e stop d'emergenza, prima di muovere il cursore
         return m
     try:
         import pyautogui
     except Exception as exc:  # noqa: BLE001
         raise ErroreSchermo("Su questo PC manca il componente per mouse e tastiera: aggiorna Jack.") from exc
-    pyautogui.FAILSAFE = failsafe  # per Jack: mouse nell'angolo in alto a sinistra = stop
+    pyautogui.FAILSAFE = failsafe  # per Jack: mouse in un angolo dello schermo = stop
+    pyautogui.FAILSAFE_POINTS = mano._angoli()   # quelli di adesso: lui li guarda solo quando parte, e lo schermo puo' cambiare
+    mano.lascia_l_angolo()
     pyautogui.PAUSE = 0.06
     pyautogui.MINIMUM_SLEEP = 0.01
     return pyautogui
@@ -204,7 +209,7 @@ def finestre_aperte() -> list[str]:
         return []
     visti, out = set(), []
     for t in titoli:
-        if t not in visti and t not in ("Program Manager",):
+        if t not in visti and t not in _FINTE:
             visti.add(t)
             out.append(("» " if t == nome_attiva else "") + t)
     return out[:25]
@@ -267,7 +272,7 @@ def finestre(a: dict) -> str:
     try:
         import pygetwindow
         tutte = [w for w in pygetwindow.getAllWindows() if w.title and w.title.strip()
-                 and w.title.strip() != "Program Manager" and w.visible]
+                 and w.title.strip() not in _FINTE and w.visible]
     except Exception as exc:  # noqa: BLE001
         raise ErroreSchermo("Non riesco a leggere le finestre aperte: usa pc_guarda_schermo.") from exc
     if cerca:
@@ -713,7 +718,7 @@ def _punto_jack(x, y) -> tuple[int, int]:
         raise ErroreSchermo("Quel punto è fuori dallo schermo: rifai pc_guarda_schermo e usa le sue coordinate.")
     if not _su_uno_schermo(sx + xr, sy + yr):
         raise ErroreSchermo("Lo schermo di quella foto non c'è più (staccato o cambiato): rifai pc_guarda_schermo.")
-    return sx + xr, sy + yr
+    return mano.mai_in_angolo(sx + xr, sy + yr)
 
 
 def dove_disegnare(dati: dict) -> str:
@@ -780,7 +785,6 @@ def clicca(a: dict) -> str:
 
 def _si_puo(e: dict, detto: str) -> None:
     """Mandare solo se Jack ha detto il nome vero del pulsante, che e' quello che il server controlla e fa confermare. (Pagare mai: pc_guardia.)"""
-    from . import pc_pagina
     if e["t"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem") or parole_pc.INVIA_A.match(e["n"]):  # e' un sottomenu
         return
     nome = e.get("frase") or e["n"]   # letto nell'immagine: conta tutta la frase, non solo la parola cercata («richiesta» in «Invia richiesta»)
@@ -791,6 +795,25 @@ def _si_puo(e: dict, detto: str) -> None:
     if pc_pagina.MANDA.search(nome) and not pc_pagina.MANDA.search(detto):
         raise ErroreSchermo(f"NON CLICCATO: quel pulsante manda qualcosa («{nome[:60]}»). Rifallo col suo nome intero e con «manda_a» (a chi): "
                             "l'app chiede la conferma all'utente.")
+
+
+class _GiaCosi(ErroreSchermo):
+    """Quello che si voleva scegliere e' gia' scelto: non c'e' niente da cliccare."""
+
+
+def _gia_scelto(nome, letti: list[dict]) -> str:
+    """«Clicca «Microsoft Print to PDF»», che e' quello che la tendina «Stampante» ha gia' dentro: un clic la aprirebbe soltanto. "" = no."""
+    from . import elementi, tabelle
+    voluto = tabelle.piatto(elementi._nome_pulito(nome))
+    sue = [e for e in letti if len(voluto) > 2 and e["t"] == "ComboBox" and e.get("v") and tabelle.piatto(e["v"]) == voluto]
+    return f"«{sue[0]['v'][:60]}» e' gia' scelto in «{sue[0]['n'][:50]}»: non c'era niente da cliccare." if len(sue) == 1 else ""
+
+
+def _di_un_altro(scritta: dict, nome, letti: list[dict]) -> bool:
+    """«File» letto dentro «File name:», che e' il nome di un campo: non e' il menu File (24/12/2026: Jack ci cliccava, e non succedeva niente)."""
+    from . import elementi, tabelle
+    voluto, frase = tabelle.piatto(elementi._nome_pulito(nome)), tabelle.piatto(scritta.get("frase"))
+    return bool(frase) and frase != voluto and any(tabelle.piatto(e["n"]) == frase for e in letti)
 
 
 ACCANTO_NIENTE = ("questa finestra non dice quali campi ha, e accanto a quella scritta non ne vedo uno chiaro. Clicca il punto del campo con pc_clicca, poi scrivi "
@@ -810,8 +833,10 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
             try:
                 scritta = elementi.elemento(a.get("numero"), str(a.get("nome") or ""), dati, "" if poco and scrivere else str(a.get("serie") or ""), scrivere)
             except elementi.Errore as exc:
+                if not scrivere and (gia := _gia_scelto(a.get("nome"), letti)):
+                    raise _GiaCosi(gia) from exc
                 scritta = None if poco or isinstance(exc, (elementi.Tanti, elementi.Spento)) else _scritta(a.get("nome"), scrivere)
-                if not scritta:
+                if not scritta or _di_un_altro(scritta, a.get("nome"), letti):
                     raise ErroreSchermo(ACCANTO_NIENTE if poco and scrivere else str(exc)) from exc
         e.update(scritta)
         if scrivere and (e.get("testa") or e.get("cornice")):
@@ -877,21 +902,79 @@ def _dal_menu(a: dict, via: list[str]) -> str:
     return f"Scelto «{' > '.join(via)}»." + _dopo(4.0)
 
 
+_APERTI: dict[str, dict] = {}   # chat -> quale clic ha fatto comparire quali voci: un menu che intanto si e' chiuso si riapre da li'
+
+
+def _segna_aperto(e: dict, prima: dict | None) -> None:
+    """Dopo un clic su «File»: le voci di menu comparse vengono da li'."""
+    ora = riscontro.ultimo_letto() or {}
+    c_erano = {(x["t"], x["n"]) for x in (prima or {}).get("elementi") or []}
+    nuove = {x["n"] for x in ora.get("elementi") or [] if x["t"] in ("MenuItem", "ListItem") and x["n"] and (x["t"], x["n"]) not in c_erano}
+    if len(_APERTI) > 50:
+        _APERTI.clear()
+    if nuove and e.get("n") and not e.get("img"):
+        _APERTI[insieme.chat_adesso() or ""] = {"da": e["n"], "voci": nuove, "hwnd": ora.get("hwnd"), "quando": time.time()}
+
+
+def _riapri(a: dict) -> bool:
+    """La voce chiesta stava in un menu aperto un attimo fa, e il menu si e' chiuso (24/12/2026: in Paint fra «File» e «Stampa»): lo si riapre."""
+    from . import elementi
+    aperto, voluto = _APERTI.get(insieme.chat_adesso() or ""), elementi._nome_pulito(a.get("nome"))
+    if a.get("_riaperto") or not aperto or not voluto or voluto not in aperto["voci"] or time.time() - aperto["quando"] > 300 or posto._davanti() != aperto["hwnd"]:
+        return False
+    try:
+        clicca_elemento({"nome": aperto["da"], "_riaperto": True, "comando_ok": a.get("comando_ok")})
+    except (ErroreSchermo, pc_guardia.Vietato, pc_guardia.Permesso):
+        return False
+    return True
+
+
 def clicca_elemento(a: dict) -> str:
     pg, via = _pg(), menu.strada(a.get("nome")) if not a.get("numero") else []
     if via:
         return _dal_menu(a, via)
-    e, x, y = _porta_su(a)
+    try:
+        e, x, y = _porta_su(a)
+    except _GiaCosi as gia:
+        return str(gia) + _dopo(1.0)
+    except ErroreSchermo as exc:
+        from . import elementi
+        if isinstance(exc.__cause__, (elementi.Spento, elementi.Tanti)) or not _riapri(a):   # grigia, o ce n'e' piu' d'una: il menu e' aperto
+            raise
+        a.update(numero=None, _riaperto=True)   # proprio questo: chi ha chiamato ci guarda dentro che cosa si e' cliccato
+        e, x, y = _porta_su(a)
+    if isinstance(a.get("acceso"), bool) and acceso(e) is a["acceso"]:   # «spunta la newsletter», e la spunta c'e' gia': un clic la toglierebbe
+        return f"«{e['n'][:50]}»: era gia' cosi' ({e['s'].split(', ')[0]}), non l'ho toccato." + _dopo(1.0)
     if _bottone(a.get("tasto")) == "left":
         pc_guardia.premi(posto._davanti(), e, a, bool(a.get("doppio")))
     else:
         pc_guardia.clicca(x, y, a, _bottone(a.get("tasto")))
+    era, dove = riscontro.ultimo_letto(), ""
+    if a.get("cartella") and WINDOWS and not mac.altrove() and e["t"] in ("Button", "SplitButton") and finestra_file.il_pulsante({"ok": "si"}, e["n"]):
+        a["_nome_scritto"], dove = finestra_file.dove_chiesto(posto._davanti(), str(a["cartella"]))   # sta per confermare «Salva con nome»
     riscontro.prima()
     pg.click(x, y, clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
     mano.mio()
     riscontro.posa(0.4)
+    dopo = _dopo(4.0)
+    _segna_aperto(e, era)
     return (f"Cliccato «{(e['n'] or 'campo senza nome')[:50]}»" + (", letto nell'immagine: qui i pulsanti non dicono il loro nome" if e.get("img") else "")
-            + "." + _dopo(4.0))
+            + "." + dove + dopo)
+
+
+def acceso(e: dict) -> bool | None:
+    """Una casella spuntata, una scelta fatta. None = non e' una di quelle, o non dice com'e'."""
+    stati = str(e.get("s") or "").split(", ")
+    si, no = {"CheckBox": ("spuntata", "non spuntata"), "RadioButton": ("scelta", "non scelta")}.get(e.get("t"), ("", ""))
+    return True if si and si in stati else False if no and no in stati else None
+
+
+def _scelta_detta(testo: str) -> dict | None:
+    """«Scegli «Azienda» in «Tipo cliente»»: Tipo non e' un campo, ma Azienda e' una delle scelte che si vedono."""
+    from . import tabelle
+    voluto = tabelle.piatto(testo)
+    sue = [e for e in (riscontro.ultimo_letto() or {}).get("elementi") or [] if voluto and e["t"] in ("RadioButton", "CheckBox") and tabelle.piatto(e["n"]) == voluto]
+    return sue[0] if len(sue) == 1 else None
 
 
 def _suo(e: dict) -> dict | None:
@@ -949,12 +1032,13 @@ _CHIUDONO = ("clicca", "clicca_elemento", "premi_tasti", "scrivi_testo")   # i g
 
 def _nome_e_conferma(nome: str, a: dict, salva: dict) -> tuple[str, bool]:
     """(il nome scritto con questo gesto, ha confermato?) per finestra_file.dopo."""
+    scritto = str(a.get("_nome_scritto") or "")
     if nome == "scrivi_testo":
-        return (_percorso_vero(str(a.get("testo") or "")) if a.get("testo") else ""), bool(a.get("invio"))
+        return scritto or str(a.get("testo") or ""), bool(a.get("invio"))
     if nome == "premi_tasti":
-        return "", str(a.get("tasti") or "").strip().lower() in ("invio", "enter", "return")
+        return scritto, str(a.get("tasti") or "").strip().lower() in ("invio", "enter", "return")
     e = a.get("_elemento") or {}
-    return "", bool(salva["ok"]) and _piatto(e.get("n")) == _piatto(salva["ok"])
+    return scritto, bool(salva["ok"]) and _piatto(e.get("n")) == _piatto(salva["ok"])
 
 
 _POI_UN_AVVISO = ("apri", "finestre", "clicca", "clicca_elemento", "premi_tasti", "scrivi_testo")
@@ -1076,6 +1160,10 @@ def _da_scrivere(testo) -> str:
     return "".join(c for c in testo if c in "\n\t" or unicodedata.category(c) != "Cc")
 
 
+def _solo_clic(a: dict, nome: str, voluto: bool) -> dict:
+    return {**{k: v for k, v in a.items() if k in ("numero", "serie", "comando_ok", "titolo")}, "nome": nome, "acceso": voluto}
+
+
 def scrivi_testo(a: dict) -> str:
     pg = _pg()
     testo = _da_scrivere(a.get("testo"))
@@ -1086,15 +1174,20 @@ def scrivi_testo(a: dict) -> str:
     if len(testo) > MAX_TESTO:
         raise ErroreSchermo("Testo troppo lungo da scrivere a mano (massimo 5000 caratteri): per i file usa scrivi_file.")
     from . import elementi
-    campo, com_erano, nel_nome = None, None, 0
+    campo, com_erano, nel_nome, dove = None, None, 0, ""
     if a.get("numero") or str(a.get("nome") or "").strip():  # prima il clic nel campo: qui, senza un altro giro
         try:
             campo, x, y = _porta_su(a, scrivere=True)
+            if campo["t"] in ("RadioButton", "CheckBox") and testo:   # «si'» in una casella vuol dire spuntarla, non batterci dei tasti
+                sua = _scelta_detta(testo) if pc_pagina.si_o_no(testo) is None else None   # «Azienda» scritto nella casella «Privato»: la scelta giusta e' Azienda
+                return clicca_elemento(_solo_clic(a if not sua else {**a, "numero": None}, (sua or campo)["n"], pc_pagina.si_o_no(testo) is not False))
         except ErroreSchermo as exc:
+            if testo and (sua := _scelta_detta(testo)):
+                return clicca_elemento(_solo_clic({**a, "numero": None}, sua["n"], True))
             raise ErroreSchermo(f"non ho potuto cliccare il campo «{elementi._nome_pulito(a.get('nome'))[:60]}», niente e' stato scritto: {exc}") from exc
         riscontro.prima()
         nel_nome = campo.get("nome_file") or 0
-        testo = _percorso_vero(testo) if nel_nome else testo
+        testo, dove = _percorso_vero(testo, a) if nel_nome else (testo, "")
         vicino = _da_vicino(campo) if campo.get("img") else None
         if testo and campo["t"] == "Edit" and campo.get("v") and not campo.get("data"):  # «3 novembre 2026» dove c'e' «__/__/____»
             testo, com_era = campi_data.come_nel_campo(campo["v"], testo), testo
@@ -1140,7 +1233,7 @@ def scrivi_testo(a: dict) -> str:
         riscontro.posa(0.35)
         return fatto + "." + _dopo(2.0)
     if testo and not campo and WINDOWS and not mac.altrove() and tastiera.vera(pg) and (nel_nome := finestra_file.col_cursore(davanti)):
-        testo = _percorso_vero(testo)   # la finestra «Salva con nome» si apre col cursore gia' li'
+        testo, dove = _percorso_vero(testo, a)   # la finestra «Salva con nome» si apre col cursore gia' li'
     if testo and not sostituisci and (nel_nome or pc_guardia.da_capo(davanti)):  # nel nome del file ce n'e' gia' uno proposto
         sostituisci, a = True, {**a, "sostituisci": True}
     pc_guardia.scrivi(davanti, testo, a)
@@ -1187,19 +1280,23 @@ def scrivi_testo(a: dict) -> str:
         pg.press("enter")
         mano.mio()
     riscontro.posa(0.35)
-    esito = (f"Scritto ({len(testo)} caratteri) e premuto Invio." + _dopo(3.0) if invio else
-             f"Scritto ({len(testo)} caratteri)." + (" L'Invio non l'ho premuto: l'«=» ha gia' fatto il conto." if gia_uguale else "")
+    esito = (f"Scritto ({len(testo)} caratteri) e premuto Invio." + dove + _dopo(3.0) if invio else
+             f"Scritto ({len(testo)} caratteri)." + dove + (" L'Invio non l'ho premuto: l'«=» ha gia' fatto il conto." if gia_uguale else "")
              + elementi.dopo_azione(1.0, scritto=testo))
     tastiera.rimetti(com_erano)
     return esito + (_nel_campo(campo, testo) if campo and testo and not invio else "")
 
 
-def _percorso_vero(testo: str) -> str:
-    """Nel nome del file: «Desktop/fatture.csv» e' il percorso intero."""
+def _percorso_vero(testo: str, a: dict) -> tuple[str, str]:
+    """Nel nome del file: «Desktop/fatture.csv» e' il percorso intero, e un nome solo va dove ha detto l'utente. (che cosa scrivere, che cosa dirne)"""
+    if not testo:
+        return testo, ""
+    d = finestra_file.guarda(posto._davanti()) or {"apre": True}
     try:
-        return finestra_file.vero(testo)
+        a["_nome_scritto"], detto = finestra_file.al_suo_posto(d, testo, str(a.get("cartella") or ""))
     except finestra_file.Errore as exc:
         raise ErroreSchermo(f"Non ho scritto niente: {exc}") from exc
+    return a["_nome_scritto"], detto
 
 
 def _calcolatrice(finestra: int) -> bool:
@@ -1311,6 +1408,9 @@ def premi_tasti(a: dict) -> str:
     posto.pronto(tastiera=True, ovunque=_di_tutto_il_pc(reali))
     _si_lascia_usare(posto._davanti())
     pc_guardia.tasti(posto._davanti(), reali, a)
+    dove = ""
+    if a.get("cartella") and reali == ["enter"] and WINDOWS and not mac.altrove():
+        a["_nome_scritto"], dove = finestra_file.dove_chiesto(posto._davanti(), str(a["cartella"]))   # l'Invio conferma «Salva con nome»
     riscontro.prima()
     premuti = pg.hotkey(*reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
     if set(reali) == {"ctrl", "a"}:
@@ -1318,7 +1418,7 @@ def premi_tasti(a: dict) -> str:
     mano.mio()
     riscontro.posa()
     fatti = mac.descrivi(premuti) if mac.SU_MAC and premuti else "+".join(reali)
-    return f"Premuto {fatti}." + _dopo(3.0)
+    return f"Premuto {fatti}." + dove + _dopo(3.0)
 
 
 def scorri(a: dict) -> str:

@@ -175,14 +175,91 @@ except finestra_file.Errore as exc:
     ver("crea_cartella" in str(exc), "una cartella che non c'e' si dice prima di scrivere", exc)
 if os.name == "nt":
     vede, finestra_file._si_vede, attesa, finestra_file.ATTESA = finestra_file._si_vede, lambda h: False, finestra_file.ATTESA, 0.3
+    time.sleep(0.12)
     era = {**D, "quando": time.time()}
     ver("non c'e' ancora" in finestra_file.dopo(era, str(cartella / "nuovo.csv"), True), "confermato e il file non c'e': si dice")
     ver(finestra_file.dopo(era, str(cartella / "nuovo.csv"), False) == "", "annullato: niente da dire")
     (cartella / "nuovo.csv").write_text("a;b")
     ver("SALVATO: «nuovo.csv» c'e', in Desktop" in finestra_file.dopo(era, str(cartella / "nuovo.csv"), True), "il file c'e': si dice, col posto")
     ver("SALVATO: «nuovo.csv»" in finestra_file.dopo(era, str(cartella / "nuovo"), True), "anche se l'estensione l'ha messa il programma")
+    altrove = pathlib.Path(tempfile.mkdtemp()).resolve()
+    file_pc._VERE = {"desktop": cartella, "documenti": altrove}
+    (cartella / "fatture dicembre.csv").write_text("di ieri")
+    vero_quando = finestra_file._quando
+    finestra_file._quando = lambda p: (x[0] - 86400, x[1]) if (x := vero_quando(p)) and p.name == "fatture dicembre.csv" else x
+    time.sleep(0.12)
+    era = {**D, "cartella": str(altrove), "quando": time.time()}
+    detto = finestra_file.dopo(era, str(cartella / "fatture dicembre.csv"), True)
+    ver("e' ancora quello di prima" in detto and "non dirlo fatto" in detto, "col nome giusto c'era gia' un file, e non e' cambiato: non e' salvato", detto)
+    (altrove / "elenco.csv").write_text("a;b")
+    detto = finestra_file.dopo(era, str(cartella / "fatture dicembre.csv"), True)
+    ver("ha salvato «elenco.csv» in Documenti, non «fatture dicembre.csv» in Desktop" in detto, "il programma ha salvato altrove e con un altro nome: si dice dove", detto)
+    file_pc._VERE, finestra_file._quando = {"desktop": cartella}, vero_quando
     finestra_file._si_vede, finestra_file.ATTESA = vede, attesa
+# ---- «salvalo sul desktop», e la finestra e' aperta su Documenti: ci pensa il codice
+documenti = pathlib.Path(tempfile.mkdtemp()).resolve()
+file_pc._VERE = {"desktop": cartella, "documenti": documenti}
+SU_DOC = {**D, "cartella": str(documenti), "detta": "Documenti", "nome": "elenco.csv", "ok": "Save", "no": "Cancel"}
+scritto, detto = finestra_file.al_suo_posto(SU_DOC, "fatture dicembre", "Desktop")
+ver(scritto == str(cartella / "fatture dicembre") and "era su «Documenti»" in detto and "«Desktop»" in detto, "la finestra mostra Documenti e l'utente ha detto Desktop: percorso intero", (scritto, detto))
+ver(finestra_file.al_suo_posto({**SU_DOC, "cartella": str(cartella)}, "fatture", "Desktop") == ("fatture", ""), "se e' gia' quella giusta, solo il nome")
+ver(finestra_file.al_suo_posto({**SU_DOC, "cartella": str(cartella / "Fatture")}, "fatture", "Desktop") == ("fatture", ""), "o una cartella li' dentro, dove Jack e' andato apposta")
+ver(finestra_file.al_suo_posto(SU_DOC, "Desktop/Fatture/x.csv", "Documenti") == (str(cartella / "Fatture" / "x.csv"), ""), "quello che scrive intero Jack vale di piu'")
+ver(finestra_file.al_suo_posto(SU_DOC, "fatture", "") == ("fatture", "") and finestra_file.al_suo_posto({**SU_DOC, "apre": True}, "fatture", "Desktop") == ("fatture", ""), "se non l'ha detto, o si apre invece di salvare: com'e'")
+guarda, metti, messi = finestra_file.guarda, finestra_file.metti, []
+finestra_file.guarda, finestra_file.metti = (lambda h: dict(SU_DOC)), (lambda campo, t: messi.append((campo, t)) or True)
+ver(finestra_file.dove_chiesto(7, "Desktop")[0] == str(cartella / "elenco.csv") and messi == [(99, str(cartella / "elenco.csv"))], "anche confermando il nome proposto dal programma", messi)
+ver(finestra_file.dove_chiesto(7, "Documenti") == ("", "") and finestra_file.dove_chiesto(7, "") == ("", "") and len(messi) == 1, "e non si tocca niente se va gia' bene")
+finestra_file.guarda, finestra_file.metti = guarda, metti
 file_pc._VERE = vere
+ver([finestra_file.il_pulsante(SU_DOC, n) for n in ("Salva", "Conferma", "OK", "Speichern", "Annulla", "Abbrechen", "Nuova cartella", "Paga")] == ["Save"] * 4 + ["Cancel"] * 2 + [""] * 2,
+    "«Salva» su un computer in inglese e' «Save»")
+inglese = [*CORNICE, Voce("Edit", "File name:", (120, 560, 700, 580), "1001", "elenco.csv"), Voce("Button", "Save", (900, 640, 980, 666), "1"), Voce("Button", "Cancel", (1000, 640, 1080, 666), "2")]
+dati, _t = leggi("Save As", inglese, di_file=dict(SU_DOC))
+ver(elementi.elemento(None, "Salva", dati)["n"] == "Save" and elementi.elemento(None, "Annulla", dati)["n"] == "Cancel", "e si clicca quello")
+
+# ---- lo stesso comando in un'altra lingua
+def voce(n, t="Button", x=10, **altro):
+    return {"n": n, "t": t, "x": x, "y": 50, "z": (0, 0, 1, 1), "p": False, "v": "", "s": "", "c": False, **altro}
+
+
+def trova(nome, *voci, scrivere=False, numero=None):
+    elementi._elenco()[:] = []
+    try:
+        return elementi.elemento(numero, nome, {"elementi": list(voci), "finestra": "x"}, scrivere=scrivere)["n"]
+    except elementi.Errore as exc:
+        return exc
+
+
+ver(trova("Stampa", voce("Print\tCtrl+P".split("\t")[0]), voce("Page setup")) == "Print" and trova("Salva con nome", voce("Save"), voce("Save as...")) == "Save as..." and trova("Datei", voce("File", "MenuItem")) == "File",
+    "«Stampa» e' «Print», «Datei» e' «File»")
+ver(isinstance(trova("Stampa", voce("Print preview"), voce("Close")), Exception) and isinstance(trova("Invia", voce("Send")), Exception) and isinstance(trova("Paga", voce("Pay")), Exception),
+    "solo il comando uguale; mandare e pagare no")
+ver(trova("Annulla", voce("Annulla"), voce("Cancel", x=90)) == "Annulla", "se c'e' quello detto, vale quello")
+ver(isinstance(trova("Chiudi", voce("Close", cornice="chiudi"), voce("Page")), Exception), "la X della finestra non e' il pulsante «Chiudi»")
+
+# ---- il numero senza il nome, e quello che e' gia' scelto
+elementi._elenco()[:] = [voce("Nome", "Edit"), voce("Avanti", x=90)]
+ver(elementi.elemento(2, "", {"elementi": [voce("Nome", "Edit"), voce("Avanti", x=90)], "finestra": "x"})["n"] == "Avanti", "il numero da solo basta, se quella cosa c'e' ancora")
+elementi._elenco()[:] = [voce("Nome", "Edit"), voce("Avanti", x=90)]
+try:
+    elementi.elemento(2, "", {"elementi": [voce("Fine", x=90)], "finestra": "x"})
+    ver(False, "un numero di una finestra che e' cambiata")
+except elementi.Errore as exc:
+    ver("cambiata" in str(exc), "ma non se la finestra e' cambiata", exc)
+from app import pc_schermo
+STAMPA = [voce("Printer", "ComboBox", v="Microsoft Print to PDF"), voce("Print"), voce("File name:", "Edit")]
+ver("gia' scelto in «Printer»" in pc_schermo._gia_scelto("Microsoft Print to PDF", STAMPA) and pc_schermo._gia_scelto("HP LaserJet", STAMPA) == "", "una stampante gia' scelta non si riclicca")
+ver(pc_schermo._di_un_altro({"frase": "File name:"}, "File", STAMPA) and not pc_schermo._di_un_altro({"frase": "File"}, "File", STAMPA), "«File» dentro «File name:» non e' il menu File")
+ver([pc_schermo.acceso(voce("x", t, s=s)) for t, s in (("CheckBox", "spuntata"), ("CheckBox", "non spuntata"), ("RadioButton", "scelta"), ("RadioButton", "non scelta, spento"), ("Button", ""), ("CheckBox", ""))]
+    == [True, False, True, False, None, None], "una casella: spuntata, no, o non lo dice")
+
+# ---- la barra del titolo senza codici (Windows 11 24H2): riduci, ingrandisci e chiudi si riconoscono dal posto
+NUOVA = [Voce("TitleBar", "", (128, 107, 864, 135)), Voce("Button", "Minimize", (725, 105, 772, 135)), Voce("Button", "Maximize", (772, 105, 818, 135)), Voce("Button", "Close", (818, 105, 865, 135))]
+dati, testo = leggi("Magazzino 3.1", NUOVA, cerca="close")
+ver([e.get("cornice") for e in sorted(dati["elementi"], key=lambda e: e["x"])] == ["riduci", "ingrandisci", "chiudi"] and a_vista.tace(dati), "la cornice si riconosce anche senza codici, e si capisce che la finestra non dice altro", dati["elementi"])
+dati, testo = leggi("Con un pulsante", [*NUOVA, Voce("Button", "Registra", (300, 400, 420, 440))])
+ver("pulsante: Registra" in testo and "Close" not in testo and not a_vista.tace(dati), "un pulsante della finestra resta un pulsante", testo)
 
 # ---- lo stesso nome due volte: subito quali sono
 elementi._elenco()[:] = []
@@ -223,6 +300,12 @@ try:
         viste = {e["n"]: e for e in a_vista.voci(img, 1000, 500)}
         ver(viste.get("Codice articolo", {}).get("t") == "Edit" and viste["Codice articolo"]["v"] == "FLT-2040" and 1220 <= viste["Codice articolo"]["x"] <= 1540, "un campo letto guardando, col suo nome e il suo contenuto", viste)
         ver(viste.get("Quantita", {}).get("v") == "36" and viste.get("Scaffale", {}).get("v") in ("B7", ""), "anche le parole di due lettere (o dice che non si leggono)", viste.get("Scaffale"))
+        from app import foto as macchina
+        vera, macchina.prendi = macchina.prendi, lambda x, y, w, h: img.crop((x, y, x + w, y + h))
+        sue = a_vista.elenco((0, 50, 210, 200))
+        macchina.prendi = vera
+        ver([e["n"] for e in sue] == ["Codice articolo", "Quantita", "Scaffale"] and all(e["t"] == "ListItem" and 50 < e["y"] < 200 and 30 < e["x"] < 160 for e in sue),
+            "un elenco che non sa dire le sue righe si legge guardandolo", sue)
         ver(viste.get("Registra carico", {}).get("t") == "Button" and viste.get("Stampa etichetta", {}).get("t") == "Button", "i pulsanti sono pulsanti", viste)
 except StopIteration:
     print("--   qui non c'e' un carattere da usare")
@@ -231,8 +314,12 @@ letto = {"finestra": "Magazzino", "elementi": [{"n": "Scaffale", "t": "Edit", "x
 ver("li ho letti guardando" in elementi.formatta(letto), "a Jack si dice come usare quei campi")
 
 # ------------------------------------------------------------------ i campi data
+prima_il_mese, campi_data._prima_il_mese = campi_data._prima_il_mese, lambda *a: False   # come su un computer italiano, anche se questo non lo e'
 ver(campi_data.come_nel_campo("__/__/____", "3 novembre 2026") == "03/11/2026", "«3 novembre 2026» dove c'e' «__/__/____»", campi_data.come_nel_campo("__/__/____", "3 novembre 2026"))
 ver(campi_data.come_nel_campo("ciao", "3 novembre 2026") == "3 novembre 2026", "in un campo qualunque resta com'e'")
+campi_data._prima_il_mese = lambda *a: True
+ver(campi_data.come_nel_campo("__/__/____", "3 novembre 2026") == "11/03/2026", "e su uno americano prima il mese", campi_data.come_nel_campo("__/__/____", "3 novembre 2026"))
+campi_data._prima_il_mese = prima_il_mese
 ver(campi_data.trova(0) == [], "senza finestra, niente campi")
 
 # ------------------------------------------------------------------ rinominare in ordine

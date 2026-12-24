@@ -195,6 +195,51 @@ def niente_zip(chiesto) -> bool:
     return isinstance(chiesto, str) and bool(_ALTRO_CHE_ZIP.search(chiesto)) and not _ZIP.search(chiesto)
 
 
+# Un gesto in un punto dello schermo che Jack non ha ancora visto (24/12/2026: «Apri Paint e disegna una casa», e il primo gesto era un trascinamento da 0,0, con Paint chiuso).
+ALLA_CIECA = ("NON FATTO: in questa risposta non hai ancora visto lo schermo, quindi quei punti non vengono da nessuna parte. Se il programma non e' aperto aprilo con pc_apri. Per i pulsanti e i "
+              "campi usa pc_elementi e pc_clicca_elemento (numero e nome); i punti li da' pc_guarda_schermo, e per il foglio di un programma da disegno li dice pc_apri.")
+
+
+def punto_detto(argomenti: dict, chiesto) -> bool:
+    """Le coordinate le ha date l'utente («clicca in 640, 360»)."""
+    punti = [(argomenti.get("x"), argomenti.get("y"))] if argomenti.get("x") is not None else [p for p in argomenti.get("punti") or [] if isinstance(p, (list, tuple)) and len(p) > 1]
+    detti = set(re.findall(r"\d+", str(chiesto or "")))
+    return bool(punti) and all(str(v).split(".")[0] in detti for p in punti[:2] for v in p[:2])
+
+
+# Mettere a posto i file: spostarli o cambiargli nome si fa se l'ha chiesto. (24/12/2026: per stampare una foto dei Download Jack l'aveva spostata sul Desktop.)
+_SPOSTA = re.compile(r"\bspost|\bmett|\bmess[aoie]\b|\bmuov|\bport(?:a|al[aoie]|ami|are)\b|\btrasfer|\briordin|\bordin[ae]\b|\bin ordine|\bsistem|\borganizz|\barchivi|\braccogli|\braggrupp|\bsepar|\bdivid|\bsmist|\bpuli|"
+                     r"\briunisc|\b(?:una|nuova|crea\w*(?: la)?) (?:nuova )?cartell|\bmove\b|\bput\b|\bsort|\borgani[sz]e|\btidy|\bgroup|\bclean|\bgather|\bseparate|\b(?:a|new) (?:new )?folder|\btransfer|"
+                     r"\bmuev|\bmover|\bpon(?:er|lo|los|la|las)?\b|\bcoloc|\borden|\bagrup|\bjunt|\buna (?:nueva )?carpeta|\bd[ée]plac|\bmet(?:s|tre)\b|\brang|\btrie|\bregroup|\bun (?:nouveau )?dossier|"
+                     r"\bverschieb|\bsortier|\br[äa]um|\bleg(?:e|en)?\b|\bordne|\bgruppier|\bein(?:en)? (?:neuen )?ordner|\bmov[ae]\b|\barrum|\buma (?:nova )?pasta\b", _I)
+_RINOMINA = re.compile(r"\brinomin|\bnome\b|\bnomi\b|\bchiam|\bnumer|\brenam|\bnames?\b|\bcall\b|\bumbenenn|\brenomm|\brenombr|\brenome|\bnommer?\b|\bnombre|\bllam", _I)
+
+
+def di_testa_sua(azione: str, chiesto) -> bool:
+    """Spostare o rinominare file quando ha chiesto un'altra cosa (stampare, esportare, aprire) e di questo non parla. In una lingua che qui non si riconosce non si sa: si fa."""
+    if not isinstance(chiesto, str) or azione not in ("sposta", "rinomina"):
+        return False
+    return bool(_ALTRO_CHE_ZIP.search(chiesto) or _USO.search(chiesto)) and not (_SPOSTA if azione == "sposta" else _RINOMINA).search(chiesto) and not (azione == "rinomina" and _SPOSTA.search(chiesto))
+
+
+# Dove vuole che finisca il file che un programma sta per salvare: «salvalo sul desktop», «export it to my documents».
+_CARTELLE = (("Desktop", r"desktop|scrivania|escritorio|schreibtisch|bureau|[áa]rea de trabalho|ambiente de trabalho"), ("Documenti", r"documenti|documents|documentos|dokumente"),
+             ("Download", r"downloads?|scaricati|descargas|t[ée]l[ée]chargements|transfer[êe]ncias"), ("Immagini", r"immagini|pictures|im[áa]genes|imagens|bilder|images"),
+             ("Musica", r"musica|music|m[úu]sica|musik|musique"), ("Video", r"cartella video|videos"))
+_SALVA_LI = re.compile(r"\b(?:salv|esport|mett|scaric|cre[ao]|fa(?:mmi|i|lo)\b|registr|save|export|put\b|store\b|download|guardar|gu[áa]rdal|guarda(?=[^.!?\n;]{0,140}?\ben )|speicher|enregistr|exporter\b|exportier|leg(?:e|en)?\b)\w*"
+                       r"(?P<in_mezzo>[^.!?\n;]{0,140}?)\b(?:sul(?:la)?|nel(?:la|le)?|nei|negli|in|su|dentro|on|to|into|en|no|na|nos|nas|auf|im|sur|dans)\s+(?:(?:la|il|i|le|the|my|mio|mia|miei|el|los|mis?|dem|den|die|meine[mn]?|"
+                       r"le|les|mon|mes|meus?|cartella|folder|ordner|carpeta|dossier|pasta)\s+){0,3}(?P<dove>" + "|".join(come for _n, come in _CARTELLE) + r")\b", _I)
+_ALTRA_CARTELLA = re.compile(r"\b(?:cartella|sottocartella|folder|subfolder|ordner|carpeta|dossier|pasta)\s+(?!video\b)(?:«|\"|“|')?(?!" + "|".join(come for _n, come in _CARTELLE) + r")\w", _I)
+
+
+def cartella_chiesta(chiesto) -> str:
+    """«Esporta l'elenco e salvalo sul desktop»: "Desktop". "" = non l'ha detto, o ha detto una cartella sua (allora decide l'AI, che la scrive intera)."""
+    if not isinstance(chiesto, str) or _ALTRA_CARTELLA.search(chiesto):
+        return ""
+    dette = {next(n for n, come in _CARTELLE if re.fullmatch(come, m["dove"], _I)) for m in _SALVA_LI.finditer(chiesto[:3000])}
+    return dette.pop() if len(dette) == 1 else ""
+
+
 _FA_NEL_SITO = re.compile(r"\b(?:prenot|compr|acquist|ordin|cerc|trov|compil|riempi|iscriv|registr|legg|confront|controll|scegli|selezion|scaric|quant|dimmi|dammi|guarda (?:se|quanto|quando|che)|mett\w* "
                           r"(?:nel|in|il|la|le|lo|i|gli|un|una)|book|buy|find|search|fill|compare|check|how much)\w*", _I)
 _NEL_SUO = re.compile(r"\b(?:chrome|edge|firefox|safari|opera|brave|vivaldi|(?:mio|suo|solito) browser|mio account|mio profilo|fammi vedere|mostra(?:mi|melo|mela)?|sullo schermo|davanti)\b", _I)

@@ -403,5 +403,24 @@ ver(ai_router._mano_libera(chiamata(5, "pc_browser_clicca", mano=4, numero=1, no
     and ai_router._mano_libera(chiamata(7, "pc_clicca", x=1, y=1)) == "", "invii, file e mouse vero: uno alla volta")
 ai_router._esegui_chiamata = vera
 
+# --- link uguali, nomi copiati, le altre pagine del sito
+L = lambda n, va, **a: {"n": n, "va": va, "h": 20, "t": "link", **a}  # noqa: E731
+casa = "https://sport.example/"
+due = [L("Corsa", casa + "corsa", sotto=True), L("Corsa", casa + "corsa", vista=True)]
+ver(pc_pagina.stessa_meta(due) == [due[1]] and len(pc_pagina.stessa_meta([due[0], L("Corsa", casa + "corsa-donna")])) == 2, "due link uguali per lo stesso posto sono uno, per posti diversi no")
+carte = [{"n": "Aggiungi al carrello", "t": "pulsante", "h": 31, "vista": True, "g": g} for g in ("Lago 43 Tempo libero", "Bosco 41 Trekking", "Bosco 41")]
+ver(pc_pagina.del_gruppo(carte, "Aggiungi al carrello (di: Lago 43 Tempo libero € 59)") == [carte[0]] and pc_pagina.del_gruppo(carte, "Aggiungi al carrello") == carte
+    and pc_pagina.del_gruppo(carte, "Aggiungi al carrello (di: Bosco 41 Trekking)") != [carte[0]], "«(di: …)» dice di quale prodotto", pc_pagina.del_gruppo(carte, "Aggiungi al carrello (di: Bosco 41 Trekking)"))
+ver(len(pc_pagina.ordina(carte)[0]) == 3 and len(pc_pagina.ordina(due)[0]) == 1, "tre pulsanti uguali restano tre (contano i link per lo stesso posto, non le misure)", pc_pagina.ordina(carte))
+nomi = {"Aggiungi al carrello (di: Lago 43": "Aggiungi al carrello", "Corsa → https://sport.example/corsa": "Corsa", "Vento 2 (costa 39,90 €)": "Vento 2", "Mario (rossi)": "Mario (rossi)", "Offerte (di Natale)": "Offerte (di Natale)"}
+ver(all(pc_pagina.nome_pulito(k) == v for k, v in nomi.items()), "un nome copiato con le note di Jack torna quello vero", {k: pc_pagina.nome_pulito(k) for k in nomi})
+sito = {"url": casa, "elementi": [L("Home", casa), L("Trekking", casa + "trekking"), L("Corsa", casa + "corsa"), L("Carrello", casa + "carrello"), L("Facebook", "https://facebook.com/x"), L("Uomo", "https://altro.example/u")]}
+r = pc_pagina.altre_pagine(sito, ["scarpe", "corsa"])
+ver("Le altre: «Corsa», «Trekking»." in r and "apri «Corsa»" in r, "le altre pagine del sito, prima quella che c'entra", r)
+ver(pc_pagina.altre_pagine({"url": casa, "elementi": [L("Home", casa), L("Privacy", casa + "privacy")]}, ["corsa"]) == "", "se non ce ne sono non dice niente")
+ver(pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, True) and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, False)
+    and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "non spuntata"}, True) and not pc_browser._gia_cosi({"t": "pulsante", "n": "Salva", "s": ""}, True)
+    and not pc_browser._gia_cosi({"t": "casella", "n": "Newsletter", "s": "spuntata"}, None), "una casella gia' come la si vuole non si clicca")
+
 print("TUTTO OK" if ok else "QUALCOSA NON VA")
 sys.exit(0 if ok else 1)

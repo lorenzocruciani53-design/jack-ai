@@ -282,7 +282,15 @@ _BASE_JS = r"""(() => {
     }
     let lista = scelti;
     if (cerca) lista = scelti.filter((e) => senza(e.n).includes(cerca) || senza(valore(e.el, e.t)).includes(cerca));
-    // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'.
+    // Dieci pulsanti «Aggiungi al carrello»: accanto a ognuno si dice di che cosa e'. Le parole di pezzi diversi vanno staccate («CorsaTempo libero»).
+    const scritto = (x) => {
+      const giro = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), pezzi = [];
+      for (let q = giro.nextNode(), lungo = 0; q && lungo < 200; q = giro.nextNode()) {
+        const s = piano(q.data), p = q.parentElement;
+        if (s && p && !["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "OPTION"].includes(p.tagName) && siVede(p)) { pezzi.push(s); lungo += s.length + 1; }
+      }
+      return pezzi.join(" ");
+    };
     const gruppi = new Map();
     for (const e of scelti) { const k = e.t + "|" + e.n; gruppi.has(k) ? gruppi.get(k).push(e) : gruppi.set(k, [e]); }
     const attivo = (() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })();
@@ -298,16 +306,16 @@ _BASE_JS = r"""(() => {
       const v = { i: numero(el), t, n, v: valore(el, t), s: stato(el, t), p: el.type === "password", c: el === attivo,
                   x: cx, y: cy, w: r.width, h: r.height, vista };
       const uguali = gruppi.get(t + "|" + n);
-      if (uguali.length > 1 && uguali.length <= 80) {
+      if (uguali.length > 1 && uguali.length <= 80 && !(el.href && uguali.every((u) => u.el.href === el.href))) {
         let scheda = null;
         for (let x = su(el), i = 0; x && i < 12; x = su(x), i++) { if (uguali.some((u) => u !== e && x.contains(u.el))) break; scheda = x; }
-        const s = scheda ? piano(scheda.innerText).replace(n, "").trim() : "";
+        const s = scheda ? piano(scritto(scheda).replace(n, "")) : "";
         if (s) v.g = s.slice(0, 70);
       }
       const c = costa.get(el);
       if (c) v.e = [[...new Set(c.ora)].slice(0, 3).join(" / "), c.prima.length ? "prima " + c.prima[0] : ""].filter(Boolean).join(", ");
       if (el.tagName === "SELECT") v.o = [...el.options].slice(0, 40).map((x) => piano(x.label || x.text)).filter(Boolean);
-      if (cerca && el.href && /^https?:/.test(el.href)) v.u = el.href.slice(0, 200);
+      if (el.href && /^https?:/.test(el.href)) { v.va = el.href.slice(0, 200); if (cerca) v.u = v.va; }
       if (vista && !arriva(b, cx, cy)) { const c = coperchio(cx, cy); if (c && (grande(c) || finestra(c)) && !dentro(c, el)) v.sotto = 1; }
       out.push(v);
     }
@@ -526,7 +534,7 @@ def piano(testo) -> str:
 def nome_pulito(nome) -> str:
     """Il nome come sta nell'elenco, anche se Jack ha copiato lo stato o le note che gli stanno accanto."""
     n = re.sub(r"\s*\[(password|cursore qui|nuovo)\]", "", " ".join(str(nome or "").split()))
-    n = re.sub(r"\s*\((contiene «.*?»|di: .*?|costa .*?|si sceglie tra: .*?)\)", "", n)
+    n = re.sub(r"\s+\((?:di: |costa (?:prima )?(?:[\d€$£]|EUR|CHF)|si sceglie tra: |contiene «).*$", "", re.sub(r"\s*→\s*https?://\S*\s*$", "", n))   # da li' in poi sono note
     n = re.sub(r"\s*\((?:(?:non )?spuntata|a meta'|(?:non )?scelta|aperta?|chiuso|aperto|spento|attivo|obbligatorio|sei qui|fermo|in riproduzione|"
                r"non si scrive|da correggere|una data|data e ora|un orario|un mese|da -?[\d.]+ a -?[\d.]+)[^)]*\)\s*$", "", n)
     return n.replace("(senza nome)", "").strip()
@@ -587,11 +595,72 @@ def firma(e: dict) -> tuple:
     return e.get("t"), e.get("n"), e.get("g") or ""
 
 
+# Come finisce l'indirizzo di un sito: una lista sola, per il server e per il PC. Prima erano tre diverse, e «scarpe-verdolini.shop» passava per un programma (24/12/2026).
+FINALI = ("com|org|net|info|biz|app|dev|io|ai|me|tv|co|shop|store|online|site|cloud|blog|travel|hotel|restaurant|pizza|studio|agency|news|eu|gov|edu|test|"
+          "it|sm|va|uk|ie|de|at|ch|fr|be|lu|nl|es|pt|gr|mt|pl|ro|bg|cz|sk|si|hr|ba|al|hu|dk|se|no|fi|ee|lv|lt|tr|ru|ua|us|ca|mx|br|ar|cl|au|nz|jp|cn|kr|il|ae|za")
+SITO = re.compile(rf"(?i)^(https?://|www\.|localhost\b)|^[a-z0-9-]+(\.[a-z0-9-]+)*\.({FINALI})(:\d{{2,5}})?(/\S*)?$")
+
+_SI = re.compile(r"(?i)^\W*(?:s[iì]|yes|ok|true|vero|on|1|x|spuntat[ao]|spunta|attiv[ao]|attivat[ao]|acces[ao]|scelt[ao]|selezionat[ao]|checked|selected)\W*$")
+_NO = re.compile(r"(?i)^\W*(?:no|false|falso|off|0|non (?:spuntat|attiv|scelt|selezionat)\w*|spent[ao]|disattiv\w*|togli\w*|unchecked|unselected)\W*$")
+
+
+def si_o_no(testo) -> bool | None:
+    """«si'», «attiva», «no», «non spuntata»: quello che si vuole di una casella. None = e' un'altra cosa."""
+    return True if _SI.match(str(testo or "")) else False if _NO.match(str(testo or "")) else None
+
+
+def acceso(e: dict) -> bool | None:
+    """Una casella o una scelta com'e' adesso: True = spuntata (o scelta), False = no, None = non lo dice."""
+    stati = [s.strip() for s in str(e.get("s") or "").split(",")]
+    return True if any(s in ("spuntata", "scelta") for s in stati) else False if any(s in ("non spuntata", "non scelta") for s in stati) else None
+
+
+def stessa_meta(trovati: list[dict]) -> list[dict]:
+    """Due link «Corsa», in cima e in mezzo alla pagina, che portano allo stesso indirizzo: e' lo stesso, si prende quello che si vede. Chiedere «quale?» faceva
+    girare a vuoto un'AI piccola (24/12/2026)."""
+    if len(trovati) > 1 and trovati[0].get("va") and len({(piano(e.get("n")), e.get("va")) for e in trovati}) == 1:
+        return [next((e for e in trovati if e.get("vista") and not e.get("sotto")), trovati[0])]
+    return trovati
+
+
+def del_gruppo(trovati: list[dict], nome) -> list[dict]:
+    """Jack ha copiato anche di che cosa e' («Aggiungi al carrello (di: Lago 43)»): fra tanti uguali e' quello."""
+    m = re.search(r"\(di: (.{3,})", str(nome or ""))
+    detto = piano(m[1]) if m else ""
+    suoi = [e for e in trovati if e.get("g") and (detto.startswith(piano(e["g"])) or piano(e["g"]).startswith(detto.rstrip(" )")))] if detto else []
+    return suoi if len(suoi) == 1 else trovati
+
+
+_NON_UNA_PAGINA = re.compile(r"(?i)\b(?:carrello|cart|basket|accedi|login|log ?in|sign ?in|registrati|privacy|cookies?|termini|condizioni|facebook|instagram|twitter|youtube|tiktok|linkedin|whatsapp|"
+                             r"italiano|english|deutsch|français|español)\b|^\W*(?:home|indietro|avanti|chiudi|x)?\W*$")
+
+
+def altre_pagine(dati: dict, parole=(), quante: int = 8) -> str:
+    """Una cosa cercata in una pagina e non trovata puo' stare in un'altra dello stesso sito: si dice quali ci sono, prima quelle che c'entrano. Un'AI piccola
+    guardava solo la prima pagina, e rispondeva che il sito non ha le scarpe da corsa con «Corsa» li' davanti (24/12/2026)."""
+    qui = str(dati.get("url") or "").split("#")[0].rstrip("/")
+    casa = re.sub(r"^https?://(?:www\.)?", "", qui).split("/")[0]
+    radici = [piano(p)[:max(4, len(p) - 2)] for p in parole if len(str(p)) > 3]
+    voci: dict[str, tuple] = {}
+    for e in dati.get("elementi") or []:
+        nome, dove = " ".join(str(e.get("n") or "").split()), str(e.get("va") or "").split("#")[0].rstrip("/")
+        if e.get("t") != "link" or not 2 <= len(nome) <= 40 or not dove or dove == qui or re.sub(r"^https?://(?:www\.)?", "", dove).split("/")[0] != casa or _NON_UNA_PAGINA.search(nome):
+            continue
+        voci.setdefault(dove, (not any(r in piano(nome) or r in piano(dove[len("https://") + len(casa):]) for r in radici), len(voci), nome))
+    if not voci:
+        return ""
+    in_fila = sorted(voci.values())[:quante]
+    return (f"\n(Questa e' una pagina sola del sito. Le altre: {', '.join(f'«{n}»' for _s, _i, n in in_fila)}. Prima di dire che una cosa non c'e' apri "
+            f"{'«' + in_fila[0][2] + '»' if not in_fila[0][0] else 'quella dove puo\' stare'} con pc_browser_clicca e guarda li'.)")
+
+
 def ordina(elementi: list[dict], nuovi: set | None = None, massimo: int = MASSIMO_ELEMENTI) -> tuple[list[dict], int]:
     """Quelli da mostrare, dall'alto in basso: prima la finestrella che sta davanti, poi cio' che si vede, poi piu' giu' nella pagina. Cio' che sta sotto una finestrella
     si lascia fuori; cio' che e' appena comparso c'e' sempre. Ritorna (elenco, quanti ne restano fuori)."""
     sopra = [e for e in elementi if not e.get("sotto")] or elementi
     sopra = sorted(sopra, key=lambda e: (not e.get("d"), not e.get("vista"), e.get("y", 0)))
+    visti: set = set()   # lo stesso link due volte (in cima e nel testo) si mostra una volta
+    sopra = [e for e in sopra if not e.get("va") or not e.get("n") or (chi := (e.get("t"), piano(e["n"]), e["va"])) not in visti and not visti.add(chi)]
     scelti = sopra[:massimo]
     if nuovi:
         presenti = {id(e) for e in scelti}

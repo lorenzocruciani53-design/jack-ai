@@ -85,6 +85,16 @@ def ferma(st):
 testo, fatte, _st, _d = fila(MODULO, {("pc_browser_scrivi", "Email"): ferma}, dove="browser")
 ver(testo.startswith("FERMATO") and len(fatte) == 2, "«Ferma» ferma tutta la fila", testo)
 
+# --- «scegli» e «spunta»: un clic o una tendina, mai un campo saltato in silenzio (24/12/2026)
+testo, fatte, _st, _d = fila([{"fai": "scegli", "nome": "Azienda"}, {"fai": "spunta", "nome": "Newsletter"}, {"fai": "togli la spunta", "nome": "Privato"}, {"fai": "scegli", "nome": "Citta'", "testo": "Sabaudia"},
+                              {"fai": "seleziona", "testo": "Bonifico"}, {"fai": "spunta", "nome": "Privacy", "testo": "no"}], dove="browser")
+ver([(n, a.get("nome"), a.get("testo"), a.get("acceso")) for n, a in fatte] == [("pc_browser_clicca", "Azienda", None, True), ("pc_browser_clicca", "Newsletter", None, True), ("pc_browser_clicca", "Privato", None, False),
+    ("pc_browser_scrivi", "Citta'", "Sabaudia", None), ("pc_browser_clicca", "Bonifico", None, True), ("pc_browser_clicca", "Privacy", None, False)], "ognuno il suo gesto, e com'e' che la si vuole", fatte)
+ver(testo.startswith("FATTI 6 GESTI SU 6") and "togli la spunta a «Privato»" in testo, "e nell'elenco si legge che cosa ha fatto", testo[:500])
+testo, fatte, _st, _d = fila([{"fai": "scrivi", "nome": "Nome", "testo": "Mario"}, {"fai": "scrivi", "nome": "Note", "testo": ""}, {"fai": "clicca", "nome": "Avanti"}], dove="browser")
+ver(len(fatte) == 2 and "«Note»" in testo and "non c'era niente da scriverci" in testo, "un campo senza niente da scrivere non si tocca, ma lo si dice", testo)
+ver([pc_pagina.si_o_no(t) for t in ("sì", "Yes", "attiva", "no", "non spuntata", "Azienda", "", None)] == [True, True, True, False, False, None, None, None], "«sì» e «no» si riconoscono")
+
 # --- quello che manda qualcosa si fa da solo, e poi si puo' fare
 testo, fatte, st, _d = fila([MODULO[0], {"fai": "clicca", "nome": "Invia"}], {("pc_browser_clicca", "Invia"): passi_pc.DA_SOLO}, dove="browser")
 ver("NON MANDATO" in testo and testo.startswith("FERMO AL GESTO 2 DI 2"), "un invio in mezzo alla fila non parte", testo)

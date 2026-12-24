@@ -667,5 +667,69 @@ ver(apre_gmail("firefox", predef="chrome")[0] == ["firefox"], "«aprilo in Firef
 ver(apre_gmail("firefox", predef="chrome", installati=("chrome",))[0] == ["chrome"], "se Firefox non c'e' usa quello che c'e'", apre_gmail("firefox", predef="chrome", installati=("chrome",)))
 ver(apre_gmail(predef="altro")[0] == [""], "un browser che Jack non conosce: lo apre il sistema, nel suo", apre_gmail(predef="altro"))
 
+# --- lo stop d'emergenza e' la freccia in un angolo: ce la porta l'utente, mai Jack
+SPOSTATE = []
+with finto(mano, _angoli=lambda: [(0, 0), (1919, 0), (0, 1079), (1919, 1079)], _cursore=lambda: tuple(SPOSTATE[-1]) if SPOSTATE else (0, 0), _sposta=lambda x, y: SPOSTATE.append((x, y)), _sente=lambda: False):
+    ver([mano.mai_in_angolo(*p) for p in ((0, 0), (1919, 1079), (1, 1078), (0, 500), (640, 360))] == [(4, 4), (1915, 1075), (4, 1075), (0, 500), (640, 360)],
+        "un punto nell'angolo diventa quello accanto, gli altri restano", [mano.mai_in_angolo(*p) for p in ((0, 0), (1919, 1079), (1, 1078), (0, 500), (640, 360))])
+    mano.nuova_richiesta()   # la freccia era gia' li' quando l'utente ha chiesto
+    mano.lascia_l_angolo()
+    ver(SPOSTATE == [(4, 4)], "la freccia parcheggiata nell'angolo non ferma Jack: al primo gesto si sposta", SPOSTATE)
+    SPOSTATE.append((0, 0))  # e adesso ce la porta l'utente
+    mano.lascia_l_angolo()
+    ver(SPOSTATE[-1] == (0, 0), "quella che ci arriva dopo e' lo stop vero, e resta")
+    mano._PARCHEGGIATA.clear()
+with finto(S, _FOTO_DI={}, _geometria=lambda: (0, 0, 1280, 720), _scala=lambda _l: 1.0, _su_uno_schermo=lambda *_p: True), finto(mano, _angoli=lambda: [(0, 0), (1279, 0), (0, 719), (1279, 719)]):
+    ver(S._punto_jack(0, 0) == (4, 4) and S._punto_jack(100, 0) == (100, 0) and S._punto_jack(1279, 719) == (1275, 715), "nemmeno trascinando «da 0, 0»")
+
+# --- un menu che si chiude fra due gesti si riapre da solo, una volta
+from app import pc_guardia, tastiera  # noqa: E402
+def el(n, t="Button", x=10, y=10, s=""):  # noqa: E302
+    return {"n": n, "t": t, "x": x, "y": y, "z": (0, 0, 1, 1), "v": "", "p": False, "c": False, "s": s}
+
+
+CHIUSO, APERTO = [el("File", "MenuItem"), el("Vista", "MenuItem", 90)], [el("File", "MenuItem"), el("Vista", "MenuItem", 90), el("Stampa", "MenuItem", 10, 60), el("Salva", "MenuItem", 10, 40)]
+SCENA = {"aperto": False, "clic": []}
+
+
+def porta_su(a, scrivere=False):
+    voci = APERTO if SCENA["aperto"] else CHIUSO
+    e = next((x for x in voci if x["n"] == a.get("nome")), None)
+    if not e:
+        raise S.ErroreSchermo("Numero e nome non corrispondono") from elementi.Errore("x")
+    a["_elemento"] = e
+    return e, e["x"], e["y"]
+
+
+def letto():
+    return {"elementi": APERTO if SCENA["aperto"] else CHIUSO, "hwnd": 7, "finestra": "Paint"}
+
+
+class Dito:
+    def click(self, x, y, **_k):
+        voci = APERTO if SCENA["aperto"] else CHIUSO
+        e = next(v for v in voci if (v["x"], v["y"]) == (x, y))
+        SCENA["clic"].append(e["n"])
+        SCENA["aperto"] = e["n"] == "File"
+
+
+with (finto(S, _pg=lambda: Dito(), _porta_su=porta_su, _dopo=lambda _s: ""), finto(posto, _davanti=lambda: 7), finto(pc_guardia, premi=lambda *_a: None, clicca=lambda *_a: None),
+      finto(riscontro, ultimo_letto=letto, prima=lambda: None, posa=lambda *_a: None), finto(mano, mio=lambda *_a, **_k: None)):
+    S._APERTI.clear()
+    S.clicca_elemento({"nome": "File"})
+    SCENA["aperto"] = False    # il menu si chiude da solo
+    detto = S.clicca_elemento(a := {"nome": "Stampa"})
+    ver(SCENA["clic"] == ["File", "File", "Stampa"] and "Cliccato «Stampa»" in detto and a["_elemento"]["n"] == "Stampa", "«File» si era richiuso: lo riapre e clicca «Stampa»", (SCENA["clic"], detto))
+    SCENA.update(aperto=False, clic=[])
+    try:
+        S.clicca_elemento({"nome": "Esporta"})
+        ver(False, "una voce che in quel menu non c'era")
+    except S.ErroreSchermo:
+        ver(SCENA["clic"] == [], "per una voce che in quel menu non c'era non si apre niente", SCENA["clic"])
+    e = el("Newsletter", "CheckBox", 5, 5, "spuntata")
+    with finto(S, _porta_su=lambda a, scrivere=False: (e, 5, 5)):
+        detto = S.clicca_elemento({"nome": "Newsletter", "acceso": True})
+        ver("era gia' cosi'" in detto and SCENA["clic"] == [], "«spunta la newsletter» che e' gia' spuntata: non si tocca", detto)
+
 print(f"\n{sum(esiti)} su {len(esiti)}")
 sys.exit(0 if all(esiti) else 1)

@@ -231,9 +231,9 @@ def da_errore(servizio: str, modello: str | None, stato: int, testo: str = "", i
     («giorno», «minuto», «troppo_grande», «guasto», «server», «chiave», «foto», «richiesta»). «foto»: nella richiesta ce n'era una."""
     t = (testo or "").lower()
     attesa = _secondi(_intestazione(intestazioni, "retry-after"))
-    if stato >= 500 and (foto or "content safety" in t):
+    if stato >= 500 and foto:
         # NVIDIA controlla le immagini prima di guardarle, e a volte quel controllo e' fermo (24/12/2026): le foto le rifiuta, col testo lo stesso modello
-        # risponde. Metterlo a riposo fermava anche il lavoro sul PC che stava facendo.
+        # risponde. Metterlo a riposo fermava anche il lavoro sul PC che stava facendo. Lo stesso rifiuto senza foto dura un attimo, e li' si richiede subito.
         return "foto"
     if stato == 413 or (stato in (400, 429) and ("too large" in t or "request_too_large" in t or "reduce the length" in t)):
         if modello and dimensione_richiesta:

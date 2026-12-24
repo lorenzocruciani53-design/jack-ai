@@ -293,7 +293,8 @@ def _righe_albero(e: dict, massimo: int) -> list[dict]:
     a, z, out = _antico(e["h"]), e["z"], []
     vero, nodo, n = _metro(e["h"], a)[0], _manda(e["h"], 0x110A, 5), 0                 # TVM_GETNEXTITEM: il primo che si vede, poi quelli dopo
     while nodo and n < massimo:
-        quale = _manda(e["h"], 0x112B, nodo) or 0                                      # TVM_MAPHTREEITEMTOACCID
+        # TVM_MAPHTREEITEMTOACCID; i programmi col vecchio aspetto di Windows non lo conoscono: li' il numero e' il nodo stesso, se ci sta (programmi a 32 bit)
+        quale = _manda(e["h"], 0x112B, nodo) or (nodo if 0 < nodo < 2**31 else nodo - 2**32 if nodo < 2**32 else 0)
         if not quale:
             break
         q = _zona(a, quale, vero)

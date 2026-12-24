@@ -131,5 +131,75 @@ async def prova():
 asyncio.run(prova())
 ver(ai_router._schermo_sottinteso({"chiesto": "Guarda nel gestionale la fattura 118"}, "auto") and not ai_router._schermo_sottinteso({"chiesto": "Guarda nel gestionale la fattura 118"}, "manuale")
     and not ai_router._schermo_sottinteso({"chiesto": "correggi main.py"}, "auto"), "in Auto la richiesta e' gia' il permesso di usare lo schermo")
+
+# ---- quello che in mezzo a un lavoro non serve, o gira a vuoto
+from app import giri_a_vuoto, pc_pagina
+for t in ("sposta le fatture dei Download in Documenti", "rinomina le foto dalla più vecchia", "copia il contratto sul desktop"):
+    ver(lavoro_pc.niente_zip(t), f"nessuno ha chiesto uno zip: {t}")
+for t in ("comprimi la cartella Foto", "fammi un file zip delle fatture", "sposta le fatture e poi zippale", "", None, "zip up the photos"):
+    ver(not lavoro_pc.niente_zip(t), f"lo zip si puo' fare: {t}")
+ver(lavoro_pc.la_vuole_vedere("Apri Wikipedia nel browser e dimmi quanti abitanti ha Sabaudia") and not lavoro_pc.la_vuole_vedere("quanti abitanti ha Sabaudia?")
+    and not lavoro_pc.la_vuole_vedere("apri il sito nel browser, prenota e poi chiudi"), "la pagina che ha chiesto di aprire resta aperta")
+stato = {}
+giri = [giri_a_vuoto.identico(stato, "pc_elementi", {"cerca": "fattura", "spiegazione": str(i)}, "niente") for i in range(4)]
+ver(not giri[0] and "Uguale a prima" in giri[1] and "3a volta" in giri[2] and stato["riposa"] == "pc_elementi", "la stessa domanda con la stessa risposta: prima un avviso, poi basta", giri)
+arnesi = [{"function": {"name": n}} for n in ("pc_elementi", "pc_clicca")]
+ver([t["function"]["name"] for t in giri_a_vuoto.per_il_passo(stato, arnesi)] == ["pc_clicca"] and giri_a_vuoto.per_il_passo(stato, arnesi[:1]) == arnesi[:1], "quello strumento per un giro riposa, ma se e' l'unico resta")
+ver(not giri_a_vuoto.basta(stato), "non si chiude subito")
+for i in range(3):
+    giri_a_vuoto.identico(stato, "pc_elementi", {"cerca": "fattura"}, "niente")
+ver(giri_a_vuoto.basta(stato), "dopo troppi giri uguali si risponde all'utente")
+giri_a_vuoto.identico(stato, "pc_clicca", {"x": 1}, "Fatto.")
+ver(giri_a_vuoto.per_il_passo(stato, arnesi) == arnesi, "un gesto diverso rimette tutto a disposizione")
+stato = {"schermo_fermato": True}
+ver(giri_a_vuoto.basta(stato), "l'utente l'ha fermato: si risponde subito, senza provare altri gesti")
+for t, v in (("Dal gestionale esporta l'elenco delle fatture e salvalo sul desktop col nome «fatture dicembre». Se c'è già, sostituiscilo.", "Desktop"),
+             ("Stampa la foto del gatto che è nei download con la stampante «Microsoft Print to PDF» e salva il PDF sul desktop col nome «gatto».", "Desktop"), ("Esporta l'elenco nei documenti", "Documenti"),
+             ("Export the list and save it to my documents", "Documenti"), ("speichere die Liste auf dem Schreibtisch", "Desktop"), ("enregistre la liste sur le bureau", "Desktop"), ("guárdalo en el escritorio", "Desktop"),
+             ("salva il file nella cartella Lavoro sul desktop", ""), ("Apri il file che è sul desktop", ""), ("guarda sul desktop quante foto ci sono", ""), ("salva la password", ""), (None, ""),
+             ("scarica il pdf nei download e poi mettilo sul desktop", ""), ("Crea sul desktop una cartella «Fatture» e mettici le fatture", "")):
+    ver(lavoro_pc.cartella_chiesta(t) == v, f"dove salvare: {v or 'non detto'} — {t}", lavoro_pc.cartella_chiesta(t))
+for azione, t, v in (("sposta", "Stampa la foto del gatto che è nei download con la stampante", True), ("sposta", "Dal gestionale esporta l'elenco e salvalo sul desktop", True), ("rinomina", "Apri la foto del gatto", True),
+                     ("sposta", "stampa la foto nella cartella download", True), ("sposta", "open the cat picture", True), ("sposta", "Metti le fatture in una cartella", False), ("sposta", "Sistema i download", False),
+                     ("rinomina", "Rinomina le foto", False), ("sposta", "Crea sul desktop una cartella «Fatture»", False), ("sposta", "Zoek mijn foto's uit", False), ("copia", "stampa la foto", False), ("sposta", None, False)):
+    ver(lavoro_pc.di_testa_sua(azione, t) is v, f"{azione}: {'nessuno l' + chr(39) + 'ha chiesto' if v else 'si puo' + chr(39)} — {t}")
+ver(lavoro_pc.punto_detto({"x": 640, "y": 360}, "clicca in 640, 360") and not lavoro_pc.punto_detto({"x": 640, "y": 360}, "clicca su Salva") and not lavoro_pc.punto_detto({"punti": [[0, 0], [100, 0]]}, "disegna una casa"),
+    "un punto che ha detto l'utente non e' alla cieca")
+for s, v in (("scarpe-verdolini.shop", True), ("trattoria.pizza/menu", True), ("localhost:3000", True), ("web.whatsapp.com", True), ("gatto.jpg", False), ("nota.txt", False), ("setup.exe", False),
+             ("Programma 3.1", False), ("192.168.1.1", False), ("http://192.168.1.1", True)):
+    ver(bool(ai_router._SITO.search(s)) is v, f"{'un sito' if v else 'non un sito'}: {s}")
+
+
+async def alla_cieca():
+    """«Apri Paint e disegna una casa»: il primo gesto non puo' essere un trascinamento da 0,0."""
+    arrivati = []
+
+    async def chiedi(_u, _p, azione, a, attesa=0):
+        arrivati.append((azione, a))
+        return {"ok": True, "testo": "Ora e' davanti «Senza nome - Paint».\n(Il foglio va da 70, 200 a 900, 600)" if azione == "schermo_apri" else "Trascinato."}
+    vero, ai_router.collegamento_pc.chiedi = ai_router.collegamento_pc.chiedi, chiedi
+    ev, ai_router._evento = ai_router._evento, lambda *a, **k: None
+    from app import ragionamento
+    st = {"quaderno": ragionamento.Quaderno("x"), "messages": [], "username": "prova", "conv_id": "c1", "modo": "automatico", "pc_utente": [{"id": "pc1", "nome": "PC1", "acceso": True, "versione": "17"}],
+          "schermo_ok": {"pc1"}, "user_message": "Apri Paint e disegna una casa", "chiesto": "Apri Paint e disegna una casa", "nomi_attivi": ai_router._NOMI_PC_TUTTI, "comincia": 1.0}
+    casa = {"punti": [[100, 300], [200, 300], [200, 400]]}
+    prima = await ai_router._esegui_schermo(st, "pc_trascina", dict(casa))
+    niente = [a for a, _d in arrivati if a == "schermo_trascina"]
+    await ai_router._esegui_schermo(st, "pc_apri", {"cosa": "Paint"})
+    dopo = await ai_router._esegui_schermo(st, "pc_trascina", dict(casa))
+    ver(prima.startswith("NON FATTO") and not niente and "Trascinato" in dopo, "coi punti si disegna solo dopo aver visto dov'e' il foglio", (prima, dopo))
+    # la cartella chiesta parte insieme al gesto
+    st["chiesto"] = st["user_message"] = "Esporta l'elenco e salvalo sul desktop"
+    arrivati.clear()
+    await ai_router._esegui_schermo(st, "pc_clicca_elemento", {"numero": 1, "nome": "Salva"})
+    ver([d.get("cartella") for a, d in arrivati if a == "schermo_clicca_elemento"] == ["Desktop"], "al PC si dice dove l'utente vuole il file", arrivati)
+    ai_router.collegamento_pc.chiedi, ai_router._evento = vero, ev
+
+
+asyncio.run(alla_cieca())
+prezzi = pc_pagina.dal_meno_caro([{"n": n, "e": e} for n, e in (("Corsa Pro", "€ 1.089,90"), ("Corsa Zero", "39,50 €"), ("Corsa Uno", "€ 54"), ("Contatti", ""))])
+ver(prezzi == "«Corsa Zero» 39,50 €, «Corsa Uno» € 54, «Corsa Pro» € 1.089,90", "dal meno caro al piu' caro", prezzi)
+ver(pc_pagina.dal_meno_caro([{"n": "Corsa Zero", "e": "39,50 €"}]) == "", "con un prezzo solo non e' un elenco di prodotti")
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)

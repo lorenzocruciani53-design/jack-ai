@@ -133,6 +133,12 @@ PAGINE = {
     "/scarpe/vento": "<title>Vento 2</title><h1>Vento 2</h1><p>39,90 €</p><button>41</button><button>42</button><p>Esaurita dal 43 in su</p>",
     "/scarpe/passo": "<title>Passo Leggero</title><h1>Passo Leggero</h1><p>44,90 €</p><button>42</button><button>43</button><button onclick=\"this.after('Aggiunto')\">Aggiungi al carrello</button>"
                      "<label>Dedica <input id=d></label>",
+    # un sito piccolo: lo stesso link in cima e nel testo, le scarpe da corsa in un'altra pagina, tre pulsanti uguali con parole staccate solo dal disegno
+    "/sito": "<title>Verdolini Sport</title><nav><a href='/sito'>Home</a> <a href='/sito/trekking'>Trekking</a> <a href='/scarpe'>Corsa</a> <a href='/sito/carrello'>Carrello</a></nav><h1>Offerte</h1>"
+             "<p>Guarda la linea <a href='/scarpe'>Corsa</a>.</p>" + "".join(f"<div class=carta><b>{n}</b><span>{c}</span><p>€ {p}</p><button onclick=\"document.title='{n} nel carrello'\">Aggiungi al carrello</button></div>"
+                                                                            for n, c, p in (("Lago 43", "Tempo libero", "59"), ("Bosco 41", "Trekking", "79"), ("Riva 40", "Tempo libero", "49"))),
+    "/cliente": "<title>Nuovo cliente</title><label>Ragione sociale <input id=r></label><fieldset><legend>Tipo cliente</legend><label><input type=radio name=t checked> Privato</label><label><input type=radio name=t id=az> Azienda</label></fieldset>"
+                "<label><input type=checkbox id=nl checked> Newsletter</label><label><input type=checkbox id=pr> Privacy letta</label><button onclick=\"esito.textContent=['Salvato',r.value,az.checked,nl.checked,pr.checked].join(' ')\">Salva</button><p id=esito></p>",
     "/attesa": "<title>Documento</title><p id=p>Elaborazione in corso…</p><script>setTimeout(()=>{p.textContent='Documento pronto'},2500)</script>",
     "/uscita": "<title>Bozza</title><input aria-label=Titolo><script>onbeforeunload=(e)=>{e.preventDefault();return 'x'}</script>",
 }
@@ -527,6 +533,29 @@ def negozio():
     ver(not r.get("ok") and "/scarpe)" in detto(r) and "Auguri" in detto(J("elementi")), "con un modulo a meta' non lascia la pagina: dice dov'era", detto(r))
 
 
+def scelte():
+    """Link uguali, scelte e caselle, altre pagine del sito (24/12/2026: «trova le scarpe da corsa», e un cliente «azienda» salvato come privato)."""
+    t = apri("/sito")
+    ver(t.count("link: Corsa") == 1, "lo stesso link due volte si mostra una volta", t)
+    ver("Aggiungi al carrello (di: Lago 43 Tempo libero" in t, "di chi e' ogni pulsante uguale, con le parole staccate", t)
+    r = detto(J("elementi", cerca="scarpe da corsa 43", parole=["scarpe", "corsa"]))
+    ver("Le altre: «Corsa», «Trekking»" in r and "apri «Corsa»" in r and "Carrello»" not in r, "quello che non e' in questa pagina puo' stare in un'altra: prima quella che c'entra", r)
+    r = J("clicca", nome="Corsa")
+    ver(r.get("ok") and "Vento 2" in detto(r), "due link uguali che portano nello stesso posto: ne clicca uno senza chiedere quale", detto(r))
+    apri("/sito")
+    r = J("clicca", nome="Aggiungi al carrello (di: Bosco 41 Trekking € 79)")
+    ver(r.get("ok") and "Bosco 41 nel carrello" in detto(r), "col nome copiato dall'elenco: il pulsante di quel prodotto", detto(r))
+    r = J("clicca", nome="Aggiungi al carrello")
+    ver(not r.get("ok") and "Riva 40" in detto(r), "senza dire di quale chiede quale", detto(r))
+    apri("/cliente")
+    fatti = [J("scrivi", serie="c", nome="Ragione sociale", testo="Verdolini Srl"), J("scrivi", serie="c", nome="Tipo cliente", testo="Azienda"), J("clicca", serie="c", nome="Newsletter", acceso=True),
+             J("scrivi", serie="c", nome="Privacy letta", testo="sì"), J("clicca", serie="c", nome="Salva")]
+    ver("Salvato Verdolini Srl true true true" in detto(J("leggi")), "«Azienda» in «Tipo cliente», la newsletter gia' spuntata resta, «sì» in una casella la spunta", "\n".join(detto(f)[:300] for f in fatti) + "\n" + detto(J("leggi")))
+    ver("era gia' cosi'" in detto(fatti[2]), "e lo dice", detto(fatti[2])[:300])
+    r = J("clicca", nome="Newsletter", acceso=False)
+    ver("Newsletter (non spuntata" in detto(r) or "non spuntata" in detto(J("elementi", cerca="Newsletter")), "per toglierla la clicca", detto(r)[:400])
+
+
 if __name__ == "__main__":
     servizio = Servizio(("127.0.0.1", 0), Sito)
     PORTA = servizio.server_address[1]
@@ -536,7 +565,7 @@ if __name__ == "__main__":
     chrome = None if FINESTRE else accendi()
     inizio = time.time()
     try:
-        for parte in (pagine, gesti, fila, negozio):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
+        for parte in (pagine, gesti, fila, negozio, scelte):  # «--parte=gesti»: due computer (o due browser) insieme fanno prima
             if f"--parte={parte.__name__}" in sys.argv or not any(a.startswith("--parte=") for a in sys.argv):
                 parte()
     finally:

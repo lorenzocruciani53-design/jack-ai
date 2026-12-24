@@ -39,6 +39,9 @@ NOTA_GIRI_FINITI = (
     "adesso rispondi senza strumenti. Di' con precisione cosa hai fatto davvero (solo quello che gli strumenti hanno "
     "fatto, sono nei risultati qui sopra) e cosa NON hai ancora fatto, poi chiedi all'utente se vuole che continui. "
     "Non dire che hai finito tutto se non e' vero.")
+NOTA_FERMATO = (
+    "(Controllo automatico di Jack, non dell'utente) L'utente ti ha fermato mentre usavi il suo computer: non fare altro. Rispondi senza strumenti, in due frasi: a che punto sei "
+    "arrivato (solo quello che risulta fatto nei risultati qui sopra) e come vuole proseguire. Non spiegargli come ti ha fermato e non dargli istruzioni.")
 
 
 def _azioni_riuscite(stato: dict) -> int:

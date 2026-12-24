@@ -4,8 +4,10 @@ Provando Jack con un'AI vera, «esporta l'elenco sul Desktop» finiva nei Docume
 cartella cliccando in giro. Qui:
 - guarda(): e' una di quelle finestre? Si riconosce da come e' fatta, non dal titolo: vale in ogni lingua. Dice anche che cartella mostra e che nome c'e' scritto;
 - vero(): «Desktop/fatture.csv» diventa il percorso intero, che in quelle finestre si puo' scrivere al posto del nome;
+- al_suo_posto(): l'utente ha detto «sul Desktop» e la finestra mostra Documenti: col solo nome il file finirebbe li' (e' successo esportando e stampando);
 - metti(): il nome si mette nel campo tutto insieme: battendolo si apre l'elenco dei suggerimenti, che copre «Salva» e si mangia il clic;
-- prima() e dopo(): quando la finestra si chiude, il file c'e' davvero? Lo si guarda sul disco, e lo si dice."""
+- il_pulsante(): «Salva» su un computer in inglese e' «Save»: quello che conferma e' sempre lo stesso pulsante;
+- prima() e dopo(): quando la finestra si chiude, il file c'e' davvero, e proprio dove doveva? Lo si guarda sul disco, e lo si dice."""
 from __future__ import annotations
 
 import ctypes
@@ -18,6 +20,11 @@ from . import elenchi_grandi
 
 _IL_NOME = (1001, 1148, 1152)   # il campo del nome: in «Salva con nome», in «Apri», in «Scegli una cartella» e nelle finestre di una volta
 _DENTRO = ("DUIViewWndClassName", "SHELLDLL_DefView")
+# Come si dicono «vai avanti» e «lascia stare» in quelle finestre: Jack usa la lingua dell'utente, il pulsante quella del computer.
+_AVANTI = re.compile(r"(?i)^\W*(?:salva|save|speichern|sichern|enregistrer|guardar|salvar|desa|gem|spara|lagre|opslaan|tallenna|zapisz|uložit|uložiť|shrani|spremi|mentés|salvează|salvare|kaydet|сохранить|зберегти|"
+                     r"αποθήκευση|保存|저장|apri|open|öffnen|ouvrir|abrir|obre|åbn|öppna|åpne|openen|avaa|otwórz|otevřít|otvoriť|megnyitás|deschide(?:re)?|aç|открыть|відкрити|άνοιγμα|打开|開く|열기|"
+                     r"ok|conferma|confirm\w*|seleziona\w*|select\w*|scegli|choose|invio|enter)\W*$")
+_INDIETRO = re.compile(r"(?i)^\W*(?:annulla|cancel|abbrechen|annuler|cancelar|cancel·la|annuller|avbryt|annuleren|peruuta|anuluj|storno|zrušit|zrušiť|prekliči|odustani|mégse|anulare|iptal|отмена|скасувати|άκυρο|取消|キャンセル|취소)\W*$")
 ATTESA = 2.5                    # secondi: quanto un programma ci mette di solito a scrivere il file
 
 
@@ -66,9 +73,14 @@ def guarda(finestra: int) -> dict | None:
         return None
     barra = next((t for h, c in figlie if c == "ToolbarWindow32" and _numero(h) == 1001 and (t := _testo(h))), "")
     cartella, detta = _dove(barra) if barra else ("", "")
-    ok = next((_testo(h) for h, c in figlie if c == "Button" and _numero(h) == 1), "")
-    return {"h": finestra, "campo": campo, "z": elenchi_grandi._posto(campo), "nome": _testo(campo), "cartella": cartella, "detta": detta, "ok": ok.replace("&", ""),
+    ok, no = (next((_testo(h) for h, c in figlie if c == "Button" and _numero(h) == n), "").replace("&", "") for n in (1, 2))
+    return {"h": finestra, "campo": campo, "z": elenchi_grandi._posto(campo), "nome": _testo(campo), "cartella": cartella, "detta": detta, "ok": ok, "no": no,
             "apre": _numero(campo) == 1148, "domanda": False}
+
+
+def il_pulsante(d: dict, nome) -> str:
+    """Il nome che ha su questo computer il pulsante che Jack chiama «Salva», «Apri» o «Annulla». "" = parla d'altro."""
+    return d.get("ok") or "" if _AVANTI.match(str(nome or "")) else d.get("no") or "" if _INDIETRO.match(str(nome or "")) else ""
 
 
 def col_cursore(finestra: int) -> int:
@@ -95,11 +107,46 @@ def vero(testo: str) -> str:
     return str(p)
 
 
+def al_suo_posto(d: dict, testo: str, cartella: str = "") -> tuple[str, str]:
+    """(quello che va scritto nel campo del nome, che cosa dirne). «cartella» = dove l'utente ha chiesto di salvare: se la finestra ne mostra un'altra e Jack ha detto solo
+    il nome, si scrive il percorso intero. Se Jack e' gia' andato in una sottocartella di quella, resta li'."""
+    from . import file_pc
+    scritto = vero(testo)
+    try:
+        giusta = file_pc.cartelle().get(file_pc.nota(cartella)) if cartella and not d["apre"] else None
+        if not giusta or not scritto or re.search(r'[\\/:*?"<>|]', scritto):
+            return scritto, ""
+        adesso = Path(d["cartella"]) if d["cartella"] else None
+        if adesso and (adesso == giusta or giusta in adesso.parents):
+            return scritto, ""
+    except Exception:  # noqa: BLE001 - una cartella che non si lascia guardare: com'era
+        return scritto, ""
+    return str(giusta / scritto), (f" (La finestra era su «{d['detta']}»" if d["detta"] else " (Ho scritto dove") + f": l'utente lo vuole in «{file_pc.bella(giusta)}», e col percorso intero va li'.)"
+
+
+def dove_chiesto(finestra: int, cartella: str) -> tuple[str, str]:
+    """Un attimo prima di confermare: il nome nel campo porta dove l'ha chiesto l'utente? Se no lo si completa. (quello che c'e' scritto adesso, che cosa dirne); vuoti = era a posto."""
+    d = guarda(finestra) if cartella else None
+    if not d or d["apre"] or not d["nome"]:
+        return "", ""
+    try:
+        giusto, detto = al_suo_posto(d, d["nome"], cartella)
+    except Errore:
+        return "", ""
+    return (giusto, detto) if detto and metti(d["campo"], giusto) else ("", "")
+
+
 def metti(campo: int, testo: str) -> bool:
+    """Il nome al posto di quello che c'e', come se lo si incollasse: cambiandolo in un altro modo si legge quello nuovo, ma certe finestre salvano col nome di prima
+    (24/12/2026: «fatture dicembre» nel campo, «elenco.csv» sul disco)."""
     t = ctypes.create_unicode_buffer(testo)
-    elenchi_grandi._manda(campo, 0x000C, 0, ctypes.addressof(t))
+    elenchi_grandi._manda(campo, 0x00B1, 0, -1)                      # tutto scelto
+    elenchi_grandi._manda(campo, 0x00C2, 1, ctypes.addressof(t))     # e al suo posto questo
     if _testo(campo) != testo.strip():
-        return False
+        elenchi_grandi._manda(campo, 0x000C, 0, ctypes.addressof(t))
+        elenchi_grandi._manda(campo, 0x00B9, 1, 0)                   # «l'ha cambiato qualcuno»
+        if _testo(campo) != testo.strip():
+            return False
     elenchi_grandi._manda(campo, 0x00B1, len(testo), len(testo))   # il cursore in fondo
     return True
 
@@ -196,9 +243,30 @@ def dopo(era: dict | None, scritto: str = "", confermato: bool = False) -> str:
         if time.time() >= fine:
             break
         time.sleep(0.15)
-    if _quando(p) or not confermato:   # c'era gia' e non e' cambiato, o si e' annullato
+    if not confermato:   # si e' annullato, o la finestra l'ha chiusa qualcos'altro
         return ""
+    if nato := _nato_adesso(era, p):
+        return (f"\n(ATTENZIONE: il programma ha salvato «{nato.name}» in {file_pc.bella(nato.parent)}, non «{p.name}» in {file_pc.bella(p.parent)}. Rimettilo a posto con "
+                "pc_file_cambia («sposta», «rinomina»), e controlla.)")
+    if com_e := _quando(p):
+        return (f"\n(ATTENZIONE: la finestra si e' chiusa, ma «{p.name}» in {file_pc.bella(p.parent)} e' ancora quello di prima ({time.strftime('%d/%m/%Y %H:%M', time.localtime(com_e[0]))}): non risulta "
+                "salvato adesso. Aspetta un momento, controlla con pc_file_leggi e non dirlo fatto se non e' cambiato.)")
     return (f"\n(ATTENZIONE: la finestra si e' chiusa, ma «{p.name}» in {file_pc.bella(p.parent)} non c'e' ancora. Prima di dire che e' salvato aspetta un momento e controlla con pc_file_leggi.)")
+
+
+def _nato_adesso(era: dict, p: Path) -> Path | None:
+    """Non c'e' dove doveva: il file nato in questo momento, se ce n'e' uno solo, in quella cartella o nelle solite (piu' d'uno: quello nella cartella che mostrava la finestra)."""
+    from . import file_pc
+    posti = dict.fromkeys(str(x) for x in (era.get("cartella"), p.parent, *(file_pc.cartelle().get(k) for k in ("desktop", "documenti", "download"))) if x)
+    nati = []
+    for posto in posti:
+        try:
+            nati += [Path(x.path) for x in os.scandir(posto) if x.is_file() and not re.search(r"(?i)^[~.]|\.(?:tmp|crdownload|part|lnk|ini)$", x.name)
+                     and (_quando(Path(x.path)) or (0, 0))[0] >= era["quando"] - 0.05]
+        except OSError:
+            continue
+    nella_sua = [x for x in nati if era.get("cartella") and x.parent == Path(era["cartella"])]
+    return nati[0] if len(nati) == 1 else nella_sua[0] if len(nella_sua) == 1 else None
 
 
 def _con_l_estensione(p: Path) -> list[Path]:

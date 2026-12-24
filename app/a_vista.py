@@ -85,6 +85,22 @@ def guarda(finestra: int, zona: tuple) -> list[dict]:
     return [dict(e) for e in trovate]
 
 
+def elenco(zona: tuple) -> list[dict]:
+    """Le righe di un elenco che non sa dire le sue, lette guardando quella parte della finestra. Vuoto = non si legge."""
+    try:
+        from . import foto
+        img = foto.prendi(zona[0], zona[1], zona[2] - zona[0], zona[3] - zona[1])
+        f, fuori = img.width / max(1, zona[2] - zona[0]), []
+        for testo, x, y, w, h in pc_testo.righe(img)[:MASSIMO]:
+            if re.search(r"\w", testo):
+                z = tuple(round(v) for v in (zona[0] + x / f, zona[1] + y / f, zona[0] + (x + w) / f, zona[1] + (y + h) / f))
+                fuori.append({"n": testo, "t": "ListItem", "x": (z[0] + z[2]) // 2, "y": (z[1] + z[3]) // 2, "z": z, "p": False, "v": "", "c": False, "s": "", "img": True})
+        return fuori
+    except Exception as exc:  # noqa: BLE001 - schermo bloccato, senza lettore di scritte: il resto della finestra c'e' lo stesso
+        print(f"[a vista] elenco non letto: {type(exc).__name__}: {exc}")
+        return []
+
+
 def _piano(p, largo: int, alto: int, x: int, y: int, dx: int, dy: int, colore: int, massimo: int) -> int:
     """Di quanti punti si va avanti da (x, y) restando su quel colore."""
     n = 0
