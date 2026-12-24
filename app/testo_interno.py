@@ -7,7 +7,8 @@ accorge. Qui:
 - se si riesce a leggere, la chiamata parte davvero, come se l'AI l'avesse fatta bene; se no «rotta» e' vero, e chi chiama fa
   riprovare. Se manca il nome dello strumento si indovina solo tra quelli che guardano e basta: mai un'azione;
 - si toglie anche il ragionamento a voce alta in cima alla risposta («L'utente è vegetariano, proporrei…»);
-- e le scuse a un controllo di Jack, che l'utente non ha mai visto («Hai ragione, mi scuso. Ho solo scritto…», 24/12/2026).
+- e le scuse a un controllo di Jack, che l'utente non ha mai visto («Hai ragione, mi scuso. Ho solo scritto…», 24/12/2026);
+- a chi legge si da' del tu: «Il contratto è aperto. L'utente può leggerlo sul PC» diventa «Puoi leggerlo sul PC».
 
 Dentro un blocco di codice, o quando chi scrive parla proprio di queste cose, non si tocca niente."""
 from __future__ import annotations
@@ -71,6 +72,9 @@ def _dopo_un_controllo(messages) -> bool:
 
 _QUADERNO = re.compile(r"(?im)^[ \t]*[#*_>\-]*[ \t]*(?:riassunto|riepilogo|stato|situazione|summary)\b[^\n]{0,60}\b(?:quaderno|notebook)\b[^\n]{0,30}\n+|[ \t]*\((?:[^()\n]{0,80}\b)?quaderno(?: di lavoro)?\b[^()\n]{0,80}\)")
 _OBIETTIVO = re.compile(r"(?i)^[\W_]*(?:l['’])?obiettivo\s+(?:è\s+)?(?:stato\s+)?(?:completat[oa]|raggiunt[oa])\s*[*_]*\s*[:.!,–—-]+\s*")
+# «✓ hai già letto il prezzo: costa 6,50 €»: risponde al suo quaderno, che le cose fatte le segna cosi', e non a chi ha chiesto.
+_GIA_FATTO = re.compile(r"(?i)[✓✔☑✅][*_ \t]*(?:l['’])?(?:hai|ho|abbiamo)\s+gi[àa]\s+\w+(?:\s+[^\s:.,;!?]+){0,6}\s*:\s*")
+_SPUNTA = re.compile(r"(?m)(?:^|(?<=[.!?»\"”)]\s))[✓✔☑✅]\s*(?P<lettera>\w?)")
 _FATTO = re.compile(r"^\W*(?:Done|Finished|Completed|All done)\s*[.!:]\s+")
 _ITALIANO = re.compile(r"(?i)\b(?:il|lo|la|gli|le|è|sono|non|del|della|che|di|una?|adesso|ora)\b")
 
@@ -81,6 +85,8 @@ def senza_quaderno(testo: str, chiesto: str = "") -> str:
         return testo
     fuori = _QUADERNO.sub("", testo)
     fuori = _OBIETTIVO.sub("", fuori, count=1)
+    if _GIA_FATTO.search(fuori):
+        fuori = _SPUNTA.sub(lambda m: m["lettera"].upper(), _GIA_FATTO.sub("✓ ", fuori))
     if (m := _FATTO.match(fuori)) and len(_ITALIANO.findall(fuori[m.end():][:200])) >= 2:
         fuori = "Fatto. " + fuori[m.end():]
     if fuori == testo:
@@ -90,13 +96,51 @@ def senza_quaderno(testo: str, chiesto: str = "") -> str:
     return fuori[:i] + fuori[i:i + 1].upper() + fuori[i + 1:] if len(re.sub(r"\W", "", fuori)) > 5 else testo
 
 
+# «L'utente può leggerlo», detto a chi legge. Solo verbi che si voltano senza sbagliare: nella frase non ci devono essere «suo» o «si», che resterebbero in terza persona.
+_DEL_TU = {"può": "puoi", "puo'": "puoi", "potrà": "potrai", "potrebbe": "potresti", "vuole": "vuoi", "voleva": "volevi", "vorrebbe": "vorresti", "deve": "devi", "dovrà": "dovrai",
+           "dovrebbe": "dovresti", "ha": "hai", "aveva": "avevi", "avrà": "avrai", "trova": "trovi", "troverà": "troverai", "vede": "vedi", "vedrà": "vedrai"}
+_L_UTENTE = re.compile(r"\b(?P<l>[Ll])['’]utente\s+(?P<in_mezzo>(?:(?:mi|lo|la|li|le|ne|non|ora|adesso|poi)\s+){0,2})(?P<verbo>" + "|".join(sorted(map(re.escape, _DEL_TU), key=len, reverse=True)) + r")(?!\w)")
+_DELL_UTENTE = re.compile(r"\b(?P<art>il|lo|la|i|gli|le|(?:su|ne|da|a|de)(?:l|llo|lla|i|gli|lle)|del|dal|al|sul|nel)\s+(?P<cosa>[^\W\d_]{2,20})\s+dell['’]utente\b", re.I)
+_TERZA = re.compile(r"(?i)\b(?:su[oaei]|suoi|loro|sé|si|gli)\b")
+
+
+def _tuo(m: re.Match) -> str:
+    art = m["art"].lower()
+    tuo = "tuoi" if re.search(r"(?:i|gli)$", art) else "tue" if art.endswith("le") else "tua" if art.endswith("la") else "tuo"
+    return f"{'il' if art == 'lo' and m['art'].islower() else 'Il' if art == 'lo' else 'i' if m['art'] == 'gli' else m['art']} {tuo} {m['cosa']}"
+
+
+def del_tu(messages, testo: str, chiesto: str = "") -> str:
+    """Finito un lavoro sul PC certe AI raccontano com'e' andata a qualcun altro: «L'utente mi ha chiesto di aprirlo». Se di utenti parla lui, o quella frase sta in quello che ha letto, resta."""
+    if "utente" not in testo or "```" in testo or re.search(r"(?i)\butent", chiesto):
+        return testo
+    adesso = next((messages[i + 1:] for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user" and messages[i].get("content") == chiesto), [])
+    if not any((c.get("function") or {}).get("name", "").startswith("pc_") for m in adesso for c in m.get("tool_calls") or () if isinstance(c, dict)):
+        return testo
+    letto = " ".join(" ".join(m["content"] for m in adesso if m.get("role") == "tool" and isinstance(m.get("content"), str)).lower().split())
+    pezzi = re.split(r"(?<=[.!?])(?=\s)|(?=\n)", testo)
+    for i, frase in enumerate(pezzi):
+        m = _L_UTENTE.search(frase)
+        if m and " ".join(frase[m.start():m.end() + 14].lower().split()) in letto:
+            continue
+        if m and not _TERZA.search(frase[m.end():]):
+            detto = m["in_mezzo"] + _DEL_TU[m["verbo"]]
+            frase = frase[:m.start()] + (detto[0].upper() if m["l"] == "L" else detto[0]) + detto[1:] + frase[m.end():]
+        pezzi[i] = _DELL_UTENTE.sub(_tuo, frase).replace("tocca all'utente", "tocca a te").replace("tocca all’utente", "tocca a te")
+    return "".join(pezzi)
+
+
+# Quello che l'app aggiunge da sola parla col ruolo dell'utente: QUADERNO DI LAVORO (nota automatica…), PROBLEMA (nota automatica…). La richiesta e' prima.
+_NOTA = re.compile(r"(?i)^\W*(?:controllo automatico|[\w' ]{0,30}\(nota automatica)")
+
+
 def pulita(messages, testo):
-    """La risposta finita, senza le scuse a un controllo di Jack e senza i suoi appunti."""
+    """La risposta finita, senza le scuse a un controllo di Jack, senza i suoi appunti, e detta a chi legge."""
     if not isinstance(testo, str):
         return testo
     chiesto = next((m["content"] for m in reversed(messages or ()) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)
-                    and not m["content"].startswith(CONTROLLO)), "")
-    return senza_quaderno(senza_scuse(testo) if _dopo_un_controllo(messages) else testo, chiesto)
+                    and not _NOTA.match(m["content"])), "")
+    return del_tu(messages or [], senza_quaderno(senza_scuse(testo) if _dopo_un_controllo(messages) else testo, chiesto), chiesto)
 
 
 def _in_sospeso(testo: str) -> int:

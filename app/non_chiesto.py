@@ -4,6 +4,7 @@ Provando Jack con un'AI vera, i lavori andati storti avevano quasi tutti in mezz
 - «rinomina le foto»: ha provato a farne uno zip, poi ha spostato la cartella dentro un'altra e non ha piu' trovato le foto;
 - «salva la lista sul desktop»: ha creato una cartella nuova e l'ha messa li' dentro;
 - «trova il contratto, aprilo e dimmi quando scade»: l'ha trovato e aperto, poi ha provato a stamparlo;
+- «dal gestionale esporta l'elenco delle fatture»: il file l'ha scritto lui, col titolo e basta, e ha risposto «salvato»;
 - «apri Photoshop», che su quel PC non c'era: ha aperto altri due programmi, ha provato a stampare la foto e ha cambiato il tema del computer.
 Un'AI piccola tira a indovinare; il codice la richiesta ce l'ha davanti. Qui si riconosce il gesto che non c'entra: non si fa, e si dice qual e' quello giusto, gia' pronto.
 
@@ -32,6 +33,8 @@ def si_capisce(chiesto) -> bool:
 _RINOMINA = re.compile(r"\brinomin|\brenam|\bumbenenn|\brenomm|\brenombr|\brenome", _I)
 _COPIA = re.compile(r"\bcopi(?:a|are|ami|al[aoie])\b|\bduplic|\bcopy\b|\bcopier\b|\bcopie[sz]?\b|\bcopiar?\b|\bkopier", _I)
 _ESCE_DA_UN_PROGRAMMA = re.compile(r"\besport|\bsalva|\bexport|\bsave\b|\benregistr|\bspeicher|\bguardar?\b", _I)
+_ESPORTA = re.compile(r"\besport(?:a|are|ami|armi|al[oaie]|arl[oaie]|amel[oaie]|azione|i|ino)\b|\bexport(?:a|al[oa]|ar|er|e[sz]?|ier\w{0,6})?\b", _I)
+_DETTATO = re.compile(r"\bscriv|\bscritt|\bannot|\briassu|\btrascri|\bwrit|\bschreib|\b[ée]cri(?:s|t|re|vez)?\b|\bescrib|\bescrev|\bescrit[oa]s?\b|\bcon dentro\b|\bquest[ao] (?:chat|conversazion|rispost|test|tabell|list|elenc)|\bthis (?:chat|conversation|answer|text|table|list)", _I)
 _CARTELLA = re.compile(r"cartell|director|\bfolder|\bordner|\bcarpet|\bdossier|\bpastas?\b|\bverzeichnis", _I)
 _RAGGRUPPA = re.compile(r"\briordin|\bordin[ae]\b|\bin ordine|\bsistem|\borganizz|\barchivi|\braccogli|\braggrupp|\bsepar|\bdivid|\bsmist|\bpuli|\briunisc|\bsort|\borgani[sz]|\btidy|\bgroup|\bclean|"
                         r"\bgather|\borden|\bagrup|\bjunt|\brang|\btrie|\bregroup|\bräum|\bordne|\bgruppier|\barrum", _I)
@@ -40,6 +43,10 @@ _RAGGRUPPA = re.compile(r"\briordin|\bordin[ae]\b|\bin ordine|\bsistem|\borganiz
 _PARLA_DI_FILE = re.compile(_CARTELLA.pattern + "|" + _RINOMINA.pattern + "|" + _COPIA.pattern + "|" + _ESCE_DA_UN_PROGRAMMA.pattern + r"|\bfile|\bdocument|\bfoto|\bphoto|\bimmagin|\bimage|\bpicture|"
                             r"\bpdf\b|\bzip\b|download|scaric|desktop|scrivania|\bmett|\bcre[ao]|\bcreat|\bmake\b|\bnuov[ao] (?:progett|sito|app)|progett|project|\bsit[oi]\b|\bcodic|\bcode\b|datei|\bbild|fichier|"
                             r"archivo|ficheiro|arquiv|\bimag|backup|\bdisco|chiavetta|\busb\b", _I)
+
+
+_DA_UN_PROGRAMMA = re.compile(r"\b(?:dal|dallo|dalla|dall'|da|from|aus|vom|von|depuis|du|desde|del|do|da)\s*(?:(?:il|la|the|mio|mia|my|programma|app|sito|dem|der|el|le|nostro|nostra|our)\s+){0,3}(?:" + lavoro_pc._PROGRAMMI +
+                              r"|gestional\w*|programm\w*|contabilit\w*|magazzin\w*|registro|agenda|rubrica|software|app\b|sito|banca|excel|foglio)", _I)
 
 
 def in_serie(chiesto) -> str:
@@ -73,9 +80,37 @@ def invece(argomenti: dict, chiesto) -> str:
         strade.append("Per mettere i file in una cartella: azione «sposta» (o «copia») con «in».")
     if lavoro_pc.da_stampare(testo):
         strade.append("Per stamparli: azione «stampa».")
-    if _ESCE_DA_UN_PROGRAMMA.search(testo):
+    if _ESPORTA.search(testo):
+        strade.append(come_si_esporta(testo))
+    elif _ESCE_DA_UN_PROGRAMMA.search(testo):
         strade.append("Se il file deve uscire da un programma («esporta», «salva con nome»), si fa in quel programma, non da qui.")
     return " ".join(strade)
+
+
+def come_si_esporta(chiesto: str, sito: bool = False) -> str:
+    """I gesti per far uscire un file dal programma, col nome e la cartella che ha detto."""
+    nome, dove = lavoro_pc.salva_come(chiesto), lavoro_pc.cartella_chiesta(chiesto)
+    poi = " Poi, nella finestra che si apre: " + (f"nome «{f'{dove}/' if dove else ''}{nome}», " if nome else f"in {dove}, " if dove else "il nome, ") + "e «Salva»."
+    if sito:
+        return "Il file lo fa il sito: cerca nella pagina «Esporta» o «Scarica» (pc_browser_elementi con «cerca») e cliccalo."
+    return ("Il file lo fa il programma, dal suo menu «File» o da un pulsante «Esporta»: pc_passi con dove = schermo e passi = "
+            '[{"fai": "clicca", "nome": "File"}, {"fai": "clicca", "nome": "Esporta"}].' + poi)
+
+
+def non_esportato(stato: dict, argomenti: dict, chiesto) -> str:
+    """«Dal gestionale esporta l'elenco»: il file con tutte le righe lo fa il programma. Scritto a mano si inventa, o perde le righe che non si vedono. "" = si puo' scrivere.
+    Chi ha gia' provato dal programma e adesso ricopia righe vere puo' farlo: certi programmi non esportano niente."""
+    if not isinstance(chiesto, str) or not _ESPORTA.search(chiesto) or _DETTATO.search(chiesto):
+        return ""
+    visti = [k[0] for k in stato.get("elenchi_pc") or {} if k]
+    if not visti and not _DA_UN_PROGRAMMA.search(chiesto):
+        return ""   # «esporta i conti che abbiamo fatto»: quelli stanno nella chat
+    righe = [r for r in str(argomenti.get("testo") or "").splitlines() if re.search(r"\w", r)]
+    if stato.get("detto_come_si_esporta") and len(righe) >= 3:
+        return ""
+    stato["detto_come_si_esporta"] = True
+    return "NON SCRITTO: l'utente vuole il file esportato dal programma, con tutte le righe; scritto da te sarebbe incompleto o inventato. " + come_si_esporta(
+        chiesto, sito=bool(visti) and "schermo" not in visti)
 
 
 def sui_file(azione: str, argomenti: dict, chiesto) -> str:
@@ -92,6 +127,8 @@ def sui_file(azione: str, argomenti: dict, chiesto) -> str:
                 "leggila (pc_elementi, o pc_browser_elementi) e vai avanti da li'.")
     dove = lavoro_pc.cartella_chiesta(chiesto)
     if azione == "crea_cartella" and dove and not _CARTELLA.search(chiesto) and not _RAGGRUPPA.search(chiesto):
+        if _ESPORTA.search(chiesto) and not _DETTATO.search(chiesto):
+            return f"NON FATTO: l'utente non ha chiesto una cartella nuova, il file lo vuole in {dove}. " + come_si_esporta(chiesto)
         return (f"NON FATTO: l'utente non ha chiesto una cartella nuova, il file lo vuole in {dove}. Salvalo li': dal programma dov'e' scritto (ctrl+s, poi il nome), "
                 f"oppure con azione «scrivi» e «file»: «{dove}/nome.txt».")
     return ""

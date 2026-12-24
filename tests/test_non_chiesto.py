@@ -44,7 +44,29 @@ r = N.invece({"file": ["Desktop/Foto vacanze"]}, FOTO)
 ver("«Desktop/Foto vacanze»" in r, "anche col percorso intero", r)
 r = N.invece({"cartella": "Download", "file": ["*.pdf"]}, "Metti tutte le fatture che stanno nei Download in una cartella Fatture sul desktop")
 ver("«sposta»" in r and "«rinomina»" not in r, "chi voleva spostare: «sposta»", r)
-ver("si fa in quel programma" in N.invece({}, "Esporta l'elenco dei clienti dal gestionale"), "chi voleva esportare: nel programma")
+ver("Il file lo fa il programma" in N.invece({}, "Esporta l'elenco dei clienti dal gestionale"), "chi voleva esportare: nel programma")
+ver("si fa in quel programma" in N.invece({}, "salva il documento di Word col nome lettera"), "e chi voleva salvare")
+
+# ------------------------------------------------------------------ esportare: il file lo fa il programma, non lo scrive l'AI
+FATTURE = "Dal gestionale esporta l'elenco delle fatture e salvalo sul desktop col nome «fatture dicembre». Se c'è già, sostituiscilo."
+r = N.sui_file("crea_cartella", {"nome_cartella": "Desktop/fatture dicembre"}, FATTURE)
+ver(r.startswith("NON FATTO") and '"nome": "Esporta"' in r and "«Desktop/fatture dicembre»" in r and "azione «scrivi»" not in r, "esporta: niente cartella, e la strada e' quella del programma", r)
+visto = {"elenchi_pc": {("schermo", "PC1", ""): {30: ("voce di menu", "File", "")}}}
+stato = dict(visto)
+r = N.non_esportato(stato, {"file": ["Desktop/fatture dicembre.txt"], "testo": "Elenco fatture dicembre 2026"}, FATTURE)
+ver(r.startswith("NON SCRITTO") and '{"fai": "clicca", "nome": "Esporta"}' in r and "«Desktop/fatture dicembre»" in r, "esporta: un file col solo titolo non si scrive", r)
+ver(N.non_esportato(stato, {"testo": "Elenco fatture dicembre 2026"}, FATTURE).startswith("NON SCRITTO"), "nemmeno se ci riprova")
+ver(not N.non_esportato(stato, {"testo": "Numero;Cliente\n118;Rossetti\n119;Marini"}, FATTURE), "se il programma non esporta, le righe vere si ricopiano")
+ver(N.non_esportato(dict(visto), {"testo": "Numero;Cliente\n118;Rossetti\n119;Marini"}, FATTURE).startswith("NON SCRITTO"), "ma prima si prova dal programma")
+ver(N.non_esportato({}, {"testo": "x"}, FATTURE).startswith("NON SCRITTO"), "anche senza averlo ancora guardato: ha detto lui «dal gestionale»")
+r = N.non_esportato({"elenchi_pc": {("browser", "PC1", "1"): {}}}, {"testo": "x"}, "Esporta i movimenti del conto e salvali nei Documenti")
+ver("Il file lo fa il sito" in r, "da un sito: il pulsante e' nella pagina", r)
+for t in ("Esporta questa conversazione in un file sul desktop", "Esporta in un file di testo i conti che abbiamo fatto", "Scrivi la lista della spesa e salvala sul desktop", SPESA, None,
+          "esporta in un file sul desktop, con dentro il nome e il telefono del cliente", "Export this table to a csv file on my desktop"):
+    ver(not N.non_esportato({}, {"testo": "ciao"}, t), f"questo lo scrive Jack: {str(t)[:60]}", N.non_esportato({}, {"testo": "ciao"}, t))
+for t, v in (("Export the invoice list from the program and save it to my desktop as \"december\"", True), ("Exporta la lista de clientes desde el programa al escritorio", True), ("Exportiere die Rechnungen aus dem Programm", True),
+             ("Exporte la liste depuis le logiciel", False), ("Il file esportato dov'è?", False)):
+    ver(bool(N.non_esportato(dict(visto), {"testo": "x"}, t)) == v or not v, f"esportare in altre lingue: {t[:50]}")
 
 # ------------------------------------------------------------------ azioni sui file che nessuno ha chiesto
 ver(N.sui_file("sposta", {"cartella": "Desktop", "file": ["Foto vacanze"], "in": "Desktop/Sardegna"}, FOTO).startswith("NON FATTO"), "rinomina le foto: la cartella non si sposta")

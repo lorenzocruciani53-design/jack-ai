@@ -212,5 +212,25 @@ risposta, restano = chiedi("Mi consigli uno spettacolo leggero?", ["<tool_call>\
 chk("una che sbaglia sempre non gira all'infinito, e il codice non si vede mai", len(viste_ai) <= 5 and "<" not in risposta, (len(viste_ai), risposta))
 R._chiama_con_riserve, R._secondo_parere, R._app_collegate, R.search.web_search, R.ricerca_profonda.subito = vere
 
+# ------------------------------------------------------------------ la risposta finita: niente appunti, e detta a chi legge (24/12/2026)
+CONTRATTO = "Trova il contratto di affitto nei Documenti, aprilo e dimmi quando scade."
+def lavoro(chiesto=CONTRATTO, strumento="pc_apri", letto="Aperto. L'utente NON ha confermato", nota="QUADERNO DI LAVORO (nota automatica dell'app: tienilo a mente, non citarlo all'utente).\nObiettivo: x"):
+    return [{"role": "user", "content": chiesto}, {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "function": {"name": strumento, "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": "1", "content": letto}, *([{"role": "user", "content": nota}] if nota else [])]
+for t, v in (("Il contratto scade il 31 agosto 2028. L'utente può leggerlo sul PC.", "Il contratto scade il 31 agosto 2028. Puoi leggerlo sul PC."),
+             ("Non c'è Photoshop su questo PC. L'utente mi ha chiesto di aprirlo.", "Non c'è Photoshop su questo PC. Mi hai chiesto di aprirlo."),
+             ("✓ hai già letto il prezzo: il tiramisù della casa costa 6,50 €. ✓ l'orario è chiaro: chiusi il lunedì.", "Il tiramisù della casa costa 6,50 €. L'orario è chiaro: chiusi il lunedì."),
+             ("✓ Obiettivo raggiunto: le 3 fatture sono nella cartella Fatture.", "Le 3 fatture sono nella cartella Fatture."), ("✅ L'obiettivo è completato.\n\nSabaudia ha 19.341 abitanti.", "Sabaudia ha 19.341 abitanti."),
+             ("Ora tocca all'utente scegliere.", "Ora tocca a te scegliere."), ("È sul Desktop dell'utente, nella cartella dell'utente.", "È sul tuo Desktop, nella tua cartella."),
+             ("Non so quale foto l'utente vuole usare.", "Non so quale foto vuoi usare."), ("✓ Fatto: il file è sul desktop.", "✓ Fatto: il file è sul desktop."), ("L'utente può usare il suo PC.", "L'utente può usare il suo PC."),
+             ("```\nL'utente può leggerlo\n```", "```\nL'utente può leggerlo\n```")):
+    chk("risposta finita: " + t[:60].replace("\n", " "), I.pulita(lavoro(), t) == v, I.pulita(lavoro(), t))
+F = "L'utente può esportare i dati."
+chk("se di utenti parla lui resta", I.pulita(lavoro("Che cosa può fare l'utente nel programma?"), F) == F)
+chk("se la frase sta nel documento letto resta", I.pulita(lavoro(letto="Manuale. L'utente può esportare i dati in ogni momento."), F) == F)
+chk("fuori dai lavori sul PC non si tocca", I.pulita(lavoro(strumento="ricerca_web"), F) == F and I.pulita([{"role": "user", "content": "ciao"}], F) == F)
+chk("la nota dell'app non passa per la richiesta", I.pulita(lavoro(nota="PROBLEMA (nota automatica dell'app, non dell'utente): x"), "L'obiettivo è completato: 40 righe.") == "40 righe."
+    or I.pulita(lavoro(nota="PROBLEMA (nota automatica dell'app, non dell'utente): x"), "L'obiettivo è completato: quaranta righe esportate.") == "Quaranta righe esportate.")
+
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)
