@@ -160,9 +160,11 @@ r = fai(file=["lettera.docx"], cartella="Desktop", stampante="pdf")[0]
 ver(not r["ok"] and "salvalo come PDF" in r["errore"], "un Word in PDF lo fa Word", r)
 stampa._del_suo_programma = lambda p, s: True
 r = fai(file=["lettera.docx"], cartella="Desktop")[0]
+ver(not r["ok"] and "quant" in r["errore"].lower(), "quante pagine ha un Word qui non si sa: prima lo si chiede", r)
+r = fai(file=["lettera.docx"], cartella="Desktop", tanti=True)[0]
 ver(r["ok"] and "suo programma" in r["testo"] and "non lo posso vedere" in r["testo"], "un Word lo stampa Word, senza promettere", r)
 stampa._del_suo_programma = lambda p, s: False
-ver("Aprilo con pc_apri" in fai(file=["lettera.docx"], cartella="Desktop")[0]["errore"], "se Word non c'e' lo dice")
+ver("Aprilo con pc_apri" in fai(file=["lettera.docx"], cartella="Desktop", tanti=True)[0]["errore"], "se Word non c'e' lo dice")
 r = fai(file=["mare.jpg"], cartella="Immagini", copie=50)[0]
 ver(not r["ok"] and "50 fogli" in r["errore"], "cinquanta fogli non partono da soli", r)
 r = fai(file=["mare.jpg"], cartella="Immagini", copie=50, prova=True)[0]

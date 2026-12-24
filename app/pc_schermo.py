@@ -30,7 +30,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import avvisi, campi_data, cornice, file_pc, finestra_file, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, pc_pagina, posto, programmi, ricordo, riscontro, sistema, stampa, tastiera, turno_schermo
+from . import a_vista, avvisi, campi_data, cornice, file_pc, finestra_file, foto, gesti_delicati, insieme, mano, menu, parole_pc, pc_guardia, pc_pagina, posto, programmi, ricordo, riscontro, sistema, stampa, tastiera, turno_schermo
 from .strato import SU_LINUX, mac
 
 LARGO_JACK = 1280        # larghezza dello screenshot che guarda Jack (le sue coordinate sono queste)
@@ -567,7 +567,7 @@ def _scritta(nome, campo: bool = False) -> dict | None:
                           and (parole_pc.PAGA_PULSANTE.search(frase) or parole_pc.MANDA.search(frase))):  # un pulsante, non la scritta grigia di un campo vuoto
             return None
         x, y, w, h = dentro[0], dentro[1], dentro[2] - dentro[0], dentro[3] - dentro[1]
-        e.update(t="Edit", p=bool(parole_pc.SEGRETO.search(frase)), z=(*(round(geo[i] + (dx, dy)[i] + (x, y)[i] / f) for i in (0, 1)),
+        e.update(t="Edit", p=bool(parole_pc.SEGRETO.search(frase)), ignoto=True, z=(*(round(geo[i] + (dx, dy)[i] + (x, y)[i] / f) for i in (0, 1)),
                                                               *(round(geo[i] + (dx, dy)[i] + (x + w, y + h)[i] / f) for i in (0, 1))))
     return {**e, "x": round(geo[0] + dx + (x + w / 2) / f), "y": round(geo[1] + dy + (y + h / 2) / f)}
 
@@ -778,6 +778,8 @@ def clicca(a: dict) -> str:
     riscontro.prima()
     pg.click(x, y, clicks=2 if doppio else 1, interval=0.12, button=bottone)
     mano.mio()
+    a_vista.cliccato(posto._davanti(), next((e for e in (riscontro.ultimo_letto() or {}).get("elementi") or [] if e.get("img") and e["t"] == "Edit" and e.get("z")
+                                             and e["z"][0] <= x < e["z"][2] and e["z"][1] <= y < e["z"][3]), None))
     riscontro.posa()
     tipo = "Doppio clic" if doppio else ("Clic destro" if bottone == "right" else "Clic")
     return f"{tipo} fatto in ({a.get('x')}, {a.get('y')})." + _dopo(3.0)
@@ -820,6 +822,23 @@ ACCANTO_NIENTE = ("questa finestra non dice quali campi ha, e accanto a quella s
                   "con pc_scrivi_testo senza «nome».")
 
 
+def _coperto_da_una_tendina(e: dict, x: int, y: int) -> bool:
+    """Una tendina o un menu rimasti aperti stanno sopra quello che si vuole cliccare: il clic sceglierebbe una loro voce (24/12/2026: «Persone» lasciata aperta, clic su «Giorno», e le
+    persone sono diventate 3)."""
+    letti = (riscontro.ultimo_letto() or {}).get("elementi") or []
+    aperte = [v for v in letti if v["t"] in ("ComboBox", "MenuItem") and {"aperto", "aperta"} & set(str(v.get("s") or "").split(", "))]
+    voci = [v for v in letti if v["t"] in ("ListItem", "MenuItem") and v.get("z") and (v.get("su") or aperte)]
+    if e.get("su") or e.get("img") or e["t"] in ("ListItem", "MenuItem") or len(voci) < 2 or any((v["t"], v["n"]) == (e["t"], e["n"]) for v in aperte):
+        return False
+    if any(v["z"][0] <= x < v["z"][2] and v["z"][1] <= y < v["z"][3] for v in voci):
+        return True
+    if not WINDOWS or mac.altrove():
+        return False
+    from . import elementi
+    sotto, davanti = posto._sotto(x, y), posto._davanti()
+    return sotto not in (0, davanti) and sotto in [h for h, _classe in elementi._riquadri(davanti)]
+
+
 def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[dict, int, int]:
     """Il cursore sull'elemento detto per numero e nome (dentro una fila di gesti basta il nome): (elemento, x, y)."""
     from . import elementi
@@ -848,6 +867,11 @@ def _porta_su(a: dict, durata: float = 0.35, scrivere: bool = False) -> tuple[di
         return e["x"], e["y"]
     try:
         x, y = _porta(dove, lambda _x, _y: DRITTO if e["t"] == "MenuItem" else durata)
+        if _coperto_da_una_tendina(e, x, y):
+            _pg().press("esc")   # chiude lei, e lascia scelto quello che c'era
+            mano.mio()
+            time.sleep(0.15)
+            x, y = _porta(dove, durata)
     except ErroreSchermo:
         if not e and a.get("nome"):
             ricordo.non_c_e(a["nome"], riscontro.ultimo_letto())
@@ -943,6 +967,10 @@ def clicca_elemento(a: dict) -> str:
             raise
         a.update(numero=None, _riaperto=True)   # proprio questo: chi ha chiamato ci guarda dentro che cosa si e' cliccato
         e, x, y = _porta_su(a)
+    detto = str(a.get("voce") or a.get("testo") or "" if e["t"] == "ComboBox" else a.get("testo") or "" if e["t"] in ("Edit", "Document", "Slider") else "").strip()
+    if detto and _piatto(detto) != _piatto(e["n"]):
+        # «clicca Persone, testo 4», «scegli No in Consenso privacy»: su un campo o una tendina vuol dire scriverci. Senza Invio: se manda qualcosa lo controlla il server.
+        return scrivi_testo({**{k: v for k, v in a.items() if k not in ("voce", "acceso", "doppio", "tasto", "invio")}, "testo": detto})
     if isinstance(a.get("acceso"), bool) and acceso(e) is a["acceso"]:   # «spunta la newsletter», e la spunta c'e' gia': un clic la toglierebbe
         return f"«{e['n'][:50]}»: era gia' cosi' ({e['s'].split(', ')[0]}), non l'ho toccato." + _dopo(1.0)
     if _bottone(a.get("tasto")) == "left":
@@ -955,6 +983,7 @@ def clicca_elemento(a: dict) -> str:
     riscontro.prima()
     pg.click(x, y, clicks=2 if a.get("doppio") else 1, interval=0.12, button=_bottone(a.get("tasto")))
     mano.mio()
+    a_vista.cliccato(posto._davanti(), e)
     riscontro.posa(0.4)
     dopo = _dopo(4.0)
     _segna_aperto(e, era)
@@ -1221,6 +1250,10 @@ def scrivi_testo(a: dict) -> str:
             _cursore_giusto(pg, campo, x, y)
     posto.pronto(tastiera=True)
     davanti = posto._davanti()
+    if campo:
+        a_vista.cliccato(davanti, campo)
+    if visto := campo if campo and campo.get("img") else None if campo else a_vista.col_cursore(davanti):   # un programma che si disegna da solo
+        visto = _suo(visto) or visto
     _si_lascia_usare(davanti)
     if testo and not campo and tastiera.vera(pg) and (sua := campi_data.sotto_il_cursore()):  # ha cliccato un campo data e adesso ci scrive
         riscontro.prima()
@@ -1244,6 +1277,9 @@ def scrivi_testo(a: dict) -> str:
         riscontro.prima()
     messo = bool(nel_nome and testo and "\n" not in testo and finestra_file.metti(nel_nome, testo))   # tutto insieme: battendolo si apre l'elenco dei suggerimenti
     if messo:
+        mano.mio()
+    elif sostituisci and visto:
+        _svuota_a_vista(pg, visto)
         mano.mio()
     elif sostituisci:  # una ricerca nuova: via quello che c'era nel campo, come farebbe una persona
         pg.hotkey("ctrl", "a")  # sul Mac diventa cmd+a (vedi mac.combinazione)
@@ -1274,7 +1310,10 @@ def scrivi_testo(a: dict) -> str:
         else:  # piu' righe e testi lunghi: si incolla, che e' anche piu' veloce
             com_erano = _incolla(pg, testo)
             mano.mio()
+    if visto and (testo or sostituisci):
+        a_vista.scritto(davanti, visto, testo if sostituisci else str(visto.get("v") or "") + testo)
     if invio:
+        a_vista.cliccato(davanti, None)
         if com_erano is not None:
             time.sleep(0.15)  # che il testo incollato sia arrivato, prima dell'Invio
         pg.press("enter")
@@ -1284,7 +1323,24 @@ def scrivi_testo(a: dict) -> str:
              f"Scritto ({len(testo)} caratteri)." + dove + (" L'Invio non l'ho premuto: l'«=» ha gia' fatto il conto." if gia_uguale else "")
              + elementi.dopo_azione(1.0, scritto=testo))
     tastiera.rimetti(com_erano)
-    return esito + (_nel_campo(campo, testo) if campo and testo and not invio else "")
+    return esito + (_nel_campo(campo or visto, testo, sostituisci) if (campo or visto) and testo and not invio else "")
+
+
+def _svuota_a_vista(pg, campo: dict) -> None:
+    """Un programma che si disegna da solo «seleziona tutto» spesso non lo conosce, e il testo nuovo finiva in coda a quello di prima: dopo averci provato si cancella anche una
+    lettera per volta, dal fondo. Dove funziona, i tasti in piu' trovano il campo gia' vuoto."""
+    c_e = str(campo.get("v") or "")
+    if not (c_e or campo.get("s") or campo.get("ignoto")):   # e' vuoto, e si vede
+        return
+    quante = min(len(c_e) + 2 if c_e else 30, 200)
+    pg.hotkey("ctrl", "a")
+    pg.press("backspace")
+    pg.press("end")
+    if tastiera.vera(pg):
+        pg.press("backspace", presses=quante, interval=0.004)
+    else:
+        for _ in range(quante):
+            pg.press("backspace")
 
 
 def _percorso_vero(testo: str, a: dict) -> tuple[str, str]:
@@ -1364,11 +1420,13 @@ def _cursore_giusto(pg, campo: dict, x: int, y: int) -> None:
                         "che c'e' aperto sopra (esc), o prova un'altra strada.")
 
 
-def _nel_campo(campo: dict, testo: str) -> str:
+def _nel_campo(campo: dict, testo: str, al_posto: bool = False) -> str:
     """Il campo adesso contiene quello che si e' scritto? Se si legge altro lo si dice: un formato rifiutato, un numero di troppo."""
     solo = lambda t: re.sub(r"\W", "", str(t or "")).lower()
     voluto = solo(testo)[:40]
     ora = [e for e in (riscontro.ultimo_letto() or {}).get("elementi") or [] if e["t"] == campo["t"] and e["n"] == campo["n"] and e.get("v")]
+    if al_posto and voluto and len(ora) == 1 and solo(campo.get("v")) and solo(ora[0]["v"]) == solo(campo["v"]) + solo(testo):
+        return f"\n(ATTENZIONE: in «{campo['n'][:40]}» c'e' ancora anche quello di prima: adesso contiene «{ora[0]['v'][:80]}». Va cancellato.)"
     if not voluto or not ora or any(voluto in solo(e["v"]) or solo(e["v"]) in solo(testo) for e in ora):
         return ""
     vicino = min(ora, key=lambda e: abs(e["x"] - campo["x"]) + abs(e["y"] - campo["y"]))
@@ -1415,6 +1473,8 @@ def premi_tasti(a: dict) -> str:
     premuti = pg.hotkey(*reali)  # sul Mac ritorna i tasti veri (es. ctrl+c -> cmd+c)
     if set(reali) == {"ctrl", "a"}:
         _tutto_scelto()
+    if set(reali) & {"tab", "enter", "esc", "up", "down", "pageup", "pagedown", "alt", "f6"}:   # il cursore puo' essere passato altrove
+        a_vista.cliccato(posto._davanti(), None)
     mano.mio()
     riscontro.posa()
     fatti = mac.descrivi(premuti) if mac.SU_MAC and premuti else "+".join(reali)
@@ -1966,6 +2026,7 @@ def esegui(azione: str, a: dict) -> dict:
                 raise ErroreSchermo(str(exc)) from exc
         from . import elementi
         elementi.in_fila(a.get("serie"))
+        elementi.cercati(a.get("cercati"))
         if nome == "aspetta":
             return {"ok": True, **_attendi(a)}
         if nome == "guarda" or nome in _AZIONI_JACK:

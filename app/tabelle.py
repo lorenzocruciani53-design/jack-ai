@@ -13,6 +13,7 @@ fra gli elementi (si cliccano per nome: quello che c'e' scritto), ma non si cont
 - nascoste() / porta_in_vista(): le righe che adesso non si vedono, senza far scorrere la tabella un pezzo alla volta."""
 from __future__ import annotations
 
+import functools
 import re
 import threading
 import time
@@ -215,8 +216,19 @@ def si_chiama(e: dict, nome: str) -> bool:
     if not e.get("riga") or not nome:
         return False
     riga, voluto = piatto(e["riga"]), piatto(nome).rstrip(" |…")
+    if "…" in nome and voluto == piatto(corta(e["riga"])).rstrip(" |…"):   # ricopiata com'era nell'elenco, con le caselle lunghe accorciate
+        return True
     return bool(re.search(r"\w", voluto)) and (riga == voluto or len(voluto) >= 70 and riga.startswith(voluto) or voluto in riga.split(" | ") or
                              " | " in voluto and riga.startswith(voluto))
+
+
+def corta(riga: str) -> str:
+    """Una riga da far leggere all'AI. Trenta righe con la colonna «Note» piena erano 120.000 lettere, e i pulsanti finivano fuori dall'elenco."""
+    if len(riga) <= _LUNGA:
+        return riga
+    caselle = [c if len(c) <= 100 else c[:99].rstrip() + "…" for c in riga.split(" | ")]
+    riga = " | ".join(caselle)
+    return riga if len(riga) <= 2 * _LUNGA else riga[:2 * _LUNGA - 1].rstrip() + "…"
 
 
 def casella_giusta(e: dict, nome: str, tutti: list[dict]) -> dict:
@@ -322,7 +334,28 @@ def _a_pagine(finestra: int, cercato: str, secondi: float) -> bool:
     return False
 
 
-def nascoste(finestra: int, cercato: str, quante: int = 8) -> tuple[list[str], bool, bool]:
+def _continua(finestra: int) -> bool:
+    from . import elementi
+    U, auto, _u = elementi._uia()
+    in_vista = lambda si: auto.CreatePropertyCondition(U.UIA_IsOffscreenPropertyId, not si)  # noqa: E731
+    di_tipo = lambda *quali: functools.reduce(auto.CreateOrCondition, [auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, t) for t in quali])  # noqa: E731
+    contenitori = elenchi_grandi.tutti(U, auto, finestra, auto.CreateAndCondition(di_tipo(U.UIA_DataGridControlTypeId, U.UIA_TableControlTypeId, U.UIA_ListControlTypeId), in_vista(True)))
+    for t in contenitori[:6]:
+        p = t.GetCurrentPattern(U.UIA_ScrollPatternId)
+        if p and p.QueryInterface(U.IUIAutomationScrollPattern).CurrentVerticallyScrollable:
+            return True
+        if t.CurrentControlType != U.UIA_ListControlTypeId and t.FindFirst(U.TreeScope_Descendants, auto.CreateAndCondition(di_tipo(U.UIA_DataItemControlTypeId), in_vista(False))):
+            return True
+    return False
+
+
+def continua(finestra: int) -> bool:
+    """Una tabella di questa finestra ha altre righe oltre a quelle in vista?"""
+    from .strato import mac
+    return bool(finestra) and not mac.altrove() and bool(_in_disparte(lambda: _continua(finestra), 1.5))
+
+
+def nascoste(finestra: int, cercato: str, quante: int = 8, scorri: bool = True) -> tuple[list[str], bool, bool]:
     """(le righe che ci sono ma non si vedono, True se la tabella adesso e' scorsa fin li' e va riletta, True se si e' fatto in tempo a guardarla tutta:
     «non c'e'» e «non ho finito di guardare» non sono la stessa cosa)."""
     from .strato import mac
@@ -336,8 +369,8 @@ def nascoste(finestra: int, cercato: str, quante: int = 8) -> tuple[list[str], b
     if lunghi:
         return [], False, True
     righe = _in_disparte(lambda: [t for t, _e in _fuori_vista(finestra, cercato, quante)], 4.0)
-    if righe:
-        return righe, False, True
+    if righe or not scorri:
+        return righe or [], False, righe is not None
     return [], bool(_in_disparte(lambda: _a_pagine(finestra, cercato, 4.0), 5.0)), righe is not None
 
 

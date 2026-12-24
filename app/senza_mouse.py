@@ -7,11 +7,12 @@ finestra davanti). Mai due tentativi della stessa pressione: se non si sa com'e'
 Gira sul PC dell'utente (azioni «schermo_finestra_leggi» e «schermo_finestra_usa», vedi pc_schermo)."""
 from __future__ import annotations
 
+import os
 import re
 import threading
 import time
 
-from . import campi_data, dove_app, elementi, elenchi_grandi, insieme, mano, occupati, pc_chiudi, pc_guardia, pc_pagina, posto, turno_schermo
+from . import campi_data, dove_app, elementi, elenchi_grandi, insieme, mano, occupati, pc_chiudi, pc_guardia, pc_pagina, posto, tabelle, turno_schermo
 from .strato import mac
 
 ASPETTA_PRESSIONE = 4.0   # secondi: certi programmi rispondono solo quando si chiude la finestrella che hanno aperto
@@ -53,6 +54,18 @@ def _fermo_da() -> float:
     return ((ctypes.windll.kernel32.GetTickCount() - u.dwTime) & 0xFFFFFFFF) / 1000
 
 
+CAMBIATA = "Non ho toccato niente: intanto l'elenco e' cambiato e quella riga non c'e' piu'. Rileggi la finestra con pc_finestra_leggi."
+
+
+def _la_riga(hwnd: int, scelta: dict, voci: list[dict]) -> dict:
+    """La riga letta, cercata di nuovo per quello che c'e' scritto: il suo posto intanto puo' averlo preso un'altra."""
+    ora = [e for e in elementi._interroga(finestra=hwnd)["elementi"] if e["t"] == scelta["t"] and e["n"] == scelta["n"]]
+    stesse = elementi._la_stessa_riga(scelta, ora, voci)
+    if not stesse:
+        raise Errore(CAMBIATA)
+    return min(stesse, key=lambda e: abs(e["x"] - scelta["x"]) + abs(e["y"] - scelta["y"]))
+
+
 def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
     """Trova di nuovo l'elemento (stesso tipo, stesso nome, stesso posto nella finestra) e lo preme, o ci scrive. Ritorna cosa
     ha fatto. Tutto nello stesso filo: gli oggetti di Windows non si passano da un filo all'altro."""
@@ -64,8 +77,12 @@ def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
         except ValueError as exc:
             raise Errore(str(exc)) from exc
     if e.get("lungo"):
-        if testo is None and elenchi_grandi.scegli(e):
-            return f"Scelta la riga «{(e.get('riga') or e['n'])[:80]}»."
+        try:
+            scelta = testo is None and elenchi_grandi.scegli(e)
+        except elenchi_grandi.Cambiato as exc:
+            raise Errore(CAMBIATA) from exc
+        if scelta:
+            return f"Scelta la riga «{(e.get('riga') or e['n'])[:80]}»"
         raise Errore("In un elenco cosi' lungo, senza il mouse si puo' solo scegliere una riga.")
     if occupati.occupato(hwnd):
         if testo is None and occupati.col_messaggio(occupati.pulsante(hwnd, e, zona)):
@@ -89,6 +106,8 @@ def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
     x = candidati[0][2]
     if not x.CurrentIsEnabled:
         raise Errore(f"«{e['n'][:50]}» adesso e' spento (grigio): non si puo' usare.")
+    if occupati.dietro_a_una_domanda(int(x.CurrentNativeWindowHandle or 0) or (0 if e.get("su") else hwnd)):
+        raise Errore(occupati.ASPETTA_LUI)
 
     def modo(numero: int, interfaccia):
         p = x.GetCurrentPattern(numero)
@@ -135,6 +154,8 @@ def _agisci(hwnd: int, e: dict, zona: tuple, testo: str | None) -> str:
 
 def _padrona(hwnd: int) -> int:
     """La finestra a cui appartiene questa: una finestrella («Vuoi salvare?») appartiene a quella che l'ha aperta. Se stessa = e' lei la principale."""
+    if os.name != "nt":
+        return hwnd
     import ctypes
     from ctypes import wintypes
     u = ctypes.WinDLL("user32")
@@ -212,7 +233,7 @@ def usa(a: dict) -> str:
     zona, voci = _LETTI.get((insieme.chat_adesso(), f["hwnd"]), ((), []))
     piano = lambda t: " ".join(pc_pagina.visibile(t).split())[:80]
     nome = piano(elementi._nome_pulito(a.get("nome")))
-    uguali = [e for e in voci if piano(e["n"]) == nome]
+    uguali = [e for e in voci if piano(e["n"]) == nome or nome and tabelle.si_chiama(e, nome)]
     try:
         n = int(a.get("numero") or 0)
         scelto = voci[n - 1] if n >= 1 and voci[n - 1] in uguali else None
@@ -221,6 +242,8 @@ def usa(a: dict) -> str:
     scelto = scelto or (uguali[0] if len(uguali) == 1 and nome else None)
     if not scelto:
         raise Errore("Numero e nome non corrispondono all'ultimo elenco di quella finestra: rileggila con pc_finestra_leggi.")
+    if scelto.get("riga") and not scelto.get("lungo"):
+        scelto, zona = _la_riga(f["hwnd"], scelto, voci), posto._zona(f["hwnd"]) or zona
     testo = None if a.get("testo") is None else str(a["testo"])
     if testo is not None and scelto["p"]:
         raise Errore("Le password le scrive l'utente.")

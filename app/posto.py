@@ -145,6 +145,8 @@ def _sua_domanda(davanti: int, finestra: int) -> int:
 
 
 def _processo(finestra: int) -> int:
+    if os.name != "nt":
+        return 0
     import ctypes
     from ctypes import wintypes
     pid = wintypes.DWORD()

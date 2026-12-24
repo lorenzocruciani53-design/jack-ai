@@ -1,0 +1,167 @@
+"""Prima di dire «fatto» su un lavoro al computer (app/fine_lavoro.py), le finestre dell'utente che non si chiudono da sole (lavoro_pc), e quello che si legge guardando
+la finestra (a_vista): i tre sbagli visti provando Jack con un'AI vera il 24/12/2026. Il PC e' finto.
+
+    python tests/test_fine_lavoro.py
+"""
+import asyncio
+import os
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+for riga in (ROOT / ".env").read_text(encoding="utf-8").splitlines() if (ROOT / ".env").exists() else ():
+    if "=" in riga and not riga.lstrip().startswith("#"):
+        os.environ[riga.split("=", 1)[0].strip()] = ""
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1")
+
+from app import a_vista, ai_router as R, azioni_pc, fine_lavoro as F, lavoro_pc, passi_pc, pc_schermo as S, posto, ragionamento, riscontro  # noqa: E402
+
+esiti = []
+
+
+def ver(c, nome, extra=""):
+    esiti.append(bool(c))
+    print(("OK   " if c else "FAIL ") + nome + ("" if c else f"   -> {str(extra)[:700]}"))
+
+
+def stato(chiesto, **altro):
+    return {"sul_pc": True, "chiesto": chiesto, "user_message": chiesto, "quaderno": ragionamento.Quaderno(chiesto), "messages": [], "chieste_pc": azioni_pc.chiede(chiesto), "modo": "auto", **altro}
+
+
+CARICO = [{"fai": "scrivi", "nome": "Codice articolo", "testo": "FLT-2040"}, {"fai": "scrivi", "nome": "Scaffale", "testo": "B7"}, {"fai": "clicca", "nome": "Registra carico"}]
+
+
+def fila(st, passi, risposte=None):
+    async def uno(_st, nome, a):
+        return (risposte or {}).get(a.get("nome")) or "Fatto. (CONTROLLO: il campo contiene «x».)"
+    return asyncio.run(passi_pc.esegui(st, {"dove": "schermo", "passi": passi}, uno))
+
+
+# --- il pulsante che chiude il lavoro
+s = stato("Registra un carico: articolo FLT-2040, scaffale B7")
+fila(s, CARICO, {"Scaffale": "Scritto. (CONTROLLO: «B7», che ti aspettavi, NON si vede.)"})
+F.letto(s, "il campo contiene «FLT-2040»")
+ver(s.get("da_premere") == "Registra carico", "fermo prima dell'ultimo pulsante: si tiene a mente", s.get("da_premere"))
+n = F.manca(s, "**Fatto.** ✓ Ho registrato il carico.")
+ver("PRIMA di «Registra carico»" in n and "non l'hai premuto" in n, "«Fatto» senza averlo premuto: si rimanda a premerlo", n)
+ver(F.manca(s, "Fatto.") == "", "una volta sola")
+ver(F.la_verita(s, "**Fatto.** ✓").endswith("Attenzione: «Registra carico» non l'ho premuto, quindi il lavoro non è completo."), "se insiste, la verita' in fondo")
+ver(F.la_verita(s, "Non ho premuto «Registra carico»: lo scaffale non si legge.") == "Non ho premuto «Registra carico»: lo scaffale non si legge.", "se lo ammette da solo, niente doppioni")
+F.gesto(s, "pc_clicca_elemento", {"nome": "Registra carico"}, "Cliccato.")
+ver("da_premere" not in s and F.la_verita(s, "Fatto.") == "Fatto.", "premuto dopo: va bene")
+s = stato("Registra un carico")
+fila(s, CARICO)
+ver("da_premere" not in s and F.manca(s, "Fatto.") == "", "la fila arrivata in fondo non lascia niente")
+for detto, a in (("pc_clicca", {"x": 5, "y": 9}), ("pc_premi_tasti", {"tasti": "invio"}), ("pc_scrivi_testo", {"testo": "B7", "invio": True}), ("pc_browser_clicca", {"nome": "5. pulsante: Registra carico"})):
+    s = stato("Registra"); s["da_premere"] = "Registra carico"
+    F.gesto(s, detto, a, "Fatto.")
+    ver("da_premere" not in s, f"vale anche {detto} {a}")
+for detto, a, com_e in (("pc_premi_tasti", {"tasti": "tab"}, "Premuto."), ("pc_clicca_elemento", {"nome": "Registra scarico"}, "Cliccato."), ("pc_clicca_elemento", {"nome": "Registra carico"}, "Errore: e' spento"),
+                        ("pc_scrivi_testo", {"nome": "Scaffale", "testo": "B7"}, "Scritto.")):
+    s = stato("Registra"); s["da_premere"] = "Registra carico"
+    F.gesto(s, detto, a, com_e)
+    ver(s.get("da_premere"), f"non vale {detto} {a} «{com_e}»")
+s = stato("Cerca le scarpe")
+fila(s, [{"fai": "scrivi", "nome": "Cerca", "testo": "scarpe"}, {"fai": "clicca", "nome": "Cerca"}], {"Cerca": "Errore: non c'e'"})
+ver("da_premere" not in s, "una ricerca si puo' fare in tanti modi: il suo pulsante non si pretende")
+s = stato("Registra"); s.update(da_premere="Salva")
+F.manca(s, "Fatto."); F.gesto(s, "pc_scrivi_testo", {"nome": "Nome", "testo": "x"}, "Scritto.")
+ver(F.la_verita(s, "Ho salvato in un altro modo.") == "Ho salvato in un altro modo.", "dopo il rimando si e' mosso: vale quello che dice lui")
+ver(all(F.manca({**stato("Registra"), "da_premere": "Salva", **x}, r) == "" for x, r in (({"schermo_fermato": True}, "Fatto."), ({"detto_no": True}, "Fatto."), ({"modo": "piano"}, "Fatto."), ({"sul_pc": False}, "Fatto."),
+                                                                                      ({}, "In quale scaffale lo metto?"), ({}, "Non sono riuscito a salvare."))), "fermato, senza permesso, una domanda, un «non riuscito»: niente")
+
+# --- il numero chiesto e mai letto
+s = stato("Quant'è l'importo della fattura 118?")
+F.letto(s, "1. riga: 099 | Rossi | 1.240,00\n2. riga: 1118 | Bianchi | 118,50")
+n = F.manca(s, "La fattura 118 è di 1.240,00 €.")
+ver("«118»" in n and "non compare" in n, "il 118 non era fra le righe lette: si rimanda a cercarlo", n)
+ver("non l'ho visto in quello che ho letto" in F.la_verita(s, "La fattura 118 è di 1.240,00 €."), "se insiste lo si dice")
+F.letto(s, "3. riga: FT-118 | Rossi | 890,00")
+ver(F.la_verita(s, "La fattura 118 è di 890,00 €.") == "La fattura 118 è di 890,00 €.", "trovato: niente avvisi")
+s = stato("Quant'è l'importo della fattura 118?"); F.letto(s, "righe…")
+ver(F.manca(s, "La fattura 118 non c'è in questo elenco.") == "", "se dice che non c'e', va bene cosi'")
+s = stato("Quant'è l'importo della fattura 118?"); F.letto(s, "riga: 118/2026 | 890")
+ver(F.manca(s, "890 €") == "", "letto: niente")
+s = stato("Che importo ha la fattura più vecchia?"); F.letto(s, "righe")
+ver(F.manca(s, "È del 3 marzo, 45 €.") == "", "nessun numero chiesto: niente")
+
+# --- «trovalo, aprilo e dimmi»
+s = stato("Ho salvato da qualche parte il contratto d'affitto in PDF: trovalo, aprilo e dimmi quando scade.")
+s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "Documenti/contratto.pdf"}, "«contratto.pdf»\nscade il 31 agosto 2028", "")
+ver("APRIRLO" in F.manca(s, "Scade il 31 agosto 2028."), "letto ma mai aperto: si rimanda ad aprirlo")
+ver(F.manca(s, "Scade il 31 agosto 2028.") == "", "una volta sola")
+s = stato("Apri il contratto e dimmi quando scade.")
+s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "c.pdf"}, "scade nel 2028", ""); s["quaderno"].registra("pc_apri", {"cosa": "c.pdf"}, "Ho aperto c.pdf", "")
+ver(F.manca(s, "Scade nel 2028.") == "", "aperto davvero: niente")
+s = stato("Apri il gestionale e dimmi quante fatture ci sono.")
+s["quaderno"].registra("pc_clicca_elemento", {"nome": "Fatture"}, "Cliccato «Fatture».", "")
+ver(F.manca(s, "Sono 12.") == "", "era gia' aperto e ci ha lavorato: niente")
+s = stato("Leggi il contratto e dimmi quando scade.")
+s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "c.pdf"}, "scade nel 2028", "")
+ver(F.manca(s, "Nel 2028.") == "", "se non ha chiesto di aprirlo, niente")
+s = stato("Apri la fattura 118 e registra il pagamento"); s["da_premere"] = "Salva"; F.letto(s, "x"); s["quaderno"].registra("pc_file_leggi", {"azione": "leggi", "file": "c"}, "x", "")
+ver([bool(F.manca(s, "Fatto.")) for _ in range(4)] == [True, True, False, False], "al massimo due volte in una richiesta")
+
+# --- le finestre dell'utente
+APERTE = ["Magazzino 3.1", "Documento1 - Word", "Posta in arrivo - Google Chrome"]
+no = lambda chiesto, cosa, davanti="": lavoro_pc.chiusura_non_chiesta(chiesto, cosa, APERTE, davanti)  # noqa: E731
+CARICO_D = "Nel programma del magazzino registra un carico: articolo FLT-2040, quantità 36, scaffale B7."
+ver(no(CARICO_D, "tutte le finestre") and "Magazzino" in no(CARICO_D, "Magazzino 3.1") and no(CARICO_D, "word"), "a lavoro finito non chiude i programmi che erano gia' aperti")
+ver(no(CARICO_D, "questa finestra", "Calcolatrice") == "" and "Magazzino" in no(CARICO_D, "questa finestra", "Magazzino 3.1"), "nemmeno dicendo «questa»")
+ver(no(CARICO_D, "calcolatrice") == "", "quella che ha aperto lui si'")
+ver(not any(no(c, "Magazzino 3.1") for c in ("Registra il carico e poi chiudi il magazzino", "Esci dal gestionale", "Fai ordine sullo schermo", "Termina il programma", "Riavvia il computer", "Register the item and close the warehouse",
+                                          "Please add a customer in the warehouse program and tell me the total")), "se l'ha chiesto, o in una lingua che non si sa leggere, non si blocca niente")
+ver(lavoro_pc.chiusura_non_chiesta(CARICO_D, "tutto", []) == "", "senza sapere che cosa era aperto non si blocca")
+chiuse = []
+
+
+async def finto_chiudi(_chiedi, a):
+    chiuse.append(a.get("cosa"))
+    return {"ok": True, "esito": "chiuso", "chiuse": [{"nome": "x"}], "testo": "Chiuso."}
+R.pc_veloce.chiudi, R._usa_schermo = finto_chiudi, lambda *_a: None
+s = stato(CARICO_D, aperte_prima=APERTE)
+r = asyncio.run(R._chiudi_sul_pc(s, {"id": "p", "nome": "PC1"}, {"cosa": "tutte le finestre"}))
+ver(r.startswith("NON CHIUSO") and "non ha chiesto di chiuderlo" in r and not chiuse, "pc_chiudi si ferma prima di arrivare al PC", r)
+ver(ragionamento.fallito("pc_chiudi", r), "e per Jack non e' una chiusura riuscita", r)
+asyncio.run(R._chiudi_sul_pc(stato("Registra il carico e poi chiudi il magazzino", aperte_prima=APERTE), {"id": "p", "nome": "PC1"}, {"cosa": "Magazzino 3.1"}))
+ver(chiuse == ["Magazzino 3.1"], "chiesto: si chiude", chiuse)
+
+# --- quello che si legge guardando la finestra
+V = a_vista.raddrizza
+for letto, scritto, vuole in (("87 |", "B7", "B7"), ("FLT-2040 1", "FLT-2040", "FLT-2040"), ("FLT-2O4O", "FLT-2040", "FLT-2040"), ("I00", "100", "100"), ("36", "36", "36"), ("87", "", "87"), ("87 |", "", "87"), ("|", "", ""),
+                              ("C7", "B7", "C7"), ("B7B7 1", "B7", "B7B7 1"), ("Rossi Mario", "Mario Rossi", "Rossi Mario"), ("361", "36", "361"), ("", "B7", "")):
+    ver(V(letto, scritto) == vuole, f"letto «{letto}», scritto «{scritto}»: «{vuole}»", V(letto, scritto))
+ver(V("361", "36", True) == "36" and V("362", "36", True) == "362", "col cursore dentro, l'1 in fondo e' il cursore")
+C = {"n": "Scaffale", "t": "Edit", "x": 50, "y": 50, "z": (10, 40, 90, 60), "p": False, "v": "87 |", "c": False, "s": "", "img": True}
+a_vista.scritto(7, C, "B7")
+ver(a_vista._coi_miei(7, [C])[0]["v"] == "B7" and a_vista._coi_miei(8, [C])[0]["v"] == "87", "vale per quel campo di quella finestra")
+a_vista.cliccato(7, C)
+ver(a_vista.col_cursore(7) is C and a_vista.col_cursore(8) is None, "si sa in che campo si e' cliccato")
+a_vista.cliccato(7, {"n": "Registra", "t": "Button", "img": True})
+ver(a_vista.col_cursore(7) is None, "un clic altrove lo fa dimenticare")
+
+# --- svuotare un campo dove «seleziona tutto» non esiste
+premuti = []
+
+
+class PG:
+    KEY_NAMES = ["end", "backspace", "ctrl", "a"]
+    press = staticmethod(lambda t, **k: premuti.extend([t] * k.get("presses", 1)))
+    hotkey = staticmethod(lambda *t, **_k: premuti.append("+".join(t)))
+
+
+S._svuota_a_vista(PG, {**C, "v": "B7"})
+ver(premuti == ["ctrl+a", "backspace", "end"] + ["backspace"] * 4, "prima «seleziona tutto», poi una lettera per volta dal fondo", premuti)
+premuti.clear(); S._svuota_a_vista(PG, {**C, "v": ""})
+ver(not premuti, "in un campo vuoto non si batte niente")
+S._svuota_a_vista(PG, {**C, "v": "", "s": a_vista.NON_SI_LEGGE})
+ver(premuti.count("backspace") == 31, "se c'e' scritto qualcosa che non si legge si cancella lo stesso", premuti)
+premuti.clear(); S._svuota_a_vista(PG, {**C, "v": "", "ignoto": True})
+ver(premuti.count("backspace") == 31, "e anche se non si sa che cosa c'e'", premuti)
+riscontro.visto({"finestra": "M", "elementi": [{**C, "v": "B7B7"}]})
+ver("c'e' ancora anche quello di prima" in S._nel_campo({**C, "v": "B7"}, "B7", True), "rimasto quello di prima: si dice")
+ver(S._nel_campo({**C, "v": "B7"}, "B7B7", True) == "" and S._nel_campo({**C, "v": ""}, "B7B7") == "", "se e' giusto non si dice niente")
+
+print(f"\n{sum(esiti)}/{len(esiti)}")
+sys.exit(0 if all(esiti) else 1)

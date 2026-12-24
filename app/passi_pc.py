@@ -14,7 +14,7 @@ import json
 import re
 import secrets
 
-from . import pc_pagina, ragionamento
+from . import elenco_visto, estranei, fine_lavoro, pc_pagina, ragionamento
 
 NOME = "pc_passi"
 MASSIMO = 20
@@ -39,7 +39,7 @@ _TOGLIE = {"togli", "togli la spunta", "disattiva", "deseleziona", "untick", "un
 # «leggi» in mezzo a una fila: dopo ogni gesto la finestra e' gia' riletta, e in fondo arriva com'e'. Prima una parola cosi' buttava via tutta la fila.
 _GIA_LO_FA = {"leggi", "guarda", "controlla", "verifica", "elenca", "elementi", "rileggi", "read", "look", "check", "verify", "see", "list", "screenshot", "foto", "pc_elementi", "pc_leggi_schermo"}
 _CHIAVI = ("numero", "punti", "nome", "testo", "invio", "sostituisci", "tasti", "direzione", "quantita", "x", "y", "doppio", "tasto", "mi_aspetto", "manda_a",
-           "browser", "profilo", "sparisce", "secondi", "file", "spiegazione", "acceso")
+           "browser", "profilo", "sparisce", "secondi", "file", "spiegazione", "acceso", "voce")
 # «NON si vede» quello che ci si aspettava; la pagina vuole qualcosa dall'utente; un avviso chiede OK o Annulla.
 _NON_TORNA = re.compile(r"(?m)che ti aspettavi, NON si vede|TOCCA ALL'UTENTE|ha aperto una finestrella e aspetta una risposta|\(NON ANCORA:|^PAUSA|"
                         r"ATTENZIONE: il campo|forse non e' finito in un campo")
@@ -95,7 +95,9 @@ def _che_fa(passo: dict) -> tuple[str, dict]:
     acceso = fai not in _TOGLIE and detto is not False
     if testo and (nome or passo.get("numero")) and detto is None:
         return "scrivi", passo
-    return "clicca", {**{k: v for k, v in passo.items() if k != "testo"}, **({} if nome or passo.get("numero") else {"nome": testo}), "acceso": acceso}
+    quale = nome or passo.get("numero")
+    # «voce»: se «Consenso privacy» non e' una casella ma una tendina con dentro Si' e No, va scelta quella voce. Prima si apriva la tendina e si diceva fatto (24/12/2026).
+    return "clicca", {**{k: v for k, v in passo.items() if k != "testo"}, **({} if quale else {"nome": testo}), "acceso": acceso, **({"voce": testo} if quale and testo else {})}
 
 
 def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
@@ -136,6 +138,13 @@ def chiamata(passo: dict, dove: str, mano, pc: str = "") -> tuple[str, dict]:
     if pc:
         a["pc"] = pc
     return nome, a
+
+
+def _e_una_scelta(passo: dict, chiesto) -> bool:
+    """«scrivi, nome: Azienda», senza testo: se di «azienda» ha parlato l'utente e' un pallino da scegliere, non un campo da lasciare vuoto. Saltandolo, un cliente e' stato salvato
+    come privato (24/12/2026). Se invece e' proprio un campo di testo, un clic non cambia niente."""
+    nome = pc_pagina.piano(passo.get("nome"))
+    return _niente_da_scrivere(passo) and len(nome) >= 3 and isinstance(chiesto, str) and bool(re.search(rf"(?<!\w){re.escape(nome)}(?!\w)", pc_pagina.piano(chiesto)))
 
 
 def _niente_da_scrivere(passo: dict) -> bool:
@@ -185,6 +194,12 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
     if len(passi) > MASSIMO:
         return f"Errore: al massimo {MASSIMO} gesti alla volta. Non ho fatto niente: dammi i primi {MASSIMO}."
     dove, quaderno = _dove(argomenti), stato.get("quaderno")
+    passi = [{"fai": "spunta", "nome": p["nome"]} if _e_una_scelta(p, estranei.chiesto(stato)) else p for p in passi]
+    if not any(p.get("fai") == "spunta" for p in passi):
+        scelte = [str(p.get("nome") or p.get("numero"))[:40] for p in passi if _niente_da_scrivere(p) and elenco_visto.tipo(stato, dove, argomenti.get("mano"), p) == "scelta"]
+        if scelte:   # saltandola, il cliente finiva salvato col tipo sbagliato
+            return (f"Errore: {', '.join(f'«{s}»' for s in scelte)} non e' un campo da riempire, e' una scelta. Non ho fatto niente: rifai la fila con "
+                    "{\"fai\": \"spunta\", \"nome\": …} per quella giusta (e niente per le altre); se l'utente non l'ha detta, lascia com'e' e diglielo.")
     # «Note: "" »: un campo che resta vuoto non e' un gesto. Prima rimandava indietro tutta la fila, coi campi giusti dentro.
     vuoti = list(dict.fromkeys(str(p.get("nome") or f"il numero {p.get('numero')}")[:40] for p in passi if _niente_da_scrivere(p)))
     salto = f"\n(Lasciati com'erano, perche' in «testo» non c'era niente da scriverci: {', '.join(f'«{v}»' for v in vuoti)}.)" if vuoti else ""
@@ -193,7 +208,10 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
         chiamate = [chiamata(p, dove, argomenti.get("mano"), str(argomenti.get("pc") or "")) for p in passi]
     except ValueError as exc:
         return f"Errore: {exc}. Non ho fatto niente: correggi e rifai."
+    # «clicca, nome: 5, testo: Mario»: e' la riga 5 dell'elenco che ha davanti adesso, e vuole scriverci (elenco_visto.py).
+    chiamate = [elenco_visto.intendi(stato, nome, a, chiamate[i + 1][1] if i + 1 < len(chiamate) else None) for i, (nome, a) in enumerate(chiamate)]
     serie, fatti, ultimo, perche, ricordi = secrets.token_hex(4), [], "", "", []
+    fine_lavoro.comincia_fila(stato, chiamate)
     for i, (nome, a) in enumerate(chiamate, 1):
         if quaderno and quaderno.gia_fallito(nome, a):
             perche = ragionamento.NON_RIPETERE
@@ -215,6 +233,7 @@ async def esegui(stato: dict, argomenti: dict, uno, etichetta=None) -> str:
             perche = testo
             break
         fatti.append(f"{i}. ✓ {_breve(nome, a)}" + (f": {n}" if (n := _nota(testo)) else ""))
+        fine_lavoro.gesto(stato, nome, a, testo)
     elenco = "\n".join(fatti)
     coda = "".join(r for r in ricordi if r not in (perche or ultimo))
     if perche:

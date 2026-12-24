@@ -10,7 +10,7 @@ import os
 import re
 import time
 
-from . import a_vista, avvisi, campi_data, elenchi_grandi, finestra_file, insieme, occupati, parole_pc, pc_pagina, tabelle
+from . import a_vista, avvisi, campi_data, elenchi_grandi, finestra_file, insieme, occupati, parole_pc, pc_pagina, quale_riga, tabelle
 from .strato import mac
 
 MASSIMO = 120
@@ -77,6 +77,17 @@ def in_fila(serie) -> None:
         while len(_FILE) > 50:
             _FILE.pop(next(iter(_FILE)))
         _FILE[chat] = (str(serie), list(_elenco()), riscontro.ultimo_letto())
+
+
+_CERCATI: dict[str, tuple] = {}   # per ogni chat, i numeri con cui l'utente chiama la cosa che vuole: «la fattura 118»
+_GIA_CERCATO: dict[tuple, tuple[float, str]] = {}   # (finestra, numero) -> quando, che cosa si e' trovato: non si rifa' a ogni gesto
+
+
+def cercati(numeri) -> None:
+    """Quello che l'utente ha chiesto di trovare, detto dal server a ogni gesto."""
+    while len(_CERCATI) > 50:
+        _CERCATI.pop(next(iter(_CERCATI)))
+    _CERCATI[insieme.chat_adesso() or ""] = tuple(str(n)[:40] for n in numeri or ())[:quale_riga.MASSIMO] if isinstance(numeri, (list, tuple)) else ()
 
 
 class NonSiLegge(Errore):
@@ -219,7 +230,7 @@ def _all_antica(finestra: int, limite: int = 300, secondi: float = 0.6) -> list[
                 legge = tipo in _CAMPI and not password
                 valore = " ".join(str(chi.accValue(quale) or "").split()) if legge else ""
                 if w >= 4 and h >= 4 and (nome or tipo in _CAMPI):
-                    fuori.append({"n": nome, "t": "Text" if tipo == "Edit" and segni & 0x40 else tipo, "x": x + w // 2, "y": y + h // 2, "p": password,
+                    fuori.append({"n": nome, "t": "Text" if tipo == "Edit" and segni & 0x40 else tipo, "x": x + w // 2, "y": y + h // 2, "z": (x, y, x + w, y + h), "p": password,
                                   "v": valore, "c": bool(segni & 0x4), "s": _stato_antico(tipo, segni)})
         except Exception:  # noqa: BLE001 - questo non risponde: gli altri si'
             pass
@@ -730,7 +741,7 @@ def _scegli(dati: dict, filtro: str) -> list[dict]:
 def _riga(i: int, e: dict) -> str:
     # Le righe (una chat con l'ultimo messaggio, una mail) piu' lunghe: a 80 lettere il messaggio arrivava tagliato.
     che = "testo" if e.get("f") else TIPI.get(e["t"], e["t"])   # un campo che si legge e basta non e' un campo
-    return (f"{i}. {che}: {pc_pagina.visibile(e.get('riga') or e['n'][:200 if e['t'] == 'DataItem' else 80]) or '(senza nome)'}"
+    return (f"{i}. {che}: {pc_pagina.visibile(tabelle.corta(e.get('riga') or '') or e['n'][:200 if e['t'] == 'DataItem' else 80]) or '(senza nome)'}"
             + (f" [= {e['nota']}]" if e.get("nota") else "") + (f" ({e['s']})" if e.get("s") else "")
             + (f" (contiene «{e['v'][:60]}»)" if e.get("v") and not e.get("riga") and e["v"] != e["n"] else "") + (" [password]" if e["p"] else "")
             + (" [cursore qui]" if e.get("c") else ""))
@@ -799,16 +810,22 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     if not scelti and filtro.strip():  # una ricerca a vuoto non cancella l'elenco di prima: i suoi numeri valgono ancora
         raise Errore(f"In «{dati['finestra']}» non c'e' niente con «{filtro}» (i numeri dell'ultimo elenco valgono "
                      f"ancora): {_dove_cercare(dati, filtro)}")
-    ultimi[:] = _senza_affogare(scelti, massimo, lambda e: e["t"] in _TANTE and not e.get("su"))
-    if not ultimi:
+    in_breve = lambda quali, quanti: _senza_affogare(quali, quanti, lambda e: e["t"] in _TANTE and not e.get("su"))  # noqa: E731
+    mostrati = in_breve(scelti, massimo)
+    if not mostrati:
         raise NonSiLegge(f"In «{dati['finestra']}» non trovo niente da toccare: usa pc_guarda_schermo.")
-    note = note_whatsapp(dati, ultimi)
+    # In un elenco cercato ogni cosa tiene il numero che ha in quello intero: se no l'1 di adesso e l'1 del gesto dopo sono due cose diverse, e un'AI piccola li scambia.
+    interi = in_breve(_scegli(dati, ""), MASSIMO) if filtro.strip() else mostrati
+    ultimi[:] = interi + [e for e in mostrati if not any(e is x for x in interi)]
+    numero = {id(e): i for i, e in enumerate(ultimi, 1)}
+    note = note_whatsapp(dati, mostrati)
     righe, colonne = [], ""
-    for i, e in enumerate(ultimi, 1):
+    for i, e in ((numero[id(e)], e) for e in mostrati):
         if e.get("colonne") and e["colonne"] != colonne or e.get("di"):
             colonne = e.get("colonne") or ""
             da, a, quante = e.get("di") or (0, 0, 0)
-            quali = f"righe {da}-{a} di {quante}, le altre con «cerca»" if da else f"{quante} voci, qui quelle in vista" if quante else ""
+            quali = (f"righe {da}-{a} di {quante}, le altre con «cerca»" if da else f"{quante} voci, qui quelle in vista" if quante else
+                     "ce ne sono altre piu' giu' o piu' su, «cerca» guarda anche quelle" if colonne and e.get("riga") and tabelle.continua(dati.get("hwnd") or 0) else "")
             righe.append(f"({'Tabella, colonne: ' + colonne if colonne else 'Elenco'}{'; ' + quali if quali and colonne else ': ' + quali if quali else ''})")
         righe.append(_riga(i, e))
     if dati.get("a_vista"):
@@ -819,14 +836,14 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     from . import pc_schermo
     if not filtro and (foglio := pc_schermo.dove_disegnare(dati)):
         righe.append(foglio)
-    if su := sum(1 for e in ultimi if e.get("su")):
+    if (su := sum(1 for e in mostrati if e.get("su"))) and not filtro.strip():
         righe.append(f"(Sopra la finestra e' aperto un menu o un riquadro: {'la voce 1' if su == 1 else f'le voci da 1 a {su}'}.)")
     righe += note
-    if len(scelti) > len(ultimi):
-        righe.append(f"… altri {len(scelti) - len(ultimi)}: pc_elementi con «cerca» per trovarli.")
+    if len(scelti) > len(mostrati):
+        righe.append(f"… altri {len(scelti) - len(mostrati)}: pc_elementi con «cerca» per trovarli.")
     if any(e.get("foglio") for e in dati["elementi"]):
         righe.append("(E' un foglio di calcolo: le caselle vuote non sono in elenco. Per scriverci: pc_scrivi_testo con «nome» = la casella, es. «B7», e «invio».)")
-    if len([e for e in ultimi if e["t"] in ("Edit", "ComboBox") and e["n"] and not e.get("v") and not e["p"]]) >= 3:
+    if len([e for e in mostrati if e["t"] in ("Edit", "ComboBox") and e["n"] and not e.get("v") and not e["p"]]) >= 3:
         righe.append("(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = schermo.)")
     in_alto = [e["n"] for e in dati["elementi"] if e.get("b")]
     if in_alto and not filtro:
@@ -840,6 +857,46 @@ def formatta(dati: dict, filtro: str = "", dopo: bool = False) -> str:
     testa = (f"Adesso, finestra «{dati['finestra']}» (usa questi numeri con pc_clicca_elemento):" if dopo else
              f"Finestra «{dati['finestra']}». Per cliccare usa pc_clicca_elemento con numero e nome.")
     return testa + "\n" + "\n".join(righe)
+
+
+def _quella_chiesta(dati: dict) -> tuple[dict, str]:
+    """«La fattura 118»: se fra le righe in vista non c'e', si guarda subito anche fra quelle che non si vedono. Senza saperlo l'AI prendeva un'altra riga dello stesso cliente
+    (24/12/2026: importo sbagliato, detto come giusto). -> (la finestra, riletta se la tabella e' scorsa; che cosa dire)"""
+    hwnd, note, scorsa = dati.get("hwnd") or 0, [], False
+    if not hwnd or dati.get("di_file") or dati.get("antica") or not any(e.get("riga") for e in dati["elementi"]):
+        return dati, ""
+    casella = next((e["n"] for e in dati["elementi"] if e["t"] in ("Edit", "ComboBox") and not e["p"] and tabelle.CERCA.search(e["n"]) and not _BARRA_INDIRIZZI.search(e["n"])), "")
+    for numero in _CERCATI.get(insieme.chat_adesso() or "", ()):
+        if any(quale_riga.c_e(numero, e.get("riga") or e["n"]) for e in dati["elementi"] if e["t"] not in _CAMPI):
+            continue
+        quando, detto = _GIA_CERCATO.get((hwnd, numero), (0.0, ""))
+        if time.time() - quando > 45:
+            righe, giu, tutto = tabelle.nascoste(hwnd, quale_riga.da_cercare(numero))
+            righe, scorsa = [r for r in righe if quale_riga.c_e(numero, r)], scorsa or giu
+            detto = (f"(«{numero}», che l'utente ha chiesto, sta piu' giu', fra le righe che adesso non si vedono:\n" + "\n".join(f"- {r[:300]}" for r in righe)
+                     + "\nPer usarla: pc_clicca_elemento con «nome» = la sua prima casella, e la tabella ci va da sola.)" if righe else
+                     f"(La riga con «{numero}» era piu' giu': ho fatto scorrere la tabella fin li'.)" if giu else
+                     f"(ATTENZIONE: «{numero}», che l'utente ha chiesto, in questa tabella NON c'e'" + ("" if tutto else ", almeno in quello che ho fatto in tempo a guardare")
+                     + ": non prendere un'altra riga al suo posto." + (f" Prova la casella «{casella[:60]}»." if casella else " Se non lo trovi, dillo.") + ")")
+            if len(_GIA_CERCATO) > 60:
+                _GIA_CERCATO.clear()
+            if not giu:
+                _GIA_CERCATO[(hwnd, numero)] = (time.time(), detto)
+        note.append(detto)
+    if scorsa:
+        dati = _leggi_dati()
+    return dati, "\n".join(note)
+
+
+def _anche_piu_giu(dati: dict, filtro: str) -> str:
+    """«cerca: Rossetti» deve dire tutte le sue righe, non solo quelle in vista."""
+    in_vista = [e["riga"] for e in dati["elementi"] if e.get("riga")]
+    if not in_vista or dati.get("di_file") or dati.get("antica"):
+        return ""
+    viste = {tabelle.piatto(r) for r in in_vista}
+    altre = [r for r in tabelle.nascoste(dati.get("hwnd") or 0, filtro, 12, scorri=False)[0] if tabelle.piatto(r) not in viste]
+    return ("\n(Altre righe con «" + filtro.strip()[:60] + "», piu' giu', che adesso non si vedono:\n" + "\n".join(f"- {r[:300]}" for r in altre)
+            + "\nPer usarne una: pc_clicca_elemento con «nome» = la sua prima casella.)") if altre else ""
 
 
 def _dove_cercare(dati: dict, filtro: str) -> str:
@@ -881,9 +938,10 @@ def leggi(filtro: str = "", pronto: float = 0.0, dopo: bool = False) -> tuple[st
     """Elenco numerato di quello che si puo' toccare (e leggere) nella finestra in primo piano."""
     from . import menu
     dati = _leggi_dati(pronto)
+    dati, chiesta = (dati, "") if filtro.strip() else _quella_chiesta(dati)
     nei_menu = menu.scritte(menu.cerca(filtro, any(e["t"] == "MenuItem" for e in dati["elementi"]))) if filtro.strip() else ""
     try:
-        testo = formatta(dati, filtro, dopo)
+        testo = formatta(dati, filtro, dopo) + (_anche_piu_giu(dati, filtro) if filtro.strip() else f"\n{chiesta}" if chiesta else "")
     except Errore:
         piu_giu = _piu_giu(dati, filtro)
         if not nei_menu and not piu_giu:
@@ -899,7 +957,8 @@ def dopo_azione(pronto: float = 4.0, scritto: str = "") -> str:
     dati = None
     try:
         dati = _leggi_dati(pronto, subito=True)
-        testo = "\n\n" + formatta(dati, dopo=True)
+        dati, chiesta = _quella_chiesta(dati)
+        testo = "\n\n" + formatta(dati, dopo=True) + (f"\n{chiesta}" if chiesta else "")
     except Exception as exc:  # noqa: BLE001
         if dati is None:
             from . import posto, riscontro
@@ -1000,6 +1059,8 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
     if scelto:
         letto = letto or _ora()
         adesso = [e for e in letto["elementi"] if e["n"] == scelto["n"] and e["t"] == scelto["t"]]
+        if scelto.get("riga"):
+            adesso = _la_stessa_riga(scelto, adesso, ultimi)
         if adesso:
             vicino = min(adesso, key=lambda e: abs(e["x"] - scelto["x"]) + abs(e["y"] - scelto["y"]))
             return _acceso(tabelle.casella_giusta(vicino, nome, letto["elementi"]), letto)
@@ -1027,7 +1088,7 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
         trovati = _per_nome(letto, nome, fila, scrivere)
         if len(trovati) == 1:
             return _acceso(trovati[0], letto)
-    if len(trovati) > 1 and not scelto:
+    if len(trovati) > 1 and (not scelto or scelto.get("riga")):
         raise Tanti(_quali(nome, trovati))
     if scelto:
         raise Errore("Quel comando non c'e' piu': la finestra e' cambiata, chiama di nuovo pc_elementi.")
@@ -1035,13 +1096,25 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
                  "a sinistra e il nome dopo i due punti." + (pc_pagina.somiglianti(letto["elementi"], nome) if letto and nome else ""))
 
 
+def _la_stessa_riga(scelta: dict, adesso: list[dict], ultimi: list[dict]) -> list[dict]:
+    """Di una tabella vale tutta la riga: la prima casella (la data, il cliente) si ripete, e intanto puo' esserne arrivata una nuova sopra. Se la riga e' cambiata (era «Da pagare»,
+    adesso e' «Pagata») vale la prima casella, ma solo se era ed e' di una riga sola."""
+    adesso = [e for e in adesso if e.get("riga")]
+    if stesse := [e for e in adesso if e["riga"] == scelta["riga"]]:
+        return stesse
+    return adesso if len(adesso) == 1 and sum(1 for e in ultimi if e.get("riga") and e["n"] == scelta["n"]) == 1 else []
+
+
 def _quali(nome: str, trovati: list[dict]) -> str:
     """Piu' d'uno con quel nome: subito quali sono, col numero da dire la prossima volta. Prima Jack doveva chiedere un altro elenco solo per saperlo."""
-    ultimi = _elenco()
-    ultimi[:] = trovati[:12]
+    ultimi, chi = _elenco(), lambda e: (e["t"], e["n"], e["x"], e["y"])  # noqa: E731
+    gia = {chi(e): i for i, e in reversed(list(enumerate(ultimi, 1)))}
+    numeri = [gia.get(chi(e), 0) for e in trovati[:12]]   # se stanno nell'elenco che ha davanti tengono il numero che hanno li'
+    if not all(numeri) or len(set(numeri)) < len(numeri):
+        ultimi[:], numeri = trovati[:12], list(range(1, len(numeri) + 1))
     dove = lambda e: f" — sulla stessa riga di «{e['riga'][:60]}»" if e.get("riga") else f" — nel punto {e['x']}, {e['y']}"  # noqa: E731
     return (f"Di «{nome}» ce n'e' piu' d'uno. Eccoli, da sinistra a destra e dall'alto in basso; rifai lo stesso gesto col «numero» di quello giusto:\n"
-            + "\n".join(_riga(i, e) + dove(e) for i, e in enumerate(ultimi, 1)))
+            + "\n".join(_riga(i, e) + dove(e) for i, e in zip(numeri, trovati)))
 
 
 def _fermato() -> bool:
@@ -1157,7 +1230,10 @@ def senza_clic(e: dict) -> bool:
     if mac.altrove():
         return mac.senza_clic(e)
     if e.get("lungo"):
-        return elenchi_grandi.scegli(e)
+        try:
+            return elenchi_grandi.scegli(e)
+        except elenchi_grandi.Cambiato:
+            return False
     try:
         U, _auto, chi = _vero(e)
         modo = lambda n: (p := chi.GetCurrentPattern(getattr(U, f"UIA_{n}PatternId"))) and p.QueryInterface(getattr(U, f"IUIAutomation{n}Pattern"))

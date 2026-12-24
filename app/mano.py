@@ -179,7 +179,7 @@ def guardato() -> None:
 
 def _angoli() -> list[tuple[int, int]]:
     """Dove la freccia ferma tutto: sul Mac e su Linux solo in alto a sinistra, su Windows nei quattro angoli dello schermo principale (di adesso: si puo' staccare)."""
-    if mac.altrove() or not WINDOWS:
+    if mac.altrove() or not WINDOWS or os.name != "nt":
         return [(0, 0)]
     import ctypes
     misura = ctypes.windll.user32.GetSystemMetrics

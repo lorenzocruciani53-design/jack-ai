@@ -1,0 +1,151 @@
+"""L'elenco che Jack ha davanti, e che cosa vuol dire «5» (24/12/2026).
+
+Provando Jack con un'AI vera: per prenotare un tavolo aveva capito tutto al secondo passo, ma nella fila di gesti ha scritto {"fai": "clicca", "nome": "5", "testo": "Mario Verdolini"},
+cioe' il numero al posto del nome e «clicca» per dire «scrivi». Jack cercava un pulsante che si chiama «5», non c'era, e lei ha riprovato cinquanta volte. Che cosa c'e' alla riga 5 il
+codice lo sa:
+- intendi(): il numero messo nel nome torna un numero; «clicca» con un testo, su un campo o su un menu a tendina, vuol dire scriverci;
+- gia_li(): il secondo clic di fila nello stesso campo non si fa (il cursore e' gia' li'), e si dice come si scrive;
+- nota(): dopo il primo clic in un campo si dice subito qual e' il passo dopo.
+
+Sta sul server: vale per ogni computer, anche con un Jack di prima. I permessi, le conferme e «mai pagare» vengono dopo, sul gesto gia' tradotto."""
+from __future__ import annotations
+
+import re
+
+from . import pc_pagina
+
+SI_SCRIVE = ("campo di testo", "area di testo", "menu a tendina", "cursore")
+_CAMPI = ("campo di testo", "area di testo")
+_SI_SPUNTA = ("casella", "scelta")
+_RIGA = re.compile(r"(?m)^[ \t]*(\d{1,4})\. (pulsante|campo di testo|area di testo|campo file|link|voce di elenco|voce di menu|voce|scheda|casella|scelta|menu a tendina|cursore|riga|testo): (.*)$")
+_CONTIENE = re.compile(r" \(contiene «(.*?)»\)")
+_SOLO_NUMERO = re.compile(r"(?i)^\s*(?:n(?:umero|\.|°)?\s*|#\s*)?(\d{1,4})\s*[.):]?\s*$")
+_COL_NUMERO = re.compile(r"^\s*(\d{1,4})\.\s+\S")
+_CLICCA = {"pc_browser_clicca": "pc_browser_scrivi", "pc_clicca_elemento": "pc_scrivi_testo"}
+# I tasti di una calcolatrice: li' «5» e' proprio il cinque, anche se si chiama «Cinque».
+_CIFRE = frozenset("0 1 2 3 4 5 6 7 8 9 zero uno due tre quattro cinque sei sette otto nove one two three four five six seven eight nine null eins zwei drei vier funf sechs sieben acht neun "
+                   "cero dos cuatro cinco seis siete ocho nueve deux trois quatre cinq sept huit neuf un".split())
+
+
+def _chiave(azione: str, pc: str, a: dict | None) -> tuple:
+    return ("browser", pc, str((a or {}).get("mano") or 1)) if azione.startswith(("browser_", "pc_browser_")) else ("schermo", pc, "")
+
+
+def _nome(resto: str) -> str:
+    return pc_pagina.nome_pulito(re.sub(r"\s*\[=[^\]]*\]", "", _CONTIENE.split(resto)[0]).replace("[password]", "").replace("[cursore qui]", "").strip())
+
+
+def segna(stato: dict, pc: str, azione: str, a: dict | None, esito: dict) -> None:
+    """L'elenco arrivato dal PC, con un gesto o da solo. Un elenco cercato aggiunge le sue righe a quello intero, se i numeri sono gli stessi."""
+    if not azione.startswith(("browser_", "schermo_")):
+        return
+    testo, nuovo = str(esito.get("testo") or esito.get("errore") or ""), {}
+    for m in _RIGA.finditer(testo):
+        dentro = _CONTIENE.search(m[3])
+        nuovo.setdefault(int(m[1]), (m[2], _nome(m[3]), dentro[1] if dentro else ""))
+    if not nuovo:
+        return
+    tutti, chi = stato.setdefault("elenchi_pc", {}), _chiave(azione, pc, a)
+    prima = tutti.get(chi) or {}
+    a_meta = bool((a or {}).get("cerca")) or not esito.get("ok")
+    tutti[chi] = {**prima, **nuovo} if a_meta and all(prima[n][1] == v[1] for n, v in nuovo.items() if n in prima) else nuovo
+
+
+def _elenco(stato: dict, nome: str, a: dict) -> dict:
+    return (stato.get("elenchi_pc") or {}).get(_chiave(nome, str(stato.get("pc_id") or ""), a)) or {}
+
+
+def _intero(numero) -> int:
+    try:
+        return int(numero)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _e_un_numero(elenco: dict, detto: str, testo: str) -> bool:
+    """«5» e' la riga 5, e non qualcosa che si chiama proprio «5» (un giorno del calendario, il tasto di una calcolatrice)."""
+    che = elenco[int(detto)][0]
+    if testo and che in SI_SCRIVE:
+        return True
+    nomi = {pc_pagina.piano(v[1]) for v in elenco.values()}
+    return detto not in nomi and (che in (*SI_SCRIVE, *_SI_SPUNTA) or not (len(detto) == 1 and len(nomi & _CIFRE) >= 5))
+
+
+def _di_chi(elenco: dict, a: dict, per_scrivere: bool) -> tuple:
+    """(numero, tipo, nome, che cosa contiene) di quello che si vuole toccare; ("", ...) se in quell'elenco non c'e'."""
+    numero, voluto = _intero(a.get("numero")), pc_pagina.corto(pc_pagina.nome_pulito(_senza_tipo(a.get("nome"))))
+    if numero in elenco and (not voluto or voluto in pc_pagina.piano(elenco[numero][1]) or pc_pagina.corto(elenco[numero][1]) in voluto):
+        return (numero, *elenco[numero])
+    sue = [(n, *v) for n, v in elenco.items() if voluto and pc_pagina.corto(v[1]) == voluto]
+    if per_scrivere:
+        sue = [x for x in sue if x[1] in SI_SCRIVE] or sue
+    return sue[0] if len(sue) == 1 else (0, "", "", "")
+
+
+def _senza_tipo(nome) -> str:
+    m = _RIGA.match(f"1. {str(nome or '').strip()}") or _RIGA.match(str(nome or "").strip())
+    return m[3] if m else str(nome or "")
+
+
+def intendi(stato: dict, nome: str, argomenti: dict, dopo: dict | None = None) -> tuple[str, dict]:
+    """(lo strumento, i suoi dati) come li intendeva l'AI. «dopo»: i dati del gesto seguente, dentro una fila."""
+    if nome not in _CLICCA and nome not in _CLICCA.values() or not isinstance(argomenti, dict):
+        return nome, argomenti
+    elenco, a = _elenco(stato, nome, argomenti), dict(argomenti)
+    if not elenco:
+        return nome, argomenti
+    testo, numero = str(a.get("testo") or "").strip(), _intero(a.get("numero"))
+    if m := _SOLO_NUMERO.match(str(a.get("nome") or "")):
+        detto = int(m[1])
+        if detto in elenco and (numero == detto or not numero and _e_un_numero(elenco, str(detto), testo)):
+            a.update(numero=detto, nome=elenco[detto][1])
+    elif not numero and (m := _COL_NUMERO.match(str(a.get("nome") or ""))) and int(m[1]) in elenco:   # «5. campo di testo: Telefono», tutta la riga
+        if pc_pagina.piano(elenco[int(m[1])][1]) == pc_pagina.piano(_nome(_senza_tipo(a["nome"]))):
+            a["numero"] = int(m[1])
+    if nome in _CLICCA and not a.get("doppio") and str(a.get("tasto") or "").lower()[:5] not in ("destr", "right"):
+        _n, tipo, suo, dentro = _di_chi(elenco, a, bool(testo))
+        aspetta = str(a.get("mi_aspetto") or "").strip()
+        testo = testo or str(a.get("voce") or "") if tipo == "menu a tendina" else testo
+        if tipo == "menu a tendina" and not testo and aspetta and not (dopo and pc_pagina.piano(dopo.get("nome")) == pc_pagina.piano(aspetta)):
+            testo = aspetta   # «clicca Persone, mi aspetto 4»: vuole il 4
+            a.pop("mi_aspetto", None)
+        if tipo in SI_SCRIVE and testo and pc_pagina.piano(testo) != pc_pagina.piano(suo):
+            a = {k: v for k, v in a.items() if k not in ("doppio", "tasto", "acceso", "voce")}
+            a["testo"] = testo
+            if dentro and tipo in _CAMPI and a.get("sostituisci") is None:
+                a["sostituisci"] = True   # riempire un campo gia' pieno vuol dire metterci questo, non aggiungerlo in fondo
+            return _CLICCA[nome], a
+    return nome, a
+
+
+def tipo(stato: dict, dove: str, mano, a: dict) -> str:
+    """Che cos'e' quello di cui parla un passo («scelta», «campo di testo»…), secondo l'elenco che Jack ha davanti. "" = non si sa."""
+    nome = "pc_browser_clicca" if dove == "browser" else "pc_clicca_elemento"
+    return _di_chi(_elenco(stato, nome, {"mano": mano}), a, False)[1]
+
+
+def _come(nome: str, a: dict, numero: int) -> str:
+    chi = f"numero {numero} e «testo»"
+    return (f"pc_browser_scrivi con mano {a.get('mano') or 1}, {chi}" if nome == "pc_browser_clicca" else f"pc_scrivi_testo con {chi}") + "; piu' campi insieme: pc_passi, uno «scrivi» per campo"
+
+
+def gia_li(stato: dict, nome: str, a: dict) -> str:
+    """Il secondo clic di fila nello stesso campo: quello che si risponde al posto di rifarlo. "" = si clicca."""
+    if nome not in _CLICCA or a.get("doppio") or a.get("serie") or str(a.get("tasto") or "").lower()[:5] in ("destr", "right"):
+        return ""
+    numero, tipo, suo, _dentro = _di_chi(_elenco(stato, nome, a), a, True)
+    if tipo not in _CAMPI or stato.get("clic_nel_campo") != (nome, str(a.get("mano") or 1), suo):
+        return ""
+    return f"NON RIFATTO: il cursore e' gia' in «{suo[:60]}», un altro clic non cambia niente. Adesso scrivici: {_come(nome, a, numero)}."
+
+
+def nota(stato: dict, nome: str, a: dict, testo: str) -> str:
+    """Dopo un gesto: se era il clic in un campo, che cosa viene dopo."""
+    stato.pop("clic_nel_campo", None)
+    if nome not in _CLICCA or testo.startswith(("Errore", "NON ", "FERMATO", "PAUSA", "SENZA EFFETTO")):
+        return ""
+    numero, tipo, suo, _dentro = _di_chi(_elenco(stato, nome, a), a, True)
+    if tipo not in _CAMPI or a.get("doppio"):
+        return ""
+    stato["clic_nel_campo"] = (nome, str(a.get("mano") or 1), suo)
+    return "" if a.get("serie") else f"\n(Il cursore e' in «{suo[:60]}». Per scriverci: {_come(nome, a, numero)}. Il clic prima non serve.)"

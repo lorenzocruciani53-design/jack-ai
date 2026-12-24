@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 from . import file_pc
@@ -32,10 +33,17 @@ Errore = file_pc.Errore
 
 # ------------------------------------------------------------------ che cosa va su ogni foglio (uguale dappertutto)
 
-def _immagine(p: Path):
+def _immagine(p):
+    """Una pagina da stampare: una foto, un foglio di un TIFF («(file, quale)») o le righe di un testo (una lista). Si disegna solo quando tocca a lei."""
     from PIL import Image, ImageOps
+    if isinstance(p, list):
+        return _foglio_di_testo(p)
+    p, quale = p if isinstance(p, tuple) else (p, 0)
     try:
-        im = ImageOps.exif_transpose(Image.open(p))   # una foto del telefono e' girata solo sulla carta d'identita'
+        im = Image.open(p)
+        if quale:
+            im.seek(quale)
+        im = ImageOps.exif_transpose(im)   # una foto del telefono e' girata solo sulla carta d'identita'
         if im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info:
             im = im.convert("RGBA")
             sfondo = Image.new("RGB", im.size, "white")
@@ -54,31 +62,36 @@ def _carattere(alto: int):
     return ImageFont.load_default(alto)
 
 
-def _pagine_di_testo(p: Path, largo: int = 1654, alto: int = 2339) -> list:
-    """Un testo come lo stampa un blocco note: righe intere, che vanno a capo da sole. Le misure sono quelle di un A4 a 200 punti per pollice."""
-    from PIL import Image, ImageDraw
+_A4, _MARGINE, _PASSO = (1654, 2339), 150, 42   # le misure di un A4 a 200 punti per pollice
+_PER_FOGLIO = (_A4[1] - 2 * _MARGINE) // _PASSO
+
+
+def _pagine_di_testo(p: Path) -> list[list[str]]:
+    """Un testo come lo stampa un blocco note: le righe di ogni foglio, che vanno a capo da sole. Senza disegnarle: mille righe disegnate tutte insieme sono 300 MB."""
     grezzo = p.read_bytes()
     testo = next((t for c in ("utf-8-sig", "utf-16" if grezzo[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "cp1252") for t in [_prova(grezzo, c)] if t is not None), "")
-    f, margine, passo, pagine = _carattere(29), 150, 42, []
+    f, largo = _carattere(29), _A4[0] - 2 * _MARGINE
     righe: list[str] = []
     for riga in testo.replace("\t", "    ").splitlines():
-        while riga and f.getlength(riga) > largo - 2 * margine:
-            n = max(1, int(len(riga) * (largo - 2 * margine) / f.getlength(riga)))
-            while n > 1 and f.getlength(riga[:n]) > largo - 2 * margine:
+        while riga and f.getlength(riga) > largo:
+            n = max(1, int(len(riga) * largo / f.getlength(riga)))
+            while n > 1 and f.getlength(riga[:n]) > largo:
                 n -= 1
             taglio = riga.rfind(" ", 0, n + 1)
             taglio = taglio if taglio > n // 2 else n
             righe.append(riga[:taglio].rstrip())
             riga = riga[taglio:].lstrip()
         righe.append(riga)
-    quante = (alto - 2 * margine) // passo
-    for i in range(0, max(1, len(righe)), quante):
-        im = Image.new("RGB", (largo, alto), "white")
-        d = ImageDraw.Draw(im)
-        for k, riga in enumerate(righe[i:i + quante]):
-            d.text((margine, margine + k * passo), riga, fill="black", font=f)
-        pagine.append(im)
-    return pagine
+    return [righe[i:i + _PER_FOGLIO] for i in range(0, max(1, len(righe)), _PER_FOGLIO)]
+
+
+def _foglio_di_testo(righe: list[str]):
+    from PIL import Image, ImageDraw
+    f, im = _carattere(29), Image.new("RGB", _A4, "white")
+    d = ImageDraw.Draw(im)
+    for k, riga in enumerate(righe):
+        d.text((_MARGINE, _MARGINE + k * _PASSO), riga, fill="black", font=f)
+    return im
 
 
 def _prova(grezzo: bytes, come: str) -> str | None:
@@ -120,10 +133,43 @@ def _pdf(p: Path, dove: str = "") -> int:
     return int(m[1])
 
 
-def _fogli(p: Path) -> int:
-    """Quante pagine occupa, prima di stampare. Quelli che stampa il loro programma non si sa: si conta uno."""
+def _immagini_dentro(p: Path) -> int:
+    """Un TIFF dello scanner ha una pagina per foglio; una foto e' una. Se e' rovinata si dice adesso, non a meta' della stampa."""
+    from PIL import Image
+    try:
+        with Image.open(p) as im:
+            return int(getattr(im, "n_frames", 1)) if p.suffix.lower() in (".tif", ".tiff") else 1
+    except Exception as exc:  # noqa: BLE001
+        raise Errore(f"«{p.name}» non si apre come immagine ({type(exc).__name__}): aprila col suo programma e stampala da li'.") from exc
+
+
+def _pagine_scritte(p: Path) -> int | None:
+    """Quante pagine dice di avere, senza aprirlo col suo programma: Word e gli altri lo scrivono dentro il file quando salvano; un PDF ha un segno per ogni pagina."""
     est = p.suffix.lower()
-    return _pdf(p) if est == ".pdf" and file_pc.WINDOWS else len(_pagine_di_testo(p)) if est in TESTI else 1
+    try:
+        if est == ".pdf":
+            if shutil.which("pdfinfo") and (m := re.search(r"(?m)^Pages:\s+(\d+)", _riga("pdfinfo", str(p)))):
+                return int(m[1])
+            if p.stat().st_size < 200 * 1024 ** 2 and (n := len(re.findall(rb"/Type\s*/Page(?![A-Za-z])", p.read_bytes()))):
+                return n
+            m = re.search(r"(\d+)", _riga("mdls", "-raw", "-name", "kMDItemNumberOfPages", str(p))) if shutil.which("mdls") else None
+            return int(m[1]) if m else None
+        with zipfile.ZipFile(p) as z:
+            dove, come = ("meta.xml", rb'page-count="(\d+)"') if est in (".odt", ".odp") else ("docProps/app.xml", rb"<Slides>(\d+)</Slides>" if est.startswith(".pp") else rb"<Pages>(\d+)</Pages>")
+            m = re.search(come, z.read(dove)) if est not in (".xlsx", ".xlsm", ".ods") else None   # un foglio di calcolo non lo sa nessuno finche' non si stampa
+            return int(m[1]) or None if m else None
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        return None
+
+
+def _fogli(p: Path) -> int | None:
+    """Quante pagine occupa, prima di stampare. None = non si sa: allora si chiede, non si dice «uno» (24/12/2026: un Word di 312 pagine contava un foglio)."""
+    est = p.suffix.lower()
+    if est in TESTI:
+        return len(_pagine_di_testo(p))
+    if est in FOTO:
+        return _immagini_dentro(p)
+    return _pdf(p) if est == ".pdf" and file_pc.WINDOWS else _pagine_scritte(p)
 
 
 def posti(largo: int, alto: int, quante: int) -> list[tuple[int, int, int, int]]:
@@ -387,7 +433,7 @@ def _pagine(quali: list[Path], cassetto: str) -> list[list]:
             _pdf(p, str(dove))
             out.append(sorted(dove.glob("*.png")))
         else:
-            out.append(_pagine_di_testo(p) if est in TESTI else [p])
+            out.append(_pagine_di_testo(p) if est in TESTI else [(p, i) for i in range(_immagini_dentro(p))])
     return out
 
 
@@ -427,13 +473,16 @@ def stampa(a: dict) -> dict:
         nome = file_pc._nome_buono((nomi if isinstance(nomi, str) else str(nomi[0]) if nomi else "") or (col_nome[1] if col_nome else quali[0].stem))
         uscita = file_pc._libero(dove / (nome if nome.lower().endswith(".pdf") else nome + ".pdf"))
     quante = [_fogli(p) for p in quali]
-    fogli = sum(quante) if per_foglio == 1 else -(-sum(quante) // per_foglio)
+    incerti, contati = [p.name for p, n in zip(quali, quante) if n is None], sum(n or 1 for n in quante)
+    fogli = contati if per_foglio == 1 else -(-contati // per_foglio)
     dove_va = f"in un PDF, {file_pc.bella(uscita)}" if uscita else f"su «{sua['nome']}»"
     conto = file_pc._quanti(fogli * copie, "foglio", "fogli") + (f" in tutto, {copie} copie" if copie > 1 else "") + (f", {per_foglio} per foglio" if per_foglio > 1 else "") + (", in bianco e nero" if grigio else "")
+    if incerti:
+        conto = f"almeno {conto} (quante pagine ha{'nno' if len(incerti) > 1 else ''} {file_pc._elenco(incerti, 3)} si sa solo stampando)"
     if a.get("prova"):
-        return {"prova": True, "pdf": bool(uscita), "quanti": len(quali), "fogli": fogli * copie, "testo": f"Stampare {file_pc._elenco([p.name for p in quali], 20)} {dove_va}: {conto}."}
-    if fogli * copie > TANTI and not a.get("tanti"):
-        raise Errore(f"Sono {fogli * copie} fogli: chiedi prima all'utente se li vuole davvero tutti.")
+        return {**file_pc._come_visto(quali), "prova": True, "pdf": bool(uscita), "quanti": len(quali), "fogli": fogli * copie, "incerto": bool(incerti), "testo": f"Stampare {file_pc._elenco([p.name for p in quali], 20)} {dove_va}: {conto}."}
+    if (fogli * copie > TANTI or incerti and not uscita) and not a.get("tanti"):
+        raise Errore((f"Quante pagine ha {file_pc._elenco(incerti, 3)} non si sa prima" if incerti else f"Sono {fogli * copie} fogli") + ": chiedi prima all'utente se li vuole davvero tutti.")
     esito = {"quanti": len(quali), "file": [p.name for p in quali], "in": sua["nome"] if sua and not in_pdf else file_pc.bella(uscita.parent) if uscita else ""}
     if altri:
         return {**esito, **_altri(altri, sua, copie)}
@@ -446,13 +495,15 @@ def stampa(a: dict) -> dict:
 
         def composti():
             for gruppo in gruppi * copie:
-                cose = [_immagine(x) if isinstance(x, Path) else x for x in gruppo]
+                cose = [_immagine(x) for x in gruppo]
                 yield [x.convert("L").convert("RGB") for x in cose] if grigio else cose, per_lungo([x.size for x in cose], per_foglio), per_foglio
-        if sua is None:
-            _in_pdf(composti(), uscita)
-            resta: str | None = None
-        else:
-            resta = _manda(sua["nome"], quali[0].stem if len(quali) == 1 else f"{len(quali)} file", uscita, composti())
+        try:
+            resta: str | None = _in_pdf(composti(), uscita) if sua is None else _manda(sua["nome"], quali[0].stem if len(quali) == 1 else f"{len(quali)} file", uscita, composti())
+        except BaseException:
+            if uscita:   # un PDF con due pagine su quattro non e' un PDF: non si lascia li'
+                with contextlib.suppress(OSError):
+                    uscita.unlink(missing_ok=True)
+            raise
     if uscita:
         if not _arrivato(uscita):
             raise Errore(f"Il PDF {file_pc.bella(uscita)} non e' nato: riprova, o aprilo nel suo programma.")

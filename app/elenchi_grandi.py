@@ -231,13 +231,17 @@ def _stato(segni: int) -> str:
     return "scelta" if segni & 0x2 else ""
 
 
-def _voce(e: dict, i: int, z: tuple, caselle: list[str], segni: int, tipo: str) -> dict:
+def _in_fila(caselle: list[str]) -> str:
+    """Una riga come la vede Jack: le caselle in fila, senza quelle vuote in fondo."""
     riga = [c or "–" for c in caselle]
     while len(riga) > 1 and riga[-1] == "–":
         riga.pop()
-    nome = next((c for c in caselle if c), "")
-    return {"n": nome, "t": tipo, "x": (z[0] + z[2]) // 2, "y": (z[1] + z[3]) // 2, "z": z, "p": False, "v": "", "c": bool(segni & 0x4), "s": _stato(segni),
-            "id": e["h"] * 100000 + i, "lungo": e["h"], **({"riga": " | ".join(riga)} if len(caselle) > 1 else {})}
+    return " | ".join(riga)
+
+
+def _voce(e: dict, i: int, z: tuple, caselle: list[str], segni: int, tipo: str) -> dict:
+    return {"n": next((c for c in caselle if c), ""), "t": tipo, "x": (z[0] + z[2]) // 2, "y": (z[1] + z[3]) // 2, "z": z, "p": False, "v": "", "c": bool(segni & 0x4), "s": _stato(segni),
+            "id": e["h"] * 10**9 + i, "quale": i, "lungo": e["h"], "tipo_lungo": e["tipo"], **({"riga": _in_fila(caselle)} if len(caselle) > 1 else {})}
 
 
 def _con_le_caselle(voce: dict, caselle: list[str], colonne: list[dict], z: tuple, dentro: tuple) -> list[dict]:
@@ -246,7 +250,8 @@ def _con_le_caselle(voce: dict, caselle: list[str], colonne: list[dict], z: tupl
     for testo, c in zip(caselle, colonne):
         x0, x1 = max(c["z"][0], dentro[0]), min(c["z"][2], dentro[2])
         if testo and x1 - x0 >= 8:
-            out.append({"n": testo, "t": "Text", "x": (x0 + x1) // 2, "y": voce["y"], "z": (x0, z[1], x1, z[3]), "p": False, "v": "", "c": False, "s": "", "cella": voce["id"], "lungo": voce["lungo"]})
+            out.append({"n": testo, "t": "Text", "x": (x0 + x1) // 2, "y": voce["y"], "z": (x0, z[1], x1, z[3]), "p": False, "v": "", "c": False, "s": "", "cella": voce["id"], "lungo": voce["lungo"],
+                        "quale": voce["quale"], "tipo_lungo": voce["tipo_lungo"], "sua": voce.get("riga") or voce["n"]})
     return out
 
 
@@ -255,7 +260,7 @@ def righe(e: dict, massimo: int = 70) -> list[dict]:
     fuori = {"lista": _righe_lista, "griglia": _righe_griglia, "caselle": _righe_caselle, "albero": _righe_albero}[e["tipo"]](e, massimo)
     vere = [v for v in fuori if "cella" not in v]
     if vere:
-        primo, ultimo = vere[0]["id"] % 100000, vere[-1]["id"] % 100000
+        primo, ultimo = vere[0]["quale"], vere[-1]["quale"]
         vere[0]["di"] = (primo + 1, ultimo + 1, e["quante"]) if e["tipo"] != "albero" else (0, 0, e["quante"])
     return fuori
 
@@ -271,7 +276,7 @@ def _righe_lista(e: dict, massimo: int) -> list[dict]:
             continue
         nome, altre = _testo_lista(a, i, colonne)
         caselle = [nome, *altre] if altre is not None else [nome, _pulito(a.accDescription(i + 1))]
-        voce = _voce(e, i, (max(q[0], z[0]), q[1], min(q[2], z[2]), q[3]), caselle if len(caselle) > 1 else [nome], int(a.accState(i + 1) or 0), "ListItem")
+        voce = _voce(e, i, (max(q[0], z[0]), q[1], min(q[2], z[2]), q[3]), caselle, int(a.accState(i + 1) or 0), "ListItem")
         if altre is not None and len(colonne) > 1:
             voce["colonne"] = nomi
         out += [voce, *(_con_le_caselle(voce, caselle, colonne, voce["z"], z) if altre is not None else [])]
@@ -360,19 +365,57 @@ def spezza_griglia(valore, quante: int) -> list[str]:
     return [_pulito(p) for p in pezzi] if len(pezzi) == quante or not quante else [_pulito(valore)]
 
 
+class Cambiato(Exception):
+    """La riga letta non e' piu' dov'era, e cercandola intorno non si e' ritrovata."""
+
+
+def _ritrova(voce: dict, a) -> int:
+    """Dove sta adesso quella riga. Mentre Jack pensa ne puo' arrivare una nuova in cima (una fattura, un'email) e al suo posto c'e' un'altra: si sceglieva quella (24/12/2026)."""
+    era, quale, quante = voce.get("sua") or voce.get("riga") or voce["n"], voce["quale"], int(a.accChildCount or 0)
+    colonne = _colonne({"h": voce["lungo"], "tipo": voce["tipo_lungo"]})
+
+    def testo(i: int) -> str:
+        if voce["tipo_lungo"] != "lista":
+            return _pulito(a.accName(i + 1))
+        nome, altre = _testo_lista(a, i, colonne)
+        return _in_fila([nome, *altre] if altre is not None else [nome, _pulito(a.accDescription(i + 1))])
+    if 0 <= quale < quante and testo(quale) == era:
+        return quale
+    fine, prima = time.time() + 2.0, era.split(" | ")[0]
+    for passo in range(1, quante):
+        for i in (quale + passo, quale - passo):    # le righe nuove di solito arrivano in cima: la sua e' poco piu' giu'
+            if 0 <= i < quante and (_pulito(a.accName(i + 1)) or "–") == prima and testo(i) == era:
+                return i
+        if time.time() > fine:
+            break
+    raise Cambiato(era)
+
+
 def scegli(voce: dict) -> bool:
-    """Sceglie una riga di quelle lette, come fa un lettore di schermo: senza mouse."""
+    """Sceglie una riga di quelle lette, come fa un lettore di schermo: senza mouse. Cambiato = quella riga non c'e' piu'."""
     try:
         h = voce["lungo"]
-        a, quale = _antico(h), (voce.get("cella") or voce["id"]) % 100000
+        a = _antico(h)
         if _GRIGLIA.search(_classe(h)):
-            riga = _la_riga(a.accHitTest(*_metro(h, a)[1](voce["x"], voce["y"])))
+            riga, era = _la_riga(a.accHitTest(*_metro(h, a)[1](voce["x"], voce["y"]))), voce.get("sua") or voce.get("riga") or voce["n"]
+            if riga is None or _in_fila([_pulito(p) for p in str(riga.accValue(0) or "").split(";")]) not in (era, _in_fila([era])):
+                giuste = [r for t, _i, r in _nella_griglia({"h": h}, era.split(" | ")[0], 60) if t == era]
+                if len(giuste) != 1:
+                    raise Cambiato(era)
+                from . import elementi
+                U = elementi._uia()[0]
+                legata = giuste[0].GetCurrentPattern(U.UIA_LegacyIAccessiblePatternId).QueryInterface(U.IUIAutomationLegacyIAccessiblePattern)
+                legata.Select(3)
+                return bool(int(legata.CurrentState or 0) & 0x2)
             riga.accSelect(3, 0)
             return bool(int(riga.accState(0) or 0) & 0x2)
         if _ALBERO.search(_classe(h)):
             return False
+        quale = _ritrova(voce, a)
         a.accSelect(3, quale + 1)
         return bool(int(a.accState(quale + 1) or 0) & 0x2)
+    except Cambiato:
+        raise
     except Exception:  # noqa: BLE001 - non lo permette: si clicca
         return False
 

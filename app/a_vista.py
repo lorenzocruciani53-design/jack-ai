@@ -11,6 +11,7 @@ import difflib
 import os
 import re
 import threading
+from collections import OrderedDict
 
 from . import parole_pc, pc_testo
 
@@ -19,6 +20,47 @@ _PIATTO = 6          # due punti cosi' vicini (su 255) sono lo stesso fondo
 MASSIMO = 220        # scritte: oltre non e' una finestra da usare, e' una pagina fitta
 _LETTE: list = []    # le ultime finestre guardate: (quale, dove, la foto, le voci)
 _CHIAVE = threading.Lock()
+# Che cosa ci ha scritto Jack: il lettore scambia B e 8, O e 0, e prende il cursore che lampeggia per un 1 o una sbarra. Il 24/12/2026 «B7» appena scritto e' stato letto «87 |»:
+# Jack l'ha riscritto, e nello scaffale e' finito «B7B7».
+_SCRITTI: OrderedDict = OrderedDict()   # (finestra, campo) -> il testo
+_CURSORE: dict[int, dict] = {}          # finestra -> il campo dove ha cliccato per ultimo
+_SOSIA = str.maketrans("OQDILSZGB|!", "00011526811")
+
+
+def _simile(testo) -> str:
+    return re.sub(r"[\W_]", "", str(testo or "").upper().translate(_SOSIA))
+
+
+def raddrizza(letto: str, scritto: str, col_cursore: bool = False) -> str:
+    """Quello che si legge in un campo; se e' quello che ci ha scritto Jack letto male, quello che ci ha scritto. Se e' un'altra cosa resta l'altra cosa."""
+    senza = re.sub(r"\s*\|+\s*$", "", letto)
+    prove = [senza, re.sub(r"\s+[1lI|]$", "", letto), *([letto[:-1]] if col_cursore and letto[-1:] in ("1", "l", "I", "|") else [])]
+    return scritto if _simile(scritto) and any(_simile(p) == _simile(scritto) for p in prove) else senza
+
+
+def cliccato(finestra: int, e: dict | None) -> None:
+    """Il clic e' finito qui: in un campo visto solo nell'immagine, o altrove (None)."""
+    if e and e.get("img") and e.get("t") == "Edit":
+        _CURSORE[finestra] = e
+    else:
+        _CURSORE.pop(finestra, None)
+
+
+def col_cursore(finestra: int) -> dict | None:
+    return _CURSORE.get(finestra)
+
+
+def scritto(finestra: int, campo: dict, testo: str) -> None:
+    """Jack ha scritto in quel campo: adesso dovrebbe contenere questo."""
+    _SCRITTI[(finestra, campo["n"])] = testo
+    _SCRITTI.move_to_end((finestra, campo["n"]))
+    while len(_SCRITTI) > 80:
+        _SCRITTI.popitem(last=False)
+
+
+def _coi_miei(finestra: int, viste: list[dict]) -> list[dict]:
+    qui = (_CURSORE.get(finestra) or {}).get("n")
+    return [{**e, "v": raddrizza(e["v"], _SCRITTI.get((finestra, e["n"]), ""), e["n"] == qui)} if e["t"] == "Edit" and e["v"] else dict(e) for e in viste]
 
 
 def tace(dati: dict) -> bool:
@@ -77,12 +119,12 @@ def guarda(finestra: int, zona: tuple) -> list[dict]:
     with _CHIAVE:
         prima = next((x for x in _LETTE if x[0] == finestra and x[1] == zona and _uguali(x[2], grigia)), None)
     if prima:
-        return [dict(e) for e in prima[3]]
+        return _coi_miei(finestra, prima[3])
     f = img.width / max(1, zona[2] - zona[0])   # sul Mac la foto puo' avere il doppio dei punti
     trovate = voci(img, zona[0], zona[1], f)
     with _CHIAVE:
         _LETTE[:] = [(finestra, zona, grigia, trovate), *(x for x in _LETTE if x[0] != finestra)][:3]
-    return [dict(e) for e in trovate]
+    return _coi_miei(finestra, trovate)
 
 
 def elenco(zona: tuple) -> list[dict]:

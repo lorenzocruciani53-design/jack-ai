@@ -18,7 +18,7 @@ import time
 import unicodedata
 from collections import Counter, OrderedDict
 
-from . import foto, insieme, ricordo
+from . import foto, insieme, pc_pagina, ricordo
 from .strato import mac
 
 GESTI = ("clicca", "clicca_elemento", "scrivi_testo", "premi_tasti", "scorri", "trascina")
@@ -380,11 +380,13 @@ def dopo(nome: str, a: dict) -> dict:
                          + ". Per sceglierne una: pc_clicca_elemento, solo «nome»")
     atteso, trovato = " ".join(str(a.get("mi_aspetto") or "").split())[:80], None
     if len(atteso) >= 2 and not a_vuoto:
-        trovato = _aspetta(atteso, ora["foto"], ora["dati"])
+        suo = a.get("_elemento") or {}
+        adesso = [e for e in (ora["dati"] or {}).get("elementi") or [] if suo.get("t") == e.get("t") and suo.get("n") == e.get("n")]
+        trovato = len(adesso) == 1 and pc_pagina.com_e_adesso(atteso, adesso[0]) or _aspetta(atteso, ora["foto"], ora["dati"])
         righe.append(f"«{atteso}» si vede, come ti aspettavi" if trovato else
                      f"«{atteso}», che ti aspettavi, NON si vede: guarda cosa c'e' adesso prima del prossimo passo, e se sei nel posto "
                      "sbagliato torna indietro (esc) e prova un'altra strada")
-    return {"effetto": "ignoto" if muto and effetto == "niente" else effetto, "atteso": trovato, "a_vuoto": a_vuoto, "era": era["dati"],
+    return {"effetto": "ignoto" if muto and effetto == "niente" else effetto, "atteso": trovato, "a_vuoto": a_vuoto, "era": era["dati"], "detto": ". ".join(righe),
             "nota": f"({SENZA_EFFETTO if a_vuoto else 'CONTROLLO'}: " + ". ".join(righe) + ".)" if righe else ""}
 
 
@@ -398,6 +400,7 @@ def aggiungi(nome: str, a: dict, testo: str) -> tuple[str, dict]:
         return testo, {}
     nota, era = esito.pop("nota"), esito.pop("era", None)
     ricordo.segna(nome, a, esito, era)
+    esito.pop("detto", None)
     if nota:
         prima_riga, _, resto = testo.partition("\n")
         testo = f"{prima_riga} {nota}" + (f"\n{resto}" if resto else "")

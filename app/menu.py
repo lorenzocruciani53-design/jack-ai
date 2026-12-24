@@ -13,7 +13,7 @@ import os
 import re
 import time
 
-from . import elenchi_grandi, pc_pagina
+from . import elenchi_grandi, occupati, pc_pagina
 from .strato import mac
 
 MASSIMO = 12          # quante voci si raccontano dopo una ricerca
@@ -81,6 +81,8 @@ def _voci_net(finestra: int = 0) -> list[dict]:
     from . import elementi
     U, auto, u = elementi._uia()
     finestra = int(finestra or u.GetForegroundWindow() or 0)
+    if occupati.occupato(finestra):   # ha una domanda aperta: a questo modo non risponderebbe per un minuto
+        return []
     che_e, voci, fine = (lambda t: auto.CreatePropertyCondition(U.UIA_ControlTypePropertyId, t)), [], time.time() + 1.5
     cache = auto.CreateCacheRequest()
     for p in (U.UIA_NamePropertyId, U.UIA_IsEnabledPropertyId, U.UIA_AcceleratorKeyPropertyId):

@@ -298,11 +298,24 @@ _A_BATTERIA = re.compile(r"(?i)batteri|battery|\bdc\b|unplugged")
 _CHE = {"schermo": ("monitor-timeout", "SUB_VIDEO", "VIDEOIDLE", "Lo schermo", "si spegne"), "pc": ("standby-timeout", "SUB_SLEEP", "STANDBYIDLE", "Il computer", "si sospende")}
 
 
+_IN_CIFRE = {"due": 2, "tre": 3, "quattro": 4, "cinque": 5, "sei": 6, "otto": 8, "dieci": 10, "quindici": 15, "venti": 20, "trenta": 30, "quaranta": 40, "quarantacinque": 45, "sessanta": 60}
+
+
 def minuti(valore) -> int:
-    """«mai» -> 0, «10 minuti» -> 10, «mezz'ora» -> 30, «2 ore» -> 120."""
-    t = str(valore or "").lower().replace(",", ".")
-    if re.search(r"mezz['’ ]?\s?ora|half an hour", t):
+    """«mai» -> 0, «10 minuti» -> 10, «mezz'ora» -> 30, «2 ore» -> 120, «un'ora e mezza» e «1h30» -> 90, «30 secondi» -> 1."""
+    t = re.sub(r"\b(due|tre|quattro|cinque|sei|otto|dieci|quindici|venti|trenta|quaranta|quarantacinque|sessanta)\b", lambda m: str(_IN_CIFRE[m[1]]), str(valore or "").lower().replace(",", "."))
+    if re.search(r"mezz['’ ]?\s?ora|half an hour|media hora|demi[- ]heure|halbe stunde", t):
         return 30
+    if re.search(r"3 quarti d", t):
+        return 45
+    if m := re.search(r"(\d+)\s*(?:h|or[ae]|hours?|:)\s*(?:e\s*|and\s*)?(\d{1,2})\b", t):
+        return max(1, min(5 * 60, int(m[1]) * 60 + int(m[2])))
+    if m := re.search(r"(\d+|un['’]?|una|an)\s*(?:h\b|or[ae]|hours?)\s*(?:e\s*mezz|and a half|e un quarto)", t):
+        return min(5 * 60, (int(m[1]) if m[1].isdigit() else 1) * 60 + (15 if "quarto" in t else 30))
+    if m := re.search(r"(\d+)\s*(?:s|sec|second[iois]?|secondi|segundos?|sekunden?)\b", t):
+        return max(1, round(int(m[1]) / 60))
+    if re.search(r"un quarto d", t):
+        return 15
     m = re.search(r"(\d+(?:\.\d+)?)\s*(h\b|or[ae]\b|hours?\b|hr)?", t)
     if m and float(m[1]) > 0:
         return max(1, min(5 * 60, round(float(m[1]) * (60 if m[2] else 1))))

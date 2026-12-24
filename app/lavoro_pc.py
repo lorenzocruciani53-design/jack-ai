@@ -176,7 +176,9 @@ _ALTRO_CHE_ZIP = re.compile(r"\bspost|\bmett|\bmuov|\bcopi[ao]|\brinomin|\bordin
 _VECCHIO = r"(?:vecchi[aoe]?|antic[aoh]e?|meno recent[ei]|prim[aoe] scattat[aoe]|oldest|earliest|antigu[ao]s?|ancien(?:ne)?s?|ältest\w*|alt(?:en)?\b|antig[ao]s?)"
 _NUOVO = r"(?:recent[ei]|nuov[aoei]|ultim[aoe]|newest|latest|most recent|recientes?|récente?s?|neu(?:est)?\w*)"
 _ORDINI = (
-    ("recenti", re.compile(rf"(?:dal(?:la|le|l')? (?:foto |file )?(?:più |piu' )?{_NUOVO}[^.\n]{{0,40}}{_VECCHIO}|newest (?:first|to)|most recent first|latest first|del? más recientes? al? más|du plus récent)", _I)),
+    ("recenti", re.compile(rf"(?:dal(?:la|le|l')? (?:foto |file )?(?:più |piu' )?{_NUOVO}[^.\n]{{0,40}}{_VECCHIO}|\bdal(?:la|le|l'|l)? (?:foto |file )?(?:più |piu' )?(?:recent[ei]|nuov[aoei])\b|(?:più|piu') recenti (?:prima|per prime)|prima (?:le|i|quelle|quelli) (?:più |piu' )?(?:recenti|nuov[ei])|"
+                           r"(?:newest|latest|most recent)(?: ones?)? first|(?:from|with) the (?:newest|latest|most recent)|newest to|(?:desde|empezando por) (?:la|el|las|los) más recientes?|"
+                           r"(?:à partir de|depuis) la plus récente|neueste zuerst|(?:vom|von der|beim) neuest|del? más recientes? al? más|du plus récent)", _I)),
     ("data", re.compile(rf"(?:dal(?:la|le|l')? (?:foto |file )?(?:più |piu' |meno )?{_VECCHIO}|\b(?:in )?ordine (?:di (?:data|tempo|scatto)|cronologico)|c[h]?ronolog|\bper data\b|\bby date\b|oldest (?:first|to)|"
                         rf"nach (?:dem )?datum|par date|por fecha|por data|del? más antigu[ao]|du plus ancien|de (?:la|el|los|las) más antigu[ao]|(?:secondo|in base al?la) (?:la )?data|date (?:di scatto|taken))", _I)),
     ("grandezza", re.compile(r"\bdal(?:la)? più grand[ei]|per (?:dimensione|grandezza|peso)|\bby size\b|largest first", _I)),
@@ -221,6 +223,14 @@ def di_testa_sua(azione: str, chiesto) -> bool:
     if not isinstance(chiesto, str) or azione not in ("sposta", "rinomina"):
         return False
     return bool(_ALTRO_CHE_ZIP.search(chiesto) or _USO.search(chiesto)) and not (_SPOSTA if azione == "sposta" else _RINOMINA).search(chiesto) and not (azione == "rinomina" and _SPOSTA.search(chiesto))
+
+
+def l_ha_chiesto(azione: str, chiesto) -> bool:
+    """Spostare e rinominare senza domande si fa solo se di quello ha parlato lui: con «il mio computer e' lento, che posso fare?» si chiede (e anche in una lingua che qui non si
+    riconosce). Il resto (copiare, comprimere, una cartella nuova) non toglie niente dal suo posto."""
+    if azione not in ("sposta", "rinomina"):
+        return True
+    return isinstance(chiesto, str) and bool(_SPOSTA.search(chiesto) or azione == "rinomina" and _RINOMINA.search(chiesto))
 
 
 _STAMPA = re.compile(r"\bstamp|\bsu carta\b|\bprint|\bimprim|\bdruck|\bausdruck|\bafdruk|\bskriv(?:a|e)? ut\b|\budskriv|\butskrift|\btulost|\bdruk|\bwydruk|\btisk|\bvytis|\bnyomtat|\bkinyomtat|\btip[aă]r|\byazd[iı]r|"
@@ -333,3 +343,21 @@ def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] 
     domanda = dieta.domanda(messages)
     scelti = scegli(domanda, tools, dieta.gia_in_uso(messages), cartella_sua)
     return _con_le_finestre([{**messages[0], "content": istruzioni(messages[0]["content"], domanda)}, *messages[1:]], list(aperte)), scelti
+
+
+_VUOLE_CHIUDERE = re.compile(r"(?i)\b(?:(?:ri)?chiud|(?:ri)?chius|termin|esci\b|escine|uscire|uscit|spegn|spent|riavvi|togli|leva\b|ferma|basta\b|sgombr|ordine\b|pulisci|"
+                             r"clos(?:e|ing)\b|quit\b|exit\b|kill\b|shut\b)")
+
+
+def chiusura_non_chiesta(chiesto: str, cosa: str, aperte: list[str], davanti: str = "") -> str:
+    """Di chi e' la finestra che Jack sta per chiudere di testa sua: era aperta prima, e l'utente non ha parlato di chiudere niente. "" = si puo' chiudere (l'ha aperta Jack, o l'ha
+    chiesto lui). In una lingua che non si sa leggere non si blocca niente."""
+    from . import pc_chiudi, voce
+    if not aperte or _VUOLE_CHIUDERE.search(chiesto or "") or voce.lingua_del_testo(chiesto or "") != "it":
+        return ""
+    nome = pc_chiudi.pulisci(cosa)
+    if nome in pc_chiudi._TUTTO:
+        return "quello che c'e' sullo schermo"
+    if nome in pc_chiudi._DAVANTI:
+        return f"«{davanti}»" if davanti and any(pc_chiudi._stesso(davanti, f) for f in aperte) else ""
+    return next((f"«{f}»" for f in aperte if nome and pc_chiudi._somiglia(nome, f)), "")

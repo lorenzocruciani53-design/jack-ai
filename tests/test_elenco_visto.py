@@ -1,0 +1,197 @@
+"""«5» vuol dire la riga 5 dell'elenco, e «clicca» con un testo vuol dire scrivere (app/elenco_visto.py, 24/12/2026). Il PC e' finto.
+
+    python tests/test_elenco_visto.py
+"""
+import asyncio
+import os
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+for riga in (ROOT / ".env").read_text(encoding="utf-8").splitlines() if (ROOT / ".env").exists() else ():
+    if "=" in riga and not riga.lstrip().startswith("#"):
+        os.environ[riga.split("=", 1)[0].strip()] = ""
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", JACK_SENZA_CORNICE="1")
+
+from app import elementi, elenco_visto as V, passi_pc, pc_browser, pc_pagina, ragionamento, riscontro  # noqa: E402
+
+esiti = []
+
+
+def ver(c, nome, extra=""):
+    esiti.append(bool(c))
+    print(("OK   " if c else "FAIL ") + nome + ("" if c else f"   -> {str(extra)[:700]}"))
+
+
+PAGINA = """Browser di Jack, mano 1: «Trattoria» (https://trattoria.test/prenota). Usa questi numeri con pc_browser_clicca (mano 1):
+1. link: Home
+2. link: Menù
+3. link: Prenota un tavolo
+4. link: Dove siamo
+5. campo di testo: Nome e cognome (obbligatorio) [cursore qui]
+6. campo di testo: Telefono (obbligatorio)
+7. menu a tendina: Persone (contiene «1») (si sceglie tra: 2, 3, 4, 5)
+8. campo di testo: Giorno (obbligatorio, una data)
+9. menu a tendina: Ora (contiene «19:00») (si sceglie tra: 19:30, 20:00, 20:30)
+10. area di testo: Note (contiene «vicino alla finestra»)
+11. casella: Ho letto l'informativa (non spuntata)
+12. pulsante: Prenota
+(Ci sono piu' campi vuoti: riempili tutti in una volta con pc_passi, dove = browser.)"""
+
+
+def con(testo=PAGINA, azione="browser_clicca", a=None, stato=None, ok=True):
+    s = stato or {"pc_id": "p1", "quaderno": ragionamento.Quaderno("prenota"), "messages": []}
+    V.segna(s, "p1", azione, a or {"mano": 1}, {"ok": ok, ("testo" if ok else "errore"): testo})
+    return s
+
+
+s = con()
+el = s["elenchi_pc"][("browser", "p1", "1")]
+ver(len(el) == 12 and el[5] == ("campo di testo", "Nome e cognome", "") and el[7] == ("menu a tendina", "Persone", "1") and el[11][0] == "casella", "l'elenco si tiene com'e': numero, tipo, nome, che cosa c'e' dentro", el)
+
+# --- il caso vero: tutti i campi giusti, detti male
+VERA = [{"fai": "clicca", "nome": "5", "testo": "Mario Verdolini", "invio": False}, {"fai": "clicca", "nome": "6", "testo": "0773 555 0199", "invio": False},
+        {"fai": "clicca", "nome": "7", "testo": "4", "invio": False}, {"fai": "clicca", "nome": "8", "testo": "09/01/2027", "invio": False},
+        {"fai": "clicca", "nome": "9", "testo": "20:30", "invio": False}, {"fai": "clicca", "nome": "11", "testo": "", "invio": False}, {"fai": "clicca", "nome": "12", "testo": "Prenota", "invio": False}]
+fatte = []
+
+
+async def uno(_st, nome, a):
+    fatte.append((nome, a))
+    return "Fatto. (CONTROLLO: il campo contiene «x».)\n1. pulsante: Avanti"
+testo = asyncio.run(passi_pc.esegui(s, {"dove": "browser", "mano": 1, "passi": VERA}, uno))
+ver([n for n, _a in fatte] == ["pc_browser_scrivi"] * 5 + ["pc_browser_clicca"] * 2, "«clicca 5, testo Mario Verdolini»: scrive nel campo 5, spunta la 11, preme la 12", [n for n, _a in fatte])
+ver([(a["numero"], a["nome"]) for _n, a in fatte] == [(5, "Nome e cognome"), (6, "Telefono"), (7, "Persone"), (8, "Giorno"), (9, "Ora"), (11, "Ho letto l'informativa"), (12, "Prenota")],
+    "col numero e il nome veri", [(a.get("numero"), a.get("nome")) for _n, a in fatte])
+ver(testo.startswith("FATTI 7 GESTI SU 7."), "e la fila arriva in fondo", testo)
+ver("sostituisci" not in fatte[0][1] and all(not a.get("sostituisci") for _n, a in fatte[2:5]), "in un campo vuoto e in una tendina non c'e' niente da cancellare", fatte)
+
+# --- una scelta messa fra i campi, senza dire quale
+SCELTE = "Finestra «Clienti»:\n1. campo di testo: Nome\n2. scelta: Privato (scelta)\n3. scelta: Azienda (non scelta)\n4. pulsante: Salva"
+
+
+def compila(chiesto, *passi):
+    fatte.clear()
+    st = con(SCELTE, "schermo_elementi", {}, {"pc_id": "p1", "quaderno": ragionamento.Quaderno(chiesto), "messages": [], "chiesto": chiesto, "user_message": chiesto})
+    return asyncio.run(passi_pc.esegui(st, {"dove": "schermo", "passi": [{"fai": "scrivi", "nome": "Nome", "testo": "Verdolini"}, *passi, {"fai": "clicca", "nome": "Salva"}]}, uno))
+
+
+t = compila("Aggiungi il cliente Verdolini", {"fai": "scrivi", "nome": "Azienda", "testo": ""})
+ver(t.startswith("Errore") and "«Azienda»" in t and "e' una scelta" in t and not fatte, "nessuno ha detto quale: si chiede prima di salvare", (t, fatte))
+t = compila("Aggiungi il cliente Verdolini, è un'azienda", {"fai": "scrivi", "nome": "Privato", "testo": ""}, {"fai": "scrivi", "nome": "Azienda", "testo": ""})
+ver(t.startswith("FATTI 3") and [a.get("nome") for _n, a in fatte] == ["Nome", "Azienda", "Salva"], "l'ha detto lui: si sceglie quella", (t, fatte))
+t = compila("Aggiungi il cliente Verdolini", {"fai": "scrivi", "nome": "Note", "testo": ""})
+ver(t.startswith("FATTI 2") and "Lasciati com'erano" in t, "un campo vuoto resta vuoto, come prima", t)
+
+# --- da solo
+i = lambda nome, a, st=None, dopo=None: V.intendi(st or con(), nome, a, dopo)  # noqa: E731
+ver(i("pc_browser_clicca", {"mano": 1, "numero": 10, "nome": "Note", "testo": "compleanno"}) == ("pc_browser_scrivi", {"mano": 1, "numero": 10, "nome": "Note", "testo": "compleanno", "sostituisci": True}),
+    "in un campo gia' pieno si mette questo, non lo si aggiunge in fondo")
+ver(i("pc_browser_clicca", {"mano": 1, "nome": "Prenota", "testo": "Prenota"})[0] == "pc_browser_clicca", "«clicca Prenota, testo Prenota» e' un clic")
+ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}) == ("pc_browser_scrivi", {"mano": 1, "nome": "Persone", "testo": "4"}), "«clicca Persone, mi aspetto 4»: vuole il 4")
+ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "mi_aspetto": "4"}, dopo={"nome": "4"})[0] == "pc_browser_clicca", "se il gesto dopo clicca il 4 si lascia com'e'")
+ver(i("pc_browser_clicca", {"mano": 1, "nome": "Persone", "acceso": True, "voce": "4"}) == ("pc_browser_scrivi", {"mano": 1, "nome": "Persone", "testo": "4"}), "«scegli 4 in Persone»: la voce della tendina")
+ver(i("pc_browser_clicca", {"mano": 1, "nome": "5. campo di testo: Nome e cognome (obbligatorio) [cursore qui]"})[1]["numero"] == 5, "ha copiato tutta la riga: il numero e' quello")
+for detto in ("n. 6", "numero 6", "#6", " 6. "):
+    ver(i("pc_browser_scrivi", {"mano": 1, "nome": detto, "testo": "0773"})[1].get("numero") == 6, f"«{detto}» e' il numero 6", i("pc_browser_scrivi", {"mano": 1, "nome": detto, "testo": "0773"}))
+ver(i("pc_browser_clicca", {"mano": 1, "nome": "44"}) == ("pc_browser_clicca", {"mano": 1, "nome": "44"}), "un numero che nell'elenco non c'e' resta un nome")
+ver(i("pc_browser_clicca", {"mano": 2, "nome": "5"}) == ("pc_browser_clicca", {"mano": 2, "nome": "5"}), "un'altra finestra ha un altro elenco")
+ver(i("pc_browser_clicca", {"mano": 1, "numero": 5, "nome": "Nome e cognome", "testo": "x", "tasto": "destro"})[0] == "pc_browser_clicca", "il clic destro resta un clic")
+ver(i("pc_premi_tasti", {"tasti": "5"}) == ("pc_premi_tasti", {"tasti": "5"}) and V.intendi({}, "pc_browser_clicca", {"nome": "5"}) == ("pc_browser_clicca", {"nome": "5"}), "gli altri strumenti, e chi non ha un elenco, non si toccano")
+prima = {"mano": 1, "nome": "5", "testo": "Mario"}
+i("pc_browser_clicca", prima)
+ver(prima == {"mano": 1, "nome": "5", "testo": "Mario"}, "i dati dell'AI non si cambiano di nascosto", prima)
+
+# --- quando «5» e' proprio il cinque
+CALENDARIO = "Finestra «Calendario»:\n" + "\n".join(f"{n}. pulsante: {n - 2}" for n in range(3, 33))
+CALCOLATRICE = "Adesso, finestra «Calcolatrice»:\n" + "\n".join(f"{n}. pulsante: {x}" for n, x in enumerate(["Cancella", "Diviso", "Sette", "Otto", "Nove", "Per", "Quattro", "Cinque", "Sei", "Uno", "Due", "Tre"], 1))
+ver(i("pc_clicca_elemento", {"nome": "9"}, con(CALENDARIO, "schermo_elementi", {})) == ("pc_clicca_elemento", {"nome": "9"}), "il giorno 9 del calendario e' il giorno 9")
+ver(i("pc_clicca_elemento", {"nome": "5"}, con(CALCOLATRICE, "schermo_elementi", {})) == ("pc_clicca_elemento", {"nome": "5"}), "il 5 della calcolatrice e' il 5, anche se si chiama «Cinque»")
+ver(i("pc_clicca_elemento", {"nome": "12"}, con(CALCOLATRICE, "schermo_elementi", {}))[1].get("numero") == 12, "un numero di due cifre no")
+
+# --- sullo schermo, e gli elenchi cercati
+SCHERMO = "Adesso, finestra «Clienti» (usa questi numeri con pc_clicca_elemento):\n1. pulsante: Salva\n2. testo: Persone\n3. menu a tendina: Persone (contiene «1»)\n4. campo di testo: Telefono (contiene «06 1»)\n5. scelta: Azienda (non scelta)"
+s = con(SCHERMO, "schermo_clicca_elemento", {})
+ver(i("pc_clicca_elemento", {"nome": "Telefono", "testo": "333"}, s) == ("pc_scrivi_testo", {"nome": "Telefono", "testo": "333", "sostituisci": True}), "anche nei programmi")
+ver(i("pc_clicca_elemento", {"nome": "Persone", "testo": "4"}, s)[0] == "pc_scrivi_testo", "fra la scritta «Persone» e la tendina, per scrivere vale la tendina")
+ver(i("pc_clicca_elemento", {"nome": "5"}, s)[1] == {"nome": "Azienda", "numero": 5}, "«5» e' la scelta Azienda")
+s = con("Browser di Jack, mano 1: «T» (https://t). Per cliccare usa:\n6. campo di testo: Telefono (obbligatorio)", "browser_elementi", {"mano": 1, "cerca": "tel"}, con())
+ver(len(s["elenchi_pc"][("browser", "p1", "1")]) == 12, "un elenco cercato non fa dimenticare gli altri numeri, se sono gli stessi")
+s = con("Browser di Jack, mano 1: «T» (https://t). Per cliccare usa:\n1. campo di testo: Telefono (obbligatorio)", "browser_elementi", {"mano": 1, "cerca": "tel"}, con())
+ver(len(s["elenchi_pc"][("browser", "p1", "1")]) == 1, "con un Jack di prima, che ricomincia da 1, vale solo l'ultimo")
+s = con("Browser di Jack, mano 1: «Altra» (https://t/altra):\n1. link: Torna", "browser_clicca", {"mano": 1}, con())
+ver(s["elenchi_pc"][("browser", "p1", "1")] == {1: ("link", "Torna", "")}, "una pagina nuova sostituisce tutto")
+s = con("Di «Salva» ce n'e' piu' d'uno. Eccoli:\n1. pulsante: Salva — nel punto 10, 20\n4. pulsante: Salva — nel punto 90, 20", "schermo_clicca_elemento", {"nome": "Salva"}, con(SCHERMO, "schermo_elementi", {}), ok=False)
+ver(4 in s["elenchi_pc"][("schermo", "p1", "")] and s["elenchi_pc"][("schermo", "p1", "")][4][0] == "pulsante", "anche l'elenco che sta dentro un errore", s["elenchi_pc"])
+
+# --- il clic nel campo, e il passo dopo
+s = con()
+a = {"mano": 1, "numero": 5, "nome": "Nome e cognome"}
+ver(V.gia_li(s, "pc_browser_clicca", a) == "", "il primo clic si fa")
+n = V.nota(s, "pc_browser_clicca", a, "Browser di Jack, mano 1: …")
+ver("pc_browser_scrivi con mano 1, numero 5" in n and "«Nome e cognome»" in n, "e si dice subito come ci si scrive", n)
+ver(V.gia_li(s, "pc_browser_clicca", a).startswith("NON RIFATTO") and "adesso scrivici" in V.gia_li(s, "pc_browser_clicca", a).lower(), "il secondo di fila no: il cursore e' gia' li'", V.gia_li(s, "pc_browser_clicca", a))
+ver(V.gia_li(s, "pc_browser_clicca", {"mano": 1, "numero": 6, "nome": "Telefono"}) == "" and V.gia_li(s, "pc_browser_clicca", {**a, "doppio": True}) == "", "un altro campo, o un doppio clic, si'")
+V.nota(s, "pc_browser_scrivi", {**a, "testo": "Mario"}, "Fatto.")
+ver(V.gia_li(s, "pc_browser_clicca", a) == "", "dopo averci scritto si puo' tornare a cliccarlo")
+ver(V.nota(s, "pc_browser_clicca", {"mano": 1, "numero": 12, "nome": "Prenota"}, "Fatto.") == "" and V.nota(s, "pc_browser_clicca", a, "Errore: non c'e'") == "", "niente note dopo un pulsante o un errore")
+ver(V.gia_li(s, "pc_browser_clicca", a) == "", "un clic non riuscito si puo' rifare")
+
+# --- i numeri del browser di Jack restano gli stessi
+el = lambda i, n, t="link", **k: {"i": i, "t": t, "n": n, "v": "", "s": "", **k}  # noqa: E731
+tutta = [el(100, "Home"), el(101, "Menù"), el(102, "Nome", "campo di testo"), el(103, "Telefono", "campo di testo"), el(104, "Prenota", "pulsante")]
+m = {"numero": 1, "elementi": [], "vista": None}
+righe = lambda dati, **k: [r for r in pc_browser._mostra(m, {"url": "https://t/p", "parte": 7, **dati}, **k).splitlines() if r[:1].isdigit()]  # noqa: E731
+ver(righe({"elementi": tutta})[2] == "3. campo di testo: Nome", "il primo elenco conta da 1")
+ver(righe({"elementi": [tutta[3]]}, cerca="tel") == ["4. campo di testo: Telefono"], "in un elenco cercato ognuno tiene il suo numero", righe({"elementi": [tutta[3]]}, cerca="tel"))
+ver(pc_browser._trova(m, 3, "")["n"] == "Nome" and pc_browser._trova(m, 5, "Prenota")["n"] == "Prenota", "e valgono ancora anche gli altri")
+errore = el(200, "Il nome e' obbligatorio", "pulsante")
+ver(righe({"elementi": [*tutta[:3], errore, *tutta[3:]]}) == ["1. link: Home", "2. link: Menù", "3. campo di testo: Nome", "6. pulsante: Il nome e' obbligatorio", "4. campo di testo: Telefono", "5. pulsante: Prenota"],
+    "quello che compare in mezzo prende un numero nuovo e non sposta gli altri")
+rifatta = [{**e, "i": e["i"] + 500} for e in tutta]
+ver([r.split(".")[0] for r in righe({"elementi": rifatta})] == ["1", "2", "3", "4", "5"], "se il sito ridisegna tutto, le stesse cose tengono i loro numeri", righe({"elementi": rifatta}))
+ver(pc_browser._trova(m, 3, "")["i"] == 602, "e il numero porta a quella che c'e' adesso")
+doppi = [el(1, "Aggiungi", "pulsante"), el(2, "Aggiungi", "pulsante"), el(3, "Aggiungi", "pulsante")]
+m2, m = m, {"numero": 1, "elementi": [], "vista": None}
+righe({"elementi": doppi}); righe({"elementi": [{**e, "i": e["i"] + 50} for e in doppi]})
+ver([pc_browser._trova(m, k, "")["i"] for k in (1, 2, 3)] == [51, 52, 53], "anche tre cose con lo stesso nome, nello stesso ordine")
+ver(righe({"elementi": [el(9, "Torna")], "parte": 8}) == ["1. link: Torna"], "una pagina nuova ricomincia da 1")
+try:
+    pc_browser._trova(m, 3, ""); ver(False, "un numero della pagina di prima non vale piu'")
+except pc_browser.ErroreBrowser as exc:
+    ver("non c'è il numero 3" in str(exc), "un numero della pagina di prima non vale piu'", exc)
+m = m2
+pc_browser._in_fila(m, "s1")
+righe({"elementi": [el(900, "Grazie")], "parte": 9})
+ver(pc_browser._trova(m, 3, "", m["di_allora"])["n"] == "Nome", "dentro una fila valgono i numeri di quando e' cominciata")
+
+# --- «clicca» con un testo, sul PC (l'elemento e' comparso dopo: il server non lo conosceva)
+ver(pc_browser._da_scriverci(el(1, "Persone", "menu a tendina"), {"numero": 1, "voce": "No", "acceso": False, "invio": True}) == {"numero": 1, "testo": "No"}, "la tendina prende la voce, e senza Invio")
+ver(pc_browser._da_scriverci(el(1, "Nome", "campo di testo"), {"testo": "Mario", "invio": True}) == {"testo": "Mario"}, "il campo prende il testo")
+ver(pc_browser._da_scriverci(el(1, "Accetto", "casella"), {"testo": "sì"}) is None and pc_browser._da_scriverci(el(1, "Cerca", "campo di testo"), {"testo": "Cerca"}) is None and
+    pc_browser._da_scriverci(el(1, "Consenso", "casella"), {"voce": "No", "acceso": False}) is None, "una casella, o il nome ripetuto, no")
+
+# --- «mi aspetto: spuntata»
+ver(pc_pagina.com_e_adesso("spuntata", {"s": "spuntata"}) is True and pc_pagina.com_e_adesso("spuntata", {"s": "non spuntata"}) is False and pc_pagina.com_e_adesso("non spuntata", {"s": "non spuntata"}) is True,
+    "«spuntata» si guarda nella casella")
+ver(pc_pagina.com_e_adesso("Riepilogo", {"s": "spuntata"}) is None and pc_pagina.com_e_adesso("spuntata", {"s": ""}) is None and pc_pagina.com_e_adesso("spuntata", None) is None, "il resto si cerca nella pagina, come sempre")
+
+# --- i numeri degli elenchi dei programmi
+S = lambda n, t="Button", x=10, y=10, **k: {"n": n, "t": t, "x": x, "y": y, "p": False, "v": "", "s": "", **k}  # noqa: E731
+finestra = {"finestra": "Clienti", "hwnd": 0, "elementi": [S("Nuovo"), S("Salva", x=60), S("Nome", "Edit", y=40), S("Telefono", "Edit", y=70), S("Salva", x=200)]}
+riscontro.visto = lambda _d: None
+from app import posto  # noqa: E402
+posto.letto = lambda _d: None
+num = lambda testo: [r.strip() for r in testo.splitlines() if r[:1].isdigit()]  # noqa: E731
+ver(num(elementi.formatta(finestra))[3] == "4. campo di testo: Telefono", "l'elenco intero", num(elementi.formatta(finestra)))
+ver(num(elementi.formatta(finestra, "tel")) == ["4. campo di testo: Telefono"], "quello cercato ha gli stessi numeri", num(elementi.formatta(finestra, "tel")))
+elementi._interroga = lambda *_a, **_k: finestra
+ver(elementi.elemento(2, "Salva")["x"] == 60 and elementi.elemento(3, "")["n"] == "Nome", "e valgono tutti")
+try:
+    elementi.elemento(None, "Salva"); ver(False, "due con lo stesso nome")
+except elementi.Tanti as exc:
+    ver(num(str(exc))[0].startswith("2. pulsante: Salva") and num(str(exc))[1].startswith("5. pulsante: Salva"), "due con lo stesso nome: si dicono coi numeri che hanno gia'", exc)
+
+print(f"\n{sum(esiti)}/{len(esiti)}")
+sys.exit(0 if all(esiti) else 1)

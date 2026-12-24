@@ -35,6 +35,11 @@ _BROWSER = re.compile(r"(?i)^(chrome|msedge|firefox|brave|opera|vivaldi|arc|chro
 _OSPITE = re.compile(r"(?i)^(applicationframehost|javaw?|python[\w.]*|electron|wine\S*|mmc|mshta|soffice(\.bin)?)(\.exe)?$")
 _BARRA = re.compile(r"(?i)indirizz|address|cerca o digita|search or enter|url")
 _ANNULLA = re.compile(r"(?i)^(esc|escape|ctrl\+z|cmd\+z|indietro|alt\+(sinistra|left)|back)$")
+# «Compila questo campo», «Please fill out this field.»: il pulsante si e' premuto, ma la cosa non e' andata. Il 24/12/2026 la strada di una prenotazione mai partita era stata
+# segnata fra quelle che «hanno gia' funzionato».
+_RIFIUTATO = re.compile(r"(?i)\bcompila\w* (?:questo|quest[oi]|il|i|tutti)\b|\bobbligator|\bcamp[oi] (?:richiest|mancant|vuot)|\bnon (?:e'|è|sono) (?:valid|corrett)|\bnon valid|\bmancano?\b|"
+                        r"seleziona un elemento|\bfill (?:out|in)\b|\brequired\b|\binvalid\b|\bis missing\b|\bplease (?:select|enter|choose|check|tick)|\bremplir\b|\bremplissez|\bobligatoire|"
+                        r"\bcompleta este campo|\brellen[ae]|\bobligatori[oa]|\bpreencha|\bobrigat[oó]ri|\bausf(?:u|ü)llen|\bf(?:u|ü)llen sie|\bpflichtfeld|\berrore\b|\berror\b|\bfehler\b|\berreur\b")
 
 _FILE_LOCK = threading.Lock()
 _FATTI: OrderedDict[str, dict] = OrderedDict()   # per chat: {"passi": {programma: [passo]}, "vuoto": (programma, elemento, gesto)}
@@ -109,7 +114,7 @@ def _detto(passi: list[dict]) -> str:
 def _qui() -> dict:
     chat = insieme.chat_adesso() or ""
     if chat not in _FATTI:
-        _FATTI[chat] = {"passi": {}, "vuoto": None, "vuoti": {}}
+        _FATTI[chat] = {"passi": {}, "vuoto": None, "vuoti": {}, "rifiutate": set()}
         while len(_FATTI) > 50:
             _DETTI.pop(_FATTI.popitem(last=False)[0], None)
     return _FATTI[chat]
@@ -127,6 +132,11 @@ def segna(gesto: str, a: dict, giudizio: dict, dati: dict | None) -> None:
             return
         if giudizio.get("effetto") != "cambiato" or giudizio.get("atteso") is False:
             return
+        if _RIFIUTATO.search(str(giudizio.get("detto") or "")):
+            fatti["rifiutate"].add(chi)   # finche' un altro pulsante non va bene, questa non e' una strada che funziona
+            return
+        if passo and passo["k"] not in ("scrivi", "scegli"):
+            fatti["rifiutate"].discard(chi)
         passi = fatti["passi"].setdefault(chi, [])
         if passo is None:
             return
@@ -158,7 +168,7 @@ def finito() -> None:
     fatti = _FATTI.pop(chat, None)
     _DETTI.pop(chat, None)
     try:
-        nuove = {chi: passi for chi, passi in (fatti or {"passi": {}})["passi"].items() if 2 <= len(passi) <= MASSIMO_PASSI * 2}
+        nuove = {chi: passi for chi, passi in (fatti or {"passi": {}})["passi"].items() if 2 <= len(passi) <= MASSIMO_PASSI * 2 and chi not in fatti["rifiutate"]}
         vuoti = (fatti or {}).get("vuoti") or {}
         if not nuove and not vuoti:
             return

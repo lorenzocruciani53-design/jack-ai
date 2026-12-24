@@ -132,12 +132,19 @@ def giorno(testo, dal: str = "", al: str = "", oggi: datetime.date | None = None
     return None, f"Qui si puo' scegliere solo una data {_limiti(primo, ultimo)}: il {scritta(fuori)} no. Non ho scritto niente."
 
 
+_ORE_DETTE = {n: i for i, n in enumerate(("due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici"), 2)}
+
+
 def orario(testo) -> str | None:
     """«20:30», «20.30», «20h30», «ore 20», «8:30 pm», «8 PM» -> «20:30»."""
     t = _piano(re.sub(r"\d{1,4}\s?[/\-]\s?\d{1,2}(?:\s?[/\-]\s?\d{2,4})?|\b\d{1,2}\.\d{1,2}\.\d{2,4}\b", " ", str(testo or "")))
     t = re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", t)
     t = re.sub(r"\s*\b(?:di |della |del |de la |du |in the |am )?(?:sera|pomeriggio|evening|afternoon|abends?|nachmittags?|soir|apres-midi|tarde|noche)\b", "pm", t)
     t = re.sub(r"\s*\b(?:di |della |del |de la |du |in the |am )?(?:mattin[ao]|morning|morgens|matin|manana)\b", "am", t)
+    t = re.sub(r"\bmezzogiorno\b|\bnoon\b|\bmidi\b|\bmediodia\b", "12:00", re.sub(r"\bmezzanotte\b|\bmidnight\b|\bminuit\b|\bmedianoche\b", "00:00", t))
+    t = re.sub(r"\b(?<=alle )(%s)\b|\b(?<=ore )(%s)\b" % (("|".join(_ORE_DETTE),) * 2), lambda m: str(_ORE_DETTE[m[1] or m[2]]), t)
+    t = re.sub(r"\ball'una\b", "alle 1", t)
+    t = re.sub(r"\b(\d{1,2})(?::00)? e (mezz[ao]|un quarto|[1-5]\d)(?! (?:gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic))\s*(am|pm)?", lambda m: f"{m[1]}:{ {'u': '15', 'm': '30'}.get(m[2][0], m[2]) }{m[3] or ''}", t)
     m = re.search(r"(?<!\d)(\d{1,2})\s?[:.h]\s?(\d{2})(?!\d)(?::\d{2})?\s*(am|pm)?", t) or re.search(r"(?<!\d)(\d{1,2})()\s?(?:h|uhr|uur)?\s?(am|pm)\b", t) \
         or re.search(r"(?:\bore|\balle|\bat|\bum|\ba las|\bas|\ba|\bkl\.?|\bo|\bom|^)\s*(\d{1,2})()()\s?(?:h|uhr|uur)?$", t)
     if not m:

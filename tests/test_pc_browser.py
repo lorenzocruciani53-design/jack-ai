@@ -180,7 +180,7 @@ pagina["password"] = False
 # --- leggi, cerca, tasti, scorri
 ver("39 €" in pc_browser.esegui("browser_leggi", {"mano": 1})["testo"], "legge il testo della pagina")
 e = pc_browser.esegui("browser_elementi", {"mano": 1, "cerca": "offerte"})
-ver("1. link: Offerte" in e["testo"], "cerca tra gli elementi", e)
+ver("3. link: Offerte" in e["testo"] and "1. " not in e["testo"], "cerca tra gli elementi: col numero che ha nell'elenco intero", e)
 ver(pc_browser.esegui("browser_tasti", {"mano": 1, "tasti": "esc"}).get("ok"), "tasti")
 e = pc_browser.esegui("browser_tasti", {"mano": 1, "tasti": "ctrl+boh"})
 ver(not e.get("ok") and "non previsto" in e["errore"], "tasto strano: errore chiaro", e)

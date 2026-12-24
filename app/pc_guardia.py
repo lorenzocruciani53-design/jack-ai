@@ -118,6 +118,15 @@ def _sotto(x: int, y: int) -> int:
         return posto._davanti()
 
 
+def _puntato_antico(quale: int, x: int | None, y: int | None) -> list[dict]:
+    """Quel programma al modo di adesso non risponde (ha una domanda aperta): si guarda fra quello che dice al modo di una volta, dal piu' piccolo. Prima qui non si sapeva
+    niente, e un pulsante che paga passava."""
+    voci = occupati.leggi(quale, 0)["elementi"]
+    dentro = [e for e in voci if (e.get("c") if x is None else e.get("z") and e["z"][0] <= x < e["z"][2] and e["z"][1] <= y < e["z"][3])]
+    dentro.sort(key=lambda e: (e["z"][2] - e["z"][0]) * (e["z"][3] - e["z"][1]) if e.get("z") else 0)
+    return [{"t": e["t"], "n": e["n"], "p": bool(e["p"]), "v": str(e.get("v") or "")[:4000]} for e in dentro[:4]]
+
+
 def puntato(x: int | None = None, y: int | None = None) -> list[dict]:
     """Quello che c'e' in quel punto dello schermo (senza punto: dov'e' il cursore), e chi lo contiene: [{"t", "n", "p", "v"}] dal piu'
     interno: tipo, nome, se e' una password e cosa c'e' gia' scritto. [] = non si sa."""
@@ -128,8 +137,9 @@ def puntato(x: int | None = None, y: int | None = None) -> list[dict]:
             return []
         from ctypes import wintypes
         U, auto, u = elementi._uia()
-        if occupati.occupato(int(u.GetForegroundWindow() or 0)):
-            return []
+        quale = int(u.GetForegroundWindow() or 0) if x is None else _sotto(int(x), int(y))   # nel punto puo' esserci un'altra finestra, che risponde benissimo
+        if occupati.occupato(quale):
+            return _puntato_antico(quale, x, y)
         e = auto.GetFocusedElement() if x is None else auto.ElementFromPoint(wintypes.POINT(int(x), int(y)))
         tipi = {getattr(U, f"UIA_{n}ControlTypeId"): n for n in elementi.TIPI}
         trovati = []

@@ -326,7 +326,7 @@ _BASE_JS = r"""(() => {
       for (const x of out) if (dentro(q, vivo(x.i))) x.d = 1;
     }
     const avvisi = [...document.querySelectorAll("[role=alert],[role=status],[aria-live=assertive]")].filter(siVede).map((x) => piano(x.innerText).slice(0, 160)).filter((x) => x.length > 2).slice(0, 4);
-    return { titolo: document.title, url: location.href, caricando: document.readyState !== "complete", verifica: verifica(), elementi: out, davanti, avvisi,
+    return { titolo: document.title, url: location.href, parte, caricando: document.readyState !== "complete", verifica: verifica(), elementi: out, davanti, avvisi,
              tela: tela(), pdf: pdf(), y: Math.round(scrollY), alto: Math.round((document.scrollingElement || document.documentElement).scrollHeight), H, W };
   };
 
@@ -607,6 +607,13 @@ _NO = re.compile(r"(?i)^\W*(?:no|false|falso|off|0|non (?:spuntat|attiv|scelt|se
 def si_o_no(testo) -> bool | None:
     """«si'», «attiva», «no», «non spuntata»: quello che si vuole di una casella. None = e' un'altra cosa."""
     return True if _SI.match(str(testo or "")) else False if _NO.match(str(testo or "")) else None
+
+
+def com_e_adesso(atteso, e: dict | None) -> bool | None:
+    """«Mi aspetto: spuntata», detto di una casella: non e' una scritta da cercare nella pagina, e' come sta lei. None = non parlava di questo. Prima si rispondeva «spuntata, che ti
+    aspettavi, NON si vede» proprio dopo averla spuntata, e la si toglieva di nuovo (24/12/2026)."""
+    voluto, ora = si_o_no(atteso), acceso(e or {})
+    return None if voluto is None or ora is None else voluto is ora
 
 
 def acceso(e: dict) -> bool | None:

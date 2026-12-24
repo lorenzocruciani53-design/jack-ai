@@ -473,7 +473,7 @@ def _viva(m: dict) -> bool:
 
 
 def _guarda_pagina(m: dict, target: str, sessione: str) -> None:
-    m.update(target=target, sessione=sessione, quadro=target, elementi=[], vista=None, scala=1, misura=None)
+    m.update(target=target, sessione=sessione, quadro=target, elementi=[], mostrati=None, vista=None, scala=1, misura=None)
     m["mondi"].clear()
 
 
@@ -884,6 +884,33 @@ def _dove_puo_stare(m: dict, dati: dict, parole=()) -> str:
     return pc_pagina.dentro_ogni_prodotto(_vista(m)) or pc_pagina.altre_pagine({**(m.get("vista") or {}), "url": dati.get("url") or (m.get("vista") or {}).get("url")}, parole)
 
 
+def _numera(m: dict, dati: dict, scelti: list[dict]) -> list[int]:
+    """I numeri da scrivere nell'elenco. Ogni cosa tiene il suo finche' si resta in quella pagina: in un elenco cercato, dopo un gesto, e anche se il sito la ridisegna. Prima l'1 era
+    il nome nel modulo in un elenco e «Home» in quello dopo, e un'AI piccola ci scriveva dentro il nome del cliente (24/12/2026)."""
+    chi = lambda e: (str((e.get("dove") or {}).get("id") or ""), e.get("i"))  # noqa: E731
+    pagina = dati.get("parte") or dati.get("url") or ""
+    if not m.get("numeri") or m["numeri"]["pagina"] != pagina:
+        m["numeri"] = {"pagina": pagina, "di": {}, "voci": {}}
+    di, voci = m["numeri"]["di"], m["numeri"]["voci"]
+    c_e, orfani = {chi(e) for e in dati.get("elementi") or []}, {}
+    for chiave, n in di.items():
+        if chiave not in c_e:
+            orfani.setdefault(pc_pagina.firma(voci[n]), []).append((n, chiave))
+    fuori = []
+    for e in scelti:
+        n = di.get(chi(e))
+        if n is None:
+            n = len(voci) + 1
+            if suoi := orfani.get(pc_pagina.firma(e)):   # la stessa cosa, che il sito ha rifatto da capo
+                n, vecchia = suoi.pop(0)
+                del di[vecchia]
+            di[chi(e)] = n
+        voci[n] = e
+        fuori.append(n)
+    m["mostrati"] = voci
+    return fuori
+
+
 def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set | None = None, note: str = "", parole=()) -> str:
     """L'elenco numerato per Jack, e i numeri da usare con pc_browser_clicca."""
     tutti = dati.get("elementi") or []
@@ -897,7 +924,7 @@ def _mostra(m: dict, dati: dict, cerca: str = "", dopo: bool = False, nuovi: set
         return (f"{testa}\nNon c'è niente con «{cerca}» in tutta la pagina (i numeri dell'ultimo elenco valgono ancora): prova "
                 "pc_browser_leggi con «cerca» per il testo, o un'altra parola." + _dove_puo_stare(m, dati, parole))
     m["elementi"] = scelti
-    righe += [pc_pagina.riga(i, e, bool(nuovi) and pc_pagina.firma(e) in nuovi) for i, e in enumerate(scelti, 1)]
+    righe += [pc_pagina.riga(i, e, bool(nuovi) and pc_pagina.firma(e) in nuovi) for i, e in zip(_numera(m, dati, scelti), scelti)]
     if altri > 0:
         righe.append(f"… altri {altri}: pc_browser_elementi con «cerca» per trovarli.")
     if not scelti:
@@ -940,6 +967,7 @@ def _elenco(m: dict, cerca: str = "", dopo: bool = False, note: str = "", parole
 def _mostra_domanda(m: dict) -> str:
     d = _STATO["cdp"].pagina(m["sessione"])["domanda"] or {}
     m["elementi"] = [{"t": "pulsante", "n": "OK", "domanda": True}, {"t": "pulsante", "n": "Annulla", "domanda": False}]
+    m["mostrati"] = dict(enumerate(m["elementi"], 1))
     righe = ["1. pulsante: OK", "2. pulsante: Annulla"]
     if d.get("tipo") == "alert":
         m["elementi"], righe = m["elementi"][:1], righe[:1]
@@ -1106,7 +1134,11 @@ def _com_e_andata(m: dict, nome: str, a: dict, segni: dict, altro: dict) -> dict
         righe.append("non vedo differenze: controlla prima di dirlo fatto")
     atteso, trovato = " ".join(str(a.get("mi_aspetto") or "").split())[:80], None
     if len(atteso) >= 2 and not a_vuoto:
-        trovato = _aspetta(m, atteso, dati)
+        suo = a.get("_elemento") or {}
+        if pc_pagina.com_e_adesso(atteso, next((e for e in dati["elementi"] if e.get("i") == suo.get("i") and suo), None)):
+            trovato = dati
+        else:
+            trovato = _aspetta(m, atteso, dati)
         if trovato is not dati:
             dati = trovato or dati
         righe.append(f"«{atteso}» si vede, come ti aspettavi" if trovato else
@@ -1119,7 +1151,7 @@ def _com_e_andata(m: dict, nome: str, a: dict, segni: dict, altro: dict) -> dict
     if not altra:
         nuovi = {pc_pagina.firma(e) for e in dati["elementi"]} - {pc_pagina.firma(e) for e in prima["elementi"]}
     nota = f"({pc_pagina.SENZA_EFFETTO if a_vuoto else 'CONTROLLO'}: " + ". ".join(righe) + ".)" if righe else ""
-    ricordo.segna(nome, a, {"effetto": effetto, "a_vuoto": a_vuoto, "atteso": None if len(atteso) < 2 else bool(trovato)}, prima)
+    ricordo.segna(nome, a, {"effetto": effetto, "a_vuoto": a_vuoto, "atteso": None if len(atteso) < 2 else bool(trovato), "detto": "; ".join([*note, *diverse])}, prima)
     if a.get("_tornato"):
         nota = f"({a['_tornato']}.) {nota}".strip()
     return {"ok": True, "testo": _mostra(m, dati, dopo=True, nuovi=nuovi if nuovi and len(nuovi) < 30 else None, note=nota) + (_si_legge(m, dati, a) if altra else ""),
@@ -1154,8 +1186,13 @@ ATTESA_NOME = 3.0   # secondi: in una fila di gesti, la voce che compare solo do
 def _in_fila(m: dict, serie) -> None:
     """Comincia una fila di gesti (pc_passi): i numeri che usera' sono quelli dell'elenco che Jack ha davanti adesso."""
     if serie and m.get("serie") != serie:
-        m["serie"], m["di_allora"] = serie, list(m["elementi"])
+        m["serie"], m["di_allora"] = serie, dict(_mostrati(m))
         m["c_erano"] = {e.get("i") for e in (m.get("vista") or {}).get("elementi") or []}
+
+
+def _mostrati(m: dict) -> dict:
+    """Numero -> che cosa, per tutto quello che di questa pagina si e' gia' visto in un elenco."""
+    return m["mostrati"] if m.get("mostrati") is not None else dict(enumerate(m["elementi"], 1))
 
 
 def _quale(m: dict, a: dict) -> dict:
@@ -1194,20 +1231,20 @@ def _c_e_ancora(m: dict, e: dict) -> bool:
         return False
 
 
-def _trova(m: dict, numero, nome: str, elenco: list | None = None) -> dict:
-    """L'elemento «numero» dell'ultimo elenco (o di «elenco»): si controlla che il nome sia quello. Senza numero lo si cerca per nome,
+def _trova(m: dict, numero, nome: str, elenco: dict | None = None) -> dict:
+    """L'elemento «numero» di questa pagina (o di «elenco», numero -> che cosa): si controlla che il nome sia quello. Senza numero lo si cerca per nome,
     in tutta la pagina."""
-    voluto, elenco = piano(pc_pagina.nome_pulito(nome)), m["elementi"] if elenco is None else elenco
+    voluto, di_adesso = piano(pc_pagina.nome_pulito(nome)), elenco is None
     try:
-        e = elenco[int(numero) - 1] if int(numero) >= 1 else None
-    except (ValueError, TypeError, IndexError):
+        e = (_mostrati(m) if di_adesso else elenco).get(int(numero))
+    except (ValueError, TypeError):
         e = None
     if e and (not voluto or voluto in piano(e.get("n")) or (piano(e.get("n")) and piano(e.get("n")) in voluto)):
         return e
-    uguali = [x for x in elenco if voluto and piano(x.get("n")) == voluto]
-    if len(uguali) == 1 and elenco is m["elementi"]:  # numero sbagliato ma nome chiaro: ce n'e' uno solo
+    uguali = [x for x in m["elementi"] if voluto and piano(x.get("n")) == voluto] if di_adesso else []
+    if len(uguali) == 1:  # numero sbagliato ma nome chiaro: ce n'e' uno solo
         return uguali[0]
-    if e and elenco is m["elementi"]:   # il numero era di un elenco di prima: il nome e' piu' sicuro, se in tutta la pagina ce n'e' uno solo
+    if e and di_adesso:   # il numero era di un elenco di prima: il nome e' piu' sicuro, se in tutta la pagina ce n'e' uno solo
         uguali = [x for x in _leggi_pagina(m, pc_pagina.corto(voluto))["elementi"] if pc_pagina.corto(x.get("n")) == pc_pagina.corto(voluto)]
         if len(uguali) == 1:
             return uguali[0]
@@ -1260,7 +1297,7 @@ def _torna_dove_era(m: dict, a: dict) -> dict | None:
     _pagina_pronta(m)
     _niente_cookie(m)
     m["vista"] = _leggi_pagina(m)
-    m["elementi"] = m["vista"]["elementi"]
+    m["elementi"], m["mostrati"] = m["vista"]["elementi"], None
     a["_tornato"] = f"«{a['nome']}» non era in quella pagina: sono tornato da solo in «{dove['titolo']}» e l'ho cliccato"
     return _trova(m, None, str(a["nome"]))
 
@@ -1504,6 +1541,16 @@ def _solo_clic(a: dict, nome: str, voluto: bool) -> dict:
     return {**{k: v for k, v in a.items() if k not in ("numero", "testo", "sostituisci", "invio")}, "nome": nome, "acceso": voluto}
 
 
+def _da_scriverci(e: dict, a: dict) -> dict | None:
+    """«Clicca Persone, testo 4», «scegli No in Consenso privacy»: su un campo o una tendina vuol dire scriverci. Senza Invio: se manda qualcosa lo controlla il server, che qui sapeva
+    solo di un clic. None = e' un clic."""
+    voce, testo = str(a.get("voce") or "").strip(), str(a.get("testo") or "").strip()
+    detto = voce or testo if e.get("t") == "menu a tendina" else testo if e.get("t") in ("campo di testo", "area di testo", "cursore") else ""
+    if not detto or piano(detto) == piano(e.get("n")):
+        return None
+    return {**{k: v for k, v in a.items() if k not in ("voce", "acceso", "doppio", "tasto", "invio")}, "testo": detto}
+
+
 def _scelta_detta(m: dict, testo: str) -> dict | None:
     """«Scegli «Azienda» in «Tipo cliente»»: Tipo non e' un campo, ma Azienda e' una delle scelte della pagina."""
     if not testo.strip() or pc_pagina.si_o_no(testo) is not None:
@@ -1530,6 +1577,8 @@ def _clicca(m: dict, a: dict) -> dict:
             e = _torna_dove_era(m, a)
             if e is None:
                 raise
+        if (detto := _da_scriverci(e, a)):
+            return _scrivi(m, detto)
         a["_elemento"] = e
         if (gia := _gia_cosi(e, a.get("acceso"))):
             return _fai(m, "clicca", a, lambda: {"note": [gia]})
@@ -1612,6 +1661,9 @@ def _scrivi(m: dict, a: dict) -> dict:
         return _clicca(m, _solo_clic(a, voce["n"], voluto is not False))
     if a.get("file"):
         return _carica_file(m, a, e)
+    if e and e.get("t") == "link" and e.get("va"):   # per scrivere si clicca: qui si cambierebbe pagina, e il modulo andrebbe perso
+        campi = [f"{n}. «{str(x.get('n') or 'senza nome')[:40]}»" for n, x in _mostrati(m).items() if x.get("t") in _SI_SCRIVE][:12]
+        raise ErroreBrowser(f"«{str(e.get('n') or '')[:60]}» è un link, non un campo: non ho scritto e non ho cliccato niente." + (f" I campi di questa pagina: {', '.join(campi)}." if campi else ""))
     info, dove = {}, None
     if e:
         a["_elemento"] = e

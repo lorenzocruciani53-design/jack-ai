@@ -51,7 +51,7 @@ def _win():
         f.argtypes = [W.HWND, ctypes.c_void_p]
     for f in (u.IsIconic, u.IsZoomed):
         f.argtypes = [W.HWND]
-    u.ShowWindow.argtypes = [W.HWND, ctypes.c_int]
+    u.ShowWindowAsync.argtypes = [W.HWND, ctypes.c_int]
     u.GetWindowLongW.argtypes = [W.HWND, ctypes.c_int]
     d.DwmGetWindowAttribute.argtypes = [W.HWND, W.DWORD, ctypes.c_void_p, W.DWORD]
     return ctypes, W, u, d
@@ -90,24 +90,42 @@ def _area_win(numero: int, schermo: int = 0) -> tuple[int, int, int, int]:
     return info(u.MonitorFromWindow(numero, 2))[1]
 
 
+def _risponde(f: dict) -> None:
+    """Un programma bloccato non si sposta, e Windows aspetterebbe lui: intanto Jack terrebbe lo schermo occupato per tutte le chat. Si dice, e non si tocca niente."""
+    from . import elementi
+    if not mac.altrove() and WINDOWS and not elementi._ascolta(f["numero"], 2.0):
+        raise _errore(f"«{f['titolo'][:80]}» in questo momento non risponde (sta facendo un lavoro lungo, o si e' bloccato): non ho spostato niente. Dillo all'utente.")
+
+
+def _quando(cosa, secondi: float = 1.0) -> bool:
+    fine = time.monotonic() + secondi
+    while not cosa():
+        if time.monotonic() > fine:
+            return False
+        time.sleep(0.03)
+    return True
+
+
 def _disponi_win(numero: int, zona: tuple[int, int, int, int]) -> None:
+    """Senza aspettare il programma (0x4000, ShowWindowAsync): se proprio adesso si blocca, resta bloccato solo lui."""
     ctypes, _W, u, _d = _win()
     if u.IsIconic(numero) or u.IsZoomed(numero):
-        u.ShowWindow(numero, 9)
-        time.sleep(0.12)
+        u.ShowWindowAsync(numero, 9)
+        _quando(lambda: not u.IsIconic(numero) and not u.IsZoomed(numero))
+        time.sleep(0.05)
     x, y, w, h = zona
     si_stringe = bool(u.GetWindowLongW(numero, -16) & 0x00040000)
     for _volta in (1, 2):   # la seconda coi bordi dello schermo dov'e' arrivata: su un altro monitor possono essere diversi
         tutto, visto = _riquadri_win(numero)
         s, a, d, b = visto[0] - tutto[0], visto[1] - tutto[1], tutto[2] - visto[2], tutto[3] - visto[3]
-        if not u.SetWindowPos(numero, None, x - s, y - a, w + s + d, h + a + b, 0x0004 | 0x0010 | (0 if si_stringe else 0x0001)):
+        if not u.SetWindowPos(numero, None, x - s, y - a, w + s + d, h + a + b, 0x0004 | 0x0010 | 0x4000 | (0 if si_stringe else 0x0001)):
             raise _errore("Windows non lascia spostare questa finestra: di solito e' un programma aperto come amministratore.")
-        time.sleep(0.1)
+        _quando(lambda: all(abs(p - q) <= 2 for p, q in zip(_riquadri_win(numero)[1], (x, y, x + w, y + h))), 0.4 if _volta == 1 else 0.15)
 
 
 def _stato_win(numero: int, che: str) -> bool:
     _c, _W, u, _d = _win()
-    u.ShowWindow(numero, {"schermo_intero": 3, "icona": 6, "normale": 9}[che])
+    u.ShowWindowAsync(numero, {"schermo_intero": 3, "icona": 6, "normale": 9}[che])
     fine = time.monotonic() + 1.5
     while time.monotonic() < fine:
         if {"schermo_intero": u.IsZoomed(numero), "icona": u.IsIconic(numero), "normale": not u.IsZoomed(numero) and not u.IsIconic(numero)}[che]:
@@ -222,6 +240,8 @@ def affianca(nomi: list[str], a: dict) -> str:
             raise _errore(f"Non trovo la finestra di «{nome}». Finestre aperte:\n{aperte}")
         scelte.append(f)
     for f in scelte:
+        _risponde(f)
+    for f in scelte:
         if f["ridotta"]:   # a un'icona non si puo' dare un posto
             _davanti(f["numero"])
     zone = _zone(_area(scelte[0]["numero"], int(a.get("schermo") or 0)), len(scelte))
@@ -244,6 +264,7 @@ def metti(f: dict, dove: str, a: dict) -> str:
     if dove not in METTI:
         raise _errore("Per mettere a posto una finestra: " + ", ".join(METTI) + ".")
     nome = f"«{f['titolo'][:80]}»"
+    _risponde(f)
     mano.aspetta()
     if dove in _STATI:
         if dove != "icona":

@@ -17,7 +17,7 @@ ASPETTA_LUI = ("Quel programma ha aperto una finestrella e aspetta una risposta 
                "Per scriverci dentro portala davanti con pc_finestre e usa mouse e tastiera.")
 _NET = re.compile(r"(?i)^windowsforms\d+\.button")
 _PULSANTI = re.compile(r"(?i)^(?:windowsforms\d+\.button|button$|tbutton$|tbitbtn$|thunder\w*commandbutton$)")   # hanno una finestra loro e capiscono BM_CLICK
-_IN_CORSO: dict[int, dict] = {}   # il programma -> il comando che sta ancora girando, e le finestre che aveva prima
+_IN_CORSO: dict[int, dict] = {}   # il programma -> i comandi che stanno ancora girando (possono essere di due chat), e le finestre che aveva prima
 
 
 def _sue(chi: int) -> set[int]:
@@ -29,31 +29,50 @@ def _u():
     from ctypes import wintypes
     u = ctypes.WinDLL("user32", use_last_error=True)
     u.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]
-    u.IsWindowVisible.argtypes = u.IsWindowEnabled.argtypes = [wintypes.HWND]
+    u.IsWindowVisible.argtypes = u.IsWindowEnabled.argtypes = u.IsWindow.argtypes = [wintypes.HWND]
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
     return u
+
+
+def dietro_a_una_domanda(finestra: int) -> bool:
+    """Sopra quella finestra ce n'e' una che aspetta una risposta («Sei sicuro?»): finche' c'e', Windows tiene spenta quella sotto. I suoi pulsanti pero' da soli si dicono accesi, e
+    premerli da dentro ripete il comando (24/12/2026: «Elimina» partito due volte)."""
+    if not finestra:
+        return False
+    u = _u()
+    return bool(u.IsWindow(finestra)) and not u.IsWindowEnabled(u.GetAncestor(finestra, 2) or finestra)
 
 
 def premendo(finestra: int, filo) -> None:
     """Parte adesso un comando dato da dentro a quel programma, in quel filo."""
     chi = posto._processo(finestra)
-    if chi:
-        _IN_CORSO[chi] = {"filo": filo, "da": time.time(), "prima": _sue(chi), "nuove": set()}
+    c = _IN_CORSO.get(chi)
+    if c and any(_vivo(f) for f, _da in c["fili"]):   # un'altra chat, nello stesso programma: quella di prima puo' essere ancora appesa
+        c["fili"].append((filo, time.time()))
+    elif chi:
+        _IN_CORSO[chi] = {"fili": [(filo, time.time())], "prima": _sue(chi), "nuove": set()}
+
+
+def _vivo(filo) -> bool:
+    return getattr(filo, "ident", 1) is None or filo.is_alive()   # None = parte adesso
 
 
 def occupato(finestra: int) -> bool:
-    """Il programma di quella finestra e' appeso? Finche' il comando non torna, o finche' resta aperta la finestrella che ha aperto (Windows dopo un minuto si arrende, lui no)."""
+    """Il programma di quella finestra e' appeso? Finche' il comando non torna; e poi finche' resta aperta la domanda che ha aperto (Windows dopo un minuto si arrende, lui no).
+    Una finestra qualunque (la scheda del cliente) puo' restare li' tutto il giorno: quella non lo ferma."""
     if not _IN_CORSO:
         return False
     chi = posto._processo(finestra)
     c = _IN_CORSO.get(chi)
     if not c:
         return False
-    if c["filo"].is_alive():
-        if time.time() - c["da"] < ATTESA:
+    if vivi := [da for f, da in c["fili"] if _vivo(f)]:
+        if time.time() - min(vivi) < ATTESA:
             return False
         c["nuove"] = _sue(chi) - c["prima"]
         return True
-    if c["nuove"] & _sue(chi):
+    adesso = _sue(chi)
+    if c["nuove"] & adesso and any(dietro_a_una_domanda(h) for h in adesso & c["prima"]):
         return True
     _IN_CORSO.pop(chi, None)
     return False
@@ -80,7 +99,8 @@ def pulsante(finestra: int, e: dict, zona: tuple) -> int:
     x, y = e["x"] + ora[0] - zona[0], e["y"] + ora[1] - zona[1]
     for dove in (finestra, *(h for h, _c in elementi._riquadri(finestra))):
         for h in elenchi_grandi._figlie(dove):
-            if _PULSANTI.match(elenchi_grandi._classe(h)) and u.IsWindowVisible(h) and u.IsWindowEnabled(h) and _piano(finestra_file._testo(h)) == _piano(e.get("vero", e["n"])):
+            if _PULSANTI.match(elenchi_grandi._classe(h)) and u.IsWindowVisible(h) and u.IsWindowEnabled(h) and not dietro_a_una_domanda(h) \
+                    and _piano(finestra_file._testo(h)) == _piano(e.get("vero", e["n"])):
                 a, b, c, d = elenchi_grandi._posto(h)
                 trovati.append((abs((a + c) // 2 - x) + abs((b + d) // 2 - y), h))
     trovati.sort()

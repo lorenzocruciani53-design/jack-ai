@@ -337,11 +337,13 @@ def _racconta_tutte(d: dict, pc_nome: str) -> str:
         return ""  # un Jack di prima, o quella da tenere non si trova: ci pensa il modello
     nomi, restano, ferme = [f"«{c['nome']}»" for c in d.get("chiuse") or []], d.get("restano") or [], d.get("ferme") or []
     frasi = [f"Ho chiuso {len(nomi)} finestre su {pc_nome}: {_elenco(nomi[:12])}{' e altre' if len(nomi) > 12 else ''}." if len(nomi) > 1 else
-             f"Ho chiuso {nomi[0]} su {pc_nome}." if nomi else f"Su {pc_nome} non c'era altro da chiudere." if not restano and not ferme else f"Su {pc_nome} non ho chiuso niente."]
+             f"Ho chiuso {nomi[0]} su {pc_nome}." if nomi else f"Su {pc_nome} non c'era altro da chiudere." if not restano and not ferme and not d.get("dubbie") else f"Su {pc_nome} non ho chiuso niente."]
     if d.get("lasciate"):
         frasi.append(f"{'È rimasta aperta' if len(d['lasciate']) == 1 else 'Sono rimaste aperte'} {_elenco([f'«{x}»' for x in d['lasciate']])}, come volevi.")
     if ferme:
         frasi.append(f"Non ho toccato {_elenco([f'«{x}»' for x in ferme[:5]])}: lì dentro può esserci un lavoro che gira. Se vuoi chiudo anche {'quella' if len(ferme) == 1 else 'quelle'}.")
+    if dubbie := d.get("dubbie"):
+        frasi.append(f"Ho lasciato aperta anche {_elenco([f'«{x}»' for x in dubbie[:3]])}: non vedo tutte le sue schede, e in una può esserci questa chat. Se vuoi la chiudo lo stesso.")
     for r in restano[:3]:
         domanda = re.search(r"«(.+)»", str(r.get("perche") or ""))
         frasi.append(f"«{r['nome']}» " + ((f"chiede «{domanda.group(1)}» " if domanda else "aspetta una risposta ") + f"({_elenco(r['scelte'])}): cosa scelgo?" if r.get("scelte")

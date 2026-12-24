@@ -1135,7 +1135,7 @@ MAX_SEMPRE = 40
 _SEMPRE_LETTI: set[str] = set()                         # utenti di cui quelli salvati sono gia' in memoria
 # I permessi che non hanno «Sempre» (comandi pericolosi, messaggi da mandare, cose non chieste): la pagina non lo offre, e se
 # arrivasse lo stesso vale come un «si'» per quella volta sola.
-_SENZA_SEMPRE = ("#pericoloso", "#messaggio#", "#estraneo#")
+_SENZA_SEMPRE = ("#pericoloso", "#messaggio#", "#estraneo#", "#cestino")
 # Si salvano solo i «Sempre» veri di una chat: tutta la chat, i file, lo schermo, il sistema, un'app collegata.
 _SEMPRE_DA_SALVARE = re.compile(r"[^#]+(?:#(?:file|schermo|sistema)|#connettore:[^#]+|#a:[^#]+)?")
 

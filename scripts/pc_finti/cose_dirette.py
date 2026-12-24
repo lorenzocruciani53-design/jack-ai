@@ -350,6 +350,12 @@ def si_disegna(P):
     ver(r["ok"] and _ultimo(f, "scritto", "B7") == "B7", "anche nell'altro campo", (breve(r), f.eventi("scritto")[-2:]))
     t = _testo(J("elementi"))
     ver("contiene «Verdolini»" in t and "contiene «B7»" in t, "e rilegge quello che c'e' scritto, anche due lettere sole", t[:500])
+    r = J("scrivi_testo", nome="Codice", testo="C9", sostituisci=True)
+    ver(r["ok"] and _ultimo(f, "scritto", "C9") == "C9" and "contiene «C9»" in _testo(r), "al posto di quello che c'era: «seleziona tutto» li' non esiste, si cancella", (breve(r), f.eventi("scritto")[-2:]))
+    J("clicca_elemento", nome="Codice")
+    r = J("scrivi_testo", testo="B70", sostituisci=True)
+    ver(r["ok"] and _ultimo(f, "scritto", "B70") == "B70" and "contiene «B70»" in _testo(r) and "ATTENZIONE" not in _testo(r), "anche cliccando prima e scrivendo dopo, e il cursore non e' un 1",
+        (breve(r), _testo(r)[:400], f.eventi("scritto")[-2:]))
     r = J("clicca_elemento", nome="Nuova partita")
     ver(r["ok"] and _ultimo(f, "premuto", "Nuova partita") == "Nuova partita", "preme il pulsante giusto", (breve(r), f.eventi("premuto")[-2:]))
     f.chiudi()

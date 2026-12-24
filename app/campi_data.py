@@ -2,7 +2,8 @@
 
 Provando Jack con un'AI vera un cliente nuovo e' finito nel gestionale giusto in tutto tranne la data: il campo classico di Windows per le date non dice di essere un
 campo, Jack non lo vedeva nemmeno nell'elenco, e le lettere battute li' dentro si perdono. Qui si trova, si legge (anche se e' spento o senza la spunta) e si riempie
-una parte alla volta, giorno mese e anno, coi tasti mandati a lui soltanto: niente mouse, niente calendario da sfogliare. L'ordine delle parti lo dice il campo.
+una parte alla volta, giorno mese e anno, coi tasti mandati a lui soltanto: niente mouse, niente calendario da sfogliare. L'ordine delle parti lo dice il campo, e le parti che
+nessuno ha chiesto restano com'erano: «spostalo alle 14:30» non deve spostare anche il giorno (il controllo del 24/12/2026 l'ha visto succedere).
 """
 from __future__ import annotations
 
@@ -13,8 +14,9 @@ import re
 from . import date_campo
 
 _CLASSE = re.compile(r"(?i)datetimepick|dtpicker")   # Windows e .NET, Delphi, Visual Basic
-_SU, _DESTRA, _FINE = 0x26, 0x27, 0x23
+_SU, _GIU, _DESTRA, _FINE = 0x26, 0x28, 0x27, 0x23
 _AM_PM = re.compile(r"(?i)^[ap]\.?m\.?$|^(?:vorm|nachm|dop|μμ|πμ|上午|下午|午前|午後|오전|오후|ص|م)$")
+_DOPO_PRANZO = re.compile(r"(?i)^(?:p|nachm|μμ|下午|午後|오후|م)")
 _POI = re.compile(r"(?i)scad|consegn|entro|prenot|arriv|parten|termin|fine\b|\bal\b|due|deadline|deliver|until|expir|book|check")
 
 
@@ -68,10 +70,10 @@ class Campo:
         segni = auto.ElementFromHandle(self.hwnd).GetCurrentPropertyValueEx(30096, True)
         return bool(isinstance(segni, int) and segni & 0x10)
 
-    def spunta(self) -> None:
+    def spunta(self, voluta: bool = True) -> None:
         """La casella che sta dentro il campo: finche' non e' spuntata la data non vale, e i tasti non fanno niente."""
         self.batti(" ")
-        if not self.spuntato():
+        if self.spuntato() != voluta:
             punto = (12 << 16) | 9
             self._manda(0x0201, 1, punto)
             self._manda(0x0202, 0, punto)
@@ -152,60 +154,61 @@ def _pezzi(testo: str) -> list[str]:
 
 
 def _parti(testo: str) -> list[tuple[int, str]]:
-    """Le parti che si possono cambiare, nell'ordine in cui stanno: (quale pezzo, «a» anno, «m» mese, «g» giorno, «?» giorno o mese, «h» ore, «n» minuti, «s» secondi, «p» mattina o sera)."""
+    """Le parti che si possono cambiare, nell'ordine in cui stanno: (quale pezzo, «a» anno, «m» mese, «g» giorno, «h» ore, «n» minuti, «s» secondi, «p» mattina o sera).
+    «?» = una parte della data che a guardarla non si capisce: lo dice il campo (_riconosci)."""
     pezzi, fuori = _pezzi(testo), []
     numeri = [i for i, p in enumerate(pezzi) if p.isdigit()]
     ore = re.search(r"(?<!\d)(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?(?!\d*[./]\d)(?!\d)", re.sub(r"\d{1,4}\s?[./\-]\s?\d{1,2}\s?[./\-]\s?\d{1,4}", lambda m: "x" * len(m[0]), testo))
     prima = len(re.findall(r"\d+", testo[:ore.start()])) if ore else len(numeri)
     quante = sum(1 for g in ore.groups() if g) if ore else 0
-    a_parole = any(date_campo._che_mese(date_campo._piano(p)) for p in pezzi if not p.isdigit())
+    mesi = [i for i, p in enumerate(pezzi) if not p.isdigit() and date_campo._che_mese(date_campo._piano(p))
+            and not any(re.match(s, date_campo._piano(p)) for s in date_campo._SETTIMANA)]
+    della_data = [i for posto, i in enumerate(numeri) if not prima <= posto < prima + quante]
+    anno = next((i for i in della_data if len(pezzi[i]) == 4 or int(pezzi[i]) > 31), None)
+    if anno is None and mesi and len(della_data) == 2:      # «24 dic 26»: l'anno corto sta in fondo
+        anno = della_data[1]
+    corte = [i for i in della_data if i != anno]
+    if mesi or anno is None and len(corte) == 1:            # col mese a parole l'altro numero e' il giorno
+        nomi = {i: "g" for i in corte}
+    elif len(corte) == 2 and max(alti := [int(pezzi[i]) for i in corte]) > 12:   # «05/24/2026»: il 24 e' il giorno, l'altro e' il mese
+        nomi = {i: "g" if n > 12 else "m" for i, n in zip(corte, alti)}
+    else:
+        nomi = {i: "?" for i in corte}
     for posto, i in enumerate(numeri):
-        if prima <= posto < prima + quante:
-            fuori.append((i, "hns"[posto - prima]))
-        elif len(pezzi[i]) == 4 or int(pezzi[i]) > 31:
-            fuori.append((i, "a"))
-        else:
-            fuori.append((i, "g" if a_parole or int(pezzi[i]) > 12 else "?"))
-    for i, p in enumerate(pezzi):
-        if not p.isdigit() and date_campo._che_mese(date_campo._piano(p)) and sum(1 for k in range(len(date_campo._SETTIMANA)) if re.match(date_campo._SETTIMANA[k], date_campo._piano(p))) == 0:
-            fuori.append((i, "m"))
-        elif ore and _AM_PM.match(p):
-            fuori.append((i, "p"))
-    fuori.sort()
-    corte = [k for k, (_i, q) in enumerate(fuori) if q == "?"]
-    if len(corte) == 1 and any(q == "g" for _i, q in fuori):       # «05/24/2026»: il 24 e' il giorno, l'altro e' il mese
-        fuori[corte[0]] = (fuori[corte[0]][0], "m")
-    elif len(corte) == 1 and not any(q == "a" for _i, q in fuori):  # «24/12/26» col giorno chiaro ricade sopra; qui l'anno e' di due cifre
-        fuori[corte[0]] = (fuori[corte[0]][0], "m")
-    elif len(corte) == 3:                                           # «05/06/07»: l'anno corto sta in fondo
-        fuori[corte[2]] = (fuori[corte[2]][0], "a")
-    elif len([q for _i, q in fuori if q in "g?"]) == 2 and not any(q in "am" for _i, q in fuori):
-        fuori = [(i, "m" if q == "?" else q) for i, q in fuori]
-    return fuori
+        fuori.append((i, "hns"[posto - prima] if prima <= posto < prima + quante else "a" if i == anno else nomi[i]))
+    fuori += [(i, "m") for i in mesi[:1]] + [(i, "p") for i, p in enumerate(pezzi) if ore and not p.isdigit() and i not in mesi and _AM_PM.match(p)]
+    return sorted(fuori)
 
 
 def _scelta(campo, prima: str) -> int | None:
-    """Quale parte e' scelta adesso: un colpo di freccia in su, e si guarda che cosa e' cresciuto. None = nessuna (la casella della spunta)."""
-    campo.tasto(_SU)
-    dopo, era = _pezzi(campo.testo()), _pezzi(prima)
-    if len(dopo) != len(era):
-        return None
-    buoni = {i for i, _q in _parti(prima)}
-    mossi = [i for i in buoni if dopo[i] != era[i]]
-    cresciuti = [i for i in mossi if era[i].isdigit() and dopo[i].isdigit() and (int(dopo[i]) == int(era[i]) + 1 or int(dopo[i]) <= 1)]
-    a_parole = [i for i in mossi if not era[i].isdigit()]
-    return (a_parole or cresciuti or mossi or [None])[0]
+    """Quale parte e' scelta adesso: un colpo di freccia in su, si guarda che cosa e' cresciuto, e uno in giu' per rimetterla com'era. Se e' gia' al massimo, il contrario.
+    None = nessuna (la casella della spunta)."""
+    era, buoni = _pezzi(prima), {i for i, _q in _parti(prima)}
+    for colpo, indietro in ((_SU, _GIU), (_GIU, _SU)):
+        campo.tasto(colpo)
+        dopo = _pezzi(campo.testo())
+        if dopo == era:
+            continue
+        campo.tasto(indietro)
+        if len(dopo) != len(era):
+            return None
+        mossi = [i for i in buoni if dopo[i] != era[i]]
+        cresciuti = [i for i in mossi if era[i].isdigit() and dopo[i].isdigit() and (abs(int(dopo[i]) - int(era[i])) == 1 or int(dopo[i]) <= 1)]
+        a_parole = [i for i in mossi if not era[i].isdigit()]
+        return (a_parole or cresciuti or mossi or [None])[0]
+    return None
 
 
 def _vai(campo, parti: list, quale: int, da: int | None) -> int | None:
-    """Porta sulla parte «quale» (il numero del suo pezzo), contando le frecce a destra dalla parte «da»; poi si fida solo di quello che vede."""
+    """Porta sulla parte «quale» (il numero del suo pezzo), contando le frecce a destra dalla parte «da»; poi guarda se c'e' davvero: certi campi hanno una parte che non si vede
+    (mattina o sera, in italiano) e contare non basta."""
     ordine = [i for i, _q in parti]
     if da in ordine and da != quale:
-        for _ in range((ordine.index(quale) - ordine.index(da)) % (len(ordine) + (1 if campo.ha_la_spunta() else 0)) if ordine.index(quale) >= ordine.index(da)
-                       else len(ordine) - ordine.index(da) + ordine.index(quale) + (1 if campo.ha_la_spunta() else 0)):
+        passi = ordine.index(quale) - ordine.index(da)
+        for _ in range(passi if passi > 0 else len(ordine) + passi + (1 if campo.ha_la_spunta() else 0)):
             campo.tasto(_DESTRA)
-        return quale
-    for _ in range(len(ordine) + 2):
+        da = _scelta(campo, campo.testo())
+    for _ in range(len(ordine) + 3):
         if da == quale:
             return quale
         campo.tasto(_DESTRA)
@@ -240,77 +243,113 @@ def riempi(campo, testo: str, nome: str = "", oggi: datetime.date | None = None)
     giorno, ora, nota = _quando(testo, specie, nome, oggi)
     if not giorno and not ora:
         raise ValueError(f"«{nome}» vuole {'un orario come 14:30' if specie == 'un orario' else 'una data come 25/12/2026'}: «{str(testo)[:40]}» non si capisce.")
-    vero = campo.entra()
+    vero, aveva_la_spunta = campo.entra(), not campo.ha_la_spunta() or campo.spuntato()
     try:
-        if campo.ha_la_spunta() and not campo.spuntato():
+        if not aveva_la_spunta:
             campo.spunta()
+        parti = _riconosci(campo)
+        prima = _valori(era, parti)
         voluti = {**({"a": giorno.year, "m": giorno.month, "g": giorno.day} if giorno else {}),
                   **({"h": int(ora[:2]), "n": int(ora[3:]), "s": 0} if ora else {})}
-        for _giro in range(2):
-            _metti(campo, voluti)
-            if _come_voluto(campo.testo(), voluti):
-                break
+        preso = _porta(campo, parti, {**prima, **voluti}, "h" if "h" in voluti else "")
+        adesso = campo.testo()
+        if preso and _dodici(adesso, voluti, parti):
+            nota += f" (sono le {ora}: questo campo fa vedere le ore solo fino a dodici)"
+        if not preso:   # non resta li' una data a meta': si rimette quella che c'era
+            _porta(campo, parti, prima)
+            if not aveva_la_spunta:
+                campo.spunta(False)
     finally:
         if not vero:
             campo.esci()
-    adesso = campo.testo()
-    if not _come_voluto(adesso, voluti):
+    if not preso:
         detto = " ".join(filter(None, [date_campo.scritta(giorno) if giorno else "", ora or ""]))
-        raise ValueError(f"«{nome}» non ha preso {detto}: adesso c'e' scritto «{adesso}». Puo' darsi che accetti solo certe date.")
+        raise ValueError(f"«{nome}» non ha preso {detto}: si e' fermato a «{adesso}», e adesso c'e' di nuovo «{campo.testo()}». Puo' darsi che accetti solo certe date.")
     return f"Messo «{adesso}» in «{nome or 'data'}»{nota}"
 
 
-def _metti(campo, voluti: dict) -> None:
+def _riconosci(campo) -> list[tuple[int, str]]:
+    """Che cos'e' ogni parte del campo, chiesto a lui una volta sola. Di «05/06/2026» non si vede qual e' il giorno, e di «24/12/26» nemmeno l'anno: si porta al massimo la prima,
+    e da dove si ferma si capisce (12 = il mese, 30 o 31 = il giorno, 99 = l'anno). Quello che si sposta torna a posto alla fine (_porta)."""
+    parti = _parti(campo.testo())
+    dubbie = [i for i, q in parti if q == "?"]
+    if not dubbie:
+        return parti
+    if len(dubbie) == 1:
+        nomi = "m" if any(q == "g" for _i, q in parti) else "g"
+    else:
+        massimo = 31
+        if _vai(campo, parti, dubbie[0], None) is not None:
+            campo.tasto(_FINE)
+            massimo = int(_pezzi(campo.testo())[dubbie[0]] or 0)
+        nomi = "mga" if massimo <= 12 else "gma" if massimo <= 31 else "amg"
+    chi = dict(zip(dubbie, nomi))
+    return [(i, chi.get(i, q)) for i, q in parti]
+
+
+def _valori(testo: str, parti: list) -> dict:
+    """Quello che c'e' scritto, parte per parte (le ore da 0 a 23)."""
+    pezzi, fuori = _pezzi(testo), {}
+    for i, q in parti:
+        if i < len(pezzi) and q != "p":
+            fuori[q] = int(pezzi[i]) if pezzi[i].isdigit() else date_campo._che_mese(date_campo._piano(pezzi[i])) if q == "m" else None
+    sera = next((i for i, q in parti if q == "p"), None)
+    if sera is not None and sera < len(pezzi) and fuori.get("h") is not None:
+        fuori["h"] = fuori["h"] % 12 + (12 if _DOPO_PRANZO.match(pezzi[sera]) else 0)
+    return {q: n for q, n in fuori.items() if n is not None}
+
+
+def _diverse(testo: str, voluti: dict, parti: list) -> list[str]:
+    """Le parti che non sono ancora come si vuole. L'anno si confronta con le cifre che il campo fa vedere."""
+    adesso, pezzi = _valori(testo, parti), _pezzi(testo)
+    corto = any(q == "a" and i < len(pezzi) and len(pezzi[i]) <= 2 for i, q in parti)
+    return [q for q in "amghns" if q in adesso and q in voluti and (adesso[q] % 100 != voluti[q] % 100 if q == "a" and corto else adesso[q] != voluti[q])]
+
+
+def _dodici(testo: str, voluti: dict, parti: list) -> bool:
+    """Le ore sono giuste, ma il campo le conta fino a dodici e non dice se e' mattina o sera: per le 14:30 fa vedere «02:30»."""
+    adesso = _valori(testo, parti).get("h")
+    return "h" in voluti and adesso is not None and adesso != voluti["h"] and adesso == (voluti["h"] % 12 or 12) and not any(q == "p" for _i, q in parti)
+
+
+def _porta(campo, parti: list, voluti: dict, per_forza: str = "") -> bool:
+    """Le parti diverse da come si vogliono, finche' ci sono tutte: il 31 entra solo quando il mese e' tornato il suo, e percio' puo' volerci un giro in piu'.
+    «per_forza»: le ore chieste si scrivono comunque una volta, perche' un «02» che c'e' gia' puo' voler dire le due di notte."""
+    for giro in range(4):
+        mancano = _diverse(campo.testo(), voluti, parti)
+        if giro or not per_forza:
+            mancano = [q for q in mancano if q != "h" or not _dodici(campo.testo(), voluti, parti)]
+        elif not any(q == "p" for _i, q in parti):
+            mancano = [q for q in "amghns" if q in mancano or q in per_forza]
+        if not mancano:
+            return True
+        if giro < 3:
+            _metti(campo, parti, voluti, mancano)
+    return False
+
+
+def _metti(campo, parti: list, voluti: dict, quali: list) -> None:
     da = _scelta(campo, campo.testo())
     for q in "amgphns":  # l'anno e il mese prima del giorno: il 31 c'e' solo se il mese ne ha trentuno; mattina o sera prima delle ore
-        parti = _parti(campo.testo())
-        if q == "p":
-            sua = next((i for i, x in parti if x == "p"), None)
-            if sua is not None and "h" in voluti:
-                da = _vai(campo, parti, sua, da)
-                campo.batti("a" if voluti["h"] < 12 else "p")
+        sua = next((i for i, x in parti if x == q), None)
+        if sua is None or ("h" if q == "p" else q) not in quali:
             continue
-        if q not in voluti:
-            continue
-        corte = [i for i, x in parti if x == "?"]
-        sue = [i for i, x in parti if x == q]
-        if not sue and corte and q in "mg":
-            sue = [corte[_giorno_prima(campo, parti, corte, da) ^ (q == "m")]] if len(corte) == 2 else corte[:1]
-            da = None
-        if not sue:
-            continue
-        da = _vai(campo, parti, sue[0], da)
+        da = _vai(campo, parti, sua, da)
         if da is None:
             continue
-        era = _pezzi(campo.testo())[sue[0]]
-        n = voluti[q]
+        if q == "p":
+            campo.batti("a" if voluti["h"] < 12 else "p")
+            continue
+        n, era = voluti[q], _pezzi(campo.testo())[sua]
         if q == "h" and any(x == "p" for _i, x in parti):
             n = n % 12 or 12
+        elif q == "h" and n <= 12 and era.isdigit() and 0 < int(era) <= 12:
+            campo.batti("13")   # se fa vedere «01» conta fino a dodici senza dire se e' mattina o sera, e «09» battuto di pomeriggio vorrebbe dire le ventuno: si scende da qui
+            if int(_pezzi(campo.testo())[sua]) != 13:
+                for _ in range(13 - n):
+                    campo.tasto(_GIU)
+                continue
         campo.batti(f"{n:04d}" if q == "a" and len(era) != 2 else f"{n % 100:02d}")
-
-
-def _giorno_prima(campo, parti: list, corte: list, da: int | None) -> int:
-    """Di «05/06/2026» non si sa qual e' il giorno: si porta la prima parte al massimo. 0 = la prima e' il giorno (arriva a 30 o 31), 1 = e' il mese (si ferma a 12)."""
-    if _vai(campo, parti, corte[0], da) is None:
-        return 0
-    campo.tasto(_FINE)
-    return 0 if int(_pezzi(campo.testo())[corte[0]] or 0) > 12 else 1
-
-
-def _come_voluto(testo: str, voluti: dict) -> bool:
-    pezzi, parti = _pezzi(testo), _parti(testo)
-    corte = sorted(int(pezzi[i]) for i, q in parti if q in "?gm" and pezzi[i].isdigit())
-    for i, q in parti:
-        if q == "a" and "a" in voluti and int(pezzi[i]) % (10 ** len(pezzi[i])) != voluti["a"] % (10 ** len(pezzi[i])):
-            return False
-        if q == "m" and not pezzi[i].isdigit() and "m" in voluti and date_campo._che_mese(date_campo._piano(pezzi[i])) != voluti["m"]:
-            return False
-        if q == "h" and "h" in voluti and int(pezzi[i]) % 12 != voluti["h"] % 12 or q == "n" and "n" in voluti and int(pezzi[i]) != voluti["n"]:
-            return False
-    if "g" in voluti and corte:
-        attesi = sorted([voluti["g"], voluti["m"]]) if len(corte) == 2 else [voluti["g"]]
-        return corte == attesi
-    return True
 
 
 def scrivi(e: dict, testo: str) -> str:
