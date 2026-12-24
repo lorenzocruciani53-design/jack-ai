@@ -23,6 +23,10 @@ GRUPPI = {"domanda": "Domande difficili", "ricerca": "Ricerche", "vivo": "Siti v
 # Quanto uso del piano prende di solito un lavoro (1 = 0,001 $): serve a dire prima «circa il 9% della settimana».
 STIMA = {"domanda": 60, "ricerca": 130, "pagina": 90, "sito": 220, "app": 900, "modifica": 60}
 NO_AL_MESE = 3
+# Quanto puo' costare a Jack in un mese, in dollari, quello che una persona fa fare e poi non paga (fermato, lasciato, non
+# riuscito, finito e non ancora tenuto). Oltre, i lavori a pagamento aspettano: se no bastava premere «Ferma» all'infinito.
+# Sta sopra a tre app rifiutate di costo normale (STIMA), cosi' i tre «no» al mese restano veri.
+NON_PAGATI_AL_MESE = 3.0
 MASSIMI = (0, 10, 20, 30, 50, 100)  # «Al massimo ogni mese», in euro: 0 = nessun massimo
 MASSIMO_CON_RICARICA = 30           # accendendo la ricarica automatica senza un massimo
 FINTI = 1450                        # centesimi finti con cui parte la prova
@@ -53,6 +57,8 @@ def _apri(dati: dict, piano: str) -> tuple[dict, dict]:
     c.update(da_parte=dict(c.get("da_parte") or {}), mosse=list(c.get("mosse") or []), spesi=dict(c.get("spesi") or {}))
     if (c.get("no") or [""])[0] != crediti._mese():
         c["no"] = [crediti._mese(), 0]
+    if (c.get("perso") or [""])[0] != crediti._mese():
+        c["perso"] = [crediti._mese(), 0.0]
     return s, c
 
 
@@ -100,11 +106,16 @@ async def con(funzione, username: str, *altro):
 
 
 def metti_da_parte(username: str, id: str, tipo: str, nome: str) -> dict:
-    """Jack comincia: il prezzo esce dal credito e resta da parte. {"ok", "saldo", "manca"} in centesimi."""
+    """Jack comincia: il prezzo esce dal credito e resta da parte. {"ok", "saldo", "manca"} in centesimi; "error" se non e' per i soldi."""
     def fai(s: dict, c: dict) -> dict:
         prezzo, ha = LISTINO[tipo], _unita(s, c)
         if id in c["da_parte"]:
             return {"ok": True, "saldo": ha // UNITA, "manca": 0}
+        # Quelli in corso non si sa ancora quanto costano (consumato): si contano con la stima.
+        rischio = c["perso"][1] + sum(STIMA.get(v[2], 0) / 1000 for v in c["da_parte"].values() if len(v) < 5)
+        if rischio >= NON_PAGATI_AL_MESE and not c.get("prova"):
+            return {"ok": False, "saldo": ha // UNITA, "manca": 0,
+                    "error": "Questo mese hai già dei lavori fatti e non tenuti: tienine uno, oppure riprova il mese prossimo."}
         if ha < prezzo * UNITA:
             return {"ok": False, "saldo": ha // UNITA, "manca": prezzo - ha // UNITA}
         _metti(s, c, ha - prezzo * UNITA)
@@ -113,11 +124,21 @@ def metti_da_parte(username: str, id: str, tipo: str, nome: str) -> dict:
     return _fai(username, fai)
 
 
-def paga(username: str, id: str) -> int:
-    """L'utente lo tiene: i soldi da parte sono pagati (una volta sola). Ritorna i centesimi."""
+def consumato(username: str, id: str, dollari: float) -> None:
+    """Quanto e' costato a Jack un lavoro che (ancora) non e' pagato. Se poi si paga, `paga` lo toglie."""
+    def fai(s: dict, c: dict) -> None:
+        c["perso"] = [c["perso"][0], round(c["perso"][1] + max(0.0, dollari), 5)]
+        if id in c["da_parte"]:
+            c["da_parte"][id] = [*c["da_parte"][id][:4], 1]
+    _fai(username, fai)
+
+
+def paga(username: str, id: str, costo: float = 0.0) -> int:
+    """L'utente lo tiene: i soldi da parte sono pagati (una volta sola). Ritorna i centesimi. costo: quello segnato con `consumato`."""
     def fai(s: dict, c: dict) -> int:
         voce = c["da_parte"].pop(id, None)
         if voce:
+            c["perso"] = [c["perso"][0], round(max(0.0, c["perso"][1] - costo), 5)]
             _mossa(c, id, voce[2], voce[3], voce[0])
         return voce[0] if voce else 0
     return _fai(username, fai)
@@ -173,12 +194,14 @@ def segna(username: str, id: str, tipo: str, nome: str, nota: str) -> None:
     _fai(username, lambda s, c: _mossa(c, id, tipo, nome, 0, nota))
 
 
-def no_dal_piano(username: str, unita: int) -> bool:
+def no_dal_piano(username: str, quante: int) -> bool:
     """Un lavoro compreso nel piano che non e' piaciuto: l'uso torna indietro (fino a NO_AL_MESE volte al mese)."""
     def fai(s: dict, c: dict) -> bool:
         if c["no"][1] >= NO_AL_MESE:
             return False
         c["no"] = [c["no"][0], c["no"][1] + 1]
+        unita = min(quante, max(0, int((NON_PAGATI_AL_MESE - c["perso"][1]) * 1000)))  # torna fino a quello che Jack puo' perderci
+        c["perso"] = [c["perso"][0], round(c["perso"][1] + unita / 1000, 5)]
         s["batteria_usata"] = max(0.0, s["batteria_usata"] - unita)
         s["settimana_usati"] = max(0, int(s["settimana_usati"]) - unita)
         s["giorno_usati"] = max(0, int(s.get("giorno_usati") or 0) - unita)

@@ -272,7 +272,9 @@ async def _chiedi(messaggi: list[dict], o: dict | None = None, codice: bool = Fa
     from . import ai_router, provider_ai, provider_claude, scelta_ai
     if (o or {}).get("come") in ("paga", "piano") and crediti.claude_permesso() and provider_claude.acceso():
         try:
-            return provider_ai.testo_risposta(await provider_claude.chiama(messaggi, None, effort="high" if codice else "medium"))
+            risposta = await provider_claude.chiama(messaggi, None, effort="high" if codice else "medium")
+            if not risposta.get("tagliata"):  # finito il tetto a meta' frase: una pagina monca non serve, la rifanno i gratuiti
+                return provider_ai.testo_risposta(risposta)
         except provider_claude.ClaudeNonDisponibile as exc:
             print(f"[opere] {exc}: continuo coi modelli gratuiti", file=sys.stderr)
     gia = _HANNO_SCRITTO.get()
@@ -530,10 +532,13 @@ def _parti(username: str, id: str) -> None:
     compito.add_done_callback(lambda t: _IN_CORSO.pop(id, None) if _IN_CORSO.get(id) is t else None)
 
 
-async def _prova_a_farlo(username: str, o: dict) -> dict | None:
-    conto = None
+async def _prova_a_farlo(username: str, o: dict, mossa: str = "") -> dict | None:
+    """mossa: una modifica che si paga a parte, col suo tetto. Tutto il resto (rifacimenti e modifica compresa) sta nel tetto del
+    lavoro, contando quello che e' gia' costato («costo»): prima ogni «Rifallo» ne aveva uno intero, senza fine."""
+    conto, tenuto = None, o["stato"] == "tenuto"
     if o.get("come") == "paga":
-        conto = crediti.a_carico_del_prezzo(username, credito.tetto("modifica" if o["stato"] == "tenuto" else o["tipo"]))
+        resta = max(0.0, credito.tetto(o["tipo"]) - float(o.get("costo") or 0))
+        conto = crediti.a_carico_del_prezzo(username, credito.tetto("modifica") if mossa else min(resta, credito.tetto("modifica")) if tenuto else resta)
     elif o.get("come") == "piano":
         await crediti.inizia(username)
     _HANNO_SCRITTO.set([])
@@ -542,6 +547,11 @@ async def _prova_a_farlo(username: str, o: dict) -> dict | None:
     finally:
         if conto and conto["costato"]:
             print(f"[credito] {o['tipo']} {o['id']}: costato {conto['costato']:.3f} $", file=sys.stderr)
+            if not mossa:
+                await asyncio.to_thread(cambia, username, o["id"], lambda x: x.update(costo=round(float(x.get("costo") or 0) + conto["costato"], 5)))
+            if mossa or not tenuto:
+                await asyncio.to_thread(credito.consumato, username, mossa or o["id"], conto["costato"])
+            o["costato"] = conto["costato"]
 
 
 async def _tentativi(username: str, o: dict) -> dict | None:
@@ -641,7 +651,7 @@ async def comincia(username: str, id: str, stile: str = "", semplice: bool = Fal
     if offerta["come"] == "paga":
         messi = await credito.con(credito.metti_da_parte, username, id, o["tipo"], o["c"]["titolo"])
         if not messi["ok"]:
-            raise ErroreOpera("Nel credito non c'è abbastanza per finirlo.", messi["manca"])
+            raise ErroreOpera("Nel credito non c'è abbastanza per finirlo." if "error" not in messi else messi["error"], messi["manca"])
     elif offerta["come"] == "gratis":  # un lavoro vero usa l'AI come un messaggio: conta nel limite del giorno
         try:
             await asyncio.to_thread(crediti.prenota_messaggio, username, "lavoro")
@@ -651,7 +661,7 @@ async def comincia(username: str, id: str, stile: str = "", semplice: bool = Fal
     def parte(x: dict):
         if x["stato"] not in FERMI:
             return False
-        for k in ("p", "male", "avviso", "rifatto", "usato"):
+        for k in ("p", "male", "avviso", "rifatto", "usato", "costo"):
             x.pop(k, None)
         x.update(stato="lavora", stile=stile, come=offerta["come"], inizio=int(time.time()), fa={"cosa": "tutto"}, riprese=0)
     dopo = await asyncio.to_thread(cambia, username, id, parte)
@@ -738,7 +748,7 @@ async def tieni(username: str, id: str) -> dict:
         raise ErroreOpera("Questo lavoro non è ancora finito.")
     pagato = 0
     if o.get("come") == "paga":
-        pagato = await credito.con(credito.paga, username, id)
+        pagato = await credito.con(credito.paga, username, id, float(o.get("costo") or 0))
     else:
         await asyncio.to_thread(credito.segna, username, id, o["tipo"], o["c"]["titolo"], "piano" if o.get("come") == "piano" else "gratis")
     o = await asyncio.to_thread(cambia, username, id, lambda x: x.update(stato="tenuto", pagato=pagato, tenuto=int(time.time())) if x["stato"] == "pronto" else False)
@@ -793,15 +803,15 @@ async def _una_modifica(username: str, id: str, o: dict, testo: str) -> tuple[di
     if da_pagare:
         messi = await credito.con(credito.metti_da_parte, username, mossa, "modifica", o["c"]["titolo"])
         if not messi["ok"]:
-            raise ErroreOpera("Nel credito non c'è abbastanza per questa modifica.", messi["manca"])
+            raise ErroreOpera("Nel credito non c'è abbastanza per questa modifica." if "error" not in messi else messi["error"], messi["manca"])
     o = {**o, "come": offerta["come"], "fa": {"cosa": "cambia", "testo": testo[:3000]}}
     try:
-        nuovo = await _prova_a_farlo(username, o)
+        nuovo = await _prova_a_farlo(username, o, mossa if da_pagare else "")
         if nuovo:
             await asyncio.to_thread(_metti, username, o, nuovo)
     finally:  # anche se l'utente ferma la risposta a meta'
         if da_pagare:
-            await credito.con(credito.paga, username, mossa) if nuovo else await credito.con(credito.rendi, username, mossa, "errore")
+            await credito.con(credito.paga, username, mossa, float(o.get("costato") or 0)) if nuovo else await credito.con(credito.rendi, username, mossa, "errore")
     if not nuovo:
         raise ErroreOpera("Questa modifica non mi è riuscita, e non la paghi. Prova a dirmela in un altro modo." if da_pagare else
                           "Questa modifica non mi è riuscita. Prova a dirmela in un altro modo.")

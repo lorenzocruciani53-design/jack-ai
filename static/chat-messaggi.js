@@ -318,6 +318,7 @@ async function apriConversazione(convId, dallInvio = false) {
   // Si cambia chat mentre Jack risponde in un'altra: quella risposta continua sul server
   // e si rivede tornando li', ma non deve finire in questa.
   if (inviandoOra && convId !== conversazioneAttivaId) lasciaInvioInCorso?.();
+  window.StatoChat?.vista(convId); // aperta: il segno «ha finito» se ne va
   const scelta = conversazioni.find((c) => c.id === convId);
   // Una sessione di Jack Code si apre nella sua app, una chat normale nella chat.
   if (scelta && chatDiCodice(scelta) !== APP_CODE) {

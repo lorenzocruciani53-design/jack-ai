@@ -222,6 +222,35 @@ jobs:
           path: uscita
           retention-days: 7
 
+  # «Jack ha bisogno di te» sopra lo schermo: la cornice vera, la domanda, e i clic che valgono (scripts/pc_finti/prova_domanda.py)
+  domanda:
+    runs-on: ${{ matrix.pc }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {pc: windows-11-arm, come: x-125}
+          - {pc: windows-latest, come: x-768}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet mss==10.2.0 pillow==13.0.0 pyautogui==0.9.54 comtypes==1.5.0 websockets==15.0.1
+      - run: choco install autohotkey -y --no-progress > $null; exit 0   # il suo eseguibile firmato fa clic che Windows da' per veri
+      - name: Jack chiede
+        shell: bash
+        run: |
+          mkdir -p uscita; set -o pipefail
+          python -X utf8 -u scripts/pc_finti/prova_domanda.py ${{ matrix.come }} 2>&1 | tee uscita/esito.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: domanda-${{ matrix.pc }}
+          path: uscita
+          retention-days: 7
+
   # Il browser di Jack su un Chrome vero, acceso da lui come a casa dell'utente (scripts/pc_finti/prova_browser.py)
   browser:
     runs-on: ${{ matrix.pc }}
@@ -257,7 +286,7 @@ jobs:
 
   # Risultati e foto dell'ultima prova sul ramo «pc-finti-esiti» (solo questo pezzo puo' scrivere, e non esegue niente di Jack)
   esiti:
-    needs: [windows, mac, linux, linux-wayland, paint, browser]
+    needs: [windows, mac, linux, linux-wayland, paint, domanda, browser]
     if: always()
     runs-on: ubuntu-latest
     permissions:

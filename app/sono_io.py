@@ -139,6 +139,12 @@ FRASI = {"mandata": "Da questo dispositivo è la prima volta: conferma che sei t
          "non_parte": "Da questo dispositivo è la prima volta: devi confermare che sei tu, ma adesso non riesco a mandarti l'email. Riprova tra poco."}
 
 
+def puo(chi: tuple[str, str], pc: str = "") -> bool:
+    """Chi aveva fatto quella richiesta (nuovo() di allora) puo' toccare quel PC? Come manca(), ma senza mandare l'email: per quello che
+    fa Jack da se'. Puo' leggere il database."""
+    return not chi[1] or _ha_il_si(*chi, pc)
+
+
 async def manca(pc: str = "", sul_pc: bool = True) -> str:
     """"" = si puo'. Altrimenti la frase da mostrare: serve il «Sì, sono io», e l'email per dirlo e' partita. sul_pc=False: per quello
     che non tocca i PC ma resta anche dopo aver mandato fuori il dispositivo (un'attivita' di ogni giorno, un'app collegata)."""

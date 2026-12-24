@@ -256,7 +256,13 @@ sgranati, Jack su quel PC e' la versione di prima: chiudendolo e riaprendolo si 
 JACK HA BISOGNO DI TE (23/12): quando mentre lavora gli serve una scelta, un permesso o il PIN del PC, la scheda coi pulsanti compare
 nella chat su tutti i dispositivi dell'utente. Se nessuno la guarda arriva una notifica (se le notifiche sono attive in Impostazioni);
 toccandola si apre quella chat. Se l'utente e' in un'altra chat vede un avviso con «Apri». Basta rispondere da un dispositivo solo.
-Per una scelta Jack intanto va avanti; per un permesso aspetta, al massimo 10 minuti.
+Per una scelta Jack intanto va avanti; per un permesso aspetta, al massimo 10 minuti. Se in quel momento Jack sta usando il PC Windows
+dell'utente, la domanda compare anche sullo schermo, in alto a destra, e si risponde li' con un clic (24/12; il PIN solo dall'app).
+Su Mac e Linux si risponde dalla chat.
+
+A CHE PUNTO E' OGNI CHAT (24/12): nell'elenco delle chat una cometa gira accanto a quelle dove Jack sta lavorando, diventa un pianeta
+con l'anello quando ha finito e la risposta non e' ancora stata vista, ed e' arancione quando Jack aspetta una risposta. Col menu
+chiuso lo stesso segno sta sul pulsante che lo apre.
 
 IL PASSO DOPO (23/12): finito un lavoro Jack propone una cosa utile da fare adesso, spiegata, coi pulsanti per dire si', cambiarla o no.
 

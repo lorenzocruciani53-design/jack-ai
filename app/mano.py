@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import time
 
-from . import cornice, insieme, turno_schermo
+from . import cornice, cornice_domanda, insieme, turno_schermo
 from .strato import mac
 
 RIPOSO = 2.0    # secondi di mouse e tastiera fermi prima di ripartire
@@ -208,8 +208,8 @@ def _finche_non_lascia(riposo: float, ancora) -> None:
     """In pausa finche' mouse e tastiera non stanno fermi «riposo» secondi (o «ancora» dice che non e' l'utente)."""
     inizio, limite = time.time(), min(ATTESA, turno_schermo.rimane())
     try:
-        while (quanto := _fermo_da()) < riposo and ancora():
-            cornice.pausa(riposo - quanto)
+        while ((quanto := _fermo_da()) < riposo or cornice_domanda.sotto_il_mouse()) and ancora():
+            cornice.pausa(max(0.3, riposo - quanto))
             if cornice.fermato():
                 raise Fermato()
             if time.time() - inizio > limite:

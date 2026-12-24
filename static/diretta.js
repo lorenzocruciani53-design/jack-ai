@@ -107,6 +107,7 @@
   }
 
   function gestisci(e) {
+    window.StatoChat?.arriva(e); // il segno nel menu: al lavoro, finita, tocca a te
     if (madre && inviandoOra && e.c === conversazioneAttivaId && !["fine", "attesa-chiusa", "opera", "corretta"].includes(e.t)) return; // la risposta che questa pagina sta gia' ricevendo
     switch (e.t) {
       case "pronto": return suPronto(e);

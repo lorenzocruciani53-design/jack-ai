@@ -141,6 +141,27 @@ fili = [threading.Thread(target=lambda: pagati.append(credito.paga("folla", f"f{
 [f.start() for f in fili]; [f.join() for f in fili]
 chk("«Lo tengo» premuto sei volte: si paga una volta", sorted(pagati) == [0, 0, 0, 0, 0, 20], pagati)
 
+# --- Quello che non si paga ha un fondo: fermare e ripartire non puo' costare all'infinito.
+crediti.aggiungi_extra("vera", 5000 * 4)
+chk("tre app rifiutate di costo normale ci stanno sempre", 3 * credito.STIMA["app"] / 1000 < credito.NON_PAGATI_AL_MESE)
+partiti = 0
+for i in range(30):
+    if not credito.metti_da_parte("vera", f"v{i}", "sito", "x")["ok"]:
+        break
+    partiti += 1
+    credito.consumato("vera", f"v{i}", 0.5); credito.rendi("vera", f"v{i}", "fermo")
+r = credito.metti_da_parte("vera", "vv", "sito", "x")
+chk("«Ferma» e daccapo: dopo 3 $ aspetta, senza chiedere una ricarica", partiti == 6 and r.get("error") and r["manca"] == 0, (partiti, r))
+ADESSO[0] += 31 * 86400
+chk("il mese dopo si riparte", credito.metti_da_parte("vera", "w1", "app", "x")["ok"])
+credito.consumato("vera", "w1", 3.4)
+chk("uno finito e mai tenuto conta", credito.metti_da_parte("vera", "w2", "sito", "x").get("error"))
+credito.paga("vera", "w1", 3.4)
+chk("appena lo tiene non conta piu'", credito.metti_da_parte("vera", "w2", "sito", "x")["ok"])
+for i in range(4):
+    credito.metti_da_parte("vera", f"y{i}", "app", "x")
+chk("tanti insieme: quelli in corso contano con la stima", credito.metti_da_parte("vera", "y9", "app", "x").get("error"))
+
 chk("le note sono frasi intere e corte", all(n and len(n) < 40 for n in credito.NOTE.values()))
 print("\nTUTTO OK" if ok else "\nCI SONO ERRORI")
 sys.exit(0 if ok else 1)

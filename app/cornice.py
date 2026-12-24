@@ -20,6 +20,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -317,6 +318,16 @@ def azione(cosa: str = "") -> None:
     _segna(_AZIONE, cosa)
     if cosa != "remoto":  # chi guarda dal telefono non e' una chat al lavoro
         _AL_LAVORO[insieme.chat_adesso()] = time.time()
+    accendi()
+
+
+def al_lavoro() -> bool:
+    """Una chat sta usando lo schermo, anche se da un po' non tocca niente (sta pensando, o aspetta una risposta)?"""
+    return any(time.time() - t < 600 for t in _AL_LAVORO.values())
+
+
+def accendi() -> None:
+    """La cornice, se non c'e' gia'."""
     if os.name != "nt" or os.environ.get("JACK_SENZA_CORNICE"):
         return
     prova = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -402,8 +413,14 @@ class Disegni:
     def px(self, v: float) -> int:
         return int(round(v * self.s))
 
-    def carattere(self, px: int):
-        for nome in ("segoeuib.ttf", "arialbd.ttf"):
+    def pronta(self, immagine):
+        """Come la vuole Windows: rosso e blu scambiati, e i colori gia' moltiplicati per la trasparenza."""
+        r, g, b, a = immagine.split()
+        m = self.ImageChops.multiply
+        return self.Image.merge("RGBA", (m(b, a), m(g, a), m(r, a), a))
+
+    def carattere(self, px: int, quale: str = "grassetto"):
+        for nome in {"normale": ("segoeui.ttf", "arial.ttf"), "mono": ("consola.ttf", "cour.ttf"), "emoji": ("seguiemj.ttf",)}.get(quale, ("segoeuib.ttf", "arialbd.ttf")):
             try:
                 return self.ImageFont.truetype(nome, px)
             except OSError:
@@ -455,9 +472,9 @@ class Disegni:
         disegna(self.ImageDraw.Draw(im), 3)
         return im.resize((w, h), self.Image.LANCZOS)
 
-    def pillola(self, secondi: float, rosso=False, finito: bool = False, remoto: bool = False):
+    def pillola(self, secondi: float, rosso=False, finito: bool = False, remoto: bool = False, chiede: bool = False):
         pausa = rosso == "pausa"
-        frase = ("Cursore tuo: Jack aspetta" if pausa else "Fermato" if rosso else "Fatto" if finito
+        frase = ("Jack ha bisogno di te" if chiede else "Cursore tuo: Jack aspetta" if pausa else "Fermato" if rosso else "Fatto" if finito
                  else "Schermo collegato al telefono" if remoto else "Jack sta usando il tuo PC")
         if frase not in self._pillole:
             f = self.carattere(self.px(16) * 3)
@@ -776,7 +793,8 @@ def _schermi(u, principale: tuple) -> list:
     return [principale, *altri]
 
 
-def main() -> int:
+def main(clic_di_prova: bool = False) -> int:
+    """clic_di_prova: solo per le prove, che non hanno una mano (scripts/pc_finti/prova_domanda.py)."""
     if os.name != "nt":
         return 0
     unico = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -790,7 +808,7 @@ def main() -> int:
 
     u, g = ctypes.windll.user32, ctypes.windll.gdi32
     u.SetProcessDPIAware()
-    from . import pc_schermo
+    from . import cornice_domanda, pc_schermo
     pc_schermo.pixel_veri()  # le frecce arrivano in pixel veri, anche con due schermi ingranditi in modo diverso
     u.CreateWindowExW.restype = W.HWND
     u.CreateWindowExW.argtypes = [W.DWORD, W.LPCWSTR, W.LPCWSTR, W.DWORD, ctypes.c_int, ctypes.c_int,
@@ -800,6 +818,7 @@ def main() -> int:
     g.CreateDIBSection.restype = g.SelectObject.restype = W.HANDLE
     g.CreateCompatibleDC.argtypes = [W.HDC]
     g.SelectObject.argtypes = [W.HDC, W.HANDLE]
+    g.GetCurrentObject.restype = W.HANDLE
 
     class Intestazione(ctypes.Structure):
         _fields_ = [("biSize", W.DWORD), ("biWidth", W.LONG), ("biHeight", W.LONG), ("biPlanes", W.WORD),
@@ -830,13 +849,11 @@ def main() -> int:
             info = Intestazione(ctypes.sizeof(Intestazione), w, -h, 1, 32)
             self.punti = ctypes.c_void_p()
             g.SelectObject(self.dc, g.CreateDIBSection(self.dc, ctypes.byref(info), 0, ctypes.byref(self.punti), None, 0))
-            self.visibile = False
+            self.visibile = self.passa = self.passa_ora = False
 
         def mostra(self, x: int, y: int, alfa: int = 255, immagine=None) -> None:
             if immagine is not None:
-                r, gr, b, a = immagine.split()
-                m = disegni.ImageChops.multiply
-                dati = disegni.Image.merge("RGBA", (m(b, a), m(gr, a), m(r, a), a)).tobytes()
+                dati = immagine if isinstance(immagine, bytes) else disegni.pronta(immagine).tobytes()
                 ctypes.memmove(self.punti, dati, len(dati))
             dove, grande, origine = W.POINT(x, y), W.SIZE(self.w, self.h), W.POINT(0, 0)
             u.UpdateLayeredWindow(self.hwnd, schermo, ctypes.byref(dove), ctypes.byref(grande), self.dc,
@@ -849,6 +866,19 @@ def main() -> int:
             if self.visibile:
                 u.ShowWindow(W.HWND(self.hwnd), 0)
                 self.visibile = False
+
+        def lascia_passare(self, si: bool) -> None:
+            """Si vede, ma i clic arrivano a quello che c'e' sotto."""
+            if getattr(self, "passa", False) != si:
+                self.passa = si
+                stile = u.GetWindowLongW(W.HWND(self.hwnd), -20)
+                u.SetWindowLongW(W.HWND(self.hwnd), -20, stile | 0x20 if si else stile & ~0x20)
+
+        def butta(self) -> None:
+            vecchio = g.GetCurrentObject(W.HDC(self.dc), 7)
+            u.DestroyWindow(W.HWND(self.hwnd))
+            g.DeleteDC(W.HDC(self.dc))
+            g.DeleteObject(W.HANDLE(vecchio))
 
     larghezza, altezza = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
     scala = max(1.0, u.GetDpiForSystem() / 96)
@@ -886,9 +916,33 @@ def main() -> int:
     tasto = int(os.environ.get("JACK_CORNICE_TASTO") or "0x1B", 0)  # Esc (le prove ne usano uno che non fa niente)
     u.GetAsyncKeyState(tasto), u.GetAsyncKeyState(0x01)  # azzera i tasti premuti prima
     msg, punto = W.MSG(), W.POINT()
+
+    class Origine(ctypes.Structure):
+        _fields_ = [("dispositivo", ctypes.c_int), ("origine", ctypes.c_int)]
+
+    origine = Origine()
+
+    def clic_vero() -> bool:
+        """Il clic appena letto l'ha fatto un mouse, un touchpad o un dito, non un programma: Jack il mouse lo muove davvero, e
+        non deve poter premere «Consenti» da solo. Nel dubbio e' no: resta la chat."""
+        return bool(u.GetCurrentInputMessageSource(ctypes.byref(origine))) and origine.origine == 1  # IMO_HARDWARE
+
+    carta = strato_carta = None   # la domanda aperta (cornice_domanda.py)
+    aperte: list = []
+    in_arrivo, pronte = "", []    # quella che un thread sta disegnando: intanto cursore e cornice non si fermano
+    risposte: set = set()
+    ultima_domanda = 0.0
+    pannello_alto = disegni.px(60)
+
+    def prepara(domanda: dict, quante: int) -> None:
+        try:
+            pronte.append(cornice_domanda.Carta(disegni, domanda, altezza - disegni.px(62) - disegni.px(16), quante).scalda((pannello.w, pannello_alto)))
+        except Exception:  # noqa: BLE001 - non si riesce a disegnarla: resta la chat, e la cornice va avanti
+            pronte.append(domanda["id"])
+
     avvio = time.perf_counter()
     avvio_ora = time.time()
-    ultimo_bordo = ultimo_file = 0.0
+    ultimo_bordo = ultimo_file = ultima_carta = ultimo_sopra = 0.0
     disegno_cursore = None
     azione_t, cosa, finito = avvio_ora, _cosa(), 0.0
     vista_azione = 0.0
@@ -900,6 +954,17 @@ def main() -> int:
 
     while True:
         while u.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
+            if carta and msg.message in (0x201, 0x202, 0x203) and msg.hWnd == strato_carta.hwnd:  # giu', su, giu' del doppio clic
+                if not (clic_vero() or clic_di_prova):
+                    carta.clic_finto()
+                    continue
+                scelta = carta.premuto(ctypes.c_short(msg.lParam & 0xFFFF).value, ctypes.c_short((msg.lParam >> 16) & 0xFFFF).value,
+                                       msg.message != 0x202, time.perf_counter())
+                if scelta is not None:
+                    if cornice_domanda.rispondi(carta.domanda["id"], scelta):
+                        risposte.add(carta.domanda["id"])
+                    else:
+                        carta.scelta = None  # non e' partita: la domanda resta li'
             u.TranslateMessage(ctypes.byref(msg))
             u.DispatchMessageW(ctypes.byref(msg))
         adesso = time.perf_counter()
@@ -912,6 +977,24 @@ def main() -> int:
             azione_t = max(_quando(_AZIONE), avvio_ora)
             cosa, finito = _cosa(), _quando(_FINE)
             passi = _leggi_passi()
+            aperte = [d for d in cornice_domanda.leggi() if d["id"] not in risposte]
+            if aperte or carta:
+                ultima_domanda = ora  # aspettare te non e' stare senza far niente
+            if carta and carta.scelta is None and not carta.chiude and carta.domanda["id"] not in {d["id"] for d in aperte}:
+                carta.chiude = adesso  # risposto dalla chat, o non serve piu'
+            if not carta and not in_arrivo and aperte and uscita is None:
+                in_arrivo = aperte[0]["id"]
+                threading.Thread(target=prepara, args=(aperte[0], len(aperte)), daemon=True).start()
+            if pronte:
+                carta, in_arrivo = pronte.pop(), ""
+                if not isinstance(carta, cornice_domanda.Carta):
+                    risposte.add(carta)
+                    carta = None
+                elif uscita or carta.domanda["id"] not in {d["id"] for d in aperte}:
+                    carta = None  # intanto hai risposto dalla chat
+                else:
+                    carta.nata = adesso
+                    strato_carta = Strato(carta.w, carta.h, cliccabile=True)
             pausa = in_pausa()
             punti_aiutanti = _leggi_frecce()
             if pausa:
@@ -940,9 +1023,11 @@ def main() -> int:
         giu = bool(stato_tasto & 0x8000)
         cliccato = giu and not premuto  # solo la pressione di adesso, mai una vecchia
         premuto = giu
+        if carta and not giu:
+            carta.lasciato(adesso)
         sul_bottone = fx <= punto.x <= fx + ferma.w and fy <= punto.y <= fy + ferma.h
-        if uscita and not uscita[1] and _quando(_AZIONE) > avvio_ora + (uscita[0] - avvio):
-            uscita = None  # e' ripartito mentre stava salutando
+        if uscita and not uscita[1] and (aperte or _quando(_AZIONE) > avvio_ora + (uscita[0] - avvio)):
+            uscita = None  # e' ripartito (o ti chiede qualcosa) mentre stava salutando
             azione_t = _quando(_AZIONE)
             ferma.nascondi()
         if uscita is None:
@@ -951,18 +1036,30 @@ def main() -> int:
             if (esc or (cliccato and sul_bottone)) and ora - _quando(_AZIONE) > 0.9:
                 _segna(_FERMA)
                 uscita = (adesso, True)
-            elif ((finito > azione_t and ora - finito > 1.2) or ora - azione_t > SENZA_AZIONI
+            elif carta or aperte:
+                pass  # c'e' una domanda aperta: resta
+            elif ((finito > azione_t and ora - finito > 1.2) or ora - max(azione_t, ultima_domanda) > SENZA_AZIONI
                   or (cosa == "remoto" and ora - azione_t > 6)):  # il telefono ha smesso di guardare
                 # Fermato dalla chat (Stop): la cornice lo dice subito, invece di restare accesa fino a 90 secondi.
                 uscita = (adesso, finito > azione_t and _cosa(_FINE) == "fermato")
-        if cliccato and not (sul_bottone and uscita):
+        su_carta = bool(carta and not strato_carta.passa_ora and larghezza - disegni.px(20) - carta.w <= punto.x < larghezza - disegni.px(20)
+                        and disegni.px(62) <= punto.y < disegni.px(62) + carta.h)
+        if carta:
+            carta.sopra = carta.tasto_a(punto.x - (larghezza - disegni.px(20) - carta.w), punto.y - disegni.px(62)) if su_carta else None
+            if su_carta and not carta.chiude and adesso - ultimo_sopra > 0.15:
+                ultimo_sopra = adesso
+                _segna(cornice_domanda._SOPRA)
+        if su_carta:
+            tuo_fino = max(tuo_fino, adesso + 0.5)  # stai leggendo o scegliendo: il cursore e' tuo anche se sta fermo
+        if cliccato and not su_carta and not (sul_bottone and uscita):
             clic_t, clic_dove = adesso, (punto.x, punto.y)
 
         # Entrata e uscita: dissolvenza, la scritta scende, il pulsante sale.
         entra = _morbido(t_ / 0.55)
         rosso = bool(uscita and uscita[1])
         tuo = restano > 0 and not uscita
-        tema = "pausa" if tuo else rosso
+        aspetta_te = bool(carta and carta.domanda["ferma"] and carta.scelta is None and not carta.chiude and not uscita)
+        tema = "pausa" if tuo or aspetta_te else rosso
         via = 0.0
         if uscita:
             via = max(0.0, (adesso - uscita[0] - (0.7 if rosso else 1.6)) / 0.4)
@@ -982,7 +1079,7 @@ def main() -> int:
             for sx, sy, d, strati in altri:
                 for strato, zona, striscia in zip(strati, d.zone, d.bordo(t_, tema)):
                     strato.mostra(sx + zona[0], sy + zona[1], alfa, striscia)
-            immagine = disegni.pillola(t_, tema, concluso, remoto=_remoto_ora() and cosa == "remoto")
+            immagine = disegni.pillola(t_, tema, concluso, remoto=_remoto_ora() and cosa == "remoto", chiede=aspetta_te)
             chiave = immagine.size
             if chiave not in pillole:
                 pillole[chiave] = Strato(*chiave)
@@ -1034,7 +1131,9 @@ def main() -> int:
         ultimo = passi[-1] if passi else None
         pensa = not ultimo or (ultimo[2] in (1, 2) and ora - ultimo[0] > 3.5)
         testo = "Sto pensando" if pensa else ultimo[1]
-        if tuo:
+        if aspetta_te:
+            pensa, testo = False, "Rispondimi in alto a destra"
+        elif tuo:
             pensa, testo = False, f"Il cursore è tuo · riparto tra {math.ceil(restano)} s"
         if testo != testo_ora:
             # il conto alla rovescia non si riscrive da capo ogni secondo
@@ -1060,7 +1159,9 @@ def main() -> int:
         if my + fumetto_dim[1] > basso - disegni.px(10):
             my = punto.y - fumetto_dim[1] - disegni.px(10)
         bx, by = (mx, my) if bx is None else (bx + (mx - bx) * 0.3, by + (my - by) * 0.3)
-        posto = (int(round(bx)), int(round(by)), int(255 * mio))
+        # Vicino alla domanda il fumetto si toglie: coprirebbe i pulsanti.
+        vicino = bool(carta) and bx + fumetto_dim[0] > larghezza - disegni.px(36) - carta.w and by < disegni.px(78) + carta.h
+        posto = (int(round(bx)), int(round(by)), 0 if vicino else int(255 * mio))
         if tela is not None or posto != posto_fumetto:
             posto_fumetto = posto
             fumetto.mostra(*posto, tela)
@@ -1082,8 +1183,30 @@ def main() -> int:
             if chiave != chiave_pannello or forza < 1:
                 chiave_pannello = chiave
                 quadro = disegni.pannello(voci, t_, durata, titolo, tema)
+            if quadro is not None:
+                pannello_alto = quadro.getchannel("A").getbbox()[3]
             px_ = larghezza - pannello.w - disegni.px(20) + int((1 - forza) * disegni.px(90))
-            pannello.mostra(px_, disegni.px(62), int(255 * forza), quadro)
+            pannello.mostra(px_, disegni.px(62), int(255 * forza * (1 - (min(1.0, max(0.0, carta.quanto(adesso) * 3)) if carta else 0))), quadro)
+
+        # La domanda: il pannello si apre e diventa lei. Se Jack e' fermo ad aspettarti si tocca subito; se intanto lavora, i clic le
+        # passano sotto (sono i suoi: sta disegnando) finche' il mouse non lo prendi tu.
+        if carta and (carta.finita(adesso) or uscita):
+            strato_carta.nascondi()
+            strato_carta.butta()
+            carta = strato_carta = None
+        elif carta:
+            mouse_tuo = in_pausa() > 0 or (tuo_fino > adesso and not muove_jack)
+            strato_carta.passa_ora = bool(carta.chiude) or not mouse_tuo and (muove_jack or not carta.domanda["ferma"])
+            strato_carta.lascia_passare(strato_carta.passa_ora)
+            if adesso - ultima_carta > (0 if adesso - carta.nata < 1 or carta.chiude else 1 / 35):
+                ultima_carta = adesso
+                try:
+                    punti_carta = carta.dati(adesso, (pannello.w, pannello_alto))
+                except Exception as exc:  # noqa: BLE001 - la cornice non si ferma per una domanda: resta la chat
+                    print(f"[cornice] domanda non disegnata: {exc!r}", file=sys.stderr)
+                    risposte.add(carta.domanda["id"])
+                    carta.chiude, punti_carta = adesso - 9, None
+                strato_carta.mostra(larghezza - disegni.px(20) - carta.w, disegni.px(62), int(255 * entra) if punti_carta else 0, punti_carta)
 
         if scansione is not None:
             q = (adesso - scansione) / 1.1

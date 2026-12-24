@@ -452,6 +452,7 @@ function renderizzaConversazioni(forza = false) {
   segnalaProgettoAttivo();
   aggiornaBriciola();
   if (!paginaProgettiEl.hidden) disegnaPaginaProgetti();
+  window.StatoChat?.aggiorna();
   window.JackFinestre?.segna(); // con piu' chat aperte: quella che stai usando e quelle accanto
 }
 
@@ -873,6 +874,7 @@ function nodoConv(conv) {
     }, "btn-altro")
   );
   voce.appendChild(azioni);
+  window.StatoChat?.riga(voce, conv.id); // al lavoro, finita, tocca a te
 
   voce.addEventListener("click", (e) => {
     const c = attuale();

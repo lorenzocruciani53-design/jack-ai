@@ -22,6 +22,7 @@ import contextlib
 import json
 import os
 import socket
+import sys
 import threading
 import time
 import uuid
@@ -543,6 +544,8 @@ async def collegati(server: str, codice: str, fermo: threading.Event | None = No
                 finally:
                     guardia.cancel()
                     rete_mandata.cancel()
+                    if domande := sys.modules.get(f"{__package__}.cornice_domanda"):
+                        domande.via_tutte()  # la risposta data li' non arriverebbe a nessuno: si richiudono
         except asyncio.CancelledError:
             raise
         except Exception:
