@@ -565,10 +565,15 @@ async def tocchi(b, qui: str, nuovo: bool, dove: str) -> None:
     for riga, detto in {3: "deciso", 6: "giu", 8: "ricaricata"}.items():
         await tocca(riga)
         ver(await dice(detto), f"dentro la pagina tutto come prima: {detto}", await guarda("__dice"))
-    prima = len(json.loads(await asyncio.to_thread(b.schede)))
+
+    async def aperte() -> int:
+        """Solo le schede: il browser elenca anche i suoi programmi interni, che dopo mezzo minuto si spengono da soli."""
+        return sum(x["type"] == "page" for x in json.loads(await asyncio.to_thread(b.schede)))
+    prima = await aperte()
     await tocca(7)
     await asyncio.sleep(1)
-    ver(len(json.loads(await asyncio.to_thread(b.schede))) == prima and "/deciso-dalla-pagina" not in bussate and "/bloccato" not in bussate, "una pagina di Jack di chi e' dentro non si apre da un'app", bussate)
+    dopo = await aperte()
+    ver(dopo == prima and "/deciso-dalla-pagina" not in bussate and "/bloccato" not in bussate, "una pagina di Jack di chi e' dentro non si apre da un'app", (prima, dopo, bussate))
 
 
 ASCOLTA = 'window.__dice = []; addEventListener("message", (e) => { if (e.data && e.data.dice) __dice.push(e.data.dice); if (e.data === "finita") window.__finita = true; if (e.data && e.data.modulo_js) window.__esito = e.data; });'
