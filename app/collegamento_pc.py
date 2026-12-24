@@ -33,7 +33,7 @@ import re
 import secrets
 import time
 
-from . import attese, config, pc_rete, pc_strumenti, preferenze, sono_io, storage, users
+from . import attese, config, domande, pc_rete, pc_strumenti, preferenze, sono_io, storage, users
 
 QUESTO_PC = "questo-pc"
 ATTESA = 150          # secondi per una risposta del PC (un comando arriva a 120)
@@ -1201,7 +1201,7 @@ async def chiedi_consenso(utente: str, chat: str, avvisa, dettagli: dict, sempre
     futuro = asyncio.get_running_loop().create_future()
     _CONSENSI[cid] = (utente, futuro, str(dettagli.get("pc") or ""))
     try:
-        avvisa(json.dumps({"id": cid, **dettagli}, ensure_ascii=False))
+        avvisa(json.dumps({"id": cid, **domande.con_parole(dettagli)}, ensure_ascii=False))
         scelta = await asyncio.wait_for(futuro, ATTESA_CONSENSO)
     except asyncio.TimeoutError:
         return False

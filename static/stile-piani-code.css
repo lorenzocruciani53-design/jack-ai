@@ -423,31 +423,52 @@ body.colonna-strettissima .code-pill .code-pill-sep, body.colonna-strettissima .
 .code-riga-codice { display: flex; gap: 8px; }
 .code-riga-codice .campo-pieno { flex: 1; min-width: 0; margin: 0; font-family: var(--font-codice); font-size: 0.85em; }
 
-/* «Jack vuole eseguire un comando»: in chat, con Esegui / Sempre / No */
-.riga-consenso { animation: code-entra 0.25s ease-out; }
+/* A Jack serve un permesso: la domanda in parole semplici, il comando vero sotto in piccolo, i pulsanti. La stessa scheda compare sopra lo
+   schermo del PC mentre lo usa (app/cornice_domanda.py): stesse misure e stessi colori. */
+.riga-consenso { animation: code-entra 0.28s ease-out; }
 .code-consenso {
-  width: 100%; max-width: 580px; padding: 14px 16px; border: 1px solid var(--bordo-forte); border-radius: 16px;
-  background: var(--bg-card); box-shadow: var(--ombra-piccola);
+  width: 100%; max-width: 520px; padding: 18px 20px 20px; border: 1px solid var(--bordo); border-radius: 20px;
+  background: var(--bg-card); box-shadow: var(--ombra); transition: border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
 }
-.cs-testa { display: flex; align-items: center; gap: 8px; font-size: 0.93em; }
-.cs-testa .icona { flex: none; width: 17px; height: 17px; color: var(--accento); }
-.cs-testa b { font-weight: 650; }
-.cs-perche { margin-top: 6px; color: var(--muto); font-size: 0.88em; line-height: 1.45; }
+.cs-testa { display: flex; align-items: flex-start; gap: 13px; }
+.cs-testa .sc { margin: 1px 0 0 1px; }
+.cs-domanda { flex: 1; min-width: 0; font-size: 1.06em; font-weight: 620; line-height: 1.35; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.cs-perche { margin-top: 9px; color: var(--muto); font-size: 0.92em; line-height: 1.45; overflow-wrap: anywhere; }
+.cs-rischio { margin-top: 9px; color: var(--pericolo); font-size: 0.92em; font-weight: 600; line-height: 1.45; }
+.code-consenso .cs-avviso { color: var(--testo); font-weight: 550; }
 .cs-comando {
-  margin: 10px 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-tenue);
-  font-family: var(--font-codice); font-size: 0.86em; white-space: pre-wrap; overflow-wrap: anywhere;
+  margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--bg-tenue); color: var(--muto);
+  font-family: var(--font-codice); font-size: 0.82em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.cs-dove { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muto); font-size: 0.8em; }
-.cs-dove span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.cs-dove .icona { flex: none; width: 13px; height: 13px; }
-.cs-azioni { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.cs-azioni button { padding: 8px 15px; border: none; border-radius: 10px; font: inherit; font-size: 0.88em; font-weight: 600; cursor: pointer; }
+.cs-messaggio { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--bg-tenue); font-size: 0.96em; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-consenso :is(.cs-messaggio, .cs-comando) { max-height: min(42vh, 320px); overflow: auto; overscroll-behavior: contain; }
+.code-consenso .cs-scorri { margin-top: 6px; font-size: 0.82em; }
+.cs-dove { display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 9px; color: var(--muto); font-size: 0.84em; }
+.cs-dove span { min-width: 0; overflow-wrap: anywhere; }
+.cs-dove :is(.icona, img) { flex: none; width: 15px; height: 15px; }
+/* «No» a sinistra, il sì a destra e piu' largo, come sullo schermo; «Sempre…» e' una scritta sotto. */
+.cs-azioni { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.cs-azioni button {
+  flex: 1 1 0; min-width: 84px; min-height: 46px; padding: 8px 14px; border: 1px solid transparent; border-radius: 13px; font: inherit; font-size: 0.96em;
+  font-weight: 600; cursor: pointer; transition: transform 0.12s, filter 0.15s, background 0.15s, opacity 0.2s; -webkit-tap-highlight-color: transparent;
+}
+.cs-azioni .btn-annulla { border-color: var(--bordo-forte); background: var(--bg-card); }
+.cs-azioni .btn-confermo { flex-grow: 1.6; }
+.cs-azioni .cs-sempre { flex: 1 0 100%; min-height: 34px; margin: -2px 0 -8px; padding: 4px; background: none; color: var(--muto); font-size: 0.9em; font-weight: 550; }
+@media (hover: hover) {
+  .cs-azioni .btn-annulla:not(:disabled):hover { background: var(--bg-tenue); }
+  .cs-azioni .btn-confermo:not(:disabled):hover { filter: brightness(1.06); }
+  .cs-azioni .cs-sempre:not(:disabled):hover { color: var(--testo); }
+}
+.cs-azioni button:not(:disabled):active { transform: scale(0.97); }
 .cs-azioni button:disabled { opacity: 0.55; cursor: default; }
-.cs-esito { display: inline-flex; align-items: center; gap: 6px; color: var(--muto); font-size: 0.86em; font-weight: 600; }
-.cs-esito .icona { width: 15px; height: 15px; }
+.cs-azioni button.premuto { opacity: 1; }
+.cs-esito { display: inline-flex; align-items: center; gap: 7px; color: var(--muto); font-size: 0.92em; font-weight: 600; animation: code-entra 0.22s ease-out; }
+.cs-esito .icona { width: 16px; height: 16px; }
 .code-consenso.concesso .cs-esito { color: var(--ok); }
 .code-consenso.negato .cs-esito { color: var(--pericolo); }
-.code-consenso.deciso { border-color: var(--bordo); box-shadow: none; }
+.code-consenso.deciso { box-shadow: none; opacity: 0.85; }
+.code-consenso.deciso .cs-testa .sc { display: none; }
 html[data-animazioni="off"] .code-testa, html[data-animazioni="off"] .code-luogo,
 html[data-animazioni="off"] .riga-consenso, html[data-animazioni="off"] .code-finestra-sfondo,
 html[data-animazioni="off"] .code-finestra-sfondo .pannello-conferma { animation: none; }

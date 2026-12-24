@@ -105,6 +105,8 @@
       return inizio + v + fine;
     }
     window.traduciTesto = (s) => (typeof s === "string" ? traduci(s) ?? s : s);
+    // Una frase dal suo modello coi valori da metterci («Mando questo a {}?», «Verdolini»). null: qui non e' tradotta.
+    window.traduciModello = (modello, ...valori) => D[modello]?.replace(/\{(\d+)\}/g, (_, i) => valori[i] ?? "") ?? null;
 
     const SALTA = ".testo-msg, .markdown, pre, code, textarea, script, style, [contenteditable=''], [contenteditable='true'], [data-no-traduci], .cm-editor, .xterm";
     const ATTRIBUTI = ["placeholder", "aria-label", "title", "data-tip", "alt"];

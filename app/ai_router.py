@@ -25,7 +25,7 @@ import httpx
 
 from . import argini, codice, config, documenti, immagini, media, modifica_foto, registro, memoria, preferenze, presentazioni, promemoria, provider_ai, push, search, storage, strumenti, webpage, voce_veloce
 from . import lavori, memoria_semantica, provider_claude, ragionamento, ricerca_profonda
-from . import collegamento_pc, crediti, credito, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
+from . import collegamento_pc, cornice, crediti, credito, domande, generatore, insieme, lingue, neuroni, permessi_code, piani, quote_ai
 from . import allegati, connettori, connettori_strumenti
 from . import caselle, conti_detti, paesi, quotidiano, registro_ai, squadra, team_jack
 from . import azioni_pc, citazioni, conoscenti, emergenze, formato, misura, pc_veloce, rime, whatsapp_vista
@@ -950,7 +950,8 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
             cosa = _COSE_SISTEMA.get(str(argomenti.get("cosa") or ""), "Impostazioni")
             return f"{cosa}{dove}" + (f": {corto(argomenti['valore'], 12)}" if argomenti.get("valore") else "")
         if nome == "pc_comando" and argomenti.get("comando"):
-            return f"Eseguo {corto(argomenti['comando'], 50)}" + (f" su {corto(argomenti['pc'], 20)}" if argomenti.get("pc") else "")
+            return domande.passo(argomenti["comando"], corto(argomenti.get("pc"), 20)) or \
+                f"Eseguo {corto(argomenti['comando'], 50)}" + (f" su {corto(argomenti['pc'], 20)}" if argomenti.get("pc") else "")
         if nome == "pc_accendi":
             return f"Accendo {corto(argomenti.get('pc'), 20)}" if argomenti.get("pc") else "Accendo il PC"
         if nome == "pc_accedi":
@@ -964,7 +965,7 @@ def _etichetta_passo(nome: str, argomenti: dict) -> str:
         if nome == "cerca_nel_codice" and argomenti.get("testo"):
             return f"Cerco nel codice «{corto(argomenti['testo'], 40)}»"
         if nome == "esegui_comando" and argomenti.get("comando"):
-            return f"Eseguo {corto(argomenti['comando'], 50)}"
+            return domande.passo(argomenti["comando"]) or f"Eseguo {corto(argomenti['comando'], 50)}"
         if nome == "ricerca_approfondita" and argomenti.get("query"):
             return f"Leggo più fonti su «{corto(argomenti['query'])}»"
         if nome == "ricerca_web" and argomenti.get("query"):
@@ -5002,7 +5003,7 @@ def _schermo_sottinteso(stato: dict, modo: str) -> bool:
     """In Auto chi chiede una cosa sul PC («chiudi WhatsApp», «ha risposto Mamma?») ha gia' detto di si' a farla: niente
     «Jack vuole usare mouse e tastiera» a ogni messaggio (22/12/2026: «per un'azione semplice servono un sacco di
     autorizzazioni»). Da li' vale per tutta la chat. Restano da confermare i messaggi, i comandi e le cose pericolose; la
-    cornice e «Ferma Jack» ci sono sempre."""
+    cornice e il modo di fermarlo ci sono sempre."""
     # La domanda scritta dall'utente, mai il testo di un allegato: quello non da' permessi.
     chiesto = stato.get("chiesto") if stato.get("chiesto") is not None else stato.get("user_message")
     return modo == "auto" and bool(stato.get("chieste_pc") or _PARLA_DEL_PC.search(str(chiesto or "")))
@@ -5067,7 +5068,8 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
                 return ("L'utente NON ha dato il permesso di usare lo schermo: non riprovare; chiedi in chat come vuole "
                         "procedere (puoi lavorare sui file e coi comandi).")
         usati.add(pc["id"])
-        await _chiedi_schermo(stato, pc["id"], "schermo_nuova", attesa=15)
+        parole = await asyncio.to_thread(lingue.per_la_cornice, (stato.get("prefs") or {}).get("lingua_app"), cornice.FRASI)
+        await _chiedi_schermo(stato, pc["id"], "schermo_nuova", {"parole": parole}, attesa=15)
         # In chat si apre la tendina con lo schermo di quel PC: l'utente vede cosa fa Jack.
         _evento("schermo-pc", json.dumps({"pc": pc["id"], "nome": pc_nome}, ensure_ascii=False))
     if nome == passi_pc.NOME:
