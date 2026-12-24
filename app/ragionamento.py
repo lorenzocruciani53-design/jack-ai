@@ -445,7 +445,7 @@ class Quaderno:
     _COMANDI = {"esegui_comando", "pc_comando"}
     # «Non l'ho riscritto: il file e' cambiato, guardalo»: guardato il file, la stessa identica chiamata e' giusta.
     # Lo stesso sullo schermo: «Non ho toccato niente: davanti c'e' un'altra finestra», con l'elenco nuovo.
-    _DA_RIVEDERE = re.compile(r"Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
+    _DA_RIVEDERE = re.compile(r"NON PREMUTO: prima controlla\.|Errore: (Non l'ho (riscritto|scritto|eliminato)\b|(non ho potuto cliccare il campo [^\n]*?: )?"
                               r"Non ho toccato niente\b)")
     _MUOVONO = {"pc_clicca", "pc_clicca_elemento", "pc_scrivi_testo", "pc_premi_tasti", "pc_scorri", "pc_trascina", "pc_apri",
                 "pc_finestre", "pc_chiudi", "pc_messaggio", "pc_finestra_usa", "pc_browser_apri", "pc_browser_clicca", "pc_browser_scrivi",

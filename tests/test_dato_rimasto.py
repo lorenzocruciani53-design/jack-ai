@@ -1,0 +1,218 @@
+"""Prima di «Salva»: quello che ha detto l'utente e' finito tutto nella finestra? (app/dato_rimasto.py). E «apri Corsa», quando Corsa e' un link della pagina. Niente AI e niente PC."""
+import asyncio
+import os
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+os.environ.update(SUPABASE_URL="", SUPABASE_KEY="")
+from app import dato_rimasto as D, elenco_visto as V, passi_pc, ragionamento  # noqa: E402
+
+esiti = []
+
+
+def ver(c, n, extra=""):
+    esiti.append(bool(c))
+    print("OK  " if c else "FAIL", n, "" if c else f"  -> {extra!r}"[:900])
+
+
+# --- i dati detti dall'utente
+CLIENTE = ("Nel gestionale che ho aperto inserisci un cliente nuovo: Mario Verdolini, Via del Lago 12, Sabaudia, telefono 0773 555 0199, cliente dal 3 novembre 2026, è un'azienda, "
+           "iscrivilo alla newsletter, e salva.")
+TAVOLO = "Vai su trattoria-verdolini.test e prenota un tavolo per 4 persone per il 9 gennaio alle 20:30, a nome Mario Verdolini, telefono 0773 555 0199."
+for chiesto, attesi in (
+        (CLIENTE, ["Mario Verdolini", "Via del Lago 12", "Sabaudia", "0773 555 0199"]),
+        (TAVOLO, ["20:30", "Mario Verdolini", "0773 555 0199"]),
+        ("Nel programma del magazzino registra un carico: articolo FLT-2040, quantità 36, scaffale B7.", ["FLT-2040", "B7"]),
+        ("Apri il blocco note, scrivi la lista della spesa: latte, pane, uova e caffè, una cosa per riga, e salvala sul desktop col nome spesa.", []),
+        ("Trova le scarpe da corsa più economiche disponibili nel 43 e mettile nel carrello.", []),
+        ("Registra Anna De Santis e Luca D'Amico, mail anna@verdolini.test", ["Anna De Santis", "Luca D'Amico", "anna@verdolini.test"]),
+        ("Register Anna Rossi, customer since 3 November 2026, phone 555 0199", ["Anna Rossi", "555 0199"]),
+        ("", []), (None, [])):
+    ver(D.dati(chiesto) == attesi, f"i dati di: {str(chiesto)[:60]}", D.dati(chiesto))
+
+# --- la scheda del gestionale, com'era quel giorno
+SCHEDA = ("Cliccato «Nuovo cliente».\n\nAdesso, finestra «Nuovo cliente» (usa questi numeri con pc_clicca_elemento):\n1. campo di testo: Nome [cursore qui]\n2. campo di testo: Cognome\n"
+          "3. campo di testo: Indirizzo\n4. menu a tendina: Città\n5. pulsante: Open\n6. campo di testo: Telefono\n7. campo di testo: Cliente dal (una data) (contiene «24/12/2026»)\n"
+          "8. scelta: Privato (scelta)\n9. scelta: Azienda (non scelta)\n10. casella: Iscritto alla newsletter (non spuntata)\n11. pulsante: Salva\n12. pulsante: Annulla")
+
+
+def davanti(testo=SCHEDA, azione="schermo_clicca_elemento", a=None, **stato):
+    s = {"pc_id": "PC1", **stato}
+    V.segna(s, "PC1", azione, a or {}, {"ok": True, "testo": testo})
+    return s
+
+
+def scrive(s, campo, testo, strumento="pc_scrivi_testo", **a):
+    D.segna(s, strumento, {"nome": campo, "testo": testo, **a}, "Scritto.")
+
+
+def tutto_meno(*lascia):
+    s = davanti()
+    for campo, testo in (("Nome", "Mario"), ("Cognome", "Verdolini"), ("Indirizzo", "Via del Lago 12"), ("Città", "Sabaudia"), ("Telefono", "0773 555 0199"), ("Cliente dal", "03/11/2026")):
+        if campo not in lascia:
+            scrive(s, campo, testo)
+    for voce in ("Azienda", "Iscritto alla newsletter"):
+        if voce not in lascia:
+            D.segna(s, "pc_clicca_elemento", {"nome": voce}, "Cliccato.")
+    return s
+
+
+SALVA = ("pc_clicca_elemento", {"nome": "Salva"}, CLIENTE)
+s = tutto_meno("Città")
+t = D.fermo(s, *SALVA)
+ver(t.startswith("NON PREMUTO: prima controlla.") and "vuoti: «Città»" in t and "da nessuna parte: «Sabaudia»" in t and "spuntate" not in t, "«Città» vuota e «Sabaudia» mai scritta: «Salva» non parte", t)
+ver(D.fermo(s, *SALVA) == "", "se lo ripreme parte: puo' aver ragione lei")
+ver(D.fermo(tutto_meno(), *SALVA) == "", "scritto tutto: si salva senza fermarsi", D.fermo(tutto_meno(), *SALVA))
+t = D.fermo(tutto_meno("Azienda", "Iscritto alla newsletter"), *SALVA)
+ver("ne ha parlato: «Azienda», «Iscritto alla newsletter»" in t and "vuoti" not in t, "«è un'azienda», «iscrivilo alla newsletter»: la scelta e la casella", t)
+t = D.fermo(tutto_meno("Telefono", "Città"), *SALVA)
+ver("«Città», «Telefono»" in t and "«Sabaudia», «0773 555 0199»" in t, "due campi rimasti indietro, tutti e due insieme", t)
+s = davanti(SCHEDA.replace("Nome [cursore", "Nome (contiene «Mario») [cursore").replace("Cognome", "Cognome (contiene «Verdolini»)").replace("Indirizzo", "Indirizzo (contiene «Via del Lago, 12»)").replace("Città", "Città (contiene «Sabaudia»)")
+            .replace("Telefono", "Telefono (contiene «07735550199»)").replace("Azienda (non scelta)", "Azienda (scelta)").replace("newsletter (non spuntata)", "newsletter (spuntata)").replace("24/12/2026", "03/11/2026"))
+ver(D.fermo(s, *SALVA) == "", "compilata da qualcun altro, o riletta: vale quello che c'e' scritto", D.fermo(s, *SALVA))
+s = tutto_meno("Città")
+D.segna(s, "pc_clicca_elemento", {"nome": "voce di elenco: Sabaudia"}, "Cliccato.")
+ver(D.fermo(s, *SALVA) == "", "scelta cliccando la voce della tendina: c'e'", D.fermo(s, *SALVA))
+# --- le date: il campo ha gia' quella di oggi, e il programma non si lamenta
+t = D.fermo(tutto_meno("Cliente dal"), *SALVA)
+ver("In «Cliente dal» c'e' ancora «24/12/2026»" in t and "«3 novembre 2026»" in t and "vuoti" not in t, "«cliente dal 3 novembre», e nel campo c'e' ancora oggi", t)
+for come in ("03/11/2026", "3 novembre 2026", "2026-11-03", "3/11/26", "11/03/2026"):
+    s = tutto_meno("Cliente dal")
+    scrive(s, "Cliente dal", come)
+    ver(D.fermo(s, *SALVA) == "", f"la stessa data scritta {come}", D.fermo(s, *SALVA))
+s = tutto_meno("Cliente dal")
+scrive(s, "Cliente dal", "24/12/2026")
+ver("«3 novembre 2026»" in D.fermo(s, *SALVA) or D.fermo(s, *SALVA) == "", "ha scritto la data sbagliata: il campo l'ha toccato lei")
+t = D.fermo(tutto_meno("Cliente dal", "Indirizzo", "Città"), *SALVA)
+ver(all(x in t for x in ("«Indirizzo», «Città»", "c'e' ancora «24/12/2026»", "«Via del Lago 12», «Sabaudia», «3 novembre 2026»")), "il cliente del terzo giro: indirizzo, citta' e data, tutto in un avviso solo", t)
+ver(D._date("per 4 persone il 9 gennaio alle 20:30, 12 bottiglie, art. 36") == ["9 gennaio"], "«4 persone» non e' una data", D._date("per 4 persone il 9 gennaio alle 20:30, 12 bottiglie, art. 36"))
+s = tutto_meno("Città")
+scrive(s, "Città", "Sabaudia")
+s2 = tutto_meno("Città")
+D.segna(s2, "pc_scrivi_testo", {"nome": "Città", "testo": "Sabaudia"}, "Errore: non ho potuto scrivere")
+ver(D.fermo(s, *SALVA) == "" and D.fermo(s2, *SALVA) != "", "un gesto andato male non conta")
+
+# --- i siti
+MODULO = ("Browser di Jack, mano 1: «Trattoria Verdolini - Prenota» (https://trattoria-verdolini.test/prenota). Per cliccare usa pc_browser_clicca con mano, numero e nome:\n1. link: Home\n"
+          "2. campo di testo: Cerca nel sito\n3. campo di testo: Nome e cognome (obbligatorio)\n4. campo di testo: Telefono (obbligatorio)\n5. menu a tendina: Persone (si sceglie tra: 1, 2, 3, 4)\n"
+          "6. campo di testo: Giorno (una data)\n7. menu a tendina: Ora (si sceglie tra: 19:30, 20:00, 20:30)\n8. area di testo: Note\n9. casella: Ho letto l'informativa sulla privacy (non spuntata)\n10. pulsante: Prenota")
+
+
+def modulo(*pieni, chiesto=TAVOLO):
+    s = davanti(MODULO, "browser_apri", {"mano": 1})
+    for campo, testo in pieni:
+        scrive(s, campo, testo, "pc_browser_scrivi", mano=1)
+    return D.fermo(s, "pc_browser_clicca", {"mano": 1, "nome": "Prenota"}, chiesto)
+
+
+TUTTI = (("Nome e cognome", "Mario Verdolini"), ("Telefono", "0773 555 0199"), ("Persone", "4"), ("Giorno", "09/01/2027"), ("Ora", "20:30"))
+ver(modulo(*TUTTI) == "", "le note vuote e l'informativa: non ne ha parlato, si prenota", modulo(*TUTTI))
+t = modulo(*TUTTI, chiesto=TAVOLO + " Nelle note scrivi che è un compleanno.")
+ver("vuoti: «Note»" in t, "se delle note ha parlato, sono da scrivere", t)
+t = modulo(*TUTTI[:3], TUTTI[4])
+ver("«Giorno»" in t and "«9 gennaio»" in t, "il giorno rimasto indietro", t)
+t = modulo(*TUTTI[:2], *TUTTI[3:4])
+ver("«Persone»" in t and "20:30" in t and "«Ora»" in t, "persone e ora rimaste indietro", t)
+ver(modulo(*TUTTI, chiesto=TAVOLO + " Non serve scrivere niente nelle note.") == "", "se ha detto che non serve, no")
+ver("Cerca nel sito" not in modulo(*TUTTI[1:]) and "Nome e cognome" in modulo(*TUTTI[1:]), "la casella di ricerca non e' un campo del modulo", modulo(*TUTTI[1:]))
+
+# --- dove non c'entra
+for testo, bottone, chiesto, perche in (
+        ("Finestra «Salva con nome»:\n1. campo di testo: Nome file:\n2. campo di testo: Cerca in Desktop\n3. pulsante: Salva", "Salva", "Scrivi una lettera a Mario Verdolini e salvala sul desktop", "«Salva con nome» non e' un modulo"),
+        (SCHEDA, "Annulla", CLIENTE, "«Annulla» si puo' sempre premere"),
+        (SCHEDA, "Salva", "Premi Salva", "non ha dato nessun dato"),
+        ("Finestra «Verdolini»:\n1. campo di testo: Scrivi un messaggio (contiene «Arrivo alle 20:30»)\n2. campo di testo: Cerca o avvia una nuova chat\n3. pulsante: Invia", "Invia", "Scrivi a Mario Verdolini che arrivo alle 20:30", "un messaggio gia' scritto"),
+        ("Browser di Jack, mano 1: «Nike Pegasus» (https://scarpe.test/p). Per cliccare:\n1. campo di testo: La tua email\n2. pulsante: Aggiungi al carrello", "Aggiungi al carrello", "Metti le Nike Pegasus nel carrello", "un negozio"),
+        ("Finestra «Domanda»:\n1. pulsante: Salva\n2. pulsante: Non salvare", "Salva", CLIENTE, "una domanda senza campi")):
+    s = davanti(testo)
+    ver(D.fermo(s, "pc_clicca_elemento", {"nome": bottone}, chiesto) == "", f"non c'entra: {perche}", D.fermo(davanti(testo), "pc_clicca_elemento", {"nome": bottone}, chiesto))
+ver(D.fermo({"pc_id": "PC1"}, *SALVA) == "" and D.fermo(davanti(), "pc_scrivi_testo", {"nome": "Nome", "testo": "x"}, CLIENTE) == "" and D.fermo(davanti(), "pc_clicca_elemento", {"nome": "Salva"}, None) == "", "senza un elenco davanti, o senza parole dell'utente, niente")
+
+# --- dentro una fila di gesti: si ferma li', dice che cosa manca, e la seconda volta parte
+fatti = []
+
+
+async def uno(st, nome, a):
+    if no := D.fermo(st, nome, a, CLIENTE):
+        return no
+    fatti.append((nome, a.get("nome")))
+    D.segna(st, nome, a, "Fatto.")
+    return "Fatto. (CONTROLLO: ok.)"
+
+
+s = {**davanti(), "quaderno": ragionamento.Quaderno(CLIENTE), "messages": [], "chiesto": CLIENTE, "user_message": CLIENTE}
+prima = [{"fai": "scrivi", "nome": "Nome", "testo": "Mario"}, {"fai": "scrivi", "nome": "Cognome", "testo": "Verdolini"}, {"fai": "scrivi", "nome": "Indirizzo", "testo": "Via del Lago 12"},
+         {"fai": "scrivi", "nome": "Telefono", "testo": "0773 555 0199"}, {"fai": "clicca", "nome": "Azienda"}, {"fai": "clicca", "nome": "Iscritto alla newsletter"}, {"fai": "clicca", "nome": "Salva"}]
+t = asyncio.run(passi_pc.esegui(s, {"dove": "schermo", "passi": prima}, uno))
+ver(t.startswith("FERMO AL GESTO 7 DI 7") and "«Città»" in t and "«Sabaudia»" in t and ("pc_clicca_elemento", "Salva") not in fatti, "nella fila si ferma prima di «Salva»", t)
+fatti.clear()
+t = asyncio.run(passi_pc.esegui(s, {"dove": "schermo", "passi": [{"fai": "scrivi", "nome": "Città", "testo": "Sabaudia"}, {"fai": "clicca", "nome": "Salva"}]}, uno))
+ver(t.startswith("FATTI 2 GESTI SU 2") and fatti == [("pc_scrivi_testo", "Città"), ("pc_clicca_elemento", "Salva")], "scritta la citta', lo stesso «Salva» parte", (t, fatti))
+s = {**davanti(), "quaderno": ragionamento.Quaderno(CLIENTE), "messages": [], "chiesto": CLIENTE, "user_message": CLIENTE}
+fatti.clear()
+asyncio.run(passi_pc.esegui(s, {"dove": "schermo", "passi": prima}, uno))
+t = asyncio.run(passi_pc.esegui(s, {"dove": "schermo", "passi": prima[-2:]}, uno))
+ver(t.startswith("FATTI 2") and fatti[-1] == ("pc_clicca_elemento", "Salva"), "se lo ripreme com'era, parte (non e' «gia' fallito»)", (t, fatti))
+
+# --- «apri Corsa», e Corsa e' un link della pagina davanti
+NEGOZIO = "Browser di Jack, mano 1: «Scarpe Verdolini» (https://scarpe-verdolini.test/). Per cliccare usa pc_browser_clicca con mano, numero e nome:\n1. link: Corsa\n2. link: Tempo libero\n3. link: Carrello (0)\n4. pulsante: Cerca"
+s = davanti(NEGOZIO, "browser_apri", {"mano": 1})
+for detto in ({"cosa": "Corsa"}, {"url": "corsa"}, {"url": "https://scarpe-verdolini.test/Corsa"}, {"url": "https://www.scarpe-verdolini.test/corsa/"}, {"url": "scarpe-verdolini.test/corsa.html"}):
+    r = V.intendi(s, "pc_browser_apri", {**detto, "spiegazione": "x", "pc": "PC1"})
+    ver(r[0] == "pc_browser_clicca" and r[1]["numero"] == 1 and r[1]["nome"] == "Corsa" and r[1]["mano"] == 1 and "url" not in r[1], f"apri {next(iter(detto.values()))}: e' il link che ha davanti", r)
+ver(V.intendi(s, "pc_browser_apri", {"url": "https://scarpe-verdolini.test/tempo-libero"})[1].get("nome") == "Tempo libero", "coi trattini al posto degli spazi")
+for detto in ({"url": "https://altro-sito.test/Corsa"}, {"url": "https://scarpe-verdolini.test/"}, {"url": "https://scarpe-verdolini.test/uomo/corsa"}, {"url": "scarpe-verdolini.test"}, {"cosa": "scarpe da corsa economiche"},
+              {"cosa": "Cerca"}, {"url": "https://scarpe-verdolini.test/prodotto-7"}, {"cosa": ""}, {"url": "https://scarpe-verdolini.test/corsa?pagina=2"}, {"cosa": "Corsa", "mano": 2}):
+    ver(V.intendi(s, "pc_browser_apri", detto) == ("pc_browser_apri", detto), f"resta com'era: {detto}", V.intendi(s, "pc_browser_apri", detto))
+ver(V.intendi({}, "pc_browser_apri", {"cosa": "Corsa"}) == ("pc_browser_apri", {"cosa": "Corsa"}), "senza una pagina davanti cerca su internet, come prima")
+
+# --- che cosa ci va lo dice gia' la spiegazione
+WIKI = "Apri Wikipedia nel browser, cerca Sabaudia e dimmi quanti abitanti ha."
+for spiega, atteso in (('Clicco sulla casella di ricerca per scrivere "Sabaudia"', "Sabaudia"), ("Clicco sul campo di ricerca e scrivo Sabaudia", "Sabaudia"), ("I click the search box to type 'Sabaudia'", "Sabaudia"),
+                       ("Clicco sulla barra per cercare Sabaudia e vedere gli abitanti", "Sabaudia"), ("Clicco sul campo di ricerca per iniziare a scrivere", ""), ("Clicco sul campo di ricerca", ""),
+                       ("Clicco per inserire i dati nel campo Nome", ""), ("Apro il campo per scrivere nel campo «Nome»", ""), ("Clicco e scrivo Latina", ""), ("", ""), (None, "")):
+    ver(V.da_scrivere(spiega, WIKI) == atteso, f"spiegazione: {spiega}", V.da_scrivere(spiega, WIKI))
+s = davanti("Browser di Jack, mano 1: «Wikipedia» (https://www.wikipedia.org/). Per cliccare:\n1. campo di testo: Search Wikipedia\n2. pulsante: Search", "browser_apri", {"mano": 1}, chiesto=WIKI, user_message=WIKI, messages=[])
+r = V.intendi(s, "pc_browser_clicca", {"mano": 1, "nome": "Search Wikipedia", "spiegazione": 'Clicco sulla casella di ricerca per scrivere "Sabaudia"'})
+ver(r[0] == "pc_browser_scrivi" and r[1]["testo"] == "Sabaudia", "il clic nella casella, spiegato cosi', scrive", r)
+r = V.intendi(s, "pc_browser_clicca", {"mano": 1, "nome": "Search", "spiegazione": 'Clicco su Search per cercare "Sabaudia"'})
+ver(r[0] == "pc_browser_clicca" and not r[1].get("testo"), "su un pulsante resta un clic", r)
+r = V.intendi(s, "pc_browser_clicca", {"mano": 1, "nome": "Search Wikipedia", "spiegazione": 'Clicco per scrivere "Search Wikipedia"'})
+ver(r[0] == "pc_browser_clicca", "il nome del campo non e' quello che ci va", r)
+s = {**davanti("Browser di Jack, mano 1: «Wikipedia» (https://www.wikipedia.org/). Per cliccare:\n1. pulsante: minimize", "browser_apri", {"mano": 1}), "chiesto": WIKI, "user_message": WIKI, "messages": []}
+CLIC = {"mano": 1, "nome": "Search Wikipedia"}
+r = V.intendi(s, "pc_browser_clicca", {**CLIC, "spiegazione": "Clicco sul campo di ricerca per scrivere Sabaudia"})
+ver(r[0] == "pc_browser_clicca" and r[1]["testo"] == "Sabaudia", "se il campo sta sotto un riquadro lo dice al PC, che sa se e' un campo", r)
+t = V.nota(s, "pc_browser_clicca", CLIC, "Browser di Jack, mano 1: «Wikipedia» (…) (CONTROLLO: il cursore e' in «Search Wikipedia», vuoto.). Usa questi numeri…")
+ver("pc_browser_scrivi con mano 1, nome «Search Wikipedia» e «testo»" in t, "dopo il clic dice come si scrive anche li'", t)
+ver(V.gia_li(s, "pc_browser_clicca", CLIC).startswith("NON RIFATTO") and V.gia_li(s, "pc_browser_clicca", {**CLIC, "nome": "minimize"}) == "" and V.gia_li(s, "pc_browser_clicca", {**CLIC, "testo": "Sabaudia"}) == "",
+    "e il secondo clic uguale non si fa; un altro pulsante, o con che cosa scriverci, si'")
+for cosa, chiesto, atteso in (("wikipedia.org", WIKI, "https://it.wikipedia.org/w/index.php?search=Sabaudia"), ("https://www.wikipedia.org/", "Vai su Wikipedia e cerca Leonardo da Vinci, poi dimmi quando è nato", "https://it.wikipedia.org/w/index.php?search=Leonardo+da+Vinci"),
+                              ("wikipedia", "Cerca su Wikipedia chi era Giulio Cesare e dimmi quando è morto", "https://it.wikipedia.org/"), ("wikipedia.org", "Open Wikipedia and search Rome", "wikipedia.org"),
+                              ("https://en.wikipedia.org/wiki/Sabaudia", WIKI, "https://en.wikipedia.org/wiki/Sabaudia"), ("subito.it", WIKI, "subito.it"), ("wikipedia.org", None, "wikipedia.org")):
+    ver(V.indirizzo(cosa, chiesto) == atteso, f"{cosa} per «{str(chiesto)[:40]}»", V.indirizzo(cosa, chiesto))
+
+# --- «pc_elementi», e l'ultima cosa toccata e' il sito
+s = {**davanti(NEGOZIO, "browser_apri", {"mano": 1}), "chiesto": "Trova le scarpe da corsa su scarpe-verdolini.test", "messages": []}
+r = V.intendi(s, "pc_elementi", {"pc": "PC1", "spiegazione": "guardo"})
+ver(r == ("pc_browser_elementi", {"pc": "PC1", "spiegazione": "guardo", "mano": 1}), "rivede la pagina, coi suoi numeri", r)
+ver(V.intendi(s, "pc_elementi", {"pc": "PC1"})[0] == "pc_elementi", "se lo richiede subito vuole proprio lo schermo")
+V.intendi(s, "pc_browser_clicca", {"mano": 1, "numero": 1, "nome": "Corsa"})
+ver(V.intendi(s, "pc_elementi", {"pc": "PC1"})[0] == "pc_browser_elementi" and V.intendi(s, "pc_elementi", {"cerca": "Salva"})[0] == "pc_elementi", "dopo un altro gesto nel sito, di nuovo la pagina; con «cerca» no")
+for detto in ({**davanti(NEGOZIO, "browser_apri", {"mano": 1}), "chiesto": "Prendi il prezzo dal sito e scrivilo nel gestionale", "messages": []}, {**davanti(), "chiesto": "Apri il sito", "messages": []}, {"messages": [], "chiesto": "x"}):
+    ver(V.intendi(detto, "pc_elementi", {"pc": "PC1"})[0] == "pc_elementi", f"si guarda lo schermo: {detto['chiesto']}")
+
+# --- il nome di un dato scritto male: il cliente del terzo giro
+s = {**davanti(), "quaderno": ragionamento.Quaderno(CLIENTE), "messages": [], "chiesto": CLIENTE, "user_message": CLIENTE}
+fatti.clear()
+t = asyncio.run(passi_pc.esegui(s, {"dove": "schermo", "passi": [{"fai": "scrivi", "nome": "Nome", "testro": "Mario"}, {"fai": "scrivi", "nome": "Telefono", "text": "0773 555 0199"},
+                                                                 {"fai": "scrivi", "field": "Cliente dal", "testro": "03/11/2026"}, {"azione": "clicca", "nome": "Azienda", "tasto": "sinistro"}]}, uno))
+ver(fatti == [("pc_scrivi_testo", "Nome"), ("pc_scrivi_testo", "Telefono"), ("pc_scrivi_testo", "Cliente dal"), ("pc_clicca_elemento", "Azienda")], "«testro», «text», «field»: si capisce", (fatti, t))
+s = {**davanti(), "quaderno": ragionamento.Quaderno(CLIENTE), "messages": [], "chiesto": CLIENTE, "user_message": CLIENTE}
+fatti.clear()
+t = asyncio.run(passi_pc.esegui(s, {"dove": "schermo", "passi": [{"fai": "scrivi", "nome": "Telefono", "testo": ""}, {"fai": "scrivi", "nome": "Azienda"}, {"fai": "clicca", "nome": "Salva"}]}, uno))
+ver(("pc_clicca_elemento", "Telefono") not in fatti and ("pc_clicca_elemento", "Azienda") in fatti and "FERMO" in t and "«Telefono»" in t, "un campo di testo senza niente da scriverci non e' una scelta da cliccare", (fatti, t))
+
+print(f"\n{sum(esiti)}/{len(esiti)}", "TUTTO OK" if all(esiti) else "QUALCOSA NON VA")
+sys.exit(0 if all(esiti) else 1)
