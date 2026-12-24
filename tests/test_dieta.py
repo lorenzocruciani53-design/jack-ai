@@ -119,6 +119,11 @@ chk("le immagini solo se servono", "IMMAGINI E VIDEO." in dieta_di("disegna un d
 tutte = ai_router.SYSTEM_PROMPT + ai_router.novita_per("cosa sai fare?", [])
 istr = dieta_di("cosa sai fare?", sistema=tutte, su_jack=True)[0]
 chk("«cosa sai fare?»: la guida c'è, non tutte le novità", "COSA SAI FARE" in istr and len(istr) <= 24_500 < len(tutte), (len(istr), len(tutte)))
+S = dieta.solo_sue
+NOTA = "\n\n[Dal manuale di Jack: fatti controllati.\n- Sito gratis: si carica il file, poi b = a[:] e [h]:mm.]"
+chk("le note dell'app non sono parole sue", S("posso portare il cane al mare?" + NOTA + "\n\n[COME SCRIVERE LA RISPOSTA: ...]") == "posso portare il cane al mare?"
+    and S("guarda" + NOTA + "\n\n[FOTO ALLEGATE dall'utente: una]") == "guarda\n\n[FOTO ALLEGATE dall'utente: una]" and S("spiega\n\n[sezione]\nx = 1") == "spiega\n\n[sezione]\nx = 1")
+chk("e una scheda che parla di siti e file non porta quegli strumenti", dieta.domanda([{"role": "user", "content": "posso portare il cane al mare?" + NOTA}]).strip() == "posso portare il cane al mare?")
 chk("i titoli degli argomenti ci sono ancora nelle istruzioni", all(t in ai_router.SYSTEM_PROMPT for t in (
     "\n\nRICERCA SUL WEB.", "\n\nCONTI, ORA, METEO E PREZZI.", "\n\nFINANZA.", "\n\nLINK, MEMORIA E CHAT PASSATE.", "\n\nIMMAGINI E VIDEO.")))
 

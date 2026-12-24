@@ -63,7 +63,7 @@ _REGOLE: list[tuple[re.Pattern, str]] = [(re.compile(r"(?i)" + r), s) for r, s i
     (rf"(\b(?:e|ma|poi|quando|se|perch[eéè]|cosa|quindi|allora|dove|ieri|oggi|stamattina|stasera) )o (?={_GIA}{_PICCOLO}{_FATTO_O}\b)", r"\1ho "),
     (rf"\bl['’] ?o (?={_FATTO}\b)", "l'ho "),
     (rf"(\b(?:mi|ti|ci|vi|gli|non|ne|si) )anno (?={_GIA}{_PICCOLO}{_FATTO}\b)", r"\1hanno "),
-    (rf"(?<!ora )(?<!ore )(?<!volta )(?<!volte )(?<!giorni )(?<!mesi )(?<!euro )(?<!settimane )\bl['’]anno (?!passat|scors|trascors|finit|iniziat|cominciat|dedicat|appena)(?={_FATTO}\b)", "l'hanno "),
+    (rf"(?<!ora )(?<!ore )(?<!volta )(?<!volte )(?<!giorni )(?<!mesi )(?<!euro )(?<!settimane )(?<!kwh )(?<!litri )(?<!chili )(?<!metri )(?<!mila )(?<!milioni )(?<!persone )(?<![\d€%] )\bl['’]anno (?!passat|scors|trascors|finit|iniziat|cominciat|dedicat|appena)(?={_FATTO}\b)", "l'hanno "),
     (r"\b(te|ve) lo (?=(?:detto|dato|fatto|mandato|scritto|portato|chiesto|spiegato|ripetuto|promesso|prestato|regalato|comprato)\b)", r"\1 l'ho "),
     (r"\bglielo (?=(?:detto|dato|fatto|mandato|scritto|portato|chiesto|spiegato|ripetuto|promesso|prestato|regalato|comprato)\b)", "gliel'ho "),
     (rf"\bun['’] ?(?={_SOSTANTIVI_CON_UN}\b)", "un "),
@@ -78,7 +78,7 @@ _REGOLE: list[tuple[re.Pattern, str]] = [(re.compile(r"(?i)" + r), s) for r, s i
     (r"\bavvolte\b(?= (?:mi|ti|ci|vi|si|gli|le|lo|la|non|capita|succede|penso|vado|faccio|sono|è|ho|mangio|dormo)\b)", "a volte"),
     (r"(\b(?:non|che|cosa|cosa mi|cosa ci) )centr(?=(?:a|o|i|ano|ava|avano)\b\s*(?:niente|nulla|con|molto|poco|qualcosa|proprio|assolutamente|[?.,!;»]|$))", r"\1c'entr"),
 )]
-_RE_PAROLA = re.compile(r"(?<![\w'’@./#-])(?:" + "|".join(sorted((re.escape(p).replace("'", "['’]") for p in _PAROLE), key=len, reverse=True)) + r")(?![\w'’@/]|\.\w)", re.IGNORECASE)
+_RE_PAROLA = re.compile(r"(?<![\w'’@./#-])(?:" + "|".join(sorted((re.escape(p).replace("'", "['’]") for p in _PAROLE), key=len, reverse=True)) + r")(?![\w'’@/]|\.\w|\s?(?:[=<>_]|(?-i:IS|IN|LIKE)\b))", re.IGNORECASE)   # «WHERE citta = 'Pisa'» e' codice
 _RE_PERO = re.compile(r"(?i)(?<!\bun )(?<!\bil )(?<!\bdel )(?<!\bal )(?<!\bsul )(?<!\bdal )(?<!\bdi )\bpero\b(?= )")
 _RE_SE_AVREI = re.compile(r"(?i)\bse ((?:\w+ ){0,3}?)(" + "|".join(_CONGIUNTIVI) + r")\b(?=[^.!?\n]{3,120}\b\w+(?:rei|resti|rebbe|remmo|reste|rebbero)\b)")
 _RE_CHIEDE_SE = re.compile(r"(?i)\b(?:so|sai|sa|sapere|sapevo|chied\w+|domand\w+|dimmi|dirmi|vedere|vedo|capire|capisco|anche|come|decid\w+)\s*$")

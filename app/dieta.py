@@ -144,8 +144,21 @@ def _testo(m: dict) -> str:
     return c if isinstance(c, str) else ""
 
 
+# Le note che l'app mette in fondo alla domanda non sono parole di chi scrive: una scheda del manuale che parla di siti e di file metteva in mano all'AI gli
+# strumenti per i siti e i file (24/12/2026).
+_NOTE_DELL_APP = ("[Dal manuale di Jack", "[Nota dell'app", "[COME SCRIVERE LA RISPOSTA", "[SE DA QUESTE PAROLE", "[CHI SCRIVE ")
+
+
+def solo_sue(testo: str) -> str:
+    """Il messaggio come l'ha scritto l'utente, senza le note dell'app."""
+    if "\n\n[" not in testo:
+        return testo
+    pezzi = re.split(r"\n\n(?=\[)", testo)
+    return "\n\n".join([pezzi[0], *(p for p in pezzi[1:] if not p.startswith(_NOTE_DELL_APP))])
+
+
 def _di_utente(messages: list[dict]) -> list[str]:
-    return [t for m in messages if m.get("role") == "user" and (t := _testo(m)) and not t.startswith(_CONTROLLO)]
+    return [t for m in messages if m.get("role") == "user" and (t := solo_sue(_testo(m))) and not t.startswith(_CONTROLLO)]
 
 
 def domanda(messages: list[dict]) -> str:

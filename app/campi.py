@@ -595,9 +595,15 @@ def di_salute(messaggio: str) -> bool:
     return any(r.search(piatto) for r in _REGOLE_SALUTE)
 
 
+# «Sei un robot?» lo chiede a Jack: nel manuale trovava il robot aspirapolvere (24/12/2026).
+_RE_CHI_SEI = re.compile(r"^(?:ma |e |scusa,? ?|jack,? ?|tu |per caso )*(?:sei|saresti) (?:un |una |davvero |proprio |veramente |per caso )*"
+                         r"(?:robot|bot|uman[oa]|persona|macchina|intelligenza artificiale|computer|reale|ver[oa])(?: ver[oa]| in carne e ossa| o (?:un[ao]? )?[\w ]{2,24})? ?[?!.]*$")
+
+
 def e_un_saluto(messaggio: str) -> bool:
-    """Un saluto o un grazie e basta: non serve altro per capirlo."""
-    return _RE_SALUTO.search(_piatto((messaggio or "")[:80])) is not None
+    """Un saluto, un grazie o «sei un robot?» e basta: non serve altro per capirlo."""
+    testo = _piatto((messaggio or "")[:80]).strip()
+    return _RE_SALUTO.search(testo) is not None or _RE_CHI_SEI.search(testo) is not None
 
 
 def testo_per_il_significato(messaggio: str) -> str:

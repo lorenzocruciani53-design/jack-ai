@@ -32,7 +32,7 @@ for sbagliata, giusta in (
         ("non c'è la faccio piu", "non ce la faccio più"), ("speravo che mi dasse una mano", "speravo che mi desse una mano"), ("l'a visto ieri", "l'ha visto ieri"), ("Il corso inizia lunedi", "Il corso inizia lunedì")):
     chk(f"si corregge: {sbagliata[:60]}", o.correggi(sbagliata) == giusta, o.correggi(sbagliata))
     chk("  e il testo giusto resta com'è", o.correggi(giusta) == giusta, o.correggi(giusta))
-for giusta in ("non so se potrei venire domani, vorrei chiedere", "mi chiedo se sarebbe meglio aspettare, verrei dopo", "l'anno passato", "l'anno scorso ho cambiato casa", "10 ore l'anno pagate per le visite", "c'è la possibilità", "c'è lo sconto", "un pero in fiore",
+for giusta in ("non so se potrei venire domani, vorrei chiedere", "mi chiedo se sarebbe meglio aspettare, verrei dopo", "l'anno passato", "l'anno scorso ho cambiato casa", "10 ore l'anno pagate per le visite", "confronta i kWh l'anno scritti sull'etichetta", "SELECT * FROM clienti WHERE citta = 'Pisa'", "costa 1.200 € l'anno pagato in anticipo", "c'è la possibilità", "c'è lo sconto", "un pero in fiore",
                "le foglie avvolte nella stagnola", "ha piacere di vederti", "ha potere", "non a caso", "centra il bersaglio", "non centra mai il canestro", "a dire il vero", "chi va piano va sano", "ce ne sono tre", "ce lo dice lui", "o fatto o disfatto",
                "un'altra volta", "un altro giorno", "il loro anno preferito", "da' una mano", "di' la verità", "se avrei ragione non lo so", "scrivi a info@piu.it", "è tardi", "How can I have an idea?"):
     chk(f"non si tocca: {giusta}", o.correggi(giusta) == giusta, o.correggi(giusta))
