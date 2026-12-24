@@ -22,8 +22,11 @@ in to called named translate summarize summarise summary rewrite read open proof
 datei übersetze lies aus von o os as meu minha no na traduza resuma leia abra""".split())
 _CAMBIA = re.compile(r"\b(?:traduc|traduzion|tradurr|tradot|riassum|riassunt|sintetizz|riscriv|riscritt|correg|corrett|semplific|translat|summar|rewrit|rephras|proofread|tradui[rtst]|traduct|r[ée]sum|r[ée][ée]cri|corrig|"
                      r"[üu]e?bersetz|zusammenfass|umschreib|korrigier|traduz|tradu[cç]|reescr|corrij)\w{0,12}", re.I)
-_DICE = re.compile(r"\b(?:legg(?:i|imi|ilo|ila|imel[oa]|ere)\b|(?:che|cosa|cos['’]) ?(?:cosa )?(?:dice|contiene|(?:c['’] ?)?[èe]['’]? (?:scritto|dentro))|di (?:che|cosa)(?: cosa)? parla|read\b|what (?:does|is)\b|what['’]s\b|"
+_DICE = re.compile(r"\b(?:legg(?:i|imi|ilo|ila|imel[oa]|ere)\b|(?:che|cosa|cos['’]) ?(?:cosa )?(?:dice|contiene|(?:c['’] ?)?[èe]['’]? (?:scritto|dentro))|di (?:che|cosa)(?: cosa)? parla|read\b|what does\b|what(?: is|['’]s) (?:written |inside |in\b)|"
                    r"vorles\w{0,3}|was steht\b|que dit\b|qu[ée] dice\b|o que diz\b)", re.I)
+# «Traduci questa frase: il file relazione.pdf è pronto», «correggi il nome del file»: di quel file non c'e' niente da leggere.
+_NON_IL_FILE = re.compile(r"\b(?:quest[aoe]|this|these|following|diese[nrsm]?|folgende[nrsm]?|cette|ces?|est[aeo]s?|ess[ae]s?|segg?uente|siguiente|suivante?) (?:frase|testo|messaggio|mail|email|e-mail|paragraf|parol|rig|sentence|text|message|"
+                          r"paragraph|word|satz|nachricht|wört|phrase|mensaje|texto|mensagem)|\b(?:il|i|the|den|die|le|les|el|los|os?) (?:nom[ei]|names?|namen|noms?|nombres?|nomes?) (?:d|of|von|du)\w*", re.I)
 _SALVA = re.compile(r"\b(?:salv|save\b|speicher|enregistr|guarda(?:lo|la|r)?\b|(?:cre\w{1,3}|fa(?:mmi|i|lo)?|make|create) (?:(?:un|a|il|the) )?(?:nuovo |new )?file\b)\w{0,8}", re.I)
 _NON_C_E = re.compile(r"\bnon\b[^.!?\n]{0,70}\b(?:trov|esist|c['’][eè]|riesc|riusc|ho potuto|si (?:apre|legge))|\b(?:can(?:no|')t|could(?: not|n't)|not found|does(?: not|n't) exist)\b|\bquale\b[^.!?\n]{0,60}\?", re.I)
 _LEGGONO = re.compile(r"^pc_file_\w+\([^\n]*\bazione=leggi\b|^pc_(?:leggi|guarda|foto|elementi|finestra_usa|browser_leggi|browser_elementi|comando)|^(?:leggi_|cerca_nei|esegui_comando)")
@@ -77,6 +80,8 @@ def quale(chiesto) -> dict | None:
     """{"file": com'e' da scrivere nella chiamata, "nome", "cambia": serve un testo nuovo, "nuovo": il file da scrivere ("" = lo vuole nella risposta)}. None = non e' questo, o non e' chiaro."""
     if not isinstance(chiesto, str) or not (cambia := bool(_CAMBIA.search(chiesto[:3000]))) and not _DICE.search(chiesto[:3000]):
         return None
+    if _NON_IL_FILE.search(chiesto[:3000]) or lavoro_pc._INDIRIZZO.search(chiesto[:3000]):   # «leggi robots.txt di verdolini.it» sta sul sito
+        return None
     detti, chiamalo = nomi(chiesto), lavoro_pc.salva_come(chiesto)
     meta = next((x[0] for x in detti if (len(detti) > 1 and _COL_NOME.search(chiesto[max(0, x[2] - 40):x[2]])) or _E_LA_META.search(chiesto[max(0, x[2] - 140):x[2]])), "")   # «…and save it as brief.txt»
     meta = meta or next((b[0] for a, b in zip(detti, detti[1:]) if a[0].lower() != b[0].lower() and _DA_UNO_ALL_ALTRO.fullmatch(chiesto[a[3]:b[2]])), "")
@@ -85,6 +90,8 @@ def quale(chiesto) -> dict | None:
     if len({x[0].lower() for x in detti}) != 1:
         return None
     nome, sicuro, inizio, fine = detti[0]
+    if any(m.start() < inizio and fine < m.end() and m[1].strip() != nome for m in re.finditer(r"[«\"“„]([^«»\"“”„\n]{1,600})[»\"”“]", chiesto[:6000])):
+        return None   # sta dentro la frase da tradurre
     dove = "" if re.search(r"[\\/]", nome) else _dove_sta(chiesto, inizio, fine)
     solo = re.split(r"[\\/]", nome)[-1]
     file = f"{dove}/{'' if sicuro else '*'}{nome}" if dove else nome if sicuro else f"*{nome}"
@@ -123,6 +130,11 @@ def _scritto(stato: dict) -> bool:
     return "scrivi" in (stato.get("fatto_ai_file") or ()) or any(ok and _SCRIVONO.search(d) for d, ok, _x in _passi(stato))
 
 
+def sul_computer(stato: dict) -> bool:
+    """I file di cui parla sono i suoi, sul computer. In un progetto di codice, o in una cartella scelta per la sessione, «README.md» e' quello di li', e si legge in un altro modo."""
+    return not stato.get("progetto_codice") and (stato.get("luogo_pc") or {}).get("tipo") in (None, "", "sessione")
+
+
 def segna(stato: dict, azione: str, riuscito: bool) -> None:
     """Che cosa e' riuscito davvero coi suoi file: «leggi», «scrivi»… (il quaderno scrive la chiamata com'era, non com'e' stata corretta)."""
     if riuscito:
@@ -152,7 +164,10 @@ def aggiunta(chiesto) -> str:
     """«Nel file diario.txt aggiungi in fondo la riga «…»»: una chiamata sola. L'AI metteva la riga in «in_fondo», e Jack rispondeva che mancava il testo: quattro giri (24/12/2026)."""
     if not isinstance(chiesto, str) or not lavoro_pc.da_aggiungere(chiesto):
         return ""
-    detti, righe = nomi(chiesto), [m[1].strip() for m in _FRA_VIRGOLETTE.finditer(chiesto)]
+    detti, verbo = nomi(chiesto), lavoro_pc._AGGIUNGE.search(chiesto)
+    # «Sotto «Dicembre» aggiungi…»: quella non e' la riga. La riga viene dopo il verbo, e non dice dove.
+    righe = [m[1].strip() for m in _FRA_VIRGOLETTE.finditer(chiesto) if verbo and m.start() > verbo.end() and not re.search(
+        r"(?i)\b(?:sotto|dopo|prima|sopra|under|below|after|before|above|nach|unter|vor|über|après|sous|avant|después|debajo|antes|depois)\b[^.;:!?\n]{0,30}$", chiesto[verbo.end():m.start()])]
     righe = [r for r in righe if r not in {x[0] for x in detti}]
     if len({x[0].lower() for x in detti}) != 1 or len(righe) != 1 or detti[0][0].rsplit(".", 1)[-1].lower() not in _DI_TESTO:
         return ""
@@ -183,7 +198,7 @@ def al_posto_giusto(a: dict, chiesto) -> dict:
 
 def prima_questo(stato: dict, azione: str, chiesto) -> str:
     """Spostare, comprimere o rinominare il file da tradurre non serve: l'originale resta dov'e'. "" = si puo' fare (il testo nuovo c'e' gia', o l'ha chiesto)."""
-    if azione not in ("sposta", "copia", "rinomina", "comprimi", "estrai", "cestina", "crea_cartella", "converti", "stampa") or not (q := quale(chiesto)) or not q["cambia"] or _scritto(stato):
+    if azione not in ("sposta", "copia", "comprimi", "estrai", "converti", "stampa") or not sul_computer(stato) or not (q := quale(chiesto)) or not q["cambia"] or _scritto(stato):
         return ""
     if stato.get("prima_questo", 0) >= 3 or lavoro_pc._SPOSTA.search(chiesto) or lavoro_pc._ZIP.search(chiesto) or lavoro_pc.da_stampare(chiesto) or re.search(r"\brinomin|\brenam|\bcopi[ao]\b|\bcopy\b|\bcartell|\bfolder|\bcancell|\belimin|\bdelete", chiesto, re.I):
         return ""
@@ -195,7 +210,7 @@ def prima_questo(stato: dict, azione: str, chiesto) -> str:
 
 def manca(stato: dict, risposta: str, chiesto) -> str:
     """Risponde su un file che non ha mai aperto, o dice salvato un testo che non ha scritto."""
-    q = quale(chiesto)
+    q = quale(chiesto) if sul_computer(stato) else None
     if not q or _NON_C_E.search(risposta):
         return ""
     if not _aperto(stato, q):
@@ -219,12 +234,17 @@ def mai_nato(stato: dict, risposta: str, chiesto) -> str:
             candidati += [re.split(r"[\\/]", x[0])[-1] for x in nomi(re.sub(r"[*`_]{1,3}(?=\S)|(?<=\S)[*`]{1,3}", " ", frase))]
     if not candidati:
         return ""
-    visti = [str(chiesto or ""), *(str(t) for t in stato.get("letti_pc") or [])]
+    # Quello che dicono i file veri, e l'utente: il nome intero. Quello che ha scritto o letto in un programma anche senza il tipo: Word ci mette da solo «.docx».
+    interi, altrove, di_chi = [str(chiesto or ""), *(str(t) for t in stato.get("letti_pc") or [])], [], {}
     for m in stato.get("messages") or []:
-        if m.get("role") == "tool":
-            visti.append(str(m.get("content") or ""))
         for c in m.get("tool_calls") or []:
-            if (f := c.get("function") or {}).get("name") not in ("pc_file_cambia", "pc_file_leggi"):   # quello che ha fatto ai file lo dice la risposta del PC
-                visti.append(str(f.get("arguments") or ""))
-    tutto = "\n".join(visti).lower()
-    return next((n for n in dict.fromkeys(candidati) if n.lower() not in tutto and n.lower().split()[-1] not in tutto), "")
+            f = c.get("function") or {}
+            di_chi[c.get("id")] = str(f.get("name") or "")
+            if not di_chi[c.get("id")].startswith("pc_file_"):
+                altrove.append(str(f.get("arguments") or ""))
+        if m.get("role") == "tool":
+            (interi if di_chi.get(m.get("tool_call_id"), "").startswith("pc_file_") else altrove).append(str(m.get("content") or ""))
+    altrove = "\n".join(altrove).lower()
+    interi = "\n".join(interi).lower() + altrove
+    c_e = lambda n: n in interi or n.split()[-1] in interi or len(n.rsplit(".", 1)[0]) > 2 and n.rsplit(".", 1)[0] in altrove  # noqa: E731
+    return next((n for n in dict.fromkeys(candidati) if not c_e(n.lower())), "")

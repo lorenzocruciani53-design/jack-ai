@@ -555,8 +555,8 @@ def richiesta(messages: list[dict], tools: list[dict] | None, aperte: list[str] 
         return messages, tools
     domanda = dieta.domanda(messages)
     scelti = scegli(domanda, tools, dieta.gia_in_uso(messages), cartella_sua)
-    # Un allegato della chat non sta sul PC: quello ha il suo strumento.
-    coi_file = "leggi_allegato" not in {dieta._nome(t) for t in tools} and {"pc_file_leggi", "pc_file_cambia"} <= {dieta._nome(t) for t in scelti}
+    # Un allegato della chat non sta sul PC, e i file di un progetto si leggono li': quelli hanno il loro strumento.
+    coi_file = not cartella_sua and not {"leggi_allegato", "leggi_file_progetto"} & {dieta._nome(t) for t in tools} and {"pc_file_leggi", "pc_file_cambia"} <= {dieta._nome(t) for t in scelti}
     return _con_le_finestre([{**messages[0], "content": istruzioni(messages[0]["content"], domanda)}, *messages[1:]], list(aperte), coi_file), scelti
 
 

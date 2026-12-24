@@ -50,7 +50,9 @@ for chiesto, file, nuovo in (
     q = D.quale(chiesto)
     ver(q and q["file"] == file and q["nuovo"] == nuovo, f"«{chiesto[:70]}»", q)
 for chiesto in ("Traduci a.txt e b.txt", "Traduci in inglese «Buongiorno a tutti» e salvalo in saluti.txt", "Crea un file note.txt con dentro la traduzione di «Good morning»", "Stampa contratto.pdf",
-                "Scarica https://verdolini.it/guida.pdf e riassumila", "Scrivi a mario@verdolini.txt", "Traduci in inglese il testo che ho nel Blocco note", "Come si traduce un file .txt?", "Leggi le mail", "", None):
+                "Scarica https://verdolini.it/guida.pdf e riassumila", "Scrivi a mario@verdolini.txt", "Traduci in inglese il testo che ho nel Blocco note", "Come si traduce un file .txt?", "Leggi le mail", "", None,
+                "Traduci questa frase in inglese: il file relazione.pdf è pronto", "Traduci «Ti mando relazione.pdf domani» in inglese", "Correggi il nome del file fattua.pdf in fattura.pdf", "What is requirements.txt?",
+                "Leggi robots.txt di verdolini.it"):
     ver(D.quale(chiesto) is None, f"non e' un lavoro su un file solo: «{str(chiesto)[:60]}»", D.quale(chiesto))
 
 # ---- le chiamate pronte, insieme alla richiesta
@@ -58,6 +60,7 @@ r = D.pronte(WELCOME)
 ver('{"azione": "leggi", "file": ["Download/welcome.txt"]}' in r and '"file": ["Desktop/benvenuto.txt"]' in r and "L'originale resta" in r, "traduci e salva: le due chiamate, gia' scritte", r)
 ver('{"azione": "scrivi", "file": ["Documenti/diario.txt"], "in_fondo": true, "testo": "24 dicembre: chiamato l\'idraulico"}' in D.pronte(DIARIO), "la riga in fondo: una chiamata sola", D.pronte(DIARIO))
 ver("«sostituisci»: true" in D.pronte("Riscrivi meglio il testo di annuncio.txt e sostituiscilo") and "L'originale resta" not in D.pronte("Riscrivi meglio il testo di annuncio.txt e sostituiscilo"), "al posto di quello: lo dice")
+ver(D.pronte("Nel file diario.txt, sotto «Dicembre», aggiungi la riga che ti ho detto") == "" and D.pronte("In diario.txt aggiungi dopo «Dicembre» una riga") == "", "«sotto «Dicembre»» non e' la riga da aggiungere")
 ver(D.pronte("Apri la calcolatrice") == "" and D.pronte("Aggiungi «latte» alla lista della spesa") == "", "per tutto il resto niente")
 TUTTI = [{"type": "function", "function": {"name": n, "description": n, "parameters": {"type": "object", "properties": {}}}} for n in
          ("pc_apri", "pc_elementi", "pc_file_leggi", "pc_file_cambia", "pc_scrivi_testo", "ricerca_web", "crea_file", "a", "b", "c", "d", "e", "f", "g", "h")]
@@ -65,6 +68,7 @@ partita = lambda chiesto, tools=TUTTI, aperte=(): lavoro_pc.richiesta([{"role": 
 ver("(Dall'app, non dall'utente: si fa cosi'" in partita(WELCOME) and partita(WELCOME).startswith(WELCOME), "viaggiano in fondo alla domanda", partita(WELCOME))
 ver("erano aperte" in partita(WELCOME, aperte=["Posta"]) and "Dall'app" in partita(WELCOME, aperte=["Posta"]) and "erano aperte" not in partita(WELCOME), "insieme alle finestre aperte, se ce ne sono")
 ver(partita("Apri la calcolatrice") == "Apri la calcolatrice", "le altre domande partono com'erano")
+ver("Dall'app" not in lavoro_pc.richiesta([{"role": "system", "content": "Sei Jack."}, {"role": "user", "content": WELCOME}], TUTTI, [], True)[0][-1]["content"], "in una cartella scelta per la sessione no: i file sono quelli")
 ver("Dall'app" not in partita(WELCOME, [*TUTTI, {"type": "function", "function": {"name": "leggi_allegato", "description": "", "parameters": {"type": "object", "properties": {}}}}]), "un allegato della chat non sta sul PC")
 
 # ---- il dato messo nel posto sbagliato
@@ -124,6 +128,10 @@ nota = fine_lavoro.manca(s, "Fatto: le ho spostate, e ho creato anche elenco-fat
 ver("«elenco-fatture.txt»" in nota and "non l'hai mai creato" in nota, "un file che non ha fatto nessuno non si racconta", nota)
 ver("Attenzione: «elenco-fatture.txt» non l'ho creato" in fine_lavoro.la_verita(s, "Ho creato anche elenco-fatture.txt con i totali."), "e se insiste si dice")
 ver(fine_lavoro.manca(s, "Fatto: ho spostato a.pdf, b.pdf e c.pdf. Vuoi che crei elenco.txt coi totali?") == "" and not D.mai_nato(s, "Ho spostato a.pdf. Se vuoi creo elenco.txt.", s["chiesto"]), "quelli veri si', e proporne uno nuovo pure")
+ver(fine_lavoro.manca(stato("Riassumi README.md", luogo_pc={"pc": "a", "tipo": "cartella"}), "Spiega come si avvia.") == "" and fine_lavoro.manca(stato("Riassumi README.md", progetto_codice="p1"), "Spiega come si avvia.") == "", "nei progetti non si mette in mezzo")
+s = stato("Crea la cartella Relazioni e salvaci il documento che ho aperto in Word", [("pc_file_cambia", {"azione": "crea_cartella", "file": ["Documenti/Relazioni"]}, "PC1: Creata Documenti/Relazioni."),
+                                                                                      ("pc_scrivi_testo", {"nome": "Nome file", "testo": "Documenti/Relazioni/bilancio finale"}, "Scritto.")], file_provati=[(True, "x")])
+ver(D.mai_nato(s, "Ho salvato «bilancio finale.docx» nella cartella Relazioni.", s["chiesto"]) == "" and D.mai_nato(s, "Ho salvato anche conti.xlsx.", s["chiesto"]) == "conti.xlsx", "salvato da Word, che ci mette il tipo da solo: e' vero")
 ver(D.mai_nato(stato("Ciao"), "Ho creato nota.txt", "Ciao") == "", "chi non ha toccato i file non passa di qui")
 
 
