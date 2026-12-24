@@ -58,16 +58,19 @@ def pagina_che_non_ce(titolo: str = "", sito: str = "", forse: bool = True) -> H
     return HTMLResponse(testo, status_code=404, headers={"Cache-Control": "no-cache", "X-Robots-Tag": "noindex"})
 
 
-def pagina_piccola(titolo: str, corpo: str) -> HTMLResponse:
-    """Una pagina di passaggio che si apre in Chrome e non nell'app (il ritorno da Google, il codice di un collegamento), con lo stile
-    di quelle di accesso (accesso.css). titolo e corpo sono HTML: quello che viene da fuori va ripulito prima."""
+def pagina_piccola(titolo: str, corpo: str, stato: int = 200, con: str = "") -> HTMLResponse:
+    """Una pagina di passaggio che si apre in Chrome e non nell'app (il ritorno da Google, il codice di un collegamento, Alexa), con lo
+    stile di quelle di accesso (accesso.css). titolo e corpo sono HTML: quello che viene da fuori va ripulito prima. con: il segno
+    dell'app che si collega (/static/connettori/…), accanto a quello di Jack."""
+    logo = '<img class="a-logo" src="/static/icons/jack-apple-180.png" alt="">'
+    if con:
+        logo = f'<div class="a-coppia"><img src="{con}" alt="">{logo}</div>'
     return HTMLResponse(versiona_asset(
         '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
         '<title>Jack</title><meta name="robots" content="noindex"><link rel="icon" type="image/png" href="/static/icons/jack-favicon.png">'
         '<link rel="stylesheet" href="/static/font/inter.css"><link rel="stylesheet" href="/static/accesso.css"><script src="/static/aspetto.js"></script></head>'
         '<body class="pagina-accesso"><div class="a-pagina"><main class="a-colonna"><div class="a-scheda">'
-        f'<img class="a-logo" src="/static/icons/jack-apple-180.png" alt=""><h1>{titolo}</h1>{corpo}</div></main></div></body></html>'),
-        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+        f'{logo}<h1>{titolo}</h1>{corpo}</div></main></div></body></html>'), status_code=stato, headers=_PAGINA_PROTETTA)
 
 
 def versiona_asset(html: str) -> str:

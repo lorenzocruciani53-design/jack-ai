@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import time
 from urllib.parse import urlencode
@@ -10,13 +11,13 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from . import accesso_esterno, alexa, auth, conferme, config, sono_io, users
 from .rotte_accesso import _controlla_password
-from .web_comune import _PAGINA_PROTETTA, _indirizzo_client, _require_user
+from .web_comune import _indirizzo_client, _require_user, pagina_piccola
 
 router = APIRouter()
 
 
 def _pagina_alexa(errore: str, stato: int = 400) -> HTMLResponse:
-    return HTMLResponse(alexa.pagina_consenso("", "", "", "", errore), status_code=stato, headers=_PAGINA_PROTETTA)
+    return pagina_piccola("Non collegato", f'<p class="a-sotto">{html.escape(errore)}</p>', stato)
 
 
 def _rientra_con(user: str) -> str:
@@ -30,8 +31,8 @@ async def _consenso(request: Request, user: str, redirect_uri: str, state: str, 
     restava una pagina senza niente da toccare, e dall'app Alexa si ricominciava da capo."""
     vecchio = not auth.entrato_da_poco(request)
     rientra = await asyncio.to_thread(_rientra_con, user) if vecchio else ""
-    risposta = HTMLResponse(alexa.pagina_consenso(user, user, redirect_uri, state, password=vecchio, sbagliata=sbagliata, rientra=rientra),
-                            status_code=stato, headers=_PAGINA_PROTETTA)
+    risposta = pagina_piccola("Collegare Alexa a Jack?", alexa.modulo_consenso(user, redirect_uri, state, vecchio, sbagliata, rientra),
+                              stato, con="/static/connettori/alexa.svg")
     if rientra:
         _torna_qui(risposta, urlencode({"client_id": config.ALEXA_CLIENT_ID, "redirect_uri": redirect_uri, "state": state,
                                         "response_type": "code"}))

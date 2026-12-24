@@ -119,12 +119,11 @@ def ritorno_valido(indirizzo: str) -> bool:
 def controlla_richiesta(client_id: str, redirect_uri: str, response_type: str) -> None:
     if not attivo():
         raise ErroreAlexa("Alexa non è ancora attiva su Jack.")
-    if not hmac.compare_digest(client_id or "", config.ALEXA_CLIENT_ID):
-        raise ErroreAlexa("Richiesta di collegamento non valida (client).")
-    if response_type != "code":
-        raise ErroreAlexa("Richiesta di collegamento non valida (tipo).")
-    if not ritorno_valido(redirect_uri):
-        raise ErroreAlexa("Richiesta di collegamento non valida (indirizzo di ritorno).")
+    sbagliato = ("client" if not hmac.compare_digest(client_id or "", config.ALEXA_CLIENT_ID) else "tipo" if response_type != "code"
+                 else "indirizzo di ritorno" if not ritorno_valido(redirect_uri) else "")
+    if sbagliato:  # a chi collega non dice niente: serve a chi sistema la skill
+        print(f"[alexa] collegamento rifiutato: {sbagliato}", flush=True)
+        raise ErroreAlexa("Questo link non è valido: ricomincia dall'app Alexa.")
 
 
 def ricorda_richiesta(query: str) -> str:
@@ -259,55 +258,29 @@ def chi_e(gettone: str) -> str:
     return d["u"]
 
 
-def pagina_consenso(username: str, nome: str, redirect_uri: str, state: str, errore: str = "", password: bool = False,
-                    sbagliata: str = "", rientra: str = "") -> str:
-    """«Collegare Alexa a Jack?» con Consenti e Annulla. password: chi e' dentro da un pezzo riscrive la sua (da li' in poi si
-    legge e si usa Jack a voce, senza piu' entrare); rientra: chi non ne ha una rientra con Google o Apple («google», «apple»);
-    sbagliata: perche' non si puo' ancora (la password scritta, un dispositivo da confermare)."""
+def modulo_consenso(username: str, redirect_uri: str, state: str, password: bool = False, sbagliata: str = "", rientra: str = "") -> str:
+    """Quello che c'e' sotto «Collegare Alexa a Jack?», con Consenti e Annulla (la pagina intorno e' web_comune.pagina_piccola).
+    password: chi e' dentro da un pezzo riscrive la sua (da li' in poi si legge e si usa Jack a voce, senza piu' entrare); rientra: chi
+    non ne ha una rientra con Google o Apple («google», «apple»); sbagliata: perche' non si puo' ancora (la password scritta, un
+    dispositivo da confermare)."""
     e = lambda t: html.escape(t or "", quote=True)  # noqa: E731
-    campo = ('<label>Scrivi la password di Jack<input type="password" name="password" autocomplete="current-password" '
-             'maxlength="200" autofocus></label>') if password else ""
-    campo += f'<p class="errore" role="alert">{e(sbagliata)}</p>' if sbagliata else ""
-    avanti = '<button class="btn" name="scelta" value="si" type="submit">Consenti</button>'
+    campo = ('<label class="a-campo"><span>Scrivi la password di Jack</span><input type="password" name="password" '
+             'autocomplete="current-password" maxlength="200" autofocus></label>') if password else ""
+    avanti = '<button class="a-primario" name="scelta" value="si" type="submit">Consenti</button>'
     if rientra:  # /auth/… riporta qui (COOKIE_DOPO)
-        campo = "<p>Sei entrato da un po': per collegare Alexa rientra un attimo.</p>"
-        avanti = f'<a class="btn" href="/auth/{e(rientra)}">Continua con {e(rientra.capitalize())}</a>'
-    if errore:
-        corpo = f'<h1>Non collegato</h1><p>{e(errore)}</p>'
-    else:
-        corpo = (
-            '<div class="icone"><img src="/static/connettori/alexa.svg" alt="" width="56" height="56">'
-            '<span aria-hidden="true">⇄</span><img src="/static/icons/jack-192.png" alt="" width="56" height="56"></div>'
-            '<h1>Collegare Alexa a Jack?</h1>'
-            f'<p>Account: <b>{e(nome)}</b></p>'
-            '<ul><li>Parli con Jack dai tuoi Echo: «Alexa, apri Jack»</li>'
-            '<li>Jack usa le app che hai collegato (mail, impegni, cose da fare)</li>'
+        campo = '<p class="a-nota">È passato un po\' di tempo: per collegare Alexa rientra un attimo.</p>'
+        avanti = f'<a class="a-primario" href="/auth/{e(rientra)}">Continua con {e(rientra.capitalize())}</a>'
+    return (f'<p class="a-sotto">Con l\'account <strong>{e(username)}</strong></p>'
+            '<ul class="a-elenco"><li>Parli con Jack dai tuoi Echo: «Alexa,&nbsp;apri&nbsp;Jack»</li>'
+            '<li>Jack usa le app che hai collegato: mail, impegni, cose da fare</li>'
             '<li>Le conversazioni restano nella chat «Alexa»</li></ul>'
-            '<form method="post" action="/alexa/collega">'
+            '<form class="a-modulo" method="post" action="/alexa/collega">'
             f'<input type="hidden" name="redirect_uri" value="{e(redirect_uri)}">'
             f'<input type="hidden" name="state" value="{e(state)}">'
-            f'<input type="hidden" name="firma" value="{e(modulo(username, redirect_uri, state))}">{campo}{avanti}'
-            '<button class="btn secondario" name="scelta" value="no" type="submit">Annulla</button></form>'
-            '<p class="nota">Puoi scollegare quando vuoi in Impostazioni › Connettori.</p>')
-    return ('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,'
-            'initial-scale=1"><title>Collega Alexa · Jack</title><meta name="robots" content="noindex"><style>'
-            'body{font-family:system-ui,sans-serif;background:#f7f7f8;color:#1f2328;margin:0;display:grid;place-items:center;'
-            'min-height:100vh;padding:24px;box-sizing:border-box}main{max-width:380px;width:100%;text-align:center}'
-            '.icone{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:18px;color:#8a8f98;'
-            'font-size:20px}.icone img{border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}'
-            'h1{font-size:22px;margin:0 0 10px}p{line-height:1.5;color:#4b5058;margin:0 0 14px}'
-            'ul{text-align:left;color:#4b5058;line-height:1.5;padding-left:20px;margin:0 0 22px}li{margin:4px 0}'
-            '.btn{display:block;width:100%;background:#1f2328;color:#fff;border:0;padding:13px 22px;border-radius:999px;'
-            'box-sizing:border-box;text-decoration:none;'
-            'font:600 16px system-ui,sans-serif;cursor:pointer;margin-top:10px}.btn.secondario{background:transparent;'
-            'color:#1f2328;box-shadow:inset 0 0 0 1px #d0d3d9}.nota{font-size:13px;margin-top:20px}'
-            'label{display:block;text-align:left;font-size:14px;color:#4b5058}label input{display:block;width:100%;'
-            'box-sizing:border-box;margin-top:6px;padding:12px 14px;border:1px solid #d0d3d9;border-radius:12px;'
-            'font:16px system-ui,sans-serif;background:#fff;color:#1f2328}.errore{color:#c0362c;font-size:14px;margin:8px 0 0}'
-            '@media(prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}p,ul,label{color:#a9adb5}'
-            'label input{background:#1f2024;color:#eceef1;border-color:#3a3d44}.errore{color:#ff9a90}'
-            '.btn{background:#eceef1;color:#16171a}.btn.secondario{background:transparent;color:#eceef1;'
-            'box-shadow:inset 0 0 0 1px #3a3d44}}</style></head><body><main>' + corpo + '</main></body></html>')
+            f'<input type="hidden" name="firma" value="{e(modulo(username, redirect_uri, state))}">'
+            + (f'<p class="a-avviso" role="alert">{e(sbagliata)}</p>' if sbagliata else "") + campo + avanti +
+            '<button class="a-secondario" name="scelta" value="no" type="submit">Annulla</button></form>'
+            '<p class="a-nota">Vale per chiunque parli ai tuoi Echo. Puoi scollegare quando vuoi in Impostazioni › Connettori.</p>')
 
 
 # ------------------------------------------------------------------ firma delle richieste di Amazon
