@@ -204,6 +204,11 @@ for f in ("rendi più formale questo messaggio: paga entro il 30 o vado dall'avv
     chk(f"se la vuole resta: {f}", M(f, MINACCIA) == MINACCIA, M(f, MINACCIA))
 for r in ("```testo\nBuongiorno avvocato, se può mi chiami domani per la pratica di mia madre. Grazie.\n```", "```testo\nIeri sera sono stato costretto a chiamare i vigili, mi dispiace. Vi chiedo di abbassare la musica.\n```", "```testo\nTi denuncio.\n```"):
     chk(f"non è una minaccia, o resterebbe vuoto: {r[9:50]}", M(GENTILE, r) == r, M(GENTILE, r))
+for f in ("mail alla professoressa di matematica di mia figlia per chiedere un colloquio la prossima settimana", "email al capo: non ho tempo per il turno di sabato", "messaggio a un cliente che non paga", "lettera al condominio per il rumore", "mail al corriere: il pacco non è arrivato",
+          "una mail per chiedere perché non mi è arrivato il rimborso"):
+    chk(f"una mail a qualcuno si scrive: {f}", campi.campo(f, []) == (campi.TESTO, 2), campi.campo(f, []))
+for f in ("mail al comune mandata ieri, non rispondono", "messaggio a un numero che non ho in rubrica", "sms dal corriere: paga 2 euro", "mail che non arrivano su outlook", "lettera a mano o al computer?"):
+    chk(f"questa no: {f}", campi.campo(f, [])[1] < 2 or campi.campo(f, [])[0] != campi.TESTO, campi.campo(f, []))
 for r, giusta in (("```Oggetto: Richiesta disdetta\n\nBuongiorno,\nvorrei disdire.\n\nGrazie.```", "```testo\nOggetto: Richiesta disdetta\n\nBuongiorno,\nvorrei disdire.\n\nGrazie.\n```"), ("```testo Ciao Marco, ci vediamo alle 8.```", "```testo\nCiao Marco, ci vediamo alle 8.\n```"),
                   ("Ecco:\n\n```python\nprint(1)```", "Ecco:\n\n```python\nprint(1)\n```")):
     chk(f"il segno del riquadro va a capo: {r[:30]!r}", S(r) == giusta, S(r))

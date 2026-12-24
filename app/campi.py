@@ -201,6 +201,7 @@ _MEZZI = r"(?:traghett[oi]|tren[oi]|aere[oi]|vol[oi]|autobus|pullman|corrier[ae]
 _IO_SCELGO = (r"(?:aspett|vad|prend|compr|dic|facci|lasci|rest|port|mett|scelg|teng|cambi|accett|rifiut|pag|chiam|scriv|part|rimand|vend|affitt|prov|moll|"
               r"insist|invent|rinunci|torn|st|firm|regal|butt|cerc|chied)o")
 
+_GIA_MANDATA = r"(?!(?: (?!(?:per|perche|che|non|dove|se)\b)\w+){0,4} (?:mandat|inviat|spedit|ricevut|arrivat|scritt)[aoei]\b)"   # «mail al comune mandata ieri»: non e' da scrivere
 _REGOLE_TESTO: list[tuple[str, int, str]] = [
     # --- traduzione
     (TRADUZIONE, 9, r"\b(?:traduc\w+|traduzion\w+|tradurr\w+|translat\w+|ubersetz\w+|tradui\w+|traduisez)\b"),
@@ -259,7 +260,7 @@ _REGOLE_TESTO: list[tuple[str, int, str]] = [
     (TESTO, 9, r"\bqualcosa da (?:mandare|scrivere|dire|leggere|postare|pubblicare)\b"),
     (TESTO, 7, r"\b(?:aiutami a (?:scriver\w+|risponder\w+|dir\w+)|aiuto a scrivere|parole giuste|due righe|qualche riga|mi serve (?:il|un|una|qualcosa da) (?:messaggio|testo|frase|mandare|scrivere|dire|mail|email|lettera|discorso))\b"),
     (TESTO, 6, rf"^(?:un[ao']? |una |delle |dei |qualche |mi serve (?:un[ao']? )?|vorrei (?:un[ao']? )?|voglio (?:un[ao']? )?|fammi (?:un[ao']? )?|mi fai (?:un[ao']? )?|crea(?:mi)? (?:un[ao']? )?|inventa(?:mi)? (?:un[ao']? )?|a |an )?(?:bell[ao] |breve |piccol[ao] |short |simpatic[ao] )*{_COSE_DA_SCRIVERE}\b"
-             r"(?! (?:che (?:non|mi|dice|chiede|sembra|arriva)|non|dal|dalla|dallo|dai|dalle|della|dell|stran[oa]|sospett[oa]|arrivat[oa]|ricevut[oa]|da (?!mandare|inviare|scrivere|leggere|mettere|attaccare|appendere|dare|consegnare|spedire|postare))\b)"),
+             rf"{_GIA_MANDATA}(?! a (?:tutti|piu|numeri|un numero|mano)\b)(?! (?:che (?:non|mi|dice|chiede|sembra|arriva)|non|dal|dalla|dallo|dai|dalle|della|dell|stran[oa]|sospett[oa]|arrivat[oa]|ricevut[oa]|da (?!mandare|inviare|scrivere|leggere|mettere|attaccare|appendere|dare|consegnare|spedire|postare))\b)"),
     (TESTO, 6, r"\b(?:frase|testo|messaggio|biglietto|parole|discorso|caption|didascalia|dedica|bio) (?:di |per |da |of |for )"),
     (TESTO, 8, r"\brispondi(?:gli|le)\b|\brispondi\b.{0,20}\b(?:quest\w|sto|sta|messaggio|mail)\b|\b(?:mi|ci) aiut(?:i|eresti|ate) a (?:scriver|risponder|dir)\w*|"
                r"\bsistemal[ao]\b|\bscritt[ao] (?:meglio|male|da un bambino)\b|\bbella copia\b|\b(?:controll|guard|ved|legg|rilegg)\w* .{0,25}\berrori\b|"
@@ -625,8 +626,7 @@ _RE_UN_TESTO_PER = re.compile(
     rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|due |qualche )?{_GENERE_DI_TESTO}[^:]{{1,90}}(?::|\b\d+ (?:parole|caratteri|battute|righe)\b)|"
     rf"{_PRIMA_DI_CHIEDERE}un[ao']? ?{_GENERE_DI_TESTO}[^,]{{1,60}},|"
     # «Mail alla professoressa di matematica per chiedere un colloquio»: a qualcuno, e non una gia' mandata o che non parte.
-    rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|due |qualche )?(?:mail|email|e-mail|lettera|messaggio|messaggino|sms) (?:\w+ )?(?:a|ai|al|alla|allo|agli|alle|all')\b(?! (?:tutti|piu|numeri|un numero|chi non)\b)"
-    r"(?!.*\b(?:(?:mandat|inviat|scritt|spedit|ricevut|arrivat|tornat|rispost)[aoei]|non (?:mi |gli |le |ha |hanno )?(?:part|arriv|funzion|rispo|rispond)\w+|mano|pagamento|tempo|capo)\b)")
+    rf"{_PRIMA_DI_CHIEDERE}(?:un[ao']? ?|due |qualche )?(?:mail|email|e-mail|lettera|messaggio|messaggino|sms) (?:\w+ )?(?:a|ai|al|alla|allo|agli|alle|all')\b(?! (?:tutti|piu|numeri|un numero|chi non|mano|pagamento|tempo|comando)\b){_GIA_MANDATA}")
 
 
 def campo(messaggio: str | None, prima: list[str] | tuple[str, ...] | str = (), allegato: bool = False,
