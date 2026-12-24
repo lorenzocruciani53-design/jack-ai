@@ -25,7 +25,7 @@ from typing import Callable
 
 import httpx
 
-from . import config, neuroni, quote_ai, scelta_ai, testo_interno
+from . import argini, config, neuroni, quote_ai, scelta_ai, testo_interno
 
 DURATA_CACHE_MODELLI = 3600  # secondi
 
@@ -256,7 +256,7 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
     try:
         messaggio = dati["choices"][0]["message"]
         if isinstance(messaggio.get("content"), str):
-            messaggio["content"] = togli_pensieri(messaggio["content"])
+            messaggio["content"] = togli_pensieri(argini.sfoltisci(messaggio["content"]))
             testo_interno.sistema(messaggio, messages, tools,  # uno strumento chiamato scrivendolo nel testo
                                   tagliata=dati["choices"][0].get("finish_reason") == "length")
         if dati["choices"][0].get("finish_reason") == "length":
@@ -273,7 +273,7 @@ async def chiama(provider: Provider, messages: list[dict], model: str, tools: li
 
 def testo_risposta(risultato: dict) -> str:
     try:
-        return togli_pensieri(risultato["choices"][0]["message"].get("content") or "")
+        return togli_pensieri(argini.sfoltisci(risultato["choices"][0]["message"].get("content") or ""))
     except (KeyError, IndexError, TypeError):
         return ""
 

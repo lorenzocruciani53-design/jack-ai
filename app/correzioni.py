@@ -170,7 +170,7 @@ def _come_lo_dice_lei(cambio: Cambio, sue: list[tuple[str, str, str]]) -> tuple[
 
 def _uno_solo(risposta: str) -> str:
     """L'AI ci ripensa e riscrive tutto da capo: resta l'ultima versione, senza il ragionamento in mezzo."""
-    blocchi = list(formato._RE_BLOCCO_INTERO.finditer(risposta))
+    blocchi = list(formato._RE_BLOCCO_INTERO.finditer(risposta, 0, formato.si_chiude(risposta)))
     if len(blocchi) < 2:
         return risposta
     in_mezzo = risposta[blocchi[0].end():blocchi[-1].start()]
@@ -181,7 +181,7 @@ def _uno_solo(risposta: str) -> str:
 
 
 def _elenco(risposta: str, domanda: str) -> str:
-    blocco = formato._RE_BLOCCO_INTERO.search(risposta)
+    blocco = formato._RE_BLOCCO_INTERO.search(risposta, 0, formato.si_chiude(risposta))
     dopo = risposta[blocco.end():] if blocco else ""
     sue = _righe_dell_ai(dopo)
     if not blocco or not sue:
@@ -206,7 +206,8 @@ def _elenco(risposta: str, domanda: str) -> str:
         righe = righe[:RIGHE] + [f"- e altre {len(righe) - RIGHE} correzioni"]
     # Di quello che ha scritto sotto resta solo il resto: un consiglio, un dubbio. Non i titoli, i ripensamenti, il testo ripetuto.
     resto, suoi = [], set(_nudo(corretto).split())
-    for paragrafo in re.split(r"\n\s*\n", formato._RE_BLOCCO_INTERO.sub("", dopo)):
+    fine = formato.si_chiude(dopo)
+    for paragrafo in re.split(r"\n\s*\n", formato._RE_BLOCCO_INTERO.sub("", dopo[:fine]) + dopo[fine:]):
         tenute = [r for r in paragrafo.split("\n") if r.strip() and not formato._RE_CAMBIO.match(r) and not _TITOLO_DELL_ELENCO.match(r)]
         parole = _nudo(" ".join(tenute)).split()
         if tenute and not _RIPENSA.match(tenute[0]) and not (len(parole) > 6 and sum(p in suoi for p in parole) > 0.7 * len(parole)):

@@ -418,6 +418,7 @@ def rifinita(domanda: str, risposta: str) -> str:
 
 
 _RE_CAMBIO = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s++(?P<prima>[^→\n]{1,160}?)\s*+(?:→|[-=]>)\s*+(?P<dopo>[^→\n]{1,160}?)\s*(?:\(.*|[:;]\s.*)?$")
+_RE_CHIUDE = re.compile(r"(?m)^```[ \t]*$")
 _RE_BLOCCO_INTERO = re.compile(r"(?ms)^```(?:testo|text|txt|markdown)?[ \t]*\n(.*?)^```[ \t]*$")
 
 
@@ -425,10 +426,18 @@ _E_CODICE = re.compile(r"(?i)\b(?:codice|python|javascript|java|html|css|sql|que
 _E_CODICE_DENTRO = re.compile(r"(?m)^[ \t]*(?:def |class |import |from \w+ import|function\b|const |let |var |SELECT\b|<\w+|#include)|[{};]\s*$|=>|==|\(\)")
 
 
+def si_chiude(risposta) -> int:
+    """Dove finisce l'ultimo riquadro: dopo non ce n'e' altri da cercare."""
+    fine = 0
+    for m in _RE_CHIUDE.finditer(risposta or ""):
+        fine = m.end()
+    return fine
+
+
 def applica_correzioni(risposta: str, domanda: str) -> str:
     """Facendo l'elenco l'AI trova anche errori che nel testo sopra aveva lasciato («centra → c'entra»): li toglie il programma. Solo i
     casi sicuri: parole di almeno due lettere che nel testo dell'utente c'erano una volta e ci sono ancora, senza quelle giuste."""
-    blocco = _RE_BLOCCO_INTERO.search(risposta or "")
+    blocco = _RE_BLOCCO_INTERO.search(risposta or "", 0, si_chiude(risposta))
     if not blocco:
         return risposta
 
