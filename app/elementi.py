@@ -1065,6 +1065,16 @@ def _nella_pagina(trovati: list[dict], tutti: list[dict]) -> list[dict]:
     return [e for e in trovati if e["y"] > z[3] + 2] or trovati
 
 
+def _un_posto_solo(trovati: list[dict]) -> list[dict]:
+    """Lo stesso punto, detto due volte dal programma: «File name» e' una tendina con dentro il suo campo. Con lo schermo ingrandito i due centri si allontanano, ma il campo resta dentro."""
+    if len(trovati) < 2:
+        return trovati
+    a = trovati[0]
+    vicini = all(abs(e["x"] - a["x"]) + abs(e["y"] - a["y"]) < 12 for e in trovati)
+    dentro = a["t"] == "ComboBox" and a.get("z") and all(e["t"] == "Edit" and e["n"] == a["n"] and e.get("z") and tabelle._dentro(e["z"], a["z"], 2) for e in trovati[1:])
+    return trovati[:1] if vicini or dentro else trovati
+
+
 def _per_nome(letto: dict, nome: str, fila: tuple | None, scrivere: bool) -> list[dict]:
     """Quelli che si chiamano cosi' nella finestra com'e' adesso. Fra piu' d'uno: il campo se si deve scrivere, il pulsante e non la
     scritta che gli sta accanto se si deve cliccare, e dentro una fila quello comparso adesso."""
@@ -1076,8 +1086,7 @@ def _per_nome(letto: dict, nome: str, fila: tuple | None, scrivere: bool) -> lis
         c_erano = {(e["t"], e["n"], e["x"], e["y"]) for e in (fila[2] or {}).get("elementi") or []}
         nuovi = [e for e in trovati if (e["t"], e["n"], e["x"], e["y"]) not in c_erano]
         trovati = nuovi if len(nuovi) == 1 else trovati
-    if len(trovati) > 1 and all(abs(e["x"] - trovati[0]["x"]) + abs(e["y"] - trovati[0]["y"]) < 12 for e in trovati):
-        return trovati[:1]  # lo stesso punto, detto due volte dal programma
+    trovati = _un_posto_solo(trovati)
     if len(trovati) > 1:
         trovati = _nella_pagina(trovati, letto["elementi"])
     accesi = [e for e in trovati if "spento" not in str(e.get("s") or "").split(", ")]
@@ -1140,7 +1149,7 @@ def elemento(numero, nome: str, dati: dict | None = None, serie: str = "", scriv
         trovati = [e for e in letto["elementi"] if e["t"] in ("Button", "SplitButton") and piano(e["n"]) == piano(vero)][:1]
     if nome and not trovati and letto:   # «Stampa» su un computer in inglese e' «Print»
         altri = parole_pc.altre_lingue(nome)
-        trovati = [e for e in letto["elementi"] if e["t"] in TIPI and (e["t"] in _CAMPI) is scrivere and e["t"] != "Text" and not e.get("cornice") and parole_pc.netto(e["n"]) in altri]
+        trovati = _un_posto_solo([e for e in letto["elementi"] if e["t"] in TIPI and (e["t"] in _CAMPI) is scrivere and e["t"] != "Text" and not e.get("cornice") and parole_pc.netto(e["n"]) in altri])
     if len(trovati) == 1 and letto:
         return _acceso(trovati[0], letto)
     if nome and not trovati and letto and letto.get("di_file"):

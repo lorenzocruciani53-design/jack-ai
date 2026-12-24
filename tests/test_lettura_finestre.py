@@ -451,5 +451,22 @@ ver(S("L'obiettivo è completato: **Sabaudia ha 19.341 abitanti**.") == "**Sabau
 ver(S("Done. Lo schermo del PC1 non si spegne più da solo.") == "Fatto. Lo schermo del PC1 non si spegne più da solo." and S("Done. The file is on your desktop.").startswith("Done"), "«Done» in una risposta italiana e' «Fatto»")
 ver(S("```\nObiettivo completato: x\n```") == "```\nObiettivo completato: x\n```", "nel codice non si tocca niente")
 
+def doppio(largo, *altri):   # «File name» di «Salva con nome»: la tendina, e dentro il suo campo col cursore (24/12/2026)
+    tendina, campo = voce("File name:", "ComboBox", v="elenco", x=200 + largo), voce("File name:", "Edit", v="elenco", x=200)
+    tendina["z"], campo["z"], campo["c"] = (100, 580, 300 + 2 * largo, 610), (102, 582, 298, 608), True
+    return {"elementi": [tendina, campo, *altri], "finestra": "Export list"}
+for largo in (9, 24):
+    for nome in ("Nome file", "File name:"):
+        try:
+            e = elementi.elemento(None, nome, doppio(largo), scrivere=True)["t"]
+        except elementi.Tanti as x:
+            e = str(x)
+        ver(e == "ComboBox", f"«{nome}» e' uno solo, anche se il programma lo dice due volte (centri a {largo} punti)", e)
+try:
+    elementi.elemento(None, "File name:", {"elementi": [voce("File name:", "Edit", x=200), voce("File name:", "Edit", x=600)], "finestra": "x"}, scrivere=True)
+    ver(False, "due campi diversi con lo stesso nome restano due")
+except elementi.Tanti:
+    ver(True, "due campi diversi con lo stesso nome restano due")
+
 print("TUTTO OK" if ok else "CI SONO ERRORI")
 sys.exit(0 if ok else 1)
