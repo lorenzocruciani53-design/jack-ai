@@ -13,7 +13,7 @@ import asyncio, pathlib, sys, time, warnings
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 warnings.filterwarnings("ignore")
 from fastapi.testclient import TestClient
-from app import config, email_sender, main, push, quote_ai, sentinella
+from app import config, due_passaggi, email_sender, main, push, quote_ai, sentinella
 
 conti = {"ok": 0, "fail": 0}
 
@@ -266,6 +266,8 @@ def cliente(email):
 
 
 capo, mario = cliente("capo@prova.it"), cliente("mario.rossi@prova.it")
+nome_capo = capo.get("/api/whoami").json()["username"]
+due_passaggi.conferma(nome_capo, due_passaggi._codice(due_passaggi.inizia(nome_capo)[0], int(time.time() // 30)))  # senza, la Gestione non si apre
 ver(mario.get("/api/gestione/controlli").status_code == 403, "utente normale respinto")
 S.azzera()
 S.segnala("ai", "nessun servizio AI libero per rispondere")

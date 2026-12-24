@@ -3,7 +3,7 @@ import os; os.environ.update(SUPABASE_URL="", SUPABASE_KEY="", DATI_LOCALI="", S
                              GOOGLE_CLIENT_ID="", GOOGLE_CLIENT_SECRET="", APPLE_CLIENT_ID="", SECRET_KEY="k",
                              OPENROUTER_API_KEY="", BREVO_API_KEY="", SMTP_HOST="", RESEND_API_KEY="", JACK_PERSONALE="",
                              SUPPORTO_EMAIL="", AMMINISTRATORI="capo@prova.it")  # Niente servizi e dati veri
-import pathlib, sys, warnings
+import pathlib, sys, time, warnings
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 warnings.filterwarnings("ignore")
 from fastapi.testclient import TestClient
@@ -26,6 +26,7 @@ def cliente(email):
 capo, nome_capo = cliente("capo@prova.it")
 mario, nome_mario = cliente("mario.rossi@prova.it")
 ver(capo.get("/api/whoami").json()["amministratore"] and not mario.get("/api/whoami").json()["amministratore"], "chi gestisce e chi no")
+due_passaggi.conferma(nome_capo, due_passaggi._codice(due_passaggi.inizia(nome_capo)[0], int(time.time() // 30)))  # senza, la Gestione non si apre
 
 # --- Solo chi gestisce
 for url in ("/api/gestione/panoramica", "/api/gestione/utenti", f"/api/gestione/utenti/{nome_capo}", "/api/gestione/segnalazioni"):
@@ -71,6 +72,8 @@ ver(capo.post(f"/api/gestione/utenti/{nome_mario}/azione", json={"azione": "riat
     and not users.e_bloccato(users.ottieni_utente(nome_mario)), "riattivato")
 ver(capo.post(f"/api/gestione/utenti/{nome_mario}/azione", json={"azione": "togli-due-passaggi"}).status_code == 400, "due passaggi gia' spenti: lo dice")
 ver(capo.post(f"/api/gestione/utenti/{nome_capo}/azione", json={"azione": "sospendi"}).status_code == 400, "non si sospende da solo")
+ver(capo.post(f"/api/gestione/utenti/{nome_capo}/azione", json={"azione": "togli-due-passaggi"}).status_code == 400 and due_passaggi.attivo(nome_capo),
+    "la sua verifica non se la toglie da qui: dalle impostazioni, con la password e un codice")
 ver(capo.post(f"/api/gestione/utenti/{nome_mario}/azione", json={"azione": "elimina"}).status_code == 400, "azione sconosciuta")
 registro = capo.get(f"/api/gestione/utenti/{nome_mario}").json()["registro"]
 ver([v["azione"] for v in registro][:3] == ["Account riattivato", "Account sospeso", "Mandato il link per una nuova password"]

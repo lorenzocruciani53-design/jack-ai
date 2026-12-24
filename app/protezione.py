@@ -3,7 +3,8 @@ telefono, un passo dopo l'altro. La disegna static/impostazioni.js (guidaProtezi
 
 Compare a chi entra con una password e non ha la verifica in due passaggi. Non a chi si e' iscritto dopo (la password l'ha appena scelta), a chi
 entra solo con Google o Apple, ne' nel Jack che gira sul proprio PC. Si puo' rimandare: chi non ricorda la password, o non ha il telefono
-con se', se no resterebbe fuori da Jack. Torna dopo un giorno, poi dopo tre, poi una volta a settimana; a chi gestisce Jack ogni giorno.
+con se', se no resterebbe fuori da Jack. Torna dopo un giorno, poi dopo tre, poi una volta a settimana; a chi gestisce Jack ogni giorno, e intanto la
+Gestione resta chiusa (prima_della_gestione).
 
 Tra i dati dell'account: _password_dal (da quando vale la password di adesso: chi non ce l'ha usa ancora quella di prima) e _protezione (fino
 a quando e' rimandata, e quante volte).
@@ -39,6 +40,19 @@ def manca(profilo: dict, interni: dict, sessione: dict | None = None) -> dict | 
     if sono_io.aspetta(sessione) and not conferme.serve(profilo["username"]):
         return None
     return {"password": not interni.get("_password_dal")}
+
+
+def prima_della_gestione(username: str) -> dict | None:
+    """Dalla Gestione si arriva agli account di tutti: si apre solo a chi ha la verifica in due passaggi accesa. None: e' accesa (o e' il Jack
+    del proprio PC). Se no, che cosa deve fare la guida, come in manca(), anche se era rimandata; {} se l'account non ha una password, e
+    allora si accende dalle impostazioni. Legge il database: se non risponde solleva, e la Gestione resta chiusa."""
+    if collegamento_pc.locale():
+        return None
+    interni = preferenze.interni(username)
+    if due_passaggi.acceso(interni):
+        return None
+    profilo = users.ottieni_utente(username) or {}
+    return {"password": _di_prima(profilo) and not interni.get("_password_dal")} if users.ha_password(profilo) else {}
 
 
 def rimanda(username: str) -> None:

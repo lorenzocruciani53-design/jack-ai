@@ -2,6 +2,7 @@
 - Si apre da sola, ma non mentre stai scrivendo, non insieme al giro delle novita' e non in un riquadro affiancato.
 - Password nuova, codice via email, quadrato da inquadrare (dal telefono il pulsante), codice, codici di riserva. Sbagliando si resta li'.
 - «Più tardi» la chiude; un tocco fuori no. Se la pagina si ricarica mentre si e' nell'app dei codici, si riprende con la stessa chiave.
+- Chi gestisce Jack la ritrova nella Gestione, che senza la verifica accesa non si apre; finita la guida, si apre da sola.
 Server vero su una porta libera, dati finti, niente servizi veri, e mai gli appunti del computer. Uso: python tests/test_guida_protezione.py"""
 import os
 import pathlib
@@ -199,6 +200,46 @@ async def tutto():
         await s.valuta("document.querySelector('#imp [data-imp-chiudi]').click(); inputEl.value = ''")
         await asyncio.sleep(3.5)
         ver(not await s.valuta(f"!!{GUIDA}"), "accesa intanto dalle Impostazioni: la guida non viene piu'")
+
+        # ---------------------------------------------------------------- la Gestione si apre solo con la verifica accesa
+        os.environ["AMMINISTRATORI"] = "vera, gina"
+        gestione = "document.querySelector('#imp-contenuto')"
+        attiva = f"[...{gestione}.querySelectorAll('button')].find((x) => x.innerText === 'Attiva')"
+        aperta = f"{gestione}.querySelectorAll('.gest-cifra').length > 2"
+        s = await entra(nasce("vera"))
+        await chat(s)
+        await s.finche(GUIDA, 8)
+        await tocca(s, "Più tardi")
+        await s.finche(f"!{GUIDA}", 3)
+        await s.valuta("window.apriImpostazioni('gestione')")
+        ver(await s.finche(attiva, 8) and "La Gestione si apre solo" in await s.valuta(f"{gestione}.innerText") and not await s.valuta(aperta),
+            "chi gestisce Jack e rimanda: la Gestione resta chiusa, e dice perche'", await s.valuta(f"{gestione}.innerText"))
+        await s.valuta(f"{attiva}.click()")
+        ver(await s.finche(GUIDA, 3) and "Proteggi il tuo account" in await testo(s), "«Attiva» apre la guida subito, sopra le impostazioni", await testo(s))
+        await tocca(s, "Più tardi")
+        ver(await s.finche(f"!{GUIDA}", 3) and await s.valuta(f"!!({attiva}) && !({aperta})"), "rimandandola si resta li', chiusa")
+        await s.valuta(f"{attiva}.click()")
+        await s.finche(GUIDA, 3)
+        prima = len(codici)
+        await compila(s, PASSWORD, NUOVA)
+        await s.finche(f"{GUIDA}.querySelector('.imp-codice:not([hidden])')", 8)
+        await compila(s, None, None, codici[-1] if len(codici) > prima else "")
+        await s.finche(f"{GUIDA}.querySelector('.imp-qr')", 10)
+        await compila(s, adesso(await chiave(s)))
+        await s.finche(f"{GUIDA}.querySelectorAll('.imp-riserve li').length === 8", 8)
+        await tocca(s, "Li ho salvati")
+        ver(await s.finche(aperta, 8) and "vera" in await s.valuta(f"{gestione}.innerText") and not await s.valuta(f"!!({attiva})"), "finita la guida, la Gestione si apre da sola",
+            await s.valuta(f"{gestione}.innerText"))
+        ver(not s.errori and not await s.fermati(), "nessun errore nella pagina", (s.errori, await s.fermati()))
+        # chi entra solo con Google non ha una password da cambiare: la accende dalle impostazioni
+        users.registra("gina", "gina@prova.it", None, confermata=True)
+        s = await entra("gina")
+        await chat(s)
+        await s.valuta("window.apriImpostazioni('gestione')")
+        await s.finche(attiva, 8)
+        await s.valuta(f"{attiva}.click()")
+        ver(await s.finche("document.querySelector('#imp-pagina-titolo').innerText === 'Privacy e sicurezza'", 4) and not await s.valuta(f"!!{GUIDA}"), "senza una password «Attiva» porta dove si accende",
+            await s.valuta("document.querySelector('#imp').innerText"))
 
 
 asyncio.run(tutto())

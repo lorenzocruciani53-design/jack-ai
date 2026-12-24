@@ -258,8 +258,16 @@ esiti = [apre(capo, *g) for g in GESTIONE]
 ver(len(GESTIONE) >= 8 and all(r.status_code == 403 and "prima volta" in r.json()["error"] for r in esiti), "da un dispositivo mai visto la Gestione aspetta il si', tutta",
     [(g, r.status_code) for g, r in zip(GESTIONE, esiti)])
 ver(len(mail) == 1 and mail[0]["a"] == "capo@prova.it" and normale.get("/api/whoami").status_code == 200, "una email sola, e non e' stato fatto niente", mail)
-ver(posta.post(mail[0]["link"].removeprefix("https://jack.prova"), data={"scelta": "si"}).status_code == 200
-    and all(apre(capo, *g).status_code == 200 for g in GESTIONE if g[0] == "GET"), "dopo il si' si apre", [apre(capo, *g).status_code for g in GESTIONE if g[0] == "GET"])
+posta.post(mail[0]["link"].removeprefix("https://jack.prova"), data={"scelta": "si"})
+esiti = [apre(capo, *g) for g in GESTIONE]
+ver(all(r.status_code == 403 and "verifica in due passaggi" in r.json()["error"] and "proteggi" in r.json() for r in esiti) and normale.get("/api/whoami").status_code == 200,
+    "dopo il si' serve la verifica in due passaggi accesa: senza, resta chiusa tutta, e non e' stato fatto niente", [(g, r.status_code, r.text[:90]) for g, r in zip(GESTIONE, esiti)])
+accendi = lambda chi: due_passaggi.conferma(chi, due_passaggi._codice(due_passaggi.inizia(chi)[0], int(time.time() // 30)))  # noqa: E731
+accendi("capo")
+esiti = [apre(capo, *g).status_code for g in GESTIONE if g[0] == "GET"]
+ver(set(esiti) == {200}, "accesa, si apre", esiti)
+due_passaggi.spegni("capo")
+ver(apre(capo, "GET", "/api/gestione/utenti").status_code == 403, "spenta, si richiude")
 mail.clear()
 ver(all(apre(c, *g).json()["error"] == "Solo per chi gestisce Jack." for c in (normale, ladro) for g in GESTIONE) and not mail, "agli altri resta chiusa come prima, senza email", mail)
 senza, di_casa = entra("reggente"), browser()
@@ -272,6 +280,7 @@ r = [senza.post("/api/cambia-password", json={"attuale": "password-123", "nuova"
 ver([x.status_code for x in r] == [403, 403] and users.verifica_password("reggente", "password-123") and senza.get("/api/gestione/utenti").status_code == 403,
     "...e nemmeno cambia la password o elimina l'account: senza un codice via email, quel dispositivo resta da confermare", [x.text for x in r])
 conferme_mandate = []
+accendi("reggente")
 
 
 async def manda_conferma(richiesta, chi, email, **k):

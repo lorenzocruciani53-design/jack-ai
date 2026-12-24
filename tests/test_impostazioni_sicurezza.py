@@ -192,6 +192,7 @@ async def tutto():
         await apri("gestione")
         testo = "document.querySelector('#imp').innerText"
         ver(await s.finche(f"{testo}.includes('È la prima volta')", 8) and await s.valuta(f"{testo}.split('È la prima volta').length") == 2, "Gestione: il motivo si legge, una volta sola", await s.valuta(testo))
+        due_passaggi.conferma("capo", due_passaggi._codice(due_passaggi.inizia("capo")[0], int(time.time() // 30)))  # senza, la Gestione non si apre
         preferenze.aggiorna_interni("capo", lambda d: d.update(_confermati=["mai-visto"]))
         await s.valuta("[...document.querySelectorAll('#imp button')].find((x) => x.innerText === 'Riprova').click()")
         ver(await s.finche("document.querySelectorAll('#imp .gest-cifra').length > 2 && document.querySelector('#imp .gest-utenti').innerText.includes('lia')", 8), "dopo il si' basta «Riprova»", await s.valuta(testo))

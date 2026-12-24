@@ -1984,10 +1984,13 @@
 
   // La guida che protegge l'account (app/protezione.py): chi ha un account da prima, aprendo Jack, mette una password nuova e accende il codice
   // dal telefono, un passo dopo l'altro. Mai mentre scrivi, parli o Jack risponde. «Più tardi»: quando torna lo decide il server.
-  function guidaProtezione() {
-    const manca = statoAccount.proteggi;
-    if (!manca) return;
-    if (window.jackOccupato?.()) return void setTimeout(guidaProtezione, 1500);
+  function proponiGuida() {
+    if (!statoAccount.proteggi) return;
+    if (window.jackOccupato?.()) return void setTimeout(proponiGuida, 1500);
+    guidaProtezione(statoAccount.proteggi);
+  }
+  // manca: che cosa resta da fare. poi: che cosa si fa quando e' finita (la Gestione, che senza non si apre).
+  function guidaProtezione(manca, poi) {
     statoAccount.proteggi = null;
     const TELEFONO = "Un codice dal telefono";
     const PERCHE = "Per entrare, oltre alla password, servirà un codice che leggi sul telefono. Così chi scopre la password resta fuori.";
@@ -2018,7 +2021,7 @@
           const x = await chiama("/api/due-passaggi/conferma", { json: { codice: campi.at(-1).input.value } });
           if (!x.ok) return x.errore;
           fatti++;
-          mostra("Codici di riserva", elencoRiserve(x.dati.recuperi, () => { chiudi(); avviso("Fatto: ora il tuo account è più protetto.", 6000); }));
+          mostra("Codici di riserva", elencoRiserve(x.dati.recuperi, () => { chiudi(); avviso("Fatto: ora il tuo account è più protetto.", 6000); poi?.(); }));
           return null;
         } }, piuTardi));
       return null;
@@ -2048,7 +2051,7 @@
         } }, piuTardi));
     } else codiceDalTelefono();
   }
-  window.addEventListener("jack-account", () => setTimeout(guidaProtezione, 700), { once: true });
+  window.addEventListener("jack-account", () => setTimeout(proponiGuida, 700), { once: true });
 
   function gruppoDispositivi(viva) {
     const corpo = h("div", {}, ui.caricamento());
@@ -3277,8 +3280,13 @@
     // ---- numeri e stato del server
     chiama("/api/gestione/panoramica").then((r) => {
       if (!viva()) return;
+      const riapri = () => viva() && mostra("gestione", false, true);
+      // Serve la verifica in due passaggi: la accende la guida di quando si apre Jack; senza una password si fa dalle impostazioni.
+      const manca = r.stato === 403 && r.dati?.proteggi;
+      if (manca) return el.replaceChildren(ui.gruppo("", [ui.riga("Proteggi il tuo account", r.errore,
+        ui.bottone("Attiva", () => ("password" in manca ? guidaProtezione(manca, riapri) : mostra("privacy", true)), "primario"))]));
       // Da un dispositivo nuovo serve prima il «Sì, sono io» dell'email: si legge una volta sola, non in ogni riquadro.
-      if (r.stato === 403) return el.replaceChildren(nota(r.errore), ui.bottone("Riprova", () => { el.replaceChildren(); sezioneGestione(el, viva); }));
+      if (r.stato === 403) return el.replaceChildren(nota(r.errore), ui.bottone("Riprova", riapri));
       if (!r.ok) { numeri.replaceChildren(nota(r.errore)); servizi.replaceChildren(); return; }
       const n = r.dati.numeri;
       const cifra = (v, t) => h("div", { class: "gest-cifra" }, h("b", {}, v ?? "—"), h("span", {}, t));
@@ -3382,7 +3390,7 @@
           `Arriva a ${u.email} e vale un'ora: con quello sceglie una password nuova.`, "Manda", "primario")),
         !io && ui.bottone("Esci da tutti i dispositivi", () => chiediAzione(u, "esci-ovunque", `Scollegare ${u.username}?`,
           "Esce da ogni telefono e computer: dovrà rientrare. Utile se ha perso un dispositivo.", "Scollega", "pericolo")),
-        u.due_passaggi && ui.bottone("Togli la verifica in due passaggi", () => chiediAzione(u, "togli-due-passaggi", "Togliere la verifica in due passaggi?",
+        !io && u.due_passaggi && ui.bottone("Togli la verifica in due passaggi", () => chiediAzione(u, "togli-due-passaggi", "Togliere la verifica in due passaggi?",
           "Solo se hai verificato che è davvero lui (per esempio risponde dalla sua email) e ha perso l'app dei codici.", "Togli", "pericolo")),
         u.sospeso
           ? ui.bottone("Riattiva l'account", () => chiediAzione(u, "riattiva", `Riattivare ${u.username}?`, "Potrà entrare di nuovo.", "Riattiva", "primario"))
