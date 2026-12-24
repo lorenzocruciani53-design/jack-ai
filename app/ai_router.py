@@ -2687,8 +2687,10 @@ def _da_rileggere(stato: dict, content: str) -> dict | None:
     """Quello che serve a chi rilegge questa risposta, o None se non va riletta: chat col PIN o con posta e documenti (chi rilegge puo' usare i testi per
     addestrare), azioni, allegati, voce, altre lingue, chi sta male, e le risposte di un'AI piu' brava di chi rileggerebbe."""
     prefs, chiesto = stato.get("prefs") or {}, stato.get("chiesto")
-    if not isinstance(chiesto, str) or not (stato.get("campo") in _SI_RILEGGE or stato.get("campo") == campi.CHIACCHIERA and "?" in chiesto and len(chiesto) >= 40):
-        return None   # una domanda vera puo' finire tra le chiacchiere: «ciao, volevo sapere se…?»
+    # Una domanda vera puo' finire tra le chiacchiere («ciao, volevo sapere se…?») o tra i testi, quando il campo e' solo un'ipotesi (sicuro 0: «che documenti devo avere in macchina»).
+    if not isinstance(chiesto, str) or not (stato.get("campo") in _SI_RILEGGE or stato.get("campo") == campi.CHIACCHIERA and "?" in chiesto and len(chiesto) >= 40
+                                            or stato.get("campo") in (campi.TESTO, campi.RIASSUNTO, campi.TRADUZIONE) and stato.get("campo_sicuro") == 0):
+        return None
     if (not stato.get("normale") or not isinstance(stato.get("user_message"), str)
             or stato.get("vicino") or stato.get("con_allegati") or stato.get("conv_protetta") or stato.get("riservato") or _RISERVATO.get()
             or stato["media"] or stato.get("in_fondo") or "```quiz" in content
@@ -3246,7 +3248,7 @@ async def chat_completion(
         "user_message": user_message, "username": username, "prefs": prefs,
         "conv_id": conv_id_corrente, "chi": chi,
         "quaderno": ragionamento.Quaderno(user_message), "profonda": profonda, "indipendente": indipendente, "prima_in_chat": prima_in_chat, "dal_manuale": dal_manuale, "vicino": vicino,
-        "campo": campo, "dillo": dillo, "accanto": certi, "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
+        "campo": campo, "campo_sicuro": sicuro, "dillo": dillo, "accanto": certi, "sa_di_lui": sa_di_lui[:1500] if prefs["memoria"] else "", "con_allegati": domanda is not None or _ha_allegati(history, user_message),
         "conv_protetta": conv_protetta, "privata": privata,
         "vocale": vocale,
         "progetto_codice": progetto_codice,
