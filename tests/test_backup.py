@@ -41,7 +41,7 @@ with TestClient(main.app) as c2:  # con l'avvio dell'app: il ciclo gira davvero 
     r = c2.patch("/api/preferenze", json={"backup_settimanale": True})
     chk("si accende", r.status_code == 200 and r.json()["preferenze"]["backup_settimanale"] is True, r.json())
     for _ in range(50):
-        if mandate: break
+        if mandate and preferenze.interni("elena.prova").get("_backup_inviato"): break   # partita e segnata: spegnendo in mezzo, la seconda partiva subito
         time.sleep(0.1)
 chk("la prima copia parte subito, all'email dell'account", len(mandate) == 1 and mandate[0][0] == "elena@example.com", mandate)
 nome, dati = mandate[0][2][0]
