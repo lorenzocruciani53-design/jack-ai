@@ -167,6 +167,16 @@ for frase_ in ("scrivilo in modo più educato: Basta con la musica alta, la pros
 for frase_ in ("vorrei un materasso più duro: quale mi consigli?", "rendi il soggiorno più luminoso: che colore metto alle pareti?", "dimmi in modo più semplice: che cos'è il TFR?", "scrivimi una mail gentile per il capo", "correggi: qual'è il problema",
                "ho preso un frullatore su internet, è arrivato sabato: fino a quando posso renderlo?", "vorrei renderla ma il negozio dice di no: come faccio a riavere i soldi?"):
     chk(f"non e' da rifare: {frase_[:45]!r}", not formato.da_riscrivere(frase_) or campi.campo(frase_)[0] != campi.TESTO, campi.campo(frase_))
+for prima_, dopo_ in (("Le schede dicono che la casa vuota non paga.", "La casa vuota non paga."), ("Secondo la scheda, il termine è di 30 giorni.", "Il termine è di 30 giorni."), ("Attenzione: le schede indicano che serve il modulo.", "Attenzione: serve il modulo."),
+                      ("La scheda SIM si toglie così.", "La scheda SIM si toglie così."), ("La scheda tecnica dice che pesa 2 kg.", "La scheda tecnica dice che pesa 2 kg."), ("Il manuale dice che va spenta.", "Il manuale dice che va spenta.")):
+    chk(f"le schede non si nominano: {prima_[:40]!r}", formato.senza_copiature(prima_) == dopo_, formato.senza_copiature(prima_))
+for frase_, vuole_ in (("scrivi al corriere: il pacco è arrivato rotto sabato e dentro c'era un vaso da 60 euro", True), ("scrivi al mio capo: domani non vengo, ho la febbre", True), ("puoi scrivere alla banca che la carta è bloccata", True),
+                       ("scrivi al computer una poesia", False), ("scrivi al plurale: il gatto nero", False), ("scrivi all'inizio del file ciao", False)):
+    chk(f"«scrivi al…»: {frase_[:45]!r}", campi.scrivi_a(frase_) == vuole_ and (not vuole_ or campi.campo(frase_) == (campi.TESTO, 2)), campi.campo(frase_))
+doppio_ = formato.senza_copiature("```testo\nRegalo una sedia.\n```\n\n```suggerimenti\n- Aggiungere le misure\n```scelta: Vuoi altri dettagli?\n- Sì\n- No, va bene così\n```")
+chk("la scelta aperta dentro i suggerimenti sta per conto suo", "- Aggiungere le misure\n```\n\n```scelta\nVuoi altri dettagli?\n- Sì\n- No, va bene così\n```" in doppio_ and doppio_.count("```") == 6, doppio_)
+for frase_ in ("mail all'hotel: arriviamo dopo le 23, ci tengono la stanza?", "messaggio per Luca: passi tu a prendere il pane?"):
+    chk(f"un testo anche con la domanda: {frase_[:35]!r}", campi.campo(frase_) == (campi.TESTO, 2), campi.campo(frase_))
 chk("«accorcialo» rifa' il testo di prima", formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "```testo\nCiao a tutti\n```"}]) and not formato.da_riscrivere("accorcialo", [{"role": "assistant", "content": "Ciao"}]))
 rifare = formato.stampo(campi.TESTO, 2, riscrivere=True)
 chk("il modulo toglie le minacce e tiene i fatti", "minacce" in rifare and "i fatti" in rifare and "```testo" in rifare and len(rifare) < 1150 and "Oggetto" not in rifare)

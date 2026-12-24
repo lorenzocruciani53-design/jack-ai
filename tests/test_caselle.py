@@ -111,9 +111,12 @@ for d, testo, deve in (("c'è un addebito di 89 euro che non riconosco, scrivi a
                        ("scrivi al gestore: la bolletta da 1.240,50 € è sbagliata", "La bolletta di [importo] non corrisponde ai consumi.", "La bolletta di 1.240,50 euro non corrisponde ai consumi."),
                        ("sulla carta c'è un prelievo di 250 euro che non ho fatto io, scrivi alla banca", "contesto l'addebito di [importo] euro effettuato", "contesto l'addebito di 250 euro effettuato"),
                        ("ho preso 60 euro di multa ma il cartello non c'era, scrivi il ricorso", "La sanzione di [importo dovuto] va annullata.", "La sanzione di 60 euro va annullata."),
+                       ("scrivi al corriere: i libri dentro sono rovinati, valevano 45 euro", "Il loro valore era di [importo].", "Il loro valore era di 45 euro."),
                        ("scrivi al capo: prendo 1400 euro e vorrei un aumento", "Chiedo un aumento di [importo] euro.", "Chiedo un aumento di [importo] euro."),
                        ("addebito di 89 euro e poi un addebito di 12 euro, scrivi alla banca", "Contesto l'addebito di [importo].", "Contesto l'addebito di [importo].")):
     chk(f"l'importo: {d[:45]}", caselle.riempi(d, testo) == deve, caselle.riempi(d, testo))
+fatto = caselle.togli("scrivi una lettera al comune", "```testo\nSpett.le Comune,\n\nchiedo il modulo per la tassa rifiuti.\n\nEcco i miei recapiti:\n[contatti]\n\nDistinti saluti,\n[Firma]\n```")
+chk("«ecco i miei recapiti:» senza niente sotto se ne va", "recapiti" not in fatto and "Distinti saluti" in fatto and "tassa rifiuti" in fatto, fatto)
 chk("lo sconto che nessuno ha promesso se ne va", "sconto" not in caselle.scegli(D, VECCHIO, SENZA))
 chk("...ma non al prezzo di perdere il giorno", caselle.scegli(D, VECCHIO, SENZA.replace(" di giovedì 8", "")) == VECCHIO)
 

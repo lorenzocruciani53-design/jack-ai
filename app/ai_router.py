@@ -3247,7 +3247,7 @@ async def chat_completion(
         voce.stato = stato  # il filtro della voce conta anche le azioni fatte adesso
     # Sul PC, in Jack Code e nei lavori lunghi gli strumenti servono quasi tutti, e a voce le istruzioni sono gia' corte.
     _A_DIETA.set(dieta.ACCESA and not (vocale or luogo_pc or progetto_codice or _IN_LAVORO.get() or _MANO.get()))
-    _BASTA_SCRIVERE.set((versi_e_basta or sul_suo and formato.senza_strumenti(chiesto, history) or not (app_collegate or riga_team or chieste) and formato.basta_scriverlo(chiesto, campo, sicuro))
+    _BASTA_SCRIVERE.set((versi_e_basta or sul_suo and formato.senza_strumenti(chiesto, history) or not (app_collegate or riga_team or chieste and not campi.scrivi_a(chiesto)) and formato.basta_scriverlo(chiesto, campo, sicuro))
                         and not _ha_allegati(history, user_message))
     if (normale and in_chat and not vocale and not vicino and domanda is None and campo not in (campi.RIASSUNTO, campi.TRADUZIONE, campi.CODICE)
             and rime.semplice(chiesto) and not _claude_veloce_per_chi_paga()):

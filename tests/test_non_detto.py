@@ -39,6 +39,18 @@ for chiesto, scritto, atteso in (
 ver("la scadenza calcolata dal programma tiene l'anno", "2027" in N.a_posto("disdetta da fine giugno", "Vale dal 30 giugno 2027.", "[Nota: 30 giugno 2027]", OGGI))
 ver("se Jack sa gia' chi e', resta", "la mamma" in N.a_posto("mail alla maestra per mia figlia Lia", "sono la mamma di Lia", "", OGGI, "È la mamma di Lia, vive a Pisa"))
 
+# «Sono proprietario» e «Saluto,» (24/12/2026)
+for chiesto, scritto, atteso in (
+        ("scrivi al comune che non voglio pagare la tassa rifiuti sulla casa vuota dei miei nonni", "Buongiorno,\n\nsono proprietario della casa dei miei nonni, vuota da tempo.", "Buongiorno,\n\nscrivo per la casa dei miei nonni, vuota da tempo."),
+        ("scrivi al comune: sono la proprietaria di un box in via Po", "sono la proprietaria di un box in via Po", "sono la proprietaria di un box in via Po"),
+        ("scrivi all'amministratore che la mia casa ha una crepa", "sono proprietaria della casa al terzo piano", "sono proprietaria della casa al terzo piano"),
+        ("scrivi al vicino che cade acqua", "```testo\nOggetto: Acqua\n\nSaluto,\n\ncade acqua dal balcone.\n```", "```testo\nOggetto: Acqua\n\nBuongiorno,\n\ncade acqua dal balcone.\n```"),
+        ("messaggio per il gruppo del calcetto: giovedì alle 21, chi viene?", "```testo\nOggetto: Calcetto\n\nCiao a tutti, giovedì alle 21, chi viene?\n\nGrazie,\nJack\n```", "```testo\nCiao a tutti, giovedì alle 21, chi viene?\n\nGrazie.\n```"),
+        ("mail al capo: domani entro alle 11", "```testo\nOggetto: Domani\n\nBuongiorno,\n\nentro alle 11.\n\nCordiali saluti,\n```", "```testo\nOggetto: Domani\n\nBuongiorno,\n\nentro alle 11.\n\nCordiali saluti\n```"),
+        ("scrivi a Jack: ci vediamo alle 9", "Ciao Jack,\nci vediamo alle 9.\nJack", "Ciao Jack,\nci vediamo alle 9.\nJack"),
+        ("scrivi al vicino che cade acqua", "```testo\nCiao,\n\ncade acqua.\n\nUn saluto,\nLia\n```", "```testo\nCiao,\n\ncade acqua.\n\nUn saluto,\nLia\n```")):
+    ver(f"a posto: {chiesto[:40]}", N.a_posto(chiesto, scritto, "", OGGI) == atteso, N.a_posto(chiesto, scritto, "", OGGI))
+
 # ---------------------------------------------------------------------------------- le aggiunte tipiche: le toglie il programma
 for chiesto, scritto, atteso in (
         ("annuncio cappotto nero, usato due volte, 35 euro", "Cappotto nero, usato due volte, condizioni eccellenti. Prezzo 35 euro leggermente trattabile. Spedizione a carico dell'acquirente.", "Cappotto nero, usato due volte. Prezzo 35 euro."),

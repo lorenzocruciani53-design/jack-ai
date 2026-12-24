@@ -59,7 +59,8 @@ _RE_EURO_DETTI = re.compile(r"(?i)(?:€ ?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1
 
 
 _GRUPPI = (r"addebit|preliev|pagament|spes[ae]\b|operazion|moviment|transazion|acquist|ordin[ei]\b", r"bollett|fattur|conguagli|ricevut", r"mult[ae]\b|verbal|sanzion", r"caparr|deposit|cauzion|accont|anticip",
-                r"prestit|debit[oi]\b|soldi\b|somma\b|cifra\b|importo\b", r"abbonament|canone|rata\b|rate\b|quota|mensilit|rinnov", r"affitt|pigion|locazion")
+                r"prestit|debit[oi]\b|soldi\b|somma\b|cifra\b|importo\b", r"abbonament|canone|rata\b|rate\b|quota|mensilit|rinnov", r"affitt|pigion|locazion",
+           r"valor|valev|valgon|valut|cost[aio]|prezz|pagat")
 
 
 def _di_che_cosa(testo: str) -> set[str]:
@@ -103,7 +104,10 @@ def togli(domanda: str, risposta: str) -> str:
         elif n not in (piene[0], piene[-1]) and r.strip() and not _RE_CASELLA.sub("", r).strip(" .,;:-") and not _RE_SERVE.search(r):
             continue
         fuori.append(r)
-    return _con(risposta, dove, re.sub(r"\n{3,}", "\n\n", "\n".join(fuori)))
+    testo = re.sub(r"\n{3,}", "\n\n", "\n".join(fuori))
+    if len(fuori) < len(righe):   # «Ecco i miei recapiti:» e sotto c'era solo una casella
+        testo = re.sub(r"(?mi)^[^\n:]{8,120}:[ \t]*\n+(?=(?:distinti|cordiali|un (?:caro |cordiale )?saluto|grazie|la ringrazio|vi ringrazio|in attesa|resto)\b)", "", testo)
+    return _con(risposta, dove, testo)
 
 
 def _con(risposta: str, dove: tuple[int, int], testo: str) -> str:

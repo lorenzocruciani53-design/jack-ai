@@ -31,6 +31,19 @@ _RE_GENITORE = re.compile(r"(?i)\b(?P<prima>(?:sono|scrivo come|in quanto|come) 
 _RE_CHI_E = re.compile(r"\b(?:papa|padre|mamma|madre|babbo|genitor\w+|marito|moglie|nonn[oa]|zi[oa]|tutor\w*|sono (?:\w+ ){0,2}(?:stat|preoccupat|dispiaciut|arrabbiat|stanc|sol|sicur|disponibil|content|andat|rimast|arrivat|divorziat|separat|vedov|incint)[ao])\b")
 
 
+# «Sono proprietario della casa dei miei nonni»: lui aveva detto solo che e' vuota (24/12/2026).
+_RE_E_SUA = re.compile(r"\b(?:proprietari\w*|padron\w*|intestat\w*|(?:mi[ao]|nostr[ao]) (?:casa|appartament\w*|immobil\w*|negozi\w*|locale|terren\w*|garage|box|auto|macchina|moto)|possied\w+|ereditat\w*|ho comprat\w*)\b")
+_RE_PROPRIETARIO = re.compile(r"(?i)\b((?:io )?sono (?:il |la )?(?:proprietari[oa]|intestatari[oa])) (dell['’]|della |del |dei |delle |degli |di )")
+_SENZA_DI = {"dell'": "l'", "dell’": "l’", "della ": "la ", "del ": "il ", "dei ": "i ", "delle ": "le ", "degli ": "gli ", "di ": ""}
+_RE_FIRMA_JACK = re.compile(r"\n[ \t]*(?:- |— )?Jack[ \t]*(?=\n?[ \t]*(?:```|\Z))")   # il messaggio lo manda lui, non Jack
+# L'oggetto ce l'ha una mail: un avviso per il palazzo, un messaggio o degli auguri no. E «Grazie,» senza la firma sotto finisce col punto.
+_RE_SENZA_OGGETTO = re.compile(r"\b(?:avvis\w+|cartell\w+|bigliett\w+|annunci\w*|post|messagg\w+|sms|whatsapp|gruppo|chat|auguri|dedica|bacheca)\b")
+_RE_CON_OGGETTO = re.compile(r"\b(?:e-?mail|mail|pec|letter\w+|raccomandat\w+|oggetto|reclam\w+|disdett\w+|diffid\w+|circolare|comunicazion\w+)\b")
+_RE_OGGETTO = re.compile(r"(?i)(\A\s*(?:```testo[ \t]*\n\s*)?)oggetto:[^\n]*\n\s*")
+_RE_VIRGOLA_IN_FONDO = re.compile(r"(?i)((?:\bgrazie(?: [a-zà-ù ]{1,30})?|\b(?:cordiali|distinti) saluti|\bun (?:abbraccio|saluto)|\ba presto)),([ \t]*(?:\n\s*)?(?:```|\Z))")
+_RE_SALUTO_STRANO = re.compile(r"(?i)(\A\s*(?:```testo[ \t]*\n\s*)?(?:oggetto:[^\n]*\n\s*)?)(?:un )?salut[oi],(?=[ \t]*\n)")
+
+
 def a_posto(domanda: str, testo: str, detto: str, oggi=None, di_lui: str = "") -> str:
     """Il testo senza l'anno o il mese che chi l'ha chiesto non ha scritto, e senza «sono il papà di» se non si sa chi e'.
     detto: i suoi messaggi e le note del programma (li' ci sono le scadenze calcolate). di_lui: quello che Jack ricorda."""
@@ -60,7 +73,14 @@ def a_posto(domanda: str, testo: str, detto: str, oggi=None, di_lui: str = "") -
             articolo = "" if not m["art"] else "Un " if m["art"][0].isupper() else "un "
             return f"{m['prima'] or ''}{articolo}{'Genitore' if m['chi'][0].isupper() and not m['art'] else 'genitore'}{m['di']}"
         testo = _RE_GENITORE.sub(genitore, testo)
-    return testo
+    if not _RE_E_SUA.search(tutto) and not _RE_E_SUA.search(_piana(di_lui)):
+        testo = _RE_PROPRIETARIO.sub(lambda m: f"{'Scrivo' if m[1][0].isupper() else 'scrivo'} per {_SENZA_DI[m[2].lower()]}", testo)
+    if "Jack" in testo and "jack" not in tutto:
+        testo = _RE_FIRMA_JACK.sub("", testo)
+    if "ggetto:" in testo and _RE_SENZA_OGGETTO.search(suo) and not _RE_CON_OGGETTO.search(tutto):
+        testo = _RE_OGGETTO.sub(r"\1", testo, count=1)
+    testo = _RE_VIRGOLA_IN_FONDO.sub(lambda m: m[1] + ("." if m[1].lower().startswith("graz") else "") + m[2], testo)
+    return _RE_SALUTO_STRANO.sub(lambda m: f"{m[1]}Buongiorno,", testo, count=1)
 
 
 # ------------------------------------------------------------------------------------------- le altre aggiunte: le trova un'AI, le toglie il programma
