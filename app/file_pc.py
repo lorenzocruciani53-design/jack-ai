@@ -191,7 +191,7 @@ def _percorso(testo: str) -> Path | None:
     if (k := nota(pezzi[0])) and k in vere:
         return vere[k].joinpath(*pezzi[1:]).resolve()
     if len(pezzi) == 1 and (m := _CHE_STA.match(piatto(t))) and _CHIAVI[m[2]] in vere:
-        nome = t[:len(m[1])] if piatto(t[:len(m[1])]) == m[1] else m[1]
+        nome = next((t[:i] for i in range(len(t), 0, -1) if piatto(t[:i]) == piatto(m[1])), m[1])   # con le sue maiuscole: «Fatture», non «fatture»
         return _giusto(vere[_CHIAVI[m[2]]], _senza_cartella(nome)).resolve()
     return None
 

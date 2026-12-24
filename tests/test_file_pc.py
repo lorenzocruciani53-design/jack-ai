@@ -30,7 +30,7 @@ for d in ("Escritorio", "Descargas", "Documentos/Casa/Carte", "Immagini", ".ssh"
     (CASA / d).mkdir(parents=True)
 F.Path.home = staticmethod(lambda: CASA)
 pc_strumenti.Path.home = F.Path.home
-vere_di_sistema, pc_strumenti._di_sistema = pc_strumenti._di_sistema, lambda p: "Windows" in p.parts and BASE not in p.parents
+vere_di_sistema, pc_strumenti._di_sistema = pc_strumenti._di_sistema, lambda p: p != BASE and BASE not in p.parents and vere_di_sistema(p)
 F._VERE.update(desktop=CASA / "Escritorio", download=CASA / "Descargas", documenti=CASA / "Documentos", immagini=CASA / "Immagini")
 cestino = []
 
@@ -65,9 +65,9 @@ for detto, chiave in (("Download", "download"), ("Scaricati", "download"), ("la 
                       ("Schreibtisch", "desktop"), ("Área de Trabalho", "desktop"), ("I miei documenti", "documenti"), ("Immagini", "immagini"), ("Загрузки", "download"), ("المستندات", "documenti")):
     ver(F.nota(detto) == chiave, f"«{detto}» e' {chiave}", F.nota(detto))
 ver(not F.nota("Fatture") and not F.nota("") and not F.nota("la cartella"), "una cartella qualunque non e' una di quelle")
-for detto, p in (("Desktop/Fatture", S / "Fatture"), ("Fatture sul desktop", S / "Fatture"), ("la cartella «Fatture» che sta sul desktop", S / "Fatture"), ("Download", D), ("gatto.jpg nei Download", D / "gatto.jpg"),
+for detto, p in (("Desktop/Fatture", S / "Fatture"), ("Fatture sul desktop", S / "Fatture"), ("la cartella «Fatture» che sta sul desktop", S / "Fatture"), ("\"Conti 2026\" nei Documenti", DOC / "Conti 2026"), ("Download", D), ("gatto.jpg nei Download", D / "gatto.jpg"),
                  (str(DOC / "Casa"), DOC / "Casa"), ("Documenti\\Casa\\Carte", DOC / "Casa" / "Carte")):
-    ver(F._percorso(detto) == p, f"«{detto}»", F._percorso(detto))
+    ver(str(F._percorso(detto)) == str(p), f"«{detto}»", F._percorso(detto))
 r = fai(azione="elenca", cartella="Download")
 ver(r["ok"] and all(n in r["testo"] for n in FATTURE) and "desktop.ini" not in r["testo"] and "6 file" in r["testo"], "si vede che cosa c'e' in una cartella", r)
 r = fai(azione="elenca", cartella="Download", cerca="fattura pdf")

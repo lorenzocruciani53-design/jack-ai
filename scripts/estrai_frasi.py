@@ -37,7 +37,8 @@ _ATTR = re.compile(r'(?:placeholder|aria-label|title|alt|data-tip)\s*=\s*"([^"]*
 _ALTRO_CODICE = re.compile(r"^\((?:min|max|prefers|hover|pointer|any)[\w-]*: |^[a-z-]+:[^\s/][^;]*;[a-z-]+:|^[a-z0-9 ]+[+>~][a-z0-9 +>~]+$|^Europe/")
 # Le risposte del PC che legge solo il modello («Non l'ho riscritto: ... rifai con modifica_file») o solo il server: non si traducono.
 _AL_MODELLO = re.compile(r"^Non (l'ho (riscritto|scritto|eliminato)|ho annullato niente):|^\{\}: se uno di questi|^NON FATTO:|"
-                         r"^NON CARICATO: quel file|^ho cliccato nel riquadro|^Nel browser di Jack si aprono solo siti|^Quella cartella e' su un computer|^troppi pezzi$|^troppo profondo$")
+                         r"^NON CARICATO: quel file|^ho cliccato nel riquadro|^Nel browser di Jack si aprono solo siti|^Quella cartella e' su un computer|^troppi pezzi$|^troppo profondo$|"
+                         r"^Non aperto: |^NON CLICCATO: sopra |^e' una foto, non un testo$|^«\{\}» non e' in questa pagina: ")
 
 
 def stringhe_js(src: str) -> list[tuple[str, str]]:
@@ -209,7 +210,7 @@ def frasi() -> list[str]:
     for s in re.findall(r'\bTroppoGrande\("([^"]+)"', (RADICE / "app/argini.py").read_text(encoding="utf-8")):
         aggiungi(s)
     for f in sorted((RADICE / "app").glob("*.py")):
-        if f.name == "argini.py":  # gli altri suoi errori dicono perche' si chiude un filo: li legge solo il server
+        if f.name in ("argini.py", "file_pc.py"):  # i loro errori non arrivano mai sullo schermo: dicono al server perche' si chiude un filo, all'AI che cosa non va in un file
             continue
         for s in srv.findall(f.read_text(encoding="utf-8")):
             aggiungi(re.sub(r"\{[^{}]*\}", "{}", s))
@@ -226,6 +227,9 @@ def frasi() -> list[str]:
         aggiungi(s)
     # Le schede «Jack vuole…»: cosa sta per fare con un'app collegata, e quello che nessuno gli ha chiesto (estranei.py).
     for s in [*_vuole(), _tabella("estranei.py", "PERCHE"), _tabella("connettori_strumenti.py", "_ALTROVE"), _tabella("permessi_pc.py", "_FUORI")]:
+        aggiungi(s)
+    # «Tema: scuro» in una scheda di permesso: intera, se no il valore restava in italiano.
+    for s in ("Tema: scuro", "Tema: chiaro", "Spegnimento dello schermo: mai", "Sospensione: mai"):
         aggiungi(s)
     # Chi deve ancora toccare «Sì, sono io» nell'email (sono_io.py).
     for s in _tabella("sono_io.py", "FRASI").values():

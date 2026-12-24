@@ -538,7 +538,7 @@ _VELOCE_CHIUDI_TUTTE = re.compile(rf"(?i){_PRIMA_PAROLA}{_MI_PUOI}chiud(?:i|imi|
 _LASCIA = re.compile(r"(?i)\b(?:tranne|eccetto|a\s+parte|esclus[oaie]|fuorch[eé]|all'infuori\s+d[ei]l?l?[aoe']?|(?<=\w\s)meno(?!\s+(?:di|che|usat|important|pesant|recent|male))|"
                      r"(?:ma\s+)?(?:lascia(?:mi|ndo)?|tieni(?:mi)?|tenendo|resti|restino)\s+(?:l[oaie]\s+)?apert[oaie]|(?:ma\s+)?non\s+(?:chiudere|toccare)(?:\s+per[oò])?)\s+"
                      r"(?P<cosa>[^.;:!?\n]{2,90})")
-_FINE_LASCIA = re.compile(r"(?i)\s*,?\s*(?:\be\s+)?\b(?:poi|dopo|quindi|apri\w*|metti\w*|scrivi\w*|manda\w*|avvia\w*|fai|fammi|dimmi|cerca\w*|perch[eé]|che|chiudi\w*|per\s+favore|grazie)\b.*$")
+_FINE_LASCIA = re.compile(r"(?i)(?<!\s)\s*(?:,\s*)?(?:\be\s+)?\b(?:poi|dopo|quindi|apri\w*|metti\w*|scrivi\w*|manda\w*|avvia\w*|fai|fammi|dimmi|cerca\w*|perch[eé]|che|chiudi\w*|per\s+favore|grazie)\b.*$")
 _QUELLA_DAVANTI = re.compile(r"(?i)\bquell[oa]\s+(?:che\s+(?:sto\s+(?:usando|guardando)|uso|ho\s+davanti|vedo|vedi)|davanti|attiv[oa]|in\s+primo\s+piano)\b")
 
 
