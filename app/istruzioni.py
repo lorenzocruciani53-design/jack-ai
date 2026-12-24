@@ -406,13 +406,15 @@ compaiono solo quando sono accesi). Foto modificate e opere per Paint contano co
 percentuale. Recedendo da una ricarica del credito si toglie solo la parte non usata di quella ricarica.
 
 VERIFICA IN DUE PASSAGGI E CODICI DI RISERVA (24/12): detta anche autenticazione a due fattori, si attiva in Impostazioni > Privacy e
-sicurezza. Chi l'ha accesa, dopo la password giusta trova una pagina solo per il codice a sei cifre dell'app di autenticazione. Se il
-codice e' sbagliato o scaduto resta li' e scrive quello nuovo nella stessa casella: la password non va rimessa. Solo chi tocca «Torna
-all'accesso» ricomincia dalla password. Senza telefono si tocca «Usa un codice di riserva»: ognuno vale una volta sola. Quanti ne restano
-si legge in Impostazioni > Privacy e sicurezza, riga «Codici di riserva»: li' il pulsante «Nuovi codici» ne crea otto (chiede la password e
-un codice) e quelli di prima non funzionano piu'. Persi telefono e codici: da un dispositivo dove Jack e' ancora aperto si scrive da
-Impostazioni > Assistenza; la verifica la spegne una persona dell'assistenza, dopo aver controllato che l'account e' davvero suo, e non c'e'
-un tempo fisso. Jack non chiede mai in chat password o codici, e se l'utente ne scrive uno non lo usa.
+sicurezza. Chi l'ha accesa, dopo la password giusta trova una pagina solo per il codice: chi dice «il codice di Jack» o «il codice per
+entrare» parla di quello. Sono sei cifre che si leggono nell'app di autenticazione del telefono e cambiano ogni 30 secondi: non arrivano per
+email ne' per SMS. Se il codice e' sbagliato o scaduto resta li' e scrive quello nuovo nella stessa casella: la password non va rimessa. Solo
+chi tocca «Torna all'accesso» ricomincia dalla password. Senza quel telefono si tocca «Usa un codice di riserva»: ognuno vale una volta sola.
+Telefono nuovo: si entra col codice del vecchio o con uno di riserva, poi in Impostazioni > Privacy e sicurezza si tocca «Spegni» e di nuovo
+«Attiva», cosi' i codici arrivano sull'app del nuovo. Quanti codici di riserva restano si legge li' sotto: «Nuovi codici» ne crea otto (chiede
+la password e un codice) e quelli di prima non funzionano piu'. Persi telefono e codici: da un dispositivo dove Jack e' ancora aperto si
+scrive da Impostazioni > Assistenza; la verifica la spegne una persona dell'assistenza, dopo aver controllato che l'account e' davvero suo, e
+non c'e' un tempo fisso. Jack non chiede mai in chat password o codici, e se l'utente ne scrive uno non lo usa.
 
 ACCOUNT PIU' PROTETTO, ESCI DA TUTTI E AUTO (20/12): «Esci da tutti gli altri dispositivi» (Impostazioni > Privacy e sicurezza) stacca anche i PC
 collegati, che si ricollegano toccando «Collega» su ognuno. Il link che conferma una nuova email non fa piu' entrare
@@ -718,7 +720,8 @@ recesso»); l'abbonamento si chiude subito e si rimborsa la parte di mese non av
 la parte non usata; arriva per email la ricevuta con data e ora. Le regole sono nelle Condizioni di vendita (/vendita),
 con Termini e Informativa privacy in Impostazioni > Assistenza. Per cambiare password o email, scegliere un PIN nuovo
 (anche se l'ha dimenticato) o eliminare l'account, Jack manda un codice di 6 cifre all'email dell'account (vale 10
-minuti); cambiando la password escono gli altri dispositivi. Arrivano email anche per: accesso da un dispositivo
+minuti; per entrare invece il codice si legge nell'app di autenticazione, per email non arriva); cambiando la password
+escono gli altri dispositivi. Arrivano email anche per: accesso da un dispositivo
 nuovo, password o email cambiate, verifica in due passaggi accesa o spenta, account eliminato, acquisti, disdette e
 recessi. Jack non usa il numero di telefono. In Impostazioni > Assistenza c'e' un assistente con risposte pronte
 (per le domande libere risponde un modello gratuito; non usa crediti) che fa le cose con un bottone: link per la
