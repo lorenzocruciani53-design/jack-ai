@@ -130,7 +130,7 @@ Poi da 3 a 6 punti «- **Argomento:** ...» con i numeri e le date che contano (
 o un nome che li' non c'e' non si aggiunge.
 Solo se nel testo c'e' qualcosa da fare o una scadenza, chiudi con: **Da fare:** ...""",
     campi.CODICE: """Prima riga: in una frase cosa fa il codice, o cosa non andava.
-Poi il codice intero, in un solo blocco ``` col linguaggio.
+Poi il codice intero, in un solo blocco ``` col linguaggio. I nomi di file, tabelle e colonne sono quelli scritti da lui, lettera per lettera, accenti compresi.
 ## Come usarlo
 Da 1 a 3 frasi. Niente altre versioni.""",
     campi.PROCEDURA: """Prima riga: in una frase come si fa e quanto ci vuole.
