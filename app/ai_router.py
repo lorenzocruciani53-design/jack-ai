@@ -11,6 +11,7 @@ import functools
 import json
 import base64
 import io
+import random
 import re
 import secrets
 import sys
@@ -1632,10 +1633,11 @@ async def _chiama_con_riserve_subito(messages: list[dict], model: str, tools: li
             except TempoScaduto:
                 raise
             except AIRouterError:
-                torna = quote_ai.torna_tra(scelta[0], _GEMELLI_NVIDIA.get(scelta[1], scelta[1]) if scelta[0] == "nvidia_nim" else scelta[1])
-                if torna is not None and torna <= ASPETTA_LA_BRAVA / 2:  # ha rifiutato per un attimo: ha gia' letto tutto, conviene aspettare lei
+                chi, fine = _GEMELLI_NVIDIA.get(scelta[1], scelta[1]) if scelta[0] == "nvidia_nim" else scelta[1], time.monotonic() + ASPETTA_LA_BRAVA / 2
+                # Ha rifiutato per un attimo, e ha gia' letto tutto: conviene aspettare lei.
+                while (torna := quote_ai.torna_tra(scelta[0], chi)) is not None and time.monotonic() + torna <= fine:
                     _altro_tentativo()
-                    await asyncio.sleep(torna + 0.05)
+                    await asyncio.sleep(torna + 0.05 + random.random() * SPARPAGLIA)
                     with contextlib.suppress(AIRouterError):
                         return await _chiama_libero(messages, model, tools, solo=scelta)
                 print(f"[ai] {scelta[1]} ({scelta[0]}) non risponde piu': cambio modello a meta' richiesta",
@@ -1676,21 +1678,49 @@ def _la_scaletta(messages: list[dict], model: str) -> list | None:
 
 
 # Secondi in tutto. Nel confronto del 24/12/2026 l'AI che chiude la catena ne sbagliava piu' di meta', quelle della scaletta una su cinque.
-ASPETTA_LA_BRAVA = 20
+ASPETTA_LA_BRAVA = 30
+# ...ed e' anche lenta a cominciare (39 secondi, a meta' fra tutte, nell'esame di quella mattina): dopo un po' parte di scorta mentre si richiama la brava, e
+# risponde chi comincia prima. Se la brava non risponde piu' a nessuno da mezzo minuto (TROPPI_NO), parte subito.
+LA_PICCOLA_DOPO = 8
+TROPPI_NO = 6
+SPARPAGLIA = 0.6   # chi aspetta insieme non richiama nello stesso istante: tre richieste in un secondo bastano per un rifiuto
 
 
 async def _aspetta_la_brava(messages: list[dict], model: str, tools: list[dict] | None, evita: str = "") -> dict | None:
-    """Nessuna della scaletta ha risposto, ma una ha rifiutato solo per un attimo: la si aspetta, invece di passare alle ultime della catena."""
-    fine = time.monotonic() + ASPETTA_LA_BRAVA
-    while passi := _la_scaletta(messages, model):
-        torna = [t for p in passi if _nome_base(p.modello) != evita and (t := quote_ai.torna_tra(p.servizio, p.modello)) is not None]
-        if _DI_SERVIZIO.get() or not torna or time.monotonic() + min(torna) > fine:
-            return None
-        _altro_tentativo()
-        await asyncio.sleep(min(torna) + 0.05)
-        if (risposta := await _prima_fila(messages, model, tools, evita)) is not None:
-            return risposta
-    return None
+    """Nessuna della scaletta ha risposto, ma una ha rifiutato solo per un attimo: la si richiama ogni pochi secondi, invece di passare alle ultime della catena."""
+    da, scorta = time.monotonic(), None
+    try:
+        while passi := _la_scaletta(messages, model):
+            torna = {p: t for p in passi if _nome_base(p.modello) != evita and (t := quote_ai.torna_tra(p.servizio, p.modello)) is not None}
+            passati = time.monotonic() - da
+            if _DI_SERVIZIO.get() or not torna or passati + min(torna.values()) > ASPETTA_LA_BRAVA:
+                break
+            if scorta is None and (passati >= LA_PICCOLA_DOPO or all(quote_ai.rifiuti_di_fila(p.servizio, p.modello) >= TROPPI_NO for p in torna)):
+                scorta = _la_piccola_di_scorta(messages, model, tools)
+            _altro_tentativo()
+            attesa = min(torna.values()) + 0.05 + random.random() * SPARPAGLIA
+            await (scorta.muove(attesa) if scorta else asyncio.sleep(attesa))
+            if scorta and scorta.mossa():
+                if (risposta := await scorta.risultato(None)) is not None:
+                    return risposta
+                scorta = None  # piena anche lei
+            if (risposta := await _prima_fila(messages, model, tools, evita)) is not None:
+                return risposta
+        return await scorta.risultato(None) if scorta else None
+    finally:
+        if scorta:
+            scorta.ferma()
+
+
+def _la_piccola_di_scorta(messages: list[dict], model: str, tools: list[dict] | None) -> _Gara | None:
+    """L'ultima della catena, partita di nascosto. Solo se qualcuno guarda la risposta che arriva: un lavoro o un compito a orario puo' aspettare."""
+    nim = next((p for p in _servizi_di_riserva() if p.id == "nvidia_nim"), None)
+    if not nim or not _EVENTI.get() or model == MODELLO_VISIONE or _dati_riservati(messages):
+        return None
+    gara = _Gara(_EVENTI.get())
+    gara.parte(scelta_ai.Passo("lightning", "nvidia_nim", _GEMELLI_NVIDIA[MODELLO_GENERICO], _PENSIERO.get()),
+               _chiama_gemello_nvidia(nim, messages, MODELLO_GENERICO, tools))
+    return gara
 
 
 async def _prima_fila(messages: list[dict], model: str, tools: list[dict] | None, evita: str = "") -> dict | None:
@@ -1825,6 +1855,22 @@ class _Gara:
     def _ferma(quali: list[dict]) -> None:
         for c in quali:
             c["compito"].cancel()
+
+    def ferma(self) -> None:
+        self._ferma(self.in_corsa)
+
+    def mossa(self) -> bool:
+        """Qualcuna ha cominciato a rispondere, o ha finito."""
+        return any(c["viva"].is_set() or c["compito"].done() for c in self.in_corsa)
+
+    async def muove(self, entro: float) -> None:
+        """Aspetta che una si muova, al massimo tot secondi. Non la ferma."""
+        segni = [asyncio.create_task(c["viva"].wait()) for c in self.in_corsa]
+        try:
+            await asyncio.wait([*segni, *(c["compito"] for c in self.in_corsa)], timeout=entro, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for s in segni:
+                s.cancel()
 
 
 def _segna_chi_risponde(passo) -> None:

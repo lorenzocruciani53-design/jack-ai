@@ -33,9 +33,15 @@ riposi = []
 for _ in range(7):
     riposi.append(rifiuta())
     ORA[0] += riposi[-1] + 1
-chk("chi rifiuta per un attimo riposa pochi secondi, e di piu' solo se rifiuta di nuovo", riposi == [3, 5, 8, 15, 30, 60, 60], riposi)
+chk("chi rifiuta per un attimo riposa pochi secondi, sempre: quella brava si riprova a passi piccoli", riposi == [3, 4, 5, 6, 6, 6, 6], riposi)
+chk("...e si sa quante volte ha detto di no senza rispondere mai", quote_ai.rifiuti_di_fila(NIM, SUPER) == 7 and quote_ai.rifiuti_di_fila(NIM, "altra") == 0)
+altri = []
+for _ in range(7):
+    altri.append(rifiuta(servizio="groq", modello="openai/gpt-oss-120b"))
+    ORA[0] += altri[-1] + 1
+chk("gli altri servizi riposano di piu' a ogni rifiuto", altri == [3, 5, 8, 15, 30, 60, 60], altri)
 quote_ai.da_risposta(NIM, SUPER, {})
-chk("appena risponde si riparte da capo", rifiuta(429, "Too Many Requests") == 3)
+chk("appena risponde si riparte da capo", quote_ai.rifiuti_di_fila(NIM, SUPER) == 0 and rifiuta(429, "Too Many Requests") == 3)
 chk("rifiutate insieme: vale come un rifiuto solo", rifiuta() == 3 and rifiuta() == 3)
 ORA[0] += 4 + quote_ai.DI_FILA
 chk("un rifiuto di prima, passati dei minuti, non conta", rifiuta() == 3)
@@ -89,7 +95,9 @@ d = asyncio.run(r._chiama_gemello_nvidia(provider, domanda, su_openrouter, None)
 chk("due rifiuti: si passa a un'altra, ma riposa pochi secondi", d is None and len(DATI["chiesti"]) == 2 and not r._RIPOSA and 0 < quote_ai.torna_tra(NIM, SUPER) <= 10, (d, DATI, quote_ai.torna_tra(NIM, SUPER)))
 
 # ------------------------------------------------------------------ 3. si aspetta la brava, invece dell'ultima della catena
+quote_ai.RIPOSI_DI = {}
 quote_ai.RIPOSI_PASSEGGERI = (1, 1.2, 1.5, 60)
+r.SPARPAGLIA = 0
 r._servizi_di_riserva = lambda: [provider]
 r._GEMELLI_NVIDIA.setdefault(su_openrouter, SUPER)
 
@@ -142,6 +150,81 @@ riparti(0)
 prima, r.httpx.AsyncClient, provider_ai.httpx.AsyncClient = (r.httpx.AsyncClient, provider_ai.httpx.AsyncClient), SoloLaPiccola, SoloLaPiccola
 chk("con le AI grandi ferme risponde la piu' piccola", asyncio.run(i_conti()) == "Trentuno euro e cinquanta." and DATI["chiesti"][-1] == PICCOLA, DATI)
 r.httpx.AsyncClient, provider_ai.httpx.AsyncClient = prima
+
+# ------------------------------------------------------------------ 3 bis. intanto parte di scorta la piu' piccola: risponde chi comincia prima
+quote_ai.RIPOSI_DI = {NIM: (1,)}
+r.ASPETTA_LA_BRAVA, r.LA_PICCOLA_DOPO, r.TROPPI_NO = 6, 1.5, 99
+SCENA = {"brava_dopo": 0.0, "piccola_ci_mette": 0.0, "da": 0.0, "piccole_finite": 0}
+
+
+async def due(richiesta):
+    chi = json.loads(richiesta.content)["model"]
+    DATI["chiesti"].append(chi)
+    if chi == PICCOLA:
+        await asyncio.sleep(SCENA["piccola_ci_mette"])
+        SCENA["piccole_finite"] += 1
+    elif time.monotonic() - SCENA["da"] < SCENA["brava_dopo"]:
+        return httpx.Response(429, json={"status": 429, "title": "Too Many Requests"})
+    detto = "Sessanta giorni, credo." if chi == PICCOLA else "Trenta giorni."
+    if not json.loads(richiesta.content).get("stream"):
+        return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": detto}, "finish_reason": "stop"}]})
+    return httpx.Response(200, text="".join("data: " + json.dumps({"choices": [{"delta": {"content": p}}]}) + "\n\n" for p in (detto[:9], detto[9:])) + "data: [DONE]\n\n")
+
+
+class Due(vero):
+    def __init__(self, *a, **k):
+        super().__init__(transport=httpx.MockTransport(due))
+
+
+async def scena(brava_dopo, piccola_ci_mette, guardato=True, solo=None, ferma_dopo=None):
+    riparti(0)
+    SCENA.update(brava_dopo=brava_dopo, piccola_ci_mette=piccola_ci_mette, da=time.monotonic(), piccole_finite=0)
+    schermo = []
+    r._EVENTI.set((lambda tipo, dato="": schermo.append((tipo, dato))) if guardato else None)
+    r._SCELTA.set(type("S", (), {"campo": campi.TESTO, "modello": r.MODELLO_GENERICO, "a_fondo": False, "pensiero_minimo": "", "evita": ""})())
+    compito = asyncio.create_task(r._chiama_libero(domanda, r.MODELLO_GENERICO, None, solo=solo))
+    if ferma_dopo:
+        await asyncio.sleep(ferma_dopo)
+        compito.cancel()
+        await asyncio.gather(compito, return_exceptions=True)
+        await asyncio.sleep(0.05)
+        return "", "", [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+    d = await compito
+    await asyncio.sleep(0.05)   # il tempo di fermarsi, a chi ha perso
+    testo = ""
+    for tipo, dato in schermo:
+        testo = "" if tipo == "reset" else testo + dato if tipo == "testo" else testo
+    return d["choices"][0]["message"]["content"], testo, time.monotonic() - SCENA["da"]
+
+
+prima, r.httpx.AsyncClient = r.httpx.AsyncClient, Due
+detto, sullo_schermo, tempo = asyncio.run(scena(3.2, 5))
+chk("la brava torna prima che la piccola cominci: risponde lei", detto == sullo_schermo == "Trenta giorni." and PICCOLA in DATI["chiesti"] and not SCENA["piccole_finite"] and tempo < 5, (detto, sullo_schermo, tempo, DATI))
+detto, sullo_schermo, tempo = asyncio.run(scena(99, 1.2))
+chk("la piccola comincia prima: risponde lei, e la brava non si chiama piu'", detto == sullo_schermo == "Sessanta giorni, credo." and DATI["chiesti"].count(PICCOLA) == 1 and tempo < 4, (detto, sullo_schermo, tempo, DATI))
+detto, sullo_schermo, tempo = asyncio.run(scena(99, 5.5))
+chk("se non torna piu' si aspetta la piccola, partita una volta sola", detto == sullo_schermo == "Sessanta giorni, credo." and DATI["chiesti"].count(PICCOLA) == 1, (detto, sullo_schermo, tempo, DATI))
+detto, sullo_schermo, tempo = asyncio.run(scena(2.5, 0.1, guardato=False))
+chk("senza nessuno che guarda si aspetta la brava, senza fretta", detto == "Trenta giorni." and PICCOLA not in DATI["chiesti"], (detto, DATI))
+r.TROPPI_NO = 1
+detto, sullo_schermo, tempo = asyncio.run(scena(99, 0.3))
+chk("se non risponde piu' a nessuno la piccola parte subito", detto == "Sessanta giorni, credo." and tempo < 1.6, (detto, tempo, DATI))
+r.TROPPI_NO = 99
+resta = asyncio.run(scena(99, 30, ferma_dopo=2.6))[2]
+chk("Stop ferma anche quella di scorta", PICCOLA in DATI["chiesti"] and not resta, resta)
+
+
+async def a_meta(brava_dopo):
+    riparti(0)
+    SCENA.update(brava_dopo=brava_dopo, piccola_ci_mette=0, da=time.monotonic(), piccole_finite=0)
+    r._EVENTI.set(None)
+    r._MODELLO_FISSO.set({r.MODELLO_GENERICO: (NIM, su_openrouter)})
+    return (await r._chiama_con_riserve_subito(domanda, r.MODELLO_GENERICO, None))["choices"][0]["message"]["content"]
+detto = asyncio.run(a_meta(1.9))
+chk("a meta' di una richiesta si richiama lei piu' volte, prima di cambiarla", detto == "Trenta giorni." and set(DATI["chiesti"]) == {SUPER} and len(DATI["chiesti"]) >= 3, (detto, DATI))
+r.httpx.AsyncClient = prima
+quote_ai.RIPOSI_DI = {}
+r.ASPETTA_LA_BRAVA = 1.5
 
 # ------------------------------------------------------------------ 4. la domanda di una parola (chi sta male, cosa cercare)
 r._servizi_di_riserva = lambda: [provider]

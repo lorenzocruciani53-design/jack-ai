@@ -25,6 +25,9 @@ RIPOSO_MINUTO = 60          # quota del minuto finita, senza indicazioni dal ser
 # nuovo, senza aver mai risposto in mezzo, riposa sempre di piu'. A passi piccoli: di notte NVIDIA ne accettava una decina al minuto, e un posto si
 # liberava ogni 6 secondi circa; con riposi di 30 e 60 secondi lo si lasciava passare.
 RIPOSI_PASSEGGERI = (3, 5, 8, 15, 30, RIPOSO_MINUTO)
+# NVIDIA dice di no quando e' piena in quell'istante. Nell'esame del 24/12/2026 (quattro domande al minuto) coi passi qui sopra una domanda su quattro la
+# trovava a riposo da un po', e rispondeva la piu' debole in 39 secondi: con lei i passi restano sempre piccoli.
+RIPOSI_DI = {"nvidia_nim": (3, 4, 5, 6)}
 DI_FILA = 300               # secondi: un rifiuto di mezz'ora fa non conta
 RIPOSO_GUASTO = 30 * 60     # modello guasto o sparito: si riprova tra mezz'ora
 RIPOSO_MASSIMO = 26 * 3600  # nessuna attesa piu' lunga di cosi', qualunque cosa dica il servizio
@@ -118,11 +121,18 @@ def _riposo_passeggero(servizio: str, modello: str | None) -> float:
         return RIPOSO_MINUTO
     chiave, adesso = (servizio, modello or "*"), _ora()
     quanti, quando = _rifiuti.get(chiave, (0, 0.0))
+    riposi = RIPOSI_DI.get(servizio, RIPOSI_PASSEGGERI)
     if _riposa.get(chiave, (0.0, ""))[0] > adesso:   # erano partite insieme: vale come un rifiuto solo
-        return RIPOSI_PASSEGGERI[max(0, min(quanti, len(RIPOSI_PASSEGGERI)) - 1)]
+        return riposi[max(0, min(quanti, len(riposi)) - 1)]
     quanti = quanti + 1 if adesso - quando < DI_FILA else 1
     _rifiuti[chiave] = (quanti, adesso)
-    return RIPOSI_PASSEGGERI[min(quanti, len(RIPOSI_PASSEGGERI)) - 1]
+    return riposi[min(quanti, len(riposi)) - 1]
+
+
+def rifiuti_di_fila(servizio: str, modello: str) -> int:
+    """Quante volte ha detto «adesso no» senza rispondere mai in mezzo, a chiunque."""
+    quanti, quando = _rifiuti.get((servizio, modello), (0, 0.0))
+    return quanti if _ora() - quando < DI_FILA else 0
 
 
 def torna_tra(servizio: str, modello: str) -> float | None:
