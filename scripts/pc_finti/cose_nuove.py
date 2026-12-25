@@ -184,6 +184,43 @@ def dentro_ai_file(P):
     print("     in PDF:", str(breve(r))[:200], flush=True)
 
 
+def pagine_dei_pdf(P):
+    """Un PDF vero di quattro pagine: si divide, si gira, diventa foto (le pagine le disegna il sistema, ed e' diverso su Windows, Mac e Linux), si riunisce, si alleggerisce."""
+    from PIL import Image
+    from pypdf import PdfReader
+
+    from app import file_pc
+    ver, breve = P.ver, P.breve
+    d = Path(file_pc.cartelle()["documenti"])
+    colori = [(200, 30, 30), (30, 160, 40), (30, 60, 200), (240, 200, 20)]
+    fogli = [Image.new("RGB", (420, 600), c) for c in colori]
+    quattro = d / "Prova quattro.pdf"
+    fogli[0].save(quattro, save_all=True, append_images=fogli[1:])
+
+    def che_colore(p) -> int:
+        with Image.open(p) as im:
+            r, g, b = im.convert("RGB").getpixel((im.width // 2, im.height // 2))
+        return min(range(4), key=lambda i: sum(abs(x - y) for x, y in zip((r, g, b), colori[i])))
+    r = _file(P, "dividi", file=["Prova quattro.pdf"], cartella="Documenti", pagine="2-3", **{"in": "Documenti/Prova meta.pdf"})
+    meta = d / "Prova meta.pdf"
+    ver(r["ok"] and meta.is_file() and len(PdfReader(meta).pages) == 2, "le pagine 2 e 3 in un PDF loro", breve(r))
+    r = _file(P, "converti", file=["Prova meta.pdf"], cartella="Documenti", formato="jpg")
+    foto = sorted(d.glob("Prova meta*.jpg"))
+    ver(r["ok"] and [che_colore(p) for p in foto] == [1, 2] or not r["ok"] and not foto and "poppler" in str(r), "una foto per pagina, quelle giuste e in ordine", (breve(r), [p.name for p in foto], [che_colore(p) for p in foto]))
+    r = _file(P, "dividi", file=["Prova quattro.pdf"], cartella="Documenti", gira="90", pagine="1", **{"in": "Documenti/Prova girata.pdf"})
+    girata = d / "Prova girata.pdf"
+    ver(r["ok"] and girata.is_file() and [int(p.rotation) % 360 for p in PdfReader(girata).pages] == [90, 0, 0, 0], "gira solo la prima", (breve(r), girata.is_file() and [int(p.rotation) for p in PdfReader(girata).pages]))
+    r = _file(P, "unisci", file=["Prova meta.pdf", "Prova quattro.pdf"], cartella="Documenti", **{"in": "Documenti/Prova insieme.pdf"})
+    ver(r["ok"] and len(PdfReader(d / "Prova insieme.pdf").pages) == 6, "e le rimette insieme", breve(r))
+    grande = Image.effect_noise((2400, 3200), 60).convert("RGB")
+    pesante = d / "Prova pesante.pdf"
+    grande.save(pesante, quality=95)
+    era = pesante.stat().st_size
+    r = _file(P, "converti", file=["Prova pesante.pdf"], cartella="Documenti", formato="pdf", peso="1")
+    leggero = d / "Prova pesante (leggero).pdf"
+    ver(r["ok"] and leggero.is_file() and leggero.stat().st_size < era * 0.6 and pesante.stat().st_size == era, "pesa meno, e l'originale resta com'era", (breve(r), era, leggero.is_file() and leggero.stat().st_size))
+
+
 # ------------------------------------------------------------------ nei programmi
 
 def campo_pieno(P):
@@ -306,4 +343,4 @@ def senza_programma(P):
     J("premi_tasti", tasti="esc"), J("fine")
 
 
-TUTTE = (mouse_e_file, dentro_ai_file, campo_pieno, tendine, fuori_vista, senza_programma, pagine)
+TUTTE = (mouse_e_file, dentro_ai_file, pagine_dei_pdf, campo_pieno, tendine, fuori_vista, senza_programma, pagine)
