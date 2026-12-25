@@ -40,6 +40,7 @@ from . import nella_cartella  # il Word, l'Excel o il PDF appena creato va da so
 from . import cambi_di_parole  # il cambio contrario all'ultimo e' «annulla»; prezzi da aumentare
 from . import da_soli  # i programmi che si aprono da soli all'accensione
 from . import mouse_tastiera  # doppio clic, freccia del mouse, estensioni e file nascosti
+from . import riga_aperta  # lo stesso numero in due righe: quella ancora aperta; e il nome di una riga che non e' un file
 from . import pagine_impostazioni  # «Impostazioni mouse»: la pagina giusta, aperta subito
 from . import pronti_file  # cambiare una parola dentro a un file, i doppioni, una cartella per ogni anno: le chiamate gia' pronte
 from . import disegno_a_forme  # quando il generatore di immagini non risponde, il disegno da dipingere lo compone Jack
@@ -4841,7 +4842,7 @@ async def _esegui_sistema(stato: dict, nome: str, argomenti: dict) -> str:
     if nome in _NOMI_FILE_PC:
         esito = await _esegui_file(stato, nome, argomenti)
         fine_lavoro.file(stato, argomenti, esito)
-        return esito
+        return esito + riga_aperta.non_e_un_file(stato, argomenti, esito)
     pc = _pc_scelto(stato, argomenti.get("pc"))
     if isinstance(pc, str):
         return pc
@@ -6103,7 +6104,7 @@ async def _esegui_schermo(stato: dict, nome: str, argomenti: dict) -> str:
     if not argomenti.get("serie"):   # quelli di una fila li segna passi_pc, quando sa che sono andati bene
         fine_lavoro.gesto(stato, nome, argomenti, esito)
         esito += lavoro_pc.salva_adesso(estranei.chiesto(stato), esito)   # davanti c'e' «Salva con nome»: i gesti gia' pronti
-    return esito + elenco_visto.nota(stato, nome, argomenti, esito) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.chiesto(stato))
+    return esito + elenco_visto.nota(stato, nome, argomenti, esito) + riga_aperta.nota(estranei.chiesto(stato), esito) + dato_rimasto.appena_aperta(stato, nome, argomenti, esito, estranei.chiesto(stato))
 
 
 async def _letto_senza_aprirlo(stato: dict, pc: dict, esito: str) -> str:

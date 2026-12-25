@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from . import azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, pronti_documenti, pronti_file, quale_riga, quando_detto, requisiti, somme
+from . import a_persona, azioni_pc, controllo_finale, da_un_file, elenco_visto, estranei, ha_risposto, lavoro_pc, non_trovato, pc_pagina, pronti_documenti, pronti_file, quale_riga, quando_detto, requisiti, somme
 
 _CONTROLLO = "(Controllo automatico di Jack, non dell'utente) "
 _CLICCA = ("pc_clicca_elemento", "pc_browser_clicca")
@@ -523,6 +523,11 @@ def _a_mente(stato: dict, risposta: str) -> str:
     return somme.a_mente(stato, estranei.chiesto(stato), risposta)
 
 
+def _a_persona(stato: dict, risposta: str) -> str:
+    """«5,50 € × 9 giorni × 2 persone», e il posto auto si paga una volta sola."""
+    return a_persona.controlla(stato, estranei.intera(stato), risposta)
+
+
 def _bastano(stato: dict, risposta: str) -> str:
     """«No, non ce li hai», e i numeri dicono di si'. In italiano la risposta la corregge la_verita, senza rifare la domanda all'AI."""
     if not (frase := requisiti.al_contrario(stato, risposta)) or requisiti.dritta(stato, risposta) != risposta:
@@ -557,7 +562,7 @@ def _non_detto(stato: dict, risposta: str) -> str:
     return non_trovato.non_detto(stato, estranei.chiesto(stato), risposta, _dove_altro(stato))
 
 
-_CONTROLLI = {"in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "somma": _a_mente, "bastano": _bastano}
+_CONTROLLI = {"in ordine": _in_ordine, "era li'": _era_li, "tutte": _tutte, "cerca ancora": _cerca_ancora, "mai aperto": _mai_aperto, "dove": _dove, "non cambiato": _non_cambiato, "disegno": _disegno, "file": _dei_file, "mai nato": _mai_nato, "fallita": _fallita, "rifiutato": _si_e_lamentato, "senza conferma": _senza_conferma, "sito": _non_cercato, "quando": _quando, "scheda": _altra_scheda, "ce l'ha": _ce_l_ha, "a meta'": _a_meta, "pulsante": _pulsante, "numero": _numero, "prezzo": _prezzo, "taglia": _taglia, "non detto": _non_detto, "strumento": _strumento, "aperto": _aperto, "a persona": _a_persona, "somma": _a_mente, "bastano": _bastano}
 
 
 _ANCHE_SE_CHIEDE = ("in ordine", "era li'", "tutte", "cerca ancora")
