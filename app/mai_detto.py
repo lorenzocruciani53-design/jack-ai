@@ -8,10 +8,11 @@ Provando Jack con un'AI vera: «In quale sede c'è «Il nome della rosa»?». Ba
 Il dato rifiutato non si ripete nella risposta: se no la volta dopo sembrerebbe letto. Solo regole, niente AI; sta sul server, quindi vale per ogni computer, per i programmi e per i siti."""
 from __future__ import annotations
 
+import datetime
 import difflib
 import re
 
-from . import dato_rimasto, dieta, elenco_visto, fine_lavoro, pc_pagina, verita
+from . import dato_rimasto, date_campo, dieta, elenco_visto, fine_lavoro, pc_pagina, verita
 
 _I = re.IGNORECASE
 _PERSONALI = re.compile(
@@ -84,24 +85,114 @@ def _numeri(testo: str) -> str:
     return re.sub(r"(?<=\d)[ .\-/](?=\d)", "", testo)
 
 
+# Chi detta a voce dice i numeri in lettere: «tre tre tre dodici», «millenovecentottanta», «double three». Le parole da 2 a 20 le sa gia' dato_rimasto.
+_DECINE = {p: n * 10 for n, tutte in enumerate((
+    "venti twenty zwanzig vingt veinte vinte", "trenta thirty dreissig dreißig trente treinta trinta", "quaranta forty vierzig quarante cuarenta quarenta", "cinquanta fifty funfzig cinquante cincuenta cinquenta",
+    "sessanta sixty sechzig soixante sesenta sessenta", "settanta seventy siebzig septante setenta", "ottanta eighty achtzig octante ochenta oitenta", "novanta ninety neunzig nonante noventa"), 2) for p in tutte.split()}
+_UNITA = "uno due tre quattro cinque sei sette otto nove".split()
+_CIFRE = {**dato_rimasto._LETTERE, **_DECINE, **dict.fromkeys("zero null cero oh".split(), 0), **dict.fromkeys("uno una un one eins une um uma".split(), 1),
+          **{(d[:-1] if u in ("uno", "otto") else d) + u: n + i for d, n in _DECINE.items() if d.endswith("nta") or d == "venti" for i, u in enumerate(_UNITA, 1)},
+          "siebzehn": 17, "achtzehn": 18, "neunzehn": 19, "dieciseis": 16, "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "dezesseis": 16, "dezessete": 17, "dezoito": 18, "dezenove": 19,
+          **dict.fromkeys("cento hundred hundert cent cien ciento".split(), 100), **dict.fromkeys("mille mila thousand tausend mil".split(), 1000), "novecientos": 900, "novecentos": 900}
+_VOLTE = {**dict.fromkeys("doppio doppia double doble doppel duplo".split(), 2), **dict.fromkeys("triplo tripla triple".split(), 3)}
+
+
+def _cifra(parola: str) -> int | None:
+    """Il numero scritto in quella parola: «trentaquattro» 34, «trecentotrentatre» 333, «duemilacinque» 2005. None = non e' un numero."""
+    if parola in _CIFRE or len(parola) > 40:
+        return _CIFRE.get(parola)
+    for dentro, vale in (("mila", 1000), ("mille", 1000), ("cent", 100)):   # «novecentottanta» perde una «o», «novecentodue» no
+        prima, c_e, dopo = parola.partition(dentro)
+        if c_e:
+            a, b = (_cifra(prima) if prima else 1), (0 if dopo in ("", "o") else _cifra(dopo) or _cifra(dopo[1:] if dopo[0] == "o" else ""))
+            return a * vale + b if a and b is not None and b < vale and (a < 10 or vale == 1000) else None
+    return None
+
+
+def _in_cifre(testo: str) -> str:
+    """Le parole dell'utente coi numeri in cifre: «tre tre tre dodici» → «3 3 3 12», «mille novecento ottanta» → «1980», «doppio zero» → «0 0». Serve solo per ritrovarci un dato che ha dettato."""
+    fuori, conto, totale, volte = [], None, 0, 1   # «conto» e' il numero che si sta mettendo insieme, «totale» le sue migliaia
+
+    def chiudi() -> None:
+        nonlocal conto, totale, volte
+        if conto is not None:
+            fuori.append(" ".join([str(totale + conto)] * volte) + " ")
+        conto, totale, volte = None, 0, 1
+
+    for m in re.finditer(r"[^\W\d_]+|\d+|[\W_]+", re.sub(r"\bquatre[ -]vingts?\b", "ottanta", _piano(testo[-20_000:]))):
+        p = m[0]
+        n = _cifra(p) if p[0].isalpha() else None
+        if n is not None:
+            if conto is not None and n in (100, 1000) and p not in ("cento", "mille") and 0 < conto < n:   # «neuf cent», «two thousand»
+                conto, totale = (conto * 100, totale) if n == 100 else (0, conto * 1000)
+            elif n == 1000 and conto is None:
+                conto, totale = 0, 1000
+            elif conto is not None and n and (totale and not conto and n < 1000 or conto and (conto % 100 == 0 and n < 100 or conto % 1000 == 0 and n < 1000 or conto % 10 == 0 and conto % 100 >= 20 and n < 10
+                                              or conto % 100 in (60, 80) and p in ("dix", "onze", "douze", "treize", "quatorze", "quinze", "seize"))):
+                conto += n
+            else:
+                chiudi()   # «doppio tre»: le volte sono state dette un attimo prima
+                volte, conto = (_VOLTE[fuori.pop(-2)] if len(fuori) > 1 and fuori[-1] == " " and fuori[-2] in _VOLTE else 1), n
+        elif conto is None or p.strip(" ,.;-/") and p not in ("y", "e", "and", "et", "und"):
+            chiudi()
+            fuori.append(p)
+    chiudi()
+    return "".join(fuori)
+
+
+# «mario punto verdolini chiocciola gmail punto com», «mario dot verdolini at gmail dot com»: la mail come si dice.
+_SI_DICE = [(re.compile(rf"\s*(?:\b(?:{come})\b)\s*"), segno) for come, segno in (
+    ("tutt[oa] (?:attaccat[oa]|minuscol[oa]|unit[oa])|all (?:one word|lower ?case)|todo junto|tout attache|alles klein|tudo junto", ""), (r"chiocciol\w{0,3}|at|arroba|arobase|klammeraffe", "@"),
+    ("trattino basso|underscore|guion bajo|tiret bas|unterstrich|sublinhado", "_"), ("punto|dot|point|punkt|ponto", "."), ("trattino|dash|hyphen|guion|tiret|bindestrich|hifen", "-"))]
+_FINALE = {"gmail": "com", "icloud": "com", "libero": "it", "virgilio": "it", "tiscali": "it", "alice": "it"}   # «@gmail» e basta: per questi il finale e' uno solo. «@hotmail» no: puo' essere .it o .com
+_ANNO_CORTO = re.compile(r"(?:\d{1,2}[ /.\-]{1,3}\d{1,2}[ /.\-]{1,3}|\d{1,2}[°º.]? (?:di |de |of )?[^\W\d_]{3,12}\.?,? (?:(?:del|de|of) )?|\b(?:classe|anno|annata|jahrgang|year|ano|annee) |(?<![^\W\d_])(?:(?:de|ne)ll)?')'?(\d\d)(?![\d/:]|[.\-]\d)")
+
+
+def _posta_nota(posta: str, tutto: str, suoi: str, dette: str) -> bool:
+    if posta in tutto.lower():
+        return True
+    chi, _, dove = posta.partition("@")
+    fornitore, _, finale = dove.partition(".")
+    for testo in (_piano(suoi[-20_000:]), dette):
+        for come, segno in _SI_DICE:
+            testo = come.sub(segno or " ", testo)
+        testo = re.sub(r"\s", "", testo)
+        if posta in testo or _FINALE.get(fornitore) == finale and re.search(re.escape(f"{chi}@{fornitore}") + r"(?![\w-])", re.sub(r"\.(?=\W|$)", " ", testo)):
+            return True
+    # «la mia gmail e' mario.verdolini»: vale se quella parola l'ha scritta cosi', col punto o coi numeri. Un cognome da solo non e' una mail.
+    return _FINALE.get(fornitore) == finale and bool(re.search(r"[\d._]", chi)) and re.search(rf"\b{fornitore}\b", suoi, _I) is not None and re.search(rf"(?<![\w.]){re.escape(chi)}(?![\w@])", suoi, _I) is not None
+
+
+def _data_nota(valore: str, tutto: str, suoi: str, dette: str) -> bool:
+    """La data l'ha detta lui, scritta in un altro modo? «3/5/80», «3 maggio 80», «tre maggio millenovecentottanta», «compie 46 anni il 3 maggio». L'anno deve venire da li': quello non si indovina."""
+    numeri = set(re.findall(r"\d+", f"{tutto}\n{dette}"))
+    numeri |= {a + n for testo in (_piano(tutto[:400_000]), dette) for n in _ANNO_CORTO.findall(testo) for a in ("19", "20")} | {n[2:] for n in numeri if len(n) == 4}
+    numeri |= {a + n for a, n in re.findall(r"\b(19|20) (\d\d)\b", dette)}   # «nineteen eighty»
+    numeri |= {str(m) for p in set(re.findall(r"[^\W\d_]{3,12}", _piano(suoi[-20_000:]))) if (m := date_campo._che_mese(p))}
+    oggi = datetime.date.today().year
+    numeri |= {str(oggi - int(n) - x) for n in re.findall(r"(?<!\d)(\d{1,2}) (?:ann[io]|years?|anos|ans|jahre)\b", f"{_piano(suoi[-20_000:])}\n{dette}") for x in (0, 1)}
+    numeri |= {n.lstrip("0") for n in numeri}
+    parti = [n.lstrip("0") for n in re.findall(r"\d+", valore)]
+    return bool(parti) and all(n in numeri for n in parti if len(n) == 4) and (len(parti) < 3 or sum(n in numeri for n in parti) >= 2)
+
+
 def noto(valore: str, campo: str, suoi: str, letti: str = "", app: str = "") -> bool:
     """Quel dato c'e' in quello che ha detto l'utente, in quello che Jack ha letto, o in quello che si ricorda di lui?"""
     valore = " ".join(str(valore or "").split())
     if _TANTO_PER_FARE.fullmatch(valore) or _TANTO_PER_FARE.fullmatch(re.sub(r"[ .\-/]", "", valore)):
         app = ""
     tutto = f"{suoi}\n{letti}\n{app}"
+    dette = _in_cifre(suoi) if re.search(r"\d|@", valore) else ""
     if m := _POSTA.search(valore):
-        return m[0].lower() in tutto.lower()
+        return _posta_nota(m[0].lower(), tutto, suoi, dette)
     if _NATO.search(campo) or dato_rimasto._UNA_DATA.fullmatch(valore):
-        numeri = set(re.findall(r"\d+", tutto)) | {n.lstrip("0") for n in re.findall(r"\d+", tutto)}
-        suoi = [n.lstrip("0") for n in re.findall(r"\d+", valore)]
-        return bool(suoi) and all(n in numeri for n in suoi if len(n) == 4) and (len(suoi) < 3 or sum(n in numeri for n in suoi) >= 2)
+        return _data_nota(valore, tutto, suoi, dette)
     if re.search(r"\d", valore) and not _VIA.search(campo):   # telefoni, tessere, codici, IBAN
         suo = re.sub(r"[\W_]", "", valore).lower()
         if suo.isdigit():
             suo = re.sub(r"^(?:00)?39(?=\d{8})", "", suo)
-            return suo[-9:] in _numeri(tutto)
-        return suo in re.sub(r"[\W_]", "", tutto).lower()
+            return suo[-9:] in _numeri(tutto) or suo[-9:] in _numeri(re.sub(r"\s+", " ", dette))
+        return suo in re.sub(r"[\W_]", "", tutto).lower() or suo in re.sub(r"[\W_]", "", dette)
     parole = [p for p in re.findall(r"[^\W\d_]{3,}", _piano(valore)) if p not in _TITOLI and p not in _NOMI_DI_VIE and p not in dato_rimasto._COLLEGA]
     if not parole:
         return True
@@ -109,8 +200,11 @@ def noto(valore: str, campo: str, suoi: str, letti: str = "", app: str = "") -> 
     sa, sue = set(re.findall(r"[^\W\d_]{3,}", piatto)), sorted(set(re.findall(r"[^\W\d_]{3,}", _piano(suoi[-6000:]))))
     # «Annę» e «Anna», «Verdolin» e «Verdolini»: le sue parole valgono anche con la fine cambiata. Dove le parole non si staccano (cinese) si guarda se c'e' dentro.
     c_e = lambda p: p in sa or not p.isascii() and p in piatto or any(s[:3] == p[:3] and difflib.SequenceMatcher(None, s, p).ratio() >= 0.75 for s in sue)  # noqa: E731
-    if _VIA.search(campo):   # la via l'ha detta lui; il CAP e la provincia li puo' aggiungere Jack
-        return c_e(parole[0]) and sum(map(c_e, parole)) * 2 >= len(parole)
+    if _VIA.search(campo):   # la via l'ha detta lui; il CAP, la provincia e il nome intero («via Garibaldi» → «Via Giuseppe Garibaldi») li puo' aggiungere Jack
+        via = [p for p in parole if p in re.split(r"[\d,]", (re.split(rf"\b(?:{'|'.join(_NOMI_DI_VIE)})\b", _piano(valore), maxsplit=1) + [""])[1] or _piano(valore))[0]] or parole
+        sua = next((p for p in (via[0], via[-1]) if c_e(p)), "")
+        altre = [p for p in parole if p not in via]
+        return bool(sua) and (1 + sum(map(c_e, altre))) * 2 >= 1 + len(altre)
     return all(map(c_e, parole))
 
 
@@ -148,7 +242,7 @@ def fermo(stato: dict, nome: str, a: dict, chiesto) -> str:
     suoi, letti, app, foto = _testi(stato)
     if foto or len(re.findall(r"[\u0370-\uffff]", chiesto)) > 3 and not re.search(r"[\u0370-\uffff]", valore):   # l'ha scritto in un altro alfabeto: «Иван» e «Ivan» qui non si confrontano
         return ""
-    if chi not in inventati and noto(valore, campo, suoi, letti, app) or chi in inventati and chi in _piano(chiesto):
+    if noto(valore, campo, chiesto) or chi not in inventati and noto(valore, campo, suoi, letti, app):   # rifiutato una volta, poi vale solo se l'ha detto lui: letto puo' essere l'eco di Jack
         return ""
     inventati.add(chi)
     stato["domanda_lecita"] = True   # «mi serve il numero di tessera»: qui chiedere serve
